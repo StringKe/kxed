@@ -1,4 +1,5 @@
 use crate::error::ResidentCallError;
+use crate::payload;
 use crate::wire::{self, ResidentCallReply, WireError};
 use crate::Resident;
 use bytes::Bytes;
@@ -34,11 +35,13 @@ pub(super) fn map_call_error<R: Resident>(error: ResidentCallError<R::Error>) ->
         ResidentCallError::Interrupted => ResidentCallReply::Timeout,
         ResidentCallError::Unavailable | ResidentCallError::Closed => ResidentCallReply::NotOwner,
         ResidentCallError::NotRegistered => ResidentCallReply::NotRegistered,
+        // 本机 service 不会给已解出的 id 产出这个结局，按 handler 未执行的解码失败回复。
+        ResidentCallError::InvalidId(_) => ResidentCallReply::Codec,
     }
 }
 
 fn encode_error_bytes<R: Resident>(error: &R::Error) -> Result<Bytes, WireError> {
-    wire::encode_bounded(error, R::MAX_ENCODED_REPLY_BYTES)
+    payload::encode(error, R::MAX_ENCODED_REPLY_BYTES)
 }
 
 /// 只用于 handler 未执行的 `activate` 错误；handler 执行后的编码失败一律是 `ReplyUndeliverable`。

@@ -10,7 +10,6 @@ use kxed_resident::{
 fn frame(call: Bytes) -> ResidentCallFrame {
     ResidentCallFrame {
         kind: 40_400,
-        version: 1,
         id: ResidentId::new("room-1").expect("valid id"),
         call,
         reply_limit: 4_096,

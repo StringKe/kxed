@@ -29,9 +29,8 @@ impl Resident for Lobby {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.graceful-handover";
+    const NAME: &'static str = "kxed.resident.tests.graceful-handover";
     const KEY: u64 = 40_950;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -48,9 +47,8 @@ impl Resident for Lobby {
 inventory::submit! {
     ResidentDecl {
         key: Lobby::KEY,
-        namespace: Lobby::NAMESPACE,
+        name: Lobby::NAME,
         type_path: concat!(module_path!(), "::Lobby"),
-        version: Lobby::VERSION,
         max_call_bytes: Lobby::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Lobby::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Lobby::IDLE_TIMEOUT,
@@ -118,7 +116,7 @@ pub(super) fn handover_settings() -> ResidentSettings {
 fn id_owned_by(owner: NodeId, other: NodeId) -> ResidentId {
     (0..10_000)
         .map(|index| format!("lobby-{index}"))
-        .find(|id| hrw_winner(key_digest(Lobby::NAMESPACE, id), &[owner, other]) == Some(owner))
+        .find(|id| hrw_winner(key_digest(Lobby::NAME, id), &[owner, other]) == Some(owner))
         .map(|id| ResidentId::new(id).expect("valid id"))
         .expect("HRW favors the owner for some id")
 }

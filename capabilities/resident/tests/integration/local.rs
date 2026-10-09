@@ -40,9 +40,8 @@ impl Resident for Counter {
     type Call = Call;
     type Reply = Reply;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.counter";
+    const NAME: &'static str = "kxed.resident.tests.counter";
     const KEY: u64 = 40_200;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 256;
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::from_millis(150);
@@ -80,9 +79,8 @@ impl Resident for LongLived {
     type Call = Call;
     type Reply = Reply;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.long-lived";
+    const NAME: &'static str = "kxed.resident.tests.long-lived";
     const KEY: u64 = 40_201;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 256;
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -110,9 +108,8 @@ impl Resident for Tiny {
     type Call = TinyCall;
     type Reply = TinyReply;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.tiny";
+    const NAME: &'static str = "kxed.resident.tests.tiny";
     const KEY: u64 = 40_202;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 4;
     const MAX_ENCODED_REPLY_BYTES: usize = 4;
     const IDLE_TIMEOUT: Duration = Duration::from_secs(5);

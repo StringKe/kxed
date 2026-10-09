@@ -28,9 +28,8 @@ impl Resident for Fast {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-fast";
+    const NAME: &'static str = "kxed.resident.tests.inbound-fast";
     const KEY: u64 = 40_500;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -52,9 +51,8 @@ impl Resident for SlowDeactivate {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-slow";
+    const NAME: &'static str = "kxed.resident.tests.inbound-slow";
     const KEY: u64 = 40_501;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -223,9 +221,8 @@ impl Resident for SlowHandler {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-slow-handler";
+    const NAME: &'static str = "kxed.resident.tests.inbound-slow-handler";
     const KEY: u64 = 40_502;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

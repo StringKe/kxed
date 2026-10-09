@@ -1,5 +1,5 @@
 //! 按消息类型的调用面：每种消息一个 `#[kxed::handles] impl Handles<M>`，调用方 `call(message)` 直接拿到该消息的 reply 类型。
-//! wire 上是 `(message_key, postcard(M))`，owner 按 `(Resident 类型, message_key)` 找到登记的处理函数。
+//! wire 上是 `(message_key, CBOR(M))`，owner 按 `(Resident 类型, message_key)` 找到登记的处理函数。
 
 mod registry;
 
@@ -41,7 +41,7 @@ pub trait Handles<M>: Resident + HandlesAttribute<M> {
 )]
 pub trait HandlesAttribute<M> {}
 
-/// `#[resident]` 生成的 `Resident::Call`：消息键加 postcard 编码的消息体。
+/// `#[resident]` 生成的 `Resident::Call`：消息键加 CBOR 编码的消息体。
 #[doc(hidden)]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ResidentCall {
@@ -115,19 +115,12 @@ where
 pub fn encode_message<M: Serialize>(key: u64, message: &M) -> Option<ResidentCall> {
     Some(ResidentCall {
         key,
-        body: encode_exact(message)?,
+        body: crate::payload::encode(message, usize::MAX).ok()?,
     })
-}
-
-/// 按编码长度一次分配：容量等于长度的 `Vec` 转成 `Bytes` 时不再另配共享头，本机调用每次少一对 malloc/free。
-fn encode_exact<T: Serialize + ?Sized>(value: &T) -> Option<Bytes> {
-    let size = postcard::experimental::serialized_size(value).ok()?;
-    let body = postcard::to_extend(value, Vec::with_capacity(size)).ok()?;
-    Some(Bytes::from(body))
 }
 
 /// `#[kxed::handles]` 生成的 `ResidentMessage::from_reply` 实现体。
 #[doc(hidden)]
 pub fn decode_reply<T: DeserializeOwned>(reply: ResidentReply) -> Option<T> {
-    postcard::from_bytes(reply.0.as_deref()?).ok()
+    crate::payload::decode(reply.0.as_deref()?).ok()
 }

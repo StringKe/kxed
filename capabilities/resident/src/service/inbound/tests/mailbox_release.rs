@@ -3,6 +3,7 @@
 use super::mailbox_bytes::{owner, settle, Probe};
 use super::*;
 use crate::actor::mailbox_charge;
+use kxed_core::AppCtxAccess as _;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 enum Step {
@@ -17,15 +18,14 @@ impl Resident for Stepped {
     type Call = Step;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-stepped";
+    const NAME: &'static str = "kxed.resident.tests.inbound-stepped";
     const KEY: u64 = 40_512;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.app().state::<Probe>().unwrap()))
+        Ok(Self(ctx.state::<Probe>().unwrap()))
     }
 
     async fn handle(&mut self, call: Step, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
@@ -45,15 +45,14 @@ impl Resident for Refuses {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-refuses";
+    const NAME: &'static str = "kxed.resident.tests.inbound-refuses";
     const KEY: u64 = 40_513;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        let probe = ctx.app().state::<Probe>().unwrap();
+        let probe = ctx.state::<Probe>().unwrap();
         probe.entered.notify_one();
         probe.gate.notified().await;
         Err(Unit)

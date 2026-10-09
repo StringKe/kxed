@@ -99,7 +99,7 @@ pub async fn dispatch_call(service: Arc<ResidentService>, payload: Bytes) -> Byt
         Ok(frame) => frame,
         Err(_) => return encode_reply(&ResidentCallReply::Codec),
     };
-    match lookup_versioned(frame.kind, frame.version) {
+    match crate::declaration::lookup(frame.kind) {
         Some(entry) => {
             let budget = Duration::from_millis(frame.budget_ms);
             entry
@@ -128,14 +128,6 @@ pub async fn dispatch_release(
         Some(entry) => entry.erased.release(service, frame.id, source).await,
         None => encode_release(&absent(fence)),
     }
-}
-
-pub(super) fn lookup_versioned(
-    kind: u64,
-    version: u32,
-) -> Option<&'static crate::declaration::RegisteredResident> {
-    let entry = crate::declaration::lookup(kind)?;
-    (entry.decl.version == version).then_some(entry)
 }
 
 /// 只有携带 handler 结果的 `Ok`/`Business` 可能放不下，回退值因此必须表达「已执行」。

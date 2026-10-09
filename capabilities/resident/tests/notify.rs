@@ -33,9 +33,8 @@ impl Resident for Room {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.notify-room";
+    const NAME: &'static str = "kxed.resident.tests.notify-room";
     const KEY: u64 = 41_100;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -52,9 +51,8 @@ impl Resident for Room {
 inventory::submit! {
     ResidentDecl {
         key: Room::KEY,
-        namespace: Room::NAMESPACE,
+        name: Room::NAME,
         type_path: concat!(module_path!(), "::Room"),
-        version: Room::VERSION,
         max_call_bytes: Room::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Room::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Room::IDLE_TIMEOUT,
@@ -115,7 +113,7 @@ fn node_config(seeds: Vec<String>) -> FabricConfig {
 fn id_favoring(winner: NodeId, other: NodeId) -> ResidentId {
     for index in 0..10_000 {
         let candidate = format!("room-{index}");
-        if hrw_winner(key_digest(Room::NAMESPACE, &candidate), &[winner, other]) == Some(winner) {
+        if hrw_winner(key_digest(Room::NAME, &candidate), &[winner, other]) == Some(winner) {
             return ResidentId::new(candidate).expect("valid id");
         }
     }
@@ -125,7 +123,6 @@ fn id_favoring(winner: NodeId, other: NodeId) -> ResidentId {
 fn frame(id: &ResidentId, kind: u64, hops: u8) -> Bytes {
     let frame = ResidentCallFrame {
         kind,
-        version: Room::VERSION,
         id: id.clone(),
         call: encode_bounded(&Unit, Room::MAX_ENCODED_CALL_BYTES).unwrap(),
         reply_limit: 0,

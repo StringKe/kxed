@@ -83,7 +83,7 @@ impl<'a> Schedule<'a> {
     }
 }
 
-/// 框架自动重试的结局只有 `Unavailable` 与 `Busy`，比公开的 `is_retryable` 窄：
+/// 框架自动重试的结局只有 `Unavailable` 与 `Busy`，比 `class()` 为 `NotExecuted` 的集合窄：
 /// `Superseded` 要业务决定是否先重读状态，`Closed` 是本进程停机，原地重发没有意义。
 fn retried_by_framework<E>(error: &ResidentCallError<E>) -> bool {
     matches!(
@@ -205,9 +205,8 @@ mod tests {
             type Call = u8;
             type Reply = u8;
             type Error = String;
-            const NAMESPACE: &'static str = "kxed.resident.tests.retry-entropy";
+            const NAME: &'static str = "kxed.resident.tests.retry-entropy";
             const KEY: u64 = 40_787;
-            const VERSION: u32 = 1;
             const MAX_ENCODED_CALL_BYTES: usize = 16;
             const MAX_ENCODED_REPLY_BYTES: usize = 16;
             const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -242,6 +241,7 @@ mod tests {
             ResidentCallError::NotRegistered,
             ResidentCallError::Closed,
             ResidentCallError::Panic,
+            ResidentCallError::InvalidId(crate::ResidentIdError::Empty),
         ] {
             assert!(
                 !retried_by_framework(&error),

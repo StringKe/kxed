@@ -20,6 +20,7 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
             Self::Codec => "resident_codec",
             Self::NotRegistered => "resident_not_registered",
             Self::Panic => "resident_panic",
+            Self::InvalidId(_) => "resident_invalid_id",
         }
     }
 
@@ -37,14 +38,9 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
             Self::Timeout | Self::Interrupted | Self::ReplyUndeliverable | Self::Panic => {
                 FailureClass::Indeterminate
             }
-            Self::Business(_) | Self::TooLarge | Self::Codec => FailureClass::Settled,
-        }
-    }
-
-    fn retry_class(&self) -> FailureClass {
-        match self {
-            Self::Activate(error) => error.retry_class(),
-            _ => self.class(),
+            Self::Business(_) | Self::TooLarge | Self::Codec | Self::InvalidId(_) => {
+                FailureClass::Settled
+            }
         }
     }
 
@@ -66,13 +62,14 @@ impl CallFailure for ResidentError {
             Self::Unavailable => "resident_unavailable",
             Self::Busy => "resident_busy",
             Self::NotRegistered => "resident_not_declared",
+            Self::InvalidId(_) => "resident_invalid_id",
         }
     }
 
     fn class(&self) -> FailureClass {
         match self {
             Self::Closed | Self::Unavailable | Self::Busy => FailureClass::NotExecuted,
-            Self::NotRegistered => FailureClass::Settled,
+            Self::NotRegistered | Self::InvalidId(_) => FailureClass::Settled,
         }
     }
 }
@@ -92,6 +89,7 @@ impl<E: Into<AppErr>> From<ResidentCallError<E>> for AppErr {
                 StatusCode::BAD_GATEWAY
             }
             ResidentCallError::TooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+            ResidentCallError::InvalidId(_) => StatusCode::BAD_REQUEST,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         app_err_of(&fault, permanent)
@@ -115,16 +113,21 @@ fn framework_fault<E>(error: ResidentCallError<E>) -> Result<ResidentCallError<A
         ResidentCallError::NotRegistered => ResidentCallError::NotRegistered,
         ResidentCallError::Closed => ResidentCallError::Closed,
         ResidentCallError::Panic => ResidentCallError::Panic,
+        ResidentCallError::InvalidId(error) => ResidentCallError::InvalidId(error),
     })
 }
 
 impl From<ResidentError> for AppErr {
     fn from(error: ResidentError) -> Self {
-        app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR)
+        let permanent = match error {
+            ResidentError::InvalidId(_) => StatusCode::BAD_REQUEST,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        app_err_of(&error, permanent)
     }
 }
 
-/// 实体 id 多半来自路径参数，校验失败是请求本身的问题，handler 里 `ResidentId::new(id)?` 直接得到 400。
+/// 实体 id 多半来自路径参数，校验失败是请求本身的问题，转成 400。
 impl CallFailure for ResidentIdError {
     fn code(&self) -> &'static str {
         match self {
@@ -147,13 +150,12 @@ impl From<ResidentIdError> for AppErr {
 mod tests {
     use super::*;
 
-    /// 滚动升级时旧 owner 不认识新类型、新版本或新消息名，handler 没有执行，
-    /// 与 dispatch 的版本不符同口径：503（响应层补 `Retry-After`），`CallRetry` 会重发。
+    /// 滚动升级时旧 owner 不认识新类型或新消息名，handler 没有执行：
+    /// 503（响应层补 `Retry-After`），`CallRetry` 会重发。
     #[test]
     fn a_remote_owner_without_the_registration_is_a_retryable_503() {
         let error = ResidentCallError::<AppErr>::NotRegistered;
         assert_eq!(error.class(), FailureClass::NotExecuted);
-        assert!(error.is_retryable());
         assert!(!error.may_have_executed());
         let app = AppErr::from(error);
         assert_eq!(app.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -186,40 +188,47 @@ mod tests {
         assert_eq!(business.class(), FailureClass::Settled);
         assert!(CallFailure::may_have_executed(&business));
         let internal = ResidentCallError::Activate(AppErr::internal("database timed out"));
-        assert_eq!(internal.class(), FailureClass::Settled);
-        assert_eq!(internal.retry_class(), FailureClass::Indeterminate);
+        assert_eq!(internal.class(), FailureClass::Indeterminate);
+        assert!(internal.may_have_executed());
     }
 
     /// 方法调用只有 `CallFailure` 一条解析路径，`CallRetry`、`?` 后的 HTTP 状态与直接调用得到同一结论。
     #[test]
     fn method_calls_agree_with_the_converted_app_err() {
         let activations = [
-            (StatusCode::SERVICE_UNAVAILABLE, true, false),
-            (StatusCode::GATEWAY_TIMEOUT, false, true),
-            (StatusCode::NOT_FOUND, false, false),
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                FailureClass::NotExecuted,
+                false,
+            ),
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                FailureClass::Indeterminate,
+                true,
+            ),
+            (StatusCode::NOT_FOUND, FailureClass::Settled, false),
         ];
-        for (status, retryable, executed) in activations {
+        for (status, class, executed) in activations {
             let error = ResidentCallError::Activate(AppErr::new(status, "activate failed"));
-            assert_eq!(error.is_retryable(), retryable, "{status}");
+            assert_eq!(error.class(), class, "{status}");
             assert_eq!(error.may_have_executed(), executed, "{status}");
             let app = AppErr::from(error.clone());
-            assert_eq!(app.is_retryable(), retryable, "{status}");
+            assert_eq!(CallFailure::class(&app), class, "{status}");
             assert_eq!(app.may_have_executed(), executed, "{status}");
         }
         let business =
             ResidentCallError::Business(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy"));
-        assert!(!business.is_retryable() && business.may_have_executed());
+        assert_eq!(business.class(), FailureClass::Settled);
+        assert!(business.may_have_executed());
         for error in [
             ResidentError::Closed,
             ResidentError::Unavailable,
             ResidentError::Busy,
         ] {
-            assert!(
-                error.is_retryable() && !error.may_have_executed(),
-                "{error:?}"
-            );
+            assert_eq!(error.class(), FailureClass::NotExecuted, "{error:?}");
+            assert!(!error.may_have_executed(), "{error:?}");
         }
-        assert!(!ResidentError::NotRegistered.is_retryable());
+        assert_eq!(ResidentError::NotRegistered.class(), FailureClass::Settled);
     }
 
     #[tokio::test]
@@ -265,6 +274,13 @@ mod tests {
             assert_eq!(app.status(), StatusCode::BAD_REQUEST);
             assert_eq!(app.code(), Some("resident_invalid_id"));
             assert_eq!(app.to_string(), message);
+            let call = AppErr::from(ResidentCallError::<AppErr>::InvalidId(error));
+            assert_eq!(call.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(call.code(), Some("resident_invalid_id"));
+            assert!(call.to_string().contains(&message));
+            let local = AppErr::from(ResidentError::InvalidId(error));
+            assert_eq!(local.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(local.code(), Some("resident_invalid_id"));
         }
     }
 }

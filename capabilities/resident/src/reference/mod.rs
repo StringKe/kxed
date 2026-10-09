@@ -4,39 +4,37 @@
 mod remote;
 mod retry;
 mod support;
+mod target;
 #[cfg(test)]
 mod tests;
 mod typed;
 
 pub use typed::{ResidentCallFuture, ResidentNotifyFuture};
 
-use crate::actor::{CallReply, Envelope, PendingCall};
 use crate::error::{ResidentCallError, ResidentError};
-use crate::metrics::{CallOutcome, MailboxRejectReason};
-use crate::placement::Locate;
-use crate::service::{ResidentService, RouteTarget};
-use crate::table::{MailboxPermit, ResidentEnvelope, ResidentHandle};
-use crate::{Resident, ResidentId};
-use kxed_core::{execution_origin, ExecutionOrigin};
-use retry::AttemptError;
+use crate::metrics::CallOutcome;
+use crate::service::ResidentService;
+use crate::{Resident, ResidentId, ResidentIdError};
 use std::marker::PhantomData;
 use std::sync::Arc;
 use std::time::Duration;
-use support::{check_call_size, deadline_after, resolve_route};
-use tokio::sync::mpsc::error::TrySendError;
-use tokio::sync::oneshot;
-use tokio::time::Instant;
+use support::map_resident_error;
+use target::Target;
 
 /// 指向一个具体 Resident 实例的客户端句柄；私有字段只包含
 /// `ResidentId` 与 `Arc<ResidentService>`，不携带 `NodeId` 或 `Dest`。
+/// 取句柄不会失败，id 非法或没有安装 `ResidentPlugin` 在调用时分别返回 `InvalidId` 与 `Closed`。
 pub struct ResidentRef<R: Resident> {
-    service: Arc<ResidentService>,
-    id: ResidentId,
+    service: Option<Arc<ResidentService>>,
+    id: Result<ResidentId, ResidentIdError>,
     _marker: PhantomData<fn() -> R>,
 }
 
 impl<R: Resident> ResidentRef<R> {
-    pub(crate) fn from_service(service: Arc<ResidentService>, id: ResidentId) -> Self {
+    pub(crate) fn new(
+        service: Option<Arc<ResidentService>>,
+        id: Result<ResidentId, ResidentIdError>,
+    ) -> Self {
         Self {
             service,
             id,
@@ -44,38 +42,45 @@ impl<R: Resident> ResidentRef<R> {
         }
     }
 
-    /// 当前指向的实体标识。
-    pub fn id(&self) -> &ResidentId {
-        &self.id
+    /// 当前指向的实体标识；id 非法时为 `None`。
+    pub fn id(&self) -> Option<&ResidentId> {
+        self.id.as_ref().ok()
     }
 
+    /// id 先于 service 检查：id 多半来自请求，同时出错时 400 比 503 更能说明问题。
+    fn target(&self) -> Result<Target<'_, R>, ResidentError> {
+        let id = self
+            .id
+            .as_ref()
+            .map_err(|error| ResidentError::InvalidId(*error))?;
+        let service = self.service.as_ref().ok_or(ResidentError::Closed)?;
+        Ok(Target::new(service, id))
+    }
+
+    /// `deadline` 为 `None` 时取 `residents.call_timeout`。
     async fn call_until_raw(
         &self,
         call: R::Call,
-        deadline: Duration,
+        deadline: Option<Duration>,
     ) -> Result<R::Reply, ResidentCallError<R::Error>> {
-        self.record_origin();
-        let result = self.call_retrying(call, deadline).await;
-        self.service.metrics().record_call(CallOutcome::of(&result));
+        let result = match self.target() {
+            Ok(target) => {
+                target.record_origin();
+                let deadline = deadline.unwrap_or(target.service.settings().call_timeout);
+                target.call_retrying(call, deadline).await
+            }
+            Err(error) => Err(map_resident_error(error)),
+        };
+        if let Some(service) = &self.service {
+            service.metrics().record_call(CallOutcome::of(&result));
+        }
         result
     }
 
-    async fn notify_raw(&self, mut call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
-        self.record_origin();
-        let encoded_len = check_call_size::<R>(&call)?;
-        let deadline = Instant::now() + self.service.settings().call_timeout;
-        let mut schedule =
-            retry::Schedule::new::<R>(self.service.settings().call_retry, &self.id, deadline);
-        loop {
-            let (error, returned) = match self.notify_attempt(call, encoded_len, deadline).await {
-                Ok(()) => return Ok(()),
-                Err(error) => error.retryable()?,
-            };
-            let Some(backoff) = schedule.next() else {
-                return Err(error);
-            };
-            call = returned;
-            tokio::time::sleep(backoff).await;
+    async fn notify_raw(&self, call: R::Call) -> Result<(), ResidentCallError<R::Error>> {
+        match self.target() {
+            Ok(target) => target.notify_raw(call).await,
+            Err(error) => Err(map_resident_error(error)),
         }
     }
 
@@ -83,19 +88,9 @@ impl<R: Resident> ResidentRef<R> {
     /// 只作用于本机——不重定向到远端 owner，业务要停用一个当前不在本机的实体需要自行在该 owner 进程上调用。
     /// 停用请求排在已入队的调用之后，等待回复最多 `residents.call_timeout`；超时返回 `Timeout`，请求仍留在邮箱里按序生效。
     pub async fn stop(&self) -> Result<bool, ResidentCallError<R::Error>> {
-        let Some(handle) = self.service.find::<R>(&self.id) else {
-            return Ok(false);
-        };
-        let (reply_tx, reply_rx) = oneshot::channel();
-        let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Stop { reply: reply_tx });
-        if let Err(AttemptError::Final(error) | AttemptError::Retry(error, _)) =
-            self.enqueue(&handle, envelope)
-        {
-            return Err(error);
-        }
-        match tokio::time::timeout(self.service.settings().call_timeout, reply_rx).await {
-            Ok(stopped) => Ok(stopped.unwrap_or(false)),
-            Err(_elapsed) => Err(ResidentCallError::Timeout),
+        match self.target() {
+            Ok(target) => target.stop().await,
+            Err(error) => Err(map_resident_error(error)),
         }
     }
 
@@ -103,196 +98,7 @@ impl<R: Resident> ResidentRef<R> {
     /// 因此不会触发冷激活；视图不可用时返回 `Unavailable` 而不是 `false`，
     /// 「不知道」与「确定不是我」对账号类业务是完全不同的结论。
     pub fn owned_locally(&self) -> Result<bool, ResidentError> {
-        let digest = self.id.digest::<R>();
-        let now = Instant::now();
-        match self.service.placement().locate_new(&digest, now) {
-            Locate::Local(_) => Ok(true),
-            Locate::Foreign(_) => Ok(false),
-            Locate::Degraded | Locate::LeaseExpired | Locate::Bootstrapping => {
-                Err(ResidentError::Unavailable)
-            }
-        }
-    }
-
-    /// 每进程订阅 `#[on(E)]` 在每个进程各跑一次，从中调用 Resident 会按进程数放大。
-    /// 只计数不拦截：只读 call 在每个进程刷新本地缓存是合法用法，硬拦是破坏性
-    /// 行为变更（`ExecutionOrigin` 是 task-local，子 spawn 也观察不到它）。
-    fn record_origin(&self) {
-        if execution_origin() == ExecutionOrigin::EventHandler {
-            self.service.metrics().record_call_from_event();
-        }
-    }
-
-    /// 有界重试全程受同一个调用 deadline 约束：重试次数没用完不代表还等得起，
-    /// deadline 先到就立刻把上一次的错误交给调用方，绝不为了重试而超时。
-    async fn call_retrying(
-        &self,
-        mut call: R::Call,
-        deadline: Duration,
-    ) -> Result<R::Reply, ResidentCallError<R::Error>> {
-        let call_deadline = deadline_after(deadline);
-        let mut schedule =
-            retry::Schedule::new::<R>(self.service.settings().call_retry, &self.id, call_deadline);
-        loop {
-            let (error, returned) = match self.call_attempt(call, call_deadline).await {
-                Ok(reply) => return Ok(reply),
-                Err(error) => error.retryable()?,
-            };
-            let Some(backoff) = schedule.next() else {
-                return Err(error);
-            };
-            call = returned;
-            self.service.metrics().record_call_retried();
-            // 退避本身就是一次让出：watch loop 因此有机会在下一次尝试之前把新
-            // 视图算完并发布，否则重试只是同一份陈旧快照上的重复失败。
-            tokio::time::sleep(backoff).await;
-        }
-    }
-
-    /// notify 没有重定向：远端接收方自己按视图转发一跳，发送侧只重试没送出去的结局。
-    async fn notify_attempt(
-        &self,
-        call: R::Call,
-        encoded_len: usize,
-        deadline: Instant,
-    ) -> Result<(), AttemptError<R>> {
-        let target = match resolve_route::<R>(&self.service, &self.id, encoded_len, deadline).await
-        {
-            Ok(target) => target,
-            Err(error) => return Err(retry::classify(error, call)),
-        };
-        let node = match target {
-            RouteTarget::Local(handle, budget) => {
-                let envelope = Envelope::<R>::Notify {
-                    call,
-                    _budget: Some(budget),
-                    span: tracing::Span::current(),
-                };
-                return self.enqueue(&handle, Box::new(envelope));
-            }
-            RouteTarget::Foreign(node) => node,
-        };
-        let Some(fabric) = self.service.fabric() else {
-            return Err(AttemptError::Retry(ResidentCallError::Unavailable, call));
-        };
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return Err(AttemptError::Final(ResidentCallError::Timeout));
-        }
-        remote::notify::<R>(fabric, node, &self.id, &call, remaining)
-            .await
-            .map_err(|error| retry::classify(error, call))
-    }
-
-    /// 重定向循环：`route()` 的「判定」与「选目标」共享同一次视图快照（见 `service::route`）；
-    /// 收到 `NotOwner` 或对端不可达，且选路后视图已变，才立刻重新 `route`；视图未变的两者都按 `Unavailable`、
-    /// 背压按 `Busy` 交给外层退避，`Timeout` 永远终局，全程共享同一个 `deadline`。
-    async fn call_attempt(
-        &self,
-        call: R::Call,
-        call_deadline: Instant,
-    ) -> Result<R::Reply, AttemptError<R>> {
-        let encoded_len = match check_call_size::<R>(&call) {
-            Ok(len) => len,
-            Err(error) => return Err(AttemptError::Final(error)),
-        };
-        let mut redirects_left = self.service.settings().placement_max_redirects;
-        loop {
-            // 已过期的调用不再选路：`route` 会冷激活实体并占用 slot，而这次调用注定返回 `Timeout`。
-            if Instant::now() >= call_deadline {
-                return Err(AttemptError::Final(ResidentCallError::Timeout));
-            }
-            let epoch = self.service.placement_epoch();
-            // `resolve_route` 可能因为等待 `primed` 而消耗掉 deadline 里的一
-            // 部分时间，因此 `remaining` 必须在它返回之后重新计算。
-            let routed =
-                resolve_route::<R>(&self.service, &self.id, encoded_len, call_deadline).await;
-            let target = match routed {
-                Ok(target) => target,
-                Err(error) => return Err(retry::classify(error, call)),
-            };
-            let remaining = call_deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Err(AttemptError::Final(ResidentCallError::Timeout));
-            }
-            match target {
-                RouteTarget::Local(handle, budget) => {
-                    return self.call_local(handle, budget, call, call_deadline).await
-                }
-                RouteTarget::Foreign(node) => {
-                    let Some(fabric) = self.service.fabric() else {
-                        return Err(AttemptError::Retry(ResidentCallError::Unavailable, call));
-                    };
-                    match remote::call::<R>(fabric, node, &self.id, &call, remaining).await {
-                        remote::RemoteCallOutcome::Result(result) => {
-                            return result.map_err(|error| retry::classify(error, call))
-                        }
-                        remote::RemoteCallOutcome::Backpressure => {
-                            return Err(AttemptError::Retry(ResidentCallError::Busy, call))
-                        }
-                        remote::RemoteCallOutcome::Redirect
-                        | remote::RemoteCallOutcome::Unreachable
-                            if self.service.placement_epoch() == epoch =>
-                        {
-                            return Err(AttemptError::Retry(ResidentCallError::Unavailable, call))
-                        }
-                        remote::RemoteCallOutcome::Redirect
-                        | remote::RemoteCallOutcome::Unreachable => {
-                            if redirects_left == 0 {
-                                return Err(AttemptError::Retry(
-                                    ResidentCallError::Unavailable,
-                                    call,
-                                ));
-                            }
-                            redirects_left -= 1;
-                            self.service.metrics().record_redirect();
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    async fn call_local(
-        &self,
-        handle: ResidentHandle,
-        budget: MailboxPermit,
-        call: R::Call,
-        deadline: Instant,
-    ) -> Result<R::Reply, AttemptError<R>> {
-        let (reply_tx, reply_rx) = oneshot::channel();
-        let envelope: ResidentEnvelope = Box::new(Envelope::<R>::Call(
-            PendingCall::new(call, reply_tx).with_budget(budget),
-        ));
-        self.enqueue(&handle, envelope)?;
-        // 调用已经进了 owner 的邮箱：只有 actor 交回的调用证明 handler 没见过它，
-        // 其余结局都可能已经执行，不能再重试。
-        match tokio::time::timeout_at(deadline, reply_rx).await {
-            Err(_elapsed) => Err(AttemptError::Final(ResidentCallError::Timeout)),
-            Ok(Err(_reply_dropped)) => Err(AttemptError::Final(ResidentCallError::Interrupted)),
-            Ok(Ok(CallReply::Done(result))) => result.map_err(AttemptError::Final),
-            Ok(Ok(CallReply::Returned(error, call))) => Err(AttemptError::Retry(error, call)),
-        }
-    }
-
-    fn enqueue(
-        &self,
-        handle: &ResidentHandle,
-        envelope: ResidentEnvelope,
-    ) -> Result<(), AttemptError<R>> {
-        let (error, reason, rejected) = match handle.inbox.try_send(envelope) {
-            Ok(()) => return Ok(()),
-            Err(TrySendError::Full(rejected)) => {
-                (ResidentCallError::Busy, MailboxRejectReason::Full, rejected)
-            }
-            Err(TrySendError::Closed(rejected)) => (
-                ResidentCallError::Unavailable,
-                MailboxRejectReason::Closed,
-                rejected,
-            ),
-        };
-        self.service.metrics().record_mailbox_reject(reason);
-        Err(retry::recover_local::<R>(error, rejected))
+        self.target()?.owned_locally()
     }
 }
 

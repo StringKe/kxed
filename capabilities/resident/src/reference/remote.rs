@@ -3,6 +3,7 @@
 //! 不可达在视图变了时才重新 `route`，背压退避后重试；`Timeout` 与 `Interrupted` 永远是终局。
 
 use crate::error::ResidentCallError;
+use crate::payload;
 use crate::wire::{self, ResidentCallFrame, ResidentCallReply};
 use crate::{Resident, ResidentId};
 use kxed_fabric::{
@@ -108,7 +109,6 @@ fn encode_frame<R: Resident>(
         .map_err(|_| ResidentCallError::TooLarge)?;
     let frame = ResidentCallFrame {
         kind: R::KEY,
-        version: R::VERSION,
         id: id.clone(),
         call: call_bytes,
         reply_limit,
@@ -128,10 +128,10 @@ fn map_reply<R: Resident>(bytes: &[u8]) -> RemoteCallOutcome<R> {
     RemoteCallOutcome::Result(match reply {
         ResidentCallReply::Ok(bytes) => wire::decode_bounded::<R::Reply>(&bytes)
             .map_err(|_| ResidentCallError::ReplyUndeliverable),
-        ResidentCallReply::Business(bytes) => Err(wire::decode_bounded::<R::Error>(&bytes)
+        ResidentCallReply::Business(bytes) => Err(payload::decode::<R::Error>(&bytes)
             .map(ResidentCallError::Business)
             .unwrap_or(ResidentCallError::ReplyUndeliverable)),
-        ResidentCallReply::ActivateFailed(bytes) => Err(wire::decode_bounded::<R::Error>(&bytes)
+        ResidentCallReply::ActivateFailed(bytes) => Err(payload::decode::<R::Error>(&bytes)
             .map(ResidentCallError::Activate)
             .unwrap_or(ResidentCallError::Codec)),
         ResidentCallReply::NotOwner => return RemoteCallOutcome::Redirect,

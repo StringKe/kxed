@@ -16,9 +16,8 @@ impl Resident for Verbose {
     type Call = u16;
     type Reply = ();
     type Error = String;
-    const NAMESPACE: &'static str = "test.resident.error-limits";
+    const NAME: &'static str = "test.resident.error-limits";
     const KEY: u64 = 45_206;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -42,9 +41,8 @@ impl Resident for Verbose {
 inventory::submit! {
     ResidentDecl {
         key: Verbose::KEY,
-        namespace: Verbose::NAMESPACE,
+        name: Verbose::NAME,
         type_path: concat!(module_path!(), "::Verbose"),
-        version: Verbose::VERSION,
         max_call_bytes: Verbose::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Verbose::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Verbose::IDLE_TIMEOUT,
@@ -63,7 +61,6 @@ async fn remote_call(
 ) -> ResidentCallReply {
     let frame = ResidentCallFrame {
         kind: Verbose::KEY,
-        version: Verbose::VERSION,
         id: id.clone(),
         call: encode_bounded(&call, WIRE_MAX_PAYLOAD).unwrap(),
         reply_limit: Verbose::MAX_ENCODED_REPLY_BYTES as u32,
@@ -90,9 +87,12 @@ async fn oversized_business_errors_are_undeliverable_for_local_and_remote_caller
         reference.call(8).await,
         Err(ResidentCallError::Business("e".repeat(8)))
     );
+    // 业务错误按 CBOR 编码：文本串头 0x68（主类型 3、长度 8）加 8 个字节。
+    let mut business = vec![0x68];
+    business.extend_from_slice(b"eeeeeeee");
     assert_eq!(
         remote_call(&service, &id, 8).await,
-        ResidentCallReply::Business(encode_bounded(&"e".repeat(8), 64).unwrap())
+        ResidentCallReply::Business(business.into())
     );
 
     assert_eq!(

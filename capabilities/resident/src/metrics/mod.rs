@@ -62,6 +62,7 @@ pub(crate) enum CallOutcome {
     NotRegistered,
     Interrupted,
     ReplyUndeliverable,
+    InvalidId,
 }
 
 impl CallOutcome {
@@ -83,6 +84,7 @@ impl CallOutcome {
             Err(ResidentCallError::NotRegistered) => Self::NotRegistered,
             Err(ResidentCallError::Closed) => Self::Closed,
             Err(ResidentCallError::Panic) => Self::Panic,
+            Err(ResidentCallError::InvalidId(_)) => Self::InvalidId,
         }
     }
 }
@@ -152,7 +154,7 @@ pub(crate) struct ResidentMetrics {
     deactivate: [AtomicU64; 5],
     deactivate_forced: AtomicU64,
     deactivate_panic: AtomicU64,
-    call: [AtomicU64; 14],
+    call: [AtomicU64; 15],
     handle: [[AtomicU64; 6]; 2],
     mailbox_reject: [AtomicU64; 4],
     mailbox_dropped: AtomicU64,
@@ -184,8 +186,8 @@ impl ResidentMetrics {
 
     /// owner 侧日志的限频闸门：故障实体每次调用都会重新激活或再次失败，逐次落日志会淹没
     /// 日志管道；结局计数仍逐次精确。放行时返回被压下的条数。
-    pub(crate) fn admit_owner_log(&self, namespace: &'static str, event: OwnerLog) -> Option<u64> {
-        self.owner_log.admit(namespace, event, Instant::now())
+    pub(crate) fn admit_owner_log(&self, name: &'static str, event: OwnerLog) -> Option<u64> {
+        self.owner_log.admit(name, event, Instant::now())
     }
 
     /// 慢但成功的回调不出现在任何结局计数里，只能从在途数与累计耗时上看出来。

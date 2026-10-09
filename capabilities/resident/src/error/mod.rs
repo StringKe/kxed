@@ -4,6 +4,7 @@
 
 mod app_err;
 
+use crate::ResidentIdError;
 use std::fmt::{Display, Formatter};
 
 /// `ResidentRef` 调用路径上的错误。
@@ -44,25 +45,31 @@ pub enum ResidentCallError<E> {
     /// 副作用可能已提交；framework 不重发，是否重试由业务按幂等性决定。
     #[error("resident handler ran but its reply could not be delivered")]
     ReplyUndeliverable,
-    /// owner 进程未声明该 Resident 类型、`VERSION` 不匹配或没有这个消息名，handler 未执行。
+    /// owner 进程未声明该 Resident 类型或没有这个消息名，handler 未执行。
     /// 滚动升级窗口里新旧 binary 并存时出现，旧 owner 换成新版本后重发可能成功。
     #[error("resident type is not registered on the owning process")]
     NotRegistered,
-    /// 运行时正在关闭。
+    /// 运行时正在关闭，或进程没有安装 `ResidentPlugin`。
     #[error("resident runtime is closed")]
     Closed,
     /// owner 侧 handler panic。
     #[error("resident handler panicked")]
     Panic,
+    /// 传给 `ctx.resident::<R>(id)` 的 id 为空或超长，没有发出调用；id 多半来自请求，转成 400。
+    #[error("invalid resident id: {0}")]
+    InvalidId(ResidentIdError),
 }
 
 /// [`crate::ResidentCtx`] 与本地 service 调用路径上的错误。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ResidentError {
-    /// 运行时正在关闭。
+    /// 运行时正在关闭，或进程没有安装 `ResidentPlugin`。
     #[error("resident runtime is closed")]
     Closed,
+    /// 实体 id 为空或超长。
+    #[error("invalid resident id: {0}")]
+    InvalidId(ResidentIdError),
     /// 暂时没有可用的托管进程，或归属正在切换。
     #[error("no resident host is currently available")]
     Unavailable,
@@ -74,13 +81,13 @@ pub enum ResidentError {
     NotRegistered,
 }
 
-/// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAMESPACE` 不够：两个
-/// module 的同名类型省略 `namespace` 时 `NAMESPACE` 与 `KEY` 都相同，只有类型路径能区分。
+/// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAME` 不够：两个
+/// module 的同名类型省略 `name` 时 `NAME` 与 `KEY` 都相同，只有类型路径能区分。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResidentIdentity {
     /// 声明处的 `module_path!()::TypeName`。
     pub type_path: &'static str,
-    pub namespace: &'static str,
+    pub name: &'static str,
     pub key: u64,
 }
 
@@ -88,8 +95,8 @@ impl Display for ResidentIdentity {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "{} (namespace {}, key {})",
-            self.type_path, self.namespace, self.key
+            "{} (name {}, key {})",
+            self.type_path, self.name, self.key
         )
     }
 }
@@ -98,44 +105,41 @@ impl Display for ResidentIdentity {
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum ResidentRegistrationError {
-    /// 两个 namespace 派生出同一个 64 位键。
-    #[error("resident key {key} is derived by both {first} and {second}; give one of them a distinct #[resident] namespace")]
+    /// 两个名字派生出同一个 64 位键。
+    #[error("resident key {key} is derived by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them")]
     DuplicateKey {
         key: u64,
         first: ResidentIdentity,
         second: ResidentIdentity,
     },
     /// 同一 Resident 的两种消息派生出同一个消息键（消息类型同名）。
-    #[error("resident {namespace} handles two messages with the same key: {first} and {second}; rename one message type")]
+    #[error("resident {name} handles two messages with the same key: {first} and {second}; write #[handles(name = \"..\")] with a different name on one of them")]
     DuplicateMessage {
-        namespace: &'static str,
+        name: &'static str,
         first: &'static str,
         second: &'static str,
     },
-    /// 两个声明使用了同一个 `NAMESPACE`。
-    #[error("resident namespace {namespace} is declared by both {first} and {second}; give one of them a distinct #[resident] namespace")]
-    DuplicateNamespace {
-        namespace: &'static str,
+    /// 两个声明使用了同一个名字，常见于不同 module 的同名类型。
+    #[error("resident name {name} is declared by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them")]
+    DuplicateName {
+        name: &'static str,
         first: ResidentIdentity,
         second: ResidentIdentity,
     },
-    /// `NAMESPACE` 为空、含空白字符、非 ASCII 或超长。
-    #[error("resident key {key} has invalid namespace {namespace}")]
-    InvalidNamespace { key: u64, namespace: &'static str },
-    /// `VERSION` 为零；与 Task、dispatch、Event 一致，版本从 1 起算。
-    #[error("resident {namespace} declares version 0; version must start at 1")]
-    InvalidVersion { namespace: &'static str },
+    /// 名字为空、含空白字符、非 ASCII 或超长。
+    #[error("resident key {key} has invalid name {name:?}; use non-empty ASCII without whitespace, at most 256 bytes")]
+    InvalidName { key: u64, name: &'static str },
     /// `MAX_ENCODED_CALL_BYTES` 为零或超过 wire payload 上限。
-    #[error("resident {namespace} declares max_call={declared} bytes; maximum is {limit}")]
+    #[error("resident {name} declares max_call={declared} bytes; maximum is {limit}, which is also the default when max_call is omitted")]
     CallBytes {
-        namespace: &'static str,
+        name: &'static str,
         declared: usize,
         limit: usize,
     },
     /// `MAX_ENCODED_REPLY_BYTES` 为零或超过 wire payload 上限。
-    #[error("resident {namespace} declares max_reply={declared} bytes; maximum is {limit}")]
+    #[error("resident {name} declares max_reply={declared} bytes; maximum is {limit}, which is also the default when max_reply is omitted")]
     ReplyBytes {
-        namespace: &'static str,
+        name: &'static str,
         declared: usize,
         limit: usize,
     },

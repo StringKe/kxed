@@ -26,9 +26,8 @@ impl Resident for Counter {
     type Call = Increment;
     type Reply = Count;
     type Error = Count;
-    const NAMESPACE: &'static str = "kxed.resident.tests.drain-counter";
+    const NAME: &'static str = "kxed.resident.tests.drain-counter";
     const KEY: u64 = 41_300;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

@@ -2,6 +2,7 @@
 //! 远端 owner 的入站等待以帧里携带的调用方剩余预算为界。
 
 use super::*;
+use kxed_core::AppCtxAccess as _;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use tokio::sync::Notify;
 
@@ -19,15 +20,14 @@ impl Resident for FirstBlocks {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-first-blocks";
+    const NAME: &'static str = "kxed.resident.tests.inbound-first-blocks";
     const KEY: u64 = 40_506;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.app().state::<Probe>().unwrap()))
+        Ok(Self(ctx.state::<Probe>().unwrap()))
     }
 
     async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {

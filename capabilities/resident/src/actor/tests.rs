@@ -31,9 +31,8 @@ impl Resident for Gated {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.actor-gated";
+    const NAME: &'static str = "kxed.resident.tests.actor-gated";
     const KEY: u64 = 40_800;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -119,9 +118,8 @@ impl Resident for Busy {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.actor-busy";
+    const NAME: &'static str = "kxed.resident.tests.actor-busy";
     const KEY: u64 = 40_804;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -176,9 +174,8 @@ impl Resident for Plain {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.actor-plain";
+    const NAME: &'static str = "kxed.resident.tests.actor-plain";
     const KEY: u64 = 40_803;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -249,9 +246,8 @@ impl Resident for Retried {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.actor-retried";
+    const NAME: &'static str = "kxed.resident.tests.actor-retried";
     const KEY: u64 = 40_805;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

@@ -30,9 +30,8 @@ impl Resident for Room {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.claim-room";
+    const NAME: &'static str = "kxed.resident.tests.claim-room";
     const KEY: u64 = 41_000;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -49,9 +48,8 @@ impl Resident for Room {
 inventory::submit! {
     ResidentDecl {
         key: Room::KEY,
-        namespace: Room::NAMESPACE,
+        name: Room::NAME,
         type_path: concat!(module_path!(), "::Room"),
-        version: Room::VERSION,
         max_call_bytes: Room::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Room::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Room::IDLE_TIMEOUT,
@@ -114,7 +112,7 @@ fn claim_span(settings: &ResidentSettings) -> Duration {
 fn id_favoring(local: NodeId, other: NodeId, start: usize) -> ResidentId {
     for index in start..start + 10_000 {
         let candidate = format!("room-{index}");
-        let digest = key_digest(Room::NAMESPACE, &candidate);
+        let digest = key_digest(Room::NAME, &candidate);
         if hrw_winner(digest, &[local, other]) == Some(local) {
             return ResidentId::new(candidate).expect("valid id");
         }

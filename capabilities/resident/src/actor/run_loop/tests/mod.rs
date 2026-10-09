@@ -20,14 +20,13 @@ mod tick_metrics;
 struct Unit;
 
 macro_rules! trivial_resident {
-    ($name:ident, $kind:expr, $namespace:literal, $idle:expr, $tick:expr) => {
+    ($name:ident, $kind:expr, $resident_name:literal, $idle:expr, $tick:expr) => {
         impl Resident for $name {
             type Call = Unit;
             type Reply = Unit;
             type Error = Unit;
-            const NAMESPACE: &'static str = $namespace;
+            const NAME: &'static str = $resident_name;
             const KEY: u64 = $kind;
-            const VERSION: u32 = 1;
             const MAX_ENCODED_CALL_BYTES: usize = 64;
             const MAX_ENCODED_REPLY_BYTES: usize = 64;
             const IDLE_TIMEOUT: Duration = $idle;

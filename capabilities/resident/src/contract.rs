@@ -51,7 +51,7 @@ pub enum DeactivateReason {
 /// 调用方经 [`ResidentRef`](crate::ResidentRef) 按 id 调用，失败原因见 [`ResidentRef::call`](crate::ResidentRef::call)。
 /// ```no_run
 /// use kxed_core::{AppCtx, AppErr};
-/// use kxed_resident::{handles, resident, AppCtxResidents, Handles, Resident, ResidentCtx, ResidentId};
+/// use kxed_resident::{handles, resident, AppCtxResidents, Handles, Resident, ResidentCtx};
 /// use serde::{Deserialize, Serialize};
 ///
 /// struct Counter {
@@ -64,7 +64,7 @@ pub enum DeactivateReason {
 /// #[derive(Serialize, Deserialize)]
 /// struct Get;
 ///
-/// #[resident(namespace = "demo.counter", max_call = 64, max_reply = 64, idle = "5m")]
+/// #[resident(name = "demo.counter", idle = "5m")]
 /// impl Resident for Counter {
 ///     async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
 ///         Ok(Counter { value: 0 })
@@ -90,9 +90,8 @@ pub enum DeactivateReason {
 ///     }
 /// }
 ///
-/// async fn add(ctx: &AppCtx, name: &str, amount: u64) -> Result<u64, Box<dyn std::error::Error>> {
-///     let counter = ctx.resident::<Counter>(ResidentId::new(name)?)?;
-///     Ok(counter.call(Add(amount)).await?)
+/// async fn add(ctx: &AppCtx, name: &str, amount: u64) -> Result<u64, AppErr> {
+///     Ok(ctx.resident::<Counter>(name).call(Add(amount)).await?)
 /// }
 /// # fn main() {}
 /// ```
@@ -105,12 +104,10 @@ pub trait Resident: Sized + Send + 'static {
     /// 业务错误类型；需要 `Clone` 以便在重定向失败时原样返回给调用方。
     type Error: Serialize + DeserializeOwned + Clone + Send + 'static;
 
-    /// 全局唯一 ASCII 命名空间，参与放置 key digest；改名等于换一类实体。
-    const NAMESPACE: &'static str;
-    /// `NAMESPACE` 派生的 64 位键，wire 帧按它找到实体类型。
+    /// 全局唯一的跨进程名字，参与放置 key digest；改名等于换一类实体。
+    const NAME: &'static str;
+    /// `NAME` 派生的 64 位键，wire 帧按它找到实体类型。
     const KEY: u64;
-    /// 声明版本；owner 侧版本不匹配时调用方收到 `NotRegistered`。
-    const VERSION: u32;
     /// `Call` 编码后的字节上限，超过直接在调用方本地拒绝。
     const MAX_ENCODED_CALL_BYTES: usize;
     /// `Reply` 与业务错误编码后的字节上限；handler 执行后超过时调用方收到 `ReplyUndeliverable`。
@@ -167,7 +164,7 @@ pub(crate) struct ExitRequest {
 #[derive(Clone)]
 pub struct ResidentCtx {
     id: ResidentId,
-    namespace: &'static str,
+    name: &'static str,
     fence: u64,
     exit: Arc<ExitRequest>,
     ownership: OwnershipToken,
@@ -178,7 +175,7 @@ pub struct ResidentCtx {
 impl ResidentCtx {
     pub(crate) fn new(
         id: ResidentId,
-        namespace: &'static str,
+        name: &'static str,
         fence: u64,
         exit: Arc<ExitRequest>,
         ownership: OwnershipToken,
@@ -187,7 +184,7 @@ impl ResidentCtx {
     ) -> Self {
         Self {
             id,
-            namespace,
+            name,
             fence,
             exit,
             ownership,
@@ -201,9 +198,9 @@ impl ResidentCtx {
         &self.id
     }
 
-    /// 当前实体的 `Resident::NAMESPACE`。
-    pub fn namespace(&self) -> &'static str {
-        self.namespace
+    /// 当前实体的 `Resident::NAME`。
+    pub fn name(&self) -> &'static str {
+        self.name
     }
 
     /// 结构化抢占 token，供外部存储做 `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` 的 CAS 乐观锁防脑裂（同一次激活内 fence 不变，相等必须放行）：高 32 位为本次激活时刻的 unix 秒，低 32 位为同一秒内的自增序列。
@@ -235,22 +232,6 @@ impl ResidentCtx {
         self.exit.wake.notify_one();
     }
 
-    /// 所在进程的应用上下文，不带调用方的请求身份；取依赖与跨能力出站调用都从这里发起。
-    pub fn app(&self) -> &AppCtx {
-        &self.app
-    }
-
-    /// 与 HTTP handler 同一写法；结论与 `ctx.app()` 上的同名方法相同。
-    pub fn state<S: Send + Sync + 'static>(&self) -> Option<Arc<S>> {
-        self.app.state::<S>()
-    }
-
-    /// 缺失时返回 500 并写出缺少的类型名，与 [`AppCtx::require_state`] 相同。
-    #[track_caller]
-    pub fn require_state<S: Send + Sync + 'static>(&self) -> Result<Arc<S>, kxed_core::AppErr> {
-        self.app.require_state::<S>()
-    }
-
     /// 是否已经请求停用。
     pub fn stopping(&self) -> bool {
         self.exit.stop.load(Ordering::Acquire)
@@ -267,6 +248,7 @@ impl ResidentCtx {
     }
 }
 
+/// `state`、`require_state`、`config` 与 `app()` 都来自 `AppCtxAccess`，所在进程的 `AppCtx` 不带调用方的请求身份。
 impl AsRef<AppCtx> for ResidentCtx {
     fn as_ref(&self) -> &AppCtx {
         &self.app
@@ -277,6 +259,7 @@ impl AsRef<AppCtx> for ResidentCtx {
 mod tests {
     use super::*;
     use crate::ownership::OwnershipGuard;
+    use kxed_core::{AppCtxAccess, ConfigLoader, ConfigSection};
 
     fn ctx(exit: &Arc<ExitRequest>, metrics: &Arc<ResidentMetrics>) -> ResidentCtx {
         ResidentCtx::new(
@@ -297,7 +280,7 @@ mod tests {
         let detached = ctx(&exit, &metrics);
         let active = ctx(&exit, &metrics);
         assert_eq!(active.id().as_str(), "room-1");
-        assert_eq!(active.namespace(), "chat.room");
+        assert_eq!(active.name(), "chat.room");
         assert_eq!(active.fence(), 7);
         assert!(!active.stopping());
         detached.stop();
@@ -313,18 +296,37 @@ mod tests {
         assert_eq!(metrics.snapshot(0, 0, 0, 0).superseded_total, 1);
     }
 
+    #[derive(serde::Deserialize)]
+    struct RoomConfig {
+        capacity: usize,
+    }
+
+    impl ConfigSection for RoomConfig {
+        const NAMESPACE: &'static str = "resident_contract_room";
+
+        fn defaults() -> serde_json::Value {
+            serde_json::json!({"capacity": 8})
+        }
+    }
+
     #[test]
-    fn state_is_none_for_a_type_that_was_not_provided() {
+    fn reads_state_and_config_like_any_other_context_without_a_request_identity() {
+        let repository = ConfigLoader::testing().load().expect("config");
         let ctx = ResidentCtx::new(
             ResidentId::new("room-1").expect("valid id"),
             "chat.room",
             1,
             Arc::new(ExitRequest::default()),
             OwnershipGuard::new().token(),
-            AppState::default(),
+            AppState::with_framework_state(repository).expect("state"),
             Arc::new(ResidentMetrics::default()),
         );
-        assert!(ctx.app().state::<u64>().is_none());
+        assert_eq!(ctx.config::<RoomConfig>().expect("section").capacity, 8);
+        assert!(ctx.state::<u64>().is_none());
+        assert_eq!(
+            ctx.require_state::<u64>().unwrap_err().code(),
+            Some("state_missing")
+        );
         assert!(ctx.app().identity().is_none());
     }
 }

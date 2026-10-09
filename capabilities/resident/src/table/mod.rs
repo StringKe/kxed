@@ -163,10 +163,10 @@ impl ResidentTable {
         self.active.load(Ordering::Relaxed)
     }
 
-    /// 把 `(namespace, id)` 派生成分片键与放置 key digest；调用方把返回的
+    /// 把 `(Resident 名字, id)` 派生成分片键与放置 key digest；调用方把返回的
     /// digest 原样传给 `get` / `insert` / `remove`，避免同一次调用重复哈希。
-    pub fn digest_of(namespace: &str, id: &str) -> [u8; 16] {
-        key_digest(namespace, id)
+    pub fn digest_of(name: &str, id: &str) -> [u8; 16] {
+        key_digest(name, id)
     }
 
     fn shard_index(digest: &[u8; 16]) -> usize {

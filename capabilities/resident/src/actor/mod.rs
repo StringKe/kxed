@@ -123,7 +123,7 @@ async fn run<R: Resident>(args: ActorArgs) {
     let exit = Arc::new(ExitRequest::default());
     let activate_ctx = ResidentCtx::new(
         id.clone(),
-        R::NAMESPACE,
+        R::NAME,
         fence,
         exit.clone(),
         guard.token(),
@@ -153,7 +153,7 @@ async fn run<R: Resident>(args: ActorArgs) {
 
     let ctx = ResidentCtx::new(
         id,
-        R::NAMESPACE,
+        R::NAME,
         fence,
         exit,
         guard.token(),
@@ -211,7 +211,7 @@ async fn run_activate<R: Resident>(
     match outcome {
         Err(_elapsed) => Err(ActivateFailure::Timeout),
         Ok(Err(panic)) => Err(ActivateFailure::Panic(panic)),
-        Ok(Ok(Err(business))) => Err(match handle::reply_encoding::<R, _>(&business) {
+        Ok(Ok(Err(business))) => Err(match handle::error_encoding::<R>(&business) {
             Ok(()) => ActivateFailure::Business(business),
             Err(error) => ActivateFailure::Unencodable(error),
         }),
@@ -225,16 +225,16 @@ fn report_activate_failure<R: Resident>(
     failure: &ActivateFailure<R::Error>,
     metrics: &ResidentMetrics,
 ) {
-    let namespace = R::NAMESPACE;
+    let resident = R::NAME;
     let logged = match failure {
         ActivateFailure::Interrupted => None,
-        _ => metrics.admit_owner_log(namespace, OwnerLog::ActivateFailed),
+        _ => metrics.admit_owner_log(resident, OwnerLog::ActivateFailed),
     };
     let outcome = match failure {
         ActivateFailure::Timeout => {
             if let Some(suppressed) = logged {
                 tracing::warn!(
-                    namespace,
+                    resident,
                     suppressed,
                     "resident activate exceeded activate_timeout"
                 );
@@ -244,25 +244,20 @@ fn report_activate_failure<R: Resident>(
         ActivateFailure::Panic(panic) => {
             if let Some(suppressed) = logged {
                 let location = panic.location.as_deref();
-                tracing::error!(
-                    namespace,
-                    location,
-                    suppressed,
-                    "resident activate panicked"
-                );
+                tracing::error!(resident, location, suppressed, "resident activate panicked");
             }
             ActivateOutcome::Panic
         }
         ActivateFailure::Business(_) => {
             if let Some(suppressed) = logged {
-                tracing::warn!(namespace, suppressed, "resident activate returned an error");
+                tracing::warn!(resident, suppressed, "resident activate returned an error");
             }
             ActivateOutcome::Business
         }
         ActivateFailure::Unencodable(error) => {
             if let Some(suppressed) = logged {
                 let too_large = matches!(error, ResidentCallError::TooLarge);
-                tracing::warn!(namespace, too_large, suppressed, "resident activate returned an error that cannot be encoded within MAX_ENCODED_REPLY_BYTES");
+                tracing::warn!(resident, too_large, suppressed, "resident activate returned an error that cannot be encoded within MAX_ENCODED_REPLY_BYTES");
             }
             ActivateOutcome::Business
         }

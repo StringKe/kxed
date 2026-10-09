@@ -39,9 +39,8 @@ impl Resident for WedgedActivate {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.teardown-activate";
+    const NAME: &'static str = "kxed.resident.tests.teardown-activate";
     const KEY: u64 = 41_600;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -97,9 +96,8 @@ impl Resident for Stuck {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.teardown-stuck";
+    const NAME: &'static str = "kxed.resident.tests.teardown-stuck";
     const KEY: u64 = 41_601;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -171,9 +169,8 @@ impl Resident for Hung {
     type Call = Step;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.teardown-hung";
+    const NAME: &'static str = "kxed.resident.tests.teardown-hung";
     const KEY: u64 = 41_603;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -251,9 +248,8 @@ impl Resident for Wedged {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.teardown-wedged";
+    const NAME: &'static str = "kxed.resident.tests.teardown-wedged";
     const KEY: u64 = 41_602;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -274,9 +270,8 @@ impl Resident for Wedged {
 inventory::submit! {
     kxed_resident::ResidentDecl {
         key: Wedged::KEY,
-        namespace: Wedged::NAMESPACE,
+        name: Wedged::NAME,
         type_path: concat!(module_path!(), "::Wedged"),
-        version: Wedged::VERSION,
         max_call_bytes: Wedged::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Wedged::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Wedged::IDLE_TIMEOUT,

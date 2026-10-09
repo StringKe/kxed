@@ -38,16 +38,11 @@ pub(crate) struct LogGate {
 
 impl LogGate {
     /// 放行时返回自上次放行以来被压下的条数；`None` 表示本条应被压下。
-    pub(crate) fn admit(
-        &self,
-        namespace: &'static str,
-        event: OwnerLog,
-        now: Instant,
-    ) -> Option<u64> {
+    pub(crate) fn admit(&self, name: &'static str, event: OwnerLog, now: Instant) -> Option<u64> {
         let mut entries = self.entries.lock();
-        let Some(entry) = entries.get_mut(&(namespace, event)) else {
+        let Some(entry) = entries.get_mut(&(name, event)) else {
             entries.insert(
-                (namespace, event),
+                (name, event),
                 Entry {
                     last: now,
                     suppressed: 0,

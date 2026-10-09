@@ -25,9 +25,8 @@ impl Resident for Account {
     type Call = Unit;
     type Reply = Unit;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.directory-account";
+    const NAME: &'static str = "kxed.resident.tests.directory-account";
     const KEY: u64 = 40_900;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -45,9 +44,8 @@ impl Resident for Account {
 inventory::submit! {
     kxed_resident::ResidentDecl {
         key: Account::KEY,
-        namespace: Account::NAMESPACE,
+        name: Account::NAME,
         type_path: concat!(module_path!(), "::Account"),
-        version: Account::VERSION,
         max_call_bytes: Account::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Account::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Account::IDLE_TIMEOUT,

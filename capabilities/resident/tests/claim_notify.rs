@@ -34,9 +34,8 @@ impl Resident for Account {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.claim-notify-account";
+    const NAME: &'static str = "kxed.resident.tests.claim-notify-account";
     const KEY: u64 = 41_010;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -54,9 +53,8 @@ impl Resident for Account {
 inventory::submit! {
     ResidentDecl {
         key: Account::KEY,
-        namespace: Account::NAMESPACE,
+        name: Account::NAME,
         type_path: concat!(module_path!(), "::Account"),
-        version: Account::VERSION,
         max_call_bytes: Account::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Account::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Account::IDLE_TIMEOUT,
@@ -121,7 +119,7 @@ fn id_favoring(local: NodeId, other: NodeId) -> ResidentId {
     (0..10_000)
         .map(|index| format!("account-{index}"))
         .find(|candidate| {
-            hrw_winner(key_digest(Account::NAMESPACE, candidate), &[local, other]) == Some(local)
+            hrw_winner(key_digest(Account::NAME, candidate), &[local, other]) == Some(local)
         })
         .map(|candidate| ResidentId::new(candidate).expect("valid id"))
         .expect("HRW favors local for some id")

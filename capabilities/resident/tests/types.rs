@@ -16,9 +16,8 @@ impl Resident for Dummy {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.types-dummy";
+    const NAME: &'static str = "kxed.resident.tests.types-dummy";
     const KEY: u64 = 40_101;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -51,9 +50,8 @@ fn resident_id_enforces_length_bounds() {
 inventory::submit! {
     ResidentDecl {
         key: 40_000,
-        namespace: "kxed.resident.tests.first-of-duplicate-kind",
+        name: "kxed.resident.tests.first-of-duplicate-kind",
         type_path: concat!(module_path!(), "::FirstOfDuplicateKind"),
-        version: 1,
         max_call_bytes: 1_024,
         max_reply_bytes: 1_024,
         idle_timeout: Duration::from_secs(60),
@@ -64,9 +62,8 @@ inventory::submit! {
 inventory::submit! {
     ResidentDecl {
         key: 40_000,
-        namespace: "kxed.resident.tests.duplicate-kind",
+        name: "kxed.resident.tests.duplicate-kind",
         type_path: concat!(module_path!(), "::DuplicateKind"),
-        version: 1,
         max_call_bytes: 1_024,
         max_reply_bytes: 1_024,
         idle_timeout: Duration::from_secs(60),

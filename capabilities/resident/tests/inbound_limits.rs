@@ -1,5 +1,6 @@
 use bytes::Bytes;
 use kxed_core::plugin::AppState;
+use kxed_core::AppCtxAccess as _;
 use kxed_resident::{
     decode_bounded, dispatch_call, dispatch_notify, encode_bounded, Resident, ResidentCallError,
     ResidentCallFrame, ResidentCallReply, ResidentCtx, ResidentDecl, ResidentId, ResidentService,
@@ -21,15 +22,14 @@ impl Resident for Limited {
     type Call = Vec<u8>;
     type Reply = usize;
     type Error = String;
-    const NAMESPACE: &'static str = "test.resident.inbound-limits";
+    const NAME: &'static str = "test.resident.inbound-limits";
     const KEY: u64 = 45_205;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, String> {
-        let observed = ctx.app().state::<Observed>().unwrap();
+        let observed = ctx.state::<Observed>().unwrap();
         observed.activated.fetch_add(1, Ordering::Relaxed);
         Ok(Self(observed))
     }
@@ -43,9 +43,8 @@ impl Resident for Limited {
 inventory::submit! {
     ResidentDecl {
         key: Limited::KEY,
-        namespace: Limited::NAMESPACE,
+        name: Limited::NAME,
         type_path: concat!(module_path!(), "::Limited"),
-        version: Limited::VERSION,
         max_call_bytes: Limited::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Limited::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Limited::IDLE_TIMEOUT,
@@ -65,7 +64,6 @@ fn service() -> (Arc<ResidentService>, Arc<Observed>) {
 fn frame(id: &ResidentId, call: Vec<u8>) -> Bytes {
     let frame = ResidentCallFrame {
         kind: Limited::KEY,
-        version: Limited::VERSION,
         id: id.clone(),
         call: encode_bounded(&call, WIRE_MAX_PAYLOAD).unwrap(),
         reply_limit: Limited::MAX_ENCODED_REPLY_BYTES as u32,

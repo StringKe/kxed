@@ -34,9 +34,8 @@ impl Resident for Pace {
     type Call = u64;
     type Reply = u64;
     type Error = String;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-saturation";
+    const NAME: &'static str = "kxed.resident.tests.inbound-saturation";
     const KEY: u64 = 41_100;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 16;
     const MAX_ENCODED_REPLY_BYTES: usize = 16;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -54,9 +53,8 @@ impl Resident for Pace {
 inventory::submit! {
     ResidentDecl {
         key: Pace::KEY,
-        namespace: Pace::NAMESPACE,
+        name: Pace::NAME,
         type_path: concat!(module_path!(), "::Pace"),
-        version: Pace::VERSION,
         max_call_bytes: Pace::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Pace::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Pace::IDLE_TIMEOUT,
@@ -140,9 +138,7 @@ fn settings() -> ResidentSettings {
 fn ids_owned_by(owner: NodeId, other: NodeId) -> impl Iterator<Item = ResidentId> {
     (0..100_000)
         .map(|index| format!("pace-{index}"))
-        .filter(move |id| {
-            hrw_winner(key_digest(Pace::NAMESPACE, id), &[owner, other]) == Some(owner)
-        })
+        .filter(move |id| hrw_winner(key_digest(Pace::NAME, id), &[owner, other]) == Some(owner))
         .map(|id| ResidentId::new(id).expect("valid id"))
 }
 
@@ -165,7 +161,6 @@ fn remote_call(
 ) -> impl Future<Output = Result<ResidentCallReply, AskErr>> + Send + 'static {
     let frame = ResidentCallFrame {
         kind: Pace::KEY,
-        version: Pace::VERSION,
         id: id.clone(),
         call: encode_bounded(&millis, WIRE_MAX_PAYLOAD).unwrap(),
         reply_limit: Pace::MAX_ENCODED_REPLY_BYTES as u32,

@@ -18,17 +18,16 @@ pub(super) async fn run_deactivate<R: Resident>(
         )
         .await
     };
-    let namespace = R::NAMESPACE;
+    let name = R::NAME;
     match deactivated {
         Ok(Ok(())) => {}
         // panic 的收尾等于没落盘：接管方随后从存储读到的是上一次成功写入的旧
         // 状态。这是生命周期里唯一没有调用方能观察到的失败，必须自己出声。
         Ok(Err(panic)) => {
             metrics.record_deactivate_panic();
-            if let Some(suppressed) = metrics.admit_owner_log(namespace, OwnerLog::DeactivatePanic)
-            {
+            if let Some(suppressed) = metrics.admit_owner_log(name, OwnerLog::DeactivatePanic) {
                 tracing::error!(
-                    namespace,
+                    resident = name,
                     location = panic.location.as_deref(),
                     suppressed,
                     "resident deactivate panicked; entity state may not have been persisted"
@@ -37,10 +36,9 @@ pub(super) async fn run_deactivate<R: Resident>(
         }
         Err(_elapsed) => {
             metrics.record_deactivate_forced();
-            if let Some(suppressed) = metrics.admit_owner_log(namespace, OwnerLog::DeactivateForced)
-            {
+            if let Some(suppressed) = metrics.admit_owner_log(name, OwnerLog::DeactivateForced) {
                 tracing::warn!(
-                    namespace,
+                    resident = name,
                     ?reason,
                     suppressed,
                     "resident deactivate exceeded deactivate_timeout and was cancelled; entity state may not have been persisted"

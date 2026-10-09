@@ -17,7 +17,7 @@ use crate::support::wait_until;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 struct Unit;
 
-/// 按 `NAMESPACE/id` 记录生命周期：全局计数分不清被回收的是被测实体还是见证实体。
+/// 按 `名字/id` 记录生命周期：全局计数分不清被回收的是被测实体还是见证实体。
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
 struct Lifecycle {
     activated: usize,
@@ -37,7 +37,7 @@ fn record(key: &str, update: impl FnOnce(&mut Lifecycle)) {
 }
 
 fn lifecycle<R: Resident>(id: &str) -> Lifecycle {
-    let key = format!("{}/{id}", R::NAMESPACE);
+    let key = format!("{}/{id}", R::NAME);
     LIFECYCLES
         .lock()
         .unwrap()
@@ -47,7 +47,7 @@ fn lifecycle<R: Resident>(id: &str) -> Lifecycle {
 }
 
 fn on_activate(ctx: &ResidentCtx) -> String {
-    let key = format!("{}/{}", ctx.namespace(), ctx.id().as_str());
+    let key = format!("{}/{}", ctx.name(), ctx.id().as_str());
     record(&key, |life| life.activated += 1);
     key
 }
@@ -65,9 +65,8 @@ impl Resident for Unset {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.idle-unset";
+    const NAME: &'static str = "kxed.resident.tests.idle-unset";
     const KEY: u64 = 40_600;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = IDLE_TIMEOUT_UNSET;
@@ -92,9 +91,8 @@ impl Resident for Resident0 {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.idle-declared";
+    const NAME: &'static str = "kxed.resident.tests.idle-declared";
     const KEY: u64 = 40_601;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -119,9 +117,8 @@ impl Resident for Resident50 {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.idle-witness";
+    const NAME: &'static str = "kxed.resident.tests.idle-witness";
     const KEY: u64 = 40_602;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::from_millis(50);

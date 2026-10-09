@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::error::ResidentCallError;
+use kxed_core::AppCtxAccess as _;
 use tokio::sync::Notify;
 
 #[derive(Default)]
@@ -19,16 +20,15 @@ impl Resident for SlowTick {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.tick-slow";
+    const NAME: &'static str = "kxed.resident.tests.tick-slow";
     const KEY: u64 = 40_820;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
     const TICK_INTERVAL: Duration = Duration::from_millis(10);
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.app().state::<TickProbe>().unwrap()))
+        Ok(Self(ctx.state::<TickProbe>().unwrap()))
     }
 
     async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {

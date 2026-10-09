@@ -36,9 +36,8 @@ impl Resident for Probe {
     type Call = Step;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.owner-outcomes";
+    const NAME: &'static str = "kxed.resident.tests.owner-outcomes";
     const KEY: u64 = 41_700;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -89,7 +88,7 @@ impl Logs {
                 fields["level"] == level
                     && fields["message"] == message
                     && fields.get("source").map(String::as_str) == source
-                    && fields["namespace"] == Probe::NAMESPACE
+                    && fields["resident"] == Probe::NAME
             })
             .count()
     }

@@ -38,9 +38,8 @@ impl Resident for Drained {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.queue-drained";
+    const NAME: &'static str = "kxed.resident.tests.queue-drained";
     const KEY: u64 = 41_710;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -111,9 +110,8 @@ impl Resident for Stopped {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.queue-stopped";
+    const NAME: &'static str = "kxed.resident.tests.queue-stopped";
     const KEY: u64 = 41_711;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

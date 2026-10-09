@@ -13,7 +13,7 @@ use std::time::Duration;
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
 const PINNED: &[(u8, &[(&str, &str)])] = &[(
-    10,
+    11,
     &[
         (
             "AppErr with every element",
@@ -34,15 +34,7 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[(
         ("Uid", "027531"),
         (
             "ResidentCallFrame",
-            concat!(
-                "ac02",
-                "01",
-                "06726f6f6d2d31",
-                "026869",
-                "808004",
-                "01",
-                "dc0b"
-            ),
+            concat!("ac02", "06726f6f6d2d31", "026869", "808004", "01", "dc0b"),
         ),
         ("ResidentCallReply::Ok", "00026f6b"),
         ("ResidentCallReply::Business", "010165"),
@@ -80,7 +72,6 @@ fn samples() -> Vec<(String, String)> {
     let settled = AppErr::new(StatusCode::CONFLICT, "missing").with_failure(&Reject::NoRoute);
     let call = ResidentCallFrame {
         kind: 300,
-        version: 1,
         id: id(),
         call: Bytes::from_static(b"hi"),
         reply_limit: 65_536,

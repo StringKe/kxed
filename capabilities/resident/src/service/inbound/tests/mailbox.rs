@@ -10,9 +10,8 @@ impl Resident for Gated {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-gated";
+    const NAME: &'static str = "kxed.resident.tests.inbound-gated";
     const KEY: u64 = 40_505;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

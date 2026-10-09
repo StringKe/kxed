@@ -1,4 +1,5 @@
 use kxed_core::plugin::AppState;
+use kxed_core::AppCtxAccess as _;
 use kxed_resident::{
     DeactivateReason, OwnershipToken, Resident, ResidentCtx, ResidentId, ResidentService,
     ResidentSettings,
@@ -25,15 +26,14 @@ impl Resident for Hosted {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "test.resident.service-drop";
+    const NAME: &'static str = "test.resident.service-drop";
     const KEY: u64 = 45_204;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        let observed = ctx.app().state::<Observed>().unwrap();
+        let observed = ctx.state::<Observed>().unwrap();
         *observed.ownership.lock().unwrap() = Some(ctx.ownership());
         Ok(Self(observed))
     }

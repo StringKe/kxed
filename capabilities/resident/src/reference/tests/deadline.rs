@@ -6,9 +6,8 @@ impl Resident for Sleeper {
     type Call = Call;
     type Reply = Reply;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.reference-sleeper";
+    const NAME: &'static str = "kxed.resident.tests.reference-sleeper";
     const KEY: u64 = 40_610;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 256;
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

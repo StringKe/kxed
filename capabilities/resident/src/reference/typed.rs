@@ -17,7 +17,12 @@ impl<R: Resident> ResidentRef<R> {
     /// # Errors
     /// `handle` 与 `activate` 的业务错误分别是 `Business`、`Activate`，其余变体是框架失败，各自能否重试见 [`ResidentCallError`]。
     pub fn call<M>(&self, message: M) -> ResidentCallFuture<'_, R, M> {
-        self.call_until(message, self.service.settings().call_timeout)
+        ResidentCallFuture {
+            reference: self,
+            message: Some(message),
+            deadline: None,
+            pending: None,
+        }
     }
 
     /// 显式指定截止时间的 [`Self::call`]，错误分类相同。
@@ -25,7 +30,7 @@ impl<R: Resident> ResidentRef<R> {
         ResidentCallFuture {
             reference: self,
             message: Some(message),
-            deadline,
+            deadline: Some(deadline),
             pending: None,
         }
     }
@@ -47,7 +52,7 @@ impl<R: Resident> ResidentRef<R> {
 pub struct ResidentCallFuture<'a, R: Resident, M> {
     reference: &'a ResidentRef<R>,
     message: Option<M>,
-    deadline: Duration,
+    deadline: Option<Duration>,
     pending: Option<Pending<'a, R::Reply, R::Error>>,
 }
 
@@ -133,9 +138,8 @@ mod tests {
         type Call = Probe;
         type Reply = u64;
         type Error = String;
-        const NAMESPACE: &'static str = "kxed.resident.tests.typed-room";
+        const NAME: &'static str = "kxed.resident.tests.typed-room";
         const KEY: u64 = 40_601;
-        const VERSION: u32 = 1;
         const MAX_ENCODED_CALL_BYTES: usize = 64;
         const MAX_ENCODED_REPLY_BYTES: usize = 64;
         const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -227,5 +231,26 @@ mod tests {
             Err(ResidentCallError::Codec)
         );
         assert_eq!(received.load(Ordering::Relaxed), 0);
+    }
+
+    #[tokio::test]
+    async fn an_invalid_id_or_a_missing_service_fails_at_call_time() {
+        use crate::AppCtxResidents;
+        use kxed_core::AppCtx;
+        let ctx = AppCtx::new(AppState::default());
+        let invalid = ctx.resident::<Room>("");
+        assert!(invalid.id().is_none());
+        assert!(matches!(
+            invalid.call(Probe).await,
+            Err(ResidentCallError::InvalidId(_))
+        ));
+        assert!(matches!(
+            invalid.notify(Probe).await,
+            Err(ResidentCallError::InvalidId(_))
+        ));
+        let missing = ctx.resident::<Room>("room-1");
+        assert_eq!(missing.call(Probe).await, Err(ResidentCallError::Closed));
+        assert_eq!(missing.stop().await, Err(ResidentCallError::Closed));
+        assert_eq!(missing.owned_locally(), Err(crate::ResidentError::Closed));
     }
 }

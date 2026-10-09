@@ -2,7 +2,8 @@
 //! 时只知道「owner 进程的传输层收下了」，视图切换窗口内接收方可能已不是
 //! owner：这里转发恰好一跳，其余情况计入 `kxed_resident_notify_dropped_total`。
 
-use super::{lookup_versioned, ResidentService};
+use super::ResidentService;
+use crate::declaration::lookup;
 use crate::declaration::RegisteredResident;
 use crate::metrics::NotifyDropReason;
 use crate::wire::{self, ResidentCallFrame, MAX_PAYLOAD};
@@ -34,7 +35,7 @@ pub fn dispatch_notify(service: Arc<ResidentService>, payload: Bytes) -> Result<
         Ok(frame) => frame,
         Err(_) => return drop(&service, NotifyDropReason::Codec),
     };
-    let Some(entry) = lookup_versioned(frame.kind, frame.version) else {
+    let Some(entry) = lookup(frame.kind) else {
         return drop(&service, NotifyDropReason::Unregistered);
     };
     let hops = frame.hops;

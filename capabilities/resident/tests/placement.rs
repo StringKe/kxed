@@ -33,9 +33,8 @@ impl Resident for Counter {
     type Call = Call;
     type Reply = Reply;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.placement-counter";
+    const NAME: &'static str = "kxed.resident.tests.placement-counter";
     const KEY: u64 = 40_300;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 256;
     const MAX_ENCODED_REPLY_BYTES: usize = 256;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -60,9 +59,8 @@ impl Resident for Counter {
 inventory::submit! {
     kxed_resident::ResidentDecl {
         key: Counter::KEY,
-        namespace: Counter::NAMESPACE,
+        name: Counter::NAME,
         type_path: concat!(module_path!(), "::Counter"),
-        version: Counter::VERSION,
         max_call_bytes: Counter::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Counter::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Counter::IDLE_TIMEOUT,

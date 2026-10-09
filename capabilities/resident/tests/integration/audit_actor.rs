@@ -21,9 +21,8 @@ impl Resident for Recorder {
     type Call = Touch;
     type Reply = Touch;
     type Error = String;
-    const NAMESPACE: &'static str = "kxed.resident.tests.audit-actor";
+    const NAME: &'static str = "kxed.resident.tests.audit-actor";
     const KEY: u64 = 41_500;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

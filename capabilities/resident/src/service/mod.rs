@@ -106,7 +106,7 @@ impl ResidentService {
 
     /// 从这个具体 service 实例构造一个 [`ResidentRef`]；不检查 drain，应用代码经 `AppCtxResidents::resident` 取得。
     pub fn of<R: Resident>(self: &Arc<Self>, id: ResidentId) -> ResidentRef<R> {
-        ResidentRef::from_service(Arc::clone(self), id)
+        ResidentRef::new(Some(Arc::clone(self)), Ok(id))
     }
 
     /// Prometheus 文本；`unwrap_or_else(ResidentService::idle_metrics)` 让没

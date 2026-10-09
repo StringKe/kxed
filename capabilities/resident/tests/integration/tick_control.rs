@@ -13,9 +13,8 @@ impl<const MODE: u8> Resident for ControlledTick<MODE> {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.tick-control";
+    const NAME: &'static str = "kxed.resident.tests.tick-control";
     const KEY: u64 = 41_600 + MODE as u64;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = if MODE == 2 {

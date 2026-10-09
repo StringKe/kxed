@@ -1,8 +1,8 @@
 use crate::error::ResidentCallError;
 use crate::metrics::{HandleOutcome, HandleSource, OwnerLog, ResidentMetrics};
+use crate::wire::WireError;
 use crate::{Resident, ResidentCtx};
 use kxed_core::{catch_handler_panic, CaughtPanic};
-use serde::Serialize;
 use std::time::Duration;
 use tokio::time::timeout_at;
 
@@ -26,14 +26,14 @@ pub(super) async fn run_call<R: Resident>(
             panic = Some(caught);
             (Err(ResidentCallError::Panic), HandleOutcome::Panic)
         }
-        Ok(Err(business)) => match reply_encoding::<R, _>(&business) {
+        Ok(Err(business)) => match error_encoding::<R>(&business) {
             Ok(()) => (
                 Err(ResidentCallError::Business(business)),
                 HandleOutcome::Business,
             ),
             Err(failure) => undeliverable(&failure),
         },
-        Ok(Ok(reply)) => match reply_encoding::<R, _>(&reply) {
+        Ok(Ok(reply)) => match reply_encoding::<R>(&reply) {
             Ok(()) => (Ok(reply), HandleOutcome::Ok),
             Err(failure) => undeliverable(&failure),
         },
@@ -54,14 +54,22 @@ fn undeliverable<T, E>(
     (Err(ResidentCallError::ReplyUndeliverable), outcome)
 }
 
-/// reply 与业务错误都要跨进程交给调用方，共用 `MAX_ENCODED_REPLY_BYTES`；本机也检查，
+/// reply 与业务错误都要跨进程交给调用方，共用 `MAX_ENCODED_REPLY_BYTES`；本机也按远端的编码检查，
 /// 否则同一个结局在 N=1 是 `Business`，owner 在别的进程时变成 `ReplyUndeliverable`。
-pub(super) fn reply_encoding<R: Resident, T: Serialize>(
-    value: &T,
-) -> Result<(), ResidentCallError<R::Error>> {
-    match postcard::experimental::serialized_size(value) {
+fn reply_encoding<R: Resident>(reply: &R::Reply) -> Result<(), ResidentCallError<R::Error>> {
+    match postcard::experimental::serialized_size(reply) {
         Ok(size) if size <= R::MAX_ENCODED_REPLY_BYTES => Ok(()),
         Ok(_) => Err(ResidentCallError::TooLarge),
+        Err(_) => Err(ResidentCallError::Codec),
+    }
+}
+
+pub(super) fn error_encoding<R: Resident>(
+    error: &R::Error,
+) -> Result<(), ResidentCallError<R::Error>> {
+    match crate::payload::encoded_len(error, R::MAX_ENCODED_REPLY_BYTES) {
+        Ok(_) => Ok(()),
+        Err(WireError::TooLarge) => Err(ResidentCallError::TooLarge),
         Err(_) => Err(ResidentCallError::Codec),
     }
 }
@@ -116,7 +124,7 @@ fn report<R: Resident>(
     panic: Option<CaughtPanic>,
 ) {
     metrics.record_handle(source, outcome);
-    let namespace = R::NAMESPACE;
+    let resident = R::NAME;
     let event = match (source, outcome) {
         (_, HandleOutcome::Ok) | (HandleSource::Call, HandleOutcome::Business) => return,
         (HandleSource::Notify, HandleOutcome::Business) => OwnerLog::NotifyBusiness,
@@ -131,7 +139,7 @@ fn report<R: Resident>(
             OwnerLog::NotifyEncode
         }
     };
-    let Some(suppressed) = metrics.admit_owner_log(namespace, event) else {
+    let Some(suppressed) = metrics.admit_owner_log(resident, event) else {
         return;
     };
     let source = match source {
@@ -141,32 +149,32 @@ fn report<R: Resident>(
     match outcome {
         HandleOutcome::Ok => {}
         HandleOutcome::Business => tracing::warn!(
-            namespace,
+            resident,
             source,
             suppressed,
             "resident notify handler returned an error"
         ),
         HandleOutcome::Panic => tracing::error!(
-            namespace,
+            resident,
             source,
             location = panic.and_then(|caught| caught.location).as_deref(),
             suppressed,
             "resident handler panicked"
         ),
         HandleOutcome::Timeout => tracing::warn!(
-            namespace,
+            resident,
             source,
             suppressed,
             "resident handler exceeded call_timeout and was cancelled; entity state may be partially updated"
         ),
         HandleOutcome::TooLarge => tracing::warn!(
-            namespace,
+            resident,
             source,
             suppressed,
             "resident reply or business error exceeds MAX_ENCODED_REPLY_BYTES"
         ),
         HandleOutcome::Codec => tracing::warn!(
-            namespace,
+            resident,
             source,
             suppressed,
             "resident reply or business error failed to encode"

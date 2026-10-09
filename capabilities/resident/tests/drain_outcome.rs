@@ -20,9 +20,8 @@ impl Resident for Panicking {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.drain-outcome-panicking";
+    const NAME: &'static str = "kxed.resident.tests.drain-outcome-panicking";
     const KEY: u64 = 41_720;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -46,9 +45,8 @@ impl Resident for Slow {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.drain-outcome-slow";
+    const NAME: &'static str = "kxed.resident.tests.drain-outcome-slow";
     const KEY: u64 = 41_721;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -69,9 +67,8 @@ impl Resident for Slow {
 inventory::submit! {
     kxed_resident::ResidentDecl {
         key: Panicking::KEY,
-        namespace: Panicking::NAMESPACE,
+        name:Panicking::NAME,
         type_path: concat!(module_path!(), "::Panicking"),
-        version: Panicking::VERSION,
         max_call_bytes: Panicking::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Panicking::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Panicking::IDLE_TIMEOUT,
@@ -82,9 +79,8 @@ inventory::submit! {
 inventory::submit! {
     kxed_resident::ResidentDecl {
         key: Slow::KEY,
-        namespace: Slow::NAMESPACE,
+        name:Slow::NAME,
         type_path: concat!(module_path!(), "::Slow"),
-        version: Slow::VERSION,
         max_call_bytes: Slow::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Slow::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Slow::IDLE_TIMEOUT,

@@ -36,9 +36,8 @@ impl Resident for Socket {
     type Call = Unit;
     type Reply = Unit;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.ownership-socket";
+    const NAME: &'static str = "kxed.resident.tests.ownership-socket";
     const KEY: u64 = 40_800;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -96,9 +95,8 @@ impl Resident for Slow {
     type Call = Unit;
     type Reply = Unit;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.ownership-slow";
+    const NAME: &'static str = "kxed.resident.tests.ownership-slow";
     const KEY: u64 = 40_801;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -147,9 +145,8 @@ impl Resident for Exploding {
     type Call = Unit;
     type Reply = Unit;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.ownership-exploding";
+    const NAME: &'static str = "kxed.resident.tests.ownership-exploding";
     const KEY: u64 = 40_802;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

@@ -25,7 +25,7 @@ pub type ErasedHandle = for<'a> fn(
 #[doc(hidden)]
 pub struct MessageHandlerReg {
     pub resident: fn() -> TypeId,
-    pub namespace: &'static str,
+    pub resident_name: &'static str,
     pub key: u64,
     pub message: &'static str,
     /// 消息与 reply 类型的形状指纹，按消息键拼进 Resident 的 wire 形状。
@@ -60,7 +60,7 @@ pub fn validate_handlers() -> Result<(), ResidentRegistrationError> {
     for reg in inventory::iter::<MessageHandlerReg> {
         if let Some(first) = seen.insert(((reg.resident)(), reg.key), reg) {
             return Err(ResidentRegistrationError::DuplicateMessage {
-                namespace: reg.namespace,
+                name: reg.resident_name,
                 first: first.message,
                 second: reg.message,
             });
@@ -84,7 +84,7 @@ pub async fn dispatch_message<R: Resident>(
     let reg = handler::<R>(call.key).unwrap_or_else(|| {
         panic!(
             "resident {} has no handler for message key {}",
-            R::NAMESPACE,
+            R::NAME,
             call.key
         )
     });
@@ -93,7 +93,7 @@ pub async fn dispatch_message<R: Resident>(
         Err(HandleFailure::ReplyEncode) => Ok(ResidentReply(None)),
         Err(HandleFailure::Business(error)) => Err(*error
             .downcast::<R::Error>()
-            .unwrap_or_else(|_| panic!("resident {} business error type mismatch", R::NAMESPACE))),
+            .unwrap_or_else(|_| panic!("resident {} business error type mismatch", R::NAME))),
     }
 }
 
@@ -111,24 +111,26 @@ where
         let resident = resident
             .downcast_mut::<R>()
             .expect("handler registered for this Resident type");
-        let message: M = postcard::from_bytes(&body).unwrap_or_else(|_| {
+        let message: M = crate::payload::decode(&body).unwrap_or_else(|_| {
             panic!(
                 "resident {} message passed admission but failed to decode",
-                R::NAMESPACE
+                R::NAME
             )
         });
         match <R as Handles<M>>::handle(resident, message, ctx).await {
-            Ok(reply) => super::encode_exact(&reply).ok_or(HandleFailure::ReplyEncode),
+            Ok(reply) => {
+                crate::payload::encode(&reply, usize::MAX).map_err(|_| HandleFailure::ReplyEncode)
+            }
             Err(error) => Err(HandleFailure::Business(Box::new(error))),
         }
     })
 }
 
-/// Resident 的 wire 形状：`#[resident]` 的基础指纹按消息键升序拼上每种消息的指纹，增删消息或改 reply 都会改变它。
-pub fn resident_wire_shape(namespace: &str, base: u64) -> u64 {
+/// Resident 的形状指纹，只用于诊断：基础指纹按消息键升序拼上每种消息的指纹，增删消息或改 reply 都会改变它。
+pub fn resident_wire_shape(name: &str, base: u64) -> u64 {
     let mut messages: Vec<(u64, u64)> = inventory::iter::<MessageHandlerReg>
         .into_iter()
-        .filter(|reg| reg.namespace == namespace)
+        .filter(|reg| reg.resident_name == name)
         .map(|reg| (reg.key, reg.shape))
         .collect();
     messages.sort_unstable();
@@ -143,5 +145,5 @@ pub fn resident_wire_shape(namespace: &str, base: u64) -> u64 {
 /// `#[kxed::handles]` 登记的入站解码探测。
 #[doc(hidden)]
 pub fn decodes<M: DeserializeOwned>(body: &[u8]) -> bool {
-    postcard::from_bytes::<M>(body).is_ok()
+    crate::payload::decode::<M>(body).is_ok()
 }

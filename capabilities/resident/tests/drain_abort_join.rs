@@ -20,9 +20,8 @@ impl Resident for Blocking {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.drain-abort-join";
+    const NAME: &'static str = "kxed.resident.tests.drain-abort-join";
     const KEY: u64 = 41_722;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -43,9 +42,8 @@ impl Resident for Blocking {
 inventory::submit! {
     kxed_resident::ResidentDecl {
         key: Blocking::KEY,
-        namespace: Blocking::NAMESPACE,
+        name: Blocking::NAME,
         type_path: concat!(module_path!(), "::Blocking"),
-        version: Blocking::VERSION,
         max_call_bytes: Blocking::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Blocking::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Blocking::IDLE_TIMEOUT,

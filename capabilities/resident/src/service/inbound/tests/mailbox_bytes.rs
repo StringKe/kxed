@@ -1,5 +1,6 @@
 use super::*;
 use crate::actor::mailbox_charge;
+use kxed_core::AppCtxAccess as _;
 use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 use tokio::sync::Notify;
 
@@ -52,15 +53,14 @@ impl Resident for Counted {
     type Call = Vec<u8>;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-counted";
+    const NAME: &'static str = "kxed.resident.tests.inbound-counted";
     const KEY: u64 = 40_510;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 40_000;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        let probe = ctx.app().state::<Probe>().unwrap();
+        let probe = ctx.state::<Probe>().unwrap();
         probe.activated.fetch_add(1, SeqCst);
         Ok(Self(probe))
     }
@@ -117,15 +117,14 @@ impl Resident for Tiny {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-tiny";
+    const NAME: &'static str = "kxed.resident.tests.inbound-tiny";
     const KEY: u64 = 40_511;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        Ok(Self(ctx.app().state::<Probe>().unwrap()))
+        Ok(Self(ctx.state::<Probe>().unwrap()))
     }
 
     async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
@@ -171,9 +170,8 @@ impl Resident for Blob {
     type Call = Vec<u8>;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.inbound-blob";
+    const NAME: &'static str = "kxed.resident.tests.inbound-blob";
     const KEY: u64 = 40_506;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 40_000;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;

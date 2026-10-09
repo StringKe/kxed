@@ -1,6 +1,6 @@
 //! `KIND_RESIDENT_CALL` / `_NOTIFY` / `_RELEASE`（26/27/28）的帧结构与有界
-//! postcard 编解码。三个 kind 都不带 metadata 分段，路由信息全部进
-//! payload；`ResidentCallFrame` 同时服务 call 与 notify。
+//! postcard 编解码；帧里的业务消息、reply 与错误是 `payload` 模块的 CBOR。
+//! 三个 kind 都不带 metadata 分段，`ResidentCallFrame` 同时服务 call 与 notify。
 
 //! 这些类型技术上是 `pub`（`#[doc(hidden)]`），只为了让
 //! `capabilities/resident/tests/integration/wire.rs` 与跨 crate 边界（宏展开、facade 路由）
@@ -23,7 +23,6 @@ pub const MAX_PAYLOAD: usize = kxed_fabric::MAX_PAYLOAD;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResidentCallFrame {
     pub kind: u64,
-    pub version: u32,
     pub id: ResidentId,
     pub call: Bytes,
     pub reply_limit: u32,
@@ -190,24 +189,22 @@ mod tests {
         let id = "\\PC{1,64}".prop_map(|id| ResidentId::new(id).unwrap());
         (
             any::<u64>(),
-            any::<u32>(),
             id,
             bytes(2048),
             any::<u32>(),
             any::<u8>(),
             any::<u64>(),
         )
-            .prop_map(|(kind, version, id, call, reply_limit, hops, budget_ms)| {
-                ResidentCallFrame {
+            .prop_map(
+                |(kind, id, call, reply_limit, hops, budget_ms)| ResidentCallFrame {
                     kind,
-                    version,
                     id,
                     call,
                     reply_limit,
                     hops,
                     budget_ms,
-                }
-            })
+                },
+            )
     }
 
     fn call_reply() -> impl Strategy<Value = ResidentCallReply> {

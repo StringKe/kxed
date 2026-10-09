@@ -1,10 +1,11 @@
 //! activate、handle 与 deactivate 慢但成功时不出现在任何结局计数里，只能从
-//! `*_inflight` 与 `*_seconds_total` 上看到；owner 侧日志按命名空间与事件类别限频。
+//! `*_inflight` 与 `*_seconds_total` 上看到；owner 侧日志按 Resident 名字与事件类别限频。
 
 use super::*;
 use crate::error::ResidentCallError;
 use crate::metrics::OwnerLog;
 use crate::DeactivateReason;
+use kxed_core::AppCtxAccess as _;
 use tokio::sync::Notify;
 
 #[derive(Default)]
@@ -27,15 +28,14 @@ impl Resident for Gated {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.callback-gated";
+    const NAME: &'static str = "kxed.resident.tests.callback-gated";
     const KEY: u64 = 40_821;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
 
     async fn activate(ctx: &ResidentCtx) -> Result<Self, Unit> {
-        let gates = ctx.app().state::<Gates>().unwrap();
+        let gates = ctx.state::<Gates>().unwrap();
         gates.pass().await;
         Ok(Self(gates))
     }
@@ -122,9 +122,8 @@ impl Resident for Panicking {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.callback-panicking";
+    const NAME: &'static str = "kxed.resident.tests.callback-panicking";
     const KEY: u64 = 40_822;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -149,7 +148,7 @@ async fn repeated_handler_panics_share_one_log_window() {
     assert_eq!(service.metrics_snapshot().handle_call_panic, 3);
 
     let metrics = service.metrics();
-    let namespace = Panicking::NAMESPACE;
+    let namespace = Panicking::NAME;
     assert_eq!(
         metrics.admit_owner_log(namespace, OwnerLog::CallPanic),
         None

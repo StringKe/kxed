@@ -23,7 +23,6 @@ fn one_task_settings() -> ResidentSettings {
 fn frame(id: &str) -> ResidentCallFrame {
     ResidentCallFrame {
         kind: KEY,
-        version: 1,
         id: ResidentId::new(id).expect("valid id"),
         call: Bytes::from_static(b"\x00"),
         reply_limit: 0,

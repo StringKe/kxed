@@ -22,9 +22,8 @@ impl Resident for Room {
     type Call = Ping;
     type Reply = Pong;
     type Error = Error;
-    const NAMESPACE: &'static str = "kxed.resident.tests.hosting-room";
+    const NAME: &'static str = "kxed.resident.tests.hosting-room";
     const KEY: u64 = 40_310;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -43,9 +42,8 @@ impl Resident for Room {
 inventory::submit! {
     kxed_resident::ResidentDecl {
         key: Room::KEY,
-        namespace: Room::NAMESPACE,
+        name: Room::NAME,
         type_path: concat!(module_path!(), "::Room"),
-        version: Room::VERSION,
         max_call_bytes: Room::MAX_ENCODED_CALL_BYTES,
         max_reply_bytes: Room::MAX_ENCODED_REPLY_BYTES,
         idle_timeout: Room::IDLE_TIMEOUT,

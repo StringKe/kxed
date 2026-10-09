@@ -1,4 +1,5 @@
 use kxed_core::plugin::AppState;
+use kxed_core::AppCtxAccess as _;
 use kxed_resident::{
     DeactivateReason, OwnershipToken, Resident, ResidentCallError, ResidentCtx, ResidentId,
     ResidentService, ResidentSettings,
@@ -34,9 +35,8 @@ impl<const PHASE: u8> Resident for Hooks<PHASE> {
     type Call = Unit;
     type Reply = Unit;
     type Error = Unit;
-    const NAMESPACE: &'static str = "kxed.resident.tests.callback-construction";
+    const NAME: &'static str = "kxed.resident.tests.callback-construction";
     const KEY: u64 = 41_400 + PHASE as u64;
-    const VERSION: u32 = 1;
     const MAX_ENCODED_CALL_BYTES: usize = 64;
     const MAX_ENCODED_REPLY_BYTES: usize = 64;
     const IDLE_TIMEOUT: Duration = Duration::ZERO;
@@ -47,7 +47,7 @@ impl<const PHASE: u8> Resident for Hooks<PHASE> {
     };
 
     fn activate(ctx: &ResidentCtx) -> impl Future<Output = Result<Self, Unit>> + Send {
-        let observed = ctx.app().state::<Observed>().unwrap();
+        let observed = ctx.state::<Observed>().unwrap();
         observed.activations.fetch_add(1, Ordering::AcqRel);
         observed.tokens.lock().unwrap().push(ctx.ownership());
         if PHASE == 0 {
