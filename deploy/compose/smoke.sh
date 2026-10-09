@@ -35,13 +35,13 @@ trap cleanup EXIT
 
 if [[ "$topology" == "full-stack" || "$topology" == "split" ]]; then
   "$root/deploy/compose/$topology/prepare-secrets.sh" >/dev/null
-  jwt_key_file="$root/deploy/compose/$topology/secrets/access_jwt_key"
+  jwt_key_file="$root/deploy/compose/$topology/secrets/jwt_secret"
 else
-  jwt_key_file="$key_dir/access_jwt_key"
+  jwt_key_file="$key_dir/jwt_secret"
   head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
-  KXED_ACCESS_JWT_KEY_BASE64="$(cat "$jwt_key_file")"
+  KXED_AUTH_JWT_SECRET="$(cat "$jwt_key_file")"
   KXED_SESSION_KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
-  export KXED_ACCESS_JWT_KEY_BASE64 KXED_SESSION_KEY_BASE64
+  export KXED_AUTH_JWT_SECRET KXED_SESSION_KEY_BASE64
 fi
 
 up_args=(up --detach --wait)
@@ -68,7 +68,7 @@ fi
 
 if [[ "$topology" == "full-stack" ]]; then
   compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
-    for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/access.toml; do
+    for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/auth.toml; do
       test -r "$file"
     done
 SCRIPT

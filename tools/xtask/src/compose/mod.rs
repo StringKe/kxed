@@ -181,10 +181,10 @@ fn validate_access_key(
 ) -> Result<()> {
     for (source, file, key, label) in [
         (
-            "access_config",
-            "access.toml",
-            "KXED__ACCESS__JWT_KEY_BASE64",
-            "access.jwt_key_base64",
+            "auth_config",
+            "auth.toml",
+            "KXED__AUTH__JWT__SECRET",
+            "auth.jwt.secret",
         ),
         (
             "session_config",

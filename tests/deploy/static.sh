@@ -100,7 +100,7 @@ require_match '^Environment=MALLOC_ARENA_MAX=2$' deploy/ec2/kxed.service
 require_match '--maxmemory 256mb --maxmemory-policy noeviction' deploy/compose/full-stack/compose.yaml
 require_match '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kxed.sha256$' deploy/ec2/kxed.service
 require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/tasks\.toml$' deploy/ec2/kxed.service
-require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/access\.toml$' deploy/ec2/kxed.service
+require_match '^ExecStartPre=/usr/bin/test -r \$\{KXED_CONFIG_DIR\}/environments/\$\{KXED_ENV\}/auth\.toml$' deploy/ec2/kxed.service
 require_match '^NoNewPrivileges=true$' deploy/ec2/kxed.service
 require_match '^ProtectSystem=strict$' deploy/ec2/kxed.service
 require_match '^Type=oneshot$' deploy/ec2/kxed-liveness.service

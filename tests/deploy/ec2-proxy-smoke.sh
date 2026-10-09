@@ -10,10 +10,10 @@ nginx_image="nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efb
 app_container=""
 proxy_container=""
 key_dir="$(mktemp -d)"
-jwt_key_file="$key_dir/access_jwt_key"
+jwt_key_file="$key_dir/jwt_secret"
 config_dir="$key_dir/config"
 production_dir="$config_dir/environments/production"
-access_config="$production_dir/access.toml"
+auth_config="$production_dir/auth.toml"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -249,7 +249,7 @@ cp -R examples/full-backend/config "$config_dir"
 mkdir -p "$production_dir"
 cp deploy/ec2/tasks-local.toml "$production_dir/tasks.toml"
 head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
-printf 'jwt_key_base64 = "%s"\n' "$(cat "$jwt_key_file")" >"$access_config"
+printf '[jwt]\nsecret = "%s"\n' "$(cat "$jwt_key_file")" >"$auth_config"
 chmod -R a+rX "$config_dir"
 # 示例配置只在 local overlay 带 cookie 密钥；production 容器经环境收到本轮随机密钥，值不出现在 argv。
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"

@@ -40,7 +40,7 @@ pub fn run() -> Result<()> {
             .tempdir()?;
         let (signer, key) = Signer::random()?;
         let env = vec![
-            ("KXED__ACCESS__JWT_KEY_BASE64".to_owned(), key),
+            ("KXED__AUTH__JWT__SECRET".to_owned(), key),
             (
                 "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64".to_owned(),
                 session_key()?,

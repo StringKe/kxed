@@ -22,7 +22,7 @@ pub(in crate::compose) fn hardened(image: &str) -> Value {
             "KXED__TASKS__EXECUTION__ENABLED": "true",
             "KXED__TASKS__STORAGE__URL": "sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
             "KXED__TASKS__SCHEDULING__ENABLED": "true",
-            "KXED__ACCESS__JWT_KEY_BASE64": "",
+            "KXED__AUTH__JWT__SECRET": "",
             "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64": "",
             "KXED__SECURITY__TRUSTED_PROXY__POLICY": "peer"
         },
@@ -34,29 +34,23 @@ pub(in crate::compose) fn hardened(image: &str) -> Value {
 }
 
 #[test]
-fn rejects_an_application_without_the_access_signing_key() {
+fn rejects_an_application_without_the_jwt_signing_key() {
     let mut app = hardened("application:test");
     app["environment"]
         .as_object_mut()
         .unwrap()
-        .remove("KXED__ACCESS__JWT_KEY_BASE64");
+        .remove("KXED__AUTH__JWT__SECRET");
     let model = json!({"services": {"app": app}});
     let error = validate_model("n1", &model, "application:test").unwrap_err();
-    assert!(
-        error.to_string().contains("access.jwt_key_base64"),
-        "{error}"
-    );
+    assert!(error.to_string().contains("auth.jwt.secret"), "{error}");
 
     let mut model = split_model();
     model["services"]["public"]["secrets"]
         .as_array_mut()
         .unwrap()
-        .retain(|secret| secret["source"] != "access_config");
+        .retain(|secret| secret["source"] != "auth_config");
     let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(
-        error.to_string().contains("access.jwt_key_base64"),
-        "{error}"
-    );
+    assert!(error.to_string().contains("auth.jwt.secret"), "{error}");
 }
 
 #[test]

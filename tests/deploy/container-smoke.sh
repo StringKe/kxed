@@ -7,7 +7,7 @@ cd "$repo_root"
 image="${KXED_IMAGE:-kxed-full-backend:local}"
 container="kxed-full-backend-smoke-$$"
 key_dir="$(mktemp -d)"
-jwt_key_file="$key_dir/access_jwt_key"
+jwt_key_file="$key_dir/jwt_secret"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -43,13 +43,13 @@ require_command rg
 
 # image 默认 KXED_ENV=production，不注入 JWT 与 cookie 密钥时进程拒绝启动；值经环境传给 docker，不出现在 argv。
 head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
-KXED__ACCESS__JWT_KEY_BASE64="$(cat "$jwt_key_file")"
+KXED__AUTH__JWT__SECRET="$(cat "$jwt_key_file")"
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
-export KXED__ACCESS__JWT_KEY_BASE64 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
+export KXED__AUTH__JWT__SECRET KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
 
 docker run --detach \
   --name "$container" \
-  --env KXED__ACCESS__JWT_KEY_BASE64 \
+  --env KXED__AUTH__JWT__SECRET \
   --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
   --read-only \
   --volume /var/lib/kxed \

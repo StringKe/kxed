@@ -160,11 +160,11 @@ runtime_run_protocol_smoke() {
   local tcp_port="$3"
   local udp_port="$4"
   local key_file status
-  # 受保护路由只认 kxed-resources 里 access.toml 的签名密钥，smoke 用同一把密钥签发 token。
+  # 受保护路由只认 kxed-resources 里 auth.toml 的签名密钥，smoke 用同一把密钥签发 token。
   key_file="$(mktemp)"
-  runtime_kube -n kxed get secret kxed-resources -o jsonpath='{.data.access\.toml}' |
+  runtime_kube -n kxed get secret kxed-resources -o jsonpath='{.data.auth\.toml}' |
     base64 --decode |
-    sed -n 's/^jwt_key_base64 = "\(.*\)"$/\1/p' >"$key_file"
+    sed -n 's/^secret = "\(.*\)"$/\1/p' >"$key_file"
   status=0
   cargo xtask protocol-smoke \
     --jwt-key-file "$key_file" \

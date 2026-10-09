@@ -83,7 +83,7 @@ pub fn spawn_nodes(binary: &Path, log_dir: &Path) -> Result<ClusterNodes> {
     let _ = OPERATOR_TOKEN.set(signer.operator()?);
     let [a, b] = ports()?;
     let shared = [
-        ("KXED__ACCESS__JWT_KEY_BASE64", key),
+        ("KXED__AUTH__JWT__SECRET", key),
         ("KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64", session_key),
         ("KXED__FABRIC__PLACEMENT__QUORUM", "2".to_owned()),
     ];

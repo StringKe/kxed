@@ -155,7 +155,7 @@ pub fn wait_serving(host_port: u16, replicas: usize) -> Result<Vec<String>> {
     bail!("{replicas} app Pods did not serve GET / through NodePort {host_port} within {READY_WINDOW:?}")
 }
 
-/// 受保护路由只认 `kxed-resources` 里 access.toml 的签名密钥；密钥只在内存里使用，不打印。
+/// 受保护路由只认 `kxed-resources` 里 auth.toml 的签名密钥；密钥只在内存里使用，不打印。
 pub fn signer() -> Result<Signer> {
     let output = kube()
         .args([
@@ -163,21 +163,15 @@ pub fn signer() -> Result<Signer> {
             "secret",
             "kxed-resources",
             "-o",
-            "jsonpath={.data.access\\.toml}",
+            "jsonpath={.data.auth\\.toml}",
         ])
         .stderr(Stdio::null())
         .output()?;
     if !output.status.success() {
-        bail!("could not read kxed-resources access.toml");
+        bail!("could not read kxed-resources auth.toml");
     }
     let text = String::from_utf8(STANDARD.decode(output.stdout.trim_ascii())?)?;
-    let key = text
-        .lines()
-        .find_map(|line| line.trim().strip_prefix("jwt_key_base64"))
-        .and_then(|rest| rest.trim().strip_prefix('='))
-        .map(|value| value.trim().trim_matches('"'))
-        .context("kxed-resources access.toml lacks jwt_key_base64")?;
-    Signer::from_base64(key)
+    Signer::from_auth_config(&text).context("kxed-resources auth.toml lacks jwt.secret")
 }
 
 pub fn lifecycle() -> Result<(i64, i64)> {

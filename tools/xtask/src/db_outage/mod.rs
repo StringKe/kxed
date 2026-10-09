@@ -187,7 +187,7 @@ fn run_cell(
     let (signer, key) = Signer::random()?;
     let mut env = vec![
         ("KXED_ENV".to_owned(), "external".to_owned()),
-        ("KXED__ACCESS__JWT_KEY_BASE64".to_owned(), key),
+        ("KXED__AUTH__JWT__SECRET".to_owned(), key),
         (
             "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64".to_owned(),
             session_key()?,

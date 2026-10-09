@@ -48,8 +48,8 @@ services:
         target: /etc/kxed/environments/production/redis.toml
       - source: session_config
         target: /etc/kxed/environments/production/session.toml
-      - source: access_config
-        target: /etc/kxed/environments/production/access.toml
+      - source: auth_config
+        target: /etc/kxed/environments/production/auth.toml
     networks:
       - frontend
       - data
@@ -201,8 +201,8 @@ secrets:
     file: ./secrets/redis.toml
   session_config:
     file: ./secrets/session.toml
-  access_config:
-    file: ./secrets/access.toml
+  auth_config:
+    file: ./secrets/auth.toml
 
 volumes:
   postgres:

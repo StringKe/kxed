@@ -15,7 +15,7 @@ const AUDIENCE: &str = "kxed-full-backend";
 const OPERATOR_SUBJECT: &str = "1";
 const TOKEN_LIFETIME_SECS: u64 = 3_600;
 const MIN_KEY_BYTES: usize = 32;
-const LOCAL_ACCESS_CONFIG: &str = "examples/full-backend/config/environments/local/access.toml";
+const LOCAL_AUTH_CONFIG: &str = "examples/full-backend/config/environments/local/auth.toml";
 
 /// `cargo xtask full-backend-token [--jwt-key-file <path>] [--user <subject>]`：
 /// 缺省用 local overlay 的演示密钥签发 operator token，`--user` 签发只能绑定该 uid 的普通 token。
@@ -71,16 +71,22 @@ impl Signer {
 
     /// 零环境进程只加载 local overlay，这把演示密钥只用于本机，部署环境不加载它。
     pub fn local_example() -> Result<Self> {
-        let path = super::workspace_root().join(LOCAL_ACCESS_CONFIG);
+        let path = super::workspace_root().join(LOCAL_AUTH_CONFIG);
         let text = std::fs::read_to_string(&path)
             .with_context(|| format!("cannot read {}", path.display()))?;
-        let key = text
-            .lines()
-            .find_map(|line| line.trim().strip_prefix("jwt_key_base64"))
-            .and_then(|rest| rest.trim().strip_prefix('='))
-            .map(|value| value.trim().trim_matches('"'))
-            .with_context(|| format!("{} lacks jwt_key_base64", path.display()))?;
-        Self::from_base64(key)
+        Self::from_auth_config(&text)
+            .with_context(|| format!("{} lacks jwt.secret", path.display()))
+    }
+
+    /// `auth.toml` 的 `[jwt] secret`，即 `auth.jwt.secret`。
+    pub fn from_auth_config(text: &str) -> Result<Self> {
+        let table: toml::Table = text.parse().context("auth.toml is not valid TOML")?;
+        let secret = table
+            .get("jwt")
+            .and_then(|jwt| jwt.get("secret"))
+            .and_then(toml::Value::as_str)
+            .context("auth.toml lacks [jwt] secret")?;
+        Self::from_base64(secret)
     }
 
     /// 每次运行一把新的随机密钥，本地进程 smoke 不依赖仓库里的演示密钥。

@@ -31,7 +31,7 @@ pub(crate) fn prepare(context: &str) -> Result<()> {
             .trim_end()
             .to_owned())
     };
-    let resource_names = ["access.toml", "database.toml", "redis.toml", "session.toml"];
+    let resource_names = ["auth.toml", "database.toml", "redis.toml", "session.toml"];
     let mut resources = Map::new();
     for name in resource_names {
         let content = fs::read_to_string(shared.join(name))?;

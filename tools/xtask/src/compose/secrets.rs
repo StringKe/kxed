@@ -82,17 +82,16 @@ mod tests {
     }
 
     #[test]
-    fn access_config_carries_a_parsable_preserved_signing_key() {
+    fn auth_config_carries_a_parsable_preserved_signing_key() {
         let root = tempfile::tempdir().unwrap();
         let directory = prepare_in(root.path(), "split").unwrap();
-        let key = read(&directory, "access_jwt_key");
+        let key = read(&directory, "jwt_secret");
         Signer::from_base64(key.trim()).unwrap();
         prepare_in(root.path(), "split").unwrap();
-        assert_eq!(key, read(&directory, "access_jwt_key"));
-        assert_eq!(
-            read(&directory, "access.toml"),
-            format!("jwt_key_base64 = \"{}\"\n", key.trim())
-        );
+        assert_eq!(key, read(&directory, "jwt_secret"));
+        let config = read(&directory, "auth.toml");
+        assert_eq!(config, format!("[jwt]\nsecret = \"{}\"\n", key.trim()));
+        Signer::from_auth_config(&config).unwrap();
     }
 
     #[test]

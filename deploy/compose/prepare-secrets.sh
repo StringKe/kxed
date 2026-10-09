@@ -51,14 +51,14 @@ hex_secret() {
   chmod 0644 "$path"
 }
 
-# full-backend 的 HS256 签名密钥：标准 base64，解码后至少 32 字节；原文件留给 smoke 签发 token。
+# full-backend 的 HS256 签名密钥（auth.jwt.secret）：标准 base64，解码后至少 32 字节；原文件留给 smoke 签发 token。
 jwt_secret() {
-  path=$dir/access_jwt_key
+  path=$dir/jwt_secret
   create_new "$path" openssl rand -base64 48
   read_single_line "$path" && [ -n "$value" ] && [ $((${#value} % 4)) -eq 0 ] \
     && [ -z "$(printf '%s' "$value" | tr -d 'A-Za-z0-9+/=')" ] \
     && [ "$(($(printf '%s' "$value" | openssl base64 -d -A 2>/dev/null | wc -c)))" -ge 32 ] \
-    || fail "access_jwt_key must contain a standard base64 key of at least 32 bytes; existing secret was preserved"
+    || fail "jwt_secret must contain a standard base64 key of at least 32 bytes; existing secret was preserved"
   chmod 0644 "$path"
 }
 
@@ -90,7 +90,8 @@ mode = \"private\"
 key_base64 = \"$session\"
 "
 jwt_secret
-write_config access.toml "jwt_key_base64 = \"$value\"
+write_config auth.toml "[jwt]
+secret = \"$value\"
 "
 
 if [ "$topology" = split ]; then

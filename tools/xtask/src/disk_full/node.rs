@@ -49,7 +49,7 @@ impl Node {
         let process = Command::new(binary)
             .current_dir(log_dir)
             .env_clear()
-            .env("KXED__ACCESS__JWT_KEY_BASE64", key)
+            .env("KXED__AUTH__JWT__SECRET", key)
             .env(
                 "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
                 random_session_key()?,

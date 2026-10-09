@@ -74,7 +74,7 @@ fn run_cluster(binary: &Path, count: usize) -> Result<()> {
         volume.dir().join("tasks.sqlite").display()
     );
     let env = vec![
-        ("KXED__ACCESS__JWT_KEY_BASE64".to_owned(), key),
+        ("KXED__AUTH__JWT__SECRET".to_owned(), key),
         (
             "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64".to_owned(),
             session_key()?,
