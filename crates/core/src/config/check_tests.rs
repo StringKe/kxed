@@ -1,7 +1,7 @@
 use crate::plugin::{Plugin, PluginId, PluginManager, PluginRun, ProcessLocalProbe};
 use crate::{
-    check_registered_sections, ConfigLoader, ConfigSection, ProcessLocalSurface, ProcessLocalUse,
-    ProcessTopology,
+    check_registered_sections, unregistered_owner_sections, ConfigLoader, ConfigSection,
+    ProcessLocalSurface, ProcessLocalUse, ProcessTopology,
 };
 use std::sync::{Arc, Mutex};
 
@@ -75,6 +75,27 @@ fn an_owned_section_is_read_only_when_an_owner_is_registered() {
     let valid = repository(5);
     assert!(check_registered_sections(&valid, &registered).is_empty());
     assert_eq!(valid.config::<Required>().unwrap().max_text_bytes, 256);
+}
+
+/// 配了值却没有注册任何 owner 时列出 namespace 与 owner 名；应用读过一次或注册了 owner 就不再列出。
+#[test]
+fn a_configured_section_without_a_registered_owner_is_listed_until_read() {
+    let expected = vec!["check_tests_owned (OwnerPlugin or OtherOwner)".to_owned()];
+    let listed = |config: &crate::ConfigRepository, registered: &[PluginId]| {
+        unregistered_owner_sections(config, registered).unwrap()
+    };
+    let config = repository(5);
+    assert_eq!(listed(&config, &[]), expected);
+    let registered = [PluginId::of::<OwnerPlugin>()];
+    assert!(listed(&config, &registered).is_empty());
+    config.config::<Owned>().unwrap();
+    assert!(listed(&config, &[]).is_empty());
+
+    let raw = repository(5);
+    raw.get::<u32>("check_tests_owned.limit").unwrap();
+    assert!(listed(&raw, &[]).is_empty());
+    let empty = ConfigLoader::testing().load().unwrap();
+    assert!(listed(&empty, &[]).is_empty());
 }
 
 /// 应用自己的 section 没有配置值也要检查，缺必填项时报错直接给出配置文件与环境变量两种写法。

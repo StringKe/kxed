@@ -161,7 +161,7 @@ pub(super) fn input_limit(ready_bytes: usize) -> usize {
 impl DurableEventDelivery {
     /// 提交前逐条核对：订阅者名长度不同，任一条装不下就整次拒收，不留下前面已接纳的部分投递。
     pub(super) fn fits(&self, limit: usize) -> bool {
-        crate::serialization::payload_encode(self, limit).is_ok()
+        crate::serialization::payload_fits(self, limit)
     }
 }
 

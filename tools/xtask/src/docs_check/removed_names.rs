@@ -55,6 +55,10 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("HandlesRegistered", "HandlesAttribute"),
     ("DbResultExt", "`?` on sea_orm::DbErr"),
     ("ResourceFuture", "async fn"),
+    ("CallRetry::idempotent()", "CallRetry::new(n).idempotent()"),
+    ("PluginBuild::state", "PluginBuild::require_state"),
+    ("PluginRun::state", "PluginRun::require_state"),
+    ("PluginStop::state", "PluginStop::require_state"),
     ("ConfigRepository::section", "ConfigRepository::config"),
     (".section::<", ".config::<"),
     (

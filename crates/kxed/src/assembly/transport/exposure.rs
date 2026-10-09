@@ -15,30 +15,32 @@ pub(super) struct ExposurePolicy {
 
 /// 默认 assembly 不带 SecurityPlugin：业务端口离开 loopback 时没有安全头、限流与 CORS，
 /// 没有 management 端口时 `/metrics`、`/readyz` 也在业务端口上无认证公开，两者都在启动期拒绝。
-/// 公网端口前是否有反向代理决定限流 key 取对端还是转发头，未声明时全站可能落进同一个桶，同样拒绝。
+/// 公网端口前是否有反向代理决定限流 key 取对端还是转发头，未声明时全站可能落进同一个桶，同样拒绝；缺的几项合成一条错误一次列全。
 pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     let Some(Listener { key, addr }) = exposed_bind(policy) else {
         return Ok(());
     };
+    let mut missing = Vec::new();
     if !policy.security_registered && !policy.allow_without_security {
-        return Err(format!(
+        missing.push(format!(
             "{key} {addr} is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true"
-        )
-        .into());
+        ));
     }
     if !policy.management_configured {
-        return Err(format!(
+        missing.push(format!(
             "server.management.bind is required when {key} is not loopback; /metrics, /healthz and /readyz are only served on the management listener"
-        )
-        .into());
+        ));
     }
     if policy.security_registered && policy.trusted_proxy_unset {
-        return Err(format!(
+        missing.push(format!(
             "{key} {addr} is reachable beyond loopback while security.trusted_proxy.policy is unset; set it to \"peer\" when clients connect directly, or \"forwarded_headers\" when a trusted reverse proxy sits in front and sets X-Forwarded-For"
-        )
-        .into());
+        ));
     }
-    Ok(())
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(missing.join("; also ").into())
+    }
 }
 
 /// 配置键与地址一起报告，运维按键名找到实际离开回环的 listener。
@@ -294,6 +296,27 @@ mod tests {
         assert_eq!(exposure_notice(&public), None);
         unset.public_enabled = false;
         assert_eq!(exposure_notice(&unset), None);
+    }
+
+    #[test]
+    fn every_missing_exposure_item_is_reported_in_one_error() {
+        let error = rejection(&policy("0.0.0.0:8080", false, false, false)).unwrap();
+        assert!(error.contains("without SecurityPlugin"), "{error}");
+        assert!(
+            error.contains("server.management.bind is required"),
+            "{error}"
+        );
+        let mut unset = policy("0.0.0.0:8080", false, true, false);
+        unset.trusted_proxy_unset = true;
+        let error = rejection(&unset).unwrap();
+        assert!(
+            error.contains("server.management.bind is required"),
+            "{error}"
+        );
+        assert!(
+            error.contains("security.trusted_proxy.policy is unset"),
+            "{error}"
+        );
     }
 
     #[test]

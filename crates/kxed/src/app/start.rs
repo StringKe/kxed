@@ -64,6 +64,7 @@ impl App {
         }
         super::config_report::check_unclaimed(&repository, strict_config)?;
         self.build_configured(&repository)?;
+        super::config_report::check_unregistered_owners(&repository, &registered, strict_config)?;
         let process_local = kxed_fabric::allowed_process_local(&repository)?;
         self.http_addr.get_or_insert(server.http);
         if self.ws_addr.is_none() {

@@ -132,3 +132,12 @@ impl From<DbErr> for AppErr {
         app_err_of(&kind, kind.status())
     }
 }
+
+/// `Plugin::start` 里迁移、建表直接 `?`；与 `AppErr` 一样只写错误类别与数据库错误码。
+impl From<DbErr> for crate::plugin::PluginError {
+    fn from(error: DbErr) -> Self {
+        let cause = ErrorCause::of(&error);
+        let code = cause.code.as_deref().unwrap_or("-");
+        format!("database error kind={} code={code}", cause.kind).into()
+    }
+}

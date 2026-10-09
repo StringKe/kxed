@@ -162,3 +162,29 @@ async fn or_force_exit<T>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// 卡住的 `spawn_blocking` 不让 `#[kxed::main]` 挂住：上界取 2s 收尾与 20s 部署窗口的几何中点。
+    #[test]
+    fn a_stuck_blocking_task_does_not_hold_the_process_after_main_returns() {
+        let started = std::time::Instant::now();
+        let output = super::run_main(async {
+            let (sender, stuck) = std::sync::mpsc::channel::<()>();
+            let (entered, running) = std::sync::mpsc::channel::<()>();
+            std::mem::forget(sender);
+            drop(tokio::task::spawn_blocking(move || {
+                let _ = entered.send(());
+                stuck.recv()
+            }));
+            running.recv().unwrap();
+            7
+        });
+        assert_eq!(output, 7);
+        let elapsed = started.elapsed();
+        assert!(
+            elapsed < std::time::Duration::from_millis(6_325),
+            "{elapsed:?}"
+        );
+    }
+}

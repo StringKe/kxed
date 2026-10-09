@@ -14,15 +14,12 @@ pub struct Router {
     pub(crate) inner: AxumRouter,
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
+    methods: Vec<(String, &'static str)>,
 }
 
 impl Router {
     pub fn new() -> Self {
-        Self {
-            inner: AxumRouter::new(),
-            ws: Vec::new(),
-            startup_errors: Vec::new(),
-        }
+        Self::from_axum(AxumRouter::new())
     }
 
     pub fn get<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -30,7 +27,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::get(handler))
+        self.method_route(path, "GET", axum::routing::get(handler))
     }
 
     pub fn post<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -38,7 +35,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::post(handler))
+        self.method_route(path, "POST", axum::routing::post(handler))
     }
 
     pub fn put<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -46,7 +43,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::put(handler))
+        self.method_route(path, "PUT", axum::routing::put(handler))
     }
 
     pub fn patch<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -54,7 +51,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::patch(handler))
+        self.method_route(path, "PATCH", axum::routing::patch(handler))
     }
 
     pub fn delete<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -62,7 +59,19 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::delete(handler))
+        self.method_route(path, "DELETE", axum::routing::delete(handler))
+    }
+
+    /// axum 对同一路径同一方法的第二次注册直接 panic，预检因此打不出报告；这里先记成启动错误，与 WebSocket 一致。
+    fn method_route(&mut self, path: &str, method: &'static str, route: MethodRouter) -> &mut Self {
+        let registered = (path.to_owned(), method);
+        if self.methods.contains(&registered) {
+            self.startup_errors
+                .push(format!("duplicate HTTP route {method} {path}"));
+            return self;
+        }
+        self.methods.push(registered);
+        self.route(path, route)
     }
 
     pub fn route(&mut self, path: &str, route: MethodRouter) -> &mut Self {
@@ -80,6 +89,7 @@ impl Router {
             inner: router,
             ws: Vec::new(),
             startup_errors: Vec::new(),
+            methods: Vec::new(),
         }
     }
 

@@ -157,6 +157,19 @@ impl ConfigRepository {
         super::unclaimed::unclaimed(&self.inner.values, &owners)
     }
 
+    /// 经 `config::<T>()` 读过这个 namespace，或经 `get` 读过它下面的路径。
+    pub(crate) fn has_read(&self, namespace: &str) -> bool {
+        if self.inner.sections.read().owners.contains_key(namespace) {
+            return true;
+        }
+        self.inner.raw_reads.read().iter().any(|path| {
+            path == namespace
+                || path
+                    .strip_prefix(namespace)
+                    .is_some_and(|rest| rest.starts_with('.'))
+        })
+    }
+
     /// 把 `T::defaults()` 与已加载的来源合并后反序列化并校验，结果按类型缓存；与 handler、plugin 上下文的 `config::<T>()` 同名同义。
     /// # Errors
     /// namespace 已被另一个类型认领、出现未知字段、值的类型不符或 `T::validate` 失败时返回 `ConfigError`。

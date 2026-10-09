@@ -48,6 +48,9 @@ async fn online_queries_follow_bind_join_and_disconnect() {
     let mut body = vec![0_u8; u32::from_le_bytes(length) as usize];
     client.read_exact(&mut body).await.expect("ready body");
     assert!(app.is_online(&user) && app.is_online_local(&user));
+    let name = std::str::from_utf8(USER).expect("utf-8 uid");
+    assert!(app.is_online(name) && app.is_online(name.to_owned()));
+    assert!(app.is_online_local(name));
     assert_eq!(app.online_count(), 1);
     assert_eq!(app.local_topic_member_count(ROOM), 1);
     assert_eq!(app.local_topic_member_count("another-room"), 0);

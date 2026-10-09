@@ -5,6 +5,7 @@ mod context_direct_calls;
 mod drain_withdrawal;
 mod facade_compile;
 mod failure_class_agreement;
+mod handles_limits;
 mod hosting_check;
 #[cfg(all(feature = "otel", unix))]
 mod otel_propagation;

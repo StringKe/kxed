@@ -195,7 +195,7 @@ pub mod task {
     };
 }
 
-/// 启动 App 的进程入口：自建多线程 Tokio runtime 运行 `async fn main`，停机后 runtime 至多再等 10s，卡住的阻塞任务不会让进程挂住。
+/// 启动 App 的进程入口：自建多线程 Tokio runtime 运行 `async fn main`，停机后 runtime 至多再等 2s，卡住的阻塞任务不会让进程挂住。
 /// ```no_run
 /// use kxed::prelude::*;
 ///

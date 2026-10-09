@@ -154,9 +154,18 @@ fn inspect(input: &ItemFn, delivery: Delivery) -> syn::Result<Context> {
     {
         return Err(syn::Error::new_spanned(&input.sig.inputs, ON_SIGNATURE));
     }
-    let Some(FnArg::Typed(first)) = input.sig.inputs.first().filter(|_| arguments == 2) else {
-        return Ok(Context::None);
+    let Some(FnArg::Typed(first)) = input.sig.inputs.first() else {
+        return Err(syn::Error::new_spanned(&input.sig.inputs, ON_SIGNATURE));
     };
+    if arguments == 1 {
+        if is_app_ctx(&first.ty) || is_context(&first.ty, "TaskCtx") {
+            return Err(syn::Error::new_spanned(
+                &first.ty,
+                "#[on(Notice)] handler always receives the event after the context; add it as the second argument, written `_: Notice` when the handler does not read it",
+            ));
+        }
+        return Ok(Context::None);
+    }
     if is_app_ctx(&first.ty) {
         return Ok(Context::App);
     }

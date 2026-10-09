@@ -75,6 +75,29 @@ pub(super) fn check_unclaimed(repository: &ConfigRepository, strict: bool) -> Re
     Ok(())
 }
 
+/// 在 `App::check` 与 `provide_with` 的闭包之后判定，它们读过的 section 算应用自用；`strict` 的口径与未认领 namespace 相同。
+pub(super) fn check_unregistered_owners(
+    repository: &ConfigRepository,
+    registered: &[PluginId],
+    strict: bool,
+) -> Result<()> {
+    let sections = kxed_core::unregistered_owner_sections(repository, registered)?;
+    if sections.is_empty() {
+        return Ok(());
+    }
+    if strict {
+        return Err(ConfigError::UnregisteredOwners { sections }.into());
+    }
+    for section in sections {
+        tracing::warn!(
+            target: "kxed::config",
+            section = %section,
+            "config section is read by a plugin this App does not register and is ignored"
+        );
+    }
+    Ok(())
+}
+
 fn relative(file: &Path, config_dir: Option<&Path>) -> String {
     config_dir
         .and_then(|dir| file.strip_prefix(dir).ok())

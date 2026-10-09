@@ -1,5 +1,5 @@
 //! `#[derive(ConfigSection)]` 与 `App::provide_with`：缺省值、来源优先级、必填项与 `check` 的错误在预检和 `start`
-//! 里是同一条，报错写出改法且不回显取值。section 归 `DeriveOwner` 所有，同一 binary 里不注册它的 App 不读它。
+//! 里是同一条，报错写出改法且不回显取值；`check` 可直接返回 handler 的 `AppErr`。section 归 `DeriveOwner` 所有，同一 binary 里不注册它的 App 不读它。
 
 use kxed::plugin::Plugin;
 use kxed::prelude::*;
@@ -16,9 +16,9 @@ struct DeriveProbeConfig {
     endpoint: String,
 }
 
-fn check_probe(config: &DeriveProbeConfig) -> Result<(), String> {
+fn check_probe(config: &DeriveProbeConfig) -> Result<(), AppErr> {
     if config.limit == 0 {
-        Err("limit must be at least 1".to_owned())
+        Err(AppErr::bad_request("limit must be at least 1"))
     } else {
         Ok(())
     }

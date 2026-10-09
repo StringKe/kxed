@@ -1,6 +1,6 @@
 use crate::article::Article;
 use crate::migration::migrate;
-use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed::plugins::search::sync::ImportOptions;
 use kxed::plugins::search::{Search, SearchBackend, SearchPlugin};
@@ -15,21 +15,12 @@ impl Plugin for CatalogPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db)
-            .await
-            .map_err(|error| PluginError::context("articles migration failed", error))?;
+        migrate(&db).await?;
         let search = ctx.require_state::<Search>()?;
-        search.prepare::<Article>().await.map_err(search_error)?;
+        search.prepare::<Article>().await?;
         if matches!(search.engine(), SearchBackend::Memory(_)) {
-            search
-                .import::<Article>(ImportOptions::default())
-                .await
-                .map_err(search_error)?;
+            search.import::<Article>(ImportOptions::default()).await?;
         }
         Ok(())
     }
-}
-
-fn search_error(error: kxed::plugins::search::SearchError) -> PluginError {
-    PluginError::context("articles index setup failed", error)
 }

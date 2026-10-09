@@ -63,20 +63,50 @@ pub fn check_registered_sections(
         .collect()
 }
 
+/// 配了值、读取它的 plugin 本 App 都没注册、应用也没读过的 section，每项写成 `<namespace> (<plugin>)`，
+/// 多个 owner 用 ` or ` 连接。调用方要在 `App::check` 与 `provide_with` 的闭包执行之后判定，它们读过的 section 算应用自用；
+/// 无法判定某个 namespace 是否配了值时返回 `ConfigError`，不当作没配置放过。
+pub fn unregistered_owner_sections(
+    repository: &ConfigRepository,
+    registered: &[PluginId],
+) -> Result<Vec<String>, ConfigError> {
+    let mut sections = Vec::new();
+    for check in section_checks() {
+        if check.read_by(registered)
+            || !repository.contains(check.namespace)?
+            || repository.has_read(check.namespace)
+        {
+            continue;
+        }
+        let owners: Vec<&str> = check
+            .owners
+            .iter()
+            .map(|owner| short_type_name(owner().name()))
+            .collect();
+        sections.push(format!("{} ({})", check.namespace, owners.join(" or ")));
+    }
+    Ok(sections)
+}
+
+fn short_type_name(name: &'static str) -> &'static str {
+    let base = name.split('<').next().unwrap_or(name);
+    base.rsplit("::").next().unwrap_or(base)
+}
+
 /// `#[config(check = f)]` 的返回值约束：签名写错时首行报出要求的签名，不暴露展开内部的调用。
 #[doc(hidden)]
 #[diagnostic::on_unimplemented(
-    message = "#[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), String>`, but the check function returns `{Self}`",
-    label = "this check function must return `Result<(), String>`",
+    message = "#[derive(ConfigSection)] `check = ..` requires `fn(&Self) -> Result<(), E>` with `E: Display`, but the check function returns `{Self}`",
+    label = "this check function must return `Result<(), E>` where `E` implements `Display`, such as `String` or `AppErr`",
     note = "return `Err(message)` to reject the section; the message is reported under the section namespace"
 )]
 pub trait ConfigCheckOutcome {
     fn into_check_result(self) -> Result<(), String>;
 }
 
-impl ConfigCheckOutcome for Result<(), String> {
+impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
     fn into_check_result(self) -> Result<(), String> {
-        self
+        self.map_err(|error| error.to_string())
     }
 }
 

@@ -1,0 +1,5 @@
+error: #[on(Notice)] handler always receives the event after the context; add it as the second argument, written `_: Notice` when the handler does not read it
+ --> tests/ui/fail/on_context_only.rs:8:24
+  |
+8 | async fn refresh(_ctx: &AppCtx) {}
+  |                        ^^^^^^^

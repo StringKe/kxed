@@ -144,10 +144,7 @@ impl ResourceContract for Orders {
                 let scope = store::scope(&accounts, &viewer)
                     .await?
                     .ok_or_else(|| RecordError::denied("Select a tenant you belong to"))?;
-                let (rows, total) = store
-                    .page(&scope, query.offset(), query.per_page())
-                    .await
-                    .map_err(ResourceError::from)?;
+                let (rows, total) = store.page(&scope, query.offset(), query.per_page()).await?;
                 let more = query.offset() + (rows.len() as u64) < total;
                 let records = rows
                     .into_iter()

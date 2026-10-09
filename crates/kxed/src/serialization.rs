@@ -130,5 +130,54 @@ where
     }
 }
 
+/// 只计长度、不保留字节：提交前的容量判定之后还要正式编码一次，判定本身不必分配与拷贝。
+pub(crate) fn payload_fits<T>(value: &T, limit: usize) -> bool
+where
+    T: serde::Serialize + ?Sized,
+{
+    let mut counter = LengthCounter { written: 0, limit };
+    ciborium::ser::into_writer(value, &mut counter).is_ok()
+}
+
+struct LengthCounter {
+    written: usize,
+    limit: usize,
+}
+
+impl std::io::Write for LengthCounter {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let limit = self.limit;
+        self.written = self
+            .written
+            .checked_add(bytes.len())
+            .filter(|written| *written <= limit)
+            .ok_or_else(|| std::io::Error::other("encoded value exceeds its wire limit"))?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 use bytes::Bytes;
 use kxed_fabric::Reject;
+
+#[cfg(test)]
+mod tests {
+    /// 容量判定与正式编码在同一上限处给出同一结论，判定放行的载荷正式编码不会超限。
+    #[test]
+    fn the_length_check_agrees_with_the_encoder_at_the_limit() {
+        let value = ("subscriber", vec![7u8; 40]);
+        let exact = super::payload_encode(&value, usize::MAX)
+            .ok()
+            .unwrap()
+            .len();
+        for limit in [exact - 1, exact, exact + 1] {
+            let encoded = super::payload_encode(&value, limit).is_ok();
+            assert_eq!(super::payload_fits(&value, limit), encoded, "{limit}");
+        }
+        assert!(super::payload_fits(&value, exact));
+        assert!(!super::payload_fits(&value, exact - 1));
+    }
+}

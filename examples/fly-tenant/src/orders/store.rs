@@ -143,7 +143,7 @@ impl Store {
         scope: &Scope,
         offset: u64,
         limit: u32,
-    ) -> Result<(Vec<Value>, u64), DbErr> {
+    ) -> Result<(Vec<Value>, u64), ResourceError> {
         let tenant = order::Entity::find().filter(Column::TenantId.eq(scope.tenant.as_str()));
         let total = tenant.clone().count(&self.db).await?;
         let rows = tenant
@@ -234,16 +234,10 @@ impl Store {
         draft: &Draft,
     ) -> Result<(), ResourceError> {
         let data = json!({"title": draft.title, "amount": draft.amount});
-        self.write
-            .update(viewer, id, &data)
-            .await
-            .map_err(ResourceError::from)
+        Ok(self.write.update(viewer, id, &data).await?)
     }
 
     pub async fn delete(&self, viewer: &Viewer, id: i64) -> Result<(), ResourceError> {
-        self.write
-            .delete(viewer, id)
-            .await
-            .map_err(ResourceError::from)
+        Ok(self.write.delete(viewer, id).await?)
     }
 }

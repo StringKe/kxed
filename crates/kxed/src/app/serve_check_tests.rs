@@ -16,8 +16,10 @@ async fn both_reject(build: fn() -> App, overrides: &[(&'static str, Value)], ex
         report.errors.iter().any(|error| error.contains(expected)),
         "{expected}: {report}"
     );
-    let started = start_outcome(build().config(runtime_with(&overrides))).await;
-    assert!(started.unwrap_err().contains(expected), "{expected}");
+    let error = start_outcome(build().config(runtime_with(&overrides)))
+        .await
+        .unwrap_err();
+    assert!(error.contains(expected), "{expected}: {error}");
 }
 
 async fn both_accept(build: fn() -> App, overrides: &[(&'static str, Value)]) {
@@ -26,6 +28,26 @@ async fn both_accept(build: fn() -> App, overrides: &[(&'static str, Value)]) {
     assert!(report.is_ok(), "{report}");
     let started = start_outcome(build().config(runtime_with(&overrides))).await;
     assert!(started.is_ok(), "{started:?}");
+}
+
+/// 同一路径同一方法注册两次不 panic：预检列出、start 失败，不同方法照常共用路径。
+#[tokio::test]
+async fn a_duplicate_http_route_is_a_startup_error() {
+    fn duplicated() -> App {
+        App::new().routes(|router| {
+            router.get("/notes", || async { "first" });
+            router.post("/notes", || async { "create" });
+            router.get("/notes", || async { "second" });
+        })
+    }
+    fn distinct() -> App {
+        App::new().routes(|router| {
+            router.get("/notes", || async { "list" });
+            router.post("/notes", || async { "create" });
+        })
+    }
+    both_reject(duplicated, &[], "duplicate HTTP route GET /notes").await;
+    both_accept(distinct, &[]).await;
 }
 
 #[cfg(feature = "static-files")]

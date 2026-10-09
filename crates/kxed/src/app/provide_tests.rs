@@ -42,8 +42,10 @@ async fn application_sections_are_always_checked() {
         report.errors.iter().any(|error| error.contains(expected)),
         "{report}"
     );
-    let started = start_outcome(App::new().config(runtime_with(&overrides))).await;
-    assert!(started.unwrap_err().contains(expected));
+    let error = start_outcome(App::new().config(runtime_with(&overrides)))
+        .await
+        .unwrap_err();
+    assert!(error.contains(expected), "{error}");
 }
 
 /// `provide_with` 在预检与 start 各执行一次，错误带调用位置且两边相同；成功时值经 `state` 读到。

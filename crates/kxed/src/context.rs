@@ -282,8 +282,8 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
 /// 在线查询读本进程的 Presence 表副本；集群视图最终一致，语义见 capabilities/presence/README.md「在线查询」。
 /// runtime 不在运行状态时一律按无人在线返回。
 pub trait AppCtxPresence {
-    fn is_online(&self, uid: &Uid) -> bool;
-    fn is_online_local(&self, uid: &Uid) -> bool;
+    fn is_online(&self, uid: impl Into<Uid>) -> bool;
+    fn is_online_local(&self, uid: impl Into<Uid>) -> bool;
     fn online_count(&self) -> usize;
     /// 只有本进程视图，按连接计数；集群级成员列表用 [`Self::topic_members`]。
     fn local_topic_member_count(&self, topic: &str) -> usize;
@@ -297,13 +297,14 @@ pub trait AppCtxPresence {
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
-    fn is_online(&self, uid: &Uid) -> bool {
-        operational_runtime(self.as_ref()).is_ok_and(|runtime| runtime.presence.is_online(uid))
+    fn is_online(&self, uid: impl Into<Uid>) -> bool {
+        operational_runtime(self.as_ref())
+            .is_ok_and(|runtime| runtime.presence.is_online(&uid.into()))
     }
 
-    fn is_online_local(&self, uid: &Uid) -> bool {
+    fn is_online_local(&self, uid: impl Into<Uid>) -> bool {
         operational_runtime(self.as_ref())
-            .is_ok_and(|runtime| runtime.presence.is_online_local(uid))
+            .is_ok_and(|runtime| runtime.presence.is_online_local(&uid.into()))
     }
 
     fn online_count(&self) -> usize {

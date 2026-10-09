@@ -77,72 +77,9 @@ async fn the_config_check_rejects_the_registration_errors_start_rejects() {
     }
 }
 
-#[derive(serde::Deserialize)]
-struct PluginOwned {
-    limit: u32,
-}
-
-impl kxed_core::ConfigSection for PluginOwned {
-    const NAMESPACE: &'static str = "plugin_owned";
-}
-
-struct OwnerPlugin;
-
-impl crate::plugin::Plugin for OwnerPlugin {
-    async fn start(&mut self, ctx: crate::plugin::PluginRun) -> crate::plugin::PluginResult {
-        ctx.config::<PluginOwned>()
-            .map(|owned| assert_eq!(owned.limit, 1))
-    }
-}
-
-kxed_core::config_section!(PluginOwned, plugins = [OwnerPlugin]);
-
 pub(super) async fn start_outcome(app: App) -> Result<(), String> {
     let running = app.start().await.map_err(|error| error.to_string())?;
     running.shutdown().await.map_err(|error| error.to_string())
-}
-
-/// 编入 binary 的 section 都认领自己的 namespace：owner 没注册时两边都通过，注册后两边按同一 schema 校验。
-#[tokio::test]
-async fn compiled_sections_claim_their_namespace() {
-    let valid = [
-        ("config.strict", serde_json::json!(true)),
-        ("plugin_owned.limit", serde_json::json!(1)),
-    ];
-    let report = App::new().config(runtime_with(&valid)).check_config();
-    assert!(report.is_ok() && report.unclaimed.is_empty(), "{report}");
-    start_outcome(App::new().config(runtime_with(&valid)))
-        .await
-        .expect("a section of an unregistered plugin stays claimed");
-
-    let invalid = [("plugin_owned.limit", serde_json::json!("many"))];
-    let registered = || {
-        App::new()
-            .config(runtime_with(&invalid))
-            .plugin(OwnerPlugin)
-    };
-    let report = registered().check_config();
-    let names_key = |error: &String| error.contains("plugin_owned.limit");
-    assert!(report.errors.iter().any(names_key), "{report}");
-    let started = start_outcome(registered()).await.unwrap_err();
-    assert!(started.contains("plugin_owned.limit"), "{started}");
-
-    // 预检按声明校验；只声明不注册时 start 在启动 plugin 之前失败。
-    let declared = || {
-        App::new()
-            .config(runtime_with(&valid))
-            .declare_plugin::<OwnerPlugin>()
-    };
-    let report = declared().check_config();
-    assert!(report.is_ok(), "{report}");
-    let started = start_outcome(declared()).await.unwrap_err();
-    assert!(
-        started.contains("App::declare_plugin declared"),
-        "{started}"
-    );
-    start_outcome(declared().plugin(OwnerPlugin))
-        .await
-        .expect("a declared plugin that is registered starts");
 }
 
 fn clustered(acknowledged: &[&str]) -> ConfigLoader {
@@ -167,8 +104,10 @@ async fn the_config_check_refuses_unacknowledged_process_local_task_storage() {
         report.errors.iter().any(|error| error.contains(expected)),
         "{report}"
     );
-    let started = start_outcome(App::new().config(clustered(&[]))).await;
-    assert!(started.unwrap_err().contains(expected));
+    let error = start_outcome(App::new().config(clustered(&[])))
+        .await
+        .unwrap_err();
+    assert!(error.contains(expected), "{error}");
 
     let report = App::new()
         .config(clustered(&["task_storage"]))
@@ -283,8 +222,8 @@ async fn the_config_check_refuses_an_unacknowledged_process_local_rate_limit() {
         report.errors.iter().any(|error| error.contains(expected)),
         "{report}"
     );
-    let started = start_outcome(app(&["task_storage"])).await;
-    assert!(started.unwrap_err().contains(expected));
+    let error = start_outcome(app(&["task_storage"])).await.unwrap_err();
+    assert!(error.contains(expected), "{error}");
 
     let acknowledged = ["task_storage", "rate_limit"];
     let report = app(&acknowledged).check_config();

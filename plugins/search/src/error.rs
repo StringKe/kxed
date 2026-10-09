@@ -100,6 +100,13 @@ impl From<SearchError> for AppErr {
     }
 }
 
+/// `Plugin::start` 里建索引直接 `?`；消息只由本 crate 构造，可以原样作为启动错误。
+impl From<SearchError> for kxed_core::plugin::PluginError {
+    fn from(error: SearchError) -> Self {
+        error.to_string().into()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::SearchError;

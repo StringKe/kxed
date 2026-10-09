@@ -41,7 +41,7 @@ struct RenamedConfig {
 #[derive(Deserialize, ConfigSection)]
 struct TupleConfig(usize);
 
-/// `check` 的签名是 `fn(&Self) -> Result<(), String>`。
+/// `check` 的签名是 `fn(&Self) -> Result<(), E>`，`E` 实现 `Display`。
 #[derive(Deserialize, ConfigSection)]
 #[config(check = check_mailbox)]
 struct MailboxConfig {
@@ -52,14 +52,14 @@ fn check_mailbox(_config: &MailboxConfig) -> bool {
     true
 }
 
-/// 返回 `AppErr` 同样报出要求的签名。
+/// 错误类型不实现 `Display` 时报错指向 `check`，并列出要求 `E: Display` 的实现。
 #[derive(Deserialize, ConfigSection)]
 #[config(check = check_relay)]
 struct RelayConfig {
     host: String,
 }
 
-fn check_relay(_config: &RelayConfig) -> Result<(), AppErr> {
+fn check_relay(_config: &RelayConfig) -> Result<(), ()> {
     Ok(())
 }
 

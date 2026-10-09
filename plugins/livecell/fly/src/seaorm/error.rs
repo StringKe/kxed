@@ -212,6 +212,13 @@ impl From<StoreError> for ResourceError {
     }
 }
 
+/// 表格取数闭包返回 `RecordError`，store 的结果在那里同样直接 `?`，分类与 `ResourceError` 一致。
+impl From<StoreError> for kxed_livecell_sdui::table::RecordError {
+    fn from(error: StoreError) -> Self {
+        ResourceError::from(error).into()
+    }
+}
+
 /// Resource service 里对 SeaORM 结果直接用 `?`：约束冲突是 `Conflict`，记录缺失是 `NotFound`，
 /// 确定没有执行是 `Failed`，其余可能已经生效，按 `Unconfirmed` 提示先核对再重试。库错误原文只进日志。
 impl From<DbErr> for ResourceError {

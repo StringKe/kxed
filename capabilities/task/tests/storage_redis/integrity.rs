@@ -1,4 +1,4 @@
-use super::support::{admission, claim, Fixture};
+use super::support::{admission, claim, until_async, Fixture};
 use fred::interfaces::LuaInterface;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{RedisTaskStore, TaskStore, TaskStoreError};
@@ -50,7 +50,7 @@ async fn corrupt_retention_entries_are_quarantined_and_do_not_block_pruning() {
     let fixture = Fixture::new().await;
     let task = admission();
     fixture.store.admit(task.clone()).await.unwrap();
-    let retention = Duration::from_millis(10);
+    let retention = Duration::from_millis(1);
     let cancelled = fixture
         .store
         .cancel(task.id, "cancelled".into(), retention, Actor::system())
@@ -67,8 +67,8 @@ async fn corrupt_retention_entries_are_quarantined_and_do_not_block_pruning() {
         )
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 1);
+    // 损坏条目的分数为 0，第一次清理就隔离它们；取消记录按存储时钟到期后才被清掉。
+    until_async(async || fixture.store.prune(64, Duration::ZERO).await.unwrap() == 1).await;
     assert!(fixture.store.get(task.id).await.unwrap().is_none());
     assert_eq!(
         quarantined(&fixture).await,
@@ -85,7 +85,7 @@ async fn a_mistyped_retention_entry_is_quarantined_instead_of_failing_the_prune(
     let fixture = Fixture::new().await;
     let task = admission();
     fixture.store.admit(task.clone()).await.unwrap();
-    let retention = Duration::from_millis(10);
+    let retention = Duration::from_millis(1);
     let cancelled = fixture
         .store
         .cancel(task.id, "cancelled".into(), retention, Actor::system())
@@ -94,12 +94,12 @@ async fn a_mistyped_retention_entry_is_quarantined_instead_of_failing_the_prune(
     assert_eq!(cancelled, Some(TaskStatus::Cancelled));
     let key = format!("{}:task:{}", fixture.base(), task.id);
     let _: i64 = fixture.client.eval("local m = cjson.decode(redis.call('HGET', KEYS[1], 'm')); m.parent = {depth = 1}; return redis.call('HSET', KEYS[1], 'm', cjson.encode(m))", vec![key], Vec::<String>::new()).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
-    assert_eq!(
-        quarantined(&fixture).await,
-        vec![format!("task:{}", task.id)]
-    );
+    let expected = vec![format!("task:{}", task.id)];
+    until_async(async || {
+        assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
+        quarantined(&fixture).await == expected
+    })
+    .await;
     assert_eq!(fixture.store.prune(64, Duration::ZERO).await.unwrap(), 0);
     fixture.close().await;
 }

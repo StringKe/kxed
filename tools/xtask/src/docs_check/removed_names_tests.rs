@@ -72,6 +72,14 @@ fn a_retired_qualified_method_does_not_block_a_live_namesake() {
 }
 
 #[test]
+fn plugin_context_state_is_retired_while_handler_state_stays() {
+    let live = "`AppCtx::state::<T>()` 与 `PluginRun::require_state::<T>()`。\n";
+    assert_eq!(found("docs/PLUGIN.md", live), Vec::<String>::new());
+    let stale = "在 `PluginRun::state::<T>()` 里读取。\n";
+    assert_eq!(names(&found("docs/PLUGIN.md", stale)), ["PluginRun::state"]);
+}
+
+#[test]
 fn rustdoc_lines_keep_their_line_numbers_and_code_is_ignored() {
     let source = "use a::AxumRouter;\n\n  /// 见 [`AxumRouter`]。\n//! 见 TaskOptions。\n";
     let failures = found("src/router.rs", &doc_lines(source));

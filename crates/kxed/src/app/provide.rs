@@ -26,7 +26,7 @@ impl App {
         self
     }
 
-    /// 注入业务 state：handler 与 plugin 按类型用 `state::<T>()` 读到同一个实例，不必为此写 Plugin。
+    /// 注入业务 state：handler 用 `state::<T>()` 或 `require_state::<T>()`、plugin 上下文用 `require_state::<T>()` 读到同一个实例，不必为此写 Plugin。
     /// 同一类型只能提供一次，重复时 `start` 失败：与框架 state 或本 App 其他登记重复时预检报出同一条错误，与 plugin 提供的类型重复只在 `start` 判定。
     pub fn provide<T>(mut self, value: T) -> Self
     where

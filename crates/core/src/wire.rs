@@ -12,6 +12,12 @@ impl From<&str> for Uid {
     }
 }
 
+impl From<&Uid> for Uid {
+    fn from(value: &Uid) -> Self {
+        value.clone()
+    }
+}
+
 impl From<String> for Uid {
     fn from(value: String) -> Self {
         Self(Bytes::from(value))

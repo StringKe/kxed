@@ -22,6 +22,12 @@ pub enum ConfigError {
         .namespaces.join(", ")
     )]
     UnclaimedNamespaces { namespaces: Vec<String> },
+    /// 这段配置只有对应 plugin 读取，plugin 漏注册时它既不生效也不被校验，多半是漏写了注册。
+    #[error(
+        "config sections are read by plugins this App does not register: {}; register the plugin with App::plugin or App::plugins_with, remove the section, or read it once in App::check if the App uses it directly",
+        .sections.join(", ")
+    )]
+    UnregisteredOwners { sections: Vec<String> },
     #[error("cannot read config file {path}: {source}")]
     Read {
         path: PathBuf,

@@ -1,7 +1,7 @@
 //! 计数器表由启动迁移建出，迁移失败即启动失败；`activate` 只认领行，不在每次激活时执行 DDL。
 
 use super::store;
-use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
@@ -18,9 +18,7 @@ impl Plugin for SchemaPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db)
-            .await
-            .map_err(|error| PluginError::context("resident_counters migration failed", error))
+        Ok(migrate(&db).await?)
     }
 }
 

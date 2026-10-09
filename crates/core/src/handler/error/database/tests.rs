@@ -187,6 +187,19 @@ fn an_unclassified_error_hides_the_database_text() {
     assert_eq!(app.code(), Some("database_error"));
 }
 
+/// `Plugin::start` 里直接 `?` 的迁移错误同样只带类别与错误码。
+#[test]
+fn a_plugin_error_from_a_database_error_hides_the_database_text() {
+    use crate::plugin::PluginError;
+    let missing = coded("42P01", "relation \"secret_table\" does not exist");
+    let text = PluginError::from(missing).to_string();
+    assert!(text.contains("code=42P01"), "{text}");
+    assert!(!text.contains("secret_table"), "{text}");
+    let custom = DbErr::Custom("postgres://user:secret@db".into());
+    let text = PluginError::from(custom).to_string();
+    assert!(!text.contains("secret"), "{text}");
+}
+
 #[test]
 fn causes_read_the_code_without_driver_types() {
     let cause = ErrorCause::of(&coded("261", "busy recovery"));

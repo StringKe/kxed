@@ -29,6 +29,8 @@ mod start;
 pub(crate) mod supervised;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod unregistered_owner_tests;
 
 pub use addr_file::AddrFile;
 pub(crate) use builder::App;
