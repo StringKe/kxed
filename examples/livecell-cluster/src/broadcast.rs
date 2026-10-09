@@ -1,4 +1,4 @@
-use kxed::axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
+use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
 use kxed::plugins::livecell::{Effect, LivecellRuntime};
 use kxed::prelude::*;
 use kxed::{serde_json, tracing};

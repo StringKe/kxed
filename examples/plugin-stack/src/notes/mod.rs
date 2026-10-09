@@ -2,7 +2,7 @@ pub mod entity;
 mod migration;
 mod touch;
 
-use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
+use kxed::axum::http::{HeaderMap, HeaderName};
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::prelude::*;
 use kxed::{tracing, IdempotencyKey};
@@ -70,10 +70,9 @@ pub(crate) async fn create_note(
 ) -> Result<(StatusCode, Json<NoteView>), AppErr> {
     let limit = entity::MAX_TITLE_BYTES as usize;
     if input.title.trim().is_empty() || input.title.len() > limit {
-        return Err(AppErr::new(
-            StatusCode::BAD_REQUEST,
-            format!("title must contain between 1 and {limit} bytes"),
-        ));
+        return Err(AppErr::bad_request(format!(
+            "title must contain between 1 and {limit} bytes"
+        )));
     }
     let db = ctx.require_state::<DatabaseConnection>()?;
     let note = entity::ActiveModel {
@@ -102,12 +101,9 @@ pub(crate) async fn touch_note(
     visible(&db, id).await?;
     let mut options = TaskOptions::default();
     if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
-        let value = value.to_str().map_err(|_| {
-            AppErr::new(
-                StatusCode::BAD_REQUEST,
-                "idempotency-key must be visible ASCII",
-            )
-        })?;
+        let value = value
+            .to_str()
+            .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))?;
         options = options.with_idempotency_key(IdempotencyKey::new(value)?);
     }
     let handle = ctx.submit(TouchNote { id }, options).await?;
@@ -128,5 +124,5 @@ async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppE
     entity::visible(db, id)
         .await
         .db()?
-        .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "note not found"))
+        .ok_or_else(|| AppErr::not_found("note not found"))
 }

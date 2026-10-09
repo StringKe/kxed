@@ -2,7 +2,7 @@ use super::access::Operator;
 use super::submission::with_client_key;
 use super::tasks_api::status_name;
 use super::ClientMessage;
-use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
+use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed::prelude::*;
 use kxed::TaskStatus;
 use std::collections::BTreeSet;

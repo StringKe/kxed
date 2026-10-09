@@ -1,5 +1,4 @@
 use crate::AppConfig;
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::ConfigRepository;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
@@ -73,7 +72,7 @@ pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
 pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppErr> {
     let app = ctx.config::<AppConfig>()?;
     if !app.demo_token_issuer {
-        return Err(AppErr::new(StatusCode::NOT_FOUND, "route not found"));
+        return Err(AppErr::not_found("route not found"));
     }
     let auth = ctx.config::<AuthConfig>()?;
     let key = auth
@@ -156,7 +155,7 @@ pub(crate) async fn cache_get(
     let value = cache
         .get(&key)
         .await?
-        .ok_or_else(|| AppErr::new(StatusCode::NOT_FOUND, "cache entry not found"))?;
+        .ok_or_else(|| AppErr::not_found("cache entry not found"))?;
     Ok(Json(CacheOutput {
         key,
         value: String::from_utf8_lossy(&value).into_owned(),

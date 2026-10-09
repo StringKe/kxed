@@ -1,4 +1,4 @@
-use kxed::axum::http::{HeaderMap, HeaderName, StatusCode};
+use kxed::axum::http::{HeaderMap, HeaderName};
 use kxed::prelude::*;
 use kxed::IdempotencyKey;
 
@@ -12,12 +12,9 @@ pub(super) fn with_client_key(
     let Some(value) = headers.get(IDEMPOTENCY_KEY) else {
         return Ok(options);
     };
-    let value = value.to_str().map_err(|_| {
-        AppErr::new(
-            StatusCode::BAD_REQUEST,
-            "idempotency-key must be visible ASCII",
-        )
-    })?;
+    let value = value
+        .to_str()
+        .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))?;
     Ok(options.with_idempotency_key(IdempotencyKey::new(value)?))
 }
 

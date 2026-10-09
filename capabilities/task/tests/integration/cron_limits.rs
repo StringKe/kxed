@@ -104,6 +104,39 @@ async fn wait_replacement<T: TaskSpec>(
     panic!("Cron retained capacity was not released after TTL");
 }
 
+/// 内存计划的宣告只带表达式，对端无从执行 misfire 与 overlap；两个入口都在登记前拒绝，不静默按缺省触发。
+#[tokio::test]
+async fn explicit_memory_mode_rejects_misfire_and_overlap_policies() {
+    let service = TaskService::new(settings()).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    let rejected = |result: Result<kxed_task::CronHandle<EchoTask>, CronScheduleError>| {
+        matches!(
+            result,
+            Err(CronScheduleError::InvalidSchedule(
+                kxed_task::TriggerError::CronPolicyNeedsStorage
+            ))
+        )
+    };
+    let latest = schedule().with_misfire(kxed_task::CronMisfire::Latest);
+    let queued = schedule().with_overlap(kxed_task::CronOverlap::Queue);
+    assert!(rejected(
+        service
+            .schedule_cron(EchoTask(vec![1]), latest, options(128))
+            .await
+    ));
+    assert!(rejected(
+        service
+            .declare_cron("nightly", EchoTask(vec![1]), queued, options(128))
+            .await
+    ));
+    let accepted = service
+        .schedule_cron(EchoTask(vec![1]), schedule(), options(128))
+        .await
+        .unwrap();
+    accepted.cancel().await.unwrap();
+    service.shutdown().await.unwrap();
+}
+
 #[tokio::test(start_paused = true)]
 async fn relative_timeout_and_retry_apply_per_occurrence() {
     let service = TaskService::new(settings()).unwrap();

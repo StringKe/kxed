@@ -1,4 +1,3 @@
-use super::builder::set_once;
 use super::App;
 use crate::{CronSchedule, TaskOptions, TaskService, TaskSpec};
 use std::sync::Arc;
@@ -51,19 +50,6 @@ impl App {
                         })
                 })
             }));
-        self
-    }
-
-    /// 本版本 `App::cron` 声明的代次，默认 0。滚动发布中旧代次的进程重启时，不改写、也不取消更高代次声明的计划。
-    /// 每次发布递增，回滚到旧代码也要用更高的代次；重复调用时 `start` 失败。
-    pub fn cron_generation(mut self, generation: u64) -> Self {
-        let slot = &mut self.cron_generation;
-        set_once(
-            slot,
-            generation,
-            "cron_generation",
-            &mut self.startup_errors,
-        );
         self
     }
 }

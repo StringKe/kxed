@@ -12,6 +12,7 @@ use tokio::time::Instant;
 
 #[cfg(test)]
 mod named_tests;
+mod policy;
 pub(crate) mod template;
 
 type ScheduleKey = (CronScheduleId, [u8; 16]);
@@ -53,7 +54,7 @@ pub(super) async fn tick(
         .await
         .map_err(|_| TaskStoreError::Unavailable)??;
     for key in due.corrupt {
-        skip(&skipped, &shared, key, now);
+        skip(&skipped, key, now + shared.settings.storage_lease_duration);
         shared.metrics.record_cron_corrupt();
         tracing::error!(schedule_id = %key.0, incarnation = %const_hex::encode(key.1), "Cron schedule row is corrupt and skipped");
     }
@@ -86,11 +87,16 @@ pub(super) async fn tick(
             // 滚动升级改了模板上限或声明时只有这一条计划无法解释，其余计划与本机执行器照常运行。
             Err(error) => {
                 consecutive = 0;
-                skip(&skipped, &shared, key, now);
+                skip(&skipped, key, now + shared.settings.storage_lease_duration);
                 shared.metrics.record_storage_error(StorageOperation::Cron);
                 tracing::error!(schedule_id = %key.0, %error, "Cron schedule skipped");
             }
-            Ok(()) => consecutive = 0,
+            // 排队等上一次结束的计划游标停在过去，按游标升序的扫描页会被它们占满，所以隔一个轮询间隔再看。
+            Ok(Progress::Waiting) => {
+                consecutive = 0;
+                skip(&skipped, key, now + shared.settings.storage_poll_interval());
+            }
+            Ok(Progress::Advanced) => consecutive = 0,
         }
         if !shared.external_open.load(Ordering::Acquire) || shared.stopping.load(Ordering::Acquire)
         {
@@ -100,11 +106,16 @@ pub(super) async fn tick(
     transient.map_or(Ok(()), Err)
 }
 
-fn skip(skipped: &Skipped, shared: &RuntimeShared, key: ScheduleKey, now: Instant) {
+fn skip(skipped: &Skipped, key: ScheduleKey, until: Instant) {
     let mut held = skipped.held();
     if held.len() < MAX_CRON_SCAN_EXCLUDED {
-        held.insert(key, now + shared.settings.storage_lease_duration);
+        held.insert(key, until);
     }
+}
+
+enum Progress {
+    Advanced,
+    Waiting,
 }
 
 async fn occurrences(
@@ -114,7 +125,7 @@ async fn occurrences(
     signals: &super::signals::Signals,
     mut schedule: StoredCronSchedule,
     now_unix_millis: i64,
-) -> Result<(), TaskStoreError> {
+) -> Result<Progress, TaskStoreError> {
     let timeout = shared.settings.control_deadline();
     let template = template::Template::decode(&schedule.admission.input)?;
     let declaration = &schedule.admission.task_type;
@@ -128,37 +139,85 @@ async fn occurrences(
     {
         return Err(TaskStoreError::CorruptRecord);
     }
+    let clock = policy::Clock {
+        now: now_unix_millis,
+        timeout,
+        grace: shared.settings.cron_misfire_grace,
+    };
+    let priority = target.runner.priority();
     for _ in 0..shared.settings.cron_catch_up_limit {
         if !shared.external_open.load(Ordering::Acquire) || shared.stopping.load(Ordering::Acquire)
         {
-            return Ok(());
+            return Ok(Progress::Advanced);
         }
-        let Some(scheduled) = schedule
+        let Some(cursor) = schedule
             .next_due_unix_millis
             .filter(|next| *next <= now_unix_millis)
         else {
             break;
         };
-        let next = template.next_after(scheduled)?;
-        let advance = CronAdvance {
-            id: schedule.admission.id,
-            incarnation: schedule.incarnation,
-            scheduled_unix_millis: scheduled,
-            next_due_unix_millis: next,
-            task: template.task(&schedule, scheduled, target.runner.priority())?,
-            retention: shared.settings.result_ttl,
-        };
-        let accepted = tokio::time::timeout(timeout, store.advance_cron(advance))
-            .await
-            .map_err(|_| TaskStoreError::CronCommitUnknown(schedule.admission.id))??;
-        if !accepted {
+        let (scheduled, next, admit) =
+            match policy::step(store, &template, &schedule, cursor, &clock).await? {
+                policy::Step::Wait => return Ok(Progress::Waiting),
+                policy::Step::Skip(next) => (cursor, next, false),
+                policy::Step::Fire(at) if at > cursor => {
+                    let skipped = (cursor, Some(at), false);
+                    if !commit(store, shared, &template, &schedule, skipped, priority).await? {
+                        break;
+                    }
+                    schedule.next_due_unix_millis = Some(at);
+                    (at, template.next_after(at)?, true)
+                }
+                policy::Step::Fire(at) => (at, template.next_after(at)?, true),
+            };
+        if !commit(
+            store,
+            shared,
+            &template,
+            &schedule,
+            (scheduled, next, admit),
+            priority,
+        )
+        .await?
+        {
             break;
         }
-        signals.admitted(template.mode);
-        shared
-            .metrics
-            .record_occurrence(CronOccurrenceOutcome::Accepted);
+        if admit {
+            signals.admitted(template.mode);
+        }
         schedule.next_due_unix_millis = next;
     }
-    Ok(())
+    Ok(Progress::Advanced)
+}
+
+/// `(计划时刻, 下一个游标, 是否接纳)` 以游标比较提交；跳过的积压只移动游标，按一次 `skipped` 计数。
+async fn commit(
+    store: &Arc<dyn TaskStore>,
+    shared: &RuntimeShared,
+    template: &template::Template,
+    schedule: &StoredCronSchedule,
+    (scheduled, next, admit): (i64, Option<i64>, bool),
+    priority: crate::TaskPriority,
+) -> Result<bool, TaskStoreError> {
+    let advance = CronAdvance {
+        id: schedule.admission.id,
+        incarnation: schedule.incarnation,
+        scheduled_unix_millis: scheduled,
+        next_due_unix_millis: next,
+        task: template.task(schedule, scheduled, priority)?,
+        retention: shared.settings.result_ttl,
+        admit,
+    };
+    let deadline = shared.settings.control_deadline();
+    let accepted = tokio::time::timeout(deadline, store.advance_cron(advance))
+        .await
+        .map_err(|_| TaskStoreError::CronCommitUnknown(schedule.admission.id))??;
+    if accepted {
+        shared.metrics.record_occurrence(if admit {
+            CronOccurrenceOutcome::Accepted
+        } else {
+            CronOccurrenceOutcome::Skipped
+        });
+    }
+    Ok(accepted)
 }

@@ -1,0 +1,83 @@
+use super::AppErr;
+use axum::http::StatusCode;
+
+/// 常用状态码的构造：带文案的几个与 `AppErr::new(StatusCode::X, message)` 完全相同，响应体仍是纯文本 message。
+impl AppErr {
+    /// 400：请求本身不合法，例如参数格式错误。
+    pub fn bad_request(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::BAD_REQUEST, message)
+    }
+
+    /// 404：请求的资源不存在，或不让调用方知道它存在。
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::NOT_FOUND, message)
+    }
+
+    /// 409：与资源的当前状态冲突，例如重复创建或版本不符。
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::CONFLICT, message)
+    }
+
+    /// 422：格式正确但业务上不能接受，重发同一请求结果不变。
+    pub fn unprocessable(message: impl Into<String>) -> Self {
+        Self::new(StatusCode::UNPROCESSABLE_ENTITY, message)
+    }
+
+    /// 请求没有所需身份：401，code `unauthorized`。
+    pub fn unauthorized() -> Self {
+        Self::new(StatusCode::UNAUTHORIZED, "unauthorized").with_code("unauthorized")
+    }
+
+    /// 有身份但缺少角色或权限：403，code `forbidden`。
+    pub fn forbidden() -> Self {
+        Self::new(StatusCode::FORBIDDEN, "forbidden").with_code("forbidden")
+    }
+
+    /// 认证存储故障导致身份缺席，与未登录区分：503，code `authentication_unavailable`。
+    pub fn authentication_unavailable() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "authentication unavailable",
+        )
+        .with_code("authentication_unavailable")
+    }
+
+    /// 取角色与权限的依赖故障：503，code `authorization_unavailable`。
+    pub fn authorization_unavailable() -> Self {
+        Self::new(StatusCode::SERVICE_UNAVAILABLE, "authorization unavailable")
+            .with_code("authorization_unavailable")
+    }
+
+    /// 请求没有经过框架 pipeline，拿不到 `RequestContext`：503，code `request_context_unavailable`。
+    pub(crate) fn request_context_unavailable() -> Self {
+        Self::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "framework request context is unavailable",
+        )
+        .with_code("request_context_unavailable")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CallFailure, FailureClass};
+
+    type Shortcut = fn(&'static str) -> AppErr;
+
+    #[test]
+    fn shortcuts_equal_new_with_their_status() {
+        let cases: [(Shortcut, StatusCode); 4] = [
+            (AppErr::bad_request, StatusCode::BAD_REQUEST),
+            (AppErr::not_found, StatusCode::NOT_FOUND),
+            (AppErr::conflict, StatusCode::CONFLICT),
+            (AppErr::unprocessable, StatusCode::UNPROCESSABLE_ENTITY),
+        ];
+        for (make, status) in cases {
+            let error = make("order o-42");
+            assert_eq!(error, AppErr::new(status, "order o-42"));
+            assert_eq!(error.code(), None);
+            assert_eq!(error.class(), FailureClass::Settled);
+        }
+    }
+}

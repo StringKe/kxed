@@ -26,6 +26,7 @@ fn advance(record: &StoredCronSchedule, next: Option<i64>) -> CronAdvance {
         next_due_unix_millis: next,
         task: admission(),
         retention: Duration::from_secs(60),
+        admit: true,
     }
 }
 

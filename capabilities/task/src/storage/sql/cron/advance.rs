@@ -98,6 +98,9 @@ impl SqlTaskStore {
         {
             return Ok(false);
         }
+        if !advance.admit {
+            return Ok(true);
+        }
         // occurrence 的 task id 由代次与计划时刻确定，游标仍在此刻却已有同 id 记录只能是身份冲突，重试不会改变结局。
         let occupied = Query::select()
             .column("id")

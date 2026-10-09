@@ -130,6 +130,17 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     );
     let mut zoned_seed = vec![1];
     zoned_seed.extend_from_slice(&zoned.encode().expect("seed template"));
+    let policy = Template::new(
+        TaskMode::Normal,
+        CronSchedule::parse("*/5 * * * *")
+            .expect("seed schedule")
+            .with_misfire(crate::CronMisfire::Latest)
+            .with_overlap(crate::CronOverlap::Queue),
+        Bytes::from_static(b"payload"),
+        &options,
+    );
+    let mut policy_seed = vec![1];
+    policy_seed.extend_from_slice(&policy.encode().expect("seed template"));
     let named = |name: &str, managed: bool, generation: u64| {
         let template = Template::new(
             TaskMode::Normal,
@@ -179,6 +190,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("task_stored_record", envelope_seed),
         ("task_stored_record", template_seed),
         ("task_stored_record", zoned_seed),
+        ("task_stored_record", policy_seed),
         ("task_stored_record", named("nightly", false, 0)),
         ("task_stored_record", named("nightly", true, 0)),
         ("task_stored_record", named("nightly", true, 7)),

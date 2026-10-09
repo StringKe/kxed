@@ -1,4 +1,3 @@
-use kxed::axum::http::StatusCode;
 use kxed::axum::response::IntoResponse;
 use kxed::plugins::i18n::{MessageArg, RequestLocale};
 use kxed::prelude::*;
@@ -40,7 +39,7 @@ pub(crate) async fn room(
     let args = [("room", MessageArg::from(room))];
     if !known {
         let message = locale.t_with("room-not-found", &args);
-        return Err(AppErr::new(StatusCode::NOT_FOUND, message).with_code("room_not_found"));
+        return Err(AppErr::not_found(message).with_code("room_not_found"));
     }
     let text = locale.t_with("room-welcome", &args);
     Ok(Json(Localized {

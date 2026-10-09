@@ -3,7 +3,7 @@ use crate::storage::{
     ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
     CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
     GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
-    GraphStore, IdentityCount, Inspection, StoredCronOccurrence, StoredCronSchedule,
+    GraphStore, IdentityCount, Inspection, StatusCount, StoredCronOccurrence, StoredCronSchedule,
     StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
     TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
@@ -66,6 +66,9 @@ impl TaskStore for MeteredStore {
     fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>> {
         self.inner.identity_census()
     }
+    fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>> {
+        self.inner.status_census()
+    }
     metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
     metered!(Inspect, inspect(id: TaskId) -> Inspection);
     metered!(Inspect, settled_among(ids: Vec<TaskId>) -> Vec<TaskId>);
@@ -93,6 +96,7 @@ impl CronStore for MeteredStore {
     metered!(Cron, replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
     metered!(Cron, cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
     metered!(Cron, list_cron(request: CronList) -> Vec<StoredCronSchedule>);
+    metered!(Cron, latest_cron_occurrence(id: CronScheduleId, incarnation: [u8; 16]) -> Option<StoredCronOccurrence>);
 }
 
 impl DeadLetterStore for MeteredStore {

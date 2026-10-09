@@ -5,7 +5,6 @@ mod ledger;
 
 use super::access::Operator;
 use super::{ServerMessage, ServerMessageType};
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::{tracing, IdempotencyKey, RetryPolicy, RetryableFailure, TaskAffinity};
 use ledger::{RoomLedger, Settlement};
@@ -215,10 +214,9 @@ pub(super) struct ScoreRequest {
 
 fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<GameRoom>, AppErr> {
     if room.len() > MAX_ROOM_BYTES {
-        return Err(AppErr::new(
-            StatusCode::BAD_REQUEST,
-            format!("room id exceeds {MAX_ROOM_BYTES} bytes"),
-        ));
+        return Err(AppErr::bad_request(format!(
+            "room id exceeds {MAX_ROOM_BYTES} bytes"
+        )));
     }
     Ok(ctx.resident::<GameRoom>(ResidentId::new(room)?)?)
 }

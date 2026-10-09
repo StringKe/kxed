@@ -58,13 +58,14 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
     }
 }
 
+/// 本机未声明是装配错误（500），与滚动升级期远端不认识的 503 `resident_not_registered` 用不同 code，调用方只凭 code 就能决定是否重发。
 impl CallFailure for ResidentError {
     fn code(&self) -> &'static str {
         match self {
             Self::Closed => "resident_closed",
             Self::Unavailable => "resident_unavailable",
             Self::Busy => "resident_busy",
-            Self::NotRegistered => "resident_not_registered",
+            Self::NotRegistered => "resident_not_declared",
         }
     }
 
@@ -157,6 +158,10 @@ mod tests {
         let app = AppErr::from(error);
         assert_eq!(app.status(), StatusCode::SERVICE_UNAVAILABLE);
         assert_eq!(app.code(), Some("resident_not_registered"));
+
+        let local = AppErr::from(ResidentError::NotRegistered);
+        assert_eq!(local.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(local.code(), Some("resident_not_declared"));
     }
 
     #[test]

@@ -2,7 +2,6 @@
 //! fence 认领行，前任此后的写入因 fence 不符影响 0 行，调用 `supersede` 让出，不会覆盖新 owner 的计数。
 
 use super::store;
-use kxed::axum::http::StatusCode;
 use kxed::plugins::seaorm::{DatabaseConnection, DbError, DbResultExt};
 use kxed::prelude::*;
 use std::sync::Arc;
@@ -77,8 +76,5 @@ impl Handles<Increment> for Counter {
 }
 
 fn superseded(id: &str) -> AppErr {
-    AppErr::new(
-        StatusCode::CONFLICT,
-        format!("counter {id} is owned by a newer activation"),
-    )
+    AppErr::conflict(format!("counter {id} is owned by a newer activation"))
 }

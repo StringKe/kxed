@@ -66,6 +66,7 @@ impl TaskService {
                 .declare_stored::<T>(durable, name, payload, schedule, options, managed)
                 .await;
         }
+        super::reject_memory_policy(&schedule)?;
         self.declare_labelled::<T>(name, runner, payload, schedule, options)
             .await
     }

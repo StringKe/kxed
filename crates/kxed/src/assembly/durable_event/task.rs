@@ -1,11 +1,12 @@
 use kxed_core::FailureClass;
 use kxed_event::{durable_handler, invoke_durable, Bytes, EventOnOutcome};
 use kxed_task::{
-    NormalTask, RetryPolicy, RetryableFailure, TaskCtx, TaskMode, TaskOptions, TaskOptionsError,
+    NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskOptions, TaskOptionsError,
     TaskRegistrationError, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const DURABLE_EVENT_IDENTITY: &str = "kxed.event.durable";
 
@@ -18,8 +19,8 @@ pub(crate) struct DurableEventDelivery {
     pub(super) payload: Vec<u8>,
 }
 
-/// 只有 handler 返回的未执行或结局未知的 `Err` 值得重试；`Settled` 与改名、删除或版本不符的记录重试也不会成功，直接进入死信。
-/// 变体只追加在末尾：死信里存的是 postcard 编码的变体序号。
+/// 找不到订阅者或版本不符时，滚动升级里另一个版本的进程可能还认得这条记录，按退避重试到用完次数再进死信；
+/// `Settled` 与解码失败重试也不会成功，直接进入死信。变体只追加在末尾：死信里存的是 postcard 编码的变体序号。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum DurableDeliveryError {
     HandlerMissing {
@@ -49,6 +50,8 @@ impl TaskSpec for DurableEventDelivery {
         kxed_task::MAX_REMOTE_ENCODED_BYTES - kxed_task::REQUEST_ENVELOPE_OVERHEAD;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;
     const DEAD_LETTER: bool = true;
+    /// handler 可能已经运行过的失败也重试，所以每条记录都带幂等键。
+    const RETRY: RetryPolicy = RetryPolicy::at_least_once();
 }
 
 impl NormalTask for DurableEventDelivery {
@@ -57,7 +60,12 @@ impl NormalTask for DurableEventDelivery {
     }
 
     fn should_retry(error: &DurableDeliveryError) -> bool {
-        matches!(error, DurableDeliveryError::Failed(_))
+        matches!(
+            error,
+            DurableDeliveryError::Failed(_)
+                | DurableDeliveryError::HandlerMissing { .. }
+                | DurableDeliveryError::VersionMismatch { .. }
+        )
     }
 }
 
@@ -67,6 +75,7 @@ pub(super) async fn deliver(
     key: Option<kxed_task::IdempotencyKey>,
 ) -> Result<(), DurableDeliveryError> {
     let Some(handler) = durable_handler(&record.handler) else {
+        warn_missing(&record.handler);
         return Err(DurableDeliveryError::HandlerMissing {
             handler: record.handler,
         });
@@ -92,13 +101,29 @@ pub(super) async fn deliver(
     }
 }
 
-/// handler 可能已经运行过的失败也重试，所以每条记录都带幂等键；退避从 500ms 起指数增长。
 pub(super) fn delivery_options(idempotency_key: String) -> Result<TaskOptions, TaskOptionsError> {
-    let retry = RetryPolicy::exponential(10, Duration::from_millis(500))
-        .with_retryable_failures(RetryableFailure::AT_LEAST_ONCE);
     Ok(TaskOptions::default()
-        .with_retry(retry)
         .with_idempotency_key(kxed_task::IdempotencyKey::new(idempotency_key)?))
+}
+
+/// 一次改名会让大量在途记录同时找不到订阅者，全进程每 10 秒只写一条。
+fn warn_missing(handler: &str) {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let last = LAST.load(Ordering::Relaxed);
+    if now < last.saturating_add(10)
+        || LAST
+            .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_err()
+    {
+        return;
+    }
+    tracing::warn!(
+        handler,
+        "durable event delivery names a subscriber this binary does not declare; it retries with backoff and then moves to the dead letters. If the subscriber was renamed or moved, add aliases = [\"{handler}\"] to its #[on(.., durable, identity = \"..\")] and requeue the dead letters with TaskService::requeue_dead"
+    );
 }
 
 /// 死信需要持久存储：没有存储的显式内存模式跳过注册，`emit_durable` 在那里直接返回 `DurableStorageRequired`。

@@ -70,9 +70,21 @@ if op == 'census' then
         for _, priority in ipairs({-1, 0, 1}) do
             pending = pending + redis.call('ZCARD', base .. ':ready:' .. types[index] .. ':' .. priority)
         end
-        if pending > 0 then table.insert(counts, {types[index + 1], pending}) end
+        if pending > 0 then table.insert(counts, {types[index + 1], pending, types[index]}) end
     end
     return counts
+end
+
+-- 按排名分页读一个 ready 集合的记录状态：每次调用只读一页，大积压不会长时间占住 Redis 的单线程。
+if op == 'census_states' then
+    local counts = {0, 0, 0, 0, 0, 0}
+    local key = base .. ':ready:' .. request.declaration .. ':' .. tostring(request.priority)
+    local ids = redis.call('ZRANGE', key, request.start, request.start + request.count - 1)
+    for _, id in ipairs(ids) do
+        local record = load(task_key(id))
+        if record and record.state < 6 then counts[record.state + 1] = counts[record.state + 1] + 1 end
+    end
+    return {counts, #ids}
 end
 
 local record = leased(request.lease)

@@ -44,7 +44,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     render(input, arguments, &task.tokens, &task.private, shape).into()
 }
 
-/// 只有决定 wire 形状的参数进入指纹；死信、队列与优先级是执行策略，改动它们不改变已持久化记录的解码。
+/// 只有决定 wire 形状的参数进入指纹；死信、队列、优先级与重试是执行策略，改动它们不改变已持久化记录的解码。
 fn shape(input: &ItemStruct, arguments: &Arguments) -> u64 {
     let mut body = struct_body(input);
     let error = match &arguments.error {
@@ -97,6 +97,10 @@ fn render(
         .queue
         .as_ref()
         .map(|queue| quote!(const QUEUE: &'static str = #queue;));
+    let retry = arguments.retry.map(|retry| {
+        let constructor = syn::Ident::new(retry.constructor(), proc_macro2::Span::call_site());
+        quote!(const RETRY: #task::RetryPolicy = #task::RetryPolicy::#constructor();)
+    });
     let call_failure = call_failure_probe(task, &error);
     let declared_mode = arguments.mode.expect("validated mode");
     let (mode, output, register) = match declared_mode {
@@ -153,6 +157,7 @@ fn render(
             #dead_letter
             #priority
             #queue
+            #retry
             #call_failure
         }
 

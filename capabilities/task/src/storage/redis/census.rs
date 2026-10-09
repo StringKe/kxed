@@ -1,7 +1,21 @@
 use super::record::{corrupt, key_text};
 use super::{scripts, RedisTaskStore};
-use crate::storage::{IdentityCount, TaskStoreError};
+use crate::storage::{IdentityCount, StatusCount, TaskStoreError};
+use crate::TaskStatus;
 use serde::Deserialize;
+
+/// ready 集合按 (声明, 优先级) 分开，优先级取值见 `common.lua` 的 `ready_key`。
+const PRIORITIES: [i8; 3] = [-1, 0, 1];
+const STATUS_PAGE: u64 = 512;
+/// 下标与 `common.lua` 的状态码一致：0 到 5 是未结束的状态。
+const UNFINISHED: [TaskStatus; 6] = [
+    TaskStatus::Scheduled,
+    TaskStatus::Queued,
+    TaskStatus::Running,
+    TaskStatus::Mapping,
+    TaskStatus::WaitingChildren,
+    TaskStatus::Reducing,
+];
 
 #[derive(Deserialize)]
 struct Declared {
@@ -14,20 +28,81 @@ struct Declared {
 impl RedisTaskStore {
     /// 每个记录过的声明各数一次 ready 集合，不扫描键空间。
     pub(super) async fn census(&self) -> Result<Vec<IdentityCount>, TaskStoreError> {
-        let rows: Vec<(String, u64)> = self
+        Ok(self
+            .declarations()
+            .await?
+            .into_iter()
+            .map(|(declared, pending, _)| IdentityCount {
+                key: declared.kind,
+                identity: declared.identity,
+                version: declared.version,
+                pending,
+            })
+            .collect())
+    }
+
+    /// ready 集合只按声明与优先级分开，状态要逐条读记录；分页调用，一页的耗时与总积压无关。
+    /// 页与页之间记录仍在流转，各状态之和可能与同一时刻的 `census` 总数略有出入。
+    pub(super) async fn census_by_status(&self) -> Result<Vec<StatusCount>, TaskStoreError> {
+        let mut counts = Vec::new();
+        for (declared, _, hash) in self.declarations().await? {
+            let mut totals = [0_u64; 6];
+            for priority in PRIORITIES {
+                self.count_states(&hash, priority, &mut totals).await?;
+            }
+            for (status, records) in UNFINISHED.into_iter().zip(totals) {
+                if records > 0 {
+                    counts.push(StatusCount {
+                        key: declared.kind,
+                        identity: declared.identity.clone(),
+                        version: declared.version,
+                        status,
+                        records,
+                    });
+                }
+            }
+        }
+        Ok(counts)
+    }
+
+    async fn count_states(
+        &self,
+        hash: &str,
+        priority: i8,
+        totals: &mut [u64; 6],
+    ) -> Result<(), TaskStoreError> {
+        let mut start = 0;
+        loop {
+            let request = serde_json::json!({ "declaration": hash, "priority": priority, "start": start, "count": STATUS_PAGE });
+            let (page, read): (Vec<u64>, u64) = self
+                .eval(&scripts::TASKS, "census_states", request, &[])
+                .await?
+                .convert()
+                .map_err(corrupt)?;
+            if page.len() != totals.len() {
+                return Err(TaskStoreError::CorruptRecord);
+            }
+            for (total, records) in totals.iter_mut().zip(page) {
+                *total += records;
+            }
+            if read < STATUS_PAGE {
+                return Ok(());
+            }
+            start += STATUS_PAGE;
+        }
+    }
+
+    /// 有未结束记录的声明：声明本身、ready 集合的总条数与 ready 键用的声明哈希。
+    async fn declarations(&self) -> Result<Vec<(Declared, u64, String)>, TaskStoreError> {
+        let rows: Vec<(String, u64, String)> = self
             .eval(&scripts::TASKS, "census", serde_json::json!({}), &[])
             .await?
             .convert()
             .map_err(corrupt)?;
         rows.into_iter()
-            .map(|(declared, pending)| {
+            .map(|(declared, pending, hash)| {
                 let declared: Declared = serde_json::from_str(&declared).map_err(corrupt)?;
-                Ok(IdentityCount {
-                    key: declared.kind,
-                    identity: declared.identity,
-                    version: declared.version,
-                    pending,
-                })
+                Ok((declared, pending, hash))
             })
             .collect()
     }

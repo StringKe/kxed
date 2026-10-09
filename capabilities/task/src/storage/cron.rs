@@ -99,6 +99,9 @@ pub struct CronAdvance {
     pub next_due_unix_millis: Option<i64>,
     pub task: TaskAdmission,
     pub retention: Duration,
+    /// `false` 时只把游标从 `scheduled_unix_millis` 移到 `next_due_unix_millis`，跳过其间的 occurrence：
+    /// 不写 occurrence、不接纳 `task`，`task` 只用来比对声明。
+    pub admit: bool,
 }
 
 impl CronAdvance {
@@ -206,4 +209,30 @@ pub trait CronStore: Send + Sync + 'static {
         &self,
         request: CronList,
     ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>>;
+    /// 这一代次计划时刻最晚的 occurrence，`CronOverlap` 据此判断上一次是否结束。
+    /// 默认实现按 `cron_occurrences` 翻到最后一页，内置后端各用一次倒序读取。
+    fn latest_cron_occurrence(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+    ) -> TaskFuture<'_, Result<Option<StoredCronOccurrence>, TaskStoreError>> {
+        Box::pin(async move {
+            let mut latest = None;
+            loop {
+                let page = self
+                    .cron_occurrences(CronOccurrenceQuery {
+                        id,
+                        incarnation,
+                        after: latest.map(|occurrence: StoredCronOccurrence| occurrence.id),
+                        limit: MAX_CRON_OCCURRENCE_PAGE,
+                    })
+                    .await?;
+                let full = page.len() == MAX_CRON_OCCURRENCE_PAGE;
+                latest = page.last().copied().or(latest);
+                if !full {
+                    return Ok(latest);
+                }
+            }
+        })
+    }
 }

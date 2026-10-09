@@ -1,7 +1,7 @@
 use kxed::prelude::*;
 use kxed::{TaskPriority, TaskSpec};
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter, priority = "high", queue = "reports")]
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter, priority = "high", queue = "reports", retry = "at_least_once")]
 struct Urgent;
 
 impl NormalTask for Urgent {
@@ -140,9 +140,12 @@ fn wrapped_app_errors_keep_the_retry_decision() {
     assert_eq!(SendError::Rejected.retry_class(), FailureClass::Settled);
 }
 
-/// 死信与优先级只改执行策略，不进入 wire 形状指纹。
+/// 死信、优先级与重试只改执行策略，不进入 wire 形状指纹。
 #[test]
 fn strategy_arguments_set_declaration_constants() {
+    use kxed::RetryPolicy;
+    assert_eq!(<Urgent as TaskSpec>::RETRY, RetryPolicy::at_least_once());
+    assert_eq!(<Ordinary as TaskSpec>::RETRY, RetryPolicy::none());
     const { assert!(<Urgent as TaskSpec>::DEAD_LETTER) };
     assert_eq!(<Urgent as TaskSpec>::PRIORITY, TaskPriority::High);
     const { assert!(!<Ordinary as TaskSpec>::DEAD_LETTER) };

@@ -2,7 +2,7 @@ use super::{admission, claim, declaration, Store};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_core::TraceContext;
-use kxed_task::storage::{IdentityCount, StoredTaskType, TaskAdmission};
+use kxed_task::storage::{IdentityCount, StatusCount, StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_task::TaskStatus;
 use std::time::Duration;
 
@@ -71,6 +71,54 @@ pub async fn identity_census_counts_unfinished_records_per_declaration(store: St
         identity: declared.identity,
         version: declared.version,
         pending,
+    });
+    assert_eq!(counts, expected);
+}
+
+/// 按状态的普查把延迟提交、立即提交与已领取的记录分开计数；终态记录不计入，另一条连接读到同一结论。
+pub async fn status_census_counts_unfinished_records_per_status(store: Store, other: Store) {
+    let now = store.clock_unix_millis().await.unwrap();
+    let mut delayed = admission();
+    delayed.due_unix_millis = now + SKEW_MILLIS;
+    delayed.scheduled = true;
+    store.admit(delayed).await.unwrap();
+    for _ in 0..2 {
+        store.admit(admission()).await.unwrap();
+    }
+    let cancelled = admission();
+    store.admit(cancelled.clone()).await.unwrap();
+    store
+        .cancel(
+            cancelled.id,
+            Bytes::from_static(b"x"),
+            Duration::from_secs(60),
+            Actor::system(),
+        )
+        .await
+        .unwrap();
+    let claimed = other
+        .claim(TaskClaim {
+            limit: 1,
+            ..claim(1)
+        })
+        .await
+        .unwrap();
+    assert_eq!(claimed.len(), 1);
+
+    let order = [
+        TaskStatus::Scheduled,
+        TaskStatus::Queued,
+        TaskStatus::Running,
+    ];
+    let rank = |status: TaskStatus| order.iter().position(|candidate| *candidate == status);
+    let mut counts = other.status_census().await.unwrap();
+    counts.sort_by_key(|count| rank(count.status));
+    let expected = order.map(|status| StatusCount {
+        key: declaration().kind,
+        identity: declaration().identity,
+        version: declaration().version,
+        status,
+        records: 1,
     });
     assert_eq!(counts, expected);
 }

@@ -1,5 +1,4 @@
 use crate::article::{entity, Article};
-use kxed::axum::http::StatusCode;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DatabaseConnection, EntityTrait, ModelTrait,
     TransactionTrait,
@@ -68,9 +67,7 @@ pub(crate) async fn remove(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCod
     let txn = db.begin().await.db()?;
     let found = Article::find_by_id(id).one(&txn).await;
     let Some(model) = found.db()? else {
-        return Err(
-            AppErr::new(StatusCode::NOT_FOUND, "article not found").with_code("article_not_found")
-        );
+        return Err(AppErr::not_found("article not found").with_code("article_not_found"));
     };
     model.delete(&txn).await.db()?;
     search

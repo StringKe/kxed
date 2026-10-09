@@ -31,6 +31,23 @@ impl CompiledCron {
     pub(crate) fn next_after(&self, after: SystemTime) -> Option<SystemTime> {
         self.after(&after.into()).next().map(Into::into)
     }
+
+    /// `floor` 是一个不晚于 `at` 的 occurrence，返回 `[floor, at]` 内最后一个。
+    /// 反向迭代只给出跳跃起点，结果仍由正向迭代确认，与 `after` 算出的毫秒一致；停机很久也不必逐个走过积压。
+    pub(crate) fn latest_until(&self, floor: DateTime<Utc>, at: DateTime<Utc>) -> DateTime<Utc> {
+        let probe = at + chrono::TimeDelta::milliseconds(1);
+        let hint = match &self.zone {
+            None => self.schedule.after(&probe).next_back(),
+            Some(zone) => zone::wall_clock(zone, probe)
+                .and_then(|wall| self.schedule.after(&wall).next_back())
+                .and_then(|wall| zone::instant(zone, wall)),
+        };
+        let walk = |start: DateTime<Utc>| self.after(&start).take_while(|next| *next <= at).last();
+        hint.filter(|hint| *hint > floor && *hint <= at)
+            .and_then(|hint| walk(hint - chrono::TimeDelta::milliseconds(1)))
+            .or_else(|| walk(floor))
+            .unwrap_or(floor)
+    }
 }
 
 #[cfg(test)]
@@ -125,6 +142,37 @@ mod tests {
         .collect::<Vec<_>>();
         assert_eq!(batch, stepwise);
         assert!(batch.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn latest_until_matches_the_last_stepwise_occurrence() {
+        for (expression, floor, at) in [
+            (
+                "* * * * * *",
+                "2026-09-26T00:00:00Z",
+                "2026-09-26T12:34:56.789Z",
+            ),
+            (
+                "0 9 * * 1-5",
+                "2026-09-01T09:00:00Z",
+                "2026-09-27T10:00:00Z",
+            ),
+            (
+                "CRON_TZ=Europe/London 0 30 1 * * *",
+                "2026-10-20T00:30:00Z",
+                "2026-10-26T12:00:00Z",
+            ),
+            ("0 0 1 1 *", "2026-01-01T00:00:00Z", "2026-06-01T00:00:00Z"),
+        ] {
+            let compiled = CronSchedule::parse(expression).unwrap().compiled();
+            let (floor, at) = (utc(floor), utc(at));
+            let stepwise = compiled
+                .after(&floor)
+                .take_while(|next| *next <= at)
+                .last()
+                .unwrap_or(floor);
+            assert_eq!(compiled.latest_until(floor, at), stepwise, "{expression}");
+        }
     }
 
     #[test]

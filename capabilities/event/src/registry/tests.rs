@@ -113,6 +113,49 @@ fn validation_rejects_two_durable_handlers_with_the_same_name() {
 }
 
 #[test]
+fn an_alias_may_lead_to_one_durable_subscriber_only() {
+    let named = |name: &'static str, identity| EventOn {
+        handler: name,
+        ..handler(identity, 1, OnDelivery::Durable)
+    };
+    let (paid, shipped) = (
+        named("billing.on_paid", "app::Paid"),
+        named("billing.on_shipped", "app::Shipped"),
+    );
+    let renamed = DurableOnName {
+        handler: "billing.on_paid",
+        source: "app::billing::on_paid",
+        explicit: true,
+        aliases: &["app::orders::on_paid"],
+    };
+    let handlers = [&paid, &shipped];
+    assert!(durable::validate_names(handlers.into_iter(), [&renamed].into_iter()).is_ok());
+
+    let stolen = DurableOnName {
+        handler: "billing.on_shipped",
+        source: "app::billing::on_shipped",
+        explicit: true,
+        aliases: &["app::orders::on_paid"],
+    };
+    let error = message(durable::validate_names(
+        handlers.into_iter(),
+        [&renamed, &stolen].into_iter(),
+    ));
+    assert!(error.contains("app::orders::on_paid"), "{error}");
+    assert!(error.contains("billing.on_paid"), "{error}");
+
+    let shadowing = DurableOnName {
+        aliases: &["billing.on_shipped"],
+        ..renamed
+    };
+    let error = message(durable::validate_names(
+        handlers.into_iter(),
+        [&shadowing].into_iter(),
+    ));
+    assert!(error.contains("billing.on_shipped"), "{error}");
+}
+
+#[test]
 fn validation_rejects_an_empty_kind() {
     let empty = codec("crate::Empty", "", 1);
     let error = message(validate_inventory([&empty].into_iter(), std::iter::empty()));

@@ -1,4 +1,3 @@
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::sse::{Sse, TopicStream};
 

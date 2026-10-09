@@ -1,5 +1,6 @@
 //! HTTP 层的可选能力：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS、HTTP/2、多语言文案与请求校验。
-//! 静态文件、TLS 与 HTTP/2 不需要路由代码，编入 feature 后由配置打开，见 README。
+//! 静态文件、TLS 与 HTTP/2 不需要路由代码，编入 feature 后由配置打开，见 README。静态文件与证书热加载走
+//! Tokio 阻塞线程池，卷挂起时 `#[kxed::tokio::main]` 的 runtime 停机后会一直等，所以用同步 `main` 调 `run_blocking`。
 
 mod feed;
 mod greeting;
@@ -11,11 +12,8 @@ mod uploads;
 use kxed::plugins::i18n::I18nPlugin;
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
-async fn main() -> kxed::Result<()> {
-    App::exit_on_config_error(app(ConfigLoader::new()))?
-        .run()
-        .await
+fn main() -> kxed::Result<()> {
+    App::exit_on_config_error(app(ConfigLoader::new()))?.run_blocking()
 }
 
 pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {

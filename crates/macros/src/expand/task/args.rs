@@ -34,6 +34,22 @@ pub(super) struct Arguments {
     pub dead_letter: Option<()>,
     pub priority: Option<Priority>,
     pub queue: Option<LitStr>,
+    pub retry: Option<Retry>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Retry {
+    None,
+    AtLeastOnce,
+}
+
+impl Retry {
+    pub(super) fn constructor(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::AtLeastOnce => "at_least_once",
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -98,8 +114,11 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("queue") {
             let value = parse_queue(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.queue, value, &meta)
+        } else if meta.path.is_ident("retry") {
+            let value = parse_retry(meta.value()?.parse()?)?;
+            set_once("task", &mut arguments.retry, value, &meta)
         } else {
-            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, version, identity, aliases, dead_letter, priority or queue"))
+            Err(meta.error("unsupported #[task] argument; expected mode, output, error, child, max_input, max_result, version, identity, aliases, dead_letter, priority, queue or retry"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -122,6 +141,18 @@ fn parse_priority(value: LitStr) -> syn::Result<Priority> {
         _ => Err(syn::Error::new_spanned(
             value,
             "task priority must be high, normal or low; write priority = \"high\", \"normal\" or \"low\"",
+        )),
+    }
+}
+
+/// 其他策略在提交点用 `TaskOptions::with_retry` 写，声明只给常用的两档。
+fn parse_retry(value: LitStr) -> syn::Result<Retry> {
+    match value.value().as_str() {
+        "at_least_once" => Ok(Retry::AtLeastOnce),
+        "none" => Ok(Retry::None),
+        _ => Err(syn::Error::new_spanned(
+            value,
+            "task retry must be at_least_once or none; write retry = \"at_least_once\" and set other policies with TaskOptions::with_retry",
         )),
     }
 }

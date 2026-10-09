@@ -5,7 +5,7 @@ use super::{
 use crate::storage::sql::condition::{declared, excluded_rows};
 use crate::{CronOccurrenceId, CronScheduleId};
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query, SelectStatement};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, QueryResult};
 
 impl SqlTaskStore {
     pub(super) async fn read_cron(
@@ -113,6 +113,28 @@ impl SqlTaskStore {
             .to_owned()
     }
 
+    /// 不按任务保留期过滤：最近一次的任务已被回收时它早已结束，由调用方按任务状态判断。
+    pub(super) async fn read_latest_cron_occurrence(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+    ) -> Result<Option<StoredCronOccurrence>, TaskStoreError> {
+        let query = Query::select()
+            .columns(["format_version", "scheduled_at", "task_id"])
+            .from(OCCURRENCES)
+            .cond_where(self.scope())
+            .and_where(Expr::col("schedule_id").eq(id.to_string()))
+            .and_where(Expr::col("incarnation").eq(const_hex::encode(incarnation)))
+            .order_by("scheduled_at", Order::Desc)
+            .to_owned();
+        self.database
+            .query_one_raw(self.limited(&query, 1))
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?
+            .map(|row| occurrence(id, &row))
+            .transpose()
+    }
+
     pub(super) async fn read_cron_occurrences(
         &self,
         request: CronOccurrenceQuery,
@@ -135,23 +157,26 @@ impl SqlTaskStore {
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?
             .into_iter()
-            .map(|row| {
-                let corrupt = |_| TaskStoreError::CorruptRecord;
-                let scheduled = row.try_get::<i64>("", "scheduled_at").map_err(corrupt)?;
-                if row.try_get::<i64>("", "format_version").map_err(corrupt)? != FORMAT
-                    || scheduled < 0
-                {
-                    return Err(TaskStoreError::CorruptRecord);
-                }
-                Ok(StoredCronOccurrence {
-                    id: CronOccurrenceId::new(request.id, scheduled),
-                    task_id: row
-                        .try_get::<String>("", "task_id")
-                        .map_err(corrupt)?
-                        .parse()
-                        .map_err(|_| TaskStoreError::CorruptRecord)?,
-                })
-            })
+            .map(|row| occurrence(request.id, &row))
             .collect()
     }
+}
+
+fn occurrence(
+    id: CronScheduleId,
+    row: &QueryResult,
+) -> Result<StoredCronOccurrence, TaskStoreError> {
+    let corrupt = |_| TaskStoreError::CorruptRecord;
+    let scheduled = row.try_get::<i64>("", "scheduled_at").map_err(corrupt)?;
+    if row.try_get::<i64>("", "format_version").map_err(corrupt)? != FORMAT || scheduled < 0 {
+        return Err(TaskStoreError::CorruptRecord);
+    }
+    Ok(StoredCronOccurrence {
+        id: CronOccurrenceId::new(id, scheduled),
+        task_id: row
+            .try_get::<String>("", "task_id")
+            .map_err(corrupt)?
+            .parse()
+            .map_err(|_| TaskStoreError::CorruptRecord)?,
+    })
 }

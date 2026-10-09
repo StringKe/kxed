@@ -27,7 +27,7 @@ pub enum TaskOptionsError {
     TooManyRetryableFailures,
     #[error("retrying Task requires a retryable failure set")]
     EmptyRetryableFailures,
-    #[error("Task retry requires an idempotency key")]
+    #[error("Task retry (declared with #[task(retry = ..)] or set with TaskOptions::with_retry) may rerun a handler that already ran; add TaskOptions::with_idempotency_key")]
     RetryRequiresIdempotency,
     #[error("Task idempotency key must not be empty")]
     EmptyIdempotencyKey,

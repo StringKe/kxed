@@ -1,7 +1,4 @@
-//! kxed 是官方默认组装与便利 facade。应用也可以直接组合独立 capability
-//! crate、官方 plugin crate 和第三方 plugin；Fabric node API 不进入 [`prelude`]。
-//! 能力类型按 [`task`](mod@task)、[`event`](mod@event)、[`resident`](mod@resident) 模块分组列出，根路径 `kxed::TaskService` 等写法同样可用。
-
+#![doc = include_str!("../README.md")]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 extern crate self as kxed;
@@ -82,6 +79,7 @@ pub use app::{
     config_check_requested, AddrFile, App, ConfigReport, DeclaredIdentity, IdentityKind, PluginSet,
     Running, Supervised, CONFIG_CHECK_VARIABLE,
 };
+pub use axum::http::StatusCode;
 pub use axum::Router as AxumRouter;
 pub use bytes::{Bytes, BytesMut};
 pub use context::{AppCtx, AppCtxPresence, AppCtxPush};
@@ -159,18 +157,18 @@ pub mod task {
     pub use kxed_task::{
         task, AfterTrigger, AppCtxTasks, AtTrigger, CancelOutcome, CancellationToken, ChildKey,
         ChildOutcomeOf, CronCancelOutcome, CronControlError, CronHandle, CronLookupError,
-        CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronSchedule,
-        CronScheduleError, CronScheduleId, CronScheduleInfo, DeadLetter, DeadLetterCursor,
-        DeadLetterPage, DeadLetterQuery, IdempotencyKey, InstanceTrigger, MapChildOutcome, MapCtx,
-        MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ParseCronOccurrenceIdError,
-        ParseCronScheduleIdError, ParseTaskIdError, QueueSettings, ReduceCtx, ResultReadError,
-        RetryPolicy, RetryableFailure, TaskAffinity, TaskBacklog, TaskControlError, TaskCtx,
-        TaskDeclaration, TaskFailure, TaskFuture, TaskHandle, TaskId, TaskKeyError,
-        TaskLookupError, TaskMode, TaskOptions, TaskOptionsError, TaskOrigin, TaskOutcome,
-        TaskPlugin, TaskPriority, TaskRegistrationError, TaskRegistryError, TaskResult,
-        TaskService, TaskServiceError, TaskSettingRule, TaskSettings, TaskSettingsError, TaskSpec,
-        TaskStatus, TaskStatusError, TaskSubmitError, Tasks, TriggerError, MAX_CRON_NAME_BYTES,
-        MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
+        CronMisfire, CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronOverlap,
+        CronReadError, CronSchedule, CronScheduleError, CronScheduleId, CronScheduleInfo,
+        DeadLetter, DeadLetterCursor, DeadLetterPage, DeadLetterQuery, IdempotencyKey,
+        InstanceTrigger, MapChildOutcome, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask,
+        NormalTask, ParseCronOccurrenceIdError, ParseCronScheduleIdError, ParseTaskIdError,
+        QueueSettings, ReduceCtx, ResultReadError, RetryPolicy, RetryableFailure, TaskAffinity,
+        TaskBacklog, TaskControlError, TaskCtx, TaskDeclaration, TaskFailure, TaskFuture,
+        TaskHandle, TaskId, TaskKeyError, TaskLookupError, TaskMode, TaskOptions, TaskOptionsError,
+        TaskOrigin, TaskOutcome, TaskPlugin, TaskPriority, TaskRegistrationError,
+        TaskRegistryError, TaskResult, TaskService, TaskServiceError, TaskSettingRule,
+        TaskSettings, TaskSettingsError, TaskSpec, TaskStatus, TaskStatusError, TaskSubmitError,
+        Tasks, TriggerError, MAX_CRON_NAME_BYTES, MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
     };
 }
 pub use kxed_task::task;
@@ -231,8 +229,8 @@ pub mod __private {
     };
     pub use kxed_event::__inventory;
     pub use kxed_event::{
-        __event_codec, event_json_result, postcard_from, EventCodecReg, EventJsonResult, EventOn,
-        EventOnOutcome, OnCall, OnDelivery, OnFut,
+        __event_codec, event_json_result, postcard_from, DurableOnName, EventCodecReg,
+        EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFut,
     };
     pub use kxed_fabric::AskHandlerError;
     pub use kxed_resident::{
@@ -245,9 +243,6 @@ pub mod __private {
 }
 pub(crate) use kxed_event::{__event_codec, event_json_result, postcard_from};
 
-#[cfg(doctest)]
-#[doc = include_str!("../README.md")]
-mod readme_examples {}
 #[cfg(doctest)]
 #[doc = include_str!("../../../docs/PLUGIN.md")]
 #[doc = include_str!("../../../docs/SPEC.md")]

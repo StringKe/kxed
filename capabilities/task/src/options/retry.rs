@@ -43,6 +43,13 @@ impl RetryPolicy {
         policy
     }
 
+    /// 至少一次执行：10 次 attempt、500ms 起的指数退避，选入 `RetryableFailure::AT_LEAST_ONCE`，与 `#[on(E, durable)]` 投递同一策略。
+    /// 选入的类别包括 handler 可能已运行过的失败，提交必须带幂等键；`#[task(retry = "at_least_once")]` 把它设为声明默认值。
+    pub const fn at_least_once() -> Self {
+        Self::exponential(10, Duration::from_millis(500))
+            .with_retryable_failures(RetryableFailure::AT_LEAST_ONCE)
+    }
+
     pub const fn with_attempt_timeout(mut self, timeout: Duration) -> Self {
         self.attempt_timeout = Some(timeout);
         self
@@ -91,8 +98,13 @@ impl RetryPolicy {
     }
 
     /// 传入的集合整体替换默认集合；`max_attempts > 1` 时空集合在 `validate` 与提交时报 `EmptyRetryableFailures`。
-    pub fn with_retryable_failures(mut self, failures: &[RetryableFailure]) -> Self {
-        let set = failures.iter().fold(0, |set, failure| set | failure.bit());
+    pub const fn with_retryable_failures(mut self, failures: &[RetryableFailure]) -> Self {
+        let mut set = 0;
+        let mut index = 0;
+        while index < failures.len() {
+            set |= failures[index].bit();
+            index += 1;
+        }
         self.retryable = (self.retryable & EXPONENTIAL) | set;
         self
     }

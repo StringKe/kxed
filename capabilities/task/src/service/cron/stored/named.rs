@@ -78,16 +78,17 @@ impl TaskService {
                         name,
                         stored_generation = stored.declared_generation(),
                         process_generation = template.declared_generation(),
-                        "App::cron kept the schedule declared by a higher generation; raise App::cron_generation for this release to apply its plan"
+                        "App::cron kept the schedule declared by a higher generation; raise tasks.cron.generation for this release to apply its plan"
                     );
                     return Ok(self.stored_cron_handle(record));
                 }
-                // 只差 App 标记或代次是同一个计划：沿用旧游标，升级后首次声明不丢停机期间的积压。
+                // 只差 App 标记、代次或 misfire 与 overlap 是同一个触发集合：沿用旧游标，积压按新模板的 misfire 处理。
                 resume = stored
                     .map(|stored| {
                         stored
                             .managed(template.is_managed())
                             .generation(template.declared_generation())
+                            .with_policy_of(&template)
                     })
                     .filter(|stored| template.same_plan(stored))
                     .and(record.next_due_unix_millis);

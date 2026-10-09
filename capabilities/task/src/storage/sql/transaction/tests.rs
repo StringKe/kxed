@@ -150,6 +150,7 @@ async fn an_abandoned_cron_advance_keeps_the_writer_until_sqlite_rolls_it_back()
         next_due_unix_millis: Some(1),
         task: admission(b"cron"),
         retention: Duration::from_secs(1),
+        admit: true,
     };
     let advanced = store.advance_cron(advance);
     assert!(tokio::time::timeout(Duration::from_millis(100), advanced)
@@ -213,17 +214,23 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
         .cond_where(store.by_id(id))
         .to_owned();
     transaction.execute(&statement).await.unwrap();
-    tokio::time::sleep(Duration::from_millis(5_500)).await;
-    assert_eq!(
-        tokio::time::timeout(
-            kxed_core::testing::EVENT_LIMIT,
-            store.cancel(id, Bytes::new(), Duration::from_secs(1), Actor::system())
-        )
-        .await
-        .unwrap()
-        .unwrap(),
-        Some(TaskStatus::Cancelled)
-    );
+    // 取消可能在锁后面等到服务器回收事务；保留期不在被测范围，取长值免得记录在读回前过期。
+    let deadline = tokio::time::Instant::now() + kxed_core::testing::STORAGE_SETTLE;
+    loop {
+        let retention = kxed_core::testing::UNTESTED_LEASE;
+        let cancel = store.cancel(id, Bytes::new(), retention, Actor::system());
+        let cancelled = tokio::time::timeout_at(deadline, cancel)
+            .await
+            .expect("cancel stayed blocked behind the idle transaction lock");
+        if matches!(cancelled, Ok(Some(TaskStatus::Cancelled))) {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the server never reclaimed the idle transaction lock: {cancelled:?}"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
     assert_eq!(
         store.get(id).await.unwrap().unwrap().admission.input,
         Bytes::from_static(b"original")

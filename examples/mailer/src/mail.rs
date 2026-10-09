@@ -1,11 +1,9 @@
 use crate::access;
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::{ConfigError, IdempotencyKey, RetryPolicy, RetryableFailure, TaskId};
+use kxed::{ConfigError, IdempotencyKey, TaskId};
 use lettre::message::Mailbox;
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
-use std::time::Duration;
 
 pub(crate) type Mailer = AsyncSmtpTransport<Tokio1Executor>;
 
@@ -48,7 +46,13 @@ impl MailConfig {
     }
 }
 
-#[task(identity = "mailer.send-receipt", dead_letter, max_input = 512)]
+/// 与 durable 投递同一重试策略写在声明上，每个提交点只需给幂等键。
+#[task(
+    identity = "mailer.send-receipt",
+    dead_letter,
+    retry = "at_least_once",
+    max_input = 512
+)]
 pub(crate) struct SendReceipt {
     pub(crate) customer: String,
     pub(crate) order_id: u64,
@@ -64,11 +68,7 @@ impl NormalTask for SendReceipt {
 }
 
 fn rejected(code: &'static str) -> AppErr {
-    AppErr::new(
-        StatusCode::UNPROCESSABLE_ENTITY,
-        "receipt cannot be delivered",
-    )
-    .with_code(code)
+    AppErr::unprocessable("receipt cannot be delivered").with_code(code)
 }
 
 /// 4xx 回复表示服务端没收下，返回 503；连接或读写中断时邮件可能已被接收，返回 502（`Indeterminate`）；5xx 与非法地址返回 422 直接进死信。
@@ -102,20 +102,16 @@ pub(crate) async fn send_receipt(
     }
 }
 
-/// 与 durable 投递选入同一组类别；选入可能已运行的类别后必须带幂等键。
+/// 声明的 `at_least_once` 会重跑可能已运行的 handler，提交必须带幂等键。
 pub(crate) async fn queue_receipt(
     ctx: &AppCtx,
     customer: String,
     order_id: u64,
     email: String,
 ) -> Result<TaskId, AppErr> {
-    let retry = RetryPolicy::exponential(10, Duration::from_millis(500))
-        .with_retryable_failures(RetryableFailure::AT_LEAST_ONCE);
     // 键里带请求者：只按订单号作键时，另一个用户先提交同一订单号就能占住这个键。
     let key = IdempotencyKey::new(format!("receipt:{customer}:{order_id}"))?;
-    let options = TaskOptions::default()
-        .with_retry(retry)
-        .with_idempotency_key(key);
+    let options = TaskOptions::default().with_idempotency_key(key);
     let receipt = SendReceipt {
         customer,
         order_id,

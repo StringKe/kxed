@@ -25,6 +25,20 @@ pub(crate) fn derive_schedule_id_parts(
     CronScheduleId::from_bytes(bytes)
 }
 
+/// 带非缺省 misfire 或 overlap 的未命名计划：策略不同就是另一条计划，缺省策略的 id 与之前的版本相同。
+pub(crate) fn derive_policy_schedule_id(
+    content: CronScheduleId,
+    policy: [u8; 2],
+) -> CronScheduleId {
+    let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.policy.v1");
+    hasher.update(content.as_bytes());
+    hasher.update(&policy);
+    let digest = hasher.finalize();
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest.as_bytes()[..16]);
+    CronScheduleId::from_bytes(bytes)
+}
+
 /// `declare_cron` 的计划按名字对账：id 与内容无关，改表达式、payload 或 options 时落到同一个 id 上原子替换。
 pub(crate) fn derive_named_schedule_id(identity: &str, version: u32, name: &str) -> CronScheduleId {
     let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.named.v1");

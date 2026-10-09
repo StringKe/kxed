@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 mod durable;
 
-pub use durable::{durable_handler, durable_subscribers, has_durable_subscribers};
+pub use durable::{durable_handler, durable_name, durable_subscribers, has_durable_subscribers};
 
 pub const MAX_EVENT_REGISTRATIONS: usize = 1024;
 
@@ -68,7 +68,7 @@ pub type OnCall = for<'a> fn(Bytes, &'a AppCtx) -> OnFut<'a>;
 
 /// `#[on(E)]` 在每个进程各执行一次；`#[on(E, once)]` 只在 emit 所在进程执行一次，
 /// 远端帧不投递给它，因此副作用次数与进程数无关。`#[on(E, durable)]` 经持久 Task 执行，
-/// 由 handler 名（`module_path!()::fn`）识别。只有 `EachProcess` 会按进程数放大，Task 接纳闸门只对它生效。
+/// 由持久身份（`identity = ".."` 或缺省的 `module_path!()::fn`）识别。只有 `EachProcess` 会按进程数放大，Task 接纳闸门只对它生效。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnDelivery {
@@ -81,7 +81,7 @@ pub enum OnDelivery {
 pub struct EventOn {
     pub identity: &'static str,
     pub version: u32,
-    /// 声明处的 `module_path!()::fn`；durable 订阅以它作为跨版本稳定的处理者身份。
+    /// durable 订阅的持久身份：`identity = ".."` 显式写出的名字，缺省是声明处的 `module_path!()::fn`。
     pub handler: &'static str,
     pub delivery: OnDelivery,
     pub call: OnCall,
@@ -89,10 +89,25 @@ pub struct EventOn {
 
 inventory::collect!(EventOn);
 
+/// `#[on(E, durable)]` 的命名登记：投递记录里存的名字可以是 `handler`、`aliases` 之一或声明处路径 `source`。
+#[doc(hidden)]
+pub struct DurableOnName {
+    pub handler: &'static str,
+    pub source: &'static str,
+    pub explicit: bool,
+    pub aliases: &'static [&'static str],
+}
+
+inventory::collect!(DurableOnName);
+
 pub(crate) fn validate_events() -> PluginResult {
     validate_inventory(
         inventory::iter::<EventCodecReg>.into_iter(),
         inventory::iter::<EventOn>.into_iter(),
+    )?;
+    durable::validate_names(
+        inventory::iter::<EventOn>.into_iter(),
+        inventory::iter::<DurableOnName>.into_iter(),
     )?;
     LazyLock::force(&EVENT_CODEC_REGISTRY);
     Ok(())

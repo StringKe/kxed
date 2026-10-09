@@ -196,6 +196,7 @@ async fn corrupt_cron_audit_fails_reads_and_writes_and_keeps_the_schedule() {
         next_due_unix_millis: Some(due + 60_000),
         task: task.clone(),
         retention,
+        admit: true,
     };
     assert_eq!(fixture.store.advance_cron(advance).await, Err(CORRUPT));
     assert!(fixture.store.get(task.id).await.unwrap().is_none());

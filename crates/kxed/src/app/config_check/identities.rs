@@ -1,9 +1,10 @@
 use std::fmt;
 
-/// 声明 identity 的入口：`#[task]`、`#[dispatch]`、`#[event]`、`#[resident]` 的 namespace 与 `#[handles]` 的消息名。
+/// 声明 identity 的入口：`#[task]`、`#[dispatch]`、`#[event]`、`#[on(E, durable)]` 订阅者、`#[resident]` 的 namespace 与 `#[handles]` 的消息名。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum IdentityKind {
     Dispatch,
+    Durable,
     Event,
     Message,
     Resident,
@@ -14,6 +15,7 @@ impl fmt::Display for IdentityKind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Dispatch => "dispatch",
+            Self::Durable => "durable",
             Self::Event => "event",
             Self::Message => "message",
             Self::Resident => "resident",
@@ -86,12 +88,31 @@ pub(super) fn declared_identities() -> Vec<DeclaredIdentity> {
         });
     let mut identities: Vec<_> = tasks
         .chain(dispatches)
+        .chain(durable_subscribers())
         .chain(events)
         .chain(residents())
         .chain(messages())
         .collect();
     identities.sort_unstable_by_key(|declared| (declared.kind, declared.owner, declared.identity));
     identities
+}
+
+/// 投递记录按这个名字找回订阅者，版本取所订阅 Event 的版本；没有 `identity = ".."` 时名字随 module 与函数名变化。
+fn durable_subscribers() -> impl Iterator<Item = DeclaredIdentity> {
+    inventory::iter::<kxed_event::EventOn>
+        .into_iter()
+        .filter(|on| on.delivery == kxed_event::OnDelivery::Durable)
+        .map(|on| {
+            let named = kxed_event::durable_name(on.handler);
+            DeclaredIdentity {
+                kind: IdentityKind::Durable,
+                identity: on.handler,
+                version: on.version,
+                explicit: named.is_some_and(|named| named.explicit),
+                aliases: named.map(|named| named.aliases).unwrap_or_default(),
+                owner: None,
+            }
+        })
 }
 
 /// 缺省 namespace 取类型名最后一段：与它不同就是 `namespace = ".."` 显式写出的。
@@ -162,6 +183,44 @@ mod tests {
             row(IdentityKind::Task, "app::Report", None),
             "task app::Report v2 derived"
         );
+        assert_eq!(
+            row(IdentityKind::Durable, "app::orders::on_paid", None),
+            "durable app::orders::on_paid v2 derived"
+        );
+    }
+
+    #[crate::event]
+    struct ListedPaid {
+        n: u64,
+    }
+
+    #[crate::on(ListedPaid, durable, identity = "listed.on_paid", aliases = ["listed::old::on_paid"])]
+    async fn listed_on_paid(_event: ListedPaid) -> Result<(), crate::AppErr> {
+        Ok(())
+    }
+
+    #[crate::on(ListedPaid, durable)]
+    async fn listed_audit(_event: ListedPaid) -> Result<(), crate::AppErr> {
+        Ok(())
+    }
+
+    /// 改名或搬 module 前后对比这一段，durable 订阅者的持久身份变化就能在上线前看到。
+    #[test]
+    fn durable_subscribers_are_listed_with_their_persistent_name() {
+        let rows: Vec<String> = super::declared_identities()
+            .into_iter()
+            .filter(|declared| declared.kind == IdentityKind::Durable)
+            .map(|declared| declared.to_string())
+            .collect();
+        assert!(
+            rows.contains(
+                &"durable listed.on_paid v1 explicit aliases=listed::old::on_paid".to_owned()
+            ),
+            "{rows:?}"
+        );
+        let derived = concat!("durable ", module_path!(), "::listed_audit v1 derived");
+        assert!(rows.contains(&derived.to_owned()), "{rows:?}");
+        let _ = ListedPaid { n: 0 }.n;
     }
 
     #[test]

@@ -72,6 +72,7 @@ impl TaskSettings {
             ("admission_deadline", self.admission_deadline),
             ("control_deadline", self.control_deadline()),
             ("cron_resume_fence", self.cron_resume_fence),
+            ("cron_misfire_grace", self.cron_misfire_grace),
             ("remote_execute_deadline", self.remote_execute_deadline),
             ("storage_lease_duration", self.storage_lease_duration),
             ("storage_poll_interval", self.storage_poll_interval()),

@@ -95,6 +95,7 @@ async fn advancing_records_cron_on_the_schedule_and_as_the_occurrence_creator() 
         next_due_unix_millis: Some(1_000),
         task: task.clone(),
         retention: Duration::from_secs(60),
+        admit: true,
     };
     assert!(fixture.store.advance_cron(advance).await.unwrap());
 

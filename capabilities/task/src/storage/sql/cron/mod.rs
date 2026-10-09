@@ -141,4 +141,14 @@ impl CronStore for SqlTaskStore {
     ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
         self.background(move |store| async move { store.list_cron_records(request).await })
     }
+
+    fn latest_cron_occurrence(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+    ) -> TaskFuture<'_, Result<Option<StoredCronOccurrence>, TaskStoreError>> {
+        self.background(move |store| async move {
+            store.read_latest_cron_occurrence(id, incarnation).await
+        })
+    }
 }

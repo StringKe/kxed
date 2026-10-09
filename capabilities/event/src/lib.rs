@@ -32,9 +32,9 @@ pub use service::EventService;
 pub use codec::{event_json_result, postcard_bytes, postcard_from};
 #[doc(hidden)]
 pub use registry::{
-    __event_codec, durable_handler, durable_subscribers, event_json_from_parts,
-    has_durable_subscribers, EventCodecReg, EventJsonResult, EventOn, EventOnOutcome, OnCall,
-    OnDelivery, OnFut,
+    __event_codec, durable_handler, durable_name, durable_subscribers, event_json_from_parts,
+    has_durable_subscribers, DurableOnName, EventCodecReg, EventJsonResult, EventOn,
+    EventOnOutcome, OnCall, OnDelivery, OnFut,
 };
 #[doc(hidden)]
 pub use wire::{

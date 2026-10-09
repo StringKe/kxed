@@ -88,7 +88,9 @@ pub use settings::{
 pub use status::TaskStatus;
 pub use storage::DeadLetterCursor;
 pub use task_plugin::TaskPlugin;
-pub use trigger::{AfterTrigger, AtTrigger, CronSchedule, InstanceTrigger};
+pub use trigger::{
+    AfterTrigger, AtTrigger, CronMisfire, CronOverlap, CronSchedule, InstanceTrigger,
+};
 
 #[doc(hidden)]
 pub use inventory as __inventory;

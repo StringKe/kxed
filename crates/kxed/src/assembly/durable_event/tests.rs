@@ -14,7 +14,7 @@ fn record(handler: &str) -> DurableEventDelivery {
 }
 
 #[tokio::test]
-async fn a_record_whose_handler_is_gone_fails_without_retrying() {
+async fn a_record_whose_handler_is_gone_retries_for_another_version_to_take_it() {
     let app = kxed_core::AppCtx::new(kxed_core::plugin::AppState::default());
     let error = deliver(record("tests::renamed"), app, None)
         .await
@@ -25,7 +25,10 @@ async fn a_record_whose_handler_is_gone_fails_without_retrying() {
             handler: "tests::renamed".to_owned()
         }
     );
-    assert!(!DurableEventDelivery::should_retry(&error));
+    assert!(DurableEventDelivery::should_retry(&error));
+    assert!(!DurableEventDelivery::should_retry(
+        &DurableDeliveryError::Settled("final".to_owned())
+    ));
     assert!(DurableEventDelivery::should_retry(
         &DurableDeliveryError::Failed("transient".to_owned())
     ));

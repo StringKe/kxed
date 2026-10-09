@@ -1,4 +1,3 @@
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::{TaskId, TaskPriority, TaskService};
@@ -90,10 +89,7 @@ pub(crate) async fn export_report(
     Query(params): Query<ReportParams>,
 ) -> Result<(StatusCode, Json<Value>), AppErr> {
     if name.is_empty() || name.len() > 64 {
-        return Err(AppErr::new(
-            StatusCode::BAD_REQUEST,
-            "report name must be 1..=64 bytes",
-        ));
+        return Err(AppErr::bad_request("report name must be 1..=64 bytes"));
     }
     let options = if params.urgent {
         TaskOptions::default().with_priority(TaskPriority::High)
@@ -126,12 +122,7 @@ pub(crate) async fn set_gateway(
     let online = match state.as_str() {
         "up" => true,
         "down" => false,
-        _ => {
-            return Err(AppErr::new(
-                StatusCode::BAD_REQUEST,
-                "gateway state is up or down",
-            ))
-        }
+        _ => return Err(AppErr::bad_request("gateway state is up or down")),
     };
     ctx.require_state::<Gateway>()?
         .online

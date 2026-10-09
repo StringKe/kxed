@@ -161,7 +161,7 @@ fn resident_errors_map_to_503_only_when_retryable() {
         (
             ResidentError::NotRegistered,
             StatusCode::INTERNAL_SERVER_ERROR,
-            "resident_not_registered",
+            "resident_not_declared",
         ),
     ];
     for (error, status, code) in cases {

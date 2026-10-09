@@ -1,6 +1,6 @@
 //! 积压与死信运维路由。重放与清理会改写 Task 记录，全部路由都要求 `Authorization: Bearer <token>`。
 
-use kxed::axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
+use kxed::axum::http::{header::AUTHORIZATION, HeaderMap};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
@@ -50,7 +50,7 @@ async fn list_dead(
     authorize(&ctx, &headers)?;
     let limit = params.limit.unwrap_or(64);
     if !(1..=MAX_PAGE).contains(&limit) {
-        return Err(bad_request("limit must be 1..=256"));
+        return Err(AppErr::bad_request("limit must be 1..=256"));
     }
     let after = match (params.after_ms, params.after_id) {
         (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
@@ -58,7 +58,7 @@ async fn list_dead(
             id: id.parse::<TaskId>()?,
         }),
         (None, None) => None,
-        _ => return Err(bad_request("after_ms and after_id go together")),
+        _ => return Err(AppErr::bad_request("after_ms and after_id go together")),
     };
     let query = DeadLetterQuery {
         identity: params.identity,
@@ -90,7 +90,7 @@ async fn list_dead(
     Ok(Json(json!({ "letters": letters, "next": next })))
 }
 
-/// 每个声明在共享存储里未结束的条数，全部进程读到同一结果；死信是终态，不计入。
+/// 每个声明在共享存储里未结束的条数与按状态的细分，全部进程读到同一结果；死信是终态，不计入。
 async fn backlog(ctx: AppCtx, headers: HeaderMap) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
     let backlog = ctx.require_state::<TaskService>()?.backlog().await?;
@@ -101,6 +101,12 @@ async fn backlog(ctx: AppCtx, headers: HeaderMap) -> Result<Json<Value>, AppErr>
                 "identity": entry.identity,
                 "version": entry.version,
                 "unfinished": entry.unfinished,
+                "scheduled": entry.scheduled,
+                "queued": entry.queued,
+                "running": entry.running,
+                "mapping": entry.mapping,
+                "waiting_children": entry.waiting_children,
+                "reducing": entry.reducing,
             })
         })
         .collect();
@@ -131,7 +137,7 @@ async fn purge_dead(
 ) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
     if request.ids.is_empty() || request.ids.len() > MAX_PAGE {
-        return Err(bad_request("ids must hold 1..=256 task ids"));
+        return Err(AppErr::bad_request("ids must hold 1..=256 task ids"));
     }
     let ids = request
         .ids
@@ -167,8 +173,4 @@ fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
             .zip(right)
             .fold(0_u8, |diff, (a, b)| diff | (a ^ b))
             == 0
-}
-
-fn bad_request(message: &'static str) -> AppErr {
-    AppErr::new(StatusCode::BAD_REQUEST, message)
 }

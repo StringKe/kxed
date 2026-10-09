@@ -7,7 +7,7 @@ mod error;
 pub use error::TaskStoreError;
 
 mod census;
-pub use census::IdentityCount;
+pub use census::{IdentityCount, StatusCount};
 
 pub(crate) mod scope;
 pub use scope::{TaskStoreLocality, TaskStoreScope};
@@ -319,4 +319,6 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>>;
     /// 本 namespace 内未结束记录按 (key, identity, version) 分组的条数，只含条数大于 0 的组。
     fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>>;
+    /// 与 `identity_census` 同一范围再按状态分组，供运维查询；Redis 存储要逐条读记录，启动普查不用它。
+    fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>>;
 }

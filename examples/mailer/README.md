@@ -61,7 +61,7 @@ curl 得到 202。回执随即出现在 http://127.0.0.1:8025 的收件箱里，
 
 lettre 的错误不区分连接建立之前与 DATA 之后的中断，示例把两者都按可能已发送处理。
 
-durable 订阅自带上表的重试与死信。Normal Task 默认只执行一次，`queue_receipt` 用 `RetryPolicy::exponential(10, 500ms).with_retryable_failures(RetryableFailure::AT_LEAST_ONCE)` 选入与 durable 投递相同的类别，并带上面的幂等键。
+durable 订阅自带上表的重试与死信。Normal Task 默认只执行一次，`SendReceipt` 在声明上写 `#[task(dead_letter, retry = "at_least_once")]`，选入与 durable 投递相同的重试预设（`RetryPolicy::at_least_once()`），`queue_receipt` 只给上面的幂等键。
 
 投递是至少一次：SMTP 已经收下、确认却在途中丢失时会重发。`Message-ID` 在重发时不变，收件端据此识别重复：durable 订阅用 `ctx.durable_delivery_key()` 拼成 `<receipt-<投递键>@example.com>`，Task 用 `<receipt-<subject>-<订单号>@example.com>`。不能接受重复时，在业务库里按订单号记下已发送，发信前先查。
 

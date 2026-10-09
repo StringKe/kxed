@@ -31,6 +31,8 @@ pub enum TriggerError {
     CronSyntax(String),
     #[error("Cron schedule has no future occurrence")]
     CronNoFuture,
+    #[error("Cron misfire and overlap policies require Task storage; explicit in-memory mode accepts only CronMisfire::CatchUp and CronOverlap::Allow")]
+    CronPolicyNeedsStorage,
 }
 
 #[non_exhaustive]

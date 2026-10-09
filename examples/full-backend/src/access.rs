@@ -3,12 +3,12 @@
 
 use kxed::axum::extract::FromRequestParts;
 use kxed::axum::http::request::Parts;
-use kxed::axum::http::StatusCode;
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::json;
-use kxed::ConfigError;
+use kxed::{ConfigError, ConfigRepository};
 use kxed::{RequestContext, SecretString};
+use std::net::SocketAddr;
 
 pub(super) const ISSUER: &str = "kxed-full-backend";
 pub(super) const AUDIENCE: &str = "kxed-full-backend";
@@ -66,9 +66,31 @@ pub(super) fn runtime(
     for (path, value) in overrides {
         loader = loader.with_override(path, value)?;
     }
-    let runtime = RuntimeConfig::from_repository(loader.load()?)?;
+    let repository = loader.load()?;
+    reject_local_beyond_loopback(&repository)?;
+    let runtime = RuntimeConfig::from_repository(repository)?;
     runtime.repository().section::<AccessConfig>()?;
     Ok(runtime)
+}
+
+/// local overlay 的 JWT 与 cookie 密钥公开在仓库里，任何人都能用它们伪造身份，只允许绑在回环地址上。
+pub(super) fn reject_local_beyond_loopback(
+    repository: &ConfigRepository,
+) -> Result<(), ConfigError> {
+    if repository.environment() != "local" {
+        return Ok(());
+    }
+    let bind: String = repository.get("server.http.bind")?;
+    if bind
+        .parse::<SocketAddr>()
+        .is_ok_and(|address| address.ip().is_loopback())
+    {
+        return Ok(());
+    }
+    Err(ConfigError::Section {
+        namespace: AccessConfig::NAMESPACE,
+        message: "the local environment carries the repository's public demo keys; bind server.http.bind to loopback or select KXED_ENV=production with injected keys".to_owned(),
+    })
 }
 
 pub(super) fn install(app: App) -> App {

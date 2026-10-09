@@ -7,10 +7,12 @@ use std::time::{Duration, SystemTime};
 
 mod compiled;
 mod crontab;
+mod policy;
 mod zone;
 
 pub(crate) use compiled::CompiledCron;
 use crontab::Weekdays;
+pub use policy::{CronMisfire, CronOverlap};
 use zone::CronZone;
 
 const MAX_CRON_EXPRESSION_BYTES: usize = 1024;
@@ -64,6 +66,8 @@ pub struct CronSchedule {
     body: usize,
     normalized: Arc<str>,
     schedule: Schedule,
+    misfire: CronMisfire,
+    overlap: CronOverlap,
 }
 
 impl CronSchedule {
@@ -133,7 +137,35 @@ impl CronSchedule {
             body,
             normalized: Arc::from(normalized),
             schedule,
+            misfire: CronMisfire::default(),
+            overlap: CronOverlap::default(),
         })
+    }
+
+    /// 持久模式下积压 occurrence 的处理方式；显式内存模式只接受缺省的 [`CronMisfire::CatchUp`]。
+    #[must_use]
+    pub fn with_misfire(mut self, misfire: CronMisfire) -> Self {
+        self.misfire = misfire;
+        self
+    }
+
+    /// 持久模式下上一次 occurrence 未结束时的处理方式；显式内存模式只接受缺省的 [`CronOverlap::Allow`]。
+    #[must_use]
+    pub fn with_overlap(mut self, overlap: CronOverlap) -> Self {
+        self.overlap = overlap;
+        self
+    }
+
+    pub fn misfire(&self) -> CronMisfire {
+        self.misfire
+    }
+
+    pub fn overlap(&self) -> CronOverlap {
+        self.overlap
+    }
+
+    pub(crate) fn has_policy(&self) -> bool {
+        self.misfire != CronMisfire::default() || self.overlap != CronOverlap::default()
     }
 
     pub fn as_str(&self) -> &str {
@@ -169,7 +201,9 @@ impl CronSchedule {
             return self.clone();
         }
         match self.literal_expansion() {
-            Ok(literal) if literal.same_occurrences(self) => literal,
+            Ok(literal) if literal.same_occurrences(self) => literal
+                .with_misfire(self.misfire)
+                .with_overlap(self.overlap),
             _ => self.clone(),
         }
     }
@@ -227,6 +261,7 @@ impl FromStr for CronSchedule {
     }
 }
 
+/// 只写表达式原文：misfire 与 overlap 不在 serde 形式里，读回后是缺省值。
 impl serde::Serialize for CronSchedule {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where

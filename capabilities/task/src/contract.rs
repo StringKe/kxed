@@ -33,6 +33,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const PRIORITY: crate::TaskPriority = crate::TaskPriority::Normal;
     /// 只对 Normal Task 生效；`default` 以外的队列必须在 `TaskSettings::queues` 中配置。
     const QUEUE: &'static str = crate::DEFAULT_TASK_QUEUE;
+    /// 提交未调用 `TaskOptions::with_retry` 时的重试策略，`#[task(retry = "at_least_once")]` 设置它；Cron occurrence 同样适用。
+    const RETRY: crate::RetryPolicy = crate::RetryPolicy::none();
 
     /// handler 错误的 `CallFailure` 视图，`NormalTask::should_retry` 的默认实现按它的分类判定；
     /// `#[task]` 在错误类型实现了 `CallFailure` 时生成，没有实现时为 `None`。

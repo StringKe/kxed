@@ -1,4 +1,3 @@
-use kxed::axum::http::StatusCode;
 use kxed::extract::{Multipart, MultipartError};
 use kxed::prelude::*;
 

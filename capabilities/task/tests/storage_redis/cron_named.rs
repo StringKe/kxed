@@ -152,7 +152,7 @@ async fn listed(fixture: &Fixture) -> Vec<CronScheduleId> {
     }
 }
 
-/// 字典序索引分页覆盖多页；升级前只在就绪集合里的计划由第一次 list 补进索引。
+/// 字典序索引分页覆盖多页；升级前只在就绪集合里的计划由 list 分批补进索引（每次脚本至多 512 个），补齐后不留进度键。
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn list_pages_by_the_id_index_and_backfills_plans_written_before_it() {
@@ -185,5 +185,16 @@ async fn list_pages_by_the_id_index_and_backfills_plans_written_before_it() {
         .unwrap();
     assert_eq!(removed, 1);
     assert_eq!(listed(&fixture).await, expected);
+    let (indexed, progress): (i64, i64) = fixture
+        .client
+        .eval(
+            "local n = 0; for _, key in ipairs(redis.call('KEYS', ARGV[1] .. ':cron-index:*')) do n = n + redis.call('ZCARD', key) end; return {n, #redis.call('KEYS', ARGV[1] .. ':cron-backfill:*')}",
+            Vec::<String>::new(),
+            vec![fixture.base()],
+        )
+        .await
+        .unwrap();
+    assert_eq!(indexed, 700);
+    assert_eq!(progress, 0);
     fixture.close().await;
 }

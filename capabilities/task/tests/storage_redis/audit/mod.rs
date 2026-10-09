@@ -170,6 +170,7 @@ async fn cron_audit_records_registrant_occurrence_soft_delete_and_restore() {
         next_due_unix_millis: Some(first.next_due_unix_millis.unwrap() + 60_000),
         task: task.clone(),
         retention: Duration::from_secs(5),
+        admit: true,
     };
     assert!(fixture.store.advance_cron(advance).await.unwrap());
     let occurrence = task_key(&fixture, task.id);

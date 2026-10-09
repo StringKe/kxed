@@ -40,6 +40,10 @@ pub struct TaskSettings {
     /// 宿主挂起、长时间 GC）：恢复后先向对端重新确认，再决定要不要触发。
     /// 下限 1 秒，太小会把普通的调度抖动当成停摆。
     pub cron_resume_fence: Duration,
+    /// `CronMisfire::Skip` 的计划里，最后一个到期 occurrence 落后存储时钟不超过它时照常触发，超过就跳过。
+    pub cron_misfire_grace: Duration,
+    /// 本进程 `App::cron` 声明的代次：启动对账不改写、也不取消更高代次声明的计划，由部署配置逐次发布递增。
+    pub cron_generation: u64,
     /// `false` 时本进程不参与 cron 触发（`take_due_owned` 只推进 cursor，
     /// 不产生 admission），但 `schedule_cron` 仍然正常注册，不报错。
     pub scheduling_enabled: bool,
@@ -88,6 +92,8 @@ impl Default for TaskSettings {
             cron_catch_up_limit: 32,
             cron_transfer_limit: 32,
             cron_resume_fence: Duration::from_secs(3),
+            cron_misfire_grace: Duration::from_secs(60),
+            cron_generation: 0,
             scheduling_enabled: true,
             graph_child_items: 4_096,
             graph_child_payload_bytes: 128 * 1_024 * 1_024,

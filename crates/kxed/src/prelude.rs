@@ -16,6 +16,7 @@ pub use crate::{
 };
 pub use ::tokio;
 pub use axum::extract::{Json, Path, Query, State};
+pub use axum::http::StatusCode;
 pub use axum::routing::{delete, get, head, options, patch, post, put};
 pub use bytes::Bytes;
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。

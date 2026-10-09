@@ -4,7 +4,7 @@ use kxed_task::storage::{
     ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
     CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
     GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
-    GraphStore, IdentityCount, Inspection, StoredCronOccurrence, StoredCronSchedule,
+    GraphStore, IdentityCount, Inspection, StatusCount, StoredCronOccurrence, StoredCronSchedule,
     StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
     TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
@@ -49,6 +49,7 @@ impl TaskStore for Unclaimed {
     forward!(hold_unexplained(lease: TaskLease) -> Option<u32>);
     forward!(clock() -> i64);
     forward!(identity_census() -> Vec<IdentityCount>);
+    forward!(status_census() -> Vec<StatusCount>);
 }
 
 impl CronStore for Unclaimed {

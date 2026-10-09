@@ -10,6 +10,7 @@ mod connection;
 mod contract;
 mod cron_model;
 mod cron_named;
+mod cron_policy;
 mod cron_service;
 mod cron_store;
 mod cron_upgrade;

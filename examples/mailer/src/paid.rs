@@ -3,7 +3,6 @@
 
 use crate::access;
 use crate::mail::{send_receipt, Mailer};
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use kxed::IdempotencyKey;
 

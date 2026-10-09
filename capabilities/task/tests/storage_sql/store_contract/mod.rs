@@ -12,6 +12,7 @@ use std::time::Duration;
 pub mod admission;
 pub mod checkpoint;
 pub mod cron;
+pub mod cron_policy;
 pub mod dead_letter;
 pub mod graph;
 pub mod priority;
@@ -38,6 +39,7 @@ macro_rules! contract_cases {
             admission::immediate_admission_keeps_its_due_under_a_leading_store_clock,
             admission::the_trace_context_survives_admission_and_claim,
             admission::identity_census_counts_unfinished_records_per_declaration,
+            admission::status_census_counts_unfinished_records_per_status,
             checkpoint::a_late_checkpoint_cannot_roll_back_the_attempt_within_its_lease,
             checkpoint::a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt,
             checkpoint::unexplained_claims_count_only_under_a_live_lease,
@@ -50,6 +52,8 @@ macro_rules! contract_cases {
             cron::rebuilding_a_cancelled_schedule_replaces_its_template,
             cron::scan_skips_excluded_incarnations_without_shrinking_the_page,
             cron::occurrence_pages_follow_the_scheduled_cursor,
+            cron_policy::a_skipping_advance_moves_only_the_cursor,
+            cron_policy::the_latest_occurrence_is_the_most_recently_scheduled,
             graph::children_replay_and_seal_rules,
             graph::map_reduce_phases_survive_reconnection,
             graph::a_replaced_root_owner_is_fenced,
@@ -132,6 +136,7 @@ pub fn advance(record: &StoredCronSchedule, next: Option<i64>) -> CronAdvance {
         next_due_unix_millis: next,
         task: admission(),
         retention: RETENTION,
+        admit: true,
     }
 }
 

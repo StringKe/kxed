@@ -75,6 +75,9 @@ struct CronSection {
     occurrences: usize,
     #[serde(with = "humantime_serde")]
     resume_fence: Duration,
+    #[serde(with = "humantime_serde")]
+    misfire_grace: Duration,
+    generation: u64,
 }
 
 #[derive(serde::Deserialize)]
@@ -126,6 +129,8 @@ impl TasksSection {
         settings.cron_schedules = self.cron.schedules;
         settings.cron_occurrences = self.cron.occurrences;
         settings.cron_resume_fence = self.cron.resume_fence;
+        settings.cron_misfire_grace = self.cron.misfire_grace;
+        settings.cron_generation = self.cron.generation;
         settings.graph_child_items = self.map.child_items;
         settings.graph_child_payload_bytes = self.map.child_payload_bytes;
         settings.graph_child_result_items = self.map.child_result_items;
@@ -184,7 +189,10 @@ fn limit_error(field: &str, limit: String) -> ConfigError {
     )
 }
 
-kxed_core::config_section!(TasksSection, cluster_consistent = ["storage.namespace"]);
+kxed_core::config_section!(
+    TasksSection,
+    cluster_consistent = ["storage.namespace", "cron.misfire_grace"]
+);
 
 impl ConfigSection for TasksSection {
     const NAMESPACE: &'static str = "tasks";
@@ -214,7 +222,9 @@ impl ConfigSection for TasksSection {
             "cron": {
                 "schedules": defaults.cron_schedules,
                 "occurrences": defaults.cron_occurrences,
-                "resume_fence": "3s"
+                "resume_fence": "3s",
+                "misfire_grace": "1m",
+                "generation": defaults.cron_generation
             },
             "map": {
                 "child_items": defaults.graph_child_items,

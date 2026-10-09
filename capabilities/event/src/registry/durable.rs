@@ -1,7 +1,7 @@
-//! `#[on(E, durable)]` 订阅者的索引。投递记录只保存 handler 名，执行时按名字找回 handler，
-//! 所以 handler 名在整个 binary 内必须唯一，启动校验在这里完成。
+//! `#[on(E, durable)]` 订阅者的索引。投递记录只保存持久身份，执行时按名字找回 handler，
+//! 所以身份与别名在整个 binary 内必须唯一，启动校验在这里完成。
 
-use super::{EventOn, OnDelivery};
+use super::{DurableOnName, EventOn, OnDelivery};
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -23,20 +23,51 @@ static BY_HANDLER: LazyLock<HashMap<&'static str, &'static EventOn>> = LazyLock:
         .collect()
 });
 
+static NAMES: LazyLock<HashMap<&'static str, &'static DurableOnName>> = LazyLock::new(|| {
+    inventory::iter::<DurableOnName>
+        .into_iter()
+        .map(|name| (name.handler, name))
+        .collect()
+});
+
+/// 旧名到现名：`aliases` 优先，其次是声明处路径，后者让加上 `identity` 之前写下的记录仍能找回。
+static RENAMED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut index: HashMap<&'static str, &'static str> = inventory::iter::<DurableOnName>
+        .into_iter()
+        .map(|name| (name.source, name.handler))
+        .collect();
+    for name in inventory::iter::<DurableOnName> {
+        for alias in name.aliases {
+            index.insert(*alias, name.handler);
+        }
+    }
+    index
+});
+
 fn durable<'a>(handlers: impl Iterator<Item = &'a EventOn>) -> impl Iterator<Item = &'a EventOn> {
     handlers.filter(|handler| handler.delivery == OnDelivery::Durable)
 }
 
-/// `identity` 的全部 durable 订阅者，按 handler 名排序。
+/// `identity` 的全部 durable 订阅者，按持久身份排序。
 #[doc(hidden)]
 pub fn durable_subscribers(identity: &str) -> &'static [&'static EventOn] {
     BY_IDENTITY.get(identity).map_or(&[], Vec::as_slice)
 }
 
-/// 按投递记录里的 handler 名找回 durable 订阅者；改名或删除后返回 `None`。
+/// 按投递记录里的名字找回 durable 订阅者：先比持久身份，再比 `aliases` 与声明处路径；都不匹配时返回 `None`。
 #[doc(hidden)]
 pub fn durable_handler(handler: &str) -> Option<&'static EventOn> {
-    BY_HANDLER.get(handler).copied()
+    BY_HANDLER.get(handler).copied().or_else(|| {
+        RENAMED
+            .get(handler)
+            .and_then(|current| BY_HANDLER.get(current).copied())
+    })
+}
+
+/// 持久身份是否显式写出、带哪些别名；预检报告的 identity 段按它列出 durable 订阅者。
+#[doc(hidden)]
+pub fn durable_name(handler: &str) -> Option<&'static DurableOnName> {
+    NAMES.get(handler).copied()
 }
 
 #[doc(hidden)]
@@ -49,9 +80,36 @@ pub(super) fn validate_unique(handlers: &[&EventOn]) -> PluginResult {
     for handler in durable(handlers.iter().copied()) {
         if let Some(first) = seen.insert(handler.handler, handler.identity) {
             return Err(PluginError::message(format!(
-                "durable event handler {} is declared twice (for {first} and {}); durable deliveries find their handler by name, so give one of them a different function name",
+                "durable event handler {} is declared twice (for {first} and {}); durable deliveries find their handler by name, so give one of them #[on(.., durable, identity = \"..\")]",
                 handler.handler, handler.identity
             )));
+        }
+    }
+    Ok(())
+}
+
+/// 别名与任何持久身份或其他别名重名时，旧记录会落到哪个订阅者就不确定了。
+pub(super) fn validate_names<'a>(
+    handlers: impl Iterator<Item = &'a EventOn>,
+    names: impl Iterator<Item = &'a DurableOnName>,
+) -> PluginResult {
+    let mut owners: HashMap<&str, &str> = durable(handlers)
+        .map(|handler| (handler.handler, handler.handler))
+        .collect();
+    for name in names {
+        if !owners.contains_key(name.handler) {
+            return Err(PluginError::message(format!(
+                "durable event name registration {} has no #[on(.., durable)] subscriber",
+                name.handler
+            )));
+        }
+        for alias in name.aliases {
+            if let Some(owner) = owners.insert(*alias, name.handler) {
+                return Err(PluginError::message(format!(
+                    "durable event handler alias {alias} of {} is already the name or an alias of {owner}; each old name can lead to one subscriber only",
+                    name.handler
+                )));
+            }
         }
     }
     Ok(())

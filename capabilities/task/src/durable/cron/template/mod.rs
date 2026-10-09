@@ -1,15 +1,19 @@
 use crate::cron::identity::{
-    derive_named_schedule_id, derive_schedule_id_parts, occurrence_key, stored_occurrence_task_id,
+    derive_named_schedule_id, derive_policy_schedule_id, derive_schedule_id_parts, occurrence_key,
+    stored_occurrence_task_id,
 };
 use crate::durable::envelope::Envelope;
 use crate::storage::{StoredCronSchedule, TaskAdmission, TaskStoreError, MAX_STORED_TASK_BYTES};
 use crate::{
-    CronOccurrenceId, CronSchedule, CronScheduleId, IdempotencyKey, RetryPolicy, TaskAffinity,
-    TaskMode, TaskOptions, TaskOrigin,
+    CronMisfire, CronOccurrenceId, CronOverlap, CronSchedule, CronScheduleId, IdempotencyKey,
+    RetryPolicy, TaskAffinity, TaskMode, TaskOptions, TaskOrigin,
 };
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use std::time::{Duration, SystemTime};
+use tail::{Tail, TAIL_FIELDS};
+
+mod tail;
 
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Template {
@@ -23,23 +27,7 @@ pub(crate) struct Template {
     affinity: Option<TaskAffinity>,
     result_limit: usize,
     timeout: Option<Duration>,
-    /// 尾字段：未命名模板一个字节都不追加，已落库的模板与内容派生的 id 因此不变。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    name: Option<String>,
-    /// 尾字段，只跟在名字之后写出：`App::cron` 声明的计划，启动对账只取消这一类。
-    #[serde(skip_serializing_if = "is_false")]
-    managed: bool,
-    /// 尾字段，只跟在 App 标记之后写出：声明者的 `App::cron` 代次，启动对账不取消代次更高的计划。
-    #[serde(skip_serializing_if = "is_zero")]
-    generation: u64,
-}
-
-fn is_false(value: &bool) -> bool {
-    !*value
-}
-
-fn is_zero(value: &u64) -> bool {
-    *value == 0
+    tail: Tail,
 }
 
 impl Template {
@@ -49,6 +37,11 @@ impl Template {
         payload: Bytes,
         options: &TaskOptions,
     ) -> Self {
+        let tail = Tail {
+            misfire: schedule.misfire().wire(),
+            overlap: schedule.overlap().wire(),
+            ..Tail::default()
+        };
         Self {
             format: format_of(&schedule),
             mode,
@@ -59,42 +52,59 @@ impl Template {
             affinity: options.affinity().cloned(),
             result_limit: options.result_limit(),
             timeout: options.timeout(),
-            name: None,
-            managed: false,
-            generation: 0,
+            tail,
         }
     }
 
     pub fn with_name(mut self, name: &str) -> Self {
-        self.name = Some(name.to_owned());
+        self.tail.name = Some(name.to_owned());
         self
     }
 
-    /// 只对命名模板生效：未命名模板不写名字的标记，单独写出的这一位会被读成名字。
+    /// `App::cron` 声明的计划，启动对账只取消这一类；只对命名模板生效。
     pub fn managed(mut self, managed: bool) -> Self {
-        self.managed = managed && self.name.is_some();
-        if !self.managed {
-            self.generation = 0;
+        self.tail.managed = managed && self.tail.name.is_some();
+        if !self.tail.managed {
+            self.tail.generation = 0;
         }
         self
     }
 
-    /// 只对带 App 标记的模板生效，理由同 [`Template::managed`]。
+    /// 声明者的 `App::cron` 代次，启动对账不取消代次更高的计划；只对带 App 标记的模板生效。
     pub fn generation(mut self, generation: u64) -> Self {
-        self.generation = if self.managed { generation } else { 0 };
+        self.tail.generation = if self.tail.managed { generation } else { 0 };
+        self
+    }
+
+    /// 只差 misfire 或 overlap 的两份模板触发集合相同，换策略时沿用旧游标。
+    pub fn with_policy_of(mut self, other: &Self) -> Self {
+        self.tail.misfire = other.tail.misfire;
+        self.tail.overlap = other.tail.overlap;
         self
     }
 
     pub fn name(&self) -> Option<&str> {
-        self.name.as_deref()
+        self.tail.name.as_deref()
     }
 
     pub fn is_managed(&self) -> bool {
-        self.managed
+        self.tail.managed
     }
 
     pub fn declared_generation(&self) -> u64 {
-        self.generation
+        self.tail.generation
+    }
+
+    pub fn misfire(&self) -> CronMisfire {
+        self.tail.misfire().unwrap_or_default()
+    }
+
+    pub fn overlap(&self) -> CronOverlap {
+        self.tail.overlap().unwrap_or_default()
+    }
+
+    fn has_policy(&self) -> bool {
+        self.tail.misfire != 0 || self.tail.overlap != 0
     }
 
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
@@ -120,9 +130,7 @@ impl Template {
             affinity: self.affinity.clone(),
             result_limit: self.result_limit,
             timeout: self.timeout,
-            name: self.name.clone(),
-            managed: self.managed,
-            generation: self.generation,
+            tail: self.tail.clone(),
         };
         legacy.encode().map(Some)
     }
@@ -141,20 +149,26 @@ impl Template {
         if input.len() > MAX_STORED_TASK_BYTES {
             return Err(TaskStoreError::CorruptRecord);
         }
-        // 尾字段缺省时不写：缺几个就补几个零字节（代次、App 标记、名字依次缺省），其余截断仍按损坏拒绝。
-        let template: Self = postcard::from_bytes(input)
-            .or_else(|_| postcard::from_bytes(&[input, &[0_u8][..]].concat()))
-            .or_else(|_| postcard::from_bytes(&[input, &[0_u8, 0][..]].concat()))
-            .or_else(|_| postcard::from_bytes(&[input, &[0_u8, 0, 0][..]].concat()))
-            .map_err(|_| TaskStoreError::CorruptRecord)?;
+        // 尾字段缺省时不写：缺几个就补几个零字节，其余截断仍按损坏拒绝。
+        let template: Self = (0..=TAIL_FIELDS)
+            .find_map(|missing| {
+                postcard::from_bytes(&[input, &[0_u8; TAIL_FIELDS][..missing]].concat()).ok()
+            })
+            .ok_or(TaskStoreError::CorruptRecord)?;
         let expected = format_of(&template.schedule);
         let engine = |format: u8| format == ENGINE_FORMAT || format == ENGINE_CLAIMED_FORMAT;
         if template.format != expected && !(engine(template.format) && engine(expected)) {
             return Err(TaskStoreError::CorruptRecord);
         }
-        let named = template.name.as_deref().map(crate::cron::name_fits);
-        let orphan_generation = template.generation != 0 && !template.managed;
-        if named == Some(false) || (template.managed && named.is_none()) || orphan_generation {
+        let tail = &template.tail;
+        let named = tail.name.as_deref().map(crate::cron::name_fits);
+        let orphan_generation = tail.generation != 0 && !tail.managed;
+        if named == Some(false)
+            || (tail.managed && named.is_none())
+            || orphan_generation
+            || tail.misfire().is_none()
+            || tail.overlap().is_none()
+        {
             return Err(TaskStoreError::CorruptRecord);
         }
         template
@@ -173,9 +187,7 @@ impl Template {
             && self.affinity == stored.affinity
             && self.result_limit == stored.result_limit
             && self.timeout == stored.timeout
-            && self.name == stored.name
-            && self.managed == stored.managed
-            && self.generation == stored.generation
+            && self.tail == stored.tail
             && self.schedule.same_occurrences(&stored.schedule)
     }
 
@@ -201,16 +213,33 @@ impl Template {
     }
 
     pub fn id(&self, identity: &str, version: u32) -> Result<CronScheduleId, TaskStoreError> {
-        if let Some(name) = &self.name {
+        if let Some(name) = &self.tail.name {
             return Ok(derive_named_schedule_id(identity, version, name));
         }
-        Ok(derive_schedule_id_parts(
+        let content = derive_schedule_id_parts(
             identity,
             version,
             &self.schedule.persisted_identity(),
             &self.payload,
             &self.options()?,
-        ))
+        );
+        if self.has_policy() {
+            let policy = [self.tail.misfire, self.tail.overlap];
+            return Ok(derive_policy_schedule_id(content, policy));
+        }
+        Ok(content)
+    }
+
+    /// `[floor, now]` 内最后一个 occurrence，`floor` 是存储里的游标。
+    pub fn latest_until(&self, floor: i64, now: i64) -> Result<i64, TaskStoreError> {
+        let at = |millis: i64| {
+            DateTime::from_timestamp_millis(millis).ok_or(TaskStoreError::CorruptRecord)
+        };
+        Ok(self
+            .schedule
+            .compiled()
+            .latest_until(at(floor)?, at(now)?)
+            .timestamp_millis())
     }
 
     pub fn next_after(&self, after: i64) -> Result<Option<i64>, TaskStoreError> {

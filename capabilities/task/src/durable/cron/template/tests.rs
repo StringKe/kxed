@@ -1,5 +1,5 @@
 use super::{Template, ZONED_FORMAT};
-use crate::{CronSchedule, TaskMode, TaskOptions};
+use crate::{CronMisfire, CronOverlap, CronSchedule, TaskMode, TaskOptions};
 use bytes::Bytes;
 use chrono::DateTime;
 
@@ -132,6 +132,62 @@ fn a_generation_without_the_app_marker_is_corrupt() {
     bytes.truncate(bytes.len() - 2);
     bytes.extend_from_slice(&[1, 7]);
     assert_eq!(Template::decode(&bytes).unwrap().declared_generation(), 7);
+}
+
+fn with_policy(misfire: CronMisfire, overlap: CronOverlap) -> Template {
+    let schedule = CronSchedule::parse("*/5 * * * *")
+        .unwrap()
+        .with_misfire(misfire)
+        .with_overlap(overlap)
+        .persisted();
+    let options = TaskOptions::default().with_max_result(4096);
+    Template::new(
+        TaskMode::Normal,
+        schedule,
+        Bytes::from_static(b"payload"),
+        &options,
+    )
+}
+
+#[test]
+fn misfire_and_overlap_round_trip_and_default_bytes_stay_unchanged() {
+    let plain = template("*/5 * * * *");
+    let default = with_policy(CronMisfire::CatchUp, CronOverlap::Allow);
+    assert_eq!(default.encode().unwrap(), plain.encode().unwrap());
+    assert_eq!(default.id("t", 1).unwrap(), plain.id("t", 1).unwrap());
+    for (misfire, overlap) in [
+        (CronMisfire::Latest, CronOverlap::Allow),
+        (CronMisfire::CatchUp, CronOverlap::Queue),
+        (CronMisfire::Skip, CronOverlap::Skip),
+    ] {
+        let chosen = with_policy(misfire, overlap);
+        let decoded = Template::decode(&chosen.encode().unwrap()).unwrap();
+        assert_eq!((decoded.misfire(), decoded.overlap()), (misfire, overlap));
+        assert!(decoded.same_plan(&chosen) && !decoded.same_plan(&plain));
+        assert_ne!(chosen.id("t", 1).unwrap(), plain.id("t", 1).unwrap());
+        let named = with_policy(misfire, overlap)
+            .with_name("digest")
+            .managed(true)
+            .generation(3);
+        let decoded = Template::decode(&named.encode().unwrap()).unwrap();
+        assert_eq!(decoded.name(), Some("digest"));
+        assert_eq!(decoded.declared_generation(), 3);
+        assert_eq!((decoded.misfire(), decoded.overlap()), (misfire, overlap));
+        let default_named = template("*/5 * * * *").with_name("digest");
+        assert_eq!(
+            named.id("t", 1).unwrap(),
+            default_named.id("t", 1).unwrap(),
+            "a named id ignores the policy"
+        );
+        let policy_only = decoded.with_policy_of(&default_named).managed(false);
+        assert!(policy_only.same_plan(&default_named));
+    }
+    let mut unknown = with_policy(CronMisfire::Latest, CronOverlap::Allow)
+        .encode()
+        .unwrap()
+        .to_vec();
+    *unknown.last_mut().unwrap() = 9;
+    assert!(Template::decode(&unknown).is_err());
 }
 
 #[test]

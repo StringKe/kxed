@@ -3,8 +3,9 @@ use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    ClaimedTasks, DeadLetterScan, DeadLetterStore, IdentityCount, Inspection, StoredDeadLetter,
-    StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskStore, TaskStoreError,
+    ClaimedTasks, DeadLetterScan, DeadLetterStore, IdentityCount, Inspection, StatusCount,
+    StoredDeadLetter, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskStore,
+    TaskStoreError,
 };
 use kxed_task::{TaskFuture, TaskId, TaskStatus};
 use std::sync::atomic::Ordering;
@@ -222,6 +223,9 @@ impl TaskStore for FaultStore {
     }
     fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>> {
         self.inner.identity_census()
+    }
+    fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>> {
+        self.inner.status_census()
     }
 }
 

@@ -78,8 +78,8 @@ pub fn app_err_of(failure: &dyn CallFailure, otherwise: StatusCode) -> AppErr {
 }
 
 impl AppErr {
-    /// `#[derive(CallFailure)]` 生成的 `From<E> for AppErr` 的展开入口：facade 根路径没有 `StatusCode`，
-    /// 宏只能传数字；数字已在展开时校验为 4xx 或 5xx，且只有 `NotExecuted` 是 503。
+    /// `#[derive(CallFailure)]` 生成的 `From<E> for AppErr` 的展开入口：只依赖 capability crate 的调用方写不出 `StatusCode` 的路径，
+    /// 宏只传数字；数字已在展开时校验为 4xx 或 5xx，且只有 `NotExecuted` 是 503。
     #[doc(hidden)]
     pub fn __from_derived_failure(failure: &dyn CallFailure, status: u16) -> Self {
         let status = StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);

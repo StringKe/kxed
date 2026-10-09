@@ -4,6 +4,8 @@ use crate::TaskSpec;
 use std::time::{Duration, SystemTime};
 
 mod cron_identity;
+#[cfg(test)]
+mod declared_retry_tests;
 mod error;
 mod idempotency_key;
 mod priority;
@@ -31,7 +33,8 @@ pub const DEFAULT_TASK_RESULT_BYTES: usize = 16 * 1024;
 pub struct TaskOptions {
     deadline: Option<SystemTime>,
     execution_timeout: Option<Duration>,
-    retry: RetryPolicy,
+    /// `None` 表示跟随 `TaskSpec::RETRY`，提交入口解析成具体值。
+    retry: Option<RetryPolicy>,
     idempotency_key: Option<IdempotencyKey>,
     cancellation: Option<CancellationToken>,
     affinity: Option<TaskAffinity>,
@@ -60,8 +63,9 @@ impl TaskOptions {
         self
     }
 
+    /// 覆盖声明的默认重试策略，传 `RetryPolicy::none()` 关闭重试。
     pub fn with_retry(mut self, retry: RetryPolicy) -> Self {
-        self.retry = retry;
+        self.retry = Some(retry);
         self
     }
 
@@ -105,8 +109,12 @@ impl TaskOptions {
         self.execution_timeout
     }
 
+    /// 提交入口解析前，没有 `with_retry` 时读作 `RetryPolicy::none()`。
     pub const fn retry(&self) -> RetryPolicy {
-        self.retry
+        match self.retry {
+            Some(retry) => retry,
+            None => RetryPolicy::none(),
+        }
     }
 
     pub fn idempotency_key(&self) -> Option<&IdempotencyKey> {
@@ -149,6 +157,7 @@ impl TaskOptions {
         }
         self.max_encoded_result_bytes = Some(limit);
         self.priority.get_or_insert(T::PRIORITY);
+        self.retry.get_or_insert(T::RETRY);
         Ok(self)
     }
 
@@ -172,7 +181,7 @@ impl TaskOptions {
         {
             return Err(TaskOptionsError::InvalidExecutionTimeout);
         }
-        let retry = self.retry;
+        let retry = self.retry();
         if !(1..=MAX_RETRY_ATTEMPTS).contains(&retry.max_attempts) {
             return Err(TaskOptionsError::InvalidRetryAttempts);
         }

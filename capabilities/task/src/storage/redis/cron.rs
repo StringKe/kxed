@@ -105,7 +105,7 @@ impl CronStore for RedisTaskStore {
                 "id": advance.id.to_string(), "incarnation": const_hex::encode(advance.incarnation),
                 "scheduled": advance.scheduled_unix_millis.to_string(), "next_due": advance.next_due_unix_millis.map(|due| due.to_string()).unwrap_or_default(),
                 "occurrence": format!("{:020}", advance.scheduled_unix_millis), "task": record::Record::new(&advance.task, self.inner.actor_id)?, "retention": retention(advance.retention)?,
-                "by": self.by(&Actor::cron())?,
+                "by": self.by(&Actor::cron())?, "admit": advance.admit,
             });
             self.cron_flag("advance", advance.id, request, &[advance.task.input])
                 .await
@@ -189,16 +189,36 @@ impl CronStore for RedisTaskStore {
             let after = request
                 .after
                 .map_or(json!(false), |after| json!(after.to_string()));
-            let value = self
-                .eval(
-                    &scripts::CRON,
-                    "list",
-                    json!({"declaration": record::declaration(&request.task_type), "after": after, "limit": request.limit}),
-                    &[],
-                )
-                .await?;
-            let records: Vec<Value> = value.convert().map_err(record::corrupt)?;
-            records.into_iter().map(cron_record::decode).collect()
+            let body = json!({"declaration": record::declaration(&request.task_type), "after": after, "limit": request.limit});
+            // 索引未补齐时脚本每次只回填一批就返回，重发直到补齐，Redis 不会被一次长脚本阻塞。
+            loop {
+                let value = self.eval(&scripts::CRON, "list", body.clone(), &[]).await?;
+                let (complete, records): (bool, Vec<Value>) =
+                    value.convert().map_err(record::corrupt)?;
+                if complete {
+                    return records.into_iter().map(cron_record::decode).collect();
+                }
+            }
+        })
+    }
+
+    fn latest_cron_occurrence(
+        &self,
+        id: CronScheduleId,
+        incarnation: [u8; 16],
+    ) -> TaskFuture<'_, Result<Option<StoredCronOccurrence>, TaskStoreError>> {
+        Box::pin(async move {
+            let request =
+                json!({"id": id.to_string(), "incarnation": const_hex::encode(incarnation)});
+            let value = self.eval(&scripts::CRON, "latest", request, &[]).await?;
+            if value.is_null() {
+                return Ok(None);
+            }
+            let (due, task): (String, String) = value.convert().map_err(record::corrupt)?;
+            Ok(Some(StoredCronOccurrence {
+                id: CronOccurrenceId::new(id, due.parse().map_err(record::corrupt)?),
+                task_id: task.parse().map_err(record::corrupt)?,
+            }))
         })
     }
 }

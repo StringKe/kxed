@@ -52,7 +52,6 @@ pub struct App {
     pub(crate) provided: Vec<StateProvider>,
     pub(crate) crons: Vec<CronRegistration>,
     pub(crate) cron_names: Vec<(&'static str, &'static str)>,
-    pub(crate) cron_generation: Option<u64>,
     pub(crate) startup_errors: Vec<String>,
     pub(crate) logging: super::log_setup::LogSetup,
 }
@@ -94,7 +93,6 @@ impl App {
             provided: Vec::new(),
             crons: Vec::new(),
             cron_names: Vec::new(),
-            cron_generation: None,
             startup_errors: Vec::new(),
             logging: super::log_setup::LogSetup::FromEnv,
         }

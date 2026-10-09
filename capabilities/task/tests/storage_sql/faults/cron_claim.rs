@@ -150,6 +150,7 @@ async fn a_claim_racing_an_advance_of_the_legacy_cursor_does_not_refire_it() {
             ..admission()
         },
         retention: Duration::from_secs(60),
+        admit: true,
     });
     let claimed = schedule(&host, expression).await.unwrap();
     assert!(store.advance_before_cron_replace.lock().unwrap().is_none());

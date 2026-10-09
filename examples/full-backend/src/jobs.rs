@@ -1,7 +1,7 @@
 use super::access::Operator;
 use super::submission::with_client_key;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
-use kxed::axum::http::{HeaderMap, StatusCode};
+use kxed::axum::http::HeaderMap;
 use kxed::prelude::*;
 use std::time::{Duration, SystemTime};
 
@@ -77,10 +77,9 @@ pub(super) async fn dispatch_report(
     let result = match query.delay_ms {
         None => ctx.submit(task, options).await,
         Some(delay_ms) if !(1..=MAX_DELAY_MS).contains(&delay_ms) => {
-            return Err(AppErr::new(
-                StatusCode::BAD_REQUEST,
-                format!("delay_ms must be in 1..={MAX_DELAY_MS}"),
-            ));
+            return Err(AppErr::bad_request(format!(
+                "delay_ms must be in 1..={MAX_DELAY_MS}"
+            )));
         }
         Some(delay_ms) if query.at.unwrap_or(false) => {
             let at = SystemTime::now() + Duration::from_millis(delay_ms);

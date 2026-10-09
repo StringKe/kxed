@@ -74,6 +74,7 @@ pub(crate) fn validate_wire_name(
         "task" => "reports.generate",
         "dispatch" => "pricing.quote",
         "handles" => "room.score",
+        "on" => "billing.on_paid",
         _ => "orders.created",
     };
     let example = match field {

@@ -1,6 +1,5 @@
 mod plugins;
 
-use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
 use plugins::{AuditPlugin, LifecycleState, StatePlugin, WorkAdmission, WorkControl, WorkPlugin};
 

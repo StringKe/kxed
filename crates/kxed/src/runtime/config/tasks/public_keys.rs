@@ -44,6 +44,7 @@ fn public_key(field: &'static str) -> &'static str {
         "cron_schedules" => "cron.schedules",
         "cron_occurrences" => "cron.occurrences",
         "cron_resume_fence" => "cron.resume_fence",
+        "cron_misfire_grace" => "cron.misfire_grace",
         "graph_child_items" => "map.child_items",
         "graph_child_payload_bytes" => "map.child_payload_bytes",
         "graph_child_result_items" => "map.child_result_items",

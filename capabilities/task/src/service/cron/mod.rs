@@ -40,6 +40,7 @@ impl TaskService {
                 .schedule_stored::<T>(durable, payload, schedule, options)
                 .await;
         }
+        reject_memory_policy(&schedule)?;
         let inserted = self
             .insert_cron_template(CronTemplateInput {
                 kind: T::KEY,
@@ -141,6 +142,16 @@ impl TaskService {
                 _ => CronScheduleError::Closed,
             })
     }
+}
+
+/// 内存计划经宣告协议只传表达式，对端无从得知策略；静默按缺省执行会让声明失效，所以直接拒绝。
+fn reject_memory_policy(schedule: &CronSchedule) -> Result<(), CronScheduleError> {
+    if schedule.has_policy() {
+        return Err(CronScheduleError::InvalidSchedule(
+            crate::TriggerError::CronPolicyNeedsStorage,
+        ));
+    }
+    Ok(())
 }
 
 fn local_record(inserted: CronInsert) -> Result<Arc<CronRecord>, CronScheduleError> {

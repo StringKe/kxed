@@ -1,38 +1,111 @@
 use super::TaskService;
-use crate::TaskControlError;
+use crate::storage::StatusCount;
+use crate::{TaskControlError, TaskStatus};
+use std::collections::BTreeMap;
 
-/// 持久存储里一个声明（identity 与 version）未结束的记录数，含已排期、排队、执行中与等待子任务的记录；
+/// 持久存储里一个声明（identity 与 version）未结束的记录数，`unfinished` 是六个状态之和；
 /// Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child。
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TaskBacklog {
     pub identity: String,
     pub version: u32,
     pub unfinished: u64,
+    /// 按时刻排期（延迟提交、Cron 触发）且还没被领取的记录，含已到期与未到期的。
+    pub scheduled: u64,
+    /// 立即提交或执行后放回、等待领取的记录。
+    pub queued: u64,
+    pub running: u64,
+    pub mapping: u64,
+    pub waiting_children: u64,
+    pub reducing: u64,
+}
+
+impl TaskBacklog {
+    fn add(&mut self, status: TaskStatus, records: u64) {
+        let slot = match status {
+            TaskStatus::Scheduled => &mut self.scheduled,
+            TaskStatus::Queued => &mut self.queued,
+            TaskStatus::Running => &mut self.running,
+            TaskStatus::Mapping => &mut self.mapping,
+            TaskStatus::WaitingChildren => &mut self.waiting_children,
+            TaskStatus::Reducing => &mut self.reducing,
+            _ => return,
+        };
+        *slot += records;
+        self.unfinished += records;
+    }
 }
 
 impl TaskService {
-    /// 按声明统计共享存储里的积压，各进程读到同一结论；每次调用是一次聚合查询，供运维接口与定时采样使用。
-    /// 内存模式没有持久记录，返回空列表；不按状态或队列细分，本进程负载看 `kxed_task_*` 指标。
+    /// 按声明与状态统计共享存储里的积压，各进程读到同一结论，供运维接口与定时采样使用。SQL 存储是一次聚合查询；
+    /// Redis 存储按页逐条读记录状态，耗时随积压线性增长。内存模式没有持久记录，返回空列表；本进程负载看 `kxed_task_*` 指标。
     pub async fn backlog(&self) -> Result<Vec<TaskBacklog>, TaskControlError> {
         let Some(durable) = self.inner.durable.get() else {
             return Ok(Vec::new());
         };
         let counts = tokio::time::timeout(
             self.inner.settings.control_deadline(),
-            durable.store.identity_census(),
+            durable.store.status_census(),
         )
         .await
         .map_err(|_| TaskControlError::Timeout)?
         .map_err(TaskControlError::Storage)?;
-        let mut backlog: Vec<TaskBacklog> = counts
-            .into_iter()
-            .map(|count| TaskBacklog {
+        Ok(aggregate(counts))
+    }
+}
+
+fn aggregate(counts: Vec<StatusCount>) -> Vec<TaskBacklog> {
+    let mut declarations: BTreeMap<(u64, String, u32), TaskBacklog> = BTreeMap::new();
+    for count in counts {
+        declarations
+            .entry((count.key, count.identity.clone(), count.version))
+            .or_insert_with(|| TaskBacklog {
                 identity: count.identity,
                 version: count.version,
-                unfinished: count.pending,
+                ..TaskBacklog::default()
             })
-            .collect();
-        backlog.sort();
-        Ok(backlog)
+            .add(count.status, count.records);
+    }
+    let mut backlog: Vec<TaskBacklog> = declarations.into_values().collect();
+    backlog.sort();
+    backlog
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count(key: u64, status: TaskStatus, records: u64) -> StatusCount {
+        StatusCount {
+            key,
+            identity: format!("task-{key}"),
+            version: 1,
+            status,
+            records,
+        }
+    }
+
+    #[test]
+    fn rows_of_one_declaration_fold_into_per_status_fields_and_a_total() {
+        let backlog = aggregate(vec![
+            count(2, TaskStatus::Running, 1),
+            count(1, TaskStatus::Scheduled, 4),
+            count(1, TaskStatus::Queued, 2),
+            count(1, TaskStatus::WaitingChildren, 1),
+        ]);
+        assert_eq!(backlog.len(), 2);
+        let first = &backlog[0];
+        assert_eq!(first.identity, "task-1");
+        assert_eq!(
+            (
+                first.scheduled,
+                first.queued,
+                first.running,
+                first.waiting_children,
+                first.unfinished
+            ),
+            (4, 2, 0, 1, 7)
+        );
+        assert_eq!((backlog[1].running, backlog[1].unfinished), (1, 1));
     }
 }

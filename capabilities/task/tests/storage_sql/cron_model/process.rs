@@ -139,6 +139,7 @@ impl Process {
                 trace: None,
             },
             retention: Duration::from_secs(60),
+            admit: true,
         }
     }
 }

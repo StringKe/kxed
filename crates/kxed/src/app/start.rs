@@ -78,6 +78,7 @@ impl App {
         let addr_file = server.addr_file;
         let mut transport = server.limits;
         self.apply_overrides(&mut task, &mut transport)?;
+        let cron_generation = task.cron_generation;
         crate::assembly::DefaultAssembly::validate(&self)?;
         tokio::select! {
             biased;
@@ -143,7 +144,7 @@ impl App {
         let scheduled = tokio::select! {
             biased;
             _ = &mut aborted => None,
-            result = schedule_crons(service, crons, &self.cron_names, self.cron_generation.unwrap_or(0)) => Some(result),
+            result = schedule_crons(service, crons, &self.cron_names, cron_generation) => Some(result),
         };
         match scheduled {
             Some(Ok(())) => {}

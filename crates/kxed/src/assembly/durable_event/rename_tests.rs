@@ -1,0 +1,130 @@
+//! durable 订阅者改名后，旧名记录经 `aliases` 或声明处路径接回；找不到订阅者的记录按退避重试后才进死信。
+
+use super::keyed_tests::runtime;
+use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
+use crate::{event, on, App, AppCtx, AppErr, IdempotencyKey, InstanceTrigger, TaskService};
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_event::Event;
+use kxed_task::{
+    DeadLetterQuery, NormalTask, RetryPolicy, RetryableFailure, TaskFailure, TaskOptions,
+    TaskOutcome,
+};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
+
+static HANDLED: AtomicU64 = AtomicU64::new(0);
+
+#[event]
+struct Renamed {
+    n: u64,
+}
+
+#[on(Renamed, durable, identity = "billing.on_renamed", aliases = ["app::orders::on_renamed"])]
+async fn on_renamed(event: Renamed) -> Result<(), AppErr> {
+    HANDLED.fetch_add(event.n, Ordering::SeqCst);
+    Ok(())
+}
+
+fn record(handler: &str, n: u64) -> DurableEventDelivery {
+    DurableEventDelivery {
+        identity: Renamed::IDENTITY.to_owned(),
+        version: Renamed::VERSION,
+        handler: handler.to_owned(),
+        payload: postcard::to_allocvec(&Renamed { n }).expect("encode"),
+    }
+}
+
+#[tokio::test]
+async fn the_identity_an_alias_and_the_declaring_path_all_reach_the_subscriber() {
+    let app = AppCtx::new(kxed_core::plugin::AppState::default());
+    for name in [
+        "billing.on_renamed",
+        "app::orders::on_renamed",
+        concat!(module_path!(), "::on_renamed"),
+    ] {
+        deliver(record(name, 0), app.clone(), None)
+            .await
+            .unwrap_or_else(|error| panic!("{name} reaches the subscriber: {error:?}"));
+    }
+    let named = kxed_event::durable_name("billing.on_renamed").expect("durable name");
+    assert!(named.explicit);
+    assert_eq!(named.aliases, ["app::orders::on_renamed"]);
+
+    let missing = deliver(record("app::gone::on_renamed", 0), app, None)
+        .await
+        .expect_err("no subscriber carries this name");
+    assert_eq!(
+        missing,
+        DurableDeliveryError::HandlerMissing {
+            handler: "app::gone::on_renamed".to_owned()
+        }
+    );
+    assert!(DurableEventDelivery::should_retry(&missing));
+}
+
+fn options(key: &str, attempts: u32) -> TaskOptions {
+    let retry = RetryPolicy::exponential(attempts, Duration::from_millis(1))
+        .with_retryable_failures(RetryableFailure::AT_LEAST_ONCE);
+    TaskOptions::default()
+        .with_retry(retry)
+        .with_idempotency_key(IdempotencyKey::new(key).expect("key"))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stored_records_under_an_old_name_run_and_unknown_names_retry_before_dead_letters() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let running = App::new()
+        .runtime_config(runtime(&directory.path().join("tasks.sqlite")))
+        .start()
+        .await
+        .expect("start");
+    let service = running.app().state::<TaskService>().expect("task service");
+
+    let old = service
+        .submit(
+            record("app::orders::on_renamed", 7),
+            InstanceTrigger::Now,
+            options("renamed-old", 3),
+        )
+        .await
+        .expect("admit the record under its old name");
+    let outcome = tokio::time::timeout(EVENT_LIMIT, old.result())
+        .await
+        .expect("the old-name record settles")
+        .expect("result");
+    assert!(
+        matches!(*outcome, TaskOutcome::Succeeded(())),
+        "{outcome:?}"
+    );
+    assert_eq!(HANDLED.load(Ordering::SeqCst), 7);
+
+    let gone = service
+        .submit(
+            record("app::gone::on_renamed", 1),
+            InstanceTrigger::Now,
+            options("renamed-gone", 3),
+        )
+        .await
+        .expect("admit a record nobody declares");
+    let outcome = tokio::time::timeout(EVENT_LIMIT, gone.result())
+        .await
+        .expect("the unknown-name record settles")
+        .expect("result");
+    let TaskOutcome::Failed(TaskFailure::RetryExhausted { attempts, last }) = &*outcome else {
+        panic!("a missing subscriber is retried before it gives up: {outcome:?}");
+    };
+    assert_eq!(*attempts, 3);
+    assert!(matches!(last, DurableDeliveryError::HandlerMissing { .. }));
+    let dead = service
+        .dead_letters(DeadLetterQuery {
+            identity: Some(super::DURABLE_EVENT_IDENTITY.to_owned()),
+            ..DeadLetterQuery::default()
+        })
+        .await
+        .expect("dead letters");
+    assert!(
+        dead.letters.iter().any(|letter| letter.id == gone.id()),
+        "the exhausted record is kept for requeue_dead"
+    );
+    running.shutdown().await.expect("shutdown");
+}

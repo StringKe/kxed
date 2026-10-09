@@ -3,6 +3,8 @@ use kxed::{RuntimeConfig, TaskSpec};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+mod generation;
+
 static BEATS: AtomicU64 = AtomicU64::new(0);
 
 #[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64)]
@@ -61,23 +63,7 @@ fn hourly() -> CronSchedule {
 }
 
 fn shared_storage(directory: &tempfile::TempDir) -> RuntimeConfig {
-    let tasks = directory.path().join("tasks.sqlite");
-    let mut loader = ConfigLoader::testing()
-        .with_override(
-            "tasks.storage.url",
-            format!("sqlite://{}?mode=rwc", tasks.display()),
-        )
-        .unwrap();
-    for key in [
-        "fabric.cluster.bind",
-        "fabric.gossip.bind",
-        "server.http.bind",
-        "server.tcp.bind",
-        "server.udp.bind",
-    ] {
-        loader = loader.with_override(key, "127.0.0.1:0").unwrap();
-    }
-    RuntimeConfig::from_repository(loader.load().unwrap()).unwrap()
+    generation::storage(directory, 0)
 }
 
 async fn names(running: &kxed::Running) -> Vec<Option<String>> {
@@ -267,62 +253,4 @@ async fn a_removed_app_cron_is_cancelled_on_the_next_start() {
         "removing the last App::cron cancels its schedule as well"
     );
     running.shutdown().await.unwrap();
-}
-
-async fn start_generation(
-    directory: &tempfile::TempDir,
-    generation: u64,
-    weekly: bool,
-) -> kxed::Running {
-    let mut app = App::new()
-        .runtime_config(shared_storage(directory))
-        .cron_generation(generation)
-        .cron(Digest, hourly(), TaskOptions::default());
-    if weekly {
-        app = app.cron_named("weekly", Digest, hourly(), TaskOptions::default());
-    }
-    app.start().await.unwrap()
-}
-
-/// 滚动发布中旧代次的进程重启不撤掉新版本加的 `App::cron`；更高代次不再声明时才取消。
-#[kxed::tokio::test(flavor = "multi_thread")]
-async fn an_older_cron_generation_keeps_plans_added_by_a_newer_one() {
-    let directory = tempfile::tempdir().unwrap();
-    let identity = Some(Digest::IDENTITY.to_owned());
-    let mut both = vec![identity.clone(), Some("weekly".to_owned())];
-    both.sort();
-
-    let v1 = start_generation(&directory, 1, false).await;
-    v1.shutdown().await.unwrap();
-    let v2 = start_generation(&directory, 2, true).await;
-    assert_eq!(names(&v2).await, both);
-    v2.shutdown().await.unwrap();
-
-    let restarted = start_generation(&directory, 1, false).await;
-    assert_eq!(
-        names(&restarted).await,
-        both,
-        "generation 1 must not retire a plan declared by generation 2"
-    );
-    restarted.shutdown().await.unwrap();
-
-    let v3 = start_generation(&directory, 3, false).await;
-    assert_eq!(names(&v3).await, vec![identity]);
-    v3.shutdown().await.unwrap();
-}
-
-#[tokio::test]
-async fn cron_generation_set_twice_fails_startup() {
-    let error = App::new()
-        .runtime_config(RuntimeConfig::ephemeral().unwrap())
-        .cron_generation(1)
-        .cron_generation(2)
-        .start()
-        .await
-        .err()
-        .expect("a second cron_generation must fail startup");
-    assert!(
-        error.to_string().contains("App::cron_generation"),
-        "{error}"
-    );
 }
