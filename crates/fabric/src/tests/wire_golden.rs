@@ -35,6 +35,10 @@ const PINNED: &[(u8, &str)] = &[
         10,
         "aeb0eb07cdef70d8a87627f3c34d181fd0b42b54eff02595efada3c372b09eb2",
     ),
+    (
+        11,
+        "59131d1e071075e8ae88208eb4d7b183879c782c96399fb995d421fc4280772b",
+    ),
 ];
 
 /// 固定 PSK、集群名、salt 与计数器下的 gossip header：同时钉住布局与 key_id、cluster_tag 的派生 context。
