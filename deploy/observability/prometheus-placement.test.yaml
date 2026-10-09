@@ -174,27 +174,26 @@ tests:
 
   - interval: 1m
     input_series:
-      - series: 'kxed_event_version_mismatch_total{job="kxed",instance="public-1",identity="app::OrderPlaced"}'
+      - series: 'kxed_event_decode_reject_total{job="kxed",instance="public-1"}'
         values: '0+3x40'
     alert_rule_test:
       - eval_time: 25m
-        alertname: KxedEventVersionMismatch
+        alertname: KxedEventDecodeRejected
         exp_alerts:
           - exp_labels:
-              identity: app::OrderPlaced
               instance: public-1
               job: kxed
               severity: warning
             exp_annotations:
-              summary: 'kxed dropped cross-process events with a mismatched declaration version (app::OrderPlaced)'
-              description: 'Inbound events for this identity carried a declaration version this process does not accept and were dropped fail-closed for twenty minutes past the rolling-upgrade window. Those emits never reached this process handlers. Confirm the rollout finished, then align the #[event] version across every process before replaying the affected business operations.'
+              summary: 'kxed dropped cross-process events whose payload subscribers could not decode'
+              description: 'Subscribers on this process kept failing to decode inbound Event payloads for twenty minutes past the rolling-upgrade window, and those deliveries were dropped without running the handler. Payloads are encoded by field name, so adding a #[serde(default)] field or removing a field stays compatible; changing a field type or adding an enum variant breaks builds that still run the old code. Confirm the rollout finished, then replay the affected business operations according to their idempotency.'
 
-  # 滚动升级窗口：不匹配只在前几分钟出现，此后计数器不动，for: 20m 因此不成立。
+  # 滚动升级窗口：解码失败只在前几分钟出现，此后计数器不动，for: 20m 因此不成立。
   - interval: 1m
     input_series:
-      - series: 'kxed_event_version_mismatch_total{job="kxed",instance="public-1",identity="app::OrderPlaced"}'
+      - series: 'kxed_event_decode_reject_total{job="kxed",instance="public-1"}'
         values: '0 3 6 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9 9'
     alert_rule_test:
       - eval_time: 25m
-        alertname: KxedEventVersionMismatch
+        alertname: KxedEventDecodeRejected
         exp_alerts: []

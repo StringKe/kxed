@@ -9,7 +9,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed skipped durable Event subscribers on a plain emit
-          description: A plain emit reached an Event identity whose only subscribers are durable, so none of them ran and nothing was persisted. The identity label names the Event. Change the emitting code to emit_durable or emit_durable_in so each durable subscriber gets a persistent Task, and replay the missed events from the business record if their effects are still needed.
+          description: A plain emit reached an Event identity whose only subscribers are durable, so none of them ran and nothing was persisted. The identity label names the Event. Change the emitting code to ctx.emit_durable(event), or ctx.emit_durable(event).within(&txn) inside a business transaction, so each durable subscriber gets a persistent Task, and replay the missed events from the business record if their effects are still needed.
 
       - alert: KxedTaskUnregisteredIdentityRecords
         expr: kxed_task_unregistered_identity_records > 0

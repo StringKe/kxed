@@ -283,15 +283,15 @@ groups:
           summary: kxed Resident tick failure ratio exceeds 5 percent
           description: More than 5 percent of periodic Resident callbacks returned an error for five minutes, so whatever the tick settles is not being settled. The framework does not retry a tick; the next interval simply runs again. Inspect the handler error, the stores it writes, and the Task submission it performs.
 
-      # 滚动升级期间新旧进程共存必然产生不匹配，所以判据是「升级窗口之后仍在增长」。
-      - alert: KxedEventVersionMismatch
-        expr: increase(kxed_event_version_mismatch_total[10m]) > 0
+      # 滚动升级期间新旧构建共存可能短暂解不开对端载荷，所以判据是「升级窗口之后仍在增长」。
+      - alert: KxedEventDecodeRejected
+        expr: increase(kxed_event_decode_reject_total[10m]) > 0
         for: 20m
         labels:
           severity: warning
         annotations:
-          summary: kxed dropped cross-process events with a mismatched declaration version ({{ $labels.identity }})
-          description: 'Inbound events for this identity carried a declaration version this process does not accept and were dropped fail-closed for twenty minutes past the rolling-upgrade window. Those emits never reached this process handlers. Confirm the rollout finished, then align the #[event] version across every process before replaying the affected business operations.'
+          summary: kxed dropped cross-process events whose payload subscribers could not decode
+          description: 'Subscribers on this process kept failing to decode inbound Event payloads for twenty minutes past the rolling-upgrade window, and those deliveries were dropped without running the handler. Payloads are encoded by field name, so adding a #[serde(default)] field or removing a field stays compatible; changing a field type or adding an enum variant breaks builds that still run the old code. Confirm the rollout finished, then replay the affected business operations according to their idempotency.'
 
       # 满载时淘汰最久未访问的 session，偶发一次是容量边缘的正常现象，持续淘汰才说明容量不足。
       - alert: KxedSessionEvictionSustained
