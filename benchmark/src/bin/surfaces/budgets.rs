@@ -1,13 +1,14 @@
 //! 每事件成本上限，取值与依据见 `docs/BENCH.md` 第 3.9 节。判定输入是 N=1 kxed 各轮 worker 报告的 extras 中位数。
-//! 字节由渲染结果决定、与硬件无关，任何放置都判定；耗时与 CPU 上限在本机 macOS arm64 上校准，其他画像记 UNKNOWN。
+//! 字节由渲染结果决定、与硬件无关，任何放置都判定；耗时与 CPU 上限是校准机型上的绝对值，换机型或核数后记 UNKNOWN。
 
 use crate::thresholds::Verdict;
 use kxed::serde_json::json;
 use kxed_bench::baseline::HostProfile;
 use std::collections::BTreeMap;
 
-/// (os, arch, launcher)：耗时上限的校准环境。
-const TIME_REFERENCE: (&str, &str, &str) = ("macos", "aarch64", "local");
+/// (os, arch, 逻辑核数, 机型, launcher)：耗时与 CPU 上限的校准环境，S16 与 S24 各自的校准记录见 `docs/BENCH.md` 第 3.9 节。
+const TIME_REFERENCE: (&str, &str, usize, &str, &str) =
+    ("macos", "aarch64", 18, "Mac17,6", "local");
 
 struct Budget {
     key: &'static str,
@@ -61,11 +62,16 @@ fn find(id: &str) -> &'static [Budget] {
 
 fn time_unsupported(host: &HostProfile) -> Option<String> {
     let measured = host.measured();
-    let (os, arch, launcher) = TIME_REFERENCE;
-    if measured.os == os && measured.arch == arch && host.launcher == launcher {
+    let (os, arch, cpus, product, launcher) = TIME_REFERENCE;
+    if measured.os == os
+        && measured.arch == arch
+        && measured.cpus == cpus
+        && measured.product == product
+        && host.launcher == launcher
+    {
         return None;
     }
-    Some(format!("hosts are {}/{} via {}; per-event time ceilings are calibrated on {os}/{arch} via {launcher}", measured.os, measured.arch, host.launcher))
+    Some(format!("hosts are {}/{}/{}/{} vCPU via {}; per-event time ceilings are calibrated on {os}/{arch}/{product}/{cpus} vCPU via {launcher}", measured.os, measured.arch, measured.product, measured.cpus, host.launcher))
 }
 
 /// `runs` 是 N=1 kxed 每轮的 extras；缺键算失败，因为面没有报告它承诺的成本。
@@ -124,7 +130,7 @@ mod tests {
             os: "macos".to_string(),
             arch: "aarch64".to_string(),
             cpus: 18,
-            product: "Mac".to_string(),
+            product: "Mac17,6".to_string(),
             launcher: "local".to_string(),
             workers: None,
         }
@@ -206,6 +212,30 @@ mod tests {
             panic!("oversized replies fail on every host");
         };
         assert_eq!(failures.len(), 1);
+    }
+
+    #[test]
+    fn another_apple_silicon_model_or_core_count_leaves_time_unjudged() {
+        let fewer_cores = reference().with_cpus(8);
+        let other_model = HostProfile {
+            product: "Mac14,5".to_string(),
+            ..reference()
+        };
+        let mut slower = run(1.0);
+        for key in ["sort_server_us", "page_server_us", "filter_server_us"] {
+            slower.insert(key.to_string(), 2.0 * 10_500.0);
+        }
+        let slower = [slower];
+        for host in [fewer_cores, other_model] {
+            let Verdict::Unknown(reason) = check("S24", &slower, &host) else {
+                panic!("an uncalibrated machine must not judge time: {host}");
+            };
+            assert!(reason.contains("Mac17,6/18 vCPU"), "{reason}");
+            let Verdict::Checked(failures) = check("S24", &[run(2.0)], &host) else {
+                panic!("bytes are judged on every machine: {host}");
+            };
+            assert_eq!(failures.len(), 3, "only the byte budgets fail");
+        }
     }
 
     #[test]

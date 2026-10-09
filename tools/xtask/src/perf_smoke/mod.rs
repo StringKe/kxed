@@ -1,8 +1,9 @@
 //! release 末尾的短时性能冒烟：本机 release 构建跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与十二个 N=1 性能面，
-//! 用同轮比值对照 `verdict::CEILINGS`，S16 另按 `SURFACE_BUDGET`，结尾输出 `PERF_SMOKE PASS` 或 `PERF_SMOKE FAIL`。
+//! 用比值对照 `verdict::CEILINGS`（S9、S13 只在校准画像上判定），S16 另按 `SURFACE_BUDGET`，结尾输出 `PERF_SMOKE PASS`、`FAIL` 或 `UNKNOWN`（非校准画像上有未判定项）。
 //! `--one-vcpu` 在限 1 个 CPU 的 Linux 容器里跑同一组测量，对照 `verdict::ONE_VCPU_CEILINGS`，没有上限时结论为 UNKNOWN。
 
 mod launcher;
+mod profile;
 mod report;
 #[cfg(test)]
 mod tests;
@@ -132,6 +133,15 @@ fn run_in(mode: &Mode) -> Result<()> {
     ratios.extend(verdict::surfaces(&surfaces_out));
     ratios.extend(verdict::host_normalised(hosts, &surfaces_out));
     let mut checks = verdict::judge(&ratios, ceilings);
+    let host = profile::measured(&surfaces_out);
+    if *mode == Mode::Host {
+        let mismatch = profile::mismatch(host.as_ref());
+        if let Some(reason) = &mismatch {
+            println!("{reason}; the B0-normalised S9 and S13 ratios are UNKNOWN (docs/BENCH.md section 3.10)");
+        }
+        profile::host_bound(&mut checks, mismatch.as_deref());
+    }
+    checks.insert(0, profile::check(host.as_ref()));
     let calibrated = !ceilings.is_empty();
     if !calibrated {
         checks.extend(verdict::uncalibrated(&ratios));
@@ -152,6 +162,10 @@ fn run_in(mode: &Mode) -> Result<()> {
     checks.extend(report::budget_checks(&budget_out, &BUDGETED));
     let clean = failures.is_empty();
     let summary = failures.join("; ");
+    let unknown = match mode {
+        Mode::Host => unknown_items(&checks),
+        Mode::OneVcpu => Vec::new(),
+    };
     keep_report(Report { checks, failures });
     if !clean {
         println!("PERF_SMOKE FAIL");
@@ -161,8 +175,24 @@ fn run_in(mode: &Mode) -> Result<()> {
         println!("PERF_SMOKE UNKNOWN");
         bail!("perf-smoke UNKNOWN: the one-vCPU ratios have no calibrated ceilings yet (docs/BENCH.md section 3.10)")
     }
+    if !unknown.is_empty() {
+        println!("PERF_SMOKE UNKNOWN");
+        bail!(
+            "perf-smoke UNKNOWN: {} not judged on this machine profile (docs/BENCH.md section 3.10)",
+            unknown.join(", ")
+        )
+    }
     println!("PERF_SMOKE PASS");
     Ok(())
+}
+
+/// 画像不符时未判定的比值与预算项；它们不能随其余项一起记 PASS。
+fn unknown_items(checks: &[Check]) -> Vec<String> {
+    checks
+        .iter()
+        .filter(|check| check.verdict == "UNKNOWN")
+        .map(|check| check.name.clone())
+        .collect()
 }
 
 fn surfaces_command(launcher: &Launcher, surfaces: &[&str]) -> Command {

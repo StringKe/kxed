@@ -48,8 +48,8 @@ struct Stats {
 }
 
 /// 每条客户端挂载一页 Fly Resource 列表（600 行、5 列、每页 25 行、状态筛选），一次操作依次是排序、翻页、筛选之一。
-/// 计时只覆盖服务端：消息解码、`LivecellRuntime::handle`（含查询变化后的导航重挂与整页渲染）和回执编码，
-/// 不含 WebSocket 帧收发，字节是编码后的回执长度。
+/// 计时只覆盖服务端：从 `LivecellRuntime::decode_command` 解码开始，到 `handle_decoded`（含查询变化后的导航重挂、
+/// 整页渲染与回执编码）结束，不含 WebSocket 帧收发，字节是编码后的回执长度。
 pub(in crate::targets) async fn setup(mode: String) -> Result<Target, String> {
     if mode != "kxed" {
         return Err(format!("S24 has no mode {mode}"));

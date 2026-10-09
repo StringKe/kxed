@@ -133,6 +133,11 @@ fn main() {
             launcher.settings()
         );
         let host = launcher.host_profile();
+        let measured = host.measured();
+        println!(
+            "SURFACES_HOST {}",
+            kxed::serde_json::json!({"os": measured.os, "arch": measured.arch, "cpus": measured.cpus, "product": measured.product, "launcher": host.launcher})
+        );
         let mut failed = false;
         let mut metrics = Vec::new();
         let mut thresholds_unknown = false;

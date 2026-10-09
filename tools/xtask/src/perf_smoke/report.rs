@@ -54,6 +54,10 @@ impl Check {
         }
         match self.measured.as_str() {
             "not measured" => format!("{} {} was not measured", self.verdict, self.name),
+            measured if self.verdict == "UNKNOWN" => format!(
+                "UNKNOWN {} {} = {measured} (not judged against {} on this machine profile)",
+                self.name, self.basis, self.limit
+            ),
             measured => {
                 let relation = if self.verdict == "PASS" { "<=" } else { ">" };
                 format!(

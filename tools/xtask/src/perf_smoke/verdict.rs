@@ -1,10 +1,11 @@
-//! 同一轮里 kxed 与对照实现的比值：机器快慢同时作用于两边，比值比绝对吞吐稳定，能在任何开发机上判回退。
+//! 同一轮里 kxed 与对照实现的比值：机器快慢同时作用于两边，比值比绝对吞吐稳定，同轮对照比值在任何开发机上判定。
+//! 按 B0 归一的 S9、S13 随核数变化，只在 `profile::CALIBRATED` 上判定，见 `profile.rs`。
 //! 比值方向统一为「对照 / kxed」，越大说明 kxed 越慢；不超过上限（含等于）为 PASS。
 
 use super::report::Check;
 use serde_json::Value;
 
-/// 上限取本机 3 次运行的中位数乘 1.5；S2、S3 单次比值出现过负载离群，取 3 次最大值乘 1.5，S 系列每次运行单次判定。
+/// 多数项取校准画像上 3 次运行的中位数乘 1.5；S2、S3 出现过负载离群，取最大值乘 1.5；B1、B2、S2-16K、S4-plain、S25 保持原值。
 /// 逐轮放宽会累积吸收回退，放宽须先按 `docs/BENCH.md` 第 3.10 节与锚点 revision 同机交替对照。
 pub(crate) const CEILINGS: &[(&str, f64)] = &[
     ("B1", 0.0437),
@@ -31,8 +32,8 @@ const MULTI_CONTROL: [&str; 1] = ["S4"];
 /// 1 vCPU 容器里的比值与本机多核不可比，须在容器内单独校准；校准前为空，比值只记 INFO，结论为 UNKNOWN。
 pub(crate) const ONE_VCPU_CEILINGS: &[(&str, f64)] = &[];
 
-/// 没有对照实现的面按同轮 B0 归一：B0 与面在不同进程里测，机器快慢同时作用于两边。
-const HOST_NORMALISED: [&str; 2] = ["S9", "S13"];
+/// 没有对照实现的面按同轮 B0 归一：B0 是单线程往返而面用多条客户端，比值随核数变化，只在校准画像上判定。
+pub(crate) const HOST_NORMALISED: [&str; 2] = ["S9", "S13"];
 
 #[derive(Debug, PartialEq)]
 pub(crate) struct Ratio {
@@ -208,8 +209,8 @@ pub(crate) fn host_normalised(hosts: Vec<f64>, stdout: &str) -> Vec<Ratio> {
         .collect()
 }
 
-/// 没有对照实现的面（S16）按 `SURFACE_BUDGET` 判定：缺行或任一项 FAIL 都失败；耗时项在非 macOS arm64 主机上
-/// 按 budgets.rs 的约定报 UNKNOWN，与 `kxed-surfaces` 自身一样不算失败。
+/// 没有对照实现的面（S16）按 `SURFACE_BUDGET` 判定：缺行或任一项 FAIL 都失败；每操作 CPU 在校准画像以外的主机上
+/// 由 budgets.rs 报 UNKNOWN，不算失败，由 `mod.rs` 计入 `PERF_SMOKE UNKNOWN` 结论。
 pub(crate) fn budgets(stdout: &str, surfaces: &[&str]) -> Vec<String> {
     let lines: Vec<Value> = stdout
         .lines()
