@@ -4,8 +4,8 @@ use crate::graph::{store_child_result, ChildFailureClass, ChildResultInput, Chil
 use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::runtime::execution::dispatch::{Dispatch, Dispatched};
 use crate::runtime::{Execution, RuntimeShared};
-use crate::{RetryableFailure, TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
-use kxed_core::CaughtPanic;
+use crate::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
+use kxed_core::{CaughtPanic, FailureClass};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -114,8 +114,8 @@ pub(super) fn finish_child(
         );
         return;
     }
-    if let Some(failure) = retryable(&result, &work) {
-        match retry_child(shared, &root, work, failure) {
+    if let Some(class) = attempt_class(&result, &work) {
+        match retry_child(shared, &root, work, class) {
             Ok(()) => return,
             Err(returned) => return finish_terminal_child(shared, root, returned, result),
         }
@@ -130,10 +130,8 @@ fn finish_terminal_child(
     result: StageResult<Execution>,
 ) {
     let work = *work;
-    let exhausted = root.retry.retries(RetryableFailure::Business)
-        && work.attempt > 0
-        && work.attempt.saturating_add(1) >= root.retry.max_attempts();
-    let (status, outcome) = terminal_child(&work, result, exhausted);
+    let exhausted = work.attempt > 0 && work.attempt.saturating_add(1) >= root.retry.max_attempts();
+    let (status, outcome) = terminal_child(&work, result, exhausted.then_some(root.retry));
     let failure = failure_class(&outcome);
     let id = work.id;
     let attempt = work.attempt;
@@ -168,9 +166,12 @@ fn attempt_outcome(result: &StageResult<Execution>) -> Option<AttemptOutcome> {
     Some(match result {
         StageResult::Value(Execution::Success(_)) => AttemptOutcome::Success,
         StageResult::Value(Execution::Business(_)) => AttemptOutcome::Business,
-        StageResult::Value(Execution::Codec | Execution::Reduce(_) | Execution::ResultTooLarge) => {
-            AttemptOutcome::Codec
-        }
+        StageResult::Value(
+            Execution::Codec
+            | Execution::InputUnreadable
+            | Execution::Reduce(_)
+            | Execution::ResultTooLarge,
+        ) => AttemptOutcome::Codec,
         StageResult::Panic(_) => AttemptOutcome::Panic,
         StageResult::AttemptTimeout | StageResult::Deadline => AttemptOutcome::Timeout,
         StageResult::NotExecuted => AttemptOutcome::NotExecuted,
@@ -180,17 +181,16 @@ fn attempt_outcome(result: &StageResult<Execution>) -> Option<AttemptOutcome> {
     })
 }
 
-fn retryable(result: &StageResult<Execution>, work: &ChildWork) -> Option<RetryableFailure> {
+/// 与 Normal root 同一张分类表，child 继承 root 的 `RetryPolicy`。
+fn attempt_class(result: &StageResult<Execution>, work: &ChildWork) -> Option<FailureClass> {
     match result {
-        StageResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
-        StageResult::Panic(_) => Some(RetryableFailure::Panic),
-        StageResult::Value(Execution::Codec) => Some(RetryableFailure::Codec),
-        StageResult::Value(Execution::Business(error)) => work
-            .runner
-            .business_retryable(error)
-            .then_some(RetryableFailure::Business),
-        StageResult::NotExecuted => Some(RetryableFailure::NotExecuted),
-        StageResult::Indeterminate => Some(RetryableFailure::Indeterminate),
+        StageResult::Value(Execution::Business(error)) => Some(work.runner.business_class(error)),
+        StageResult::Value(Execution::InputUnreadable) | StageResult::NotExecuted => {
+            Some(FailureClass::NotExecuted)
+        }
+        StageResult::AttemptTimeout | StageResult::Panic(_) | StageResult::Indeterminate => {
+            Some(FailureClass::Indeterminate)
+        }
         _ => None,
     }
 }
@@ -199,14 +199,11 @@ fn retry_child(
     shared: &RuntimeShared,
     root: &Arc<GraphRoot>,
     mut work: Box<ChildWork>,
-    failure: RetryableFailure,
+    class: FailureClass,
 ) -> Result<(), Box<ChildWork>> {
     // 与 Normal root 同一条规则：drain 期间 internal gate 继续接纳已接纳 graph
     // 的 child retry，只有 stopping 才停手。
-    if shared.stopping.load(Ordering::Acquire)
-        || !root.retry.retries(failure)
-        || work.attempt.saturating_add(1) >= root.retry.max_attempts()
-    {
+    if shared.stopping.load(Ordering::Acquire) || !root.retry.retries_after(class, work.attempt) {
         return Err(work);
     }
     let due = Instant::now() + root.retry.delay(work.id.context_id(), work.attempt + 1);
@@ -218,18 +215,22 @@ fn retry_child(
     Ok(())
 }
 
-/// `exhausted` 只在选入 Business 且次数用尽时为真；永久错误与未选入时保持 `FailedBusiness`。
+/// `exhausted` 是次数用尽时的策略：业务错误按它可重试才记 `RetryExhausted`，已定的错误保持 `FailedBusiness`。
 fn terminal_child(
     work: &ChildWork,
     result: StageResult<Execution>,
-    exhausted: bool,
+    exhausted: Option<crate::RetryPolicy>,
 ) -> (TaskStatus, StoredOutcome) {
     match result {
         StageResult::Value(Execution::Success(bytes)) => {
             (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes))
         }
         StageResult::Value(Execution::Business(bytes))
-            if exhausted && work.runner.business_retryable(&bytes) =>
+            if exhausted.is_some_and(|retry| {
+                work.runner
+                    .business_class(&bytes)
+                    .can_retry(retry.is_idempotent())
+            }) =>
         {
             (
                 TaskStatus::Failed,
@@ -255,9 +256,9 @@ fn terminal_child(
                 limit: work.result_limit,
             },
         ),
-        StageResult::Value(Execution::Codec | Execution::Reduce(_)) => {
-            (TaskStatus::Failed, StoredOutcome::FailedCodec)
-        }
+        StageResult::Value(
+            Execution::Codec | Execution::InputUnreadable | Execution::Reduce(_),
+        ) => (TaskStatus::Failed, StoredOutcome::FailedCodec),
         StageResult::NoExecutor => (TaskStatus::Failed, StoredOutcome::FailedNoExecutor),
         StageResult::NotExecuted => (
             TaskStatus::Failed,

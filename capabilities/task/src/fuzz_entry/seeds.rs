@@ -21,6 +21,12 @@ fn encoded<T: Serialize>(selector: u8, value: &T) -> Vec<u8> {
     seed
 }
 
+fn payload<T: Serialize>(value: &T) -> Vec<u8> {
+    crate::codec::encode_payload(value, usize::MAX)
+        .expect("seed payload encodes")
+        .to_vec()
+}
+
 fn request() -> RemoteExecuteRequest {
     RemoteExecuteRequest {
         kind: 7,
@@ -195,6 +201,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("task_stored_record", named("nightly", true, 0)),
         ("task_stored_record", named("nightly", true, 7)),
         ("task_stored_record", named(&longest_name, true, 0)),
+        (
+            "task_payload",
+            payload(&(String::from("order-42"), 3_u32, Some(true))),
+        ),
+        ("task_payload", payload(&Bytes::from_static(b"\x00\xff"))),
     ]);
     seeds
 }

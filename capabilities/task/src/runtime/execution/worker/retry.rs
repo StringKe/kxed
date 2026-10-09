@@ -1,7 +1,8 @@
 use super::{finish_deadline, finish_failed};
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::runtime::RuntimeShared;
-use crate::{RetryableFailure, TaskStatus};
+use crate::TaskStatus;
+use kxed_core::FailureClass;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use tokio::time::Instant;
@@ -10,10 +11,10 @@ pub(super) fn finish_retryable(
     shared: &RuntimeShared,
     entry: Arc<Entry>,
     work: WorkItem,
-    failure: RetryableFailure,
+    class: FailureClass,
     outcome: StoredOutcome,
 ) {
-    if retry(shared, entry.clone(), work, failure).is_none() {
+    if retry(shared, entry.clone(), work, class).is_none() {
         finish_failed(shared, entry, outcome);
     }
 }
@@ -24,16 +25,15 @@ pub(super) fn finish_business(
     work: WorkItem,
     error: bytes::Bytes,
 ) {
-    let attempts = work.attempt.saturating_add(1);
-    if !work.runner.business_retryable(&error) {
+    let class = work.runner.business_class(&error);
+    if !class.can_retry(work.retry.is_idempotent()) {
         finish_failed(shared, entry, StoredOutcome::FailedBusiness(error));
         return;
     }
-    // 只有选入 Business 且次数用尽才叫 RetryExhausted；策略不重试业务错误时是首次失败的同一个 Business。
-    let exhausted = work.retry.retries(RetryableFailure::Business)
-        && attempts > 1
-        && attempts >= work.retry.max_attempts();
-    if retry(shared, entry.clone(), work, RetryableFailure::Business).is_some() {
+    // 只有可重试的业务错误用尽次数才叫 RetryExhausted；不重试的策略下是首次失败的同一个 Business。
+    let attempts = work.attempt.saturating_add(1);
+    let exhausted = attempts > 1 && attempts >= work.retry.max_attempts();
+    if retry(shared, entry.clone(), work, class).is_some() {
         return;
     }
     let outcome = if exhausted {
@@ -49,14 +49,7 @@ pub(super) fn finish_business(
 
 pub(super) fn finish_attempt_timeout(shared: &RuntimeShared, entry: Arc<Entry>, work: WorkItem) {
     let attempt = work.attempt;
-    if retry(
-        shared,
-        entry.clone(),
-        work,
-        RetryableFailure::AttemptTimeout,
-    )
-    .is_none()
-    {
+    if retry(shared, entry.clone(), work, FailureClass::Indeterminate).is_none() {
         finish_failed(
             shared,
             entry,
@@ -69,7 +62,7 @@ fn retry(
     shared: &RuntimeShared,
     entry: Arc<Entry>,
     mut work: WorkItem,
-    failure: RetryableFailure,
+    class: FailureClass,
 ) -> Option<()> {
     // drain 期间 internal gate 继续接纳 retry：只有 stopping 才真的停手，
     // 否则滚动重启窗口内带 retry 的 Task 会被整批判成不可重试。
@@ -81,7 +74,7 @@ fn retry(
         }
         return None;
     }
-    if !work.retry.retries(failure) || work.attempt.saturating_add(1) >= work.retry.max_attempts() {
+    if !work.retry.retries_after(class, work.attempt) {
         return None;
     }
     let due = work

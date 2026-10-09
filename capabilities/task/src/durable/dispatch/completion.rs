@@ -4,6 +4,7 @@ use crate::durable::job;
 use crate::metrics::StorageOperation;
 use crate::storage::{StoredTask, TaskLease, TaskStoreError};
 use crate::TaskFuture;
+use kxed_core::{CallFailure, FailureClass};
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
 
@@ -111,7 +112,7 @@ impl Dispatcher {
                 self.rejections.warn(id, error);
             }
             // 检查点在整段租期内只得到瞬时失败，记录已释放：立即重领只会再次失败，这条 lane 按存储退避。
-            Err(error) if error.is_retryable() => {
+            Err(error) if error.class() == FailureClass::NotExecuted => {
                 lane.back_off(backoff);
                 tracing::warn!(task_id = %id, "durable Task checkpoint stayed unavailable for its lease; the record is released and this lane backs off");
             }

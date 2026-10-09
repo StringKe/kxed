@@ -1,6 +1,6 @@
 use super::{ChildId, ChildWork, GraphRoot};
 use crate::capacity::{ByteLease, CapacityLease};
-use crate::codec::encode_bounded;
+use crate::codec::{encode_payload, PayloadError};
 use crate::context::{duplicate_key, ChildEmitter};
 use crate::registry::ErasedRunner;
 use crate::runtime::RuntimeShared;
@@ -310,11 +310,11 @@ impl GraphRoot {
 fn encode_child<C: NormalTask>(shared: &RuntimeShared, child: &C) -> Result<Bytes, MapEmitError> {
     let payload_limit = C::MAX_ENCODED_INPUT_BYTES.min(shared.settings.graph_child_payload_bytes);
     let payload =
-        std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(child, payload_limit)))
+        std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(child, payload_limit)))
             .map_err(|_| MapEmitError::Serialization)?
             .map_err(|error| match error {
-                postcard::Error::SerializeBufferFull => MapEmitError::Capacity,
-                _ => MapEmitError::Serialization,
+                PayloadError::TooLarge => MapEmitError::Capacity,
+                PayloadError::Invalid => MapEmitError::Serialization,
             })?;
     if payload
         .len()

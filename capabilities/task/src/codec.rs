@@ -1,4 +1,7 @@
-use bytes::{Bytes, BytesMut};
+//! 两套编码：框架自己的 wire 帧与持久信封用 postcard（紧凑、容量可预算），
+//! 业务载荷（Task 输入、结果、业务错误、reducer 状态）用 CBOR，按字段名编码，兼容性只按 serde 规则判断。
+
+use bytes::{BufMut, Bytes, BytesMut};
 use postcard::ser_flavors::Flavor;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -19,30 +22,64 @@ pub(crate) fn decode_bounded<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, pos
     Ok(value)
 }
 
-/// 尾部追加过字段的 wire 类型的解码入口：滚动升级期旧进程发来的帧缺那几段，
-/// postcard 只表现为提前结束。`Option::None`、`u64` 的 0 与 `bool` 的 false 都
-/// 编码成单个 0 字节，逐个补零重解即可，而不是让升级窗口内的旧帧整批失败。
-pub(crate) fn decode_optional_tail<T: DeserializeOwned>(
-    bytes: &[u8],
-) -> Result<T, postcard::Error> {
-    let first = match postcard::from_bytes(bytes) {
-        Ok(value) => return Ok(value),
-        Err(error) => error,
-    };
-    for padding in 1..=MAX_ZERO_TAIL_PADDING {
-        let mut padded = Vec::with_capacity(bytes.len() + padding);
-        padded.extend_from_slice(bytes);
-        padded.extend(std::iter::repeat_n(0, padding));
-        if let Ok(value) = postcard::from_bytes(&padded) {
-            return Ok(value);
-        }
-    }
-    Err(first)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PayloadError {
+    /// 编码结果超过调用方给的上限；写到上限就停，不先编完整个载荷再比长度。
+    TooLarge,
+    /// 值无法编码，或字节解不成目标类型（字段类型变了、未知枚举变体、尾随字节）。
+    Invalid,
 }
 
-/// 当前 wire 类型最多一次性追加四个零字节可还原的尾字段（`RemoteExecuteRequest` 的 `affinity`、`actor`、
-/// `attempt_deadline_unix_millis` 与 `trace`，`CronAdmitRequest` 的 `incarnation`、`probe` 与 `label`，持久 `Envelope` 的 `handoffs`）。再多就必须换 wire kind，而不是继续加补零。
-const MAX_ZERO_TAIL_PADDING: usize = 4;
+pub(crate) fn encode_payload<T: Serialize + ?Sized>(
+    value: &T,
+    limit: usize,
+) -> Result<Bytes, PayloadError> {
+    let mut writer = CappedWriter {
+        bytes: BytesMut::with_capacity(limit.min(256)),
+        limit,
+        overflowed: false,
+    };
+    match ciborium::ser::into_writer(value, &mut writer) {
+        Ok(()) => Ok(writer.bytes.freeze()),
+        Err(_) if writer.overflowed => Err(PayloadError::TooLarge),
+        Err(_) => Err(PayloadError::Invalid),
+    }
+}
+
+pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, PayloadError> {
+    let mut reader = bytes;
+    let value = ciborium::de::from_reader(&mut reader).map_err(|_| PayloadError::Invalid)?;
+    if !reader.is_empty() {
+        return Err(PayloadError::Invalid);
+    }
+    Ok(value)
+}
+
+struct CappedWriter {
+    bytes: BytesMut,
+    limit: usize,
+    overflowed: bool,
+}
+
+impl std::io::Write for CappedWriter {
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        let fits = self
+            .bytes
+            .len()
+            .checked_add(data.len())
+            .is_some_and(|length| length <= self.limit);
+        if !fits {
+            self.overflowed = true;
+            return Err(std::io::ErrorKind::WriteZero.into());
+        }
+        self.bytes.put_slice(data);
+        Ok(data.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 
 struct CappedBytes {
     bytes: BytesMut,
@@ -93,7 +130,7 @@ impl Flavor for CappedBytes {
 
 #[cfg(test)]
 mod tests {
-    use super::decode_bounded;
+    use super::{decode_bounded, decode_payload, encode_payload, PayloadError};
 
     #[test]
     fn trailing_bytes_are_rejected() {
@@ -104,5 +141,64 @@ mod tests {
             decode_bounded::<(u32, u16)>(&wire),
             Err(postcard::Error::DeserializeBadEncoding)
         );
+        let mut payload = encode_payload(&(7u32, 9u16), 64).unwrap().to_vec();
+        payload.push(0);
+        assert_eq!(
+            decode_payload::<(u32, u16)>(&payload),
+            Err(PayloadError::Invalid)
+        );
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
+    struct Before {
+        room: String,
+    }
+
+    #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
+    struct After {
+        room: String,
+        #[serde(default)]
+        seq: u64,
+    }
+
+    #[test]
+    fn an_added_defaulted_field_reads_both_ways() {
+        let old = encode_payload(&Before { room: "a".into() }, 64).unwrap();
+        assert_eq!(
+            decode_payload::<After>(&old),
+            Ok(After {
+                room: "a".into(),
+                seq: 0
+            })
+        );
+        let new = encode_payload(
+            &After {
+                room: "b".into(),
+                seq: 3,
+            },
+            64,
+        )
+        .unwrap();
+        assert_eq!(
+            decode_payload::<Before>(&new),
+            Ok(Before { room: "b".into() })
+        );
+    }
+
+    #[test]
+    fn a_changed_field_type_fails_instead_of_misreading() {
+        let wire = encode_payload(&("x", 1u8), 64).unwrap();
+        assert_eq!(
+            decode_payload::<(u64, u8)>(&wire),
+            Err(PayloadError::Invalid)
+        );
+    }
+
+    #[test]
+    fn the_limit_stops_encoding_at_the_bound() {
+        let text = "x".repeat(100);
+        assert_eq!(encode_payload(&text, 64), Err(PayloadError::TooLarge));
+        let fitted = encode_payload(&text, 102).unwrap();
+        assert_eq!(decode_payload::<String>(&fitted), Ok(text));
     }
 }

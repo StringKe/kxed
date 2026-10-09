@@ -1,10 +1,7 @@
-use super::service_support::{options, settings, settled, STORAGE_SETTLE};
+use super::service_support::{settings, settled, STORAGE_SETTLE};
 use super::support::DatabaseFixture;
 use kxed_core::plugin::PluginManager;
-use kxed_task::{
-    InstanceTrigger, NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskService,
-    TaskSpec,
-};
+use kxed_task::{NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskService, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -36,7 +33,6 @@ impl TaskSpec for Report {
     type Error = String;
     const KEY: u64 = 44_411;
     const IDENTITY: &'static str = "test.storage-queues.report";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -63,7 +59,6 @@ impl TaskSpec for Plain {
     type Error = String;
     const KEY: u64 = 44_412;
     const IDENTITY: &'static str = "test.storage-queues.plain";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -102,12 +97,10 @@ async fn queue_lanes_bound_claims_and_skip_queues_the_process_does_not_consume()
     let (bystander, idle, _bystander) = host(&fixture, skipped).await;
     let mut reports = Vec::new();
     for _ in 0..3 {
-        let submitted = consumer.submit(Report, InstanceTrigger::Now, options());
-        reports.push(submitted.await.unwrap());
+        reports.push(consumer.submit(Report).await.unwrap());
     }
     for _ in 0..2 {
-        let plain = bystander.submit(Plain, InstanceTrigger::Now, options());
-        let plain = plain.await.unwrap();
+        let plain = bystander.submit(Plain).await.unwrap();
         let outcome = tokio::time::timeout(STORAGE_SETTLE, settled(&plain)).await;
         assert_eq!(
             outcome.unwrap().unwrap().as_ref(),

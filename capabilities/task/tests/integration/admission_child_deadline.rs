@@ -1,9 +1,9 @@
 use crate::support;
 
 use kxed_task::{
-    task, ChildKey, InstanceTrigger, MapCtx, MapEmitError, MapTask, NormalTask, TaskCtx,
-    TaskOptions, TaskService, TaskSettings,
+    task, ChildKey, MapCtx, MapEmitError, MapTask, NormalTask, TaskCtx, TaskService, TaskSettings,
 };
+use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Mutex;
@@ -18,9 +18,10 @@ static CHILD_COMPLETED: Notify = Notify::const_new();
 static RELEASE: Notify = Notify::const_new();
 static LAST_COMPLETED: AtomicU8 = AtomicU8::new(0);
 
-#[task(mode = "normal", output = u8, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct BoundaryChild(u8);
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for BoundaryChild {
     async fn run(self, _: &TaskCtx) -> Result<u8, String> {
         if self.0 == 0 {
@@ -33,9 +34,10 @@ impl NormalTask for BoundaryChild {
     }
 }
 
-#[task(mode = "map", child = BoundaryChild, error = String, max_input = 64, max_result = 512)]
+#[derive(Serialize, Deserialize)]
 struct OpenMap;
 
+#[task(max_input = 64, max_result = 512)]
 impl MapTask for OpenMap {
     type Child = BoundaryChild;
 
@@ -52,14 +54,7 @@ async fn an_expired_emit_cannot_add_a_child_when_payload_capacity_is_released() 
     settings.admission_deadline = Duration::from_secs(1);
     settings.graph_child_payload_bytes = 1;
     let service = TaskService::new(settings).unwrap();
-    let root = service
-        .submit(
-            OpenMap,
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(512),
-        )
-        .await
-        .unwrap();
+    let root = service.submit(OpenMap).max_result(512).await.unwrap();
     CONTEXT_READY.notified().await;
     let context = CONTEXT.lock().unwrap().take().unwrap();
     context

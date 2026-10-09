@@ -23,29 +23,14 @@ impl Drop for CancelOnDrop {
 }
 
 impl TaskService {
-    /// `KIND_TASK_EXECUTE` 的接收端：先按 wire identity fail-closed 解析 runner，
-    /// 再走本机 Task admission（ready + result + running 三项预算），
-    /// 最后按源端给出的 identity 重建 `TaskCtx` 执行。
+    /// `KIND_TASK_EXECUTE` 的接收端：按 wire identity 解析 runner，再走本机 Task admission
+    /// （ready + result + running 三项预算），最后按源端给出的 identity 重建 `TaskCtx` 执行。
+    /// 输入形状由解码本身判定：解不开时回 `InputUnreadable`，不靠形状指纹预先拒绝。
     pub async fn accept_remote_execution(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
-        self.accept_remote_execution_checked(wire, |_, _| true)
-            .await
-    }
-
-    /// 同上，另由宿主按 (identity, version) 判定发送端的 payload 形状与本机一致；不一致时
-    /// 以 `SchemaMismatch` 拒绝，coordinator 视为从未执行，不会用旧形状错解 payload。
-    pub async fn accept_remote_execution_checked(
-        &self,
-        wire: Bytes,
-        shape_matches: impl FnOnce(&str, u32) -> bool,
-    ) -> Result<Bytes, TaskSubmitError> {
         let (request, lease) = crate::durable::remote::decode(&wire)?;
-        let reply = if shape_matches(&request.identity, request.version) {
-            match self.execute_remote_request(request, lease).await {
-                Ok(reply) => reply,
-                Err(rejection) => RemoteExecuteReply::Rejected(rejection),
-            }
-        } else {
-            RemoteExecuteReply::Rejected(RemoteRejection::SchemaMismatch)
+        let reply = match self.execute_remote_request(request, lease).await {
+            Ok(reply) => reply,
+            Err(rejection) => RemoteExecuteReply::Rejected(rejection),
         };
         // handler 已经执行过时结果编不下也必须回一个结构化 reply：回 handler
         // error 会让 coordinator 判成「从未尝试」并在同一 attempt 内本机重跑。
@@ -211,11 +196,12 @@ fn reply_for(execution: Execution) -> RemoteExecuteReply {
         Execution::Reduce(value) => RemoteExecuteReply::Reduce(value),
         Execution::ResultTooLarge => RemoteExecuteReply::ResultTooLarge,
         Execution::Codec => RemoteExecuteReply::Codec,
+        Execution::InputUnreadable => RemoteExecuteReply::InputUnreadable,
     }
 }
 
 /// 远端不新建 identity：`TaskId`、attempt、origin、deadline、幂等 key 与审计操作者全部
-/// 来自 coordinator，`ctx` 的这六项在 N=1 与 N>1 下因此完全一致；不带操作者的旧帧按 `system`。
+/// 来自 coordinator，`ctx` 的这六项在 N=1 与 N>1 下因此完全一致；不带操作者的帧按 `system`。
 fn remote_context(
     request: &RemoteExecuteRequest,
     token: CancellationToken,

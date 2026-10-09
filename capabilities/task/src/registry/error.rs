@@ -5,7 +5,7 @@ use crate::TaskMode;
 pub enum TaskRegistrationError {
     #[error("Task key {0} is already registered")]
     DuplicateKey(u64),
-    #[error("Task identity {identity} version {version} is already registered")]
+    #[error("Task name `{identity}` is declared twice; give one of them #[task(name = \"..\")]")]
     DuplicateIdentity {
         identity: &'static str,
         version: u32,
@@ -46,8 +46,6 @@ pub enum TaskRegistrationError {
     DeadLetterRequiresDurable { key: u64 },
     #[error("Task key {key} declares dead_letter, which only applies to normal Tasks that are not graph children")]
     DeadLetterNotNormal { key: u64 },
-    #[error("Task key {key} declares a queue that is not configured in the Task queues")]
-    UnknownQueue { key: u64 },
     #[error("Task key {key} declares a queue, which only applies to normal Tasks")]
     QueueNotNormal { key: u64 },
 }

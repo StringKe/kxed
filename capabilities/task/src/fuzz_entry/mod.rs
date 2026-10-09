@@ -5,7 +5,7 @@
 mod cron_text;
 mod seeds;
 
-use crate::codec::{decode_bounded, decode_optional_tail, encode_bounded};
+use crate::codec::{decode_bounded, decode_payload, encode_bounded, encode_payload};
 use crate::cron::protocol::{CronCancelReply, CronCancelRequest};
 use crate::durable::cron::template::Template;
 use crate::durable::envelope::Envelope;
@@ -33,13 +33,19 @@ fn strict<T: Serialize + DeserializeOwned>(wire: &[u8]) -> bool {
         .is_ok_and(|value| idempotent(&value, |bytes| decode_bounded(bytes).ok()))
 }
 
-/// 滚动升级期旧帧缺尾字段，按补零规则解码的类型。
-fn tail<T: Serialize + DeserializeOwned>(wire: &[u8]) -> bool {
-    decode_optional_tail::<T>(wire)
-        .is_ok_and(|value| idempotent(&value, |bytes| decode_optional_tail(bytes).ok()))
+/// 业务载荷（Task 输入、结果、业务错误）的 CBOR 解码入口；NaN 不等于自身，所以按重编码字节比较。
+pub fn payload(wire: &[u8]) -> bool {
+    let Ok(value) = decode_payload::<ciborium::Value>(wire) else {
+        return false;
+    };
+    let first = encode_payload(&value, usize::MAX).expect("a decoded payload re-encodes");
+    let again = decode_payload::<ciborium::Value>(&first).expect("re-encoded payload decodes");
+    let second = encode_payload(&again, usize::MAX).expect("a decoded payload re-encodes");
+    assert_eq!(first, second, "payload encoding is not idempotent");
+    true
 }
 
-/// `KIND_TASK_EXECUTE` 的请求帧，含带租约的 fenced 帧与 v1、v2 旧帧；重编码一律写当前版本。
+/// `KIND_TASK_EXECUTE` 的请求帧，含带租约的 fenced 帧；重编码一律写当前版本。
 pub fn remote_request(wire: &[u8]) -> bool {
     let Ok((request, lease)) = remote::decode(wire) else {
         return false;
@@ -63,9 +69,9 @@ pub fn control_wire(data: &[u8]) -> bool {
         3 => strict::<TaskCancelReply>(wire),
         4 => strict::<CronCancelRequest>(wire),
         5 => strict::<CronCancelReply>(wire),
-        6 => tail::<CronAdmitRequest>(wire),
+        6 => strict::<CronAdmitRequest>(wire),
         7 => strict::<CronAdmitReply>(wire),
-        8 => tail::<SeenHandoffRequest>(wire),
+        8 => strict::<SeenHandoffRequest>(wire),
         9 => strict::<SeenHandoffReply>(wire),
         10 => strict::<StoredResult>(wire),
         _ => crate::decode_remote_reply(wire)

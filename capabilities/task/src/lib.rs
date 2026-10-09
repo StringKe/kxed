@@ -1,6 +1,5 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-mod app_access;
 mod app_ext;
 mod capacity;
 mod codec;
@@ -23,6 +22,7 @@ mod metrics;
 mod mode;
 mod options;
 mod outcome;
+mod output_error;
 mod registry;
 mod result_store;
 mod runtime;
@@ -30,6 +30,7 @@ mod service;
 mod settings;
 mod status;
 pub mod storage;
+mod submit;
 mod task_plugin;
 mod trigger;
 
@@ -71,13 +72,14 @@ pub use identity::{
 };
 pub use kxed_macros::task;
 pub use mode::TaskMode;
+pub(crate) use options::TaskOptions;
 pub use options::{
-    IdempotencyKey, RetryPolicy, RetryableFailure, TaskOptions, TaskOptionsError, TaskPriority,
-    DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES, MAX_ATTEMPT_TIMEOUT,
-    MAX_EXECUTION_TIMEOUT, MAX_IDEMPOTENCY_KEY_BYTES, MAX_RETRY_ATTEMPTS, MAX_RETRY_BACKOFF,
-    MIN_ENCODED_RESULT_BYTES,
+    IdempotencyKey, RetryPolicy, TaskOptionsError, TaskPriority, DEFAULT_TASK_INPUT_BYTES,
+    DEFAULT_TASK_RESULT_BYTES, MAX_ATTEMPT_TIMEOUT, MAX_EXECUTION_TIMEOUT,
+    MAX_IDEMPOTENCY_KEY_BYTES, MAX_RETRY_ATTEMPTS, MAX_RETRY_BACKOFF, MIN_ENCODED_RESULT_BYTES,
 };
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
+pub use output_error::TaskOutputError;
 pub use registry::TaskRegistrationError;
 pub use service::{
     DeadLetter, DeadLetterPage, DeadLetterQuery, TaskBacklog, TaskService, TaskServiceError,
@@ -88,6 +90,7 @@ pub use settings::{
 };
 pub use status::TaskStatus;
 pub use storage::DeadLetterCursor;
+pub use submit::{IntoCronSchedule, Submit};
 pub use task_plugin::TaskPlugin;
 pub use trigger::{
     AfterTrigger, AtTrigger, CronMisfire, CronOverlap, CronSchedule, InstanceTrigger,

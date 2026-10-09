@@ -1,5 +1,5 @@
 use super::GraphExecution;
-use crate::codec::encode_bounded;
+use crate::codec::{encode_bounded, encode_payload, PayloadError};
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::graph::MapperExecution;
 use crate::metrics::{GraphPhase as MetricPhase, PanicStage};
@@ -108,7 +108,7 @@ impl GraphExecution {
                 return Err(TaskStoreError::CorruptRecord);
             }
             return Ok(if report.all_succeeded() {
-                match encode_bounded(&report, self.envelope.result_limit) {
+                match encode_payload(&report, self.envelope.result_limit) {
                     Ok(bytes) => (TaskStatus::Succeeded, StoredOutcome::Succeeded(bytes)),
                     Err(_) => self.failed(StoredOutcome::FailedResultTooLarge {
                         limit: self.envelope.result_limit,
@@ -147,7 +147,7 @@ impl GraphExecution {
                     catch_handler_panic_sync(|| reducer.snapshot(self.target.max_input_bytes));
                 match state {
                     Ok(Ok(state)) => Some(state),
-                    Ok(Err(postcard::Error::SerializeBufferFull)) => {
+                    Ok(Err(PayloadError::TooLarge)) => {
                         return Ok(Some(self.failed(
                             StoredOutcome::FailedMapperStateTooLarge {
                                 limit: self.target.max_input_bytes,
@@ -240,7 +240,9 @@ impl GraphExecution {
             Ok(Execution::ResultTooLarge) => self.failed(StoredOutcome::FailedResultTooLarge {
                 limit: self.envelope.result_limit,
             }),
-            Ok(Execution::Codec) => self.failed(StoredOutcome::FailedCodec),
+            Ok(Execution::Codec | Execution::InputUnreadable) => {
+                self.failed(StoredOutcome::FailedCodec)
+            }
             Err(panic) => self.panicked(PanicStage::Reduce, &panic),
         })
     }

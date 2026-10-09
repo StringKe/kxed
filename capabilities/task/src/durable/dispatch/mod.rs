@@ -6,6 +6,7 @@ use crate::runtime::{InflightGuard, RuntimeShared};
 use crate::storage::{StoredTask, TaskLease, TaskStore, TaskStoreError, MAX_STORE_CLAIM_BATCH};
 use crate::TaskFuture;
 use futures_util::stream::{FuturesUnordered, StreamExt};
+use kxed_core::{CallFailure, FailureClass};
 use lane::Lane;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -253,7 +254,7 @@ impl Dispatcher {
             .metrics
             .record_storage_error(StorageOperation::Cron);
         self.next_cron = Instant::now()
-            + if error.is_retryable() || matches!(error, TaskStoreError::CronCommitUnknown(_)) {
+            + if error.class() != FailureClass::Settled {
                 settings.storage_retry_backoff()
             } else {
                 // 能读出 (id, incarnation) 的损坏行已由 store 按行上报；到这里的错误定位不到单条计划，本机 Cron 按租期退避后重扫。

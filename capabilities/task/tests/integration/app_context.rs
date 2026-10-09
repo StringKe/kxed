@@ -4,8 +4,7 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ConfigLoader;
 use kxed_task::{
-    CronOccurrenceCursor, CronSchedule, InstanceTrigger, TaskOptions, TaskOutcome, TaskPlugin,
-    TaskService, TaskSettings,
+    CronOccurrenceCursor, CronSchedule, TaskOutcome, TaskPlugin, TaskService, TaskSettings,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -14,10 +13,6 @@ use support::app_context::{
     BusinessConfig, BusinessMap, BusinessPlugin, BusinessReduce, BusinessService, ReadBusiness,
     Snapshot,
 };
-
-fn options() -> TaskOptions {
-    TaskOptions::default().with_max_result(256)
-}
 
 async fn boot(host: u32, task: TaskPlugin) -> RunningPluginHarness {
     let app = PluginHarness::new()
@@ -43,21 +38,15 @@ fn snapshot(host: u32, cron: bool) -> Snapshot {
 }
 
 async fn assert_execution(service: &TaskService, host: u32, executor: u32) {
-    let task = service
-        .submit(ReadBusiness, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
-    let result = task.result().await.unwrap();
+    let task = service.submit(ReadBusiness).await.unwrap();
+    let result = task.outcome().await.unwrap();
     assert_eq!(
         result.as_ref(),
         &TaskOutcome::Succeeded(snapshot(executor, false))
     );
 
-    let reduce = service
-        .submit(BusinessReduce::default(), InstanceTrigger::Now, options())
-        .await
-        .unwrap();
-    let result = reduce.result().await.unwrap();
+    let reduce = service.submit(BusinessReduce::default()).await.unwrap();
+    let result = reduce.outcome().await.unwrap();
     assert_eq!(
         result.as_ref(),
         &TaskOutcome::Succeeded(vec![
@@ -67,12 +56,9 @@ async fn assert_execution(service: &TaskService, host: u32, executor: u32) {
         ])
     );
 
-    let map = service
-        .submit(BusinessMap, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let map = service.submit(BusinessMap).await.unwrap();
     assert!(
-        matches!(map.result().await.unwrap().as_ref(), TaskOutcome::Succeeded(report) if report.succeeded == 1)
+        matches!(map.outcome().await.unwrap().as_ref(), TaskOutcome::Succeeded(report) if report.succeeded == 1)
     );
 }
 
@@ -134,11 +120,7 @@ async fn cron_occurrences_receive_execution_host_context() {
     .await;
     let service = source.require_state::<TaskService>().unwrap();
     let cron = service
-        .schedule_cron(
-            ReadBusiness,
-            CronSchedule::parse("* * * * * * *").unwrap(),
-            options(),
-        )
+        .schedule_cron(CronSchedule::parse("* * * * * * *").unwrap(), ReadBusiness)
         .await
         .unwrap();
     let occurrence = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
@@ -156,7 +138,7 @@ async fn cron_occurrences_receive_execution_host_context() {
     })
     .await
     .unwrap();
-    let result = occurrence.handle().result().await.unwrap();
+    let result = occurrence.handle().outcome().await.unwrap();
     assert_eq!(result.as_ref(), &TaskOutcome::Succeeded(snapshot(2, true)));
     cron.cancel().await.unwrap();
     source.shutdown().await.unwrap();
@@ -181,12 +163,9 @@ async fn standalone_context_shares_the_caller_supplied_app_state() {
         })
         .unwrap();
     service.register_normal::<ReadBusiness>().unwrap();
-    let task = service
-        .submit(ReadBusiness, InstanceTrigger::Now, options())
-        .await
-        .unwrap();
+    let task = service.submit(ReadBusiness).await.unwrap();
     assert_eq!(
-        task.result().await.unwrap().as_ref(),
+        task.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(snapshot(7, false))
     );
     assert_eq!(*business.stages.lock().unwrap(), ["normal"]);

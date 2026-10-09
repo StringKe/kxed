@@ -138,18 +138,14 @@ async fn admissions_wake_only_their_claim_lane_and_frames_without_lanes_wake_all
     assert!(woken(&signals.admitted[lane(TaskMode::Map)]).await);
     assert!(!woken(&signals.admitted[lane(TaskMode::Normal)]).await);
 
-    #[derive(Serialize)]
-    struct Previous {
-        admitted: bool,
-        settled: Vec<TaskId>,
-    }
-    let previous = Previous {
+    let unlaned = Notification {
         admitted: true,
         settled: vec![TaskId::from_bytes([3; 16])],
+        lanes: 0,
     };
     let mut completed = signals.subscribe(TaskId::from_bytes([3; 16]));
     signals
-        .receive(&postcard::to_stdvec(&previous).unwrap())
+        .receive(&postcard::to_stdvec(&unlaned).unwrap())
         .unwrap();
     completed.changed().await;
     for admitted in &signals.admitted {

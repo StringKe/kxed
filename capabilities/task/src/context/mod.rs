@@ -10,6 +10,9 @@ use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::sync::Notify;
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Default)]
 struct CancellationSignal {
     cancelled: AtomicBool,
@@ -125,6 +128,7 @@ impl Default for Cancellation {
     }
 }
 
+/// state、config 与 `app()` 取自实际执行进程（经 `AppCtxAccess`），不携带提交方的 request scope 或 HTTP identity。
 #[derive(Clone)]
 pub struct TaskCtx {
     pub(crate) id: TaskId,
@@ -139,11 +143,6 @@ pub struct TaskCtx {
 }
 
 impl TaskCtx {
-    /// 服务和配置取自实际执行进程，不携带提交方的 request scope 或 HTTP identity。
-    pub fn app(&self) -> &kxed_core::AppCtx {
-        &self.app
-    }
-
     /// 审计操作者随任务传递：提交者、Cron occurrence 为 `cron`，没有作用域的提交为 `system`。
     pub fn actor(&self) -> &kxed_core::audit::Actor {
         &self.actor
@@ -171,6 +170,16 @@ impl TaskCtx {
 
     pub fn idempotency_key(&self) -> Option<&IdempotencyKey> {
         self.idempotency_key.as_ref()
+    }
+
+    /// 同一条记录的每次 attempt 都相同：提交带了键就是它，否则由 TaskId 派生。外部副作用按它去重。
+    pub fn delivery_key(&self) -> IdempotencyKey {
+        match &self.idempotency_key {
+            Some(key) => key.clone(),
+            None => IdempotencyKey::new(format!("task-{}", self.id)).expect(
+                "a TaskId-derived key is non-empty and shorter than the idempotency key limit",
+            ),
+        }
     }
 
     pub fn is_cancelled(&self) -> bool {
@@ -236,11 +245,6 @@ impl<C: 'static> MapCtx<C> {
         &self.task
     }
 
-    /// 执行进程的应用上下文，与 `task().app()` 相同。
-    pub fn app(&self) -> &kxed_core::AppCtx {
-        &self.task.app
-    }
-
     /// 名字带 child：`MapCtx` 经 `AsRef<AppCtx>` 也有 `AppCtxEvents::emit`，同名固有方法会把事件发布遮蔽掉。
     pub async fn emit_child(&self, key: ChildKey, child: C) -> Result<(), MapEmitError> {
         self.emitter.emit_child(key, child).await
@@ -296,11 +300,6 @@ impl<T: 'static> ReduceCtx<T> {
 
     pub fn task(&self) -> &TaskCtx {
         &self.task
-    }
-
-    /// 执行进程的应用上下文，与 `task().app()` 相同。
-    pub fn app(&self) -> &kxed_core::AppCtx {
-        &self.task.app
     }
 
     pub fn completed(&self) -> u32 {

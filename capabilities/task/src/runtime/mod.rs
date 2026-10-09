@@ -51,7 +51,10 @@ pub(crate) enum Execution {
     Business(Bytes),
     Reduce(Bytes),
     ResultTooLarge,
+    /// 结果或业务错误编不出来：handler 已运行，结局已定。
     Codec,
+    /// 输入解不成本进程的类型：handler 没运行，换一个进程可能解得开。
+    InputUnreadable,
 }
 
 pub(crate) struct RuntimeShared {

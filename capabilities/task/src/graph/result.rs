@@ -1,5 +1,5 @@
 use crate::capacity::{ByteLease, CapacityLease};
-use crate::codec::{decode_bounded, encode_bounded};
+use crate::codec::{decode_bounded, decode_payload, encode_bounded};
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::{
     ChildKey, ChildOutcomeOf, NormalTask, TaskControlError, TaskFailure, TaskOutcome, TaskStatus,
@@ -168,14 +168,14 @@ fn decode_outcome<C: NormalTask>(
     outcome: StoredOutcome,
 ) -> Result<TaskOutcome<C::Output, C::Error>, TaskControlError> {
     let outcome = match outcome {
-        StoredOutcome::Succeeded(bytes) => TaskOutcome::Succeeded(decode_bounded(&bytes).codec()?),
+        StoredOutcome::Succeeded(bytes) => TaskOutcome::Succeeded(decode_payload(&bytes).codec()?),
         StoredOutcome::FailedBusiness(bytes) => {
-            TaskOutcome::Failed(TaskFailure::Business(decode_bounded(&bytes).codec()?))
+            TaskOutcome::Failed(TaskFailure::Business(decode_payload(&bytes).codec()?))
         }
         StoredOutcome::RetryExhausted { attempts, last } => {
             TaskOutcome::Failed(TaskFailure::RetryExhausted {
                 attempts,
-                last: decode_bounded(&last).codec()?,
+                last: decode_payload(&last).codec()?,
             })
         }
         StoredOutcome::FailedNotExecuted { attempt } => {
@@ -210,7 +210,7 @@ trait Codec<T> {
     fn codec(self) -> Result<T, TaskControlError>;
 }
 
-impl<T> Codec<T> for Result<T, postcard::Error> {
+impl<T, E> Codec<T> for Result<T, E> {
     fn codec(self) -> Result<T, TaskControlError> {
         self.map_err(|_| TaskControlError::OwnerUnavailable)
     }

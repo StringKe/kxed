@@ -3,8 +3,8 @@ use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::metrics::{AttemptOutcome, PanicStage};
 use crate::registry::ErasedRunner;
 use crate::runtime::{run_before_deadline, Execution, RuntimeShared};
-use crate::{RetryableFailure, TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
-use kxed_core::{catch_handler_panic, CaughtPanic};
+use crate::{TaskCtx, TaskFuture, TaskMode, TaskRouteAdapter, TaskStatus};
+use kxed_core::{catch_handler_panic, CaughtPanic, FailureClass};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -165,8 +165,8 @@ pub(in crate::runtime) fn run_worker(
             );
         }
         if let Some(lease) = &work.durable {
-            if let Some(failure) = retryable(&result, work.runner.as_ref()) {
-                if work.retry.retries(failure) && work.attempt + 1 < work.retry.max_attempts() {
+            if let Some(class) = attempt_class(&result, work.runner.as_ref()) {
+                if work.retry.retries_after(class, work.attempt) {
                     let delay = work.retry.delay(entry.id, work.attempt + 1);
                     let due = Instant::now() + delay;
                     if work.deadline.is_none_or(|deadline| due < deadline) {
@@ -187,16 +187,16 @@ pub(in crate::runtime) fn run_worker(
     })
 }
 
-fn retryable(result: &WorkerResult, runner: &dyn ErasedRunner) -> Option<RetryableFailure> {
+/// 一次 attempt 失败的分类，`RetryPolicy` 只看它决定是否重试；`None` 表示这个结局不进入重试判定。
+fn attempt_class(result: &WorkerResult, runner: &dyn ErasedRunner) -> Option<FailureClass> {
     match result {
-        WorkerResult::Execution(Execution::Business(error)) => runner
-            .business_retryable(error)
-            .then_some(RetryableFailure::Business),
-        WorkerResult::Execution(Execution::Codec) => Some(RetryableFailure::Codec),
-        WorkerResult::Panic(_) => Some(RetryableFailure::Panic),
-        WorkerResult::AttemptTimeout => Some(RetryableFailure::AttemptTimeout),
-        WorkerResult::NotExecuted => Some(RetryableFailure::NotExecuted),
-        WorkerResult::Indeterminate => Some(RetryableFailure::Indeterminate),
+        WorkerResult::Execution(Execution::Business(error)) => Some(runner.business_class(error)),
+        WorkerResult::Execution(Execution::InputUnreadable) | WorkerResult::NotExecuted => {
+            Some(FailureClass::NotExecuted)
+        }
+        WorkerResult::Panic(_) | WorkerResult::AttemptTimeout | WorkerResult::Indeterminate => {
+            Some(FailureClass::Indeterminate)
+        }
         _ => None,
     }
 }
@@ -233,30 +233,34 @@ pub(in crate::runtime) fn finish_worker(shared: &RuntimeShared, done: WorkerDone
             shared,
             done.entry,
             done.work,
-            RetryableFailure::NotExecuted,
+            FailureClass::NotExecuted,
             StoredOutcome::FailedNotExecuted { attempt },
         ),
         WorkerResult::Indeterminate => finish_retryable(
             shared,
             done.entry,
             done.work,
-            RetryableFailure::Indeterminate,
+            FailureClass::Indeterminate,
             StoredOutcome::FailedIndeterminate { attempt },
         ),
         WorkerResult::Panic(_) => finish_retryable(
             shared,
             done.entry,
             done.work,
-            RetryableFailure::Panic,
+            FailureClass::Indeterminate,
             StoredOutcome::FailedPanic,
         ),
-        WorkerResult::Execution(Execution::Codec) => finish_retryable(
+        // 输入解不开时 handler 没运行，可以换进程再试；次数用尽仍解不开才按编码失败结算。
+        WorkerResult::Execution(Execution::InputUnreadable) => finish_retryable(
             shared,
             done.entry,
             done.work,
-            RetryableFailure::Codec,
+            FailureClass::NotExecuted,
             StoredOutcome::FailedCodec,
         ),
+        WorkerResult::Execution(Execution::Codec) => {
+            finish_failed(shared, done.entry, StoredOutcome::FailedCodec);
+        }
         WorkerResult::Execution(Execution::ResultTooLarge) => finish_failed(
             shared,
             done.entry,
@@ -288,7 +292,9 @@ fn attempt_outcome(result: &WorkerResult) -> Option<AttemptOutcome> {
     Some(match result {
         WorkerResult::Execution(Execution::Success(_)) => AttemptOutcome::Success,
         WorkerResult::Execution(Execution::Business(_)) => AttemptOutcome::Business,
-        WorkerResult::Execution(Execution::Codec | Execution::Reduce(_)) => AttemptOutcome::Codec,
+        WorkerResult::Execution(
+            Execution::Codec | Execution::InputUnreadable | Execution::Reduce(_),
+        ) => AttemptOutcome::Codec,
         WorkerResult::Execution(Execution::ResultTooLarge) => AttemptOutcome::Codec,
         WorkerResult::Panic(_) => AttemptOutcome::Panic,
         WorkerResult::AttemptTimeout | WorkerResult::AbsoluteDeadline => AttemptOutcome::Timeout,

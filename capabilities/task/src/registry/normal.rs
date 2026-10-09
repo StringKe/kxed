@@ -1,9 +1,10 @@
 use super::ErasedRunner;
-use crate::codec::{decode_bounded, encode_bounded};
+use crate::codec::{decode_payload, encode_payload, PayloadError};
 use crate::runtime::Execution;
-use crate::{NormalTask, TaskCtx, TaskFuture, TaskMode};
+use crate::{NormalTask, TaskCtx, TaskFuture, TaskMode, TaskSpec};
 use bytes::Bytes;
 use kxed_core::audit::as_actor;
+use kxed_core::FailureClass;
 use std::marker::PhantomData;
 
 pub(super) struct NormalRunner<T>(pub PhantomData<T>);
@@ -29,12 +30,11 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         Some(T::QUEUE)
     }
 
-    /// 解不开的错误交给 `RetryPolicy` 决定，不凭猜测把它标成永久失败。
-    fn business_retryable(&self, error: &[u8]) -> bool {
-        match decode_bounded::<T::Error>(error) {
-            Ok(error) => T::should_retry(&error),
-            Err(_) => true,
-        }
+    /// 解不开的业务错误不能凭猜测判成已定，按结果未知交给 `RetryPolicy` 的档位决定。
+    fn business_class(&self, error: &[u8]) -> FailureClass {
+        decode_payload::<T::Error>(error).map_or(FailureClass::Indeterminate, |error| {
+            <T as TaskSpec>::failure_class(&error)
+        })
     }
 
     fn execute_normal(
@@ -44,9 +44,8 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         result_limit: usize,
     ) -> TaskFuture<'static, Execution> {
         Box::pin(async move {
-            let task: T = match decode_bounded(&payload) {
-                Ok(task) => task,
-                Err(_) => return Execution::Codec,
+            let Ok(task) = decode_payload::<T>(&payload) else {
+                return Execution::InputUnreadable;
             };
             let actor = context.actor().clone();
             match as_actor(actor, async move { task.run(&context).await }).await {
@@ -62,9 +61,9 @@ pub(crate) fn encode_result<T: serde::Serialize>(
     limit: usize,
     success: impl FnOnce(Bytes) -> Execution,
 ) -> Execution {
-    match encode_bounded(value, limit) {
+    match encode_payload(value, limit) {
         Ok(bytes) => success(bytes),
-        Err(postcard::Error::SerializeBufferFull) => Execution::ResultTooLarge,
-        Err(_) => Execution::Codec,
+        Err(PayloadError::TooLarge) => Execution::ResultTooLarge,
+        Err(PayloadError::Invalid) => Execution::Codec,
     }
 }

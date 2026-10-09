@@ -22,64 +22,61 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const IDENTITY: &'static str;
     /// 改名前的旧 identity；持久化记录或滚动升级中的旧进程用旧 identity 时仍能匹配到本 Task。
     const ALIASES: &'static [&'static str] = &[];
-    const VERSION: u32;
+    /// 载荷按字段名编码，兼容性只按 serde 规则判断，声明不再带版本号。
+    #[doc(hidden)]
+    const VERSION: u32 = 1;
     const MODE: TaskMode;
     const MAX_ENCODED_INPUT_BYTES: usize;
     /// 结果上限覆盖 terminal ledger envelope，保证声明容量与实际 wire 所有权一致。
     const MAX_ENCODED_RESULT_BYTES: usize;
     /// 只对持久存储下的 Normal Task 生效：最终失败或丢失时进入 `TaskStatus::Dead`。
     const DEAD_LETTER: bool = false;
-    /// 提交未指定 `TaskOptions::with_priority` 时的优先级；Cron occurrence 总用它。
+    /// 提交未写 `.priority(..)` 时的优先级；Cron occurrence 总用它。
     const PRIORITY: crate::TaskPriority = crate::TaskPriority::Normal;
-    /// 只对 Normal Task 生效；`default` 以外的队列必须在 `TaskSettings::queues` 中配置。
+    /// 只对 Normal Task 生效；声明过的队列自动存在，`tasks.queues` 只用来改并发数。
     const QUEUE: &'static str = crate::DEFAULT_TASK_QUEUE;
-    /// 提交未调用 `TaskOptions::with_retry` 时的重试策略，`#[task(retry = "at_least_once")]` 设置它；Cron occurrence 同样适用。
+    /// 提交未写 `.retry(..)` 时的重试策略，`#[task(retry = "at_least_once")]` 设置它；Cron occurrence 同样适用。
     const RETRY: crate::RetryPolicy = crate::RetryPolicy::none();
 
-    /// handler 错误的 `CallFailure` 视图，`NormalTask::should_retry` 的默认实现按它的分类判定；
-    /// `#[task]` 在错误类型实现了 `CallFailure` 时生成，没有实现时为 `None`；声明 `retry = "at_least_once"` 时宏要求必须实现。
+    /// handler 错误的 `CallFailure` 视图，业务错误按它的 `class()` 决定是否重试；没有实现时按 `Indeterminate` 处理。
+    /// `#[task]` 在错误类型实现了 `CallFailure` 时生成；声明 `retry = "at_least_once"` 时宏要求必须实现。
     fn call_failure(_error: &Self::Error) -> Option<&(dyn CallFailure + 'static)> {
         None
+    }
+
+    /// 业务错误的失败分类：`RetryPolicy` 按 `class.can_retry(policy.is_idempotent())` 决定是否重试。
+    #[doc(hidden)]
+    fn failure_class(error: &Self::Error) -> FailureClass {
+        Self::call_failure(error).map_or(FailureClass::Indeterminate, |failure| failure.class())
     }
 }
 
 /// 实现方直接写 `async fn run(self, ctx: &TaskCtx) -> Result<..>`；
 /// trait 声明成返回 `impl Future + Send`，Send 由编译器在 impl 处检查。
-/// `#[task]` 声明即注册，提交用 [`AppCtxTasks::submit`](crate::AppCtxTasks::submit)，失败原因见 [`TaskService::submit`](crate::TaskService::submit)。
+/// `#[task]` 声明即注册，提交用 [`AppCtxTasks::submit`](crate::AppCtxTasks::submit)。
 /// ```no_run
 /// use kxed_core::{AppCtx, AppErr};
-/// use kxed_task::{task, AppCtxTasks, NormalTask, TaskCtx, TaskOptions, TaskOutcome};
+/// use kxed_task::{task, AppCtxTasks, NormalTask, TaskCtx};
 ///
-/// #[task(output = u32, max_input = 4096, max_result = 64)]
+/// #[derive(serde::Serialize, serde::Deserialize)]
 /// struct WordCount {
 ///     text: String,
 /// }
 ///
+/// #[task]
 /// impl NormalTask for WordCount {
 ///     async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
 ///         u32::try_from(self.text.split_whitespace().count()).map_err(AppErr::internal)
 ///     }
 /// }
 ///
-/// async fn count(ctx: &AppCtx, text: String) -> Result<u32, Box<dyn std::error::Error>> {
-///     let handle = ctx.submit(WordCount { text }, TaskOptions::default()).await?;
-///     match handle.result().await?.as_ref() {
-///         TaskOutcome::Succeeded(words) => Ok(*words),
-///         other => Err(format!("word count ended as {:?}", other.status()).into()),
-///     }
+/// async fn count(ctx: &AppCtx, text: String) -> Result<u32, AppErr> {
+///     Ok(ctx.submit(WordCount { text }).await?.output().await?)
 /// }
 /// # fn main() {}
 /// ```
 pub trait NormalTask: TaskSpec {
     fn run(self, ctx: &TaskCtx) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
-
-    /// 返回 false 表示确定性错误：即使 `RetryPolicy` 选入了 `Business` 也不再重试，
-    /// 结局是 `TaskFailure::Business` 而不是 `RetryExhausted`。默认按 [`CallFailure::retry_class`] 判定，与 durable Event 订阅同一口径：
-    /// `Settled` 不重试；只在提交点 `with_retry` 选入 `Business` 时，没有 `CallFailure` 的错误类型一律可重试。覆写时调用同一个方法以保持一致。
-    fn should_retry(error: &Self::Error) -> bool {
-        Self::call_failure(error)
-            .is_none_or(|failure| failure.retry_class() != FailureClass::Settled)
-    }
 }
 
 pub trait MapTask: TaskSpec<Output = MapReport> {

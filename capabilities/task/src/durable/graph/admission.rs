@@ -1,5 +1,5 @@
 use super::{Emission, GraphExecution};
-use crate::codec::encode_bounded;
+use crate::codec::{encode_payload, PayloadError};
 use crate::context::{duplicate_key, ChildEmitter};
 use crate::durable::envelope::Envelope;
 use crate::storage::{
@@ -99,11 +99,11 @@ impl GraphExecution {
         let limit = C::MAX_ENCODED_INPUT_BYTES
             .min(self.shared.settings.graph_child_payload_bytes)
             .min(self.shared.settings.ready_bytes);
-        let payload = std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(child, limit)))
+        let payload = std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(child, limit)))
             .map_err(|_| MapEmitError::Serialization)?
             .map_err(|error| match error {
-                postcard::Error::SerializeBufferFull => MapEmitError::Capacity,
-                _ => MapEmitError::Serialization,
+                PayloadError::TooLarge => MapEmitError::Capacity,
+                PayloadError::Invalid => MapEmitError::Serialization,
             })?;
         let options = TaskOptions::default().with_max_result(C::MAX_ENCODED_RESULT_BYTES);
         options.validate().map_err(|_| MapEmitError::Capacity)?;

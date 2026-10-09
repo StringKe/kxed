@@ -7,8 +7,7 @@ impl TaskService {
     /// 这里负责解码、按代次判定并落地。这条 kind 没有 capability 与准入 gate，
     /// drain 中的成员也必须回话，否则取消永远收不齐一轮。
     pub async fn accept_cron_cancel(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
-        // 取消是新增 wire kind，没有需要补零兼容的旧帧：这里用严格解码，
-        // 短一个字节的载荷宁可拒收，也不要被补成一个看起来合法的取消。
+        // 严格解码：短一个字节的载荷宁可拒收，也不要被补成一个看起来合法的取消。
         let request: CronCancelRequest =
             crate::codec::decode_bounded(&wire).map_err(|_| TaskSubmitError::Serialization)?;
         let reply = self.inner.runtime.cron.apply_cancel(

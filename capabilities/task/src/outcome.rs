@@ -43,6 +43,7 @@ pub enum TaskFailure<E> {
     },
     Reduce(E),
     Panic,
+    /// 结果编不出来，或输入在每次 attempt 都解不成本进程的类型。
     Codec,
     ResultTooLarge {
         limit: usize,
@@ -51,7 +52,7 @@ pub enum TaskFailure<E> {
     AttemptTimeout {
         attempt: u32,
     },
-    /// 只有可重试错误用尽次数才进入这里；`NormalTask::should_retry` 判为永久的错误是 `Business`。
+    /// 只有按 `RetryPolicy` 可重试的业务错误用尽次数才进入这里；分类为 `Settled` 的错误是 `Business`。
     RetryExhausted {
         attempts: u32,
         last: E,

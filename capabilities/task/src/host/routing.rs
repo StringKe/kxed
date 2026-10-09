@@ -63,7 +63,7 @@ pub const MAX_TASK_RESULT_BYTES: usize = MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELO
 
 /// 远端执行请求携带完整 identity：TaskId、attempt、origin、context deadline 与
 /// 幂等 key 由 coordinator 决定，远端只负责按这些值重建 `TaskCtx`；
-/// `identity` / `version` 让远端在滚动升级期 fail-closed，而不是让 postcard 错解 payload。
+/// `identity` 让远端找到同名 handler，`payload` 是按字段名编码的业务输入。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoteExecuteRequest {
     pub kind: u64,
@@ -76,19 +76,14 @@ pub struct RemoteExecuteRequest {
     pub idempotency_key: Option<IdempotencyKey>,
     pub result_limit: u32,
     pub payload: Bytes,
-    /// 尾字段：postcard 解码只按顺序读，旧 coordinator 发来的帧没有这一段，
-    /// 接收侧按 `None` 补齐；新帧发给旧进程时多出的尾字节被旧解码忽略，
-    /// 而落点本来就由 coordinator 选定，旧进程不读它也不改变执行结果。
+    /// 落点由 coordinator 选定，远端只把它放回 `TaskCtx`。
     pub affinity: Option<TaskAffinity>,
     /// 提交者随帧传输，远端 handler 以它为审计操作者；授权 identity 与 request scope 不传输。
-    /// 与 `affinity` 同为可补零尾字段，旧 coordinator 的帧解为 `None`，接收端按 `system` 执行。
     #[serde(with = "kxed_core::audit::actor_wire")]
     pub actor: Option<kxed_core::audit::Actor>,
-    /// 本次 attempt 的绝对期限（unix millis）。接收端预算取它与 context deadline 中较早的一个；
-    /// 同为可补零尾字段，旧 coordinator 的帧解为 `None`，按原有来源计算预算。
+    /// 本次 attempt 的绝对期限（unix millis）。接收端预算取它与 context deadline 中较早的一个。
     pub attempt_deadline_unix_millis: Option<u64>,
-    /// coordinator 上 `task.run` 的 trace 上下文（`TraceContext::to_bytes`），接收端以它为父节点建 span；
-    /// 同为可补零尾字段，旧帧解为 `None`。
+    /// coordinator 上 `task.run` 的 trace 上下文（`TraceContext::to_bytes`），接收端以它为父节点建 span。
     pub trace: Option<[u8; kxed_core::trace::TRACE_CONTEXT_LEN]>,
 }
 
@@ -119,8 +114,10 @@ pub enum RemoteExecuteReply {
     /// runtime abort。与 `Rejected` 相反，coordinator 不能把它当成「从未尝试」。
     Aborted,
     /// handler 被接收端停机打断，或接收端首次核对租约时存储不可用而没有开始。持久任务的
-    /// coordinator 不计这次 attempt，把记录放回存储；追加在末尾，旧 coordinator 解不开时按结果未知处理。
+    /// coordinator 不计这次 attempt，把记录放回存储。
     Interrupted,
+    /// 接收端解不开输入，handler 没有运行；coordinator 按 `NotExecuted` 交给 `RetryPolicy`。
+    InputUnreadable,
 }
 
 /// 远端应答字节的解码入口。`kxed-task` 拥有这条 wire 的编解码，facade 需要
@@ -250,7 +247,8 @@ mod tests {
                 RemoteExecuteReply::Codec,
                 RemoteExecuteReply::Panic,
                 RemoteExecuteReply::Aborted,
-                RemoteExecuteReply::Interrupted
+                RemoteExecuteReply::Interrupted,
+                RemoteExecuteReply::InputUnreadable
             ]),
         ]
     }

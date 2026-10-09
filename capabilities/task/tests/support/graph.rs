@@ -14,7 +14,7 @@ pub enum ChildBehavior {
     Gate(u64, u8),
     FailFirst(u8),
     Panic,
-    /// 返回 `GraphChild::should_retry` 判为永久的错误。
+    /// 返回分类为 `Settled` 的错误，任何重试档都不重试。
     Permanent,
 }
 
@@ -40,6 +40,14 @@ impl TaskSpec for GraphChild {
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 256;
     const MAX_ENCODED_RESULT_BYTES: usize = 256;
+
+    fn failure_class(error: &String) -> kxed_core::FailureClass {
+        if error == "permanent" {
+            kxed_core::FailureClass::Settled
+        } else {
+            kxed_core::FailureClass::Indeterminate
+        }
+    }
 }
 
 impl NormalTask for GraphChild {
@@ -56,10 +64,6 @@ impl NormalTask for GraphChild {
             ChildBehavior::Panic => panic!("graph child panic"),
             ChildBehavior::Permanent => Err("permanent".to_owned()),
         }
-    }
-
-    fn should_retry(error: &String) -> bool {
-        error != "permanent"
     }
 }
 

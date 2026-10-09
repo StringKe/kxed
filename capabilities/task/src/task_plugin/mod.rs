@@ -132,7 +132,12 @@ impl TaskPlugin {
         if let Some(config) = &self.redis {
             config.validate().map_err(|error| error.to_string())?;
         }
-        crate::validate_registry().map_err(|error| error.to_string())?;
+        let tasks = crate::validate_registry().map_err(|error| error.to_string())?;
+        if let Some(queue) = self.settings.undeclared_queue(&tasks.queues()) {
+            return Err(crate::TaskServiceError::UndeclaredQueue(queue.to_owned())
+                .to_string()
+                .into());
+        }
         Ok(())
     }
 

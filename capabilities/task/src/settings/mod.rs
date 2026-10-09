@@ -66,8 +66,10 @@ pub struct TaskSettings {
     /// 整表扫描的预算：start 时的存储健康检查与 identity 普查、`TaskService::backlog()`。
     /// 耗时随行数增长，不能套用单次控制操作的 `control_deadline`。
     pub storage_startup_deadline: Duration,
-    /// 声明了 `queue` 的 Normal Task 按队列限制并发并各占一条领取 lane；没有声明的属于 `default`。
+    /// 显式配置的队列：只用来改并发或关闭领取。`#[task(queue)]` 声明过的队列不配置也存在；配置了却没有任何声明的队列名启动失败。
     pub queues: Vec<QueueSettings>,
+    /// 声明了但没在 `queues` 里配置的队列（`default` 除外）的并发；`None` 跟随 `running_concurrency`，与未配置的 `default` 相同。
+    pub default_queue_concurrency: Option<usize>,
 }
 
 impl Default for TaskSettings {
@@ -111,6 +113,7 @@ impl Default for TaskSettings {
             storage_poll_interval: None,
             storage_startup_deadline: Duration::from_secs(10),
             queues: Vec::new(),
+            default_queue_concurrency: None,
         }
     }
 }

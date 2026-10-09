@@ -21,6 +21,7 @@ storage-redis-rustls = ["storage-redis", "fred/enable-rustls-ring"]
 blake3 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true, features = ["serde"] }
 chrono = { workspace = true, features = ["clock"] }
+ciborium.workspace = true
 const-hex = { workspace = true, default-features = true }
 cron = "0.17"
 futures-util = { workspace = true, default-features = true }

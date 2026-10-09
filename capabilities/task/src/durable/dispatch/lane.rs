@@ -42,7 +42,7 @@ impl Lane {
     }
 }
 
-/// 本进程消费的每个队列一条 lane，未单独配置的 `default` 也是一条；图 root 共用最后一条。
+/// 本进程消费的每个队列（配置过或声明过）一条 lane，未单独配置的 `default` 也是一条；图 root 共用最后一条。
 pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
     let settings = &shared.settings;
     let normal = if shared.adapter.local_execution_allowed() {
@@ -57,9 +57,8 @@ pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
     if settings.queue(DEFAULT_TASK_QUEUE).is_none() {
         lanes.push(Lane::new(Some(DEFAULT_TASK_QUEUE.to_owned()), normal));
     }
-    for queue in settings.queues.iter().filter(|queue| queue.consume) {
-        let capacity = normal.min(queue.concurrency);
-        lanes.push(Lane::new(Some(queue.name.clone()), capacity));
+    for (queue, concurrency) in shared.queue_slots.consumed() {
+        lanes.push(Lane::new(Some(queue), normal.min(concurrency)));
     }
     lanes.push(Lane::new(None, settings.result_items));
     lanes

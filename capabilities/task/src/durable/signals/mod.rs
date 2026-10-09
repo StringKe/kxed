@@ -31,7 +31,7 @@ pub(super) enum Signal {
 struct Notification {
     admitted: bool,
     settled: Vec<TaskId>,
-    /// 尾部追加的 lane 位图；旧进程的帧没有这一段，按 0 解码，唤醒全部 lane。
+    /// lane 位图；0 表示不区分 lane，唤醒全部。
     lanes: u8,
 }
 
@@ -94,7 +94,7 @@ impl Signals {
             return Err(TaskSubmitError::Serialization);
         }
         let notification: Notification =
-            crate::codec::decode_optional_tail(wire).map_err(|_| TaskSubmitError::Serialization)?;
+            crate::codec::decode_bounded(wire).map_err(|_| TaskSubmitError::Serialization)?;
         if notification.settled.len() > MAX_STORE_CLAIM_BATCH {
             return Err(TaskSubmitError::Serialization);
         }

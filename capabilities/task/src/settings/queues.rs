@@ -1,6 +1,6 @@
 use super::{TaskSettings, TaskSettingsError};
 
-/// 未声明队列的 Task 属于这个队列；配置里写同名队列可以给它单独设并发。
+/// 没写 `queue` 的 Task 属于这个队列；配置里写同名队列可以给它单独设并发。
 pub const DEFAULT_TASK_QUEUE: &str = "default";
 /// 每个队列在持久模式下各占一条领取 lane，每条 lane 每个轮询间隔各领取一次。
 pub const MAX_TASK_QUEUES: usize = 16;
@@ -76,11 +76,78 @@ impl TaskSettings {
                 ));
             }
         }
+        if self
+            .default_queue_concurrency
+            .is_some_and(|value| value == 0 || value > self.running_concurrency)
+        {
+            return Err(TaskSettingsError::bound(
+                "default_queue_concurrency",
+                "must be in 1..=running_concurrency",
+            ));
+        }
         Ok(())
     }
 
-    /// 队列的配置；未配置的 `default` 队列返回 `None`，并发只受 `running_concurrency` 约束。
+    /// 显式配置的队列；未配置时返回 `None`，并发见 [`Self::queue_concurrency`]。
     pub(crate) fn queue(&self, name: &str) -> Option<&QueueSettings> {
         self.queues.iter().find(|queue| queue.name == name)
+    }
+
+    /// 队列的有效并发：显式配置优先；未配置的 `default` 只受 `running_concurrency` 约束，其余声明过的队列取 `default_queue_concurrency`。
+    pub(crate) fn queue_concurrency(&self, name: &str) -> usize {
+        match self.queue(name) {
+            Some(queue) => queue.concurrency,
+            None if name == DEFAULT_TASK_QUEUE => self.running_concurrency,
+            None => self
+                .default_queue_concurrency
+                .unwrap_or(self.running_concurrency),
+        }
+    }
+
+    /// 配置了却不在 `declared` 里的第一个队列名；`default` 总视为已声明。拼错的队列名据此在启动前失败。
+    pub(crate) fn undeclared_queue<'a>(&'a self, declared: &[&str]) -> Option<&'a str> {
+        self.queues
+            .iter()
+            .map(|queue| queue.name.as_str())
+            .find(|name| *name != DEFAULT_TASK_QUEUE && !declared.contains(name))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn settings(queues: Vec<QueueSettings>, default: Option<usize>) -> TaskSettings {
+        TaskSettings {
+            running_concurrency: 8,
+            queues,
+            default_queue_concurrency: default,
+            ..TaskSettings::default()
+        }
+    }
+
+    #[test]
+    fn declared_queues_run_without_configuration() {
+        let unconfigured = settings(Vec::new(), None);
+        assert_eq!(unconfigured.queue_concurrency("reports"), 8);
+        assert_eq!(unconfigured.queue_concurrency(DEFAULT_TASK_QUEUE), 8);
+        let defaulted = settings(vec![QueueSettings::new("mail", 2)], Some(3));
+        assert_eq!(defaulted.queue_concurrency("mail"), 2);
+        assert_eq!(defaulted.queue_concurrency("reports"), 3);
+        assert_eq!(defaulted.queue_concurrency(DEFAULT_TASK_QUEUE), 8);
+        assert!(defaulted.validate().is_ok());
+    }
+
+    #[test]
+    fn configured_queues_must_be_declared_and_the_default_concurrency_bounded() {
+        let typo = settings(vec![QueueSettings::new("reprots", 2)], None);
+        assert_eq!(typo.undeclared_queue(&["reports"]), Some("reprots"));
+        assert_eq!(typo.undeclared_queue(&["reprots"]), None);
+        let default = settings(vec![QueueSettings::new(DEFAULT_TASK_QUEUE, 2)], None);
+        assert_eq!(default.undeclared_queue(&[]), None);
+        for value in [0, 9] {
+            let error = settings(Vec::new(), Some(value)).validate().unwrap_err();
+            assert_eq!(error.field, "default_queue_concurrency");
+        }
     }
 }

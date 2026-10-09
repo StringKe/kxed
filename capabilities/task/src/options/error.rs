@@ -9,26 +9,18 @@ pub enum TaskOptionsError {
     RetryBackoffTooLarge,
     #[error("Task attempt timeout must be positive and bounded")]
     InvalidAttemptTimeout,
+    #[error("Task retry policy carries unknown flags")]
+    InvalidRetryPolicy,
     #[error("Task execution timeout must be positive and bounded")]
     InvalidExecutionTimeout,
-    #[error("Task absolute deadline and execution timeout are mutually exclusive")]
+    #[error("Task absolute deadline and execution timeout are mutually exclusive; keep only .deadline(..) or .timeout(..)")]
     ConflictingDeadlines,
     #[error("Cron schedule does not accept an absolute deadline")]
     CronAbsoluteDeadline,
     #[error("Cron schedule cannot link a process cancellation token")]
     CronLinkedCancellation,
-    #[error("Cron occurrences use the Task declaration priority; remove with_priority or change the declaration")]
-    CronPriority,
-    #[error(
-        "Task submitted inside an external transaction cannot link a process cancellation token"
-    )]
+    #[error("Task submitted inside an external transaction cannot link a process cancellation token; remove .cancellation(..) or drop .within(..)")]
     TransactionLinkedCancellation,
-    #[error("Task retryable failure set exceeds its bound")]
-    TooManyRetryableFailures,
-    #[error("retrying Task requires a retryable failure set")]
-    EmptyRetryableFailures,
-    #[error("Task retry (declared with #[task(retry = ..)] or set with TaskOptions::with_retry) may rerun a handler that already ran; add TaskOptions::with_idempotency_key")]
-    RetryRequiresIdempotency,
     #[error("Task idempotency key must not be empty")]
     EmptyIdempotencyKey,
     #[error("Task idempotency key exceeds its byte limit")]
@@ -45,6 +37,6 @@ pub enum TaskOptionsError {
     DeadlineNotFuture,
     #[error("Task deadline is not after its trigger")]
     DeadlineBeforeTrigger,
-    #[error("Task result declaration {declared} exceeds schema limit {limit}")]
+    #[error("Task result limit {declared} exceeds the declared max_result {limit}; .max_result(..) can only tighten it")]
     ResultLimitExceedsSpec { declared: usize, limit: usize },
 }

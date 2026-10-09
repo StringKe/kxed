@@ -18,6 +18,8 @@ pub struct TaskDeclaration {
     pub source: &'static str,
     pub version: u32,
     pub mode: TaskMode,
+    /// `TaskSpec::QUEUE`；预检据此判定配置里的队列名都有声明用到。
+    pub queue: &'static str,
     pub register: TaskRegister,
 }
 
@@ -84,6 +86,18 @@ impl Tasks {
 
     pub fn iter(&self) -> impl Iterator<Item = &'static TaskDeclaration> + '_ {
         self.ordered.iter().copied()
+    }
+
+    /// 声明用到的队列名，去重排序，`default` 也在内。
+    pub fn queues(&self) -> Vec<&'static str> {
+        let mut queues: Vec<_> = self
+            .ordered
+            .iter()
+            .map(|declaration| declaration.queue)
+            .collect();
+        queues.sort_unstable();
+        queues.dedup();
+        queues
     }
 
     pub fn is_empty(&self) -> bool {

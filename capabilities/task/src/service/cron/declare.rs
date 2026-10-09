@@ -12,29 +12,25 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 impl TaskService {
-    /// 声明一个命名计划时不读运行期状态就能判定的错误：名字长度与 Cron 选项约束。
+    /// 声明一个命名计划时不读运行期状态就能判定的错误：名字长度与 `T` 声明的上限。
     /// `App::cron` 登记时调用它，预检与 `start` 因此给出同一结论；`declare_cron` 入口也先过这一关。
-    pub fn check_cron_declaration<T: TaskSpec>(
-        name: &str,
-        options: &TaskOptions,
-    ) -> Result<(), CronScheduleError> {
+    pub fn check_cron_declaration<T: TaskSpec>(name: &str) -> Result<(), CronScheduleError> {
         if !crate::cron::name_fits(name) {
             return Err(CronScheduleError::InvalidName);
         }
-        options.validate_cron_for::<T>()?;
+        TaskOptions::default().validate_cron_for::<T>()?;
         Ok(())
     }
 
-    /// 按名字对账的计划：同名计划的表达式、payload 或 options 变了就替换旧计划，不与之并存。
+    /// 按名字对账的计划：同名计划的表达式或 payload 变了就替换旧计划，不与之并存。
     /// 持久模式在同一个 id 上原子替换；显式内存模式先发布新计划，再取消同名的旧计划。
     pub async fn declare_cron<T: TaskSpec>(
         &self,
         name: &str,
-        task: T,
         schedule: CronSchedule,
-        options: TaskOptions,
+        task: T,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        self.declare::<T>(name, task, schedule, options, None).await
+        self.declare::<T>(name, task, schedule, None).await
     }
 
     /// `App::cron` 的入口：计划带「由 App 声明」的标记与声明者的代次，[`TaskService::retire_undeclared_app_crons`] 只取消这一类。
@@ -42,12 +38,11 @@ impl TaskService {
     pub async fn declare_app_cron<T: TaskSpec>(
         &self,
         name: &str,
-        task: T,
         schedule: CronSchedule,
-        options: TaskOptions,
+        task: T,
         generation: u64,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        self.declare::<T>(name, task, schedule, options, Some(generation))
+        self.declare::<T>(name, task, schedule, Some(generation))
             .await
     }
 
@@ -56,11 +51,10 @@ impl TaskService {
         name: &str,
         task: T,
         schedule: CronSchedule,
-        options: TaskOptions,
         managed: Option<u64>,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        Self::check_cron_declaration::<T>(name, &options)?;
-        let (options, runner, payload) = self.prepare_cron(&task, options)?;
+        Self::check_cron_declaration::<T>(name)?;
+        let (options, runner, payload) = self.prepare_cron(&task)?;
         if let Some(durable) = self.inner.durable.get() {
             return self
                 .declare_stored::<T>(durable, name, payload, schedule, options, managed)

@@ -34,9 +34,11 @@ pub(crate) struct Envelope {
     pub result_limit: usize,
     pub attempt: u32,
     pub started: bool,
-    /// 尾部追加字段：旧进程解码时忽略它，旧记录缺它时按 0 补齐。
     pub handoffs: u8,
 }
+
+/// `RetryPolicy` 改为两档后记录格式升到 3；更早格式的记录按损坏处理，开发库删除重建。
+const ENVELOPE_FORMAT: u8 = 3;
 
 impl Envelope {
     pub fn new(
@@ -47,7 +49,7 @@ impl Envelope {
         options: &TaskOptions,
     ) -> Self {
         Self {
-            format: 2,
+            format: ENVELOPE_FORMAT,
             mode,
             payload,
             origin,
@@ -90,9 +92,9 @@ impl Envelope {
             return Err(TaskStoreError::CorruptRecord);
         }
         let envelope: Self =
-            crate::codec::decode_optional_tail(bytes).map_err(|_| TaskStoreError::CorruptRecord)?;
+            crate::codec::decode_bounded(bytes).map_err(|_| TaskStoreError::CorruptRecord)?;
         // 此时 retry 还没经过 validate，损坏记录里的 max_attempts 可能接近 u32::MAX。
-        if envelope.format != 2
+        if envelope.format != ENVELOPE_FORMAT
             || envelope.attempt >= envelope.retry.max_attempts().saturating_add(MAX_TAKEOVERS)
         {
             return Err(TaskStoreError::CorruptRecord);
@@ -150,7 +152,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn records_written_before_the_handoff_count_decode_with_zero_handoffs() {
+    fn a_truncated_or_older_format_record_is_corrupt() {
         let mut envelope = Envelope::new(
             TaskMode::Normal,
             Bytes::from_static(b"payload"),
@@ -160,18 +162,43 @@ mod tests {
         );
         envelope.handoffs = MAX_HANDOFFS;
         let current = envelope.encode().unwrap();
-        assert_eq!(current.last(), Some(&MAX_HANDOFFS));
         assert_eq!(Envelope::decode(&current).unwrap().handoffs, MAX_HANDOFFS);
-        let before = Envelope::decode(&current[..current.len() - 1]).unwrap();
-        assert_eq!(before.handoffs, 0);
-        assert_eq!(before.payload, envelope.payload);
+        assert!(Envelope::decode(&current[..current.len() - 1]).is_err());
+        let mut older = current.to_vec();
+        older[0] = ENVELOPE_FORMAT - 1;
+        assert!(Envelope::decode(&older).is_err());
     }
 
     #[test]
     fn a_record_with_max_attempts_near_the_integer_limit_is_corrupt_not_a_panic() {
         let record = [
-            0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x0f, 0x0d, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff, 0xff, 0x26, 0x0d, 0x00,
+            ENVELOPE_FORMAT,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0xff,
+            0xff,
+            0xff,
+            0xff,
+            0x0f,
+            0x0d,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0xff,
+            0xff,
+            0xff,
+            0xff,
+            0x26,
+            0x0d,
+            0x00,
         ];
         assert!(matches!(
             Envelope::decode(&record),

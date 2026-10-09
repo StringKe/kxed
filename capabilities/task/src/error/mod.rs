@@ -159,6 +159,8 @@ pub enum ResultReadError {
 pub enum TaskLookupError {
     #[error("{0}")]
     Storage(#[source] crate::storage::TaskStoreError),
+    #[error("{0}")]
+    InvalidId(#[source] crate::ParseTaskIdError),
     #[error("Task instance was not found")]
     NotFound,
     /// 持久存储里的终态记录已过保留期、仍在宽限期内；记录无快照可比对，不做类型校验。

@@ -140,13 +140,16 @@ pub fn assert_stopped_service_reported(result: kxed_core::plugin::PluginResult) 
     );
 }
 
-pub fn retrying(key: &str, backoff: Duration) -> kxed_task::TaskOptions {
-    super::service_support::options()
-        .with_idempotency_key(kxed_task::IdempotencyKey::new(key).unwrap())
-        .with_retry(
-            kxed_task::RetryPolicy::fixed(2, backoff)
-                .with_retryable_failures(&[kxed_task::RetryableFailure::Business]),
-        )
+/// 两次 attempt、idempotent 档：没有实现 `CallFailure` 的业务错误按结果未知处理，会重试一次。
+pub fn retrying<'a, T: kxed_task::TaskSpec>(
+    submit: kxed_task::Submit<'a, T>,
+    key: &str,
+    backoff: Duration,
+) -> kxed_task::Submit<'a, T> {
+    submit
+        .max_result(128)
+        .key(key)
+        .retry(kxed_task::RetryPolicy::fixed(2, backoff).idempotent())
 }
 
 pub use kxed_core::testing::UNTESTED_DEADLINE;

@@ -7,7 +7,7 @@ use crate::{
 use std::sync::Arc;
 
 impl TaskService {
-    /// 用 SQL 存储建立持久 service，并记住这份 store，`submit_in` 才能把接纳写进调用方的事务。
+    /// 用 SQL 存储建立持久 service，并记住这份 store，`.within(&txn)` 才能把接纳写进调用方的事务。
     pub async fn with_sql_storage(
         settings: TaskSettings,
         state: kxed_core::plugin::AppState,
@@ -23,9 +23,9 @@ impl TaskService {
         let _ = self.inner.sql.set(store);
     }
 
-    /// 在调用方的 sea-orm 连接或事务里接纳一个 Task：事务回滚则记录不存在，提交后才会被领取。
+    /// `Submit::within` 的入口：在调用方的 sea-orm 连接或事务里接纳，事务回滚则记录不存在，提交后才会被领取。
     /// 连接必须指向 Task 存储所在的同一数据库与 schema；handler 的外部副作用仍需幂等。
-    pub async fn submit_in<T: TaskSpec, C: sea_orm::ConnectionTrait>(
+    pub(crate) async fn admit_in<T: TaskSpec, C: sea_orm::ConnectionTrait>(
         &self,
         connection: &C,
         task: T,

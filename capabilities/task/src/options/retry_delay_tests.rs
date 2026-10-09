@@ -1,5 +1,6 @@
-use super::{RetryPolicy, RetryableFailure, TaskOptions, TaskOptionsError, MAX_RETRY_BACKOFF};
-use crate::{IdempotencyKey, TaskId};
+use super::{RetryPolicy, TaskOptions, TaskOptionsError, MAX_RETRY_BACKOFF};
+use crate::TaskId;
+use kxed_core::FailureClass;
 use std::time::Duration;
 
 fn id(seed: u8) -> TaskId {
@@ -57,72 +58,36 @@ fn exponential_backoff_doubles_per_attempt_and_stops_at_the_cap() {
 }
 
 #[test]
-fn selecting_failures_keeps_the_exponential_flag() {
-    let retry = RetryPolicy::exponential(3, Duration::from_millis(10))
-        .with_retryable_failures(&[RetryableFailure::Business]);
-    assert!(retry.is_exponential());
-    assert!(retry.retries(RetryableFailure::Business));
-    assert!(!retry.retries(RetryableFailure::NotExecuted));
+fn idempotent_keeps_the_exponential_flag() {
+    let retry = RetryPolicy::exponential(3, Duration::from_millis(10)).idempotent();
+    assert!(retry.is_exponential() && retry.is_idempotent());
+    assert!(!RetryPolicy::exponential(3, Duration::ZERO).is_idempotent());
 }
 
 #[test]
-fn fixed_retries_only_attempts_that_did_not_run() {
+fn the_default_tier_retries_only_attempts_that_did_not_run() {
     let retry = RetryPolicy::fixed(3, Duration::ZERO);
-    assert!(retry.retries(RetryableFailure::NotExecuted));
-    for failure in [
-        RetryableFailure::Business,
-        RetryableFailure::AttemptTimeout,
-        RetryableFailure::Panic,
-        RetryableFailure::Codec,
-        RetryableFailure::Indeterminate,
-    ] {
-        assert!(!retry.retries(failure), "{failure:?}");
-    }
+    assert!(retry.retries_after(FailureClass::NotExecuted, 0));
+    assert!(!retry.retries_after(FailureClass::Indeterminate, 0));
+    assert!(!retry.retries_after(FailureClass::Settled, 0));
 }
 
 #[test]
-fn the_at_least_once_set_retries_everything_but_codec() {
-    let retry = RetryPolicy::exponential(10, Duration::from_millis(500))
-        .with_retryable_failures(RetryableFailure::AT_LEAST_ONCE);
-    assert!(retry.is_exponential());
-    for failure in [
-        RetryableFailure::NotExecuted,
-        RetryableFailure::Indeterminate,
-        RetryableFailure::AttemptTimeout,
-        RetryableFailure::Business,
-        RetryableFailure::Panic,
-    ] {
-        assert!(retry.retries(failure), "{failure:?}");
-    }
-    assert!(!retry.retries(RetryableFailure::Codec));
+fn the_idempotent_tier_also_retries_unknown_outcomes_but_never_settled_ones() {
+    let retry = RetryPolicy::fixed(3, Duration::ZERO).idempotent();
+    assert!(retry.retries_after(FailureClass::NotExecuted, 0));
+    assert!(retry.retries_after(FailureClass::Indeterminate, 1));
+    assert!(!retry.retries_after(FailureClass::Indeterminate, 2));
+    assert!(!retry.retries_after(FailureClass::Settled, 0));
     let unkeyed = TaskOptions::default().with_retry(retry);
-    assert_eq!(
-        unkeyed.validate(),
-        Err(TaskOptionsError::RetryRequiresIdempotency)
-    );
-}
-
-#[test]
-fn only_failures_that_may_have_run_require_an_idempotency_key() {
-    let not_executed = TaskOptions::default().with_retry(RetryPolicy::fixed(3, Duration::ZERO));
-    assert_eq!(not_executed.validate(), Ok(()));
-    let business = RetryPolicy::fixed(3, Duration::ZERO)
-        .with_retryable_failures(&[RetryableFailure::NotExecuted, RetryableFailure::Business]);
-    let unkeyed = TaskOptions::default().with_retry(business);
-    assert_eq!(
-        unkeyed.validate(),
-        Err(TaskOptionsError::RetryRequiresIdempotency)
-    );
-    let keyed = unkeyed.with_idempotency_key(IdempotencyKey::new("k").unwrap());
-    assert_eq!(keyed.validate(), Ok(()));
+    assert_eq!(unkeyed.validate(), Ok(()));
 }
 
 #[test]
 fn the_result_limit_builder_is_checked_like_the_other_builders() {
     let tightened = TaskOptions::default().with_max_result(128);
-    assert_eq!(tightened.max_encoded_result_bytes(), Some(128));
+    assert_eq!(tightened.result_limit(), 128);
     assert_eq!(tightened.validate(), Ok(()));
-    assert_eq!(TaskOptions::default().max_encoded_result_bytes(), None);
     assert_eq!(
         TaskOptions::default().with_max_result(63).validate(),
         Err(TaskOptionsError::InvalidResultLimit)
@@ -151,57 +116,21 @@ fn retry_policy_bounds_are_reported_by_validate_like_the_other_builders() {
         reported(RetryPolicy::fixed(2, Duration::ZERO).with_attempt_timeout(Duration::ZERO)),
         Err(TaskOptionsError::InvalidAttemptTimeout)
     );
-    assert_eq!(
-        reported(RetryPolicy::fixed(2, Duration::ZERO).with_retryable_failures(&[])),
-        Err(TaskOptionsError::EmptyRetryableFailures)
-    );
-    assert_eq!(
-        reported(RetryPolicy::fixed(1, Duration::ZERO).with_retryable_failures(&[])),
-        Ok(())
-    );
-}
-
-fn legacy_digest(options: &TaskOptions) -> blake3::Hash {
-    let mut hasher = blake3::Hasher::new_derive_key("kxed.task.cron.schedule-id.options.v1");
-    hasher.update(&[0]);
-    let retry = options.retry();
-    hasher.update(&retry.max_attempts().to_be_bytes());
-    hasher.update(&retry.backoff().as_nanos().to_be_bytes());
-    hasher.update(&[0]);
-    hasher.update(&[
-        retry.retries(RetryableFailure::Business) as u8,
-        retry.retries(RetryableFailure::AttemptTimeout) as u8,
-        retry.retries(RetryableFailure::Panic) as u8,
-        retry.retries(RetryableFailure::Codec) as u8,
-    ]);
-    hasher.update(&[0]);
-    hasher.update(&(options.result_limit() as u64).to_be_bytes());
-    hasher.finalize()
 }
 
 #[test]
-fn cron_identity_of_existing_retry_policies_is_unchanged() {
-    let legacy = RetryPolicy::fixed(3, Duration::from_secs(1)).with_retryable_failures(&[
-        RetryableFailure::Business,
-        RetryableFailure::AttemptTimeout,
-        RetryableFailure::Panic,
-        RetryableFailure::Codec,
-    ]);
-    for options in [
-        TaskOptions::default().with_max_result(128),
-        TaskOptions::default()
-            .with_max_result(128)
-            .with_retry(legacy),
-    ] {
-        assert_eq!(options.cron_identity_digest(), legacy_digest(&options));
-        assert_eq!(
-            options.cron_identity_digest(),
-            options.cron_identity_digest()
-        );
-    }
-    let extended = TaskOptions::default().with_max_result(128).with_retry(
-        legacy
-            .with_retryable_failures(&[RetryableFailure::Business, RetryableFailure::NotExecuted]),
+fn cron_identity_separates_the_retry_tier() {
+    let base = TaskOptions::default().with_max_result(128);
+    let fixed = base
+        .clone()
+        .with_retry(RetryPolicy::fixed(3, Duration::from_secs(1)));
+    let idempotent = base
+        .clone()
+        .with_retry(RetryPolicy::fixed(3, Duration::from_secs(1)).idempotent());
+    assert_eq!(fixed.cron_identity_digest(), fixed.cron_identity_digest());
+    assert_ne!(
+        fixed.cron_identity_digest(),
+        idempotent.cron_identity_digest()
     );
-    assert_ne!(extended.cron_identity_digest(), legacy_digest(&extended));
+    assert_ne!(base.cron_identity_digest(), fixed.cron_identity_digest());
 }

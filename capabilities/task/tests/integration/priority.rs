@@ -1,7 +1,6 @@
-use crate::support::{gate, options, wait_for, GateTask};
+use crate::support::{gate, wait_for, GateTask};
 use kxed_task::{
-    CronSchedule, CronScheduleError, InstanceTrigger, NormalTask, TaskCtx, TaskMode,
-    TaskOptionsError, TaskPriority, TaskService, TaskSettings, TaskSpec, TaskStatus,
+    NormalTask, TaskCtx, TaskMode, TaskPriority, TaskService, TaskSettings, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
@@ -16,7 +15,6 @@ impl TaskSpec for Recorded {
     type Error = String;
     const KEY: u64 = 41_301;
     const IDENTITY: &'static str = "test.priority.recorded";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;
@@ -44,10 +42,7 @@ async fn ready_tasks_run_by_priority_then_submission_order() {
         padding: Vec::new(),
         cooperative: false,
     };
-    let running = service
-        .submit(blocker, InstanceTrigger::Now, options(64))
-        .await
-        .unwrap();
+    let running = service.submit(blocker).max_result(64).await.unwrap();
     wait_for(&running, TaskStatus::Running).await;
     let mut handles = Vec::new();
     for (label, priority) in [
@@ -57,42 +52,17 @@ async fn ready_tasks_run_by_priority_then_submission_order() {
         (4, None),
         (5, Some(TaskPriority::High)),
     ] {
-        let mut options = options(64);
-        if let Some(priority) = priority {
-            options = options.with_priority(priority);
-        }
-        let handle = service.submit(Recorded(label), InstanceTrigger::Now, options);
-        handles.push(handle.await.unwrap());
+        let submit = service.submit(Recorded(label));
+        let submit = match priority {
+            Some(priority) => submit.priority(priority),
+            None => submit,
+        };
+        handles.push(submit.await.unwrap());
     }
     gate(41_301).open();
     for handle in &handles {
-        handle.result().await.unwrap();
+        handle.outcome().await.unwrap();
     }
     assert_eq!(*ORDER.lock().unwrap(), [3, 5, 2, 1, 4]);
-    service.shutdown().await.unwrap();
-}
-
-/// Cron occurrence 不另存优先级，只能用声明的优先级；显式指定其他优先级在调度时就被拒绝。
-#[tokio::test]
-async fn cron_schedules_reject_a_priority_other_than_the_declaration() {
-    let service = TaskService::new(TaskSettings::default()).unwrap();
-    service.register_normal::<Recorded>().unwrap();
-    let schedule = || CronSchedule::parse("* * * * * * *").unwrap();
-    let rejected = service
-        .schedule_cron(
-            Recorded(0),
-            schedule(),
-            options(64).with_priority(TaskPriority::High),
-        )
-        .await;
-    assert!(matches!(
-        rejected,
-        Err(CronScheduleError::InvalidOptions(
-            TaskOptionsError::CronPriority
-        ))
-    ));
-    let declared = options(64).with_priority(TaskPriority::Low);
-    let accepted = service.schedule_cron(Recorded(0), schedule(), declared);
-    accepted.await.unwrap().cancel().await.unwrap();
     service.shutdown().await.unwrap();
 }

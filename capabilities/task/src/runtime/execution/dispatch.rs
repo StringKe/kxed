@@ -187,6 +187,7 @@ async fn remote(dispatch: &Dispatch, affine: bool) -> Option<RemoteAttempt> {
         RemoteExecuteReply::Reduce(value) => Dispatched::Execution(Execution::Reduce(value)),
         RemoteExecuteReply::ResultTooLarge => Dispatched::Execution(Execution::ResultTooLarge),
         RemoteExecuteReply::Codec => Dispatched::Execution(Execution::Codec),
+        RemoteExecuteReply::InputUnreadable => Dispatched::Execution(Execution::InputUnreadable),
         RemoteExecuteReply::Panic => Dispatched::Panic,
         RemoteExecuteReply::Aborted => Dispatched::Indeterminate,
         RemoteExecuteReply::Interrupted => Dispatched::Interrupted,

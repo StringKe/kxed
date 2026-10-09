@@ -1,12 +1,12 @@
 use crate::support;
 
 use kxed_task::{
-    CronCancelOutcome, CronOccurrenceCursor, CronSchedule, IdempotencyKey, TaskOutcome,
-    TaskService, TaskSettings,
+    CronCancelOutcome, CronOccurrenceCursor, CronSchedule, TaskOutcome, TaskService, TaskSettings,
 };
 use std::time::Duration;
-use support::{options, settle, EchoTask};
+use support::{settle, EchoTask};
 
+/// Cron occurrence 的结果上限取声明值（`EchoTask` 为 4096），结果区按它留足 8 条。
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.ready_items = 8;
@@ -16,7 +16,7 @@ fn settings() -> TaskSettings {
     settings.scheduled_horizon = Duration::from_secs(300);
     settings.running_concurrency = 2;
     settings.result_items = 8;
-    settings.result_bytes = 8_192;
+    settings.result_bytes = 65_536;
     settings.result_ttl = Duration::from_secs(5);
     settings.idempotency_items = 16;
     settings.idempotency_key_bytes = 4_096;
@@ -55,7 +55,7 @@ fn cron_schedules_gauge(metrics: &str) -> usize {
         })
 }
 
-/// 同 `(T, normalized 表达式, payload, options)` 的重复注册必须落到同一个
+/// 同 `(T, normalized 表达式, payload)` 的重复注册必须落到同一个
 /// `CronScheduleId`，且只占用一个 schedule slot；`CronHandle` 因此是共享的：
 /// 一方 `cancel` 后另一方看到的是 `AlreadyCancelled`，不是各自独立的生命周期。
 #[tokio::test(start_paused = true)]
@@ -64,13 +64,13 @@ async fn duplicate_registration_is_idempotent_and_shares_the_handle() {
     service.register_normal::<EchoTask>().unwrap();
 
     let first = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(cron_schedules_gauge(&service.render_metrics()), 1);
 
     let second = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -90,35 +90,7 @@ async fn duplicate_registration_is_idempotent_and_shares_the_handle() {
     service.shutdown().await.unwrap();
 }
 
-/// options 参与 digest：否则同 payload 不同 retry policy 的第二次调用会撞上第一次
-/// 的 id，第二次的 options 被静默丢弃。这里断言两条 schedule 各自独立存在。
-#[tokio::test(start_paused = true)]
-async fn options_only_difference_creates_an_independent_schedule() {
-    let service = TaskService::new(settings()).unwrap();
-    service.register_normal::<EchoTask>().unwrap();
-
-    let plain = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
-        .await
-        .unwrap();
-    let with_key = service
-        .schedule_cron(
-            EchoTask(vec![1]),
-            every_second(),
-            options(128).with_idempotency_key(IdempotencyKey::new("distinct-options").unwrap()),
-        )
-        .await
-        .unwrap();
-
-    assert_ne!(plain.id(), with_key.id());
-    assert_eq!(cron_schedules_gauge(&service.render_metrics()), 2);
-
-    plain.cancel().await.unwrap();
-    with_key.cancel().await.unwrap();
-    service.shutdown().await.unwrap();
-}
-
-/// payload 参与 digest：同类型、同表达式、同 options 但内容不同的两次注册必须
+/// payload 参与 digest：同类型、同表达式但内容不同的两次注册必须
 /// 各自独立，否则第二个 payload 会被第一个 payload 的既有 record 悄悄吞掉。
 #[tokio::test(start_paused = true)]
 async fn payload_only_difference_creates_an_independent_schedule() {
@@ -126,11 +98,11 @@ async fn payload_only_difference_creates_an_independent_schedule() {
     service.register_normal::<EchoTask>().unwrap();
 
     let a = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     let b = service
-        .schedule_cron(EchoTask(vec![2]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![2]))
         .await
         .unwrap();
 
@@ -154,11 +126,11 @@ async fn equivalent_expression_spellings_derive_the_same_id() {
     assert_eq!(five_field.normalized(), seven_field.normalized());
 
     let first = service
-        .schedule_cron(EchoTask(vec![1]), five_field, options(128))
+        .schedule_cron(five_field, EchoTask(vec![1]))
         .await
         .unwrap();
     let second = service
-        .schedule_cron(EchoTask(vec![1]), seven_field, options(128))
+        .schedule_cron(seven_field, EchoTask(vec![1]))
         .await
         .unwrap();
 
@@ -177,12 +149,12 @@ async fn duplicate_registration_after_cancel_replaces_the_retained_record() {
     service.register_normal::<EchoTask>().unwrap();
 
     let first = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
     let first_occurrence = wait_occurrence(&first).await;
-    first_occurrence.result().await.unwrap();
+    first_occurrence.outcome().await.unwrap();
 
     assert_eq!(first.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     assert_eq!(
@@ -192,7 +164,7 @@ async fn duplicate_registration_after_cancel_replaces_the_retained_record() {
     );
 
     let second = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(
@@ -220,7 +192,7 @@ async fn duplicate_registration_after_cancel_replaces_the_retained_record() {
     assert_eq!(
         wait_occurrence(&second)
             .await
-            .result()
+            .outcome()
             .await
             .unwrap()
             .as_ref(),
@@ -239,15 +211,15 @@ async fn replaced_schedule_keeps_firing_after_the_retained_records_ttl_expires()
     service.register_normal::<EchoTask>().unwrap();
 
     let first = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(1)).await;
-    wait_occurrence(&first).await.result().await.unwrap();
+    wait_occurrence(&first).await.outcome().await.unwrap();
     assert_eq!(first.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
 
     let second = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(first.id(), second.id());
@@ -263,7 +235,7 @@ async fn replaced_schedule_keeps_firing_after_the_retained_records_ttl_expires()
 
     let occurrence = wait_occurrence(&second).await;
     assert_eq!(
-        occurrence.result().await.unwrap().as_ref(),
+        occurrence.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![1]),
         "the replacement schedule must still be scanned and fired after the old record's cleanup"
     );
@@ -277,14 +249,14 @@ async fn an_old_handle_cannot_cancel_a_recreated_schedule_without_retained_histo
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(first.cancel().await.unwrap(), CronCancelOutcome::Cancelled);
     assert_eq!(cron_schedules_gauge(&service.render_metrics()), 0);
 
     let second = service
-        .schedule_cron(EchoTask(vec![1]), every_second(), options(128))
+        .schedule_cron(every_second(), EchoTask(vec![1]))
         .await
         .unwrap();
     assert_eq!(first.id(), second.id());
@@ -296,7 +268,7 @@ async fn an_old_handle_cannot_cancel_a_recreated_schedule_without_retained_histo
     assert_eq!(
         wait_occurrence(&second)
             .await
-            .result()
+            .outcome()
             .await
             .unwrap()
             .as_ref(),

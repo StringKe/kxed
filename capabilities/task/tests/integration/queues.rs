@@ -1,7 +1,8 @@
-use crate::support::{options, EchoTask};
+use crate::support::EchoTask;
+use kxed_core::testing::PluginHarness;
 use kxed_task::{
-    InstanceTrigger, NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome,
-    TaskRegistrationError, TaskService, TaskSettings, TaskSpec,
+    NormalTask, QueueSettings, TaskCtx, TaskMode, TaskOutcome, TaskPlugin, TaskService,
+    TaskServiceError, TaskSettings, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,7 +20,6 @@ impl TaskSpec for Report {
     type Error = String;
     const KEY: u64 = 41_311;
     const IDENTITY: &'static str = "test.queues.report";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;
@@ -36,30 +36,27 @@ impl NormalTask for Report {
     }
 }
 
+/// `reports` 没有出现在 `queues` 里：声明即存在，并发取 `default_queue_concurrency`。
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
     settings.running_concurrency = 4;
     settings.graph_per_root_in_flight = 4;
-    settings.queues = vec![QueueSettings::new("reports", 1)];
+    settings.default_queue_concurrency = Some(1);
     settings
 }
 
 /// 队列并发用满时同队列的就绪项留在原位，其他队列的 Task 照常使用空闲执行槽。
 #[tokio::test]
-async fn a_saturated_queue_holds_its_tasks_without_blocking_other_queues() {
+async fn a_declared_queue_runs_without_configuration_and_holds_its_bound() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<Report>().unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let mut reports = Vec::new();
     for _ in 0..3 {
-        let submitted = service.submit(Report, InstanceTrigger::Now, options(64));
-        reports.push(submitted.await.unwrap());
+        reports.push(service.submit(Report).await.unwrap());
     }
-    let echo = service
-        .submit(EchoTask(vec![7]), InstanceTrigger::Now, options(64))
-        .await
-        .unwrap();
-    let echoed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, echo.result())
+    let echo = service.submit(EchoTask(vec![7])).await.unwrap();
+    let echoed = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, echo.outcome())
         .await
         .unwrap()
         .unwrap();
@@ -67,7 +64,7 @@ async fn a_saturated_queue_holds_its_tasks_without_blocking_other_queues() {
     assert_eq!(RUNNING.load(Ordering::Acquire), 1);
     RELEASE.add_permits(reports.len());
     for report in &reports {
-        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, report.result());
+        let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, report.outcome());
         assert_eq!(
             outcome.await.unwrap().unwrap().as_ref(),
             &TaskOutcome::Succeeded(())
@@ -77,13 +74,25 @@ async fn a_saturated_queue_holds_its_tasks_without_blocking_other_queues() {
     service.shutdown().await.unwrap();
 }
 
-/// 声明了未配置队列的类型在注册时 fail-closed。
+/// 配置了却没有任何 `#[task]` 声明用到的队列多半是拼错了名字：预检与启动给出同一条带名字的错误。
 #[tokio::test]
-async fn a_declaration_in_an_unconfigured_queue_is_rejected() {
-    let service = TaskService::new(TaskSettings::default()).unwrap();
-    assert_eq!(
-        service.register_normal::<Report>(),
-        Err(TaskRegistrationError::UnknownQueue { key: Report::KEY })
-    );
-    service.shutdown().await.unwrap();
+async fn a_configured_queue_without_a_declaration_fails_closed() {
+    let mut settings = TaskSettings::default();
+    settings.queues = vec![QueueSettings::new("reprots", 1)];
+    let plugin = TaskPlugin::new(settings.clone());
+    let config = kxed_core::ConfigLoader::testing().load().unwrap();
+    let probe = kxed_core::plugin::ProcessLocalProbe::new(config, Vec::new());
+    let checked = kxed_core::plugin::Plugin::check_config(&plugin, &probe)
+        .unwrap_err()
+        .to_string();
+    let booted = PluginHarness::new()
+        .plugin(TaskPlugin::new(settings))
+        .boot()
+        .await
+        .err()
+        .unwrap()
+        .to_string();
+    let expected = TaskServiceError::UndeclaredQueue("reprots".to_owned()).to_string();
+    assert!(checked.contains(&expected), "{checked}");
+    assert!(booted.contains(&expected), "{booted}");
 }

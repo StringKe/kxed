@@ -3,14 +3,14 @@ use crate::support;
 use bytes::Bytes;
 use kxed_task::{
     CronSchedule, CronScheduleError, InstanceTrigger, RemoteExecuteReply, RemoteExecuteRequest,
-    RemoteRejection, ResultReadError, TaskId, TaskOrigin, TaskOutcome, TaskService, TaskSettings,
-    TaskSpec, TaskStatus, TaskSubmitError,
+    RemoteRejection, ResultReadError, Submit, TaskId, TaskOrigin, TaskOutcome, TaskService,
+    TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
 };
-use std::future::Future;
+use std::future::{Future, IntoFuture};
 use std::pin::Pin;
 use std::task::{Context, Waker};
 use std::time::Duration;
-use support::{gate, options, settle, wait_for, EchoTask, GateTask};
+use support::{gate, payload, settle, wait_for, EchoTask, GateTask};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -33,6 +33,14 @@ fn poll_pending<F: Future>(future: Pin<&mut F>) {
         .is_pending());
 }
 
+fn submit<T: TaskSpec>(service: &TaskService, task: T, delay: Option<Duration>) -> Submit<'_, T> {
+    let submit = service.submit(task).max_result(128);
+    match delay {
+        Some(delay) => submit.after(delay),
+        None => submit,
+    }
+}
+
 async fn root_deadline(scheduled: bool) {
     let mut limits = settings();
     limits.ready_items = 1;
@@ -40,19 +48,12 @@ async fn root_deadline(scheduled: bool) {
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<GateTask>().unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let trigger = if scheduled {
-        InstanceTrigger::after(Duration::from_secs(100)).unwrap()
-    } else {
-        InstanceTrigger::Now
-    };
-    let first = service
-        .submit(blocked(97_001), trigger.clone(), options(128))
-        .await
-        .unwrap();
+    let delay = scheduled.then_some(Duration::from_secs(100));
+    let first = submit(&service, blocked(97_001), delay).await.unwrap();
     if !scheduled {
         wait_for(&first, TaskStatus::Running).await;
     }
-    let mut candidate = Box::pin(service.submit(EchoTask(vec![2]), trigger.clone(), options(128)));
+    let mut candidate = submit(&service, EchoTask(vec![2]), delay).into_future();
     poll_pending(candidate.as_mut());
     tokio::time::advance(Duration::from_secs(2)).await;
     first.cancel().await.unwrap();
@@ -61,15 +62,12 @@ async fn root_deadline(scheduled: bool) {
     if let Ok(handle) = result {
         handle.cancel().await.unwrap();
     }
-    let recovery = service
-        .submit(EchoTask(vec![3]), trigger, options(128))
-        .await
-        .unwrap();
+    let recovery = submit(&service, EchoTask(vec![3]), delay).await.unwrap();
     if scheduled {
         recovery.cancel().await.unwrap();
     } else {
         assert_eq!(
-            recovery.result().await.unwrap().as_ref(),
+            recovery.outcome().await.unwrap().as_ref(),
             &TaskOutcome::Succeeded(vec![3])
         );
     }
@@ -98,23 +96,23 @@ async fn a_full_result_retention_rejects_until_retention_expires() {
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
         .await
         .unwrap();
-    first.result().await.unwrap();
-    let rejected = service
-        .submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128))
-        .await;
+    first.outcome().await.unwrap();
+    let rejected = service.submit(EchoTask(vec![2])).max_result(128).await;
     assert!(matches!(rejected, Err(TaskSubmitError::ResultsFull)));
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
-    assert_eq!(first.result().await, Err(ResultReadError::ResultExpired));
+    assert_eq!(first.outcome().await, Err(ResultReadError::ResultExpired));
     let recovery = service
-        .submit(EchoTask(vec![3]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![3]))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        recovery.result().await.unwrap().as_ref(),
+        recovery.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![3])
     );
     service.shutdown().await.unwrap();
@@ -128,11 +126,10 @@ async fn expired_cron_admission_cannot_create_a_schedule_when_a_slot_is_released
     service.register_normal::<EchoTask>().unwrap();
     let schedule = CronSchedule::parse("0 0 0 1 1 * *").unwrap();
     let first = service
-        .schedule_cron(EchoTask(vec![1]), schedule.clone(), options(128))
+        .schedule_cron(schedule.clone(), EchoTask(vec![1]))
         .await
         .unwrap();
-    let mut candidate =
-        Box::pin(service.schedule_cron(EchoTask(vec![2]), schedule.clone(), options(128)));
+    let mut candidate = Box::pin(service.schedule_cron(schedule.clone(), EchoTask(vec![2])));
     poll_pending(candidate.as_mut());
     tokio::time::advance(Duration::from_secs(2)).await;
     first.cancel().await.unwrap();
@@ -142,7 +139,7 @@ async fn expired_cron_admission_cannot_create_a_schedule_when_a_slot_is_released
         handle.cancel().await.unwrap();
     }
     let recovery = service
-        .schedule_cron(EchoTask(vec![2]), schedule, options(128))
+        .schedule_cron(schedule, EchoTask(vec![2]))
         .await
         .unwrap();
     recovery.cancel().await.unwrap();
@@ -164,7 +161,7 @@ fn wire<T: TaskSpec>(task: &T, id: u8) -> Bytes {
         context_deadline_unix_millis: None,
         idempotency_key: None,
         result_limit: 128,
-        payload: Bytes::from(postcard::to_allocvec(task).unwrap()),
+        payload: payload(task),
         affinity: None,
         actor: None,
         attempt_deadline_unix_millis: None,
@@ -219,27 +216,19 @@ async fn expired_idempotency_admission_releases_its_reservation_for_a_fresh_retr
     limits.idempotency_items = 1;
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
-    let keyed =
-        |key| options(128).with_idempotency_key(kxed_task::IdempotencyKey::new(key).unwrap());
-    let first = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, keyed("held"))
-        .await
-        .unwrap();
-    first.result().await.unwrap();
-    let mut candidate =
-        Box::pin(service.submit(EchoTask(vec![2]), InstanceTrigger::Now, keyed("waiting")));
+    let keyed = |task, key: &str| service.submit(task).max_result(128).key(key);
+    let first = keyed(EchoTask(vec![1]), "held").await.unwrap();
+    first.outcome().await.unwrap();
+    let mut candidate = keyed(EchoTask(vec![2]), "waiting").into_future();
     poll_pending(candidate.as_mut());
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
-    assert_eq!(first.result().await, Err(ResultReadError::ResultExpired));
+    assert_eq!(first.outcome().await, Err(ResultReadError::ResultExpired));
     let result = candidate.await;
     let timed_out = matches!(result, Err(TaskSubmitError::AdmissionTimeout));
-    let recovery = service
-        .submit(EchoTask(vec![2]), InstanceTrigger::Now, keyed("waiting"))
-        .await
-        .unwrap();
+    let recovery = keyed(EchoTask(vec![2]), "waiting").await.unwrap();
     assert_eq!(
-        recovery.result().await.unwrap().as_ref(),
+        recovery.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![2])
     );
     service.shutdown().await.unwrap();

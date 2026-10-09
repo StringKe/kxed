@@ -1,7 +1,7 @@
 pub(super) mod timing;
 
 use super::TaskService;
-use crate::codec::encode_bounded;
+use crate::codec::{encode_payload, PayloadError};
 use crate::registry::ErasedRunner;
 use crate::runtime::{admit_encoded_root, EncodedRoot};
 use crate::{InstanceTrigger, TaskHandle, TaskOptions, TaskOrigin, TaskSpec, TaskSubmitError};
@@ -10,7 +10,6 @@ use std::any::TypeId;
 use std::panic::AssertUnwindSafe;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 
 use timing::Timing;
 
@@ -22,10 +21,9 @@ pub(super) struct Prepared {
 }
 
 impl TaskService {
-    /// 按 `trigger` 提交一个 Task 实例；`#[task]` 生成的 `submit` 以 `InstanceTrigger::Now` 调用它。
-    /// # Errors
+    /// `Submit` builder `.await` 时的入口：按 `trigger` 接纳一个 Task 实例。
     /// admission 已关闭、输入超过声明上限、幂等键冲突、排队超时、结果保留区已满或存储失败时返回 [`TaskSubmitError`]。
-    pub async fn submit<T: TaskSpec>(
+    pub(crate) async fn admit<T: TaskSpec>(
         &self,
         task: T,
         trigger: InstanceTrigger,
@@ -135,11 +133,11 @@ impl TaskService {
         };
         let payload_limit = route_limit.min(T::MAX_ENCODED_INPUT_BYTES);
         let payload =
-            std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(task, payload_limit)))
+            std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(task, payload_limit)))
                 .map_err(|_| TaskSubmitError::Serialization)?
                 .map_err(|error| match error {
-                    postcard::Error::SerializeBufferFull => TaskSubmitError::TooLarge,
-                    _ => TaskSubmitError::Serialization,
+                    PayloadError::TooLarge => TaskSubmitError::TooLarge,
+                    PayloadError::Invalid => TaskSubmitError::Serialization,
                 })?;
         Ok(Prepared {
             options,
@@ -147,29 +145,6 @@ impl TaskService {
             timing,
             payload,
         })
-    }
-
-    pub async fn submit_at<T: TaskSpec>(
-        &self,
-        task: T,
-        when: SystemTime,
-        options: TaskOptions,
-    ) -> Result<TaskHandle<T>, TaskSubmitError> {
-        self.submit(task, InstanceTrigger::at(when), options).await
-    }
-
-    pub async fn submit_after<T: TaskSpec>(
-        &self,
-        task: T,
-        delay: Duration,
-        options: TaskOptions,
-    ) -> Result<TaskHandle<T>, TaskSubmitError> {
-        self.check_external_admission()
-            .map_err(|error| self.fail(error))?;
-        self.check_linked_cancellation(&options)
-            .map_err(|error| self.fail(error))?;
-        let trigger = InstanceTrigger::after(delay).map_err(|error| self.fail(error.into()))?;
-        self.submit(task, trigger, options).await
     }
 
     pub(super) fn check_external_admission(&self) -> Result<(), TaskSubmitError> {

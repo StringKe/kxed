@@ -165,8 +165,8 @@ impl TaskService {
     /// `KIND_TASK_CRON_ADMIT` 的接收端：按本地注册表 fail-closed 校验声明，
     /// 再按内容派生 id 与来帧代次落库。重复宣告因此不会消耗第二个 schedule slot。
     pub async fn accept_cron_admit(&self, wire: Bytes) -> Result<Bytes, TaskSubmitError> {
-        let request: CronAdmitRequest = crate::codec::decode_optional_tail(&wire)
-            .map_err(|_| TaskSubmitError::Serialization)?;
+        let request: CronAdmitRequest =
+            crate::codec::decode_bounded(&wire).map_err(|_| TaskSubmitError::Serialization)?;
         let reply = self.admit_cron_template(request).await;
         crate::codec::encode_bounded(&reply, MAX_REMOTE_ENCODED_BYTES)
             .map_err(|_| TaskSubmitError::Serialization)

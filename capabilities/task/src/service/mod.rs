@@ -209,7 +209,8 @@ impl TaskService {
         let _ = self.inner.store_scope.set(scope);
     }
 
-    pub(super) fn fail(&self, error: TaskSubmitError) -> TaskSubmitError {
+    /// 记一次拒绝再原样返回；`Submit` 在 `.await` 前就失败（键或 trigger 非法）时也经它计数。
+    pub(crate) fn fail(&self, error: TaskSubmitError) -> TaskSubmitError {
         self.inner.runtime.metrics.record_reject(&error);
         error
     }
@@ -218,10 +219,15 @@ impl TaskService {
         if T::DEAD_LETTER && !self.inner.durable_storage {
             return Err(TaskRegistrationError::DeadLetterRequiresDurable { key: T::KEY });
         }
-        if T::QUEUE != crate::DEFAULT_TASK_QUEUE && self.inner.settings.queue(T::QUEUE).is_none() {
-            return Err(TaskRegistrationError::UnknownQueue { key: T::KEY });
+        self.inner.registry.register_normal::<T>()?;
+        if T::QUEUE != crate::DEFAULT_TASK_QUEUE {
+            let concurrency = self.inner.settings.queue_concurrency(T::QUEUE);
+            self.inner
+                .runtime
+                .queue_slots
+                .declare(T::QUEUE, concurrency);
         }
-        self.inner.registry.register_normal::<T>()
+        Ok(())
     }
 
     pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegistrationError> {
@@ -284,6 +290,9 @@ pub enum TaskServiceError {
     RuntimeUnavailable,
     #[error("{0}")]
     Storage(#[source] crate::storage::TaskStoreError),
+    /// 配置了却没有任何 `#[task(queue = ..)]` 用到的队列，多半是拼错了名字。
+    #[error("tasks.queues configures queue `{0}`, but no #[task(queue = \"{0}\")] declares it; fix the name or remove the entry")]
+    UndeclaredQueue(String),
 }
 
 impl From<TaskSettingsError> for TaskServiceError {

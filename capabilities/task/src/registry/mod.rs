@@ -1,3 +1,4 @@
+use crate::codec::PayloadError;
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{
@@ -5,6 +6,7 @@ use crate::{
     MIN_ENCODED_RESULT_BYTES,
 };
 use bytes::Bytes;
+use kxed_core::FailureClass;
 use std::any::TypeId;
 use std::collections::HashMap;
 use std::marker::PhantomData;
@@ -46,13 +48,13 @@ pub(crate) trait ErasedRunner: Send + Sync {
         None
     }
 
-    /// 远端执行回来的业务错误也由 coordinator 本地同键的声明判定，wire 不带这一位。
-    fn business_retryable(&self, _error: &[u8]) -> bool {
-        true
+    /// 远端执行回来的业务错误也由 coordinator 本地同键的声明分类，wire 不带分类。
+    fn business_class(&self, _error: &[u8]) -> FailureClass {
+        FailureClass::Indeterminate
     }
 
-    fn restore_reducer(&self, _state: &[u8]) -> Result<Box<dyn ErasedReducer>, postcard::Error> {
-        Err(postcard::Error::DeserializeBadEnum)
+    fn restore_reducer(&self, _state: &[u8]) -> Result<Box<dyn ErasedReducer>, PayloadError> {
+        Err(PayloadError::Invalid)
     }
 
     fn execute_normal(
@@ -76,7 +78,7 @@ pub(crate) trait ErasedRunner: Send + Sync {
 }
 
 pub(crate) trait ErasedReducer: Send {
-    fn snapshot(&self, limit: usize) -> Result<Bytes, postcard::Error>;
+    fn snapshot(&self, limit: usize) -> Result<Bytes, PayloadError>;
 
     fn execute(
         self: Box<Self>,

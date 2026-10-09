@@ -1,11 +1,13 @@
 use crate::support;
 
 use kxed_task::{
-    InstanceTrigger, ResultReadError, TaskControlError, TaskFailure, TaskOutcome, TaskService,
-    TaskSettings, TaskStatus, TaskSubmitError,
+    ResultReadError, TaskControlError, TaskFailure, TaskOutcome, TaskService, TaskSettings,
+    TaskStatus, TaskSubmitError,
 };
 use std::time::Duration;
-use support::{gate, options, settle, wait_for, EchoTask, GateTask};
+use support::{gate, payload, settle, wait_for, EchoTask, GateTask};
+
+const LATER: Duration = Duration::from_secs(100);
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -51,17 +53,14 @@ async fn ready_item_and_byte_capacity_are_independent_and_held_while_running() {
     let item_service = TaskService::new(item_limits).unwrap();
     item_service.register_normal::<GateTask>().unwrap();
     let first = item_service
-        .submit(blocked(10, 0), InstanceTrigger::Now, options(128))
+        .submit(blocked(10, 0))
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&first, TaskStatus::Running).await;
     let waiting = tokio::spawn({
         let service = item_service.clone();
-        async move {
-            service
-                .submit(blocked(11, 0), InstanceTrigger::Now, options(128))
-                .await
-        }
+        async move { service.submit(blocked(11, 0)).max_result(128).await }
     });
     settle().await;
     tokio::time::advance(Duration::from_secs(2)).await;
@@ -72,24 +71,21 @@ async fn ready_item_and_byte_capacity_are_independent_and_held_while_running() {
     first.cancel().await.unwrap();
     item_service.shutdown().await.unwrap();
 
-    let payload_bytes = postcard::to_allocvec(&blocked(20, 28)).unwrap().len();
+    let payload_bytes = payload(&blocked(20, 28)).len();
     let mut byte_limits = settings();
     byte_limits.ready_items = 2;
     byte_limits.ready_bytes = payload_bytes;
     let byte_service = TaskService::new(byte_limits).unwrap();
     byte_service.register_normal::<GateTask>().unwrap();
     let first = byte_service
-        .submit(blocked(20, 28), InstanceTrigger::Now, options(128))
+        .submit(blocked(20, 28))
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&first, TaskStatus::Running).await;
     let waiting = tokio::spawn({
         let service = byte_service.clone();
-        async move {
-            service
-                .submit(blocked(21, 28), InstanceTrigger::Now, options(128))
-                .await
-        }
+        async move { service.submit(blocked(21, 28)).max_result(128).await }
     });
     settle().await;
     tokio::time::advance(Duration::from_secs(2)).await;
@@ -108,22 +104,18 @@ async fn scheduled_item_and_byte_capacity_are_independent() {
     let item_service = TaskService::new(item_limits).unwrap();
     item_service.register_normal::<GateTask>().unwrap();
     let first = item_service
-        .submit(
-            blocked(30, 0),
-            InstanceTrigger::after(Duration::from_secs(100)).unwrap(),
-            options(128),
-        )
+        .submit(blocked(30, 0))
+        .after(LATER)
+        .max_result(128)
         .await
         .unwrap();
     let waiting = tokio::spawn({
         let service = item_service.clone();
         async move {
             service
-                .submit(
-                    blocked(31, 0),
-                    InstanceTrigger::after(Duration::from_secs(100)).unwrap(),
-                    options(128),
-                )
+                .submit(blocked(31, 0))
+                .after(LATER)
+                .max_result(128)
                 .await
         }
     });
@@ -136,29 +128,25 @@ async fn scheduled_item_and_byte_capacity_are_independent() {
     first.cancel().await.unwrap();
     item_service.shutdown().await.unwrap();
 
-    let payload_bytes = postcard::to_allocvec(&blocked(32, 28)).unwrap().len();
+    let payload_bytes = payload(&blocked(32, 28)).len();
     let mut byte_limits = settings();
     byte_limits.scheduled_items = 2;
     byte_limits.scheduled_bytes = payload_bytes;
     let byte_service = TaskService::new(byte_limits).unwrap();
     byte_service.register_normal::<GateTask>().unwrap();
     let first = byte_service
-        .submit(
-            blocked(32, 28),
-            InstanceTrigger::after(Duration::from_secs(100)).unwrap(),
-            options(128),
-        )
+        .submit(blocked(32, 28))
+        .after(LATER)
+        .max_result(128)
         .await
         .unwrap();
     let waiting = tokio::spawn({
         let service = byte_service.clone();
         async move {
             service
-                .submit(
-                    blocked(33, 28),
-                    InstanceTrigger::after(Duration::from_secs(100)).unwrap(),
-                    options(128),
-                )
+                .submit(blocked(33, 28))
+                .after(LATER)
+                .max_result(128)
                 .await
         }
     });
@@ -180,17 +168,14 @@ async fn result_items_are_never_evicted_before_ttl() {
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
         .await
         .unwrap();
-    let first_outcome = first.result().await.unwrap();
+    let first_outcome = first.outcome().await.unwrap();
     let waiting = tokio::spawn({
         let service = service.clone();
-        async move {
-            service
-                .submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128))
-                .await
-        }
+        async move { service.submit(EchoTask(vec![2])).max_result(128).await }
     });
     settle().await;
     tokio::time::advance(Duration::from_secs(2)).await;
@@ -199,18 +184,19 @@ async fn result_items_are_never_evicted_before_ttl() {
         Err(TaskSubmitError::ResultsFull)
     ));
     assert_eq!(
-        first.result().await.unwrap().as_ref(),
+        first.outcome().await.unwrap().as_ref(),
         first_outcome.as_ref()
     );
     tokio::time::advance(Duration::from_secs(3)).await;
     settle().await;
-    assert_eq!(first.result().await, Err(ResultReadError::ResultExpired));
+    assert_eq!(first.outcome().await, Err(ResultReadError::ResultExpired));
     let second = service
-        .submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![2]))
+        .max_result(128)
         .await
         .unwrap();
     assert_eq!(
-        second.result().await.unwrap().as_ref(),
+        second.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(vec![2])
     );
     service.shutdown().await.unwrap();
@@ -224,15 +210,17 @@ async fn result_bytes_shrink_to_complete_wire_but_running_reservation_stays_maxi
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let first = service
-        .submit(EchoTask(vec![1]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![1]))
+        .max_result(128)
         .await
         .unwrap();
-    first.result().await.unwrap();
+    first.outcome().await.unwrap();
     let second = service
-        .submit(EchoTask(vec![2]), InstanceTrigger::Now, options(128))
+        .submit(EchoTask(vec![2]))
+        .max_result(128)
         .await
         .unwrap();
-    second.result().await.unwrap();
+    second.outcome().await.unwrap();
     service.shutdown().await.unwrap();
 
     let mut limits = settings();
@@ -241,17 +229,14 @@ async fn result_bytes_shrink_to_complete_wire_but_running_reservation_stays_maxi
     let service = TaskService::new(limits).unwrap();
     service.register_normal::<GateTask>().unwrap();
     let running = service
-        .submit(blocked(40, 0), InstanceTrigger::Now, options(128))
+        .submit(blocked(40, 0))
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&running, TaskStatus::Running).await;
     let waiting = tokio::spawn({
         let service = service.clone();
-        async move {
-            service
-                .submit(blocked(41, 0), InstanceTrigger::Now, options(128))
-                .await
-        }
+        async move { service.submit(blocked(41, 0)).max_result(128).await }
     });
     settle().await;
     tokio::time::advance(Duration::from_secs(2)).await;
@@ -268,11 +253,12 @@ async fn oversized_result_is_a_failed_typed_outcome() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<EchoTask>().unwrap();
     let handle = service
-        .submit(EchoTask(vec![7; 100]), InstanceTrigger::Now, options(64))
+        .submit(EchoTask(vec![7; 100]))
+        .max_result(64)
         .await
         .unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::ResultTooLarge { limit: 64 })
     );
     assert_eq!(handle.status().await.unwrap(), TaskStatus::Failed);
@@ -285,15 +271,14 @@ async fn drain_cancels_future_schedules_and_finishes_accepted_ready_work() {
     service.register_normal::<EchoTask>().unwrap();
     service.register_normal::<GateTask>().unwrap();
     let scheduled = service
-        .submit(
-            EchoTask(vec![1]),
-            InstanceTrigger::after(Duration::from_secs(100)).unwrap(),
-            options(128),
-        )
+        .submit(EchoTask(vec![1]))
+        .after(LATER)
+        .max_result(128)
         .await
         .unwrap();
     let running = service
-        .submit(blocked(50, 0), InstanceTrigger::Now, options(128))
+        .submit(blocked(50, 0))
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&running, TaskStatus::Running).await;
@@ -303,19 +288,17 @@ async fn drain_cancels_future_schedules_and_finishes_accepted_ready_work() {
     });
     settle().await;
     assert!(matches!(
-        service
-            .submit(EchoTask(vec![]), InstanceTrigger::Now, options(128))
-            .await,
+        service.submit(EchoTask(vec![])).max_result(128).await,
         Err(TaskSubmitError::Closed)
     ));
     assert_eq!(
-        scheduled.result().await.unwrap().as_ref(),
+        scheduled.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled
     );
     gate(50).open();
     assert_eq!(draining.await.unwrap(), Ok(()));
     assert_eq!(
-        running.result().await.unwrap().as_ref(),
+        running.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(0)
     );
     service.shutdown().await.unwrap();
@@ -326,7 +309,8 @@ async fn drain_timeout_and_shutdown_are_bounded() {
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<GateTask>().unwrap();
     let running = service
-        .submit(blocked(60, 0), InstanceTrigger::Now, options(128))
+        .submit(blocked(60, 0))
+        .max_result(128)
         .await
         .unwrap();
     wait_for(&running, TaskStatus::Running).await;
@@ -338,5 +322,5 @@ async fn drain_timeout_and_shutdown_are_bounded() {
     tokio::time::advance(Duration::from_secs(2)).await;
     assert_eq!(draining.await.unwrap(), Err(TaskControlError::Timeout));
     service.shutdown().await.unwrap();
-    assert_eq!(running.result().await, Err(ResultReadError::ResultExpired));
+    assert_eq!(running.outcome().await, Err(ResultReadError::ResultExpired));
 }

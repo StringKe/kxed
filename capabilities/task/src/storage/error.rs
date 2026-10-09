@@ -37,18 +37,9 @@ pub enum TaskStoreError {
 }
 
 impl TaskStoreError {
-    /// 确定没有写入、稍后重试可能成功的错误。
-    pub fn is_retryable(&self) -> bool {
-        matches!(self, Self::Unavailable | Self::Overloaded)
-    }
-
-    /// 写入可能已经提交：调用方要按 id 查询，而不是当作失败重做。
-    pub fn may_have_committed(&self) -> bool {
-        matches!(self, Self::CommitUnknown(_) | Self::CronCommitUnknown(_))
-    }
-
-    /// 后台循环按退避重试、不归到单条记录的结果：可重试错误加上 Task 写入的确认丢失。
+    /// 后台循环按退避重试、不归到单条记录的结果：确定没写入的错误加上 Task 写入的确认丢失。
     pub(crate) fn is_transient(&self) -> bool {
-        self.is_retryable() || matches!(self, Self::CommitUnknown(_))
+        use kxed_core::{CallFailure, FailureClass};
+        self.class() == FailureClass::NotExecuted || matches!(self, Self::CommitUnknown(_))
     }
 }

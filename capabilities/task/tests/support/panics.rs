@@ -1,7 +1,6 @@
 use kxed_task::{
-    ChildKey, ChildOutcomeOf, IdempotencyKey, InstanceTrigger, MapCtx, MapReduceTask, MapReport,
-    MapTask, NormalTask, ReduceCtx, RetryPolicy, RetryableFailure, TaskCtx, TaskFailure, TaskMode,
-    TaskOptions, TaskOutcome, TaskService, TaskSpec,
+    ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx,
+    RetryPolicy, Submit, TaskCtx, TaskFailure, TaskMode, TaskOutcome, TaskService, TaskSpec,
 };
 use serde::{Deserialize, Serialize};
 use std::future::Future;
@@ -17,7 +16,6 @@ impl TaskSpec for Child {
     type Error = String;
     const KEY: u64 = 44_321;
     const IDENTITY: &'static str = "test.observed-child";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 128;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;
@@ -51,7 +49,6 @@ impl TaskSpec for Graph {
     type Error = String;
     const KEY: u64 = 44_322;
     const IDENTITY: &'static str = "test.observed-graph";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 128;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;
@@ -113,7 +110,6 @@ impl TaskSpec for MapOnly {
     type Error = String;
     const KEY: u64 = 44_323;
     const IDENTITY: &'static str = "test.observed-map";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 128;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;
@@ -129,42 +125,30 @@ impl MapTask for MapOnly {
     }
 }
 
-fn options(key: &str) -> TaskOptions {
-    TaskOptions::default()
-        .with_max_result(512)
-        .with_retry(
-            RetryPolicy::fixed(3, Duration::from_millis(1))
-                .with_retryable_failures(&[RetryableFailure::Panic]),
-        )
-        .with_idempotency_key(IdempotencyKey::new(key).unwrap())
+/// panic 属于结果未知，只有 idempotent 档才重试；图 root 不重试，child 继承 root 的策略。
+fn retried<'a, T: TaskSpec>(submit: Submit<'a, T>, key: &str) -> Submit<'a, T> {
+    submit
+        .max_result(512)
+        .retry(RetryPolicy::fixed(3, Duration::from_millis(1)).idempotent())
+        .key(key)
 }
 
 pub async fn verify(service: &TaskService) {
     service.register_normal::<Child>().unwrap();
     service.register_map::<MapOnly>().unwrap();
     service.register_map_reduce::<Graph>().unwrap();
-    let normal = service
-        .submit(
-            Child { failures: 2 },
-            InstanceTrigger::Now,
-            options("normal"),
-        )
+    let normal = retried(service.submit(Child { failures: 2 }), "normal")
         .await
         .unwrap();
     assert_eq!(
-        normal.result().await.unwrap().as_ref(),
+        normal.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(1)
     );
-    let child = service
-        .submit(
-            Graph(PanicAt::Child),
-            InstanceTrigger::Now,
-            options("child"),
-        )
+    let child = retried(service.submit(Graph(PanicAt::Child)), "child")
         .await
         .unwrap();
     assert_eq!(
-        child.result().await.unwrap().as_ref(),
+        child.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(1)
     );
     for (index, stage) in [
@@ -176,37 +160,24 @@ pub async fn verify(service: &TaskService) {
     .into_iter()
     .enumerate()
     {
-        let graph = service
-            .submit(
-                Graph(stage),
-                InstanceTrigger::Now,
-                options(&format!("stage-{index}")),
-            )
+        let graph = retried(service.submit(Graph(stage)), &format!("stage-{index}"))
             .await
             .unwrap();
         assert_eq!(
-            graph.result().await.unwrap().as_ref(),
+            graph.outcome().await.unwrap().as_ref(),
             &TaskOutcome::Failed(TaskFailure::Panic)
         );
     }
-    let map = service
-        .submit(MapOnly, InstanceTrigger::Now, options("map-only"))
-        .await
-        .unwrap();
+    let map = retried(service.submit(MapOnly), "map-only").await.unwrap();
     assert_eq!(
-        map.result().await.unwrap().as_ref(),
+        map.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Failed(TaskFailure::Panic)
     );
-    let healthy = service
-        .submit(
-            Graph(PanicAt::None),
-            InstanceTrigger::Now,
-            options("healthy"),
-        )
+    let healthy = retried(service.submit(Graph(PanicAt::None)), "healthy")
         .await
         .unwrap();
     assert_eq!(
-        healthy.result().await.unwrap().as_ref(),
+        healthy.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(1)
     );
     let metrics = service.render_metrics();

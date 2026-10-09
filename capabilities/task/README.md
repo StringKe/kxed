@@ -16,48 +16,56 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 声明与提交
 
-用 `#[task(...)]` 声明。全部参数都可省略：`error` 缺省是 `AppErr`，`max_input` 与 `max_result` 缺省各 16 KiB。wire 上按 identity（缺省 `<crate 名>::类型名`）派生的 64 位键区分声明，宏不接受 `kind`；改名时用 `aliases` 让新声明认领旧 identity 的未结束记录。参数表见 [GUIDE 第 4 节](../../docs/GUIDE.md#4-后台任务)。
+在 handler 的 trait impl 上写 `#[task]` 声明，输出与错误类型取自 `run` 的签名。全部参数都可省略：`max_input` 与 `max_result` 缺省取协议上限 `MAX_TASK_INPUT_BYTES` 与 `MAX_TASK_RESULT_BYTES`，只用来收紧。wire 上按跨进程名字 `name`（缺省取类型名）派生的 64 位键区分声明；改名时用 `aliases` 让新声明认领旧名字的未结束记录。参数表见[后台任务教程](../../docs/guide/04-tasks.md)。
 
 ```rust
-use kxed_core::AppCtx;
-use kxed_task::{AppCtxTasks, NormalTask, TaskCtx, TaskOptions, TaskOutcome};
+use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_task::{AppCtxTasks, NormalTask, TaskCtx};
+use serde::{Deserialize, Serialize};
+use std::time::Duration;
 
-#[kxed_task::task(output = u64, error = String, max_input = 4096, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Sum {
     values: Vec<u64>,
 }
 
+#[kxed_task::task]
 impl NormalTask for Sum {
-    async fn run(self, _ctx: &TaskCtx) -> Result<u64, String> {
+    async fn run(self, _ctx: &TaskCtx) -> Result<u64, AppErr> {
         self.values.into_iter().try_fold(0_u64, |total, value| {
-            total.checked_add(value).ok_or_else(|| "sum overflow".to_owned())
+            total.checked_add(value).ok_or_else(|| AppErr::new(StatusCode::BAD_REQUEST, "sum overflow"))
         })
     }
 }
 
-async fn sum(ctx: &AppCtx) -> Result<u64, Box<dyn std::error::Error>> {
-    let handle = ctx.submit(Sum { values: vec![1, 2, 3] }, TaskOptions::default()).await?;
-    match handle.result().await?.as_ref() {
-        TaskOutcome::Succeeded(total) => Ok(*total),
-        outcome => Err(format!("sum failed: {outcome:?}").into()),
-    }
+async fn sum(ctx: &AppCtx) -> Result<u64, AppErr> {
+    let total = ctx.submit(Sum { values: vec![1, 2, 3] }).await?.output().await?;
+    ctx.submit(Sum { values: vec![total] })
+        .after(Duration::from_secs(5))
+        .key(format!("sum-{total}"))
+        .await?;
+    Ok(total)
 }
 # fn main() {}
 ```
 
-提交从 `AppCtx` 发起，`AppCtxTasks` 提供四个入口：`submit` 立即入队，`submit_at` 在绝对时刻触发，`submit_after` 在相对延迟后触发，`schedule_cron` 注册 schedule，SQL 存储下另有 `submit_in`。它们分别对应 `InstanceTrigger::Now`、`At`、`After` 与 `CronSchedule`。`AppState` 里没有 `TaskService` 或 service 已停机时返回 `TaskSubmitError::Closed`（Cron 为 `CronScheduleError::Closed`）。持有 `TaskService` 的独立 assembly 直接调用 `TaskService::submit(task, trigger, options)`。
+提交从任何带 `AppCtx` 的上下文发起：`ctx.submit(task)` 返回 builder `Submit`，`.await` 时才接纳。缺省立即入队，`.at(time)` 在绝对时刻触发，`.after(delay)` 在相对延迟后触发；`.key`、`.retry`、`.timeout`、`.deadline`、`.priority`、`.affinity`、`.cancellation` 与 `.max_result` 都可省略，省略时取 `#[task]` 声明。SQL 存储下 `.within(&txn)` 把接纳写进调用方事务，见[事务内提交](#事务内提交)。`AppState` 里没有 `TaskService` 或 service 已停机时返回 `TaskSubmitError::Closed`（Cron 为 `CronScheduleError::Closed`）。
+
+`handle.output().await?` 等到终态并取出 `T::Output`，其余结局进 `TaskOutputError`，`?` 转成 `AppErr`：handler 自己返回的错误（含 Map、Reduce 阶段与重试用尽）原样转换，`Cancelled` 为 409 `task_cancelled`，`DeadlineExceeded` 为 504 `task_deadline_exceeded`，`Lost` 为 502 `task_lost`，框架失败与结果读取错误沿用各自的分类。需要区分每一种结局时用 `handle.outcome()` 拿完整的 `TaskOutcome`。按字符串 id 回查用 `ctx.lookup_task::<T>(&id)`，id 不合法为 400 `task_invalid_id`。`TaskStatus` 的 serde 与 `Display` 都是 snake_case（如 `waiting_children`），可以直接写进响应。
+
+运行期登记 Cron 用 `ctx.schedule_cron("0 */5 * * * *", task)`，按名字对账用 `ctx.declare_cron(name, schedule, task)`；计划参数接受表达式字符串或 `CronSchedule`，要设 misfire 或 overlap 策略时才传 `CronSchedule`。Cron occurrence 的优先级与重试取声明值。
 
 `TaskMode` 有三种：`Normal` 单次执行，`Map` 扇出子任务，`MapReduce` 在子任务全部落定后再跑 reduce。handler 直接写成 `async fn`：`NormalTask::run(self, ..)`、`MapTask::map(self, ..)`、`MapReduceTask::map(&mut self, ..)` 与 `MapReduceTask::reduce(self, ..)`，trait 要求返回的 future 是 `Send`。MapReduce 的 `map` 改过的字段随 mapper 完成态持久化，`reduce` 从这个值开始。Map 与 MapReduce 的子任务归属、准入与结果回收由 `graph` 模块处理，不由业务维护。
 
-`TaskCtx::app()` 读取实际执行进程的 typed state 和 config。三种上下文 `TaskCtx`、`MapCtx` 与 `ReduceCtx` 都按引用传给 handler，Map 与 Reduce 同样用 `ctx.app()` 访问这个入口。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或授权 identity。`TaskCtx::actor()` 是随任务传递的审计操作者：提交方的 `current_actor()`，没有作用域时为 `system`，Cron occurrence 为 `cron`；handler、mapper 与 reducer 在该操作者的作用域内运行，本机、远端和持久领取后一致。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
+三种上下文 `TaskCtx`、`MapCtx` 与 `ReduceCtx` 都按引用传给 handler，和 HTTP handler 同一写法读实际执行进程的依赖与配置：`ctx.state::<T>()`、`ctx.require_state::<T>()?`、`ctx.config::<C>()?`，`ctx.app()` 取 `&AppCtx` 传给业务辅助函数。这些方法来自 `kxed_core::AppCtxAccess`，facade prelude 已匿名引入，只依赖本 crate 时写 `use kxed_core::AppCtxAccess as _;`。`TaskCtx::delivery_key()` 对同一条记录的每次 attempt 都相同：提交带了键就是它，否则由 TaskId 派生，handler 用它给邮件、支付等外部副作用去重。`TaskPlugin` 注入所在 App 的状态，远端执行注入接收进程的状态，不传输 service 实例，也不继承 HTTP request 或授权 identity。`TaskCtx::actor()` 是随任务传递的审计操作者：提交方的 `current_actor()`，没有作用域时为 `system`，Cron occurrence 为 `cron`；handler、mapper 与 reducer 在该操作者的作用域内运行，本机、远端和持久领取后一致。独立 assembly 可用 `TaskService::with_app_state(settings, state)` 注入业务依赖。
 
 ## 生命周期与可观测状态
 
-`TaskStatus` 是 11 个状态：`Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`。进程内队列的 scheduler 异常退出时，本机将未完成任务结算为 `Lost`；coordinator 进程消失后，其他进程返回 `OwnerUnavailable` 或 `NotFound`。持久模式以数据库终态为准，未提交终态的任务在租约到期后可被其他进程恢复。
+`TaskStatus` 是 12 个状态：`Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`、`Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost` 与死信 `Dead`。进程内队列的 scheduler 异常退出时，本机将未完成任务结算为 `Lost`；coordinator 进程消失后，其他进程返回 `OwnerUnavailable` 或 `NotFound`。持久模式以数据库终态为准，未提交终态的任务在租约到期后可被其他进程恢复。
 
 `TaskPlugin` 在 drain 阶段等待已接纳任务，并在窗口耗尽时取消和等待自有 handler 退出；等待窗口为其后的 plugin 留出四分之一总窗口（至少 1s，且不超过剩余预算的一半），划分见 [STORAGE.md](STORAGE.md)。到期时刻或下一次重试晚于 drain 窗口的任务不在等待之列：内存任务结算为 `Cancelled`，持久任务交还租约。窗口耗尽时写一条 warn 日志，列出仍在途的工作构成。该阶段是 completion barrier，把 Task 清理放在全部 plugin 的 shutdown 之前。零预算退出仍执行清理，超时与 owner 故障通过 lifecycle error 返回；远端 handler 未能在 join 窗口内析构时报告超时，不把 abort 信号视为完成。
 
-`TaskOptions` 控制单次提交：`with_deadline` 绝对截止、`with_timeout` 总执行时限、`with_retry` 重试策略、`with_idempotency_key` 幂等键、`with_affinity` 放置亲和、`with_cancellation` 取消令牌。`TaskOptions::default()` 的结果上限跟随声明的 `max_result`，`with_max_result(bytes)` 只用于把这次提交的上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，`validate` 与提交时超出即 `TaskOptionsError`（`with_deadline`、`with_timeout`、`with_max_result` 与 `RetryPolicy` 的 `fixed`、`exponential`、`with_attempt_timeout`、`with_retryable_failures` 都不在构造时报错）：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键至多 256 字节、结果编码至少 64 字节。
+`Submit` 的链式方法控制单次提交：`.deadline` 绝对截止、`.timeout` 总执行时限（两者二选一）、`.retry` 重试策略、`.key` 幂等键、`.affinity` 放置亲和、`.cancellation` 取消令牌。结果上限跟随声明的 `max_result`，`.max_result(bytes)` 只用于把这次提交的上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，构造时不报错，`.await` 时超出即 `TaskSubmitError::InvalidOptions(TaskOptionsError)`：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键 1 到 256 字节（code `task_invalid_idempotency_key`）、结果编码至少 64 字节。
 
 `kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{stage="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 stage、mode、kind、TaskId 和声明 identity 的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
 
@@ -71,7 +79,7 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 容量满在 Task、Resident 与 dispatch 上用不同的名字，含义都是「确定没有执行，稍后重试可能成功」。名字的差别只表示是否先等待：
 
-| 错误 | 触发条件 | 等待 | HTTP code | 指标 | `CallFailure::is_retryable` |
+| 错误 | 触发条件 | 等待 | HTTP code | 指标 | `class() == NotExecuted` |
 | --- | --- | --- | --- | --- | --- |
 | `TaskSubmitError::AdmissionTimeout`（Cron 注册与 Map emit 同名） | ready 或 scheduled 队列满 | 等到 `admission_timeout` | 503 `task_admission_timeout` | `kxed_task_reject_total{reason="timeout"}` | true |
 | `TaskSubmitError::ResultsFull` | 结果保留区满 | 不等 | 503 `task_results_full` | `kxed_task_reject_total{reason="results_full"}` | true |
@@ -82,30 +90,28 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 ## 重试与错误分类
 
-一次 attempt 失败后按下表归类，`RetryPolicy` 只重试选入的类别：
+一次 attempt 失败后先归到 `FailureClass`，再按 `class.can_retry(policy.is_idempotent())` 决定是否重试：
 
-| `RetryableFailure` | 含义 | handler 是否可能已运行 | 用尽或未选入时的结局 |
-| --- | --- | --- | --- |
-| `NotExecuted` | 亲和目标拒绝（容量、声明、runner 不符）、停机或请求未送达 | 否 | `TaskFailure::NotExecuted { attempt }` |
-| `Indeterminate` | 请求已交出但结果未知：传输超时、应答解不开、接收端中止或停机打断 | 是 | `TaskFailure::Indeterminate { attempt }` |
-| `AttemptTimeout` | 本机 attempt 期限到期 | 是 | `TaskFailure::AttemptTimeout { attempt }` |
-| `Business` | handler 返回 `Err(E)` | 是 | `should_retry` 为 false（默认含 `Settled` 分类）时首次即永久：`Business(E)`；重试用尽：`RetryExhausted { attempts, last }` |
-| `Panic` | handler panic | 是 | `TaskFailure::Panic` |
-| `Codec` | 输入或结果编解码失败 | 是 | `TaskFailure::Codec` |
+| attempt 结果 | 分类 | 用尽或不重试时的结局 |
+| --- | --- | --- |
+| 亲和目标拒绝（容量、声明、runner 不符）、停机或请求未送达 | `NotExecuted` | `TaskFailure::NotExecuted { attempt }` |
+| 远端结果未知（传输超时、应答解不开、接收端中止或停机打断） | `Indeterminate` | `TaskFailure::Indeterminate { attempt }` |
+| 本机 attempt 期限到期 | `Indeterminate` | `TaskFailure::AttemptTimeout { attempt }` |
+| handler panic | `Indeterminate` | `TaskFailure::Panic` |
+| 输入或结果编解码失败 | `Settled` | `TaskFailure::Codec` |
+| handler 返回 `Err(E)` | `E` 的 `CallFailure::class()`；没有实现 `CallFailure` 时为 `Indeterminate` | `Settled` 首次即永久：`Business(E)`；重试用尽：`RetryExhausted { attempts, last }` |
 
-`RetryPolicy::fixed(max_attempts, backoff)` 默认只重试 `NotExecuted`，可能已经产生副作用的类别必须经 `with_retryable_failures` 显式选入；只有选入这些类别且 `max_attempts > 1` 时才要求幂等键，否则 `validate` 返回 `RetryRequiresIdempotency`。持久任务在目标停机或不可达时先交还记录给其他进程，同一 attempt 连续交还 8 次后再按上表收尾。
-
-`NormalTask::should_retry(&error)` 的默认实现与 durable Event 订阅同一口径：错误类型实现了 `CallFailure` 时，`Settled`（4xx、`#[derive(CallFailure)]` 的 `Settled` 变体）不重试，`NotExecuted`、`Indeterminate` 与没有记录分类的 `AppErr` 5xx 重试；没有实现 `CallFailure` 的错误类型一律可重试。返回 false 的业务错误是确定性的永久失败，即使选入了 `Business` 也不再重试，结局是 `Business(E)` 而不是 `RetryExhausted`。远端执行回来的业务错误由协调者用本地同 kind 的声明判定。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误，调用方不必分别匹配。`TaskFailure::Unreadable` 表示存储里的记录无法被当前版本解释，见 [STORAGE.md](STORAGE.md)。
+重试策略只有两档。`RetryPolicy::fixed(max_attempts, backoff)` 与 `exponential` 只重试 `NotExecuted`；再加 `.idempotent()`（`#[task(retry = "at_least_once")]` 即 `RetryPolicy::at_least_once()`）后结果未知的 `Indeterminate` 也重试，handler 可能因此对同一条记录运行多次，外部副作用用 `TaskCtx::delivery_key()` 去重。提交不要求幂等键。持久任务在目标停机或不可达时先交还记录给其他进程，同一 attempt 连续交还 8 次后再按上表收尾。远端执行回来的业务错误由协调者用本地同名声明判定。`TaskFailure::business_error()` 对 `Business`、`RetryExhausted`、`Map` 与 `Reduce` 都返回 handler 的业务错误，调用方不必分别匹配。`TaskFailure::Unreadable` 表示存储里的记录无法被当前版本解释，见 [STORAGE.md](STORAGE.md)。
 
 重试等待在 backoff 之上叠加最多 25% 的延后抖动，熵源是 TaskId 与尝试序号（子任务用其派生的 TaskId）：同一批同时失败的任务不会在同一时刻重试，同一任务的节奏可复现，抖动只延后不提前，等待仍受 root deadline 约束。`RetryPolicy::exponential(max_attempts, initial)` 的第 n 次重试前等待 `initial × 2^(n-1)`，封顶 1 小时，再叠加同样的抖动。
 
 后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
 
-提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，`is_retryable()` 是 `class() == NotExecuted`，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）为 true。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。每进程订阅 `#[on(E)]` 里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_forbidden_origin`（500，`Settled`），由 `#[on(E)]` 里 emit 触发的 `once` 订阅沿用发布方来源，同样得到它；文案指向 `#[on(E, durable)]` 与发出 Event 的一侧。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
+提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。每进程订阅 `#[on(E)]` 里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_forbidden_origin`（500，`Settled`），由 `#[on(E)]` 里 emit 触发的 `once` 订阅沿用发布方来源，同样得到它；文案指向 `#[on(E, durable)]` 与发出 Event 的一侧。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 
 ## 事务内提交
 
-SQL 存储下 `TaskService::submit_in(&connection, task, trigger, options)` 把接纳写进调用方的 sea-orm 连接或事务：事务回滚则记录不存在，提交后才会被领取，Task 与业务写入同成同败。限制：连接必须指向 Task 存储所在的同一数据库与 schema，sea-orm 版本与框架一致；不支持 `with_cancellation`（返回 `InvalidOptions(TransactionLinkedCancellation)`）；内存模式或 Redis 存储返回 `TransactionUnsupported`；SQLite 下调用方事务持有写锁期间，Task 存储的写入等待 `busy_timeout`。handler 对外部系统的副作用仍要幂等。独立 assembly 用 `TaskService::with_sql_storage` 或 `TaskPlugin::with_sql_storage` 建立能加入事务的 service。
+SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的 sea-orm 连接或事务：事务回滚则记录不存在，提交后才会被领取，Task 与业务写入同成同败。限制：连接必须指向 Task 存储所在的同一数据库与 schema，sea-orm 版本与框架一致；不支持 `.cancellation`（返回 `InvalidOptions(TransactionLinkedCancellation)`）；内存模式或 Redis 存储返回 `TransactionUnsupported`；SQLite 下调用方事务持有写锁期间，Task 存储的写入等待 `busy_timeout`。handler 对外部系统的副作用仍要幂等。独立 assembly 用 `TaskService::with_sql_storage` 或 `TaskPlugin::with_sql_storage` 建立能加入事务的 service。
 
 ## 多进程下的存储位置
 
@@ -113,7 +119,7 @@ SQL 存储下 `TaskService::submit_in(&connection, task, trigger, options)` 把�
 
 ## 改名与遗留记录
 
-存储记录按声明的 key、identity 与 version 领取。改名或删除声明后，旧 identity 的未结束记录不会再被任何进程领取。改名时在新声明上写 `#[task(aliases = ["old::Name"])]`，旧记录由新声明领取执行；两个声明认领同一个别名时启动前报错。`TaskPlugin` 启动时调用一次 `TaskStore::identity_census()`，没有声明或别名认领的每组记录写一条 warn，提示补 `aliases` 或重新部署旧声明，并把条数写入 gauge `kxed_task_unregistered_identity_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
+存储记录按声明名字派生的 key 领取。改名或删除声明后，旧名字的未结束记录不会再被任何进程领取。改名时在新声明上写 `#[task(aliases = ["OldName"])]`，旧记录由新声明领取执行；两个声明认领同一个别名时启动前报错。`TaskPlugin` 启动时调用一次 `TaskStore::identity_census()`，没有声明或别名认领的每组记录写一条 warn，提示补 `aliases` 或重新部署旧声明，并把条数写入 gauge `kxed_task_unregistered_identity_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
 
 ## trace
 
@@ -126,6 +132,8 @@ SQL 存储下 `TaskService::submit_in(&connection, task, trigger, options)` 把�
 ## 死信、优先级与队列
 
 `#[task(dead_letter)]`、`#[task(priority = "..")]` 与 `#[task(queue = "..")]` 的合同见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)，存储侧的死信记录、优先级领取顺序与队列 lane 见 [STORAGE.md](STORAGE.md) 的「死信」「优先级与队列」两节，Redis 的 ready 与 dead 键布局见 [REDIS.md](REDIS.md)。
+
+声明过的队列不用配置就存在：`TaskSettings::queues` 只用来给某个队列改并发或关闭领取，没有单独配置的声明队列并发取 `default_queue_concurrency`（`None` 跟随 `running_concurrency`）。配置了却没有任何声明使用的队列名在启动前失败，拼错的队列名因此不会静默生效。
 
 ## 单进程调度上限
 

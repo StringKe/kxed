@@ -90,9 +90,6 @@ fn a_stored_frame_cannot_be_downgraded_to_an_unfenced_request() {
     let mut request = request();
     request.payload = Bytes::new();
     let wire = encode(&request, Some(lease(request.task_id))).unwrap();
-    if let Ok(old) = crate::codec::decode_optional_tail::<RemoteExecuteRequest>(&wire) {
-        assert_eq!(old.kind, 0);
-    }
     let mut invalid = wire.to_vec();
     invalid[1] = FENCED_FRAME_VERSION + 1;
     assert!(decode(&invalid).is_err());
@@ -103,68 +100,16 @@ fn a_stored_frame_cannot_be_downgraded_to_an_unfenced_request() {
 }
 
 #[test]
-fn a_version_one_stored_frame_decodes_without_an_actor() {
+fn an_older_fenced_frame_version_is_rejected() {
     let mut request = request();
     request.payload = Bytes::from_static(b"payload");
-    let token = lease(request.task_id);
-    let fields = (
-        request.kind,
-        &request.identity,
-        request.version,
-        request.task_id,
-        request.attempt,
-        &request.origin,
-        request.context_deadline_unix_millis,
-        &request.idempotency_key,
-        request.result_limit,
-        &request.payload,
-        &request.affinity,
-    );
-    let wire = postcard::to_stdvec(&(0_u8, 1_u8, fields, token)).unwrap();
-    let (decoded, received) = decode(&wire).unwrap();
-    assert_eq!(received, Some(token));
-    assert_eq!(decoded.actor, None);
-    assert_eq!(decoded.payload, request.payload);
-    assert_eq!(decoded.affinity, request.affinity);
-    let mut trailing = wire;
-    trailing.push(0);
-    assert!(decode(&trailing).is_err());
-}
-
-/// 截掉帧尾的 `removed` 字节后换成旧版本号，模拟旧 coordinator 的 fenced 帧。
-fn older_frame(request: &RemoteExecuteRequest, version: u8, removed: usize) -> Vec<u8> {
-    let token = lease(request.task_id);
-    let mut wire = encode(request, Some(token)).unwrap().to_vec();
-    wire[1] = version;
-    let lease_bytes = postcard::to_stdvec(&token).unwrap();
-    wire.truncate(wire.len() - removed - lease_bytes.len());
-    wire.extend_from_slice(&lease_bytes);
-    wire
-}
-
-#[test]
-fn a_version_two_stored_frame_decodes_without_an_attempt_deadline() {
-    let mut request = request();
-    request.payload = Bytes::from_static(b"payload");
-    request.trace = None;
-    let (decoded, received) = decode(&older_frame(&request, 2, 11 + 1)).unwrap();
-    assert_eq!(received, Some(lease(request.task_id)));
-    assert_eq!(decoded.actor, request.actor);
-    assert_eq!(decoded.attempt_deadline_unix_millis, None);
-}
-
-#[test]
-fn a_version_three_stored_frame_decodes_without_a_trace() {
-    let mut request = request();
-    request.payload = Bytes::from_static(b"payload");
-    let removed = 1 + kxed_core::trace::TRACE_CONTEXT_LEN;
-    let (decoded, received) = decode(&older_frame(&request, 3, removed)).unwrap();
-    assert_eq!(received, Some(lease(request.task_id)));
-    assert_eq!(
-        decoded.attempt_deadline_unix_millis,
-        request.attempt_deadline_unix_millis
-    );
-    assert_eq!(decoded.trace, None);
+    let mut wire = encode(&request, Some(lease(request.task_id)))
+        .unwrap()
+        .to_vec();
+    for version in 1..FENCED_FRAME_VERSION {
+        wire[1] = version;
+        assert!(decode(&wire).is_err(), "version {version}");
+    }
 }
 
 #[test]
@@ -201,7 +146,10 @@ fn an_unfenced_frame_rejects_a_truncated_or_invalid_actor() {
     request.trace = None;
     let wire = encode(&request, None).unwrap();
     let without_actor = &wire[..wire.len() - 3];
-    assert_eq!(decode(without_actor).unwrap().0.actor, None);
+    assert!(
+        decode(without_actor).is_err(),
+        "a frame missing its tail fields"
+    );
     let tails: [&[u8]; 3] = [
         &[1],
         &[1, 5, b'a', b'd', b'm'],

@@ -13,21 +13,6 @@ pub(super) const INTERNAL: &str = "task_internal";
 /// 每进程订阅里提交 Task 是代码写法问题，与存储故障分开计数与告警。
 pub(super) const FORBIDDEN_ORIGIN: &str = "task_forbidden_origin";
 
-pub(super) fn classify(retryable: bool, may_have_executed: bool) -> FailureClass {
-    if retryable {
-        FailureClass::NotExecuted
-    } else if may_have_executed {
-        FailureClass::Indeterminate
-    } else {
-        FailureClass::Settled
-    }
-}
-
-/// 外层错误包着存储错误时的分类：确定没写入的可重试，确认丢失的结局未知，其余结局已定。
-fn storage_class(error: &TaskStoreError) -> FailureClass {
-    classify(error.is_retryable(), error.may_have_committed())
-}
-
 pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
     match error {
         TaskStoreError::CommitUnknown(_) | TaskStoreError::CronCommitUnknown(_) => "commit_unknown",
@@ -71,7 +56,7 @@ impl CallFailure for TaskSubmitError {
             Self::Closed | Self::NoExecutor | Self::AdmissionTimeout | Self::ResultsFull => {
                 FailureClass::NotExecuted
             }
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             _ => FailureClass::Settled,
         }
     }
@@ -115,7 +100,7 @@ impl CallFailure for TaskStatusError {
     fn class(&self) -> FailureClass {
         match self {
             Self::OwnerUnavailable => FailureClass::NotExecuted,
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             _ => FailureClass::Settled,
         }
     }
@@ -137,7 +122,7 @@ impl CallFailure for TaskControlError {
         match self {
             Self::OwnerUnavailable | Self::Closed => FailureClass::NotExecuted,
             Self::Timeout => FailureClass::Indeterminate,
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             Self::NotFound => FailureClass::Settled,
         }
     }
@@ -157,7 +142,7 @@ impl CallFailure for ResultReadError {
     fn class(&self) -> FailureClass {
         match self {
             Self::OwnerUnavailable => FailureClass::NotExecuted,
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             _ => FailureClass::Settled,
         }
     }
@@ -169,6 +154,7 @@ impl CallFailure for TaskLookupError {
             Self::Storage(error) => storage_code(error),
             Self::OwnerUnavailable => "task_owner_unavailable",
             Self::Expired => "task_result_expired",
+            Self::InvalidId(_) => "task_invalid_id",
             Self::NotFound | Self::TypeMismatch { .. } | Self::SchemaMismatch { .. } => {
                 "task_not_found"
             }
@@ -178,7 +164,7 @@ impl CallFailure for TaskLookupError {
     fn class(&self) -> FailureClass {
         match self {
             Self::OwnerUnavailable => FailureClass::NotExecuted,
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             _ => FailureClass::Settled,
         }
     }
@@ -204,7 +190,7 @@ impl CallFailure for CronScheduleError {
             Self::Closed | Self::NoExecutor | Self::NoScheduler | Self::AdmissionTimeout => {
                 FailureClass::NotExecuted
             }
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             _ => FailureClass::Settled,
         }
     }
@@ -221,7 +207,7 @@ impl CallFailure for CronLookupError {
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             Self::Closed => FailureClass::NotExecuted,
             _ => FailureClass::Settled,
         }
@@ -240,7 +226,7 @@ impl CallFailure for CronControlError {
     fn class(&self) -> FailureClass {
         match self {
             Self::Unavailable | Self::Closed => FailureClass::NotExecuted,
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
         }
     }
 }
@@ -258,7 +244,7 @@ impl CallFailure for CronReadError {
     fn class(&self) -> FailureClass {
         match self {
             Self::Unavailable | Self::Closed => FailureClass::NotExecuted,
-            Self::Storage(error) => storage_class(error),
+            Self::Storage(error) => error.class(),
             _ => FailureClass::Settled,
         }
     }

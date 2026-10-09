@@ -23,11 +23,14 @@ fn a_commit_unknown_submission_may_have_run_and_names_its_task() {
     let id = TaskId::from_bytes([3; 16]);
     let error = TaskSubmitError::Storage(TaskStoreError::CommitUnknown(id));
     assert!(error.may_have_executed());
-    assert!(!error.is_retryable());
+    assert_eq!(error.class(), FailureClass::Indeterminate);
     assert_eq!(error.commit_unknown_id(), Some(id));
-    assert!(TaskSubmitError::ResultsFull.is_retryable());
+    assert_eq!(
+        TaskSubmitError::ResultsFull.class(),
+        FailureClass::NotExecuted
+    );
     assert!(!TaskSubmitError::ResultsFull.may_have_executed());
-    assert!(!TaskSubmitError::TooLarge.is_retryable());
+    assert_eq!(TaskSubmitError::TooLarge.class(), FailureClass::Settled);
 }
 
 #[test]

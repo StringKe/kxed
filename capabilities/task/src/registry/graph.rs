@@ -1,5 +1,5 @@
 use super::{encode_result, ChildSpec, ErasedReducer, ErasedRunner, GraphScope};
-use crate::codec::decode_bounded;
+use crate::codec::{decode_payload, encode_payload, PayloadError};
 use crate::graph::MapperExecution;
 use crate::runtime::Execution;
 use crate::{MapCtx, MapReduceTask, MapTask, ReduceCtx, TaskCtx, TaskFuture, TaskMode};
@@ -52,9 +52,8 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
     ) -> TaskFuture<'static, MapperExecution> {
         let child = self.child.clone();
         Box::pin(async move {
-            let task: T = match decode_bounded(&payload) {
-                Ok(task) => task,
-                Err(_) => return MapperExecution::Codec,
+            let Ok(task) = decode_payload::<T>(&payload) else {
+                return MapperExecution::Codec;
             };
             let emitter = scope.emitter::<T::Child>(child);
             let actor = context.actor().clone();
@@ -86,8 +85,8 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
         Some(ChildSpec::of::<T::Child>())
     }
 
-    fn restore_reducer(&self, state: &[u8]) -> Result<Box<dyn ErasedReducer>, postcard::Error> {
-        Ok(Box::new(TypedReducer(decode_bounded::<T>(state)?)))
+    fn restore_reducer(&self, state: &[u8]) -> Result<Box<dyn ErasedReducer>, PayloadError> {
+        Ok(Box::new(TypedReducer(decode_payload::<T>(state)?)))
     }
 
     fn mode(&self) -> TaskMode {
@@ -115,9 +114,8 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
     ) -> TaskFuture<'static, MapperExecution> {
         let child = self.child.clone();
         Box::pin(async move {
-            let mut task: T = match decode_bounded(&payload) {
-                Ok(task) => task,
-                Err(_) => return MapperExecution::Codec,
+            let Ok(mut task) = decode_payload::<T>(&payload) else {
+                return MapperExecution::Codec;
             };
             let emitter = scope.emitter::<T::Child>(child);
             let actor = context.actor().clone();
@@ -133,8 +131,8 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
 struct TypedReducer<T>(T);
 
 impl<T: MapReduceTask> ErasedReducer for TypedReducer<T> {
-    fn snapshot(&self, limit: usize) -> Result<Bytes, postcard::Error> {
-        crate::codec::encode_bounded(&self.0, limit)
+    fn snapshot(&self, limit: usize) -> Result<Bytes, PayloadError> {
+        encode_payload(&self.0, limit)
     }
 
     fn execute(
@@ -157,9 +155,9 @@ impl<T: MapReduceTask> ErasedReducer for TypedReducer<T> {
 }
 
 fn stage_error<E: serde::Serialize>(error: &E, limit: usize) -> MapperExecution {
-    match crate::codec::encode_bounded(error, limit) {
+    match encode_payload(error, limit) {
         Ok(bytes) => MapperExecution::MapError(bytes),
-        Err(postcard::Error::SerializeBufferFull) => MapperExecution::ResultTooLarge,
-        Err(_) => MapperExecution::Codec,
+        Err(PayloadError::TooLarge) => MapperExecution::ResultTooLarge,
+        Err(PayloadError::Invalid) => MapperExecution::Codec,
     }
 }

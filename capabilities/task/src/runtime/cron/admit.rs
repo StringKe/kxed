@@ -79,12 +79,11 @@ pub(crate) struct CronAdmitRequest {
     /// 不带这一段的话，接收侧按缺 affinity 的 options 派生出另一个
     /// `CronScheduleId`，同一条 schedule 在集群里分裂成两条。
     pub affinity: Option<TaskAffinity>,
-    /// 这一份模板属于哪一代。滚动升级期旧进程发来的帧没有这两段尾字段，
-    /// 补零解码成第 0 代与非探针，与升级前的行为一致。
+    /// 这一份模板属于哪一代。
     pub incarnation: u64,
     /// 只读探针：接收侧只回报自己知道的代次，绝不落地这条 schedule。
     pub probe: bool,
-    /// 命名计划的标签参与 id 派生；不认识它的旧版本按内容派生出另一个 id，当作内容计划落地。
+    /// 命名计划的标签参与 id 派生。
     pub label: Option<CronLabel>,
 }
 

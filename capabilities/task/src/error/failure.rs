@@ -28,7 +28,9 @@ impl<E> TaskFailure<E> {
     fn failure_class(&self) -> FailureClass {
         match self {
             Self::NoExecutor | Self::NotExecuted { .. } => FailureClass::NotExecuted,
-            Self::AttemptTimeout { .. } | Self::Indeterminate { .. } => FailureClass::Indeterminate,
+            Self::AttemptTimeout { .. } | Self::Indeterminate { .. } | Self::Panic => {
+                FailureClass::Indeterminate
+            }
             _ => FailureClass::Settled,
         }
     }
@@ -52,6 +54,9 @@ impl<E> TaskFailure<E> {
     }
 
     fn status(&self) -> StatusCode {
+        if matches!(self, Self::Panic) {
+            return StatusCode::INTERNAL_SERVER_ERROR;
+        }
         match self.failure_class() {
             FailureClass::NotExecuted => StatusCode::SERVICE_UNAVAILABLE,
             FailureClass::Indeterminate => StatusCode::GATEWAY_TIMEOUT,
@@ -140,7 +145,7 @@ mod tests {
     #[test]
     fn framework_outcomes_map_by_whether_the_handler_ran() {
         let not_run: TaskFailure<AppErr> = TaskFailure::NotExecuted { attempt: 1 };
-        assert!(not_run.is_retryable());
+        assert_eq!(not_run.class(), FailureClass::NotExecuted);
         assert_eq!(
             AppErr::from(not_run).status(),
             StatusCode::SERVICE_UNAVAILABLE
@@ -149,10 +154,13 @@ mod tests {
         assert!(unknown.may_have_executed());
         assert_eq!(AppErr::from(unknown).status(), StatusCode::GATEWAY_TIMEOUT);
         let panicked: TaskFailure<AppErr> = TaskFailure::Panic;
-        assert!(panicked.may_have_executed() && !panicked.is_retryable());
+        assert_eq!(panicked.class(), FailureClass::Indeterminate);
+        assert!(panicked.may_have_executed());
         let app = AppErr::from(panicked);
         assert_eq!(app.code(), Some("task_panicked"));
-        assert!(app.may_have_executed() && CallFailure::class(&app) == FailureClass::Settled);
+        assert!(app.may_have_executed() && CallFailure::class(&app) == FailureClass::Indeterminate);
+        let codec: TaskFailure<AppErr> = TaskFailure::Codec;
+        assert_eq!(codec.class(), FailureClass::Settled);
         let no_executor: TaskFailure<AppErr> = TaskFailure::NoExecutor;
         assert!(!AppErr::from(no_executor).may_have_executed());
     }

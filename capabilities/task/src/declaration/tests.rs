@@ -13,6 +13,7 @@ fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskDeclarat
         source: identity,
         version: 1,
         mode,
+        queue: crate::DEFAULT_TASK_QUEUE,
         register: no_op,
     }
 }

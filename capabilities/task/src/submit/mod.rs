@@ -1,0 +1,184 @@
+use crate::contract::TaskFuture;
+use crate::{
+    CancellationToken, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskAffinity, TaskHandle,
+    TaskOptions, TaskPriority, TaskService, TaskSpec, TaskSubmitError,
+};
+use std::future::IntoFuture;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+mod cron;
+
+pub use cron::IntoCronSchedule;
+
+type Submitted<'a, T> = TaskFuture<'a, Result<TaskHandle<T>, TaskSubmitError>>;
+type Admit<'a, T> = Box<dyn FnOnce(Arc<TaskService>, Admission<T>) -> Submitted<'a, T> + Send + 'a>;
+
+struct Admission<T> {
+    task: T,
+    when: When,
+    options: TaskOptions,
+}
+
+#[derive(Clone, Copy)]
+enum When {
+    Now,
+    At(SystemTime),
+    After(Duration),
+}
+
+/// `ctx.submit(task)` 返回的提交 builder，链式设置后 `.await` 才真正接纳。
+/// 选项都可省略：重试、优先级与结果上限缺省取 `#[task]` 声明，键的合法性在 `.await` 时判定。
+#[must_use = "a Task is submitted only when the Submit builder is awaited"]
+pub struct Submit<'a, T> {
+    service: Option<Arc<TaskService>>,
+    admission: Admission<T>,
+    key: Option<String>,
+    admit: Admit<'a, T>,
+}
+
+impl<'a, T: TaskSpec> Submit<'a, T> {
+    pub(crate) fn new(service: Option<Arc<TaskService>>, task: T) -> Self {
+        Self {
+            service,
+            admission: Admission {
+                task,
+                when: When::Now,
+                options: TaskOptions::default(),
+            },
+            key: None,
+            admit: Box::new(
+                |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'a, T> {
+                    Box::pin(admit(service, admission))
+                },
+            ),
+        }
+    }
+
+    /// 在调用方的 sea-orm 连接或事务里接纳：事务回滚则 Task 不存在。要求 SQL Task 存储，且不能同时设 `cancellation`。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn within<'c, C: sea_orm::ConnectionTrait>(self, connection: &'c C) -> Submit<'c, T> {
+        Submit {
+            service: self.service,
+            admission: self.admission,
+            key: self.key,
+            admit: Box::new(
+                move |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'c, T> {
+                    Box::pin(async move {
+                        let trigger = admission.when.trigger(&service)?;
+                        let Admission { task, options, .. } = admission;
+                        service.admit_in(connection, task, trigger, options).await
+                    })
+                },
+            ),
+        }
+    }
+}
+
+async fn admit<T: TaskSpec>(
+    service: Arc<TaskService>,
+    Admission {
+        task,
+        when,
+        options,
+    }: Admission<T>,
+) -> Result<TaskHandle<T>, TaskSubmitError> {
+    let trigger = when.trigger(&service)?;
+    service.admit(task, trigger, options).await
+}
+
+impl When {
+    fn trigger(self, service: &TaskService) -> Result<InstanceTrigger, TaskSubmitError> {
+        Ok(match self {
+            Self::Now => InstanceTrigger::Now,
+            Self::At(at) => InstanceTrigger::at(at),
+            Self::After(delay) => {
+                InstanceTrigger::after(delay).map_err(|error| service.fail(error.into()))?
+            }
+        })
+    }
+}
+
+impl<T> Submit<'_, T> {
+    pub fn at(mut self, when: SystemTime) -> Self {
+        self.admission.when = When::At(when);
+        self
+    }
+
+    pub fn after(mut self, delay: Duration) -> Self {
+        self.admission.when = When::After(delay);
+        self
+    }
+
+    /// 幂等键：同键重提返回第一次接纳的 Task。只在客户端会重发同一请求时需要；handler 内去重用 `TaskCtx::delivery_key`。
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试。
+    pub fn retry(self, retry: RetryPolicy) -> Self {
+        self.options(|options| options.with_retry(retry))
+    }
+
+    /// 总执行时限，与 `deadline` 二选一。
+    pub fn timeout(self, timeout: Duration) -> Self {
+        self.options(|options| options.with_timeout(timeout))
+    }
+
+    pub fn deadline(self, deadline: SystemTime) -> Self {
+        self.options(|options| options.with_deadline(deadline))
+    }
+
+    pub fn priority(self, priority: TaskPriority) -> Self {
+        self.options(|options| options.with_priority(priority))
+    }
+
+    /// 与某个实体同进程执行；放置面不可用时退化到本机执行。
+    pub fn affinity(self, affinity: TaskAffinity) -> Self {
+        self.options(|options| options.with_affinity(affinity))
+    }
+
+    pub fn cancellation(self, cancellation: CancellationToken) -> Self {
+        self.options(|options| options.with_cancellation(cancellation))
+    }
+
+    /// 把这次提交的结果上限收得比声明的 `max_result` 更紧，不能放宽。
+    pub fn max_result(self, bytes: usize) -> Self {
+        self.options(|options| options.with_max_result(bytes))
+    }
+
+    fn options(mut self, apply: impl FnOnce(TaskOptions) -> TaskOptions) -> Self {
+        self.admission.options = apply(std::mem::take(&mut self.admission.options));
+        self
+    }
+}
+
+/// 不约束 `T: TaskSpec`：约束只写在 `submit` 上，缺 `#[task]` 时报错落在提交处，不会附带「去掉 .await」的误导建议。
+impl<'a, T: 'static> IntoFuture for Submit<'a, T> {
+    type Output = Result<TaskHandle<T>, TaskSubmitError>;
+    type IntoFuture = Submitted<'a, T>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        let Self {
+            service,
+            mut admission,
+            key,
+            admit,
+        } = self;
+        let Some(service) = service else {
+            return Box::pin(std::future::ready(Err(TaskSubmitError::Closed)));
+        };
+        if let Some(key) = key {
+            match IdempotencyKey::new(key) {
+                Ok(key) => {
+                    let options = std::mem::take(&mut admission.options);
+                    admission.options = options.with_idempotency_key(key);
+                }
+                Err(error) => return Box::pin(std::future::ready(Err(error.into()))),
+            }
+        }
+        admit(service, admission)
+    }
+}

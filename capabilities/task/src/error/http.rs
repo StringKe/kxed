@@ -150,6 +150,7 @@ impl From<TaskLookupError> for AppErr {
         let (permanent, message) = match &error {
             TaskLookupError::Storage(store) => return storage(&error, store),
             TaskLookupError::Expired => (StatusCode::GONE, error.to_string()),
+            TaskLookupError::InvalidId(_) => (StatusCode::BAD_REQUEST, error.to_string()),
             // 类型或版本不符对调用方等同于这个 id 下没有它要的 Task，细节不进响应体。
             TaskLookupError::NotFound
             | TaskLookupError::TypeMismatch { .. }

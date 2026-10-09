@@ -6,7 +6,7 @@ mod reconcile;
 mod stored;
 
 use super::{ServiceInner, TaskService};
-use crate::codec::encode_bounded;
+use crate::codec::{encode_payload, PayloadError};
 use crate::cron::protocol::{CronCancelStart, CronInsert};
 use crate::cron::CronControl;
 use crate::metrics::CronCancelResult;
@@ -28,13 +28,13 @@ use std::sync::Arc;
 mod cancel;
 
 impl TaskService {
+    /// 按内容去重的计划；每次 occurrence 的优先级、重试与上限都取 `T` 的声明。
     pub async fn schedule_cron<T: TaskSpec>(
         &self,
-        task: T,
         schedule: CronSchedule,
-        options: TaskOptions,
+        task: T,
     ) -> Result<CronHandle<T>, CronScheduleError> {
-        let (options, runner, payload) = self.prepare_cron(&task, options)?;
+        let (options, runner, payload) = self.prepare_cron(&task)?;
         if let Some(durable) = self.inner.durable.get() {
             return self
                 .schedule_stored::<T>(durable, payload, schedule, options)
@@ -64,10 +64,9 @@ impl TaskService {
     fn prepare_cron<T: TaskSpec>(
         &self,
         task: &T,
-        options: TaskOptions,
     ) -> Result<(TaskOptions, Arc<dyn ErasedRunner>, Bytes), CronScheduleError> {
         self.check_cron_admission()?;
-        let options = options.validate_cron_for::<T>()?;
+        let options = TaskOptions::default().validate_cron_for::<T>()?;
         let runner = self
             .inner
             .registry
@@ -91,11 +90,11 @@ impl TaskService {
             .scheduled_bytes
             .min(T::MAX_ENCODED_INPUT_BYTES);
         let payload =
-            std::panic::catch_unwind(AssertUnwindSafe(|| encode_bounded(task, payload_limit)))
+            std::panic::catch_unwind(AssertUnwindSafe(|| encode_payload(task, payload_limit)))
                 .map_err(|_| CronScheduleError::Serialization)?
                 .map_err(|error| match error {
-                    postcard::Error::SerializeBufferFull => CronScheduleError::TooLarge,
-                    _ => CronScheduleError::Serialization,
+                    PayloadError::TooLarge => CronScheduleError::TooLarge,
+                    PayloadError::Invalid => CronScheduleError::Serialization,
                 })?;
         Ok((options, runner, payload))
     }

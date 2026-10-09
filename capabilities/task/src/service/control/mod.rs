@@ -7,7 +7,7 @@ mod tests;
 mod wire;
 
 use super::{ServiceInner, TaskService};
-use crate::codec::decode_bounded;
+use crate::codec::{decode_bounded, decode_payload};
 use crate::entry::{Entry, ResultSnapshot, StoredOutcome, StoredResult};
 use crate::handle::TaskControl;
 use crate::handle::TaskResult;
@@ -144,13 +144,13 @@ fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, Result
     let stored = stored.outcome;
     let outcome = match stored {
         StoredOutcome::Succeeded(bytes) => {
-            TaskOutcome::Succeeded(decode_bounded::<T::Output>(&bytes).codec()?)
+            TaskOutcome::Succeeded(decode_payload::<T::Output>(&bytes).codec()?)
         }
         StoredOutcome::FailedBusiness(bytes) => TaskOutcome::Failed(TaskFailure::Business(
-            decode_bounded::<T::Error>(&bytes).codec()?,
+            decode_payload::<T::Error>(&bytes).codec()?,
         )),
         StoredOutcome::FailedMap(bytes) => TaskOutcome::Failed(TaskFailure::Map(
-            decode_bounded::<T::Error>(&bytes).codec()?,
+            decode_payload::<T::Error>(&bytes).codec()?,
         )),
         StoredOutcome::FailedMapNotSealed => TaskOutcome::Failed(TaskFailure::MapNotSealed),
         StoredOutcome::FailedMapperStateTooLarge { limit } => {
@@ -160,12 +160,12 @@ fn decode<T: TaskSpec>(wire: &[u8]) -> Result<Arc<dyn Any + Send + Sync>, Result
             TaskOutcome::Failed(TaskFailure::Children { report })
         }
         StoredOutcome::FailedReduce(bytes) => TaskOutcome::Failed(TaskFailure::Reduce(
-            decode_bounded::<T::Error>(&bytes).codec()?,
+            decode_payload::<T::Error>(&bytes).codec()?,
         )),
         StoredOutcome::RetryExhausted { attempts, last } => {
             TaskOutcome::Failed(TaskFailure::RetryExhausted {
                 attempts,
-                last: decode_bounded::<T::Error>(&last).codec()?,
+                last: decode_payload::<T::Error>(&last).codec()?,
             })
         }
         StoredOutcome::FailedNotExecuted { attempt } => {
@@ -195,7 +195,7 @@ trait CodecResult<T> {
     fn codec(self) -> Result<T, ResultReadError>;
 }
 
-impl<T> CodecResult<T> for Result<T, postcard::Error> {
+impl<T, E> CodecResult<T> for Result<T, E> {
     fn codec(self) -> Result<T, ResultReadError> {
         self.map_err(|_| ResultReadError::Codec)
     }

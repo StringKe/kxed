@@ -1,5 +1,5 @@
 use super::{Execution, RuntimeShared};
-use crate::codec::encode_bounded;
+use crate::codec::encode_payload;
 use crate::entry::{Entry, StoredOutcome, WorkItem};
 use crate::graph::{ChildWork, GraphRoot, MapperJob, ReducerJob};
 use crate::{MapReport, TaskStatus};
@@ -83,7 +83,7 @@ impl RuntimeShared {
 
     pub(super) fn finish_map(&self, root: Arc<GraphRoot>, report: MapReport) {
         if report.all_succeeded() {
-            let outcome = match encode_bounded(&report, root.result_limit) {
+            let outcome = match encode_payload(&report, root.result_limit) {
                 Ok(bytes) => StoredOutcome::Succeeded(bytes),
                 Err(_) => StoredOutcome::FailedResultTooLarge {
                     limit: root.result_limit,
@@ -117,7 +117,9 @@ impl RuntimeShared {
                     limit: root.result_limit,
                 },
             ),
-            Execution::Codec => (TaskStatus::Failed, StoredOutcome::FailedCodec),
+            Execution::Codec | Execution::InputUnreadable => {
+                (TaskStatus::Failed, StoredOutcome::FailedCodec)
+            }
         };
         self.finish_graph(root, status, outcome);
     }

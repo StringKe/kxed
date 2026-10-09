@@ -2,17 +2,17 @@ use crate::support;
 
 use kxed_task::{
     CancellationToken, ChildKey, CronSchedule, IdempotencyKey, InstanceTrigger, MapChildOutcome,
-    MapReport, NormalTask, RetryPolicy, TaskCtx, TaskFailure, TaskMode, TaskOptions,
-    TaskOptionsError, TaskOutcome, TaskRegistrationError, TaskService, TaskServiceError,
-    TaskSettings, TaskSpec, TaskStatus, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES,
-    MAX_TASK_INPUT_BYTES, MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES,
-    REQUEST_ENVELOPE_OVERHEAD,
+    MapReport, NormalTask, RetryPolicy, TaskCtx, TaskFailure, TaskMode, TaskOptionsError,
+    TaskOutcome, TaskRegistrationError, TaskService, TaskServiceError, TaskSettings, TaskSpec,
+    TaskStatus, TaskSubmitError, MAX_REMOTE_ENCODED_BYTES, MAX_TASK_INPUT_BYTES,
+    MAX_TASK_RESULT_BYTES, MIN_ENCODED_RESULT_BYTES, REQUEST_ENVELOPE_OVERHEAD,
 };
 use serde::{Deserialize, Serialize};
+use std::future::IntoFuture;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
-use support::{options, CountingTask, EchoTask, SERIALIZATIONS, SERIAL_TEST};
+use support::{payload, read_payload, CountingTask, EchoTask, SERIALIZATIONS, SERIAL_TEST};
 
 fn settings() -> TaskSettings {
     let mut settings = TaskSettings::default();
@@ -23,7 +23,7 @@ fn settings() -> TaskSettings {
 }
 
 #[test]
-fn settings_and_options_fail_closed() {
+fn settings_fail_closed() {
     let mut invalid = settings();
     invalid.ready_items = 0;
     assert_eq!(invalid.validate().unwrap_err().field, "ready_items");
@@ -31,25 +31,39 @@ fn settings_and_options_fail_closed() {
         TaskService::new(settings()),
         Err(TaskServiceError::RuntimeUnavailable)
     ));
-    assert_eq!(
-        TaskOptions::default().with_max_result(63).validate(),
-        Err(TaskOptionsError::InvalidResultLimit)
-    );
-    // 只重试确定未执行的 attempt 不需要幂等键；选入可能已执行的类别才需要。
-    let retry = RetryPolicy::fixed(2, Duration::ZERO);
-    assert_eq!(options(128).with_retry(retry).validate(), Ok(()));
-    let business = retry.with_retryable_failures(&[kxed_task::RetryableFailure::Business]);
-    assert_eq!(
-        options(128).with_retry(business).validate(),
-        Err(TaskOptionsError::RetryRequiresIdempotency)
-    );
-    assert_eq!(
-        options(128)
-            .with_retry(RetryPolicy::none().with_attempt_timeout(Duration::ZERO))
-            .validate(),
-        Err(TaskOptionsError::InvalidAttemptTimeout)
-    );
     assert!(InstanceTrigger::after(Duration::ZERO).is_err());
+}
+
+/// 越界选项在 `.await` 时报错；任一重试档都不要求幂等键。
+#[tokio::test(start_paused = true)]
+async fn submission_options_fail_closed_when_awaited() {
+    let service = TaskService::new(settings()).unwrap();
+    service.register_normal::<EchoTask>().unwrap();
+    assert_eq!(
+        service.submit(EchoTask(vec![])).max_result(63).await.err(),
+        Some(TaskSubmitError::InvalidOptions(
+            TaskOptionsError::InvalidResultLimit
+        ))
+    );
+    let zero_attempt = RetryPolicy::none().with_attempt_timeout(Duration::ZERO);
+    assert_eq!(
+        service
+            .submit(EchoTask(vec![]))
+            .retry(zero_attempt)
+            .await
+            .err(),
+        Some(TaskSubmitError::InvalidOptions(
+            TaskOptionsError::InvalidAttemptTimeout
+        ))
+    );
+    for retry in [
+        RetryPolicy::fixed(2, Duration::ZERO),
+        RetryPolicy::fixed(2, Duration::ZERO).idempotent(),
+    ] {
+        let handle = service.submit(EchoTask(vec![1])).retry(retry).await;
+        handle.unwrap().outcome().await.unwrap();
+    }
+    service.shutdown().await.unwrap();
 }
 
 #[tokio::test(start_paused = true)]
@@ -85,12 +99,9 @@ async fn payload_is_encoded_once_and_event_handler_is_rejected_first() {
     SERIALIZATIONS.store(0, Ordering::Release);
     let service = TaskService::new(settings()).unwrap();
     service.register_normal::<CountingTask>().unwrap();
-    let handle = service
-        .submit(CountingTask(7), InstanceTrigger::Now, options(128))
-        .await
-        .unwrap();
+    let handle = service.submit(CountingTask(7)).await.unwrap();
     assert_eq!(
-        handle.result().await.unwrap().as_ref(),
+        handle.outcome().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(7)
     );
     assert_eq!(SERIALIZATIONS.load(Ordering::Acquire), 1);
@@ -98,7 +109,7 @@ async fn payload_is_encoded_once_and_event_handler_is_rejected_first() {
     SERIALIZATIONS.store(0, Ordering::Release);
     let result = kxed_core::within_execution_origin(
         kxed_core::ExecutionOrigin::EventHandler,
-        service.submit(CountingTask(8), InstanceTrigger::Now, options(128)),
+        service.submit(CountingTask(8)).into_future(),
     )
     .await;
     assert!(matches!(result, Err(TaskSubmitError::ForbiddenOrigin)));
@@ -107,11 +118,8 @@ async fn payload_is_encoded_once_and_event_handler_is_rejected_first() {
     let cancellation = CancellationToken::new();
     cancellation.cancel();
     let result = service
-        .submit(
-            CountingTask(9),
-            InstanceTrigger::Now,
-            options(128).with_cancellation(cancellation),
-        )
+        .submit(CountingTask(9))
+        .cancellation(cancellation)
         .await;
     assert!(matches!(
         result,
@@ -129,18 +137,13 @@ async fn horizon_and_result_schema_limits_are_admission_errors() {
     service.register_normal::<EchoTask>().unwrap();
     assert!(matches!(
         service
-            .submit(
-                EchoTask(vec![]),
-                InstanceTrigger::after(Duration::from_secs(6)).unwrap(),
-                options(128),
-            )
+            .submit(EchoTask(vec![]))
+            .after(Duration::from_secs(6))
             .await,
         Err(TaskSubmitError::InvalidTrigger(_))
     ));
     assert!(matches!(
-        service
-            .submit(EchoTask(vec![]), InstanceTrigger::Now, options(8_192))
-            .await,
+        service.submit(EchoTask(vec![])).max_result(8_192).await,
         Err(TaskSubmitError::InvalidOptions(
             TaskOptionsError::ResultLimitExceedsSpec { .. }
         ))
@@ -158,21 +161,15 @@ fn cron_and_outcome_wire_contracts_are_separate_and_bounded() {
     assert!(serde_json::from_str::<CronSchedule>("\"only two\"").is_err());
     let report = MapReport::checked(2, 1, 0, 0, 0, 1, 6).unwrap();
     let outcome: TaskOutcome<(), String> = TaskOutcome::Failed(TaskFailure::Children { report });
-    let wire = postcard::to_allocvec(&outcome).unwrap();
-    assert_eq!(
-        postcard::from_bytes::<TaskOutcome<(), String>>(&wire),
-        Ok(outcome)
-    );
+    let wire = payload(&outcome);
+    assert_eq!(read_payload::<TaskOutcome<(), String>>(&wire), outcome);
     let child = MapChildOutcome {
         child_key: ChildKey::new("child-1").unwrap(),
         attempts: 2,
         outcome: Arc::new(TaskOutcome::<u8, String>::Succeeded(7)),
     };
-    let wire = postcard::to_allocvec(&child).unwrap();
-    assert_eq!(
-        postcard::from_bytes::<MapChildOutcome<u8, String>>(&wire),
-        Ok(child)
-    );
+    let wire = payload(&child);
+    assert_eq!(read_payload::<MapChildOutcome<u8, String>>(&wire), child);
     let statuses = [
         TaskStatus::Scheduled,
         TaskStatus::Queued,

@@ -54,7 +54,10 @@ fn submission_errors_map_to_their_http_class() {
             "task_forbidden_origin",
         ),
     ] {
-        assert_eq!(forbidden.retry_class(), kxed_core::FailureClass::Settled);
+        assert_eq!(
+            CallFailure::class(&forbidden),
+            kxed_core::FailureClass::Settled
+        );
     }
     for message in [
         E::ForbiddenOrigin.to_string(),
@@ -86,7 +89,7 @@ fn submission_errors_map_to_their_http_class() {
         "task_invalid_idempotency_key",
     );
     check(
-        CronScheduleError::InvalidOptions(TaskOptionsError::CronPriority),
+        CronScheduleError::InvalidOptions(TaskOptionsError::CronAbsoluteDeadline),
         internal,
         "task_internal",
     );
@@ -183,7 +186,7 @@ fn classified<E: CallFailure + Clone + Into<AppErr>>(errors: impl IntoIterator<I
         assert_eq!(response.code(), Some(error.code()), "{error}");
         assert_eq!(
             response.status() == StatusCode::SERVICE_UNAVAILABLE,
-            error.is_retryable(),
+            error.class() == kxed_core::FailureClass::NotExecuted,
             "{error}"
         );
         assert_eq!(
@@ -301,7 +304,7 @@ fn expired_results_are_permanent_and_never_executed() {
         &ResultReadError::ResultExpired,
     ];
     for error in expired {
-        assert!(!error.is_retryable(), "{error}");
+        assert_eq!(error.class(), kxed_core::FailureClass::Settled, "{error}");
         assert!(!error.may_have_executed(), "{error}");
         assert_eq!(error.code(), "task_result_expired");
     }

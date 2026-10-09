@@ -10,7 +10,8 @@ pub mod graph;
 pub mod logs;
 pub mod metrics;
 
-use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskOptions, TaskSpec, TaskStatus};
+use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskSpec, TaskStatus};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -64,7 +65,6 @@ impl TaskSpec for GateTask {
 
     const KEY: u64 = 41_001;
     const IDENTITY: &'static str = "test.gate";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;
     const MAX_ENCODED_RESULT_BYTES: usize = 4_096;
@@ -102,7 +102,6 @@ impl TaskSpec for EchoTask {
 
     const KEY: u64 = 41_002;
     const IDENTITY: &'static str = "test.echo";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;
     const MAX_ENCODED_RESULT_BYTES: usize = 4_096;
@@ -123,7 +122,6 @@ impl TaskSpec for PanicTask {
 
     const KEY: u64 = 41_003;
     const IDENTITY: &'static str = "test.panic";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 256;
@@ -168,7 +166,6 @@ impl TaskSpec for CountingTask {
 
     const KEY: u64 = 41_004;
     const IDENTITY: &'static str = "test.counting";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 256;
@@ -190,7 +187,6 @@ impl TaskSpec for OriginTask {
 
     const KEY: u64 = 41_005;
     const IDENTITY: &'static str = "test.origin";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 256;
@@ -224,8 +220,15 @@ pub async fn settle() {
     }
 }
 
-pub fn options(bytes: usize) -> TaskOptions {
-    TaskOptions::default().with_max_result(bytes)
+/// 业务载荷（Task 输入、结果、业务错误）与框架一样按 CBOR 编码；外层 wire 信封仍是 postcard。
+pub fn payload<T: Serialize>(value: &T) -> bytes::Bytes {
+    let mut bytes = Vec::new();
+    ciborium::ser::into_writer(value, &mut bytes).expect("test payload encodes");
+    bytes.into()
+}
+
+pub fn read_payload<T: DeserializeOwned>(bytes: &[u8]) -> T {
+    ciborium::de::from_reader(bytes).expect("test payload decodes")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -248,7 +251,6 @@ impl TaskSpec for BadOutputTask {
     type Error = String;
     const KEY: u64 = 42_001;
     const IDENTITY: &'static str = "test.bad-output";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -270,7 +272,6 @@ impl TaskSpec for FlakyTask {
     type Error = String;
     const KEY: u64 = 42_002;
     const IDENTITY: &'static str = "test.flaky";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -296,7 +297,6 @@ impl TaskSpec for TimeoutTask {
     type Error = String;
     const KEY: u64 = 42_003;
     const IDENTITY: &'static str = "test.timeout";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -328,7 +328,6 @@ impl TaskSpec for IdentityTask {
     type Error = String;
     const KEY: u64 = 42_004;
     const IDENTITY: &'static str = "test.identity";
-    const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;
