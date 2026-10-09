@@ -1,5 +1,5 @@
 use super::listeners::Listeners;
-use super::provide::ConfiguredState;
+use super::provide::{ConfiguredState, ProvidedType};
 use crate::plugin::{
     Plugin, PluginId, PluginManager, PluginRegistry, PluginResult, ProcessLocalProbe,
 };
@@ -54,6 +54,7 @@ pub struct App {
     pub(crate) deferred: Vec<super::deferred::DeferredPlugins>,
     pub(crate) version: Option<String>,
     pub(crate) provided: Vec<StateProvider>,
+    pub(crate) provided_types: Vec<ProvidedType>,
     pub(crate) configured: Vec<ConfiguredState>,
     pub(crate) crons: Vec<CronRegistration>,
     pub(crate) cron_names: Vec<(&'static str, &'static str)>,
@@ -96,6 +97,7 @@ impl App {
             deferred: Vec::new(),
             version: None,
             provided: Vec::new(),
+            provided_types: Vec::new(),
             configured: Vec::new(),
             crons: Vec::new(),
             cron_names: Vec::new(),

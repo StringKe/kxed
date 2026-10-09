@@ -74,8 +74,9 @@ impl<'a, R: Resident, M: ResidentMessage<R>> Future for ResidentCallFuture<'a, R
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
         if let Some(message) = this.message.take() {
-            let Some(call) = message.into_call() else {
-                return Poll::Ready(Err(ResidentCallError::Codec));
+            let call = match message.into_call() {
+                Ok(call) => call,
+                Err(error) => return Poll::Ready(Err(error)),
             };
             let reference: &'a ResidentRef<R> = this.reference;
             let pending: Pending<'a, R::Reply, R::Error> =
@@ -98,8 +99,9 @@ impl<'a, R: Resident, M: ResidentMessage<R>> Future for ResidentNotifyFuture<'a,
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
         if let Some(message) = this.message.take() {
-            let Some(call) = message.into_call() else {
-                return Poll::Ready(Err(ResidentCallError::Codec));
+            let call = match message.into_call() {
+                Ok(call) => call,
+                Err(error) => return Poll::Ready(Err(error)),
             };
             let reference: &'a ResidentRef<R> = this.reference;
             let pending: Pending<'a, (), R::Error> = Box::pin(reference.notify_raw(call));
@@ -156,8 +158,8 @@ mod tests {
     impl ResidentMessage<Room> for Unencodable {
         type Reply = u64;
 
-        fn into_call(self) -> Option<Probe> {
-            None
+        fn into_call(self) -> Result<Probe, ResidentCallError<String>> {
+            Err(ResidentCallError::Codec)
         }
 
         fn from_reply(reply: u64) -> Option<u64> {

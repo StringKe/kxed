@@ -168,7 +168,10 @@ async fn a_database_error_logs_its_category_without_the_driver_text() {
     );
     assert_eq!(
         capture.causes(),
-        [("store_query".to_string(), Some("query".to_string()))]
+        [(
+            "store_query".to_string(),
+            Some("database code=1".to_string())
+        )]
     );
     database.close().await.unwrap();
 }

@@ -72,3 +72,59 @@ async fn provide_with_runs_in_the_check_and_in_start() {
     assert_eq!(running.require_state::<Limit>().expect("provided").0, 3);
     running.shutdown().await.expect("app shutdown");
 }
+
+/// 同一类型提供两次、或与框架自带的 state 同类型时，预检报出 `start` 注入时的同一条错误。
+#[tokio::test]
+async fn duplicate_state_types_fail_the_check_like_start() {
+    let cases: [(fn() -> App, String); 2] = [
+        (
+            || {
+                App::new()
+                    .config(runtime_with(&[]))
+                    .provide(Limit(1))
+                    .provide_with(limit_state)
+            },
+            format!(
+                "plugin state {} is provided by both assembly and assembly",
+                std::any::type_name::<Limit>()
+            ),
+        ),
+        (
+            || {
+                App::new()
+                    .config(runtime_with(&[]))
+                    .provide(kxed_core::HttpDrainSignal::default())
+            },
+            format!(
+                "plugin state {} is provided by both kxed and assembly",
+                std::any::type_name::<kxed_core::HttpDrainSignal>()
+            ),
+        ),
+    ];
+    for (app, expected) in cases {
+        let report = app().check_config();
+        assert!(report.errors.contains(&expected), "{report}");
+        let started = start_outcome(app()).await.unwrap_err();
+        assert!(started.contains(&expected), "{started}");
+    }
+}
+
+/// `App::check` 在预检与 start 各执行一次，失败时两边报同一条带调用位置的错误，通过时正常启动。
+#[tokio::test]
+async fn app_check_runs_in_the_check_and_in_start() {
+    let app = |limit: u32| {
+        App::new()
+            .config(runtime_with(&[("app_owned.limit", json!(limit))]))
+            .check(|config| limit_state(config).map(drop))
+    };
+    let line = line!() - 2;
+    let located = format!("App::check at {}:{line}:", file!());
+    let named = |error: &String| error.contains(&located) && error.contains("limit 7 is reserved");
+    let report = app(7).check_config();
+    assert!(report.errors.iter().any(named), "{report}");
+    let started = start_outcome(app(7)).await.unwrap_err();
+    assert!(named(&started), "{started}");
+
+    assert!(app(3).check_config().is_ok());
+    start_outcome(app(3)).await.expect("a passing check starts");
+}

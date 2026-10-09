@@ -19,8 +19,7 @@ fn repository(environment: &str, bind: &str) -> ConfigRepository {
 fn local_demo_keys_refuse_a_non_loopback_bind() {
     for bind in ["0.0.0.0:8080", "[::]:8080", "192.0.2.10:8080"] {
         let error = access::local_keys_on_loopback(&repository("local", bind))
-            .err()
-            .expect("a non-loopback bind is refused");
+            .expect_err("a non-loopback bind is refused");
         assert!(
             error.to_string().contains("public demo keys"),
             "{bind}: {error}"

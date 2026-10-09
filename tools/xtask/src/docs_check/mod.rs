@@ -91,7 +91,7 @@ const RULES: &[&str] = &[
     "full-backend curl examples carry authorization",
     "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names and error codes match the code",
     "cited commit hashes are in HEAD's history",
-    "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! registrations",
+    "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
     "config keys quoted in prose are listed in a key table or are a ConfigSection namespace",
     "the docs/SCALING.md process-local table matches ProcessLocalSurface",
     "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",

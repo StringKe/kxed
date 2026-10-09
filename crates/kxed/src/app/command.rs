@@ -30,7 +30,7 @@ const SINGLE_NODE: [&str; 2] = ["fabric.placement.expected_nodes", "fabric.place
 impl App {
     /// 在服务进程的同一份配置（[`App::config`] 或缺省 loader）上以管理命令运行 `command`：不领取 Task、不扫描 Cron、不承载 Resident、不开公开连接、不加入集群，`App::cron` 不排程，`command` 返回后停机。
     /// # Errors
-    /// 配置加载、启动、命令或停机失败时返回错误；命令失败时先停机再返回命令的错误。`KXED_CONFIG_CHECK=1` 时不执行命令，按改写后的配置打印预检报告，通过以 0 退出，否则以 78 退出。
+    /// 配置加载、启动、命令或停机失败时返回错误；命令失败时先停机再返回命令的错误。同一命令体也挂成 HTTP 路由时让它返回 `Result<T, AppErr>`，这里写 `|ctx| async move { Ok(body(ctx).await?) }`，路由里的错误分类不变。`KXED_CONFIG_CHECK=1` 时不执行命令，按改写后的配置打印预检报告，通过以 0 退出，否则以 78 退出。
     /// ```no_run
     /// use kxed::prelude::*;
     ///

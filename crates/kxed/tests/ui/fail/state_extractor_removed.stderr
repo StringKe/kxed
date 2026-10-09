@@ -1,0 +1,15 @@
+error[E0432]: unresolved import `kxed::http::extract::State`
+ --> tests/ui/fail/state_extractor_removed.rs:2:5
+  |
+2 | use kxed::http::extract::State;
+  |     ^^^^^^^^^^^^^^^^^^^^^-----
+  |                          |
+  |                          no `State` in `http::extract`
+
+error[E0432]: unresolved import `kxed::prelude::State`
+ --> tests/ui/fail/state_extractor_removed.rs:3:5
+  |
+3 | use kxed::prelude::State as PreludeState;
+  |     ^^^^^^^^^^^^^^^-----^^^^^^^^^^^^^^^^
+  |                    |
+  |                    no `State` in `prelude`

@@ -43,6 +43,23 @@ fn literal_phrases_and_alert_rules_are_checked() {
 }
 
 #[test]
+fn alert_descriptions_cannot_point_at_the_removed_declaration_version() {
+    let rules =
+        "description: Calls return NoRoute instead of being decoded; bump the identity version.\n";
+    let failures = found("deploy/observability/prometheus-service.yaml", rules);
+    assert_eq!(
+        names(&failures),
+        [
+            "identity version",
+            "return NoRoute instead of being decoded"
+        ]
+    );
+    let current = "description: Tasks whose name matches no registered declaration.\n";
+    let path = "deploy/observability/prometheus-delivery.yaml";
+    assert_eq!(found(path, current), Vec::<String>::new());
+}
+
+#[test]
 fn a_retired_qualified_method_does_not_block_a_live_namesake() {
     let live = "`LiveErrorKind::is_retryable` 判定 Livecell 错误能否重发。\n";
     assert_eq!(found("docs/LIVECELL.md", live), Vec::<String>::new());

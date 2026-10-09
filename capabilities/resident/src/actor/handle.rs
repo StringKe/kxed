@@ -57,6 +57,11 @@ fn undeliverable<T, E>(
 /// reply 与业务错误都要跨进程交给调用方，共用 `MAX_ENCODED_REPLY_BYTES`；本机也按远端的编码检查，
 /// 否则同一个结局在 N=1 是 `Business`，owner 在别的进程时变成 `ReplyUndeliverable`。
 fn reply_encoding<R: Resident>(reply: &R::Reply) -> Result<(), ResidentCallError<R::Error>> {
+    // `#[resident]` 的 reply 已在 handler 里按上限编码，失败原因随 reply 带回，序列化它只能看出「失败」。
+    let encoded = (reply as &dyn std::any::Any).downcast_ref::<crate::ResidentReply>();
+    if let Some(crate::ResidentReply(Err(WireError::TooLarge))) = encoded {
+        return Err(ResidentCallError::TooLarge);
+    }
     match postcard::experimental::serialized_size(reply) {
         Ok(size) if size <= R::MAX_ENCODED_REPLY_BYTES => Ok(()),
         Ok(_) => Err(ResidentCallError::TooLarge),

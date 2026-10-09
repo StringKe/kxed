@@ -3,10 +3,8 @@
 
 use super::Notes;
 use kxed::plugins::livecell::fly::ResourceError;
-use kxed::plugins::livecell::resource_error_of;
 use kxed::prelude::*;
 use kxed::task::TaskHandle;
-use kxed::tracing;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct ExportNotes;
@@ -23,13 +21,8 @@ impl Notes {
     /// 只排队、不等结果：导出耗时不该占住页面事件，完成后结果作为一条便签出现在列表里。
     pub(crate) async fn export(&self) -> Result<TaskHandle<ExportNotes>, ResourceError> {
         self.app
-            .require()?
-            .submit(ExportNotes)
+            .call(|app| async move { app.submit(ExportNotes).await })
             .await
-            .map_err(|error| {
-                tracing::warn!(%error, "note export was not queued");
-                resource_error_of(error)
-            })
     }
 
     fn record_export(&self) -> u64 {

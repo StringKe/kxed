@@ -183,24 +183,27 @@ tests:
               summary: kxed processes of one job have run different revisions for 30 minutes
               description: More than one revision label has appeared in kxed_build_info for this job for thirty minutes, which is longer than a rollout should take. A stuck rollout or a forgotten host keeps old code serving traffic. List the revisions on the dashboard Build table and finish or roll back the rollout.
 
-  # app-2 的不符 session 只存在一个评估周期，属于滚动中旧 session 尚未替换。
+  # app-2 的不符持续 20 分钟后消失，属于一次正常滚动，不应告警。
   - interval: 1m
     input_series:
       - series: 'kxed_fabric_wire_shape_mismatch_peers{job="kxed",instance="app-1"}'
-        values: '0 0 1x10'
+        values: '0 0 1x40'
       - series: 'kxed_fabric_wire_shape_mismatch_peers{job="kxed",instance="app-2"}'
-        values: '0 1 0x10'
+        values: '0 1x20 0x20'
     alert_rule_test:
-      - eval_time: 4m
+      - eval_time: 20m
+        alertname: KxedFabricWireShapeMismatch
+        exp_alerts: []
+      - eval_time: 35m
         alertname: KxedFabricWireShapeMismatch
         exp_alerts:
           - exp_labels:
               job: kxed
               instance: app-1
-              severity: critical
+              severity: warning
             exp_annotations:
-              summary: kxed peers declare different wire shapes for the same message kinds
-              description: At least one connected peer declares a different field layout for a dispatch, Task, Event or Resident identity that this process also declares. Calls to that peer for those kinds return NoRoute instead of being decoded with the wrong layout. Two builds with incompatible message types are in one mesh; finish the rollout or bump the identity version.
+              summary: kxed peers have declared different wire shapes for the same message kinds for 30 minutes
+              description: At least one connected peer has declared a different field fingerprint for a dispatch, Task, Event or Resident name that this process also declares, for thirty minutes. The shape table is diagnostic only; frames are still exchanged and the receiving side decodes payloads by field name, so a changed field type or a new enum variant fails to decode on the peer instead of running with the wrong layout. A mismatch during a rollout is expected; lasting this long means some hosts still run another build. Check that every process runs the same build, then finish or roll back the rollout.
 
   - interval: 1m
     input_series:

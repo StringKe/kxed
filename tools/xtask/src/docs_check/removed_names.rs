@@ -57,6 +57,15 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("ResourceFuture", "async fn"),
     ("ConfigRepository::section", "ConfigRepository::config"),
     (".section::<", ".config::<"),
+    (
+        "identity version",
+        "the declaration name; payloads are matched by field name",
+    ),
+    ("identity and version", "the declaration name"),
+    (
+        "return NoRoute instead of being decoded",
+        "frames are still exchanged; the shape table is diagnostic only",
+    ),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

@@ -1,4 +1,4 @@
-//! 预检报告的 `cluster_consistent:` 行只覆盖 `config_section!` 登记过的键。CONFIGURATION 写明「集群内必须一致」
+//! 预检报告的 `cluster_consistent:` 行只覆盖 `config_section!` 或 `#[config(cluster_consistent)]` 登记过的键。CONFIGURATION 写明「集群内必须一致」
 //! 的键必须已登记，「集群一致键」一节的表格必须与代码登记的集合逐项相同，运维才能照表核对指纹。
 
 use super::markdown::outline;
@@ -8,38 +8,99 @@ pub const CONFIGURATION: &str = "docs/CONFIGURATION.md";
 const SECTION: &str = "集群一致键";
 const CONSISTENT: &[&str] = &["集群内必须一致", "集群内各进程必须一致"];
 const MACRO: &str = "config_section!(";
+const DERIVE: &str = "#[config(";
 const NAMESPACE: &str = "const NAMESPACE: &'static str = \"";
+const NAMESPACE_ARGUMENT: &str = "namespace = \"";
+const STRUCT: &str = "struct ";
 
-/// 一个源文件里登记的键，写成 `<namespace>.<key>`；namespace 取同文件唯一的 `const NAMESPACE`。
+/// 一个源文件里登记的键，写成 `<namespace>.<key>`。`config_section!` 的 namespace 取同文件唯一的
+/// `const NAMESPACE`；`#[derive(ConfigSection)]` 的取 struct 上的 `#[config(namespace)]`，缺省按类型名派生。
 pub fn registered(path: &str, source: &str) -> Result<Vec<String>, String> {
     let code: String = source
         .lines()
         .filter(|line| !line.trim_start().starts_with("//"))
         .map(|line| format!("{line}\n"))
         .collect();
+    let mut registered = Vec::new();
+    let keys = listed(&code, MACRO, ");");
+    if !keys.is_empty() {
+        let namespaces: Vec<&str> = code
+            .match_indices(NAMESPACE)
+            .filter_map(|(at, _)| code[at + NAMESPACE.len()..].split('"').next())
+            .collect();
+        let [namespace] = namespaces.as_slice() else {
+            return Err(format!("{path}: registers cluster_consistent keys {keys:?} but has {} `const NAMESPACE` definitions; keep the section and its config_section! in one file", namespaces.len()));
+        };
+        registered.extend(qualified(namespace, keys));
+    }
+    let segments: Vec<&str> = code.split(STRUCT).collect();
+    for pair in segments.windows(2) {
+        let (attributes, declaration) = (pair[0], pair[1]);
+        let keys = listed(attributes, DERIVE, ")]");
+        if keys.is_empty() {
+            continue;
+        }
+        let explicit = attributes
+            .rmatch_indices(NAMESPACE_ARGUMENT)
+            .next()
+            .and_then(|(at, _)| {
+                attributes[at + NAMESPACE_ARGUMENT.len()..]
+                    .split('"')
+                    .next()
+            });
+        let namespace = match explicit {
+            Some(namespace) => namespace.to_owned(),
+            None => default_namespace(declaration),
+        };
+        registered.extend(qualified(&namespace, keys));
+    }
+    Ok(registered)
+}
+
+fn listed(code: &str, opening: &str, closing: &str) -> Vec<String> {
     let mut keys = Vec::new();
-    for (start, _) in code.match_indices(MACRO) {
-        let arguments = &code[start + MACRO.len()..];
-        let arguments = &arguments[..arguments.find(");").unwrap_or(arguments.len())];
+    for (start, _) in code.match_indices(opening) {
+        let arguments = &code[start + opening.len()..];
+        let arguments = &arguments[..arguments.find(closing).unwrap_or(arguments.len())];
         if let Some((_, list)) = arguments.split_once("cluster_consistent") {
             let list = &list[..list.find(']').unwrap_or(list.len())];
             keys.extend(list.split('"').skip(1).step_by(2).map(str::to_owned));
         }
     }
-    if keys.is_empty() {
-        return Ok(keys);
-    }
-    let namespaces: Vec<&str> = code
-        .match_indices(NAMESPACE)
-        .filter_map(|(at, _)| code[at + NAMESPACE.len()..].split('"').next())
+    keys
+}
+
+fn qualified(namespace: &str, keys: Vec<String>) -> impl Iterator<Item = String> + '_ {
+    keys.into_iter()
+        .map(move |key| format!("{namespace}.{key}"))
+}
+
+/// 与 `#[derive(ConfigSection)]` 的缺省 namespace 同一规则：去掉 `Config` 后缀后转 snake_case。
+fn default_namespace(declaration: &str) -> String {
+    let name: String = declaration
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
         .collect();
-    let [namespace] = namespaces.as_slice() else {
-        return Err(format!("{path}: registers cluster_consistent keys {keys:?} but has {} `const NAMESPACE` definitions; keep the section and its config_section! in one file", namespaces.len()));
-    };
-    Ok(keys
-        .into_iter()
-        .map(|key| format!("{namespace}.{key}"))
-        .collect())
+    let chars: Vec<char> = name
+        .strip_suffix("Config")
+        .unwrap_or(&name)
+        .chars()
+        .collect();
+    let mut namespace = String::new();
+    for (index, &current) in chars.iter().enumerate() {
+        if current.is_ascii_uppercase() && index > 0 {
+            let previous = chars[index - 1];
+            let next_lower = chars.get(index + 1).is_some_and(char::is_ascii_lowercase);
+            if previous.is_ascii_lowercase()
+                || previous.is_ascii_digit()
+                || (previous.is_ascii_uppercase() && next_lower)
+            {
+                namespace.push('_');
+            }
+        }
+        namespace.push(current.to_ascii_lowercase());
+    }
+    namespace
 }
 
 pub fn check(source: &str, registered: &BTreeSet<String>) -> Vec<String> {

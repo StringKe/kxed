@@ -57,8 +57,17 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         impl #private::ResidentMessage<#self_ty> for #message {
             type Reply = #reply;
 
-            fn into_call(self) -> ::core::option::Option<<#self_ty as #private::Resident>::Call> {
-                #private::encode_message(#private::key_of(#name), &self)
+            fn into_call(
+                self,
+            ) -> ::core::result::Result<
+                <#self_ty as #private::Resident>::Call,
+                #private::ResidentCallError<<#self_ty as #private::Resident>::Error>,
+            > {
+                #private::encode_message(
+                    #private::key_of(#name),
+                    &self,
+                    <#self_ty as #private::Resident>::MAX_ENCODED_CALL_BYTES,
+                )
             }
 
             fn from_reply(

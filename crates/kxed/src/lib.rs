@@ -104,7 +104,7 @@ pub mod http {
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use axum::extract::{multipart::MultipartError, Multipart};
-        pub use axum::extract::{Json, Path, Query, State};
+        pub use axum::extract::{Json, Path, Query};
         pub use axum::Form;
         #[cfg(feature = "validate")]
         #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
@@ -272,8 +272,8 @@ pub mod __private {
     pub use kxed_resident::{
         accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
         erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
-        MessageHandlerReg, Resident, ResidentCall, ResidentCtx, ResidentDecl, ResidentMessage,
-        ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
+        MessageHandlerReg, Resident, ResidentCall, ResidentCallError, ResidentCtx, ResidentDecl,
+        ResidentMessage, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
     };
     pub use kxed_task::{
         MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode, TaskPriority,

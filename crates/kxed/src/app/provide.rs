@@ -1,12 +1,20 @@
 use super::builder::{set_once, StateProvider};
 use super::App;
-use crate::plugin::PluginManager;
+use crate::plugin::{PluginError, PluginManager};
 use kxed_core::{ConfigLoader, ConfigRepository};
+use std::any::{type_name, TypeId};
 use std::panic::Location;
 
 /// `provide_with` 的一条登记：预检与 `start` 各按已加载的配置执行一次。
 pub(crate) type ConfiguredState =
     Box<dyn Fn(&ConfigRepository) -> crate::Result<StateProvider> + Send>;
+
+/// 一条业务 state 登记的类型，预检据此判定 `start` 才会报出的类型重复。
+pub(crate) type ProvidedType = (TypeId, &'static str);
+
+/// `PluginError::DuplicateState` 里的 owner：`start` 先以 `kxed` 注入这些框架 state，再以 `assembly` 注入 `provide` 的值。
+const FRAMEWORK_OWNER: &str = "kxed";
+const APP_OWNER: &str = "assembly";
 
 impl App {
     /// 配置来源，缺省为 `ConfigLoader::new()`：工作目录的 `config/**/*.toml`（文件路径即 namespace）、
@@ -19,11 +27,12 @@ impl App {
     }
 
     /// 注入业务 state：handler 与 plugin 按类型用 `state::<T>()` 读到同一个实例，不必为此写 Plugin。
-    /// 同一类型只能提供一次，与 plugin 提供的类型重复时 `start` 失败。
+    /// 同一类型只能提供一次，重复时 `start` 失败：与框架 state 或本 App 其他登记重复时预检报出同一条错误，与 plugin 提供的类型重复只在 `start` 判定。
     pub fn provide<T>(mut self, value: T) -> Self
     where
         T: Send + Sync + 'static,
     {
+        self.provided_types.push(provided_type::<T>());
         self.provided
             .push(Box::new(move |plugins: &mut PluginManager| {
                 plugins.provide(value).map(drop)
@@ -40,12 +49,29 @@ impl App {
         F: Fn(&ConfigRepository) -> crate::Result<T> + Send + 'static,
     {
         let caller = Location::caller();
+        self.provided_types.push(provided_type::<T>());
         self.configured.push(Box::new(move |config| {
             let value = build(config)
                 .map_err(|error| format!("App::provide_with at {caller} failed: {error}"))?;
             let provide: StateProvider =
                 Box::new(move |plugins: &mut PluginManager| plugins.provide(value).map(drop));
             Ok(provide)
+        }));
+        self
+    }
+
+    /// 应用自己的配置判定，例如 `|config| { config.config::<DatabaseConfig>()?; Ok(()) }`：预检与 `start` 各执行一次，
+    /// 失败时两边报同一条带调用位置的错误，`start` 不启动任何 plugin。闭包同步执行、不做 I/O。
+    #[track_caller]
+    pub fn check<F>(mut self, check: F) -> Self
+    where
+        F: Fn(&ConfigRepository) -> crate::Result<()> + Send + 'static,
+    {
+        let caller = Location::caller();
+        self.configured.push(Box::new(move |config| {
+            check(config).map_err(|error| format!("App::check at {caller} failed: {error}"))?;
+            let nothing: StateProvider = Box::new(|_: &mut PluginManager| Ok(()));
+            Ok(nothing)
         }));
         self
     }
@@ -63,6 +89,29 @@ impl App {
             .collect()
     }
 
+    /// 与 `start` 注入时的 `DuplicateState` 同文；plugin 在 start 里提供的 state 预检拿不到，留给 `start` 判定。
+    pub(super) fn duplicate_states(&self) -> Vec<String> {
+        let mut seen: Vec<(TypeId, &'static str)> = framework_states()
+            .into_iter()
+            .map(|(id, _)| (id, FRAMEWORK_OWNER))
+            .collect();
+        let mut errors = Vec::new();
+        for &(id, state) in &self.provided_types {
+            match seen.iter().find(|(seen, _)| *seen == id) {
+                Some(&(_, first)) => errors.push(
+                    PluginError::DuplicateState {
+                        state,
+                        first,
+                        second: APP_OWNER,
+                    }
+                    .to_string(),
+                ),
+                None => seen.push((id, APP_OWNER)),
+            }
+        }
+        errors
+    }
+
     /// 并入 `provide` 的队列，由 assembly 在任何 plugin 注册之前按同一顺序注入。
     pub(super) fn build_configured(&mut self, config: &ConfigRepository) -> crate::Result<()> {
         for build in std::mem::take(&mut self.configured) {
@@ -71,4 +120,19 @@ impl App {
         }
         Ok(())
     }
+}
+
+fn provided_type<T: 'static>() -> ProvidedType {
+    (TypeId::of::<T>(), type_name::<T>())
+}
+
+/// 与 `start` 里 `provide_framework_state` 注入的、应用能写出类型的 state 保持一致。
+fn framework_states() -> [ProvidedType; 5] {
+    [
+        provided_type::<ConfigRepository>(),
+        provided_type::<kxed_core::WsRoutes>(),
+        provided_type::<kxed_core::HttpDrainSignal>(),
+        provided_type::<kxed_core::HttpBodyLimit>(),
+        provided_type::<kxed_core::ProcessTopology>(),
+    ]
 }

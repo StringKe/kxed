@@ -1,6 +1,26 @@
+use crate::LivecellAppCtx;
 use axum::http::StatusCode;
-use kxed_core::{AppErr, CallFailure, FailureClass};
+use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass};
 use kxed_livecell_fly::{ResourceError, ResourceErrorKind};
+use std::fmt::Display;
+use std::future::Future;
+
+impl LivecellAppCtx {
+    /// Resource service 里调用 kxed 能力，结果直接 `?`：`self.app.call(|app| async move { app.submit(Export).await }).await?`。
+    /// 失败原文只进 warn 日志，页面按 [`resource_error_of`] 的种类显示 Fly 内置文案；`LivecellPlugin` 未启动时是 `Failed`。
+    pub async fn call<T, E, F, Fut>(&self, call: F) -> Result<T, ResourceError>
+    where
+        F: FnOnce(AppCtx) -> Fut,
+        Fut: Future<Output = Result<T, E>>,
+        E: Into<AppErr> + Display,
+    {
+        let app = self.require()?;
+        call(app).await.map_err(|error| {
+            tracing::warn!(%error, "livecell page action call failed");
+            resource_error_of(error)
+        })
+    }
+}
 
 /// 页面动作调用 kxed 能力失败时的 Resource 失败，按 [`CallFailure::class`]（与 Task、durable 订阅同一判定）：`NotExecuted` 是 `Failed`，
 /// `Indeterminate` 是 `Unconfirmed`（可能已生效，重提前先核对），`Settled` 按状态码归到 NotFound、Denied、Conflict、Invalid，
@@ -54,6 +74,28 @@ mod tests {
         fn may_have_executed(&self) -> bool {
             self.1
         }
+    }
+
+    #[tokio::test]
+    async fn page_actions_turn_kxed_call_failures_into_resource_errors() {
+        let idle = LivecellAppCtx::default();
+        let error = idle.call(|_| async { Ok::<_, AppErr>(()) }).await;
+        assert_eq!(error.unwrap_err().kind(), ResourceErrorKind::Failed);
+
+        let plugin = crate::LivecellPlugin::new();
+        let handle = plugin.app_ctx();
+        let mut running = kxed_core::testing::PluginHarness::new()
+            .plugin(plugin)
+            .boot()
+            .await
+            .unwrap();
+        let missing = handle
+            .call(|_| async { Err::<(), _>(Reject::NoRoute) })
+            .await;
+        assert_eq!(missing.unwrap_err().kind(), ResourceErrorKind::NotFound);
+        let value = handle.call(|_app| async { Ok::<_, AppErr>(7) }).await;
+        assert_eq!(value.unwrap(), 7);
+        running.shutdown().await.unwrap();
     }
 
     #[test]

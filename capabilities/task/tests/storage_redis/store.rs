@@ -1,6 +1,7 @@
-use super::support::{admission, claim, Fixture};
+use super::support::{admission, claim, until_async, Fixture};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
+use kxed_core::testing::UNTESTED_LEASE;
 use kxed_task::storage::{CronStore, RedisTaskStore, TaskCheckpoint, TaskStore, TaskStoreError};
 use kxed_task::TaskStatus;
 use std::time::Duration;
@@ -49,7 +50,7 @@ async fn lease_takeover_fences_every_write_and_preserves_checkpoint() {
     let task = admission();
     fixture.store.admit(task.clone()).await.unwrap();
     let mut request = claim(1);
-    request.lease_for = Duration::from_millis(80);
+    request.lease_for = UNTESTED_LEASE;
     let old = fixture
         .store
         .claim(request)
@@ -73,9 +74,19 @@ async fn lease_takeover_fences_every_write_and_preserves_checkpoint() {
         .unwrap());
     let observed = fixture.store.observe_lease(old).await.unwrap().unwrap();
     assert_eq!(observed.checkpoint.input, checkpoint.input);
-    assert!(observed.remaining <= Duration::from_millis(80));
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let current = fixture.store.claim(claim(2)).await.unwrap().pop().unwrap();
+    assert!(observed.remaining <= UNTESTED_LEASE);
+    assert!(fixture
+        .store
+        .renew(old, Duration::from_millis(1))
+        .await
+        .unwrap());
+    let mut taken = None;
+    until_async(async || {
+        taken = fixture.store.claim(claim(2)).await.unwrap().pop();
+        taken.is_some()
+    })
+    .await;
+    let current = taken.unwrap();
     assert_eq!(current.admission.input, checkpoint.input);
     let current = current.lease.unwrap();
     assert_eq!(current.generation, old.generation + 1);
@@ -205,12 +216,11 @@ async fn release_retention_reuse_and_script_cache_reload_preserve_fencing() {
             second,
             TaskStatus::Failed,
             "failure".into(),
-            Duration::from_millis(10)
+            Duration::from_millis(1)
         )
         .await
         .unwrap());
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert!(fixture.store.get(task.id).await.unwrap().is_none());
+    until_async(async || fixture.store.get(task.id).await.unwrap().is_none()).await;
     fixture.client.script_flush(false).await.unwrap();
     assert_eq!(fixture.store.admit(task.clone()).await.unwrap(), task.id);
     let fresh = fixture
@@ -238,12 +248,11 @@ async fn release_retention_reuse_and_script_cache_reload_preserve_fencing() {
         .cancel(
             task.id,
             "cancelled".into(),
-            Duration::from_millis(10),
+            Duration::from_millis(1),
             Actor::system(),
         )
         .await
         .unwrap();
-    tokio::time::sleep(Duration::from_millis(20)).await;
-    assert_eq!(fixture.store.prune(1, Duration::ZERO).await.unwrap(), 1);
+    until_async(async || fixture.store.prune(1, Duration::ZERO).await.unwrap() == 1).await;
     fixture.close().await;
 }

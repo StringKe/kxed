@@ -3,11 +3,16 @@
 
 mod registry;
 
+use crate::error::ResidentCallError;
+use crate::wire::WireError;
 use crate::{Resident, ResidentCtx};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+use std::any::Any;
+use std::fmt;
 use std::future::Future;
+use std::sync::{Mutex, PoisonError};
 
 pub use registry::{
     accepts_message, decodes, dispatch_message, erased_handle, resident_wire_shape,
@@ -47,26 +52,65 @@ pub trait HandlesAttribute<M> {}
 pub struct ResidentCall {
     pub key: u64,
     pub body: Bytes,
+    /// 入站准入时已解出的消息，actor 直接取用，消息体只解一次。
+    #[serde(skip)]
+    decoded: Decoded,
 }
 
-/// `#[resident]` 生成的 `Resident::Reply`。`None` 表示 reply 无法编码：序列化它失败，
-/// owner 侧因此按应答编码失败（`ReplyUndeliverable`）处置，与其他编码失败同一出口。
+impl ResidentCall {
+    fn new(key: u64, body: Bytes) -> Self {
+        Self {
+            key,
+            body,
+            decoded: Decoded::default(),
+        }
+    }
+}
+
+/// 只是解码缓存：克隆出的调用（本地重试）与没经过准入的本地调用按消息体重新解码。
+#[derive(Default)]
+struct Decoded(Mutex<Option<Box<dyn Any + Send>>>);
+
+impl Decoded {
+    fn store(&self, message: Box<dyn Any + Send>) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(message);
+    }
+
+    fn take(&self) -> Option<Box<dyn Any + Send>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+}
+
+impl Clone for Decoded {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl fmt::Debug for Decoded {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Decoded")
+    }
+}
+
+/// `#[resident]` 生成的 `Resident::Reply`。`Err` 表示 reply 无法在 `MAX_ENCODED_REPLY_BYTES` 内编码，
+/// owner 侧按应答编码失败（`ReplyUndeliverable`）处置，与其他编码失败同一出口，指标按原因区分超限与编码失败。
 #[doc(hidden)]
 #[derive(Clone, Debug)]
-pub struct ResidentReply(pub Option<Bytes>);
+pub struct ResidentReply(pub Result<Bytes, WireError>);
 
 impl Serialize for ResidentReply {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match &self.0 {
-            Some(body) => body.serialize(serializer),
-            None => Err(serde::ser::Error::custom("resident reply failed to encode")),
+            Ok(body) => body.serialize(serializer),
+            Err(_) => Err(serde::ser::Error::custom("resident reply failed to encode")),
         }
     }
 }
 
 impl<'de> Deserialize<'de> for ResidentReply {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        Bytes::deserialize(deserializer).map(|body| Self(Some(body)))
+        Bytes::deserialize(deserializer).map(|body| Self(Ok(body)))
     }
 }
 
@@ -82,9 +126,9 @@ pub trait ResidentMessage<R: Resident>: Send + 'static {
     /// 等于 `<R as Handles<Self>>::Reply`。
     type Reply;
 
-    /// 装进 `Resident::Call`；`None` 表示编码失败，调用方得到 `ResidentCallError::Codec`。
+    /// 装进 `Resident::Call`；超过 `MAX_ENCODED_CALL_BYTES` 时得到 `TooLarge`，其余编码失败得到 `Codec`。
     #[doc(hidden)]
-    fn into_call(self) -> Option<R::Call>;
+    fn into_call(self) -> Result<R::Call, ResidentCallError<R::Error>>;
 
     /// 从 `Resident::Reply` 取回 reply；`None` 表示解码失败，调用方得到 `ResidentCallError::Codec`。
     #[doc(hidden)]
@@ -101,8 +145,8 @@ where
 {
     type Reply = R::Reply;
 
-    fn into_call(self) -> Option<R::Call> {
-        Some(self)
+    fn into_call(self) -> Result<R::Call, ResidentCallError<R::Error>> {
+        Ok(self)
     }
 
     fn from_reply(reply: R::Reply) -> Option<R::Reply> {
@@ -110,17 +154,23 @@ where
     }
 }
 
-/// `#[kxed::handles]` 生成的 `ResidentMessage::into_call` 实现体。
+/// `#[kxed::handles]` 生成的 `ResidentMessage::into_call` 实现体，`limit` 取 `MAX_ENCODED_CALL_BYTES`：
+/// 消息体超过它时整条调用必然超限，编码到上限即停，不先写完整份。
 #[doc(hidden)]
-pub fn encode_message<M: Serialize>(key: u64, message: &M) -> Option<ResidentCall> {
-    Some(ResidentCall {
-        key,
-        body: crate::payload::encode(message, usize::MAX).ok()?,
-    })
+pub fn encode_message<M: Serialize, E>(
+    key: u64,
+    message: &M,
+    limit: usize,
+) -> Result<ResidentCall, ResidentCallError<E>> {
+    match crate::payload::encode(message, limit) {
+        Ok(body) => Ok(ResidentCall::new(key, body)),
+        Err(WireError::TooLarge) => Err(ResidentCallError::TooLarge),
+        Err(_) => Err(ResidentCallError::Codec),
+    }
 }
 
 /// `#[kxed::handles]` 生成的 `ResidentMessage::from_reply` 实现体。
 #[doc(hidden)]
 pub fn decode_reply<T: DeserializeOwned>(reply: ResidentReply) -> Option<T> {
-    crate::payload::decode(reply.0.as_deref()?).ok()
+    crate::payload::decode(reply.0.as_deref().ok()?).ok()
 }

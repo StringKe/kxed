@@ -147,4 +147,37 @@ async fn snapshot_counts_are_bounded_by_the_configured_owner_route_limit() {
     fabric.shutdown().await;
 }
 
+/// 解不开的对端帧与身份不符一样回 `NoRoute`，运维只能从按帧种类的计数里分辨出格式拒绝。
+#[tokio::test]
+async fn undecodable_peer_frames_are_counted_by_kind() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::managed(fabric.clone()).unwrap();
+    let node = fabric.local_id();
+    let generation = fabric.local_generation();
+    let garbage = |kind: u16| envelope(kind, vec![0xff; 3], Some(node), Some(generation));
+
+    assert_eq!(
+        presence.validate_put(&garbage(KIND_PRESENCE_PUT)),
+        Err(Reject::NoRoute)
+    );
+    assert_eq!(
+        presence.apply_put(&garbage(KIND_PRESENCE_PUT)),
+        Err(Reject::NoRoute)
+    );
+    assert_eq!(
+        presence.apply_sync(&garbage(KIND_PRESENCE_SYNC)),
+        Err(Reject::NoRoute)
+    );
+    let rendered = presence.render_metrics();
+    for line in [
+        "kxed_presence_peer_decode_reject_total{kind=\"put\"} 2\n",
+        "kxed_presence_peer_decode_reject_total{kind=\"evict\"} 0\n",
+        "kxed_presence_peer_decode_reject_total{kind=\"sync\"} 1\n",
+    ] {
+        assert!(rendered.contains(line), "{rendered}");
+    }
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
 use super::*;

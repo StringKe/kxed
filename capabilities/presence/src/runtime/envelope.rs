@@ -1,4 +1,5 @@
 use super::state::sync_frame_sequence;
+use super::sync_health::PeerFrame;
 use super::{decode_evict, decode_put, decode_sync, PresenceRuntime};
 use crate::types::SyncFrame;
 use kxed_fabric::{Envelope, NodeId, Reject};
@@ -7,34 +8,34 @@ use kxed_fabric::{Envelope, NodeId, Reject};
 /// 且 sequence 没有超出墙钟允许的领先量，再交给 state 的 LWW 应用路径。
 impl PresenceRuntime {
     pub fn validate_put(&self, env: &Envelope) -> Result<(), Reject> {
-        let put = decode_put(&env.payload).ok_or(Reject::NoRoute)?;
+        let put = self.decoded(decode_put(&env.payload), PeerFrame::Put)?;
         self.validate_source(env, put.node, put.generation, put.seq)
     }
 
     pub fn validate_evict(&self, env: &Envelope) -> Result<(), Reject> {
-        let evict = decode_evict(&env.payload).ok_or(Reject::NoRoute)?;
+        let evict = self.decoded(decode_evict(&env.payload), PeerFrame::Evict)?;
         self.validate_source(env, evict.node, evict.generation, evict.seq)
     }
 
     pub fn validate_sync(&self, env: &Envelope) -> Result<(), Reject> {
-        let frame = decode_sync(&env.payload).ok_or(Reject::NoRoute)?;
+        let frame = self.decoded(decode_sync(&env.payload), PeerFrame::Sync)?;
         self.validate_sync_frame(env, &frame)
     }
 
     pub fn apply_put(&self, env: &Envelope) -> Result<(), Reject> {
-        let put = decode_put(&env.payload).ok_or(Reject::NoRoute)?;
+        let put = self.decoded(decode_put(&env.payload), PeerFrame::Put)?;
         self.validate_source(env, put.node, put.generation, put.seq)?;
         self.apply_put_value(put)
     }
 
     pub fn apply_evict(&self, env: &Envelope) -> Result<(), Reject> {
-        let evict = decode_evict(&env.payload).ok_or(Reject::NoRoute)?;
+        let evict = self.decoded(decode_evict(&env.payload), PeerFrame::Evict)?;
         self.validate_source(env, evict.node, evict.generation, evict.seq)?;
         self.apply_evict_value(evict)
     }
 
     pub fn apply_sync(&self, env: &Envelope) -> Result<(), Reject> {
-        let frame = decode_sync(&env.payload).ok_or(Reject::NoRoute)?;
+        let frame = self.decoded(decode_sync(&env.payload), PeerFrame::Sync)?;
         self.validate_sync_frame(env, &frame)?;
         self.apply_sync_frame(frame)
     }
@@ -46,6 +47,13 @@ impl PresenceRuntime {
             return Err(Reject::TooLarge);
         }
         Ok(())
+    }
+
+    fn decoded<T>(&self, frame: Option<T>, kind: PeerFrame) -> Result<T, Reject> {
+        frame.ok_or_else(|| {
+            self.sync_health.decode_rejected(kind);
+            Reject::NoRoute
+        })
     }
 
     fn validate_source(

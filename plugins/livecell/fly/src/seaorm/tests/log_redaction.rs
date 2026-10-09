@@ -87,9 +87,9 @@ fn database_logs_carry_the_kind_but_never_the_driver_text() {
     let _ = ResourceError::from(DbErr::Custom("SELECT secret FROM users".into()));
 
     for (message, kind) in [
-        ("account store query failed", "connection"),
-        ("Fly database commit outcome unknown", "connection"),
-        ("Fly database operation failed", "custom"),
+        ("account store query failed", "internal"),
+        ("Fly database commit outcome unknown", "internal"),
+        ("Fly database operation failed", "other"),
     ] {
         let fields = logs.find(message);
         assert_eq!(fields["kind"], kind, "{message}");

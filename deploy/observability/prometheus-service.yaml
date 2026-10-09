@@ -70,12 +70,12 @@ groups:
 
       - alert: KxedFabricWireShapeMismatch
         expr: kxed_fabric_wire_shape_mismatch_peers > 0
-        for: 1m
+        for: 30m
         labels:
-          severity: critical
+          severity: warning
         annotations:
-          summary: kxed peers declare different wire shapes for the same message kinds
-          description: At least one connected peer declares a different field layout for a dispatch, Task, Event or Resident identity that this process also declares. Calls to that peer for those kinds return NoRoute instead of being decoded with the wrong layout. Two builds with incompatible message types are in one mesh; finish the rollout or bump the identity version.
+          summary: kxed peers have declared different wire shapes for the same message kinds for 30 minutes
+          description: At least one connected peer has declared a different field fingerprint for a dispatch, Task, Event or Resident name that this process also declares, for thirty minutes. The shape table is diagnostic only; frames are still exchanged and the receiving side decodes payloads by field name, so a changed field type or a new enum variant fails to decode on the peer instead of running with the wrong layout. A mismatch during a rollout is expected; lasting this long means some hosts still run another build. Check that every process runs the same build, then finish or roll back the rollout.
 
       - alert: KxedTaskStorageProcessLocal
         expr: kxed_task_storage_degraded == 1

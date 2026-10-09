@@ -196,6 +196,8 @@ fn axum_router_composition_round_trips() {
         "fallback"
     }
 
+    use kxed::axum::extract::State;
+
     async fn state(State(_state): State<NativeState>) -> &'static str {
         "state"
     }
@@ -225,4 +227,13 @@ fn axum_router_composition_round_trips() {
         .route("/patch", patch(|| async {}))
         .route("/put", put(|| async {}))
         .route("/trace", kxed::axum::routing::trace(|| async {}));
+
+    let mut shorthand = Router::new();
+    shorthand
+        .get("/notes/{id}", || async {})
+        .post("/notes", || async {})
+        .put("/notes/{id}", || async {})
+        .patch("/notes/{id}", || async {})
+        .delete("/notes/{id}", || async {});
+    let _ = App::new().axum_router(shorthand.into_axum().expect("no WebSocket routes"));
 }

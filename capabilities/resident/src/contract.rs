@@ -130,7 +130,7 @@ pub trait Resident: Sized + Send + 'static {
         ctx: &ResidentCtx,
     ) -> impl Future<Output = Result<Self::Reply, Self::Error>> + Send;
 
-    /// 入站帧进 mailbox 之前的核对：本机登记了这种消息且消息体能解码。`#[resident]` 生成。
+    /// 入站帧进 mailbox 之前的核对：本机登记了这种消息且消息体能解码，解出的消息随调用交给 actor。`#[resident]` 生成。
     #[doc(hidden)]
     fn accepts(_call: &Self::Call) -> bool {
         true

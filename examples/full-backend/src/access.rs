@@ -36,22 +36,17 @@ pub(super) fn require_auth(mut loader: ConfigLoader) -> Result<ConfigLoader, Con
     Ok(loader)
 }
 
-/// 经 `App::provide_with` 登记：存在即表示 local 环境的公开演示密钥只绑在回环地址上。
-pub(super) struct LocalKeysOnLoopback;
-
 /// local overlay 的 JWT 与 cookie 密钥公开在仓库里，任何人都能用它们伪造身份，只允许绑在回环地址上。
-pub(super) fn local_keys_on_loopback(
-    repository: &ConfigRepository,
-) -> Result<LocalKeysOnLoopback, ConfigError> {
+pub(super) fn local_keys_on_loopback(repository: &ConfigRepository) -> Result<(), ConfigError> {
     if repository.environment() != "local" {
-        return Ok(LocalKeysOnLoopback);
+        return Ok(());
     }
     let bind: String = repository.get("server.http.bind")?;
     if bind
         .parse::<SocketAddr>()
         .is_ok_and(|address| address.ip().is_loopback())
     {
-        return Ok(LocalKeysOnLoopback);
+        return Ok(());
     }
     Err(ConfigError::section(
         "auth",
@@ -61,7 +56,7 @@ pub(super) fn local_keys_on_loopback(
 
 pub(super) fn install(app: App) -> App {
     app.plugin(AuthPlugin::new())
-        .provide_with(|config| Ok(local_keys_on_loopback(config)?))
+        .check(|config| Ok(local_keys_on_loopback(config)?))
 }
 
 /// 推送、广播和 Task 入口只接受带 `role=operator` claim 的身份；普通用户 token 只能绑定自己的 uid。

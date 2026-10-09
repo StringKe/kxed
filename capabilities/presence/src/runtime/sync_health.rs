@@ -75,6 +75,26 @@ impl SyncFailure {
     }
 }
 
+/// 对端 Presence 帧的种类，解码拒绝按它分开计数。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PeerFrame {
+    Put,
+    Evict,
+    Sync,
+}
+
+impl PeerFrame {
+    const ALL: [Self; 3] = [Self::Put, Self::Evict, Self::Sync];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Put => "put",
+            Self::Evict => "evict",
+            Self::Sync => "sync",
+        }
+    }
+}
+
 impl PresenceRuntime {
     /// fabric 的 tell 计数不区分 Presence 流量，对账是否收敛只能从这里看。
     pub fn render_metrics(&self) -> String {
@@ -92,6 +112,7 @@ pub(super) struct SyncHealth {
     sequence_ahead: AtomicU64,
     clock_rebases: AtomicU64,
     missed_deliveries: AtomicU64,
+    decode_rejects: [AtomicU64; PeerFrame::ALL.len()],
     missed_log: Mutex<Option<(Instant, u64)>>,
     failing: Mutex<HashMap<NodeId, u64>>,
 }
@@ -136,6 +157,11 @@ impl SyncHealth {
         if self.failing.lock().remove(&peer).is_some() {
             tracing::info!(peer = %peer, "presence snapshot sync to peer recovered");
         }
+    }
+
+    /// 解不开的帧来自格式不一致或异常的成员，与 source、generation 不符同样回 `NoRoute`，只能靠这个计数区分。
+    pub(super) fn decode_rejected(&self, frame: PeerFrame) {
+        self.decode_rejects[frame as usize].fetch_add(1, Ordering::Relaxed);
     }
 
     pub(super) fn resync_requested(&self) {
@@ -214,6 +240,22 @@ impl SyncHealth {
             "kxed_presence_missed_delivery_total {}",
             self.missed_deliveries.load(Ordering::Relaxed)
         );
+        let _ = writeln!(
+            output,
+            "# HELP kxed_presence_peer_decode_reject_total Presence peer frames rejected because the payload did not decode, by frame kind."
+        );
+        let _ = writeln!(
+            output,
+            "# TYPE kxed_presence_peer_decode_reject_total counter"
+        );
+        for frame in PeerFrame::ALL {
+            let _ = writeln!(
+                output,
+                "kxed_presence_peer_decode_reject_total{{kind=\"{}\"}} {}",
+                frame.label(),
+                self.decode_rejects[frame as usize].load(Ordering::Relaxed)
+            );
+        }
         let _ = writeln!(
             output,
             "# HELP kxed_presence_sequence_ahead_reject_total Presence frames rejected because their sequence led the local wall clock by more than 24 hours."

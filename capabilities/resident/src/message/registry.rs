@@ -1,5 +1,6 @@
 use super::{Handles, ResidentCall, ResidentReply};
 use crate::error::ResidentRegistrationError;
+use crate::wire::WireError;
 use crate::{Resident, ResidentCtx, ResidentFuture};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
@@ -11,13 +12,13 @@ use std::sync::LazyLock;
 #[doc(hidden)]
 pub enum HandleFailure {
     Business(Box<dyn Any + Send>),
-    ReplyEncode,
+    ReplyEncode(WireError),
 }
 
 #[doc(hidden)]
 pub type ErasedHandle = for<'a> fn(
     &'a mut (dyn Any + Send),
-    Bytes,
+    ResidentCall,
     &'a ResidentCtx,
 ) -> ResidentFuture<'a, Result<Bytes, HandleFailure>>;
 
@@ -30,7 +31,7 @@ pub struct MessageHandlerReg {
     pub message: &'static str,
     /// 消息与 reply 类型的形状指纹，按消息键拼进 Resident 的 wire 形状。
     pub shape: u64,
-    pub decodes: fn(&[u8]) -> bool,
+    pub decodes: fn(&[u8]) -> Option<Box<dyn Any + Send>>,
     pub handle: ErasedHandle,
 }
 
@@ -69,9 +70,13 @@ pub fn validate_handlers() -> Result<(), ResidentRegistrationError> {
     Ok(())
 }
 
-/// 入站帧在进 mailbox 之前核对：本机登记了这个消息键，且消息体能解出来。
+/// 入站帧在进 mailbox 之前核对：本机登记了这个消息键，且消息体能解出来；解出的消息随调用交给 actor。
 pub fn accepts_message<R: Resident>(call: &ResidentCall) -> bool {
-    handler::<R>(call.key).is_some_and(|reg| (reg.decodes)(&call.body))
+    let Some(message) = handler::<R>(call.key).and_then(|reg| (reg.decodes)(&call.body)) else {
+        return false;
+    };
+    call.decoded.store(message);
+    true
 }
 
 /// `#[resident]` 生成的 `Resident::handle` 实现体。入站帧已经过 [`accepts_message`]，
@@ -88,19 +93,20 @@ pub async fn dispatch_message<R: Resident>(
             call.key
         )
     });
-    match (reg.handle)(resident, call.body, ctx).await {
-        Ok(body) => Ok(ResidentReply(Some(body))),
-        Err(HandleFailure::ReplyEncode) => Ok(ResidentReply(None)),
+    match (reg.handle)(resident, call, ctx).await {
+        Ok(body) => Ok(ResidentReply(Ok(body))),
+        Err(HandleFailure::ReplyEncode(reason)) => Ok(ResidentReply(Err(reason))),
         Err(HandleFailure::Business(error)) => Err(*error
             .downcast::<R::Error>()
             .unwrap_or_else(|_| panic!("resident {} business error type mismatch", R::NAME))),
     }
 }
 
-/// `#[kxed::handles]` 登记的处理函数：解码消息、调用 `Handles<M>::handle`、编码 reply。
+/// `#[kxed::handles]` 登记的处理函数：取准入时解出的消息（本地调用按消息体解码）、调用 `Handles<M>::handle`，
+/// 再按 `MAX_ENCODED_REPLY_BYTES` 编码 reply，超限时编码到上限即停。
 pub fn erased_handle<'a, R, M>(
     resident: &'a mut (dyn Any + Send),
-    body: Bytes,
+    call: ResidentCall,
     ctx: &'a ResidentCtx,
 ) -> ResidentFuture<'a, Result<Bytes, HandleFailure>>
 where
@@ -111,16 +117,22 @@ where
         let resident = resident
             .downcast_mut::<R>()
             .expect("handler registered for this Resident type");
-        let message: M = crate::payload::decode(&body).unwrap_or_else(|_| {
-            panic!(
-                "resident {} message passed admission but failed to decode",
-                R::NAME
-            )
-        });
+        let decoded = call
+            .decoded
+            .take()
+            .and_then(|message| message.downcast::<M>().ok());
+        let message: M = match decoded {
+            Some(message) => *message,
+            None => crate::payload::decode(&call.body).unwrap_or_else(|_| {
+                panic!(
+                    "resident {} message passed admission but failed to decode",
+                    R::NAME
+                )
+            }),
+        };
         match <R as Handles<M>>::handle(resident, message, ctx).await {
-            Ok(reply) => {
-                crate::payload::encode(&reply, usize::MAX).map_err(|_| HandleFailure::ReplyEncode)
-            }
+            Ok(reply) => crate::payload::encode(&reply, R::MAX_ENCODED_REPLY_BYTES)
+                .map_err(HandleFailure::ReplyEncode),
             Err(error) => Err(HandleFailure::Business(Box::new(error))),
         }
     })
@@ -142,8 +154,9 @@ pub fn resident_wire_shape(name: &str, base: u64) -> u64 {
     kxed_core::fnv1a64(&bytes)
 }
 
-/// `#[kxed::handles]` 登记的入站解码探测。
+/// `#[kxed::handles]` 登记的入站解码：解出的消息装箱交给 actor，不再解第二次。
 #[doc(hidden)]
-pub fn decodes<M: DeserializeOwned>(body: &[u8]) -> bool {
-    crate::payload::decode::<M>(body).is_ok()
+pub fn decodes<M: DeserializeOwned + Send + 'static>(body: &[u8]) -> Option<Box<dyn Any + Send>> {
+    let message: M = crate::payload::decode(body).ok()?;
+    Some(Box::new(message))
 }

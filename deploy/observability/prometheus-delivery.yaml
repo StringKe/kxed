@@ -18,7 +18,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed Task storage holds unfinished records no declaration claims
-          description: At startup this process found unfinished stored Tasks whose identity and version match no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Register the old identity as an alias on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each identity and its count.
+          description: At startup this process found unfinished stored Tasks whose name matches no registered declaration or alias, usually because a task type was renamed or removed while work was still queued. No process will run them. Add the old name to aliases on the new declaration, or cancel the records once the work is known to be obsolete; the warn log names each name and its count.
 
       # SSE 订阅缓冲满时丢帧而不是阻塞广播方，持续丢帧说明客户端或网络跟不上推送速率。
       - alert: KxedSseEventsDropped

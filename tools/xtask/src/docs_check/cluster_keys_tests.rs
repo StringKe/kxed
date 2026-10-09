@@ -20,6 +20,21 @@ fn registered_keys_carry_the_section_namespace() {
 }
 
 #[test]
+fn derived_sections_use_their_explicit_or_default_namespace() {
+    let derived = "#[derive(ConfigSection)]\n#[config(namespace = \"store\")]\n#[config(cluster_consistent = [\"bucket\"])]\npub struct ObjectStoreConfig {\n    #[config(default = \"a\")]\n    bucket: String,\n}\n\n#[derive(ConfigSection)]\n#[config(cluster_consistent = [\"dir\", \"default_locale\"])]\npub struct HTTPCacheConfig {\n    dir: String,\n}\n";
+    assert_eq!(
+        registered("d.rs", derived).unwrap(),
+        [
+            "store.bucket",
+            "http_cache.dir",
+            "http_cache.default_locale"
+        ]
+    );
+    let without = "#[derive(ConfigSection)]\n#[config(namespace = \"plain\")]\npub struct Plain {\n    #[config(default = 1)]\n    size: u32,\n}\n";
+    assert!(registered("e.rs", without).unwrap().is_empty());
+}
+
+#[test]
 fn the_key_table_and_consistent_rows_must_match_the_registrations() {
     let mut keys: BTreeSet<String> = registered("a.rs", SECTION).unwrap().into_iter().collect();
     keys.insert("fabric.cluster_id".to_owned());

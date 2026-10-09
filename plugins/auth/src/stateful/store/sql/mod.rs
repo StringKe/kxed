@@ -132,7 +132,7 @@ impl SqlAuthStore {
             });
             match tokio::time::timeout(budget, write).await {
                 Ok(Ok(Ok(()))) => record.info.last_seen_at = now,
-                Ok(Ok(Err(error))) => super::renew::failed(db_error_kind(&error)),
+                Ok(Ok(Err(error))) => super::renew::failed(db_error_cause(&error)),
                 Ok(Err(_)) => super::renew::failed("renewal task did not finish"),
                 Err(_) => super::renew::failed(format_args!("exceeded {budget:?}")),
             }
@@ -230,26 +230,15 @@ fn decode(row: QueryResult) -> Result<StoredAuthSession, AuthError> {
 }
 
 fn unavailable(error: sea_orm::DbErr) -> AuthError {
-    AuthError::unavailable_by(UnavailableCause::StoreQuery, db_error_kind(&error))
+    AuthError::unavailable_by(UnavailableCause::StoreQuery, db_error_cause(&error))
 }
 
-/// 驱动错误文本会带出 SQL 片段、约束冲突的键值与连接地址，日志只写这里的类别。
-pub(crate) fn db_error_kind(error: &sea_orm::DbErr) -> &'static str {
-    use sea_orm::{ConnAcquireErr, DbErr, SqlErr};
-    match error.sql_err() {
-        Some(SqlErr::UniqueConstraintViolation(_)) => return "unique_violation",
-        Some(SqlErr::ForeignKeyConstraintViolation(_)) => return "foreign_key_violation",
-        _ => {}
-    }
-    match error {
-        DbErr::ConnectionAcquire(ConnAcquireErr::Timeout) => "pool_timeout",
-        DbErr::ConnectionAcquire(_) => "pool_closed",
-        DbErr::Conn(_) => "connection",
-        DbErr::Exec(_) => "execute",
-        DbErr::Query(_) => "query",
-        DbErr::TryIntoErr { .. } | DbErr::Type(_) | DbErr::Json(_) => "decode",
-        DbErr::RecordNotFound(_) => "record_not_found",
-        _ => "other",
+/// 驱动错误文本会带出 SQL 片段、约束冲突的键值与连接地址，日志只写 core `ErrorCause` 的类别与错误码，与 Task、SeaORM plugin 同一词表。
+pub(crate) fn db_error_cause(error: &sea_orm::DbErr) -> String {
+    let cause = kxed_plugin_seaorm::ErrorCause::of(error);
+    match cause.code {
+        Some(code) => format!("{} code={code}", cause.kind),
+        None => cause.kind.to_owned(),
     }
 }
 

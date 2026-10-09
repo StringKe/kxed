@@ -25,7 +25,7 @@ impl Default for DeadLetterQuery {
     }
 }
 
-/// 一条死信的定位信息；类型化的失败结果用 `TaskService::lookup` 取回 handle 后读 `result()`。
+/// 一条死信的定位信息；类型化的失败结果用 `TaskService::lookup` 取回 handle 后读 `outcome()`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetter {
     pub id: TaskId,

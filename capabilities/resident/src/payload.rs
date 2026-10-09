@@ -10,7 +10,7 @@ use std::io::{self, Write};
 /// 超过 `limit` 立即失败，不先编码完整载荷再比长度。
 pub(crate) fn encode<T: Serialize + ?Sized>(value: &T, limit: usize) -> Result<Bytes, WireError> {
     let mut writer = Capped {
-        bytes: Vec::new(),
+        bytes: Vec::with_capacity(limit.min(256)),
         written: 0,
         limit,
         keep: true,

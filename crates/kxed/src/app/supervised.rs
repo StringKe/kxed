@@ -12,10 +12,10 @@ use tokio::sync::oneshot;
 const FORCED_EXIT_CODE: i32 = 1;
 
 /// 停机完成后关闭 runtime 的上限。tokio runtime 析构会一直等卡住的 `spawn_blocking`（含 `tokio::fs`），
-/// `#[tokio::main]` 的进程因此可能在停机完成后永不退出。
-const RUNTIME_SHUTDOWN_GRACE: Duration = Duration::from_secs(10);
+/// `#[tokio::main]` 的进程因此可能在停机完成后永不退出。12s 生命周期加 3s Fabric 收尾再加它，仍在 20s 部署窗口内。
+const RUNTIME_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 
-/// `#[kxed::main]` 的展开入口：在自建的多线程 runtime 上运行 `main`，返回后 runtime 至多再等 10s，卡住的阻塞任务不会让进程挂住。
+/// `#[kxed::main]` 的展开入口：在自建的多线程 runtime 上运行 `main`，返回后 runtime 至多再等 2s，卡住的阻塞任务不会让进程挂住。
 #[doc(hidden)]
 pub fn run_main<T>(main: impl Future<Output = T>) -> T {
     let runtime = tokio::runtime::Builder::new_multi_thread()

@@ -84,20 +84,58 @@ pub(super) fn commit_failure(error: DbErr) -> StoreError {
     unconfirmed()
 }
 
-/// 日志只记错误类别与数据库错误码：`DbErr` 原文可能带连接串、SQL 片段与字段值。
+/// 日志只记错误类别与数据库错误码：`DbErr` 原文可能带连接串、SQL 片段与字段值。Fly 不依赖 kxed-core，
+/// 这里按 `kxed_core::database::ErrorCause` 的同一词表与 code 取值，同一个数据库错误在 Fly 与 Task 日志里字段相同。
 pub(super) fn log_cause(error: &DbErr) -> (&'static str, Option<String>) {
-    let kind = match error {
-        DbErr::ConnectionAcquire(_) => "pool",
-        DbErr::Conn(_) => "connection",
-        DbErr::Exec(_) => "exec",
-        DbErr::Query(_) => "query",
-        DbErr::RecordNotFound(_) | DbErr::RecordNotUpdated => "not_found",
-        DbErr::Custom(_) => "custom",
-        _ => "other",
+    match error {
+        DbErr::ConnectionAcquire(sea_orm::ConnAcquireErr::Timeout) => ("pool_timeout", None),
+        DbErr::ConnectionAcquire(_) => ("pool_closed", None),
+        DbErr::Conn(error) | DbErr::Exec(error) | DbErr::Query(error) => runtime_cause(error),
+        _ => ("other", None),
+    }
+}
+
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+fn runtime_cause(error: &sea_orm::RuntimeErr) -> (&'static str, Option<String>) {
+    use sea_orm::{RuntimeErr, SqlxError};
+    let RuntimeErr::SqlxError(error) = error else {
+        return (internal_or_driver(error), None);
     };
-    let code = database_codes(error)
-        .and_then(|(sqlstate, number)| number.map(|number| number.to_string()).or(sqlstate));
-    (kind, code)
+    let kind = match error.as_ref() {
+        SqlxError::Database(database) => {
+            return ("database", database.code().map(|code| code.into_owned()))
+        }
+        SqlxError::Io(error) => return ("io", Some(format!("{:?}", error.kind()))),
+        SqlxError::Tls(_) => "tls",
+        SqlxError::Configuration(_) => "configuration",
+        SqlxError::Protocol(_) => "protocol",
+        SqlxError::PoolTimedOut => "pool_timeout",
+        SqlxError::PoolClosed => "pool_closed",
+        SqlxError::WorkerCrashed => "worker_crashed",
+        _ => "driver",
+    };
+    (kind, None)
+}
+
+#[cfg(not(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+)))]
+fn runtime_cause(error: &sea_orm::RuntimeErr) -> (&'static str, Option<String>) {
+    (internal_or_driver(error), None)
+}
+
+fn internal_or_driver(error: &sea_orm::RuntimeErr) -> &'static str {
+    if matches!(error, sea_orm::RuntimeErr::Internal(_)) {
+        "internal"
+    } else {
+        "driver"
+    }
 }
 
 /// 数据库明确回滚了事务的错误码：PostgreSQL 与 MySQL 的 SQLSTATE `40001`（序列化失败）与

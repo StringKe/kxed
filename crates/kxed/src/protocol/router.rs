@@ -41,6 +41,30 @@ impl Router {
         self.route(path, axum::routing::post(handler))
     }
 
+    pub fn put<H, T>(&mut self, path: &str, handler: H) -> &mut Self
+    where
+        H: Handler<T, ()>,
+        T: 'static,
+    {
+        self.route(path, axum::routing::put(handler))
+    }
+
+    pub fn patch<H, T>(&mut self, path: &str, handler: H) -> &mut Self
+    where
+        H: Handler<T, ()>,
+        T: 'static,
+    {
+        self.route(path, axum::routing::patch(handler))
+    }
+
+    pub fn delete<H, T>(&mut self, path: &str, handler: H) -> &mut Self
+    where
+        H: Handler<T, ()>,
+        T: 'static,
+    {
+        self.route(path, axum::routing::delete(handler))
+    }
+
     pub fn route(&mut self, path: &str, route: MethodRouter) -> &mut Self {
         if is_reserved_http_path(path) {
             self.startup_errors

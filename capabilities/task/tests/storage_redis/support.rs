@@ -111,3 +111,13 @@ pub async fn until(mut ready: impl AsyncFnMut() -> bool) {
     .await
     .unwrap();
 }
+
+pub async fn until_async(mut ready: impl AsyncFnMut() -> bool) {
+    tokio::time::timeout(kxed_core::testing::STORAGE_SETTLE, async {
+        while !ready().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+}

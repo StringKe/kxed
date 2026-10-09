@@ -18,7 +18,7 @@ mod paths {
     }
 
     mod http {
-        use kxed::http::extract::{Form, Json, Path, Query, State};
+        use kxed::http::extract::{Form, Json, Path, Query};
         use kxed::http::{sse, HttpDrainSignal, RequestContext, Router, StatusCode};
     }
 
