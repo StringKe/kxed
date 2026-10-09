@@ -288,6 +288,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "task_payload"
+path = "fuzz_targets/task_payload.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "task_remote_request"
 path = "fuzz_targets/task_remote_request.rs"
 test = false

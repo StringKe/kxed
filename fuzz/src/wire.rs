@@ -18,9 +18,8 @@ pub fn event_frame(data: &[u8]) -> bool {
     let Ok(decoded) = kxed_event::decode_event_frame(&frame) else {
         return false;
     };
-    let encoded =
-        kxed_event::encode_event_frame(decoded.identity, decoded.version, &decoded.payload)
-            .expect("a decoded frame fits the payload limit");
+    let encoded = kxed_event::encode_event_frame(decoded.name, &decoded.payload)
+        .expect("a decoded frame fits the payload limit");
     assert_eq!(
         kxed_event::decode_event_frame(&encoded).expect("re-encoded frame decodes"),
         decoded
@@ -64,13 +63,14 @@ pub fn resident_wire(data: &[u8]) -> bool {
     }
 }
 
-/// 远端 handler 的业务错误随 reply 回到调用方，按 HTTP 错误重建。
+/// 远端 handler 的业务错误按业务载荷的 CBOR 随 reply 回到调用方，按 HTTP 错误重建。
+/// CBOR 接受不定长与非最短整数，所以断言重编码幂等，不断言与输入逐字节相等。
 pub fn app_err_wire(data: &[u8]) -> bool {
-    let Ok(error) = decode_bounded::<AppErr>(data) else {
+    let Some(error) = kxed_event::decode_payload::<AppErr>(data) else {
         return false;
     };
-    let first = encode_bounded(&error, WIRE_MAX_PAYLOAD).expect("a decoded error re-encodes");
-    let again = decode_bounded::<AppErr>(&first).expect("re-encoded error decodes");
+    let first = kxed_event::payload_bytes(&error).expect("a decoded error re-encodes");
+    let again = kxed_event::decode_payload::<AppErr>(&first).expect("re-encoded error decodes");
     assert_eq!(again.status(), error.status());
     assert_eq!(again.code(), error.code());
     assert_eq!(
@@ -83,7 +83,7 @@ pub fn app_err_wire(data: &[u8]) -> bool {
             kxed_core::CallFailure::may_have_executed(&error)
         )
     );
-    assert_eq!(encode_bounded(&again, WIRE_MAX_PAYLOAD).ok(), Some(first));
+    assert_eq!(kxed_event::payload_bytes(&again).ok(), Some(first));
     true
 }
 
@@ -110,12 +110,9 @@ pub fn livecell_client_message(data: &[u8]) -> bool {
 
 pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let mut seeds = Vec::new();
-    for (identity, version, payload) in [
-        ("orders.created", 1, &b""[..]),
-        ("orders.created", u32::MAX, &b"{\"id\":7}"[..]),
-    ] {
-        let frame = kxed_event::encode_event_frame(identity, version, &Bytes::from_static(payload))
-            .expect("seed event frame");
+    let order = kxed_event::payload_bytes(&serde_json::json!({ "id": 7 })).expect("seed payload");
+    for (name, payload) in [("OrderCreated", Bytes::new()), ("orders.created", order)] {
+        let frame = kxed_event::encode_event_frame(name, &payload).expect("seed event frame");
         seeds.push(("event_frame", frame.to_vec()));
     }
     let bytes_frame = kxed_presence::ClientFrame::Bytes(Bytes::from_static(b"hello"));
@@ -135,7 +132,6 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let id = kxed_resident::ResidentId::new("cart-7").expect("seed id");
     let call = ResidentCallFrame {
         kind: 3,
-        version: 1,
         id: id.clone(),
         call: Bytes::from_static(b"call"),
         reply_limit: 4096,
@@ -159,7 +155,8 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let error = AppErr::new(kxed::axum::http::StatusCode::CONFLICT, "order is locked")
         .with_code("order_locked")
         .with_detail("order", "42");
-    seeds.push(("app_err_wire", postcard(&error).to_vec()));
+    let error = kxed_event::payload_bytes(&error).expect("seed error encodes");
+    seeds.push(("app_err_wire", error.to_vec()));
     seeds.push((
         "livecell_client_message",
         br#"{"version":1,"connection":"c1","page":"p1","csrf":"t","revision":3,"event_id":"e1","kind":"event","target":"save","payload":{"id":7},"updates":[{"path":"form.name","value":"Ada"}],"calls":[{"method":"refresh","params":[1.5,null]}]}"#.to_vec(),
