@@ -154,7 +154,7 @@ const REVIEW_RETRY: kxed::error::CallRetry = kxed::error::CallRetry::new(3)
 let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
 ```
 
-`run` returns `Result<Retried<T>, Retried<E>>`, where `Retried` carries the `value` and the number of calls made in `attempts`. The complete version is `QUOTE_RETRY` in the [result-dispatch example](../../../examples/result-dispatch/README.md).
+`run` returns `Result<Retried<T>, Retried<E>>`, where `Retried` carries the `value` and the number of calls made in `attempts`. When `E` converts into `AppErr`, a handler can write `REVIEW_RETRY.run(..).await?` directly, and the response carries the last error. The complete version is `QUOTE_RETRY` in the [result-dispatch example](../../../examples/result-dispatch/README.md).
 
 ## Reference
 

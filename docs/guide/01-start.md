@@ -41,7 +41,7 @@ async fn index() -> &'static str {
 
 入口只有一种写法：`#[kxed::main] async fn main() -> kxed::Result<()>`。它自建多线程 Tokio runtime，用到 `spawn_blocking`、`tokio::fs` 或 TLS 的应用也这样写。
 
-代码写 `use kxed::prelude::*;`。prelude 之外的名字按主题放在 `kxed::task`、`kxed::config`、`kxed::http` 等模块里，根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与属性宏，模块表见 [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)。
+代码写 `use kxed::prelude::*;`。prelude 之外的名字按主题放在 `kxed::task`、`kxed::config`、`kxed::http` 等模块里，根路径的类型只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与属性宏，另有主题模块和再导出的依赖 crate（`kxed::serde_json`、`kxed::tracing`、`kxed::axum` 等），模块表见 [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)。
 
 应用只声明 `kxed` 一个依赖，Tokio、axum、serde 与 metrics 都从 facade 取用，例如 `kxed::serde_json::json!`、`kxed::metrics::counter!`。
 

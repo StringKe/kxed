@@ -64,7 +64,7 @@ kxed 不是以下产品：
 | 请求体结构校验 | 可选 feature 内置：facade feature `validate` 提供 `kxed::http::extract::Valid<Json<T>|Form<T>|Query<T>>` 与 `kxed::garde` | 校验失败回 422，code 为 `validation_failed`，字段级错误在 `fields`，同一批错误另在 `violations` 数组里带规则 code（`rule`）与参数（`params`），Rejection 类型是 `kxed::http::extract::ValidationRejection`，`?` 可转 `AppErr`；garde 的 derive 展开写死 `::garde`，应用在 Cargo.toml 直接依赖同版本 `garde`（当前 0.23） |
 | Task 与业务事务同提交 | SQL 存储下提供：`ctx.submit(task).within(&txn)` 在调用方的 sea-orm 事务里接纳 Task（第 7.4 节） | Redis 存储与显式内存模式不支持，业务自建 outbox 表 |
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节）；死信的列表、重放与清理是 `TaskService` 方法，框架不带运维 HTTP 路由 | 语义见第 7.11 节；应用把这三个方法包成受保护的运维路由，写法见 [task-queues 示例](../examples/task-queues/README.md) |
-| Task 积压统计 | 内置：`TaskService::backlog()` 按声明（`identity` 字段是声明的 `name`）返回共享存储里未结束记录的条数（`TaskBacklog`）：`unfinished` 是总数，`scheduled`（延迟提交与 Cron 触发、尚未领取）、`queued`（立即提交或执行后放回、等待领取）、`running`、`mapping`、`waiting_children`、`reducing` 按状态细分，各进程读到同一结论；SQL 存储是一次 GROUP BY，Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，页间记录仍在流转，细分之和可能与某一时刻的实际总数略有出入；整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，不受 `tasks.control_timeout` 约束，超过时返回 `TaskControlError::Timeout`，积压大到这个期限内扫不完时调大它；内存模式返回空列表。不做：在途记录列表、积压 gauge | 运维路由或定时采样调用 `backlog()`，告警阈值由应用按声明设定；`#[task(queue = "..")]` 是声明的属性，队列积压是该队列各声明之和；`kxed_task_*` 指标只反映本进程负载，不代表集群积压。Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child |
+| Task 积压统计 | 内置：`TaskService::backlog()` 按声明（`name` 与 `version`）返回共享存储里未结束记录的条数（`TaskBacklog`）：`unfinished` 是总数，`scheduled`（延迟提交与 Cron 触发、尚未领取）、`queued`（立即提交或执行后放回、等待领取）、`running`、`mapping`、`waiting_children`、`reducing` 按状态细分，各进程读到同一结论；SQL 存储是一次 GROUP BY，Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，页间记录仍在流转，细分之和可能与某一时刻的实际总数略有出入；整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，不受 `tasks.control_timeout` 约束，超过时返回 `TaskControlError::Timeout`，积压大到这个期限内扫不完时调大它；内存模式返回空列表。不做：在途记录列表、积压 gauge | 运维路由或定时采样调用 `backlog()`，告警阈值由应用按声明设定；`#[task(queue = "..")]` 是声明的属性，队列积压是该队列各声明之和；`kxed_task_*` 指标只反映本进程负载，不代表集群积压。Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child |
 | Cron 本地时区与夏令时 | 内置：表达式前缀 `CRON_TZ=<IANA 名>`，tzdb 随 binary 打包（第 7.5 节） | 拨快跳过的本地时刻当天不触发，拨回重复的时刻只触发一次；必须每天运行的计划避开当地切换时段（通常 01:00-03:00），需要连续固定间隔的计划用 UTC |
 | Cron 错过触发与防重叠 | 内置，持久模式：`.cron(CronSchedule::parse(expr)?.with_misfire(..), task)` 的 `with_misfire` 选 `CronMisfire::CatchUp`（缺省，停机积压逐个补跑）、`Latest`（积压合并成最后一次）或 `Skip`（积压跳过，最后一次落后不超过 `tasks.cron.misfire_grace` 时照常触发）；`with_overlap` 选 `CronOverlap::Allow`（缺省）、`Skip`（上一次 occurrence 未结束时跳过）或 `Queue`（游标停住，结束后再触发）。策略写在计划模板里，共用存储的全部进程按同一份执行（第 7.5 节） | 显式内存模式只接受缺省策略，落后超过 32 个 occurrence 时跳到当前时刻；判定只看这一代次最近一次 occurrence |
 | Event 至少一次送达 | 内置：`#[on(E, durable)]` 订阅者只由 `ctx.emit_durable(event).await` 触发，每个订阅者一条持久 Task、一次存储提交，依次提交，延迟随订阅者数线性增长；handler 的 `Err` 按 `CallFailure::class()` 退避重试或直接进死信（第 7.9 节） | 需要与业务写入同提交时写 `.within(&txn)`，只支持 SQL Task 存储 |
@@ -191,7 +191,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `ws` | 注册 WebSocket handler，签名 `Fn(Ws) -> Future<Output = Result<(), AppErr>>` |
 | `tcp(name, TcpService)` | 注册一个具名业务 TCP 监听，`TcpService` 持有连接 handler、分帧 codec、帧长上限与可选的代码内地址（第 6.1 节） |
 | `udp(name, UdpService)` | 注册一个具名业务 UDP 监听，`UdpService` 持有数据报 handler 与可选的代码内地址（第 6.2 节） |
-| `config(ConfigLoader)` | 配置来源，缺省为 `ConfigLoader::new()`（工作目录的 `kxed.toml`、`config/<env>.toml`、`.env` 与 `KXED__*` 环境变量）；换配置根或在测试里覆盖键时传自己的 loader（第 11 节） |
+| `config(ConfigLoader)` | 配置来源，缺省为 `ConfigLoader::new()`（工作目录下 `config/**/*.toml`，文件路径即 namespace，再叠加 `config/environments/<KXED_ENV>/**/*.toml`、`.env`、`.env.<KXED_ENV>` 与 `KXED__*` 环境变量，见 [CONFIGURATION](CONFIGURATION.md#来源与优先级)）；换配置根或在测试里覆盖键时传自己的 loader（第 11 节） |
 | `provide(value)` | 不写 Plugin 注入业务 state，handler 与 plugin 按类型读到同一个实例 |
 | `provide_with(\|config\| ..)` | 与 `provide` 相同，值由已加载的 `ConfigRepository` 构造；闭包同步执行、不做 I/O，预检同样执行它并报出同一条错误 |
 | `plugins_with(\|config\| async { .. })` | 要连库、迁移才能构造的 plugin；预检不执行闭包，按返回的元组类型认领 section 与判定 `check_type_config` |
@@ -333,7 +333,7 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 | `AuthError` | `Unavailable` | 503 | `auth_unavailable` |
 | `PasswordVerifyError` | `InputTooLong`、`HashRejected`（响应体固定 `internal error`） | 400、500 | `password_too_long`、`password_hash_rejected` |
 | `PasswordVerifyError` | `Busy`、`Unavailable` | 503 | `password_busy`、`password_unavailable` |
-| `AuthorizationError` | `InvalidRequest`、`GrantsUnavailable` | 400、503 | `authorization_invalid_request`、`authorization_unavailable` |
+| `AuthorizationError` | `InvalidRequest`、`GrantsUnavailable`、`GrantsInvalid` | 400、503、500 | `authorization_invalid_request`、`authorization_unavailable`、`authorization_invalid_grants` |
 | `CsrfError` | `Rejected`、`Unavailable` | 403、503 | `csrf_token`、`csrf_unavailable` |
 | `RateLimitError` | `Limited`：handler 内 `RateLimiter::check` 超出额度，带 `Retry-After`（整秒向上取整），`Settled`，立即重发得到同样的拒绝 | 429 | `rate_limited` |
 | `RateLimitError` | `Unavailable`：Redis 出错或超过 `security.rate_limit.redis_timeout`，或进程内计数表已满，`NotExecuted`：调用方的业务没有执行，重发安全；Redis 超时时脚本可能已经执行，这次额度可能已扣，重发只会让限流更严，不会放出额外请求 | 503 | `rate_limit_unavailable` |
@@ -458,6 +458,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 | 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件 |
 | 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行 |
 | 取角色与权限的依赖故障或超时 | 503 | `authorization_unavailable` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件 |
+| `GuardAccess` 返回的角色或权限不合规（`AccessError::InvalidGrants`），`Settled`，不带 `Retry-After` | 500 | `authorization_invalid_grants` | 同上一行 |
 | 请求没有经过框架 pipeline，拿不到 `RequestContext` | 503 | `request_context_unavailable` | `AppCtx` 与 `Authenticated<G>` 提取器 |
 | `Guard::NAME` 不合 guard 名规则 | 500 | `invalid_guard_declaration` | `Authenticated<G>` 提取器 |
 | `AuthPlugin` 收到无法规范化的路径、多个 Bearer 凭据或已带身份的请求 | 400 | `ambiguous_request_path`、`conflicting_credentials` | `AuthPlugin` 中间件 |
@@ -792,7 +793,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 | `.affinity(TaskAffinity)` | 放置亲和（第 7.7 节） |
 | `.cancellation(CancellationToken)` | 显式 cancellation linkage |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧，不能放宽 |
-| `.within(&conn)` | 在调用方的 sea-orm 连接或事务里接纳（第 7.4 节） |
+| `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳，非事务连接编译不过（第 7.4 节） |
 
 选项违规在 `.await` 时以 `TaskSubmitError::InvalidOptions(TaskOptionsError)` 返回。默认一次 attempt。handle Drop 不取消 Task。调用方只有显式 `cancel()` 或 `.cancellation(token)` 才传播取消；token 在 admission 前已经 cancelled 时同步拒绝且不创建 TaskId。Map/MapReduce child 总是链接 root cancellation，不能覆盖为 detached。Cron occurrence 没有单次选项：重试与优先级取声明值，每个 occurrence 被接纳时才得到自己的 deadline。
 
@@ -840,7 +841,7 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 
 `TaskId` 是 opaque、可复制、可序列化的 16 字节逻辑 identity。runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
 
-handler 里按字符串 id 回查写 `ctx.lookup_task::<T>(&id).await?`，id 不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；已有 `TaskId` 时用 `TaskService::lookup::<T>(TaskId)`。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同。持久模式直接读取共享存储，数据库确认不存在才返回 `NotFound`，查询失败返回 `Storage` 错误。显式内存模式先查本机，再向其他成员查询；任一成员确认持有即返回，取消其余未应答的查询，全部确认没有才返回 `NotFound`，无法得到结论返回 `OwnerUnavailable`。两种模式都校验记录的声明名字，以 `TypeMismatch` 或 `SchemaMismatch` 拒绝不匹配类型，HTTP 与不存在同为 404。Cron 使用对应的 `lookup_schedule::<T>(CronScheduleId).await`；`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
+handler 里按字符串 id 回查写 `ctx.lookup_task::<T>(&id).await?`，id 不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；已有 `TaskId` 时用 `TaskService::lookup::<T>(TaskId)`。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。持久模式直接读取共享存储，数据库确认不存在才返回 `NotFound`，查询失败返回 `Storage` 错误。显式内存模式先查本机，再向其他成员查询；任一成员确认持有即返回，取消其余未应答的查询，全部确认没有才返回 `NotFound`，无法得到结论返回 `OwnerUnavailable`。两种模式都校验记录的声明名字，以 `TypeMismatch` 或 `SchemaMismatch` 拒绝不匹配类型，HTTP 与不存在同为 404。Cron 使用对应的 `lookup_schedule::<T>(CronScheduleId).await`；`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
 
 `TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()`、`output().await` 与 `outcome().await`。常见写法是 `ctx.submit(task).await?.output().await?`：`output()` 等到终态，成功时返回 `T::Output`，否则返回 `TaskOutputError<T::Error>`，转成 `AppErr` 的规则如下：
 
@@ -852,6 +853,8 @@ handler 里按字符串 id 回查写 `ctx.lookup_task::<T>(&id).await?`，id 不
 | `Lost` | 执行者丢失且无法接管 | 502 `task_lost`，`Indeterminate` |
 | `Failed(TaskFailure)` | panic、编解码、超限、未执行、结果未知等框架结局 | 按下文 `TaskFailure` 的分类 |
 | `Read(ResultReadError)` | 结果读不到（过期、存储错误） | 按 `ResultReadError` 的分类 |
+
+`T::Error` 实现 `CallFailure` 时，`TaskOutputError<T::Error>` 也实现它，code、`class()` 与 `may_have_executed()` 和上表转成的 `AppErr` 一致，`CallRetry` 可以直接按它判定。
 
 `outcome()` 返回完整终态 `Result<Arc<TaskOutcome<T::Output, T::Error>>, ResultReadError>`，同一句柄的多个 waiter 共享已解码的 `Arc`，只在需要区分全部终态时使用。`TaskOutcome` 恰好是 `Succeeded(T)`、`Failed(TaskFailure)`、`Cancelled`、`DeadlineExceeded` 或 `Lost`。持久终态记录过了 `tasks.results.ttl` 之后，在一个宽限期（等于 result_ttl）内读成「已过期」：`status` 与 `lookup` 返回 `Expired`，`output` 与 `outcome` 返回 `ResultExpired`，HTTP 均为 410 `task_result_expired`，`cancel` 返回 `NotFound`。宽限期结束后记录被物理回收，读成不存在。`NotFound`（404 `task_not_found`）只表示从未存在、已回收或类型不符；存储错误返回各自的 `Storage`。显式内存模式的本机结果过期同样返回 `ResultExpired`，另有无法访问 owner 的 `OwnerUnavailable`。读取或控制失败不产生 Task outcome。
 
@@ -1142,7 +1145,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 `#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数只改首参类型：它接受任何 `&impl AsRef<AppCtx>`（`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传），其余参数与返回类型与声明一致，调用写 `f(&ctx, a, b)`；首参是 `impl Trait`，因此不能把函数取成 fn 指针，也不能写 turbofish。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>`; the type path must end in `AppCtx`, a type alias is not accepted``。调用方传入的上下文决定选路与 deadline；函数体内的首参是执行进程的上下文，不带调用方身份，本机与远端执行一致，业务状态因此不需要进程级 static。首参不进 wire。函数的错误类型 `E` 需要 `From<DispatchError>`。
 
-`kxed::error::CallRetry::new(attempts).backoff(d).idempotent().run(|| call())` 按 `FailureClass::can_retry` 重发任意 `CallFailure`：`NotExecuted` 总是重发，`Indeterminate` 只在写了 `.idempotent()` 时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`；返回 `Result<Retried<T>, Retried<E>>`，`Retried` 带 `value` 与调用次数 `attempts`。构造函数是 `const fn`，可以写成常量。
+`kxed::error::CallRetry::new(attempts).backoff(d).idempotent().run(|| call())` 按 `FailureClass::can_retry` 重发任意 `CallFailure`：`NotExecuted` 总是重发，`Indeterminate` 只在写了 `.idempotent()` 时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`；返回 `Result<Retried<T>, Retried<E>>`，`Retried` 带 `value` 与调用次数 `attempts`。构造函数是 `const fn`，可以写成常量。`E: Into<AppErr>` 时 `Retried<E>` 也转成 `AppErr`（取最后一次的错误），handler 里直接写 `.run(..).await?`。
 
 `E = AppErr` 时 `DispatchError` 经 `From<DispatchError> for AppErr` 转换，状态码、code、`class()` 与 `may_have_executed()` 都保留（第 5.1 节），例如 `dispatch_panic` 是 500 且仍为 `Indeterminate`。自定义错误枚举用 `#[derive(CallFailure)]`（`kxed::CallFailure`，prelude 同样导出）按变体声明结局，不必手写实现：
 
@@ -1168,7 +1171,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 ### 7.9 Event
 
-`#[event]` 标注 typed payload，发布用 `AppCtxEvents` 的同步 `ctx.emit(event) -> Result<(), Reject>`：`AppState` 里没有 `EventService`、启动屏障之前或 `EventPlugin` drain 之后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可发布。同一进程可以有多个 `EventService`。`#[on(EventType)]` 标注 async server-side handler，签名是 `async fn h(event: E)` 或 `async fn h(ctx: &AppCtx, event: E)`（ctx 取自 EventPlugin 所在 App 的 state），`durable` 订阅者另可写 `async fn h(ctx: &TaskCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递（`EventOnOutcome::Failed`），`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`。按值写上下文、首参类型末段不是 `AppCtx` 或 `TaskCtx`（类型别名不被接受）、非 durable 订阅写 `&TaskCtx`、返回其他类型或 durable 订阅的 `E2` 没有分类都在编译期报错，报错给出正确写法。Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 serde 写法都可以用，兼容规则见第 7.10 节。
+`#[event]` 标注 typed payload，发布用 `AppCtxEvents` 的同步 `ctx.emit(event) -> Result<(), Reject>`：`AppState` 里没有 `EventService`、启动屏障之前或 `EventPlugin` drain 之后返回 `Reject::Closed`，`begin_shutdown` 到 drain 之间仍可发布。同一进程可以有多个 `EventService`。`#[on(EventType)]` 标注 async server-side handler，签名是 `async fn h(event: E)` 或 `async fn h(ctx: &AppCtx, event: E)`（ctx 取自 EventPlugin 所在 App 的 state），`durable` 订阅者另可写 `async fn h(ctx: &TaskCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递（`EventOnOutcome::Failed`），`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`。按值写上下文、首参类型末段不是 `AppCtx` 或 `TaskCtx`（类型别名不被接受）、非 durable 订阅写 `&TaskCtx`、返回其他类型或 durable 订阅的 `E2` 没有分类都在编译期报错，报错给出正确写法。Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 serde 写法都可以用，兼容规则见第 7.10 节。一个 binary 里 `#[event]` 与 `#[on]` 各至多 1024 个（`MAX_EVENT_REGISTRATIONS`），超出时 `EventPlugin` 启动失败。
 
 `emit` 对本机订阅与每个活进程上的 `every_process` 订阅各进行一次 best-effort 有界接纳尝试；只有成功进入 subscriber queue 的 delivery 才会执行。普通 Event 不保存历史，离线进程不会补收（第 1.1 节）。
 
@@ -1295,6 +1298,8 @@ payload 的有界编码区分容量耗尽和无法编码：只有输出超过 bu
 | dispatch 参数解不开 | 500 `dispatch_decode`；应答解不开为 502 `dispatch_reply_undecodable` |
 | Resident 消息或 reply 解不开 | `ResidentCallError::Codec`，见 [`RESIDENT.md`](RESIDENT.md) |
 
+dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，分类却是 `Settled`（500）。同一份载荷在同版本的进程上解码失败是确定性的；滚动升级期间 dispatch 按负载选路，重发可能落到已认识新形状的进程而成功，但多数仍会失败，修复要靠对端升级或调用方改正类型，所以不交给 `CallRetry` 自动重发，是否重发由调用方显式决定。Task 输入不同，持久记录会在之后的 attempt 由别的进程领取，滚动升级期间可能换到能解码的版本，因此按 `NotExecuted` 重试。
+
 `#[task]`、`#[event]`、`#[resident]`、`#[dispatch]` 与 `#[handles]` 不接受 `version` 参数，写了编译失败并提示给新字段加 `#[serde(default)]`。
 
 宏仍从声明处的 token 计算一个 `u64` 形状指纹，登记到 `kxed_core::wire_shapes()`，随 Fabric Hello 与对端交换。形状表只做诊断：形状不同的两端照常收发，不参与选路与拒收；两端都声明且形状不同的条目写一条 warn，存在不符项的 session 数是 gauge `kxed_fabric_wire_shape_mismatch_peers`，规则见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md#wire-形状表)。Hello 版本本身不同时两端建不成 session，须整批替换。
@@ -1307,7 +1312,7 @@ payload 的有界编码区分容量耗尽和无法编码：只有输出超过 bu
 
 | 方法 | 行为 |
 |---|---|
-| `dead_letters(DeadLetterQuery { identity, after, limit })` | 按死信时刻分页，`identity` 填声明名字，过滤某一类声明，`limit` 取 1..=256（默认 64）；`DeadLetterPage.next` 是下一页游标，为 `None` 时已读完 |
+| `dead_letters(DeadLetterQuery { name, after, limit })` | 按死信时刻分页，`name` 填声明名字，过滤某一类声明，`limit` 取 1..=256（默认 64）；`DeadLetterPage.next` 是下一页游标，为 `None` 时已读完 |
 | `requeue_dead(id)` | 原子地删除死信，以同一声明、输入、幂等键与优先级接纳新 `TaskId`；attempt 从 0 开始，不带原截止时刻；旧 id 读作不存在，幂等键改指新记录 |
 | `purge_dead(ids)` | 至多 256 个 id，让死信立即过期，由终态回收路径删除，返回处理条数 |
 
@@ -1763,7 +1768,7 @@ Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、
 
 | 文件 | 条数 | 覆盖 |
 |---|---:|---|
-| [`prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) | 32 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、live-node decline、session mismatch、节点数超上限、放置探针静默、静默 session 回收、dial 失败、seed 解析失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、跨进程 Event 版本不匹配、HTTP session 持续容量淘汰与 session record 超限 |
+| [`prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) | 32 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、live-node decline、session mismatch、节点数超上限、放置探针静默、静默 session 回收、dial 失败、seed 解析失败、Busy ratio、inbound drop、Presence 收敛期扇出、panic、Livecell 转发失败、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、跨进程 Event 载荷持续解码失败、HTTP session 持续容量淘汰与 session record 超限 |
 | [`prometheus-overload.yaml`](../deploy/observability/prometheus-overload.yaml) | 24 | HTTP admission 与 UDP handler 饱和、Presence admission 拒绝、listener accept 或 receive 错误、Resident mailbox 饱和、`deactivate` 被强制中止、Resident 超时比、Resident tick 与 Event handler 卡住、mesh tick 停顿、限流持续触发、Fly 登录额度满额、共享限流后端失败、数据库连接池耗尽与归还检查失败、Search 同步滞后、relay 停滞、状态过期与死信、认证 session 存储故障、Livecell 拒绝请求、上传失败、上传清理失败与上传存储按进程分裂 |
 | [`prometheus-service.yaml`](../deploy/observability/prometheus-service.yaml)（group `kxed-service`） | 15 | HTTP 5xx 比例两档、HTTP 请求被放弃、plugin 未就绪、Fabric Hello 版本不符、topic 部分投递持续失败、各副本 build 不一致、wire 形状不符、Task 存储、session、cache 与限流按进程分裂、Task 结果无法读取、Task 存储时钟跳变、进程日志丢行 |
 | [`prometheus-delivery.yaml`](../deploy/observability/prometheus-delivery.yaml)（group `kxed-delivery`） | 5 | 普通 emit 跳过 durable 订阅者、没有声明认领的 Task 记录、SSE 丢帧、停机时取消的流式 gRPC、启动对账取消的 `App::cron` 计划 |

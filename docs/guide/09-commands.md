@@ -48,7 +48,7 @@ pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>
     let mut after = None;
     loop {
         let query = DeadLetterQuery {
-            identity: None,
+            name: None,
             after,
             limit: 256,
         };

@@ -4,7 +4,7 @@
 
 ## 写代码
 
-新建 `Cargo.toml`，`features` 打开 `auth`：
+新建 `Cargo.toml`，`features` 打开 `auth` 与 `security`：
 
 ```toml
 [package]
@@ -14,7 +14,7 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["auth"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["auth", "security"] }
 ```
 
 `auth.default_policy` 默认是 `required`：没有列进 `auth.anonymous_paths` 的路径都要求身份。本篇改成默认匿名，只把 `/me` 开头的路径列为必须登录。
@@ -24,6 +24,17 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["auth"] }
 ```toml
 default_policy = "anonymous"
 required_paths = ["/me"]
+```
+
+登录入口要限制猜密码的速度。`SecurityPlugin` 在认证之前按来源地址计数，`rate_limit.routes` 给 `/login` 单独加一档：每个来源每秒补 1 次、最多连续 5 次，超出返回 429。
+
+新建 `config/security.toml`：
+
+```toml
+[[rate_limit.routes]]
+path_prefix = "/login"
+requests_per_second = 1
+burst = 5
 ```
 
 新建 `src/auth.rs`：
@@ -67,20 +78,19 @@ pub(crate) struct Login {
     password: String,
 }
 
+/// 用户名不存在时校验这个参数相同、谁的密码都对不上的哈希，耗时与校验名额满时的 503 都不随用户名是否存在而变。
+const PLACEHOLDER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
+
 pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
-    let Some(account) = ACCOUNTS.iter().find(|account| account.name == login.name) else {
-        return Err(rejected());
-    };
+    let account = ACCOUNTS.iter().find(|account| account.name == login.name);
+    let hash = account.map_or(PLACEHOLDER_HASH, |account| account.password_hash);
     let verifier = ctx.require_state::<PasswordVerifier>()?;
     let matched = verifier
-        .verify(
-            SecretString::from(login.password),
-            account.password_hash.to_owned(),
-        )
+        .verify(SecretString::from(login.password), hash.to_owned())
         .await?;
-    if !matched {
+    let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
-    }
+    };
     let issued = sessions(&ctx)?
         .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
         .await?;
@@ -114,12 +124,14 @@ fn rejected() -> AppErr {
 mod auth;
 
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use std::sync::Arc;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
+        .plugin(SecurityPlugin::new())
         .plugin(AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(1024)?), auth::Accounts))
         .routes(|router| {
             router
@@ -135,6 +147,8 @@ async fn main() -> kxed::Result<()> {
 `AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。
 
 账户表与密码哈希属于应用：插件只提供 `PasswordVerifier` 校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
+
+`login` 对不存在的用户名也调用一次 `verify`，校验的是参数相同的占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。登录表单里的用户名由未认证的请求决定，不要拿它作 `RateLimiter` 的 key，攻击者换着用户名就能填满计数表，原因见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)；按来源计数的分档与集群共享计数见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流)。Fly 账户的登录按（用户名, 来源）、来源与账户三个维度计数失败次数，可作完整做法的参考，见 [`SECURITY.md`](../../SECURITY.md)。
 
 ## 验证
 

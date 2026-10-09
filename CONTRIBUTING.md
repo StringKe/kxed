@@ -62,6 +62,7 @@
 | 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
 | 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 轮次命令副本 | `round_commands.rs` | 同上范围的 Markdown 里抄写的 `task-sql` 基础筛选、`task-sql` 的 nextest 命令前缀与 `task-kv` 的 docker、cargo 命令，必须包含 `tools/xtask/src/services/commands.rs` 的 `documented()` 给出的完整片段；表格单元格里转义的竖线按普通竖线比对。改轮次命令只改 `commands.rs`，再按失败信息同步副本 |
+| 已删除 API 名 | `removed_names.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 和 `deploy/observability/*.yaml` 不得出现该模块 `REMOVED` 名单里的名字；名字两端是标识符字符时按整词匹配，失败信息写出现行写法 |
 | 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
 | 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
 | 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
@@ -92,7 +93,8 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | cargo-nextest | gate 的 `test-build`、`test`，Task SQL 轮次 | `cargo install --locked cargo-nextest` | 该步 FAIL |
 | cargo-audit | gate 的 `advisory` | `cargo install --locked cargo-audit` | 该步 FAIL |
 | cargo-deny | release 的 `license` | `cargo install --locked cargo-deny` | 该步 FAIL |
-| cargo-fuzz | `cargo xtask fuzz run`、`replay`、`cmin`；不进日常 gate | `cargo install cargo-fuzz --version 0.13.2 --locked`；所需的 nightly 由 `fuzz/rust-toolchain.toml` 自动安装 | fuzz 命令 FAIL |
+| cargo-fuzz | `cargo xtask fuzz run`、`replay`、`cmin`；不进日常 gate | `cargo install cargo-fuzz --version 0.13.2 --locked`；这些命令自动安装 `fuzz/rust-toolchain.toml` 的 nightly | fuzz 命令 FAIL |
+| fuzz nightly | gate 的 `fuzz-check` 编译 fuzz workspace | `rustup toolchain install nightly-2026-10-01 --profile minimal`，日期与 `fuzz/rust-toolchain.toml` 一致 | 该步 FAIL |
 | vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
 | Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
 | docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask perf-smoke --one-vcpu`、`cargo xtask reliability`、release 的 `compose` 与 `deploy-static`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
@@ -189,7 +191,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 门禁里最贵的是 `--all-features` 的 clippy、test-build 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
-下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 与 `target/all-features` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的约 0.5 秒取自下文对它的说明，`manifest-check` 只读一次 `cargo metadata`，与之同一量级。
+下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 与 `target/all-features` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的锁核对约 0.5 秒，之后的 nightly `cargo check` 首次要编译整个 fuzz 依赖图，增量耗时未计时；`manifest-check` 只读一次 `cargo metadata`，与锁核对同一量级。
 
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
@@ -200,7 +202,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | `manifest-check` | 1s 以内 | `browser-bundle` | 1s 以内 |
 | `docs-check` | 1s 以内 | `browser-assets-clean` | 1s 以内 |
 | `advisory` | 5s | `smoke-build` | 62s |
-| `fuzz-check` | 约 0.5s | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
+| `fuzz-check` | 未计时 | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
 | `clippy` | 20s | `browser-regression` | 14s |
 | `test-build` | 44s | 合计 | 约 6 分钟 |
 | `test` | 56-64s | | |
@@ -217,11 +219,11 @@ cargo audit --deny warnings --file <target>/advisory/third-party.lock
 
 第三条审计 `third_party/` 的补丁副本：它们以 path 包进入依赖图，lockfile 里没有 registry source，`cargo audit` 会跳过，所以 xtask 按补丁的上游名与版本合成一份只含 crates.io source 的 lockfile 写到 `target/advisory/third-party.lock`。三次审计都不带 `--ignore`；`--deny warnings` 让 unmaintained、unsound 与 yanked 和 vulnerability 一样判 `FAIL`。依据与处置清单见 [`SECURITY.md`](SECURITY.md)。
 
-`fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，不编译，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，改 fuzz crate 时另跑 `cargo fmt --manifest-path fuzz/Cargo.toml -- --check`。
+`fuzz-check` 紧跟 `advisory`，运行 `cargo xtask fuzz check`，分两部分。第一部分核对锁：根锁与 fuzz 锁各跑一次 `cargo metadata --locked --all-features` 并做子集比对，耗时约 0.5 秒。同名包落在同一 semver 兼容段（1.x 看 major，0.y 看 minor，0.0.z 看 patch）时，版本与 source 都必须与根锁一致；根锁里没有同兼容段的包算 fuzz 独有，放行。第二部分在 `fuzz/rust-toolchain.toml` 的 nightly 上运行 `cargo check --locked --manifest-path fuzz/Cargo.toml --bins --tests`，产物在 `fuzz/target`，编译全部 fuzz target 与 `fuzz/tests` 的种子、回归测试，被测 crate 改了解码入口而 harness 没跟上时在这一步失败；它不运行 libFuzzer，也不执行种子与回归样本，这两项由 `cargo xtask fuzz run` 与 `replay` 完成。这个 nightly 由 gate 的前置工具检查核对，缺失时按 [前置工具](#前置工具) 表的安装命令补装。gate 的 `fmt` 步是 `cargo fmt --all`，不覆盖被 exclude 的 `fuzz/`，改 fuzz crate 时另跑 `cargo fmt --manifest-path fuzz/Cargo.toml -- --check`。
 
 ### Fuzz
 
-`fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），全部 target 由 `cargo xtask fuzz list` 列出，不进日常 gate：
+`fuzz/` 是 nightly 独立 workspace（package `kxed-fuzz`，`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`），全部 target 由 `cargo xtask fuzz list` 列出。日常 gate 只经 `fuzz-check` 编译它们，运行不进日常 gate：
 
 ```bash
 cargo xtask fuzz list
@@ -236,7 +238,7 @@ cargo xtask fuzz cmin --target T
 |---|---|
 | `list` | 列出 `fuzz/Cargo.toml` 的 `[[bin]]` target |
 | `lock` | 从根锁派生 `fuzz/Cargo.lock` |
-| `check` | 核对 fuzz 锁与根锁一致，即 gate 的 `fuzz-check` |
+| `check` | 核对 fuzz 锁与根锁一致，再在 nightly 上 `cargo check` 全部 target 与测试，即 gate 的 `fuzz-check` |
 | `run` | 先在 nightly 下跑 `cargo test --locked --manifest-path fuzz/Cargo.toml`：校验种子并写出到 `fuzz/corpus/<target>/`，`fuzz/tests/regressions.rs` 回放全部回归样本；再逐个 target 运行；`--seconds` 默认 60，`--jobs` 默认 CPU 数的一半 |
 | `replay` | 用 cargo-fuzz 把 `fuzz/regressions/<target>/` 下每个文件各执行一次 |
 | `cmin` | 最小化一个 target 的 corpus |

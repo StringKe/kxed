@@ -4,7 +4,7 @@ This page adds a login endpoint: after the user name and password check out it i
 
 ## Write the code
 
-Create `Cargo.toml` with the `auth` feature:
+Create `Cargo.toml` with the `auth` and `security` features:
 
 ```toml
 [package]
@@ -14,7 +14,7 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [dependencies]
-kxed = { git = "https://github.com/StringKe/kxed.git", features = ["auth"] }
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["auth", "security"] }
 ```
 
 `auth.default_policy` defaults to `required`: every path not listed in `auth.anonymous_paths` requires an identity. This page makes anonymous the default and lists only paths starting with `/me` as requiring login.
@@ -24,6 +24,17 @@ Create `config/auth.toml`:
 ```toml
 default_policy = "anonymous"
 required_paths = ["/me"]
+```
+
+The login endpoint has to slow down password guessing. `SecurityPlugin` counts by source address before authentication, and `rate_limit.routes` adds a tier for `/login`: each source regains 1 request per second and may send at most 5 in a row; beyond that it gets 429.
+
+Create `config/security.toml`:
+
+```toml
+[[rate_limit.routes]]
+path_prefix = "/login"
+requests_per_second = 1
+burst = 5
 ```
 
 Create `src/auth.rs`:
@@ -67,20 +78,19 @@ pub(crate) struct Login {
     password: String,
 }
 
+/// Checked for unknown user names: same parameters, matches nobody's password, so neither the latency nor the 503 when verification slots are full depends on whether the name exists.
+const PLACEHOLDER_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
+
 pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
-    let Some(account) = ACCOUNTS.iter().find(|account| account.name == login.name) else {
-        return Err(rejected());
-    };
+    let account = ACCOUNTS.iter().find(|account| account.name == login.name);
+    let hash = account.map_or(PLACEHOLDER_HASH, |account| account.password_hash);
     let verifier = ctx.require_state::<PasswordVerifier>()?;
     let matched = verifier
-        .verify(
-            SecretString::from(login.password),
-            account.password_hash.to_owned(),
-        )
+        .verify(SecretString::from(login.password), hash.to_owned())
         .await?;
-    if !matched {
+    let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
-    }
+    };
     let issued = sessions(&ctx)?
         .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
         .await?;
@@ -114,12 +124,14 @@ fn rejected() -> AppErr {
 mod auth;
 
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use std::sync::Arc;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
+        .plugin(SecurityPlugin::new())
         .plugin(AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(1024)?), auth::Accounts))
         .routes(|router| {
             router
@@ -135,6 +147,8 @@ async fn main() -> kxed::Result<()> {
 `AuthPlugin` does three things: it recognizes the token in the `Authorization: Bearer` header and puts the identity into the request, rejects requests without an identity according to the path policy, and publishes `AuthSessions`, which issues and revokes tokens.
 
 The account table and password hashes belong to the application: the plugin only provides `PasswordVerifier` to check Argon2id hashes, and on every authentication calls the `AuthSessionValidator` the application implements to confirm the account is still valid, so deleting an account invalidates its tokens immediately.
+
+`login` calls `verify` for unknown user names too, against a placeholder hash with the same parameters, and answers them with the same 401 as a wrong password: neither the response, the latency nor the 503 when verification slots are full reveals which names exist. The user name in a login form comes from an unauthenticated request, so do not use it as a `RateLimiter` key; an attacker could fill the counter table by rotating names, as explained in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流). Per-source tiers and cluster-wide counting are covered in [source keys and rate limits](../../../plugins/security/README.md#来源-key-与限流). Fly account login counts failures per (user name, source), per source and per account, a complete approach to follow; see [`SECURITY.md`](../../../SECURITY.md).
 
 ## Verification
 

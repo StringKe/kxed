@@ -114,7 +114,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧 |
-| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在 |
+| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在；只收 `&sea_orm::DatabaseTransaction`，要求 SQL Task 存储，Redis 与显式内存模式返回 `TaskSubmitError::TransactionUnsupported`，不能与 `.cancellation` 同用 |
 
 例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
 

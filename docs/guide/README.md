@@ -33,7 +33,8 @@
 
 | 接下来要做的事 | 读这一份 |
 |---|---|
-| 给应用加业务 state、数据库连接池、后台常驻 service 或自己的 HTTP 中间件 | [`PLUGIN.md`](../PLUGIN.md)，Plugin 是唯一扩展点，第 1 节五分钟能跑通一个 |
+| 给应用加现成或能从配置同步构造的业务 state（Mailer、HTTP client） | `App::provide` 或 `App::provide_with`，见 [HTTP 路由的上下文方法](02-http.md#上下文的方法) |
+| 给应用加数据库连接池、后台常驻 service、健康检查、停机收尾或自己的 HTTP 中间件 | [`PLUGIN.md`](../PLUGIN.md)，第 1 节五分钟能跑通一个 Plugin |
 | 选用 Security、Session、Cache、Redis、Object Store、Templates 等官方插件 | [官方插件总表](../../plugins/README.md)，列出每个插件的 facade feature 与配置入口 |
 | 查任一配置键的默认值、环境变量写法与预检范围 | [配置参考](../CONFIGURATION.md) |
 | 公网暴露、来源地址采信与集群信任边界 | [`SECURITY.md`](../../SECURITY.md) |

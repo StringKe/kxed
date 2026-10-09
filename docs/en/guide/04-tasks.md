@@ -114,7 +114,7 @@ Durable records find their handler by the declared `name`, which defaults to the
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
 | `.max_result(bytes)` | Tightens this submission's result limit below the declaration |
-| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist |
+| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Only `&sea_orm::DatabaseTransaction` is accepted, and it needs SQL Task storage: Redis and the explicit in-memory mode return `TaskSubmitError::TransactionUnsupported`, and it cannot be combined with `.cancellation` |
 
 For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
 

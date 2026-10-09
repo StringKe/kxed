@@ -178,7 +178,7 @@ async fn main() -> kxed::Result<()> {
 curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
 sleep 6
 curl --fail http://127.0.0.1:8080/rooms/lobby; echo
-curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total|^kxed_placement_primed'
+curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total|^kxed_placement_primed' | sort
 ```
 
 预期输出（`<n>` 是 `tick` 计数，随运行时长增长，至少为 `1`）：
@@ -186,8 +186,8 @@ curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total
 ```text output
 {"posts":1}
 {"posts":1,"last":"hello","unsaved":0}
-kxed_resident_tick_total <n>
 kxed_placement_primed 1
+kxed_resident_tick_total <n>
 ```
 
 `unsaved` 在 `tick` 落盘前大于 `0`，落盘后归零，所以上面先 `sleep 6` 越过一个 tick 间隔再读快照。

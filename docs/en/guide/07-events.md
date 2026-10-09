@@ -147,7 +147,7 @@ joined lobby
 
 ```bash exec
 sleep 1
-curl --silent http://127.0.0.1:8080/metrics | grep '^chat_posts'
+curl --silent http://127.0.0.1:8080/metrics | grep '^chat_posts' | sort
 ```
 
 Expected output; with one process each subscriber ran once:
@@ -196,7 +196,7 @@ ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).aw
 
 `ctx.delivery_key()` is the same on every retry of one event for one subscriber; use it as the idempotency key of a downstream service or the primary key of a dedup table.
 
-When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice. To commit together with a business write, add `.within(&txn)`.
+When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice. To commit together with a business write, add `.within(&txn)`. It only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile, because a record admitted outside the transaction would not roll back with the business write.
 
 Failures are handled by the error's `class()`: failures that certainly did not run and failures with an unknown result are retried with backoff, and settled failures (such as 4xx) go straight to the dead letters. `AppErr::internal` counts as unknown and is retried. The classes are in [failure classes](../../GLOSSARY.md#失败分类).
 

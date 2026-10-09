@@ -265,6 +265,8 @@ Write the handler parameter as `kxed::http::extract::Multipart` and read fields 
 
 To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole field into memory first. With several processes, write uploads to storage every process can read, for example the S3-compatible storage of the `object-store` feature.
 
+`file_name()` and `content_type()` are filled in by the client, and the file name may contain `../` or an absolute path: store the file under a key the server generates and keep the original name only as display metadata. When you serve uploaded files to browsers from the application's own origin, send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and set `Content-Type` to a type the server determined instead of replaying the uploaded `content_type`; otherwise an uploaded HTML or SVG file runs in the application's origin. The rules are in [`SECURITY.md`](../../../SECURITY.md).
+
 ## Static files
 
 `route` is the URL prefix and `dir` is the directory; relative paths resolve against the process working directory. Mounts pass through the same Security and Auth layers as business routes, and a missing directory or a prefix that conflicts with a business route fails startup; cache headers, conditional requests and path traversal handling are in [SPEC section 5.1](../../SPEC.md#51-http). With several processes every process must have the same directory content, distributed from the same release artifact.

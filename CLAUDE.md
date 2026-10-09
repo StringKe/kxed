@@ -19,7 +19,7 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 
 ## 关键约束
 
-- Rust 固定 `1.98.1`（`rust-toolchain.toml`）。所有 cargo 命令带 `--locked`，根 `Cargo.lock` 是唯一依赖锁。例外是 `fuzz/`：它是 nightly 独立 workspace（`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`，`cargo fuzz` 没有 `--locked`），`fuzz/Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，共有包的版本与来源必须与根锁一致，由 gate 的 `fuzz-check` 校验。
+- Rust 固定 `1.98.1`（`rust-toolchain.toml`）。所有 cargo 命令带 `--locked`，根 `Cargo.lock` 是唯一依赖锁。例外是 `fuzz/`：它是 nightly 独立 workspace（`fuzz/rust-toolchain.toml` 固定 `nightly-2026-10-01`，`cargo fuzz` 没有 `--locked`），`fuzz/Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，共有包的版本与来源必须与根锁一致，由 gate 的 `fuzz-check` 校验，它同时在这个 nightly 上编译检查 fuzz workspace。
 - 完成声明必须有当前运行证据。无法执行的检查标记 `UNKNOWN`，静态阅读不能写成 `PASS`。
 - 行为变化时同步相关合同、教程和示例。README 只承担用途与入口，设计解释机制与取舍，验收记录按 revision 独立保存；不写工作流水账，不在多处复制同一细节。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。

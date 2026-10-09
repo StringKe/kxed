@@ -147,7 +147,7 @@ joined lobby
 
 ```bash exec
 sleep 1
-curl --silent http://127.0.0.1:8080/metrics | grep '^chat_posts'
+curl --silent http://127.0.0.1:8080/metrics | grep '^chat_posts' | sort
 ```
 
 预期输出，单进程时两个订阅者各执行一次：
@@ -196,7 +196,7 @@ ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).aw
 
 `ctx.delivery_key()` 对同一事件、同一订阅者的每次重试都相同，用作下游服务的幂等键或去重表主键。
 
-发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递。要与业务写入同提交时加 `.within(&txn)`。
+发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
 
 失败时按错误的 `class()` 处理：确定没执行和结果未知的失败按退避重试，结局已定的失败（如 4xx）直接进死信。`AppErr::internal` 属于结果未知，会重试。分类见 [失败分类](../GLOSSARY.md#失败分类)。
 

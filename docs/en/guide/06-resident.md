@@ -178,7 +178,7 @@ async fn main() -> kxed::Result<()> {
 curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
 sleep 6
 curl --fail http://127.0.0.1:8080/rooms/lobby; echo
-curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total|^kxed_placement_primed'
+curl --silent http://127.0.0.1:8080/metrics | grep -E '^kxed_resident_tick_total|^kxed_placement_primed' | sort
 ```
 
 Expected output (`<n>` is the `tick` count, which grows with uptime and is at least `1`):
@@ -186,8 +186,8 @@ Expected output (`<n>` is the `tick` count, which grows with uptime and is at le
 ```text output
 {"posts":1}
 {"posts":1,"last":"hello","unsaved":0}
-kxed_resident_tick_total <n>
 kxed_placement_primed 1
+kxed_resident_tick_total <n>
 ```
 
 `unsaved` is greater than `0` before a `tick` persists the room and returns to zero afterwards, so the commands above `sleep 6` past one tick interval before reading the snapshot.

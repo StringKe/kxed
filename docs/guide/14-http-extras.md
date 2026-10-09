@@ -265,6 +265,8 @@ handler 参数写 `kxed::http::extract::Multipart`，逐个字段读取。整个
 
 要保存文件时把 `chunk` 写进对象存储或本地目录，不要整段读进内存再写。多进程时上传的文件写到全部进程都能读到的存储，例如 `object-store` feature 的 S3 兼容存储。
 
+`file_name()` 与 `content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。
+
 ## 静态文件
 
 `route` 是 URL 前缀，`dir` 是目录，相对路径按进程的工作目录解析。挂载与业务路由经过同一组 Security 与 Auth 层，目录不存在或前缀与业务路由冲突时启动失败；缓存头、条件请求与路径穿越的处理见 [SPEC 第 5.1 节](../SPEC.md#51-http)。多进程时每个进程的目录内容要一致，用同一份 release 产物分发。

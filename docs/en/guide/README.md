@@ -33,7 +33,8 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 
 | What you want to do next | Read |
 |---|---|
-| Add business state, database pools, background services or your own HTTP middleware | [`PLUGIN.md`](../../PLUGIN.md); Plugin is the only extension point, and its section 1 gets one running in five minutes |
+| Add business state that is ready-made or built synchronously from configuration (a mailer, an HTTP client) | `App::provide` or `App::provide_with`, see [the context methods of HTTP routes](02-http.md#context-methods) |
+| Add database pools, background services, health checks, shutdown cleanup or your own HTTP middleware | [`PLUGIN.md`](../../PLUGIN.md); its section 1 gets a Plugin running in five minutes |
 | Pick official plugins such as Security, Session, Cache, Redis, Object Store or Templates | The [official plugin index](../../../plugins/README.md), with the facade feature and configuration entry point of each plugin |
 | Look up the default, environment variable form and check scope of any configuration key | The [configuration reference](../../CONFIGURATION.md) |
 | Public exposure, trusting source addresses and the cluster trust boundary | [`SECURITY.md`](../../../SECURITY.md) |

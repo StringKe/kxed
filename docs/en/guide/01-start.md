@@ -41,7 +41,7 @@ async fn index() -> &'static str {
 
 There is one way to write the entry point: `#[kxed::main] async fn main() -> kxed::Result<()>`. It builds its own multi-threaded Tokio runtime, and applications that use `spawn_blocking`, `tokio::fs` or TLS write it the same way.
 
-Code writes `use kxed::prelude::*;`. Names outside the prelude live in topic modules such as `kxed::task`, `kxed::config` and `kxed::http`; the root path holds only `App`, `AppCtx`, `AppErr`, `Result`, `CallFailure` and the attribute macros. The module table is in [SPEC section 2](../../SPEC.md#2-应用依赖和入口).
+Code writes `use kxed::prelude::*;`. Names outside the prelude live in topic modules such as `kxed::task`, `kxed::config` and `kxed::http`; the only types at the root path are `App`, `AppCtx`, `AppErr`, `Result`, `CallFailure` and the attribute macros, next to the topic modules and the re-exported dependency crates (`kxed::serde_json`, `kxed::tracing`, `kxed::axum` and so on). The module table is in [SPEC section 2](../../SPEC.md#2-应用依赖和入口).
 
 The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade, for example `kxed::serde_json::json!` and `kxed::metrics::counter!`.
 
