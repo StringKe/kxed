@@ -13,7 +13,7 @@ capability crate 放在 `capabilities/<name>/`，package 名 `kxed-<name>`，由
 
 ## 配置
 
-新增配置进入 typed `ConfigSection`：独立 namespace、默认值、启动期校验，并用 `kxed_core::config_section!(T, plugins = [P])` 登记 owner，预检与 start 才按同一注册清单认领它。有进程内实现的存储类 plugin 实现 `Plugin::process_local_surfaces`，build 或 start 把它的结果交给 `ProcessTopology::check_process_local`，预检调用同一组函数；名字加进 `fabric.allow_process_local` 合法名单并补对应的 degraded gauge 与告警。只凭配置与构造参数就能判定的错误（例如互斥选项、缺少的依赖配置）放进 `Plugin::check_config`，对任何实例都成立的部分放进 `Plugin::check_type_config`，`check_config` 默认委托它、覆写时在开头先调用它；`build` 或 `start` 开头调用 `check_config`，`KXED_CONFIG_CHECK` 预检对注册实例调用 `check_config`、对 `App::declare_plugin` 只声明的类型调用 `check_type_config`，预检与启动因此给出同一结论。不要把这类判定只写在 `build` 或 `start` 里。密码、token、URL 和 cookie key 使用 `SecretString` 等 `secrecy` 类型。为可增长输入设置明确上限，并在 README 写出 typed key 与组合上限。非法、非 UTF-8 或未知 typed field 必须启动期 fail closed。
+新增配置进入 typed `ConfigSection`：独立 namespace、默认值、启动期校验，用 `#[derive(Deserialize, ConfigSection)]` 声明并写 `#[config(owner = P)]` 登记 owner，预检与 start 才按同一注册清单认领它。有进程内实现的存储类 plugin 实现 `Plugin::process_local_surfaces`，build 或 start 把它的结果交给 `ProcessTopology::check_process_local`，预检调用同一组函数；名字加进 `fabric.allow_process_local` 合法名单并补对应的 degraded gauge 与告警。只凭配置与构造参数就能判定的错误（例如互斥选项、缺少的依赖配置）放进 `Plugin::check_config`，对任何实例都成立的部分放进 `Plugin::check_type_config`，`check_config` 默认委托它、覆写时在开头先调用它；`build` 或 `start` 开头调用 `check_config`，`KXED_CONFIG_CHECK` 预检对注册实例调用 `check_config`、对 `App::declare_plugin` 只声明的类型调用 `check_type_config`，预检与启动因此给出同一结论。不要把这类判定只写在 `build` 或 `start` 里。密码、token、URL 和 cookie key 使用 `SecretString` 等 `secrecy` 类型。为可增长输入设置明确上限，并在 README 写出 typed key 与组合上限。非法、非 UTF-8 或未知 typed field 必须启动期 fail closed。
 
 ## Lifecycle
 
@@ -29,7 +29,7 @@ shutdown <- reverse shutdown <- reverse drain <- reverse begin_drain
 
 ## 测试
 
-Plugin 覆盖 dependency、readiness、task ownership、resident 归属、rollback、shutdown，以及 config 的 source precedence、错误脱敏和 fail-closed。实现了 `check_config` 或 `check_type_config` 的 plugin 还要证明同一份错误配置让 `App::check_config()` 报错，也让 `start` 失败。使用 `kxed::testing::PluginHarness` 或 `kxed-core` testing feature 的同一 harness。独立 library 通过公开 API、协议和真实 consumer 验证，不引入 Plugin lifecycle。
+Plugin 与配置的测试覆盖项以 `testing-contract` rule 为准。使用 `kxed::testing::PluginHarness` 或 `kxed-core` testing feature 的同一 harness。独立 library 通过公开 API、协议和真实 consumer 验证，不引入 Plugin lifecycle。
 
 ## Facade 接线
 

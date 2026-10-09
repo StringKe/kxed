@@ -25,7 +25,7 @@ kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
 - 仓库自动化只用 Rust `xtask`，不引入 Python 或 Ruby 脚手架。
 - 依赖选择优先成熟通用库。标准库或生态已有稳定实现的功能不自行实现；判断依据是维护状态、传递依赖规模与是否已在锁文件，不是依赖数量。
 - 不发布到 crates.io、不打版本 tag；应用经 git 依赖加根 README 的 `[patch.crates-io]` 使用。仓库不带 GitHub Actions 与 dependabot 配置，收尾与定时验证在本机由 `cargo xtask verify-all` 执行。不支持 Windows。认证只做用户名、密码与可选 TOTP，邮件与 OIDC 不做。
-- 破坏性变化写进 `CHANGELOG.md` 的 Unreleased，每条链接 `docs/UPGRADING.md` 的对应小节；`docs/en/` 的 README、GUIDE、MODEL 随中文版同步。
+- 破坏性变化写进 `CHANGELOG.md` 的 Unreleased，每条链接 `docs/UPGRADING.md` 的对应小节；`docs/en/` 的 README、MODEL 与 `guide/` 分篇教程随中文版同步。
 
 ## Done means
 
@@ -53,6 +53,7 @@ cargo xtask code-shape
 crates 与 plugins 之间允许的 Cargo 依赖方向
 
 ```text
+kxed-macros <- kxed-core
 kxed-core <- kxed-fabric
 kxed-core <- kxed-task
 kxed-core + kxed-fabric <- kxed-event/kxed-presence/kxed-resident
@@ -64,7 +65,7 @@ kxed-i18n <- kxed-livecell
 official plugins <- optional facade features
 ```
 
-- `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 WebSocket 合同 `Ws`/`WsFrame`/`WsRoutes`/`ConnectionSink`，不依赖 facade transport 实现、Fabric 或 integration plugin（axum/tower 仅为 pipeline 与 handler 合同）。
+- `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 WebSocket 合同 `Ws`/`WsFrame`/`WsRoutes`/`ConnectionSink`，不依赖 facade transport 实现、Fabric 或 integration plugin（axum/tower 仅为 pipeline 与 handler 合同）；它只依赖 `kxed-macros`，以再导出 derive `ConfigSection`，第三方 plugin 因此不必直接依赖 macros。
 - 第三方 plugin 只依赖 `kxed-core` 就能同时注册 HTTP 路由（`http_transform` 加 `merge_main`）与 `Fn(Ws)` WebSocket handler，写入面实现由 host runtime 提供。
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident、facade；`kxed-task` 是 Task 语义的唯一 owner。
 - `kxed-task` 不依赖 `kxed-fabric`。Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）。

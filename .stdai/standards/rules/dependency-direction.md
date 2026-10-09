@@ -11,6 +11,7 @@ applyTo:
 ---
 
 ```text
+kxed-macros <- kxed-core
 kxed-core <- kxed-fabric
 kxed-core <- kxed-task
 kxed-core + kxed-fabric <- kxed-event/kxed-presence/kxed-resident
@@ -22,7 +23,7 @@ kxed-i18n <- kxed-livecell
 official plugins <- optional facade features
 ```
 
-- `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 WebSocket 合同 `Ws`/`WsFrame`/`WsRoutes`/`ConnectionSink`，不依赖 facade transport 实现、Fabric 或 integration plugin（axum/tower 仅为 pipeline 与 handler 合同）。
+- `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 WebSocket 合同 `Ws`/`WsFrame`/`WsRoutes`/`ConnectionSink`，不依赖 facade transport 实现、Fabric 或 integration plugin（axum/tower 仅为 pipeline 与 handler 合同）；它只依赖 `kxed-macros`，以再导出 derive `ConfigSection`，第三方 plugin 因此不必直接依赖 macros。
 - 第三方 plugin 只依赖 `kxed-core` 就能同时注册 HTTP 路由（`http_transform` 加 `merge_main`）与 `Fn(Ws)` WebSocket handler，写入面实现由 host runtime 提供。
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident、facade；`kxed-task` 是 Task 语义的唯一 owner。
 - `kxed-task` 不依赖 `kxed-fabric`。Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）。
