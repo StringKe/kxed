@@ -1,5 +1,4 @@
 use crate::support::is_app_ctx;
-use crate::support::postcard::{reject_self_describing, reject_self_describing_return};
 use quote::ToTokens;
 use syn::{FnArg, GenericArgument, Ident, Pat, PathArguments, ReturnType, Signature, Type};
 
@@ -11,7 +10,7 @@ const MISSING_CONTEXT: &str =
 pub(super) struct DispatchSignature<'a> {
     pub(super) ctx: Ident,
     pub(super) wire: Vec<(Ident, &'a Type)>,
-    /// `Result<T, E>` 的 `T`；返回类型不是字面的 `Result<T, E>` 时为 `None`，本机执行只走 postcard。
+    /// `Result<T, E>` 的 `T`；返回类型不是字面的 `Result<T, E>` 时为 `None`，本机执行经一次编解码往返。
     pub(super) ok: Option<&'a Type>,
 }
 
@@ -94,14 +93,9 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         }
         None => return Err(syn::Error::new(sig.ident.span(), MISSING_CONTEXT)),
     };
-    let wire: Vec<_> = arguments.collect();
-    for (_, ty) in &wire {
-        reject_self_describing(ty, "#[dispatch] arguments")?;
-    }
-    reject_self_describing_return(&sig.output, "#[dispatch] return types")?;
     Ok(DispatchSignature {
         ctx,
-        wire,
+        wire: arguments.collect(),
         ok: ok_type(&sig.output),
     })
 }

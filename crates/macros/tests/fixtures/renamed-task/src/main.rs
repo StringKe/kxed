@@ -1,34 +1,29 @@
-use task_runtime::{
-    task, NormalTask, TaskCtx, TaskDeclaration, TaskOptions, TaskOutcome, TaskSpec,
-};
+use serde::{Deserialize, Serialize};
+use task_runtime::{task, NormalTask, TaskCtx, TaskDeclaration, TaskSpec};
 
-#[task(output = u32, max_input = 128, max_result = 128)]
+#[derive(Serialize, Deserialize)]
 struct RenamedTask(u32);
 
+#[task(max_input = 128, max_result = 128)]
 impl NormalTask for RenamedTask {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<u32, task_runtime::__AppErr> {
         Ok(self.0 + 1)
     }
 }
 
-/// 显式 identity 让持久记录在移动 module 后仍能被认领。
-#[task(
-    output = (),
-    error = String,
-    max_input = 128,
-    max_result = 128,
-    identity = "renamed.stable"
-)]
+#[derive(Serialize, Deserialize)]
 struct StableTask;
 
+/// 显式 name 让持久记录在类型改名后仍能被认领。
+#[task(max_input = 128, max_result = 128, name = "renamed.stable")]
 impl NormalTask for StableTask {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, Self::Error> {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() {
+fn main() {
+    assert_eq!(<RenamedTask as TaskSpec>::IDENTITY, "RenamedTask");
     assert_eq!(<StableTask as TaskSpec>::IDENTITY, "renamed.stable");
     assert!(task_runtime::__inventory::iter::<TaskDeclaration>
         .into_iter()
@@ -39,21 +34,6 @@ async fn main() {
         .any(|shape| shape.surface == task_runtime::__WireSurface::Task
             && shape.identity == "renamed.stable"
             && shape.shape == StableTask::__KXED_TASK_SHAPE));
-
-    let service = task_runtime::TaskService::new(Default::default()).unwrap();
-    let handle = service
-        .submit(
-            RenamedTask(41),
-            task_runtime::InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(128),
-        )
-        .await
-        .unwrap();
-    assert_eq!(
-        handle.result().await.unwrap().as_ref(),
-        &TaskOutcome::Succeeded(42)
-    );
-    service.shutdown().await.unwrap();
 }
 
 #[test]

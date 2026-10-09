@@ -1,43 +1,31 @@
-use crate::support::wire::{parse_identity, removed_kind};
-use crate::support::{parse_version, set_once};
+use crate::support::set_once;
+use crate::support::wire::{is_removed_argument, parse_name, removed_argument};
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::LitStr;
 
-/// 版本从 1 起算，与 `#[event]` 同一条规则：改动参数或返回形状的人必须显式写
-/// `version = N` 抬升，否则滚动升级期两侧同一个 kind 会互相错解。
-const FIRST_VERSION: u32 = 1;
-
 const PUBLIC_ONLY_ATTRS: [&str; 3] = ["doc", "deprecated", "must_use"];
 const LINT_ATTRS: [&str; 4] = ["allow", "warn", "deny", "forbid"];
 
-/// 函数改名会改变派生键，显式 identity 让改名不影响已部署进程之间的调用。
+/// 函数改名会改变派生键，显式 `name` 让改名不影响已部署进程之间的调用。
 pub(super) struct DispatchArgs {
-    pub(super) version: u32,
-    pub(super) identity: Option<LitStr>,
+    pub(super) name: Option<LitStr>,
 }
 
 pub(super) fn parse_attr(attr: TokenStream) -> syn::Result<DispatchArgs> {
-    let mut version = None;
-    let mut identity = None;
+    let mut name = None;
     let parser = syn::meta::parser(|meta| {
-        if meta.path.is_ident("kind") {
-            Err(removed_kind("dispatch", &meta))
-        } else if meta.path.is_ident("version") {
-            let value = parse_version("dispatch", &meta)?;
-            set_once("dispatch", &mut version, value, &meta)
-        } else if meta.path.is_ident("identity") {
-            let value = parse_identity("dispatch", &meta)?;
-            set_once("dispatch", &mut identity, value, &meta)
+        if meta.path.is_ident("name") {
+            let value = parse_name("dispatch", &meta)?;
+            set_once("dispatch", &mut name, value, &meta)
+        } else if is_removed_argument(&meta) {
+            Err(removed_argument("dispatch", &meta))
         } else {
-            Err(meta.error("unsupported #[dispatch] argument; expected version or identity"))
+            Err(meta.error("unsupported #[dispatch] argument; expected name = \"..\""))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
-    Ok(DispatchArgs {
-        version: version.unwrap_or(FIRST_VERSION),
-        identity,
-    })
+    Ok(DispatchArgs { name })
 }
 
 /// 公开入口是用户可见的函数，文档、弃用与 lint 属性属于它；函数体移到私有函数后，

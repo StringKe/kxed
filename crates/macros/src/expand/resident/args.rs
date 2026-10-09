@@ -1,18 +1,17 @@
-use crate::support::wire::removed_kind;
-use crate::support::{parse_integer, parse_version, set_once};
+use crate::support::wire::{is_removed_argument, parse_name, removed_argument};
+use crate::support::{parse_integer, set_once};
 use proc_macro::TokenStream;
 use syn::ext::IdentExt;
 use syn::{LitStr, Type};
 
 #[derive(Default)]
 pub(super) struct Arguments {
-    pub(super) namespace: Option<LitStr>,
+    pub(super) name: Option<LitStr>,
     pub(super) error: Option<Type>,
     pub(super) max_call: Option<usize>,
     pub(super) max_reply: Option<usize>,
     pub(super) idle: Option<LitStr>,
     pub(super) tick: Option<LitStr>,
-    pub(super) version: Option<u32>,
 }
 
 const MESSAGES_REMOVED: &str = "#[resident] no longer lists messages; annotate each `impl Handles<Message> for Type` with #[kxed::handles]";
@@ -20,9 +19,9 @@ const MESSAGES_REMOVED: &str = "#[resident] no longer lists messages; annotate e
 pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
     let mut arguments = Arguments::default();
     let parser = syn::meta::parser(|meta| {
-        if meta.path.is_ident("namespace") {
-            let value = meta.value()?.parse()?;
-            set_once("resident", &mut arguments.namespace, value, &meta)
+        if meta.path.is_ident("name") {
+            let value = parse_name("resident", &meta)?;
+            set_once("resident", &mut arguments.name, value, &meta)
         } else if meta.path.is_ident("messages")
             || meta.path.is_ident("call")
             || meta.path.is_ident("reply")
@@ -43,22 +42,19 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("tick") {
             let value = meta.value()?.parse()?;
             set_once("resident", &mut arguments.tick, value, &meta)
-        } else if meta.path.is_ident("version") {
-            let value = parse_version("resident", &meta)?;
-            set_once("resident", &mut arguments.version, value, &meta)
-        } else if meta.path.is_ident("kind") {
-            Err(removed_kind("resident", &meta))
+        } else if is_removed_argument(&meta) {
+            Err(removed_argument("resident", &meta))
         } else {
-            Err(meta.error("unsupported #[resident] argument; expected namespace, error, max_call, max_reply, idle, tick or version"))
+            Err(meta.error("unsupported #[resident] argument; expected name, error, max_call, max_reply, idle or tick"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
     Ok(arguments)
 }
 
-/// 默认 namespace 只取类型名最后一段：module 路径或写法变化不能改变实体身份，
-/// 泛型实参、非 ASCII 名称无法得到稳定合法的 namespace，只能显式声明。
-pub(super) fn default_namespace(self_ty: &Type) -> syn::Result<LitStr> {
+/// 缺省名字只取类型名最后一段：module 路径或写法变化不能改变实体身份，
+/// 泛型实参、非 ASCII 名称无法得到稳定合法的名字，只能显式声明。
+pub(super) fn default_name(self_ty: &Type) -> syn::Result<LitStr> {
     let segment = match self_ty {
         Type::Path(path) if path.qself.is_none() => path.path.segments.last(),
         _ => None,
@@ -71,12 +67,12 @@ pub(super) fn default_namespace(self_ty: &Type) -> syn::Result<LitStr> {
             }
             Err(syn::Error::new_spanned(
                 &segment.ident,
-                "#[resident] default namespace requires an ASCII type name; write `namespace = \"...\"`",
+                "#[resident] default name requires an ASCII type name; write `name = \"...\"`",
             ))
         }
         _ => Err(syn::Error::new_spanned(
             self_ty,
-            "#[resident] default namespace requires a plain type name without generic arguments; write `namespace = \"...\"`",
+            "#[resident] default name requires a plain type name without generic arguments; write `name = \"...\"`",
         )),
     }
 }

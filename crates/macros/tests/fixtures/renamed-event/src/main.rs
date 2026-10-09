@@ -29,13 +29,13 @@ struct DirectEvent {
 async fn consume(_event: DirectEvent) {}
 
 fn main() {
-    let identity = <DirectEvent as events::Event>::IDENTITY;
+    let identity = <DirectEvent as events::Event>::NAME;
     assert!(events::__inventory::iter::<events::EventCodecReg>
         .into_iter()
-        .any(|registration| registration.identity == identity));
+        .any(|registration| registration.name == identity));
     assert!(events::__inventory::iter::<events::EventOn>
         .into_iter()
-        .any(|registration| registration.identity == identity));
+        .any(|registration| registration.event == identity));
     assert!(events::__inventory::iter::<events::__WireShape>
         .into_iter()
         .any(|shape| shape.surface == events::__WireSurface::Event

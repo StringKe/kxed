@@ -29,6 +29,51 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream, entry: &str) -> Token
     quote!(#[#kxed::tokio::#target(#args)] #item).into()
 }
 
+/// `#[kxed::main] async fn main()`：运行时由 facade 的 `run_main` 建立与关闭，停机等待上限也在那里，应用只有这一种入口写法。
+pub(crate) fn expand_main(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let facade = match facade_path() {
+        Ok(path) => path,
+        Err(error) => return error,
+    };
+    let attr = proc_macro2::TokenStream::from(attr);
+    if !attr.is_empty() {
+        return syn::Error::new_spanned(
+            attr,
+            "#[kxed::main] takes no arguments; write #[kxed::main]",
+        )
+        .to_compile_error()
+        .into();
+    }
+    let mut input = syn::parse_macro_input!(item as syn::ItemFn);
+    let sig = &input.sig;
+    if sig.asyncness.is_none() {
+        return syn::Error::new_spanned(
+            sig.fn_token,
+            "#[kxed::main] requires `async fn main`; add `async`",
+        )
+        .to_compile_error()
+        .into();
+    }
+    if !sig.inputs.is_empty()
+        || !sig.generics.params.is_empty()
+        || sig.generics.where_clause.is_some()
+    {
+        return syn::Error::new_spanned(sig, "#[kxed::main] requires `async fn main()` without parameters or generics; read configuration through App instead")
+            .to_compile_error()
+            .into();
+    }
+    let private = &facade.private;
+    let output = &sig.output;
+    let body = &input.block;
+    let block: syn::Block = syn::parse_quote!({
+        async fn __kxed_main() #output #body
+        #private::run_main(__kxed_main())
+    });
+    input.sig.asyncness = None;
+    *input.block = block;
+    quote!(#input).into()
+}
+
 fn names_crate(attr: &proc_macro2::TokenStream) -> bool {
     let mut previous_is_crate = false;
     for token in attr.clone() {

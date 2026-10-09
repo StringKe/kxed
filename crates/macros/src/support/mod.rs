@@ -1,4 +1,3 @@
-pub(crate) mod postcard;
 pub(crate) mod shape;
 pub(crate) mod wire;
 
@@ -58,9 +57,9 @@ pub(crate) fn facade_path() -> Result<CratePath, TokenStream> {
     })
 }
 
-/// `CallFailure` 与 `FailureClass` 在 `kxed-core` 与 facade 根路径同名导出，直接依赖哪个就展开到哪个。
-pub(crate) fn core_path() -> Result<CratePath, TokenStream> {
-    capability_or_facade(CORE_PACKAGE, "#[derive(CallFailure)]")
+/// 展开入口在 `kxed-core` 根路径与 facade `__private` 同名导出，直接依赖哪个就展开到哪个。
+pub(crate) fn core_path(macros: &str) -> Result<CratePath, TokenStream> {
+    capability_or_facade(CORE_PACKAGE, macros)
 }
 
 pub(crate) fn event_path() -> Result<CratePath, TokenStream> {
@@ -141,26 +140,6 @@ where
     })
 }
 
-pub(crate) fn parse_version(
-    attribute: &str,
-    meta: &syn::meta::ParseNestedMeta<'_>,
-) -> syn::Result<u32> {
-    let literal: syn::LitInt = meta.value()?.parse()?;
-    let version = literal.base10_parse::<u32>().map_err(|_| {
-        syn::Error::new_spanned(
-            &literal,
-            format!("invalid #[{attribute}] version; write an unsigned decimal that fits in u32"),
-        )
-    })?;
-    if version == 0 {
-        return Err(syn::Error::new_spanned(
-            &literal,
-            format!("#[{attribute}] version must start at 1; write version = 1 or omit it"),
-        ));
-    }
-    Ok(version)
-}
-
 pub(crate) fn set_once<T>(
     attribute: &str,
     slot: &mut Option<T>,
@@ -238,6 +217,10 @@ pub(crate) fn has_serde_crate_attr(attrs: &[Attribute]) -> bool {
 
 /// 只接受末段为 `AppCtx` 的路径引用（如 `&kxed::AppCtx`）：别名或其他类型在宏里报一条错，而不是让 rustc 在展开后报出方向相反的类型错误。
 pub(crate) fn is_app_ctx(ty: &syn::Type) -> bool {
+    is_context(ty, "AppCtx")
+}
+
+pub(crate) fn is_context(ty: &syn::Type, name: &str) -> bool {
     let syn::Type::Reference(reference) = ty else {
         return false;
     };
@@ -252,7 +235,7 @@ pub(crate) fn is_app_ctx(ty: &syn::Type) -> bool {
             .path
             .segments
             .last()
-            .is_some_and(|segment| segment.ident == "AppCtx" && segment.arguments.is_none())
+            .is_some_and(|segment| segment.ident == name && segment.arguments.is_none())
 }
 
 pub(crate) fn add_serde_derives(mut input: ItemStruct, facade: &CratePath) -> ItemStruct {

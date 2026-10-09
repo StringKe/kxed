@@ -1,5 +1,6 @@
 //! 不 glob 导入 prelude：`#[backend::tokio::main]` 必须在 `tokio` 不在作用域时也能展开。
-use backend::{event, on, AppCtxEvents, Event};
+use backend::event::{AppCtxEvents, Event};
+use backend::{event, on};
 
 mod payloads;
 
@@ -14,17 +15,17 @@ async fn consume(_ctx: &backend::AppCtx, _event: FacadeEvent) {}
 #[backend::tokio::main(flavor = "current_thread")]
 async fn main() {
     payloads::round_trips();
-    let identity = FacadeEvent::IDENTITY;
+    let identity = FacadeEvent::NAME;
     backend::tokio::task::yield_now().await;
     assert!(
         backend::__private::__inventory::iter::<backend::__private::EventCodecReg>
             .into_iter()
-            .any(|registration| registration.identity == identity)
+            .any(|registration| registration.name == identity)
     );
     assert!(
         backend::__private::__inventory::iter::<backend::__private::EventOn>
             .into_iter()
-            .any(|registration| registration.identity == identity)
+            .any(|registration| registration.event == identity)
     );
     assert!(
         backend::__private::__inventory::iter::<backend::__private::__WireShape>
@@ -38,7 +39,7 @@ async fn main() {
     let ctx = backend::AppCtx::new(backend::plugin::AppState::default());
     assert_eq!(
         ctx.emit(FacadeEvent { value: 7 }),
-        Err(backend::Reject::Closed)
+        Err(backend::error::Reject::Closed)
     );
 }
 

@@ -1,9 +1,8 @@
-//! `#[kxed::handles]` 落在 `impl Handles<Message> for Type { .. }` 上：消息键取消息类型名的最后一段，
+//! `#[kxed::handles]` 落在 `impl Handles<Message> for Type { .. }` 上：消息名缺省取消息类型名的最后一段，
 //! 同一 Resident 内唯一即可；改消息类型名等于换一种消息，滚动升级期旧进程按 NotRegistered 拒绝。
 
-use crate::support::postcard::reject_self_describing;
 use crate::support::shape::{fingerprint, type_text};
-use crate::support::wire::validate_wire_name;
+use crate::support::wire::{is_removed_argument, parse_name, removed_argument};
 use crate::support::{resident_path, set_once};
 use proc_macro::TokenStream;
 use quote::quote;
@@ -17,12 +16,13 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     };
     let mut name = None;
     let parser = syn::meta::parser(|meta| {
-        if meta.path.is_ident("message") {
-            let value: LitStr = meta.value()?.parse()?;
-            validate_wire_name("handles", "message", &value)?;
+        if meta.path.is_ident("name") {
+            let value = parse_name("handles", &meta)?;
             set_once("handles", &mut name, value, &meta)
+        } else if is_removed_argument(&meta) {
+            Err(removed_argument("handles", &meta))
         } else {
-            Err(meta.error("unsupported #[handles] argument; expected message = \"Name\""))
+            Err(meta.error("unsupported #[handles] argument; expected name = \"Name\""))
         }
     });
     if let Err(error) = syn::parse::Parser::parse(parser, attr) {
@@ -39,11 +39,6 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         default_name,
     } = parts;
     let name = name.unwrap_or(default_name);
-    for ty in [&message, &reply] {
-        if let Err(error) = reject_self_describing(ty, "#[handles] message and reply types") {
-            return error.to_compile_error().into();
-        }
-    }
     let shape = fingerprint(
         "resident-message",
         &format!(
@@ -76,7 +71,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         #private::__inventory::submit! {
             #private::MessageHandlerReg {
                 resident: ::core::any::TypeId::of::<#self_ty>,
-                namespace: <#self_ty as #private::Resident>::NAMESPACE,
+                resident_name: <#self_ty as #private::Resident>::NAME,
                 key: #private::key_of(#name),
                 message: #name,
                 shape: #shape,
@@ -144,7 +139,7 @@ fn inspect(input: &ItemImpl) -> syn::Result<Parts> {
     .ok_or_else(|| {
         syn::Error::new(
             message.span(),
-            "#[handles] needs a plain message type name to derive the message key; write #[handles(message = \"Name\")]",
+            "#[handles] needs a plain message type name to derive the message key; write #[handles(name = \"Name\")]",
         )
     })?;
     Ok(Parts {

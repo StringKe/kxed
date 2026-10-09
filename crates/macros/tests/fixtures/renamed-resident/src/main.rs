@@ -14,7 +14,7 @@ struct Room {
 }
 
 #[resident(
-    namespace = "chat.room",
+    name = "chat.room",
     error = RoomError,
     max_call = 16384,
     max_reply = 16384,
@@ -42,8 +42,7 @@ impl Handles<Join> for Room {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
-    assert_eq!(<Room as Resident>::NAMESPACE, "chat.room");
-    assert_eq!(<Room as Resident>::VERSION, 1);
+    assert_eq!(<Room as Resident>::NAME, "chat.room");
     assert_eq!(<Room as Resident>::MAX_ENCODED_CALL_BYTES, 16_384);
     assert_eq!(<Room as Resident>::MAX_ENCODED_REPLY_BYTES, 16_384);
     assert_eq!(
@@ -54,7 +53,7 @@ async fn main() {
         <Room as Resident>::TICK_INTERVAL,
         std::time::Duration::from_secs(5)
     );
-    // KEY 只从 NAMESPACE 派生，且与 #[task] 的派生同源：同一字符串落在同一个哈希值上，
+    // KEY 只从 name 派生，且与 #[task] 的派生同源：同一字符串落在同一个哈希值上，
     // 与声明所在的 module path 无关。
     assert_eq!(
         <Room as Resident>::KEY,
@@ -64,7 +63,7 @@ async fn main() {
 
     let registered = resident_runtime::__inventory::iter::<ResidentDecl>
         .into_iter()
-        .any(|decl| decl.key == <Room as Resident>::KEY && decl.namespace == "chat.room");
+        .any(|decl| decl.key == <Room as Resident>::KEY && decl.name == "chat.room");
     assert!(
         registered,
         "ResidentDecl must be submitted to the inventory registry"

@@ -5,10 +5,9 @@
 mod args;
 mod duration;
 
-use crate::support::postcard::reject_self_describing;
 use crate::support::shape::{fingerprint, type_text};
 use crate::support::{resident_path, CratePath};
-use args::{default_namespace, parse_arguments};
+use args::{default_name, parse_arguments};
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::{parse_macro_input, ImplItem, ItemImpl, LitStr, Type};
@@ -48,16 +47,18 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         // 省略 `tick` 就是不需要周期回调，与 trait 上的默认值一致。
         None => quote!(::std::time::Duration::ZERO),
     };
-    if let Some(error) = &arguments.error {
-        if let Err(error) = reject_self_describing(error, "#[resident] error types") {
-            return error.to_compile_error().into();
-        }
-    }
-    let max_call = arguments.max_call.unwrap_or(DEFAULT_MESSAGE_BYTES);
-    let max_reply = arguments.max_reply.unwrap_or(DEFAULT_MESSAGE_BYTES);
-    let namespace = match arguments.namespace.clone() {
+    let private = &resident.private;
+    let limit = |bytes: Option<usize>| {
+        bytes.map_or_else(
+            || quote!(#private::MAX_RESIDENT_MESSAGE_BYTES),
+            |bytes| quote!(#bytes),
+        )
+    };
+    let max_call = limit(arguments.max_call);
+    let max_reply = limit(arguments.max_reply);
+    let name = match arguments.name.clone() {
         Some(literal) => literal,
-        None => match default_namespace(&self_ty) {
+        None => match default_name(&self_ty) {
             Ok(literal) => literal,
             Err(error) => return error.to_compile_error().into(),
         },
@@ -67,7 +68,6 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         None => "AppErr".to_owned(),
     };
     let shape = fingerprint("resident", &format!("error={error_text};"));
-    let private = &resident.private;
     let error = arguments
         .error
         .as_ref()
@@ -82,28 +82,24 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             max_reply,
             idle,
             tick,
-            version: arguments.version.unwrap_or(1),
-            namespace,
+            name,
             shape,
         },
     )
     .into()
 }
 
+/// 省略 `max_call`、`max_reply` 时取协议上限 `MAX_RESIDENT_MESSAGE_BYTES`，声明只用来收紧。
 struct RenderArgs<'a> {
     self_ty: &'a Type,
     error: proc_macro2::TokenStream,
-    max_call: usize,
-    max_reply: usize,
+    max_call: proc_macro2::TokenStream,
+    max_reply: proc_macro2::TokenStream,
     idle: proc_macro2::TokenStream,
     tick: proc_macro2::TokenStream,
-    version: u32,
-    namespace: LitStr,
+    name: LitStr,
     shape: u64,
 }
-
-/// 省略 `max_call`、`max_reply` 时的编码上限，与 `#[task]` 省略 `max_input`、`max_result` 的缺省一致。
-const DEFAULT_MESSAGE_BYTES: usize = 16 * 1024;
 
 const IMPL_USAGE: &str = "#[resident] must be applied to `impl Resident for Type { .. }`";
 
@@ -152,20 +148,18 @@ fn render(
         max_reply,
         idle,
         tick,
-        version,
-        namespace,
+        name,
         shape,
     } = args;
-    // KEY 只从 NAMESPACE 派生：namespace 才是实体类别的身份，把类型移到别的
+    // KEY 只从名字派生：名字才是实体类别的身份，把类型移到别的
     // module 不能悄悄改变键，否则滚动升级期间新旧进程互相 NotRegistered。
     let generated: ItemImpl = syn::parse_quote! {
         impl #private::Resident for #self_ty {
             type Call = #private::ResidentCall;
             type Reply = #private::ResidentReply;
             type Error = #error;
-            const NAMESPACE: &'static str = #namespace;
-            const KEY: u64 = #private::key_of(#namespace);
-            const VERSION: u32 = #version;
+            const NAME: &'static str = #name;
+            const KEY: u64 = #private::key_of(#name);
             const MAX_ENCODED_CALL_BYTES: usize = #max_call;
             const MAX_ENCODED_REPLY_BYTES: usize = #max_reply;
             const IDLE_TIMEOUT: ::std::time::Duration = #idle;
@@ -198,11 +192,10 @@ fn render(
         #private::__inventory::submit! {
             #private::ResidentDecl {
                 key: <#self_ty as #private::Resident>::KEY,
-                namespace: <#self_ty as #private::Resident>::NAMESPACE,
-                // 重复 key / namespace 的启动期错误只有类型路径能定位到具体
-                // 声明：省略 namespace 的同名类型两条记录其余字段完全相同。
+                name: <#self_ty as #private::Resident>::NAME,
+                // 重复 key / 名字的启动期错误只有类型路径能定位到具体
+                // 声明：省略 name 的同名类型两条记录其余字段完全相同。
                 type_path: ::core::concat!(::core::module_path!(), "::", ::core::stringify!(#self_ty)),
-                version: <#self_ty as #private::Resident>::VERSION,
                 max_call_bytes: <#self_ty as #private::Resident>::MAX_ENCODED_CALL_BYTES,
                 max_reply_bytes: <#self_ty as #private::Resident>::MAX_ENCODED_REPLY_BYTES,
                 idle_timeout: <#self_ty as #private::Resident>::IDLE_TIMEOUT,
@@ -213,8 +206,8 @@ fn render(
         #private::__inventory::submit! {
             #private::__WireShape {
                 surface: #private::__WireSurface::Resident,
-                identity: <#self_ty as #private::Resident>::NAMESPACE,
-                version: <#self_ty as #private::Resident>::VERSION,
+                identity: <#self_ty as #private::Resident>::NAME,
+                version: 1,
                 shape: <#self_ty>::__KXED_RESIDENT_SHAPE,
             }
         }

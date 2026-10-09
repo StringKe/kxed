@@ -3,27 +3,47 @@ use quote::{quote, ToTokens};
 use syn::meta::ParseNestedMeta;
 use syn::{Expr, ExprArray, Lit, LitStr};
 
-/// 与 Task 注册期的 identity 校验同一条规则，宏在编译期先拦下。
+/// 与 Task 注册期的名字校验同一条规则，宏在编译期先拦下。
 pub(crate) const MAX_WIRE_NAME_BYTES: usize = 256;
 
-/// 键由 identity 或 namespace 派生为 64 位，不再手工指定；旧写法给出该宏实际接受的迁移写法。
-pub(crate) fn removed_kind(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Error {
-    let migration = match attribute {
-        "resident" => "the 64-bit key is derived from the namespace; keep the old namespace with namespace = \"OldName\" when renaming the type, a different namespace is a different kind of entity",
-        "dispatch" => "the 64-bit key is derived from the identity; keep the old identity with identity = \"old::name\" when renaming the function",
-        _ => "the 64-bit key is derived from the identity; keep a renamed identity with aliases = [\"old::Name\"]",
+/// 旧参数统一报一条带改法的错误，不落进泛泛的 unsupported 列表。
+pub(crate) fn removed_argument(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Error {
+    let argument = meta
+        .path
+        .get_ident()
+        .map(ToString::to_string)
+        .unwrap_or_default();
+    let fix = match argument.as_str() {
+        "identity" | "namespace" | "message" => {
+            format!("`{argument}` is renamed to `name`; write name = \"..\"")
+        }
+        "version" => "payloads are self-describing and `version` is removed; give a new field #[serde(default)] so old and new processes interoperate".to_owned(),
+        "kind" => "the 64-bit key is derived from `name`; keep the old name with name = \"OldName\" when renaming the type or function".to_owned(),
+        _ => format!("remove `{argument}`"),
     };
     meta.error(format!(
-        "#[{attribute}] no longer accepts kind; {migration}"
+        "#[{attribute}] no longer accepts {argument}; {fix}"
     ))
 }
 
-/// `aliases = ["old::Name", ..]`：每个别名按 identity 的同一规则校验。
+pub(crate) fn is_removed_argument(meta: &ParseNestedMeta<'_>) -> bool {
+    ["identity", "namespace", "message", "version", "kind"]
+        .iter()
+        .any(|name| meta.path.is_ident(name))
+}
+
+/// `aliases = ["OldName", ..]`：每个别名按 `name` 的同一规则校验。
 pub(crate) fn parse_aliases(
     attribute: &str,
     meta: &ParseNestedMeta<'_>,
 ) -> syn::Result<Vec<LitStr>> {
     let array: ExprArray = meta.value()?.parse()?;
+    aliases_of(attribute, &array)
+}
+
+pub(crate) fn aliases_of(attribute: &str, array: &ExprArray) -> syn::Result<Vec<LitStr>> {
+    let hint =
+        format!("#[{attribute}] aliases must be string literals; write aliases = [\"OldName\"]");
     array
         .elems
         .iter()
@@ -33,28 +53,16 @@ pub(crate) fn parse_aliases(
                     validate_wire_name(attribute, "aliases", alias)?;
                     Ok(alias.clone())
                 }
-                other => Err(syn::Error::new_spanned(other, alias_hint(attribute))),
+                other => Err(syn::Error::new_spanned(other, &hint)),
             },
-            other => Err(syn::Error::new_spanned(other, alias_hint(attribute))),
+            other => Err(syn::Error::new_spanned(other, &hint)),
         })
         .collect()
 }
 
-fn alias_hint(attribute: &str) -> String {
-    format!("#[{attribute}] aliases must be string literals; write aliases = [\"old::Name\"]")
-}
-
-pub(crate) fn parse_identity(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Result<LitStr> {
-    parse_wire_name(attribute, "identity", meta)
-}
-
-pub(crate) fn parse_wire_name(
-    attribute: &str,
-    field: &str,
-    meta: &ParseNestedMeta<'_>,
-) -> syn::Result<LitStr> {
+pub(crate) fn parse_name(attribute: &str, meta: &ParseNestedMeta<'_>) -> syn::Result<LitStr> {
     let literal: LitStr = meta.value()?.parse()?;
-    validate_wire_name(attribute, field, &literal)?;
+    validate_wire_name(attribute, "name", &literal)?;
     Ok(literal)
 }
 
@@ -74,6 +82,7 @@ pub(crate) fn validate_wire_name(
         "task" => "reports.generate",
         "dispatch" => "pricing.quote",
         "handles" => "room.score",
+        "resident" => "chat.room",
         "on" => "billing.on_paid",
         _ => "orders.created",
     };
@@ -87,15 +96,19 @@ pub(crate) fn validate_wire_name(
     ))
 }
 
-/// 缺省 identity 是 crate 名加类型名或函数名：移动 module 不改变它，持久记录与派生 kind 随之稳定。
-pub(crate) fn default_identity(explicit: Option<&LitStr>, name: &impl ToTokens) -> TokenStream {
+/// 缺省名字是类型名或函数名，不带 crate 与 module 前缀：拆分 crate、移动 module 都不改变它。
+pub(crate) fn default_name(explicit: Option<&LitStr>, name: &impl ToTokens) -> TokenStream {
     match explicit {
-        Some(identity) => quote!(#identity),
-        None => quote!(concat!(env!("CARGO_CRATE_NAME"), "::", stringify!(#name))),
+        Some(name) => quote!(#name),
+        None => quote!(::core::stringify!(#name)),
     }
 }
 
-/// 声明所在的完整路径，只用于冲突诊断，指出两条同 identity 声明各在哪里。
+/// 声明所在的完整路径，只用于冲突诊断，指出两条同名声明各在哪里。
 pub(crate) fn declaration_source(name: &impl ToTokens) -> TokenStream {
-    quote!(concat!(module_path!(), "::", stringify!(#name)))
+    quote!(::core::concat!(
+        ::core::module_path!(),
+        "::",
+        ::core::stringify!(#name)
+    ))
 }

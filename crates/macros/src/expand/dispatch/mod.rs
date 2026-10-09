@@ -3,7 +3,7 @@ mod signature;
 
 use crate::support::facade_path;
 use crate::support::shape::{fingerprint, return_text, type_text};
-use crate::support::wire::{declaration_source, default_identity};
+use crate::support::wire::{declaration_source, default_name};
 use attrs::{name_instrument_span, parse_attr, split_attrs};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
@@ -29,9 +29,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error.to_compile_error().into(),
     };
     let name = &sig.ident;
-    let version = args.version;
-    let identity = default_identity(args.identity.as_ref(), name);
-    let explicit = args.identity.is_some();
+    let identity = default_name(args.name.as_ref(), name);
+    let explicit = args.name.is_some();
     let source = declaration_source(name);
     let shape = fingerprint(
         "dispatch",
@@ -98,11 +97,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         #local_name(&__kxed_app, #(#arg_names),*).await
     }};
     let local_run = match signature.ok {
-        // 参数与成功值都可精确算出编码长度时免 postcard 往返，否则仍经 postcard，结局与远端相同。
+        // 参数与成功值都可精确算出编码长度时免编解码往返，否则仍经一次往返，结局与远端相同。
         Some(ok) => quote! {
             {
                 #[allow(unused_imports)]
-                use #private::{SelectExact as _, SelectPostcard as _};
+                use #private::{SelectExact as _, SelectEncoded as _};
                 (&#private::DispatchProbe::<#arg_ty, #ok>::new()).select()
             }
             .run(__kxed_route, #identity_const, #version_const, #payload_expr, __kxed_deadline, __kxed_call)
@@ -114,13 +113,13 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     };
     let expanded = quote! {
         const #key_const: u64 = #private::key_of(#identity);
-        const #version_const: u32 = #version;
+        const #version_const: u32 = 1;
         const #identity_const: &'static str = #identity;
         const #shape_const: u64 = #shape;
         #local_fn
         fn #reg_fn(__kxed_app: #private::AppCtx, bytes: #private::Bytes) -> #private::DispatchFut {
             Box::pin(async move {
-                let decoded = #private::postcard_from::<#arg_ty>(&bytes)
+                let decoded = #private::decode_payload::<#arg_ty>(&bytes)
                     .ok_or_else(|| #private::AskHandlerError::from(#private::Bytes::from_static(b"decode")))?;
                 let reply = match #remote_call {
                     Ok(value) => #private::DispatchReply::Ok(value),
@@ -169,7 +168,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
                 Err(error) => return Err(::std::convert::From::from(error)),
             };
             match #private::dispatch_remote_until(__kxed_route, __kxed_payload, __kxed_deadline).await {
-                Ok(b) => match #private::postcard_from::<#private::DispatchReply<_, _>>(&b) {
+                Ok(b) => match #private::decode_payload::<#private::DispatchReply<_, _>>(&b) {
                     Some(#private::DispatchReply::Ok(value)) => Ok(value),
                     Some(#private::DispatchReply::BusinessErr(error)) => Err(error),
                     None => Err(::std::convert::From::from(#private::DispatchError::ReplyUndecodable)),

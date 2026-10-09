@@ -5,43 +5,47 @@ use proc_macro::TokenStream;
 mod expand;
 mod support;
 
+/// 写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 上：mode 取自 trait 名，
+/// output 与 error 取自 `run`、`map` 或 `reduce` 的返回类型，生成 `TaskSpec` 并注册声明。
 #[proc_macro_attribute]
 pub fn task(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::task(attr, item)
 }
 
-/// 生成 `Event` 实现与 `EventCodecReg` 注册，`version` 来自 `#[event(version = N)]`，
-/// 从 1 起算、缺省为 1。改动字段形状必须显式抬升：跨进程 wire 按 identity + version
-/// fail-closed，缺省值不会随定义变化自动抬升，注册入口也不接受 0。
+/// 生成 `Event` 实现与注册；`name` 同时是跨进程身份与 WebSocket 信封的 kind，缺省取类型名。
 #[proc_macro_attribute]
 pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::event(attr, item)
 }
 
+/// 订阅事件：缺省只在 emit 所在进程执行一次，`every_process` 每个进程各一次，`durable` 只经 `emit_durable` 由持久 Task 执行。
 #[proc_macro_attribute]
 pub fn on(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::on(attr, item)
 }
 
-/// 生成跨进程 dispatch 入口。`#[dispatch(version = N, identity = "..")]` 都可省，
-/// `version` 从 1 起算、缺省为 1，改动参数或返回形状时必须显式抬升；接收侧按
-/// identity + version fail-closed，对不上直接拒绝而不是错解 payload。
+/// 生成跨进程 dispatch 入口；`name` 缺省取函数名，改函数名时写 `name = "旧名"` 保持已部署进程互通。
 #[proc_macro_attribute]
 pub fn dispatch(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::dispatch(attr, item)
 }
 
-/// 在业务手写的 `impl Resident for Type { .. }` 块上补齐 `NAMESPACE`、
-/// `KEY`、`VERSION`、字节上限、`IDLE_TIMEOUT` 与消息分派，并注册 `ResidentDecl`。
+/// 在业务手写的 `impl Resident for Type { .. }` 块上补齐名字、键、字节上限、`IDLE_TIMEOUT` 与消息分派，并注册 `ResidentDecl`。
 #[proc_macro_attribute]
 pub fn resident(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::resident(attr, item)
 }
 
-/// 标在 `impl Handles<Message> for Type { .. }` 上：登记消息键与处理函数，检查消息与 reply 不是自描述类型，并实现 `Handles` 要求的 `HandlesRegistered`。
+/// 标在 `impl Handles<Message> for Type { .. }` 上：登记消息名与处理函数，并实现 `Handles` 要求的 `HandlesAttribute`。
 #[proc_macro_attribute]
 pub fn handles(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::handles(attr, item)
+}
+
+/// 应用入口 `#[kxed::main] async fn main() -> kxed::Result<()>`，运行时的建立与停机由 facade 负责。
+#[proc_macro_attribute]
+pub fn main(attr: TokenStream, item: TokenStream) -> TokenStream {
+    expand::main(attr, item)
 }
 
 /// facade prelude 的 `Serialize` derive，等价于 serde derive 加 `#[serde(crate = "kxed::serde")]`；
@@ -63,6 +67,13 @@ pub fn derive_deserialize(item: TokenStream) -> TokenStream {
 #[proc_macro_derive(CallFailure, attributes(call_failure))]
 pub fn derive_call_failure(item: TokenStream) -> TokenStream {
     expand::call_failure(item)
+}
+
+/// 配置 section：namespace 缺省取类型名去掉 `Config` 后缀的 snake_case，字段写 `#[config(default = ..)]` 给缺省值，没写的字段必填；
+/// 结构体上可写 `#[config(namespace = "..", check = f, owner = Plugin, cluster_consistent = ["key"])]`，`f(&Self) -> Result<(), String>`。
+#[proc_macro_derive(ConfigSection, attributes(config))]
+pub fn derive_config_section(item: TokenStream) -> TokenStream {
+    expand::config_section(item)
 }
 
 /// facade 以 `kxed::tokio::main` 导出；转发给 Tokio 的 `main` 并指定 `crate = "kxed::tokio"`。

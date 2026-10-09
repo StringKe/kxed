@@ -1,7 +1,8 @@
-use crate::support::postcard::reject_postcard_incompatible;
 use crate::support::shape::{fingerprint, struct_body};
-use crate::support::wire::{declaration_source, default_identity, parse_identity, parse_wire_name};
-use crate::support::{add_serde_derives, event_path, parse_version, set_once};
+use crate::support::wire::{
+    declaration_source, default_name, is_removed_argument, parse_name, removed_argument,
+};
+use crate::support::{add_serde_derives, event_path, set_once};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
 use syn::{parse_macro_input, ItemStruct, LitStr};
@@ -10,17 +11,12 @@ mod on;
 
 pub(crate) use on::expand_on;
 
-/// 版本从 1 起算，改动 wire 形状的人必须显式写 `version = N` 抬升，
-/// 否则滚动升级期新旧定义会互相错解。
-const FIRST_VERSION: u32 = 1;
-
 #[derive(Default)]
 struct EventArgs {
-    version: Option<u32>,
     name: Option<LitStr>,
-    identity: Option<LitStr>,
 }
 
+/// `name` 同时是跨进程身份与 WebSocket 信封的 kind。
 pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream {
     let capability = match event_path() {
         Ok(path) => path,
@@ -31,58 +27,43 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
         Err(error) => return error.to_compile_error().into(),
     };
     let input = parse_macro_input!(item as ItemStruct);
-    if let Err(error) = reject_postcard_incompatible(&input, "event") {
-        return error.to_compile_error().into();
-    }
     let shape = fingerprint("event", &struct_body(&input));
     let input = add_serde_derives(input, &capability);
     let private = &capability.private;
-    let name = &input.ident;
-    let version = args.version.unwrap_or(FIRST_VERSION);
-    let identity = default_identity(args.identity.as_ref(), name);
-    let explicit = args.identity.is_some();
-    let source = declaration_source(name);
-    let kind = match &args.name {
-        Some(kind) => quote!(#kind),
-        None => {
-            let type_name = name.to_string();
-            quote!(#type_name)
-        }
-    };
-    let json_fn = format_ident!("__kxed_json_{name}");
+    let ident = &input.ident;
+    let name = default_name(args.name.as_ref(), ident);
+    let explicit = args.name.is_some();
+    let source = declaration_source(ident);
+    let json_fn = format_ident!("__kxed_json_{ident}");
     let expanded = quote! {
         #input
-        impl #private::Event for #name {
-            const IDENTITY: &'static str = #identity;
-            const KIND: &'static str = #kind;
-            const VERSION: u32 = #version;
+        impl #private::Event for #ident {
+            const NAME: &'static str = #name;
         }
-        impl #name {
+        impl #ident {
             #[doc(hidden)]
             pub const __KXED_EVENT_SHAPE: u64 = #shape;
         }
         fn #json_fn(bytes: &[u8]) -> ::std::result::Result<#private::Bytes, #private::EventJsonError> {
-            let value = #private::postcard_from::<#name>(bytes)
+            let value = #private::decode_payload::<#ident>(bytes)
                 .ok_or(#private::EventJsonError::Decode)?;
-            #private::event_json_result(<#name as #private::Event>::KIND, &value)
+            #private::event_json_result(<#ident as #private::Event>::NAME, &value)
         }
         #private::__inventory::submit! {
             #private::EventCodecReg {
-                identity: <#name as #private::Event>::IDENTITY,
+                name: <#ident as #private::Event>::NAME,
                 explicit: #explicit,
                 source: #source,
-                kind: <#name as #private::Event>::KIND,
-                version: <#name as #private::Event>::VERSION,
-                codec: #private::__event_codec(<#name as #private::Event>::IDENTITY),
+                codec: #private::__event_codec(<#ident as #private::Event>::NAME),
                 json: #json_fn,
             }
         }
         #private::__inventory::submit! {
             #private::__WireShape {
                 surface: #private::__WireSurface::Event,
-                identity: <#name as #private::Event>::IDENTITY,
-                version: <#name as #private::Event>::VERSION,
-                shape: #name::__KXED_EVENT_SHAPE,
+                identity: <#ident as #private::Event>::NAME,
+                version: 1,
+                shape: #ident::__KXED_EVENT_SHAPE,
             }
         }
     };
@@ -92,17 +73,13 @@ pub(crate) fn expand_event(attr: TokenStream, item: TokenStream) -> TokenStream 
 fn parse_args(attr: TokenStream) -> syn::Result<EventArgs> {
     let mut args = EventArgs::default();
     let parser = syn::meta::parser(|meta| {
-        if meta.path.is_ident("version") {
-            let value = parse_version("event", &meta)?;
-            set_once("event", &mut args.version, value, &meta)
-        } else if meta.path.is_ident("name") {
-            let value = parse_wire_name("event", "name", &meta)?;
+        if meta.path.is_ident("name") {
+            let value = parse_name("event", &meta)?;
             set_once("event", &mut args.name, value, &meta)
-        } else if meta.path.is_ident("identity") {
-            let value = parse_identity("event", &meta)?;
-            set_once("event", &mut args.identity, value, &meta)
+        } else if is_removed_argument(&meta) {
+            Err(removed_argument("event", &meta))
         } else {
-            Err(meta.error("unsupported #[event] argument; expected name, identity or version"))
+            Err(meta.error("unsupported #[event] argument; expected name = \"..\""))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
