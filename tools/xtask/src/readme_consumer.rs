@@ -7,7 +7,8 @@ use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Parser, Tag, TagEnd};
 use std::path::Path;
 use std::process::Command;
 
-pub const USAGE: &str = "readme-consumer --rev <commit> --out <dir> [--patch-guard]";
+pub const USAGE: &str =
+    "readme-consumer --rev <commit> --out <dir> [--patch-guard] [--edition <year>]";
 const SECTION: &str = "快速开始";
 const PATCH_SECTION: &str = "依赖补丁";
 const REPOSITORY: &str = "git = \"https://github.com/StringKe/kxed.git\"";
@@ -28,23 +29,58 @@ pub(crate) const NETWORK_SQL_FEATURES: &[&str] = &[
 /// `--patch-guard` 选这一项作代表：它只开 Task 的 PostgreSQL 存储，编译量最小。
 const GUARD_FEATURE: &str = "task-postgres";
 
-pub fn run(args: Vec<String>) -> Result<()> {
-    let (rev, out, patch_guard) = match &args[..] {
-        [rev_flag, rev, out_flag, out] if rev_flag == "--rev" && out_flag == "--out" => {
-            (rev, out, false)
+struct Options {
+    rev: String,
+    out: String,
+    patch_guard: bool,
+    edition: Option<String>,
+}
+
+fn parse(args: &[String]) -> Result<Options> {
+    let (mut rev, mut out, mut patch_guard, mut edition) = (None, None, false, None);
+    let mut args = args.iter();
+    while let Some(flag) = args.next() {
+        let mut value = || {
+            args.next()
+                .cloned()
+                .with_context(|| format!("usage: cargo xtask {USAGE}"))
+        };
+        match flag.as_str() {
+            "--rev" => rev = Some(value()?),
+            "--out" => out = Some(value()?),
+            "--edition" => edition = Some(value()?),
+            "--patch-guard" => patch_guard = true,
+            _ => bail!("usage: cargo xtask {USAGE}"),
         }
-        [rev_flag, rev, out_flag, out, flag]
-            if rev_flag == "--rev" && out_flag == "--out" && flag == "--patch-guard" =>
-        {
-            (rev, out, true)
-        }
+    }
+    match (rev, out) {
+        (Some(rev), Some(out)) => Ok(Options {
+            rev,
+            out,
+            patch_guard,
+            edition,
+        }),
         _ => bail!("usage: cargo xtask {USAGE}"),
-    };
+    }
+}
+
+pub fn run(args: Vec<String>) -> Result<()> {
+    let Options {
+        rev,
+        out,
+        patch_guard,
+        edition,
+    } = parse(&args)?;
     let readme = std::fs::read_to_string(support::workspace_root().join("README.md"))
         .context("reading README.md")?;
     let (manifest, main) = quick_start(&readme)?;
     ensure!(!manifest.contains(PATCH_TABLE), "the README {SECTION} Cargo.toml must not carry {PATCH_TABLE}; the default features need no patch");
-    let out = Path::new(out);
+    let manifest = match &edition {
+        Some(year) => with_edition(&manifest, year)?,
+        None => manifest,
+    };
+    let rev = rev.as_str();
+    let out = Path::new(&out);
     std::fs::create_dir_all(out.join("src"))?;
     std::fs::write(out.join("src/main.rs"), main)?;
     if !patch_guard {
@@ -127,6 +163,26 @@ pub(crate) fn with_feature(manifest: &str, feature: &str) -> Result<String> {
     Ok(lines.join("\n") + "\n")
 }
 
+/// README 固定 edition 2021；换成别的 edition 时要求恰好一行 `edition = ".."`，避免静默测了未改动的工程。
+pub(crate) fn with_edition(manifest: &str, year: &str) -> Result<String> {
+    let mut replaced = 0;
+    let lines: Vec<String> = manifest
+        .lines()
+        .map(|line| match line.trim_start().strip_prefix("edition =") {
+            Some(_) => {
+                replaced += 1;
+                format!("edition = \"{year}\"")
+            }
+            None => line.to_owned(),
+        })
+        .collect();
+    ensure!(
+        replaced == 1,
+        "the README {SECTION} Cargo.toml must hold exactly one `edition = ..` line, found {replaced}"
+    );
+    Ok(lines.join("\n") + "\n")
+}
+
 /// 该节第一个 `toml` 代码块是应用的 `Cargo.toml`，第一个 `rust` 代码块是 `src/main.rs`。
 pub(crate) fn quick_start(readme: &str) -> Result<(String, String)> {
     let blocks = section_blocks(readme, SECTION);
@@ -199,7 +255,9 @@ pub(crate) fn pin(manifest: &str, rev: &str) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{patch_fence, pin, quick_start, with_feature, NETWORK_SQL_FEATURES};
+    use super::{
+        parse, patch_fence, pin, quick_start, with_edition, with_feature, NETWORK_SQL_FEATURES,
+    };
 
     const README: &str = "# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n```rust\nfn main() {}\n```\n\n```bash\ncargo run\n```\n\n## 依赖补丁\n\n```toml\n[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n## 文档\n\n```toml\nignored = true\n```\n";
 
@@ -231,6 +289,29 @@ mod tests {
         let pinned = pin(&format!("{}\n{fence}", guarded.trim_end()), "abc123").unwrap();
         assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 2, "{pinned}");
         assert!(patch_fence("## 依赖补丁\n\n```toml\na = 1\n```\n").is_err());
+    }
+
+    #[test]
+    fn the_edition_option_rewrites_the_single_edition_line_and_rejects_other_shapes() {
+        let manifest = "[package]\nname = \"demo\"\nedition = \"2021\"\n\n[dependencies]\n";
+        let rewritten = with_edition(manifest, "2024").unwrap();
+        assert!(rewritten.contains("edition = \"2024\"\n"), "{rewritten}");
+        assert!(!rewritten.contains("2021"), "{rewritten}");
+        assert!(with_edition("[package]\nname = \"demo\"\n", "2024").is_err());
+        let args = |list: &[&str]| list.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        let options = parse(&args(&["--rev", "abc", "--out", "o", "--edition", "2024"])).unwrap();
+        assert_eq!(
+            (options.rev.as_str(), options.edition.as_deref()),
+            ("abc", Some("2024"))
+        );
+        assert!(!options.patch_guard);
+        assert!(
+            parse(&args(&["--rev", "abc", "--patch-guard", "--out", "o"]))
+                .unwrap()
+                .patch_guard
+        );
+        assert!(parse(&args(&["--rev", "abc"])).is_err());
+        assert!(parse(&args(&["--rev", "abc", "--out", "o", "--unknown"])).is_err());
     }
 
     #[test]
