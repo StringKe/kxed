@@ -115,8 +115,14 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         "::",
         ::core::stringify!(#fname)
     ));
+    // durable 缺省持久身份与 `#[task]` 同口径，搬 module 不变，旧版本按声明处路径写下的记录经 `source` 接回；其余订阅的名字只进日志，保留声明处路径。
     let handler = match &args.identity {
         Some(identity) => quote!(#identity),
+        None if kind == Delivery::Durable => quote!(::core::concat!(
+            ::core::env!("CARGO_CRATE_NAME"),
+            "::",
+            ::core::stringify!(#fname)
+        )),
         None => source.clone(),
     };
     let durable_name = (kind == Delivery::Durable).then(|| {
@@ -204,14 +210,14 @@ fn parse_on_args(attr: TokenStream) -> syn::Result<OnArgs> {
                     let literal = valued(input, &argument)?.parse::<LitStr>()?;
                     validate_wire_name("on", "identity", &literal)?;
                     if args.identity.replace(literal).is_some() {
-                        return Err(duplicate(&argument));
+                        return Err(duplicate(&argument, "identity = .."));
                     }
                     named = named.or(Some(argument.span()));
                 }
                 "aliases" => {
                     let array = valued(input, &argument)?.parse::<ExprArray>()?;
                     if std::mem::replace(&mut aliased, true) {
-                        return Err(duplicate(&argument));
+                        return Err(duplicate(&argument, "aliases = [..]"));
                     }
                     args.aliases = aliases(&array)?;
                     named = named.or(Some(argument.span()));
@@ -229,12 +235,12 @@ fn parse_on_args(attr: TokenStream) -> syn::Result<OnArgs> {
                         ));
                     }
                     if args.delivery == requested {
-                        return Err(duplicate(&argument));
+                        return Err(duplicate(&argument, &argument.to_string()));
                     }
                     if args.delivery != Delivery::EachProcess {
                         return Err(syn::Error::new(
                             argument.span(),
-                            "`once` and `durable` are mutually exclusive",
+                            "#[on] `once` and `durable` are mutually exclusive; keep `once` for delivery in the emitting process only, or `durable` for at-least-once delivery through emit_durable",
                         ));
                     }
                     args.delivery = requested;
@@ -264,10 +270,10 @@ fn valued<'a>(input: ParseStream<'a>, argument: &syn::Ident) -> syn::Result<Pars
     Ok(input)
 }
 
-fn duplicate(argument: &syn::Ident) -> syn::Error {
+fn duplicate(argument: &syn::Ident, keep: &str) -> syn::Error {
     syn::Error::new(
         argument.span(),
-        format!("duplicate #[on] argument `{argument}`"),
+        format!("duplicate #[on] argument `{argument}`; keep a single `{keep}`"),
     )
 }
 

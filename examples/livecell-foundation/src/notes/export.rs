@@ -12,7 +12,7 @@ pub(crate) struct ExportNotes;
 
 impl NormalTask for ExportNotes {
     async fn run(self, ctx: &TaskCtx) -> Result<u64, AppErr> {
-        let notes = ctx.app().require_state::<Notes>()?;
+        let notes = ctx.require_state::<Notes>()?;
         Ok(notes.record_export())
     }
 }

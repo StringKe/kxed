@@ -1,10 +1,29 @@
 use kxed::prelude::*;
 use kxed::{TaskPriority, TaskSpec};
 
-#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, dead_letter, priority = "high", queue = "reports", retry = "at_least_once")]
+#[task(mode = "normal", output = (), error = ChargeError, max_input = 64, max_result = 64, dead_letter, priority = "high", queue = "reports", retry = "at_least_once")]
 struct Urgent;
 
 impl NormalTask for Urgent {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), ChargeError> {
+        Ok(())
+    }
+}
+
+#[task(mode = "normal", output = (), error = ChargeError, max_input = 64, max_result = 64)]
+struct Plain;
+
+impl NormalTask for Plain {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), ChargeError> {
+        Ok(())
+    }
+}
+
+/// 声明 `retry = "none"` 不读失败分类，错误类型不必实现 `CallFailure`。
+#[task(mode = "normal", output = (), error = String, max_input = 64, max_result = 64, retry = "none")]
+struct Once;
+
+impl NormalTask for Once {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), String> {
         Ok(())
     }
@@ -146,6 +165,7 @@ fn strategy_arguments_set_declaration_constants() {
     use kxed::RetryPolicy;
     assert_eq!(<Urgent as TaskSpec>::RETRY, RetryPolicy::at_least_once());
     assert_eq!(<Ordinary as TaskSpec>::RETRY, RetryPolicy::none());
+    assert_eq!(<Once as TaskSpec>::RETRY, RetryPolicy::none());
     const { assert!(<Urgent as TaskSpec>::DEAD_LETTER) };
     assert_eq!(<Urgent as TaskSpec>::PRIORITY, TaskPriority::High);
     const { assert!(!<Ordinary as TaskSpec>::DEAD_LETTER) };
@@ -155,5 +175,6 @@ fn strategy_arguments_set_declaration_constants() {
         <Ordinary as TaskSpec>::QUEUE,
         kxed::limits::DEFAULT_TASK_QUEUE
     );
-    assert_eq!(Urgent::__KXED_TASK_SHAPE, Ordinary::__KXED_TASK_SHAPE);
+    assert_eq!(Urgent::__KXED_TASK_SHAPE, Plain::__KXED_TASK_SHAPE);
+    assert_eq!(Once::__KXED_TASK_SHAPE, Ordinary::__KXED_TASK_SHAPE);
 }

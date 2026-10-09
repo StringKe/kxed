@@ -1,5 +1,6 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+mod app_access;
 mod app_ext;
 mod capacity;
 mod codec;

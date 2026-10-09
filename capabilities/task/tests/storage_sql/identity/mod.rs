@@ -9,6 +9,7 @@ use kxed_task::{
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
@@ -66,7 +67,7 @@ impl NormalTask for Renamed {
 
 /// 旧声明的进程只接纳不领取就退出，记录留在存储里等换了声明的进程。
 async fn leave_old_records(store: &Arc<dyn TaskStore>, seeds: &[u64]) -> Vec<TaskId> {
-    let unclaimed: Arc<dyn TaskStore> = Arc::new(Unclaimed(store.clone()));
+    let unclaimed: Arc<dyn TaskStore> = Arc::new(Unclaimed(store.clone(), Duration::ZERO));
     let before = TaskService::with_storage(settings(), AppState::default(), unclaimed)
         .await
         .unwrap();
@@ -134,6 +135,28 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
         "{backlog:?}"
     );
     harness.shutdown().await.unwrap();
+}
+
+/// 超过 Redis 一页（512 条）的积压在扫描慢于 `control_deadline` 时仍能读完：普查不受为续租设的单次控制期限约束。
+pub async fn a_backlog_beyond_one_page_outlasts_the_control_deadline(store: Arc<dyn TaskStore>) {
+    let seeds: Vec<u64> = (0..600).collect();
+    leave_old_records(&store, &seeds).await;
+    let settings = settings();
+    let slow: Arc<dyn TaskStore> = Arc::new(Unclaimed(store, settings.control_deadline() * 2));
+    let service = TaskService::with_storage(settings, AppState::default(), slow)
+        .await
+        .unwrap();
+    let backlog = service.backlog().await.unwrap();
+    let old = backlog
+        .iter()
+        .find(|entry| entry.identity == OLD_IDENTITY)
+        .unwrap_or_else(|| panic!("{backlog:?}"));
+    assert_eq!(
+        (old.unfinished, old.scheduled + old.queued),
+        (600, 600),
+        "{old:?}"
+    );
+    service.shutdown().await.unwrap();
 }
 
 /// 只收本 crate 的 warn；`set_default` 装在 current-thread runtime 上，plugin start 在同一线程。

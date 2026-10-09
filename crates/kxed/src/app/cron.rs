@@ -5,7 +5,7 @@ use std::sync::Arc;
 impl App {
     /// 全部 plugin ready 之后、`start` 返回之前以 Task identity 为名声明一个 Cron 计划；排程失败时启动回滚并返回错误。
     /// 计划按名字对账：重复声明不会多触发，改表达式、payload 或 options 时替换旧计划，删掉这一行后下次启动取消它。
-    /// 同一 Task 类型要排多个计划时用 [`App::cron_named`]。
+    /// 同一 Task 类型要排多个计划时用 [`App::cron_named`]。停机期间积压的 occurrence 缺省逐个补跑，高频计划写 `schedule.with_misfire(CronMisfire::Latest)` 合并成一次。
     pub fn cron<T: TaskSpec>(self, task: T, schedule: CronSchedule, options: TaskOptions) -> Self {
         self.cron_named(T::IDENTITY, task, schedule, options)
     }

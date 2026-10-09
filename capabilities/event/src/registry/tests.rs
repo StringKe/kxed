@@ -156,6 +156,44 @@ fn an_alias_may_lead_to_one_durable_subscriber_only() {
 }
 
 #[test]
+fn two_durable_subscribers_with_one_default_name_report_both_paths() {
+    let audit = EventOn {
+        handler: "app::audit",
+        ..handler("app::Paid", 1, OnDelivery::Durable)
+    };
+    let name = |source| DurableOnName {
+        handler: "app::audit",
+        source,
+        explicit: false,
+        aliases: &[],
+    };
+    let (billing, orders) = (name("app::billing::audit"), name("app::orders::audit"));
+    let error = message(durable::validate_names(
+        [&audit].into_iter(),
+        [&billing, &orders].into_iter(),
+    ));
+    assert!(
+        error.contains("app::billing::audit and app::orders::audit"),
+        "{error}"
+    );
+    assert!(error.contains("identity = "), "{error}");
+
+    let explicit = |source| DurableOnName {
+        explicit: true,
+        ..name(source)
+    };
+    let (billing, orders) = (
+        explicit("app::billing::audit"),
+        explicit("app::orders::audit"),
+    );
+    let error = message(durable::validate_names(
+        [&audit].into_iter(),
+        [&billing, &orders].into_iter(),
+    ));
+    assert!(error.contains("same identity, so change one"), "{error}");
+}
+
+#[test]
 fn validation_rejects_an_empty_kind() {
     let empty = codec("crate::Empty", "", 1);
     let error = message(validate_inventory([&empty].into_iter(), std::iter::empty()));

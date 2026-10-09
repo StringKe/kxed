@@ -30,7 +30,7 @@ static NAMES: LazyLock<HashMap<&'static str, &'static DurableOnName>> = LazyLock
         .collect()
 });
 
-/// 旧名到现名：`aliases` 优先，其次是声明处路径，后者让加上 `identity` 之前写下的记录仍能找回。
+/// 旧名到现名：`aliases` 优先，其次是声明处路径，后者让加上 `identity` 之前、以及缺省身份还是 `module_path::fn` 时写下的记录仍能找回。
 static RENAMED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
     let mut index: HashMap<&'static str, &'static str> = inventory::iter::<DurableOnName>
         .into_iter()
@@ -96,7 +96,19 @@ pub(super) fn validate_names<'a>(
     let mut owners: HashMap<&str, &str> = durable(handlers)
         .map(|handler| (handler.handler, handler.handler))
         .collect();
+    let mut sources: HashMap<&str, &DurableOnName> = HashMap::new();
     for name in names {
+        if let Some(first) = sources.insert(name.handler, name) {
+            let fix = if first.explicit || name.explicit {
+                "both declarations use the same identity, so change one of them"
+            } else {
+                "durable deliveries find their handler by name, so give one of them #[on(.., durable, identity = \"..\")]"
+            };
+            return Err(PluginError::message(format!(
+                "durable event handler {} is declared twice: {} and {}; {fix}",
+                name.handler, first.source, name.source
+            )));
+        }
         if !owners.contains_key(name.handler) {
             return Err(PluginError::message(format!(
                 "durable event name registration {} has no #[on(.., durable)] subscriber",

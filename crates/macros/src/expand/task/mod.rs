@@ -4,7 +4,8 @@ use crate::support::wire::{declaration_source, default_identity};
 use crate::support::{add_serde_derives, task_path};
 use args::{apply_defaults, parse_arguments, validate_arguments, Arguments, Mode};
 use proc_macro::TokenStream;
-use quote::quote;
+use quote::{quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::{parse_macro_input, ItemStruct};
 
 mod args;
@@ -101,6 +102,9 @@ fn render(
         let constructor = syn::Ident::new(retry.constructor(), proc_macro2::Span::call_site());
         quote!(const RETRY: #task::RetryPolicy = #task::RetryPolicy::#constructor();)
     });
+    let classified = matches!(arguments.retry, Some(args::Retry::AtLeastOnce))
+        .then(|| classified_error(task, &error))
+        .unwrap_or_default();
     let call_failure = call_failure_probe(task, &error);
     let declared_mode = arguments.mode.expect("validated mode");
     let (mode, output, register) = match declared_mode {
@@ -167,6 +171,7 @@ fn render(
         }
 
         #child_assertion
+        #classified
 
         #private::__inventory::submit! {
             #task::TaskDeclaration {
@@ -189,6 +194,19 @@ fn render(
                 shape: #name::__KXED_TASK_SHAPE,
             }
         }
+    }
+}
+
+/// 声明级 `retry` 与 durable 订阅同一要求：错误类型没有失败分类时，确定性错误也会被重试，所以在编译期拒绝。
+fn classified_error(
+    task: &proc_macro2::TokenStream,
+    error: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    quote_spanned! {error.span()=>
+        const _: fn() = || {
+            fn __kxed_retry_requires_call_failure<E: #task::CallFailure>() {}
+            __kxed_retry_requires_call_failure::<#error>();
+        };
     }
 }
 

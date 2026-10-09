@@ -75,12 +75,28 @@ pub(super) async fn deliver(
     key: Option<kxed_task::IdempotencyKey>,
 ) -> Result<(), DurableDeliveryError> {
     let Some(handler) = durable_handler(&record.handler) else {
-        warn_missing(&record.handler);
+        if throttled() {
+            tracing::warn!(
+                handler = %record.handler,
+                "durable event delivery names a subscriber this binary does not declare; it retries with backoff and then moves to the dead letters. If the subscriber was renamed or moved, add aliases = [\"{}\"] to its #[on(.., durable, identity = \"..\")] and requeue the dead letters with TaskService::requeue_dead",
+                record.handler
+            );
+        }
         return Err(DurableDeliveryError::HandlerMissing {
             handler: record.handler,
         });
     };
     if handler.identity != record.identity || handler.version != record.version {
+        if throttled() {
+            tracing::warn!(
+                handler = %record.handler,
+                delivered_event = %record.identity,
+                delivered_version = record.version,
+                expected_event = handler.identity,
+                expected_version = handler.version,
+                "durable event delivery carries an event identity or version this subscriber does not accept; it retries with backoff so a process of the other release can take it, and then moves to the dead letters"
+            );
+        }
         return Err(DurableDeliveryError::VersionMismatch {
             handler: record.handler,
             delivered: record.version,
@@ -106,24 +122,17 @@ pub(super) fn delivery_options(idempotency_key: String) -> Result<TaskOptions, T
         .with_idempotency_key(kxed_task::IdempotencyKey::new(idempotency_key)?))
 }
 
-/// 一次改名会让大量在途记录同时找不到订阅者，全进程每 10 秒只写一条。
-fn warn_missing(handler: &str) {
+/// 一次改名或升级会让大量在途记录同时找不到订阅者，全进程每 10 秒只写一条。
+fn throttled() -> bool {
     static LAST: AtomicU64 = AtomicU64::new(0);
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_secs());
     let last = LAST.load(Ordering::Relaxed);
-    if now < last.saturating_add(10)
-        || LAST
+    now >= last.saturating_add(10)
+        && LAST
             .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
-            .is_err()
-    {
-        return;
-    }
-    tracing::warn!(
-        handler,
-        "durable event delivery names a subscriber this binary does not declare; it retries with backoff and then moves to the dead letters. If the subscriber was renamed or moved, add aliases = [\"{handler}\"] to its #[on(.., durable, identity = \"..\")] and requeue the dead letters with TaskService::requeue_dead"
-    );
+            .is_ok()
 }
 
 /// 死信需要持久存储：没有存储的显式内存模式跳过注册，`emit_durable` 在那里直接返回 `DurableStorageRequired`。

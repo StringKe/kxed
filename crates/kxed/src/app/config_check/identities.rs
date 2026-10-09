@@ -204,7 +204,7 @@ mod tests {
         Ok(())
     }
 
-    /// 改名或搬 module 前后对比这一段，durable 订阅者的持久身份变化就能在上线前看到。
+    /// 改名前后对比这一段，durable 订阅者的持久身份变化就能在上线前看到。
     #[test]
     fn durable_subscribers_are_listed_with_their_persistent_name() {
         let rows: Vec<String> = super::declared_identities()
@@ -218,7 +218,11 @@ mod tests {
             ),
             "{rows:?}"
         );
-        let derived = concat!("durable ", module_path!(), "::listed_audit v1 derived");
+        let derived = concat!(
+            "durable ",
+            env!("CARGO_CRATE_NAME"),
+            "::listed_audit v1 derived"
+        );
         assert!(rows.contains(&derived.to_owned()), "{rows:?}");
         let _ = ListedPaid { n: 0 }.n;
     }

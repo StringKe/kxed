@@ -68,7 +68,7 @@ pub type OnCall = for<'a> fn(Bytes, &'a AppCtx) -> OnFut<'a>;
 
 /// `#[on(E)]` 在每个进程各执行一次；`#[on(E, once)]` 只在 emit 所在进程执行一次，
 /// 远端帧不投递给它，因此副作用次数与进程数无关。`#[on(E, durable)]` 经持久 Task 执行，
-/// 由持久身份（`identity = ".."` 或缺省的 `module_path!()::fn`）识别。只有 `EachProcess` 会按进程数放大，Task 接纳闸门只对它生效。
+/// 由持久身份（`identity = ".."` 或缺省的 `<crate 名>::fn`）识别。只有 `EachProcess` 会按进程数放大，Task 接纳闸门只对它生效。
 #[doc(hidden)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OnDelivery {
@@ -81,7 +81,7 @@ pub enum OnDelivery {
 pub struct EventOn {
     pub identity: &'static str,
     pub version: u32,
-    /// durable 订阅的持久身份：`identity = ".."` 显式写出的名字，缺省是声明处的 `module_path!()::fn`。
+    /// durable 订阅的持久身份：`identity = ".."` 显式写出的名字，缺省是 `<crate 名>::fn`。
     pub handler: &'static str,
     pub delivery: OnDelivery,
     pub call: OnCall,
@@ -101,13 +101,14 @@ pub struct DurableOnName {
 inventory::collect!(DurableOnName);
 
 pub(crate) fn validate_events() -> PluginResult {
-    validate_inventory(
-        inventory::iter::<EventCodecReg>.into_iter(),
-        inventory::iter::<EventOn>.into_iter(),
-    )?;
+    // 先查命名登记：同 crate 两个同名函数撞名时，报错要写出两处声明路径。
     durable::validate_names(
         inventory::iter::<EventOn>.into_iter(),
         inventory::iter::<DurableOnName>.into_iter(),
+    )?;
+    validate_inventory(
+        inventory::iter::<EventCodecReg>.into_iter(),
+        inventory::iter::<EventOn>.into_iter(),
     )?;
     LazyLock::force(&EVENT_CODEC_REGISTRY);
     Ok(())

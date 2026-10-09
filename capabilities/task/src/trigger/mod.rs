@@ -72,6 +72,7 @@ pub struct CronSchedule {
 
 impl CronSchedule {
     /// 6 与 7 字段的星期只收 `SUN`-`SAT` 名称：数字在 crontab 里 1 是周一，在 6/7 字段 cron 里 1 是周日。
+    /// 缺省 [`CronMisfire::CatchUp`] 在停机恢复后逐个补跑全部积压，高频计划用 `with_misfire(CronMisfire::Latest)` 合并成一次。
     pub fn parse(expression: impl Into<Arc<str>>) -> Result<Self, TriggerError> {
         Self::parse_with(expression.into(), Weekdays::Named)
     }

@@ -63,8 +63,8 @@ pub struct TaskSettings {
     pub storage_lease_duration: Duration,
     /// 空闲时的领取间隔；`None` 取 100ms 与 `storage_lease_duration / 3` 的较小者，读取用 [`Self::storage_poll_interval`]。
     pub storage_poll_interval: Option<Duration>,
-    /// start 时存储健康检查的预算。SQL 检查读完 namespace 的全部记录，耗时随行数增长，
-    /// 不能套用单次控制操作的 `control_deadline`。
+    /// 整表扫描的预算：start 时的存储健康检查与 identity 普查、`TaskService::backlog()`。
+    /// 耗时随行数增长，不能套用单次控制操作的 `control_deadline`。
     pub storage_startup_deadline: Duration,
     /// 声明了 `queue` 的 Normal Task 按队列限制并发并各占一条领取 lane；没有声明的属于 `default`。
     pub queues: Vec<QueueSettings>,

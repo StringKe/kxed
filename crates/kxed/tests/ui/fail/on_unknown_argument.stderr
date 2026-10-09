@@ -4,7 +4,7 @@ error: unsupported #[on] argument; expected `once`, `durable`, `identity = ".."`
 6 | #[on(Notice, twice)]
   |              ^^^^^
 
-error: duplicate #[on] argument `once`
+error: duplicate #[on] argument `once`; keep a single `once`
  --> tests/ui/fail/on_unknown_argument.rs:9:20
   |
 9 | #[on(Notice, once, once)]

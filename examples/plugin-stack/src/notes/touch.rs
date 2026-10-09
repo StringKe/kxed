@@ -12,7 +12,7 @@ pub(crate) struct TouchNote {
 
 impl NormalTask for TouchNote {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let db = ctx.app().require_state::<DatabaseConnection>()?;
+        let db = ctx.require_state::<DatabaseConnection>()?;
         let note: entity::Model = super::visible(&db, self.id).await?;
         note.into_active_model().update(&*db).await.db()?;
         Ok(())

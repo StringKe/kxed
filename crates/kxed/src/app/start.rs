@@ -289,7 +289,12 @@ async fn schedule_crons(
     {
         Ok(retired) if !retired.is_empty() => {
             let ids: Vec<String> = retired.iter().map(ToString::to_string).collect();
-            tracing::info!(schedules = %ids.join(","), "cancelled Cron schedules no longer declared by App::cron");
+            // 同代次以最后启动的进程为准：滚动发布里旧版本进程重启也会走到这里，所以取消要醒目。
+            tracing::warn!(
+                schedules = %ids.join(","),
+                generation,
+                "cancelled Cron schedules no longer declared by App::cron at this generation; if a newer release declares them, raise tasks.cron.generation on every release so older processes cannot retire its plans"
+            );
         }
         Ok(_) => {}
         Err(error) => {

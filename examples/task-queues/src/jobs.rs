@@ -28,7 +28,7 @@ pub(crate) struct ChargeCard {
 
 impl NormalTask for ChargeCard {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let gateway = ctx.app().require_state::<Gateway>()?;
+        let gateway = ctx.require_state::<Gateway>()?;
         if !gateway.online.load(Ordering::Acquire) {
             return Err(AppErr::new(
                 StatusCode::BAD_GATEWAY,

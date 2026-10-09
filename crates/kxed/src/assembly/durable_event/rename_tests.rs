@@ -25,6 +25,51 @@ async fn on_renamed(event: Renamed) -> Result<(), AppErr> {
     Ok(())
 }
 
+#[on(Renamed, durable)]
+async fn on_defaulted(event: Renamed) -> Result<(), AppErr> {
+    HANDLED.fetch_add(event.n, Ordering::SeqCst);
+    Ok(())
+}
+
+/// 缺省持久身份与 `#[task]`、`#[event]` 一样是 `<crate 名>::fn`；旧版本按 `module_path::fn` 写下的记录经声明处路径接回。
+#[tokio::test]
+async fn a_default_name_is_the_crate_and_function_and_the_old_module_path_still_resolves() {
+    let current = concat!(env!("CARGO_CRATE_NAME"), "::on_defaulted");
+    let legacy = concat!(module_path!(), "::on_defaulted");
+    assert_ne!(current, legacy);
+    let named = kxed_event::durable_name(current).expect("durable name");
+    assert!(!named.explicit);
+    assert_eq!(named.source, legacy);
+    let app = AppCtx::new(kxed_core::plugin::AppState::default());
+    for name in [current, legacy] {
+        deliver(record(name, 0), app.clone(), None)
+            .await
+            .unwrap_or_else(|error| panic!("{name} reaches the subscriber: {error:?}"));
+    }
+}
+
+/// 版本不符与找不到订阅者同样退避重试，留给另一个版本的进程领取。
+#[tokio::test]
+async fn a_version_mismatch_is_retried() {
+    let app = AppCtx::new(kxed_core::plugin::AppState::default());
+    let stale = DurableEventDelivery {
+        version: Renamed::VERSION + 1,
+        ..record("billing.on_renamed", 0)
+    };
+    let error = deliver(stale, app, None)
+        .await
+        .expect_err("a newer event version is not accepted");
+    assert_eq!(
+        error,
+        DurableDeliveryError::VersionMismatch {
+            handler: "billing.on_renamed".to_owned(),
+            delivered: Renamed::VERSION + 1,
+            expected: Renamed::VERSION,
+        }
+    );
+    assert!(DurableEventDelivery::should_retry(&error));
+}
+
 fn record(handler: &str, n: u64) -> DurableEventDelivery {
     DurableEventDelivery {
         identity: Renamed::IDENTITY.to_owned(),

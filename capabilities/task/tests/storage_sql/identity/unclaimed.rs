@@ -13,7 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// 只接纳不领取的存储：旧声明的进程借它写下记录后退出，记录留给换了声明的进程。
-pub struct Unclaimed(pub Arc<dyn TaskStore>);
+/// 第二个字段让积压普查先等这么久，模拟大积压下的慢扫描。
+pub struct Unclaimed(pub Arc<dyn TaskStore>, pub Duration);
 
 macro_rules! forward {
     ($method:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
@@ -49,7 +50,12 @@ impl TaskStore for Unclaimed {
     forward!(hold_unexplained(lease: TaskLease) -> Option<u32>);
     forward!(clock() -> i64);
     forward!(identity_census() -> Vec<IdentityCount>);
-    forward!(status_census() -> Vec<StatusCount>);
+    fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>> {
+        Box::pin(async {
+            tokio::time::sleep(self.1).await;
+            self.0.status_census().await
+        })
+    }
 }
 
 impl CronStore for Unclaimed {

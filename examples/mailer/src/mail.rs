@@ -61,7 +61,7 @@ pub(crate) struct SendReceipt {
 
 impl NormalTask for SendReceipt {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let mailer = ctx.app().require_state::<Mailer>()?;
+        let mailer = ctx.require_state::<Mailer>()?;
         let message_id = format!("<receipt-{}-{}@example.com>", self.customer, self.order_id);
         send_receipt(&mailer, &message_id, self.order_id, &self.email).await
     }

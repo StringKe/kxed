@@ -240,6 +240,16 @@ impl ResidentCtx {
         &self.app
     }
 
+    /// 与 HTTP handler 同一写法；结论与 `ctx.app()` 上的同名方法相同。
+    pub fn state<S: Send + Sync + 'static>(&self) -> Option<Arc<S>> {
+        self.app.state::<S>()
+    }
+
+    /// 缺失时返回 500 并写出缺少的类型名，与 [`AppCtx::require_state`] 相同。
+    pub fn require_state<S: Send + Sync + 'static>(&self) -> Result<Arc<S>, kxed_core::AppErr> {
+        self.app.require_state::<S>()
+    }
+
     /// 是否已经请求停用。
     pub fn stopping(&self) -> bool {
         self.exit.stop.load(Ordering::Acquire)
