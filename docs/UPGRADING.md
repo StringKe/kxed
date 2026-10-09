@@ -11,19 +11,20 @@
 | 主题 | 小节 |
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
-| 配置、进程内实现与部署 | [config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback) |
+| 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection) |
-| 上下文、错误与改名 | [prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-may-have-executed](#app-err-may-have-executed)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
-| 宏与 Plugin API | [macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error) |
-| Event | [events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-default-identity](#durable-default-identity)、[durable-payload-limit](#durable-payload-limit) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[prelude](#prelude)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-may-have-executed](#app-err-may-have-executed)、[retry-class](#retry-class)、[plugin-error-failure-class](#plugin-error-failure-class)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames) |
+| 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[macro-private-paths](#macro-private-paths)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-storage-path](#task-storage-path)、[task-retry](#task-retry)、[retry-policy-builders](#retry-policy-builders)、[task-business-retry-class](#task-business-retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-input-errors](#task-input-errors)、[task-options-max-result](#task-options-max-result)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error) |
+| Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-durable-in](#emit-durable-in)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-default-identity](#durable-default-identity)、[durable-payload-limit](#durable-payload-limit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
-| Resident | [resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared) |
+| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids) |
 
 ## dependency-patches
 
@@ -2551,3 +2552,511 @@ rg -n 'emit_durable|PartiallyAdmitted|Submit\(' -g '*.rs'
 ```
 
 迁移：按 `Submit(TooLarge)` 判定载荷超限的代码改为匹配 `Encode(Reject::TooLarge)`；接近 60 KiB 的事件把大字段写进对象存储或数据库，事件只带引用。
+
+## facade-paths
+
+引入提交：`8e5ffff0`（2026-10-09）、`afec546e`（2026-10-09）
+
+facade 根路径只保留 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`（trait 与同名 derive）、宏 `main`、`dispatch`、`task`、`event`、`on`、`resident`、`handles` 与主题模块。其余名字各有一条规范路径，原来经三个 glob 平铺到根路径的写法全部删除。本节取代 [prelude](#prelude)、[task-storage-path](#task-storage-path) 与 [macro-private-paths](#macro-private-paths) 中的路径说明。宏与模块同名（如宏 `kxed::task` 与模块 `kxed::task`）分属宏和类型两个命名空间，互不冲突。
+
+| 旧路径 | 新路径 |
+|---|---|
+| `kxed::TaskService`、`kxed::TaskId`、`kxed::CronSchedule` 等 Task 与 Cron 名字 | `kxed::task::TaskService` 等；`kxed::task::storage` 不变 |
+| `kxed::ResidentService`、`kxed::ResidentRef` 等 Resident 名字 | `kxed::resident::ResidentService` 等 |
+| `kxed::Event`、`kxed::EventService`、`kxed::EmitDurableError` 等 | `kxed::event::Event` 等 |
+| `kxed::Running`、`kxed::PluginSet`、`kxed::Supervised`、`kxed::AddrFile` | `kxed::app::Running` 等 |
+| `kxed::ConfigLoader`、`ConfigRepository`、`ConfigSection`、`ConfigSources`、`ConfigError`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、`ConfigReport`、`DeclaredIdentity`、`IdentityKind` | `kxed::config::ConfigLoader` 等 |
+| `kxed::Router`、`kxed::StatusCode`、`kxed::RequestContext`、`kxed::HttpDrainSignal`、`kxed::sse`、`kxed::extract` | `kxed::http::Router`、`kxed::http::StatusCode`、`kxed::http::RequestContext`、`kxed::http::HttpDrainSignal`、`kxed::http::sse`、`kxed::http::extract` |
+| `kxed::AxumRouter` | `kxed::axum::Router` |
+| `kxed::Bytes`、`kxed::BytesMut` | `kxed::bytes::Bytes`、`kxed::bytes::BytesMut` |
+| `kxed::Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`、`kxed::codec` | `kxed::net::Ws` 等，`kxed::net::codec` |
+| `kxed::Identity`、`IdentityError`、`IdentitySet`、`IdentitySetError`、`Guard`、`GuardName`、`GuardNameError`、`Authenticated` | `kxed::identity::Identity` 等 |
+| `kxed::FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of` | `kxed::error::FailureClass` 等 |
+| `kxed::DispatchError` | `kxed::dispatch::DispatchError` |
+| `kxed::AppCtxPush`、`AppCtxPresence`、`PushError`、`BroadcastError`、`TopicMembers`、`TopicMembersError` | `kxed::presence::AppCtxPush` 等 |
+| `kxed::MAX_TOPIC_MEMBERS`、`kxed::MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`、`kxed::task::MAX_CRON_NAME_BYTES`、`MAX_CRON_OCCURRENCE_PAGE`、`MAX_CRON_SCHEDULE_PAGE` | `kxed::limits::MAX_TOPIC_MEMBERS` 等 |
+| `kxed::task::task`、`kxed::event::{event, on}`、`kxed::resident::{resident, handles}` | 根路径宏 `kxed::task`、`kxed::event`、`kxed::on`、`kxed::resident`、`kxed::handles`，或 prelude |
+| `kxed::config_section!` | `#[derive(ConfigSection)]`，见 [config-section-derive](#config-section-derive) |
+| `kxed::RuntimeConfig`、`kxed::config_check_requested`、`kxed::CONFIG_CHECK_VARIABLE` | 删除，见 [app-entry](#app-entry) |
+| `kxed::TaskOptions`、`kxed::RetryableFailure` | 删除，见 [task-submit](#task-submit) 与 [failure-classes](#failure-classes) |
+| `TaskPlugin`、`TaskSettings`、`QueueSettings`、`TaskSettingRule`、`TaskSettingsError`、`TaskServiceError`、`Tasks`、`TaskRegistrationError`、`TaskRegistryError`、`TaskFuture`、`EventPlugin`、`EventCapability`、`EncodedEvent`、`ResidentPlugin`、`ResidentCapability`、`ResidentRegistrationError`、`ResidentSettings`、`ResidentSettingBound`、`ResidentSettingRule`、`ResidentSettingsError`、`ResidentCallRetry` | 移出 facade；自定义 assembly 直接依赖 `kxed-task`、`kxed-event`、`kxed-resident` |
+| `TaskDeclaration`、`EventJsonError`、`ResidentMessage` | 只在 `kxed::__private`，宏展开使用，应用不直接引用 |
+| `kxed_resident::HandlesRegistered` | `kxed_resident::HandlesAttribute`（`#[doc(hidden)]`）；缺 `#[handles]` 时 rustc 的 help 行随之写成 `HandlesAttribute<消息> is not implemented` |
+
+prelude 移出 `Running`、`Router`、`Identity`、`Reject`、`PushError`、`BroadcastError`、`EmitDurableError`、`Event`、`ResidentCallError`、`ResidentRef`、`ResidentId`、`MapCtx`、`ReduceCtx`、`MapTask`、`MapReduceTask`、`ChildKey`、`ChildOutcomeOf`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`、`RuntimeConfig`、`TaskOptions` 与 `TaskOutcome`；`WsExt` 改为匿名引入，新增匿名引入 `AppCtxAccess`（见 [context-access](#context-access)）与 derive `ConfigSection`。`StatusCode`、`Bytes`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`DispatchError` 仍在 prelude。
+
+```rust
+// 改前
+use kxed::{TaskService, TaskId, Reject, AxumRouter, ConfigRepository, SecretString};
+use kxed::codec::LinesCodec;
+use kxed::sse::Event;
+
+// 改后
+use kxed::task::{TaskService, TaskId};
+use kxed::error::Reject;
+use kxed::config::{ConfigRepository, SecretString};
+use kxed::net::codec::LinesCodec;
+use kxed::http::sse::Event;
+fn routes() -> kxed::axum::Router { kxed::axum::Router::new() }
+```
+
+```bash
+rg -n -U --pcre2 'kxed::(?!App\b|AppCtx\b|AppErr\b|Result\b|CallFailure\b)[A-Z]|kxed::\{[^}]*\}' -g '*.rs'
+rg -n 'kxed::(sse|extract|codec|config_section|task::task|event::(event|on)|resident::(resident|handles))\b|HandlesRegistered' -g '*.rs'
+```
+
+迁移：按上表给每个名字加模块前缀；编译报 cannot find type 时按名字查这张表。只用 prelude 写 handler、Task、Resident 与 WebSocket 的代码不用改。
+
+## context-access
+
+引入提交：`cc558102`（2026-10-09）、`2ccdc131`（2026-10-09）、`02bf09fa`（2026-10-09）、`afec546e`（2026-10-09）
+
+所有带 `AppCtx` 的上下文改由同一个扩展 trait `kxed::app::AppCtxAccess`（kxed-core 的 `kxed_core::AppCtxAccess`）提供 `app()`、`state`、`require_state` 与 `config`，它对所有 `AsRef<AppCtx>` 类型统一实现，prelude 以 `as _` 引入。`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 与 `kxed::app::Running` 因此写法相同，`ctx.config::<C>()?` 在任何上下文上都能直接写。
+
+| 删除 | 改由 |
+|---|---|
+| `Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 的固有 `app()` | trait 的 `app()` |
+| `TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 的固有 `state`、`require_state` | trait 方法 |
+| `Running` 的固有 `app`、`state`、`config` | `Running` 实现 `AsRef<AppCtx>`，trait 提供这三个方法与 `require_state` |
+
+`AppCtx` 自己的 `state`、`require_state`、`config` 保留，只依赖 kxed-core 的 plugin 拿着 `AppCtx` 不用 import。gRPC service 取上下文改用新增的 `kxed::grpc::ctx(&request)?`，失败已是 `tonic::Status`。
+
+```bash
+rg -n '\.app\(\)\.(state|require_state|config)|AppCtx::from_extensions' -g '*.rs'
+```
+
+迁移：`ctx.app().config::<C>()?` 改写成 `ctx.config::<C>()?`；gRPC 里的 `AppCtx::from_extensions(request.extensions()).map_err(kxed::grpc::status)?` 改成 `kxed::grpc::ctx(&request)?`；只依赖 kxed-core、在 `Ws` 等上下文上调用这些方法的 plugin 加 `use kxed_core::AppCtxAccess as _;`。用 prelude 的应用不用改。
+
+## failure-classes
+
+引入提交：`cc558102`（2026-10-09）、`380afd75`（2026-10-09）、`2ccdc131`（2026-10-09）、`977d90d9`（2026-10-09）、`02bf09fa`（2026-10-09）、`fb846569`（2026-10-09）、`850f16f5`（2026-10-09）、`37f43dc6`（2026-10-09）、`afec546e`（2026-10-09）
+
+失败分类只剩一个入口 `CallFailure::class()`，每个重试消费方都按 `FailureClass::can_retry(idempotent)` 判定：`NotExecuted` 总是可重试，`Indeterminate` 只在幂等时重试，`Settled` 不重试。本节取代 [retry-class](#retry-class)、[normal-task-should-retry](#normal-task-should-retry)、[task-business-retry-class](#task-business-retry-class) 与 [plugin-error-failure-class](#plugin-error-failure-class) 的判定规则。
+
+| 删除 | 改用 |
+|---|---|
+| `CallFailure::retry_class`，含 derive 生成的实现与各错误类型的覆写 | `class()` |
+| `CallFailure::is_retryable`、`Reject::is_retryable` | `class() == FailureClass::NotExecuted` 或 `class().can_retry(false)` |
+| `AppErr::recorded_class` | `class()` |
+| `RetryableFailure`（含 `AT_LEAST_ONCE`）、`RetryPolicy::with_retryable_failures`、`TaskOptionsError::TooManyRetryableFailures`、`EmptyRetryableFailures` | `RetryPolicy::idempotent()` |
+| `NormalTask::should_retry` | 错误类型的 `class()`；没有实现 `CallFailure` 的错误按 `Indeterminate` 处理 |
+| `CallRetry::idempotent(bool)` | `CallRetry::idempotent()`，不带参数 |
+
+新增 `FailureClass::can_retry(idempotent)` 与 `FailureClass::of_status(status)`（503 为 `NotExecuted`，其余 5xx 为 `Indeterminate`，4xx 为 `Settled`）。`CallFailure::may_have_executed()` 的缺省实现改为 `class() == Indeterminate`，只有已执行的 `Settled` 业务错误需要覆写。
+
+`RetryPolicy` 只有两档：`none()`、`fixed(..)`、`exponential(..)` 只重试确定没执行的 attempt；在它们后面加 `.idempotent()` 再重试结果未知的 attempt（panic、单次超时、`Indeterminate` 的业务错误）。`RetryPolicy::at_least_once()` 等于 `exponential(10, 500ms).idempotent()`，与 `#[on(E, durable)]` 投递同一策略。
+
+分类结论有变化的错误：
+
+| 错误 | 原分类 | 现分类 |
+|---|---|---|
+| 没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误、`ConfigError`，503 除外） | `class()` 为 `Settled`，`retry_class()` 为 `Indeterminate` | `Indeterminate`；HTTP 状态不变 |
+| `TaskFailure::Panic` | `Settled` | `Indeterminate`；HTTP 仍是 500 `task_panicked` |
+| 未归类的库错误 500 `database_error` | `Settled` | `Indeterminate` |
+| gRPC 映射 `AppErr::internal` | `Internal` | `Unknown`（`Indeterminate` 都映射为 `Unknown`） |
+
+行为后果：确定性的 500 在 `CallRetry::idempotent()`、`at_least_once` Task 与 durable 订阅下会重试到次数用尽再结算。
+
+```bash
+rg -n 'retry_class|is_retryable|recorded_class|RetryableFailure|with_retryable_failures|should_retry|idempotent\((true|false)\)|RetryableFailures' -g '*.rs'
+```
+
+迁移：按上表替换；确定性失败不想被重试时，给错误枚举的变体标 `Settled` 或返回 4xx；按 gRPC `Internal` 统计的监控改看 `Unknown`。
+
+## payload-codec
+
+引入提交：`cc558102`（2026-10-09）、`380afd75`（2026-10-09）、`2ccdc131`（2026-10-09）、`977d90d9`（2026-10-09）、`02bf09fa`（2026-10-09）、`a95cb47d`（2026-10-09）、`afec546e`（2026-10-09）
+
+业务载荷由 postcard 改为 CBOR（ciborium）：Task 的输入与结果、Event payload、Resident 消息与回复、`#[dispatch]` 的参数与返回值。CBOR 保留字段名，兼容性只看 serde 规则，不再靠人工抬升版本号。框架信封与 Fabric 控制帧仍用 postcard。
+
+| 改动 | 新旧进程能否互通 |
+|---|---|
+| 加字段并写 `#[serde(default)]` | 能 |
+| 删字段 | 能，旧字段被忽略 |
+| 改字段类型、加枚举变体后发送新变体 | 解码失败，不会错位解码 |
+
+- `#[task]`、`#[event]`、`#[resident]`、`#[dispatch]` 删除 `version` 参数，写了编译失败并给出改法。
+- `Event` trait 只剩 `NAME`，删除 `IDENTITY`、`KIND`、`VERSION`；`Resident` 的 `NAMESPACE` 改名 `NAME` 并删除 `VERSION`；`TaskSpec::VERSION` 有缺省值 1，宏不再生成它。
+- Task 远端执行或领取记录时输入解码失败，handler 没有运行，按 `NotExecuted` 判定重试；结果编码失败结算为 `TaskFailure::Codec`。
+- Fabric `HELLO_VERSION` 由 10 升到 11，新旧版本进程在握手处互相拒绝，N>1 升级要整批替换。
+- 声明形状指纹只做诊断：两端形状不同时不再拒绝选路与远端执行，gauge `kxed_fabric_wire_shape_mismatch_peers` 保留。
+- 预检报告 `identity:` 段的行去掉 ` v<n>`，`kxed::config::DeclaredIdentity` 删除 `version` 字段。
+- CBOR 带字段名，同样的数据编码后更大，接近上限的载荷更早得到 413。
+
+删除的指标与快照字段：
+
+```text
+kxed_event_version_mismatch_total{identity}   -> 删除，Event 不再按版本丢帧
+kxed_fabric_wire_shape_mismatch_total         -> 删除，形状不同不再拒收
+EventMetricsSnapshot::version_mismatch_total  -> 删除
+```
+
+```bash
+rg -n 'version\s*=|const (VERSION|IDENTITY|KIND|NAMESPACE)\b|version_mismatch|DeclaredIdentity' -g '*.rs'
+rg -n 'kxed_event_version_mismatch_total|kxed_fabric_wire_shape_mismatch_total' -g '*.yaml' -g '*.yml' -g '*.json'
+```
+
+迁移：删掉声明里的 `version`；加字段时写 `#[serde(default)]`；告警与看板删掉两条已删除的指标；接近 60 KiB 的载荷把大字段放进对象存储或数据库。已有 Task 存储的处理见 [dev-storage-rebuild](#dev-storage-rebuild)。
+
+## declaration-names
+
+引入提交：`380afd75`（2026-10-09）、`2ccdc131`（2026-10-09）、`977d90d9`（2026-10-09）、`02bf09fa`（2026-10-09）、`afec546e`（2026-10-09）
+
+所有声明的跨进程名字统一用参数 `name`，缺省取类型名或函数名，不带 crate 与 module 前缀。本节取代 [durable-default-identity](#durable-default-identity) 的缺省身份规则。
+
+| 声明 | 旧参数 | 旧缺省 | 新参数与缺省 |
+|---|---|---|---|
+| `#[task]` | `identity` | `<crate 名>::Type` | `name`，缺省类型名 |
+| `#[event]` | `identity`，WebSocket 信封另用 `name` | `<crate 名>::Type` | `name`，同时是跨进程名字与 WebSocket 信封的 kind，缺省类型名 |
+| `#[dispatch]` | `identity` | `<crate 名>::fn` | `name`，缺省函数名 |
+| `#[resident]` | `namespace` | 类型名 | `name`，缺省不变 |
+| `#[handles]` | `message` | 消息类型名最后一段 | `name`，缺省不变 |
+| `#[on(E, durable)]` | `identity` | `<crate 名>::fn` | `name`，缺省函数名 |
+
+- 写旧参数名编译失败，错误写明改成 `name`。`#[task]` 与 `#[on(E, durable)]` 的 `aliases` 保留。
+- 64 位 key 由名字派生，名字变了 key 也变，Task、dispatch、Resident 与 durable 投递的 wire key 都随之变化。
+- 同一 binary 内名字重复时启动失败，错误写出两处声明的路径；不同 crate 的同名类型以前靠 crate 前缀区分，现在会撞名。
+- 预检报告 `identity:` 段与指标的 `identity` 标签值随名字变化，例如 `billing::ChargeCard` 变为 `ChargeCard`。
+- 框架内部声明带 `kxed.` 前缀，不与应用撞名。
+
+```bash
+rg -n '#\[(kxed::)?(task|event|dispatch|resident|handles|on)\([^)]*(identity|namespace|message)\s*=' -g '*.rs'
+rg -n 'identity=' -g '*.yaml' -g '*.yml' -g '*.json'
+```
+
+迁移：把 `identity`、`namespace`、`message` 改写成 `name`；撞名时给其中一个写 `name = ".."`；按 `identity` 标签值过滤的告警与看板换成新名字。
+
+## task-impl-block
+
+引入提交：`380afd75`（2026-10-09）、`2ccdc131`（2026-10-09）
+
+`#[task]` 由写在 struct 上改为写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 块上。mode 取自 trait 名，output 与 error 取自 `run`、`map`、`reduce` 返回的 `Result`，child 取自 `type Child`；`mode`、`output`、`error`、`child` 四个参数删除，写了编译失败。struct 自己写 `#[derive(Serialize, Deserialize)]`。`#[task(retry = "at_least_once")]` 的错误类型没有实现 `CallFailure` 时，编译错误里的守卫名是 `RetryNeedsCallFailure`。
+
+```rust
+// 改前
+#[task(output = u32)]
+pub(crate) struct WordCount { text: String }
+
+impl NormalTask for WordCount {
+    async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> { Ok(self.text.split_whitespace().count() as u32) }
+}
+
+// 改后
+#[derive(Serialize, Deserialize)]
+pub(crate) struct WordCount { text: String }
+
+#[task]
+impl NormalTask for WordCount {
+    async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> { Ok(self.text.split_whitespace().count() as u32) }
+}
+```
+
+```bash
+rg -n '#\[(kxed::)?task' -g '*.rs'
+```
+
+迁移：把 `#[task(..)]` 从 struct 移到 impl 块上，删掉 `mode`、`output`、`error`、`child`，给 struct 加 serde derive。
+
+## task-submit
+
+引入提交：`2ccdc131`（2026-10-09）、`3aab045e`（2026-10-09）、`afec546e`（2026-10-09）
+
+提交改为一个 builder：`ctx.submit(task)` 返回 `kxed::task::Submit`，链式设置后 `.await` 才接纳。`TaskOptions` 退出公开面，prelude 与 `kxed::task` 都不再导出；`TaskOptionsError` 保留，经 `TaskSubmitError::InvalidOptions` 返回。
+
+| 改前 | 改后 |
+|---|---|
+| `ctx.submit(task, TaskOptions::default()).await?` | `ctx.submit(task).await?` |
+| `ctx.submit_at(task, at, options)`、`ctx.submit_after(task, delay, options)` | `ctx.submit(task).at(at)`、`ctx.submit(task).after(delay)` |
+| `ctx.submit_in(&txn, task, trigger, options)` | `ctx.submit(task).within(&txn)` |
+| `TaskOptions::default().with_idempotency_key(IdempotencyKey::new(k)?)` | `.key(k)`，键的合法性在 `.await` 时判定，非法时为 400 `task_invalid_idempotency_key` |
+| `with_retry`、`with_timeout`、`with_deadline`、`with_priority`、`with_affinity`、`with_cancellation`、`with_max_result` | `.retry`、`.timeout`、`.deadline`、`.priority`、`.affinity`、`.cancellation`、`.max_result` |
+| `TaskService::submit(task, options)`、`submit_at`、`submit_after`、`submit_in` | `TaskService::submit(task)` 返回同一个 builder |
+
+Cron 登记同样去掉 options，计划放在 Task 前面，接受 `&str`、`String` 或 `CronSchedule`（`kxed::task::IntoCronSchedule`），解析错误在预检与 `start` 报出同一条：
+
+| 改前 | 改后 |
+|---|---|
+| `App::cron(task, CronSchedule::parse(s)?, options)` | `App::cron(s, task)` |
+| `App::cron_named(name, task, schedule, options)` | `App::cron_named(name, schedule, task)` |
+| `ctx.schedule_cron(task, schedule, options)`、`ctx.declare_cron(name, task, schedule, options)` | `ctx.schedule_cron(schedule, task)`、`ctx.declare_cron(name, schedule, task)` |
+| `TaskService::schedule_cron`、`declare_cron`、`declare_app_cron` 的 `(task, schedule, options)` 参数 | `(schedule, task)`，`declare_app_cron` 末尾仍是 `generation` |
+
+Cron occurrence 的优先级、重试与上限都取 `#[task]` 声明。
+
+```bash
+rg -n 'TaskOptions|submit_(at|after|in)\b|\.submit\([^)]*,|\.cron(_named)?\(|(schedule|declare)_cron\(' -g '*.rs'
+```
+
+迁移：按上表改写；要设策略的 Cron 把 `CronSchedule::parse(..)?.with_misfire(..)` 作为计划传入。
+
+## task-output
+
+引入提交：`2ccdc131`（2026-10-09）
+
+`TaskHandle::result()` 改名 `outcome()`，返回完整终态 `TaskResult<T>`。新增 `TaskHandle::output()`，返回 `Result<T::Output, TaskOutputError<T::Error>>`，handler 里一行取结果：`ctx.submit(task).await?.output().await?`。`TaskOutputError` 转成 `AppErr` 的规则：
+
+| `TaskOutputError` | 转成的 `AppErr` |
+|---|---|
+| `Business(e)`（含 Map、Reduce 阶段与重试用尽的最后一次错误） | `e.into()` |
+| `Cancelled` | 409 `task_cancelled` |
+| `DeadlineExceeded` | 504 `task_deadline_exceeded` |
+| `Lost` | 502 `task_lost` |
+| `Failed(TaskFailure)`、`Read(ResultReadError)` | 沿用两者已有的映射 |
+
+```bash
+rg -n '\.result\(\)|TaskOutcome::' -g '*.rs'
+```
+
+迁移：只要输出的地方把 `result()` 加 `match` 换成 `output().await?`；需要区分每种终态的地方把 `result()` 改名 `outcome()`。
+
+## config-section-derive
+
+引入提交：`cc558102`（2026-10-09）、`380afd75`（2026-10-09）、`afec546e`（2026-10-09）
+
+应用与 plugin 的配置段改用 `#[derive(Deserialize, ConfigSection)]`，手写 `impl ConfigSection` 加 `kxed::config_section!(..)` 登记的写法删除；`config_section!` 改为 `#[doc(hidden)]`，只给 derive 的展开使用。derive 同时由 kxed-core 再导出，只依赖 kxed-core 的 plugin 也能用。
+
+| 属性 | 写在 | 含义 |
+|---|---|---|
+| `#[config(namespace = "..")]` | struct | 缺省取类型名去掉 `Config` 后缀的 snake_case，`ChatConfig` 为 `chat` |
+| `#[config(check = path)]` | struct | `fn(&T) -> Result<(), String>`，错误经 `ConfigError::section` 报出 |
+| `#[config(owner = PluginType)]` | struct | 读取这一段的 plugin，可写多个 |
+| `#[config(cluster_consistent = ["key"])]` | struct | 集群内必须一致的键 |
+| `#[config(default = value)]` | 字段 | 缺省值，按字段类型编译期检查；没写的字段为必填 |
+
+字段名就是键名，`#[serde(rename_all)]` 编译失败，单个字段用 `#[serde(rename = "..")]`。新增 `ConfigError::section(namespace, message)`。
+
+认领与检查规则改为一条：编入 binary 的 section 都认领自己的 namespace。没有 owner 的应用 section 在预检与 `start` 里总是读取校验，缺必填项在启动前失败，错误写出点分键、`config/<namespace>.toml` 与 `KXED__` 环境变量名；原来没有配置值的 section 不检查，`run()` 之前没读过的 section 也不算认领。plugin section 只在 owner 已注册时读取。拼错的 namespace 仍按 `config.strict` 失败。
+
+```rust
+#[derive(Deserialize, ConfigSection)]
+#[config(check = check_chat)]
+pub(crate) struct ChatConfig {
+    #[config(default = 256)]
+    pub(crate) max_text_bytes: usize,
+}
+
+fn check_chat(config: &ChatConfig) -> Result<(), String> {
+    (1..=4096).contains(&config.max_text_bytes).then_some(()).ok_or_else(|| "max_text_bytes must be in 1..=4096".to_owned())
+}
+```
+
+```bash
+rg -n 'impl\s+(kxed::)?(config::)?ConfigSection\s+for|config_section!' -g '*.rs'
+```
+
+迁移：把手写实现与 `config_section!` 换成 derive，`defaults()` 里的值搬到字段的 `#[config(default = ..)]`，plugin 加 `#[config(owner = P)]`；原来靠「没配置就不检查」启动的应用，给必填字段补缺省值或补配置。
+
+## app-entry
+
+引入提交：`380afd75`（2026-10-09）、`afec546e`（2026-10-09）
+
+启动 App 的进程只有一种入口：`#[kxed::main] async fn main() -> kxed::Result<()>`。它自建多线程 Tokio runtime，停机后 runtime 至多再等 10 秒，卡住的 `spawn_blocking` 与 `tokio::fs` 不会让进程挂住。`#[kxed::tokio::main]` 保留给不启动 App 的进程。
+
+| 删除 | 改用 |
+|---|---|
+| `App::run_blocking()` 与同步 `fn main` | `#[kxed::main]` 加 `run().await` |
+| `kxed::RuntimeConfig`（含 `load`、`from_repository`、`section`）、`App::runtime_config` | `App::new().config(ConfigLoader::new().root(..))` 指定配置来源；读应用配置用下面的 `provide_with` |
+| `App::exit_on_config_error`、`kxed::config_check_requested`、`kxed::CONFIG_CHECK_VARIABLE` | 不再需要在 `run()` 之前读配置：`App::provide_with(\|config\| Ok(config.section::<C>()?.build()))` 在预检与 `start` 里各执行一次，错误报在预检报告里 |
+
+`provide_with` 的闭包同步执行、不做 I/O；要连库的依赖放进 `App::plugins_with`。`App::config` 重复调用时 `start` 失败。本节取代 [config-check-value](#config-check-value) 里对 `kxed::config_check_requested()` 的说明。
+
+```rust
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
+        .run()
+        .await
+}
+```
+
+```bash
+rg -n 'run_blocking|runtime_config|RuntimeConfig|exit_on_config_error|config_check_requested|CONFIG_CHECK_VARIABLE|kxed::tokio::main' -g '*.rs'
+```
+
+迁移：`main` 改成上面的形状；`main` 里预读配置再塞给闭包的代码改为 `provide_with`；换配置根的代码改为 `App::config`。
+
+## database-errors
+
+引入提交：`cc558102`（2026-10-09）、`fb846569`（2026-10-09）、`afec546e`（2026-10-09）
+
+删除 `kxed_plugin_seaorm::DbError`、`DbResultExt` 与 `.db()`（facade `kxed::plugins::seaorm::DbError`、`DbResultExt`）。facade 的 `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite` 打开 kxed-core 的 `sea-orm` feature，由它实现 `From<sea_orm::DbErr> for AppErr`，handler 对 SeaORM 结果直接 `?`。`ErrorCause` 仍由 `kxed_plugin_seaorm::ErrorCause` 导出。
+
+| 库错误 | HTTP 与 code | 分类 |
+|---|---|---|
+| 拿不到连接、锁或资源繁忙 | 503 `database_unavailable`、`database_busy` | `NotExecuted` |
+| 执行期断连 | 504 `database_connection_lost` | `Indeterminate` |
+| 唯一与外键冲突 | 409 `database_duplicate`、`database_foreign_key` | `Settled` |
+| 记录缺失 | 404 `database_not_found` | `Settled` |
+| 其余 | 500 `database_error`，响应体固定为 `internal error` | `Indeterminate`（原为 `Settled`） |
+
+```bash
+rg -n '\.db\(\)|DbError|DbResultExt' -g '*.rs'
+```
+
+迁移：删掉 `.db()` 与 `DbResultExt` 的 import，直接写 `?`；只依赖 kxed-core 的 plugin 打开 `kxed-core` 的 `sea-orm` feature。
+
+## session-handle
+
+引入提交：`850f16f5`（2026-10-09）
+
+`kxed_plugin_session::Session`（facade `kxed::plugins::session::Session`）由 `tower_sessions::Session` 的再导出改为包装类型：`get`、`insert`、`remove`、`save`、`cycle_id` 等方法直接返回 `SessionError`，`?` 即转成 `AppErr`。作为 extractor 时没有注册 `SessionPlugin` 返回 500 `state_missing`。`mark_authenticated`、`clear_authenticated`、`is_authenticated` 与 `cycle_id_keep_old` 的参数改为这个 `Session`。上游类型经 `Session::inner()` 取得，`From<tower_sessions::Session>` 构造包装。
+
+```bash
+rg -n 'map_err\(SessionError::from\)|tower_sessions::Session' -g '*.rs'
+```
+
+迁移：删掉 `.map_err(SessionError::from)`，直接 `?`；直接用 `tower_sessions::Session` 的签名改为 `kxed::plugins::session::Session`。
+
+## event-on-default
+
+引入提交：`380afd75`（2026-10-09）、`977d90d9`（2026-10-09）
+
+`#[on(E)]` 的缺省由每个进程各执行一次改为只在 emit 所在进程执行一次（原来的 `once`），远端进程发出的 Event 不再投递给它。`once` 关键字删除，写了编译失败并提示删掉。原来的缺省行为改写为 `#[on(E, every_process)]`。`ForbiddenOrigin`（500 `task_forbidden_origin`）只作用于 `every_process` 订阅与由它里面 emit 触发的订阅，缺省订阅里可以提交 Task。
+
+| 改前 | 改后 |
+|---|---|
+| `#[on(E)]`（每进程） | `#[on(E, every_process)]` |
+| `#[on(E, once)]` | `#[on(E)]` |
+| `#[on(E, durable)]` | 不变 |
+
+```bash
+rg -n '#\[(kxed::)?on\(' -g '*.rs'
+```
+
+迁移：逐处判断。每个进程都要执行的订阅（清本机缓存、推送给本进程持有的 WebSocket 连接）加 `every_process`；原来写 `once` 的删掉 `once`。这一项编译不会报错，漏改的每进程订阅会静默变成只执行一次。
+
+## durable-emit
+
+引入提交：`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）
+
+持久发布的四个入口合并为一个 builder：`ctx.emit_durable(event)` 返回 `kxed::event::EmitDurable`，`.key(k)` 设事件的稳定 key，`.within(&txn)` 在调用方事务里接纳，`.await` 才接纳。key 的合法性在 `.await` 时判定，非法时返回 `EmitDurableError::Submit(..)`。
+
+| 改前 | 改后 |
+|---|---|
+| `ctx.emit_durable(event)` | 不变 |
+| `ctx.emit_durable_with_key(key, event)` | `ctx.emit_durable(event).key(key)` |
+| `ctx.emit_durable_in(&txn, event)` | `ctx.emit_durable(event).within(&txn)` |
+| `ctx.emit_durable_in_with_key(&txn, key, event)` | `ctx.emit_durable(event).key(key).within(&txn)` |
+| durable 订阅里 `ctx.durable_delivery_key()` 返回 `Option` | 删除；订阅首参写 `ctx: &TaskCtx`，用 `ctx.delivery_key()`，不返回 `Option` |
+
+`#[on(E, durable)]` 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。
+
+```bash
+rg -n 'emit_durable(_in)?(_with_key)?\(|durable_delivery_key' -g '*.rs'
+```
+
+迁移：按上表改写；用投递键去重的订阅把首参改成 `&TaskCtx`。
+
+## resident-ref
+
+引入提交：`02bf09fa`（2026-10-09）
+
+`ctx.resident::<R>(id)` 的参数由 `ResidentId` 改为 `impl Into<String>`，返回 `ResidentRef<R>`，不再是 `Result`。id 不合法时在 `call`、`notify` 返回新变体 `ResidentCallError::InvalidId`（400 `resident_invalid_id`，`Settled`），没有安装 `ResidentPlugin` 时返回 `Closed`。`ResidentId::new` 保留，用于提前校验。
+
+```rust
+// 改前
+let room = ctx.resident::<ChatRoom>(ResidentId::new(id)?)?;
+room.call(Say(text)).await?
+
+// 改后
+ctx.resident::<ChatRoom>(id).call(Say(text)).await?
+```
+
+```bash
+rg -n 'resident::<[^>]+>\(|ResidentId::new' -g '*.rs'
+```
+
+迁移：去掉两处 `?` 与 `ResidentId::new` 包装，删掉为此写的取引用辅助函数。
+
+## payload-limits-default
+
+引入提交：`380afd75`（2026-10-09）、`2ccdc131`（2026-10-09）
+
+声明不写上限时，缺省值由 16 KiB 改为各自的协议上限：`#[task]` 的 `max_input`、`max_result` 取 `kxed::limits::MAX_TASK_INPUT_BYTES`、`MAX_TASK_RESULT_BYTES`（`DEFAULT_TASK_INPUT_BYTES`、`DEFAULT_TASK_RESULT_BYTES` 等于它们），`#[resident]` 的 `max_call`、`max_reply` 取 Resident 消息协议上限 65024 bytes。声明的值只用来收紧。原来超过 16 KiB 被拒绝的载荷现在会被接纳。
+
+```bash
+rg -n 'max_(input|result|call|reply)\s*=' -g '*.rs'
+```
+
+迁移：删掉只为放宽上限写的参数；依赖 16 KiB 拒绝大载荷的声明显式写 `max_input = 16384` 等值。
+
+## task-queues-default
+
+引入提交：`2ccdc131`（2026-10-09）、`3aab045e`（2026-10-09）、`afec546e`（2026-10-09）
+
+`#[task(queue = "reports")]` 声明的队列不再要求在 `tasks.queues` 里配置，原来缺配置时启动失败。声明过的队列自动存在，并发取新键 `tasks.queues.default_concurrency`（`KXED__TASKS__QUEUES__DEFAULT_CONCURRENCY`），未设时取 `tasks.concurrency`；`tasks.queues.<name>.concurrency` 仍可单独设。配置了却没有任何声明的队列名仍在启动前失败。`default_concurrency` 成为保留键，不能再作队列名。
+
+```bash
+rg -n 'queues' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+迁移：删掉只为让队列存在而写的配置与 loader 包装；所有声明队列共用的并发写进 `tasks.queues.default_concurrency`。
+
+## retry-idempotency
+
+引入提交：`2ccdc131`（2026-10-09）、`afec546e`（2026-10-09）
+
+`RetryPolicy` 选了重试结果未知的 attempt（`.idempotent()` 或 `#[task(retry = "at_least_once")]`）且 `max_attempts > 1` 时，提交不再要求带幂等键，删除 `TaskOptionsError::RetryRequiresIdempotency`。handler 用新增的 `TaskCtx::delivery_key()` 对外部副作用去重：同一条记录的每次 attempt 返回同一个值，提交带了 `.key(..)` 时就是这个键，否则由 TaskId 派生。`.key(..)` 只在客户端可能重发同一请求时需要。
+
+```bash
+rg -n 'RetryRequiresIdempotency|with_idempotency_key|idempotency_key\(\)' -g '*.rs'
+```
+
+迁移：删掉只为满足这条校验写的幂等键；对外部系统的写入（发信、扣款）用 `ctx.delivery_key()` 作去重键。
+
+## auth-jwt-secret
+
+引入提交：`850f16f5`（2026-10-09）、`a96069f9`（2026-10-09）
+
+新增 `auth.jwt.secret`（base64 的单个 HS256 密钥，环境变量 `KXED__AUTH__JWT__SECRET`），`AuthPlugin::new()` 不需要其他代码。它与 `auth.jwt.keys` 二选一，同时设置时预检与启动失败；声明多个 `auth.jwt.issuers` 时不能用 `secret`。RS256 与密钥轮换继续用 `keys`。
+
+参考部署随之改为 `auth.jwt.secret`：
+
+```text
+宿主机变量 KXED_ACCESS_JWT_KEY_BASE64         -> KXED_AUTH_JWT_SECRET
+Compose secret 文件 secrets/access_jwt_key     -> secrets/jwt_secret
+Compose 配置 secrets/access.toml               -> secrets/auth.toml，挂到 /etc/kxed/environments/production/auth.toml
+EC2 unit 检查 environments/<env>/access.toml   -> environments/<env>/auth.toml
+full-backend 与 mailer 的 access.jwt_key_base64 -> 删除，改配 auth.jwt.secret
+```
+
+```bash
+rg -n 'ACCESS_JWT_KEY_BASE64|access_jwt_key|access\.toml|jwt_key_base64' -g '*.yaml' -g '*.yml' -g '*.env' -g '*.sh' -g '*.service' -g '*.toml'
+```
+
+迁移：单个 HS256 密钥改写到 `auth.jwt.secret`，删掉应用里为拼 `auth.jwt.keys` 写的配置段；按上面的对照表改部署变量与文件名。
+
+## fly-resource-async
+
+引入提交：`37f43dc6`（2026-10-09）、`850f16f5`（2026-10-09）
+
+Fly `ResourceContract` 的 `access`、`find`、`create`、`update`、`delete`、`authorize_action`、`run_action` 与 `mount_form` 改为 `async fn`，删除 `ResourceFuture`；实现里去掉 `Box::pin(async move ..)` 与显式生命周期。Fly 打开 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` 时 `ResourceError` 实现 `From<sea_orm::DbErr>`，service 里直接 `?`：约束冲突为 `Conflict`，记录缺失为 `NotFound`，确定没有执行为 `Failed`，其余为 `Unconfirmed`。`AuthSessionValidator::valid` 同样改为 `async fn`，不再返回 `AuthFuture`。
+
+```bash
+rg -n 'ResourceFuture|Box::pin\(async|fn valid' -g '*.rs'
+```
+
+迁移：把这些方法改写成 `async fn`；删掉手写的 `DbErr` 到 `ResourceError` 转换函数。
+
+## dev-storage-rebuild
+
+引入提交：`380afd75`（2026-10-09）、`2ccdc131`（2026-10-09）、`977d90d9`（2026-10-09）、`02bf09fa`（2026-10-09）
+
+已有 Task 存储里的记录与新 binary 不兼容，原因有三处：业务载荷改用 CBOR（[payload-codec](#payload-codec)）；声明名字与由它派生的 64 位 key 变化（[declaration-names](#declaration-names)）；`RetryPolicy` 的持久化形状变化，Cron 计划 id 的派生域升级，同一计划得到新的 `CronScheduleId`。系统未发版，不提供迁移。
+
+升级前先停掉全部旧进程，再按存储类型处理：
+
+| `tasks.storage.url` | 处理 |
+|---|---|
+| 缺省的 SQLite 文件 `kxed-tasks.sqlite` | 删除文件，启动时重建 |
+| PostgreSQL、MySQL、TiDB | 删除 Task 存储所在的库或 schema 后重建，或把 `tasks.storage.namespace` 换成新值 |
+| Redis、Valkey | 清空 Task 用的库，或把 `tasks.storage.namespace` 换成新值 |
+
+Session、认证与业务表不受影响。
+
+```bash
+rg -n 'kxed-tasks\.sqlite|tasks\.storage|TASKS__STORAGE' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+迁移：按上表重建 Task 存储，再用新 binary 整批启动；`App::cron` 声明的计划在启动时按新 id 重新登记。

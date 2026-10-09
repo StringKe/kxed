@@ -28,13 +28,13 @@
 
 ## 模块所有权与阅读顺序
 
-每个目录与 crate 的职责、依赖方向和测试归属只在 [仓库布局](docs/LAYOUT.md) 维护；改动前先在那里确认要改的行为归哪个 crate，不在 facade 里复制能力实现。每个主题的主参考文档见 [文档职责](docs/README.md#文档职责)，配置细节的主参考是 [配置参考](docs/CONFIGURATION.md)，Task、Event 与 Resident 的合同是 [SPEC](docs/SPEC.md)。
+每个目录与 crate 的职责、依赖方向和测试归属只在 [仓库布局](docs/LAYOUT.md) 维护；改动前先在那里确认要改的行为归哪个 crate，不在 facade 里复制能力实现。每个主题的主参考文档见 [细节归属](docs/README.md#细节归属)，配置细节的主参考是 [配置参考](docs/CONFIGURATION.md)，Task、Event 与 Resident 的合同是 [SPEC](docs/SPEC.md)。
 
-第一次接手按这个顺序读：[运行模型](docs/MODEL.md) -> [上手教程](docs/GUIDE.md) 第 1 至 4 节 -> [仓库布局](docs/LAYOUT.md) 第 1 节的依赖方向 -> `crates/core/src/plugin` 的 Plugin lifecycle -> `crates/kxed/src/app` 与 `crates/kxed/src/assembly` 的启动与默认组装 -> 要改的子系统，按 [维护与交接](docs/README.md#维护与交接) 的子系统顺序继续 -> 本文的「本地门禁」。改门禁本身从 `tools/xtask/src/gate` 读起。
+第一次接手按这个顺序读：[运行模型](docs/MODEL.md) -> [上手教程](docs/guide/README.md) 的前四篇 -> [仓库布局](docs/LAYOUT.md) 第 1 节的依赖方向 -> `crates/core/src/plugin` 的 Plugin lifecycle -> `crates/kxed/src/app` 与 `crates/kxed/src/assembly` 的启动与默认组装 -> 要改的子系统，按 [维护与交接](docs/README.md#维护与交接) 的子系统顺序继续 -> 本文的「本地门禁」。改门禁本身从 `tools/xtask/src/gate` 读起。
 
 ## 文档维护
 
-文档职责见 [文档索引](docs/README.md#文档职责)。README 保留用途、最短接入和导航；设计解释机制与选择理由；配置和 API 细节只在主参考文档维护。教程写操作与预期结果，某次测试结果单独存入 `docs/verification/`。不得把工作日志、修订过程或未采用方案追加进产品文档。
+每类细节的主参考见 [细节归属](docs/README.md#细节归属)。README 保留用途、最短接入和导航；设计解释机制与选择理由；配置和 API 细节只在主参考文档维护，别处写名字加链接。教程每篇先给能运行的完整工程，再写操作与预期结果，某次测试结果单独存入 `docs/verification/`。不得把工作日志、修订过程或未采用方案追加进产品文档。
 
 移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。`stdagent` 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`，只在修改 `.stdai/standards/` 时需要，不影响 gate。
 
@@ -48,12 +48,12 @@
 | 补丁退场 | `patch_retirement.rs` | 根 `Cargo.toml` 删掉最后一个 crates.io 补丁项后，仍含该模块 `PATCH_TERMS` 所列写法的行失败；生产代码不再引用编译期标记后，仍出现标记名的行失败；本行不含这些写法，退场后照样成立；`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 是历史记录，不扫描。删除流程见 [`third_party/README.md`](third_party/README.md) |
 | 指标与错误码 | `metrics.rs`、`codes.rs`、`sources.rs` | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
 | 告警与工具 | `alerts.rs`、`tools.rs` | `deploy/observability/README.md` 的告警数与规则文件一致；下文「前置工具」表与 `cargo xtask doctor` 检查的工具一致 |
-| Rust 示例 | `snippets.rs` | `docs/` 下的直接子 Markdown（`GUIDE.md`、`FLY-GUIDE.md`、`UPGRADING.md` 除外）与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 Markdown，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]`（或 `#[cfg_attr(feature = "..", doc = include_str!(..))]`）引入，由 gate 的 `doctest` 步编译运行；`GUIDE.md` 与 `FLY-GUIDE.md` 由 guide-check 重建，`UPGRADING.md` 的改前块是已删除的 API 不编译；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
+| Rust 示例 | `snippets.rs` | `docs/` 下的直接子 Markdown（`FLY-GUIDE.md`、`UPGRADING.md` 除外，`docs/guide/` 分篇不是直接子文件）与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 Markdown，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]`（或 `#[cfg_attr(feature = "..", doc = include_str!(..))]`）引入，由 gate 的 `doctest` 步编译运行；`docs/guide/` 分篇与 `FLY-GUIDE.md` 由 guide-check 重建，`UPGRADING.md` 的改前块是已删除的 API 不编译；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
 | 发布顺序 | `releasing.rs` | `docs/RELEASING.md` 的补传顺序表按各 crate 的 workspace 依赖（normal、optional、dev、build，含 target 段）重算，每个可发布 crate 排在它全部依赖所在行的下一行，表里缺项、多项或行号不符都失败；「没有 `publish = false` 的 N 个 crate」一句的 N 必须等于 `crates/`、`capabilities/`、`plugins/` 下没有 `publish = false` 的 manifest 数，缺这句也失败 |
 | 报错原文 | `diagnostics.rs` | `docs/verification/` 以外的 Markdown 在「首行是」「报」之后用行内代码引用的报错文本，必须能由 `tests/ui` 下 `.stderr` 快照或 Rust 源码的某一行产生：源码里的 `\"` 按 `"` 比对，`{..}` 格式参数可对应任意具体值但引文至少一半字符要逐字对上，`<path>` 这类尖括号占位符与 `...` 把引文切成几段分别核对；外部工具的输出与由多个参数拼成的报错不用这两个引导词 |
 | 副本许可证 | `licenses.rs` | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
 | 示例 curl | `curl.rs` | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
-| 英文版 | `translations.rs` | `docs/en/` 的 README、GUIDE 与 MODEL 和中文版的标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
+| 英文版 | `translations.rs` | `docs/en/` 的 README、MODEL 与 `docs/en/guide/` 下每篇和中文版的同名文件成对，`docs/guide/` 与 `docs/en/guide/` 任一侧多出的文件都失败；成对的文档标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
 | CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；尚未提交的改动写 `Unreleased`，提交后换成哈希；`docs/UPGRADING.md` 相对 HEAD 没有未提交改动时仍含 `Unreleased` 判为失败 |
 | 提交哈希 | `commits.rs` | `docs/verification/` 以外的 Markdown（含 `.stdai/standards/`）里反引号包住的 7 到 12 位、同时含数字与字母的小写十六进制串必须是 HEAD 可达的提交；rebase 后的分支哈希改写成 main 上同一 subject 的提交；40 位全长哈希视为外部仓库版本，不检查 |
 | 集群一致键 | `cluster_keys.rs` | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
@@ -62,8 +62,13 @@
 | 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
 | 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 轮次命令副本 | `round_commands.rs` | 同上范围的 Markdown 里抄写的 `task-sql` 基础筛选、`task-sql` 的 nextest 命令前缀与 `task-kv` 的 docker、cargo 命令，必须包含 `tools/xtask/src/services/commands.rs` 的 `documented()` 给出的完整片段；表格单元格里转义的竖线按普通竖线比对。改轮次命令只改 `commands.rs`，再按失败信息同步副本 |
+| 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
+| 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
+| 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
 
 `markdown.rs`（标题、代码块、行内代码与表格的解析）与 `tracked.rs`（git 跟踪的文件集合与相对路径规范化）是各规则共用的工具，不对应单独的约定。
+
+散文重复的阈值取 50 个字符，按去掉空白与标点后的字母、数字和汉字计数。50 个字符大约是一句完整的中文规则句，照抄一句规则就会命中。行内代码不计入：键名、指标名与状态枚举是对名字的引用，一串 plugin 名或指标名去掉标点就超过 50 个字符，计入时多处正常引用也会命中。阈值再低会把短引导语也判成重复，再高则放过整句照抄。改阈值只改 `repetition.rs` 的 `THRESHOLD`，并在这里写明新的依据。
 
 破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交，再在紧随的文档提交里换成该提交的哈希；漏换时 `docs-check` 在 `docs/UPGRADING.md` 已无未提交改动的工作区上失败，不带 `--allow-dirty` 的 `verify-all` 要求工作区干净，因此一定会拦下。
 
@@ -133,7 +138,7 @@ cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__
 
 第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`RUSTUP_TOOLCHAIN` 或 mise 等工具把 rustc 换成其他版本时，这一步失败并写出实际版本。
 
-gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本；它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计）：`kxed-core`、`kxed-macros`、`kxed-i18n` 不依赖其他成员，`kxed-livecell` 只依赖 `kxed-i18n`，`kxed-fabric` 只依赖 `kxed-core`，`kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`，`kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`，`kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate，`plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin，`kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，facade 对官方 plugin 的依赖都是 optional；违反时逐条打印 `crate -> 依赖`。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
+gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本；它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计）：`kxed-macros`、`kxed-i18n` 不依赖其他成员，`kxed-core` 只依赖 `kxed-macros`（为再导出 `#[derive(ConfigSection)]`），`kxed-livecell` 只依赖 `kxed-i18n`，`kxed-fabric` 只依赖 `kxed-core`，`kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`，`kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`，`kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate，`plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin，`kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，facade 对官方 plugin 的依赖都是 optional；违反时逐条打印 `crate -> 依赖`。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
 
 发布 crate 或改动部署配置前另外运行 `cargo xtask release`，选项与 gate 相同。它只保护发布产物与部署配置，不进入日常 gate：
 
@@ -156,7 +161,7 @@ cargo xtask perf-smoke
 
 example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `KXED_CONFIG_CHECK=1` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
 
-教程代码由 `guide-check` 步编译验证：它按固定句式从 [`docs/GUIDE.md`](docs/GUIDE.md) 、[`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 与 [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 重建三个独立工程，写到 `target/guide-check/<guide>`（每次先清空），把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与以文件路径结尾的标题（如 `## N. P`、`### 1.3 src/main.rs`）给出整份文件，fence 上方紧挨的 `<!-- 不编译：理由 -->` 注释行不算标记行；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。标记行里第一个带扩展名的反引号词被当作文件路径，`database.url` 这类配置键也算，所以配置键与文件路径不要写在同一个标记行里。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证三份教程。
+教程代码由 `guide-check` 步编译验证：`tools/xtask/src/guide_check/catalog.rs` 按文件名发现 [`docs/guide/`](docs/guide/README.md) 下的每篇 `NN-<主题>.md`（编号必须从 01 连续），再加上 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 与 [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 两份单文件教程，每份按固定句式重建成一个独立工程，写到 `target/guide-check/<name>`（分篇的 `<name>` 是 `guide-<文件名>`，如 `guide-04-tasks`；每次先清空）。`cargo xtask guide-check` 不带参数时跑全部教程，改一篇时用 `cargo xtask guide-check --only docs/guide/04-tasks.md` 只验这一篇，`--only` 可重复给出。各工程的 package 名不能重复。重建时把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与以文件路径结尾的标题（如 `## N. P`、`### 1.3 src/main.rs`）给出整份文件，fence 上方紧挨的 `<!-- 不编译：理由 -->` 注释行不算标记行；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。标记行里第一个带扩展名的反引号词被当作文件路径，`database.url` 这类配置键也算，所以配置键与文件路径不要写在同一个标记行里。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证全部教程。
 
 除最终工程外，每个二级标题结束时自洽的中间工程也各编译一次。带验证块的节还会运行：该节的验证跑在本节结束后第一个自洽的工程上，这份工程改用 `cargo build --offline` 构建，然后按顺序执行验证步骤，输出与教程写的预期输出不一致即失败。验证步骤由代码块 info string 上的标记给出，标记集合是封闭的：
 
@@ -168,7 +173,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | ```` ```text output ```` | 上一条 `exec` 的预期输出，逐行比对，行尾空白与末尾空行不计；`<n>` 匹配一个正整数 |
 | `<!-- guide-check: stop 127.0.0.1:<port> -->` | 停掉 HTTP 监听在该地址的进程 |
 
-一节没有 `run` 时先按零配置 `cargo run` 起一个进程。执行命令前等全部新起的进程 `/readyz` 返回 200；节末逐个 SIGTERM，进程必须干净退出。教程写死的 `127.0.0.1` 端口逐个换成本轮预留的空闲端口，命令、环境变量与 WebSocket 地址用同一张映射，没写端口变量的进程补上框架零配置的三个监听地址，因此 guide-check 可以与 gate 的其他步骤并发。标记行以「预期」开头的 `text` 块必须带 `output` 标记，未知标记、`input` 或 `output` 前面没有 `exec` 都报错并给出行号。进程日志与命令输出写在 `target/guide-check/logs/<guide>/section-<NN>/`，失败时报错里带进程日志末尾。
+一节没有 `run` 时先按零配置 `cargo run` 起一个进程。执行命令前等全部新起的进程 `/readyz` 返回 200；节末逐个 SIGTERM，进程必须干净退出。教程写死的 `127.0.0.1` 端口逐个换成本轮预留的空闲端口，命令、环境变量与 WebSocket 地址用同一张映射，没写端口变量的进程补上框架零配置的三个监听地址，因此 guide-check 可以与 gate 的其他步骤并发。标记行以「预期」开头的 `text` 块必须带 `output` 标记，未知标记、`input` 或 `output` 前面没有 `exec` 都报错并给出行号。进程日志与命令输出写在 `target/guide-check/logs/<name>/section-<NN>/`，失败时报错里带进程日志末尾。
 
 首个失败处停止并报告，不跳过后续门禁再汇总。各步骤的补充说明：
 
@@ -189,7 +194,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
 | `msrv` | 1s 以内 | `doctest` | 9s |
-| `fmt` | 2s | `examples-and-guides` | 102s（`examples` 25s，`guide-check` 102s） |
+| `fmt` | 2s | `examples-and-guides` | 102s（`examples` 25s，`guide-check` 102s，取自教程拆成分篇独立工程之前） |
 | `xtask-test` | 6s | `browser-check` | 1s |
 | `code-shape` | 1s 以内 | `browser-test` | 1s |
 | `manifest-check` | 1s 以内 | `browser-bundle` | 1s 以内 |

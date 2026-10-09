@@ -1,6 +1,6 @@
 # kxed-plugin-session
 
-`kxed-plugin-session` 把 Tower Sessions 接入 framework lifecycle 与 `HttpStage::Session`。应用可以直接依赖这个 package、选择内置 backend 或传入自定义 `SessionBackend`，不要求经过 `kxed` facade。直接使用 `kxed-core` 的 `PluginManager` 时，boot 前要调用 `provide_framework_state(ProcessTopology::single_process())`（集群进程改为 `ProcessTopology::cluster()`）；缺少这份 state 时 plugin start 失败，不按 N=1 猜测。facade 自动注入。
+`kxed-plugin-session` 把 Tower Sessions 接入 framework lifecycle 与 `HttpStage::Session`。应用可以直接依赖这个 package、选择内置 backend 或传入自定义 `SessionBackend`，不要求经过 `kxed` facade。直接使用 `kxed-core` 的 `PluginManager` 时要先注入进程拓扑，写法与 [kxed-plugin-cache](../cache/README.md) 相同，facade 自动注入。
 
 ```toml
 [dependencies]
@@ -8,7 +8,7 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 kxed-plugin-session = { git = "https://github.com/StringKe/kxed.git", features = ["storage-sqlite"] }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)；开 PostgreSQL 或 MySQL 存储 feature 时照抄[依赖补丁](../../README.md#依赖补丁)的 `[patch.crates-io]`。经 facade 使用时选 feature `session`、`session-redis` 或 `session-sqlite`、`session-postgres`、`session-mysql`。
+git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)，PostgreSQL 与 MySQL 存储另需[依赖补丁](../../README.md#依赖补丁)。经 facade 使用时选 feature `session`、`session-redis` 或 `session-sqlite`、`session-postgres`、`session-mysql`。
 
 后端有三种入口：
 
@@ -51,7 +51,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.cookie.secure` | `true` | `SameSite=None` 时必须为 `true` |
 | `session.cookie.http_only` | `true` | 是否禁止 JavaScript 读取 cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
-| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白，解码后至少 64 字节，否则 section 校验失败，预检同样以 78 退出；用 `openssl rand -base64 64 \| tr -d '\n'` 生成 |
+| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白，解码后至少 64 字节，否则 section 校验失败，`KXED_CONFIG_CHECK=1` 预检同样拒绝；用 `openssl rand -base64 64 \| tr -d '\n'` 生成 |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
 | `session.expiry.duration` | `24h` | inactivity expiry 的闲置时长，范围 `1s`..=`1year` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
@@ -154,7 +154,7 @@ Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决
 | start 时 `ProcessTopology` 已 clustered（`fabric.seeds` 非空） | start 失败，错误指向 `redis.url` 与 `fabric.allow_process_local`；`sql` 传入内存 SQLite 时在 build 失败 |
 | start 后才被远端成员加入 | 进程继续运行，readiness 不变；写一条 `tracing::warn`，`is_degraded()` 变为 `true`，`kxed_session_store_degraded` 变为 1 |
 
-运行期不摘 readiness：集群刚组成时全部进程会同时 unready。facade 的固定 renderer 把 `kxed_session_store_degraded` 写进 `/metrics`，`render_metrics()` 与 `idle_metrics()` 给出同一文本。
+降级不摘 readiness，原因与 cache 相同；facade 的固定 renderer 把 `kxed_session_store_degraded` 写进 `/metrics`，`render_metrics()` 与 `idle_metrics()` 给出同一文本。
 
 自定义 backend 实现 `SessionBackend` 时用 `kxed_plugin_session::async_trait::async_trait`（facade 为 `kxed::plugins::session::async_trait`），应用不必单独依赖 async-trait。
 
@@ -162,22 +162,15 @@ Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决
 
 Session plugin 不创建脱离 framework 的后台 task。成功 startup 后，HTTP pipeline 共同拥有 store；startup 失败会直接丢弃尚未发布的 transform 与 store。composition host 必须按 core lifecycle 合同先停止 HTTP admission 并释放 route graph，再关闭 PluginManager。Redis connection task 与 pool 的 health、drain 和 shutdown 由 `RedisPlugin` 负责，`after::<RedisPlugin>()` 负责 hook 排序。
 
-handler 直接使用 Tower Sessions extractor 与 API，store 错误经 `SessionError` 转成 `AppErr`：backend 故障为 503 `session_unavailable`，编解码失败为 500 `session_invalid`，原文不进响应：
+handler 参数写本 crate 的 `Session` extractor（facade 为 `kxed::plugins::session::Session`），它包住 Tower Sessions 的 session，读写方法直接返回 `SessionError`，在返回 `AppErr` 的 handler 里直接 `?`：backend 故障为 503 `session_unavailable`，编解码失败为 500 `session_invalid`，原文不进响应。需要 Tower Sessions 的其他 API 时用 `session.inner()`：
 
 ```rust
 use kxed_core::AppErr;
-use kxed_plugin_session::{Session, SessionError};
+use kxed_plugin_session::Session;
 
 async fn handler(session: Session) -> Result<String, AppErr> {
-    let count = session
-        .get::<u64>("count")
-        .await
-        .map_err(SessionError::from)?
-        .unwrap_or(0);
-    session
-        .insert("count", count + 1)
-        .await
-        .map_err(SessionError::from)?;
+    let count = session.get::<u64>("count").await?.unwrap_or(0);
+    session.insert("count", count + 1).await?;
     Ok(count.to_string())
 }
 ```

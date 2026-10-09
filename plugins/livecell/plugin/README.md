@@ -22,7 +22,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 - 页面 CSP：Livecell router 与 Fly 账户 router 下发 `livecell.content_security_policy`（默认 `REQUIRED_CSP`，含 `form-action 'self'`），只在响应还没有 CSP 时写入，SecurityPlugin 的全站默认不覆盖它。build 期拒绝封死 Livecell 的策略，也拒绝过宽的策略：script 生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`），或缺 `base-uri`、`frame-ancestors`。
 - 来源判定：`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 取 `inherit`（默认）、`peer` 或 `forwarded_headers`；`inherit` 在 start 期跟随 `security.trusted_proxy.policy`，本进程没有装载 Security 时按连接对端。
 - 语言：`LivecellPlugin::catalog` 提供 FTL 目录，build 期与 `livecell.i18n.default_locale`、`livecell.i18n.supported` 一起装入 runtime。首屏与重挂按 `kxed_locale` cookie、Viewer 偏好、`Accept-Language` 的顺序协商并写 `<html lang>`；转发时由接入进程协商、owner 按本机集合复核。`POST {endpoint}/locale` 写 cookie，浏览器经 `$kxed.setLocale` 原地重挂或整页重载。
-- Relay 入站准入：来源必须是存活的非本机成员，effect 只限 morph、event、custom、redirect、navigate 并按本机限额复核，资产描述符必须与本机注册的源逐字节一致；不符的整帧拒绝并计入 `kxed_livecell_relay_total{outcome="rejected"}`。
+- Relay 入站帧按不可信输入准入，不符的整帧拒绝并计入 `kxed_livecell_relay_total{outcome="rejected"}`，准入条件见 [Livecell 安全合同](../../../docs/LIVECELL.md#9-安全合同)。
 - Pinned 归址：page token 前 16 个十六进制字符是铸造进程的归址标签，`Locality` 的 Local / Foreign / Gone / Unsettled 四态判定在本 package 内完成。
 - 转发面：HTTP 命令、首屏渲染、上传三段式与 WebSocket 代理会话的单跳投递，含准入闸、按来源令牌桶、大响应分块暂存与拉取。
 - Relay 扇出与 session 归址：`ClusterRelay` 传播 push/broadcast，notify 按 session owner 单跳投递。

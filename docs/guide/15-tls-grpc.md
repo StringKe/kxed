@@ -4,7 +4,7 @@
 
 ## 写代码
 
-新建 `Cargo.toml`，`features` 打开 `grpc`，它隐含 `http2` 并提供 `kxed::grpc::status`：
+新建 `Cargo.toml`，`features` 打开 `grpc`，它隐含 `http2` 并提供 `kxed::grpc::ctx` 与 `kxed::grpc::status`：
 
 ```toml
 [package]
@@ -22,7 +22,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["grpc"] }
 ```rust
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -63,7 +63,7 @@ chat backend
 
 ## 进程内 TLS
 
-进程内 TLS 打开 facade feature `tls`（aws-lc-rs）或 `tls-ring`（ring），再设 `server.tls.enabled`、`server.tls.cert_path` 与 `server.tls.key_path`。证书按 `server.tls.reload_interval`（默认 30 秒）轮询文件内容热加载，只有新连接使用新证书。management 端口始终明文。
+进程内 TLS 打开 facade feature `tls`（aws-lc-rs）或 `tls-ring`（ring），再设 `server.tls.enabled`、`server.tls.cert_path` 与 `server.tls.key_path`。换证书时直接覆盖这两个文件，进程会自己加载，新连接用新证书；热加载与端口范围见 [SPEC 的 TLS 与 HTTP/2](../SPEC.md#tlshttp2-与-http-层可选能力)。
 
 先把 `tls` 加进 `features`，再用自签证书试一次：
 
@@ -83,7 +83,7 @@ KXED__SERVER__HTTP__H2__ENABLED=true \
 curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhost:8080/
 ```
 
-证书热加载在 Tokio 阻塞线程池上读文件，证书在挂起的网络卷上时 `#[kxed::tokio::main]` 的进程停不下来。打开 `tls` 的应用把 `main` 写成同步函数并调用 `App::run_blocking()`，写法见 [HTTP 扩展](14-http-extras.md)。在反向代理或负载均衡上终止 TLS 同样可行，见 [`deploy/`](../../deploy/README.md)。
+在反向代理或负载均衡上终止 TLS 同样可行，见 [`deploy/`](../../deploy/README.md)。
 
 ## gRPC
 
@@ -96,19 +96,19 @@ gRPC 服务挂在同一个公网 HTTP 端口上，与业务路由共用准入、
 <!-- 不编译：GreeterServer 与 GreeterService 由 grpc 示例的 .proto 生成和定义 -->
 ```rust,ignore
 let grpc = tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router();
-let app = App::new().runtime_config(runtime).axum_router(grpc);
+let app = App::new().axum_router(grpc);
 ```
 
-第三步，在 service 方法里取 `AppCtx`。生成的 trait 方法只收到 `tonic::Request<T>`，没有 axum extractor；框架在准入时把 `RequestContext` 放进请求扩展，tonic 把扩展原样带进 `tonic::Request`，所以用 `AppCtx::from_extensions(request.extensions())` 一行取得，没经过框架 pipeline 时它返回 503、code `request_context_unavailable`：
+第三步，在 service 方法里用 `kxed::grpc::ctx(&request)?` 取 `AppCtx`。生成的 trait 方法只收到 `tonic::Request<T>`，没有 axum extractor；它的错误已经是 `tonic::Status`，直接 `?`：
 
 <!-- 不编译：方法签名由 tonic 生成的 trait 决定 -->
 ```rust,ignore
 use kxed::grpc::status;
 
 async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<ArchiveReply>, Status> {
-    let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
+    let ctx = kxed::grpc::ctx(&request)?;
     let name = request.into_inner().name;
-    let handle = ctx.submit(ArchiveGreeting { name }, TaskOptions::default()).await.map_err(status)?;
+    let handle = ctx.submit(ArchiveGreeting { name }).await.map_err(status)?;
     Ok(Response::new(ArchiveReply { task_id: handle.id().to_string() }))
 }
 ```
@@ -122,7 +122,7 @@ async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<Arc
 | `AppErr` | gRPC code | 客户端怎么做 |
 |---|---|---|
 | 分类 `NotExecuted`（503，例如 `task_storage_unavailable`、`authentication_unavailable`） | `UNAVAILABLE` | 确定没有执行，按 `retry-after` 退避后原样重发 |
-| 分类 `Indeterminate`（502、504，例如提交结果未知的 `commit_unknown`；也包括记录了该分类的 500） | `UNKNOWN` | 可能已经执行，先按 `kxed-task-id` 或 `kxed-schedule-id` 查询，不要直接重提；不用 `DEADLINE_EXCEEDED`，因为客户端常把它当超时直接重发 |
+| 分类 `Indeterminate`（502、504，例如提交结果未知的 `commit_unknown`；没有记录分类的 500 也在这里，包括 `AppErr::internal` 与 io 错误） | `UNKNOWN` | 可能已经执行，先按 `kxed-task-id` 或 `kxed-schedule-id` 查询，不要直接重提；不用 `DEADLINE_EXCEEDED`，因为客户端常把它当超时直接重发 |
 | 400、422 | `INVALID_ARGUMENT` | 改请求 |
 | 401、403 | `UNAUTHENTICATED`、`PERMISSION_DENIED` | 重新登录或换身份 |
 | 404 | `NOT_FOUND` | |
@@ -132,7 +132,9 @@ async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<Arc
 | 408、结局已定的 504 | `DEADLINE_EXCEEDED` | |
 | 501 | `UNIMPLEMENTED` | |
 | 其余 4xx | `FAILED_PRECONDITION` | |
-| 其余 5xx（含 `AppErr::internal` 与 io 错误） | `INTERNAL` | message 固定为 `internal error`，原文只在服务端日志 |
+| 记录了 `Settled` 分类的其余 5xx（例如 `dispatch_encode`） | `INTERNAL` | 重发得到同样结果，按 `kxed-error` 修代码或数据 |
+
+`AppErr::internal` 与 io 错误的 message 固定为 `internal error`，原文只写进服务端日志。
 
 默认 `server.http.grpc.streaming = false`：整个请求体不超过 `server.http.grpc.max_message_bytes`，`handler_timeout` 照常计时，适合一元调用与短的服务端流。这种模式下超限的请求在 handler 之前被拒绝，回 HTTP 413、不带 `grpc-status`，不经上表：tonic 客户端看到 `INTERNAL` 或 `UNKNOWN`，消息里带 `413`。它确定没有执行，缩小请求后可以重发，不要按上表的 `UNKNOWN` 行去查询。
 

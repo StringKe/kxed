@@ -20,9 +20,8 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["multipart", 
 新建 `src/feed.rs`：
 
 ```rust
-use kxed::axum::http::StatusCode;
+use kxed::http::sse::{Sse, TopicStream};
 use kxed::prelude::*;
-use kxed::sse::{Sse, TopicStream};
 
 #[event]
 pub(crate) struct Announcement {
@@ -68,8 +67,7 @@ fn topic(room: &str) -> String {
 新建 `src/uploads.rs`：
 
 ```rust
-use kxed::axum::http::StatusCode;
-use kxed::extract::{Multipart, MultipartError};
+use kxed::http::extract::{Multipart, MultipartError};
 use kxed::prelude::*;
 
 /// 请求总量由 `server.http.max_body_bytes` 约束，单个字段的大小与字段数由 handler 在读取循环里自己累计。
@@ -177,7 +175,8 @@ mod uploads;
 use kxed::plugins::i18n::I18nPlugin;
 use kxed::prelude::*;
 
-fn main() -> kxed::Result<()> {
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(I18nPlugin::new())
         .routes(|router| {
@@ -187,11 +186,10 @@ fn main() -> kxed::Result<()> {
                 .route("/uploads", post(uploads::receive))
                 .route("/greeting/{name}", get(greeting::greet));
         })
-        .run_blocking()
+        .run()
+        .await
 }
 ```
-
-静态文件挂载在 Tokio 阻塞线程池上读文件。目录在挂起的网络卷上时，`#[kxed::tokio::main]` 的 runtime 在 `run()` 返回后会一直等这些读操作，进程停不下来，所以打开 `static-files` 的应用把 `main` 写成同步函数，调用 `App::run_blocking()`：停机完成后它最多再等 10 秒就返回。
 
 `I18nPlugin` 在启动时读取 `locales/<语言>/*.ftl`，两个语言目录在验证的第一条命令里建出。
 
@@ -257,23 +255,21 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## SSE
 
-`kxed::sse::Sse::from_topic(&ctx, topic)` 把一个 topic 上的 `broadcast` 转成 `text/event-stream` 响应，每条 Event 发成一帧，`data` 与 WebSocket 客户端收到的 JSON 相同。它和 [WebSocket](03-websocket.md) 用同一套 topic：WebSocket 连接 `join` 的房间，SSE 也能订阅。
+`Sse::from_topic(&ctx, topic)` 把一个 topic 上的 `broadcast` 转成 `text/event-stream` 响应，`data` 与 WebSocket 客户端收到的 JSON 相同。它和 [WebSocket](03-websocket.md) 用同一套 topic：WebSocket 连接 `join` 的房间，SSE 也能订阅。
 
-没有新事件时每 15 秒发一行注释帧，避免代理把空闲连接断开。客户端读得慢时进程内最多缓冲 64 条，满了丢新帧并计入 `kxed_http_sse_dropped_total`。要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::sse::Event, E>`。
-
-SSE 响应不受 `server.http.handler_timeout` 约束；停机时它先发 `event: kxed.drain` 与 `retry: 1000`，再正常结束，不记为退出错误。
-
-每条 SSE 流与 WebSocket 一样占一个 `server.connections.max_per_source` 来源名额和一个 `server.connections.max` 全局名额，同一来源超额时返回 429（code `source_busy`，带 `Retry-After: 1`），全局满时返回 503；经代理接入时把代理网段写进 `server.connections.exempt_sources`。
+要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::http::sse::Event, E>`。keep-alive、慢客户端的缓冲上限、停机收尾和连接名额见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应)；经代理接入时把代理网段写进 `server.connections.exempt_sources`，否则所有客户端共用代理的一个来源名额。
 
 ## 文件上传
 
-handler 参数写 `kxed::extract::Multipart`，逐个字段读取。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。单个字段的大小与字段数由 handler 在读取循环里自己累计。
+handler 参数写 `kxed::http::extract::Multipart`，逐个字段读取。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。单个字段的大小与字段数由 handler 在读取循环里自己累计。
 
 要保存文件时把 `chunk` 写进对象存储或本地目录，不要整段读进内存再写。多进程时上传的文件写到全部进程都能读到的存储，例如 `object-store` feature 的 S3 兼容存储。
 
 ## 静态文件
 
-`route` 是 URL 前缀，`dir` 是目录，相对路径按进程的工作目录解析。响应带强 ETag 与 `Cache-Control: public, max-age=3600`，支持条件请求；路径穿越和指向目录外的符号链接返回 404。挂载与业务路由经过同一组 Security 与 Auth 层，目录不存在或前缀与业务路由冲突时启动失败。多进程时每个进程的目录内容要一致，用同一份 release 产物分发。
+`route` 是 URL 前缀，`dir` 是目录，相对路径按进程的工作目录解析。挂载与业务路由经过同一组 Security 与 Auth 层，目录不存在或前缀与业务路由冲突时启动失败；缓存头、条件请求与路径穿越的处理见 [SPEC 第 5.1 节](../SPEC.md#51-http)。多进程时每个进程的目录内容要一致，用同一份 release 产物分发。
+
+文件在 Tokio 的阻塞线程池上读。`#[kxed::main]` 在停机后给这些读操作有界的收尾时间，目录在挂起的网络卷上也不会让进程停不下来，见 [进程缺省行为](../CONFIGURATION.md#进程缺省行为)。
 
 ## 多语言文案
 

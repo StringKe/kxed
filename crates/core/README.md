@@ -13,7 +13,9 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`。`Ws` 的写入面是 object-safe 的 `ConnectionSink`，由 host runtime 提供实现；`/healthz`、`/readyz`、`/metrics` 被保留，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次。
 
-`AppErr` 带可选的机器码（`with_code`）、退避（`with_retry_after`）与附加字段（`with_detail`）：都不设时响应体是纯文本 message，设了 code 或 detail 时是 `{"error": code, "message": ..., <detail>: ...}` 平铺 JSON。`Reject` 实现 `Display` 与 `std::error::Error`，`code()` 与 `is_retryable()` 给出稳定机器码和重试类别。`kxed_core::StatusCode` 再导出 `http::StatusCode`，plugin 不必另加 `http` 依赖。公开错误枚举都是 `#[non_exhaustive]`。
+`AppErr` 带可选的机器码（`with_code`）、退避（`with_retry_after`）与附加字段（`with_detail`）：都不设时响应体是纯文本 message，设了 code 或 detail 时是 `{"error": code, "message": ..., <detail>: ...}` 平铺 JSON。`Reject` 实现 `Display`、`std::error::Error` 与 `CallFailure`，`code()` 给出稳定机器码，`class()` 给出 `FailureClass`，分类与重试规则见 [SPEC 的失败分类](../../docs/SPEC.md)。`kxed_core::StatusCode` 再导出 `http::StatusCode`，plugin 不必另加 `http` 依赖。公开错误枚举都是 `#[non_exhaustive]`。
+
+任何持有 `AppCtx` 的上下文（实现 `AsRef<AppCtx>`）经 `AppCtxAccess` 读 `state`、`require_state` 与 `config`；`AppCtx` 自己的同名方法不用 import。plugin 的配置段写 `#[derive(ConfigSection)]` 加 `#[config(owner = P)]`，derive 由本 crate 再导出，不用直接依赖 `kxed-macros`。feature `sea-orm` 实现 `From<sea_orm::DbErr> for AppErr`，数据库错误直接 `?`。
 
 `PluginRun::spawn` 和 `PluginTasks::spawn` 只接收协作式 async future。future 的每次 poll 必须有界，deadline 后 manager 会 abort 并 join，随后才释放 dependency。
 

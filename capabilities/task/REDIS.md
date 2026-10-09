@@ -63,7 +63,7 @@ Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第�
 
 图状态按 root TaskId 和 incarnation 隔离。取消 root 时原子关闭图，子任务读取立即得到取消状态，旧租约不能继续写入。物理清理分批完成，不在一次取消里遍历整个图。子结果保留至 root 不再需要它；每次 prune 最多处理 64 个逻辑记录或关联。终态记录、已关闭图与已结束的 Cron 计划以 `expires` 为分数进入 `:expires`，prune 只取分数不晚于「当前时刻减 grace」的条目，所以宽限期内的记录不被访问，传入的 grace 变小时也立即按新值回收。`:expires` 中无法解释的到期条目（种类未知、记录缺失或损坏）移入 `:quarantine` 并写 error 日志，不再挡住其后条目的清理。仍被未结束图保留的子结果索引按 1s 间隔再次检查，不影响公开保留期和结果可见性。
 
-命令超时（`connect_timeout`）只让本次调用返回存储错误，不断开连接。不回 RST 的黑洞主端点因此由 Fred 的 unresponsive 检查处理：有命令在途超过 `connect_timeout` 仍收不到任何回复时，强制断开该连接并按重连策略重连，检查间隔为 `connect_timeout` 的三分之一（至少 10ms）。连接同时开启 TCP keepalive，空闲 15s 后每 5s 探测一次，探测次数取内核默认值，空闲连接也能在下次使用前被内核判死。unresponsive 检查从最近一次写入开始计时，持续有新命令写入的连接会一直重置这个计时；Linux 上连接因此另设 `TCP_USER_TIMEOUT` 为 `connect_timeout`，已发出的数据超过该时长未被确认时由内核断开连接，不依赖 `net.ipv4.tcp_retries2`。其他平台没有这个 socket 选项，持续写入的黑洞连接仍由内核重传上限决定。
+命令超时（`connect_timeout`）只让本次调用返回存储错误，不断开连接。黑洞主端点的判死机制与 [kxed-plugin-redis](../../plugins/redis/README.md) 相同（Fred unresponsive 检查、TCP keepalive、Linux 上的 `TCP_USER_TIMEOUT`），期限一律取 `connect_timeout`。
 
 每次脚本调用都优先选已连接的池客户端，只在全部断开时才进入某个客户端的重连队列。调用方的 `admission_deadline` 或 `control_deadline` 到期后会丢弃请求 future。打过补丁的 Fred（见 `third_party/README.md`）把这条命令标记为已放弃，重连后不再写出。因此断线期间提交、已经按失败返回的接纳、取消或检查点，不会在恢复后迟到落地。补丁副本改名为 `kxed-fred`，是根 `[workspace.dependencies]` 里的 path 依赖，随 kxed 一起生效，下游应用不需要任何配置，见 [STORAGE.md 的依赖补丁](STORAGE.md#依赖补丁)。命令超时仍取 `connect_timeout`，没有降到调用方期限：后台领取在独立 task 中最多等一个租期，用来释放迟到提交的租约，更短的命令超时会截断这条路径。已经写进 socket 的命令不受补丁影响，所以检查点脚本在同一租约内拒绝 attempt 或写序号倒退的写入，同一 attempt 的 begin 与 interrupt 按写序号定先后，见 [STORAGE.md](STORAGE.md)。
 

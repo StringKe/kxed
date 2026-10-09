@@ -131,7 +131,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 ## Resource 与页面
 
-`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`records`、`find`、`create`、`update`、`delete`，可以使用自己的 service。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
+`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`records`、`find`、`create`、`update`、`delete`，可以使用自己的 service。`access`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
 
 能从已声明内容推出的方法有默认实现：
 
@@ -208,7 +208,7 @@ fn actions() -> Vec<ResourceAction> {
 
 service 仍须显式接受字段，在写入时检查租户、归属和业务条件。批量 service 负责事务与部分失败策略，Fly 不把多个写入自动包装成事务。业务副作用由 service 幂等约束，不能依赖页面事件的去重窗口。重挂只重建授权和恢复输入，不自动执行动作。完整自定义 service 示例见 [便签动作](../examples/livecell-foundation/src/notes/actions.rs)，SeaORM consumer 见 [SeaORM 动作 consumer](../tests/repo/fixtures/fly-seaorm-consumer/src/actions.rs)。
 
-动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里用 `require()?` 取 `AppCtx`。句柄在 `LivecellPlugin` start 之后才可用，之前 `require()` 返回 `LiveError` 的 `Unavailable`，`From<LiveError> for ResourceError` 把它转成内置的「操作失败」，原因只进日志；`LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）保留组件文案转成对应的 `ResourceErrorKind`。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换：凭据错误与无权转成 `Denied`，冲突转成 `Conflict`，限流与不可用转成 `Failed`。调用失败交给 `resource_error_of(error)`：确定没执行的回 `Failed`，结果未知（例如 Task 提交的 `CommitUnknown`）回 `Unconfirmed`，页面提示先核对再重提，不让用户重复提交。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现。合同见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
+动作要提交 Task、发布 Event、调用 Resident 或 push 时，service 在构造期持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，`run_action` 里用 `require()?` 取 `AppCtx`，调用失败交给 `resource_error_of(error)`；句柄的可用时机与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。`From<LiveError> for ResourceError` 把 `LiveError` 的公开类别（无权、找不到、输入非法、冲突、结果未确认）连同组件文案转成对应的 `ResourceErrorKind`，其余类别转成内置的「操作失败」，原因只进日志。账户 service 的 `AccountError` 同样有到 `ResourceError` 的转换：凭据错误与无权转成 `Denied`，冲突转成 `Conflict`，限流与不可用转成 `Failed`。耗时工作提交成 Task 后立即返回，结果经列表重新取数或通知呈现，可运行示例见 [便签导出](../examples/livecell-foundation/src/notes/export.rs)。
 
 ## 关联 CRUD 页面
 
@@ -234,16 +234,18 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 游标是未经加密的查询边界，包含排序值和查询条件，不是权限凭证。服务每次重新应用 scope，拒绝无效或超过 16 KiB 的 token。搜索、筛选和排序变化后必须从第一页开始。删除边界记录仍可继续；并发修改排序值不提供跨页快照保证。
 
-Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL。转换为 `ResourceError` 时按下表映射：
+Resource 的 `records`、`find`、`create`、`update`、`delete` 可以调用这个服务，也可以继续使用自定义 service。此适配使用 SeaORM 的 Entity 查询 API，不调用 `ActiveModelBehavior` 的 save/delete hook；审计列由 `audited` 显式写入，其他业务校验和副作用由 Resource 的 service 方法负责。`StoreError` 保留数据库错误来源，显示文案不包含 SQL。自定义 service 直接调用 SeaORM 时，`seaorm` feature 提供 `From<DbErr> for ResourceError`，Resource 方法里对 `DbErr` 直接写 `?`。`StoreError` 与 `DbErr` 转换为 `ResourceError` 时按下表映射：
 
 | 条件 | `ResourceError` | 日志 |
 | --- | --- | --- |
-| 约束冲突 | `Conflict` | - |
-| 未找到记录 | `NotFound` | - |
-| 无效或超长的游标、无效筛选值、字段取值类型与列不符、写入数据不是对象 | `Invalid` | 不写错误日志 |
-| 写操作（`create`、`update` 与关联的写入）在 COMMIT 阶段遇到非 SQL 错误（连接断开、回执丢失），事务可能已经生效 | `Unconfirmed` | 写入日志 |
+| 唯一约束或外键约束冲突 | `Conflict` | - |
+| 未找到记录（`RecordNotFound`、`RecordNotUpdated`） | `NotFound` | - |
+| 无效或超长的游标、无效筛选值、字段取值类型与列不符、写入数据不是对象（仅 `SeaOrmStore`） | `Invalid` | 不写错误日志 |
+| 拿不到连接、连接池超时或已关闭，或数据库明确回滚（SQLSTATE `40001`、`40P01`，MySQL 1213，TiDB 9007 与 8022），确定没有执行 | `Failed` | 写入日志 |
+| 写事务的 COMMIT 被数据库明确回滚（仅 `SeaOrmStore`） | `Conflict`，表单保留，用户可重提 | 写入日志 |
+| COMMIT 阶段遇到非 SQL 错误（连接断开、回执丢失），事务可能已经生效 | `Unconfirmed` | 写入日志 |
 | COMMIT 等待超过 5 s 期限（COMMIT 在独立任务里执行，本身继续执行到底） | `Unconfirmed` | 写入日志 |
-| 其他数据库错误 | 通用失败文案 | 写入日志 |
+| 其他数据库错误，可能已经生效 | `Unconfirmed` | 写入日志 |
 
 Fly 拿不到所在 Livecell 命令的剩余期限，5 s 是短于默认 `command_timeout`（20 s）的固定值：命令期限先到时 engine 按执行超时回 Busy，浏览器会把它当作可重发，`Unconfirmed` 到不了页面，因此应用调小 `command_timeout` 时，它要大于 COMMIT 之前的处理时间加 5 s。`Unconfirmed` 的文案提示保存结果未确认、先在列表中核对再操作；`Unconfirmed` 不可直接重试，`CreatePage` 遇到它时通知后回到列表页，不保留可再次提交的表单。重提去重仍由应用 service 的持久幂等键负责。
 

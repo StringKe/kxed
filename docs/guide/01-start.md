@@ -24,7 +24,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```rust
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -39,9 +39,13 @@ async fn index() -> &'static str {
 }
 ```
 
-代码写 `use kxed::prelude::*;`，prelude 之外的名字写 `kxed::` 前缀，例如 `kxed::serde_json::json!`。应用只声明 `kxed` 一个依赖，Tokio、axum、serde 与 metrics 都从 facade 取用。
+入口只有一种写法：`#[kxed::main] async fn main() -> kxed::Result<()>`。它自建多线程 Tokio runtime，用到 `spawn_blocking`、`tokio::fs` 或 TLS 的应用也这样写。
 
-`App::new()` 是组合根。它自动装配 Task、Event、Resident 等内置能力和 HTTP、WebSocket 监听，应用不注册这些。`run()` 启动进程，等待 SIGINT 或 SIGTERM，然后走完整的逆序退出路径。
+代码写 `use kxed::prelude::*;`。prelude 之外的名字按主题放在 `kxed::task`、`kxed::config`、`kxed::http` 等模块里，根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与属性宏，模块表见 [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)。
+
+应用只声明 `kxed` 一个依赖，Tokio、axum、serde 与 metrics 都从 facade 取用，例如 `kxed::serde_json::json!`、`kxed::metrics::counter!`。
+
+`App::new()` 是组合根，自动装配 Task、Event、Resident 等内置能力和 HTTP、WebSocket 监听。`run()` 启动进程，收到 SIGINT 或 SIGTERM 后按逆序退出。
 
 零配置下 HTTP 监听 `127.0.0.1:8080`，改端口见[配置](08-config.md)。`/healthz`、`/readyz` 和 `/metrics` 由框架保留，注册这三个路径会让启动失败。日志变量、`kxed::Result`、监听与 panic 策略这类进程级缺省行为见[配置参考的进程缺省行为](../CONFIGURATION.md#进程缺省行为)，跑通各篇不需要读。
 
@@ -75,5 +79,6 @@ kxed 还没有发布到 crates.io，依赖写成 [README 快速开始](../../REA
 
 ## 参考
 
+- [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)：prelude 与主题模块表
 - [配置参考的进程缺省行为](../CONFIGURATION.md#进程缺省行为)
 - [官方插件总表](../../plugins/README.md)

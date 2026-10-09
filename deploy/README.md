@@ -15,6 +15,16 @@
 
 跨越不兼容 wire 变更（如 Fabric Hello version，见 [Fabric 传输](../docs/FABRIC-TRANSPORT.md)）的升级不能滚动：新旧 binary 之间建不成 session，必须先停掉全部实例再启动新 binary。Kubernetes 的做法见 [Kubernetes](k8s/README.md) 的滚动策略一节。
 
+## split 拓扑里的 Resident
+
+Resident 的放置候选集要求进程同时开着 `tasks.execution`。`public` 组关掉了 `tasks.execution`，三种部署的 public 预设因此都已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`，Resident 只落在 `background` 组。要让声明了 `#[resident]` 的应用把 Resident 放在 `public` 进程上，必须同时打开它的 `tasks.execution`，否则 `KXED_CONFIG_CHECK=1` 预检与启动都失败，键间约束见 [配置参考](../docs/CONFIGURATION.md#推导默认值与键间约束)。两项都打开后，`public` 与 `background` 的拆分就只剩公网连接一项区别，先评估是否还需要这套拆分。
+
+## N>1 preset 的共同取值
+
+N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
+
+进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须写出 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，列出承认按进程分裂的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`），`tests/deploy/static.sh`、`cargo xtask ec2-env-contract` 与 `cargo xtask kustomize-contract` 强制这一条。没列出而又落到进程内实现的数据，在带 seeds 启动的进程里让启动失败。各拓扑写哪几项见各自 README。
+
 ## 验证
 
 ```bash
@@ -55,7 +65,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 2. 把 Task 存储、业务库与 Search 同步表恢复到同一时间点。Task 与业务数据取自不同时间点时，业务事务与它提交的 Task 可能只恢复了一边。
 3. 用原来的 `tasks.storage.namespace` 启动，namespace 不同的进程看不到恢复的数据。
 
-恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发：持久计划从恢复的游标起按各自的 misfire 策略处理，缺省 `CronMisfire::CatchUp` 逐个补跑全部积压（每轮每条计划至多 `TaskSettings::cron_catch_up_limit`，即 32 个，分多轮补完），`Latest` 只补最后一个，`Skip` 跳过落后超过 `tasks.cron.misfire_grace` 的部分，见 [GUIDE 的停机积压与重叠](../docs/GUIDE.md#停机积压与重叠)；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
+恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发：持久计划从恢复的游标起按各自的 misfire 策略处理，缺省 `CronMisfire::CatchUp` 逐个补跑全部积压（每轮每条计划至多 `TaskSettings::cron_catch_up_limit`，即 32 个，分多轮补完），`Latest` 只补最后一个，`Skip` 跳过落后超过 `tasks.cron.misfire_grace` 的部分，见 [Cron 教程的停机积压与重叠](../docs/guide/05-cron.md#停机积压与重叠)；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
 
 ### 回退到上一版 binary
 
@@ -67,8 +77,8 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Task SQL 表结构新增列或新终态 | 以 [Task 存储合同](../capabilities/task/STORAGE.md) 的降级与回退一节为准 | 按该节处理 |
 | Durable 帧版本升级 | 新 binary 能读旧版本的帧（v3 仍能读 v2 与 v1），旧 binary 读不懂新版本写出的帧 | 同 `format_version` 变化 |
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
-| dispatch、Task、Event 或 Resident 的 wire 形状变化 | 形状不符的对端之间调用返回 `NoRoute`，`KxedFabricWireShapeMismatch` 告警 | 整批替换，或只回退没有改消息类型的 release |
-| 类型名不变、serde 布局变化（如 `AppErr` 增减元素） | 对端不报 `NoRoute`：旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧没有 golden，它只是唤醒提示，布局变化时由存储轮询兜底，结局不变 |
+| dispatch、Task、Event 或 Resident 的业务类型改了字段类型或加了枚举变体 | 业务载荷按字段名编码，这类变化在对端解码时明确失败，不错位执行；`KxedFabricWireShapeMismatch` 只做诊断。只加带 `#[serde(default)]` 的字段或删字段时新旧互通 | 整批替换，或只回退没有改这些业务类型的 release；兼容规则见 [SPEC 第 7.10 节](../docs/SPEC.md#710-载荷编码与兼容) |
+| 框架信封布局变化（如 `AppErr` 增减元素） | 旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧没有 golden，它只是唤醒提示，布局变化时由存储轮询兜底，结局不变 |
 | 新版本增删或改了 `App::cron`，发布时递增了 `tasks.cron.generation` | 旧进程沿用旧代次时不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成比当前更高的值，同一份旧产物不必重新构建；需要保留新计划时改回上一版发布时的代次，不沿用当前值。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |
 
 除最后一行要决定代次外，上面几项都不涉及时，回退与升级相同，可以滚动。
@@ -123,7 +133,7 @@ image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`。Compose、EC2 与 K
 
 | 配置键 | 要求 | 生成 |
 |---|---|---|
-| `access.jwt_key_base64` | 标准 base64，解码后至少 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` |
+| `auth.jwt.secret` | 标准 base64，解码后至少 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` |
 | `session.cookie.protection.key_base64` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` |
 | `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` |
 | `fabric.psk_accept` | 只在轮换期间设置，要求同 `fabric.psk` 且与它不同 | `openssl rand -hex 32` |
@@ -136,7 +146,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 1. 构建 image 时给 facade 打开 `tls` feature（aws-lc-rs）或 `tls-ring` feature（ring）。full-backend image 不带这两个 feature，未编入时设 `server.tls.enabled = true` 启动失败。
 2. 设 `KXED__SERVER__TLS__ENABLED=true`、`KXED__SERVER__TLS__CERT_PATH` 与 `KXED__SERVER__TLS__KEY_PATH`。默认对 HTTP 与独立 WebSocket 生效，业务 TCP 需另设 `KXED__SERVER__TLS__LISTENERS__TCP=true`。
-3. 证书与私钥以只读文件挂载。Kubernetes 用 `kubernetes.io/tls` Secret 卷整卷挂载，不用 `subPath`，否则 kubelet 不更新文件；进程每 `server.tls.reload_interval`（默认 `30s`）轮询文件，证书轮换后新连接换用新证书，不重启进程。启动前的预检（`KXED_CONFIG_CHECK=1`）与启动用同一函数读取证书与私钥并校验配对，挂载路径写错或密钥不匹配时预检以 78 退出；证书只在运行时挂载的 image 不做构建期预检，见[打包自有应用](#打包自有应用)。
+3. 证书与私钥以只读文件挂载。Kubernetes 用 `kubernetes.io/tls` Secret 卷整卷挂载，不用 `subPath`，否则 kubelet 不更新文件；进程每 `server.tls.reload_interval`（默认 `30s`）轮询文件，证书轮换后新连接换用新证书，不重启进程。启动前的预检（`KXED_CONFIG_CHECK=1`）与启动用同一函数读取证书与私钥并校验配对，挂载路径写错或密钥不匹配时预检失败；证书只在运行时挂载的 image 不做构建期预检，见[打包自有应用](#打包自有应用)。
 4. management 端口始终是明文 HTTP/1，探针与 Prometheus 抓取保持 `http://`。
 5. Ingress 或 Gateway 在前面时改为 TLS passthrough 或重新加密到 Pod，否则入口仍需要自己的证书。
 
@@ -196,18 +206,18 @@ HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/my-app"]
 ```
 
-- 模板按 full-backend 的形态写：应用给 facade 打开 `security` feature 并注册 `SecurityPlugin`。HTTP 绑在 `0.0.0.0` 而没有注册 `SecurityPlugin` 时，构建期预检报 `is reachable beyond loopback`；没有编入 `security` feature 时，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 还会报 `have no schema owner`，两者都让构建以 78 失败。照 [README 快速开始](../README.md#快速开始) 写的、不带 `security` 的应用，要么补上这个 feature 并注册 `SecurityPlugin`，要么把 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，后者意味着进程不做 `SecurityPlugin` 的 body limit、WebSocket Origin 校验、CSRF、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），只适合前面已有网关承担这些职责的部署。
+- 模板按 full-backend 的形态写：应用给 facade 打开 `security` feature 并注册 `SecurityPlugin`。HTTP 绑在 `0.0.0.0` 而没有注册 `SecurityPlugin` 时，构建期预检报 `is reachable beyond loopback`；没有编入 `security` feature 时，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 还会报 `have no ConfigSection`，两者都让构建期预检失败。照 [README 快速开始](../README.md#快速开始) 写的、不带 `security` 的应用，要么补上这个 feature 并注册 `SecurityPlugin`，要么把 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，后者意味着进程不做 `SecurityPlugin` 的 body limit、WebSocket Origin 校验、CSRF、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），只适合前面已有网关承担这些职责的部署。
 - 构建时传入 revision：`docker build --build-arg KXED_REVISION="$(git rev-parse HEAD)" -t my-app:local .`。builder 阶段的 `KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，运行阶段的 LABEL 标在 image 上；不传时两处都是 `unknown`，`deploy/observability` 的 `KxedBuildSkew` 告警认不出新旧版本并存。
 - `WORKDIR` 是运行用户可写的目录：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，生产部署仍应把 `tasks.storage.url` 指向共享数据库。
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
 - `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
-- `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录或 `.env.production` 文件，两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检以 78 失败。git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出这个目录；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。
-- `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误以退出码 78 让构建失败；开启预检的取值见 [配置预检](../docs/CONFIGURATION.md#配置预检)，写错取值时以 78 失败，报告的第一条 `error:` 行列出可接受的取值。它写在 `USER 10001:10001` 之后，以运行用户执行，目录可读性的结论与运行期一致；写在前面时以 root 读取，只有 root 可读的目录会通过预检、运行时才失败。预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与 `livecell.uploads.token_key_base64`，整段没配也以 78 失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。所以只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 先以 `KXED_CONFIG_CHECK=1` 运行同一个 binary，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告并以 78 退出；EC2 unit 用一条 `ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 ...` 做同一件事。
+- `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录或 `.env.production` 文件，两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检失败。git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出这个目录；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。
+- `RUN KXED_CONFIG_CHECK=1` 在构建期按镜像内的基础配置校验一次，不启动监听，配置错误让构建失败；开启预检的取值、报告与退出码见 [配置预检](../docs/CONFIGURATION.md#配置预检)。它写在 `USER 10001:10001` 之后，以运行用户执行，目录可读性的结论与运行期一致；写在前面时以 root 读取，只有 root 可读的目录会通过预检、运行时才失败。预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与 `livecell.uploads.token_key_base64`，整段没配也失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。所以只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 先以 `KXED_CONFIG_CHECK=1` 运行同一个 binary，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告后退出；EC2 unit 用一条 `ExecStartPre=/usr/bin/env KXED_CONFIG_CHECK=1 ...` 做同一件事。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
 
 ### 改造清单
 
-full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此带着 `KXED__SERVER__TCP__LISTENERS__MAIN__BIND`、`KXED__SERVER__UDP__LISTENERS__MAIN__BIND` 与 9443/9444 端口。没有注册同名监听的应用照抄时，预检报 `server.tcp.listeners.main is configured but no App::tcp("main") is registered` 并以 78 退出；监听名不同时把 `MAIN` 换成自己的名字（环境变量里写大写）。逐项要改的取值：
+full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此带着 `KXED__SERVER__TCP__LISTENERS__MAIN__BIND`、`KXED__SERVER__UDP__LISTENERS__MAIN__BIND` 与 9443/9444 端口。没有注册同名监听的应用照抄时，预检报 `server.tcp.listeners.main is configured but no App::tcp("main") is registered`；监听名不同时把 `MAIN` 换成自己的名字（环境变量里写大写）。逐项要改的取值：
 
 | 取值 | Compose | EC2 | Kubernetes |
 |---|---|---|---|
@@ -216,14 +226,14 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
 | 配置目录 | image 内 `KXED_CONFIG_DIR` 与 secret 挂载路径；`KXED_ENV=production` 要求其下有 `environments/production/` | env preset 的 `KXED_CONFIG_DIR`、unit 里两条 `test -r` | Secret 挂载路径 `/etc/kxed/environments/production` |
 | 具名监听 | 删掉或改名两条 `LISTENERS__MAIN__BIND` 与 9443/9444 的 `ports` | 从复制出的 env preset 删掉或改名两行，代理配置里的 9443/9444 转发一并删除 | 删掉 Deployment 的两条 env 与 `containerPort`、Service 的 9443/9444、Gateway API 的 `tcp-route` 与 `udp-route`，整条删除 `NetworkPolicy/kxed-ingress` 的 `spec.ingress[2]` |
 | 名字与 label | `name:` 与服务名 | unit 名与 `/etc/kxed` | `namePrefix` 改资源名；`app.kubernetes.io/name: kxed-full-backend` 出现在 selector、PodDisruptionBudget、NetworkPolicy 与 mesh Service 里，selector 不可变，改名要在首次部署前一次改全 |
-| full-backend 专属配置 | n1 删掉 `KXED__ACCESS__JWT_KEY_BASE64`；split 删掉两个服务挂载的 `access_config` secret 与顶层 `secrets.access_config`；没注册 `SessionPlugin` 时再删掉 `KXED__SESSION__COOKIE__*` | 删掉 `kxed.service` 里检查 `access.toml` 的那条 `ExecStartPre=/usr/bin/test -r`，overlay 不再放 `access.toml` | `kxed-resources` Secret 去掉 `access.toml`；没注册 `SeaOrmPlugin`、`RedisPlugin`、`SessionPlugin` 时分别去掉 `database.toml`、`redis.toml`、`session.toml`，没注册 `SessionPlugin` 时再按 `name` 删掉 Deployment 的 `KXED__SESSION__COOKIE__SECURE` env |
+| full-backend 专属配置 | 不用 JWT 时 n1 删掉 `KXED__AUTH__JWT__SECRET`，split 删掉两个服务挂载的 `auth_config` secret 与顶层 `secrets.auth_config`；没注册 `SessionPlugin` 时再删掉 `KXED__SESSION__COOKIE__*` | 不用 JWT 时删掉 `kxed.service` 里检查 `auth.toml` 的那条 `ExecStartPre=/usr/bin/test -r`，overlay 不再放 `auth.toml` | 不用 JWT 时 `kxed-resources` Secret 去掉 `auth.toml`；没注册 `SeaOrmPlugin`、`RedisPlugin`、`SessionPlugin` 时分别去掉 `database.toml`、`redis.toml`、`session.toml`，没注册 `SessionPlugin` 时再按 `name` 删掉 Deployment 的 `KXED__SESSION__COOKIE__SECURE` env |
 | 应用自己的必填项 | `environment` 或 secret 文件 | env preset 或 `/etc/kxed/config/environments/production/` | Secret 或 overlay 的 env |
 
-`access` 是 full-backend 自己用 `ConfigSection` 读的 JWT 密钥段，不是框架 section；`database`、`redis`、`session` 只由对应 plugin 认领。自有应用照抄这些取值时，预检报 `config namespaces have no schema owner: access`，或 `config sections are read by plugins this App does not register: session (SessionPlugin)`，以 78 退出，所以「full-backend 专属配置」一行要按应用实际注册的 plugin 删改。
+`auth`、`database`、`redis`、`session` 都是 plugin 的配置段，由编入 binary 的对应 facade feature 认领。自有应用没有编入某个 feature 却照抄了它的取值时，预检报 `config namespaces have no ConfigSection`，所以「full-backend 专属配置」一行要按应用实际选入的 feature 删改。
 
 改法优先叠加，不改仓库里的原文件，升级时才能直接对比上游：
 
-- Compose：在自己的 override 文件里用 `!reset` 去掉不需要的键，例如 `environment: { KXED__SERVER__TCP__LISTENERS__MAIN__BIND: !reset null, KXED__ACCESS__JWT_KEY_BASE64: !reset null }`；split 拓扑里用 `secrets: !override` 给出不含 `access_config` 的完整挂载列表，用 `ports: !override` 给出完整的端口列表，运行 `docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。`!override` 从 Docker Compose 2.24.4 起支持（[Compose Specification 的 merge 一节](https://github.com/compose-spec/compose-spec/blob/main/13-merge.md#replace-value)），这份写法要求 2.24.4 或更新版本，更早的版本在 `docker compose config` 时无法解析这两个标签；`docker compose version --short` 查看版本，`deploy/compose/validate.sh` 按同一下限检查。
+- Compose：在自己的 override 文件里用 `!reset` 去掉不需要的键，例如 `environment: { KXED__SERVER__TCP__LISTENERS__MAIN__BIND: !reset null, KXED__AUTH__JWT__SECRET: !reset null }`；split 拓扑里用 `secrets: !override` 给出不含 `auth_config` 的完整挂载列表，用 `ports: !override` 给出完整的端口列表，运行 `docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。`!override` 从 Docker Compose 2.24.4 起支持（[Compose Specification 的 merge 一节](https://github.com/compose-spec/compose-spec/blob/main/13-merge.md#replace-value)），这份写法要求 2.24.4 或更新版本，更早的版本在 `docker compose config` 时无法解析这两个标签；`docker compose version --short` 查看版本，`deploy/compose/validate.sh` 按同一下限检查。
 - Kubernetes：在自己的 overlay 里引用本目录的 overlay（kxed 的本地克隆或 git 子模块），用 `images` 换 image、`namePrefix` 改资源名，用 strategic merge patch 的 `$patch: delete` 按 `name` 删 env、按 `containerPort` 删端口；Service 与 Gateway API 路由的 9443/9444 用同样的 patch 删除。`NetworkPolicy/kxed-ingress` 的 9443/9444 不能只删端口：那条规则没有 `from`，删光端口后 `ports` 为空，Kubernetes 把它当成对任意来源放行全部端口，7900/7901 与 9090 随之暴露，所以用 JSON patch 整条删除 `spec.ingress[2]`：
 
   ```yaml
@@ -271,7 +281,7 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
           path: /spec/ingress/2
   ```
 
-  `kxed-resources` Secret 由 [k8s README](k8s/README.md) 里的 `kubectl create secret` 命令生成，不在 kustomize 资源里：自有应用创建它时去掉 `--from-file=access.toml=...`，没注册对应 plugin 时同样去掉 `database.toml`、`redis.toml`、`session.toml` 三项。
+  `kxed-resources` Secret 由 [k8s README](k8s/README.md) 里的 `kubectl create secret` 命令生成，不在 kustomize 资源里：自有应用不用 JWT 时去掉 `--from-file=auth.toml=...`，没注册对应 plugin 时同样去掉 `database.toml`、`redis.toml`、`session.toml` 三项。
 
 - EC2：复制一份 env preset 改成自己的取值，unit 的 `EnvironmentFile` 指向它。
 

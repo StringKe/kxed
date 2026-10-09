@@ -73,7 +73,7 @@ mod review;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -115,17 +115,15 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 ## 函数签名
 
-`#[dispatch]` 标在一个 `async fn` 上，调用它就是一次 dispatch。函数首参必须是上下文 `ctx: &AppCtx`（参数名任意，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。
+`#[dispatch]` 标在一个 `async fn` 上，首参写 `ctx: &AppCtx`，调用写成 `review(&ctx, text).await`。带 `AppCtx` 的上下文都能当首参传进去，可传的上下文见 [SPEC 的上下文表](../SPEC.md#51-http)；首参写错时编译报错会直接给出改法，完整规则见 [SPEC 第 7.8 节](../SPEC.md#78-result-dispatch)。
 
-`async fn f(ctx: &AppCtx, x: T)` 调用写成 `f(&ctx, x).await`；生成的公开函数首参是 `&impl AsRef<AppCtx>`，`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 可以直接传，其余参数与声明一致，因此不能把它取成 fn 指针。
+调用方的上下文只用来选路，函数体里的 `ctx` 是执行进程的上下文，不带调用方的请求身份。`N=1` 时函数在本进程执行；`N>1` 时框架挑一个有执行资格的进程，`tasks.execution.enabled = false` 的进程只发起调用。业务代码里没有节点身份。
 
-缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递、是 `&mut`、类型别名或末段不是 `AppCtx` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>`; the type path must end in `AppCtx`, a type alias is not accepted``。
-
-调用时传入的是调用方的上下文，选路取自它所在的 runtime，runtime 不在运行态时返回 503 `dispatch_unavailable`，调用期限取所选 route 的 `dispatch.timeout`。函数体内的首参是执行进程的上下文，本机与远端执行都不带调用方的请求身份。`N=1` 时函数在本进程执行。`N>1` 时框架选一个有执行资格的进程执行，`tasks.execution.enabled = false` 的进程只发起调用、不执行。业务代码里没有节点身份。
+函数改名后，还在跑旧版本的进程找不到它；改名时写上 `#[dispatch(name = "旧函数名")]`，规则见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
 ## 错误与分类
 
-其余参数与返回值经 postcard 编码，所以类型要实现 `Serialize` 与 `Deserialize`。返回值必须是 `Result<T, E>`，`E` 还要实现 `From<kxed::DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`（连同它要求的 `Debug`、`Display` 与 `std::error::Error`）。错误有两个来源：
+除首参外的参数与返回值都要实现 `Serialize` 与 `Deserialize`，编码规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。返回值写 `Result<T, E>`，`E` 要实现 `From<DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`。错误有两个来源：
 
 - 业务错误是函数自己返回的 `Err(E)`。执行进程把它原样送回，调用方拿到同一个枚举值。
 - 框架错误是选路、传输和超时这类失败，类型是 `DispatchError`，经 `From<DispatchError>` 转成 `E`。
@@ -134,28 +132,24 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 `#[call_failure(transparent, from)]` 的变体沿用内层 `DispatchError` 的分类，并生成 `From<DispatchError>`。`status = 422` 声明转成 `AppErr` 时的状态码，任一变体写了它，derive 就生成保留分类的 `From<ReviewError> for AppErr`，handler 直接 `?`；`message = ".."` 生成 `Display` 与 `std::error::Error`，`{word}` 取命名字段，`{0}` 取元组字段。
 
-`E = AppErr` 也可以：框架错误转成的 `AppErr` 保留状态码、code 与分类，`dispatch_panic` 的 500 仍是 `Indeterminate`，`may_have_executed()` 为真。函数自己用 `AppErr::new` 返回的业务错误没有这份记录，按状态码分类。
+`E = AppErr` 也可以：框架错误转成的 `AppErr` 保留状态码、code 与分类。函数自己用 `AppErr::new` 返回的错误没有记录分类，按状态码推出：503 是 `NotExecuted`，其余 5xx 是 `Indeterminate`，4xx 是 `Settled`。调用方要按「已执行」处理业务错误时用上面的错误枚举。
 
-4xx 是 `may_have_executed()` 为假的 `Settled`；500 的 `class()` 也是 `Settled`，但 `retry_class()` 是 `Indeterminate`、`may_have_executed()` 为真，因为 500 分不出确定性错误与提交副作用后的故障。
+`DispatchError` 转成 `AppErr` 时带 code，例如 `NoExecutor` 是 503 `dispatch_no_executor`。常见的三类：
 
-调用方要按「已执行」处理业务错误时用上面的错误枚举，加 `status` 后它到 `AppErr` 的转换也保留这个分类。
+- `Unavailable`、`NoExecutor` 是 `NotExecuted`，函数没跑，退避后重发即可。
+- `TooLarge`、`Encode` 这类是 `Settled`，重发得到同样结果，要改参数或类型。
+- `Timeout`、`Panic` 这类是 `Indeterminate`，函数可能已执行，只有幂等调用可以重发。
 
-`DispatchError` 转成 `AppErr` 时带 code，code 是 `dispatch_` 加变体名的 snake_case，例如 `NoExecutor` 是 `dispatch_no_executor`。`class()` 给出能否重发：
-
-| `DispatchError` | 状态码 | 分类 |
-|---|---|---|
-| `Unavailable`、`NoExecutor` | 503、503 | `NotExecuted`，可以退避后重发；`NoExecutor` 表示此刻没有接纳新工作的执行进程，执行进程加入后重发可成功 |
-| `TooLarge`、`Encode`、`Decode`、`NotRegistered` | 413、500、500、500 | `Settled`，重发得到同样结果 |
-| `Timeout`、`Interrupted`、`ReplyUndeliverable`、`ReplyUndecodable`、`ReplyEncode`、`Panic`、`Failed` | 504、502、502、502、500、500、500 | `Indeterminate`，函数可能已执行，只有幂等调用可以重发 |
+每个变体的状态码、code 与分类见 [SPEC 第 5.1 节](../SPEC.md#51-http) 的 `DispatchError` 表。
 
 ## 重发
 
-重发不用手写循环。`CallRetry` 按分类决定：`NotExecuted` 总是重发，`Indeterminate` 只在声明幂等时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`。构造函数是 `const fn`，可以写成常量：
+重发不用手写循环。`CallRetry` 按分类决定：`NotExecuted` 总是重发，`Indeterminate` 只在写了 `.idempotent()` 时重发，`Settled` 不重发，第 n 次失败后等 `backoff × n`。构造函数是 `const fn`，可以写成常量：
 
 ```rust
-const REVIEW_RETRY: kxed::CallRetry = kxed::CallRetry::new(3)
+const REVIEW_RETRY: kxed::error::CallRetry = kxed::error::CallRetry::new(3)
     .backoff(std::time::Duration::from_millis(100))
-    .idempotent(true);
+    .idempotent();
 
 let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
 ```

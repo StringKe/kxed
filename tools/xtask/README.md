@@ -50,7 +50,7 @@ cargo xtask help
 
 六个场景命令的负载与判定见 [性能与容量验收](../../docs/BENCH.md) 的场景表（C2 房间、C6 混合、C3 Fly、C4 断连、C5b 写满、C5 慢盘）。
 
-`code-shape` 覆盖源码与 Cargo、YAML、JSON、Dockerfile 等可执行配置。Markdown、lockfile 和生成目录不计入。
+`code-shape` 的扫描范围与限额见 `.claude/rules/code-shape.md`（源文件 `.stdai/standards/rules/code-shape.md`）。
 
 ## 在门禁里的位置
 

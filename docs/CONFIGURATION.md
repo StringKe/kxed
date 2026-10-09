@@ -1,8 +1,26 @@
 # 配置参考
 
-本文维护框架配置的来源、优先级、默认值和校验边界。初次配置应用见 [上手教程](GUIDE.md#7-配置)，部署操作见 [部署指南](../deploy/README.md)。
+本文维护框架配置的来源、优先级、默认值、校验边界和进程级缺省行为。初次配置应用见 [上手教程的配置篇](guide/08-config.md)，部署操作见 [部署指南](../deploy/README.md)。
 
-`ConfigLoader` 使用 `config-rs`、`dotenvy`、`serde_ignored` 与 `secrecy`，一次性构造不可变 `ConfigRepository`。框架、官方 plugin 和业务 plugin 都实现 `ConfigSection`，以 namespace 提供默认值、typed deserialization 和启动期 `validate()`；每个 namespace 只有一个完整 schema owner，不能用多个 partial section 分别消费同一 namespace。解析结果按 Rust type 缓存为 `Arc<T>`。`AppCtx::config<T>()` 与 `Running::config<T>()` 读取同一个 Repository。
+`ConfigLoader` 使用 `config-rs`、`dotenvy`、`serde_ignored` 与 `secrecy`，一次性构造不可变 `ConfigRepository`。框架、官方 plugin、业务 plugin 和应用都用 `#[derive(ConfigSection)]` 声明 section，以 namespace 提供默认值、typed deserialization 和启动期校验；每个 namespace 只有一个完整 schema owner，不能用多个 partial section 分别消费同一 namespace。解析结果按 Rust type 缓存为 `Arc<T>`。任何上下文的 `ctx.config::<T>()` 与 `Running` 的 `config::<T>()` 读取同一个 Repository。
+
+<!-- 不编译：片段，完整工程见上手教程的配置篇 -->
+```rust,ignore
+use kxed::prelude::*;
+
+#[derive(Deserialize, ConfigSection)]
+#[config(check = check_chat)]
+pub(crate) struct ChatConfig {
+    #[config(default = 256)]
+    pub(crate) max_text_bytes: usize,
+}
+
+fn check_chat(config: &ChatConfig) -> Result<(), String> {
+    (1..=4096).contains(&config.max_text_bytes).then_some(()).ok_or_else(|| "max_text_bytes must be in 1..=4096".into())
+}
+```
+
+namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `chat`），`#[config(namespace = "..")]` 改写它。字段写 `#[config(default = ..)]` 给缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺失时报错写出点分键与环境变量名。结构体上还可写 `check = f`（`f(&Self) -> Result<(), String>`）、`owner = P`（读取它的 plugin，可重复）与 `cluster_consistent = ["key"]`。
 
 ## 最少配置
 
@@ -17,9 +35,9 @@
 
 ## 配置预检
 
-上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：`run`、`run_blocking` 与 `supervise` 只加载并校验配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。
+上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：`run`、`supervise` 与 `run_command` 只加载并校验配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）；部署脚本按退出码 78 区分配置错误与其他启动失败。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。
 
-开启预检的取值是 `1`、`true`、`yes`，不分大小写；未设、空值、`0`、`false`、`no` 正常启动。其他取值（包括 `on`、`y`）不启动，报告首条 `error:` 列出可接受的取值并退出 78：Dockerfile 里的 `RUN KXED_CONFIG_CHECK=..` 写错取值时构建直接失败，不会正式启动后挂在监听上。`kxed::config_check_requested()` 对这类取值同样返回 `true`，`run()` 之前连外部服务的代码照常跳过。
+开启预检的取值是 `1`、`true`、`yes`，不分大小写；未设、空值、`0`、`false`、`no` 正常启动。其他取值（包括 `on`、`y`）不启动，报告首条 `error:` 列出可接受的取值并以 78 退出：Dockerfile 里的 `RUN KXED_CONFIG_CHECK=..` 写错取值时构建直接失败，不会正式启动后挂在监听上。
 
 ### 报告格式
 
@@ -33,20 +51,18 @@
 | `error: <message>` | 每条错误一行，有任意一行时退出 78。错误一次列全：App 登记错误（setter 重复调用、保留路径、重复的 WebSocket 路由、`cron_named` 重名等）逐条列出，`start` 只报其中第一条；多个判定报出的同一条错误只列一次 |
 | `unclaimed: <namespace>` | 没有 schema 认领的 namespace |
 | `cluster_consistent: <key> <fingerprint>` | 每个登记键的取值指纹，见[集群一致键](#集群一致键) |
-| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[on(E, durable)]` 订阅者的持久身份，每个 `#[resident]` 的 namespace 与它 `#[handles]` 的消息名，按 kind、所属 namespace 与 identity 排序 |
+| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[on(E, durable)]` 订阅者，每个 `#[resident]` 与它 `#[handles]` 的消息的跨进程名字，按 kind、所属 Resident 与名字排序 |
 
-`identity:` 行有四种格式：
+`identity:` 行有两种格式：
 
-- Task、dispatch、event：`identity: <kind> <identity> v<version> explicit|derived`，有别名时追加 ` aliases=<a,b>`。
-- durable 订阅者：`identity: durable <持久身份> v<Event 版本> explicit|derived`，写了 `aliases` 时追加 ` aliases=<a,b>`。没写 `identity = ".."` 时持久身份是 `<crate 名>::fn`，记为 `derived`。
-- Resident：`identity: resident <namespace> v<version> explicit|derived`。namespace 与类型名最后一段相同时记为 `derived`。
-- 消息：`identity: message <namespace>/<消息名> v<version>`，版本取所属 Resident 的版本，不标来源。
+- Task、dispatch、event、durable 订阅者与 Resident：`identity: <kind> <name> explicit|derived`，kind 取 `task`、`dispatch`、`event`、`durable`、`resident`；写了 `name = ".."` 记为 `explicit`，否则记为 `derived`；有别名时追加 ` aliases=<a,b>`。
+- 消息：`identity: message <Resident 名>/<消息名>`，不标来源。
 
-派生 identity 与缺省 namespace 随 crate 名和类型名变化，落库的 Task、Resident 状态与跨进程消息按它们找 handler：上线前分别用新旧 binary 跑一次预检并对比 `identity:` 段，消失或改名的行就是旧记录会找不到 handler 的声明。
+`derived` 的名字随类型名或函数名变化，落库的 Task、durable 投递与跨进程消息按名字找 handler：上线前分别用新旧 binary 跑一次预检并对比 `identity:` 段，消失或改名的行就是旧记录会找不到 handler 的声明，改名规则见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)。
 
 ### 检查项
 
-报告覆盖框架 section、本 App 认领且有配置值的已登记 section、具名监听名与 `fabric.allow_process_local` 的拼写。下表各项与 `start` 用同一判定，失败都计为 `error:` 并以 78 退出：
+报告覆盖框架与应用自己的 section、owner 已注册或声明且有配置值的 plugin section、具名监听名与 `fabric.allow_process_local` 的拼写。下表各项与 `start` 用同一判定，失败都计为 `error:` 并以 78 退出：
 
 | 检查项 | 失败条件 |
 |---|---|
@@ -58,7 +74,7 @@
 | Livecell 转发 | 注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`） |
 | plugin 配置 | 注册实例的 `Plugin::check_config` 与只声明类型的 `Plugin::check_type_config` 报错，见 [plugin 配置错误](#plugin-配置错误) |
 | plugin 依赖图 | 同一 plugin 注册两次（含与框架自带的 Presence、Event、Resident、Task plugin 重名，以及 `App::plugins_with` 返回的类型与直接注册或另一组重名）；注册实例 `require` 的 plugin 没注册、`require_capability` 的 capability 没有提供者（例如 `AuthPlugin::with_sessions` 没有注册 `SessionPlugin`）；同一 capability 有两个提供者；依赖成环。与 start 构建 plugin 前共用同一个图解析函数 |
-| Resident 托管 | binary 编入了 `#[resident]` 声明，`residents.hosting.enabled` 为 `true` 而 `tasks.execution.enabled` 为 `false`（与 `ResidentPlugin` 的 start 共用同一个判定函数）；不托管 Resident 的进程同时写 `residents.hosting.enabled = false` |
+| Resident 托管 | 托管 Resident 的进程关了 Task 执行面，见 [推导默认值与键间约束](#推导默认值与键间约束) |
 | 进程内数据面 | 集群成员选中了没有承认的进程内实现，见 [进程内数据面的集群判定](#进程内数据面的集群判定) |
 | 未认领 namespace | `config.strict` 为 `true` 时存在没有认领的 namespace，见 [section 的归属](#section-的归属) |
 
@@ -68,15 +84,15 @@
 
 - plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。只有 plugin 登记了 WebSocket 路由时，单独的 `server.websocket.bind` 是否与其他监听重复也由 `start` 判定。
 - 端口被本机其他进程占用，或 `0.0.0.0` 与具体 IP 的同端口能否共存（随平台与 socket 选项而定），要真正绑定才知道，由 `start` 判定。
-- 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [run() 之前读配置的应用](#run-之前读配置的应用)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
+- 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [要连库才能构造的 plugin](#要连库才能构造的-plugin)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
 - 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，而 `FlyAccounts::new` 需要已连库的 `AccountService`，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。改账户前缀或这两个键后，在能连库的环境里正式启动一次确认。
 - `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
-- 没有任何取值的 section 框架不校验，由读取它的 plugin 判定。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
+- 没有任何取值的 plugin section 框架不校验，由读取它的 plugin 判定；应用自己的 section 不在此列，总是校验。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
-- `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。计划名长度、同一 Task 类型下的重名与 Cron 选项（优先级与声明不一致、绝对 deadline、取消令牌）在登记时判定，属于预检范围。
+- `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。Cron 表达式解析、计划名长度与同一 Task 类型下的重名在登记时判定，属于预检范围。
 
 ### plugin 配置错误
 
@@ -116,15 +132,19 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 ### section 的归属
 
-`config_section!(T, plugins = [P, ..])` 登记读取 `T` 的 plugin。预检与 start 用同一组已注册 plugin 判定，只读取并认领没有 owner 或至少一个 owner 已注册的 section，随后立即检查未认领，start 的这一步在任何 plugin 启动之前。认领的来源因此只有三种：框架加载期读取的 section、应用在 `run()` 之前自己读过的 section、上面这组 section；plugin 启动时顺带读到的 namespace 不算认领。配了某 plugin 的 section 却没注册它、应用也没读过时，`config.strict` 下预检与 start 都失败，错误单独列出这类 namespace 与读取它的 plugin（`config sections are read by plugins this App does not register: session (SessionPlugin); ...`），处理是注册这个 plugin 或删掉这段配置；拼错或没登记 schema 的 namespace 仍报 `config namespaces have no schema owner`。没有 owner 的应用 section 在两边都会被读取校验并认领。
+认领只有一条规则：编入 binary 的 `#[derive(ConfigSection)]` 都认领自己的 namespace，与是否注册读取它的 plugin、是否在运行时读过无关；`ConfigRepository::get::<T>(path)` 读过的路径同样算认领。剩下的未认领 namespace 只能是拼错的键或没有声明 schema 的配置，预检与 start 用同一判定，start 的这一步在任何 plugin 启动之前。
 
-### run() 之前读配置的应用
+认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但不读取。
 
-预检只执行 `run()` 内的判定，`run()` 之前的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，从它读框架 section（例如 `audit`），连库、迁移后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`），几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型认领 section、做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。`main` 因此只有一条路径，不需要按 `kxed::config_check_requested()` 分支。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)；应用自己的 section 用 `kxed::config_section!` 登记，预检才会校验并认领它。有两类 section 仍要在 `run()` 之前读一次，读到的值交给闭包：owner plugin 不注册的 section（例如应用自己连库时不注册 `SeaOrmPlugin`，`database` 不读就是未认领），以及可能整段缺失的应用 section（键只来自环境变量时，没有任何取值的 section 预检不校验，缺失要到闭包里才报）。`run()` 之前读配置的结果交给 `App::exit_on_config_error`：预检模式下出错时它打印只含这条错误的 `config check: FAIL` 报告并以 78 退出，其余情况原样返回；直接用 `?` 时预检以 1 退出且没有报告。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以这个变量运行目标 binary 并透传退出码。
+### 要连库才能构造的 plugin
+
+预检只执行 `run()` 内的判定，`main` 里 `run()` 之前的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，从它读框架 section（例如 `audit`），连库、迁移后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`），几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
+
+只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。`main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以预检变量运行目标 binary 并透传退出码。
 
 ### 集群一致键
 
-`cluster_consistent` 行是集群内必须一致的键与取值指纹：取值按文本做 blake3 后截取前 16 位十六进制，不暴露取值。键未配置时按 section 声明的默认值计算，省略与显式写出默认值的进程指纹相同。报告列出编入 binary 的全部登记，与是否注册对应 plugin 无关。第三方与应用 section 用 `kxed::config_section!(T, cluster_consistent = [..])` 登记自己的键，第三方 plugin 的 section 再加 `plugins = [P]`，没有登记的 section 列在 `unclaimed`。框架与官方 plugin 登记的键：
+`cluster_consistent` 行是集群内必须一致的键与取值指纹：取值按文本做 blake3 后截取前 16 位十六进制，不暴露取值。键未配置时按 section 声明的默认值计算，省略与显式写出默认值的进程指纹相同。报告列出编入 binary 的全部登记，与是否注册对应 plugin 无关。第三方与应用 section 在 derive 上写 `#[config(cluster_consistent = ["key"])]` 登记自己的键。框架与官方 plugin 登记的键：
 
 | 键 | 不一致的后果 |
 |---|---|
@@ -161,6 +181,8 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `server.tcp.listeners.<name>.bind` | `server.tcp.bind` | 名字必须有同名 `App::tcp` 注册；UDP 同理 |
 | `livecell.forward.trusted_proxy`、`fly.accounts.trusted_proxy` | `inherit`，跟随 `security.trusted_proxy.policy` | 写 `disabled` 启动失败 |
 
+托管 Resident 依赖 Task 执行面：binary 编入了 `#[resident]` 声明时，`residents.hosting.enabled = true`（缺省）的进程要求 `tasks.execution.enabled = true`，否则预检与 `ResidentPlugin` 的 start 用同一判定失败，报错以 `residents.hosting.enabled requires tasks.execution.enabled` 开头。只调用 Resident、不托管的进程（例如关了 Task 执行面的接入进程）显式写 `residents.hosting.enabled = false`。
+
 跨键约束：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 都不得小于 Livecell 的 `max_upload_bytes`；`server.http.grpc.streaming` 要求 `server.http.h2.enabled`；`tasks.map.per_root_in_flight` 不超过 `tasks.concurrency`；`residents.placement.release_timeout` 小于 `call_timeout` 与接管跨度；`session.backend`、`cache.backend` 或 `security.rate_limit.backend` 为 `redis` 时要求 `redis.url`。
 
 ## 来源与优先级
@@ -192,9 +214,9 @@ ConfigLoader::with_default
 
 `ConfigLoader::testing()` 固定 environment 为 `test`，默认不读取文件、dotenv 或 process environment。文件相对路径形成 namespace：`config/server.toml` 映射 `server`，`config/plugins/mail.toml` 映射 `plugins.mail`。同一层内按 namespace 段数从少到多合并，段数相同按路径排序，因此 `config/plugins/mail.toml` 覆盖 `config/plugins.toml` 里 `[mail]` 表的同名 key，未覆盖的 key 保留。符号链接按目标读取，namespace 取链接所在路径；名字以 `.` 开头的文件和目录不读取，因此 Kubernetes Secret 与 ConfigMap 可以整卷挂载为 config-dir（其 `..data` 与 `..<时间戳>` 目录被跳过）。悬空符号链接与目录环使加载失败。
 
-没有任何 `ConfigSection` 认领的顶层 namespace 默认让启动失败。例如拼错第一段的 `KXED__SERVR__HTTP__BIND` 不属于任何 schema，放行就会带着默认值静默运行。`App::start()` 在任何 plugin 启动之前用 `ConfigRepository::unclaimed_namespaces()` 枚举这类 namespace，以 `ConfigError::UnclaimedNamespaces` 失败：拼错或没登记 schema 的报 `config namespaces have no schema owner: <list>; fix the key, or register the application's own section with kxed::config_section! (or read it before run())`，处理顺序是改正拼错的键、用 `kxed::config_section!` 登记应用自己的 section，或在 `run()` 之前读一次；有登记 schema、只是读取它的 plugin 没注册的，记进 `unregistered_owners` 并报 `config sections are read by plugins this App does not register: <namespace> (<plugin>); register the plugin ...`。两类都不靠关 `config.strict` 处理：那会让这段配置连同之后拼错的键一起被静默忽略。文件、`.env`、进程环境与 override 写入的 namespace 一律适用。
+没有任何 `ConfigSection` 认领的顶层 namespace 默认让启动失败。例如拼错第一段的 `KXED__SERVR__HTTP__BIND` 不属于任何 schema，放行就会带着默认值静默运行。`App::start()` 在任何 plugin 启动之前用 `ConfigRepository::unclaimed_namespaces()` 枚举这类 namespace，以 `ConfigError::UnclaimedNamespaces` 失败，报 `config namespaces have no ConfigSection: <list>; fix the key, or declare the section with #[derive(ConfigSection)]`：改正拼错的键，或给应用自己的配置声明 section。不靠关 `config.strict` 处理：那会让这段配置连同之后拼错的键一起被静默忽略。文件、`.env`、进程环境与 override 写入的 namespace 一律适用。
 
-- 业务 section 要在 `App::start` 之前经 `RuntimeConfig::repository().section::<T>()` 读取，或用 `config_section!` 登记、且没有 owner 或 owner plugin 已注册或声明，namespace 才算已认领；plugin 在 build 或 start 里顺带读到的不算，见上文 section 的归属。
+- 编入 binary 的 section 都认领自己的 namespace，见上文 [section 的归属](#section-的归属)。
 - `ConfigRepository::get::<T>(path)` 读过的路径也算已认领；同一张表里拼错的兄弟键仍被报出。
 - 点分 namespace（`plugins.mail`）只认领自己的子树，`plugins.mial` 这类同级拼错按完整路径报告。
 - `config.strict = false`（`KXED__CONFIG__STRICT=false`）时改为每个 namespace 写一条 `target: "kxed::config"` 的 warn，不拒绝启动。
@@ -214,6 +236,22 @@ ConfigLoader::with_default
 | `dotenv_ignored` | dotenv 里被忽略的非 `KXED__` 键名，只列键名 |
 
 同样的信息经 `ConfigRepository::sources() -> &ConfigSources` 读取。
+
+## 进程缺省行为
+
+本节集中写进程级的缺省行为。跑通教程不需要它们，部署、排查或改启动方式时再查。
+
+| 项目 | 缺省行为 | 要改时 |
+|---|---|---|
+| 入口 | `#[kxed::main] async fn main() -> kxed::Result<()>` 是唯一的应用入口：它自建多线程 Tokio runtime 运行 `main`，`main` 返回后 runtime 至多再等 10 秒就关闭 | 不需要改；`kxed::tokio::main` 只留给不启动 `App` 的程序 |
+| `kxed::Result<T>` | 即 `Result<T, Box<dyn std::error::Error + Send + Sync>>`，只给 `main` 与组装 `App` 的函数用；它有意不进 prelude，handler 里的 `Result` 仍是标准库那个 | 不需要改 |
+| 应用版本 | 由 `App::version` 给出，缺省不设 | `App::new().version(env!("CARGO_PKG_VERSION"))` 把版本写进就绪日志 `kxed ready` 与指标 `kxed_build_info{app_version}`，滚动发布时据此确认每个副本跑的版本 |
+| 监听地址 | HTTP 监听 `127.0.0.1:8080`；内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定 | 见 [配置键](#配置键) |
+| panic 策略 | kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind | 不要在 `[profile.*]` 里设 `panic = "abort"`：abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn |
+
+`run()`、`supervise()` 与 `run_command()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
+
+两种 `spawn_blocking` 停机时表现不同。`PluginTasks::spawn_blocking` 跑在框架自有的有界 worker 上，停机到期后框架不再等它。`tokio::task::spawn_blocking` 与 `tokio::fs` 跑在 Tokio 阻塞线程池，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）也走这个线程池：卡在慢盘或挂起的网络卷上时，Tokio runtime 析构会一直等它们。`#[kxed::main]` 在 `main` 返回后用 `shutdown_timeout` 关闭 runtime，至多再等 10 秒，卡住的阻塞任务不会让进程挂住；启动后还要执行业务步骤的应用在同一个 `main` 里调用 `App::supervise()`，同样受这条保护。
 
 ## 取值写法
 
@@ -250,7 +288,7 @@ ConfigLoader::with_default
 | `server.http.allow_without_security` | `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY` | `false`；公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）而没有注册 `SecurityPlugin` 时启动失败，`true` 承认不带 SecurityPlugin 暴露，启动仍写一条 warn；错误原文见 [SECURITY.md](../SECURITY.md) |
 | `server.websocket.bind` | `KXED__SERVER__WEBSOCKET__BIND` | 空，使用 HTTP upgrade |
 | `server.websocket.read_idle_timeout` | `KXED__SERVER__WEBSOCKET__READ_IDLE_TIMEOUT` | `60s`，范围 `1s`..=`24h`；任何入站帧都重置计时，到期关闭连接；服务端每 `min(15s, read_idle_timeout / 4)` 发一次 Ping；计入 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
-| `server.addr_file` | `KXED__SERVER__ADDR_FILE` | `null`；设置后进程就绪时用同目录临时文件加 rename 原子写出 JSON `{http, ws, tcp{name}, udp{name}, management, fabric_cluster, fabric_gossip, pid}`，写不进去时启动失败并回滚；用 `kxed::AddrFile::read` 读回，监听绑 `:0` 时取实际端口 |
+| `server.addr_file` | `KXED__SERVER__ADDR_FILE` | `null`；设置后进程就绪时用同目录临时文件加 rename 原子写出 JSON `{http, ws, tcp{name}, udp{name}, management, fabric_cluster, fabric_gossip, pid}`，写不进去时启动失败并回滚；用 `kxed::app::AddrFile::read` 读回，监听绑 `:0` 时取实际端口 |
 | `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`，`0s` 关闭，范围 `1ms`..=`60s`；handler 单次 poll 超过它时计入 `kxed_handler_slow_polls_total{surface}`，用于发现阻塞 worker 的同步代码 |
 | `server.http.grpc.streaming` | `KXED__SERVER__HTTP__GRPC__STREAMING` | `false`；`true` 时 `Content-Type` 以 `application/grpc` 开头的请求不受 `handler_timeout`、`body_timeout` 与累计 `max_body_bytes` 约束，只受 `body_idle_timeout` 约束，并按 5 字节帧头逐条检查单条消息；要求 `server.http.h2.enabled = true` |
 | `server.http.grpc.max_message_bytes` | `KXED__SERVER__HTTP__GRPC__MAX_MESSAGE_BYTES` | `4194304`（4MiB），范围 1..=1073741824；gRPC 请求用它代替 `max_body_bytes`。非流式（`server.http.grpc.streaming = false`）按整个请求体计，超限回 HTTP 413，不带 `grpc-status`，tonic 客户端看到 `INTERNAL` 或 `UNKNOWN`；流式按单条消息计，超限回 `grpc-status: 8`（RESOURCE_EXHAUSTED） |
@@ -308,7 +346,8 @@ ConfigLoader::with_default
 | `tasks.storage.lease_duration` | `KXED__TASKS__STORAGE__LEASE_DURATION` | `30s`，范围 1ms 到 24h；持久 TaskService 要求至少为 `tasks.control_timeout` 的三倍 |
 | `tasks.storage.poll_interval` | `KXED__TASKS__STORAGE__POLL_INTERVAL` | 未设置时取 min(`100ms`, 租期 / 3)；显式值大于 0 且不超过租期的三分之一；约束空闲存储扫描和控制状态轮询，本机接纳或执行槽位释放会立即唤醒领取；执行中的任务和已确认的 linked 取消监听不按它轮询，取消与终态经完成提示发现，提示丢失时由续租或租期兜底查询发现 |
 | `tasks.dead_letter_retention` | `KXED__TASKS__DEAD_LETTER_RETENTION` | `7d`，范围 `1m`..=`365d`；`#[task(dead_letter)]` 的死信保留时长 |
-| `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限。默认没有队列，最多 16 个。环境变量名一律大写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`，加载时整个键转成小写再匹配，所以含大写字母或 `.`（`.` 会被当成层级分隔）的队列名只能写在配置文件里；含 `-` 的变量名 shell 无法 `export`，只能经 Compose 或 Kubernetes 的 env 设置。只用小写字母、数字与 `_` 命名的队列在各种来源里都能配置。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
+| `tasks.queues.default_concurrency` | `KXED__TASKS__QUEUES__DEFAULT_CONCURRENCY` | 未设置时跟随 `tasks.concurrency`；显式值范围 1..=`tasks.concurrency`。`#[task(queue = "..")]` 声明过的队列不需要配置就存在，没在 `tasks.queues.<name>` 单独配置的队列（`default` 除外）取这个并发；`default` 队列未单独配置时只受 `tasks.concurrency` 约束。越界时报 `tasks: queues.default_concurrency must be in 1..=concurrency` |
+| `tasks.queues.<name>.concurrency` | `KXED__TASKS__QUEUES__<NAME>__CONCURRENCY` | 写了这个队列时必填，范围 1..=`tasks.concurrency`；同队列的 Normal Task 在本进程同时执行的上限，只用来改并发，不写时取 `tasks.queues.default_concurrency`。配置了却没有任何 `#[task(queue = "..")]` 声明的队列名（`default` 除外）启动失败，用来拦拼写错误。最多 16 个。环境变量名一律大写，例如 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY`，加载时整个键转成小写再匹配，所以含大写字母或 `.`（`.` 会被当成层级分隔）的队列名只能写在配置文件里；含 `-` 的变量名 shell 无法 `export`，只能经 Compose 或 Kubernetes 的 env 设置。只用小写字母、数字与 `_` 命名的队列在各种来源里都能配置。越界时的报错文本为 `tasks: queues concurrency must be in 1..=concurrency`，不回显取值 |
 | `tasks.queues.<name>.consume` | `KXED__TASKS__QUEUES__<NAME>__CONSUME` | `true`；`false` 时本进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束 |
 | `fabric.allow_process_local` | `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | `[]`；列表或逗号文本，合法名字为 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`，未知名字启动失败并列出合法名。列出的进程内实现在集群里照常启动，运行期加入集群也不写 warn、不置 degraded gauge；没列出的在启动时已在集群中（配置了 `fabric.seeds`）的进程里启动失败，运行期才被加入集群时写一次 warn 并把对应 gauge 置 1（`search`、`auth` 与 `object_store` 只写 warn，没有 gauge），不摘 readiness。各项判据见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | `fabric.cluster_id` | `KXED__FABRIC__CLUSTER_ID` | `kxed` |
@@ -360,6 +399,7 @@ ConfigLoader::with_default
 | `auth.default_guard` | `KXED__AUTH__DEFAULT_GUARD` | `user`；`AuthPlugin::with_*` 声明的 guard 名，见 [多用户体系](AUTH.md#多用户体系) |
 | `auth.default_policy` | `KXED__AUTH__DEFAULT_POLICY` | `required`；未匹配 `auth.anonymous_paths` 与 `auth.required_paths` 的路径要求身份，见 [认证配置](AUTH.md#配置) |
 | `auth.guard_paths` | `KXED__AUTH__GUARD_PATHS__<i>__PREFIX`、`KXED__AUTH__GUARD_PATHS__<i>__GUARD` | `[]`；`{ prefix, guard }` 列表，最长前缀选择 primary guard；环境变量用从 0 开始的下标，整体替换文件里的列表 |
+| `auth.jwt.secret` | `KXED__AUTH__JWT__SECRET` | 空；单个 HS256 密钥（标准 base64，`SecretString`，Debug 与报错脱敏）的简写，只服务一个 `auth.jwt.issuers`，`AuthPlugin::new()` 不需要其他代码即可验签。与 `auth.jwt.keys` 同时设置时启动失败，报 `jwt.secret and jwt.keys are both set; keep jwt.secret for a single HS256 key, or move it into jwt.keys for RS256 and key rotation`；RS256 等非对称算法、多个 issuer 与密钥轮换写 `auth.jwt.keys`。`auth.jwt.enabled = true` 时要求 `secret` 或 `keys`，以及 `issuers` 与 `audiences`，其余 JWT 键见 [认证配置](AUTH.md#配置) |
 | `auth.guards.<guard>.stateful` | `KXED__AUTH__GUARDS__<GUARD>__STATEFUL__*` | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
 | `auth.stateful.*` | `KXED__AUTH__STATEFUL__*` | token、session 有效期、闲置超时、容量、操作期限、清理预算和撤销保留期见 [认证配置](AUTH.md#配置) |
 | `fly.accounts.challenge_ttl` | `KXED__FLY__ACCOUNTS__CHALLENGE_TTL` | `5m`；第二因素挑战有效期，范围 `30s`..=`15m` |
@@ -414,7 +454,7 @@ TLS（facade feature `tls` 或 `tls-ring`）：
 | `server.tls.min_version` | `"1.2"`，可选 `"1.3"` |
 | `server.tls.listeners.http`、`.websocket`、`.tcp` | `true`、`true`、`false`；management 端口始终明文，`server.public.enabled = false` 的进程不加载证书 |
 
-证书热加载在 Tokio 阻塞线程池上读文件，证书在挂起的网络卷上时 `#[kxed::tokio::main]` 的 runtime 会在停机后一直等它；打开这个 feature 的应用用同步 `main` 调 `App::run_blocking()`，见 [GUIDE 附录](GUIDE.md#附录进程的缺省行为)。
+证书热加载在 Tokio 阻塞线程池上读文件，停机时的处理见 [进程缺省行为](#进程缺省行为)。
 
 HTTP/2（facade feature `http2`）：
 
@@ -449,7 +489,7 @@ HTTP/2（facade feature `http2`）：
 | `static_files.mounts[].index_html` | `false` |
 | `static_files.mounts[].precompressed` | 空，可取 `gzip`、`br`、`zstd` |
 
-静态文件在 Tokio 阻塞线程池上读取，目录在挂起的网络卷上时 `#[kxed::tokio::main]` 的 runtime 会在停机后一直等这些读操作；打开这个 feature 的应用用同步 `main` 调 `App::run_blocking()`，见 [GUIDE 附录](GUIDE.md#附录进程的缺省行为)。
+静态文件在 Tokio 阻塞线程池上读取，停机时的处理见 [进程缺省行为](#进程缺省行为)。
 
 OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 
@@ -468,7 +508,7 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 | `telemetry.logs.enabled` | `false`；经 OTLP `/v1/logs` 导出日志，exporter、hyper、h2、reqwest 与 tower 自身的日志不导出。`traces`、`metrics`、`logs` 至少开一项，只开 logs 也合法 |
 | `telemetry.logs.level` | `info`，取 `trace`、`debug`、`info`、`warn`、`error`；非法值即使导出关闭也启动失败 |
 
-`run`、`run_blocking` 与 `supervise` 默认安装的日志在 `otel` 构建下自己执行一次 `ConfigLoader::new().load()` 读取 `telemetry`，`kxed::logging::init()` 相同。只用 `App::runtime_config(..)` 给配置的应用要让日志与 App 读同一份配置时，写 `.logging(Logging::new().telemetry(config.repository())?)`。
+`run`、`supervise` 与 `run_command` 默认安装的日志在 `otel` 构建下自己执行一次 `ConfigLoader::new().load()` 读取 `telemetry`，`kxed::logging::init()` 相同。用 `App::config(loader)` 换了配置来源的应用要让日志与 App 读同一份配置时，用同一个 loader 加载出 `repository`，再写 `.logging(Logging::new().telemetry(&repository)?)`。
 
 服务端模板（facade feature `templates`），namespace `templates`：
 
@@ -495,9 +535,9 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 
 显式内存执行的 Cron 单轮 scan、catch-up 和 transfer 的上限 32 是代码常量，内部按 `1..=32` 校验，不提供配置项。
 
-`tasks.*` 的范围与字段间关系（包括持久存储要求的 `control_timeout` 不超过 `storage.lease_duration` 的三分之一）在 `RuntimeConfig` 读取时一次校验，错误指名公开配置键，例如 `map.per_root_in_flight must not exceed concurrency`。`App::task_concurrency` 覆盖 `tasks.concurrency` 后，`App::start()` 在注册任何 plugin 前按同一规则重新校验。
+`tasks.*` 的范围与字段间关系（包括持久存储要求的 `control_timeout` 不超过 `storage.lease_duration` 的三分之一）在配置加载时一次校验，错误指名公开配置键，例如 `map.per_root_in_flight must not exceed concurrency`。`App::task_concurrency` 覆盖 `tasks.concurrency` 后，`App::start()` 在注册任何 plugin 前按同一规则重新校验。
 
-配置只读取 `KXED__*` 前缀的变量。进程环境和 `.env` 里的无前缀变量（如 `ROLE`、`POD_IP`、`NODE_ID`、`HTTP_BIND`）不参与配置，也不阻止启动。节点职责枚举 `KXED__FABRIC__ROLE` 是被拒绝的 legacy 入口，进程环境与 `.env` 中出现都会报错并给出替代配置。当前读取的 `KXED__*` 非 UTF-8 值与非法 environment/path 立即阻止 Repository 构造；RuntimeConfig 和已注册 Plugin 实际读取的 typed section 中，unknown field、validation error 和 required empty secret 阻止启动，不静默回退。没有 schema owner 认领的 namespace 按 `config.strict` 处理，见[来源与优先级](#来源与优先级)。
+配置只读取 `KXED__*` 前缀的变量。进程环境和 `.env` 里的无前缀变量（如 `ROLE`、`POD_IP`、`NODE_ID`、`HTTP_BIND`）不参与配置，也不阻止启动。节点职责枚举 `KXED__FABRIC__ROLE` 是被拒绝的 legacy 入口，进程环境与 `.env` 中出现都会报错并给出替代配置。当前读取的 `KXED__*` 非 UTF-8 值与非法 environment/path 立即阻止 Repository 构造；框架、应用和已注册 Plugin 实际读取的 typed section 中，unknown field、validation error 和 required empty secret 阻止启动，不静默回退。没有 schema owner 认领的 namespace 按 `config.strict` 处理，见[来源与优先级](#来源与优先级)。
 
 typed section 的字段错误默认脱敏：serde 原文可能回显输入值，诊断只保留字段 key、来源和 schema 给出的 `expected` 部分。自定义 `Deserialize` 用 `config_schema_error(reason)` 构造的拒绝原因不含输入值，会原样进入诊断，例如保留 guard 名 `system` 报 `guard name "system" is reserved for framework actors`；用 `serde::de::Error::custom` 构造的消息仍被脱敏为 `invalid value`。
 

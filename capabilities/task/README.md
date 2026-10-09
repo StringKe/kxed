@@ -6,7 +6,7 @@
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
-facade 默认 assembly 为 Normal、Map、MapReduce 的 Now、At、After、Cron 安装持久执行，SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后分批补跑已到期 occurrence，触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。`TaskService::new` 和未安装存储的独立 TaskPlugin 提供显式内存执行。
+持久执行与显式内存执行各覆盖什么见 [SPEC 第 7 节](../../docs/SPEC.md#7-taskresult-dispatch-和-event)。SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后分批补跑已到期 occurrence，触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
 ```toml
 kxed-task = { git = "https://github.com/StringKe/kxed.git" }
@@ -16,7 +16,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 声明与提交
 
-在 handler 的 trait impl 上写 `#[task]` 声明，输出与错误类型取自 `run` 的签名。全部参数都可省略：`max_input` 与 `max_result` 缺省取协议上限 `MAX_TASK_INPUT_BYTES` 与 `MAX_TASK_RESULT_BYTES`，只用来收紧。wire 上按跨进程名字 `name`（缺省取类型名）派生的 64 位键区分声明；改名时用 `aliases` 让新声明认领旧名字的未结束记录。参数表见[后台任务教程](../../docs/guide/04-tasks.md)。
+在 handler 的 trait impl 上写 `#[task]` 声明，输出与错误类型取自 `run` 的签名，全部参数都可省略。参数与缺省值见 [SPEC 第 7.1 节](../../docs/SPEC.md#71-封闭类型和声明)，跨进程名字 `name` 与改名用的 `aliases` 见 [SPEC 第 7.12 节](../../docs/SPEC.md#712-跨进程名字与改名)，操作步骤见[后台任务教程](../../docs/guide/04-tasks.md)。
 
 ```rust
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -67,7 +67,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, AppErr> {
 
 `Submit` 的链式方法控制单次提交：`.deadline` 绝对截止、`.timeout` 总执行时限（两者二选一）、`.retry` 重试策略、`.key` 幂等键、`.affinity` 放置亲和、`.cancellation` 取消令牌。结果上限跟随声明的 `max_result`，`.max_result(bytes)` 只用于把这次提交的上限收得比声明更紧。单次尝试时限由 `RetryPolicy::with_attempt_timeout` 设置。上限是硬约束，构造时不报错，`.await` 时超出即 `TaskSubmitError::InvalidOptions(TaskOptionsError)`：总尝试至多 16 次、退避至多 1 小时、单次尝试与总执行时限各至多 24 小时、幂等键 1 到 256 字节（code `task_invalid_idempotency_key`）、结果编码至少 64 字节。
 
-`kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{stage="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 stage、mode、kind、TaskId 和声明 identity 的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
+`kxed_task_attempt_total{outcome}` 统计 Normal 和子任务的每次执行，包括触发重试的失败。`kxed_task_panic_total{stage="normal|map|reduce"}` 统计协调者观测到的 panic，普通任务与子任务使用 `normal`。Mapper 和 Reducer 的 panic 不冒充 Normal attempt。panic 同时输出带 stage、mode、kind、TaskId 和声明名字的 ERROR 日志，不输出 panic message、payload 或 result。远端执行的 panic 在协调者收到结果后计数，持久任务的接管和重试分别按实际观测计数。
 
 ## 容量与背压
 
@@ -107,7 +107,7 @@ Cron 侧另有九项：`cron_schedules`、`cron_occurrences`、`cron_scan_limit`
 
 后台领取、续租、检查点、结算、清理与 Cron 扫描把 `Overloaded` 与 `Unavailable` 同样当作瞬时错误，按存储重试间隔退避。
 
-提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。每进程订阅 `#[on(E)]` 里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_forbidden_origin`（500，`Settled`），由 `#[on(E)]` 里 emit 触发的 `once` 订阅沿用发布方来源，同样得到它；文案指向 `#[on(E, durable)]` 与发出 Event 的一侧。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
+提交、读取与控制错误的分类只有 `CallFailure` 一份实现（prelude 已匿名引入），错误类型上没有同名的 inherent 方法：`class()` 给出分类，只有确定没生效、稍后原样重试可能成功的错误（含存储 `Overloaded`）是 `NotExecuted`。`TaskSubmitError` 的 `may_have_executed()` 只对存储确认丢失（`CommitUnknown`）为 true，此时 `commit_unknown_id()` 给出 TaskId，应按它查询或用同一幂等键重提，而不是当作失败重做。在 `#[on(E, every_process)]` 订阅里提交得到的 `ForbiddenOrigin` 是写法问题，code 为 `task_forbidden_origin`（500，`Settled`），由这类订阅里 emit 触发的订阅沿用发布方来源，同样得到它；改法是改用缺省的 `#[on(E)]`、`#[on(E, durable)]`，或在发出 Event 的一侧提交。这些错误都实现 `From<_> for kxed_core::AppErr`：确定未执行的容量与关闭类为 503，确认丢失为 504 并带 `task_id`，请求本身非法为 4xx，存储内部错误为响应体固定 `internal error` 的 500，原文只写日志。
 
 ## 事务内提交
 
@@ -155,15 +155,15 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 
 ## 模块地图
 
-`TaskService` 的方法按职责分在 `src/service/` 下：
+提交的 builder `Submit` 与 Cron 计划参数 `IntoCronSchedule` 在 `src/submit/`，`TaskHandle` 在 `src/handle.rs`，`TaskOutputError` 在 `src/output_error.rs`。`TaskService` 的方法按职责分在 `src/service/` 下：
 
 | 文件 | 内容 |
 | --- | --- |
 | `mod.rs` | 构造、注册、`lookup`、指标渲染 |
-| `admission/` | `submit`、`submit_at`、`submit_after` 与共用的提交前校验 |
+| `admission/` | 即时、定时与延时提交的接纳与共用的提交前校验 |
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
-| `outbox.rs` | `with_sql_storage`、`submit_in` |
-| `control/` | handle 的 `status`、`result`、`cancel` 与远端控制 |
+| `outbox.rs` | `with_sql_storage` 与 `.within(&txn)` 的事务内接纳 |
+| `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制 |
 | `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |

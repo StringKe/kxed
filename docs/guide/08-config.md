@@ -20,31 +20,21 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 新建 `src/web.rs`：
 
 ```rust
+use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 
-/// 应用自己的 typed 配置：`NAMESPACE` 认领 `chat` 这一段，`defaults` 给出全部
-/// 默认值，`validate` 在读取该 section 时判定取值区间。
-#[derive(Deserialize)]
+#[derive(Deserialize, ConfigSection)]
+#[config(check = check_chat)]
 pub(crate) struct ChatConfig {
+    #[config(default = 256)]
     pub(crate) max_text_bytes: usize,
 }
 
-impl ConfigSection for ChatConfig {
-    const NAMESPACE: &'static str = "chat";
-
-    fn defaults() -> kxed::serde_json::Value {
-        kxed::serde_json::json!({ "max_text_bytes": 256 })
-    }
-
-    fn validate(&self) -> Result<(), kxed::ConfigError> {
-        if (1..=4096).contains(&self.max_text_bytes) {
-            Ok(())
-        } else {
-            Err(kxed::ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "max_text_bytes must be in 1..=4096".to_owned(),
-            })
-        }
+fn check_chat(config: &ChatConfig) -> Result<(), String> {
+    if (1..=4096).contains(&config.max_text_bytes) {
+        Ok(())
+    } else {
+        Err("max_text_bytes must be in 1..=4096".to_owned())
     }
 }
 
@@ -55,7 +45,7 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx.require_state::<kxed::ConfigRepository>()?;
+    let repository = ctx.require_state::<ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
         environment: repository.environment().to_owned(),
@@ -71,14 +61,9 @@ mod web;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
-    // 启动前先解析自己的 config section：非法取值在绑定 listener 之前就失败。
-    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
-    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
-
     App::new()
-        .runtime_config(runtime)
         .routes(|router| {
             router.route("/config", get(web::show_config));
         })
@@ -87,9 +72,9 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-配置由 `ConfigLoader` 组装成不可变的 `ConfigRepository`。`ConfigSection` 给框架、官方插件和业务提供 typed namespace、默认值和启动期校验。
+`#[derive(ConfigSection)]` 从类型名推出 namespace：`ChatConfig` 读 `chat` 这一段。`#[config(default = ..)]` 给字段默认值，没写默认值的字段是必填项；`#[config(check = ..)]` 校验取值区间。
 
-`main` 先 `RuntimeConfig::load()` 再 `section::<ChatConfig>()`，既认领了 `chat`，也让它的错误发生在绑定任何 listener 之前。读取结果交给 `App::exit_on_config_error`，配置预检时出错也打印报告。
+`main` 里不需要先读配置。编入 binary 的 section 在启动时自动校验，取值非法、必填项缺失都在绑定任何端口之前失败，报错写出键名和对应的环境变量。任何上下文都用 `ctx.config::<ChatConfig>()?` 读它。
 
 ## 验证
 
@@ -132,7 +117,7 @@ curl --fail http://127.0.0.1:8080/config; echo
 
 ## 来源与优先级
 
-从低到高的覆盖优先级是固定的：
+从低到高的覆盖优先级：
 
 ```text
 ConfigLoader::with_default
@@ -144,21 +129,29 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
-默认环境是 `local`，`KXED_ENV` 选择环境目录名，`KXED_CONFIG_DIR` 选择配置目录（默认是工作目录下的 `config`）。这两个变量可以写在进程环境里，也可以写在工作目录的 `.env` 里，进程环境优先。`config/` 存在而 `KXED_ENV` 指向的 `config/environments/<env>` 目录与 `.env.<env>` 文件都不存在时启动失败，拼错的环境名因此不会悄悄落回默认配置。
+文件路径就是 namespace，`config/plugins/mail.toml` 对应 `plugins.mail`。环境变量用双下划线分层，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。`KXED_ENV` 选环境，缺省是 `local`。列表、对象列表与环境目录的写法见 [配置参考的来源与优先级](../CONFIGURATION.md#来源与优先级)。
 
-文件路径就是 namespace：`config/server.toml` 是 `server`，`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线表示层级，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。列表在环境变量里写逗号分隔文本，例如 `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`；对象列表用从 0 开始的下标，例如 `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`。
+换配置目录或在测试里覆盖键时，把自己的 loader 交给 `App::new().config(ConfigLoader::new()..)`。
 
-## 未认领的配置与预检
+## 用配置构造 service
 
-非法取值、非 UTF-8 和未知 typed field 在解析该 section 时 fail closed。没有任何 section 认领的 namespace 也让启动失败：拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。检查发生在任何 plugin 启动之前，认领来源只有三种：
+handler 要的 service 依赖配置时，用 `provide_with` 在启动时构造一次，handler 用 `ctx.require_state::<T>()?` 取：
 
-- 框架加载期读取的 section。
-- 应用在 `run()` 之前自己读过的 section。只在 handler 里用 `ctx.config::<T>()` 延迟读取的不算，要在 `main` 里先读一次；Plugin 在 `build` 或 `start` 里顺带读到的也不算。
-- 用 `config_section!` 登记、且没有 owner 或 owner plugin 已注册或声明的 section。
+<!-- 不编译：只示意写法，MailConfig 与 Mailer 由应用定义 -->
+```rust,ignore
+App::new()
+    .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
+    .run()
+    .await
+```
 
-确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这时只写一条 warn。完整规则见 [配置参考](../CONFIGURATION.md)。
+闭包同步执行、不做 I/O，预检同样执行它。要连库才能构造的依赖交给 `App::plugins_with`，写法见 [Fly 教程的接线](../FLY-GUIDE.md#接线)。
 
-发布前运行 `KXED_CONFIG_CHECK=1 cargo run` 只检查配置、不启动进程，检查项、结论、`App::plugins_with` 的写法与集群一致键指纹见 [配置预检](../CONFIGURATION.md#配置预检)。
+## 拼错的键与预检
+
+配置里出现没有任何 section 认领的 namespace 时启动失败，拼错第一段的 `KXED__SERVR__HTTP__BIND` 不会被静默忽略。编入 binary 的 section 都认领自己的 namespace，应用不需要另外登记。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`。
+
+发布前运行 `KXED_CONFIG_CHECK=1 cargo run`，只检查配置、不启动进程，结论见 [配置预检](../CONFIGURATION.md#配置预检)。
 
 ## 常用配置
 
@@ -166,23 +159,18 @@ ConfigLoader::with_default
 |---|---|---|---|
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` | HTTP、WebSocket upgrade；没有配置 management 时也承载 `/healthz`、`/readyz`、`/metrics` |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空 | 运维端点的独立 listener；HTTP 或 WebSocket 绑定非回环地址时必填 |
-| `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | `server.tcp.bind`，即 `127.0.0.1:9443` | `App::tcp(name, ..)` 注册的业务 TCP 监听；配置了却没有注册的名字启动失败 |
+| `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | `server.tcp.bind`，即 `127.0.0.1:9443` | `App::tcp(name, ..)` 注册的业务 TCP 监听 |
 | `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | `server.udp.bind`，即 `127.0.0.1:9444` | `App::udp(name, ..)` 注册的业务 UDP 监听 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` | 关掉后只保留三个运维 endpoint |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | [后台任务](04-tasks.md)的 Task handler |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | [Cron](05-cron.md) 的 timer |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | [Resident](06-resident.md) 的房间实体是否落在本进程 |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | `ResidentRef::call` 的默认截止时间 |
-| `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m` | 声明省略 `idle` 时的空闲回收时间 |
-| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | 空：没有 `fabric.seeds` 时取 `127.0.0.1:0`，有 seeds 时取 `127.0.0.1:7900` | 进程间 TCP |
-| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | cluster bind 的同一 IP、端口加 1；cluster 端口为 0 时也取 0 | 进程间 gossip UDP |
-| `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 逗号分隔的其他进程 gossip 地址 |
-| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | 空 | 集群规模；`seeds` 非空时必填，Resident 放置的 quorum 取 `expected_nodes / 2 + 1` |
+| `fabric.seeds` | `KXED__FABRIC__SEEDS` | 空 | 逗号分隔的其他进程 gossip 地址，见[跑多进程](10-cluster.md) |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | 本篇的 `ChatConfig` |
 | `database.url` | `KXED__DATABASE__URL` | 空 | [Search](12-search.md) 的 `SeaOrmPlugin` |
-| `search.sync.enabled` | `KXED__SEARCH__SYNC__ENABLED` | `false` | [Search](12-search.md) 的 outbox 与 relay |
 
-托管 Resident 的进程对 Task 执行面的要求见 [推导默认值与键间约束](../CONFIGURATION.md#推导默认值与键间约束)。要让某个进程只做房间的调用方，把 `residents.hosting.enabled` 显式设为 `false`。
+全部配置键、缺省值和键之间的约束见 [配置参考](../CONFIGURATION.md)。要让某个进程只做房间的调用方，把 `residents.hosting.enabled` 设为 `false`，相关约束见 [推导默认值与键间约束](../CONFIGURATION.md#推导默认值与键间约束)。
 
 ## 改端口
 

@@ -1,6 +1,6 @@
 # 扩容指南
 
-一个 kxed 进程扩到多个进程时，handler 与应用结构不用改写，要换的是配置与数据源：Fabric 地址让进程互相发现，进程内的数据要换成共享存储或显式承认按进程分裂。有两处行为随进程数变化，扩容前要核对代码：`#[on(E)]` 订阅按进程数放大执行次数，跨进程调用多出几种错误结局，见 [代码要核对的两处](#代码要核对的两处)。本文按顺序列出要改的项、每项的判据与验证方法。
+一个 kxed 进程扩到多个进程时，handler 与应用结构不用改写，要换的是配置与数据源：Fabric 地址让进程互相发现，进程内的数据要换成共享存储或显式承认按进程分裂。有两处行为随进程数变化，扩容前要核对代码：`every_process` 订阅按进程数放大执行次数，跨进程调用多出几种错误结局，见 [代码要核对的两处](#代码要核对的两处)。本文按顺序列出要改的项、每项的判据与验证方法。
 
 合同细节见 [SPEC 第 10 节](SPEC.md#10-n1n1-和进程能力)，部署清单见 [deploy](../deploy/README.md)，配置键见 [配置参考](CONFIGURATION.md)。
 
@@ -20,20 +20,20 @@
 | `SecurityPlugin` | 回环上可省 | 业务端口离开回环时必须注册，这是代码改动 |
 | 运维端口 | 回环上可省 | 业务端口离开回环时必须配置 `server.management.bind` |
 | 来源采信 | 回环上可省 | 注册了 SecurityPlugin 而业务端口离开回环时，必须写 `security.trusted_proxy.policy` |
-| `#[on(E)]` 订阅 | 执行一次 | 每个活进程各执行一次，N 个进程执行 N 次；只该发生一次的副作用改写成 `#[on(E, once)]` 或 `#[on(E, durable)]` |
+| `#[on(E, every_process)]` 订阅 | 执行一次 | 每个活进程各执行一次，N 个进程执行 N 次；缺省 `#[on(E)]` 与 `durable` 订阅不受影响 |
 | 调用的错误结局 | 远端类结局不出现 | 多出跨进程投递的结局，见下节 |
 
 ## 代码要核对的两处
 
-### `#[on(E)]` 按进程数放大
+### 按进程数放大的订阅
 
-`#[on(E)]` 的缺省投递方式是 `EachProcess`：`emit` 在每个活进程上各触发一次本地订阅者。N=1 时发一封欢迎邮件、写一行库或 `push` 一次的订阅者，扩到 3 个进程后各做 3 次。订阅者里调用 Resident、`push`、`broadcast` 或直接写库同样被放大，框架只拦截从订阅者里提交 Task。
+`#[on(E, every_process)]` 让 `emit` 在每个活进程上各触发一次本地订阅者。N=1 时发一封欢迎邮件、写一行库或 `push` 一次的 `every_process` 订阅者，扩到 3 个进程后各做 3 次。订阅者里调用 Resident、`push`、`broadcast` 或直接写库同样被放大；从 `every_process` 订阅者里提交 Task 会被拒绝，报错给出改法。缺省的 `#[on(E)]` 只在 emit 所在进程执行一次，不随进程数放大。
 
 | 订阅者做的事 | 写法 |
 |---|---|
-| 刷新本进程的 cache、内存索引或本机指标 | 保持 `#[on(E)]`，每个进程都要做。投递是尽力而为：`emit` 返回 `Ok` 只表示至少一方接纳，某个进程订阅队列满、断连或滚动升级期版本不符时那一份被丢弃，它的本地 cache 一直是旧值，`emit` 不报错（见下节「`emit` 的 `Ok` 不覆盖每个进程」）。读到旧值会出错的数据改用 Redis 后端的共享 `Cache`，或给本地 cache 设短 TTL 兜底 |
-| 只该做一次、丢了也能接受（通知类） | `#[on(E, once)]`，只在 emit 所在进程执行一次，at-most-once |
-| 只该做一次、不能丢（发邮件、记账） | `#[on(E, durable)]`，用 `emit_durable` 或 `emit_durable_in` 发布，经持久 Task 至少执行一次，handler 用 `ctx.durable_delivery_key()` 对副作用去重；发布方要重发时用 `emit_durable_with_key` |
+| 刷新本进程的 cache、内存索引或本机指标 | `#[on(E, every_process)]`，每个进程都要做。投递是尽力而为：`emit` 返回 `Ok` 只表示至少一方接纳，某个进程订阅队列满、断连或滚动升级期解不开载荷时那一份被丢弃，它的本地 cache 一直是旧值，`emit` 不报错（见下节「`emit` 的 `Ok` 不覆盖每个进程」）。读到旧值会出错的数据改用 Redis 后端的共享 `Cache`，或给本地 cache 设短 TTL 兜底 |
+| 只该做一次、丢了也能接受（通知类） | 缺省 `#[on(E)]`，只在 emit 所在进程执行一次，at-most-once |
+| 只该做一次、不能丢（发邮件、记账） | `#[on(E, durable)]`，用 `ctx.emit_durable(event)` 发布，经持久 Task 至少执行一次；handler 首参写 `&TaskCtx`，用 `ctx.delivery_key()` 对副作用去重；发布方要重发时写 `.key(k)` |
 
 三种投递方式的合同见 [SPEC 第 7.9 节](SPEC.md#79-event)。
 
@@ -44,16 +44,16 @@
 | 结局 | code 与状态码 | 分类 | 出现条件 | 处理 |
 |---|---|---|---|---|
 | `Reject::PeerDead` | `peer_dead`，503 | `NotExecuted` | 目标进程的 session 不存在或投递期间失效，例如 `emit` 本机没有接纳且全部对端断连 | 退避重发 |
-| `emit` 的 `Ok` 不覆盖每个进程 | 不是错误，`emit` 返回 `Ok` | 不适用 | 本机或任一对端接纳即 `Ok`；其余进程的投递被拒（session 队列满、断连）计入 `kxed_topic_partial_busy_total`，对端订阅队列满时计入该进程的 `kxed_event_drop_total`，滚动升级期版本不符的帧被对端丢弃并计入 `kxed_event_version_mismatch_total`。N=1 只有本机一份，不出现 | 每个进程都必须执行的订阅（清本地 cache）不能依赖 `Ok`：数据改放共享 `Cache`，或本地 cache 设短 TTL；必须执行一次的副作用用 `#[on(E, durable)]`，见 [SPEC 第 7.9 节](SPEC.md#79-event) |
+| `emit` 的 `Ok` 不覆盖每个进程 | 不是错误，`emit` 返回 `Ok` | 不适用 | 本机或任一对端接纳即 `Ok`；其余进程的投递被拒（session 队列满、断连）计入 `kxed_topic_partial_busy_total`，对端订阅队列满时计入该进程的 `kxed_event_drop_total`，滚动升级期订阅者解不开的载荷被丢弃并计入 `kxed_event_decode_reject_total`。N=1 只有本机一份，不出现 | 每个进程都必须执行的订阅（清本地 cache）不能依赖 `Ok`：数据改放共享 `Cache`，或本地 cache 设短 TTL；必须执行一次的副作用用 `#[on(E, durable)]`，见 [SPEC 第 7.9 节](SPEC.md#79-event) |
 | `PushError::Unconfirmed` | `push_unconfirmed`，504 | `Indeterminate` | `push` 在收敛期等候选进程确认时超时或断连，帧可能已经送达 | 不原样重发，否则用户可能收到两次 |
 | `BroadcastError::PartiallyDelivered(reject)` | `broadcast_partially_delivered`，504，detail `reason` 为被拒原因 | `Indeterminate` | `broadcast` 本机或某个远程进程已接纳、其余路径被拒（连接队列满、远程 session 队列满或断连），已接纳的不回滚 | 记日志后继续，不用 `CallRetry`，也不让客户端重发整个请求，否则已收到的连接会再收一次 |
 | dispatch `Interrupted` | `dispatch_interrupted`，502 | `Indeterminate` | 请求已交给远端，应答到达前 session 断开 | 只在函数幂等时重发 |
-| dispatch 信封与执行进程的注册不符 | `dispatch_unavailable`，503 | `NotExecuted` | 滚动升级期新旧 binary 并存，执行进程不认识这个 identity 或 version，或信封解不开；在 handler 之前拒绝，计入 `kxed_dispatch_schema_mismatch_total{reason}`。N=1 只有一个 binary，不出现 | 退避重发；旧进程换成新版本后恢复。`reason="identity"` 持续出现时核对两个版本的预检 identity 段 |
+| dispatch 信封与执行进程的注册不符 | `dispatch_unavailable`，503 | `NotExecuted` | 滚动升级期新旧 binary 并存，执行进程不认识这个名字，或参数解不开；在 handler 之前拒绝，计入 `kxed_dispatch_schema_mismatch_total{reason}`。N=1 只有一个 binary，不出现 | 退避重发；旧进程换成新版本后恢复。`reason="identity"` 持续出现时对比两个版本预检报告的 `identity:` 段 |
 | Resident `Interrupted` | `resident_interrupted`，502 | `Indeterminate` | 跨进程调用期间 session 断开；N=1 只在 owner 停用时出现 | 按业务幂等性决定 |
 | Resident `Unavailable` | `resident_unavailable`，503 | `NotExecuted` | 同意本机视图的成员数低于 quorum，或进程数超过 32 | 框架在调用期限内已自动重试，仍失败时退避重发，并按 `/readyz` 的 `placement degraded` 排查 |
-| Resident `NotRegistered` | `resident_not_registered`，503（带 `Retry-After: 1`） | `NotExecuted` | 滚动升级期新进程调用旧 owner 托管的 Resident，发送旧 binary 不认识的类型、版本或消息名；框架不自动重试 | 退避重发或交给 `CallRetry`；旧 owner 换成新版本或 drain 后归属迁移即恢复 |
-| Task 远端执行结果未知 | 无 HTTP 映射，Task 结算为 `TaskFailure::Indeterminate`，计入 `kxed_task_attempt_total{outcome="indeterminate"}` | `Indeterminate` | Task 交给另一个进程执行后传输超时、应答解不开或接收端回 `Aborted`；持久任务被接收端停机打断（`Interrupted`）时先交还给其他进程，同一 attempt 交还 8 次仍未执行完也归入这里。N=1 本机执行时不出现 | `RetryPolicy` 默认不重试结果未知的 attempt；handler 幂等后在 `with_retryable_failures` 里选入 `RetryableFailure::Indeterminate`，见 [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) 的远端执行结局表 |
-| Task 亲和目标拒绝 | 无 HTTP 映射，Task 结算为 `TaskFailure::NotExecuted`，计入 `kxed_task_remote_execute_total{outcome="affinity_unavailable"}` | `NotExecuted` | `with_affinity` 的 Task 按 HRW 放到另一个进程，目标在 handler 运行前以并发槽满、声明或 runner 不符拒绝；不回落本机。传输重试耗尽时持久任务交还其他进程，不经 `RetryPolicy`，显式内存模式同样结算为 `NotExecuted`。N=1 亲和目标总是本机，不出现 | 声明缺省 `RetryPolicy::none()` 不重试，这次提交直接结算为失败。要自动重试就在声明写 `retry = "at_least_once"` 或在提交点 `with_retry(RetryPolicy::fixed(..))`，`fixed` 与 `exponential` 缺省选入 `NotExecuted`，见 [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
+| Resident `NotRegistered` | `resident_not_registered`，503（带 `Retry-After: 1`） | `NotExecuted` | 滚动升级期新进程调用旧 owner 托管的 Resident，发送旧 binary 不认识的 Resident 名或消息名；框架不自动重试 | 退避重发或交给 `CallRetry`；旧 owner 换成新版本或 drain 后归属迁移即恢复 |
+| Task 远端执行结果未知 | 无 HTTP 映射，Task 结算为 `TaskFailure::Indeterminate`，计入 `kxed_task_attempt_total{outcome="indeterminate"}` | `Indeterminate` | Task 交给另一个进程执行后传输超时、应答解不开或接收端回 `Aborted`；持久任务被接收端停机打断（`Interrupted`）时先交还给其他进程，同一 attempt 交还 8 次仍未执行完也归入这里。N=1 本机执行时不出现 | 缺省档不重试结果未知的 attempt；handler 幂等后用 `RetryPolicy` 的 `.idempotent()` 档或声明 `retry = "at_least_once"`，判定见 [失败分类](GLOSSARY.md#失败分类)，结局表见 [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) 的远端执行结局表 |
+| Task 亲和目标拒绝 | 无 HTTP 映射，Task 结算为 `TaskFailure::NotExecuted`，计入 `kxed_task_remote_execute_total{outcome="affinity_unavailable"}` | `NotExecuted` | `with_affinity` 的 Task 按 HRW 放到另一个进程，目标在 handler 运行前以并发槽满、声明或 runner 不符拒绝；不回落本机。传输重试耗尽时持久任务交还其他进程，不经 `RetryPolicy`，显式内存模式同样结算为 `NotExecuted`。N=1 亲和目标总是本机，不出现 | 声明缺省 `RetryPolicy::none()` 不重试，这次提交直接结算为失败。要自动重试就在声明写 `retry = "at_least_once"` 或在提交点写 `.retry(RetryPolicy::fixed(..))`，`fixed` 与 `exponential` 都重试 `NotExecuted`，见 [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | Task `NoExecutor` | `task_no_executor`，503；已接纳的 Task 结算为 `TaskFailure::NoExecutor` | `NotExecuted` | 关闭了本机执行的进程（split 拓扑的 public 进程，`tasks.execution.enabled = false`）提交或领取 Task 时，没有能执行它的进程 | 确认执行进程在线后重新提交 |
 | dispatch `NoExecutor` | `dispatch_no_executor`，503 | `NotExecuted` | split 拓扑里执行进程尚未加入、全部离开或都在 drain，或改投候选用尽 | 退避重发；执行进程加入后恢复 |
 | `topic_members` 的 `unreachable > 0` | 不是错误，`Ok(TopicMembers)` 的字段，`is_complete()` 为 false | 不适用 | 某个 live 进程在期限（缺省 2 秒）内没有给出有效应答，它名下的成员不在 `uids` 里；N=1 没有对端，不出现 | 按部分结果处理，不当作「成员已离开」；需要完整列表时退避后再查。成员数超过 `limit` 时的 `truncated` 与进程数无关，N=1 同样出现 |
@@ -64,7 +64,7 @@
 
 dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`、`resident_reply_undeliverable`，502，`Indeterminate`）不在上表：本机调用与远端执行检查同一个应答字节上限，应答超限时 N=1 同样得到它，函数已经执行，只在幂等时重发，见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) 与 [第 9 节](SPEC.md#9-resident有状态长期实体)。
 
-每种结局的完整条件见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义)，HTTP 映射与重发工具见 [上手教程的跨能力调用一览](GUIDE.md#跨能力调用一览)。
+每种结局的完整条件见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义)，HTTP 映射与重发工具见 [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览)。
 
 ## 进程内数据的判定
 
@@ -126,7 +126,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 2. 把 Task 存储换成共享数据源，构建时打开对应的 `task-postgres`、`task-mysql` 或 `task-redis` feature。
 3. 注册 `RedisPlugin` 并设 `redis.url`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
-5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `#[on(E)]` 订阅者的副作用，以及调用方对跨进程结局的处理。
+5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `every_process` 订阅者的副作用，以及调用方对跨进程结局的处理。
 6. 对每个进程用部署注入后的同一份环境跑 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：
 
    ```bash
@@ -144,7 +144,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
    for file in fingerprint-*.txt; do diff -u "$(ls fingerprint-*.txt | head -n 1)" "$file"; done
    ```
 
-   image 的 `ENTRYPOINT` 每次启动先跑同一预检，Compose 与 Kubernetes 也可以直接比对各容器启动日志里的这些行。预检与 start 用同一判定：带 `fabric.seeds` 的进程里进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时、配了 section 却没注册对应 plugin 时，预检都以 78 退出，见 [配置参考](CONFIGURATION.md)。要连库才能构造的 plugin 交给 `App::plugins_with`，预检不执行它的闭包，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。闭包里的 plugin 在预检时没有实例，预检只执行它的类型级判定 `Plugin::check_type_config`，依赖实例的判定与进程内实现面不在预检范围：`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，这一项由 start 判定。
+   image 的 `ENTRYPOINT` 每次启动先跑同一预检，Compose 与 Kubernetes 也可以直接比对各容器启动日志里的这些行。带 `fabric.seeds` 的进程里，进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时预检同样失败，结论见 [配置预检](CONFIGURATION.md#配置预检)。`App::plugins_with` 闭包里构造的 plugin 在预检时没有实例，依赖实例的判定不在预检范围，例如 `SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
 7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
 
 ## 扩容收益

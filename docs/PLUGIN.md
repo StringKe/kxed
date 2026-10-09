@@ -28,7 +28,7 @@ tower = { version = "0.5", features = ["util"] }
 
 kxed 还没有发布到 crates.io，`kxed-core` 从 git 仓库依赖，写法与 [README 快速开始](../README.md#快速开始)一致。最终组装 binary 的应用启用 PostgreSQL 或 MySQL 的 feature 时，照抄[依赖补丁](../README.md#依赖补丁)的 `[patch.crates-io]` 片段。
 
-示例里的 `Router` 是 `axum::Router`。Plugin 不依赖 facade，所以直接用 axum 的路径；`merge_main` 接收的就是这个类型。它与应用代码里的 `kxed::Router`（交给 `App::routes` 的路由表）不是同一个类型，facade 把 axum 的版本再导出为 `kxed::AxumRouter`。
+示例里的 `Router` 是 `axum::Router`。Plugin 不依赖 facade，所以直接用 axum 的路径；`merge_main` 接收的就是这个类型。它与应用代码里的 `kxed::http::Router`（交给 `App::routes` 的路由表）不是同一个类型，facade 里 axum 的版本只有 `kxed::axum::Router` 一条路径。
 
 `src/lib.rs`：
 
@@ -332,9 +332,8 @@ stage 决定顺序，与注册代码的书写位置无关：
 WebSocket 路由表 `WsRoutes` 是 framework state，只能在 `build` 或 `start` 里注册：host 在全部 `start` 之后、第一个 `ready` 之前把路由表 seal 一次，`ready` 及之后的注册都被拒绝。
 
 ```rust
-use bytes::Bytes;
 use kxed_core::plugin::{Plugin, PluginBuild, PluginResult};
-use kxed_core::{AppErr, Uid, Ws, WsRoutes};
+use kxed_core::{AppErr, Ws, WsRoutes};
 
 pub struct ChatPlugin;
 
@@ -351,7 +350,7 @@ struct EchoRequest {
 }
 
 pub async fn echo(mut socket: Ws) -> Result<(), AppErr> {
-    socket.bind(Uid(Bytes::from_static(b"demo-user")))?;
+    socket.bind("demo-user")?;
     socket.join("lobby")?;
     while let Some(frame) = socket.recv().await? {
         let request: EchoRequest = frame.json()?;
@@ -372,10 +371,11 @@ handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，与
 |---|---|
 | `send_text(text)` / `send_bytes(bytes)` | 同步试探写入，队列满返回 `Reject::Busy` |
 | `send_text_wait(text).await` | 唯一的等待型发送，等待窗口与连接终止由 host 收口 |
-| `bind(Uid)` / `unbind()` | 把连接登记到 uid，供 `push` 定位 |
+| `bind(uid)` / `unbind()` | 把连接登记到 uid（`impl Into<Uid>`，`&str` 与 `String` 可直接传），供 `push` 定位 |
 | `join(topic)` / `leave(topic)` | topic 成员关系，供 `broadcast` 扇出 |
 | `close()` | 请求关闭连接 |
-| `state::<T>()` / `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域：request id、state 与身份取自 upgrade 请求，cancellation 在连接清理时才取消 |
+| `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域：request id 与身份取自 upgrade 请求，cancellation 在连接清理时才取消 |
+| `state::<T>()` / `require_state::<T>()` / `config::<T>()` / `app()` | 与其他上下文同一写法，来自 `kxed_core::AppCtxAccess`；只依赖 `kxed-core` 的 plugin 写 `use kxed_core::AppCtxAccess as _;` 引入 |
 | `identity_unavailable_for(guard)` | 升级请求时该 guard 的认证存储不可用：身份缺席不代表未登录，连接应按暂时不可用处理而不是按匿名处理 |
 
 `Ws::send_text` 与 `send_text_wait` 接受 `impl Into<Utf8Bytes>`（Axum 的 `axum::extract::ws::Utf8Bytes`），`ConnectionSink::send_text` 与 `send_text_wait` 直接接收 `Utf8Bytes`：文本的 UTF-8 性质由类型保证，实现只判帧长与队列，不再校验一次。
@@ -442,55 +442,45 @@ impl Plugin for MailPlugin {
 
 ## 8. typed `ConfigSection`
 
-配置进入 typed section，不读环境变量、不读文件、不在运行期重载。
+配置进入 typed section，不读环境变量、不读文件、不在运行期重载。Plugin 与应用用同一个 `#[derive(ConfigSection)]`，它由 `kxed-core` 再导出，不需要另外依赖 `kxed-macros`；`#[config(owner = P)]` 声明读取它的 plugin。
 
 ```rust
-use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
+use kxed_core::plugin::Plugin;
+use kxed_core::{ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
-use serde_json::{json, Value};
 use std::time::Duration;
 
 const MAX_ENDPOINT_BYTES: usize = 2_048;
 
-#[derive(Deserialize)]
+pub struct MailPlugin;
+
+impl Plugin for MailPlugin {}
+
+#[derive(Deserialize, ConfigSection)]
+#[config(namespace = "plugins.mail", owner = MailPlugin, check = check_mail)]
 pub struct MailConfig {
     pub endpoint: String,
     pub api_key: SecretString,
     #[serde(with = "humantime_serde")]
+    #[config(default = Duration::from_secs(5))]
     pub timeout: Duration,
 }
 
-impl ConfigSection for MailConfig {
-    const NAMESPACE: &'static str = "plugins.mail";
-
-    fn defaults() -> Value {
-        json!({ "endpoint": "", "api_key": "", "timeout": "5s" })
+fn check_mail(config: &MailConfig) -> Result<(), String> {
+    if config.endpoint.is_empty() || config.endpoint.len() > MAX_ENDPOINT_BYTES {
+        return Err("endpoint must be 1..=2048 bytes".into());
     }
-
-    fn validate(&self) -> Result<(), ConfigError> {
-        if self.endpoint.is_empty() || self.endpoint.len() > MAX_ENDPOINT_BYTES {
-            return Err(section_error("endpoint must be 1..=2048 bytes"));
-        }
-        if self.api_key.expose_secret().is_empty() {
-            return Err(section_error("api_key must not be empty"));
-        }
-        ConfigError::ensure_duration_range(
-            Self::NAMESPACE,
-            "timeout",
-            self.timeout,
-            Duration::from_millis(1),
-            Duration::from_secs(300),
-        )
+    if config.api_key.expose_secret().is_empty() {
+        return Err("api_key must not be empty".into());
     }
-}
-
-fn section_error(message: &str) -> ConfigError {
-    ConfigError::Section {
-        namespace: MailConfig::NAMESPACE,
-        message: message.to_owned(),
+    if !(Duration::from_millis(1)..=Duration::from_secs(300)).contains(&config.timeout) {
+        return Err("timeout must be between 1ms and 5m".into());
     }
+    Ok(())
 }
 ```
+
+`endpoint` 与 `api_key` 没写 `default`，是必填项，缺失时报错写出点分键与环境变量名。编入 binary 的 section 都认领自己的 namespace；写了 `owner` 的 section 只在该 plugin 注册时由框架读取校验，规则见 [配置参考的 section 的归属](CONFIGURATION.md#section-的归属)。
 
 在 `build` 或 `start` 里读它，读到的 `Arc<T>` 按类型缓存，同一个 section 只解析和校验一次：
 
@@ -518,16 +508,16 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
-文件路径形成 namespace：`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线映射层级：`KXED__PLUGINS__MAIL__TIMEOUT=5s`。时长字段用 `humantime_serde` 读 `500ms`、`5s` 这类文本，键名不带单位后缀；字节数用整数字节，键名以 `_bytes` 结尾。`ConfigSection::defaults()` 位于这条链之下，是所有来源都没给值时的兜底。
+文件路径形成 namespace：`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线映射层级：`KXED__PLUGINS__MAIL__TIMEOUT=5s`。时长字段用 `humantime_serde` 读 `500ms`、`5s` 这类文本，键名不带单位后缀；字节数用整数字节，键名以 `_bytes` 结尾。`#[config(default = ..)]` 生成的缺省值位于这条链之下，是所有来源都没给值时的兜底。
 
-namespace 由第一个读取它的类型认领。另一个类型再用同一个 `NAMESPACE` 会得到 `ConfigError::NamespaceOwner`，因此 Plugin 的 namespace 要带自己的前缀，不要占用 `server`、`tasks`、`residents`、`fabric` 这类框架名字。
+一个 namespace 只有一个 schema 类型。另一个类型再用同一个 namespace 会得到 `ConfigError::NamespaceOwner`，因此 Plugin 的 namespace 要带自己的前缀，不要占用 `server`、`tasks`、`residents`、`fabric` 这类框架名字。
 
 ### 错误脱敏
 
 错误消息只能包含键名与约束，不能包含取值。
 
 - 密码、token、URL、cookie key 用 `SecretString`。它的 `Debug` 与 `Display` 不泄露内容，取值必须显式 `expose_secret()`。
-- `validate()` 的消息写 `timeout must be between 1ms and 5m`，不写 `timeout=0s is invalid`。
+- `check` 函数的消息写 `timeout must be between 1ms and 5m`，不写 `timeout=0s is invalid`。
 - 底层解析错误由框架统一脱敏后才进入 `ConfigError`，Plugin 不要自己把 `config` crate 的原始错误 `to_string()` 拼进消息。
 
 ### fail-closed
@@ -535,7 +525,7 @@ namespace 由第一个读取它的类型认领。另一个类型再用同一个 
 三条 fail-closed 规则同时生效，且全部发生在启动期，不在请求路径上：
 
 - 未知字段：section 里出现 typed 结构没有的键，返回 `ConfigError::Section`，`Display` 输出是 `config section` 加 namespace，再加 `unknown typed field` 与反引号包住的键路径，进程不启动。拼错的配置不会被静默忽略。
-- 校验失败：`validate()` 返回 `Err` 时 `ctx.config::<T>()` 直接失败，`build` 阶段失败即拒绝启动，`start` 阶段失败即触发 rollback。
+- 校验失败：`check` 函数返回 `Err` 时 `ctx.config::<T>()` 直接失败，`build` 阶段失败即拒绝启动，`start` 阶段失败即触发 rollback。
 - 类型错误：无法反序列化的取值同样在首次读取时报错。
 
 不要给非法配置写兼容回退。启动期拒绝比运行期降级更容易被发现。

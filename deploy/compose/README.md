@@ -18,12 +18,12 @@
 
 ## 启动
 
-需要 Docker Engine、Docker Compose 2.24.4 或更新版本与 `openssl`；自有应用的 override 用到的 `!override` 标签从 2.24.4 起才能解析，`validate.sh` 按这个版本检查。image 以 `KXED_ENV=production` 运行，必须收到 `access.jwt_key_base64` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动，所以先生成两把密钥再启动。每个拓扑从仓库根目录独立启动：
+需要 Docker Engine、Docker Compose 2.24.4 或更新版本与 `openssl`；自有应用的 override 用到的 `!override` 标签从 2.24.4 起才能解析，`validate.sh` 按这个版本检查。image 以 `KXED_ENV=production` 运行，必须收到 `auth.jwt.secret` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动，所以先生成两把密钥再启动。每个拓扑从仓库根目录独立启动：
 
 ```bash
 key_file="$(mktemp)"
 openssl rand -base64 48 | tr -d '\n' >"$key_file"
-export KXED_ACCESS_JWT_KEY_BASE64="$(cat "$key_file")"
+export KXED_AUTH_JWT_SECRET="$(cat "$key_file")"
 export KXED_SESSION_KEY_BASE64="$(openssl rand 64 | base64 | tr -d '\n')"
 docker compose -f deploy/compose/n1/compose.yaml up --build --wait
 curl --fail http://127.0.0.1:9090/readyz
@@ -34,8 +34,8 @@ docker compose -f deploy/compose/n1/compose.yaml down
 
 每个应用服务都设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`：HTTP 绑 `0.0.0.0` 的进程不带运维端口会拒绝启动，`/healthz`、`/readyz`、`/metrics` 只在 `9090` 应答，业务端口 `8080` 对它们返回 404。healthcheck 打 `9090`；`n1` 与 `split` 把 `9090` 只发布到 host 的 `127.0.0.1`（`KXED_MANAGEMENT_PORT` 可改 host 端口），代理拓扑不发布它，入口只转发 `/readyz`。
 
-- `access.jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，解码后至少 64 字节。image 内的配置不带可用值。
-- `n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_ACCESS_JWT_KEY_BASE64` 与 `KXED_SESSION_KEY_BASE64` 注入。`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/access_jwt_key`、`secrets/access.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。
+- `auth.jwt.secret` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 JWT 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，解码后至少 64 字节。image 内的配置不带可用值。
+- `n1`、`nginx`、`caddy` 分别从 host 环境变量 `KXED_AUTH_JWT_SECRET` 与 `KXED_SESSION_KEY_BASE64` 注入，容器内变成 `KXED__AUTH__JWT__SECRET`。`split` 与 `full-stack` 由 `prepare-secrets.sh` 生成 `secrets/jwt_secret`、`secrets/auth.toml` 与 `secrets/session.toml`，作为 Compose secret 挂到 `/etc/kxed/environments/production`。
 - `KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同。
 - 应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。
 - image 的 production overlay 把 session cookie 设为 `Secure`，浏览器只在 HTTPS 上回传它。这些拓扑都是明文 HTTP 的本机演示，因此 `n1`、`nginx`、`caddy`、`split` 用 `KXED__SESSION__COOKIE__SECURE: "false"` 覆盖，`full-stack` 的 `secrets/session.toml` 写 `secure = false`。放到 HTTPS 入口后面时删掉这项覆盖。
@@ -85,11 +85,9 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 curl --fail http://127.0.0.1:9090/readyz
 ```
 
-PSK 的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。`public` 关掉 `tasks.execution`，因此预设已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`；若要把声明了 `#[resident]` 的应用部署到这套拓扑并让 Resident 落在 `public` 进程，必须同时打开 `tasks.execution`（否则 `KXED_CONFIG_CHECK` 预检以 78 退出，启动也以同一条错误失败），此时应重新评估是否还需要 `public`/`background` 的拓扑拆分。
+PSK 的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。`public` 服务已设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`，Resident 落在 `background`，原因与改法见 [split 拓扑里的 Resident](../README.md#split-拓扑里的-resident)。
 
-N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
-
-进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须写出 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，列出承认按进程分裂的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`），`tests/deploy/static.sh` 强制这一条。没列出而又落到进程内实现的数据，在带 seeds 启动的进程里让启动失败。
+N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` 的含义，见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)。
 
 `split` 只有 `public` 一个进程对外服务 HTTP，`background` 关掉了公网面，没有 Redis，因此两个服务都写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL: cache,session,rate_limit`：每进程一份是被承认的语义。
 
@@ -112,7 +110,7 @@ docker compose -f deploy/compose/split/compose.yaml up --build --wait
 deploy/compose/full-stack/prepare-secrets.sh
 docker compose -f deploy/compose/full-stack/compose.yaml up --build --wait
 cargo xtask protocol-smoke \
-  --jwt-key-file deploy/compose/full-stack/secrets/access_jwt_key \
+  --jwt-key-file deploy/compose/full-stack/secrets/jwt_secret \
   --public-metrics-denied \
   --http-port 8080 \
   --tcp-port 9443 \

@@ -7,7 +7,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 目的 | 文档 |
 | --- | --- |
 | 了解功能并运行最小 HTTP 应用 | [仓库 README](../README.md) |
-| 逐步编写 HTTP、WebSocket、Task、Cron、Resident 与登录 | [上手教程](GUIDE.md) |
+| 按主题编写 HTTP、WebSocket、Task、Cron、Resident 与登录，每篇是独立工程 | [上手教程](guide/README.md) |
 | 理解请求、任务、事件和有状态实体的区别 | [运行模型](MODEL.md) |
 | 配置进程、Task 数据源和框架容量 | [配置参考](CONFIGURATION.md) |
 | 运行完整应用或单项示例 | [示例目录](../examples/README.md) |
@@ -18,6 +18,7 @@ kxed 使用同一份 Rust 业务代码、同一个 binary 和同一套 API 运�
 | 查影响应用的已知问题与仓库验证缺口 | [已知问题](KNOWN-ISSUES.md) |
 | 选型前确认哪些能力内置、可选或不做 | [产品规格第 1.1 节](SPEC.md#11-能力边界) |
 | 阅读英文版 README、上手教程与运行模型 | [English](en/README.md) |
+| 查进程级缺省行为（日志、监听、panic 策略、入口与停机） | [配置参考的进程缺省行为](CONFIGURATION.md#进程缺省行为) |
 
 ## 功能合同
 
@@ -78,20 +79,40 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 - Task 存储：[Task README](../capabilities/task/README.md) -> [Task 存储协议](../capabilities/task/STORAGE.md) -> [Redis 存储](../capabilities/task/REDIS.md) -> [贡献指南](../CONTRIBUTING.md) 的本地测试服务与真实库轮次。
 - Livecell：[Livecell runtime](LIVECELL.md) -> [SDUI 组件](SDUI.md) -> [Fly 应用层](FLY.md) -> [Fly 设计规范](FLY-DESIGN.md) -> [SDUI 扩展指南](LIVECELL-COMPONENT.md)。
 
-## 文档职责
+## 细节归属
 
-| 文档类型 | 内容 | 维护方式 |
+同一细节只在一份主参考里写完整，其他文档写名字加一句用途，再链接主参考。变更行为时同步合同、相关教程和示例；移动章节时同步 Markdown 链接、锚点与 AI reference。删除失效内容，不追加修改过程、工作日志或重复副本。
+
+| 细节类别 | 主参考 | 其他文档的写法 |
 | --- | --- | --- |
-| README | 用途、依赖、最短运行方法和后续入口 | 根 README 介绍产品；子目录 README 介绍本目录 |
-| 教程与操作指南 | 前提、步骤、可运行示例、预期结果和故障处理 | 按使用顺序编写，链接详细合同；[上手教程](GUIDE.md) 与 [Fly 教程](FLY-GUIDE.md) 的代码由门禁 `guide-check` 步重建、编译并运行验证命令，[SDUI 扩展指南](LIVECELL-COMPONENT.md) 第 1 节的工程同样重建并编译，标文件的句式见[贡献指南](../CONTRIBUTING.md#本地门禁) |
-| 英文版 | `en/` 下的 README、GUIDE 与 MODEL | 只翻译散文，标题层级与编号、代码块与中文版一致，由 `docs-check` 核对 |
-| 升级指南与变更记录 | 破坏性变化的迁移步骤；CHANGELOG 每条一行加链接 | CHANGELOG 的破坏性变化条目必须链接 UPGRADING 的小节 |
-| 已知问题 | 分两部分：影响应用的未修复缺陷与缺少验证证据的项目，以及仓库自己的测试与验证轮次还欠的工作；每行写影响和解除条件 | 修复或补齐证据后删除对应行 |
-| 产品与 API 合同 | 行为、输入输出、默认值、限制和失败语义 | 描述当前接口，不记录实现过程；`rust` 代码块由 crate 的 `src/lib.rs` 引入 doctest 编译，不能单独编译的写 `rust,ignore` 并在 fence 上一行写理由，由 `docs-check` 核对 |
-| 设计 | 所有权、机制、约束和选择理由 | 解释实现如何满足合同，链接配置与操作说明 |
-| 验收规范 | 检查方法、固定阈值和判定条件 | 不混入某次运行的结果 |
-| 验收记录 | revision、环境、命令、结果、原始输出和限制 | 保留历史身份，明确证据适用范围 |
+| 配置键、缺省值、环境变量、`KXED_CONFIG_CHECK` 的取值、报告与退出码、键之间的约束、进程缺省行为 | [配置参考](CONFIGURATION.md) | 写键名或命令，后接「见配置参考某节」 |
+| 公开 API 语义、错误、上限常量、跨进程名字与改名、失败分类与 HTTP 映射 | [产品规格](SPEC.md) | 写 API 名加一句用途，再链接 |
+| 失败分类的一句话定义与重试判定 | [术语表的失败分类](GLOSSARY.md#失败分类) | 同上 |
+| Resident 归属、fence、`max_call` 与 `max_reply` 上限 | [Resident](RESIDENT.md) | 同上 |
+| 认证与撤销 | [认证](AUTH.md) | 同上 |
+| Livecell runtime、SDUI、Fly 合同 | [Livecell runtime](LIVECELL.md)、[SDUI 组件](SDUI.md)、[Fly 应用层](FLY.md) | 同上 |
+| 执行语义的选择 | [运行模型](MODEL.md) | 不重述合同 |
+| 机制与取舍 | [实现设计](DESIGN.md) | 只写 why，不重述规则 |
+| 术语的一句话定义 | [术语表](GLOSSARY.md) | 不展开 |
+| 操作步骤与可运行代码 | [上手教程](guide/README.md)、[Fly 教程](FLY-GUIDE.md)、[SDUI 扩展指南](LIVECELL-COMPONENT.md) | 合同只链接；每篇教程先给可运行代码，代码由门禁 `guide-check` 步重建、编译并运行验证命令，标文件的句式见[贡献指南](../CONTRIBUTING.md#本地门禁) |
+| 部署步骤 | [部署指南](../deploy/README.md) 与各环境 README | 预检只写命令，结论链接配置参考 |
+| crate 与目录 README | 本目录用途、依赖、最短运行方法和入口 | 不写合同细节 |
+| 门禁与仓库流程 | [贡献指南](../CONTRIBUTING.md) | 不进产品文档 |
+| 英文版 | `en/` 下的 README、`guide/` 与 MODEL | 只翻译散文，标题层级与编号、代码块与中文版一致，由 `docs-check` 核对 |
+| 升级与变更 | [升级指南](UPGRADING.md) 写迁移步骤，[变更记录](../CHANGELOG.md) 每条一行 | CHANGELOG 的破坏性变化条目必须链接 UPGRADING 的小节 |
+| 已知问题 | [已知问题](KNOWN-ISSUES.md)，每行写影响和解除条件 | 修复或补齐证据后删除对应行 |
+| 验收规范与验收记录 | [性能与容量验收](BENCH.md) 写方法与阈值，[验收记录](verification/README.md) 写某次运行 | 规范不混入运行结果，记录保留 revision 与适用范围 |
 
-同一细节由一处主文档维护，其他文档链接引用。变更行为时同步合同、相关教程和示例；移动章节时同步 Markdown 链接、锚点与 AI reference。删除失效内容，不追加修改过程、工作日志或重复副本。
+合同文档的 `rust` 代码块由 crate 的 `src/lib.rs` 引入 doctest 编译，不能单独编译的写 `rust,ignore` 并在 fence 上一行写理由，由 `docs-check` 核对。
+
+下表登记容易被抄走的细节句与常量。`docs-check` 的 `ownership` 规则要求识别文本出现在主参考里，并且在主参考之外的散文与表格中不出现（代码块不算），其他位置改成链接。
+
+| 细节 | 识别文本 | 主参考 |
+| --- | --- | --- |
+| 跨进程名字的缺省值 | `缺省取类型名或函数名`、`不带 crate 前缀` | `SPEC.md#712-跨进程名字与改名` |
+| 配置预检的开启取值与退出码 | `EX_CONFIG`、`否则退出 78`、`以 78 退出`、`退出码 78` | `CONFIGURATION.md#配置预检` |
+| Task 输入与结果上限 | `63,001`、`64,504` | `SPEC.md#71-封闭类型和声明` |
+| Resident 托管依赖 Task 执行面 | `residents.hosting.enabled requires tasks.execution.enabled` | `CONFIGURATION.md#推导默认值与键间约束` |
+| Resident 单帧上限 | `65024` | `RESIDENT.md#2-声明` |
 
 AI 规则源位于 `.stdai/standards/`，只同步到 Claude Code 与 Codex。规则保存执行约束，reference 指向本索引和相关合同，不复制整份产品文档。带 stdagent marker 的文件通过 `stdagent sync --strict` 生成。

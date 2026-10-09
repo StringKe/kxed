@@ -37,7 +37,6 @@ enabled = true
 新建 `src/archive.rs`：
 
 ```rust
-use kxed::axum::http::StatusCode;
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchPlugin, SearchRequest, Searchable, Total,
@@ -50,7 +49,7 @@ use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::{migrate_serialized, DbResultExt, MigrationLock};
+use kxed::plugins::seaorm::{migrate_serialized, MigrationLock};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -171,7 +170,7 @@ pub(crate) async fn archive(
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     let search = ctx.require_state::<Search>()?;
-    let txn = db.begin().await.db()?;
+    let txn = db.begin().await?;
     let model = entity::ActiveModel {
         room: Set(input.room),
         author: Set(input.author),
@@ -179,10 +178,9 @@ pub(crate) async fn archive(
         ..Default::default()
     }
     .insert(&txn)
-    .await
-    .db()?;
+    .await?;
     search.record::<Message, _>(&txn, &model).await?;
-    txn.commit().await.db()?;
+    txn.commit().await?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }
 
@@ -245,7 +243,7 @@ use kxed::plugins::search::SearchPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SeaOrmPlugin::new())
@@ -311,7 +309,7 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 - `Searchable` 声明 `text` 可全文检索、`room` 可过滤。字段名同时是文档 JSON 的键和业务表的列名。`document()` 返回写进引擎的文档，返回 `None` 时这一行从索引删除。
 - `Migrator` 是 SeaORM 迁移框架的迁移清单。每个迁移有唯一名字，已执行的记在 `seaql_migrations` 表里，重复启动不重做；以后改表结构时追加新迁移，不改已发布的迁移。
 - `ArchivePlugin` 依赖 `SearchPlugin`，启动时用 `migrate_serialized` 执行迁移，再调用 `prepare` 建索引。多个进程同时启动时，只有取得迁移锁的进程执行迁移，其余进程拿到锁时看到迁移已记录；SQLite 上的锁是 IMMEDIATE 事务的写锁，换成 PostgreSQL、MySQL 或 TiDB 时同一行代码改用数据库锁，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。迁移失败即启动失败。
-- `archive` 在一个事务里插入消息并调用 `record` 写 outbox；`find` 组装 `SearchRequest` 并回表取行。
+- `archive` 在一个事务里插入消息并调用 `record` 写 outbox，SeaORM 返回的 `DbErr` 直接用 `?` 转成 `AppErr`；`find` 组装 `SearchRequest` 并回表取行。
 
 ## 多进程与外部引擎
 

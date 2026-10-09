@@ -14,7 +14,18 @@
 
 JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描述成服务端撤销。业务登录态使用 token 或 session。JWT 身份没有认证记录，`Identity::expires_at()` 是 `exp` 加 `jwt.clock_skew` 再减 `jwt.reject_expiring_in_less_than`，即 HTTP 校验不再接受这张 JWT 的时刻；浮点 `exp` 与整数同样按四舍五入后的秒数计算，无法表示为系统时间的 `exp` 使该 JWT 被拒绝；没有 `exp` 的 JWT 身份不带到期时间。
 
-`AuthPlugin::with_store(store, validator)` 同时接受 `Arc<dyn AuthStore>` 与账户有效性检查 `Arc<dyn AuthSessionValidator>`。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。这两个方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, validator, config, actor_id)` 创建只使用 token 的实例。
+验签 key 有两种写法，二选一：只用一把 HS256 密钥时写 `auth.jwt.secret`（base64，环境变量 `KXED__AUTH__JWT__SECRET`）；RS256 等非对称算法、密钥轮换或多个 issuer 时写 `auth.jwt.keys`。`secret` 只服务一个 issuer，也不能单独指定 `guard`，它验出的身份归 `auth.jwt.guard`，未设置时归默认 guard。键的取值与报错见 [配置参考](CONFIGURATION.md)。
+
+`AuthPlugin::with_store(store, validator)` 同时接受 `Arc<dyn AuthStore>` 与实现 `AuthSessionValidator` 的账户有效性检查，validator 直接写 `async fn valid`，传 `Arc<V>` 也可以。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。这两个方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, validator, config, actor_id)` 创建只使用 token 的实例。
+
+<!-- 不编译：Accounts 是应用自己的账户表 -->
+```rust,ignore
+impl AuthSessionValidator for Accounts {
+    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+        self.is_active(&session.principal.subject).await.map_err(|_| AuthError::Unavailable)
+    }
+}
+```
 
 认证记录存储总是与 validator 一起声明。没有 validator 时，停用或删除账户不会让已签发的 token 与 session 失效，所以这个组合在编译期就不能写出。没有账户表的应用也要写一个 validator，在其中写明哪些账户有效。
 
@@ -58,7 +69,7 @@ let plugin = AuthPlugin::new()
 身份按 issuer -> guard -> `Identity` 归属：
 
 1. issuer 是签发凭据的一方。token 与 session 的 issuer 是本应用某个 guard 的 AuthStore；JWT 的 issuer 是验签 key 所属的外部发行方。
-2. 每个 issuer 只属于一个 guard。token 由前缀、session 由 cookie key 定位 guard；不同 issuer 的 JWT key 共用一个 guard 时启动失败，同一 issuer 的轮换 key 可以共用。AuthStore 本身也是 issuer：`auth.jwt.enabled = true` 且有 key 既没写 `guard` 也没有 `auth.jwt.guard` 时，这些 key 落入默认 guard；默认 guard 同时有 AuthStore 时启动失败，否则外部发行方的 `sub` 与本地认证记录的同名 subject 会成为同一身份。确实要共用时显式写 `auth.jwt.guard` 或 `auth.jwt.keys[].guard` 为该 guard，一般应为 JWT 另设不带 AuthStore 的 guard。
+2. 每个 issuer 只属于一个 guard。token 由前缀、session 由 cookie key 定位 guard；不同 issuer 的 JWT key 共用一个 guard 时启动失败，同一 issuer 的轮换 key 可以共用。AuthStore 本身也是 issuer：`auth.jwt.enabled = true` 且有 key（包括 `auth.jwt.secret`）既没写 `guard` 也没有 `auth.jwt.guard` 时，这些 key 落入默认 guard；默认 guard 同时有 AuthStore 时启动失败，否则外部发行方的 `sub` 与本地认证记录的同名 subject 会成为同一身份。确实要共用时显式写 `auth.jwt.guard` 或 `auth.jwt.keys[].guard` 为该 guard，一般应为 JWT 另设不带 AuthStore 的 guard。
 3. `Identity` 的唯一性由 `(guard, subject)` 决定。subject 只在所属 guard 内有意义，不同 guard 的同名 subject 是不同的人。
 
 凡是按身份区分的 key 都必须包含 guard，不能只用 subject：

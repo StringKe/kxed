@@ -27,6 +27,7 @@ Fabric 位于 Plugin 之下。它不注册 Plugin identity，不参加 Plugin de
 合法 Cargo 依赖方向为：
 
 ```text
+kxed-macros <- kxed-core
 kxed-core <- kxed-fabric
 kxed-core <- kxed-task
 kxed-core + kxed-fabric <- kxed-event
@@ -49,7 +50,7 @@ official plugins <- optional kxed facade features
 
 约束如下：
 
-- `kxed-core` 拥有 handler context `AppCtx`、HTTP 错误域 `AppErr` 与 `Ws` / `WsFrame` / `WsRoutes` / `ConnectionSink` 组成的 WebSocket 合同，不依赖 facade、transport 实现、Fabric 或 integration plugin；
+- `kxed-core` 拥有 handler context `AppCtx` 与全部上下文共用的 `AppCtxAccess`、HTTP 错误域 `AppErr` 与 `Ws` / `WsFrame` / `WsRoutes` / `ConnectionSink` 组成的 WebSocket 合同；facade、Fabric、integration plugin 与任何 transport 实现都不是它的依赖，它依赖的 workspace 成员只有 `kxed-macros`，用来再导出 `#[derive(ConfigSection)]`，只依赖 `kxed-core` 的第三方 plugin 因此与应用用同一种 section 写法；可选 feature `sea-orm` 引入 `From<sea_orm::DbErr> for AppErr` 与数据库错误分类；
 - `kxed-fabric` 不依赖 `kxed-task`、Event、Presence、Resident 或 facade；
 - `kxed-task` 是 Task 执行语义的唯一 owner，不依赖 facade，也不依赖 `kxed-fabric`：Task 的 Fabric 接线经 `kxed-core` SPI（`capabilities/task/src/host/routing.rs` 的 `TaskRouteAdapter`）由 facade 私有 assembly 反向注入（`crates/kxed/src/assembly/task_adapter/`、`crates/kxed/src/assembly/cron_placement/`）；
 - `kxed-resident` 是 Resident 放置、租约与接管门控的唯一 owner，只消费 Fabric 的 membership 投影、`resident_hosting` 与 `ask`/`tell_acked`，不依赖 facade；
@@ -179,7 +180,7 @@ crates/core/src/
   access/                  按 guard 的角色与权限：Grants、GuardAccess 与注册表
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
-  handler/                 AppCtx handler 上下文、Authenticated<G> guard extractor、AppErr HTTP 错误域与 CallFailure 失败分类
+  handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类与 `sea-orm` feature 下的数据库错误分类
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet 与 hooks
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，以及共享测试期限常量（limits.rs）
@@ -192,7 +193,7 @@ crates/core/src/
   topology.rs              ProcessTopology：本进程是否处于集群，只升不降，供进程内状态做 N>1 自诊断
   trace.rs                 TraceContext 跨进程 trace 上下文与 facade 注入的 current/instrument hook
   wire.rs                  Uid 与 Reject 投递基元
-  wire_shape.rs            WireShape 登记表：宏为 Task、dispatch、Event、Resident 登记的 identity、version 与形状指纹
+  wire_shape.rs            WireShape 登记表：宏为 Task、dispatch、Event、Resident 登记的名字与形状指纹，只做诊断
   lib.rs                   curated public exports
 ```
 
@@ -203,7 +204,8 @@ crates/core/src/
 - typed state 由 lifecycle owner 发布和释放，handler 只取得 `Arc<T>`；
 - request pipeline 在启动时组装并 seal，运行热路径不扫描 Plugin registry；
 - testing harness 运行真实 lifecycle clock、health、state 和 task ownership，不模拟另一套 manager；
-- handler 用 `AppCtx` 取 typed state、config 与 identity，用 `AppErr` 返回 HTTP 状态，两者都不需要 facade；
+- handler 用 `AppCtx` 取 typed state、config 与 identity，用 `AppErr` 返回 HTTP 状态，两者都不需要 facade；`Ws` 等其他上下文经 `AppCtxAccess` 用同一组方法；
+- `#[derive(ConfigSection)]` 由 core 从 `kxed-macros` 再导出，展开到 core 根路径的 `ConfigSection`、`ConfigError` 与登记宏；
 - WebSocket 路由从 framework state 里的 `WsRoutes` 注册，handler 签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，路由表在全部 `start` 之后、第一个 `ready` 之前 seal 一次，`/healthz`、`/readyz`、`/metrics` 与重复路径被拒；
 - `Ws` 的写入面是 object-safe 的 `ConnectionSink`，实现由 host runtime 提供，core 因此不认识任何具体连接类型；
 - core 不拥有 listener、连接实现、成员身份、Task queue、Event fan-out 或 Presence route。
@@ -242,7 +244,7 @@ crates/fabric/src/
   task_gate.rs             TaskAdmissionGates 外部 root 与内部 work 门控
   task_load.rs             Task 执行节点负载 snapshot
   types/                   NodeId、Dest、Envelope、KIND_* 与 payload 容量常量
-  wire_shape.rs            Hello 形状表：两端都声明且形状不同的 kind 按 NoRoute 拒绝
+  wire_shape.rs            Hello 形状表：两端都声明且形状不同的 id 只进诊断，不参与选路与拒收
   lib.rs                   curated public exports
 ```
 
@@ -256,18 +258,19 @@ Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分�
 
 ```text layout
 capabilities/task/src/
+  context/                 TaskCtx、MapCtx、ReduceCtx、投递键与 CancellationToken
   cron/                    Cron schedule/occurrence 身份派生、control 与 error
   declaration/             Tasks、TaskDeclaration、registry 收集与校验
   durable/                 持久执行领取、租约保护、重试检查点、存储时钟、Cron 补跑与结果确认
   entry/                   task entry lifecycle、outcome 与 result 记账
-  error/                   公开错误分类、is_retryable 等谓词与到 AppErr 的 HTTP 映射
+  error/                   公开错误、`CallFailure::class()` 分类与到 AppErr 的 HTTP 映射
   fuzz_entry/              `fuzz` feature 下给 fuzz/ 的远端请求、控制面 wire、存储记录、Cron 表达式与 id 文本解码入口
   graph/                   child graph admission、types 与 result
   host/                    宿主注入的执行路由、跨进程控制与 Cron 放置 SPI
   identity/                TaskId、ChildKey、TaskAffinity 与 kind 派生
   idempotency/             idempotency fingerprint 与 reservation
   metrics/                 kxed_task_* families、耗时直方图、label 与渲染
-  options/                 TaskOptions、RetryPolicy 与重试分类、IdempotencyKey 与 cron identity
+  options/                 crate 内的提交选项、RetryPolicy 两档、IdempotencyKey 与 Cron 计划身份
   registry/                registration error 与 child graph registry
   runtime/                 engine、queues、deadline、cron owner 与 graph 记账
     cron/                  显式内存模式的 Cron owner、交接、fence 与 tombstone
@@ -277,21 +280,21 @@ capabilities/task/src/
     admission/             一次性任务接纳与时间校验
     control/               本机、远端、持久任务的状态、结果与取消
     cron/                  Cron 模板接纳、交接、取消与持久存储入口
-  settings/                TaskSettings 与配置错误
+  settings/                TaskSettings、队列并发与配置错误
   storage/                 Task 租约与 Cron 原子触发协议、存储作用域判定与存储错误
     redis/                 Redis 与 Valkey adapter：Lua 脚本、领取、Cron 与维护
     sql/                   SeaORM SQL adapter：PostgreSQL、MySQL、TiDB、SQLite、outbox 与维护
+  submit/                  `ctx.submit(task)` 返回的 Submit builder：时间、键、重试、期限与事务内提交
   task_plugin/             TaskPlugin lifecycle adapter 与停机预算
   trigger/                 InstanceTrigger、CronSchedule 与 5 field crontab 换算
-  app_access.rs            TaskCtx、MapCtx、ReduceCtx 的 state 与 require_state
-  app_ext.rs               AppCtxTasks：从 AppCtx 提交 Task 与 Cron
+  app_ext.rs               AppCtxTasks：从任何上下文提交 Task、回查 handle 与 Cron
   capacity.rs              admission 容量上限
-  codec.rs                 payload encode/decode，拒绝剩余字节
-  context.rs               TaskCtx、MapCtx、ReduceCtx 与 CancellationToken
+  codec.rs                 业务载荷的 CBOR encode/decode，拒绝剩余字节
   contract.rs              NormalTask、MapTask、MapReduceTask 与 TaskSpec
-  handle.rs                TaskHandle 与 TaskResult
+  handle.rs                TaskHandle（`output`、`outcome`）与 TaskResult
   mode.rs                  TaskMode
   outcome.rs               TaskOutcome、CancelOutcome 与 MapReport
+  output_error.rs          TaskOutputError 与它到 AppErr 的映射
   result_store.rs          terminal result 存取
   status.rs                TaskStatus
   lib.rs                   curated direct-package API
@@ -319,10 +322,10 @@ Event、Presence 和 Resident 都有独立 package API 与 lifecycle owner。它
 
 `kxed` 拥有普通 backend 的最短入口：
 
-- `App` builder、`Running` 和 signal/shutdown ownership；
+- `#[kxed::main]` 入口、`App` builder、`Running` 和 signal/shutdown ownership；
 - axum HTTP Router、WebSocket、业务 TCP、业务 UDP 公开 API；
-- Task、Event、Presence convenience surface；
-- opaque `RuntimeConfig` 和 repository composition；
+- Task、Event、Presence convenience surface，按主题收在 `kxed::task`、`kxed::event`、`kxed::resident` 等模块；
+- `App::config(ConfigLoader)` 与 `App::provide_with` 的配置组合，`RuntimeConfig` 是 crate 内部类型；
 - official plugin feature 与 `kxed::plugins` re-export；
 - 精简 `kxed::prelude`。
 
@@ -334,7 +337,7 @@ facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 
 
 ```text layout
 crates/kxed/src/
-  app/                     App builder、Running、startup、shutdown 与 run_blocking
+  app/                     App builder、配置与 provide_with、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
   grpc/                    `grpc` feature 下把 AppErr 与能力错误转成保留重发语义的 tonic::Status
@@ -342,7 +345,7 @@ crates/kxed/src/
   outbound/                connection frame、UDP datagram 队列、sink 与 byte permits
   plugin/                  kxed-core Plugin SPI re-export
   protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
-  runtime/                 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
+  runtime/                 crate 内部的 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
   testing/                 PluginHarness 再导出与在临时端口启动整个应用、自带 HTTP、WebSocket、TCP 客户端的 TestApp
   tests/                   facade 行为测试
@@ -357,7 +360,7 @@ crates/kxed/src/
   logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber
   plugins.rs               official plugin package 的 feature-gated re-export
   prelude.rs               普通 backend 常用类型：TaskCtx、AppCtx 扩展 trait、CronSchedule、具名监听服务
-  serialization.rs         postcard bytes 编码 helper
+  serialization.rs         框架信封的 postcard 与业务载荷的 CBOR 编码 helper
   lib.rs                   facade public surface
 ```
 
@@ -367,7 +370,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
-`kxed::prelude` 导出 `TaskCtx`、`MapCtx`、`ReduceCtx`（Task handler 上下文）、`DispatchError`、`PushError` 与 `EmitDurableError`，并匿名引入从上下文发起跨能力调用的扩展 trait（`AppCtxTasks`、`AppCtxEvents`、`AppCtxDurableEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`）与失败分类 trait `CallFailure`，具名路径仍在 `kxed::` 根下；`FailureClass` 与 `CallRetry` 只在根路径，不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
+根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与宏，其余名字按主题收在 `kxed::app`、`kxed::config`、`kxed::http`、`kxed::net`、`kxed::error`、`kxed::task`、`kxed::event`、`kxed::resident` 等模块，每个名字只有一条路径；完整模块表见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。`kxed::prelude` 导出日常写法用到的 `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`（trait 与 derive）、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`，并匿名引入 `AppCtxAccess`、从上下文发起跨能力调用的扩展 trait 与失败分类 trait `CallFailure`；不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 
 ## 8. 官方 integration plugin
 

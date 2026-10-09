@@ -79,14 +79,14 @@ sudo install -d -o root -g kxed -m 0750 /etc/kxed/config/environments/production
 
 `environments/local/` 带仓库里公开的演示密钥，安装时删掉它，与 image 一致；full-backend 选中 `local` 而 HTTP 绑在回环之外时也拒绝启动。启动前必须在 overlay 提供 `tasks.toml`，unit 按 env 文件里的 `KXED_CONFIG_DIR` 与 `KXED_ENV` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/tasks.toml` 可读，目录拼错时 unit 与应用都拒绝启动，不会回落到本机 SQLite；Task 数据库无法连接或初始化时启动失败。`StateDirectory=kxed` 创建由应用用户持有的 `/var/lib/kxed`，不放宽其他目录的只读保护。
 
-overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `access.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `access.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
+overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `auth.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `auth.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
 
-`access.toml` 的 `jwt_key_base64` 是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/access.toml` 可读，再以 `KXED_CONFIG_CHECK=1` 运行同一个 binary 预检全部配置，密钥缺失或为空时预检把 `config check: FAIL` 报告写进 journal 并以 78 退出，服务不启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
+`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/auth.toml` 可读，再以 `KXED_CONFIG_CHECK=1` 运行同一个 binary 预检全部配置，密钥缺失或为空时预检把 `config check: FAIL` 报告写进 journal，服务不启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
 
 ```bash
-key="$(openssl rand -base64 48)"
-printf 'jwt_key_base64 = "%s"\n' "$key" \
-  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/access.toml
+key="$(openssl rand -base64 48 | tr -d '\n')"
+printf '[jwt]\nsecret = "%s"\n' "$key" \
+  | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/auth.toml
 ```
 
 `session.toml` 的 cookie 保护密钥解码后至少 64 字节，production 缺少或为空时同样拒绝启动。unit 不检查这个文件，缺失时由应用启动失败报告。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败。基础层复制过来的 `environments/production/session.toml` 只有 `[cookie] secure = true`，下面的命令会整体覆盖这个文件，所以同时写出 `secure = true`；浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS：
@@ -114,7 +114,7 @@ printf 'psk = "%s"\n' "$(openssl rand -hex 32)" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/fabric.toml
 ```
 
-同一执行面的全部实例必须写入同一个 PSK。轮换时在同一个 `fabric.toml` 里另写只用于接收的 `psk_accept`，按 [Fabric 密钥轮换](../../docs/FABRIC-TRANSPORT.md#密钥轮换) 的三阶段逐台重启，不必整批停机。unit 的文件检查只保证 Task 与 access 配置存在，不验证 `fabric.toml`；N>1 文件的 Fabric 端点不是 loopback，缺失 Fabric PSK 时进程启动即失败，报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
+同一执行面的全部实例必须写入同一个 PSK。轮换时在同一个 `fabric.toml` 里另写只用于接收的 `psk_accept`，按 [Fabric 密钥轮换](../../docs/FABRIC-TRANSPORT.md#密钥轮换) 的三阶段逐台重启，不必整批停机。unit 的文件检查只保证 Task 与 auth 配置存在，不验证 `fabric.toml`；N>1 文件的 Fabric 端点不是 loopback，缺失 Fabric PSK 时进程启动即失败，报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
 全部 preset 都设置 `KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090`，`/healthz`、`/readyz`、`/metrics` 只在这个 loopback 运维端口应答，业务端口 `8080` 对它们返回 404；`kxed-background.env` 关闭了公开连接，它的 `8080` 绑在 loopback 并同样提供这三个路径。本机 Prometheus agent 抓 `9090`。Prometheus（含 agent 模式）默认在 `0.0.0.0:9090` 监听自身的 web 端口，同机运行时必须用 `--web.listen-address` 换到其他端口（例如 `127.0.0.1:9091`），否则后启动的一方绑定失败退出。load balancer 到不了 loopback，因此公网代理在 `80` 端口把 `/readyz` 转到 `127.0.0.1:9090`，所有 preset 的 target group 都用代理的 `/readyz`。
 
@@ -134,11 +134,9 @@ systemctl cat kxed | grep '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kx
 
 `LimitNOFILE` 必须是 `65536`，`TimeoutStopUSec` 必须是 `20s`。替换 binary 时必须在同一次维护操作中安装对应的 `/etc/kxed/kxed.sha256`，再 restart；checksum 门禁失败时保留旧进程或保持服务停止，不能跳过 `ExecStartPre`。主机 Prometheus agent 只抓 loopback `9090` 的 metrics；`8080` 与 `9090` 都不加入公网 Security Group 或 load balancer target group。
 
-普通 `app` preset 不设置 capability 开关，框架默认同时开启公网连接、Task executor 和 Cron scheduler。`split` 中，public preset 通过 `KXED__TASKS__EXECUTION__ENABLED=false` 和 `KXED__TASKS__SCHEDULING__ENABLED=false` 只持有公网协议连接，并已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`；background preset 通过 `KXED__SERVER__PUBLIC__ENABLED=false` 只执行 Task 和 Cron。两组仍运行同一个二进制和同一份业务代码。若要把声明了 `#[resident]` 的应用部署为 public preset 并让 Resident 落在该进程，必须同时打开 `tasks.execution`（否则 `KXED_CONFIG_CHECK` 预检以 78 退出，启动也以同一条错误失败），此时应重新评估是否还需要这套拆分。
+普通 `app` preset 不设置 capability 开关，框架默认同时开启公网连接、Task executor 和 Cron scheduler。`split` 中，public preset 通过 `KXED__TASKS__EXECUTION__ENABLED=false` 和 `KXED__TASKS__SCHEDULING__ENABLED=false` 只持有公网协议连接，并已代为设置 `KXED__RESIDENTS__HOSTING__ENABLED=false`；background preset 通过 `KXED__SERVER__PUBLIC__ENABLED=false` 只执行 Task 和 Cron。两组仍运行同一个二进制和同一份业务代码。让 Resident 落在 public preset 的改法见 [split 拓扑里的 Resident](../README.md#split-拓扑里的-resident)。
 
-N>1 preset 另外显式写出下面这些旋钮，取值就是框架默认值，改动只需要改这里：`KXED__FABRIC__DETECTOR__PHI_THRESHOLD`、`__GOSSIP_INTERVAL` 与 `__DEAD_NODE_GRACE` 决定判死速度，判死太快会把一次 GC 停顿当成成员离开并触发全量实体迁移，太慢会让接管晚于业务可接受的时延；`KXED__FABRIC__SESSION__RETIRE_DEADLINE` 是运行期被替换 mesh session 的 drain 上界，不参与关停，也不需要小于停机宽限；托管 Resident 的进程还写出 `KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY`，它限制一次接管握手同时探测的前任数，再平衡时大量实体同时冷激活且各自向全部前任扇出，无上界会打爆对端 peer credit。`residents.call_retry.*` 不在部署资产里：它的合理取值由应用自己的调用 deadline 与 `residents.placement.lease_tick` 决定，属于应用配置。
-
-进程内 cache 与 session store 在 N>1 下每个进程各存一份：cache 的命中率按进程数摊薄且一个进程上的失效到不了其他进程，session 更严重：同一个用户落到另一个进程就读不到自己的会话。因此组成 mesh 的 manifest 必须写出 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，列出承认按进程分裂的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`），`tests/deploy/static.sh` 与 `cargo xtask ec2-env-contract` 强制这一条。没列出而又落到进程内实现的数据，在带 seeds 启动的进程里让启动失败。
+N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` 的含义，见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)。
 
 EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`：session 与限流必须落在共享 Redis，session、cache 与限流的 `backend = "auto"` 在 `redis.url` 非空时都选中它，限流计数全集群共用。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时进程内 session store 未被承认，带 seeds 启动即失败：
 
@@ -198,7 +196,7 @@ sudo systemctl enable caddy
 sudo systemctl reload-or-restart caddy
 ```
 
-Caddy 默认无限等待在途请求，Caddyfile 全局 `grace_period 15s` 让它最多等长轮询等在途请求 15s，到期强制关闭剩余连接。stock `caddy.service` 的 `TimeoutStopSec=5s` 短于这个期限，drop-in `kxed.conf` 把它改为 `20s`，与应用的停止窗口相同，Caddy 因此在 systemd 发 SIGKILL 之前自行退出。
+Caddyfile 的 `grace_period 15s` 与 Compose 相同，作用见 [Security 和退出](../compose/README.md#security-和退出)。stock `caddy.service` 的 `TimeoutStopSec=5s` 短于这个期限，drop-in `kxed.conf` 把它改为 `20s`，与应用的停止窗口相同，Caddy 因此在 systemd 发 SIGKILL 之前自行退出。
 
 Caddy 对唯一的 upstream 既不做 `/readyz` 主动检查，也不做被动检查：Caddy 的被动检查把任何往返错误都计为失败，应用连接数达到上限后「接入即关」时，几次 EOF 就会摘掉唯一的 upstream，本机全部请求回 503；不摘时 loopback 上应用进程不在会立即拒绝连接，Caddy 直接回 502，应用回来后无需重启 Caddy。依赖断连时应用 readiness 转为 503，摘流交给 target group 按代理端口的 `/readyz` 完成；Caddy 若也按 readiness 摘掉唯一的 upstream，本机全部请求都返回 503，不依赖故障数据源的路由也一起失效。NGINX preset 同样不做健康判定：业务 upstream 只有一台 server，`/readyz` 用的 `kxed_ready` 只有 loopback `9090` 一台并设 `max_fails=0`，连接失败不把它判为不可用，否则重启期间的连接被拒会让应用就绪后 `/readyz` 继续回 502 至多 10s；两种入口行为一致。
 

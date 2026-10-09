@@ -21,11 +21,11 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 10（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 9 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
+  | Hello version 不同 | 当前 Hello version 为 11（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 10 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
-- Hello 走 record 层，在 28 字节定长部分（capabilities 3、node 16、generation 8、task gates 1）之后带 wire 形状表：u16 LE 条目数，加至多 `MAX_WIRE_SHAPES`（4096）条 `(u64 LE id, u64 LE shape)`，id 严格升序。比对规则见下文「wire 形状表」。
+- Hello 走 record 层，在 28 字节定长部分（capabilities 3、node 16、generation 8、task gates 1）之后带 wire 形状表：u16 LE 条目数，加至多 `MAX_WIRE_SHAPES`（4096）条 `(u64 LE id, u64 LE shape)`，id 严格升序。形状表只做诊断，见下文「wire 形状表」。
 - `tell` 由条数信用控制；无信用立即返回 `Busy`，不等待业务 handler。
 - `ask` 使用 corr 槽、Reply 和 deadline，节点死亡只失败对应 peer 的未完成请求。deadline 由共享 10ms deadline wheel 驱动判定超时，是「不早于」而不是「不晚于」：落在 `[deadline, deadline+10ms)` 内到达的 Reply、Reject 与 AckBatch 仍按成功结算。`ask` 与 `tell_acked` 的零 deadline 立即 `Timeout`，`tell_acked` 把它与发送前的 `TooLarge`、`Closed` 一样按 `tell` 口径计数（零 deadline 计入 `kxed_fabric_tell_busy_total`），超过约 30 年的 deadline（含 `Duration::MAX`）截到 30 年，表示不设超时。
 - control、Reply 和应用流量分队列调度。
@@ -57,7 +57,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 
 ## 哪些流量跨执行面
 
-wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`）。保留段之外只用一个 kind：全部 `#[dispatch]` 函数共用 `DISPATCH_KIND = KIND_RESERVED + 1`（32），帧头带 identity 派生的 64 位键（`kxed_core::key_of`）区分函数；Task 远端执行走 `KIND_TASK_EXECUTE`，请求体带声明的 64 位键与完整 identity（`RemoteExecuteRequest`）。N>1 时当前真实跨进程的集合如下：
+wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`）。保留段之外只用一个 kind：全部 `#[dispatch]` 函数共用 `DISPATCH_KIND = KIND_RESERVED + 1`（32），帧头带 `name` 派生的 64 位键（`kxed_core::key_of`）区分函数；Task 远端执行走 `KIND_TASK_EXECUTE`，请求体带声明的 64 位键与完整名字（`RemoteExecuteRequest`）。N>1 时当前真实跨进程的集合如下：
 
 | kind | 值 | 语义 | 生产者 -> 消费者 | 传输原语 |
 |---|---|---|---|---|
@@ -114,24 +114,23 @@ HTTP、WebSocket、TCP 与 UDP 不在这个集合里：HTTP 不转发，WS/TCP �
 
 ### wire 形状表
 
-宏为 `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]` 声明计算的形状指纹（见 [`SPEC.md`](SPEC.md) 第 7.10 节）由 facade 收集后放进 Hello 的形状表，Fabric 只负责交换与比对：
+宏为 `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]` 声明计算的形状指纹由 facade 收集后放进 Hello 的形状表。业务载荷按字段名编码（见 [`SPEC.md`](SPEC.md) 第 7.10 节），形状不同的两端仍能互通，兼容由解码时的 serde 规则判定，所以形状表只做诊断，不参与选路与拒收：
 
 | 条件 | 行为 | 指标 |
 |---|---|---|
-| id 是 Fabric kind（`KIND_RESERVED < id <= u16::MAX`，即 `#[dispatch]` 的 kind），两端都声明且形状不同 | 选 peer 时跳过该对端，定向发送与入站解码前按 `NoRoute` 拒绝 | `kxed_fabric_wire_shape_mismatch_total` 逐次计数；存在不符项的 session 数是 gauge `kxed_fabric_wire_shape_mismatch_peers` |
-| id 在宿主命名空间（大于 `u16::MAX`：最高字节是 surface，其余 56 位是 `fnv1a64("{identity}:{version}")`），用于 Task、Event、Resident | Fabric 不执行，宿主用 `FabricHandle::peer_wire_shape_matches(peer, id)` 查询；Task 远端执行的接收侧据此拒收形状不符的发送端 | 同上 |
+| 两端都声明某个 id 且形状不同 | 帧照常收发；建 session 时写一条 warn，列出至多 16 个不符 id | gauge `kxed_fabric_wire_shape_mismatch_peers` 是存在不符项的 session 数 |
 | 只有一端声明了某个 id | 不受影响 | 无 |
 
-新增一个 kind 不改变已有条目，可以滚动升级；Hello 版本不同仍须整批替换。直接组装 Fabric 的 host 用 `FabricHandle::boot_gated_with_wire_shapes` 传入形状表，类型是 `kxed_fabric::WireShape { id, shape }`。
+id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatch]` 的 kind）；更大的 id 属于宿主命名空间，最高字节是 surface，其余 56 位是 `fnv1a64("{name}:1")`，用于 Task、Event、Resident。滚动发布期间这个 gauge 不为 0 是预期的，发布完成后仍不为 0 时核对各进程是否跑同一个 build。直接组装 Fabric 的 host 用 `FabricHandle::boot_gated_with_wire_shapes` 传入形状表，类型是 `kxed_fabric::WireShape { id, shape }`。
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改。版本 10 的指纹是 `aeb0eb07cdef70d8a87627f3c34d181fd0b42b54eff02595efada3c372b09eb2`，gossip header 的版本字节同步为 `0x0a`。Fabric 帧携带的框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0b`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
 
 | golden | 覆盖 |
 |---|---|
-| `capabilities/resident/tests/integration/wire_golden.rs` | `AppErr`（版本 10 为 7 元组布局）、`Uid`、Resident 调用与释放帧及全部应答 |
-| `capabilities/event/src/wire.rs` 的 `tests` | Event 跨进程信封（magic、identity、version 与尾随 payload），并验证固定字节能解回原值 |
+| `capabilities/resident/tests/integration/wire_golden.rs` | `AppErr`（7 元组布局）、`Uid`、Resident 调用与释放帧及全部应答 |
+| `capabilities/event/src/wire.rs` 的 `tests` | Event 跨进程信封（magic、name 与尾随 payload），并验证固定字节能解回原值 |
 | `capabilities/presence/src/tests/wire_golden.rs` | Presence 的 Put、Evict 与 SyncFrame 的四个变体，topic 成员查询与应答，以及跨进程推送的 `ClientFrame` |
 | `crates/kxed/tests/integration/task_wire_golden.rs` | Task 远端执行请求（全字段与最小两种）、`TaskOrigin` 四种来源与 `RemoteExecuteReply` 全部变体 |
 | `crates/kxed/tests/integration/dispatch_wire_golden.rs` | `#[dispatch]` 请求帧（8 字节小端键、identity、version、参数与操作者）与 `DispatchReply` 的 `Ok`、`BusinessErr` |
@@ -407,7 +406,7 @@ chitchat 的 delta 只带版本号与删除标记。这层封装让不持 PSK �
 
 ### 可观测性
 
-`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`（对端 Departing 时下降，见上文 quorum 一节）、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask reject、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、accept peer reject、seed resolve failed、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、silent session reaped、mesh tick stall、task reject、task failure，以及 `kxed_fabric_wire_shape_mismatch_total` 与 `kxed_fabric_wire_shape_mismatch_peers` series，全部 family 都带 `# HELP`。放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。需要解读的几个：
+`/metrics` 输出 `kxed_fabric_live_nodes`、`kxed_fabric_peak_live_nodes`（对端 Departing 时下降，见上文 quorum 一节）、`kxed_fabric_over_capacity`、`kxed_fabric_sessions`、tell、ask、ask reject、ask cancel、ack、credit、inbound drop、handshake reject、auth reject、gossip auth reject、accept peer reject、seed resolve failed、foreign settle、placement quorum undersized、placement silent peers、placement excluded peers、silent session reaped、mesh tick stall、task reject、task failure，以及 `kxed_fabric_wire_shape_mismatch_peers` series，全部 family 都带 `# HELP`。放置相关的 `kxed_placement_*` 由 `kxed-resident` 输出，见 [`RESIDENT.md`](RESIDENT.md)。需要解读的几个：
 
 | 指标 | 含义 |
 |---|---|

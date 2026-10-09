@@ -132,9 +132,7 @@ TextInput::make("email")
 
 `live()` 是 input 触发的服务端字段更新，默认 debounce 为 150 ms。`live_with` 可组合 input、change、focus、blur 与 Enter；没有 input 时默认立即更新，也可显式设置 debounce。`throttle(ms)` 首次立即发送，在间隔内保留最后一次值，到期发送；持续输入不会无限延后。debounce 与 throttle 互斥，最后设置的策略生效。中文输入法组合期间不发送中间 input，也不响应确认候选词的 Enter；组合结束后发送最终输入。事件只读取绑定控件自身，不把子控件的冒泡输入解释为父模型值。
 
-`on(DomEvent, EventAction)` 独立绑定原生事件动作，适用于 HTML 元素、`HtmlAttributes` 和 SDUI 字段。支持 click、dblclick、submit、input、change、focus、blur、keydown 与 keyup。`arguments`、`metadata` 保留结构化数据，`value()` 把触发控件当前值追加到参数尾部，checkbox 与多选保留 bool 或数组。`key("Enter")` 按 `KeyboardEvent.key` 精确匹配，`self_only()` 排除子元素事件，`prevent_default()` 阻止浏览器默认行为；click 与 submit 动作自动阻止默认跳转或提交。参数按 JSON 解析，不执行表达式。
-
-同一次事件同时命中字段绑定和动作时，字段更新与动作在一个请求中发送，使用动作的 debounce/throttle。其他待发送字段值在动作调用前一起取当前 DOM 值；显式 `$set` 暂存按既有规则合入。离开页面、runtime 清理或元素脱离 DOM 后，待发送计时器不能把旧值带到新页面。业务 handler 仍必须验证参数和权限。
+SDUI 字段同样可以用 `on(DomEvent, EventAction)` 绑定原生事件动作；支持的事件、参数规则，以及字段更新与动作同时触发时的合并发送，见 [Livecell 的 Render 和 morph](LIVECELL.md#6-render-和-morph)。业务 handler 仍必须验证参数和权限。
 
 此 API 对齐 Livewire 的常见交互语义，不解析 `wire:*` 属性或 PHP 表达式。Livewire 4.x 的普通 `wire:model` 默认延迟到动作提交，`.blur`、`.change`、`.enter` 与 `.live` 可组合；这里的 `LiveBinding` 专门声明服务端更新，本地联动使用 `$get`/`$set`。对应交互定义见官方文档：[wire:model](https://livewire.laravel.com/docs/4.x/wire-model)、[actions](https://livewire.laravel.com/docs/4.x/actions)。
 

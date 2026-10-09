@@ -5,10 +5,10 @@
 ## 分篇
 
 1. [起点](01-start.md)：一个 binary，一条 HTTP 路由
-2. [HTTP 路由](02-http.md)：handler、typed 配置、`AppErr` 与自动化测试
+2. [HTTP 路由](02-http.md)：handler、`#[derive(ConfigSection)]`、上下文的方法、`AppErr` 与自动化测试
 3. [WebSocket](03-websocket.md)：连接、topic 广播、推送与连接存活
-4. [后台任务](04-tasks.md)：`#[task]`、提交与结果、重试、死信与队列
-5. [Cron](05-cron.md)：周期计划、补跑与重叠、更换与取消
+4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、死信与队列
+5. [Cron](05-cron.md)：周期计划、自定义指标、补跑与重叠、更换与取消
 6. [Resident](06-resident.md)：有状态房间、重建与调用错误
 7. [Event 订阅](07-events.md)：`emit`、三种 `#[on]` 订阅与 durable 去重
 8. [配置](08-config.md)：typed section、来源优先级与预检

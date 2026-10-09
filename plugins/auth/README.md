@@ -25,7 +25,7 @@ use std::sync::Arc;
 async fn authentication(
     database: DatabaseConnection,
     audit: &AuditConfig,
-    accounts: Arc<dyn AuthSessionValidator>,
+    accounts: impl AuthSessionValidator,
 ) -> Result<AuthPlugin, AuthError> {
     SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
     let store = Arc::new(SqlAuthStore::new(database, "business").await?);
@@ -37,7 +37,7 @@ async fn authentication(
 
 `with_store` 的第二个参数是账户 validator，存储与它必须一起声明，见 [认证合同](../../docs/AUTH.md#身份方式)。`with_*` 声明默认 guard `user`。另一套用户体系用 `AuthPlugin::guard(AuthGuard::new("admin")?.with_store(..).with_sessions())` 追加，业务从 `AuthGuards::get("admin")` 取它的 `AuthSessions`。principal 的 subject 必须能转换成 `audit.actor_id_type`，默认是十进制主键。
 
-业务验证密码或其他凭据后调用 `AuthSessions::issue_token` 或 `login`。token 原文只在签发结果的 `SecretString` 中返回一次；数据库只保存摘要。应用使用 `revoke_current`、`RevokeScope` 和 `logout` 撤销登录态，用 `AuthSessionValidator` 检查账户状态、租户资格与安全戳。Fly 的 `FlyAccounts` 实现该 validator。
+业务验证密码或其他凭据后调用 `AuthSessions::issue_token` 或 `login`。token 原文只在签发结果的 `SecretString` 中返回一次；数据库只保存摘要。应用使用 `revoke_current`、`RevokeScope` 和 `logout` 撤销登录态，用 `AuthSessionValidator` 检查账户状态、租户资格与安全戳，它的 `valid` 直接写成 `async fn`。Fly 的 `FlyAccounts` 实现该 validator。
 
 会话 API、撤销边界、SQL 并发合同及业务接入责任见 [认证合同](../../docs/AUTH.md)。
 
@@ -92,10 +92,12 @@ start 发布 `AuthMetrics`，把 HTTP authentication stage 的每个请求计为
 
 Argon2 还执行两个组合门禁：`max_concurrency * max_memory_kib <= 524288`，并且再乘 `max_iterations` 后不得超过 `4194304` KiB-passes。这样多个单独合法值不能组合成不受控的 process memory 或 CPU work。
 
-JWT 默认关闭。开启时必须同时配置至少一个 issuer、audience 与 key：
+JWT 默认关闭。`auth.jwt.enabled = true` 时必须同时配置至少一个 issuer、audience 与密钥。只用一把 HS256 密钥时写 `auth.jwt.secret`（环境变量 `KXED__AUTH__JWT__SECRET`），`AuthPlugin::new()` 不需要其他代码；RS256、EC、EdDSA 或要轮换密钥时改写 `auth.jwt.keys`：
 
 | key | default | contract |
 |---|---:|---|
+| `auth.jwt.enabled` | `false` | 打开 JWT 验证 |
+| `auth.jwt.secret` | `null` | 单把 HS256 密钥的简写，`SecretString`，标准 Base64；与 `auth.jwt.keys` 二选一，同时设置时启动失败；只服务一个 issuer，`issuers` 多于一个时改用 `keys` |
 | `auth.jwt.guard` | `null` | JWT 身份所属 guard，未设置时为 `auth.default_guard`；启用 JWT 且有 key 由此缺省落入带 AuthStore 的默认 guard 时启动失败，见 [身份合同](../../docs/AUTH.md#身份合同) |
 | `auth.jwt.issuers` | `[]` | 最多 16 个唯一值，每个最多 512 bytes |
 | `auth.jwt.audiences` | `[]` | 最多 16 个唯一值，每个最多 512 bytes |

@@ -21,6 +21,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 
 ```rust
 use kxed::prelude::*;
+use kxed::resident::DeactivateReason;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -71,13 +72,7 @@ pub(crate) struct RoomSnapshot {
     unsaved: u64,
 }
 
-#[resident(
-    namespace = "chat.room",
-    max_call = 1024,
-    max_reply = 1024,
-    idle = "10m",
-    tick = "5s",
-)]
+#[resident(name = "chat.room", idle = "10m", tick = "5s")]
 impl Resident for ChatRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let room = ctx.id().as_str().to_owned();
@@ -97,7 +92,7 @@ impl Resident for ChatRoom {
         Ok(())
     }
 
-    async fn deactivate(&mut self, _reason: kxed::DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
         save(&self.room, &self.state);
         self.unsaved = 0;
     }
@@ -143,24 +138,15 @@ pub(crate) async fn say(
     Path(room): Path<String>,
     Json(request): Json<SayRequest>,
 ) -> Result<Json<SayResponse>, AppErr> {
-    let posts = append(&ctx, &room, request.text).await?;
+    let posts = ctx.resident::<ChatRoom>(room).call(Say(request.text)).await?;
     Ok(Json(SayResponse { posts }))
-}
-
-/// HTTP 与 WebSocket 共用的写入口，返回写入后的消息数。
-pub(crate) async fn append(ctx: &AppCtx, room: &str, text: String) -> Result<u64, AppErr> {
-    Ok(room_ref(ctx, room)?.call(Say(text)).await?)
 }
 
 pub(crate) async fn snapshot(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<Json<RoomSnapshot>, AppErr> {
-    Ok(Json(room_ref(&ctx, &room)?.call(Snapshot).await?))
-}
-
-fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
-    Ok(ctx.resident::<ChatRoom>(ResidentId::new(room)?)?)
+    Ok(Json(ctx.resident::<ChatRoom>(room).call(Snapshot).await?))
 }
 ```
 
@@ -171,7 +157,7 @@ mod rooms;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -184,7 +170,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`#[resident(...)]` 落在业务手写的 `impl Resident for Type { .. }` 块上，块里只写 `activate`、`tick` 与 `deactivate`，宏补齐关联类型、常量与消息分派。每种消息是一个独立类型，写一个标了 `#[handles]` 的 `impl Handles<Message> for Type`，在里面声明这种消息的 `Reply` 并实现 `handle`。`#[handles]` 把消息登记到这个 Resident 上，没有它的 impl 编译失败。
+`#[resident(..)]` 写在 `impl Resident for ChatRoom` 上，块里只写 `activate`、`tick` 与 `deactivate`。每种消息是一个独立类型，各写一个带 `#[handles]` 的 `impl Handles<Message>`，在里面声明 `Reply` 并实现 `handle`；漏写 `#[handles]` 时编译失败。
 
 ## 验证
 
@@ -208,57 +194,35 @@ kxed_placement_primed 1
 
 ## 声明参数
 
-| 参数 | 必填 | 说明 |
-|---|---|---|
-| `max_call`、`max_reply` | 否 | 编码后字节上限，省略时各为 16 KiB（与 `#[task]` 的缺省一致），上限是 `65024`（64 KiB 减去 512 字节帧头预留） |
-| `error` | 否 | 全部消息共用的业务错误类型，需 `Serialize + DeserializeOwned + Clone`；省略时是 `AppErr` |
-| `namespace` | 否 | 默认取类型名。它是实体类别的唯一身份，也是 wire 键的派生来源，改它等于换一类实体 |
-| `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即不安排周期回调 |
-| `idle` | 否 | humantime 字符串，`"0s"` 表示常驻直到迁移或退出；省略时改用进程级 `residents.idle_timeout`（默认 `5m`） |
-| `version` | 否 | 默认 `1`；owner 侧版本对不上时调用方收到 `NotRegistered`。改 `error` 类型要抬升 |
+本例只写了 `name`、`idle` 与 `tick`，其余参数都有缺省值：`max_call` 与 `max_reply` 缺省取协议允许的最大值，只在要收紧时写；`error` 缺省是 `AppErr`。全部参数与取值范围见 [`RESIDENT.md` 的声明](../RESIDENT.md#2-声明)。
 
-每种消息在 wire 上按消息类型名的最后一段识别，`#[handles(message = "Say")]` 可以显式固定。改消息类型名等于换一种消息，滚动升级期旧 owner 对新名字返回 `NotRegistered`。消息与 reply 的形状各自计入指纹，改字段同样要换消息名或抬升 `version`。
+`name` 是这类实体的跨进程名字，消息按消息类型名识别。改名的规则与 `aliases` 的写法见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。消息与 reply 加字段时给新字段写 `#[serde(default)]`，新旧进程就能互通，兼容规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。
 
 ## 重建与 tick
 
-`activate` 是唯一的重建入口。框架不跨进程搬运内存：归属迁到别的进程时，旧 owner 以 `Relocated` 停用，新 owner 重跑一次 `activate`，业务在那里从自己的存储读回状态。
+`activate` 是唯一的重建入口。归属迁到别的进程时框架不搬运内存：旧 owner 以 `Relocated` 停用并调用 `deactivate`，新 owner 重跑一次 `activate`，从业务存储读回状态。
 
-`deactivate` 决定是否落盘，`ctx.fence()` 是一个单调递增的 64 位 token，供存储层做 `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` 的乐观锁防脑裂；同一次激活内 fence 不变，相等必须放行，存储里的 fence 更大才说明已被接管。
+真实存储要挡住前任 owner 的迟到写入：每次写入都带上 `ctx.fence()` 做条件更新，`activate` 先抬 fence 再读状态。完整的 SQL 写法见 [`examples/resident-sql`](../../examples/resident-sql/README.md)，fence 的合同见 [`RESIDENT.md` 的生命周期](../RESIDENT.md#3-生命周期)。
 
-真实存储上 `activate` 要先做一次只写 fence 的条件更新再读回状态（例如带 `RETURNING` 的单条 `UPDATE`），否则前任的迟到写入仍会成功，或落在读与抬 fence 之间，都会在新 owner 下一次保存时被覆盖。完整的 SQL 写法见 [`examples/resident-sql`](../../examples/resident-sql/README.md)。
-
-`tick` 与各个 `handle` 走同一条 actor loop，天然独占 `&mut self`，不会与调用并发，也只在当前 owner 上触发。第一次 tick 要等满一个间隔，进程被卡住后不补跑积压的 tick，tick 也不重置空闲计时。
+`tick` 与各个 `handle` 在同一个 actor 里轮流执行，独占 `&mut self`，不用加锁，也只在当前 owner 上触发。第一次 tick 等满一个间隔，进程卡住后不补跑积压的 tick，详见 [周期回调 tick](../RESIDENT.md#31-周期回调-tick)。
 
 ## 调用与错误
 
-`ctx.resident::<R>(id)` 来自 prelude 匿名引入的扩展 trait `AppCtxResidents`（具名路径 `kxed::AppCtxResidents`），进程没有 Resident service、或 service 已 drain 或关闭时返回 `ResidentError::Closed`。`ResidentRef` 不带生命周期，可以 clone、可以跨 await 持有。
+`ctx.resident::<ChatRoom>(room)` 取句柄不会失败，`AppCtx`、`TaskCtx`、`ResidentCtx` 与 `Ws` 上写法相同。句柄可以 clone、跨 await 持有。`call` 直接得到这条消息声明的 reply，截止时间是 `residents.call_timeout`；`call_until` 显式给截止时间，`notify` 只投递不等 reply。
 
-`call(message)` 按消息类型返回该消息声明的 reply，`call(Say(..))` 直接得到 `u64`，没有需要匹配的其他 reply 分支；`call` 用 `residents.call_timeout`（默认 `5s`）作为截止时间，`call_until(message, deadline)` 显式指定，`notify(message)` 只投递不等 reply。
+调用方不写重试循环：成员变化窗口里 owner 暂时不可用或忙，框架在同一个截止时间内自动重试。HTTP handler 里对结果直接写 `?`：
 
-调用方不写重试循环。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（默认 3 次）在同一个调用 deadline 内吸收：重试次数没用完也不会为了重试而超时。
+- 房间 id 为空或超长，调用时返回 400 `resident_invalid_id`。
+- handler 确定没执行的框架错误是 503，带 `Retry-After: 1`，可以退避重发。
+- owner 可能已执行、结果未知时是 502 或 504，是否重发由业务按幂等性决定。
+- `handle` 返回的业务错误按它自己的状态码与 code 原样到达客户端。
 
-`N=1` 时候选集恒为本机：房间在第一次调用时本地激活，tick 在本进程触发。`N>1` 时同一份代码不变，每个 `(namespace, id)` 由放置视图上的 HRW 决定归属，只有 owner 进程激活它、只有 owner 触发它的 tick。
+不经 HTTP 时用 `class()` 判断能否重发。每个错误变体的状态码、code 与分类见 [`RESIDENT.md` 的调用语义](../RESIDENT.md#4-调用语义)，三种分类的含义见 [失败分类](../GLOSSARY.md#失败分类)。
 
-放置只在参与进程看到同一份成员视图时有效：同意本机视图指纹的成员数低于 quorum（由 `fabric.placement.expected_nodes` 推出，见[跑多进程](10-cluster.md)）时，激活与调用一律返回 `ResidentCallError::Unavailable`，框架不会为了可用性制造第二个 owner。
-
-`ResidentCallError` 与 `ResidentError` 都实现了到 `AppErr` 的转换，handler 里直接写 `?`。业务错误按它自己到 `AppErr` 的转换透传：本例的错误类型是缺省的 `AppErr`，`handle` 里返回的状态码与 code 原样到达 HTTP 客户端，`AppErr::internal` 仍只给客户端 `internal error`。框架错误按下表转换，响应带 code：
-
-| `ResidentCallError` | 状态码 | code | 含义 |
-|---|---|---|---|
-| `Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` | 503，带 `Retry-After: 1` | `resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`、`resident_not_registered` | handler 确定没执行，可以退避重试；`NotRegistered` 出现在滚动升级期，owner 还不认识这个类型、版本或消息名 |
-| `Timeout` | 504 | `resident_timeout` | owner 可能已经执行，结果未知 |
-| `Interrupted`、`ReplyUndeliverable` | 502 | `resident_interrupted`、`resident_reply_undeliverable` | owner 可能已经执行，结果未知 |
-| `TooLarge` | 413 | `resident_too_large` | 调用或应答超过声明的字节上限 |
-| `Codec`、`Panic` | 500 | `resident_codec`、`resident_panic` | 编解码失败、handler panic |
-
-`ctx.resident` 返回的 `ResidentError` 按同样的 code 转换：`Closed`、`Unavailable`、`Busy` 为 503，`NotRegistered`（本机未声明该类型，装配错误）为 500。
-
-框架不重发可能已执行的调用，是否重试由业务按幂等性决定。不经 HTTP 时用 `class()` 判断：`Unavailable`、`Busy`、`Superseded`、`Closed`、`NotRegistered` 是 `FailureClass::NotExecuted`，与 503 一致；`Timeout`、`Interrupted`、`ReplyUndeliverable`、`Panic` 是 `Indeterminate`；`Business` 是已执行的 `Settled`，`may_have_executed` 仍为真。
-
-`Activate` 时 `handle` 没有运行，`class()` 取业务错误自己的 `CallFailure`，业务 503 时 `CallRetry` 会重发。`is_retryable()` 与 `may_have_executed()` 只有 `CallFailure` 一份实现，对 `Activate` 同样取业务错误的结论，与 `?` 转成的 `AppErr` 一致。框架自己的自动重试只覆盖 `Unavailable` 与 `Busy`。
+`N=1` 时房间在第一次调用时于本进程激活。`N>1` 时代码不变，每个房间只在一个 owner 进程上激活；集群成员不足 quorum 时调用 fail closed，见 [跑多进程](10-cluster.md)。
 
 ## 参考
 
-- [`RESIDENT.md`](../RESIDENT.md)：放置、接管门控与容错边界
+- [`RESIDENT.md`](../RESIDENT.md)：声明、放置、接管门控与容错边界
 - [`examples/resident-sql`](../../examples/resident-sql/README.md)：状态放进 SQL，用 fence 挡住前任的迟到写入
 - [Event 订阅](07-events.md)：WebSocket 消息先写房间再发布 Event

@@ -193,13 +193,13 @@ impl Store {
 }
 ```
 
-`ResourceContract` 是 Resource 的显式契约：表单、表格、权限和四个数据操作都由应用写出，框架不从模型推断。`access` 先确认 viewer 属于某个租户，带 id 时再确认这一行在该租户里；其余方法都只操作这个租户的数据。
+`ResourceContract` 是 Resource 的显式契约：表单、表格、权限和四个数据操作都由应用写出，框架不从模型推断；`access` 与数据操作直接写成 `async fn`。`access` 先确认 viewer 属于某个租户，带 id 时再确认这一行在该租户里；其余方法都只操作这个租户的数据。
 
 新建 `src/articles.rs`：
 
 ```rust
 use crate::store::{Article, Store};
-use kxed::plugins::livecell::fly::{ResourceAccess, ResourceContract, ResourceError, ResourceFuture};
+use kxed::plugins::livecell::fly::{ResourceAccess, ResourceContract, ResourceError};
 use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, MemoryRecords, RecordError, RecordSource, Rule, Schema, Select,
     SelectOption, Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
@@ -293,19 +293,17 @@ impl ResourceContract for Articles {
             .component(body_field())
     }
 
-    fn access<'a>(&'a self, viewer: &'a Viewer, id: Option<&'a i64>) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async move {
-            let Some(tenant) = self.store.tenant(viewer).await? else {
-                return Ok(ResourceAccess::none());
-            };
-            match id {
-                None => Ok(ResourceAccess::all()),
-                Some(id) => match self.store.find(&tenant, *id).await? {
-                    Some(_) => Ok(ResourceAccess::all()),
-                    None => Err(not_found()),
-                },
-            }
-        })
+    async fn access(&self, viewer: &Viewer, id: Option<&i64>) -> Result<ResourceAccess, ResourceError> {
+        let Some(tenant) = self.store.tenant(viewer).await? else {
+            return Ok(ResourceAccess::none());
+        };
+        match id {
+            None => Ok(ResourceAccess::all()),
+            Some(id) => match self.store.find(&tenant, *id).await? {
+                Some(_) => Ok(ResourceAccess::all()),
+                None => Err(not_found()),
+            },
+        }
     }
 
     /// 每次取数都读一次当前数据，写操作之后的查询立刻反映新数据。
@@ -327,38 +325,30 @@ impl ResourceContract for Articles {
         })
     }
 
-    fn find<'a>(&'a self, viewer: &'a Viewer, id: &'a i64) -> ResourceFuture<'a, Value> {
-        Box::pin(async move {
-            let tenant = self.tenant(viewer).await?;
-            self.store.find(&tenant, *id).await?.ok_or_else(not_found)
-        })
+    async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
+        let tenant = self.tenant(viewer).await?;
+        self.store.find(&tenant, *id).await?.ok_or_else(not_found)
     }
 
-    fn create<'a>(&'a self, viewer: &'a Viewer, data: &'a Value) -> ResourceFuture<'a, i64> {
-        Box::pin(async move {
-            let tenant = self.tenant(viewer).await?;
-            self.store.create(&tenant, article(data)).await
-        })
+    async fn create(&self, viewer: &Viewer, data: &Value) -> Result<i64, ResourceError> {
+        let tenant = self.tenant(viewer).await?;
+        self.store.create(&tenant, article(data)).await
     }
 
-    fn update<'a>(&'a self, viewer: &'a Viewer, id: &'a i64, data: &'a Value) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            let tenant = self.tenant(viewer).await?;
-            match self.store.update(&tenant, *id, article(data)).await? {
-                true => Ok(()),
-                false => Err(not_found()),
-            }
-        })
+    async fn update(&self, viewer: &Viewer, id: &i64, data: &Value) -> Result<(), ResourceError> {
+        let tenant = self.tenant(viewer).await?;
+        match self.store.update(&tenant, *id, article(data)).await? {
+            true => Ok(()),
+            false => Err(not_found()),
+        }
     }
 
-    fn delete<'a>(&'a self, viewer: &'a Viewer, id: &'a i64) -> ResourceFuture<'a, ()> {
-        Box::pin(async move {
-            let tenant = self.tenant(viewer).await?;
-            match self.store.delete(&tenant, *id).await? {
-                true => Ok(()),
-                false => Err(not_found()),
-            }
-        })
+    async fn delete(&self, viewer: &Viewer, id: &i64) -> Result<(), ResourceError> {
+        let tenant = self.tenant(viewer).await?;
+        match self.store.delete(&tenant, *id).await? {
+            true => Ok(()),
+            false => Err(not_found()),
+        }
     }
 }
 ```
@@ -423,7 +413,7 @@ impl PanelAccess for PublicDemoAccess {
     }
 }
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     let articles = articles::Articles::new(store::Store::seed());
     let plugin = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
@@ -432,17 +422,13 @@ async fn main() -> kxed::Result<()> {
         .page("/", "Dashboard", || home::Home)
         .resource(move || articles.clone())
         .register(&plugin.runtime())?;
-    App::new()
-        .runtime_config(App::exit_on_config_error(RuntimeConfig::load())?)
-        .plugin(plugin)
-        .run()
-        .await
+    App::new().plugin(plugin).run().await
 }
 ```
 
 `Panel` 统一注册页面、生成导航、检查入口权限并转发内层组件的完整生命周期。应用不需要编写包装组件。`register` 失败必须终止启动，不能使用部分注册的路由。`LivecellPlugin::new()` 已装好 SDUI 的通知渲染器，`Article saved` 这类通知会自动消失、限条数并排队，关闭键按 page 语言显示；要换成自己的渲染器时调 `LivecellPlugin::notification_renderer`。`PublicDemoAccess` 只适合本节的公开临时数据，第 7 节换成按账户与租户判定的 `FlyAccounts`。
 
-`RuntimeConfig::load()` 读取工作目录下的 `config/` 与 `KXED__*` 环境变量，零配置时 HTTP 监听 `127.0.0.1:8080`。`run()` 在启动前按 `RUST_LOG`（默认 `info`）安装日志，plugin 失败的细节与运行期 warn 都写在 stdout，见 [上手教程附录](GUIDE.md#附录进程的缺省行为)。
+`#[kxed::main]` 建好 Tokio runtime，`App::new()` 不写配置代码也会读工作目录的配置文件与 `KXED__*` 环境变量。不写任何配置时进程监听 `127.0.0.1:8080`，日志与 plugin 报错都打到 stdout；其余缺省行为列在 [配置参考的进程缺省行为](CONFIGURATION.md#进程缺省行为)。
 
 ## 4. 跑起来
 
@@ -536,9 +522,7 @@ Back to Articles
 
 页头上的动作同样可以摘掉：`ListPage::without_row_delete()` 去掉行内删除，`ViewPage::without_edit()` 去掉详情页的编辑入口，`EditPage::without_delete()` 去掉编辑页的删除动作。`ViewPage` 默认只读，要在详情页删除得显式调用 `ViewPage::deletable()`。
 
-`validator()` 与 `dehydrator()` 默认从 `form()` 派生。保存时服务端把表单按当前取值渲染一遍，取回其中的全部字段，非当前页签、向导非当前步、折叠面板与 Repeater 条目里的字段都在内：字段声明的 `Rule` 与 `required` 在服务端执行，不可见容器里的字段不校验；提交面从空对象开始，只写入留在提交面上的字段，disabled 字段、不可见字段与浏览器写入的表单外键（例如 `role`）都不会进 `create` 与 `update`。`.child(Html)` 里预先渲染好的字段不经过这次渲染，不在派生范围内。
-
-要增减字段时手写这两个方法，写法是 `Validator::from_schema(Self::form()).field(&extra).without("name")`，`Dehydrator` 同理：`field` 追加字段或替换同名字段的声明，`without` 去掉一个字段及其子字段。
+本教程不写 `validator()` 与 `dehydrator()`：标题的 `Rule::required()` 与 `min_length(3)` 在服务端照样执行，浏览器多塞的键（例如 `role`）进不了 `create` 与 `update`。`.child(Html)` 里预先渲染好的字段不在派生范围内。要多校验或少收一个字段时，在 `Validator` 与 `Dehydrator` 上用 `field` 追加或替换字段、用 `without` 去掉字段，派生规则见 [Fly 合同的 Resource 与页面](FLY.md#resource-与页面)。
 
 表单规则之外的服务端二次校验（唯一性以外的业务约束、跨字段关系）在 service 里做，失败时返回 `ResourceError::invalid(message).on_field(name)`。页面发出 warning 通知，文案同时落在该字段下方，表单与输入保留；不标字段时只发通知。唯一约束冲突仍用 `ResourceError::conflict`。
 
@@ -619,50 +603,35 @@ sqlite_journal_mode = "wal"
 新建 `src/config.rs`：
 
 ```rust
+use kxed::config::SecretString;
 use kxed::plugins::livecell::fly::seaorm::account::{TotpKey, MIN_PASSWORD_CHARS};
 use kxed::prelude::*;
-use kxed::serde_json::{json, Value};
-use kxed::{ConfigError, SecretString};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, ConfigSection)]
+#[config(check = check_newsroom)]
 pub(crate) struct NewsroomConfig {
     pub(crate) totp_key: SecretString,
     pub(crate) seed_password: SecretString,
 }
 
-impl ConfigSection for NewsroomConfig {
-    const NAMESPACE: &'static str = "newsroom";
-
-    fn defaults() -> Value {
-        json!({ "totp_key": "", "seed_password": "" })
+fn check_newsroom(config: &NewsroomConfig) -> Result<(), String> {
+    if TotpKey::from_hex(config.totp_key.expose_secret()).is_err() {
+        return Err("totp_key must be 64 hexadecimal characters shared by every process".into());
     }
-
-    fn validate(&self) -> Result<(), ConfigError> {
-        if TotpKey::from_hex(self.totp_key.expose_secret()).is_err() {
-            return Err(error("totp_key must be 64 hexadecimal characters shared by every process"));
-        }
-        if self.seed_password.expose_secret().chars().count() < MIN_PASSWORD_CHARS {
-            return Err(error(format!("seed_password must be at least {MIN_PASSWORD_CHARS} characters")));
-        }
-        Ok(())
+    if config.seed_password.expose_secret().chars().count() < MIN_PASSWORD_CHARS {
+        return Err(format!("seed_password must be at least {MIN_PASSWORD_CHARS} characters"));
     }
+    Ok(())
 }
-
-kxed::config_section!(NewsroomConfig);
 
 impl NewsroomConfig {
     pub(crate) fn totp_key(&self) -> TotpKey {
         TotpKey::from_hex(self.totp_key.expose_secret()).expect("validated when the section was read")
     }
 }
-
-fn error(message: impl Into<String>) -> ConfigError {
-    ConfigError::Section {
-        namespace: NewsroomConfig::NAMESPACE,
-        message: message.into(),
-    }
-}
 ```
+
+这一段的 namespace 是 `newsroom`，两个键都必填，`check_newsroom` 在读取时校验取值；derive 的写法见 [配置教程](guide/08-config.md)。
 
 ### 表与迁移
 
@@ -674,7 +643,7 @@ fn error(message: impl Into<String>) -> ConfigError {
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 
-`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内 kxed 自身的配置校验，`run()` 之前执行的代码照常执行。所以连库、迁移与 seed 不写在 `run()` 之前：下文的 `main` 先由 `load_config` 读 `database` 与 `newsroom` 两段配置，再把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包；预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。`load_config` 的结果交给 `App::exit_on_config_error`：预检模式下读配置出错时，它打印 `config check: FAIL` 报告并以 78 退出，与 `run()` 内的预检一致，只是报告只有这一条错误；直接用 `?` 时进程以 1 退出且没有报告。`NewsroomConfig` 用 `kxed::config_section!` 登记，`newsroom` 段的取值错误因此在 `load_config` 里报出，预检规则见 [上手教程第 7 节](GUIDE.md#7-配置)。
+`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内的判定，`run()` 之前写的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。下文的 `main` 把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包：预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。预检的规则与报告见 [配置预检](CONFIGURATION.md#配置预检)，应用自己的 section 怎样写见 [配置教程](guide/08-config.md)。
 
 新建 `src/db.rs`：
 
@@ -725,20 +694,18 @@ impl MigrationTrait for CreateArticles {
 
 ### 按租户存取
 
-`store.rs` 换成 SQLite 版本，方法签名不变，`articles.rs` 不用改。`tenant` 只信登录 session 里的用户与租户，再到成员表里确认这个用户仍属于该租户，被移出租户的用户下一次请求就看不到数据。每条查询、更新与删除都带 `tenant_id` 条件，别的租户的 id 与不存在的 id 一样返回「没有这一行」。读失败显示固定的「暂时不可用」，重试无副作用；写失败交给 `resource_error_of`，按 `DbError` 的分类给出种类：COMMIT 回执前断连可能已经写入，回 `Unconfirmed`，页面提示先核对再重提，唯一约束冲突回 `Conflict`。
+`store.rs` 换成 SQLite 版本，方法签名不变，`articles.rs` 不用改。`tenant` 只信登录 session 里的用户与租户，再到成员表里确认这个用户仍属于该租户，被移出租户的用户下一次请求就看不到数据。每条查询、更新与删除都带 `tenant_id` 条件，别的租户的 id 与不存在的 id 一样返回「没有这一行」。SeaORM 返回的 `DbErr` 直接用 `?` 转成 `ResourceError`：拿不到连接时是可重试的 `Failed`，写入可能已经生效时是 `Unconfirmed`，页面提示先核对再重提，唯一约束冲突是 `Conflict`。库错误原文只进日志，完整映射见 [Fly 合同的可选 SeaORM 数据服务](FLY.md#可选-seaorm-数据服务)。
 
 `src/store.rs` 的完整内容是：
 
 ```rust
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::ResourceError;
-use kxed::plugins::livecell::resource_error_of;
 use kxed::plugins::livecell::sdui::Viewer;
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, DbErr, EntityTrait,
-    QueryFilter, QueryOrder,
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter,
+    QueryOrder,
 };
-use kxed::plugins::seaorm::DbError;
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -776,18 +743,6 @@ pub(crate) struct Store {
     accounts: Arc<SeaOrmAccountService>,
 }
 
-/// 数据库错误文本可能含表名与连接信息，只写日志，页面显示固定文案。
-fn failed(error: DbErr) -> ResourceError {
-    kxed::tracing::warn!(%error, "articles query failed");
-    ResourceError::failed("Articles are temporarily unavailable")
-}
-
-/// 写入可能已生效，不能一律回可重试的 `Failed`：断连回 `Unconfirmed`，唯一约束冲突回 `Conflict`。
-fn write_failed(error: DbErr) -> ResourceError {
-    kxed::tracing::warn!(%error, "articles write failed");
-    resource_error_of(DbError::from(error))
-}
-
 fn row(model: Model) -> Value {
     json!({ "id": model.id, "title": model.title, "status": model.status, "body": model.body })
 }
@@ -813,8 +768,7 @@ impl Store {
             .filter(Column::TenantId.eq(tenant))
             .order_by_asc(Column::Id)
             .all(&self.db)
-            .await
-            .map_err(failed)?;
+            .await?;
         Ok(models.into_iter().map(row).collect())
     }
 
@@ -822,8 +776,7 @@ impl Store {
         let model = Entity::find_by_id(id)
             .filter(Column::TenantId.eq(tenant))
             .one(&self.db)
-            .await
-            .map_err(failed)?;
+            .await?;
         Ok(model.map(row))
     }
 
@@ -836,8 +789,7 @@ impl Store {
             ..Default::default()
         }
         .insert(&self.db)
-        .await
-        .map_err(write_failed)?;
+        .await?;
         Ok(model.id)
     }
 
@@ -852,8 +804,7 @@ impl Store {
             .filter(Column::Id.eq(id))
             .filter(Column::TenantId.eq(tenant))
             .exec(&self.db)
-            .await
-            .map_err(write_failed)?;
+            .await?;
         Ok(result.rows_affected > 0)
     }
 
@@ -862,8 +813,7 @@ impl Store {
             .filter(Column::Id.eq(id))
             .filter(Column::TenantId.eq(tenant))
             .exec(&self.db)
-            .await
-            .map_err(write_failed)?;
+            .await?;
         Ok(result.rows_affected > 0)
     }
 }
@@ -930,6 +880,7 @@ mod store;
 
 use config::NewsroomConfig;
 use kxed::audit::AuditConfig;
+use kxed::config::ConfigRepository;
 use kxed::plugins::auth::{AuthPlugin, SqlAuthStore};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::Panel;
@@ -939,30 +890,27 @@ use kxed::plugins::seaorm::DatabaseConfig;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
-use kxed::ConfigRepository;
 use std::sync::Arc;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let (database_config, newsroom, runtime_config) = App::exit_on_config_error(load_config())?;
     let livecell = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
     App::new()
-        .runtime_config(runtime_config)
+        .provide_with(|config| Ok(config.section::<DatabaseConfig>()?))
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
-        .plugins_with(move |config| connect(config, database_config, newsroom, pages))
+        .plugins_with(move |config| connect(config, pages))
         .run()
         .await
 }
 
 async fn connect(
     config: ConfigRepository,
-    database_config: Arc<DatabaseConfig>,
-    newsroom: Arc<NewsroomConfig>,
     pages: LivecellRuntime,
 ) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
-    let database = db::open(&database_config).await?;
+    let database = db::open(&*config.section::<DatabaseConfig>()?).await?;
+    let newsroom = config.section::<NewsroomConfig>()?;
 
     let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
     let store = store::Store::new(database.clone(), service.clone());
@@ -984,23 +932,15 @@ async fn connect(
     let auth = AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions();
     Ok((SessionPlugin::sql(sessions), auth, FlyAccountPlugin::new(accounts)))
 }
-
-fn load_config() -> kxed::Result<(Arc<DatabaseConfig>, Arc<NewsroomConfig>, RuntimeConfig)> {
-    let runtime = RuntimeConfig::load()?;
-    let repository = runtime.repository();
-    let database_config = repository.section::<DatabaseConfig>()?;
-    let newsroom = repository.section::<NewsroomConfig>()?;
-    Ok((database_config, newsroom, runtime))
-}
 ```
 
 `main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。要连库才能构造的三个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。
 
-`load_config` 在 `run()` 之前读 `database` 与 `newsroom` 两段，读到的值交给闭包，不再读第二遍。这两段必须在这里读：`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，不读就是未认领；`newsroom` 的两个键只来自环境变量，整段缺失时框架不校验它。在这里读，缺失或取值不对时预检经 `App::exit_on_config_error` 以 78 退出。框架自己的 section 由闭包从收到的 `ConfigRepository` 读：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
+两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，预检本来不读这一段，所以 `main` 用 `provide_with` 读一次：闭包在预检里同样执行，缺 `database.url` 时预检就报错，读到的值顺带作为 state 提供。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
 
 `KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的三个 plugin 只执行类型级判定，例如 `FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 
-`Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `require()?` 取 `AppCtx` 再调用 `submit`、`emit`；句柄在 `LivecellPlugin` start 之后才可用，之前 `require()` 返回的错误经 `?` 转成 `ResourceError` 的「操作失败」。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。调用失败用 `resource_error_of(error)` 转成 `ResourceError`，结果未知的提交会显示「先核对再重试」，不会被当成可重试。写法见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
+`Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里用 `require()?` 取 `AppCtx` 再调用 `submit`、`emit`。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`，kxed 能力的调用失败交给 `resource_error_of(error)`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
 `SessionPlugin::sql` 用应用传入的 store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。自定义 `SessionBackend` 用 `kxed::plugins::session::async_trait::async_trait`，不必单独依赖 async-trait；日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 
@@ -1038,7 +978,7 @@ Ship the admin panel
 
 浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。
 
-起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[接线](#接线)一节启用 `security-redis` feature、注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[上手教程第 8 节](GUIDE.md#8-跑多进程)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
+起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[接线](#接线)一节启用 `security-redis` feature、注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
 
 ### 部署到反向代理之后
 

@@ -17,7 +17,7 @@
 
 ## 运行
 
-运维路由要求 bearer token。token 是应用自己的 `task_queues.admin_token` 配置段（`src/config.rs`，`#[derive(ConfigSection)]`），与框架配置一样可以写在配置目录下的 `[task_queues]` 段、`.env` 或 `KXED__TASK_QUEUES__ADMIN_TOKEN`。服务进程经 `App::provide_with` 用它构造 `AdminToken`，未设置或不足 16 字节时进程拒绝启动，`KXED_CONFIG_CHECK=1` 预检执行同一个闭包、以 78 退出，报错不回显取值：
+运维路由要求 bearer token。token 是应用自己的 `task_queues.admin_token` 配置段（`src/config.rs`，`#[derive(ConfigSection)]`），与框架配置一样可以写在配置目录下的 `[task_queues]` 段、`.env` 或 `KXED__TASK_QUEUES__ADMIN_TOKEN`。服务进程经 `App::provide_with` 用它构造 `AdminToken`，未设置或不足 16 字节时进程拒绝启动，`KXED_CONFIG_CHECK=1` [预检](../../docs/CONFIGURATION.md#配置预检)执行同一个闭包，报错不回显取值：
 
 ```bash
 export KXED__TASK_QUEUES__ADMIN_TOKEN=$(openssl rand -hex 16)
