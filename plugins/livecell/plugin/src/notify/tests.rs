@@ -84,6 +84,58 @@ fn a_forwarded_rich_notification_keeps_safe_html_on_the_owner() {
     assert!(!html.contains("onerror"), "{html}");
 }
 
+#[cfg(feature = "sdui")]
+struct Blank;
+
+#[cfg(feature = "sdui")]
+impl kxed_livecell::LiveComponent for Blank {
+    fn event<'a>(
+        &'a mut self,
+        _event: kxed_livecell::ComponentEvent,
+        _context: &'a mut kxed_livecell::EventContext<'_>,
+    ) -> kxed_livecell::ComponentFuture<'a> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn render(&self, _context: kxed_livecell::RenderContext<'_>) -> kxed_livecell::Html {
+        kxed_livecell::Html::text("blank")
+    }
+}
+
+#[cfg(feature = "sdui")]
+async fn rendered_notification(plugin: crate::LivecellPlugin) -> String {
+    let runtime = plugin.page("/blank", || Blank).unwrap().runtime();
+    let mounted = runtime
+        .mount("/blank", None, kxed_livecell::Viewer::anonymous())
+        .await
+        .unwrap();
+    let record = runtime
+        .notify(&mounted.session, "success", "Saved")
+        .unwrap();
+    match runtime
+        .notification_action(&mounted.session, &mounted.page, &record.id, false)
+        .unwrap()
+    {
+        Effect::Morph { html, .. } => html,
+        other => panic!("a notification action morphs the region: {other:?}"),
+    }
+}
+
+#[cfg(feature = "sdui")]
+#[tokio::test]
+async fn the_sdui_notification_renderer_is_installed_unless_the_app_sets_its_own() {
+    let html = rendered_notification(crate::LivecellPlugin::new()).await;
+    assert!(html.contains("kxed-notification-region"), "{html}");
+    let custom = crate::LivecellPlugin::new().notification_renderer(
+        crate::NotificationRenderer::new(|notifications| {
+            kxed_livecell::Html::text(&format!("custom:{}", notifications[0].message))
+        }),
+    );
+    let html = rendered_notification(custom).await;
+    assert!(html.contains("custom:Saved"), "{html}");
+    assert!(!html.contains("kxed-notification-region"), "{html}");
+}
+
 fn event(bytes: usize) -> Effect {
     Effect::Event {
         name: "livecell:notification".to_string(),

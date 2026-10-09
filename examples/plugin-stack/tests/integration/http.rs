@@ -81,8 +81,34 @@ async fn http_behavior() {
     assert_eq!(allowed.json()["tenant"], "example");
 
     audited_notes_record_the_requesting_user(address, &bearer).await;
+    exports_are_limited_per_account(address, &bearer).await;
 
     running.shutdown().await.unwrap();
+}
+
+/// 配额每秒补 1 次、burst 2：前两次一定放行，之后在额度补回之前回 429 并带 `Retry-After`。
+async fn exports_are_limited_per_account(address: SocketAddr, bearer: &str) {
+    let headers = [("Authorization", bearer)];
+    let export = || request(address, "POST", "/private/notes/export", "", &headers);
+    for _ in 0..2 {
+        let accepted = export().await;
+        assert_eq!(accepted.status, 202, "{}", accepted.body);
+    }
+    let mut limited = None;
+    for _ in 0..8 {
+        let response = export().await;
+        if response.status == 429 {
+            limited = Some(response);
+            break;
+        }
+        assert_eq!(response.status, 202, "{}", response.body);
+    }
+    let limited = limited.expect("the account quota runs out before it refills");
+    assert_eq!(limited.json()["error"], "rate_limited");
+    let retry_after = limited.headers.get("retry-after");
+    assert!(retry_after.is_some(), "{:?}", limited.headers);
+    let anonymous = request(address, "POST", "/private/notes/export", "", &[]).await;
+    assert_eq!(anonymous.status, 401);
 }
 
 #[test]

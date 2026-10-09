@@ -85,6 +85,9 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 | `POST /private/notes` | 在请求的操作者作用域内插入，created_* 与 updated_* 记为登录身份 |
 | `GET /private/notes/{id}` | 返回未软删除的记录，含 `created_by_type`、`created_by_id`、`updated_by_type`、`updated_by_id` |
 | `POST /private/notes/{id}/touch` | 提交 `TouchNote` Task 并等待终态后返回记录；Task handler 以提交者为操作者更新，updated_* 仍是发起请求的用户 |
+| `POST /private/notes/export` | 按账户限流的演示：`src/notes/export.rs` 用 `SecurityPlugin` 发布的 `RateLimiter` 按登录身份的 subject 计数，配额 `RateQuota::new("notes-export", 1, 2)`，放行回 `202`，超限回 429、code `rate_limited` 并带 `Retry-After` |
+
+Security 层在认证之前运行，`security.rate_limit` 只能按来源或 `rate_limit_key` 计数；导出这类昂贵接口在 handler 里按账户再限一次，同一出口 IP 后面的不同账户各有额度。计数后端与 HTTP 层相同，由 `security.rate_limit.backend` 决定，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
 touch 接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，非法时 400，与已有提交内容不同时 409）。接纳关闭、接纳超时与 Task 存储不可用返回带 `Retry-After` 的 503，这次提交确定没有写入。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。用原 `Idempotency-Key` 重提时存储按键返回已落盘的 Task，handler 照常等它的终态；原写入没有落盘时重提接纳一个新 Task。按 TaskId 在 Task 存储里查不到不是最终结论：确认未知的窗口内，SQLite group commit 中已经开始的批次会等落盘恢复后才提交。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，永远查不到，原 Task 要用同键重提取回。不带键时不要盲目重发，否则可能执行两次。
 
@@ -122,4 +125,4 @@ KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
 
 最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 与 `seaql_migrations` 表并让 8 个连接同时执行 `notes::migrate`，证明多副本首次启动不会因建表竞争失败。
 
-测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变。`admin` 测试在 test 配置上执行 `touch-note` 管理命令，证明命令进程能启动整套 plugin、提交 Task 并停机，未知参数交回 main 启动服务。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。
+测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变；同一账户连续导出时前两次 `202`，额度补回之前回 429 `rate_limited` 并带 `Retry-After`，没有 token 时 `401`。`admin` 测试在 test 配置上执行 `touch-note` 管理命令，证明命令进程能启动整套 plugin、提交 Task 并停机，未知参数交回 main 启动服务。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

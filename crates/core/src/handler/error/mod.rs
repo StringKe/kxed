@@ -185,6 +185,13 @@ impl AppErr {
             .find(|(existing, _)| *existing == key)
             .map(|(_, value)| value.as_str())
     }
+
+    /// 按添加顺序返回全部 `with_detail` 附加字段，供 gRPC 等不经 JSON 响应体的出口转发。
+    pub fn details(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.details
+            .iter()
+            .map(|(key, value)| (key.as_ref(), value.as_str()))
+    }
 }
 
 fn is_code(code: &str) -> bool {

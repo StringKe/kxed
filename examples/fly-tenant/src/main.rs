@@ -10,7 +10,6 @@ use kxed::audit::AuditConfig;
 use kxed::plugins::auth::{AuthPlugin, SqlAuthStore};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{self, Panel};
-use kxed::plugins::livecell::sdui::notification_renderer;
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, LivecellRuntime};
 use kxed::plugins::seaorm::DatabaseConfig;
 use kxed::plugins::security::SecurityPlugin;
@@ -26,9 +25,7 @@ async fn main() -> kxed::Result<()> {
     let (database_config, tenant, runtime_config) = App::exit_on_config_error(load_config())?;
     // 可协商的语言写在 config/livecell.toml 的 `[i18n]`，目录必须覆盖其中每一种。
     // 不连库的 LivecellPlugin 直接注册，预检拿到实例，上传上限、语言目录与 CSP 在预检里判定。
-    let livecell = LivecellPlugin::new()
-        .catalog(fly::i18n::catalog()?.build())
-        .notification_renderer(notification_renderer());
+    let livecell = LivecellPlugin::new().catalog(fly::i18n::catalog()?.build());
     let runtime = livecell.runtime();
     App::new()
         .runtime_config(runtime_config)

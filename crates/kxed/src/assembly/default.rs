@@ -72,6 +72,11 @@ impl DefaultAssembly {
         if let Some(error) = app.startup_errors.first() {
             return Err(error.clone().into());
         }
+        Self::validate_declarations(app)
+    }
+
+    /// 预检自己列出全部 `startup_errors`，只调这一半，登记错误不会挡住其余判定。
+    pub(crate) fn validate_declarations(app: &App) -> PluginResult {
         if app
             .version
             .as_ref()

@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 garde.workspace = true
-kxed = { workspace = true, features = ["multipart", "static-files", "tls", "http2", "i18n", "validate"] }
+kxed = { workspace = true, features = ["multipart", "static-files", "tls", "http2", "i18n", "validate", "templates"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

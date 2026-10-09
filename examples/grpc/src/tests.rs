@@ -1,11 +1,16 @@
+use crate::archive::{ArchiveGreeting, Archived};
 use crate::proto::greeter_client::GreeterClient;
-use crate::proto::{CountdownRequest, HelloRequest};
+use crate::proto::{ArchiveRequest, CountdownRequest, HelloRequest};
 use kxed::prelude::*;
+use kxed::testing::EVENT_LIMIT;
+use kxed::{TaskId, TaskService};
 use tonic::transport::{Channel, Endpoint};
 use tonic::Code;
 
 async fn start() -> (Running, GreeterClient<Channel>) {
-    let mut loader = ConfigLoader::testing();
+    let mut loader = ConfigLoader::testing()
+        .with_override("tasks.storage.url", "sqlite::memory:")
+        .unwrap();
     for path in [
         "server.http.bind",
         "fabric.cluster.bind",
@@ -68,5 +73,36 @@ async fn server_streaming_replies_arrive_in_order_and_the_length_is_bounded() {
         .await
         .unwrap_err();
     assert_eq!(refused.code(), Code::InvalidArgument, "{refused:?}");
+    running.shutdown().await.unwrap();
+}
+
+/// service 方法提交的 Task 在 worker 上执行；提交失败经 `kxed::grpc::status` 映射，code 与机器码都到达客户端。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn submitted_tasks_run_and_submit_errors_keep_their_code() {
+    let (running, mut client) = start().await;
+    let archive = |name: &str| ArchiveRequest {
+        name: name.to_owned(),
+    };
+    let reply = client.archive(archive("Ada")).await.unwrap().into_inner();
+    let id: TaskId = reply.task_id.parse().unwrap();
+    let handle = running
+        .app()
+        .require_state::<TaskService>()
+        .unwrap()
+        .lookup::<ArchiveGreeting>(id)
+        .await
+        .unwrap();
+    kxed::tokio::time::timeout(EVENT_LIMIT, handle.result())
+        .await
+        .expect("the archive task reaches a terminal state")
+        .unwrap();
+    let archived = running.state::<Archived>().unwrap();
+    assert_eq!(archived.names(), ["Ada"]);
+
+    let refused = client.archive(archive(&"x".repeat(200))).await.unwrap_err();
+    assert_eq!(refused.code(), Code::ResourceExhausted, "{refused:?}");
+    let code = refused.metadata().get("kxed-error").unwrap();
+    assert_eq!(code.to_str().unwrap(), "task_too_large");
+    assert_eq!(archived.names(), ["Ada"]);
     running.shutdown().await.unwrap();
 }

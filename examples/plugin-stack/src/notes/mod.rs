@@ -1,7 +1,9 @@
 pub mod entity;
+mod export;
 mod migration;
 mod touch;
 
+pub(crate) use export::export_notes;
 use kxed::axum::http::{HeaderMap, HeaderName};
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::prelude::*;

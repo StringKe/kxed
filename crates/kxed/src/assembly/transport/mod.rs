@@ -1,6 +1,7 @@
 mod bind;
 mod conflicts;
 mod exposure;
+mod registrations;
 mod spawn;
 mod startup_log;
 mod supervisor;
@@ -14,6 +15,7 @@ use crate::protocol::MAX_TCP_PAYLOAD;
 use crate::runtime::{HttpServeConfig, ListenerBinds, Runtime, RuntimeConfigParts, WsRoute};
 use crate::{App, ConfigRepository, Router, TcpService, UdpService, WsRoutes};
 use bind::PendingTransport;
+use registrations::{check_registrations, check_routes_and_listeners};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::atomic::Ordering;
@@ -133,7 +135,7 @@ impl TransportPlugin {
         config: &RuntimeConfigParts,
     ) -> PluginResult {
         let public_enabled = public_enabled(config);
-        check_registrations(Some(&app.router), &app.tcp, &app.udp, public_enabled)
+        check_routes_and_listeners(Some(&app.router), &app.tcp, &app.udp, public_enabled)
     }
 
     /// `App::check_config` 的证书、私钥与静态挂载预检，与 `start` 是同一组函数，不绑定端口。
@@ -154,36 +156,6 @@ fn public_enabled(config: &RuntimeConfigParts) -> bool {
         .fabric
         .capabilities
         .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS)
-}
-
-fn check_registrations(
-    router: Option<&Router>,
-    tcp: &Listeners<TcpService>,
-    udp: &Listeners<UdpService>,
-    public_enabled: bool,
-) -> PluginResult {
-    if let Some(error) = router.and_then(|router| router.startup_errors.first()) {
-        return Err(error.clone().into());
-    }
-    // `axum_router` 与 `map_axum` 交来的 graph 不经路径登记，保留路径只能在整张 graph 上判定。
-    if router.is_some_and(|router| kxed_core::claims_reserved_http_path(&router.inner)) {
-        return Err("route conflict: /healthz, /readyz, and /metrics are reserved by kxed".into());
-    }
-    tcp.check("tcp")?;
-    udp.check("udp")?;
-    // 每连接的读缓冲与 codec scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；
-    // 没有上界时每连接的未计量内存由应用自己声明的值决定。
-    for listener in &tcp.entries {
-        let max_frame_len = listener.service.max_frame_len;
-        if public_enabled && !(1..=MAX_TCP_FRAME_LEN).contains(&max_frame_len) {
-            return Err(format!(
-                "TcpService::max_frame_len of App::tcp(\"{}\") must be within 1..={MAX_TCP_FRAME_LEN}",
-                listener.name
-            )
-            .into());
-        }
-    }
-    Ok(())
 }
 
 impl Plugin for TransportPlugin {

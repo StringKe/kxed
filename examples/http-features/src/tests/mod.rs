@@ -1,3 +1,5 @@
+mod pages;
+
 use super::uploads::MAX_FIELD_BYTES;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -7,8 +9,10 @@ async fn start(overrides: &[(&str, Value)]) -> Running {
     let mut loader = ConfigLoader::testing();
     let public = concat!(env!("CARGO_MANIFEST_DIR"), "/public");
     let locales = concat!(env!("CARGO_MANIFEST_DIR"), "/locales");
+    let templates = concat!(env!("CARGO_MANIFEST_DIR"), "/templates");
     for (path, value) in [
         ("i18n.dir", json!(locales)),
+        ("templates.dir", json!(templates)),
         ("server.http.bind", json!("127.0.0.1:0")),
         ("fabric.cluster.bind", json!("127.0.0.1:0")),
         ("fabric.gossip.bind", json!("127.0.0.1:0")),

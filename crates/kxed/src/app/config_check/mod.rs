@@ -6,6 +6,8 @@ use std::fmt;
 mod identities;
 mod plugin_checks;
 mod process_local;
+#[cfg(test)]
+mod tests;
 
 use identities::declared_identities;
 pub use identities::{DeclaredIdentity, IdentityKind};
@@ -124,14 +126,20 @@ impl App {
             report.errors.push(error.to_string());
         }
         let mut parts = runtime.clone().into_parts();
+        // `start` 在第一条登记错误处停下，预检把 App 与路由表攒下的登记错误全部列出。
+        let registrations = self
+            .startup_errors
+            .iter()
+            .chain(&self.router.startup_errors);
+        report.push_unique(registrations.cloned());
         let assembly = [
-            DefaultAssembly::validate(self),
+            DefaultAssembly::validate_declarations(self),
             TransportPlugin::check_configured_registrations(self, &parts),
             TransportPlugin::check_configured_listeners(self, &parts),
             TransportPlugin::check_configured_serve_files(self, &parts),
             TransportPlugin::check_configured_exposure(self, &parts, &registered),
         ];
-        report.errors.extend(
+        report.push_unique(
             assembly
                 .into_iter()
                 .filter_map(Result::err)
@@ -145,11 +153,7 @@ impl App {
             &registered,
             parts.fabric.capabilities,
         ));
-        for error in self.plugin_errors(parts, registered) {
-            if !report.errors.contains(&error) {
-                report.errors.push(error);
-            }
-        }
+        report.push_unique(self.plugin_errors(parts, registered));
         for check in kxed_core::section_checks() {
             for key in check.cluster_consistent {
                 let path = format!("{}.{key}", check.namespace);
@@ -197,6 +201,15 @@ impl ConfigReport {
         Self {
             errors: vec![error.to_string()],
             ..Self::default()
+        }
+    }
+
+    /// 同一条错误可能由多个判定各报一次（登记错误与 `start` 的首条判定、plugin 的预检与启动判定），报告只列一次。
+    fn push_unique(&mut self, errors: impl IntoIterator<Item = String>) {
+        for error in errors {
+            if !self.errors.contains(&error) {
+                self.errors.push(error);
+            }
         }
     }
 

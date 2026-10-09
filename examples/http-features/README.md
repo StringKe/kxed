@@ -1,10 +1,10 @@
 # http-features
 
-HTTP 层的七项可选能力放在一个应用里：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS、HTTP/2、按 `Accept-Language` 返回的多语言文案，以及字段错误随语言变化的声明式请求校验。每项能力的合同见 [SPEC 第 5.1 节](../../docs/SPEC.md#51-http)，配置键见 [配置参考](../../docs/CONFIGURATION.md)。
+HTTP 层的八项可选能力放在一个应用里：Server-Sent Events 推送、multipart 上传、静态文件挂载、进程内 TLS、HTTP/2、按 `Accept-Language` 返回的多语言文案、字段错误随语言变化的声明式请求校验，以及 MiniJinja 服务端模板。每项能力的合同见 [SPEC 第 5.1 节](../../docs/SPEC.md#51-http)，配置键见 [配置参考](../../docs/CONFIGURATION.md)。
 
 ## 依赖
 
-`Cargo.toml` 在 facade 上选入六个 feature，并直接依赖同版本的 `garde`（它的 derive 展开引用 `::garde`）：
+`Cargo.toml` 在 facade 上选入七个 feature，并直接依赖同版本的 `garde`（它的 derive 展开引用 `::garde`）：
 
 | feature | 打开的能力 |
 | --- | --- |
@@ -14,6 +14,7 @@ HTTP 层的七项可选能力放在一个应用里：Server-Sent Events 推送�
 | `http2` | `server.http.h2.*` |
 | `i18n` | `I18nPlugin` 与 handler 参数 `RequestLocale`（`kxed::plugins::i18n`），不需要 Livecell，见 [plugins/i18n](../../plugins/i18n/README.md) |
 | `validate` | handler 参数 `kxed::extract::Valid<Json<T>>`；装了 `I18nPlugin` 时字段错误按 `validation-<rule>` 查目录（下划线换成连字符，例如 `validation-length-min`），见 [校验文案](../../plugins/i18n/README.md#校验文案) |
+| `templates` | `TemplatesPlugin` 与 `AppCtxTemplates::render_template`（`kxed::plugins::templates`），见 [plugins/templates](../../plugins/templates/README.md) |
 
 SSE（`kxed::sse`）不需要 feature。feature 没编入却在配置里打开对应能力时，启动失败。
 
@@ -26,7 +27,7 @@ cd examples/http-features
 cargo run --locked
 ```
 
-`config/server.toml` 打开 HTTP/2 与明文 h2c，`config/static_files.toml` 把 `public/` 挂到 `/assets`，`config/i18n.toml` 从 `locales/<语言>/main.ftl` 加载英文与简体中文文案。
+`config/server.toml` 打开 HTTP/2 与明文 h2c，`config/static_files.toml` 把 `public/` 挂到 `/assets`，`config/i18n.toml` 从 `locales/<语言>/main.ftl` 加载英文与简体中文文案，`config/templates.toml` 从 `templates/` 加载模板；模板目录同样按当前目录解析，目录不存在时启动与 `KXED_CONFIG_CHECK=1` 预检都失败。
 
 ## 路由
 
@@ -40,6 +41,7 @@ cargo run --locked
 | `POST /rooms/{room}/announce` | 向 topic 广播一条 `Announcement`，返回 202 | `src/feed.rs` 的 `announce` |
 | `POST /uploads` | multipart：逐字段按块读取，返回每个字段的名称、文件名与字节数 | `src/uploads.rs` |
 | `GET /assets/...` | 静态文件：带强 ETag 与 `Cache-Control`，支持条件请求 | `config/static_files.toml` |
+| `GET /welcome?name=..` | 服务端模板：渲染 `templates/welcome.html`，`.html` 模板自动 HTML 转义，响应 `text/html; charset=utf-8`；缺 `name` 时是 `guest` | `src/welcome.rs` |
 
 ## 验证
 
@@ -90,6 +92,14 @@ curl --fail --head http://127.0.0.1:8080/assets/index.html
 curl --silent --http2-prior-knowledge --output /dev/null --write-out '%{http_version}\n' http://127.0.0.1:8080/
 ```
 
+服务端模板：
+
+```bash
+curl --silent 'http://127.0.0.1:8080/welcome?name=%3Cb%3EAda%3C%2Fb%3E'
+```
+
+返回的 HTML 里是 `Welcome, &lt;b&gt;Ada&lt;&#x2f;b&gt;` 与 `2 rooms are open: lobby, kitchen`，查询参数里的标签被转义，不会变成页面结构。
+
 单个字段超过 64 KiB 或字段超过 8 个时，`/uploads` 返回 413，code 分别是 `upload_field_too_large` 与 `upload_too_many_fields`。整个请求体超过 `server.http.max_body_bytes`（默认 2 MiB）时，框架返回 413 并关闭连接。
 
 ## TLS
@@ -115,4 +125,4 @@ curl --cacert /tmp/kxed-tls.crt --write-out '%{http_version}\n' https://localhos
 cargo test --locked -p kxed-example-http-features
 ```
 
-`src/tests.rs` 用真实进程证明：静态文件经 h2c prior knowledge 以 HTTP/2 返回并带 ETag，HTTP/1 请求照常；JSON handler 按 `Accept-Language` 返回中文或回到英文，cookie 优先于请求头，`POST /locale` 只写可协商集合里的语言且写下的 cookie 在下一次请求生效，404 错误的 `message` 随语言变化而 `error` 不变；`POST /signup` 的 422 按语言渲染 `fields`，`violations` 的规则 code 与参数不变；公告经 SSE 到达订阅端；multipart 逐字段计数，超限字段返回 413；TLS 用 rcgen 生成的自签证书启动，客户端经 ALPN 拿到 HTTP/2，明文请求被拒。
+`src/tests/` 用真实进程证明：静态文件经 h2c prior knowledge 以 HTTP/2 返回并带 ETag，HTTP/1 请求照常；JSON handler 按 `Accept-Language` 返回中文或回到英文，cookie 优先于请求头，`POST /locale` 只写可协商集合里的语言且写下的 cookie 在下一次请求生效，404 错误的 `message` 随语言变化而 `error` 不变；`POST /signup` 的 422 按语言渲染 `fields`，`violations` 的规则 code 与参数不变；公告经 SSE 到达订阅端；multipart 逐字段计数，超限字段返回 413；`/welcome` 以 `text/html` 返回转义后的模板输出；TLS 用 rcgen 生成的自签证书启动，客户端经 ALPN 拿到 HTTP/2，明文请求被拒。

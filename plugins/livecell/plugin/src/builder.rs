@@ -16,7 +16,10 @@ impl LivecellPlugin {
         Ok(Self::with_runtime(LivecellRuntime::try_new(config)?))
     }
 
+    /// 开了 `sdui` 时缺省装 SDUI 的通知渲染器，页面资产里已带它的样式；之后链式调用的 `notification_renderer` 覆盖它。
     fn with_runtime(runtime: LivecellRuntime) -> Self {
+        #[cfg(feature = "sdui")]
+        runtime.notification_renderer(kxed_livecell_sdui::notification_renderer());
         Self {
             endpoint: DEFAULT_ENDPOINT.to_string(),
             runtime,

@@ -1,7 +1,12 @@
+use crate::archive::ArchiveGreeting;
 use crate::proto::greeter_server::{Greeter, GreeterServer};
-use crate::proto::{CountdownReply, CountdownRequest, HelloReply, HelloRequest};
+use crate::proto::{
+    ArchiveReply, ArchiveRequest, CountdownReply, CountdownRequest, HelloReply, HelloRequest,
+};
 use futures_util::{stream, Stream};
-use kxed::{AppCtx, AxumRouter, RequestContext};
+use kxed::grpc::status;
+use kxed::prelude::{AppCtx, TaskOptions};
+use kxed::{AppCtxTasks as _, AxumRouter};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tonic::{Request, Response, Status};
@@ -18,18 +23,6 @@ pub(crate) fn router() -> AxumRouter {
     tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router()
 }
 
-/// 框架在准入时把 `RequestContext` 放进 HTTP 请求扩展，tonic 把扩展原样带进 `tonic::Request`。
-pub(crate) fn app_ctx<T>(request: &Request<T>) -> Result<AppCtx, Status> {
-    request
-        .extensions()
-        .get::<RequestContext>()
-        .cloned()
-        .map(AppCtx::with_request)
-        .ok_or_else(|| {
-            Status::internal("request context is missing; mount the service with App::axum_router")
-        })
-}
-
 struct GreeterService;
 
 type Countdown = Pin<Box<dyn Stream<Item = Result<CountdownReply, Status>> + Send>>;
@@ -40,14 +33,13 @@ impl Greeter for GreeterService {
         &self,
         request: Request<HelloRequest>,
     ) -> Result<Response<HelloReply>, Status> {
-        let ctx = app_ctx(&request)?;
+        // 框架在准入时把请求上下文放进 HTTP 请求扩展，tonic 把扩展原样带进 `tonic::Request`。
+        let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
         let name = request.into_inner().name;
         if name.is_empty() {
             return Err(Status::invalid_argument("name is required"));
         }
-        let greeted = ctx
-            .require_state::<Greeted>()
-            .map_err(|_| Status::internal("greeting counter is not provided"))?;
+        let greeted = ctx.require_state::<Greeted>().map_err(status)?;
         let request_id = ctx
             .request_context()
             .map(|scope| scope.request_id().to_owned())
@@ -77,5 +69,21 @@ impl Greeter for GreeterService {
                 .map(|value| Ok::<_, Status>(CountdownReply { value })),
         );
         Ok(Response::new(Box::pin(replies) as Countdown))
+    }
+
+    /// `kxed::grpc::status` 保留 Task 错误的重发语义：存储不可用回 UNAVAILABLE，提交结果未知回 UNKNOWN 并带 `kxed-task-id`。
+    async fn archive(
+        &self,
+        request: Request<ArchiveRequest>,
+    ) -> Result<Response<ArchiveReply>, Status> {
+        let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
+        let name = request.into_inner().name;
+        let handle = ctx
+            .submit(ArchiveGreeting { name }, TaskOptions::default())
+            .await
+            .map_err(status)?;
+        Ok(Response::new(ArchiveReply {
+            task_id: handle.id().to_string(),
+        }))
     }
 }

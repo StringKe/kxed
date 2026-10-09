@@ -5,6 +5,15 @@ package kxed.example.greeter;
 service Greeter {
   rpc SayHello(HelloRequest) returns (HelloReply);
   rpc Countdown(CountdownRequest) returns (stream CountdownReply);
+  rpc Archive(ArchiveRequest) returns (ArchiveReply);
+}
+
+message ArchiveRequest {
+  string name = 1;
+}
+
+message ArchiveReply {
+  string task_id = 1;
 }
 
 message HelloRequest {

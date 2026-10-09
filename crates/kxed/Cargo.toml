@@ -15,6 +15,7 @@ fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
 http2 = ["hyper/http2", "hyper-util/http2"]
+grpc = ["http2", "dep:tonic"]
 compression = ["tower-http/compression-gzip", "tower-http/compression-br", "tower-http/compression-zstd"]
 static-files = ["tower-http/fs", "tower-http/set-header"]
 multipart = ["axum/multipart"]
@@ -121,6 +122,7 @@ tokio = { workspace = true, default-features = true, features = ["rt-multi-threa
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12", "logging"], optional = true }
 tokio-tungstenite = { workspace = true, default-features = true, optional = true }
 tokio-util = { workspace = true, default-features = true, features = ["codec", "rt"] }
+tonic = { workspace = true, optional = true }
 tower-http = { workspace = true, default-features = true, features = ["limit", "timeout", "trace"] }
 tower-layer = "0.3"
 tower-service = "0.3"
@@ -143,7 +145,7 @@ rcgen = "0.14"
 reqwest = { workspace = true, features = ["rustls", "http2", "gzip", "brotli", "zstd", "multipart"] }
 sea-orm = { workspace = true, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 tempfile = { workspace = true, default-features = true }
-tonic = { version = "0.14.6", default-features = false, features = ["channel", "router"] }
+tonic = { workspace = true, features = ["channel", "router"] }
 tokio = { workspace = true, default-features = true, features = ["rt-multi-thread", "macros", "net", "io-util", "time", "test-util"] }
 tokio-tungstenite = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }

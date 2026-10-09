@@ -11,18 +11,18 @@ path = "src/main.rs"
 
 [dependencies]
 futures-util.workspace = true
-kxed = { workspace = true, features = ["http2"] }
-prost = { version = "0.14.4", default-features = false, features = ["std", "derive"] }
-tonic = { version = "0.14.6", default-features = false, features = ["codegen", "router"] }
-tonic-prost = { version = "0.14.6", default-features = false }
+kxed = { workspace = true, features = ["grpc"] }
+prost = { workspace = true, features = ["std", "derive"] }
+tonic = { workspace = true, features = ["codegen", "router"] }
+tonic-prost.workspace = true
 
 [build-dependencies]
-protox = { version = "0.10.0", default-features = false }
-tonic-prost-build = { version = "0.14.6", default-features = false }
+protox.workspace = true
+tonic-prost-build.workspace = true
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }
-tonic = { version = "0.14.6", default-features = false, features = ["channel"] }
+tonic = { workspace = true, features = ["channel"] }
 
 [lints]
 workspace = true

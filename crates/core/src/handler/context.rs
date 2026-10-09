@@ -32,6 +32,16 @@ impl AppCtx {
         }
     }
 
+    /// 从框架准入时写进请求扩展的 `RequestContext` 构造，与 handler 参数 `AppCtx` 同一结论；
+    /// tonic 生成的 service 只拿到 `tonic::Request`，用 `request.extensions()` 调它。
+    pub fn from_extensions(extensions: &axum::http::Extensions) -> Result<Self, AppErr> {
+        extensions
+            .get::<RequestContext>()
+            .cloned()
+            .map(Self::with_request)
+            .ok_or_else(AppErr::request_context_unavailable)
+    }
+
     pub fn app_state(&self) -> AppState {
         self.state.clone()
     }
@@ -183,12 +193,7 @@ where
         parts: &mut Parts,
         _state: &S,
     ) -> std::result::Result<Self, Self::Rejection> {
-        parts
-            .extensions
-            .get::<RequestContext>()
-            .cloned()
-            .map(Self::with_request)
-            .ok_or_else(AppErr::request_context_unavailable)
+        Self::from_extensions(&parts.extensions)
     }
 }
 
@@ -271,5 +276,17 @@ mod tests {
         let error = AppCtx::with_request(request).grants().await.unwrap_err();
         assert_eq!(error, AppErr::authentication_unavailable());
         assert_eq!(error.code(), Some("authentication_unavailable"));
+    }
+
+    #[test]
+    fn from_extensions_reads_the_admitted_request_or_answers_503() {
+        let mut extensions = axum::http::Extensions::new();
+        let error = AppCtx::from_extensions(&extensions).unwrap_err();
+        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(error.code(), Some("request_context_unavailable"));
+
+        extensions.insert(RequestContext::new("r-1", AppState::default()));
+        let ctx = AppCtx::from_extensions(&extensions).unwrap();
+        assert_eq!(ctx.request_context().unwrap().request_id(), "r-1");
     }
 }

@@ -1,5 +1,7 @@
-//! 由 `proto/greeter.proto` 生成的 tonic service 与业务 HTTP 路由共用公网端口，service 方法从请求扩展取 `AppCtx`。
+//! 由 `proto/greeter.proto` 生成的 tonic service 与业务 HTTP 路由共用公网端口，service 方法从请求扩展取 `AppCtx`，
+//! 错误经 `kxed::grpc::status` 转成 gRPC 状态。
 
+mod archive;
 mod greeter;
 #[cfg(test)]
 mod tests;
@@ -26,6 +28,7 @@ pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
     Ok(App::new()
         .runtime_config(runtime)
         .provide(greeter::Greeted::default())
+        .provide(archive::Archived::default())
         .routes(|router| {
             router.route("/", get(|| async { "grpc example\n" }));
         })

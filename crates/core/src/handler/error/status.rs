@@ -80,4 +80,15 @@ mod tests {
             assert_eq!(error.class(), FailureClass::Settled);
         }
     }
+
+    #[test]
+    fn details_keep_insertion_order_and_the_last_value_of_a_key() {
+        let error = AppErr::conflict("order o-42 is paid")
+            .with_detail("order_id", "o-41")
+            .with_detail("state", "paid")
+            .with_detail("order_id", "o-42");
+        let details: Vec<_> = error.details().collect();
+        assert_eq!(details, [("order_id", "o-42"), ("state", "paid")]);
+        assert_eq!(AppErr::not_found("missing").details().count(), 0);
+    }
 }

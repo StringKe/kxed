@@ -2,7 +2,7 @@ use kxed::axum::response::IntoResponse;
 use kxed::plugins::i18n::{MessageArg, RequestLocale};
 use kxed::prelude::*;
 
-const ROOMS: [&str; 2] = ["lobby", "kitchen"];
+pub(crate) const ROOMS: [&str; 2] = ["lobby", "kitchen"];
 
 #[derive(Serialize)]
 pub(crate) struct Localized {

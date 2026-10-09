@@ -43,6 +43,7 @@ pub fn compose() -> App {
                 .route("/database", get(handlers::database_health))
                 .route("/private", get(handlers::private_profile))
                 .route("/private/notes", post(notes::create_note))
+                .route("/private/notes/export", post(notes::export_notes))
                 .route("/private/notes/{id}", get(notes::show_note))
                 .route("/private/notes/{id}/touch", post(notes::touch_note));
         })

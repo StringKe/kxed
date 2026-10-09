@@ -4,7 +4,6 @@ mod notes;
 mod pages;
 mod upload;
 
-use kxed::plugins::livecell::sdui::notification_renderer;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -18,7 +17,6 @@ async fn main() -> kxed::Result<()> {
     let orders = detail::Orders::seed();
     let checklist = plan::Checklist::seed();
     let plugin = LivecellPlugin::new()
-        .notification_renderer(notification_renderer())
         .upload_handler(upload::handler())
         .page("/", PageA::default)?
         .page("/a", PageA::default)?
