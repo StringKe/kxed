@@ -310,3 +310,37 @@ fn every_ceiling_covers_a_metric_the_smoke_measures() {
         .iter()
         .all(|(_, ceiling)| ceiling.is_finite() && *ceiling > 0.0));
 }
+
+/// 各项取校准与 verify-all 记录里已知的单次最大值，含 `ce0ccf10` 负载下的 S3 1.6169 与 S2 离群值 1.0764。
+#[test]
+fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
+    let samples = [
+        ("B1", 0.0367),
+        ("B2", 1.4444),
+        ("B3", 0.0658),
+        ("F1", 0.7204),
+        ("F1d", 63.2),
+        ("S2-16K", 1.6414),
+        ("S1", 6.5792),
+        ("S2", 1.0764),
+        ("S3", 1.6169),
+        ("S4-plain", 1.301),
+        ("S5", 1.2423),
+        ("S7", 1.1472),
+        ("S9", 1.7869),
+        ("S10", 1.3913),
+        ("S13", 0.3147),
+        ("S15", 2.8446),
+        ("S25", 1.1606),
+    ];
+    let ratios: Vec<_> = samples
+        .iter()
+        .map(|(name, value)| ratio(name, *value))
+        .collect();
+    let failed: Vec<_> = judge(&ratios, CEILINGS)
+        .into_iter()
+        .filter(|check| check.verdict != "PASS")
+        .map(|check| check.line())
+        .collect();
+    assert!(failed.is_empty(), "{failed:?}");
+}
