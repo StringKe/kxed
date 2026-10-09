@@ -15,19 +15,15 @@ use kxed_plugin_session::SessionPlugin;
 
 pub use settings::AppConfig;
 
-pub fn load_app() -> kxed::Result<App> {
-    let repository = ConfigLoader::new()
-        .root(env!("CARGO_MANIFEST_DIR"))
-        .load()?;
-    build_app(RuntimeConfig::from_repository(repository)?)
+pub fn load_app() -> App {
+    build_app(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
 }
 
-pub fn build_app(runtime: RuntimeConfig) -> kxed::Result<App> {
-    runtime.repository().section::<AppConfig>()?;
-    Ok(compose().runtime_config(runtime))
+pub fn build_app(loader: ConfigLoader) -> App {
+    compose().config(loader)
 }
 
-/// 服务进程与管理命令共用的路由与 plugin 组合；管理命令经 `App::run_command` 自己加载配置，不调用 `runtime_config`。
+/// 服务进程与管理命令共用的路由与 plugin 组合；`app` section 由 derive 登记，两种进程都在启动前校验它。
 /// RedisPlugin 总是注册：`redis.url` 为空时它不提供连接池，Cache 与 Session 的 `backend = "auto"` 落到进程内实现。
 pub fn compose() -> App {
     App::new()

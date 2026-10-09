@@ -38,7 +38,7 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    async fn running() -> kxed::Running {
+    async fn running() -> kxed::app::Running {
         let mut loader = ConfigLoader::new()
             .root(env!("CARGO_MANIFEST_DIR"))
             .environment("test")
@@ -54,16 +54,10 @@ mod tests {
         ] {
             loader = loader.with_override(key, "127.0.0.1:0").unwrap();
         }
-        let repository = loader
+        let loader = loader
             .with_override("tasks.storage.url", "sqlite::memory:")
-            .unwrap()
-            .load()
             .unwrap();
-        crate::build_app(RuntimeConfig::from_repository(repository).unwrap())
-            .unwrap()
-            .start()
-            .await
-            .unwrap()
+        crate::build_app(loader).start().await.unwrap()
     }
 
     #[test]

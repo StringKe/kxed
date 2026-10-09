@@ -7,10 +7,10 @@ pub(crate) use export::export_notes;
 use kxed::axum::http::{HeaderMap, HeaderName};
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::prelude::*;
-use kxed::{tracing, IdempotencyKey};
+use kxed::tracing;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
-use kxed_plugin_seaorm::{DbResultExt, SeaOrmPlugin};
+use kxed_plugin_seaorm::SeaOrmPlugin;
 pub use migration::migrate;
 pub(crate) use touch::TouchNote;
 
@@ -82,8 +82,7 @@ pub(crate) async fn create_note(
         ..Default::default()
     }
     .insert(&*db)
-    .await
-    .db()?;
+    .await?;
     Ok((StatusCode::CREATED, Json(note.into())))
 }
 
@@ -101,30 +100,25 @@ pub(crate) async fn touch_note(
 ) -> Result<Json<NoteView>, AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     visible(&db, id).await?;
-    let mut options = TaskOptions::default();
+    let mut submit = ctx.submit(TouchNote { id });
     if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
         let value = value
             .to_str()
             .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))?;
-        options = options.with_idempotency_key(IdempotencyKey::new(value)?);
+        submit = submit.key(value);
     }
-    let handle = ctx.submit(TouchNote { id }, options).await?;
-    let outcome = handle.result().await?;
-    match outcome.as_ref() {
-        TaskOutcome::Succeeded(()) => Ok(Json(visible(&db, id).await?.into())),
+    match submit.await?.output().await {
+        Ok(()) => Ok(Json(visible(&db, id).await?.into())),
         // Task 与请求之间 note 可能已被删除，此时回到查询给出的 404。
-        other => {
+        Err(error) => {
             visible(&db, id).await?;
-            Err(AppErr::internal(format_args!(
-                "note touch failed: {other:?}"
-            )))
+            Err(error.into())
         }
     }
 }
 
 async fn visible(db: &DatabaseConnection, id: i64) -> Result<entity::Model, AppErr> {
     entity::visible(db, id)
-        .await
-        .db()?
+        .await?
         .ok_or_else(|| AppErr::not_found("note not found"))
 }

@@ -2,13 +2,14 @@
 
 use crate::notes::TouchNote;
 use kxed::prelude::*;
-use kxed::TaskId;
+use kxed::task::TaskId;
 
 /// `touch-note <id>`：提交一次 TouchNote 后返回 TaskId。迁移由 `NotesPlugin` 在命令进程的 start 里照常执行。
 pub async fn touch_note(loader: ConfigLoader, id: i64) -> kxed::Result<TaskId> {
     crate::compose()
-        .run_command(loader, move |ctx| async move {
-            let handle = ctx.submit(TouchNote { id }, TaskOptions::default()).await?;
+        .config(loader)
+        .run_command(move |ctx| async move {
+            let handle = ctx.submit(TouchNote { id }).await?;
             Ok(handle.id())
         })
         .await
