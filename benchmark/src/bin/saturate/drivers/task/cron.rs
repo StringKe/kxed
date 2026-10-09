@@ -1,8 +1,10 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::{
-    task, CronCancelOutcome, CronHandle, CronOccurrenceCursor, CronSchedule, CronScheduleError,
-    NormalTask, TaskCtx, TaskOptions, TaskService,
+use kxed::prelude::{task, Deserialize, NormalTask, Serialize, TaskCtx};
+use kxed::task::{
+    AppCtxTasks as _, CronCancelOutcome, CronHandle, CronOccurrenceCursor, CronSchedule,
+    CronScheduleError, TaskService,
 };
+use kxed::AppCtx;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -19,11 +21,12 @@ const DEFERRED: &str = "kxed_task_cron_occurrence_total{outcome=\"deferred\"} ";
 const OCCURRENCES: &str = "kxed_task_cron_occurrences ";
 
 /// `sequence` 让每条 schedule 内容不同：同内容的 schedule 复用同一个 id，不会占用新槽位。
-#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Tick {
     sequence: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Tick {
     async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         Ok(self.sequence)
@@ -40,24 +43,13 @@ pub(in crate::drivers) async fn cron_capacity(window: Duration) -> Result<Report
     let p99_limit = super::p99_limit(&settings);
     let service = super::start(settings)?;
     let schedule = CronSchedule::parse(EVERY_SECOND).map_err(|error| error.to_string())?;
-    let options = TaskOptions::default().with_max_result(64);
     let failure: Failure = Arc::new(Mutex::new(None));
     let sequence = Arc::new(AtomicU64::new(0));
     let load = {
-        let (service, schedule, options, failure) = (
-            service.clone(),
-            schedule.clone(),
-            options.clone(),
-            failure.clone(),
-        );
+        let (service, schedule, failure) = (service.clone(), schedule.clone(), failure.clone());
         move || -> LoadFuture {
             let n = sequence.fetch_add(1, Ordering::Relaxed);
-            let (service, schedule, options, failure) = (
-                service.clone(),
-                schedule.clone(),
-                options.clone(),
-                failure.clone(),
-            );
+            let (service, schedule, failure) = (service.clone(), schedule.clone(), failure.clone());
             Box::pin(async move {
                 if n.is_multiple_of(GAUGE_EVERY) {
                     let held = metric(&service, OCCURRENCES)?;
@@ -67,10 +59,7 @@ pub(in crate::drivers) async fn cron_capacity(window: Duration) -> Result<Report
                         ));
                     }
                 }
-                match service
-                    .schedule_cron(Tick { sequence: n }, schedule, options)
-                    .await
-                {
+                match service.schedule_cron(schedule, Tick { sequence: n }).await {
                     Ok(handle) => {
                         tokio::spawn(release(handle, failure));
                         Ok(Outcome::Accepted)
@@ -86,11 +75,7 @@ pub(in crate::drivers) async fn cron_capacity(window: Duration) -> Result<Report
         async move {
             let handle = loop {
                 match service
-                    .schedule_cron(
-                        Tick { sequence: u64::MAX },
-                        schedule.clone(),
-                        options.clone(),
-                    )
+                    .schedule_cron(schedule.clone(), Tick { sequence: u64::MAX })
                     .await
                 {
                     Ok(handle) => break handle,
@@ -150,8 +135,9 @@ async fn first_occurrence(handle: &CronHandle<Tick>) -> Result<(), String> {
     }
 }
 
-fn metric(service: &TaskService, prefix: &str) -> Result<u64, String> {
-    service
+fn metric(ctx: &AppCtx, prefix: &str) -> Result<u64, String> {
+    ctx.state::<TaskService>()
+        .ok_or("TaskService missing")?
         .render_metrics()
         .lines()
         .find_map(|line| line.strip_prefix(prefix))

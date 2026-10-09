@@ -1,4 +1,4 @@
-use super::support::{runtime_config, text, WsMessage, WsSocket, IO_LIMIT};
+use super::support::{config, text, WsMessage, WsSocket, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, StopFuture, Target};
 use bytes::Bytes;
 use kxed::axum;
@@ -6,7 +6,11 @@ use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::extract::State;
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
-use kxed::{event, App, AppCtxPush, AppErr, BroadcastError, Reject, Ws, WsFrame};
+use kxed::error::Reject;
+use kxed::net::{Ws, WsFrame};
+use kxed::prelude::event;
+use kxed::presence::{AppCtxPush, BroadcastError};
+use kxed::{App, AppErr};
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -33,7 +37,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (addr, parse, stop): (SocketAddr, Parse, StopFuture) = match mode.as_str() {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .ws("/ws/pub", publish_kxed)
                 .ws("/ws/sub", subscribe_kxed)
                 .start()

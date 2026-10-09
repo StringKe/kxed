@@ -1,7 +1,7 @@
 use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed::prelude::*;
-use kxed::{task, CancelOutcome, TaskSettings, TaskSpec, TaskSubmitError};
-use kxed::{InstanceTrigger, TaskHandle, TaskService};
+use kxed::task::{CancelOutcome, TaskHandle, TaskOutcome, TaskService, TaskSpec, TaskSubmitError};
+use kxed_task::TaskSettings;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -18,17 +18,12 @@ static IMMEDIATE_SUM: AtomicU64 = AtomicU64::new(0);
 static DELAYED_COMPLETED: AtomicU64 = AtomicU64::new(0);
 static DELAYED_SUM: AtomicU64 = AtomicU64::new(0);
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct ImmediateBench {
     sequence: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for ImmediateBench {
     async fn run(self, _: &TaskCtx) -> std::result::Result<(), String> {
         IMMEDIATE_SUM.fetch_add(self.sequence, Ordering::Relaxed);
@@ -37,17 +32,12 @@ impl NormalTask for ImmediateBench {
     }
 }
 
-#[task(
-    mode = "normal",
-    output = (),
-    error = String,
-    max_input = 64,
-    max_result = 64
-)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct DelayedBench {
     token: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for DelayedBench {
     async fn run(self, _: &TaskCtx) -> std::result::Result<(), String> {
         DELAYED_SUM.fetch_add(self.token, Ordering::Relaxed);
@@ -63,21 +53,16 @@ pub(super) struct JobMeasurement {
     pub due_latency_us: f64,
 }
 
-pub(super) async fn run(service: &TaskService) -> Result<JobMeasurement, String> {
+pub(super) async fn run(ctx: &AppCtx) -> Result<JobMeasurement, String> {
     DELAYED_COMPLETED.store(0, Ordering::Release);
     DELAYED_SUM.store(0, Ordering::Release);
-    let immediate_per_second = immediate(service).await?;
-    let options = TaskOptions::default().with_max_result(64);
+    let immediate_per_second = immediate(ctx).await?;
     let schedule_started = Instant::now();
     let mut scheduled = Vec::with_capacity(DELAYED_TASKS as usize);
     for token in 0..DELAYED_TASKS {
         scheduled.push(
-            service
-                .submit_after(
-                    DelayedBench { token },
-                    Duration::from_secs(60),
-                    options.clone(),
-                )
+            ctx.submit(DelayedBench { token })
+                .after(Duration::from_secs(60))
                 .await
                 .map_err(|error| format!("delayed Task admission: {error}"))?,
         );
@@ -101,12 +86,9 @@ pub(super) async fn run(service: &TaskService) -> Result<JobMeasurement, String>
     }
 
     let due_started = Instant::now();
-    let due = service
-        .submit_after(
-            DelayedBench { token: DUE_TOKEN },
-            Duration::from_millis(10),
-            options,
-        )
+    let due = ctx
+        .submit(DelayedBench { token: DUE_TOKEN })
+        .after(Duration::from_millis(10))
         .await
         .map_err(|error| format!("due Task admission: {error}"))?;
     assert_succeeded(&due).await?;
@@ -128,7 +110,8 @@ pub(super) async fn run_memory() -> Result<f64, String> {
     settings.graph_per_root_in_flight = 8;
     settings.result_items = 16_384;
     let service = TaskService::new(settings).map_err(|error| error.to_string())?;
-    let measured = tokio::time::timeout(Duration::from_secs(120), immediate(&service))
+    let ctx = kxed_bench::tasks::ctx(&service)?;
+    let measured = tokio::time::timeout(Duration::from_secs(120), immediate(&ctx))
         .await
         .unwrap_or_else(|_| Err("memory Task measurement exceeded 120s".into()));
     let shutdown = service
@@ -142,13 +125,12 @@ pub(super) async fn run_memory() -> Result<f64, String> {
     }
 }
 
-async fn immediate(service: &TaskService) -> Result<f64, String> {
+async fn immediate(ctx: &AppCtx) -> Result<f64, String> {
     IMMEDIATE_COMPLETED.store(0, Ordering::Release);
     IMMEDIATE_SUM.store(0, Ordering::Release);
-    let options = TaskOptions::default().with_max_result(64);
     let started = Instant::now();
     stream::iter(0..IMMEDIATE_TASKS)
-        .map(|sequence| submit_immediate(service, ImmediateBench { sequence }, options.clone()))
+        .map(|sequence| submit_immediate(ctx, ImmediateBench { sequence }))
         .buffer_unordered(32)
         .try_collect::<Vec<_>>()
         .await?;
@@ -162,12 +144,8 @@ async fn immediate(service: &TaskService) -> Result<f64, String> {
     Ok(rate(IMMEDIATE_TASKS, elapsed))
 }
 
-async fn submit_immediate(
-    service: &TaskService,
-    task: ImmediateBench,
-    options: TaskOptions,
-) -> Result<(), String> {
-    match service.submit(task, InstanceTrigger::Now, options).await {
+async fn submit_immediate(ctx: &AppCtx, task: ImmediateBench) -> Result<(), String> {
+    match ctx.submit(task).await {
         Ok(handle) => {
             assert_succeeded(&handle).await?;
             Ok(())
@@ -184,7 +162,7 @@ async fn assert_succeeded<T: TaskSpec<Output = (), Error = String>>(
     handle: &TaskHandle<T>,
 ) -> Result<(), String> {
     let outcome = handle
-        .result()
+        .outcome()
         .await
         .map_err(|error| format!("Task result: {error}"))?;
     match outcome.as_ref() {

@@ -1,10 +1,11 @@
-use super::support::{payload, runtime_config, text, WsMessage, WsSocket, IO_LIMIT};
+use super::support::{config, payload, text, WsMessage, WsSocket, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::axum;
 use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
-use kxed::{App, AppErr, Ws, WsFrame};
+use kxed::net::{Ws, WsFrame};
+use kxed::{App, AppErr};
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 
@@ -16,7 +17,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (addr, stop): (SocketAddr, StopFuture) = match mode.as_str() {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .ws("/ws", echo_kxed)
                 .start()
                 .await

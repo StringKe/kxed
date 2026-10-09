@@ -2,9 +2,11 @@ use super::client;
 use super::owner::{self, Owner};
 use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
 use futures_util::{SinkExt, StreamExt};
+use kxed::app::{AppCtxAccess as _, Running};
+use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::LivecellPlugin;
 use kxed::serde_json::{json, Value};
-use kxed::{App, ConfigLoader, Running, RuntimeConfig};
+use kxed::App;
 use kxed_fabric::{Dest, FabricHandle, NodeId, Reject, KIND_PLUGIN_SESSION};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -20,7 +22,7 @@ const DROPPED: &str = "kxed_livecell_push_dropped_total{reason=\"channel\"} ";
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-fn config(seed: &str) -> Result<RuntimeConfig, String> {
+fn config(seed: &str) -> Result<ConfigLoader, String> {
     let mut loader = ConfigLoader::testing();
     for (path, value) in [
         ("tasks.storage.url", json!("sqlite::memory:")),
@@ -37,8 +39,7 @@ fn config(seed: &str) -> Result<RuntimeConfig, String> {
             .with_override(path, value)
             .map_err(|error| error.to_string())?;
     }
-    let repository = loader.load().map_err(|error| error.to_string())?;
-    RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())
+    Ok(loader)
 }
 
 async fn converge(peer: &FabricHandle, running: &Running) -> Result<NodeId, String> {
@@ -138,7 +139,7 @@ pub(in crate::drivers) async fn forwarded_push(window: Duration) -> Result<Repor
         .ok_or("owner has no gossip address")?
         .to_string();
     let running = App::new()
-        .runtime_config(config(&seed)?)
+        .config(config(&seed)?)
         .http_bind(([127, 0, 0, 1], 0).into())
         .plugin(LivecellPlugin::new())
         .start()

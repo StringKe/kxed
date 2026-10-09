@@ -1,6 +1,6 @@
 mod orders;
 
-use super::super::support::{runtime_config, text, IO_LIMIT};
+use super::super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::{
@@ -62,7 +62,7 @@ pub(in crate::targets) async fn setup(mode: String) -> Result<Target, String> {
         .register(&runtime)
         .map_err(|error| format!("register Fly panel: {error:?}"))?;
     let running = App::new()
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .plugin(plugin)
         .start()
         .await

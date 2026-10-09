@@ -1,14 +1,18 @@
 use super::{finish, start_app};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::__private::{
-    __event_codec, __inventory, EventCodecReg, EventOn, EventOnOutcome, OnDelivery, OnFut,
+    __event_codec, __inventory, EventCodecReg, EventJsonError, EventOn, EventOnOutcome, OnDelivery,
+    OnFut,
 };
-use kxed::{AppCtx, Bytes, EventJsonError, EventService, Reject};
+use kxed::app::AppCtxAccess as _;
+use kxed::error::Reject;
+use kxed::event::EventService;
+use kxed::{bytes::Bytes, AppCtx};
+use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-const VERSION: u32 = 1;
 const ITEMS: &str = "kxed-saturate::event::items";
 const STALLED: &str = "kxed-saturate::event::stalled";
 /// 17 条恰好压在单 subscriber 1MiB 之下；bulk subscriber 合计容量高于进程 64MiB，进程预算必然先满。
@@ -20,12 +24,14 @@ const HANDLER_DELAY: Duration = Duration::from_millis(20);
 static SLOWED: AtomicBool = AtomicBool::new(false);
 static HANDLED: AtomicU64 = AtomicU64::new(0);
 
+type DeliveryTask = dyn Any + Send + Sync;
+
 fn no_json(_body: &[u8]) -> Result<Bytes, EventJsonError> {
     Err(EventJsonError::MissingCodec)
 }
 
 /// 超限窗口内每条投递占住 subscriber 20ms，队列与字节预算持续满载；窗口外立即完成。
-fn slow(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn slow<'a>(_payload: Bytes, _app: &'a AppCtx, _task: Option<&'a DeliveryTask>) -> OnFut<'a> {
     Box::pin(async {
         if SLOWED.load(Ordering::Acquire) {
             tokio::time::sleep(HANDLER_DELAY).await;
@@ -36,7 +42,7 @@ fn slow(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
 }
 
 /// 窗口内不消费：它的 1MiB 一旦占满，进程预算有空位时的投递只能被 subscriber 字节上限拒绝。
-fn stalled(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
+fn stalled<'a>(_payload: Bytes, _app: &'a AppCtx, _task: Option<&'a DeliveryTask>) -> OnFut<'a> {
     Box::pin(async {
         while SLOWED.load(Ordering::Acquire) {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -49,10 +55,10 @@ fn stalled(_payload: Bytes, _app: &AppCtx) -> OnFut<'_> {
 macro_rules! subscriber {
     ($identity:expr, $call:expr) => {
         __inventory::submit! {
-            EventCodecReg { identity: $identity, explicit: true, source: $identity, kind: $identity, version: VERSION, codec: __event_codec($identity), json: no_json }
+            EventCodecReg { name: $identity, explicit: true, source: $identity, codec: __event_codec($identity), json: no_json }
         }
         __inventory::submit! {
-            EventOn { identity: $identity, version: VERSION, handler: $identity, delivery: OnDelivery::EachProcess, call: $call }
+            EventOn { event: $identity, handler: $identity, delivery: OnDelivery::EveryProcess, call: $call }
         }
     };
 }
@@ -79,7 +85,7 @@ fn emit(service: &EventService, turn: u64) -> Result<Outcome, String> {
         slot => (BULK[slot - 2], BULK_PAYLOAD),
     };
     let dropped = service.metrics().drop_total;
-    match service.emit_encoded(identity, VERSION, Bytes::from(vec![turn as u8; len])) {
+    match service.emit_encoded(identity, Bytes::from(vec![turn as u8; len])) {
         Ok(()) if service.metrics().drop_total > dropped => Ok(Outcome::Rejected),
         Ok(()) => Ok(Outcome::Accepted),
         Err(Reject::Busy) => Ok(Outcome::Rejected),
@@ -136,7 +142,7 @@ async fn recovered(service: Arc<EventService>) -> Result<(), String> {
     }
     let handled = HANDLED.load(Ordering::Acquire);
     service
-        .emit_encoded(ITEMS, VERSION, Bytes::from_static(b"recovery"))
+        .emit_encoded(ITEMS, Bytes::from_static(b"recovery"))
         .map_err(|error| format!("recovery emit: {error:?}"))?;
     while HANDLED.load(Ordering::Acquire) <= handled {
         tokio::time::sleep(Duration::from_millis(5)).await;

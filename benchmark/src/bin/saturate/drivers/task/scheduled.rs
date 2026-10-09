@@ -1,6 +1,7 @@
 use super::Work;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::{CancelOutcome, TaskOptions, TaskService, TaskSubmitError};
+use kxed::task::{AppCtxTasks as _, CancelOutcome, TaskSubmitError};
+use kxed::AppCtx;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,13 +31,12 @@ pub(in crate::drivers) async fn scheduled_queue(window: Duration) -> Result<Repo
     let p99_limit = super::p99_limit(&settings);
     let items = super::start(settings.clone())?;
     let bytes = super::start(settings)?;
-    let options = TaskOptions::default().with_max_result(64);
     let turn = Arc::new(AtomicU64::new(0));
     let load = {
-        let (items, bytes, options) = (items.clone(), bytes.clone(), options.clone());
+        let (items, bytes) = (items.clone(), bytes.clone());
         move || -> LoadFuture {
             let n = turn.fetch_add(1, Ordering::Relaxed);
-            let (service, lane, padding) = if n.is_multiple_of(2) {
+            let (ctx, lane, padding) = if n.is_multiple_of(2) {
                 (items.clone(), ITEM_LANE, 0)
             } else {
                 (bytes.clone(), BYTE_LANE, BYTE_PADDING)
@@ -46,23 +46,20 @@ pub(in crate::drivers) async fn scheduled_queue(window: Duration) -> Result<Repo
                 (0, 1) => Shape::BeyondHorizon,
                 _ => Shape::Delayed,
             };
-            let options = options.clone();
             Box::pin(async move {
                 let work = Work::new(lane, Duration::ZERO, padding);
-                submit(&service, work, shape, horizon, options).await
+                submit(&ctx, work, shape, horizon).await
             })
         }
     };
     let probe = {
         let items = items.clone();
         async move {
-            let service = &items;
+            let ctx = &items;
             let handle = super::admit_eventually(|| {
-                service.submit_after(
-                    Work::new(ITEM_LANE, Duration::ZERO, 0),
-                    Duration::from_millis(10),
-                    options.clone(),
-                )
+                ctx.submit(Work::new(ITEM_LANE, Duration::ZERO, 0))
+                    .after(Duration::from_millis(10))
+                    .max_result(64)
             })
             .await?;
             super::succeeded(&handle).await
@@ -79,20 +76,19 @@ pub(in crate::drivers) async fn scheduled_queue(window: Duration) -> Result<Repo
 
 /// 恰好 horizon 的延迟与普通延迟同样排队等容量，接纳后立刻取消以免 30 天的条目永久占位；超出 horizon 在接纳前以 `InvalidTrigger` 拒绝。
 async fn submit(
-    service: &TaskService,
+    ctx: &AppCtx,
     work: Work,
     shape: Shape,
     horizon: Duration,
-    options: TaskOptions,
 ) -> Result<Outcome, String> {
     match shape {
         Shape::Delayed => {
-            let handle = super::admission(service.submit_after(work, DELAY, options).await)?;
+            let handle = super::admission(ctx.submit(work).after(DELAY).max_result(64).await)?;
             Ok(super::admitted(&handle))
         }
         Shape::AtHorizon => {
             let Some(handle) =
-                super::admission(service.submit_after(work, horizon, options).await)?
+                super::admission(ctx.submit(work).after(horizon).max_result(64).await)?
             else {
                 return Ok(Outcome::Rejected);
             };
@@ -103,7 +99,7 @@ async fn submit(
         }
         Shape::BeyondHorizon => {
             let beyond = horizon + Duration::from_millis(1);
-            match service.submit_after(work, beyond, options).await {
+            match ctx.submit(work).after(beyond).max_result(64).await {
                 Err(TaskSubmitError::InvalidTrigger(_)) => Ok(Outcome::Rejected),
                 Ok(_) => Err("a delay beyond the scheduled horizon was admitted".into()),
                 Err(error) => Err(format!("beyond-horizon submit: {error}")),

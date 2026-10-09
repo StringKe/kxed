@@ -1,7 +1,6 @@
 use futures_util::{stream, StreamExt, TryStreamExt};
 use kxed::prelude::*;
-use kxed::prelude::{Deserialize, Serialize};
-use kxed::{InstanceTrigger, TaskService};
+use kxed::task::{ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskOutcome};
 use std::collections::BTreeMap;
 use std::time::Instant;
 
@@ -21,13 +20,14 @@ pub struct Measurement {
     pub phases: Vec<[u64; 4]>,
 }
 
-#[task(mode = "normal", output = (u64, u64, u32, u64, u64), error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 pub struct Compute {
     sequence: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Compute {
-    async fn run(self, _: &TaskCtx) -> Result<Self::Output, String> {
+    async fn run(self, _: &TaskCtx) -> Result<(u64, u64, u32, u64, u64), String> {
         let started = now_micros();
         let value = kxed_bench::cpu::run(self.sequence).await;
         Ok((
@@ -40,11 +40,12 @@ impl NormalTask for Compute {
     }
 }
 
-#[task(mode = "map_reduce", child = Compute, output = (u64, Vec<(u32, u64)>), error = String, max_input = 64, max_result = 4096)]
+#[derive(Serialize, Deserialize)]
 pub struct Fold {
     first: u64,
 }
 
+#[task(max_input = 64, max_result = 4096)]
 impl MapReduceTask for Fold {
     type Child = Compute;
 
@@ -74,7 +75,7 @@ impl MapReduceTask for Fold {
     async fn reduce(
         self,
         context: &ReduceCtx<ChildOutcomeOf<Compute>>,
-    ) -> Result<Self::Output, String> {
+    ) -> Result<(u64, Vec<(u32, u64)>), String> {
         let mut expected = self.first;
         let mut checksum = 0_u64;
         let mut workers = BTreeMap::new();
@@ -99,22 +100,18 @@ impl MapReduceTask for Fold {
     }
 }
 
-pub async fn normal(service: &TaskService, count: u64) -> Result<Measurement, String> {
+pub async fn normal(ctx: &AppCtx, count: u64) -> Result<Measurement, String> {
     let started = Instant::now();
     let results: Vec<_> = stream::iter(0..count)
         .map(|sequence| async move {
             let started = Instant::now();
             let submitted = now_micros();
-            let handle = service
-                .submit(
-                    Compute { sequence },
-                    InstanceTrigger::Now,
-                    TaskOptions::default().with_max_result(64),
-                )
+            let handle = ctx
+                .submit(Compute { sequence })
                 .await
                 .map_err(|error| error.to_string())?;
             let admitted = now_micros();
-            let result = handle.result().await.map_err(|error| error.to_string())?;
+            let result = handle.outcome().await.map_err(|error| error.to_string())?;
             let observed = now_micros();
             match result.as_ref() {
                 TaskOutcome::Succeeded((actual, checksum, pid, running, completed))
@@ -160,7 +157,7 @@ pub async fn normal(service: &TaskService, count: u64) -> Result<Measurement, St
     Ok(measurement)
 }
 
-pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
+pub async fn graph(ctx: &AppCtx) -> Result<Measurement, String> {
     let started = Instant::now();
     let results: Vec<_> = stream::iter(0..ROOTS)
         .map(|root| async move {
@@ -168,12 +165,8 @@ pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
             let task = Fold {
                 first: root * CHILDREN,
             };
-            let options = TaskOptions::default().with_max_result(4096);
-            let handle = service
-                .submit(task, InstanceTrigger::Now, options)
-                .await
-                .map_err(|error| error.to_string())?;
-            let result = handle.result().await.map_err(|error| error.to_string())?;
+            let handle = ctx.submit(task).await.map_err(|error| error.to_string())?;
+            let result = handle.outcome().await.map_err(|error| error.to_string())?;
             match result.as_ref() {
                 TaskOutcome::Succeeded((checksum, workers)) => Ok((
                     started.elapsed().as_micros() as u64,
@@ -207,18 +200,14 @@ pub async fn graph(service: &TaskService) -> Result<Measurement, String> {
 
 /// 稳态模式的单个 Normal 任务，返回结果值与执行进程。
 pub async fn sustained_normal(
-    service: &TaskService,
+    ctx: &AppCtx,
     sequence: u64,
 ) -> Result<(u64, Vec<(u32, u64)>), String> {
-    let handle = service
-        .submit(
-            Compute { sequence },
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(64),
-        )
+    let handle = ctx
+        .submit(Compute { sequence })
         .await
         .map_err(|error| error.to_string())?;
-    let result = handle.result().await.map_err(|error| error.to_string())?;
+    let result = handle.outcome().await.map_err(|error| error.to_string())?;
     match result.as_ref() {
         TaskOutcome::Succeeded((actual, value, pid, _, _)) if *actual == sequence => {
             Ok((*value, vec![(*pid, 1)]))
@@ -230,19 +219,12 @@ pub async fn sustained_normal(
 }
 
 /// 稳态模式的单个 MapReduce root，覆盖分区 `root * CHILDREN` 起的连续区间。
-pub async fn sustained_root(
-    service: &TaskService,
-    root: u64,
-) -> Result<(u64, Vec<(u32, u64)>), String> {
+pub async fn sustained_root(ctx: &AppCtx, root: u64) -> Result<(u64, Vec<(u32, u64)>), String> {
     let task = Fold {
         first: root * CHILDREN,
     };
-    let options = TaskOptions::default().with_max_result(4096);
-    let handle = service
-        .submit(task, InstanceTrigger::Now, options)
-        .await
-        .map_err(|error| error.to_string())?;
-    let result = handle.result().await.map_err(|error| error.to_string())?;
+    let handle = ctx.submit(task).await.map_err(|error| error.to_string())?;
+    let result = handle.outcome().await.map_err(|error| error.to_string())?;
     match result.as_ref() {
         TaskOutcome::Succeeded((checksum, workers)) => Ok((*checksum, workers.clone())),
         other => Err(format!("MapReduce did not succeed: {other:?}")),

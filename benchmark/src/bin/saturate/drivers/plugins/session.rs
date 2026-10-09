@@ -1,7 +1,9 @@
+use super::config;
 use super::http::{Client, Reply};
-use super::runtime;
 use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
+use kxed::app::AppCtxAccess as _;
 use kxed::axum::http::StatusCode;
+use kxed::http::Router;
 use kxed::plugins::session::{mark_authenticated, Session, SessionMetrics, SessionPlugin};
 use kxed::serde_json::json;
 use kxed::App;
@@ -28,7 +30,7 @@ async fn store(session: &Session, bytes: usize, authenticated: bool) -> Result<S
     Ok(bytes.to_string())
 }
 
-fn configure(router: &mut kxed::Router) {
+fn configure(router: &mut Router) {
     router
         .get("/anonymous", |session: Session| async move {
             store(&session, FITTING_BLOB, false).await
@@ -74,13 +76,13 @@ fn cookie(reply: &Reply) -> Result<String, String> {
 }
 
 pub(crate) async fn memory_store(window: Duration) -> Result<Report, String> {
-    let runtime = runtime(&[
+    let loader = config(&[
         ("session.max_record_bytes", json!(RECORD_LIMIT)),
         ("session.memory.max_capacity", json!(POOL)),
         ("session.memory.anonymous_max_capacity", json!(POOL)),
     ])?;
     let running = App::new()
-        .runtime_config(runtime)
+        .config(loader)
         .routes(configure)
         .plugin(SessionPlugin::new())
         .start()

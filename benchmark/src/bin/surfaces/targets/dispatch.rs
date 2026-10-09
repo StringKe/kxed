@@ -1,8 +1,9 @@
-use super::support::{runtime_config, text, IO_LIMIT};
+use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
+use kxed::app::AppCtxAccess as _;
 use kxed::axum::http::StatusCode;
-use kxed::prelude::{Deserialize, Serialize};
-use kxed::{dispatch, App, AppCtx, AppErr};
+use kxed::prelude::{dispatch, Deserialize, Serialize};
+use kxed::{App, AppCtx, AppErr};
 
 #[derive(Serialize, Deserialize)]
 struct Echo {
@@ -19,7 +20,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (app, stop): (Option<AppCtx>, crate::load::StopFuture) = match mode.as_str() {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .start()
                 .await
                 .map_err(text)?;

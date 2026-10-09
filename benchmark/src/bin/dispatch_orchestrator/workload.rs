@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use tokio::task::JoinSet;
 
 pub static COMPLETED: AtomicU64 = AtomicU64::new(0);
-const IDENTITY: &str = concat!(env!("CARGO_CRATE_NAME"), "::calculate");
+const IDENTITY: &str = "calculate";
 
 #[dispatch]
 async fn calculate(_ctx: &AppCtx, work: Work) -> Result<Answer, AppErr> {
@@ -86,8 +86,8 @@ where
     T: kxed::prelude::Serialize + for<'de> kxed::prelude::Deserialize<'de>,
 {
     let bytes =
-        kxed::__private::postcard_bytes(value).map_err(|error| format!("encode: {error:?}"))?;
-    kxed::__private::postcard_from(&bytes).ok_or_else(|| "decode".to_string())
+        kxed::__private::payload_bytes(value).map_err(|error| format!("encode: {error:?}"))?;
+    kxed::__private::decode_payload(&bytes).ok_or_else(|| "decode".to_string())
 }
 
 async fn execute(
@@ -116,7 +116,7 @@ async fn execute(
             })
         }
         Mode::LocalAsk | Mode::PeerAsk => {
-            let payload = kxed::__private::postcard_bytes(&work)
+            let payload = kxed::__private::payload_bytes(&work)
                 .map_err(|error| format!("encode: {error:?}"))?;
             let frame = kxed::__private::dispatch_request_bytes(
                 kxed::__private::key_of(IDENTITY),
@@ -134,7 +134,7 @@ async fn execute(
                 .ask(target, DISPATCH_KIND, frame, Duration::from_secs(10))
                 .await
                 .map_err(|error| format!("Fabric Ask: {error:?}"))?;
-            match kxed::__private::postcard_from::<DispatchReply<Answer, String>>(&reply) {
+            match kxed::__private::decode_payload::<DispatchReply<Answer, String>>(&reply) {
                 Some(DispatchReply::Ok(answer)) => Ok(answer),
                 Some(DispatchReply::BusinessErr(error)) => Err(error),
                 None => Err("invalid dispatch reply".into()),

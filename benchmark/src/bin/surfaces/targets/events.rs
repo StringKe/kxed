@@ -1,7 +1,7 @@
-use super::support::{runtime_config, text, IO_LIMIT};
+use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
+use kxed::error::Reject;
 use kxed::prelude::*;
-use kxed::Reject;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};
@@ -36,7 +36,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (control, stop): (Delivery, crate::load::StopFuture) = match mode.as_str() {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .start()
                 .await
                 .map_err(text)?;

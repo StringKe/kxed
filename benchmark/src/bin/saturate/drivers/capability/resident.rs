@@ -1,7 +1,8 @@
 use super::{finish, start_app};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use kxed::app::AppCtxAccess as _;
 use kxed::prelude::{Deserialize, Serialize};
-use kxed::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};
+use kxed::resident::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,21 +21,15 @@ struct HolderError;
 /// 一次 `Touch` 编码为消息键 varint（至多 10 字节）加空消息体长度 1 字节，上限取 64 留出余量。
 struct Holder;
 
-#[kxed::resident(
-    namespace = "kxed.saturate.holder",
-    error = HolderError,
-    max_call = 64,
-    max_reply = 64,
-    idle = "0s",
-)]
-impl kxed::Resident for Holder {
+#[kxed::resident(error = HolderError, max_call = 64, max_reply = 64, idle = "0s")]
+impl kxed::resident::Resident for Holder {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, HolderError> {
         Ok(Holder)
     }
 }
 
 #[kxed::handles]
-impl kxed::Handles<Touch> for Holder {
+impl kxed::resident::Handles<Touch> for Holder {
     type Reply = Ack;
 
     async fn handle(&mut self, _call: Touch, _ctx: &ResidentCtx) -> Result<Ack, HolderError> {

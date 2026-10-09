@@ -1,7 +1,8 @@
 use crate::run::Outcome;
-use kxed::{
-    App, AppErr, ConfigLoader, ConnectionSink, Reject, RuntimeConfig, Tcp, TcpService, Ws, WsFrame,
-};
+use kxed::config::ConfigLoader;
+use kxed::error::Reject;
+use kxed::net::{ConnectionSink, Tcp, TcpService, Ws, WsFrame};
+use kxed::{App, AppErr};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -20,7 +21,7 @@ pub(super) fn text(error: impl std::fmt::Display) -> String {
 }
 
 /// 全部 listener 用 loopback 临时端口，Task 用内存 SQLite，驱动之间与本机其他进程互不冲突。
-pub(super) fn runtime_config(overrides: &[(&str, &str)]) -> Result<RuntimeConfig, String> {
+pub(super) fn config(overrides: &[(&str, &str)]) -> Result<ConfigLoader, String> {
     let mut loader = ConfigLoader::testing()
         .with_override("tasks.storage.url", "sqlite::memory:")
         .map_err(text)?;
@@ -30,7 +31,7 @@ pub(super) fn runtime_config(overrides: &[(&str, &str)]) -> Result<RuntimeConfig
     for (key, value) in overrides {
         loader = loader.with_override(key, *value).map_err(text)?;
     }
-    RuntimeConfig::from_repository(loader.load().map_err(text)?).map_err(text)
+    Ok(loader)
 }
 
 pub(super) use kxed_bench::process::raise_fd_limit;

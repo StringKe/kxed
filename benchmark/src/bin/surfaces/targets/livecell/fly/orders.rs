@@ -3,8 +3,7 @@ use kxed::plugins::livecell::fly::sdui::{
     TextColumn, TextInput, Viewer,
 };
 use kxed::plugins::livecell::fly::{
-    PanelAccess, PanelFuture, ResourceAccess, ResourceContract, ResourceError, ResourceFuture,
-    ResourceRoutes,
+    PanelAccess, PanelFuture, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
@@ -95,36 +94,36 @@ impl ResourceContract for Orders {
         record.clone()
     }
 
-    fn access<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _id: Option<&'a u64>,
-    ) -> ResourceFuture<'a, ResourceAccess> {
-        Box::pin(async { Ok(ResourceAccess::all()) })
+    async fn access(
+        &self,
+        _viewer: &Viewer,
+        _id: Option<&u64>,
+    ) -> Result<ResourceAccess, ResourceError> {
+        Ok(ResourceAccess::all())
     }
 
     fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
         self.source.clone()
     }
 
-    fn find<'a>(&'a self, _viewer: &'a Viewer, _id: &'a u64) -> ResourceFuture<'a, Value> {
-        Box::pin(async { Err(ResourceError::not_found("read-only benchmark table")) })
+    async fn find(&self, _viewer: &Viewer, _id: &u64) -> Result<Value, ResourceError> {
+        Err(ResourceError::not_found("read-only benchmark table"))
     }
 
-    fn create<'a>(&'a self, _viewer: &'a Viewer, _data: &'a Value) -> ResourceFuture<'a, u64> {
-        Box::pin(async { Err(ResourceError::denied("read-only benchmark table")) })
+    async fn create(&self, _viewer: &Viewer, _data: &Value) -> Result<u64, ResourceError> {
+        Err(ResourceError::denied("read-only benchmark table"))
     }
 
-    fn update<'a>(
-        &'a self,
-        _viewer: &'a Viewer,
-        _id: &'a u64,
-        _data: &'a Value,
-    ) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("read-only benchmark table")) })
+    async fn update(
+        &self,
+        _viewer: &Viewer,
+        _id: &u64,
+        _data: &Value,
+    ) -> Result<(), ResourceError> {
+        Err(ResourceError::denied("read-only benchmark table"))
     }
 
-    fn delete<'a>(&'a self, _viewer: &'a Viewer, _id: &'a u64) -> ResourceFuture<'a, ()> {
-        Box::pin(async { Err(ResourceError::denied("read-only benchmark table")) })
+    async fn delete(&self, _viewer: &Viewer, _id: &u64) -> Result<(), ResourceError> {
+        Err(ResourceError::denied("read-only benchmark table"))
     }
 }

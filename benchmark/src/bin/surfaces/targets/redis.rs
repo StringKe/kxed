@@ -1,5 +1,6 @@
-use super::support::{payload, runtime_config_values, text, IO_LIMIT};
+use super::support::{config_values, payload, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use kxed::app::AppCtxAccess as _;
 use kxed::plugins::redis::fred::clients::Client as RedisClient;
 use kxed::plugins::redis::fred::prelude::{
     Builder, ClientLike, Config, Error, ErrorKind, KeysInterface, ReconnectPolicy, Value,
@@ -31,12 +32,12 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let url = std::env::var(URL_ENV).map_err(|_| format!("{URL_ENV} is not set"))?;
     let (pool, teardown): (Arc<RedisPool>, StopFuture) = match mode.as_str() {
         "kxed" => {
-            let runtime = runtime_config_values(&[
+            let loader = config_values(&[
                 ("redis.url", json!(url)),
                 ("redis.pool_size", json!(POOL_SIZE)),
             ])?;
             let running = App::new()
-                .runtime_config(runtime)
+                .config(loader)
                 .plugin(RedisPlugin::new())
                 .start()
                 .await

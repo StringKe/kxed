@@ -1,6 +1,8 @@
 use kxed::prelude::*;
-use kxed::{CancelOutcome, TaskStatus};
-use kxed::{InstanceTrigger, TaskService};
+use kxed::task::{
+    CancelOutcome, ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, ReduceCtx, TaskOutcome,
+    TaskStatus,
+};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
@@ -35,12 +37,13 @@ impl Drop for MapperGuard {
     }
 }
 
-#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Partition {
     root: usize,
     value: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Partition {
     async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         let _guard = MapperGuard::enter(self.root);
@@ -50,11 +53,12 @@ impl NormalTask for Partition {
     }
 }
 
-#[task(mode = "map_reduce", child = Partition, output = u64, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct Sum {
     root: usize,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl MapReduceTask for Sum {
     type Child = Partition;
 
@@ -102,7 +106,7 @@ pub(super) struct MapReduceMeasurement {
     pub cancelled_completed: usize,
 }
 
-pub(super) async fn run(service: &TaskService) -> Result<MapReduceMeasurement, String> {
+pub(super) async fn run(ctx: &AppCtx) -> Result<MapReduceMeasurement, String> {
     MAPPERS_ACTIVE.store(0, Ordering::Release);
     MAPPERS_MAX.store(0, Ordering::Release);
     MAPPERS_COMPLETED.store(0, Ordering::Release);
@@ -110,17 +114,14 @@ pub(super) async fn run(service: &TaskService) -> Result<MapReduceMeasurement, S
         root.store(0, Ordering::Release);
     }
     let started = Instant::now();
-    let (left, right) = tokio::join!(
-        successful_operation(service, 0),
-        successful_operation(service, 1)
-    );
+    let (left, right) = tokio::join!(successful_operation(ctx, 0), successful_operation(ctx, 1));
     let expected = expected_sum();
     if left? != expected || right? != expected {
         return Err("MapReduce ordered reduction checksum differed".into());
     }
     let elapsed = started.elapsed();
     let max_in_flight = MAPPERS_MAX.load(Ordering::Acquire);
-    let cancelled_completed = cancelled_operation(service).await?;
+    let cancelled_completed = cancelled_operation(ctx).await?;
     if MAPPERS_ACTIVE.load(Ordering::Acquire) != 0 {
         return Err("MapReduce mapper remained active after completion".into());
     }
@@ -132,30 +133,22 @@ pub(super) async fn run(service: &TaskService) -> Result<MapReduceMeasurement, S
     })
 }
 
-async fn successful_operation(service: &TaskService, root: usize) -> Result<u64, String> {
-    let handle = service
-        .submit(
-            Sum { root },
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(64),
-        )
+async fn successful_operation(ctx: &AppCtx, root: usize) -> Result<u64, String> {
+    let handle = ctx
+        .submit(Sum { root })
         .await
         .map_err(|error| error.to_string())?;
-    let outcome = handle.result().await.map_err(|error| error.to_string())?;
+    let outcome = handle.outcome().await.map_err(|error| error.to_string())?;
     match outcome.as_ref() {
         TaskOutcome::Succeeded(sum) => Ok(*sum),
         other => Err(format!("MapReduce root failed: {other:?}")),
     }
 }
 
-async fn cancelled_operation(service: &TaskService) -> Result<usize, String> {
+async fn cancelled_operation(ctx: &AppCtx) -> Result<usize, String> {
     MAPPERS_COMPLETED.store(0, Ordering::Release);
-    let handle = service
-        .submit(
-            Sum { root: 2 },
-            InstanceTrigger::Now,
-            TaskOptions::default().with_max_result(64),
-        )
+    let handle = ctx
+        .submit(Sum { root: 2 })
         .await
         .map_err(|error| error.to_string())?;
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -168,11 +161,11 @@ async fn cancelled_operation(service: &TaskService) -> Result<usize, String> {
     if handle.cancel().await.map_err(|error| error.to_string())? != CancelOutcome::Cancelled {
         return Err("MapReduce root completed before the cancel probe".into());
     }
-    let lookup = service
-        .lookup::<Sum>(handle.id())
+    let lookup = ctx
+        .lookup_task::<Sum>(&handle.id().to_string())
         .await
         .map_err(|error| error.to_string())?;
-    let outcome = lookup.result().await.map_err(|error| error.to_string())?;
+    let outcome = lookup.outcome().await.map_err(|error| error.to_string())?;
     if outcome.status() != TaskStatus::Cancelled {
         return Err(format!("cancelled root persisted {outcome:?}"));
     }

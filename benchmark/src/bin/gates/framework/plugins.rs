@@ -1,5 +1,9 @@
 use super::http;
 use kxed::access::{AccessError, AccessFuture, Grants, GuardAccess};
+use kxed::app::{AppCtxAccess as _, Running};
+use kxed::config::{ConfigLoader, ConfigRepository, ExposeSecret};
+use kxed::http::{RequestContext, Router};
+use kxed::identity::Identity;
 use kxed::plugin::LifecyclePhase;
 use kxed::plugins::auth::jsonwebtoken::{
     encode, get_current_timestamp, Algorithm, EncodingKey, Header,
@@ -11,7 +15,6 @@ use kxed::plugins::auth::{
 use kxed::plugins::security::SecurityConfig;
 use kxed::plugins::session::{Session, SessionConfig};
 use kxed::prelude::Serialize;
-use kxed::{ConfigLoader, ConfigRepository, ExposeSecret, Identity, RequestContext, Running};
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -63,7 +66,7 @@ struct Claims<'a> {
     exp: u64,
 }
 
-pub(super) fn configure_routes(router: &mut kxed::Router) {
+pub(super) fn configure_routes(router: &mut Router) {
     router
         .get("/session", session_counter)
         .get("/private", identity)

@@ -4,7 +4,9 @@ mod map_reduce;
 mod metrics;
 mod plugins;
 
-use kxed::{App, ConfigLoader, Running, RuntimeConfig};
+use kxed::app::{AppCtxAccess as _, Running};
+use kxed::config::ConfigLoader;
+use kxed::App;
 use kxed_bench::baseline::Metric;
 use std::time::Duration;
 
@@ -25,13 +27,10 @@ pub(super) async fn run() -> Result<Measurement, String> {
     );
     let running = start(&url).await?;
     let http_addr = running.http_addr();
-    let service = running
-        .state::<kxed::TaskService>()
-        .ok_or_else(|| "TaskService missing from default assembly".to_string())?;
     let measured = match tokio::time::timeout(Duration::from_secs(120), async {
         let plugins = plugins::run(&running, http_addr).await?;
-        let jobs = jobs::run(&service).await?;
-        let map_reduce = map_reduce::run(&service).await?;
+        let jobs = jobs::run(running.app()).await?;
+        let map_reduce = map_reduce::run(running.app()).await?;
         let metrics = metrics::settled(http_addr, Duration::from_secs(2)).await?;
         Ok(Measurement {
             memory_immediate_per_second,
@@ -59,10 +58,10 @@ pub(super) async fn run() -> Result<Measurement, String> {
 }
 
 async fn start(storage_url: &str) -> Result<Running, String> {
-    let runtime = runtime_config(storage_url)?;
-    plugins::verify_config(runtime.repository())?;
+    let loader = config(storage_url)?;
+    plugins::verify_config(&loader.clone().load().map_err(|error| error.to_string())?)?;
     App::new()
-        .runtime_config(runtime)
+        .config(loader)
         .task_concurrency(16)
         .routes(plugins::configure_routes)
         .plugin(kxed::plugins::security::SecurityPlugin::new())
@@ -74,8 +73,8 @@ async fn start(storage_url: &str) -> Result<Running, String> {
         .map_err(|error| error.to_string())
 }
 
-fn runtime_config(storage_url: &str) -> Result<RuntimeConfig, String> {
-    let repository = ConfigLoader::testing()
+fn config(storage_url: &str) -> Result<ConfigLoader, String> {
+    ConfigLoader::testing()
         .with_override("fabric.cluster.bind", "127.0.0.1:0")
         .and_then(|loader| loader.with_override("fabric.gossip.bind", "127.0.0.1:0"))
         .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
@@ -140,9 +139,7 @@ fn runtime_config(storage_url: &str) -> Result<RuntimeConfig, String> {
                 ],
             )
         })
-        .and_then(ConfigLoader::load)
-        .map_err(|error| error.to_string())?;
-    RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())
+        .map_err(|error| error.to_string())
 }
 
 pub(super) fn print(measurement: &Measurement) {

@@ -1,5 +1,5 @@
+use kxed::config::ConfigLoader;
 use kxed::serde_json::Value;
-use kxed::{ConfigLoader, RuntimeConfig};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -29,21 +29,21 @@ fn base_loader() -> Result<ConfigLoader, String> {
     Ok(loader)
 }
 
-pub(crate) fn runtime_config(overrides: &[(&str, &str)]) -> Result<RuntimeConfig, String> {
+pub(crate) fn config(overrides: &[(&str, &str)]) -> Result<ConfigLoader, String> {
     let mut loader = base_loader()?;
     for (key, value) in overrides {
         loader = loader.with_override(key, *value).map_err(text)?;
     }
-    RuntimeConfig::from_repository(loader.load().map_err(text)?).map_err(text)
+    Ok(loader)
 }
 
 /// redis/seaorm 插件的池大小、超时这类数值或枚举配置不能塞进字符串 override，用带类型 Value 的版本。
-pub(crate) fn runtime_config_values(overrides: &[(&str, Value)]) -> Result<RuntimeConfig, String> {
+pub(crate) fn config_values(overrides: &[(&str, Value)]) -> Result<ConfigLoader, String> {
     let mut loader = base_loader()?;
     for (key, value) in overrides {
         loader = loader.with_override(key, value).map_err(text)?;
     }
-    RuntimeConfig::from_repository(loader.load().map_err(text)?).map_err(text)
+    Ok(loader)
 }
 
 pub(crate) async fn connect(addr: std::net::SocketAddr) -> Result<TcpStream, String> {

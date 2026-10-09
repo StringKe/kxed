@@ -10,12 +10,12 @@ pub struct Compute {
     pub sent_micros: u64,
 }
 
-#[on(Compute)]
+#[on(Compute, every_process)]
 async fn first(event: Compute) {
     complete(0, event).await;
 }
 
-#[on(Compute)]
+#[on(Compute, every_process)]
 async fn second(event: Compute) {
     complete(1, event).await;
 }

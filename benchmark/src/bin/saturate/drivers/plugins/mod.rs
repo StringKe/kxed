@@ -18,21 +18,25 @@ pub(super) use security::request_limits;
 pub(super) use session::memory_store;
 pub(super) use tasks::{blocking_queue, managed_tasks};
 
+use kxed::config::{ConfigLoader, ConfigRepository};
 use kxed::serde_json::Value;
-use kxed::{ConfigLoader, ConfigRepository, RuntimeConfig};
 
-fn repository(overrides: &[(&str, Value)]) -> Result<ConfigRepository, String> {
+fn loader(overrides: &[(&str, Value)]) -> Result<ConfigLoader, String> {
     let mut loader = ConfigLoader::testing();
     for (path, value) in overrides {
         loader = loader
             .with_override(path, value)
             .map_err(|error| error.to_string())?;
     }
-    loader.load().map_err(|error| error.to_string())
+    Ok(loader)
+}
+
+fn repository(overrides: &[(&str, Value)]) -> Result<ConfigRepository, String> {
+    loader(overrides)?.load().map_err(|error| error.to_string())
 }
 
 /// 进程内完整 App 只需要 HTTP；其余监听端口改成临时端口，避免与本机其他进程冲突。
-fn runtime(overrides: &[(&str, Value)]) -> Result<RuntimeConfig, String> {
+fn config(overrides: &[(&str, Value)]) -> Result<ConfigLoader, String> {
     let mut all: Vec<(&str, Value)> = [
         "fabric.cluster.bind",
         "fabric.gossip.bind",
@@ -44,5 +48,5 @@ fn runtime(overrides: &[(&str, Value)]) -> Result<RuntimeConfig, String> {
     .map(|path| (path, Value::from("127.0.0.1:0")))
     .collect();
     all.extend(overrides.iter().cloned());
-    RuntimeConfig::from_repository(repository(&all)?).map_err(|error| error.to_string())
+    loader(&all)
 }

@@ -1,7 +1,5 @@
 use super::client::{metric, open_tcp};
-use super::support::{
-    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Conn, Registry,
-};
+use super::support::{config, raise_fd_limit, registry_app, reject_outcome, text, Conn, Registry};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -95,7 +93,7 @@ pub(crate) async fn topic_memberships(
     raise_fd_limit(1_024)?;
     let registry = Registry::default();
     let running = registry_app(registry.clone())
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .start()
         .await
         .map_err(text)?;

@@ -1,7 +1,12 @@
-use super::support::{connect, payload, read_frame, runtime_config, text, write_frame, IO_LIMIT};
+use super::support::{config, connect, payload, read_frame, text, write_frame, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use bytes::Bytes;
-use kxed::{event, App, AppCtx, AppCtxPush, AppErr, PushError, Reject, Tcp, TcpService, Uid};
+use kxed::app::AppCtxAccess as _;
+use kxed::error::Reject;
+use kxed::net::{Tcp, TcpService, Uid};
+use kxed::prelude::event;
+use kxed::presence::{AppCtxPush, PushError};
+use kxed::{App, AppCtx, AppErr};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -26,7 +31,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         return Err(format!("S9 has no mode {mode}"));
     }
     let running = App::new()
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .tcp("main", TcpService::new(serve))
         .start()
         .await

@@ -1,6 +1,7 @@
+use super::config;
 use super::http::{Client, Reply};
-use super::runtime;
 use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
+use kxed::http::Router;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::serde_json::json;
 use kxed::App;
@@ -15,7 +16,7 @@ const HOT_ADDRESS: &str = "198.51.100.7";
 /// 超长 body 的 413 之后连接不可复用，限制其速率使窗口内新建连接留在回环临时端口容量之内。
 const OVERSIZED_PER_SECOND: u64 = 200;
 
-fn configure(router: &mut kxed::Router) {
+fn configure(router: &mut Router) {
     router
         .get("/", || async { "ok" })
         .post("/echo", |body: kxed::axum::body::Bytes| async move {
@@ -119,7 +120,7 @@ fn expect_rejected(reply: &Reply, what: &str) -> Result<Outcome, String> {
 }
 
 pub(crate) async fn request_limits(window: Duration) -> Result<Report, String> {
-    let runtime = runtime(&[
+    let loader = config(&[
         ("security.body_limit_bytes", json!(BODY_LIMIT)),
         ("security.rate_limit.requests_per_second", json!(1_000)),
         ("security.rate_limit.burst", json!(1_000)),
@@ -130,7 +131,7 @@ pub(crate) async fn request_limits(window: Duration) -> Result<Report, String> {
         ),
     ])?;
     let running = App::new()
-        .runtime_config(runtime)
+        .config(loader)
         .routes(configure)
         .plugin(SecurityPlugin::new())
         .start()

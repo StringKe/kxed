@@ -1,8 +1,11 @@
 use super::sustained::run::WindowSample;
 use super::sustained::{self, Sustained, Window};
 use super::{resources, workload};
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
 use kxed::prelude::{Deserialize, Serialize};
-use kxed::{App, ConfigLoader, RuntimeConfig, TaskService};
+use kxed::task::TaskService;
+use kxed::{App, AppCtx};
 use kxed_fabric::FabricHandle;
 use std::io::Write;
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -47,7 +50,7 @@ pub async fn run() -> Result<(), String> {
         .map_err(|_| "invalid worker count")?;
     let seed = std::env::var("KXED_TASK_BENCH_SEED").unwrap_or_default();
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", ephemeral.as_str())
         .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
         .and_then(|loader| loader.with_override("fabric.cluster_id", &namespace))
@@ -74,12 +77,9 @@ pub async fn run() -> Result<(), String> {
                 format!("{poll_interval_millis}ms"),
             )
         })
-        .and_then(ConfigLoader::load)
         .map_err(|error| error.to_string())?;
     let running = App::new()
-        .runtime_config(
-            RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())?,
-        )
+        .config(loader)
         .start()
         .await
         .map_err(|error| error.to_string())?;
@@ -101,7 +101,7 @@ pub async fn run() -> Result<(), String> {
                 as u64,
             scheduling_enabled: service.settings().scheduling_enabled,
         })?;
-        serve(&service, &fabric).await
+        serve(running.app(), &service, &fabric).await
     }
     .await;
     let shutdown = running
@@ -115,7 +115,7 @@ pub async fn run() -> Result<(), String> {
     }
 }
 
-async fn serve(service: &TaskService, fabric: &FabricHandle) -> Result<(), String> {
+async fn serve(ctx: &AppCtx, service: &TaskService, fabric: &FabricHandle) -> Result<(), String> {
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
     let mut cpu_window = None;
     while let Some(command) = lines.next_line().await.map_err(|error| error.to_string())? {
@@ -126,9 +126,9 @@ async fn serve(service: &TaskService, fabric: &FabricHandle) -> Result<(), Strin
                 sessions: fabric.session_count(),
             },
             ["sample"] => Reply::Sample(resources::settled(service).await?),
-            ["warmup"] => Reply::Measured(workload::normal(service, WARMUP).await?),
-            ["normal"] => Reply::Measured(workload::normal(service, workload::PARTITIONS).await?),
-            ["map_reduce"] => Reply::Measured(workload::graph(service).await?),
+            ["warmup"] => Reply::Measured(workload::normal(ctx, WARMUP).await?),
+            ["normal"] => Reply::Measured(workload::normal(ctx, workload::PARTITIONS).await?),
+            ["map_reduce"] => Reply::Measured(workload::graph(ctx).await?),
             ["cpu_window", open, close] => {
                 let parse = |value: &str| value.parse().map_err(|_| "invalid CPU window");
                 cpu_window = Some(sustained::run::cpu_window(
@@ -147,11 +147,11 @@ async fn serve(service: &TaskService, fabric: &FabricHandle) -> Result<(), Strin
                 Reply::CpuWindow { before, after }
             }
             ["normal_sustained", window @ ..] => {
-                Reply::Sustained(sustained::run::normal(service, Window::decode(window)?).await?)
+                Reply::Sustained(sustained::run::normal(ctx, Window::decode(window)?).await?)
             }
-            ["map_reduce_sustained", window @ ..] => Reply::Sustained(
-                sustained::run::map_reduce(service, Window::decode(window)?).await?,
-            ),
+            ["map_reduce_sustained", window @ ..] => {
+                Reply::Sustained(sustained::run::map_reduce(ctx, Window::decode(window)?).await?)
+            }
             ["stop"] => return Ok(()),
             _ => return Err("unknown Task benchmark command".into()),
         };

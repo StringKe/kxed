@@ -1,7 +1,8 @@
 use super::client::{connect, metric, read_frame, write_frame, IO_LIMIT};
-use super::support::{raise_fd_limit, runtime_config, text};
+use super::support::{config, raise_fd_limit, text};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::{App, AppErr, Tcp, TcpService};
+use kxed::net::{Tcp, TcpService};
+use kxed::{App, AppErr};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -56,7 +57,7 @@ async fn overflow(addr: SocketAddr) -> Result<Outcome, String> {
 pub(crate) async fn owned_connections(window: Duration) -> Result<Report, String> {
     raise_fd_limit(2 * CONNECTION_CAPACITY as u64 + 1_024)?;
     let running = App::new()
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .tcp("main", TcpService::new(echo))
         .start()
         .await

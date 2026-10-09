@@ -1,7 +1,7 @@
 use super::compute::Compute;
+use kxed::event::EventService;
 use kxed::prelude::*;
 use kxed::prelude::{Deserialize, Serialize};
-use kxed::EventService;
 use kxed_bench::resources::{self, Sample};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -37,7 +37,7 @@ pub struct Convergence {
     pub publisher: u32,
 }
 
-#[on(Convergence)]
+#[on(Convergence, every_process)]
 async fn observe_convergence(event: Convergence) {
     READY_SENDERS
         .get_or_init(Mutex::default)
@@ -56,12 +56,12 @@ pub fn ready_senders() -> Vec<u32> {
         .collect()
 }
 
-#[on(Probe)]
+#[on(Probe, every_process)]
 async fn observe_first(event: Probe) {
     record(0, event, None);
 }
 
-#[on(Probe)]
+#[on(Probe, every_process)]
 async fn observe_second(event: Probe) {
     if BLOCK_SECOND.load(Ordering::Acquire) {
         SECOND_GATE
@@ -73,13 +73,13 @@ async fn observe_second(event: Probe) {
     record(1, event, None);
 }
 
-#[on(Fault)]
+#[on(Fault, every_process)]
 async fn fault_first(event: Fault) {
     assert!(!event.panic, "intentional Event subscriber panic");
     FAULT_FIRST.fetch_add(1, Ordering::Relaxed);
 }
 
-#[on(Fault)]
+#[on(Fault, every_process)]
 async fn fault_second(_event: Fault) {
     FAULT_SECOND.fetch_add(1, Ordering::Relaxed);
 }

@@ -5,6 +5,7 @@ use super::store;
 use super::{Counter, CounterCall, CounterReply};
 use kxed::axum::http::StatusCode;
 use kxed::prelude::*;
+use kxed::resident::ResidentCallError;
 
 pub(super) async fn increment(
     ctx: AppCtx,
@@ -44,15 +45,14 @@ pub(super) async fn account(
     ctx: AppCtx,
     Path(id): Path<String>,
 ) -> Result<Json<AccountReply>, AppErr> {
-    let id = ResidentId::new(id)?;
-    let account = ctx
-        .resident::<Account>(id)
-        .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
-    match account.call(Ping).await {
+    match ctx.resident::<Account>(id).call(Ping).await {
         Ok(reply) => Ok(Json(reply)),
         Err(ResidentCallError::Timeout) => Err(AppErr::new(StatusCode::GATEWAY_TIMEOUT, "timeout")),
         Err(ResidentCallError::Interrupted) => {
             Err(AppErr::new(StatusCode::BAD_GATEWAY, "interrupted"))
+        }
+        Err(ResidentCallError::InvalidId(error)) => {
+            Err(AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
         }
         Err(_) => Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "unavailable")),
     }
@@ -71,10 +71,7 @@ async fn dispatch(
     id: String,
     call: CounterCall,
 ) -> Result<Json<CounterReply>, AppErr> {
-    let id = ResidentId::new(id)?;
-    let counter = ctx
-        .resident::<Counter>(id)
-        .map_err(|error| AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
+    let counter = ctx.resident::<Counter>(id);
     store::dispatch();
     match counter.call(call).await {
         Ok(reply) => Ok(Json(reply)),
@@ -88,6 +85,9 @@ async fn dispatch(
             Err(AppErr::new(StatusCode::BAD_GATEWAY, "interrupted"))
         }
         Err(ResidentCallError::Business(error)) => Err(AppErr::new(StatusCode::CONFLICT, error.0)),
+        Err(ResidentCallError::InvalidId(error)) => {
+            Err(AppErr::new(StatusCode::BAD_REQUEST, error.to_string()))
+        }
         Err(_) => Err(AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "internal")),
     }
 }

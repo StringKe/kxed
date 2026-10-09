@@ -1,8 +1,10 @@
 use super::client::{metric, IO_LIMIT};
-use super::support::{raise_fd_limit, runtime_config, text};
+use super::support::{config, raise_fd_limit, text};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use bytes::Bytes;
-use kxed::{App, AppErr, Reject, Udp, UdpService, Uid};
+use kxed::error::Reject;
+use kxed::net::{Udp, UdpService, Uid};
+use kxed::{App, AppErr};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -61,10 +63,7 @@ async fn bind_from(socket: &UdpSocket, server: SocketAddr, uid: &str) -> Result<
 pub(crate) async fn udp_bindings(window: Duration) -> Result<Report, String> {
     raise_fd_limit((BINDING_CAPACITY + OVERFLOW_SOURCES) as u64 + 1_024)?;
     let running = App::new()
-        .runtime_config(runtime_config(&[(
-            "server.udp.idle_timeout",
-            IDLE_TIMEOUT,
-        )])?)
+        .config(config(&[("server.udp.idle_timeout", IDLE_TIMEOUT)])?)
         .udp("main", UdpService::new(bind_source))
         .start()
         .await

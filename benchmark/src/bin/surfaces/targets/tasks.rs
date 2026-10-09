@@ -1,17 +1,18 @@
-use super::support::{runtime_config_values, text, IO_LIMIT};
+use super::support::{config_values, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::prelude::*;
 use kxed::serde_json::json;
 use kxed::task::storage::TaskStoreError;
-use kxed::{task, IdempotencyKey, ResultReadError, TaskSettings, TaskSubmitError};
-use kxed::{InstanceTrigger, TaskHandle, TaskService};
+use kxed::task::{ResultReadError, TaskHandle, TaskOutcome, TaskService, TaskSubmitError};
+use kxed_task::TaskSettings;
 use std::sync::Arc;
 
-#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 struct S11Echo {
     sequence: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for S11Echo {
     async fn run(self, _: &TaskCtx) -> std::result::Result<u64, String> {
         Ok(self.sequence)
@@ -36,11 +37,11 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
             settings.graph_per_root_in_flight = 8;
             settings.result_items = 262_144;
             settings.result_ttl = std::time::Duration::from_secs(1);
-            let service = Arc::new(TaskService::new(settings).map_err(text)?);
-            let stop = service.clone();
+            let service = TaskService::new(settings).map_err(text)?;
+            let ctx = kxed_bench::tasks::ctx(&service)?;
             target(
-                service,
-                Box::pin(async move { stop.shutdown().await.map_err(text) }),
+                ctx,
+                Box::pin(async move { service.shutdown().await.map_err(text) }),
             )
         }
         other => Err(format!("S11 has no mode {other}")),
@@ -84,16 +85,13 @@ async fn start_app(
         overrides.push(("tasks.storage.namespace", json!(namespace)));
     }
     let running = App::new()
-        .runtime_config(runtime_config_values(&overrides)?)
+        .config(config_values(&overrides)?)
         .task_concurrency(16)
         .start()
         .await
         .map_err(text)?;
-    let service = running
-        .state::<TaskService>()
-        .ok_or("TaskService missing from default assembly")?;
     target(
-        service,
+        running.app().clone(),
         Box::pin(async move {
             let stopped = running.shutdown().await.map_err(text);
             drop(storage);
@@ -102,26 +100,18 @@ async fn start_app(
     )
 }
 
-fn target(service: Arc<TaskService>, stop: StopFuture) -> Result<Target, String> {
-    let options = TaskOptions::default().with_max_result(64);
+fn target(ctx: AppCtx, stop: StopFuture) -> Result<Target, String> {
     Ok(Target::new(
         move || {
-            let (service, options) = (service.clone(), options.clone());
-            Box::pin(async move {
-                Ok(Box::new(Submit {
-                    service,
-                    options,
-                    sequence: 0,
-                }) as Box<dyn Client>)
-            })
+            let ctx = ctx.clone();
+            Box::pin(async move { Ok(Box::new(Submitter { ctx, sequence: 0 }) as Box<dyn Client>) })
         },
         stop,
     ))
 }
 
-struct Submit {
-    service: Arc<TaskService>,
-    options: TaskOptions,
+struct Submitter {
+    ctx: AppCtx,
     sequence: u64,
 }
 
@@ -130,17 +120,17 @@ enum Submitted {
     Rejected,
 }
 
-impl Submit {
+impl Submitter {
     /// `Overloaded` 与准入拒绝都确定未写入，记为有界拒绝；`CommitUnknown` 用同一幂等键重提，收敛到同一条记录，耗时计入延迟。
     async fn submit(&self, sequence: u64) -> Result<Submitted, String> {
-        let key =
-            IdempotencyKey::new(format!("s12-{}-{sequence}", std::process::id())).map_err(text)?;
-        let options = self.options.clone().with_idempotency_key(key);
+        let key = format!("s12-{}-{sequence}", std::process::id());
         let submit = async {
             loop {
                 let submitted = self
-                    .service
-                    .submit(S11Echo { sequence }, InstanceTrigger::Now, options.clone())
+                    .ctx
+                    .submit(S11Echo { sequence })
+                    .key(key.as_str())
+                    .max_result(64)
                     .await;
                 return match submitted {
                     Ok(handle) => Ok(Submitted::Handle(handle)),
@@ -166,7 +156,7 @@ impl Submit {
     ) -> Result<Arc<TaskOutcome<u64, String>>, String> {
         let read = async {
             loop {
-                match handle.result().await {
+                match handle.outcome().await {
                     Err(ResultReadError::Storage(TaskStoreError::Overloaded)) => {}
                     other => return other,
                 }
@@ -179,7 +169,7 @@ impl Submit {
     }
 }
 
-impl Client for Submit {
+impl Client for Submitter {
     fn call(&mut self) -> CallFuture<'_> {
         Box::pin(async move {
             self.sequence += 1;

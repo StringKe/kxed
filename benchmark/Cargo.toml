@@ -60,6 +60,7 @@ fred = { workspace = true, features = ["i-scripts"] }
 kxed = { workspace = true, features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }
 kxed-fabric = { workspace = true, features = ["testing"] }
 kxed-presence.workspace = true
+kxed-task.workspace = true
 moka = { workspace = true, default-features = true }
 sea-orm = { workspace = true, features = ["runtime-tokio-rustls", "sqlx-postgres", "sqlx-mysql", "sqlx-sqlite"] }
 sha2 = "0.11"

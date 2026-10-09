@@ -3,9 +3,9 @@
 //! 假账号服务据此判定新旧 owner 有没有同时在一条账号上活跃。
 
 use kxed::prelude::*;
+use kxed::resident::OwnershipToken;
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
-use kxed::OwnershipToken;
 use std::net::SocketAddr;
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -34,7 +34,6 @@ pub(super) struct AccountError(String);
 pub(super) struct Account;
 
 #[kxed::resident(
-    namespace = "kxed.bench.account",
     error = AccountError,
     max_call = 16,
     max_reply = 128,

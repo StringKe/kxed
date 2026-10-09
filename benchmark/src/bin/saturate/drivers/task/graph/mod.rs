@@ -1,9 +1,8 @@
 mod tasks;
 
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::{
-    InstanceTrigger, MapEmitError, TaskFailure, TaskOptions, TaskOutcome, TaskService, TaskSpec,
-};
+use kxed::task::{AppCtxTasks as _, MapEmitError, TaskFailure, TaskOutcome, TaskSpec};
+use kxed::AppCtx;
 use std::fmt::Debug;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -44,30 +43,24 @@ pub(in crate::drivers) async fn graph_children(window: Duration) -> Result<Repor
     let mut global_settings = settings;
     global_settings.graph_child_result_bytes = GLOBAL_CHILDREN * WIDE_RESULT;
     let global = super::start(global_settings)?;
-    let options = TaskOptions::default().with_max_result(ROOT_RESULT);
     let heavy = Arc::new(tokio::sync::Semaphore::new(1));
     let turn = Arc::new(AtomicU64::new(0));
     let load = {
-        let (per_root, global, options) = (per_root.clone(), global.clone(), options.clone());
+        let (per_root, global) = (per_root.clone(), global.clone());
         move || -> LoadFuture {
             let n = turn.fetch_add(1, Ordering::Relaxed);
-            let (per_root, global, options, heavy) = (
-                per_root.clone(),
-                global.clone(),
-                options.clone(),
-                heavy.clone(),
-            );
+            let (per_root, global, heavy) = (per_root.clone(), global.clone(), heavy.clone());
             Box::pin(async move {
                 if n % 2 == 1 {
-                    return spread(&global, options).await;
+                    return spread(&global).await;
                 }
                 match (n / 2) % 3 {
                     0 => match heavy.try_acquire_owned() {
-                        Ok(_permit) => heavy_root(&per_root, n, limits, options).await,
-                        Err(_) => fanout(&per_root, n, limits.children, limits, options).await,
+                        Ok(_permit) => heavy_root(&per_root, n, limits).await,
+                        Err(_) => fanout(&per_root, n, limits.children, limits).await,
                     },
-                    1 => fanout(&per_root, n, limits.children + 1, limits, options).await,
-                    _ => fanout(&per_root, n, limits.children, limits, options).await,
+                    1 => fanout(&per_root, n, limits.children + 1, limits).await,
+                    _ => fanout(&per_root, n, limits.children, limits).await,
                 }
             })
         }
@@ -79,13 +72,10 @@ pub(in crate::drivers) async fn graph_children(window: Duration) -> Result<Repor
                 root: u64::MAX,
                 children: 4,
             };
-            if !matches!(
-                run_root(&per_root, small, options.clone()).await?,
-                End::Done
-            ) {
+            if !matches!(run_root(&per_root, small).await?, End::Done) {
                 return Err("a four-child root did not complete after the load".into());
             }
-            match run_root(&global, Spread { hold_ms: 1 }, options).await? {
+            match run_root(&global, Spread { hold_ms: 1 }).await? {
                 End::Done => Ok(()),
                 _ => Err("a one-child root did not complete after the load".into()),
             }
@@ -100,15 +90,9 @@ pub(in crate::drivers) async fn graph_children(window: Duration) -> Result<Repor
     super::finish(&[&per_root, &global], report).await
 }
 
-async fn fanout(
-    service: &TaskService,
-    root: u64,
-    children: u32,
-    limits: Limits,
-    options: TaskOptions,
-) -> Result<Outcome, String> {
+async fn fanout(ctx: &AppCtx, root: u64, children: u32, limits: Limits) -> Result<Outcome, String> {
     let gauge = tasks::track(root);
-    let end = run_root(service, Fanout { root, children }, options).await;
+    let end = run_root(ctx, Fanout { root, children }).await;
     tasks::untrack(root);
     check_in_flight(gauge.peak(), limits)?;
     match (end?, children <= limits.children) {
@@ -122,18 +106,13 @@ async fn fanout(
     }
 }
 
-async fn heavy_root(
-    service: &TaskService,
-    root: u64,
-    limits: Limits,
-    options: TaskOptions,
-) -> Result<Outcome, String> {
+async fn heavy_root(ctx: &AppCtx, root: u64, limits: Limits) -> Result<Outcome, String> {
     let gauge = tasks::track(root);
     let heavy = Heavy {
         root,
         children: limits.children,
     };
-    let end = run_root(service, heavy, options).await;
+    let end = run_root(ctx, heavy).await;
     tasks::untrack(root);
     check_in_flight(gauge.peak(), limits)?;
     match end? {
@@ -144,11 +123,11 @@ async fn heavy_root(
     }
 }
 
-async fn spread(service: &TaskService, options: TaskOptions) -> Result<Outcome, String> {
+async fn spread(ctx: &AppCtx) -> Result<Outcome, String> {
     let root = Spread {
         hold_ms: WIDE_HOLD.as_millis() as u64,
     };
-    match run_root(service, root, options).await? {
+    match run_root(ctx, root).await? {
         End::Done => Ok(Outcome::Accepted),
         End::Timeout => Ok(Outcome::Rejected),
         End::Capacity => Err("a child within every graph budget was refused".into()),
@@ -166,17 +145,18 @@ fn check_in_flight(peak: usize, limits: Limits) -> Result<(), String> {
 }
 
 /// mapper 把 `MapEmitError` 原样作为失败文本返回，只有容量与 admission 超时两类算有界拒绝。
-async fn run_root<T>(service: &TaskService, root: T, options: TaskOptions) -> Result<End, String>
+async fn run_root<T>(ctx: &AppCtx, root: T) -> Result<End, String>
 where
     T: TaskSpec<Error = String>,
     T::Output: Debug,
 {
-    let handle = service
-        .submit(root, InstanceTrigger::Now, options)
+    let handle = ctx
+        .submit(root)
+        .max_result(ROOT_RESULT)
         .await
         .map_err(|error| format!("root submit: {error}"))?;
     let outcome = handle
-        .result()
+        .outcome()
         .await
         .map_err(|error| format!("root result: {error}"))?;
     let capacity = MapEmitError::Capacity.to_string();

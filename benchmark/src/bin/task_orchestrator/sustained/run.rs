@@ -2,22 +2,23 @@ use super::{Completed, Sustained, Window};
 use crate::{resources, workload};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use kxed::prelude::{Deserialize, Serialize};
-use kxed::TaskService;
+use kxed::task::TaskService;
+use kxed::AppCtx;
 use kxed_bench::resources::{capture, Sample};
 use std::future::Future;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::task::JoinHandle;
 
-pub async fn normal(service: &TaskService, window: Window) -> Result<Sustained, String> {
+pub async fn normal(ctx: &AppCtx, window: Window) -> Result<Sustained, String> {
     sustain(window, workload::IN_FLIGHT, |sequence| {
-        workload::sustained_normal(service, sequence)
+        workload::sustained_normal(ctx, sequence)
     })
     .await
 }
 
-pub async fn map_reduce(service: &TaskService, window: Window) -> Result<Sustained, String> {
+pub async fn map_reduce(ctx: &AppCtx, window: Window) -> Result<Sustained, String> {
     sustain(window, workload::ROOTS as usize, |root| {
-        workload::sustained_root(service, root)
+        workload::sustained_root(ctx, root)
     })
     .await
 }

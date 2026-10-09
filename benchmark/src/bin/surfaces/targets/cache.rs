@@ -1,5 +1,6 @@
-use super::support::{payload, runtime_config, text, IO_LIMIT};
+use super::support::{config, payload, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use kxed::app::AppCtxAccess as _;
 use kxed::plugins::cache::{Cache, CacheKey, CachePlugin, CacheValue};
 use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -42,7 +43,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (store, stop): (Store, StopFuture) = match mode.as_str() {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .plugin(CachePlugin::new())
                 .start()
                 .await

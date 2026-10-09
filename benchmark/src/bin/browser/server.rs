@@ -1,13 +1,15 @@
+use kxed::app::Running;
 use kxed::axum;
 use kxed::axum::extract::ws::{Message, WebSocketUpgrade};
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
+use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlDiv, HtmlSpan, ToHtml};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
     RenderContext,
 };
-use kxed::{App, ConfigLoader, Running, RuntimeConfig};
+use kxed::App;
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -73,12 +75,11 @@ impl Servers {
         ] {
             loader = loader.with_override(key, "127.0.0.1:0").map_err(text)?;
         }
-        let config = RuntimeConfig::from_repository(loader.load().map_err(text)?).map_err(text)?;
         let plugin = LivecellPlugin::new()
             .page(PAGE_PATH, || Counter { count: 0 })
             .map_err(text)?;
         let running = App::new()
-            .runtime_config(config)
+            .config(loader)
             .plugin(plugin)
             .start()
             .await

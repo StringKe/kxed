@@ -1,6 +1,7 @@
 use super::Work;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
-use kxed::{InstanceTrigger, TaskOptions, TaskService};
+use kxed::task::AppCtxTasks as _;
+use kxed::AppCtx;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,25 +23,19 @@ pub(in crate::drivers) async fn result_ownership(window: Duration) -> Result<Rep
     let p99_limit = super::p99_limit(&settings);
     let items = super::start(settings.clone())?;
     let bytes = super::start(settings)?;
-    let small = TaskOptions::default().with_max_result(64);
-    let reserved = TaskOptions::default().with_max_result(RESERVATION);
     let turn = Arc::new(AtomicU64::new(0));
     let load = {
-        let (items, bytes, small) = (items.clone(), bytes.clone(), small.clone());
+        let (items, bytes) = (items.clone(), bytes.clone());
         move || -> LoadFuture {
             let item_lane = turn.fetch_add(1, Ordering::Relaxed).is_multiple_of(2);
-            let (items, bytes, small, reserved) = (
-                items.clone(),
-                bytes.clone(),
-                small.clone(),
-                reserved.clone(),
-            );
+            let (items, bytes) = (items.clone(), bytes.clone());
             Box::pin(async move {
                 if item_lane {
-                    owned_result(&items, small).await
+                    owned_result(&items).await
                 } else {
                     let work = Work::new(BYTE_LANE, Duration::ZERO, 0);
-                    let handle = super::admission(bytes.submit_after(work, DELAY, reserved).await)?;
+                    let submitted = bytes.submit(work).after(DELAY).max_result(RESERVATION);
+                    let handle = super::admission(submitted.await)?;
                     Ok(super::admitted(&handle))
                 }
             })
@@ -49,13 +44,10 @@ pub(in crate::drivers) async fn result_ownership(window: Duration) -> Result<Rep
     let probe = {
         let items = items.clone();
         async move {
-            let service = &items;
+            let ctx = &items;
             let handle = super::admit_eventually(|| {
-                service.submit(
-                    Work::new(ITEM_LANE, Duration::ZERO, 0),
-                    InstanceTrigger::Now,
-                    small.clone(),
-                )
+                ctx.submit(Work::new(ITEM_LANE, Duration::ZERO, 0))
+                    .max_result(64)
             })
             .await?;
             super::succeeded(&handle).await
@@ -71,10 +63,9 @@ pub(in crate::drivers) async fn result_ownership(window: Duration) -> Result<Rep
 }
 
 /// 接纳后结果必须在 TTL 内可读：满载时被提前淘汰的结果会以 `ResultExpired` 暴露为错误。
-async fn owned_result(service: &TaskService, options: TaskOptions) -> Result<Outcome, String> {
+async fn owned_result(ctx: &AppCtx) -> Result<Outcome, String> {
     let work = Work::new(ITEM_LANE, Duration::ZERO, 0);
-    let Some(handle) = super::admission(service.submit(work, InstanceTrigger::Now, options).await)?
-    else {
+    let Some(handle) = super::admission(ctx.submit(work).max_result(64).await)? else {
         return Ok(Outcome::Rejected);
     };
     super::succeeded(&handle).await?;

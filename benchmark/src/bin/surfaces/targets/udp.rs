@@ -1,6 +1,7 @@
-use super::support::{payload, runtime_config, text};
+use super::support::{config, payload, text};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
-use kxed::{App, AppErr, Udp, UdpService};
+use kxed::net::{Udp, UdpService};
+use kxed::{App, AppErr};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -17,7 +18,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (addr, stop): (SocketAddr, StopFuture) = match mode.as_str() {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .udp(
                     "main",
                     UdpService::new(|packet: Udp| async move {

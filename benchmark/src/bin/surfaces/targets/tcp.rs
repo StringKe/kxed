@@ -1,6 +1,7 @@
-use super::support::{connect, payload, read_frame, runtime_config, text, write_frame, IO_LIMIT};
+use super::support::{config, connect, payload, read_frame, text, write_frame, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
-use kxed::{App, AppErr, Tcp, TcpService};
+use kxed::net::{Tcp, TcpService};
+use kxed::{App, AppErr};
 use std::net::SocketAddr;
 use tokio::net::{TcpListener, TcpStream};
 
@@ -11,7 +12,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     let (addr, stop): (SocketAddr, crate::load::StopFuture) = match mode.as_str() {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .tcp(
                     "main",
                     TcpService::new(|mut tcp: Tcp| async move {

@@ -1,6 +1,8 @@
 use super::protocol::{Command, Observation, Reply};
 use super::workload;
-use kxed::{App, AppCtx, ConfigLoader, RuntimeConfig};
+use kxed::app::AppCtxAccess as _;
+use kxed::config::ConfigLoader;
+use kxed::{App, AppCtx};
 use kxed_fabric::FabricHandle;
 use std::io::Write;
 use std::sync::atomic::Ordering;
@@ -17,7 +19,7 @@ pub async fn run() -> Result<(), String> {
     let gossip = required("KXED_DISPATCH_GOSSIP")?;
     let namespace = required("KXED_DISPATCH_NAMESPACE")?;
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", ephemeral.as_str())
         .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
         .and_then(|loader| loader.with_override("fabric.cluster_id", namespace))
@@ -34,12 +36,9 @@ pub async fn run() -> Result<(), String> {
         .and_then(|loader| loader.with_override("server.public.enabled", false))
         .and_then(|loader| loader.with_override("server.http.bind", ephemeral.as_str()))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
-        .and_then(ConfigLoader::load)
         .map_err(|error| error.to_string())?;
     let running = App::new()
-        .runtime_config(
-            RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())?,
-        )
+        .config(loader)
         .start()
         .await
         .map_err(|error| error.to_string())?;

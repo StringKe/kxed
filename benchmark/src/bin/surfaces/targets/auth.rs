@@ -1,4 +1,4 @@
-use super::support::{runtime_config_values, text, IO_LIMIT};
+use super::support::{config_values, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::axum::routing::{get, post};
 use kxed::plugins::auth::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
@@ -43,7 +43,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         other => return Err(format!("S4 has no mode {other}")),
     }
     let running = app
-        .runtime_config(runtime_config_values(&overrides)?)
+        .config(config_values(&overrides)?)
         .routes(|routes| {
             routes.route("/capacity", get(|| async { "ok" }));
             routes.route("/login", post(login));

@@ -1,4 +1,4 @@
-use super::support::{runtime_config, text, IO_LIMIT};
+use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::axum::body::Bytes;
 use kxed::axum::http::StatusCode;
@@ -53,7 +53,7 @@ async fn serve(
     match mode {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .routes(move |routes| {
                     routes.route(path, route);
                 })

@@ -1,8 +1,9 @@
 use super::compute::Compute;
 use super::observation::{self, Convergence, Counts, Fault, Probe, Report};
+use kxed::error::Reject;
+use kxed::event::EventService;
 use kxed::prelude::*;
 use kxed::prelude::{Deserialize, Serialize};
-use kxed::{ConfigLoader, EventService, RuntimeConfig};
 use kxed_fabric::FabricHandle;
 use std::io::Write;
 use std::sync::Arc;
@@ -77,7 +78,7 @@ pub async fn run() -> Result<(), String> {
         .parse()
         .map_err(|_| "invalid node count")?;
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
-    let repository = ConfigLoader::testing()
+    let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", ephemeral.as_str())
         .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
         .and_then(|loader| loader.with_override("fabric.cluster_id", namespace))
@@ -94,12 +95,9 @@ pub async fn run() -> Result<(), String> {
         .and_then(|loader| loader.with_override("server.tcp.bind", ephemeral.as_str()))
         .and_then(|loader| loader.with_override("server.udp.bind", ephemeral.as_str()))
         .and_then(|loader| loader.with_override("tasks.storage.url", "sqlite::memory:"))
-        .and_then(ConfigLoader::load)
         .map_err(|error| error.to_string())?;
     let running = App::new()
-        .runtime_config(
-            RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())?,
-        )
+        .config(loader)
         .start()
         .await
         .map_err(|error| error.to_string())?;

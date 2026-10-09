@@ -1,5 +1,6 @@
-use super::support::{payload, runtime_config_values, text, IO_LIMIT};
+use super::support::{config_values, payload, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
+use kxed::app::AppCtxAccess as _;
 use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::serde_json::json;
 use kxed::App;
@@ -29,7 +30,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
     );
     let (connection, teardown): (Arc<DatabaseConnection>, StopFuture) = match mode.as_str() {
         "kxed" => {
-            let runtime = runtime_config_values(&[
+            let loader = config_values(&[
                 ("database.url", json!(url)),
                 ("database.max_connections", json!(POOL_SIZE)),
                 ("database.min_connections", json!(POOL_SIZE)),
@@ -40,7 +41,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
                 ("database.sqlite_journal_mode", json!("wal")),
             ])?;
             let running = App::new()
-                .runtime_config(runtime)
+                .config(loader)
                 .plugin(SeaOrmPlugin::new())
                 .start()
                 .await

@@ -8,11 +8,12 @@ pub(super) use forward::forwarded_push;
 pub(super) use push::session_push;
 
 use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
+use kxed::config::ConfigLoader;
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellLimits,
     LivecellPlugin, RenderContext,
 };
-use kxed::{App, ConfigLoader, RuntimeConfig};
+use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -46,7 +47,7 @@ impl LiveComponent for Tick {
 
 /// 首屏准入闸按 `X-Forwarded-For` 分桶，驱动的每个请求换一个来源，负载因此打到 page 预算而不是单一来源的限速。
 /// 转发通道与附着数默认 4096，build 要求不超过 `max_pages`，随 page 上限一起压到 512。
-fn behind_trusted_proxy() -> Result<RuntimeConfig, String> {
+fn behind_trusted_proxy() -> Result<ConfigLoader, String> {
     let mut loader = ConfigLoader::testing();
     let max_pages = MAX_PAGES.to_string();
     for (path, value) in [
@@ -64,8 +65,7 @@ fn behind_trusted_proxy() -> Result<RuntimeConfig, String> {
             .with_override(path, value)
             .map_err(|error| error.to_string())?;
     }
-    let repository = loader.load().map_err(|error| error.to_string())?;
-    RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())
+    Ok(loader)
 }
 
 /// 经真实 HTTP 面持续 mount 超过 `max_pages` 与 `max_pages_per_session`，同时事件、导航与 drop 让 page 表、
@@ -80,7 +80,7 @@ pub(super) async fn pages(window: Duration) -> Result<Report, String> {
         .page(pages::PAGE_PATH, || Tick { count: 0 })
         .map_err(|error| error.to_string())?;
     let running = App::new()
-        .runtime_config(behind_trusted_proxy()?)
+        .config(behind_trusted_proxy()?)
         .http_bind(([127, 0, 0, 1], 0).into())
         .plugin(plugin)
         .start()

@@ -1,7 +1,8 @@
 use super::Sample;
 use futures_util::future::try_join_all;
 use kxed::axum::{routing::get, Router};
-use kxed::{App, RuntimeConfig};
+use kxed::config::ConfigLoader;
+use kxed::App;
 use kxed_bench::{authz, http, resources};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
@@ -22,7 +23,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
     match mode {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(false)?)
+                .config(config(false)?)
                 .http_bind(bind)
                 .routes(|routes| {
                     routes.route("/capacity", get(|| async { "ok" }));
@@ -67,7 +68,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
         }
         "kxed-authz" => {
             let running = App::new()
-                .runtime_config(runtime_config(true)?)
+                .config(config(true)?)
                 .http_bind(bind)
                 .routes(|routes| {
                     routes.route("/capacity", get(|| async { "ok" }));
@@ -90,7 +91,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
 }
 
 /// `kxed-authz` 与 `kxed` 共用基础配置与路由，只多出认证、授权中间件和 Authorization 请求头，同轮两者之差即鉴权开销。
-fn runtime_config(authz: bool) -> Result<RuntimeConfig, String> {
+fn config(authz: bool) -> Result<ConfigLoader, String> {
     let mut loader = kxed_bench::launch::bare_kxed_loader()?;
     if authz {
         for (key, value) in authz::overrides(true) {
@@ -99,8 +100,7 @@ fn runtime_config(authz: bool) -> Result<RuntimeConfig, String> {
                 .map_err(|error| error.to_string())?;
         }
     }
-    let repository = loader.load().map_err(|error| error.to_string())?;
-    RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())
+    Ok(loader)
 }
 
 async fn measure(

@@ -1,10 +1,8 @@
 use super::client::{open_tcp, open_ws, slow_reader, slow_ws_reader};
-use super::support::{
-    raise_fd_limit, registry_app, reject_outcome, runtime_config, text, Conn, Registry,
-};
+use super::support::{config, raise_fd_limit, registry_app, reject_outcome, text, Conn, Registry};
 use crate::run::{saturate, LoadFuture, Overflow, Plan, Report};
 use bytes::Bytes;
-use kxed::Reject;
+use kxed::error::Reject;
 use std::future::ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -74,7 +72,7 @@ async fn burst_until_accepted(
 pub(crate) async fn destination(window: Duration, kind: Destination) -> Result<Report, String> {
     let registry = Registry::default();
     let running = registry_app(registry.clone())
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .start()
         .await
         .map_err(text)?;
@@ -121,7 +119,7 @@ pub(crate) async fn process_outbound(window: Duration) -> Result<Report, String>
     raise_fd_limit(2 * PROCESS_CONNECTIONS as u64 + 1_024)?;
     let registry = Registry::default();
     let running = registry_app(registry.clone())
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .start()
         .await
         .map_err(text)?;

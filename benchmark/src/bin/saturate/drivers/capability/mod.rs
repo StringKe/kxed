@@ -3,7 +3,9 @@ pub(super) mod presence;
 pub(super) mod resident;
 
 use crate::run::Report;
-use kxed::{App, ConfigLoader, Running, RuntimeConfig};
+use kxed::app::Running;
+use kxed::config::ConfigLoader;
+use kxed::App;
 
 const EPHEMERAL: &str = "127.0.0.1:0";
 
@@ -30,10 +32,8 @@ async fn start_app(overrides: &[(&str, kxed::serde_json::Value)]) -> Result<Runn
             .with_override(key, value)
             .map_err(|error| error.to_string())?;
     }
-    let repository = loader.load().map_err(|error| error.to_string())?;
-    let runtime = RuntimeConfig::from_repository(repository).map_err(|error| error.to_string())?;
     App::new()
-        .runtime_config(runtime)
+        .config(loader)
         .start()
         .await
         .map_err(|error| error.to_string())

@@ -17,6 +17,7 @@ pub mod launch;
 pub mod process;
 pub mod resources;
 pub mod selection;
+pub mod tasks;
 
 /// 与 kxed WebSocket 升级的读缓冲相同，axum 对照因此只比较框架开销。
 pub const WEBSOCKET_READ_BUFFER: usize = 8 * 1024;

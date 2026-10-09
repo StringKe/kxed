@@ -2,7 +2,7 @@ pub(super) mod fly;
 mod page;
 mod ws;
 
-use super::support::{runtime_config, text, IO_LIMIT};
+use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, OpenFuture, Outcome, Target};
 use kxed::plugins::livecell::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
@@ -67,7 +67,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         .page(PAGE_PATH, || Counter { count: 0 })
         .map_err(text)?;
     let running = App::new()
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .plugin(plugin)
         .start()
         .await

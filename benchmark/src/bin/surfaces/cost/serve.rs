@@ -1,10 +1,11 @@
-use crate::targets::support::{runtime_config, text};
+use crate::targets::support::{config, text};
 use kxed::axum;
 use kxed::axum::extract::ws::WebSocketUpgrade;
 use kxed::axum::response::Response;
 use kxed::axum::routing::get;
+use kxed::net::Ws;
 use kxed::serde_json::json;
-use kxed::{App, AppErr, Ws};
+use kxed::{App, AppErr};
 use std::time::Instant;
 use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
@@ -18,7 +19,7 @@ pub(crate) async fn serve(mode: &str, entered: Instant) -> Result<(), String> {
     match mode {
         "kxed" => {
             let running = App::new()
-                .runtime_config(runtime_config(&[])?)
+                .config(config(&[])?)
                 .routes(|routes| {
                     routes.route("/cost", get(usage));
                 })

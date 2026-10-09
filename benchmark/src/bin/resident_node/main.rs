@@ -37,7 +37,6 @@ struct Counter {
 }
 
 #[kxed::resident(
-    namespace = "kxed.bench.counter",
     error = CounterError,
     max_call = 64,
     max_reply = 128,
@@ -99,7 +98,7 @@ fn stale(ctx: &ResidentCtx) -> CounterError {
     ))
 }
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     kxed_bench::require_release_build();
     kxed_bench::init_app_logging();
@@ -115,7 +114,6 @@ async fn main() -> kxed::Result<()> {
         account::install(upstream);
     }
     App::new()
-        .runtime_config(RuntimeConfig::load()?)
         .routes(|router| {
             router.route("/counter/{id}", post(routes::increment));
             router.route("/block/{id}", post(routes::block));

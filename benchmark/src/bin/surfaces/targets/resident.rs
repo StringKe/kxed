@@ -1,7 +1,9 @@
-use super::support::{runtime_config, text, IO_LIMIT};
+use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, Target};
+use kxed::app::AppCtxAccess as _;
 use kxed::prelude::{Deserialize, Serialize};
-use kxed::{App, ResidentCallError, ResidentCtx, ResidentId, ResidentService};
+use kxed::resident::{ResidentCallError, ResidentCtx, ResidentId, ResidentService};
+use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
@@ -19,21 +21,15 @@ struct Counter {
     value: u64,
 }
 
-#[kxed::resident(
-    namespace = "kxed.surfaces.counter",
-    error = CounterError,
-    max_call = 64,
-    max_reply = 64,
-    idle = "0s",
-)]
-impl kxed::Resident for Counter {
+#[kxed::resident(error = CounterError, max_call = 64, max_reply = 64, idle = "0s")]
+impl kxed::resident::Resident for Counter {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, CounterError> {
         Ok(Counter { value: 0 })
     }
 }
 
 #[kxed::handles]
-impl kxed::Handles<Bump> for Counter {
+impl kxed::resident::Handles<Bump> for Counter {
     type Reply = Count;
 
     async fn handle(&mut self, _call: Bump, _ctx: &ResidentCtx) -> Result<Count, CounterError> {
@@ -48,7 +44,7 @@ pub(super) async fn setup(mode: String) -> Result<Target, String> {
         return Err(format!("S13 has no mode {mode}"));
     }
     let running = App::new()
-        .runtime_config(runtime_config(&[])?)
+        .config(config(&[])?)
         .start()
         .await
         .map_err(text)?;

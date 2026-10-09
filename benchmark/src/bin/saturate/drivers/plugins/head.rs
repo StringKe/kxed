@@ -1,5 +1,5 @@
+use super::config;
 use super::http::{Client, Reply};
-use super::runtime;
 use crate::run::{saturate_then, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::App;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -59,7 +59,7 @@ impl Mix {
 
 pub(crate) async fn request_heads(window: Duration) -> Result<Report, String> {
     let running = App::new()
-        .runtime_config(runtime(&[])?)
+        .config(config(&[])?)
         .routes(|router| {
             router.get("/", || async { "ok" });
         })

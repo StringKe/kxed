@@ -1,5 +1,6 @@
-use super::runtime;
+use super::config;
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
+use kxed::app::AppCtxAccess as _;
 use kxed::plugins::cache::{Cache, CacheError, CachePlugin, CacheUsage, CacheValue};
 use kxed::serde_json::json;
 use kxed::App;
@@ -52,12 +53,12 @@ async fn usage(cache: &Cache) -> Result<CacheUsage, String> {
 }
 
 pub(crate) async fn local_cache(window: Duration) -> Result<Report, String> {
-    let runtime = runtime(&[
+    let loader = config(&[
         ("cache.max_capacity_bytes", json!(CAPACITY_BYTES)),
         ("cache.max_entries", json!(ENTRIES)),
     ])?;
     let running = App::new()
-        .runtime_config(runtime)
+        .config(loader)
         .plugin(CachePlugin::new())
         .start()
         .await

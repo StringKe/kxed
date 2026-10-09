@@ -1,4 +1,4 @@
-//! 进程内 `TaskService` 容量边界的超限驱动，只经公开 Task API 与 `TaskSettings` 施压。
+//! 进程内 `TaskService` 容量边界的超限驱动，只经 `ctx.submit` 与 `TaskSettings` 施压。
 
 mod cron;
 mod graph;
@@ -13,12 +13,11 @@ pub(super) use results::result_ownership;
 pub(super) use scheduled::scheduled_queue;
 
 use crate::run::{Outcome, Report};
-use kxed::{
-    task, NormalTask, TaskCtx, TaskHandle, TaskOutcome, TaskService, TaskSettings, TaskSpec,
-    TaskSubmitError,
-};
+use kxed::prelude::*;
+use kxed::task::{TaskHandle, TaskOutcome, TaskService, TaskSpec, TaskSubmitError};
+use kxed_task::TaskSettings;
 use std::fmt::Debug;
-use std::future::Future;
+use std::future::IntoFuture;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -32,13 +31,7 @@ static ACTIVE: [AtomicUsize; LANES] = [const { AtomicUsize::new(0) }; LANES];
 static PEAK: [AtomicUsize; LANES] = [const { AtomicUsize::new(0) }; LANES];
 
 /// 声明上限受跨进程单帧约束（输入约 61KiB、结果约 63KiB），48KiB 载荷与 64000 字节结果预留都在其内。
-#[task(
-    mode = "normal",
-    output = u64,
-    error = String,
-    max_input = 49_216,
-    max_result = 64_000
-)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Work {
     lane: u8,
     sleep_ms: u64,
@@ -55,6 +48,7 @@ impl Work {
     }
 }
 
+#[task(max_input = 49_216, max_result = 64_000)]
 impl NormalTask for Work {
     async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         let _running = Running::enter(self.lane);
@@ -105,8 +99,9 @@ fn settings() -> TaskSettings {
     settings
 }
 
-fn start(settings: TaskSettings) -> Result<TaskService, String> {
-    TaskService::new(settings).map_err(|error| format!("TaskService: {error}"))
+fn start(settings: TaskSettings) -> Result<AppCtx, String> {
+    let service = TaskService::new(settings).map_err(|error| format!("TaskService: {error}"))?;
+    kxed_bench::tasks::ctx(&service)
 }
 
 /// 被拒的调用恰好在 admission deadline 返回，被接纳的调用不会等得更久。
@@ -138,7 +133,7 @@ async fn admit_eventually<T, F, Fut>(mut submit: F) -> Result<TaskHandle<T>, Str
 where
     T: TaskSpec,
     F: FnMut() -> Fut,
-    Fut: Future<Output = Result<TaskHandle<T>, TaskSubmitError>>,
+    Fut: IntoFuture<Output = Result<TaskHandle<T>, TaskSubmitError>>,
 {
     loop {
         if let Some(handle) = admission(submit().await)? {
@@ -156,7 +151,7 @@ where
     T::Error: Debug,
 {
     let outcome = handle
-        .result()
+        .outcome()
         .await
         .map_err(|error| format!("Task result: {error}"))?;
     match outcome.as_ref() {
@@ -165,12 +160,13 @@ where
     }
 }
 
-async fn finish(
-    services: &[&TaskService],
-    report: Result<Report, String>,
-) -> Result<Report, String> {
+async fn finish(services: &[&AppCtx], report: Result<Report, String>) -> Result<Report, String> {
     let mut errors = Vec::new();
-    for service in services {
+    for ctx in services {
+        let Some(service) = ctx.state::<TaskService>() else {
+            errors.push("Task shutdown: TaskService missing".into());
+            continue;
+        };
         if let Err(error) = service.shutdown().await {
             errors.push(format!("Task shutdown: {error}"));
         }

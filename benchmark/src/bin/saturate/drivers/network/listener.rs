@@ -1,5 +1,5 @@
 use super::client::{connect, keep_alive_get, metric, request_until_close, Reply};
-use super::support::{raise_fd_limit, runtime_config, text};
+use super::support::{config, raise_fd_limit, text};
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::App;
 use std::net::SocketAddr;
@@ -61,9 +61,9 @@ fn record(failure: &Failure, error: String) {
 pub(crate) async fn listener_connections(window: Duration) -> Result<Report, String> {
     raise_fd_limit(1_024)?;
     let in_flight = MAX_IN_FLIGHT.to_string();
-    let config = runtime_config(&[("server.http.max_in_flight", in_flight.as_str())])?;
+    let loader = config(&[("server.http.max_in_flight", in_flight.as_str())])?;
     let running = App::new()
-        .runtime_config(config)
+        .config(loader)
         .routes(|router| {
             router.get("/", || async { "ok" });
         })

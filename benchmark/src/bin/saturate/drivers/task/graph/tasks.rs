@@ -1,4 +1,5 @@
-use kxed::{task, ChildKey, MapCtx, MapTask, NormalTask, TaskCtx};
+use kxed::prelude::{task, Deserialize, NormalTask, Serialize, TaskCtx};
+use kxed::task::{ChildKey, MapCtx, MapTask};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -57,11 +58,12 @@ impl Drop for Running {
     }
 }
 
-#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Tiny {
     root: u64,
 }
 
+#[task(max_input = 64, max_result = 64)]
 impl NormalTask for Tiny {
     async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         let _running = Running::enter(self.root);
@@ -71,7 +73,7 @@ impl NormalTask for Tiny {
 }
 
 /// 每个 child 按载荷加声明结果计入 per-root 字节：2KiB 加 64000 字节让 64MiB 在约第 1016 个时耗尽，早于 1024 个累计上限。
-#[task(mode = "normal", output = u64, error = String, max_input = 2_112, max_result = 64_000)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Held {
     root: u64,
     padding: Vec<u8>,
@@ -81,6 +83,7 @@ impl Held {
     pub(super) const PADDING: usize = 2_048;
 }
 
+#[task(max_input = 2_112, max_result = 64_000)]
 impl NormalTask for Held {
     async fn run(self, context: &TaskCtx) -> Result<u64, String> {
         let _running = Running::enter(self.root);
@@ -89,11 +92,12 @@ impl NormalTask for Held {
     }
 }
 
-#[task(mode = "normal", output = u64, error = String, max_input = 64, max_result = 64_000)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Wide {
     hold_ms: u64,
 }
 
+#[task(max_input = 64, max_result = 64_000)]
 impl NormalTask for Wide {
     async fn run(self, _: &TaskCtx) -> Result<u64, String> {
         tokio::time::sleep(Duration::from_millis(self.hold_ms)).await;
@@ -101,12 +105,13 @@ impl NormalTask for Wide {
     }
 }
 
-#[task(mode = "map", child = Tiny, error = String, max_input = 64, max_result = 512)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Fanout {
     pub root: u64,
     pub children: u32,
 }
 
+#[task(max_input = 64, max_result = 512)]
 impl MapTask for Fanout {
     type Child = Tiny;
 
@@ -121,12 +126,13 @@ impl MapTask for Fanout {
     }
 }
 
-#[task(mode = "map", child = Held, error = String, max_input = 64, max_result = 512)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Heavy {
     pub root: u64,
     pub children: u32,
 }
 
+#[task(max_input = 64, max_result = 512)]
 impl MapTask for Heavy {
     type Child = Held;
 
@@ -145,11 +151,12 @@ impl MapTask for Heavy {
     }
 }
 
-#[task(mode = "map", child = Wide, error = String, max_input = 64, max_result = 512)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Spread {
     pub hold_ms: u64,
 }
 
+#[task(max_input = 64, max_result = 512)]
 impl MapTask for Spread {
     type Child = Wide;
 

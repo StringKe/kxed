@@ -1,6 +1,6 @@
 use super::Work;
 use crate::run::{long_cycle, saturate, LoadFuture, Overflow, Plan, Report};
-use kxed::{InstanceTrigger, TaskOptions};
+use kxed::task::AppCtxTasks as _;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -27,22 +27,18 @@ pub(in crate::drivers) async fn ready_queue(window: Duration) -> Result<Report, 
     let bytes = super::start(byte_settings)?;
     super::reset_peak(ITEM_LANE);
     super::reset_peak(BYTE_LANE);
-    let options = TaskOptions::default().with_max_result(64);
     let turn = Arc::new(AtomicU64::new(0));
     let load = {
-        let (items, bytes, options) = (items.clone(), bytes.clone(), options.clone());
+        let (items, bytes) = (items.clone(), bytes.clone());
         move || -> LoadFuture {
-            let (service, lane, padding) = if turn.fetch_add(1, Ordering::Relaxed).is_multiple_of(2)
-            {
+            let (ctx, lane, padding) = if turn.fetch_add(1, Ordering::Relaxed).is_multiple_of(2) {
                 (items.clone(), ITEM_LANE, 0)
             } else {
                 (bytes.clone(), BYTE_LANE, BYTE_PADDING)
             };
-            let options = options.clone();
             Box::pin(async move {
                 let work = Work::new(lane, WORK, padding);
-                let handle =
-                    super::admission(service.submit(work, InstanceTrigger::Now, options).await)?;
+                let handle = super::admission(ctx.submit(work).max_result(64).await)?;
                 super::check_running(lane, concurrency)?;
                 Ok(super::admitted(&handle))
             })
@@ -51,13 +47,10 @@ pub(in crate::drivers) async fn ready_queue(window: Duration) -> Result<Report, 
     let probe = {
         let items = items.clone();
         async move {
-            let service = &items;
+            let ctx = &items;
             let handle = super::admit_eventually(|| {
-                service.submit(
-                    Work::new(ITEM_LANE, Duration::ZERO, 0),
-                    InstanceTrigger::Now,
-                    options.clone(),
-                )
+                ctx.submit(Work::new(ITEM_LANE, Duration::ZERO, 0))
+                    .max_result(64)
             })
             .await?;
             super::succeeded(&handle).await
