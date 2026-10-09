@@ -165,10 +165,10 @@ fn health_failure_threshold_is_typed_and_bounded() {
             .unwrap()
             .load()
             .unwrap()
-            .section::<AuthConfig>()
+            .config::<AuthConfig>()
     };
     let defaults = ConfigLoader::testing().load().unwrap();
-    let config = defaults.section::<AuthConfig>().unwrap();
+    let config = defaults.config::<AuthConfig>().unwrap();
     assert_eq!(config.stateful.health_failure_threshold, 3);
     assert_eq!(
         load(7)

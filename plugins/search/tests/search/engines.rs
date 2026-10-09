@@ -27,7 +27,7 @@ fn load(overrides: &[(&str, serde_json::Value)]) -> Result<(), String> {
     }
     let repository = loader.load().map_err(|error| error.to_string())?;
     repository
-        .section::<SearchConfig>()
+        .config::<SearchConfig>()
         .map(drop)
         .map_err(|error| error.to_string())
 }
@@ -49,7 +49,7 @@ fn engine_sections_follow_source_precedence() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<SearchConfig>().unwrap();
+    let config = repository.config::<SearchConfig>().unwrap();
     assert_eq!(config.engine, EngineKind::ClickHouse);
     assert_eq!(config.clickhouse.timeout, Duration::from_secs(3));
     assert_eq!(config.elasticsearch.timeout, Duration::from_secs(2));

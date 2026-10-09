@@ -45,7 +45,7 @@ fn settings(overrides: &[(&str, &str)]) -> std::sync::Arc<LivecellSection> {
     loader
         .load()
         .expect("config load")
-        .section::<LivecellSection>()
+        .config::<LivecellSection>()
         .expect("livecell section")
 }
 
@@ -251,7 +251,7 @@ fn section_error(path: &str, value: &str) -> String {
         .expect("override")
         .load()
         .expect("config load")
-        .section::<LivecellSection>()
+        .config::<LivecellSection>()
         .expect_err("the section is rejected")
         .to_string()
 }

@@ -79,7 +79,7 @@ impl Resident for Unset {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, reason: DeactivateReason) {
+    async fn deactivate(&mut self, reason: DeactivateReason, _ctx: &ResidentCtx) {
         on_deactivate(&self.0, reason);
     }
 }
@@ -105,7 +105,7 @@ impl Resident for Resident0 {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, reason: DeactivateReason) {
+    async fn deactivate(&mut self, reason: DeactivateReason, _ctx: &ResidentCtx) {
         on_deactivate(&self.0, reason);
     }
 }
@@ -131,7 +131,7 @@ impl Resident for Resident50 {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, reason: DeactivateReason) {
+    async fn deactivate(&mut self, reason: DeactivateReason, _ctx: &ResidentCtx) {
         on_deactivate(&self.0, reason);
     }
 }

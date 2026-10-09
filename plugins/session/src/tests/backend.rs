@@ -17,7 +17,7 @@ async fn boot(harness: PluginHarness) -> Result<SessionStoreLocality, String> {
 #[test]
 fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() {
     let defaults = ConfigLoader::testing().load().unwrap();
-    let config = defaults.section::<SessionConfig>().unwrap();
+    let config = defaults.config::<SessionConfig>().unwrap();
     assert_eq!(config.backend, SessionBackendKind::Auto);
 
     let layered = ConfigLoader::testing()
@@ -27,7 +27,7 @@ fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() 
         .unwrap()
         .load()
         .unwrap();
-    let config = layered.section::<SessionConfig>().unwrap();
+    let config = layered.config::<SessionConfig>().unwrap();
     assert_eq!(config.backend, SessionBackendKind::Memory);
 
     let error = ConfigLoader::testing()
@@ -35,7 +35,7 @@ fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() 
         .unwrap()
         .load()
         .unwrap()
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .err()
         .expect("an unknown backend must fail closed")
         .to_string();

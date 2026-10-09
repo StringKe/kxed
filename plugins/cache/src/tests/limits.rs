@@ -11,7 +11,7 @@ fn config(bytes: u64, entries: u64) -> Result<CacheConfig, String> {
         .unwrap()
         .load()
         .unwrap()
-        .section::<CacheConfig>()
+        .config::<CacheConfig>()
         .map(|config| (*config).clone())
         .map_err(|error| error.to_string())
 }
@@ -114,7 +114,7 @@ async fn an_entry_whose_expiration_has_not_elapsed_is_still_readable() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<CacheConfig>()
+        .config::<CacheConfig>()
         .unwrap();
     let cache = handle(&config);
     let value: CacheValue = Arc::from(&b"cached"[..]);

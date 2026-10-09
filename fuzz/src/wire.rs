@@ -27,11 +27,13 @@ pub fn event_frame(data: &[u8]) -> bool {
     true
 }
 
-/// `ClientFrame::decode` 不拒绝尾随字节，所以只能断言编码幂等。
+/// 冗长 varint 让逐字节相等不成立，只断言编码幂等；解出的帧带上尾随字节必须解码失败。
 pub fn presence_client_frame(data: &[u8]) -> bool {
     let Ok(frame) = kxed_presence::ClientFrame::decode(data) else {
         return false;
     };
+    let trailing = [data, &[0]].concat();
+    assert!(kxed_presence::ClientFrame::decode(&trailing).is_err(), "trailing bytes are rejected");
     let first = frame.encode().expect("a decoded frame re-encodes");
     let again = kxed_presence::ClientFrame::decode(&first).expect("re-encoded frame decodes");
     assert_eq!(again.encode().ok(), Some(first));

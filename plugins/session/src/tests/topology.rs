@@ -136,7 +136,7 @@ fn a_session_level_acknowledgement_key_fails_closed() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .err()
         .expect("the session section has no acknowledgement key");
     assert!(

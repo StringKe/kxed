@@ -90,7 +90,10 @@ pub fn sdui_markdown(data: &[u8]) -> bool {
             .strip_prefix("kxed-fn-")
             .unwrap_or_else(|| panic!("element id {value:?} lacks the footnote prefix"));
         assert!(
-            !hex.is_empty() && hex.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
+            !hex.is_empty()
+                && hex
+                    .bytes()
+                    .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')),
             "footnote id {value:?} is not lowercase hex"
         );
     }

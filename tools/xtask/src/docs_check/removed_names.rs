@@ -1,5 +1,5 @@
-//! 删除或改名的公开 API 散在教程、合同、README 与告警说明里，手工清零总会漏；按名单扫描现行 Markdown
-//! 与告警规则，历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文。
+//! 删除或改名的公开 API 散在教程、合同、README、告警说明与 rustdoc 里，手工清零总会漏；按名单扫描现行
+//! Markdown、告警规则与生产 `.rs` 的 `///`、`//!` 行，历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文。
 
 use super::patch_retirement::HISTORY;
 use super::{read, Tracked};
@@ -21,7 +21,20 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("retry_class", "CallFailure::class()"),
     ("recorded_class", "CallFailure::class()"),
     ("should_retry", "the error type's CallFailure::class()"),
-    ("is_retryable", "FailureClass::can_retry"),
+    ("CallFailure::is_retryable", "FailureClass::can_retry"),
+    ("Reject::is_retryable", "FailureClass::can_retry"),
+    (
+        "NormalTask::is_retryable",
+        "the error type's CallFailure::class()",
+    ),
+    (
+        "ResidentCallError::is_retryable",
+        "CallFailure::class().can_retry(false)",
+    ),
+    (
+        "ResidentError::is_retryable",
+        "CallFailure::class().can_retry(false)",
+    ),
     ("emit_durable_in", "ctx.emit_durable(event).within(&txn)"),
     ("emit_durable_with_key", "ctx.emit_durable(event).key(..)"),
     ("durable_delivery_key", "TaskCtx::delivery_key()"),
@@ -42,19 +55,52 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("HandlesRegistered", "HandlesAttribute"),
     ("DbResultExt", "`?` on sea_orm::DbErr"),
     ("ResourceFuture", "async fn"),
+    ("ConfigRepository::section", "ConfigRepository::config"),
+    (".section::<", ".config::<"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let alerts = tracked
         .files()
         .filter(|path| path.starts_with(ALERT_RULES) && path.ends_with(".yaml"));
-    let documents = tracked
+    let mut documents = tracked
         .markdown()
         .filter(|document| !HISTORY.iter().any(|history| document.starts_with(history)))
         .chain(alerts)
         .map(|document| Ok((document.to_owned(), read(root, document)?)))
         .collect::<Result<Vec<_>>>()?;
+    for path in tracked.files().filter(|path| is_production_rust(path)) {
+        documents.push((path.to_owned(), doc_lines(&read(root, path)?)));
+    }
     Ok(check(REMOVED, &documents))
+}
+
+/// xtask 的 rustdoc 要描述名单本身，测试要构造旧写法，都不是面向应用的 API 文档。
+pub(super) fn is_production_rust(path: &str) -> bool {
+    const SKIPPED: &[&str] = &["third_party/", "tools/xtask/", "fuzz/"];
+    let name = path.rsplit('/').next().unwrap_or(path);
+    path.ends_with(".rs")
+        && !SKIPPED.iter().any(|prefix| path.starts_with(prefix))
+        && !path.starts_with("tests/")
+        && !path.contains("/tests/")
+        && name != "tests.rs"
+        && !name.ends_with("_tests.rs")
+}
+
+/// 只留 `///` 与 `//!` 行，其余行置空，报告里的行号仍是源文件行号。
+pub(super) fn doc_lines(source: &str) -> String {
+    source
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("///") || trimmed.starts_with("//!") {
+                line
+            } else {
+                ""
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub(super) fn check(removed: &[(&str, &str)], documents: &[(String, String)]) -> Vec<String> {

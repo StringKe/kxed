@@ -76,19 +76,19 @@ pub(super) fn configure_routes(router: &mut Router) {
 
 pub(super) fn verify_config(repository: &ConfigRepository) -> Result<(), String> {
     let security = repository
-        .section::<SecurityConfig>()
+        .config::<SecurityConfig>()
         .map_err(|error| error.to_string())?;
     let cached = repository
-        .section::<SecurityConfig>()
+        .config::<SecurityConfig>()
         .map_err(|error| error.to_string())?;
     if !Arc::ptr_eq(&security, &cached) {
         return Err("typed config section was rebuilt instead of cached".into());
     }
     let auth = repository
-        .section::<AuthConfig>()
+        .config::<AuthConfig>()
         .map_err(|error| error.to_string())?;
     let session = repository
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .map_err(|error| error.to_string())?;
     if auth.default_policy != AuthPolicy::Required || session.max_record_bytes != 16_384 {
         return Err("framework plugin config differed from the release contract".into());
@@ -97,7 +97,7 @@ pub(super) fn verify_config(repository: &ConfigRepository) -> Result<(), String>
         .with_override("security.rate_limit.window_seconds", 60)
         .and_then(ConfigLoader::load)
         .map_err(|error| error.to_string())?;
-    if invalid.section::<SecurityConfig>().is_ok() {
+    if invalid.config::<SecurityConfig>().is_ok() {
         return Err("typed config accepted an unknown nested field".into());
     }
     Ok(())

@@ -29,7 +29,7 @@ fn load_config(overrides: &[(&str, serde_json::Value)]) -> Result<Arc<SearchConf
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone())?;
     }
-    loader.load()?.section::<SearchConfig>()
+    loader.load()?.config::<SearchConfig>()
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn invalid_sync_config_fails_closed() {
     let config = ConfigLoader::testing()
         .load()
         .unwrap()
-        .section::<SearchConfig>()
+        .config::<SearchConfig>()
         .unwrap();
     assert!(!config.sync.enabled);
     assert_eq!(

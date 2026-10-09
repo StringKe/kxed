@@ -44,7 +44,7 @@ fn section(overrides: &[(&str, Value)]) -> Result<(), String> {
     loader
         .load()
         .unwrap()
-        .section::<AuthorizationConfig>()
+        .config::<AuthorizationConfig>()
         .map(drop)
         .map_err(|error| error.to_string())
 }

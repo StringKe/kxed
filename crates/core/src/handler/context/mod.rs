@@ -80,7 +80,7 @@ impl AppCtx {
         let repository = self
             .state::<ConfigRepository>()
             .ok_or(ConfigError::Unavailable)?;
-        repository.section::<T>()
+        repository.config::<T>()
     }
 
     pub fn request_context(&self) -> Option<&RequestContext> {

@@ -91,7 +91,7 @@ fn configured_locales_follow_source_precedence_and_environment_text() {
         for (path, value) in overrides {
             loader = loader.with_override(path, value.clone()).unwrap();
         }
-        let section = loader.load().unwrap().section::<LivecellSection>().unwrap();
+        let section = loader.load().unwrap().config::<LivecellSection>().unwrap();
         section.i18n().locales().unwrap()
     };
     let (default, supported) = load(&[], &[]);

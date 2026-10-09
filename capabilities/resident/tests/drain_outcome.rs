@@ -34,7 +34,7 @@ impl Resident for Panicking {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         panic!("deactivate lost its storage connection")
     }
 }
@@ -59,7 +59,7 @@ impl Resident for Slow {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         std::future::pending::<()>().await;
     }
 }

@@ -75,9 +75,9 @@ fn admission() -> TaskAdmission {
     }
 }
 
-/// 接纳的 INSERT 在磁盘错误（ENOSPC、EIO）下失败时，调用方只拿到错误值，驱动原文只能从日志里找到。
+/// 接纳的 INSERT 在磁盘错误（ENOSPC、EIO）下失败时，调用方只拿到错误值，原因只能从日志里的 kind 与 code 得知；驱动原文不进日志。
 #[tokio::test]
-async fn a_failed_admission_write_logs_the_driver_error() {
+async fn a_failed_admission_write_logs_the_error_cause() {
     let logs = Logs::default();
     tracing::subscriber::set_global_default(logs.clone()).unwrap();
     let directory = tempfile::tempdir().unwrap();
@@ -113,8 +113,10 @@ async fn a_failed_admission_write_logs_the_driver_error() {
         "Task storage backend call failed; the write was not confirmed"
     );
     assert_eq!(fields["suppressed"], "0");
+    assert_eq!(fields["kind"], "database");
+    assert_eq!(fields["code"], "1811", "{fields:?}");
     assert!(
-        fields["error"].contains("database or disk is full"),
+        fields.values().all(|value| !value.contains("disk is full")),
         "{fields:?}"
     );
 }

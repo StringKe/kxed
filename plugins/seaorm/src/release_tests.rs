@@ -12,7 +12,7 @@ fn config(overrides: &[(&str, &str)]) -> Result<Arc<DatabaseConfig>, kxed_core::
     for (key, value) in overrides {
         loader = loader.with_override(key, *value).unwrap();
     }
-    loader.load().unwrap().section::<DatabaseConfig>()
+    loader.load().unwrap().config::<DatabaseConfig>()
 }
 
 fn writable(url: &str, value: bool) -> Result<Arc<DatabaseConfig>, kxed_core::ConfigError> {
@@ -23,7 +23,7 @@ fn writable(url: &str, value: bool) -> Result<Arc<DatabaseConfig>, kxed_core::Co
         .unwrap()
         .load()
         .unwrap()
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
 }
 
 /// 归还 ping 要读完被取消语句的剩余结果，默认期限不能短于业务借连接愿意等待的 acquire 期限。
@@ -103,7 +103,7 @@ fn require_writable_takes_the_environment_over_the_config_file() {
             .read_dotenv(dotenv)
             .load()
             .unwrap()
-            .section::<DatabaseConfig>()
+            .config::<DatabaseConfig>()
             .unwrap()
             .require_writable
     };

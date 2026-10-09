@@ -4,10 +4,7 @@
 use super::ResourcePage;
 use crate::schema::{ClosureCtx, ElementKind, SchemaComponent};
 use crate::widget::{render_widget, Widget};
-use crate::{
-    ComponentEvent, ComponentFuture, EventContext, Html, HtmlDiv, LiveComponent, LiveError,
-    RenderContext, Style, ToHtml,
-};
+use crate::{Html, HtmlDiv, LiveComponent, RenderContext, Style, ToHtml};
 use serde_json::Value;
 
 struct Slot {
@@ -200,19 +197,6 @@ impl LiveComponent for Dashboard {
 
     fn subheading(&self) -> Option<String> {
         self.page.current_subheading().map(str::to_string)
-    }
-
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            Err(LiveError::not_found(format!(
-                "unknown event {}",
-                event.target
-            )))
-        })
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

@@ -6,7 +6,7 @@ use kxed::plugins::session::CSRF_HEADER;
 #[test]
 fn default_cors_allow_headers_include_the_session_csrf_header() {
     let repository = ConfigLoader::testing().load().unwrap();
-    let security = repository.section::<SecurityConfig>().unwrap();
+    let security = repository.config::<SecurityConfig>().unwrap();
     assert!(
         security
             .cors

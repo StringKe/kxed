@@ -65,7 +65,7 @@ impl Resident for SlowDeactivate {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         tokio::time::sleep(Duration::from_secs(2)).await
     }
 }

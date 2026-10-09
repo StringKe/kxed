@@ -41,7 +41,7 @@ fn section(keys: Value) -> Result<(), kxed_core::ConfigError> {
     two_issuers(keys)
         .load()
         .unwrap()
-        .section::<AuthConfig>()
+        .config::<AuthConfig>()
         .map(|_| ())
 }
 

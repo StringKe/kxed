@@ -33,14 +33,14 @@ fn an_empty_list_written_by_the_operator_replaces_a_non_empty_default() {
         .read_files(true)
         .load()
         .unwrap();
-    assert!(repository.section::<Listing>().unwrap().paths.is_empty());
+    assert!(repository.config::<Listing>().unwrap().paths.is_empty());
 
     let overridden = ConfigLoader::testing()
         .with_override("listing.paths", Vec::<String>::new())
         .unwrap()
         .load()
         .unwrap();
-    assert!(overridden.section::<Listing>().unwrap().paths.is_empty());
+    assert!(overridden.config::<Listing>().unwrap().paths.is_empty());
 }
 
 /// 规则表按条目数线性加载；逐标量重建 cache 的实现在这个规模下要数分钟。
@@ -54,7 +54,7 @@ fn a_rule_table_of_sixty_five_thousand_entries_loads_in_one_pass() {
         .unwrap()
         .load()
         .unwrap();
-    let listing = repository.section::<Listing>().unwrap();
+    let listing = repository.config::<Listing>().unwrap();
     assert_eq!(listing.rules.len(), 65_536);
     let last = listing.rules.last().unwrap();
     assert_eq!((last.name.as_str(), last.weight), ("rule-65535", 65_535));

@@ -86,7 +86,7 @@ fn sources_follow_the_documented_precedence() {
         .unwrap()
         .load()
         .unwrap();
-    let server = repository.section::<ServerConfig>().unwrap();
+    let server = repository.config::<ServerConfig>().unwrap();
     assert_eq!(server.port, 6000);
     assert_eq!(server.label, "environment-file");
     assert_eq!(repository.environment(), "production");
@@ -95,8 +95,8 @@ fn sources_follow_the_documented_precedence() {
 #[test]
 fn typed_sections_are_validated_and_cached() {
     let repository = ConfigLoader::testing().load().unwrap();
-    let first = repository.section::<ServerConfig>().unwrap();
-    let second = repository.section::<ServerConfig>().unwrap();
+    let first = repository.config::<ServerConfig>().unwrap();
+    let second = repository.config::<ServerConfig>().unwrap();
     assert!(Arc::ptr_eq(&first, &second));
     assert_eq!(first.port, 1000);
 
@@ -106,7 +106,7 @@ fn typed_sections_are_validated_and_cached() {
         .load()
         .unwrap();
     assert!(invalid
-        .section::<ServerConfig>()
+        .config::<ServerConfig>()
         .unwrap_err()
         .to_string()
         .contains("port must be nonzero"));
@@ -119,10 +119,10 @@ fn namespace_has_exactly_one_typed_schema_owner() {
         .unwrap()
         .load()
         .unwrap();
-    let malformed = repository.section::<ServerConfig>().unwrap_err();
+    let malformed = repository.config::<ServerConfig>().unwrap_err();
     assert!(malformed.to_string().contains("porrt"));
 
-    let error = repository.section::<AlternateServerConfig>().unwrap_err();
+    let error = repository.config::<AlternateServerConfig>().unwrap_err();
     assert!(matches!(error, ConfigError::NamespaceOwner { .. }));
     assert!(error.to_string().contains("server"));
     assert!(error.to_string().contains("ServerConfig"));
@@ -143,7 +143,7 @@ fn typed_section_rejects_unknown_file_field() {
         .read_files(true)
         .load()
         .unwrap();
-    let error = repository.section::<ServerConfig>().unwrap_err();
+    let error = repository.config::<ServerConfig>().unwrap_err();
     assert!(error.to_string().contains("porrt"), "{error}");
 }
 
@@ -203,7 +203,7 @@ fn inactive_environment_directories_never_enter_the_repository() {
         .unwrap()
         .load()
         .unwrap();
-    assert_eq!(repository.section::<ServerConfig>().unwrap().port, 4000);
+    assert_eq!(repository.config::<ServerConfig>().unwrap().port, 4000);
     assert!(!repository.contains("environments.staging.server").unwrap());
 }
 
@@ -216,7 +216,7 @@ fn process_environment_can_select_the_config_directory() {
             .read_dotenv(false)
             .load()
             .unwrap();
-        assert_eq!(repository.section::<ServerConfig>().unwrap().port, 4700);
+        assert_eq!(repository.config::<ServerConfig>().unwrap().port, 4700);
         return;
     }
     let root = tempfile::tempdir().unwrap();
@@ -249,7 +249,7 @@ fn secret_values_are_redacted_by_formatters() {
         .load()
         .unwrap();
     let error = repository
-        .section::<NumericSecret>()
+        .config::<NumericSecret>()
         .unwrap_err()
         .to_string();
     assert!(!error.contains("private-token"));
@@ -266,7 +266,7 @@ fn process_environment_and_explicit_overrides_are_highest_precedence() {
             .environment("production")
             .unwrap();
         let process = loader.load().unwrap();
-        assert_eq!(process.section::<ServerConfig>().unwrap().port, 5500);
+        assert_eq!(process.config::<ServerConfig>().unwrap().port, 5500);
 
         let explicit = ConfigLoader::new()
             .root(std::env::var_os(CHILD_ROOT).unwrap())
@@ -277,7 +277,7 @@ fn process_environment_and_explicit_overrides_are_highest_precedence() {
             .unwrap()
             .load()
             .unwrap();
-        assert_eq!(explicit.section::<ServerConfig>().unwrap().port, 6000);
+        assert_eq!(explicit.config::<ServerConfig>().unwrap().port, 6000);
         return;
     }
     let root = tempfile::tempdir().unwrap();
@@ -305,7 +305,7 @@ fn typed_section_rejects_unknown_process_environment_field() {
             .read_dotenv(false)
             .load()
             .unwrap();
-        let error = repository.section::<ServerConfig>().unwrap_err();
+        let error = repository.config::<ServerConfig>().unwrap_err();
         assert!(error.to_string().contains("porrt"), "{error}");
         return;
     }

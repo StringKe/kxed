@@ -30,7 +30,7 @@ async fn main() -> kxed::Result<()> {
         // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用按工作目录或 KXED_CONFIG_DIR 读取。
         .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
         // `database` 归未注册的 SeaOrmPlugin，预检本不读它；在这里读一次，缺 `database.url` 时预检就以 78 退出。
-        .provide_with(|config| Ok(config.section::<DatabaseConfig>()?))
+        .provide_with(|config| Ok(config.config::<DatabaseConfig>()?))
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugins_with(move |config| connect(config, runtime))
@@ -43,8 +43,8 @@ async fn connect(
     config: ConfigRepository,
     runtime: LivecellRuntime,
 ) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
-    let database = db::open(&*config.section::<DatabaseConfig>()?).await?;
-    let tenant = config.section::<FlyTenantConfig>()?;
+    let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
+    let tenant = config.config::<FlyTenantConfig>()?;
 
     let service = Arc::new(SeaOrmAccountService::new(
         database.clone(),
@@ -53,7 +53,7 @@ async fn connect(
     )?);
     seed::seed(&service, tenant.seed_password.expose_secret()).await?;
     drop(tenant);
-    let actor_id = config.section::<AuditConfig>()?.actor_id_kind();
+    let actor_id = config.config::<AuditConfig>()?.actor_id_kind();
     SqlAuthStore::migrate(&database, actor_id).await?;
     let auth_store = SqlAuthStore::new(database.clone(), "fly-tenant").await?;
     SqlSessionStore::migrate(&database).await?;

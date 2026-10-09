@@ -182,7 +182,7 @@ async fn run<R: Resident>(args: ActorArgs) {
     while let Ok(envelope) = receiver.try_recv() {
         settle_unstarted::<R>(downcast::<R>(envelope), reason, &metrics);
     }
-    deactivate::run_deactivate(&mut resident, reason, deactivate_timeout, &metrics).await;
+    deactivate::run_deactivate(&mut resident, reason, &ctx, deactivate_timeout, &metrics).await;
 }
 
 /// 让出、关停与归属失效（含冻结恢复后才发现的租约到期）都先于 `activate` 参与等待：

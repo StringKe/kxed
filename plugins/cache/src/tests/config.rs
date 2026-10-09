@@ -6,7 +6,7 @@ fn section_error(path: &str, value: impl serde::Serialize) -> String {
         .unwrap()
         .load()
         .unwrap()
-        .section::<CacheConfig>()
+        .config::<CacheConfig>()
         .err()
         .unwrap_or_else(|| panic!("{path} must fail closed"))
         .to_string()
@@ -59,7 +59,7 @@ fn defaults_keep_a_bounded_redis_layout() {
     let config = ConfigLoader::testing()
         .load()
         .unwrap()
-        .section::<CacheConfig>()
+        .config::<CacheConfig>()
         .unwrap();
     assert_eq!(config.redis.prefix, "default");
     assert_eq!(config.redis.max_value_bytes, 1_048_576);
@@ -118,7 +118,7 @@ fn environment_values_override_the_file_and_defaults() {
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
-    let file = loader().load().unwrap().section::<CacheConfig>().unwrap();
+    let file = loader().load().unwrap().config::<CacheConfig>().unwrap();
     assert_eq!(file.redis.prefix, "from-file");
     assert_eq!(
         file.redis.generation_refresh,
@@ -128,7 +128,7 @@ fn environment_values_override_the_file_and_defaults() {
         .read_dotenv(true)
         .load()
         .unwrap()
-        .section::<CacheConfig>()
+        .config::<CacheConfig>()
         .unwrap();
     assert_eq!(env.redis.prefix, "from-env");
     assert_eq!(env.redis.max_value_bytes, 2048);

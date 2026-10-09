@@ -20,7 +20,7 @@ fn section(
     loader
         .load()
         .expect("config load")
-        .section::<LivecellSection>()
+        .config::<LivecellSection>()
 }
 
 #[test]

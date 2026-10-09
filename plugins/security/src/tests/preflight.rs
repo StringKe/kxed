@@ -156,13 +156,13 @@ fn malformed_allow_headers_are_rejected() {
         (json!(too_many), "at most 64"),
     ] {
         let error = repository(&[("security.cors.allow_headers", headers)])
-            .section::<SecurityConfig>()
+            .config::<SecurityConfig>()
             .err()
             .expect("invalid allow_headers must fail");
         assert!(error.to_string().contains(expected), "{error}");
     }
     let empty = repository(&[("security.cors.allow_headers", json!([]))])
-        .section::<SecurityConfig>()
+        .config::<SecurityConfig>()
         .unwrap();
     assert!(empty.cors.allow_headers.is_empty());
 }

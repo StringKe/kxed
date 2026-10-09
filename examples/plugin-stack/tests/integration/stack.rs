@@ -93,30 +93,26 @@ async fn stack_behavior() {
 fn external_config_fails_closed_without_secrets() {
     let repository = support::repository("external");
     let app = repository
-        .section::<kxed_example_plugin_stack::AppConfig>()
+        .config::<kxed_example_plugin_stack::AppConfig>()
         .unwrap();
     assert!(!app.demo_token_issuer);
-    assert!(repository
-        .section::<kxed_plugin_auth::AuthConfig>()
-        .is_err());
-    assert!(repository.section::<DatabaseConfig>().is_err());
-    assert!(!repository.section::<RedisConfig>().unwrap().is_configured());
-    assert!(repository.section::<SessionConfig>().is_err());
+    assert!(repository.config::<kxed_plugin_auth::AuthConfig>().is_err());
+    assert!(repository.config::<DatabaseConfig>().is_err());
+    assert!(!repository.config::<RedisConfig>().unwrap().is_configured());
+    assert!(repository.config::<SessionConfig>().is_err());
 }
 
 #[test]
 fn custom_environments_require_injected_secrets() {
     let repository = support::repository("staging");
-    assert!(repository
-        .section::<kxed_plugin_auth::AuthConfig>()
-        .is_err());
-    assert!(repository.section::<SessionConfig>().is_err());
+    assert!(repository.config::<kxed_plugin_auth::AuthConfig>().is_err());
+    assert!(repository.config::<SessionConfig>().is_err());
 
     let injected = support::injected_secrets("staging").load().unwrap();
-    let auth = injected.section::<kxed_plugin_auth::AuthConfig>().unwrap();
+    let auth = injected.config::<kxed_plugin_auth::AuthConfig>().unwrap();
     assert!(auth.jwt.secret.is_some());
     assert!(auth.jwt.keys.is_empty());
-    injected.section::<SessionConfig>().unwrap();
+    injected.config::<SessionConfig>().unwrap();
 
     let misspelled = ConfigLoader::new()
         .root(env!("CARGO_MANIFEST_DIR"))
@@ -145,7 +141,7 @@ fn misspelled_app_keys_fail_closed() {
         .load()
         .unwrap();
     assert!(repository
-        .section::<kxed_example_plugin_stack::AppConfig>()
+        .config::<kxed_example_plugin_stack::AppConfig>()
         .is_err());
 }
 

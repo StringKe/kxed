@@ -25,7 +25,7 @@ kxed_core::config_section!(AppOwned);
 struct Limit(u32);
 
 fn limit_state(config: &ConfigRepository) -> crate::Result<Limit> {
-    let limit = config.section::<AppOwned>()?.limit;
+    let limit = config.config::<AppOwned>()?.limit;
     if limit == 7 {
         return Err("limit 7 is reserved".into());
     }

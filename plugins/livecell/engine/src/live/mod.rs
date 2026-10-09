@@ -271,11 +271,19 @@ pub trait LiveComponent: Send + 'static {
         None
     }
 
+    /// 只渲染的页面不必实现；浏览器发来的事件按未知 target 拒绝。
     fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a>;
+        _context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(async move {
+            Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )))
+        })
+    }
 
     /// 授权先于 query 的调用，避免创建查询 future 时就触发未授权的 service 操作。
     /// 拒绝时返回 `LiveError::forbidden`。

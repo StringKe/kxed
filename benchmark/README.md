@@ -154,7 +154,9 @@ cargo xtask bench-compare old.json new.json --tolerance 0.2
 | `KXED_EVENT_BENCH_REPS` | `kxed-event-orchestrator` 每档轮数，1 至 100，默认 3，各档报中位数（偶数轮取较低的中间值） |
 | `KXED_EVENT_BENCH_PAYLOADS` | `kxed-event-orchestrator` 只跑列出载荷的健康轮次（逗号分隔，可取 64、1024、16384），跳过计算与故障阶段，最后仍跑 drain，供配对对照使用 |
 
-`kxed-dispatch-orchestrator --local-breakdown` 只起 1 个 1 线程 App，对 8,192 次轻量调用交替运行 5 轮四种方式：Tokio 直接执行、Tokio 加参数与应答各一次 postcard 往返、完整 `#[dispatch]`、参数与应答都是 `u64` 的 `#[dispatch]`。它逐轮输出 `DISPATCH_SAMPLE`，最后输出 `DISPATCH_BREAKDOWN`：各方式的吞吐与每次调用 App CPU 中位数，以及按差值拆出的 postcard 往返、其余 dispatch 路径与结构体参数的份额。
+`kxed-dispatch-orchestrator --local-breakdown` 只起 1 个 1 线程 App，对 8,192 次轻量调用交替运行 5 轮四种方式：Tokio 直接执行、Tokio 加参数与应答各一次业务载荷编解码往返（与 `#[dispatch]` 同一编码函数，当前为 CBOR）、完整 `#[dispatch]`、参数与应答都是 `u64` 的 `#[dispatch]`。它逐轮输出 `DISPATCH_SAMPLE`，最后输出 `DISPATCH_BREAKDOWN`：各方式的吞吐与每次调用 App CPU 中位数，以及按差值拆出的编解码往返（`payload_codec`）、其余 dispatch 路径（`dispatch_without_codec`）与结构体参数（`struct_arguments`）的份额。
+
+`kxed-surfaces` 的单元测试对每个不依赖外部服务的面、每个模式各起一次服务端并调用 3 次，驱动自带的结果校验随 gate 的 `test` 步运行；依赖外部服务的 S12、S12b、S18、S23 只在 bench 环境运行。
 
 Resident 编排失败会保留并打印临时目录。`node-<index>-<generation>.log` 保存进程 stderr，`store/` 保存带 fence 的实体状态。Fabric 编排失败时，错误信息附带退出进程 stderr 的最后几行。`kxed-gates` 与各节点进程把框架 warn 以上日志写到 stderr，`RUST_LOG` 可覆盖级别；F1d 至 F3 出现存储错误时，错误类别只在这些日志里。网络分区由 Resident 编排的 R10（对称切分）、R11（owner 与一个进程互不可达、第三个进程两边都通）与 `kxed-task-orchestrator --partition` 在 docker 或 ssh 放置下注入，本机放置输出 `R10 partition=SKIP`、`R11 partition=SKIP` 与 `TASK_PARTITION=SKIP`。
 

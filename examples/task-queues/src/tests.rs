@@ -105,7 +105,7 @@ fn the_admin_token_is_read_from_kxed_variables() {
     let _ = std::fs::remove_dir_all(&root);
     let config = repository
         .unwrap()
-        .section::<super::config::TaskQueuesConfig>()
+        .config::<super::config::TaskQueuesConfig>()
         .unwrap();
     assert_eq!(config.admin_token.expose_secret(), TOKEN);
 }

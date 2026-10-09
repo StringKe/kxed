@@ -112,7 +112,8 @@ services:
       KXED_ENV: production
       KXED__SESSION__COOKIE__SECURE: "false"
       KXED__SERVER__PUBLIC__ENABLED: "false"
-      KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
+      # 公开连接关闭后 8080 只剩无认证的运维 endpoint，只绑 loopback，运维面只经 9090 进入。
+      KXED__SERVER__HTTP__BIND: 127.0.0.1:8080
       KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"

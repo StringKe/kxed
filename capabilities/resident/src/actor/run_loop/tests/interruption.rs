@@ -48,7 +48,7 @@ impl Resident for StuckActivate {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         self.0.deactivated.store(true, Ordering::Release);
     }
 }

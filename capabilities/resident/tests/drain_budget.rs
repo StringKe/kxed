@@ -35,7 +35,7 @@ impl Resident for Blocking {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         std::thread::sleep(Duration::from_millis(600))
     }
 }

@@ -23,6 +23,7 @@ mod durable_actor;
 #[cfg(feature = "storage-sqlite")]
 mod durable_audit;
 mod execution_boundary;
+mod failure_classes;
 mod graph_batch;
 mod graph_capacity;
 mod graph_identity;
@@ -45,7 +46,6 @@ mod remote_indeterminate;
 mod remote_limits;
 mod remote_shutdown;
 mod results_full;
-mod retry_classes;
 mod runtime_behavior;
 mod settings_time;
 mod startup_boundary;

@@ -32,7 +32,7 @@ fn environment_strings_keep_their_text_while_typed_fields_still_parse() {
          KXED__IDENTITY__PORT=0080\n\
          KXED__IDENTITY__ENABLED=true\n",
     );
-    let identity = repository.section::<Identity>().unwrap();
+    let identity = repository.config::<Identity>().unwrap();
     assert_eq!(identity.node, "00000000000000000000000000000010");
     assert_eq!(identity.version, "1.10");
     assert_eq!(identity.port, 80);
@@ -44,7 +44,7 @@ fn a_fractional_environment_value_is_not_rounded_into_an_integer() {
     let repository = load_dotenv(
         "KXED__IDENTITY__NODE=a\nKXED__IDENTITY__VERSION=b\nKXED__IDENTITY__PORT=1.5\nKXED__IDENTITY__ENABLED=false\n",
     );
-    let error = repository.section::<Identity>().unwrap_err();
+    let error = repository.config::<Identity>().unwrap_err();
     assert!(
         matches!(&error, ConfigError::Section { namespace, .. } if *namespace == "identity"),
         "{error:?}"

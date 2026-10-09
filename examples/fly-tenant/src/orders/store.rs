@@ -15,6 +15,7 @@ use kxed::plugins::seaorm::sea_orm::{
     ColumnTrait, Condition, DbErr, EntityTrait, ExprTrait, PaginatorTrait, QueryFilter, QueryOrder,
     QuerySelect, SqlErr,
 };
+use kxed::plugins::seaorm::ErrorCause;
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -213,7 +214,12 @@ impl Store {
             }
             Some(_) => Err(ResourceError::conflict("Order reference is already used")),
             None => {
-                kxed::tracing::warn!(%error, "order reference conflicted but no row matched");
+                let cause = ErrorCause::of(&error);
+                kxed::tracing::warn!(
+                    kind = cause.kind,
+                    code = cause.code.as_deref(),
+                    "order reference conflicted but no row matched"
+                );
                 Err(ResourceError::conflict(
                     "Order reference changed concurrently; retry",
                 ))

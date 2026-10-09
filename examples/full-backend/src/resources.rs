@@ -89,12 +89,12 @@ mod tests {
     #[test]
     fn local_configuration_is_self_contained_and_cookie_safe() {
         let repository = repository("local").load().unwrap();
-        assert!(!repository.section::<RedisConfig>().unwrap().is_configured());
+        assert!(!repository.config::<RedisConfig>().unwrap().is_configured());
         assert_eq!(
             repository.get::<String>("database.url").unwrap(),
             "sqlite::memory:"
         );
-        let session = repository.section::<SessionConfig>().unwrap();
+        let session = repository.config::<SessionConfig>().unwrap();
         assert!(!session.cookie.secure);
         assert!(matches!(
             session.cookie.protection,
@@ -105,20 +105,20 @@ mod tests {
     #[test]
     fn external_configuration_fails_closed_without_secrets() {
         let external = repository("external").load().unwrap();
-        assert!(external.section::<DatabaseConfig>().is_err());
-        assert!(external.section::<SessionConfig>().is_err());
+        assert!(external.config::<DatabaseConfig>().is_err());
+        assert!(external.config::<SessionConfig>().is_err());
     }
 
     #[test]
     fn production_configuration_requires_an_injected_cookie_key() {
         let production = repository("production").load().unwrap();
-        assert!(production.section::<SessionConfig>().is_err());
+        assert!(production.config::<SessionConfig>().is_err());
         let injected = repository("production")
             .with_override("session.cookie.protection.key_base64", "c2Vzc2lvbi1rZXktaW5qZWN0ZWQtYnktdGhlLWRlcGxveW1lbnQtc2VjcmV0LW1hbmFnZXItNjQtYnl0ZXMhIQ==")
             .unwrap()
             .load()
             .unwrap();
-        let session = injected.section::<SessionConfig>().unwrap();
+        let session = injected.config::<SessionConfig>().unwrap();
         assert!(session.cookie.secure);
         assert_eq!(session.cookie.name, "kxed_full_backend");
     }

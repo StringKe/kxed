@@ -11,7 +11,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn verify_redis() -> Result<(), Box<dyn std::error::Error>> {
     let repository = ConfigLoader::testing().load()?;
-    assert!(!repository.section::<RedisConfig>()?.is_configured());
+    assert!(!repository.config::<RedisConfig>()?.is_configured());
 
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository)?;
@@ -25,7 +25,7 @@ async fn verify_redis() -> Result<(), Box<dyn std::error::Error>> {
 
 async fn verify_database() -> Result<(), Box<dyn std::error::Error>> {
     let repository = ConfigLoader::testing().load()?;
-    assert_section(repository.section::<DatabaseConfig>(), "database");
+    assert_section(repository.config::<DatabaseConfig>(), "database");
 
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository)?;

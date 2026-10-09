@@ -53,7 +53,7 @@ pub(super) struct ConnEntry {
 
 pub(super) type ConnList = Arc<[ConnEntry]>;
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Put {
     pub(crate) uid: Uid,
     pub(crate) node: u128,
@@ -61,7 +61,7 @@ pub(crate) struct Put {
     pub(crate) seq: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Evict {
     pub(crate) uid: Uid,
     pub(crate) node: u128,
@@ -69,7 +69,7 @@ pub(crate) struct Evict {
     pub(crate) seq: u64,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum SyncFrame {
     Begin {
         node: u128,

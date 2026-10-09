@@ -46,7 +46,7 @@ fn config_maps_pool_limits_and_pings_only_idle_connections_on_acquire() {
         .with_override("database.statement_timeout", "3456ms")
         .unwrap();
     let repository = loader.load().unwrap();
-    let config = repository.section::<DatabaseConfig>().unwrap();
+    let config = repository.config::<DatabaseConfig>().unwrap();
     let options = config.connect_options();
     assert_eq!(options.get_max_connections(), Some(37));
     assert_eq!(options.get_min_connections(), Some(4));
@@ -89,7 +89,7 @@ fn invalid_pool_bounds_are_rejected() {
         .load()
         .unwrap();
     let error = repository
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .err()
         .expect("invalid pool bounds must fail");
     assert!(error.to_string().contains("min_connections"));
@@ -109,7 +109,7 @@ fn empty_whitespace_and_oversized_urls_are_rejected_without_echoing_secrets() {
             .load()
             .unwrap();
         let message = repository
-            .section::<DatabaseConfig>()
+            .config::<DatabaseConfig>()
             .err()
             .expect("invalid URL bound must fail")
             .to_string();
@@ -268,7 +268,7 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secr
         .unwrap();
     assert_eq!(
         repository
-            .section::<DatabaseConfig>()
+            .config::<DatabaseConfig>()
             .unwrap()
             .health_failure_threshold,
         3
@@ -283,7 +283,7 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secr
         .unwrap();
     assert_eq!(
         overridden
-            .section::<DatabaseConfig>()
+            .config::<DatabaseConfig>()
             .unwrap()
             .health_failure_threshold,
         5
@@ -297,7 +297,7 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_secr
         .load()
         .unwrap();
     let message = rejected
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .err()
         .expect("out of range threshold must fail")
         .to_string();

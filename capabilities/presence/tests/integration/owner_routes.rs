@@ -36,7 +36,7 @@ impl Drop for ConfigRoot {
 
 fn owner_routes(repository: ConfigRepository) -> u64 {
     repository
-        .section::<PresenceConfig>()
+        .config::<PresenceConfig>()
         .unwrap()
         .max_owner_routes
 }

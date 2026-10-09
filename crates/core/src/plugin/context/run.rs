@@ -83,7 +83,7 @@ impl PluginRun {
         T: crate::ConfigSection,
     {
         self.config_repository()?
-            .section::<T>()
+            .config::<T>()
             .map_err(|error| PluginError::message(error.to_string()))
     }
 

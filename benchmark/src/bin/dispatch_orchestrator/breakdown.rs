@@ -1,5 +1,5 @@
 //! `--local-breakdown`：N=1、1 线程的本机轻量调用分四种方式交替测量，按每次调用的 App CPU 拆出
-//! postcard 往返与其余 dispatch 路径各自的份额，并用 `u64` 参数的 dispatch 对照结构体参数。
+//! 业务载荷编解码往返与其余 dispatch 路径各自的份额，并用 `u64` 参数的 dispatch 对照结构体参数。
 
 use super::measurement::{self, Sample};
 use super::process::Node;
@@ -65,7 +65,7 @@ async fn measure(nodes: &mut [Node], light: &[u64]) -> Result<(), String> {
             "per_second": {"tokio": rate[0], "codec": rate[1], "dispatch": rate[2], "native_add": rate[3]},
             "cpu_us_per_call": {"tokio": tokio, "codec": codec, "dispatch": dispatch, "native_add": native_add},
             "attributed_us_per_call": {
-                "postcard_round_trip": codec - tokio,
+                "payload_codec": codec - tokio,
                 "dispatch_without_codec": dispatch - codec,
                 "struct_arguments": dispatch - native_add,
             },

@@ -85,7 +85,7 @@ pub(super) fn commit_failure(error: DbErr) -> StoreError {
 }
 
 /// 日志只记错误类别与数据库错误码：`DbErr` 原文可能带连接串、SQL 片段与字段值。
-fn log_cause(error: &DbErr) -> (&'static str, Option<String>) {
+pub(super) fn log_cause(error: &DbErr) -> (&'static str, Option<String>) {
     let kind = match error {
         DbErr::ConnectionAcquire(_) => "pool",
         DbErr::Conn(_) => "connection",

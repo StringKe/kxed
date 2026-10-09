@@ -18,7 +18,7 @@ struct Ack;
 struct HolderError;
 
 /// 常驻实体：`idle = "0s"` 让已激活实例一直占住名额，只有显式 `stop` 才归还。
-/// 一次 `Touch` 编码为消息键 varint（至多 10 字节）加空消息体长度 1 字节，上限取 64 留出余量。
+/// 一次 `Touch` 编码为消息键 varint（至多 10 字节）、消息体长度 1 字节与 CBOR 单元值 1 字节，上限取 64 留出余量。
 struct Holder;
 
 #[kxed::resident(error = HolderError, max_call = 64, max_reply = 64, idle = "0s")]

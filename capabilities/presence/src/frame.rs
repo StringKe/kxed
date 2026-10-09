@@ -251,7 +251,10 @@ impl ClientFrame {
     }
 
     pub fn decode(bytes: &[u8]) -> Result<Self, postcard::Error> {
-        postcard::from_bytes(bytes)
+        match postcard::take_from_bytes(bytes)? {
+            (frame, []) => Ok(frame),
+            _ => Err(postcard::Error::DeserializeBadEncoding),
+        }
     }
 }
 

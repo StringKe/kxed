@@ -25,7 +25,7 @@ fn text_and_integers_keep_the_section_readable() {
         .unwrap()
         .load()
         .unwrap();
-    let section = repository.section::<ToggleConfig>().unwrap();
+    let section = repository.config::<ToggleConfig>().unwrap();
     assert!(section.enabled);
     assert_eq!(section.label, "10");
 }
@@ -47,13 +47,13 @@ impl ConfigSection for ListConfig {
 #[test]
 fn a_section_of_empty_collections_loads_when_unconfigured() {
     let repository = ConfigLoader::testing().load().unwrap();
-    assert!(repository.section::<ListConfig>().unwrap().items.is_empty());
+    assert!(repository.config::<ListConfig>().unwrap().items.is_empty());
     let repository = ConfigLoader::testing()
         .with_override("list.item", "typo")
         .unwrap()
         .load()
         .unwrap();
-    let error = repository.section::<ListConfig>().unwrap_err();
+    let error = repository.config::<ListConfig>().unwrap_err();
     assert!(error.to_string().contains("item"), "{error}");
 }
 
@@ -66,7 +66,7 @@ fn parsed_text_does_not_disable_unknown_field_rejection() {
         .unwrap()
         .load()
         .unwrap();
-    let error = repository.section::<ToggleConfig>().unwrap_err();
+    let error = repository.config::<ToggleConfig>().unwrap_err();
     assert!(error.to_string().contains("labell"), "{error}");
 }
 
@@ -77,10 +77,7 @@ fn unparseable_text_names_the_key_without_echoing_the_value() {
         .unwrap()
         .load()
         .unwrap();
-    let error = repository
-        .section::<ToggleConfig>()
-        .unwrap_err()
-        .to_string();
+    let error = repository.config::<ToggleConfig>().unwrap_err().to_string();
     assert!(error.contains("`toggle.enabled`"), "{error}");
     assert!(error.contains("a boolean"), "{error}");
     assert!(!error.contains("not-a-bool"), "{error}");
@@ -112,7 +109,7 @@ fn text_parses_into_nested_numbers_and_booleans() {
         .unwrap()
         .load()
         .unwrap();
-    let limits = repository.section::<LimitsConfig>().unwrap();
+    let limits = repository.config::<LimitsConfig>().unwrap();
     assert_eq!((limits.port, limits.ratio, limits.enabled), (80, 1.5, true));
     assert_eq!(limits.ports, [80, 443]);
 }
@@ -134,10 +131,7 @@ fn lossy_conversions_fail_closed() {
             .unwrap()
             .load()
             .unwrap();
-        let error = repository
-            .section::<LimitsConfig>()
-            .unwrap_err()
-            .to_string();
+        let error = repository.config::<LimitsConfig>().unwrap_err().to_string();
         assert!(
             error.contains("config section limits"),
             "{path}={value}: {error}"
@@ -190,7 +184,7 @@ fn namespaces_without_a_schema_owner_are_reported() {
         .load()
         .unwrap();
 
-    repository.section::<ToggleConfig>().unwrap();
+    repository.config::<ToggleConfig>().unwrap();
     let unclaimed = repository.unclaimed_namespaces();
 
     assert!(unclaimed.contains(&"servr".to_string()), "{unclaimed:?}");
@@ -235,7 +229,7 @@ fn a_dotted_namespace_claims_only_its_own_subtree() {
         .unwrap();
 
     assert_eq!(
-        repository.section::<MailConfig>().unwrap().host,
+        repository.config::<MailConfig>().unwrap().host,
         "smtp.internal"
     );
     assert_eq!(
@@ -274,14 +268,14 @@ fn framework_schema_reasons_survive_redaction_while_other_custom_messages_do_not
         .unwrap()
         .load()
         .unwrap();
-    assert_eq!(accepted.section::<GuardChoice>().unwrap().guard, "user");
+    assert_eq!(accepted.config::<GuardChoice>().unwrap().guard, "user");
 
     let reserved = ConfigLoader::testing()
         .with_override("choice.guard", "system")
         .unwrap()
         .load()
         .unwrap()
-        .section::<GuardChoice>()
+        .config::<GuardChoice>()
         .unwrap_err()
         .to_string();
     assert!(
@@ -295,7 +289,7 @@ fn framework_schema_reasons_survive_redaction_while_other_custom_messages_do_not
         .unwrap()
         .load()
         .unwrap()
-        .section::<EchoingSection>()
+        .config::<EchoingSection>()
         .unwrap_err()
         .to_string();
     assert!(!echoed.contains("hunter2"), "{echoed}");

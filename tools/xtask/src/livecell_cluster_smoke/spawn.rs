@@ -24,6 +24,7 @@ const DEFAULT_B: SmokePorts = SmokePorts {
     gossip: 18194,
 };
 pub const BROADCAST_TOKEN: &str = "cluster-smoke-broadcast-token";
+const UPLOAD_TOKEN_SECRET: &str = "livecell-cluster-smoke-upload-token-secret";
 
 static PORTS: OnceLock<[SmokePorts; 2]> = OnceLock::new();
 
@@ -117,6 +118,10 @@ fn launch_node(binary: &Path, log_path: &Path, envs: &[(&str, String)]) -> Resul
         .env_clear()
         .env("KXED__TASKS__STORAGE__URL", "sqlite::memory:")
         .env("KXED__LIVECELL_CLUSTER__BROADCAST_TOKEN", BROADCAST_TOKEN)
+        .env(
+            "KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET",
+            UPLOAD_TOKEN_SECRET,
+        )
         .envs(envs.iter().map(|(key, value)| (*key, value)))
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr));

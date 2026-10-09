@@ -9,7 +9,7 @@ fn section_error(path: &str, value: impl serde::Serialize) -> String {
         .unwrap()
         .load()
         .unwrap()
-        .section::<TemplatesConfig>()
+        .config::<TemplatesConfig>()
         .err()
         .unwrap_or_else(|| panic!("{path} must fail closed"))
         .to_string()
@@ -20,7 +20,7 @@ fn defaults_read_templates_from_the_working_directory_without_reloading() {
     let config = ConfigLoader::testing()
         .load()
         .unwrap()
-        .section::<TemplatesConfig>()
+        .config::<TemplatesConfig>()
         .unwrap();
     assert_eq!(config.dir, Path::new("templates"));
     assert!(!config.autoreload);
@@ -41,7 +41,7 @@ fn environment_values_override_the_file_and_defaults() {
     let file = loader()
         .load()
         .unwrap()
-        .section::<TemplatesConfig>()
+        .config::<TemplatesConfig>()
         .unwrap();
     assert_eq!(file.dir, Path::new("from-file"));
     assert!(file.autoreload);
@@ -49,7 +49,7 @@ fn environment_values_override_the_file_and_defaults() {
         .read_dotenv(true)
         .load()
         .unwrap()
-        .section::<TemplatesConfig>()
+        .config::<TemplatesConfig>()
         .unwrap();
     assert_eq!(env.dir, Path::new("from-env"));
     assert!(env.autoreload);

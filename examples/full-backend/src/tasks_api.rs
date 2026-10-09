@@ -80,11 +80,10 @@ pub(super) async fn submit_sleep(
             "ms must be in 0..={MAX_SLEEP_MS}"
         )));
     }
-    let mut submit = ctx.submit(SleepTask { millis: query.ms });
-    if let Some(key) = client_key(&headers)? {
-        submit = submit.key(key);
-    }
-    let handle = submit.await?;
+    let handle = ctx
+        .submit(SleepTask { millis: query.ms })
+        .maybe_key(client_key(&headers)?)
+        .await?;
     Ok(Json(TaskIdResponse {
         id: handle.id().to_string(),
     }))

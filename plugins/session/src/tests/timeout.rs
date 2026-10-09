@@ -203,7 +203,7 @@ async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_gu
 fn backend_timeout_defaults_and_rejects_out_of_range_values() {
     let defaults = ConfigLoader::testing().load().unwrap();
     assert_eq!(
-        defaults.section::<SessionConfig>().unwrap().backend_timeout,
+        defaults.config::<SessionConfig>().unwrap().backend_timeout,
         std::time::Duration::from_secs(5)
     );
     for value in ["0s", "300001ms"] {
@@ -212,7 +212,7 @@ fn backend_timeout_defaults_and_rejects_out_of_range_values() {
             .unwrap()
             .load()
             .unwrap()
-            .section::<SessionConfig>()
+            .config::<SessionConfig>()
             .err()
             .expect("an out of range backend timeout must fail closed")
             .to_string();

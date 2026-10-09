@@ -18,7 +18,7 @@ async fn pool_detects_black_holed_connections_within_the_command_timeout() {
         .unwrap()
         .load()
         .unwrap();
-    let pool = pool(&repository.section::<RedisConfig>().unwrap()).await;
+    let pool = pool(&repository.config::<RedisConfig>().unwrap()).await;
     for client in pool.clients() {
         let connection = client.connection_config();
         let timeout = std::time::Duration::from_millis(1_500);
@@ -40,7 +40,7 @@ fn bounded(url: &str, pool: u64, buffer: u64) -> Result<std::sync::Arc<RedisConf
         .unwrap()
         .load()
         .unwrap()
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
         .map_err(|error| error.to_string())
 }
 
@@ -92,7 +92,7 @@ fn zero_sized_pool_is_rejected() {
         .load()
         .unwrap();
     let error = repository
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
         .err()
         .expect("zero-sized pools must fail");
     assert!(error.to_string().contains("pool_size"));
@@ -120,7 +120,7 @@ fn malformed_or_oversized_urls_are_rejected_without_echoing_secrets() {
             .load()
             .unwrap();
         let message = repository
-            .section::<RedisConfig>()
+            .config::<RedisConfig>()
             .err()
             .expect("invalid URL must fail")
             .to_string();
@@ -138,7 +138,7 @@ fn tls_url_requires_a_compiled_tls_backend() {
         .load()
         .unwrap();
     let error = repository
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
         .err()
         .expect("TLS URL without a TLS backend must fail");
     assert!(error.to_string().contains("redis-rustls"), "{error}");
@@ -173,7 +173,7 @@ fn resource_amplifying_configuration_is_rejected() {
             .unwrap()
             .load()
             .unwrap();
-        assert!(repository.section::<RedisConfig>().is_err(), "{path}");
+        assert!(repository.config::<RedisConfig>().is_err(), "{path}");
     }
 
     let repository = ConfigLoader::testing()
@@ -186,7 +186,7 @@ fn resource_amplifying_configuration_is_rejected() {
         .load()
         .unwrap();
     let error = repository
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
         .err()
         .expect("aggregate command buffer must fail");
     assert!(error.to_string().contains("multiplied"), "{error}");
@@ -230,7 +230,7 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
         .unwrap();
     assert_eq!(
         repository
-            .section::<RedisConfig>()
+            .config::<RedisConfig>()
             .unwrap()
             .health_failure_threshold,
         3
@@ -245,7 +245,7 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
         .unwrap();
     assert_eq!(
         overridden
-            .section::<RedisConfig>()
+            .config::<RedisConfig>()
             .unwrap()
             .health_failure_threshold,
         7
@@ -259,7 +259,7 @@ fn health_failure_threshold_defaults_and_takes_the_override_without_echoing_the_
         .load()
         .unwrap();
     let message = rejected
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
         .err()
         .expect("out of range threshold must fail")
         .to_string();
@@ -277,7 +277,7 @@ async fn replica_read_preference_is_configurable_and_fails_closed_on_conflicts()
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<RedisConfig>().unwrap();
+    let config = repository.config::<RedisConfig>().unwrap();
     assert!(!config.replica.lazy_connections);
     let client = config.client_config().await.unwrap();
     assert!(config.build_pool(client).is_ok());
@@ -290,7 +290,7 @@ async fn replica_read_preference_is_configurable_and_fails_closed_on_conflicts()
         .load()
         .unwrap();
     let message = conflicting
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
         .err()
         .expect("ignoring reconnection errors without primary fallback must fail")
         .to_string();
@@ -307,7 +307,7 @@ async fn a_cancelled_probe_connect_aborts_the_router_task() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<RedisConfig>().unwrap();
+    let config = repository.config::<RedisConfig>().unwrap();
     let client = config.client_config().await.unwrap();
     let connect = crate::health::ProbeClient::connect(&config, client);
     let (mut socket, _) = tokio::select! {

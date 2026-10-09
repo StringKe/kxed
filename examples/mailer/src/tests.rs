@@ -100,7 +100,7 @@ async fn an_accepted_receipt_carries_a_stable_message_id() {
 }
 
 #[kxed::tokio::test]
-async fn smtp_failures_map_to_their_retry_class() {
+async fn smtp_failures_map_to_their_failure_class() {
     let rejecting = Replies {
         rcpt: "550 no such user\r\n",
         ..ACCEPT

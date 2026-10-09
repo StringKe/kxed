@@ -5,6 +5,7 @@ mod frame_retry;
 mod frames;
 mod identity;
 mod orphans;
+mod peer_wire;
 mod preemption;
 mod preemptor_departure;
 mod publication;

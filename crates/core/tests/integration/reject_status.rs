@@ -50,7 +50,7 @@ const CASES: [(Reject, StatusCode, &str, bool, &str); 6] = [
 ];
 
 #[test]
-fn every_reject_has_one_status_code_retry_class_and_message() {
+fn every_reject_has_one_status_code_failure_class_and_message() {
     for (reject, status, code, retryable, message) in CASES {
         assert_eq!(AppErr::from(reject).status(), status, "{reject:?}");
         assert_eq!(AppErr::from(reject).code(), Some(code), "{reject:?}");

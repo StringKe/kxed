@@ -173,7 +173,7 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<AuthConfig>().unwrap();
+    let config = repository.config::<AuthConfig>().unwrap();
     assert_eq!(config.stateful.max_sessions_per_subject, 2);
     assert_eq!(config.stateful.token_lifetime, Duration::from_secs(604_800));
     assert!(config.default_policy == crate::AuthPolicy::Required);
@@ -195,7 +195,7 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
             .unwrap()
             .load()
             .unwrap();
-        let Err(error) = repository.section::<AuthConfig>() else {
+        let Err(error) = repository.config::<AuthConfig>() else {
             panic!("{key} accepted");
         };
         let field = key.rsplit('.').next().unwrap();
@@ -208,7 +208,7 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<AuthConfig>().unwrap();
+    let config = repository.config::<AuthConfig>().unwrap();
     assert_eq!(
         config.stateful.operation_timeout,
         Duration::from_millis(1_500)
@@ -219,11 +219,7 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
         .unwrap()
         .load()
         .unwrap();
-    let error = repository
-        .section::<AuthConfig>()
-        .err()
-        .unwrap()
-        .to_string();
+    let error = repository.config::<AuthConfig>().err().unwrap().to_string();
     assert!(!error.contains(secret));
 }
 

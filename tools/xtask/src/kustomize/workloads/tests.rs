@@ -74,12 +74,7 @@ fn only_http_behind_an_ingress_trusts_forwarded_headers() {
         assert!(error.contains(exempt), "{entries:?}: {error}");
     }
     trust(&[(policy, "peer"), (local, "cache")], "app", false).unwrap();
-    trust(
-        &[(policy, "peer"), (local, "cache,session")],
-        "background",
-        true,
-    )
-    .unwrap();
+    trust(&[(policy, "peer"), (local, "cache")], "background", true).unwrap();
     for (entries, component, behind_proxy) in [
         (vec![(policy, "peer"), (local, "cache")], "public", true),
         (

@@ -83,7 +83,7 @@ const RULES: &[&str] = &[
     "Markdown links, anchors, repository paths and feature names resolve",
     "the README patch table covers the root manifest",
     "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
-    "no document outside the history files, nor an alert rule, mentions a removed API name",
+    "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
     "third_party/README.md lists exactly the crates that reference the patch marker",
     "every third_party copy carries a license text",
     "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",

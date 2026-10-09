@@ -25,7 +25,7 @@ fn load(
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone())?;
     }
-    loader.load()?.section::<MailboxConfig>()
+    loader.load()?.config::<MailboxConfig>()
 }
 
 /// namespace 取类型名去掉 `Config` 的 snake_case；写了 `default` 的字段可省略，字符串缺省值转成字段类型。

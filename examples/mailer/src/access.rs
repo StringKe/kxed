@@ -34,7 +34,7 @@ pub(crate) fn require_auth(mut loader: ConfigLoader) -> kxed::Result<ConfigLoade
 
 /// `token` 命令不启动 App，从同一组配置来源读出校验用的密钥来签发；缺密钥时 section 校验已经报错。
 pub(crate) fn jwt_secret(loader: ConfigLoader) -> kxed::Result<SecretString> {
-    let auth = require_auth(loader)?.load()?.section::<AuthConfig>()?;
+    let auth = require_auth(loader)?.load()?.config::<AuthConfig>()?;
     Ok(auth
         .jwt
         .secret

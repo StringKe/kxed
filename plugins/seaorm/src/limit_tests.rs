@@ -20,14 +20,14 @@ fn url_and_pool_limits_are_inclusive_and_fail_closed_one_beyond() {
         .unwrap()
         .load()
         .unwrap();
-    let config = accepted.section::<DatabaseConfig>().unwrap();
+    let config = accepted.config::<DatabaseConfig>().unwrap();
     assert_eq!(config.connect_options().get_max_connections(), Some(256));
 
     let oversized = format!("{longest}d");
     let error = loader(&oversized)
         .load()
         .unwrap()
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .err()
         .map(|error| error.to_string())
         .unwrap();
@@ -40,7 +40,7 @@ fn url_and_pool_limits_are_inclusive_and_fail_closed_one_beyond() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .err()
         .map(|error| error.to_string())
         .unwrap();

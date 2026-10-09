@@ -13,7 +13,7 @@ async fn boot(harness: PluginHarness) -> Result<CacheLocality, String> {
 fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() {
     let defaults = ConfigLoader::testing().load().unwrap();
     assert_eq!(
-        defaults.section::<CacheConfig>().unwrap().backend,
+        defaults.config::<CacheConfig>().unwrap().backend,
         CacheBackendKind::Auto
     );
     let layered = ConfigLoader::testing()
@@ -24,7 +24,7 @@ fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() 
         .load()
         .unwrap();
     assert_eq!(
-        layered.section::<CacheConfig>().unwrap().backend,
+        layered.config::<CacheConfig>().unwrap().backend,
         CacheBackendKind::Memory
     );
     let error = ConfigLoader::testing()
@@ -32,7 +32,7 @@ fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() 
         .unwrap()
         .load()
         .unwrap()
-        .section::<CacheConfig>()
+        .config::<CacheConfig>()
         .err()
         .expect("an unknown backend must fail closed")
         .to_string();

@@ -8,7 +8,7 @@ pub enum Mode {
     Dispatch,
     LocalAsk,
     PeerAsk,
-    /// Tokio 对照加参数与应答各一次 postcard 往返，拆出编解码在本机 dispatch 里的份额。
+    /// Tokio 对照加参数与应答各一次业务载荷编解码往返（与 dispatch 同一编码函数），拆出编解码在本机 dispatch 里的份额。
     Codec,
     /// 参数与应答都是 `u64` 的 dispatch，对照结构体参数的编解码成本。
     NativeAdd,

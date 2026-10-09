@@ -20,6 +20,7 @@ pub use limits::{
 pub use password::MIN_PASSWORD_CHARS;
 pub use secrets::{InvalidTotpKey, TotpKey};
 
+use super::error::log_cause;
 use crate::account::{
     AccountChallenge, AccountError, AccountFuture, AccountLogin, AccountPrincipal, AccountProfile,
     AccountService, AccountTenant, TotpEnrollment,
@@ -98,9 +99,19 @@ static UNDECRYPTABLE_SECRETS: LazyLock<WarnWindow> = LazyLock::new(WarnWindow::d
 
 fn unavailable(error: DbErr) -> AccountError {
     if let Some(suppressed) = STORE_FAILURES.admit() {
-        tracing::warn!(%error, suppressed, "account store query failed");
+        warn_store_failure(&error, suppressed);
     }
     AccountError::Unavailable
+}
+
+pub(super) fn warn_store_failure(error: &DbErr, suppressed: u64) {
+    let (kind, code) = log_cause(error);
+    tracing::warn!(
+        kind,
+        code = code.as_deref(),
+        suppressed,
+        "account store query failed"
+    );
 }
 
 fn user_id(viewer: &Viewer) -> Result<i64, AccountError> {

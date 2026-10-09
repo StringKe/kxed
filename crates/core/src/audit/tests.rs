@@ -139,7 +139,7 @@ fn from_stored_with_invalid_type_returns_invalid_actor_type() {
 #[test]
 fn audit_config_defaults_to_bigint_and_rejects_invalid_values() {
     let repository = ConfigLoader::testing().load().unwrap();
-    let config = repository.section::<AuditConfig>().unwrap();
+    let config = repository.config::<AuditConfig>().unwrap();
     assert_eq!(config.actor_id_kind(), ActorIdKind::BigInt);
 
     let repository = ConfigLoader::testing()
@@ -151,7 +151,7 @@ fn audit_config_defaults_to_bigint_and_rejects_invalid_values() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<AuditConfig>().unwrap();
+    let config = repository.config::<AuditConfig>().unwrap();
     assert_eq!(config.actor_id_kind(), ActorIdKind::Varchar(36));
 
     for (key, value) in [
@@ -164,7 +164,7 @@ fn audit_config_defaults_to_bigint_and_rejects_invalid_values() {
             .unwrap()
             .load()
             .unwrap();
-        let error = repository.section::<AuditConfig>().unwrap_err().to_string();
+        let error = repository.config::<AuditConfig>().unwrap_err().to_string();
         assert!(!error.contains("integer-secret"), "{error}");
     }
 }

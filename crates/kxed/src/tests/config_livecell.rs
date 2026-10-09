@@ -20,7 +20,7 @@ mod typed_section_contract {
     fn section(
         overrides: &[(&str, serde_json::Value)],
     ) -> Result<std::sync::Arc<LivecellSection>, ConfigError> {
-        super::repository_with(overrides).section::<LivecellSection>()
+        super::repository_with(overrides).config::<LivecellSection>()
     }
 
     #[test]

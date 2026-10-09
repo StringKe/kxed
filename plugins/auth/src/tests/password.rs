@@ -59,6 +59,44 @@ async fn argon2_verification_is_correct_and_bounded() {
 }
 
 #[tokio::test]
+async fn a_missing_account_runs_a_placeholder_with_the_stored_hash_parameters() {
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(ConfigLoader::testing().load().unwrap())
+        .unwrap();
+    manager.register(AuthPlugin::new()).unwrap();
+    manager.boot().await.unwrap();
+    let verifier = manager.app_state().require::<PasswordVerifier>().unwrap();
+    assert_eq!(verifier.placeholder_params(), Params::default());
+    assert!(!verifier
+        .verify_or_placeholder(SecretString::from("correct horse"), None)
+        .await
+        .unwrap());
+
+    let params = Params::new(8, 1, 1, Some(Params::DEFAULT_OUTPUT_LEN)).unwrap();
+    let hash = Argon2::new(Algorithm::Argon2id, Version::V0x13, params.clone())
+        .hash_password(b"correct horse")
+        .unwrap()
+        .to_string();
+    assert!(verifier
+        .verify_or_placeholder(SecretString::from("correct horse"), Some(hash))
+        .await
+        .unwrap());
+    assert_eq!(verifier.placeholder_params(), params);
+    assert!(!verifier
+        .verify_or_placeholder(SecretString::from("correct horse"), None)
+        .await
+        .unwrap());
+    assert_eq!(
+        verifier
+            .verify_or_placeholder(SecretString::from("p".repeat(1_025)), None)
+            .await,
+        Err(PasswordVerifyError::InputTooLong)
+    );
+    manager.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn invalid_jwt_key_errors_never_disclose_key_material() {
     let secret = "short-and-not-base64-secret";
     let repository = ConfigLoader::testing()

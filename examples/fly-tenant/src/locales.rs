@@ -11,7 +11,7 @@ fn the_shipped_language_list_is_covered_by_the_fly_catalog() {
         .read_files(true)
         .load()
         .unwrap()
-        .section::<LivecellSection>()
+        .config::<LivecellSection>()
         .unwrap();
     let (default, supported) = section.i18n().locales().unwrap();
     let zh = Locale::parse("zh-CN").unwrap();

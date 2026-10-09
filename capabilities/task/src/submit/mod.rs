@@ -118,6 +118,12 @@ impl<T> Submit<'_, T> {
         self
     }
 
+    /// 键可有可无时用，例如客户端可选的 `Idempotency-Key` 头：`None` 等于不设键，链式写法不必拆开。
+    pub fn maybe_key(mut self, key: Option<impl Into<String>>) -> Self {
+        self.key = key.map(Into::into);
+        self
+    }
+
     /// 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试。
     pub fn retry(self, retry: RetryPolicy) -> Self {
         self.options(|options| options.with_retry(retry))

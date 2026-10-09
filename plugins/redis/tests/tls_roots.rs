@@ -15,7 +15,7 @@ async fn an_unreadable_certificate_store_fails_start_as_a_tls_error() {
         .load()
         .unwrap();
     repository
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
         .expect("validation must not read the certificate store");
 
     let mut manager = PluginManager::new();

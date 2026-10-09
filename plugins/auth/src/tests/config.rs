@@ -13,7 +13,7 @@ fn argon2_combined_memory_and_work_budgets_are_enforced() {
         .load()
         .unwrap();
     let error = memory
-        .section::<AuthConfig>()
+        .config::<AuthConfig>()
         .err()
         .expect("combined memory budget must fail")
         .to_string();
@@ -29,7 +29,7 @@ fn argon2_combined_memory_and_work_budgets_are_enforced() {
         .load()
         .unwrap();
     let error = work
-        .section::<AuthConfig>()
+        .config::<AuthConfig>()
         .err()
         .expect("combined work budget must fail")
         .to_string();
@@ -53,14 +53,14 @@ fn oversized_or_ambiguous_jwt_values_are_rejected_by_typed_config() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(oversized.section::<AuthConfig>().is_err());
+    assert!(oversized.config::<AuthConfig>().is_err());
 
     let padded = ConfigLoader::testing()
         .with_override("auth.jwt.issuers", [" https://issuer.example"])
         .unwrap()
         .load()
         .unwrap();
-    assert!(padded.section::<AuthConfig>().is_err());
+    assert!(padded.config::<AuthConfig>().is_err());
 
     let duplicate_subject = ConfigLoader::testing()
         .with_override(
@@ -70,7 +70,7 @@ fn oversized_or_ambiguous_jwt_values_are_rejected_by_typed_config() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(duplicate_subject.section::<AuthConfig>().is_err());
+    assert!(duplicate_subject.config::<AuthConfig>().is_err());
 }
 
 #[test]
@@ -87,10 +87,10 @@ fn unknown_key_inside_jwt_key_material_is_rejected() {
     };
     let value = "a".repeat(44);
     let clean = load(json!({"format": "hmac_base64", "value": value}));
-    assert!(clean.section::<AuthConfig>().is_ok());
+    assert!(clean.config::<AuthConfig>().is_ok());
 
     let misplaced_kid = load(json!({"format": "hmac_base64", "value": value, "kid": "2024"}));
-    assert!(misplaced_kid.section::<AuthConfig>().is_err());
+    assert!(misplaced_kid.config::<AuthConfig>().is_err());
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn hmac_keys_shorter_than_the_digest_are_rejected_without_echoing_them() {
             .load()
             .unwrap();
         repository
-            .section::<AuthConfig>()
+            .config::<AuthConfig>()
             .map(|_| ())
             .map_err(|error| (error.to_string(), value))
     };
@@ -135,7 +135,7 @@ fn path_rules_must_be_written_in_decoded_form() {
             .load()
             .unwrap();
         repository
-            .section::<AuthConfig>()
+            .config::<AuthConfig>()
             .map(|_| ())
             .map_err(|error| error.to_string())
     };
@@ -160,7 +160,7 @@ fn every_auth_path_rule_follows_the_shared_core_rule() {
             .unwrap()
             .load()
             .unwrap()
-            .section::<AuthConfig>()
+            .config::<AuthConfig>()
             .is_ok()
     };
     let longest = format!("/{}", "x".repeat(MAX_PATH_RULE_BYTES - 1));

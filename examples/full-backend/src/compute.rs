@@ -125,12 +125,10 @@ pub(super) async fn compute_report(
     let text = message.text.trim().to_owned();
     check_budget(&text)?;
     let key = client_key(&headers)?;
-    let mut map = ctx.submit(ComputeFanout { text: text.clone() });
-    let mut reduce = ctx.submit(ComputeJob { text });
-    if let Some(key) = key {
-        map = map.key(key);
-        reduce = reduce.key(key);
-    }
+    let map = ctx
+        .submit(ComputeFanout { text: text.clone() })
+        .maybe_key(key);
+    let reduce = ctx.submit(ComputeJob { text }).maybe_key(key);
     let mapped = map.await?.outcome().await?;
     if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {
         return Err(unfinished("map", mapped.status()));

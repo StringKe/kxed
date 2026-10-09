@@ -54,7 +54,7 @@ impl Resident for Drained {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         DRAINED_DEACTIVATING.notify_one();
         DRAINED_FINISH.notified().await;
     }
@@ -127,7 +127,7 @@ impl Resident for Stopped {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         STOPPED_DEACTIVATING.notify_one();
         STOPPED_FINISH.notified().await;
     }

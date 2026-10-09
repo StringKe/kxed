@@ -49,7 +49,7 @@ impl<E: Display> Display for TaskOutputError<E> {
 
 impl<E> std::error::Error for TaskOutputError<E> where E: std::error::Error + 'static {}
 
-/// 与 `ResidentCallError` 一致：业务错误委托 `E` 的分类，框架结局与读取错误委托各自的实现，
+/// 与 `TaskFailure`、`ResidentCallError` 一致：业务错误委托 `E` 的分类，框架结局与读取错误委托各自的实现，
 /// 使 `handle.output().await` 能直接交给 `CallRetry` 或调用 `class()`。
 impl<E: CallFailure + 'static> CallFailure for TaskOutputError<E> {
     fn code(&self) -> &'static str {

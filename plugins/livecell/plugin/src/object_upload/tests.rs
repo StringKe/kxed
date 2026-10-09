@@ -277,10 +277,7 @@ fn settings(
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone()).unwrap();
     }
-    loader
-        .load()
-        .unwrap()
-        .section::<ObjectStoreUploadSettings>()
+    loader.load().unwrap().config::<ObjectStoreUploadSettings>()
 }
 
 #[test]

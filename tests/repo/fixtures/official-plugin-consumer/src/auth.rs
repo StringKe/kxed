@@ -20,7 +20,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let mut options = ConnectOptions::new("sqlite::memory:");
     options.max_connections(1).sqlx_logging(false);
     let database = Database::connect(options).await?;
-    let audit = ConfigLoader::testing().load()?.section::<AuditConfig>()?;
+    let audit = ConfigLoader::testing().load()?.config::<AuditConfig>()?;
     SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
     let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer").await?);
     let cookies = MokaStore::new(16, 16);

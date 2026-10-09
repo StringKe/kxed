@@ -1,4 +1,4 @@
-use crate::types::{Evict, Put, SyncFrame};
+use crate::types::{Evict, Put, SyncFrame, MAX_UID_BYTES};
 use bytes::Bytes;
 use kxed_fabric::Uid;
 use serde::Deserialize;
@@ -53,8 +53,14 @@ enum BorrowedSyncFrame<'a> {
     },
 }
 
-pub(super) fn decode_put(payload: &Bytes) -> Option<Put> {
-    let put = postcard::from_bytes::<BorrowedPut<'_>>(payload).ok()?;
+/// 对端帧整段必须恰好是一个值，尾随字节说明发送方与本机的帧格式不一致。
+fn exact<'a, T: Deserialize<'a>>(payload: &'a [u8]) -> Option<T> {
+    let (value, rest) = postcard::take_from_bytes::<T>(payload).ok()?;
+    rest.is_empty().then_some(value)
+}
+
+pub(crate) fn decode_put(payload: &Bytes) -> Option<Put> {
+    let put = exact::<BorrowedPut<'_>>(payload)?;
     Some(Put {
         uid: shared_uid(payload, put.uid.0)?,
         node: put.node,
@@ -63,8 +69,8 @@ pub(super) fn decode_put(payload: &Bytes) -> Option<Put> {
     })
 }
 
-pub(super) fn decode_evict(payload: &Bytes) -> Option<Evict> {
-    let evict = postcard::from_bytes::<BorrowedEvict<'_>>(payload).ok()?;
+pub(crate) fn decode_evict(payload: &Bytes) -> Option<Evict> {
+    let evict = exact::<BorrowedEvict<'_>>(payload)?;
     Some(Evict {
         uid: shared_uid(payload, evict.uid.0)?,
         node: evict.node,
@@ -73,8 +79,8 @@ pub(super) fn decode_evict(payload: &Bytes) -> Option<Evict> {
     })
 }
 
-pub(super) fn decode_sync(payload: &Bytes) -> Option<SyncFrame> {
-    let frame = postcard::from_bytes::<BorrowedSyncFrame<'_>>(payload).ok()?;
+pub(crate) fn decode_sync(payload: &Bytes) -> Option<SyncFrame> {
+    let frame = exact::<BorrowedSyncFrame<'_>>(payload)?;
     Some(match frame {
         BorrowedSyncFrame::Begin {
             node,
@@ -123,7 +129,11 @@ pub(super) fn decode_sync(payload: &Bytes) -> Option<SyncFrame> {
     })
 }
 
+/// 远端 uid 与本机 `connect` 守同一个上限，本机发不出的 uid 也不能经对端写进路由表。
 fn shared_uid(payload: &Bytes, uid: &[u8]) -> Option<Uid> {
+    if uid.len() > MAX_UID_BYTES {
+        return None;
+    }
     let start = (uid.as_ptr() as usize).checked_sub(payload.as_ptr() as usize)?;
     let end = start.checked_add(uid.len())?;
     (end <= payload.len()).then(|| Uid(payload.slice(start..end)))

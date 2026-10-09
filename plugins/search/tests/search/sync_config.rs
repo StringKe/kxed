@@ -12,7 +12,7 @@ fn load(overrides: &[(&str, Value)]) -> Result<Arc<SearchConfig>, ConfigError> {
     for (path, value) in overrides {
         loader = loader.with_override(path, value.clone())?;
     }
-    loader.load()?.section::<SearchConfig>()
+    loader.load()?.config::<SearchConfig>()
 }
 
 #[cfg(feature = "elasticsearch")]

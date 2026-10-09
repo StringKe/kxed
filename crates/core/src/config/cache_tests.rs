@@ -35,7 +35,7 @@ fn concurrent_section_reads_share_one_validated_instance() {
             let barrier = barrier.clone();
             std::thread::spawn(move || {
                 barrier.wait();
-                repository.section::<ConcurrentConfig>().unwrap()
+                repository.config::<ConcurrentConfig>().unwrap()
             })
         })
         .collect::<Vec<_>>();

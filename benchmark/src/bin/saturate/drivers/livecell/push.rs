@@ -1,8 +1,7 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::livecell::{
-    ClientKind, ClientMessage, ComponentEvent, ComponentFuture, ConnectOutcome, ConnectedPage,
-    EventContext, Html, LiveComponent, LiveError, LivecellRuntime, MountContext, RenderContext,
-    Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentFuture, ConnectOutcome, ConnectedPage, Html, LiveComponent,
+    LivecellRuntime, MountContext, RenderContext, Viewer, PROTOCOL_VERSION,
 };
 use kxed::serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -20,14 +19,6 @@ impl LiveComponent for Feed {
     fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
         context.subscribe(TOPIC);
         Box::pin(async { Ok(()) })
-    }
-
-    fn event<'a>(
-        &'a mut self,
-        _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Err(LiveError::not_found("the feed accepts no events")) })
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

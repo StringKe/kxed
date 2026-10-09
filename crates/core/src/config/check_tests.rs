@@ -74,7 +74,7 @@ fn an_owned_section_is_read_only_when_an_owner_is_registered() {
 
     let valid = repository(5);
     assert!(check_registered_sections(&valid, &registered).is_empty());
-    assert_eq!(valid.section::<Required>().unwrap().max_text_bytes, 256);
+    assert_eq!(valid.config::<Required>().unwrap().max_text_bytes, 256);
 }
 
 /// 应用自己的 section 没有配置值也要检查，缺必填项时报错直接给出配置文件与环境变量两种写法。

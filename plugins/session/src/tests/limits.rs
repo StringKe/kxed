@@ -14,7 +14,7 @@ fn section(overrides: &[(&str, u64)]) -> Result<(), String> {
     loader
         .load()
         .unwrap()
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .map(drop)
         .map_err(|error| error.to_string())
 }

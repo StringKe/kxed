@@ -136,10 +136,10 @@ spec:
             # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
             - name: KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY
               value: "4"
-            # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
-            # 这个 workload 不对外服务 HTTP，进程内 session store 从不被使用。
+            # 与 public 同挂 kxed-resources 的 redis.toml，session 与限流的 backend = "auto" 都选中 Redis；
+            # 只有换成进程内 cache 的自定义镜像才用到这项承认。没有 Redis 的拓扑写 cache,session,rate_limit。
             - name: KXED__FABRIC__ALLOW_PROCESS_LOCAL
-              value: cache,session
+              value: cache
             # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
             - name: KXED__SESSION__COOKIE__SECURE
               value: "true"

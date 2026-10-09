@@ -53,7 +53,7 @@ impl ProcessLocalProbe {
         T: ConfigSection,
     {
         self.config
-            .section::<T>()
+            .config::<T>()
             .map_err(|error| PluginError::message(error.to_string()))
     }
 

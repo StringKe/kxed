@@ -2,7 +2,7 @@ use super::{ResidentCallError, ResidentError};
 use crate::ResidentIdError;
 use kxed_core::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 
-/// `activate` 失败时 `handle` 没有运行，能否重发只有业务知道：分类取业务错误自己的 `CallFailure`，
+/// 能否重发只有业务知道：`Business` 与 `Activate` 的分类取业务错误自己的 `CallFailure`，
 /// 与经 `?` 透传成 `AppErr` 的状态码同一结论（业务 503 即 `NotExecuted`，`CallRetry` 会重发）。
 impl<E: CallFailure> CallFailure for ResidentCallError<E> {
     fn code(&self) -> &'static str {
@@ -26,10 +26,9 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
 
     /// `NotExecuted` 与映射为 503 的框架结局一致，比框架自动重试（只有 `Unavailable` 与 `Busy`）宽：
     /// `Superseded` 要业务决定是否重读状态，`Closed` 要换实例，`NotRegistered` 要等 owner 升级。
-    /// 业务错误已执行且结局已定，是 `Settled`，`may_have_executed` 仍为 true。
     fn class(&self) -> FailureClass {
         match self {
-            Self::Activate(error) => error.class(),
+            Self::Business(error) | Self::Activate(error) => error.class(),
             Self::Unavailable
             | Self::Busy
             | Self::Superseded
@@ -38,17 +37,14 @@ impl<E: CallFailure> CallFailure for ResidentCallError<E> {
             Self::Timeout | Self::Interrupted | Self::ReplyUndeliverable | Self::Panic => {
                 FailureClass::Indeterminate
             }
-            Self::Business(_) | Self::TooLarge | Self::Codec | Self::InvalidId(_) => {
-                FailureClass::Settled
-            }
+            Self::TooLarge | Self::Codec | Self::InvalidId(_) => FailureClass::Settled,
         }
     }
 
     /// `Panic` 可能来自 `activate`，但调用方无从区分，按已执行处理。
     fn may_have_executed(&self) -> bool {
         match self {
-            Self::Activate(error) => error.may_have_executed(),
-            Self::Business(_) => true,
+            Self::Business(error) | Self::Activate(error) => error.may_have_executed(),
             _ => self.class() == FailureClass::Indeterminate,
         }
     }
@@ -183,10 +179,6 @@ mod tests {
             );
             assert_eq!(AppErr::from(error).status(), status);
         }
-        let business =
-            ResidentCallError::Business(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy"));
-        assert_eq!(business.class(), FailureClass::Settled);
-        assert!(CallFailure::may_have_executed(&business));
         let internal = ResidentCallError::Activate(AppErr::internal("database timed out"));
         assert_eq!(internal.class(), FailureClass::Indeterminate);
         assert!(internal.may_have_executed());
@@ -209,17 +201,18 @@ mod tests {
             (StatusCode::NOT_FOUND, FailureClass::Settled, false),
         ];
         for (status, class, executed) in activations {
-            let error = ResidentCallError::Activate(AppErr::new(status, "activate failed"));
-            assert_eq!(error.class(), class, "{status}");
-            assert_eq!(error.may_have_executed(), executed, "{status}");
-            let app = AppErr::from(error.clone());
-            assert_eq!(CallFailure::class(&app), class, "{status}");
-            assert_eq!(app.may_have_executed(), executed, "{status}");
+            let failed = || AppErr::new(status, "handler failed");
+            for error in [
+                ResidentCallError::Activate(failed()),
+                ResidentCallError::Business(failed()),
+            ] {
+                assert_eq!(error.class(), class, "{status}");
+                assert_eq!(error.may_have_executed(), executed, "{status}");
+                let app = AppErr::from(error.clone());
+                assert_eq!(CallFailure::class(&app), class, "{status}");
+                assert_eq!(app.may_have_executed(), executed, "{status}");
+            }
         }
-        let business =
-            ResidentCallError::Business(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "busy"));
-        assert_eq!(business.class(), FailureClass::Settled);
-        assert!(business.may_have_executed());
         for error in [
             ResidentError::Closed,
             ResidentError::Unavailable,

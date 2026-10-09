@@ -12,7 +12,7 @@ fn zero_memory_capacity_is_rejected() {
         .load()
         .unwrap();
     let error = repository
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .err()
         .expect("zero memory capacity must fail");
     assert!(error.to_string().contains("memory.max_capacity"));
@@ -21,7 +21,7 @@ fn zero_memory_capacity_is_rejected() {
 #[test]
 fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
     let defaults = ConfigLoader::testing().load().unwrap();
-    let config = defaults.section::<SessionConfig>().unwrap();
+    let config = defaults.config::<SessionConfig>().unwrap();
     assert_eq!(config.anonymous.ttl, Duration::from_secs(3_600));
     assert_eq!(config.memory.max_capacity, 12_288);
     assert_eq!(config.memory.anonymous_max_capacity, 4_096);
@@ -35,7 +35,7 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
         .unwrap()
         .load()
         .unwrap();
-    let config = layered.section::<SessionConfig>().unwrap();
+    let config = layered.config::<SessionConfig>().unwrap();
     assert_eq!(config.anonymous.ttl, Duration::from_secs(60));
     assert_eq!(config.memory.anonymous_max_capacity, 128);
 
@@ -58,7 +58,7 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
             .load()
             .unwrap();
         assert!(
-            repository.section::<SessionConfig>().is_err(),
+            repository.config::<SessionConfig>().is_err(),
             "{path}={value}"
         );
     }
@@ -74,7 +74,7 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
             .load()
             .unwrap();
         let message = repository
-            .section::<SessionConfig>()
+            .config::<SessionConfig>()
             .err()
             .expect("a non-numeric anonymous setting must fail")
             .to_string();
@@ -86,7 +86,7 @@ fn anonymous_settings_have_precedence_bounds_and_redacted_errors() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(typo.section::<SessionConfig>().is_err());
+    assert!(typo.config::<SessionConfig>().is_err());
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn unit_suffixed_duration_keys_are_rejected() {
             .unwrap()
             .load()
             .unwrap()
-            .section::<SessionConfig>()
+            .config::<SessionConfig>()
             .err()
             .unwrap_or_else(|| panic!("{path} must fail closed"))
             .to_string();
@@ -117,7 +117,7 @@ fn inactivity_expiry_reads_a_humantime_duration() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<SessionConfig>().unwrap();
+    let config = repository.config::<SessionConfig>().unwrap();
     let Expiry::OnInactivity(duration) = config.expiry.into_tower().unwrap() else {
         panic!("on_inactivity must map to Expiry::OnInactivity");
     };
@@ -137,7 +137,7 @@ fn oversized_cookie_fields_and_noncanonical_domain_are_rejected() {
             .unwrap()
             .load()
             .unwrap();
-        assert!(repository.section::<SessionConfig>().is_err(), "{path}");
+        assert!(repository.config::<SessionConfig>().is_err(), "{path}");
     }
 }
 
@@ -151,7 +151,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
         .load()
         .unwrap();
     let message = key
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .err()
         .expect("whitespace key must fail")
         .to_string();
@@ -165,7 +165,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
         .load()
         .unwrap();
     let message = oversized_key
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .err()
         .expect("oversized key must fail")
         .to_string();
@@ -176,7 +176,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(relative.section::<SessionConfig>().is_err());
+    assert!(relative.config::<SessionConfig>().is_err());
 
     let absolute = ConfigLoader::testing()
         .with_override("session.expiry.kind", "at_unix_timestamp")
@@ -188,7 +188,7 @@ fn cookie_key_and_expiry_boundaries_are_rejected() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(absolute.section::<SessionConfig>().is_err());
+    assert!(absolute.config::<SessionConfig>().is_err());
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn unsafe_same_site_configuration_is_rejected() {
         .load()
         .unwrap();
     let error = repository
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .err()
         .expect("unsafe SameSite configuration must fail");
     assert!(error.to_string().contains("SameSite=None"));
@@ -218,7 +218,7 @@ fn expiry_fields_that_do_not_match_the_kind_fail_closed() {
         .load()
         .unwrap();
     let message = mismatched
-        .section::<SessionConfig>()
+        .config::<SessionConfig>()
         .err()
         .expect("unix_timestamp without at_unix_timestamp must fail")
         .to_string();
@@ -229,7 +229,7 @@ fn expiry_fields_that_do_not_match_the_kind_fail_closed() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(typo.section::<SessionConfig>().is_err());
+    assert!(typo.config::<SessionConfig>().is_err());
 }
 
 #[test]
@@ -241,7 +241,7 @@ fn cookie_protection_key_typo_fails_closed() {
         .unwrap()
         .load()
         .unwrap();
-    assert!(repository.section::<SessionConfig>().is_err());
+    assert!(repository.config::<SessionConfig>().is_err());
 }
 
 #[test]
@@ -254,7 +254,7 @@ fn absolute_expiry_round_trips_into_the_tower_expiry() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<SessionConfig>().unwrap();
+    let config = repository.config::<SessionConfig>().unwrap();
     assert!(matches!(
         config.expiry,
         SessionExpiry::AtUnixTimestamp {

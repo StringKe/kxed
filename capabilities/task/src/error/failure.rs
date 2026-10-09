@@ -25,6 +25,7 @@ impl<E> TaskFailure<E> {
         }
     }
 
+    /// 框架结局的分类；带业务错误的变体由 `CallFailure` 实现委托业务错误，不经过这里。
     fn failure_class(&self) -> FailureClass {
         match self {
             Self::NoExecutor | Self::NotExecuted { .. } => FailureClass::NotExecuted,
@@ -35,15 +36,21 @@ impl<E> TaskFailure<E> {
         }
     }
 
-    /// 结局已定但 handler 确实运行过的变体：副作用可能已提交。
+    fn business(&self) -> Option<&E> {
+        match self {
+            Self::Business(error)
+            | Self::Map(error)
+            | Self::Reduce(error)
+            | Self::RetryExhausted { last: error, .. } => Some(error),
+            _ => None,
+        }
+    }
+
+    /// 结局已定但 handler 确实运行过的框架变体：副作用可能已提交。
     fn handler_ran(&self) -> bool {
         matches!(
             self,
-            Self::Business(_)
-                | Self::Map(_)
-                | Self::Reduce(_)
-                | Self::RetryExhausted { .. }
-                | Self::Panic
+            Self::Panic
                 | Self::ResultTooLarge { .. }
                 | Self::ChildFailed { .. }
                 | Self::Children { .. }
@@ -65,17 +72,20 @@ impl<E> TaskFailure<E> {
     }
 }
 
-impl<E: std::error::Error + 'static> CallFailure for TaskFailure<E> {
+/// 业务错误的分类只由业务错误自己决定，与 `TaskOutputError`、`?` 转出的 `AppErr` 同一结论。
+impl<E: CallFailure + 'static> CallFailure for TaskFailure<E> {
     fn code(&self) -> &'static str {
         self.failure_code()
     }
 
     fn class(&self) -> FailureClass {
-        self.failure_class()
+        self.business()
+            .map_or_else(|| self.failure_class(), CallFailure::class)
     }
 
     fn may_have_executed(&self) -> bool {
-        self.handler_ran()
+        self.business()
+            .map_or_else(|| self.handler_ran(), CallFailure::may_have_executed)
     }
 }
 
@@ -175,5 +185,29 @@ mod tests {
         assert_eq!(app.code(), Some("order_paid"));
         let busy = TaskFailure::Business(AppErr::from(kxed_core::Reject::Busy));
         assert_eq!(AppErr::from(busy).status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+
+    #[test]
+    fn a_business_error_classifies_the_same_before_and_after_question_mark() {
+        let error = |status| AppErr::new(status, "quota");
+        for status in [StatusCode::SERVICE_UNAVAILABLE, StatusCode::CONFLICT] {
+            for failure in [
+                TaskFailure::Business(error(status)),
+                TaskFailure::Map(error(status)),
+                TaskFailure::Reduce(error(status)),
+                TaskFailure::RetryExhausted {
+                    attempts: 2,
+                    last: error(status),
+                },
+            ] {
+                let (class, executed) = (failure.class(), failure.may_have_executed());
+                assert_eq!(class, FailureClass::of_status(status), "{status}");
+                let app = AppErr::from(failure);
+                assert_eq!(
+                    (CallFailure::class(&app), app.may_have_executed()),
+                    (class, executed)
+                );
+            }
+        }
     }
 }

@@ -4,6 +4,15 @@ fn malformed_client_frame_is_a_decode_error() {
 }
 
 #[test]
+fn client_frame_with_trailing_bytes_is_a_decode_error() {
+    let encoded = ClientFrame::Bytes(Bytes::from_static(b"hello"))
+        .encode()
+        .unwrap();
+    assert!(ClientFrame::decode(&encoded).is_ok());
+    assert!(ClientFrame::decode(&[encoded.as_ref(), &[0]].concat()).is_err());
+}
+
+#[test]
 fn event_json_encode_failure_is_a_local_encode_rejection() {
     assert_eq!(crate::FrameJsonError::Encode.reject(), Reject::Encode);
     assert_eq!(

@@ -143,9 +143,13 @@ pub trait Resident: Sized + Send + 'static {
         async { Ok(()) }
     }
 
-    /// 停用前的收尾；默认什么都不做。
-    fn deactivate(&mut self, reason: DeactivateReason) -> impl Future<Output = ()> + Send {
-        let _ = reason;
+    /// 停用前的收尾；默认什么都不做。落盘时用 `ctx.fence()` 做条件写，迁移后的新 owner 已用更大的 fence 认领时这次写入不生效。
+    fn deactivate(
+        &mut self,
+        reason: DeactivateReason,
+        ctx: &ResidentCtx,
+    ) -> impl Future<Output = ()> + Send {
+        let _ = (reason, ctx);
         async {}
     }
 }
@@ -159,7 +163,7 @@ pub(crate) struct ExitRequest {
     wake: Notify,
 }
 
-/// `activate`、`handle` 与 `tick` 按引用拿到的运行期上下文，不暴露 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner。
+/// `activate`、`handle`、`tick` 与 `deactivate` 按引用拿到的运行期上下文，不暴露 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner。
 /// 要移进后台任务时 `clone`，克隆与原件共享同一次激活的停用请求。
 #[derive(Clone)]
 pub struct ResidentCtx {

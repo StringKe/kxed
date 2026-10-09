@@ -42,7 +42,7 @@ impl Resident for Hosted {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, reason: DeactivateReason) {
+    async fn deactivate(&mut self, reason: DeactivateReason, _ctx: &ResidentCtx) {
         assert_eq!(reason, DeactivateReason::Shutdown);
         self.0.deactivated.store(true, Ordering::Release);
         self.0.changed.notify_one();

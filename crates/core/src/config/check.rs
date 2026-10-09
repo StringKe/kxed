@@ -116,7 +116,7 @@ macro_rules! config_section {
                 cluster_consistent: &[$($($key),*)?],
                 owners: &[$($($crate::plugin::PluginId::of::<$plugin>),+)?],
                 defaults: <$section as $crate::ConfigSection>::defaults,
-                check: |repository| repository.section::<$section>().map(|_| ()),
+                check: |repository| repository.config::<$section>().map(|_| ()),
             }
         }
     };

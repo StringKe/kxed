@@ -8,7 +8,7 @@ use kxed_core::is_reserved_http_path;
 use std::future::Future;
 use std::sync::Arc;
 
-/// 应用自己的路由表，交给 `App::routes`；与 `axum::Router`（facade 再导出为 [`AxumRouter`]）不是同一个类型。
+/// 应用自己的路由表，交给 `App::routes`；与 [`kxed::axum::Router`](axum::Router) 不是同一个类型。
 /// plugin 侧注册 WebSocket 用 kxed-core 的 [`kxed_core::WsRoutes`]。
 pub struct Router {
     pub(crate) inner: AxumRouter,

@@ -59,7 +59,7 @@ impl Resident for Probe {
         }
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         std::future::pending::<()>().await;
     }
 }

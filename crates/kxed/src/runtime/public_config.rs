@@ -32,12 +32,12 @@ pub(crate) struct RuntimeConfigParts {
 
 impl RuntimeConfig {
     pub(crate) fn from_repository(repository: ConfigRepository) -> Result<Self> {
-        let server = repository.section::<ServerSection>()?;
-        let tasks = repository.section::<TasksSection>()?;
-        let residents = repository.section::<ResidentsSection>()?;
-        let dispatch = repository.section::<DispatchSection>()?;
+        let server = repository.config::<ServerSection>()?;
+        let tasks = repository.config::<TasksSection>()?;
+        let residents = repository.config::<ResidentsSection>()?;
+        let dispatch = repository.config::<DispatchSection>()?;
         // 审计 id 类型决定认证与各表写入的列值，配置错误要在任何 plugin 启动前失败。
-        repository.section::<kxed_core::audit::AuditConfig>()?;
+        repository.config::<kxed_core::audit::AuditConfig>()?;
         let mut inner = InternalFabricConfig::from_repository(&repository)?;
         inner.capabilities = process_capabilities(&server, &tasks);
         let mut server = ServerBindings::try_from(server.as_ref())?;
@@ -49,8 +49,8 @@ impl RuntimeConfig {
                 .flatten()
                 .map_or(0, usize::from);
         }
-        server.serve.static_mounts = repository.section::<StaticFilesSection>()?.mounts()?;
-        repository.section::<crate::telemetry::TelemetrySection>()?;
+        server.serve.static_mounts = repository.config::<StaticFilesSection>()?.mounts()?;
+        repository.config::<crate::telemetry::TelemetrySection>()?;
         Ok(Self {
             inner,
             repository,

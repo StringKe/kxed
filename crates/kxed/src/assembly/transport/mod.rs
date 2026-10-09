@@ -269,7 +269,7 @@ impl Plugin for TransportPlugin {
 fn trusted_proxy_unset(repository: &ConfigRepository) -> PluginResult<bool> {
     use crate::plugins::security::{SecurityConfig, TrustedProxyPolicy};
     let config = repository
-        .section::<SecurityConfig>()
+        .config::<SecurityConfig>()
         .map_err(|error| PluginError::message(error.to_string()))?;
     Ok(config.trusted_proxy.policy == TrustedProxyPolicy::Unset)
 }

@@ -30,7 +30,7 @@ pub async fn memory() -> Db {
         .with_override("database.url", "sqlite::memory:")
         .and_then(|loader| loader.with_override("database.max_connections", 1))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.section::<DatabaseConfig>())
+        .and_then(|repository| repository.config::<DatabaseConfig>())
         .expect("in-memory database config");
     open(&config).await.expect("in-memory database")
 }

@@ -111,7 +111,7 @@ impl Resident for Stuck {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         std::future::pending::<()>().await;
     }
 }
@@ -262,7 +262,7 @@ impl Resident for Wedged {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         std::future::pending::<()>().await;
     }
 }

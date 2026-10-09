@@ -7,7 +7,7 @@ fn rejection(url: &str) -> String {
         .unwrap()
         .load()
         .unwrap()
-        .section::<RedisConfig>()
+        .config::<RedisConfig>()
     else {
         panic!("{url} must be rejected");
     };
@@ -56,7 +56,7 @@ fn sentinel_urls_without_separate_credentials_need_no_feature() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<RedisConfig>();
+        .config::<RedisConfig>();
     assert!(settings.is_ok());
 }
 

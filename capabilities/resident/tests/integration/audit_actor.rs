@@ -37,7 +37,7 @@ impl Resident for Recorder {
         Ok(call)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         SEEN.lock().unwrap().push(("deactivate", current_actor()));
     }
 }

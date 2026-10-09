@@ -15,7 +15,7 @@ fn statement_timeout_is_accepted_on_a_sqlite_url() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .unwrap();
     assert_eq!(defaults.statement_timeout, Some(Duration::from_secs(30)));
     assert_eq!(defaults.connect_options().get_statement_timeout(), None);
@@ -26,7 +26,7 @@ fn statement_timeout_is_accepted_on_a_sqlite_url() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .unwrap();
     assert_eq!(disabled.statement_timeout, None);
 }
@@ -174,7 +174,7 @@ async fn released_connections_return_to_the_configured_pool() {
         .unwrap()
         .load()
         .unwrap();
-    let config = repository.section::<DatabaseConfig>().unwrap();
+    let config = repository.config::<DatabaseConfig>().unwrap();
     let connection = Database::connect(config.connect_options()).await.unwrap();
     connection
         .execute_unprepared("CREATE TABLE kept (id INTEGER)")

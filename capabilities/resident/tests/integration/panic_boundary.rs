@@ -74,7 +74,11 @@ impl<const PHASE: u8> Resident for Hooks<PHASE> {
         async { Ok(()) }
     }
 
-    fn deactivate(&mut self, _reason: DeactivateReason) -> impl Future<Output = ()> + Send {
+    fn deactivate(
+        &mut self,
+        _reason: DeactivateReason,
+        _ctx: &ResidentCtx,
+    ) -> impl Future<Output = ()> + Send {
         if PHASE == 3 {
             self.0.panic_once();
         }

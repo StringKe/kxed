@@ -46,7 +46,7 @@ impl Resident for WaitingTick {
         std::future::pending().await
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         assert!(self.0.dropped.load(Ordering::Acquire));
         self.0.deactivated.store(true, Ordering::Release);
     }

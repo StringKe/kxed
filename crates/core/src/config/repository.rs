@@ -43,13 +43,13 @@ struct SectionCache {
 /// }
 ///
 /// let config = ConfigLoader::testing().with_override("billing.max_retries", 5)?.load()?;
-/// let billing = config.section::<Billing>()?;
+/// let billing = config.config::<Billing>()?;
 /// assert_eq!((billing.currency.as_str(), billing.max_retries), ("USD", 5));
 ///
 /// let invalid = ConfigLoader::testing().with_override("billing.max_retries", 0)?.load()?;
-/// assert!(invalid.section::<Billing>().is_err());
+/// assert!(invalid.config::<Billing>().is_err());
 /// let unknown = ConfigLoader::testing().with_override("billing.retries", 5)?.load()?;
-/// assert!(unknown.section::<Billing>().is_err());
+/// assert!(unknown.config::<Billing>().is_err());
 /// # Ok::<(), ConfigError>(())
 /// ```
 pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
@@ -61,7 +61,7 @@ pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
 
     /// 反序列化之后的业务校验，默认全部通过。
     /// # Errors
-    /// 返回的 `ConfigError` 原样交给 [`ConfigRepository::section`] 的调用方；启动期读取时启动失败。
+    /// 返回的 `ConfigError` 原样交给 [`ConfigRepository::config`] 的调用方；启动期读取时启动失败。
     fn validate(&self) -> Result<(), ConfigError> {
         Ok(())
     }
@@ -157,10 +157,10 @@ impl ConfigRepository {
         super::unclaimed::unclaimed(&self.inner.values, &owners)
     }
 
-    /// 把 `T::defaults()` 与已加载的来源合并后反序列化并校验，结果按类型缓存。
+    /// 把 `T::defaults()` 与已加载的来源合并后反序列化并校验，结果按类型缓存；与 handler、plugin 上下文的 `config::<T>()` 同名同义。
     /// # Errors
     /// namespace 已被另一个类型认领、出现未知字段、值的类型不符或 `T::validate` 失败时返回 `ConfigError`。
-    pub fn section<T>(&self) -> Result<Arc<T>, ConfigError>
+    pub fn config<T>(&self) -> Result<Arc<T>, ConfigError>
     where
         T: ConfigSection,
     {

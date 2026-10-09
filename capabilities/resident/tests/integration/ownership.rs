@@ -56,7 +56,7 @@ impl Resident for Socket {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         SOCKET_LOST_BEFORE_DEACTIVATE.store(self.token.is_lost(), Ordering::Release);
     }
 }
@@ -109,7 +109,7 @@ impl Resident for Slow {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         tokio::time::sleep(Duration::from_millis(150)).await;
         SLOW_DEACTIVATED.store(true, Ordering::Release);
     }
@@ -159,7 +159,7 @@ impl Resident for Exploding {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         panic!("resident deactivate intentionally panicked");
     }
 }

@@ -10,7 +10,7 @@ fn load(path: &str, value: serde_json::Value) -> Result<(), String> {
         .load()
         .unwrap();
     repository
-        .section::<AuthorizationConfig>()
+        .config::<AuthorizationConfig>()
         .map(|_| ())
         .map_err(|error| error.to_string())
 }
@@ -59,7 +59,7 @@ fn malformed_duplicate_and_conflicting_configuration_fails_closed() {
         .unwrap()
         .load()
         .unwrap();
-    let error = match repository.section::<AuthorizationConfig>() {
+    let error = match repository.config::<AuthorizationConfig>() {
         Ok(_) => panic!("expected path conflict"),
         Err(error) => error,
     };
@@ -76,7 +76,7 @@ fn the_config_answers_public_paths_without_starting_the_plugin() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<AuthorizationConfig>()
+        .config::<AuthorizationConfig>()
         .unwrap();
     assert!(config.is_public_path("/account/login"));
     assert!(!config.is_public_path("/account/settings/profile"));
@@ -172,7 +172,7 @@ fn every_authorization_path_rule_follows_the_shared_core_rule() {
 #[test]
 fn default_configuration_is_a_valid_default_deny_policy() {
     let repository = ConfigLoader::testing().load().unwrap();
-    let config = repository.section::<AuthorizationConfig>().unwrap();
+    let config = repository.config::<AuthorizationConfig>().unwrap();
     assert!(config.policies.is_empty());
     assert!(config.grouping.is_empty());
     assert!(config.public_paths.is_empty());

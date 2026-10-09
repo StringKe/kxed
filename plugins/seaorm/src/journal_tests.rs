@@ -78,7 +78,7 @@ fn unknown_modes_and_non_sqlite_urls_fail_closed_without_echoing_the_url() {
             .load()
             .unwrap();
         let error = repository
-            .section::<DatabaseConfig>()
+            .config::<DatabaseConfig>()
             .err()
             .expect("must fail closed")
             .to_string();
@@ -105,7 +105,7 @@ async fn concurrent_first_connects_to_one_wal_file_all_succeed() {
             .unwrap()
             .load()
             .unwrap()
-            .section::<DatabaseConfig>()
+            .config::<DatabaseConfig>()
             .unwrap();
         let connects = (0..8).map(|_| {
             let config = config.clone();

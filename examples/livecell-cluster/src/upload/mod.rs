@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::{
     LiveError, LiveResult, LiveResultExt, UploadHandler, UploadLocality, UploadRequest,
-    UploadedFile,
+    UploadTokenKey, UploadedFile,
 };
 use kxed::tokio::sync::Semaphore;
 use std::io::Write;
@@ -8,6 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+#[cfg(test)]
+mod tests;
 
 pub(crate) const MAX_UPLOAD_BYTES: usize = 5 * 1024 * 1024;
 pub(crate) const MAX_FILES_PER_PAGE: usize = 4;
@@ -24,10 +27,11 @@ const MAX_CONCURRENT_WRITES: usize = 16;
 /// 共享卷（NFS/EFS）上的同步写可能阻塞数百毫秒，放到阻塞线程池，
 /// 不占住处理 HTTP、WebSocket 与 Fabric 探针的 async worker。名额满时立即回 `Unavailable`
 /// （浏览器得到带 `Retry-After` 的 503）而不排队，排队只会把挂起蔓延到 async 侧。
-pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
+pub(crate) fn handler(dir: PathBuf, key: UploadTokenKey) -> UploadHandler {
     let writes = Arc::new(Semaphore::new(MAX_CONCURRENT_WRITES));
     UploadHandler::new(move |request| {
         let dir = dir.clone();
+        let key = key.clone();
         let permit = writes.clone().try_acquire_owned();
         async move {
             let Ok(permit) = permit else {
@@ -37,7 +41,7 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
             };
             kxed::tokio::task::spawn_blocking(move || {
                 let _permit = permit;
-                store(&dir, request)
+                store(&dir, &key, request)
             })
             .await
             .or_internal()?
@@ -49,7 +53,11 @@ pub(crate) fn handler(dir: PathBuf) -> UploadHandler {
 /// 文件平铺为 `<dir>/<page>-<name>`，同名再次上传覆盖旧文件，每个 page 最多
 /// `MAX_FILES_PER_PAGE` 个文件。page id 每次挂载新发，所以另有全目录的文件数与字节预算，
 /// 超出时按修改时间淘汰最早的文件；计数与淘汰都扫描共享目录，因此跨节点一致。
-pub(crate) fn store(dir: &Path, request: UploadRequest) -> LiveResult<UploadedFile> {
+pub(crate) fn store(
+    dir: &Path,
+    key: &UploadTokenKey,
+    request: UploadRequest,
+) -> LiveResult<UploadedFile> {
     if request.bytes.len() > MAX_UPLOAD_BYTES {
         return Err(LiveError::invalid(format!(
             "upload exceeds {MAX_UPLOAD_BYTES} bytes"
@@ -73,7 +81,8 @@ pub(crate) fn store(dir: &Path, request: UploadRequest) -> LiveResult<UploadedFi
     evict(dir, stored, request.bytes.len() as u64).or_internal()?;
     publish(dir, &filename, &request.bytes).or_internal()?;
     Ok(UploadedFile {
-        token: format!("shared:{filename}"),
+        // 字段值由浏览器写回，签名绑定文件与租户，页面的 `verify_token` 据此拒绝伪造或别家的 token。
+        token: key.sign(&format!("shared:{filename}"), &request.viewer),
         name: request.name,
         content_type: request.content_type,
         size: request.bytes.len() as u64,
@@ -199,152 +208,4 @@ fn checked(text: &str) -> LiveResult<&str> {
         return Err(LiveError::invalid(format!("upload page and name must be 1..={MAX_SEGMENT_BYTES} bytes of [A-Za-z0-9._-] and must not start with '.'")));
     }
     Ok(text)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use kxed::plugins::livecell::Viewer;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
-
-    struct Scratch(PathBuf);
-
-    impl Scratch {
-        fn new() -> Self {
-            static NEXT: AtomicU64 = AtomicU64::new(0);
-            let name = format!(
-                "kxed-livecell-cluster-{}-{}",
-                std::process::id(),
-                NEXT.fetch_add(1, Ordering::Relaxed)
-            );
-            Self(std::env::temp_dir().join(name).join("shared"))
-        }
-
-        fn files(&self) -> Vec<PathBuf> {
-            let root = self.0.parent().unwrap();
-            let mut pending = vec![root.to_path_buf()];
-            let mut files = Vec::new();
-            while let Some(dir) = pending.pop() {
-                for entry in std::fs::read_dir(dir).unwrap() {
-                    let path = entry.unwrap().path();
-                    if path.is_dir() {
-                        pending.push(path)
-                    } else {
-                        files.push(path)
-                    }
-                }
-            }
-            files
-        }
-    }
-
-    impl Drop for Scratch {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(self.0.parent().unwrap());
-        }
-    }
-
-    fn request(page: &str, name: &str, bytes: &[u8]) -> UploadRequest {
-        UploadRequest {
-            page: page.to_owned(),
-            field: "field:avatar".to_owned(),
-            name: name.to_owned(),
-            content_type: "image/png".to_owned(),
-            bytes: bytes.to_vec(),
-            viewer: Viewer::default(),
-        }
-    }
-
-    #[test]
-    fn upload_size_is_bounded() {
-        let scratch = Scratch::new();
-        let mut big = PNG.to_vec();
-        big.resize(MAX_UPLOAD_BYTES + 1, 0);
-        assert!(store(&scratch.0, request("p", "a.png", &big)).is_err());
-        let stored = store(&scratch.0, request("p", "a.png", PNG)).unwrap();
-        assert_eq!(stored.token, "shared:p-a.png");
-        assert_eq!(std::fs::read(scratch.0.join("p-a.png")).unwrap(), PNG);
-    }
-
-    #[test]
-    fn client_names_never_leave_the_shared_directory() {
-        let scratch = Scratch::new();
-        store(&scratch.0, request("p", "kept.png", PNG)).unwrap();
-        for (page, name) in [
-            ("p", "../../escaped"),
-            ("../x", "a"),
-            ("p", "a/../../b"),
-            ("p", ".hidden"),
-        ] {
-            assert!(
-                store(&scratch.0, request(page, name, PNG)).is_err(),
-                "{page} {name}"
-            );
-        }
-        let files = scratch.files();
-        assert_eq!(files, [scratch.0.join("p-kept.png")]);
-    }
-
-    #[test]
-    fn each_page_keeps_a_bounded_number_of_files() {
-        let scratch = Scratch::new();
-        for _ in 0..3 {
-            for index in 0..MAX_FILES_PER_PAGE {
-                store(&scratch.0, request("p", &format!("{index}.png"), PNG)).unwrap();
-            }
-        }
-        assert_eq!(scratch.files().len(), MAX_FILES_PER_PAGE);
-        assert!(store(&scratch.0, request("p", "extra.png", PNG)).is_err());
-        store(&scratch.0, request("q", "extra.png", PNG)).unwrap();
-    }
-
-    #[test]
-    fn fresh_pages_cannot_grow_the_shared_directory_without_bound() {
-        let scratch = Scratch::new();
-        let pages = MAX_STORED_FILES / MAX_FILES_PER_PAGE + 8;
-        for page in 0..pages {
-            for index in 0..MAX_FILES_PER_PAGE {
-                store(
-                    &scratch.0,
-                    request(&format!("page{page}"), &format!("{index}.png"), PNG),
-                )
-                .unwrap();
-                assert!(scratch.files().len() <= MAX_STORED_FILES);
-            }
-        }
-        let newest = format!("page{}-{}.png", pages - 1, MAX_FILES_PER_PAGE - 1);
-        assert_eq!(std::fs::read(scratch.0.join(newest)).unwrap(), PNG);
-    }
-
-    /// 强制退出留下的临时文件：写入中的计入预算且不被删，超过期限的由下一次上传回收。
-    #[test]
-    fn staging_files_left_by_a_killed_process_count_and_are_reclaimed() {
-        let scratch = Scratch::new();
-        store(&scratch.0, request("p", "old.png", PNG)).unwrap();
-        let writing = scratch.0.join(".q-live.png.1.2.0");
-        let orphan = scratch.0.join(".q-dead.png.1.1.0");
-        std::fs::File::create(&writing)
-            .unwrap()
-            .set_len(MAX_STORED_BYTES)
-            .unwrap();
-        let file = std::fs::File::create(&orphan).unwrap();
-        file.set_len(MAX_STORED_BYTES).unwrap();
-        file.set_modified(SystemTime::now() - STAGING_TTL * 2)
-            .unwrap();
-
-        store(&scratch.0, request("r", "new.png", PNG)).unwrap();
-
-        assert!(!orphan.exists(), "an expired staging file is reclaimed");
-        assert!(
-            writing.exists(),
-            "an in-flight staging file is never removed"
-        );
-        assert!(
-            !scratch.0.join("p-old.png").exists(),
-            "in-flight staging bytes count toward the directory budget"
-        );
-        assert_eq!(std::fs::read(scratch.0.join("r-new.png")).unwrap(), PNG);
-    }
 }

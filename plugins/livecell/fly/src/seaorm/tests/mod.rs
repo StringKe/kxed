@@ -3,6 +3,7 @@ mod audit;
 mod cases;
 mod commit;
 mod cursor;
+mod log_redaction;
 mod many_to_many;
 mod models;
 mod relation_models;

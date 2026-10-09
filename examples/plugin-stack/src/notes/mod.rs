@@ -10,7 +10,7 @@ use kxed::prelude::*;
 use kxed::tracing;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
-use kxed_plugin_seaorm::SeaOrmPlugin;
+use kxed_plugin_seaorm::{ErrorCause, SeaOrmPlugin};
 pub use migration::migrate;
 pub(crate) use touch::TouchNote;
 
@@ -27,7 +27,12 @@ impl Plugin for NotesPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
         migrate(&db).await.map_err(|error| {
-            tracing::error!(error = %error, "notes migration failed");
+            let cause = ErrorCause::of(&error);
+            tracing::error!(
+                kind = cause.kind,
+                code = cause.code.as_deref(),
+                "notes migration failed"
+            );
             PluginError::message("notes migration failed")
         })
     }
@@ -100,14 +105,18 @@ pub(crate) async fn touch_note(
 ) -> Result<Json<NoteView>, AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     visible(&db, id).await?;
-    let mut submit = ctx.submit(TouchNote { id });
-    if let Some(value) = headers.get(IDEMPOTENCY_KEY) {
-        let value = value
-            .to_str()
-            .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))?;
-        submit = submit.key(value);
-    }
-    match submit.await?.output().await {
+    let key = headers
+        .get(IDEMPOTENCY_KEY)
+        .map(|value| value.to_str())
+        .transpose()
+        .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))?;
+    match ctx
+        .submit(TouchNote { id })
+        .maybe_key(key)
+        .await?
+        .output()
+        .await
+    {
         Ok(()) => Ok(Json(visible(&db, id).await?.into())),
         // Task 与请求之间 note 可能已被删除，此时回到查询给出的 404。
         Err(error) => {

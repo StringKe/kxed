@@ -29,7 +29,7 @@ fn admission() -> TaskAdmission {
     }
 }
 
-/// 错误值只剩 `CorruptRecord` 与 `Unavailable`，要修的是哪条记录、后端到底报了什么只能从日志得知。
+/// 错误值只剩 `CorruptRecord` 与 `Unavailable`，要修的是哪条记录、后端报了哪类错误只能从日志得知；驱动原文不进日志。
 #[tokio::test]
 async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
     let logs = Logs::new(STORAGE);
@@ -82,8 +82,12 @@ async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
         "Task storage backend call failed; treated as transient Unavailable"
     );
     assert_eq!(fields["suppressed"], "0");
+    assert_eq!(fields["kind"], "database");
+    assert_eq!(fields["code"], "1", "{fields:?}");
     assert!(
-        fields["error"].contains("no such table: kxed_task_records"),
+        fields
+            .values()
+            .all(|value| !value.contains("no such table")),
         "{fields:?}"
     );
     assert!(matches!(

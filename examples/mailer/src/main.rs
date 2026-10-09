@@ -31,7 +31,7 @@ async fn main() -> kxed::Result<()> {
 pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
     Ok(App::new()
         .config(access::require_auth(loader)?)
-        .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
+        .provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))
         .plugin(AuthPlugin::new())
         .routes(|router| {
             router

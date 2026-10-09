@@ -17,7 +17,7 @@ mod sync_health;
 
 pub use lifecycle::PresenceRuntime;
 
-use decode::{decode_evict, decode_put, decode_sync};
+pub(crate) use decode::{decode_evict, decode_put, decode_sync};
 pub(crate) use frame_retry::FrameRetry;
 use owner_version::{current_version, OwnerVersion};
 use preempt::Preempted;

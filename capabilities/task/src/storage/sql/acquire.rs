@@ -35,8 +35,18 @@ pub(super) fn begin_timed_out(
     crate::storage::backend::unavailable(error)
 }
 
-fn overloaded(error: impl Display) -> TaskStoreError {
-    tracing::debug!(%error, "Task storage connection pool is saturated");
+fn overloaded(error: impl Display + 'static) -> TaskStoreError {
+    match (&error as &dyn std::any::Any).downcast_ref::<DbErr>() {
+        Some(error) => {
+            let cause = kxed_core::database::ErrorCause::of(error);
+            tracing::debug!(
+                kind = cause.kind,
+                code = cause.code.as_deref(),
+                "Task storage connection pool is saturated"
+            );
+        }
+        None => tracing::debug!(%error, "Task storage connection pool is saturated"),
+    }
     TaskStoreError::Overloaded
 }
 

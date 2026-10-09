@@ -161,7 +161,7 @@ mod tests {
             .unwrap()
             .load()
             .unwrap()
-            .section::<RedisConfig>()
+            .config::<RedisConfig>()
             .unwrap();
         let client = with_roots(url, Duration::from_secs(10), load)
             .await

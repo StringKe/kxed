@@ -149,8 +149,9 @@ impl Pair {
         read_frame(&mut self.target, &mut self.buffer)
             .await
             .map_err(text)?;
-        // 事件体是 postcard 编码的 `SurfacePush`：64 < 128，长度 varint 只占 1 字节，其后是原样 payload。
-        if self.buffer.first() != Some(&(PAYLOAD_BYTES as u8)) || self.buffer[1..] != *request {
+        // 用框架的载荷解码函数还原事件，编码格式变化时驱动随之变化，不按字节布局断言。
+        let delivered = kxed::__private::decode_payload::<SurfacePush>(&self.buffer);
+        if delivered.is_none_or(|event| event.payload != request) {
             return Err(format!(
                 "push {} delivered a different frame",
                 self.sequence

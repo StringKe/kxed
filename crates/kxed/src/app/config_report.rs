@@ -41,7 +41,7 @@ pub(super) fn log_sources(repository: &ConfigRepository) {
 }
 
 pub(super) fn strict(repository: &ConfigRepository) -> Result<bool> {
-    Ok(repository.section::<ConfigPolicySection>()?.strict)
+    Ok(repository.config::<ConfigPolicySection>()?.strict)
 }
 
 /// start 与预检都在检查未认领前调用：应用自己的 section 总是校验，plugin 的 section 在 plugin 注册时校验，返回全部错误。

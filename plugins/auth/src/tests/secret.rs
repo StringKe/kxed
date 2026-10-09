@@ -49,7 +49,7 @@ fn secret_and_keys_together_fail_with_the_fix() {
         .load()
         .unwrap();
     let error = both
-        .section::<AuthConfig>()
+        .config::<AuthConfig>()
         .err()
         .expect("secret and keys are exclusive")
         .to_string();
@@ -65,7 +65,7 @@ fn a_short_secret_is_rejected_without_echoing_it() {
     let short = STANDARD.encode([7u8; 31]);
     let repository = with_secret(&[7u8; 31]).load().unwrap();
     let error = repository
-        .section::<AuthConfig>()
+        .config::<AuthConfig>()
         .err()
         .expect("31 bytes is below HS256")
         .to_string();

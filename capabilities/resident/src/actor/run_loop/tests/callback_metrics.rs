@@ -45,7 +45,7 @@ impl Resident for Gated {
         Ok(Unit)
     }
 
-    async fn deactivate(&mut self, _reason: DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason, _ctx: &ResidentCtx) {
         self.0.pass().await
     }
 }

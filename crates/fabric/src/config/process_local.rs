@@ -7,7 +7,7 @@ use kxed_core::ProcessLocalSurface;
 pub fn allowed_process_local(
     repository: &kxed_core::ConfigRepository,
 ) -> Result<Vec<ProcessLocalSurface>, ConfigError> {
-    parse(&repository.section::<FabricSection>()?.allow_process_local)
+    parse(&repository.config::<FabricSection>()?.allow_process_local)
 }
 
 pub(super) fn parse(names: &Seeds) -> Result<Vec<ProcessLocalSurface>, ConfigError> {

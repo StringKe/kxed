@@ -47,7 +47,7 @@ mod tests {
             .read_files(true)
             .read_dotenv(dotenv)
             .load()
-            .and_then(|repository| repository.section::<FlyTenantConfig>())
+            .and_then(|repository| repository.config::<FlyTenantConfig>())
             .map_err(|error| error.to_string())
     }
 

@@ -9,7 +9,7 @@ fn cache_with(overrides: &[(&str, &str)]) -> Cache {
     for (key, value) in overrides {
         loader = loader.with_override(key, *value).unwrap();
     }
-    let config = loader.load().unwrap().section::<CacheConfig>().unwrap();
+    let config = loader.load().unwrap().config::<CacheConfig>().unwrap();
     handle(&config)
 }
 
@@ -112,7 +112,7 @@ async fn an_oversized_conditional_write_leaves_the_current_value() {
             .unwrap()
             .load()
             .unwrap()
-            .section::<CacheConfig>()
+            .config::<CacheConfig>()
             .unwrap(),
     );
     cache.insert("k", &b"v"[..]).await.unwrap();

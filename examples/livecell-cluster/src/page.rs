@@ -6,13 +6,24 @@ use kxed::plugins::livecell::sdui::{
 };
 use kxed::serde_json;
 
-#[derive(Default)]
 pub struct ClusterPage {
     pub title: String,
     pub note: String,
     pub status: String,
     pub avatar: Option<serde_json::Value>,
-    pub token_key: Option<UploadTokenKey>,
+    pub token_key: UploadTokenKey,
+}
+
+impl ClusterPage {
+    pub fn new(token_key: UploadTokenKey) -> Self {
+        Self {
+            title: String::new(),
+            note: String::new(),
+            status: String::new(),
+            avatar: None,
+            token_key,
+        }
+    }
 }
 
 impl LiveComponent for ClusterPage {
@@ -63,11 +74,7 @@ impl LiveComponent for ClusterPage {
     fn render(&self, context: RenderContext<'_>) -> Html {
         HtmlSection::new()
             .child(HtmlH1::new().child(Html::text("Livecell Cluster Demo")))
-            .child(render_cluster_form(
-                context,
-                &self.note,
-                self.token_key.as_ref(),
-            ))
+            .child(render_cluster_form(context, &self.note, &self.token_key))
             .child(HtmlP::new().child(Html::text(&format!("Note: {}", self.note))))
             .to_html()
     }
@@ -76,13 +83,14 @@ impl LiveComponent for ClusterPage {
 pub fn render_cluster_form(
     context: RenderContext<'_>,
     note: &str,
-    token_key: Option<&UploadTokenKey>,
+    token_key: &UploadTokenKey,
 ) -> Html {
-    let mut avatar = FileUpload::make("avatar").label("Avatar").accept("image/*");
     // 字段值由浏览器写回，只认本集群为同一租户签发的上传 token
-    if let Some(key) = token_key.cloned() {
-        avatar = avatar.verify_token(move |token, viewer| key.open(token, viewer).is_some());
-    }
+    let key = token_key.clone();
+    let avatar = FileUpload::make("avatar")
+        .label("Avatar")
+        .accept("image/*")
+        .verify_token(move |token, viewer| key.open(token, viewer).is_some());
     Html::fragment([
         context.render(Wizard::make("wizard").steps([
             Step::make("Profile").schema(Schema::new().component(TextInput::make("title").live())),

@@ -18,14 +18,11 @@ async fn main() -> kxed::Result<()> {
 }
 
 fn app(repository: &ConfigRepository) -> kxed::Result<App> {
-    let config = repository.section::<LivecellClusterConfig>()?;
+    let config = repository.config::<LivecellClusterConfig>()?;
     let (app, plugin, token_key) = uploads(App::new(), LivecellPlugin::new(), repository, &config)?;
     let broadcast_token = config.broadcast_token().map(str::to_owned);
 
-    let plugin = plugin.page("/", move || ClusterPage {
-        token_key: token_key.clone(),
-        ..ClusterPage::default()
-    })?;
+    let plugin = plugin.page("/", move || ClusterPage::new(token_key.clone()))?;
     let realtime = plugin.runtime();
 
     Ok(app
@@ -37,7 +34,7 @@ fn app(repository: &ConfigRepository) -> kxed::Result<App> {
         .plugin(plugin))
 }
 
-type Uploads = (App, LivecellPlugin, Option<UploadTokenKey>);
+type Uploads = (App, LivecellPlugin, UploadTokenKey);
 
 /// 对象存储全集群可读，桶与凭据取自 `object_store.s3`，缺 bucket 时启动失败。
 /// 页面用同一把 token 密钥校验浏览器写回的上传 token。
@@ -51,17 +48,17 @@ fn uploads(
     use kxed::plugins::livecell::ObjectStoreUploadSettings;
     use kxed::plugins::object_store::ObjectStorePlugin;
     let token_key = repository
-        .section::<ObjectStoreUploadSettings>()?
+        .config::<ObjectStoreUploadSettings>()?
         .token_key()?;
     Ok((
         app.plugin(ObjectStorePlugin::new()),
         plugin.object_store_uploads(),
-        Some(token_key),
+        token_key,
     ))
 }
 
-/// 必须显式提供：相对路径在多进程下各写各的 CWD，两台机器的上传会各自落盘、互相读不到，
-/// 且会静默成功，不能给一个不安全的默认值。
+/// 两项都必须显式提供：相对路径在多进程下各写各的 CWD，上传会静默成功却互相读不到；
+/// 各进程的 token 密钥不同，一个进程签发的上传 token 在另一个进程验不过。
 #[cfg(not(feature = "object-store"))]
 fn uploads(
     app: App,
@@ -73,9 +70,12 @@ fn uploads(
     if shared_dir.is_empty() {
         return Err("set livecell_cluster.shared_dir (KXED__LIVECELL_CLUSTER__SHARED_DIR) to a cluster-shared directory".into());
     }
+    let Some(token_key) = config.upload_token_key() else {
+        return Err("set livecell_cluster.upload_token_secret (KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET) to one secret of at least 32 bytes shared by every process".into());
+    };
     Ok((
         app,
-        plugin.upload_handler(upload::handler(shared_dir.into())),
-        None,
+        plugin.upload_handler(upload::handler(shared_dir.into(), token_key.clone())),
+        token_key,
     ))
 }

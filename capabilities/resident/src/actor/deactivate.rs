@@ -1,5 +1,5 @@
 use crate::metrics::{OwnerLog, ResidentMetrics};
-use crate::{DeactivateReason, Resident};
+use crate::{DeactivateReason, Resident, ResidentCtx};
 use kxed_core::catch_handler_panic;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -7,6 +7,7 @@ use tokio::time::timeout;
 pub(super) async fn run_deactivate<R: Resident>(
     resident: &mut R,
     reason: DeactivateReason,
+    ctx: &ResidentCtx,
     deadline: Duration,
     metrics: &ResidentMetrics,
 ) {
@@ -14,7 +15,7 @@ pub(super) async fn run_deactivate<R: Resident>(
         let _timer = metrics.start_deactivate();
         timeout(
             deadline,
-            catch_handler_panic("resident", async { resident.deactivate(reason).await }),
+            catch_handler_panic("resident", async { resident.deactivate(reason, ctx).await }),
         )
         .await
     };

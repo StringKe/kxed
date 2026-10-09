@@ -4,6 +4,9 @@ mod broadcast;
 mod config;
 mod connections;
 mod frame;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod handler;
 mod members;
 mod plugin;

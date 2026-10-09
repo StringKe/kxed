@@ -14,7 +14,7 @@ fn counts_per_process(running: &RunningPluginHarness, topology: &ProcessTopology
 #[test]
 fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() {
     let defaults = ConfigLoader::testing().load().unwrap();
-    let config = defaults.section::<SecurityConfig>().unwrap();
+    let config = defaults.config::<SecurityConfig>().unwrap();
     assert_eq!(config.rate_limit.backend, RateLimitBackendKind::Auto);
     let layered = ConfigLoader::testing()
         .with_default("security.rate_limit.backend", "redis")
@@ -23,14 +23,14 @@ fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() 
         .unwrap()
         .load()
         .unwrap();
-    let config = layered.section::<SecurityConfig>().unwrap();
+    let config = layered.config::<SecurityConfig>().unwrap();
     assert_eq!(config.rate_limit.backend, RateLimitBackendKind::Memory);
     let error = ConfigLoader::testing()
         .with_override("security.rate_limit.backend", "governor")
         .unwrap()
         .load()
         .unwrap()
-        .section::<SecurityConfig>()
+        .config::<SecurityConfig>()
         .err()
         .expect("an unknown backend must fail closed")
         .to_string();

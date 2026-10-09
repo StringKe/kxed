@@ -1,9 +1,11 @@
-use argon2::{Argon2, Params, PasswordHash, PasswordVerifier as _};
+use argon2::{
+    Algorithm, Argon2, Params, PasswordHash, PasswordHasher as _, PasswordVerifier as _, Version,
+};
 use kxed_core::plugin::{PluginError, PluginTasks};
 use kxed_core::{ExposeSecret, SecretString};
 use std::fmt::{Display, Formatter};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::{Semaphore, TryAcquireError};
 
 use crate::PasswordConfig;
@@ -19,6 +21,8 @@ struct PasswordVerifierInner {
     tasks: PluginTasks,
     accepting: AtomicBool,
     active: AtomicUsize,
+    /// 占位运算跟随应用实际存的哈希参数，应用调高参数后不必同步改任何常量。
+    placeholder: Mutex<Params>,
 }
 
 #[derive(Clone, Copy)]
@@ -45,6 +49,7 @@ impl PasswordVerifier {
                 tasks,
                 accepting: AtomicBool::new(true),
                 active: AtomicUsize::new(0),
+                placeholder: Mutex::new(Params::default()),
             }),
         }
     }
@@ -54,10 +59,24 @@ impl PasswordVerifier {
         password: SecretString,
         encoded_hash: String,
     ) -> Result<bool, PasswordVerifyError> {
+        self.verify_or_placeholder(password, Some(encoded_hash))
+            .await
+    }
+
+    /// 登录时账户不存在就传 `None`：按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 false，
+    /// 容量拒绝与报错不随账户是否存在而变，应用不必自备占位哈希；进程内第一次真实校验之前按 Argon2 缺省参数运算。
+    pub async fn verify_or_placeholder(
+        &self,
+        password: SecretString,
+        encoded_hash: Option<String>,
+    ) -> Result<bool, PasswordVerifyError> {
         if password.expose_secret().len() > self.inner.limits.max_password_bytes {
             return Err(PasswordVerifyError::InputTooLong);
         }
-        if encoded_hash.len() > self.inner.limits.max_hash_bytes {
+        if encoded_hash
+            .as_ref()
+            .is_some_and(|hash| hash.len() > self.inner.limits.max_hash_bytes)
+        {
             return Err(PasswordVerifyError::HashRejected);
         }
         if !self.inner.accepting.load(Ordering::Acquire) {
@@ -80,9 +99,12 @@ impl PasswordVerifier {
         self.inner
             .tasks
             .spawn_blocking("argon2-password-verification", move || {
-                let _active = active;
+                let active = active;
                 let _permit = permit;
-                verify_blocking(password, encoded_hash, limits)
+                match encoded_hash {
+                    Some(hash) => verify_blocking(password, hash, limits, &active.0.placeholder),
+                    None => placeholder_blocking(password, active.0.placeholder_params()),
+                }
             })
             .map_err(|error| match error {
                 PluginError::Capacity(_) => PasswordVerifyError::Busy,
@@ -100,6 +122,20 @@ impl PasswordVerifier {
     #[cfg(test)]
     pub(crate) fn active_verifications(&self) -> usize {
         self.inner.active.load(Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn placeholder_params(&self) -> Params {
+        self.inner.placeholder_params()
+    }
+}
+
+impl PasswordVerifierInner {
+    fn placeholder_params(&self) -> Params {
+        self.placeholder
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 
@@ -122,6 +158,7 @@ fn verify_blocking(
     password: SecretString,
     encoded_hash: String,
     limits: PasswordLimits,
+    placeholder: &Mutex<Params>,
 ) -> Result<bool, PasswordVerifyError> {
     let parsed = PasswordHash::new(&encoded_hash).map_err(|_| PasswordVerifyError::HashRejected)?;
     if parsed.algorithm.as_str() != "argon2id" || parsed.version != Some(19) {
@@ -134,11 +171,24 @@ fn verify_blocking(
     {
         return Err(PasswordVerifyError::HashRejected);
     }
-    match Argon2::default().verify_password(password.expose_secret().as_bytes(), &parsed) {
+    let verified = Argon2::default().verify_password(password.expose_secret().as_bytes(), &parsed);
+    *placeholder.lock().unwrap_or_else(PoisonError::into_inner) = params;
+    match verified {
         Ok(()) => Ok(true),
         Err(argon2::password_hash::Error::PasswordInvalid) => Ok(false),
         Err(_) => Err(PasswordVerifyError::HashRejected),
     }
+}
+
+/// 生成一次同参数的哈希与校验一次成本相同，结果丢弃。
+fn placeholder_blocking(
+    password: SecretString,
+    params: Params,
+) -> Result<bool, PasswordVerifyError> {
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, params)
+        .hash_password(password.expose_secret().as_bytes())
+        .map(|_| false)
+        .map_err(|_| PasswordVerifyError::Unavailable)
 }
 
 #[non_exhaustive]

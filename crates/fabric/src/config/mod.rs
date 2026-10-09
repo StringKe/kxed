@@ -73,7 +73,7 @@ impl FabricConfig {
     }
 
     pub fn from_repository(repository: &kxed_core::ConfigRepository) -> Result<Self, ConfigError> {
-        let settings = repository.section::<FabricSection>()?;
+        let settings = repository.config::<FabricSection>()?;
         Self::from_settings(&settings)
     }
 

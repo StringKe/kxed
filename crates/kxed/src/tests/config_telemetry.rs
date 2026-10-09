@@ -21,7 +21,7 @@ fn telemetry_is_claimed_and_off_by_default() {
         .contains(&"telemetry".to_owned()));
     let settings = runtime
         .repository()
-        .section::<crate::telemetry::TelemetrySection>()
+        .config::<crate::telemetry::TelemetrySection>()
         .unwrap()
         .settings()
         .unwrap();
@@ -66,7 +66,7 @@ fn telemetry_settings_layer_file_and_env() {
             .read_dotenv(dotenv)
             .load()
             .unwrap()
-            .section::<crate::telemetry::TelemetrySection>()
+            .config::<crate::telemetry::TelemetrySection>()
             .unwrap()
             .settings()
             .unwrap()
@@ -106,7 +106,7 @@ fn logs_export_is_off_by_default_and_keeps_its_level() {
         loader
             .load()
             .unwrap()
-            .section::<crate::telemetry::TelemetrySection>()
+            .config::<crate::telemetry::TelemetrySection>()
             .unwrap()
             .settings()
             .unwrap()

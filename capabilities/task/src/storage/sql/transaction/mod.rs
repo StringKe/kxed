@@ -105,7 +105,12 @@ impl Drop for SqlTransaction {
                 None => rollback.await,
             };
             if let Err(error) = rolled_back {
-                tracing::warn!(%error, "abandoned Task transaction failed to roll back");
+                let cause = kxed_core::database::ErrorCause::of(&error);
+                tracing::warn!(
+                    kind = cause.kind,
+                    code = cause.code.as_deref(),
+                    "abandoned Task transaction failed to roll back"
+                );
             }
             drop(held);
         });

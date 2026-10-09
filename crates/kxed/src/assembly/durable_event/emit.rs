@@ -49,6 +49,12 @@ impl<'a, E> EmitDurable<'a, E> {
         self
     }
 
+    /// 键可有可无时用：`None` 等于不设键，链式写法不必拆开。
+    pub fn maybe_key(mut self, key: Option<impl Into<String>>) -> Self {
+        self.key = key.map(Into::into);
+        self
+    }
+
     /// 在调用方的 sea-orm 事务里接纳，事务须开在 Task 存储所在的数据库上：返回错误时调用方回滚（`?` 丢弃事务即回滚），
     /// 已接纳的记录随之撤销。只收事务是为了让这条错误分类成立；不需要同提交时去掉它。
     pub fn within<'c>(self, transaction: &'c sea_orm::DatabaseTransaction) -> EmitDurable<'c, E>

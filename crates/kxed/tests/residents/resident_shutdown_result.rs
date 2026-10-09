@@ -87,7 +87,7 @@ impl Resident for SlowResident {
             .ok_or_else(|| "Observed state was not provided".to_owned())
     }
 
-    async fn deactivate(&mut self, reason: DeactivateReason) {
+    async fn deactivate(&mut self, reason: DeactivateReason, _ctx: &ResidentCtx) {
         *self.0.deactivated.lock().unwrap() = Some(reason);
     }
 }

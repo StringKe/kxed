@@ -223,7 +223,7 @@ mod tests {
             .unwrap()
             .load()
             .unwrap()
-            .section::<SearchConfig>()
+            .config::<SearchConfig>()
             .unwrap();
         let analytics = Database::connect(config.analytics_connect_options().unwrap())
             .await

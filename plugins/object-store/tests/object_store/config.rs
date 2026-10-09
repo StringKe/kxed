@@ -14,7 +14,7 @@ fn section_error(overrides: &[(&str, serde_json::Value)]) -> String {
     loader
         .load()
         .unwrap()
-        .section::<S3Settings>()
+        .config::<S3Settings>()
         .expect_err("the section must fail closed")
         .to_string()
 }
@@ -28,7 +28,7 @@ fn defaults_target_aws_with_a_ten_second_timeout_and_no_bucket() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<S3Settings>()
+        .config::<S3Settings>()
         .unwrap();
     assert_eq!(config.region, "us-east-1");
     assert_eq!(config.endpoint, "");
@@ -53,14 +53,14 @@ fn environment_values_override_the_file_and_defaults() {
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
-    let file = loader().load().unwrap().section::<S3Settings>().unwrap();
+    let file = loader().load().unwrap().config::<S3Settings>().unwrap();
     assert_eq!(file.bucket, "from-file");
     assert_eq!(file.region, "eu-west-1");
     let env = loader()
         .read_dotenv(true)
         .load()
         .unwrap()
-        .section::<S3Settings>()
+        .config::<S3Settings>()
         .unwrap();
     assert_eq!(env.bucket, "from-env");
     assert_eq!(env.region, "eu-west-1");
@@ -75,7 +75,7 @@ fn credentials_never_reach_debug_output_or_errors() {
         .and_then(|loader| loader.with_override("object_store.s3.access_key_id", "AKIAEXAMPLE"))
         .and_then(|loader| loader.with_override("object_store.s3.secret_access_key", SECRET))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.section::<S3Settings>())
+        .and_then(|repository| repository.config::<S3Settings>())
         .unwrap();
     let debug = format!("{config:?}");
     assert!(
@@ -137,7 +137,7 @@ fn a_plain_http_endpoint_requires_allow_http() {
             .and_then(|loader| loader.with_override("object_store.s3.endpoint", endpoint))
             .and_then(|loader| loader.with_override("object_store.s3.allow_http", allow_http))
             .and_then(|loader| loader.load())
-            .and_then(|repository| repository.section::<S3Settings>())
+            .and_then(|repository| repository.config::<S3Settings>())
             .is_ok()
     };
     assert!(accepted("http://minio:9000", true));

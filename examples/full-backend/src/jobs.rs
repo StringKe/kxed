@@ -74,11 +74,8 @@ pub(super) async fn dispatch_report(
         uid: user,
         report: message.text,
     };
-    let mut submit = ctx.submit(task);
-    if let Some(key) = client_key(&headers)? {
-        submit = submit.key(key);
-    }
-    submit = match query.delay_ms {
+    let submit = ctx.submit(task).maybe_key(client_key(&headers)?);
+    let submit = match query.delay_ms {
         None => submit,
         Some(delay_ms) if !(1..=MAX_DELAY_MS).contains(&delay_ms) => {
             return Err(AppErr::bad_request(format!(

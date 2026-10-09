@@ -10,7 +10,7 @@ fn rejected(path: &str, value: serde_json::Value) -> String {
         .unwrap()
         .load()
         .unwrap()
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .err()
         .unwrap_or_else(|| panic!("{path} must fail closed"))
         .to_string()

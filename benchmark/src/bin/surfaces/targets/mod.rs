@@ -11,6 +11,8 @@ mod redis;
 mod resident;
 mod seaorm;
 mod search;
+#[cfg(test)]
+mod selfcheck;
 pub(crate) mod support;
 mod tasks;
 mod tcp;

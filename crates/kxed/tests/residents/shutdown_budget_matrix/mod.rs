@@ -59,7 +59,7 @@ impl Resident for Ledger {
         Ok(Self(ctx.id().as_str().to_owned()))
     }
 
-    async fn deactivate(&mut self, reason: DeactivateReason) {
+    async fn deactivate(&mut self, reason: DeactivateReason, _ctx: &ResidentCtx) {
         DEACTIVATED.lock().unwrap().push((self.0.clone(), reason));
     }
 }

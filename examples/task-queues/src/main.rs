@@ -25,7 +25,7 @@ async fn main() -> kxed::Result<()> {
 pub(crate) fn app() -> App {
     App::new()
         .provide(jobs::Gateway::default())
-        .provide_with(|config| Ok(admin::AdminToken::new(config.section()?)?))
+        .provide_with(|config| Ok(admin::AdminToken::new(config.config()?)?))
         .cron_named(
             jobs::DAILY_SALES,
             "0 0 2 * * *",

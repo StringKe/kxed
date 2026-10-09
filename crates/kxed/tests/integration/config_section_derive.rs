@@ -142,7 +142,7 @@ async fn a_provide_with_failure_is_reported_by_the_check_and_by_start() {
         )
         .plugin(DeriveOwner)
         .provide_with(|config| {
-            let probe = config.section::<DeriveProbeConfig>()?;
+            let probe = config.config::<DeriveProbeConfig>()?;
             Ok(format!("{}:{}", probe.endpoint, probe.limit))
         })
         .start()

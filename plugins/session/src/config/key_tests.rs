@@ -8,7 +8,7 @@ fn section_with_key(mode: &str, key: &str) -> Result<(), String> {
         .with_override("session.cookie.protection.mode", mode)
         .and_then(|loader| loader.with_override("session.cookie.protection.key_base64", key))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.section::<SessionConfig>().map(drop))
+        .and_then(|repository| repository.config::<SessionConfig>().map(drop))
         .map_err(|error| error.to_string())
 }
 

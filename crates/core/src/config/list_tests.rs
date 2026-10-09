@@ -46,7 +46,7 @@ fn load(dotenv: &str, file: Option<&str>) -> ConfigRepository {
 
 fn rejection(dotenv: &str) -> String {
     load(dotenv, None)
-        .section::<Lists>()
+        .config::<Lists>()
         .unwrap_err()
         .to_string()
 }
@@ -57,7 +57,7 @@ fn comma_separated_text_fills_scalar_lists() {
         "KXED__LISTS__ORIGINS=\"https://a.example, https://b.example\"\nKXED__LISTS__PORTS=80,443\nKXED__LISTS__TAGS=blue\n",
         None,
     );
-    let lists = repository.section::<Lists>().unwrap();
+    let lists = repository.config::<Lists>().unwrap();
     assert_eq!(lists.origins, ["https://a.example", "https://b.example"]);
     assert_eq!(lists.ports, [80, 443]);
     assert_eq!(lists.tags.as_deref(), Some(&["blue".to_owned()][..]));
@@ -70,7 +70,7 @@ fn comma_separated_text_fills_scalar_lists() {
 #[test]
 fn an_empty_value_is_an_empty_list() {
     let repository = load("KXED__LISTS__ORIGINS=\nKXED__LISTS__PORTS=  \n", None);
-    let lists = repository.section::<Lists>().unwrap();
+    let lists = repository.config::<Lists>().unwrap();
     assert!(lists.origins.is_empty());
     assert!(lists.ports.is_empty());
 }
@@ -91,7 +91,7 @@ fn indexed_keys_build_a_list_of_tables() {
         "KXED__LISTS__KEYS__1__NAME=backup\nKXED__LISTS__KEYS__1__PORT=2\nKXED__LISTS__KEYS__0__NAME=primary\nKXED__LISTS__KEYS__0__PORT=1\n",
         None,
     );
-    let keys = &repository.section::<Lists>().unwrap().keys;
+    let keys = &repository.config::<Lists>().unwrap().keys;
     assert_eq!(
         keys,
         &[
@@ -119,7 +119,7 @@ fn an_environment_list_replaces_the_file_array() {
         "KXED__LISTS__PORTS=8080\n",
         Some("origins = \"https://file.example\"\nports = [80, 443]\n"),
     );
-    let lists = repository.section::<Lists>().unwrap();
+    let lists = repository.config::<Lists>().unwrap();
     assert_eq!(lists.ports, [8080]);
     assert_eq!(lists.origins, ["https://file.example"]);
 }

@@ -11,7 +11,7 @@ pub(crate) type ConfiguredState =
 impl App {
     /// 配置来源，缺省为 `ConfigLoader::new()`：工作目录的 `config/**/*.toml`（文件路径即 namespace）、
     /// `config/environments/<KXED_ENV>/`、`.env` 与 `KXED__*` 环境变量。
-    /// 换配置根或在测试里覆盖键时传自己的 loader；重复调用时 `start` 失败。
+    /// 只设置来源，读取 section 用上下文或 `provide_with` 闭包参数上的 `config::<T>()`；换配置根或在测试里覆盖键时传自己的 loader，重复调用时 `start` 失败。
     pub fn config(mut self, loader: ConfigLoader) -> Self {
         let slot = &mut self.config_loader;
         set_once(slot, loader, "config", &mut self.startup_errors);
@@ -31,7 +31,7 @@ impl App {
         self
     }
 
-    /// 与 [`App::provide`] 相同，值由配置构造：`|config| Ok(config.section::<MailConfig>()?.mailer())`。
+    /// 与 [`App::provide`] 相同，值由配置构造：`|config| Ok(config.config::<MailConfig>()?.mailer())`。
     /// 闭包同步执行、不做 I/O，`KXED_CONFIG_CHECK` 预检同样执行它并报出同一条错误；要连库的依赖放进 [`App::plugins_with`]。
     #[track_caller]
     pub fn provide_with<T, F>(mut self, build: F) -> Self

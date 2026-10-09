@@ -64,7 +64,7 @@ fn config(url: &str, writable: bool) -> Arc<DatabaseConfig> {
         .unwrap()
         .load()
         .unwrap()
-        .section::<DatabaseConfig>()
+        .config::<DatabaseConfig>()
         .unwrap()
 }
 

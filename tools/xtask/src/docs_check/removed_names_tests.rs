@@ -1,4 +1,4 @@
-use super::removed_names::{check, REMOVED};
+use super::removed_names::{check, doc_lines, is_production_rust, REMOVED};
 
 fn found(path: &str, source: &str) -> Vec<String> {
     check(REMOVED, &[(path.to_owned(), source.to_owned())])
@@ -40,4 +40,48 @@ fn literal_phrases_and_alert_rules_are_checked() {
     let prose = "工作目录的 kxed.toml 与 config/<env>.toml。\n";
     let failures = found("docs/SPEC.md", prose);
     assert_eq!(names(&failures), ["kxed.toml", "config/<env>.toml"]);
+}
+
+#[test]
+fn a_retired_qualified_method_does_not_block_a_live_namesake() {
+    let live = "`LiveErrorKind::is_retryable` 判定 Livecell 错误能否重发。\n";
+    assert_eq!(found("docs/LIVECELL.md", live), Vec::<String>::new());
+    let stale = "旧写法 `CallFailure::is_retryable` 与 `ResidentError::is_retryable`。\n";
+    let failures = found("docs/SPEC.md", stale);
+    assert_eq!(
+        names(&failures),
+        ["CallFailure::is_retryable", "ResidentError::is_retryable"]
+    );
+}
+
+#[test]
+fn rustdoc_lines_keep_their_line_numbers_and_code_is_ignored() {
+    let source = "use a::AxumRouter;\n\n  /// 见 [`AxumRouter`]。\n//! 见 TaskOptions。\n";
+    let failures = found("src/router.rs", &doc_lines(source));
+    assert_eq!(failures.len(), 2);
+    assert!(failures[0].starts_with("src/router.rs:3: mentions the removed API `AxumRouter`"));
+    assert!(failures[1].starts_with("src/router.rs:4: mentions the removed API `TaskOptions`"));
+}
+
+#[test]
+fn only_production_rust_files_are_scanned() {
+    for path in [
+        "crates/kxed/src/protocol/router.rs",
+        "plugins/livecell/fly/src/lib.rs",
+        "benchmark/gates/src/main.rs",
+    ] {
+        assert!(is_production_rust(path), "{path}");
+    }
+    for path in [
+        "crates/kxed/tests/integration/main.rs",
+        "tests/runtime/src/lib.rs",
+        "plugins/seaorm/src/log_tests.rs",
+        "crates/core/src/handler/error/tests.rs",
+        "third_party/fred/src/lib.rs",
+        "tools/xtask/src/docs_check/removed_names.rs",
+        "fuzz/src/lib.rs",
+        "docs/SPEC.md",
+    ] {
+        assert!(!is_production_rust(path), "{path}");
+    }
 }

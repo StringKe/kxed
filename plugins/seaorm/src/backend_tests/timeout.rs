@@ -17,7 +17,7 @@ fn config(url: &str, timeout: Option<&str>) -> Arc<DatabaseConfig> {
             .with_override("database.statement_timeout", timeout)
             .unwrap();
     }
-    loader.load().unwrap().section::<DatabaseConfig>().unwrap()
+    loader.load().unwrap().config::<DatabaseConfig>().unwrap()
 }
 
 async fn connect(url: &str, timeout: Option<&str>) -> DatabaseConnection {

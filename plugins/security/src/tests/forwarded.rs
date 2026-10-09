@@ -14,7 +14,7 @@ const IGNORED: &str = "kxed_security_forwarded_header_ignored_total";
 #[test]
 fn trusted_proxy_policy_defaults_to_unset_and_accepts_only_the_three_values() {
     let defaults = ConfigLoader::testing().load().unwrap();
-    let config = defaults.section::<SecurityConfig>().unwrap();
+    let config = defaults.config::<SecurityConfig>().unwrap();
     assert_eq!(config.trusted_proxy.policy, TrustedProxyPolicy::Unset);
     for (value, policy) in [
         ("unset", TrustedProxyPolicy::Unset),
@@ -22,7 +22,7 @@ fn trusted_proxy_policy_defaults_to_unset_and_accepts_only_the_three_values() {
         ("forwarded_headers", TrustedProxyPolicy::ForwardedHeaders),
     ] {
         let config = repository(&[("security.trusted_proxy.policy", json!(value))]);
-        let section = config.section::<SecurityConfig>().unwrap();
+        let section = config.config::<SecurityConfig>().unwrap();
         assert_eq!(section.trusted_proxy.policy, policy, "{value}");
     }
     let error = ConfigLoader::testing()
@@ -30,7 +30,7 @@ fn trusted_proxy_policy_defaults_to_unset_and_accepts_only_the_three_values() {
         .unwrap()
         .load()
         .unwrap()
-        .section::<SecurityConfig>()
+        .config::<SecurityConfig>()
         .err()
         .expect("the retired value must fail closed")
         .to_string();

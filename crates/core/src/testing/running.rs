@@ -77,7 +77,7 @@ impl RunningPluginHarness {
     where
         T: ConfigSection,
     {
-        self.config_repository()?.section::<T>()
+        self.config_repository()?.config::<T>()
     }
 
     pub fn readiness(&self) -> PluginReadiness {

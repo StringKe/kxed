@@ -9,7 +9,7 @@ fn section_error(path: &str, value: impl serde::Serialize) -> String {
         .unwrap()
         .load()
         .unwrap()
-        .section::<I18nConfig>()
+        .config::<I18nConfig>()
         .err()
         .unwrap_or_else(|| panic!("{path} must fail closed"))
         .to_string()
@@ -20,7 +20,7 @@ fn defaults_read_every_locale_under_locales_with_english_as_default() {
     let config = ConfigLoader::testing()
         .load()
         .unwrap()
-        .section::<I18nConfig>()
+        .config::<I18nConfig>()
         .unwrap();
     assert_eq!(config.dir, Path::new("locales"));
     assert_eq!(config.default_locale, "en");
@@ -43,13 +43,13 @@ fn environment_values_override_the_file_and_defaults() {
     )
     .unwrap();
     let loader = || ConfigLoader::testing().root(root.path()).read_files(true);
-    let file = loader().load().unwrap().section::<I18nConfig>().unwrap();
+    let file = loader().load().unwrap().config::<I18nConfig>().unwrap();
     assert_eq!(file.supported, ["zh-CN"]);
     let env = loader()
         .read_dotenv(true)
         .load()
         .unwrap()
-        .section::<I18nConfig>()
+        .config::<I18nConfig>()
         .unwrap();
     assert_eq!(env.dir, Path::new("from-file"));
     assert_eq!(env.default_locale, "zh-CN");

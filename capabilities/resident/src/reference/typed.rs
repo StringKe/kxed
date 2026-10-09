@@ -25,7 +25,7 @@ impl<R: Resident> ResidentRef<R> {
         }
     }
 
-    /// 显式指定截止时间的 [`Self::call`]，错误分类相同。
+    /// 显式指定等待时长的 [`Self::call`]：`deadline` 是从现在起的相对时长，不是绝对时刻；错误分类相同。
     pub fn call_until<M>(&self, message: M, deadline: Duration) -> ResidentCallFuture<'_, R, M> {
         ResidentCallFuture {
             reference: self,

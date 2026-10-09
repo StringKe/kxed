@@ -7,7 +7,7 @@ use std::time::Duration;
 
 #[test]
 fn defaults_are_closed_and_valid() {
-    let config = repository(&[]).section::<SecurityConfig>().unwrap();
+    let config = repository(&[]).config::<SecurityConfig>().unwrap();
     assert!(config.cors.allow_origins.is_empty());
     assert!(!config.cors.allow_credentials);
     assert_eq!(config.trusted_proxy.policy, TrustedProxyPolicy::Unset);
@@ -28,7 +28,7 @@ fn route_rate_limits_accept_valid_tiers_and_name_the_failing_entry() {
     )]);
     assert_eq!(
         accepted
-            .section::<SecurityConfig>()
+            .config::<SecurityConfig>()
             .unwrap()
             .rate_limit
             .routes
@@ -128,7 +128,7 @@ fn origins_must_equal_the_browser_serialization() {
     )]);
     assert_eq!(
         accepted
-            .section::<SecurityConfig>()
+            .config::<SecurityConfig>()
             .unwrap()
             .cors
             .allow_origins
@@ -208,10 +208,10 @@ fn unbounded_or_zero_limits_are_rejected() {
 
 #[test]
 fn redis_timeout_reads_a_humantime_duration() {
-    let config = repository(&[]).section::<SecurityConfig>().unwrap();
+    let config = repository(&[]).config::<SecurityConfig>().unwrap();
     assert_eq!(config.rate_limit.redis_timeout, Duration::from_millis(100));
     let repository = repository(&[("security.rate_limit.redis_timeout", json!("2s"))]);
-    let config = repository.section::<SecurityConfig>().unwrap();
+    let config = repository.config::<SecurityConfig>().unwrap();
     assert_eq!(config.rate_limit.redis_timeout, Duration::from_secs(2));
 }
 
@@ -230,7 +230,7 @@ fn redis_timeout_layers_defaults_file_and_env() {
     )
     .unwrap();
     let timeout = |loader: ConfigLoader| {
-        let config = loader.load().unwrap().section::<SecurityConfig>().unwrap();
+        let config = loader.load().unwrap().config::<SecurityConfig>().unwrap();
         config.rate_limit.redis_timeout
     };
     let loader = || ConfigLoader::testing().root(root.path());
@@ -249,7 +249,7 @@ fn a_rate_limit_acknowledgement_key_fails_closed_without_echoing_the_value() {
         "security.rate_limit.per_process_in_cluster",
         json!("secret-yes"),
     )])
-    .section::<SecurityConfig>()
+    .config::<SecurityConfig>()
     .err()
     .expect("the rate_limit section has no acknowledgement key");
     let message = error.to_string();
@@ -290,7 +290,7 @@ fn the_config_check_rejects_what_start_would_reject() {
 
 fn assert_rejected(repository: ConfigRepository, expected: &str) {
     let error = repository
-        .section::<SecurityConfig>()
+        .config::<SecurityConfig>()
         .err()
         .expect("invalid security config must fail");
     assert!(error.to_string().contains(expected), "{error}");

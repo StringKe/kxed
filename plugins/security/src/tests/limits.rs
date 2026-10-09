@@ -23,12 +23,12 @@ fn configured_limits_accept_their_upper_bounds_and_reject_one_more() {
     ] {
         assert!(
             repository(&[(path, json!(max))])
-                .section::<SecurityConfig>()
+                .config::<SecurityConfig>()
                 .is_ok(),
             "{path} = {max}"
         );
         let error = repository(&[(path, json!(max + 1))])
-            .section::<SecurityConfig>()
+            .config::<SecurityConfig>()
             .err()
             .expect("one above the bound fails");
         assert!(error.to_string().contains("must be between"), "{error}");

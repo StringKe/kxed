@@ -88,7 +88,7 @@ async fn invalid_config_fails_closed_without_echoing_secrets() {
         let error = ConfigLoader::testing()
             .with_override(path, value)
             .and_then(|loader| loader.load())
-            .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()))
+            .and_then(|repository| repository.config::<SearchConfig>().map(|_| ()))
             .expect_err(path);
         let message = error.to_string();
         assert!(message.contains("search"), "{path}: {message}");
@@ -99,7 +99,7 @@ async fn invalid_config_fails_closed_without_echoing_secrets() {
         .with_override("search.max_limit", 20)
         .and_then(|loader| loader.with_override("search.default_limit", 21))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()))
+        .and_then(|repository| repository.config::<SearchConfig>().map(|_| ()))
         .expect_err("default_limit above max_limit");
     assert!(
         default_above_max.to_string().contains("default_limit"),
@@ -111,7 +111,7 @@ async fn invalid_config_fails_closed_without_echoing_secrets() {
         .and_then(|loader| loader.with_override("search.default_limit", 1_000))
         .and_then(|loader| loader.with_override("search.analytics.max_rows", 100_000))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.section::<SearchConfig>())
+        .and_then(|repository| repository.config::<SearchConfig>())
         .unwrap();
     assert_eq!(
         (
@@ -126,7 +126,7 @@ async fn invalid_config_fails_closed_without_echoing_secrets() {
         .with_override("search.engine", "memory")
         .and_then(|loader| loader.with_override("search.analytics.url", UNREACHABLE))
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()));
+        .and_then(|repository| repository.config::<SearchConfig>().map(|_| ()));
     assert!(memory_with_url.is_err());
 
     let message = boot_error(harness().config_override("search.max_limit", 0)).await;
@@ -227,7 +227,7 @@ fn analytics_connections_carry_a_statement_timeout() {
                 .with_override("search.analytics.statement_timeout", timeout)
                 .unwrap();
         }
-        let config = loader.load().unwrap().section::<SearchConfig>().unwrap();
+        let config = loader.load().unwrap().config::<SearchConfig>().unwrap();
         config.analytics_connect_options().unwrap()
     };
     let default = options(UNREACHABLE, None);
@@ -246,7 +246,7 @@ fn analytics_connections_carry_a_statement_timeout() {
     let zero = ConfigLoader::testing()
         .with_override("search.analytics.statement_timeout", "0s")
         .and_then(|loader| loader.load())
-        .and_then(|repository| repository.section::<SearchConfig>().map(|_| ()));
+        .and_then(|repository| repository.config::<SearchConfig>().map(|_| ()));
     assert!(zero.is_err());
 }
 
@@ -256,7 +256,7 @@ fn engine_kinds_parse_from_lowercase_names() {
         .with_override("search.engine", "memory")
         .and_then(|loader| loader.load())
         .unwrap();
-    let config = repository.section::<SearchConfig>().unwrap();
+    let config = repository.config::<SearchConfig>().unwrap();
     assert_eq!(config.engine, EngineKind::Memory);
     assert_eq!(config.postgres_text_search_config, "simple");
 }
