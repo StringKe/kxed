@@ -1,0 +1,336 @@
+# HTTP extras
+
+This page adds four HTTP capabilities: SSE subscriptions to room announcements, multipart uploads, static files under `/assets`, and messages in the language of the request.
+
+## Write the code
+
+Create `Cargo.toml` with the `multipart`, `static-files` and `i18n` features:
+
+```toml
+[package]
+name = "guide-http-extras"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["multipart", "static-files", "i18n"] }
+```
+
+Create `src/feed.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::prelude::*;
+use kxed::sse::{Sse, TopicStream};
+
+#[event]
+pub(crate) struct Announcement {
+    room: String,
+    text: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct AnnounceRequest {
+    text: String,
+}
+
+/// Subscribes to the room topic: broadcasts to it go out as `data` with the same JSON as WebSocket frames.
+/// At shutdown it sends a `kxed.drain` frame before ending the response, and the browser's `EventSource` reconnects to another process after `retry`.
+pub(crate) async fn events(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+) -> Result<Sse<TopicStream>, AppErr> {
+    Ok(Sse::from_topic(&ctx, &topic(&room))?)
+}
+
+pub(crate) async fn announce(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+    Json(request): Json<AnnounceRequest>,
+) -> Result<StatusCode, AppErr> {
+    let topic = topic(&room);
+    ctx.broadcast(
+        &topic,
+        Announcement {
+            room,
+            text: request.text,
+        },
+    )?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+fn topic(room: &str) -> String {
+    format!("room:{room}")
+}
+```
+
+Create `src/uploads.rs`:
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::extract::{Multipart, MultipartError};
+use kxed::prelude::*;
+
+/// The whole request is bounded by `server.http.max_body_bytes`; the handler counts the size of each field and the number of fields in its read loop.
+pub(crate) const MAX_FIELD_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_FIELDS: usize = 8;
+
+#[derive(Serialize)]
+pub(crate) struct ReceivedField {
+    name: String,
+    file_name: Option<String>,
+    bytes: usize,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Received {
+    fields: Vec<ReceivedField>,
+}
+
+/// Reads each field in chunks and returns 413 as soon as a limit is exceeded, never loading a whole field into memory.
+pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppErr> {
+    let mut fields = Vec::new();
+    while let Some(mut field) = form.next_field().await.map_err(malformed)? {
+        if fields.len() == MAX_FIELDS {
+            return Err(too_large(
+                "upload_too_many_fields",
+                format!("at most {MAX_FIELDS} fields"),
+            ));
+        }
+        let name = field.name().unwrap_or_default().to_owned();
+        let file_name = field.file_name().map(str::to_owned);
+        let mut bytes = 0;
+        while let Some(chunk) = field.chunk().await.map_err(malformed)? {
+            bytes += chunk.len();
+            if bytes > MAX_FIELD_BYTES {
+                return Err(too_large(
+                    "upload_field_too_large",
+                    format!("field {name} exceeds {MAX_FIELD_BYTES} bytes"),
+                ));
+            }
+        }
+        fields.push(ReceivedField {
+            name,
+            file_name,
+            bytes,
+        });
+    }
+    Ok(Json(Received { fields }))
+}
+
+/// Parse failures and bodies over `max_body_bytes` both land here, with the 400 or 413 status axum reports.
+fn malformed(error: MultipartError) -> AppErr {
+    AppErr::new(error.status(), error.body_text())
+}
+
+fn too_large(code: &'static str, message: String) -> AppErr {
+    AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, message).with_code(code)
+}
+```
+
+Create `src/greeting.rs`:
+
+```rust
+use kxed::plugins::i18n::{MessageArg, RequestLocale};
+use kxed::prelude::*;
+
+#[derive(Serialize)]
+pub(crate) struct Greeting {
+    locale: String,
+    text: String,
+}
+
+/// The message comes from the language negotiated for the request, and `name` is interpolated by Fluent.
+pub(crate) async fn greet(locale: RequestLocale, Path(name): Path<String>) -> Json<Greeting> {
+    let text = locale.t_with("greeting", &[("name", MessageArg::from(name))]);
+    Json(Greeting {
+        locale: locale.locale().to_string(),
+        text,
+    })
+}
+```
+
+Static files need no routes; list the mount points in `static_files.mounts`.
+
+Create `config/static_files.toml`:
+
+```toml
+[[mounts]]
+route = "/assets"
+dir = "public"
+```
+
+Create `public/app.css`:
+
+```css
+body { margin: 0; }
+```
+
+`src/main.rs`:
+
+```rust
+mod feed;
+mod greeting;
+mod uploads;
+
+use kxed::plugins::i18n::I18nPlugin;
+use kxed::prelude::*;
+
+fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(I18nPlugin::new())
+        .routes(|router| {
+            router
+                .route("/rooms/{room}/events", get(feed::events))
+                .route("/rooms/{room}/announce", post(feed::announce))
+                .route("/uploads", post(uploads::receive))
+                .route("/greeting/{name}", get(greeting::greet));
+        })
+        .run_blocking()
+}
+```
+
+Static file mounts read files on the Tokio blocking thread pool. When the directory is on a stalled network volume, the runtime of `#[kxed::tokio::main]` keeps waiting for those reads after `run()` returns and the process never stops, so an application with `static-files` writes `main` as a synchronous function that calls `App::run_blocking()`: after shutdown completes it waits at most 10 more seconds and returns.
+
+`I18nPlugin` reads `locales/<language>/*.ftl` at startup; the two language directories are created by the first command of the verification.
+
+## Verification
+
+Create the English and Chinese language directories:
+
+```bash exec
+mkdir -p locales/en locales/zh-CN
+printf 'greeting = Hello, { $name }\n' > locales/en/main.ftl
+printf 'greeting = 你好，{ $name }\n' > locales/zh-CN/main.ftl
+```
+
+Start the process:
+
+```bash run
+cargo run
+```
+
+Read a static file, then upload one text field and one file:
+
+```bash exec
+curl --fail http://127.0.0.1:8080/assets/app.css
+curl --fail -F title=report -F file=@public/app.css http://127.0.0.1:8080/uploads; echo
+```
+
+Expected output:
+
+```text output
+body { margin: 0; }
+{"fields":[{"name":"title","file_name":null,"bytes":6},{"name":"file","file_name":"app.css","bytes":20}]}
+```
+
+Greet in the language of the request header, then pick English with the `kxed_locale` cookie, which wins over the header:
+
+```bash exec
+curl --fail --silent -H 'accept-language: en;q=0.5, zh-CN' http://127.0.0.1:8080/greeting/Ada; echo
+curl --fail --silent -H 'accept-language: zh-CN' --cookie 'kxed_locale=en' http://127.0.0.1:8080/greeting/Ada; echo
+```
+
+Expected output:
+
+```text output
+{"locale":"zh-CN","text":"你好，Ada"}
+{"locale":"en","text":"Hello, Ada"}
+```
+
+Subscribe to the `lobby` event stream in the background, send an announcement, let the subscriber disconnect after 3 seconds and pick out the event line:
+
+```bash exec
+curl --silent --no-buffer --max-time 3 http://127.0.0.1:8080/rooms/lobby/events > events.txt &
+sleep 1
+curl --fail --silent -H 'content-type: application/json' -d '{"text":"maintenance at noon"}' http://127.0.0.1:8080/rooms/lobby/announce
+wait
+grep '^data:' events.txt
+```
+
+Expected output:
+
+```text output
+data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}
+```
+
+## SSE
+
+`kxed::sse::Sse::from_topic(&ctx, topic)` turns the `broadcast`s on one topic into a `text/event-stream` response, one frame per Event, with the same JSON in `data` as WebSocket clients receive. It shares topics with [WebSocket](03-websocket.md): a room that WebSocket connections `join` can also be subscribed through SSE.
+
+When no new event arrives, a comment line is sent every 15 seconds so proxies do not drop the idle connection. When the client reads slowly, the process buffers at most 64 events, then drops new frames and counts them in `kxed_http_sse_dropped_total`. To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stream` yields `Result<kxed::sse::Event, E>`.
+
+SSE responses are not bound by `server.http.handler_timeout`; at shutdown they send `event: kxed.drain` and `retry: 1000` and then end normally, which is not counted as an exit error.
+
+Like WebSocket, each SSE stream takes one `server.connections.max_per_source` per-source slot and one `server.connections.max` global slot; a source over its limit gets 429 (code `source_busy`, with `Retry-After: 1`), and a full global pool gets 503; behind a proxy, put the proxy network into `server.connections.exempt_sources`.
+
+## File uploads
+
+Write the handler parameter as `kxed::extract::Multipart` and read fields one at a time. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection. The handler counts the size of each field and the number of fields in its read loop.
+
+To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole field into memory first. With several processes, write uploads to storage every process can read, for example the S3-compatible storage of the `object-store` feature.
+
+## Static files
+
+`route` is the URL prefix and `dir` is the directory; relative paths resolve against the process working directory. Responses carry a strong ETag and `Cache-Control: public, max-age=3600` and support conditional requests; path traversal and symlinks pointing outside the directory return 404. Mounts pass through the same Security and Auth layers as business routes, and a missing directory or a prefix that conflicts with a business route fails startup. With several processes every process must have the same directory content, distributed from the same release artifact.
+
+## Localized messages
+
+Localized messages for plain HTTP and JSON handlers use the facade feature `i18n` and need no Livecell. At startup `I18nPlugin` reads the Fluent directories `<language>/*.ftl` under `i18n.dir` (default `locales`), and a missing directory, an FTL error or a negotiable language without a directory fails startup.
+
+The handler parameter `RequestLocale` negotiates the language from the `kxed_locale` cookie and then `Accept-Language`, trying `Accept-Language` from the highest q value down and falling back to `i18n.default_locale` (default `en`) when none is negotiable; when an account stores a language preference, `prefer(Some(tag))` renegotiates, with the preference after the cookie and before the header. With `i18n.supported` empty, every subdirectory of `locales/` is a negotiable language, and the default language `en` must have a directory too.
+
+A missing key falls back to the default language and then to `en`; when none has it the key itself is returned and counted in `kxed_i18n_missing_total` on `/metrics`. The top-level `error` code of error responses does not change with the language and clients branch on it; only `message` is localized, see the i18n row of [SPEC section 1.1](../../SPEC.md#11-能力边界).
+
+When the user switches languages in the interface, write the `kxed_locale` cookie with `RequestLocale::switch_cookie`; the complete example is `POST /locale` in [examples/http-features](../../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../../plugins/i18n/README.md).
+
+With `validate` also enabled, the field errors of `Valid<..>` are rendered from `validation-<rule>` in the negotiated language (the underscores of the rule code become hyphens, for example `validation-length-min`), see [HTTP routes](02-http.md#routes-and-errors) and [validation messages](../../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../../LIVECELL.md#界面语言).
+
+## Server-side templates
+
+To render HTML pages or mail bodies on the server, enable the facade feature `templates` and register `TemplatesPlugin`, which loads MiniJinja templates from `templates.dir` (default `templates`, relative paths resolved against the process working directory) at startup; a missing directory fails both the config check and startup.
+
+After importing `AppCtxTemplates`, a handler calls `render_template`, and the returned `Rendered` is the response:
+
+<!-- not compiled: TemplatesPlugin needs the templates directory to exist; the complete project is the http-features example -->
+```rust,ignore
+use kxed::plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
+
+async fn welcome(ctx: AppCtx, Query(query): Query<WelcomeQuery>) -> Result<Rendered, AppErr> {
+    ctx.render_template("welcome.html", kxed::serde_json::json!({ "name": query.name }))
+}
+
+let app = App::new().plugin(TemplatesPlugin::new()).routes(|router| {
+    router.route("/welcome", get(welcome));
+});
+```
+
+`.html`, `.htm` and `.xml` templates are HTML-escaped automatically, and the response `Content-Type` follows the same template name; a rendering failure returns 500, with the template name and error details only in the log. The runnable version is `GET /welcome` in the [http-features example](../../../examples/http-features/README.md), and filters, development hot reload and the extension rules are in the [templates README](../../../plugins/templates/README.md).
+
+## Per-account rate limits
+
+`security.rate_limit` counts by source before authentication. When an expensive endpoint such as an export or an SMS send needs a per-account quota, use the `RateLimiter` that `SecurityPlugin` publishes inside the handler: define the quota as a process-wide constant, take the subject of the authenticated identity as the key, and `?` turns an exceeded quota into 429 with code `rate_limited` and `Retry-After`:
+
+<!-- not compiled: needs the security and auth features; the complete project is the plugin-stack example -->
+```rust,ignore
+use kxed::plugins::security::{RateLimiter, RateQuota};
+use std::sync::LazyLock;
+
+static EXPORT_QUOTA: LazyLock<RateQuota> =
+    LazyLock::new(|| RateQuota::new("notes-export", 1, 2).expect("valid export quota"));
+
+async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    ctx.require_state::<RateLimiter>()?.check(&EXPORT_QUOTA, identity.subject()).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+```
+
+The counting backend is the same as the HTTP layer's, and only Redis gives a global quota with several processes. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../../examples/plugin-stack/README.md), and the rules are in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
+
+## Reference
+
+- [SPEC section 5.1](../../SPEC.md#51-http): the contract of SSE, uploads and static files
+- [http-features example](../../../examples/http-features/README.md): a standalone runnable version with tests
+- [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC

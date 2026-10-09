@@ -1,0 +1,63 @@
+# kxed 上手教程
+
+教程按主题分篇，每篇是一个独立工程，先给能运行的完整代码，再给验证命令和常见写法。
+
+## 分篇
+
+1. [起点](01-start.md)：一个 binary，一条 HTTP 路由
+2. [HTTP 路由](02-http.md)：handler、typed 配置、`AppErr` 与自动化测试
+3. [WebSocket](03-websocket.md)：连接、topic 广播、推送与连接存活
+4. [后台任务](04-tasks.md)：`#[task]`、提交与结果、重试、死信与队列
+5. [Cron](05-cron.md)：周期计划、补跑与重叠、更换与取消
+6. [Resident](06-resident.md)：有状态房间、重建与调用错误
+7. [Event 订阅](07-events.md)：`emit`、三种 `#[on]` 订阅与 durable 去重
+8. [配置](08-config.md)：typed section、来源优先级与预检
+9. [管理命令](09-commands.md)：与服务进程共用配置和 Task 存储的一次性命令
+10. [跑多进程](10-cluster.md)：两个进程组成集群，放置与 quorum
+11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
+12. [Search](12-search.md)：业务表归档与全文检索
+13. [认证](13-auth.md)：登录、受保护路由与撤销
+14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板与按账户限流
+15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
+16. [排查](troubleshooting.md)：按现象查原因
+
+## 怎么读
+
+每篇从空目录开始，按「写代码」一节建出 `Cargo.toml` 与 `src/main.rs` 等文件即可运行，可以从任意一篇读起。把全部能力放进一个 binary 的参考实现是 [`examples/full-backend`](../../examples/full-backend/README.md)。
+
+各篇的验证命令假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看[排查](troubleshooting.md)。
+
+教程回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](../MODEL.md)、[`SPEC.md`](../SPEC.md) 与 [`RESIDENT.md`](../RESIDENT.md)，教程只引用，不重复。遇到不认识的术语查 [术语表](../GLOSSARY.md)，开始前先读它开头列出的 10 条必读术语。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](../PLUGIN.md)。
+
+## 下一步读哪一份
+
+| 接下来要做的事 | 读这一份 |
+|---|---|
+| 给应用加业务 state、数据库连接池、后台常驻 service 或自己的 HTTP 中间件 | [`PLUGIN.md`](../PLUGIN.md)，Plugin 是唯一扩展点，第 1 节五分钟能跑通一个 |
+| 选用 Security、Session、Cache、Redis、Object Store、Templates 等官方插件 | [官方插件总表](../../plugins/README.md)，列出每个插件的 facade feature 与配置入口 |
+| 查任一配置键的默认值、环境变量写法与预检范围 | [配置参考](../CONFIGURATION.md) |
+| 公网暴露、来源地址采信与集群信任边界 | [`SECURITY.md`](../../SECURITY.md) |
+| 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](../RESIDENT.md) |
+| 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](../AUTH.md) |
+| 网关与 worker 分开部署，按错误 code 重发 dispatch 调用 | [result-dispatch 示例](../../examples/result-dispatch/README.md) |
+| SSE、上传、静态文件、进程内 TLS 与 HTTP/2 的独立应用与测试 | [http-features 示例](../../examples/http-features/README.md) |
+| 发事务邮件，按 SMTP 结果重试或进死信 | [mailer 示例](../../examples/mailer/README.md) |
+| 用 `.proto` 生成的 gRPC 服务与 HTTP 共用端口 | [grpc 示例](../../examples/grpc/README.md) |
+| 换外部检索引擎、删除后同步索引、全量导入 | [search 示例](../../examples/search/README.md)，引擎与配置见 [Search](../../plugins/search/README.md) |
+| 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](../MODEL.md) 是心智模型，[`SPEC.md`](../SPEC.md) 是逐条产品行为 |
+| 编写 CRUD 与关联页面 | [Fly 教程](../FLY-GUIDE.md) 与 [Fly 合同](../FLY.md) |
+| 使用表格、字段、动作与面板组件 | [SDUI 合同](../SDUI.md)，自定义字段与主题见 [扩展指南](../LIVECELL-COMPONENT.md) |
+| 给业务表加创建、修改与软删除的审计列，操作者取自 `current_actor()` | [审计字段](../AUDIT.md) |
+| 把 Resident 状态放进 SQL，用 fence 挡住前任的迟到写入 | [`examples/resident-sql`](../../examples/resident-sql/README.md) |
+| 密码加 TOTP 登录、租户与行级授权、跨节点重挂的完整多租户后台 | [fly-tenant 示例](../../examples/fly-tenant/README.md) |
+| Livecell 在多进程下的页面转发、跨进程推送、共享上传与重挂 | [livecell-cluster 示例](../../examples/livecell-cluster/README.md) |
+| 给业务 TCP 换成自己的分帧协议 | [custom-tcp-framer 示例](../../examples/custom-tcp-framer/README.md) |
+| 自定义 Plugin 的依赖、资源、托管任务与退出 | [plugin-lifecycle 示例](../../examples/plugin-lifecycle/README.md) |
+| 部署到容器、EC2 或 Kubernetes | [`deploy/`](../../deploy/README.md)，自有应用的镜像见 [打包自有应用](../../deploy/README.md#打包自有应用)，以及 [`README.md`](../../README.md#多进程与数据) 的「多进程与数据」 |
+| 定容量、看性能门槛和当前证据 | [`BENCH.md`](../BENCH.md) |
+| 从一个进程扩到多个进程，换掉进程内的数据并核对配置 | [扩容指南](../SCALING.md) |
+| 跨机组网、PSK 轮换与跨版本 wire 兼容 | [Fabric 传输](../FABRIC-TRANSPORT.md) |
+| 升级 kxed 后按破坏性变化逐项迁移 | [升级指南](../UPGRADING.md) |
+| 查会影响应用的未修复缺陷与缺少验证证据的行为 | [已知问题](../KNOWN-ISSUES.md) 的「影响应用的已知问题」 |
+
+[`examples/full-backend`](../../examples/full-backend/README.md) 在一个 binary 里覆盖各篇的全部能力，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth 官方插件；WebSocket uid 取自 JWT subject，推送、广播与重型 Task 入口要求 operator JWT。

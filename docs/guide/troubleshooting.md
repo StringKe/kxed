@@ -1,0 +1,21 @@
+# 排查
+
+验证结果与教程写的预期不一致、进程起不来或配置没生效时，按下表从现象查起。
+
+先看进程自己的输出：`main` 返回的错误打印在 stderr，warn、error 与配置来源日志写在 stdout，`run()` 默认安装这份日志，调用了 `.without_logging()` 的应用要自己装 subscriber。启动成功时最后一行是 `kxed ready`，带版本与实际监听的全部地址。
+
+| 现象 | 先看什么 | 处理 |
+|---|---|---|
+| 启动失败，错误含 `cannot be bound` | 错误里写出了配置键与地址，例如 `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | 用 `lsof -nP -iTCP:8080 -sTCP:LISTEN` 找占用者，停掉它或按[配置](08-config.md#改端口)改端口；组网时 Fabric 缺省的 `7901` 是 UDP，用 `lsof -nP -iUDP:7901` |
+| 改了配置没生效 | 启动日志里 `target` 为 `kxed::config` 的 `configuration loaded` 一行：`environment`、`config_dir`、`files`、`dotenv` 是实际读到的来源，`dotenv_ignored` 是被忽略的键名 | 确认文件在列出的 `config_dir` 下、文件名就是 namespace、环境变量以 `KXED__` 开头并用双下划线分层 |
+| 启动失败，错误含 `selected but` 与 `does not exist` | `KXED_ENV` 指向的环境目录与 `.env.<env>` 都不存在 | 改正环境名，或建出 `config/environments/<env>/` |
+| 启动失败，错误含 `have no schema owner` | 错误列出了没有任何 section 认领的 namespace | 改正拼错的键；应用自己的 namespace 用 `kxed::config_section!` 登记，或在 `App::start` 之前读一次，见[配置](08-config.md#未认领的配置与预检) |
+| 启动或预检失败，错误含 `read by plugins this App does not register` | 配了某个 plugin 的 section，括号里的 plugin 却没注册 | 用 `App::plugin` 注册它，要连库才能构造时用 `App::plugins_with`；不用这个 plugin 就删掉这段配置。不要关 `config.strict`，那样这段配置会被静默忽略 |
+| 看不到日志 | `RUST_LOG` 是否把需要的 target 过滤掉了 | 默认级别是 `info`；临时排查用 `RUST_LOG=debug cargo run`，只看框架某一部分时写 `RUST_LOG=info,kxed::config=debug` |
+| `/readyz` 返回 503 | 正文第一行 `not ready`，之后每行一个 `reason:` | `starting` 是还没就绪；`draining` 是正在停机；`plugin <name>` 是该 plugin 的依赖不可用；`placement degraded` 是多进程放置视图不足 quorum，见[跑多进程](10-cluster.md)；`resident takeover pending` 是多进程冷启动或新进程加入时 Resident 接管门控还没第一次放行，等一个接管跨度（默认 7.5 秒）后自动消失 |
+| 启动失败，错误含 `is reachable beyond loopback` 或 `server.management.bind is required` | HTTP 或 WebSocket 绑定了非回环地址 | 启用 `security` feature 并注册 `SecurityPlugin`（或显式设 `server.http.allow_without_security = true`），并配置 `server.management.bind`，见 [`SECURITY.md`](../../SECURITY.md) |
+| 带 `fabric.seeds` 启动失败，错误指名 Task 存储、cache、session、限流、search、认证存储或对象存储 | 进程内的存储在集群里每个进程一份 | 按 [扩容指南的进程内数据的判定](../SCALING.md#进程内数据的判定) 换成该项的共享做法：Session、Cache 与限流启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，让 `backend = "auto"` 选 Redis；对象存储换 `ObjectStorePlugin::new()` 加 `object_store.s3.*`。确实要按进程分裂时在 `fabric.allow_process_local` 里列出报错里的名字 |
+| 启动失败，错误含 `security.trusted_proxy.policy` | 注册了 SecurityPlugin 且业务端口绑在回环之外 | 客户端直连时设 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时设 `forwarded_headers`，见 [`SECURITY.md`](../../SECURITY.md) |
+| 编译失败，`help` 里出现 `kxed_resident::HandlesRegistered` | 报错首行指出的 Resident 类型与消息类型 | `HandlesRegistered` 是框架内部约束，不需要自己实现；按首行在该消息的 `impl Handles<..>` 上补 `#[kxed::handles]`，见 [Resident](06-resident.md) |
+| 发布前想确认配置 | `KXED_CONFIG_CHECK=1 cargo run` 的报告 | `error:` 行列出全部问题，结论与退出码见 [配置预检](../CONFIGURATION.md#配置预检) |
+| 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按 [HTTP 路由](02-http.md#路由与错误写法)、[后台任务](04-tasks.md#提交与读取结果的错误)、[Resident](06-resident.md#调用与错误)、[Result dispatch](11-dispatch.md#错误与分类) 的 code 表判断原因 |

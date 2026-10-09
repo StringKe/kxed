@@ -1,0 +1,179 @@
+# 认证：登录与受保护路由
+
+本篇加一个登录入口：用户名和密码校验通过后签发可撤销的 token，`/me` 只接受带这个 token 的请求，`/me/logout` 撤销它。
+
+## 写代码
+
+新建 `Cargo.toml`，`features` 打开 `auth`：
+
+```toml
+[package]
+name = "guide-auth"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["auth"] }
+```
+
+`auth.default_policy` 默认是 `required`：没有列进 `auth.anonymous_paths` 的路径都要求身份。本篇改成默认匿名，只把 `/me` 开头的路径列为必须登录。
+
+新建 `config/auth.toml`：
+
+```toml
+default_policy = "anonymous"
+required_paths = ["/me"]
+```
+
+新建 `src/auth.rs`：
+
+```rust
+use kxed::axum::http::StatusCode;
+use kxed::plugins::auth::{
+    AuthFuture, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
+    PasswordVerifier, StoredAuthSession,
+};
+use kxed::prelude::*;
+use std::sync::Arc;
+
+struct Account {
+    id: &'static str,
+    name: &'static str,
+    password_hash: &'static str,
+}
+
+/// 演示用的账户表，密码是 `correct horse battery`。真实应用把账户与 Argon2id 哈希存在数据库里。
+const ACCOUNTS: [Account; 1] = [Account {
+    id: "1",
+    name: "alice",
+    password_hash: "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw",
+}];
+
+/// 每次用 token 认证都会问一次：账户被删除后，它签发过的 token 随即失效。
+pub(crate) struct Accounts;
+
+impl AuthSessionValidator for Accounts {
+    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+        Box::pin(async move {
+            Ok(ACCOUNTS
+                .iter()
+                .any(|account| account.id == session.principal.subject))
+        })
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Login {
+    name: String,
+    password: String,
+}
+
+pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
+    let Some(account) = ACCOUNTS.iter().find(|account| account.name == login.name) else {
+        return Err(rejected());
+    };
+    let verifier = ctx.require_state::<PasswordVerifier>()?;
+    let matched = verifier
+        .verify(
+            kxed::SecretString::from(login.password),
+            account.password_hash.to_owned(),
+        )
+        .await?;
+    if !matched {
+        return Err(rejected());
+    }
+    let issued = sessions(&ctx)?
+        .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
+        .await?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+
+pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.identity().ok_or_else(rejected)?;
+    Ok(format!("{}\n", identity.subject()))
+}
+
+pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
+    let identity = ctx.identity().ok_or_else(rejected)?;
+    sessions(&ctx)?.revoke_current(&identity).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn sessions(ctx: &AppCtx) -> Result<Arc<AuthSessions>, AppErr> {
+    ctx.require_state::<AuthSessions>()
+}
+
+/// 用户名不存在与密码错误给同一个答复，不暴露哪些用户名存在。
+fn rejected() -> AppErr {
+    AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials")
+}
+```
+
+`src/main.rs`：
+
+```rust
+mod auth;
+
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::prelude::*;
+use std::sync::Arc;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(AuthPlugin::new().with_store(
+            Arc::new(MemoryAuthStore::new(1024)?),
+            Arc::new(auth::Accounts),
+        ))
+        .routes(|router| {
+            router
+                .route("/login", post(auth::login))
+                .route("/me", get(auth::me))
+                .route("/me/logout", post(auth::logout));
+        })
+        .run()
+        .await
+}
+```
+
+`AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。
+
+账户表与密码哈希属于应用：插件只提供 `PasswordVerifier` 校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
+
+## 验证
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"name":"alice","password":"wrong"}' http://127.0.0.1:8080/login
+TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --fail -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me/logout
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+```
+
+预期输出，依次是未登录、密码错误、登录后读到 subject、撤销成功、撤销后的同一个 token：
+
+```text output
+401
+401
+1
+204
+401
+```
+
+## 生成密码哈希
+
+代码里的密码哈希是事先生成的。生成自己的哈希用 facade 再导出的 `kxed::plugins::auth::argon2`：引入 `Argon2` 与 `PasswordHasher`，调用 `Argon2::default().hash_password(password.as_bytes())?.to_string()`，默认参数就是哈希里的 `m=19456,t=2,p=1`，盐每次随机生成。
+
+## 账户 id 与 token 存储
+
+账户 id 是 `"1"` 这样的数字文本：token 的 subject 同时是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。
+
+`MemoryAuthStore` 把 token 记录存在进程内存里，适合单进程；N>1 时每个进程各存一份，在 A 上签发的 token 到 B 上认不出来，要换成 `SqlAuthStore`（feature `auth-sqlite`、`auth-postgres` 或 `auth-mysql`）指向共享数据库。带 `fabric.seeds` 启动且 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` 拒绝启动。
+
+## 参考
+
+- [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同
+- [审计字段](../AUDIT.md)：操作者 id 与 `audit.actor_id_type`
+- [fly-tenant 示例](../../examples/fly-tenant/README.md)：密码加 TOTP 登录的多租户后台

@@ -1,0 +1,210 @@
+# WebSocket
+
+This page writes a chat WebSocket: the first frame joins a room, and every later message is broadcast to every connection in that room.
+
+## Write the code
+
+Create `Cargo.toml`:
+
+```toml
+[package]
+name = "guide-websocket"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+Create `src/ws.rs`:
+
+```rust
+use kxed::prelude::*;
+
+#[derive(Deserialize)]
+struct Join {
+    room: String,
+    user: String,
+}
+
+#[derive(Deserialize)]
+struct Incoming {
+    text: String,
+}
+
+/// `#[event]` generates the `Event` implementation and codec registration; changing the field shape
+/// requires raising the version with `#[event(version = N)]`, or old and new processes reject this Event during a rolling upgrade.
+#[event]
+pub(crate) struct ChatPosted {
+    room: String,
+    user: String,
+    text: String,
+}
+
+/// The first frame is a join; every later frame is one message.
+pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
+    let Some(first) = socket.recv().await? else {
+        return Ok(());
+    };
+    let join: Join = first.json()?;
+    let topic = format!("room:{}", join.room);
+    socket.bind(Uid(Bytes::from(join.user.clone())))?;
+    socket.join(&topic)?;
+    socket.send_text(format!("joined {}", join.room))?;
+
+    while let Some(frame) = socket.recv().await? {
+        let incoming: Incoming = frame.json()?;
+        let event = ChatPosted {
+            room: join.room.clone(),
+            user: join.user.clone(),
+            text: incoming.text,
+        };
+        if let Err(error) = socket.broadcast(&topic, event) {
+            kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+        }
+    }
+    Ok(())
+}
+```
+
+`src/main.rs`:
+
+```rust
+mod ws;
+
+use kxed::prelude::*;
+
+#[kxed::tokio::main]
+async fn main() -> kxed::Result<()> {
+    App::new().ws("/ws", ws::chat).run().await
+}
+```
+
+`App::ws(path, handler)` registers a WebSocket route on the HTTP listener, and the handler signature is `Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static`. `Ws` is the read and write handle of this connection. To write to it from another task, clone `sink()` and take it along. The connection stays on the accepting process and is never forwarded between processes.
+
+`ChatPosted` needs no registration on `App`. `#[event]` and `#[on]` are recorded through inventory, and `EventPlugin` validates every declaration in the binary at startup, so codec conflicts, duplicate declarations and version mismatches fail before startup.
+
+## Verification
+
+The part that needs no extra tool: a non-upgrade GET on the same path returns `426 Upgrade Required`.
+
+```bash exec
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/ws
+```
+
+Expected output:
+
+```text output
+426
+```
+
+The full round trip needs a WebSocket client such as `websocat`:
+
+```bash exec
+websocat ws://127.0.0.1:8080/ws
+```
+
+Once connected, type the two lines below one at a time, pressing Enter after each to send one frame:
+
+```text input
+{"room":"lobby","user":"alice"}
+{"text":"hello"}
+```
+
+Two lines are expected back:
+
+```text output
+joined lobby
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"}}
+```
+
+## Ws methods
+
+Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is configured, all registered WebSocket routes move to that dedicated listener and the HTTP port no longer accepts upgrades.
+
+| `Ws` method | Notes |
+|---|---|
+| `recv().await -> Result<Option<WsFrame>, AppErr>` | Reads the next frame; `None` means the peer has left and a bad frame returns a 400 `Err`; details follow the table |
+| `WsFrame::json::<T>() -> Result<T, AppErr>` | Text and binary frames are both decoded as JSON; failure is 400 |
+| `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | Non-blocking attempt; a full queue returns `Reject::Busy`; `String`, `&str` and Axum's `Utf8Bytes` can be passed directly without another UTF-8 check |
+| `send_bytes(Bytes) -> Result<(), Reject>` | Same as above for binary frames |
+| `send_text_wait(..).await -> Result<(), Reject>` | The only waiting send; waits up to 1 second and is cut short when the connection ends |
+| `bind(Uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it |
+| `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)` |
+| `close()` | Requests that the connection close |
+| `WsExt::send::<E: Event>(event)` | Sends one typed Event to this connection only |
+| `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
+| `app() -> &AppCtx` | The process `AppCtx` for plugin-provided state; `Ws` also implements `AsRef<AppCtx>` and can call `submit`, `emit`, `resident`, `push` and `broadcast` directly; every entry point is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览) |
+| `identity()` | Identity authenticated on the HTTP upgrade request; `None` without an authentication plugin |
+
+How `recv` ends and fails:
+
+- `None` means the peer has left: a close frame, a disconnect without a close frame, RST, a liveness timeout (`TimedOut`) or an unreachable route. The handler is then cancelled at its next suspension point and can only do synchronous cleanup.
+- At process shutdown the handler is stopped directly, without a guarantee of seeing `None` first.
+- A client that loses power or network without sending FIN is disconnected by the liveness limits listed below, after which `recv` ends.
+- Ping and Pong are answered and swallowed in the background even while the handler is not in `recv`, provided there is no unread prefetched data frame: a handler that stops calling `recv` after receiving a data frame does not answer later Pings.
+- Oversized frames, protocol violations and invalid UTF-8 return a 400 `Err`. When the handler passes it out with `?`, the framework logs it only at DEBUG, while 5xx is logged at ERROR; the level table is in [SPEC section 14](../../SPEC.md#14-可观测性).
+
+The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`; the deadlines and when a connection is dropped are in [Connection liveness](#connection-liveness) on this page.
+
+`ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md`](../../PLUGIN.md) section 6.
+
+## Push and broadcast
+
+`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. A broadcast is delivered to every connection on the topic, including the one that sent the message.
+
+`broadcast` does not wait for remote processes and returns `Result<(), BroadcastError>` immediately: `Rejected(reject)` means no connection or process accepted the frame, classified like the inner `Reject`; `PartiallyDelivered(reject)` means some members on this process or on others already received it while the rest were rejected (for example a connection's send queue was full). What was delivered is not rolled back; it belongs to `Indeterminate` and converts to 504 with code `broadcast_partially_delivered`.
+
+broadcast is best effort, so a handler usually logs and carries on; do not wrap it in `CallRetry` or let the client resend the whole request, or connections that already received it receive it again.
+
+`push` must be awaited and returns `Result<(), PushError>`. With multiple processes, once the process holding the uid is known, `push` only hands the frame to the bounded send queue toward it and does not wait for confirmation, so `Ok` does not mean the remote connection or the client has received it; only during convergence, while this process has no route for the uid yet, does it fan out to the candidate processes and wait at most 1 second for confirmation.
+
+Notifications that must be confirmed need a client receipt, or a durable Task or `emit_durable` instead. `PushError::Unconfirmed` is a confirmation timeout or disconnect during convergence; the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice. `Rejected` means it was certainly not delivered:
+
+```rust
+ctx.push(Uid(Bytes::from("alice")), ChatPosted { .. }).await?;
+```
+
+## Business TCP and UDP
+
+Business TCP and business UDP are registered as named listeners: the handler of `App::tcp("game", TcpService::new(handler))` receives the `Tcp` of one connection, and the handler of `App::udp("game", UdpService::new(handler))` receives the `Udp` of one datagram. Both provide `app()` and implement `AsRef<AppCtx>`; business TCP has no authentication layer, and identity is established by the business protocol itself.
+
+`reply` and `reply_bytes` on `Udp` answer only the source of this datagram, and `bind(uid)` binds only this source. UDP source addresses can be spoofed, so until the source is bound, replies to it are limited to 3 times the inbound datagram bytes in total; beyond that they return `Reject::TooLarge` and count in `kxed_udp_reply_reject_total{reason="amplification"}`.
+
+A business protocol authenticates before calling `bind`, after which this budget no longer applies. Framing, listener configuration and the UDP contract are in [SPEC section 6](../../SPEC.md#6-业务-tcp-和业务-udp).
+
+## Event envelope and names
+
+An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the name written in `#[event(name = "chat.posted")]`, or the type name when none is given, `ChatPosted` here. Two Events with the same `kind` in one binary make startup fail, and the error names both declarations; giving one of them a `name` fixes it.
+
+`kind` is only the name on the WebSocket. When an Event crosses processes, the envelope is matched by a different name, the declaration identity: renaming the Event type or the crate changes the default identity, and during a rolling upgrade old and new processes drop each other's Events of that kind. When renaming an Event that is already in production, write both `name` and `identity` to pin the old values; the default names of every kind of declaration are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
+
+This page only broadcasts the Event straight to connections. Publishing an Event with `emit` and subscribing to it with `#[on]` is in [Event subscriptions](07-events.md).
+
+## Connection liveness
+
+The first-frame and read-idle deadlines the framework enforces:
+
+| Protocol | Condition | Behaviour | Configuration and metrics |
+|---|---|---|---|
+| WebSocket | No inbound frame for `server.websocket.read_idle_timeout` (default 60 seconds); Pong counts as inbound | Closes the connection; `recv` ends | The server sends a Ping every `min(15s, read_idle_timeout / 4)`, even with outbound traffic; counted in `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
+| Business TCP | The handler waits in `Tcp::recv` for the first frame longer than `server.tcp.first_frame_timeout` (default 10 seconds) | Closes the connection; `recv` returns `None` | `kxed_connection_read_timeout_total{protocol="tcp",reason="first_frame"}` |
+| Business TCP | The handler waits in `Tcp::recv` for further data longer than `server.tcp.read_idle_timeout` (default 5 minutes) | Closes the connection; `recv` returns `None` | `reason="read_idle"`; timed only while the handler waits in `recv` |
+
+Besides the read-idle deadlines, the connection liveness limits below hold whether or not the handler is in `recv`:
+
+- A business TCP peer that silently disappears with no unacknowledged outbound data is disconnected by TCP keepalive within about 60 seconds on every platform.
+- A WebSocket peer that silently disappears sends no Pong, so the read-idle deadline disconnects it, 60 seconds by default on every platform. The read pump only counts time while waiting on the socket; when a handler stops calling `recv` after a data frame, the pump stops on that frame, and the outbound check below detects the departure instead.
+- When the handler only pushes and no longer calls `recv`, the outbound writer detects the departure: the periodic WebSocket Ping fails to write once the peer has closed or the close handshake has completed, disconnecting within about 30 seconds; the business TCP writer reads any pending socket error (RST or keepalive timeout) after 15 idle seconds and disconnects within 15 seconds of the error appearing.
+- `Tcp::recv` ends the connection on FIN, and replies produced afterwards are dropped. A protocol where the client sends a request and then waits for the reply must not `shutdown(Write)` first.
+- Half-close only exists for push-only handlers that never call `recv`: after the client closes normally (FIN), the connection still holds its slot. If the handler keeps pushing, the client's RST lets the next write or idle check end the connection; if it never pushes, Linux clients are disconnected after about 75 to 90 seconds (`tcp_fin_timeout` defaults to 60 seconds, plus the keepalive probe and at most 15 seconds of idle check).
+- A client that only calls `shutdown(Write)` and keeps reading is a normal half-close, and the connection stays open.
+- When the framework cannot write to the socket within 60 seconds (the peer is gone or no longer reads), every platform closes the connection; a client that is online but never reads is disconnected as well.
+- When data is already in the kernel send buffer but the peer stops acknowledging, Linux and Android disconnect within 60 seconds through `TCP_USER_TIMEOUT`; other platforms (including macOS) wait for the next write to trigger the previous item or for the kernel retransmission timeout, usually several minutes.
+
+## Reference
+
+- [Event subscriptions](07-events.md): `emit`, `#[on]` and durable subscriptions
+- [SPEC section 6](../../SPEC.md#6-业务-tcp-和业务-udp): framing and listener contract of business TCP and UDP
+- [`PLUGIN.md`](../../PLUGIN.md) section 6: registering WebSocket routes from a plugin
