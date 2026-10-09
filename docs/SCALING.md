@@ -12,7 +12,7 @@
 | Fabric 密钥 | 回环上不需要 | 端点离开回环时必须配置 `fabric.psk`（至少 32 字节），全集群同一份 |
 | 集群规模 | 不需要 | `fabric.placement.expected_nodes` 写稳态进程数，quorum 由它推出多数派 |
 | Task 存储 | 缺省 SQLite 文件 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，全部进程同一个 `tasks.storage.url` 与 `tasks.storage.namespace` |
-| Session、Cache、限流 | 进程内实现 | 注册 `RedisPlugin` 并设 `redis.url`，三者的 `backend = "auto"` 自动选 Redis；session 也可以用 `SqlSessionStore` 存进共享数据库 |
+| Session、Cache、限流 | 进程内实现 | 编入 facade feature `cluster-backends`（或逐项的 `session-redis`、`cache-redis`、`security-redis`，只开 `redis` 不够），注册 `RedisPlugin` 并设 `redis.url`，三者的 `backend = "auto"` 自动选 Redis；session 也可以用 `SqlSessionStore` 存进共享数据库 |
 | 认证记录 | 任意 `AuthStore` | 共享数据库上的 `SqlAuthStore`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
 | 对象存储 | `ObjectStorePlugin::memory()` 可用 | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储 |

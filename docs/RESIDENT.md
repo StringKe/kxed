@@ -17,7 +17,7 @@ Resident 不是持久化存储、不是消息队列、不是跨进程状态复�
 
 公开方法的参数与返回值闭包在 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型之内。公开错误类型（`ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`，以及 `ResidentSettingsError` 与其中的 `ResidentSettingRule`）都是 `#[non_exhaustive]`，crate 外的 `match` 必须带通配臂。
 
-state 的返回形状按调用位置区分：handler 与实体代码里缺少 state 是运行期可处理的情况，`AppCtx::state` 与 `ResidentCtx::state` 返回 `Option<Arc<T>>`；Plugin 生命周期上下文（`PluginBuild`、`PluginRun`、`PluginStop`）的 `require_state` 返回 `PluginResult<Arc<T>>`，缺失属于装配错误，用 `?` 传成 `PluginError` 让启动失败。`NodeId`、`Dest`、`FabricHandle`、generation、owner 选择、租约和接管门控全部是框架内部机制，不进入 `kxed::prelude`。
+state 的返回形状按调用位置区分：handler、实体与 Task 代码里，`AppCtx`、`ResidentCtx`、`TaskCtx`、`MapCtx` 与 `ReduceCtx` 的 `state` 返回 `Option<Arc<T>>`，用于可选依赖；同名的 `require_state` 返回 `Result<Arc<T>, AppErr>`，缺失时是 500 `state_missing`，用 `?` 直接传出；Plugin 生命周期上下文（`PluginBuild`、`PluginRun`、`PluginStop`）的 `require_state` 返回 `PluginResult<Arc<T>>`，缺失属于装配错误，用 `?` 传成 `PluginError` 让启动失败。`NodeId`、`Dest`、`FabricHandle`、generation、owner 选择、租约和接管门控全部是框架内部机制，不进入 `kxed::prelude`。
 
 取 `ResidentRef` 只有 `AppCtxResidents::resident::<R>(id)` 一个入口，Resident service 不在、已 drain 或关闭时返回 `ResidentError::Closed`。实体代码要提交 Task、发布 Event 或 push 时，用 `ctx.app()` 上的同一组扩展 trait。
 

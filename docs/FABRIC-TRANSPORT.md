@@ -57,7 +57,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 
 ## 哪些流量跨执行面
 
-wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`），`> 31` 由 `kxed_core::kind_of` 从 `#[dispatch]` 与 Task identity 派生，派生结果落入保留段时会被推到 `32` 以上。N>1 时当前真实跨进程的集合如下：
+wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`）。保留段之外只用一个 kind：全部 `#[dispatch]` 函数共用 `DISPATCH_KIND = KIND_RESERVED + 1`（32），帧头带 identity 派生的 64 位键（`kxed_core::key_of`）区分函数；Task 远端执行走 `KIND_TASK_EXECUTE`，请求体带声明的 64 位键与完整 identity（`RemoteExecuteRequest`）。N>1 时当前真实跨进程的集合如下：
 
 | kind | 值 | 语义 | 生产者 -> 消费者 | 传输原语 |
 |---|---|---|---|---|
@@ -81,7 +81,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | `KIND_RESIDENT_RELEASE` | 28 | 接管前向前任索取 release 结论，应答带前任 fence 高水位 | `kxed-resident` -> 前任 owner | `ask`，`Dest::Node` |
 | `KIND_PLUGIN_SESSION` | 29 | plugin 拥有的会话流量，当前的占用者是 Livecell page 跨进程消息代理、WebSocket 中继、上传票据与集群扇出 | host 注入的 mesh 实现 -> Pinned owner 或每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `ask` / `tell_segmented`，`Dest::Node` |
 | `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度；payload 为指纹、发送方时钟戳与回显接收方时钟戳各 8 字节 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
-| `> 31` | 派生 | `#[dispatch]` 远端执行 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
+| `DISPATCH_KIND` | 32 | `#[dispatch]` 远端执行，帧头 64 位键区分函数 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
 
 `Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`tell` 与 `tell_acked` 对 topic 同一口径：逐个 peer 尝试，任一 peer 接纳（acked 时为 ack 成功）即返回 `Ok`，其余失败只计 `kxed_topic_partial_busy_total`；全部失败时返回按优先级聚合的原因（`Busy` 优先，其次 `TooLarge`、`Closed`、`PeerDead`、`NoRoute`），`Busy` 计入 `kxed_fabric_tell_busy_total{dest="topic"}`，`Closed`、`PeerDead`、`NoRoute` 与 `TooLarge` 计入对应的 `kxed_fabric_tell_reject_total{reason}`，对端全部断连不会被报成背压；没有 peer 成功时，已交给传输层的 peer 的结局优先于发送前拒绝返回。多目标 `tell_acked`（topic 与 user fallback）聚合失败时，`Timeout` 与 `Interrupted` 这类 `may_have_executed()` 结局优先于背压和未送达结局，另一目标的 `Busy` 或 `Closed` 不会把可能已执行的投递报成可安全重发。
 

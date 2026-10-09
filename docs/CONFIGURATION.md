@@ -250,7 +250,7 @@ ConfigLoader::with_default
 | `server.addr_file` | `KXED__SERVER__ADDR_FILE` | `null`；设置后进程就绪时用同目录临时文件加 rename 原子写出 JSON `{http, ws, tcp{name}, udp{name}, management, fabric_cluster, fabric_gossip, pid}`，写不进去时启动失败并回滚；用 `kxed::AddrFile::read` 读回，监听绑 `:0` 时取实际端口 |
 | `server.slow_poll_threshold` | `KXED__SERVER__SLOW_POLL_THRESHOLD` | `100ms`，`0s` 关闭，范围 `1ms`..=`60s`；handler 单次 poll 超过它时计入 `kxed_handler_slow_polls_total{surface}`，用于发现阻塞 worker 的同步代码 |
 | `server.http.grpc.streaming` | `KXED__SERVER__HTTP__GRPC__STREAMING` | `false`；`true` 时 `Content-Type` 以 `application/grpc` 开头的请求不受 `handler_timeout`、`body_timeout` 与累计 `max_body_bytes` 约束，只受 `body_idle_timeout` 约束，并按 5 字节帧头逐条检查单条消息；要求 `server.http.h2.enabled = true` |
-| `server.http.grpc.max_message_bytes` | `KXED__SERVER__HTTP__GRPC__MAX_MESSAGE_BYTES` | `4194304`（4MiB），范围 1..=1073741824；gRPC 请求用它代替 `max_body_bytes`，流式时按单条消息计，超限回 `grpc-status: 8` |
+| `server.http.grpc.max_message_bytes` | `KXED__SERVER__HTTP__GRPC__MAX_MESSAGE_BYTES` | `4194304`（4MiB），范围 1..=1073741824；gRPC 请求用它代替 `max_body_bytes`。非流式（`server.http.grpc.streaming = false`）按整个请求体计，超限回 HTTP 413，不带 `grpc-status`，tonic 客户端看到 `INTERNAL` 或 `UNKNOWN`；流式按单条消息计，超限回 `grpc-status: 8`（RESOURCE_EXHAUSTED） |
 | `server.tcp.bind` | `KXED__SERVER__TCP__BIND` | `127.0.0.1:9443`；全部具名业务 TCP 监听的缺省地址，没有 `App::tcp` 注册时不绑定 |
 | `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | 缺省取 `server.tcp.bind`；名字只能用 `[a-z0-9_]`，长度 1..=64，环境变量里写大写；配置了却没有同名 `App::tcp` 注册时启动失败。`TcpService::bind(addr)` 优先于它 |
 | `server.tcp.first_frame_timeout` | `KXED__SERVER__TCP__FIRST_FRAME_TIMEOUT` | `10s`，范围 `100ms`..=`10m`；只在 handler 调用 `Tcp::recv` 等待第一帧时计时，到期关闭连接，`recv` 返回 `None` |
@@ -284,7 +284,7 @@ ConfigLoader::with_default
 | `tasks.cron.occurrences` | `KXED__TASKS__CRON__OCCURRENCES` | `1024`，范围 1..=1024 |
 | `tasks.cron.resume_fence` | `KXED__TASKS__CRON__RESUME_FENCE` | `3s`，不低于 `kxed::limits::MIN_TASK_CRON_RESUME_FENCE`（1s）；调度器 1s 心跳间隔超过它即判定本进程停摆，全部 schedule 先失效再向对端探针确认 |
 | `tasks.cron.misfire_grace` | `KXED__TASKS__CRON__MISFIRE_GRACE` | `1m`，必须非零；`CronMisfire::Skip` 的计划里，最后一个到期 occurrence 落后数据库时钟不超过它时照常触发，超过就跳过 |
-| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`，u64；本进程 `App::cron` 声明的代次，旧代次的进程不改写、不取消更高代次的计划。每次发布递增，回退到旧产物时配更高的值让旧声明重新生效，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
+| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`，u64；本进程 `App::cron` 声明的代次，旧代次的进程不改写、不取消更高代次的计划。每次发布递增，回退到旧产物时配更高的值让旧声明重新生效；启动对账取消的计划计入 `kxed_task_cron_reconcile_retired_total`，漏改代次由告警 `KxedCronPlansRetiredAtStart` 发现，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | `tasks.map.child_items` | `KXED__TASKS__MAP__CHILD_ITEMS` | `4096`，范围 1..=`u32::MAX` |
 | `tasks.map.child_payload_bytes` | `KXED__TASKS__MAP__CHILD_PAYLOAD_BYTES` | `134217728`（128MiB），范围 1..=`u32::MAX` 且不超过 `map.total_bytes` |
 | `tasks.map.child_result_items` | `KXED__TASKS__MAP__CHILD_RESULT_ITEMS` | `4096`，范围 1..=`u32::MAX` |

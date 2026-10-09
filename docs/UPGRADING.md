@@ -23,7 +23,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes) |
-| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale) |
+| Livecell、SDUI 与 Fly | [livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids) |
 
 ## dependency-patches
 
@@ -362,7 +362,7 @@ async fn handler(ctx: AppCtx) -> Option<std::sync::Arc<kxed::TaskService>> {
 
 引入提交：`9e09c79a`（2026-10-04）、`889004d4`（2026-10-04）、`aa7eaf06`（2026-10-05）、`b797d009`（2026-10-06）、`ffc30b0a`（2026-10-06）
 
-跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxDurableEvents`、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler；它们与 `AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 一样直接调用这些方法，读 `state` 与 `config` 写 `ctx.app()`。`MapCtx` 产出 child 的方法是 `emit_child` 与 `emit_children`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`submit_at`、`submit_after`、`schedule_cron`，以及 `ResidentCtx::state` 与 `Ws::state`。`Running::app_ctx()` 改为 `app()`。
+跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`submit_at`、`submit_after`、`schedule_cron`、`submit_in`）、`AppCtxEvents::emit`、`AppCtxDurableEvents`、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler；它们与 `AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 一样直接调用这些方法，读 `config` 写 `ctx.app()`。`MapCtx` 产出 child 的方法是 `emit_child` 与 `emit_children`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`submit_at`、`submit_after`、`schedule_cron`，以及 `Ws::state`（`Ws` 读 state 写 `ws.app().state::<T>()`）。`Running::app_ctx()` 改为 `app()`。`cdd457ce` 起 `TaskCtx`、`MapCtx`、`ReduceCtx` 与 `ResidentCtx` 直接提供 `state::<T>()`（`Option<Arc<T>>`）与 `require_state::<T>()`（缺失时为 500 `state_missing`），与 `AppCtx` 同一写法；本节最初删除的 `ResidentCtx::state` 随之恢复。
 
 ```bash
 rg -n 'TaskContext|MapContext|ReduceContext|JobCtx|ResidentCtxExt|::submit\(|\.emit\(\)|kxed::resident::<|app_ctx\(\)' -g '*.rs'
@@ -385,7 +385,7 @@ impl NormalTask for Notify {
 ```rust
 impl NormalTask for Notify {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let mailer = ctx.app().state::<Mailer>();
+        let mailer = ctx.require_state::<Mailer>()?;
         ctx.submit(Report, TaskOptions::default()).await?;
         Ok(())
     }
@@ -1494,7 +1494,7 @@ env:
 | `kxed_presence::EventJsonError` | `FrameJsonError` |
 | `kxed::PluginRoutes` | `kxed::WsRoutes` |
 | `UdpCtx::bind_addr(addr, uid)` | `Udp::bind(uid)`，只绑定本数据报的来源 |
-| `ResidentError::StateMissing` | 删除，实体经 `ResidentCtx::app().state::<T>()` 读 state |
+| `ResidentError::StateMissing` | 删除，实体用 `ctx.require_state::<T>()?`（缺失时为 500 `state_missing` 的 `AppErr`）或 `ctx.state::<T>()` 读 state |
 | `ResidentSettingsError` 的形状 | `{ field, rule }`，新增 `ResidentSettingRule` 与 `ResidentSettingBound` |
 | 9 个官方 plugin module 与 `kxed_fabric` 根部的通配再导出 | 显式再导出，plugin crate 新增的公开项不再自动出现在 facade |
 | `RedisConfig` 与 `DatabaseConfig` 的 `startup_timeout()`、`health_check_interval()`、`health_check_timeout()` 方法 | 直接读同名 `Duration` 字段 |
@@ -2468,7 +2468,7 @@ rg -n 'NotificationRenderer|\.render\(&' -g '*.rs'
 
 | 变化 | 处理 |
 |---|---|
-| 旧版本写下的投递记录存的是 `module_path::fn` | 不用改：查找按持久身份、别名、声明处路径的顺序，声明处路径没变时旧记录照常接回 |
+| 旧版本写下的投递记录存的是 `module_path::fn` | 不用改：查找按持久身份、别名、声明处路径、缺省身份 `<crate 名>::fn` 的顺序，声明处路径没变时旧记录照常接回；之后再补 `identity` 而不改函数名时，按 `<crate 名>::fn` 写下的记录同样接回 |
 | 升级的同时搬 module 或改函数名 | 把旧的 `module_path::fn` 写进 `aliases` |
 | 同一 crate 不同 module 有两个同名 durable 订阅函数 | 启动失败，错误写出两处声明路径；给其中一个写 `identity = ".."` |
 | 预检 `identity:` 段的 `durable <名字> v<n> derived` 行 | 名字变为 `<crate 名>::fn`；按行比对预检输出的脚本更新基线 |
@@ -2491,3 +2491,15 @@ rg -n 'retry = "at_least_once"' -g '*.rs'
 ```
 
 迁移：给错误枚举加 `#[derive(kxed::CallFailure)]` 并按变体标注分类，或把错误转成 `AppErr`。
+
+## markdown-footnote-ids
+
+引入提交：`c8c3a892`（2026-10-09）
+
+`kxed_livecell_sdui::markdown_to_html` 与 `markdown_body` 渲染的脚注 `id` 与 `href` 由原始标签改为 `kxed-fn-` 加标签经 Unicode case folding 折叠后 UTF-8 字节的十六进制，例如 `[^a]` 由 `id="a"` 变为 `id="kxed-fn-61"`。用户写的标签不再能占用页面上已有的 id；pulldown-cmark 按 unicase 认作同一脚注的引用与定义（大小写不同，含 `[^SS]` 与 `[^ß]`）现在链接能对上。
+
+```bash
+rg -n 'markdown_to_html|markdown_body|#fn|footnote' -g '*.rs' -g '*.css' -g '*.js' -g '*.html'
+```
+
+迁移：按脚注标签写的 CSS 选择器、脚本与外部锚点链接（`#label`）改为新形式 `#kxed-fn-<十六进制>`；只依赖渲染结果展示的代码不用改。

@@ -2,7 +2,7 @@
 
 本文从空目录做出一个聊天后端 `chat-backend`：一个 binary 同时提供 HTTP 路由、WebSocket、后台任务、Cron 周期任务和有状态房间实体。每一节在同一个工程上加一种能力，抄到最后手里是一个跑得起来的进程。
 
-代码全部走便利 facade `kxed`。应用只声明 `kxed` 一个依赖，Tokio、axum、serde 和 metrics 都从 facade 取用：类型和宏用 `use kxed::prelude::*;`，prelude 之外的名字用 `kxed::` 前缀，例如 `kxed::serde_json::json!`、`kxed::axum::http::HeaderMap`；`StatusCode` 在 prelude 里。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](PLUGIN.md)。Task、Event、Resident 的类型在 `kxed::task`、`kxed::event`、`kxed::resident` 三个模块里按能力分组，facade 根把这三个模块整体再导出，所以 `kxed::TaskService` 与 `kxed::task::TaskService` 是同一个类型。本文与示例统一写根路径，例如 `kxed::TaskService`；模块路径只在 rustdoc 里按能力浏览时用，查某个方法返回哪种错误时先看对应模块的文档。这三个名字同时是属性宏 `#[kxed::task]`、`#[kxed::event]`、`#[kxed::resident]`：宏与模块在不同命名空间，`use kxed::task;` 会把两者一起引入，写 `#[task]` 与 `task::TaskService` 互不冲突。Task 存储的模块写 `kxed::task::storage`。
+代码全部走便利 facade `kxed`。应用只声明 `kxed` 一个依赖（唯一例外是打开 `validate` feature 用 garde 的 derive 时：derive 展开固定引用 `::garde`，没有改路径的属性，要另外直接依赖同版本的 `garde`，见第 2 节），Tokio、axum、serde 和 metrics 都从 facade 取用：类型和宏用 `use kxed::prelude::*;`，prelude 之外的名字用 `kxed::` 前缀，例如 `kxed::serde_json::json!`、`kxed::axum::http::HeaderMap`；`StatusCode` 在 prelude 里。直接依赖 `kxed-core` 与 capability crate 的写法属于 plugin 作者，见 [`PLUGIN.md`](PLUGIN.md)。Task、Event、Resident 的类型在 `kxed::task`、`kxed::event`、`kxed::resident` 三个模块里按能力分组，facade 根把这三个模块整体再导出，所以 `kxed::TaskService` 与 `kxed::task::TaskService` 是同一个类型。本文与示例统一写根路径，例如 `kxed::TaskService`；模块路径只在 rustdoc 里按能力浏览时用，查某个方法返回哪种错误时先看对应模块的文档。这三个名字同时是属性宏 `#[kxed::task]`、`#[kxed::event]`、`#[kxed::resident]`：宏与模块在不同命名空间，`use kxed::task;` 会把两者一起引入，写 `#[task]` 与 `task::TaskService` 互不冲突。Task 存储的模块写 `kxed::task::storage`。
 
 本文回答「怎么做」。能力边界、状态机与容量合同在 [`MODEL.md`](MODEL.md)、[`SPEC.md`](SPEC.md) 与 [`RESIDENT.md`](RESIDENT.md)，本文只引用，不重复。遇到不认识的术语查 [术语表](GLOSSARY.md)，开始前先读它开头列出的 10 条必读术语。
 
@@ -366,24 +366,7 @@ Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static
 - Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答。前提是没有未取走的预读数据帧：收到数据帧后不再 `recv` 的 handler 不会应答其后的 Ping。
 - 超限、协议违规与非法 UTF-8 返回 400 的 `Err`。handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR，分级表见 `docs/SPEC.md` 第 14 节。
 
-框架已经提供首帧与读空闲期限，handler 不需要自己给 `recv` 套超时：
-
-| 协议 | 条件 | 行为 | 配置与指标 |
-|---|---|---|---|
-| WebSocket | 连续 `server.websocket.read_idle_timeout`（默认 60 秒）没有任何入站帧，Pong 也算入站帧 | 关闭连接，`recv` 结束 | 服务端每 `min(15s, read_idle_timeout / 4)` 发一次 Ping，有出站流量时也照发；计入 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
-| 业务 TCP | handler 在 `Tcp::recv` 等第一帧超过 `server.tcp.first_frame_timeout`（默认 10 秒） | 关闭连接，`recv` 返回 `None` | `kxed_connection_read_timeout_total{protocol="tcp",reason="first_frame"}` |
-| 业务 TCP | handler 在 `Tcp::recv` 等后续数据超过 `server.tcp.read_idle_timeout`（默认 5 分钟） | 关闭连接，`recv` 返回 `None` | `reason="read_idle"`；只在 handler 等待 `recv` 时计时 |
-
-除读空闲期限外，连接存活上限如下，handler 是否在 `recv` 都成立：
-
-- 业务 TCP 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
-- WebSocket 对端静默消失：收不到 Pong，读空闲期限到期即断开，默认 60 秒，与平台无关。读泵只在 socket 上等待时计时，handler 收到数据帧后不再 `recv` 时读泵停在那一帧上，这时由下面的出站检查发现对端离开。
-- handler 只推送、不再 `recv` 时，对端离开由出站 writer 发现：WebSocket 的定时 Ping 在对端已关闭或 close 握手已完成时写失败，约 30 秒内断开；业务 TCP 的 writer 空闲满 15 秒就读取 socket 上待取的错误（RST 或 keepalive 超时），在错误出现后 15 秒内断开。
-- `Tcp::recv` 读到 FIN 即结束连接，此后产生的回复被丢弃。协议需要「客户端发完请求再等回复」时，客户端不能先 `shutdown(Write)`。
-- 半关闭只对从不 `recv` 的只推送 handler 存在：客户端正常关闭（FIN）后，连接仍占着连接槽。handler 继续推送时，客户端的 RST 让下一次写或空闲检查结束连接；一直不推送时，Linux 客户端约 75 到 90 秒后断开（`tcp_fin_timeout` 默认 60 秒，加 keepalive 探测与最多 15 秒空闲检查）。
-- 客户端只 `shutdown(Write)` 而仍在读取时属于正常半关闭，连接一直保留。
-- 框架写 socket 时 60 秒内写不进去（对端消失或不再读取）：所有平台都关闭连接，仍在线但长期不读的客户端同样会被断开。
-- 数据已写进内核发送缓冲区但对端不再确认：Linux 与 Android 由 `TCP_USER_TIMEOUT` 在 60 秒内断开；其他平台（包括 macOS）要等下一次写触发上一条，或等内核重传超时放弃，通常是数分钟级。
+框架已经提供首帧与读空闲期限，handler 不需要自己给 `recv` 套超时，期限与断开时机见本节末的 [连接存活](#连接存活)。
 
 `ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，handler 签名同样是 `Fn(Ws)`，差别见 [`PLUGIN.md`](PLUGIN.md) 第 6 节。
 
@@ -500,6 +483,27 @@ joined lobby
 {"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"}}
 ```
 
+### 连接存活
+
+框架提供的首帧与读空闲期限：
+
+| 协议 | 条件 | 行为 | 配置与指标 |
+|---|---|---|---|
+| WebSocket | 连续 `server.websocket.read_idle_timeout`（默认 60 秒）没有任何入站帧，Pong 也算入站帧 | 关闭连接，`recv` 结束 | 服务端每 `min(15s, read_idle_timeout / 4)` 发一次 Ping，有出站流量时也照发；计入 `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
+| 业务 TCP | handler 在 `Tcp::recv` 等第一帧超过 `server.tcp.first_frame_timeout`（默认 10 秒） | 关闭连接，`recv` 返回 `None` | `kxed_connection_read_timeout_total{protocol="tcp",reason="first_frame"}` |
+| 业务 TCP | handler 在 `Tcp::recv` 等后续数据超过 `server.tcp.read_idle_timeout`（默认 5 分钟） | 关闭连接，`recv` 返回 `None` | `reason="read_idle"`；只在 handler 等待 `recv` 时计时 |
+
+除读空闲期限外，连接存活上限如下，handler 是否在 `recv` 都成立：
+
+- 业务 TCP 对端静默消失且没有待确认出站数据：所有平台由 TCP keepalive 在约 60 秒内断开。
+- WebSocket 对端静默消失：收不到 Pong，读空闲期限到期即断开，默认 60 秒，与平台无关。读泵只在 socket 上等待时计时，handler 收到数据帧后不再 `recv` 时读泵停在那一帧上，这时由下面的出站检查发现对端离开。
+- handler 只推送、不再 `recv` 时，对端离开由出站 writer 发现：WebSocket 的定时 Ping 在对端已关闭或 close 握手已完成时写失败，约 30 秒内断开；业务 TCP 的 writer 空闲满 15 秒就读取 socket 上待取的错误（RST 或 keepalive 超时），在错误出现后 15 秒内断开。
+- `Tcp::recv` 读到 FIN 即结束连接，此后产生的回复被丢弃。协议需要「客户端发完请求再等回复」时，客户端不能先 `shutdown(Write)`。
+- 半关闭只对从不 `recv` 的只推送 handler 存在：客户端正常关闭（FIN）后，连接仍占着连接槽。handler 继续推送时，客户端的 RST 让下一次写或空闲检查结束连接；一直不推送时，Linux 客户端约 75 到 90 秒后断开（`tcp_fin_timeout` 默认 60 秒，加 keepalive 探测与最多 15 秒空闲检查）。
+- 客户端只 `shutdown(Write)` 而仍在读取时属于正常半关闭，连接一直保留。
+- 框架写 socket 时 60 秒内写不进去（对端消失或不再读取）：所有平台都关闭连接，仍在线但长期不读的客户端同样会被断开。
+- 数据已写进内核发送缓冲区但对端不再确认：Linux 与 Android 由 `TCP_USER_TIMEOUT` 在 60 秒内断开；其他平台（包括 macOS）要等下一次写触发上一条，或等内核重传超时放弃，通常是数分钟级。
+
 ## 4. 后台任务
 
 Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时执行、周期执行和分布式计算都走它。声明用 `#[task]`，落在一个非泛型 struct 上。
@@ -509,6 +513,87 @@ Task 是 kxed 唯一的后台工作模型：立即执行、定时执行、延时
 加入第一个 Task 声明之后，`cargo run` 会在工作目录生成默认的 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有任何 Task 声明的应用不打开 Task 存储。
 
 全部参数都可以省略，最简写法是 `#[task] struct SendEmail { .. }`，它是一个输出 `()`、错误为 `AppErr` 的 normal Task。
+
+下面的 `/digest` 提交一个 Task 后等结果，把结果直接写进响应。新建 `src/jobs.rs`：
+
+```rust
+use kxed::prelude::*;
+
+#[task(output = u32, max_input = 4096, max_result = 256)]
+pub(crate) struct WordCount {
+    text: String,
+}
+
+impl NormalTask for WordCount {
+    async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
+        u32::try_from(self.text.split_whitespace().count())
+            .map_err(|_| AppErr::internal("text has too many words"))
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct DigestRequest {
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DigestResponse {
+    words: u32,
+}
+
+pub(crate) async fn digest(
+    ctx: AppCtx,
+    Json(request): Json<DigestRequest>,
+) -> Result<Json<DigestResponse>, AppErr> {
+    let handle = ctx
+        .submit(WordCount { text: request.text }, TaskOptions::default())
+        .await?;
+    let outcome = handle.result().await?;
+    match outcome.as_ref() {
+        TaskOutcome::Succeeded(words) => Ok(Json(DigestResponse { words: *words })),
+        other => Err(AppErr::internal(format!(
+            "word count did not succeed: {:?}",
+            other.status()
+        ))),
+    }
+}
+```
+
+`src/main.rs` 加模块声明：
+
+```rust
+mod jobs;
+```
+
+路由闭包补上一条：
+
+```rust
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest));
+        })
+```
+
+本例使用默认持久 assembly，提交成功表示数据库已确认接纳，不表示 handler 已完成。通过 `tasks.storage.url` 和 `tasks.storage.namespace` 指定数据源，共享工作队列的实例使用相同配置；默认使用进程工作目录中的 SQLite 文件，不按进程数量切换后端。Normal、Map、MapReduce、延时和 Cron 使用同一套 API，重启可恢复未完成任务、图状态与计划游标，见 [Task 存储协议](../capabilities/task/STORAGE.md)。业务副作用仍需稳定业务键保证幂等。
+
+### 验证
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' http://127.0.0.1:8080/digest; echo
+```
+
+预期输出：
+
+```text output
+{"words":3}
+```
+
+本节其余部分是 Task 的参考：声明参数与跨进程名字、提交方式与结果、重试、错误码、死信与队列、发信和一次性管理命令，用到时再查。
+
+### 声明参数与跨进程名字
 
 | 参数 | 取值 | 省略时 |
 |---|---|---|
@@ -546,17 +631,19 @@ wire 上按 identity 派生的 64 位键区分 Task、dispatch 与 Resident 消�
 
 上线前用新旧两个 binary 各跑一次 `KXED_CONFIG_CHECK=1`，对比报告的 `identity:` 段，上表六种声明都在里面，Resident 是 `resident <namespace>` 行，消息是 `message <namespace>/<消息名>` 行，durable 订阅者是 `durable <持久身份>` 行。消失或改名的 Task 行与 durable 行是旧持久记录会找不到 handler 的声明，用 `aliases` 接回；Resident 与消息行变了就按上表最后一列处理。
 
-durable 订阅者的缺省持久身份与 `#[task]` 同口径，搬到同一 crate 的别的 module 不改变它；同一 crate 不同 module 里同名的两个 durable 订阅者启动失败，错误写出两处声明路径，给其中一个写 `identity` 即可。改函数名或 crate 名按三步走：先给它写 `identity = ".."` 固定持久身份，再把预检里旧的 `durable` 行名字写进 `aliases`，上线后用 `requeue_dead` 重放改名期间进了死信的投递：
+durable 订阅者的缺省持久身份与 `#[task]` 同口径，搬到同一 crate 的别的 module 不改变它；同一 crate 不同 module 里同名的两个 durable 订阅者启动失败，错误写出两处声明路径，给其中一个写 `identity` 即可。改函数名或 crate 名按三步走：先给它写 `identity = ".."` 固定持久身份，再把预检里旧的 `durable` 行名字写进 `aliases`，上线后用 `requeue_dead` 重放改名期间进了死信的投递。下例把 `on_paid` 改名为 `send_receipt`，旧缺省身份 `chat_backend::on_paid` 写进 `aliases`：
 
-<!-- 不编译：只示意属性写法，OrderPaid 与订阅者正文见第 6 节 -->
+<!-- 不编译：只示意属性写法，OrderPaid 与 durable 订阅者的完整写法见 examples/mailer 的 src/paid.rs -->
 ```rust,ignore
-#[on(OrderPaid, durable, identity = "billing.on_paid", aliases = ["chat_backend::orders::on_paid"])]
-async fn on_paid(ctx: &AppCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
+#[on(OrderPaid, durable, identity = "billing.on_paid", aliases = ["chat_backend::on_paid"])]
+async fn send_receipt(ctx: &AppCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
 ```
 
-只加 `identity`、函数还在原处时，旧记录按声明处路径仍能找回，不必写 `aliases`。格式见 [配置参考](CONFIGURATION.md)。
+只加 `identity`、函数名与 crate 名都不变时不必写 `aliases`：按原缺省身份 `<crate 名>::函数名` 写下的在途记录与更早按声明处路径 `module_path::函数名` 写下的记录都能找回。例外是同一 crate 里另有一个同名函数也写了 `identity`，这时缺省身份归属不明，两边都不接回，要把它写进其中一个的 `aliases`。
 
 `ctx.identity()` 返回的 `Identity` 是认证身份，与这里的声明 identity 无关。
+
+### 提交方式与结果
 
 提交从任何上下文发起，入口是 prelude 匿名引入的扩展 trait `AppCtxTasks`（方法直接可用，具名路径 `kxed::AppCtxTasks`）：
 
@@ -583,7 +670,7 @@ impl NormalTask for Heartbeat {
 
 Task handler 通过 `ctx.require_state::<YourService>()?` 读取业务 plugin 提供的服务，与 HTTP handler 同一写法，`ResidentCtx` 也一样，通过 `ctx.app().config::<YourConfig>()` 读取 typed config，Map 与 Reduce 同样。这些依赖来自实际执行进程：增加实例后，每个实例使用自己的连接池和 service，业务 handler 无需改写。Task 不继承 HTTP request 或授权 identity；租户、账户等业务标识放入任务输入，并由 handler 校验和使用。审计操作者会随任务传递：在 HTTP handler 里提交的 Task 以提交者身份执行，handler 内的 `current_actor()` 与 `ctx.actor()` 都是提交者，审计列据此记录；Cron occurrence 以 `cron` 执行，没有操作者作用域的提交以 `system` 执行。`otel` 构建下 Task 记录还带着提交时的 trace 上下文，执行端的 `task.run` span 与提交请求同属一个 trace。
 
-提交时写 `TaskOptions::default()`，结果上限跟随该 Task 声明的 `max_result`，不必在调用点重复这个数字。只有这次提交要把结果上限收得比声明更紧时才追加 `with_max_result(bytes)`，参数不得小于 `64`，也不得大于声明的 `max_result`，越界在提交时返回 `TaskOptionsError`。其余可选项同样用链式方法追加：`with_timeout`、`with_deadline`（两者互斥）、`with_retry`、`with_idempotency_key`、`with_cancellation`、`with_affinity`、`with_priority`。
+`submit` 系列方法都把 options 作为必填参数，读调用点就能看出这次提交带不带幂等键、重试与时限，提交没有简写版本。没有要改的选项时写 `TaskOptions::default()`，结果上限跟随该 Task 声明的 `max_result`，不必在调用点重复这个数字。只有这次提交要把结果上限收得比声明更紧时才追加 `with_max_result(bytes)`，参数不得小于 `64`，也不得大于声明的 `max_result`，越界在提交时返回 `TaskOptionsError`。其余可选项同样用链式方法追加：`with_timeout`、`with_deadline`（两者互斥）、`with_retry`、`with_idempotency_key`、`with_cancellation`、`with_affinity`、`with_priority`。
 
 `TaskHandle<T>` 有四个方法：`id()` 返回 opaque `TaskId`，`status().await` 返回 `TaskStatus`，`result().await` 等到终态并返回 `Arc<TaskOutcome<T::Output, T::Error>>`，`cancel().await` 请求取消。Drop 一个 handle 不取消 Task。
 
@@ -662,6 +749,8 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 
 `dead_letters` 按死信时刻分页，`identity` 可过滤某一类声明，`limit` 取 1..=256（默认 64），`next` 是下一页的游标。`requeue_dead(id)` 原子地删除死信，用同一声明、输入、幂等键与优先级接纳一个新 `TaskId`，attempt 从 0 开始，不带原来的截止时刻；旧 id 之后读作不存在。`purge_dead(ids)` 让至多 256 条死信立即过期，由终态回收删除。内存模式没有死信，`dead_letter` 声明在内存模式下注册失败。把这三个方法包成受 token 保护的运维 HTTP 路由的完整写法，见 [task-queues 示例](../examples/task-queues/README.md)。
 
+积压用 `TaskService::backlog()` 统计：按声明（identity 与 version）与状态给出共享存储里未结束的记录数，各进程读到同一结论；整次统计受 `tasks.storage.startup_timeout` 约束，超时返回 `TaskControlError::Timeout`，内存模式返回空列表。`kxed_task_*` 指标只反映本进程，看集群积压用它。task-queues 示例的运维路由也包含这个接口。
+
 优先级用 `#[task(priority = "high")]` 声明，单次提交用 `TaskOptions::default().with_priority(kxed::TaskPriority::Low)` 覆盖，覆盖值不进入幂等指纹。同一队列内先领取、先执行高优先级，同级按到期时刻；持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。Cron occurrence 用声明的优先级，`schedule_cron` 的 options 给出不同优先级时返回 `TaskOptionsError::CronPriority`。
 
 队列把一类 Task 的并发与其他 Task 隔开，例如报表导出不应占满全部执行槽：
@@ -673,76 +762,11 @@ concurrency = 2
 
 这段写在 `config/tasks.toml`，声明处写 `#[task(queue = "reports")]`。同队列的 Task 在每个进程（含入站的远端执行）同时运行不超过 `concurrency` 个，名额用尽时其他队列照常执行。`consume = false` 的进程不从存储领取这个队列，本机提交仍受它的并发约束。环境变量写法是 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`，队列名在环境变量里写小写。声明了未配置的队列时 `TaskPlugin` 在注册阶段拒绝启动。
 
-下面的 `/digest` 走的是最直接的一种：提交后等结果，把结果直接写进响应。新建 `src/jobs.rs`：
-
-```rust
-use kxed::prelude::*;
-
-#[task(output = u32, max_input = 4096, max_result = 256)]
-pub(crate) struct WordCount {
-    text: String,
-}
-
-impl NormalTask for WordCount {
-    async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
-        u32::try_from(self.text.split_whitespace().count())
-            .map_err(|_| AppErr::internal("text has too many words"))
-    }
-}
-
-#[derive(Deserialize)]
-pub(crate) struct DigestRequest {
-    text: String,
-}
-
-#[derive(Serialize)]
-pub(crate) struct DigestResponse {
-    words: u32,
-}
-
-pub(crate) async fn digest(
-    ctx: AppCtx,
-    Json(request): Json<DigestRequest>,
-) -> Result<Json<DigestResponse>, AppErr> {
-    let handle = ctx
-        .submit(WordCount { text: request.text }, TaskOptions::default())
-        .await?;
-    let outcome = handle.result().await?;
-    match outcome.as_ref() {
-        TaskOutcome::Succeeded(words) => Ok(Json(DigestResponse { words: *words })),
-        other => Err(AppErr::internal(format!(
-            "word count did not succeed: {:?}",
-            other.status()
-        ))),
-    }
-}
-```
-
-`src/main.rs` 加模块声明：
-
-```rust
-mod jobs;
-```
-
-路由闭包补上一条：
-
-```rust
-        .routes(|router| {
-            router
-                .route("/", get(index))
-                .route("/config", get(web::show_config))
-                .route("/echo", post(web::echo))
-                .route("/digest", post(jobs::digest));
-        })
-```
-
-本例使用默认持久 assembly，提交成功表示数据库已确认接纳，不表示 handler 已完成。通过 `tasks.storage.url` 和 `tasks.storage.namespace` 指定数据源，共享工作队列的实例使用相同配置；默认使用进程工作目录中的 SQLite 文件，不按进程数量切换后端。Normal、Map、MapReduce、延时和 Cron 使用同一套 API，重启可恢复未完成任务、图状态与计划游标，见 [Task 存储协议](../capabilities/task/STORAGE.md)。业务副作用仍需稳定业务键保证幂等。
-
 ### 发送事务邮件
 
 框架不带邮件客户端，回执与通知类邮件由应用用成熟的 SMTP 库（例如 lettre）或邮件服务 SDK 发送，范围见 [SPEC 第 1.1 节](SPEC.md#11-能力边界)。发信首选写在 `#[on(E, durable)]` 订阅里：durable 订阅本身是一条持久 Task，自带指数退避重试（10 次、起始 500ms）并选入 `Business`，失败按 `retry_class()` 分流，用尽或不可重试时进死信。SMTP 的 4xx 回复表示服务器没有收下，返回 503（`NotExecuted`），按退避重试；连接或读写中断时邮件可能已被收下，返回 502 `mail_interrupted`（`Indeterminate`），同样按退避重试，由固定的 `Message-ID` 让收件端识别重复；地址非法或服务器永久拒收（5xx 回复）返回 4xx，判为 `Settled` 直接进死信，不再重发。发信客户端在 main 里建好，用 `App::provide(mailer)` 放进 AppState。可编译的完整写法在 [mailer 示例](../examples/mailer/README.md)：`src/mail.rs` 的 `send_receipt` 用 lettre 0.11 发出回执并按上面的规则把 SMTP 结果转成 `AppErr`，`src/tests.rs` 用一个最小 SMTP 服务端验证接受、永久拒收、4xx 临时拒收与 DATA 之后断开四种结局。本教程工程不引入 lettre。
 
-用 durable 订阅发信时，`#[on(OrderPaid, durable)]` 的 handler 从 `ctx` 取出 mailer 后直接调用 `send_receipt`，发布方用 `emit_durable` 发出 `OrderPaid`，见第 6 节的 [Event 订阅](#event-订阅)。发布方要在 `CommitUnknown` 之后安全重发时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{customer}:{order_id}"))?, OrderPaid { .. })`，同一用户对同一订单重发不会多投递。至少一次意味着 SMTP 已经收下、确认却在途中丢失时会再发一次；SMTP 本身没有幂等键，用 `ctx.durable_delivery_key()` 拼出固定的 `Message-ID`，收件端能识别重复。不能接受重复时，在业务库里按订单号记下已发送，发信前先查；邮件服务 API 支持幂等键时传订单号。mailer 示例的 `src/paid.rs` 就是这种写法，`POST /orders/{order}/paid` 发布事件，测试验证回执经订阅发出且 `Message-ID` 来自投递键。
+用 durable 订阅发信时，`#[on(OrderPaid, durable)]` 的 handler 从 `ctx` 取出 mailer 后直接调用 `send_receipt`，发布方用 `emit_durable` 发出 `OrderPaid`；订阅与 `emit_durable` 的规则见第 6 节的 [Event 订阅](#event-订阅)，完整代码在 mailer 示例的 `src/paid.rs`。发布方要在 `CommitUnknown` 之后安全重发时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{customer}:{order_id}"))?, OrderPaid { .. })`，同一用户对同一订单重发不会多投递。至少一次意味着 SMTP 已经收下、确认却在途中丢失时会再发一次；SMTP 本身没有幂等键，用 `ctx.durable_delivery_key()` 拼出固定的 `Message-ID`，收件端能识别重复。不能接受重复时，在业务库里按订单号记下已发送，发信前先查；邮件服务 API 支持幂等键时传订单号。mailer 示例的 `src/paid.rs` 就是这种写法，`POST /orders/{order}/paid` 发布事件，测试验证回执经订阅发出且 `Message-ID` 来自投递键。
 
 发信也可以写成 Normal Task，但 Normal Task 默认不重试、不进死信：SMTP 一次 503 就结算为 `Failed(Business)`，邮件不再发出。要得到与 durable 订阅相同的结局，在声明上写 `#[task(dead_letter, retry = "at_least_once")]`：`at_least_once` 与 durable 投递是同一个预设（10 次、500ms 起的指数退避，选入 `NotExecuted`、`Indeterminate`、`AttemptTimeout`、`Business` 与 `Panic`，只有 `Codec` 不重试），框架新增类别时两边一起更新。它选入了可能已运行的类别，每个提交点都要带 `with_idempotency_key`，否则提交返回 `RetryRequiresIdempotency`。改在提交点用 `with_retryable_failures` 只选一部分时，少了 `Indeterminate`，N>1 下交给其他进程执行、结果未知的 attempt 直接结算为 `Failed(Indeterminate)`；少了 `Panic`，handler panic 一次就结束，两种情况 durable 订阅都会退避重发。`run` 调用同一个 `send_receipt`，返回 503 与 502 的错误按 `retry_class()` 重试，4xx 首次即进死信。mailer 示例的 `POST /orders/{order}/receipt` 是这种对照写法：`SendReceipt` 声明 `dead_letter` 与 `retry = "at_least_once"`，`queue_receipt` 只给幂等键，以 JWT subject 加订单号作键。两条路径的收件人都取自 JWT 的 `email` claim，不来自请求体，否则任何客户端都能让服务向任意地址发信。
 
@@ -771,18 +795,6 @@ async fn main() -> kxed::Result<()> {
 `run_command` 在 `loader` 之上改写这些键再启动：`tasks.execution.enabled`、`tasks.scheduling.enabled`、`residents.hosting.enabled`、`server.public.enabled` 为 `false`；`fabric.seeds` 置空，`fabric.placement.expected_nodes` 与 `quorum` 为 1；Fabric 与 HTTP 绑定 `127.0.0.1:0`；不开运维端口，不写 `server.addr_file`。`App::cron` 的声明在命令进程里不排程，`App::http_bind`、`ws_bind`、`management_bind` 被忽略。`command` 收到 `AppCtx`，从中取 `TaskService` 等运行期 state；它返回后入口停机，命令失败时先停机再返回命令的错误。命令进程提交的 Task 与排下的 Cron 写进共享存储，由服务进程执行。
 
 `run_command` 自己加载配置，所以命令分支的 `App` 不调用 `runtime_config`。服务进程在 main 里读过的应用 section，命令分支没有读，要用 `kxed::config_section!(AppConfig)` 登记，否则 `config.strict` 下启动报未认领的 namespace。`KXED_CONFIG_CHECK=1` 时它只按改写后的配置打印预检报告并退出，不执行命令：通过以 0 退出，配置加载失败或检查不通过以 78 退出。应用注册的 plugin 照常启动，带后台工作的 plugin（例如 Search 的同步 relay）由应用决定是否在命令分支里注册。
-
-### 验证
-
-```bash exec
-curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' http://127.0.0.1:8080/digest; echo
-```
-
-预期输出：
-
-```text output
-{"words":3}
-```
 
 ## 5. Cron
 
@@ -1200,13 +1212,13 @@ kxed_placement_primed 1
 | `#[on(ChatPosted, once)]` | 只在 emit 所在进程执行一次 | 广播到 topic；广播自己会扇出到其他进程上的连接，所以只做一次 |
 | `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次，只由 `emit_durable` 触发 | 本例不用，见 [SPEC 第 7.9 节](SPEC.md#79-event) |
 
-订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。`emit` 本身不等订阅者执行完，返回 `Result<(), Reject>`。有订阅者却没有任何一方接纳时（本机订阅者队列全满，也没有对端接纳）返回 `Reject::Busy`，经 `?` 成为 503 `busy`，丢弃计入 `kxed_event_drop_total`；单进程与多进程得到同一结局，压测时就能看到过载分支。本机或任一对端接纳即返回 `Ok`，没有任何订阅者时同样是 `Ok`。必须送达的事件用 `emit_durable`。
+订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`；首参类型的末段必须是 `AppCtx`，`&kxed::AppCtx` 可以，类型别名不被接受。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。`emit` 本身不等订阅者执行完，返回 `Result<(), Reject>`。有订阅者却没有任何一方接纳时（本机订阅者队列全满，也没有对端接纳）返回 `Reject::Busy`，经 `?` 成为 503 `busy`，丢弃计入 `kxed_event_drop_total`；单进程与多进程得到同一结局，压测时就能看到过载分支。本机或任一对端接纳即返回 `Ok`，没有任何订阅者时同样是 `Ok`。必须送达的事件用 `emit_durable`。
 
 缺省订阅 `#[on(E)]` 里不能接纳 Task：`ctx.submit`、`submit_at`、`submit_after` 与 `schedule_cron` 编译能通过，运行时返回 `TaskSubmitError::ForbiddenOrigin` 或 `CronScheduleError::ForbiddenOrigin`，经 `?` 成为 500 `task_forbidden_origin`，错误文案写明 `#[on(E)]` 与由它 emit 触发的订阅都不能提交，改到 `#[on(E, durable)]` 或发出 Event 的一侧。缺省订阅在每个进程各执行一次，在这里提交会让一次 emit 变成 N 个 Task。`#[on(E, once)]` 只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身是一条持久 Task，两者里可以提交 Task、`schedule_cron` 与 `emit_durable`，例如 durable 订阅者收到订单事件后提交发送回执的 Task。`once` 订阅沿用发出 Event 一方的来源，在缺省订阅里 emit 触发的 `once` 订阅同样返回 `ForbiddenOrigin`。durable 订阅的错误类型必须实现 `CallFailure`，按 `retry_class()` 判定：4xx、`#[derive(CallFailure)]` 的 `Settled` 变体与框架错误转来的 `Settled` 直接进死信；503、502、504、`AppErr::internal` 这类没有记录分类的 500（SMTP 超时经 `.map_err(AppErr::internal)?` 传出时就是它，包进 `transparent` 变体或再经 `app_err_of` 转换后仍是）与其他非 `Settled` 的错误按退避重试。`emit`、`resident`、`push`、`broadcast` 不受这道限制，但在缺省订阅里同样每个进程各执行一次，需要只执行一次的写在 `once` 或 `durable` 订阅里，或放到发出 Event 的一侧。完整规则见 [SPEC 第 7.9 节](SPEC.md#79-event)。
 
 durable 订阅至少执行一次，副作用要能去重。订阅者带上 `ctx: &AppCtx` 参数后，`ctx.durable_delivery_key()` 返回这次投递的稳定键：同一事件、同一订阅者的每次重试都相同，可以作为去重表的主键或下游服务的幂等键。发布方也可能需要重发：`emit_durable` 每次调用都是一个新事件，遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发会让已接纳的订阅者再执行一次。事件有业务上的稳定标识（如订单号）时改用 `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)`，同一 key、同一内容的重发不会重复投递，事务里对应 `emit_durable_in_with_key`。
 
-投递记录按订阅者的持久身份找回它，缺省是 `<crate 名>::函数名`，与 `#[task]` 同口径：搬到同一 crate 的别的 module 不变，改函数名或 crate 名会让在途记录找不到订阅者。已上线的 durable 订阅者写 `#[on(E, durable, identity = "billing.on_paid")]` 固定身份，改名流程见第 4 节的改名后果表。
+投递记录按订阅者的持久身份找回它，缺省是 `<crate 名>::函数名`，与 `#[task]` 同口径：搬到同一 crate 的别的 module 不变，改函数名或 crate 名会让在途记录找不到订阅者。已上线的 durable 订阅者写 `#[on(E, durable, identity = "billing.on_paid")]` 固定身份，函数名不变时按原缺省身份写下的在途记录照常接回，改名流程见第 4 节的改名后果表。
 
 `ChatPosted` 多了 `seq` 字段，形状变了，所以显式写 `version = 2`：滚动升级期新旧进程会拒收对方版本的这类 Event，而不是按旧字段错位解码。
 
@@ -1784,7 +1796,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 | `TaskHandle`、`CronHandle`、`TaskService::lookup` | `status`、`result`、`cancel`、`lookup`、`lookup_schedule`、`occurrences` | `TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronLookupError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
 
-`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真；`#[derive(kxed::CallFailure)]` 按变体生成这些方法和下面的 `retry_class()`，写法见本节开头。框架错误转成的 `AppErr` 保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢；`AppErr::new` 构造的错误按状态码分类，503 是 `NotExecuted`，502 与 504 是 `Indeterminate`，其余是 `Settled`。持久重试（Task 业务错误、durable 订阅、Fly `resource_error_of`）用默认等于 `class()` 的 `retry_class()`，两者只在没有记录分类的 `AppErr` 5xx 上不同：`AppErr::internal` 与 io 错误的 `class()` 是 `Settled`，`retry_class()` 是 `Indeterminate`，`may_have_executed()` 随 `retry_class()` 为真；包装其他 `CallFailure` 的手写实现要委托内层的 `retry_class()`。到 `AppErr` 的转换按分类推导状态码：
+`CallFailure` 要求实现 `code()` 与 `class()`。`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case：`not_executed` 表示确定没有执行，原样重发可能成功；`indeterminate` 表示可能已执行，结果未知；`settled` 表示结局已确定，重发得到同样结果。`is_retryable()` 默认等于 `NotExecuted`，`may_have_executed()` 默认等于 `Indeterminate`，已执行的业务错误归 `Settled` 并把 `may_have_executed()` 覆盖为真；`#[derive(kxed::CallFailure)]` 按变体生成这些方法和下面的 `retry_class()`，写法见本节开头。框架错误转成的 `AppErr` 保留来源的 `class()` 与 `may_have_executed()`，跨进程传输也不丢；`AppErr::new` 构造的错误按状态码分类，503 是 `NotExecuted`，502 与 504 是 `Indeterminate`，其余是 `Settled`。持久重试（Task 业务错误、durable 订阅、Fly `resource_error_of`）用默认等于 `class()` 的 `retry_class()`，两者在两类错误上不同：没有记录分类的 `AppErr` 5xx（`AppErr::internal` 与 io 错误）和 seaorm `DbError` 未归类的库错误（500 `database_error`），`class()` 是 `Settled`，`retry_class()` 是 `Indeterminate`，`may_have_executed()` 随 `retry_class()` 为真，`DbError` 经 `?` 成 `AppErr` 前后结论相同；包装其他 `CallFailure` 的手写实现要委托内层的 `retry_class()`。到 `AppErr` 的转换按分类推导状态码：
 
 | 分类 | HTTP 状态 | 例子 |
 |---|---|---|
@@ -2731,7 +2743,7 @@ async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<Arc
 | 其余 4xx | `FAILED_PRECONDITION` | |
 | 其余 5xx（含 `AppErr::internal` 与 io 错误） | `INTERNAL` | message 固定为 `internal error`，原文只在服务端日志 |
 
-默认 `server.http.grpc.streaming = false`：整个请求体不超过 `server.http.grpc.max_message_bytes`，`handler_timeout` 照常计时，适合一元调用与短的服务端流。客户端流、双向流或长时间的服务端流要设 `server.http.grpc.streaming = true`，此时不计 `handler_timeout`，按帧检查单条消息上限，超限回 `RESOURCE_EXHAUSTED`，完整规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 gRPC 一行。
+默认 `server.http.grpc.streaming = false`：整个请求体不超过 `server.http.grpc.max_message_bytes`，`handler_timeout` 照常计时，适合一元调用与短的服务端流。这种模式下超限的请求在 handler 之前被拒绝，回 HTTP 413、不带 `grpc-status`，不经上表：tonic 客户端看到 `INTERNAL` 或 `UNKNOWN`，消息里带 `413`。它确定没有执行，缩小请求后可以重发，不要按上表的 `UNKNOWN` 行去查询。客户端流、双向流或长时间的服务端流要设 `server.http.grpc.streaming = true`，此时不计 `handler_timeout`，按帧检查单条消息上限，超限回 `RESOURCE_EXHAUSTED`，完整规则见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) 的 gRPC 一行。
 
 ### 服务端模板
 

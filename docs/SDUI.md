@@ -707,7 +707,7 @@ MarkdownEditor::make("readme").label("Readme").rows(16u16);
 
 `CodeEditor` 把 `<pre class="kxed-code-editor-highlight"><code>` 与 `<textarea>` 叠在同一个网格区域，可选的行号列占第一列。`CodeLanguage` 覆盖 core 自带的 markup、css、clike、javascript，以及各带一份 component 的 rust、json、bash、sql、python、yaml、toml。默认值 `PlainText` 输出 `language-none`。语言是构造期取值而不是 `Closure`，因为 component 脚本必须在渲染前登记进字段资产。Tab 插入一级缩进且不跳焦点，Shift+Tab 退一级。行首没有缩进可退时不拦截默认行为，键盘焦点不会被困住。上色、行号、滚动跟随、缩进，以及 morph 后与 DOMContentLoaded 时的重新上色，都由 runtime 的 `kxedCodeEditor` 组件完成。
 
-`MarkdownEditor` 的预览在服务端渲染，浏览器不加载任何 Markdown 库。`.kxed-markdown-wrap` 依次放工具栏、`<textarea>` 与预览区，字段默认带 `LiveBinding::input().debounce(400)`，预览随既有 livecell 往返重渲染。转换基于 pulldown-cmark，开启 tables、strikethrough、task lists 与 footnotes 四个扩展。`markdown_to_html` 与 `markdown_body` 也可以脱离字段单独用于只读展示。
+`MarkdownEditor` 的预览在服务端渲染，浏览器不加载任何 Markdown 库。`.kxed-markdown-wrap` 依次放工具栏、`<textarea>` 与预览区，字段默认带 `LiveBinding::input().debounce(400)`，预览随既有 livecell 往返重渲染。转换基于 pulldown-cmark，开启 tables、strikethrough、task lists 与 footnotes 四个扩展。脚注的 `id` 与 `href` 改写为 `kxed-fn-` 加标签经 Unicode case folding 折叠后 UTF-8 字节的十六进制（`[^a]` 渲染为 `id="kxed-fn-61"`），用户标签不原样进入 `id`，不会占用页面上已有的 id。折叠与 pulldown-cmark 匹配脚注标签用同一套 unicase，它认作同一脚注的引用与定义（含 `[^SS]` 与 `[^ß]` 这类非 ASCII 大小写）得到同一个 id。`markdown_to_html` 与 `markdown_body` 也可以脱离字段单独用于只读展示。
 
 三条安全边界：
 

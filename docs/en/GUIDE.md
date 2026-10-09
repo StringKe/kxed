@@ -2,7 +2,7 @@
 
 This guide builds a chat backend, `chat-backend`, from an empty directory: one binary that serves HTTP routes, WebSocket, background tasks, periodic Cron tasks and stateful room entities. Each section adds one capability to the same project, and by the end you hold a process that runs.
 
-All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::HeaderMap`; `StatusCode` is in the prelude. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are grouped by capability in the `kxed::task`, `kxed::event` and `kxed::resident` modules, and the facade root re-exports all three modules, so `kxed::TaskService` and `kxed::task::TaskService` are the same type. This guide and the examples always write the root path, such as `kxed::TaskService`; the module paths are only for browsing rustdoc by capability, and each module's docs list which method returns which error. The same three names are also the attribute macros `#[kxed::task]`, `#[kxed::event]` and `#[kxed::resident]`: macros and modules live in different namespaces, so `use kxed::task;` brings in both, and `#[task]` and `task::TaskService` do not conflict. The Task storage module is written `kxed::task::storage`.
+All code uses the convenience facade `kxed`. The application declares only the `kxed` dependency (the one exception is the garde derive under the `validate` feature: it always expands to `::garde` and has no attribute to change that path, so the application also depends directly on the same `garde` version, see section 2) and takes Tokio, axum, serde and metrics from the facade: types and macros come from `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!` and `kxed::axum::http::HeaderMap`; `StatusCode` is in the prelude. Depending directly on `kxed-core` and the capability crates is for plugin authors, see [`PLUGIN.md`](../PLUGIN.md). Task, Event and Resident types are grouped by capability in the `kxed::task`, `kxed::event` and `kxed::resident` modules, and the facade root re-exports all three modules, so `kxed::TaskService` and `kxed::task::TaskService` are the same type. This guide and the examples always write the root path, such as `kxed::TaskService`; the module paths are only for browsing rustdoc by capability, and each module's docs list which method returns which error. The same three names are also the attribute macros `#[kxed::task]`, `#[kxed::event]` and `#[kxed::resident]`: macros and modules live in different namespaces, so `use kxed::task;` brings in both, and `#[task]` and `task::TaskService` do not conflict. The Task storage module is written `kxed::task::storage`.
 
 This guide answers "how". Capability boundaries, state machines and capacity contracts live in [`MODEL.md`](MODEL.md), [`SPEC.md`](../SPEC.md) and [`RESIDENT.md`](../RESIDENT.md); this guide links to them without repeating them. It is the English translation of the [Chinese guide](../GUIDE.md). Unfamiliar terms are defined in the [glossary](../GLOSSARY.md); read the 10 must-read terms listed at its top before you start.
 
@@ -366,24 +366,7 @@ How `recv` ends and fails:
 - Ping and Pong are answered and swallowed in the background even while the handler is not in `recv`, provided there is no unread prefetched data frame: a handler that stops calling `recv` after receiving a data frame does not answer later Pings.
 - Oversized frames, protocol violations and invalid UTF-8 return a 400 `Err`. When the handler passes it out with `?`, the framework logs it only at DEBUG, while 5xx is logged at ERROR; the level table is in `docs/SPEC.md` section 14.
 
-The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`:
-
-| Protocol | Condition | Behaviour | Configuration and metrics |
-|---|---|---|---|
-| WebSocket | No inbound frame for `server.websocket.read_idle_timeout` (default 60 seconds); Pong counts as inbound | Closes the connection; `recv` ends | The server sends a Ping every `min(15s, read_idle_timeout / 4)`, even with outbound traffic; counted in `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
-| Business TCP | The handler waits in `Tcp::recv` for the first frame longer than `server.tcp.first_frame_timeout` (default 10 seconds) | Closes the connection; `recv` returns `None` | `kxed_connection_read_timeout_total{protocol="tcp",reason="first_frame"}` |
-| Business TCP | The handler waits in `Tcp::recv` for further data longer than `server.tcp.read_idle_timeout` (default 5 minutes) | Closes the connection; `recv` returns `None` | `reason="read_idle"`; timed only while the handler waits in `recv` |
-
-Besides the read-idle deadlines, the connection liveness limits below hold whether or not the handler is in `recv`:
-
-- A business TCP peer that silently disappears with no unacknowledged outbound data is disconnected by TCP keepalive within about 60 seconds on every platform.
-- A WebSocket peer that silently disappears sends no Pong, so the read-idle deadline disconnects it, 60 seconds by default on every platform. The read pump only counts time while waiting on the socket; when a handler stops calling `recv` after a data frame, the pump stops on that frame, and the outbound check below detects the departure instead.
-- When the handler only pushes and no longer calls `recv`, the outbound writer detects the departure: the periodic WebSocket Ping fails to write once the peer has closed or the close handshake has completed, disconnecting within about 30 seconds; the business TCP writer reads any pending socket error (RST or keepalive timeout) after 15 idle seconds and disconnects within 15 seconds of the error appearing.
-- `Tcp::recv` ends the connection on FIN, and replies produced afterwards are dropped. A protocol where the client sends a request and then waits for the reply must not `shutdown(Write)` first.
-- Half-close only exists for push-only handlers that never call `recv`: after the client closes normally (FIN), the connection still holds its slot. If the handler keeps pushing, the client's RST lets the next write or idle check end the connection; if it never pushes, Linux clients are disconnected after about 75 to 90 seconds (`tcp_fin_timeout` defaults to 60 seconds, plus the keepalive probe and at most 15 seconds of idle check).
-- A client that only calls `shutdown(Write)` and keeps reading is a normal half-close, and the connection stays open.
-- When the framework cannot write to the socket within 60 seconds (the peer is gone or no longer reads), every platform closes the connection; a client that is online but never reads is disconnected as well.
-- When data is already in the kernel send buffer but the peer stops acknowledging, Linux and Android disconnect within 60 seconds through `TCP_USER_TIMEOUT`; other platforms (including macOS) wait for the next write to trigger the previous item or for the kernel retransmission timeout, usually several minutes.
+The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`; the deadlines and when a connection is dropped are in [Connection liveness](#connection-liveness) at the end of this section.
 
 `ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md`](../PLUGIN.md) section 6.
 
@@ -502,6 +485,27 @@ joined lobby
 {"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"}}
 ```
 
+### Connection liveness
+
+The first-frame and read-idle deadlines the framework enforces:
+
+| Protocol | Condition | Behaviour | Configuration and metrics |
+|---|---|---|---|
+| WebSocket | No inbound frame for `server.websocket.read_idle_timeout` (default 60 seconds); Pong counts as inbound | Closes the connection; `recv` ends | The server sends a Ping every `min(15s, read_idle_timeout / 4)`, even with outbound traffic; counted in `kxed_connection_read_timeout_total{protocol="websocket",reason="read_idle"}` |
+| Business TCP | The handler waits in `Tcp::recv` for the first frame longer than `server.tcp.first_frame_timeout` (default 10 seconds) | Closes the connection; `recv` returns `None` | `kxed_connection_read_timeout_total{protocol="tcp",reason="first_frame"}` |
+| Business TCP | The handler waits in `Tcp::recv` for further data longer than `server.tcp.read_idle_timeout` (default 5 minutes) | Closes the connection; `recv` returns `None` | `reason="read_idle"`; timed only while the handler waits in `recv` |
+
+Besides the read-idle deadlines, the connection liveness limits below hold whether or not the handler is in `recv`:
+
+- A business TCP peer that silently disappears with no unacknowledged outbound data is disconnected by TCP keepalive within about 60 seconds on every platform.
+- A WebSocket peer that silently disappears sends no Pong, so the read-idle deadline disconnects it, 60 seconds by default on every platform. The read pump only counts time while waiting on the socket; when a handler stops calling `recv` after a data frame, the pump stops on that frame, and the outbound check below detects the departure instead.
+- When the handler only pushes and no longer calls `recv`, the outbound writer detects the departure: the periodic WebSocket Ping fails to write once the peer has closed or the close handshake has completed, disconnecting within about 30 seconds; the business TCP writer reads any pending socket error (RST or keepalive timeout) after 15 idle seconds and disconnects within 15 seconds of the error appearing.
+- `Tcp::recv` ends the connection on FIN, and replies produced afterwards are dropped. A protocol where the client sends a request and then waits for the reply must not `shutdown(Write)` first.
+- Half-close only exists for push-only handlers that never call `recv`: after the client closes normally (FIN), the connection still holds its slot. If the handler keeps pushing, the client's RST lets the next write or idle check end the connection; if it never pushes, Linux clients are disconnected after about 75 to 90 seconds (`tcp_fin_timeout` defaults to 60 seconds, plus the keepalive probe and at most 15 seconds of idle check).
+- A client that only calls `shutdown(Write)` and keeps reading is a normal half-close, and the connection stays open.
+- When the framework cannot write to the socket within 60 seconds (the peer is gone or no longer reads), every platform closes the connection; a client that is online but never reads is disconnected as well.
+- When data is already in the kernel send buffer but the peer stops acknowledging, Linux and Android disconnect within 60 seconds through `TCP_USER_TIMEOUT`; other platforms (including macOS) wait for the next write to trigger the previous item or for the kernel retransmission timeout, usually several minutes.
+
 ## 4. Background tasks
 
 Task is the only background work model in kxed: immediate, scheduled, delayed, periodic and distributed computation all go through it. It is declared with `#[task]` on a non-generic struct.
@@ -511,6 +515,87 @@ Task is the only background work model in kxed: immediate, scheduled, delayed, p
 Once the first Task declaration exists, `cargo run` creates the default Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application without any Task declaration does not open Task storage.
 
 Every parameter can be omitted. The shortest form is `#[task] struct SendEmail { .. }`, a normal Task whose output is `()` and whose error is `AppErr`.
+
+The `/digest` route below submits a Task, waits for the result, and writes it into the response. Create `src/jobs.rs`:
+
+```rust
+use kxed::prelude::*;
+
+#[task(output = u32, max_input = 4096, max_result = 256)]
+pub(crate) struct WordCount {
+    text: String,
+}
+
+impl NormalTask for WordCount {
+    async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
+        u32::try_from(self.text.split_whitespace().count())
+            .map_err(|_| AppErr::internal("text has too many words"))
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct DigestRequest {
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct DigestResponse {
+    words: u32,
+}
+
+pub(crate) async fn digest(
+    ctx: AppCtx,
+    Json(request): Json<DigestRequest>,
+) -> Result<Json<DigestResponse>, AppErr> {
+    let handle = ctx
+        .submit(WordCount { text: request.text }, TaskOptions::default())
+        .await?;
+    let outcome = handle.result().await?;
+    match outcome.as_ref() {
+        TaskOutcome::Succeeded(words) => Ok(Json(DigestResponse { words: *words })),
+        other => Err(AppErr::internal(format!(
+            "word count did not succeed: {:?}",
+            other.status()
+        ))),
+    }
+}
+```
+
+Add the module declaration to `src/main.rs`:
+
+```rust
+mod jobs;
+```
+
+Add one route to the routes closure:
+
+```rust
+        .routes(|router| {
+            router
+                .route("/", get(index))
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo))
+                .route("/digest", post(jobs::digest));
+        })
+```
+
+This example uses the default durable assembly: a successful submission means the database has confirmed admission, not that the handler has finished. `tasks.storage.url` and `tasks.storage.namespace` name the data source, and instances sharing a work queue use the same values; the default is a SQLite file in the process working directory, and the backend never changes with the number of processes. Normal, Map, MapReduce, delayed and Cron tasks use the same API, and a restart recovers unfinished tasks, graph state and schedule cursors, see the [Task storage protocol](../../capabilities/task/STORAGE.md). Business side effects still need stable business keys for idempotency.
+
+### Verification
+
+```bash exec
+curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' http://127.0.0.1:8080/digest; echo
+```
+
+Expected output:
+
+```text output
+{"words":3}
+```
+
+The rest of this section is the Task reference: declaration parameters and cross-process names, submission and results, retries, error codes, dead letters and queues, mail and one-off admin commands. Look things up there when you need them.
+
+### Declaration parameters and cross-process names
 
 | Parameter | Values | When omitted |
 |---|---|---|
@@ -548,17 +633,19 @@ The cross-process names of each kind of declaration and their defaults:
 
 Before a release, run `KXED_CONFIG_CHECK=1` once with the old binary and once with the new one and compare the `identity:` part of the reports. All six declarations in the table above are there: a Resident is a `resident <namespace>` line, a message is a `message <namespace>/<message name>` line, and a durable subscriber is a `durable <persistent identity>` line. A Task or durable line that disappears or changes name is a declaration whose old durable records will no longer find a handler, so bring it back with `aliases`; when a Resident or message line changes, follow the last column of the table.
 
-The default persistent identity of a durable subscriber follows the same rule as `#[task]`, so moving it to another module of the same crate does not change it; two durable subscribers with the same function name in different modules of one crate fail at startup, the error names both declaring paths, and an explicit `identity` on one of them resolves it. Renaming the function or the crate takes three steps: pin its persistent identity with `identity = ".."`, put the old name from the `durable` line of the check report into `aliases`, and after the release replay the deliveries that went to the dead letters during the rename with `requeue_dead`:
+The default persistent identity of a durable subscriber follows the same rule as `#[task]`, so moving it to another module of the same crate does not change it; two durable subscribers with the same function name in different modules of one crate fail at startup, the error names both declaring paths, and an explicit `identity` on one of them resolves it. Renaming the function or the crate takes three steps: pin its persistent identity with `identity = ".."`, put the old name from the `durable` line of the check report into `aliases`, and after the release replay the deliveries that went to the dead letters during the rename with `requeue_dead`. The example renames `on_paid` to `send_receipt` and puts the old default identity `chat_backend::on_paid` into `aliases`:
 
-<!-- not compiled: shows only the attribute; OrderPaid and the subscriber body are in section 6 -->
+<!-- not compiled: shows only the attribute; the complete OrderPaid and durable subscriber are in src/paid.rs of examples/mailer -->
 ```rust,ignore
-#[on(OrderPaid, durable, identity = "billing.on_paid", aliases = ["chat_backend::orders::on_paid"])]
-async fn on_paid(ctx: &AppCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
+#[on(OrderPaid, durable, identity = "billing.on_paid", aliases = ["chat_backend::on_paid"])]
+async fn send_receipt(ctx: &AppCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
 ```
 
-When you only add `identity` and the function stays where it is, old records still find it by its declaring path, and no `aliases` are needed. The format is in the [configuration reference](../CONFIGURATION.md).
+When you only add `identity` and keep the function name and the crate name, no `aliases` are needed: in-flight records written under the former default identity `<crate name>::function_name`, and older ones written under the declaring path `module_path::function_name`, both still find the subscriber. The exception is another function with the same name in the same crate that also has an `identity`: then the default identity has no single owner, neither side picks it up, and it must go into the `aliases` of one of them.
 
 The `Identity` returned by `ctx.identity()` is the authenticated identity and has nothing to do with the declaration identity here.
+
+### Submission and results
 
 Submissions can start from any context through the extension trait `AppCtxTasks`, which the prelude imports anonymously (its methods are available; the named path is `kxed::AppCtxTasks`):
 
@@ -587,7 +674,7 @@ Task handlers read services provided by business plugins through `ctx.require_st
 
 The audit actor travels with the task: a Task submitted in an HTTP handler runs as the submitter, `current_actor()` and `ctx.actor()` inside the handler both return the submitter, and audit columns record it; Cron occurrences run as `cron`, and submissions without an actor scope run as `system`. In `otel` builds the Task record also carries the trace context of the submission, and the executing `task.run` span belongs to the same trace as the submitting request.
 
-Submit with `TaskOptions::default()`: its result limit follows the declared `max_result` of the Task, so the call site does not repeat that number. Append `with_max_result(bytes)` only when this submission must tighten the result limit below the declaration; the argument must be at least `64` and at most the declared `max_result`, and an out-of-range value returns `TaskOptionsError` at submission. The other optional settings are chained the same way: `with_timeout`, `with_deadline` (mutually exclusive with the former), `with_retry`, `with_idempotency_key`, `with_cancellation`, `with_affinity`, `with_priority`.
+Every `submit` method takes the options as a required argument, so the call site shows whether this submission carries an idempotency key, a retry policy or a time limit; there is no shorter form. When nothing needs changing, submit with `TaskOptions::default()`: its result limit follows the declared `max_result` of the Task, so the call site does not repeat that number. Append `with_max_result(bytes)` only when this submission must tighten the result limit below the declaration; the argument must be at least `64` and at most the declared `max_result`, and an out-of-range value returns `TaskOptionsError` at submission. The other optional settings are chained the same way: `with_timeout`, `with_deadline` (mutually exclusive with the former), `with_retry`, `with_idempotency_key`, `with_cancellation`, `with_affinity`, `with_priority`.
 
 `TaskHandle<T>` has four methods: `id()` returns the opaque `TaskId`, `status().await` returns a `TaskStatus`, `result().await` waits for the final state and returns `Arc<TaskOutcome<T::Output, T::Error>>`, and `cancel().await` requests cancellation. Dropping a handle does not cancel the Task.
 
@@ -666,6 +753,8 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 
 `dead_letters` pages by the time of dead-lettering; `identity` filters one kind of declaration, `limit` takes 1..=256 (default 64), and `next` is the cursor of the next page. `requeue_dead(id)` atomically deletes the dead letter and admits a new `TaskId` with the same declaration, input, idempotency key and priority, with attempts starting from 0 and without the original deadline; the old id reads as not found afterwards. `purge_dead(ids)` expires up to 256 dead letters immediately, and terminal-record reclamation deletes them. In-memory mode has no dead letters, and a `dead_letter` declaration fails to register in in-memory mode. For the full version that wraps these three methods in token-protected operations HTTP routes, see the [task-queues example](../../examples/task-queues/README.md).
 
+`TaskService::backlog()` counts the backlog: the unfinished records in the shared storage per declaration (identity and version) and per state, the same answer on every process. The whole count is bounded by `tasks.storage.startup_timeout` and returns `TaskControlError::Timeout` when it runs over; in-memory mode returns an empty list. The `kxed_task_*` metrics only cover the local process, so use this for the cluster backlog. The operations routes of the task-queues example include it as well.
+
 Priority is declared with `#[task(priority = "high")]` and overridden per submission with `TaskOptions::default().with_priority(kxed::TaskPriority::Low)`; the override is not part of the idempotency fingerprint. Within one queue, higher priority is claimed and run first, and equal priorities go by due time; sustained high-priority traffic keeps low priority waiting, so use queues when isolation is needed. Cron occurrences use the declared priority, and `schedule_cron` returns `TaskOptionsError::CronPriority` when its options give a different priority.
 
 A queue isolates the concurrency of one kind of Task from other Tasks, for example so that report exports cannot take every execution slot:
@@ -677,76 +766,11 @@ concurrency = 2
 
 This goes into `config/tasks.toml`, and the declaration writes `#[task(queue = "reports")]`. Tasks in the same queue run at most `concurrency` at a time on each process (including inbound remote executions), and other queues keep running when its slots are used up. A process with `consume = false` does not claim this queue from storage, while local submissions are still bound by its concurrency. The environment variable form is `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`, with the queue name in lower case. Declaring a queue that is not configured makes `TaskPlugin` refuse to start during registration.
 
-The `/digest` route below uses the most direct form: submit, wait for the result, and write it into the response. Create `src/jobs.rs`:
-
-```rust
-use kxed::prelude::*;
-
-#[task(output = u32, max_input = 4096, max_result = 256)]
-pub(crate) struct WordCount {
-    text: String,
-}
-
-impl NormalTask for WordCount {
-    async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
-        u32::try_from(self.text.split_whitespace().count())
-            .map_err(|_| AppErr::internal("text has too many words"))
-    }
-}
-
-#[derive(Deserialize)]
-pub(crate) struct DigestRequest {
-    text: String,
-}
-
-#[derive(Serialize)]
-pub(crate) struct DigestResponse {
-    words: u32,
-}
-
-pub(crate) async fn digest(
-    ctx: AppCtx,
-    Json(request): Json<DigestRequest>,
-) -> Result<Json<DigestResponse>, AppErr> {
-    let handle = ctx
-        .submit(WordCount { text: request.text }, TaskOptions::default())
-        .await?;
-    let outcome = handle.result().await?;
-    match outcome.as_ref() {
-        TaskOutcome::Succeeded(words) => Ok(Json(DigestResponse { words: *words })),
-        other => Err(AppErr::internal(format!(
-            "word count did not succeed: {:?}",
-            other.status()
-        ))),
-    }
-}
-```
-
-Add the module declaration to `src/main.rs`:
-
-```rust
-mod jobs;
-```
-
-Add one route to the routes closure:
-
-```rust
-        .routes(|router| {
-            router
-                .route("/", get(index))
-                .route("/config", get(web::show_config))
-                .route("/echo", post(web::echo))
-                .route("/digest", post(jobs::digest));
-        })
-```
-
-This example uses the default durable assembly: a successful submission means the database has confirmed admission, not that the handler has finished. `tasks.storage.url` and `tasks.storage.namespace` name the data source, and instances sharing a work queue use the same values; the default is a SQLite file in the process working directory, and the backend never changes with the number of processes. Normal, Map, MapReduce, delayed and Cron tasks use the same API, and a restart recovers unfinished tasks, graph state and schedule cursors, see the [Task storage protocol](../../capabilities/task/STORAGE.md). Business side effects still need stable business keys for idempotency.
-
 ### Sending transactional mail
 
 The framework ships no mail client; receipts and notifications are sent by the application with a mature SMTP library (for example lettre) or a mail service SDK, see the scope in [SPEC section 1.1](../SPEC.md#11-能力边界). Prefer sending from a `#[on(E, durable)]` subscriber: a durable subscription is itself a durable Task with built-in exponential backoff retries (10 attempts, starting at 500ms) that opt in `Business`; failures are routed by `retry_class()`, and exhausted or non-retryable deliveries go to the dead letters. An SMTP 4xx reply means the server did not take the message, so it returns 503 (`NotExecuted`) and is retried with backoff; a dropped connection or an interrupted read or write may come after the server took the message, so it returns 502 `mail_interrupted` (`Indeterminate`), is also retried with backoff, and the fixed `Message-ID` lets the receiving side recognize the duplicate; an invalid address or a permanent rejection by the server (5xx replies) returns a 4xx, which is `Settled` and goes straight to the dead letters without another send. Build the mail client in main and put it into AppState with `App::provide(mailer)`. The complete compiled version lives in the [mailer example](../../examples/mailer/README.md): `send_receipt` in `src/mail.rs` sends the receipt with lettre 0.11 and maps the SMTP result to `AppErr` by the rules above, and `src/tests.rs` runs a minimal SMTP server to verify four outcomes: accepted, permanently rejected, temporarily rejected with 4xx, and disconnected after DATA. The guide project does not use lettre.
 
-When mail goes through a durable subscription, the `#[on(OrderPaid, durable)]` handler takes the mailer from `ctx` and calls `send_receipt`, and the publisher sends `OrderPaid` with `emit_durable`, see [Event subscriptions](#event-subscriptions) in section 6. To resend safely after `CommitUnknown`, the publisher uses `emit_durable_with_key(IdempotencyKey::new(format!("order:{customer}:{order_id}"))?, OrderPaid { .. })`, and resending the same order for the same user does not deliver twice. At least once means a message the SMTP server accepted can be sent again when the acknowledgement is lost on the way back; SMTP has no idempotency key, so build a fixed `Message-ID` from `ctx.durable_delivery_key()` and the receiving side can recognize the duplicate. When duplicates are not acceptable, record the sent state by order number in the business database and check it before sending; when the mail service API supports an idempotency key, pass the order number. `src/paid.rs` in the mailer example uses this form: `POST /orders/{order}/paid` publishes the event, and the tests verify that the receipt is sent by the subscriber with a `Message-ID` taken from the delivery key.
+When mail goes through a durable subscription, the `#[on(OrderPaid, durable)]` handler takes the mailer from `ctx` and calls `send_receipt`, and the publisher sends `OrderPaid` with `emit_durable`; the rules for subscriptions and `emit_durable` are in [Event subscriptions](#event-subscriptions) in section 6, and the complete code is `src/paid.rs` in the mailer example. To resend safely after `CommitUnknown`, the publisher uses `emit_durable_with_key(IdempotencyKey::new(format!("order:{customer}:{order_id}"))?, OrderPaid { .. })`, and resending the same order for the same user does not deliver twice. At least once means a message the SMTP server accepted can be sent again when the acknowledgement is lost on the way back; SMTP has no idempotency key, so build a fixed `Message-ID` from `ctx.durable_delivery_key()` and the receiving side can recognize the duplicate. When duplicates are not acceptable, record the sent state by order number in the business database and check it before sending; when the mail service API supports an idempotency key, pass the order number. `src/paid.rs` in the mailer example uses this form: `POST /orders/{order}/paid` publishes the event, and the tests verify that the receipt is sent by the subscriber with a `Message-ID` taken from the delivery key.
 
 Mail can also be sent from a Normal Task, but a Normal Task neither retries nor dead-letters by default: a single SMTP 503 settles as `Failed(Business)` and the mail is never sent. To get the same outcomes as the durable subscription, declare `#[task(dead_letter, retry = "at_least_once")]`: `at_least_once` is the same preset as the durable delivery (10 attempts with exponential backoff from 500ms, opting in `NotExecuted`, `Indeterminate`, `AttemptTimeout`, `Business` and `Panic`; only `Codec` is not retried), and both are updated together when the framework adds a class. It opts in classes that may already have run, so every submission needs `with_idempotency_key`, otherwise it returns `RetryRequiresIdempotency`. When a submission instead chooses only part of the set with `with_retryable_failures`, without `Indeterminate` an attempt handed to another process at N>1 whose result is unknown settles directly as `Failed(Indeterminate)`, and without `Panic` one handler panic ends the Task; the durable subscription retries with backoff in both cases. `run` calls the same `send_receipt`: errors returning 503 or 502 are retried by `retry_class()`, and a 4xx goes to the dead letters on the first attempt. `POST /orders/{order}/receipt` in the mailer example is this alternative: `SendReceipt` declares `dead_letter` and `retry = "at_least_once"`, and `queue_receipt` only adds the idempotency key, made of the JWT subject plus the order number. On both paths the recipient comes from the `email` claim of the JWT, never from the request body, otherwise any client could make the service send mail to any address.
 
@@ -775,18 +799,6 @@ The compilable, tested version is in the [admin commands of the plugin-stack exa
 `run_command` overrides these keys on top of `loader` before starting: `tasks.execution.enabled`, `tasks.scheduling.enabled`, `residents.hosting.enabled` and `server.public.enabled` become `false`; `fabric.seeds` is emptied and `fabric.placement.expected_nodes` and `quorum` become 1; Fabric and HTTP bind `127.0.0.1:0`; no management listener is opened and `server.addr_file` is not written. `App::cron` declarations are not scheduled in the command process, and `App::http_bind`, `ws_bind` and `management_bind` are ignored. `command` receives an `AppCtx` and takes `TaskService` and other runtime state from it; when it returns the entry point shuts down, and a failed command shuts down first and then returns the command's error. Tasks submitted and Crons scheduled by the command land in the shared storage and are executed by the service processes.
 
 `run_command` loads its own configuration, so the `App` of the command branch does not call `runtime_config`. An application section that the service process reads in main is not read by the command branch, so register it with `kxed::config_section!(AppConfig)`; otherwise startup under `config.strict` reports an unclaimed namespace. With `KXED_CONFIG_CHECK=1` it prints the check report for the overridden configuration and exits without running the command: 0 when the check passes, 78 when the configuration fails to load or the check fails. Plugins registered by the application start as usual; whether plugins with background work (for example the Search sync relay) are registered in the command branch is up to the application.
-
-### Verification
-
-```bash exec
-curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' http://127.0.0.1:8080/digest; echo
-```
-
-Expected output:
-
-```text output
-{"words":3}
-```
 
 ## 5. Cron
 
@@ -1206,13 +1218,13 @@ The WebSocket in section 3 broadcasts messages directly, and the room never lear
 | `#[on(ChatPosted, once)]` | Once, on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
 | `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see [SPEC section 7.9](../SPEC.md#79-event) |
 
-A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. When there are subscribers but none of them accepted the event (every local subscriber queue is full and no peer accepted it), it returns `Reject::Busy`, which becomes 503 `busy` through `?`, and the drop is counted in `kxed_event_drop_total`. One process and many processes get the same outcome, so a load test on one process already exercises the overload branch. It returns `Ok` as soon as this process or any peer accepted the event, and also when there are no subscribers at all. Use `emit_durable` for events that must be delivered.
+A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the last segment of the first parameter's type must be `AppCtx`, so `&kxed::AppCtx` works and a type alias does not. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. `emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. When there are subscribers but none of them accepted the event (every local subscriber queue is full and no peer accepted it), it returns `Reject::Busy`, which becomes 503 `busy` through `?`, and the drop is counted in `kxed_event_drop_total`. One process and many processes get the same outcome, so a load test on one process already exercises the overload branch. It returns `Ok` as soon as this process or any peer accepted the event, and also when there are no subscribers at all. Use `emit_durable` for events that must be delivered.
 
 A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `submit_after` and `schedule_cron` compile, but at run time return `TaskSubmitError::ForbiddenOrigin` or `CronScheduleError::ForbiddenOrigin`, which becomes 500 `task_forbidden_origin` through `?`; the error text says that neither `#[on(E)]` nor a subscriber triggered by its emit may submit, and points to `#[on(E, durable)]` and the emitting side. A default subscriber runs once on every process, so submitting there would turn one emit into N Tasks. `#[on(E, once)]` runs once on the emitting process and `#[on(E, durable)]` is itself a durable Task, so both may submit Tasks, call `schedule_cron` and `emit_durable`, for example a durable subscriber that submits a receipt Task when an order event arrives. A `once` subscriber keeps the origin of the side that emitted the Event, so a `once` subscriber triggered by an emit inside a default subscriber also returns `ForbiddenOrigin`. The error type of a durable subscriber must implement `CallFailure` and is judged by `retry_class()`: every 4xx, a `Settled` variant of `#[derive(CallFailure)]` and a `Settled` converted from a framework error go straight to the dead letters; 503, 502, 504, a 500 without a recorded class such as `AppErr::internal` (which is what an SMTP timeout becomes through `.map_err(AppErr::internal)?`, and still is after being wrapped in a `transparent` variant or converted again through `app_err_of`), and any other error not classified `Settled` are retried with backoff. `emit`, `resident`, `push` and `broadcast` are not subject to this rule, but in a default subscriber they also run once on every process; work that must run once goes into a `once` or `durable` subscriber or onto the emitting side. The full rules are in [SPEC section 7.9](../SPEC.md#79-event).
 
 A durable subscriber runs at least once, so its side effects must be deduplicated. When the subscriber takes a `ctx: &AppCtx` parameter, `ctx.durable_delivery_key()` returns the stable key of this delivery: it is the same on every retry of one event for one subscriber, so it can serve as the primary key of a dedup table or as the idempotency key of a downstream service. The publisher may need to resend too: every `emit_durable` call is a new event, so resending after `CommitUnknown` or `PartiallyAdmitted` runs the subscribers that were already admitted again. When the event has a stable business identifier such as an order number, use `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)` instead; resending with the same key and content does not deliver again, and `emit_durable_in_with_key` is the transactional form.
 
-Delivery records find their subscriber by its persistent identity, which defaults to `<crate name>::function_name`, the same rule as `#[task]`: moving it to another module of the same crate keeps it, while renaming the function or the crate leaves in-flight records without a subscriber. Pin the identity of a durable subscriber already in production with `#[on(E, durable, identity = "billing.on_paid")]`; the rename procedure is in the rename table of section 4.
+Delivery records find their subscriber by its persistent identity, which defaults to `<crate name>::function_name`, the same rule as `#[task]`: moving it to another module of the same crate keeps it, while renaming the function or the crate leaves in-flight records without a subscriber. Pin the identity of a durable subscriber already in production with `#[on(E, durable, identity = "billing.on_paid")]`; while the function name stays the same, in-flight records written under the former default identity still find it. The rename procedure is in the rename table of section 4.
 
 `ChatPosted` gains a `seq` field, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields.
 
@@ -1791,7 +1803,7 @@ Every outbound call starts from a context; `AppCtx` and the other contexts in th
 | `TaskHandle`, `CronHandle`, `TaskService::lookup` | `status`, `result`, `cancel`, `lookup`, `lookup_schedule`, `occurrences` | `TaskStatusError`, `ResultReadError`, `TaskControlError`, `TaskLookupError`, `CronLookupError`, `CronControlError`, `CronReadError` |
 | `MapCtx` | `emit_child`, `emit_children`, `seal`; `ChildKey::new` | `MapEmitError`, `TaskKeyError` |
 
-`CallFailure` requires `code()` and `class()`. `code()` is the stable machine code written to the `error` field of the response; `class()` returns a `FailureClass`, serialized in snake_case: `not_executed` means certainly not executed, so resending as is may succeed; `indeterminate` means possibly executed with an unknown result; `settled` means the outcome is final and a resend gives the same result. `is_retryable()` defaults to `NotExecuted` and `may_have_executed()` to `Indeterminate`; executed business errors belong to `Settled` and override `may_have_executed()` to true; `#[derive(kxed::CallFailure)]` generates these methods and the `retry_class()` below per variant, as shown at the start of this section. An `AppErr` converted from a framework error keeps the source's `class()` and `may_have_executed()`, also across processes; an `AppErr` built with `AppErr::new` is classified by status code: 503 is `NotExecuted`, 502 and 504 are `Indeterminate`, and everything else is `Settled`. Durable retries (Task business errors, durable subscriptions, Fly `resource_error_of`) use `retry_class()`, which defaults to `class()`; the two differ only for an `AppErr` 5xx without a recorded class: `AppErr::internal` and io errors have `class()` `Settled` but `retry_class()` `Indeterminate`, and `may_have_executed()` follows `retry_class()` and is true. A hand-written implementation that wraps another `CallFailure` must delegate `retry_class()` to it. Conversion to `AppErr` derives the status code from the class:
+`CallFailure` requires `code()` and `class()`. `code()` is the stable machine code written to the `error` field of the response; `class()` returns a `FailureClass`, serialized in snake_case: `not_executed` means certainly not executed, so resending as is may succeed; `indeterminate` means possibly executed with an unknown result; `settled` means the outcome is final and a resend gives the same result. `is_retryable()` defaults to `NotExecuted` and `may_have_executed()` to `Indeterminate`; executed business errors belong to `Settled` and override `may_have_executed()` to true; `#[derive(kxed::CallFailure)]` generates these methods and the `retry_class()` below per variant, as shown at the start of this section. An `AppErr` converted from a framework error keeps the source's `class()` and `may_have_executed()`, also across processes; an `AppErr` built with `AppErr::new` is classified by status code: 503 is `NotExecuted`, 502 and 504 are `Indeterminate`, and everything else is `Settled`. Durable retries (Task business errors, durable subscriptions, Fly `resource_error_of`) use `retry_class()`, which defaults to `class()`; the two differ for two kinds of errors: an `AppErr` 5xx without a recorded class (`AppErr::internal` and io errors) and an unclassified library error of the seaorm `DbError` (500 `database_error`) have `class()` `Settled` but `retry_class()` `Indeterminate`, and `may_have_executed()` follows `retry_class()` and is true; a `DbError` gives the same answers before and after `?` turns it into an `AppErr`. A hand-written implementation that wraps another `CallFailure` must delegate `retry_class()` to it. Conversion to `AppErr` derives the status code from the class:
 
 | Class | HTTP status | Examples |
 |---|---|---|
@@ -2738,7 +2750,7 @@ Fourth, turn errors into gRPC statuses. `?` cannot convert `AppErr` or `TaskSubm
 | Other 4xx | `FAILED_PRECONDITION` | |
 | Other 5xx (including `AppErr::internal` and io errors) | `INTERNAL` | The message is fixed to `internal error`; the original text stays in the server log |
 
-By default `server.http.grpc.streaming = false`: the whole request body stays within `server.http.grpc.max_message_bytes` and `handler_timeout` applies as usual, which suits unary calls and short server streams. Client streams, bidirectional streams and long server streams need `server.http.grpc.streaming = true`; then `handler_timeout` does not apply, each message is checked against the limit frame by frame, and an oversized one gets `RESOURCE_EXHAUSTED`. The full rules are in the gRPC row of [SPEC section 1.1](../SPEC.md#11-能力边界).
+By default `server.http.grpc.streaming = false`: the whole request body stays within `server.http.grpc.max_message_bytes` and `handler_timeout` applies as usual, which suits unary calls and short server streams. In this mode an oversized request is refused before the handler with HTTP 413 and no `grpc-status`, outside the table above: a tonic client sees `INTERNAL` or `UNKNOWN` with `413` in the message. It certainly did not run, so it can be resent once the request is smaller; do not treat it as the `UNKNOWN` row of the table and go looking it up. Client streams, bidirectional streams and long server streams need `server.http.grpc.streaming = true`; then `handler_timeout` does not apply, each message is checked against the limit frame by frame, and an oversized one gets `RESOURCE_EXHAUSTED`. The full rules are in the gRPC row of [SPEC section 1.1](../SPEC.md#11-能力边界).
 
 ### Server-side templates
 

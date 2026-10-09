@@ -57,8 +57,8 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 要回答的问题 | 看什么 | 怎么判定 | 谁在用 |
 | --- | --- | --- | --- |
 | 调用方能否立即原样重发同一次调用；返回哪个 HTTP 状态码 | `class()`，取值 `FailureClass` 的 `NotExecuted`、`Indeterminate`、`Settled` | `NotExecuted` 一律 503，`Indeterminate` 是 502、504 或 500，`Settled` 用错误自己的状态码；其余方法的缺省值都由它推出。`is_retryable()` 只是 `class() == NotExecuted` 的布尔简写，Fabric 的 `Reject` 与存储层 `TaskStoreError` 的同名 inherent 方法结论相同 | `CallRetry`、`call_failure_status`、`app_err_of` |
-| 失败后框架要不要退避再执行一次（持久重试） | `retry_class()` | 缺省等于 `class()`；没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误，503 除外）是 `Indeterminate`；`transparent` 包装委托内层；`Settled` 不重试 | durable 订阅、`NormalTask::should_retry` 的缺省实现、Fly `resource_error_of` |
-| 副作用是否可能已经提交，重发前要不要先核对结果 | `may_have_executed()` | 缺省等于 `class() == Indeterminate`；没有记录分类的 `AppErr` 5xx（503 除外）为真；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的 4xx 为假。不影响重试判定 | 业务的重发逻辑 |
+| 失败后框架要不要退避再执行一次（持久重试） | `retry_class()` | 缺省等于 `class()`。与 `class()` 不同的来源有三种：没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误，503 除外）是 `Indeterminate`；seaorm `DbError` 未归类的库错误（code `database_error`，`class()` 为 `Settled`）是 `Indeterminate`，`?` 成 `AppErr` 后结论不变；`transparent` 包装与 `ResidentCallError::Activate` 委托内层。`Settled` 不重试 | durable 订阅、`NormalTask::should_retry` 的缺省实现、Fly `resource_error_of` |
+| 副作用是否可能已经提交，重发前要不要先核对结果 | `may_have_executed()` | 缺省等于 `class() == Indeterminate`；没有记录分类的 `AppErr` 5xx（503 除外）与 seaorm `DbError` 的 `database_error` 为真，与 `retry_class()` 同一依据；`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假；`AppErr::new` 构造的 4xx 为假。不影响重试判定 | 业务的重发逻辑 |
 | 客户端按什么分支 | `code()` | `CallFailure::code` 返回 `'static`，没有 code 或 code 来自 wire 时为 `app_error`；`AppErr` 的 inherent `code()` 返回 `Option<&str>`，含从 wire 解码的 code。与分类无关 | 响应 JSON 的 `error` 字段 |
 | Task 一次 attempt 的哪类失败进入重试（第一道闸门） | `RetryPolicy` 选入的 `RetryableFailure` 类别 | 声明缺省 `RetryPolicy::none()` 不重试；`fixed` 与 `exponential` 缺省只选入 `NotExecuted`；`at_least_once()` 选入 `RetryableFailure::AT_LEAST_ONCE`，即除 `Codec` 外全部；`with_retryable_failures` 整体替换 | `#[task(retry = "at_least_once")]` 设声明缺省，提交点 `TaskOptions::with_retry` 覆盖；durable 订阅固定用 `at_least_once()` |
 | 选入 `Business` 后这个业务错误是否重试（第二道闸门） | `NormalTask::should_retry(&error)` | 缺省 `error.retry_class() != FailureClass::Settled`，覆写时其余情况交回这条；两道闸门都放行才重试 | Task 声明 |
@@ -100,7 +100,9 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded；承载 Resident 的进程还要求接管门控至少放行过一次，之后锁存 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | seeds | `fabric.seeds`：其他进程的 gossip 地址列表，gossip 端口缺省是 cluster 端口加 1。非空时进程按集群成员启动，要求给出 `expected_nodes`，并对进程内数据面做集群判定 | [GUIDE 第 8 节](GUIDE.md#8-跑多进程) |
 | takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
+| tasks.cron.generation | `App::cron` 声明的代次（`KXED__TASKS__CRON__GENERATION`，缺省 0）。每次发布递增，旧代次的进程不改写、不取消更高代次的计划；回退时要让旧声明重新生效就配一个更高的值 | [GUIDE 第 5 节](GUIDE.md#更换或取消计划) |
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
+| 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与部署配置的 `tasks.cron.generation`（`App::cron` 声明的发布代次）。日志与配置里的 `generation` 按出处区分 | [GUIDE 第 5 节](GUIDE.md#更换或取消计划) |
 | 活进程上限 | 放置面最多 32 个活进程。超过时 Resident 与显式内存 Cron 拒绝新的激活，其余协议面照常服务 | [SCALING](SCALING.md#32-个活进程上限) |
 | 接管门控 | 新 owner 冷激活 Resident 前的等待：完成与前任的 release 握手，或等满接管跨度（见第三节 takeover window、接管跨度）。门控第一次放行即 takeover settled | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |

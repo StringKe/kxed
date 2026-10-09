@@ -44,7 +44,7 @@ sudo systemctl restart kxed
 2. 逐台实例把 `/etc/kxed/kxed.env` 里的 `KXED__TASKS__CRON__GENERATION` 改成 `$generation`，再按「发布和退出」一节重启。
 3. 回退到上一版 binary 时，不要沿用当前值：要保留新版本加的计划，改回上一版发布时的代次；要让上一版的 `App::cron` 声明重新生效，设一个比当前更大的新序号。
 
-N=1 只有一个进程，不会有旧版本进程与新版本并存，代次可以保持不变。取消计划时进程写一条 warn 并带上当时的代次，判定规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
+N=1 只有一个进程，不会有旧版本进程与新版本并存，代次可以保持不变。取消计划时进程写一条 warn 并带上当时的代次，取消条数计入 `kxed_task_cron_reconcile_retired_total`，由告警 `KxedCronPlansRetiredAtStart` 报出，判定规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
 
 选择拓扑和入口后，把下表对应的环境文件安装为 `/etc/kxed/kxed.env`：
 

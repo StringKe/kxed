@@ -24,7 +24,7 @@ cargo xtask livecell-cluster-smoke
 
 门禁只在 POSIX 上运行，非 Unix 平台直接报错退出，因为断言依赖真实信号语义。
 
-不在覆盖范围内的一项：WebSocket 跨节点代理，即浏览器把 WebSocket 连到非 owner 节点、由该节点在 mesh 上双向代理帧。第 4 条建立的连接落在它自己的 owner 节点上，证明的是 push 扇出而不是连接代理。该路径的双进程运行证据是 `UNKNOWN`，同进程 scripted peer 测试覆盖了中继逻辑。
+WebSocket 跨节点代理（浏览器把 WebSocket 连到非 owner 节点、由该节点在 mesh 上双向代理帧）不在本门禁里：第 4 条建立的连接落在它自己的 owner 节点上，证明的是 push 扇出而不是连接代理。双向代理由 `cargo xtask fly-cluster` C3 在真实多进程下验证，WebSocket 连在节点 2、page 归节点 0，经代理发出的命令得到保存结果，SIGKILL 节点 0 后同一条代理连接收到 gone 信号，运行记录见 [`d12a3841` Linux reliability](../../docs/verification/2026-10-08-d12a3841-linux-reliability.md)。只剩 owner 产生的 push 经非 owner 代理送达浏览器这一项没有跨进程断言，状态 `UNKNOWN`，登记在 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
 
 ## 手动运行两个进程
 
