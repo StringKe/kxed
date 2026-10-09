@@ -5,6 +5,9 @@ use sea_orm::{
 };
 use std::time::{Duration, Instant};
 
+/// 只防挂死：等连接的写入会先按 2s acquire_timeout 以错误返回；本 crate 不依赖 kxed-core，拿不到 EVENT_LIMIT。
+const HANG_GUARD: Duration = Duration::from_secs(10);
+
 /// 池里只有一条连接：冷 store 的 attach 与 create 若在事务内才查 VERSION()，会等满 acquire_timeout 后失败。
 pub(in super::super) async fn single_connection_writes(url: &str) {
     if url.starts_with("sqlite:") {
@@ -23,13 +26,13 @@ pub(in super::super) async fn single_connection_writes(url: &str) {
         .await
         .unwrap();
     let attached = tokio::time::timeout(
-        Duration::from_secs(10),
+        HANG_GUARD,
         relation(&db, admitted()).attach(&viewer, owner, tag.0, &json!({"rank":1})),
     )
     .await;
     assert!(matches!(attached, Ok(Ok(_))), "cold attach: {attached:?}");
     let created = tokio::time::timeout(
-        Duration::from_secs(10),
+        HANG_GUARD,
         relation(&db, admitted()).create(
             &viewer,
             owner,

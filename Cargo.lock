@@ -3018,6 +3018,7 @@ dependencies = [
  "serde_json",
  "sha1 0.11.0",
  "sha2 0.11.0",
+ "sqlx-core",
  "subtle",
  "tokio",
  "tracing",

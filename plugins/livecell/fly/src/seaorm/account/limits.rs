@@ -11,7 +11,8 @@ use std::net::{IpAddr, Ipv6Addr};
 pub const MAX_PAIR_FAILURES: i64 = 5;
 /// 同一来源对全部账户。换着用户名猜也躲不开。
 pub const MAX_SOURCE_FAILURES: i64 = 20;
-/// 全部来源对同一账户。比单来源宽得多，分散来源的攻击才会碰到，单个来源锁不住别人的账户。
+/// 全部来源对同一账户。到达后不整体锁账户，只放行本窗口内首次尝试这个账户的来源，
+/// 分散来源撞满它也锁不住在新来源输入正确密码的真实用户。
 pub const MAX_ACCOUNT_FAILURES: i64 = 50;
 /// 同一账户的二次验证、TOTP 确认与已登录会话的密码复核各自的上限。
 pub const MAX_CHALLENGE_FAILURES: i64 = 5;
@@ -85,6 +86,17 @@ pub(super) async fn reserve<C: ConnectionTrait>(
         .exec(db)
         .await?;
     Ok(reserved.rows_affected == 1)
+}
+
+/// 窗口内的计数，窗口已过或没有这一行时为 0。
+pub(super) async fn failures<C: ConnectionTrait>(db: &C, bucket: &str) -> Result<i64, DbErr> {
+    let expired_before = now() - FAILURE_WINDOW_SECONDS;
+    let row = login_limit::Entity::find()
+        .filter(login_limit::Column::Bucket.eq(bucket))
+        .filter(login_limit::Column::WindowStart.gt(expired_before))
+        .one(db)
+        .await?;
+    Ok(row.map_or(0, |row| row.failures))
 }
 
 /// 退回一次预占。成功登录用它而不是清零：攻击者用自己的账户登录成功不能抹掉同一来源的失败记录。

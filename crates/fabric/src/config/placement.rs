@@ -18,7 +18,9 @@ pub(super) fn placement_quorum(
             .parse::<u16>()
             .ok()
             .filter(|quorum| *quorum >= 1)
-            .ok_or_else(|| ConfigError::Invalid("fabric.placement.quorum".into()))?,
+            .ok_or_else(|| {
+                ConfigError::Invalid("fabric.placement.quorum must be an integer >= 1".into())
+            })?,
         None if seeds.is_empty() => 1,
         None => match expected {
             Some(expected) => expected / 2 + 1,
@@ -50,7 +52,9 @@ fn parse_expected_nodes(value: Option<&str>) -> Result<Option<u16>, ConfigError>
         .ok()
         .filter(|expected| *expected >= 1)
         .map(Some)
-        .ok_or_else(|| ConfigError::Invalid("fabric.placement.expected_nodes".into()))
+        .ok_or_else(|| {
+            ConfigError::Invalid("fabric.placement.expected_nodes must be an integer >= 1".into())
+        })
 }
 
 /// `boot` 对 direct 构造的配置复核同一条判据，所以判据与文案只有这一份。

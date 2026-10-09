@@ -94,7 +94,12 @@ impl SeaOrmAccountService {
         let pair_bucket = limits::pair_bucket(found.id, source);
         let account_bucket = limits::account_bucket(found.id);
         reserved(&self.db, &pair_bucket, MAX_PAIR_FAILURES).await?;
-        reserved(&self.db, &account_bucket, MAX_ACCOUNT_FAILURES).await?;
+        if !limits::reserve(&self.db, &account_bucket, MAX_ACCOUNT_FAILURES)
+            .await
+            .map_err(unavailable)?
+        {
+            self.saturated(found.id, &pair_bucket).await?;
+        }
         if !self
             .passwords
             .verify(password, Some(found.password_hash))
@@ -120,6 +125,23 @@ impl SeaOrmAccountService {
         } else {
             AccountLogin::Authenticated(principal)
         })
+    }
+
+    /// 账户额度已满：硬锁只落在已经对这个账户失败过的来源上，本窗口内第一次来的来源仍可尝试一次。
+    /// 分散来源的攻击因此每个来源只剩一次猜测，却锁不住在别处输入正确密码的真实用户。
+    async fn saturated(&self, id: i64, pair_bucket: &str) -> Result<(), AccountError> {
+        tracing::warn!(
+            user = id,
+            limit = MAX_ACCOUNT_FAILURES,
+            "account-wide login failures reached the limit; only first attempts per source are admitted"
+        );
+        let attempts = limits::failures(&self.db, pair_bucket)
+            .await
+            .map_err(unavailable)?;
+        if attempts > 1 {
+            return Err(AccountError::RateLimited);
+        }
+        Ok(())
     }
 
     pub(super) async fn second_factor(
@@ -160,7 +182,8 @@ impl SeaOrmAccountService {
         Ok(principal.clone())
     }
 
-    /// 改密码与启停 TOTP 都要重新输入密码。已登录的会话自成一桶，同时计入账户总额度。
+    /// 改密码与启停 TOTP 都要重新输入密码。只占已登录会话自己的复核桶：账户总额度可以被分散来源撞满，
+    /// 计入它会让外人连带锁住已登录用户的改密码与 TOTP 操作。
     pub(super) async fn confirm_password(
         &self,
         id: i64,
@@ -168,16 +191,11 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         let hash = self.user(id).await?.password_hash;
         let reauth_bucket = limits::reauth_bucket(id);
-        let account_bucket = limits::account_bucket(id);
         reserved(&self.db, &reauth_bucket, MAX_CHALLENGE_FAILURES).await?;
-        reserved(&self.db, &account_bucket, MAX_ACCOUNT_FAILURES).await?;
         if !self.passwords.verify(password, Some(hash)).await? {
             return Err(AccountError::InvalidCredentials);
         }
         limits::reset(&self.db, &reauth_bucket)
-            .await
-            .map_err(unavailable)?;
-        limits::reset(&self.db, &account_bucket)
             .await
             .map_err(unavailable)
     }

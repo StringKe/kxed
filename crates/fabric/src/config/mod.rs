@@ -16,7 +16,7 @@ mod session;
 use boot::validate_advertise;
 pub use detector::FabricDetector;
 use detector::{detector, validate_detector};
-use endpoint::{cluster_bind, gossip_bind};
+use endpoint::{cluster_bind, gossip_bind, resolve_advertise, Endpoint};
 use placement::placement_quorum;
 pub use process_local::allowed_process_local;
 use psk::require_psk_off_loopback;
@@ -94,24 +94,18 @@ impl FabricConfig {
         let cluster_bind = cluster_bind(cluster_bind_value.as_deref(), &seeds)?;
         let gossip_bind = gossip_bind(cluster_bind, gossip_bind_value.as_deref())?;
         let cluster_advertise = resolve_advertise(
+            Endpoint::Cluster,
             cluster_advertise_value.as_deref(),
             cluster_bind,
             pod_ip.as_deref(),
         )?;
         let gossip_advertise = resolve_advertise(
+            Endpoint::Gossip,
             gossip_advertise_value.as_deref(),
             gossip_bind,
             pod_ip.as_deref(),
         )?;
-        if is_unspecified(cluster_advertise.ip())
-            || is_unspecified(gossip_advertise.ip())
-            || cluster_advertise.ip().is_multicast()
-            || gossip_advertise.ip().is_multicast()
-        {
-            return Err(ConfigError::Invalid(
-                "advertise 不得是未指定地址或组播地址".into(),
-            ));
-        }
+        validate_advertise(cluster_advertise, gossip_advertise)?;
         let expected_nodes = get("PLACEMENT_EXPECTED_NODES")?;
         let placement_quorum = placement_quorum(
             get("PLACEMENT_QUORUM")?.as_deref(),
@@ -121,25 +115,7 @@ impl FabricConfig {
         let node_id = get("NODE_ID")?;
         let generation = get("GENERATION")?;
         let explicit_identity = node_id.is_some() && generation.is_some();
-        let (node_id, generation) = match (node_id, generation) {
-            (None, None) => (NodeId(fresh_id()), current_generation()),
-            (Some(node_id), Some(generation)) => {
-                let node_id = NodeId::from_hex(&node_id)
-                    .or_else(|| node_id.parse::<u128>().ok().map(NodeId))
-                    .ok_or_else(|| ConfigError::Invalid("NODE_ID".into()))?;
-                let generation = generation
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|generation| *generation != 0)
-                    .ok_or_else(|| ConfigError::Invalid("GENERATION".into()))?;
-                (node_id, generation)
-            }
-            _ => {
-                return Err(ConfigError::Invalid(
-                    "NODE_ID and GENERATION must be configured together".into(),
-                ))
-            }
-        };
+        let (node_id, generation) = identity(node_id.as_deref(), generation.as_deref())?;
         let psk = psk::resolve(
             get("PSK")?
                 .or(get("FABRIC_PSK")?)
@@ -187,11 +163,13 @@ impl FabricConfig {
         let cluster_bind = cluster_bind(settings.cluster.bind.as_deref(), &seeds)?;
         let gossip_bind = gossip_bind(cluster_bind, settings.gossip.bind.as_deref())?;
         let cluster_advertise = resolve_advertise(
+            Endpoint::Cluster,
             settings.cluster.advertise.as_deref(),
             cluster_bind,
             settings.pod_ip.as_deref(),
         )?;
         let gossip_advertise = resolve_advertise(
+            Endpoint::Gossip,
             settings.gossip.advertise.as_deref(),
             gossip_bind,
             settings.pod_ip.as_deref(),
@@ -260,12 +238,18 @@ fn identity(node_id: Option<&str>, generation: Option<&str>) -> Result<(NodeId, 
         (Some(node_id), Some(generation)) => {
             let node_id = NodeId::from_hex(node_id)
                 .or_else(|| node_id.parse::<u128>().ok().map(NodeId))
-                .ok_or_else(|| ConfigError::Invalid("fabric.node_id".into()))?;
+                .ok_or_else(|| {
+                    ConfigError::Invalid(
+                        "fabric.node_id must be 32 hexadecimal digits or a decimal u128".into(),
+                    )
+                })?;
             let generation = generation
                 .parse::<u64>()
                 .ok()
                 .filter(|value| *value != 0)
-                .ok_or_else(|| ConfigError::Invalid("fabric.generation".into()))?;
+                .ok_or_else(|| {
+                    ConfigError::Invalid("fabric.generation must be an integer >= 1".into())
+                })?;
             Ok((node_id, generation))
         }
         _ => Err(ConfigError::Invalid(
@@ -296,29 +280,6 @@ pub fn socket_addr(pod_ip: &str, port: u16) -> Result<SocketAddr, ConfigError> {
             .parse()
             .map_err(|e| ConfigError::Invalid(format!("fabric.pod_ip: {e}")))
     }
-}
-
-fn resolve_advertise(
-    explicit: Option<&str>,
-    bind: SocketAddr,
-    pod_ip: Option<&str>,
-) -> Result<SocketAddr, ConfigError> {
-    if let Some(s) = explicit {
-        let a: SocketAddr = parse_addr(s)?;
-        if is_unspecified(a.ip()) || a.ip().is_multicast() {
-            return Err(ConfigError::Invalid("advertise 未指定或组播".into()));
-        }
-        return Ok(a);
-    }
-    if !is_unspecified(bind.ip()) {
-        return Ok(bind);
-    }
-    if let Some(ip) = pod_ip.filter(|s| !s.is_empty()) {
-        return socket_addr(ip, bind.port());
-    }
-    Err(ConfigError::Invalid(
-        "通配 listen 必须 CLUSTER_ADVERTISE / GOSSIP_ADVERTISE 或 POD_IP".into(),
-    ))
 }
 
 fn fresh_id() -> u128 {

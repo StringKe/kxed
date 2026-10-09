@@ -1,6 +1,6 @@
-//! 登录限流的三个维度：（账户, 来源）、来源、账户。单个来源锁不住别人的账户，换用户名也躲不开来源计数。
+//! 登录限流的三个维度：（账户, 来源）、来源、账户。硬锁只落在出过错的来源上，换用户名也躲不开来源计数。
 
-use super::{fixture, source, PASSWORD};
+use super::{fixture, source, Fixture, PASSWORD};
 use crate::account::{AccountError, AccountLogin, AccountService};
 use crate::seaorm::account::{MAX_ACCOUNT_FAILURES, MAX_PAIR_FAILURES, MAX_SOURCE_FAILURES};
 use futures_util::future::join_all;
@@ -57,27 +57,51 @@ pub(super) async fn source_spray(db: &DatabaseConnection) {
     ));
 }
 
+fn spread(index: i64) -> Option<IpAddr> {
+    Some(IpAddr::from([
+        198,
+        51,
+        (index / 250) as u8,
+        (index % 250) as u8,
+    ]))
+}
+
+/// 12 个来源各错满（账户, 来源）额度，失败总数越过账户额度：攻击来源被锁，
+/// 每个新来源只剩一次尝试，真实用户在新来源输入正确密码照常登录，已登录会话的密码复核不受影响。
 pub(super) async fn many_sources(db: &DatabaseConnection) {
-    let accounts = fixture(db).await.accounts;
-    for index in 0..MAX_ACCOUNT_FAILURES {
-        let spread = Some(IpAddr::from([
-            198,
-            51,
-            (index / 250) as u8,
-            (index % 250) as u8,
-        ]));
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    let attackers = MAX_ACCOUNT_FAILURES / MAX_PAIR_FAILURES + 2;
+    for index in 0..attackers {
+        for _ in 0..MAX_PAIR_FAILURES {
+            let _ = accounts.login("bob", WRONG, spread(index)).await;
+        }
+    }
+    for index in [0, attackers - 1] {
         assert_eq!(
-            accounts.login("bob", WRONG, spread).await.unwrap_err(),
-            AccountError::InvalidCredentials
+            accounts
+                .login("bob", PASSWORD, spread(index))
+                .await
+                .unwrap_err(),
+            AccountError::RateLimited
         );
     }
+    let guesser = spread(attackers);
     assert_eq!(
-        accounts
-            .login("bob", PASSWORD, source(9))
-            .await
-            .unwrap_err(),
+        accounts.login("bob", WRONG, guesser).await.unwrap_err(),
+        AccountError::InvalidCredentials
+    );
+    assert_eq!(
+        accounts.login("bob", PASSWORD, guesser).await.unwrap_err(),
         AccountError::RateLimited
     );
+    assert!(accounts
+        .begin_totp(&Fixture::viewer(fixture.bob), PASSWORD)
+        .await
+        .is_ok());
+    assert!(authenticated(
+        accounts.login("bob", PASSWORD, source(9)).await
+    ));
 }
 
 /// 攻击者用自己的账户登录成功只退回自己这一次，之前的失败仍然算数。

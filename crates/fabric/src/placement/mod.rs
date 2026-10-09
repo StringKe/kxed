@@ -37,7 +37,7 @@ pub fn projection_digest(members: &[MemberFacts]) -> u64 {
     u64::from_be_bytes(
         hasher.finalize().as_bytes()[..8]
             .try_into()
-            .expect("blake3 输出至少 8 字节"),
+            .expect("blake3 output is at least 8 bytes"),
     )
 }
 
@@ -68,7 +68,7 @@ pub fn view_digest(entries: &[(NodeId, u64)]) -> u64 {
     u64::from_be_bytes(
         hasher.finalize().as_bytes()[..8]
             .try_into()
-            .expect("blake3 输出至少 8 字节"),
+            .expect("blake3 output is at least 8 bytes"),
     )
 }
 
@@ -92,7 +92,7 @@ fn hrw_score(key: [u8; 16], node: NodeId) -> u64 {
     u64::from_be_bytes(
         hasher.finalize().as_bytes()[..8]
             .try_into()
-            .expect("blake3 输出至少 8 字节"),
+            .expect("blake3 output is at least 8 bytes"),
     )
 }
 

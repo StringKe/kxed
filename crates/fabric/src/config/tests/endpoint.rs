@@ -72,6 +72,59 @@ fn repository_defaults_the_cluster_bind_by_seeds_and_keeps_an_explicit_one() {
     assert_eq!(explicit.gossip_bind, "127.0.0.1:7901".parse().unwrap());
 }
 
+fn repository_error(overrides: &[(&str, &str)]) -> String {
+    let mut loader = kxed_core::ConfigLoader::testing();
+    for (key, value) in overrides {
+        loader = loader.with_override(key, *value).unwrap();
+    }
+    FabricConfig::from_repository(&loader.load().unwrap())
+        .unwrap_err()
+        .to_string()
+}
+
+/// 报错点名出问题的端点，并给出真正生效的配置键与 `KXED__FABRIC__*` 环境变量。
+#[test]
+fn a_wildcard_bind_without_advertise_names_the_keys_that_fix_it() {
+    let cluster = repository_error(&[("fabric.cluster.bind", "0.0.0.0:7900")]);
+    assert_eq!(
+        cluster,
+        "fabric.cluster.bind is a wildcard address; set fabric.cluster.advertise (KXED__FABRIC__CLUSTER__ADVERTISE) or fabric.pod_ip (KXED__FABRIC__POD_IP) to the unicast address peers dial"
+    );
+    let gossip = repository_error(&[
+        ("fabric.cluster.bind", "127.0.0.1:7900"),
+        ("fabric.gossip.bind", "0.0.0.0:7901"),
+    ]);
+    assert!(
+        gossip.starts_with("fabric.gossip.bind is a wildcard address"),
+        "{gossip}"
+    );
+    assert!(
+        gossip.contains("KXED__FABRIC__GOSSIP__ADVERTISE"),
+        "{gossip}"
+    );
+}
+
+#[test]
+fn an_undialable_advertise_names_its_endpoint() {
+    let gossip = repository_error(&[
+        ("fabric.cluster.bind", "127.0.0.1:7900"),
+        ("fabric.gossip.advertise", "239.1.1.1:7901"),
+    ]);
+    assert!(
+        gossip
+            .starts_with("fabric.gossip.advertise must not be an unspecified or multicast address"),
+        "{gossip}"
+    );
+    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
+    config.cluster_advertise = "0.0.0.0:7900".parse().unwrap();
+    let boot = config.validate_for_boot().unwrap_err().to_string();
+    assert!(
+        boot.starts_with("fabric.cluster.advertise must not be"),
+        "{boot}"
+    );
+    assert!(boot.contains("KXED__FABRIC__CLUSTER__ADVERTISE"), "{boot}");
+}
+
 /// repository 路径与 env 路径同一条推导；显式 gossip bind 仍然优先。
 #[test]
 fn repository_derives_the_gossip_bind_unless_it_is_given() {

@@ -11,7 +11,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate。它组合 Panel、
 kxed-livecell-fly = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。`seaorm` feature 搭配 PostgreSQL 或 MySQL driver 时，SeaORM 在编译期引用 `sqlx-core` 补丁副本的标记，要照抄[依赖补丁](../../../README.md#依赖补丁)的 `[patch.crates-io]`；只用 SQLite 时不需要。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 快速开始](../../../README.md#快速开始)。选 `seaorm-postgres` 或 `seaorm-mysql` 时要照抄[依赖补丁](../../../README.md#依赖补丁)的 `[patch.crates-io]`：这两个 feature 让本 crate 在编译期引用 `sqlx-core` 补丁副本的标记，漏抄时编译直接失败，不会静默用上游原版；只用 `seaorm-sqlite` 时不需要。
 
 在 kxed 应用中也可以启用 `livecell-fly`，从 `kxed::plugins::livecell::fly` 导入相同类型。实现 `ResourceContract`，显式声明页面形状、权限与数据操作，通过 `Panel::resource` 注册 CRUD 和导航，也可以单独组合页面。列表列、记录投影、服务端校验、提交面、详情与路由默认从 `form()` 和 `plural_label()` 派生：记录只有 `key_field` 与表单字段进入页面，disabled 字段与表单外的键不会进入 `create` 与 `update`。Fly 不依赖 facade、Fabric 或 host runtime。
 

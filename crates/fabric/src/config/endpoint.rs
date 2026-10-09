@@ -1,7 +1,62 @@
 //! 监听地址的缺省推导：cluster bind 按是否组网取缺省，gossip 与 cluster 同 IP、端口加 1，部署只需写一个 bind。
 
-use super::{parse_addr, ConfigError};
+use super::{is_unspecified, parse_addr, socket_addr, ConfigError};
 use std::net::SocketAddr;
+
+/// cluster 与 gossip 各有一组 bind/advertise 键，报错按端点写出键名与对应环境变量，运维照着设就能生效。
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Endpoint {
+    Cluster,
+    Gossip,
+}
+
+impl Endpoint {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Cluster => "cluster",
+            Self::Gossip => "gossip",
+        }
+    }
+
+    fn remedy(self) -> String {
+        let key = self.key();
+        let env = key.to_ascii_uppercase();
+        format!("set fabric.{key}.advertise (KXED__FABRIC__{env}__ADVERTISE) or fabric.pod_ip (KXED__FABRIC__POD_IP) to the unicast address peers dial")
+    }
+}
+
+/// 显式 advertise 优先；非通配 bind 直接对外通告；通配 bind 只能靠 pod_ip 补出 IP。
+pub(super) fn resolve_advertise(
+    endpoint: Endpoint,
+    explicit: Option<&str>,
+    bind: SocketAddr,
+    pod_ip: Option<&str>,
+) -> Result<SocketAddr, ConfigError> {
+    if let Some(explicit) = explicit {
+        return parse_addr(explicit);
+    }
+    if !is_unspecified(bind.ip()) {
+        return Ok(bind);
+    }
+    if let Some(ip) = pod_ip.filter(|ip| !ip.is_empty()) {
+        return socket_addr(ip, bind.port());
+    }
+    let (key, remedy) = (endpoint.key(), endpoint.remedy());
+    Err(ConfigError::Invalid(format!(
+        "fabric.{key}.bind is a wildcard address; {remedy}"
+    )))
+}
+
+/// 对端拿 advertise 回拨，未指定地址与组播地址都拨不通。
+pub(super) fn check_advertise(endpoint: Endpoint, address: SocketAddr) -> Result<(), ConfigError> {
+    if is_unspecified(address.ip()) || address.ip().is_multicast() {
+        let (key, remedy) = (endpoint.key(), endpoint.remedy());
+        return Err(ConfigError::Invalid(format!(
+            "fabric.{key}.advertise must not be an unspecified or multicast address; {remedy}"
+        )));
+    }
+    Ok(())
+}
 
 /// 组网进程的固定缺省端口，其他进程按文档里的 `:7901` 把它当 seed。
 const CLUSTERED_CLUSTER_BIND: &str = "127.0.0.1:7900";

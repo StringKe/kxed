@@ -101,7 +101,7 @@ impl MailboxRouter {
         // kind/dest/payload/metadata 都未变，只是把 admission 结果写回 route_applied；
         // `EnvelopeParts` 没有对外暴露 `&mut Envelope`，只能整体重建。
         *parts = EnvelopeParts::segmented(envelope, metadata)
-            .expect("route_applied 更新不改变已通过校验的字段");
+            .expect("route_applied keeps the fields that already passed validation");
         Ok(())
     }
 

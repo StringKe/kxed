@@ -3,9 +3,10 @@
 //! 于是 quorum、PSK 与 advertise 这三条安全相关的规则必须在 `boot` 再跑一次。
 
 use super::detector::validate_detector;
+use super::endpoint::{check_advertise, Endpoint};
 use super::placement::{reject_isolated_quorum, reject_unreachable_quorum};
 use super::session::validate_retire_deadline;
-use super::{is_unspecified, psk, ConfigError, FabricConfig};
+use super::{psk, ConfigError, FabricConfig};
 use std::net::{IpAddr, SocketAddr};
 
 impl FabricConfig {
@@ -45,15 +46,6 @@ pub(super) fn validate_advertise(
     cluster: SocketAddr,
     gossip: SocketAddr,
 ) -> Result<(), ConfigError> {
-    if is_unspecified(cluster.ip())
-        || is_unspecified(gossip.ip())
-        || cluster.ip().is_multicast()
-        || gossip.ip().is_multicast()
-    {
-        Err(ConfigError::Invalid(
-            "advertise 不得是未指定地址或组播地址".into(),
-        ))
-    } else {
-        Ok(())
-    }
+    check_advertise(Endpoint::Cluster, cluster)?;
+    check_advertise(Endpoint::Gossip, gossip)
 }
