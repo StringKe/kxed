@@ -282,8 +282,8 @@ pub fn bind_host() -> Result<IpAddr, String> {
 }
 
 /// 裸 kxed 对照组绑定 [`bind_host`] 这类非回环地址且不注册 SecurityPlugin：显式承认，并把运维端点放到回环 management 端口。
-pub fn bare_kxed_loader() -> Result<kxed::ConfigLoader, String> {
-    let mut loader = kxed::ConfigLoader::testing();
+pub fn bare_kxed_loader() -> Result<kxed::config::ConfigLoader, String> {
+    let mut loader = kxed::config::ConfigLoader::testing();
     for (key, value) in [
         ("fabric.cluster.bind", "127.0.0.1:0"),
         ("fabric.gossip.bind", "127.0.0.1:0"),

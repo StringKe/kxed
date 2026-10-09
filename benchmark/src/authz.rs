@@ -1,7 +1,7 @@
 use kxed::plugins::auth::jsonwebtoken::{
     encode, get_current_timestamp, Algorithm, EncodingKey, Header,
 };
-use kxed::plugins::auth::{AuthFuture, AuthSessionValidator, StoredAuthSession};
+use kxed::plugins::auth::{AuthError, AuthSessionValidator, StoredAuthSession};
 use kxed::prelude::Serialize;
 use kxed::serde_json::{json, Value};
 
@@ -9,8 +9,8 @@ use kxed::serde_json::{json, Value};
 pub struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
     }
 }
 
