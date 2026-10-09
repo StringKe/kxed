@@ -5,7 +5,7 @@ use crate::scripted::{plugin, ScriptedMesh};
 use bytes::Bytes;
 use kxed_core::testing::PluginHarness;
 use kxed_plugin_auth::{
-    AuthFuture, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+    AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
     MemoryAuthStore, StoredAuthSession,
 };
 use kxed_plugin_livecell::mesh::{MeshInbound, OwnerId};
@@ -19,8 +19,8 @@ const PEER: OwnerId = OwnerId::new(9);
 struct Anyone;
 
 impl AuthSessionValidator for Anyone {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
     }
 }
 

@@ -14,7 +14,7 @@ use kxed_livecell::{
     UploadHandler, UploadedFile,
 };
 use kxed_plugin_auth::{
-    AuthError, AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
 use kxed_plugin_session::{Session, SessionPlugin};
@@ -60,14 +60,12 @@ impl LiveComponent for Probe {
 pub(super) struct Outage(pub AtomicBool);
 
 impl AuthSessionValidator for Outage {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            if self.0.load(Ordering::SeqCst) {
-                Err(AuthError::Unavailable)
-            } else {
-                Ok(true)
-            }
-        })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        if self.0.load(Ordering::SeqCst) {
+            Err(AuthError::Unavailable)
+        } else {
+            Ok(true)
+        }
     }
 }
 

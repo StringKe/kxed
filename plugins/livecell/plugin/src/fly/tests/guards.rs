@@ -6,7 +6,7 @@ use kxed_core::testing::{PluginHarness, PluginHarnessError, RunningPluginHarness
 use kxed_core::RequestContext;
 use kxed_livecell::Viewer;
 use kxed_plugin_auth::{
-    AuthFuture, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
+    AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
 use kxed_plugin_session::{Session, SessionPlugin};
@@ -17,8 +17,8 @@ use std::sync::Arc;
 struct Anyone;
 
 impl AuthSessionValidator for Anyone {
-    fn valid<'a>(&'a self, _: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
     }
 }
 
@@ -143,9 +143,8 @@ async fn accounts_on_a_named_guard_pass_a_challenge_without_signing_out_other_gu
     let viewer = Viewer::authenticated("alice")
         .with_guard("admin")
         .with_auth_session(alice["session"].as_str().unwrap());
-    assert!(accounts.valid(&viewer).await.unwrap());
-    assert!(!accounts
-        .valid(&viewer.clone().with_guard("user"))
+    assert!(FlyAccounts::valid(&accounts, &viewer).await.unwrap());
+    assert!(!FlyAccounts::valid(&accounts, &viewer.clone().with_guard("user"))
         .await
         .unwrap());
     running.shutdown().await.unwrap();
