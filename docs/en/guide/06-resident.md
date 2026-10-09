@@ -21,6 +21,7 @@ Create `src/rooms.rs`:
 
 ```rust
 use kxed::prelude::*;
+use kxed::resident::DeactivateReason;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -71,13 +72,7 @@ pub(crate) struct RoomSnapshot {
     unsaved: u64,
 }
 
-#[resident(
-    namespace = "chat.room",
-    max_call = 1024,
-    max_reply = 1024,
-    idle = "10m",
-    tick = "5s",
-)]
+#[resident(name = "chat.room", idle = "10m", tick = "5s")]
 impl Resident for ChatRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let room = ctx.id().as_str().to_owned();
@@ -97,7 +92,7 @@ impl Resident for ChatRoom {
         Ok(())
     }
 
-    async fn deactivate(&mut self, _reason: kxed::DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
         save(&self.room, &self.state);
         self.unsaved = 0;
     }
@@ -143,24 +138,15 @@ pub(crate) async fn say(
     Path(room): Path<String>,
     Json(request): Json<SayRequest>,
 ) -> Result<Json<SayResponse>, AppErr> {
-    let posts = append(&ctx, &room, request.text).await?;
+    let posts = ctx.resident::<ChatRoom>(room).call(Say(request.text)).await?;
     Ok(Json(SayResponse { posts }))
-}
-
-/// The write entry shared by HTTP and WebSocket; returns the message count after the write.
-pub(crate) async fn append(ctx: &AppCtx, room: &str, text: String) -> Result<u64, AppErr> {
-    Ok(room_ref(ctx, room)?.call(Say(text)).await?)
 }
 
 pub(crate) async fn snapshot(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<Json<RoomSnapshot>, AppErr> {
-    Ok(Json(room_ref(&ctx, &room)?.call(Snapshot).await?))
-}
-
-fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
-    Ok(ctx.resident::<ChatRoom>(ResidentId::new(room)?)?)
+    Ok(Json(ctx.resident::<ChatRoom>(room).call(Snapshot).await?))
 }
 ```
 
@@ -171,7 +157,7 @@ mod rooms;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -184,7 +170,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`#[resident(...)]` goes on the `impl Resident for Type { .. }` block written by the business, which contains only `activate`, `tick` and `deactivate`; the macro fills in the associated types, constants and message dispatch. Each message is a separate type with an `impl Handles<Message> for Type` marked `#[handles]`, which declares the `Reply` of that message and implements `handle`. `#[handles]` registers the message on this Resident, and an impl without it fails to compile.
+`#[resident(..)]` goes on `impl Resident for ChatRoom`, whose block contains only `activate`, `tick` and `deactivate`. Each message is a separate type with its own `impl Handles<Message>` marked `#[handles]`, which declares `Reply` and implements `handle`; leaving out `#[handles]` fails compilation.
 
 ## Verification
 
@@ -208,57 +194,35 @@ kxed_placement_primed 1
 
 ## Declaration parameters
 
-| Parameter | Required | Notes |
-|---|---|---|
-| `max_call`, `max_reply` | No | Encoded byte limits, 16 KiB each when omitted (the same default as `#[task]`), at most `65024` (64 KiB minus 512 bytes reserved for the frame header) |
-| `error` | No | Business error type shared by every message, `Serialize + DeserializeOwned + Clone`; `AppErr` when omitted |
-| `namespace` | No | Defaults to the type name. It is the only identity of the entity kind and the source of the wire key; changing it means a different kind of entity |
-| `tick` | No | humantime string such as `tick = "5s"`; omitted means no periodic callback |
-| `idle` | No | humantime string; `"0s"` keeps the entity resident until it migrates or the process exits; when omitted the process-level `residents.idle_timeout` (default `5m`) applies |
-| `version` | No | Defaults to `1`; when the owner's version differs the caller gets `NotRegistered`. Raise it when changing the `error` type |
+This example writes only `name`, `idle` and `tick`; every other parameter has a default: `max_call` and `max_reply` default to the largest value the protocol allows and are written only to tighten them, and `error` defaults to `AppErr`. Every parameter and its range are in [the declaration section of `RESIDENT.md`](../../RESIDENT.md#2-声明).
 
-On the wire each message is identified by the last segment of its type name, and `#[handles(message = "Say")]` can pin it explicitly. Renaming a message type means a different message, and during a rolling upgrade old owners answer the new name with `NotRegistered`. The shapes of the message and the reply each count toward the fingerprint, so changing fields also requires a new message name or a higher `version`.
+`name` is the cross-process name of this kind of entity, and messages are identified by their type names. The rename rules and how to write `aliases` are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名). When adding a field to a message or reply, write `#[serde(default)]` on it so old and new processes interoperate; the compatibility rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
 
 ## Rebuild and tick
 
-`activate` is the only rebuild entry point. The framework never moves memory between processes: when ownership moves to another process, the old owner deactivates with `Relocated` and the new owner runs `activate` again, where the business reads state back from its own storage.
+`activate` is the only rebuild entry point. The framework never moves memory when ownership moves to another process: the old owner deactivates with `Relocated` and calls `deactivate`, and the new owner runs `activate` again and reads state back from business storage.
 
-`deactivate` decides whether to persist, and `ctx.fence()` is a monotonically increasing 64-bit token that lets the storage layer use `UPDATE ... SET fence = $fence ... WHERE fence <= $fence` as an optimistic lock against split brain; the fence does not change within one activation, so equal values must pass, and only a larger fence in storage means another owner has taken over.
+Real storage must reject late writes from the previous owner: every write carries `ctx.fence()` as a conditional update, and `activate` raises the fence before reading state. The full SQL is in [`examples/resident-sql`](../../../examples/resident-sql/README.md), and the fence contract in [the lifecycle section of `RESIDENT.md`](../../RESIDENT.md#3-生命周期).
 
-With real storage, `activate` must first run a conditional update that only writes the fence and then read the state back (for example a single `UPDATE` with `RETURNING`); otherwise a late write from the predecessor still succeeds, or lands between the read and the fence bump, and is overwritten on the new owner's next save. The full SQL is in [`examples/resident-sql`](../../../examples/resident-sql/README.md).
-
-`tick` and every `handle` share one actor loop, so they own `&mut self` exclusively, never run concurrently with calls, and fire only on the current owner. The first tick waits a full interval, ticks missed while the process was stalled are not replayed, and a tick does not reset the idle timer.
+`tick` and every `handle` take turns in the same actor and own `&mut self` exclusively, so no locks are needed, and they fire only on the current owner. The first tick waits a full interval, and ticks missed while the process was stalled are not replayed; details are in [the periodic tick callback](../../RESIDENT.md#31-周期回调-tick).
 
 ## Calls and errors
 
-`ctx.resident::<R>(id)` comes from the extension trait `AppCtxResidents`, which the prelude imports anonymously (named path `kxed::AppCtxResidents`), and returns `ResidentError::Closed` when the process has no Resident service or the service has drained or closed. `ResidentRef` has no lifetime and can be cloned and held across awaits.
+Getting a handle with `ctx.resident::<ChatRoom>(room)` cannot fail, and it is written the same way on `AppCtx`, `TaskCtx`, `ResidentCtx` and `Ws`. The handle can be cloned and held across awaits. `call` returns the reply declared for that message directly, with `residents.call_timeout` as its deadline; `call_until` gives an explicit deadline, and `notify` delivers without waiting for a reply.
 
-`call(message)` returns the reply declared for that message type, so `call(Say(..))` yields a `u64` directly with no other reply variants to match; `call` uses `residents.call_timeout` (default `5s`) as its deadline, `call_until(message, deadline)` sets one explicitly, and `notify(message)` delivers without waiting for a reply.
+Callers write no retry loop: while membership changes and the owner is briefly unavailable or busy, the framework retries automatically within the same deadline. An HTTP handler writes `?` on the result directly:
 
-Callers write no retry loops. `Unavailable` and `Busy` during membership changes are absorbed by `residents.call_retry` (default 3 attempts) within the same call deadline; retries never extend the call past its deadline.
+- An empty or overlong room id returns 400 `resident_invalid_id` at call time.
+- A framework error where the handler certainly did not run is 503 with `Retry-After: 1` and can be resent after backing off.
+- When the owner may have executed and the result is unknown it is 502 or 504, and whether to resend is a business decision based on idempotency.
+- A business error returned by `handle` reaches the client unchanged, with its own status code and code.
 
-At `N=1` the candidate set is always the local process: a room activates locally on its first call and ticks in this process. At `N>1` the same code applies unchanged: the owner of each `(namespace, id)` is chosen by HRW over the placement view, and only the owner activates it and fires its ticks.
+Outside HTTP, use `class()` to decide whether to resend. The status code, code and class of every error variant are in [the call semantics of `RESIDENT.md`](../../RESIDENT.md#4-调用语义), and the meaning of the three classes in [failure classes](../../GLOSSARY.md#失败分类).
 
-Placement is valid only when the participating processes see the same membership view: when the number of members agreeing with the local view fingerprint is below quorum (derived from `fabric.placement.expected_nodes`, see [Running several processes](10-cluster.md)), activations and calls all return `ResidentCallError::Unavailable`, and the framework never creates a second owner for the sake of availability.
-
-`ResidentCallError` and `ResidentError` both convert to `AppErr`, so handlers can use `?` directly. Business errors pass through their own conversion to `AppErr`: in this example the error type is the default `AppErr`, so the status and code returned from `handle` reach the HTTP client unchanged, while `AppErr::internal` still gives the client only `internal error`. Framework errors convert as in the table below, with a code in the response:
-
-| `ResidentCallError` | Status | code | Meaning |
-|---|---|---|---|
-| `Unavailable`, `Busy`, `Superseded`, `Closed`, `NotRegistered` | 503 with `Retry-After: 1` | `resident_unavailable`, `resident_busy`, `resident_superseded`, `resident_closed`, `resident_not_registered` | The handler certainly did not run; back off and retry. `NotRegistered` appears during a rolling upgrade, when the owner does not yet know the type, version or message name |
-| `Timeout` | 504 | `resident_timeout` | The owner may have executed; the result is unknown |
-| `Interrupted`, `ReplyUndeliverable` | 502 | `resident_interrupted`, `resident_reply_undeliverable` | The owner may have executed; the result is unknown |
-| `TooLarge` | 413 | `resident_too_large` | The call or reply exceeds the declared byte limit |
-| `Codec`, `Panic` | 500 | `resident_codec`, `resident_panic` | Codec failure or the handler panicked |
-
-The `ResidentError` returned by `ctx.resident` converts with the same codes: `Closed`, `Unavailable` and `Busy` give 503, `NotRegistered` (the type is not declared locally, an assembly error) gives 500.
-
-The framework never resends a call that may have executed; whether to retry is the business's decision based on idempotency. Outside HTTP use `class()`: `Unavailable`, `Busy`, `Superseded`, `Closed` and `NotRegistered` are `FailureClass::NotExecuted`, matching 503; `Timeout`, `Interrupted`, `ReplyUndeliverable` and `Panic` are `Indeterminate`; `Business` is the executed `Settled`, and `may_have_executed` is still true.
-
-For `Activate` the `handle` did not run, `class()` comes from the business error's own `CallFailure`, and a business 503 is resent by `CallRetry`. `is_retryable()` and `may_have_executed()` have a single implementation in `CallFailure`; for `Activate` they also take the business error's answer, matching the `AppErr` produced by `?`. The framework's own automatic retries cover only `Unavailable` and `Busy`.
+At `N=1` a room activates in this process on its first call. At `N>1` the code stays the same and each room activates on only one owner process; when the cluster has fewer members than quorum, calls fail closed, see [Running several processes](10-cluster.md).
 
 ## Reference
 
-- [`RESIDENT.md`](../../RESIDENT.md): placement, the takeover gate and fault-tolerance boundaries
+- [`RESIDENT.md`](../../RESIDENT.md): declaration, placement, the takeover gate and fault-tolerance boundaries
 - [`examples/resident-sql`](../../../examples/resident-sql/README.md): state in SQL, with the fence rejecting late writes from the predecessor
 - [Event subscriptions](07-events.md): write WebSocket messages into the room before publishing an Event

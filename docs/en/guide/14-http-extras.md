@@ -20,9 +20,8 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["multipart", 
 Create `src/feed.rs`:
 
 ```rust
-use kxed::axum::http::StatusCode;
+use kxed::http::sse::{Sse, TopicStream};
 use kxed::prelude::*;
-use kxed::sse::{Sse, TopicStream};
 
 #[event]
 pub(crate) struct Announcement {
@@ -68,8 +67,7 @@ fn topic(room: &str) -> String {
 Create `src/uploads.rs`:
 
 ```rust
-use kxed::axum::http::StatusCode;
-use kxed::extract::{Multipart, MultipartError};
+use kxed::http::extract::{Multipart, MultipartError};
 use kxed::prelude::*;
 
 /// The whole request is bounded by `server.http.max_body_bytes`; the handler counts the size of each field and the number of fields in its read loop.
@@ -177,7 +175,8 @@ mod uploads;
 use kxed::plugins::i18n::I18nPlugin;
 use kxed::prelude::*;
 
-fn main() -> kxed::Result<()> {
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(I18nPlugin::new())
         .routes(|router| {
@@ -187,11 +186,10 @@ fn main() -> kxed::Result<()> {
                 .route("/uploads", post(uploads::receive))
                 .route("/greeting/{name}", get(greeting::greet));
         })
-        .run_blocking()
+        .run()
+        .await
 }
 ```
-
-Static file mounts read files on the Tokio blocking thread pool. When the directory is on a stalled network volume, the runtime of `#[kxed::tokio::main]` keeps waiting for those reads after `run()` returns and the process never stops, so an application with `static-files` writes `main` as a synchronous function that calls `App::run_blocking()`: after shutdown completes it waits at most 10 more seconds and returns.
 
 `I18nPlugin` reads `locales/<language>/*.ftl` at startup; the two language directories are created by the first command of the verification.
 
@@ -257,23 +255,21 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## SSE
 
-`kxed::sse::Sse::from_topic(&ctx, topic)` turns the `broadcast`s on one topic into a `text/event-stream` response, one frame per Event, with the same JSON in `data` as WebSocket clients receive. It shares topics with [WebSocket](03-websocket.md): a room that WebSocket connections `join` can also be subscribed through SSE.
+`Sse::from_topic(&ctx, topic)` turns the `broadcast`s on one topic into a `text/event-stream` response, with the same JSON in `data` as WebSocket clients receive. It shares topics with [WebSocket](03-websocket.md): a room that WebSocket connections `join` can also be subscribed through SSE.
 
-When no new event arrives, a comment line is sent every 15 seconds so proxies do not drop the idle connection. When the client reads slowly, the process buffers at most 64 events, then drops new frames and counts them in `kxed_http_sse_dropped_total`. To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stream` yields `Result<kxed::sse::Event, E>`.
-
-SSE responses are not bound by `server.http.handler_timeout`; at shutdown they send `event: kxed.drain` and `retry: 1000` and then end normally, which is not counted as an exit error.
-
-Like WebSocket, each SSE stream takes one `server.connections.max_per_source` per-source slot and one `server.connections.max` global slot; a source over its limit gets 429 (code `source_busy`, with `Retry-After: 1`), and a full global pool gets 503; behind a proxy, put the proxy network into `server.connections.exempt_sources`.
+To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stream` yields `Result<kxed::http::sse::Event, E>`. Keep-alive, the buffer limit for slow clients, the shutdown ending and connection slots are in [SPEC's Server-Sent Events](../../SPEC.md#server-sent-events-与长响应); behind a proxy, put the proxy network into `server.connections.exempt_sources`, otherwise every client shares the proxy's single source slot.
 
 ## File uploads
 
-Write the handler parameter as `kxed::extract::Multipart` and read fields one at a time. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection. The handler counts the size of each field and the number of fields in its read loop.
+Write the handler parameter as `kxed::http::extract::Multipart` and read fields one at a time. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection. The handler counts the size of each field and the number of fields in its read loop.
 
 To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole field into memory first. With several processes, write uploads to storage every process can read, for example the S3-compatible storage of the `object-store` feature.
 
 ## Static files
 
-`route` is the URL prefix and `dir` is the directory; relative paths resolve against the process working directory. Responses carry a strong ETag and `Cache-Control: public, max-age=3600` and support conditional requests; path traversal and symlinks pointing outside the directory return 404. Mounts pass through the same Security and Auth layers as business routes, and a missing directory or a prefix that conflicts with a business route fails startup. With several processes every process must have the same directory content, distributed from the same release artifact.
+`route` is the URL prefix and `dir` is the directory; relative paths resolve against the process working directory. Mounts pass through the same Security and Auth layers as business routes, and a missing directory or a prefix that conflicts with a business route fails startup; cache headers, conditional requests and path traversal handling are in [SPEC section 5.1](../../SPEC.md#51-http). With several processes every process must have the same directory content, distributed from the same release artifact.
+
+Files are read on the Tokio blocking thread pool. After shutdown `#[kxed::main]` gives those reads a bounded time to finish, so a directory on a stalled network volume does not keep the process from stopping; see [process defaults](../../CONFIGURATION.md#进程缺省行为).
 
 ## Localized messages
 

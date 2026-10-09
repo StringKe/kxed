@@ -22,11 +22,12 @@ Create `src/jobs.rs`:
 ```rust
 use kxed::prelude::*;
 
-#[task(output = u32, max_input = 4096, max_result = 256)]
+#[derive(Serialize, Deserialize)]
 pub(crate) struct WordCount {
     text: String,
 }
 
+#[task]
 impl NormalTask for WordCount {
     async fn run(self, _: &TaskCtx) -> Result<u32, AppErr> {
         u32::try_from(self.text.split_whitespace().count())
@@ -48,17 +49,12 @@ pub(crate) async fn digest(
     ctx: AppCtx,
     Json(request): Json<DigestRequest>,
 ) -> Result<Json<DigestResponse>, AppErr> {
-    let handle = ctx
-        .submit(WordCount { text: request.text }, TaskOptions::default())
+    let words = ctx
+        .submit(WordCount { text: request.text })
+        .await?
+        .output()
         .await?;
-    let outcome = handle.result().await?;
-    match outcome.as_ref() {
-        TaskOutcome::Succeeded(words) => Ok(Json(DigestResponse { words: *words })),
-        other => Err(AppErr::internal(format!(
-            "word count did not succeed: {:?}",
-            other.status()
-        ))),
-    }
+    Ok(Json(DigestResponse { words }))
 }
 ```
 
@@ -69,7 +65,7 @@ mod jobs;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -80,15 +76,13 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Task is the only background work model in kxed: immediate, scheduled, delayed, periodic and distributed computation all go through it. It is declared with `#[task]` on a non-generic struct. Every parameter can be omitted; the shortest form is `#[task] struct SendEmail { .. }`, a normal Task whose output is `()` and whose error is `AppErr`.
+Task is the only background work model in kxed: immediate, scheduled, delayed, periodic and distributed computation all go through it. `#[task]` goes on `impl NormalTask for T`, and the output and error types come from the signature of `run`; the input struct writes its own serde derives.
 
-**Declaring is registering.** `#[task]` generates a `TaskSpec` implementation and submits a `TaskDeclaration` into inventory; at startup `TaskPlugin` registers every declaration from inventory into `TaskService`. `App` has no Task registration call and needs none.
+Declaring is registering: `#[task]` records the declaration in inventory and everything is registered together at startup, so `App` has no Task registration call. Map and MapReduce go on `impl MapTask` and `impl MapReduceTask`; the types are in `kxed::task`.
 
-Once the first Task declaration exists, `cargo run` creates the default Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application without any Task declaration does not open Task storage.
+Once the first Task declaration exists, `cargo run` creates the Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application without any Task declaration does not open Task storage.
 
-This example uses the default durable assembly: a successful submission means the database has confirmed admission, not that the handler has finished. `tasks.storage.url` and `tasks.storage.namespace` name the data source, and instances sharing a work queue use the same values; the default is a SQLite file in the process working directory, and the backend never changes with the number of processes.
-
-Normal, Map, MapReduce, delayed and Cron tasks use the same API, and a restart recovers unfinished tasks, graph state and schedule cursors, see the [Task storage protocol](../../../capabilities/task/STORAGE.md). Business side effects still need stable business keys for idempotency.
+A successful submission means the storage has confirmed admission, not that the handler has finished. Instances sharing a work queue configure the same `tasks.storage.url` and `tasks.storage.namespace`, and a restart recovers unfinished tasks and schedule cursors, see the [Task storage protocol](../../../capabilities/task/STORAGE.md).
 
 ## Verification
 
@@ -104,27 +98,32 @@ Expected output:
 
 ## Declaration parameters and renames
 
-The parameters of `#[task]` (`mode`, `error`, `output`, `child`, the limits, `identity`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`) and their defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). `#[task]` adds the serde derives automatically, so `#[derive(Serialize, Deserialize)]` is not needed.
+Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
 
-Durable records find their handler by the declared `identity`. Renaming the type or crate of a Task already in production takes three steps: pin its persistent identity with `identity = ".."`, put the old name from the check report into `aliases`, and after the release replay the records that went to the dead letters during the rename with `requeue_dead`. The defaults, the matching order and the table for every kind of declaration are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
+Durable records find their handler by the declared `name`, which defaults to the type name. When renaming the type of a Task already in production, write `#[task(name = "WordCount")]` to pin the old name; or keep the new name and put the old one in `aliases`. The rules and the check report are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
 ## Submission and results
 
-Submissions can start from any context through the extension trait `AppCtxTasks`, which the prelude imports anonymously (its methods are available; the named path is `kxed::AppCtxTasks`):
+`ctx.submit(task)` returns a builder; awaiting it directly submits immediately, and settings are chained first when needed:
 
-| Method | Trigger | Returns |
-|---|---|---|
-| `ctx.submit(task, options)` | Immediate | `Result<TaskHandle<T>, TaskSubmitError>` |
-| `ctx.submit_at(task, when, options)` | Absolute time `SystemTime` | Same as above |
-| `ctx.submit_after(task, delay, options)` | Relative delay `Duration`; `Duration::ZERO` is an error | Same as above |
-| `ctx.schedule_cron(task, schedule, options)` | Periodic | `Result<CronHandle<T>, CronScheduleError>` |
-| `ctx.submit_in(&conn, task, trigger, options)` | Admitted inside the caller's sea-orm connection or transaction; always available through the `kxed` facade, and when depending on `kxed-task` directly it needs one SQL storage feature (`storage-sqlite`, `storage-postgres` or `storage-mysql`) | Same as `submit` |
+| Form | Effect |
+|---|---|
+| `.at(when)`, `.after(delay)` | Run at an absolute time or after a delay |
+| `.key(k)` | Idempotency key: resubmitting with the same key gets back the same Task; needed only when clients resend requests |
+| `.retry(policy)` | Overrides the declared retry policy; `RetryPolicy::none()` turns retries off |
+| `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
+| `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
+| `.max_result(bytes)` | Tightens this submission's result limit below the declaration |
+| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist |
 
-After `use kxed::prelude::*`, `AppCtx`, `Ws`, `Tcp`, `Udp`, `ResidentCtx` and the three Task contexts `TaskCtx`, `MapCtx` and `ReduceCtx` can all call `submit`, `submit_at`, `submit_after`, `schedule_cron`, `emit`, `resident`, `push` and `broadcast` directly.
+For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
 
-The exception is the default per-process subscriber `#[on(E)]`: calling `submit`, `submit_at`, `submit_after` or `schedule_cron` inside it returns `ForbiddenOrigin` (500 `task_forbidden_origin`); `#[on(E, once)]` and `#[on(E, durable)]` are not restricted, see [Event subscriptions](07-events.md). Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
+Any context can submit: HTTP, WebSocket, business TCP and UDP, Task, Resident and Event subscriptions all write it the same way. The only exception is an `#[on(E, every_process)]` subscription, which runs once on every process; submitting inside it returns 500 `task_forbidden_origin`, see [Event subscriptions](07-events.md).
+
+Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
 
 ```rust
+#[task]
 impl NormalTask for Heartbeat {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         ctx.emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
@@ -133,102 +132,63 @@ impl NormalTask for Heartbeat {
 }
 ```
 
-In tests, `Running::app()` gives a `&AppCtx`; call `.clone()` when ownership is needed. `MapCtx` produces children with `emit_child(key, child)` and `emit_children`; `emit` always publishes an Event. The prelude imports these extension traits anonymously; the named paths such as `kxed::AppCtxTasks` remain available. Without `TaskPlugin`, before the startup barrier or after drain, submissions return `TaskSubmitError::Closed`.
+Task handlers read dependencies with `ctx.require_state::<T>()?` and `ctx.config::<C>()?`, the same as HTTP handlers, and the dependencies come from the process that actually executes the task. A Task does not inherit the HTTP identity; business identifiers such as tenants and accounts go into the task input. The audit actor travels with the task, and a Task submitted in an HTTP handler runs as the submitter.
 
-Task handlers read services provided by business plugins through `ctx.require_state::<YourService>()?`, the same spelling as in an HTTP handler and in `ResidentCtx`, and typed config through `ctx.app().config::<YourConfig>()`; Map and Reduce work the same way. These dependencies come from the process that actually executes the task: after adding instances, each instance uses its own connection pool and service, and business handlers need no change.
+`.await` gives a `TaskHandle<T>`:
 
-A Task does not inherit the HTTP request or the authorized identity; business identifiers such as tenants and accounts go into the task input and are validated and used by the handler. The audit actor travels with the task: a Task submitted in an HTTP handler runs as the submitter, `current_actor()` and `ctx.actor()` inside the handler both return the submitter, and audit columns record it; Cron occurrences run as `cron`, and submissions without an actor scope run as `system`.
-
-In `otel` builds the Task record also carries the trace context of the submission, and the executing `task.run` span belongs to the same trace as the submitting request.
-
-Every `submit` method takes the options as a required argument, so the call site shows whether this submission carries an idempotency key, a retry policy or a time limit; there is no shorter form. When nothing needs changing, submit with `TaskOptions::default()`: its result limit follows the declared `max_result` of the Task, so the call site does not repeat that number.
-
-Append `with_max_result(bytes)` only when this submission must tighten the result limit below the declaration; the argument must be at least `64` and at most the declared `max_result`, and an out-of-range value returns `TaskOptionsError` at submission. The other optional settings are chained the same way: `with_timeout`, `with_deadline` (mutually exclusive with the former), `with_retry`, `with_idempotency_key`, `with_cancellation`, `with_affinity`, `with_priority`.
-
-`TaskHandle<T>` has four methods: `id()` returns the opaque `TaskId`, `status().await` returns a `TaskStatus`, `result().await` waits for the final state and returns `Arc<TaskOutcome<T::Output, T::Error>>`, and `cancel().await` requests cancellation. Dropping a handle does not cancel the Task.
-
-| `TaskStatus` | Meaning |
+| Method | Effect |
 |---|---|
-| `Scheduled`, `Queued`, `Running`, `Mapping`, `WaitingChildren`, `Reducing` | Not final |
-| `Succeeded`, `Failed`, `Cancelled`, `DeadlineExceeded`, `Lost`, `Dead` | Final; `is_terminal()` is true |
+| `id()` | The opaque `TaskId`; hand it to the caller after `to_string()` |
+| `status().await` | A snapshot of the current state; does not block |
+| `output().await` | Waits for the final state; returns the output of `run` on success, and every other outcome is a `TaskOutputError`, which a handler uses with `?` directly |
+| `outcome().await` | Waits for the final state and returns the full `TaskOutcome`; use it when each outcome needs its own handling |
+| `cancel().await` | Requests cancellation; dropping a handle does not cancel the Task |
 
-The variants of `TaskOutcome` match the final states: `Succeeded(O)`, `Failed(TaskFailure<E>)`, `Cancelled`, `DeadlineExceeded`, `Lost`. `Dead` is the failure final state of a `dead_letter` declaration; `TaskHandle::status()` reads `Dead` while the result is still `TaskOutcome::Failed`.
+A business error from `output()` converts back into `AppErr` unchanged, while cancellation, deadline and loss each have fixed status codes and codes, see [SPEC section 7.2](../../SPEC.md#72-taskidhandle状态和结果).
 
-`TaskFailure::Business(E)` is the `Err` returned by the handler itself; the other variants are timeout, panic, codec, oversized result, retries exhausted, certainly not executed (`NotExecuted`), unknown result (`Indeterminate`), unreadable record (`Unreadable`) and no available executor. `TaskFailure::business_error()` extracts the business error from `Business`, `Map`, `Reduce` and `RetryExhausted`.
+The non-final states of `TaskStatus` are `Scheduled`, `Queued`, `Running`, `Mapping`, `WaitingChildren` and `Reducing`, and the final ones are `Succeeded`, `Failed`, `Cancelled`, `DeadlineExceeded`, `Lost` and `Dead`. It serializes and displays as snake_case, so it can go straight into a JSON response.
+
+To let the HTTP request return immediately and the caller come back later, return `handle.id()` and later get the handle back with `ctx.lookup_task::<WordCount>(&id).await?`. An invalid id returns 400 `task_invalid_id`, and a missing one or one of another type returns 404.
 
 ## Retries and error classes
 
-Pick the form by what you want:
-
 | You want | Write |
 |---|---|
-| A failure ends the Task, no retries | Nothing; this is the default |
-| Business errors and 500s are retried too, and what is left goes to a person (sending mail, calling an external API) | Declare `#[task(dead_letter, retry = "at_least_once")]` and give every submission `with_idempotency_key`; the error type is the default `AppErr` or a `#[derive(kxed::CallFailure)]` enum (any other type fails to compile), and 4xx and `Settled` errors are not retried and go straight to the dead letters |
-| Retry only attempts that certainly did not run, or choose your own count and interval | `with_retry(RetryPolicy::fixed(..))` or `exponential(..)` at submission, plus `with_retryable_failures(&[..])` as needed |
+| A failure ends the Task | Nothing; there are no retries by default |
+| Retry only failures that certainly did not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` |
+| Retry failures with an unknown result too, and leave what is left to a person | Declare `#[task(dead_letter, retry = "at_least_once")]`, or append `.idempotent()` to the policy |
 
-The details follow; the full map of the class names is in the [glossary's failure classification table](../../GLOSSARY.md#失败分类).
+Whether to retry depends only on the class of the failure: failures that certainly did not run (`NotExecuted`) are retried by both tiers, failures with an unknown result (`Indeterminate`) only by the idempotent tier, and failures whose outcome is settled (`Settled`) by neither.
 
-There are no retries by default. `#[task(retry = "at_least_once")]` makes `RetryPolicy::at_least_once()` the default policy of that Task: 10 attempts with exponential backoff from 500ms, opting into `RetryableFailure::AT_LEAST_ONCE`, the same preset as durable subscriptions.
+A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown.
 
-Submissions and Cron occurrences that do not call `with_retry` use the declared policy; `with_retry` overrides it, and passing `RetryPolicy::none()` turns retries off. Map and MapReduce children use the retry policy in effect for the root and ignore the `retry` declared on the child type.
+A Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure`, or compilation reports `RetryNeedsCallFailure`. The full map of class names is in the [glossary's failure classes](../../GLOSSARY.md#失败分类).
 
-`RetryPolicy::fixed(max_attempts, backoff)` and `RetryPolicy::exponential(max_attempts, initial)` by default retry only attempts that certainly never ran the handler; classes that may already have produced side effects must be opted in with `with_retryable_failures(&[..])`, and the set passed in replaces the default set entirely.
-
-`exponential` waits `initial × 2^(n-1)` before the n-th retry, capped at 1 hour; both policies add up to 25% jitter. Like the `with_*` methods of `TaskOptions`, the `RetryPolicy` constructors return the value directly, and out-of-range attempts, backoff and attempt timeouts are reported as `TaskOptionsError` by `validate` and at submission.
-
-| `RetryableFailure` | Meaning | Default for `fixed` and `exponential` |
-|---|---|---|
-| `NotExecuted` | The affinity target refused, shut down, or the request was never delivered; the handler certainly did not run | Retried |
-| `Indeterminate` | The request reached the remote side but the result is unknown; the handler may have run | Not retried |
-| `AttemptTimeout` | The local attempt deadline expired; the handler may have produced side effects | Not retried |
-| `Business` | The handler returned `Err(E)` | Not retried |
-| `Panic` | The handler panicked | Not retried |
-| `Codec` | Encoding or decoding the input or result failed | Not retried |
-
-Opting into any class other than `NotExecuted` with `max_attempts > 1` also requires `with_idempotency_key`, or `TaskOptions` validation fails; the same holds for a policy written on the declaration, and the submission returns `RetryRequiresIdempotency`.
-
-Once `Business` is opted in, `NormalTask::should_retry(&error)` decides which business errors are retried; returning `false` marks an error as permanent, and the outcome is `TaskFailure::Business` rather than `RetryExhausted`.
-
-The default calls the same decision as [durable subscriptions](07-events.md), `CallFailure::retry_class()`: for the default `AppErr` and `#[derive(CallFailure)]` error enums, `Settled` errors (4xx, business rejections) are not retried, while 503, 502, 504, framework errors with a retry class and unclassified 500s (`AppErr::internal`, including one wrapped in a `transparent` variant) are retried.
-
-A Task declaring `retry = "at_least_once"` requires the retried error type to implement `CallFailure` just like a durable subscription (for `map` and `map_reduce` that is the child's error type), otherwise it does not compile. When only the submission opts `Business` in with `with_retry`, the macro cannot see the policy and error types that do not implement `CallFailure` are always retried, so add `#[derive(kxed::CallFailure)]` when a Task must tell a rejection from a transient failure.
-
-Override `should_retry` to change the decision and fall back to `error.retry_class() != FailureClass::Settled` for the remaining cases; what `class()`, `retry_class()` and `may_have_executed()` each answer, and how the two retry gates and the same-named variants line up, is listed in the [glossary's failure classification table](../../GLOSSARY.md#失败分类).
+The idempotent tier means the handler's side effects on external systems may happen more than once. Deduplicate with `ctx.delivery_key()`: every attempt of the same record gets the same key, which is the `.key(..)` of the submission when one was given.
 
 ## Errors from submitting and reading results
 
-The errors of submission (`submit` and friends), `status()`, `result()`, `cancel()` and `TaskService::lookup` all convert to `AppErr`, so handlers can use `?` directly. Status codes are split by whether a retry could run the work twice; the rules are shared with other capabilities and summarized in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览):
+The errors of submission, `status()`, `output()`, `cancel()` and `lookup_task` all convert to `AppErr`, so handlers use `?` directly. Clients act on the status code:
 
-| Status | code | Meaning |
-|---|---|---|
-| 503 with `Retry-After: 1` | `task_closed`, `task_no_executor`, `task_admission_timeout`, `task_results_full`, `task_storage_unavailable`, `task_storage_overloaded`, `task_owner_unavailable` | Certainly not written or not executed; the client can back off and retry |
-| 504 | `commit_unknown`, with an extra `task_id` in the response (`schedule_id` for Cron) | The storage commit outcome is unknown and the Task may have been admitted. The client queries by `task_id` instead of resubmitting directly |
-| 504 | `task_timeout` | A control operation timed out and may have taken effect |
-| 413 | `task_too_large` | The input or the declared result exceeds the configured limit |
-| 400 | `task_invalid_trigger`, `task_invalid_page`, `task_invalid_key`, `task_invalid_idempotency_key`, `task_invalid_affinity_key`, `task_invalid_deadline`, `task_invalid_id` | The trigger, page parameters, key, idempotency key, affinity key, deadline or id text supplied by the request is invalid; `IdempotencyKey::new`, `CronSchedule::parse`, `TaskId::from_str` and friends can use `?` directly in a handler |
-| 409 | `task_idempotency_conflict`, `task_cancelled` | The idempotency key is taken by a submission with different content, or the submission was cancelled beforehand |
-| 404 | `task_not_found` | The id never existed, the record was reclaimed, or the type or version does not match the declaration |
-| 410 | `task_result_expired` | The final result is past `tasks.results.ttl` while the record is still within its grace period |
-| 500 | `task_internal` | Internal errors such as storage corruption, codec failures or option values fixed in code; the body is fixed to `internal error` and the original text only goes to the log |
-| 500 | `task_forbidden_origin` | A Task or Cron schedule was submitted inside a per-process subscriber `#[on(E)]`; move it to `#[on(E, once)]`, `#[on(E, durable)]` or the emitting side |
+| Status | What the client does |
+|---|---|
+| 503 with `Retry-After` | Certainly not written or executed; back off and retry |
+| 504 `commit_unknown`, with `task_id` in the response | The submission may have been admitted; query by `task_id` instead of resubmitting directly |
+| 4xx | The request itself is wrong or conflicts; fix it according to the code and submit again |
+| 500 | Internal error; the body is fixed to `internal error` |
 
-To let clients retry submissions safely, take a stable idempotency key from the request (for example the `Idempotency-Key` header) and put it into `with_idempotency_key`; repeated submissions with the same key get back the same `TaskId`.
-
-`status()` does not block and returns a snapshot of the current state; `result()` waits until the final state. Calling `status()` right after submission usually gives `Queued` or `Running`; use `TaskStatus::is_terminal()` to check whether it has finished. To let the HTTP request return immediately and the caller come back later, give the caller `handle.id()` and later call `lookup::<T>(id)` on `TaskService` to get a typed handle again.
+To let clients resend submissions safely, take a stable idempotency key from the request (for example the `Idempotency-Key` header) and put it into `.key(..)`. Every code is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
 
 ## Dead letters, priorities and queues
 
-A Task whose failures need manual handling declares `dead_letter`. Exhausted retries, non-retryable business errors, panics, attempt timeouts, codec failures and loss after exhausted takeovers all put it into `Dead`, kept for `tasks.dead_letter_retention` (default `7d`); `Cancelled` and `DeadlineExceeded` do not become dead letters. The operations entry points are on `TaskService`:
+A Task whose failures need manual handling declares `dead_letter`; exhausted retries or non-retryable failures put it into `Dead`, kept for `tasks.dead_letter_retention`. The operations entry points are on `kxed::task::TaskService`:
 
 ```rust
-#[task(dead_letter)]
-pub(crate) struct ChargeCard {
-    order: u64,
-}
-
 async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
-    let service = ctx.require_state::<kxed::TaskService>()?;
-    let page = service.dead_letters(kxed::DeadLetterQuery::default()).await?;
+    let service = ctx.require_state::<kxed::task::TaskService>()?;
+    let page = service
+        .dead_letters(kxed::task::DeadLetterQuery::default())
+        .await?;
     for letter in page.letters {
         service.requeue_dead(letter.id).await?;
     }
@@ -236,50 +196,46 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-`dead_letters` pages by the time of dead-lettering; `identity` filters one kind of declaration, `limit` takes 1..=256 (default 64), and `next` is the cursor of the next page. `requeue_dead(id)` atomically deletes the dead letter and admits a new `TaskId` with the same declaration, input, idempotency key and priority, with attempts starting from 0 and without the original deadline; the old id reads as not found afterwards.
+`requeue_dead(id)` admits a new `TaskId` with the same declaration and input, `purge_dead(ids)` expires dead letters immediately, and `backlog()` counts the unfinished records in the shared storage. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
 
-`purge_dead(ids)` expires up to 256 dead letters immediately, and terminal-record reclamation deletes them. In-memory mode has no dead letters, and a `dead_letter` declaration fails to register in in-memory mode. For the full version that wraps these three methods in token-protected operations HTTP routes, see the [task-queues example](../../../examples/task-queues/README.md); the one-off command form is in [Admin commands](09-commands.md).
+Priority is declared with `#[task(priority = "high")]` and overridden per submission with `.priority(kxed::task::TaskPriority::Low)`. Within one queue higher priority runs first, and sustained high-priority traffic keeps low priority waiting; use queues when isolation is needed.
 
-`TaskService::backlog()` counts the backlog: the unfinished records in the shared storage per declaration (identity and version) and per state, the same answer on every process. The whole count is bounded by `tasks.storage.startup_timeout` and returns `TaskControlError::Timeout` when it runs over; in-memory mode returns an empty list. The `kxed_task_*` metrics only cover the local process, so use this for the cluster backlog. The operations routes of the task-queues example include it as well.
+A queue isolates the concurrency of one kind of Task from other Tasks, and the declaration alone is enough to run:
 
-Priority is declared with `#[task(priority = "high")]` and overridden per submission with `TaskOptions::default().with_priority(kxed::TaskPriority::Low)`; the override is not part of the idempotency fingerprint. Within one queue, higher priority is claimed and run first, and equal priorities go by due time; sustained high-priority traffic keeps low priority waiting, so use queues when isolation is needed. Cron occurrences use the declared priority, and `schedule_cron` returns `TaskOptionsError::CronPriority` when its options give a different priority.
-
-A queue isolates the concurrency of one kind of Task from other Tasks, for example so that report exports cannot take every execution slot:
-
-```toml
-[queues.reports]
-concurrency = 2
+```rust
+#[task(queue = "reports")]
+impl NormalTask for ExportReport {
+    async fn run(self, _: &TaskCtx) -> Result<String, AppErr> {
+        Ok(format!("{}.csv", self.name))
+    }
+}
 ```
 
-This goes into `config/tasks.toml`, and the declaration writes `#[task(queue = "reports")]`. Tasks in the same queue run at most `concurrency` at a time on each process (including inbound remote executions), and other queues keep running when its slots are used up. A process with `consume = false` does not claim this queue from storage, while local submissions are still bound by its concurrency.
-
-The environment variable form is `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`: the variable name is upper case and the whole key is lowercased on load, so a queue name with upper-case letters or `.` can only be configured in a file, and one with `-` only through Compose or Kubernetes env entries; see the `tasks.queues.<name>.concurrency` row in the [configuration reference](../../CONFIGURATION.md). Declaring a queue that is not configured makes `TaskPlugin` refuse to start during registration.
+A declared queue exists automatically with the concurrency of `tasks.queues.default_concurrency`. To limit one queue on its own, write `[queues.reports]` and `concurrency = 2` in `config/tasks.toml`. A configured queue name that no declaration uses fails startup, which catches spelling mistakes; the key forms are in the [configuration reference](../../CONFIGURATION.md).
 
 ## Sending transactional mail
 
-The framework ships no mail client; receipts and notifications are sent by the application with a mature SMTP library (for example lettre) or a mail service SDK, see the scope in [SPEC section 1.1](../../SPEC.md#11-能力边界). Prefer sending from a `#[on(E, durable)]` subscriber: a durable subscription is itself a durable Task with built-in exponential backoff retries (10 attempts, starting at 500ms) that opt in `Business`; failures are routed by `retry_class()`, and exhausted or non-retryable deliveries go to the dead letters.
+The framework ships no mail client; receipt mail is sent by the application with a mature SMTP library (for example lettre). Prefer sending from a durable subscription: it is itself a durable Task, retried with the `at_least_once` policy, and dead-lettered when exhausted or non-retryable.
 
-An SMTP 4xx reply means the server did not take the message, so it returns 503 (`NotExecuted`) and is retried with backoff; a dropped connection or an interrupted read or write may come after the server took the message, so it returns 502 `mail_interrupted` (`Indeterminate`), is also retried with backoff, and the fixed `Message-ID` lets the receiving side recognize the duplicate; an invalid address or a permanent rejection by the server (5xx replies) returns a 4xx, which is `Settled` and goes straight to the dead letters without another send.
+```rust
+#[on(OrderPaid, durable)]
+async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
+    let mailer = ctx.require_state::<Mailer>()?;
+    let message_id = format!("<receipt-{}@example.com>", ctx.delivery_key().as_str());
+    send_receipt(&mailer, &message_id, event.order_id, &event.email).await
+}
+```
 
-Build the mail client in main and put it into AppState with `App::provide(mailer)`. The complete compiled version lives in the [mailer example](../../../examples/mailer/README.md): `send_receipt` in `src/mail.rs` sends the receipt with lettre 0.11 and maps the SMTP result to `AppErr` by the rules above, and `src/tests.rs` runs a minimal SMTP server to verify four outcomes: accepted, permanently rejected, temporarily rejected with 4xx, and disconnected after DATA. This page's project does not use lettre.
+The publisher writes `ctx.emit_durable(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`; with the key, resending the same order for the same user does not deliver twice. The rules for subscribing and publishing are in [Event subscriptions](07-events.md).
 
-When mail goes through a durable subscription, the `#[on(OrderPaid, durable)]` handler takes the mailer from `ctx` and calls `send_receipt`, and the publisher sends `OrderPaid` with `emit_durable`; the rules for subscriptions and `emit_durable` are in [Event subscriptions](07-events.md), and the complete code is `src/paid.rs` in the mailer example.
+`send_receipt` turns the SMTP result into an `AppErr` of the matching class: a 4xx reply means the message was certainly not taken, so it returns 503; a dropped connection may come after the message was taken, so it returns 502; an invalid address or a permanent rejection returns a 4xx and goes straight to the dead letters. The `Message-ID` comes from the delivery key, so the receiving side can recognize duplicates caused by retries.
 
-To resend safely after `CommitUnknown`, the publisher uses `emit_durable_with_key(IdempotencyKey::new(format!("order:{customer}:{order_id}"))?, OrderPaid { .. })`, and resending the same order for the same user does not deliver twice.
-
-At least once means a message the SMTP server accepted can be sent again when the acknowledgement is lost on the way back; SMTP has no idempotency key, so build a fixed `Message-ID` from `ctx.durable_delivery_key()` and the receiving side can recognize the duplicate. When duplicates are not acceptable, record the sent state by order number in the business database and check it before sending; when the mail service API supports an idempotency key, pass the order number. `src/paid.rs` in the mailer example uses this form: `POST /orders/{order}/paid` publishes the event, and the tests verify that the receipt is sent by the subscriber with a `Message-ID` taken from the delivery key.
-
-Mail can also be sent from a Normal Task, but a Normal Task neither retries nor dead-letters by default: a single SMTP 503 settles as `Failed(Business)` and the mail is never sent.
-
-To get the same outcomes as the durable subscription, declare `#[task(dead_letter, retry = "at_least_once")]`: `at_least_once` is the same preset as the durable delivery (10 attempts with exponential backoff from 500ms, opting in `NotExecuted`, `Indeterminate`, `AttemptTimeout`, `Business` and `Panic`; only `Codec` is not retried), and both are updated together when the framework adds a class.
-
-It opts in classes that may already have run, so every submission needs `with_idempotency_key`, otherwise it returns `RetryRequiresIdempotency`. When a submission instead chooses only part of the set with `with_retryable_failures`, without `Indeterminate` an attempt handed to another process at N>1 whose result is unknown settles directly as `Failed(Indeterminate)`, and without `Panic` one handler panic ends the Task; the durable subscription retries with backoff in both cases.
-
-`run` calls the same `send_receipt`: errors returning 503 or 502 are retried by `retry_class()`, and a 4xx goes to the dead letters on the first attempt. `POST /orders/{order}/receipt` in the mailer example is this alternative: `SendReceipt` declares `dead_letter` and `retry = "at_least_once"`, and `queue_receipt` only adds the idempotency key, made of the JWT subject plus the order number. On both paths the recipient comes from the `email` claim of the JWT, never from the request body, otherwise any client could make the service send mail to any address.
+The same outcomes can be written as a Normal Task: declare `#[task(dead_letter, retry = "at_least_once")]` and have `run` call the same `send_receipt`; the submission needs no extra arguments. The complete code and tests of the four SMTP outcomes are in the [mailer example](../../../examples/mailer/README.md).
 
 ## Reference
 
 - [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明): `#[task]` parameters and limits
+- [SPEC section 7.2](../../SPEC.md#72-taskidhandle状态和结果): handles, states and results
 - [Task storage protocol](../../../capabilities/task/STORAGE.md)
 - [task-queues example](../../../examples/task-queues/README.md): priorities, queues, dead letters and named Cron
 - [mailer example](../../../examples/mailer/README.md): transactional mail

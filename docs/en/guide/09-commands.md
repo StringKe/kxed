@@ -21,13 +21,15 @@ Create `src/commands.rs`:
 
 ```rust
 use kxed::prelude::*;
+use kxed::task::{DeadLetterQuery, TaskId, TaskService};
 
 /// A declined charge goes straight to the dead letters and waits for an operator to replay it.
-#[task(dead_letter)]
+#[derive(Deserialize, Serialize)]
 pub(crate) struct ChargeCard {
     order: u64,
 }
 
+#[task(dead_letter)]
 impl NormalTask for ChargeCard {
     async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
         Err(AppErr::conflict(format!("order {} was declined", self.order)))
@@ -35,17 +37,17 @@ impl NormalTask for ChargeCard {
 }
 
 pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String, AppErr> {
-    let handle = ctx.submit(ChargeCard { order }, TaskOptions::default()).await?;
+    let handle = ctx.submit(ChargeCard { order }).await?;
     Ok(format!("{}\n", handle.id()))
 }
 
 /// List everything before replaying: a replayed Task that fails again re-enters the dead letters later, and replaying while listing would count it in this round.
-pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<kxed::TaskId>> {
-    let service = ctx.require_state::<kxed::TaskService>()?;
+pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>> {
+    let service = ctx.require_state::<TaskService>()?;
     let mut dead = Vec::new();
     let mut after = None;
     loop {
-        let query = kxed::DeadLetterQuery {
+        let query = DeadLetterQuery {
             identity: None,
             after,
             limit: 256,
@@ -80,7 +82,7 @@ mod commands;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     let app = App::new()
         .version(env!("CARGO_PKG_VERSION"))
@@ -91,9 +93,7 @@ async fn main() -> kxed::Result<()> {
         });
     match std::env::args().nth(1).as_deref() {
         Some("replay-dead-letters") => {
-            let replayed = app
-                .run_command(ConfigLoader::new(), commands::replay_dead_letters)
-                .await?;
+            let replayed = app.run_command(commands::replay_dead_letters).await?;
             println!("replayed {} dead letters", replayed.len());
             Ok(())
         }
@@ -102,7 +102,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Commands such as migrations, seeds, dead letter replay and manual Task submission share the configuration and the Task storage of the service processes, but must not claim Tasks, scan Crons, host Residents or join the cluster the way a service process does. Branch on the command line in main, call `App::run_command(loader, command)` in the command branch, and `run()` as usual otherwise.
+Commands such as migrations, seeds, dead letter replay and manual Task submission share the configuration and the Task storage of the service processes, but do not claim Tasks, scan Crons, host Residents or join the cluster. `main` branches on the command line: the command branch calls `app.run_command(command)`, and otherwise `run()` as usual.
 
 ## Verification
 
@@ -118,22 +118,20 @@ Expected output:
 0
 ```
 
-The command branch runs in another terminal. Once the service process has claimed a charge submitted with `POST /charges/{order}` and put it into the dead letters, `cargo run -- replay-dead-letters` replays it as a new Task, prints `replayed 1 dead letters` and exits.
+The command branch runs in another terminal. Once the service process has run a charge submitted with `POST /charges/{order}` and put it into the dead letters, `cargo run -- replay-dead-letters` replays it as a new Task, prints `replayed 1 dead letters` and exits.
 
-## Configuration the command process overrides
+## How the command process behaves
 
-`run_command` overrides these keys on top of `loader` before starting: `tasks.execution.enabled`, `tasks.scheduling.enabled`, `residents.hosting.enabled` and `server.public.enabled` become `false`; `fabric.seeds` is emptied and `fabric.placement.expected_nodes` and `quorum` become 1; Fabric and HTTP bind `127.0.0.1:0`; no management listener is opened and `server.addr_file` is not written.
+`run_command` takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster and listens only on random loopback ports. `App::cron` declarations are not scheduled in the command process.
 
-`App::cron` declarations are not scheduled in the command process, and `App::http_bind`, `ws_bind` and `management_bind` are ignored. `command` receives an `AppCtx` and takes `TaskService` and other runtime state from it; when it returns the entry point shuts down, and a failed command shuts down first and then returns the command's error. Tasks submitted and Crons scheduled by the command land in the shared storage and are executed by the service processes.
+`command` receives an `AppCtx` and takes `TaskService` and other runtime state from it; when it returns the entry point shuts down, and a failed command shuts down first and then returns the command's error. Tasks submitted by the command land in the shared storage and are executed by the service processes.
 
-## Configuration and plugins
+An application's `#[derive(ConfigSection)]` section claims its namespace once compiled into the binary, so the command branch reads nothing extra. Plugins registered by the application start as usual; whether plugins with background work (for example the Search sync relay) are registered in the command branch is up to the application.
 
-`run_command` loads its own configuration, so the `App` of the command branch does not call `runtime_config`. An application section that the service process reads in main is not read by the command branch, so register it with `kxed::config_section!(AppConfig)`; otherwise startup under `config.strict` reports an unclaimed namespace.
-
-With `KXED_CONFIG_CHECK=1` it prints the check report for the overridden configuration and exits without running the command; the verdict is in [the config check](../../CONFIGURATION.md#配置预检). Plugins registered by the application start as usual; whether plugins with background work (for example the Search sync relay) are registered in the command branch is up to the application.
+With `KXED_CONFIG_CHECK=1` the command branch prints the check report for the overridden configuration and exits without running the command; the verdict is in [the config check](../../CONFIGURATION.md#配置预检). The full table of keys the entry point overrides is in [SPEC's capability boundaries](../../SPEC.md#11-能力边界).
 
 ## Reference
 
-- [Admin commands of the plugin-stack example](../../../examples/plugin-stack/README.md#管理命令): `compose()` returns the routes and plugins shared by the service process and the command, with tests
-- [task-queues example](../../../examples/task-queues/README.md#运行): `src/command.rs` filters dead letters by identity before replaying them
+- [Admin commands of the plugin-stack example](../../../examples/plugin-stack/README.md#管理命令): the routes and plugins shared by the service process and the command, with tests
+- [task-queues example](../../../examples/task-queues/README.md#运行): `src/command.rs` replays the dead letters of one Task kind only
 - [Dead letters, priorities and queues](04-tasks.md#dead-letters-priorities-and-queues)

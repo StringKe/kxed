@@ -20,31 +20,21 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 Create `src/web.rs`:
 
 ```rust
+use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 
-/// The application's own typed configuration: `NAMESPACE` claims the `chat` section, `defaults`
-/// gives every default value, and `validate` checks the range when the section is read.
-#[derive(Deserialize)]
+#[derive(Deserialize, ConfigSection)]
+#[config(check = check_chat)]
 pub(crate) struct ChatConfig {
+    #[config(default = 256)]
     pub(crate) max_text_bytes: usize,
 }
 
-impl ConfigSection for ChatConfig {
-    const NAMESPACE: &'static str = "chat";
-
-    fn defaults() -> kxed::serde_json::Value {
-        kxed::serde_json::json!({ "max_text_bytes": 256 })
-    }
-
-    fn validate(&self) -> Result<(), kxed::ConfigError> {
-        if (1..=4096).contains(&self.max_text_bytes) {
-            Ok(())
-        } else {
-            Err(kxed::ConfigError::Section {
-                namespace: Self::NAMESPACE,
-                message: "max_text_bytes must be in 1..=4096".to_owned(),
-            })
-        }
+fn check_chat(config: &ChatConfig) -> Result<(), String> {
+    if (1..=4096).contains(&config.max_text_bytes) {
+        Ok(())
+    } else {
+        Err("max_text_bytes must be in 1..=4096".to_owned())
     }
 }
 
@@ -55,7 +45,7 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx.require_state::<kxed::ConfigRepository>()?;
+    let repository = ctx.require_state::<ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
         environment: repository.environment().to_owned(),
@@ -71,14 +61,9 @@ mod web;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
-    // Parse our own config section before startup, so invalid values fail before any listener binds.
-    let runtime = App::exit_on_config_error(RuntimeConfig::load())?;
-    App::exit_on_config_error(runtime.repository().section::<web::ChatConfig>())?;
-
     App::new()
-        .runtime_config(runtime)
         .routes(|router| {
             router.route("/config", get(web::show_config));
         })
@@ -87,9 +72,9 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`ConfigLoader` assembles configuration into an immutable `ConfigRepository`. `ConfigSection` gives the framework, official plugins and business code a typed namespace, defaults and startup validation.
+`#[derive(ConfigSection)]` derives the namespace from the type name: `ChatConfig` reads the `chat` section. `#[config(default = ..)]` gives a field its default, and a field without a default is required; `#[config(check = ..)]` validates the value range.
 
-`main` calls `RuntimeConfig::load()` and then `section::<ChatConfig>()`, which both claims `chat` and makes its errors happen before any listener binds. The result goes through `App::exit_on_config_error`, so an error during the config check also prints a report.
+`main` does not need to read configuration first. Sections compiled into the binary are validated automatically at startup: an invalid value or a missing required field fails before any port binds, with an error naming the key and its environment variable. Any context reads it with `ctx.config::<ChatConfig>()?`.
 
 ## Verification
 
@@ -132,7 +117,7 @@ Expected output:
 
 ## Sources and precedence
 
-The override order from lowest to highest is fixed (the second-to-last line is the `KXED__*` variables of the process environment):
+The override order from lowest to highest (the second-to-last line is the `KXED__*` variables of the process environment):
 
 ```text
 ConfigLoader::with_default
@@ -144,21 +129,29 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
-The default environment is `local`; `KXED_ENV` selects the environment directory name and `KXED_CONFIG_DIR` selects the configuration directory (default `config` under the working directory). Both variables can be set in the process environment or in `.env` in the working directory, and the process environment wins. When `config/` exists but neither the `config/environments/<env>` directory nor the `.env.<env>` file named by `KXED_ENV` exists, startup fails, so a misspelled environment name never silently falls back to the default configuration.
+The file path is the namespace: `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. `KXED_ENV` selects the environment and defaults to `local`. How to write lists, lists of objects and environment directories is in [the configuration reference's sources and precedence](../../CONFIGURATION.md#来源与优先级).
 
-The file path is the namespace: `config/server.toml` is `server`, and `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. Lists are comma-separated text in environment variables, for example `KXED__FABRIC__SEEDS=10.0.0.2:7901,10.0.0.3:7901`; lists of objects use zero-based indexes, for example `KXED__AUTH__GUARD_PATHS__0__PREFIX=/admin`.
+To use another configuration directory or override keys in tests, hand your own loader to `App::new().config(ConfigLoader::new()..)`.
 
-## Unclaimed configuration and the config check
+## Building a service from configuration
 
-Invalid values, non-UTF-8 text and unknown typed fields fail closed when the section is parsed. A namespace that no section claims also makes startup fail: a misspelled first segment such as `KXED__SERVR__HTTP__BIND` is never silently ignored. The check runs before any plugin starts, and a namespace is claimed only in three ways:
+When a service a handler needs depends on configuration, build it once at startup with `provide_with`, and the handler takes it with `ctx.require_state::<T>()?`:
 
-- Sections the framework reads while loading.
-- Sections the application reads itself before `run()`. A section read lazily only in handlers through `ctx.config::<T>()` does not count, so read it once in `main`; a section a Plugin happens to read in `build` or `start` does not count either.
-- Sections registered with `config_section!` that have no owner or whose owner plugin is registered or declared.
+<!-- not compiled: shows the shape only; MailConfig and Mailer are defined by the application -->
+```rust,ignore
+App::new()
+    .provide_with(|config| Ok(config.section::<MailConfig>()?.mailer()))
+    .run()
+    .await
+```
 
-To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`, which only writes a warning. The full rules are in the [configuration reference](../../CONFIGURATION.md).
+The closure runs synchronously and does no I/O, and the config check runs it too. Dependencies that need a database connection to be constructed go to `App::plugins_with`, as shown in [the wiring section of the Fly tutorial](../../FLY-GUIDE.md#接线).
 
-Before a release, run `KXED_CONFIG_CHECK=1 cargo run` to check the configuration without starting the process; the checked items, the verdict, how to write `App::plugins_with` and the cluster-consistent key fingerprints are in [the config check](../../CONFIGURATION.md#配置预检).
+## Misspelled keys and the config check
+
+A namespace in the configuration that no section claims fails startup, so a first segment misspelled as in `KXED__SERVR__HTTP__BIND` is never silently ignored. Every section compiled into the binary claims its own namespace, and the application registers nothing extra. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`.
+
+Before a release, run `KXED_CONFIG_CHECK=1 cargo run` to check the configuration without starting the process; the verdict is in [the config check](../../CONFIGURATION.md#配置预检).
 
 ## Common settings
 
@@ -166,23 +159,18 @@ Before a release, run `KXED_CONFIG_CHECK=1 cargo run` to check the configuration
 |---|---|---|---|
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` | HTTP and WebSocket upgrades; also serves `/healthz`, `/readyz` and `/metrics` when management is not configured |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | Empty | Separate listener for the operations endpoints; required when HTTP or WebSocket binds a non-loopback address |
-| `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | `server.tcp.bind`, that is `127.0.0.1:9443` | Business TCP listener registered by `App::tcp(name, ..)`; a configured name without a registration fails startup |
+| `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | `server.tcp.bind`, that is `127.0.0.1:9443` | Business TCP listener registered by `App::tcp(name, ..)` |
 | `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | `server.udp.bind`, that is `127.0.0.1:9444` | Business UDP listener registered by `App::udp(name, ..)` |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` | When off, only the three operations endpoints remain |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true` | The Task handlers of [Background tasks](04-tasks.md) |
 | `tasks.scheduling.enabled` | `KXED__TASKS__SCHEDULING__ENABLED` | `true` | The timer of [Cron](05-cron.md) |
-| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | Whether the room entities of [Resident](06-resident.md) can live on this process |
+| `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` | Whether the room entities of [Resident](06-resident.md) live on this process |
 | `residents.call_timeout` | `KXED__RESIDENTS__CALL_TIMEOUT` | `5s` | Default deadline of `ResidentRef::call` |
-| `residents.idle_timeout` | `KXED__RESIDENTS__IDLE_TIMEOUT` | `5m` | Idle reclamation time when a declaration omits `idle` |
-| `fabric.cluster.bind` | `KXED__FABRIC__CLUSTER__BIND` | Empty: `127.0.0.1:0` without `fabric.seeds`, `127.0.0.1:7900` with seeds | Inter-process TCP |
-| `fabric.gossip.bind` | `KXED__FABRIC__GOSSIP__BIND` | Same IP as the cluster bind with the port plus 1; also 0 when the cluster port is 0 | Inter-process gossip UDP |
-| `fabric.seeds` | `KXED__FABRIC__SEEDS` | Empty | Comma-separated gossip addresses of other processes |
-| `fabric.placement.expected_nodes` | `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` | Empty | Cluster size; required when `seeds` is non-empty, and the Resident placement quorum is `expected_nodes / 2 + 1` |
+| `fabric.seeds` | `KXED__FABRIC__SEEDS` | Empty | Comma-separated gossip addresses of other processes, see [Running several processes](10-cluster.md) |
 | `chat.max_text_bytes` | `KXED__CHAT__MAX_TEXT_BYTES` | `256` | `ChatConfig` on this page |
 | `database.url` | `KXED__DATABASE__URL` | Empty | `SeaOrmPlugin` on the [Search](12-search.md) page |
-| `search.sync.enabled` | `KXED__SEARCH__SYNC__ENABLED` | `false` | The outbox and relay on the [Search](12-search.md) page |
 
-What a process hosting Residents requires of the Task execution surface is in [derived defaults and key constraints](../../CONFIGURATION.md#推导默认值与键间约束). To make a process only a caller of rooms, set `residents.hosting.enabled` to `false` explicitly.
+Every configuration key, its default and the constraints between keys are in the [configuration reference](../../CONFIGURATION.md). To make a process only a caller of rooms, set `residents.hosting.enabled` to `false`; the related constraints are in [derived defaults and key constraints](../../CONFIGURATION.md#推导默认值与键间约束).
 
 ## Changing the port
 

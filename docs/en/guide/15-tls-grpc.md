@@ -4,7 +4,7 @@ This page turns on HTTP/2 for the public HTTP port, explains the configuration o
 
 ## Write the code
 
-Create `Cargo.toml` with the `grpc` feature, which implies `http2` and provides `kxed::grpc::status`:
+Create `Cargo.toml` with the `grpc` feature, which implies `http2` and provides `kxed::grpc::ctx` and `kxed::grpc::status`:
 
 ```toml
 [package]
@@ -22,7 +22,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["grpc"] }
 ```rust
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -63,7 +63,7 @@ chat backend
 
 ## In-process TLS
 
-In-process TLS enables the facade feature `tls` (aws-lc-rs) or `tls-ring` (ring) and sets `server.tls.enabled`, `server.tls.cert_path` and `server.tls.key_path`. Certificates are hot-reloaded by polling the file contents every `server.tls.reload_interval` (default 30 seconds), and only new connections use a new certificate. The management port is always cleartext.
+In-process TLS enables the facade feature `tls` (aws-lc-rs) or `tls-ring` (ring) and sets `server.tls.enabled`, `server.tls.cert_path` and `server.tls.key_path`. To change certificates, overwrite those two files; the process loads them by itself and new connections use the new certificate. Hot reload and which ports it covers are in [SPEC's TLS and HTTP/2](../../SPEC.md#tlshttp2-与-http-层可选能力).
 
 Add `tls` to `features` first, then try it once with a self-signed certificate:
 
@@ -83,7 +83,7 @@ With the process running in the foreground, open another terminal:
 curl --cacert /tmp/chat-tls.crt --write-out '%{http_version}\n' https://localhost:8080/
 ```
 
-Certificate hot reload reads files on the Tokio blocking thread pool, so with certificates on a stalled network volume a `#[kxed::tokio::main]` process cannot stop. An application with `tls` writes `main` as a synchronous function that calls `App::run_blocking()`, as shown in [HTTP extras](14-http-extras.md). Terminating TLS at a reverse proxy or load balancer works as well, see [`deploy/`](../../../deploy/README.md).
+Terminating TLS at a reverse proxy or load balancer works as well, see [`deploy/`](../../../deploy/README.md).
 
 ## gRPC
 
@@ -96,19 +96,19 @@ Step two, turn the generated server into an axum router and mount it with `App::
 <!-- not compiled: GreeterServer and GreeterService are generated from and defined by the grpc example -->
 ```rust,ignore
 let grpc = tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router();
-let app = App::new().runtime_config(runtime).axum_router(grpc);
+let app = App::new().axum_router(grpc);
 ```
 
-Step three, get the `AppCtx` in a service method. The generated trait methods only receive a `tonic::Request<T>` and have no axum extractors; at admission the framework puts the `RequestContext` into the request extensions, and tonic carries the extensions into `tonic::Request` unchanged, so one call to `AppCtx::from_extensions(request.extensions())` gets it, returning 503 with code `request_context_unavailable` when the request did not pass through the framework pipeline:
+Step three, get the `AppCtx` in a service method with `kxed::grpc::ctx(&request)?`. The generated trait methods only receive a `tonic::Request<T>` and have no axum extractors; its error is already a `tonic::Status`, so just use `?`:
 
 <!-- not compiled: the method signature comes from the trait tonic generates -->
 ```rust,ignore
 use kxed::grpc::status;
 
 async fn archive(&self, request: Request<ArchiveRequest>) -> Result<Response<ArchiveReply>, Status> {
-    let ctx = AppCtx::from_extensions(request.extensions()).map_err(status)?;
+    let ctx = kxed::grpc::ctx(&request)?;
     let name = request.into_inner().name;
-    let handle = ctx.submit(ArchiveGreeting { name }, TaskOptions::default()).await.map_err(status)?;
+    let handle = ctx.submit(ArchiveGreeting { name }).await.map_err(status)?;
     Ok(Response::new(ArchiveReply { task_id: handle.id().to_string() }))
 }
 ```
@@ -122,7 +122,7 @@ Step four, turn errors into gRPC statuses. `?` cannot turn `AppErr` or `TaskSubm
 | `AppErr` | gRPC code | What the client does |
 |---|---|---|
 | Class `NotExecuted` (503, for example `task_storage_unavailable`, `authentication_unavailable`) | `UNAVAILABLE` | Certainly not executed; back off by `retry-after` and resend as is |
-| Class `Indeterminate` (502, 504, for example `commit_unknown` with an unknown submission result; also a 500 that recorded this class) | `UNKNOWN` | May have executed; query by `kxed-task-id` or `kxed-schedule-id` first instead of resubmitting; `DEADLINE_EXCEEDED` is not used because clients often resend it like a timeout |
+| Class `Indeterminate` (502, 504, for example `commit_unknown` with an unknown submission result; a 500 with no recorded class lands here too, including `AppErr::internal` and io errors) | `UNKNOWN` | May have executed; query by `kxed-task-id` or `kxed-schedule-id` first instead of resubmitting; `DEADLINE_EXCEEDED` is not used because clients often resend it like a timeout |
 | 400, 422 | `INVALID_ARGUMENT` | Fix the request |
 | 401, 403 | `UNAUTHENTICATED`, `PERMISSION_DENIED` | Sign in again or switch identity |
 | 404 | `NOT_FOUND` | |
@@ -132,7 +132,9 @@ Step four, turn errors into gRPC statuses. `?` cannot turn `AppErr` or `TaskSubm
 | 408, a 504 with a settled outcome | `DEADLINE_EXCEEDED` | |
 | 501 | `UNIMPLEMENTED` | |
 | Other 4xx | `FAILED_PRECONDITION` | |
-| Other 5xx (including `AppErr::internal` and io errors) | `INTERNAL` | The message is fixed to `internal error`; the original text is only in the server log |
+| Other 5xx that recorded the `Settled` class (for example `dispatch_encode`) | `INTERNAL` | A resend gives the same result; fix the code or data according to `kxed-error` |
+
+The message of `AppErr::internal` and io errors is fixed to `internal error`; the original text is written only to the server log.
 
 By default `server.http.grpc.streaming = false`: the whole request body is at most `server.http.grpc.max_message_bytes` and `handler_timeout` applies, which suits unary calls and short server streams. In this mode an oversized request is rejected before the handler with HTTP 413 and no `grpc-status`, outside the table above: tonic clients see `INTERNAL` or `UNKNOWN` with `413` in the message. It certainly did not execute, so it can be resent after shrinking the request; do not query as the `UNKNOWN` row says.
 

@@ -30,7 +30,7 @@ pub(crate) struct ChatRoom {
 #[derive(Deserialize, Serialize)]
 pub(crate) struct Say;
 
-#[resident(namespace = "chat.room", max_call = 1024, max_reply = 1024)]
+#[resident(name = "chat.room")]
 impl Resident for ChatRoom {
     async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
         Ok(ChatRoom { posts: 0 })
@@ -46,22 +46,13 @@ impl Handles<Say> for ChatRoom {
         Ok(self.posts)
     }
 }
-
-/// Returns the message count after the write, used as the sequence number of the Event.
-pub(crate) async fn append(ctx: &AppCtx, room: &str) -> Result<u64, AppErr> {
-    Ok(ctx.resident::<ChatRoom>(ResidentId::new(room)?)?.call(Say).await?)
-}
 ```
 
 Create `src/ws.rs`:
 
 ```rust
-use crate::rooms;
+use crate::rooms::{ChatRoom, Say};
 use kxed::prelude::*;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static FANNED_OUT: AtomicU64 = AtomicU64::new(0);
-static SEEN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Deserialize)]
 struct Join {
@@ -74,7 +65,7 @@ struct Incoming {
     text: String,
 }
 
-#[event(version = 2)]
+#[event]
 pub(crate) struct ChatPosted {
     room: String,
     user: String,
@@ -88,13 +79,13 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
         return Ok(());
     };
     let join: Join = first.json()?;
-    socket.bind(Uid(Bytes::from(join.user.clone())))?;
+    socket.bind(join.user.clone())?;
     socket.join(&format!("room:{}", join.room))?;
     socket.send_text(format!("joined {}", join.room))?;
 
     while let Some(frame) = socket.recv().await? {
         let incoming: Incoming = frame.json()?;
-        let seq = rooms::append(socket.app(), &join.room).await?;
+        let seq = socket.resident::<ChatRoom>(join.room.clone()).call(Say).await?;
         socket.emit(ChatPosted {
             room: join.room.clone(),
             user: join.user.clone(),
@@ -105,26 +96,18 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
     Ok(())
 }
 
-#[on(ChatPosted, once)]
+#[on(ChatPosted)]
 async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
-    FANNED_OUT.fetch_add(1, Ordering::Relaxed);
+    kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
     if let Err(error) = ctx.broadcast(&topic, event) {
         kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
     }
 }
 
-#[on(ChatPosted)]
+#[on(ChatPosted, every_process)]
 async fn count(_event: ChatPosted) {
-    SEEN.fetch_add(1, Ordering::Relaxed);
-}
-
-pub(crate) fn render_metrics() -> String {
-    format!(
-        "# TYPE chat_posts_fanned_out_total counter\nchat_posts_fanned_out_total {}\n# TYPE chat_posts_seen_total counter\nchat_posts_seen_total {}\n",
-        FANNED_OUT.load(Ordering::Relaxed),
-        SEEN.load(Ordering::Relaxed)
-    )
+    kxed::metrics::counter!("chat_posts_seen_total").increment(1);
 }
 ```
 
@@ -136,17 +119,13 @@ mod ws;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
-    App::new()
-        .ws("/ws", ws::chat)
-        .metrics_renderer(ws::render_metrics)
-        .run()
-        .await
+    App::new().ws("/ws", ws::chat).run().await
 }
 ```
 
-`ChatPosted` has one more field, `seq`, than on the [WebSocket](03-websocket.md) page, so its shape changes and it explicitly writes `version = 2`: during a rolling upgrade old and new processes reject the other version of this Event instead of decoding misaligned fields. `metrics_renderer` can be registered only once; to output several groups of counters, join them in the same closure.
+Declaring `#[event]` and `#[on]` registers them, so nothing is registered on `App`. Counters recorded with `kxed::metrics::counter!` appear in `/metrics` automatically, with no Prometheus text to assemble by hand.
 
 ## Verification
 
@@ -182,43 +161,58 @@ chat_posts_seen_total 1
 
 | Subscription | Where it runs | Use in this example |
 |---|---|---|
-| `#[on(ChatPosted)]` | Once on every process | Per-process counting, the equivalent of each process's own cache |
-| `#[on(ChatPosted, once)]` | Once, on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
-| `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see [SPEC section 7.9](../../SPEC.md#79-event) |
+| `#[on(ChatPosted)]` | Once, only on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
+| `#[on(ChatPosted, every_process)]` | Once on every process | Each process's own counting or cache invalidation |
+| `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see below |
 
-A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the last segment of the first parameter's type must be `AppCtx`, so `&kxed::AppCtx` works and a type alias does not. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery.
+A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the first parameter of a durable subscriber can also be `ctx: &TaskCtx`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery.
 
-`emit` itself does not wait for subscribers to finish and returns `Result<(), Reject>`. When there are subscribers but none of them accepted the event (every local subscriber queue is full and no peer accepted it), it returns `Reject::Busy`, which becomes 503 `busy` through `?`, and the drop is counted in `kxed_event_drop_total`. One process and many processes get the same outcome, so a load test on one process already exercises the overload branch. It returns `Ok` as soon as this process or any peer accepted the event, and also when there are no subscribers at all. Use `emit_durable` for events that must be delivered.
+`emit` does not wait for subscribers to finish. When every side that could accept the event is full it returns `Reject::Busy`, which becomes 503 through `?`; with no subscribers at all it also returns `Ok`. Use `emit_durable` for events that must be delivered. The contract is in [SPEC section 7.9](../../SPEC.md#79-event).
+
+An Event's name is both its cross-process identity and the `kind` in the WebSocket envelope; this example does not write one, so `kind` is `ChatPosted`. To pin it, write `#[event(name = "chat.posted")]`. When adding a field to an Event already in production, write `#[serde(default)]`; the rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
 
 ## What a subscriber may do
 
-A default subscriber `#[on(E)]` cannot admit Tasks: `ctx.submit`, `submit_at`, `submit_after` and `schedule_cron` compile, but at run time return `TaskSubmitError::ForbiddenOrigin` or `CronScheduleError::ForbiddenOrigin`, which becomes 500 `task_forbidden_origin` through `?`; the error text says that neither `#[on(E)]` nor a subscriber triggered by its emit may submit, and points to `#[on(E, durable)]` and the emitting side.
+Default and durable subscribers may submit Tasks, register Crons, call Residents and `emit_durable`.
 
-A default subscriber runs once on every process, so submitting there would turn one emit into N Tasks. `#[on(E, once)]` runs once on the emitting process and `#[on(E, durable)]` is itself a durable Task, so both may submit Tasks, call `schedule_cron` and `emit_durable`, for example a durable subscriber that submits a receipt Task when an order event arrives. A `once` subscriber keeps the origin of the side that emitted the Event, so a `once` subscriber triggered by an emit inside a default subscriber also returns `ForbiddenOrigin`.
+An `every_process` subscriber runs once on every process, so submitting a Task inside it would turn one emit into N Tasks; at run time it returns 500 `task_forbidden_origin`, and subscribers triggered by its emits are restricted the same way. The fix is to drop `every_process` or switch to `durable`.
 
-The error type of a durable subscriber must implement `CallFailure` and is judged by `retry_class()`: every 4xx, a `Settled` variant of `#[derive(CallFailure)]` and a `Settled` converted from a framework error go straight to the dead letters; 503, 502, 504, a 500 without a recorded class such as `AppErr::internal` (which is what an SMTP timeout becomes through `.map_err(AppErr::internal)?`, and still is after being wrapped in a `transparent` variant or converted again through `app_err_of`), and any other error not classified `Settled` are retried with backoff.
+`emit`, `resident`, `push` and `broadcast` are not restricted in an `every_process` subscriber, but they also run once on every process. Side effects that must happen once go into a default or durable subscriber.
 
-`emit`, `resident`, `push` and `broadcast` are not subject to this rule, but in a default subscriber they also run once on every process; work that must run once goes into a `once` or `durable` subscriber or onto the emitting side. The full rules are in [SPEC section 7.9](../../SPEC.md#79-event).
+## Durable subscriptions
 
-## Deduplicating durable subscriptions
+A durable subscription runs at least once. The example below sends a receipt after an order is paid:
 
-A durable subscriber runs at least once, so its side effects must be deduplicated. When the subscriber takes a `ctx: &AppCtx` parameter, `ctx.durable_delivery_key()` returns the stable key of this delivery: it is the same on every retry of one event for one subscriber, so it can serve as the primary key of a dedup table or as the idempotency key of a downstream service.
+<!-- not compiled: shows the shape only; the complete send_receipt and Mailer are in src/paid.rs of examples/mailer -->
+```rust,ignore
+#[on(OrderPaid, durable)]
+async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
+    let message_id = format!("<receipt-{}@example.com>", ctx.delivery_key().as_str());
+    send_receipt(&ctx.require_state::<Mailer>()?, &message_id, &event).await
+}
 
-The publisher may need to resend too: every `emit_durable` call is a new event, so resending after `CommitUnknown` or `PartiallyAdmitted` runs the subscribers that were already admitted again. When the event has a stable business identifier such as an order number, use `emit_durable_with_key(IdempotencyKey::new(format!("order:{order_id}"))?, event)` instead; resending with the same key and content does not deliver again, and `emit_durable_in_with_key` is the transactional form.
+ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
+```
 
-Each durable delivery record is a Task input, so the payload limit is about 2.5 KiB smaller than for a plain `emit`: the event payload plus the identity and the subscriber name must fit `kxed::limits::MAX_TASK_INPUT_BYTES`. When any subscriber's record does not fit, `emit_durable` returns `Encode(Reject::TooLarge)` (413) before submitting anything, and no subscriber is admitted; keep large attachments in object storage and carry a reference in the event.
+`ctx.delivery_key()` is the same on every retry of one event for one subscriber; use it as the idempotency key of a downstream service or the primary key of a dedup table.
+
+When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice. To commit together with a business write, add `.within(&txn)`.
+
+Failures are handled by the error's `class()`: failures that certainly did not run and failures with an unknown result are retried with backoff, and settled failures (such as 4xx) go straight to the dead letters. `AppErr::internal` counts as unknown and is retried. The classes are in [failure classes](../../GLOSSARY.md#失败分类).
+
+Each delivery record is a Task input, so the payload limit is smaller than for a plain `emit`; when it does not fit, `emit_durable` returns 413 before submitting. Keep large attachments in object storage and carry a reference in the event.
 
 ## Renames
 
-Delivery records find their subscriber by its persistent identity. Renaming the function or the crate of a durable subscriber already in production takes three steps: pin its persistent identity with `identity = ".."`, put the old name from the `durable` line of the check report into `aliases`, and after the release replay the deliveries that went to the dead letters during the rename with `requeue_dead`. The example renames `on_paid` to `send_receipt`:
+When renaming the function of a durable subscriber already in production, first write `name = ".."` to pin the original name, or put the old name into `aliases`; after the release, replay the deliveries that went to the dead letters during the rename with `requeue_dead`:
 
 <!-- not compiled: shows only the attribute; the complete OrderPaid and durable subscriber are in src/paid.rs of examples/mailer -->
 ```rust,ignore
-#[on(OrderPaid, durable, identity = "billing.on_paid", aliases = ["chat_backend::on_paid"])]
-async fn send_receipt(ctx: &AppCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
+#[on(OrderPaid, durable, name = "billing.on_paid", aliases = ["on_paid"])]
+async fn send_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> { .. }
 ```
 
-The default identities, the matching order and the exception for same-named functions are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
+The default names and the matching order are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
 ## Reference
 

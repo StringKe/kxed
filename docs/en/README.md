@@ -4,7 +4,7 @@ kxed is a Rust backend framework. HTTP, WebSocket, business TCP, business UDP, T
 
 One process and many processes use the same API. Instances share the execution resources named in configuration; the framework discovers members, distributes tasks and coordinates stateful entities. Ordinary network requests run on the process that accepted them, and adding instances does not turn handlers into node calls.
 
-This page is the English translation of the [Chinese README](../../README.md). The other English pages are the [getting-started guide](GUIDE.md) and the [runtime model](MODEL.md); every other document is written in Simplified Chinese, with API names, commands and terms kept in English.
+This page is the English translation of the [Chinese README](../../README.md). The other English pages are the [getting-started guide](guide/README.md) and the [runtime model](MODEL.md); every other document is written in Simplified Chinese, with API names, commands and terms kept in English.
 
 ## Quick start
 
@@ -29,7 +29,7 @@ Register an HTTP route in `src/main.rs`:
 ```rust
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -55,12 +55,12 @@ The same example runs inside the repository:
 cargo run --locked -p kxed-example-hello
 ```
 
-To continue with WebSocket, background tasks and stateful entities, see the [getting-started guide](GUIDE.md). Before deploying, check these items:
+To continue with WebSocket, background tasks and stateful entities, see the [getting-started guide](guide/README.md); each page is a project that runs on its own. Before deploying, check these items:
 
 - Operations endpoints: `/healthz`, `/readyz` and `/metrics` are reserved by the framework. When HTTP binds a non-loopback address they answer only on `server.management.bind`, and the process must also register SecurityPlugin and declare `security.trusted_proxy.policy`, see [SECURITY.md](../../SECURITY.md).
 - Logs: before startup, `run()` writes logs to stdout according to `RUST_LOG` (default `info`) and `KXED_LOG_FORMAT` (`text` or `json`). The facade re-exports `kxed::tracing`, so `kxed::tracing::info!` needs no separate tracing dependency.
-- Configuration check: run the binary with `KXED_CONFIG_CHECK=1`. It only validates configuration without starting, and exits 0 on success or 78 on failure. Pass configuration read before `run()` through `App::exit_on_config_error`: only then does a check failure exit 78 with a report, while a plain `?` exits 1.
-- Blocking IO: applications whose handlers use `tokio::task::spawn_blocking` or `tokio::fs`, and applications that enable the `static-files` or `tls` feature (static file mounts and certificate reload also read files on the Tokio blocking pool), should make `main` a synchronous function and call `App::new()...run_blocking()`. A blocking task stuck on a slow disk keeps the runtime of `#[kxed::tokio::main]` waiting after shutdown, while `run_blocking` exits after at most 10 more seconds.
+- Configuration check: `KXED_CONFIG_CHECK=1 cargo run` only validates configuration without starting; the verdict and exit codes are in [the config check](../CONFIGURATION.md#配置预检).
+- Entry point: `main` is always written as `#[kxed::main] async fn main()`. It builds its own Tokio runtime and, after shutdown, waits at most 10 more seconds for stuck blocking tasks (`spawn_blocking`, `tokio::fs`, static file and certificate reads) before exiting.
 - Panic isolation: the application profile must not set `panic = "abort"`, because isolating handler panics relies on unwinding.
 
 ## Features

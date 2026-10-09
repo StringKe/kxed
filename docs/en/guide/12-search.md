@@ -37,7 +37,6 @@ enabled = true
 Create `src/archive.rs`:
 
 ```rust
-use kxed::axum::http::StatusCode;
 use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
 use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchPlugin, SearchRequest, Searchable, Total,
@@ -50,7 +49,7 @@ use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::{migrate_serialized, DbResultExt, MigrationLock};
+use kxed::plugins::seaorm::{migrate_serialized, MigrationLock};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -171,7 +170,7 @@ pub(crate) async fn archive(
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
     let db = ctx.require_state::<DatabaseConnection>()?;
     let search = ctx.require_state::<Search>()?;
-    let txn = db.begin().await.db()?;
+    let txn = db.begin().await?;
     let model = entity::ActiveModel {
         room: Set(input.room),
         author: Set(input.author),
@@ -179,10 +178,9 @@ pub(crate) async fn archive(
         ..Default::default()
     }
     .insert(&txn)
-    .await
-    .db()?;
+    .await?;
     search.record::<Message, _>(&txn, &model).await?;
-    txn.commit().await.db()?;
+    txn.commit().await?;
     Ok((StatusCode::CREATED, Json(Archived { id: model.id })))
 }
 
@@ -245,7 +243,7 @@ use kxed::plugins::search::SearchPlugin;
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SeaOrmPlugin::new())
@@ -311,7 +309,7 @@ This page uses the default `database` engine: it queries the business table dire
 - `Searchable` declares `text` as full-text searchable and `room` as filterable. Field names are both the keys of the document JSON and the column names of the business table. `document()` returns the document written to the engine; returning `None` removes the row from the index.
 - `Migrator` is the migration list of the SeaORM migration framework. Every migration has a unique name, executed migrations are recorded in the `seaql_migrations` table and are not repeated on restart; later schema changes append a new migration instead of editing a released one.
 - `ArchivePlugin` depends on `SearchPlugin`, runs the migrations at startup with `migrate_serialized` and then calls `prepare` to create the index. When several processes start at the same time, only the process holding the migration lock runs the migrations, and the others see them recorded when they get the lock; on SQLite the lock is the write lock of an IMMEDIATE transaction, and on PostgreSQL, MySQL or TiDB the same line uses a database lock, see [Business table migrations of the SeaORM plugin](../../../plugins/seaorm/README.md#业务表迁移). A failed migration fails startup.
-- `archive` inserts a message and calls `record` to write the outbox in one transaction; `find` builds a `SearchRequest` and reads the rows back.
+- `archive` inserts a message and calls `record` to write the outbox in one transaction, and the `DbErr` that SeaORM returns converts into `AppErr` directly with `?`; `find` builds a `SearchRequest` and reads the rows back.
 
 ## Several processes and external engines
 

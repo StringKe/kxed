@@ -73,7 +73,7 @@ mod review;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -115,17 +115,15 @@ Some computations need a result on the spot but should not occupy the accepting 
 
 ## Function signature
 
-`#[dispatch]` goes on an `async fn`, and calling the function is one dispatch. The first parameter must be the context `ctx: &AppCtx` (any parameter name; the type path may carry a prefix such as `&kxed::AppCtx`, its last segment must be `AppCtx`, and a type alias is rejected).
+`#[dispatch]` goes on an `async fn` whose first parameter is `ctx: &AppCtx`, and it is called as `review(&ctx, text).await`. Any context that carries an `AppCtx` can be passed as the first argument; the contexts that qualify are in [SPEC's context table](../../SPEC.md#51-http). A wrong first parameter fails compilation with an error that states the fix, and the full rules are in [SPEC section 7.8](../../SPEC.md#78-result-dispatch).
 
-`async fn f(ctx: &AppCtx, x: T)` is called as `f(&ctx, x).await`; the generated public function takes `&impl AsRef<AppCtx>` as its first parameter, so `Ws`, `Tcp`, `Udp`, `TaskCtx`, `MapCtx`, `ReduceCtx` and `ResidentCtx` can be passed directly, the other parameters match the declaration, and the function cannot be taken as a fn pointer.
+The caller's context only selects the route; the `ctx` inside the function body is the executing process's context and does not carry the caller's request identity. At `N=1` the function runs in this process; at `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls. Business code contains no node identity.
 
-A missing first parameter fails compilation with `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`; a first parameter passed by value, a `&mut`, a type alias, or one whose last segment is not `AppCtx` fails with ``#[dispatch] first parameter must be `&AppCtx`, found `<actual type>`; the type path must end in `AppCtx`, a type alias is not accepted``.
-
-The call passes the caller's context and routes through the runtime it belongs to; when that runtime is not running, the call returns 503 `dispatch_unavailable`, and the call deadline is the `dispatch.timeout` of the selected route. Inside the function body the first parameter is the executing process's context, and neither local nor remote execution carries the caller's request identity. At `N=1` the function runs in this process. At `N>1` the framework picks a process with the execution capability, and a process with `tasks.execution.enabled = false` only makes calls and never executes. Business code contains no node identity.
+After a function is renamed, processes still running the old version cannot find it; when renaming, write `#[dispatch(name = "old_function_name")]`, with the rules in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
 ## Errors and classes
 
-The other parameters and the return value are postcard-encoded, so their types must implement `Serialize` and `Deserialize`. The return value must be `Result<T, E>`, where `E` also implements `From<kxed::DispatchError>`; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure` (together with the `Debug`, `Display` and `std::error::Error` it requires). Errors have two sources:
+Every parameter except the first and the return value must implement `Serialize` and `Deserialize`; the encoding rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容). The return value is `Result<T, E>`, where `E` implements `From<DispatchError>`; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure`. Errors have two sources:
 
 - A business error is the `Err(E)` the function returns itself. The executing process sends it back unchanged, and the caller gets the same enum value.
 - A framework error is a routing, transport or timeout failure of type `DispatchError`, converted into `E` through `From<DispatchError>`.
@@ -134,28 +132,24 @@ Declare the classes of an error enum per variant with `#[derive(kxed::CallFailur
 
 A variant marked `#[call_failure(transparent, from)]` takes the class of the inner `DispatchError` and generates `From<DispatchError>`. `status = 422` declares the status code used when converting into `AppErr`; once any variant writes it, the derive generates a `From<ReviewError> for AppErr` that keeps the classification, so a handler just uses `?`. `message = ".."` generates `Display` and `std::error::Error`, where `{word}` reads a named field and `{0}` a tuple field.
 
-`E = AppErr` also works: an `AppErr` converted from a framework error keeps the status code, code and class, so the 500 of `dispatch_panic` is still `Indeterminate` with `may_have_executed()` true. A business error the function builds with `AppErr::new` has no such record and is classified by status code.
+`E = AppErr` also works: an `AppErr` converted from a framework error keeps the status code, code and class. An error the function builds itself with `AppErr::new` records no class, which is derived from the status code: 503 is `NotExecuted`, any other 5xx is `Indeterminate`, and 4xx is `Settled`. Use an error enum like the one above when callers must treat business errors as executed.
 
-A 4xx is `Settled` with `may_have_executed()` false; a 500 also has `class()` `Settled`, but its `retry_class()` is `Indeterminate` and `may_have_executed()` is true, because a 500 cannot tell a deterministic error from a failure after side effects were committed.
+When `DispatchError` converts to `AppErr` it carries a code, for example 503 `dispatch_no_executor` for `NoExecutor`. The three common groups:
 
-Use an error enum like the one above when callers must treat business errors as executed; with `status` added, its conversion into `AppErr` keeps that classification too.
+- `Unavailable` and `NoExecutor` are `NotExecuted`: the function did not run, so resend after backing off.
+- `TooLarge`, `Encode` and the like are `Settled`: a resend gives the same result, so change the arguments or types.
+- `Timeout`, `Panic` and the like are `Indeterminate`: the function may have run, so only idempotent calls can be resent.
 
-When `DispatchError` converts to `AppErr` it carries a code, `dispatch_` plus the snake_case variant name, for example `dispatch_no_executor` for `NoExecutor`. `class()` tells whether the call can be resent:
-
-| `DispatchError` | Status | Class |
-|---|---|---|
-| `Unavailable`, `NoExecutor` | 503, 503 | `NotExecuted`; resend after backing off. `NoExecutor` means no process accepts new work right now, and a resend succeeds once an executing process joins |
-| `TooLarge`, `Encode`, `Decode`, `NotRegistered` | 413, 500, 500, 500 | `Settled`; a resend gives the same result |
-| `Timeout`, `Interrupted`, `ReplyUndeliverable`, `ReplyUndecodable`, `ReplyEncode`, `Panic`, `Failed` | 504, 502, 502, 502, 500, 500, 500 | `Indeterminate`; the function may have run, so only idempotent calls can be resent |
+The status code, code and class of every variant are in the `DispatchError` table of [SPEC section 5.1](../../SPEC.md#51-http).
 
 ## Resending
 
-Resending needs no hand-written loop. `CallRetry` decides by class: `NotExecuted` is always resent, `Indeterminate` only when declared idempotent, and `Settled` never; after the n-th failure it waits `backoff × n`. The constructor is a `const fn`, so it can be a constant:
+Resending needs no hand-written loop. `CallRetry` decides by class: `NotExecuted` is always resent, `Indeterminate` only when `.idempotent()` is written, and `Settled` never; after the n-th failure it waits `backoff × n`. The constructor is a `const fn`, so it can be a constant:
 
 ```rust
-const REVIEW_RETRY: kxed::CallRetry = kxed::CallRetry::new(3)
+const REVIEW_RETRY: kxed::error::CallRetry = kxed::error::CallRetry::new(3)
     .backoff(std::time::Duration::from_millis(100))
-    .idempotent(true);
+    .idempotent();
 
 let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
 ```

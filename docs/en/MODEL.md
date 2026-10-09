@@ -2,7 +2,7 @@
 
 kxed combines network services, background tasks, events and stateful entities in one Rust codebase. The same binary can run as one process or as several. The application chooses the business semantics; the framework chooses where they execute.
 
-This page explains how to choose a capability and where its boundaries lie. It is the English translation of the [Chinese runtime model](../MODEL.md). Exact API and error contracts are in the [product specification](../SPEC.md), internals in the [implementation design](../DESIGN.md), and runnable steps in the [getting-started guide](GUIDE.md).
+This page explains how to choose a capability and where its boundaries lie. It is the English translation of the [Chinese runtime model](../MODEL.md). Exact API and error contracts are in the [product specification](../SPEC.md), internals in the [implementation design](../DESIGN.md), and runnable steps in the [getting-started guide](guide/README.md).
 
 ## Choosing execution semantics
 
@@ -14,7 +14,7 @@ This page explains how to choose a capability and where its boundaries lie. It i
 | Split work into parallel subtasks | Map | Waits for the subtasks to finish and returns a count summary |
 | Split and then aggregate results | MapReduce | Consumes a bounded result stream by ordinal and runs reduce |
 | Compute on an executing process and get a typed result back | Result dispatch | Waits for the function result or an explicit error |
-| Notify subscribers on every live process | Event | A default `#[on(E)]` subscriber attempts the work once on every live process, with no durable replay; a `once` subscriber runs only on the emitting process, at most once; `durable` subscribers each get a persistent Task through `emit_durable` and run at least once |
+| Notify subscribers | Event | A default `#[on(E)]` subscriber runs once, only on the emitting process, at most once and with no durable replay; an `every_process` subscriber attempts the work once on every live process; `durable` subscribers each get a persistent Task through `emit_durable` and run at least once |
 | Operate on one account, room or other stateful entity | Resident | Locates the owner by business ID; calls to one entity run serially |
 | Send messages to online connections | Presence, push, broadcast | Locates connections and writes into bounded send queues; not a business acknowledgement |
 
@@ -24,7 +24,9 @@ Task, Event and Resident have different lifecycles. Work that must survive resta
 
 A plain request runs its handler on the process that accepted it. Adding processes adds ingress and execution capacity; it does not split the serial computation inside one handler. Data that needs parallel processing is sharded explicitly by the business with Map or MapReduce.
 
-A default `#[on(E)]` subscription scales with the process count: N processes run it N times. A side effect that must happen once goes into a `once` or `durable` subscriber; the criteria are in the [scaling guide](../SCALING.md#one-按进程数放大).
+An `#[on(E, every_process)]` subscription scales with the process count: N processes run it N times, so use it only for work every process must do, such as refreshing an in-process cache. Default and `durable` subscriptions do not scale with the process count; the criteria are in the [scaling guide](../SCALING.md#按进程数放大的订阅).
+
+Processes of the old and new versions call each other during a rolling release. Business payloads are encoded by field name, and compatibility follows serde rules alone: add a field with `#[serde(default)]`, remove a field freely, and a changed type fails explicitly at decode instead of misaligning; the rules are in [SPEC section 7.10](../SPEC.md#710-载荷编码与兼容).
 
 The default Task assembly uses durable storage. Instances sharing a database and namespace pick up work automatically, and Cron schedules and graph execution state are coordinated in the shared storage too. The data source is configured by the user and does not depend on the number of processes. Explicit in-memory execution keeps the same task API but offers no recovery after the whole group of processes stops. Detailed limits are in the [Task storage protocol](../../capabilities/task/STORAGE.md).
 

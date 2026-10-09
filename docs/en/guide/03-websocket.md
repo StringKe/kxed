@@ -33,8 +33,6 @@ struct Incoming {
     text: String,
 }
 
-/// `#[event]` generates the `Event` implementation and codec registration; changing the field shape
-/// requires raising the version with `#[event(version = N)]`, or old and new processes reject this Event during a rolling upgrade.
 #[event]
 pub(crate) struct ChatPosted {
     room: String,
@@ -49,7 +47,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
     };
     let join: Join = first.json()?;
     let topic = format!("room:{}", join.room);
-    socket.bind(Uid(Bytes::from(join.user.clone())))?;
+    socket.bind(join.user.as_str())?;
     socket.join(&topic)?;
     socket.send_text(format!("joined {}", join.room))?;
 
@@ -75,15 +73,15 @@ mod ws;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new().ws("/ws", ws::chat).run().await
 }
 ```
 
-`App::ws(path, handler)` registers a WebSocket route on the HTTP listener, and the handler signature is `Fn(Ws) -> Future<Output = Result<(), AppErr>> + Send + 'static`. `Ws` is the read and write handle of this connection. To write to it from another task, clone `sink()` and take it along. The connection stays on the accepting process and is never forwarded between processes.
+`App::ws(path, handler)` registers a WebSocket route on the HTTP listener, and the handler is an `async fn(Ws) -> Result<(), AppErr>`. `Ws` is the read and write handle of this connection; to write to it from another task, clone `sink()` and take it along. The connection stays on the accepting process and is never forwarded between processes.
 
-`ChatPosted` needs no registration on `App`. `#[event]` and `#[on]` are recorded through inventory, and `EventPlugin` validates every declaration in the binary at startup, so codec conflicts, duplicate declarations and version mismatches fail before startup.
+`#[event]` adds the serde derives itself, and `ChatPosted` needs no registration on `App`: declarations are recorded through inventory and validated together at startup, and two Events with the same name make startup fail. `bind` accepts `&str`, `String` or `kxed::net::Uid`.
 
 ## Verification
 
@@ -130,13 +128,14 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `send_text(impl Into<Utf8Bytes>) -> Result<(), Reject>` | Non-blocking attempt; a full queue returns `Reject::Busy`; `String`, `&str` and Axum's `Utf8Bytes` can be passed directly without another UTF-8 check |
 | `send_bytes(Bytes) -> Result<(), Reject>` | Same as above for binary frames |
 | `send_text_wait(..).await -> Result<(), Reject>` | The only waiting send; waits up to 1 second and is cut short when the connection ends |
-| `bind(Uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it |
+| `bind(uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it; `uid` can be `&str`, `String` or `Uid` |
 | `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)` |
 | `close()` | Requests that the connection close |
-| `WsExt::send::<E: Event>(event)` | Sends one typed Event to this connection only |
+| `send(event)` | Sends one typed Event to this connection only |
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
-| `app() -> &AppCtx` | The process `AppCtx` for plugin-provided state; `Ws` also implements `AsRef<AppCtx>` and can call `submit`, `emit`, `resident`, `push` and `broadcast` directly; every entry point is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览) |
 | `identity()` | Identity authenticated on the HTTP upgrade request; `None` without an authentication plugin |
+
+Like every other context, `Ws` calls `state`, `require_state`, `config` and `app()` directly, as well as `submit`, `emit`, `resident`, `push` and `broadcast`; every entry point is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
 
 How `recv` ends and fails:
 
@@ -163,12 +162,12 @@ broadcast is best effort, so a handler usually logs and carries on; do not wrap 
 Notifications that must be confirmed need a client receipt, or a durable Task or `emit_durable` instead. `PushError::Unconfirmed` is a confirmation timeout or disconnect during convergence; the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice. `Rejected` means it was certainly not delivered:
 
 ```rust
-ctx.push(Uid(Bytes::from("alice")), ChatPosted { .. }).await?;
+ctx.push("alice", ChatPosted { .. }).await?;
 ```
 
 ## Business TCP and UDP
 
-Business TCP and business UDP are registered as named listeners: the handler of `App::tcp("game", TcpService::new(handler))` receives the `Tcp` of one connection, and the handler of `App::udp("game", UdpService::new(handler))` receives the `Udp` of one datagram. Both provide `app()` and implement `AsRef<AppCtx>`; business TCP has no authentication layer, and identity is established by the business protocol itself.
+Business TCP and business UDP are registered as named listeners: the handler of `App::tcp("game", TcpService::new(handler))` receives the `Tcp` of one connection, and the handler of `App::udp("game", UdpService::new(handler))` receives the `Udp` of one datagram; these types are in `kxed::net`. Like `Ws`, both read state and config directly; business TCP has no authentication layer, and identity is established by the business protocol itself.
 
 `reply` and `reply_bytes` on `Udp` answer only the source of this datagram, and `bind(uid)` binds only this source. UDP source addresses can be spoofed, so until the source is bound, replies to it are limited to 3 times the inbound datagram bytes in total; beyond that they return `Reject::TooLarge` and count in `kxed_udp_reply_reject_total{reason="amplification"}`.
 
@@ -176,9 +175,11 @@ A business protocol authenticates before calling `bind`, after which this budget
 
 ## Event envelope and names
 
-An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the name written in `#[event(name = "chat.posted")]`, or the type name when none is given, `ChatPosted` here. Two Events with the same `kind` in one binary make startup fail, and the error names both declarations; giving one of them a `name` fixes it.
+An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the Event's `name`: the type name when none is written, `ChatPosted` here, or the value given in `#[event(name = "chat.posted")]`.
 
-`kind` is only the name on the WebSocket. When an Event crosses processes, the envelope is matched by a different name, the declaration identity: renaming the Event type or the crate changes the default identity, and during a rolling upgrade old and new processes drop each other's Events of that kind. When renaming an Event that is already in production, write both `name` and `identity` to pin the old values; the default names of every kind of declaration are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
+The same `name` is also the Event's identity when it is delivered across processes. When renaming the type of an Event that is already in production, write `name` to pin the old value; the rules are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
+
+When adding a field to an Event, write `#[serde(default)]` so old and new processes interoperate during a rolling upgrade; the compatibility rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
 
 This page only broadcasts the Event straight to connections. Publishing an Event with `emit` and subscribing to it with `#[on]` is in [Event subscriptions](07-events.md).
 

@@ -29,9 +29,9 @@ required_paths = ["/me"]
 Create `src/auth.rs`:
 
 ```rust
-use kxed::axum::http::StatusCode;
+use kxed::config::SecretString;
 use kxed::plugins::auth::{
-    AuthFuture, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
+    AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
     PasswordVerifier, StoredAuthSession,
 };
 use kxed::prelude::*;
@@ -54,12 +54,10 @@ const ACCOUNTS: [Account; 1] = [Account {
 pub(crate) struct Accounts;
 
 impl AuthSessionValidator for Accounts {
-    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            Ok(ACCOUNTS
-                .iter()
-                .any(|account| account.id == session.principal.subject))
-        })
+    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(ACCOUNTS
+            .iter()
+            .any(|account| account.id == session.principal.subject))
     }
 }
 
@@ -76,7 +74,7 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let verifier = ctx.require_state::<PasswordVerifier>()?;
     let matched = verifier
         .verify(
-            kxed::SecretString::from(login.password),
+            SecretString::from(login.password),
             account.password_hash.to_owned(),
         )
         .await?;
@@ -119,13 +117,10 @@ use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::prelude::*;
 use std::sync::Arc;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .plugin(AuthPlugin::new().with_store(
-            Arc::new(MemoryAuthStore::new(1024)?),
-            Arc::new(auth::Accounts),
-        ))
+        .plugin(AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(1024)?), auth::Accounts))
         .routes(|router| {
             router
                 .route("/login", post(auth::login))

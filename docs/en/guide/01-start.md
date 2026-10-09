@@ -24,7 +24,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```rust
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -39,9 +39,13 @@ async fn index() -> &'static str {
 }
 ```
 
-Code writes `use kxed::prelude::*;`, and names outside the prelude use the `kxed::` prefix, for example `kxed::serde_json::json!`. The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade.
+There is one way to write the entry point: `#[kxed::main] async fn main() -> kxed::Result<()>`. It builds its own multi-threaded Tokio runtime, and applications that use `spawn_blocking`, `tokio::fs` or TLS write it the same way.
 
-`App::new()` is the composition root. It assembles the built-in capabilities such as Task, Event and Resident together with the HTTP and WebSocket listeners automatically; the application does not register them. `run()` starts the process, waits for SIGINT or SIGTERM and then walks the full reverse shutdown path.
+Code writes `use kxed::prelude::*;`. Names outside the prelude live in topic modules such as `kxed::task`, `kxed::config` and `kxed::http`; the root path holds only `App`, `AppCtx`, `AppErr`, `Result`, `CallFailure` and the attribute macros. The module table is in [SPEC section 2](../../SPEC.md#2-应用依赖和入口).
+
+The application declares only the `kxed` dependency and takes Tokio, axum, serde and metrics from the facade, for example `kxed::serde_json::json!` and `kxed::metrics::counter!`.
+
+`App::new()` is the composition root and assembles the built-in capabilities such as Task, Event and Resident together with the HTTP and WebSocket listeners automatically. `run()` starts the process and, on SIGINT or SIGTERM, shuts down in reverse order.
 
 With zero configuration HTTP listens on `127.0.0.1:8080`; changing ports is covered in [Configuration](08-config.md). `/healthz`, `/readyz` and `/metrics` are reserved by the framework, and registering any of these paths makes startup fail. Process-level defaults such as the logging variables, `kxed::Result`, the listeners and the panic strategy are in the [configuration reference's process defaults](../../CONFIGURATION.md#进程缺省行为); the pages run without reading it.
 
@@ -75,5 +79,6 @@ The guide pages use SQLite only and need no patch table. Switching to a PostgreS
 
 ## Reference
 
+- [SPEC section 2](../../SPEC.md#2-应用依赖和入口): the prelude and the topic module table
 - [Configuration reference: process defaults](../../CONFIGURATION.md#进程缺省行为)
 - [Official plugin index](../../../plugins/README.md)

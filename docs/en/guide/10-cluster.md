@@ -21,6 +21,7 @@ Create `src/rooms.rs`, the same as on the [Resident](06-resident.md) page:
 
 ```rust
 use kxed::prelude::*;
+use kxed::resident::DeactivateReason;
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 
@@ -71,13 +72,7 @@ pub(crate) struct RoomSnapshot {
     unsaved: u64,
 }
 
-#[resident(
-    namespace = "chat.room",
-    max_call = 1024,
-    max_reply = 1024,
-    idle = "10m",
-    tick = "5s",
-)]
+#[resident(name = "chat.room", idle = "10m", tick = "5s")]
 impl Resident for ChatRoom {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
         let room = ctx.id().as_str().to_owned();
@@ -97,7 +92,7 @@ impl Resident for ChatRoom {
         Ok(())
     }
 
-    async fn deactivate(&mut self, _reason: kxed::DeactivateReason) {
+    async fn deactivate(&mut self, _reason: DeactivateReason) {
         save(&self.room, &self.state);
         self.unsaved = 0;
     }
@@ -143,24 +138,15 @@ pub(crate) async fn say(
     Path(room): Path<String>,
     Json(request): Json<SayRequest>,
 ) -> Result<Json<SayResponse>, AppErr> {
-    let posts = append(&ctx, &room, request.text).await?;
+    let posts = ctx.resident::<ChatRoom>(room).call(Say(request.text)).await?;
     Ok(Json(SayResponse { posts }))
-}
-
-/// The write entry shared by HTTP and WebSocket; returns the message count after the write.
-pub(crate) async fn append(ctx: &AppCtx, room: &str, text: String) -> Result<u64, AppErr> {
-    Ok(room_ref(ctx, room)?.call(Say(text)).await?)
 }
 
 pub(crate) async fn snapshot(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<Json<RoomSnapshot>, AppErr> {
-    Ok(Json(room_ref(&ctx, &room)?.call(Snapshot).await?))
-}
-
-fn room_ref(ctx: &AppCtx, room: &str) -> Result<ResidentRef<ChatRoom>, AppErr> {
-    Ok(ctx.resident::<ChatRoom>(ResidentId::new(room)?)?)
+    Ok(Json(ctx.resident::<ChatRoom>(room).call(Snapshot).await?))
 }
 ```
 
@@ -171,7 +157,7 @@ mod rooms;
 
 use kxed::prelude::*;
 
-#[kxed::tokio::main]
+#[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .routes(|router| {
@@ -184,7 +170,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Several processes need only configuration. Running this page on one machine needs only the "four required settings" below; everything else has defaults. Before running several processes, read seeds, expected_nodes, quorum, degraded, readiness, takeover settled and in-process admission in the [glossary's deployment and operations section](../../GLOSSARY.md#部署与运维).
+The code is exactly the same as for one process; several processes need only configuration. Running this page on one machine needs only the "four required settings" below, and everything else has defaults; terms such as seeds, quorum and degraded are in the [glossary's deployment and operations section](../../GLOSSARY.md#部署与运维).
 
 ## Verification
 
@@ -214,7 +200,7 @@ KXED__TASKS__STORAGE__NAMESPACE=chat \
   cargo run
 ```
 
-A process hosting Residents returns 503 from `/readyz` with the reason line `reason: resident takeover pending` until the takeover gate opens for the first time. The gate waits about 7.5 seconds after startup (the takeover wait) before allowing new cold activations, so that an old owner that left before startup cannot still hold a room; once open it stays latched. Once both processes return 200 from `/readyz`, call the room directly:
+After startup a process hosting Residents waits for the takeover gate to open (about 7.5 seconds); until then `/readyz` returns 503 with the reason line `reason: resident takeover pending`. Once both processes return 200 from `/readyz`, call the room directly:
 
 ```bash exec
 curl --fail -H 'content-type: application/json' -d '{"text":"hello"}' http://127.0.0.1:8080/rooms/lobby/say; echo
@@ -250,58 +236,44 @@ Expected output: the live processes drop to 1, below `quorum = 2`, and the room 
 
 | Setting | How this page sets it | When it is missing or wrong |
 |---|---|---|
-| `fabric.seeds` | Each process lists the other's gossip address. The gossip address defaults to the same IP as the cluster bind with the port plus 1, so on one machine only the cluster bind is needed | Without it each process runs as a single process; with a wrong address the process starts as a cluster member but never reaches the other, the placement view stays degraded and room calls return `Unavailable` |
-| `fabric.placement.expected_nodes` | The number of processes in the cluster; the Resident placement quorum is derived from it | Non-empty `seeds` without it fails startup |
+| `fabric.seeds` | Each process lists the other's gossip address. The gossip address defaults to the same IP as the cluster bind with the port plus 1, so on one machine only the cluster bind is needed | Without it each process runs as a single process; with a wrong address the processes never reach each other, the placement view is degraded and room calls return 503 |
+| `fabric.placement.expected_nodes` | The number of processes in the cluster | Non-empty `seeds` without it fails startup |
 | Shared Task storage | Both processes point `tasks.storage.url` at the same data source with the same `tasks.storage.namespace` | A relative path or in-memory SQLite makes `TaskPlugin` refuse to start |
 | Per-process listener addresses | Each process has its own HTTP bind and Fabric cluster bind; an application with business TCP or UDP listeners also gives each process its own `server.tcp.listeners.<name>.bind` and `server.udp.listeners.<name>.bind` | Both processes compete for one port and the one started later fails to bind |
 
-The Resident placement quorum is derived from `expected_nodes` as `expected_nodes / 2 + 1`: 2 for 2 processes, 2 for 3, 3 for 4 and 3 for 5. Non-empty `seeds` without `expected_nodes` fails startup with `fabric.placement.expected_nodes is required when fabric.seeds is configured and fabric.placement.quorum is not`.
-
-A two-process deployment has quorum 2 and no placement fault tolerance: with only one process running, or either process unreachable, the placement view is degraded and room calls return `Unavailable`. Scaling changes only two things, the number of processes and `expected_nodes`. Durable Cron is coordinated through the shared database and does not depend on this quorum.
+Quorum is the majority derived from `expected_nodes`: 2 for 2 processes, 2 for 3 and 3 for 5. A two-process deployment has no placement fault tolerance: when either process is unreachable, room calls return 503. Scaling changes only the number of processes and `expected_nodes`. Durable Cron is coordinated through the shared database and does not depend on quorum. The derivation rules are in [derived defaults and key constraints](../../CONFIGURATION.md#推导默认值与键间约束).
 
 ## Shared Task storage
 
-Both processes must explicitly use the same Task data source and namespace. On one machine both processes open the same SQLite file: the commands above give an absolute path with `KXED__TASKS__STORAGE__URL="sqlite://$PWD/tasks.sqlite?mode=rwc"` and the namespace with `KXED__TASKS__STORAGE__NAMESPACE=chat`.
+On one machine both processes open the same SQLite file: the commands above use the absolute path `sqlite://$PWD/tasks.sqlite?mode=rwc` and the same namespace `chat`.
 
-The framework decides whether storage is shared from configuration alone: in a process configured with `fabric.seeds`, `TaskPlugin` refuses to start during build when `tasks.storage.url` is a relative path or in-memory SQLite. When one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`, written as `KXED__FABRIC__ALLOW_PROCESS_LOCAL=task_storage` in the environment; every name this key accepts is listed in the [scaling guide's process-local data rules](../../SCALING.md#进程内数据的判定).
+A process configured with `fabric.seeds` fails startup with a relative path or in-memory SQLite. When one copy per process is really intended, list `task_storage` in `fabric.allow_process_local`; the rules are in the [scaling guide's process-local data rules](../../SCALING.md#进程内数据的判定).
 
-Across hosts, use a PostgreSQL, MySQL, TiDB, Redis or Valkey data source reachable by both and enable the `task-postgres`, `task-mysql` (also used for TiDB) or `task-redis` feature. Persistence and runtime requirements for Redis/Valkey are in [Task Redis storage](../../../capabilities/task/REDIS.md). The number of processes never chooses a data source for the application, and SQLite WAL files cannot live on a network file system.
+Across hosts, use a PostgreSQL, MySQL, TiDB, Redis or Valkey data source reachable by both and enable the `task-postgres`, `task-mysql` (also used for TiDB) or `task-redis` feature. The requirements for Redis and Valkey are in [Task Redis storage](../../../capabilities/task/REDIS.md). SQLite WAL files cannot live on a network file system.
 
-## Behavior after startup
-
-| Behavior | What happens |
-|---|---|
-| Takeover gate | After startup a process hosting Residents answers `/readyz` with 503 and the reason line `reason: resident takeover pending`; about 7.5 seconds after startup (the takeover wait) the gate opens, `/readyz` turns 200 and stays latched |
-| Quorum and `Unavailable` | Quorum is `expected_nodes / 2 + 1`; when fewer members than quorum agree with the local view, the placement view is degraded and room calls fail closed with 503 `Unavailable` |
-| HRW placement | Each room is active on one owner process only, and room requests sent to another process are forwarded to the owner transparently |
-| Process-local data is not shared | An in-process `HashMap`, and Task storage, Session, Cache, rate limiting, authentication storage, Search and object storage that fall back to in-process implementations, each keep one copy per process; when started with seeds, any of these in-process implementations not acknowledged in `fabric.allow_process_local` fails startup |
+## What changes with several processes
 
 What stays the same:
 
 - Handlers, business types and application structure are identical; the code has no node identity and no leader election.
-- HTTP, WebSocket, business TCP and business UDP still run where they are received and are never forwarded between processes.
+- HTTP, WebSocket, business TCP and business UDP run on the process that received the request and are never forwarded between processes.
 - A WebSocket connection stays on the accepting process, and the framework fans a `broadcast` out to connections on other processes that joined the same topic.
-- `#[on(E)]` runs once on every process, and `#[on(E, once)]` only on the process that emitted, see [Event subscriptions](07-events.md).
 
 What changes:
 
-- Tasks submitted to the shared database are claimed automatically by processes with the execution capability according to available capacity; tasks with an affinity key are routed by the framework to the matching execution surface.
-- Admission of Cron occurrences and the advance of the cursor commit in the same database transaction. Concurrent scheduling never creates duplicate occurrences, and their handlers may run on different processes; failover still requires idempotent business side effects.
-- The owner of each room `(chat.room, id)` is chosen by HRW, and only the owner activates it and fires its ticks. Room requests sent to 8081 are routed transparently to the owner, and the business never sees a `NodeId`.
-- When the placement view is degraded or quorum does not hold, room calls return `Unavailable`. Ordinary durable Tasks and Cron keep working while the shared database is reachable.
-- In-process things are not shared. `STORE` in `src/rooms.rs` is an in-process `HashMap`: after room ownership moves, the new owner's `activate` reads the empty table of its own process. A real business must replace it with a database and write conditionally with `ctx.fence()`; see [`examples/resident-sql`](../../../examples/resident-sql/README.md).
-- `CachePlugin` and `SessionPlugin` fall back to in-process implementations without Redis, keeping one copy per process at N>1: a process configured with `fabric.seeds` fails to start that way. The shared option is in the next section.
-- The in-process implementations of authentication storage, Search and object storage follow the same rule; the shared option for each is in the [scaling guide's process-local data rules](../../SCALING.md#进程内数据的判定).
+- Each room is active on one owner process only, and its ticks fire only on the owner; room requests sent to another process are forwarded to the owner transparently by the framework.
+- When fewer members than quorum agree with the local view, room calls return 503 `resident_unavailable`; ordinary Tasks and Cron keep working while the shared database is reachable.
+- Tasks are claimed by processes with the execution capability according to available capacity; the shared database guarantees each Cron occurrence is created only once, its handler may run on any process, and side effects must be idempotent.
+- `#[on(E)]` runs once, only on the process that emitted, and `#[on(E, every_process)]` once on every process, see [Event subscriptions](07-events.md).
+- Process-local data is not shared. After ownership moves, `STORE` in this example reads the new process's own empty table; a real business replaces it with a database and writes conditionally with `ctx.fence()`, see [`examples/resident-sql`](../../../examples/resident-sql/README.md).
 
-Stateful Livecell pages are the exception, but the exception takes the form of Pinned addressing plus a transparent proxy, not sticky sessions; see [`LIVECELL.md`](../../LIVECELL.md) section 8.
+When Session, Cache, rate limiting, authentication storage, Search or object storage fall back to in-process implementations, a process configured with `fabric.seeds` also fails startup; the shared option for each is in the [scaling guide](../../SCALING.md#进程内数据的判定). Stateful Livecell pages use Pinned addressing plus a transparent proxy, see [`LIVECELL.md`](../../LIVECELL.md) section 8.
 
 ## Redis backends and cross-machine deployment
 
-To share Session, Cache and rate limiting, add `cache-redis` and `session-redis` to the features in `Cargo.toml` (or add `cluster-backends` once: it compiles the Redis backends of the enabled Session, Cache and rate limiting, plus Redis Task storage), register `RedisPlugin` and set `redis.url`; the default `auto` of `cache.backend` and `session.backend` then selects Redis.
+To share Session, Cache and rate limiting, add `cluster-backends` to the kxed features in `Cargo.toml`, register `RedisPlugin` and set `redis.url`; the default `auto` of the three `backend` keys then selects Redis.
 
-When splitting per process is really intended, list `cache` and `session` in `fabric.allow_process_local`. A process that started alone and was joined to a cluster later only writes one warning and sets `kxed_cache_degraded` and `kxed_session_store_degraded` to 1.
-
-On one machine every Fabric endpoint is on loopback, so no PSK is needed and the framework encrypts with the loopback default key. Across machines, give every process the same `KXED__FABRIC__PSK` of at least 32 bytes, since a missing PSK fails startup as soon as any bind or advertise address leaves loopback; set `KXED__FABRIC__CLUSTER__ADVERTISE` and `KXED__FABRIC__GOSSIP__ADVERTISE` only when the bind is `0.0.0.0` or behind NAT. Cluster ports should be restricted to a private network; the boundaries are in [`SECURITY.md`](../../../SECURITY.md).
+Across machines, give every process the same `KXED__FABRIC__PSK` of at least 32 bytes; a Fabric endpoint that leaves loopback without a PSK fails startup. When the bind is `0.0.0.0` or behind NAT, also set the cluster and gossip advertise addresses. Restrict cluster ports to a private network; the boundaries are in [`SECURITY.md`](../../../SECURITY.md).
 
 Concepts needed only for production, cross-machine deployment or troubleshooting:
 
@@ -311,7 +283,7 @@ Concepts needed only for production, cross-machine deployment or troubleshooting
 | `fabric.psk` and advertise | Fabric endpoints leave loopback, bind to `0.0.0.0` or sit behind NAT | [Configuration reference](../../CONFIGURATION.md#最少配置), [Fabric key rotation](../../FABRIC-TRANSPORT.md#密钥轮换) |
 | `ctx.fence()` | Resident state lives in external storage and late writes from the previous owner must be rejected | [`examples/resident-sql`](../../../examples/resident-sql/README.md) |
 | `fabric.detector.*` | Tuning the window from a lost process to a converged placement view | [Configuration keys](../../CONFIGURATION.md#配置键) |
-| degraded reasons and the live process limit | Troubleshooting `Unavailable`, or a cluster beyond 32 live processes | [RESIDENT section 5.3](../../RESIDENT.md#53-租约与-degraded), [scaling guide](../../SCALING.md#扩容步骤) |
+| degraded reasons and the live process limit | Troubleshooting 503 `resident_unavailable`, or a cluster beyond 32 live processes | [RESIDENT section 5.3](../../RESIDENT.md#53-租约与-degraded), [scaling guide](../../SCALING.md#扩容步骤) |
 | HRW, takeover span, view fingerprint | Troubleshooting placement | [Framework internals](../../GLOSSARY.md#框架内部机制) |
 
 ## Reference
