@@ -1,5 +1,5 @@
 use super::http;
-use kxed::access::{AccessError, AccessFuture, Grants, GuardAccess};
+use kxed::access::{AccessFuture, Grants, GuardAccess};
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::{ConfigLoader, ConfigRepository, ExposeSecret};
 use kxed::http::{RequestContext, Router};
@@ -41,7 +41,7 @@ impl GuardAccess for SubjectAccess {
     fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
         Box::pin(async move {
             let permission = (identity.subject() == PERMITTED_SUBJECT).then_some(self.0);
-            Grants::new([] as [&str; 0], permission).map_err(|_| AccessError::Unavailable)
+            Ok(Grants::new([] as [&str; 0], permission)?)
         })
     }
 }
