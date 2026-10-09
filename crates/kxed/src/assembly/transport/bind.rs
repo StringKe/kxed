@@ -1,3 +1,4 @@
+use super::conflicts::ListenerPlan;
 use super::spawn::{BoundSockets, BoundTcp, BoundUdp};
 use super::{TransportPlugin, TransportState};
 use crate::plugin::{PluginError, PluginResult};
@@ -32,11 +33,13 @@ impl TransportPlugin {
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?;
         // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
         router.inner = static_files::mount(router.inner, &self.serve.static_mounts)?;
+        let ws_addr = self.ws_addr.filter(|_| self.public_enabled);
+        let separate_ws = ws_addr.is_some() && !router.ws.is_empty();
+        self.listener_plan(http_addr, ws_addr.filter(|_| separate_ws))
+            .check_distinct()?;
         let (http_listener, actual_http) = http_bind(http_addr)
             .await
             .map_err(bind_failed("server.http.bind".into(), http_addr))?;
-        let ws_addr = self.ws_addr.filter(|_| self.public_enabled);
-        let separate_ws = ws_addr.is_some() && !router.ws.is_empty();
         let ws_listener = if separate_ws {
             let target = ws_addr.expect("separate WebSocket address was checked");
             let failed = bind_failed("server.websocket.bind".into(), target);
@@ -84,6 +87,25 @@ impl TransportPlugin {
                 tls,
             },
         ))
+    }
+
+    fn listener_plan(&self, http: SocketAddr, websocket: Option<SocketAddr>) -> ListenerPlan<'_> {
+        let public = self.public_enabled;
+        ListenerPlan {
+            http,
+            websocket,
+            management: self.management_addr,
+            tcp: self
+                .tcp_binds
+                .as_ref()
+                .filter(|_| public)
+                .map(|binds| (&self.tcp, binds)),
+            udp: self
+                .udp_binds
+                .as_ref()
+                .filter(|_| public)
+                .map(|binds| (&self.udp, binds)),
+        }
     }
 
     /// 公开连接关闭的进程不绑定任何业务 TCP/UDP 端口。
@@ -166,7 +188,12 @@ pub(super) fn check_serve_files(
 }
 
 /// 绑定失败时指出地址来自哪一处：服务上的显式地址、具名配置或协议默认地址。
-fn listener_setting(protocol: &str, name: &str, explicit: bool, binds: &ListenerBinds) -> String {
+pub(super) fn listener_setting(
+    protocol: &str,
+    name: &str,
+    explicit: bool,
+    binds: &ListenerBinds,
+) -> String {
     if explicit {
         format!("App::{protocol}(\"{name}\") explicit bind")
     } else if binds.named.contains_key(name) {

@@ -94,14 +94,8 @@ pub(super) async fn deliver(
 
 /// handler 可能已经运行过的失败也重试，所以每条记录都带幂等键；退避从 500ms 起指数增长。
 pub(super) fn delivery_options(idempotency_key: String) -> Result<TaskOptions, TaskOptionsError> {
-    let retry =
-        RetryPolicy::exponential(10, Duration::from_millis(500)).with_retryable_failures(&[
-            RetryableFailure::Business,
-            RetryableFailure::AttemptTimeout,
-            RetryableFailure::Panic,
-            RetryableFailure::NotExecuted,
-            RetryableFailure::Indeterminate,
-        ]);
+    let retry = RetryPolicy::exponential(10, Duration::from_millis(500))
+        .with_retryable_failures(RetryableFailure::AT_LEAST_ONCE);
     Ok(TaskOptions::default()
         .with_retry(retry)
         .with_idempotency_key(kxed_task::IdempotencyKey::new(idempotency_key)?))

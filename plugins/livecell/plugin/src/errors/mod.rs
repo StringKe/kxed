@@ -220,6 +220,7 @@ pub(super) fn mount_status(error: &MountError) -> StatusCode {
         | MountError::SessionUnavailable => StatusCode::INTERNAL_SERVER_ERROR,
         // 归址不可用时宁可不创建 page：给可重试的 503 而不是 500。
         MountError::Addressing => StatusCode::SERVICE_UNAVAILABLE,
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }
 

@@ -41,8 +41,8 @@ pub trait CallFailure: std::error::Error {
         self.class() == FailureClass::NotExecuted
     }
 
-    /// 无法证明没有执行，副作用可能已提交。与 [`Self::is_retryable`] 不会同时为 true；
-    /// 已执行的业务错误是 `Settled` 且这里为 true，实现方覆盖默认值。
+    /// 无法证明没有执行，副作用可能已提交。与 [`Self::is_retryable`] 不会同时为 true；已执行的业务错误是 `Settled`
+    /// 且这里为 true，实现方覆盖默认值。没有记录分类的 `AppErr` 5xx 与 [`Self::retry_class`] 一致，这里为 true。
     fn may_have_executed(&self) -> bool {
         self.class() == FailureClass::Indeterminate
     }
@@ -154,7 +154,7 @@ mod tests {
         let converted = app_err_of(&internal, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(converted.recorded_class(), None);
         assert_eq!(converted.retry_class(), FailureClass::Indeterminate);
-        assert!(!converted.may_have_executed());
+        assert!(converted.may_have_executed() && !converted.is_retryable());
         let rejected = app_err_of(&internal, StatusCode::UNPROCESSABLE_ENTITY);
         assert_eq!(rejected.retry_class(), FailureClass::Settled);
         let settled = Business(FailureClass::Settled, false);

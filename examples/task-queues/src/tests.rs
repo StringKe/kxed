@@ -103,6 +103,17 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
     assert_eq!(other["letters"], json!([]));
     let (status, _) = call(app.get("/admin/tasks/dead?limit=0").bearer_auth(TOKEN)).await;
     assert_eq!(status, 400);
+    let (status, _) = call(app.get("/admin/tasks/backlog")).await;
+    assert_eq!(status, 401);
+    let (status, backlog) = call(app.get("/admin/tasks/backlog").bearer_auth(TOKEN)).await;
+    assert_eq!(status, 200, "{backlog}");
+    let charges = backlog["backlog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|entry| entry["identity"] == ChargeCard::IDENTITY)
+        .count();
+    assert_eq!(charges, 0, "a dead letter is not backlog: {backlog}");
 
     gateway(&app, "up").await;
     let requeue = format!("/admin/tasks/dead/{dead}/requeue");
@@ -185,9 +196,7 @@ async fn the_replay_command_requeues_dead_charges_for_the_service() {
     assert_eq!(settle::<ChargeCard>(&app, dead).await, TaskStatus::Dead);
     app.shutdown().await.unwrap();
 
-    let replayed = super::command::replay_dead_letters(loader(&url))
-        .await
-        .unwrap();
+    let replayed = super::command::run(loader(&url)).await.unwrap();
     assert_eq!(replayed.len(), 1);
     assert_ne!(replayed[0], dead);
 

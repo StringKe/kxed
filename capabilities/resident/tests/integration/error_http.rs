@@ -129,7 +129,7 @@ fn business_and_activation_errors_pass_through_the_business_mapping() {
     assert_eq!(business.code(), None);
     assert_eq!(business.to_string(), "internal error");
     assert!(CallError::Business(AppErr::internal("")).may_have_executed());
-    assert!(!CallError::Activate(AppErr::internal("")).may_have_executed());
+    assert!(CallError::Activate(AppErr::internal("")).may_have_executed());
     assert!(!CallError::Activate(AppErr::internal("")).is_retryable());
 
     let conflict = AppErr::new(StatusCode::CONFLICT, "seat taken").with_code("seat_taken");

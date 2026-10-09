@@ -1,4 +1,5 @@
 mod bind;
+mod conflicts;
 mod exposure;
 mod spawn;
 mod startup_log;

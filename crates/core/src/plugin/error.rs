@@ -127,6 +127,11 @@ impl PluginError {
         Self::Message(message.into())
     }
 
+    /// 依赖返回的错误加上 plugin 自己的上下文，写作 `.map_err(|error| PluginError::context("articles migration", error))?`。
+    pub fn context(context: impl Display, error: impl Display) -> Self {
+        Self::Message(format!("{context}: {error}"))
+    }
+
     pub(crate) fn lifecycle(plugin: &'static str, phase: PluginPhase, source: PluginError) -> Self {
         Self::Lifecycle {
             plugin,
@@ -290,4 +295,19 @@ fn join_errors(errors: &[PluginError]) -> String {
         .map(ToString::to_string)
         .collect::<Vec<_>>()
         .join("; ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PluginError;
+
+    #[test]
+    fn context_prefixes_the_dependency_error() {
+        let io = std::io::Error::other("disk full");
+        let error = PluginError::context("articles migration", io);
+        assert!(
+            matches!(&error, PluginError::Message(text) if text == "articles migration: disk full")
+        );
+        assert!(error.to_string().contains("articles migration: disk full"));
+    }
 }

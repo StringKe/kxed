@@ -18,9 +18,9 @@ impl Plugin for SchemaPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db).await.map_err(|error| {
-            PluginError::message(format!("resident_counters migration failed: {error}"))
-        })
+        migrate(&db)
+            .await
+            .map_err(|error| PluginError::context("resident_counters migration failed", error))
     }
 }
 

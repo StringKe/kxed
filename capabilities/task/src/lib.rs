@@ -78,7 +78,9 @@ pub use options::{
 };
 pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOutcome};
 pub use registry::TaskRegistrationError;
-pub use service::{DeadLetter, DeadLetterPage, DeadLetterQuery, TaskService, TaskServiceError};
+pub use service::{
+    DeadLetter, DeadLetterPage, DeadLetterQuery, TaskBacklog, TaskService, TaskServiceError,
+};
 pub use settings::{
     QueueSettings, TaskSettingRule, TaskSettings, TaskSettingsError, DEFAULT_TASK_QUEUE,
     MAX_TASK_QUEUES, MAX_TASK_QUEUE_NAME_BYTES,

@@ -18,6 +18,8 @@ pub struct MountedPage {
     pub locale: crate::Locale,
 }
 
+/// 应用的 `register`、Fly 的路由表与页面导航都会返回它，属于公开错误。
+#[non_exhaustive]
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum MountError {
     #[error("livecell page path is not a valid mount path")]

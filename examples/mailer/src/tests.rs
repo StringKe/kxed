@@ -10,11 +10,12 @@ use kxed::tokio::net::{TcpListener, TcpStream};
 use kxed::{TaskId, TaskOutcome, TaskService};
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 type Inbox = Arc<Mutex<Vec<String>>>;
 
 const JWT_KEY: &str = "bWFpbGVyLXRlc3Qta2V5LW1haWxlci10ZXN0LWtleS0zMg==";
+const MESSAGE_ID: &str = "<receipt-3-7@example.com>";
 
 #[derive(Clone, Copy)]
 struct Replies {
@@ -85,7 +86,7 @@ fn mailer(address: SocketAddr) -> Mailer {
 #[kxed::tokio::test]
 async fn an_accepted_receipt_carries_a_stable_message_id() {
     let (address, inbox) = smtp_server(ACCEPT).await;
-    mail::send_receipt(&mailer(address), "3", 7, "ada@example.com")
+    mail::send_receipt(&mailer(address), MESSAGE_ID, 7, "ada@example.com")
         .await
         .unwrap();
     let delivered = inbox.lock().unwrap().join("");
@@ -106,7 +107,7 @@ async fn smtp_failures_map_to_their_retry_class() {
         ..ACCEPT
     };
     let (address, _) = smtp_server(rejecting).await;
-    let error = mail::send_receipt(&mailer(address), "1", 1, "nobody@example.com")
+    let error = mail::send_receipt(&mailer(address), MESSAGE_ID, 1, "nobody@example.com")
         .await
         .unwrap_err();
     assert_eq!(error.status().as_u16(), 422);
@@ -117,13 +118,13 @@ async fn smtp_failures_map_to_their_retry_class() {
         ..ACCEPT
     };
     let (address, _) = smtp_server(busy).await;
-    let error = mail::send_receipt(&mailer(address), "1", 1, "ada@example.com")
+    let error = mail::send_receipt(&mailer(address), MESSAGE_ID, 1, "ada@example.com")
         .await
         .unwrap_err();
     assert_eq!(error.status().as_u16(), 503);
     assert_eq!(error.code(), Some("mail_unavailable"));
 
-    let error = mail::send_receipt(&mailer(address), "1", 1, "not an address")
+    let error = mail::send_receipt(&mailer(address), MESSAGE_ID, 1, "not an address")
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some("invalid_recipient"));
@@ -133,7 +134,7 @@ async fn smtp_failures_map_to_their_retry_class() {
         ..ACCEPT
     };
     let (address, inbox) = smtp_server(dropping).await;
-    let error = mail::send_receipt(&mailer(address), "1", 1, "ada@example.com")
+    let error = mail::send_receipt(&mailer(address), MESSAGE_ID, 1, "ada@example.com")
         .await
         .unwrap_err();
     assert_eq!(error.status().as_u16(), 502);
@@ -145,21 +146,79 @@ async fn smtp_failures_map_to_their_retry_class() {
     );
 }
 
-async fn start(address: SocketAddr) -> TestApp {
+fn loader(address: SocketAddr) -> kxed::Result<ConfigLoader> {
     let mut loader = ConfigLoader::testing();
     for path in [
         "server.http.bind",
         "fabric.cluster.bind",
         "fabric.gossip.bind",
     ] {
-        loader = loader.with_override(path, "127.0.0.1:0").unwrap();
+        loader = loader.with_override(path, "127.0.0.1:0")?;
     }
-    let loader = loader
-        .with_override("tasks.storage.url", "sqlite::memory:")
-        .unwrap();
-    TestApp::start(super::app(loader, mailer(address), JWT_KEY).unwrap())
+    Ok(loader
+        .with_override("tasks.storage.url", "sqlite::memory:")?
+        .with_override("access.jwt_key_base64", JWT_KEY)?
+        .with_override("mail.smtp_host", address.ip().to_string())?
+        .with_override("mail.smtp_port", address.port())?)
+}
+
+async fn start(address: SocketAddr) -> TestApp {
+    TestApp::start(super::app(|| loader(address)).unwrap())
         .await
         .unwrap()
+}
+
+/// 读到第一封信为止；durable 订阅在后台执行，提交返回时信还没发。
+async fn first_mail(inbox: &Inbox) -> String {
+    kxed::tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            if let Some(mail) = inbox.lock().unwrap().first().cloned() {
+                return mail;
+            }
+            kxed::tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the durable subscriber sends the receipt")
+}
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn a_paid_order_mails_the_receipt_through_the_durable_subscriber() {
+    let (address, inbox) = smtp_server(ACCEPT).await;
+    let app = start(address).await;
+    let token = access::sign(JWT_KEY, "5", "ada@example.com").unwrap();
+    let response = app
+        .post("/orders/42/paid")
+        .header("authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 202);
+    let delivered = first_mail(&inbox).await;
+    assert!(delivered.contains("Receipt for order 42"), "{delivered}");
+    assert!(delivered.contains("ada@example.com"), "{delivered}");
+    let (_, key) = delivered
+        .split_once("<receipt-")
+        .expect("a Message-ID derived from the delivery key");
+    let (key, _) = key
+        .split_once("@example.com>")
+        .unwrap_or_else(|| panic!("{delivered}"));
+    assert!(
+        key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{delivered}"
+    );
+    let resent = app
+        .post("/orders/42/paid")
+        .header("authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        resent.status().as_u16(),
+        202,
+        "the same key and content is accepted again"
+    );
+    app.shutdown().await.unwrap();
 }
 
 #[kxed::tokio::test(flavor = "multi_thread")]

@@ -1,57 +1,48 @@
-//! 事务邮件：已登录用户请求订单回执，回执交给带死信的持久 Task，Task 经 SMTP 发到该用户自己的邮箱，临时故障按退避重试，永久拒收进死信。
+//! 事务邮件：已登录用户付款后，durable Event 订阅经 SMTP 把回执发到该用户自己的邮箱（首选写法）；
+//! 对照写法是 handler 直接提交带死信的 Normal Task。临时故障按退避重试，永久拒收进死信。
 
 mod access;
 mod mail;
+mod paid;
 #[cfg(test)]
 mod tests;
 
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
-use mail::Mailer;
-
-const SMTP_HOST_ENV: &str = "MAILER_SMTP_HOST";
-const SMTP_PORT_ENV: &str = "MAILER_SMTP_PORT";
-const JWT_KEY_ENV: &str = "MAILER_JWT_KEY_BASE64";
+use mail::MailConfig;
 
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
-    let key = App::exit_on_config_error(
-        std::env::var(JWT_KEY_ENV)
-            .map_err(|_| format!("{JWT_KEY_ENV} must hold the base64 HS256 key")),
-    )?;
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("token") {
         let (Some(subject), Some(email)) = (args.next(), args.next()) else {
             return Err("usage: kxed-mailer token <uid> <email>".into());
         };
+        let key = access::jwt_key(ConfigLoader::new())?;
         println!("{}", access::sign(&key, &subject, &email)?);
         return Ok(());
     }
-    let host = std::env::var(SMTP_HOST_ENV).unwrap_or_else(|_| "127.0.0.1".to_owned());
-    let port = match std::env::var(SMTP_PORT_ENV) {
-        Ok(port) => App::exit_on_config_error(
-            port.parse::<u16>()
-                .map_err(|_| format!("{SMTP_PORT_ENV} must be a TCP port")),
-        )?,
-        Err(_) => 2525,
-    };
-    let mailer = Mailer::builder_dangerous(host).port(port).build();
-    App::exit_on_config_error(app(ConfigLoader::new(), mailer, &key))?
+    App::exit_on_config_error(app(|| Ok(ConfigLoader::new())))?
         .run()
         .await
 }
 
-pub(crate) fn app(loader: ConfigLoader, mailer: Mailer, jwt_key: &str) -> kxed::Result<App> {
-    let mut loader = loader;
-    for (path, value) in access::overrides(jwt_key) {
-        loader = loader.with_override(path, value)?;
+/// 加载两次同一组来源：第一次只取签名密钥，第二次把 JWT 校验作为 override 写入。
+pub(crate) fn app(loader: impl Fn() -> kxed::Result<ConfigLoader>) -> kxed::Result<App> {
+    let key = access::jwt_key(loader()?)?;
+    let mut overridden = loader()?;
+    for (path, value) in access::overrides(&key) {
+        overridden = overridden.with_override(path, value)?;
     }
-    let runtime = RuntimeConfig::from_repository(loader.load()?)?;
+    let runtime = RuntimeConfig::from_repository(overridden.load()?)?;
+    let mailer = runtime.repository().section::<MailConfig>()?.mailer();
     Ok(App::new()
         .runtime_config(runtime)
         .provide(mailer)
         .plugin(AuthPlugin::new())
         .routes(|router| {
-            router.route("/orders/{order}/receipt", post(mail::order_receipt));
+            router
+                .route("/orders/{order}/paid", post(paid::order_paid))
+                .route("/orders/{order}/receipt", post(mail::order_receipt));
         }))
 }

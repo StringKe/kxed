@@ -142,6 +142,16 @@ pub enum RetryableFailure {
 }
 
 impl RetryableFailure {
+    /// `#[on(E, durable)]` 投递选入的集合：除 `Codec` 外全部，同一份输入重解码仍会失败。
+    /// Normal Task 要与 durable 订阅同一结局时传它，新增类别时两边一起更新；选入后提交必须带幂等键。
+    pub const AT_LEAST_ONCE: &'static [Self] = &[
+        Self::NotExecuted,
+        Self::Indeterminate,
+        Self::AttemptTimeout,
+        Self::Business,
+        Self::Panic,
+    ];
+
     pub(super) const fn bit(self) -> u8 {
         match self {
             Self::Business => 1,

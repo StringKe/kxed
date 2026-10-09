@@ -1,4 +1,4 @@
-//! 死信运维路由。重放与清理会改写 Task 记录，三条路由都要求 `Authorization: Bearer <token>`。
+//! 积压与死信运维路由。重放与清理会改写 Task 记录，全部路由都要求 `Authorization: Bearer <token>`。
 
 use kxed::axum::http::{header::AUTHORIZATION, HeaderMap, StatusCode};
 use kxed::prelude::*;
@@ -27,6 +27,7 @@ impl AdminToken {
 
 pub(crate) fn routes(router: &mut Router) {
     router
+        .route("/admin/tasks/backlog", get(backlog))
         .route("/admin/tasks/dead", get(list_dead))
         .route("/admin/tasks/dead/{id}/requeue", post(requeue_dead))
         .route("/admin/tasks/dead/purge", post(purge_dead));
@@ -87,6 +88,23 @@ async fn list_dead(
         |cursor| json!({ "after_ms": cursor.dead_unix_millis, "after_id": cursor.id.to_string() }),
     );
     Ok(Json(json!({ "letters": letters, "next": next })))
+}
+
+/// 每个声明在共享存储里未结束的条数，全部进程读到同一结果；死信是终态，不计入。
+async fn backlog(ctx: AppCtx, headers: HeaderMap) -> Result<Json<Value>, AppErr> {
+    authorize(&ctx, &headers)?;
+    let backlog = ctx.require_state::<TaskService>()?.backlog().await?;
+    let entries: Vec<Value> = backlog
+        .iter()
+        .map(|entry| {
+            json!({
+                "identity": entry.identity,
+                "version": entry.version,
+                "unfinished": entry.unfinished,
+            })
+        })
+        .collect();
+    Ok(Json(json!({ "backlog": entries })))
 }
 
 /// 用同一声明与输入接纳新 Task，旧 id 此后查不到；返回新 id。

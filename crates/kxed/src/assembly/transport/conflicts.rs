@@ -1,0 +1,200 @@
+//! 同一进程的两个监听落在同一协议、IP 与端口上时，start 要到第二次 bind 才失败；
+//! 预检与 start 绑定之前用同一判定提前报出是哪两处配置相撞。
+
+use super::bind::listener_setting;
+use super::{public_enabled, TransportPlugin};
+use crate::app::Listeners;
+use crate::plugin::PluginResult;
+use crate::runtime::{ListenerBinds, RuntimeConfigParts};
+use crate::{App, TcpService, UdpService};
+use std::net::SocketAddr;
+
+impl TransportPlugin {
+    /// `App::check_config` 的监听地址去重，与 `start` 绑定前是同一判定；plugin 在 `start` 里才登记的 WebSocket 路由看不到。
+    pub(crate) fn check_configured_listeners(
+        app: &App,
+        config: &RuntimeConfigParts,
+    ) -> PluginResult {
+        let server = &config.server;
+        let public = public_enabled(config);
+        let separate_ws = public && !app.router.ws.is_empty();
+        ListenerPlan {
+            http: app.http_addr.unwrap_or(server.http),
+            websocket: app.ws_addr.or(server.websocket).filter(|_| separate_ws),
+            management: app.management_addr.or(server.management),
+            tcp: public.then_some((&app.tcp, &server.tcp)),
+            udp: public.then_some((&app.udp, &server.udp)),
+        }
+        .check_distinct()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Protocol {
+    Tcp,
+    Udp,
+}
+
+#[derive(Debug)]
+struct Planned {
+    setting: String,
+    protocol: Protocol,
+    addr: SocketAddr,
+}
+
+/// 本进程会绑定的全部监听；`websocket` 只在单独绑定时传入，`named` 为 `None` 表示不绑定业务 TCP、UDP。
+pub(super) struct ListenerPlan<'a> {
+    pub(super) http: SocketAddr,
+    pub(super) websocket: Option<SocketAddr>,
+    pub(super) management: Option<SocketAddr>,
+    pub(super) tcp: Option<(&'a Listeners<TcpService>, &'a ListenerBinds)>,
+    pub(super) udp: Option<(&'a Listeners<UdpService>, &'a ListenerBinds)>,
+}
+
+impl ListenerPlan<'_> {
+    /// 端口 0 由系统分配，不会相撞；地址按字面比较，`0.0.0.0` 与具体 IP 能否共存随平台而定，不在这里判定。
+    pub(super) fn check_distinct(&self) -> PluginResult {
+        let planned = self.planned();
+        for (index, later) in planned.iter().enumerate() {
+            if later.addr.port() == 0 {
+                continue;
+            }
+            let clash = planned[..index]
+                .iter()
+                .find(|earlier| earlier.protocol == later.protocol && earlier.addr == later.addr);
+            if let Some(earlier) = clash {
+                let protocol = match later.protocol {
+                    Protocol::Tcp => "TCP",
+                    Protocol::Udp => "UDP",
+                };
+                return Err(format!(
+                    "{} and {} both bind {protocol} {}; give one of them another address or port",
+                    earlier.setting, later.setting, later.addr
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+
+    fn planned(&self) -> Vec<Planned> {
+        let tcp = |setting: &str, addr| Planned {
+            setting: setting.to_owned(),
+            protocol: Protocol::Tcp,
+            addr,
+        };
+        let mut planned = vec![tcp("server.http.bind", self.http)];
+        planned.extend(
+            self.websocket
+                .map(|addr| tcp("server.websocket.bind", addr)),
+        );
+        if let Some((listeners, binds)) = self.tcp {
+            planned.extend(listeners.entries.iter().map(|entry| Planned {
+                setting: listener_setting("tcp", &entry.name, entry.service.bind.is_some(), binds),
+                protocol: Protocol::Tcp,
+                addr: binds.resolve(&entry.name, entry.service.bind),
+            }));
+        }
+        if let Some((listeners, binds)) = self.udp {
+            planned.extend(listeners.entries.iter().map(|entry| Planned {
+                setting: listener_setting("udp", &entry.name, entry.service.bind.is_some(), binds),
+                protocol: Protocol::Udp,
+                addr: binds.resolve(&entry.name, entry.service.bind),
+            }));
+        }
+        planned.extend(
+            self.management
+                .map(|addr| tcp("server.management.bind", addr)),
+        );
+        planned
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ListenerPlan;
+    use crate::app::Listeners;
+    use crate::runtime::ListenerBinds;
+    use crate::{AppErr, Tcp, TcpService, Udp, UdpService};
+    use std::collections::BTreeMap;
+    use std::net::SocketAddr;
+    use std::panic::Location;
+
+    async fn noop_tcp(_: Tcp) -> Result<(), AppErr> {
+        Ok(())
+    }
+
+    async fn noop_udp(_: Udp) -> Result<(), AppErr> {
+        Ok(())
+    }
+
+    fn addr(text: &str) -> SocketAddr {
+        text.parse().unwrap()
+    }
+
+    fn binds(default: &str) -> ListenerBinds {
+        ListenerBinds {
+            default: addr(default),
+            named: BTreeMap::new(),
+        }
+    }
+
+    fn plan<'a>(http: &str, management: Option<&str>) -> ListenerPlan<'a> {
+        ListenerPlan {
+            http: addr(http),
+            websocket: None,
+            management: management.map(addr),
+            tcp: None,
+            udp: None,
+        }
+    }
+
+    #[test]
+    fn http_and_management_on_one_port_are_rejected() {
+        let error = plan("0.0.0.0:8080", Some("0.0.0.0:8080"))
+            .check_distinct()
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error
+                .contains("server.http.bind and server.management.bind both bind TCP 0.0.0.0:8080"),
+            "{error}"
+        );
+        assert!(plan("0.0.0.0:8080", Some("0.0.0.0:9090"))
+            .check_distinct()
+            .is_ok());
+        assert!(plan("127.0.0.1:0", Some("127.0.0.1:0"))
+            .check_distinct()
+            .is_ok());
+    }
+
+    #[test]
+    fn named_listeners_sharing_the_default_address_are_rejected() {
+        let tcp_binds = binds("127.0.0.1:9443");
+        let udp_binds = binds("127.0.0.1:9443");
+        let mut tcp = Listeners::<TcpService>::default();
+        for name in ["game", "chat"] {
+            tcp.push(
+                name.to_owned(),
+                TcpService::new(noop_tcp),
+                Location::caller(),
+            );
+        }
+        let mut udp = Listeners::<UdpService>::default();
+        udp.push(
+            "probe".to_owned(),
+            UdpService::new(noop_udp),
+            Location::caller(),
+        );
+        let mut listeners = plan("127.0.0.1:8080", None);
+        listeners.udp = Some((&udp, &udp_binds));
+        assert!(
+            listeners.check_distinct().is_ok(),
+            "TCP and UDP may share a port"
+        );
+        listeners.tcp = Some((&tcp, &tcp_binds));
+        let error = listeners.check_distinct().unwrap_err().to_string();
+        assert!(error.contains("App::tcp(\"chat\")"), "{error}");
+        assert!(error.contains("both bind TCP 127.0.0.1:9443"), "{error}");
+    }
+}

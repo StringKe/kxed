@@ -126,6 +126,13 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
             && line.contains("add #[task(aliases = [..])] or redeploy the old declaration")),
         "{warned:?}"
     );
+    let backlog = service.backlog().await.unwrap();
+    assert!(
+        backlog.iter().any(|entry| entry.identity == OLD_IDENTITY
+            && entry.version == 1
+            && entry.unfinished == 3),
+        "{backlog:?}"
+    );
     harness.shutdown().await.unwrap();
 }
 

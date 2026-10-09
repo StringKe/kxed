@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tokio::task::JoinHandle;
 
 mod admission;
+mod backlog;
 mod census;
 mod control;
 mod cron;
@@ -25,6 +26,7 @@ mod persistence;
 mod remote;
 #[cfg(test)]
 mod supervise_tests;
+pub use backlog::TaskBacklog;
 use control::LocalControl;
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};

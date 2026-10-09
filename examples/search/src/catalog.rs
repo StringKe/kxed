@@ -17,7 +17,7 @@ impl Plugin for CatalogPlugin {
         let db = ctx.require_state::<DatabaseConnection>()?;
         migrate(&db)
             .await
-            .map_err(|error| PluginError::message(format!("articles migration failed: {error}")))?;
+            .map_err(|error| PluginError::context("articles migration failed", error))?;
         let search = ctx.require_state::<Search>()?;
         search.prepare::<Article>().await.map_err(search_error)?;
         if matches!(search.engine(), SearchBackend::Memory(_)) {
@@ -31,5 +31,5 @@ impl Plugin for CatalogPlugin {
 }
 
 fn search_error(error: kxed::plugins::search::SearchError) -> PluginError {
-    PluginError::message(format!("articles index setup failed: {error}"))
+    PluginError::context("articles index setup failed", error)
 }

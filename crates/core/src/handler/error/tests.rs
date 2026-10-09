@@ -168,7 +168,9 @@ fn converted_failures_keep_their_class_and_execution_on_a_500() {
     }
     let plain = AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "x");
     assert_eq!(plain.class(), FailureClass::Settled);
-    assert!(!plain.may_have_executed());
+    assert!(plain.may_have_executed());
+    let rejected = AppErr::new(StatusCode::CONFLICT, "x");
+    assert!(!rejected.may_have_executed());
 }
 
 #[test]

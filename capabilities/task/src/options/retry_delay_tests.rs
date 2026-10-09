@@ -81,6 +81,28 @@ fn fixed_retries_only_attempts_that_did_not_run() {
 }
 
 #[test]
+fn the_at_least_once_set_retries_everything_but_codec() {
+    let retry = RetryPolicy::exponential(10, Duration::from_millis(500))
+        .with_retryable_failures(RetryableFailure::AT_LEAST_ONCE);
+    assert!(retry.is_exponential());
+    for failure in [
+        RetryableFailure::NotExecuted,
+        RetryableFailure::Indeterminate,
+        RetryableFailure::AttemptTimeout,
+        RetryableFailure::Business,
+        RetryableFailure::Panic,
+    ] {
+        assert!(retry.retries(failure), "{failure:?}");
+    }
+    assert!(!retry.retries(RetryableFailure::Codec));
+    let unkeyed = TaskOptions::default().with_retry(retry);
+    assert_eq!(
+        unkeyed.validate(),
+        Err(TaskOptionsError::RetryRequiresIdempotency)
+    );
+}
+
+#[test]
 fn only_failures_that_may_have_run_require_an_idempotency_key() {
     let not_executed = TaskOptions::default().with_retry(RetryPolicy::fixed(3, Duration::ZERO));
     assert_eq!(not_executed.validate(), Ok(()));

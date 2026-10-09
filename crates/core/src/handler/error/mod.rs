@@ -243,7 +243,8 @@ impl std::error::Error for AppErr {}
 const UNCODED: &str = "app_error";
 
 /// 经 [`AppErr::with_failure`]（`app_err_of` 等框架转换都经过它）记下的分类优先；没有时按状态码断言：
-/// 503 未执行，502/504 结果未知，其余按不重发的 `Settled` 处理。
+/// 503 未执行，502/504 结果未知，其余按 `CallRetry` 不重发的 `Settled` 处理；其中的 5xx 在持久重试与
+/// `may_have_executed` 上按结果未知处理，因为 500 分不出确定性错误与已提交副作用后的瞬时故障。
 impl CallFailure for AppErr {
     fn code(&self) -> &'static str {
         match self.code {
@@ -273,9 +274,10 @@ impl CallFailure for AppErr {
         }
     }
 
+    /// 与 [`Self::retry_class`] 同一结论：没有记录分类的 5xx（503 除外）结果未知，按可能已执行处理。
     fn may_have_executed(&self) -> bool {
         self.failure.map_or_else(
-            || self.class() == FailureClass::Indeterminate,
+            || self.retry_class() == FailureClass::Indeterminate,
             |failure| failure.executed,
         )
     }

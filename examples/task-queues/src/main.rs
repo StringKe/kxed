@@ -16,7 +16,7 @@ const ADMIN_TOKEN_ENV: &str = "TASK_QUEUES_ADMIN_TOKEN";
 #[kxed::tokio::main]
 async fn main() -> kxed::Result<()> {
     if std::env::args().nth(1).as_deref() == Some("replay-dead-letters") {
-        let replayed = command::replay_dead_letters(ConfigLoader::new()).await?;
+        let replayed = command::run(ConfigLoader::new()).await?;
         println!("replayed {} dead letters", replayed.len());
         return Ok(());
     }

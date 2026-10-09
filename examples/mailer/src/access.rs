@@ -4,12 +4,42 @@ use kxed::plugins::auth::install_crypto_provider;
 use kxed::plugins::auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+use kxed::{ConfigError, SecretString};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const ISSUER: &str = "kxed-mailer";
 pub(crate) const AUDIENCE: &str = "kxed-mailer";
 pub(crate) const EMAIL_CLAIM: &str = "email";
 const TOKEN_LIFETIME_SECS: u64 = 600;
+
+/// `access.jwt_key_base64`（环境变量 `KXED__ACCESS__JWT_KEY_BASE64`）：校验 token 的 HS256 密钥。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AccessConfig {
+    jwt_key_base64: SecretString,
+}
+
+kxed::config_section!(AccessConfig);
+
+impl ConfigSection for AccessConfig {
+    const NAMESPACE: &'static str = "access";
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if self.jwt_key_base64.expose_secret().is_empty() {
+            return Err(ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: "jwt_key_base64 must not be empty".to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// 签名密钥要在写入认证 override 之前取出，所以单独加载一次。
+pub(crate) fn jwt_key(loader: ConfigLoader) -> kxed::Result<String> {
+    let access = loader.load()?.section::<AccessConfig>()?;
+    Ok(access.jwt_key_base64.expose_secret().to_owned())
+}
 
 /// 以最高优先级写入，配置文件与环境变量都关不掉认证；`email` claim 必填，缺它的 token 在认证层就被拒。
 pub(crate) fn overrides(key_base64: &str) -> [(&'static str, Value); 6] {

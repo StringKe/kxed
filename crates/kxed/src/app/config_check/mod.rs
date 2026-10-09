@@ -127,6 +127,7 @@ impl App {
         let assembly = [
             DefaultAssembly::validate(self),
             TransportPlugin::check_configured_registrations(self, &parts),
+            TransportPlugin::check_configured_listeners(self, &parts),
             TransportPlugin::check_configured_serve_files(self, &parts),
             TransportPlugin::check_configured_exposure(self, &parts, &registered),
         ];
