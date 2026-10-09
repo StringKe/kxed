@@ -190,7 +190,6 @@ async fn owner_counts_and_logs_every_handler_outcome() {
     }
     wait_until(
         || service.metrics_snapshot().handle_notify_timeout == 1,
-        Duration::from_secs(5),
         "owner 没有记录 notify 超时",
     )
     .await;
@@ -248,7 +247,6 @@ async fn owner_logs_failed_activation_and_forced_deactivation() {
     assert_eq!(wedged.stop().await, Ok(true));
     wait_until(
         || service.metrics_snapshot().deactivate_forced == 1,
-        Duration::from_secs(5),
         "deactivate 没有被 deactivate_timeout 取消",
     )
     .await;

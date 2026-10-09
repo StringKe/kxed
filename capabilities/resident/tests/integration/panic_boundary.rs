@@ -127,7 +127,6 @@ async fn tick_construction_panic_is_observed_and_later_calls_still_work() {
     assert_eq!(resident.call(Unit).await, Ok(Unit));
     wait_until(
         || service.metrics_snapshot().tick_error_total == 1,
-        Duration::from_secs(2),
         "tick error counted",
     )
     .await;

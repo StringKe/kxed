@@ -153,7 +153,7 @@ async fn drain_waits_for_an_inbound_remote_handler() {
     let drained = service.drain_for(Duration::from_millis(200)).await;
 
     assert!(drained.is_err(), "handler 仍在跑时 drain 不得报告已排空");
-    gate(9_401).notify_waiters();
+    gate(9_401).open();
     let reply = running.await.unwrap().unwrap();
     assert!(matches!(
         postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap(),
@@ -183,7 +183,7 @@ async fn an_inbound_request_without_a_context_deadline_is_bounded_by_settings() 
         ),
         "兜底时限到期必须回一个「已开始执行、结果未知」的结构化 reply"
     );
-    gate(9_402).notify_waiters();
+    gate(9_402).open();
     service.shutdown().await.unwrap();
 }
 
@@ -202,7 +202,7 @@ async fn an_inbound_attempt_deadline_replaces_the_settings_budget() {
             .await
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
-    gate(9_403).notify_waiters();
+    gate(9_403).open();
 
     let reply = running.await.unwrap().unwrap();
     assert!(matches!(
@@ -230,6 +230,6 @@ async fn the_earlier_of_context_and_attempt_deadline_bounds_the_handler() {
         postcard::from_bytes::<RemoteExecuteReply>(&reply).unwrap(),
         RemoteExecuteReply::Aborted
     ));
-    gate(9_404).notify_waiters();
+    gate(9_404).open();
     service.shutdown().await.unwrap();
 }

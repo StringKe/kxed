@@ -267,7 +267,7 @@ async fn an_inbound_frame_without_affinity_still_executes() {
     let executor = service.clone();
     let running = tokio::spawn(async move { executor.accept_remote_execution(wire).await });
     tokio::time::sleep(Duration::from_millis(50)).await;
-    support::gate(9_600).notify_waiters();
+    support::gate(9_600).open();
 
     let reply = running.await.unwrap().unwrap();
     assert!(matches!(

@@ -64,7 +64,7 @@ async fn ready_tasks_run_by_priority_then_submission_order() {
         let handle = service.submit(Recorded(label), InstanceTrigger::Now, options);
         handles.push(handle.await.unwrap());
     }
-    gate(41_301).notify_one();
+    gate(41_301).open();
     for handle in &handles {
         handle.result().await.unwrap();
     }

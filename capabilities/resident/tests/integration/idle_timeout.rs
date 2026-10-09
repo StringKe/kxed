@@ -61,6 +61,29 @@ impl Resident for Resident0 {
     }
 }
 
+/// 等价于 `#[resident(idle = "50ms")]`。它被回收说明 50ms 窗口已经过去，作为否定断言的因果见证。
+struct Resident50;
+
+impl Resident for Resident50 {
+    type Call = Unit;
+    type Reply = Unit;
+    type Error = Unit;
+    const NAMESPACE: &'static str = "kxed.resident.tests.idle-witness";
+    const KEY: u64 = 40_602;
+    const VERSION: u32 = 1;
+    const MAX_ENCODED_CALL_BYTES: usize = 64;
+    const MAX_ENCODED_REPLY_BYTES: usize = 64;
+    const IDLE_TIMEOUT: Duration = Duration::from_millis(50);
+
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, Unit> {
+        Ok(Resident50)
+    }
+
+    async fn handle(&mut self, _call: Unit, _ctx: &ResidentCtx) -> Result<Unit, Unit> {
+        Ok(Unit)
+    }
+}
+
 fn service(idle_timeout: Duration) -> Arc<ResidentService> {
     Arc::new(
         ResidentService::new(
@@ -84,12 +107,7 @@ async fn an_undeclared_idle_timeout_falls_back_to_the_process_setting() {
         .unwrap();
     assert_eq!(service.active(), 1);
 
-    wait_until(
-        || service.active() == 0,
-        Duration::from_secs(2),
-        "idle deactivation",
-    )
-    .await;
+    wait_until(|| service.active() == 0, "idle deactivation").await;
     assert_eq!(service.metrics_snapshot().deactivate_idle, 1);
 }
 
@@ -101,10 +119,19 @@ async fn a_zero_process_setting_keeps_undeclared_entities_resident() {
         .call(Unit)
         .await
         .unwrap();
+    service
+        .of::<Resident50>(ResidentId::new("witness").unwrap())
+        .call(Unit)
+        .await
+        .unwrap();
 
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    wait_until(
+        || service.metrics_snapshot().deactivate_idle == 1 && service.active() == 1,
+        "witness idle deactivation",
+    )
+    .await;
     assert_eq!(service.active(), 1);
-    assert_eq!(service.metrics_snapshot().deactivate_idle, 0);
+    assert_eq!(service.metrics_snapshot().deactivate_idle, 1);
 }
 
 #[tokio::test]
@@ -115,8 +142,17 @@ async fn a_declared_idle_timeout_wins_over_the_process_setting() {
         .call(Unit)
         .await
         .unwrap();
+    service
+        .of::<Unset>(ResidentId::new("witness").unwrap())
+        .call(Unit)
+        .await
+        .unwrap();
 
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    wait_until(
+        || service.metrics_snapshot().deactivate_idle == 1 && service.active() == 1,
+        "witness idle deactivation",
+    )
+    .await;
     assert_eq!(service.active(), 1);
-    assert_eq!(service.metrics_snapshot().deactivate_idle, 0);
+    assert_eq!(service.metrics_snapshot().deactivate_idle, 1);
 }

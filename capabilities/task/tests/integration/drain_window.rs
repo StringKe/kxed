@@ -38,7 +38,7 @@ async fn drain_uses_the_lifecycle_window_not_the_control_timeout() {
     settle().await;
     tokio::spawn(async {
         tokio::time::sleep(Duration::from_millis(200)).await;
-        gate(9_200).notify_waiters();
+        gate(9_200).open();
     });
 
     service
@@ -78,7 +78,7 @@ async fn scheduled_work_inside_the_window_still_runs_and_beyond_it_is_cancelled(
     settle().await;
     tokio::spawn(async {
         tokio::time::sleep(Duration::from_millis(300)).await;
-        gate(9_201).notify_waiters();
+        gate(9_201).open();
     });
 
     service.drain_for(Duration::from_secs(3)).await.unwrap();
@@ -186,6 +186,6 @@ async fn a_drain_timeout_logs_the_work_still_in_flight() {
         })
         .expect("drain timeout must be logged");
     assert_eq!(fields["running"], "1");
-    gate(9_203).notify_waiters();
+    gate(9_203).open();
     let _ = service.as_ref().shutdown().await;
 }

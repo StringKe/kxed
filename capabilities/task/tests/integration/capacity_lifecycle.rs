@@ -312,7 +312,7 @@ async fn drain_cancels_future_schedules_and_finishes_accepted_ready_work() {
         scheduled.result().await.unwrap().as_ref(),
         &TaskOutcome::Cancelled
     );
-    gate(50).notify_waiters();
+    gate(50).open();
     assert_eq!(draining.await.unwrap(), Ok(()));
     assert_eq!(
         running.result().await.unwrap().as_ref(),

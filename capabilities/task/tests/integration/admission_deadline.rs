@@ -196,7 +196,7 @@ async fn expired_remote_admission_cannot_execute_when_a_running_slot_is_released
         .accept_remote_execution(wire(&EchoTask(vec![2]), 2))
         .await
         .unwrap();
-    gate(97_002).notify_one();
+    gate(97_002).open();
     let first: RemoteExecuteReply = postcard::from_bytes(&first.await.unwrap()).unwrap();
     assert!(matches!(first, RemoteExecuteReply::Success(_)));
     let result: RemoteExecuteReply = postcard::from_bytes(&candidate).unwrap();

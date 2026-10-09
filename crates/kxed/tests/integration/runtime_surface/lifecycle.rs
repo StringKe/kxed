@@ -57,7 +57,7 @@ async fn http_request_connection_count_is_scoped_to_the_response() {
     assert_eq!(status, 200);
     assert_eq!(metric_value(&metrics, "kxed_connections"), 2);
 
-    release.notify_waiters();
+    release.notify_one();
     let (status, body) = blocked.await.expect("blocking request task");
     assert_eq!(status, 200);
     assert!(body.contains("done"));
@@ -119,7 +119,7 @@ async fn http_admission_holds_capacity_until_streaming_body_drop() {
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert!(!shutdown.is_finished());
 
-    release.notify_waiters();
+    release.notify_one();
     assert_eq!(blocked.await.expect("streaming request task").0, 200);
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, shutdown)
         .await

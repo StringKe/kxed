@@ -169,7 +169,6 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
             let hosts = local_fabric.resident_hosts();
             hosts.len() == 2 && !hosts.degraded()
         },
-        Duration::from_secs(10),
         "local process reaching quorum with the owner",
     )
     .await;
@@ -180,7 +179,6 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
             let placement = service.placement_metrics_snapshot();
             placement.candidates == 2 && placement.primed && !placement.degraded
         },
-        Duration::from_secs(10),
         "placement view priming with both candidates",
     )
     .await;
@@ -189,7 +187,6 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     dispatch_notify(service.clone(), frame(&foreign_id, Room::KEY, 0)).expect("first hop");
     wait_until(
         || !recorder.frames.lock().unwrap().is_empty(),
-        Duration::from_secs(10),
         "owner receiving the forwarded notify",
     )
     .await;
@@ -198,7 +195,6 @@ async fn foreign_notify_is_forwarded_exactly_one_hop_and_every_drop_is_counted()
     assert_eq!(forwarded.id, foreign_id);
     wait_until(
         || service.metrics_snapshot().notify_forwarded == 1,
-        Duration::from_secs(10),
         "forward being counted",
     )
     .await;

@@ -79,7 +79,6 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
     let service = manager.app_state().require::<ResidentService>().unwrap();
     wait_until(
         || !service.placement_metrics_snapshot().degraded,
-        Duration::from_secs(5),
         "placement ready",
     )
     .await;
@@ -111,7 +110,6 @@ async fn a_placement_change_wakes_the_subscriber_and_ownership_queries_never_act
 
     wait_until(
         || service.placement_metrics_snapshot().degraded,
-        Duration::from_secs(5),
         "placement degraded",
     )
     .await;

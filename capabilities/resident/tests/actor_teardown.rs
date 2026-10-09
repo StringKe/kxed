@@ -71,7 +71,6 @@ async fn activate_is_interrupted_by_shutdown() {
     service.drain();
     wait_until(
         || service.active() == 0,
-        Duration::from_secs(5),
         "卡住的 activate 没有被 shutdown 中断",
     )
     .await;
@@ -210,7 +209,6 @@ async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one()
     });
     wait_until(
         || HUNG_STARTED.load(Ordering::SeqCst) == 1,
-        Duration::from_secs(5),
         "Hang 没有进入 handler",
     )
     .await;
@@ -220,7 +218,6 @@ async fn abort_answers_the_running_call_interrupted_and_retries_the_queued_one()
     });
     wait_until(
         || service.metrics_snapshot().mailbox_depth == 1,
-        Duration::from_secs(5),
         "Quick 没有排进 mailbox",
     )
     .await;

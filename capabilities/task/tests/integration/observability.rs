@@ -62,7 +62,7 @@ async fn attempt_route_read_and_duration_series_are_recorded() {
         .unwrap();
     settle().await;
     tokio::time::advance(Duration::from_millis(50)).await;
-    gate(9_501).notify_waiters();
+    gate(9_501).open();
     assert!(matches!(
         handle.result().await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)
@@ -146,7 +146,7 @@ async fn reserved_result_ownership_exceeds_published_bytes_while_work_is_in_flig
         "in-flight Task 的预留 {reserved} 必须仍按声明上限持有，实际发布只有 {published}"
     );
 
-    gate(9_502).notify_waiters();
+    gate(9_502).open();
     assert!(matches!(
         running_handle.result().await.unwrap().as_ref(),
         TaskOutcome::Succeeded(_)

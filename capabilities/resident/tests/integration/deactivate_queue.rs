@@ -76,7 +76,6 @@ async fn a_queued_call_is_answered_before_shutdown_deactivate_finishes() {
     });
     wait_until(
         || service.metrics_snapshot().mailbox_depth == 1,
-        Duration::from_secs(5),
         "第二个调用没有排进 mailbox",
     )
     .await;
@@ -151,7 +150,6 @@ async fn a_queued_call_is_handed_back_before_a_stopped_deactivate_finishes() {
     });
     wait_until(
         || service.metrics_snapshot().mailbox_depth == 1,
-        Duration::from_secs(5),
         "第二个调用没有排进 mailbox",
     )
     .await;

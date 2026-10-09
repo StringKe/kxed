@@ -33,7 +33,8 @@ fn admission() -> TaskAdmission {
 #[tokio::test]
 async fn corrupt_records_and_backend_failures_are_logged_with_their_cause() {
     let logs = Logs::new(STORAGE);
-    tracing::subscriber::set_global_default(logs.clone()).unwrap();
+    let _scope = tracing::subscriber::set_default(logs.clone());
+    kxed_core::testing::pin_callsite_interest();
     let directory = tempfile::tempdir().unwrap();
     let url = format!(
         "sqlite://{}?mode=rwc",

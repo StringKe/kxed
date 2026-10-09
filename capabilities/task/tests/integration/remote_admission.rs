@@ -87,7 +87,7 @@ async fn a_remote_execution_occupies_a_running_slot() {
         matches!(second, RemoteExecuteReply::Rejected(RemoteRejection::Busy)),
         "running_concurrency 用尽时远端必须拒绝而不是无界并发执行，实际 {second:?}"
     );
-    gate(9_100).notify_waiters();
+    gate(9_100).open();
     let first = running.await.unwrap();
     assert!(matches!(first, RemoteExecuteReply::Success(_)));
     service.as_ref().shutdown().await.unwrap();
@@ -154,7 +154,7 @@ async fn a_remote_execution_without_capacity_is_rejected_immediately() {
         "拒绝耗时 {:?}",
         started.elapsed()
     );
-    gate(9_103).notify_waiters();
+    gate(9_103).open();
     assert!(matches!(
         running.await.unwrap(),
         RemoteExecuteReply::Success(_)
@@ -223,7 +223,7 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
         .and_then(|value| value.parse::<usize>().ok())
         .unwrap();
     assert!(rejected >= 32, "名额用尽的 long poll 只计了 {rejected} 次");
-    gate(9_105).notify_waiters();
+    gate(9_105).open();
     for poll in polls {
         poll.await.unwrap().unwrap();
     }

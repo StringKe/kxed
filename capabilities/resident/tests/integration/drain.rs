@@ -78,11 +78,6 @@ async fn begin_drain_stops_cold_activation_while_active_entities_keep_serving() 
 
     // 停用全部实体是 `drain` 的事，不是 `begin_drain` 的。
     service.drain();
-    wait_until(
-        || service.active() == 0,
-        Duration::from_secs(5),
-        "shutdown deactivation",
-    )
-    .await;
+    wait_until(|| service.active() == 0, "shutdown deactivation").await;
     assert_eq!(service.metrics_snapshot().deactivate_shutdown, 1);
 }

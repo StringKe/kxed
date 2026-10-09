@@ -78,16 +78,10 @@ async fn losing_ownership_wakes_the_self_driven_loop_before_deactivate_runs() {
     service.drain();
     wait_until(
         || SOCKET_LOOP_STOPPED.load(Ordering::Acquire),
-        Duration::from_secs(5),
         "socket loop stopped",
     )
     .await;
-    wait_until(
-        || service.active() == 0,
-        Duration::from_secs(5),
-        "deactivation",
-    )
-    .await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     assert!(
         SOCKET_LOST_BEFORE_DEACTIVATE.load(Ordering::Acquire),
         "deactivate 开始时归属必须已经失效"
@@ -185,12 +179,7 @@ async fn a_panicking_deactivate_is_counted_separately_from_a_clean_stop() {
         .expect("cold activation succeeds");
 
     service.drain();
-    wait_until(
-        || service.active() == 0,
-        Duration::from_secs(5),
-        "deactivation",
-    )
-    .await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     let snapshot = service.metrics_snapshot();
     assert_eq!(snapshot.deactivate_panic, 1);
     assert_eq!(snapshot.deactivate_forced, 0);

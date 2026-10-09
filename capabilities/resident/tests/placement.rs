@@ -107,7 +107,6 @@ async fn degraded_rejects_new_activation_but_preserves_existing_state() {
     fabric.set_resident_hosting(false);
     wait_until(
         || service.placement_metrics_snapshot().degraded,
-        Duration::from_secs(2),
         "placement degraded",
     )
     .await;
@@ -131,7 +130,6 @@ async fn degraded_rejects_new_activation_but_preserves_existing_state() {
     fabric.set_resident_hosting(true);
     wait_until(
         || !service.placement_metrics_snapshot().degraded,
-        Duration::from_secs(2),
         "placement recovered",
     )
     .await;

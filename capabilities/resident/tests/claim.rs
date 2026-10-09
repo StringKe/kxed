@@ -177,7 +177,6 @@ impl Cluster {
                 let hosts = self.owner_fabric.resident_hosts();
                 hosts.len() == 2 && !hosts.degraded()
             },
-            Duration::from_secs(10),
             what,
         )
         .await;
@@ -230,7 +229,6 @@ async fn claim_gate_backs_off_while_the_predecessor_retains_over_a_real_wire_pat
     cluster.predecessor_fabric.set_resident_hosting(false);
     wait_until(
         || cluster.owner_fabric.resident_hosts().len() == 1,
-        Duration::from_secs(10),
         "owner noticing the predecessor left the candidate set",
     )
     .await;

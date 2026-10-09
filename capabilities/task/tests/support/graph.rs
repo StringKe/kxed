@@ -48,7 +48,7 @@ impl NormalTask for GraphChild {
             ChildBehavior::Ok(value) => Ok(value),
             ChildBehavior::Err => Err("child-error".to_owned()),
             ChildBehavior::Gate(id, value) => {
-                gate(id).notified().await;
+                gate(id).wait().await;
                 Ok(value)
             }
             ChildBehavior::FailFirst(_value) if context.attempt() == 0 => Err("retry".to_owned()),

@@ -13,19 +13,42 @@ pub mod metrics;
 use kxed_task::{NormalTask, TaskCtx, TaskMode, TaskOptions, TaskSpec, TaskStatus};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use tokio::sync::Notify;
 
-static GATES: LazyLock<Mutex<HashMap<u64, Arc<Notify>>>> =
+static GATES: LazyLock<Mutex<HashMap<u64, Arc<Gate>>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-pub fn gate(id: u64) -> Arc<Notify> {
+/// 进程级登记，`cargo test` 同进程跑全部用例：id 在整个 integration 二进制里只能归一个用例。
+pub fn gate(id: u64) -> Arc<Gate> {
     let mut gates = GATES.lock().unwrap_or_else(|error| error.into_inner());
-    gates
-        .entry(id)
-        .or_insert_with(|| Arc::new(Notify::new()))
-        .clone()
+    gates.entry(id).or_default().clone()
+}
+
+/// 打开后保持打开：handler 还没开始等时放行也不会丢，测试不必先确认 handler 已在等。
+#[derive(Default)]
+pub struct Gate {
+    open: AtomicBool,
+    notify: Notify,
+}
+
+impl Gate {
+    pub fn open(&self) {
+        self.open.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    pub async fn wait(&self) {
+        loop {
+            let mut notified = std::pin::pin!(self.notify.notified());
+            notified.as_mut().enable();
+            if self.open.load(Ordering::SeqCst) {
+                return;
+            }
+            notified.await;
+        }
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -51,14 +74,14 @@ impl NormalTask for GateTask {
     async fn run(self, context: &TaskCtx) -> Result<Self::Output, Self::Error> {
         let signal = gate(self.id);
         if !self.cooperative {
-            signal.notified().await;
+            signal.wait().await;
             return Ok(self.padding.len());
         }
         loop {
             if context.is_cancelled() {
                 return Err("cancelled".to_owned());
             }
-            let notified = signal.notified();
+            let notified = signal.wait();
             if context.is_cancelled() {
                 return Err("cancelled".to_owned());
             }

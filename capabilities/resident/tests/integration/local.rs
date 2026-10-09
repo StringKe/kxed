@@ -13,8 +13,6 @@ use std::time::Duration;
 
 use crate::support::wait_until;
 
-const WAIT: Duration = Duration::from_secs(2);
-
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 enum Call {
     Increment,
@@ -170,7 +168,7 @@ async fn idle_timeout_deactivates_and_the_next_call_cold_reactivates() {
     let counter = service.of::<Counter>(ResidentId::new("idle-1").unwrap());
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
     assert_eq!(service.active(), 1);
-    wait_until(|| service.active() == 0, WAIT, "deactivation").await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     assert_eq!(service.metrics_snapshot().deactivate_idle, 1);
     assert_eq!(service.metrics_snapshot().activate_ok, 1);
     // 计数从 0 重新累加到 1（而不是延续到 2），证明这是一次全新激活，不是
@@ -187,7 +185,7 @@ async fn stop_is_idempotent_and_only_reports_true_once() {
     counter.call(Call::Increment).await.unwrap();
     assert_eq!(service.active(), 1);
     assert_eq!(counter.stop().await, Ok(true));
-    wait_until(|| service.active() == 0, WAIT, "deactivation").await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     assert_eq!(counter.stop().await, Ok(false));
     assert_eq!(service.metrics_snapshot().deactivate_stopped, 1);
 }
@@ -198,11 +196,11 @@ async fn supersede_deactivates_and_queued_calls_get_superseded() {
     let counter = service.of::<Counter>(ResidentId::new("supersede-1").unwrap());
     let first = counter.clone();
     let slow = tokio::spawn(async move { first.call(Call::SupersedeSlow).await });
-    wait_until(|| service.active() == 1, WAIT, "activation").await;
+    wait_until(|| service.active() == 1, "activation").await;
     let queued = counter.call(Call::Increment).await;
     assert_eq!(slow.await.unwrap(), Ok(Reply::Ack));
     assert_eq!(queued, Err(ResidentCallError::Superseded));
-    wait_until(|| service.active() == 0, WAIT, "deactivation").await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     assert_eq!(service.metrics_snapshot().deactivate_superseded, 1);
     assert_eq!(service.metrics_snapshot().call_superseded, 1);
 }
@@ -271,7 +269,7 @@ async fn fence_differs_across_activations_of_the_same_entity() {
         panic!("expected a Fence reply");
     };
     assert_eq!(counter.stop().await, Ok(true));
-    wait_until(|| service.active() == 0, WAIT, "deactivation").await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     let Reply::Fence(second_fence) = counter.call(Call::WhichFence).await.unwrap() else {
         panic!("expected a Fence reply");
     };
@@ -292,7 +290,7 @@ async fn business_error_and_panic_are_reported_without_corrupting_later_activati
         Err(ResidentCallError::Panic)
     );
     assert_eq!(service.metrics_snapshot().call_panic, 1);
-    wait_until(|| service.active() == 0, WAIT, "deactivation").await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     assert_eq!(counter.call(Call::Increment).await, Ok(Reply::Count(1)));
 }
 
@@ -316,7 +314,7 @@ async fn drain_deactivates_active_entities_with_shutdown_reason_and_is_idempoten
     assert_eq!(service.active(), 1);
     service.drain();
     assert!(service.is_closed());
-    wait_until(|| service.active() == 0, WAIT, "deactivation").await;
+    wait_until(|| service.active() == 0, "deactivation").await;
     assert_eq!(service.metrics_snapshot().deactivate_shutdown, 1);
     service.shutdown();
     assert_eq!(service.metrics_snapshot().deactivate_shutdown, 1);

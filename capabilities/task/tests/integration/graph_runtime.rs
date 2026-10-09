@@ -166,7 +166,7 @@ async fn map_reduce_runs_once_for_empty_and_mixed_children_in_ordinal_order() {
         .unwrap();
     wait_for(&mixed, TaskStatus::WaitingChildren).await;
     settle().await;
-    gate(91).notify_waiters();
+    gate(91).open();
     assert_eq!(
         mixed.result().await.unwrap().as_ref(),
         &TaskOutcome::Succeeded(ReduceSummary {
@@ -313,7 +313,7 @@ async fn graph_cancel_and_deadline_are_single_terminal_winners_with_late_childre
         .unwrap();
     wait_for(&cancelled, TaskStatus::WaitingChildren).await;
     assert_eq!(cancelled.cancel().await.unwrap(), CancelOutcome::Cancelled);
-    gate(92).notify_waiters();
+    gate(92).open();
     settle().await;
     assert_eq!(
         cancelled.result().await.unwrap().as_ref(),
@@ -333,7 +333,7 @@ async fn graph_cancel_and_deadline_are_single_terminal_winners_with_late_childre
         deadline.result().await.unwrap().as_ref(),
         &TaskOutcome::DeadlineExceeded
     );
-    gate(93).notify_waiters();
+    gate(93).open();
     settle().await;
     assert_eq!(
         deadline.status().await.unwrap(),

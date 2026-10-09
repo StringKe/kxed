@@ -27,7 +27,7 @@ async fn a_non_coordinator_reads_status_result_and_cancel_through_the_same_api()
     let owner = TaskService::new(TaskSettings::default()).unwrap();
     owner.register_normal::<GateTask>().unwrap();
     let local = owner
-        .submit(blocked(9_101), InstanceTrigger::Now, options(128))
+        .submit(blocked(9_701), InstanceTrigger::Now, options(128))
         .await
         .unwrap();
     wait_for(&local, TaskStatus::Running).await;
@@ -94,7 +94,7 @@ async fn lookup_distinguishes_not_found_from_owner_unavailable() {
 
     follower.reach(REACHABLE);
     let local = owner
-        .submit(blocked(9_102), InstanceTrigger::Now, options(128))
+        .submit(blocked(9_702), InstanceTrigger::Now, options(128))
         .await
         .unwrap();
     wait_for(&local, TaskStatus::Running).await;
@@ -195,7 +195,7 @@ async fn a_bounded_fanout_asks_each_member_once() {
     owner.register_normal::<GateTask>().unwrap();
     let bystander = TaskService::new(TaskSettings::default()).unwrap();
     let local = owner
-        .submit(blocked(9_103), InstanceTrigger::Now, options(128))
+        .submit(blocked(9_703), InstanceTrigger::Now, options(128))
         .await
         .unwrap();
     wait_for(&local, TaskStatus::Running).await;
@@ -249,7 +249,7 @@ async fn an_undelivered_control_request_never_becomes_a_task_outcome() {
     let owner = TaskService::new(TaskSettings::default()).unwrap();
     owner.register_normal::<GateTask>().unwrap();
     let local = owner
-        .submit(blocked(9_104), InstanceTrigger::Now, options(128))
+        .submit(blocked(9_704), InstanceTrigger::Now, options(128))
         .await
         .unwrap();
     wait_for(&local, TaskStatus::Running).await;

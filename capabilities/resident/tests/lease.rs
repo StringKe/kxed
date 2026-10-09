@@ -85,19 +85,16 @@ async fn lease_lapse_tears_down_every_active_entity_before_the_process_serves_ag
     fabric.set_resident_hosting(false);
     wait_until(
         || service.placement_metrics_snapshot().degraded,
-        Duration::from_secs(2),
         "placement degraded",
     )
     .await;
     wait_until(
         || service.placement_metrics_snapshot().lease_teardown_total == 1,
-        Duration::from_secs(2),
         "lease teardown",
     )
     .await;
     wait_until(
         || service.metrics_snapshot().deactivate_relocated == 1 && service.active() == 0,
-        Duration::from_secs(2),
         "relocated deactivation",
     )
     .await;

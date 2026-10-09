@@ -202,7 +202,7 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
 
     // occurrence 槽位随结果 TTL 一起释放，所以要先放行 handler 再把虚拟时钟推过
     // result_ttl；被 hold 的那一秒必须原样被接纳，而不是被 cursor 跳过。
-    gate(9_300).notify_waiters();
+    gate(9_300).open();
     let mut resumed = None;
     for _ in 0..12 {
         tokio::time::advance(Duration::from_secs(1)).await;
@@ -227,6 +227,5 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
         "整个退避过程不得产生任何 skipped occurrence"
     );
 
-    gate(9_300).notify_waiters();
     service.shutdown().await.unwrap();
 }

@@ -218,7 +218,7 @@ async fn a_slow_entity_neither_blocks_other_entities_nor_the_release_handshake()
             hosts.len() == 2 && !hosts.degraded()
         })
     };
-    wait_until(converged, Duration::from_secs(10), "both hosts agreeing").await;
+    wait_until(converged, "both hosts agreeing").await;
 
     let owner_id = owner_fabric.local_id();
     let caller_id = caller.local_id();

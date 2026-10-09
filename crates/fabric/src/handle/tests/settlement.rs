@@ -15,7 +15,7 @@ impl MailboxHandler for PendingAsk {
     ) -> Pin<Box<dyn Future<Output = Result<Bytes, AskHandlerError>> + Send>> {
         let started = self.started.clone();
         Box::pin(async move {
-            started.notify_waiters();
+            started.notify_one();
             std::future::pending().await
         })
     }
