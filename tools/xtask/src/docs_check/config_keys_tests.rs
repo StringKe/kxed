@@ -9,14 +9,14 @@ fn keys() -> Keys {
 }
 
 fn failures(prose: &str) -> Vec<String> {
-    check("docs/GUIDE.md", prose, &keys())
+    check("docs/guide/01-start.md", prose, &keys())
 }
 
 #[test]
 fn only_key_tables_in_reference_documents_define_keys() {
     assert!(is_reference("docs/CONFIGURATION.md"));
     assert!(is_reference("plugins/auth/README.md"));
-    assert!(!is_reference("docs/GUIDE.md"));
+    assert!(!is_reference("docs/guide/01-start.md"));
     let listed = documented(REFERENCE);
     assert!(
         listed.contains(&"audit.actor_id_type".to_owned()),
@@ -59,7 +59,8 @@ fn a_key_missing_from_every_table_fails_with_its_line() {
     let found = failures("审计列\n\n类型由 `audit.actor_id_kind` 配置，`server.tcp.listeners.main.port` 同样不存在。\n");
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(
-        found[0].starts_with("docs/GUIDE.md:3: `audit.actor_id_kind` reads as a config key"),
+        found[0]
+            .starts_with("docs/guide/01-start.md:3: `audit.actor_id_kind` reads as a config key"),
         "{found:#?}"
     );
     assert!(

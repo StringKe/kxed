@@ -75,7 +75,7 @@ fn the_scope_is_every_contract_in_docs_and_markdown_next_to_a_cargo_manifest() {
             "docs/PLUGIN.md",
             "docs/SPEC.md",
             "docs/LIVECELL-COMPONENT.md",
-            "docs/GUIDE.md",
+            "docs/guide/01-start.md",
             "docs/FLY-GUIDE.md",
             "docs/UPGRADING.md",
             "docs/en/README.md",

@@ -40,7 +40,7 @@ pub struct Outline {
     pub tables: Vec<Table>,
 }
 
-fn options() -> Options {
+pub fn options() -> Options {
     Options::ENABLE_TABLES
         | Options::ENABLE_FOOTNOTES
         | Options::ENABLE_STRIKETHROUGH

@@ -91,6 +91,10 @@ impl Anchors {
         }
         Ok(&self.cache[document])
     }
+
+    pub fn contains(&mut self, root: &Path, document: &str, anchor: &str) -> Result<bool> {
+        Ok(self.of(root, document)?.contains(anchor))
+    }
 }
 
 pub fn check(

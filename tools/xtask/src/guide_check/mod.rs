@@ -3,6 +3,9 @@
 //! 带验证块的节还会构建并启动工程，执行教程里的命令，输出与教程写的预期输出不一致即失败。
 
 mod address;
+pub(crate) mod catalog;
+#[cfg(test)]
+mod catalog_tests;
 mod dependency;
 #[cfg(test)]
 mod dependency_tests;
@@ -18,18 +21,14 @@ mod tests;
 
 use crate::support;
 use anyhow::{bail, Context, Result};
+use catalog::Guide;
 use script::Step;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// （工程目录名, 教程路径）。工程目录名同时是 `target/guide-check/` 下的子目录。
-pub(crate) const GUIDES: &[(&str, &str)] = &[
-    ("guide", "docs/GUIDE.md"),
-    ("fly-guide", "docs/FLY-GUIDE.md"),
-    ("livecell-component", "docs/LIVECELL-COMPONENT.md"),
-];
+pub const USAGE: &str = "guide-check [--only <guide path>]...";
 
 /// 一次构建：工程文件，以及要在这份工程上运行的各节验证。
 struct Stage {
@@ -45,21 +44,30 @@ struct Check {
 }
 
 pub fn run() -> Result<()> {
+    run_cli(Vec::new())
+}
+
+pub fn run_cli(args: Vec<String>) -> Result<()> {
     let root = support::workspace_root();
     let base = support::target_directory(&root)?.join("guide-check");
     let root_manifest = read(&root.join("Cargo.toml"))?;
     let (readme_manifest, _) =
         crate::readme_consumer::quick_start(&read(&root.join("README.md"))?)?;
     let cargo_target = base.join("cargo-target");
-    let mut guides = Vec::new();
-    for (name, document) in GUIDES {
-        let markdown = read(&root.join(document))?;
-        let stages = plan(document, &markdown).with_context(|| format!("parse {document}"))?;
-        guides.push((name, document, stages));
+    let all = catalog::guides(guide_dir_listing(&root)?.iter().map(String::as_str))?;
+    let selected = catalog::select(all.clone(), &args)?;
+    let mut planned = Vec::new();
+    for guide in all {
+        let markdown = read(&root.join(&guide.document))?;
+        let stages = plan(&guide.document, &markdown)
+            .with_context(|| format!("parse {}", guide.document))?;
+        planned.push((guide, stages));
     }
-    check_dependencies(&guides, &readme_manifest)?;
-    for (name, document, stages) in guides {
-        let project = base.join(name);
+    unique_packages(&planned)?;
+    planned.retain(|(guide, _)| selected.contains(guide));
+    check_dependencies(&planned, &readme_manifest)?;
+    for (Guide { name, document }, stages) in planned {
+        let project = base.join(&name);
         for stage in stages {
             println!("guide-check: {}", stage.label);
             let verb = if stage.checks.is_empty() {
@@ -86,7 +94,7 @@ pub fn run() -> Result<()> {
                     project: &project,
                     logs: base
                         .join("logs")
-                        .join(name)
+                        .join(&name)
                         .join(format!("section-{:02}", check.number)),
                 };
                 runner::run(&section, &check.steps).with_context(|| {
@@ -102,9 +110,9 @@ pub fn run() -> Result<()> {
 }
 
 /// 构建前先核对每份工程的 kxed 依赖写法，问题一次报全。
-fn check_dependencies(guides: &[(&&str, &&str, Vec<Stage>)], readme_manifest: &str) -> Result<()> {
+fn check_dependencies(guides: &[(Guide, Vec<Stage>)], readme_manifest: &str) -> Result<()> {
     let mut failures = Vec::new();
-    for (_, _, stages) in guides {
+    for (_, stages) in guides {
         let mut seen = BTreeSet::new();
         for stage in stages {
             let Some(manifest) = stage.files.get("Cargo.toml") else {
@@ -126,6 +134,59 @@ fn check_dependencies(guides: &[(&&str, &&str, Vec<Stage>)], readme_manifest: &s
         bail!("{} guide Cargo.toml problems; the guides must use the README quick start dependency form", failures.len());
     }
     Ok(())
+}
+
+/// 各工程共用一个 `CARGO_TARGET_DIR`，同名 package 会互相覆盖二进制，验证就跑在别篇的程序上。
+fn unique_packages(guides: &[(Guide, Vec<Stage>)]) -> Result<()> {
+    let failures = shared_packages(guides)?;
+    for failure in &failures {
+        eprintln!("FAIL: {failure}");
+    }
+    if !failures.is_empty() {
+        bail!(
+            "{} guides reuse another guide's package name",
+            failures.len()
+        );
+    }
+    Ok(())
+}
+
+fn shared_packages(guides: &[(Guide, Vec<Stage>)]) -> Result<Vec<String>> {
+    let mut owners: BTreeMap<String, &str> = BTreeMap::new();
+    let mut failures = Vec::new();
+    for (guide, stages) in guides {
+        let names: BTreeSet<String> = stages
+            .iter()
+            .map(|stage| package_name(&stage.files))
+            .collect::<Result<_>>()?;
+        for name in names {
+            match owners.get(&name) {
+                Some(owner) => failures.push(format!("{owner} and {} both use package name `{name}`; give each guide its own `[package] name`", guide.document)),
+                None => {
+                    owners.insert(name, &guide.document);
+                }
+            }
+        }
+    }
+    Ok(failures)
+}
+
+fn guide_dir_listing(root: &Path) -> Result<Vec<String>> {
+    let directory = root.join(catalog::GUIDE_DIR);
+    if !directory.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut paths = Vec::new();
+    for entry in
+        fs::read_dir(&directory).with_context(|| format!("read {}", directory.display()))?
+    {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            let file = entry.file_name();
+            paths.push(format!("{}/{}", catalog::GUIDE_DIR, file.to_string_lossy()));
+        }
+    }
+    Ok(paths)
 }
 
 /// 一节的验证跑在该节结束后第一个自洽的工程上：中间节只写片段时，要到后面给出完整文件的那一节才能运行。

@@ -1,35 +1,49 @@
+use super::catalog::{guides, GUIDE_DIR};
 use super::parse::parse;
+
+fn read(path: &str) -> String {
+    std::fs::read_to_string(crate::support::workspace_root().join(path)).unwrap()
+}
+
+fn repository_guides() -> Vec<super::catalog::Guide> {
+    let listing = super::guide_dir_listing(&crate::support::workspace_root()).unwrap();
+    guides(listing.iter().map(String::as_str)).unwrap()
+}
 
 /// 真实教程在 xtask-test 里就要能解析，句式漂移不必等到编译步才暴露。
 #[test]
-fn every_repository_guide_parses_into_a_complete_project() {
-    let root = crate::support::workspace_root();
-    let read = |path: &str| std::fs::read_to_string(root.join(path)).unwrap();
-    let guide = parse(&read("docs/GUIDE.md")).unwrap();
-    let names: Vec<&str> = guide.keys().map(String::as_str).collect();
+fn every_repository_guide_parses_into_its_own_complete_project() {
+    let guides = repository_guides();
+    let mut planned = Vec::new();
+    for guide in guides {
+        let markdown = read(&guide.document);
+        let files =
+            parse(&markdown).unwrap_or_else(|error| panic!("{}: {error:#}", guide.document));
+        for required in ["Cargo.toml", "src/main.rs"] {
+            assert!(
+                files.contains_key(required),
+                "{} does not build {required}",
+                guide.document
+            );
+        }
+        let stages = super::plan(&guide.document, &markdown).unwrap();
+        if guide.document.starts_with(&format!("{GUIDE_DIR}/")) {
+            assert!(
+                stages.iter().any(|stage| !stage.checks.is_empty()),
+                "{} has no verification; its `## 验证` needs a `bash exec` block",
+                guide.document
+            );
+        }
+        planned.push((guide, stages));
+    }
     assert_eq!(
-        names,
-        [
-            "Cargo.toml",
-            "config/auth.toml",
-            "config/database.toml",
-            "config/search.toml",
-            "config/server.toml",
-            "config/static_files.toml",
-            "public/app.css",
-            "src/archive.rs",
-            "src/auth.rs",
-            "src/feed.rs",
-            "src/greeting.rs",
-            "src/jobs.rs",
-            "src/main.rs",
-            "src/review.rs",
-            "src/rooms.rs",
-            "src/uploads.rs",
-            "src/web.rs",
-            "src/ws.rs"
-        ]
+        super::shared_packages(&planned).unwrap(),
+        Vec::<String>::new()
     );
+}
+
+#[test]
+fn the_single_file_guides_rebuild_their_known_projects() {
     let fly = parse(&read("docs/FLY-GUIDE.md")).unwrap();
     let names: Vec<&str> = fly.keys().map(String::as_str).collect();
     assert_eq!(
@@ -57,36 +71,10 @@ fn every_repository_guide_parses_into_a_complete_project() {
     assert_eq!(stages.len(), 1);
 }
 
-/// 只写片段的节要等到后面第一个自洽工程才能运行，第 2 到 4 节的验证因此跑在第 5 节的工程上。
+/// 只写片段的节要等到后面第一个自洽工程才能运行。
 #[test]
-fn repository_guide_verifications_run_on_the_first_complete_project_after_them() {
-    let root = crate::support::workspace_root();
-    let markdown = std::fs::read_to_string(root.join("docs/GUIDE.md")).unwrap();
-    let stages = super::plan("docs/GUIDE.md", &markdown).unwrap();
-    let layout: Vec<(String, Vec<usize>)> = stages
-        .iter()
-        .map(|stage| {
-            let numbers = stage.checks.iter().map(|check| check.number).collect();
-            (stage.label.clone(), numbers)
-        })
-        .collect();
-    let at = |heading: &str| format!("docs/GUIDE.md at the end of `## {heading}`");
-    assert_eq!(
-        layout,
-        [
-            (at("1. 起点"), vec![1]),
-            (at("5. Cron"), vec![2, 3, 4, 5]),
-            (at("6. Resident：有状态房间"), vec![6]),
-            (at("7. 配置"), vec![7, 8]),
-            (at("10. Search：全文检索"), vec![9, 10]),
-            (at("11. 认证：登录与受保护路由"), vec![11]),
-            (
-                at("12. HTTP 扩展：SSE、上传、静态文件、TLS 与 HTTP/2"),
-                vec![12]
-            ),
-        ]
-    );
-    let fly = std::fs::read_to_string(root.join("docs/FLY-GUIDE.md")).unwrap();
+fn fly_guide_verifications_run_on_the_first_complete_project_after_them() {
+    let fly = read("docs/FLY-GUIDE.md");
     let stages = super::plan("docs/FLY-GUIDE.md", &fly).unwrap();
     let layout: Vec<(String, Vec<usize>)> = stages
         .iter()

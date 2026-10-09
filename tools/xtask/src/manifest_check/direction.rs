@@ -8,7 +8,7 @@ use std::path::Path;
 
 /// 列出的 crate 只能依赖右侧的 workspace 成员。
 const LAYERS: &[(&str, &[&str])] = &[
-    ("kxed-core", &[]),
+    ("kxed-core", &["kxed-macros"]),
     ("kxed-macros", &[]),
     ("kxed-fabric", &["kxed-core"]),
     ("kxed-task", &["kxed-core", "kxed-macros"]),

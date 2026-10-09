@@ -160,19 +160,19 @@ fn links_inside_code_are_not_links() {
 #[test]
 fn relative_links_and_anchors_must_resolve() {
     let guide = "# 指南\n\n## 3.8 实例放置\n\n<a id=\"pinned\"></a>\n";
-    let readme = "[ok](docs/GUIDE.md#38-实例放置)\n\
-        [encoded](docs/GUIDE.md#38-%E5%AE%9E%E4%BE%8B%E6%94%BE%E7%BD%AE)\n\
-        [html](docs/GUIDE.md#pinned)\n\
+    let readme = "[ok](docs/guide/01-start.md#38-实例放置)\n\
+        [encoded](docs/guide/01-start.md#38-%E5%AE%9E%E4%BE%8B%E6%94%BE%E7%BD%AE)\n\
+        [html](docs/guide/01-start.md#pinned)\n\
         [dir](docs/)\n\
         [line](src/lib.rs#L10)\n\
         [web](https://example.com/missing.md)\n\
         [self](#readme)\n\
         [broken](docs/MISSING.md)\n\
-        [anchor](docs/GUIDE.md#missing)\n\
+        [anchor](docs/guide/01-start.md#missing)\n\
         [escape](../outside.md)\n\n# Readme\n";
     let found: Vec<String> = failures(&[
         ("README.md", readme),
-        ("docs/GUIDE.md", guide),
+        ("docs/guide/01-start.md", guide),
         ("src/lib.rs", "fn main() {}\n"),
     ])
     .into_iter()

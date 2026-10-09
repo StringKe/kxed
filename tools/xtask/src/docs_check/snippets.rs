@@ -8,8 +8,9 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 const DOCS: &str = "docs";
-/// GUIDE 与 FLY-GUIDE 由 guide-check 逐节重建成工程编译；UPGRADING 的改前块是已删除的 API，按定义编译不过。
-const EXEMPT: &[&str] = &["docs/GUIDE.md", "docs/FLY-GUIDE.md", "docs/UPGRADING.md"];
+/// FLY-GUIDE 由 guide-check 逐节重建成工程编译，`docs/guide/` 分篇不在 `docs/` 直下；
+/// LIVECELL-COMPONENT 同时挂进 rustdoc，两道都查。UPGRADING 的改前块是已删除的 API，按定义编译不过。
+const EXEMPT: &[&str] = &["docs/FLY-GUIDE.md", "docs/UPGRADING.md"];
 const CRATE_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
 const REASON_OPEN: &str = "<!-- 不编译：";
 const REASON_CLOSE: &str = "-->";

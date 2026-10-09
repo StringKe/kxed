@@ -1,4 +1,4 @@
-use super::translations::compare;
+use super::translations::{compare, pairs};
 use super::{check, Tracked};
 use std::collections::BTreeSet;
 
@@ -88,5 +88,54 @@ fn every_original_needs_its_translation_file() {
     assert_eq!(
         found,
         vec!["docs/en/README.md is missing; it is the English translation of README.md"]
+    );
+}
+
+#[test]
+fn guide_pages_pair_by_file_name_in_both_directions() {
+    let tracked = Tracked::new(
+        [
+            "docs/guide/01-start.md",
+            "docs/guide/README.md",
+            "docs/en/guide/01-start.md",
+            "docs/en/guide/09-gone.md",
+            "docs/guide/images/a.png",
+        ]
+        .map(str::to_owned),
+    );
+    let found: Vec<(String, String)> = pairs(&tracked).into_iter().skip(2).collect();
+    let expected = [
+        ("docs/guide/01-start.md", "docs/en/guide/01-start.md"),
+        ("docs/guide/09-gone.md", "docs/en/guide/09-gone.md"),
+        ("docs/guide/README.md", "docs/en/guide/README.md"),
+    ]
+    .map(|(original, english)| (original.to_owned(), english.to_owned()));
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn a_missing_page_translation_and_an_orphan_translation_both_fail() {
+    let directory = tempfile::tempdir().unwrap();
+    let page = "# 起点\n\n```toml\n[package]\nname = \"guide-start\"\n```\n";
+    let english = page.replace("# 起点", "# Start");
+    let files = [
+        ("docs/guide/01-start.md", page),
+        ("docs/en/guide/01-start.md", english.as_str()),
+        ("docs/guide/02-http.md", "# HTTP\n"),
+        ("docs/en/guide/09-gone.md", "# Gone\n"),
+    ];
+    for (path, content) in files {
+        let path = directory.path().join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content).unwrap();
+    }
+    let tracked = Tracked::new(files.iter().map(|(path, _)| (*path).to_owned()));
+    let found = super::translations::check(directory.path(), &tracked).unwrap();
+    assert_eq!(
+        found,
+        vec![
+            "docs/en/guide/02-http.md is missing; it is the English translation of docs/guide/02-http.md",
+            "docs/en/guide/09-gone.md has no original docs/guide/09-gone.md; delete the translation or add the Chinese page",
+        ]
     );
 }

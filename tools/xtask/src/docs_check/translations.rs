@@ -3,34 +3,54 @@
 
 use super::markdown::{outline, Fence};
 use super::{read, Tracked};
+use crate::guide_check::catalog::GUIDE_DIR;
 use anyhow::Result;
 use std::path::Path;
 
-/// （中文原文, 英文译文）。
-pub const PAIRS: &[(&str, &str)] = &[
+/// （中文原文, 英文译文）；教程目录下的每篇另按同名文件配对。
+pub const FIXED: &[(&str, &str)] = &[
     ("README.md", "docs/en/README.md"),
-    ("docs/GUIDE.md", "docs/en/GUIDE.md"),
     ("docs/MODEL.md", "docs/en/MODEL.md"),
 ];
+pub const ENGLISH_GUIDE_DIR: &str = "docs/en/guide";
+
+/// 固定的两对加上 `docs/guide/*.md` 与 `docs/en/guide/` 下同名文件，任一侧存在即成对，另一侧缺失由 `check` 报出。
+pub fn pairs(tracked: &Tracked) -> Vec<(String, String)> {
+    let mut names = tracked.files_in(GUIDE_DIR);
+    names.extend(tracked.files_in(ENGLISH_GUIDE_DIR));
+    names.retain(|name| name.ends_with(".md"));
+    names.sort();
+    names.dedup();
+    FIXED
+        .iter()
+        .map(|(original, english)| ((*original).to_owned(), (*english).to_owned()))
+        .chain(names.into_iter().map(|name| {
+            (
+                format!("{GUIDE_DIR}/{name}"),
+                format!("{ENGLISH_GUIDE_DIR}/{name}"),
+            )
+        }))
+        .collect()
+}
 
 pub fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let mut failures = Vec::new();
-    for (original, translation) in PAIRS {
-        if !tracked.is_file(original) {
-            continue;
-        }
-        if !tracked.is_file(translation) {
-            failures.push(format!(
+    for (original, translation) in pairs(tracked) {
+        match (tracked.is_file(&original), tracked.is_file(&translation)) {
+            (false, false) => {}
+            (true, false) => failures.push(format!(
                 "{translation} is missing; it is the English translation of {original}"
-            ));
-            continue;
+            )),
+            (false, true) => failures.push(format!(
+                "{translation} has no original {original}; delete the translation or add the Chinese page"
+            )),
+            (true, true) => failures.extend(compare(
+                &original,
+                &read(root, &original)?,
+                &translation,
+                &read(root, &translation)?,
+            )),
         }
-        failures.extend(compare(
-            original,
-            &read(root, original)?,
-            translation,
-            &read(root, translation)?,
-        ));
     }
     Ok(failures)
 }

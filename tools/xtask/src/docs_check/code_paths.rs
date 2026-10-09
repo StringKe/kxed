@@ -14,10 +14,10 @@ const SKIPPED_ROOTS: &[&str] = &["target/"];
 /// 包外文档里以这些目录开头的路径指读者应用的标准布局，包内文档仍按包目录解析。
 const APPLICATION_ROOTS: &[&str] = &["src/", "config/", "secrets/", "environments/"];
 
-pub fn skipped(document: &str, readers_projects: &[&str]) -> bool {
+pub fn skipped(document: &str, readers_projects: &[String]) -> bool {
     document == "CHANGELOG.md"
         || document.starts_with("docs/verification/")
-        || readers_projects.contains(&document)
+        || readers_projects.iter().any(|project| project == document)
 }
 
 pub fn check(document: &str, source: &str, tracked: &Tracked) -> Vec<String> {

@@ -69,7 +69,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "services" => services::run(args),
         "bench-compare" => bench_compare::run(args),
         "package" => no_arguments(&command, args, package::run),
-        "guide-check" => no_arguments(&command, args, guide_check::run),
+        "guide-check" => guide_check::run_cli(args),
         "readme-consumer" => readme_consumer::run(args),
         "protocol-smoke" => protocol::run_cli(args),
         "full-backend-token" => support::jwt::run_cli(args),
@@ -137,7 +137,7 @@ fn print_help() {
            services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--only <round>] [--list]\n\
            bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]\n\
            package\n\
-           guide-check\n\
+           {guide_check}\n\
            {readme_consumer}\n\
            protocol-smoke [options]\n\
            full-backend-token [--jwt-key-file <path>] [--user <subject>]\n\
@@ -162,6 +162,7 @@ fn print_help() {
         doctor = doctor::USAGE,
         config_check = config_check::USAGE,
         verify_all = verify_all::USAGE,
+        guide_check = guide_check::USAGE,
         readme_consumer = readme_consumer::USAGE
     );
 }

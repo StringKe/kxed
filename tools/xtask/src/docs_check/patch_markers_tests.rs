@@ -82,7 +82,7 @@ fn documents() -> Vec<(String, String)> {
     let guide = format!("# Guide\n\nPostgreSQL 要加补丁表。\n\n```toml\n[patch.crates-io]\n```\n\n漏抄时报 `{PATCH_MARKER}`。\n");
     let english = "Copy the Patch table from the README.\n".to_owned();
     vec![
-        ("docs/GUIDE.md".to_owned(), guide),
+        ("docs/guide/01-start.md".to_owned(), guide),
         ("docs/en/README.md".to_owned(), english),
     ]
 }
@@ -136,13 +136,19 @@ fn a_retired_patch_table_or_marker_is_reported_at_every_mention() {
         .collect();
     assert_eq!(
         lines,
-        ["docs/GUIDE.md:3", "docs/GUIDE.md:6", "docs/en/README.md:1"],
+        [
+            "docs/guide/01-start.md:3",
+            "docs/guide/01-start.md:6",
+            "docs/en/README.md:1"
+        ],
         "{table:#?}"
     );
     let marker = patch_retirement::check(true, false, &[], &documents());
     assert_eq!(marker.len(), 1, "{marker:#?}");
     assert!(
-        marker[0].starts_with(&format!("docs/GUIDE.md:9: mentions `{PATCH_MARKER}`")),
+        marker[0].starts_with(&format!(
+            "docs/guide/01-start.md:9: mentions `{PATCH_MARKER}`"
+        )),
         "{marker:#?}"
     );
 }
@@ -160,7 +166,7 @@ fn the_scan_follows_the_code_and_leaves_history_and_upstream_copies_alone() {
         ("docs/UPGRADING.md", mention),
         ("docs/verification/2026-10-01-run.md", mention),
         ("third_party/README.md", mention),
-        ("docs/GUIDE.md", "# Guide\n\n不需要额外配置。\n"),
+        ("docs/guide/01-start.md", "# Guide\n\n不需要额外配置。\n"),
     ];
     let directory = tempfile::tempdir().unwrap();
     for (path, content) in files {

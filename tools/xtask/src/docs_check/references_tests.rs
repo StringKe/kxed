@@ -64,8 +64,9 @@ fn names_keys_urls_generated_and_application_paths_are_not_checked() {
     );
     assert!(code_paths::skipped("CHANGELOG.md", &[]));
     assert!(code_paths::skipped("docs/verification/2026.md", &[]));
-    assert!(code_paths::skipped("docs/GUIDE.md", &["docs/GUIDE.md"]));
-    assert!(!code_paths::skipped("docs/SPEC.md", &["docs/GUIDE.md"]));
+    let guides = ["docs/guide/01-start.md".to_owned()];
+    assert!(code_paths::skipped("docs/guide/01-start.md", &guides));
+    assert!(!code_paths::skipped("docs/SPEC.md", &guides));
 }
 
 const FULL_BACKEND: &str = "# full-backend\n\n## 运行\n\n```bash\noperator=\"$(cargo xtask full-backend-token)\"\nauth=\"authorization: Bearer $operator\"\ncurl --fail http://127.0.0.1:8080/plugins\ncurl --fail http://127.0.0.1:8080/healthz?x=1\ncurl --fail -H \"authorization: Bearer $operator\" http://127.0.0.1:8080/\ncurl --fail \\\n  -H \"Authorization: Bearer $operator\" \\\n  -d '{\"a\":1}' \\\n  http://127.0.0.1:8080/jobs/1\ncurl --fail -H \"$auth\" -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3'\ncurl --fail --header \"${auth}\" http://127.0.0.1:8080/rooms/a\n```\n\n## 安全边界\n\n| 入口 | 无凭据 | 用户 |\n| --- | --- | --- |\n| `/plugins`、`/healthz`、`/static/*` | 允许 | 允许 |\n| `/` | 401 | 允许 |\n| `/jobs/*` | 401 | 403 |\n";

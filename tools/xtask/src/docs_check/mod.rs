@@ -17,6 +17,9 @@ mod features;
 mod fixtures;
 #[cfg(test)]
 mod fixtures_tests;
+mod guide_pages;
+#[cfg(test)]
+mod guide_pages_tests;
 mod layout;
 mod licenses;
 mod links;
@@ -25,6 +28,9 @@ mod metrics;
 mod non_exhaustive;
 #[cfg(test)]
 mod non_exhaustive_tests;
+mod ownership;
+#[cfg(test)]
+mod ownership_tests;
 mod patch_markers;
 #[cfg(test)]
 mod patch_markers_tests;
@@ -38,6 +44,9 @@ mod references_tests;
 mod releasing;
 #[cfg(test)]
 mod releasing_tests;
+mod repetition;
+#[cfg(test)]
+mod repetition_tests;
 mod round_commands;
 #[cfg(test)]
 mod round_commands_tests;
@@ -57,6 +66,7 @@ mod translations;
 mod translations_tests;
 mod upgrading;
 
+use crate::guide_check::catalog;
 use crate::support;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
@@ -72,8 +82,8 @@ const RULES: &[&str] = &[
     "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
     "third_party/README.md lists exactly the crates that reference the patch marker",
     "every third_party copy carries a license text",
-    "Rust blocks in docs/*.md (except GUIDE, FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
-    "the English README, GUIDE and MODEL match their originals",
+    "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
+    "the English README, MODEL and guide pages match their originals, with no orphan translation",
     "full-backend curl examples carry authorization",
     "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names and error codes match the code",
     "cited commit hashes are in HEAD's history",
@@ -84,6 +94,9 @@ const RULES: &[&str] = &[
     "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
     "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
     "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types",
+    "no two prose paragraphs share 50 or more consecutive characters",
+    "details registered in docs/README.md appear only in their owner document",
+    "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
 ];
 
 pub fn run() -> Result<()> {
@@ -158,12 +171,19 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         let present = tracked.child_dirs(fixtures::FIXTURES);
         failures.extend(fixtures::check(&read(root, fixtures::README)?, &present));
     }
+    failures.extend(repetition::run(root, tracked)?);
+    if tracked.is_file(ownership::README) {
+        failures.extend(ownership::run(root, tracked)?);
+    }
+    if tracked.is_dir(catalog::GUIDE_DIR) {
+        failures.extend(guide_pages::run(root, tracked)?);
+    }
     Ok(failures)
 }
 
 /// 逐篇 Markdown 运行的规则。
 fn documents(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec<String>> {
-    let readers_projects = readers_projects();
+    let readers_projects = readers_projects(tracked);
     let produced = sources::words(root, tracked, &[metrics::PREFIX])?;
     let table = match tracked.is_file(metrics::DESIGN) {
         true => metrics::design_table(&read(root, metrics::DESIGN)?),
@@ -231,20 +251,25 @@ fn cluster_keys(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     Ok(failures)
 }
 
-/// 教程里的文件路径属于读者自己的工程，由 guide-check 重建验证，不按仓库树解析。
-fn readers_projects() -> Vec<&'static str> {
-    let guides = crate::guide_check::GUIDES
+/// 教程里的文件路径属于读者自己的工程，由 guide-check 重建验证，不按仓库树解析；
+/// 编号断档时 guide_pages 报错，这里仍按文件名认出分篇，避免同一问题再派生一串路径误报。
+fn readers_projects(tracked: &Tracked) -> Vec<String> {
+    let pages = tracked
+        .files_in(catalog::GUIDE_DIR)
+        .into_iter()
+        .filter(|name| catalog::number(name).is_some());
+    let single = catalog::SINGLE
         .iter()
-        .map(|(_, document)| *document);
-    let translated = translations::PAIRS
-        .iter()
-        .filter(|(original, _)| {
-            crate::guide_check::GUIDES
-                .iter()
-                .any(|(_, guide)| guide == original)
+        .map(|(_, document)| (*document).to_owned());
+    pages
+        .flat_map(|name| {
+            [
+                format!("{}/{name}", catalog::GUIDE_DIR),
+                format!("{}/{name}", translations::ENGLISH_GUIDE_DIR),
+            ]
         })
-        .map(|(_, english)| *english);
-    guides.chain(translated).collect()
+        .chain(single)
+        .collect()
 }
 
 fn error_codes(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
