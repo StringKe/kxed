@@ -14,7 +14,7 @@ const ON_SIGNATURE: &str = "#[on(Notice)] handler takes an optional context and 
 enum Context {
     None,
     App,
-    Task(Type),
+    Task(Box<Type>),
 }
 
 pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
@@ -172,7 +172,7 @@ fn inspect(input: &ItemFn, delivery: Delivery) -> syn::Result<Context> {
     let Type::Reference(reference) = &*first.ty else {
         return Err(syn::Error::new_spanned(&first.ty, ON_SIGNATURE));
     };
-    Ok(Context::Task((*reference.elem).clone()))
+    Ok(Context::Task(reference.elem.clone()))
 }
 
 fn returns_unit(output: &syn::ReturnType) -> syn::Result<bool> {

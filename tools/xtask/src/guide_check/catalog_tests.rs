@@ -10,19 +10,16 @@ fn documents(paths: &[&str]) -> Vec<String> {
 
 #[test]
 fn numbered_pages_come_first_in_order_and_single_guides_follow() {
-    let found = guides(
-        [
-            "docs/guide/02-http.md",
-            "docs/guide/README.md",
-            "docs/guide/troubleshooting.md",
-            "docs/guide/01-start.md",
-            "docs/en/guide/01-start.md",
-            "docs/guide/assets/03-x.md",
-            "docs/guide/notes.md",
-            "docs/SPEC.md",
-        ]
-        .into_iter(),
-    )
+    let found = guides([
+        "docs/guide/02-http.md",
+        "docs/guide/README.md",
+        "docs/guide/troubleshooting.md",
+        "docs/guide/01-start.md",
+        "docs/en/guide/01-start.md",
+        "docs/guide/assets/03-x.md",
+        "docs/guide/notes.md",
+        "docs/SPEC.md",
+    ])
     .unwrap();
     let mut expected = vec![
         Guide {
@@ -50,15 +47,15 @@ fn without_pages_only_the_single_guides_remain() {
 
 #[test]
 fn a_gap_or_a_repeated_number_fails() {
-    let gap = guides(["docs/guide/01-start.md", "docs/guide/03-ws.md"].into_iter()).unwrap_err();
+    let gap = guides(["docs/guide/01-start.md", "docs/guide/03-ws.md"]).unwrap_err();
     assert!(
         format!("{gap:#}")
             .contains("docs/guide/03-ws.md is numbered 03 but the next guide page must be 02"),
         "{gap:#}"
     );
-    let late = guides(["docs/guide/02-http.md"].into_iter()).unwrap_err();
+    let late = guides(["docs/guide/02-http.md"]).unwrap_err();
     assert!(format!("{late:#}").contains("must be 01"), "{late:#}");
-    let twice = guides(["docs/guide/01-a.md", "docs/guide/01-b.md"].into_iter()).unwrap_err();
+    let twice = guides(["docs/guide/01-a.md", "docs/guide/01-b.md"]).unwrap_err();
     assert!(
         format!("{twice:#}")
             .contains("docs/guide/01-a.md and docs/guide/01-b.md share the number 01"),
@@ -72,7 +69,7 @@ fn arguments(args: &[&str]) -> Vec<String> {
 
 #[test]
 fn only_selects_the_named_guides_and_rejects_unknown_ones() {
-    let all = guides(["docs/guide/01-start.md", "docs/guide/02-http.md"].into_iter()).unwrap();
+    let all = guides(["docs/guide/01-start.md", "docs/guide/02-http.md"]).unwrap();
     assert_eq!(select(all.clone(), &[]).unwrap(), all);
     let one = select(
         all.clone(),

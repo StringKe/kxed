@@ -50,7 +50,7 @@ impl App {
     }
 
     pub(super) fn loader(&self) -> ConfigLoader {
-        self.config_loader.clone().unwrap_or_else(ConfigLoader::new)
+        self.config_loader.clone().unwrap_or_default()
     }
 
     /// 预检只要错误，构造出的值随即丢弃。

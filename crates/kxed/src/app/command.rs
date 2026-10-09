@@ -53,7 +53,7 @@ impl App {
         F: FnOnce(AppCtx) -> Fut,
         Fut: Future<Output = Result<T>>,
     {
-        let loader = self.config_loader.take().unwrap_or_else(ConfigLoader::new);
+        let loader = self.config_loader.take().unwrap_or_default();
         self.config_loader = Some(command_loader(loader)?);
         self.http_addr = Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
         self.ws_addr = None;

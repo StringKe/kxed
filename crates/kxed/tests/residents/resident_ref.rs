@@ -93,7 +93,7 @@ async fn an_invalid_resident_id_fails_the_call_not_the_reference() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn undeclared_limits_default_to_the_protocol_limits() {
-    assert!(LARGE < MAX_TASK_INPUT_BYTES);
+    const { assert!(LARGE < MAX_TASK_INPUT_BYTES) };
     let running = App::new().config(ephemeral()).start().await.expect("start");
 
     let length = running

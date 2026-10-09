@@ -120,8 +120,7 @@ async fn an_invalid_key_is_rejected_when_the_submit_is_awaited() {
         .submit(Reserve { seat: 1 })
         .key("")
         .await
-        .err()
-        .expect("an empty key must be rejected");
+        .expect_err("an empty key must be rejected");
     let error = AppErr::from(error);
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     assert_eq!(error.code(), Some("task_invalid_idempotency_key"));
