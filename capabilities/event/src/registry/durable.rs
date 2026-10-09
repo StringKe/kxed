@@ -30,19 +30,36 @@ static NAMES: LazyLock<HashMap<&'static str, &'static DurableOnName>> = LazyLock
         .collect()
 });
 
-/// 旧名到现名：`aliases` 优先，其次是声明处路径，后者让加上 `identity` 之前、以及缺省身份还是 `module_path::fn` 时写下的记录仍能找回。
-static RENAMED: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
-    let mut index: HashMap<&'static str, &'static str> = inventory::iter::<DurableOnName>
+static RENAMED: LazyLock<HashMap<&'static str, &'static str>> =
+    LazyLock::new(|| renamed(inventory::iter::<DurableOnName>.into_iter()));
+
+/// 旧名到现名，优先级依次是 `aliases`、声明处路径、补 `identity` 之前的缺省身份 `<crate 名>::fn`。
+/// 缺省身份不参与重名校验：同 crate 两个同名函数都写了 `identity` 时它归属不明，两边都不登记，旧记录要靠 `aliases` 接回。
+pub(super) fn renamed<'a>(
+    names: impl Iterator<Item = &'a DurableOnName>,
+) -> HashMap<&'a str, &'a str> {
+    let names: Vec<&DurableOnName> = names.collect();
+    let mut defaults: HashMap<&str, Option<&str>> = HashMap::new();
+    for name in names.iter().filter(|name| name.default != name.handler) {
+        defaults
+            .entry(name.default)
+            .and_modify(|owner| *owner = None)
+            .or_insert(Some(name.handler));
+    }
+    let mut index: HashMap<&str, &str> = defaults
         .into_iter()
-        .map(|name| (name.source, name.handler))
+        .filter_map(|(default, owner)| Some((default, owner?)))
         .collect();
-    for name in inventory::iter::<DurableOnName> {
+    for name in &names {
+        index.insert(name.source, name.handler);
+    }
+    for name in &names {
         for alias in name.aliases {
             index.insert(*alias, name.handler);
         }
     }
     index
-});
+}
 
 fn durable<'a>(handlers: impl Iterator<Item = &'a EventOn>) -> impl Iterator<Item = &'a EventOn> {
     handlers.filter(|handler| handler.delivery == OnDelivery::Durable)
@@ -54,7 +71,7 @@ pub fn durable_subscribers(identity: &str) -> &'static [&'static EventOn] {
     BY_IDENTITY.get(identity).map_or(&[], Vec::as_slice)
 }
 
-/// 按投递记录里的名字找回 durable 订阅者：先比持久身份，再比 `aliases` 与声明处路径；都不匹配时返回 `None`。
+/// 按投递记录里的名字找回 durable 订阅者：先比持久身份，再比 `aliases`、声明处路径与补 `identity` 之前的缺省身份；都不匹配时返回 `None`。
 #[doc(hidden)]
 pub fn durable_handler(handler: &str) -> Option<&'static EventOn> {
     BY_HANDLER.get(handler).copied().or_else(|| {

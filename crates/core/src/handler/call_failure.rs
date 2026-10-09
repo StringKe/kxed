@@ -30,7 +30,7 @@ pub trait CallFailure: std::error::Error {
     fn class(&self) -> FailureClass;
 
     /// 持久重试的分类：Task 的 `NormalTask::should_retry`、durable Event 订阅与 Fly `resource_error_of` 都按它判定。
-    /// 与 [`Self::class`] 只在没有记录分类的 `AppErr` 5xx（`AppErr::internal`、io 错误）上不同，它们按 `Indeterminate`；
+    /// 分不出语句是否生效的 5xx 按 `Indeterminate`，与 [`Self::class`] 不同：没有记录分类的 `AppErr` 5xx 与 seaorm `DbError` 的 `database_error`；
     /// 包装其他 `CallFailure` 的实现要委托内层，`#[derive(CallFailure)]` 的 `transparent` 变体已经委托。
     fn retry_class(&self) -> FailureClass {
         self.class()
@@ -42,7 +42,7 @@ pub trait CallFailure: std::error::Error {
     }
 
     /// 无法证明没有执行，副作用可能已提交。与 [`Self::is_retryable`] 不会同时为 true；已执行的业务错误是 `Settled`
-    /// 且这里为 true，实现方覆盖默认值。没有记录分类的 `AppErr` 5xx 与 [`Self::retry_class`] 一致，这里为 true。
+    /// 且这里为 true，实现方覆盖默认值。`retry_class` 与 `class` 不同的实现在这里与 [`Self::retry_class`] 一致，为 true。
     fn may_have_executed(&self) -> bool {
         self.class() == FailureClass::Indeterminate
     }

@@ -89,11 +89,13 @@ pub struct EventOn {
 
 inventory::collect!(EventOn);
 
-/// `#[on(E, durable)]` 的命名登记：投递记录里存的名字可以是 `handler`、`aliases` 之一或声明处路径 `source`。
+/// `#[on(E, durable)]` 的命名登记：投递记录里存的名字可以是 `handler`、`aliases` 之一、缺省持久身份 `default` 或声明处路径 `source`。
 #[doc(hidden)]
 pub struct DurableOnName {
     pub handler: &'static str,
     pub source: &'static str,
+    /// 不写 `identity` 时的持久身份 `<crate 名>::fn`；补上 `identity` 之前写下的记录存的是它。
+    pub default: &'static str,
     pub explicit: bool,
     pub aliases: &'static [&'static str],
 }

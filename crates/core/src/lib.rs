@@ -58,7 +58,7 @@ pub use handler::{validation_error, Valid, ValidationRejection, VALIDATION_FAILE
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]
-pub use kind::{key_of, kind_of};
+pub use kind::key_of;
 pub use request::{
     canonical_path, forwarded_client, is_path_rule, source_prefix, DeadlineSetCookie, GuardName,
     GuardNameError, Identity, IdentityError, IdentitySet, IdentitySetError, PathPrefixTable,

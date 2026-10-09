@@ -1,4 +1,4 @@
-//! durable 订阅者改名后，旧名记录经 `aliases` 或声明处路径接回；找不到订阅者的记录按退避重试后才进死信。
+//! durable 订阅者改名后，旧名记录经 `aliases`、声明处路径或补 `identity` 之前的缺省身份接回；找不到订阅者的记录按退避重试后才进死信。
 
 use super::keyed_tests::runtime;
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
@@ -79,13 +79,18 @@ fn record(handler: &str, n: u64) -> DurableEventDelivery {
     }
 }
 
+/// 订阅者不在 crate 根：补 `identity` 之前按缺省身份 `<crate 名>::fn` 写下的记录与声明处路径是两个不同的名字，都要接回。
 #[tokio::test]
-async fn the_identity_an_alias_and_the_declaring_path_all_reach_the_subscriber() {
+async fn the_identity_aliases_declaring_path_and_former_default_reach_the_subscriber() {
     let app = AppCtx::new(kxed_core::plugin::AppState::default());
+    let former_default = concat!(env!("CARGO_CRATE_NAME"), "::on_renamed");
+    let declaring_path = concat!(module_path!(), "::on_renamed");
+    assert_ne!(former_default, declaring_path);
     for name in [
         "billing.on_renamed",
         "app::orders::on_renamed",
-        concat!(module_path!(), "::on_renamed"),
+        declaring_path,
+        former_default,
     ] {
         deliver(record(name, 0), app.clone(), None)
             .await

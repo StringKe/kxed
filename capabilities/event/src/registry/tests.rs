@@ -125,6 +125,7 @@ fn an_alias_may_lead_to_one_durable_subscriber_only() {
     let renamed = DurableOnName {
         handler: "billing.on_paid",
         source: "app::billing::on_paid",
+        default: "app::on_paid",
         explicit: true,
         aliases: &["app::orders::on_paid"],
     };
@@ -134,6 +135,7 @@ fn an_alias_may_lead_to_one_durable_subscriber_only() {
     let stolen = DurableOnName {
         handler: "billing.on_shipped",
         source: "app::billing::on_shipped",
+        default: "app::on_shipped",
         explicit: true,
         aliases: &["app::orders::on_paid"],
     };
@@ -164,6 +166,7 @@ fn two_durable_subscribers_with_one_default_name_report_both_paths() {
     let name = |source| DurableOnName {
         handler: "app::audit",
         source,
+        default: "app::audit",
         explicit: false,
         aliases: &[],
     };
@@ -191,6 +194,43 @@ fn two_durable_subscribers_with_one_default_name_report_both_paths() {
         [&billing, &orders].into_iter(),
     ));
     assert!(error.contains("same identity, so change one"), "{error}");
+}
+
+#[test]
+fn records_written_before_an_identity_was_added_find_the_subscriber() {
+    let paid = DurableOnName {
+        handler: "billing.on_paid",
+        source: "app::orders::on_paid",
+        default: "app::on_paid",
+        explicit: true,
+        aliases: &[],
+    };
+    let renamed = durable::renamed([&paid].into_iter());
+    assert_eq!(renamed.get("app::on_paid"), Some(&"billing.on_paid"));
+    assert_eq!(
+        renamed.get("app::orders::on_paid"),
+        Some(&"billing.on_paid")
+    );
+
+    let audit = DurableOnName {
+        handler: "billing.audit",
+        source: "app::billing::audit",
+        default: "app::audit",
+        ..paid
+    };
+    let unclaimed = DurableOnName {
+        handler: "orders.audit",
+        source: "app::orders::audit",
+        ..audit
+    };
+    let renamed = durable::renamed([&audit, &unclaimed].into_iter());
+    assert_eq!(renamed.get("app::audit"), None);
+    let claimed = DurableOnName {
+        aliases: &["app::audit"],
+        ..unclaimed
+    };
+    let renamed = durable::renamed([&audit, &claimed].into_iter());
+    assert_eq!(renamed.get("app::audit"), Some(&"orders.audit"));
 }
 
 #[test]

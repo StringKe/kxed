@@ -136,6 +136,11 @@ impl CallFailure for DbError {
             _ => self.class(),
         }
     }
+
+    /// 与 [`Self::retry_class`] 同一依据：未归类的库错误分不出语句是否已生效，`?` 前后结论一致。
+    fn may_have_executed(&self) -> bool {
+        matches!(self.kind, Kind::ConnectionLost | Kind::Other)
+    }
 }
 
 impl From<DbError> for AppErr {

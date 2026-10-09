@@ -52,13 +52,13 @@ fn missing_records_are_404_and_other_errors_hide_their_text() {
     }
     let (wrapped, response) = respond(DbErr::Custom("table secret_notes is broken".into()));
     assert!(!wrapped.is_retryable());
-    assert!(!wrapped.may_have_executed());
+    assert!(wrapped.may_have_executed());
     assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(response.code(), Some("database_error"));
     assert!(!response.to_string().contains("secret"));
 }
 
-/// 直接返回 `DbError` 与先 `?` 成 `AppErr` 的持久重试结论相同：未归类的库错误按退避重试。
+/// 直接返回 `DbError` 与先 `?` 成 `AppErr` 的持久重试与「可能已执行」结论相同：未归类的库错误按退避重试。
 #[test]
 fn unclassified_errors_keep_the_retry_class_through_app_err() {
     use kxed_core::FailureClass;
@@ -66,9 +66,11 @@ fn unclassified_errors_keep_the_retry_class_through_app_err() {
     assert_eq!(wrapped.class(), FailureClass::Settled);
     assert_eq!(wrapped.retry_class(), FailureClass::Indeterminate);
     assert_eq!(response.retry_class(), FailureClass::Indeterminate);
+    assert!(wrapped.may_have_executed() && response.may_have_executed());
     let (wrapped, response) = respond(DbErr::RecordNotFound("notes".into()));
     assert_eq!(wrapped.retry_class(), FailureClass::Settled);
     assert_eq!(response.retry_class(), FailureClass::Settled);
+    assert!(!wrapped.may_have_executed() && !response.may_have_executed());
 }
 
 #[test]

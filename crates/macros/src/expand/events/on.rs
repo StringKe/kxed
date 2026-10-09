@@ -7,7 +7,7 @@ use syn::parse::ParseStream;
 use syn::spanned::Spanned;
 use syn::{parse_macro_input, Expr, ExprArray, FnArg, ItemFn, Lit, LitStr};
 
-const ON_SIGNATURE: &str = "#[on(Notice)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`";
+const ON_SIGNATURE: &str = "#[on(Notice)] handler takes an optional `&AppCtx` and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`; the context type must end in `AppCtx`, a type alias is not accepted";
 
 pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     let capability = match event_path() {
@@ -115,14 +115,15 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         "::",
         ::core::stringify!(#fname)
     ));
-    // durable 缺省持久身份与 `#[task]` 同口径，搬 module 不变，旧版本按声明处路径写下的记录经 `source` 接回；其余订阅的名字只进日志，保留声明处路径。
+    let default = quote!(::core::concat!(
+        ::core::env!("CARGO_CRATE_NAME"),
+        "::",
+        ::core::stringify!(#fname)
+    ));
+    // durable 缺省持久身份与 `#[task]` 同口径，搬 module 不变；旧版本按声明处路径、补 `identity` 之前按缺省身份写下的记录经 `source` 与 `default` 接回。其余订阅的名字只进日志，保留声明处路径。
     let handler = match &args.identity {
         Some(identity) => quote!(#identity),
-        None if kind == Delivery::Durable => quote!(::core::concat!(
-            ::core::env!("CARGO_CRATE_NAME"),
-            "::",
-            ::core::stringify!(#fname)
-        )),
+        None if kind == Delivery::Durable => default.clone(),
         None => source.clone(),
     };
     let durable_name = (kind == Delivery::Durable).then(|| {
@@ -133,6 +134,7 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
                 #private::DurableOnName {
                     handler: #handler,
                     source: #source,
+                    default: #default,
                     explicit: #explicit,
                     aliases: &[#(#aliases),*],
                 }

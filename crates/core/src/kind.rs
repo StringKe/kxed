@@ -1,23 +1,11 @@
-//! 稳定编号（kind）派生算法：把稳定路径字符串（例如 `module_path!()` 与
-//! 类型名拼接出的 identity）哈希成 wire 协议使用的 `u16`。`kxed-task` 与
-//! `kxed-resident`（经宏展开）都依赖同一份实现。
+//! 声明 identity（缺省 `<crate 名>::名字`）到 wire 与存储 64 位键的派生算法。
+//! Task、Resident 与 dispatch（经宏展开）共用同一份实现，跨进程两端才能算出同一个键。
 
 const PRIME_1: u64 = 11_400_714_785_074_694_791;
 const PRIME_2: u64 = 14_029_467_366_897_019_727;
 const PRIME_3: u64 = 1_609_587_929_392_839_161;
 const PRIME_4: u64 = 9_650_029_242_287_828_579;
 const PRIME_5: u64 = 2_870_177_450_012_600_261;
-
-/// 对 `identity` 做 xxHash64（seed 0）取低 16 位，落在 `[0, reserved_max]`
-/// 保留段时向上偏移到保留段之后。`reserved_max` 由调用方传入各自权威的
-/// 保留段边界，这里只做打分，不做权威校验。
-pub const fn kind_of(identity: &str, reserved_max: u16) -> u16 {
-    let mut kind = xxhash64(identity.as_bytes()) as u16;
-    if kind <= reserved_max {
-        kind = kind.wrapping_add(reserved_max + 1);
-    }
-    kind
-}
 
 /// Task、Resident 与 dispatch 的 64 位稳定键：`identity` 的 xxHash64（seed 0）。
 /// 64 位下撞车概率可以忽略，不再需要保留段与人工连号；撞车仍由注册表在启动期拒绝。
@@ -125,22 +113,8 @@ const fn avalanche(mut hash: u64) -> u64 {
 mod tests {
     use super::*;
 
-    // 端到端的 xxHash64(seed=0) oracle 交叉验证留在 `kxed-task` 的
-    // `kind_of` 测试里（它已经带 `twox-hash` dev-dependency）；这里只覆盖
-    // 本模块自己就能证明的不变式：保留段偏移和确定性。
-
-    #[test]
-    fn bumps_out_of_reserved_segment() {
-        for reserved_max in [0_u16, 31, 255] {
-            for identity in ["a", "b", "module::Task", "another::Identity"] {
-                let kind = kind_of(identity, reserved_max);
-                assert!(
-                    kind > reserved_max,
-                    "kind {kind} must exceed reserved_max {reserved_max}"
-                );
-            }
-        }
-    }
+    // 与 xxHash64(seed=0) 参考实现的交叉验证在 `kxed-task` 的
+    // `const_hash_matches_xxhash64_seed_zero`（它带 `twox-hash` dev-dependency）。
 
     #[test]
     fn key_of_keeps_all_64_bits_of_the_hash() {
@@ -150,13 +124,7 @@ mod tests {
 
     #[test]
     fn is_deterministic_per_identity() {
-        assert_eq!(
-            kind_of("stable::Identity", 31),
-            kind_of("stable::Identity", 31)
-        );
-        assert_ne!(
-            kind_of("stable::Identity", 31),
-            kind_of("other::Identity", 31)
-        );
+        assert_eq!(key_of("stable::Identity"), key_of("stable::Identity"));
+        assert_ne!(key_of("stable::Identity"), key_of("other::Identity"));
     }
 }
