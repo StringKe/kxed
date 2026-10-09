@@ -35,6 +35,7 @@ fn public_key(field: &'static str) -> &'static str {
         "scheduled_bytes" => "scheduled.bytes",
         "scheduled_horizon" => "scheduled.horizon",
         "running_concurrency" => "concurrency",
+        "default_queue_concurrency" => "queues.default_concurrency",
         "result_items" => "results.items",
         "result_bytes" => "results.bytes",
         "result_ttl" => "results.ttl",
@@ -96,5 +97,11 @@ mod tests {
             "{in_flight}"
         );
         assert!(!in_flight.contains("graph_"), "{in_flight}");
+
+        let queue_default = rejection("tasks.queues.default_concurrency", "0");
+        assert!(
+            queue_default.contains("tasks: queues.default_concurrency must be in 1..=concurrency"),
+            "{queue_default}"
+        );
     }
 }

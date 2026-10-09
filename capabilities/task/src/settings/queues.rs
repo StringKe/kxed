@@ -82,7 +82,7 @@ impl TaskSettings {
         {
             return Err(TaskSettingsError::bound(
                 "default_queue_concurrency",
-                "must be in 1..=running_concurrency",
+                "must be in 1..=concurrency",
             ));
         }
         Ok(())
