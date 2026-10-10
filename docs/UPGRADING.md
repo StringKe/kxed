@@ -3074,7 +3074,7 @@ rg -n 'lookup_schedule::<|CronLookupError::|CronReconcileError \{' -g '*.rs'
 
 ## emit-unified
 
-引入提交：Unreleased
+引入提交：`48868307`（2026-10-10）
 
 发布 Event 只剩一个入口 `ctx.emit(event)`。它返回 `Emit<'_, E>` builder，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，缺省与 `every_process` 订阅者普通投递；没有 durable 订阅者时不要求 Task 存储，`.key` 与 `.within` 不起作用。发布方不再需要知道订阅者的种类，给已上线的事件新增 durable 订阅者时发布处不用改。`emit_durable`、`AppCtxDurableEvents` 与 `EmitDurable` 删除，`EmitDurableError` 改名 `EmitError`，原来同步返回 `Result<(), Reject>` 的 `emit` 改为 `.await` 后返回 `Result<(), EmitError>`：Event 自身的拒收在 `EmitError::Emit(Reject)` 或 `Encode(Reject)` 里，`EmitError::reject()` 取出它，转成 `AppErr` 的状态码与 code 不变。`#[on(E, every_process)]` 订阅里 emit 有 durable 订阅者的事件返回 `EmitError::Submit(ForbiddenOrigin)`。`kxed::event::AppCtxEvents` 改指 facade 的 trait；`kxed_event::AppCtxEvents` 与 `EventService::emit` 仍是同步的 capability 层入口，只投递非 durable 订阅者。
 
@@ -3102,7 +3102,7 @@ assert_eq!(ctx.emit(Notice).await.unwrap_err().reject(), Some(Reject::Busy));
 
 ## push-offline
 
-引入提交：Unreleased
+引入提交：`48868307`（2026-10-10）
 
 `AppCtxPush::push` 返回 `Result<bool, PushError>`：`Ok(true)` 是帧已交给对方连接所在进程，`Ok(false)` 是该 uid 此刻没有在线连接。原来离线是 `Err(PushError::Rejected(Reject::NoRoute))`，handler 里的 `?` 把它变成 404，通知类推送会让已完成的请求失败。`Busy`、`TooLarge`、`Closed` 与 `Unconfirmed` 仍是 `Err`。`FabricHandle::push_user` 的 `UserPushError` 不变。
 
@@ -3114,7 +3114,7 @@ rg -n '\.push\(|PushError::Rejected\(Reject::NoRoute\)' -g '*.rs'
 
 ## task-transaction-unsupported
 
-引入提交：Unreleased
+引入提交：`48868307`（2026-10-10）
 
 `.within(&txn)` 遇到 Redis 存储或显式内存模式时的 `TaskSubmitError::TransactionUnsupported`，code 由 `task_internal` 改为 `task_transaction_unsupported`，仍为 500 与 `Settled`，响应体不再固定为 `internal error`，而是写出去掉 `.within(..)` 或把 `tasks.storage.url` 指到事务所在的库。经 `App::task_store` 或 `TaskService::with_storage` 注入的 `SqlTaskStore` 现在能加入调用方事务，原来返回 `TransactionUnsupported`。`TaskStore` 新增 `sql_store()`（`storage-sql` feature），缺省返回 `None`，内置 SQL 存储返回自身。
 
