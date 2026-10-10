@@ -6,7 +6,7 @@ pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
             let pushed = app
                 .push(Uid(Bytes::from_static(uid)), Notice { value: 9 })
                 .await;
-            if pushed == Err(kxed::presence::PushError::Rejected(Reject::NoRoute)) {
+            if pushed == Ok(false) {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -20,8 +20,8 @@ pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
             .await;
         assert_eq!(
             pushed,
-            Err(kxed::presence::PushError::Rejected(Reject::NoRoute)),
-            "单进程离线 uid 的每次推送都应是 NoRoute"
+            Ok(false),
+            "单进程离线 uid 的每次推送都应是 Ok(false)"
         );
     }
 }

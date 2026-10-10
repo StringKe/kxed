@@ -1,5 +1,5 @@
 //! `App::run_command` 与服务进程共用一份带集群设置的部署配置和 SQLite Task 存储：命令期间登记的 Task 与 Cron
-//! 都不执行，也不写服务进程的地址文件；随后启动的服务进程执行它们，证明这些记录一直可以领取。
+//! 都不执行，也不写服务进程的地址文件；推送、广播与在线查询只看到命令进程自己；随后启动的服务进程执行这些记录。
 
 use kxed::prelude::*;
 use kxed::task::{
@@ -49,6 +49,9 @@ impl NormalTask for Declared {
         Ok(())
     }
 }
+
+#[event]
+struct Notice;
 
 fn every_second() -> CronSchedule {
     CronSchedule::parse("* * * * * * *").unwrap()
@@ -112,6 +115,11 @@ async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
         .run_command(|ctx| async move {
             let pending = ctx.submit(Pending).await?;
             let cron = ctx.schedule_cron(every_second(), Tick).await?;
+            // 命令进程没有连接也不在集群里：推送与广播没有接收者，在线查询是空视图。
+            assert_eq!(ctx.push("someone", Notice).await, Ok(false));
+            assert!(ctx.broadcast("site", Notice).is_ok());
+            assert!(!ctx.is_online("someone"));
+            assert_eq!(ctx.online_count(), 0);
             // 跨过两个 Cron 秒边界与多轮存储轮询；执行面没关时这段时间里 Task 已被领取、Cron 已触发。
             kxed::tokio::time::sleep(Duration::from_millis(2500)).await;
             assert_eq!(pending.status().await?, TaskStatus::Queued);

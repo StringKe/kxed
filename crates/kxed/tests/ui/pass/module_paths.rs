@@ -51,8 +51,7 @@ mod paths {
 
     mod events {
         use kxed::event::{
-            AppCtxDurableEvents, AppCtxEvents, EmitDurable, EmitDurableError, Event,
-            EventMetricsSnapshot, EventService,
+            AppCtxEvents, Emit, EmitError, Event, EventMetricsSnapshot, EventService,
         };
     }
 
@@ -159,7 +158,7 @@ impl Handles<Add> for Tally {
 }
 
 async fn greet(ctx: AppCtx, Path(name): Path<String>) -> Result<Json<String>, AppErr> {
-    ctx.emit(Greeted { name: name.clone() })?;
+    ctx.emit(Greeted { name: name.clone() }).await?;
     let count = ctx.resident::<Tally>(name.as_str()).call(Add(1)).await?;
     let text = ctx.submit(Greeting { name }).await?.output().await?;
     Ok(Json(format!("{text} #{count}")))

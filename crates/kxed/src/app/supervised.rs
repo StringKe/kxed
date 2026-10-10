@@ -66,11 +66,15 @@ impl App {
         let startup = spawn_startup(self, aborted);
         tokio::pin!(startup);
         tokio::select! {
-            started = &mut startup => match started? {
-                Startup::Ready(running) => Ok(Some(Supervised { running: *running, signals, _logs: logs })),
-                Startup::Aborted(result) => {
-                    result?;
-                    Err(aborted_startup())
+            started = &mut startup => match started.and_then(|started| match started {
+                Startup::Ready(running) => Ok(running),
+                Startup::Aborted(result) => result.and_then(|()| Err(aborted_startup())),
+            }) {
+                Ok(running) => Ok(Some(Supervised { running: *running, signals, _logs: logs })),
+                // main 返回的 Err 只按 Debug 写到 stderr；JSON 日志的采集方要在这里看到启动失败。
+                Err(error) => {
+                    tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
+                    Err(error)
                 }
             },
             signal = signals.recv() => {

@@ -91,7 +91,8 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             user: join.user.clone(),
             text: incoming.text,
             seq,
-        })?;
+        })
+        .await?;
     }
     Ok(())
 }
@@ -163,21 +164,23 @@ chat_posts_seen_total 1
 |---|---|---|
 | `#[on(ChatPosted)]` | 只在 emit 所在进程执行一次 | 广播到 topic；广播自己会扇出到其他进程上的连接，所以只做一次 |
 | `#[on(ChatPosted, every_process)]` | 每个进程各执行一次 | 各进程自己的计数或缓存失效 |
-| `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次，只由 `emit_durable` 触发；`emit_durable` 也投递前两种 | 本例不用，见下文 |
+| `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次 | 本例不用，见下文 |
+
+发布只有 `ctx.emit(event).await` 一种写法，它按订阅声明投递三种订阅，发布方不用知道订阅者是哪一种：以后在别的模块给这个事件加 durable 订阅者，发布处不用改。
 
 订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`；durable 订阅的首参也可以写 `ctx: &TaskCtx`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。订阅里的 `ctx` 不带发布方的请求，`ctx.identity()` 总是 `None`，`require_role` 与 `require_permission` 总是返回 401；需要发布方身份时把用户 id 写进 Event 字段。
 
-`emit` 不等订阅者执行完。所有可接纳的一方都满载时返回 `Reject::Busy`，经 `?` 成为带 `Retry-After` 的 503；没有任何订阅者时同样返回 `Ok`。HTTP handler 在业务写入之后才 emit 时写 `.after_side_effect()?`，免得客户端按 503 重发，见 [返回错误](02-http.md#返回错误)。必须送达的事件用 `emit_durable`。合同见 [SPEC 第 7.9 节](../SPEC.md#79-event)。
+`emit` 不等订阅者执行完。所有可接纳的一方都满载时返回 `EmitError::Emit(Reject::Busy)`（`error.reject()` 取出 `Reject`），经 `?` 成为带 `Retry-After` 的 503；事件有 `durable` 订阅者且持久记录已接纳时，普通订阅者被拒不报错；没有任何订阅者时同样返回 `Ok`。HTTP handler 在业务写入之后才 emit 时写 `.await.after_side_effect()?`，免得客户端按 503 重发，见 [返回错误](02-http.md#返回错误)。必须执行的订阅声明为 `durable`。合同见 [SPEC 第 7.9 节](../SPEC.md#79-event)。
 
 Event 的名字同时是跨进程身份和 WebSocket 信封里的 `kind`，本例没写，所以 `kind` 是 `ChatPosted`；要固定时写 `#[event(name = "chat.posted")]`。给已上线的 Event 加字段时写 `#[serde(default)]`，规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。Event、Task、Resident 消息里的二进制字段写 `Bytes`（prelude 已导出），不写 `Vec<u8>`：普通 `Vec<u8>` 按整数数组编码，体积约翻倍。
 
 ## 订阅里能做什么
 
-缺省订阅和 durable 订阅里可以提交 Task、登记 Cron、调用 Resident 和 `emit_durable`。
+缺省订阅和 durable 订阅里可以提交 Task、登记 Cron、调用 Resident 和发布有 durable 订阅者的事件。
 
-`every_process` 订阅在每个进程各执行一次，在里面提交 Task 会让一次 emit 变成 N 个 Task，所以运行时返回 500 `task_forbidden_origin`；由它 emit 触发的订阅同样受限。改法是去掉 `every_process`，或改用 `durable`。
+`every_process` 订阅在每个进程各执行一次，在里面提交 Task 会让一次 emit 变成 N 个 Task，所以运行时返回 500 `task_forbidden_origin`；由它 emit 触发的订阅同样受限，在里面 emit 有 durable 订阅者的事件也返回这个错误。改法是去掉 `every_process`，或改用 `durable`。
 
-`emit`、`resident`、`push` 与 `broadcast` 在 `every_process` 订阅里不受限，但同样每个进程各执行一次。只该执行一次的副作用写在缺省订阅或 durable 订阅里。
+`resident`、`push`、`broadcast` 与 emit 没有 durable 订阅者的事件在 `every_process` 订阅里不受限，但同样每个进程各执行一次。只该执行一次的副作用写在缺省订阅或 durable 订阅里。
 
 ## durable 订阅
 
@@ -192,20 +195,18 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
     send_receipt(&mailer, &message_id, event.order_id, &event.email).await
 }
 
-ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
+ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 ```
 
 `ctx.delivery_key()` 对同一事件、同一订阅者的每次重试都相同，用作下游服务的幂等键或去重表主键。
 
-有 durable 订阅者的事件一律用 `emit_durable` 发布。它先为每个 durable 订阅者接纳一条持久 Task，再把同一事件投给缺省订阅和 `every_process` 订阅，发布方不用关心订阅者是哪一种；已上线的事件新增 durable 订阅者时，把发布处的 `emit` 改成 `emit_durable`。
-
-普通 `emit` 只执行另外两种订阅，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total` 并写 warn。没有 durable 订阅者时 `emit_durable` 就是一次 `emit`，不需要 Task 存储。带 `.within(&txn)` 时只有持久记录随事务提交，其余订阅者在 `.await` 时就派发。
+发布写法与其他事件相同。`emit` 先为每个 durable 订阅者接纳一条持久 Task，再把同一事件投给缺省订阅和 `every_process` 订阅；接纳 durable 投递需要 Task 存储，经 `kxed::App` 启动时有 durable 订阅者就按 `tasks.storage.url` 打开。没有 durable 订阅者的事件不需要 Task 存储，`.key` 与 `.within` 也不起作用。带 `.within(&txn)` 时只有持久记录随事务提交，其余订阅者在 `.await` 时就派发。
 
 发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递 durable 订阅者，缺省与 `every_process` 订阅者每次都会执行。键来自可选的 `Idempotency-Key` 请求头时写 `.maybe_key(option)`，`None` 等于不设键，与 Task 的 `maybe_key` 相同。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
 
 失败时按错误的 `class()` 处理：确定没执行和结果未知的失败按退避重试，结局已定的失败（如 4xx）直接进死信。`AppErr::internal` 属于结果未知，会重试。错误文本多长都按分类处理，进了死信后 `dead_letters` 的 `failure` 写明订阅者、Event 与原因。分类见 [失败分类](../GLOSSARY.md#失败分类)。
 
-每条投递记录是一条 Task 输入，载荷上限比普通 `emit` 小，装不下时 `emit_durable` 在提交前返回 413；大附件写进对象存储，事件只带引用。
+每条投递记录是一条 Task 输入，载荷上限比 Event 帧小，有 durable 订阅者的事件装不下时 `emit` 在提交前返回 413；大附件写进对象存储，事件只带引用。
 
 ## 改名
 

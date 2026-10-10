@@ -16,9 +16,9 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str) |
-| Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout) |
-| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported) |
+| Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified) |
+| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error)、[push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
@@ -750,7 +750,7 @@ async fn ledger(ctx: &AppCtx, event: Audited) -> Result<(), AppErr> {
 }
 
 async fn audit(ctx: AppCtx) -> Result<(), AppErr> {
-    ctx.emit_durable(Audited { n: 1 }).await?;
+    ctx.emit(Audited { n: 1 }).await?;
     Ok(())
 }
 ```
@@ -1814,7 +1814,7 @@ rg -n 'task_internal|ForbiddenOrigin' -g '*.rs' -g '*.yaml' -g '*.ts'
 
 本机有订阅者却全部拒收（队列满）、也没有对端接纳时，`emit` 在单进程同样返回 `Reject::Busy`（503 `busy`），只有缺省 `#[on(E)]` 订阅者时同理；原来 N=1 返回 `Ok`，N>1 返回 `Busy`，结局随进程数变化。没有任何订阅者时仍是 `Ok`，本机至少一个订阅者接纳时也仍是 `Ok`。
 
-迁移：`ctx.emit(e)?` 的 handler 在单进程压测下也可能得到 503，需要时按 `Busy` 退避，或改用 `emit_durable`。
+迁移：`ctx.emit(e)?` 的 handler 在单进程压测下也可能得到 503，需要时按 `Busy` 退避，或给订阅声明 `durable`（现行写法见 [emit-unified](#emit-unified)）。
 
 ```bash
 rg -n '\.emit\(' -g '*.rs'
@@ -3071,3 +3071,55 @@ rg -n 'lookup_schedule::<|CronLookupError::|CronReconcileError \{' -g '*.rs'
 ```
 
 迁移：`ctx.lookup_schedule::<T>(CronScheduleId::from_str(&id)?)` 改为 `ctx.lookup_schedule::<T>(&id)`；手里已有 `CronScheduleId` 时写 `ctx.lookup_schedule::<T>(&id.to_string())` 或改用 `TaskService::lookup_schedule`。穷举匹配 `CronLookupError` 的代码补 `InvalidId(_)` 分支或沿用 `_` 分支；`CronReconcileError { retired, error }` 模式改为 `CronReconcileError { retired, error, .. }`。
+
+## emit-unified
+
+引入提交：Unreleased
+
+发布 Event 只剩一个入口 `ctx.emit(event)`。它返回 `Emit<'_, E>` builder，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，缺省与 `every_process` 订阅者普通投递；没有 durable 订阅者时不要求 Task 存储，`.key` 与 `.within` 不起作用。发布方不再需要知道订阅者的种类，给已上线的事件新增 durable 订阅者时发布处不用改。`emit_durable`、`AppCtxDurableEvents` 与 `EmitDurable` 删除，`EmitDurableError` 改名 `EmitError`，原来同步返回 `Result<(), Reject>` 的 `emit` 改为 `.await` 后返回 `Result<(), EmitError>`：Event 自身的拒收在 `EmitError::Emit(Reject)` 或 `Encode(Reject)` 里，`EmitError::reject()` 取出它，转成 `AppErr` 的状态码与 code 不变。`#[on(E, every_process)]` 订阅里 emit 有 durable 订阅者的事件返回 `EmitError::Submit(ForbiddenOrigin)`。`kxed::event::AppCtxEvents` 改指 facade 的 trait；`kxed_event::AppCtxEvents` 与 `EventService::emit` 仍是同步的 capability 层入口，只投递非 durable 订阅者。
+
+```bash
+rg -n 'emit_durable|EmitDurable|AppCtxDurableEvents|\.emit\(|Err\(Reject::' -g '*.rs'
+```
+
+改前：
+
+```rust,ignore
+ctx.emit(OrderPlaced { id })?;
+ctx.emit_durable(OrderPaid { id }).key(format!("order:{id}")).await?;
+assert_eq!(ctx.emit(Notice), Err(Reject::Busy));
+```
+
+改后：
+
+```rust,ignore
+ctx.emit(OrderPlaced { id }).await?;
+ctx.emit(OrderPaid { id }).key(format!("order:{id}")).await?;
+assert_eq!(ctx.emit(Notice).await.unwrap_err().reject(), Some(Reject::Busy));
+```
+
+迁移：`emit_durable` 全部改成 `emit`；原来的 `ctx.emit(e)?` 改为 `ctx.emit(e).await?`，`ctx.emit(e).after_side_effect()?` 改为 `ctx.emit(e).await.after_side_effect()?`，所在函数必须是 async；按 `Reject` 匹配 emit 结果的代码改用 `error.reject()`；`use kxed::event::{AppCtxDurableEvents, EmitDurable, EmitDurableError}` 改为 `AppCtxEvents`、`Emit`、`EmitError`。同一事件既 `emit` 又 `emit_durable` 的发布方只留一个 `emit`，否则缺省订阅者执行两次。
+
+## push-offline
+
+引入提交：Unreleased
+
+`AppCtxPush::push` 返回 `Result<bool, PushError>`：`Ok(true)` 是帧已交给对方连接所在进程，`Ok(false)` 是该 uid 此刻没有在线连接。原来离线是 `Err(PushError::Rejected(Reject::NoRoute))`，handler 里的 `?` 把它变成 404，通知类推送会让已完成的请求失败。`Busy`、`TooLarge`、`Closed` 与 `Unconfirmed` 仍是 `Err`。`FabricHandle::push_user` 的 `UserPushError` 不变。
+
+```bash
+rg -n '\.push\(|PushError::Rejected\(Reject::NoRoute\)' -g '*.rs'
+```
+
+迁移：通知类推送保持 `ctx.push(uid, event).await?;`，离线时请求照常成功。要把离线报给调用方的接口改为 `if !ctx.push(uid, event).await? { return Err(Reject::NoRoute.into()); }`；匹配 `Err(PushError::Rejected(Reject::NoRoute))` 的分支改为匹配 `Ok(false)`。
+
+## task-transaction-unsupported
+
+引入提交：Unreleased
+
+`.within(&txn)` 遇到 Redis 存储或显式内存模式时的 `TaskSubmitError::TransactionUnsupported`，code 由 `task_internal` 改为 `task_transaction_unsupported`，仍为 500 与 `Settled`，响应体不再固定为 `internal error`，而是写出去掉 `.within(..)` 或把 `tasks.storage.url` 指到事务所在的库。经 `App::task_store` 或 `TaskService::with_storage` 注入的 `SqlTaskStore` 现在能加入调用方事务，原来返回 `TransactionUnsupported`。`TaskStore` 新增 `sql_store()`（`storage-sql` feature），缺省返回 `None`，内置 SQL 存储返回自身。
+
+```bash
+rg -n 'task_internal|TransactionUnsupported|impl TaskStore for' -g '*.rs' -g '*.yaml'
+```
+
+迁移：按 `task_internal` 识别这个错误的告警与客户端改按 `task_transaction_unsupported`；包装 `SqlTaskStore` 的自定义 `TaskStore` 要加入调用方事务时，实现 `sql_store()` 并返回内层的 `SqlTaskStore`。

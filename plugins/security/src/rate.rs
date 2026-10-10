@@ -4,7 +4,7 @@ use axum::http::{HeaderMap, Request, StatusCode};
 use kxed_core::{forwarded_client, source_prefix};
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hash};
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use tower_governor::errors::GovernorError;
 use tower_governor::key_extractor::KeyExtractor;
@@ -51,6 +51,17 @@ impl ClientKey {
         })
     }
 
+    /// 分档计数表满时的溢出 key：IPv6 取 /48，IPv4 取 /24，同一持有者的整段地址共用一份额度。
+    /// 应用给出的 key 没有网段层级，返回 `None`。
+    pub(crate) fn network<T>(&self, request: &Request<T>) -> Result<Option<u64>, NoClient> {
+        Ok(match self.client(request)? {
+            Client::Custom(_) => None,
+            Client::Address(address) => {
+                Some(address.map_or(0, |address| self.hash_builder.hash_one(network(address))))
+            }
+        })
+    }
+
     /// host 未注入 ConnectInfo（非 kxed host 或单测 oneshot）时为 `Address(None)`，全部请求共用一个 key；
     /// header 失效时不回落到连接对端，否则全部请求并到代理 IP 一个 key，按合同返回 503。
     pub(crate) fn client<T>(&self, request: &Request<T>) -> Result<Client, NoClient> {
@@ -71,6 +82,13 @@ impl ClientKey {
             }
         };
         Ok(Client::Address(address.map(source_prefix)))
+    }
+}
+
+fn network(address: IpAddr) -> IpAddr {
+    match address {
+        IpAddr::V4(v4) => IpAddr::V4(Ipv4Addr::from(u32::from(v4) & !0xff)),
+        IpAddr::V6(v6) => IpAddr::V6(Ipv6Addr::from(u128::from(v6) & !(u128::MAX >> 48))),
     }
 }
 

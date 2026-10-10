@@ -16,8 +16,8 @@ mod task;
 #[cfg(test)]
 mod tests;
 
-pub use emit::{AppCtxDurableEvents, EmitDurable};
-pub use error::EmitDurableError;
+pub use emit::{AppCtxEvents, Emit};
+pub use error::EmitError;
 pub(crate) use task::DURABLE_EVENT_NAME;
 
 /// 默认 assembly 只在应用真的要用 Task 时打开存储：框架自带的投递 Task 不算，durable 订阅者算。

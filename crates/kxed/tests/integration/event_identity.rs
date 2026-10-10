@@ -93,10 +93,14 @@ async fn same_type_names_with_an_explicit_name_keep_distinct_names_and_wire_kind
         .expect("start");
 
     let app = running.app().clone();
-    app.emit(first::Same { first: 3 }).expect("emit first");
+    app.emit(first::Same { first: 3 })
+        .await
+        .expect("emit first");
     wait_for_hits(&FIRST_HITS, 3).await;
     assert_eq!(SECOND_HITS.load(Ordering::SeqCst), 0);
-    app.emit(second::Same { second: 4 }).expect("emit second");
+    app.emit(second::Same { second: 4 })
+        .await
+        .expect("emit second");
     wait_for_hits(&SECOND_HITS, 4).await;
     assert_eq!(FIRST_HITS.load(Ordering::SeqCst), 3);
 

@@ -124,16 +124,16 @@ async fn a_failed_recheck_is_reported_while_the_pool_is_saturated() {
 /// acquire 期限早于探测期限时，池占满以 `ConnectionAcquire(Timeout)` 返回，同样转给复查池。
 #[tokio::test]
 async fn an_acquire_timeout_on_a_saturated_pool_is_rechecked_not_failed() {
+    let acquire = Duration::from_millis(100);
     let mut options = ConnectOptions::new("sqlite::memory:");
-    options
-        .max_connections(1)
-        .acquire_timeout(Duration::from_millis(100));
+    options.max_connections(1).acquire_timeout(acquire);
     let connection = Database::connect(options).await.unwrap();
     let transaction = connection.begin().await.unwrap();
     let fallback = Database::connect("sqlite::memory:").await.unwrap();
 
+    let limit = kxed_core::testing::UNTESTED_DEADLINE;
     let started = std::time::Instant::now();
-    let result = probe(&connection, &fallback, Duration::from_secs(5), false).await;
+    let result = probe(&connection, &fallback, limit, false).await;
     let elapsed = started.elapsed();
     drop(transaction);
     assert_eq!(
@@ -142,7 +142,7 @@ async fn an_acquire_timeout_on_a_saturated_pool_is_rechecked_not_failed() {
         "a saturated pool must be reported as exhausted, not as a database failure"
     );
     assert!(
-        elapsed < Duration::from_secs(2),
+        elapsed < kxed_core::testing::geometric_midpoint(acquire, limit),
         "acquire timeout must end the first ping: {elapsed:?}"
     );
 }

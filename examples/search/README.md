@@ -27,14 +27,14 @@
 <!-- 不编译：摘自 src/main.rs，完整代码由 examples 门禁编译 -->
 ```rust,ignore
 App::new()
-    .plugin(SeaOrmPlugin::new())
+    .plugin(SeaOrmPlugin::new().migrate::<migration::Migrator>(migration::lock()))
     .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<Article>()))
     .plugin(CatalogPlugin)
 ```
 
-`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state。`with_sync` 告诉 relay 索引名 `articles` 对应哪个实体。`search.sync.enabled = true` 时，plugin 建 outbox 表并在后台运行 relay。
+`SeaOrmPlugin::migrate` 在发布连接之前用 `src/migration.rs` 的 `Migrator` 迁移业务表，多个进程同时启动时只有取得迁移锁的进程执行。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state。`with_sync` 告诉 relay 索引名 `articles` 对应哪个实体。`search.sync.enabled = true` 时，plugin 建 outbox 表并在后台运行 relay。
 
-`src/catalog.rs` 的 `CatalogPlugin` 依赖 `SearchPlugin`，启动时用 `src/migration.rs` 的 `Migrator` 迁移业务表（写法与 [Fly 教程的表与迁移](../../docs/FLY-GUIDE.md#表与迁移) 相同），再调用 `prepare` 建索引。内存引擎的索引随进程退出消失，所以它在每次启动时用 `Search::import` 从业务表全量导入一次。数据库引擎直接查业务表，外部引擎自己持久保存索引，都不需要每次启动导入。
+`src/catalog.rs` 的 `CatalogPlugin` 依赖 `SearchPlugin`，启动时调用 `prepare` 建索引。内存引擎的索引随进程退出消失，所以它在每次启动时用 `Search::import` 从业务表全量导入一次。数据库引擎直接查业务表，外部引擎自己持久保存索引，都不需要每次启动导入。
 
 ### 3. 写入时记录变更
 

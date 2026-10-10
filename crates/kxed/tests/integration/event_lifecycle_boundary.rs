@@ -43,9 +43,11 @@ struct EmitBeforeStartupFailure(Arc<AtomicBool>);
 
 impl Plugin for EmitBeforeStartupFailure {
     async fn ready(&mut self, ctx: PluginRun) -> PluginResult {
-        let emitted = AppCtx::new(ctx.app_state()).emit(LifecycleEvent { held: false });
-        self.0
-            .store(emitted == Err(Reject::Closed), Ordering::Release);
+        let emitted = AppCtx::new(ctx.app_state())
+            .emit(LifecycleEvent { held: false })
+            .await;
+        let closed = emitted.is_err_and(|error| error.reject() == Some(Reject::Closed));
+        self.0.store(closed, Ordering::Release);
         ctx.spawn("startup-failure", async {
             Err("injected service startup failure".into())
         })
@@ -81,7 +83,11 @@ async fn an_event_accepted_just_after_app_start_is_drained_by_immediate_shutdown
         .start()
         .await
         .unwrap();
-    running.app().emit(LifecycleEvent { held: false }).unwrap();
+    running
+        .app()
+        .emit(LifecycleEvent { held: false })
+        .await
+        .unwrap();
     running.shutdown().await.unwrap();
     assert_eq!(HANDLED.load(Ordering::Acquire), 1);
 }
@@ -114,7 +120,7 @@ async fn facade_finishes_an_accepted_event_before_releasing_business_resources()
         .await
         .unwrap();
     let ctx = running.app().clone();
-    ctx.emit(LifecycleEvent { held: true }).unwrap();
+    ctx.emit(LifecycleEvent { held: true }).await.unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, ENTERED.notified())
         .await
         .unwrap();
@@ -122,8 +128,9 @@ async fn facade_finishes_an_accepted_event_before_releasing_business_resources()
     assert!(released_before_dependency.load(Ordering::Acquire));
     assert!(!USED_CLOSED_DEPENDENCY.load(Ordering::Acquire));
     assert!(DEPENDENCY_CLOSED.load(Ordering::Acquire));
-    assert_eq!(
-        ctx.emit(LifecycleEvent { held: false }),
-        Err(Reject::Closed)
-    );
+    let closed = ctx
+        .emit(LifecycleEvent { held: false })
+        .await
+        .expect_err("emit after shutdown");
+    assert_eq!(closed.reject(), Some(Reject::Closed));
 }

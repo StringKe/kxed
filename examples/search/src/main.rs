@@ -31,7 +31,7 @@ async fn main() -> kxed::Result<()> {
 pub(crate) fn app() -> App {
     let registry = SyncRegistry::new().register::<article::Article>();
     App::new()
-        .plugin(SeaOrmPlugin::new())
+        .plugin(SeaOrmPlugin::new().migrate::<migration::Migrator>(migration::lock()))
         .plugin(SearchPlugin::new().with_sync(registry))
         .plugin(CatalogPlugin)
         .routes(|router| {

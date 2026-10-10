@@ -42,11 +42,11 @@ error[E0425]: cannot find type `ResidentRef` in crate `kxed`
 6 |     let _: Option<kxed::ResidentRef<()>> = None;
   |                         ^^^^^^^^^^^ not found in `kxed`
 
-error[E0425]: cannot find type `EmitDurableError` in crate `kxed`
+error[E0425]: cannot find type `EmitError` in crate `kxed`
  --> tests/ui/fail/root_capability_paths.rs:7:25
   |
-7 |     let _: Option<kxed::EmitDurableError> = None;
-  |                         ^^^^^^^^^^^^^^^^ not found in `kxed`
+7 |     let _: Option<kxed::EmitError> = None;
+  |                         ^^^^^^^^^ not found in `kxed`
 
 error[E0117]: only traits defined in the current crate can be implemented for arbitrary types
   --> tests/ui/fail/root_capability_paths.rs:11:1

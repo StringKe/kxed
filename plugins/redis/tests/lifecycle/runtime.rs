@@ -276,6 +276,7 @@ async fn shutdown_during_a_stalled_reconnect_does_not_wait_out_the_deadline() {
             ("redis.reconnect_max_delay", "1ms"),
         ],
     );
+    manager.set_shutdown_timeout(kxed_core::testing::UNTESTED_DEADLINE);
     manager.boot().await.unwrap();
     let accepted = server.accepted_connections();
     server.stall_reconnects();
@@ -287,8 +288,9 @@ async fn shutdown_during_a_stalled_reconnect_does_not_wait_out_the_deadline() {
     let started = Instant::now();
     let result = manager.shutdown().await;
     let elapsed = started.elapsed();
+    // 放弃 QUIT 没有声明期限，上界取停机预算的五分之一，与等满预算区分。
     assert!(
-        elapsed < Duration::from_secs(3),
+        elapsed < kxed_core::testing::UNTESTED_DEADLINE / 5,
         "redis shutdown waited {elapsed:?} for a QUIT that cannot be delivered; {result:?}"
     );
     result.unwrap();

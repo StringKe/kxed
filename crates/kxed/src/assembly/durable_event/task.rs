@@ -119,7 +119,7 @@ impl TaskSpec for DurableEventDelivery {
     const KEY: u64 = kxed_task::key_of(DURABLE_EVENT_NAME);
     const IDENTITY: &'static str = DURABLE_EVENT_NAME;
     const MODE: TaskMode = TaskMode::Normal;
-    /// 整条记录（payload 加 Event 名与订阅者名）超出时 `emit_durable` 返回 `Encode(Reject::TooLarge)`。
+    /// 整条记录（payload 加 Event 名与订阅者名）超出时 `emit` 返回 `Encode(Reject::TooLarge)`。
     const MAX_ENCODED_INPUT_BYTES: usize = kxed_task::MAX_TASK_INPUT_BYTES;
     /// 三个截满 `FIELD_BYTES` 的字段加 CBOR 变体名与字段名仍在上限内。
     const MAX_ENCODED_RESULT_BYTES: usize = 4 * FIELD_BYTES;
@@ -221,7 +221,7 @@ fn throttled() -> bool {
             .is_ok()
 }
 
-/// 死信需要持久存储：没有存储的显式内存模式跳过注册，`emit_durable` 在那里直接返回 `DurableStorageRequired`。
+/// 死信需要持久存储：没有存储的显式内存模式跳过注册，有 durable 订阅者的 `emit` 在那里直接返回 `DurableStorageRequired`。
 fn register(service: &TaskService) -> Result<(), TaskRegistrationError> {
     match service.register_normal::<DurableEventDelivery>() {
         Err(TaskRegistrationError::DeadLetterRequiresDurable { .. }) => Ok(()),

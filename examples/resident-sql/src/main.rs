@@ -21,8 +21,7 @@ async fn main() -> kxed::Result<()> {
 pub(crate) fn app(loader: ConfigLoader) -> kxed::Result<App> {
     Ok(App::new()
         .config(loader.with_default("database.url", DEFAULT_DATABASE)?)
-        .plugin(SeaOrmPlugin::new())
-        .plugin(schema::SchemaPlugin)
+        .plugin(SeaOrmPlugin::new().migrate::<schema::Migrator>(schema::lock()))
         .routes(|router| {
             router.route("/counters/{id}", post(increment).get(read));
         }))

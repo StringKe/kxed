@@ -4,17 +4,10 @@
 use crate::access::Operator;
 use kxed::prelude::*;
 use kxed::task::CronCancelOutcome;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 每秒一次是 6 段表达式（秒 分 时 日 月 周）的合法最小间隔，解析时补齐年段。
 /// 冒烟需要在几十秒的窗口里观察到足够多的 occurrence。
 const TICK_EXPRESSION: &str = "* * * * * *";
-
-static CRON_TICKS: AtomicU64 = AtomicU64::new(0);
-
-pub(super) fn ticks() -> u64 {
-    CRON_TICKS.load(Ordering::Relaxed)
-}
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct ScheduleIdResponse {
@@ -32,7 +25,7 @@ pub(super) struct CronTick;
 #[task(max_input = 64, max_result = 64)]
 impl NormalTask for CronTick {
     async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
-        CRON_TICKS.fetch_add(1, Ordering::Relaxed);
+        kxed::metrics::counter!("full_backend_cron_ticks_total").increment(1);
         Ok(())
     }
 }

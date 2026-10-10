@@ -2,7 +2,7 @@ use crate::{
     AuthAudit, AuthError, AuthFuture, AuthGuard, AuthPlugin, AuthSessions, AuthStore, LoginPolicy,
     MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::testing::{geometric_midpoint, PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{geometric_midpoint, PluginHarness, EVENT_LIMIT, UNTESTED_DEADLINE};
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -155,6 +155,7 @@ async fn a_stalled_cleanup_stops_with_the_plugin() {
     let mut running = PluginHarness::new()
         .config_override("auth.stateful.cleanup_interval", "1s")
         .config_override("auth.stateful.operation_timeout", "60s")
+        .shutdown_timeout(UNTESTED_DEADLINE)
         .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
@@ -170,8 +171,9 @@ async fn a_stalled_cleanup_stops_with_the_plugin() {
     let started = std::time::Instant::now();
     let result = running.shutdown().await;
     let elapsed = started.elapsed();
+    // 立即放弃没有声明期限，上界取停机预算的五分之一，与等满预算区分。
     assert!(
-        elapsed < Duration::from_secs(2),
+        elapsed < UNTESTED_DEADLINE / 5,
         "the stalled cleanup held drain for {elapsed:?}; {result:?}"
     );
     result.unwrap();

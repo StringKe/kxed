@@ -1,25 +1,25 @@
-use super::error::{submit_error, EmitDurableError};
+use super::error::{submit_error, EmitError};
 use super::key::{idempotency_key, keyed_event_id, next_event_id};
 use super::task::{input_limit, DurableEventDelivery};
 use crate::AppCtx;
-use kxed_event::{durable_subscribers, payload_bytes, Bytes, Event, EventService};
+use kxed_event::{durable_subscribers, encode_event, Bytes, Event, EventService};
 use kxed_fabric::Reject;
 use kxed_task::storage::{TaskStoreLocality, TaskStoreScope};
 use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskService, TaskSubmitError};
 use std::future::{Future, IntoFuture};
 use std::pin::Pin;
 
-/// 一次发布投递全部订阅者：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，进程崩溃、重启或换进程执行都不丢，
-/// `Settled` 的失败直接进死信，其余按退避重试；缺省与 `every_process` 订阅者随后按普通 `emit` 投递。
-/// 普通 `emit` 不执行 durable 订阅者。
-pub trait AppCtxDurableEvents {
-    /// `ctx.emit_durable(event).await?` 立即接纳；`.key(..)` 与 `.within(..)` 见 [`EmitDurable`]。
-    fn emit_durable<E: Event>(&self, event: E) -> EmitDurable<'_, E>;
+/// 一次发布投递全部订阅者，发布方不必知道订阅者的种类：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，
+/// 进程崩溃、重启或换进程执行都不丢；缺省与 `every_process` 订阅者随后按 at-most-once 投递。
+/// 没有 durable 订阅者时不要求 Task 存储。
+pub trait AppCtxEvents {
+    /// `ctx.emit(event).await?` 立即发布；`.key(..)` 与 `.within(..)` 见 [`Emit`]。
+    fn emit<E: Event>(&self, event: E) -> Emit<'_, E>;
 }
 
-impl<X: AsRef<AppCtx> + ?Sized> AppCtxDurableEvents for X {
-    fn emit_durable<E: Event>(&self, event: E) -> EmitDurable<'_, E> {
-        EmitDurable {
+impl<X: AsRef<AppCtx> + ?Sized> AppCtxEvents for X {
+    fn emit<E: Event>(&self, event: E) -> Emit<'_, E> {
+        Emit {
             app: self.as_ref(),
             event,
             key: None,
@@ -29,11 +29,11 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxDurableEvents for X {
     }
 }
 
-type Prepare<E> = fn(&AppCtx, &E, Option<&IdempotencyKey>) -> Result<Publication, EmitDurableError>;
+type Prepare<E> = fn(&AppCtx, &E, Option<&IdempotencyKey>) -> Result<Publication, EmitError>;
 
-/// `ctx.emit_durable(event)` 返回的发布 builder，`.await` 才真正接纳。订阅者逐条接纳，前面已接纳、后面失败时返回 `PartiallyAdmitted`。
-#[must_use = "a durable event is admitted only when the EmitDurable builder is awaited"]
-pub struct EmitDurable<'a, E> {
+/// `ctx.emit(event)` 返回的发布 builder，`.await` 才真正发布。durable 订阅者逐条接纳，前面已接纳、后面失败时返回 `PartiallyAdmitted`。
+#[must_use = "an event is published only when the Emit builder is awaited"]
+pub struct Emit<'a, E> {
     app: &'a AppCtx,
     event: E,
     key: Option<String>,
@@ -41,10 +41,10 @@ pub struct EmitDurable<'a, E> {
     prepare: Prepare<E>,
 }
 
-impl<'a, E> EmitDurable<'a, E> {
+impl<'a, E> Emit<'a, E> {
     /// 事件的稳定 key（如订单号）：Task 存储保留期内同一事件类型、同一 key、同一内容的重发不再投递已接纳的 durable 订阅者，
     /// 缺省与 `every_process` 订阅者每次 `.await` 都会执行；同一 key 换了内容返回 `Submit(IdempotencyConflict)`。
-    /// `CommitUnknown` 与 `PartiallyAdmitted` 后照原样重发即可。不带 key 时每次调用都是一个新事件，键在 `.await` 时判定。
+    /// 没有 durable 订阅者时 key 不起作用。`CommitUnknown` 与 `PartiallyAdmitted` 后照原样重发即可。
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
         self
@@ -56,13 +56,13 @@ impl<'a, E> EmitDurable<'a, E> {
         self
     }
 
-    /// 在调用方的 sea-orm 事务里接纳，事务须开在 Task 存储所在的数据库上：返回错误时调用方回滚（`?` 丢弃事务即回滚），
+    /// 在调用方的 sea-orm 事务里接纳 durable 投递，事务须开在 Task 存储所在的数据库上：返回错误时调用方回滚（`?` 丢弃事务即回滚），
     /// 已接纳的记录随之撤销；其余订阅者在 `.await` 时派发，不随事务回滚。只收事务是为了让这条错误分类成立。
-    pub fn within<'c>(self, transaction: &'c sea_orm::DatabaseTransaction) -> EmitDurable<'c, E>
+    pub fn within<'c>(self, transaction: &'c sea_orm::DatabaseTransaction) -> Emit<'c, E>
     where
         'a: 'c,
     {
-        EmitDurable {
+        Emit {
             app: self.app,
             event: self.event,
             key: self.key,
@@ -72,17 +72,17 @@ impl<'a, E> EmitDurable<'a, E> {
     }
 }
 
-/// 不约束 `E: Event`：约束只写在 `emit_durable` 上，缺 `#[event]` 时报错落在发布处。
+/// 不约束 `E: Event`：约束只写在 `emit` 上，缺 `#[event]` 时报错落在发布处。
 /// 事件在返回 future 之前同步编码，future 不持有事件。
-impl<'a, E> IntoFuture for EmitDurable<'a, E> {
-    type Output = Result<(), EmitDurableError>;
+impl<'a, E> IntoFuture for Emit<'a, E> {
+    type Output = Result<(), EmitError>;
     type IntoFuture = Pin<Box<dyn Future<Output = Self::Output> + Send + 'a>>;
 
     fn into_future(self) -> Self::IntoFuture {
         let key = match self.key.map(IdempotencyKey::new).transpose() {
             Ok(key) => key,
             Err(error) => {
-                let error = EmitDurableError::Submit(TaskSubmitError::from(error));
+                let error = EmitError::Submit(TaskSubmitError::from(error));
                 return Box::pin(std::future::ready(Err(error)));
             }
         };
@@ -134,17 +134,17 @@ pub(super) fn prepare<E: Event>(
     app: &AppCtx,
     event: &E,
     key: Option<&IdempotencyKey>,
-) -> Result<Prepared, EmitDurableError> {
+) -> Result<Prepared, EmitError> {
     publication(app, event, key).map(|publication| publication.deliveries)
 }
 
-/// 没有 durable 订阅者时不要求 Task 存储：这时 `emit_durable` 等于一次普通 `emit`。
+/// 没有 durable 订阅者时不要求 Task 存储，也不碰 `TaskService`。
 fn publication<E: Event>(
     app: &AppCtx,
     event: &E,
     key: Option<&IdempotencyKey>,
-) -> Result<Publication, EmitDurableError> {
-    let payload = payload_bytes(event).map_err(EmitDurableError::Encode)?;
+) -> Result<Publication, EmitError> {
+    let payload = encode_event(event, kxed_fabric::MAX_PAYLOAD).map_err(EmitError::Encode)?;
     let subscribers = durable_subscribers(E::NAME);
     if subscribers.is_empty() {
         return Ok(Publication {
@@ -155,12 +155,12 @@ fn publication<E: Event>(
     }
     let service = app
         .state::<TaskService>()
-        .ok_or(EmitDurableError::Submit(TaskSubmitError::Closed))?;
+        .ok_or(EmitError::Submit(TaskSubmitError::Closed))?;
     let durable = app
         .state::<TaskStoreScope>()
         .is_some_and(|scope| scope.locality() != TaskStoreLocality::Memory);
     if !durable {
-        return Err(EmitDurableError::DurableStorageRequired);
+        return Err(EmitError::DurableStorageRequired);
     }
     let event_id = key.map_or_else(next_event_id, |key| keyed_event_id(E::NAME, key));
     let deliveries: Prepared = subscribers
@@ -176,7 +176,7 @@ fn publication<E: Event>(
         .collect();
     let limit = input_limit(service.settings().ready_bytes);
     if deliveries.iter().any(|(task, _)| !task.fits(limit)) {
-        return Err(EmitDurableError::Encode(Reject::TooLarge));
+        return Err(EmitError::Encode(Reject::TooLarge));
     }
     Ok(Publication {
         identity: E::NAME,
@@ -186,13 +186,13 @@ fn publication<E: Event>(
 }
 
 /// 其余订阅者是 at-most-once：durable 记录已接纳时它们被拒收只计入 Event 指标，返回错误会让调用方重发、
-/// 不带 key 的 durable 订阅者再执行一次；没有 durable 订阅者时结局与 `emit` 相同。
+/// 不带 key 的 durable 订阅者再执行一次；没有 durable 订阅者时拒收原样返回 `Emit(Reject)`。
 fn emit_plain(
     app: &AppCtx,
     identity: &'static str,
     payload: Bytes,
     durable: bool,
-) -> Result<(), EmitDurableError> {
+) -> Result<(), EmitError> {
     let outcome = app
         .state::<EventService>()
         .ok_or(Reject::Closed)
@@ -206,7 +206,7 @@ fn emit_plain(
             );
             Ok(())
         }
-        outcome => outcome.map_err(EmitDurableError::Emit),
+        outcome => outcome.map_err(EmitError::Emit),
     }
 }
 
@@ -214,7 +214,7 @@ fn emit_plain(
 pub(super) async fn submit_each<F, Fut>(
     deliveries: Prepared,
     mut submit: F,
-) -> Result<(), EmitDurableError>
+) -> Result<(), EmitError>
 where
     F: FnMut(DurableEventDelivery, String) -> Fut,
     Fut: Future<Output = Result<(), TaskSubmitError>>,
@@ -224,8 +224,8 @@ where
         let handler = task.handler.clone();
         if let Err(error) = submit(task, key).await {
             return Err(match submit_error(error) {
-                EmitDurableError::Submit(error) if !admitted.is_empty() => {
-                    EmitDurableError::PartiallyAdmitted { admitted, error }
+                EmitError::Submit(error) if !admitted.is_empty() => {
+                    EmitError::PartiallyAdmitted { admitted, error }
                 }
                 error => error,
             });
@@ -239,7 +239,7 @@ where
 pub(super) async fn submit_together<F, Fut, R>(
     deliveries: Prepared,
     mut submit: F,
-) -> Result<(), EmitDurableError>
+) -> Result<(), EmitError>
 where
     F: FnMut(DurableEventDelivery, String) -> Fut,
     Fut: Future<Output = Result<R, TaskSubmitError>>,

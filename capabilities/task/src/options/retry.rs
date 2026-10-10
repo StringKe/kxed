@@ -6,7 +6,7 @@ use std::time::Duration;
 const EXPONENTIAL: u8 = 1;
 const IDEMPOTENT: u8 = 2;
 
-/// 重试只看失败分类：缺省档只重试确定没执行的 attempt，`idempotent()` 档再加上结果未知的 attempt。
+/// 重试只看失败分类：缺省 `none()` 不重试，`fixed` 与 `exponential` 的普通档只重试确定没执行的 attempt，`idempotent()` 档再加上结果未知的 attempt。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RetryPolicy {
     pub(super) max_attempts: u32,

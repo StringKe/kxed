@@ -70,7 +70,7 @@ impl NormalTask for OtelWork {
 }
 
 async fn chain(ctx: AppCtx) -> std::result::Result<&'static str, AppErr> {
-    ctx.emit(Ping { sent: 1 })?;
+    ctx.emit(Ping { sent: 1 }).await?;
     for entity in 0..ENTITIES {
         ctx.resident::<Counter>(format!("c{entity}"))
             .call(Bump)

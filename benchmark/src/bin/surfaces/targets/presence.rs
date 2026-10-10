@@ -81,7 +81,8 @@ async fn push(ctx: &AppCtx, body: Bytes) -> Bytes {
         payload: body.slice(1 + len..),
     };
     match ctx.push(Uid(body.slice(1..1 + len)), event).await {
-        Ok(()) => Bytes::from_static(&[PUSHED]),
+        Ok(true) => Bytes::from_static(&[PUSHED]),
+        Ok(false) => Bytes::from_static(b"\x02push offline"),
         Err(PushError::Rejected(Reject::Busy)) => Bytes::from_static(&[BUSY]),
         Err(error) => Bytes::from(format!("\x02push {error}")),
     }

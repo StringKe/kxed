@@ -52,7 +52,7 @@ impl NormalTask for WordCount {
 |---|---|
 | mode | trait 名：`NormalTask`、`MapTask`、`MapReduceTask` |
 | output | `run` 或 `reduce` 返回的 `Result<O, E>` 的 `O`；map 固定为 `MapReport` |
-| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误，写了时报 `` `kxed::Result` cannot be a Task result ``，改成 `Result<O, AppErr>` |
+| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误，写了时报 `` `kxed::Result` cannot be a Task result ``，前面同时出现的两条 `serde::Deserialize`、`serde::Serialize` 约束报错是同一个原因，改成 `Result<O, AppErr>` |
 | child | impl 块里的 `type Child = ..;` |
 
 struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`，或在属性里写 `mode`、`output`、`error`、`child`，编译失败并说明这些项取自 impl 块。
@@ -81,7 +81,7 @@ struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`
 |---|---|
 | `#[on(E)]` | 只在 emit 所在进程执行一次 |
 | `#[on(E, every_process)]` | 每个进程各执行一次 |
-| `#[on(E, durable)]` | 只经 `emit_durable` 由持久 Task 执行，至少一次 |
+| `#[on(E, durable)]` | `ctx.emit` 为它接纳一条持久 Task，至少执行一次 |
 
 函数是 `async fn handler(event: E)` 或 `async fn handler(ctx: &AppCtx, event: E)`，返回 `()` 或 `Result<(), E2>`。事件参数不能省，只写上下文时编译失败，不读事件时写 `_: E`。durable 订阅的首参也可以是 `&TaskCtx`，其他订阅写 `&TaskCtx` 编译失败；上下文类型路径的末段必须是 `AppCtx` 或 `TaskCtx`，类型别名不被接受。durable 订阅的 `E2` 必须实现 `CallFailure`，没有实现时 E0277 指向返回类型前的 `->`，首行是 `` `E2` does not implement `CallFailure`, so its failure class is unknown ``。投递、重试与死信规则见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event)。
 

@@ -28,6 +28,6 @@ pub(crate) async fn order_paid(ctx: AppCtx, Path(order): Path<u64>) -> Result<St
         order_id: order,
         email,
     };
-    ctx.emit_durable(event).key(key).await?;
+    ctx.emit(event).key(key).await?;
     Ok(StatusCode::ACCEPTED)
 }

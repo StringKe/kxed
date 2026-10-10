@@ -6,6 +6,8 @@ use sea_orm::{
 };
 use sea_orm_migration::MigratorTrait;
 use std::borrow::Cow;
+use std::future::Future;
+use std::pin::Pin;
 use std::time::Duration;
 
 /// MySQL 与 TiDB 的 `GET_LOCK` 只接受不超过 64 个字符的锁名。
@@ -44,6 +46,20 @@ impl MigrationLock {
 pub struct SerializedMigration {
     transaction: DatabaseTransaction,
     held: Option<Cow<'static, str>>,
+}
+
+/// `SeaOrmPlugin::migrate` 登记时把泛型 `M` 固定成函数指针，plugin 自身不必带类型参数。
+pub(crate) type Migrate =
+    for<'a> fn(
+        &'a DatabaseConnection,
+        MigrationLock,
+    ) -> Pin<Box<dyn Future<Output = Result<(), DbErr>> + Send + 'a>>;
+
+pub(crate) fn migrator<M: MigratorTrait + 'static>(
+    db: &DatabaseConnection,
+    lock: MigrationLock,
+) -> Pin<Box<dyn Future<Output = Result<(), DbErr>> + Send + '_>> {
+    Box::pin(migrate_serialized::<M>(db, lock))
 }
 
 /// 按 `lock` 串行执行 `M` 的全部待执行迁移，等价于 `SerializedMigration::begin` 后直接 `up::<M>()`。

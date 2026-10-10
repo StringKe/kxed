@@ -79,7 +79,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 
 ## 审计业务表
 
-`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`NotesPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移用 `audit::columns` 建表，迁移失败即启动失败。`notes::migrate` 经 `migrate_serialized` 执行迁移，多副本同时首次启动时只有取得迁移锁的会话建表，其余会话看到迁移已记录，各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。handler 对 SeaORM 与 session 的结果直接写 `?`，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见 [HTTP 教程的路由与错误写法](../../docs/guide/02-http.md#路由与错误写法)。
+`src/notes/` 用 `#[kxed_plugin_seaorm::audit]` 声明 `notes` 实体，实体带九个审计列，写入时自动记录操作者，规则见 [kxed-plugin-seaorm](../../plugins/seaorm/README.md#审计实体)。`SeaOrmPlugin::new().migrate::<notes::Migrator>(..)` 在发布连接之前执行 `sea_orm_migration` 的 `Migrator`，迁移用 `audit::columns` 建表，迁移失败即启动失败。多副本同时首次启动时只有取得迁移锁的会话建表，其余会话看到迁移已记录，各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。handler 对 SeaORM 与 session 的结果直接写 `?`，数据库或 session 存储暂时不可用时返回带 `Retry-After` 的 503，`DbErr` 与 session 错误原文不进响应，完整的状态码与 code 对照见 [HTTP 教程的路由与错误写法](../../docs/guide/02-http.md#路由与错误写法)。
 
 | 路由 | 行为 |
 |---|---|
@@ -113,7 +113,7 @@ curl --fail -X POST -H "authorization: Bearer ${TOKEN}" \
 cargo run --locked -p kxed-example-plugin-stack -- touch-note 1
 ```
 
-`admin::touch_note` 用 `compose()` 得到与服务进程相同的路由与 plugin 组合，再调用 `App::run_command`：命令进程按同一份配置启动全部 plugin（`NotesPlugin` 照常经 `migrate_serialized` 迁移），但不领取 Task、不排程 Cron、不加入集群，提交的 `TouchNote` 写进共享 Task 存储后打印 `submitted <TaskId>` 并停机，由服务进程执行。`src/settings.rs` 的 `AppConfig` 用 `#[derive(ConfigSection)]` 声明，编入 binary 就认领 `app` 并在启动前校验，服务进程与命令进程都不用手动读它。入口改写的配置键见 [管理命令教程](../../docs/guide/09-commands.md)。
+`admin::touch_note` 用 `compose()` 得到与服务进程相同的路由与 plugin 组合，再调用 `App::run_command`：命令进程按同一份配置启动全部 plugin（`SeaOrmPlugin` 照常先迁移），但不领取 Task、不排程 Cron、不加入集群，提交的 `TouchNote` 写进共享 Task 存储后打印 `submitted <TaskId>` 并停机，由服务进程执行。`src/settings.rs` 的 `AppConfig` 用 `#[derive(ConfigSection)]` 声明，编入 binary 就认领 `app` 并在启动前校验，服务进程与命令进程都不用手动读它。入口改写的配置键见 [管理命令教程](../../docs/guide/09-commands.md)。
 
 ## 行为验证
 

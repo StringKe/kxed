@@ -5,6 +5,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 这个 example 用一个真实 `kxed::App` 组装以下插件：
 
 - `SecurityPlugin`
+- `SeaOrmPlugin`（`from_connection` 接管迁移后的连接池，负责 readiness 探测与停机关池）
 - `SessionPlugin`
 - `AuthPlugin`
 - `FlyAccountPlugin`

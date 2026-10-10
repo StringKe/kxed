@@ -63,7 +63,9 @@ impl App {
         self.crons.clear();
         self.exit_if_config_check();
         let _logs = self.install_logging()?;
-        let running = self.start().await?;
+        let running = self.start().await.inspect_err(|error| {
+            tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
+        })?;
         let outcome = command(running.app.clone()).await;
         let stopped = running.shutdown().await;
         match (outcome, stopped) {

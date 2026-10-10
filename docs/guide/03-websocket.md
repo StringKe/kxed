@@ -171,13 +171,15 @@ while let Some(frame) = ws.recv().await? {
 
 broadcast 是尽力投递，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。
 
-`push` 要 `.await`，返回 `Result<(), PushError>`。多进程时已知 uid 所在进程就只把帧交给发往它的有界发送队列，不等确认，`Ok` 不代表远端连接或客户端已经收到；只有本进程还没有该 uid 路由的收敛期才向候选进程扇出，并最多等 1 秒确认。
-
-要确认送达的通知由客户端回执或改用持久的 Task、`emit_durable`。`PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已经送达，调用方不能原样重发，否则用户可能收到两次；`Rejected` 表示确定没有送达：
+`push` 要 `.await`，返回 `Result<bool, PushError>`：`Ok(true)` 是帧已交给对方连接所在进程，`Ok(false)` 是这个 uid 此刻没有在线连接。用户离线是最常见的结局，它不是错误，所以写库之后通知用户直接 `?` 即可，对方离线时请求照常成功：
 
 ```rust
 ctx.push("alice", ChatPosted { .. }).await?;
 ```
+
+要把离线报给调用方的接口自己看返回值，例如 `if !ctx.push(uid, event).await? { return Err(kxed::error::Reject::NoRoute.into()); }` 返回 404。多进程时已知 uid 所在进程就只把帧交给发往它的有界发送队列，不等确认，`Ok(true)` 不代表客户端已经收到；只有本进程还没有该 uid 路由的收敛期才向候选进程扇出，并最多等 1 秒确认，这期间对同一个离线 uid 1 秒内推送超过 4 次时，没有否定确认的那几次返回 `Rejected(Busy)`（503）。
+
+要确认送达的通知由客户端回执或改用持久的 Task、durable 订阅。`PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已经送达，调用方不能原样重发，否则用户可能收到两次；`Rejected` 表示确定没有送达（满载、超限或投递面已关闭）。写库之后的 `push` 遇到 `Busy` 时，`?` 会让客户端按 503 重发已完成的写入，这种位置写 `.await.after_side_effect()?`，见 [返回错误](02-http.md#返回错误)。
 
 ## 业务 TCP 与 UDP
 

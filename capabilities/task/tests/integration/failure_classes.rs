@@ -196,7 +196,7 @@ async fn an_unknown_remote_outcome_is_retried_only_in_the_idempotent_tier() {
     service.shutdown().await.unwrap();
 }
 
-/// 没有实现 `CallFailure` 的错误按结果未知处理：缺省档不重试，idempotent 档重试。
+/// 没有实现 `CallFailure` 的错误按结果未知处理：普通档不重试，idempotent 档重试。
 #[tokio::test]
 async fn an_unclassified_business_error_is_retried_only_in_the_idempotent_tier() {
     let service = TaskService::new(TaskSettings::default()).unwrap();
@@ -222,7 +222,7 @@ async fn an_unclassified_business_error_is_retried_only_in_the_idempotent_tier()
     service.shutdown().await.unwrap();
 }
 
-/// panic 后 handler 可能已产生副作用：缺省档以 `Panic` 收尾，idempotent 档重试到次数用尽。
+/// panic 后 handler 可能已产生副作用：普通档以 `Panic` 收尾，idempotent 档重试到次数用尽。
 #[tokio::test]
 async fn a_panic_is_retried_only_in_the_idempotent_tier() {
     let service = TaskService::new(TaskSettings::default()).unwrap();

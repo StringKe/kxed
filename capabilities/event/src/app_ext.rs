@@ -1,8 +1,9 @@
 use crate::{Event, EventService, Reject};
 use kxed_core::AppCtx;
 
-/// 从任何带 `AppCtx` 的上下文发布 Event。service 取自 `AppState`，没有安装 `EventPlugin` 时返回 `Reject::Closed`；
-/// 启动屏障之前与 drain 之后由 service 自身的准入闸门返回 `Reject::Closed`。
+/// capability 层的同步发布，只投递缺省与 `every_process` 订阅者，供不经 facade 的 host 使用。
+/// 应用经 `kxed::prelude` 拿到的是 facade 的 `ctx.emit(event).await`，它同时投递 durable 订阅者。
+/// service 取自 `AppState`，没有安装 `EventPlugin` 或在启动屏障之前、drain 之后返回 `Reject::Closed`。
 pub trait AppCtxEvents {
     /// 本机有订阅者却全部拒收（队列满）、也没有对端接纳时返回 `Busy`，N=1 与 N>1 同一结局，表见 SPEC 第 7.9 节。
     fn emit<E: Event>(&self, event: E) -> Result<(), Reject>;

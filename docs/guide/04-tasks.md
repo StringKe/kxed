@@ -114,13 +114,13 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧 |
-| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在；只收 `&sea_orm::DatabaseTransaction`，要求 SQL Task 存储，Redis 与显式内存模式返回 `TaskSubmitError::TransactionUnsupported`，不能与 `.cancellation` 同用 |
+| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在；只收 `&sea_orm::DatabaseTransaction`，要求 SQL Task 存储（按 `tasks.storage.url` 自建或经 `App::task_store` 注入都行），Redis 与显式内存模式返回 500 `task_transaction_unsupported`，不能与 `.cancellation` 同用 |
 
 例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
 
 任何上下文都能提交：HTTP、WebSocket、业务 TCP 与 UDP、Task、Resident 与 Event 订阅里写法相同。唯一的例外是 `#[on(E, every_process)]` 订阅，它在每个进程各执行一次，在里面提交返回 500 `task_forbidden_origin`，见 [Event 订阅](07-events.md)。
 
-Livecell 页面动作没有 `AppCtx`，先经 `LivecellPlugin::app_ctx()` 取得的 `LivecellAppCtx` 拿到它：Fly Resource service 写 `app.call(|app| async move { app.submit(task).await })`，其他页面写 `app.require()?`，见 [页面动作调用 kxed 能力](../LIVECELL.md#页面动作调用-kxed-能力)。
+Livecell 页面动作没有 `AppCtx`，先经 `LivecellPlugin::app_ctx()` 取得的 `LivecellAppCtx` 拿到它：Fly Resource service 写 `app.call(|app| async move { app.submit(task).await })`，其他页面在返回 `LiveResult` 的 event 里写 `let app = self.app.require()?;`，之后的 kxed 调用写 `app.submit(task).await.map_err(kxed::plugins::livecell::live_error_of)?`，见 [页面动作调用 kxed 能力](../LIVECELL.md#页面动作调用-kxed-能力)。
 
 Task 上下文按引用传给 handler，例如在 Task 里发布一个 Event：
 
@@ -128,7 +128,7 @@ Task 上下文按引用传给 handler，例如在 Task 里发布一个 Event：
 #[task]
 impl NormalTask for Heartbeat {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        ctx.emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
+        ctx.emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) }).await?;
         Ok(())
     }
 }
@@ -154,18 +154,22 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 
 ## 重试与错误分类
 
+什么都不写时不重试（`RetryPolicy::none()`），失败一次就结束。要重试时从两档里选一档：
+
 | 想要 | 写法 |
 |---|---|
-| 失败就结束 | 什么都不写，缺省不重试 |
-| 只重试分类为确定没执行的失败，自定次数与间隔 | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` 或 `RetryPolicy::exponential(..)` |
-| 结果未知的失败也重试 | 声明 `#[task(retry = "at_least_once")]`，或在提交点的策略上接 `.idempotent()` |
+| 失败就结束 | 什么都不写 |
+| 普通档：只重试确定没执行的失败，自定次数与间隔 | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` 或 `RetryPolicy::exponential(..)` |
+| idempotent 档：结果未知的失败也重试 | 声明 `#[task(retry = "at_least_once")]`，或在普通档的策略上接 `.idempotent()` |
 | 重试用尽后进死信，留给人工处理 | 声明 `#[task(dead_letter)]`；只写 `.idempotent()` 时用尽后以 Failed 结束，死信里查不到 |
 
 是否重试只看失败的分类：确定没执行（`NotExecuted`）的失败两档都重试，结果未知（`Indeterminate`）的失败只有 idempotent 档重试，结局已定（`Settled`）的失败都不重试。
 
 handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。提交点的 `.idempotent()` 不检查错误类型：`String` 这类错误在 idempotent 档下全部按结果未知重试，参数校验失败也会重试到用尽，所以先给错误类型加 `#[derive(CallFailure)]` 或改用 `AppErr`。
 
-缺省档重试的依据是 handler 返回的错误分类，不是 handler 有没有运行过。run 里先写库、再用 `?` 转出 `ctx.emit(..)` 满载的 `Reject::Busy` 这类框架错误时，它是 503 `NotExecuted`，缺省档会把整个 handler 重跑一遍。提交副作用之后的 `?` 写 `.after_side_effect()?`，把这类错误改成结果未知，写法见 [返回错误](02-http.md#返回错误)。
+选了普通档或 idempotent 档时，重试的依据是 handler 返回的错误分类，不是 handler 有没有运行过。run 里先写库、再用 `?` 转出 `ctx.emit(..).await` 满载的 `Reject::Busy` 这类框架错误时，它是 503 `NotExecuted`，两档都会把整个 handler 重跑一遍。提交副作用之后的 `?` 写 `.after_side_effect()?`，把这类错误改成结果未知，写法见 [返回错误](02-http.md#返回错误)。
+
+`.after_side_effect()` 产出 `AppErr`，只适用于错误类型是 `AppErr` 的 handler；错误类型是 `#[derive(CallFailure)]` 枚举时，给它加一个 `#[call_failure(code = "..", class = indeterminate)]` 变体，副作用之后的错误用 `.map_err(..)` 转成这个变体。
 
 声明 `retry = "at_least_once"` 的 Task 要求错误类型实现 `CallFailure`，否则编译失败，首行是 `` `String` does not implement `CallFailure`, so its failure class is unknown ``（`String` 换成你的错误类型），`required by a bound` 一行指向 `RetryNeedsCallFailure`；Map 与 MapReduce 被重试的是 child，这一行是 `RetryNeedsChildCallFailure`，首行里是 child 的错误类型。分类名字的完整对照见 [术语表的失败分类](../GLOSSARY.md#失败分类)。
 
@@ -240,7 +244,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 }
 ```
 
-发布方写 `ctx.emit_durable(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`，带键后同一用户对同一订单的重发不会多投递 durable 订阅者（缺省与 `every_process` 订阅者每次都会执行），订阅与发布的规则见 [Event 订阅](07-events.md)。
+发布方写 `ctx.emit(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`，带键后同一用户对同一订单的重发不会多投递 durable 订阅者（缺省与 `every_process` 订阅者每次都会执行），订阅与发布的规则见 [Event 订阅](07-events.md)。
 
 `send_receipt` 把 SMTP 结果转成对应分类的 `AppErr`：4xx 回复是确定没收下，返回 503；连接中断时邮件可能已被收下，返回 502；地址非法或永久拒收返回 4xx，直接进死信。`Message-ID` 取自投递键，收件端能识别重试造成的重复。
 

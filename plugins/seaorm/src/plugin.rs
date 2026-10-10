@@ -44,6 +44,8 @@ pub struct SeaOrmPlugin {
     connection: Option<Arc<DatabaseConnection>>,
     probe: Option<DatabaseConnection>,
     keepalive: Option<Keepalive>,
+    #[cfg(feature = "migration")]
+    migration: Option<(crate::MigrationLock, crate::migration::Migrate)>,
 }
 
 impl SeaOrmPlugin {
@@ -51,8 +53,22 @@ impl SeaOrmPlugin {
         Self::default()
     }
 
+    /// 发布 `DatabaseConnection` 之前按 `lock` 串行执行 `M` 的待执行迁移：多进程同时启动时只有取得锁的进程执行，
+    /// 迁移失败即启动失败。迁移事务里还要先执行其他步骤（例如账户表）时改用 `SerializedMigration` 加 `from_connection`。
+    #[cfg(feature = "migration")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
+    pub fn migrate<M: sea_orm_migration::MigratorTrait + 'static>(
+        mut self,
+        lock: crate::MigrationLock,
+    ) -> Self {
+        let migrate: crate::migration::Migrate = crate::migration::migrator::<M>;
+        self.migration = Some((lock, migrate));
+        self
+    }
+
     /// 迁移要在注册 plugin 之前连库时，把应用已经建好的池交给它：`start` 不再连库，
     /// 其余 lifecycle（方言检测、提供 state、复查池探测与 `require_writable`、停机关池）与 `new()` 相同。
+    /// 池必须由同一份 `database` 配置经 `DatabaseConfig::connect` 建出：探测连接、SQLite 内存库判定与超时都按这份配置的 `url` 执行。
     pub fn from_connection(connection: DatabaseConnection) -> Self {
         Self {
             supplied: Some(connection),
@@ -127,6 +143,16 @@ impl Plugin for SeaOrmPlugin {
                 return Err(abandon_start(&connection, rollback(), error).await);
             }
         };
+        #[cfg(feature = "migration")]
+        if let Some((lock, migrate)) = self.migration.clone() {
+            if let Err(error) = migrate(&connection, lock).await {
+                crate::cause::warn("database migration failed", &error);
+                let error = PluginError::message(format!("database migration failed: {error}"));
+                self.keepalive = None;
+                self.connection = None;
+                return Err(abandon_start(&connection, rollback(), error).await);
+            }
+        }
         let provided = ctx
             .provide(DatabaseCapability { dialect: detected })
             .and_then(|_| ctx.provide(connection.clone()));

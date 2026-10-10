@@ -42,14 +42,12 @@ use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchPlugin, SearchRequest, Searchable, Total,
 };
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
-    TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, DbErr, EntityTrait, Schema, Select, TransactionTrait,
 };
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::{migrate_serialized, MigrationLock};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -110,15 +108,9 @@ impl Plugin for ArchivePlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db).await?;
         let search = ctx.require_state::<Search>()?;
         Ok(search.prepare::<Message>().await?)
     }
-}
-
-async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    migrate_serialized::<Migrator>(db, MigrationLock::new("chat.migrations")).await
 }
 
 pub(crate) struct Migrator;
@@ -235,13 +227,13 @@ mod archive;
 
 use kxed::plugins::search::sync::SyncRegistry;
 use kxed::plugins::search::SearchPlugin;
-use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed::prelude::*;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .plugin(SeaOrmPlugin::new())
+        .plugin(SeaOrmPlugin::new().migrate::<archive::Migrator>(MigrationLock::new("chat.migrations")))
         .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
         .plugin(archive::ArchivePlugin)
         .routes(|router| {
@@ -254,7 +246,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`App` 依次注册三个 Plugin。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state，`with_sync` 告诉 relay 索引名 `messages` 对应哪个实体。工作目录里的 `chat.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
+`App` 依次注册三个 Plugin。`SeaOrmPlugin::migrate` 在发布连接之前执行 `Migrator`，迁移失败即启动失败。`SearchPlugin` 按 `search.engine` 建引擎并发布 `Search` state，`with_sync` 告诉 relay 索引名 `messages` 对应哪个实体。工作目录里的 `chat.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
 
 ## 验证
 
@@ -303,7 +295,8 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 - `entity` 是 SeaORM 实体 `messages`。
 - `Searchable` 声明 `text` 可全文检索、`room` 可过滤。字段名同时是文档 JSON 的键和业务表的列名。`document()` 返回写进引擎的文档，返回 `None` 时这一行从索引删除。
 - `Migrator` 是 SeaORM 迁移框架的迁移清单。每个迁移有唯一名字，已执行的记在 `seaql_migrations` 表里，重复启动不重做；以后改表结构时追加新迁移，不改已发布的迁移。
-- `ArchivePlugin` 依赖 `SearchPlugin`，启动时用 `migrate_serialized` 执行迁移，再调用 `prepare` 建索引。多个进程同时启动时，只有取得迁移锁的进程执行迁移，其余进程拿到锁时看到迁移已记录；SQLite 上的锁是 IMMEDIATE 事务的写锁，换成 PostgreSQL、MySQL 或 TiDB 时同一行代码改用数据库锁，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。迁移失败即启动失败。
+- 建业务表只写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`，不需要为迁移另写 Plugin。多个进程同时启动时，只有取得迁移锁的进程执行迁移，其余进程拿到锁时看到迁移已记录；SQLite 上的锁是 IMMEDIATE 事务的写锁，换成 PostgreSQL、MySQL 或 TiDB 时同一行代码改用数据库锁，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- `ArchivePlugin` 依赖 `SearchPlugin`，启动时调用 `prepare` 建索引：索引要等 `Search` 发布之后才能建，所以写成 Plugin。
 - `archive` 在一个事务里插入消息并调用 `record` 写 outbox，SeaORM 返回的 `DbErr` 直接用 `?` 转成 `AppErr`；`find` 组装 `SearchRequest` 并回表取行。
 
 ## 多进程与外部引擎

@@ -18,7 +18,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | CallFailure | 跨能力出站调用错误共用的分类 trait：`class()`、`may_have_executed()`、`code()`，分工见下方 [失败分类](#失败分类) | [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览) |
 | CallRetry | 按 `class()` 重发一次调用的工具，`CallRetry::new(n).idempotent()` 声明调用幂等，判定见 [失败分类](#失败分类) | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
-| Cron schedule、occurrence | schedule 是一条 Cron 计划，分两种：`App::cron` 与 `declare_cron` 建的命名计划按名字对账，改内容是替换，持久模式下删掉 `App::cron` 后下次启动取消，存储暂时不可用时在后台重试（显式内存模式不对账，取消步骤见 SPEC 第 7.5 节）；`schedule_cron` 建的内容计划由内容派生 `CronScheduleId`，改内容就是另一条计划。occurrence 是计划在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
+| Cron schedule、occurrence | schedule 是一条 Cron 计划，分两种：`App::cron`、`App::cron_named` 与 `declare_cron` 建的命名计划按名字对账，改内容是替换，持久模式下删掉 `App::cron` 或 `App::cron_named` 那一行后下次启动取消，存储暂时不可用时在后台重试（显式内存模式不对账，取消步骤见 SPEC 第 7.5 节）；`schedule_cron` 建的内容计划由内容派生 `CronScheduleId`，改内容就是另一条计划。occurrence 是计划在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
@@ -34,7 +34,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | NotExecuted | 确定没有执行：目标拒绝、容量满、停机或未送达，HTTP 一律 503，可以退避重发 | [失败分类](#失败分类) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件：注册期 `declare`，再经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 进入统一生命周期，共用三种上下文 `PluginBuild`、`PluginRun`、`PluginStop` | [PLUGIN 第 3 节](PLUGIN.md#3-plugin-trait-的完整表面) |
 | Presence | uid 到 WebSocket 连接位置的跨进程登记：`Ws::bind(uid)` 登记、`unbind()` 撤销，`push(uid, event)` 据此找到 uid 所在进程上的全部连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
-| Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text`、`emit` 直接返回它，`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发；类型在 `kxed::error::Reject` | [上手教程的路由与错误写法](guide/02-http.md#路由与错误写法)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
+| Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text` 直接返回它，`EmitError::Emit`、`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它；`push` 遇到离线用户返回 `Ok(false)`，不是 `NoRoute`。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发；类型在 `kxed::error::Reject` | [上手教程的路由与错误写法](guide/02-http.md#路由与错误写法)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_invalid_id`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
@@ -43,11 +43,11 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
-| 持久订阅 | `#[on(E, durable)]` 的订阅者：`ctx.emit_durable(event)` 为每个持久订阅者提交一个持久 Task，至少执行一次，再按普通 `emit` 投递同一事件的其余订阅者；普通 `emit` 不执行持久订阅者，跳过时计 `kxed_event_durable_skipped_total`。订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 对副作用去重，发布方写 `.key(k)` 让重发不重复投递。投递记录按订阅者的 `name` 找回它 | [SPEC 第 7.9 节](SPEC.md#79-event) |
+| 持久订阅 | `#[on(E, durable)]` 的订阅者：`ctx.emit(event)` 为每个持久订阅者提交一个持久 Task，至少执行一次，再投递同一事件的其余订阅者，发布方不用区分订阅者的种类。订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 对副作用去重，发布方写 `.key(k)` 让重发不重复投递。投递记录按订阅者的 `name` 找回它 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | 投递键（delivery key） | `TaskCtx::delivery_key()`：同一条 Task 记录每次 attempt 都相同的 `IdempotencyKey`，提交时带了幂等键就取它，否则由 TaskId 派生；handler 用它对外部副作用去重 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
-| 事务内提交 | `ctx.submit(task).within(&txn)` 与 `ctx.emit_durable(event).within(&txn)` 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 与持久投递都不存在（`emit_durable` 投给非 durable 订阅者的那一份在 `.await` 时已派发），只支持 SQL 存储 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| 事务内提交 | `ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 与持久投递都不存在（`emit` 投给非 durable 订阅者的那一份在 `.await` 时已派发），只支持 SQL 存储，自建或经 `App::task_store` 注入都可以；Redis 与显式内存模式返回 500 `task_transaction_unsupported` 或 `event_transaction_unsupported` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 死信（Dead） | `#[task(dead_letter)]` 与 durable 订阅投递的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留。`TaskService::dead_letters` 列出时每条带最后一次失败的 code 与文本（`failure`），可经 `TaskService::requeue_dead` 重新入队 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | 载荷编码 | Task 输入与结果、Event、Resident 消息与 reply、dispatch 参数与返回值用 CBOR 编码，保留字段名；加字段写 `#[serde(default)]` 即可与旧进程互通，改类型在解码时明确失败 | [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容) |

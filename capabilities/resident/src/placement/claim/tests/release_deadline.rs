@@ -121,9 +121,10 @@ async fn a_predecessor_releasing_after_four_seconds_is_cleared_in_the_same_round
     placement.publish(view);
 
     let rounds = 8u64;
+    let release = Duration::from_secs(4);
     for round in 1..=rounds {
         let started = Instant::now();
-        *released_at.lock().expect("release clock") = started + Duration::from_secs(4);
+        *released_at.lock().expect("release clock") = started + release;
         let claim = ClaimRound {
             key: room_key(),
             digest: digest(&format!("room-{round}")),
@@ -143,7 +144,7 @@ async fn a_predecessor_releasing_after_four_seconds_is_cleared_in_the_same_round
         assert!(cleared, "round {round}");
         let waited = started.elapsed();
         assert!(
-            waited <= Duration::from_secs(4) + backoff_ceiling(&settings),
+            waited <= release + backoff_ceiling(&settings),
             "round {round}: {waited:?}"
         );
     }

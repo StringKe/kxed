@@ -158,6 +158,8 @@ service 的二次校验失败返回 `ResourceError::invalid(message)`，用 `on_
 
 `ListPage` 构造时用 `ResourceContract::table` 的 `Table::capabilities()` 调用 `TableState::declare`。URL 与 wire 只能按 `sortable` 列排序、按 `searchable` 列单列搜索、按已登记 `TableFilter` 的键筛选、按 `group` 下拉的列分组；表格打开搜索框时才接受全局搜索。其他键被丢弃，不报错，也不写回地址，未展示的字段因此不能用于筛选、搜索或排序。工具条里不经 `TableFilter` 注册的自定义控件不会进入声明，需要可筛选时改用 `CustomFilter`。`table_defaults()` 中的服务端维度仍然生效。`SeaOrmStore` 的 `ColumnRule` 在数据服务一侧再检查一次。列显隐、列顺序与密度事件返回 `Unchanged` 时，`ListPage` 在地址与查询不一致时调用 `sync_url`，这些视图偏好因此同样进入 URL。
 
+每次排序、翻页、筛选、搜索或分组改变查询，`ListPage` 都把查询写回 URL，runtime 导航到新地址并重新 mount 整个页面：重新检查权限、重新取数、整页渲染，回执是整页 HTML，不是只 morph 表格区域。参考规模（进程内 600 行、5 列、每页 25 行）下每次事件的回执约 70.7 KB，服务端耗时上限见 [BENCH 第 3.9 节](BENCH.md#39-性能面) 的 S24。列多、行多或布局重的页面按这一量级估算每次表格交互的传输量。
+
 `ResourceContract::tree_parent()` 返回父字段名时，`ListPage` 把 `table_defaults()` 换成 `TableQuery::with_tree(parent)`，列表渲染成树形表格，只对根行分页。`records` 返回的数据源按 `query.tree_parent()` 只取根行，把有子行的根标成 `Record::with_lazy_children`，并实现 `RecordSource::children(query, parent)` 取一层子行；小数据集可以用 `tree_records` 一次嵌好整棵树。`ListPage` 在每次 `load`、`children` 与展开行的 `detail` 之前都重新检查列表权限，service 在子行查询里同样必须应用 viewer 的租户与行级条件。当前页各行的 `access` 与动作裁决覆盖已取回的全部节点，展开后的子行同样只在授权后显示链接与动作。内置 `SeaOrmStore` 不实现 `children`，树形列表需要自定义 service。
 
 `access(viewer, id)` 返回 `ResourceAccess`，默认没有权限。`id == None` 检查列表和新建权限，`Some(id)` 检查对应记录的查看、修改和删除权限。页面每次 mount、event 和列表取数都重新检查，行链接和内置动作使用同一份权限结果。列表页对当前页各行的 `access` 与各 (动作, 记录) 的 `authorize_action` 限量并发发起，同一页面同时在途的裁决最多 `AUTHORIZE_CONCURRENCY`（8）个，一次翻页不会占满数据库连接池；实现必须能承受这一并发度。`without_delete`、`without_row_delete` 和详情页默认关闭的删除操作同时拒绝直接事件调用。

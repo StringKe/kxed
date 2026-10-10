@@ -1,5 +1,5 @@
 use super::{app, count, fail_mailer, sqlite_url, use_log, wait_for, Audited};
-use kxed::event::EmitDurableError;
+use kxed::event::EmitError;
 use kxed::prelude::*;
 use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use std::sync::Arc;
@@ -30,7 +30,7 @@ async fn a_rolled_back_transaction_leaves_no_delivery() {
     let rolled_back = begin_immediate(&connection).await;
     running
         .app()
-        .emit_durable(Audited { n: 100 })
+        .emit(Audited { n: 100 })
         .within(&rolled_back)
         .await
         .expect("emit inside the transaction");
@@ -39,7 +39,7 @@ async fn a_rolled_back_transaction_leaves_no_delivery() {
     let committed = begin_immediate(&connection).await;
     running
         .app()
-        .emit_durable(Audited { n: 101 })
+        .emit(Audited { n: 101 })
         .within(&committed)
         .await
         .expect("emit inside the transaction");
@@ -65,11 +65,7 @@ async fn a_failed_delivery_is_retried_until_the_subscriber_succeeds() {
         .start()
         .await
         .expect("start");
-    running
-        .app()
-        .emit_durable(Audited { n: 7 })
-        .await
-        .expect("emit");
+    running.app().emit(Audited { n: 7 }).await.expect("emit");
 
     wait_for(&log, "the mailer succeeds after two failures", |log| {
         count(log, "mailer", 7) == 1
@@ -92,19 +88,22 @@ async fn memory_task_mode_requires_durable_storage() {
         .expect("boot");
     let error = running
         .app()
-        .emit_durable(Audited { n: 1 })
+        .emit(Audited { n: 1 })
         .await
         .expect_err("memory mode cannot keep a durable delivery");
     assert!(
-        matches!(error, EmitDurableError::DurableStorageRequired),
+        matches!(error, EmitError::DurableStorageRequired),
         "{error}"
     );
     running.shutdown().await.expect("shutdown");
 }
 
+/// 应用自建 `SqlTaskStore` 经 `App::task_store` 注入时，`.within(&txn)` 与按 `tasks.storage.url` 自建的存储一样能加入事务。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_store_that_cannot_join_transactions_is_reported() {
+async fn an_injected_sql_store_joins_the_caller_transaction() {
     let directory = tempfile::tempdir().expect("tempdir");
+    let log = directory.path().join("durable.log");
+    use_log(log.clone());
     let db = directory.path().join("tasks.sqlite");
     let config = kxed::task::storage::SqlTaskStoreConfig {
         url: sqlite_url(&db).into(),
@@ -122,16 +121,16 @@ async fn a_store_that_cannot_join_transactions_is_reported() {
         .await
         .expect("connect");
     let transaction = begin_immediate(&connection).await;
-    let error = running
+    running
         .app()
-        .emit_durable(Audited { n: 1 })
+        .emit(Audited { n: 200 })
         .within(&transaction)
         .await
-        .expect_err("the injected store has no SQL transaction path");
-    transaction.rollback().await.expect("rollback");
-    assert!(
-        matches!(error, EmitDurableError::TransactionUnsupported),
-        "{error}"
-    );
+        .expect("the injected SQL store joins the transaction");
+    transaction.commit().await.expect("commit");
+    wait_for(&log, "the committed delivery runs", |log| {
+        count(log, "ledger", 200) == 1 && count(log, "mailer", 200) == 1
+    })
+    .await;
     running.shutdown().await.expect("shutdown");
 }

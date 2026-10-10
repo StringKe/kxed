@@ -18,7 +18,7 @@ pub fn event(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::event(attr, item)
 }
 
-/// 订阅事件：缺省只在 emit 所在进程执行一次，`every_process` 每个进程各一次，`durable` 只经 `emit_durable` 由持久 Task 执行。
+/// 订阅事件：缺省只在 emit 所在进程执行一次，`every_process` 每个进程各一次，`durable` 由 `ctx.emit` 接纳的持久 Task 执行。
 #[proc_macro_attribute]
 pub fn on(attr: TokenStream, item: TokenStream) -> TokenStream {
     expand::on(attr, item)

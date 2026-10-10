@@ -15,7 +15,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 9. [Admin commands](09-commands.md): one-off commands sharing configuration and Task storage with the service process
 10. [Running several processes](10-cluster.md): two processes as one cluster, placement and quorum
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
-12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `migrate_serialized`, then archiving and full-text search
+12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search
 13. [Authentication](13-auth.md): login, protected routes and revocation
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and authorization
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
@@ -34,7 +34,7 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | What you want to do next | Read |
 |---|---|
 | Add business state that is ready-made or built synchronously from configuration (a mailer, an HTTP client) | `App::provide` or `App::provide_with`, see [the context methods of HTTP routes](02-http.md#context-methods) |
-| Connect a relational database, create business tables and run migrations at startup | The [SeaORM plugin](../../../plugins/seaorm/README.md): `SeaOrmPlugin` provides the connection pool, health probe and shutdown, a handler fetching the connection and running a query is in [State 与 lifecycle](../../../plugins/seaorm/README.md#state-与-lifecycle), and [business table migrations](../../../plugins/seaorm/README.md#业务表迁移) use `migrate_serialized`; the full usage is in [Search](12-search.md) |
+| Connect a relational database, create business tables and run migrations at startup | The [SeaORM plugin](../../../plugins/seaorm/README.md): `SeaOrmPlugin` provides the connection pool, health probe and shutdown, a handler fetching the connection and running a query is in [State 与 lifecycle](../../../plugins/seaorm/README.md#state-与-lifecycle), and [business table migrations](../../../plugins/seaorm/README.md#业务表迁移) are written as `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`; the advanced `SerializedMigration` plus `from_connection` is only for steps that must run first in the same migration transaction (such as the Fly account tables); the full usage is in [Search](12-search.md) |
 | Add background services, health checks, shutdown cleanup or your own HTTP middleware | [`PLUGIN.md`](../../PLUGIN.md); its section 1 gets a Plugin running in five minutes |
 | Pick official plugins such as SeaORM, Security, Session, Cache, Redis, Object Store or Templates | The [official plugin index](../../../plugins/README.md), with the facade feature and configuration entry point of each plugin |
 | Look up the default, environment variable form and check scope of any configuration key | The [configuration reference](../../CONFIGURATION.md) |

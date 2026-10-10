@@ -36,7 +36,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 | handler 与 HTTP | [`AppCtx`]、[`AppErr`]、[`http::Router`]，extractor 在 `kxed::http::extract`，SSE 在 `kxed::http::sse` |
 | WebSocket、业务 TCP 与 UDP | [`net::Ws`]、[`net::WsFrame`]、[`net::TcpService`]、[`net::UdpService`]，分帧编解码器在 `kxed::net::codec` |
 | Task 与 Cron | [`task::TaskService`]、[`task::Submit`]、[`task::TaskHandle`]、[`task::TaskOutputError`]、[`task::CronSchedule`]，存储实现在 `kxed::task::storage` |
-| Event | [`event::EventService`]、[`event::EmitDurable`] |
+| Event | [`event::EventService`]、[`event::Emit`] |
 | Resident | [`resident::ResidentRef`]、[`resident::ResidentCallError`] |
 | 跨进程调用与失败分类 | `#[dispatch]` 与 [`dispatch::DispatchError`]；[`error::FailureClass`]，业务错误枚举用 `#[derive(CallFailure)]` 声明 code 与分类 |
 | 推送与 topic | [`presence::AppCtxPush`]、[`presence::AppCtxPresence`]、[`presence::TopicMembers`]、[`presence::BroadcastError`] |
@@ -64,7 +64,7 @@ Cron 分页游标、`Parse*IdError` 与 `MAX_*` 常量这类低频名字在对�
 
 `kxed::http::sse::Sse::new(&ctx, stream)` 返回 SSE 响应，默认 15s keep-alive；停机进入 drain 时先发带 `retry` 的 `event: kxed.drain` 再正常结束。`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流，客户端读得慢时丢帧并计 `kxed_http_sse_dropped_total`。
 
-`ctx.emit_durable(event).await?` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，再按普通 `emit` 投递同一事件的缺省与 `every_process` 订阅者，这是唯一的持久发布入口，有 durable 订阅者的事件都用它发布：链上 `.key(k)` 给调用方的稳定 key，同一 key 同一内容重发不重复投递；链上 `.within(&txn)` 在 SQL Task 存储的调用方事务里接纳。durable 订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 取本次投递的稳定键。普通 `emit` 不执行 durable 订阅者，跳过时计 `kxed_event_durable_skipped_total`。
+`ctx.emit(event).await?` 是唯一的发布入口，按订阅者种类自动投递：每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同一事件的缺省与 `every_process` 订阅者随后普通投递；没有 durable 订阅者时不要求 Task 存储。链上 `.key(k)` 给调用方的稳定 key，同一 key 同一内容重发不重复投递 durable 订阅者；链上 `.within(&txn)` 在 SQL Task 存储的调用方事务里接纳。durable 订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 取本次投递的稳定键。
 
 multipart 的 handler 参数写 `kxed::http::extract::Multipart`。请求体总量受 `server.http.max_body_bytes`（与 `security.body_limit_bytes` 取较小值）约束，超限返回 413 并关闭连接；上传节奏受 `server.http.body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时。单个字段的大小与字段数由 handler 在读取循环里自己累计。
 

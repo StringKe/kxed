@@ -133,7 +133,7 @@ async fn emit(
     Path((from, count)): Path<(u64, u64)>,
 ) -> std::result::Result<&'static str, AppErr> {
     for n in from..from + count {
-        ctx.emit_durable(Audited { n }).await?;
+        ctx.emit(Audited { n }).await?;
     }
     Ok("emitted")
 }

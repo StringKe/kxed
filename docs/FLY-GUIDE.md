@@ -616,7 +616,7 @@ impl NewsroomConfig {
 
 账户表由 `SeaOrmAccountService::migrate` 建出，文章这类业务表用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表；`Migrator::up(&db_or_txn, None)` 在启动时执行，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
-多个进程同时启动时迁移要串行。`kxed::plugins::seaorm::SerializedMigration::begin(&db, MigrationLock::new("newsroom.migrations"))` 开启迁移事务并取得全集群一致的迁移锁；`migration.transaction()` 是这个事务，`SeaOrmAccountService::migrate` 在它上面执行，与业务表迁移一起提交或回滚；`migration.up::<Migrator>()` 执行迁移、提交并释放锁，前置步骤失败时调用 `migration.abort()`。只有业务表迁移时直接调用 `migrate_serialized::<Migrator>(&db, lock)`。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)；不想在启动路径上迁移时，部署前用同一个 binary 跑一次性管理命令（`App::run_command`）。
+多个进程同时启动时迁移要串行。`kxed::plugins::seaorm::SerializedMigration::begin(&db, MigrationLock::new("newsroom.migrations"))` 开启迁移事务并取得全集群一致的迁移锁；`migration.transaction()` 是这个事务，`SeaOrmAccountService::migrate` 在它上面执行，与业务表迁移一起提交或回滚；`migration.up::<Migrator>()` 执行迁移、提交并释放锁，前置步骤失败时调用 `migration.abort()`。这是账户表与业务表同事务迁移才需要的进阶写法；只有业务表迁移的应用直接写 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`，不需要先建连接池。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)；不想在启动路径上迁移时，部署前用同一个 binary 跑一次性管理命令（`App::run_command`）。
 
 `SqlAuthStore::migrate` 与 `SqlSessionStore::migrate` 只接受连接池，不能放进迁移事务；它们只建 `IF NOT EXISTS` 的表，在 PostgreSQL 上自己取 advisory lock，可以在多个进程里同时调用，写在迁移提交之后。
 

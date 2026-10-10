@@ -114,8 +114,13 @@ async fn a_peer_that_stops_reading_is_released_at_the_drain_deadline() {
         released >= Duration::from_millis(900),
         "released after {released:?}, before the 1s drain deadline"
     );
+    // 慢侧是 drain 期限过后连接仍被占住，由 EVENT_LIMIT 兜底。
     assert!(
-        released < Duration::from_secs(3),
+        released
+            < kxed_core::testing::geometric_midpoint(
+                Duration::from_secs(1),
+                kxed_core::testing::EVENT_LIMIT
+            ),
         "released after {released:?}"
     );
     running.shutdown().await.expect("shutdown");

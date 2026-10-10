@@ -9,6 +9,8 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 const WRITER: &str = "kxed_search_bump_views";
+/// 截断调用与服务端产出一亿行都没有声明期限，这个上界登记在 KNOWN-ISSUES「测试里其余的耗时上界」。
+const LIMITED_CALL: Duration = Duration::from_secs(2);
 
 fn query(scope: Scope) -> AnalyticsQuery {
     AnalyticsQuery::new(Article::schema(), scope)
@@ -229,7 +231,7 @@ pub async fn raw_limit_bounds_the_call_on_a_large_result(fixture: &Fixture) {
         .await
         .unwrap();
     let elapsed = started.elapsed();
-    assert!(elapsed < Duration::from_secs(2), "{elapsed:?}");
+    assert!(elapsed < LIMITED_CALL, "{elapsed:?}");
     assert_eq!(result.rows.len(), 10);
     assert!(result.truncated);
 }

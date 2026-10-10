@@ -5,29 +5,15 @@ mod touch;
 
 pub(crate) use export::export_notes;
 use kxed::axum::http::{HeaderMap, HeaderName};
-use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::prelude::*;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
-use kxed_plugin_seaorm::{AppCtxDatabase, SeaOrmPlugin};
+use kxed_plugin_seaorm::AppCtxDatabase;
 pub use migration::migrate;
+pub(crate) use migration::{migration_lock, Migrator};
 pub(crate) use touch::TouchNote;
 
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
-
-/// 迁移放在 plugin start：失败即启动失败，进程不会带着缺表的数据库对外服务。
-pub(crate) struct NotesPlugin;
-
-impl Plugin for NotesPlugin {
-    fn declare(&self, dependencies: &mut PluginDeclaration) {
-        dependencies.require::<SeaOrmPlugin>();
-    }
-
-    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let db = ctx.require_state::<DatabaseConnection>()?;
-        Ok(migrate(&db).await?)
-    }
-}
 
 #[derive(Deserialize)]
 pub(crate) struct NoteInput {

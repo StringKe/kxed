@@ -4,7 +4,7 @@
 
 | 路由 | 写法 | 源码 |
 |---|---|---|
-| `POST /orders/{order}/paid` | `ctx.emit_durable(event).key(..)` 发布 `OrderPaid`，durable 订阅发信 | `src/paid.rs` |
+| `POST /orders/{order}/paid` | `ctx.emit(event).key(..)` 发布 `OrderPaid`，durable 订阅发信 | `src/paid.rs` |
 | `POST /orders/{order}/receipt` | 提交 Normal Task `SendReceipt`，返回 `task_id` | `src/mail.rs` |
 
 ## 收件人与滥用防护

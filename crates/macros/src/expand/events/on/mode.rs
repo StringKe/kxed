@@ -4,7 +4,7 @@ use syn::ext::IdentExt;
 use syn::parse::ParseStream;
 use syn::{ExprArray, LitStr};
 
-/// 缺省只在 emit 所在进程执行一次；`every_process` 每个进程各执行一次；`durable` 只经 `emit_durable` 由持久 Task 执行。
+/// 缺省只在 emit 所在进程执行一次；`every_process` 每个进程各执行一次；`durable` 由 `ctx.emit` 接纳的持久 Task 执行。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Delivery {
     Once,
@@ -128,6 +128,6 @@ fn conflict(argument: &syn::Ident, previous: &syn::Ident) -> syn::Error {
     }
     syn::Error::new(
         argument.span(),
-        "#[on] `every_process` and `durable` are mutually exclusive; keep `every_process` to run in every process, or `durable` for at-least-once delivery through emit_durable",
+        "#[on] `every_process` and `durable` are mutually exclusive; keep `every_process` to run in every process, or `durable` for at-least-once delivery through a durable Task",
     )
 }

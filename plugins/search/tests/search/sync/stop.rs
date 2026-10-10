@@ -33,20 +33,20 @@ pub async fn an_idle_relay_surrenders_by_a_release_published_after_stop(fixture:
         ))
         .await
         .unwrap();
-    let cancelled = Instant::now();
     signal.cancel();
     tokio::time::sleep(Duration::from_millis(50)).await;
+    let release = Duration::from_millis(200);
     let now = Instant::now();
-    relay.stop_by(now, now + Duration::from_millis(200));
+    relay.stop_by(now, now + release);
     tokio::time::timeout(crate::support::EVENT_LIMIT, task)
         .await
         .expect("surrender is bounded")
         .unwrap()
         .unwrap();
-    let elapsed = cancelled.elapsed();
+    let elapsed = now.elapsed();
     blocker.rollback().await.unwrap();
     assert!(
-        elapsed < Duration::from_millis(600),
+        elapsed < kxed_core::testing::geometric_midpoint(release, idle.lease / 4),
         "surrender waited {elapsed:?} instead of the published release deadline"
     );
 }

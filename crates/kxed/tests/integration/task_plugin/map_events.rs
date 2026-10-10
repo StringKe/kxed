@@ -26,6 +26,7 @@ impl MapTask for AnnouncingMap {
     async fn map(self, context: &MapCtx<FacadeChild>) -> Result<(), String> {
         context
             .emit(ChildPlanned { value: self.0 })
+            .await
             .map_err(|error| format!("{error:?}"))?;
         context
             .emit_child(ChildKey::new("one").unwrap(), FacadeChild(self.0))

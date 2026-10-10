@@ -116,7 +116,9 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 
 开启本 package 的 `migration` feature（facade 为 `seaorm-migration`，需同时开启某个 `seaorm-*` 数据库 feature）后，`kxed_plugin_seaorm::sea_orm_migration` 再导出与 `sea_orm` 同版本的 `sea-orm-migration`，不带它的 CLI。应用用 `MigratorTrait` 列出 `MigrationTrait` 实现，在启动时对连接或事务执行 `Migrator::up(&db, None)`；已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
-多个进程同时启动时用 `migrate_serialized::<Migrator>(&db, MigrationLock::new("app.migrations"))` 串行执行：一个进程取得锁并迁移，其余进程等锁，拿到锁时迁移已经记录，不再执行。锁名全集群一致，1 到 64 个字符，等待上限默认 60s，用 `MigrationLock::wait` 调整。各后端的取锁方式：
+建业务表的写法是在注册时登记迁移：`SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`。`start` 连库、检测方言之后、发布 `DatabaseConnection` 之前串行执行迁移，迁移失败即启动失败并关池，应用代码不会拿到缺表的连接。不经 plugin 时（测试或独立工具）对一个连接池调用 `migrate_serialized::<Migrator>(&db, lock)`，效果相同。
+
+迁移串行执行：一个进程取得锁并迁移，其余进程等锁，拿到锁时迁移已经记录，不再执行。锁名全集群一致，1 到 64 个字符，等待上限默认 60s，用 `MigrationLock::wait` 调整。各后端的取锁方式：
 
 | 后端 | 方式 | 边界 |
 |---|---|---|
@@ -124,7 +126,7 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 | MySQL、TiDB | 在迁移事务的同一条连接上 `GET_LOCK(<锁名>, <秒>)`，迁移后在这条连接上先结束事务再 `RELEASE_LOCK` | DDL 隐式提交，锁只保证串行、不保证原子，迁移要写成失败后可以重跑；TiDB 把等待上限限制在 1s 到 3600s |
 | SQLite | `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁 | 排队上限是连接的 `busy_timeout`（sqlx 默认 5s），不受 `MigrationLock::wait` 约束 |
 
-迁移之前要在同一事务里执行的步骤（例如账户表迁移）用两段式写法：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。PostgreSQL 与 SQLite 上前置步骤与迁移原子提交；MySQL 与 TiDB 的 DDL 隐式提交，两段只在同一把锁下串行，失败后已执行的 DDL 不回滚，前置步骤与迁移都要写成可以重跑（例如 `IF NOT EXISTS`）。迁移失败与 `abort()` 都在返回前释放锁，下一个进程不必等 `lock.wait` 到期。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。
+进阶写法：迁移之前要在同一事务里执行的步骤（例如账户表迁移）用两段式写法，迁移完再把池交给 `SeaOrmPlugin::from_connection`：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。PostgreSQL 与 SQLite 上前置步骤与迁移原子提交；MySQL 与 TiDB 的 DDL 隐式提交，两段只在同一把锁下串行，失败后已执行的 DDL 不回滚，前置步骤与迁移都要写成可以重跑（例如 `IF NOT EXISTS`）。迁移失败与 `abort()` 都在返回前释放锁，下一个进程不必等 `lock.wait` 到期。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。
 
 <!-- 不编译：SeaOrmAccountService 属于 kxed-livecell-fly，Migrator 由应用定义 -->
 ```rust,ignore
@@ -141,7 +143,7 @@ async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
 }
 ```
 
-用法示例见 `examples/resident-sql/src/schema.rs`。
+登记迁移的示例见 `examples/resident-sql/src/main.rs`，两段式写法见 `examples/fly-tenant/src/db/mod.rs`。
 
 ## 审计实体
 

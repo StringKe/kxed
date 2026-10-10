@@ -101,7 +101,7 @@ WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization
 
 Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503（带 `Retry-After: 1`）。只有 503 表示这次提交确定没有写入、可以直接重试。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。`GET /tasks/{task_id}` 查到即已接纳，但确认未知的窗口内 404 不是最终结论：SQLite group commit 中已经开始的批次会等落盘恢复后才提交，这时才查得到。带键的提交在 504 后直接用原 `Idempotency-Key` 重提即可，存储按键返回已落盘的 Task，不会产生第二个；原写入确实没有落盘时，重提接纳一个新 TaskId，此后原 id 一直 404。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，`GET` 一直 404，原 Task 要用同键重提取回。`/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，按 Task 声明分域，非法时 400）；不带它的提交在 504 后只能查询，盲目重发可能执行两次。Cron 的 `CronCommitUnknown` 同样回 504，schedule id 由内容派生，原样重提是幂等的。
 
-每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron("* * * * * *", CronTick)` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试在提交点用 `.retry(RetryPolicy::..)` 设置，业务副作用使用稳定幂等键（`.key(..)`）处理恢复和重试。`/metrics` 还包含 `full_backend_audit_events_total`。
+每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron("* * * * * *", CronTick)` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试在提交点用 `.retry(RetryPolicy::..)` 设置，业务副作用使用稳定幂等键（`.key(..)`）处理恢复和重试。`AuditEvent` 的订阅者把 `full_backend_audit_events_total` 加一，这个 counter 在本进程首次计数后出现在 `/metrics`。
 
 `run()` 按默认设置安装进程日志：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `kxed_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
 
@@ -177,7 +177,7 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 
 执行进程退出不影响其他实例查询已接纳的任务。租约到期后，存活执行进程重新领取并运行任务，最终结果继续由同一个 TaskId 查询。执行至少一次，业务写入必须保证幂等。
 
-`CronScheduleId` 由 `(声明, 规范化表达式, payload, options)` 派生，所以重复 `POST /cron/tick` 拿到同一个 id，取消之后用同样内容重建会开出新的一代。`CronTick` 每次触发把 `full_backend_cron_ticks_total` 加一，该 counter 与 `full_backend_audit_events_total` 一起出现在 `/metrics`。
+`CronScheduleId` 由 `(声明, 规范化表达式, payload, options)` 派生，所以重复 `POST /cron/tick` 拿到同一个 id，取消之后用同样内容重建会开出新的一代。`CronTick` 每次触发把 `full_backend_cron_ticks_total` 加一，这两个 counter 都用 `kxed::metrics::counter!` 记录，在本进程首次计数后出现在 `/metrics`，读取方把缺失的序列按 0 计。
 
 `cargo xtask task-cluster-smoke` 启动两个真实进程（HTTP `18281`/`18282`，`placement.quorum=2`，互为 seed），显式连接同一个临时 SQLite 文件。验证跨进程状态、取消、结果、未知 id、成功后取消与 Cron 新代次；随后确认实际执行进程并发送 SIGKILL，验证存活进程接管 Task、返回真实结果并继续运行和取消持久 Cron。
 

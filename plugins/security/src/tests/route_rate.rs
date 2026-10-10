@@ -151,36 +151,65 @@ async fn route_tiers_count_each_source_even_when_global_buckets_collide() {
     app.manager.shutdown().await.unwrap();
 }
 
-/// 计数表满时新来源拿到 503，已在表中的来源照常计数。
-#[tokio::test]
-async fn a_full_route_tier_rejects_only_new_sources() {
+/// 主表与溢出表各只容一个 key，每分钟 2 次的 `/login` 档。
+fn single_key_tier(metrics: &SecurityMetrics) -> Router {
     let route = json!({"path_prefix": "/login", "requests_per_minute": 2, "burst": 2});
     let route: RouteRateLimitConfig = serde_json::from_value(route).unwrap();
     let proxy = TrustedProxyConfig {
         policy: TrustedProxyPolicy::Peer,
         rate_key_buckets: 4096,
     };
-    let metrics = SecurityMetrics::default();
     let limits =
         RouteLimits::with_capacity(&[route], ClientKey::new(&proxy, None), metrics.clone(), 1)
             .unwrap()
             .unwrap();
-    let router = Router::new()
+    Router::new()
         .route("/login", get(|| async { "ok" }))
         .layer(from_fn(move |request: AxumRequest, next: Next| {
             route_rate::guard(limits.clone(), request, next)
-        }));
-    let send = |peer: [u8; 4]| router.clone().oneshot(from_peer(get_path("/login"), peer));
-    assert_eq!(send(ALICE).await.unwrap().status(), StatusCode::OK);
-    let full = send(BOB).await.unwrap();
+        }))
+}
+
+/// 主表满时新来源按 /48 共用同额度的溢出计数；溢出表也满时才回 503，已在主表的来源照常计数。
+#[tokio::test]
+async fn a_full_route_tier_counts_new_ipv6_sources_by_their_48() {
+    const FIRST: [u16; 8] = [0x2001, 0xdb8, 0, 1, 0, 0, 0, 1];
+    const NEIGHBOUR: [u16; 8] = [0x2001, 0xdb8, 0, 2, 0, 0, 0, 1];
+    const SAME_48: [u16; 8] = [0x2001, 0xdb8, 0, 3, 0, 0, 0, 1];
+    const OTHER_48: [u16; 8] = [0x2001, 0xdb8, 1, 1, 0, 0, 0, 1];
+    let metrics = SecurityMetrics::default();
+    let router = single_key_tier(&metrics);
+    let send = |peer: [u16; 8]| router.clone().oneshot(from_peer(get_path("/login"), peer));
+    assert_eq!(send(FIRST).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(send(NEIGHBOUR).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(send(SAME_48).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        send(NEIGHBOUR).await.unwrap().status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "one /48 shares the overflow quota"
+    );
+    let full = send(OTHER_48).await.unwrap();
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(full.headers()[RETRY_AFTER], "1");
     assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
-    assert_eq!(send(ALICE).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(send(FIRST).await.unwrap().status(), StatusCode::OK);
     assert_eq!(
-        send(ALICE).await.unwrap().status(),
+        send(FIRST).await.unwrap().status(),
         StatusCode::TOO_MANY_REQUESTS
     );
+}
+
+/// IPv4 的溢出口径是 /24：同一 /24 的新来源进溢出表，另一个 /24 在溢出表满时回 503。
+#[tokio::test]
+async fn a_full_route_tier_counts_new_ipv4_sources_by_their_24() {
+    let metrics = SecurityMetrics::default();
+    let router = single_key_tier(&metrics);
+    let send = |peer: [u8; 4]| router.clone().oneshot(from_peer(get_path("/login"), peer));
+    assert_eq!(send(ALICE).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(send(BOB).await.unwrap().status(), StatusCode::OK);
+    let full = send([203, 0, 113, 1]).await.unwrap();
+    assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
 }
 
 #[tokio::test]

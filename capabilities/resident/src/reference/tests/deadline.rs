@@ -131,8 +131,9 @@ async fn stop_behind_a_backlog_times_out_and_still_takes_effect() {
     let started = tokio::time::Instant::now();
     assert_eq!(sleeper.stop().await, Err(ResidentCallError::Timeout));
     let waited = started.elapsed();
+    let call_timeout = settings().call_timeout;
     assert!(
-        waited >= Duration::from_millis(200) && waited < Duration::from_millis(400),
+        waited >= call_timeout && waited < call_timeout * 2,
         "{waited:?}"
     );
     while service.active() != 0 {

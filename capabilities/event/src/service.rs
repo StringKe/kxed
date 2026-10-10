@@ -63,7 +63,7 @@ impl EventService {
         self.publish(identity, payload, false)
     }
 
-    /// `emit_durable` 接纳 durable 记录之后，用它把同一份 payload 投给缺省与 `every_process` 订阅者。
+    /// facade 的 `ctx.emit` 接纳 durable 记录之后（或事件没有 durable 订阅者时），用它把同一份 payload 投给缺省与 `every_process` 订阅者。
     #[doc(hidden)]
     pub fn emit_beside_durable(
         &self,
@@ -154,7 +154,7 @@ impl EventService {
         Ok(())
     }
 
-    /// 普通 emit 不执行 durable 订阅者，混合订阅时其余订阅者照常执行，所以必须单独留下信号。
+    /// service 级 emit 不执行 durable 订阅者，混合订阅时其余订阅者照常执行，所以必须单独留下信号。
     fn durable_skipped(&self, identity: &str) {
         let metrics = self.fanout.metrics();
         metrics.record_durable_skipped(identity);
@@ -165,7 +165,7 @@ impl EventService {
                 protocol = "event",
                 event_name = identity,
                 suppressed,
-                "event has durable subscribers that emit does not run; publish it with ctx.emit_durable(event), which runs every subscriber"
+                "event has durable subscribers that EventService::emit does not run; publish it with kxed's ctx.emit(event).await, which runs every subscriber"
             );
         }
     }

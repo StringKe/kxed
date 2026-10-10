@@ -1,6 +1,6 @@
 use super::{app, count, record, use_log, wait_for};
 use kxed::error::Reject;
-use kxed::event::{EmitDurableError, Event};
+use kxed::event::{EmitError, Event, EventService};
 use kxed::limits::MAX_TASK_INPUT_BYTES;
 use kxed::prelude::*;
 
@@ -39,7 +39,7 @@ fn body_filling(handler: &str) -> usize {
     MAX_TASK_INPUT_BYTES - 35 - text_len(<Bulky as Event>::NAME) - text_len(handler)
 }
 
-/// 普通 emit 的帧上限比 durable 记录的 Task 输入上限大：落在两者之间的载荷 emit 能过，emit_durable 整次拒收，
+/// Event 帧上限比 durable 记录的 Task 输入上限大：落在两者之间的载荷能装进一帧，有 durable 订阅者的 `emit` 却整次拒收，
 /// 两个订阅者都不接纳；载荷缩到最长的记录正好装满时两个订阅者都执行。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_payload_over_the_durable_limit_is_rejected_for_every_subscriber() {
@@ -53,19 +53,21 @@ async fn a_payload_over_the_durable_limit_is_rejected_for_every_subscriber() {
     let over = body_filling(SHORT);
     running
         .app()
+        .state::<EventService>()
+        .expect("event service")
         .emit(Bulky {
             body: vec![0; over],
         })
-        .expect("a plain emit of the same payload fits one Event frame");
+        .expect("the same payload fits one Event frame");
     let error = running
         .app()
-        .emit_durable(Bulky {
+        .emit(Bulky {
             body: vec![0; over],
         })
         .await
         .expect_err("the longer subscriber's record exceeds the Task input limit");
     assert!(
-        matches!(error, EmitDurableError::Encode(Reject::TooLarge)),
+        matches!(error, EmitError::Encode(Reject::TooLarge)),
         "{error:?}"
     );
     let message = error.to_string();
@@ -81,7 +83,7 @@ async fn a_payload_over_the_durable_limit_is_rejected_for_every_subscriber() {
     let fits = body_filling(LONG);
     running
         .app()
-        .emit_durable(Bulky {
+        .emit(Bulky {
             body: vec![0; fits],
         })
         .await

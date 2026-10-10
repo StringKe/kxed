@@ -128,9 +128,17 @@ pub fn cron_ticks(client: &Client, cluster: &Cluster) -> Result<u64> {
 }
 
 fn cron_total(client: &Client, cluster: &Cluster) -> Result<u64> {
+    const TICKS: &str = "full_backend_cron_ticks_total";
     let mut total = 0.0;
     for node in cluster.nodes.iter().filter(|node| node.serving()) {
-        total += series(&client.metrics(node.http)?, "full_backend_cron_ticks_total")?;
+        let text = client.metrics(node.http)?;
+        // 应用的 counter 在该进程首次加一之前没有序列，按 0 计。
+        if text
+            .lines()
+            .any(|line| line.starts_with(&format!("{TICKS} ")))
+        {
+            total += series(&text, TICKS)?;
+        }
     }
     Ok(total as u64)
 }

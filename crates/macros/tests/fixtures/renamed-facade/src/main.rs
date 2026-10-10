@@ -37,10 +37,11 @@ async fn main() {
             )
     );
     let ctx = backend::AppCtx::new(backend::plugin::AppState::default());
-    assert_eq!(
-        ctx.emit(FacadeEvent { value: 7 }),
-        Err(backend::error::Reject::Closed)
-    );
+    let closed = ctx
+        .emit(FacadeEvent { value: 7 })
+        .await
+        .expect_err("no EventService is installed");
+    assert_eq!(closed.reject(), Some(backend::error::Reject::Closed));
 }
 
 #[test]

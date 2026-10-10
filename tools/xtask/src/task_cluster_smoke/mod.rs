@@ -133,6 +133,15 @@ fn json_value(body: &str) -> Result<Value> {
 }
 
 pub(super) fn metric(port: u16, name: &str) -> Result<f64> {
+    scrape(port, name)?.with_context(|| format!("metric {name} is absent on port {port}"))
+}
+
+/// 应用用 `counter!` 记的计数在首次加一之前没有序列，按 0 计；框架指标仍走 `metric` 检查存在性。
+pub(super) fn app_counter(port: u16, name: &str) -> Result<f64> {
+    Ok(scrape(port, name)?.unwrap_or(0.0))
+}
+
+fn scrape(port: u16, name: &str) -> Result<Option<f64>> {
     let response = get(port, "/metrics")?;
     ensure!(
         response.status == 200,
@@ -143,10 +152,10 @@ pub(super) fn metric(port: u16, name: &str) -> Result<f64> {
     let prefix = format!("{name} ");
     for line in text.lines() {
         if let Some(value) = line.strip_prefix(&prefix) {
-            return Ok(value.trim().parse()?);
+            return Ok(Some(value.trim().parse()?));
         }
     }
-    bail!("metric {name} is absent on port {port}")
+    Ok(None)
 }
 
 fn print_log(name: &str, path: &Path) {

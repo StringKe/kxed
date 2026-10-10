@@ -48,7 +48,7 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 | 层 | 计数 | 碰撞与容量 |
 |---|---|---|
 | 全局（`requests_per_second`） | 来源 hash 到 `security.trusted_proxy.rate_key_buckets` 个 bucket，key 基数有上限 | 落进同一 bucket 的来源共用全局额度；全局档按秒补回，共用的代价是秒级等待，调大 bucket 数降低碰撞概率 |
-| 分档（`rate_limit.routes`） | 每档按来源的 64 位 hash 计数，不同来源不共用额度 | 每档最多跟踪 65536 个来源；满表时已在表中的来源照常计数，新来源触发一次回收已回满的来源，回收后仍满则返回带 `Retry-After: 1` 的 503 并计 `rate_backend`，两次回收至少间隔 1 秒。放行会让填满计数表的一方绕过分档额度，所以拒绝；每分钟、每小时的档位里来源回满得慢，攻击者用大量来源（例如大量 IPv6 /64）在回满前填满表后，新来源在 `/login` 这类档位上收到 503，`KxedSecurityRateBackendFailing` 告警据此提示 |
+| 分档（`rate_limit.routes`） | 每档按来源的 64 位 hash 计数，不同来源不共用额度 | 每档最多跟踪 65536 个来源；满表时已在表中的来源照常计数，新来源触发一次回收已回满的来源，两次回收至少间隔 1 秒。回收后仍满时，新来源改按所在网段（IPv6 /48、IPv4 /24）进同额度的溢出表计数：一个 /48 正好有 65536 个 /64，持有者能在每分钟、每小时的档位里填满主表，之后它的新 /64 只共用一份 /48 额度，其他网段的新来源各自计数。溢出表同样最多 65536 个网段，也满时（或 `rate_limit_key` 给的 key 没有网段）返回带 `Retry-After: 1` 的 503 并计 `rate_backend`：放行会让填满计数表的一方绕过分档额度，`KxedSecurityRateBackendFailing` 告警据此提示 |
 
 | `trusted_proxy.policy` | 来源 | 取不到时 |
 |---|---|---|
@@ -147,7 +147,7 @@ CSRF 对非安全方法按顺序判定：
 | `forwarded_header` | 503 | `forwarded_headers` 策略下来源 header 超预算或无法解析 |
 | `websocket_origin` | 403 | WebSocket upgrade 缺 `Origin` 或跨源 |
 | `csrf` | 403 | 跨站写请求 |
-| `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表已满（见「来源 key 与限流」）；带 `Retry-After: 1` |
+| `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表与溢出表都满（见「来源 key 与限流」）；带 `Retry-After: 1` |
 
 另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignored_total`：`trusted_proxy.policy` 为 `unset` 或 `peer` 时带转发头的请求数。
 

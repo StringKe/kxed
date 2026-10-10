@@ -136,9 +136,13 @@
 - Event：`emit_durable` 一次投递全部订阅者，durable 记录接纳之后再按普通 `emit` 投缺省与 `every_process` 订阅；新增 `EmitDurableError::Emit(Reject)`；没有 durable 订阅者时不要求 Task 存储；普通 `emit` 遇到有 durable 订阅者的事件一律计 `kxed_event_durable_skipped_total` 并写 warn。见 [emit-durable-fanout](docs/UPGRADING.md#emit-durable-fanout)。
 - Task：`AppCtxTasks::lookup_schedule` 的参数由 `CronScheduleId` 改为 `&str`，与 `lookup_task` 一致，id 不合法返回新增的 `CronLookupError::InvalidId`（400 `task_invalid_id`）；`CronReconcileError` 加 `#[non_exhaustive]`。见 [lookup-schedule-str](docs/UPGRADING.md#lookup-schedule-str)。
 - HTTP：`kxed::http::extract::Multipart` 改为 `kxed_core::Multipart`，拒绝改为 400 `invalid_multipart` JSON，新增 `From<MultipartError> for AppErr`（超上限 413 `invalid_body`，中途断连 400 `invalid_body`）；`kxed-core` 新增 `multipart` feature。见 [multipart-extractor](docs/UPGRADING.md#multipart-extractor)。
+- Event：发布统一为 `ctx.emit(event)`，返回可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)` 的 `Emit` builder，`.await` 后按订阅者种类投递：durable 订阅者各接纳一条持久 Task，缺省与 `every_process` 订阅者普通投递，没有 durable 订阅者时不要求 Task 存储；`emit_durable`、`AppCtxDurableEvents`、`EmitDurable` 删除，`EmitDurableError` 改名 `EmitError` 并新增 `reject()`，原来同步返回 `Reject` 的 `emit` 改为 `.await` 后返回 `EmitError`。见 [emit-unified](docs/UPGRADING.md#emit-unified)。
+- push：`AppCtxPush::push` 返回 `Result<bool, PushError>`，用户离线是 `Ok(false)`，不再是经 `?` 变成 404 的 `Rejected(NoRoute)`。见 [push-offline](docs/UPGRADING.md#push-offline)。
+- Task：`TaskSubmitError::TransactionUnsupported` 的 code 由 `task_internal` 改为 `task_transaction_unsupported`，响应体带出改法；`App::task_store` 或 `TaskService::with_storage` 注入的 `SqlTaskStore` 能 `.within(&txn)`，`TaskStore` 新增有缺省实现的 `sql_store()`。见 [task-transaction-unsupported](docs/UPGRADING.md#task-transaction-unsupported)。
 
 ### 新增
 
+- `SeaOrmPlugin::migrate::<Migrator>(MigrationLock)`（`seaorm-migration`）在发布 `DatabaseConnection` 之前串行执行业务表迁移，迁移失败即启动失败；建业务表不再需要为迁移另写 Plugin。
 - `RateQuota::per_minute`、`RateQuota::per_hour` 与 `RateQuota::per(name, count, period, burst)`，`security.rate_limit.routes` 每档可写 `requests_per_minute` 或 `requests_per_hour`，登录、短信这类每分钟或每小时的限额不必再折算成每秒。
 - 取 plugin 句柄的上下文方法 `ctx.cache()`、`ctx.db()`、`ctx.search()`、`ctx.rate_limiter()`（扩展 trait `AppCtxCache`、`AppCtxDatabase`、`AppCtxSearch`、`AppCtxRateLimiter`，prelude 在对应 feature 下匿名引入），与 `ctx.object_stores()` 同形，不再写 `require_state::<T>()`。
 - `LiveComponent::event` 有默认实现，按未知 target 返回 404 `component_not_found`，只渲染的页面不必再写事件分发。
@@ -301,7 +305,8 @@
 
 ### 变更
 
-- Security：进程内按路径分档的限流按来源 64 位 hash 各自计数，不再与全局档共用 `rate_key_buckets` 个 bucket，`rate_key_buckets` 只作用于全局档；每档最多跟踪 65536 个来源，满表时回收已回满的来源，仍满则新来源返回 503（`Retry-After: 1`）并计 `kxed_security_reject_total{reason="rate_backend"}`，已在表中的来源照常计数。
+- Security：进程内按路径分档的限流按来源 64 位 hash 各自计数，不再与全局档共用 `rate_key_buckets` 个 bucket，`rate_key_buckets` 只作用于全局档；每档最多跟踪 65536 个来源，满表时回收已回满的来源，仍满则新来源按所在网段（IPv6 /48、IPv4 /24）进同额度、同容量的溢出表计数；溢出表也满，或 key 来自 `rate_limit_key` 时返回 503（`Retry-After: 1`）并计 `kxed_security_reject_total{reason="rate_backend"}`，已在表中的来源照常计数。
+- `run()`、`supervise()` 与 `run_command()` 启动失败时先写一条 error 日志（`startup failed`，带 `error` 字段）再返回错误，`KXED_LOG_FORMAT=json` 的采集方能看到启动失败原因。
 - HTTP：`Path` 提取器以及 `Json`、`Form` 读请求体的 5xx 拒绝响应体固定为 `internal error`，axum 原文只写 error 日志，`error` 码保留。
 - `App::cron` 启动对账遇到瞬时存储错误（不可用、过载、提交确认丢失）时按退避共试 3 次，仍失败则计数、写 warn 并在后台每隔 `tasks.storage.lease_duration` 再对账，直到成功或进程开始 drain；原来失败后要等下次启动，warn `App::cron reconciliation failed after cancelling the listed schedules` 删除，已取消的计划每轮单独写 warn。规则见 [SPEC 第 7.5 节](docs/SPEC.md#75-trigger-和-cron-occurrence)。
 - `#[resident]` 省略 `error = ..` 时从 `async fn activate` 返回的 `Result<Self, E>` 取 `E`，与 `#[task]` 从签名取错误类型一致；`E` 引用 `Self`（`Self::Error`、`<Self as Resident>::Error`）或签名写单参数别名时仍是 `AppErr`，推断出 `kxed::AppErr` 时形状指纹与缺省相同。

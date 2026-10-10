@@ -6,7 +6,7 @@
 
 - Fabric 每条消息的 CPU 成本，体现在单发布者 Event；Noise 加密后大载荷的加密成本随对端数增长，16 KiB 单发布者在 N≥8 低于加密前，见下文「Event 单发布者扇出」。
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
-- 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行保留参数与应答的业务载荷编解码往返（`977d90d9` 起为 CBOR）。`812f7512` 在 postcard 时期测得去分配后在 macOS 宿主上为同轮 Tokio 对照的 0.78 至 0.82 倍，CBOR 下 `0c223554` 为 0.619 倍，编解码往返从 0.09 至 0.12us 升到 0.678us，见下文「Dispatch 轻量调用」。
+- 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行保留参数与应答的业务载荷编解码往返（`977d90d9` 起为 CBOR）。`812f7512` 在 postcard 时期测得去分配后在 macOS 宿主上为同轮 Tokio 对照的 0.78 至 0.82 倍，CBOR 下 `0c223554` 为 0.619 倍，编解码往返为 0.678us（postcard 时期 0.09 至 0.12us）。CBOR 这组数字只跑了一次，没有与 postcard 时期同机配对，只说明方向与量级，不是 CBOR 成本的定量结论，见下文「Dispatch 轻量调用」。
 - SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，之后的 AWS 复测结果见下文。本机 MySQL 持久 Task 的 admission 延迟以提交 fsync 为主因，`storage_poll_interval` 默认 100ms 不限制扩容，见 [2026-10-05 判别试验](../docs/verification/2026-10-05-mysql-task-probe.md)；MySQL 的接纳、检查点与结算已改为 group commit，AWS 上 N=4 与 N=10 的 MapReduce 结果与瓶颈归属见 [已知问题](../docs/KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`，机制见下文「SQL 连接往返与提交」。
 - 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 

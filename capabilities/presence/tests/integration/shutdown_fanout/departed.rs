@@ -1,11 +1,19 @@
 use super::peer::{Fault, Peer};
 use super::{owns, wait_for};
 use bytes::Bytes;
+use kxed_core::testing::{geometric_midpoint, UNTESTED_DEADLINE};
 use kxed_fabric::{FabricConfig, NodeId, Uid};
 use kxed_presence::ClientFrame;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
+
+/// 快侧是对端在这段时间后宣告离开或已离开，慢侧是把 `UNTESTED_DEADLINE` 预算耗光。
+const DEPARTURE: Duration = Duration::from_millis(100);
+
+fn released_before_the_budget(elapsed: Duration) -> bool {
+    elapsed < geometric_midpoint(DEPARTURE, UNTESTED_DEADLINE)
+}
 
 fn paired_config(node: u128) -> FabricConfig {
     let mut config = FabricConfig::with_ephemeral_ports().unwrap();
@@ -35,15 +43,12 @@ async fn a_peer_refusing_with_closed_inbound_completes_the_final_snapshot() {
     leaving.mailbox.fault(NodeId(1), Fault::Closed);
     let departing = leaving.fabric.clone();
     let departure = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        tokio::time::sleep(DEPARTURE).await;
         departing.begin_shutdown();
     });
 
     let started = Instant::now();
-    let result = source
-        .presence
-        .drain_with_timeout(Duration::from_secs(2))
-        .await;
+    let result = source.presence.drain_with_timeout(UNTESTED_DEADLINE).await;
     let elapsed = started.elapsed();
     let refused = leaving.mailbox.refused.load(Ordering::Relaxed);
 
@@ -55,7 +60,7 @@ async fn a_peer_refusing_with_closed_inbound_completes_the_final_snapshot() {
     assert!(refused > 0, "the Closed refusal was not exercised");
     assert!(result.is_ok(), "{result:?}");
     assert!(
-        elapsed < Duration::from_secs(1),
+        released_before_the_budget(elapsed),
         "the Closed peer consumed the retry budget: {elapsed:?}"
     );
 }
@@ -109,7 +114,7 @@ async fn a_departed_peer_does_not_consume_the_final_snapshot_budget() {
     let started = Instant::now();
     let result = source
         .presence
-        .shutdown_with_timeout(Duration::from_secs(1))
+        .shutdown_with_timeout(UNTESTED_DEADLINE)
         .await;
     let elapsed = started.elapsed();
     source.fabric.shutdown().await;
@@ -119,7 +124,7 @@ async fn a_departed_peer_does_not_consume_the_final_snapshot_budget() {
     );
     assert!(result.is_ok(), "{result:?}");
     assert!(
-        elapsed < Duration::from_millis(500),
+        released_before_the_budget(elapsed),
         "the departed peer still consumed the retry budget: {elapsed:?}"
     );
 }
@@ -157,7 +162,7 @@ async fn a_peer_that_delivered_its_final_snapshot_needs_no_reply_after_its_sessi
     let started = Instant::now();
     let result = source
         .presence
-        .shutdown_with_timeout(Duration::from_secs(1))
+        .shutdown_with_timeout(UNTESTED_DEADLINE)
         .await;
     let elapsed = started.elapsed();
     source.fabric.shutdown().await;
@@ -167,7 +172,7 @@ async fn a_peer_that_delivered_its_final_snapshot_needs_no_reply_after_its_sessi
     );
     assert!(result.is_ok(), "{result:?}");
     assert!(
-        elapsed < Duration::from_millis(500),
+        released_before_the_budget(elapsed),
         "the drained peer still consumed the retry budget: {elapsed:?}"
     );
 }

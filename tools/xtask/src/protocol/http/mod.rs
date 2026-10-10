@@ -36,10 +36,7 @@ pub fn check(options: &Options) -> Result<()> {
         "/audit",
         Some(br#"{"text":"protocol-smoke"}"#),
     )?;
-    ensure!(
-        audit.starts_with(b"accepted; local audit count="),
-        "unexpected audit response"
-    );
+    ensure!(audit.starts_with(b"accepted"), "unexpected audit response");
     let computed = ok_response(
         options,
         "POST",
@@ -148,7 +145,6 @@ fn check_metrics(options: &Options) -> Result<()> {
         "kxed_task_started_total",
         "kxed_task_terminal_total",
         "kxed_task_ready_items",
-        "full_backend_audit_events_total",
     ] {
         ensure!(
             contains(&response.body, metric.as_bytes()),

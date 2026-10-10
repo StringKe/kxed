@@ -116,12 +116,17 @@ impl Client for Ping {
             self.sequence += 1;
             let sequence = self.sequence;
             match &self.control {
-                Delivery::Event(app) => match app.emit(S10Ping {
-                    client: self.client,
-                    sequence,
-                }) {
+                Delivery::Event(app) => match app
+                    .emit(S10Ping {
+                        client: self.client,
+                        sequence,
+                    })
+                    .await
+                {
                     Ok(()) => {}
-                    Err(Reject::Busy) => return Ok(Outcome::Rejected),
+                    Err(error) if error.reject() == Some(Reject::Busy) => {
+                        return Ok(Outcome::Rejected)
+                    }
                     Err(error) => return Err(format!("emit {sequence}: {error:?}")),
                 },
                 Delivery::Channel(control) => control

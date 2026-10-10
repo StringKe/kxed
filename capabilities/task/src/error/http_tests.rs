@@ -66,10 +66,22 @@ fn submission_errors_map_to_their_http_class() {
         assert!(message.contains("triggered by an emit"), "{message}");
         assert!(message.contains("#[on(E, durable)]"), "{message}");
     }
+    let unsupported = check(
+        E::TransactionUnsupported,
+        internal,
+        "task_transaction_unsupported",
+    );
+    assert_eq!(
+        CallFailure::class(&unsupported),
+        kxed_core::FailureClass::Settled
+    );
+    assert!(
+        unsupported.to_string().contains("tasks.storage.url"),
+        "{unsupported}"
+    );
     for error in [
         E::InvalidOptions(TaskOptionsError::InvalidResultLimit),
         E::Serialization,
-        E::TransactionUnsupported,
         E::Storage(TaskStoreError::SchemaMismatch),
     ] {
         assert_eq!(

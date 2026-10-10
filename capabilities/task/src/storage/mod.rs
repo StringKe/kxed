@@ -321,4 +321,9 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>>;
     /// 与 `identity_census` 同一范围再按状态分组，供运维查询；Redis 存储要逐条读记录，启动普查不用它。
     fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>>;
+    /// 内置 SQL 存储返回自身，`submit(..).within(&txn)` 据此把接纳写进调用方事务；包装 SQL 存储的实现转发内层结果即可。
+    #[cfg(feature = "storage-sql")]
+    fn sql_store(&self) -> Option<SqlTaskStore> {
+        None
+    }
 }

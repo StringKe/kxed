@@ -25,7 +25,7 @@ fn a_removed_name_is_reported_with_its_replacement() {
 #[test]
 fn identifiers_match_whole_words_only() {
     let current =
-        "`TaskOptionsError` 仍公开，`emit_durable` 与 `ctx.submit(task).at(t)` 是现行写法。\n";
+        "`TaskOptionsError` 仍公开，`EmitError` 与 `ctx.submit(task).at(t)` 是现行写法。\n";
     assert_eq!(found("docs/SPEC.md", current), Vec::<String>::new());
     let stale = "旧写法 TaskOptions::default() 与 kxed_core::retry_class 已删除。\n";
     let failures = found("docs/SPEC.md", stale);
@@ -36,7 +36,7 @@ fn identifiers_match_whole_words_only() {
 fn literal_phrases_and_alert_rules_are_checked() {
     let rules = "description: Change the code to emit_durable or emit_durable_in.\n";
     let failures = found("deploy/observability/prometheus-delivery.yaml", rules);
-    assert_eq!(names(&failures), ["emit_durable_in"]);
+    assert_eq!(names(&failures), ["emit_durable_in", "emit_durable"]);
     let prose = "工作目录的 kxed.toml 与 config/<env>.toml。\n";
     let failures = found("docs/SPEC.md", prose);
     assert_eq!(names(&failures), ["kxed.toml", "config/<env>.toml"]);

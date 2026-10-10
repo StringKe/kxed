@@ -16,6 +16,8 @@ use std::sync::Arc;
 struct RouteTier {
     prefix: String,
     counter: KeyedCounter,
+    /// 主表满时新来源按所在网段计数：填满主表的一方只能与同网段共用一份额度，其他来源不受影响。
+    overflow: KeyedCounter,
 }
 
 /// 进程内的按路径前缀分档限流，全局限流先扣；多副本时每档上限按副本数叠加。
@@ -55,6 +57,7 @@ impl RouteLimits {
                 Ok(RouteTier {
                     prefix: route.path_prefix.clone(),
                     counter: KeyedCounter::new(quota, capacity),
+                    overflow: KeyedCounter::new(quota, capacity),
                 })
             })
             .collect::<PluginResult<Vec<_>>>()?;
@@ -97,13 +100,20 @@ pub(crate) async fn guard(limits: Arc<RouteLimits>, request: Request, next: Next
             limits.metrics.record(SecurityReject::ForwardedHeader);
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        match tier.counter.check(key) {
+        let verdict = match tier.counter.check(key) {
+            Err(CounterReject::Full) => match limits.key.network(&request) {
+                Ok(Some(network)) => tier.overflow.check(network),
+                _ => Err(CounterReject::Full),
+            },
+            verdict => verdict,
+        };
+        match verdict {
             Ok(()) => {}
             Err(CounterReject::Limited(wait)) => {
                 limits.metrics.record(SecurityReject::RateLimit);
                 return too_many_requests_response(wait.as_secs());
             }
-            // 放行新来源会让填满计数表的一方绕过分档额度，与 Redis 不可用时同一原则。
+            // 两张表都满时放行新来源会绕过分档额度，与 Redis 不可用时同一原则。
             Err(CounterReject::Full) => return rate_backend_unavailable(&limits.metrics),
         }
     }

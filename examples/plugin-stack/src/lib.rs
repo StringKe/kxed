@@ -49,6 +49,5 @@ pub fn compose() -> App {
         .plugin(AuthorizationPlugin::new())
         .plugin(CachePlugin::new())
         .plugin(SessionPlugin::new())
-        .plugin(SeaOrmPlugin::new())
-        .plugin(notes::NotesPlugin)
+        .plugin(SeaOrmPlugin::new().migrate::<notes::Migrator>(notes::migration_lock()))
 }

@@ -75,11 +75,7 @@ async fn a_durable_subscriber_derives_a_task_and_a_settled_error_is_not_retried(
         .start()
         .await
         .expect("start");
-    running
-        .app()
-        .emit_durable(Ordered { n: 3 })
-        .await
-        .expect("emit");
+    running.app().emit(Ordered { n: 3 }).await.expect("emit");
 
     wait_for(&log, "the Task submitted by the subscriber runs", |log| {
         count(log, "receipt", 3) == 1

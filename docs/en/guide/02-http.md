@@ -194,7 +194,7 @@ A `?` after a side effect is the exception. A framework overload error (for exam
 ```rust,ignore
 async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<OrderId>, AppErr> {
     let id = orders::insert(&ctx, &order).await?;
-    ctx.emit(OrderPlaced { id }).after_side_effect()?;
+    ctx.emit(OrderPlaced { id }).await.after_side_effect()?;
     Ok(Json(id))
 }
 ```
@@ -268,6 +268,8 @@ let running = kxed::testing::TestApp::start(app.config(loader)).await?;
 When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, the listeners still bind loopback ephemeral ports, and Task storage becomes an in-memory SQLite.
 
 `TestApp` dereferences to `Running`, so `running.require_state::<T>()` and `running.app()` work as usual. One test process runs only one `App` at a time, and parallel tests queue up. With SecurityPlugin registered, write requests carrying a cookie must add an `Origin` header explicitly, or the CSRF check returns 403.
+
+Tasks and Events really run in tests, so asserting on them needs no fakes: when the handler returns `handle.id()`, the test waits for the result with `running.app().lookup_task::<T>(&id).await?.output().await?`; for an Event, assert the business state its subscriber wrote, polling with `kxed::testing::EVENT_LIMIT` as the upper bound.
 
 Multi-process behaviour uses `kxed::testing::TestCluster` (Unix only): `TestCluster::builder(binary).nodes(3).start()` starts 3 processes from the same binary, and `kill`, `stop`, `resume`, `restart` and `wait_live_nodes` inject faults and wait for membership to converge.
 

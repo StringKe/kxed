@@ -114,13 +114,13 @@ Durable records find their handler by the declared `name`, which defaults to the
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
 | `.max_result(bytes)` | Tightens this submission's result limit below the declaration |
-| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Only `&sea_orm::DatabaseTransaction` is accepted, and it needs SQL Task storage: Redis and the explicit in-memory mode return `TaskSubmitError::TransactionUnsupported`, and it cannot be combined with `.cancellation` |
+| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Only `&sea_orm::DatabaseTransaction` is accepted, and it needs SQL Task storage (built from `tasks.storage.url` or injected through `App::task_store`): Redis and the explicit in-memory mode return 500 `task_transaction_unsupported`, and it cannot be combined with `.cancellation` |
 
 For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
 
 Any context can submit: HTTP, WebSocket, business TCP and UDP, Task, Resident and Event subscriptions all write it the same way. The only exception is an `#[on(E, every_process)]` subscription, which runs once on every process; submitting inside it returns 500 `task_forbidden_origin`, see [Event subscriptions](07-events.md).
 
-A Livecell page action has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`: a Fly Resource service writes `app.call(|app| async move { app.submit(task).await })`, and other pages write `app.require()?`, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
+A Livecell page action has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`: a Fly Resource service writes `app.call(|app| async move { app.submit(task).await })`, and other pages write `let app = self.app.require()?;` in an `event` that returns `LiveResult` and then call kxed as `app.submit(task).await.map_err(kxed::plugins::livecell::live_error_of)?`, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
 
 Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
 
@@ -128,7 +128,7 @@ Task contexts are passed to handlers by reference, for example publishing an Eve
 #[task]
 impl NormalTask for Heartbeat {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        ctx.emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) })?;
+        ctx.emit(HeartbeatBeat { origin: format!("{:?}", ctx.origin()) }).await?;
         Ok(())
     }
 }
@@ -154,18 +154,22 @@ To let the HTTP request return immediately and the caller come back later, retur
 
 ## Retries and error classes
 
+Writing nothing means no retries (`RetryPolicy::none()`): the Task ends at its first failure. To retry, pick one of two tiers:
+
 | You want | Write |
 |---|---|
-| A failure ends the Task | Nothing; there are no retries by default |
-| Retry only failures classified as certainly not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` |
-| Retry failures with an unknown result too | Declare `#[task(retry = "at_least_once")]`, or append `.idempotent()` to the policy at the submission point |
+| A failure ends the Task | Nothing |
+| Basic tier: retry only failures that certainly did not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` |
+| Idempotent tier: retry failures with an unknown result too | Declare `#[task(retry = "at_least_once")]`, or append `.idempotent()` to a basic-tier policy |
 | Move the Task to dead letters for a person once retries run out | Declare `#[task(dead_letter)]`; with only `.idempotent()` the Task ends as Failed and does not appear in dead letters |
 
 Whether to retry depends only on the class of the failure: failures that certainly did not run (`NotExecuted`) are retried by both tiers, failures with an unknown result (`Indeterminate`) only by the idempotent tier, and failures whose outcome is settled (`Settled`) by neither.
 
 A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown. `.idempotent()` at the submission point does not check the error type: under the idempotent tier an error such as `String` is always retried as unknown, so even a failed argument validation is retried until the attempts run out; add `#[derive(CallFailure)]` to the error type or use `AppErr` first.
 
-The default tier retries on the class of the error the handler returned, not on whether the handler ran. When `run` writes to the database and then uses `?` on a framework error such as `Reject::Busy` from a full `ctx.emit(..)`, that error is a 503 `NotExecuted`, and the default tier runs the whole handler again. Write `.after_side_effect()?` for a `?` after a committed side effect; it turns such errors into unknown results, see [Returning errors](02-http.md#returning-errors).
+Once you pick the basic or the idempotent tier, retries follow the class of the error the handler returned, not whether the handler ran. When `run` writes to the database and then uses `?` on a framework error such as `Reject::Busy` from a full `ctx.emit(..).await`, that error is a 503 `NotExecuted`, and both tiers run the whole handler again. Write `.after_side_effect()?` for a `?` after a committed side effect; it turns such errors into unknown results, see [Returning errors](02-http.md#returning-errors).
+
+`.after_side_effect()` produces an `AppErr`, so it only fits handlers whose error type is `AppErr`; when the error type is a `#[derive(CallFailure)]` enum, add a `#[call_failure(code = "..", class = indeterminate)]` variant and convert errors after the side effect into it with `.map_err(..)`.
 
 A Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure`, or compilation fails with the first line `` `String` does not implement `CallFailure`, so its failure class is unknown `` (with your error type in place of `String`), and the `required by a bound` line points at `RetryNeedsCallFailure`; Map and MapReduce retry the child, so the line names `RetryNeedsChildCallFailure` and the first line carries the child's error type. The full map of class names is in the [glossary's failure classes](../../GLOSSARY.md#失败分类).
 
@@ -240,7 +244,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 }
 ```
 
-The publisher writes `ctx.emit_durable(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`; with the key, resending the same order for the same user does not deliver twice to durable subscribers (default and `every_process` subscribers run on every resend). The rules for subscribing and publishing are in [Event subscriptions](07-events.md).
+The publisher writes `ctx.emit(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`; with the key, resending the same order for the same user does not deliver twice to durable subscribers (default and `every_process` subscribers run on every resend). The rules for subscribing and publishing are in [Event subscriptions](07-events.md).
 
 `send_receipt` turns the SMTP result into an `AppErr` of the matching class: a 4xx reply means the message was certainly not taken, so it returns 503; a dropped connection may come after the message was taken, so it returns 502; an invalid address or a permanent rejection returns a 4xx and goes straight to the dead letters. The `Message-ID` comes from the delivery key, so the receiving side can recognize duplicates caused by retries.
 

@@ -1,5 +1,5 @@
 use super::emit::{submit_each, submit_together, Prepared};
-use super::error::EmitDurableError;
+use super::error::EmitError;
 use super::key::{idempotency_key, keyed_event_id, next_event_id};
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
 use crate::{AppErr, CallFailure};
@@ -84,20 +84,22 @@ fn the_largest_delivery_error_fits_the_result_limit() {
 }
 
 #[test]
-fn emit_durable_errors_classify_and_map_with_their_code() {
-    let storage = EmitDurableError::DurableStorageRequired;
+fn emit_errors_classify_and_map_with_their_code() {
+    let storage = EmitError::DurableStorageRequired;
     assert_eq!(storage.class(), FailureClass::Settled);
     assert!(!storage.may_have_executed());
     let error = AppErr::from(storage);
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.code(), Some("event_durable_storage_required"));
 
-    let busy = EmitDurableError::Emit(Reject::Busy);
+    let busy = EmitError::Emit(Reject::Busy);
+    assert_eq!(busy.reject(), Some(Reject::Busy));
     assert_eq!(busy.class(), FailureClass::NotExecuted);
     assert_eq!(busy.code(), "busy");
     assert_eq!(AppErr::from(busy).status(), StatusCode::SERVICE_UNAVAILABLE);
 
-    let closed = EmitDurableError::Submit(TaskSubmitError::Closed);
+    let closed = EmitError::Submit(TaskSubmitError::Closed);
+    assert_eq!(closed.reject(), None);
     assert_eq!(closed.code(), CallFailure::code(&TaskSubmitError::Closed));
     assert_eq!(closed.class(), CallFailure::class(&TaskSubmitError::Closed));
 }
@@ -123,7 +125,7 @@ async fn a_failure_after_an_admission_is_indeterminate_and_names_the_admitted() 
     .expect_err("the second subscriber is not admitted");
     assert_eq!(error.class(), FailureClass::Indeterminate);
     assert!(error.may_have_executed());
-    let EmitDurableError::PartiallyAdmitted {
+    let EmitError::PartiallyAdmitted {
         admitted,
         error: inner,
     } = &error
@@ -148,10 +150,7 @@ async fn a_failure_before_any_admission_keeps_the_submit_class() {
     .await
     .expect_err("no subscriber is admitted");
     assert_eq!(calls, 1);
-    assert!(matches!(
-        error,
-        EmitDurableError::Submit(TaskSubmitError::Closed)
-    ));
+    assert!(matches!(error, EmitError::Submit(TaskSubmitError::Closed)));
     assert_eq!(error.class(), FailureClass::NotExecuted);
 
     let mut keys = Vec::new();
@@ -178,10 +177,7 @@ async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
     .await
     .expect_err("the second subscriber is not admitted");
     assert_eq!(calls, 2);
-    assert!(matches!(
-        error,
-        EmitDurableError::Submit(TaskSubmitError::Closed)
-    ));
+    assert!(matches!(error, EmitError::Submit(TaskSubmitError::Closed)));
     assert_eq!(error.class(), FailureClass::NotExecuted);
 
     let unsupported = submit_together(two_subscribers(), |_, _| {
@@ -189,10 +185,7 @@ async fn a_failure_inside_the_transaction_keeps_the_submit_class() {
     })
     .await
     .expect_err("the store cannot join the transaction");
-    assert!(matches!(
-        unsupported,
-        EmitDurableError::TransactionUnsupported
-    ));
+    assert!(matches!(unsupported, EmitError::TransactionUnsupported));
 }
 
 /// 记录按编码长度判定：上限取 Task 输入上限与 `tasks.ready.bytes` 中较小的一个。

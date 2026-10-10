@@ -20,7 +20,7 @@ KXED__DATABASE__URL=postgres://kxed:kxed@127.0.0.1:5432/kxed cargo run --locked 
 
 ## 建表
 
-表 `resident_counters(id, value, fence)` 每个计数器一行，由启动迁移建出，`activate` 里不执行 DDL。`SchemaPlugin` 依赖 `SeaOrmPlugin`，在 start 阶段执行 `sea_orm_migration` 的 `Migrator`，迁移失败即启动失败。迁移经 `kxed::plugins::seaorm::migrate_serialized` 执行，多个进程同时首次启动时只有取得锁的进程迁移，其余进程拿到锁时看到迁移已记录；各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+表 `resident_counters(id, value, fence)` 每个计数器一行，由启动迁移建出，`activate` 里不执行 DDL。`SeaOrmPlugin::new().migrate::<schema::Migrator>(schema::lock())` 在发布连接之前执行 `sea_orm_migration` 的 `Migrator`，迁移失败即启动失败。多个进程同时首次启动时只有取得迁移锁的进程迁移，其余进程拿到锁时看到迁移已记录；各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 
 ## fence 条件写
 

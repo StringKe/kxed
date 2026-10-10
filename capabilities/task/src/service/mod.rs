@@ -157,6 +157,10 @@ impl TaskService {
             }),
         };
         crate::validate_registry()?.install(&service)?;
+        #[cfg(feature = "storage-sql")]
+        if let Some(sql) = store.as_ref().and_then(|store| store.sql_store()) {
+            let _ = service.inner.sql.set(sql);
+        }
         if let Some(store) = store {
             let _ = service.inner.durable.set(DurableRuntime::start(
                 store,

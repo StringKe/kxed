@@ -14,7 +14,7 @@ async fn count_drain_notice(_event: DrainNotice) {
     DRAIN_NOTICE_HITS.fetch_add(1, Ordering::Release);
 }
 
-type EmitOutcome = Arc<Mutex<Option<Result<(), Reject>>>>;
+type EmitOutcome = Arc<Mutex<Option<Result<(), Option<Reject>>>>>;
 
 /// custom plugin 在逆拓扑 drain 里排在 EventPlugin 之前，所以它的 drain hook 正处在
 /// 「不再接纳外部新工作、但已接纳工作必须跑完」的窗口里。
@@ -22,7 +22,8 @@ struct EmitDuringDrain(EmitOutcome);
 
 impl Plugin for EmitDuringDrain {
     async fn drain(&mut self, ctx: PluginStop) -> PluginResult {
-        *self.0.lock().unwrap() = Some(AppCtx::new(ctx.app_state()).emit(DrainNotice));
+        let emitted = AppCtx::new(ctx.app_state()).emit(DrainNotice).await;
+        *self.0.lock().unwrap() = Some(emitted.map_err(|error| error.reject()));
         Ok(())
     }
 }
@@ -40,6 +41,7 @@ async fn drain_keeps_already_accepted_capabilities_alive() {
     running
         .app()
         .emit(DrainNotice)
+        .await
         .expect("Event emit before drain");
     running.shutdown().await.expect("shutdown");
 

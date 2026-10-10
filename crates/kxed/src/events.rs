@@ -104,11 +104,12 @@ fn map_event_json_error(error: EventJsonError) -> FrameJsonError {
 }
 
 /// 编码在返回的 future 之外完成：future 只持有 runtime 与已编码的帧，不借用调用方的事件。
+/// 离线是推送最常见的结局而不是故障，`NoRoute` 转成 `Ok(false)`，handler 里的 `?` 不会把它变成 404。
 pub(crate) fn push_with_runtime<E: Event>(
     runtime: std::result::Result<Arc<Runtime>, Reject>,
     uid: Uid,
     event: &E,
-) -> impl std::future::Future<Output = std::result::Result<(), PushError>> + Send + 'static {
+) -> impl std::future::Future<Output = std::result::Result<bool, PushError>> + Send + 'static {
     let prepared = runtime.and_then(|runtime| {
         if !runtime.is_operational() {
             return Err(Reject::Closed);
@@ -120,11 +121,16 @@ pub(crate) fn push_with_runtime<E: Event>(
     });
     async move {
         let (runtime, codec, body) = prepared?;
-        runtime
+        match runtime
             .fabric
             .push_user(uid, KIND_CONNECTION_EVENT, codec, body)
             .await
             .map_err(kxed_presence::push_error)
+        {
+            Ok(()) => Ok(true),
+            Err(PushError::Rejected(Reject::NoRoute)) => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 }
 

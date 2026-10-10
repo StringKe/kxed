@@ -2,7 +2,7 @@
 
 use super::emit::{prepare, submit_each};
 use super::keyed_tests::runtime;
-use super::{AppCtxDurableEvents, EmitDurableError};
+use super::{AppCtxEvents, EmitError};
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskId, TaskSubmitError};
@@ -95,12 +95,12 @@ async fn a_keyed_resend_after_partial_admission_admits_only_the_rest() {
     .expect_err("the second subscriber is not admitted");
     let first = first.into_inner().expect("first");
     let (first_handler, first_id) = first.expect("one subscriber is admitted");
-    let EmitDurableError::PartiallyAdmitted { admitted, .. } = &error else {
+    let EmitError::PartiallyAdmitted { admitted, .. } = &error else {
         panic!("expected PartiallyAdmitted, got {error:?}");
     };
     assert_eq!(admitted, std::slice::from_ref(&first_handler));
 
-    app.emit_durable(Paired { n: 1 })
+    app.emit(Paired { n: 1 })
         .key("order-partial")
         .await
         .expect("a resend with the same key admits the rest");
@@ -145,7 +145,7 @@ async fn a_redone_keyed_transaction_delivers_once() {
     let connection = sea_orm::Database::connect(url).await.expect("connect");
 
     let rolled_back = begin_immediate(&connection).await;
-    app.emit_durable(Paired { n: 2 })
+    app.emit(Paired { n: 2 })
         .key("order-in-txn")
         .within(&rolled_back)
         .await
@@ -154,7 +154,7 @@ async fn a_redone_keyed_transaction_delivers_once() {
 
     for round in ["first commit", "redo after an unknown commit"] {
         let transaction = begin_immediate(&connection).await;
-        app.emit_durable(Paired { n: 2 })
+        app.emit(Paired { n: 2 })
             .key("order-in-txn")
             .within(&transaction)
             .await
@@ -162,7 +162,7 @@ async fn a_redone_keyed_transaction_delivers_once() {
         transaction.commit().await.expect("commit");
     }
 
-    app.emit_durable(Paired { n: 3 }).await.expect("emit");
+    app.emit(Paired { n: 3 }).await.expect("emit");
     // 之后提交的事件已经执行完，redo 若多建了记录也早已轮到。
     wait_for_both(3).await;
     wait_for_both(2).await;

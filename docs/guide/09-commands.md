@@ -130,6 +130,20 @@ curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
 
 `KXED_CONFIG_CHECK=1` 时命令分支只按改写后的配置打印预检报告并退出，不执行命令，结论见 [配置预检](../CONFIGURATION.md#配置预检)。入口改写的完整键表见 [SPEC 的能力边界](../SPEC.md#11-能力边界)。
 
+## 命令进程里各能力的结局
+
+命令进程不接公开连接、不加入集群，所以写共享存储的能力有效，依赖在线连接或集群视图的能力只看到命令进程自己：
+
+| 调用 | 结局 |
+|---|---|
+| `ctx.submit(task)`、`TaskService` 的死信与 Cron 管理 | 有效：写进 `tasks.storage.url` 的共享存储，由服务进程执行 |
+| `ctx.emit(event)` | durable 订阅者各得到一条持久 Task，由服务进程执行；缺省与 `every_process` 订阅者只在命令进程本机执行，不到服务进程 |
+| `ctx.push(uid, event)` | 返回 `Ok(false)`：命令进程没有任何连接 |
+| `ctx.broadcast(topic, event)` | 没有投递对象，返回 `Ok`，没有人收到 |
+| `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表 |
+
+要从命令里通知在线用户，提交一个 Task，在它的 `run` 里 `push` 或 `broadcast`，由服务进程执行。
+
 ## 参考
 
 - [plugin-stack 示例的管理命令](../../examples/plugin-stack/README.md#管理命令)：服务进程与命令共用路由与 plugin 组合，带测试

@@ -59,7 +59,7 @@ pub enum TaskSubmitError {
     /// 结果保留区只在 retention 到期时腾出，排队等待只会把「满」报成超时。
     #[error("Task result retention is full; raise tasks.results.items or tasks.results.bytes, or shorten tasks.results.ttl")]
     ResultsFull,
-    #[error("Task storage cannot join an external transaction; it requires SQL task storage")]
+    #[error("submit(..).within(..) needs SQL Task storage on the same database as the transaction; Redis storage and the explicit in-memory mode cannot join it, so drop .within(..) or set tasks.storage.url to that database")]
     TransactionUnsupported,
     #[error("Task payload serialization failed")]
     Serialization,

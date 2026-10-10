@@ -63,6 +63,10 @@ impl TaskStore for MeteredStore {
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
         self.inner.health()
     }
+    #[cfg(feature = "storage-sql")]
+    fn sql_store(&self) -> Option<crate::storage::SqlTaskStore> {
+        self.inner.sql_store()
+    }
     fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>> {
         self.inner.identity_census()
     }

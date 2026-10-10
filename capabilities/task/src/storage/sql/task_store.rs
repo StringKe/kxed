@@ -8,6 +8,10 @@ use kxed_core::audit::Actor;
 use std::time::Duration;
 
 impl TaskStore for SqlTaskStore {
+    fn sql_store(&self) -> Option<SqlTaskStore> {
+        Some(self.clone())
+    }
+
     fn admit(&self, task: TaskAdmission) -> TaskFuture<'_, Result<TaskId, TaskStoreError>> {
         Box::pin(self.admit_record(task, None))
     }

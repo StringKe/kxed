@@ -4,7 +4,7 @@ fn main() {
     let _: Option<kxed::Bytes> = None;
     let _: Option<kxed::AxumRouter> = None;
     let _: Option<kxed::ResidentRef<()>> = None;
-    let _: Option<kxed::EmitDurableError> = None;
+    let _: Option<kxed::EmitError> = None;
 }
 
 #[kxed::task::task]

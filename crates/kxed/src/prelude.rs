@@ -28,9 +28,9 @@ pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCt
 /// 错误上 `class()`，`Result` 上 `after_side_effect()`，secret 上 `expose_secret()`，trait 名不进入用户命名空间。
 pub use crate::{
     app::AppCtxAccess as _, config::ExposeSecret as _, error::AfterSideEffect as _,
-    event::AppCtxDurableEvents as _, event::AppCtxEvents as _, net::WsExt as _,
-    presence::AppCtxPresence as _, presence::AppCtxPush as _, resident::AppCtxResidents as _,
-    task::AppCtxTasks as _, CallFailure as _,
+    event::AppCtxEvents as _, net::WsExt as _, presence::AppCtxPresence as _,
+    presence::AppCtxPush as _, resident::AppCtxResidents as _, task::AppCtxTasks as _,
+    CallFailure as _,
 };
 pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;

@@ -7,7 +7,7 @@ use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::Router;
-use kxed_core::testing::{PluginHarness, EVENT_LIMIT};
+use kxed_core::testing::{geometric_midpoint, PluginHarness, EVENT_LIMIT};
 use kxed_core::ConfigLoader;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -84,6 +84,8 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     let id = cookie.split_once('=').unwrap().1.to_owned();
 
     hung.store(true, Ordering::SeqCst);
+    // 快侧是 100ms 的 backend_timeout，慢侧是卡住的 backend 一直不返回，由 EVENT_LIMIT 兜底。
+    let bound = geometric_midpoint(Duration::from_millis(100), EVENT_LIMIT);
     for (cookie, op) in [(None, "create"), (Some(cookie.as_str()), "load")] {
         let started = Instant::now();
         let pending = router.clone().oneshot(request(cookie));
@@ -94,7 +96,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
         let elapsed = started.elapsed();
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{op}");
         assert!(response.headers().get(SET_COOKIE).is_none(), "{op}");
-        assert!(elapsed < Duration::from_secs(2), "{op}: {elapsed:?}");
+        assert!(elapsed < bound, "{op}: {elapsed:?}");
         assert_eq!(metrics.backend_errors(op), 1, "{op}");
     }
     let read = tokio::time::timeout(EVENT_LIMIT, handle.read(&id, "seen"))

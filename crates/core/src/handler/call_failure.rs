@@ -34,7 +34,7 @@ impl FailureClass {
     }
 }
 
-/// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitDurableError`、Task、Resident
+/// 跨能力出站调用的失败分类，由 `Reject`、`PushError`、`DispatchError`、`EmitError`、Task、Resident
 /// 与官方 plugin 的错误实现；`AppErr` 用转换时记下的分类，没有时按 [`FailureClass::of_status`]。
 /// 业务错误枚举用 `#[derive(CallFailure)]` 按变体声明 code、分类与状态码。
 #[diagnostic::on_unimplemented(

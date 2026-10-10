@@ -196,7 +196,7 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 ```rust,ignore
 async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<OrderId>, AppErr> {
     let id = orders::insert(&ctx, &order).await?;
-    ctx.emit(OrderPlaced { id }).after_side_effect()?;
+    ctx.emit(OrderPlaced { id }).await.after_side_effect()?;
     Ok(Json(id))
 }
 ```
@@ -270,6 +270,8 @@ let running = kxed::testing::TestApp::start(app.config(loader)).await?;
 测试要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口，Task 存储换成内存 SQLite。
 
 `TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。同一测试进程同一时刻只运行一个 `App`，并行测试按顺序排队。注册了 SecurityPlugin 时，带 Cookie 的写请求要显式加 `Origin` 头，否则 CSRF 检查返回 403。
+
+Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 返回 `handle.id()` 时，测试用 `running.app().lookup_task::<T>(&id).await?.output().await?` 等到结果；Event 订阅者执行完后断言它写下的业务状态，轮询等待的上限用 `kxed::testing::EVENT_LIMIT`。
 
 多进程行为用 `kxed::testing::TestCluster`（只支持 Unix）：`TestCluster::builder(binary).nodes(3).start()` 用同一个 binary 起 3 个进程，另有 `kill`、`stop`、`resume`、`restart` 与 `wait_live_nodes` 制造故障并等待成员收敛。
 

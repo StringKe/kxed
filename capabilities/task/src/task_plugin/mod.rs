@@ -228,10 +228,6 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         service
             .census_identities(self.settings.storage_startup_deadline)
             .await;
-        #[cfg(feature = "storage-sql")]
-        if let Some(store) = &self.owned_store {
-            service.attach_sql_store(store.clone());
-        }
         let scope = self.store_scope(&ctx.app_state());
         service.attach_store_scope(scope.clone());
         let provided = ctx

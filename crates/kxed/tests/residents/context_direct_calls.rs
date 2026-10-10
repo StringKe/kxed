@@ -37,7 +37,8 @@ impl Handles<Greet> for Greeter {
     async fn handle(&mut self, _: Greet, ctx: &ResidentCtx) -> Result<u32, String> {
         self.times += 1;
         ctx.emit(Greeted { times: self.times })
-            .map_err(|reject| reject.to_string())?;
+            .await
+            .map_err(|error| error.to_string())?;
         Ok(self.times)
     }
 }
@@ -63,7 +64,8 @@ async fn from_a_connection(ctx: Ws) -> Result<(), String> {
         .await
         .map_err(|error| error.to_string())?;
     ctx.emit(Greeted { times: 0 })
-        .map_err(|reject| reject.to_string())?;
+        .await
+        .map_err(|error| error.to_string())?;
     let _ = ctx.resident::<Greeter>("greeter");
     Ok(())
 }

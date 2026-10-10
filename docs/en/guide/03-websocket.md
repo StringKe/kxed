@@ -171,13 +171,15 @@ The framework already enforces first-frame and read-idle deadlines, so handlers 
 
 broadcast is best effort; do not wrap it in `CallRetry` or let the client resend the whole request, or connections that already received it receive it again.
 
-`push` must be awaited and returns `Result<(), PushError>`. With multiple processes, once the process holding the uid is known, `push` only hands the frame to the bounded send queue toward it and does not wait for confirmation, so `Ok` does not mean the remote connection or the client has received it; only during convergence, while this process has no route for the uid yet, does it fan out to the candidate processes and wait at most 1 second for confirmation.
-
-Notifications that must be confirmed need a client receipt, or a durable Task or `emit_durable` instead. `PushError::Unconfirmed` is a confirmation timeout or disconnect during convergence; the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice. `Rejected` means it was certainly not delivered:
+`push` must be awaited and returns `Result<bool, PushError>`: `Ok(true)` means the frame was handed to the process holding the user's connection, and `Ok(false)` means the uid has no online connection right now. An offline user is the most common outcome and not an error, so notifying a user after a database write just uses `?`, and the request still succeeds when the user is offline:
 
 ```rust
 ctx.push("alice", ChatPosted { .. }).await?;
 ```
+
+An endpoint that must report the user as offline checks the value itself, for example `if !ctx.push(uid, event).await? { return Err(kxed::error::Reject::NoRoute.into()); }` returns 404. With multiple processes, once the process holding the uid is known, `push` only hands the frame to the bounded send queue toward it and does not wait for confirmation, so `Ok(true)` does not mean the client has received it; only during convergence, while this process has no route for the uid yet, does it fan out to the candidate processes and wait at most 1 second for confirmation, and pushing more than 4 times within 1 second to the same offline uid then returns `Rejected(Busy)` (503) for the pushes without a negative confirmation.
+
+Notifications that must be confirmed need a client receipt, or a durable Task or durable subscriber instead. `PushError::Unconfirmed` is a confirmation timeout or disconnect during convergence; the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice. `Rejected` means it was certainly not delivered (full, too large or the delivery side is closed). When a `push` after a database write gets `Busy`, `?` would make the client resend the completed write on the 503; write `.await.after_side_effect()?` there, see [Returning errors](02-http.md#returning-errors).
 
 ## Business TCP and UDP
 

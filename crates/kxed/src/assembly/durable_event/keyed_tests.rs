@@ -1,7 +1,7 @@
 //! 调用方 key 的 durable 发布在 SQLite Task 存储上去重，订阅者经 `TaskCtx::delivery_key` 拿到稳定投递键。
 
 use super::emit::prepare;
-use super::{AppCtxDurableEvents, EmitDurableError};
+use super::{AppCtxEvents, EmitError};
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ConfigLoader;
@@ -86,24 +86,24 @@ async fn a_repeated_caller_key_is_delivered_once_with_a_stable_delivery_key() {
         "the same key resolves to one Task"
     );
 
-    app.emit_durable(Keyed { n: 1 })
+    app.emit(Keyed { n: 1 })
         .key("order-1")
         .await
         .expect("a resend with the same key and content is accepted");
     let conflict = app
-        .emit_durable(Keyed { n: 2 })
+        .emit(Keyed { n: 2 })
         .key("order-1")
         .await
         .expect_err("the same key with other content conflicts");
     assert!(
         matches!(
             conflict,
-            EmitDurableError::Submit(TaskSubmitError::IdempotencyConflict)
+            EmitError::Submit(TaskSubmitError::IdempotencyConflict)
         ),
         "{conflict:?}"
     );
-    app.emit_durable(Keyed { n: 3 }).await.expect("emit");
-    app.emit_durable(Keyed { n: 3 }).await.expect("emit");
+    app.emit(Keyed { n: 3 }).await.expect("emit");
+    app.emit(Keyed { n: 3 }).await.expect("emit");
 
     wait_until("every admitted delivery runs", || {
         delivered(1).len() == 1 && delivered(3).len() == 2
@@ -121,15 +121,12 @@ async fn a_repeated_caller_key_is_delivered_once_with_a_stable_delivery_key() {
 async fn an_invalid_caller_key_is_rejected_when_awaited() {
     let app = AppCtx::new(kxed_core::plugin::AppState::default());
     let error = app
-        .emit_durable(Keyed { n: 4 })
+        .emit(Keyed { n: 4 })
         .key("")
         .await
         .expect_err("an empty key is not an idempotency key");
     assert!(
-        matches!(
-            error,
-            EmitDurableError::Submit(TaskSubmitError::InvalidOptions(_))
-        ),
+        matches!(error, EmitError::Submit(TaskSubmitError::InvalidOptions(_))),
         "{error:?}"
     );
 }

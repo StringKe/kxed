@@ -1,30 +1,25 @@
 //! 计数器表由启动迁移建出，迁移失败即启动失败；`activate` 只认领行，不在每次激活时执行 DDL。
 
 use super::store;
-use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
-use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
+#[cfg(test)]
+use kxed::plugins::seaorm::migrate_serialized;
+#[cfg(test)]
+use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
+use kxed::plugins::seaorm::sea_orm::DbErr;
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::{migrate_serialized, MigrationLock, SeaOrmPlugin};
-
-pub(crate) struct SchemaPlugin;
-
-impl Plugin for SchemaPlugin {
-    fn declare(&self, declaration: &mut PluginDeclaration) {
-        declaration.require::<SeaOrmPlugin>();
-    }
-
-    async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let db = ctx.require_state::<DatabaseConnection>()?;
-        Ok(migrate(&db).await?)
-    }
-}
+use kxed::plugins::seaorm::MigrationLock;
 
 /// 多个进程同时首启时只有取得锁的进程执行迁移，其余进程拿到锁时迁移已经记录。
+pub(crate) fn lock() -> MigrationLock {
+    MigrationLock::new("resident_sql.migrations")
+}
+
+#[cfg(test)]
 pub(crate) async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    migrate_serialized::<Migrator>(db, MigrationLock::new("resident_sql.migrations")).await
+    migrate_serialized::<Migrator>(db, lock()).await
 }
 
 pub(crate) struct Migrator;

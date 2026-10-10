@@ -147,3 +147,5 @@ fn audit_path(path: &Path) -> Result<Vec<String>> {
 mod layout_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod waits_tests;

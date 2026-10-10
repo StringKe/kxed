@@ -207,9 +207,11 @@ async fn upsert_and_delete_tasks_share_one_wait_budget() {
         .fallback(slow_upsert)
         .with_state((log.clone(), started));
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-    let engine = MeilisearchEngine::new(&url, "key", Duration::from_secs(5))
+    let request_timeout = Duration::from_secs(5);
+    let task_timeout = Duration::from_millis(400);
+    let engine = MeilisearchEngine::new(&url, "key", request_timeout)
         .unwrap()
-        .with_task_timeout(Duration::from_millis(400));
+        .with_task_timeout(task_timeout);
     let ops = vec![
         IndexOp::Upsert {
             key: "1".into(),
@@ -226,12 +228,10 @@ async fn upsert_and_delete_tasks_share_one_wait_budget() {
         engine.upsert_batch("docs", ops).await,
         Err(SearchError::Unavailable)
     );
-    // 要区分的是按 400ms task 超时放弃与等满 5s 请求超时；上界取两者的几何中点，两侧各留约 3.5 倍余量。
+    // 要区分的是按 task 超时放弃与等满请求超时。
     let elapsed = begun.elapsed();
-    assert!(
-        elapsed >= Duration::from_millis(400) && elapsed < Duration::from_millis(1_414),
-        "{elapsed:?}"
-    );
+    let bound = kxed_core::testing::geometric_midpoint(task_timeout, request_timeout);
+    assert!(elapsed >= task_timeout && elapsed < bound, "{elapsed:?}");
     let log = log.lock().unwrap().clone();
     assert!(
         log.iter().any(|line| line == "POST /tasks/cancel?uids=8"),

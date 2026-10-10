@@ -164,6 +164,77 @@ async fn an_aborted_migration_releases_the_lock() {
         .unwrap();
 }
 
+fn manager_for(url: &str, plugin: crate::SeaOrmPlugin) -> kxed_core::plugin::PluginManager {
+    let repository = kxed_core::ConfigLoader::testing()
+        .with_override("database.url", url)
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut manager = kxed_core::plugin::PluginManager::new();
+    manager.provide_framework_state(repository).unwrap();
+    manager.register(plugin).unwrap();
+    manager
+}
+
+struct PluginMigrator;
+
+#[async_trait]
+impl MigratorTrait for PluginMigrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateTickets)]
+    }
+}
+
+struct CreateTickets;
+
+impl MigrationName for CreateTickets {
+    fn name(&self) -> &str {
+        "m20261010_000001_create_tickets"
+    }
+}
+
+/// 不带 `IF NOT EXISTS`：第二次启动若重跑迁移，这条 DDL 直接失败。
+#[async_trait]
+impl MigrationTrait for CreateTickets {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .get_connection()
+            .execute_unprepared("CREATE TABLE tickets (id INTEGER NOT NULL PRIMARY KEY)")
+            .await
+            .map(drop)
+    }
+}
+
+/// `SeaOrmPlugin::migrate` 在发布连接之前迁移：boot 返回时业务表已存在，第二次启动不重做。
+#[tokio::test]
+async fn the_plugin_migrates_before_publishing_the_connection() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = sqlite_url(&directory);
+    for _ in 0..2 {
+        let plugin = crate::SeaOrmPlugin::new().migrate::<PluginMigrator>(lock());
+        let mut manager = manager_for(&url, plugin);
+        manager.boot().await.unwrap();
+        let db = manager.app_state().require::<DatabaseConnection>().unwrap();
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM tickets").await, 0);
+        assert_eq!(count(&db, "SELECT COUNT(*) FROM seaql_migrations").await, 1);
+        manager.shutdown().await.unwrap();
+    }
+}
+
+/// 迁移失败时启动失败、不发布连接，错误带出迁移的原因。
+#[tokio::test]
+async fn a_failed_plugin_migration_fails_the_start() {
+    let directory = tempfile::tempdir().unwrap();
+    let plugin = crate::SeaOrmPlugin::new().migrate::<Failing>(lock());
+    let mut manager = manager_for(&sqlite_url(&directory), plugin);
+    let error = manager.boot().await.expect_err("the migration fails");
+    assert!(
+        error.to_string().contains("injected migration failure"),
+        "{error}"
+    );
+    assert!(manager.app_state().get::<DatabaseConnection>().is_none());
+}
+
 #[tokio::test]
 async fn a_lock_name_longer_than_get_lock_accepts_is_rejected() {
     let db = Database::connect("sqlite::memory:").await.unwrap();

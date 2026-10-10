@@ -106,13 +106,20 @@ async fn a_busy_peer_cannot_stretch_presence_drain_past_its_own_limit() {
     .expect("Fabric pair did not converge");
 
     let mut manager = manager(&fabric);
+    manager.set_shutdown_timeout(kxed_core::testing::UNTESTED_DEADLINE);
     manager.boot().await.unwrap();
 
     let started = Instant::now();
     let _ = manager.shutdown().await;
     let elapsed = started.elapsed();
+    // 快侧是 Presence 自身 1s 的停机上限，慢侧是耗光整段 lifecycle 预算。
+    let own_limit = Duration::from_secs(1);
     assert!(
-        elapsed < Duration::from_secs(6),
+        elapsed
+            < kxed_core::testing::geometric_midpoint(
+                own_limit,
+                kxed_core::testing::UNTESTED_DEADLINE
+            ),
         "presence drain consumed the whole lifecycle budget: {elapsed:?}"
     );
 

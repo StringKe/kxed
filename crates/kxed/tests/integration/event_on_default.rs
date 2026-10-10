@@ -1,5 +1,5 @@
 //! `#[on(E)]` 缺省只在 emit 所在进程执行一次，可以直接提交 Task；`every_process` 订阅里提交 Task 被拒，报错写出改法；
-//! `emit_durable(..).key(..)` 对同一事件只投递一次，durable 订阅首参取 `&TaskCtx` 拿到稳定的投递键。
+//! `emit(..).key(..)` 对同一事件只投递一次 durable 订阅，durable 订阅首参取 `&TaskCtx` 拿到稳定的投递键。
 
 use kxed::prelude::*;
 use kxed::task::TaskSubmitError;
@@ -88,13 +88,16 @@ async fn a_default_subscriber_submits_tasks_and_an_every_process_one_is_told_how
         .start()
         .await
         .expect("start");
-    running.emit(OrderPlaced { order: 1 }).expect("emit");
+    running.emit(OrderPlaced { order: 1 }).await.expect("emit");
     until("the default subscriber's Task runs", || {
         FOLLOW_UPS.lock().unwrap().contains(&1)
     })
     .await;
 
-    running.emit(CacheInvalidated { order: 2 }).expect("emit");
+    running
+        .emit(CacheInvalidated { order: 2 })
+        .await
+        .expect("emit");
     until("the every_process subscriber is refused", || {
         !REFUSED.lock().unwrap().is_empty()
     })
@@ -123,19 +126,19 @@ async fn a_keyed_durable_event_is_delivered_once_with_a_stable_delivery_key() {
         .expect("start");
 
     running
-        .emit_durable(OrderPaid { order: 10 })
+        .emit(OrderPaid { order: 10 })
         .key("order-10")
         .await
         .expect("emit");
     until("the keyed event is delivered", || receipts(10).len() == 1).await;
     running
-        .emit_durable(OrderPaid { order: 10 })
+        .emit(OrderPaid { order: 10 })
         .key("order-10")
         .await
         .expect("a resend with the same key is accepted");
     // 换一个 key 的事件在重发之后接纳，它执行完时重发若被接纳也早已执行。
     running
-        .emit_durable(OrderPaid { order: 11 })
+        .emit(OrderPaid { order: 11 })
         .key("order-11")
         .await
         .expect("emit");

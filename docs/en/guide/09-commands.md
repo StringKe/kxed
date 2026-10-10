@@ -130,6 +130,20 @@ An application's `#[derive(ConfigSection)]` section claims its namespace once co
 
 With `KXED_CONFIG_CHECK=1` the command branch prints the check report for the overridden configuration and exits without running the command; the verdict is in [the config check](../../CONFIGURATION.md#配置预检). The full table of keys the entry point overrides is in [SPEC's capability boundaries](../../SPEC.md#11-能力边界).
 
+## What each capability does in the command process
+
+The command process takes no public connections and does not join the cluster, so capabilities that write shared storage work, while capabilities that depend on online connections or the cluster view only see the command process itself:
+
+| Call | Outcome |
+|---|---|
+| `ctx.submit(task)`, dead-letter and Cron management on `TaskService` | Works: written to the shared storage at `tasks.storage.url` and run by the service processes |
+| `ctx.emit(event)` | Each durable subscriber gets a persistent Task run by the service processes; default and `every_process` subscribers run only inside the command process and never reach the service processes |
+| `ctx.push(uid, event)` | Returns `Ok(false)`: the command process has no connections |
+| `ctx.broadcast(topic, event)` | Has no recipients and returns `Ok`; nobody receives it |
+| `is_online`, `online_count`, `topic_members` | Empty view: `false`, 0 and an empty list |
+
+To notify online users from a command, submit a Task and `push` or `broadcast` in its `run`; a service process runs it.
+
 ## Reference
 
 - [Admin commands of the plugin-stack example](../../../examples/plugin-stack/README.md#管理命令): the routes and plugins shared by the service process and the command, with tests

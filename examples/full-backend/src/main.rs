@@ -14,9 +14,6 @@ use kxed::bytes::BytesMut;
 use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
 use kxed::tracing;
-use std::sync::atomic::{AtomicU64, Ordering};
-
-static AUDIT_EVENTS: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Deserialize, Serialize, utoipa::ToSchema)]
 struct ClientMessage {
@@ -52,7 +49,7 @@ struct AuditEvent {
 
 #[on(AuditEvent)]
 async fn record_audit(_event: AuditEvent) {
-    AUDIT_EVENTS.fetch_add(1, Ordering::Relaxed);
+    kxed::metrics::counter!("full_backend_audit_events_total").increment(1);
 }
 
 #[kxed::main]
@@ -87,14 +84,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .cron("0/30 * * * * *", jobs::CronHeartbeat)
         .ws("/ws", websocket)
         .tcp("main", TcpService::new(tcp))
-        .udp("main", UdpService::new(udp))
-        .metrics_renderer(|| {
-            format!(
-                "# TYPE full_backend_audit_events_total counter\nfull_backend_audit_events_total {}\n# TYPE full_backend_cron_ticks_total counter\nfull_backend_cron_ticks_total {}\n",
-                AUDIT_EVENTS.load(Ordering::Relaxed),
-                cron_api::ticks(),
-            )
-        });
+        .udp("main", UdpService::new(udp));
     Ok(access::install(resources::install(app)))
 }
 
@@ -111,14 +101,12 @@ async fn emit_audit(
     _operator: Operator,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
-) -> Result<String, AppErr> {
+) -> Result<&'static str, AppErr> {
     ctx.emit(AuditEvent {
         action: message.text,
-    })?;
-    Ok(format!(
-        "accepted; local audit count={}\n",
-        AUDIT_EVENTS.load(Ordering::Relaxed)
-    ))
+    })
+    .await?;
+    Ok("accepted\n")
 }
 
 #[utoipa::path(
@@ -135,14 +123,18 @@ async fn push_to_user(
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> Result<&'static str, AppErr> {
-    ctx.push(
-        user,
-        ServerMessage {
-            message_type: ServerMessageType::HttpPush,
-            text: message.text,
-        },
-    )
-    .await?;
+    let online = ctx
+        .push(
+            user,
+            ServerMessage {
+                message_type: ServerMessageType::HttpPush,
+                text: message.text,
+            },
+        )
+        .await?;
+    if !online {
+        return Err(kxed::error::Reject::NoRoute.into());
+    }
     Ok("accepted\n")
 }
 

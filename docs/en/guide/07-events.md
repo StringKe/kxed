@@ -91,7 +91,8 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             user: join.user.clone(),
             text: incoming.text,
             seq,
-        })?;
+        })
+        .await?;
     }
     Ok(())
 }
@@ -163,21 +164,23 @@ chat_posts_seen_total 1
 |---|---|---|
 | `#[on(ChatPosted)]` | Once, only on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
 | `#[on(ChatPosted, every_process)]` | Once on every process | Each process's own counting or cache invalidation |
-| `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable`; `emit_durable` also delivers to the first two kinds | Not used here, see below |
+| `#[on(ChatPosted, durable)]` | At least once through a durable Task | Not used here, see below |
+
+Publishing has one form, `ctx.emit(event).await`, which delivers to all three kinds as their declarations say, so the publisher does not need to know which kind each subscriber is: when another module later adds a durable subscriber to this event, the publishing code stays the same.
 
 A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the first parameter of a durable subscriber can also be `ctx: &TaskCtx`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. The `ctx` of a subscriber does not carry the publisher's request: `ctx.identity()` is always `None`, and `require_role` and `require_permission` always return 401; when you need the publisher's identity, put the user id in a field of the Event.
 
-`emit` does not wait for subscribers to finish. When every side that could accept the event is full it returns `Reject::Busy`, which becomes 503 with `Retry-After` through `?`; with no subscribers at all it also returns `Ok`. An HTTP handler that emits only after a business write uses `.after_side_effect()?` so the client does not resend on the 503, see [Returning errors](02-http.md#returning-errors). Use `emit_durable` for events that must be delivered. The contract is in [SPEC section 7.9](../../SPEC.md#79-event).
+`emit` does not wait for subscribers to finish. When every side that could accept the event is full it returns `EmitError::Emit(Reject::Busy)` (`error.reject()` extracts the `Reject`), which becomes 503 with `Retry-After` through `?`; when the event has `durable` subscribers and their records were accepted, a rejection by ordinary subscribers is not an error; with no subscribers at all it also returns `Ok`. An HTTP handler that emits only after a business write uses `.await.after_side_effect()?` so the client does not resend on the 503, see [Returning errors](02-http.md#returning-errors). Declare a subscriber `durable` when it must run. The contract is in [SPEC section 7.9](../../SPEC.md#79-event).
 
 An Event's name is both its cross-process identity and the `kind` in the WebSocket envelope; this example does not write one, so `kind` is `ChatPosted`. To pin it, write `#[event(name = "chat.posted")]`. When adding a field to an Event already in production, write `#[serde(default)]`; the rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容). Binary fields in Events, Tasks and Resident messages use `Bytes` (exported by the prelude), not `Vec<u8>`: a plain `Vec<u8>` is encoded as an integer array and roughly doubles in size.
 
 ## What a subscriber may do
 
-Default and durable subscribers may submit Tasks, register Crons, call Residents and `emit_durable`.
+Default and durable subscribers may submit Tasks, register Crons, call Residents and publish events that have durable subscribers.
 
-An `every_process` subscriber runs once on every process, so submitting a Task inside it would turn one emit into N Tasks; at run time it returns 500 `task_forbidden_origin`, and subscribers triggered by its emits are restricted the same way. The fix is to drop `every_process` or switch to `durable`.
+An `every_process` subscriber runs once on every process, so submitting a Task inside it would turn one emit into N Tasks; at run time it returns 500 `task_forbidden_origin`, subscribers triggered by its emits are restricted the same way, and emitting an event that has durable subscribers inside it returns the same error. The fix is to drop `every_process` or switch to `durable`.
 
-`emit`, `resident`, `push` and `broadcast` are not restricted in an `every_process` subscriber, but they also run once on every process. Side effects that must happen once go into a default or durable subscriber.
+`resident`, `push`, `broadcast` and emitting events without durable subscribers are not restricted in an `every_process` subscriber, but they also run once on every process. Side effects that must happen once go into a default or durable subscriber.
 
 ## Durable subscriptions
 
@@ -192,20 +195,18 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
     send_receipt(&mailer, &message_id, event.order_id, &event.email).await
 }
 
-ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
+ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 ```
 
 `ctx.delivery_key()` is the same on every retry of one event for one subscriber; use it as the idempotency key of a downstream service or the primary key of a dedup table.
 
-Publish every event that has a durable subscriber with `emit_durable`. It first admits one durable Task per durable subscriber, then delivers the same event to the default and `every_process` subscribers, so the publisher does not need to know which kind each subscriber is; when an event already in production gains a durable subscriber, change `emit` to `emit_durable` where it is published.
-
-A plain `emit` runs only the other two kinds, and when it skips durable subscribers it counts `kxed_event_durable_skipped_total` and writes a warn. For an event without durable subscribers, `emit_durable` is just an `emit` and needs no Task storage. With `.within(&txn)`, only the durable records commit with the transaction; the other subscribers are dispatched at `.await`.
+Publishing looks the same as for any other event. `emit` first admits one durable Task per durable subscriber, then delivers the same event to the default and `every_process` subscribers; admitting durable deliveries needs Task storage, which `kxed::App` opens from `tasks.storage.url` whenever a durable subscriber exists. An event without durable subscribers needs no Task storage, and `.key` and `.within` have no effect on it. With `.within(&txn)`, only the durable records commit with the transaction; the other subscribers are dispatched at `.await`.
 
 When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice to durable subscribers, while default and `every_process` subscribers run every time. When the key comes from an optional `Idempotency-Key` request header, write `.maybe_key(option)`; `None` sets no key, the same as `maybe_key` on a Task. To commit together with a business write, add `.within(&txn)`. It only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile, because a record admitted outside the transaction would not roll back with the business write.
 
 Failures are handled by the error's `class()`: failures that certainly did not run and failures with an unknown result are retried with backoff, and settled failures (such as 4xx) go straight to the dead letters. `AppErr::internal` counts as unknown and is retried. The class decides however long the error text is, and once a delivery is a dead letter, the `failure` returned by `dead_letters` names the subscriber, the Event and the cause. The classes are in [failure classes](../../GLOSSARY.md#失败分类).
 
-Each delivery record is a Task input, so the payload limit is smaller than for a plain `emit`; when it does not fit, `emit_durable` returns 413 before submitting. Keep large attachments in object storage and carry a reference in the event.
+Each delivery record is a Task input, so the payload limit is smaller than the Event frame; when an event with durable subscribers does not fit, `emit` returns 413 before submitting. Keep large attachments in object storage and carry a reference in the event.
 
 ## Renames
 

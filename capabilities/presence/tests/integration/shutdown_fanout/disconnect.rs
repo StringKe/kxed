@@ -2,6 +2,7 @@ use super::peer::Peer;
 use super::proxy::{Mode, Proxy};
 use super::{owns, wait_for};
 use bytes::Bytes;
+use kxed_core::testing::geometric_midpoint;
 use kxed_fabric::{AckErr, Dest, FabricConfig, NodeId, Uid, KIND_PRESENCE_SYNC};
 use kxed_presence::ClientFrame;
 use std::time::{Duration, Instant};
@@ -109,7 +110,9 @@ async fn disconnected_shutdown(in_flight: bool, recover_within_window: bool) {
             .presence
             .shutdown_with_timeout(Duration::from_secs(3))
             .await;
-        result.is_err() && elapsed >= window && elapsed < Duration::from_secs(1) && retry.is_ok()
+        // 慢侧是不守窗口、一直挂到对端恢复，由 EVENT_LIMIT 兜底。
+        let honored = elapsed < geometric_midpoint(window, kxed_core::testing::EVENT_LIMIT);
+        result.is_err() && elapsed >= window && honored && retry.is_ok()
     };
     wait_for(|| peers.iter().all(|peer| peer.fabric.session_count() == 1)).await;
     let converged = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {

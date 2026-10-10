@@ -33,7 +33,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     assert!(body.ends_with("kxed_test_metric 7\n"));
 
     ONCE_HITS.store(0, Ordering::SeqCst);
-    app.emit(OnceEvent).expect("emit once");
+    app.emit(OnceEvent).await.expect("emit once");
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while ONCE_HITS.load(Ordering::SeqCst) != 1 {
             tokio::time::sleep(Duration::from_millis(1)).await;
@@ -45,7 +45,9 @@ async fn all_protocol_surfaces_and_shutdown() {
     assert_eq!(ONCE_HITS.load(Ordering::SeqCst), 1);
 
     PANIC_EVENT_HITS.store(0, Ordering::Release);
-    app.emit(PanicThenContinue).expect("first panic event");
+    app.emit(PanicThenContinue)
+        .await
+        .expect("first panic event");
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 1 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -53,7 +55,9 @@ async fn all_protocol_surfaces_and_shutdown() {
     })
     .await
     .expect("panicking Event handler did not run");
-    app.emit(PanicThenContinue).expect("second panic event");
+    app.emit(PanicThenContinue)
+        .await
+        .expect("second panic event");
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
         while PANIC_EVENT_HITS.load(Ordering::Acquire) != 2 {
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -69,9 +73,9 @@ async fn all_protocol_surfaces_and_shutdown() {
     SLOW_RELEASE.store(false, Ordering::Release);
     let mut busy = 0;
     for sequence in 0..300 {
-        match app.emit(SlowEvent { sequence }) {
+        match app.emit(SlowEvent { sequence }).await {
             Ok(()) => {}
-            Err(Reject::Busy) => busy += 1,
+            Err(error) if error.reject() == Some(Reject::Busy) => busy += 1,
             Err(other) => panic!("emit slow event: {other:?}"),
         }
     }

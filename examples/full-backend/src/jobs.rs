@@ -44,7 +44,8 @@ impl NormalTask for CronHeartbeat {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         ctx.emit(AuditEvent {
             action: format!("cron:{:?}", ctx.origin()),
-        })?;
+        })
+        .await?;
         Ok(())
     }
 }

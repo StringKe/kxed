@@ -92,6 +92,7 @@ async fn a_pending_handler_is_revoked_when_its_unconfirmed_lease_expires() {
     config.storage_lease_duration = Duration::from_millis(1000);
     config.storage_poll_interval = Some(Duration::from_millis(300));
     config.control_deadline = Some(Duration::from_millis(300));
+    let lease = config.storage_lease_duration;
     let host = Host::with_settings(store.clone(), 1, config).await;
     host.service
         .submit(Probe {
@@ -105,9 +106,9 @@ async fn a_pending_handler_is_revoked_when_its_unconfirmed_lease_expires() {
     let started = std::time::Instant::now();
     until(|| host.state.dropped.load(Ordering::Acquire) >= 1).await;
     let held = started.elapsed();
-    // 领取早于 attempt 开始，本地租期最迟在此后 1000ms 到期；续租退避节奏会拖到约 1230ms。
+    // 领取早于 attempt 开始，本地租期最迟在此后到期；续租退避节奏会拖到约 1.23 倍租期，相差不到 5 倍只能取中间值。
     assert!(
-        held < Duration::from_millis(1100),
+        held < lease + lease / 10,
         "handler outlived its lease: {held:?}"
     );
     host.service.shutdown().await.unwrap();

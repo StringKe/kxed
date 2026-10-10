@@ -47,7 +47,8 @@ impl CallFailure for TaskSubmitError {
             Self::Storage(error) => storage_code(error),
             Self::InvalidOptions(error) => options_code(error),
             Self::ForbiddenOrigin => FORBIDDEN_ORIGIN,
-            Self::TransactionUnsupported | Self::Serialization => INTERNAL,
+            Self::TransactionUnsupported => "task_transaction_unsupported",
+            Self::Serialization => INTERNAL,
         }
     }
 

@@ -95,6 +95,8 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
 - `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。Cron 表达式解析、计划名长度与同一 Task 类型下的重名在登记时判定，属于预检范围。
 - Task 存储连不上、存储文件或目录对运行用户不可写：预检不打开存储，由 `start` 判定。
+- 进程日志的环境变量：`KXED_LOG_FORMAT` 的非法值与无法解析的 `RUST_LOG` 在预检之后安装日志时才报错，预检照常 PASS，`run()`、`supervise()` 与 `run_command()` 随后启动失败。
+- `server.addr_file` 指向的路径能否写入：全部 plugin ready 之后才写，写不进去时启动失败并回滚，预检不尝试写。
 
 ### plugin 配置错误
 

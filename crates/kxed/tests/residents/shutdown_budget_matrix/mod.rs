@@ -186,7 +186,7 @@ async fn hang(running: &Running, phase: Phase) -> Option<Held> {
             None
         }
         Phase::Event => {
-            running.emit(Stall).expect("emit");
+            running.emit(Stall).await.expect("emit");
             None
         }
         Phase::Dispatch => {

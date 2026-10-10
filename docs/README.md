@@ -73,6 +73,26 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 某个 revision 实际跑过哪些验证 | [验收记录](verification/README.md) |
 | 上游依赖补丁与删除条件 | [`third_party/README.md`](../third_party/README.md) |
 
+`docs-check` 失败时按下表找对应规则的实现，规则清单以 `tools/xtask/src/docs_check/mod.rs` 的 `RULES` 为准，用例在同名 `_tests.rs`，没有时在 `tests.rs` 或 `references_tests.rs`：
+
+| 规则 | 源文件（`tools/xtask/src/docs_check/` 下） |
+| --- | --- |
+| 目录树与 LAYOUT 一致 | `layout.rs` |
+| 链接、锚点、仓库路径与 feature 名 | `links.rs`、`slug.rs`、`code_paths.rs`、`features.rs` |
+| 补丁表、补丁退役与编译期标记使用方、副本许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
+| 已删除 API 名 | `removed_names.rs` |
+| Rust 代码块接入 doctest | `snippets.rs` |
+| 英文版与原文对应 | `translations.rs` |
+| full-backend 的 curl 带认证 | `curl.rs` |
+| 告警数、CHANGELOG 到 UPGRADING 的链接、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
+| 提交哈希可达 | `commits.rs` |
+| 集群一致键、散文里的配置键、进程内数据面表 | `cluster_keys.rs`、`config_keys.rs`、`process_local.rs` |
+| 轮次命令副本 | `round_commands.rs` |
+| 引用的报错原文 | `diagnostics.rs` |
+| repo fixture 清单 | `fixtures.rs` |
+| `non_exhaustive` 清单 | `non_exhaustive.rs` |
+| 段落重复、细节归属、教程页结构 | `repetition.rs`、`ownership.rs`、`guide_pages.rs` |
+
 按子系统的阅读顺序：
 
 - Fabric：[运行模型](MODEL.md) -> [Fabric transport](FABRIC-TRANSPORT.md) -> [实现设计](DESIGN.md) 的 Fabric 章节 -> [性能与容量验收](BENCH.md) 的多进程门禁。

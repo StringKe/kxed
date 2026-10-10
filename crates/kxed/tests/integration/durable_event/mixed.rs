@@ -1,7 +1,8 @@
-//! 一次 `emit_durable` 投递全部订阅者：durable 订阅者经持久 Task，缺省订阅者按普通 emit；
-//! 没有 durable 订阅者时不要求 Task 存储，结局与 `emit` 相同。
+//! 一次 `ctx.emit` 按订阅者种类投递全部订阅者：durable 订阅者经持久 Task，缺省订阅者按普通投递，发布方不必知道订阅者的种类；
+//! 没有 durable 订阅者时不要求 Task 存储，结局与普通投递相同。
 
 use super::{app, count, record, use_log, wait_for};
+use kxed::event::EventService;
 use kxed::prelude::*;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -34,7 +35,7 @@ async fn cache_only(_: CacheOnly) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn one_emit_durable_runs_durable_and_default_subscribers() {
+async fn one_emit_runs_durable_and_default_subscribers() {
     let directory = tempfile::tempdir().expect("tempdir");
     let log = directory.path().join("durable.log");
     use_log(log.clone());
@@ -42,21 +43,24 @@ async fn one_emit_durable_runs_durable_and_default_subscribers() {
         .start()
         .await
         .expect("start");
-    running
-        .app()
-        .emit_durable(Receipted { n: 1 })
-        .await
-        .expect("emit");
+    running.app().emit(Receipted { n: 1 }).await.expect("emit");
     wait_for(&log, "both kinds of subscriber run", |log| {
         count(log, "receipt-mail", 1) == 1 && count(log, "receipt-cache", 1) == 1
     })
     .await;
+    let skipped = running
+        .app()
+        .state::<EventService>()
+        .expect("event service")
+        .metrics()
+        .durable_skipped_total;
+    assert_eq!(skipped, 0, "ctx.emit never skips a durable subscriber");
     running.shutdown().await.expect("shutdown");
 }
 
 #[cfg(feature = "testing")]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn without_durable_subscribers_emit_durable_needs_no_task_storage() {
+async fn without_durable_subscribers_emit_needs_no_task_storage() {
     let fabric = kxed_fabric::FabricHandle::local_only(kxed_fabric::CountingHandler::new()).await;
     let mut running = kxed::testing::PluginHarness::new()
         .state(fabric.clone())
@@ -69,9 +73,10 @@ async fn without_durable_subscribers_emit_durable_needs_no_task_storage() {
         .expect("boot");
     running
         .app()
-        .emit_durable(CacheOnly { n: 1 })
+        .emit(CacheOnly { n: 1 })
+        .key("ignored-without-durable-subscribers")
         .await
-        .expect("an event without durable subscribers is a plain emit");
+        .expect("an event without durable subscribers needs no Task storage");
     tokio::time::timeout(super::EVENT_LIMIT, async {
         while CACHE_ONLY_RAN.load(Ordering::Relaxed) == 0 {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;

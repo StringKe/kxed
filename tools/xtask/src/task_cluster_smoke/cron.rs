@@ -1,5 +1,5 @@
 use super::spawn::{http_a, http_b};
-use super::{body_text, delete, json_string, metric, post};
+use super::{app_counter, body_text, delete, json_string, post};
 use anyhow::{bail, ensure, Result};
 use std::time::{Duration, Instant};
 
@@ -71,7 +71,7 @@ fn assert_repeat_cancel_is_idempotent(id: &str) -> Result<()> {
 
 /// 被 kill 的进程不会再给存活进程的计数加数，基线取在 SIGKILL 之后即可，tick 等待与 Task 恢复重叠。
 pub(super) fn survivor_ticks(port: u16) -> Result<f64> {
-    metric(port, TICKS)
+    app_counter(port, TICKS)
 }
 
 pub(super) fn assert_survivor_continues_schedule(
@@ -80,7 +80,7 @@ pub(super) fn assert_survivor_continues_schedule(
     id: &str,
 ) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(10);
-    while metric(port, TICKS)? < ticks_at_kill + 3.0 {
+    while app_counter(port, TICKS)? < ticks_at_kill + 3.0 {
         ensure!(
             Instant::now() < deadline,
             "survivor did not continue persisted Cron {id}"
@@ -88,10 +88,10 @@ pub(super) fn assert_survivor_continues_schedule(
         std::thread::sleep(Duration::from_millis(50));
     }
     expect_cancel(port, id, "cancelled")?;
-    let cancelled = metric(port, TICKS)?;
+    let cancelled = app_counter(port, TICKS)?;
     std::thread::sleep(CANCEL_OBSERVATION);
     ensure!(
-        metric(port, TICKS)? - cancelled <= 1.0,
+        app_counter(port, TICKS)? - cancelled <= 1.0,
         "survivor kept firing cancelled Cron {id}"
     );
     expect_cancel(port, id, "already_cancelled")?;
@@ -99,7 +99,7 @@ pub(super) fn assert_survivor_continues_schedule(
 }
 
 fn ticks() -> Result<f64> {
-    Ok(metric(http_a(), TICKS)? + metric(http_b(), TICKS)?)
+    Ok(app_counter(http_a(), TICKS)? + app_counter(http_b(), TICKS)?)
 }
 
 fn wait_for_ticks(target: f64, timeout: Duration) -> Result<()> {

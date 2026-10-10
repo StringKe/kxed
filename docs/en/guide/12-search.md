@@ -42,14 +42,12 @@ use kxed::plugins::search::{
     Filter, IndexSchema, Scope, Search, SearchPlugin, SearchRequest, Searchable, Total,
 };
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, EntityTrait, Schema, Select,
-    TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, DbErr, EntityTrait, Schema, Select, TransactionTrait,
 };
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed::plugins::seaorm::{migrate_serialized, MigrationLock};
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 
@@ -110,15 +108,9 @@ impl Plugin for ArchivePlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db).await?;
         let search = ctx.require_state::<Search>()?;
         Ok(search.prepare::<Message>().await?)
     }
-}
-
-async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    migrate_serialized::<Migrator>(db, MigrationLock::new("chat.migrations")).await
 }
 
 pub(crate) struct Migrator;
@@ -235,13 +227,13 @@ mod archive;
 
 use kxed::plugins::search::sync::SyncRegistry;
 use kxed::plugins::search::SearchPlugin;
-use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed::prelude::*;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
-        .plugin(SeaOrmPlugin::new())
+        .plugin(SeaOrmPlugin::new().migrate::<archive::Migrator>(MigrationLock::new("chat.migrations")))
         .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<archive::Message>()))
         .plugin(archive::ArchivePlugin)
         .routes(|router| {
@@ -254,7 +246,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`App` registers three Plugins in order. `SearchPlugin` builds the engine from `search.engine` and publishes the `Search` state, and `with_sync` tells the relay which entity the index name `messages` belongs to. Add `chat.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
+`App` registers three Plugins in order. `SeaOrmPlugin::migrate` runs `Migrator` before publishing the connection, and a failed migration fails startup. `SearchPlugin` builds the engine from `search.engine` and publishes the `Search` state, and `with_sync` tells the relay which entity the index name `messages` belongs to. Add `chat.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
 
 ## Verification
 
@@ -303,7 +295,8 @@ This page uses the default `database` engine: it queries the business table dire
 - `entity` is the SeaORM entity `messages`.
 - `Searchable` declares `text` as full-text searchable and `room` as filterable. Field names are both the keys of the document JSON and the column names of the business table. `document()` returns the document written to the engine; returning `None` removes the row from the index.
 - `Migrator` is the migration list of the SeaORM migration framework. Every migration has a unique name, executed migrations are recorded in the `seaql_migrations` table and are not repeated on restart; later schema changes append a new migration instead of editing a released one.
-- `ArchivePlugin` depends on `SearchPlugin`, runs the migrations at startup with `migrate_serialized` and then calls `prepare` to create the index. When several processes start at the same time, only the process holding the migration lock runs the migrations, and the others see them recorded when they get the lock; on SQLite the lock is the write lock of an IMMEDIATE transaction, and on PostgreSQL, MySQL or TiDB the same line uses a database lock, see [Business table migrations of the SeaORM plugin](../../../plugins/seaorm/README.md#业务表迁移). A failed migration fails startup.
+- Business tables only need `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`; no extra Plugin is written for migrations. When several processes start at the same time, only the process holding the migration lock runs the migrations, and the others see them recorded when they get the lock; on SQLite the lock is the write lock of an IMMEDIATE transaction, and on PostgreSQL, MySQL or TiDB the same line uses a database lock, see [Business table migrations of the SeaORM plugin](../../../plugins/seaorm/README.md#业务表迁移).
+- `ArchivePlugin` depends on `SearchPlugin` and calls `prepare` at startup to create the index: the index can only be created after `Search` is published, so it is a Plugin.
 - `archive` inserts a message and calls `record` to write the outbox in one transaction, and the `DbErr` that SeaORM returns converts into `AppErr` directly with `?`; `find` builds a `SearchRequest` and reads the rows back.
 
 ## Several processes and external engines
