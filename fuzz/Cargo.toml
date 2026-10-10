@@ -9,6 +9,7 @@ cargo-fuzz = true
 
 # 每个 target 的 libFuzzer `-max_len`；未列出的 target 用 4096。
 [package.metadata.kxed-fuzz.max-len]
+dispatch_envelope = 70000
 event_frame = 70000
 fabric_frame = 70000
 fabric_record = 70000
@@ -74,6 +75,13 @@ bench = false
 [[bin]]
 name = "config_values"
 path = "fuzz_targets/config_values.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dispatch_envelope"
+path = "fuzz_targets/dispatch_envelope.rs"
 test = false
 doc = false
 bench = false

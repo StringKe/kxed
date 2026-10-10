@@ -15,6 +15,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("app_err_wire", wire::app_err_wire),
     ("canonical_path", edge::canonical_path),
     ("config_values", text::config_values),
+    ("dispatch_envelope", kxed::fuzz_entry::dispatch_envelope),
     ("event_frame", wire::event_frame),
     ("fabric_frame", kxed_fabric::fuzz_entry::frame),
     ("fabric_gossip", kxed_fabric::fuzz_entry::gossip),

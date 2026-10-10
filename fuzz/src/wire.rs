@@ -1,5 +1,5 @@
 //! 只经公开 API 可达的二进制与 JSON wire：Event 帧、Presence 客户端帧与 topic 成员查询、Resident 调用帧、
-//! 远端业务错误与 Livecell 浏览器消息。
+//! 远端业务错误与 Livecell 浏览器消息；另有 `dispatch_envelope` 的种子。
 
 use bytes::Bytes;
 use kxed_core::AppErr;
@@ -33,7 +33,10 @@ pub fn presence_client_frame(data: &[u8]) -> bool {
         return false;
     };
     let trailing = [data, &[0]].concat();
-    assert!(kxed_presence::ClientFrame::decode(&trailing).is_err(), "trailing bytes are rejected");
+    assert!(
+        kxed_presence::ClientFrame::decode(&trailing).is_err(),
+        "trailing bytes are rejected"
+    );
     let first = frame.encode().expect("a decoded frame re-encodes");
     let again = kxed_presence::ClientFrame::decode(&first).expect("re-encoded frame decodes");
     assert_eq!(again.encode().ok(), Some(first));
@@ -159,6 +162,12 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         .with_detail("order", "42");
     let error = kxed_event::payload_bytes(&error).expect("seed error encodes");
     seeds.push(("app_err_wire", error.to_vec()));
+    let quote = kxed_event::payload_bytes(&(7u64, "EUR")).expect("seed arguments");
+    for (name, payload) in [("orders::quote", quote), ("ping", Bytes::new())] {
+        let frame = kxed::__private::dispatch_request_bytes(0x2a, name, 1, payload)
+            .expect("seed dispatch envelope");
+        seeds.push(("dispatch_envelope", frame.to_vec()));
+    }
     seeds.push((
         "livecell_client_message",
         br#"{"version":1,"connection":"c1","page":"p1","csrf":"t","revision":3,"event_id":"e1","kind":"event","target":"save","payload":{"id":7},"updates":[{"path":"form.name","value":"Ada"}],"calls":[{"method":"refresh","params":[1.5,null]}]}"#.to_vec(),

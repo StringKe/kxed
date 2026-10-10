@@ -28,6 +28,8 @@ pub use dispatch_exact::{
 };
 pub(crate) use dispatch_load::DispatchLoad;
 pub use dispatch_local::dispatch_local_until;
+#[cfg(feature = "fuzz")]
+pub(crate) use dispatch_wire::dispatch_envelope;
 pub(crate) use dispatch_wire::render_dispatch_metrics;
 pub use dispatch_wire::{
     dispatch_reply_bytes, dispatch_request, dispatch_request_bytes, DispatchReply, DispatchRequest,

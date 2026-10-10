@@ -188,7 +188,7 @@ pub(crate) fn invoke_dispatch(
     app: AppCtx,
     frame: Bytes,
 ) -> DispatchFut {
-    let Some(request) = kxed_event::postcard_from::<DispatchRequest>(&frame) else {
+    let Some(request) = decode_request(&frame) else {
         return schema_mismatch(MismatchReason::Decode);
     };
     if request.identity != registration.name {
@@ -199,6 +199,49 @@ pub(crate) fn invoke_dispatch(
     }
     let actor = request.actor.unwrap_or_else(Actor::system);
     Box::pin(as_actor(actor, (registration.call)(app, request.payload)))
+}
+
+fn decode_request(envelope: &[u8]) -> Option<DispatchRequest> {
+    kxed_event::postcard_from::<DispatchRequest>(envelope)
+}
+
+/// fuzz 入口，与执行侧同一条拆键与解码路径：解出的信封重编码后解回同一份、帧头键不变；返回是否解出。
+#[cfg(feature = "fuzz")]
+pub(crate) fn dispatch_envelope(frame: &[u8]) -> bool {
+    let frame = Bytes::copy_from_slice(frame);
+    if frame.len() > kxed_fabric::MAX_PAYLOAD {
+        return false;
+    }
+    let Some((key, envelope)) = split_key(&frame) else {
+        assert!(
+            frame.len() < DISPATCH_KEY_BYTES,
+            "only a short frame has no key"
+        );
+        return false;
+    };
+    let Some(request) = decode_request(&envelope) else {
+        return false;
+    };
+    let reference = DispatchRequestRef {
+        identity: &request.identity,
+        version: request.version,
+        payload: &request.payload,
+        actor: request.actor.clone(),
+    };
+    let encoded = postcard_bytes_prefixed(&reference, &key.to_le_bytes())
+        .expect("a decoded envelope re-encodes");
+    let (again_key, again) = split_key(&encoded).expect("a re-encoded frame keeps its key");
+    let again = decode_request(&again).expect("a re-encoded envelope decodes");
+    assert_eq!(again_key, key);
+    assert_eq!(
+        (&again.identity, again.version, &again.payload),
+        (&request.identity, request.version, &request.payload)
+    );
+    assert!(
+        again.actor == request.actor,
+        "the actor survives a round trip"
+    );
+    true
 }
 
 /// 版本不符的应答体，在 handler 之前发出；旧版本进程回的是同一串字节，调用方据此确认调用未执行。

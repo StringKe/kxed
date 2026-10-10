@@ -1,4 +1,4 @@
-//! `fuzz/` 的入口：只转调 facade 私有的入站请求头解析，不变式由 fuzz target 断言。
+//! `fuzz/` 的入口：只转调 facade 私有的入站请求头解析与 dispatch 信封解码，不变式由 fuzz target 断言。
 
 use axum::http::HeaderMap;
 use bytes::{Bytes, BytesMut};
@@ -18,6 +18,11 @@ pub fn request_id(headers: &HeaderMap) -> Option<Arc<str>> {
 /// W3C `traceparent`：返回 trace id 与 parent id。
 pub fn trace_parent(headers: &HeaderMap) -> Option<([u8; 16], [u8; 8])> {
     crate::protocol::http::trace_parent(headers).map(|trace| (trace.trace_id, trace.parent_id))
+}
+
+/// 跨进程 dispatch 帧的拆键与信封解码，返回是否解出。
+pub fn dispatch_envelope(frame: &[u8]) -> bool {
+    crate::mailbox::dispatch_envelope(frame)
 }
 
 /// 流式 gRPC 请求方向的单条消息上限：按 chunks 依次喂入，返回整条流是否放行。
