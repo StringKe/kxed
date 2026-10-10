@@ -3184,7 +3184,7 @@ rg -n '\bForm\b' -g '*.rs'
 
 ## dead-letter-replay
 
-引入提交：`bbba72de`（2026-10-10）、Unreleased
+引入提交：`bbba72de`（2026-10-10）、`452186ac`（2026-10-10）
 
 `TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
 
@@ -3249,7 +3249,7 @@ rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
 
 ## task-id-text
 
-引入提交：Unreleased
+引入提交：`0f7a1021`（2026-10-10）
 
 `TaskId`、`CronScheduleId` 与 `CronOccurrenceId` 在 JSON、`Path`、`Query`、`Form` 这类人读格式里改为与 `Display` 相同的字符串（前两者是 32 位小写十六进制，`CronOccurrenceId` 是 `<schedule id>:<到期毫秒>:<序号>`），原来是 16 个整数的数组（`CronOccurrenceId` 是带三个字段的对象）。二进制格式（postcard 帧与持久信封、CBOR）不变，wire 与已落库的字节照旧，混跑新旧进程不受影响。`AppCtxTasks::lookup_task` 与 `lookup_schedule` 的参数改为 `impl IntoTaskId` 与 `impl IntoCronScheduleId`，既收 id 本身，也收 `&str`、`&String` 文本。
 
@@ -3262,7 +3262,7 @@ rg -n 'task_id|schedule_id' -g '*.ts' -g '*.js' -g '*.json'
 
 ## call-retry-run
 
-引入提交：Unreleased
+引入提交：`02ed2649`（2026-10-10）
 
 `CallRetry::run` 改为返回 `Result<T, E>`：成功时直接是值，失败时是最后一次的错误，错误类型与被调用的函数相同，自定义错误类型的 handler 直接 `?`。原来返回 `Result<Retried<T>, Retried<E>>`，要多写 `.value`，自定义错误也不能直接 `?`。需要实际调用次数时改用新增的 `run_counted`，返回值与原来的 `run` 相同。
 
@@ -3274,7 +3274,7 @@ rg -n 'CallRetry|Retried|_RETRY' -g '*.rs'
 
 ## fly-account-database
 
-引入提交：Unreleased
+引入提交：`7e1a37be`（2026-10-10）
 
 `SeaOrmAccountService::migrate` 删除，账户五张表改由 `SeaOrmAccountService::migrations()` 返回的迁移建出，记在 `seaql_migrations`，迁移名 `m20261011_000001_fly_account_tables`；已有库上表已存在，迁移只补记录、不改表。新增的 `FlyAccountPlugin::database(accounts)` 在 start 时建认证记录与 session 表并构造存储，认证记录的 namespace 从应用自定的字符串变为账户所属 guard 名（默认 `auth.default_guard`），因此升级后原有登录态与 token 全部失效，用户需要重新登录。
 
@@ -3318,7 +3318,7 @@ Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts
 
 ## declared-names-report
 
-引入提交：Unreleased
+引入提交：`bde6039b`（2026-10-10）
 
 跨进程声明名的宏参数已统一叫 `name`，预检报告、公开类型与指标随之改名，与认证身份 `kxed::identity::Identity` 不再撞名：报告每行的前缀 `identity:` 改为 `name:`，行内格式不变；`kxed::config::DeclaredIdentity` 改名 `DeclaredName`，字段 `identity` 改名 `name`；`IdentityKind` 改名 `NameKind`，变体不变；`ConfigReport::identities` 改名 `names`，排序键为 `(kind, owner, name)`。gauge `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`；`kxed_dispatch_schema_mismatch_total` 的 `reason` 取值 `identity` 改为 `name`。
 
