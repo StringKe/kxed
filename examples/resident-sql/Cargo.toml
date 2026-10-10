@@ -13,6 +13,7 @@ path = "src/main.rs"
 kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-migration"] }
 
 [dev-dependencies]
+kxed = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
 
 [lints]

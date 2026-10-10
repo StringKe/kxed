@@ -209,7 +209,7 @@ garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另�
 
 ## 上下文的方法
 
-任何上下文写法相同：`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都直接调用下表的方法，方法来自 prelude 匿名引入的 trait。
+任何上下文写法相同：`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都直接调用下表的方法，方法来自 prelude 匿名引入的 trait。例外是 Livecell 页面动作：它没有 `AppCtx`，先经 `LivecellPlugin::app_ctx()` 取得的 `LivecellAppCtx` 拿到它，见 [页面动作调用 kxed 能力](../LIVECELL.md#页面动作调用-kxed-能力)。
 
 | 方法 | 返回 | 用途 |
 |---|---|---|
@@ -221,6 +221,8 @@ garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另�
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
 业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
+
+关系数据库直接用官方的 `SeaOrmPlugin`，handler 里取连接见 [SeaORM plugin 的 State 与 lifecycle](../../plugins/seaorm/README.md#state-与-lifecycle)，连库加建表的完整教程是 [Search](12-search.md)。
 
 `App::routes` 的路由表不带 axum state，prelude 因此不导出 axum 的 `State`，handler 一律用 `ctx.require_state::<T>()?` 取依赖。
 
@@ -250,12 +252,22 @@ async fn echo_counts_bytes() {
 
 | `TestApp` 方法 | 作用 |
 |---|---|
-| `start(app)` | 没有调用 `App::config` 时全部 listener 绑 `127.0.0.1:0`，Task 存储为内存 SQLite，不读工作目录的配置文件与环境变量 |
+| `start(app)` | 没有调用 `App::config` 时使用 `kxed::testing::config()`：全部 listener 绑 `127.0.0.1:0`，Task 存储为内存 SQLite，不读工作目录的配置文件与环境变量；调用过时按传入的 loader 原样启动 |
 | `url(path)` | 完整 URL |
 | `get(path)`、`post(path)`、`request(method, path)` | 返回 `reqwest::RequestBuilder`，`kxed::testing::reqwest` 是同一个 crate |
 | `ws(path)`、`ws_with(path, headers)` | WebSocket 握手，返回 `TestWs`；握手被拒时返回 `TestWsError::Rejected` |
 | `tcp(name)`、`udp(name)` | 连到具名的业务 TCP、UDP 监听 |
 | `shutdown()` | 走完整停机路径 |
+
+测试要给某个配置键赋值时，在 `kxed::testing::config()` 上覆盖，回环绑定与内存存储照样保留：
+
+<!-- 不编译：片段，app 与 TOKEN 由测试自己定义，完整用法见 task-queues 示例的 src/tests.rs -->
+```rust,ignore
+let loader = kxed::testing::config().with_override("task_queues.admin_token", TOKEN)?;
+let running = kxed::testing::TestApp::start(app.config(loader)).await?;
+```
+
+测试要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口，Task 存储换成内存 SQLite。
 
 `TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。同一测试进程同一时刻只运行一个 `App`，并行测试按顺序排队。注册了 SecurityPlugin 时，带 Cookie 的写请求要显式加 `Origin` 头，否则 CSRF 检查返回 403。
 

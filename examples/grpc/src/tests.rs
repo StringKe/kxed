@@ -8,17 +8,11 @@ use tonic::transport::{Channel, Endpoint};
 use tonic::Code;
 
 async fn start() -> (Running, GreeterClient<Channel>) {
-    let mut loader = ConfigLoader::testing()
-        .with_override("tasks.storage.url", "sqlite::memory:")
+    let running = super::app(kxed::testing::config())
+        .unwrap()
+        .start()
+        .await
         .unwrap();
-    for path in [
-        "server.http.bind",
-        "fabric.cluster.bind",
-        "fabric.gossip.bind",
-    ] {
-        loader = loader.with_override(path, "127.0.0.1:0").unwrap();
-    }
-    let running = super::app(loader).unwrap().start().await.unwrap();
     let channel = Endpoint::from_shared(format!("http://{}", running.http_addr()))
         .unwrap()
         .connect()

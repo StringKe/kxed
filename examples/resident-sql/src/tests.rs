@@ -1,5 +1,4 @@
 use super::{schema, store};
-use kxed::config::ConfigLoader;
 use kxed::plugins::seaorm::sea_orm::{Database, DatabaseConnection};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
@@ -93,17 +92,9 @@ async fn request(address: std::net::SocketAddr, method: &str, path: &str) -> (u1
 async fn increments_through_http_persist_with_the_activation_fence() {
     let directory = tempfile::tempdir().unwrap();
     let url = sqlite_url(&directory, "app.sqlite");
-    let mut loader = ConfigLoader::testing();
-    for (path, value) in [
-        ("database.url", url.as_str()),
-        ("server.http.bind", "127.0.0.1:0"),
-        ("server.tcp.bind", "127.0.0.1:0"),
-        ("server.udp.bind", "127.0.0.1:0"),
-        ("fabric.cluster.bind", "127.0.0.1:0"),
-        ("fabric.gossip.bind", "127.0.0.1:0"),
-    ] {
-        loader = loader.with_override(path, value).unwrap();
-    }
+    let loader = kxed::testing::config()
+        .with_override("database.url", url.as_str())
+        .unwrap();
     let running = super::app(loader).unwrap().start().await.unwrap();
     let address = running.http_addr();
     let observer = Database::connect(url.as_str()).await.unwrap();

@@ -1,5 +1,4 @@
 use kxed::app::Running;
-use kxed::config::ConfigLoader;
 use kxed::serde_json::{json, Value};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
@@ -64,15 +63,12 @@ async fn start(directory: &Path, engine: &str) -> Running {
         "sqlite://{}?mode=rwc",
         directory.join("articles.sqlite").display()
     );
-    let mut loader = ConfigLoader::testing();
+    let mut loader = kxed::testing::config();
     for (path, value) in [
         ("database.url", url.as_str()),
         ("search.engine", engine),
         ("search.sync.enabled", "true"),
         ("search.sync.poll_interval", "50ms"),
-        ("server.http.bind", "127.0.0.1:0"),
-        ("fabric.cluster.bind", "127.0.0.1:0"),
-        ("fabric.gossip.bind", "127.0.0.1:0"),
     ] {
         loader = loader.with_override(path, value).unwrap();
     }

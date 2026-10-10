@@ -159,15 +159,11 @@ async fn get(address: std::net::SocketAddr, path: &str) -> (u16, Value) {
 
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn one_process_executes_locally_and_returns_business_errors_unchanged() {
-    let mut loader = ConfigLoader::testing();
-    for path in [
-        "server.http.bind",
-        "fabric.cluster.bind",
-        "fabric.gossip.bind",
-    ] {
-        loader = loader.with_override(path, "127.0.0.1:0").unwrap();
-    }
-    let running = super::app().config(loader).start().await.unwrap();
+    let running = super::app()
+        .config(kxed::testing::config())
+        .start()
+        .await
+        .unwrap();
     let address = running.http_addr();
     let pid = u64::from(std::process::id());
 

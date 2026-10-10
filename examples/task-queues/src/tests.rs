@@ -7,17 +7,7 @@ use kxed::testing::{TestApp, EVENT_LIMIT};
 const TOKEN: &str = "operator-secret-token";
 
 fn loader(storage_url: &str) -> ConfigLoader {
-    let mut loader = ConfigLoader::testing();
-    for path in [
-        "server.http.bind",
-        "server.tcp.bind",
-        "server.udp.bind",
-        "fabric.cluster.bind",
-        "fabric.gossip.bind",
-    ] {
-        loader = loader.with_override(path, "127.0.0.1:0").unwrap();
-    }
-    loader
+    kxed::testing::config()
         .with_override("tasks.storage.url", storage_url)
         .unwrap()
         .with_override("task_queues.admin_token", TOKEN)

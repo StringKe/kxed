@@ -118,6 +118,75 @@ async fn a_test_app_drives_http_websocket_and_tcp_clients() {
     assert_eq!(frame.as_deref(), Some(b"abc".as_slice()));
 }
 
+/// section 归 `ProbeOwner` 所有，同一测试 binary 里其余 App 不读它。
+mod probe {
+    use kxed::prelude::*;
+
+    pub(super) struct ProbeOwner;
+
+    impl kxed::plugin::Plugin for ProbeOwner {}
+
+    #[derive(Deserialize, ConfigSection)]
+    #[config(namespace = "probe", owner = ProbeOwner)]
+    pub(super) struct ProbeConfig {
+        pub(super) greeting: String,
+    }
+}
+
+/// 在测试配置上覆盖一个应用键后，回环绑定与内存 Task 存储仍然生效。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_test_app_keeps_the_loopback_defaults_when_a_key_is_overridden() {
+    let loader = kxed::testing::config()
+        .with_override("probe.greeting", "from override")
+        .unwrap();
+    let app = kxed::App::new()
+        .config(loader)
+        .uses_config::<probe::ProbeConfig>()
+        .routes(|router| {
+            router.get("/settings", |ctx: kxed::AppCtx| async move {
+                let repository = ctx.require_state::<kxed::config::ConfigRepository>()?;
+                let read = |path: &str| repository.get::<String>(path);
+                let settings = [
+                    ctx.config::<probe::ProbeConfig>()?.greeting.clone(),
+                    read("server.http.bind")?,
+                    read("tasks.storage.url")?,
+                ];
+                Ok::<_, kxed::AppErr>(settings.join(" | "))
+            });
+        });
+    let running = kxed::testing::TestApp::start(app).await.unwrap();
+    let settings = running.get("/settings").send().await.unwrap();
+    let settings = (settings.status(), settings.text().await.unwrap());
+    let http = running.http_addr();
+    running.shutdown().await.unwrap();
+    assert!(http.ip().is_loopback(), "{http}");
+    assert_eq!(settings.0, 200, "{}", settings.1);
+    assert_eq!(settings.1, "from override | 127.0.0.1:0 | sqlite::memory:");
+}
+
+/// 读配置目录的 loader 叠加 `ephemeral` 后，目录里的键保留，监听与 Task 存储换成回环与内存。
+#[test]
+fn ephemeral_keeps_directory_keys_and_replaces_binds_and_storage() {
+    let root = tempfile::tempdir().unwrap();
+    let config = root.path().join("config");
+    std::fs::create_dir(&config).unwrap();
+    std::fs::write(config.join("probe.toml"), "greeting = \"from file\"\n").unwrap();
+    std::fs::write(
+        config.join("server.toml"),
+        "[http]\nbind = \"0.0.0.0:8080\"\n",
+    )
+    .unwrap();
+    let loader = kxed::config::ConfigLoader::new()
+        .root(root.path())
+        .read_dotenv(false)
+        .read_process_environment(false);
+    let repository = kxed::testing::ephemeral(loader).load().unwrap();
+    let read = |path: &str| repository.get::<String>(path).unwrap();
+    assert_eq!(read("probe.greeting"), "from file");
+    assert_eq!(read("server.http.bind"), "127.0.0.1:0");
+    assert_eq!(read("tasks.storage.url"), "sqlite::memory:");
+}
+
 #[tokio::test]
 async fn providing_the_same_type_twice_fails_startup() {
     let app = kxed::App::new()

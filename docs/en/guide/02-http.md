@@ -207,7 +207,7 @@ garde's derive expands to `::garde`, so an application that enables this feature
 
 ## Context methods
 
-Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, `MapCtx`, `ReduceCtx` and `ResidentCtx` all call the methods below directly; the methods come from traits the prelude imports anonymously.
+Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, `MapCtx`, `ReduceCtx` and `ResidentCtx` all call the methods below directly; the methods come from traits the prelude imports anonymously. A Livecell page action is the exception: it has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
 
 | Method | Returns | Use |
 |---|---|---|
@@ -219,6 +219,8 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 `identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
 Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))` when it is built from configuration; the closure argument is the `ConfigRepository`, and a section is read with `config::<T>()` just as in a handler. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md`](../../PLUGIN.md) section 1.
+
+For a relational database use the official `SeaOrmPlugin` directly: fetching the connection in a handler is in [the SeaORM plugin's State 与 lifecycle](../../../plugins/seaorm/README.md#state-与-lifecycle), and the complete guide to connecting and creating tables is [Search](12-search.md).
 
 The `App::routes` route table carries no axum state, so the prelude does not export axum's `State`; a handler always takes its dependencies with `ctx.require_state::<T>()?`.
 
@@ -248,12 +250,22 @@ This test lives in the binary's own modules: put it in `src/tests.rs`, start the
 
 | `TestApp` method | Effect |
 |---|---|
-| `start(app)` | When `App::config` was not called, every listener binds `127.0.0.1:0`, Task storage is an in-memory SQLite, and configuration files and environment variables of the working directory are not read |
+| `start(app)` | When `App::config` was not called it uses `kxed::testing::config()`: every listener binds `127.0.0.1:0`, Task storage is an in-memory SQLite, and configuration files and environment variables of the working directory are not read; when it was called, the given loader is used as is |
 | `url(path)` | The full URL |
 | `get(path)`, `post(path)`, `request(method, path)` | Return a `reqwest::RequestBuilder`; `kxed::testing::reqwest` is the same crate |
 | `ws(path)`, `ws_with(path, headers)` | WebSocket handshake returning `TestWs`; a rejected handshake returns `TestWsError::Rejected` |
 | `tcp(name)`, `udp(name)` | Connect to the named business TCP or UDP listener |
 | `shutdown()` | Walks the full shutdown path |
+
+When a test needs to set a configuration key, override it on `kxed::testing::config()`; the loopback binds and the in-memory storage stay in place:
+
+<!-- not compiled: a fragment; app and TOKEN are defined by the test, the complete usage is src/tests.rs of the task-queues example -->
+```rust,ignore
+let loader = kxed::testing::config().with_override("task_queues.admin_token", TOKEN)?;
+let running = kxed::testing::TestApp::start(app.config(loader)).await?;
+```
+
+When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, the listeners still bind loopback ephemeral ports, and Task storage becomes an in-memory SQLite.
 
 `TestApp` dereferences to `Running`, so `running.require_state::<T>()` and `running.app()` work as usual. One test process runs only one `App` at a time, and parallel tests queue up. With SecurityPlugin registered, write requests carrying a cookie must add an `Origin` header explicitly, or the CSRF check returns 403.
 

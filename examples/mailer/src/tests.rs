@@ -146,16 +146,7 @@ async fn smtp_failures_map_to_their_failure_class() {
 }
 
 fn loader(address: SocketAddr) -> kxed::Result<ConfigLoader> {
-    let mut loader = ConfigLoader::testing();
-    for path in [
-        "server.http.bind",
-        "fabric.cluster.bind",
-        "fabric.gossip.bind",
-    ] {
-        loader = loader.with_override(path, "127.0.0.1:0")?;
-    }
-    Ok(loader
-        .with_override("tasks.storage.url", "sqlite::memory:")?
+    Ok(kxed::testing::config()
         .with_override("auth.jwt.secret", JWT_KEY)?
         .with_override("mail.smtp_host", address.ip().to_string())?
         .with_override("mail.smtp_port", address.port())?)

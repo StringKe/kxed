@@ -62,9 +62,14 @@ impl RuntimeConfig {
     }
 
     /// 测试场景的配置：loopback listener、临时内部 runtime port 与内存 SQLite Task 存储。
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(test)]
     pub(crate) fn ephemeral() -> Result<ConfigLoader> {
-        Ok(ConfigLoader::testing()
+        Self::ephemeral_on(ConfigLoader::testing())
+    }
+
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn ephemeral_on(loader: ConfigLoader) -> Result<ConfigLoader> {
+        Ok(loader
             .with_override("fabric.cluster.bind", "127.0.0.1:0")?
             .with_override("fabric.gossip.bind", "127.0.0.1:0")?
             .with_override("server.http.bind", "127.0.0.1:0")?

@@ -77,18 +77,11 @@ async fn upgrade(
 }
 
 fn local_loader() -> ConfigLoader {
-    let mut loader = loader("local");
-    for (key, value) in [
-        ("tasks.storage.url", "sqlite::memory:"),
-        ("server.http.bind", "127.0.0.1:0"),
-        ("server.tcp.listeners.main.bind", "127.0.0.1:0"),
-        ("server.udp.listeners.main.bind", "127.0.0.1:0"),
-        ("fabric.cluster.bind", "127.0.0.1:0"),
-        ("fabric.gossip.bind", "127.0.0.1:0"),
-    ] {
-        loader = loader.with_override(key, value).unwrap();
-    }
-    loader
+    kxed::testing::ephemeral(loader("local"))
+        .with_override("server.tcp.listeners.main.bind", "127.0.0.1:0")
+        .unwrap()
+        .with_override("server.udp.listeners.main.bind", "127.0.0.1:0")
+        .unwrap()
 }
 
 fn loader(environment: &str) -> ConfigLoader {
