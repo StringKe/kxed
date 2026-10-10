@@ -134,6 +134,7 @@
 - HTTP：`kxed::http::extract::Multipart` 改为 `kxed_core::Multipart`，拒绝改为 400 `invalid_multipart` JSON，新增 `From<MultipartError> for AppErr`（超上限 413 `invalid_body`，中途断连 400 `invalid_body`）；`kxed-core` 新增 `multipart` feature。见 [multipart-extractor](docs/UPGRADING.md#multipart-extractor)。
 - Task：`TaskSubmitError::TransactionUnsupported` 的 code 由 `task_internal` 改为 `task_transaction_unsupported`，响应体带出改法；`App::task_store` 或 `TaskService::with_storage` 注入的 `SqlTaskStore` 能 `.within(&txn)`，`TaskStore` 新增有缺省实现的 `sql_store()`。见 [task-transaction-unsupported](docs/UPGRADING.md#task-transaction-unsupported)。
 - Task：`.within(&txn)` 的事务开在别的库上时返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，code 为 `task_transaction_wrong_database`（500、`Settled`），文案写明事务所在库不是 `tasks.storage.url` 指向的库；原来同方言的另一个库返回可重试的 503 `task_storage_unavailable`，方言不同返回 500 `task_internal`（`InvalidConfig`）。调用方连接断开、传输失败或语句因锁等待、死锁被拒仍返回 503 `task_storage_unavailable`。见 [task-transaction-wrong-database](docs/UPGRADING.md#task-transaction-wrong-database)。
+- Task：`Submit` 由只实现 `IntoFuture` 改为直接实现 `Future`，与 `Emit` 一致；`let _ = ctx.submit(t);` 不再静默不提交，clippy 的 `let_underscore_future` 指出它，从未 `.await` 就丢弃时写一条带 Task 名的 warn；`.into_future()` 返回 `Submit` 本身。见 [task-submit](docs/UPGRADING.md#task-submit)。
 
 ### 新增
 

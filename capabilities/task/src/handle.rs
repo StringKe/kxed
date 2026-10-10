@@ -9,7 +9,7 @@ use std::sync::Arc;
 pub type TaskResult<T> =
     Result<Arc<TaskOutcome<<T as TaskSpec>::Output, <T as TaskSpec>::Error>>, ResultReadError>;
 
-/// 类型上不约束 `T: TaskSpec`：`Submit` 的 `IntoFuture` 因此不带这条约束，缺 `#[task]` 的报错只落在 `submit` 上。
+/// 类型上不约束 `T: TaskSpec`：`Submit` 的 `Future` 实现因此不带这条约束，缺 `#[task]` 的报错只落在 `submit` 上。
 pub struct TaskHandle<T> {
     id: TaskId,
     control: Arc<dyn TaskControl<T>>,

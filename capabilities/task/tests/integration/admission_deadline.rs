@@ -6,7 +6,7 @@ use kxed_task::{
     RemoteRejection, ResultReadError, Submit, TaskId, TaskOrigin, TaskOutcome, TaskService,
     TaskSettings, TaskSpec, TaskStatus, TaskSubmitError,
 };
-use std::future::{Future, IntoFuture};
+use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Waker};
 use std::time::Duration;
@@ -57,8 +57,8 @@ async fn root_deadline(scheduled: bool) {
     if !scheduled {
         wait_for(&first, TaskStatus::Running).await;
     }
-    let mut candidate = submit(&service, EchoTask(vec![2]), delay).into_future();
-    poll_pending(candidate.as_mut());
+    let mut candidate = submit(&service, EchoTask(vec![2]), delay);
+    poll_pending(Pin::new(&mut candidate));
     tokio::time::advance(Duration::from_secs(2)).await;
     first.cancel().await.unwrap();
     let result = candidate.await;
@@ -223,8 +223,8 @@ async fn expired_idempotency_admission_releases_its_reservation_for_a_fresh_retr
     let keyed = |task, key: &str| service.submit(task).max_result(128).key(key);
     let first = keyed(EchoTask(vec![1]), "held").await.unwrap();
     first.outcome().await.unwrap();
-    let mut candidate = keyed(EchoTask(vec![2]), "waiting").into_future();
-    poll_pending(candidate.as_mut());
+    let mut candidate = keyed(EchoTask(vec![2]), "waiting");
+    poll_pending(Pin::new(&mut candidate));
     tokio::time::advance(Duration::from_secs(6)).await;
     settle().await;
     assert_eq!(first.outcome().await, Err(ResultReadError::ResultExpired));

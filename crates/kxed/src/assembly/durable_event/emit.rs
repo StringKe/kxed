@@ -3,7 +3,7 @@ use super::publication::{emit_plain, publication, submit_each, submit_together, 
 use crate::AppCtx;
 use kxed_event::Event;
 use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskSubmitError};
-use std::future::{Future, IntoFuture};
+use std::future::Future;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 
@@ -153,7 +153,7 @@ fn start<'a, E>(
         }),
         Some(transaction) => Box::pin(async move {
             submit_together(prepared?.deliveries, |task, key| {
-                app.submit(task).key(key).within(transaction).into_future()
+                app.submit(task).key(key).within(transaction)
             })
             .await
         }),

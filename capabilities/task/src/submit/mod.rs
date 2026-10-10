@@ -3,11 +3,15 @@ use crate::{
     CancellationToken, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskAffinity, TaskHandle,
     TaskOptions, TaskPriority, TaskService, TaskSpec, TaskSubmitError,
 };
-use std::future::IntoFuture;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
 mod cron;
+#[cfg(test)]
+mod tests;
 
 pub use cron::IntoCronSchedule;
 
@@ -27,31 +31,54 @@ enum When {
     After(Duration),
 }
 
-/// `ctx.submit(task)` 返回的提交 builder，链式设置后 `.await` 才真正接纳。
+/// `ctx.submit(task)` 返回的提交 future，链式设置后 `.await` 才真正接纳。
 /// 选项都可省略：重试、优先级与结果上限缺省取 `#[task]` 声明，键的合法性在 `.await` 时判定。
-#[must_use = "a Task is submitted only when the Submit builder is awaited"]
+/// 它本身是 `Future`：`let _ = ctx.submit(t);` 触发 clippy 的 `let_underscore_future`，没有 `.await` 就丢弃时写一条 warn。
+#[must_use = "a Task is submitted only when the Submit future is awaited"]
 pub struct Submit<'a, T> {
     service: Option<Arc<TaskService>>,
-    admission: Admission<T>,
+    pending: Pending<T>,
     key: Option<String>,
-    admit: Admit<'a, T>,
+    admit: Option<Admit<'a, T>>,
+    running: Option<Submitted<'a, T>>,
+}
+
+/// 首次 poll 前持有接纳参数；从未 poll 就被丢弃说明调用方漏了 `.await`，Task 没有提交。
+struct Pending<T> {
+    task: &'static str,
+    admission: Option<Admission<T>>,
+}
+
+impl<T> Drop for Pending<T> {
+    fn drop(&mut self) {
+        if self.admission.is_some() {
+            tracing::warn!(
+                task = self.task,
+                "ctx.submit(..) was dropped without .await; the Task was not submitted"
+            );
+        }
+    }
 }
 
 impl<'a, T: TaskSpec> Submit<'a, T> {
     pub(crate) fn new(service: Option<Arc<TaskService>>, task: T) -> Self {
         Self {
             service,
-            admission: Admission {
-                task,
-                when: When::Now,
-                options: TaskOptions::default(),
+            pending: Pending {
+                task: T::IDENTITY,
+                admission: Some(Admission {
+                    task,
+                    when: When::Now,
+                    options: TaskOptions::default(),
+                }),
             },
             key: None,
-            admit: Box::new(
+            admit: Some(Box::new(
                 |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'a, T> {
                     Box::pin(admit(service, admission))
                 },
-            ),
+            )),
+            running: None,
         }
     }
 
@@ -62,9 +89,9 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
     pub fn within<'c>(self, transaction: &'c sea_orm::DatabaseTransaction) -> Submit<'c, T> {
         Submit {
             service: self.service,
-            admission: self.admission,
+            pending: self.pending,
             key: self.key,
-            admit: Box::new(
+            admit: Some(Box::new(
                 move |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'c, T> {
                     Box::pin(async move {
                         let trigger = admission.when.trigger(&service)?;
@@ -72,7 +99,8 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
                         service.admit_in(transaction, task, trigger, options).await
                     })
                 },
-            ),
+            )),
+            running: None,
         }
     }
 }
@@ -102,14 +130,12 @@ impl When {
 }
 
 impl<T> Submit<'_, T> {
-    pub fn at(mut self, when: SystemTime) -> Self {
-        self.admission.when = When::At(when);
-        self
+    pub fn at(self, when: SystemTime) -> Self {
+        self.admission(|admission| admission.when = When::At(when))
     }
 
-    pub fn after(mut self, delay: Duration) -> Self {
-        self.admission.when = When::After(delay);
-        self
+    pub fn after(self, delay: Duration) -> Self {
+        self.admission(|admission| admission.when = When::After(delay))
     }
 
     /// 幂等键：同键重提返回第一次接纳的 Task。只在客户端会重发同一请求时需要；handler 内去重用 `TaskCtx::delivery_key`。
@@ -156,36 +182,69 @@ impl<T> Submit<'_, T> {
         self.options(|options| options.with_max_result(bytes))
     }
 
-    fn options(mut self, apply: impl FnOnce(TaskOptions) -> TaskOptions) -> Self {
-        self.admission.options = apply(std::mem::take(&mut self.admission.options));
+    fn options(self, apply: impl FnOnce(TaskOptions) -> TaskOptions) -> Self {
+        self.admission(|admission| {
+            admission.options = apply(std::mem::take(&mut admission.options))
+        })
+    }
+
+    fn admission(mut self, apply: impl FnOnce(&mut Admission<T>)) -> Self {
+        if let Some(admission) = self.pending.admission.as_mut() {
+            apply(admission);
+        }
         self
     }
 }
 
-/// 不约束 `T: TaskSpec`：约束只写在 `submit` 上，缺 `#[task]` 时报错落在提交处，不会附带「去掉 .await」的误导建议。
-impl<'a, T: 'static> IntoFuture for Submit<'a, T> {
-    type Output = Result<TaskHandle<T>, TaskSubmitError>;
-    type IntoFuture = Submitted<'a, T>;
+/// 只把接纳参数移出、从不把它钉住，所以 `Submit` 对任何 `T` 都可以是 `Unpin`。
+impl<T> Unpin for Submit<'_, T> {}
 
-    fn into_future(self) -> Self::IntoFuture {
-        let Self {
-            service,
-            mut admission,
-            key,
-            admit,
-        } = self;
-        let Some(service) = service else {
-            return Box::pin(std::future::ready(Err(TaskSubmitError::Closed)));
-        };
-        if let Some(key) = key {
-            match IdempotencyKey::new(key) {
-                Ok(key) => {
-                    let options = std::mem::take(&mut admission.options);
-                    admission.options = options.with_idempotency_key(key);
-                }
-                Err(error) => return Box::pin(std::future::ready(Err(error.into()))),
+/// 不约束 `T: TaskSpec`：约束只写在 `submit` 上，缺 `#[task]` 时报错落在提交处，不会附带「去掉 .await」的误导建议。
+impl<'a, T: 'static> Future for Submit<'a, T> {
+    type Output = Result<TaskHandle<T>, TaskSubmitError>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.get_mut();
+        let running = match this.running {
+            Some(ref mut running) => running,
+            None => {
+                let (Some(admission), Some(admit)) =
+                    (this.pending.admission.take(), this.admit.take())
+                else {
+                    unreachable!("Submit keeps its admission until the first poll starts it")
+                };
+                this.running.insert(start(
+                    this.service.take(),
+                    this.key.take(),
+                    admission,
+                    admit,
+                ))
             }
-        }
-        admit(service, admission)
+        };
+        running.as_mut().poll(cx)
     }
+}
+
+fn start<'a, T>(
+    service: Option<Arc<TaskService>>,
+    key: Option<String>,
+    mut admission: Admission<T>,
+    admit: Admit<'a, T>,
+) -> Submitted<'a, T>
+where
+    T: 'static,
+{
+    let Some(service) = service else {
+        return Box::pin(std::future::ready(Err(TaskSubmitError::Closed)));
+    };
+    if let Some(key) = key {
+        match IdempotencyKey::new(key) {
+            Ok(key) => {
+                let options = std::mem::take(&mut admission.options);
+                admission.options = options.with_idempotency_key(key);
+            }
+            Err(error) => return Box::pin(std::future::ready(Err(error.into()))),
+        }
+    }
+    admit(service, admission)
 }

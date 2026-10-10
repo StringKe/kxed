@@ -57,11 +57,15 @@ async fn publish(ctx: &AppCtx) {
     let _ = ctx.emit(Ping { value: 1 }).await;
 }
 
+async fn submit_work(ctx: &AppCtx) {
+    let _ = ctx.submit(Work { value: 1 }).await;
+}
+
 #[test]
 fn compiles_and_runs() {
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
     let _ = publish;
-    let _ = ctx.submit(Work { value: 1 });
+    let _ = submit_work;
     let _ = add(&ctx, 1, 2);
     let _ = scale(&ctx, 1);
     let _ = ExplicitSerde { value: 1 };

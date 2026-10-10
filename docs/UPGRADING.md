@@ -2451,7 +2451,7 @@ rg -n '#\[(kxed::)?task' -g '*.rs'
 
 ## task-submit
 
-引入提交：`3a3be0c5`（2026-10-09）、`2ccdc131`（2026-10-09）、`3aab045e`（2026-10-09）、`afec546e`（2026-10-09）、`96716a22`（2026-10-09）
+引入提交：`3a3be0c5`（2026-10-09）、`2ccdc131`（2026-10-09）、`3aab045e`（2026-10-09）、`afec546e`（2026-10-09）、`96716a22`（2026-10-09）、Unreleased
 
 提交改为一个 builder：`ctx.submit(task)` 返回 `kxed::task::Submit`，链式设置后 `.await` 才接纳。`TaskOptions` 退出公开面，prelude 与 `kxed::task` 都不再导出；`TaskOptionsError` 保留，经 `TaskSubmitError::InvalidOptions` 返回。
 
@@ -2476,11 +2476,14 @@ Cron 登记同样去掉 options，计划放在 Task 前面，接受 `&str`、`St
 
 Cron occurrence 的优先级、重试与上限都取 `#[task]` 声明。
 
+`Submit` 本身实现 `Future`，与 `Emit` 一致：`let _ = ctx.submit(t);` 不提交 Task，现在被 clippy 的 `let_underscore_future` 指出，运行时丢弃从未 `.await` 的 `Submit` 写一条带 Task 名的 warn。改为 `let _ = ctx.submit(t).await;`，或处理返回的 `Result`。`.into_future()` 仍可调用，返回 `Submit` 本身。
+
 ```bash
 rg -n 'TaskOptions|submit_(at|after|in)\b|\.submit\([^)]*,|\.cron(_named)?\(|(schedule|declare)_cron\(' -g '*.rs'
+rg -n 'let _ = .*\.submit\(' -g '*.rs'
 ```
 
-迁移：按上表改写；要设策略的 Cron 把 `CronSchedule::parse(..)?.with_misfire(..)` 作为计划传入。
+迁移：按上表改写；要设策略的 Cron 把 `CronSchedule::parse(..)?.with_misfire(..)` 作为计划传入；`let _ = ` 接住的提交补 `.await`。
 
 ## task-output
 
