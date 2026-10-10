@@ -1,3 +1,21 @@
+error[E0277]: `handle` returns `OrderError`, but the Resident's error type is `LedgerError`
+  --> tests/ui/fail/resident_error_mismatch.rs:28:86
+   |
+28 |     async fn handle(&mut self, _call: Charge, _ctx: &ResidentCtx) -> Result<Charged, OrderError> {
+   |                                                                                      ^^^^^^^^^^ change this to `LedgerError`
+   |
+help: the trait `__KxedHandleError<LedgerError>` is not implemented for `OrderError`
+  --> tests/ui/fail/resident_error_mismatch.rs:9:1
+   |
+ 9 | pub struct OrderError;
+   | ^^^^^^^^^^^^^^^^^^^^^
+   = note: every `handle` of a Resident returns the error declared by `#[resident]` (`error = ..`, or the `E` of `activate`'s `Result<Self, E>`); convert other errors with `map_err` or a `From` impl and `?`; the following E0271 has the same cause
+note: required by a bound in `__KxedHandleErrorChecked`
+  --> tests/ui/fail/resident_error_mismatch.rs:28:86
+   |
+28 |     async fn handle(&mut self, _call: Charge, _ctx: &ResidentCtx) -> Result<Charged, OrderError> {
+   |                                                                                      ^^^^^^^^^^ required by this bound in `__KxedHandleErrorChecked`
+
 error[E0271]: expected `impl Future<Output = Result<Charged, OrderError>>` to be a future that resolves to `Result<Charged, LedgerError>`, but it resolves to `Result<Charged, OrderError>`
   --> tests/ui/fail/resident_error_mismatch.rs:28:70
    |

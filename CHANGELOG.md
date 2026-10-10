@@ -425,6 +425,7 @@
 - `#[dispatch]` 首参写错时的报错按写法给出改法：按值或 `&mut` 提示写 `ctx: &AppCtx`，引用到单段的非标准类型名时提示类型别名不被接受，其他类型提示首参是上下文、其余参数放在它之后；不再对所有写法都附加别名提示。
 - `#[task]` 与 `#[resident]` 的错误类型不能序列化（含返回 `kxed::Result`），以及 `#[derive(ConfigSection)]` 的结构体没有实现 `Deserialize` 时，首条报错改为宏生成的带改法的提示（`` cannot be a Task error ``、`` cannot be a Resident error ``、`` #[derive(ConfigSection)] needs `<类型名>` to implement `Deserialize` ``），rustc 的原始约束报错排在其后。
 - fly-tenant 与 [Fly 教程](docs/FLY-GUIDE.md)用 `config/environments/local/session.toml` 关闭本机 cookie 的 `Secure`，启动命令不再写 `KXED__SESSION__COOKIE__SECURE=false`。
+- `#[handles]` 的 `handle` 写字面 `Result<T, E>` 而 `E` 不是 Resident 的错误类型时，首条报错改为 `` `handle` returns `E`, but the Resident's error type is `R` ``，并给出改法；单参数别名仍是 rustc 原生的 E0271。
 - Search 启动时没建成的索引，引擎恢复后并发的首次读写只补建一次，排队的调用共享这次补建的结局；全部补建完成后读写不再加锁，见 [SYNC.md 的启动建索引](plugins/search/SYNC.md#启动建索引)。
 
 ### 修复
