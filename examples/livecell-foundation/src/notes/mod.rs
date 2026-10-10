@@ -6,6 +6,8 @@ mod export;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use export::ExportNotes;
+
 use kxed::plugins::livecell::fly::{
     ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError, ResourceRoutes,
 };

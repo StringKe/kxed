@@ -15,11 +15,13 @@ async fn main() -> kxed::Result<()> {
     let users = users::Users::seed();
     let orders = detail::Orders::seed();
     let checklist = plan::Checklist::seed();
-    let plugin = LivecellPlugin::new()
+    let plugin = LivecellPlugin::new();
+    let app = plugin.app_ctx();
+    let plugin = plugin
         .upload_handler(upload::handler())
         .page("/", PageA::default)?
         .page("/a", PageA::default)?
-        .page("/b", || PageB)?
+        .page("/b", move || PageB::new(app.clone()))?
         .page("/private", || PagePrivate)?
         .page("/users", move || users.page())?
         .page("/detail", move || orders.page())?

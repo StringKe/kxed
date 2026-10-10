@@ -27,7 +27,7 @@ curl --fail --silent http://127.0.0.1:18080/ | grep -o 'data-livecell-page="[0-9
 | 路径 | 组件 | 覆盖的合同 |
 | --- | --- | --- |
 | `/`、`/a` | `pages::PageA` | 字段、声明式校验、提交面、upload、notify、navigate、topic push |
-| `/b` | `pages::PageB` | 站内导航目标与服务端保存计数 |
+| `/b` | `pages::PageB` | 站内导航目标、服务端保存计数，`Export notes` 按钮在页面 `event` 里用 `self.app.call(..).await?` 提交 `ExportNotes` Task |
 | `/private` | `pages::PagePrivate` | `private:` topic 的订阅授权 |
 | `/users` | `users::UsersPage` | 表格：搜索、排序、筛选、分组、列显隐、汇总行、行选择与批量动作 |
 | `/detail` | `detail::DetailPage` | Infolist 只读详情与 Widget 仪表盘 |
@@ -103,7 +103,7 @@ Release plan 由 `table::tree_records` 把平铺任务按 `parent` 嵌成树：�
 
 `admin::register` 使用 Fly 的 `Panel::resource` 注册这四页，统一添加导航和后台主题。`PublicDemoAccess` 只允许本示例的公开数据。`/panel` 则直接组合 SDUI 组件，两者展示通用组件库与上层应用封装的区别。
 
-`Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。`Export` 也是页面动作，`Notes` 持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，用 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?` 提交持久 Task `ExportNotes` 后立即返回；Task 完成后列表里多一条 `Export of N notes`。提交失败由 `call` 按 `resource_error_of` 归类成 `ResourceError`，原文只进日志：存储确定没收下时提示重试，结果未知（`CommitUnknown`）时提示先核对列表再重提。`main` 用 `App::provide` 把同一份 `Notes` 放进 AppState，Task handler 从那里读取。声明和 service 实现位于 `src/notes/actions.rs` 与 `src/notes/export.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
+`Rename` 是单条记录动作，弹窗中的标题经过服务端校验和 trim 后写入。勾选列表中的记录后，`Append suffix` 为选中标题统一追加后缀。`Add sample` 是页面动作，确认后创建一条示例便签。`Export` 也是页面动作，`Notes` 持有 `LivecellPlugin::app_ctx()` 返回的 `LivecellAppCtx`，用 `Ok(self.app.call(|app| async move { app.submit(ExportNotes).await }).await?)` 提交持久 Task `ExportNotes` 后立即返回；Task 完成后列表里多一条 `Export of N notes`。`call` 失败时返回 `PageCallError`，`?` 按 `resource_error_of` 的口径把它转成 `ResourceError`，原文只进日志：存储确定没收下时提示重试，结果未知（`CommitUnknown`）时提示先核对列表再重提。`main` 用 `App::provide` 把同一份 `Notes` 放进 AppState，Task handler 从那里读取。声明和 service 实现位于 `src/notes/actions.rs` 与 `src/notes/export.rs`，`authorize_action` 显式开放本公开示例的动作，真实应用必须检查当前业务权限。动作成功刷新页面；在新建或编辑页执行会放弃未保存输入。
 
 ## 关键代码
 

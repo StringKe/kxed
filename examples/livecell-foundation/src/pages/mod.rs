@@ -7,13 +7,15 @@ pub(super) mod panel;
 pub(super) mod plan;
 pub(super) mod users;
 pub(super) mod widgets;
+use crate::notes::ExportNotes;
 use kxed::plugins::livecell::elements::{
     HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlPre, HtmlSection, ToHtml,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, MountContext,
-    RenderContext,
+    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellAppCtx,
+    MountContext, RenderContext,
 };
+use kxed::prelude::*;
 use kxed::serde_json;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -156,7 +158,15 @@ impl LiveComponent for PageA {
     }
 }
 
-pub struct PageB;
+pub struct PageB {
+    app: LivecellAppCtx,
+}
+
+impl PageB {
+    pub fn new(app: LivecellAppCtx) -> Self {
+        Self { app }
+    }
+}
 
 impl LiveComponent for PageB {
     fn event<'a>(
@@ -165,13 +175,17 @@ impl LiveComponent for PageB {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(async move {
-            if event.target != "ping" {
-                return Err(LiveError::not_found(format!(
-                    "unknown event {}",
-                    event.target
-                )));
+            match event.target.as_str() {
+                "ping" => context.notify("success", "from B"),
+                // 只排队不等结果；提交失败经 `?` 转成 LiveError，页面只看到固定文案。
+                "export" => {
+                    self.app
+                        .call(|app| async move { app.submit(ExportNotes).await })
+                        .await?;
+                    context.notify("success", "Export queued");
+                }
+                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
             }
-            context.notify("success", "from B");
             Ok(())
         })
     }
@@ -205,6 +219,12 @@ impl LiveComponent for PageB {
                     .r#type("button")
                     .data("livecell-click", "ping")
                     .child(Html::text("Ping")),
+            )
+            .child(
+                HtmlButton::new()
+                    .r#type("button")
+                    .data("livecell-click", "export")
+                    .child(Html::text("Export notes")),
             )
             .child(
                 HtmlA::new()
