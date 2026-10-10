@@ -125,6 +125,7 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 - `capabilities/task/tests/storage_sql/faults/checkpoint.rs` 三个领取计数用例与 `capabilities/task/tests/storage_sql/faults/drain.rs` 的图 root 领取用例用租期 4500ms、`control_deadline` 1500ms（`485fc5e3`）。
 - `capabilities/task/tests/storage_sql/faults/shutdown.rs` 的 `plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget` 用 `control_deadline` 10s、停机窗口 8s，释放预留被截到剩余窗口的一半，留给 300ms 后放行的 Task 约 4s drain 窗口，靠两者之比判定（`72fac66c`）。
 - `capabilities/task/tests/storage_sql/graph_service/mod.rs` 的单连接图用例把 `control_deadline` 取为连接超时的 3/5、租期取它的 4 倍，停滞窗口为一个租期。
+- `capabilities/task/tests/storage_sql/faults/dispatcher.rs` 与 `capabilities/task/tests/storage_sql/faults/dispatcher_exit.rs` 的慢交还用例给每次交还注入 200ms 延迟，`control_deadline` 用租期 30s 的三分之一（10s）。原先的 400ms 期限扣掉这 200ms 只剩 200ms 给真实库，PostgreSQL 并行负载下交还超时、租约留到到期，用例 FAIL 过（`0e5aed28`）。
 - `plugins/search/tests/search/sync/relay.rs` 两个用例的 relay 租约 2s（`7e525573`）。
 
 真实库与外部服务，固定正向等待：
