@@ -1,0 +1,149 @@
+//! UPGRADING 按时间追加，旧小节的散文与表格会照当时的写法提到后来删掉的名字；读者从旧 rev 逐节迁移时，
+//! 要能从这样的小节直接跳到给出现行写法的小节，否则会按过期写法改一遍再改回来。
+
+use super::removed_names::mentions;
+use super::upgrading::UPGRADING;
+use std::collections::{BTreeSet, HashSet};
+
+/// 已删名字到给出它现行写法的 UPGRADING 小节；UPGRADING 散文提到的已删名字必须在这里登记。
+pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
+    ("submit_at", "task-submit"),
+    ("submit_after", "task-submit"),
+    ("submit_in", "task-submit"),
+    ("TaskOptions", "task-submit"),
+    ("with_affinity", "task-submit"),
+    ("with_idempotency_key", "task-submit"),
+    ("with_retryable_failures", "failure-classes"),
+    ("RetryableFailure", "failure-classes"),
+    ("retry_class", "failure-classes"),
+    ("recorded_class", "failure-classes"),
+    ("should_retry", "failure-classes"),
+    ("CallFailure::is_retryable", "failure-classes"),
+    ("Reject::is_retryable", "failure-classes"),
+    ("NormalTask::is_retryable", "failure-classes"),
+    (
+        "ResidentCallError::is_retryable",
+        "resident-error-inherent-methods",
+    ),
+    (
+        "ResidentError::is_retryable",
+        "resident-error-inherent-methods",
+    ),
+    ("CallRetry::idempotent()", "failure-classes"),
+    ("emit_durable_in", "events"),
+    ("emit_durable_with_key", "events"),
+    ("emit_durable", "events"),
+    ("AppCtxDurableEvents", "events"),
+    ("EmitDurableError", "events"),
+    ("EmitDurable", "events"),
+    ("durable_delivery_key", "events"),
+    ("kxed::event::EventService", "events"),
+    ("event_version_mismatch", "payload-codec"),
+    ("#[on(E, once", "event-on-default"),
+    ("per-process #[on", "event-on-default"),
+    ("once subscriber", "event-on-default"),
+    ("postcard body", "payload-codec"),
+    ("exit_on_config_error", "app-entry"),
+    ("config_check_requested", "app-entry"),
+    ("CONFIG_CHECK_VARIABLE", "app-entry"),
+    ("run_blocking", "app-entry"),
+    ("runtime_config", "app-entry"),
+    ("kxed::task_storage", "facade-paths"),
+    ("AxumRouter", "facade-paths"),
+    ("HandlesRegistered", "facade-paths"),
+    ("DbResultExt", "database-errors"),
+    ("ResourceFuture", "fly-resource-async"),
+    ("ConfigRepository::section", "config-repository-config"),
+    (".section::<", "config-repository-config"),
+    ("PartiallyDelivered", "broadcast-error"),
+    ("broadcast_partially_delivered", "broadcast-error"),
+    ("PanelFuture", "panel-access-async"),
+    ("App::check", "uses-config"),
+    ("`check(\\|config", "uses-config"),
+    ("`check(|config", "uses-config"),
+    (".check(|config", "uses-config"),
+    ("与 `check` 的闭包", "uses-config"),
+    ("`provide_with`、`check`", "uses-config"),
+    ("duplicate HTTP route", "http-route-conflict"),
+    ("expected_version", "task-name-fields"),
+    ("actual_version", "task-name-fields"),
+    ("DeadLetter.version", "task-name-fields"),
+    ("TaskBacklog.version", "task-name-fields"),
+    ("`name` 与 `version`", "task-name-fields"),
+    ("PluginBuild::state", "plugin-api"),
+    ("PluginRun::state", "plugin-api"),
+    ("PluginStop::state", "plugin-api"),
+    ("identity version", "declaration-names"),
+    ("identity and version", "declaration-names"),
+    (
+        "return NoRoute instead of being decoded",
+        "declaration-names",
+    ),
+    ("rejected by every member", "broadcast-error"),
+    ("kxed.toml", "config-format"),
+    ("config/<env>.toml", "config-format"),
+];
+
+/// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。
+pub(super) fn check(
+    source: &str,
+    removed: &[(&str, &str)],
+    current: &[(&str, &str)],
+) -> Vec<String> {
+    let sections = sections(source);
+    let titles: BTreeSet<&str> = sections.iter().map(|section| section.title).collect();
+    let mut failures = Vec::new();
+    let mut reported = HashSet::new();
+    for section in &sections {
+        for (line, text) in &section.prose {
+            for (name, _) in removed.iter().filter(|(name, _)| mentions(text, name)) {
+                if !reported.insert((section.title, *name)) {
+                    continue;
+                }
+                let at = format!("{UPGRADING}:{line}: section `{}`", section.title);
+                match current.iter().find(|(listed, _)| listed == name) {
+                    None => failures.push(format!("{at} mentions the removed API `{name}`, which has no current section; register it in docs_check/upgrading_links.rs")),
+                    Some((_, slug)) if !titles.contains(slug) => failures.push(format!("{at} mentions the removed API `{name}`, whose registered current section `{slug}` does not exist")),
+                    Some((_, slug)) if *slug != section.title && !section.text.contains(&format!("](#{slug})")) => failures.push(format!("{at} mentions the removed API `{name}` without linking its current section; add [{slug}](#{slug})")),
+                    Some(_) => {}
+                }
+            }
+        }
+    }
+    failures
+}
+
+struct Section<'a> {
+    title: &'a str,
+    text: String,
+    prose: Vec<(usize, &'a str)>,
+}
+
+fn sections(source: &str) -> Vec<Section<'_>> {
+    let mut sections: Vec<Section> = Vec::new();
+    let mut fenced = false;
+    for (index, line) in source.lines().enumerate() {
+        let fence = line.trim_start().starts_with("```");
+        if !fenced {
+            if let Some(title) = line.strip_prefix("## ") {
+                sections.push(Section {
+                    title: title.trim(),
+                    text: String::new(),
+                    prose: Vec::new(),
+                });
+                continue;
+            }
+        }
+        if let Some(section) = sections.last_mut() {
+            section.text.push_str(line);
+            section.text.push('\n');
+            if !fenced && !fence {
+                section.prose.push((index + 1, line));
+            }
+        }
+        if fence {
+            fenced = !fenced;
+        }
+    }
+    sections
+}

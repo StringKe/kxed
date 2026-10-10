@@ -68,6 +68,9 @@ mod translations;
 #[cfg(test)]
 mod translations_tests;
 mod upgrading;
+mod upgrading_links;
+#[cfg(test)]
+mod upgrading_links_tests;
 
 use crate::guide_check::catalog;
 use crate::support;
@@ -84,6 +87,7 @@ const RULES: &[&str] = &[
     "the README patch table covers the root manifest",
     "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
     "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
+    "an UPGRADING section whose prose mentions a removed API name links the section with its current form",
     "third_party/README.md lists exactly the crates that reference the patch marker",
     "every third_party copy carries a license text",
     "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",

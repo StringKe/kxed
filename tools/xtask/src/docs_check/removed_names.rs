@@ -1,9 +1,9 @@
 //! 删除或改名的公开 API 散在教程、合同、README、告警说明与 rustdoc 里，手工清零总会漏；按名单扫描现行
 //! Markdown、告警规则与生产 `.rs` 的 `///`、`//!` 行。历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文，
-//! 只有 UPGRADING「改后」的代码块会被读者照抄，按现行写法检查。
+//! UPGRADING「改后」的代码块会被读者照抄，按现行写法检查，散文提到旧名字时要链接现行小节（`upgrading_links`）。
 
 use super::patch_retirement::HISTORY;
-use super::{markdown, read, Tracked};
+use super::{markdown, read, upgrading_links, Tracked};
 use anyhow::Result;
 use std::path::Path;
 
@@ -45,6 +45,10 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("EmitDurableError", "EmitError"),
     ("EmitDurable", "Emit"),
     ("durable_delivery_key", "TaskCtx::delivery_key()"),
+    (
+        "kxed::event::EventService",
+        "ctx.emit(event).await, or kxed_event::EventService from a direct kxed-event dependency",
+    ),
     ("event_version_mismatch", "kxed_event_decode_reject_total"),
     ("#[on(E, once", "#[on(E)]"),
     ("per-process #[on", "#[on(E, every_process)]"),
@@ -123,10 +127,18 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     for path in tracked.files().filter(|path| is_production_rust(path)) {
         documents.push((path.to_owned(), doc_lines(&read(root, path)?)));
     }
+    let mut failures = Vec::new();
     if tracked.is_file(UPGRADING) {
-        documents.push((UPGRADING.to_owned(), after_blocks(&read(root, UPGRADING)?)));
+        let source = read(root, UPGRADING)?;
+        documents.push((UPGRADING.to_owned(), after_blocks(&source)));
+        failures.extend(upgrading_links::check(
+            &source,
+            REMOVED,
+            upgrading_links::CURRENT_SECTIONS,
+        ));
     }
-    Ok(check(REMOVED, &documents))
+    failures.extend(check(REMOVED, &documents));
+    Ok(failures)
 }
 
 /// 只留上一个非空行以「改后」开头的代码块正文，其余行置空，报告里的行号仍是源文件行号。
@@ -196,7 +208,7 @@ pub(super) fn check(removed: &[(&str, &str)], documents: &[(String, String)]) ->
     failures
 }
 
-fn mentions(line: &str, name: &str) -> bool {
+pub(super) fn mentions(line: &str, name: &str) -> bool {
     let bounded_start = is_word(name.chars().next());
     let bounded_end = is_word(name.chars().next_back());
     line.match_indices(name).any(|(at, _)| {
