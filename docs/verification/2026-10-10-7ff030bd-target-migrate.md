@@ -6,7 +6,7 @@
 | --- | --- |
 | 两组 feature 共用一个 target | 交替 `cargo check` 第二轮起两组都不重编依赖，PASS |
 | 一次性清理 | `cargo clean` 删除 5,372,847 个文件共 1.9TiB，另删 `crates/kxed/target` 22G 与 `plugins/seaorm/target` 6.2G |
-| 完整 gate | 20 步全部 PASS；`browser-test` 在冷构建 gate 中 3 项 FAIL，单独重跑 259 项 PASS |
+| 完整 gate | 19 步 PASS；`browser-test` 在冷构建 gate 中 FAIL（`kxedDisclosure` 两项焦点断言、`kxedNotification` 悬停暂停一项），单独重跑 259 项 PASS。首轮 FAIL 不能按重跑结果记为 PASS；按用例代码判断 `kxedNotification` 是时钟竞态（组件在 `init` 时就开始 500ms 计时、之后才悬停，主机繁忙时计时先到），`kxedDisclosure` 两项是辅助函数 `settled()` 只判断读数连续三帧不变、不判断转换是否已经发生，加上 `$nextTick` 聚焦晚于下一步点击；两者都是按用例代码判断，未复现，修正与验证见第 29 轮收口记录 |
 | gate 后 target 体积 | `target/` 44G，其中 `target/debug` 35G（incremental 18G），`target/guide-check` 7.5G |
 | 未运行 | release（含 package-consumers 与 rustdoc）、`readme-consumer`、`services rounds`、fuzz run；UNKNOWN |
 
@@ -55,7 +55,7 @@
 | doctest | PASS | 60s |
 | examples-and-guides | PASS | 304s（examples 39s，guide-check 304s） |
 | browser-check | PASS | 1s |
-| browser-test | FAIL -> PASS | gate 中 `kxedDisclosure` 两项焦点断言与 `kxedNotification` 悬停暂停一项 FAIL（11s）；单独重跑 259 项 PASS（7s） |
+| browser-test | FAIL -> PASS | gate 中 `kxedDisclosure` 两项焦点断言与 `kxedNotification` 悬停暂停一项 FAIL（11s）；单独重跑 259 项 PASS（7s）；首轮 FAIL 的原因见摘要表 |
 | browser-bundle、browser-assets-clean | PASS | 0s |
 | smoke-build | PASS | 140s |
 | cluster-smokes | PASS | 26s |

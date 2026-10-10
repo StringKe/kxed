@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-新建 `src/rooms.rs`，房间只在内存里计数，落盘与重建的写法见 [Resident](06-resident.md)：
+新建 `src/rooms.rs`，房间只在内存里计数，落盘与重建的写法见 [Resident 的落盘与重建](06-resident.md#落盘与重建)：
 
 ```rust
 use kxed::prelude::*;
@@ -187,8 +187,9 @@ durable 订阅至少执行一次，下例在订单付款后发回执：
 ```rust,ignore
 #[on(OrderPaid, durable)]
 async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
+    let mailer = ctx.require_state::<Mailer>()?;
     let message_id = format!("<receipt-{}@example.com>", ctx.delivery_key().as_str());
-    send_receipt(&ctx.require_state::<Mailer>()?, &message_id, &event).await
+    send_receipt(&mailer, &message_id, event.order_id, &event.email).await
 }
 
 ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
@@ -200,7 +201,7 @@ ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).aw
 
 普通 `emit` 只执行另外两种订阅，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total` 并写 warn。没有 durable 订阅者时 `emit_durable` 就是一次 `emit`，不需要 Task 存储。带 `.within(&txn)` 时只有持久记录随事务提交，其余订阅者在 `.await` 时就派发。
 
-发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递 durable 订阅者，缺省与 `every_process` 订阅者每次都会执行。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
+发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递 durable 订阅者，缺省与 `every_process` 订阅者每次都会执行。键来自可选的 `Idempotency-Key` 请求头时写 `.maybe_key(option)`，`None` 等于不设键，与 Task 的 `maybe_key` 相同。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
 
 失败时按错误的 `class()` 处理：确定没执行和结果未知的失败按退避重试，结局已定的失败（如 4xx）直接进死信。`AppErr::internal` 属于结果未知，会重试。错误文本多长都按分类处理，进了死信后 `dead_letters` 的 `failure` 写明订阅者、Event 与原因。分类见 [失败分类](../GLOSSARY.md#失败分类)。
 

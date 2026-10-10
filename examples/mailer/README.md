@@ -58,6 +58,7 @@ curl 得到 202。回执随即出现在 http://127.0.0.1:8025 的收件箱里，
 | 连接失败、读写中断或回复无法解析 | 502 `mail_interrupted`（`Indeterminate`） | 同上；DATA 之后断开时邮件可能已被接收，不能当作确定未发 |
 | 地址非法 | 422 `invalid_recipient` | 判为 `Settled`，首次即进死信 |
 | 永久拒收：5xx 回复 | 422 `recipient_rejected` | 判为 `Settled`，首次即进死信 |
+| 发件人或邮件构造失败 | 422 `invalid_sender` 或 `invalid_message` | 判为 `Settled`，首次即进死信；重试也构造不出同一封邮件 |
 
 lettre 的错误不区分连接建立之前与 DATA 之后的中断，示例把两者都按可能已发送处理。
 

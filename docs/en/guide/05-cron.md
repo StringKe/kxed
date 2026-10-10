@@ -130,7 +130,7 @@ When two different binaries share one Task store and both compile in the same Ta
 
 `ctx.schedule_cron(schedule, task)` creates a content schedule whose id is derived from the content: calling it again with the same content gives the same schedule, changed content makes a different schedule, and the old one must be cancelled yourself.
 
-`CronHandle` has `id()` and `cancel()`; without a handle, get it back with `ctx.lookup_schedule::<T>(id)` and the saved id. `ctx.cron_schedules::<T>(after, limit)` lists the schedules that will still fire, paged by id. The example below cancels every content schedule of `Heartbeat`:
+`CronHandle` has `id()` and `cancel()`; without a handle, get it back with `ctx.lookup_schedule::<T>(&id)` and the saved id string, written the same way as `ctx.lookup_task`; a malformed id returns 400. `ctx.cron_schedules::<T>(after, limit)` lists the schedules that will still fire, paged by id. The example below cancels every content schedule of `Heartbeat`:
 
 ```rust
 async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
@@ -143,7 +143,7 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
         after = Some(last.id);
         for schedule in page {
             if schedule.name.is_none() {
-                ctx.lookup_schedule::<jobs::Heartbeat>(schedule.id).await?.cancel().await?;
+                ctx.lookup_schedule::<jobs::Heartbeat>(&schedule.id.to_string()).await?.cancel().await?;
             }
         }
     }

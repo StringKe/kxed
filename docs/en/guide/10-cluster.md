@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-Create `src/rooms.rs`, the same as on the [Resident](06-resident.md) page:
+Create `src/rooms.rs`, the same as the complete code of the second step on the Resident page, [Persistence and rebuild](06-resident.md#persistence-and-rebuild):
 
 ```rust
 use kxed::prelude::*;

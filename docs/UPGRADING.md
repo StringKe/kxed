@@ -16,14 +16,14 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str) |
 | Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[rate-quota-const](#rate-quota-const) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async) |
 
 ## dependency-patches
@@ -3009,18 +3009,20 @@ rg -n 'text/plain|status\(\) == 422|UNPROCESSABLE_ENTITY' -g '*.rs' -g '*.ts'
 
 ## rate-quota-period
 
-引入提交：`72fac66c`（2026-10-10）
+引入提交：`72fac66c`（2026-10-10）、`e02bd4b7`（2026-10-10）
 
-`RateQuota` 按周期构造，表达得了每分钟、每小时的限额：在 `RateQuota::new(name, per_second, burst)` 之外新增 `per_minute(name, count, burst)`、`per_hour(name, count, burst)` 与 `per(name, count, period, burst)`（`period` 取 1s..=24h，换算后每次至少 1us）。读取方法 `requests_per_second()` 删除，改为 `count()` 与 `period()`。`security.rate_limit.routes` 的每一档可写 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 三者之一，写多个或都不写时启动失败。在 Rust 里直接构造或读取 `RouteRateLimitConfig` 的代码要跟着改：`requests_per_second` 从 `u32` 改为 `Option<u32>`，新增 `requests_per_minute: Option<u32>` 与 `requests_per_hour: Option<u32>` 两个字段。
+`RateQuota` 按周期构造，表达得了每分钟、每小时的限额：在 `RateQuota::new(name, per_second, burst)` 之外新增 `per_minute(name, count, burst)`、`per_hour(name, count, burst)` 与 `per(name, count, period, burst)`（`period` 取 1s..=24h，换算后每次至少 1us）。这四个构造函数都是 `const fn`，`name` 收 `&'static str`，直接返回 `RateQuota`，参数不合规时 panic，写在 `static` 或 `const` 里即编译错误；名字或数值来自运行期时改用 `RateQuota::try_per(name, count, period, burst) -> Result<RateQuota, InvalidRateQuota>`。读取方法 `requests_per_second()` 删除，改为 `count()` 与 `period()`。
 
-handler 内限流的 Redis key 里速率一段改为发放间隔微秒数，例如 `...:op:sms:60000000us:1`；升级后新旧进程各用各的 key，同一主体在混跑期间可能各得一份额度，窗口一过即收敛。这一段的最终格式与构造函数的 `const fn` 签名见 [rate-quota-const](#rate-quota-const)。
+`security.rate_limit.routes` 的每一档可写 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 三者之一，写多个或都不写时启动失败。在 Rust 里直接构造或读取 `RouteRateLimitConfig` 的代码要跟着改：`requests_per_second` 从 `u32` 改为 `Option<u32>`，新增 `requests_per_minute: Option<u32>` 与 `requests_per_hour: Option<u32>` 两个字段。
+
+handler 内限流的 Redis key 里速率一段改为 `<次数>/<周期纳秒>ns`，例如 `...:op:sms:1/60000000000ns:1`，与进程内按整个 `RateQuota` 区分计数器一致；滚动升级期间新旧进程各用各的 key，同一主体可能各得一份额度，窗口一过即收敛。
 
 ```bash
-rg -n 'requests_per_second\(\)|RateQuota::|RouteRateLimitConfig' -g '*.rs'
+rg -n 'requests_per_second\(\)|RateQuota::|RouteRateLimitConfig|LazyLock<RateQuota>' -g '*.rs'
 rg -n 'requests_per_second' -g '*.toml' -g '*.yaml' -g '*.env'
 ```
 
-迁移：读 `quota.requests_per_second()` 的代码改为 `quota.count()` 与 `quota.period()`；原来为了表达每分钟 N 次而写成每秒 1 次加大 `burst` 的配额与路由档位，改为 `RateQuota::per_minute` 或 `requests_per_minute`；直接构造 `RouteRateLimitConfig` 的代码把速率写成 `requests_per_second: Some(n)`，另外两个字段写 `None`。
+迁移：读 `quota.requests_per_second()` 的代码改为 `quota.count()` 与 `quota.period()`；原来为了表达每分钟 N 次而写成每秒 1 次加大 `burst` 的配额与路由档位，改为 `RateQuota::per_minute` 或 `requests_per_minute`；直接构造 `RouteRateLimitConfig` 的代码把速率写成 `requests_per_second: Some(n)`，另外两个字段写 `None`。`static X: LazyLock<RateQuota> = LazyLock::new(|| RateQuota::per_minute(..).expect(..))` 改为 `static X: RateQuota = RateQuota::per_minute(..)`；对构造结果调用 `?`、`expect` 或 `unwrap` 的代码去掉这一步；用 `String` 名字或运行期数值构造的改用 `RateQuota::try_per`。
 
 ## resident-result-alias
 
@@ -3046,18 +3048,6 @@ rg -n 'emit_durable\(|\.emit\(|EmitDurableError::' -g '*.rs'
 
 迁移：同一事件既调用 `emit` 又调用 `emit_durable` 的发布方删掉 `emit`，否则缺省订阅者执行两次；已上线的事件新增 durable 订阅者时，把发布处的 `emit` 改成 `emit_durable`。穷举匹配 `EmitDurableError` 的代码补 `Emit(reject)` 分支，或沿用 `_` 分支。
 
-## rate-quota-const
-
-引入提交：`e02bd4b7`（2026-10-10）
-
-`RateQuota::new`、`per_minute`、`per_hour` 与 `per` 改为 `const fn`，`name` 收 `&'static str`，直接返回 `RateQuota`，参数不合规时 panic，写在 `static` 或 `const` 里即编译错误。名字或数值来自运行期时改用 `RateQuota::try_per(name, count, period, burst) -> Result<RateQuota, InvalidRateQuota>`。handler 内限流的 Redis key 里速率一段改为 `<次数>/<周期纳秒>ns`，例如 `...:op:sms:1/60000000000ns:1`，与进程内按整个 `RateQuota` 区分计数器一致；滚动升级期间新旧进程各用各的 key，同一主体可能各得一份额度，窗口一过即收敛。
-
-```bash
-rg -n 'RateQuota::(new|per_minute|per_hour|per)\(|LazyLock<RateQuota>' -g '*.rs'
-```
-
-迁移：`static X: LazyLock<RateQuota> = LazyLock::new(|| RateQuota::per_minute(..).expect(..))` 改为 `static X: RateQuota = RateQuota::per_minute(..)`；对构造结果调用 `?`、`expect` 或 `unwrap` 的代码去掉这一步；用 `String` 名字或运行期数值构造的改用 `RateQuota::try_per`。
-
 ## multipart-extractor
 
 引入提交：`e02bd4b7`（2026-10-10）
@@ -3069,3 +3059,15 @@ rg -n 'Multipart|MultipartError|map_err\(malformed' -g '*.rs'
 ```
 
 迁移：为把 `MultipartError` 转成 `AppErr` 自写的 `map_err(..)` 可以删掉，直接写 `?`；直接写 `axum::extract::Multipart` 的 handler 改用 `kxed::http::extract::Multipart`；客户端按 `invalid_multipart` 与 `invalid_body` 的 `error` 码判断。
+
+## lookup-schedule-str
+
+引入提交：`b878d4be`（2026-10-10）
+
+`AppCtxTasks::lookup_schedule::<T>` 的参数由 `CronScheduleId` 改为 `&str`，与 `lookup_task` 相同：handler 直接传路径或请求体里的 id 字符串，不合法时返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 是 400 `task_invalid_id`。`TaskService::lookup_schedule` 仍收 `CronScheduleId`。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。
+
+```bash
+rg -n 'lookup_schedule::<|CronLookupError::|CronReconcileError \{' -g '*.rs'
+```
+
+迁移：`ctx.lookup_schedule::<T>(CronScheduleId::from_str(&id)?)` 改为 `ctx.lookup_schedule::<T>(&id)`；手里已有 `CronScheduleId` 时写 `ctx.lookup_schedule::<T>(&id.to_string())` 或改用 `TaskService::lookup_schedule`。穷举匹配 `CronLookupError` 的代码补 `InvalidId(_)` 分支或沿用 `_` 分支；`CronReconcileError { retired, error }` 模式改为 `CronReconcileError { retired, error, .. }`。

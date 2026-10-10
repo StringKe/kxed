@@ -15,7 +15,7 @@
 9. [管理命令](09-commands.md)：与服务进程共用配置和 Task 存储的一次性命令
 10. [跑多进程](10-cluster.md)：两个进程组成集群，放置与 quorum
 11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
-12. [Search](12-search.md)：业务表归档与全文检索
+12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`migrate_serialized` 建业务表，再做归档与全文检索
 13. [认证](13-auth.md)：登录、受保护路由与撤销
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与授权
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC

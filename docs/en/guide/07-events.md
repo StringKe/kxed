@@ -17,7 +17,7 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-Create `src/rooms.rs`; the room only counts in memory, and persisting and rebuilding are in [Resident](06-resident.md):
+Create `src/rooms.rs`; the room only counts in memory, and persisting and rebuilding are in [Resident's persistence and rebuild](06-resident.md#persistence-and-rebuild):
 
 ```rust
 use kxed::prelude::*;
@@ -187,8 +187,9 @@ A durable subscription runs at least once. The example below sends a receipt aft
 ```rust,ignore
 #[on(OrderPaid, durable)]
 async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
+    let mailer = ctx.require_state::<Mailer>()?;
     let message_id = format!("<receipt-{}@example.com>", ctx.delivery_key().as_str());
-    send_receipt(&ctx.require_state::<Mailer>()?, &message_id, &event).await
+    send_receipt(&mailer, &message_id, event.order_id, &event.email).await
 }
 
 ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
@@ -200,7 +201,7 @@ Publish every event that has a durable subscriber with `emit_durable`. It first 
 
 A plain `emit` runs only the other two kinds, and when it skips durable subscribers it counts `kxed_event_durable_skipped_total` and writes a warn. For an event without durable subscribers, `emit_durable` is just an `emit` and needs no Task storage. With `.within(&txn)`, only the durable records commit with the transaction; the other subscribers are dispatched at `.await`.
 
-When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice to durable subscribers, while default and `every_process` subscribers run every time. To commit together with a business write, add `.within(&txn)`. It only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile, because a record admitted outside the transaction would not roll back with the business write.
+When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice to durable subscribers, while default and `every_process` subscribers run every time. When the key comes from an optional `Idempotency-Key` request header, write `.maybe_key(option)`; `None` sets no key, the same as `maybe_key` on a Task. To commit together with a business write, add `.within(&txn)`. It only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile, because a record admitted outside the transaction would not roll back with the business write.
 
 Failures are handled by the error's `class()`: failures that certainly did not run and failures with an unknown result are retried with backoff, and settled failures (such as 4xx) go straight to the dead letters. `AppErr::internal` counts as unknown and is retried. The class decides however long the error text is, and once a delivery is a dead letter, the `failure` returned by `dead_letters` names the subscriber, the Event and the cause. The classes are in [failure classes](../../GLOSSARY.md#失败分类).
 

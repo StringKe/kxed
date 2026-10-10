@@ -15,7 +15,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 9. [Admin commands](09-commands.md): one-off commands sharing configuration and Task storage with the service process
 10. [Running several processes](10-cluster.md): two processes as one cluster, placement and quorum
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
-12. [Search](12-search.md): archiving a business table and full-text search
+12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `migrate_serialized`, then archiving and full-text search
 13. [Authentication](13-auth.md): login, protected routes and revocation
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and authorization
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC

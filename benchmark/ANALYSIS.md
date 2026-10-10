@@ -127,7 +127,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 参数与应答的编解码往返本身保留，不能省掉。往返可能改变值，例如 `#[serde(skip)]` 字段与自定义 serde 实现，也可能在编码或解码阶段失败，例如自定义实现返回错误或超过帧上限。只做类型检查或尺寸计算，本机就会得到远端不会得到的值或结局。`dispatch_parity` 在本机与远端对照以下结局：帧上限两侧的边界值（system 与已登录操作者各一组）、参数解码 panic、handler panic、应答编码 panic，以及交错创建的调用。
 
-`kxed-dispatch-orchestrator --local-breakdown` 在 1 个 1 线程 App 上交替测量四种方式，按每次调用的 App CPU 差值拆分。[2026-10-06 本机记录](../docs/verification/2026-10-06-d841b260-perf-local.md#dispatch-本机拆分与-s15)在 macOS 宿主上的两次结果。这次测量早于 `977d90d9` 把业务载荷从 postcard 改为 CBOR，当时的输出键是 `postcard_round_trip`，现在的 `payload_codec` 是 CBOR 成本，两者不能直接比较：
+`kxed-dispatch-orchestrator --local-breakdown` 在 1 个 1 线程 App 上交替测量四种方式，按每次调用的 App CPU 差值拆分。[2026-10-06 本机记录](../docs/verification/2026-10-06-d841b260-perf-local.md#dispatch-本机拆分与-s15)在 macOS 宿主上的两次结果。这次测量早于 `977d90d9` 把业务载荷从 postcard 改为 CBOR，当时的输出键是 `postcard_round_trip`，现在的 `payload_codec` 是 CBOR 成本。两者按同一口径拆分，但不是同机配对测量，相隔数天、主机负载不同，只能看量级：
 
 | 方式 | 次/s | 每次调用 CPU，us |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ CBOR 之后的基线是 [`0c223554` 校准记录](../docs/verification/2026-10-1
 | `#[dispatch]`，结构体参数 | 539,061 | 2.489 |
 | `#[dispatch]`，`u64` 参数 | 729,274 | 1.820 |
 
-完整 dispatch 为同轮 Tokio 的 0.619 倍。按差值拆分，`payload_codec` 为 0.678us，是 postcard 时期的约 6 倍；`dispatch_without_codec` 为 0.275us，与 postcard 时期相当；`struct_arguments` 为 0.669us，CBOR 按字段名编码结构体参数，比 postcard 时期多约 0.5us。这一成本按体验优先接受，不追优化。
+完整 dispatch 为同轮 Tokio 的 0.619 倍。按差值拆分，`payload_codec` 为 0.678us，`dispatch_without_codec` 为 0.275us，`struct_arguments` 为 0.669us；CBOR 按字段名编码结构体参数。这一次只跑了一次，与上面 postcard 时期的两次没有配对：`payload_codec` 约为 postcard 时期的 6 倍、`struct_arguments` 约多 0.5us、`dispatch_without_codec` 相当，这三个比较只说明方向与量级，不是 CBOR 成本的定量结论。要定量时在同一台主机上把 `87ebe624` 与 `0c223554` 交替各跑 3 次 `--local-breakdown`。这一成本按体验优先接受，不追优化。
 
 本机有负载时仍走完整选路。每 App 2 或 4 线程时 N=2 没有下降，单核上任何额外工作都会直接降低吞吐。
 

@@ -388,6 +388,8 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 
 `testing` feature 从 facade 公开 `kxed::testing::PluginHarness`。测试可以注入 typed config、initial typed state、plugin registry 与 shutdown timeout，启动真实 `build/start/ready`，并与 facade 一样在 `start` 与 `ready` 之间 seal WebSocket 路由表，读取 state、health 和 status，通过 harness 取得完成 pipeline 的 HTTP/WebSocket Router，再走完整 drain/shutdown。测试必须验证公开行为、生命周期和错误结果，不以读取源代码文本或注释作为产品正确性证据。
 
+整个应用用 `kxed::testing::TestApp::start(app)` 启动。`kxed::testing::config()` 返回测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，Task 存储为内存 SQLite，不读配置文件与环境变量。没有调用 `App::config` 时 `TestApp` 使用它；测试要给某个键赋值时在它上面 `with_override` 再交给 `App::config`，传入的 loader 原样生效。`kxed::testing::ephemeral(loader)` 在任意 loader 上叠加同一组绑定与存储覆盖，读配置目录的测试用它保留目录里的其余键；`config()` 等于 `ephemeral(ConfigLoader::testing())`。
+
 框架保留以下 HTTP 路径：
 
 - `GET /healthz` 返回进程存活状态。
@@ -621,7 +623,7 @@ upgrade 请求的 `RequestContext` 在 101 response body drop 时取消。升级
 
 经 `App::axum_router` 挂载、自己使用 axum `WebSocketUpgrade` 的路由不经过框架的 upgrade 路径，HTTP driver 照样放行升级：这类连接不占 `server.connections.max` 的槽位（槽位全满时请求入口仍按 503 拒绝升级请求），不计 `kxed_connections_open`，沿用 axum 默认的 64MiB message 与 16MiB frame 上限，Transport drain 也不关闭它，应用要自己设上限并在停机时收尾。
 
-handler 签名是 `async fn(Ws) -> Result<(), AppErr>`，facade 的 `App::ws` 与只依赖 `kxed-core` 的 `WsRoutes::ws` 相同。`Ws` 提供：
+handler 签名是 `async fn(Ws) -> Result<(), AppErr>`，facade 的 `App::ws` 与只依赖 `kxed-core` 的 `WsRoutes::ws` 相同。handler 返回（`Ok` 或 `Err`）即结束这条连接：框架发出不带关闭码与原因的 close 帧，`Err` 只按第 14 节的协议错误分级表写日志与计数，客户端看到的与正常关闭相同。单条消息解析失败不该断开连接时，handler 自己 `match` 结果并用 `send_text` 回报，不用 `?` 传出。`Ws` 提供：
 
 - `recv()`：读取下一条文本或二进制 frame。对端离开返回 `None`：发 close 帧、不发 close 帧直接断开、RST，以及读侧报 `TimedOut`（keepalive 或 `TCP_USER_TIMEOUT` 断开静默消失的客户端）、`HostUnreachable`、`NetworkUnreachable`、`NetworkDown`、`NotConnected`、`ConnectionAborted`、`BrokenPipe`、`UnexpectedEof` 都属此类；超限、协议违规与非法 UTF-8 返回状态码 400 的 `Err`，其余本端 I/O 错误返回 500 的 `Err`。
 - `send(event)`：发送 typed Event。
@@ -850,7 +852,7 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 
 `TaskId` 是 opaque、可复制、可序列化的 16 字节逻辑 identity。runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
 
-handler 里按字符串 id 回查写 `ctx.lookup_task::<T>(&id).await?`，id 不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；已有 `TaskId` 时用 `TaskService::lookup::<T>(TaskId)`。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。持久模式直接读取共享存储，数据库确认不存在才返回 `NotFound`，查询失败返回 `Storage` 错误。显式内存模式先查本机，再向其他成员查询；任一成员确认持有即返回，取消其余未应答的查询，全部确认没有才返回 `NotFound`，无法得到结论返回 `OwnerUnavailable`。两种模式都校验记录的声明名字，以 `TypeMismatch` 或 `SchemaMismatch` 拒绝不匹配类型，HTTP 与不存在同为 404。Cron 使用对应的 `lookup_schedule::<T>(CronScheduleId).await`；`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
+handler 里按字符串 id 回查写 `ctx.lookup_task::<T>(&id).await?`，id 不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；已有 `TaskId` 时用 `TaskService::lookup::<T>(TaskId)`。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。持久模式直接读取共享存储，数据库确认不存在才返回 `NotFound`，查询失败返回 `Storage` 错误。显式内存模式先查本机，再向其他成员查询；任一成员确认持有即返回，取消其余未应答的查询，全部确认没有才返回 `NotFound`，无法得到结论返回 `OwnerUnavailable`。两种模式都校验记录的声明名字，以 `TypeMismatch` 或 `SchemaMismatch` 拒绝不匹配类型，HTTP 与不存在同为 404。Cron 在 handler 里同样按字符串写 `ctx.lookup_schedule::<T>(&id).await?`，id 不合法返回 `CronLookupError::InvalidId`（400 `task_invalid_id`）；已有 `CronScheduleId` 时用 `TaskService::lookup_schedule::<T>(CronScheduleId)`。`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
 
 `TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()`、`output().await` 与 `outcome().await`。常见写法是 `ctx.submit(task).await?.output().await?`：`output()` 等到终态，成功时返回 `T::Output`，否则返回 `TaskOutputError<T::Error>`，转成 `AppErr` 的规则如下：
 
@@ -916,7 +918,7 @@ MapReduce 复用 Map 的 mapping、Normal child、admission、routing、retry �
 | handler 返回 `Err(E)` | 错误自己的 `CallFailure::class()`；错误类型没有实现 `CallFailure` 时为 `Indeterminate` | 第一次就不重试时 `Business(E)`；被重试过且次数用尽时 `RetryExhausted { attempts, last }` |
 | 结果编码失败、超出 `max_result` | `Settled`，不重试 | `TaskFailure::Codec`、`ResultTooLarge` |
 
-`RetryPolicy` 只有两档。缺省档只重试 `NotExecuted`，handler 确定没有运行；`.idempotent()` 档再重试 `Indeterminate`，handler 可能已经运行过：
+`RetryPolicy` 只有两档，按上表的失败分类决定是否重试，不判断 handler 是否运行过。缺省档只重试 `NotExecuted`：handler 自己返回的 503（含提交副作用之后经 `?` 转出的 `Reject::Busy`）同样是 `NotExecuted`，这种位置写 `.after_side_effect()?`（第 5.1 节）。`.idempotent()` 档再重试 `Indeterminate`：
 
 | 构造 | 行为 |
 |---|---|
@@ -987,7 +989,7 @@ handler 对外部系统的副作用仍要幂等，`.within(..)` 只保证「接�
 
 显式内存模式不对账：N=1 时删掉的 `App::cron` 随进程重启消失；N>1 时持有计划的进程按周期重宣告，滚动发布中仍在运行的旧进程把删掉的计划宣告给新进程，新进程落地后接着重宣告，计划继续触发。`CronLabel` 只带名字与声明时刻，没有 App 标记，新进程分不出这条计划来自 `App::cron`。这种部署删掉 `App::cron` 后，要在全部进程都停掉之后再启动，或在服务进程内用 `cron_schedules` 列出后经 `lookup_schedule` 逐个 `cancel`；`App::run_command` 不加入集群，看不到这些计划。
 
-`TaskService::cron_schedules::<T>(after, limit)` 按 id 升序列出 `T` 的声明名字下仍会触发（未取消、未耗尽）的计划，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 是上一页最后一条的 id，越界返回 `CronReadError::InvalidLimit`。每行 `CronScheduleInfo` 带 `id`、`name`（命名计划才有）、`expression` 与 `next_due`。持久模式经 `CronStore::list_cron` 读共享存储；Redis 后端按该声明的字典序 id 索引分页，每页代价 O(log M + limit)，M 是该声明的活跃计划数。显式内存模式列本进程持有的计划（宣告让每个 scheduling 成员各持一份），命名计划带 `name`，`next_due` 恒为 `None`。`AppCtxTasks` 的 `declare_cron`、`cron_schedules` 与 `lookup_schedule` 委托 `TaskService` 的同名方法，没有安装 `TaskPlugin` 时分别返回 `CronScheduleError::Closed`、`CronReadError::Closed` 与 `CronLookupError::Closed`。
+`TaskService::cron_schedules::<T>(after, limit)` 按 id 升序列出 `T` 的声明名字下仍会触发（未取消、未耗尽）的计划，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 是上一页最后一条的 id，越界返回 `CronReadError::InvalidLimit`。每行 `CronScheduleInfo` 带 `id`、`name`（命名计划才有）、`expression` 与 `next_due`。持久模式经 `CronStore::list_cron` 读共享存储；Redis 后端按该声明的字典序 id 索引分页，每页代价 O(log M + limit)，M 是该声明的活跃计划数。显式内存模式列本进程持有的计划（宣告让每个 scheduling 成员各持一份），命名计划带 `name`，`next_due` 恒为 `None`。`AppCtxTasks` 的 `declare_cron`、`cron_schedules` 与 `lookup_schedule` 委托 `TaskService` 的同名方法（`lookup_schedule` 先把字符串 id 解析为 `CronScheduleId`），没有安装 `TaskPlugin` 时分别返回 `CronScheduleError::Closed`、`CronReadError::Closed` 与 `CronLookupError::Closed`。
 
 持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按计划的 misfire 策略处理：缺省 `CronMisfire::CatchUp` 按有界批次补跑，每轮每条计划至多 `cron_catch_up_limit`（32）个，不会因进程停止而直接跳过积压，`App::cron` 声明的计划在这一策略下接下来一小时内触发超过 60 次时，启动写一条 warn 提示声明 `Latest`；`Latest` 用一次跳过把游标移到不晚于数据库时钟的最后一个 occurrence 再触发它；`Skip` 同样找到这个 occurrence，它落后数据库时钟超过 `tasks.cron.misfire_grace`（缺省 1 分钟）时连它也跳过，游标移到下一个 occurrence。跳过是带 `admit = false` 的 `advance_cron`：与触发同样以游标比较提交，只移动游标，不写 occurrence 也不接纳 Task，计入 `kxed_task_cron_occurrence_total{outcome="skipped"}`。`CronOverlap::Skip` 与 `Queue` 在推进前经 `CronStore::latest_cron_occurrence` 读这一代次计划时刻最晚的 occurrence，再经 `settled_among` 判断它的 Task 是否结束；未结束时 `Skip` 把游标跳过全部已到期的 occurrence，`Queue` 不推进并让本机扫描隔一个轮询间隔再看这条计划，避免停住的游标占满扫描页。判定与推进之间没有锁：新的 occurrence 只能经同一游标比较产生，并发进程至多一个推进成功。判定只读当前代次：沿用旧游标的替换（例如给已有计划加上 `with_overlap`）之后，新代次还没有 occurrence，第一次判定看不到上一代次仍在执行的 occurrence，可能与它重叠一次。策略写在模板里，内容计划的 id 在策略非缺省时再混入策略，缺省策略的 id 与之前相同；不认识这两个尾字段的旧版本按缺省策略执行，滚动升级期间可能补跑或重叠一次。显式内存模式的宣告协议只带表达式，`schedule_cron` 与 `declare_cron` 收到非缺省策略时返回 `CronScheduleError::InvalidSchedule(TriggerError::CronPolicyNeedsStorage)`。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
 
@@ -1206,11 +1208,12 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 #### 持久订阅
 
-`AppCtxDurableEvents` 由 prelude 匿名引入，持久发布只有一个入口 `ctx.emit_durable(event)`，返回 `EmitDurable<'_, E>` builder，`.await` 才接纳；`E: Event` 约束写在 `emit_durable` 上，缺 `#[event]` 时报错落在发布处。两个可选链式方法：
+`AppCtxDurableEvents` 由 prelude 匿名引入，持久发布只有一个入口 `ctx.emit_durable(event)`，返回 `EmitDurable<'_, E>` builder，`.await` 才接纳；`E: Event` 约束写在 `emit_durable` 上，缺 `#[event]` 时报错落在发布处。三个可选链式方法：
 
 | 方法 | 作用 |
 |---|---|
 | `.key(impl Into<String>)` | 事件的稳定 key（如订单号），合法性在 `.await` 时按 Task 幂等键同一规则判定；只对 durable 订阅者去重，缺省与 `every_process` 订阅者每次 `.await` 都会执行 |
+| `.maybe_key(Option<impl Into<String>>)` | 键可有可无时用（如可选的 `Idempotency-Key` 请求头）：`Some` 同 `.key`，`None` 等于不设键，与 `Submit::maybe_key` 相同 |
 | `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳 durable 记录，与业务写入同提交，事务回滚则持久记录不存在；缺省与 `every_process` 订阅者在 `.await` 时已派发，不随事务回滚；非事务连接编译不过 |
 
 每次 `.await` 为 `E` 的每个 durable 订阅者接纳一条持久 NormalTask，声明名字为 `kxed.event.durable`，幂等键为 blake3(event_id + 订阅者名)（derive-key 上下文 `kxed.event.durable.delivery.v1`），handler 在领取它的进程上执行。不带 key 时每次随机生成 event_id，是一个新事件；带 key 时由 `E::NAME` 与调用方 key 派生 event_id（derive-key 上下文 `kxed.event.durable.caller-key.v1`），所以同一事件类型、同一 key 的重发得到同一组投递幂等键，按第 7.4 节的幂等规则在 Task 存储保留期内复用已接纳的记录，不再投递；同一 key 换了事件内容返回 `Submit(IdempotencyConflict)`。durable 订阅者不进进程内队列，也不经 `KIND_EVENT` 投递。
@@ -1619,7 +1622,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 
 | 入口 | 写法 | 错误类型 |
 |---|---|---|
-| `AppCtxTasks` | `submit(task)` 加 `.at`、`.after`、`.key`、`.retry`、`.within` 等链式方法后 `.await`；`lookup_task::<T>(&id)`；`schedule_cron(schedule, task)`、`declare_cron(name, schedule, task)`、`cron_schedules`、`lookup_schedule` | `TaskSubmitError`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronLookupError` |
+| `AppCtxTasks` | `submit(task)` 加 `.at`、`.after`、`.key`、`.retry`、`.within` 等链式方法后 `.await`；`lookup_task::<T>(&id)`；`schedule_cron(schedule, task)`、`declare_cron(name, schedule, task)`、`cron_schedules`、`lookup_schedule::<T>(&id)` | `TaskSubmitError`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronLookupError` |
 | `TaskHandle`、`CronHandle` | `status()`、`output()`、`outcome()`、`cancel()`、`occurrences` | `TaskStatusError`、`TaskOutputError<E>`、`ResultReadError`、`TaskControlError`、`CronControlError`、`CronReadError` |
 | `MapCtx` | `emit_child`、`emit_children`、`seal`；`ChildKey::new` | `MapEmitError`、`TaskKeyError` |
 | `AppCtxEvents` | `emit(event)` | `Reject` |

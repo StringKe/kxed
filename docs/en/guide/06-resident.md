@@ -1,6 +1,6 @@
 # Resident: stateful rooms
 
-This page writes a chat room Resident: calls run serially, state can be rebuilt from storage, and only one instance in the whole cluster changes it at any moment.
+This page writes a chat room Resident in two steps: first a room that only counts in memory, where calls run serially; then persistence and rebuilding, so state is restored from storage and only one instance in the whole cluster changes it at any moment.
 
 ## Write the code
 
@@ -17,7 +17,116 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-Create `src/rooms.rs`:
+Create `src/rooms.rs`; the room only counts in memory:
+
+```rust
+use kxed::prelude::*;
+
+#[derive(Default)]
+pub(crate) struct ChatRoom {
+    posts: u64,
+    last: String,
+}
+
+/// Writes one message; the reply is the message count after the write.
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Say(String);
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct Snapshot;
+
+#[derive(Deserialize, Serialize)]
+pub(crate) struct RoomSnapshot {
+    posts: u64,
+    last: String,
+}
+
+#[resident(name = "chat.room", idle = "10m")]
+impl Resident for ChatRoom {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, AppErr> {
+        Ok(ChatRoom::default())
+    }
+}
+
+#[handles]
+impl Handles<Say> for ChatRoom {
+    type Reply = u64;
+
+    async fn handle(&mut self, Say(text): Say, _ctx: &ResidentCtx) -> Result<u64, AppErr> {
+        self.posts += 1;
+        self.last = text;
+        Ok(self.posts)
+    }
+}
+
+#[handles]
+impl Handles<Snapshot> for ChatRoom {
+    type Reply = RoomSnapshot;
+
+    async fn handle(&mut self, _: Snapshot, _ctx: &ResidentCtx) -> Result<RoomSnapshot, AppErr> {
+        Ok(RoomSnapshot {
+            posts: self.posts,
+            last: self.last.clone(),
+        })
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct SayRequest {
+    text: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SayResponse {
+    posts: u64,
+}
+
+pub(crate) async fn say(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+    Json(request): Json<SayRequest>,
+) -> Result<Json<SayResponse>, AppErr> {
+    let posts = ctx.resident::<ChatRoom>(room).call(Say(request.text)).await?;
+    Ok(Json(SayResponse { posts }))
+}
+
+pub(crate) async fn snapshot(
+    ctx: AppCtx,
+    Path(room): Path<String>,
+) -> Result<Json<RoomSnapshot>, AppErr> {
+    Ok(Json(ctx.resident::<ChatRoom>(room).call(Snapshot).await?))
+}
+```
+
+`src/main.rs`:
+
+```rust
+mod rooms;
+
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .routes(|router| {
+            router
+                .route("/rooms/{room}", get(rooms::snapshot))
+                .route("/rooms/{room}/say", post(rooms::say));
+        })
+        .run()
+        .await
+}
+```
+
+`#[resident(..)]` goes on `impl Resident for ChatRoom`, whose block contains `activate`; the second step adds `tick` and `deactivate`. Each message is a separate type with its own `impl Handles<Message>` marked `#[handles]`, which declares `Reply` and implements `handle`; leaving out `#[handles]` fails compilation. Calls to one room run one after another in one actor, and `handle` owns `&mut self` exclusively, so no locks are needed.
+
+This version of the room starts counting from zero after 10 idle minutes or a process restart.
+
+## Persistence and rebuild
+
+The second step makes the room read its state back from storage in `activate`, persist it every 5 seconds in `tick`, and save once more in `deactivate` when it stops. `main.rs` stays the same.
+
+The complete `src/rooms.rs`:
 
 ```rust
 use kxed::prelude::*;
@@ -163,27 +272,7 @@ pub(crate) async fn snapshot(
 }
 ```
 
-`src/main.rs`:
-
-```rust
-mod rooms;
-
-use kxed::prelude::*;
-
-#[kxed::main]
-async fn main() -> kxed::Result<()> {
-    App::new()
-        .routes(|router| {
-            router
-                .route("/rooms/{room}", get(rooms::snapshot))
-                .route("/rooms/{room}/say", post(rooms::say));
-        })
-        .run()
-        .await
-}
-```
-
-`#[resident(..)]` goes on `impl Resident for ChatRoom`, whose block contains only `activate`, `tick` and `deactivate`. Each message is a separate type with its own `impl Handles<Message>` marked `#[handles]`, which declares `Reply` and implements `handle`; leaving out `#[handles]` fails compilation.
+Storage must reject late writes from the previous owner: `activate` first uses `claim` to raise the fence to this activation's value and then reads state, and the saves in `tick` and `deactivate` both carry the same `ctx.fence()` as a conditional write. When the `tick` write is blocked it calls `ctx.supersede()` to deactivate this activation; in `deactivate` ownership has already been handed over, so a blocked save is simply dropped. Keep the same conditions when `claim` and `save` become a database; the full SQL is in [`examples/resident-sql`](../../../examples/resident-sql/README.md), and the fence contract in [the lifecycle section of `RESIDENT.md`](../../RESIDENT.md#3-生命周期).
 
 ## Verification
 
@@ -209,13 +298,16 @@ kxed_resident_tick_total <n>
 
 This example writes only `name`, `idle` and `tick`; every other parameter has a default: `max_call` and `max_reply` default to the largest value the protocol allows and are written only to tighten them, and `error` defaults to the `E` of the `Result<Self, E>` that `async fn activate` returns, the same way `#[task]` reads its error type from the signature; with an application's own single-parameter alias `Result<Self>` it takes the error type inside the alias, and it is `AppErr` when the signature writes `Self::Error`. Every parameter and its range are in [the declaration section of `RESIDENT.md`](../../RESIDENT.md#2-声明).
 
-`name` is the cross-process name of this kind of entity, and messages are identified by their type names. `#[resident]` and `#[handles]` have no `aliases`: changing `name` amounts to a different kind of entity, so after release keep the old name with `name = "old-name"` when renaming the type; the rules are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名). When adding a field to a message or reply, write `#[serde(default)]` on it so old and new processes interoperate; the compatibility rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
+`name` is the cross-process name of this kind of entity, and messages are identified by their type names. `#[resident]` and `#[handles]` have no `aliases`, and a rename after release takes one of two forms:
+
+- When renaming the Resident type, keep the old name in `#[resident(name = "old-name")]`; changing `name` itself amounts to a different kind of entity.
+- When renaming a message type, keep the old message name in its `#[handles(name = "OldTypeName")]`; otherwise peers that have not upgraded cannot find it and the call returns `ResidentCallError::NotRegistered`.
+
+The rules are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名). When adding a field to a message or reply, write `#[serde(default)]` on it so old and new processes interoperate; the compatibility rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
 
 ## Rebuild and tick
 
-`activate` is the only rebuild entry point. The framework never moves memory when ownership moves to another process: the old owner deactivates with `Relocated` and calls `deactivate`, and the new owner runs `activate` again and reads state back from business storage.
-
-Storage must reject late writes from the previous owner: `activate` first uses `claim` to raise the fence to this activation's value and then reads state, and the saves in `tick` and `deactivate` both carry the same `ctx.fence()` as a conditional write. When the `tick` write is blocked it calls `ctx.supersede()` to deactivate this activation; in `deactivate` ownership has already been handed over, so a blocked save is simply dropped. Keep the same conditions when `claim` and `save` become a database; the full SQL is in [`examples/resident-sql`](../../../examples/resident-sql/README.md), and the fence contract in [the lifecycle section of `RESIDENT.md`](../../RESIDENT.md#3-生命周期).
+`activate` is the only rebuild entry point. The framework never moves memory when ownership moves to another process: the old owner deactivates with `Relocated` and calls `deactivate`, and the new owner runs `activate` again and reads state back from business storage; late writes from the previous owner are rejected by the fence conditional write in [Persistence and rebuild](#persistence-and-rebuild).
 
 `tick` and every `handle` take turns in the same actor and own `&mut self` exclusively, so no locks are needed, and they fire only on the current owner. The first tick waits a full interval, and ticks missed while the process was stalled are not replayed; details are in [the periodic tick callback](../../RESIDENT.md#31-周期回调-tick).
 

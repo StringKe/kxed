@@ -145,6 +145,18 @@ joined lobby
 - Ping 与 Pong 由框架在后台应答并吞掉，handler 不在 `recv` 时也照常应答。前提是没有未取走的预读数据帧：收到数据帧后不再 `recv` 的 handler 不会应答其后的 Ping。
 - 超限、协议违规与非法 UTF-8 返回 400 的 `Err`。handler 用 `?` 传出时框架只记 DEBUG 日志，5xx 才记 ERROR，分级表见 [SPEC 第 14 节](../SPEC.md#14-可观测性)。
 
+handler 返回 `Err` 即关闭连接：框架发出不带关闭码与原因的 close 帧，错误只进日志，客户端看到的与正常关闭相同。单条坏消息不该断开连接时，自己 `match` 解析结果并回报，不用 `?` 传出：
+
+<!-- 不编译：只示意错误处理，ChatIn 与 handle 由应用定义 -->
+```rust,ignore
+while let Some(frame) = ws.recv().await? {
+    match frame.json::<ChatIn>() {
+        Ok(message) => handle(&ws, message).await?,
+        Err(error) => ws.send_text(json!({ "error": error.code() }).to_string())?,
+    }
+}
+```
+
 框架已经提供首帧与读空闲期限，handler 不需要自己给 `recv` 套超时，期限与断开时机见本篇的 [连接存活](#连接存活)。
 
 `ConnectionSink` 由 `kxed-core` 拥有，`Ws::sink()` 是它唯一的来源。只依赖 `kxed-core` 的 plugin 通过 `WsRoutes::ws(path, handler)` 注册 WebSocket，handler 签名同样是 `Fn(Ws)`，差别见 [`PLUGIN.md`](../PLUGIN.md) 第 6 节。

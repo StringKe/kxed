@@ -145,6 +145,18 @@ How `recv` ends and fails:
 - Ping and Pong are answered and swallowed in the background even while the handler is not in `recv`, provided there is no unread prefetched data frame: a handler that stops calling `recv` after receiving a data frame does not answer later Pings.
 - Oversized frames, protocol violations and invalid UTF-8 return a 400 `Err`. When the handler passes it out with `?`, the framework logs it only at DEBUG, while 5xx is logged at ERROR; the level table is in [SPEC section 14](../../SPEC.md#14-可观测性).
 
+Returning `Err` from the handler closes the connection: the framework sends a close frame without a close code or reason, the error goes only to the log, and the client sees the same as a normal close. When one bad message should not drop the connection, `match` the parse result yourself and report it instead of passing it out with `?`:
+
+<!-- not compiled: shows the error handling only; ChatIn and handle are defined by the application -->
+```rust,ignore
+while let Some(frame) = ws.recv().await? {
+    match frame.json::<ChatIn>() {
+        Ok(message) => handle(&ws, message).await?,
+        Err(error) => ws.send_text(json!({ "error": error.code() }).to_string())?,
+    }
+}
+```
+
 The framework already enforces first-frame and read-idle deadlines, so handlers need no timeout around `recv`; the deadlines and when a connection is dropped are in [Connection liveness](#connection-liveness) on this page.
 
 `ConnectionSink` is owned by `kxed-core`, and `Ws::sink()` is its only source. A plugin that depends only on `kxed-core` registers WebSocket routes through `WsRoutes::ws(path, handler)` with the same `Fn(Ws)` signature; the differences are in [`PLUGIN.md`](../../PLUGIN.md) section 6.
