@@ -49,7 +49,8 @@ pub(super) fn append(path: &Path, value: &str) {
         .append(true)
         .open(path)
         .unwrap();
-    writeln!(file, "{value}").unwrap();
+    // 多个 worker 进程写同一个文件：整行一次 append，分开写值与换行会让行交错。
+    file.write_all(format!("{value}\n").as_bytes()).unwrap();
     file.sync_data().unwrap();
 }
 
