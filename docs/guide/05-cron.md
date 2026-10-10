@@ -101,6 +101,8 @@ chat_heartbeats_total <n>
 | `.with_misfire(CronMisfire::Latest)` | 积压合并成一次，只触发最后一个到期时刻 |
 | `.with_misfire(CronMisfire::Skip)` | 积压全部跳过，落后不超过 `tasks.cron.misfire_grace` 时照常触发 |
 
+缺省取 `CatchUp`，因为它是三种策略里唯一不丢 occurrence 的：账单、结算这类每一期都要跑的计划不会因停机少跑一期。心跳、刷新缓存、汇总报表这类只关心最近一次的计划显式写 `Latest`，停机后只补跑一次。
+
 上一次 occurrence 还没结束、下一次又到期时，缺省 `CronOverlap::Allow` 照常触发。`.with_overlap(CronOverlap::Skip)` 跳过这次到期，`.with_overlap(CronOverlap::Queue)` 让游标停住，上一次结束后再按 misfire 策略处理积压。
 
 下面是每小时一次、停机后只补最近一次、上一次没跑完就跳过的报表：

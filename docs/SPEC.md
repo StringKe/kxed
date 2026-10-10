@@ -776,7 +776,7 @@ pub enum InstanceTrigger { Now, At(SystemTime), After(Duration) }
 pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */ }
 ```
 
-`#[task]` 写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 块上，`T` 自己写 `#[derive(Serialize, Deserialize)]`。mode 取自 trait 名，output 与 error 取自 `run`、`map` 或 `reduce` 返回的 `Result<O, E>`，Map 与 MapReduce 的 child 取自 `type Child`；在属性里写 `mode`、`output`、`error` 或 `child` 编译失败，报错写明它们来自 impl 块。handler 的上下文按引用传入：`NormalTask::run(self, &TaskCtx)`、`MapTask::map(self, &MapCtx<Self::Child>)`、`MapReduceTask` 的 `map` 与 `reduce(self, &ReduceCtx<..>)`，都是 `async fn`。声明参数都可以省略：
+`#[task]` 写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 块上，`T` 自己写 `#[derive(Serialize, Deserialize)]`。mode 取自 trait 名，output 与 error 取自 `run`、`map` 或 `reduce` 返回的 `Result<O, E>`，Map 与 MapReduce 的 child 取自 `type Child`；在属性里写 `mode`、`output`、`error` 或 `child` 编译失败，报错写明它们来自 impl 块。handler 的上下文按引用传入：`NormalTask::run(self, &TaskCtx)`、`MapTask::map(self, &MapCtx<Self::Child>)`、`MapReduceTask::map(&mut self, &MapCtx<Self::Child>)` 与 `MapReduceTask::reduce(self, &ReduceCtx<..>)`，都是 `async fn`。MapReduce 的 `map` 取 `&mut self`，因为 map 改过的 root 值在 seal 后作为检查点持久化，恢复后的 `reduce` 从它重建。声明参数都可以省略：
 
 | 参数 | 约束 | 缺省 |
 |---|---|---|

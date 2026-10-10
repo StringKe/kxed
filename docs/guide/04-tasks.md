@@ -120,7 +120,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 任何上下文都能提交：HTTP、WebSocket、业务 TCP 与 UDP、Task、Resident 与 Event 订阅里写法相同。唯一的例外是 `#[on(E, every_process)]` 订阅，它在每个进程各执行一次，在里面提交返回 500 `task_forbidden_origin`，见 [Event 订阅](07-events.md)。
 
-Livecell 页面动作没有 `AppCtx`，先经 `LivecellPlugin::app_ctx()` 取得的 `LivecellAppCtx` 拿到它：Fly Resource service 写 `app.call(|app| async move { app.submit(task).await })`，其他页面在返回 `LiveResult` 的 event 里写 `let app = self.app.require()?;`，之后的 kxed 调用写 `app.submit(task).await.map_err(kxed::plugins::livecell::live_error_of)?`，见 [页面动作调用 kxed 能力](../LIVECELL.md#页面动作调用-kxed-能力)。
+Livecell 页面动作没有 `AppCtx`，先经 `LivecellPlugin::app_ctx()` 取得的 `LivecellAppCtx` 拿到它：Fly Resource service 写 `self.app.call(|app| async move { app.submit(task).await }).await?`，其他页面在返回 `LiveResult` 的 event 里写 `let app = self.app.require()?;`，之后的 kxed 调用写 `app.submit(task).await.map_err(kxed::plugins::livecell::live_error_of)?`，见 [页面动作调用 kxed 能力](../LIVECELL.md#页面动作调用-kxed-能力)。
 
 Task 上下文按引用传给 handler，例如在 Task 里发布一个 Event：
 

@@ -101,6 +101,8 @@ The schedule cursor lives in Task storage. When the whole cluster comes back aft
 | `.with_misfire(CronMisfire::Latest)` | Merges the backlog into one run at the last due time |
 | `.with_misfire(CronMisfire::Skip)` | Skips the whole backlog; fires as usual when no more than `tasks.cron.misfire_grace` late |
 
+The default is `CatchUp` because it is the only one of the three policies that never drops an occurrence: billing or settlement schedules that must run every period do not lose a period to downtime. Schedules that only care about the latest run, such as heartbeats, cache refreshes or summary reports, write `Latest` explicitly and run once after downtime.
+
 When the previous occurrence has not finished and the next one falls due, the default `CronOverlap::Allow` fires anyway. `.with_overlap(CronOverlap::Skip)` skips that due time, and `.with_overlap(CronOverlap::Queue)` holds the cursor and handles the backlog with the misfire policy once the previous one finishes.
 
 An hourly report that replays only the latest hour after a stop and skips a run while the previous one is still going:
