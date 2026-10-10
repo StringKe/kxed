@@ -190,6 +190,18 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 Typesense 首次重建时先删除与别名同名的 collection 再建别名。两步之间是缺口期：检索返回索引不存在，主索引写入按 `Unavailable` 退避、不计 attempts，变更照常写入重建目标，不进 dead letter。`swap_alias` 在删除之后对不可达的 `PUT /aliases` 退避重试至多 30 秒；仍失败时返回错误，进度保持 `switching`，缺口持续到别名建好。切换与随后写 `done` 在同一个独立 task 里执行，调用方中途丢弃 future 不会停在缺口期，进度也不会停在 `switching`；进程在两步之间退出时缺口同样留到再次调用 `reindex`。恢复步骤：确认 Typesense 可达后再次调用 `reindex`，它沿用同一个物理索引与第 4 步的记录，导入续传后直接建别名；不要调用 `abandon_rebuild`，它在缺口期拒绝放弃，否则会删除唯一的副本。`ensure_index` 遇到同名别名时直接返回，不再建出遮蔽别名的 collection。
 
+## 启动建索引
+
+`SearchPlugin` 启动时对 registry 登记的每个实体调用一次 `ensure_index`，不论是否开启同步。引擎返回 `Unavailable` 时只写 warn，启动与 readiness 不受影响，`Search` 记下这些索引，在首次 `keys`、`search`、`sync`、`remove` 或 `flush` 该索引前补建；补建仍不可达时这次调用返回 `Unavailable`，不读写，下一次调用再补建。`prepare` 与 relay 建好索引后撤下这条记录。其他错误（例如已有索引的 mapping 与 schema 冲突）让启动失败，不带着与 schema 不符的索引运行。
+
+## 改字段类型
+
+Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyword` 改成 `text`）。只改 `Searchable::schema` 的新版本启动时 `ensure_index` 对现有索引追加 mapping 冲突，启动失败；`reindex` 需要已启动的新版本才能调用，所以不能先部署再重建。升级步骤：
+
+1. 新版本同时改字段类型和 `Searchable::INDEX`（例如 `articles` 改成 `articles_v2`）。新名字下没有旧索引，启动时按新 schema 建好，relay 从此把变更写进新索引。
+2. 部署后调用一次 `Search::import::<M>(ImportOptions::default())`，从业务表全量写入新索引，中断后再次调用从断点续传。导入完成前检索只返回已导入的行。
+3. 滚动发布期间两个版本同时运行：旧版本按旧名字写进 outbox 的变更，新版本的 relay 不认得这个名字，重试 `max_attempts` 次后进 dead letter；旧版本的 relay 领到新名字下的变更同样进 dead letter。导入越过某行之后旧版本再改这一行，新索引就停在这一行的旧状态，所以旧版本全部下线后再调用一次 `Search::import::<M>(ImportOptions::default())`，上一次导入已完成时它从头完整导入一遍。这次导入写入了这些行的最新状态，上面两类 dead letter 不必重放；旧名字下的那一类在新版本里重放仍会失败。最后手工删除旧索引。
+
 ## dead letter
 
 `Search::dead_letters(index, limit)` 列出放弃重试的变更与原因。修复原因后调用 `Search::replay_dead_letters(index)`：按新序号放回 outbox 并删除 dead letter，返回重新入队的 key 数。relay 会回读当前业务行，重放的是最新状态，不是失败时的快照。
@@ -244,6 +256,8 @@ outbox 行本身就是持久队列：租约提供互斥与崩溃接管，`attemp
 - 导入：导入条目过载不写 dead letter、导入断点续传、同一页被提交两次时只留一份 dead letter 且断点不倒退、导入与旧变更、无外部版本的引擎上导入重试与写入后不覆盖 relay 的新状态、调用方丢弃导入后后台提交的页仍计入扫描行数。
 - 重建与迁移：重建缺口期不建别名名下的索引且继续双写、迁移不阻塞写入、重建期间写入与别名切换、重建导入整批不可达时不切换、重建目标拒绝写入与放弃重建、切换中拒绝放弃且不漏写、并发重建共用一个物理索引、切换后 flush 失败仍删除旧索引、建索引前后中断续传同一目标、建重建目标期间的变更不放弃重建。
 - 指标与托管：积压指标节流与统计失败节流、轮次失败指标、连续失败轮退避与 plugin 托管。
+
+启动建索引的两条失败路径（引擎不可达时照常启动并在首次写入前补建、mapping 冲突时启动失败）用本地 Elasticsearch stub 验证：`cargo test --locked -p kxed-plugin-search --features elasticsearch --test search startup_index::`。
 
 下列场景只在一种数据库上执行：
 

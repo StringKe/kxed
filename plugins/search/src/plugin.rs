@@ -1,6 +1,6 @@
 use crate::sync::{self, SyncRegistry, SyncRelay};
-use crate::{DatabaseEngine, EngineKind, IndexWriter, MemoryEngine, Search, SearchBackend};
-use crate::{SearchConfig, SearchError};
+use crate::{DatabaseEngine, EngineKind, IndexSchema, IndexWriter, MemoryEngine, Search};
+use crate::{SearchBackend, SearchConfig, SearchError};
 use kxed_core::plugin::{
     Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,
@@ -132,9 +132,10 @@ impl Plugin for SearchPlugin {
                 SearchBackend::Typesense(config.typesense.engine().map_err(engine_error)?)
             }
         };
-        if let Some(registry) = &self.registry {
-            prepare_indexes(&backend, registry).await?;
-        }
+        let unprepared = match &self.registry {
+            Some(registry) => prepare_indexes(&backend, registry).await?,
+            None => Vec::new(),
+        };
         #[cfg(feature = "lake")]
         if let Some(lake) = config.lake.engine().map_err(engine_error)? {
             ctx.provide(Search::new(lake, db.clone()).with_limits(config.limits()))?;
@@ -142,7 +143,8 @@ impl Plugin for SearchPlugin {
         let search = ctx.provide(
             Search::new(backend, db.clone())
                 .with_limits(config.limits())
-                .with_sync_settings(config.sync.settings()),
+                .with_sync_settings(config.sync.settings())
+                .with_unprepared(unprepared),
         )?;
         if let Some(registry) = registry {
             sync::migrate(&db).await.map_err(|error| {
@@ -184,16 +186,23 @@ impl Plugin for SearchPlugin {
     }
 }
 
-/// `with_sync` 登记的实体在启动时建好索引，应用不必再写 Plugin 调 `prepare`。引擎暂时不可达不影响 readiness，
-/// 只写 warn：relay 下一轮重新 `ensure_index`，没开同步时由首次 `prepare` 补建。
-async fn prepare_indexes(backend: &SearchBackend, registry: &SyncRegistry) -> PluginResult {
+/// `with_sync` 登记的实体在启动时建好索引。引擎暂时不可达不影响 readiness，返回没建成的索引，
+/// 由 `Search` 在首次读写前补建；mapping 冲突等其他错误让启动失败，不带着与 schema 不符的索引运行。
+async fn prepare_indexes(
+    backend: &SearchBackend,
+    registry: &SyncRegistry,
+) -> PluginResult<Vec<IndexSchema>> {
+    let mut unprepared = Vec::new();
     for schema in registry.schemas() {
         match backend.ensure_index(schema).await {
             Ok(()) => {}
-            Err(SearchError::Unavailable) => tracing::warn!(
-                index = schema.index(),
-                "search engine unavailable at startup; the index was not created yet"
-            ),
+            Err(SearchError::Unavailable) => {
+                tracing::warn!(
+                    index = schema.index(),
+                    "search engine unavailable at startup; the index is created before its first use"
+                );
+                unprepared.push(schema.clone());
+            }
             Err(error) => {
                 return Err(PluginError::message(format!(
                     "search index {} setup failed: {error}",
@@ -202,7 +211,7 @@ async fn prepare_indexes(backend: &SearchBackend, registry: &SyncRegistry) -> Pl
             }
         }
     }
-    Ok(())
+    Ok(unprepared)
 }
 
 /// 引擎构造只解析参数；`SearchError` 的消息不含 URL 与凭据。

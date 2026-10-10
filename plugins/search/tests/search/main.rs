@@ -39,6 +39,8 @@ mod plugin;
     feature = "typesense"
 ))]
 mod reindex_engines;
+#[cfg(feature = "elasticsearch")]
+mod startup_index;
 mod support;
 mod sync;
 #[cfg(any(feature = "elasticsearch", feature = "meilisearch"))]

@@ -1,8 +1,10 @@
 use crate::sync::SyncSettings;
+use crate::unprepared::Unprepared;
 use crate::{
-    hydrate, AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexWriter,
-    OpOutcome, RawQuery, SearchBackend, SearchEngine, SearchError, SearchHits, SearchRequest,
-    Searchable, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT, MAX_ANALYTICS_ROWS, MAX_LIMIT,
+    hydrate, AnalyticsEngine, AnalyticsQuery, AnalyticsRows, Engine, EngineCaps, IndexSchema,
+    IndexWriter, OpOutcome, RawQuery, SearchBackend, SearchEngine, SearchError, SearchHits,
+    SearchRequest, Searchable, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT, MAX_ANALYTICS_ROWS,
+    MAX_LIMIT,
 };
 use kxed_plugin_seaorm::sea_orm::{DatabaseConnection, EntityTrait};
 use std::sync::Arc;
@@ -41,6 +43,7 @@ pub struct Search<E = SearchBackend> {
     db: Arc<DatabaseConnection>,
     limits: SearchLimits,
     sync: SyncSettings,
+    unprepared: Option<Unprepared<E>>,
 }
 
 impl<E: Engine> Search<E> {
@@ -50,6 +53,22 @@ impl<E: Engine> Search<E> {
             db,
             limits: SearchLimits::default(),
             sync: SyncSettings::default(),
+            unprepared: None,
+        }
+    }
+
+    /// 首次读写 `index` 前补建启动时没建成的索引。
+    async fn ready(&self, index: &str) -> Result<(), SearchError> {
+        match &self.unprepared {
+            Some(unprepared) => unprepared.prepare(&self.engine, index).await,
+            None => Ok(()),
+        }
+    }
+
+    /// 其他路径（`prepare`、relay）已建好 `index` 时撤下补建记录。
+    pub(crate) fn mark_prepared(&self, index: &str) {
+        if let Some(unprepared) = &self.unprepared {
+            unprepared.forget(index);
         }
     }
 
@@ -93,6 +112,7 @@ impl<E: SearchEngine> Search<E> {
         let request = request.with_default_limit(self.limits.default_limit);
         let schema = M::schema();
         request.validate(&schema, self.limits.max_limit)?;
+        self.ready(schema.index()).await?;
         self.engine.search(&schema, &request).await
     }
 
@@ -136,8 +156,17 @@ impl<E: AnalyticsEngine> Search<E> {
 }
 
 impl<E: IndexWriter> Search<E> {
+    /// `unprepared` 是启动时引擎不可达、没建成的索引，由首次读写补建。
+    pub(crate) fn with_unprepared(mut self, unprepared: Vec<IndexSchema>) -> Self {
+        self.unprepared = (!unprepared.is_empty()).then(|| Unprepared::new(unprepared));
+        self
+    }
+
     pub async fn prepare<M: Searchable>(&self) -> Result<(), SearchError> {
-        self.engine.ensure_index(&M::schema()).await
+        let schema = M::schema();
+        self.engine.ensure_index(&schema).await?;
+        self.mark_prepared(schema.index());
+        Ok(())
     }
 
     /// `document` 返回 `None` 时删除。`version` 取自行的单调序号，例如 `updated_at` 的微秒数。
@@ -146,6 +175,7 @@ impl<E: IndexWriter> Search<E> {
         model: &M::Model,
         version: u64,
     ) -> Result<OpOutcome, SearchError> {
+        self.ready(M::INDEX).await?;
         let key = M::key(model);
         match M::document(model) {
             Some(document) => {
@@ -163,10 +193,12 @@ impl<E: IndexWriter> Search<E> {
         key: &str,
         version: u64,
     ) -> Result<OpOutcome, SearchError> {
+        self.ready(M::INDEX).await?;
         self.engine.delete(M::INDEX, key, version).await
     }
 
     pub async fn flush<M: Searchable>(&self) -> Result<(), SearchError> {
+        self.ready(M::INDEX).await?;
         self.engine.flush(M::INDEX).await
     }
 }

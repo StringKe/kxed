@@ -39,6 +39,7 @@ mod searchable;
 pub mod sync;
 #[cfg(feature = "typesense")]
 mod typesense;
+mod unprepared;
 
 pub use analytics::{
     AnalyticsOrder, AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, Dimension,

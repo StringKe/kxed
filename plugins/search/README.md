@@ -115,7 +115,7 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 
 ## 同步
 
-`kxed_plugin_search::sync` 把业务库变更同步到实现 `IndexWriter` 的引擎。业务事务内用 `Search::record_change` 写 outbox；`SyncRelay` 以租约领取变更，按 key 合并，回读业务行后批量写入，版本号即 outbox 序号。`Search::import` 按主键分页全量导入并可断点续传；`SyncRelay::reindex` 导入新物理索引后原子切换别名。投递至少一次，最终一致。`SearchPlugin::with_sync(registry)` 配合 `search.sync.enabled = true` 由 plugin 托管 relay。不论是否开启同步，registry 登记的实体都在 `SearchPlugin` 启动时各调用一次 `ensure_index`（与 `Search::prepare` 相同），应用不必为建索引另写 Plugin；引擎返回 `Unavailable` 时只写 warn、不影响 readiness，其他错误让启动失败。机制、状态机、保证、指标与配置见 [SYNC.md](SYNC.md)。
+`kxed_plugin_search::sync` 把业务库变更同步到实现 `IndexWriter` 的引擎。业务事务内用 `Search::record_change` 写 outbox；`SyncRelay` 以租约领取变更，按 key 合并，回读业务行后批量写入，版本号即 outbox 序号。`Search::import` 按主键分页全量导入并可断点续传；`SyncRelay::reindex` 导入新物理索引后原子切换别名。投递至少一次，最终一致。`SearchPlugin::with_sync(registry)` 配合 `search.sync.enabled = true` 由 plugin 托管 relay。不论是否开启同步，registry 登记的实体都在 `SearchPlugin` 启动时各调用一次 `ensure_index`（与 `Search::prepare` 相同），应用不必为建索引另写 Plugin。引擎返回 `Unavailable` 时只写 warn、不影响 readiness，`Search` 在首次检索或写入该索引前补建，补建仍不可达时这次调用返回 `Unavailable`；mapping 冲突等其他错误让启动失败，改字段类型的升级步骤见 [SYNC.md](SYNC.md#改字段类型)。机制、状态机、保证、指标与配置见 [SYNC.md](SYNC.md)。
 
 ## Config
 

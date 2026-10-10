@@ -14,6 +14,7 @@ impl<E: IndexWriter> SyncRelay<E> {
             return Ok(());
         }
         self.search.engine().ensure_index(schema).await?;
+        self.search.mark_prepared(schema.index());
         self.prepared
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

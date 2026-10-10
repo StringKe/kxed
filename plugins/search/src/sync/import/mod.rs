@@ -97,6 +97,7 @@ pub(crate) async fn run<E: IndexWriter, M: Searchable + 'static>(
                 && stage.as_deref() == Some(ImportState::Running.as_str())
             {
                 search.engine().ensure_index(&schema).await?;
+                search.mark_prepared(schema.index());
             }
             progress
         }
@@ -199,6 +200,7 @@ async fn prepare<E: IndexWriter, M: Searchable + 'static>(
     let (search, schema, target) = (search.clone(), schema.clone(), target.to_owned());
     detached(async move {
         search.engine().ensure_index(&schema).await?;
+        search.mark_prepared(schema.index());
         let db = search.database().clone();
         let running = ImportState::Running.as_str();
         if progress::transition(&*db, &target, PREPARING, running).await? {
