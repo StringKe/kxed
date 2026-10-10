@@ -88,7 +88,7 @@ mod upload_scope;
 #[cfg(test)]
 mod warn_count;
 
-pub use app_ctx::LivecellAppCtx;
+pub use app_ctx::{LivecellAppCtx, PageCallError};
 pub use config::{
     AssetSettings, ForwardSettings, I18nSettings, LivecellSection, RecoverySettings,
     SessionCookieSettings, SwitchMode, TrustedProxyMode,

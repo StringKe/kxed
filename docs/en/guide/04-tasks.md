@@ -120,7 +120,7 @@ For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await
 
 Any context can submit: HTTP, WebSocket, business TCP and UDP, Task, Resident and Event subscriptions all write it the same way. The only exception is an `#[on(E, every_process)]` subscription, which runs once on every process; submitting inside it returns 500 `task_forbidden_origin`, see [Event subscriptions](07-events.md).
 
-A Livecell page action has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`: a Fly Resource service writes `self.app.call(|app| async move { app.submit(task).await }).await?`, and other pages write `let app = self.app.require()?;` in an `event` that returns `LiveResult` and then call kxed as `app.submit(task).await.map_err(kxed::plugins::livecell::live_error_of)?`, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
+A Livecell page action has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`, and calls kxed as `self.app.call(|app| async move { app.submit(task).await }).await?`: `?` turns a failure into a `LiveError` in a page `event` and into a `ResourceError` in a Fly Resource service, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
 
 Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
 

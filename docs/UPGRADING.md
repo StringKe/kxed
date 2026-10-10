@@ -24,7 +24,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call) |
 
 ## dependency-patches
 
@@ -3233,3 +3233,15 @@ rg -n 'KXED_ENV' -g '*.service' -g '*.env' -g 'Dockerfile*' -g '*.yaml'
 ```
 
 迁移：自己打包、用 systemd 或裸 binary 部署的应用在环境里设 `KXED_ENV`（例如 `production`）；参考部署的 image、Compose、Kubernetes 与 EC2 preset 已经设置，不受影响。
+
+## livecell-page-call
+
+引入提交：Unreleased
+
+`LivecellAppCtx::call` 不再需要 `fly` feature，返回类型从 `Result<T, ResourceError>` 改为 `Result<T, PageCallError>`。`PageCallError` 实现到 `LiveError` 与（`fly` 下）`ResourceError` 的 `From`，在返回这两种错误的函数里直接 `?`，归类与日志不变。
+
+```bash
+rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
+```
+
+迁移：直接返回 `self.app.call(..).await` 的函数改成 `Ok(self.app.call(..).await?)`；非 Fly 页面把 `let app = self.app.require()?;` 加 `.map_err(live_error_of)?` 的写法改成 `self.app.call(|app| async move { .. }).await?`。

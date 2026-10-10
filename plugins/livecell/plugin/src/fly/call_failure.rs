@@ -1,40 +1,16 @@
-use crate::LivecellAppCtx;
+use crate::app_ctx::PageCallFailure;
+use crate::PageCallError;
 use axum::http::StatusCode;
-use kxed_core::{AppCtx, AppErr, CallFailure, FailureClass};
-use kxed_livecell::WarnWindow;
+use kxed_core::{AppErr, CallFailure, FailureClass};
 use kxed_livecell_fly::{ResourceError, ResourceErrorKind};
-use std::future::Future;
 
-impl LivecellAppCtx {
-    /// Resource service 里调用 kxed 能力，结果直接 `?`：`self.app.call(|app| async move { app.submit(Export).await }).await?`。
-    /// 失败只按进程级窗口记错误码与失败分类，页面按 [`resource_error_of`] 的种类显示 Fly 内置文案；`LivecellPlugin` 未启动时是 `Failed`。
-    pub async fn call<T, E, F, Fut>(&self, call: F) -> Result<T, ResourceError>
-    where
-        F: FnOnce(AppCtx) -> Fut,
-        Fut: Future<Output = Result<T, E>>,
-        E: Into<AppErr>,
-    {
-        let app = self.require()?;
-        call(app).await.map_err(|error| {
-            let error = error.into();
-            log_call_failure(crate::errors::redaction_window(), &error);
-            resource_error_of(error)
-        })
-    }
-}
-
-/// 不写错误原文：`DbErr` 这类错误的原文可能带连接串与 SQL，它们的类别与错误码已由 core 的转换记录。
-fn log_call_failure(warnings: &WarnWindow, error: &AppErr) {
-    if let Some(suppressed) = warnings.admit() {
-        tracing::warn!(
-            target: "kxed::livecell",
-            code = error.code().unwrap_or("-"),
-            class = ?error.class(),
-            status = error.status().as_u16(),
-            may_have_executed = error.may_have_executed(),
-            suppressed,
-            "livecell page action call failed"
-        );
+/// Resource service 里 `LivecellAppCtx::call(..).await?` 的转换：页面按 [`resource_error_of`] 的种类显示 Fly 内置文案，`LivecellPlugin` 未启动时是 `Failed`。
+impl From<PageCallError> for ResourceError {
+    fn from(error: PageCallError) -> Self {
+        match error.0 {
+            PageCallFailure::NotStarted(error) => error.into(),
+            PageCallFailure::Failed(error) => resource_error_of(error),
+        }
     }
 }
 
@@ -64,6 +40,7 @@ fn kind_of(error: &AppErr) -> ResourceErrorKind {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::LivecellAppCtx;
     use kxed_core::{app_err_of, Reject};
     use kxed_livecell::Locale;
 
@@ -92,11 +69,18 @@ mod tests {
         }
     }
 
+    async fn run_action(handle: &LivecellAppCtx, failure: Reject) -> Result<u8, ResourceError> {
+        handle
+            .call(|_| async move { Err::<u8, _>(failure) })
+            .await?;
+        Ok(0)
+    }
+
     #[tokio::test]
-    async fn page_actions_turn_kxed_call_failures_into_resource_errors() {
+    async fn resource_services_turn_kxed_call_failures_into_resource_errors_with_question_mark() {
         let idle = LivecellAppCtx::default();
-        let error = idle.call(|_| async { Ok::<_, AppErr>(()) }).await;
-        assert_eq!(error.unwrap_err().kind(), ResourceErrorKind::Failed);
+        let error = run_action(&idle, Reject::NoRoute).await.unwrap_err();
+        assert_eq!(error.kind(), ResourceErrorKind::Failed);
 
         let plugin = crate::LivecellPlugin::new();
         let handle = plugin.app_ctx();
@@ -105,59 +89,16 @@ mod tests {
             .boot()
             .await
             .unwrap();
-        let missing = handle
-            .call(|_| async { Err::<(), _>(Reject::NoRoute) })
-            .await;
-        assert_eq!(missing.unwrap_err().kind(), ResourceErrorKind::NotFound);
-        let value = handle.call(|_app| async { Ok::<_, AppErr>(7) }).await;
-        assert_eq!(value.unwrap(), 7);
+        let missing = run_action(&handle, Reject::NoRoute).await.unwrap_err();
+        assert_eq!(missing.kind(), ResourceErrorKind::NotFound);
+        let zh = Locale::parse("zh-CN").unwrap();
+        let failed = run_action(&handle, Reject::Busy).await.unwrap_err();
+        assert_eq!(failed.kind(), ResourceErrorKind::Failed);
+        assert_eq!(
+            failed.localized_message(&zh),
+            resource_error_of(Reject::Busy).localized_message(&zh)
+        );
         running.shutdown().await.unwrap();
-    }
-
-    #[derive(Clone, Default)]
-    struct Logged(std::sync::Arc<std::sync::Mutex<Vec<String>>>);
-
-    impl tracing::field::Visit for Logged {
-        fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
-            let entry = format!("{}={value:?}", field.name());
-            self.0.lock().unwrap().push(entry);
-        }
-    }
-
-    impl tracing::Subscriber for Logged {
-        fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
-            true
-        }
-        fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-            tracing::span::Id::from_u64(1)
-        }
-        fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
-        fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
-        fn event(&self, event: &tracing::Event<'_>) {
-            event.record(&mut self.clone());
-        }
-        fn enter(&self, _: &tracing::span::Id) {}
-        fn exit(&self, _: &tracing::span::Id) {}
-    }
-
-    /// 原文可能带连接串，日志只有错误码与分类；同一窗口内的后续失败合并进 suppressed，不逐次写。
-    #[test]
-    fn a_failed_call_logs_the_code_and_class_without_the_cause() {
-        const SECRET: &str = "postgres://user:hunter2@db.internal:5432";
-        let logged = Logged::default();
-        let window = WarnWindow::default();
-        let error = AppErr::internal(SECRET);
-        tracing::subscriber::with_default(logged.clone(), || {
-            kxed_core::testing::pin_callsite_interest();
-            log_call_failure(&window, &error);
-            log_call_failure(&window, &error);
-        });
-        let logged = logged.0.lock().unwrap().join(" ");
-        assert!(!logged.contains("hunter2"), "{logged}");
-        let messages = logged.matches("livecell page action call failed");
-        assert_eq!(messages.count(), 1, "{logged}");
-        assert!(logged.contains("class=Indeterminate"), "{logged}");
-        assert!(logged.contains("status=500"), "{logged}");
     }
 
     #[test]

@@ -20,9 +20,10 @@ impl NormalTask for ExportNotes {
 impl Notes {
     /// 只排队、不等结果：导出耗时不该占住页面事件，完成后结果作为一条便签出现在列表里。
     pub(crate) async fn export(&self) -> Result<TaskHandle<ExportNotes>, ResourceError> {
-        self.app
+        Ok(self
+            .app
             .call(|app| async move { app.submit(ExportNotes).await })
-            .await
+            .await?)
     }
 
     fn record_export(&self) -> u64 {

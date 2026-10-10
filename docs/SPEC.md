@@ -444,7 +444,7 @@ prelude 重导出 `Path`、`Query`、`Json`、`Form`、`StatusCode` 及常用 me
 | `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数，`#[on(E, durable)]` 订阅者可以写 `&TaskCtx` 首参 | 无，审计操作者随任务传递 |
 | `Running` | `App::start()` 的返回值 | 无 |
 
-`require_state::<T>()` 返回 `Result<Arc<T>, AppErr>`，直接 `?`：缺失是装配错误，返回 500、code `state_missing`、响应体固定 `internal error`，日志写出类型名、业务调用行与改法（`App::new().provide(value)` 或在 Plugin 里 `PluginRun::provide`）。`state::<T>()` 返回 `Option<Arc<T>>`，用于可选依赖。`AppCtx` 自己的 `state`、`require_state` 与 `config` 是固有方法，只依赖 `kxed-core` 的 plugin 不 import trait 也能调用。上下文不实现 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有请求，`identity()` 这类请求方法在它们上面不存在，不会静默返回空。Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的取法见 [`LIVECELL.md`](LIVECELL.md#页面动作调用-kxed-能力) 与第 3.1 节；Fly 的 Resource service 用 `LivecellAppCtx::call` 调用 kxed 能力，结果直接 `?` 成 `ResourceError`。
+`require_state::<T>()` 返回 `Result<Arc<T>, AppErr>`，直接 `?`：缺失是装配错误，返回 500、code `state_missing`、响应体固定 `internal error`，日志写出类型名、业务调用行与改法（`App::new().provide(value)` 或在 Plugin 里 `PluginRun::provide`）。`state::<T>()` 返回 `Option<Arc<T>>`，用于可选依赖。`AppCtx` 自己的 `state`、`require_state` 与 `config` 是固有方法，只依赖 `kxed-core` 的 plugin 不 import trait 也能调用。上下文不实现 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有请求，`identity()` 这类请求方法在它们上面不存在，不会静默返回空。Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的取法见 [`LIVECELL.md`](LIVECELL.md#页面动作调用-kxed-能力) 与第 3.1 节；Livecell 页面动作用 `LivecellAppCtx::call` 调用 kxed 能力，结果在页面 `event` 里直接 `?` 成 `LiveError`，在 Fly Resource service 里直接 `?` 成 `ResourceError`。
 
 `MapCtx` 的固有方法 `emit_child(key, child)` 与 `emit_children` 产出 child，`emit` 始终是发布 Event。没有升级请求的 `Ws` 的 `app()` 是空 state。
 
