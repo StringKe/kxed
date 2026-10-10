@@ -59,7 +59,7 @@ pub use handler::Multipart;
 pub use handler::{
     app_err_of, call_failure_status, validation_message_key, AfterSideEffect, AppCtx, AppCtxAccess,
     AppErr, AppErrCode, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Form,
-    Guard, Json, Path, Query, Retried, ValidationMessages, CUSTOM_RULE,
+    Guard, IdempotencyKeyHeader, Json, Path, Query, Retried, ValidationMessages, CUSTOM_RULE,
 };
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]

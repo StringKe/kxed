@@ -1,7 +1,6 @@
 use super::access::Operator;
-use super::tasks_api::client_key;
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
-use kxed::axum::http::HeaderMap;
+use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
 use std::time::{Duration, SystemTime};
 
@@ -67,7 +66,7 @@ pub(super) async fn dispatch_report(
     _operator: Operator,
     Path(user): Path<String>,
     Query(query): Query<DispatchQuery>,
-    headers: HeaderMap,
+    key: Option<IdempotencyKeyHeader>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> Result<&'static str, AppErr> {
@@ -75,7 +74,7 @@ pub(super) async fn dispatch_report(
         uid: user,
         report: message.text,
     };
-    let submit = ctx.submit(task).maybe_key(client_key(&headers)?);
+    let submit = ctx.submit(task).maybe_key(key);
     let submit = match query.delay_ms {
         None => submit,
         Some(delay_ms) if !(1..=MAX_DELAY_MS).contains(&delay_ms) => {

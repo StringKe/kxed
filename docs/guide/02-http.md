@@ -44,10 +44,9 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx.require_state::<kxed::config::ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
-        environment: repository.environment().to_owned(),
+        environment: ctx.environment()?,
         max_text_bytes: chat.max_text_bytes,
     }))
 }
@@ -142,7 +141,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 同一路径同一方法登记两次、同形路径的参数名不同（`/notes/{id}` 与 `/notes/{note}`）这类 axum 会 panic 的组合，不论用哪种写法都成为启动错误：`route`、`get`、`post` 等按路径登记的写法报 `conflicting HTTP route <path>: ..`，`map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 报 `conflicting axum router: ..`。`KXED_CONFIG_CHECK` 预检同样列出，检查项见 [配置手册](../CONFIGURATION.md#检查项)。
 
-axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)。
+axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后；中间件只给一条或一组路由用时，写法见 [路由分组与局部中间件](#路由分组与局部中间件)。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)。
 
 下面的写法给业务路由的响应加 `Cache-Control: no-store`，并把一组 axum 路由挂到 `/admin` 下：
 
@@ -207,6 +206,36 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
 
 garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另外直接依赖同版本的 `garde`，版本跟随 kxed 根 `Cargo.toml` 的 `[workspace.dependencies]`（当前 0.23，写 `garde = { version = "0.23", features = ["derive"] }`）；版本不一致时编译报 garde 的 trait 不匹配。完整写法见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /signup`。
 
+## 路由分组与局部中间件
+
+中间件只包住一部分路由时用 axum 自己的写法，kxed 不另设分组 API：
+
+<!-- 不编译：片段，index、stats、users、export 与两个中间件函数由应用自己定义 -->
+```rust,ignore
+use kxed::axum::middleware::from_fn;
+
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .route("/export", get(export).layer(from_fn(no_store)))
+        .nest_axum(
+            "/admin",
+            kxed::axum::Router::new()
+                .route("/stats", get(stats))
+                .route("/users", get(users))
+                .route_layer(from_fn(audit)),
+        );
+});
+```
+
+| 范围 | 写法 |
+|---|---|
+| 单条路由 | 中间件加在 `MethodRouter` 上：`get(h).layer(..)`，与注册顺序无关 |
+| 一组路由 | 在 `kxed::axum::Router` 上注册这组路由，最后调用 `route_layer(..)`，再用 `nest_axum(prefix, ..)` 挂上 |
+| 全部业务路由 | `map_axum(\|routes\| routes.layer(..))`，写在全部 `route` 之后，见 [路由与错误写法](#路由与错误写法) |
+
+`route_layer` 与 `layer` 一样只包住调用时已经注册的路由，所以写在这组 `route` 之后；一条路由都没有时调用它会 panic。它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。嵌套路由里的中间件拿到的 `request.uri()` 已经去掉前缀，要原始路径时取 `kxed::axum::extract::OriginalUri`。`nest_axum` 挂上的路由同样经过 Security 与 Auth 层，handler 照常写 `AppCtx`，路径冲突同样是启动错误。
+
 ## 上下文的方法
 
 任何上下文写法相同：`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都直接调用下表的方法，方法来自 prelude 匿名引入的 trait。例外是 Livecell 页面动作：它没有 `AppCtx`，先经 `LivecellPlugin::app_ctx()` 取得的 `LivecellAppCtx` 拿到它，见 [页面动作调用 kxed 能力](../LIVECELL.md#页面动作调用-kxed-能力)。
@@ -216,15 +245,66 @@ garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另�
 | `state::<T>()` | `Option<Arc<T>>` | 取 `App::provide`、`App::provide_with` 或 Plugin 装进的 typed state；框架自带 `kxed::config::ConfigRepository`、`kxed::task::TaskService` 与 `kxed::http::HttpDrainSignal` |
 | `require_state::<T>()` | `Result<Arc<T>, AppErr>` | 缺失时 500 `state_missing`，日志写出调用位置和改法 |
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | 读一个 `ConfigSection`，结果按类型缓存 |
+| `environment()` | `Result<String, ConfigError>` | 本进程的配置环境（`KXED_ENV`），例如 `local`、`production` |
 | `app()` | `&AppCtx` | 业务辅助函数统一收 `&AppCtx`，调用处写 `ctx.app()` |
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
+必须已登录的 handler 写 `let me = ctx.require_identity()?;`：没有身份时返回 401，认证存储暂时不可用时返回带 `Retry-After` 的 503，与 `ctx.grants()` 的判定相同；指定 guard 时写 `require_identity_for(guard)`。WebSocket handler 里写 `socket.app().require_identity()?`。
+
 业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
 
-关系数据库直接用官方的 `SeaOrmPlugin`，handler 里取连接见 [SeaORM plugin 的 State 与 lifecycle](../../plugins/seaorm/README.md#state-与-lifecycle)，连库加建表的完整教程是 [Search](12-search.md)。
-
 `App::routes` 的路由表不带 axum state，prelude 因此不导出 axum 的 `State`，handler 一律用 `ctx.require_state::<T>()?` 取依赖。
+
+## 幂等键请求头
+
+客户端会重发同一请求时，handler 参数写 `Option<kxed::http::extract::IdempotencyKeyHeader>`，交给 Task 或 Event 的 `.maybe_key(..)`：
+
+<!-- 不编译：片段，PlaceOrder 与 NewOrder 由应用自己定义，完整工程见 full-backend 示例 -->
+```rust,ignore
+use kxed::http::extract::IdempotencyKeyHeader;
+
+async fn place_order(
+    ctx: AppCtx,
+    key: Option<IdempotencyKeyHeader>,
+    Json(order): Json<NewOrder>,
+) -> Result<Json<String>, AppErr> {
+    let handle = ctx.submit(PlaceOrder::from(order)).maybe_key(key).await?;
+    Ok(Json(handle.id().to_string()))
+}
+```
+
+它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值不是可见 ASCII 时返回 400，空值与超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的值在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。可运行的版本是 [full-backend 示例](../../examples/full-backend/README.md) 的 `POST /tasks/sleep`。
+
+## 关系数据库
+
+关系数据库用官方的 `SeaOrmPlugin`：打开 facade feature `seaorm-sqlite`（PostgreSQL、MySQL 分别是 `seaorm-postgres`、`seaorm-mysql`），建表要迁移时再加 `seaorm-migration`，在 `config/database.toml` 写 `url`。handler 用 `ctx.db()?` 取连接，SeaORM 的 `DbErr` 直接 `?`。
+
+新增与按 id 查询的写法：
+
+<!-- 不编译：片段，note 实体、NewNote 与 Migrator 由应用自己定义，完整工程见 Search 一篇与 plugin-stack 示例 -->
+```rust,ignore
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+
+async fn create_note(ctx: AppCtx, Json(input): Json<NewNote>) -> Result<(StatusCode, Json<note::Model>), AppErr> {
+    let model = note::ActiveModel { title: Set(input.title), ..Default::default() };
+    Ok((StatusCode::CREATED, Json(model.insert(&*ctx.db()?).await?)))
+}
+
+async fn show_note(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<note::Model>, AppErr> {
+    let note = note::Entity::find_by_id(id).one(&*ctx.db()?).await?;
+    Ok(Json(note.ok_or_else(|| AppErr::not_found("note not found"))?))
+}
+
+App::new()
+    .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("notes.migrations")))
+    .routes(|router| {
+        router.post("/notes", create_note).get("/notes/{id}", show_note);
+    });
+```
+
+`SeaOrmPlugin::migrate` 在发布连接之前执行迁移，多个进程同时启动时只有取得迁移锁的进程执行。实体与迁移的完整写法是 [Search](12-search.md) 一篇的 `src/archive.rs`，连接池、健康探测与业务表迁移见 [SeaORM plugin](../../plugins/seaorm/README.md#state-与-lifecycle)，带审计列与测试的 CRUD 见 [plugin-stack 示例](../../examples/plugin-stack/README.md)。
 
 ## 自动化测试
 

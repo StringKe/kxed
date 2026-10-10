@@ -44,7 +44,7 @@ pub(crate) fn jwt_secret(loader: ConfigLoader) -> kxed::Result<SecretString> {
 
 /// 收件人是请求者本人：返回 JWT subject 与它的 `email` claim。
 pub(crate) fn requester(ctx: &AppCtx) -> Result<(String, String), AppErr> {
-    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    let identity = ctx.require_identity()?;
     let email = identity
         .metadata(EMAIL_CLAIM)
         .ok_or_else(AppErr::unauthorized)?;

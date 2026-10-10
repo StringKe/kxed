@@ -111,7 +111,7 @@ pub mod http {
         #[cfg(feature = "validate")]
         #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
         pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
-        pub use kxed_core::{Form, Json, Path, Query};
+        pub use kxed_core::{Form, IdempotencyKeyHeader, Json, Path, Query};
     }
 }
 

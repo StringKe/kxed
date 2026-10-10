@@ -44,10 +44,9 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx.require_state::<kxed::config::ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
-        environment: repository.environment().to_owned(),
+        environment: ctx.environment()?,
         max_text_bytes: chat.max_text_bytes,
     }))
 }
@@ -142,7 +141,7 @@ Expected output:
 
 Combinations that make axum panic, such as registering the same method on the same path twice or the same path shape with different parameter names (`/notes/{id}` and `/notes/{note}`), become a startup error whichever form you use: the per-path forms such as `route`, `get` and `post` report `conflicting HTTP route <path>: ..`, and `map_axum`, `merge_axum`, `nest_axum`, `fallback` and `App::axum_router` report `conflicting axum router: ..`. The `KXED_CONFIG_CHECK` preflight lists them too; see the checks in the [configuration reference](../../CONFIGURATION.md#检查项).
 
-axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes. `kxed::tower_http` comes with the `trace`, `timeout` and `limit` layers by default. SSE, file uploads and static files are in [HTTP extras](14-http-extras.md), TLS and HTTP/2 in [TLS and gRPC](15-tls-grpc.md).
+axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes; for middleware that only one route or one group of routes uses, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware). `kxed::tower_http` comes with the `trace`, `timeout` and `limit` layers by default. SSE, file uploads and static files are in [HTTP extras](14-http-extras.md), TLS and HTTP/2 in [TLS and gRPC](15-tls-grpc.md).
 
 The following adds `Cache-Control: no-store` to the business route responses and mounts a group of axum routes under `/admin`:
 
@@ -205,6 +204,36 @@ Structural validation of request bodies uses the facade feature `validate`: writ
 
 garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`, following `[workspace.dependencies]` in kxed's root `Cargo.toml` (currently 0.23, written as `garde = { version = "0.23", features = ["derive"] }`); a different version fails to compile with a garde trait mismatch. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).
 
+## Route groups and scoped middleware
+
+When middleware wraps only some routes, use axum's own API; kxed adds no grouping API:
+
+<!-- not compiled: a fragment; index, stats, users, export and the two middleware functions are defined by the application -->
+```rust,ignore
+use kxed::axum::middleware::from_fn;
+
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .route("/export", get(export).layer(from_fn(no_store)))
+        .nest_axum(
+            "/admin",
+            kxed::axum::Router::new()
+                .route("/stats", get(stats))
+                .route("/users", get(users))
+                .route_layer(from_fn(audit)),
+        );
+});
+```
+
+| Scope | How |
+|---|---|
+| One route | Put the middleware on the `MethodRouter`: `get(h).layer(..)`, independent of registration order |
+| A group of routes | Register the group on a `kxed::axum::Router`, call `route_layer(..)` last, then mount it with `nest_axum(prefix, ..)` |
+| Every business route | `map_axum(\|routes\| routes.layer(..))` after every `route`, see [Routes and errors](#routes-and-errors) |
+
+Like `layer`, `route_layer` wraps only the routes registered when it is called, so it goes after the group's `route` calls; calling it before any route exists panics. It does not run on unmatched requests, so authorization middleware does not turn a 404 into a 401. Middleware inside a nested router sees `request.uri()` with the prefix removed; take `kxed::axum::extract::OriginalUri` for the original path. Routes mounted with `nest_axum` pass through the same Security and Auth layers, handlers take `AppCtx` as usual, and path conflicts are startup errors in the same way.
+
 ## Context methods
 
 Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, `MapCtx`, `ReduceCtx` and `ResidentCtx` all call the methods below directly; the methods come from traits the prelude imports anonymously. A Livecell page action is the exception: it has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
@@ -214,15 +243,66 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 | `state::<T>()` | `Option<Arc<T>>` | Typed state put in by `App::provide`, `App::provide_with` or a Plugin; the framework provides `kxed::config::ConfigRepository`, `kxed::task::TaskService` and `kxed::http::HttpDrainSignal` |
 | `require_state::<T>()` | `Result<Arc<T>, AppErr>` | 500 `state_missing` when missing; the log names the call site and the fix |
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | Reads one `ConfigSection`; the result is cached by type |
+| `environment()` | `Result<String, ConfigError>` | The configuration environment this process selected (`KXED_ENV`), such as `local` or `production` |
 | `app()` | `&AppCtx` | Business helper functions take `&AppCtx`, and the call site writes `ctx.app()` |
 
 `identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
+A handler that requires a signed-in user writes `let me = ctx.require_identity()?;`: without an identity it returns 401, and when the authentication store is temporarily unavailable it returns 503 with `Retry-After`, the same decision as `ctx.grants()`; for a specific guard write `require_identity_for(guard)`. A WebSocket handler writes `socket.app().require_identity()?`.
+
 Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))` when it is built from configuration; the closure argument is the `ConfigRepository`, and a section is read with `config::<T>()` just as in a handler. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md`](../../PLUGIN.md) section 1.
 
-For a relational database use the official `SeaOrmPlugin` directly: fetching the connection in a handler is in [the SeaORM plugin's State 与 lifecycle](../../../plugins/seaorm/README.md#state-与-lifecycle), and the complete guide to connecting and creating tables is [Search](12-search.md).
-
 The `App::routes` route table carries no axum state, so the prelude does not export axum's `State`; a handler always takes its dependencies with `ctx.require_state::<T>()?`.
+
+## Idempotency-Key header
+
+When clients resend the same request, write the handler parameter `Option<kxed::http::extract::IdempotencyKeyHeader>` and pass it to `.maybe_key(..)` on a Task or an Event:
+
+<!-- not compiled: a fragment; PlaceOrder and NewOrder are defined by the application, the complete project is the full-backend example -->
+```rust,ignore
+use kxed::http::extract::IdempotencyKeyHeader;
+
+async fn place_order(
+    ctx: AppCtx,
+    key: Option<IdempotencyKeyHeader>,
+    Json(order): Json<NewOrder>,
+) -> Result<Json<String>, AppErr> {
+    let handle = ctx.submit(PlaceOrder::from(order)).maybe_key(key).await?;
+    Ok(Json(handle.id().to_string()))
+}
+```
+
+It reads the `Idempotency-Key` request header: without the header it is `None`, which sets no key; a value that is not visible ASCII returns 400, an empty value or one longer than `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` returns 400 at `.await`, and both carry the code `task_invalid_idempotency_key`. An endpoint that requires a key declares the parameter as `IdempotencyKeyHeader`, and a missing header returns the same 400. The runnable version is `POST /tasks/sleep` in the [full-backend example](../../../examples/full-backend/README.md).
+
+## Relational database
+
+For a relational database use the official `SeaOrmPlugin`: turn on the facade feature `seaorm-sqlite` (`seaorm-postgres` or `seaorm-mysql` for PostgreSQL or MySQL), add `seaorm-migration` when tables are created by migrations, and write `url` in `config/database.toml`. A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` works with `?` directly.
+
+Creating a row and reading it by id:
+
+<!-- not compiled: a fragment; the note entity, NewNote and Migrator are defined by the application, the complete project is in the Search guide and the plugin-stack example -->
+```rust,ignore
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+
+async fn create_note(ctx: AppCtx, Json(input): Json<NewNote>) -> Result<(StatusCode, Json<note::Model>), AppErr> {
+    let model = note::ActiveModel { title: Set(input.title), ..Default::default() };
+    Ok((StatusCode::CREATED, Json(model.insert(&*ctx.db()?).await?)))
+}
+
+async fn show_note(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<note::Model>, AppErr> {
+    let note = note::Entity::find_by_id(id).one(&*ctx.db()?).await?;
+    Ok(Json(note.ok_or_else(|| AppErr::not_found("note not found"))?))
+}
+
+App::new()
+    .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("notes.migrations")))
+    .routes(|router| {
+        router.post("/notes", create_note).get("/notes/{id}", show_note);
+    });
+```
+
+`SeaOrmPlugin::migrate` runs the migrations before the connection is published, and when several processes start together only the one holding the migration lock runs them. The complete entity and migration code is `src/archive.rs` in the [Search](12-search.md) guide; the connection pool, health probe and business table migrations are in the [SeaORM plugin](../../../plugins/seaorm/README.md#state-与-lifecycle), and CRUD with audit columns and tests is in the [plugin-stack example](../../../examples/plugin-stack/README.md).
 
 ## Automated tests
 

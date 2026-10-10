@@ -4,7 +4,7 @@ mod migration;
 mod touch;
 
 pub(crate) use export::export_notes;
-use kxed::axum::http::{HeaderMap, HeaderName};
+use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
@@ -12,8 +12,6 @@ use kxed_plugin_seaorm::AppCtxDatabase;
 pub use migration::migrate;
 pub(crate) use migration::{migration_lock, Migrator};
 pub(crate) use touch::TouchNote;
-
-const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 
 #[derive(Deserialize)]
 pub(crate) struct NoteInput {
@@ -77,16 +75,11 @@ pub(crate) async fn show_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<N
 /// 提交确认丢失时框架回带 `task_id` 的 504 `commit_unknown`，客户端用原 `Idempotency-Key` 重提取回原 Task。
 pub(crate) async fn touch_note(
     Path(id): Path<i64>,
-    headers: HeaderMap,
+    key: Option<IdempotencyKeyHeader>,
     ctx: AppCtx,
 ) -> Result<Json<NoteView>, AppErr> {
     let db = ctx.db()?;
     visible(&db, id).await?;
-    let key = headers
-        .get(IDEMPOTENCY_KEY)
-        .map(|value| value.to_str())
-        .transpose()
-        .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))?;
     match ctx
         .submit(TouchNote { id })
         .maybe_key(key)

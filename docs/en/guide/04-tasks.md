@@ -186,7 +186,7 @@ The errors of submission, `status()`, `output()`, `cancel()` and `lookup_task` a
 | 4xx | The request itself is wrong or conflicts; fix it according to the code and submit again |
 | 500 | Internal error; the body is fixed to `internal error` |
 
-To let clients resend submissions safely, take a stable idempotency key from the request (for example the `Idempotency-Key` header) and put it into `.key(..)`. Every code is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
+To let clients resend submissions safely, take a stable idempotency key from the request and put it into `.key(..)`; when it comes from the `Idempotency-Key` header, take `Option<kxed::http::extract::IdempotencyKeyHeader>` as a handler parameter and pass it to `.maybe_key(..)`, see [Idempotency-Key header](02-http.md#idempotency-key-header). Every code is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
 
 ## Dead letters, priorities and queues
 

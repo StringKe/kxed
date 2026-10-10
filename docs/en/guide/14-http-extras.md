@@ -313,7 +313,7 @@ use kxed::plugins::security::RateQuota;
 static EXPORT_QUOTA: RateQuota = RateQuota::per_minute("notes-export", 1, 2);
 
 async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    let identity = ctx.require_identity()?;
     ctx.rate_limiter()?.check(&EXPORT_QUOTA, identity.subject()).await?;
     Ok(StatusCode::ACCEPTED)
 }
@@ -374,7 +374,7 @@ Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` aft
 use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
 
 async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
-    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    let identity = ctx.require_identity()?;
     let allowed = ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
     allowed.then_some(()).ok_or_else(AppErr::forbidden)?;
     Ok(format!("report {id}"))

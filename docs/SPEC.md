@@ -429,9 +429,9 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 
 HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`ws`、`ws_with_protocols`（WebSocket 路由，见第 5.2 节）、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。中间件通过 axum/tower 方式组合。
 
-prelude 重导出 `Path`、`Query`、`Json`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与 `Form`，解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。`App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
+prelude 重导出 `Path`、`Query`、`Json`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor、`Form` 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（`Option<..>` 时缺头为 `None`，值不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。`App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
 
-下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：读依赖与配置用 `app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`（来自匿名引入的 `kxed::app::AppCtxAccess`），出站调用直接写 `submit`、`emit`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立。
+下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：读依赖与配置用 `app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`、`environment()?`（来自匿名引入的 `kxed::app::AppCtxAccess`），出站调用直接写 `submit`、`emit`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立。
 
 | 上下文 | 传入方式 | 请求身份 |
 |---|---|---|
@@ -462,7 +462,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 
 | 情形 | HTTP 状态 | code | 产生位置 |
 |---|---|---|---|
-| 请求没有所需 guard 的身份 | 401 | `unauthorized` | `Authenticated<G>`、`ctx.grants()` 与 `require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件、Livecell WebSocket 的身份复查（过期或 session 已撤销） |
+| 请求没有所需 guard 的身份 | 401 | `unauthorized` | `Authenticated<G>`、`ctx.require_identity()` 与 `require_identity_for(guard)`、`ctx.grants()` 与 `require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件、Livecell WebSocket 的身份复查（过期或 session 已撤销） |
 | 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件 |
 | 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行 |
 | 取角色与权限的依赖故障或超时 | 503 | `authorization_unavailable` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件 |

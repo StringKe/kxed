@@ -7,7 +7,7 @@ static EXPORT_QUOTA: RateQuota = RateQuota::per_minute("notes-export", 1, 2);
 /// Security 层在认证之前运行，只能按来源计数；导出这类昂贵接口在认证之后再按账户限一次，
 /// 同一出口 IP 后面的不同账户各有额度。超限时回 429 `rate_limited` 并带 `Retry-After`。
 pub(crate) async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+    let identity = ctx.require_identity()?;
     ctx.rate_limiter()?
         .check(&EXPORT_QUOTA, identity.subject())
         .await?;

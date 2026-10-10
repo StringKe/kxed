@@ -5,7 +5,7 @@
 ## 分篇
 
 1. [起点](01-start.md)：一个 binary，一条 HTTP 路由
-2. [HTTP 路由](02-http.md)：handler、`#[derive(ConfigSection)]`、上下文的方法、`AppErr` 与自动化测试
+2. [HTTP 路由](02-http.md)：handler、`#[derive(ConfigSection)]`、路由分组中间件、上下文的方法、`AppErr`、幂等键请求头、关系数据库增删改查与自动化测试
 3. [WebSocket](03-websocket.md)：连接、topic 广播、推送与连接存活
 4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、死信与队列
 5. [Cron](05-cron.md)：周期计划、自定义指标、补跑与重叠、更换与取消
@@ -34,7 +34,7 @@
 | 接下来要做的事 | 读这一份 |
 |---|---|
 | 给应用加现成或能从配置同步构造的业务 state（Mailer、HTTP client） | `App::provide` 或 `App::provide_with`，见 [HTTP 路由的上下文方法](02-http.md#上下文的方法) |
-| 连关系数据库、建业务表与启动迁移 | [SeaORM plugin](../../plugins/seaorm/README.md)：`SeaOrmPlugin` 提供连接池、健康探测与关闭，handler 取连接与查询见 [State 与 lifecycle](../../plugins/seaorm/README.md#state-与-lifecycle)，[业务表迁移](../../plugins/seaorm/README.md#业务表迁移) 写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`，迁移事务里还要先执行其他步骤（例如 Fly 账户表）时才用进阶的 `SerializedMigration` 加 `from_connection`；完整用法见 [检索](12-search.md) |
+| 连关系数据库、建业务表与启动迁移 | 最短写法见 [HTTP 路由的关系数据库](02-http.md#关系数据库)；[SeaORM plugin](../../plugins/seaorm/README.md)：`SeaOrmPlugin` 提供连接池、健康探测与关闭，handler 取连接与查询见 [State 与 lifecycle](../../plugins/seaorm/README.md#state-与-lifecycle)，[业务表迁移](../../plugins/seaorm/README.md#业务表迁移) 写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`，迁移事务里还要先执行其他步骤（例如 Fly 账户表）时才用进阶的 `SerializedMigration` 加 `from_connection`；完整用法见 [检索](12-search.md) |
 | 给应用加后台常驻 service、健康检查、停机收尾或自己的 HTTP 中间件 | [`PLUGIN.md`](../PLUGIN.md)，第 1 节五分钟能跑通一个 Plugin |
 | 选用 SeaORM、Security、Session、Cache、Redis、Object Store、Templates 等官方插件 | [官方插件总表](../../plugins/README.md)，列出每个插件的 facade feature 与配置入口 |
 | 查任一配置键的默认值、环境变量写法与预检范围 | [配置参考](../CONFIGURATION.md) |

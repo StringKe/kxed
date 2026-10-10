@@ -1,5 +1,4 @@
 use crate::AppConfig;
-use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::AuthConfig;
@@ -56,11 +55,10 @@ pub(crate) struct Profile {
 
 pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
     let app = ctx.config::<AppConfig>()?;
-    let repository = ctx.require_state::<ConfigRepository>()?;
     let session_store = ctx.require_state::<SessionStoreScope>()?;
     Ok(Json(BackendInfo {
         name: app.name.clone(),
-        environment: repository.environment().to_owned(),
+        environment: ctx.environment()?,
         session_store: match session_store.locality() {
             SessionStoreLocality::ProcessLocal => "process_local",
             SessionStoreLocality::Shared => "shared",
@@ -156,9 +154,7 @@ pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr>
 }
 
 pub(crate) async fn private_profile(ctx: AppCtx) -> Result<Json<Profile>, AppErr> {
-    let identity = ctx
-        .identity()
-        .ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "identity unavailable"))?;
+    let identity = ctx.require_identity()?;
     Ok(Json(Profile {
         subject: identity.subject().to_owned(),
         tenant: identity.tenant().unwrap_or_default().to_owned(),

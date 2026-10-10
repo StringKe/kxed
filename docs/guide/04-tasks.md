@@ -186,7 +186,7 @@ idempotent 档会让 handler 对外部系统的副作用可能执行多次。用
 | 4xx | 请求本身有问题或冲突，按 code 修正后再提交 |
 | 500 | 内部错误，响应体固定为 `internal error` |
 
-客户端要能安全重发提交时，从请求里取一个稳定的幂等键（例如 `Idempotency-Key` 请求头）放进 `.key(..)`。全部 code 见 [SPEC 的跨能力调用一览](../SPEC.md#121-跨能力调用一览)。
+客户端要能安全重发提交时，从请求里取一个稳定的幂等键放进 `.key(..)`；键来自 `Idempotency-Key` 请求头时 handler 参数写 `Option<kxed::http::extract::IdempotencyKeyHeader>` 交给 `.maybe_key(..)`，见 [幂等键请求头](02-http.md#幂等键请求头)。全部 code 见 [SPEC 的跨能力调用一览](../SPEC.md#121-跨能力调用一览)。
 
 ## 死信、优先级与队列
 

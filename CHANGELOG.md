@@ -303,6 +303,9 @@
 - 启动时 info 日志写出生效的 `App::cron` 代次。
 - 指标 `kxed_task_cron_reconcile_failure_total`：`App::cron` 启动对账在有界重试后仍失败时加一，`prometheus-delivery.yaml` 新增告警 `KxedTaskCronReconcileFailed`。
 - 运维端口 `server.management.bind` 绑到明确的公网地址时，启动写一条 `category=security` 的 warn；通配与私网地址不写。暴露判定把 v4-mapped 的回环地址（`::ffff:127.0.0.1`）算作回环。
+- `ctx.require_identity()` 与 `ctx.require_identity_for(guard)` 取必需身份：没有身份时返回 401 `unauthorized`，认证存储暂时不可用时返回带 `Retry-After` 的 503 `authentication_unavailable`，判定与 `ctx.grants()` 相同；受保护的 handler 不再写 `identity().ok_or_else(AppErr::unauthorized)?`。
+- 上下文方法 `ctx.environment()`（`AppCtxAccess`，任何上下文可用）返回本进程选定的配置环境，不必再取 `ConfigRepository` state。
+- `kxed::http::extract::IdempotencyKeyHeader` 读 `Idempotency-Key` 请求头：参数写 `Option<IdempotencyKeyHeader>` 后直接交给 Task 或 Event 的 `.maybe_key(..)`，值不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，与 `.await` 时长度校验的 code 相同。
 
 ### 变更
 

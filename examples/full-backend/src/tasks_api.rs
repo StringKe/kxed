@@ -1,11 +1,10 @@
 use crate::access::Operator;
-use kxed::axum::http::{HeaderMap, HeaderName};
+use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
 use kxed::task::{CancelOutcome, TaskHandle, TaskOutcome};
 use std::time::Duration;
 
 const MAX_SLEEP_MS: u64 = 60_000;
-const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 
 #[derive(Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -52,18 +51,6 @@ impl NormalTask for SleepTask {
     }
 }
 
-/// 幂等键由客户端给出：按内容派生会把两次正当的相同提交合并成一个 Task。键的长度与字符在 `.await` 时校验。
-pub(super) fn client_key(headers: &HeaderMap) -> Result<Option<&str>, AppErr> {
-    headers
-        .get(IDEMPOTENCY_KEY)
-        .map(|value| {
-            value
-                .to_str()
-                .map_err(|_| AppErr::bad_request("idempotency-key must be visible ASCII"))
-        })
-        .transpose()
-}
-
 #[utoipa::path(
     post, path = "/tasks/sleep", tag = "tasks",
     params(SleepQuery, ("idempotency-key" = Option<String>, Header, description = "Client idempotency key")),
@@ -72,7 +59,7 @@ pub(super) fn client_key(headers: &HeaderMap) -> Result<Option<&str>, AppErr> {
 pub(super) async fn submit_sleep(
     _operator: Operator,
     Query(query): Query<SleepQuery>,
-    headers: HeaderMap,
+    key: Option<IdempotencyKeyHeader>,
     ctx: AppCtx,
 ) -> Result<Json<TaskIdResponse>, AppErr> {
     if query.ms > MAX_SLEEP_MS {
@@ -80,9 +67,10 @@ pub(super) async fn submit_sleep(
             "ms must be in 0..={MAX_SLEEP_MS}"
         )));
     }
+    // 幂等键由客户端给出：按内容派生会把两次正当的相同提交合并成一个 Task。
     let handle = ctx
         .submit(SleepTask { millis: query.ms })
-        .maybe_key(client_key(&headers)?)
+        .maybe_key(key)
         .await?;
     Ok(Json(TaskIdResponse {
         id: handle.id().to_string(),

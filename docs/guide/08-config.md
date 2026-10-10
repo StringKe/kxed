@@ -20,7 +20,6 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 新建 `src/web.rs`：
 
 ```rust
-use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 
 #[derive(Deserialize, ConfigSection)]
@@ -45,10 +44,9 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx.require_state::<ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
-        environment: repository.environment().to_owned(),
+        environment: ctx.environment()?,
         max_text_bytes: chat.max_text_bytes,
     }))
 }
@@ -74,7 +72,7 @@ async fn main() -> kxed::Result<()> {
 
 `#[derive(ConfigSection)]` 从类型名推出 namespace：`ChatConfig` 读 `chat` 这一段。`#[config(default = ..)]` 给字段默认值，没写默认值的字段是必填项；`#[config(check = ..)]` 校验取值区间。
 
-`main` 里不需要先读配置。编入 binary 的 section 在启动时自动校验，取值非法、必填项缺失都在绑定任何端口之前失败，报错写出键名和对应的环境变量。任何上下文都用 `ctx.config::<ChatConfig>()?` 读它。
+`main` 里不需要先读配置。编入 binary 的 section 在启动时自动校验，取值非法、必填项缺失都在绑定任何端口之前失败，报错写出键名和对应的环境变量。任何上下文都用 `ctx.config::<ChatConfig>()?` 读它，本进程选定的环境名用 `ctx.environment()?` 读。
 
 ## 验证
 

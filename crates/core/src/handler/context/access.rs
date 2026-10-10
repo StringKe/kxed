@@ -31,6 +31,11 @@ pub trait AppCtxAccess {
     {
         self.app().config::<T>()
     }
+
+    /// 本进程的配置环境，按环境区分行为时读它，不必取 `ConfigRepository` state。
+    fn environment(&self) -> Result<String, ConfigError> {
+        self.app().environment()
+    }
 }
 
 impl<C> AppCtxAccess for C
@@ -92,6 +97,7 @@ mod tests {
         assert!(ctx.state::<String>().is_none());
         assert_eq!(ctx.config::<ProbeConfig>().unwrap().limit, 9);
         assert_eq!(ctx.app().config::<ProbeConfig>().unwrap().limit, 9);
+        assert_eq!(ctx.environment().unwrap(), "test");
 
         let missing = ctx.require_state::<String>().unwrap_err();
         assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
@@ -106,6 +112,7 @@ mod tests {
             ctx.config::<ProbeConfig>(),
             Err(ConfigError::Unavailable)
         ));
+        assert!(matches!(ctx.environment(), Err(ConfigError::Unavailable)));
     }
 
     /// 经 trait 默认方法与 `AppCtx` 固有方法两层转发后，日志 `at` 仍要指向业务调用行。

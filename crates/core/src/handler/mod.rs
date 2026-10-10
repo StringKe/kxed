@@ -5,6 +5,7 @@ mod context;
 mod error;
 mod extract;
 mod guard;
+mod idempotency;
 pub(crate) mod log_gate;
 #[cfg(feature = "multipart")]
 mod multipart;
@@ -20,6 +21,7 @@ pub use error::database;
 pub use error::{AfterSideEffect, AppErr, AppErrCode};
 pub use extract::{Form, Json, Path, Query};
 pub use guard::{Authenticated, Guard};
+pub use idempotency::IdempotencyKeyHeader;
 #[cfg(feature = "multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
 pub use multipart::Multipart;

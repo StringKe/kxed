@@ -1,7 +1,7 @@
 use super::access::Operator;
-use super::tasks_api::client_key;
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue};
+use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
 use kxed::task::{
     ChildKey, ChildOutcomeOf, MapCtx, MapReduceTask, MapTask, ReduceCtx, TaskOutcome, TaskStatus,
@@ -118,16 +118,15 @@ impl MapReduceTask for ComputeJob {
 )]
 pub(super) async fn compute_report(
     _operator: Operator,
-    headers: HeaderMap,
+    key: Option<IdempotencyKeyHeader>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> Result<(HeaderMap, String), AppErr> {
     let text = message.text.trim().to_owned();
     check_budget(&text)?;
-    let key = client_key(&headers)?;
     let map = ctx
         .submit(ComputeFanout { text: text.clone() })
-        .maybe_key(key);
+        .maybe_key(key.clone());
     let reduce = ctx.submit(ComputeJob { text }).maybe_key(key);
     let mapped = map.await?.outcome().await?;
     if !matches!(mapped.as_ref(), TaskOutcome::Succeeded(_)) {

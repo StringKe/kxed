@@ -887,7 +887,7 @@ let user = ctx.identity().ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "u
 改后：
 
 ```rust
-let user = ctx.identity().ok_or_else(AppErr::unauthorized)?;
+let user = ctx.require_identity()?;
 ```
 
 ## object-store-errors

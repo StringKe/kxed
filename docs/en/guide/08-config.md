@@ -20,7 +20,6 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 Create `src/web.rs`:
 
 ```rust
-use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 
 #[derive(Deserialize, ConfigSection)]
@@ -45,10 +44,9 @@ pub(crate) struct ConfigView {
 }
 
 pub(crate) async fn show_config(ctx: AppCtx) -> Result<Json<ConfigView>, AppErr> {
-    let repository = ctx.require_state::<ConfigRepository>()?;
     let chat = ctx.config::<ChatConfig>()?;
     Ok(Json(ConfigView {
-        environment: repository.environment().to_owned(),
+        environment: ctx.environment()?,
         max_text_bytes: chat.max_text_bytes,
     }))
 }
@@ -74,7 +72,7 @@ async fn main() -> kxed::Result<()> {
 
 `#[derive(ConfigSection)]` derives the namespace from the type name: `ChatConfig` reads the `chat` section. `#[config(default = ..)]` gives a field its default, and a field without a default is required; `#[config(check = ..)]` validates the value range.
 
-`main` does not need to read configuration first. Sections compiled into the binary are validated automatically at startup: an invalid value or a missing required field fails before any port binds, with an error naming the key and its environment variable. Any context reads it with `ctx.config::<ChatConfig>()?`.
+`main` does not need to read configuration first. Sections compiled into the binary are validated automatically at startup: an invalid value or a missing required field fails before any port binds, with an error naming the key and its environment variable. Any context reads it with `ctx.config::<ChatConfig>()?`, and reads the environment name this process selected with `ctx.environment()?`.
 
 ## Verification
 
