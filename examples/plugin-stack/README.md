@@ -90,7 +90,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
 
 Security 层在认证之前运行，`security.rate_limit` 只能按来源或 `rate_limit_key` 计数；导出这类昂贵接口在 handler 里按账户再限一次，同一出口 IP 后面的不同账户各有额度。计数后端与 HTTP 层相同，由 `security.rate_limit.backend` 决定，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
-touch 接受可选的 `Idempotency-Key` 请求头（1..=256 字节可见 ASCII，非法时 400，与已有提交内容不同时 409）。接纳关闭、接纳超时与 Task 存储不可用返回带 `Retry-After` 的 503，这次提交确定没有写入。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。用原 `Idempotency-Key` 重提时存储按键返回已落盘的 Task，handler 照常等它的终态；原写入没有落盘时重提接纳一个新 Task。按 TaskId 在 Task 存储里查不到不是最终结论：确认未知的窗口内，SQLite group commit 中已经开始的批次会等落盘恢复后才提交。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，永远查不到，原 Task 要用同键重提取回。不带键时不要盲目重发，否则可能执行两次。
+touch 接受可选的 `Idempotency-Key` 请求头（可见 ASCII，`IdempotencyKeyHeader` 在已认证请求上拼上 guard 与 subject 前缀，按用户隔离，拼接后总长 1..=256 字节，非法时 400，与已有提交内容不同时 409）。接纳关闭、接纳超时与 Task 存储不可用返回带 `Retry-After` 的 503，这次提交确定没有写入。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。用原 `Idempotency-Key` 重提时存储按键返回已落盘的 Task，handler 照常等它的终态；原写入没有落盘时重提接纳一个新 Task。按 TaskId 在 Task 存储里查不到不是最终结论：确认未知的窗口内，SQLite group commit 中已经开始的批次会等落盘恢复后才提交。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，永远查不到，原 Task 要用同键重提取回。不带键时不要盲目重发，否则可能执行两次。
 
 操作者类型取身份所属 guard，演示 JWT 属于默认 guard `user`、subject 为 `1001`。实体 id 类型 `i64` 与默认的 `audit.actor_id_type = "bigint"` 同族。`tasks.execution.enabled = true` 让本进程执行 touch Task。local 模式使用 SQLite 内存库，`SeaOrmPlugin` 让它存活到 plugin 关闭，notes 表不受连接回收影响。
 

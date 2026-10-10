@@ -100,7 +100,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Handlers are plain axum handlers and return anything that implements `IntoResponse`; the prelude's `Json`, `Query` and `Path` are kxed extractors used the same way as axum's, and a parse failure returns JSON with an `error` code (see "Returning errors" below). kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code. `AppCtx` is an extractor and can appear anywhere in the parameter list; `Json`, which consumes the body, goes last.
+Handlers are plain axum handlers and return anything that implements `IntoResponse`; the prelude's `Json`, `Form`, `Query` and `Path` are kxed extractors used the same way as axum's, and a parse failure returns JSON with an `error` code (see "Returning errors" below). kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code. `AppCtx` is an extractor and can appear anywhere in the parameter list; `Json`, which consumes the body, goes last.
 
 `#[derive(ConfigSection)]` registers this struct as one section of the configuration. The namespace is the snake_case type name without the `Config` suffix, `chat` here; to change it write `#[config(namespace = "..")]`.
 
@@ -272,7 +272,13 @@ async fn place_order(
 }
 ```
 
-It reads the `Idempotency-Key` request header: without the header it is `None`, which sets no key; a value that is not visible ASCII returns 400, an empty value or one longer than `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` returns 400 at `.await`, and both carry the code `task_invalid_idempotency_key`. An endpoint that requires a key declares the parameter as `IdempotencyKeyHeader`, and a missing header returns the same 400. The runnable version is `POST /tasks/sleep` in the [full-backend example](../../../examples/full-backend/README.md).
+It reads the `Idempotency-Key` request header: without the header it is `None`, which sets no key; a value that is not visible ASCII returns 400, an empty value or one longer than `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` returns 400 at `.await`, and both carry the code `task_invalid_idempotency_key`. An endpoint that requires a key declares the parameter as `IdempotencyKeyHeader`, and a missing header returns the same 400.
+
+Task and Event keys are scoped by `(declared name, key)` and shared by every caller: a resend with the same key reuses the first submitter's Task or event, and different content returns `IdempotencyConflict`. So on an authenticated request `IdempotencyKeyHeader` prefixes the key with the primary guard and subject (`<guard>:<subject byte length>:<subject>:<client key>`): two users sending the same key get two records, and nobody can claim your key first. When the authentication store is temporarily unavailable it returns 503 with `Retry-After` instead of falling back to an unscoped key. The combined length is still bounded by `MAX_IDEMPOTENCY_KEY_BYTES`.
+
+An anonymous request uses the key as sent, shared by every anonymous caller, so clients should send an unpredictable value such as a random UUID; a request signed in only on a guard other than the primary one is treated as anonymous too, and its key gets no prefix. When a handler builds its own key for `.key(..)`, put the guard, the subject byte length and the subject into it in the same format, for example `format!("{}:{}:{}:{key}", me.guard(), me.subject().len(), me.subject())`, and add the tenant when there is one.
+
+The runnable version is `POST /tasks/sleep` in the [full-backend example](../../../examples/full-backend/README.md).
 
 ## Relational database
 

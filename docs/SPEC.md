@@ -429,7 +429,7 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 
 HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`ws`、`ws_with_protocols`（WebSocket 路由，见第 5.2 节）、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。中间件通过 axum/tower 方式组合。
 
-prelude 重导出 `Path`、`Query`、`Json`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor、`Form` 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（`Option<..>` 时缺头为 `None`，值不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。`App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
+prelude 重导出 `Path`、`Query`、`Json`、`Form`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（`Option<..>` 时缺头为 `None`，值不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，已认证请求上自动拼 guard 与 subject 前缀，认证存储不可用返回 503 `authentication_unavailable`），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。`App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
 
 下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：读依赖与配置用 `app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`、`environment()?`（来自匿名引入的 `kxed::app::AppCtxAccess`），出站调用直接写 `submit`、`emit`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立。
 
@@ -464,7 +464,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 |---|---|---|---|
 | 请求没有所需 guard 的身份 | 401 | `unauthorized` | `Authenticated<G>`、`ctx.require_identity()` 与 `require_identity_for(guard)`、`ctx.grants()` 与 `require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件、Livecell WebSocket 的身份复查（过期或 session 已撤销） |
 | 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件 |
-| 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行 |
+| 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行，另有 `IdempotencyKeyHeader` |
 | 取角色与权限的依赖故障或超时 | 503 | `authorization_unavailable` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件 |
 | `GuardAccess` 返回的角色或权限不合规（`AccessError::InvalidGrants`），`Settled`，不带 `Retry-After` | 500 | `authorization_invalid_grants` | 同上一行 |
 | 请求没有经过框架 pipeline，拿不到 `RequestContext` | 503 | `request_context_unavailable` | `AppCtx` 与 `Authenticated<G>` 提取器 |
@@ -950,7 +950,7 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 记录已开始的检查点确认丢失 | handler 不运行，交还租约前写回未开始，不计接管 | 无 |
 | 存储在租约到期前始终无法写回 | 这次领取与运行后崩溃无法区分，仍计一次接管 | 无 |
 
-`TaskCtx` 提供 TaskId、mode、attempt、deadline、cancellation、提交时的幂等键 `idempotency_key()`、投递键 `delivery_key()`、`TaskOrigin` 和审计操作者 `actor()`。幂等 fingerprint 不包含操作者，同 key 的重复提交复用首个提交者的 Task。`TaskOrigin::Instance(InstanceTrigger)` 与 `TaskOrigin::Cron(CronOccurrenceId)` 保留调度来源，但不暴露 owner、NodeId 或 Fabric route。`.key(..)` 只在客户端会重发同一请求时需要；非空 key 以 `(声明名字, key)` 为 scope，长度上限 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES`，非法时 `.await` 返回 400 `task_invalid_idempotency_key`；retention内相同key、相同payload digest和等价frozen options返回已有typed handle，不创建第二个Task，内容不同返回`IdempotencyConflict`。fingerprint 对 cancellation 只区分 linked 或 detached，不包含 token identity；fresh admission 的首个 linked token 是 canonical linkage，重复提交不替换或合并 token。已经 cancelled 的 token 在payload encode和dedupe lookup前同步拒绝。
+`TaskCtx` 提供 TaskId、mode、attempt、deadline、cancellation、提交时的幂等键 `idempotency_key()`、投递键 `delivery_key()`、`TaskOrigin` 和审计操作者 `actor()`。幂等 fingerprint 不包含操作者，同 key 的重复提交复用首个提交者的 Task。经 `IdempotencyKeyHeader` 提取的键在 primary guard 已认证的请求上为 `<guard>:<subject 字节数>:<subject>:<客户端键>`，按主体隔离，只在其他 guard 上登录的请求不加前缀，拼接后的总长受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束；primary guard 的认证存储不可用时提取返回 503 `authentication_unavailable`。`TaskOrigin::Instance(InstanceTrigger)` 与 `TaskOrigin::Cron(CronOccurrenceId)` 保留调度来源，但不暴露 owner、NodeId 或 Fabric route。`.key(..)` 只在客户端会重发同一请求时需要；非空 key 以 `(声明名字, key)` 为 scope，长度上限 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES`，非法时 `.await` 返回 400 `task_invalid_idempotency_key`；retention内相同key、相同payload digest和等价frozen options返回已有typed handle，不创建第二个Task，内容不同返回`IdempotencyConflict`。fingerprint 对 cancellation 只区分 linked 或 detached，不包含 token identity；fresh admission 的首个 linked token 是 canonical linkage，重复提交不替换或合并 token。已经 cancelled 的 token 在payload encode和dedupe lookup前同步拒绝。
 
 持久模式在同一数据库和 namespace 中共享幂等记录，跨进程或重启提交同一声明与 key 时复用尚在保留期内的 Task。显式内存模式仅在提交进程及 result TTL 内去重。两者都不能使数据库、HTTP 或其他外部副作用 exactly-once；handler 在业务存储中使用稳定 key 做条件写。
 
@@ -1219,7 +1219,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 方法 | 作用 |
 |---|---|
 | `.key(impl Into<String>)` | 事件的稳定 key（如订单号），合法性在 `.await` 时总按 Task 幂等键同一规则判定，非法时返回 `Submit(InvalidOptions(..))`，400 `task_invalid_idempotency_key`；对持久记录去重，不带 `.within` 时缺省与 `every_process` 订阅者每次 `.await` 都会执行，不带 `.within` 且没有 durable 订阅者时只做合法性判定 |
-| `.maybe_key(Option<impl Into<String>>)` | 键可有可无时用（如可选的 `Idempotency-Key` 请求头）：`Some` 同 `.key`，`None` 等于不设键，与 `Submit::maybe_key` 相同 |
+| `.maybe_key(Option<impl Into<String>>)` | 键可有可无时用（如可选的 `Idempotency-Key` 请求头）：`Some` 同 `.key`，`None` 等于不设键，与 `Submit::maybe_key` 相同；经 `IdempotencyKeyHeader` 的键在已认证请求上已带主体前缀 |
 | `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳本次发布，全部订阅者在事务提交后才执行，回滚则一个都不执行；总要求 SQL Task 存储，与有没有 durable 订阅者无关；非事务连接编译不过 |
 
 每次 `.await` 为 `E` 的每个 durable 订阅者接纳一条持久 NormalTask，声明名字为 `kxed.event.durable`，幂等键为 blake3(event_id + 订阅者名)（derive-key 上下文 `kxed.event.durable.delivery.v1`），handler 在领取它的进程上执行。不带 key 时每次随机生成 event_id，是一个新事件；带 key 时由 `E::NAME` 与调用方 key 派生 event_id（derive-key 上下文 `kxed.event.durable.caller-key.v1`），所以同一事件类型、同一 key 的重发得到同一组投递幂等键，按第 7.4 节的幂等规则在 Task 存储保留期内复用已接纳的记录，不再投递；同一 key 换了事件内容返回 `Submit(IdempotencyConflict)`。durable 订阅者不进进程内队列，也不经 `KIND_EVENT` 投递。

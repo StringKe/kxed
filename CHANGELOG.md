@@ -138,6 +138,8 @@
 - Task：`.within(&txn)` 写入前比较调用方连接与 Task 存储的库身份（PostgreSQL 的库名与 Task 表 OID，MySQL 与 TiDB 的当前库，SQLite 的主库文件），另一个库里残留同名 Task 表时也返回 500 `task_transaction_wrong_database`，原来会静默写进那个库、没有进程领取；接纳因此在调用方事务里先读后写，SQLite 的业务事务改用新增的 `db.begin_write()`（`BeginWrite`）以 IMMEDIATE 开始。见 [task-transaction-identity](docs/UPGRADING.md#task-transaction-identity)。
 - Task：没有 Task 声明与 durable 订阅者的应用，`tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 也打开 Task 存储，只用缺省订阅者的应用写 `emit(..).within(&txn)` 不再返回 500 `event_transaction_unsupported`、不必经 `App::task_store` 注入；打开后启动时连库、建表并做健康检查。见 [task-storage-open](docs/UPGRADING.md#task-storage-open)。
 - 部署：Dockerfile 模板不再在镜像里写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 RUN 上临时放行；不带 cookie 会话、已有其他 CSRF 措施的应用在部署清单里显式写这一项，参考网关不做 CSRF 与 Origin 校验。见 [deploy-template-allow-without-security](docs/UPGRADING.md#deploy-template-allow-without-security)。
+- HTTP：`IdempotencyKeyHeader` 在已认证请求上把 primary guard 与 subject 拼到键前，同一个键不再跨用户命中，认证存储不可用时返回 503 `authentication_unavailable`。见 [idempotency-key-scope](docs/UPGRADING.md#idempotency-key-scope)。
+- `Form` 进入 `kxed::prelude`，与另一个导出 `Form` 的模块同时 glob 引入时报 E0659。见 [prelude-form](docs/UPGRADING.md#prelude-form)。
 
 ### 新增
 

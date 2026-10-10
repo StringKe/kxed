@@ -67,7 +67,7 @@ pub(super) async fn submit_sleep(
             "ms must be in 0..={MAX_SLEEP_MS}"
         )));
     }
-    // 幂等键由客户端给出：按内容派生会把两次正当的相同提交合并成一个 Task。
+    // 幂等键由客户端给出，按内容派生会把两次正当的相同提交合并成一个 Task；提取器已按操作员隔离键。
     let handle = ctx
         .submit(SleepTask { millis: query.ms })
         .maybe_key(key)

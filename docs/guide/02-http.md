@@ -100,7 +100,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-handler 是普通的 axum handler，返回任何 `IntoResponse`；prelude 的 `Json`、`Query`、`Path` 是 kxed 的 extractor，用法与 axum 相同，解析失败时返回带 `error` 码的 JSON（见下文「返回错误」）。kxed 另给两样东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。`AppCtx` 是 extractor，可以放在参数表任意位置，消费 body 的 `Json` 放最后。
+handler 是普通的 axum handler，返回任何 `IntoResponse`；prelude 的 `Json`、`Form`、`Query`、`Path` 是 kxed 的 extractor，用法与 axum 相同，解析失败时返回带 `error` 码的 JSON（见下文「返回错误」）。kxed 另给两样东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。`AppCtx` 是 extractor，可以放在参数表任意位置，消费 body 的 `Json` 放最后。
 
 `#[derive(ConfigSection)]` 把这个 struct 登记成配置的一段。namespace 取类型名去掉 `Config` 后缀的 snake_case，本例是 `chat`，要改时写 `#[config(namespace = "..")]`。
 
@@ -274,7 +274,13 @@ async fn place_order(
 }
 ```
 
-它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值不是可见 ASCII 时返回 400，空值与超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的值在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。可运行的版本是 [full-backend 示例](../../examples/full-backend/README.md) 的 `POST /tasks/sleep`。
+它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值不是可见 ASCII 时返回 400，空值与超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的值在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。
+
+Task 与 Event 的键以 `(声明名字, key)` 为作用域，在全部调用者之间共享：同一个键的重发复用首个提交者的 Task 或事件，内容不同时返回 `IdempotencyConflict`。所以 `IdempotencyKeyHeader` 在已认证请求上自动把 primary guard 与 subject 拼到键前面（`<guard>:<subject 字节数>:<subject>:<客户端键>`），两个用户发出相同的键得到两条记录，别人也不能抢占你的键；认证存储暂时不可用时它返回带 `Retry-After` 的 503，不退化成未隔离的键。拼接后的总长同样受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束。
+
+匿名请求的键原样使用，在全部匿名调用者之间共享，客户端要用随机 UUID 这类不可预测的值；只在非 primary guard 上登录的请求同样按匿名处理，键不加前缀。自己在 handler 里拼键交给 `.key(..)` 时，按同样的格式放进 guard、subject 字节数与 subject，例如 `format!("{}:{}:{}:{key}", me.guard(), me.subject().len(), me.subject())`，有租户时再加 tenant。
+
+可运行的版本是 [full-backend 示例](../../examples/full-backend/README.md) 的 `POST /tasks/sleep`。
 
 ## 关系数据库
 

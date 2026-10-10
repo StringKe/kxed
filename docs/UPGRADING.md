@@ -13,7 +13,7 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open) |
@@ -3156,3 +3156,28 @@ rg -n 'ALLOW_WITHOUT_SECURITY|KXED_CONFIG_CHECK' -g 'Dockerfile*' -g '*.yaml' -g
 ```
 
 迁移：不带 cookie 会话、已有其他 CSRF 措施的应用在部署清单里显式写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`（`docker run -e`、Compose override 的 `environment`、Kubernetes overlay 的 `env`），并删掉 Dockerfile 里的 `ENV` 一行；带 cookie 会话的应用改为注册 SecurityPlugin。自己的 Dockerfile 预检行照新模板加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 前缀；注册了 SecurityPlugin 的应用把这个前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
+
+## idempotency-key-scope
+
+引入提交：Unreleased
+
+`kxed::http::extract::IdempotencyKeyHeader` 在已认证请求上把 primary guard 与 subject 拼到客户端键前，格式为 `<guard>:<subject 字节数>:<subject>:<客户端键>`，同一个键在不同用户之间不再互相命中；匿名请求与只在非 primary guard 上登录的请求，键原样使用。primary guard 的认证存储不可用时，提取返回 503 `authentication_unavailable`，不会退回成未隔离的键。拼接后的总长仍受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束，subject 较长时客户端键可用的长度相应变短。
+
+```bash
+rg -n 'IdempotencyKeyHeader|idempotency_key\(\)' -g '*.rs'
+```
+
+迁移：Task 保留期内升级前写入的键与新键不同，升级窗口内用旧键重发不再命中旧记录，会接纳新 Task，需要严格去重的接口在升级前排空重发；读取 `TaskCtx::idempotency_key()` 原文或断言键原文的代码与测试改为按上述前缀格式解析；客户端键接近长度上限的调用方缩短键。
+
+## prelude-form
+
+引入提交：Unreleased
+
+`Form` 与 `Json`、`Path`、`Query` 一起进入 `kxed::prelude`。同时 glob 引入 prelude 和另一个导出 `Form` 的模块时，使用 `Form` 报 E0659 ambiguous。
+
+```bash
+rg -n 'use .*::\*;' -g '*.rs'
+rg -n '\bForm\b' -g '*.rs'
+```
+
+迁移：报 E0659 的模块改为显式导入其中一个 `Form`；原来写 `use kxed::http::extract::Form;` 的代码不用改。
