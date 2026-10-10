@@ -105,11 +105,15 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     };
     let encoded = kxed_event::payload_bytes(&event).expect("cbor");
     let tell_before = runtime.fabric.metrics().tell_ok_total();
+    let partial_before = runtime.fabric.metrics().topic_partial_busy_total();
+    // 部分投递与 emit 同口径返回 Ok，被拒的部分只体现在指标与 warn 里。
     assert_eq!(
         broadcast_with_runtime(&runtime, "mixed-wire-topic", &event),
-        Err(kxed_presence::BroadcastError::PartiallyDelivered(
-            Reject::TooLarge
-        ))
+        Ok(())
+    );
+    assert_eq!(
+        runtime.fabric.metrics().topic_partial_busy_total(),
+        partial_before + 1
     );
     assert!(runtime.fabric.metrics().tell_ok_total() > tell_before);
     let ClientFrame::Event { body, .. } = binary_receiver

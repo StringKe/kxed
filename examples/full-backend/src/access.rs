@@ -56,7 +56,7 @@ pub(super) fn local_keys_on_loopback(repository: &ConfigRepository) -> Result<()
 
 pub(super) fn install(app: App) -> App {
     app.plugin(AuthPlugin::new())
-        .check(|config| Ok(local_keys_on_loopback(config)?))
+        .config_rule(|config| Ok(local_keys_on_loopback(config)?))
 }
 
 /// 推送、广播和 Task 入口只接受带 `role=operator` claim 的身份；普通用户 token 只能绑定自己的 uid。

@@ -1,10 +1,16 @@
+mod failure;
+
 use super::TaskService;
 use crate::durable::envelope::{unix_millis, Envelope};
 use crate::storage::{
     DeadLetterCursor, DeadLetterScan, TaskAdmission, TaskStoreError, MAX_DEAD_LETTER_PAGE,
 };
 use crate::{TaskControlError, TaskFuture, TaskId, TaskMode, TaskStatus};
+pub use failure::DeadLetterFailure;
+use futures_util::{future, stream, StreamExt};
 use std::time::{Duration, SystemTime};
+
+const FAILURE_READS: usize = 16;
 
 /// 死信列表的一页请求；`name` 为 `None` 时列出全部声明的死信。
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -25,13 +31,15 @@ impl Default for DeadLetterQuery {
     }
 }
 
-/// 一条死信的定位信息；类型化的失败结果用 `TaskService::lookup` 取回 handle 后读 `outcome()`。
+/// 一条死信与它最后一次失败的 code 和文本；类型化的失败结果用 `TaskService::lookup` 取回 handle 后读 `outcome()`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetter {
     pub id: TaskId,
     pub name: String,
     pub version: u32,
     pub dead_at: SystemTime,
+    /// 结果已被回收、读不出来或类型不在本 binary 时为 `None`。
+    pub failure: Option<DeadLetterFailure>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,14 +71,35 @@ impl TaskService {
         let next = (stored.len() == query.limit)
             .then(|| stored.last().map(|letter| letter.cursor()))
             .flatten();
+        let mut failures = vec![None; stored.len()];
+        let ids: Vec<TaskId> = stored.iter().map(|letter| letter.id).collect();
+        let reads = stream::iter(ids.into_iter().enumerate())
+            .map(|(index, id)| async move {
+                let failure = match durable.store.get(id).await {
+                    Ok(Some(task)) => task
+                        .result
+                        .and_then(|wire| failure::describe(&self.inner.registry, &wire)),
+                    _ => None,
+                };
+                (index, failure)
+            })
+            .buffer_unordered(FAILURE_READS)
+            .for_each(|(index, failure)| {
+                failures[index] = failure;
+                future::ready(())
+            });
+        // 整页结果共用一个 control_deadline：列表已读完，没赶上期限的条目只缺失败原因。
+        let _ = tokio::time::timeout(self.inner.settings.control_deadline(), reads).await;
         let letters = stored
             .into_iter()
-            .map(|letter| DeadLetter {
+            .zip(failures)
+            .map(|(letter, failure)| DeadLetter {
                 id: letter.id,
                 name: letter.task_type.identity,
                 version: letter.task_type.version,
                 dead_at: SystemTime::UNIX_EPOCH
                     + Duration::from_millis(u64::try_from(letter.dead_unix_millis).unwrap_or(0)),
+                failure,
             })
             .collect();
         Ok(DeadLetterPage { letters, next })

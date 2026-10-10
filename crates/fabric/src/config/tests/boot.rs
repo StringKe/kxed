@@ -71,7 +71,7 @@ fn every_loopback_form_runs_without_a_psk() {
 /// 直接填字段的 direct assembly 绕过 config source，boot 复核同一条规则。
 #[test]
 fn boot_validation_repeats_the_loopback_rule_for_direct_assembly() {
-    let mut config = FabricConfig::from_vars(|_| None).unwrap();
+    let mut config = FabricConfig::with_ephemeral_ports().unwrap();
     config.gossip_advertise = "192.168.4.2:7901".parse().unwrap();
     assert_eq!(
         config.validate_for_boot().unwrap_err().to_string(),

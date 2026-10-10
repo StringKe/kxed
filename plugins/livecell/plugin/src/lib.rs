@@ -66,6 +66,7 @@ mod forward;
 pub mod fuzz_entry;
 mod hardening;
 mod http;
+mod live_error;
 mod locale;
 pub mod mesh;
 mod metrics;
@@ -93,6 +94,7 @@ pub use config::{
     SessionCookieSettings, SwitchMode, TrustedProxyMode,
 };
 pub use forward::{InboxFuture, LivecellForward, LivecellInbound};
+pub use live_error::live_error_of;
 pub use metrics::{idle_metrics, runtime_metrics};
 pub use notify::LivecellFanout;
 

@@ -25,7 +25,7 @@ use tokio::sync::watch;
 
 impl FabricHandle {
     pub async fn local_only(handler: Arc<dyn MailboxHandler>) -> Self {
-        let config = FabricConfig::from_vars(|_| None).expect("default config");
+        let config = FabricConfig::with_ephemeral_ports().expect("default config");
         boot_inner(config, handler, false, Arc::new(|| true))
             .await
             .expect("local-only Fabric")

@@ -1,4 +1,4 @@
-use kxed::plugins::templates::{AppCtxTemplates, Rendered};
+use kxed::plugins::templates::Rendered;
 use kxed::prelude::*;
 
 #[derive(Deserialize)]

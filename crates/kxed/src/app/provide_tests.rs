@@ -111,16 +111,16 @@ async fn duplicate_state_types_fail_the_check_like_start() {
     }
 }
 
-/// `App::check` 在预检与 start 各执行一次，失败时两边报同一条带调用位置的错误，通过时正常启动。
+/// `App::config_rule` 在预检与 start 各执行一次，失败时两边报同一条带调用位置的错误，通过时正常启动。
 #[tokio::test]
-async fn app_check_runs_in_the_check_and_in_start() {
+async fn config_rule_runs_in_the_check_and_in_start() {
     let app = |limit: u32| {
         App::new()
             .config(runtime_with(&[("app_owned.limit", json!(limit))]))
-            .check(|config| limit_state(config).map(drop))
+            .config_rule(|config| limit_state(config).map(drop))
     };
     let line = line!() - 2;
-    let located = format!("App::check at {}:{line}:", file!());
+    let located = format!("App::config_rule at {}:{line}:", file!());
     let named = |error: &String| error.contains(&located) && error.contains("limit 7 is reserved");
     let report = app(7).check_config();
     assert!(report.errors.iter().any(named), "{report}");

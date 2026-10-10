@@ -119,8 +119,7 @@ impl<'de> Deserialize<'de> for ResidentReply {
 #[diagnostic::on_unimplemented(
     message = "`{R}` does not handle `{Self}`",
     label = "no `Handles<{Self}>` implementation for this Resident",
-    note = "add `#[kxed::handles] impl Handles<{Self}> for {R} {{ type Reply = ..; async fn handle(..) }}`",
-    note = "keep the `.await`: a Resident call or notify is sent only when awaited, so removing it compiles but never sends `{Self}`"
+    note = "add `#[kxed::handles] impl Handles<{Self}> for {R} {{ type Reply = ..; async fn handle(..) }}`"
 )]
 pub trait ResidentMessage<R: Resident>: Send + 'static {
     /// 等于 `<R as Handles<Self>>::Reply`。

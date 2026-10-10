@@ -253,7 +253,7 @@ pub trait AppCtxPush {
     ) -> impl Future<Output = std::result::Result<(), PushError>> + Send + 'static;
 
     /// # Errors
-    /// `BroadcastError::PartiallyDelivered` 表示已有目标收到，调用方不能原样重发；`Rejected` 表示没有任何目标接纳。
+    /// 只有没有任何目标接纳时返回 `BroadcastError::Rejected`；部分目标被拒时返回 `Ok`，被拒部分计入指标并写 warn。
     fn broadcast<E: Event>(
         &self,
         topic: &str,

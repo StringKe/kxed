@@ -1,7 +1,7 @@
 use crate::durable::cron::template::Template;
 use crate::service::TaskService;
 use crate::storage::{CronList, TaskStoreError};
-use crate::{CronControlError, CronScheduleId, MAX_CRON_SCHEDULE_PAGE};
+use crate::{CronControlError, CronReconcileError, CronScheduleId, MAX_CRON_SCHEDULE_PAGE};
 
 impl TaskService {
     /// `App::cron` 的启动对账：取消 `App::cron` 建过、这次启动不再声明、且声明代次不高于 `generation` 的命名计划，返回取消掉的 id。
@@ -11,16 +11,28 @@ impl TaskService {
         &self,
         declared: &[(&str, &str)],
         generation: u64,
-    ) -> Result<Vec<CronScheduleId>, CronControlError> {
+    ) -> Result<Vec<CronScheduleId>, CronReconcileError> {
+        let mut retired = Vec::new();
+        match self.retire_into(declared, generation, &mut retired).await {
+            Ok(()) => Ok(retired),
+            Err(error) => Err(CronReconcileError { retired, error }),
+        }
+    }
+
+    async fn retire_into(
+        &self,
+        declared: &[(&str, &str)],
+        generation: u64,
+        retired: &mut Vec<CronScheduleId>,
+    ) -> Result<(), CronControlError> {
         let Some(durable) = self.inner.durable.get() else {
-            return Ok(Vec::new());
+            return Ok(());
         };
         if !self.inner.settings.scheduling_enabled {
-            return Ok(Vec::new());
+            return Ok(());
         }
         let deadline = self.inner.settings.control_deadline();
         let unavailable = |_| CronControlError::Storage(TaskStoreError::Unavailable);
-        let mut retired = Vec::new();
         for task_type in self.inner.registry.stored_declarations(None) {
             let mut after = None;
             loop {
@@ -72,6 +84,6 @@ impl TaskService {
                 after = page.last().map(|record| record.admission.id);
             }
         }
-        Ok(retired)
+        Ok(())
     }
 }

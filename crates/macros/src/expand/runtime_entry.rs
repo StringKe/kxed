@@ -63,15 +63,30 @@ pub(crate) fn expand_main(attr: TokenStream, item: TokenStream) -> TokenStream {
             .into();
     }
     let private = &facade.private;
+    let kxed = &facade.tokens;
+    let built = build_unix_secs();
     let output = &sig.output;
     let body = &input.block;
     let block: syn::Block = syn::parse_quote!({
         async fn __kxed_main() #output #body
+        #kxed::App::__record_build_generation(#built);
         #private::run_main(__kxed_main())
     });
     input.sig.asyncness = None;
     *input.block = block;
     quote!(#input).into()
+}
+
+/// 应用 crate 每次重新编译都会重新展开，构建时刻就是缺省的 Cron 代次；设了 `SOURCE_DATE_EPOCH` 的可复现构建取它。
+fn build_unix_secs() -> u64 {
+    std::env::var("SOURCE_DATE_EPOCH")
+        .ok()
+        .and_then(|epoch| epoch.trim().parse().ok())
+        .unwrap_or_else(|| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |elapsed| elapsed.as_secs())
+        })
 }
 
 fn names_crate(attr: &proc_macro2::TokenStream) -> bool {

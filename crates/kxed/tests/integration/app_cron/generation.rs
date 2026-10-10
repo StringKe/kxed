@@ -3,7 +3,7 @@ use kxed::app::Running;
 use kxed::prelude::*;
 use kxed::task::TaskSpec;
 
-/// 代次只来自部署配置 `tasks.cron.generation`，同一个 binary 换代次不需要重新构建。
+/// 部署配置 `tasks.cron.generation` 覆盖构建时刻，同一个 binary 换代次不需要重新构建。
 pub(super) fn storage(directory: &tempfile::TempDir, generation: u64) -> ConfigLoader {
     let tasks = directory.path().join("tasks.sqlite");
     let mut loader = ConfigLoader::testing()

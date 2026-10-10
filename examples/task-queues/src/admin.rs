@@ -83,6 +83,9 @@ async fn list_dead(
                     .dead_at
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |at| u64::try_from(at.as_millis()).unwrap_or(u64::MAX)),
+                "failure": letter.failure.as_ref().map(
+                    |failure| json!({ "code": failure.code, "message": failure.message }),
+                ),
             })
         })
         .collect();

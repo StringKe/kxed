@@ -75,7 +75,7 @@ pub(super) fn check_unclaimed(repository: &ConfigRepository, strict: bool) -> Re
     Ok(())
 }
 
-/// 在 `App::check` 与 `provide_with` 的闭包之后判定，它们读过的 section 算应用自用；`strict` 的口径与未认领 namespace 相同。
+/// 在 `App::config_rule`、`uses_config` 与 `provide_with` 的闭包之后判定，它们读过的 section 算应用自用；`strict` 的口径与未认领 namespace 相同。
 pub(super) fn check_unregistered_owners(
     repository: &ConfigRepository,
     registered: &[PluginId],

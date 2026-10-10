@@ -74,6 +74,26 @@ fn validate_secret(field: &str, secret: &SecretString) -> Result<(), ConfigError
     Ok(())
 }
 
+/// 没有 seeds、也没显式写 bind 的单进程不会被当作 seed，公开常量派生的回环 key 只会让同机进程入网，
+/// 这时换成进程内随机材料；显式 bind 表示要当 seed 组网，仍用回环 key。
+pub(super) fn standalone_default(
+    psk: Option<FabricPsk>,
+    seeds: &[String],
+    binds: [Option<&str>; 2],
+) -> Option<FabricPsk> {
+    let explicit_bind = binds
+        .into_iter()
+        .flatten()
+        .any(|bind| !bind.trim().is_empty());
+    if psk.is_some() || !seeds.is_empty() || explicit_bind {
+        return psk;
+    }
+    let mut material = [0u8; MIN_PSK_BYTES];
+    getrandom::fill(&mut material).expect("system CSPRNG for the standalone Fabric key");
+    let hex: String = material.iter().map(|byte| format!("{byte:02x}")).collect();
+    Some(FabricPsk::new(SecretString::from(hex)))
+}
+
 /// 回环默认 key 是公开常量，只能保护同一台主机内的进程；任一端点离开回环（含通配 bind）就必须有 PSK。
 pub(super) fn require_psk_off_loopback(
     psk: Option<&FabricPsk>,

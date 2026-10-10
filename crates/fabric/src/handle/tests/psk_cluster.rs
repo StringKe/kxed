@@ -223,6 +223,63 @@ async fn an_inbound_handshake_without_the_psk_counts_an_auth_reject() {
     handle.shutdown().await;
 }
 
+/// 没有 seeds、没显式 bind 的缺省单进程：同机进程凭公开回环 key 既进不了 gossip 也握不了手，
+/// 两个缺省进程的 key 互不相同；显式 bind 的 seed 仍按回环 key 接纳加入方。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_default_standalone_process_refuses_the_public_loopback_key() {
+    let defaults = [(); 2].map(|()| FabricConfig::from_vars(|_| None).expect("default config"));
+    let key_ids = defaults.each_ref().map(|config| {
+        let psk = config.psk.as_ref().expect("standalone key");
+        FabricKey::from_secret(&psk.primary).key_id()
+    });
+    assert_ne!(key_ids[0], key_ids[1]);
+    let [standalone, _] = defaults;
+    let standalone_cluster = standalone.cluster_id.clone();
+    let standalone = FabricHandle::boot(standalone, CountingHandler::new())
+        .await
+        .expect("standalone");
+    let stream = TcpStream::connect(standalone.cluster_advertise().expect("fabric addr"))
+        .await
+        .expect("inbound connection");
+    let handshake = exchange_hello(
+        stream,
+        stranger_hello(998),
+        &WireShapes::default(),
+        &FabricKeyring::single(FabricKey::loopback()),
+        HandshakeRole::Initiator,
+    )
+    .await;
+    assert_eq!(
+        handshake.err().map(|error| error.kind()),
+        Some(std::io::ErrorKind::PermissionDenied)
+    );
+    let mut joiner_config = controlled_config(100, &standalone_cluster);
+    joiner_config.seeds = vec![standalone.gossip_advertise().expect("gossip").to_string()];
+    joiner_config.placement_quorum = 2;
+    let joiner = FabricHandle::boot(joiner_config, CountingHandler::new())
+        .await
+        .expect("joiner");
+    wait_until(
+        "the standalone process counts the loopback-key gossip",
+        || {
+            standalone
+                .metrics()
+                .gossip_auth_reject
+                .load(Ordering::Relaxed)
+                > 0
+        },
+    )
+    .await;
+    assert_eq!(standalone.live_nodes(), vec![standalone.local_id()]);
+    assert_eq!(standalone.session_count(), 0);
+    joiner.shutdown().await;
+    standalone.shutdown().await;
+
+    let (joiner, seed) = boot_controlled_pair("explicit-loopback-contract").await;
+    joiner.shutdown().await;
+    seed.shutdown().await;
+}
+
 /// dial 侧：对端持不同密钥时握手失败同样计入 auth_reject，不再静默丢弃。
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_outbound_handshake_without_the_psk_counts_an_auth_reject() {

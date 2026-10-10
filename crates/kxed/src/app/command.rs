@@ -14,11 +14,12 @@ const DISABLED: [&str; 4] = [
     "server.public.enabled",
 ];
 
-/// 不加入集群，监听只开在回环的内核分配端口；空串表示不开运维端口、不写服务进程的地址文件。
+/// 不加入集群：Fabric bind 清空后按缺省单进程用进程内随机 key，HTTP 只开在回环的内核分配端口；
+/// 空串还表示不开运维端口、不写服务进程的地址文件。
 const ISOLATED: [(&str, &str); 6] = [
     ("fabric.seeds", ""),
-    ("fabric.cluster.bind", LOOPBACK_ANY_PORT),
-    ("fabric.gossip.bind", LOOPBACK_ANY_PORT),
+    ("fabric.cluster.bind", ""),
+    ("fabric.gossip.bind", ""),
     ("server.http.bind", LOOPBACK_ANY_PORT),
     ("server.management.bind", ""),
     ("server.addr_file", ""),

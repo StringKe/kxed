@@ -1,7 +1,7 @@
 //! 授权裁决的形状：暂时故障只拒绝一次事件，页面与导航每次 mount 与事件共用一次批量裁决。
 
 use super::{Counter, Flaky};
-use crate::panel::{Panel, PanelAccess, PanelFuture};
+use crate::panel::{Panel, PanelAccess};
 use crate::resource::tests::{call, message};
 use kxed_livecell_sdui::{LivecellRuntime, Viewer};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -62,18 +62,18 @@ async fn an_access_error_rejects_one_event_without_clearing_the_page() {
 struct Batches(std::sync::Mutex<Vec<usize>>);
 
 impl PanelAccess for Batches {
-    fn allows<'a>(&'a self, _: &'a str, _: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
-        Box::pin(async { Err("single-path decision".to_string()) })
+    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+        Err("single-path decision".to_string())
     }
 
-    fn allows_paths<'a>(
-        &'a self,
-        _: &'a str,
-        _: &'a Viewer,
-        paths: &'a [String],
-    ) -> PanelFuture<'a, Vec<bool>> {
+    async fn allows_paths(
+        &self,
+        _: &str,
+        _: &Viewer,
+        paths: &[String],
+    ) -> Result<Vec<bool>, String> {
         self.0.lock().unwrap().push(paths.len());
-        Box::pin(async move { Ok(vec![true; paths.len()]) })
+        Ok(vec![true; paths.len()])
     }
 }
 

@@ -17,10 +17,10 @@ note: required by a bound in `kxed_resident::Handles`
    |                                  ^^^^^^^^^^^^^^^^^^^ required by this bound in `Handles`
 
 error[E0277]: `Room` does not handle `Pong`
-  --> tests/ui/fail_all_features/handles_missing.rs:29:54
+  --> tests/ui/fail_all_features/handles_missing.rs:29:43
    |
 29 |     let _ = ctx.resident::<Room>("lobby").call(Pong).await;
-   |                                                      ^^^^^ no `Handles<Pong>` implementation for this Resident
+   |                                           ^^^^ no `Handles<Pong>` implementation for this Resident
    |
 help: the trait `ResidentMessage<Room>` is not implemented for `Pong`
   --> tests/ui/fail_all_features/handles_missing.rs:7:1
@@ -28,11 +28,3 @@ help: the trait `ResidentMessage<Room>` is not implemented for `Pong`
  7 | struct Pong;
    | ^^^^^^^^^^^
    = note: add `#[kxed::handles] impl Handles<Pong> for Room { type Reply = ..; async fn handle(..) }`
-   = note: keep the `.await`: a Resident call or notify is sent only when awaited, so removing it compiles but never sends `Pong`
-   = note: required for `ResidentCallFuture<'_, Room, Pong>` to implement `std::future::Future`
-   = note: required for `ResidentCallFuture<'_, Room, Pong>` to implement `IntoFuture`
-help: remove the `.await`
-   |
-29 -     let _ = ctx.resident::<Room>("lobby").call(Pong).await;
-29 +     let _ = ctx.resident::<Room>("lobby").call(Pong);
-   |

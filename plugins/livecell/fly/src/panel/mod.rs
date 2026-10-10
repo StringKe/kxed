@@ -7,7 +7,9 @@ mod routes;
 #[cfg(test)]
 mod tests;
 
-pub use access::{PanelAccess, PanelFuture};
+pub use access::PanelAccess;
+
+use access::ErasedPanelAccess;
 
 use kxed_livecell_sdui::{
     Brand, Html, LiveComponent, LiveResult, LivecellRuntime, MountContext, MountError, Viewer,
@@ -29,7 +31,7 @@ struct Entry {
 struct Shared {
     id: String,
     brand: Brand,
-    access: Arc<dyn PanelAccess>,
+    access: Arc<dyn ErasedPanelAccess>,
     tenant_parameter: Option<String>,
     tools: Option<Tools>,
     entries: Vec<Entry>,
@@ -43,7 +45,11 @@ pub struct Panel {
 }
 
 impl Panel {
-    pub fn new(id: impl Into<String>, base: impl AsRef<str>, access: Arc<dyn PanelAccess>) -> Self {
+    pub fn new(
+        id: impl Into<String>,
+        base: impl AsRef<str>,
+        access: Arc<impl PanelAccess>,
+    ) -> Self {
         let id = id.into();
         Self {
             base: crate::ResourceRoutes::new(base).index(),

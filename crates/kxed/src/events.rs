@@ -4,13 +4,15 @@ use crate::runtime::Runtime;
 use crate::topic::{TopicFanout, TopicSnapshot};
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
-use kxed_core::PushError;
+use kxed_core::{CallFailure, PushError};
 use kxed_event::{
     __event_codec, encode_event, event_json_from_parts, event_json_result, Event, EventJsonError,
 };
 use kxed_fabric::{Reject, Uid, KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT};
 use kxed_presence::{BroadcastError, ClientFrame, FrameJsonError, FrameSendError, FrameSink};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) fn event_frame<E: Event>(event: &E) -> std::result::Result<ClientFrame, Reject> {
     let body = encode_event(event, kxed_fabric::MAX_PAYLOAD)?;
@@ -165,10 +167,31 @@ pub(crate) fn broadcast_with_runtime<E: Event>(
             if remote_rejected.is_none() && remote_missed.is_none() {
                 runtime.fabric.metrics().record_topic_partial_busy();
             }
-            Err(BroadcastError::PartiallyDelivered(reject))
+            if partial_warn_due() {
+                tracing::warn!(
+                    topic,
+                    reason = CallFailure::code(&reject),
+                    delivered = local_delivered + remote_delivered,
+                    "broadcast was partially delivered; members whose send queue was full or whose process was unreachable missed this event"
+                );
+            }
+            Ok(())
         }
         Some(reject) => Err(BroadcastError::Rejected(reject)),
     }
+}
+
+/// 一条慢连接会让之后每次广播都部分投递，全进程每 10 秒只写一条 warn，次数看 `kxed_topic_partial_busy_total`。
+fn partial_warn_due() -> bool {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let last = LAST.load(Ordering::Relaxed);
+    now >= last.saturating_add(10)
+        && LAST
+            .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
 }
 
 pub(crate) fn fanout_local(
@@ -180,7 +203,7 @@ pub(crate) fn fanout_local(
     fanout_connections(topics, topic, connections, frame).0
 }
 
-/// 返回本机 fan-out 的结局与 `try_send` 成功的 sink 数：部分 sink 接纳时调用方要报部分投递。
+/// 返回本机 fan-out 的结局与 `try_send` 成功的 sink 数：有 sink 接纳时调用方按部分投递返回 `Ok` 并计数。
 fn fanout_connections(
     topics: &TopicFanout,
     topic: &str,

@@ -61,21 +61,23 @@ async fn a_configured_section_without_its_plugin_fails_the_check_and_start() {
         .expect("config.strict = false only warns");
 }
 
-/// `App::check` 或 `provide_with` 的闭包读过一次即算应用自用，预检与 start 都通过。
+/// `App::config_rule` 或 `provide_with` 的闭包读过一次即算应用自用，预检与 start 都通过。
 #[tokio::test]
 async fn a_section_the_app_reads_is_its_own() {
     let valid = strict_with_limit();
     let checked = || {
-        App::new().config(runtime_with(&valid)).check(|config| {
-            config.config::<PluginOwned>()?;
-            Ok(())
-        })
+        App::new()
+            .config(runtime_with(&valid))
+            .config_rule(|config| {
+                config.config::<PluginOwned>()?;
+                Ok(())
+            })
     };
     let report = checked().check_config();
     assert!(report.is_ok(), "{report}");
     start_outcome(checked())
         .await
-        .expect("a section the App reads in App::check is its own");
+        .expect("a section the App reads in App::config_rule is its own");
 
     let provided = || {
         App::new()
@@ -90,6 +92,36 @@ async fn a_section_the_app_reads_is_its_own() {
         .expect("a section the App reads in provide_with is its own");
     assert_eq!(running.require_state::<Limit>().expect("provided").0, 1);
     running.shutdown().await.expect("app shutdown");
+}
+
+/// `uses_config` 一行认领 plugin 的 section：合法时两边通过，取值不合法时预检与 start 报同一条带调用位置的错误。
+#[tokio::test]
+async fn uses_config_claims_and_validates_the_section() {
+    let valid = strict_with_limit();
+    let using = || {
+        App::new()
+            .config(runtime_with(&valid))
+            .uses_config::<PluginOwned>()
+    };
+    let report = using().check_config();
+    assert!(report.is_ok(), "{report}");
+    start_outcome(using())
+        .await
+        .expect("a section declared with uses_config is the App's own");
+
+    let invalid = [("plugin_owned.limit", json!("many"))];
+    let broken = || {
+        App::new()
+            .config(runtime_with(&invalid))
+            .uses_config::<PluginOwned>()
+    };
+    let report = broken().check_config();
+    let names = |error: &String| {
+        error.contains("App::uses_config at") && error.contains("plugin_owned.limit")
+    };
+    assert!(report.errors.iter().any(names), "{report}");
+    let started = start_outcome(broken()).await.unwrap_err();
+    assert!(names(&started), "{started}");
 }
 
 /// 注册后两边按同一 schema 校验；只声明不注册时预检按声明校验，start 在启动 plugin 之前失败。

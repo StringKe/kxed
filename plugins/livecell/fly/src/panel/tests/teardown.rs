@@ -1,4 +1,4 @@
-use crate::panel::{Panel, PanelAccess, PanelFuture};
+use crate::panel::{Panel, PanelAccess};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellRuntime,
     RenderContext, Viewer,
@@ -11,8 +11,8 @@ use std::task::Poll;
 struct Open;
 
 impl PanelAccess for Open {
-    fn allows<'a>(&'a self, _: &'a str, _: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+        Ok(true)
     }
 }
 

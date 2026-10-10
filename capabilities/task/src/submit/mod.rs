@@ -142,7 +142,7 @@ impl<T> Submit<'_, T> {
         self.options(|options| options.with_priority(priority))
     }
 
-    /// 与某个实体同进程执行；放置面不可用时退化到本机执行。
+    /// 与某个实体同进程执行；放置面 degraded 时退回普通执行路由，见 SPEC 第 7.7 节。
     pub fn affinity(self, affinity: TaskAffinity) -> Self {
         self.options(|options| options.with_affinity(affinity))
     }

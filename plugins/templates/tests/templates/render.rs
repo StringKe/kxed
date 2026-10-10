@@ -124,6 +124,28 @@ async fn names_outside_the_directory_are_not_loaded() {
 }
 
 #[tokio::test]
+async fn missing_broken_and_failing_templates_are_internal_errors() {
+    let fixture = Fixture::new(&[
+        ("broken.html", "{{ unclosed"),
+        ("failing.html", "{% include \"absent.html\" %}"),
+        ("page.html", "fine"),
+    ]);
+    let mut running = fixture
+        .harness()
+        .plugin(TemplatesPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let templates = running.require_state::<Templates>().unwrap();
+    for name in ["absent.html", "broken.html", "failing.html"] {
+        let error = templates.render(name, ()).unwrap_err();
+        assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR, "{name}");
+    }
+    assert_eq!(templates.render("page.html", ()).unwrap().body(), "fine");
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn rendering_without_the_plugin_is_an_internal_error() {
     let mut running = kxed_core::testing::PluginHarness::new()
         .boot()

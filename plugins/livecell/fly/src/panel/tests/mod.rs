@@ -9,7 +9,7 @@ mod revocation;
 mod teardown;
 mod theme;
 
-use super::{Panel, PanelAccess, PanelFuture};
+use super::{Panel, PanelAccess};
 use kxed_livecell_sdui::{
     ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellRuntime,
     MountContext, QueryContext, RenderContext, Viewer,
@@ -22,9 +22,8 @@ use std::sync::Arc;
 struct Access(AtomicBool);
 
 impl PanelAccess for Access {
-    fn allows<'a>(&'a self, _: &'a str, viewer: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
-        let allowed = self.0.load(Ordering::SeqCst) && viewer.subject() == Some("alice");
-        Box::pin(async move { Ok(allowed) })
+    async fn allows(&self, _: &str, viewer: &Viewer, _: &str) -> Result<bool, String> {
+        Ok(self.0.load(Ordering::SeqCst) && viewer.subject() == Some("alice"))
     }
 }
 
@@ -32,20 +31,18 @@ impl PanelAccess for Access {
 struct Flaky(AtomicUsize);
 
 impl PanelAccess for Flaky {
-    fn allows<'a>(&'a self, _: &'a str, _: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
+    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
         let failing = self
             .0
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
                 left.checked_sub(1)
             })
             .is_ok();
-        Box::pin(async move {
-            if failing {
-                Err("Session store timed out".to_string())
-            } else {
-                Ok(true)
-            }
-        })
+        if failing {
+            Err("Session store timed out".to_string())
+        } else {
+            Ok(true)
+        }
     }
 }
 

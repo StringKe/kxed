@@ -64,7 +64,7 @@ pub fn check_registered_sections(
 }
 
 /// 配了值、读取它的 plugin 本 App 都没注册、应用也没读过的 section，每项写成 `<namespace> (<plugin>)`，
-/// 多个 owner 用 ` or ` 连接。调用方要在 `App::check` 与 `provide_with` 的闭包执行之后判定，它们读过的 section 算应用自用；
+/// 多个 owner 用 ` or ` 连接。调用方要在 `App::config_rule`、`uses_config` 与 `provide_with` 的闭包执行之后判定，它们读过的 section 算应用自用；
 /// 无法判定某个 namespace 是否配了值时返回 `ConfigError`，不当作没配置放过。
 pub fn unregistered_owner_sections(
     repository: &ConfigRepository,

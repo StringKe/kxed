@@ -39,9 +39,9 @@ pub use context::{CancellationToken, MapCtx, ReduceCtx, TaskCtx, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
 pub use cron::{
     CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
-    CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronScheduleError, CronScheduleId,
-    CronScheduleInfo, ParseCronOccurrenceIdError, ParseCronScheduleIdError, MAX_CRON_NAME_BYTES,
-    MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
+    CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronReconcileError, CronScheduleError,
+    CronScheduleId, CronScheduleInfo, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
+    MAX_CRON_NAME_BYTES, MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
 };
 pub use declaration::{validate_registry, TaskDeclaration, TaskRegistryError, Tasks};
 pub use error::{
@@ -82,7 +82,8 @@ pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOu
 pub use output_error::TaskOutputError;
 pub use registry::TaskRegistrationError;
 pub use service::{
-    DeadLetter, DeadLetterPage, DeadLetterQuery, TaskBacklog, TaskService, TaskServiceError,
+    DeadLetter, DeadLetterFailure, DeadLetterPage, DeadLetterQuery, TaskBacklog, TaskService,
+    TaskServiceError,
 };
 pub use settings::{
     QueueSettings, TaskSettingRule, TaskSettings, TaskSettingsError, DEFAULT_TASK_QUEUE,

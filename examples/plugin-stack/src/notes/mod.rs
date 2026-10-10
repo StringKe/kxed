@@ -5,12 +5,11 @@ mod touch;
 
 pub(crate) use export::export_notes;
 use kxed::axum::http::{HeaderMap, HeaderName};
-use kxed::plugin::{Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun};
+use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::prelude::*;
-use kxed::tracing;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
-use kxed_plugin_seaorm::{ErrorCause, SeaOrmPlugin};
+use kxed_plugin_seaorm::SeaOrmPlugin;
 pub use migration::migrate;
 pub(crate) use touch::TouchNote;
 
@@ -26,15 +25,7 @@ impl Plugin for NotesPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let db = ctx.require_state::<DatabaseConnection>()?;
-        migrate(&db).await.map_err(|error| {
-            let cause = ErrorCause::of(&error);
-            tracing::error!(
-                kind = cause.kind,
-                code = cause.code.as_deref(),
-                "notes migration failed"
-            );
-            PluginError::message("notes migration failed")
-        })
+        Ok(migrate(&db).await?)
     }
 }
 

@@ -3,7 +3,7 @@ use kxed::plugins::livecell::fly::sdui::{
     TextColumn, TextInput, Viewer,
 };
 use kxed::plugins::livecell::fly::{
-    PanelAccess, PanelFuture, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
+    PanelAccess, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
@@ -18,13 +18,8 @@ pub(super) const LIST_PATH: &str = "/orders";
 pub(super) struct OpenPanel;
 
 impl PanelAccess for OpenPanel {
-    fn allows<'a>(
-        &'a self,
-        _panel: &'a str,
-        _viewer: &'a Viewer,
-        _path: &'a str,
-    ) -> PanelFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn allows(&self, _panel: &str, _viewer: &Viewer, _path: &str) -> Result<bool, String> {
+        Ok(true)
     }
 }
 

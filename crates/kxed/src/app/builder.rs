@@ -118,8 +118,13 @@ impl App {
         self
     }
 
+    /// 闭包里 `get(a).get(b)` 这类 MethodRouter 自身的重复也由 axum panic，同样收成启动错误。
     pub fn routes(mut self, configure: impl FnOnce(&mut Router)) -> Self {
-        configure(&mut self.router);
+        let router = &mut self.router;
+        if let Err(reason) = kxed_core::catch_route_conflict(|| configure(router)) {
+            self.startup_errors
+                .push(format!("App::routes panicked: {reason}"));
+        }
         self
     }
 

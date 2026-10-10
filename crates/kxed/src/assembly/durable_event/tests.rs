@@ -27,19 +27,60 @@ async fn a_record_whose_handler_is_gone_retries_for_another_version_to_take_it()
     assert_eq!(
         error,
         DurableDeliveryError::HandlerMissing {
-            handler: "renamed".to_owned()
+            handler: "renamed".to_owned(),
+            event: "Missing".to_owned(),
         }
     );
     let policy = <DurableEventDelivery as kxed_task::TaskSpec>::RETRY;
     let retried = |error: &DurableDeliveryError| error.class().can_retry(policy.is_idempotent());
     assert!(retried(&error));
-    assert!(retried(&DurableDeliveryError::Failed(
-        "transient".to_owned()
-    )));
-    assert!(!retried(&DurableDeliveryError::Settled("final".to_owned())));
-    assert!(!retried(&DurableDeliveryError::Rejected {
-        handler: "decode".to_owned()
+    assert!(retried(&DurableDeliveryError::Failed {
+        handler: named("mail"),
+        event: named("Paid"),
+        message: named("transient"),
     }));
+    assert!(!retried(&DurableDeliveryError::Settled {
+        handler: named("mail"),
+        event: named("Paid"),
+        message: named("final"),
+    }));
+    assert!(!retried(&DurableDeliveryError::Rejected {
+        handler: named("decode"),
+        event: named("Paid"),
+    }));
+}
+
+fn named(name: &str) -> String {
+    name.to_owned()
+}
+
+/// 截满的字段仍装得进结果上限：编码超限会让这次失败绕过重试直接进死信。
+#[test]
+fn the_largest_delivery_error_fits_the_result_limit() {
+    use super::task::FIELD_BYTES;
+    use kxed_task::TaskSpec;
+
+    let full = || "é".repeat(FIELD_BYTES / 2);
+    let limit = DurableEventDelivery::MAX_ENCODED_RESULT_BYTES;
+    for error in [
+        DurableDeliveryError::EventMismatch {
+            handler: full(),
+            delivered: full(),
+            expected: full(),
+        },
+        DurableDeliveryError::Failed {
+            handler: full(),
+            event: full(),
+            message: full(),
+        },
+        DurableDeliveryError::Settled {
+            handler: full(),
+            event: full(),
+            message: full(),
+        },
+    ] {
+        assert!(crate::serialization::payload_fits(&error, limit), "{error}");
+    }
 }
 
 #[test]

@@ -100,7 +100,8 @@ async fn the_name_aliases_and_former_default_reach_the_subscriber() {
     assert_eq!(
         missing,
         DurableDeliveryError::HandlerMissing {
-            handler: "app::gone::on_renamed".to_owned()
+            handler: "app::gone::on_renamed".to_owned(),
+            event: Renamed::NAME.to_owned(),
         }
     );
     assert!(retried(&missing));
@@ -160,5 +161,25 @@ async fn stored_records_under_an_old_name_run_and_unknown_names_retry_before_dea
         dead.letters.iter().any(|letter| letter.id == gone.id()),
         "the exhausted record is kept for requeue_dead"
     );
+
+    // 三个字符串加 CBOR 字段名的错误也要装得进结果上限，按策略重试而不是第一次失败就进死信。
+    let mismatched = app
+        .submit(DurableEventDelivery {
+            event: "billing::events::RenamedAfterTheRollingUpgrade".to_owned(),
+            ..record("billing.on_renamed", 1)
+        })
+        .key("renamed-mismatch")
+        .retry(retry)
+        .await
+        .expect("admit a record of another event");
+    let outcome = tokio::time::timeout(EVENT_LIMIT, mismatched.outcome())
+        .await
+        .expect("the mismatched record settles")
+        .expect("result");
+    let TaskOutcome::Failed(TaskFailure::RetryExhausted { attempts, last }) = &*outcome else {
+        panic!("an event mismatch is retried before it gives up: {outcome:?}");
+    };
+    assert_eq!(*attempts, 3);
+    assert!(matches!(last, DurableDeliveryError::EventMismatch { .. }));
     running.shutdown().await.expect("shutdown");
 }

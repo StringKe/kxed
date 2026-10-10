@@ -79,7 +79,7 @@ impl App {
         let addr_file = server.addr_file;
         let mut transport = server.limits;
         self.apply_overrides(&mut task, &mut transport)?;
-        let cron_generation = task.cron_generation;
+        let cron_generation = super::cron::cron_generation(task.cron_generation);
         crate::assembly::DefaultAssembly::validate(&self)?;
         tokio::select! {
             biased;
@@ -290,16 +290,22 @@ async fn schedule_crons(
     {
         Ok(retired) if !retired.is_empty() => {
             let ids: Vec<String> = retired.iter().map(ToString::to_string).collect();
-            // 同代次以最后启动的进程为准：滚动发布里旧版本进程重启也会走到这里，所以取消要醒目。
+            // 取消会停掉业务计划，即使是发布删掉计划的预期结果也要醒目。
             tracing::warn!(
                 schedules = %ids.join(","),
                 generation,
-                "cancelled Cron schedules no longer declared by App::cron at this generation; if a newer release declares them, raise tasks.cron.generation on every release so older processes cannot retire its plans"
+                "cancelled Cron schedules no longer declared by App::cron in this build; if a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation: remove the override and restart a process of the newer build"
             );
         }
         Ok(_) => {}
-        Err(error) => {
-            tracing::warn!(error = %error, "App::cron reconciliation failed; undeclared schedules keep firing until the next start");
+        Err(failure) => {
+            let ids: Vec<String> = failure.retired.iter().map(ToString::to_string).collect();
+            tracing::warn!(
+                error = %failure.error,
+                retired = %ids.join(","),
+                generation,
+                "App::cron reconciliation failed after cancelling the listed schedules; the remaining undeclared schedules keep firing until the next start"
+            );
         }
     }
     Ok(())

@@ -17,12 +17,16 @@ pub(crate) struct DurableEventDelivery {
     pub(super) payload: Bytes,
 }
 
+/// 每个字符串字段编码前截到这个长度，最坏的变体（三个字段都截满）也装得进结果上限，失败分类不会被编码上限改写成直接进死信。
+pub(super) const FIELD_BYTES: usize = 1024;
+
 /// 找不到订阅者或订阅者改听了另一个 Event 时，滚动升级里另一个版本的进程可能还认得这条记录，按退避重试到用完次数再进死信；
-/// `Settled` 与解码失败重试也不会成功，直接进入死信。
+/// `Settled` 与解码失败重试也不会成功，直接进入死信。每个变体都带订阅者与 Event 名，死信列表据此辨认。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum DurableDeliveryError {
     HandlerMissing {
         handler: String,
+        event: String,
     },
     EventMismatch {
         handler: String,
@@ -31,17 +35,27 @@ pub(crate) enum DurableDeliveryError {
     },
     Rejected {
         handler: String,
+        event: String,
     },
-    Failed(String),
-    Settled(String),
+    Failed {
+        handler: String,
+        event: String,
+        message: String,
+    },
+    Settled {
+        handler: String,
+        event: String,
+        message: String,
+    },
 }
 
 impl std::fmt::Display for DurableDeliveryError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::HandlerMissing { handler } => {
-                write!(formatter, "durable subscriber {handler} is not declared in this binary")
-            }
+            Self::HandlerMissing { handler, event } => write!(
+                formatter,
+                "durable subscriber {handler} of {event} is not declared in this binary"
+            ),
             Self::EventMismatch {
                 handler,
                 delivered,
@@ -50,12 +64,29 @@ impl std::fmt::Display for DurableDeliveryError {
                 formatter,
                 "durable subscriber {handler} listens to {expected}, the delivery carries {delivered}"
             ),
-            Self::Rejected { handler } => {
-                write!(formatter, "durable subscriber {handler} could not decode the event")
+            Self::Rejected { handler, event } => {
+                write!(formatter, "durable subscriber {handler} could not decode {event}")
             }
-            Self::Failed(message) | Self::Settled(message) => formatter.write_str(message),
+            Self::Failed {
+                handler,
+                event,
+                message,
+            }
+            | Self::Settled {
+                handler,
+                event,
+                message,
+            } => write!(
+                formatter,
+                "durable subscriber {handler} of {event} failed: {message}"
+            ),
         }
     }
+}
+
+fn clipped(mut text: String) -> String {
+    text.truncate(text.floor_char_boundary(FIELD_BYTES));
+    text
 }
 
 impl std::error::Error for DurableDeliveryError {}
@@ -67,17 +98,17 @@ impl CallFailure for DurableDeliveryError {
             Self::HandlerMissing { .. } => "event_durable_handler_missing",
             Self::EventMismatch { .. } => "event_durable_event_mismatch",
             Self::Rejected { .. } => "event_durable_rejected",
-            Self::Failed(_) => "event_durable_failed",
-            Self::Settled(_) => "event_durable_settled",
+            Self::Failed { .. } => "event_durable_failed",
+            Self::Settled { .. } => "event_durable_settled",
         }
     }
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::HandlerMissing { .. } | Self::EventMismatch { .. } | Self::Failed(_) => {
+            Self::HandlerMissing { .. } | Self::EventMismatch { .. } | Self::Failed { .. } => {
                 FailureClass::Indeterminate
             }
-            Self::Rejected { .. } | Self::Settled(_) => FailureClass::Settled,
+            Self::Rejected { .. } | Self::Settled { .. } => FailureClass::Settled,
         }
     }
 }
@@ -90,7 +121,8 @@ impl TaskSpec for DurableEventDelivery {
     const MODE: TaskMode = TaskMode::Normal;
     /// 整条记录（payload 加 Event 名与订阅者名）超出时 `emit_durable` 返回 `Encode(Reject::TooLarge)`。
     const MAX_ENCODED_INPUT_BYTES: usize = kxed_task::MAX_TASK_INPUT_BYTES;
-    const MAX_ENCODED_RESULT_BYTES: usize = 64;
+    /// 三个截满 `FIELD_BYTES` 的字段加 CBOR 变体名与字段名仍在上限内。
+    const MAX_ENCODED_RESULT_BYTES: usize = 4 * FIELD_BYTES;
     const DEAD_LETTER: bool = true;
     const RETRY: RetryPolicy = RetryPolicy::at_least_once();
 
@@ -122,7 +154,8 @@ pub(super) async fn deliver(
             );
         }
         return Err(DurableDeliveryError::HandlerMissing {
-            handler: record.handler,
+            handler: clipped(record.handler),
+            event: clipped(record.event),
         });
     };
     if handler.event != record.event {
@@ -135,21 +168,31 @@ pub(super) async fn deliver(
             );
         }
         return Err(DurableDeliveryError::EventMismatch {
-            handler: record.handler,
-            delivered: record.event,
-            expected: handler.event.to_owned(),
+            handler: clipped(record.handler),
+            delivered: clipped(record.event),
+            expected: clipped(handler.event.to_owned()),
         });
     }
+    let (name, event) = (clipped(record.handler), clipped(record.event));
     match invoke_durable(handler, record.payload, app, task).await {
         EventOnOutcome::Handled => Ok(()),
         EventOnOutcome::DecodeRejected => Err(DurableDeliveryError::Rejected {
-            handler: record.handler,
+            handler: name,
+            event,
         }),
         EventOnOutcome::Failed {
             message,
             class: Some(FailureClass::Settled),
-        } => Err(DurableDeliveryError::Settled(message)),
-        EventOnOutcome::Failed { message, .. } => Err(DurableDeliveryError::Failed(message)),
+        } => Err(DurableDeliveryError::Settled {
+            handler: name,
+            event,
+            message: clipped(message),
+        }),
+        EventOnOutcome::Failed { message, .. } => Err(DurableDeliveryError::Failed {
+            handler: name,
+            event,
+            message: clipped(message),
+        }),
     }
 }
 

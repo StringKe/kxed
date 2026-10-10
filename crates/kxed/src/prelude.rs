@@ -4,6 +4,12 @@
 pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::dispatch::DispatchError;
 pub use crate::net::{Ws, WsFrame};
+#[cfg(feature = "i18n")]
+pub use crate::plugins::i18n::AppCtxI18n as _;
+#[cfg(feature = "object-store")]
+pub use crate::plugins::object_store::AppCtxObjectStore as _;
+#[cfg(feature = "templates")]
+pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::resident::{Handles, Resident, ResidentCtx};
 pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCtx};
 /// 扩展 trait 只引入方法：任何上下文直接调用 `state`、`config`、`submit`、`emit`、`resident`、`push`，

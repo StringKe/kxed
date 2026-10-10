@@ -13,7 +13,6 @@ use access::Operator;
 use kxed::bytes::BytesMut;
 use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
 use kxed::prelude::*;
-use kxed::presence::BroadcastError;
 use kxed::tracing;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -162,13 +161,7 @@ async fn broadcast_to_topic(
         message_type: ServerMessageType::HttpBroadcast,
         text: message.text,
     };
-    match ctx.broadcast(&topic, event) {
-        Ok(()) => {}
-        Err(BroadcastError::PartiallyDelivered(reason)) => {
-            tracing::warn!(%reason, %topic, "broadcast partially delivered");
-        }
-        Err(error) => return Err(error.into()),
-    }
+    ctx.broadcast(&topic, event)?;
     Ok("accepted\n")
 }
 
@@ -186,7 +179,7 @@ async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
             text: message.text,
         };
         if let Err(error) = socket.broadcast("lobby", event) {
-            tracing::warn!(%error, "lobby broadcast was not fully delivered");
+            tracing::warn!(%error, "lobby broadcast reached no member");
         }
     }
     Ok(())

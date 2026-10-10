@@ -11,7 +11,9 @@ pub(crate) mod identity;
 /// 两侧共享同一份定义，而不是各自复制一遍状态枚举。
 pub(crate) mod protocol;
 
-pub use error::{CronControlError, CronLookupError, CronReadError, CronScheduleError};
+pub use error::{
+    CronControlError, CronLookupError, CronReadError, CronReconcileError, CronScheduleError,
+};
 pub use id::{
     CronOccurrenceCursor, CronOccurrenceId, CronScheduleId, ParseCronOccurrenceIdError,
     ParseCronScheduleIdError,

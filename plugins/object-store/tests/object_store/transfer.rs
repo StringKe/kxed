@@ -74,6 +74,41 @@ async fn a_writer_publishes_the_object_only_on_finish() {
 }
 
 #[tokio::test]
+async fn every_read_path_reports_a_missing_object_as_not_found() {
+    let stores = stores();
+    let path = Path::from("exports/missing.csv");
+    let errors = [
+        stores.get(&path).await.unwrap_err(),
+        stores.get_range(&path, 0..4).await.unwrap_err(),
+        stores.head(&path).await.unwrap_err(),
+        stores.reader(&path).await.unwrap_err(),
+    ];
+    for error in errors {
+        assert!(error.is_not_found(), "{error}");
+        assert_eq!(error.code(), "object_store_not_found");
+    }
+    stores.put(&path, "rows").await.unwrap();
+    stores.delete(&path).await.unwrap();
+    assert!(stores.get(&path).await.unwrap_err().is_not_found());
+}
+
+#[tokio::test]
+async fn a_reader_with_a_chunk_larger_than_the_object_returns_it_once() {
+    let stores = stores();
+    let path = Path::from("exports/small.txt");
+    stores.put(&path, "abc").await.unwrap();
+    let mut reader = stores.reader(&path).await.unwrap().with_chunk_size(1024);
+    assert_eq!(reader.next_chunk().await.unwrap().unwrap().as_ref(), b"abc");
+    assert!(reader.next_chunk().await.unwrap().is_none());
+
+    let empty = Path::from("exports/empty.txt");
+    stores.put(&empty, "").await.unwrap();
+    let mut reader = stores.reader(&empty).await.unwrap();
+    assert_eq!(reader.meta().size, 0);
+    assert!(reader.next_chunk().await.unwrap().is_none());
+}
+
+#[tokio::test]
 async fn signing_needs_a_signer_and_reads_stay_bounded() {
     let error = stores()
         .signed_url(Method::GET, &Path::from("a"), Duration::from_secs(60))

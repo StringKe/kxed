@@ -4,15 +4,15 @@ use crate::{LivecellPlugin, LivecellRuntime};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{Locale, Viewer};
-use kxed_livecell_fly::{Panel, PanelAccess, PanelFuture};
+use kxed_livecell_fly::{Panel, PanelAccess};
 use serde_json::json;
 use std::sync::Arc;
 
 struct Everyone;
 
 impl PanelAccess for Everyone {
-    fn allows<'a>(&'a self, _: &'a str, _: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
-        Box::pin(async { Ok(true) })
+    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+        Ok(true)
     }
 }
 

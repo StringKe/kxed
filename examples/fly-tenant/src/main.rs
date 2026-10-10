@@ -29,11 +29,8 @@ async fn main() -> kxed::Result<()> {
     App::new()
         // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用按工作目录或 KXED_CONFIG_DIR 读取。
         .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
-        // `database` 归未注册的 SeaOrmPlugin，预检本不读它；在这里判定一次，缺 `database.url` 时预检就以 78 退出。
-        .check(|config| {
-            config.config::<DatabaseConfig>()?;
-            Ok(())
-        })
+        // `database` 归未注册的 SeaOrmPlugin，声明自用后预检与启动都校验它，缺 `database.url` 时预检就以 78 退出。
+        .uses_config::<DatabaseConfig>()
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugins_with(move |config| connect(config, runtime))

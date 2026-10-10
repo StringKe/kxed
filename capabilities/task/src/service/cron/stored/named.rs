@@ -78,7 +78,7 @@ impl TaskService {
                         name,
                         stored_generation = stored.declared_generation(),
                         process_generation = template.declared_generation(),
-                        "App::cron kept the schedule declared by a higher generation; raise tasks.cron.generation for this release to apply its plan"
+                        "App::cron kept the schedule declared by a higher generation, usually a newer build; to apply this build's plan, deploy it as the newer build or set tasks.cron.generation above the stored generation"
                     );
                     return Ok(self.stored_cron_handle(record));
                 }

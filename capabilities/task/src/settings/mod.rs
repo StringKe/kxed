@@ -42,7 +42,7 @@ pub struct TaskSettings {
     pub cron_resume_fence: Duration,
     /// `CronMisfire::Skip` 的计划里，最后一个到期 occurrence 落后存储时钟不超过它时照常触发，超过就跳过。
     pub cron_misfire_grace: Duration,
-    /// 本进程 `App::cron` 声明的代次：启动对账不改写、也不取消更高代次声明的计划，由部署配置逐次发布递增。
+    /// 本进程 `App::cron` 声明的代次：启动对账不改写、也不取消更高代次声明的计划；0 时 facade 取构建时刻。
     pub cron_generation: u64,
     /// `false` 时本进程不参与 cron 触发（`take_due_owned` 只推进 cursor，
     /// 不产生 admission），但 `schedule_cron` 仍然正常注册，不报错。

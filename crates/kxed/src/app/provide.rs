@@ -1,7 +1,7 @@
 use super::builder::{set_once, StateProvider};
 use super::App;
 use crate::plugin::{PluginError, PluginManager};
-use kxed_core::{ConfigLoader, ConfigRepository};
+use kxed_core::{ConfigLoader, ConfigRepository, ConfigSection};
 use std::any::{type_name, TypeId};
 use std::panic::Location;
 
@@ -60,16 +60,32 @@ impl App {
         self
     }
 
-    /// 应用自己的配置判定，例如 `|config| { config.config::<DatabaseConfig>()?; Ok(()) }`：预检与 `start` 各执行一次，
+    /// 应用自己的配置判定，例如拒绝 local 环境的演示密钥绑到回环之外：预检与 `start` 各执行一次，
     /// 失败时两边报同一条带调用位置的错误，`start` 不启动任何 plugin。闭包同步执行、不做 I/O。
     #[track_caller]
-    pub fn check<F>(mut self, check: F) -> Self
+    pub fn config_rule<F>(mut self, rule: F) -> Self
     where
         F: Fn(&ConfigRepository) -> crate::Result<()> + Send + 'static,
     {
         let caller = Location::caller();
         self.configured.push(Box::new(move |config| {
-            check(config).map_err(|error| format!("App::check at {caller} failed: {error}"))?;
+            rule(config)
+                .map_err(|error| format!("App::config_rule at {caller} failed: {error}"))?;
+            let nothing: StateProvider = Box::new(|_: &mut PluginManager| Ok(()));
+            Ok(nothing)
+        }));
+        self
+    }
+
+    /// 应用自己使用 plugin 认领的 section，例如在 [`App::plugins_with`] 闭包里用 `DatabaseConfig` 自己连库、不注册 `SeaOrmPlugin`。
+    /// 预检不执行那个闭包，这一行让预检与 `start` 各读取校验一次，缺键时两边报同一条错误，这段配置也不再算漏注册的 plugin。
+    #[track_caller]
+    pub fn uses_config<S: ConfigSection>(mut self) -> Self {
+        let caller = Location::caller();
+        self.configured.push(Box::new(move |config| {
+            config
+                .config::<S>()
+                .map_err(|error| format!("App::uses_config at {caller} failed: {error}"))?;
             let nothing: StateProvider = Box::new(|_: &mut PluginManager| Ok(()));
             Ok(nothing)
         }));

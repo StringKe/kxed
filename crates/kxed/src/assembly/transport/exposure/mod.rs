@@ -1,5 +1,5 @@
 use crate::plugin::PluginResult;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 /// 绑定之前按配置地址判定；`0.0.0.0` 与 `[::]` 这类通配地址按非回环处理。
 pub(super) struct ExposurePolicy {
@@ -76,7 +76,7 @@ pub(super) fn log_exposure(policy: &ExposurePolicy) {
             category = "security",
             key,
             %bind,
-            "HTTP listener is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, WebSocket Origin check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies"
+            "{key} {bind} is reachable beyond loopback without SecurityPlugin (server.http.allow_without_security = true): no CSRF check, WebSocket Origin check, CORS policy, security headers or rate limit; only server.http.max_body_bytes bounds request bodies"
         ),
         Some(ExposureNotice::Loopback(Listener { key, addr: bind })) => tracing::info!(
             target: "kxed::runtime",
@@ -92,6 +92,13 @@ pub(super) fn log_exposure(policy: &ExposurePolicy) {
             %bind,
             "HTTP listener is bound to loopback while security.trusted_proxy.policy is unset: if a reverse proxy on this host serves it, every client shares the proxy IP and one rate-limit bucket; set it to \"forwarded_headers\" when that proxy sets X-Forwarded-For, or \"peer\" when clients connect directly"
         ),
+        Some(ExposureNotice::Background(Listener { key, addr: bind })) => tracing::warn!(
+            target: "kxed::runtime",
+            category = "security",
+            key,
+            %bind,
+            "this process has server.public.enabled = false but its HTTP listener is bound to a wildcard or public address: /metrics, /healthz and /readyz are served there without authentication; bind it to loopback or a private network address, or probe server.management.bind instead"
+        ),
         None => {}
     }
 }
@@ -101,6 +108,7 @@ enum ExposureNotice {
     Acknowledged(Listener),
     Loopback(Listener),
     TrustedProxyUnset(Listener),
+    Background(Listener),
 }
 
 fn listeners(policy: &ExposurePolicy) -> impl Iterator<Item = Listener> {
@@ -111,9 +119,13 @@ fn listeners(policy: &ExposurePolicy) -> impl Iterator<Item = Listener> {
         .chain(policy.websocket.map(Listener::websocket))
 }
 
+/// 后台进程不绑定 WebSocket 端口，HTTP 面不做启动拒绝，绑到通配或公网地址时只写 warn。
 fn exposure_notice(policy: &ExposurePolicy) -> Option<ExposureNotice> {
     if !policy.public_enabled {
-        return None;
+        return policy
+            .http
+            .filter(|addr| !loopback_or_private(addr.ip()))
+            .map(|addr| ExposureNotice::Background(Listener::http(addr)));
     }
     let exposed = exposed_bind(policy);
     let loopback = listeners(policy).next();
@@ -130,6 +142,13 @@ fn exposure_notice(policy: &ExposurePolicy) -> Option<ExposureNotice> {
     }
 }
 
+fn loopback_or_private(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
+    }
+}
+
 /// `PUBLIC_CONNECTIONS` 关闭的进程只有运维 HTTP 面，不受这两条规则约束。
 fn exposed_bind(policy: &ExposurePolicy) -> Option<Listener> {
     if !policy.public_enabled {
@@ -139,190 +158,4 @@ fn exposed_bind(policy: &ExposurePolicy) -> Option<Listener> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn policy(http: &str, management: bool, security: bool, allow: bool) -> ExposurePolicy {
-        ExposurePolicy {
-            http: Some(http.parse().unwrap()),
-            websocket: None,
-            management_configured: management,
-            security_registered: security,
-            allow_without_security: allow,
-            public_enabled: true,
-            trusted_proxy_unset: false,
-        }
-    }
-
-    #[test]
-    fn a_public_bind_with_an_unset_trusted_proxy_policy_is_rejected() {
-        let mut unset = policy("0.0.0.0:8080", true, true, false);
-        unset.trusted_proxy_unset = true;
-        let error = rejection(&unset).unwrap();
-        for expected in [
-            "security.trusted_proxy.policy",
-            "\"peer\"",
-            "\"forwarded_headers\"",
-        ] {
-            assert!(error.contains(expected), "{error}");
-        }
-        let mut loopback = policy("127.0.0.1:8080", false, true, false);
-        loopback.trusted_proxy_unset = true;
-        assert_eq!(rejection(&loopback), None);
-        unset.trusted_proxy_unset = false;
-        assert_eq!(rejection(&unset), None);
-    }
-
-    fn rejection(policy: &ExposurePolicy) -> Option<String> {
-        check_exposure(policy).err().map(|error| error.to_string())
-    }
-
-    #[test]
-    fn loopback_binds_need_neither_security_nor_management() {
-        assert_eq!(
-            rejection(&policy("127.0.0.1:8080", false, false, false)),
-            None
-        );
-        assert_eq!(rejection(&policy("[::1]:8080", false, false, false)), None);
-    }
-
-    #[test]
-    fn a_public_bind_without_security_is_rejected_unless_acknowledged() {
-        for bind in ["0.0.0.0:8080", "[::]:8080", "10.0.0.5:8080"] {
-            let error = rejection(&policy(bind, true, false, false)).unwrap();
-            assert!(error.contains("allow_without_security"), "{error}");
-            assert_eq!(rejection(&policy(bind, true, false, true)), None);
-        }
-    }
-
-    #[test]
-    fn the_acknowledgement_does_not_waive_the_management_listener() {
-        let error = rejection(&policy("0.0.0.0:8080", false, false, true)).unwrap();
-        assert!(
-            error.contains("server.management.bind is required"),
-            "{error}"
-        );
-        let error = rejection(&policy("0.0.0.0:8080", false, true, false)).unwrap();
-        assert!(
-            error.contains("server.management.bind is required"),
-            "{error}"
-        );
-        assert_eq!(rejection(&policy("0.0.0.0:8080", true, true, false)), None);
-    }
-
-    #[test]
-    fn a_public_websocket_listener_counts_as_exposure() {
-        let mut exposed = policy("127.0.0.1:8080", false, false, false);
-        exposed.websocket = Some("0.0.0.0:8081".parse().unwrap());
-        let error = rejection(&exposed).unwrap();
-        assert!(
-            error.starts_with("server.websocket.bind 0.0.0.0:8081 is reachable beyond loopback"),
-            "{error}"
-        );
-        assert!(!error.contains("server.http.bind"), "{error}");
-        exposed.allow_without_security = true;
-        let error = rejection(&exposed).unwrap();
-        assert!(
-            error.contains("required when server.websocket.bind is not loopback"),
-            "{error}"
-        );
-        exposed.management_configured = true;
-        assert_eq!(
-            exposure_notice(&exposed),
-            Some(ExposureNotice::Acknowledged(Listener::websocket(
-                "0.0.0.0:8081".parse().unwrap()
-            )))
-        );
-        exposed.security_registered = true;
-        exposed.trusted_proxy_unset = true;
-        let error = rejection(&exposed).unwrap();
-        assert!(
-            error.starts_with("server.websocket.bind 0.0.0.0:8081 is reachable beyond loopback while security.trusted_proxy.policy is unset"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn a_public_http_listener_is_reported_under_its_own_key() {
-        let error = rejection(&policy("0.0.0.0:8080", false, false, false)).unwrap();
-        assert!(
-            error.starts_with("server.http.bind 0.0.0.0:8080 is reachable beyond loopback"),
-            "{error}"
-        );
-        let error = rejection(&policy("0.0.0.0:8080", false, false, true)).unwrap();
-        assert!(
-            error.contains("required when server.http.bind is not loopback"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn listeners_are_classified_for_the_startup_notice() {
-        let loopback = policy("127.0.0.1:8080", false, false, false);
-        assert_eq!(
-            exposure_notice(&loopback),
-            Some(ExposureNotice::Loopback(Listener::http(
-                "127.0.0.1:8080".parse().unwrap()
-            )))
-        );
-        let acknowledged = policy("0.0.0.0:8080", true, false, true);
-        assert_eq!(
-            exposure_notice(&acknowledged),
-            Some(ExposureNotice::Acknowledged(Listener::http(
-                "0.0.0.0:8080".parse().unwrap()
-            )))
-        );
-        assert_eq!(
-            exposure_notice(&policy("127.0.0.1:8080", false, true, false)),
-            None
-        );
-        let mut background = loopback;
-        background.public_enabled = false;
-        assert_eq!(exposure_notice(&background), None);
-    }
-
-    #[test]
-    fn a_loopback_bind_with_security_and_an_unset_trusted_proxy_policy_is_flagged() {
-        let mut unset = policy("127.0.0.1:8080", false, true, false);
-        unset.trusted_proxy_unset = true;
-        assert_eq!(
-            exposure_notice(&unset),
-            Some(ExposureNotice::TrustedProxyUnset(Listener::http(
-                "127.0.0.1:8080".parse().unwrap()
-            )))
-        );
-        let mut public = policy("0.0.0.0:8080", true, true, false);
-        public.trusted_proxy_unset = true;
-        assert_eq!(exposure_notice(&public), None);
-        unset.public_enabled = false;
-        assert_eq!(exposure_notice(&unset), None);
-    }
-
-    #[test]
-    fn every_missing_exposure_item_is_reported_in_one_error() {
-        let error = rejection(&policy("0.0.0.0:8080", false, false, false)).unwrap();
-        assert!(error.contains("without SecurityPlugin"), "{error}");
-        assert!(
-            error.contains("server.management.bind is required"),
-            "{error}"
-        );
-        let mut unset = policy("0.0.0.0:8080", false, true, false);
-        unset.trusted_proxy_unset = true;
-        let error = rejection(&unset).unwrap();
-        assert!(
-            error.contains("server.management.bind is required"),
-            "{error}"
-        );
-        assert!(
-            error.contains("security.trusted_proxy.policy is unset"),
-            "{error}"
-        );
-    }
-
-    #[test]
-    fn processes_without_public_connections_are_exempt() {
-        let mut background = policy("0.0.0.0:8080", false, false, false);
-        background.public_enabled = false;
-        assert_eq!(rejection(&background), None);
-    }
-}
+mod tests;

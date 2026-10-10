@@ -120,10 +120,7 @@ async fn publish_kxed(mut ws: Ws) -> Result<(), AppErr> {
         };
         let status = match ws.broadcast(&topic(group), event) {
             Ok(()) => 0_u8,
-            Err(
-                BroadcastError::Rejected(Reject::Busy)
-                | BroadcastError::PartiallyDelivered(Reject::Busy),
-            ) => 1_u8,
+            Err(BroadcastError::Rejected(Reject::Busy)) => 1_u8,
             Err(other) => return Err(other.into()),
         };
         if ws.send_bytes(ack(status, sequence)).is_err() {

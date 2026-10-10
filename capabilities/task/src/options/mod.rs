@@ -76,7 +76,7 @@ impl TaskOptions {
         self.idempotency_key = Some(key);
     }
 
-    /// 放置面不可用时框架退化到本机执行，不会因为算不出目标就让整条链失败。
+    /// 放置面 degraded 时框架退回普通执行路由，不会因为算不出目标就让整条链失败。
     pub(crate) fn with_affinity(mut self, affinity: TaskAffinity) -> Self {
         self.affinity = Some(affinity);
         self

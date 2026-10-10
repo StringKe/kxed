@@ -1,15 +1,34 @@
 //! durable 订阅者的 `Err` 按 `CallFailure` 分类决定重试还是直接进死信，没有记录分类的 `AppErr` 5xx 重试；
 //! 执行时不在每进程订阅的 Task 接纳闸门里。
 
+use super::keyed_tests::runtime;
 use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
-use crate::{event, on, AppCtx, AppErr, CallFailure};
+use crate::{event, on, App, AppCtx, AppErr, CallFailure};
 use axum::http::StatusCode;
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_event::Event;
-use kxed_task::TaskSpec;
+use kxed_task::{
+    AppCtxTasks as _, DeadLetterQuery, RetryPolicy, TaskFailure, TaskOutcome, TaskService, TaskSpec,
+};
+use std::time::Duration;
 
 #[event]
 struct DurableOutcome {
     status: u16,
+}
+
+#[event]
+struct LongFailure {
+    bytes: usize,
+}
+
+/// 模拟 SMTP 瞬时故障：错误文本远长于旧的结果上限，仍要按策略重试。
+#[on(LongFailure, durable)]
+async fn long_failure(event: LongFailure) -> Result<(), AppErr> {
+    Err(AppErr::new(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "4".repeat(event.bytes),
+    ))
 }
 
 #[on(DurableOutcome, durable)]
@@ -48,7 +67,14 @@ async fn a_settled_error_is_final_and_the_others_retry() {
     let settled = deliver_status(422)
         .await
         .expect_err("422 is a settled business error");
-    assert_eq!(settled, DurableDeliveryError::Settled("probe".to_owned()));
+    assert_eq!(
+        settled,
+        DurableDeliveryError::Settled {
+            handler: "answer".to_owned(),
+            event: DurableOutcome::NAME.to_owned(),
+            message: "probe".to_owned(),
+        }
+    );
     assert!(!retried(&settled));
 
     // 没有记录分类的 5xx 按状态码推出分类：503 确定没执行，其余结果未知，durable 投递都会重试。
@@ -56,7 +82,70 @@ async fn a_settled_error_is_final_and_the_others_retry() {
         let error = deliver_status(status)
             .await
             .expect_err("unclassified 5xx is retried");
-        assert_eq!(error, DurableDeliveryError::Failed("probe".to_owned()));
+        assert_eq!(
+            error,
+            DurableDeliveryError::Failed {
+                handler: "answer".to_owned(),
+                event: DurableOutcome::NAME.to_owned(),
+                message: "probe".to_owned(),
+            }
+        );
         assert!(retried(&error));
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_long_failure_retries_by_policy_and_the_dead_letter_names_it() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let running = App::new()
+        .config(runtime(&directory.path().join("tasks.sqlite")))
+        .start()
+        .await
+        .expect("start");
+    let app: &AppCtx = running.as_ref();
+    let record = DurableEventDelivery {
+        event: LongFailure::NAME.to_owned(),
+        handler: "long_failure".to_owned(),
+        payload: kxed_event::payload_bytes(&LongFailure { bytes: 200 }).expect("encode"),
+    };
+    let handle = app
+        .submit(record)
+        .key("long-failure")
+        .retry(RetryPolicy::exponential(3, Duration::from_millis(1)).idempotent())
+        .await
+        .expect("admit the delivery");
+    let outcome = tokio::time::timeout(EVENT_LIMIT, handle.outcome())
+        .await
+        .expect("the delivery settles")
+        .expect("result");
+    let TaskOutcome::Failed(TaskFailure::RetryExhausted { attempts, last }) = &*outcome else {
+        panic!("a long transient failure is retried, not dead on the first attempt: {outcome:?}");
+    };
+    assert_eq!(*attempts, 3);
+    let DurableDeliveryError::Failed { message, .. } = last else {
+        panic!("the last failure keeps its class: {last:?}");
+    };
+    assert_eq!(message.len(), 200);
+
+    let service = app.state::<TaskService>().expect("task service");
+    let page = service
+        .dead_letters(DeadLetterQuery::default())
+        .await
+        .expect("dead letters");
+    let letter = page
+        .letters
+        .iter()
+        .find(|letter| letter.id == handle.id())
+        .expect("the exhausted delivery is a dead letter");
+    let failure = letter
+        .failure
+        .as_ref()
+        .expect("the dead letter keeps its failure");
+    assert_eq!(failure.code, "event_durable_failed");
+    assert!(
+        failure.message.contains("long_failure") && failure.message.contains(LongFailure::NAME),
+        "{}",
+        failure.message
+    );
+    running.shutdown().await.expect("shutdown");
 }

@@ -30,23 +30,74 @@ async fn both_accept(build: fn() -> App, overrides: &[(&'static str, Value)]) {
     assert!(started.is_ok(), "{started:?}");
 }
 
-/// 同一路径同一方法注册两次不 panic：预检列出、start 失败，不同方法照常共用路径。
+/// axum 会 panic 的登记组合不 panic：预检列出、start 失败，不同方法照常共用路径。
 #[tokio::test]
-async fn a_duplicate_http_route_is_a_startup_error() {
-    fn duplicated() -> App {
+async fn a_conflicting_http_route_is_a_startup_error() {
+    use axum::routing::{get, post};
+    fn shorthand() -> App {
         App::new().routes(|router| {
             router.get("/notes", || async { "first" });
             router.post("/notes", || async { "create" });
             router.get("/notes", || async { "second" });
         })
     }
+    fn method_router() -> App {
+        App::new().routes(|router| {
+            router.route("/notes", get(|| async { "first" }));
+            router.route("/notes", get(|| async { "second" }));
+        })
+    }
+    fn mixed() -> App {
+        App::new().routes(|router| {
+            router.get("/notes", || async { "first" });
+            router.route(
+                "/notes",
+                get(|| async { "second" }).post(|| async { "create" }),
+            );
+        })
+    }
+    fn parameter_names() -> App {
+        App::new().routes(|router| {
+            router.get("/notes/{id}", || async { "show" });
+            router.put("/notes/{note}", || async { "update" });
+        })
+    }
+    fn merged() -> App {
+        App::new()
+            .routes(|router| {
+                router.get("/notes", || async { "first" });
+            })
+            .axum_router(axum::Router::new().route("/notes", get(|| async { "second" })))
+    }
+    fn chained() -> App {
+        App::new().routes(|router| {
+            router.route(
+                "/notes",
+                get(|| async { "first" }).get(|| async { "second" }),
+            );
+        })
+    }
     fn distinct() -> App {
         App::new().routes(|router| {
             router.get("/notes", || async { "list" });
-            router.post("/notes", || async { "create" });
+            router.route("/notes", post(|| async { "create" }));
+            router.get("/notes/{id}", || async { "show" });
+            router.put("/notes/{id}", || async { "update" });
         })
     }
-    both_reject(duplicated, &[], "duplicate HTTP route GET /notes").await;
+    let duplicate_get = "Handler for `GET /notes` already exists";
+    both_reject(shorthand, &[], "conflicting HTTP route /notes").await;
+    both_reject(shorthand, &[], duplicate_get).await;
+    both_reject(method_router, &[], duplicate_get).await;
+    both_reject(mixed, &[], "conflicting HTTP route /notes").await;
+    both_reject(parameter_names, &[], "conflicting HTTP route /notes/{note}").await;
+    both_reject(merged, &[], "conflicting axum router").await;
+    both_reject(
+        chained,
+        &[],
+        "App::routes panicked: Overlapping method route",
+    )
+    .await;
     both_accept(distinct, &[]).await;
 }
 

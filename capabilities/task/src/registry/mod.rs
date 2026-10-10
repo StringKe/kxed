@@ -53,6 +53,11 @@ pub(crate) trait ErasedRunner: Send + Sync {
         FailureClass::Indeterminate
     }
 
+    /// 死信列表展示业务错误的 code 与文本；没有 `CallFailure` 的错误类型给不出这两项。
+    fn business_failure(&self, _error: &[u8]) -> Option<(&'static str, String)> {
+        None
+    }
+
     fn restore_reducer(&self, _state: &[u8]) -> Result<Box<dyn ErasedReducer>, PayloadError> {
         Err(PayloadError::Invalid)
     }
@@ -251,6 +256,11 @@ impl Registry {
             && entry.version == T::VERSION
             && entry.mode == T::MODE)
             .then(|| entry.runner.clone())
+    }
+
+    pub fn business_failure(&self, kind: u64, error: &[u8]) -> Option<(&'static str, String)> {
+        let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
+        entries.get(&kind)?.runner.business_failure(error)
     }
 
     /// `identity` 可以是别名：返回的 identity 是主 identity，新写入的记录不再使用旧名。

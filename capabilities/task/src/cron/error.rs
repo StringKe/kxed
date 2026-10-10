@@ -81,3 +81,12 @@ pub enum CronReadError {
     #[error("Cron control service is closed")]
     Closed,
 }
+
+/// 启动对账中途失败。`retired` 是出错前已经取消的计划，调用方要和失败一起报告，否则这些取消无处可查。
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{error} ({} schedules already retired)", retired.len())]
+pub struct CronReconcileError {
+    pub retired: Vec<super::CronScheduleId>,
+    #[source]
+    pub error: CronControlError,
+}

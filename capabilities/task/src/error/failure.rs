@@ -4,7 +4,7 @@ use crate::TaskFailure;
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
 impl<E> TaskFailure<E> {
-    fn failure_code(&self) -> &'static str {
+    pub(crate) fn failure_code(&self) -> &'static str {
         match self {
             Self::Business(_) => "task_business",
             Self::Map(_) => "task_map_failed",

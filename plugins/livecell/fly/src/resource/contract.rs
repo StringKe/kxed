@@ -5,7 +5,9 @@ use super::{
 };
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
-use kxed_livecell_sdui::table::{RecordSource, Table, TableQuery, TableState};
+use kxed_livecell_sdui::table::{
+    RecordError, RecordFuture, RecordPage, RecordSource, Table, TableQuery, TableState,
+};
 use kxed_livecell_sdui::{cell_text, MountReason, Viewer};
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -124,8 +126,21 @@ pub trait ResourceContract: Send + Sync + 'static {
         id: Option<&Self::Id>,
     ) -> impl Future<Output = Result<ResourceAccess, ResourceError>> + Send;
 
-    /// 数据源必须将 viewer 的租户与行级条件应用于查询及总数统计。
-    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource>;
+    /// 列表一页的取数，必须将 viewer 的租户与行级条件应用于查询及总数统计。默认交给 `records` 的数据源；
+    /// 平铺列表只实现这一个方法即可，树形子行与展开行的数据仍由 `records` 提供。
+    fn list(
+        &self,
+        viewer: &Viewer,
+        query: &TableQuery,
+    ) -> impl Future<Output = Result<RecordPage, ResourceError>> + Send {
+        async move { Ok(self.records(viewer).load(query).await?) }
+    }
+
+    /// 树形子行与展开行的数据源，条件要求同 `list`；实现了它而没实现 `list` 时，列表页也从它取数。
+    /// 两者都不实现时列表页报错。
+    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
+        Arc::new(Unimplemented(Self::label()))
+    }
 
     fn find(
         &self,
@@ -193,5 +208,17 @@ pub trait ResourceContract: Send + Sync + 'static {
         form: Value,
     ) -> impl Future<Output = Result<Value, ResourceError>> + Send {
         async move { Ok(form) }
+    }
+}
+
+struct Unimplemented(String);
+
+impl RecordSource for Unimplemented {
+    fn load<'a>(&'a self, _query: &'a TableQuery) -> RecordFuture<'a> {
+        let message = format!(
+            "{} implements neither ResourceContract::list nor records",
+            self.0
+        );
+        Box::pin(async move { Err(RecordError::new(message)) })
     }
 }

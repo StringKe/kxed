@@ -34,7 +34,7 @@ impl<R: ResourceContract> RecordSource for ScopedRecords<R> {
     fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
         Box::pin(async move {
             self.authorize().await?;
-            self.resource.records(&self.viewer).load(query).await
+            Ok(self.resource.list(&self.viewer, query).await?)
         })
     }
 

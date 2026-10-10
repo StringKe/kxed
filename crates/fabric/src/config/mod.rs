@@ -19,7 +19,7 @@ use detector::{detector, validate_detector};
 use endpoint::{cluster_bind, gossip_bind, resolve_advertise, Endpoint};
 use placement::placement_quorum;
 pub use process_local::allowed_process_local;
-use psk::require_psk_off_loopback;
+use psk::{require_psk_off_loopback, standalone_default};
 pub use psk::{FabricPsk, MIN_PSK_BYTES};
 use section::FabricSection;
 use session::{retire_deadline, validate_retire_deadline};
@@ -139,6 +139,11 @@ impl FabricConfig {
                 gossip_advertise,
             ],
         )?;
+        let psk = standalone_default(
+            psk,
+            &seeds,
+            [cluster_bind_value.as_deref(), gossip_bind_value.as_deref()],
+        );
         Ok(Self {
             node_id,
             generation,
@@ -196,6 +201,14 @@ impl FabricConfig {
                 gossip_advertise,
             ],
         )?;
+        let psk = standalone_default(
+            psk,
+            &seeds,
+            [
+                settings.cluster.bind.as_deref(),
+                settings.gossip.bind.as_deref(),
+            ],
+        );
         let detector = FabricDetector {
             phi_threshold: settings.detector.phi_threshold,
             gossip_interval: settings.detector.gossip_interval,
@@ -222,13 +235,11 @@ impl FabricConfig {
         })
     }
 
+    /// 显式写出回环 bind：进程按 seed 组网并用回环 key，与 harness 的多进程回环模式一致。
     pub fn with_ephemeral_ports() -> Result<Self, ConfigError> {
-        let mut c = Self::from_vars(|_| None)?;
-        c.cluster_bind = "127.0.0.1:0".parse().unwrap();
-        c.gossip_bind = "127.0.0.1:0".parse().unwrap();
-        c.cluster_advertise = c.cluster_bind;
-        c.gossip_advertise = c.gossip_bind;
-        Ok(c)
+        Self::from_vars(|key| {
+            matches!(key, "CLUSTER_BIND" | "GOSSIP_BIND").then(|| "127.0.0.1:0".to_owned())
+        })
     }
 }
 

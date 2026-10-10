@@ -1,19 +1,14 @@
 use crate::notes::Notes;
-use kxed::plugins::livecell::fly::{Panel, PanelAccess, PanelFuture};
+use kxed::plugins::livecell::fly::{Panel, PanelAccess};
 use kxed::plugins::livecell::sdui::{Brand, LivecellRuntime, MountError, Viewer};
 use std::sync::Arc;
 
 struct PublicDemoAccess;
 
 impl PanelAccess for PublicDemoAccess {
-    fn allows<'a>(
-        &'a self,
-        _panel: &'a str,
-        _viewer: &'a Viewer,
-        _path: &'a str,
-    ) -> PanelFuture<'a, bool> {
+    async fn allows(&self, _panel: &str, _viewer: &Viewer, _path: &str) -> Result<bool, String> {
         // 示例只管理公开的临时数据，生产应用须查询实际账户与租户权限。
-        Box::pin(async { Ok(true) })
+        Ok(true)
     }
 }
 

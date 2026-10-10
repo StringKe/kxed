@@ -4,7 +4,7 @@ use crate::AppErr;
 use axum::handler::Handler;
 use axum::routing::MethodRouter;
 use axum::Router as AxumRouter;
-use kxed_core::is_reserved_http_path;
+use kxed_core::{catch_route_conflict, is_reserved_http_path};
 use std::future::Future;
 use std::sync::Arc;
 
@@ -14,7 +14,6 @@ pub struct Router {
     pub(crate) inner: AxumRouter,
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
-    methods: Vec<(String, &'static str)>,
 }
 
 impl Router {
@@ -27,7 +26,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.method_route(path, "GET", axum::routing::get(handler))
+        self.route(path, axum::routing::get(handler))
     }
 
     pub fn post<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -35,7 +34,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.method_route(path, "POST", axum::routing::post(handler))
+        self.route(path, axum::routing::post(handler))
     }
 
     pub fn put<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -43,7 +42,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.method_route(path, "PUT", axum::routing::put(handler))
+        self.route(path, axum::routing::put(handler))
     }
 
     pub fn patch<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -51,7 +50,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.method_route(path, "PATCH", axum::routing::patch(handler))
+        self.route(path, axum::routing::patch(handler))
     }
 
     pub fn delete<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -59,19 +58,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.method_route(path, "DELETE", axum::routing::delete(handler))
-    }
-
-    /// axum 对同一路径同一方法的第二次注册直接 panic，预检因此打不出报告；这里先记成启动错误，与 WebSocket 一致。
-    fn method_route(&mut self, path: &str, method: &'static str, route: MethodRouter) -> &mut Self {
-        let registered = (path.to_owned(), method);
-        if self.methods.contains(&registered) {
-            self.startup_errors
-                .push(format!("duplicate HTTP route {method} {path}"));
-            return self;
-        }
-        self.methods.push(registered);
-        self.route(path, route)
+        self.route(path, axum::routing::delete(handler))
     }
 
     pub fn route(&mut self, path: &str, route: MethodRouter) -> &mut Self {
@@ -80,7 +67,21 @@ impl Router {
                 .push(format!("{path} is reserved by kxed"));
             return self;
         }
-        self.inner = std::mem::take(&mut self.inner).route(path, route);
+        let current = self.inner.clone();
+        self.graft(&format!("HTTP route {path}"), move || {
+            current.route(path, route)
+        })
+    }
+
+    /// axum 以 panic 报告重复方法、同形路径的参数名冲突与 merge 冲突，预检因此打不出报告；
+    /// 在登记处收成启动错误，冲突的那次登记不生效，其余登记照常。
+    fn graft(&mut self, entry: &str, build: impl FnOnce() -> AxumRouter) -> &mut Self {
+        match catch_route_conflict(build) {
+            Ok(router) => self.inner = router,
+            Err(reason) => self
+                .startup_errors
+                .push(format!("conflicting {entry}: {reason}")),
+        }
         self
     }
 
@@ -89,7 +90,6 @@ impl Router {
             inner: router,
             ws: Vec::new(),
             startup_errors: Vec::new(),
-            methods: Vec::new(),
         }
     }
 
@@ -106,8 +106,8 @@ impl Router {
     /// 应用任意常规 axum `Router<()> -> Router<()>` 组合，包括 `layer`、
     /// `nest`、`merge`、`fallback` 以及最终完成 `with_state` 的 graph。
     pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
-        self.inner = configure(std::mem::take(&mut self.inner));
-        self
+        let current = self.inner.clone();
+        self.graft("axum router", move || configure(current))
     }
 
     pub fn merge_axum(&mut self, router: AxumRouter) -> &mut Self {

@@ -37,6 +37,11 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         })
     }
 
+    fn business_failure(&self, error: &[u8]) -> Option<(&'static str, String)> {
+        let error = decode_payload::<T::Error>(error).ok()?;
+        <T as TaskSpec>::call_failure(&error).map(|failure| (failure.code(), failure.to_string()))
+    }
+
     fn execute_normal(
         &self,
         payload: Bytes,

@@ -68,8 +68,8 @@ pub mod livecell {
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
     pub use kxed_plugin_livecell::sdui;
     pub use kxed_plugin_livecell::{
-        elements, html, idle_metrics, install_viewer_profile_source, mesh, negotiate,
-        runtime_metrics, script, store, style, AddressError, AssetDescriptor,
+        elements, html, idle_metrics, install_viewer_profile_source, live_error_of, mesh,
+        negotiate, runtime_metrics, script, store, style, AddressError, AssetDescriptor,
         AssetDescriptorSource, AssetDirError, AssetOverrideReport, AssetPublishReport,
         AssetSettings, AssetSource, Assets, AuthorizeReason, Catalog, ClientKind, ClientMessage,
         CommandError, ComponentCall, ComponentEvent, ComponentFuture, ComponentOperation,

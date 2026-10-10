@@ -1,4 +1,4 @@
-use crate::panel::{Panel, PanelAccess, PanelFuture};
+use crate::panel::{Panel, PanelAccess};
 use crate::resource::tests::support::Notes;
 use crate::{
     ResourceAccess, ResourceContract, ResourceError, ResourceRoutes, AUTHORIZE_CONCURRENCY,
@@ -19,14 +19,12 @@ struct Gate {
 }
 
 impl PanelAccess for Gate {
-    fn allows<'a>(&'a self, _: &'a str, _: &'a Viewer, _: &'a str) -> PanelFuture<'a, bool> {
-        Box::pin(async move {
-            let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
-            self.peak.fetch_max(now, Ordering::SeqCst);
-            tokio::task::yield_now().await;
-            self.in_flight.fetch_sub(1, Ordering::SeqCst);
-            Ok(true)
-        })
+    async fn allows(&self, _: &str, _: &Viewer, _: &str) -> Result<bool, String> {
+        let now = self.in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.peak.fetch_max(now, Ordering::SeqCst);
+        tokio::task::yield_now().await;
+        self.in_flight.fetch_sub(1, Ordering::SeqCst);
+        Ok(true)
     }
 }
 

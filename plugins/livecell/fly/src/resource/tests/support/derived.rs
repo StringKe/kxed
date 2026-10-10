@@ -1,11 +1,11 @@
-//! 只写必需方法的资源：路由、表格、详情、校验与提交面全部走契约默认实现，测试据此断言默认派生的行为。
+//! 只写必需方法的资源：取数只写 `list`，路由、表格、详情、校验与提交面全部走契约默认实现，测试据此断言默认派生的行为。
 //! `record_value` 保留整条记录，用来断言编辑页在保存后仍持有表单外的键。
 
 use crate::resource::{
     ActionScope, ActionTarget, ResourceAccess, ResourceAction, ResourceContract, ResourceError,
 };
 use kxed_livecell_sdui::schema::Schema;
-use kxed_livecell_sdui::table::{record_loader, MemoryRecords, RecordSource, TableQuery};
+use kxed_livecell_sdui::table::{MemoryRecords, RecordPage, RecordSource, TableQuery};
 use kxed_livecell_sdui::{cell_text, Modal, TextInput, Viewer};
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
@@ -82,12 +82,13 @@ impl ResourceContract for Drafts {
         Ok(ResourceAccess::all())
     }
 
-    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
-        let drafts = self.clone();
-        record_loader(move |query: TableQuery| {
-            let rows = drafts.data().rows.clone();
-            async move { MemoryRecords::new(rows).load(&query).await }
-        })
+    async fn list(
+        &self,
+        _viewer: &Viewer,
+        query: &TableQuery,
+    ) -> Result<RecordPage, ResourceError> {
+        let rows = self.data().rows.clone();
+        Ok(MemoryRecords::new(rows).load(query).await?)
     }
 
     async fn find(&self, _: &Viewer, id: &u64) -> Result<Value, ResourceError> {

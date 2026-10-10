@@ -3,7 +3,7 @@ use kxed_core::GuardName;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{
     account::{AccountError, AccountService},
-    authorize_bounded, PanelAccess, PanelFuture,
+    authorize_bounded, PanelAccess,
 };
 use kxed_plugin_auth::{
     AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
@@ -185,49 +185,40 @@ pub(super) fn auth_error(error: AuthError) -> AccountError {
 }
 
 impl PanelAccess for FlyAccounts {
-    fn allows<'a>(
-        &'a self,
-        panel: &'a str,
-        viewer: &'a Viewer,
-        path: &'a str,
-    ) -> PanelFuture<'a, bool> {
-        Box::pin(async move {
-            if !self
-                .valid(viewer)
-                .await
-                .map_err(|error| error.to_string())?
-            {
-                return Ok(false);
-            }
-            self.service
-                .allows(panel, viewer, path)
-                .await
-                .map_err(|error| error.to_string())
-        })
-    }
-
-    fn allows_paths<'a>(
-        &'a self,
-        panel: &'a str,
-        viewer: &'a Viewer,
-        paths: &'a [String],
-    ) -> PanelFuture<'a, Vec<bool>> {
-        Box::pin(async move {
-            if !self
-                .valid(viewer)
-                .await
-                .map_err(|error| error.to_string())?
-            {
-                return Ok(vec![false; paths.len()]);
-            }
-            authorize_bounded(
-                paths
-                    .iter()
-                    .map(|path| self.service.allows(panel, viewer, path)),
-            )
+    async fn allows(&self, panel: &str, viewer: &Viewer, path: &str) -> Result<bool, String> {
+        if !self
+            .valid(viewer)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            return Ok(false);
+        }
+        self.service
+            .allows(panel, viewer, path)
             .await
             .map_err(|error| error.to_string())
-        })
+    }
+
+    async fn allows_paths(
+        &self,
+        panel: &str,
+        viewer: &Viewer,
+        paths: &[String],
+    ) -> Result<Vec<bool>, String> {
+        if !self
+            .valid(viewer)
+            .await
+            .map_err(|error| error.to_string())?
+        {
+            return Ok(vec![false; paths.len()]);
+        }
+        authorize_bounded(
+            paths
+                .iter()
+                .map(|path| self.service.allows(panel, viewer, path)),
+        )
+        .await
+        .map_err(|error| error.to_string())
     }
 }
 

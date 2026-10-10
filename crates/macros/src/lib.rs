@@ -49,7 +49,7 @@ pub fn main(attr: TokenStream, item: TokenStream) -> TokenStream {
 }
 
 /// facade prelude 的 `Serialize` derive，等价于 serde derive 加 `#[serde(crate = "kxed::serde")]`；
-/// 不支持泛型类型，接受全部 `#[serde(..)]` 属性。
+/// 支持泛型类型（类型参数加 `Serialize` 约束），接受全部 `#[serde(..)]` 属性。
 #[proc_macro_derive(Serialize, attributes(serde))]
 pub fn derive_serialize(item: TokenStream) -> TokenStream {
     expand::serde_derive(item, expand::SerdeDirection::Serialize)
