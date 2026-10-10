@@ -137,6 +137,7 @@
 - Task：`Submit` 由只实现 `IntoFuture` 改为直接实现 `Future`，与 `Emit` 一致；`let _ = ctx.submit(t);` 不再静默不提交，clippy 的 `let_underscore_future` 指出它，从未 `.await` 就丢弃时写一条带 Task 名的 warn；`.into_future()` 返回 `Submit` 本身。见 [task-submit](docs/UPGRADING.md#task-submit)。
 - Task：`.within(&txn)` 写入前比较调用方连接与 Task 存储的库身份（PostgreSQL 的库名与 Task 表 OID，MySQL 与 TiDB 的当前库，SQLite 的主库文件），另一个库里残留同名 Task 表时也返回 500 `task_transaction_wrong_database`，原来会静默写进那个库、没有进程领取；接纳因此在调用方事务里先读后写，SQLite 的业务事务改用新增的 `db.begin_write()`（`BeginWrite`）以 IMMEDIATE 开始。见 [task-transaction-identity](docs/UPGRADING.md#task-transaction-identity)。
 - Task：没有 Task 声明与 durable 订阅者的应用，`tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 也打开 Task 存储，只用缺省订阅者的应用写 `emit(..).within(&txn)` 不再返回 500 `event_transaction_unsupported`、不必经 `App::task_store` 注入；打开后启动时连库、建表并做健康检查。见 [task-storage-open](docs/UPGRADING.md#task-storage-open)。
+- 部署：Dockerfile 模板不再在镜像里写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 RUN 上临时放行；不带 cookie 会话、已有其他 CSRF 措施的应用在部署清单里显式写这一项，参考网关不做 CSRF 与 Origin 校验。见 [deploy-template-allow-without-security](docs/UPGRADING.md#deploy-template-allow-without-security)。
 
 ### 新增
 
@@ -409,7 +410,7 @@
 - 部署：Dockerfile 模板从 `deploy/README.md` 的代码块移到真实文件 [`deploy/template/Dockerfile`](deploy/template/Dockerfile)，README 只保留说明。
 - `KXED_CONFIG_CHECK=1` 的预检解析 `KXED_LOG_FORMAT`、`RUST_LOG` 与 `App::logging` 给的过滤器，非法值记为 `error:` 并以 78 退出，不再预检 PASS 后才在 `run()`、`supervise()`、`run_command()` 安装日志时失败；`App::without_logging()` 或进程已装全局 subscriber 时不判定。见 [配置预检](docs/CONFIGURATION.md#检查项)。
 - `otel` 构建下 `run()`、`supervise()` 与 `run_command()` 默认安装的日志改用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry`，日志与 App 读同一份配置；不经 App 的 `kxed::logging::init()` 仍按 `ConfigLoader::new()` 读取。用 `.logging(Logging::new().telemetry(&repository)?)` 绕行的应用可以删掉这段。
-- 部署：[Dockerfile 模板](deploy/README.md#打包自有应用) 默认面向不注册 `SecurityPlugin` 的应用（README 快速开始的默认组合）：`ENV` 带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，预检行不带 `trusted_proxy.policy`；注册了 `SecurityPlugin` 的应用按模板注释删掉这一行 `ENV`，并在预检行加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
+- 部署：[Dockerfile 模板](deploy/README.md#打包自有应用) 默认面向不注册 `SecurityPlugin` 的应用（README 快速开始的默认组合），预检行不带 `trusted_proxy.policy`；注册了 `SecurityPlugin` 的应用按模板注释把预检行的放行前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
 
 ### 修复
 

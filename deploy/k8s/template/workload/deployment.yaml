@@ -132,6 +132,7 @@ spec:
               value: cache
             - name: KXED__SERVER__MANAGEMENT__BIND
               value: 0.0.0.0:9090
+            # 没有注册 SecurityPlugin 的应用要在自己的 overlay 里加 KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true 才能启动；带 cookie 会话的应用改为注册 SecurityPlugin。
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
             - name: KXED__TASKS__CONCURRENCY

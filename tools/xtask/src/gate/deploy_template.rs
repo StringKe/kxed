@@ -142,12 +142,15 @@ fn mirrored(registry: &str, reference: &str) -> String {
     }
 }
 
+/// hello 不注册 SecurityPlugin：镜像不带放行值，照 deploy/README 由部署清单显式承认。
 pub(super) fn run_args(container: &str) -> Vec<String> {
     [
         "run",
         "--detach",
         "--name",
         container,
+        "--env",
+        "KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true",
         "--publish",
         "127.0.0.1::9090/tcp",
         IMAGE,
@@ -261,7 +264,7 @@ mod tests {
         let run = run_args("c1").join(" ");
         assert_eq!(
             run,
-            "run --detach --name c1 --publish 127.0.0.1::9090/tcp kxed-template-smoke:local"
+            "run --detach --name c1 --env KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true --publish 127.0.0.1::9090/tcp kxed-template-smoke:local"
         );
     }
 }

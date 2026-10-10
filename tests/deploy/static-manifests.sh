@@ -54,14 +54,17 @@ if rg -n '^EXPOSE .*9090' "$template" examples/full-backend/Dockerfile; then
 fi
 echo "PASS: the Dockerfile template builds with toolchain $toolchain_channel, --locked and cache mounts, and keeps 9090 out of EXPOSE"
 
-# image 里的 policy 缺省会让代理后漏写的部署静默按 peer 运行；模板默认面向不注册 SecurityPlugin 的应用，预检行不带 policy。
+# image 里不写 policy 与放行键：漏写的部署不会静默按 peer 或无 SecurityPlugin 运行；两者只出现在构建期预检那一条 RUN 上。
 policy_key=KXED__SECURITY__TRUSTED_PROXY__POLICY
 if rg -n "^ENV .*$policy_key|^\s+$policy_key=" "$template"; then
   echo "FAIL: $template must not bake $policy_key into the image; SecurityPlugin apps set it only on the config-check RUN line" >&2
   exit 1
 fi
-require_match '^RUN KXED_CONFIG_CHECK=1 /usr/local/bin/my-app$' "$template"
-require_match '^ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true$' "$template"
+require_match '^RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true KXED_CONFIG_CHECK=1 /usr/local/bin/my-app$' "$template"
+if rg -n '^ENV .*ALLOW_WITHOUT_SECURITY|^ +KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=' "$template"; then
+  echo "FAIL: $template must not bake server.http.allow_without_security into the image; deploy manifests set it explicitly" >&2
+  exit 1
+fi
 template_ignore=deploy/template/.dockerignore
 if [[ ! -f "$template_ignore" ]]; then
   echo "FAIL: $template needs a $template_ignore copied alongside it" >&2
@@ -78,7 +81,7 @@ for base in examples/*/config/security.toml; do
     exit 1
   fi
 done
-echo "PASS: the Dockerfile template targets apps without SecurityPlugin, leaves trusted_proxy.policy to the manifests and ships a .dockerignore"
+echo "PASS: the Dockerfile template keeps allow_without_security and trusted_proxy.policy out of the image and ships a .dockerignore"
 
 # 公网绑定且 trusted_proxy 未声明时进程拒绝启动；full-backend 每个拓扑的 kxed 容器都写明按对端还是按转发头计限流 key。
 # 通用模板不带任何 plugin 的键，没编入 SecurityPlugin 的自有应用才能直接复用；注册了的应用在自己的叠加层里写 policy。

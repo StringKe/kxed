@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
@@ -3144,3 +3144,15 @@ rg -n 'storage' -g 'tasks*.toml'
 ```
 
 迁移：删掉只为 `.within` 写的 `SqlTaskStore::connect` 与 `App::task_store` 注入，改为把 `tasks.storage.url` 指到业务库；不用 Task 也不写 `.within` 的应用若配置了指向业务库的 `tasks.storage.url`，删掉这项，否则启动时会多建一组 Task 表。
+
+## deploy-template-allow-without-security
+
+引入提交：Unreleased
+
+[Dockerfile 模板](../deploy/README.md#打包自有应用)不再在镜像里写 `ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 `RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true KXED_CONFIG_CHECK=1 ...` 上临时放行，取代 [deploy-template-security](#deploy-template-security) 里「`ENV` 带放行键」的默认方向。参考网关不做 CSRF 与 Origin 校验，放行键只适合不带 cookie 会话、已有其他 CSRF 措施的应用，由部署清单显式承认。照旧模板构建、没有注册 SecurityPlugin 的应用，升级后容器启动时报 `is reachable beyond loopback without SecurityPlugin`。
+
+```bash
+rg -n 'ALLOW_WITHOUT_SECURITY|KXED_CONFIG_CHECK' -g 'Dockerfile*' -g '*.yaml' -g '*.env'
+```
+
+迁移：不带 cookie 会话、已有其他 CSRF 措施的应用在部署清单里显式写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`（`docker run -e`、Compose override 的 `environment`、Kubernetes overlay 的 `env`），并删掉 Dockerfile 里的 `ENV` 一行；带 cookie 会话的应用改为注册 SecurityPlugin。自己的 Dockerfile 预检行照新模板加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 前缀；注册了 SecurityPlugin 的应用把这个前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。

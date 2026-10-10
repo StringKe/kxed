@@ -27,6 +27,8 @@ services:
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
+      # 没有注册 SecurityPlugin 的应用要在 override 里显式写这一项才能启动；带 cookie 会话的应用改为注册 SecurityPlugin。
+      # KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY: "true"
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
