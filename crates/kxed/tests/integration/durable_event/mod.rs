@@ -126,9 +126,13 @@ pub(super) fn config(db: &FsPath, addr_file: Option<&FsPath>) -> ConfigLoader {
     loader
 }
 
-/// `POST /emit/{from}/{count}` 依次 durable 地发出 `from..from + count`。
 pub(super) fn app(db: &FsPath, addr_file: Option<&FsPath>) -> App {
-    App::new().config(config(db, addr_file)).routes(|router| {
+    app_with(config(db, addr_file))
+}
+
+/// `POST /emit/{from}/{count}` 依次 durable 地发出 `from..from + count`。
+pub(super) fn app_with(loader: ConfigLoader) -> App {
+    App::new().config(loader).routes(|router| {
         router.post("/emit/{from}/{count}", emit);
     })
 }

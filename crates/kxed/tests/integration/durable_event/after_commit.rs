@@ -39,11 +39,8 @@ async fn shipped_everywhere(event: Shipped) {
 
 /// 订阅者另开连接读业务行：读得到说明它在事务提交之后执行。
 async fn visible(n: u64) -> bool {
-    let db = DATABASE.get().expect("database path is configured");
-    let connection = sea_orm::Database::connect(sqlite_url(db))
+    connect()
         .await
-        .expect("connect");
-    connection
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "SELECT n FROM shipments WHERE n = ?",
@@ -54,10 +51,21 @@ async fn visible(n: u64) -> bool {
         .is_some()
 }
 
-async fn shipments(db: &FsPath) -> sea_orm::DatabaseConnection {
+async fn connect() -> sea_orm::DatabaseConnection {
+    let db = DATABASE.get().expect("database path is configured");
+    sea_orm::Database::connect(sqlite_url(db))
+        .await
+        .expect("connect")
+}
+
+/// 订阅者与 `/ship` 读写 `db` 里的业务表；多进程场景里表由父进程建好，子进程只登记路径。
+pub(super) fn use_database(db: &FsPath) {
     DATABASE
         .set(db.to_path_buf())
         .expect("database path is set once");
+}
+
+pub(super) async fn create_shipments(db: &FsPath) -> sea_orm::DatabaseConnection {
     let connection = sea_orm::Database::connect(sqlite_url(db))
         .await
         .expect("connect");
@@ -66,6 +74,31 @@ async fn shipments(db: &FsPath) -> sea_orm::DatabaseConnection {
         .await
         .expect("create table");
     connection
+}
+
+async fn shipments(db: &FsPath) -> sea_orm::DatabaseConnection {
+    use_database(db);
+    create_shipments(db).await
+}
+
+/// `POST /ship/{n}` 在一个事务里写业务行并 `.within` 发出 `Shipped`；`POST /ship-now/{n}` 不带事务立即发出。
+pub(super) fn ship_routes(router: &mut kxed::http::Router) {
+    router.post("/ship/{n}", ship);
+    router.post("/ship-now/{n}", ship_now);
+}
+
+async fn ship(ctx: AppCtx, Path(n): Path<u64>) -> std::result::Result<&'static str, AppErr> {
+    let connection = connect().await;
+    let transaction = connection.begin_write().await.expect("begin");
+    insert(&transaction, n).await;
+    ctx.emit(Shipped { n }).within(&transaction).await?;
+    transaction.commit().await.expect("commit");
+    Ok("shipped")
+}
+
+async fn ship_now(ctx: AppCtx, Path(n): Path<u64>) -> std::result::Result<&'static str, AppErr> {
+    ctx.emit(Shipped { n }).await?;
+    Ok("shipped")
 }
 
 async fn insert(transaction: &sea_orm::DatabaseTransaction, n: u64) {

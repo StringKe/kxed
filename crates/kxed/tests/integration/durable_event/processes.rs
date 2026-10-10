@@ -1,8 +1,11 @@
 //! 真实进程共享同一个 SQLite Task 存储：两个进程同时领取时每个订阅者只执行一次，
-//! 执行中途被 SIGKILL 的投递在租期到期后由重启的进程完成。子进程是本测试 binary 的 `node` 用例。
+//! 执行中途被 SIGKILL 的投递在租期到期后由重启的进程完成，`.within` 提交后 `every_process` 订阅者在两个进程各执行一次。
+//! 子进程是本测试 binary 的 `node` 用例。
 
-use super::{app, count, lines, park_ledger, use_log, wait_for, EVENT_LIMIT};
+use super::after_commit::{create_shipments, ship_routes, use_database};
+use super::{app_with, config, count, lines, park_ledger, use_log, wait_for, EVENT_LIMIT};
 use kxed::app::AddrFile;
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -12,6 +15,7 @@ const DB_ENV: &str = "KXED_TEST_DURABLE_DB";
 const LOG_ENV: &str = "KXED_TEST_DURABLE_LOG";
 const ADDR_ENV: &str = "KXED_TEST_DURABLE_ADDR";
 const PARK_ENV: &str = "KXED_TEST_DURABLE_PARK";
+const SEEDS_ENV: &str = "KXED_TEST_DURABLE_SEEDS";
 const NODE: &str = "durable_event::processes::node";
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -22,8 +26,20 @@ async fn node() {
     if env(PARK_ENV) == "1" {
         park_ledger();
     }
+    let db = PathBuf::from(env(DB_ENV));
+    use_database(&db);
     let addr_file = PathBuf::from(env(ADDR_ENV));
-    let running = app(Path::new(&env(DB_ENV)), Some(&addr_file))
+    let mut loader = config(&db, Some(&addr_file));
+    if let Some(seed) = std::env::var_os(SEEDS_ENV) {
+        let seed = seed.into_string().expect("seed address is UTF-8");
+        loader = loader
+            .with_override("fabric.seeds", vec![seed])
+            .expect("seeds override")
+            .with_override("fabric.placement.expected_nodes", 2)
+            .expect("expected_nodes override");
+    }
+    let running = app_with(loader)
+        .routes(ship_routes)
         .start()
         .await
         .expect("node start");
@@ -34,6 +50,7 @@ async fn node() {
 struct Node {
     child: Child,
     http: SocketAddr,
+    gossip: Option<SocketAddr>,
 }
 
 impl Drop for Node {
@@ -55,21 +72,28 @@ impl Shared {
         Self { directory, log }
     }
 
-    async fn spawn(&self, name: &str, park: bool) -> Node {
+    fn db(&self) -> PathBuf {
+        self.directory.path().join("tasks.sqlite")
+    }
+
+    async fn spawn(&self, name: &str, park: bool, seed: Option<SocketAddr>) -> Node {
         let addr_file = self.directory.path().join(format!("{name}.addr"));
         let output = std::fs::File::create(self.directory.path().join(format!("{name}.out")))
             .expect("node output");
-        let mut child = Command::new(std::env::current_exe().expect("test executable"))
+        let mut command = Command::new(std::env::current_exe().expect("test executable"));
+        command
             .args(["--exact", NODE, "--ignored", "--nocapture"])
-            .env(DB_ENV, self.directory.path().join("tasks.sqlite"))
+            .env(DB_ENV, self.db())
             .env(LOG_ENV, &self.log)
             .env(ADDR_ENV, &addr_file)
             .env(PARK_ENV, if park { "1" } else { "0" })
             .stdin(Stdio::null())
             .stdout(output.try_clone().expect("node output"))
-            .stderr(output)
-            .spawn()
-            .expect("spawn node");
+            .stderr(output);
+        if let Some(seed) = seed {
+            command.env(SEEDS_ENV, seed.to_string());
+        }
+        let mut child = command.spawn().expect("spawn node");
         let addrs = tokio::time::timeout(EVENT_LIMIT, async {
             loop {
                 if let Some(status) = child.try_wait().expect("node status") {
@@ -86,27 +110,37 @@ impl Shared {
         Node {
             child,
             http: addrs.http,
+            gossip: addrs.fabric_gossip,
         }
     }
 }
 
-async fn emit(node: &Node, from: u64, count: u64) {
+async fn post(node: &Node, path: &str) {
     let response = reqwest::Client::builder()
         .no_proxy()
         .build()
         .expect("client")
-        .post(format!("http://{}/emit/{from}/{count}", node.http))
+        .post(format!("http://{}{path}", node.http))
         .send()
         .await
-        .expect("emit request");
-    assert_eq!(response.status(), 200, "{:?}", response.text().await);
+        .expect("request");
+    assert_eq!(
+        response.status(),
+        200,
+        "{path}: {:?}",
+        response.text().await
+    );
+}
+
+async fn emit(node: &Node, from: u64, count: u64) {
+    post(node, &format!("/emit/{from}/{count}")).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_processes_sharing_storage_run_each_durable_subscriber_once() {
     let shared = Shared::new();
-    let first = shared.spawn("first", false).await;
-    let second = shared.spawn("second", false).await;
+    let first = shared.spawn("first", false, None).await;
+    let second = shared.spawn("second", false, None).await;
     emit(&first, 0, 20).await;
     wait_for(&shared.log, "every delivery of 20 events runs", |log| {
         (0..20).all(|n| count(log, "ledger", n) >= 1 && count(log, "mailer", n) >= 1)
@@ -127,7 +161,7 @@ async fn two_processes_sharing_storage_run_each_durable_subscriber_once() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delivery_interrupted_by_a_crash_runs_after_restart() {
     let shared = Shared::new();
-    let crashed = shared.spawn("crashed", true).await;
+    let crashed = shared.spawn("crashed", true, None).await;
     emit(&crashed, 0, 1).await;
     wait_for(&shared.log, "the ledger starts and parks", |log| {
         count(log, "parked", 0) == 1
@@ -135,7 +169,7 @@ async fn a_delivery_interrupted_by_a_crash_runs_after_restart() {
     .await;
     drop(crashed);
 
-    let restarted = shared.spawn("restarted", false).await;
+    let restarted = shared.spawn("restarted", false, None).await;
     let pid = restarted.child.id();
     wait_for(
         &shared.log,
@@ -148,4 +182,80 @@ async fn a_delivery_interrupted_by_a_crash_runs_after_restart() {
         .find(|(kind, n, _)| kind == "ledger" && *n == 0)
         .expect("ledger line");
     assert_eq!(ran.2, pid);
+}
+
+/// 运行过 `kind n` 的进程 pid，每行一个。
+fn runners(log: &Path, kind: &str, n: u64) -> Vec<u32> {
+    let lines = lines(log).into_iter();
+    lines
+        .filter(|(seen, value, _)| seen == kind && *value == n)
+        .map(|(_, _, pid)| pid)
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn every_process_subscribers_run_in_both_processes_after_a_within_commit() {
+    let shared = Shared::new();
+    drop(create_shipments(&shared.db()).await);
+    let first = shared.spawn("first", false, None).await;
+    let second = shared.spawn("second", false, first.gossip).await;
+    let both = BTreeSet::from([first.child.id(), second.child.id()]);
+
+    // 不带事务的发布直接从发起进程扇出：两个方向都扇到对方后，两个进程互相看到对方的订阅。
+    let mut n = 10_000;
+    tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            post(&first, &format!("/ship-now/{n}")).await;
+            post(&second, &format!("/ship-now/{}", n + 1)).await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let seen = |n| {
+                runners(&shared.log, "everywhere-missing", n)
+                    .into_iter()
+                    .collect::<BTreeSet<_>>()
+            };
+            if (10_000..=n).step_by(2).any(|sent| seen(sent) == both)
+                && (10_001..=n + 1).step_by(2).any(|sent| seen(sent) == both)
+            {
+                break;
+            }
+            n += 2;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        panic!(
+            "the two processes never formed a mesh; log: {:?}",
+            lines(&shared.log)
+        )
+    });
+
+    post(&first, "/ship/500").await;
+    wait_for(
+        &shared.log,
+        "both processes run the every_process subscriber",
+        |log| {
+            runners(log, "everywhere-visible", 500)
+                .into_iter()
+                .collect::<BTreeSet<_>>()
+                == both
+        },
+    )
+    .await;
+    // 另一个进程发起的哨兵在两边都跑完时，500 的任何重复派发也早已轮到。
+    post(&second, "/ship/501").await;
+    wait_for(&shared.log, "the sentinel runs in both processes", |log| {
+        runners(log, "everywhere-visible", 501)
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            == both
+    })
+    .await;
+    let mut ran = runners(&shared.log, "everywhere-visible", 500);
+    ran.sort_unstable();
+    assert_eq!(
+        ran,
+        both.into_iter().collect::<Vec<_>>(),
+        "each process runs it exactly once"
+    );
+    assert_eq!(count(&shared.log, "everywhere-missing", 500), 0);
 }
