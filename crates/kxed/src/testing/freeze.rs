@@ -1,5 +1,6 @@
 //! 共享 SQLite 的锁是进程持有的 POSIX 记录锁，冻结持写锁的节点会让其余节点的 Task 写入一直等到 SIGCONT。
 //! 测试要模拟的是节点卡死，不是 SQLite 写者卡死，所以 SIGSTOP 之后查写锁（Linux 读 `/proc/locks`，macOS 用 `F_GETLK`），持写锁就放行片刻再冻结。
+//! `tools/xtask/src/support/freeze.rs` 是同一实现的副本：xtask 不依赖 framework crate，否则每次 `cargo xtask` 都要先编译整个 facade；改一处同步另一处。
 
 #[cfg(any(target_os = "linux", test))]
 use std::collections::BTreeSet;

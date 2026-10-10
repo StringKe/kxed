@@ -1,6 +1,6 @@
-//! 共用一个 SQLite 文件的进程不能在持有写锁时被冻结：SQLite 的锁是进程持有的 POSIX 记录锁，
-//! 冻结的持锁进程不释放它，其余进程的写入一直等到 SIGCONT。场景要冻结的是 kxed 进程，不是 SQLite 的写者，
+//! SQLite 的锁是进程持有的 POSIX 记录锁，冻结持写锁的进程会让其余进程的写入一直等到 SIGCONT；场景要冻结的是 kxed 进程，
 //! 所以 SIGSTOP 之后查写锁（Linux 读 `/proc/locks`，macOS 用 `F_GETLK`），持写锁就 SIGCONT 片刻再冻结。
+//! 与 `crates/kxed/src/testing/freeze.rs` 是同一实现：xtask 不依赖 framework crate，否则每次 `cargo xtask` 都要先编译整个 facade；改一处同步另一处。
 
 use anyhow::{bail, Context, Result};
 #[cfg(any(target_os = "linux", test))]
