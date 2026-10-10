@@ -1,4 +1,4 @@
-//! HTTP 绑定到 loopback 之外时，缺 SecurityPlugin 或 management 端口在启动期失败。
+//! HTTP 绑定到 loopback 之外时，缺 SecurityPlugin、management 端口、来源策略或读到隐式 local overlay 在启动期失败。
 
 use kxed::app::Running;
 use kxed::prelude::*;
@@ -32,7 +32,10 @@ impl Subscriber for RuntimeWarnings {
 }
 
 fn config(overrides: &[(&str, &str)]) -> ConfigLoader {
-    let mut loader = ConfigLoader::testing();
+    configure(ConfigLoader::testing(), overrides)
+}
+
+fn configure(mut loader: ConfigLoader, overrides: &[(&str, &str)]) -> ConfigLoader {
     for (path, value) in [
         ("fabric.cluster.bind", "127.0.0.1:0"),
         ("fabric.gossip.bind", "127.0.0.1:0"),
@@ -137,6 +140,57 @@ async fn the_acknowledgement_starts_with_one_warning() {
     running.shutdown().await.expect("shutdown");
     assert_eq!(warnings, 1);
     assert!(body.ends_with("world"), "{body}");
+}
+
+const IMPLICIT_ENVIRONMENT: &str = "is reachable beyond loopback while KXED_ENV is unset";
+
+/// 工作目录里有 local overlay、没选环境的公网进程：其余三项都满足，只剩缺省环境这一项。
+fn local_overlay_app(root: &std::path::Path, environment: Option<&str>) -> App {
+    let overlay = root.join("config/environments/local");
+    std::fs::create_dir_all(&overlay).expect("overlay directory");
+    let bind = "[http]\nbind = \"0.0.0.0:0\"\n";
+    std::fs::write(root.join("config/server.toml"), bind).expect("base config");
+    std::fs::write(overlay.join("server.toml"), bind).expect("overlay");
+    let mut loader = ConfigLoader::new()
+        .root(root)
+        .read_process_environment(false);
+    if let Some(environment) = environment {
+        loader = loader.environment(environment).expect("environment");
+    }
+    let overrides = [
+        ("server.management.bind", "127.0.0.1:0"),
+        ("security.trusted_proxy.policy", "peer"),
+    ];
+    App::new()
+        .config(configure(loader, &overrides))
+        .plugin(kxed::plugins::security::SecurityPlugin::new())
+}
+
+#[tokio::test]
+async fn an_implicit_local_overlay_fails_the_check_and_start_alike() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let report = local_overlay_app(root.path(), None).check_config();
+    let checked = report.errors.join("\n");
+    assert!(checked.contains(IMPLICIT_ENVIRONMENT), "{report}");
+    let started = local_overlay_app(root.path(), None)
+        .start()
+        .await
+        .err()
+        .expect("start must fail")
+        .to_string();
+    assert!(started.contains(IMPLICIT_ENVIRONMENT), "{started}");
+
+    let selected = local_overlay_app(root.path(), Some("local"));
+    let report = selected.check_config();
+    assert!(
+        !report.errors.join("\n").contains(IMPLICIT_ENVIRONMENT),
+        "{report}"
+    );
+    let running = selected
+        .start()
+        .await
+        .expect("an explicit environment starts");
+    running.shutdown().await.expect("shutdown");
 }
 
 async fn get_hello(port: u16) -> String {
