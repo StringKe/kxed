@@ -243,11 +243,11 @@ ctx.emit(OrderPlaced { id }).within(&txn).await?;
 txn.commit().await?;
 ```
 
-Open the transaction with `begin_write()` (`kxed::task::storage::BeginWrite`, brought in by the prelude). On SQLite it begins IMMEDIATE: during development `tasks.storage.url` and the business data often share one SQLite file, and when a deferred `begin()` reads before writing while the Task storage commits in between, upgrading to the write lock fails at once and `emit` returns 503 `task_storage_unavailable`. On PostgreSQL and MySQL it equals `begin()`.
+Open the transaction with `db.begin_write().await?` (brought in by the prelude) and point `tasks.storage.url` at the database the transaction is on.
 
 `.within` writes one durable record per durable subscriber inside the transaction, plus one record that dispatches the default and `every_process` subscribers after the commit, so the subscribers can read the rows this transaction wrote. An event without durable subscribers is handled the same way, and `.key` deduplicates both kinds of record.
 
-`.within` only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile. It always needs SQL Task storage, and the transaction must be open on the database of the Task storage; a different dialect, database or schema (a leftover Task table in another database on the same server included) returns 500 `task_transaction_wrong_database` (`EmitError::Submit` passes the inner code through), and retrying does not help; Redis, the explicit in-memory mode, or Task storage that was never opened return 500 `event_transaction_unsupported`.
+`.within` only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile. The causes and fixes of its errors are in [Troubleshooting](troubleshooting.md) and [SPEC section 7.9](../../SPEC.md#79-event).
 
 An application with only default subscribers and no Task declaration just points `tasks.storage.url` at the business database: when it names an SQL database other than the default file and in-memory SQLite, `kxed::App` opens the Task storage anyway. The dispatch after the commit runs as a delivery Task, so a process that crashes after dispatching and before the record is acknowledged dispatches it again; on this path the default and `every_process` subscribers run at least once and must be idempotent.
 
