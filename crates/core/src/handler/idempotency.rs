@@ -1,5 +1,5 @@
 use crate::handler::AppErr;
-use crate::{Identity, RequestContext};
+use crate::RequestContext;
 use axum::extract::{FromRequestParts, OptionalFromRequestParts};
 use axum::http::request::Parts;
 use axum::http::HeaderName;
@@ -8,22 +8,33 @@ const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 const INVALID: &str = "task_invalid_idempotency_key";
 
 /// 客户端的 `Idempotency-Key` 请求头，交给 `.key(..)`；可选时写 `Option<IdempotencyKeyHeader>` 交给 `.maybe_key(..)`。
-/// Task 与 Event 的键在 `(声明名字, key)` 内跨调用者共享，所以已认证请求的键前面自动拼上 primary guard 与 subject；
-/// 只看 primary 是因为它由路由决定，键不随客户端多带的凭据变化，只在其他 guard 上登录的请求按匿名处理。认证存储不可用时返回 503。
+/// Task 与 Event 的键在 `(声明名字, key)` 内跨调用者共享，所以键前面总带调用方作用域，见 [`IdempotencyKeyHeader::scope`]；
+/// 只看 primary guard 是因为它由路由决定，键不随客户端多带的凭据变化。认证存储不可用时返回 503。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IdempotencyKeyHeader(pub String);
+pub struct IdempotencyKeyHeader(String);
 
 impl IdempotencyKeyHeader {
-    /// 交给 `.key(..)` 的完整键：已认证请求是 `<guard>:<subject 字节数>:<subject>:<客户端键>`，匿名请求是客户端键原文。
+    /// 按请求的 primary guard 身份给客户端键加作用域，extractor 与 handler 自己拼键（传 `ctx.request_context()`）共用这一个入口。
+    /// 已认证是 `<guard>:<subject 字节数>:<subject>:<key>`，匿名是 `-:<key>`：guard 名以小写字母开头，两类键不相交；subject 带字节数，
+    /// 含 `:` 的 subject 拼不出别人的键。认证存储不可用时返回 503，不落进匿名作用域。按用户隔离，同一 subject 在不同租户下共用键。
+    pub fn scope(context: Option<&RequestContext>, key: &str) -> Result<Self, AppErr> {
+        if context.is_some_and(RequestContext::identity_unavailable) {
+            return Err(AppErr::authentication_unavailable());
+        }
+        let identity = context.and_then(RequestContext::identity);
+        Ok(Self(match identity.as_deref() {
+            Some(identity) => {
+                let subject = identity.subject();
+                format!("{}:{}:{subject}:{key}", identity.guard(), subject.len())
+            }
+            None => format!("-:{key}"),
+        }))
+    }
+
+    /// 交给 `.key(..)` 的完整键，格式见 [`IdempotencyKeyHeader::scope`]。
     pub fn as_str(&self) -> &str {
         &self.0
     }
-}
-
-/// subject 带字节数前缀，含 `:` 的 subject 与客户端键拼不出另一个主体的键。
-fn scoped(identity: &Identity, key: &str) -> String {
-    let subject = identity.subject();
-    format!("{}:{}:{subject}:{key}", identity.guard(), subject.len())
 }
 
 impl From<IdempotencyKeyHeader> for String {
@@ -43,15 +54,10 @@ fn read(parts: &Parts) -> Result<Option<IdempotencyKeyHeader>, AppErr> {
     let value = value
         .to_str()
         .map_err(|_| invalid("idempotency-key must be visible ASCII"))?;
-    let context = parts.extensions.get::<RequestContext>();
-    if context.is_some_and(RequestContext::identity_unavailable) {
-        return Err(AppErr::authentication_unavailable());
+    if value.is_empty() {
+        return Err(invalid("idempotency-key must not be empty"));
     }
-    let key = match context.and_then(RequestContext::identity) {
-        Some(identity) => scoped(&identity, value),
-        None => value.to_owned(),
-    };
-    Ok(Some(IdempotencyKeyHeader(key)))
+    IdempotencyKeyHeader::scope(parts.extensions.get::<RequestContext>(), value).map(Some)
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for IdempotencyKeyHeader {
@@ -74,6 +80,7 @@ impl<S: Send + Sync> OptionalFromRequestParts<S> for IdempotencyKeyHeader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Identity;
     use axum::http::{HeaderValue, Request, StatusCode};
 
     fn parts(value: Option<HeaderValue>) -> Parts {
@@ -96,13 +103,13 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_visible_ascii_header_becomes_the_key() {
+    async fn an_anonymous_header_becomes_a_key_in_the_anonymous_scope() {
         let header = HeaderValue::from_static("order-42");
         let key = optional(Some(header.clone())).await.unwrap().unwrap();
-        assert_eq!(key.as_str(), "order-42");
-        assert_eq!(String::from(key), "order-42");
+        assert_eq!(key.as_str(), "-:order-42");
+        assert_eq!(String::from(key), "-:order-42");
         let key = required(Some(header)).await.unwrap();
-        assert_eq!(key, IdempotencyKeyHeader("order-42".to_owned()));
+        assert_eq!(key, IdempotencyKeyHeader::scope(None, "order-42").unwrap());
     }
 
     #[tokio::test]
@@ -111,6 +118,28 @@ mod tests {
         let error = required(None).await.unwrap_err();
         assert_eq!(error.status(), StatusCode::BAD_REQUEST);
         assert_eq!(error.code(), Some(INVALID));
+    }
+
+    #[tokio::test]
+    async fn an_empty_header_is_a_coded_400_with_or_without_an_identity() {
+        let anonymous = optional(Some(HeaderValue::from_static(""))).await;
+        let signed_in = extract(signed_in("alice", "")).await;
+        for error in [anonymous.unwrap_err(), signed_in.unwrap_err()] {
+            assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(error.code(), Some(INVALID));
+        }
+    }
+
+    #[tokio::test]
+    async fn an_anonymous_key_cannot_take_a_signed_in_users_key() {
+        let alice = extract(signed_in("alice", "order-42"))
+            .await
+            .unwrap()
+            .unwrap();
+        let forged = HeaderValue::from_static("user:5:alice:order-42");
+        let anonymous = optional(Some(forged)).await.unwrap().unwrap();
+        assert_ne!(anonymous, alice);
+        assert!(crate::GuardName::new("-").is_err());
     }
 
     fn signed_in(subject: &str, value: &'static str) -> Parts {

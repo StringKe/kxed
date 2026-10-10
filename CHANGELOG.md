@@ -141,6 +141,7 @@
 - HTTP：`IdempotencyKeyHeader` 在已认证请求上把 primary guard 与 subject 拼到键前，同一个键不再跨用户命中，认证存储不可用时返回 503 `authentication_unavailable`。见 [idempotency-key-scope](docs/UPGRADING.md#idempotency-key-scope)。
 - `Form` 进入 `kxed::prelude`，与另一个导出 `Form` 的模块同时 glob 引入时报 E0659。见 [prelude-form](docs/UPGRADING.md#prelude-form)。
 - Task：`TaskService::requeue_all_dead` 删除，换成按页重放、单次调用耗时有上界的 `requeue_dead_letters(query)`；`DeadLetterQuery` 新增字段 `before`，字面量构造要补上；死信分页 `limit` 越界与 `purge_dead` 超过 256 个 id 由 500 `task_internal` 改为 400 `task_invalid_page`（`TaskControlError::InvalidLimit`）。见 [dead-letter-replay](docs/UPGRADING.md#dead-letter-replay)。
+- HTTP：`IdempotencyKeyHeader` 给匿名请求（含只在非 primary guard 上登录的请求）的键加 `-:` 前缀，匿名请求不再能拼出某个用户的键；空的 `Idempotency-Key` 在提取时返回 400 `task_invalid_idempotency_key`；字段改为私有，handler 自己拼键用 `IdempotencyKeyHeader::scope(ctx.request_context(), &key)?`，认证存储不可用时返回 503。见 [idempotency-key-anonymous-scope](docs/UPGRADING.md#idempotency-key-anonymous-scope)。
 
 ### 新增
 

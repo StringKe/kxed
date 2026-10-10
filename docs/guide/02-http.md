@@ -274,11 +274,13 @@ async fn place_order(
 }
 ```
 
-它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值不是可见 ASCII 时返回 400，空值与超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的值在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。
+它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值为空或不是可见 ASCII 时返回 400，加上作用域后超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。
 
-Task 与 Event 的键以 `(声明名字, key)` 为作用域，在全部调用者之间共享：同一个键的重发复用首个提交者的 Task 或事件，内容不同时返回 `IdempotencyConflict`。所以 `IdempotencyKeyHeader` 在已认证请求上自动把 primary guard 与 subject 拼到键前面（`<guard>:<subject 字节数>:<subject>:<客户端键>`），两个用户发出相同的键得到两条记录，别人也不能抢占你的键；认证存储暂时不可用时它返回带 `Retry-After` 的 503，不退化成未隔离的键。拼接后的总长同样受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束。
+Task 与 Event 的键以 `(声明名字, key)` 为作用域，在全部调用者之间共享：同一个键的重发复用首个提交者的 Task 或事件，内容不同时返回 `IdempotencyConflict`。所以 `IdempotencyKeyHeader` 给客户端键加上调用方作用域：primary guard 已认证的请求是 `<guard>:<subject 字节数>:<subject>:<客户端键>`，匿名请求（含只在其他 guard 上登录的请求）是 `-:<客户端键>`。两类键互不相交，两个用户发出相同的键得到两条记录，匿名请求也拼不出某个用户的键。
 
-匿名请求的键原样使用，在全部匿名调用者之间共享，客户端要用随机 UUID 这类不可预测的值；只在非 primary guard 上登录的请求同样按匿名处理，键不加前缀。自己在 handler 里拼键交给 `.key(..)` 时，按同样的格式放进 guard、subject 字节数与 subject，例如 `format!("{}:{}:{}:{key}", me.guard(), me.subject().len(), me.subject())`，有租户时再加 tenant。
+键按用户隔离，不按租户隔离：同一用户在不同租户下发出相同的键命中同一条记录。匿名键在全部匿名调用者之间共享，客户端要用随机 UUID 这类不可预测的值。认证存储暂时不可用时它返回带 `Retry-After` 的 503，不退化成匿名作用域。拼接后的总长受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束。
+
+自己在 handler 里拼键交给 `.key(..)` 时，用同一个作用域：`.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`，认证存储不可用时它同样返回 503。
 
 可运行的版本是 [full-backend 示例](../../examples/full-backend/README.md) 的 `POST /tasks/sleep`。
 
