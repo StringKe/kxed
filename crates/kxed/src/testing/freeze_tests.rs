@@ -1,23 +1,5 @@
-use super::freeze::{listed_write_lock, sqlite_file};
-use std::collections::BTreeSet;
+use super::freeze::sqlite_file;
 use std::path::Path;
-
-const LOCKS: &str = "\
-8: POSIX  ADVISORY  WRITE 3326619 00:81:196048790 120 120
-9: POSIX  ADVISORY  READ 3326619 00:81:196048790 124 124
-10: POSIX  ADVISORY  READ 3326621 00:81:196048787 1073741826 1073742335
-11: -> POSIX  ADVISORY  WRITE 3326621 00:81:196048790 120 120
-20: POSIX  ADVISORY  WRITE 2378068 00:3e:177936041 0 EOF
-";
-
-#[test]
-fn only_a_held_write_lock_on_the_database_files_counts() {
-    let database: BTreeSet<u64> = [196048787, 196048789, 196048790].into();
-    assert!(listed_write_lock(LOCKS, 3326619, &database));
-    assert!(!listed_write_lock(LOCKS, 3326621, &database));
-    assert!(!listed_write_lock(LOCKS, 2378068, &database));
-    assert!(!listed_write_lock(LOCKS, 3326619, &[177936041].into()));
-}
 
 #[test]
 fn only_sqlite_files_are_watched() {

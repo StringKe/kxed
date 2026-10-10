@@ -1,55 +1,63 @@
-//! SQLite 的锁是进程持有的 POSIX 记录锁，冻结持写锁的进程会让其余进程的写入一直等到 SIGCONT；场景要冻结的是 kxed 进程，
-//! 所以 SIGSTOP 之后查写锁（Linux 读 `/proc/locks`，macOS 用 `F_GETLK`），持写锁就 SIGCONT 片刻再冻结。
-//! 与 `crates/kxed/src/testing/freeze.rs` 是同一实现：xtask 不依赖 framework crate，否则每次 `cargo xtask` 都要先编译整个 facade；改一处同步另一处。
+//! 共享 SQLite 的锁是进程持有的 POSIX 记录锁，冻结持写锁的进程会让其余进程的写入一直等到 SIGCONT。
+//! 所以 SIGSTOP 之后查写锁（Linux 读 `/proc/locks`，macOS 用 `F_GETLK`），持写锁就放行片刻再冻结。
+//! facade 与 xtask 各有一份逐字节相同的 `freeze/stop.rs`，由 `cargo xtask code-shape` 校验。
 
-use anyhow::{bail, Context, Result};
 #[cfg(any(target_os = "linux", test))]
 use std::collections::BTreeSet;
+use std::io;
 #[cfg(target_os = "linux")]
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::time::Instant;
 
 const ATTEMPTS: u32 = 200;
+const RELEASE: Duration = Duration::from_millis(20);
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+const STOP_LIMIT: Duration = Duration::from_secs(5);
 
-/// 冻结 `pid`，直到它不持有 `database` 及其 `-wal`、`-shm` 上的写锁。Linux 与 macOS 之外的系统直接冻结。
-pub fn stop_outside_write_lock(pid: u32, database: &Path) -> Result<()> {
-    let watched = watch(database)?;
+/// 冻结 `pid`，直到它不持有 `database` 及其 `-wal`、`-shm` 上的写锁，返回因持锁放行的次数。
+/// Linux 与 macOS 之外的系统直接冻结；一个库文件都查不到时无从判断写锁，返回错误而不冻结。
+pub(crate) fn stop_outside_write_lock(
+    pid: libc::pid_t,
+    database: Option<&Path>,
+) -> io::Result<u32> {
+    let watched = database
+        .filter(|_| cfg!(any(target_os = "linux", target_os = "macos")))
+        .map(watch)
+        .transpose()?;
     for retried in 0..ATTEMPTS {
-        send(pid, libc::SIGSTOP, "SIGSTOP")?;
-        if !cfg!(any(target_os = "linux", target_os = "macos")) {
-            return Ok(());
-        }
+        send(pid, libc::SIGSTOP)?;
+        let Some(watched) = &watched else {
+            return Ok(retried);
+        };
         wait_stopped(pid)?;
-        if !holds_write_lock(pid, &watched)? {
-            if retried > 0 {
-                println!(
-                    "sigstop pid={pid} retried {retried} times until it held no write lock on {}",
-                    database.display()
-                );
-            }
-            return Ok(());
+        if !holds_write_lock(pid, watched)? {
+            return Ok(retried);
         }
-        send(pid, libc::SIGCONT, "SIGCONT")?;
-        std::thread::sleep(Duration::from_millis(20));
+        send(pid, libc::SIGCONT)?;
+        std::thread::sleep(RELEASE);
     }
-    bail!(
-        "pid {pid} held a write lock on {} at each of {ATTEMPTS} stops",
-        database.display()
-    )
+    Err(io::Error::new(
+        io::ErrorKind::TimedOut,
+        format!(
+            "pid {pid} held a write lock on {} at each of {ATTEMPTS} stops",
+            database.map_or_else(String::new, |path| path.display().to_string())
+        ),
+    ))
 }
 
 #[cfg(target_os = "linux")]
 type Watched = BTreeSet<u64>;
-/// 关闭 fd 会释放本进程在该文件上的全部 POSIX 锁；xtask 自己不连集群的库，可以随开随关。
-#[cfg(not(target_os = "linux"))]
+/// 关闭 fd 会释放本进程在该文件上的全部 POSIX 锁，所以调用方进程不能自己持有这个库的连接。
+#[cfg(target_os = "macos")]
 type Watched = Vec<std::fs::File>;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+type Watched = ();
 
-/// 一个库文件都查不到时无从判断写锁，报错而不是盲目冻结。
-fn watch(database: &Path) -> Result<Watched> {
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
-        return Ok(Watched::default());
-    }
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn watch(database: &Path) -> io::Result<Watched> {
     let watched: Watched = ["", "-wal", "-shm"]
         .iter()
         .filter_map(|suffix| {
@@ -57,29 +65,40 @@ fn watch(database: &Path) -> Result<Watched> {
             path.push(suffix);
             #[cfg(target_os = "linux")]
             return std::fs::metadata(path).ok().map(|metadata| metadata.ino());
-            #[cfg(not(target_os = "linux"))]
+            #[cfg(target_os = "macos")]
             return std::fs::File::open(path).ok();
         })
         .collect();
     if watched.is_empty() {
-        bail!(
-            "cannot inspect write locks: {} and its -wal, -shm files do not exist",
-            database.display()
-        );
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            format!(
+                "cannot inspect write locks: {} and its -wal, -shm files do not exist",
+                database.display()
+            ),
+        ));
     }
     Ok(watched)
 }
 
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn watch(_: &Path) -> io::Result<Watched> {
+    Ok(())
+}
+
 #[cfg(target_os = "linux")]
-fn holds_write_lock(pid: u32, inodes: &Watched) -> Result<bool> {
-    let locks = std::fs::read_to_string("/proc/locks").context("could not read /proc/locks")?;
-    Ok(listed_write_lock(&locks, pid, inodes))
+fn holds_write_lock(pid: libc::pid_t, inodes: &Watched) -> io::Result<bool> {
+    Ok(listed_write_lock(
+        &std::fs::read_to_string("/proc/locks")?,
+        pid,
+        inodes,
+    ))
 }
 
 /// 以读锁探测只会撞上写锁。POSIX 不规定多个冲突锁里返回哪一个，命中其他进程的锁时继续探它两侧的区间。
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
-fn holds_write_lock(pid: u32, files: &Watched) -> Result<bool> {
+fn holds_write_lock(pid: libc::pid_t, files: &Watched) -> io::Result<bool> {
     use std::os::fd::AsRawFd;
     for file in files {
         let mut ranges: Vec<(libc::off_t, libc::off_t)> = vec![(0, 0)];
@@ -89,16 +108,16 @@ fn holds_write_lock(pid: u32, files: &Watched) -> Result<bool> {
                 l_len: len,
                 l_pid: 0,
                 l_type: libc::F_RDLCK,
-                l_whence: libc::SEEK_SET as _,
+                l_whence: libc::SEEK_SET as libc::c_short,
             };
             // SAFETY: fd 由 `file` 持有到调用结束，`lock` 是本栈帧上的 flock，F_GETLK 只写回这一个结构体。
             if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETLK, &mut lock) } == -1 {
-                return Err(std::io::Error::last_os_error()).context("F_GETLK failed");
+                return Err(io::Error::last_os_error());
             }
             if lock.l_type == libc::F_UNLCK {
                 continue;
             }
-            if u32::try_from(lock.l_pid) == Ok(pid) {
+            if lock.l_pid == pid {
                 return Ok(true);
             }
             if lock.l_start > start {
@@ -116,9 +135,14 @@ fn holds_write_lock(pid: u32, files: &Watched) -> Result<bool> {
     Ok(false)
 }
 
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn holds_write_lock(_: libc::pid_t, _: &Watched) -> io::Result<bool> {
+    Ok(false)
+}
+
 /// `/proc/locks` 每行形如 `8: POSIX  ADVISORY  WRITE 3326619 00:81:196048790 120 120`；`->` 行是排队等锁的请求，不算持有。
 #[cfg(any(target_os = "linux", test))]
-fn listed_write_lock(locks: &str, pid: u32, inodes: &BTreeSet<u64>) -> bool {
+fn listed_write_lock(locks: &str, pid: libc::pid_t, inodes: &BTreeSet<u64>) -> bool {
     let pid = pid.to_string();
     locks.lines().any(|line| {
         let fields: Vec<&str> = line.split_whitespace().collect();
@@ -134,21 +158,30 @@ fn listed_write_lock(locks: &str, pid: u32, inodes: &BTreeSet<u64>) -> bool {
 }
 
 /// kill 返回时信号可能还没生效，进程进入停止状态之后读到的锁才不会再变。
-fn wait_stopped(pid: u32) -> Result<()> {
-    let deadline = Instant::now() + Duration::from_secs(5);
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn wait_stopped(pid: libc::pid_t) -> io::Result<()> {
+    let deadline = Instant::now() + STOP_LIMIT;
     while !stopped(pid)? {
         if Instant::now() >= deadline {
-            bail!("pid {pid} did not stop within 5s of SIGSTOP");
+            return Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                format!("pid {pid} did not stop within {STOP_LIMIT:?} of SIGSTOP"),
+            ));
         }
         std::thread::sleep(Duration::from_millis(1));
     }
     Ok(())
 }
 
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn wait_stopped(_: libc::pid_t) -> io::Result<()> {
+    Ok(())
+}
+
+/// `/proc/<pid>/stat` 第二列是括号包住、可能含空格的命令名，状态是右括号之后的第一列。
 #[cfg(target_os = "linux")]
-fn stopped(pid: u32) -> Result<bool> {
-    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"))
-        .with_context(|| format!("could not read the state of pid {pid}"))?;
+pub(crate) fn stopped(pid: libc::pid_t) -> io::Result<bool> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"))?;
     Ok(stat
         .rsplit(')')
         .next()
@@ -158,40 +191,26 @@ fn stopped(pid: u32) -> Result<bool> {
 
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
-fn stopped(pid: u32) -> Result<bool> {
+pub(crate) fn stopped(pid: libc::pid_t) -> io::Result<bool> {
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
     // SAFETY: proc_bsdinfo 只含整数与字节数组，全零是合法值；proc_pidinfo 最多写入 `size` 字节。
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
-    let written = unsafe {
-        libc::proc_pidinfo(
-            pid as libc::c_int,
-            libc::PROC_PIDTBSDINFO,
-            0,
-            (&raw mut info).cast(),
-            size,
-        )
-    };
+    let written =
+        unsafe { libc::proc_pidinfo(pid, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
     if written != size {
-        return Err(std::io::Error::last_os_error())
-            .with_context(|| format!("could not read the state of pid {pid}"));
+        return Err(io::Error::last_os_error());
     }
     Ok(info.pbi_status == libc::SSTOP)
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn stopped(_: u32) -> Result<bool> {
-    Ok(true)
-}
-
 #[allow(unsafe_code)]
-fn send(pid: u32, signal: libc::c_int, name: &str) -> Result<()> {
-    // SAFETY: kill 只接收 pid 与信号编号，不读写调用方内存。
-    let result = unsafe { libc::kill(pid as libc::pid_t, signal) };
-    if result != 0 {
-        return Err(std::io::Error::last_os_error())
-            .with_context(|| format!("could not send {name} to pid {pid}"));
+pub(crate) fn send(pid: libc::pid_t, signal: libc::c_int) -> io::Result<()> {
+    // SAFETY: kill(2) 只读取参数，pid 来自调用方持有、尚未 wait 的子进程。
+    if unsafe { libc::kill(pid, signal) } == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
-    Ok(())
 }
 
 #[cfg(test)]

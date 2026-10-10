@@ -483,7 +483,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 
 crate 内测试使用正常 Rust module，共享 fixture 由父模块或 `support` 提供；多文件 integration test 使用 `tests/<target>/main.rs`，避免通过 `include!` 拼接源码。多个 integration target 共享 fixture 时可以显式引用同一 support 文件。
 
-仓库自动化使用 Rust `xtask` 完成 code-shape、docs-check、package archive、consumer、smoke、可靠性聚合和 process orchestration，不用 Python 或 Ruby 复制 Cargo 已有的解析、构建和运行能力。
+仓库自动化使用 Rust `xtask` 完成 code-shape、docs-check、package archive、consumer、smoke、可靠性聚合和 process orchestration，不用 Python 或 Ruby 复制 Cargo 已有的解析、构建和运行能力。xtask 不依赖 facade，否则每次 `cargo xtask` 都要先编译整个 facade；`TestCluster::stop` 与 xtask 多进程场景共用的冻结判定因此在 `crates/kxed/src/testing/freeze/stop.rs` 与 `tools/xtask/src/support/freeze/stop.rs` 各放一份，`cargo xtask code-shape` 要求两份逐字节相同。
 
 ## 11. 文件形状与发布门禁
 

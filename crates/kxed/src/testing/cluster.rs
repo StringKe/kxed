@@ -105,7 +105,7 @@ impl TestCluster {
     /// 每次冻结前最多放行 200 次（每次 20ms），始终持锁时返回 `TimedOut`；库文件不存在时返回 `NotFound`，两种情况节点都保持运行。
     pub fn stop(&self, index: usize) -> io::Result<()> {
         let database = freeze::sqlite_file(&self.tasks_url(), &self.node_directory(index));
-        freeze::stop_outside_write_lock(self.pid(index)?, database.as_deref())
+        freeze::stop_outside_write_lock(self.pid(index)?, database.as_deref()).map(drop)
     }
 
     pub fn resume(&self, index: usize) -> io::Result<()> {
