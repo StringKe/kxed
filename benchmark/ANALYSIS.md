@@ -40,7 +40,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 读路径直接分派接收帧。reader 解码出应用帧后，如果该 session 没有交给 consumer 且尚未处理完的帧，也没有暂停应用消费，就在 reader 中直接执行 Tell，或在两级 Ask 额度都能立即取得时直接交给执行器。否则帧进入 consumer 队列，保持同一 session 的 Tell 顺序和 Ask 排队顺序。这一路径省去一次队列投递和 consumer 唤醒；它不改变信用、字节预算或执行额度。
 
-底层仍使用 Tokio TCP 与有界队列，加密后的批次经一次 `write_all` 写出。Context7 核对的 [Tokio TcpStream 文档](https://docs.rs/tokio/latest/tokio/net/struct.TcpStream.html)和 [AsyncWrite 文档](https://docs.rs/tokio/latest/tokio/io/trait.AsyncWrite.html)支持当前的 readiness 与 partial write 用法。现有证据支持继续降低每条消息的固定成本，没有支持替换网络库或放弃背压。
+底层仍使用 Tokio TCP 与有界队列，加密后的批次经一次 `write_all` 写出。[Tokio TcpStream 文档](https://docs.rs/tokio/latest/tokio/net/struct.TcpStream.html)和 [AsyncWrite 文档](https://docs.rs/tokio/latest/tokio/io/trait.AsyncWrite.html)支持当前的 readiness 与 partial write 用法。现有证据支持继续降低每条消息的固定成本，没有支持替换网络库或放弃背压。
 
 ## HTTP 扩容
 

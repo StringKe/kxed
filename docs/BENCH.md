@@ -434,7 +434,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 集群汇合后先取一秒无业务负载样本，`TASK_IDLE` 报告所有 App 的 CPU 合计和峰值 RSS。这一阶段仍运行 membership、持久领取和 Cron 轮询，用于检查增加实例后的空闲成本，不能视为纯 TCP 空闲连接成本。
 
-资源读取使用 `getrusage(RUSAGE_SELF)`。macOS 的 RSS 单位为 byte，Linux 的 KiB 转换为 byte；单位通过 gh_grep 核对 [XNU 的 rusage 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c)、[Mach 类型定义](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/task_info.h)和 [Linux getrusage 文档](https://github.com/mkerrisk/man-pages/blob/master/man2/getrusage.2)。
+资源读取使用 `getrusage(RUSAGE_SELF)`。macOS 的 RSS 单位为 byte，Linux 的 KiB 转换为 byte；单位依据 [XNU 的 rusage 实现](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/kern/kern_resource.c)、[Mach 类型定义](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/task_info.h)和 [Linux getrusage 文档](https://github.com/mkerrisk/man-pages/blob/master/man2/getrusage.2)。
 
 Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`submit_to_handler` 从提交前到 handler 开始，包含接纳；`handler` 包含计算与协作调度的墙钟时间；`result_visibility` 从 handler 结束到提交端读回结果，包含持久结果提交和等待通知或轮询。后三段分解同宿主端到端等待，各阶段分位数不能直接相加。`KXED_TASK_BENCH_POLL_INTERVAL_MS` 仅供受控诊断，允许 1..=1000，默认 100；配置会写入 `TASK_CONFIG`，非默认间隔的结果不能混入默认基线。
 
@@ -452,6 +452,8 @@ Normal 另外报告 `phase_p50_p95_us`：`admission` 是 submit 调用耗时；`
 ### 3.7 Event 分发、传播与监听者性能
 
 `kxed-event-orchestrator` 启动同一 binary 的 N=1/2/4/8/10 个普通 `kxed::App`，每个进程固定 1 个 Tokio worker thread，主线程运行控制命令和发布 future，并声明两个独立的 `#[on]` 监听者。每个监听者验证完整载荷和唯一序号，只有完成回调才计入吞吐。载荷字段是 `Bytes`，CBOR 下按字节串编码，线上体积与标称载荷大小一致。Event 保持 bounded best-effort；`emit()` 返回成功不能证明远端或全部监听者收到，测试不重发失败的 publish。启动先核对 membership、连接数量和所有发布者的独立 Event 探针；连接建立早于准入状态传播，不能仅凭 socket 存在开始计时。
+
+E 系列与 saturate 的 Event 驱动经 `kxed_event::EventService::emit` 直接发布，测的是 Event 分发与 Fabric 传播本身，不含应用写 `ctx.emit(..).await` 时 facade 多出的 future 装箱与 durable 订阅者查表；应用发布路径的成本由第 3.9 节的 S10 测量，与锚点的对照状态见第 1.1 节 S10 一行。
 
 | 项目 | 固定负载与资源 | 通过条件 |
 |---|---|---|
