@@ -245,7 +245,12 @@ ctx.emit(OrderPlaced { id }).within(&txn).await?;
 txn.commit().await?;
 ```
 
-事务用 `db.begin_write().await?` 开（prelude 已引入），要求 `tasks.storage.url` 指向事务所在库。
+事务用 `db.begin_write().await?` 开（prelude 已引入），要求 `tasks.storage.url` 指向事务所在库。业务库与 Task 存储是同一个库，所以两个键写同一个 URL，部署时从同一个 secret 注入：
+
+```bash
+export KXED__DATABASE__URL='postgres://app:secret@db/app'
+export KXED__TASKS__STORAGE__URL="$KXED__DATABASE__URL"
+```
 
 `.within` 在事务里为每个 durable 订阅者写一条持久记录，另写一条提交后派发缺省与 `every_process` 订阅者的记录，所以订阅者读得到这一事务写入的行。没有 durable 订阅者的事件也这样处理，`.key` 对这两类记录都去重。
 

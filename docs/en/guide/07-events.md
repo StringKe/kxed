@@ -245,7 +245,12 @@ ctx.emit(OrderPlaced { id }).within(&txn).await?;
 txn.commit().await?;
 ```
 
-Open the transaction with `db.begin_write().await?` (brought in by the prelude) and point `tasks.storage.url` at the database the transaction is on.
+Open the transaction with `db.begin_write().await?` (brought in by the prelude) and point `tasks.storage.url` at the database the transaction is on. The business database and the Task storage are the same database, so both keys hold the same URL, injected from one secret at deploy time:
+
+```bash
+export KXED__DATABASE__URL='postgres://app:secret@db/app'
+export KXED__TASKS__STORAGE__URL="$KXED__DATABASE__URL"
+```
 
 `.within` writes one durable record per durable subscriber inside the transaction, plus one record that dispatches the default and `every_process` subscribers after the commit, so the subscribers can read the rows this transaction wrote. An event without durable subscribers is handled the same way, and `.key` deduplicates both kinds of record.
 
