@@ -21,7 +21,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 
 ```rust
 use kxed::prelude::*;
-use kxed::task::{DeadLetterQuery, TaskId, TaskService};
+use kxed::task::{TaskId, TaskService};
 
 /// 扣款被拒时直接进死信，等运维重放。
 #[derive(Deserialize, Serialize)]
@@ -41,29 +41,10 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
     Ok(format!("{}\n", handle.id()))
 }
 
-/// 先列完再重放：重放出的 Task 再次失败时以更晚的时刻进入死信，边列边放会把它们也算进这一轮。
+/// `requeue_all_dead` 先列完再重放：重放出的 Task 再次失败时以更晚的时刻进入死信，不会算进这一轮。
 pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    let mut dead = Vec::new();
-    let mut after = None;
-    loop {
-        let query = DeadLetterQuery {
-            name: None,
-            after,
-            limit: 256,
-        };
-        let page = service.dead_letters(query).await?;
-        dead.extend(page.letters.iter().map(|letter| letter.id));
-        match page.next {
-            Some(next) => after = Some(next),
-            None => break,
-        }
-    }
-    let mut replayed = Vec::with_capacity(dead.len());
-    for id in dead {
-        replayed.push(service.requeue_dead(id).await?);
-    }
-    Ok(replayed)
+    Ok(service.requeue_all_dead(None).await?)
 }
 
 /// 服务进程里同一个命令体挂成运维路由。

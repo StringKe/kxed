@@ -138,6 +138,43 @@ impl TaskService {
         Ok(replaced)
     }
 
+    /// 先列完 `name` 声明（`None` 为全部声明）的死信再逐条 `requeue_dead`，返回新 TaskId；边列边放会把重放后
+    /// 再次失败、以更晚时刻进入死信的记录也算进这一轮。列完之后被别处重放或清理的条目跳过。
+    pub async fn requeue_all_dead(
+        &self,
+        name: Option<&str>,
+    ) -> Result<Vec<TaskId>, TaskControlError> {
+        let Some(durable) = self.inner.durable.get() else {
+            return Ok(Vec::new());
+        };
+        let mut scan = DeadLetterScan {
+            identity: name.map(str::to_owned),
+            after: None,
+            limit: MAX_DEAD_LETTER_PAGE,
+        };
+        let mut dead = Vec::new();
+        loop {
+            let page = self
+                .controlled(durable.store.list_dead(scan.clone()))
+                .await?;
+            let full = page.len() == scan.limit;
+            scan.after = page.last().map(|letter| letter.cursor());
+            dead.extend(page.into_iter().map(|letter| letter.id));
+            if !full {
+                break;
+            }
+        }
+        let mut requeued = Vec::with_capacity(dead.len());
+        for id in dead {
+            match self.requeue_dead(id).await {
+                Ok(replaced) => requeued.push(replaced),
+                Err(TaskControlError::NotFound) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(requeued)
+    }
+
     /// 让仍是死信的记录立即过期，由终态记录的回收路径删除；返回作用的条数，至多 256 个 id。
     pub async fn purge_dead(&self, ids: Vec<TaskId>) -> Result<u64, TaskControlError> {
         if ids.len() > MAX_DEAD_LETTER_PAGE {

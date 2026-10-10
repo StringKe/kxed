@@ -1356,6 +1356,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 |---|---|
 | `dead_letters(DeadLetterQuery { name, after, limit })` | 按死信时刻分页，`name` 填声明名字，过滤某一类声明，`limit` 取 1..=256（默认 64）；`DeadLetterPage.next` 是下一页游标，为 `None` 时已读完。每条 `DeadLetter` 带 `failure: Option<DeadLetterFailure>`：`code` 取业务错误的 `CallFailure::code`，没有业务错误时取 Task 结局的 code（如 `task_panicked`、`task_lost`），`message` 是最后一次失败的文本（至多 1024 字节）；错误类型没有 `CallFailure` 时 `code` 是 Task 结局的 code，结果读不出来或声明不在本 binary 时为 `None`。每条死信的结果单独读一次，整页至多 16 个并发，SQL 存储上这些读取另受控制面闸门约束（至多连接池的一半）；整页共用一个 `control_deadline`，超过时未读完的条目 `failure` 为 `None`，重读该页即可 |
 | `requeue_dead(id)` | 原子地删除死信，以同一声明、输入、幂等键与优先级接纳新 `TaskId`；attempt 从 0 开始，不带原截止时刻；旧 id 读作不存在，幂等键改指新记录 |
+| `requeue_all_dead(name)` | 先列完 `name` 声明（`None` 为全部声明）当前的全部死信，再逐条 `requeue_dead`，返回新 `TaskId` 列表；列完之后被别处重放或清理的条目跳过，重放后再次失败的记录不算进这一轮；内存模式返回空列表 |
 | `purge_dead(ids)` | 至多 256 个 id，让死信立即过期，由终态回收路径删除，返回处理条数 |
 
 内存模式下列表为空、清理返回 0。

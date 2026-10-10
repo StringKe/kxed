@@ -193,28 +193,18 @@ To let clients resend submissions safely, take a stable idempotency key from the
 A Task whose failures need manual handling declares `dead_letter`; exhausted retries or non-retryable failures put it into `Dead`, kept for `tasks.dead_letter_retention`. The operations entry points are on `kxed::task::TaskService`:
 
 ```rust
-async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
+async fn replay(ctx: AppCtx) -> Result<Json<usize>, AppErr> {
     let service = ctx.require_state::<kxed::task::TaskService>()?;
-    let mut query = kxed::task::DeadLetterQuery::default();
-    let mut dead = Vec::new();
-    loop {
-        let page = service.dead_letters(query.clone()).await?;
-        dead.extend(page.letters.into_iter().map(|letter| letter.id));
-        match page.next {
-            Some(next) => query.after = Some(next),
-            None => break,
-        }
-    }
-    for id in dead {
-        service.requeue_dead(id).await?;
-    }
-    Ok(())
+    let replayed = service.requeue_all_dead(None).await?;
+    Ok(Json(replayed.len()))
 }
 ```
 
-`dead_letters` returns at most `limit` letters per page (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it. The `failure` of each dead letter gives the code and text of the last failure; when reading the page outlasts `tasks.control_timeout`, the letters not yet read have `None`, and reading the page again fills them in. Deliveries of durable subscribers are all named `kxed.event.durable` and their text names the subscriber and the Event, so read it to find and fix the cause before replaying. The alert `KxedTaskDeadLettered` reports records entering the dead letters.
+`requeue_all_dead(name)` first lists the current dead letters of the declaration `name` (`None` for every declaration), then replays them one by one and returns the new `TaskId`s: a replayed Task that fails again enters the dead letters at a later time, and replaying while listing would count it in the same round. To replay a single letter use `requeue_dead(id)`, which admits a new `TaskId` with the same declaration and input.
 
-List everything before replaying: a replayed Task that fails again enters the dead letters at a later time, and replaying while listing would count it in the same round. `requeue_dead(id)` admits a new `TaskId` with the same declaration and input, `purge_dead(ids)` expires dead letters immediately, and `backlog()` counts the unfinished records in the shared storage. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
+To look at the causes before deciding, page through `dead_letters(query)`: each page holds at most `limit` letters (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it. The `failure` of each dead letter gives the code and text of the last failure; when reading the page outlasts `tasks.control_timeout`, the letters not yet read have `None`, and reading the page again fills them in. Deliveries of durable subscribers are all named `kxed.event.durable` and their text names the subscriber and the Event, so read it to find and fix the cause before replaying. The alert `KxedTaskDeadLettered` reports records entering the dead letters.
+
+`purge_dead(ids)` expires dead letters immediately, and `backlog()` counts the unfinished records in the shared storage. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
 
 Priority is declared with `#[task(priority = "high")]` and overridden per submission with `.priority(kxed::task::TaskPriority::Low)`. Within one queue higher priority runs first, and sustained high-priority traffic keeps low priority waiting; use queues when isolation is needed.
 

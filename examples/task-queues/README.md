@@ -40,7 +40,7 @@ curl --fail -X POST -H "Authorization: Bearer $KXED__TASK_QUEUES__ADMIN_TOKEN" h
 cargo run --locked -p kxed-example-task-queues -- replay-dead-letters
 ```
 
-命令经 `App::run_command` 在同一份配置和 Task 存储上启动，不领取 Task、不排程 Cron，先分页列出 `ChargeCard` 的全部死信再逐条 `requeue_dead`，打印 `replayed <n> dead letters` 后停机；新 Task 由服务进程执行。不需要运维 token，因为它只在能读到部署配置的环境里运行；配置里设了 token 时同样校验长度。
+命令经 `App::run_command` 在同一份配置和 Task 存储上启动，不领取 Task、不排程 Cron，经 `TaskService::requeue_all_dead` 先列完 `ChargeCard` 的全部死信再逐条重放，打印 `replayed <n> dead letters` 后停机；新 Task 由服务进程执行。不需要运维 token，因为它只在能读到部署配置的环境里运行；配置里设了 token 时同样校验长度。
 
 ## 运维路由
 
