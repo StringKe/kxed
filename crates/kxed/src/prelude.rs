@@ -13,12 +13,12 @@ pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::resident::{Handles, Resident, ResidentCtx};
 pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCtx};
 /// 扩展 trait 只引入方法：任何上下文直接调用 `state`、`config`、`submit`、`emit`、`resident`、`push`，
-/// 错误上 `class()`，secret 上 `expose_secret()`，trait 名不进入用户命名空间。
+/// 错误上 `class()`，`Result` 上 `after_side_effect()`，secret 上 `expose_secret()`，trait 名不进入用户命名空间。
 pub use crate::{
-    app::AppCtxAccess as _, config::ExposeSecret as _, event::AppCtxDurableEvents as _,
-    event::AppCtxEvents as _, net::WsExt as _, presence::AppCtxPresence as _,
-    presence::AppCtxPush as _, resident::AppCtxResidents as _, task::AppCtxTasks as _,
-    CallFailure as _,
+    app::AppCtxAccess as _, config::ExposeSecret as _, error::AfterSideEffect as _,
+    event::AppCtxDurableEvents as _, event::AppCtxEvents as _, net::WsExt as _,
+    presence::AppCtxPresence as _, presence::AppCtxPush as _, resident::AppCtxResidents as _,
+    task::AppCtxTasks as _, CallFailure as _,
 };
 pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;

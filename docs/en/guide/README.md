@@ -48,6 +48,7 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Switch to an external search engine, sync deletions and run a full import | The [search example](../../../examples/search/README.md); engines and configuration are in [Search](../../../plugins/search/README.md) |
 | Understand what the framework provides, where its boundaries are, and how the lifecycles of Task and Event differ | [`MODEL.md`](../MODEL.md) is the mental model and [`SPEC.md`](../../SPEC.md) the itemized product behaviour |
 | Write CRUD and related pages | The [Fly tutorial](../../FLY-GUIDE.md) and the [Fly contract](../../FLY.md) |
+| Write your own components with Livecell alone and understand mount, event, render and remount | The [Livecell runtime contract](../../LIVECELL.md) and the [livecell-foundation example](../../../examples/livecell-foundation/README.md) |
 | Use table, field, action and panel components | The [SDUI contract](../../SDUI.md); custom fields and themes are in the [extension guide](../../LIVECELL-COMPONENT.md) |
 | Add created, updated and soft-deleted audit columns to business tables, with the actor from `current_actor()` | [Audit fields](../../AUDIT.md) |
 | Keep Resident state in SQL and reject late writes from the predecessor with the fence | [`examples/resident-sql`](../../../examples/resident-sql/README.md) |

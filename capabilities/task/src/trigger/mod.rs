@@ -165,6 +165,18 @@ impl CronSchedule {
         self.overlap
     }
 
+    /// 缺省补跑下一分钟内触发多次的计划，停机一夜恢复后会排出成千上万个 occurrence。
+    pub(crate) fn catches_up_more_than_once_a_minute(&self) -> bool {
+        if self.misfire != CronMisfire::CatchUp {
+            return false;
+        }
+        let mut upcoming = self.schedule.after(&chrono::Utc::now());
+        match (upcoming.next(), upcoming.next()) {
+            (Some(first), Some(second)) => second - first < chrono::TimeDelta::minutes(1),
+            _ => false,
+        }
+    }
+
     pub(crate) fn has_policy(&self) -> bool {
         self.misfire != CronMisfire::default() || self.overlap != CronOverlap::default()
     }

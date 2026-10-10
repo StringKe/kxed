@@ -133,7 +133,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 | 要做的事 | `kxed::http::Router` 上的写法 |
 |---|---|
-| 注册路由 | `route(path, get(h))`，或简写 `get(path, h)`、`post(path, h)`；`route` 接受 axum 的 `MethodRouter` |
+| 注册路由 | `route(path, get(h))`，或简写 `get`、`post`、`put`、`patch`、`delete(path, h)`；`route` 接受 axum 的 `MethodRouter` |
 | WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
 | tower 或 axum 中间件 | `map_axum(\|routes\| routes.layer(..))`，闭包拿到的是 `kxed::axum::Router`，`layer`、`route_layer`、`fallback` 都在它上面调用 |
 | 挂一组子路由 | `nest_axum(prefix, axum_router)` |
@@ -185,6 +185,21 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 `StatusCode` 在 prelude 里，具名路径是 `kxed::http::StatusCode`。响应体的完整规则见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
 框架与官方 plugin 的错误都能直接 `?`：Task、Resident、Event 的调用错误，`CacheError`、`AuthError`、`ObjectStoreError` 等。打开 seaorm 系 feature 后 SeaORM 的 `DbErr` 也直接 `?`，session plugin 的 `Session` extractor 方法返回的 `SessionError` 同样如此。官方 plugin 错误的状态码与 code 见 [SPEC 第 3.2 节](../SPEC.md#32-官方插件和请求-pipeline)，框架错误见 [SPEC 第 12 节](../SPEC.md#12-有界接纳和错误语义)。
+
+副作用之后的 `?` 是例外。框架的过载错误（例如 `ctx.emit` 满载时的 `Reject::Busy`）转成 503 并带 `Retry-After`，表示「确定未执行」，客户端和网关会自动重发。订单已经写入之后再这样返回，重发会再下一单。这种位置写 `.after_side_effect()?`，它把 503 改成 500，响应不再提示重发。
+
+下单的写法：
+
+<!-- 不编译：只示意写法，orders::insert 与 OrderPlaced 由应用自己定义 -->
+```rust,ignore
+async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<OrderId>, AppErr> {
+    let id = orders::insert(&ctx, &order).await?;
+    ctx.emit(OrderPlaced { id }).after_side_effect()?;
+    Ok(Json(id))
+}
+```
+
+能调整顺序时，把可能过载的调用放在写入之前更简单。规则见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
 请求体的结构校验用 facade feature `validate`：参数写 `kxed::http::extract::Valid<Json<T>>`，`T` 上用 garde 的 derive 声明规则，失败返回 422 `validation_failed`。garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另外直接依赖同版本的 `garde`，版本跟随 kxed 根 `Cargo.toml` 的 `[workspace.dependencies]`；版本不一致时编译报 garde 的 trait 不匹配。完整写法见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /signup`。
 

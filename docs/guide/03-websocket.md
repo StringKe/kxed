@@ -59,7 +59,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             text: incoming.text,
         };
         if let Err(error) = socket.broadcast(&topic, event) {
-            kxed::tracing::warn!(%error, %topic, "room broadcast reached no member");
+            kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every member");
         }
     }
     Ok(())
@@ -153,7 +153,9 @@ joined lobby
 
 `push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。
 
-`broadcast` 不等远端，立即返回 `Result<(), BroadcastError>`，与 `emit` 同一口径：本机或任一进程有成员接纳就返回 `Ok`；只有没有任何连接或进程接纳时返回 `Rejected(reject)`，分类、code 与状态码同内层 `Reject`，HTTP handler 里直接 `?` 即可。一部分成员被拒（例如某条连接的发送队列满）时仍返回 `Ok`，被拒的部分计入 `kxed_topic_partial_busy_total` 并限频写 warn，由告警 `KxedTopicPartialDeliveryFailing` 报出。
+`broadcast` 不等远端，立即返回 `Result<(), BroadcastError>`，与 `emit` 同一口径：本机或任一进程有成员接纳就返回 `Ok`，topic 没有任何成员时也返回 `Ok`；有投递对象却全部被拒（队列满、帧超限、对端断连）时返回 `Rejected(reject)`，分类、code 与状态码同内层 `Reject`，HTTP handler 里直接 `?` 即可。
+
+`Rejected` 不表示房间没人，要判断有没有人在线用 `topic_members` 或 `is_online`。一部分成员被拒（例如某条连接的发送队列满）时仍返回 `Ok`，被拒的部分计入 `kxed_topic_partial_busy_total` 并限频写 warn，由告警 `KxedTopicPartialDeliveryFailing` 报出。
 
 broadcast 是尽力投递，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。
 

@@ -145,24 +145,19 @@ fn parse_queue(value: LitStr) -> syn::Result<LitStr> {
     ))
 }
 
-/// 死信与队列只属于 normal：map 与 map_reduce 的根只跑一次，排队和死信落在 child 上。
+/// 死信与队列只属于 normal：图的根只跑一次，排队落在 child 上；child 的失败计入图报告，注册时拒绝带死信的 child。
 pub(super) fn validate_arguments(arguments: &Arguments, mode: Mode) -> syn::Result<()> {
     if mode == Mode::Normal {
         return Ok(());
     }
-    let forbidden = |name: &str| {
-        Err(syn::Error::new(
-            proc_macro2::Span::call_site(),
-            format!(
-                "#[task] {name} applies to NormalTask only; put it on the child task or remove it"
-            ),
-        ))
-    };
+    let forbidden = |message: &str| Err(syn::Error::new(proc_macro2::Span::call_site(), message));
     if arguments.dead_letter.is_some() {
-        return forbidden("dead_letter");
+        return forbidden("#[task] dead_letter applies to standalone NormalTask only; Map and MapReduce graphs never enter dead letters, a failed child is counted in the graph report and a child declaring dead_letter is rejected at registration; remove dead_letter");
     }
     if arguments.queue.is_some() {
-        return forbidden("queue");
+        return forbidden(
+            "#[task] queue applies to NormalTask only; put it on the child task or remove it",
+        );
     }
     Ok(())
 }

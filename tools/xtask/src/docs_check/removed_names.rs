@@ -1,12 +1,15 @@
 //! 删除或改名的公开 API 散在教程、合同、README、告警说明与 rustdoc 里，手工清零总会漏；按名单扫描现行
-//! Markdown、告警规则与生产 `.rs` 的 `///`、`//!` 行，历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文。
+//! Markdown、告警规则与生产 `.rs` 的 `///`、`//!` 行。历史记录（CHANGELOG、UPGRADING、verification）照旧保留原文，
+//! 只有 UPGRADING「改后」的代码块会被读者照抄，按现行写法检查。
 
 use super::patch_retirement::HISTORY;
-use super::{read, Tracked};
+use super::{markdown, read, Tracked};
 use anyhow::Result;
 use std::path::Path;
 
 const ALERT_RULES: &str = "deploy/observability/";
+const UPGRADING: &str = "docs/UPGRADING.md";
+const AFTER: &str = "改后";
 
 /// 已删除的名字与现行写法；名字两端是标识符字符时按整词匹配，`TaskOptionsError` 不算提到 `TaskOptions`。
 pub(super) const REMOVED: &[(&str, &str)] = &[
@@ -80,6 +83,14 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ),
     ("PanelFuture", "async fn in PanelAccess"),
     ("App::check", "App::config_rule or App::uses_config"),
+    ("`check(\\|config", "`config_rule(\\|config\\| ..)`"),
+    ("`check(|config", "`config_rule(|config| ..)`"),
+    (".check(|config", ".config_rule(|config| ..)"),
+    ("与 `check` 的闭包", "与 `config_rule` 的闭包"),
+    (
+        "`provide_with`、`check`",
+        "`provide_with`、`config_rule`、`uses_config`",
+    ),
     ("duplicate HTTP route", "conflicting HTTP route"),
 ];
 
@@ -96,7 +107,32 @@ pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     for path in tracked.files().filter(|path| is_production_rust(path)) {
         documents.push((path.to_owned(), doc_lines(&read(root, path)?)));
     }
+    if tracked.is_file(UPGRADING) {
+        documents.push((UPGRADING.to_owned(), after_blocks(&read(root, UPGRADING)?)));
+    }
     Ok(check(REMOVED, &documents))
+}
+
+/// 只留上一个非空行以「改后」开头的代码块正文，其余行置空，报告里的行号仍是源文件行号。
+pub(super) fn after_blocks(source: &str) -> String {
+    let lines: Vec<&str> = source.lines().collect();
+    let mut kept = vec![""; lines.len()];
+    for fence in markdown::outline(source).fences {
+        let opening = fence.line.saturating_sub(1).min(lines.len());
+        let label = lines[..opening]
+            .iter()
+            .rev()
+            .map(|line| line.trim())
+            .find(|line| !line.is_empty())
+            .unwrap_or_default();
+        if !label.starts_with(AFTER) {
+            continue;
+        }
+        let start = (opening + 1).min(lines.len());
+        let end = (start + fence.body.lines().count()).min(lines.len());
+        kept[start..end].copy_from_slice(&lines[start..end]);
+    }
+    kept.join("\n")
 }
 
 /// xtask 的 rustdoc 要描述名单本身，测试要构造旧写法，都不是面向应用的 API 文档。

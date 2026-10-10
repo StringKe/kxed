@@ -20,13 +20,14 @@ impl Mode {
     }
 }
 
-/// 从 impl 块读出的 Task 形状；`output` 为 `None` 表示 map 模式固定的 `MapReport`，`error` 为 `None` 表示 `AppErr`。
+/// 从 impl 块读出的 Task 形状；`output` 为 `None` 表示 map 模式固定的 `MapReport`，`error` 为 `None` 表示返回类型是单参数别名，错误类型从 `result` 取。
 pub(super) struct TaskImpl {
     pub(super) self_ty: Type,
     pub(super) ident: Ident,
     pub(super) mode: Mode,
     pub(super) output: Option<Type>,
     pub(super) error: Option<Type>,
+    pub(super) result: Type,
     pub(super) child: Option<Type>,
 }
 
@@ -62,7 +63,7 @@ pub(super) fn inspect(input: &ItemImpl) -> syn::Result<TaskImpl> {
         Mode::Map => "map",
         Mode::MapReduce => "reduce",
     };
-    let (output, error) = result_types(method(input, finishing)?)?;
+    let (output, error, result) = result_types(method(input, finishing)?)?;
     if mode == Mode::MapReduce {
         method(input, "map")?;
     }
@@ -81,6 +82,7 @@ pub(super) fn inspect(input: &ItemImpl) -> syn::Result<TaskImpl> {
         mode,
         output: (mode != Mode::Map).then_some(output),
         error,
+        result,
         child,
     })
 }
@@ -123,8 +125,8 @@ fn method<'a>(input: &'a ItemImpl, name: &str) -> syn::Result<&'a ImplItemFn> {
     Ok(function)
 }
 
-/// `Result<O, E>` 取两参；`Result<O>` 是 `kxed::Result` 这类以 `AppErr` 为错误的别名。
-fn result_types(function: &ImplItemFn) -> syn::Result<(Type, Option<Type>)> {
+/// `Result<O, E>` 取两参；`Result<O>` 是应用自己的别名，错误类型留给展开处按别名解析。
+fn result_types(function: &ImplItemFn) -> syn::Result<(Type, Option<Type>, Type)> {
     let hint = || {
         syn::Error::new_spanned(
             &function.sig.output,
@@ -156,8 +158,8 @@ fn result_types(function: &ImplItemFn) -> syn::Result<(Type, Option<Type>)> {
         _ => Err(hint()),
     });
     match (types.next(), types.next(), types.next()) {
-        (Some(output), None, None) => Ok((output?, None)),
-        (Some(output), Some(error), None) => Ok((output?, Some(error?))),
+        (Some(output), None, None) => Ok((output?, None, (**ty).clone())),
+        (Some(output), Some(error), None) => Ok((output?, Some(error?), (**ty).clone())),
         _ => Err(hint()),
     }
 }

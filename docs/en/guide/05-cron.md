@@ -93,7 +93,7 @@ Running this page in one process needs both switches on, one to create occurrenc
 
 ## Downtime backlog and overlap
 
-The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default replays every occurrence that fell due during the stop one by one, so the 5-second heartbeat replays about 17280 times after a one-day stop. A schedule that should not replay declares a misfire policy on its `CronSchedule`:
+The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default replays every occurrence that fell due during the stop one by one, so the 5-second heartbeat replays about 17280 times after a one-day stop; an `App::cron` that fires more than once a minute under the default policy therefore logs a warn at startup. A schedule that should not replay declares a misfire policy on its `CronSchedule`:
 
 | Form | After recovery |
 |---|---|
@@ -123,6 +123,8 @@ The policies are stored in the schedule template in storage, and every process s
 After you remove an `App::cron` line and redeploy, a process with scheduling capability cancels the schedule that line created when it starts. Schedules created at runtime with `ctx.declare_cron` and `ctx.schedule_cron` take no part in this reconciliation.
 
 Rolling releases and rollbacks need no extra configuration: `#[kxed::main]` records the build time as the generation of the schedules, so an old-version process that restarts during a rolling release has a lower generation and does not cancel or rewrite a schedule the new version just added, and after a rollback the new version's schedules stay. Set `tasks.cron.generation` only when, after a rollback, the old version's declarations must take effect again; see [SPEC section 7.5](../../SPEC.md#75-trigger-和-cron-occurrence).
+
+When a reproducible build sets `SOURCE_DATE_EPOCH`, the generation comes from it, so make it increase with every release, for example the commit time `git log -1 --format=%ct`. A fixed value earlier than 2026 (such as the Nix default) is ignored and the compile time is used instead.
 
 When two different binaries share one Task store and both compile in the same Task type, they cancel each other's schedules; give them different `tasks.storage.namespace` values.
 

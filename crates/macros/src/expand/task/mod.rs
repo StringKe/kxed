@@ -52,7 +52,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
 fn fingerprint_of(shape: &TaskImpl) -> u64 {
     let error = match &shape.error {
         Some(error) => type_text(Some(error)),
-        None => "AppErr".to_owned(),
+        None => format!("<{}>::Error", type_text(Some(&shape.result))),
     };
     fingerprint(
         "task",
@@ -72,10 +72,11 @@ fn render(
     fingerprint: u64,
 ) -> proc_macro2::TokenStream {
     let self_ty = &shape.self_ty;
-    let error = shape
-        .error
-        .as_ref()
-        .map_or_else(|| quote!(#private::__AppErr), |error| quote!(#error));
+    let result = &shape.result;
+    let error = shape.error.as_ref().map_or_else(
+        || quote_spanned!(result.span()=> <#result as #private::__TaskResult>::Error),
+        |error| quote!(#error),
+    );
     let max_input = arguments.max_input.map_or_else(
         || quote!(#private::DEFAULT_TASK_INPUT_BYTES),
         |bytes| quote!(#bytes),

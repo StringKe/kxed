@@ -1,12 +1,14 @@
 #[cfg(feature = "sea-orm")]
 pub mod database;
 mod response;
+mod side_effect;
 mod status;
 #[cfg(test)]
 mod tests;
 mod wire;
 
 pub use response::AppErrCode;
+pub use side_effect::AfterSideEffect;
 
 use super::log_gate::LogGate;
 use super::{CallFailure, FailureClass};

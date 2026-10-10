@@ -48,6 +48,7 @@
 | 换外部检索引擎、删除后同步索引、全量导入 | [search 示例](../../examples/search/README.md)，引擎与配置见 [Search](../../plugins/search/README.md) |
 | 搞清楚框架给了什么、边界在哪、Task 与 Event 的生命周期差别 | [`MODEL.md`](../MODEL.md) 是心智模型，[`SPEC.md`](../SPEC.md) 是逐条产品行为 |
 | 编写 CRUD 与关联页面 | [Fly 教程](../FLY-GUIDE.md) 与 [Fly 合同](../FLY.md) |
+| 只用 Livecell 写自有组件，理解 mount、event、render 与重挂 | [Livecell 运行时合同](../LIVECELL.md) 与 [livecell-foundation 示例](../../examples/livecell-foundation/README.md) |
 | 使用表格、字段、动作与面板组件 | [SDUI 合同](../SDUI.md)，自定义字段与主题见 [扩展指南](../LIVECELL-COMPONENT.md) |
 | 给业务表加创建、修改与软删除的审计列，操作者取自 `current_actor()` | [审计字段](../AUDIT.md) |
 | 把 Resident 状态放进 SQL，用 fence 挡住前任的迟到写入 | [`examples/resident-sql`](../../examples/resident-sql/README.md) |

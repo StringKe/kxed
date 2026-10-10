@@ -127,6 +127,7 @@
 - 部署：资产拆成 `deploy/k8s/template` 加 `deploy/k8s/full-backend` component，base 的 `kxed-ingress` 不再有 9443/9444 规则，`deploy/k8s/app/workload` 移到 `deploy/k8s/template/workload`；Compose 的 n1 拆成 `compose.yaml` 加 `full-backend.yaml`。见 [deploy-template](docs/UPGRADING.md#deploy-template)。
 - 配置：`App::check` 改名 `App::config_rule`，报错前缀随之改为 `App::config_rule at`；只为认领 section 读一次的写法改用新增的 `App::uses_config::<S>()`。见 [uses-config](docs/UPGRADING.md#uses-config)。
 - Fly：`PanelAccess` 的两个方法改为 `async fn`，`PanelFuture` 删除，`Panel::new` 的 access 参数改为 `Arc<impl PanelAccess>`。见 [panel-access-async](docs/UPGRADING.md#panel-access-async)。
+- 部署：`KXED__SECURITY__TRUSTED_PROXY__POLICY` 移出 Compose `n1/compose.yaml` 与 k8s `template` 两份通用模板，改由 full-backend 叠加层写，通用模板的直连缺省由 image 的 `ENV` 给出；自有应用 Dockerfile 模板的配置与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`。见 [deploy-template-security](docs/UPGRADING.md#deploy-template-security)。
 
 ### 新增
 
@@ -296,6 +297,10 @@
 - 错误转换：`From<DbErr> for PluginError` 只带错误类别与数据库错误码，`From<SearchError> for PluginError`，`Plugin::start` 里迁移、建索引直接 `?`，`PluginError::context` 不再用来包 `DbErr`；Fly 的 seaorm feature 新增 `From<StoreError> for RecordError`，表格取数闭包里 store 结果直接 `?`。
 - `AppCtxPresence::is_online` 与 `is_online_local` 与 `push` 一样接受 `impl Into<Uid>`，`Uid` 新增 `From<&Uid>`，原来的 `is_online(&uid)` 照常编译。
 - `LivecellAppCtx::call` 的闭包错误类型只要求 `Into<AppErr>`，不再要求 `Display`，日志只记错误码与失败分类并按进程限流。
+- `AppErr::after_side_effect()` 与扩展 trait `kxed::error::AfterSideEffect`（prelude 匿名引入）：副作用已提交之后的 `?` 前写 `.after_side_effect()`，503（确定未执行）改为 500 `Indeterminate` 并去掉 `Retry-After`，文案、code 与 detail 不变，客户端不会按「确定未执行」重发。
+- `#[dispatch]` 的首参可写 `_: &AppCtx`。
+- `kxed::limits` 导出 `MAX_RESIDENT_MESSAGE_BYTES`。
+- 启动时 info 日志写出生效的 `App::cron` 代次。
 
 ### 变更
 
@@ -393,6 +398,10 @@
 - 示例 livecell-cluster：共享目录模式新增必填配置 `livecell_cluster.upload_token_secret`（至少 32 字节，缺失或过短时启动失败），上传 token 改由 `UploadTokenKey` 签名，形如 `shared:<文件名>/<MAC>` 并绑定租户，两种构建都校验 token。
 - 部署：Compose `split` 的 background 运维端口 `server.http.bind` 改绑 `127.0.0.1:8080`，与 k8s、EC2 一致；k8s `split` 的 background 与 public 同挂含 `redis.toml` 的 Secret，`fabric.allow_process_local` 改为只写 `cache`。
 - 文档：上手教程 [重试与错误分类](docs/guide/04-tasks.md#重试与错误分类) 开头加决策表；KNOWN-ISSUES 拆为「影响应用的已知问题」与「仓库验证缺口」两部分，`#缺少验证证据` 锚点不变；kxed facade 的 rustdoc 首页改为引入 `crates/kxed/README.md`，新增「按主题找入口」；README 与教程说明 edition 取 2021 的原因；上手教程与 FLY-GUIDE 的下一步表补上 fly-tenant、livecell-cluster、custom-tcp-framer、plugin-lifecycle 示例。
+- Cron：`#[kxed::main]` 读到早于 2026-01-01 的 `SOURCE_DATE_EPOCH`（例如 Nix 缺省的 315532800）时改取编译时刻作代次；持久模式下一分钟内触发多次的 `App::cron` 沿用缺省 `CronMisfire::CatchUp` 时启动写 warn。
+- 宏：Map 与 MapReduce 上写 `dead_letter` 的编译报错改为说明图的 root 与 child 都不进死信，改法是去掉 `dead_letter`。单参数 `Result<O>` 别名的 Task 的 wire 形状指纹改按别名计算，滚动升级期间新旧进程对这类 Task 各写一条形状不符的诊断 warn，`kxed_fabric_wire_shape_mismatch_peers` 非零，不影响收发，整批替换后归零；`KxedFabricWireShapeMismatch` 持续 30 分钟才触发，正常滚动不会触发。
+- 文档：SPEC 第 8 节与 WebSocket 教程写明 broadcast 的 `Rejected` 只表示有投递对象且全部拒绝，判断是否有人在线用 `topic_members` 或 `is_online`；SPEC 能力边界表新增出站 HTTP 调用与多渠道通知两行；KNOWN-ISSUES 的缺少运行记录表改为每行对应一次能解除它的运行；CONTRIBUTING 新增提交规则，改变行为的提交带上合同、CHANGELOG 与 UPGRADING。
+- `cargo xtask docs-check` 的已删除名扫描覆盖 `docs/UPGRADING.md` 的「改后」代码块；`compose-contract` 单独渲染 Compose 通用模板，出现 security、session、auth 键或具名监听即失败，`kustomize-contract` 要求 k8s `template` 不带 `security.trusted_proxy.policy`。
 
 ### 修复
 
@@ -438,4 +447,6 @@
 - `capabilities/task/STORAGE.md` 与 `REDIS.md` 改正补丁生效方式：`kxed-fred` 是 path 副本，随 kxed 一起生效，不需要配置；只有开 PostgreSQL 或 MySQL 时照抄 `sqlx-core` 一项，漏抄时编译失败。
 - Fly 参考账户服务的 warn `account store query failed` 与 `stored TOTP secret could not be decrypted` 改为每进程每 60 秒至多一条并带 `suppressed`，库故障或密钥配置错误期间日志量不再随登录请求速率增长。
 - 示例 plugin-lifecycle 的 handler 改用 `ctx.require_state::<T>()?`：state 缺失按装配错误返回 500 `state_missing`，原来手写 `state().ok_or(503)`。
+- `#[task]` 的返回类型写成单参数别名 `Result<O>` 时，错误类型取别名里真实的错误类型，原来固定为 `AppErr`，错误类型不是 `AppErr` 的别名编译失败。
+- broadcast 在 Fabric 扇出前被 `admit_tell` 整帧拒绝（envelope 超限、Fabric 已关闭）且有活跃对端时，本机已接纳的部分投递同样计入 `kxed_topic_partial_busy_total`。
 - `SECURITY.md` 与 LIVECELL 第 8 节补充上传文件同源下发规则（`Content-Disposition: attachment`、服务端白名单 `Content-Type`、`nosniff`，内联预览改用 `signed_url`），并写明 `exempt_sources` 默认豁免回环，同机代理后单客户端上限要在代理上配置。

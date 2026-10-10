@@ -25,6 +25,7 @@
 - 根 `Cargo.toml` 的 `[workspace.lints]` 设 `unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，每个 crate 用 `[lints] workspace = true` 继承。生产代码确实需要 FFI 的位置用 `#[allow(unsafe_code)]` 只放开该 item，并用一行注释写明标准库为什么没有安全封装；测试与 benchmark 里的 libc FFI 和实现 `GlobalAlloc` 的计数分配器可以用 `#![allow(unsafe_code)]` 整文件放开，同样写明原因。
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
 - 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
+- 改变行为的提交自带它的文档：受影响的合同与教程（SPEC、CONFIGURATION、`docs/guide/` 及 `docs/en/` 对应篇）、CHANGELOG 条目和 UPGRADING 小节与代码放进同一提交，每个提交单独检出后都能通过 `cargo xtask docs-check`。紧随的文档提交只把引入提交行的 `Unreleased` 换成哈希，不补写合同。commit subject 按实际行为描述改动；验证记录的代码身份写实际被检查的那个提交。
 
 ## 模块所有权与阅读顺序
 
@@ -62,7 +63,7 @@
 | 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
 | 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 轮次命令副本 | `round_commands.rs` | 同上范围的 Markdown 里抄写的 `task-sql` 基础筛选、`task-sql` 的 nextest 命令前缀与 `task-kv` 的 docker、cargo 命令，必须包含 `tools/xtask/src/services/commands.rs` 的 `documented()` 给出的完整片段；表格单元格里转义的竖线按普通竖线比对。改轮次命令只改 `commands.rs`，再按失败信息同步副本 |
-| 已删除 API 名 | `removed_names.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown、`deploy/observability/*.yaml`，以及生产 `.rs` 文件的 `///` 与 `//!` 行（不含 `third_party/`、`tools/xtask/`、`fuzz/`、`tests/` 目录与 `tests.rs`、`*_tests.rs`）不得出现该模块 `REMOVED` 名单里的名字；名单也收录告警描述里指向已删除概念的旧说法，名字两端是标识符字符时按整词匹配，与现存 API 同名的旧方法按 `Type::method` 限定路径登记，失败信息写出现行写法 |
+| 已删除 API 名 | `removed_names.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown、`docs/UPGRADING.md` 里上一个非空行以「改后」开头的代码块、`deploy/observability/*.yaml`，以及生产 `.rs` 文件的 `///` 与 `//!` 行（不含 `third_party/`、`tools/xtask/`、`fuzz/`、`tests/` 目录与 `tests.rs`、`*_tests.rs`）不得出现该模块 `REMOVED` 名单里的名字；名单也收录告警描述里指向已删除概念的旧说法，名字两端是标识符字符时按整词匹配，与现存 API 同名的旧方法按 `Type::method` 限定路径登记，失败信息写出现行写法 |
 | 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
 | 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
 | 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |

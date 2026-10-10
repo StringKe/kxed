@@ -61,6 +61,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | `class()` | 能否原样重发、返回哪个 HTTP 状态码 | 取 `FailureClass`：`NotExecuted` 确定没执行，一律 503；`Indeterminate` 结果未知，是 502、504 或 500（没有记录分类的 500，例如 `AppErr::internal` 与 io 错误，属于它）；`Settled` 结局已定，用错误自己的状态码。没有记录分类时按状态码推出：503 是 `NotExecuted`，其余 5xx 是 `Indeterminate`，4xx 是 `Settled` |
 | `may_have_executed()` | 副作用是否可能已经提交，重发前要不要先核对结果 | 缺省等于 `class() == Indeterminate`，只对 `Settled` 有覆写意义：`#[derive(CallFailure)]` 的 `Settled` 变体缺省为真，写 `executed = false` 才为假。不影响重试判定 |
 | `code()` | 客户端按什么分支 | 机器码，进响应 JSON 的 `error` 字段，与分类无关 |
+| `after_side_effect()` | 副作用已提交之后再失败，怎样不让客户端重发 | `NotExecuted` 改成 500 `Indeterminate` 并去掉 `Retry-After`，其他分类不变；`Result` 上写 `.after_side_effect()?`，见 [SPEC 第 5.1 节](SPEC.md#51-http) |
 | 重试 | 框架或调用方要不要再执行一次 | 全部消费方用同一个判定 `class().can_retry(idempotent)`：`NotExecuted` 总是重试，`Indeterminate` 只在 `idempotent` 为真时重试，`Settled` 不重试。`idempotent` 的取值：`CallRetry` 缺省为假，链式写了 `.idempotent()`（`CallRetry::new(n).idempotent()`）为真；Task 的 `RetryPolicy::fixed` 与 `exponential` 为假，加 `.idempotent()` 或声明 `#[task(retry = "at_least_once")]` 为真；durable 订阅固定为真。Task 的输入解码失败（handler 没运行）归 `NotExecuted`，结果编解码失败归 `Settled`；错误类型没有实现 `CallFailure` 时按 `Indeterminate` 处理；声明 `retry = "at_least_once"` 的 Task 与 durable 订阅要求它实现，否则编译失败 |
 
 怎么写重试见 [上手教程的重试与错误分类](guide/04-tasks.md#重试与错误分类)，HTTP 与 gRPC 映射见 [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览)。

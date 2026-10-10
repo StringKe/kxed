@@ -59,7 +59,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             text: incoming.text,
         };
         if let Err(error) = socket.broadcast(&topic, event) {
-            kxed::tracing::warn!(%error, %topic, "room broadcast reached no member");
+            kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every member");
         }
     }
     Ok(())
@@ -153,7 +153,9 @@ The framework already enforces first-frame and read-idle deadlines, so handlers 
 
 `push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. A broadcast is delivered to every connection on the topic, including the one that sent the message.
 
-`broadcast` does not wait for remote processes and returns `Result<(), BroadcastError>` immediately, with the same rule as `emit`: it returns `Ok` when a member on this process or on any other process accepted the frame, and `Rejected(reject)` only when no connection or process accepted it, with the class, code and status of the inner `Reject`, so an HTTP handler can use `?` directly. When some members were rejected (for example a connection's send queue was full) it still returns `Ok`; the rejected part is counted in `kxed_topic_partial_busy_total`, logged as a rate-limited warn and reported by the alert `KxedTopicPartialDeliveryFailing`.
+`broadcast` does not wait for remote processes and returns `Result<(), BroadcastError>` immediately, with the same rule as `emit`: it returns `Ok` when a member on this process or on any other process accepted the frame, and also `Ok` when the topic has no member at all; it returns `Rejected(reject)` when there were targets and every one of them rejected the frame (queue full, frame over the limit, peer disconnected), with the class, code and status of the inner `Reject`, so an HTTP handler can use `?` directly.
+
+`Rejected` does not mean the room is empty; to find out whether anyone is online use `topic_members` or `is_online`. When some members were rejected (for example a connection's send queue was full) it still returns `Ok`; the rejected part is counted in `kxed_topic_partial_busy_total`, logged as a rate-limited warn and reported by the alert `KxedTopicPartialDeliveryFailing`.
 
 broadcast is best effort; do not wrap it in `CallRetry` or let the client resend the whole request, or connections that already received it receive it again.
 

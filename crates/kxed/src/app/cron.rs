@@ -3,7 +3,8 @@ use kxed_task::{IntoCronSchedule, TaskService, TaskSpec};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
-/// `#[kxed::main]` 展开时记下的构建时刻（unix 秒）；新构建总比旧构建大，回滚的旧进程撤不掉新构建的计划。
+/// `#[kxed::main]` 展开时记下的构建时刻（unix 秒）；新构建比旧构建大，回滚的旧进程撤不掉新构建的计划。
+/// 取 `SOURCE_DATE_EPOCH` 时要求它随发布递增，规则见 SPEC 第 7.5 节。
 static BUILD_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// `tasks.cron.generation` 为 0（缺省）时取构建时刻；不经 `#[kxed::main]` 启动的进程没有构建时刻，代次为 0。

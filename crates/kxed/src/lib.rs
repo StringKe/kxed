@@ -136,7 +136,7 @@ pub mod identity {
 
 /// 失败分类与重试：[`CallFailure`](trait@crate::CallFailure) 的实现者按 [`FailureClass`](crate::error::FailureClass) 决定能否重试。
 pub mod error {
-    pub use kxed_core::{app_err_of, CallRetry, FailureClass, Retried};
+    pub use kxed_core::{app_err_of, AfterSideEffect, CallRetry, FailureClass, Retried};
     pub use kxed_fabric::Reject;
 }
 
@@ -276,8 +276,8 @@ pub mod __private {
         ResidentMessage, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
     };
     pub use kxed_task::{
-        MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode, TaskPriority,
-        TaskSpec, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
+        __TaskResult, MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode,
+        TaskPriority, TaskSpec, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
     };
     pub use serde as __serde;
     pub use serde_json as __serde_json;

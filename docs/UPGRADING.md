@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
@@ -420,7 +420,7 @@ return Err(AppErr::internal(format!("upstream failed: {error}")));
 
 | 改动 | 迁移 |
 |---|---|
-| `dispatch_panic`、`dispatch_reply_encode`、`dispatch_failed`、`resident_panic` 等 500 由 `Settled` 改为 `Indeterminate`，`CallRetry::idempotent()` 会重发；`TaskFailure::Panic` 等已执行的结局转成 `AppErr` 后 `may_have_executed()` 为真 | 按 `class()` 或 `may_have_executed()` 分支处理 500 的代码复核是否允许重发 |
+| `dispatch_panic`、`dispatch_reply_encode`、`dispatch_failed`、`resident_panic` 等 500 由 `Settled` 改为 `Indeterminate`，idempotent 档的 `CallRetry`（现行写法 `CallRetry::new(n).idempotent()`）会重发；`TaskFailure::Panic` 等已执行的结局转成 `AppErr` 后 `may_have_executed()` 为真 | 按 `class()` 或 `may_have_executed()` 分支处理 500 的代码复核是否允许重发 |
 | `AppErr` 的 wire 形状增加第 7 元素 `failure`（`Option<(FailureClass, bool)>`），与状态码矛盾时解码失败；dispatch 应答与 Resident 业务错误的 wire 随之变化 | N>1 滚动升级时整批替换 binary |
 | 手写 `CallFailure` 的业务错误枚举 | 可以改用 `#[derive(kxed::CallFailure)]`，属性表见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 
@@ -1981,11 +1981,11 @@ rg -n 'CacheError::Unavailable|\.increment\(|insert_if_absent\(|get_or_compute\(
 
 ## cron-generation
 
-引入提交：`3f56ffd7`（2026-10-09）、`0019c02f`（2026-10-09）、`7cb79ff8`（2026-10-10）
+引入提交：`3f56ffd7`（2026-10-09）、`0019c02f`（2026-10-09）、`7cb79ff8`（2026-10-10）、`dcbd769e`（2026-10-10）
 
 `TaskService::declare_app_cron(name, schedule, task, generation)` 与 `TaskService::retire_undeclared_app_crons(declared, generation)` 新增末尾参数 `generation: u64`。`App::cron` 的计划模板在 App 标记之后多写一个代次（0 不写出，模板字节与之前相同）；读到的记录带 App 标记且代次高于这次声明时不改写，启动对账只取消代次不高于本进程代次的计划。
 
-代次缺省取 `#[kxed::main]` 在应用 crate 编译时记下的构建时刻（unix 秒，设了 `SOURCE_DATE_EPOCH` 时取它），新构建总比旧构建大，业务代码与部署配置都不用写。部署配置 `tasks.cron.generation`（环境变量 `KXED__TASKS__CRON__GENERATION`，u64，缺省 0 表示取构建时刻）非零时取代构建时刻，只在回退时使用：回退到旧产物后旧产物的代次更低，它既不改写也不撤掉新版本的计划；要让旧声明重新生效，给旧产物配回退时刻的 `date +%s`，新版本加的计划由对账取消，不需要重新构建；再次发布前删掉覆盖值，规则见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)。不经 `#[kxed::main]` 启动的进程（测试里直接 `App::start`）代次为 0。`3f56ffd7` 里的 `App::cron_generation(n)` 已删除。`TaskSettings` 新增 `cron_generation` 与 `cron_misfire_grace` 两个字段（`TaskSettings` 是 `#[non_exhaustive]`，用 `TaskSettings::default()` 再赋值的代码不受影响）。
+代次缺省取 `#[kxed::main]` 在应用 crate 编译时记下的构建时刻（unix 秒），新构建总比旧构建大，业务代码与部署配置都不用写。设了 `SOURCE_DATE_EPOCH` 的构建取它，它必须随发布递增（取提交时间）；早于 2026-01-01 的值改取编译时刻；固定成同一个较新常量的构建，新旧代次相同，要给每次发布配递增的 `tasks.cron.generation`。部署配置 `tasks.cron.generation`（环境变量 `KXED__TASKS__CRON__GENERATION`，u64，缺省 0 表示取构建时刻）非零时取代构建时刻，只在回退时使用：回退到旧产物后旧产物的代次更低，它既不改写也不撤掉新版本的计划；要让旧声明重新生效，给旧产物配回退时刻的 `date +%s`，新版本加的计划由对账取消，不需要重新构建；再次发布前删掉覆盖值，规则见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)。不经 `#[kxed::main]` 启动的进程（测试里直接 `App::start`）代次为 0。`3f56ffd7` 里的 `App::cron_generation(n)` 已删除。`TaskSettings` 新增 `cron_generation` 与 `cron_misfire_grace` 两个字段（`TaskSettings` 是 `#[non_exhaustive]`，用 `TaskSettings::default()` 再赋值的代码不受影响）。
 
 - 混跑期间，不认识代次字段的旧 binary 能解码带代次的模板，但它重新声明同名计划时写回不带代次的模板，代次可能被抹掉；全部升级后由新 binary 下一次声明补回。
 - 代次相同的进程之间以最后启动的进程为准。
@@ -2914,7 +2914,7 @@ rg -n 'FABRIC__(CLUSTER|GOSSIP)__BIND|fabric\.(cluster|gossip)\.bind' -g '*.env'
 rg -n 'spec/ingress/[0-9]|k8s/app/workload|compose/n1/compose.yaml' -g '*.yaml' -g '*.sh' -g '*.md'
 ```
 
-迁移：自有 overlay 改为引用 `deploy/k8s/template`，只换 image 与名字，写法见 [改造清单](../deploy/README.md#改造清单)；按下标 `/spec/ingress/2` 做 test 或 remove 的 JSON patch 删掉；引用 `deploy/k8s/app/workload` 的改为新路径。Compose 运行 full-backend 时叠加两份文件：`-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml`。
+迁移：自有 overlay 改为引用 `deploy/k8s/template`，只换 image 与名字，写法见 [改造清单](../deploy/README.md#改造清单)；按下标 `/spec/ingress/2` 做 test 或 remove 的 JSON patch 删掉；引用 `deploy/k8s/app/workload` 的改为新路径。Compose 运行 full-backend 时叠加两份文件：`-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml`。`security.trusted_proxy.policy` 随后也移出通用模板，见 [deploy-template-security](#deploy-template-security)。
 
 ## uses-config
 
@@ -2964,3 +2964,15 @@ impl PanelAccess for PublicDemoAccess {
 ```
 
 迁移：按上例把实现改成 `async fn`，删掉 `PanelFuture` 的 import；保存为 `Arc<dyn PanelAccess>` 再传给 `Panel::new` 的代码改为传具体类型的 `Arc`。
+
+## deploy-template-security
+
+引入提交：`dcbd769e`（2026-10-10）
+
+`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。通用模板的直连缺省由 image 的 `ENV` 给出：[Dockerfile 模板](../deploy/README.md#打包自有应用)写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，没注册 SecurityPlugin 的应用换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致。
+
+```bash
+rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yaml'
+```
+
+迁移：直接引用通用模板、image 里没有 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 的部署，注册了 SecurityPlugin 时公网绑定会启动失败；在 Dockerfile 补上这一行 `ENV`，或在自己的 override、overlay 里写这个键。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。

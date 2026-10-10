@@ -84,7 +84,7 @@ impl std::fmt::Display for DurableDeliveryError {
     }
 }
 
-fn clipped(mut text: String) -> String {
+pub(super) fn clipped(mut text: String) -> String {
     text.truncate(text.floor_char_boundary(FIELD_BYTES));
     text
 }

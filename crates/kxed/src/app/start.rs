@@ -280,6 +280,12 @@ async fn schedule_crons(
         }
         return Err("App::cron requires the TaskService".into());
     };
+    if !crons.is_empty() {
+        tracing::info!(
+            generation,
+            "declaring App::cron schedules; a process of a lower generation neither rewrites nor cancels them"
+        );
+    }
     for schedule in crons {
         schedule(service.clone(), generation).await?;
     }

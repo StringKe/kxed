@@ -82,6 +82,13 @@ impl FabricHandle {
                 .record_tell_result(&Dest::Topic(topic), Err(Reject::NoRoute))
                 .map(|()| (0, None));
         }
+        let peers = self.live_delivery_peers(kind);
+        // 没有活远程进程时不发帧，整帧判定只会把本机已接纳的 broadcast 误报成整体失败。
+        if peers.is_empty() {
+            return self
+                .record_tell_result(&Dest::Topic(topic), Ok(()))
+                .map(|()| (0, None));
+        }
         let envelope = self.new_envelope(
             Dest::Topic(topic.clone()),
             kind,
@@ -89,8 +96,11 @@ impl FabricHandle {
             payload,
             None,
         );
-        self.admit_tell(&envelope)?;
-        let peers = self.live_delivery_peers(kind);
+        // 整帧在扇出前被拒时每个活 peer 都漏收，与扇出中途失败一样计入部分投递。
+        if let Err(reject) = self.admit_tell(&envelope) {
+            self.inner.metrics.record_topic_partial_busy();
+            return Err(reject);
+        }
         self.tell_topic_to(topic, envelope, peers)
             .map(|told| (told.delivered, told.missed))
     }

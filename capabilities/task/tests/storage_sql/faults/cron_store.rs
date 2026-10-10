@@ -84,6 +84,15 @@ impl CronStore for FaultStore {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        let exhausted = self
+            .cron_cancels_before_failure
+            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
+                left.checked_sub(1)
+            })
+            .is_err();
+        if exhausted {
+            return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
         self.inner.cancel_cron(id, incarnation, retention, actor)
     }
     fn replace_cron(

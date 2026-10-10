@@ -52,7 +52,7 @@ impl NormalTask for WordCount {
 |---|---|
 | mode | trait 名：`NormalTask`、`MapTask`、`MapReduceTask` |
 | output | `run` 或 `reduce` 返回的 `Result<O, E>` 的 `O`；map 固定为 `MapReport` |
-| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>`（如 `kxed::Result`）时为 `AppErr` |
+| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误，写 `Result<O, AppErr>` |
 | child | impl 块里的 `type Child = ..;` |
 
 struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`，或在属性里写 `mode`、`output`、`error`、`child`，编译失败并说明这些项取自 impl 块。
@@ -115,7 +115,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 ## `#[dispatch]`
 
-函数的首参必须是上下文 `ctx: &AppCtx`（类型路径末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数首参是 `&impl AsRef<AppCtx>`，`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文，它不进入 wire payload。函数的错误类型需要 `From<kxed::dispatch::DispatchError>`。
+函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时写 `_`；类型路径末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数首参是 `&impl AsRef<AppCtx>`，`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传，调用写 `f(&ctx, a, b)`。调用方传入的上下文决定选路与 deadline，函数体内的首参是执行进程的上下文，它不进入 wire payload。函数的错误类型需要 `From<kxed::dispatch::DispatchError>`。
 
 生成的公开入口只保留 `doc`、`deprecated`、`must_use` 与 lint 属性，其余属性作用于执行函数体。`#[tracing::instrument]` 未写 `name` 时，span 名补为原函数名。远端已执行、应答却解不开时返回 502，code `dispatch_reply_undecodable`：handler 已经执行，调用方不应盲目重试。
 
@@ -123,6 +123,6 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
 
-`#[derive(ConfigSection)]` 还有两类 E0277 由 rustc 直接给出：结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 ``the trait bound `usize: From<&str>` is not satisfied``，随后列出的十几行 `From<..>` 实现来自依赖图，可以忽略，改法是写字段类型的字面量。
+`#[derive(ConfigSection)]` 还有三类 E0277 由 rustc 直接给出，因为满足条件的实现是泛型的，rustc 只报最内层没满足的约束，`on_unimplemented` 不生效：`check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时报 `` `()` doesn't implement `std::fmt::Display` ``，改法是把 `E` 换成 `String` 或 `AppErr`；结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 ``the trait bound `usize: From<&str>` is not satisfied``，随后列出的十几行 `From<..>` 实现来自依赖图，可以忽略，改法是写字段类型的字面量。
 
 API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。

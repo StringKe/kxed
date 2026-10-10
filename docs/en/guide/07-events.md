@@ -101,7 +101,7 @@ async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
     if let Err(error) = ctx.broadcast(&topic, event) {
-        kxed::tracing::warn!(%error, %topic, "room broadcast reached no member");
+        kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every member");
     }
 }
 
@@ -167,7 +167,7 @@ chat_posts_seen_total 1
 
 A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the first parameter of a durable subscriber can also be `ctx: &TaskCtx`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery.
 
-`emit` does not wait for subscribers to finish. When every side that could accept the event is full it returns `Reject::Busy`, which becomes 503 through `?`; with no subscribers at all it also returns `Ok`. Use `emit_durable` for events that must be delivered. The contract is in [SPEC section 7.9](../../SPEC.md#79-event).
+`emit` does not wait for subscribers to finish. When every side that could accept the event is full it returns `Reject::Busy`, which becomes 503 with `Retry-After` through `?`; with no subscribers at all it also returns `Ok`. An HTTP handler that emits only after a business write uses `.after_side_effect()?` so the client does not resend on the 503, see [Returning errors](02-http.md#returning-errors). Use `emit_durable` for events that must be delivered. The contract is in [SPEC section 7.9](../../SPEC.md#79-event).
 
 An Event's name is both its cross-process identity and the `kind` in the WebSocket envelope; this example does not write one, so `kind` is `ChatPosted`. To pin it, write `#[event(name = "chat.posted")]`. When adding a field to an Event already in production, write `#[serde(default)]`; the rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容).
 

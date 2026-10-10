@@ -77,17 +77,23 @@ pub(crate) fn expand_main(attr: TokenStream, item: TokenStream) -> TokenStream {
     quote!(#input).into()
 }
 
-/// 应用 crate 每次重新编译都会重新展开，构建时刻就是缺省的 Cron 代次；设了 `SOURCE_DATE_EPOCH` 的可复现构建取它。
+/// 应用 crate 每次重新编译都会重新展开，构建时刻就是缺省的 Cron 代次；可复现构建取 `SOURCE_DATE_EPOCH`（应为提交时间）。
+/// Nix 这类构建把它固定成远早于 kxed 的常量，新旧构建代次相同，回退保护失效，所以早于下限的值改取编译时刻。
 fn build_unix_secs() -> u64 {
+    let now = || {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| elapsed.as_secs())
+    };
     std::env::var("SOURCE_DATE_EPOCH")
         .ok()
         .and_then(|epoch| epoch.trim().parse().ok())
-        .unwrap_or_else(|| {
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |elapsed| elapsed.as_secs())
-        })
+        .filter(|epoch| *epoch >= SOURCE_DATE_EPOCH_FLOOR)
+        .unwrap_or_else(now)
 }
+
+/// 2026-01-01T00:00:00Z，早于它的 `SOURCE_DATE_EPOCH` 不可能是 kxed 应用的提交时间。
+const SOURCE_DATE_EPOCH_FLOOR: u64 = 1_767_225_600;
 
 fn names_crate(attr: &proc_macro2::TokenStream) -> bool {
     let mut previous_is_crate = false;

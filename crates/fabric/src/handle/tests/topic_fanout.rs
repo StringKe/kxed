@@ -131,6 +131,37 @@ async fn acked_topic_fanout_is_ok_while_any_peer_acks_and_busy_only_when_none_do
     starved.shutdown().await;
 }
 
+/// 整帧在扇出前被拒（如超出 wire 上限）时活 peer 全部漏收，broadcast 的本机部分已接纳，所以同样计一次部分投递。
+#[tokio::test]
+async fn counted_topic_fanout_rejected_before_fanout_counts_missed_peers() {
+    let source = local_with_capabilities(NodeCapabilities::ALL, CountingHandler::new()).await;
+    let topic = TopicId(Bytes::from_static(b"room"));
+    let oversized = Bytes::from(vec![0u8; crate::types::MAX_PAYLOAD + 1]);
+    assert_eq!(
+        source.tell_topic_counted(topic.clone(), KIND_BROADCAST, [0; 16], oversized.clone()),
+        Ok((0, None)),
+        "没有活 peer 时不发帧，topic 没有远程成员按 Ok 返回"
+    );
+    assert_eq!(
+        source.metrics().topic_partial_busy.load(Ordering::Relaxed),
+        0,
+        "没有活 peer 时没有人漏收"
+    );
+    assert!(source
+        .render_metrics()
+        .contains("kxed_fabric_tell_reject_total{reason=\"too_large\"} 0"));
+    update_test_members(&source, &[live_peer(20, 1, NodeCapabilities::ALL)]);
+    assert_eq!(
+        source.tell_topic_counted(topic, KIND_BROADCAST, [0; 16], oversized),
+        Err(Reject::TooLarge)
+    );
+    assert_eq!(
+        source.metrics().topic_partial_busy.load(Ordering::Relaxed),
+        1
+    );
+    source.shutdown().await;
+}
+
 /// 成员视图里还在、session 已断的对端不是背压：全部失败要报出真实原因，
 /// 否则断连期间 `reject{reason="peer_dead"}` 恒为 0，Busy 比告警反而被误触发。
 #[tokio::test]

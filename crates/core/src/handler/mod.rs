@@ -14,7 +14,7 @@ pub use call_failure::{app_err_of, call_failure_status, CallFailure, FailureClas
 pub use context::{AppCtx, AppCtxAccess};
 #[cfg(feature = "sea-orm")]
 pub use error::database;
-pub use error::{AppErr, AppErrCode};
+pub use error::{AfterSideEffect, AppErr, AppErrCode};
 pub use guard::{Authenticated, Guard};
 pub use retry::{CallRetry, Retried};
 #[cfg(feature = "validate")]

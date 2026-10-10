@@ -133,6 +133,40 @@ async fn oversized_websocket_json_keeps_binary_and_remote_topic_fanout() {
     runtime.shutdown().await.expect("shutdown");
 }
 
+#[tokio::test]
+async fn single_process_broadcast_with_one_busy_member_is_partial_and_counted() {
+    let config = InternalFabricConfig::with_ephemeral_ports().expect("config");
+    let runtime = boot_runtime(config, 1, Duration::from_secs(30), None)
+        .await
+        .expect("runtime");
+    let topic = "partially-busy-topic";
+    let (busy, _busy_receiver) = new_connection(&runtime);
+    let (accepting, mut accepting_receiver) = new_connection(&runtime);
+    busy.join(topic).expect("busy join");
+    accepting.join(topic).expect("accepting join");
+    for _ in 0..CONNECTION_OUTBOUND_CAPACITY {
+        busy.send_bytes(Bytes::from_static(b"full")).expect("fill");
+    }
+
+    let partial_before = runtime.fabric.metrics().topic_partial_busy_total();
+    assert_eq!(
+        broadcast_with_runtime(&runtime, topic, &BroadcastProbe),
+        Ok(())
+    );
+    assert_eq!(
+        runtime.fabric.metrics().topic_partial_busy_total(),
+        partial_before + 1
+    );
+    assert!(matches!(
+        accepting_receiver.try_recv(),
+        Ok(ClientFrame::Event { .. })
+    ));
+
+    busy.close().expect("close busy connection");
+    accepting.close().expect("close accepting connection");
+    runtime.shutdown().await.expect("shutdown");
+}
+
 /// 二进制载荷照常编码，只有 JSON 编码报错。
 #[derive(Clone)]
 struct JsonFuse;

@@ -30,6 +30,12 @@ pub async fn through_path(_app: &kxed::AppCtx) -> std::result::Result<(), AppErr
     Ok(())
 }
 
+/// 函数体不读上下文时首参写 `_`，调用方照常传上下文。
+#[dispatch]
+pub async fn without_context(_: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
+    Ok(value)
+}
+
 /// dispatch 的业务错误按变体声明结局、状态码与文案，框架错误委托给 `DispatchError`。
 #[derive(Debug, Serialize, Deserialize, kxed::CallFailure)]
 pub enum OrderError {

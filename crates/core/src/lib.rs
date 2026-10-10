@@ -54,8 +54,8 @@ pub use garde;
 #[cfg_attr(docsrs, doc(cfg(feature = "sea-orm")))]
 pub use handler::database;
 pub use handler::{
-    app_err_of, call_failure_status, validation_message_key, AppCtx, AppCtxAccess, AppErr,
-    AppErrCode, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Guard,
+    app_err_of, call_failure_status, validation_message_key, AfterSideEffect, AppCtx, AppCtxAccess,
+    AppErr, AppErrCode, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Guard,
     Retried, ValidationMessages, CUSTOM_RULE,
 };
 #[cfg(feature = "validate")]

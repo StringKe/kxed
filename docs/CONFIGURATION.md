@@ -94,6 +94,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
 - `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。Cron 表达式解析、计划名长度与同一 Task 类型下的重名在登记时判定，属于预检范围。
+- Task 存储连不上、存储文件或目录对运行用户不可写：预检不打开存储，由 `start` 判定。
 
 ### plugin 配置错误
 
@@ -326,7 +327,7 @@ ConfigLoader::with_default
 | `tasks.cron.occurrences` | `KXED__TASKS__CRON__OCCURRENCES` | `1024`，范围 1..=1024 |
 | `tasks.cron.resume_fence` | `KXED__TASKS__CRON__RESUME_FENCE` | `3s`，不低于 `kxed::limits::MIN_TASK_CRON_RESUME_FENCE`（1s）；调度器 1s 心跳间隔超过它即判定本进程停摆，全部 schedule 先失效再向对端探针确认 |
 | `tasks.cron.misfire_grace` | `KXED__TASKS__CRON__MISFIRE_GRACE` | `1m`，必须非零；`CronMisfire::Skip` 的计划里，最后一个到期 occurrence 落后数据库时钟不超过它时照常触发，超过就跳过 |
-| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`，u64；`App::cron` 声明代次的覆盖值，旧代次的进程不改写、不取消更高代次的计划。`0` 表示取 `#[kxed::main]` 记下的构建时刻（unix 秒），日常发布不用设；非零时取代构建时刻，只在回退到旧产物后要让旧声明重新生效时设，值取回退时刻的 `date +%s`，再次发布前删掉，否则构建时刻低于它的产物改不动这些计划。启动对账取消的计划计入 `kxed_task_cron_reconcile_retired_total`，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
+| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`，u64；`App::cron` 声明代次的覆盖值，旧代次的进程不改写、不取消更高代次的计划。`0` 表示取 `#[kxed::main]` 记下的构建时刻（unix 秒），日常发布不用设；设了 `SOURCE_DATE_EPOCH` 的构建取它，它必须随发布递增，早于 2026-01-01 的值改取编译时刻，固定成同一个较新常量的构建要给每次发布配递增的本项；非零时取代构建时刻，只在回退到旧产物后要让旧声明重新生效时设，值取回退时刻的 `date +%s`，再次发布前删掉，否则构建时刻低于它的产物改不动这些计划。启动对账取消的计划计入 `kxed_task_cron_reconcile_retired_total`，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | `tasks.map.child_items` | `KXED__TASKS__MAP__CHILD_ITEMS` | `4096`，范围 1..=`u32::MAX` |
 | `tasks.map.child_payload_bytes` | `KXED__TASKS__MAP__CHILD_PAYLOAD_BYTES` | `134217728`（128MiB），范围 1..=`u32::MAX` 且不超过 `map.total_bytes` |
 | `tasks.map.child_result_items` | `KXED__TASKS__MAP__CHILD_RESULT_ITEMS` | `4096`，范围 1..=`u32::MAX` |
@@ -340,7 +341,7 @@ ConfigLoader::with_default
 | `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | 未设置时取 min(`1s`, `tasks.storage.lease_duration` / 3)；显式值大于 0、能转换为当前平台可表示的 `Instant` deadline 且不超过 `tasks.storage.lease_duration` 的三分之一；就是 [Task 存储合同](../capabilities/task/STORAGE.md) 里的 `control_deadline`：持久 Task 的单次后台存储调用（续租、领取、开始与重试检查点、终态提交、Cron 扫描与推进、图协调写入、关联取消、结果批量读取与停机 release）以它为期限，超时按 `Unavailable` 重试，慢盘下是最先撞到的期限；同时约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；不约束 `TaskService::backlog()`；不截断 lifecycle 给的退出窗口 |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，大于 0 且不超过 `kxed::limits::MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`（24h）；只在任务既没有 deadline 也没有声明 attempt 超时时使用：协调端等待远端应答的时限先取 attempt 超时，其次取 deadline 的剩余时间；接收端执行 handler 的时限取 context deadline 与请求携带的 attempt 期限中较早的一个 |
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md)。scheme 受支持但本次构建没开对应 feature 时启动报 `TaskStoreError::FeatureDisabled`，错误写出 kxed-task feature 与 facade feature 名（如 `task-postgres`、`task-mysql`、`task-redis-rustls`）；不认识的 scheme 报 `UnsupportedBackend`。应用没有任何 Task 声明时默认 assembly 不打开 Task 存储 |
-| `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
+| `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-`；共用一个 Task 库的不同应用必须使用不同的 namespace，否则会扫描、领取对方的记录 |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s；覆盖自建连接的初始化与健康检查，也是注入存储在 start 时健康检查的预算；同时约束启动时的 identity 普查与 `TaskService::backlog()` 整次普查，超过返回 `Timeout` |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s |
@@ -366,7 +367,7 @@ ConfigLoader::with_default
 | `fabric.detector.gossip_interval` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL` | `500ms`，范围 `50ms`..=`5s` |
 | `fabric.detector.dead_node_grace` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE` | `1h`，范围 `1m`..=`24h` |
 | `fabric.session.retire_deadline` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE` | `3s`，范围 `100ms`..=`60s`；只约束运行期被替换 session 的 drain，不影响关停时长 |
-| `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。`fabric.cluster.bind`、`fabric.gossip.bind` 或解析后的 `fabric.cluster.advertise`、`fabric.gossip.advertise` 任一不是回环地址时必须配置（`0.0.0.0` 这类通配 bind 不算回环），否则 `from_var_results`、`from_settings` 与 `validate_for_boot` 都报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。四个端点都在回环（`127.0.0.0/8`、`::1`、v4-mapped 回环）时可以不配，与任何配置的 PSK 都不互通：`fabric.seeds` 为空且 `fabric.cluster.bind`、`fabric.gossip.bind` 都没写时用进程内随机 key，同机进程无法入网；配了 seeds 或显式 bind 时用回环默认 key 走同一条加密路径，它由公开常量派生，同机任一能访问回环的进程都能用它入网，多用户主机与多容器 Pod 必须配置，见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)。PSK 用于 Fabric TCP 的 Noise 握手与 record 层加密、gossip datagram 的 AEAD 封装，节点间路径可以经过 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
+| `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。`fabric.cluster.bind`、`fabric.gossip.bind` 或解析后的 `fabric.cluster.advertise`、`fabric.gossip.advertise` 任一不是回环地址时必须配置（`0.0.0.0` 这类通配 bind 不算回环），否则预检与启动（`FabricConfig::from_env`、`from_repository` 与 `validate_for_boot`）都报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。四个端点都在回环（`127.0.0.0/8`、`::1`、v4-mapped 回环）时可以不配，与任何配置的 PSK 都不互通：`fabric.seeds` 为空且 `fabric.cluster.bind`、`fabric.gossip.bind` 都没写时用进程内随机 key，同机进程无法入网；配了 seeds 或显式 bind 时用回环默认 key 走同一条加密路径，它由公开常量派生，同机任一能访问回环的进程都能用它入网，多用户主机与多容器 Pod 必须配置，见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)。PSK 用于 Fabric TCP 的 Noise 握手与 record 层加密、gossip datagram 的 AEAD 封装，节点间路径可以经过 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
 | `fabric.psk_accept` | `KXED__FABRIC__PSK_ACCEPT` | 空；只用于接收的第二把钥，PSK 三阶段滚动轮换用，见 [密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)。要求 `fabric.psk` 已配置（否则报 `fabric.psk_accept requires fabric.psk`），至少 32 字节（报 `fabric.psk_accept must be at least 32 bytes`，为空时报 `fabric.psk_accept cannot be empty`），且与 `fabric.psk` 不同（报 `fabric.psk_accept must differ from fabric.psk`）；错误不回显密钥，boot 时复核同样的规则。`FabricConfig::from_vars` 也接受 `PSK_ACCEPT` 与 `FABRIC_PSK_ACCEPT` |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |

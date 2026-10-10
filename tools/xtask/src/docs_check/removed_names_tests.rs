@@ -1,4 +1,4 @@
-use super::removed_names::{check, doc_lines, is_production_rust, REMOVED};
+use super::removed_names::{after_blocks, check, doc_lines, is_production_rust, REMOVED};
 
 fn found(path: &str, source: &str) -> Vec<String> {
     check(REMOVED, &[(path.to_owned(), source.to_owned())])
@@ -77,6 +77,24 @@ fn plugin_context_state_is_retired_while_handler_state_stays() {
     assert_eq!(found("docs/PLUGIN.md", live), Vec::<String>::new());
     let stale = "在 `PluginRun::state::<T>()` 里读取。\n";
     assert_eq!(names(&found("docs/PLUGIN.md", stale)), ["PluginRun::state"]);
+}
+
+#[test]
+fn the_renamed_config_rule_is_caught_without_the_app_prefix() {
+    let live = "`config_rule(\\|config\\| ..)` 与 `uses_config::<S>()`；`provide_with` 与 `config_rule` 的闭包；`#[derive(ConfigSection)]` 的 `check` 函数。\n";
+    assert_eq!(found("docs/SPEC.md", live), Vec::<String>::new());
+    let stale = "| `check(\\|config\\| ..)` | 判定 |\n`provide_with` 与 `check` 的闭包。\n`provide_with`、`check`、`cron`\n";
+    assert_eq!(found("docs/SPEC.md", stale).len(), 3);
+    let rustdoc = "/// 例如 `app.check(|config| Ok(()))`。\n";
+    assert_eq!(found("src/app.rs", rustdoc).len(), 1);
+}
+
+#[test]
+fn upgrading_checks_only_the_blocks_readers_copy() {
+    let source = "## call-retry\n\n删除 `CallRetry::idempotent()`。\n\n改前：\n\n```rust\nlet retry = CallRetry::idempotent();\n```\n\n改后：\n\n```rust\nlet retry = CallRetry::new(3).idempotent();\nlet old = AxumRouter::new();\n```\n";
+    let failures = found("docs/UPGRADING.md", &after_blocks(source));
+    assert_eq!(failures.len(), 1);
+    assert!(failures[0].starts_with("docs/UPGRADING.md:15: mentions the removed API `AxumRouter`"));
 }
 
 #[test]

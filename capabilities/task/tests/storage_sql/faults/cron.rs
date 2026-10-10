@@ -3,7 +3,9 @@ use crate::cron_service::{future_once, wait_occurrences};
 use crate::service_support::{settings, settled, Host, Probe};
 use crate::support::DatabaseFixture;
 use kxed_task::storage::{CronStore, TaskStoreError};
-use kxed_task::{CronOccurrenceCursor, CronScheduleError, TaskOutcome};
+use kxed_task::{
+    CronControlError, CronOccurrenceCursor, CronSchedule, CronScheduleError, TaskOutcome,
+};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,6 +67,57 @@ async fn unknown_registration_reply_is_queryable_and_repeated_registration_is_id
             .len(),
         1
     );
+    host.service.shutdown().await.unwrap();
+}
+
+/// 启动对账在中途取消失败时，错误里带回已经取消的计划，启动 warn 据此列出它们。
+#[tokio::test]
+async fn a_failed_reconciliation_reports_the_schedules_it_already_cancelled() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    let host = Host::new(store.clone(), 1).await;
+    let hourly = || CronSchedule::parse("0 0 * * * * *").unwrap();
+    let probe = || Probe {
+        wait: false,
+        failures: 0,
+    };
+    let mut declared = Vec::new();
+    for name in ["first", "second"] {
+        let handle = host
+            .service
+            .declare_app_cron(name, hourly(), probe(), 1)
+            .await
+            .unwrap();
+        declared.push(handle.id());
+    }
+    store
+        .cron_cancels_before_failure
+        .store(1, Ordering::Release);
+    let failure = host
+        .service
+        .retire_undeclared_app_crons(&[], 1)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            failure.error,
+            CronControlError::Storage(TaskStoreError::Unavailable)
+        ),
+        "{:?}",
+        failure.error
+    );
+    assert_eq!(failure.retired.len(), 1);
+    assert!(declared.contains(&failure.retired[0]));
+    let remaining: Vec<_> = host
+        .service
+        .cron_schedules::<Probe>(None, 256)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|schedule| schedule.id)
+        .collect();
+    assert_eq!(remaining.len(), 1);
+    assert!(!remaining.contains(&failure.retired[0]));
     host.service.shutdown().await.unwrap();
 }
 

@@ -42,6 +42,14 @@ impl TaskService {
         task: T,
         generation: u64,
     ) -> Result<CronHandle<T>, CronScheduleError> {
+        if self.inner.durable.get().is_some() && schedule.catches_up_more_than_once_a_minute() {
+            tracing::warn!(
+                task = T::IDENTITY,
+                name,
+                expression = schedule.as_str(),
+                "this App::cron schedule fires more than once a minute and replays every missed occurrence after downtime; declare it with .with_misfire(CronMisfire::Latest) unless each occurrence must run"
+            );
+        }
         self.declare::<T>(name, task, schedule, Some(generation))
             .await
     }

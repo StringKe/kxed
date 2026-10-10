@@ -1,4 +1,4 @@
-error: #[task] dead_letter applies to NormalTask only; put it on the child task or remove it
+error: #[task] dead_letter applies to standalone NormalTask only; Map and MapReduce graphs never enter dead letters, a failed child is counted in the graph report and a child declaring dead_letter is rejected at registration; remove dead_letter
   --> tests/ui/fail/task_dead_letter.rs:17:1
    |
 17 | #[task(dead_letter)]

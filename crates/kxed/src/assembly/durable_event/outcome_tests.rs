@@ -2,7 +2,7 @@
 //! 执行时不在每进程订阅的 Task 接纳闸门里。
 
 use super::keyed_tests::runtime;
-use super::task::{deliver, DurableDeliveryError, DurableEventDelivery};
+use super::task::{clipped, deliver, DurableDeliveryError, DurableEventDelivery, FIELD_BYTES};
 use crate::{event, on, App, AppCtx, AppErr, CallFailure};
 use axum::http::StatusCode;
 use kxed_core::testing::EVENT_LIMIT;
@@ -92,6 +92,29 @@ async fn a_settled_error_is_final_and_the_others_retry() {
         );
         assert!(retried(&error));
     }
+}
+
+/// 长于字段上限的失败文本截到上限，多字节字符不被切开，分类不变。
+#[tokio::test]
+async fn a_failure_longer_than_the_field_limit_is_clipped() {
+    let record = DurableEventDelivery {
+        event: LongFailure::NAME.to_owned(),
+        handler: "long_failure".to_owned(),
+        payload: kxed_event::payload_bytes(&LongFailure { bytes: 5000 }).expect("encode"),
+    };
+    let app = AppCtx::new(kxed_core::plugin::AppState::default());
+    let error = deliver(record, app, None)
+        .await
+        .expect_err("the subscriber fails");
+    let DurableDeliveryError::Failed { message, .. } = &error else {
+        panic!("a 503 failure stays retryable: {error:?}");
+    };
+    assert_eq!(message.len(), FIELD_BYTES);
+    assert!(retried(&error));
+
+    let wide = clipped("中".repeat(FIELD_BYTES));
+    assert_eq!(wide.len(), FIELD_BYTES / 3 * 3);
+    assert!(wide.chars().all(|character| character == '中'));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

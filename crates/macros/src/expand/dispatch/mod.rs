@@ -70,6 +70,10 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             }
             // 调用方可以传 `&AppCtx`、`&Ws`、`&TaskCtx` 等任何持有应用上下文的值。
             if position == 0 {
+                if matches!(&*argument.pat, Pat::Wild(_)) {
+                    let binding = &signature.ctx;
+                    *argument.pat = syn::parse_quote!(#binding);
+                }
                 *argument.ty = syn::parse_quote! {
                     &impl ::core::convert::AsRef<#private::AppCtx>
                 };

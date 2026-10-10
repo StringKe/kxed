@@ -101,3 +101,13 @@ pub trait MapReduceTask: TaskSpec {
         ctx: &ReduceCtx<ChildOutcomeOf<Self::Child>>,
     ) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 }
+
+/// `#[task]` 遇到 `Result<O>` 这类单参数别名时，经它取出别名里真实的错误类型。
+#[doc(hidden)]
+pub trait __TaskResult {
+    type Error;
+}
+
+impl<O, E> __TaskResult for Result<O, E> {
+    type Error = E;
+}

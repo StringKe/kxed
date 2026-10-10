@@ -5,6 +5,9 @@ use syn::{FnArg, GenericArgument, Ident, Pat, PathArguments, ReturnType, Signatu
 const MISSING_CONTEXT: &str =
     "#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx";
 
+/// 首参写 `_` 时生成的调用入口仍要用它选路，换成这个名字。
+pub(super) const CONTEXT_BINDING: &str = "__kxed_ctx";
+
 /// 首参是上下文引用：调用方传任何 `AsRef<AppCtx>` 用于选路，函数体内它指执行进程的上下文。
 /// 其余参数按声明顺序进入 wire payload。
 pub(super) struct DispatchSignature<'a> {
@@ -70,6 +73,7 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         };
         let ident = match &*typed.pat {
             Pat::Ident(binding) if binding.subpat.is_none() => binding.ident.clone(),
+            Pat::Wild(_) if arguments.is_empty() => syn::Ident::new(CONTEXT_BINDING, proc_macro2::Span::call_site()),
             _ => {
                 return Err(syn::Error::new_spanned(
                     &typed.pat,

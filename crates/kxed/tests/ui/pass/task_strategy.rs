@@ -88,6 +88,27 @@ impl NormalTask for Charge {
     }
 }
 
+mod charge {
+    pub(super) type Result<T> = std::result::Result<T, super::ChargeError>;
+}
+
+#[derive(Serialize, Deserialize)]
+struct Aliased;
+
+#[task(retry = "at_least_once")]
+impl NormalTask for Aliased {
+    async fn run(self, _ctx: &TaskCtx) -> charge::Result<u32> {
+        Ok(1)
+    }
+}
+
+/// 单参数别名取别名里的错误类型，分类与写全 `Result<O, E>` 时相同。
+#[test]
+fn result_alias_keeps_its_error_type() {
+    let error: <Aliased as TaskSpec>::Error = ChargeError::Declined;
+    assert_eq!(class_of::<Aliased>(&error), Some(FailureClass::Settled));
+}
+
 fn class_of<T: TaskSpec>(error: &T::Error) -> Option<FailureClass> {
     T::call_failure(error).map(|failure| failure.class())
 }

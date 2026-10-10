@@ -15,6 +15,7 @@ mod cron_service;
 mod cron_store;
 mod cron_upgrade;
 mod dead_letter;
+mod dead_letter_failure;
 mod faults;
 mod graph_service;
 mod graph_store;

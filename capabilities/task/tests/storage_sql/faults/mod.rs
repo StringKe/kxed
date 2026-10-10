@@ -93,6 +93,8 @@ pub(crate) struct FaultStore {
     fail_first_cron_schedule: AtomicBool,
     failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
     clock_offset_millis: AtomicI64,
+    /// 还能成功几次 `cancel_cron`，用完后的取消都返回 `Unavailable`。
+    cron_cancels_before_failure: AtomicUsize,
 }
 
 impl FaultStore {
@@ -157,6 +159,7 @@ impl FaultStore {
             fail_first_cron_schedule: AtomicBool::new(false),
             failing_cron: std::sync::Mutex::new(None),
             clock_offset_millis: AtomicI64::new(0),
+            cron_cancels_before_failure: AtomicUsize::new(usize::MAX),
         })
     }
 }
