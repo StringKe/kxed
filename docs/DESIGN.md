@@ -332,7 +332,7 @@ HTTP 使用框架自有的 accept 循环：`hyper::server::conn::http1::Builder`
 - HTTP/2（feature `http2`）：TLS 下按 ALPN 选 h2，明文 `h2c` 只认 prior knowledge 前言（`crates/kxed/src/protocol/http/negotiate.rs`）。hyper 为每个 stream 另行 spawn 的 future 经自定义 executor 登记进同一个 HTTP connection tracker 并监听连接取消，drain 截止时与 HTTP/1 在途请求一起取消；在途 stream 归零持续 `idle_timeout` 后发 GOAWAY。独立 WebSocket 端口、management 端口与探针预留连接保持 HTTP/1。
 - 流式 gRPC（`crates/kxed/src/protocol/http/grpc_stream.rs`）：`Content-Type` 以 `application/grpc` 开头的请求用 `server.http.grpc.max_message_bytes` 代替 `max_body_bytes`。`streaming` 打开时请求体包一层按 5 字节帧头逐条计数的 body，单条消息超限回 `grpc-status: 8`，body 总期限与 handler 期限放到上限，只留空闲期限：长流本来就要持续数小时，按请求累计计时只会把它切断。停机时在 `http_window` 减 min(切片/4, 250ms) 处以 `grpc-status: 1` 收尾，留出写 trailers 的时间，而不是等切片到期后被取消、记成退出错误。
 - SSE（`crates/kxed/src/protocol/http/sse.rs`）：`kxed::http::sse::Sse` 监听 `HttpDrainSignal`，drain 开始时发 `event: kxed.drain` 与 `retry` 后正常结束，客户端据 `retry` 重连到别的进程；`from_topic` 订阅 topic，进程内缓冲 64 条，满时丢新帧并计数，不阻塞 topic 广播。
-- 公网暴露检查（`crates/kxed/src/assembly/transport/exposure/`）在绑定前执行：公开连接进程的 HTTP 或 WebSocket bind 不是回环时，要求已注册 SecurityPlugin（或 `server.http.allow_without_security`）并配置了 management bind；注册了 SecurityPlugin 的进程还要求 `security.trusted_proxy.policy` 不是 `unset`。
+- 公网暴露检查（`crates/kxed/src/assembly/transport/exposure/`）在绑定前执行：公开连接进程的 HTTP 或 WebSocket bind 不是回环时，要求已注册 SecurityPlugin（或 `server.http.allow_without_security`）并配置了 management bind；注册了 SecurityPlugin 的进程还要求 `security.trusted_proxy.policy` 不是 `unset`；没设 `KXED_ENV` 时不能读到缺省环境的 overlay。
 
 静态挂载在 pipeline 之前并入应用 graph，所以经过同一组 Security 与 Auth 层；响应压缩在 pipeline 之外、请求准入计数之内，只包业务 graph，运维端点与独立 WebSocket 端口不经过它。
 

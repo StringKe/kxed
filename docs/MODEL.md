@@ -46,7 +46,7 @@ Resident 根据成员放置视图用 [HRW](GLOSSARY.md#框架内部机制) 选�
 | Livecell 可恢复字段与 URL | 浏览器快照和地址栏 | 重挂时重新授权并恢复允许字段 |
 | Plugin state | 当前 App | 随 lifecycle 释放，由下一次启动重建 |
 
-进程内 cache、session store 与限流计数也保持各自的进程边界。多实例共享数据必须选择相应共享服务：编入对应的 `session-redis`、`cache-redis`、`security-redis` 或 `cluster-backends` feature 并配置 `redis.url` 后，它们的 `backend = "auto"` 改用 Redis，只开 `redis` feature 不够。框架不会把本地状态自动转换成分布式状态；集群里仍要按进程各存一份时，在 `fabric.allow_process_local` 里显式承认，否则启动失败。
+进程内 cache、session store 与限流计数也保持各自的进程边界。多实例共享数据必须选择相应共享服务：编入对应的 `session-redis`、`cache-redis`、`security-redis` 或 `cluster-backends` feature、注册 `RedisPlugin` 并设 `redis.url` 后，它们的 `backend = "auto"` 改用 Redis，只开 `redis` feature 不够。框架不会把本地状态自动转换成分布式状态；集群里仍要按进程各存一份时，在 `fabric.allow_process_local` 里显式承认，否则启动失败。
 
 ## 接纳、结果与重试
 

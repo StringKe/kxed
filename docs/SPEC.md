@@ -215,7 +215,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `plugins` | 追加一个 `PluginRegistry` collection，供官方或第三方组合包一次注册 |
 | `declare_plugin::<P>()` | 只按类型声明 plugin，供预检判定 `check_type_config` 与认领 section |
 | `logging(Logging)`、`without_logging()` | 替换或关闭 `run`、`run_command`、`supervise` 默认安装的进程日志（第 14 节） |
-| `check_config()` | 加载并校验全部配置，返回 `ConfigReport`，不启动 plugin、不绑定端口；用 `start` 的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`）与 `config.strict` 下未认领的 namespace，两项都计为失败（第 11 节） |
+| `check_config()` | 加载并校验全部配置，返回 `ConfigReport`，不启动 plugin、不绑定端口；用 `start` 的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay）与 `config.strict` 下未认领的 namespace，两项都计为失败（第 11 节） |
 | `run` | 启动并等待 SIGINT、SIGTERM 或终局失败，然后完整退出；终局失败时返回错误，进程非零退出（第 13 节） |
 | `run_command(command)` | 以管理命令运行：关掉执行面后启动，调用 `command(AppCtx)`，返回后停机（第 1.1 节的应用管理命令行） |
 | `supervise` | 先注册 SIGINT 与 SIGTERM 再启动，返回 `Supervised`；启动期收到信号时中止启动并返回 `None` |

@@ -52,13 +52,13 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、WebSocket Origin 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。
 
-`KXED_CONFIG_CHECK` 预检与 `App::check_config()` 用同一判定执行上表三项检查；预检按 `App::plugin`、`App::plugins` 注册、`App::plugins_with` 闭包返回的类型与 `App::declare_plugin` 声明的 plugin 判断 `SecurityPlugin` 是否在场，与认领 section 用同一组 plugin。
+`KXED_CONFIG_CHECK` 预检与 `App::check_config()` 用同一判定执行上表全部检查；预检按 `App::plugin`、`App::plugins` 注册、`App::plugins_with` 闭包返回的类型与 `App::declare_plugin` 声明的 plugin 判断 `SecurityPlugin` 是否在场，与认领 section 用同一组 plugin。
 
 第三项不留默认值的原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个限流 key，直连选 `forwarded_headers` 会让客户端伪造来源绕过限流。
 
 配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404。`server.management.bind` 绑到明确的公网地址时启动写一条 warn（target `kxed::runtime`，category `security`，`key` 为 `server.management.bind`）；通配地址（`0.0.0.0`、`[::]`）是容器里的常规写法，由编排只在集群内暴露，不写 warn，这时不要用 `docker run -p` 把 `9090` 发布到公网。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
 
-`server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及 `App::run_command` 的命令进程）不做上表三项检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
+`server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及 `App::run_command` 的命令进程）不做上表的检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
 
 ### 进程内 TLS、压缩与静态文件
 

@@ -28,7 +28,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 
 | 拓扑 | 必须给出的键 | 原因 |
 |---|---|---|
-| 单进程，绑定公网地址 | `server.http.bind`、`server.management.bind`，启用 `security` feature，注册 `SecurityPlugin` 并设 `security.trusted_proxy.policy`；不带 cookie 会话、已有其他 CSRF 措施的应用才改设 `server.http.allow_without_security = true`，参考网关不做 CSRF 与 Origin 校验，见 [运维端口](../deploy/README.md#运维端口) | 公网绑定缺 SecurityPlugin、management 端口或 `trusted_proxy.policy` 时启动失败 |
+| 单进程，绑定公网地址 | `server.http.bind`、`server.management.bind`，启用 `security` feature，注册 `SecurityPlugin` 并设 `security.trusted_proxy.policy`，部署环境设 `KXED_ENV`（例如 `production`）；不带 cookie 会话、已有其他 CSRF 措施的应用才改设 `server.http.allow_without_security = true`，参考网关不做 CSRF 与 Origin 校验，见 [运维端口](../deploy/README.md#运维端口) | 公网绑定缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，或没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay 时启动失败 |
 | 多进程，同一台机器 | 每个进程不同的 `server.http.bind` 与 `fabric.cluster.bind`，`fabric.seeds`、`fabric.placement.expected_nodes`，共享的 `tasks.storage.url`（绝对路径或数据库） | 缺 `expected_nodes` 时 quorum 无法推出；相对路径 SQLite 在集群里每个进程一份，启动失败 |
 | 多进程，跨主机 | 上一行加 `fabric.psk`（至少 32 字节），bind 用通配地址时再给 `fabric.cluster.advertise` 与 `fabric.gossip.advertise` | Fabric 离开回环必须加密 |
 | 用了 Session、Cache 或限流的多进程 | 启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，或在 `fabric.allow_process_local` 里列出接受按进程分裂的名字 | 进程内实现在集群里每个进程一份，未承认时启动失败 |
