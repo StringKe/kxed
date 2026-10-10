@@ -732,7 +732,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 
 ## events
 
-引入提交：`71c66df6`（2026-10-06）、`da6d8008`（2026-10-07）、`e5eee870`（2026-10-08）、`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）、`8dcb6060`（2026-10-09）、`e02bd4b7`（2026-10-10）、`48868307`（2026-10-10）、Unreleased
+引入提交：`71c66df6`（2026-10-06）、`da6d8008`（2026-10-07）、`e5eee870`（2026-10-08）、`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）、`8dcb6060`（2026-10-09）、`e02bd4b7`（2026-10-10）、`48868307`（2026-10-10）、`2e64f699`（2026-10-10）
 
 本节是 Event 发布的全部变化，按现行写法给出改法，不必逐个提交迁移。现行合同：发布只有一个入口 `ctx.emit(event)`，返回实现 `Future` 的 `Emit<'_, E>`，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条名为 `kxed.event.durable` 的持久 Task，缺省与 `every_process` 订阅者普通投递。不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行，没有 durable 订阅者的事件也一样，并总要求 SQL Task 存储。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化见 [Event 教程](guide/07-events.md#durable-订阅)。
 
@@ -2451,7 +2451,7 @@ rg -n '#\[(kxed::)?task' -g '*.rs'
 
 ## task-submit
 
-引入提交：`3a3be0c5`（2026-10-09）、`2ccdc131`（2026-10-09）、`3aab045e`（2026-10-09）、`afec546e`（2026-10-09）、`96716a22`（2026-10-09）、Unreleased
+引入提交：`3a3be0c5`（2026-10-09）、`2ccdc131`（2026-10-09）、`3aab045e`（2026-10-09）、`afec546e`（2026-10-09）、`96716a22`（2026-10-09）、`230f70d5`（2026-10-10）
 
 提交改为一个 builder：`ctx.submit(task)` 返回 `kxed::task::Submit`，链式设置后 `.await` 才接纳。`TaskOptions` 退出公开面，prelude 与 `kxed::task` 都不再导出；`TaskOptionsError` 保留，经 `TaskSubmitError::InvalidOptions` 返回。
 
@@ -2987,7 +2987,7 @@ impl PanelAccess for PublicDemoAccess {
 
 ## deploy-template-security
 
-引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）、Unreleased
+引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）、`88593848`（2026-10-10）
 
 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。现行模板默认面向没注册 SecurityPlugin 的应用：`ENV` 带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，构建期预检行不带前缀；注册了 SecurityPlugin 的应用删掉这一行 `ENV`，并在预检行前加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。`a707ba39` 与 `72fac66c` 的模板方向相反，默认在预检行带 `peer` 前缀、不带 `ALLOW_WITHOUT_SECURITY`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。[Fly 教程](FLY-GUIDE.md)与 full-backend、plugin-stack、fly-tenant 三个示例的 `config/security.toml` 不再写 `trusted_proxy.policy`，本机的 `peer` 移到 `config/environments/local/security.toml`：基础配置随 `COPY config` 进入镜像，写在那里的 `peer` 会让代理后漏写清单的部署照常启动。
 
@@ -3107,7 +3107,7 @@ rg -n 'task_internal|TransactionUnsupported|impl TaskStore for' -g '*.rs' -g '*.
 
 ## task-transaction-wrong-database
 
-引入提交：Unreleased
+引入提交：`0e0ad763`（2026-10-10）
 
 `.within(&txn)` 的事务不在 Task 存储所在的库上时（缺省 Task 存储是单独的 SQLite 文件 `kxed-tasks.sqlite`，业务事务开在另一个库上最常见），`ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，code 为 `task_transaction_wrong_database`，500、`Settled`。原来同方言的另一个库返回 503 `task_storage_unavailable` 并带 `Retry-After`，客户端会无效重试；方言不同返回 500 `task_internal`。判定只看调用方连接上被拒语句的错误码（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`），不逐次探测表；断连、传输错误、锁等待与死锁仍是 503 `task_storage_unavailable`。
 
