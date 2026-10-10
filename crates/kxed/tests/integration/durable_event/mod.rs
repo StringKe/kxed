@@ -11,6 +11,7 @@ use std::time::Duration;
 
 mod after_commit;
 mod derived;
+mod identity_once;
 mod in_process;
 mod lossy_store;
 mod mixed;
