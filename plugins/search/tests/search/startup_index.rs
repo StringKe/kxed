@@ -1,4 +1,4 @@
-//! `SearchPlugin` 启动建索引的两条失败路径：引擎不可达时照常启动并在首次写入前补建，mapping 冲突时启动失败。
+//! `SearchPlugin` 启动建索引的两条失败路径：引擎不可达时照常启动并在首次写入前补建（并发首次写入只补建一次），mapping 冲突时启动失败。
 //! 用本地 Elasticsearch stub 回包，不需要真实集群。
 
 use crate::sync::fixture::{item, Item};
@@ -117,6 +117,40 @@ async fn an_engine_unreachable_at_startup_gets_the_index_before_the_first_write(
     let created = cluster.position(CREATE).expect("the index is created");
     let written = cluster.position(BULK).expect("the document is written");
     assert!(created < written, "{:?}", cluster.requests.lock().unwrap());
+    running.shutdown().await.unwrap();
+}
+
+/// 引擎恢复后的一批并发首次写入只补建一次：`HEAD /sync_items` 只发一次，其余调用等它的结局。
+#[tokio::test]
+async fn concurrent_first_writes_share_one_index_creation() {
+    let (url, cluster) = stub(Cluster::default()).await;
+    cluster.down.store(true, Ordering::SeqCst);
+    let dir = tempfile::tempdir().unwrap();
+    let mut running = harness(&url, &dir).boot().await.unwrap();
+    let search = running.require_state::<Search>().unwrap();
+    let recovered = cluster.requests.lock().unwrap().len();
+    cluster.down.store(false, Ordering::SeqCst);
+
+    let writes = (1..=16).map(|version| {
+        let search = search.clone();
+        tokio::spawn(async move {
+            let model = item::Model {
+                id: version as i64,
+                title: "concurrent".to_owned(),
+                hidden: false,
+            };
+            search.sync::<Item>(&model, version).await
+        })
+    });
+    for write in futures_util::future::join_all(writes).await {
+        assert_eq!(write.unwrap(), Ok(OpOutcome::Applied));
+    }
+    let probes = cluster.requests.lock().unwrap()[recovered..]
+        .iter()
+        .filter(|request| request.as_str() == "HEAD /sync_items")
+        .count();
+    assert_eq!(probes, 1);
+    assert_eq!(cluster.creates.load(Ordering::SeqCst), 1);
     running.shutdown().await.unwrap();
 }
 
