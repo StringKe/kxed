@@ -2,6 +2,7 @@ use super::error::EmitError;
 use super::publication::{emit_plain, publication, submit_each, submit_together, Publication};
 use crate::AppCtx;
 use kxed_event::Event;
+use kxed_task::storage::within_one_transaction;
 use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskSubmitError};
 use std::future::Future;
 use std::pin::Pin;
@@ -153,11 +154,11 @@ fn start<'a, E>(
             .await?;
             emit_plain(app, identity, payload, durable)
         }),
-        Some(transaction) => Box::pin(async move {
+        Some(transaction) => Box::pin(within_one_transaction(async move {
             submit_together(prepared?.deliveries, |task, key| {
                 app.submit(task).key(key).within(transaction)
             })
             .await
-        }),
+        })),
     }
 }

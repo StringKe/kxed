@@ -36,6 +36,7 @@ mod write;
 
 pub use connection::SqlTaskStoreConfig;
 pub(super) use driver::read_only::observe as observe_read_only;
+pub use outbox::within_one_transaction;
 pub use write::BeginWrite;
 
 // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。补丁只修网络连接，只有 SQLite 时不要求。

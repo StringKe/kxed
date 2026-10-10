@@ -2,7 +2,20 @@ use super::{record, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError, TABLE};
 use kxed_core::database::ErrorCause;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait};
 use sea_orm::{ConnectionTrait, DbBackend, DbErr, Statement};
+use std::cell::Cell;
+use std::future::Future;
 use std::sync::Arc;
+
+tokio::task_local! {
+    static VERIFIED: Cell<usize>;
+}
+
+/// 作用域内对同一个调用方连接只比对一次库身份：同一次 `emit(..).within(..)` 的多条记录共用一次查询。
+/// 连接在整个作用域里被借用、地址不会被另一个连接复用，所以按地址记住比对过的连接是可靠的。
+#[doc(hidden)]
+pub async fn within_one_transaction<F: Future>(future: F) -> F::Output {
+    VERIFIED.scope(Cell::new(0), future).await
+}
 
 /// 表名不带库与 schema 限定，接纳写进连接按自己的当前库（PostgreSQL 按 search_path）解析到的那张表；
 /// 另一个库里残留同名表时插入照样成功，只能比较身份。内存 SQLite 没有文件名，返回 `None`，只靠错误码判定。
@@ -78,17 +91,11 @@ impl SqlTaskStore {
         if connection.get_database_backend() != super::backend(&self.database)? {
             return Err(TaskStoreError::TransactionWrongDatabase);
         }
-        let store = self.store_identity().await?;
-        let caller = identity(connection).await.map_err(|error| {
-            On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
-        })?;
-        if let (Some(store), Some(caller)) = (store, &caller) {
-            if store != caller {
-                tracing::warn!(
-                    "Task admission inside the caller's transaction was refused; the transaction is on another database or schema than the Task storage"
-                );
-                return Err(TaskStoreError::TransactionWrongDatabase);
-            }
+        let address = std::ptr::from_ref(connection).cast::<()>().addr();
+        let verified = VERIFIED.try_with(|verified| verified.get() == address);
+        if !verified.unwrap_or(false) {
+            self.verify_caller(connection).await?;
+            let _ = VERIFIED.try_with(|verified| verified.set(address));
         }
         task.validate()?;
         let by = self.audit.stamp(&task.actor)?;
@@ -102,6 +109,25 @@ impl SqlTaskStore {
                 TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
                 error => error,
             })
+    }
+
+    async fn verify_caller<C: ConnectionTrait>(
+        &self,
+        connection: &C,
+    ) -> Result<(), TaskStoreError> {
+        let store = self.store_identity().await?;
+        let caller = identity(connection).await.map_err(|error| {
+            On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
+        })?;
+        if let (Some(store), Some(caller)) = (store, &caller) {
+            if store != caller {
+                tracing::warn!(
+                    "Task admission inside the caller's transaction was refused; the transaction is on another database or schema than the Task storage"
+                );
+                return Err(TaskStoreError::TransactionWrongDatabase);
+            }
+        }
+        Ok(())
     }
 
     /// 健康检查时就取好：`admit_in` 若在调用方事务占着同一个池的连接时才取，小连接池会等不到连接。

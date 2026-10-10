@@ -38,6 +38,9 @@ mod connection_rules;
 #[cfg(feature = "storage-sql")]
 mod sql;
 #[cfg(feature = "storage-sql")]
+#[doc(hidden)]
+pub use sql::within_one_transaction;
+#[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sql::{BeginWrite, SqlTaskStore, SqlTaskStoreConfig};
 
