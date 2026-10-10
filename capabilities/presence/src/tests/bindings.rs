@@ -48,7 +48,7 @@ async fn push_to_an_offline_uid_does_not_wait_for_a_concurrent_bind() {
             let frame = ClientFrame::Bytes(Bytes::from_static(b"notice"));
             let _ = done_tx.send(pusher.deliver_local(&offline, frame));
         });
-        let outcome = done_rx.recv_timeout(Duration::from_secs(1));
+        let outcome = done_rx.recv_timeout(EVENT_LIMIT);
         assert_eq!(
             outcome,
             Ok(Err(Reject::NoRoute)),

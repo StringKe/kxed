@@ -16,7 +16,7 @@ description: 测试必须证明的合同、禁止的断言方式和新增能力�
 - 真实存储用例不用本机 sleep 等存储时钟到期，改用公开 API 立即触发（renew 1ms、保留期 1ms），再在 `STORAGE_SETTLE`（30s）内用 `until_async` 轮询可观测结果；要证明「尚未到期」时，用同保留期的独立记录作因果见证，或断言接手者此刻领不到。
 - 被测范围之外的期限用 `UNTESTED_LEASE`（1h）与 `UNTESTED_DEADLINE`（30s），`CommitUnknown` 用 `submit_idempotently` 按幂等键收敛。
 - 等待事件的守护上限统一用 `EVENT_LIMIT`（55s，低于 nextest 的 60s），不逐个调大。
-- `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `kxed_core::testing`（facade 经 `kxed::testing` 再导出）定义一次，测试 import 使用；`cargo xtask code-shape` 拒绝本地重定义与 55s 字面量副本，路径含 `tests` 目录的文件还不能写与这四个期限同值的 `const Duration`，也不能写 `timeout(Duration::from_*(..), settled(..))`；路径含 `tests` 目录、文件名为 `tests.rs` 或以 `_tests.rs` 结尾的文件不能写以 `let` 开头的 `Instant::now() + Duration::from_*(N)` 轮询期限，或第一个实参是字面量的裸 `timeout(`（秒级任意值，毫秒 ≥1000）；改用 `EVENT_LIMIT`、`STORAGE_SETTLE`、`geometric_midpoint` 或具名常量。源文件内联的 `#[cfg(test)] mod tests` 不在守卫范围内，同样遵守这条约定。
+- `EVENT_LIMIT`、`STORAGE_SETTLE`、`UNTESTED_LEASE`、`UNTESTED_DEADLINE` 只在 `kxed_core::testing`（facade 经 `kxed::testing` 再导出）定义一次，测试 import 使用；`cargo xtask code-shape` 拒绝本地重定义与 55s 字面量副本，路径含 `tests` 目录的文件还不能写与这四个期限同值的 `const Duration`，也不能写 `timeout(Duration::from_*(..), settled(..))`；路径含 `tests` 目录、文件名为 `tests.rs` 或以 `_tests.rs` 结尾的文件不能写以 `let` 开头的 `Instant::now() + Duration::from_*(N)` 轮询期限，或第一个实参是字面量的裸 `timeout(` 与 `.recv_timeout(`（秒级任意值，毫秒 ≥1000）；改用 `EVENT_LIMIT`、`STORAGE_SETTLE`、`geometric_midpoint` 或具名常量。源文件内联的 `#[cfg(test)] mod tests` 不在守卫范围内，同样遵守这条约定。
 - 耗时上下界改为断言因果；只在区分相差 5 倍以上的两个期限时保留上界，并取两者的几何中点。
 - 不用 tokio paused time 修真实库用例：运行时空闲时会自动跳过 timer，测不到真实存储的时钟。
 

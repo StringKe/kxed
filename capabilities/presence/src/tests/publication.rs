@@ -27,7 +27,7 @@ impl Subscriber for BlockingSink {
             let _ = presence.unbind_user(&uid, ConnId(u64::MAX));
             let _ = done.send(());
         });
-        let completed = finished.recv_timeout(Duration::from_secs(2)).is_ok();
+        let completed = finished.recv_timeout(EVENT_LIMIT).is_ok();
         self.0.unbind_finished.store(completed, Ordering::Release);
     }
 

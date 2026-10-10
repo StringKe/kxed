@@ -251,6 +251,8 @@ fn literal_wait_durations_are_rejected_in_test_directories() {
         "match timeout(std::time::Duration::from_millis(2_500), task).await {",
         "let rejected = tokio::time::timeout(",
         "    Duration::from_secs(1),",
+        "let event = receiver.recv_timeout(Duration::from_secs(2));",
+        "    .recv_timeout(std::time::Duration::from_millis(1_000))",
         "let deadline = tokio::time::Instant::now() + EVENT_LIMIT;",
         "let quiet = Instant::now() + Duration::from_millis(300);",
         "let probe = tokio::time::timeout(Duration::from_millis(200), socket.next())",
@@ -260,7 +262,8 @@ fn literal_wait_durations_are_rejected_in_test_directories() {
         "    .shutdown_by(Instant::now() + Duration::from_secs(1))",
         "manager.set_shutdown_timeout(Duration::from_secs(3));",
         "let options = options().with_timeout(Duration::from_secs(1));",
-        "let event = receiver.recv_timeout(Duration::from_secs(2));",
+        "let event = receiver.recv_timeout(EVENT_LIMIT);",
+        "let _ = applied.recv_timeout(Duration::from_millis(500));",
     ];
     for path in [
         "crates/x/tests/integration/wait.rs",
@@ -272,7 +275,11 @@ fn literal_wait_durations_are_rejected_in_test_directories() {
             .iter()
             .map(|failure| failure.split(':').nth(1).unwrap())
             .collect();
-        assert_eq!(flagged, ["1", "2", "3", "4", "5"], "{path}: {failures:?}");
+        assert_eq!(
+            flagged,
+            ["1", "2", "3", "4", "5", "7", "8"],
+            "{path}: {failures:?}"
+        );
         assert!(failures[0]
             .contains("waits under a literal duration; use kxed_core::testing::EVENT_LIMIT"));
     }

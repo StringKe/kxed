@@ -34,9 +34,7 @@ impl FrameSink for ProbeSink {
             let unbound = presence.unbind_user(&probe, id).is_ok();
             let _ = done.send(bound && unbound);
         });
-        let completed = finished
-            .recv_timeout(Duration::from_secs(2))
-            .unwrap_or(false);
+        let completed = finished.recv_timeout(EVENT_LIMIT).unwrap_or(false);
         *self.outcome.lock() = Some(completed);
     }
 }

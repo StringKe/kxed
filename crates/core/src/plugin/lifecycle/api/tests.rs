@@ -264,7 +264,9 @@ async fn blocking_shutdown_returns_at_deadline_after_caller_drops_result() {
             completed_tx.send(()).unwrap();
         })
         .unwrap();
-    entered_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    entered_rx
+        .recv_timeout(crate::testing::EVENT_LIMIT)
+        .unwrap();
     drop(work);
 
     manager.set_shutdown_timeout(Duration::from_millis(5));
@@ -274,7 +276,9 @@ async fn blocking_shutdown_returns_at_deadline_after_caller_drops_result() {
     assert!(shutdown.is_err());
     assert!(!completed.load(Ordering::Acquire));
     release_tx.send(()).unwrap();
-    completed_rx.recv_timeout(Duration::from_secs(1)).unwrap();
+    completed_rx
+        .recv_timeout(crate::testing::EVENT_LIMIT)
+        .unwrap();
     assert!(completed.load(Ordering::Acquire));
 }
 

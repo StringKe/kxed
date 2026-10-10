@@ -63,12 +63,14 @@ fn literal_upper_bound(line: &str) -> bool {
         })
 }
 
-/// 第一个实参换到下一行时一并读取。
+/// 裸 `timeout(` 与通道的 `.recv_timeout(` 都是等待事件的上限；第一个实参换到下一行时一并读取。
 fn literal_timeout(line: &str, next: Option<&str>) -> bool {
     line.match_indices("timeout(").any(|(start, matched)| {
-        let bare = line[..start].chars().next_back().is_none_or(|before| {
-            !(before.is_ascii_alphanumeric() || before == '_' || before == '.')
-        });
+        let prefix = &line[..start];
+        let bare = prefix.ends_with(".recv_")
+            || prefix.chars().next_back().is_none_or(|before| {
+                !(before.is_ascii_alphanumeric() || before == '_' || before == '.')
+            });
         let argument = match line[start + matched.len()..].trim() {
             "" => next.map(str::trim_start).unwrap_or_default(),
             argument => argument,
