@@ -17,8 +17,8 @@
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database) |
-| Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified) |
-| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error)、[push-offline](#push-offline) |
+| Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified) |
+| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
@@ -325,7 +325,7 @@ async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 
 引入提交：`9e09c79a`（2026-10-04）、`889004d4`（2026-10-04）、`aa7eaf06`（2026-10-05）、`b797d009`（2026-10-06）、`ffc30b0a`（2026-10-06）
 
-跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`schedule_cron`，提交的写法见 [task-submit](#task-submit)）、`AppCtxEvents::emit`、`AppCtxDurableEvents`（见 [durable-emit](#durable-emit)）、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler；它们与 `AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 一样直接调用这些方法，`state`、`require_state` 与 `config` 由 [context-access](#context-access) 的 `AppCtxAccess` 统一提供。`MapCtx` 产出 child 的方法是 `emit_child` 与 `emit_children`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`schedule_cron`。`Running::app_ctx()` 改为 `app()`。
+跨能力调用统一从上下文发起，入口是 prelude 匿名引入的扩展 trait：`AppCtxTasks`（`submit`、`schedule_cron`，提交的写法见 [task-submit](#task-submit)）、`AppCtxEvents::emit`（现行写法见 [events](#events)，`AppCtxDurableEvents` 已并入它）、`AppCtxResidents::resident` 与 `AppCtxPush`（`push`、`broadcast`）。Task 的上下文改名为 `TaskCtx`、`MapCtx`、`ReduceCtx`，按引用传给 handler；它们与 `AppCtx`、`Ws`、`Tcp`、`Udp`、`ResidentCtx` 一样直接调用这些方法，`state`、`require_state` 与 `config` 由 [context-access](#context-access) 的 `AppCtxAccess` 统一提供。`MapCtx` 产出 child 的方法是 `emit_child` 与 `emit_children`。删除 `JobCtx`、`ResidentCtxExt`、`kxed::resident` 自由函数、`ResidentRef::new`、`Event::emit` 与宏生成的 `emit`、`submit`、`schedule_cron`。`Running::app_ctx()` 改为 `app()`。
 
 ```bash
 rg -n 'TaskContext|MapContext|ReduceContext|JobCtx|ResidentCtxExt|::submit\(|\.emit\(\)|kxed::resident::<|app_ctx\(\)' -g '*.rs'
@@ -357,27 +357,35 @@ impl NormalTask for Notify {
 
 ## push
 
-引入提交：`5f22a285`（2026-10-06）、`205a0f40`（2026-10-06）、`72fac66c`（2026-10-10）
+引入提交：`5f22a285`（2026-10-06）、`205a0f40`（2026-10-06）、`72fac66c`（2026-10-10）、`48868307`（2026-10-10）
 
-`AppCtxPush::push` 改为 async，返回 `Result<(), PushError>`。多进程时它等 uid 所在进程确认：`PushError::Rejected(Reject)` 表示确定没有送达；`PushError::Unconfirmed` 表示帧可能已经送达，code 为 `push_unconfirmed`，HTTP 504，调用方不能原样重发。`broadcast` 在本节不变，仍立即返回 `Result<(), Reject>`；之后返回值改为 `Result<(), BroadcastError>`，见 [broadcast-error](#broadcast-error)。
+本节是 push 的全部变化，按现行写法给出改法。`AppCtxPush::push` 改为 async，返回 `Result<bool, PushError>`：`Ok(true)` 是帧已交给对方连接所在进程，`Ok(false)` 是该 uid 此刻没有在线连接，离线不是错误。旧 rev 上它是同步的；中间一段 async 版本返回 `Result<(), PushError>`，离线是 `Err(PushError::Rejected(Reject::NoRoute))`，handler 里的 `?` 把它变成 404，通知类推送会让已完成的请求失败。多进程时只有收敛期才等 uid 所在进程确认：`PushError::Unconfirmed` 表示帧可能已经送达，code 为 `push_unconfirmed`，HTTP 504，调用方不能原样重发；`PushError::Rejected(Reject)` 表示确定没有送达（`Busy`、`TooLarge`、`Closed`）。单进程对离线 uid 的 push 不计入扇出窗口，原来同一 uid 1 秒内第 5 次起返回 `Rejected(Busy)`（503、带 `Retry-After`），现在每次都是 `Ok(false)`。`broadcast` 的返回值见 [broadcast-error](#broadcast-error)。
 
 ```bash
-rg -n '\.push\(' -g '*.rs'
+rg -n '\.push\(|PushError::Rejected\(Reject::NoRoute\)' -g '*.rs'
 ```
 
 改前：
 
-```rust
+```rust,ignore
 ctx.push(uid, ReportReady { id })?;
+if let Err(PushError::Rejected(Reject::NoRoute)) = ctx.push(uid, ReportReady { id }).await {
+    notify_by_mail(uid).await?;
+}
 ```
 
 改后：
 
-```rust
+```rust,ignore
 ctx.push(uid, ReportReady { id }).await?;
+if !ctx.push(uid, ReportReady { id }).await? {
+    notify_by_mail(uid).await?;
+}
 ```
 
-直接用 Fabric 的代码：`FabricHandle::push_user` 返回 `Result<(), UserPushError>`；未 ack 的 `tell(Dest::User)` 在收敛扇出中任一候选接纳即返回 `Ok`，同一 uid 扇出被抑制且没有否定确认、或有成员却没有可投递候选时返回 `Busy`（原为 `NoRoute`）。单进程（没有任何成员）时对离线 uid 的 push 不计入扇出窗口，每次都返回 `Rejected(NoRoute)`；原来同一 uid 1 秒内第 5 次起返回 `Rejected(Busy)`（503、带 `Retry-After`），按 503 重试的调用方在 N=1 下改按 `NoRoute` 处理。
+迁移：通知类推送写 `ctx.push(uid, event).await?;`，离线时请求照常成功；要把离线报给调用方的接口写 `if !ctx.push(uid, event).await? { return Err(Reject::NoRoute.into()); }`；匹配 `Err(PushError::Rejected(Reject::NoRoute))` 的分支改为匹配 `Ok(false)`。
+
+直接用 Fabric 的代码：`FabricHandle::push_user` 返回 `Result<(), UserPushError>`，离线仍是 `NoRoute`；未 ack 的 `tell(Dest::User)` 在收敛扇出中任一候选接纳即返回 `Ok`，同一 uid 扇出被抑制且没有否定确认、或有成员却没有可投递候选时返回 `Busy`（原为 `NoRoute`）。
 
 ## errors
 
@@ -517,7 +525,7 @@ Err(DispatchError::NoExecutor) => retry_later(),
 | `#[task]` | `kind` 参数删除；新增 `aliases`；错误类型取自 impl 块里 `run`、`map`、`reduce` 返回的 `Result`，`error` 参数已删除 | 删掉 `kind = N`；宏位置与错误类型的现行写法见 [task-impl-block](#task-impl-block) |
 | `#[resident]` | `messages`、`call`、`reply` 参数删除，每种消息的 `impl Handles<M>` 标 `#[handles]`；`error` 可省，缺省 `AppErr`；`kind` 删除；`activate` 按引用拿 `&ResidentCtx` | 见下面的改前改后；删掉 `kind = N`，wire 键由名字派生，改类型名时写 `name = "OldName"` 固定原名字（参数名见 [declaration-names](#declaration-names)），换名字等于换一类实体 |
 | `#[dispatch]` | 首参必须是 `ctx: &AppCtx`；全部函数共用一个 wire kind，按名字派生的 64 位键区分；`kind` 删除 | `async fn f(x: T)` 改为 `async fn f(ctx: &AppCtx, x: T)`；删掉 `kind = N`，改函数名时写 `name = "old_name"` 固定原名字 |
-| `#[on]` | 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`；新增 `durable` | `async fn h(event: E, ctx: AppCtx)` 改为 `async fn h(ctx: &AppCtx, event: E)`；首参在宏里按 `#[dispatch]` 的同一规则校验，末段必须是 `AppCtx` 的不可变引用（`durable` 订阅另可写 `&TaskCtx`，见 [durable-emit](#durable-emit)），非 durable 订阅写 `&TaskCtx` 或写类型别名 `&Ctx` 都报 `#[on]` 签名错误，改写成 `&AppCtx` |
+| `#[on]` | 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，返回 `()` 或 `Result<(), E>`；新增 `durable` | `async fn h(event: E, ctx: AppCtx)` 改为 `async fn h(ctx: &AppCtx, event: E)`；首参在宏里按 `#[dispatch]` 的同一规则校验，末段必须是 `AppCtx` 的不可变引用（`durable` 订阅另可写 `&TaskCtx`，见 [events](#events)），非 durable 订阅写 `&TaskCtx` 或写类型别名 `&Ctx` 都报 `#[on]` 签名错误，改写成 `&AppCtx` |
 | `#[task]`、`#[event]`、`#[dispatch]` | 缺省名字不再带 `module_path!()` 前缀，现行规则见 [declaration-names](#declaration-names) | 已落库的持久 Task 写显式 `name`，或用 `#[task(aliases = [..])]` 认领旧名字；`#[event]` 与 `#[dispatch]` 没有 `aliases`，写显式 `name` 固定旧值 |
 | `#[local]` | 删除 | 删掉该属性 |
 
@@ -724,36 +732,62 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 
 ## events
 
-引入提交：`71c66df6`（2026-10-06）、`e5eee870`（2026-10-08）
+引入提交：`71c66df6`（2026-10-06）、`da6d8008`（2026-10-07）、`e5eee870`（2026-10-08）、`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）、`8dcb6060`（2026-10-09）、`e02bd4b7`（2026-10-10）、`48868307`（2026-10-10）、Unreleased
 
-`#[on(E, durable)]` 订阅者只经 `emit_durable`（写法见 [durable-emit](#durable-emit)）执行，普通 `emit` 不执行它们；有 durable 订阅者的事件被普通 `emit` 时计入 `kxed_event_durable_skipped_total`。`kxed_event::EventService` 新增 `accept_traced`，fanout 不为 durable 订阅者建队列。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。
+本节是 Event 发布的全部变化，按现行写法给出改法，不必逐个提交迁移。现行合同：发布只有一个入口 `ctx.emit(event)`，返回实现 `Future` 的 `Emit<'_, E>`，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条名为 `kxed.event.durable` 的持久 Task，缺省与 `every_process` 订阅者普通投递。不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行，没有 durable 订阅者的事件也一样，并总要求 SQL Task 存储。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化见 [Event 教程](guide/07-events.md#durable-订阅)。
+
+旧 rev 上的写法与改法：
+
+| 改前 | 改后 |
+|---|---|
+| 同步的 `ctx.emit(e)?`，返回 `Result<(), Reject>`，不执行 durable 订阅者（只计 `kxed_event_durable_skipped_total`） | `ctx.emit(e).await?`，返回 `Result<(), EmitError>`，投递全部订阅者；所在函数必须是 async |
+| `let _ = ctx.emit(e);` | `let _ = ctx.emit(e).await;`；旧写法现在被 clippy 的 `let_underscore_future` 指出，运行时丢弃 `Emit` 也写 warn，事件仍不发布 |
+| `ctx.emit_durable(e)`、`ctx.emit_durable_with_key(key, e)` | `ctx.emit(e)`、`ctx.emit(e).key(key)` |
+| `ctx.emit_durable_in(&txn, e)`（更早传连接）、`ctx.emit_durable_in_with_key(&txn, key, e)` | `ctx.emit(e).within(&txn)`、`ctx.emit(e).key(key).within(&txn)`，`txn` 由 `connection.begin().await?` 得到，之后 `txn.commit().await?` |
+| `AppCtxDurableEvents`、`EmitDurable`、`EmitDurableError` | `AppCtxEvents`、`Emit`、`EmitError`；`EmitError::reject()` 取出 Event 自身的拒收，转成 `AppErr` 的状态码与 code 不变 |
+| 按 `Err(Reject::Busy)` 匹配 emit 结果 | `error.reject() == Some(Reject::Busy)` |
+| durable 订阅里 `ctx.durable_delivery_key()` 返回 `Option` | 订阅首参写 `ctx: &TaskCtx`，用 `ctx.delivery_key()` |
+| 按 `Submit(TooLarge)` 判定载荷超限 | `Encode(Reject::TooLarge)`（413）：有 durable 订阅者或带 `.within` 时，每条投递记录在提交任何一条之前按 `kxed::limits::MAX_TASK_INPUT_BYTES`（63,001 bytes，`tasks.ready.bytes` 更小时取它）判定，有效载荷比 Event 帧小约 2.5 KiB |
+| 带 `.within` 时缺省与 `every_process` 订阅者在 `.await` 时就派发，事务回滚后也已执行；没有 durable 订阅者时 `.within` 不起作用 | 全部订阅者在提交后执行；`.within` 总要求 SQL Task 存储，Redis、显式内存模式或没有打开的存储返回 500 `event_transaction_unsupported` |
+| `use kxed::event::EventService`、`EventMetricsSnapshot` | facade 不再导出；读 Event 指标走 `/metrics`，自定义 assembly 直接依赖 `kxed-event` |
+
+`.within` 的事务里除每个 durable 订阅者一条记录外，另写一条提交后派发缺省与 `every_process` 订阅者的 `kxed.event.durable` 记录；它没有一方接纳时以 `event_committed_not_accepted`（`NotExecuted`）退避重试，用尽后进死信。旧版本进程也会领取这条记录，按 `HandlerMissing` 失败并消耗重试次数，新旧版本混跑期间带 `.within` 的发布因此可能进死信、缺省与 `every_process` 订阅者不执行：升级完成后用 `TaskService::requeue_dead` 重新入队，或在升级窗口内先不写 `.within`。事务内某条记录接纳失败时错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已写的记录一起撤销。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。key 的合法性在 `.await` 时判定，非法时返回 `EmitError::Submit(..)`。durable 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。`every_process` 订阅与由它 emit 触发的订阅里，发布有 durable 订阅者的事件或写 `.within` 返回 `EmitError::Submit(ForbiddenOrigin)`。同一事件既调用旧的普通 emit 又调用 `emit_durable` 的发布方只留一个 `ctx.emit`，否则缺省订阅者执行两次。fanout 不为 durable 订阅者建队列，`kxed_event::EventService` 新增 `accept_traced`；任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明，只有存在 durable 订阅者或其他 Task 声明时默认 assembly 才打开 Task 存储，两者都没有而要写 `.within` 的应用用 `App::task_store` 注入存储。
 
 ```bash
+rg -n 'emit_durable|EmitDurable|AppCtxDurableEvents|durable_delivery_key|kxed::event::Event(Service|MetricsSnapshot)|\.emit\(|Err\(Reject::|Submit\(TooLarge\)' -g '*.rs'
+rg -n 'let _ = .*\.emit\(' -g '*.rs'
 rg -n '#\[on\(' -g '*.rs'
 ```
 
 改前：
 
-```rust
+```rust,ignore
 #[on(Audited)]
 async fn ledger(event: Audited, ctx: AppCtx) {
     record(&ctx, event).await;
 }
+
+ctx.emit(OrderPlaced { id })?;
+let _ = ctx.emit(CacheInvalidated { id });
+ctx.emit_durable(OrderPaid { id }).key(format!("order:{id}")).within(&txn).await?;
+assert_eq!(ctx.emit(Notice), Err(Reject::Busy));
 ```
 
-改后，要求至少一次执行时：
+改后，要求至少一次执行时声明 `durable`：
 
-```rust
+```rust,ignore
 #[on(Audited, durable)]
 async fn ledger(ctx: &AppCtx, event: Audited) -> Result<(), AppErr> {
     record(ctx, event).await
 }
 
-async fn audit(ctx: AppCtx) -> Result<(), AppErr> {
-    ctx.emit(Audited { n: 1 }).await?;
-    Ok(())
-}
+ctx.emit(OrderPlaced { id }).await?;
+let _ = ctx.emit(CacheInvalidated { id }).await;
+ctx.emit(OrderPaid { id }).key(format!("order:{id}")).within(&txn).await?;
+assert_eq!(ctx.emit(Notice).await.unwrap_err().reject(), Some(Reject::Busy));
 ```
+
+迁移：按上表改写；`ctx.emit(e).after_side_effect()?` 改为 `ctx.emit(e).await.after_side_effect()?`；用投递键去重的 durable 订阅把首参改成 `&TaskCtx`；穷举匹配 `EmitError` 的代码沿用 `_` 分支；依赖「带 `.within` 时缓存失效等订阅立即执行」的代码改为在提交后读取，或去掉 `.within`。
 
 `#[on(E, durable)]` 返回 `Result<(), E2>` 时要求 `E2: CallFailure`：`String`、`anyhow::Error`、`Box<dyn Error>` 编译失败，报错位置在返回类型上，改成 `AppErr` 或 `#[derive(CallFailure)]` 的错误枚举。
 
@@ -1814,7 +1848,7 @@ rg -n 'task_internal|ForbiddenOrigin' -g '*.rs' -g '*.yaml' -g '*.ts'
 
 本机有订阅者却全部拒收（队列满）、也没有对端接纳时，`emit` 在单进程同样返回 `Reject::Busy`（503 `busy`），只有缺省 `#[on(E)]` 订阅者时同理；原来 N=1 返回 `Ok`，N>1 返回 `Busy`，结局随进程数变化。没有任何订阅者时仍是 `Ok`，本机至少一个订阅者接纳时也仍是 `Ok`。
 
-迁移：`ctx.emit(e)?` 的 handler 在单进程压测下也可能得到 503，需要时按 `Busy` 退避，或给订阅声明 `durable`（现行写法见 [emit-unified](#emit-unified)）。
+迁移：`ctx.emit(e)?` 的 handler 在单进程压测下也可能得到 503，需要时按 `Busy` 退避，或给订阅声明 `durable`（现行写法见 [events](#events)）。
 
 ```bash
 rg -n '\.emit\(' -g '*.rs'
@@ -2203,13 +2237,7 @@ rg -n 'retry = "at_least_once"' -g '*.rs'
 
 引入提交：`8dcb6060`（2026-10-09）
 
-`ctx.emit_durable(event)`（含 `.key(..)` 与 `.within(&txn)`，写法见 [durable-emit](#durable-emit)）在提交任何一条之前，按每个订阅者的投递记录（事件名字、订阅者名字与 payload）对 `kxed::limits::MAX_TASK_INPUT_BYTES`（63,001 bytes，`tasks.ready.bytes` 更小时取它）判定，任一条装不下就返回 `EmitDurableError::Encode(Reject::TooLarge)`（413），所有订阅者都不接纳。原来这个区间的载荷通过帧上限预检，提交时得到 `Submit(TooLarge)`，多个订阅者时可能是部分接纳的 `PartiallyAdmitted`。durable 的有效载荷因此比普通 `emit` 小约 2.5 KiB。
-
-```bash
-rg -n 'emit_durable|PartiallyAdmitted|Submit\(' -g '*.rs'
-```
-
-迁移：按 `Submit(TooLarge)` 判定载荷超限的代码改为匹配 `Encode(Reject::TooLarge)`；接近 60 KiB 的事件把大字段写进对象存储或数据库，事件只带引用。
+已并入 [events](#events)，持久投递记录的载荷上限按该节改。
 
 ## facade-paths
 
@@ -2221,7 +2249,7 @@ facade 根路径只保留 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`
 |---|---|
 | `kxed::TaskService`、`kxed::TaskId`、`kxed::CronSchedule` 等 Task 与 Cron 名字 | `kxed::task::TaskService` 等；`kxed::task::storage` 不变 |
 | `kxed::ResidentService`、`kxed::ResidentRef` 等 Resident 名字 | `kxed::resident::ResidentService` 等 |
-| `kxed::Event`、`kxed::EventService`、`kxed::EmitDurableError` 等 | `kxed::event::Event` 等 |
+| `kxed::Event`、`kxed::EmitDurableError` 等 | `kxed::event::Event`、`kxed::event::EmitError` 等，Event 发布的现行写法见 [events](#events)；`kxed::EventService` 不再由 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
 | `kxed::Running`、`kxed::PluginSet`、`kxed::Supervised`、`kxed::AddrFile` | `kxed::app::Running` 等 |
 | `kxed::ConfigLoader`、`ConfigRepository`、`ConfigSection`、`ConfigSources`、`ConfigError`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、`ConfigReport`、`DeclaredIdentity`、`IdentityKind` | `kxed::config::ConfigLoader` 等 |
 | `kxed::Router`、`kxed::StatusCode`、`kxed::RequestContext`、`kxed::HttpDrainSignal`、`kxed::sse`、`kxed::extract` | `kxed::http::Router`、`kxed::http::StatusCode`、`kxed::http::RequestContext`、`kxed::http::HttpDrainSignal`、`kxed::http::sse`、`kxed::http::extract` |
@@ -2595,23 +2623,7 @@ rg -n '#\[(kxed::)?on\(' -g '*.rs'
 
 引入提交：`da6d8008`（2026-10-07）、`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）
 
-持久发布的四个入口合并为一个 builder：`ctx.emit_durable(event)` 返回 `kxed::event::EmitDurable`，`.key(k)` 设事件的稳定 key，`.within(&txn)` 在调用方事务里接纳，`.await` 才接纳。key 的合法性在 `.await` 时判定，非法时返回 `EmitDurableError::Submit(..)`。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败，不需要与业务写同提交时不写 `.within`；事务内某个订阅者接纳失败时，错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已接纳的记录一起撤销。
-
-| 改前 | 改后 |
-|---|---|
-| `ctx.emit_durable(event)` | 不变 |
-| `ctx.emit_durable_with_key(key, event)` | `ctx.emit_durable(event).key(key)` |
-| `ctx.emit_durable_in(&txn, event)`，或更早传连接的 `ctx.emit_durable_in(&connection, event)` | `ctx.emit_durable(event).within(&txn)`，`txn` 由 `connection.begin().await?` 得到，接纳后 `txn.commit().await?` |
-| `ctx.emit_durable_in_with_key(&txn, key, event)` | `ctx.emit_durable(event).key(key).within(&txn)` |
-| durable 订阅里 `ctx.durable_delivery_key()` 返回 `Option` | 删除；订阅首参写 `ctx: &TaskCtx`，用 `ctx.delivery_key()`，不返回 `Option` |
-
-`#[on(E, durable)]` 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。
-
-```bash
-rg -n 'emit_durable(_in)?(_with_key)?\(|durable_delivery_key' -g '*.rs'
-```
-
-迁移：按上表改写；用投递键去重的订阅把首参改成 `&TaskCtx`。
+已并入 [events](#events)，持久发布的写法按该节改。
 
 ## resident-ref
 
@@ -3040,13 +3052,7 @@ rg -n 'async fn activate' -g '*.rs'
 
 引入提交：`e02bd4b7`（2026-10-10）
 
-`ctx.emit_durable(event)` 一次投递全部订阅者：先为每个 `#[on(E, durable)]` 订阅者接纳持久记录，再把同一份 payload 按普通 `emit` 投给缺省与 `every_process` 订阅者，原来只投 durable 订阅者。durable 记录接纳失败时其余订阅者不执行；带 `.within(&txn)` 时其余订阅者在 `.await` 时就派发，不随事务回滚。`EmitDurableError` 新增 `Emit(Reject)`，只在事件没有 durable 订阅者、其余订阅者又没有一方接纳时出现，code 与分类沿用内层 `Reject`；有 durable 记录时其余订阅者被拒收只计入 Event 指标，`emit_durable` 仍返回 `Ok`。没有 durable 订阅者时 `emit_durable` 等于一次 `emit`，不要求 Task 存储；`DurableStorageRequired` 只在事件有 durable 订阅者而 `TaskPlugin` 没有配置存储时出现。普通 `emit` 遇到有 durable 订阅者的事件一律计 `kxed_event_durable_skipped_total{identity}` 并写 warn，原来只对纯 durable 订阅的事件计。
-
-```bash
-rg -n 'emit_durable\(|\.emit\(|EmitDurableError::' -g '*.rs'
-```
-
-迁移：同一事件既调用 `emit` 又调用 `emit_durable` 的发布方删掉 `emit`，否则缺省订阅者执行两次；已上线的事件新增 durable 订阅者时，把发布处的 `emit` 改成 `emit_durable`。穷举匹配 `EmitDurableError` 的代码补 `Emit(reject)` 分支，或沿用 `_` 分支。
+已并入 [events](#events)，持久发布投递全部订阅者的行为按该节改。
 
 ## multipart-extractor
 
@@ -3076,41 +3082,13 @@ rg -n 'lookup_schedule::<|CronLookupError::|CronReconcileError \{' -g '*.rs'
 
 引入提交：`48868307`（2026-10-10）
 
-发布 Event 只剩一个入口 `ctx.emit(event)`。它返回 `Emit<'_, E>` builder，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，缺省与 `every_process` 订阅者普通投递；没有 durable 订阅者时不要求 Task 存储，`.key` 与 `.within` 不起作用。发布方不再需要知道订阅者的种类，给已上线的事件新增 durable 订阅者时发布处不用改。`emit_durable`、`AppCtxDurableEvents` 与 `EmitDurable` 删除，`EmitDurableError` 改名 `EmitError`，原来同步返回 `Result<(), Reject>` 的 `emit` 改为 `.await` 后返回 `Result<(), EmitError>`：Event 自身的拒收在 `EmitError::Emit(Reject)` 或 `Encode(Reject)` 里，`EmitError::reject()` 取出它，转成 `AppErr` 的状态码与 code 不变。`#[on(E, every_process)]` 订阅里 emit 有 durable 订阅者的事件返回 `EmitError::Submit(ForbiddenOrigin)`。`kxed::event::AppCtxEvents` 改指 facade 的 trait；`kxed_event::AppCtxEvents` 与 `EventService::emit` 仍是同步的 capability 层入口，只投递非 durable 订阅者。
-
-```bash
-rg -n 'emit_durable|EmitDurable|AppCtxDurableEvents|\.emit\(|Err\(Reject::' -g '*.rs'
-```
-
-改前：
-
-```rust,ignore
-ctx.emit(OrderPlaced { id })?;
-ctx.emit_durable(OrderPaid { id }).key(format!("order:{id}")).await?;
-assert_eq!(ctx.emit(Notice), Err(Reject::Busy));
-```
-
-改后：
-
-```rust,ignore
-ctx.emit(OrderPlaced { id }).await?;
-ctx.emit(OrderPaid { id }).key(format!("order:{id}")).await?;
-assert_eq!(ctx.emit(Notice).await.unwrap_err().reject(), Some(Reject::Busy));
-```
-
-迁移：`emit_durable` 全部改成 `emit`；原来的 `ctx.emit(e)?` 改为 `ctx.emit(e).await?`，`ctx.emit(e).after_side_effect()?` 改为 `ctx.emit(e).await.after_side_effect()?`，所在函数必须是 async；按 `Reject` 匹配 emit 结果的代码改用 `error.reject()`；`use kxed::event::{AppCtxDurableEvents, EmitDurable, EmitDurableError}` 改为 `AppCtxEvents`、`Emit`、`EmitError`。同一事件既 `emit` 又 `emit_durable` 的发布方只留一个 `emit`，否则缺省订阅者执行两次。
+已并入 [events](#events)，统一的 `ctx.emit` 入口按该节改。
 
 ## push-offline
 
 引入提交：`48868307`（2026-10-10）
 
-`AppCtxPush::push` 返回 `Result<bool, PushError>`：`Ok(true)` 是帧已交给对方连接所在进程，`Ok(false)` 是该 uid 此刻没有在线连接。原来离线是 `Err(PushError::Rejected(Reject::NoRoute))`，handler 里的 `?` 把它变成 404，通知类推送会让已完成的请求失败。`Busy`、`TooLarge`、`Closed` 与 `Unconfirmed` 仍是 `Err`。`FabricHandle::push_user` 的 `UserPushError` 不变。
-
-```bash
-rg -n '\.push\(|PushError::Rejected\(Reject::NoRoute\)' -g '*.rs'
-```
-
-迁移：通知类推送保持 `ctx.push(uid, event).await?;`，离线时请求照常成功。要把离线报给调用方的接口改为 `if !ctx.push(uid, event).await? { return Err(Reject::NoRoute.into()); }`；匹配 `Err(PushError::Rejected(Reject::NoRoute))` 的分支改为匹配 `Ok(false)`。
+已并入 [push](#push)，push 离线返回 `Ok(false)` 按该节改。
 
 ## task-transaction-unsupported
 

@@ -69,7 +69,7 @@ kxed 不是以下产品：
 | Task 积压统计 | 内置：`TaskService::backlog()` 按声明 `name` 返回共享存储里未结束记录的条数（`TaskBacklog`）：`unfinished` 是总数，`scheduled`（延迟提交与 Cron 触发、尚未领取）、`queued`（立即提交或执行后放回、等待领取）、`running`、`mapping`、`waiting_children`、`reducing` 按状态细分，各进程读到同一结论；SQL 存储是一次 GROUP BY，Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，页间记录仍在流转，细分之和可能与某一时刻的实际总数略有出入；整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，不受 `tasks.control_timeout` 约束，超过时返回 `TaskControlError::Timeout`，积压大到这个期限内扫不完时调大它；内存模式返回空列表。不做：在途记录列表、积压 gauge | 运维路由或定时采样调用 `backlog()`，告警阈值由应用按声明设定；`#[task(queue = "..")]` 是声明的属性，队列积压是该队列各声明之和；`kxed_task_*` 指标只反映本进程负载，不代表集群积压。Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child |
 | Cron 本地时区与夏令时 | 内置：表达式前缀 `CRON_TZ=<IANA 名>`，tzdb 随 binary 打包（第 7.5 节） | 拨快跳过的本地时刻当天不触发，拨回重复的时刻只触发一次；必须每天运行的计划避开当地切换时段（通常 01:00-03:00），需要连续固定间隔的计划用 UTC |
 | Cron 错过触发与防重叠 | 内置，持久模式：`.cron(CronSchedule::parse(expr)?.with_misfire(..), task)` 的 `with_misfire` 选 `CronMisfire::CatchUp`（缺省，停机积压逐个补跑）、`Latest`（积压合并成最后一次）或 `Skip`（积压跳过，最后一次落后不超过 `tasks.cron.misfire_grace` 时照常触发）；`with_overlap` 选 `CronOverlap::Allow`（缺省）、`Skip`（上一次 occurrence 未结束时跳过）或 `Queue`（游标停住，结束后再触发）。策略写在计划模板里，共用存储的全部进程按同一份执行（第 7.5 节） | 显式内存模式只接受缺省策略，落后超过 32 个 occurrence 时跳到当前时刻；判定只看这一代次最近一次 occurrence |
-| Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同时按普通方式投递其余订阅者；每个 durable 订阅者一条持久 Task、一次存储提交，依次提交，延迟随订阅者数线性增长；handler 的 `Err` 按 `CallFailure::class()` 退避重试或直接进死信（第 7.9 节） | 需要与业务写入同提交时写 `.within(&txn)`，只支持 SQL Task 存储 |
+| Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同时按普通方式投递其余订阅者；每个 durable 订阅者一条持久 Task、一次存储提交，依次提交，延迟随订阅者数线性增长；handler 的 `Err` 按 `CallFailure::class()` 退避重试或直接进死信（第 7.9 节） | 需要与业务写入同提交时写 `.within(&txn)`，全部订阅者在事务提交后执行，只支持 SQL Task 存储 |
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
 | CSRF | 可选 feature 内置：`SecurityPlugin`（`security`）提供默认开启的无状态 CSRF（Fetch Metadata 加 Origin）；`SessionPlugin`（`session`）提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf`，登录轮换 session 后 token 作废 | 浏览器表单默认靠无状态判定；需要 token 时在表单里放 `CsrfToken`、提交时校验，写法见 [Session README](../plugins/session/README.md#csrf-token) |
@@ -158,7 +158,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::error` | `FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of`、`AfterSideEffect` |
 | `kxed::dispatch` | `DispatchError` |
 | `kxed::presence` | `AppCtxPush`、`AppCtxPresence`、`PushError`、`BroadcastError`、`TopicMembers`、`TopicMembersError` |
-| `kxed::event` | `AppCtxEvents`、`Event`、`Emit`、`EmitError`、`EventService`、`EventMetricsSnapshot` |
+| `kxed::event` | `AppCtxEvents`、`Event`、`Emit`、`EmitError`；capability 层的 `EventService` 不经 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
 | `kxed::resident` | `AppCtxResidents`、`Resident`、`ResidentCtx`、`Handles`、`ResidentRef`、`ResidentId`、`ResidentCallError`、`ResidentError`、`ResidentService` 等 |
 | `kxed::task` | 上下文与声明（`TaskCtx`、`MapCtx`、`ReduceCtx`、`NormalTask`、`MapTask`、`MapReduceTask`、`ChildKey`）、提交（`AppCtxTasks`、`Submit`、`RetryPolicy`、`IdempotencyKey`、`TaskPriority`、`TaskAffinity`、`CancellationToken`）、句柄与服务（`TaskHandle`、`TaskId`、`TaskStatus`、`TaskOutcome`、`TaskOutputError`、`TaskService`、死信类型）、Cron（`CronSchedule`、`IntoCronSchedule`、`CronHandle` 等）与各自的错误，子模块 `storage` |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
@@ -1195,7 +1195,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 ### 7.9 Event
 
-`#[event]` 标注 typed payload，发布只有一个入口 `ctx.emit(event)`（prelude 匿名引入的 `AppCtxEvents`），返回 `Emit<'_, E>` builder，`.await` 后得到 `Result<(), EmitError>`；发布方不必知道订阅者的种类，投递方式由订阅声明决定（下表）。`AppState` 里没有 `EventService`、启动屏障之前或 `EventPlugin` drain 之后返回 `EmitError::Emit(Reject::Closed)`，`begin_shutdown` 到 drain 之间仍可发布；`EmitError::reject()` 取出 Event 自身的拒收（`Encode` 与 `Emit` 两个变体），durable 投递的失败返回 `None`。同一进程可以有多个 `EventService`。`#[on(EventType)]` 标注 async server-side handler，签名是 `async fn h(event: E)` 或 `async fn h(ctx: &AppCtx, event: E)`（ctx 取自 EventPlugin 所在 App 的 state），`durable` 订阅者另可写 `async fn h(ctx: &TaskCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递（`EventOnOutcome::Failed`），`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`。按值写上下文、首参类型末段不是 `AppCtx` 或 `TaskCtx`（类型别名不被接受）、非 durable 订阅写 `&TaskCtx`、只写 `&AppCtx` 或 `&TaskCtx` 一个参数（不读事件时写 `_: E`）、返回其他类型或 durable 订阅的 `E2` 没有分类都在编译期报错，报错给出正确写法。Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 serde 写法都可以用，兼容规则见第 7.10 节。一个 binary 里 `#[event]` 与 `#[on]` 各至多 1024 个（`MAX_EVENT_REGISTRATIONS`），超出时 `EventPlugin` 启动失败。
+`#[event]` 标注 typed payload，发布只有一个入口 `ctx.emit(event)`（prelude 匿名引入的 `AppCtxEvents`），返回 `Emit<'_, E>`，它本身是 `Future`，`.await` 后得到 `Result<(), EmitError>`；发布写法与订阅者的种类无关，投递方式由订阅声明决定（下表）。没有 `.await` 就丢弃时事件不发布：`let _ = ctx.emit(e);` 触发 clippy 的 `let_underscore_future`，`Emit` 从未被 poll 就被丢弃时写一条带 `event_name` 的 warn。`AppState` 里没有 `EventService`、启动屏障之前或 `EventPlugin` drain 之后返回 `EmitError::Emit(Reject::Closed)`，`begin_shutdown` 到 drain 之间仍可发布；`EmitError::reject()` 取出 Event 自身的拒收（`Encode` 与 `Emit` 两个变体），durable 投递的失败返回 `None`。同一进程可以有多个 `EventService`。`#[on(EventType)]` 标注 async server-side handler，签名是 `async fn h(event: E)` 或 `async fn h(ctx: &AppCtx, event: E)`（ctx 取自 EventPlugin 所在 App 的 state），`durable` 订阅者另可写 `async fn h(ctx: &TaskCtx, event: E)`，返回 `()` 或 `Result<(), E2>`；`Err` 记为一次失败的投递（`EventOnOutcome::Failed`），`#[on(E, durable)]` 的 `E2` 必须实现 `CallFailure`。按值写上下文、首参类型末段不是 `AppCtx` 或 `TaskCtx`（类型别名不被接受）、非 durable 订阅写 `&TaskCtx`、只写 `&AppCtx` 或 `&TaskCtx` 一个参数（不读事件时写 `_: E`）、返回其他类型或 durable 订阅的 `E2` 没有分类都在编译期报错，报错给出正确写法。Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 serde 写法都可以用，兼容规则见第 7.10 节。一个 binary 里 `#[event]` 与 `#[on]` 各至多 1024 个（`MAX_EVENT_REGISTRATIONS`），超出时 `EventPlugin` 启动失败。
 
 `emit` 对缺省订阅与每个活进程上的 `every_process` 订阅各进行一次 best-effort 有界接纳尝试；只有成功进入 subscriber queue 的 delivery 才会执行。这两类订阅不保存历史，离线进程不会补收（第 1.1 节）；必须执行的订阅声明为 `durable`。
 
@@ -1207,28 +1207,30 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | `#[on(E, every_process)]` | `EveryProcess` | 每个活进程各一次，N 个进程执行 N 次，at-most-once | 进本机 queue，并经 `KIND_EVENT` 发给每个活进程 |
 | `#[on(E, durable)]` | `Durable` | 每个订阅者至少一次，经持久 Task 执行 | 每个订阅者接纳一条持久 Task（见「持久订阅」） |
 
-一次 `ctx.emit` 让每类订阅者各按自己的方式收到；给已上线的事件新增 durable 订阅者时发布处不用改。没有 durable 订阅者的事件不要求 Task 存储，也不碰 `TaskService`。capability 层不经 facade 的 `EventService::emit` 与 `kxed_event::AppCtxEvents::emit` 只投递前两类，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total{identity}` 并按事件限频写 warn；应用经 `kxed::prelude` 发布不会走到这条路径。
+一次 `ctx.emit` 让每类订阅者各按自己的方式收到；给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化（`every_process` 订阅里发布返回 `ForbiddenOrigin`、要求 Task 存储、载荷上限收紧到 Task 输入上限、其余订阅者满载不再返回 `Busy`）见 [Event 教程的 durable 订阅](guide/07-events.md#durable-订阅)。不带 `.within` 且没有 durable 订阅者的发布不要求 Task 存储，也不碰 `TaskService`。facade 只导出 `ctx.emit` 这一个入口；直接依赖 `kxed-event` 的 capability 层 `EventService::emit` 与 `kxed_event::AppCtxEvents::emit` 只投递前两类，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total{identity}` 并按事件限频写 warn；应用经 `kxed::prelude` 发布不会走到这条路径。
 
 缺省订阅不接收跨进程帧，N=1 与 N>1 的副作用次数相同；某事件只有缺省订阅时 emit 不发跨进程帧。它同样是 at-most-once：emit 进程在派发前崩溃或订阅者队列满时这次执行丢失。它不用接收端 HRW 选进程，因为成员变化期间会出现 0 次或 2 次执行；也不经 Resident 路由，因为那样会引入 quorum 依赖。`every_process` 用于刷新各进程的本机 cache 与索引。旧关键字 `once` 编译失败并提示删掉它；`every_process` 与 `durable` 互斥；`name` 与 `aliases` 只能写在 durable 订阅上。
 
 #### 持久订阅
 
-`ctx.emit(event)` 返回的 `Emit<'_, E>` builder 在 `.await` 时才发布；`E: Event` 约束写在 `emit` 上，缺 `#[event]` 时报错落在发布处。三个可选链式方法，没有 durable 订阅者时 `.key` 与 `.within` 不起作用：
+`ctx.emit(event)` 返回的 `Emit<'_, E>` 在首次 poll 时才编码并发布；`E: Event` 约束写在 `emit` 上，缺 `#[event]` 时报错落在发布处。三个可选链式方法：
 
 | 方法 | 作用 |
 |---|---|
-| `.key(impl Into<String>)` | 事件的稳定 key（如订单号），合法性在 `.await` 时按 Task 幂等键同一规则判定；只对 durable 订阅者去重，缺省与 `every_process` 订阅者每次 `.await` 都会执行 |
+| `.key(impl Into<String>)` | 事件的稳定 key（如订单号），合法性在 `.await` 时总按 Task 幂等键同一规则判定，非法时返回 `Submit(InvalidOptions(..))`，400 `task_invalid_idempotency_key`；对持久记录去重，不带 `.within` 时缺省与 `every_process` 订阅者每次 `.await` 都会执行，不带 `.within` 且没有 durable 订阅者时只做合法性判定 |
 | `.maybe_key(Option<impl Into<String>>)` | 键可有可无时用（如可选的 `Idempotency-Key` 请求头）：`Some` 同 `.key`，`None` 等于不设键，与 `Submit::maybe_key` 相同 |
-| `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳 durable 记录，与业务写入同提交，事务回滚则持久记录不存在；缺省与 `every_process` 订阅者在 `.await` 时已派发，不随事务回滚；非事务连接编译不过 |
+| `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳本次发布，全部订阅者在事务提交后才执行，回滚则一个都不执行；总要求 SQL Task 存储，与有没有 durable 订阅者无关；非事务连接编译不过 |
 
 每次 `.await` 为 `E` 的每个 durable 订阅者接纳一条持久 NormalTask，声明名字为 `kxed.event.durable`，幂等键为 blake3(event_id + 订阅者名)（derive-key 上下文 `kxed.event.durable.delivery.v1`），handler 在领取它的进程上执行。不带 key 时每次随机生成 event_id，是一个新事件；带 key 时由 `E::NAME` 与调用方 key 派生 event_id（derive-key 上下文 `kxed.event.durable.caller-key.v1`），所以同一事件类型、同一 key 的重发得到同一组投递幂等键，按第 7.4 节的幂等规则在 Task 存储保留期内复用已接纳的记录，不再投递；同一 key 换了事件内容返回 `Submit(IdempotencyConflict)`。durable 订阅者不进进程内队列，也不经 `KIND_EVENT` 投递。
 
-全部 durable 记录接纳之后，`emit` 再把同一份 payload 投给缺省与 `every_process` 订阅者，所以 durable 记录接纳失败时其余订阅者也不执行，调用方重发不会让它们多执行一次。带 `.within(..)` 时其余订阅者在 `.await` 时立即派发，不等调用方事务提交。其余订阅者的结局：
+不带 `.within` 时，全部 durable 记录接纳之后 `emit` 再把同一份 payload 投给缺省与 `every_process` 订阅者，所以 durable 记录接纳失败时其余订阅者也不执行，调用方重发不会让它们多执行一次。其余订阅者的结局：
 
 | 情况 | `emit` 的结局 |
 |---|---|
 | 没有 durable 订阅者 | 不要求 Task 存储，不接纳任何记录；没有一方接纳时返回 `EmitError::Emit(Reject)`，code 与分类沿用 `Reject`（例如 503 `busy`），判定见本节末的返回值表 |
 | 有 durable 订阅者，其余订阅者没有一方接纳 | 返回 `Ok(())`：它们是 at-most-once，本机队列满的拒收计入 `kxed_event_drop_total{identity}`；Event 服务已关闭（drain 中或未安装）与跨进程投递失败不计入该指标，只写 debug 日志；返回错误会让调用方重发，不带 key 的 durable 订阅者再执行一次 |
+
+带 `.within(&txn)` 时 `emit` 不在 `.await` 时派发任何订阅者：它在调用方事务里为每个 durable 订阅者写一条记录，另写一条订阅者名为保留值 `after commit` 的 `kxed.event.durable` 记录，幂等键同样由 event_id 与这个名字派生，所以 `.key` 对它同样去重。事务提交后，领取这条记录的进程按不带 `.within` 的同一规则把 payload 投给缺省与 `every_process` 订阅者：缺省订阅在该进程执行一次，`every_process` 订阅经 `KIND_EVENT` 到每个活进程，订阅者读得到同一事务写入的行。部分接纳算成功；没有一方接纳（满载、Event 服务关闭、本 binary 没有声明这个 Event）时记录以 `event_committed_not_accepted` 失败，`NotExecuted`，按投递记录的退避重试，用尽后进死信。记录在派发之后、确认之前进程崩溃时会被重新领取并再派发一次，所以这条路径上的缺省与 `every_process` 订阅者是至少一次。事务回滚则这些记录都不存在，没有订阅者执行。持久名字与别名不能含空格，保留值不会与 durable 订阅者重名。投递 Task 的声明 version 仍为 1，引入 `after commit` 之前的进程也会领取这条记录，却不认识这个保留值，按 `HandlerMissing` 失败（所写 warn 里补 `aliases` 的建议对它不适用）并消耗重试次数；新旧版本混跑期间重试全落在旧进程上时记录进死信，缺省与 `every_process` 订阅者不执行。升级完成后用 `TaskService::requeue_dead` 把这些死信重新入队，或在升级窗口内暂不写 `.within`。
 
 | 条件 | 行为 |
 |---|---|
@@ -1238,8 +1240,8 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 投递记录指名的订阅者不在本 binary（`HandlerMissing`），或订阅者改听了另一个 Event（`EventMismatch`） | 两者归 `Indeterminate`，按同一退避重试，滚动升级里另一版本的进程可能还认得这条记录；用尽后进死信，补上 `aliases` 后经 `TaskService::requeue_dead` 重新入队 |
 | payload 解不开（`Rejected`） | `Settled`，直接进死信 |
 | 事件有 durable 订阅者，`TaskPlugin` 却没有配置存储（不经 `kxed::App`、自行注册 `TaskPlugin::new` 的 host 与 harness） | `EmitError::DurableStorageRequired`，文案写出 `with_sql_storage`、`with_redis_storage`、`with_storage` 三种接法；经 `kxed::App` 启动时有 durable 订阅者就按 `tasks.storage.url` 打开存储，不会出现 |
-| `.within(..)` 遇到 Redis 存储或显式内存模式 | `EmitError::TransactionUnsupported`，这类存储不能加入调用方事务；SQL 存储不论自建还是经 `App::task_store` 注入都能加入 |
-| 任一订阅者的投递记录超过 Task 输入上限 | `EmitError::Encode(Reject::TooLarge)`，413；在提交任何一条之前判定，所有订阅者都不接纳。记录是 CBOR 编码的 Event 名字、订阅者名字与 payload，上限取 `kxed::limits::MAX_TASK_INPUT_BYTES` 与 `tasks.ready.bytes` 中较小的一个，比 Event 帧的上限小 |
+| `.within(..)` 遇到 Redis 存储、显式内存模式或没有打开存储的 `TaskPlugin`（应用没有 Task 声明与 durable 订阅者时 `kxed::App` 不打开 `tasks.storage.url`） | `EmitError::TransactionUnsupported`，与有没有 durable 订阅者无关；这类存储不能加入调用方事务，SQL 存储不论自建还是经 `App::task_store` 注入都能加入 |
+| 任一投递记录（含带 `.within` 时的 `after commit` 记录）超过 Task 输入上限 | `EmitError::Encode(Reject::TooLarge)`，413；在提交任何一条之前判定，所有订阅者都不接纳。记录是 CBOR 编码的 Event 名字、订阅者名字与 payload，上限取 `kxed::limits::MAX_TASK_INPUT_BYTES` 与 `tasks.ready.bytes` 中较小的一个，比 Event 帧的上限小 |
 | 事件或记录编码失败、Task 接纳失败 | `EmitError::Encode(Reject)`、`Submit(TaskSubmitError)` |
 | 存储确认丢失 | `EmitError::Submit(Storage(CommitUnknown(task_id)))`，`Indeterminate`，504；记录可能已接纳。带同一 `.key(k)` 与同一事件重发不会重复投递，不带 key 重发会生成新事件，已接纳的订阅者再执行一次 |
 | 已为部分订阅者接纳后，后续订阅者接纳失败 | `EmitError::PartiallyAdmitted { admitted, error }`，`Indeterminate`，504；已接纳的订阅者会执行。带同一 `.key(k)` 重发只补投其余订阅者，不带 key 重发会重复执行已接纳的订阅者 |
@@ -1257,16 +1259,17 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | `event_durable_failed` | `Indeterminate` | 订阅者返回了可能已执行的失败，退避重试 |
 | `event_durable_rejected` | `Settled` | 订阅者解不开这条事件，直接进死信 |
 | `event_durable_settled` | `Settled` | 订阅者返回了结局已定的失败，直接进死信 |
+| `event_committed_not_accepted` | `NotExecuted` | 带 `.within` 的发布提交后，缺省与 `every_process` 订阅者没有一方接纳，退避重试 |
 
-每个投递错误都带订阅者名与 Event 名，失败文本是订阅者错误的 `Display`；这三项各按字符边界截到 1024 字节后存进结果，投递记录的结果上限按截满的最坏情况取 4 KiB，所以错误文本再长也按上表的分类重试，不会因结果超限在第一次失败就进死信。`TaskService::dead_letters` 返回的每条死信带 `failure`（code 与文本），durable 投递的文本形如 `durable subscriber <订阅者> of <Event> failed: <原因>`。
+每个投递错误都带 Event 名，订阅者的失败另带订阅者名，失败文本是订阅者错误的 `Display`；这三项各按字符边界截到 1024 字节后存进结果，投递记录的结果上限按截满的最坏情况取 4 KiB，所以错误文本再长也按上表的分类重试，不会因结果超限在第一次失败就进死信。`TaskService::dead_letters` 返回的每条死信带 `failure`（code 与文本），durable 投递的文本形如 `durable subscriber <订阅者> of <Event> failed: <原因>`。
 
 投递记录的 `RetryPolicy` 是 `RetryPolicy::at_least_once()`。Normal Task 要同样结局时声明 `#[task(dead_letter, retry = "at_least_once")]`，两条路径用同一个预设，见第 1.1 节的事务邮件行。
 
 投递记录只保存 Event 名字、订阅者名字与 payload，执行时按订阅者名字找回 handler。订阅者名字的缺省值、`name` 与 `aliases` 的写法、找回顺序与重名报错见第 7.12 节。`HandlerMissing` 与 `EventMismatch` 共用全进程每 10 秒一条的 warn：找不到订阅者时写出补 `aliases` 与 `requeue_dead` 的改法，订阅者改听了别的 Event 时写出记录与订阅者两边的 Event 名字。
 
-成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交在调用方同一事务里，随事务一次落盘。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)。
+成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交（每个 durable 订阅者一条，加一条 `after commit`）在调用方同一事务里，随事务一次落盘，缺省与 `every_process` 订阅者的执行因此多一次 Task 领取的延迟。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)。
 
-`EmitError` 实现到 `AppErr` 的转换。`.within(..)` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。SQLite 下与 Task 存储共用库的业务事务写 `.within(..)` 时，要用 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 开事务：deferred 事务先读后写会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
+`EmitError` 实现到 `AppErr` 的转换。`.within(..)` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。SQLite 下与 Task 存储共用库的业务事务写 `.within(..)` 时，要用 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 开事务：deferred 事务先读后写会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储，两者都没有而要写 `.within(..)` 的应用经 `App::task_store` 注入存储。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
 
 每个 subscriber queue 同时受 256 items 和 1MiB payload budget 约束，全部 subscriber 共享 64MiB process payload budget。一次 emit 的 process permit 只随唯一 payload allocation 保留一次，所有 subscriber 通过 `Bytes` 和共享 lease 做 O(1) fan-out；每个 queue item 另持有自己的 subscriber permit，直到 handler 完成。subscriber registry 按 Event 名字分为 64 个 shard，发送前只取得不可变 `Arc` snapshot，实际 fan-out 不持 registry lock；一个大 Event fan-out 不阻塞无关的 Event。
 
@@ -1308,7 +1311,7 @@ payload 的有界编码区分容量耗尽和无法编码：只有输出超过 bu
 
 `Event::NAME` 取自 `#[event(name = "..")]`，缺省为类型名；它同时是跨进程身份、`#[on]` 订阅与客户端 codec 的选择键，以及 WebSocket JSON envelope 的 `kind`。`EventPlugin` 在 build 期检查整个 binary 的全部 Event 注册，两个 Event 的名字相同时拒绝启动，错误写出两处声明的路径，改法是给其中一个写 `#[event(name = "..")]`，见第 7.12 节。
 
-`emit` 不向客户端连接写数据。客户端通知使用 `push` 或 `broadcast`。`#[on(E, every_process)]` 订阅的 handler future 自身的 task-local scope 内禁止通过 `TaskService::submit` 或 `AppCtxTasks` 接纳 Task（包括 `schedule_cron`）；这些入口在该 scope 中同步返回 `TaskSubmitError::ForbiddenOrigin`（Cron 为 `CronScheduleError::ForbiddenOrigin`，code 都是 `task_forbidden_origin`，500、`Settled`），不编码 payload、不选择节点、不修改 queue。原因是 `every_process` 订阅在 N 个进程各执行一次，从里面提交会把一次 emit 放大成 N 条 Task。缺省订阅只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身就是一条持久 Task，两者不在这道闸门内，可以提交 Task、`schedule_cron` 和发布有 durable 订阅者的事件，例如 outbox 写法里的 durable 订阅者派生后续 Task；闸门内 `emit` 有 durable 订阅者的事件返回 `EmitError::Submit(ForbiddenOrigin)`，其余订阅者也不执行。缺省订阅沿用发布方的来源：`every_process` 订阅里 `emit` 的事件已经在 N 个进程各发一次，它的缺省订阅也在闸门内执行，同样返回 `ForbiddenOrigin`。`every_process` 订阅内用 `tokio::spawn` 另起的 task 离开该 scope，框架不再拦截；需要从 Event 派生一次性全局 Task 时，去掉 `every_process` 或改用 `durable`，或由发出 Event 的业务路径直接 submit。这道闸门只覆盖 Task：`every_process` 订阅里调用 `ResidentRef::call`/`call_until`/`notify`、`AppCtxPush::push`/`broadcast` 或直接写库同样会被放大 N 次，框架不拦截，由业务保证幂等或改用缺省订阅、`durable`；`call_until`/`notify` 在 `every_process` 订阅（`ExecutionOrigin::EventHandler`）下会让 `kxed_resident_call_from_event_total` 加一，只用于让放大在指标上可见，不改变调用结果。
+`emit` 不向客户端连接写数据。客户端通知使用 `push` 或 `broadcast`。`#[on(E, every_process)]` 订阅的 handler future 自身的 task-local scope 内禁止通过 `TaskService::submit` 或 `AppCtxTasks` 接纳 Task（包括 `schedule_cron`）；这些入口在该 scope 中同步返回 `TaskSubmitError::ForbiddenOrigin`（Cron 为 `CronScheduleError::ForbiddenOrigin`，code 都是 `task_forbidden_origin`，500、`Settled`），不编码 payload、不选择节点、不修改 queue。原因是 `every_process` 订阅在 N 个进程各执行一次，从里面提交会把一次 emit 放大成 N 条 Task。缺省订阅只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身就是一条持久 Task，两者不在这道闸门内，可以提交 Task、`schedule_cron` 和发布有 durable 订阅者的事件，例如 outbox 写法里的 durable 订阅者派生后续 Task；闸门内 `emit` 有 durable 订阅者的事件或带 `.within` 的发布返回 `EmitError::Submit(ForbiddenOrigin)`，其余订阅者也不执行。缺省订阅沿用发布方的来源：`every_process` 订阅里 `emit` 的事件已经在 N 个进程各发一次，它的缺省订阅也在闸门内执行，同样返回 `ForbiddenOrigin`。`every_process` 订阅内用 `tokio::spawn` 另起的 task 离开该 scope，框架不再拦截；需要从 Event 派生一次性全局 Task 时，去掉 `every_process` 或改用 `durable`，或由发出 Event 的业务路径直接 submit。这道闸门只覆盖 Task：`every_process` 订阅里调用 `ResidentRef::call`/`call_until`/`notify`、`AppCtxPush::push`/`broadcast` 或直接写库同样会被放大 N 次，框架不拦截，由业务保证幂等或改用缺省订阅、`durable`；`call_until`/`notify` 在 `every_process` 订阅（`ExecutionOrigin::EventHandler`）下会让 `kxed_resident_call_from_event_total` 加一，只用于让放大在指标上可见，不改变调用结果。
 
 ### 7.10 载荷编码与兼容
 
@@ -1720,7 +1723,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - tick：`kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_tick_inflight`、`kxed_resident_tick_seconds_total`。
   - 放置视图：`kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_primed`、`kxed_placement_unstable_identity`、`kxed_placement_readiness`。
   - 租约与接管：`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_left_at_evicted_total`、`kxed_placement_fence_skew_total`、`kxed_placement_fence_skew_max_seconds`、`kxed_placement_takeover_settled`、`kxed_placement_claim_total{outcome}`。
-- Fan-out：Event drop、Event inflight bytes、Event admission/decode reject、Event panic、`kxed_event_wire_reject_total`、`kxed_event_handler_total{identity}`、`kxed_event_handler_seconds_total{identity}`、`kxed_event_handler_inflight{identity}`（`#[on]` handler 不设执行时限，卡住只从在途数与耗时上可见）、`kxed_event_durable_skipped_total{identity}`（普通 `emit` 遇到有 durable 订阅者的事件）、UDP drop、UDP binding 数与 admission reject、topic membership、topic admission reject、topic partial busy 和 `kxed_topic_wire_drop_total`。
+- Fan-out：Event drop、Event inflight bytes、Event admission/decode reject、Event panic、`kxed_event_wire_reject_total`、`kxed_event_handler_total{identity}`、`kxed_event_handler_seconds_total{identity}`、`kxed_event_handler_inflight{identity}`（`#[on]` handler 不设执行时限，卡住只从在途数与耗时上可见）、`kxed_event_durable_skipped_total{identity}`（绕过 facade 的 `kxed_event::EventService::emit` 或 `kxed_event::AppCtxEvents::emit` 发布有 durable 订阅者的事件，经 facade 的 `ctx.emit` 不会出现）、UDP drop、UDP binding 数与 admission reject、topic membership、topic admission reject、topic partial busy 和 `kxed_topic_wire_drop_total`。
 - Livecell（只在启用 `livecell` feature 时输出）：
   - 转发与扇出：`kxed_livecell_locate_total{result}`、`kxed_livecell_forward_total{op,outcome}`、`kxed_livecell_forward_seconds_total{op}`、`kxed_livecell_forward_owner_total{op,outcome}`、`kxed_livecell_forward_owner_seconds_total{op}`、`kxed_livecell_forward_inflight_rejected_total`、`kxed_livecell_forward_rate_rejected_total`、`kxed_livecell_relay_total{target,outcome}`、`kxed_livecell_relay_asset_dropped_total`、`kxed_livecell_push_dropped_total{reason}`、`kxed_livecell_remount_total{outcome}`。
   - 页面与会话：`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{ring}`、`kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_retiring_components`、`kxed_livecell_command_busy_rejected_total`、`kxed_livecell_session_push_lagged_total`。

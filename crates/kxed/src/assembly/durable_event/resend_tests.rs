@@ -1,7 +1,7 @@
 //! 两个 durable 订阅者时，部分接纳后以同一 key 重发只补投其余订阅者；事务内带 key 的发布整笔重做也只投递一次。
 
-use super::emit::{prepare, submit_each};
 use super::keyed_tests::runtime;
+use super::publication::{prepare, submit_each};
 use super::{AppCtxEvents, EmitError};
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;

@@ -1,5 +1,8 @@
 use kxed_core::{CallFailure, FailureClass};
-use kxed_event::{durable_handler, invoke_durable, Bytes, EventOnOutcome};
+use kxed_event::{
+    declared_event, durable_handler, invoke_durable, Bytes, EventOnOutcome, EventService,
+};
+use kxed_fabric::Reject;
 use kxed_task::{
     NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskRegistrationError, TaskService, TaskSpec,
 };
@@ -8,6 +11,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const DURABLE_EVENT_NAME: &str = "kxed.event.durable";
+
+/// 带 `.within` 的发布在事务里多写一条记录，订阅者名取这个保留值：执行时把事件投给缺省与 `every_process` 订阅者。
+/// 名字带空格，宏校验的持久名字与别名都不能含空格，所以不会与任何 durable 订阅者重名。
+pub(super) const AFTER_COMMIT: &str = "after commit";
 
 /// 记录只保存 Event 名、订阅者名与 Event 的原始 payload，执行时按名字找回 `#[on(E, durable)]` 订阅者。
 #[derive(Debug, Serialize, Deserialize)]
@@ -21,7 +28,7 @@ pub(crate) struct DurableEventDelivery {
 pub(super) const FIELD_BYTES: usize = 1024;
 
 /// 找不到订阅者或订阅者改听了另一个 Event 时，滚动升级里另一个版本的进程可能还认得这条记录，按退避重试到用完次数再进死信；
-/// `Settled` 与解码失败重试也不会成功，直接进入死信。每个变体都带订阅者与 Event 名，死信列表据此辨认。
+/// `Settled` 与解码失败重试也不会成功，直接进入死信。每个变体都带 Event 名，订阅者的失败另带订阅者名，死信列表据此辨认。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum DurableDeliveryError {
     HandlerMissing {
@@ -46,6 +53,11 @@ pub(crate) enum DurableDeliveryError {
         handler: String,
         event: String,
         message: String,
+    },
+    /// 提交后的普通派发没有一方接纳（满载、关闭，或本 binary 没有声明这个 Event），确定没有执行。
+    NotAccepted {
+        event: String,
+        reason: String,
     },
 }
 
@@ -80,6 +92,10 @@ impl std::fmt::Display for DurableDeliveryError {
                 formatter,
                 "durable subscriber {handler} of {event} failed: {message}"
             ),
+            Self::NotAccepted { event, reason } => write!(
+                formatter,
+                "the subscribers of committed event {event} did not accept it: {reason}"
+            ),
         }
     }
 }
@@ -100,6 +116,7 @@ impl CallFailure for DurableDeliveryError {
             Self::Rejected { .. } => "event_durable_rejected",
             Self::Failed { .. } => "event_durable_failed",
             Self::Settled { .. } => "event_durable_settled",
+            Self::NotAccepted { .. } => "event_committed_not_accepted",
         }
     }
 
@@ -109,6 +126,7 @@ impl CallFailure for DurableDeliveryError {
                 FailureClass::Indeterminate
             }
             Self::Rejected { .. } | Self::Settled { .. } => FailureClass::Settled,
+            Self::NotAccepted { .. } => FailureClass::NotExecuted,
         }
     }
 }
@@ -145,6 +163,9 @@ pub(super) async fn deliver(
     app: kxed_core::AppCtx,
     task: Option<&(dyn std::any::Any + Send + Sync)>,
 ) -> Result<(), DurableDeliveryError> {
+    if record.handler == AFTER_COMMIT {
+        return publish_committed(record, &app);
+    }
     let Some(handler) = durable_handler(&record.handler) else {
         if throttled() {
             tracing::warn!(
@@ -194,6 +215,25 @@ pub(super) async fn deliver(
             message: clipped(message),
         }),
     }
+}
+
+/// 事务已提交，按不带 `.within` 的发布同一规则投给缺省与 `every_process` 订阅者；部分接纳算成功，没有一方接纳时退避重试。
+fn publish_committed(
+    record: DurableEventDelivery,
+    app: &kxed_core::AppCtx,
+) -> Result<(), DurableDeliveryError> {
+    let outcome = match declared_event(&record.event) {
+        None => Err("the event is not declared in this binary".to_owned()),
+        Some(identity) => app
+            .state::<EventService>()
+            .ok_or(Reject::Closed)
+            .and_then(|service| service.emit_beside_durable(identity, record.payload))
+            .map_err(|reject| reject.code().to_owned()),
+    };
+    outcome.map_err(|reason| DurableDeliveryError::NotAccepted {
+        event: clipped(record.event),
+        reason: clipped(reason),
+    })
 }
 
 /// 与 `TaskService::submit` 编码输入时的上限一致：声明上限与 `tasks.ready.bytes` 取小。

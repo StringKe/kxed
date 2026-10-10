@@ -1,9 +1,9 @@
 use super::compute::Compute;
 use super::observation::{self, Convergence, Counts, Fault, Probe, Report};
 use kxed::error::Reject;
-use kxed::event::EventService;
 use kxed::prelude::*;
 use kxed::prelude::{Deserialize, Serialize};
+use kxed_event::EventService;
 use kxed_fabric::FabricHandle;
 use std::io::Write;
 use std::sync::Arc;

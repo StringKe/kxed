@@ -43,6 +43,14 @@ pub(crate) fn event_codec_registration(codec: &[u8; 16]) -> Option<&'static Even
     EVENT_CODEC_REGISTRY.get(codec).copied()
 }
 
+/// 按名字取回本 binary 声明的 Event 名；持久记录只存名字，重新发布要用声明处的 `&'static str`。
+#[doc(hidden)]
+pub fn declared_event(name: &str) -> Option<&'static str> {
+    event_codec_registration(&__event_codec(name))
+        .map(|registration| registration.name)
+        .filter(|declared| *declared == name)
+}
+
 #[doc(hidden)]
 pub fn event_json_from_parts(codec: &[u8; 16], body: &[u8]) -> Result<Bytes, EventJsonError> {
     let registration = event_codec_registration(codec).ok_or(EventJsonError::MissingCodec)?;

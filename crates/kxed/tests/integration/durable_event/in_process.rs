@@ -6,7 +6,9 @@ use std::sync::Arc;
 
 /// SQLite 的 deferred 事务先读后写时，若 Task 存储在两者之间提交过，升级写锁会立即 BUSY 而不等待；
 /// 与 Task 存储共用库的业务事务用 IMMEDIATE 开始。
-async fn begin_immediate(connection: &sea_orm::DatabaseConnection) -> sea_orm::DatabaseTransaction {
+pub(super) async fn begin_immediate(
+    connection: &sea_orm::DatabaseConnection,
+) -> sea_orm::DatabaseTransaction {
     connection
         .begin_with_options(TransactionOptions {
             sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),

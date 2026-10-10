@@ -155,10 +155,10 @@ pub mod presence {
     pub use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError};
 }
 
-/// Event 能力：`ctx.emit` 的 builder 与错误。
+/// Event 能力：发布只有 `ctx.emit(event).await` 一个入口，这里是它的 future 与错误。
 pub mod event {
     pub use crate::assembly::{AppCtxEvents, Emit, EmitError};
-    pub use kxed_event::{Event, EventMetricsSnapshot, EventService};
+    pub use kxed_event::Event;
 }
 
 /// Resident 能力：`ctx.resident::<R>(id)` 返回 `ResidentRef`，`call` 与 `notify` 失败返回 `ResidentCallError`，非法 id 也在这时报出。

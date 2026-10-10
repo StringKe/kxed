@@ -6,8 +6,8 @@ use kxed::__private::{
 };
 use kxed::app::AppCtxAccess as _;
 use kxed::error::Reject;
-use kxed::event::EventService;
 use kxed::{bytes::Bytes, AppCtx};
+use kxed_event::EventService;
 use std::any::Any;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;

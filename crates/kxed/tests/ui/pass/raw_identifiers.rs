@@ -14,10 +14,14 @@ async fn r#type(_ctx: &AppCtx, value: u32) -> std::result::Result<u32, AppErr> {
 #[on(Matched)]
 async fn r#match(_event: Matched) {}
 
+async fn publish(ctx: &AppCtx) {
+    let _ = ctx.emit(Matched { value: 1 }).await;
+}
+
 #[test]
 fn compiles_and_runs() {
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
     let _ = r#type(&ctx, 1);
     let _ = r#match;
-    let _ = ctx.emit(Matched { value: 1 });
+    let _ = publish;
 }

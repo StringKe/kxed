@@ -1,8 +1,9 @@
 use super::{app, count, record, use_log, wait_for};
 use kxed::error::Reject;
-use kxed::event::{EmitError, Event, EventService};
+use kxed::event::{EmitError, Event};
 use kxed::limits::MAX_TASK_INPUT_BYTES;
 use kxed::prelude::*;
+use kxed_event::EventService;
 
 const SHORT: &str = "kxed.tests.bulky.a";
 const LONG: &str = "kxed.tests.bulky.subscriber-with-a-longer-name";

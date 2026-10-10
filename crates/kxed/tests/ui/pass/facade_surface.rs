@@ -53,10 +53,14 @@ async fn observe_fallibly(_event: Ping) -> std::result::Result<(), AppErr> {
     Ok(())
 }
 
+async fn publish(ctx: &AppCtx) {
+    let _ = ctx.emit(Ping { value: 1 }).await;
+}
+
 #[test]
 fn compiles_and_runs() {
     let ctx = AppCtx::new(kxed::plugin::AppState::default());
-    let _ = ctx.emit(Ping { value: 1 });
+    let _ = publish;
     let _ = ctx.submit(Work { value: 1 });
     let _ = add(&ctx, 1, 2);
     let _ = scale(&ctx, 1);

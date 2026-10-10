@@ -166,7 +166,7 @@ chat_posts_seen_total 1
 | `#[on(ChatPosted, every_process)]` | 每个进程各执行一次 | 各进程自己的计数或缓存失效 |
 | `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次 | 本例不用，见下文 |
 
-发布只有 `ctx.emit(event).await` 一种写法，它按订阅声明投递三种订阅，发布方不用知道订阅者是哪一种：以后在别的模块给这个事件加 durable 订阅者，发布处不用改。
+发布只有 `ctx.emit(event).await` 一种写法，它按订阅声明投递三种订阅：以后在别的模块给这个事件加 durable 订阅者，发布写法不用改，发布结果的变化见 [durable 订阅](#durable-订阅)。`ctx.emit(e)` 不 `.await` 就不发布，`let _ = ctx.emit(e);` 会被 clippy 的 `let_underscore_future` 指出，运行时也写一条 warn。
 
 订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`；durable 订阅的首参也可以写 `ctx: &TaskCtx`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。订阅里的 `ctx` 不带发布方的请求，`ctx.identity()` 总是 `None`，`require_role` 与 `require_permission` 总是返回 401；需要发布方身份时把用户 id 写进 Event 字段。
 
@@ -178,9 +178,21 @@ Event 的名字同时是跨进程身份和 WebSocket 信封里的 `kind`，本�
 
 缺省订阅和 durable 订阅里可以提交 Task、登记 Cron、调用 Resident 和发布有 durable 订阅者的事件。
 
-`every_process` 订阅在每个进程各执行一次，在里面提交 Task 会让一次 emit 变成 N 个 Task，所以运行时返回 500 `task_forbidden_origin`；由它 emit 触发的订阅同样受限，在里面 emit 有 durable 订阅者的事件也返回这个错误。改法是去掉 `every_process`，或改用 `durable`。
+`every_process` 订阅在每个进程各执行一次，在里面提交 Task 会让一次 emit 变成 N 个 Task，所以运行时返回 500 `task_forbidden_origin`；由它 emit 触发的订阅同样受限，在里面 emit 有 durable 订阅者的事件或写 `.within` 也返回这个错误。改法是去掉 `every_process`，或改用 `durable`。
 
-`resident`、`push`、`broadcast` 与 emit 没有 durable 订阅者的事件在 `every_process` 订阅里不受限，但同样每个进程各执行一次。只该执行一次的副作用写在缺省订阅或 durable 订阅里。
+`resident`、`push`、`broadcast` 与不带 `.within` 地 emit 没有 durable 订阅者的事件在 `every_process` 订阅里不受限，但同样每个进程各执行一次。只该执行一次的副作用写在缺省订阅或 durable 订阅里。
+
+## emit、push 与 broadcast
+
+三个入口都发 `#[event]` 类型，投递对象和返回值不同：
+
+| 入口 | 投给谁 | 是否 `.await` | 返回 |
+|---|---|---|---|
+| `ctx.emit(event)` | 服务端的 `#[on]` 订阅者，不写连接 | 要 | `Result<(), EmitError>` |
+| `ctx.push(uid, event)` | 这个 uid 绑定的全部 WebSocket 连接 | 要 | `Result<bool, PushError>`，`Ok(false)` 是对方此刻离线 |
+| `ctx.broadcast(topic, event)` | 加入这个 topic 的全部 WebSocket 连接 | 不要，立即返回 | `Result<(), BroadcastError>` |
+
+三者的错误经 `?` 都转成 `AppErr`。Livecell 页面的 `runtime.push(topic, effect)` 按 topic 投给页面，对应这里的 `broadcast`，不是按 uid 的 `push`。push 与 broadcast 的结局见 [WebSocket](03-websocket.md)。
 
 ## durable 订阅
 
@@ -200,13 +212,42 @@ ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 
 `ctx.delivery_key()` 对同一事件、同一订阅者的每次重试都相同，用作下游服务的幂等键或去重表主键。
 
-发布写法与其他事件相同。`emit` 先为每个 durable 订阅者接纳一条持久 Task，再把同一事件投给缺省订阅和 `every_process` 订阅；接纳 durable 投递需要 Task 存储，经 `kxed::App` 启动时有 durable 订阅者就按 `tasks.storage.url` 打开。没有 durable 订阅者的事件不需要 Task 存储，`.key` 与 `.within` 也不起作用。带 `.within(&txn)` 时只有持久记录随事务提交，其余订阅者在 `.await` 时就派发。
+发布写法与其他事件相同。`emit` 先为每个 durable 订阅者接纳一条持久 Task，再把同一事件投给缺省订阅和 `every_process` 订阅；接纳 durable 投递需要 Task 存储，经 `kxed::App` 启动时有 durable 订阅者就按 `tasks.storage.url` 打开。
 
-发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递 durable 订阅者，缺省与 `every_process` 订阅者每次都会执行。键来自可选的 `Idempotency-Key` 请求头时写 `.maybe_key(option)`，`None` 等于不设键，与 Task 的 `maybe_key` 相同。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
+给已上线的事件新增 durable 订阅者后，发布写法不用改，下面几种发布的结果会变：
+
+| 条件 | 新增 durable 订阅者之前 | 之后 |
+|---|---|---|
+| 在 `every_process` 订阅里 emit 它 | 正常投递 | 500 `task_forbidden_origin` |
+| Task 存储 | 不需要 | 按 `tasks.storage.url` 打开，多进程部署要指向共享库 |
+| 载荷上限 | Event 帧上限 | 每条投递记录要装进 Task 输入上限，装不下返回 413 |
+| 缺省与 `every_process` 订阅者全部满载 | 503 `busy` | 持久记录已接纳，返回 `Ok`，只计指标 |
+
+发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递 durable 订阅者，不带 `.within` 时缺省与 `every_process` 订阅者每次都会执行。key 的合法性总按 Task 幂等键的规则判定，非法时返回 400 `task_invalid_idempotency_key`，与 `Submit::key` 相同。
+
+键来自可选的 `Idempotency-Key` 请求头时，handler 参数写 `Option<kxed::http::extract::IdempotencyKeyHeader>`，再写 `.maybe_key(key)`（见 [幂等键请求头](02-http.md#幂等键请求头)），`None` 等于不设键。
 
 失败时按错误的 `class()` 处理：确定没执行和结果未知的失败按退避重试，结局已定的失败（如 4xx）直接进死信。`AppErr::internal` 属于结果未知，会重试。错误文本多长都按分类处理，进了死信后 `dead_letters` 的 `failure` 写明订阅者、Event 与原因。分类见 [失败分类](../GLOSSARY.md#失败分类)。
 
-每条投递记录是一条 Task 输入，载荷上限比 Event 帧小，有 durable 订阅者的事件装不下时 `emit` 在提交前返回 413；大附件写进对象存储，事件只带引用。
+每条投递记录是一条 Task 输入，载荷上限比 Event 帧小，有 durable 订阅者或带 `.within` 的发布装不下时 `emit` 在提交前返回 413；大附件写进对象存储，事件只带引用。
+
+## 与业务写入同提交
+
+规则只有一条：不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行。
+
+<!-- 不编译：只示意写法，建表、写入与订阅者读行的完整写法见 crates/kxed/tests/integration/durable_event/after_commit.rs -->
+```rust,ignore
+let txn = db.begin().await?;
+orders::ActiveModel { id: Set(id), .. }.insert(&txn).await?;
+ctx.emit(OrderPlaced { id }).within(&txn).await?;
+txn.commit().await?;
+```
+
+`.within` 在事务里为每个 durable 订阅者写一条持久记录，另写一条提交后派发缺省与 `every_process` 订阅者的记录，所以订阅者读得到这一事务写入的行。没有 durable 订阅者的事件也这样处理，`.key` 对这两类记录都去重。
+
+`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。它总要求 SQL Task 存储，事务要开在 Task 存储所在的库上，开在别的库上返回 500 `task_transaction_wrong_database`（`EmitError::Submit` 透传内层 code），重试不会成功；Redis、显式内存模式或没有打开 Task 存储时返回 500 `event_transaction_unsupported`。
+
+应用没有 Task 声明与 durable 订阅者时 `kxed::App` 不打开 `tasks.storage.url`，这时用 `App::task_store` 注入存储。提交后的派发由投递 Task 执行，进程在派发后、记录确认前崩溃时会再派发一次。
 
 ## 改名
 

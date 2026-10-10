@@ -35,9 +35,9 @@ pub use codec::{
 };
 #[doc(hidden)]
 pub use registry::{
-    __event_codec, durable_handler, durable_name, durable_subscribers, event_json_from_parts,
-    has_durable_subscribers, DeliveryTask, DurableOnName, EventCodecReg, EventJsonResult, EventOn,
-    EventOnOutcome, OnCall, OnDelivery, OnFut,
+    __event_codec, declared_event, durable_handler, durable_name, durable_subscribers,
+    event_json_from_parts, has_durable_subscribers, DeliveryTask, DurableOnName, EventCodecReg,
+    EventJsonResult, EventOn, EventOnOutcome, OnCall, OnDelivery, OnFut,
 };
 #[doc(hidden)]
 pub use wire::{

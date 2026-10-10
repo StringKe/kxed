@@ -63,7 +63,8 @@ impl EventService {
         self.publish(identity, payload, false)
     }
 
-    /// facade 的 `ctx.emit` 接纳 durable 记录之后（或事件没有 durable 订阅者时），用它把同一份 payload 投给缺省与 `every_process` 订阅者。
+    /// facade 的 `ctx.emit` 用它把同一份 payload 投给缺省与 `every_process` 订阅者：不带 `.within` 时在 durable 记录接纳之后，
+    /// 带 `.within` 时由调用方事务提交后执行的投递 Task 调用。
     #[doc(hidden)]
     pub fn emit_beside_durable(
         &self,

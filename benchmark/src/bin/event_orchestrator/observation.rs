@@ -1,8 +1,8 @@
 use super::compute::Compute;
-use kxed::event::EventService;
 use kxed::prelude::*;
 use kxed::prelude::{Deserialize, Serialize};
 use kxed_bench::resources::{self, Sample};
+use kxed_event::EventService;
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};

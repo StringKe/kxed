@@ -110,7 +110,7 @@ perf-smoke 的两项放宽（S16 预算或任一面过载恢复首次 FAIL 时�
 | Task 持久终态记录 | 过了 `tasks.results.ttl` 后再留一个宽限期（等于 result_ttl）才物理删除，物理留存最长约 2×result_ttl；存储容量与 Redis 内存按这个上限估算 | `capabilities/task/STORAGE.md`、`capabilities/task/REDIS.md` |
 | Task 内存 Cron schedule 和 occurrence | active schedule 1024、accepted occurrence 1024、每 schedule Seen 8、单轮 scan/catch-up/transfer 各 32 | `tasks.cron.*` 与 public type maximum |
 | Task 远端执行 payload | 输入至少 1 byte，上限为 `MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`；结果至少 64 bytes，上限为 `MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD` | `capabilities/task/src/host/routing.rs`、`capabilities/task/src/registry/mod.rs` |
-| durable Event 发布 | 每个 `#[on(E, durable)]` 订阅者一条持久 Task、一次存储提交；有 durable 订阅者时的 `ctx.emit(event)`（含 `.key(..)`）按订阅者依次提交，延迟约为订阅者数乘单次提交，前面已接纳、后面失败时返回 `PartiallyAdmitted`；`.within(&txn)` 的全部提交在调用方同一事务里，随该事务一次落盘。没有性能面，吞吐与 p99 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `crates/kxed/src/assembly/durable_event/emit.rs` |
+| durable Event 发布 | 每个 `#[on(E, durable)]` 订阅者一条持久 Task、一次存储提交；有 durable 订阅者时的 `ctx.emit(event)`（含 `.key(..)`）按订阅者依次提交，延迟约为订阅者数乘单次提交，前面已接纳、后面失败时返回 `PartiallyAdmitted`；`.within(&txn)` 另加一条提交后派发其余订阅者的记录，全部提交在调用方同一事务里，随该事务一次落盘。没有性能面，吞吐与 p99 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `crates/kxed/src/assembly/durable_event/emit.rs` |
 | Presence route | 262144 条且 uid bytes 64MiB | `crates/fabric/src/session/presence/mod.rs` |
 | 单进程持有的 Presence canonical route | `presence.max_owner_routes`，默认 8192，范围 1..=262144；也是单 owner 快照 count 的接收上限与被顶替集合的上限，集群内必须一致 | `capabilities/presence/src/config.rs`、`capabilities/presence/src/runtime/state.rs` |
 | Topic membership | 每连接 256；每进程 `server.connections.max × 16`，默认 4096 条连接时为 65536；key bytes 16MiB | `crates/kxed/src/topic/mod.rs`、`crates/kxed/src/runtime/boot.rs` |

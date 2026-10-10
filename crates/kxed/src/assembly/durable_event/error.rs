@@ -12,10 +12,10 @@ use kxed_task::{TaskSpec, TaskSubmitError};
 pub enum EmitError {
     /// 事件有 durable 订阅者，但 `TaskPlugin` 没有配置存储（不经 `kxed::App` 自行注册时）。
     DurableStorageRequired,
-    /// `.within(..)` 需要 SQL Task 存储；Redis 存储与显式内存模式不能加入调用方事务。
+    /// `.within(..)` 需要 SQL Task 存储；Redis 存储、显式内存模式与没有打开存储的 TaskPlugin 都不能加入调用方事务。
     TransactionUnsupported,
     Encode(Reject),
-    /// 缺省与 `every_process` 订阅者没有一方接纳（事件没有 durable 订阅者时），code 与分类沿用内层 `Reject`。
+    /// 不带 `.within` 且事件没有 durable 订阅者时，缺省与 `every_process` 订阅者没有一方接纳；code 与分类沿用内层 `Reject`。
     Emit(Reject),
     Submit(TaskSubmitError),
     /// `admitted` 里的订阅者已接纳、会执行，之后的订阅者接纳失败；带同一个 `.key(..)` 重发只补投其余订阅者，
@@ -43,11 +43,11 @@ impl std::fmt::Display for EmitError {
                 "this event has #[on(E, durable)] subscribers but the TaskPlugin has no storage; register it with with_sql_storage, with_redis_storage or with_storage, or start through kxed::App, which opens tasks.storage.url",
             ),
             Self::TransactionUnsupported => formatter.write_str(
-                "emit(..).within(..) needs SQL Task storage on the same database as the transaction; drop .within(..) or set tasks.storage.url to that database",
+                "emit(..).within(..) needs SQL Task storage on the same database as the transaction; drop .within(..), or set tasks.storage.url to that database (kxed::App opens it when the binary declares a Task or a durable subscriber) or inject the store with App::task_store",
             ),
             Self::Encode(Reject::TooLarge) => write!(
                 formatter,
-                "event is too large: the payload must fit the event frame, and with durable subscribers each delivery record (payload, event name and subscriber name) must also fit the Task input limit, the smaller of {} bytes and tasks.ready.bytes",
+                "event is too large: the payload must fit the event frame, and with durable subscribers or .within(..) each delivery record (payload, event name and subscriber name) must also fit the Task input limit, the smaller of {} bytes and tasks.ready.bytes",
                 DurableEventDelivery::MAX_ENCODED_INPUT_BYTES
             ),
             Self::Encode(reject) => {

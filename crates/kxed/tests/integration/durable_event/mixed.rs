@@ -2,8 +2,8 @@
 //! 没有 durable 订阅者时不要求 Task 存储，结局与普通投递相同。
 
 use super::{app, count, record, use_log, wait_for};
-use kxed::event::EventService;
 use kxed::prelude::*;
+use kxed_event::EventService;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static CACHE_ONLY_RAN: AtomicU64 = AtomicU64::new(0);
