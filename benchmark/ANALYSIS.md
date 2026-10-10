@@ -6,7 +6,7 @@
 
 - Fabric 每条消息的 CPU 成本，体现在单发布者 Event；Noise 加密后大载荷的加密成本随对端数增长，16 KiB 单发布者在 N≥8 低于加密前，见下文「Event 单发布者扇出」。
 - 单发布者 16 KiB 广播在 N≥4 时超过测试机的出站带宽配额。
-- 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行保留参数与应答的业务载荷编解码往返（`977d90d9` 起为 CBOR）。`812f7512` 在 postcard 时期测得去分配后在 macOS 宿主上为同轮 Tokio 对照的 0.78 至 0.82 倍，CBOR 下的倍数待重测，见下文「Dispatch 轻量调用」。
+- 轻量 dispatch 的本机帧往返成本：多 peer 的选路成本已消除，本机执行保留参数与应答的业务载荷编解码往返（`977d90d9` 起为 CBOR）。`812f7512` 在 postcard 时期测得去分配后在 macOS 宿主上为同轮 Tokio 对照的 0.78 至 0.82 倍，CBOR 下 `0c223554` 为 0.619 倍，编解码往返从 0.09 至 0.12us 升到 0.678us，见下文「Dispatch 轻量调用」。
 - SQL 图任务的领取成本。child 统计改为聚合语句后，SQLite 与 MySQL MapReduce N=1 已恢复，MySQL MapReduce N≥4 与 Normal 仍低于领取修复前。N≥4 的瓶颈是领取事务持有到提交的 root 行锁，领取的配额锁已改到图记录行，之后的 AWS 复测结果见下文。本机 MySQL 持久 Task 的 admission 延迟以提交 fsync 为主因，`storage_poll_interval` 默认 100ms 不限制扩容，见 [2026-10-05 判别试验](../docs/verification/2026-10-05-mysql-task-probe.md)；MySQL 的接纳、检查点与结算已改为 group commit，AWS 上 N=4 与 N=10 的 MapReduce 结果与瓶颈归属见 [已知问题](../docs/KNOWN-ISSUES.md) 的 `task-mysql-group-commit-throughput`，机制见下文「SQL 连接往返与提交」。
 - 小 N 的 Event 吞吐受编排控制 IPC 的位置影响。环境见 [benchmark README](README.md#测试配置)，各 revision 的指标见 [验收记录](../docs/verification/README.md)，负载与判定见 [BENCH](../docs/BENCH.md)。标注为 macOS 宿主的设计对照在 18 核 Apple M5 Max 上测得，对应 [2026-09-24 验收记录](../docs/verification/2026-09-24.md) 的代码与环境。
 
@@ -137,6 +137,17 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 | `#[dispatch]`，`u64` 参数 | 798,340、781,595 | 1.769、1.820 |
 
 `812f7512` 上测得去分配之后，本机 dispatch 为同轮 Tokio 对照的 0.78 至 0.82 倍。postcard 往返只占 0.09 至 0.12us，其余 dispatch 路径（信封长度计算、操作者作用域与 `run_local_until`）占 0.29 至 0.36us，结构体参数比 `u64` 参数多 0.13 至 0.17us。1 vCPU 测试机上同一入口的倍数见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)的 dispatch 一行。
+
+CBOR 之后的基线是 [`0c223554` 校准记录](../docs/verification/2026-10-10-0c223554-perf-cbor-calibration.md#dispatch-本机拆分)里同一台 macOS 宿主上的一次运行（1 分钟负载约 9）：
+
+| 方式 | 次/s | 每次调用 CPU，us |
+| --- | --- | --- |
+| Tokio 直接执行 | 870,220 | 1.536 |
+| Tokio 加参数与应答 CBOR 往返 | 609,586 | 2.214 |
+| `#[dispatch]`，结构体参数 | 539,061 | 2.489 |
+| `#[dispatch]`，`u64` 参数 | 729,274 | 1.820 |
+
+完整 dispatch 为同轮 Tokio 的 0.619 倍。按差值拆分，`payload_codec` 为 0.678us，是 postcard 时期的约 6 倍；`dispatch_without_codec` 为 0.275us，与 postcard 时期相当；`struct_arguments` 为 0.669us，CBOR 按字段名编码结构体参数，比 postcard 时期多约 0.5us。这一成本按体验优先接受，不追优化。
 
 本机有负载时仍走完整选路。每 App 2 或 4 线程时 N=2 没有下降，单核上任何额外工作都会直接降低吞吐。
 

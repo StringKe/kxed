@@ -312,16 +312,17 @@ fn every_ceiling_covers_a_metric_the_smoke_measures() {
 }
 
 /// 各项取校准、verify-all 与锚点对照记录里已知的单次最大值：S3 1.6169 来自 `ce0ccf10` 校准的负载离群，
-/// S25 1.2237 来自 `82389240` 锚点对照里单独运行 `kxed-surfaces` 的 `87ebe624` 第 3 轮。
+/// S2-16K、S15、S25 来自 `0c223554` 锚点对照的 HEAD；同一对照第 6 轮 S10 的 2.5898 是 tokio 对照翻倍、kxed 不慢的
+/// 离群，不收为样本（`docs/BENCH.md` 第 3.10 节）。
 #[test]
 fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
     let samples = [
         ("B1", 0.0367),
-        ("B2", 1.4444),
-        ("B3", 0.0658),
+        ("B2", 1.4751),
+        ("B3", 0.0722),
         ("F1", 0.7204),
-        ("F1d", 63.2),
-        ("S2-16K", 1.6414),
+        ("F1d", 66.8468),
+        ("S2-16K", 1.9410),
         ("S1", 6.5792),
         ("S2", 1.0764),
         ("S3", 1.6169),
@@ -331,8 +332,8 @@ fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
         ("S9", 1.7869),
         ("S10", 1.3913),
         ("S13", 0.3147),
-        ("S15", 2.8446),
-        ("S25", 1.2237),
+        ("S15", 3.3294),
+        ("S25", 1.3822),
     ];
     let ratios: Vec<_> = samples
         .iter()
