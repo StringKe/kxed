@@ -113,6 +113,18 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "TaskLookupError::SchemaMismatch.actual_identity",
     ),
     ("requeue_all_dead", "TaskService::requeue_dead_letters"),
+    ("DeclaredIdentity", "DeclaredName"),
+    ("IdentityKind", "NameKind"),
+    ("ConfigReport::identities", "ConfigReport::names"),
+    ("`identity:` 段", "`name:` 段"),
+    (
+        "kxed_task_unregistered_identity_records",
+        "kxed_task_unregistered_name_records",
+    ),
+    (
+        "KxedTaskUnregisteredIdentityRecords",
+        "KxedTaskUnregisteredNameRecords",
+    ),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

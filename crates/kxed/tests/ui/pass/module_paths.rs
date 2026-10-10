@@ -12,8 +12,8 @@ mod paths {
     mod config {
         use kxed::config::{
             config_schema_error, ConfigError, ConfigLoader, ConfigReport, ConfigRepository,
-            ConfigSection, ConfigSources, DeclaredIdentity, EnvironmentSource, ExposeSecret,
-            IdentityKind, Secret, SecretString,
+            ConfigSection, ConfigSources, DeclaredName, EnvironmentSource, ExposeSecret, NameKind,
+            Secret, SecretString,
         };
     }
 

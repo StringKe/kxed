@@ -5,7 +5,7 @@ use std::fmt::Write as _;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-const GAUGE: &str = "kxed_task_unregistered_identity_records";
+const GAUGE: &str = "kxed_task_unregistered_name_records";
 
 impl TaskService {
     /// 声明安装之后核对一次存储：没有任何声明或别名认领的未结束记录不会再被领取，逐组写 warn 并计入 gauge。

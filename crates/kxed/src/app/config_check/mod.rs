@@ -4,14 +4,14 @@ use crate::runtime::RuntimeConfig;
 use kxed_core::ConfigRepository;
 use std::fmt;
 
-mod identities;
+mod names;
 mod plugin_checks;
 mod process_local;
 #[cfg(test)]
 mod tests;
 
-use identities::declared_identities;
-pub use identities::{DeclaredIdentity, IdentityKind};
+use names::declared_names;
+pub use names::{DeclaredName, NameKind};
 
 /// 设为 `1`、`true` 或 `yes`（不分大小写）时 `run`、`supervise` 与 `run_command` 只检查配置：打印 [`ConfigReport`] 后退出，
 /// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。空值、`0`、`false`、`no` 正常启动，其他取值按预检失败退出 78。
@@ -56,9 +56,9 @@ pub struct ConfigReport {
     pub unclaimed: Vec<String>,
     /// 集群内必须一致的键与其取值指纹，跨进程对比指纹即可发现漂移而不暴露取值。
     pub cluster_consistent: Vec<(String, String)>,
-    /// 跨进程与落库记录按 identity 找 handler；缺省 identity 随类型名或函数名变化，
-    /// 上线前对比新旧 binary 的这一段即可发现改名，按 (kind, owner, identity) 排序。
-    pub identities: Vec<DeclaredIdentity>,
+    /// 跨进程与落库记录按名字找 handler；缺省名字随类型名或函数名变化，
+    /// 上线前对比新旧 binary 的这一段即可发现改名，按 (kind, owner, name) 排序。
+    pub names: Vec<DeclaredName>,
 }
 
 impl ConfigReport {
@@ -86,8 +86,8 @@ impl fmt::Display for ConfigReport {
         for (path, fingerprint) in &self.cluster_consistent {
             writeln!(formatter, "cluster_consistent: {path} {fingerprint}")?;
         }
-        for declared in &self.identities {
-            writeln!(formatter, "identity: {declared}")?;
+        for declared in &self.names {
+            writeln!(formatter, "name: {declared}")?;
         }
         Ok(())
     }
@@ -99,7 +99,7 @@ impl App {
     /// 不启动 plugin，也不执行 `plugins_with` 的闭包：plugin 在 `start` 里加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，以及 plugin 在 start 里提供的 state 与 `provide` 的类型重复，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
-            identities: declared_identities(),
+            names: declared_names(),
             ..ConfigReport::default()
         };
         let loaded = self.loader().load().map_err(Into::into).and_then(

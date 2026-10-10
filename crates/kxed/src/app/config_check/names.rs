@@ -1,8 +1,8 @@
 use std::fmt;
 
-/// 声明 identity 的入口：`#[task]`、`#[dispatch]`、`#[event]`、`#[on(E, durable)]` 订阅者、`#[resident]` 与 `#[handles]` 的 `name`。
+/// 声明跨进程名字的入口：`#[task]`、`#[dispatch]`、`#[event]`、`#[on(E, durable)]` 订阅者、`#[resident]` 与 `#[handles]` 的 `name`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum IdentityKind {
+pub enum NameKind {
     Dispatch,
     Durable,
     Event,
@@ -11,7 +11,7 @@ pub enum IdentityKind {
     Task,
 }
 
-impl fmt::Display for IdentityKind {
+impl fmt::Display for NameKind {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(match self {
             Self::Dispatch => "dispatch",
@@ -24,26 +24,26 @@ impl fmt::Display for IdentityKind {
     }
 }
 
-/// 一条编译进 binary 的 identity 声明；`explicit` 为 false 表示 identity 由类型名派生。
+/// 一条编译进 binary 的名字声明；`explicit` 为 false 表示名字由类型名或函数名派生。
 /// `owner` 只用于 `Message`：消息所属 Resident 的名字，消息键在这个名字内派生。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DeclaredIdentity {
-    pub kind: IdentityKind,
-    pub identity: &'static str,
+pub struct DeclaredName {
+    pub kind: NameKind,
+    pub name: &'static str,
     pub explicit: bool,
     pub aliases: &'static [&'static str],
     pub owner: Option<&'static str>,
 }
 
-impl fmt::Display for DeclaredIdentity {
+impl fmt::Display for DeclaredName {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "{} ", self.kind)?;
         if let Some(owner) = self.owner {
             write!(formatter, "{owner}/")?;
         }
-        formatter.write_str(self.identity)?;
+        formatter.write_str(self.name)?;
         // 登记里没有消息名是否显式写出的事实，消息行不标来源。
-        if self.kind != IdentityKind::Message {
+        if self.kind != NameKind::Message {
             let origin = if self.explicit { "explicit" } else { "derived" };
             write!(formatter, " {origin}")?;
         }
@@ -54,55 +54,55 @@ impl fmt::Display for DeclaredIdentity {
     }
 }
 
-pub(super) fn declared_identities() -> Vec<DeclaredIdentity> {
+pub(super) fn declared_names() -> Vec<DeclaredName> {
     let tasks = inventory::iter::<kxed_task::TaskDeclaration>
         .into_iter()
-        .map(|task| DeclaredIdentity {
-            kind: IdentityKind::Task,
-            identity: task.identity,
+        .map(|task| DeclaredName {
+            kind: NameKind::Task,
+            name: task.identity,
             explicit: task.explicit,
             aliases: task.aliases,
             owner: None,
         });
     let dispatches = inventory::iter::<crate::mailbox::DispatchReg>
         .into_iter()
-        .map(|dispatch| DeclaredIdentity {
-            kind: IdentityKind::Dispatch,
-            identity: dispatch.name,
+        .map(|dispatch| DeclaredName {
+            kind: NameKind::Dispatch,
+            name: dispatch.name,
             explicit: dispatch.explicit,
             aliases: &[],
             owner: None,
         });
     let events = inventory::iter::<kxed_event::EventCodecReg>
         .into_iter()
-        .map(|event| DeclaredIdentity {
-            kind: IdentityKind::Event,
-            identity: event.name,
+        .map(|event| DeclaredName {
+            kind: NameKind::Event,
+            name: event.name,
             explicit: event.explicit,
             aliases: &[],
             owner: None,
         });
-    let mut identities: Vec<_> = tasks
+    let mut names: Vec<_> = tasks
         .chain(dispatches)
         .chain(durable_subscribers())
         .chain(events)
         .chain(residents())
         .chain(messages())
         .collect();
-    identities.sort_unstable_by_key(|declared| (declared.kind, declared.owner, declared.identity));
-    identities
+    names.sort_unstable_by_key(|declared| (declared.kind, declared.owner, declared.name));
+    names
 }
 
 /// 投递记录按这个名字找回订阅者；没有 `name = ".."` 时名字随函数名变化。
-fn durable_subscribers() -> impl Iterator<Item = DeclaredIdentity> {
+fn durable_subscribers() -> impl Iterator<Item = DeclaredName> {
     inventory::iter::<kxed_event::EventOn>
         .into_iter()
         .filter(|on| on.delivery == kxed_event::OnDelivery::Durable)
         .map(|on| {
             let named = kxed_event::durable_name(on.handler);
-            DeclaredIdentity {
-                kind: IdentityKind::Durable,
-                identity: on.handler,
+            DeclaredName {
+                kind: NameKind::Durable,
+                name: on.handler,
                 explicit: named.is_some_and(|named| named.explicit),
                 aliases: named.map(|named| named.aliases).unwrap_or_default(),
                 owner: None,
@@ -111,12 +111,12 @@ fn durable_subscribers() -> impl Iterator<Item = DeclaredIdentity> {
 }
 
 /// 缺省名字取类型名最后一段：与它不同就是 `name = ".."` 显式写出的。
-fn residents() -> impl Iterator<Item = DeclaredIdentity> {
+fn residents() -> impl Iterator<Item = DeclaredName> {
     inventory::iter::<kxed_resident::ResidentDecl>
         .into_iter()
-        .map(|resident| DeclaredIdentity {
-            kind: IdentityKind::Resident,
-            identity: resident.name,
+        .map(|resident| DeclaredName {
+            kind: NameKind::Resident,
+            name: resident.name,
             explicit: name_is_explicit(resident.name, resident.type_path),
             aliases: &[],
             owner: None,
@@ -128,12 +128,12 @@ fn name_is_explicit(name: &str, type_path: &str) -> bool {
     name != type_name
 }
 
-fn messages() -> impl Iterator<Item = DeclaredIdentity> {
+fn messages() -> impl Iterator<Item = DeclaredName> {
     inventory::iter::<kxed_resident::MessageHandlerReg>
         .into_iter()
-        .map(|message| DeclaredIdentity {
-            kind: IdentityKind::Message,
-            identity: message.message,
+        .map(|message| DeclaredName {
+            kind: NameKind::Message,
+            name: message.message,
             explicit: false,
             aliases: &[],
             owner: Some(message.resident_name),
@@ -142,12 +142,12 @@ fn messages() -> impl Iterator<Item = DeclaredIdentity> {
 
 #[cfg(test)]
 mod tests {
-    use super::{name_is_explicit, DeclaredIdentity, IdentityKind};
+    use super::{name_is_explicit, DeclaredName, NameKind};
 
-    fn row(kind: IdentityKind, identity: &'static str, owner: Option<&'static str>) -> String {
-        DeclaredIdentity {
+    fn row(kind: NameKind, name: &'static str, owner: Option<&'static str>) -> String {
+        DeclaredName {
             kind,
-            identity,
+            name,
             explicit: false,
             aliases: &[],
             owner,
@@ -158,19 +158,16 @@ mod tests {
     #[test]
     fn resident_and_message_rows_name_what_a_rename_would_change() {
         assert_eq!(
-            row(IdentityKind::Resident, "Room", None),
+            row(NameKind::Resident, "Room", None),
             "resident Room derived"
         );
         assert_eq!(
-            row(IdentityKind::Message, "Join", Some("Room")),
+            row(NameKind::Message, "Join", Some("Room")),
             "message Room/Join"
         );
+        assert_eq!(row(NameKind::Task, "Report", None), "task Report derived");
         assert_eq!(
-            row(IdentityKind::Task, "Report", None),
-            "task Report derived"
-        );
-        assert_eq!(
-            row(IdentityKind::Durable, "on_paid", None),
+            row(NameKind::Durable, "on_paid", None),
             "durable on_paid derived"
         );
     }
@@ -190,12 +187,12 @@ mod tests {
         Ok(())
     }
 
-    /// 改名前后对比这一段，durable 订阅者的持久身份变化就能在上线前看到。
+    /// 改名前后对比这一段，durable 订阅者的持久名字变化就能在上线前看到。
     #[test]
     fn durable_subscribers_are_listed_with_their_persistent_name() {
-        let rows: Vec<String> = super::declared_identities()
+        let rows: Vec<String> = super::declared_names()
             .into_iter()
-            .filter(|declared| declared.kind == IdentityKind::Durable)
+            .filter(|declared| declared.kind == NameKind::Durable)
             .map(|declared| declared.to_string())
             .collect();
         assert!(

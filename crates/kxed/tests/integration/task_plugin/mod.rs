@@ -190,7 +190,7 @@ const TASK_METRIC_SERIES: &[&str] = &[
     "kxed_task_remote_execute_total",
     "kxed_task_duration_seconds",
     "kxed_task_storage_degraded",
-    "kxed_task_unregistered_identity_records",
+    "kxed_task_unregistered_name_records",
 ];
 
 #[tokio::test]

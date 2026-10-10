@@ -182,7 +182,7 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
         matches!(decoded, DispatchReply::Ok(42)),
         "dispatch round-trip did not return the handler result"
     );
-    for reason in ["decode", "identity", "version"] {
+    for reason in ["decode", "name", "version"] {
         assert_eq!(metric(app.http, &mismatch_series(reason)).await, 0);
     }
 
@@ -224,7 +224,7 @@ async fn a_dispatch_frame_round_trips_and_a_version_mismatch_is_refused() {
         "unexpected rejection: {truncated:?}"
     );
 
-    for reason in ["decode", "identity", "version"] {
+    for reason in ["decode", "name", "version"] {
         assert_eq!(
             metric(app.http, &mismatch_series(reason)).await,
             1,

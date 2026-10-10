@@ -85,7 +85,7 @@ pub use kxed_plugin_seaorm::audit;
 
 /// `config/**/*.toml`（文件路径即 namespace）、`config/environments/<KXED_ENV>/`、`.env` 与 `KXED__*` 环境变量合成的配置，以及 `KXED_CONFIG_CHECK` 预检报告。
 pub mod config {
-    pub use crate::app::config_check::{ConfigReport, DeclaredIdentity, IdentityKind};
+    pub use crate::app::config_check::{ConfigReport, DeclaredName, NameKind};
     pub use kxed_core::{
         config_schema_error, ConfigError, ConfigLoader, ConfigRepository, ConfigSection,
         ConfigSources, EnvironmentSource, ExposeSecret, Secret, SecretString,

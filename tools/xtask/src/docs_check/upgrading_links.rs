@@ -83,6 +83,18 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("kxed.toml", "config-format"),
     ("config/<env>.toml", "config-format"),
     ("requeue_all_dead", "dead-letter-replay"),
+    ("DeclaredIdentity", "declared-names-report"),
+    ("IdentityKind", "declared-names-report"),
+    ("ConfigReport::identities", "declared-names-report"),
+    ("`identity:` 段", "declared-names-report"),
+    (
+        "kxed_task_unregistered_identity_records",
+        "declared-names-report",
+    ),
+    (
+        "KxedTaskUnregisteredIdentityRecords",
+        "declared-names-report",
+    ),
 ];
 
 /// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。

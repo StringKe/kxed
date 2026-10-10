@@ -151,7 +151,7 @@ async fn main() -> kxed::Result<()> {
 | 模块 | 内容 |
 |---|---|
 | `kxed::app` | `Running`、`Supervised`、`PluginSet`、`AddrFile`、`AppCtxAccess` |
-| `kxed::config` | `ConfigLoader`、`ConfigRepository`、`ConfigSection`（trait 与 derive）、`ConfigError`、`ConfigSources`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、预检报告 `ConfigReport`、`DeclaredIdentity`、`IdentityKind` |
+| `kxed::config` | `ConfigLoader`、`ConfigRepository`、`ConfigSection`（trait 与 derive）、`ConfigError`、`ConfigSources`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、预检报告 `ConfigReport`、`DeclaredName`、`NameKind` |
 | `kxed::http` | `Router`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
 | `kxed::net` | `Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`，子模块 `codec` |
 | `kxed::identity` | `Identity`、`IdentitySet`、`Guard`、`GuardName`、`Authenticated` 与对应错误 |
@@ -790,7 +790,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
 
-`TaskPlugin` 启动时普查一次存储（`TaskStore::identity_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_identity_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
+`TaskPlugin` 启动时普查一次存储（`TaskStore::identity_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
 
 Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型按 cardinality 分开。`#[task]` 把可序列化输入、静态名字、mode、handler bridge 和结果上限注册到进程级 `Tasks` declaration set；`TaskPlugin` 和 direct `TaskService` 创建时校验并安装同一集合。Cron 不作为类型级 declaration，因为带字段 Task 必须由调用方提供具体实例；调用方以同一个 Task 类型和实例调用 `schedule_cron`。`ctx.submit(task)` 每次接纳一个 Task instance 并返回 `TaskHandle<T>`；`schedule_cron(schedule, task)` 接受表达式字符串或 `CronSchedule`（`IntoCronSchedule`），注册一个 schedule 并返回 `CronHandle<T>`。同内容重复注册复用已有计划；`declare_cron` 按名字对账，同名计划内容变化时替换旧计划（第 7.5 节）。`CronHandle<T>` 本身没有 Task result，每个 accepted occurrence 才创建一个独立 `TaskId` 和 `TaskHandle<T>`。不存在同时表示一次 Task 和无限 occurrence schedule 的 public `Trigger` enum。
 
@@ -1168,7 +1168,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 `#[dispatch]` 标注一次请求响应 async function。参数与 `Result<T, E>` 应答是业务载荷，用 CBOR 编码，外层信封用 postcard（第 7.10 节），函数在具有 Task execution 资格的可用进程执行。选路比较 Task 和 dispatch 的负载，并立即预占目标，避免并发调用在 gossip 更新前集中选择同一进程；相同估计负载优先本机。本机调用不经过 TCP，也不构造请求信封，但与远端遵守同一份帧合同：参数与应答都经编码再解码后交给函数与调用方，参数信封按远端会发送的完整长度判定，信封与应答编码后各自不超过 Fabric 单帧 payload 上限 64 KiB。因此同一次调用在 N=1 与 N>1 下得到相同结局：参数信封超出帧上限为 413，函数不执行；应答超出帧上限时函数已经执行，为 502 `dispatch_reply_undeliverable`，调用方不能把它当作未执行而缩小参数重发；serializer 报错为 500 `dispatch_encode` 并写一条带 dispatch 名字的 warn 日志；应答无法解码（两端应答类型不一致）时函数已经执行，为 502 `dispatch_reply_undecodable`，调用方不应盲目重试。业务 `Err(E)` 恢复原错误类型，不降级为字符串或 `AppErr`。route selection 后建立统一 deadline，本机执行与远端 Fabric Ask 消耗同一预算。
 
-远端信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数；本机执行在同一个操作者的作用域内运行，两者写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。操作者是信封的固定字段，值为空时函数以 `system` 执行。信封解不开或函数名与本机注册不符时一律在 handler 前拒绝，按 `reason="decode|identity|version"` 计入 `kxed_dispatch_schema_mismatch_total`（`identity` 是名字不符），调用方得到 503 `dispatch_unavailable`（确定未执行）。参数兼容按第 7.10 节的 serde 规则判断；信封形状变化须整批替换。
+远端信封携带调用时的 `current_actor()`，执行侧在该操作者作用域内运行函数；本机执行在同一个操作者的作用域内运行，两者写出的审计操作者相同，见 [`AUDIT.md`](AUDIT.md)。操作者是信封的固定字段，值为空时函数以 `system` 执行。信封解不开或函数名与本机注册不符时一律在 handler 前拒绝，按 `reason="decode|name|version"` 计入 `kxed_dispatch_schema_mismatch_total`，调用方得到 503 `dispatch_unavailable`（确定未执行）。参数兼容按第 7.10 节的 serde 规则判断；信封形状变化须整批替换。
 
 `#[dispatch]` 函数的首参必须是上下文 `ctx: &AppCtx`（参数名任意，函数体不读它时可写 `_`，类型路径可带前缀如 `&kxed::AppCtx`，末段必须是 `AppCtx`，类型别名不被接受）。生成的公开函数只改首参类型：它接受任何 `&impl AsRef<AppCtx>`（`AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 都可以直接传），其余参数与返回类型与声明一致，调用写 `f(&ctx, a, b)`；首参是 `impl Trait`，因此不能把函数取成 fn 指针，也不能写 turbofish。缺首参时编译失败，报 `#[dispatch] requires the first parameter to be the context; write ctx: &AppCtx`；首参按值传递或是 `&mut` 时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>`; take the context by shared reference: write `ctx: &AppCtx` ``；首参引用到单段的非标准类型名（可能是 `type Ctx = AppCtx` 这类别名）时报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>`; the type path must end in `AppCtx`, a type alias is not accepted``；其他类型报 ``#[dispatch] first parameter must be `&AppCtx`, found `<实际类型>`; the first parameter is the context, write `ctx: &AppCtx` before the other arguments``。调用方传入的上下文决定选路与 deadline；函数体内的首参是执行进程的上下文，不带调用方身份，本机与远端执行一致，业务状态因此不需要进程级 static。首参不进 wire。函数的错误类型 `E` 需要 `From<DispatchError>`。
 
@@ -1387,10 +1387,10 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 已上线的声明改类型名或函数名时按三步走：
 
 1. 写 `name = "旧名字"` 固定原来的名字，或换新名字时把旧名字写进 `aliases = ["旧名字"]`（只有 `#[task]` 与 `#[on(E, durable)]` 有 `aliases`）。
-2. 上线前用新旧两个 binary 各跑一次预检（[配置预检](CONFIGURATION.md#配置预检)），对比报告的 `identity:` 段：每行是 `<kind> <名字> explicit|derived [aliases=..]`，kind 取 `task`、`dispatch`、`event`、`durable`、`resident`、`message`，消息行写成 `message <resident 名字>/<消息名字>`。消失或改名的 `task` 与 `durable` 行是旧持久记录会找不到 handler 的声明。
+2. 上线前用新旧两个 binary 各跑一次预检（[配置预检](CONFIGURATION.md#配置预检)），对比报告的 `name:` 段：每行是 `<kind> <名字> explicit|derived [aliases=..]`，kind 取 `task`、`dispatch`、`event`、`durable`、`resident`、`message`，消息行写成 `message <resident 名字>/<消息名字>`。消失或改名的 `task` 与 `durable` 行是旧持久记录会找不到 handler 的声明。
 3. 上线后用 `TaskService::requeue_dead` 重放改名期间进了死信的记录。
 
-`aliases` 让新声明认领旧名字下的记录。Task 的别名不能等于自己的名字，两个声明不能认领同一个别名，否则启动前报错；`TaskPlugin` 启动时普查到没有任何声明或别名认领的未结束记录时写 warn 并计入 `kxed_task_unregistered_identity_records`（第 7.1 节）。durable 订阅者按以下顺序找回投递记录的 handler：先比订阅者名字，再比 `aliases`，最后比补写 `name` 之前的缺省名字（函数名），所以只给订阅者补上 `name`、函数名不变时不必写 `aliases`。订阅者名字与别名在整个 binary 内唯一，别名指向两个订阅者时启动失败；缺省名字不参与这项校验，两个同名函数都写了 `name` 时它归属不明、两边都不登记，旧记录要靠其中一个的 `aliases` 接回。
+`aliases` 让新声明认领旧名字下的记录。Task 的别名不能等于自己的名字，两个声明不能认领同一个别名，否则启动前报错；`TaskPlugin` 启动时普查到没有任何声明或别名认领的未结束记录时写 warn 并计入 `kxed_task_unregistered_name_records`（第 7.1 节）。durable 订阅者按以下顺序找回投递记录的 handler：先比订阅者名字，再比 `aliases`，最后比补写 `name` 之前的缺省名字（函数名），所以只给订阅者补上 `name`、函数名不变时不必写 `aliases`。订阅者名字与别名在整个 binary 内唯一，别名指向两个订阅者时启动失败；缺省名字不参与这项校验，两个同名函数都写了 `name` 时它归属不明、两边都不登记，旧记录要靠其中一个的 `aliases` 接回。
 
 `ctx.identity()` 返回的 `Identity` 是认证身份，与声明的名字无关。
 
@@ -1700,7 +1700,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
 `/metrics` 始终输出核心 Prometheus series：
 
 - Runtime：
-  - 进程：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic}`（值恒为 1，`app_version` 来自 `App::version`，`revision` 来自编译期 `KXED_BUILD_REVISION`，缺省 `unknown`，`panic` 为 `abort` 或 `unwind`，就绪日志 `kxed ready` 带同名字段）、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`（单次 poll 超过 `server.slow_poll_threshold` 的次数）、`kxed_log_dropped_lines_total`（`kxed::logging` 安装的 stdout 写入器因缓冲写满丢弃的行数，应用自装 subscriber 时不导出）、`kxed_dispatch_schema_mismatch_total{reason="decode|identity|version"}`。
+  - 进程：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic}`（值恒为 1，`app_version` 来自 `App::version`，`revision` 来自编译期 `KXED_BUILD_REVISION`，缺省 `unknown`，`panic` 为 `abort` 或 `unwind`，就绪日志 `kxed ready` 带同名字段）、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`（单次 poll 超过 `server.slow_poll_threshold` 的次数）、`kxed_log_dropped_lines_total`（`kxed::logging` 安装的 stdout 写入器因缓冲写满丢弃的行数，应用自装 subscriber 时不导出）、`kxed_dispatch_schema_mismatch_total{reason="decode|name|version"}`。
   - 长响应：`kxed_http_sse_dropped_total`（`Sse::from_topic` 缓冲满丢弃的帧）、`kxed_http_grpc_stream_drain_cancel_total`（停机时以 CANCELLED 结束的流式 gRPC）。
   - 连接：`kxed_connections`、`kxed_connections_open`、`kxed_connection_limit`、`kxed_connection_admission_reject_total{protocol,reason}`（reason 含 `busy` 与 `source_busy`）、`kxed_connection_read_timeout_total{protocol="tcp|websocket",reason="first_frame|read_idle"}`、`kxed_listener_error_total{protocol}`。
   - HTTP 请求：`kxed_http_requests_in_flight`、`kxed_http_request_limit`、`kxed_http_request_admission_reject_total{reason}`、`kxed_http_responses_total{class}`、`kxed_http_handler_timeout_total`、`kxed_http_requests_abandoned_total{reason}`。
@@ -1710,7 +1710,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - 队列与容量：`kxed_task_ready_items`、`kxed_task_ready_bytes`、`kxed_task_scheduled_items`、`kxed_task_scheduled_bytes`、`kxed_task_running`、`kxed_task_roots`、`kxed_task_children`、`kxed_task_results_items`、`kxed_task_results_bytes`、`kxed_task_result_reserved_bytes`。
   - 执行与结果：`kxed_task_started_total{mode,trigger}`、`kxed_task_terminal_total{mode,status}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_panic_total{stage}`、`kxed_task_settlement_ignored_total{reason}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_control_rejected_total{reason}`、`kxed_task_duration_seconds{mode,status}`（histogram）、`kxed_task_unexplained_total{outcome="held|settled"}`。
   - 路由与跨进程：`kxed_task_route_total{scope}`、`kxed_task_remote_execute_total{outcome}`、`kxed_task_remote_reject_total{reason}`、`kxed_task_handoff_total{outcome}`。
-  - 存储：`kxed_task_storage_errors_total{operation}`、`kxed_task_storage_operations_total{operation}`、`kxed_task_storage_operation_seconds_total{operation}`、`kxed_task_storage_degraded`、`kxed_task_storage_clock_jump_total{direction="forward|backward"}`、`kxed_task_storage_clock_offset_seconds`、`kxed_task_unregistered_identity_records`（启动普查时没有声明或别名认领的未结束记录数）。
+  - 存储：`kxed_task_storage_errors_total{operation}`、`kxed_task_storage_operations_total{operation}`、`kxed_task_storage_operation_seconds_total{operation}`、`kxed_task_storage_degraded`、`kxed_task_storage_clock_jump_total{direction="forward|backward"}`、`kxed_task_storage_clock_offset_seconds`、`kxed_task_unregistered_name_records`（启动普查时没有声明或别名认领的未结束记录数）。
   - Cron：`kxed_task_cron_schedules`、`kxed_task_cron_occurrences`、`kxed_task_cron_occurrence_total{outcome}`、`kxed_task_cron_migration_total`、`kxed_task_cron_cancel_total{outcome}`、`kxed_task_cron_fence_total{outcome}`、`kxed_task_cron_tombstone_evicted_total{state}`、`kxed_task_cron_corrupt_total`、`kxed_task_cron_reconcile_retired_total`（启动对账取消的 `App::cron` 计划）、`kxed_task_cron_reconcile_failure_total`（重试 3 次仍失败的对账轮次）、`kxed_task_cron_seen_transfer_total{outcome}`、`kxed_task_cron_placement_unavailable_total`。
   - 标签取值：`kxed_task_attempt_total` 的 outcome 含 `not_executed` 与 `indeterminate`，`timeout` 只表示本机 attempt 期限；`kxed_task_reject_total` 的 reason 含 `results_full` 与 `transaction`；`kxed_task_terminal_total` 与 `kxed_task_duration_seconds` 的 status 含 `dead`；存储三个 operation 计数的 operation 含 `health` 与 `dead_letter`。
 - Fabric：

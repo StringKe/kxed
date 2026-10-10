@@ -51,14 +51,14 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | `error: <message>` | 每条错误一行，有任意一行时退出 78。错误一次列全：App 登记错误（setter 重复调用、保留路径、重复的 WebSocket 路由、冲突的 HTTP 路由、`cron_named` 重名等）逐条列出，`start` 只报其中第一条；多个判定报出的同一条错误只列一次 |
 | `unclaimed: <namespace>` | 没有 schema 认领的 namespace |
 | `cluster_consistent: <key> <fingerprint>` | 每个登记键的取值指纹，见[集群一致键](#集群一致键) |
-| `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[on(E, durable)]` 订阅者，每个 `#[resident]` 与它 `#[handles]` 的消息的跨进程名字，按 kind、所属 Resident 与名字排序 |
+| `name:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[on(E, durable)]` 订阅者，每个 `#[resident]` 与它 `#[handles]` 的消息的跨进程名字，按 kind、所属 Resident 与名字排序 |
 
-`identity:` 行有两种格式：
+`name:` 行有两种格式：
 
-- Task、dispatch、event、durable 订阅者与 Resident：`identity: <kind> <name> explicit|derived`，kind 取 `task`、`dispatch`、`event`、`durable`、`resident`；写了 `name = ".."` 记为 `explicit`，否则记为 `derived`；有别名时追加 ` aliases=<a,b>`。
-- 消息：`identity: message <Resident 名>/<消息名>`，不标来源。
+- Task、dispatch、event、durable 订阅者与 Resident：`name: <kind> <name> explicit|derived`，kind 取 `task`、`dispatch`、`event`、`durable`、`resident`；写了 `name = ".."` 记为 `explicit`，否则记为 `derived`；有别名时追加 ` aliases=<a,b>`。
+- 消息：`name: message <Resident 名>/<消息名>`，不标来源。
 
-`derived` 的名字随类型名或函数名变化，落库的 Task、durable 投递与跨进程消息按名字找 handler：上线前分别用新旧 binary 跑一次预检并对比 `identity:` 段，消失或改名的行就是旧记录会找不到 handler 的声明，改名规则见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)。
+`derived` 的名字随类型名或函数名变化，落库的 Task、durable 投递与跨进程消息按名字找 handler：上线前分别用新旧 binary 跑一次预检并对比 `name:` 段，消失或改名的行就是旧记录会找不到 handler 的声明，改名规则见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)。
 
 ### 检查项
 
@@ -308,7 +308,7 @@ ConfigLoader::with_default
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 与 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED（`grpc-status: 8`），业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。经反向代理或 L4 负载均衡接入时，所有连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。运维端口不带认证，绑到明确的公网地址时启动写一条 `category=security` 的 warn，通配与私网地址不写。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
-| `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或 identity、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"identity"\|"version"}` |
+| `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或名字、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"name"\|"version"}` |
 | `config.strict` | `KXED__CONFIG__STRICT` | `true`；未认领的 namespace 让启动失败、让 `KXED_CONFIG_CHECK=1` 预检以 78 退出，`false` 时只写 warn、预检只列 `unclaimed:` 行，见[来源与优先级](#来源与优先级) |
 | `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；`true` 时每个进程的 `PresencePlugin` 在 `start` 打开单登录，同一 uid 的新 bind 关闭其余连接，同一份配置保证全部进程一致；`presence` 段的未知键让启动失败 |
 | `presence.max_owner_routes` | `KXED__PRESENCE__MAX_OWNER_ROUTES` | `8192`，范围 1..=262144；单进程持有的 canonical route（不同 uid）上限，超过时新 uid 的 `bind` 返回 `Busy`。接收端用同一个值校验对端快照的 count，超过时拒收整份快照，所以集群内全部进程必须配置相同的值 |

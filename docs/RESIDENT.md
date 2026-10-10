@@ -52,7 +52,7 @@ impl Handles<Score> for Room {
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即 `TICK_INTERVAL = Duration::ZERO`，不安排周期回调 |
 | `name` | 否 | 跨进程名字，缺省值、重名与改名规则见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)；类型带泛型实参、不是普通路径或名字含非 ASCII 字符时编译期报错，必须显式写 `name` |
 
-`#[handles]` 可写 `name = "Name"` 固定消息名。`#[resident]` 与 `#[handles]` 都不接受 `kind`，写了编译失败。`KXED_CONFIG_CHECK` 预检报告的 `identity:` 段列出每个 Resident 与它的消息名，改类型名或消息类型名前后各跑一次对比，格式见 [配置参考的报告格式](CONFIGURATION.md#报告格式)。
+`#[handles]` 可写 `name = "Name"` 固定消息名。`#[resident]` 与 `#[handles]` 都不接受 `kind`，写了编译失败。`KXED_CONFIG_CHECK` 预检报告的 `name:` 段列出每个 Resident 与它的消息名，改类型名或消息类型名前后各跑一次对比，格式见 [配置参考的报告格式](CONFIGURATION.md#报告格式)。
 
 `NAME` 是实体类别的唯一身份：它参与放置 key digest，也是 wire 键的唯一派生来源（`kxed_core::key_of`，64 位）。因此把类型移到另一个 module 不会改变 wire 键，改 `NAME` 才等于换一类实体。启动期 `validate_residents` 对全部声明做 fail-closed 校验：`NAME` 重复、两条声明的键相同、非法名字（空、含空白、非 ASCII、超长）或字节上限越界都阻止启动，不静默改写，重名的报错写出两处类型路径。消息按消息名派生的 64 位消息键分派，同一 Resident 的两种消息派生出同一个键时启动失败；帧格式、键与上限不随消息数变化。两端消息集合不一致时，owner 没有这个消息名的 call 在冷激活之前返回 `ResidentCallError::NotRegistered`，notify 被丢弃并计入 `kxed_resident_notify_dropped_total{reason="codec"}`。消息与 reply 按 CBOR 编码，兼容只按 serde 规则判断：加字段写 `#[serde(default)]` 与旧进程互通，改类型时 owner 解不开，call 返回 `Codec`，规则见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)。
 

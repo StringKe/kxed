@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
@@ -1968,7 +1968,7 @@ rg -n '\.cron(_named)?\(|tasks\.storage\.namespace|TASKS__STORAGE__NAMESPACE' -g
 
 引入提交：`ee838283`（2026-10-09）
 
-预检报告的 `identity:` 段新增两类行：`resident <名字> explicit|derived` 列出每个 `#[resident]` 的名字，`message <Resident 名字>/<消息名>` 列出它 `#[handles]` 的每个消息名（版本号已随 [payload-codec](#payload-codec) 去掉，名字规则见 [declaration-names](#declaration-names)）。公开类型随之变化：`IdentityKind` 新增 `Resident` 与 `Message` 两个变体，`DeclaredIdentity` 新增 pub 字段 `owner: Option<&'static str>`（消息所属 Resident 的名字），`ConfigReport::identities` 的排序键改为 `(kind, owner, identity)`。
+预检报告的 `identity:` 段新增两类行：`resident <名字> explicit|derived` 列出每个 `#[resident]` 的名字，`message <Resident 名字>/<消息名>` 列出它 `#[handles]` 的每个消息名（版本号已随 [payload-codec](#payload-codec) 去掉，名字规则见 [declaration-names](#declaration-names)）。公开类型随之变化：`IdentityKind` 新增 `Resident` 与 `Message` 两个变体，`DeclaredIdentity` 新增 pub 字段 `owner: Option<&'static str>`（消息所属 Resident 的名字），`ConfigReport::identities` 的排序键改为 `(kind, owner, identity)`。这些名字的现名见 [declared-names-report](#declared-names-report)。
 
 迁移：对 `IdentityKind` 做穷尽 `match` 的代码补上两个分支；构造 `DeclaredIdentity` 字面量的代码补 `owner`。按行比对预检输出的脚本会多出 resident 与 message 行，改类型名前后对比时一并检查它们。
 
@@ -2097,7 +2097,7 @@ rg -n 'impl TaskStore for|TaskBacklog \{' -g '*.rs'
 
 引入提交：`0019c02f`（2026-10-09）
 
-预检报告的 `identity:` 段为每个 `#[on(E, durable)]` 订阅者新增一行 `durable <名字> explicit|derived`，写了 `aliases` 时追加 ` aliases=<a,b>`；`IdentityKind` 新增变体 `Durable`。`#[on(E, durable, name = "..", aliases = [..])]` 显式固定名字并接回旧名，缺省值见 [declaration-names](#declaration-names)。
+预检报告的 `identity:` 段为每个 `#[on(E, durable)]` 订阅者新增一行 `durable <名字> explicit|derived`，写了 `aliases` 时追加 ` aliases=<a,b>`；`IdentityKind` 新增变体 `Durable`（现名见 [declared-names-report](#declared-names-report)）。`#[on(E, durable, name = "..", aliases = [..])]` 显式固定名字并接回旧名，缺省值见 [declaration-names](#declaration-names)。
 
 ```bash
 rg -n 'IdentityKind|identity: ' -g '*.rs' -g '*.sh'
@@ -2252,7 +2252,7 @@ facade 根路径只保留 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`
 | `kxed::ResidentService`、`kxed::ResidentRef` 等 Resident 名字 | `kxed::resident::ResidentService` 等 |
 | `kxed::Event`、`kxed::EmitDurableError` 等 | `kxed::event::Event`、`kxed::event::EmitError` 等，Event 发布的现行写法见 [events](#events)；`kxed::EventService` 不再由 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
 | `kxed::Running`、`kxed::PluginSet`、`kxed::Supervised`、`kxed::AddrFile` | `kxed::app::Running` 等 |
-| `kxed::ConfigLoader`、`ConfigRepository`、`ConfigSection`、`ConfigSources`、`ConfigError`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、`ConfigReport`、`DeclaredIdentity`、`IdentityKind` | `kxed::config::ConfigLoader` 等 |
+| `kxed::ConfigLoader`、`ConfigRepository`、`ConfigSection`、`ConfigSources`、`ConfigError`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、`ConfigReport`、`DeclaredIdentity`、`IdentityKind` | `kxed::config::ConfigLoader` 等；后两个的现名见 [declared-names-report](#declared-names-report) |
 | `kxed::Router`、`kxed::StatusCode`、`kxed::RequestContext`、`kxed::HttpDrainSignal`、`kxed::sse`、`kxed::extract` | `kxed::http::Router`、`kxed::http::StatusCode`、`kxed::http::RequestContext`、`kxed::http::HttpDrainSignal`、`kxed::http::sse`、`kxed::http::extract` |
 | `kxed::AxumRouter` | `kxed::axum::Router` |
 | `kxed::Bytes`、`kxed::BytesMut` | `kxed::bytes::Bytes`、`kxed::bytes::BytesMut` |
@@ -2371,7 +2371,7 @@ rg -nU 'RetryPolicy::(fixed|exponential)\([^;]*?\)\?|with_attempt_timeout\([^;]*
 - Task 远端执行或领取记录时输入解码失败，handler 没有运行，按 `NotExecuted` 判定重试；结果编码失败结算为 `TaskFailure::Codec`。
 - Fabric `HELLO_VERSION` 由 10 升到 11，新旧版本进程在握手处互相拒绝，N>1 升级要整批替换。
 - 声明形状指纹只做诊断：两端形状不同时不再拒绝选路与远端执行，gauge `kxed_fabric_wire_shape_mismatch_peers` 保留。
-- 预检报告 `identity:` 段的行去掉 ` v<n>`，`kxed::config::DeclaredIdentity` 删除 `version` 字段。
+- 预检报告 `identity:` 段的行去掉 ` v<n>`，`kxed::config::DeclaredIdentity` 删除 `version` 字段（现名见 [declared-names-report](#declared-names-report)）。
 - CBOR 带字段名，同样的数据编码后更大，接近上限的载荷更早得到 413。
 - 普通 `Vec<u8>` 字段在 CBOR 里是整数序列，大于等于 24 的字节各占 2 字节；二进制字段改写 `Bytes`（prelude 已导出）或加 `#[serde(with = "serde_bytes")]`，按字节串 1:1 编码，见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)。
 
@@ -2409,7 +2409,7 @@ rg -n 'kxed_event_version_mismatch_total|kxed_fabric_wire_shape_mismatch_total' 
 - 64 位 key 由名字派生，名字变了 key 也变，Task、dispatch、Resident 与 durable 投递的 wire key 都随之变化。
 - durable 投递的幂等键与 `TaskCtx::delivery_key()` 由事件 id 与订阅者名字派生，订阅者名字变了键也变：升级窗口内用同一 `.key(..)` 重发会再接纳一条记录，下游按投递键去重在升级前后失效一次；依赖这两种去重的订阅者升级前写 `name = "<旧名字>"`，旧投递记录按 `aliases` 接回。
 - 同一 binary 内名字重复时启动失败，错误写出两处声明的路径；不同 crate 的同名类型以前靠 crate 前缀区分，现在会撞名。
-- 预检报告 `identity:` 段与指标的 `identity` 标签值随名字变化，例如 `billing::ChargeCard` 变为 `ChargeCard`。
+- 预检报告 `identity:` 段与指标的 `identity` 标签值随名字变化，例如 `billing::ChargeCard` 变为 `ChargeCard`；报告段的现名见 [declared-names-report](#declared-names-report)。
 - 框架内部声明带 `kxed.` 前缀，不与应用撞名。
 
 ```bash
@@ -3245,3 +3245,15 @@ rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
 ```
 
 迁移：直接返回 `self.app.call(..).await` 的函数改成 `Ok(self.app.call(..).await?)`；非 Fly 页面把 `let app = self.app.require()?;` 加 `.map_err(live_error_of)?` 的写法改成 `self.app.call(|app| async move { .. }).await?`。
+
+## declared-names-report
+
+引入提交：Unreleased
+
+跨进程声明名的宏参数已统一叫 `name`，预检报告、公开类型与指标随之改名，与认证身份 `kxed::identity::Identity` 不再撞名：报告每行的前缀 `identity:` 改为 `name:`，行内格式不变；`kxed::config::DeclaredIdentity` 改名 `DeclaredName`，字段 `identity` 改名 `name`；`IdentityKind` 改名 `NameKind`，变体不变；`ConfigReport::identities` 改名 `names`，排序键为 `(kind, owner, name)`。gauge `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`；`kxed_dispatch_schema_mismatch_total` 的 `reason` 取值 `identity` 改为 `name`。
+
+```bash
+rg -n 'DeclaredIdentity|IdentityKind|\.identities\b|identity: |unregistered_identity_records|UnregisteredIdentityRecords|reason="identity"' -g '*.rs' -g '*.sh' -g '*.yaml' -g '*.json'
+```
+
+迁移：按上面的对应关系改类型名、字段名与 `ConfigReport::names`；按行比对预检输出的脚本把 `identity:` 换成 `name:`；Prometheus 规则、看板与 recording rule 换用新指标名、新告警名与 `reason="name"`。仓库的 `deploy/observability/` 已同步。

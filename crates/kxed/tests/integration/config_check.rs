@@ -1,6 +1,6 @@
 //! `App::check_config` 与 `KXED_CONFIG_CHECK`：不启动任何 plugin 就一次列出全部配置错误。
 
-use kxed::config::IdentityKind;
+use kxed::config::NameKind;
 use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
 
@@ -106,12 +106,12 @@ impl NormalTask for ConfigCheckRenamed {
 fn the_report_lists_declared_names_and_whether_they_are_derived() {
     let report = App::new().config(config(&[])).check_config();
     let derived = "ConfigCheckDerived";
-    let find = |identity: &str| {
+    let find = |name: &str| {
         report
-            .identities
+            .names
             .iter()
-            .find(|declared| declared.kind == IdentityKind::Task && declared.identity == identity)
-            .unwrap_or_else(|| panic!("{identity} is listed: {report}"))
+            .find(|declared| declared.kind == NameKind::Task && declared.name == name)
+            .unwrap_or_else(|| panic!("{name} is listed: {report}"))
     };
     assert!(!find(derived).explicit);
     let explicit = find("config_check::Explicit");
@@ -121,24 +121,25 @@ fn the_report_lists_declared_names_and_whether_they_are_derived() {
         ["config_check::Old", "config_check::Older"]
     );
     let keys: Vec<_> = report
-        .identities
+        .names
         .iter()
-        .map(|declared| (declared.kind, declared.identity))
+        .map(|declared| (declared.kind, declared.name))
         .collect();
     assert!(keys.is_sorted(), "{keys:?}");
     let text = report.to_string();
     for line in [
-        format!("identity: task {derived} derived\n"),
-        "identity: task config_check::Explicit explicit\n".to_owned(),
-        "identity: task config_check::Renamed explicit aliases=config_check::Old,config_check::Older\n".to_owned(),
+        format!("name: task {derived} derived\n"),
+        "name: task config_check::Explicit explicit\n".to_owned(),
+        "name: task config_check::Renamed explicit aliases=config_check::Old,config_check::Older\n"
+            .to_owned(),
     ] {
         assert!(text.contains(&line), "{line:?} missing from {text}");
     }
 }
 
-/// 配置有错误时 identity 仍然列出，新旧 binary 的对比不依赖目标环境的配置正确。
+/// 配置有错误时名字仍然列出，新旧 binary 的对比不依赖目标环境的配置正确。
 #[test]
-fn identities_are_listed_even_when_configuration_fails() {
+fn names_are_listed_even_when_configuration_fails() {
     let report = App::new()
         .config(config(&[(
             "presence.max_owner_routes",
@@ -148,9 +149,9 @@ fn identities_are_listed_even_when_configuration_fails() {
     assert!(!report.is_ok());
     assert!(
         report
-            .identities
+            .names
             .iter()
-            .any(|declared| declared.identity == "config_check::Explicit"),
+            .any(|declared| declared.name == "config_check::Explicit"),
         "{report}"
     );
 }

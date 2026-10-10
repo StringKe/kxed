@@ -144,6 +144,7 @@
 - HTTP：`IdempotencyKeyHeader` 给匿名请求（含只在非 primary guard 上登录的请求）的键加 `-:` 前缀，匿名请求不再能拼出某个用户的键；空的 `Idempotency-Key` 在提取时返回 400 `task_invalid_idempotency_key`；字段改为私有，handler 自己拼键用 `IdempotencyKeyHeader::scope(ctx.request_context(), &key)?`，认证存储不可用时返回 503。见 [idempotency-key-anonymous-scope](docs/UPGRADING.md#idempotency-key-anonymous-scope)。
 - 配置：没设 `KXED_ENV`、缺省环境读到了 overlay（`environments/<环境>` 目录或 `.env.<环境>`）的公开连接进程，业务端口离开回环时启动失败，预检同样失败，错误以 `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` 开头；`ConfigSources` 新增 `environment_overlay` 与 `implicit_environment_overlay()`。见 [implicit-environment-overlay](docs/UPGRADING.md#implicit-environment-overlay)。
 - Livecell：`LivecellAppCtx::call` 不再需要 `fly` feature，返回 `Result<T, PageCallError>`（facade 路径 `kxed::plugins::livecell::PageCallError`）：页面 `event` 里 `?` 转成 `LiveError`（按 `live_error_of`），Fly Resource service 里 `?` 转成 `ResourceError`（按 `resource_error_of`）；非 Fly 页面不再写 `.map_err(live_error_of)`。见 [livecell-page-call](docs/UPGRADING.md#livecell-page-call)。
+- 跨进程声明名在预检报告、公开类型与指标里统一叫 name：报告行前缀 `identity:` 改为 `name:`，`kxed::config::DeclaredIdentity`、`IdentityKind` 改名 `DeclaredName`、`NameKind`，字段 `identity` 改名 `name`，`ConfigReport::identities` 改名 `names`；指标 `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`，`kxed_dispatch_schema_mismatch_total` 的 `reason="identity"` 改为 `reason="name"`。见 [declared-names-report](docs/UPGRADING.md#declared-names-report)。
 
 ### 新增
 

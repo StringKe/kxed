@@ -40,15 +40,15 @@ struct DispatchRequestRef<'a> {
     actor: Option<Actor>,
 }
 
-/// 被拒入站帧按原因计数。只按固定原因分，带上 identity 或 kind 会让攻击者用伪造帧撑爆 metric 基数。
+/// 被拒入站帧按原因计数。只按固定原因分，带上名字或 kind 会让攻击者用伪造帧撑爆 metric 基数。
 #[derive(Clone, Copy)]
 enum MismatchReason {
     Decode,
-    Identity,
+    Name,
     Version,
 }
 
-const MISMATCH_REASONS: [&str; 3] = ["decode", "identity", "version"];
+const MISMATCH_REASONS: [&str; 3] = ["decode", "name", "version"];
 static DISPATCH_SCHEMA_MISMATCH: [AtomicU64; 3] =
     [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
 
@@ -170,7 +170,7 @@ pub(crate) fn render_dispatch_metrics(output: &mut String) {
         output,
         name,
         "counter",
-        "Inbound dispatch frames refused before the handler because the envelope did not decode or named another identity or version.",
+        "Inbound dispatch frames refused before the handler because the envelope did not decode or named another dispatch name or version.",
     );
     for (reason, counter) in MISMATCH_REASONS.iter().zip(&DISPATCH_SCHEMA_MISMATCH) {
         let _ = writeln!(
@@ -181,7 +181,7 @@ pub(crate) fn render_dispatch_metrics(output: &mut String) {
     }
 }
 
-/// 信封解不开、identity 或 version 对不上一律拒绝，绝不把字节交给 handler：
+/// 信封解不开、名字或 version 对不上一律拒绝，绝不把字节交给 handler：
 /// 错解一份参数会让业务拿到一个从未被发送过的调用。
 pub(crate) fn invoke_dispatch(
     registration: &'static DispatchReg,
@@ -192,7 +192,7 @@ pub(crate) fn invoke_dispatch(
         return schema_mismatch(MismatchReason::Decode);
     };
     if request.identity != registration.name {
-        return schema_mismatch(MismatchReason::Identity);
+        return schema_mismatch(MismatchReason::Name);
     }
     if request.version != registration.version {
         return schema_mismatch(MismatchReason::Version);

@@ -113,7 +113,7 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
     let service = harness.require_state::<TaskService>().unwrap();
     let metrics = service.render_metrics();
     assert!(
-        metrics.contains("kxed_task_unregistered_identity_records 3\n"),
+        metrics.contains("kxed_task_unregistered_name_records 3\n"),
         "{metrics}"
     );
     let warned = warnings.0.lock().unwrap().clone();
