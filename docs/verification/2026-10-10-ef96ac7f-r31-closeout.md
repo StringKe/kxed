@@ -7,7 +7,7 @@
 | 编译与静态检查 | fmt、两组 `cargo check --workspace --all-targets`、workspace all-features clippy、code-shape、manifest-check、docs-check（首轮 5 处 FAIL 修正后 PASS）、rustdoc lint（kxed、kxed-core、kxed-event、kxed-task） |
 | 测试 | 受影响包定向 nextest 1656 个 PASS（含 kxed-task 全部 764 个与 `testing::freeze_tests`）、macro_ui 20 个 PASS（快照无变化）、doctest PASS、xtask 473 个（首轮 1 个 FAIL 修正后 PASS） |
 | gate 与 release 单步 | fuzz-check、examples、guide-check、smoke-build、cluster-smokes、deploy-template PASS；deploy-static 经 xtask 运行 FAIL（本机 mise 的 kubeconform shim 没有选定版本），直接运行同一脚本 PASS |
-| 真实库轮次 | task-sql（PostgreSQL 336 个、MySQL 330 个）PASS |
+| 真实库轮次 | task-sql 在 `cb11db6b` 上 PostgreSQL 336 个 PASS、MySQL 330 个中 1 个 FAIL（图 child 被锁跳过后等 idle poll）；`f7cb4634` 修复后在 `cb6942b8` 上 PostgreSQL 337 个、MySQL 331 个 PASS |
 | mixed-cluster | 改前在 `c33cba23` 上连续 10 次：7 次 PASS、3 次 FAIL（房间 settled 停住）；根因是 macOS 上冻结节点前不检查 SQLite 写锁，修复后连续 6 次 PASS；Linux 上的冻结分支没有编译运行，UNKNOWN |
 | 未运行 | 完整 gate、release 其余步骤、perf-smoke、bench-gate、AWS、reliability、fuzz run 与 replay、advisory、`browser-*` 步骤、部署运行时 smoke；UNKNOWN |
 
@@ -15,7 +15,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 代码 | `c33cba23` 之后到 `ef96ac7f` 的 16 个提交（`29ab9fda` 至 `ef96ac7f`），本记录与引入提交的回填在其后单独提交 |
+| 代码 | `c33cba23` 之后到 `ef96ac7f` 的 16 个提交（`29ab9fda` 至 `ef96ac7f`），本记录与引入提交的回填在其后单独提交（`cb11db6b`）；收口复跑发现的领取竞态修复与异库用例是 `f7cb4634`、`cb6942b8` |
 | 主机 | macOS，arm64，Mac17,6（Apple M5 Max），18 逻辑核 |
 | 工具链 | rustc 1.98.1，cargo-nextest 0.9.143 |
 | 服务 | 仓库根 `compose.yaml`（project `kxed-test`）的 pg、mysql、redis；轮次结束后停止 |
@@ -48,6 +48,15 @@ task-sql、deploy-template、deploy-static、`tests/deploy/static.sh` 与 stdage
 | `cargo xtask gate --only examples-and-guides` | PASS | examples 17s，guide-check 145s |
 | `cargo xtask services rounds --sql pg --only task-sql` | FAIL -> PASS | 首轮测试服务没有启动，用例拿到 `Unavailable`；`docker compose up -d --wait pg mysql redis` 后 336 个 PASS |
 | `cargo xtask services rounds --sql mysql --only task-sql` | FAIL -> PASS | 同上，330 个 PASS |
+| `cargo xtask services rounds --sql pg --only task-sql`（`cb11db6b`） | PASS | 336 个 |
+| `cargo xtask services rounds --sql mysql --only task-sql`（`cb11db6b`） | FAIL | 330 个中 `faults::graph::an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll` 超过 `EVENT_LIMIT`；同一工作区单独重复 20 次、整轮重复 3 次都 PASS |
+| 根因 | 已定位 | 不是 `230f70d5` 的回退，它只改 `submit/`、`handle.rs` 与 Event 发布，不碰领取、dispatcher 与图执行。child 追加后的提示触发领取，图行此刻被 root 的封口或 map 检查点事务锁住，领取内 2ms 起的 3 次重领用完后返回空批次，提示已被消费，root 之后的事务不再发提示，child 等 idle poll（用例里 1200s）。新增 `faults::graph::a_child_skipped_behind_a_locked_graph_row_is_claimed_before_the_next_idle_poll` 在追加后用外部事务持图行锁 500ms，`cb11db6b` 上 PostgreSQL 与 MySQL 都 FAIL，root 停在 `WaitingChildren` |
+| 修复 | 已改（`f7cb4634`） | `ClaimedTasks` 新增 `contended`，SQL 领取在仍有图被锁跳过且没领满时置位，dispatcher 据此在 `storage_retry_backoff` 后重领这条 lane；复现用例、checkpoint 用例与异库用例在 PostgreSQL、MySQL 上各连续 10 次 PASS |
+| `cargo clippy --locked -p kxed-task --all-features --all-targets -- -D warnings`、`cargo fmt --all -- --check`（`cb6942b8`） | PASS | |
+| `cargo nextest run --locked --no-fail-fast -p kxed-task --all-features`（`cb6942b8`，SQLite） | PASS | 764 个，含改名后的 `outbox::sqlite_a_transaction_on_another_database_is_a_settled_wrong_database_error` |
+| `cargo xtask services rounds --sql pg --only task-sql`（`cb6942b8`） | PASS | 337 个，含新增的持锁复现用例与 `outbox::a_transaction_on_another_database_of_the_same_server_is_a_settled_wrong_database_error` |
+| `cargo xtask services rounds --sql mysql --only task-sql`（`cb6942b8`） | PASS | 331 个，含同上两个用例 |
+| `cargo test --locked -p xtask`、`cargo xtask code-shape`、`cargo xtask gate --only docs-check`（`cb6942b8`） | PASS | xtask 473 个 |
 | `cargo xtask release --only deploy-template` | PASS | 镜像源取 `.env` 的 `KXED_SERVICES_REGISTRY`；`my-app` 构建、运行并在 106s 内得到 `9090/readyz` 200，容器与镜像已删除 |
 | `KXED_DEPLOY_DOCKER=1 cargo xtask release --only deploy-static` | FAIL | 模板断言（`targets apps without SecurityPlugin`）PASS；之后本机 mise 的 kubeconform shim 没有选定版本，`command -v kubeconform` 命中 shim 而执行失败，与本轮改动无关 |
 | `tests/deploy/static.sh`（`KXED_DEPLOY_DOCKER=1`，带 `.env` 的镜像源，PATH 前置已安装的 kubeconform 0.8.0） | PASS | 与上一行同一脚本，全部检查 PASS，没有 SKIP |
@@ -63,7 +72,8 @@ task-sql、deploy-template、deploy-static、`tests/deploy/static.sh` 与 stdage
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
 | 完整 gate、release 其余步骤、perf-smoke、bench-gate、AWS、reliability | UNKNOWN | 本轮按要求只跑定向项，性能统一在 AWS 测 |
-| `task-sql-pause`、`task-sql-clock`、`task-sql-blackhole`、task-kv | UNKNOWN | 本轮的 Task 改动只在调用方连接的错误映射上，没有运行；`task_transaction_wrong_database` 的用例只在两个 SQLite 文件上构造，PostgreSQL 与 MySQL 的 SQLSTATE 判定没有专用用例 |
+| `task-sql-pause`、`task-sql-clock`、`task-sql-blackhole`、task-kv | UNKNOWN | 本轮的 Task 改动在调用方连接的错误映射与领取的持锁重领上，没有运行这几轮；`task_transaction_wrong_database` 在 PostgreSQL 与 MySQL 上由 task-sql 的异库用例覆盖（MySQL 的 `ErrorCause.code` 是 SQLSTATE `42S02`） |
+| TiDB 的 task-sql | UNKNOWN | 持锁重领与异库用例没有在 TiDB 上运行 |
 | `browser-*` 步骤与 browser-regression | UNKNOWN | 本轮没有改 Livecell 浏览器代码 |
 | 部署运行时 smoke（compose、container、EC2 proxy、k8s） | UNKNOWN | 多节点经代理的拓扑读不到可用的 `/metrics` 时，AuditEvent 投递只剩 accepted 检查 |
 | Dockerfile 模板注册了 `SecurityPlugin` 时的改法 | UNKNOWN | `deploy-template` 只构建默认写法，见 [已知问题](../KNOWN-ISSUES.md#缺少运行记录的验证项) |
