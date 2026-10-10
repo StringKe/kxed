@@ -568,6 +568,15 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 policy = "peer"
 ```
 
+本机用明文 HTTP 访问，带 `Secure` 标记的 session cookie 不会经明文回传，登录后马上又回到未登录状态。local 环境把它关掉，部署环境不读这个目录，保持默认值 `true`。
+
+新建 `config/environments/local/session.toml`：
+
+```toml
+[cookie]
+secure = false
+```
+
 `database.url` 没有默认值，下面的启动命令用环境变量给出绝对路径，这里只写连接池与 WAL。
 
 新建 `config/database.toml`：
@@ -943,10 +952,9 @@ async fn connect(
 
 ### 验证
 
-本机用明文 HTTP 访问，所以关掉 session cookie 的 `Secure` 标记，部署到 HTTPS 后保持默认值 `true`：
+local 环境的 `session.toml` 已关掉 cookie 的 `Secure` 标记，启动命令只给数据库与两项应用配置：
 
 ```bash run
-KXED__SESSION__COOKIE__SECURE=false \
 KXED__DATABASE__URL="sqlite://$PWD/newsroom.sqlite?mode=rwc" \
 KXED__NEWSROOM__TOTP_KEY=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f \
 KXED__NEWSROOM__SEED_PASSWORD=newsroom-demo-password \

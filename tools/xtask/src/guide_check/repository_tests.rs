@@ -53,6 +53,7 @@ fn the_single_file_guides_rebuild_their_known_projects() {
             "assets/app.css",
             "config/database.toml",
             "config/environments/local/security.toml",
+            "config/environments/local/session.toml",
             "src/articles.rs",
             "src/config.rs",
             "src/db.rs",

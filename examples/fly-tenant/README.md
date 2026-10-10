@@ -68,11 +68,10 @@ TOTP 密钥只在第一次运行前生成一次，写进文件，之后每次启
 test -f /tmp/kxed-fly-tenant.totp-key || openssl rand -hex 32 > /tmp/kxed-fly-tenant.totp-key
 ```
 
-本机用明文 HTTP 访问，所以关掉 session cookie 的 `Secure` 标记，部署到 HTTPS 后保持默认值 `true`：
+本机用明文 HTTP 访问，`config/environments/local/session.toml` 因此关掉 session cookie 的 `Secure` 标记；部署环境不读 local 目录，保持默认值 `true`：
 
 ```bash
 cargo build --locked -p kxed-example-fly-tenant
-KXED__SESSION__COOKIE__SECURE=false \
 KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc' \
 KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' \
 KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
