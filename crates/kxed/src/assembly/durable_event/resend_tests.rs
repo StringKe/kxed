@@ -5,8 +5,8 @@ use super::publication::{prepare, submit_each};
 use super::{AppCtxEvents, EmitError};
 use crate::{event, on, App, AppCtx, AppErr};
 use kxed_core::testing::EVENT_LIMIT;
+use kxed_task::storage::BeginWrite as _;
 use kxed_task::{AppCtxTasks as _, IdempotencyKey, TaskId, TaskSubmitError};
-use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -121,16 +121,6 @@ async fn a_keyed_resend_after_partial_admission_admits_only_the_rest() {
     running.shutdown().await.expect("shutdown");
 }
 
-async fn begin_immediate(connection: &sea_orm::DatabaseConnection) -> sea_orm::DatabaseTransaction {
-    connection
-        .begin_with_options(TransactionOptions {
-            sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-            ..TransactionOptions::default()
-        })
-        .await
-        .expect("begin immediate")
-}
-
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_redone_keyed_transaction_delivers_once() {
     let directory = tempfile::tempdir().expect("tempdir");
@@ -144,7 +134,7 @@ async fn a_redone_keyed_transaction_delivers_once() {
     let url = format!("sqlite://{}?mode=rwc", db.display());
     let connection = sea_orm::Database::connect(url).await.expect("connect");
 
-    let rolled_back = begin_immediate(&connection).await;
+    let rolled_back = connection.begin_write().await.expect("begin");
     app.emit(Paired { n: 2 })
         .key("order-in-txn")
         .within(&rolled_back)
@@ -153,7 +143,7 @@ async fn a_redone_keyed_transaction_delivers_once() {
     rolled_back.rollback().await.expect("rollback");
 
     for round in ["first commit", "redo after an unknown commit"] {
-        let transaction = begin_immediate(&connection).await;
+        let transaction = connection.begin_write().await.expect("begin");
         app.emit(Paired { n: 2 })
             .key("order-in-txn")
             .within(&transaction)

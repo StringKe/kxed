@@ -237,17 +237,19 @@ ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 
 <!-- 不编译：只示意写法，建表、写入与订阅者读行的完整写法见 crates/kxed/tests/integration/durable_event/after_commit.rs -->
 ```rust,ignore
-let txn = db.begin().await?;
+let txn = db.begin_write().await?;
 orders::ActiveModel { id: Set(id), .. }.insert(&txn).await?;
 ctx.emit(OrderPlaced { id }).within(&txn).await?;
 txn.commit().await?;
 ```
 
+事务用 `begin_write()` 开（prelude 引入的 `kxed::task::storage::BeginWrite`）。SQLite 上它以 IMMEDIATE 开始：开发期常把 `tasks.storage.url` 与业务库指到同一个 SQLite 文件，deferred 的 `begin()` 先读后写时，Task 存储若在两者之间提交过，升级写锁会立即失败，`emit` 返回 503 `task_storage_unavailable`。PostgreSQL 与 MySQL 上它等同 `begin()`。
+
 `.within` 在事务里为每个 durable 订阅者写一条持久记录，另写一条提交后派发缺省与 `every_process` 订阅者的记录，所以订阅者读得到这一事务写入的行。没有 durable 订阅者的事件也这样处理，`.key` 对这两类记录都去重。
 
-`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。它总要求 SQL Task 存储，事务要开在 Task 存储所在的库上，开在别的库上返回 500 `task_transaction_wrong_database`（`EmitError::Submit` 透传内层 code），重试不会成功；Redis、显式内存模式或没有打开 Task 存储时返回 500 `event_transaction_unsupported`。
+`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。它总要求 SQL Task 存储，事务要开在 Task 存储所在的库上；方言、库或 schema 不同（同一服务器上另一个库里残留同名 Task 表也算）时返回 500 `task_transaction_wrong_database`（`EmitError::Submit` 透传内层 code），重试不会成功；Redis、显式内存模式或没有打开 Task 存储时返回 500 `event_transaction_unsupported`。
 
-应用没有 Task 声明与 durable 订阅者时 `kxed::App` 不打开 `tasks.storage.url`，这时用 `App::task_store` 注入存储。提交后的派发由投递 Task 执行，进程在派发后、记录确认前崩溃时会再派发一次。
+只有缺省订阅者、没有 Task 声明的应用也只需把 `tasks.storage.url` 指到业务库：它指向缺省文件与内存 SQLite 以外的 SQL 库时，`kxed::App` 照样打开 Task 存储。提交后的派发由投递 Task 执行，进程在派发后、记录确认前崩溃时会再派发一次，所以这条路径上缺省与 `every_process` 订阅者是至少一次，要按幂等写。
 
 ## 改名
 

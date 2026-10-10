@@ -79,7 +79,8 @@ impl<'a, E> Emit<'a, E> {
     }
 
     /// 在调用方的 sea-orm 事务里接纳本次发布，全部订阅者在事务提交后才执行，回滚则一个都不执行；
-    /// 事务须开在 Task 存储所在的数据库上，返回错误时调用方回滚（`?` 丢弃事务即回滚）。只收事务是为了让这条错误分类成立。
+    /// 事务须开在 Task 存储所在的数据库上（SQLite 用 `BeginWrite::begin_write` 开），返回错误时调用方回滚（`?` 丢弃事务即回滚）。
+    /// 只收事务是为了让这条错误分类成立。
     pub fn within<'c>(self, transaction: &'c sea_orm::DatabaseTransaction) -> Emit<'c, E>
     where
         'a: 'c,

@@ -34,8 +34,8 @@ impl DefaultAssembly {
         ids
     }
 
-    /// 没有 Task 声明就没有可提交或可排期的 Task，打开存储只会让不用 Task 的应用也要配置并承担它。
-    /// `install` 与预检用同一份构造，Task 存储的进程内判定才一致。
+    /// 没有 Task 声明与 durable 订阅者时只有 `.within` 用得到存储，缺省 SQLite 文件不会是业务库，不为它建文件；
+    /// `tasks.storage.url` 指向别的 SQL 库时照样打开。`install` 与预检用同一份构造，Task 存储的进程内判定才一致。
     pub(crate) fn task_plugin(
         task: kxed_task::TaskSettings,
         task_storage: crate::runtime::TaskStorageBackend,
@@ -44,9 +44,14 @@ impl DefaultAssembly {
         let plugin = kxed_task::TaskPlugin::new(task);
         let declared =
             kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
+        let joinable = match &task_storage {
+            crate::runtime::TaskStorageBackend::Sql(config) => !config.is_default_or_memory(),
+            #[cfg(feature = "task-redis")]
+            crate::runtime::TaskStorageBackend::Redis(_) => false,
+        };
         if let Some(store) = store {
             plugin.with_storage(store)
-        } else if declared {
+        } else if declared || joinable {
             task_storage.configure(plugin)
         } else {
             plugin

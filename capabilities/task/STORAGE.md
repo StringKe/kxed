@@ -556,7 +556,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。连接的后端与本 store 不同，或语句在调用方连接上因缺表、缺 schema、无权限被拒（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`）时返回 `TransactionWrongDatabase`：这说明连接不在本 store 的库上，语句确定没有执行，重试也不会成功；判定只看被拒语句的错误码，不逐次探测表是否存在。其余语句失败（断连、传输错误、锁等待与死锁）报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。同一事务里重复提交同一幂等键时先在事务内读回已写入的行，不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务。`ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。连接必须指向本 store 的同一数据库与 schema，namespace 由 store 决定。
+`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次库身份：PostgreSQL 取 `current_database()` 与 `to_regclass('kxed_task_records')` 的 OID（按连接的 search_path 解析），MySQL 与 TiDB 取 `DATABASE()`，SQLite 取 `pragma_database_list` 里主库的文件路径；本 store 一侧在健康检查（`connect` 建表之后、注入的存储在 start 时）取一次并缓存，调用方一侧每次多一条查询。连接的后端与本 store 不同、库身份不同（另一个库里残留同名 Task 表时插入本会成功，也在这里拦下），或语句在调用方连接上因缺表、缺 schema、无权限被拒（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`）时返回 `TransactionWrongDatabase`：连接不在本 store 的库上，语句确定没有执行，重试也不会成功。身份里没有服务器标识：两台服务器上同名的库都建了 Task 表时（MySQL 与 TiDB 只看库名；PostgreSQL 新建集群跑同样迁移后表 OID 往往也相同），两边身份一致，接纳写进调用方连接所在的那台服务器，没有进程领取。这种情况由部署保证：业务库连接与 `tasks.storage.url` 指向同一台服务器。内存 SQLite 没有文件路径，只按被拒语句的错误码判定。身份查询让接纳在调用方事务里先读后写，SQLite 上 deferred 事务因此可能在升级写锁时 BUSY，调用方用 `BeginWrite::begin_write` 以 IMMEDIATE 开始事务。其余语句失败（断连、传输错误、锁等待与死锁）报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。同一事务里重复提交同一幂等键时先在事务内读回已写入的行，不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务。`ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。namespace 由 store 决定。
 
 ## 支持与已测版本
 

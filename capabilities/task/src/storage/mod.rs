@@ -39,7 +39,7 @@ mod connection_rules;
 mod sql;
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
-pub use sql::{SqlTaskStore, SqlTaskStoreConfig};
+pub use sql::{BeginWrite, SqlTaskStore, SqlTaskStoreConfig};
 
 #[cfg(feature = "storage-redis")]
 mod redis;

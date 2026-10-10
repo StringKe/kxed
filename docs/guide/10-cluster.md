@@ -251,14 +251,14 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8
 |---|---|---|
 | `fabric.seeds` | 每个进程写对方的 gossip 地址。gossip 地址缺省取 cluster bind 的同一 IP、端口加 1，所以本机只需要给 cluster bind | 不设时两个进程各自按单进程运行；地址写错时进程连不上对方，放置视图 degraded，房间调用返回 503 |
 | `fabric.placement.expected_nodes` | 写集群里的进程数 | `seeds` 非空却没给它时启动失败 |
-| 共享 Task 存储（应用有 `#[task]`、Cron 或 `#[on(E, durable)]` 时） | 两个进程的 `tasks.storage.url` 指向同一个数据源，`tasks.storage.namespace` 相同 | 没有这些声明时框架不打开 Task 存储，这一项不生效；有声明时相对路径或内存 SQLite 让 `TaskPlugin` 拒绝启动 |
+| 共享 Task 存储（应用有 `#[task]`、Cron 或 `#[on(E, durable)]` 时） | 两个进程的 `tasks.storage.url` 指向同一个数据源，`tasks.storage.namespace` 相同 | 没有这些声明、`tasks.storage.url` 又是缺省文件或内存 SQLite 时框架不打开 Task 存储，这一项不生效；打开时相对路径或内存 SQLite 让 `TaskPlugin` 拒绝启动 |
 | 各进程的监听地址 | 每个进程一个 HTTP bind 与一个 Fabric cluster bind；注册了业务 TCP 或 UDP 监听的应用，再给每个进程各配 `server.tcp.listeners.<name>.bind`、`server.udp.listeners.<name>.bind` | 两个进程争同一端口，后启动的绑定失败 |
 
 quorum 由 `expected_nodes` 推出多数派：2 个进程是 2，3 个是 2，5 个是 3。两进程部署没有放置容错，任一进程失联房间调用就返回 503。扩缩容时只改进程数与 `expected_nodes`。持久 Cron 由共享数据库协调，不依赖 quorum。推导规则见 [推导默认值与键间约束](../CONFIGURATION.md#推导默认值与键间约束)。
 
 ## 共享 Task 存储
 
-本篇的房间没有 Task 声明，框架不打开 Task 存储，命令里的两个 `KXED__TASKS__STORAGE__*` 此时不生效；按 [Task](04-tasks.md) 篇加上 `#[task]` 后它们才起作用。本机让两个进程打开同一个 SQLite 文件：上面的命令用绝对路径 `sqlite://$PWD/tasks.sqlite?mode=rwc`，并给出相同的 namespace `chat`。
+本篇的房间没有 Task 声明，但命令把 `tasks.storage.url` 指到了绝对路径的 SQLite 文件，框架照样打开 Task 存储（`.within` 要用它）；按 [Task](04-tasks.md) 篇加上 `#[task]` 后它开始执行任务。本机让两个进程打开同一个 SQLite 文件：上面的命令用绝对路径 `sqlite://$PWD/tasks.sqlite?mode=rwc`，并给出相同的 namespace `chat`。
 
 配置了 `fabric.seeds` 的进程用相对路径或内存 SQLite 时启动失败。确实要每个进程一份时在 `fabric.allow_process_local` 里列出 `task_storage`，判定规则见 [扩容指南的进程内数据的判定](../SCALING.md#进程内数据的判定)。
 

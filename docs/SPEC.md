@@ -63,13 +63,13 @@ kxed 不是以下产品：
 | 对象存储 | 可选 feature 内置：facade feature `object-store` 提供 `ObjectStorePlugin`，按 `object_store.s3.*` 连接 S3 兼容存储，handler 经 `AppCtxObjectStore::object_stores()` 读写（第 3.2 节）；`get`、`put` 整个对象缓冲在内存、在一次 `timeout` 内传完，大对象用 `signed_url` 签限时 URL 让客户端直连存储，或用 `reader`、`writer` 分段读写，每段单独计时；`livecell-object-store` 让 Livecell 上传复用同一连接 | 注册 `ObjectStorePlugin::new()`；本机开发与测试用 `ObjectStorePlugin::memory()`（进程内，重启即丢），写本机目录时应用直接依赖同版本 `object_store`（当前 0.14）并打开 `fs` feature，把 `LocalFileSystem` 包进 `ObjectStores::new` 交给 `with_stores`；GCS、Azure 不内置，同样经 `with_stores` 接入，见 [Object Store README](../plugins/object-store/README.md)。Livecell 上传再加 `LivecellPlugin::object_store_uploads()`，见 [`LIVECELL.md`](LIVECELL.md) |
 | 请求体结构校验 | 可选 feature 内置：facade feature `validate` 提供 `kxed::http::extract::Valid<Json<T>|Form<T>|Query<T>>` 与 `kxed::garde` | 校验失败回 422，code 为 `validation_failed`，字段级错误在 `fields`，同一批错误另在 `violations` 数组里带规则 code（`rule`）与参数（`params`），Rejection 类型是 `kxed::http::extract::ValidationRejection`，`?` 可转 `AppErr`；garde 的 derive 展开写死 `::garde`，应用在 Cargo.toml 直接依赖同版本 `garde`（当前 0.23） |
 | JSON 列表分页 | 由应用接入，框架不带 `paginate()` 一类的分页 helper 与响应包装；Fly 的 Resource 表格自带分页，只用于 Livecell 页面 | handler 用 `Query<T>` 收 `limit` 与游标参数，SeaORM 查询用 `PaginatorTrait::paginate` 做页码分页，大表用 `(排序列, id)` 游标做 keyset 分页，`limit` 设上限后越界返回 400；游标分页的可运行写法是 [task-queues](../examples/task-queues/README.md) 的 `GET /admin/tasks/dead`（`limit` 1..=256，响应带下一页游标 `next`） |
-| 后台队列存储（Task 存储后端） | 内置：默认 SQLite 文件；facade feature `task-postgres`、`task-mysql`（同时覆盖 TiDB）、`task-redis` 与 `task-redis-rustls`（Redis 或 Valkey）换成共享存储，`tasks.storage.*` 选择后端与连接。全部后端支持重试、死信、优先级、队列分组、Map 与 MapReduce、持久 Cron 及其错过触发与防重叠策略；只有 SQL 后端支持 `.within(&txn)` 与业务事务同提交；相对路径或内存 SQLite 每个进程一份，多进程部署用 PostgreSQL、MySQL、TiDB、Redis 或 Valkey | 单进程开发用默认 SQLite；多进程选共享后端，需要与业务写入同提交时选 SQL。连接、容量与一致性合同见 [Task 存储协议](../capabilities/task/STORAGE.md)，Redis 的持久化要求见 [Redis/Valkey Task 存储](../capabilities/task/REDIS.md) |
-| Task 与业务事务同提交 | SQL 存储下提供：`ctx.submit(task).within(&txn)` 在调用方的 sea-orm 事务里接纳 Task（第 7.4 节） | Redis 存储与显式内存模式不支持，业务自建 outbox 表 |
+| 后台队列存储（Task 存储后端） | 内置：默认 SQLite 文件；facade feature `task-postgres`、`task-mysql`（同时覆盖 TiDB）、`task-redis` 与 `task-redis-rustls`（Redis 或 Valkey）换成共享存储，`tasks.storage.*` 选择后端与连接。全部后端支持重试、死信、优先级、队列分组、Map 与 MapReduce、持久 Cron 及其错过触发与防重叠策略；只有 SQL 后端支持 `.within(&txn)` 与业务事务同提交；相对路径或内存 SQLite 每个进程一份，多进程部署用 PostgreSQL、MySQL、TiDB、Redis 或 Valkey | 单进程开发用默认 SQLite；多进程选共享后端，需要与业务写入同提交时选 SQL，并把 `tasks.storage.url` 指到业务库，缺省的 SQLite 文件不是业务库。连接、容量与一致性合同见 [Task 存储协议](../capabilities/task/STORAGE.md)，Redis 的持久化要求见 [Redis/Valkey Task 存储](../capabilities/task/REDIS.md) |
+| Task 与业务事务同提交 | SQL 存储下提供：`ctx.submit(task).within(&txn)` 在调用方的 sea-orm 事务里接纳 Task，事务必须开在 `tasks.storage.url` 指向的同一个库上，开在别的库上返回 500 `task_transaction_wrong_database`（第 7.4 节） | 把 `tasks.storage.url` 指到业务库，事务用 `db.begin_write()` 开；Redis 存储与显式内存模式不支持，业务自建 outbox 表 |
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节）；死信的列表、重放与清理是 `TaskService` 方法，框架不带运维 HTTP 路由 | 语义见第 7.11 节；应用把这三个方法包成受保护的运维路由，写法见 [task-queues 示例](../examples/task-queues/README.md) |
 | Task 积压统计 | 内置：`TaskService::backlog()` 按声明 `name` 返回共享存储里未结束记录的条数（`TaskBacklog`）：`unfinished` 是总数，`scheduled`（延迟提交与 Cron 触发、尚未领取）、`queued`（立即提交或执行后放回、等待领取）、`running`、`mapping`、`waiting_children`、`reducing` 按状态细分，各进程读到同一结论；SQL 存储是一次 GROUP BY，Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，页间记录仍在流转，细分之和可能与某一时刻的实际总数略有出入；整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，不受 `tasks.control_timeout` 约束，超过时返回 `TaskControlError::Timeout`，积压大到这个期限内扫不完时调大它；内存模式返回空列表。不做：在途记录列表、积压 gauge | 运维路由或定时采样调用 `backlog()`，告警阈值由应用按声明设定；`#[task(queue = "..")]` 是声明的属性，队列积压是该队列各声明之和；`kxed_task_*` 指标只反映本进程负载，不代表集群积压。Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child |
 | Cron 本地时区与夏令时 | 内置：表达式前缀 `CRON_TZ=<IANA 名>`，tzdb 随 binary 打包（第 7.5 节） | 拨快跳过的本地时刻当天不触发，拨回重复的时刻只触发一次；必须每天运行的计划避开当地切换时段（通常 01:00-03:00），需要连续固定间隔的计划用 UTC |
 | Cron 错过触发与防重叠 | 内置，持久模式：`.cron(CronSchedule::parse(expr)?.with_misfire(..), task)` 的 `with_misfire` 选 `CronMisfire::CatchUp`（缺省，停机积压逐个补跑）、`Latest`（积压合并成最后一次）或 `Skip`（积压跳过，最后一次落后不超过 `tasks.cron.misfire_grace` 时照常触发）；`with_overlap` 选 `CronOverlap::Allow`（缺省）、`Skip`（上一次 occurrence 未结束时跳过）或 `Queue`（游标停住，结束后再触发）。策略写在计划模板里，共用存储的全部进程按同一份执行（第 7.5 节） | 显式内存模式只接受缺省策略，落后超过 32 个 occurrence 时跳到当前时刻；判定只看这一代次最近一次 occurrence |
-| Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同时按普通方式投递其余订阅者；每个 durable 订阅者一条持久 Task、一次存储提交，依次提交，延迟随订阅者数线性增长；handler 的 `Err` 按 `CallFailure::class()` 退避重试或直接进死信（第 7.9 节） | 需要与业务写入同提交时写 `.within(&txn)`，全部订阅者在事务提交后执行，只支持 SQL Task 存储 |
+| Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同时按普通方式投递其余订阅者；每个 durable 订阅者一条持久 Task、一次存储提交，依次提交，延迟随订阅者数线性增长；handler 的 `Err` 按 `CallFailure::class()` 退避重试或直接进死信（第 7.9 节） | 需要与业务写入同提交时写 `.within(&txn)`，全部订阅者在事务提交后执行，只支持 SQL Task 存储，事务必须开在 `tasks.storage.url` 指向的同一个库上 |
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
 | CSRF | 可选 feature 内置：`SecurityPlugin`（`security`）提供默认开启的无状态 CSRF（Fetch Metadata 加 Origin）；`SessionPlugin`（`session`）提供同步器令牌 `CsrfToken`、`RequireCsrfHeader` 与 `verify_csrf`，登录轮换 session 后 token 作废 | 浏览器表单默认靠无状态判定；需要 token 时在表单里放 `CsrfToken`、提交时校验，写法见 [Session README](../plugins/session/README.md#csrf-token) |
@@ -804,7 +804,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 | `.affinity(TaskAffinity)` | 放置亲和（第 7.7 节） |
 | `.cancellation(CancellationToken)` | 显式 cancellation linkage |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧，不能放宽 |
-| `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳，非事务连接编译不过（第 7.4 节） |
+| `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳，非事务连接编译不过；事务用 `db.begin_write()` 开（第 7.4 节） |
 
 选项违规在 `.await` 时以 `TaskSubmitError::InvalidOptions(TaskOptionsError)` 返回。默认一次 attempt。handle Drop 不取消 Task。调用方只有显式 `cancel()` 或 `.cancellation(token)` 才传播取消；token 在 admission 前已经 cancelled 时同步拒绝且不创建 TaskId。Map/MapReduce child 总是链接 root cancellation，不能覆盖为 detached。Cron occurrence 没有单次选项：重试与优先级取声明值，每个 occurrence 被接纳时才得到自己的 deadline。
 
@@ -959,12 +959,13 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 条件 | 行为 |
 |---|---|
 | 连接与 Task 存储在同一数据库与 schema，sea-orm 版本与框架一致 | 接纳随调用方事务提交或回滚 |
-| 事务开在另一个库上：方言不同，或同方言的库里缺 Task 表、缺 schema、连接无权写入 | 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500、`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功；判定依据见 [STORAGE.md 的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳) |
+| 事务开在另一个库上：方言不同，连接落在别的库或 schema 上（PostgreSQL 比较库名与连接解析到的 Task 表，MySQL 与 TiDB 比较当前库，SQLite 比较主库文件；同一服务器上另一个库里残留同名 Task 表也判为异库；身份不含服务器标识，另一台服务器上的同名库判不出来），或语句因缺 Task 表、缺 schema、无权写入被拒 | 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500、`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功；判定依据见 [STORAGE.md 的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳) |
 | 调用方连接断开、传输失败，或语句因锁等待、死锁被拒 | 返回 `TaskStoreError::Unavailable`（503、`NotExecuted`），调用方事务随之回滚，整个请求可以重试 |
 | Task 存储是 Redis，或显式内存模式 | 返回 `TaskSubmitError::TransactionUnsupported`（500、`Settled`，code `task_transaction_unsupported`，文案写明改法） |
 | SQL 存储经 `App::task_store` 或 `TaskService::with_storage` 注入 | 与按 `tasks.storage.url` 自建相同，能加入事务；包装 `SqlTaskStore` 的自定义存储转发 `TaskStore::sql_store()` 才能加入 |
 | 同时写了 `.cancellation(..)` | 返回 `InvalidOptions(TransactionLinkedCancellation)` |
 | SQLite 下调用方事务持有写锁 | Task 存储自己的写入等待 `busy_timeout` |
+| SQLite 下调用方事务用 deferred 的 `begin()` 开始 | 接纳先读库身份再写，Task 存储在两者之间提交过时升级写锁立即 BUSY，返回 503 `task_storage_unavailable`；用 `db.begin_write()`（`BeginWrite`）以 IMMEDIATE 开始，见第 7.9 节 |
 
 handler 对外部系统的副作用仍要幂等，`.within(..)` 只保证「接纳」与业务写入同提交，不保证执行只发生一次。
 
@@ -1240,7 +1241,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 投递记录指名的订阅者不在本 binary（`HandlerMissing`），或订阅者改听了另一个 Event（`EventMismatch`） | 两者归 `Indeterminate`，按同一退避重试，滚动升级里另一版本的进程可能还认得这条记录；用尽后进死信，补上 `aliases` 后经 `TaskService::requeue_dead` 重新入队 |
 | payload 解不开（`Rejected`） | `Settled`，直接进死信 |
 | 事件有 durable 订阅者，`TaskPlugin` 却没有配置存储（不经 `kxed::App`、自行注册 `TaskPlugin::new` 的 host 与 harness） | `EmitError::DurableStorageRequired`，文案写出 `with_sql_storage`、`with_redis_storage`、`with_storage` 三种接法；经 `kxed::App` 启动时有 durable 订阅者就按 `tasks.storage.url` 打开存储，不会出现 |
-| `.within(..)` 遇到 Redis 存储、显式内存模式或没有打开存储的 `TaskPlugin`（应用没有 Task 声明与 durable 订阅者时 `kxed::App` 不打开 `tasks.storage.url`） | `EmitError::TransactionUnsupported`，与有没有 durable 订阅者无关；这类存储不能加入调用方事务，SQL 存储不论自建还是经 `App::task_store` 注入都能加入 |
+| `.within(..)` 遇到 Redis 存储、显式内存模式或没有打开存储的 `TaskPlugin`（应用没有 Task 声明与 durable 订阅者、`tasks.storage.url` 又是缺省文件或内存 SQLite 时 `kxed::App` 不打开存储） | `EmitError::TransactionUnsupported`，与有没有 durable 订阅者无关；这类存储不能加入调用方事务，SQL 存储不论自建还是经 `App::task_store` 注入都能加入 |
 | 任一投递记录（含带 `.within` 时的 `after commit` 记录）超过 Task 输入上限 | `EmitError::Encode(Reject::TooLarge)`，413；在提交任何一条之前判定，所有订阅者都不接纳。记录是 CBOR 编码的 Event 名字、订阅者名字与 payload，上限取 `kxed::limits::MAX_TASK_INPUT_BYTES` 与 `tasks.ready.bytes` 中较小的一个，比 Event 帧的上限小 |
 | 事件或记录编码失败、Task 接纳失败 | `EmitError::Encode(Reject)`、`Submit(TaskSubmitError)` |
 | 存储确认丢失 | `EmitError::Submit(Storage(CommitUnknown(task_id)))`，`Indeterminate`，504；记录可能已接纳。带同一 `.key(k)` 与同一事件重发不会重复投递，不带 key 重发会生成新事件，已接纳的订阅者再执行一次 |
@@ -1269,7 +1270,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交（每个 durable 订阅者一条，加一条 `after commit`）在调用方同一事务里，随事务一次落盘，缺省与 `every_process` 订阅者的执行因此多一次 Task 领取的延迟。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)。
 
-`EmitError` 实现到 `AppErr` 的转换。`.within(..)` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。SQLite 下与 Task 存储共用库的业务事务写 `.within(..)` 时，要用 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 开事务：deferred 事务先读后写会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储，两者都没有而要写 `.within(..)` 的应用经 `App::task_store` 注入存储。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
+`EmitError` 实现到 `AppErr` 的转换。`.within(..)` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。写 `.within(..)` 的业务事务用 `db.begin_write().await?` 开（`kxed::task::storage::BeginWrite`，prelude 已引入）：SQLite 上它以 IMMEDIATE 开始，其他数据库等同 `begin()`。SQLite 的 deferred 事务先读后写时，若 Task 存储在两者之间提交过，升级写锁会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`，503 `task_storage_unavailable`；`.within` 的接纳自己就先读库身份，所以 deferred 事务在 SQLite 上总有这个风险。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储，所以只用缺省订阅者的应用把 `tasks.storage.url` 指到业务库就能写 `.within(..)`。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
 
 每个 subscriber queue 同时受 256 items 和 1MiB payload budget 约束，全部 subscriber 共享 64MiB process payload budget。一次 emit 的 process permit 只随唯一 payload allocation 保留一次，所有 subscriber 通过 `Bytes` 和共享 lease 做 O(1) fan-out；每个 queue item 另持有自己的 subscriber permit，直到 handler 完成。subscriber registry 按 Event 名字分为 64 个 shard，发送前只取得不可变 `Arc` snapshot，实际 fan-out 不持 registry lock；一个大 Event fan-out 不阻塞无关的 Event。
 

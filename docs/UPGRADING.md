@@ -16,7 +16,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
@@ -752,7 +752,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 | 带 `.within` 时缺省与 `every_process` 订阅者在 `.await` 时就派发，事务回滚后也已执行；没有 durable 订阅者时 `.within` 不起作用 | 全部订阅者在提交后执行；`.within` 总要求 SQL Task 存储，Redis、显式内存模式或没有打开的存储返回 500 `event_transaction_unsupported` |
 | `use kxed::event::EventService`、`EventMetricsSnapshot` | facade 不再导出；读 Event 指标走 `/metrics`，自定义 assembly 直接依赖 `kxed-event` |
 
-`.within` 的事务里除每个 durable 订阅者一条记录外，另写一条提交后派发缺省与 `every_process` 订阅者的 `kxed.event.durable` 记录；它没有一方接纳时以 `event_committed_not_accepted`（`NotExecuted`）退避重试，用尽后进死信。旧版本进程也会领取这条记录，按 `HandlerMissing` 失败并消耗重试次数，新旧版本混跑期间带 `.within` 的发布因此可能进死信、缺省与 `every_process` 订阅者不执行：升级完成后用 `TaskService::requeue_dead` 重新入队，或在升级窗口内先不写 `.within`。事务内某条记录接纳失败时错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已写的记录一起撤销。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。key 的合法性在 `.await` 时判定，非法时返回 `EmitError::Submit(..)`。durable 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。`every_process` 订阅与由它 emit 触发的订阅里，发布有 durable 订阅者的事件或写 `.within` 返回 `EmitError::Submit(ForbiddenOrigin)`。同一事件既调用旧的普通 emit 又调用 `emit_durable` 的发布方只留一个 `ctx.emit`，否则缺省订阅者执行两次。fanout 不为 durable 订阅者建队列，`kxed_event::EventService` 新增 `accept_traced`；任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明，只有存在 durable 订阅者或其他 Task 声明时默认 assembly 才打开 Task 存储，两者都没有而要写 `.within` 的应用用 `App::task_store` 注入存储。
+`.within` 的事务里除每个 durable 订阅者一条记录外，另写一条提交后派发缺省与 `every_process` 订阅者的 `kxed.event.durable` 记录；它没有一方接纳时以 `event_committed_not_accepted`（`NotExecuted`）退避重试，用尽后进死信。旧版本进程也会领取这条记录，按 `HandlerMissing` 失败并消耗重试次数，新旧版本混跑期间带 `.within` 的发布因此可能进死信、缺省与 `every_process` 订阅者不执行：升级完成后用 `TaskService::requeue_dead` 重新入队，或在升级窗口内先不写 `.within`。事务内某条记录接纳失败时错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已写的记录一起撤销。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。key 的合法性在 `.await` 时判定，非法时返回 `EmitError::Submit(..)`。durable 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。`every_process` 订阅与由它 emit 触发的订阅里，发布有 durable 订阅者的事件或写 `.within` 返回 `EmitError::Submit(ForbiddenOrigin)`。同一事件既调用旧的普通 emit 又调用 `emit_durable` 的发布方只留一个 `ctx.emit`，否则缺省订阅者执行两次。fanout 不为 durable 订阅者建队列，`kxed_event::EventService` 新增 `accept_traced`；任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明，存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储（见 [task-storage-open](#task-storage-open)）。
 
 ```bash
 rg -n 'emit_durable|EmitDurable|AppCtxDurableEvents|durable_delivery_key|kxed::event::Event(Service|MetricsSnapshot)|\.emit\(|Err\(Reject::|Submit\(TooLarge\)' -g '*.rs'
@@ -3117,3 +3117,30 @@ rg -n 'task_storage_unavailable|InvalidConfig|within\(' -g '*.rs' -g '*.yaml'
 ```
 
 迁移：把 `tasks.storage.url` 指到业务事务所在的库（或经 `App::task_store` 注入同库的 `SqlTaskStore`）；按 `task_storage_unavailable` 重试 `.within` 请求的客户端和告警，把 `task_transaction_wrong_database` 当作配置错误处理，不要重试。
+
+## task-transaction-identity
+
+引入提交：Unreleased
+
+`ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 写入前先比较调用方连接与 Task 存储的库身份：PostgreSQL 比较 `current_database()` 与连接按 search_path 解析到的 `kxed_task_records` 的 OID，MySQL 与 TiDB 比较 `DATABASE()`，SQLite 比较主库文件路径。比较不含服务器身份，只能拦下同一服务器上的另一个库或 schema。身份不同时返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，500 `task_transaction_wrong_database`。原来同方言、另一个库里也有 kxed Task 表时（例如业务库以前当过 Task 存储），接纳静默写进那个库并随事务提交，handler 拿到 `Ok`，却没有进程领取这条记录。
+
+身份查询让接纳在调用方事务里先读后写。SQLite 上用 deferred 的 `begin()` 开的事务，若 Task 存储在读与写之间提交过，升级写锁会立即 BUSY，返回 503 `task_storage_unavailable`。新增的 `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`。
+
+```bash
+rg -n '\.within\(|SqliteTransactionMode::Immediate|begin_with_options' -g '*.rs'
+```
+
+迁移：带 `.within` 的业务事务改用 `db.begin_write().await?` 开，手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 换成它；升级后出现 `task_transaction_wrong_database` 的接口，把 `tasks.storage.url` 指到事务所在的库，业务库里残留的旧 kxed Task 表确认没有未结束记录后删除。
+
+## task-storage-open
+
+引入提交：Unreleased
+
+没有 Task 声明、也没有 durable 订阅者的应用，原来默认 assembly 不打开 Task 存储，配置里的 `tasks.storage.url` 被忽略，`emit(..).within(&txn)` 返回 500 `event_transaction_unsupported`，只能在 `run()` 之前自建 `SqlTaskStore` 再经 `App::task_store` 注入。现在 `tasks.storage.url` 指向缺省文件 `sqlite://kxed-tasks.sqlite?mode=rwc` 与内存 SQLite 以外的 SQL 库时，默认 assembly 也打开它：启动时连库、建表并做健康检查，连不上时启动失败；`KXED_CONFIG_CHECK` 预检同样按打开的 Task 存储判定集群里的进程内实现面。Redis 连接串仍不打开，它不能加入调用方事务。
+
+```bash
+rg -n 'task_store\(|SqlTaskStore::connect' -g '*.rs'
+rg -n 'storage' -g 'tasks*.toml'
+```
+
+迁移：删掉只为 `.within` 写的 `SqlTaskStore::connect` 与 `App::task_store` 注入，改为把 `tasks.storage.url` 指到业务库；不用 Task 也不写 `.within` 的应用若配置了指向业务库的 `tasks.storage.url`，删掉这项，否则启动时会多建一组 Task 表。

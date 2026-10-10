@@ -80,7 +80,7 @@ Task 是 kxed 唯一的后台工作模型，立即、定时、延时、周期执
 
 声明即注册：`#[task]` 把声明登记进 inventory，启动时统一注册，`App` 上没有 Task 注册调用。Map 与 MapReduce 分别写在 `impl MapTask` 与 `impl MapReduceTask` 上，类型在 `kxed::task`。
 
-加入第一个 Task 声明后，`cargo run` 在工作目录生成 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有 Task 声明的应用不打开 Task 存储。
+加入第一个 Task 声明后，`cargo run` 在工作目录生成 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有 Task 声明与 durable 订阅者、`tasks.storage.url` 也没有指向别的 SQL 库时，应用不打开 Task 存储。
 
 提交成功表示存储已确认接纳，不表示 handler 已完成。多个实例共享工作队列时配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace`，重启后未完成的任务与计划游标都能恢复，见 [Task 存储协议](../../capabilities/task/STORAGE.md)。
 
@@ -114,7 +114,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧 |
-| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在；只收 `&sea_orm::DatabaseTransaction`，要求 SQL Task 存储（按 `tasks.storage.url` 自建或经 `App::task_store` 注入都行），事务必须开在 Task 存储所在的同一个库上：缺省的 Task 存储是单独的 SQLite 文件，业务库另有一个时要把 `tasks.storage.url` 指到业务库。事务开在别的库上返回 500 `task_transaction_wrong_database`，重试不会成功；Redis 与显式内存模式返回 500 `task_transaction_unsupported`，不能与 `.cancellation` 同用 |
+| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在；只收 `&sea_orm::DatabaseTransaction`，事务用 `db.begin_write().await?` 开：SQLite 上它以 IMMEDIATE 开始，deferred 的 `begin()` 先读后写时撞上 Task 存储的提交会立即返回 503 `task_storage_unavailable`，其他数据库上它等同 `begin()`。要求 SQL Task 存储（按 `tasks.storage.url` 自建或经 `App::task_store` 注入都行），事务必须开在 Task 存储所在的同一个库上：缺省的 Task 存储是单独的 SQLite 文件，业务库另有一个时要把 `tasks.storage.url` 指到业务库。方言、库或 schema 不同（同一服务器上另一个库里残留同名 Task 表也算，另一台服务器上的同名库查不出来）时返回 500 `task_transaction_wrong_database`，重试不会成功；Redis 与显式内存模式返回 500 `task_transaction_unsupported`，不能与 `.cancellation` 同用 |
 
 例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
 

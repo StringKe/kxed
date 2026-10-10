@@ -47,6 +47,12 @@ pub(super) fn control_reads(max_connections: u32) -> usize {
 }
 
 impl SqlTaskStoreConfig {
+    /// 连接串是缺省的 Task 存储文件或进程内存库：两者都不会是应用自己的业务库。
+    pub fn is_default_or_memory(&self) -> bool {
+        let url = self.url.expose_secret();
+        url == Self::default().url.expose_secret() || super::driver::sqlite::is_memory(url)
+    }
+
     pub fn validate(&self) -> Result<(), TaskStoreError> {
         let url = self.url.expose_secret();
         connection_rules::validate(

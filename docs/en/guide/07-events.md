@@ -237,17 +237,19 @@ There is one rule: without `.within` the event is dispatched at once; with `.wit
 
 <!-- not compiled: shows the shape only; creating the table, writing the row and the subscriber reading it are in crates/kxed/tests/integration/durable_event/after_commit.rs -->
 ```rust,ignore
-let txn = db.begin().await?;
+let txn = db.begin_write().await?;
 orders::ActiveModel { id: Set(id), .. }.insert(&txn).await?;
 ctx.emit(OrderPlaced { id }).within(&txn).await?;
 txn.commit().await?;
 ```
 
+Open the transaction with `begin_write()` (`kxed::task::storage::BeginWrite`, brought in by the prelude). On SQLite it begins IMMEDIATE: during development `tasks.storage.url` and the business data often share one SQLite file, and when a deferred `begin()` reads before writing while the Task storage commits in between, upgrading to the write lock fails at once and `emit` returns 503 `task_storage_unavailable`. On PostgreSQL and MySQL it equals `begin()`.
+
 `.within` writes one durable record per durable subscriber inside the transaction, plus one record that dispatches the default and `every_process` subscribers after the commit, so the subscribers can read the rows this transaction wrote. An event without durable subscribers is handled the same way, and `.key` deduplicates both kinds of record.
 
-`.within` only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile. It always needs SQL Task storage, and the transaction must be open on the database of the Task storage; a transaction on another database returns 500 `task_transaction_wrong_database` (`EmitError::Submit` passes the inner code through), and retrying does not help; Redis, the explicit in-memory mode, or Task storage that was never opened return 500 `event_transaction_unsupported`.
+`.within` only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile. It always needs SQL Task storage, and the transaction must be open on the database of the Task storage; a different dialect, database or schema (a leftover Task table in another database on the same server included) returns 500 `task_transaction_wrong_database` (`EmitError::Submit` passes the inner code through), and retrying does not help; Redis, the explicit in-memory mode, or Task storage that was never opened return 500 `event_transaction_unsupported`.
 
-When the application declares no Task and no durable subscriber, `kxed::App` does not open `tasks.storage.url`; inject the store with `App::task_store` then. The dispatch after the commit runs as a delivery Task, so a process that crashes after dispatching and before the record is acknowledged dispatches it again.
+An application with only default subscribers and no Task declaration just points `tasks.storage.url` at the business database: when it names an SQL database other than the default file and in-memory SQLite, `kxed::App` opens the Task storage anyway. The dispatch after the commit runs as a delivery Task, so a process that crashes after dispatching and before the record is acknowledged dispatches it again; on this path the default and `every_process` subscribers run at least once and must be idempotent.
 
 ## Renames
 

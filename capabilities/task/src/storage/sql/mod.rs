@@ -32,9 +32,11 @@ mod settlement;
 mod task_store;
 mod transaction;
 mod upkeep;
+mod write;
 
 pub use connection::SqlTaskStoreConfig;
 pub(super) use driver::read_only::observe as observe_read_only;
+pub use write::BeginWrite;
 
 // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。补丁只修网络连接，只有 SQLite 时不要求。
 #[cfg(any(feature = "storage-postgres", feature = "storage-mysql"))]
@@ -62,6 +64,8 @@ pub struct SqlTaskStore {
     /// 带期限的接纳同时至多占 `max_connections - 1` 条连接，接纳洪峰下续租、领取与结算仍有连接。
     admission_gate: Option<Arc<tokio::sync::Semaphore>>,
     keepalive: Option<Arc<std::sync::Mutex<Option<driver::sqlite::Keepalive>>>>,
+    /// 本 store 的 Task 表所在的库，健康检查或首次 `admit_in` 时取一次；`new` 可能早于建表，不在那里取。
+    identity: Arc<tokio::sync::OnceCell<Option<Arc<str>>>>,
 }
 
 impl SqlTaskStore {
@@ -83,6 +87,7 @@ impl SqlTaskStore {
             kind: actor_id,
         };
         Ok(Self {
+            identity: Default::default(),
             database,
             namespace,
             driver,
@@ -179,6 +184,7 @@ impl SqlTaskStore {
             record::corrupt_row(&row);
             return Err(TaskStoreError::CorruptRecord);
         }
+        self.store_identity().await?;
         self.check_cron_health().await?;
         self.check_graph_health().await
     }
