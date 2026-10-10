@@ -622,7 +622,7 @@ impl NewsroomConfig {
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 
-这个池由应用持有，不带 `SeaOrmPlugin` 的健康探测与 graceful close（见 [Plugin 编写指南的依赖边界](PLUGIN.md#2-依赖边界) 与 [SeaORM plugin 的 Config](../plugins/seaorm/README.md#config)）。数据库停机时 `/readyz` 仍返回 200，负载均衡器照常把请求发给这个进程，每个请求各自以数据库错误失败；进程关停时连接随池释放，不按 `SeaOrmPlugin` 的关停预算等在途语句。本教程用 SQLite 本地文件，没有「数据库停机而进程还活着」的情况；换成 PostgreSQL 或 MySQL 并在负载均衡器后面跑多副本时，数据库故障要由数据库自己的监控与告警发现，不能靠 `/readyz` 摘流。
+迁移完成后把这个池交给 `SeaOrmPlugin::from_connection(db)` 注册：`start` 不再连库，直接用这个池提供 `DatabaseConnection` state，其余与 `SeaOrmPlugin::new()` 相同。它按 `database.health_check_interval` 探测，连续失败达到 `database.health_failure_threshold` 次时 `/readyz` 返回 503，负载均衡器摘掉这个进程；业务池被请求占满时用独立的单连接复查池确认数据库仍能应答，负载高不会让 readiness 转红；开启 `database.require_writable` 时连到只读节点同样摘流；停机时按关停预算等在途语句再关池。规则见 [Plugin 编写指南的 health 与 readiness](PLUGIN.md#10-health-与-readiness) 与 [SeaORM plugin 的 Config](../plugins/seaorm/README.md#config)。
 
 `KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内的判定，`run()` 之前写的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。下文的 `main` 把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包：预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。预检的规则与报告见 [配置预检](CONFIGURATION.md#配置预检)，应用自己的 section 怎样写见 [配置教程](guide/08-config.md)。
 
@@ -884,7 +884,7 @@ use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, Layout, LivecellPlugin, LivecellRuntime};
-use kxed::plugins::seaorm::DatabaseConfig;
+use kxed::plugins::seaorm::{DatabaseConfig, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
@@ -895,7 +895,6 @@ async fn main() -> kxed::Result<()> {
     let livecell = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
     App::new()
-        .uses_config::<DatabaseConfig>()
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugins_with(move |config| connect(config, pages))
@@ -906,7 +905,7 @@ async fn main() -> kxed::Result<()> {
 async fn connect(
     config: ConfigRepository,
     pages: LivecellRuntime,
-) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
+) -> kxed::Result<(SeaOrmPlugin, SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
     let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
     let newsroom = config.config::<NewsroomConfig>()?;
 
@@ -916,7 +915,7 @@ async fn connect(
     SqlAuthStore::migrate(&database, config.config::<AuditConfig>()?.actor_id_kind()).await?;
     let auth_store = SqlAuthStore::new(database.clone(), "newsroom").await?;
     SqlSessionStore::migrate(&database).await?;
-    let sessions = SqlSessionStore::new(database).await?;
+    let sessions = SqlSessionStore::new(database.clone()).await?;
 
     let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/articles", service)?);
     let articles = articles::Articles::new(store);
@@ -928,15 +927,15 @@ async fn connect(
         .register(&pages)?;
 
     let auth = AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions();
-    Ok((SessionPlugin::sql(sessions), auth, FlyAccountPlugin::new(accounts)))
+    Ok((SeaOrmPlugin::from_connection(database), SessionPlugin::sql(sessions), auth, FlyAccountPlugin::new(accounts)))
 }
 ```
 
-`main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。要连库才能构造的三个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。
+`main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。要连库才能构造的四个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。`SeaOrmPlugin` 在 shutdown 阶段关池，那时全部 plugin 的 drain 已经结束，在途请求与后台任务都已收尾。
 
-两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，而是在闭包里自己连库，所以 `main` 写 `uses_config::<DatabaseConfig>()` 表明这段配置由应用自己使用：预检不执行闭包，这一行让预检与正式启动各读取校验一次，缺 `database.url` 时预检就报错。漏写这一行时，配了 `database` 却没有注册 `SeaOrmPlugin`，预检与启动都会失败，报错列出 `database (SeaOrmPlugin)` 与改法。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
+两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，闭包的返回类型里有 `SeaOrmPlugin`，预检按类型认领这段配置并执行它的类型级判定，缺 `database.url` 时预检就报错。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
 
-`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的三个 plugin 只执行类型级判定，例如 `FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
+`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的四个 plugin 只执行类型级判定，例如 `SeaOrmPlugin` 读取校验 `database` 与审计实体，`FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 
 `Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
@@ -1002,7 +1001,6 @@ policy = "forwarded_headers"
 | N>1 时页面归址、转发与重挂 | [`LIVECELL.md`](LIVECELL.md) 第 8.2 节 |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
 | 自定义页面的布局、加载、空态、错误与权限拒绝的设计规范 | [`FLY-DESIGN.md`](FLY-DESIGN.md) |
-| 应用自己持有的连接池接入 `/readyz`：写一个持有该池的小 Plugin，探测失败时报 `not_ready_soft` | [Plugin 编写指南的 health 与 readiness](PLUGIN.md#10-health-与-readiness) |
 | 多进程部署要核对的共享存储与代理设置 | [Livecell 多进程](../deploy/README.md#livecell-多进程) |
 | 多租户、多角色的可运行后台，由真实多进程覆盖 | [fly-tenant 示例](../examples/fly-tenant/README.md) |
 | Livecell 多进程下的页面转发、跨进程推送与共享上传 | [livecell-cluster 示例](../examples/livecell-cluster/README.md) |

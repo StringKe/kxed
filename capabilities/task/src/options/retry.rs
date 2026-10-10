@@ -25,7 +25,7 @@ impl RetryPolicy {
         }
     }
 
-    /// 只重试确定没有运行过 handler 的 attempt。越界值在提交时报 `TaskOptionsError`。
+    /// 只重试错误分类为 `NotExecuted` 的 attempt。越界值在提交时报 `TaskOptionsError`。
     pub const fn fixed(max_attempts: u32, backoff: Duration) -> Self {
         Self {
             max_attempts,

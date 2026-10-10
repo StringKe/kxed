@@ -120,6 +120,8 @@ For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await
 
 Any context can submit: HTTP, WebSocket, business TCP and UDP, Task, Resident and Event subscriptions all write it the same way. The only exception is an `#[on(E, every_process)]` subscription, which runs once on every process; submitting inside it returns 500 `task_forbidden_origin`, see [Event subscriptions](07-events.md).
 
+A Livecell page action has no `AppCtx` and gets one through the `LivecellAppCtx` from `LivecellPlugin::app_ctx()`: a Fly Resource service writes `app.call(|app| async move { app.submit(task).await })`, and other pages write `app.require()?`, see [page actions calling kxed capabilities](../../LIVECELL.md#页面动作调用-kxed-能力).
+
 Task contexts are passed to handlers by reference, for example publishing an Event from a Task:
 
 ```rust
@@ -155,12 +157,15 @@ To let the HTTP request return immediately and the caller come back later, retur
 | You want | Write |
 |---|---|
 | A failure ends the Task | Nothing; there are no retries by default |
-| Retry only failures that certainly did not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` |
-| Retry failures with an unknown result too, and leave what is left to a person | Declare `#[task(dead_letter, retry = "at_least_once")]`, or append `.idempotent()` to the policy |
+| Retry only failures classified as certainly not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` |
+| Retry failures with an unknown result too | Declare `#[task(retry = "at_least_once")]`, or append `.idempotent()` to the policy at the submission point |
+| Move the Task to dead letters for a person once retries run out | Declare `#[task(dead_letter)]`; with only `.idempotent()` the Task ends as Failed and does not appear in dead letters |
 
 Whether to retry depends only on the class of the failure: failures that certainly did not run (`NotExecuted`) are retried by both tiers, failures with an unknown result (`Indeterminate`) only by the idempotent tier, and failures whose outcome is settled (`Settled`) by neither.
 
 A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown. `.idempotent()` at the submission point does not check the error type: under the idempotent tier an error such as `String` is always retried as unknown, so even a failed argument validation is retried until the attempts run out; add `#[derive(CallFailure)]` to the error type or use `AppErr` first.
+
+The default tier retries on the class of the error the handler returned, not on whether the handler ran. When `run` writes to the database and then uses `?` on a framework error such as `Reject::Busy` from a full `ctx.emit(..)`, that error is a 503 `NotExecuted`, and the default tier runs the whole handler again. Write `.after_side_effect()?` for a `?` after a committed side effect; it turns such errors into unknown results, see [Returning errors](02-http.md#returning-errors).
 
 A Task declaring `retry = "at_least_once"` requires its error type to implement `CallFailure`, or compilation fails with the first line `` `String` does not implement `CallFailure`, so its failure class is unknown `` (with your error type in place of `String`), and the `required by a bound` line points at `RetryNeedsCallFailure`; Map and MapReduce retry the child, so the line names `RetryNeedsChildCallFailure` and the first line carries the child's error type. The full map of class names is in the [glossary's failure classes](../../GLOSSARY.md#失败分类).
 

@@ -133,6 +133,36 @@ async fn shutdown_closes_the_published_sqlite_pool() {
     assert!(connection.ping().await.is_err());
 }
 
+/// 应用先建的池原样成为 state：plugin 自己连 `sqlite::memory:` 会得到另一个空库，看不到池里已建的表。
+#[cfg(feature = "sqlite")]
+#[tokio::test]
+async fn a_supplied_pool_is_published_probed_and_closed() {
+    use sea_orm::ConnectionTrait;
+    let mut options = sea_orm::ConnectOptions::new("sqlite::memory:");
+    options.max_connections(2);
+    let supplied = sea_orm::Database::connect(options).await.unwrap();
+    supplied
+        .execute_unprepared("CREATE TABLE notes (body TEXT NOT NULL)")
+        .await
+        .unwrap();
+    let mut manager = PluginManager::new();
+    manager
+        .provide_framework_state(repository("sqlite::memory:"))
+        .unwrap();
+    manager
+        .register(SeaOrmPlugin::from_connection(supplied.clone()))
+        .unwrap();
+    manager.boot().await.unwrap();
+    assert!(manager.readiness().is_ready());
+    let published = manager.app_state().require::<DatabaseConnection>().unwrap();
+    published
+        .execute_unprepared("INSERT INTO notes (body) VALUES ('kept')")
+        .await
+        .unwrap();
+    manager.shutdown().await.unwrap();
+    assert!(supplied.ping().await.is_err());
+}
+
 /// 借出未还的连接让连接池关闭一直等下去；shutdown 只等到归还检查期限之后，不耗尽其后 plugin 的预算。
 #[cfg(feature = "sqlite")]
 #[tokio::test]

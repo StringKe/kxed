@@ -43,7 +43,7 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 账户 service 直接用框架的参考实现 `SeaOrmAccountService`（`kxed` 的 `livecell-fly-seaorm` feature）。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 启动时用 `DatabaseConfig::connect` 建连接池；这个池由应用持有，不带 `SeaOrmPlugin` 的 readiness 探测与 graceful close，数据库停机时 `/readyz` 仍返回 200，取舍见 [FLY-GUIDE 的表与迁移](../../docs/FLY-GUIDE.md#表与迁移)。`SerializedMigration` 取得迁移锁后在同一个事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator` 建订单表（`src/db/`）；session 表由 `SqlSessionStore::migrate` 建出。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。同一个事务的原子提交只在 SQLite 与 PostgreSQL 上成立；MySQL 与 TiDB 的 DDL 会隐式提交，锁只保证串行，迁移要写成失败后可以重跑，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- 启动时用 `DatabaseConfig::connect` 建连接池，迁移完成后交给 `SeaOrmPlugin::from_connection` 注册：它按 `database.health_check_*` 探测这个池，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池，写法见 [FLY-GUIDE 的表与迁移](../../docs/FLY-GUIDE.md#表与迁移)。`SerializedMigration` 取得迁移锁后在同一个事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator` 建订单表（`src/db/`）；session 表由 `SqlSessionStore::migrate` 建出。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。同一个事务的原子提交只在 SQLite 与 PostgreSQL 上成立；MySQL 与 TiDB 的 DDL 会隐式提交，锁只保证串行，迁移要写成失败后可以重跑，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 - 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `role` 重新读取成员角色。
 
@@ -90,7 +90,7 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin` 并设 `KXED__REDIS__URL`。
 
-`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`KXED_CONFIG_CHECK=1` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归没有注册的 `SeaOrmPlugin`，`src/main.rs` 用 `App::uses_config::<DatabaseConfig>()` 声明这段配置由应用自己使用，预检与启动各读取校验一次。漏写这一处时，预检与启动都以 `config sections are read by plugins this App does not register: database (SeaOrmPlugin)` 失败。缺省值留空的原因：
+`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`KXED_CONFIG_CHECK=1` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，它在 `plugins_with` 闭包的返回类型里，预检按类型执行它的判定，缺 `database.url` 时预检就报错。缺省值留空的原因：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。

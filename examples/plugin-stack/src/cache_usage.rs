@@ -39,25 +39,16 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     async fn running() -> kxed::app::Running {
-        let mut loader = ConfigLoader::new()
+        let loader = ConfigLoader::new()
             .root(env!("CARGO_MANIFEST_DIR"))
             .environment("test")
             .unwrap()
             .read_dotenv(false)
             .read_process_environment(false);
-        for key in [
-            "server.http.bind",
-            "server.tcp.bind",
-            "server.udp.bind",
-            "fabric.cluster.bind",
-            "fabric.gossip.bind",
-        ] {
-            loader = loader.with_override(key, "127.0.0.1:0").unwrap();
-        }
-        let loader = loader
-            .with_override("tasks.storage.url", "sqlite::memory:")
-            .unwrap();
-        crate::build_app(loader).start().await.unwrap()
+        crate::build_app(kxed::testing::ephemeral(loader))
+            .start()
+            .await
+            .unwrap()
     }
 
     #[test]

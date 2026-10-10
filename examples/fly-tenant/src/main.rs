@@ -12,7 +12,7 @@ use kxed::plugins::auth::{AuthPlugin, SqlAuthStore};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{self, Panel};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, LivecellRuntime};
-use kxed::plugins::seaorm::DatabaseConfig;
+use kxed::plugins::seaorm::{DatabaseConfig, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
@@ -29,8 +29,6 @@ async fn main() -> kxed::Result<()> {
     App::new()
         // 配置根取编译期 crate 目录只为仓库内从任意目录启动，应用按工作目录或 KXED_CONFIG_DIR 读取。
         .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
-        // `database` 归未注册的 SeaOrmPlugin，声明自用后预检与启动都校验它，缺 `database.url` 时预检就以 78 退出。
-        .uses_config::<DatabaseConfig>()
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugins_with(move |config| connect(config, runtime))
@@ -42,7 +40,7 @@ async fn main() -> kxed::Result<()> {
 async fn connect(
     config: ConfigRepository,
     runtime: LivecellRuntime,
-) -> kxed::Result<(SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
+) -> kxed::Result<(SeaOrmPlugin, SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
     let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
     let tenant = config.config::<FlyTenantConfig>()?;
 
@@ -65,6 +63,8 @@ async fn connect(
         service.clone(),
     )?);
     let orders = orders::Orders::new(database.clone(), service)?;
+    // 迁移要先有池，池交给 SeaOrmPlugin 后由它探测 readiness 并在停机时关闭。
+    let pool = SeaOrmPlugin::from_connection(database);
     Panel::new("admin", "/t/{tenant}", accounts.clone())
         .tenant_parameter("tenant")
         .resource(move || orders.clone())
@@ -73,6 +73,7 @@ async fn connect(
         .with_store(Arc::new(auth_store), accounts.clone())
         .with_sessions();
     Ok((
+        pool,
         SessionPlugin::sql(sessions),
         auth,
         FlyAccountPlugin::new(accounts),

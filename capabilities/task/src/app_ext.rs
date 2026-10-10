@@ -41,9 +41,10 @@ pub trait AppCtxTasks {
         limit: usize,
     ) -> impl Future<Output = Result<Vec<CronScheduleInfo>, CronReadError>> + Send;
 
+    /// 与 `lookup_task` 同样按字符串 id 回查：id 不合法返回 `InvalidId`（400），类型不符与不存在同为 404。
     fn lookup_schedule<T: TaskSpec>(
         &self,
-        id: CronScheduleId,
+        id: &str,
     ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send;
 }
 
@@ -113,10 +114,12 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
 
     fn lookup_schedule<T: TaskSpec>(
         &self,
-        id: CronScheduleId,
+        id: &str,
     ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send {
         let service = service(self);
+        let id = id.parse::<CronScheduleId>();
         async move {
+            let id = id.map_err(CronLookupError::InvalidId)?;
             let service = service.ok_or(CronLookupError::Closed)?;
             service.lookup_schedule::<T>(id).await
         }

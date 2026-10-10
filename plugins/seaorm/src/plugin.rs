@@ -40,6 +40,7 @@ impl PluginCapability for DatabaseCapability {}
 
 #[derive(Default)]
 pub struct SeaOrmPlugin {
+    supplied: Option<DatabaseConnection>,
     connection: Option<Arc<DatabaseConnection>>,
     probe: Option<DatabaseConnection>,
     keepalive: Option<Keepalive>,
@@ -48,6 +49,15 @@ pub struct SeaOrmPlugin {
 impl SeaOrmPlugin {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 迁移要在注册 plugin 之前连库时，把应用已经建好的池交给它：`start` 不再连库，
+    /// 其余 lifecycle（方言检测、提供 state、复查池探测与 `require_writable`、停机关池）与 `new()` 相同。
+    pub fn from_connection(connection: DatabaseConnection) -> Self {
+        Self {
+            supplied: Some(connection),
+            ..Self::default()
+        }
     }
 }
 
@@ -73,16 +83,19 @@ impl Plugin for SeaOrmPlugin {
                 .saturating_sub(started.elapsed())
                 .max(config.release_ping_timeout())
         };
-        let connection = timeout(startup_timeout, config.connect())
-            .await
-            .map_err(|_| {
-                tracing::warn!(kind = "timeout", "database startup timed out");
-                database_error("database startup timed out")
-            })?
-            .map_err(|error| {
-                crate::cause::warn("database connection failed", &error);
-                database_error("database connection failed")
-            })?;
+        let connection = match self.supplied.take() {
+            Some(connection) => connection,
+            None => timeout(startup_timeout, config.connect())
+                .await
+                .map_err(|_| {
+                    tracing::warn!(kind = "timeout", "database startup timed out");
+                    database_error("database startup timed out")
+                })?
+                .map_err(|error| {
+                    crate::cause::warn("database connection failed", &error);
+                    database_error("database connection failed")
+                })?,
+        };
         // 先登记：start 在后面任一 await 处被取消时，回滚调用的 shutdown 仍能关闭这个连接池。
         self.connection = Some(Arc::new(connection.clone()));
         if is_sqlite_memory(config.url.expose_secret()) {
@@ -188,6 +201,9 @@ impl Plugin for SeaOrmPlugin {
     }
 
     async fn shutdown(&mut self, ctx: PluginStop) -> PluginResult {
+        if let Some(supplied) = self.supplied.take() {
+            self.connection = Some(Arc::new(supplied));
+        }
         if self.probe.is_none() && self.connection.is_none() {
             return Ok(());
         }

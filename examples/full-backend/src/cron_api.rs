@@ -3,8 +3,7 @@
 
 use crate::access::Operator;
 use kxed::prelude::*;
-use kxed::task::{CronCancelOutcome, CronScheduleId};
-use std::str::FromStr;
+use kxed::task::CronCancelOutcome;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// 每秒一次是 6 段表达式（秒 分 时 日 月 周）的合法最小间隔，解析时补齐年段。
@@ -59,9 +58,7 @@ pub(super) async fn cancel_schedule(
     Path(id): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {
-    let handle = ctx
-        .lookup_schedule::<CronTick>(CronScheduleId::from_str(&id)?)
-        .await?;
+    let handle = ctx.lookup_schedule::<CronTick>(&id).await?;
     let outcome = handle.cancel().await?;
     let cancel = match outcome {
         CronCancelOutcome::Cancelled => "cancelled".to_owned(),

@@ -312,8 +312,8 @@ fn every_ceiling_covers_a_metric_the_smoke_measures() {
 }
 
 /// 各项取校准、verify-all 与锚点对照记录里已知的单次最大值：S3 1.6169 来自 `ce0ccf10` 校准的负载离群，
-/// S2-16K、S15、S25 来自 `0c223554` 锚点对照的 HEAD；同一对照第 6 轮 S10 的 2.5898 是 tokio 对照翻倍、kxed 不慢的
-/// 离群，不收为样本（`docs/BENCH.md` 第 3.10 节）。
+/// S2-16K、S15、S25 与 S10 1.5966 来自 `0c223554` 锚点对照的 HEAD，S9 2.3673 是锚点 `87ebe624` 第 4 轮、离上限只差 0.0017
+/// 的边界样本；同一对照第 6 轮 S10 的 2.5898 是 tokio 对照翻倍、kxed 不慢的离群，不收为样本（`docs/BENCH.md` 第 3.10 节）。
 #[test]
 fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
     let samples = [
@@ -329,8 +329,8 @@ fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
         ("S4-plain", 1.301),
         ("S5", 1.2423),
         ("S7", 1.1472),
-        ("S9", 1.7869),
-        ("S10", 1.3913),
+        ("S9", 2.3673),
+        ("S10", 1.5966),
         ("S13", 0.3147),
         ("S15", 3.3294),
         ("S25", 1.3822),

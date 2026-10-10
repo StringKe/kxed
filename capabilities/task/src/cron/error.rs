@@ -40,6 +40,8 @@ impl From<TaskOptionsError> for CronScheduleError {
 pub enum CronLookupError {
     #[error("{0}")]
     Storage(#[source] crate::storage::TaskStoreError),
+    #[error("{0}")]
+    InvalidId(#[source] super::ParseCronScheduleIdError),
     #[error("Cron schedule was not found")]
     NotFound,
     #[error("Cron schedule kind mismatch: expected {expected_kind}, found {actual_kind}")]
@@ -83,6 +85,7 @@ pub enum CronReadError {
 }
 
 /// 启动对账中途失败。`retired` 是出错前已经取消的计划，调用方要和失败一起报告，否则这些取消无处可查。
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{error} ({} schedules already retired)", retired.len())]
 pub struct CronReconcileError {

@@ -184,6 +184,9 @@ impl From<CronLookupError> for AppErr {
     fn from(error: CronLookupError) -> Self {
         match &error {
             CronLookupError::Storage(store) => storage(&error, store),
+            CronLookupError::InvalidId(_) => {
+                respond(&error, StatusCode::BAD_REQUEST, error.to_string())
+            }
             CronLookupError::NotFound
             | CronLookupError::TypeMismatch { .. }
             | CronLookupError::SchemaMismatch => {

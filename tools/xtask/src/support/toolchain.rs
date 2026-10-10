@@ -1,13 +1,14 @@
 use anyhow::{Context, Result};
 
-/// toolchain 文件只需要 `channel` 一项，按行读取即可，不为此引入 toml 解析依赖。
 pub fn parse_channel(toolchain: &str, label: &str) -> Result<String> {
-    toolchain
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("channel"))
-        .filter_map(|rest| rest.trim_start().strip_prefix('='))
-        .map(|value| value.trim().trim_matches('"').to_string())
-        .find(|channel| !channel.is_empty())
+    let table = toml::from_str::<toml::Table>(toolchain)
+        .with_context(|| format!("{label} is not valid TOML"))?;
+    table
+        .get("toolchain")
+        .and_then(|toolchain| toolchain.get("channel"))
+        .and_then(toml::Value::as_str)
+        .filter(|channel| !channel.is_empty())
+        .map(str::to_owned)
         .with_context(|| format!("{label} has no channel"))
 }
 
@@ -28,6 +29,14 @@ mod tests {
         assert_eq!(
             parse_channel("[toolchain]\nchannel=\"nightly-2026-10-01\"\n", "fuzz").unwrap(),
             "nightly-2026-10-01"
+        );
+        assert_eq!(
+            parse_channel(
+                "[toolchain]\nchannel = \"1.98.1\" # pinned\ncomponents = [\"rustfmt\"]\n",
+                "root"
+            )
+            .unwrap(),
+            "1.98.1"
         );
         let error =
             parse_channel("[toolchain]\nchannel = \"\"\n", "fuzz/rust-toolchain.toml").unwrap_err();

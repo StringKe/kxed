@@ -200,6 +200,7 @@ impl CallFailure for CronLookupError {
     fn code(&self) -> &'static str {
         match self {
             Self::Storage(error) => storage_code(error),
+            Self::InvalidId(_) => "task_invalid_id",
             Self::NotFound | Self::TypeMismatch { .. } | Self::SchemaMismatch => "task_not_found",
             Self::Closed => "task_closed",
         }

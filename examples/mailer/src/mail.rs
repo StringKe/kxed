@@ -57,7 +57,7 @@ fn rejected(code: &'static str) -> AppErr {
     AppErr::unprocessable("receipt cannot be delivered").with_code(code)
 }
 
-/// 4xx 回复表示服务端没收下，返回 503；连接或读写中断时邮件可能已被接收，返回 502（`Indeterminate`）；5xx 与非法地址返回 422 直接进死信。
+/// 4xx 回复表示服务端没收下，返回 503；连接或读写中断时邮件可能已被接收，返回 502（`Indeterminate`）；5xx、非法地址与构造不出的邮件返回 422 直接进死信。
 /// 重发时 `message_id` 不变，收件端据此识别至少一次投递带来的重复。
 pub(crate) async fn send_receipt(
     mailer: &Mailer,
@@ -67,12 +67,12 @@ pub(crate) async fn send_receipt(
 ) -> Result<(), AppErr> {
     let to: Mailbox = email.parse().map_err(|_| rejected("invalid_recipient"))?;
     let message = Message::builder()
-        .from(FROM.parse().map_err(AppErr::internal)?)
+        .from(FROM.parse().map_err(|_| rejected("invalid_sender"))?)
         .to(to)
         .message_id(Some(message_id.to_owned()))
         .subject(format!("Receipt for order {order_id}"))
         .body(format!("Thanks for order {order_id}."))
-        .map_err(AppErr::internal)?;
+        .map_err(|_| rejected("invalid_message"))?;
     match mailer.send(message).await {
         Ok(_) => Ok(()),
         Err(error) if error.is_permanent() => Err(rejected("recipient_rejected")),
