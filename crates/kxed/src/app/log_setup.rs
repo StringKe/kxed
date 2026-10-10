@@ -23,11 +23,50 @@ impl App {
     }
 
     pub(super) fn install_logging(&mut self) -> crate::Result<Option<LogGuard>> {
-        match std::mem::replace(&mut self.logging, LogSetup::Disabled) {
-            LogSetup::Disabled => Ok(None),
-            LogSetup::FromEnv if tracing::dispatcher::has_been_set() => Ok(None),
-            LogSetup::FromEnv => Ok(Some(Logging::from_env()?.init()?)),
-            LogSetup::Custom(logging) => Ok(Some(logging.init()?)),
-        }
+        let logging = match &self.logging {
+            LogSetup::Disabled => None,
+            LogSetup::FromEnv if tracing::dispatcher::has_been_set() => None,
+            LogSetup::FromEnv => Some(self.env_logging()?),
+            LogSetup::Custom(logging) => Some(logging.clone()),
+        };
+        self.logging = LogSetup::Disabled;
+        Ok(logging.map(Logging::init).transpose()?)
+    }
+
+    /// 预检报出入口安装日志时才会遇到的解析错误；`telemetry` 段已由 section 校验覆盖，这里不重复报。
+    pub(super) fn logging_error(&self) -> Option<String> {
+        let parsed = match &self.logging {
+            LogSetup::FromEnv if !tracing::dispatcher::has_been_set() => {
+                Logging::from_variables().map(drop)
+            }
+            LogSetup::Custom(logging) => logging.env_filter().map(drop),
+            LogSetup::FromEnv | LogSetup::Disabled => Ok(()),
+        };
+        parsed.err().map(|error| error.to_string())
+    }
+
+    /// `telemetry` 与 App 读同一个 loader，`App::config` 换了配置目录时 OTLP 跟着换。
+    fn env_logging(&self) -> crate::Result<Logging> {
+        let logging = Logging::from_variables()?;
+        #[cfg(feature = "otel")]
+        let logging = logging.telemetry(&self.loader().load()?)?;
+        Ok(logging)
+    }
+}
+
+#[cfg(all(test, feature = "otel"))]
+mod tests {
+    use crate::App;
+    use kxed_core::ConfigLoader;
+
+    #[test]
+    fn default_logging_reads_telemetry_through_the_loader_given_to_the_app() {
+        let loader = ConfigLoader::testing()
+            .with_override("telemetry.otlp.enabled", true)
+            .unwrap()
+            .with_override("telemetry.service_name", "orders")
+            .unwrap();
+        let logging = App::new().config(loader).env_logging().unwrap();
+        assert!(format!("{logging:?}").contains("otlp: true"), "{logging:?}");
     }
 }

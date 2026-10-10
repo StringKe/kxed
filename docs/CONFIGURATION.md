@@ -78,6 +78,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | Resident 托管 | 托管 Resident 的进程关了 Task 执行面，见 [推导默认值与键间约束](#推导默认值与键间约束) |
 | 进程内数据面 | 集群成员选中了没有承认的进程内实现，见 [进程内数据面的集群判定](#进程内数据面的集群判定) |
 | 未认领 namespace | `config.strict` 为 `true` 时存在没有认领的 namespace，见 [section 的归属](#section-的归属) |
+| 进程日志 | `KXED_LOG_FORMAT` 不是 `text` 或 `json`、`RUST_LOG` 或 `App::logging` 给的过滤器无法解析；这一项不在 `start` 里，判定与 `run()`、`supervise()`、`run_command()` 安装日志时相同，写了 `App::without_logging()` 或进程已装全局 subscriber 时不判定 |
 
 ### 不在预检范围的项
 
@@ -95,7 +96,6 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
 - `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。Cron 表达式解析、计划名长度与同一 Task 类型下的重名在登记时判定，属于预检范围。
 - Task 存储连不上、存储文件或目录对运行用户不可写：预检不打开存储，由 `start` 判定。
-- 进程日志的环境变量：`KXED_LOG_FORMAT` 的非法值与无法解析的 `RUST_LOG` 在预检之后安装日志时才报错，预检照常 PASS，`run()`、`supervise()` 与 `run_command()` 随后启动失败。
 - `server.addr_file` 指向的路径能否写入：全部 plugin ready 之后才写，写不进去时启动失败并回滚，预检不尝试写。
 
 ### plugin 配置错误
@@ -512,7 +512,7 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 | `telemetry.logs.enabled` | `false`；经 OTLP `/v1/logs` 导出日志，exporter、hyper、h2、reqwest 与 tower 自身的日志不导出。`traces`、`metrics`、`logs` 至少开一项，只开 logs 也合法 |
 | `telemetry.logs.level` | `info`，取 `trace`、`debug`、`info`、`warn`、`error`；非法值即使导出关闭也启动失败 |
 
-`run`、`supervise` 与 `run_command` 默认安装的日志在 `otel` 构建下自己执行一次 `ConfigLoader::new().load()` 读取 `telemetry`，`kxed::logging::init()` 相同。用 `App::config(loader)` 换了配置来源的应用要让日志与 App 读同一份配置时，用同一个 loader 加载出 `repository`，再写 `.logging(Logging::new().telemetry(&repository)?)`。
+`run`、`supervise` 与 `run_command` 默认安装的日志在 `otel` 构建下用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry`，与 App 读同一份配置。不经 App 的 `kxed::logging::init()` 按 `ConfigLoader::new()` 读取。
 
 服务端模板（facade feature `templates`），namespace `templates`：
 

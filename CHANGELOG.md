@@ -408,6 +408,8 @@
 - 部署：[改造清单](deploy/README.md#改造清单) 新增「进程内数据面」一行，写明 k8s `template` 是 3 副本带 seeds，注册了 `SecurityPlugin` 或 `SessionPlugin` 的应用要配共享 Redis 或扩充 `fabric.allow_process_local`，否则 Pod 启动失败；`security.trusted_proxy.policy` 一行改为接入自有代理、Ingress 或 Gateway 时的必改项。Dockerfile 模板的 cache mount 加 `sharing=locked`，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 单列一行 `ENV` 并注明不带 `security` 时的换法。
 - 文档：FLY-GUIDE 写明 `DatabaseConfig::connect()` 建的池不带 `SeaOrmPlugin` 的健康探测与 graceful close；KNOWN-ISSUES 登记数据源后端版本下限、虚拟机整体暂停下的 Resident 租约、Search 同步 relay 的网络分区、多机 ssh 放置的 Task 分区、TiDB Cloud 的 Search 全文语义与 Dockerfile 模板的构建记录；SDUI 写明超过一页上限的连续浏览不在合同内；各处状态性 UNKNOWN 链接到 KNOWN-ISSUES 的登记行。
 - 部署：Dockerfile 模板从 `deploy/README.md` 的代码块移到真实文件 [`deploy/template/Dockerfile`](deploy/template/Dockerfile)，README 只保留说明。
+- `KXED_CONFIG_CHECK=1` 的预检解析 `KXED_LOG_FORMAT`、`RUST_LOG` 与 `App::logging` 给的过滤器，非法值记为 `error:` 并以 78 退出，不再预检 PASS 后才在 `run()`、`supervise()`、`run_command()` 安装日志时失败；`App::without_logging()` 或进程已装全局 subscriber 时不判定。见 [配置预检](docs/CONFIGURATION.md#检查项)。
+- `otel` 构建下 `run()`、`supervise()` 与 `run_command()` 默认安装的日志改用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry`，日志与 App 读同一份配置；不经 App 的 `kxed::logging::init()` 仍按 `ConfigLoader::new()` 读取。用 `.logging(Logging::new().telemetry(&repository)?)` 绕行的应用可以删掉这段。
 - 部署：[Dockerfile 模板](deploy/README.md#打包自有应用) 默认面向不注册 `SecurityPlugin` 的应用（README 快速开始的默认组合）：`ENV` 带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，预检行不带 `trusted_proxy.policy`；注册了 `SecurityPlugin` 的应用按模板注释删掉这一行 `ENV`，并在预检行加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
 
 ### 修复

@@ -80,23 +80,39 @@ impl Logging {
     }
 
     /// 在默认值之上读取 `RUST_LOG` 与 `KXED_LOG_FORMAT`；空值视为未设置，非法值报错而不是静默回退。
-    /// `otel` 构建另按 `ConfigLoader::new()` 读取 `telemetry` 配置段。
+    /// `otel` 构建另按 `ConfigLoader::new()` 读取 `telemetry` 配置段；`App` 的入口改用 `App::config` 的 loader。
     pub fn from_env() -> Result<Self, LoggingError> {
+        let logging = Self::from_variables()?;
+        #[cfg(feature = "otel")]
+        let logging = logging.telemetry(
+            &kxed_core::ConfigLoader::new()
+                .load()
+                .map_err(LoggingError::Config)?,
+        )?;
+        Ok(logging)
+    }
+
+    pub(crate) fn from_variables() -> Result<Self, LoggingError> {
+        Self::from_values(variable(FILTER_VARIABLE)?, variable(FORMAT_VARIABLE)?)
+    }
+
+    fn from_values(filter: Option<String>, format: Option<String>) -> Result<Self, LoggingError> {
         let mut logging = Self::new();
-        if let Some(filter) = variable(FILTER_VARIABLE)? {
+        if let Some(filter) = filter {
             logging.filter = filter;
         }
-        if let Some(format) = variable(FORMAT_VARIABLE)? {
+        if let Some(format) = format {
             logging.format = format.parse()?;
         }
-        #[cfg(feature = "otel")]
-        {
-            let repository = kxed_core::ConfigLoader::new()
-                .load()
-                .map_err(LoggingError::Config)?;
-            logging = logging.telemetry(&repository)?;
-        }
+        logging.env_filter()?;
         Ok(logging)
+    }
+
+    /// 只解析不安装，配置预检据此在启动前报出非法的过滤器。
+    pub(crate) fn env_filter(&self) -> Result<EnvFilter, LoggingError> {
+        EnvFilter::builder()
+            .parse(&self.filter)
+            .map_err(|source| LoggingError::InvalidFilter { source })
     }
 
     /// 按给定配置的 `telemetry` 段决定是否导出 OTLP traces 与 HTTP 指标。
@@ -130,9 +146,7 @@ impl Logging {
 
     /// 写 stdout，非阻塞，缓冲满时丢新行并计入 [`LogGuard::dropped_lines`]。
     pub fn init(self) -> Result<LogGuard, LoggingError> {
-        let filter = EnvFilter::builder()
-            .parse(&self.filter)
-            .map_err(|source| LoggingError::InvalidFilter { source })?;
+        let filter = self.env_filter()?;
         let (writer, worker) = NonBlockingBuilder::default()
             .lossy(true)
             .buffered_lines_limit(self.buffered_lines)
@@ -261,5 +275,30 @@ fn variable(name: &'static str) -> Result<Option<String>, LoggingError> {
             Ok(value) => Ok(Some(value)),
             Err(_) => Err(LoggingError::NonUnicodeEnvironment(name)),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LogFormat, Logging};
+
+    #[test]
+    fn invalid_variables_fail_while_parsing_before_any_subscriber_is_installed() {
+        let format = Logging::from_values(None, Some("jsonl".to_owned())).unwrap_err();
+        assert!(
+            format.to_string().contains("KXED_LOG_FORMAT \"jsonl\""),
+            "{format}"
+        );
+        let filter = Logging::from_values(Some("kxed=[".to_owned()), None).unwrap_err();
+        assert!(
+            filter.to_string().starts_with("log filter is invalid"),
+            "{filter}"
+        );
+        let parsed =
+            Logging::from_values(Some("warn".to_owned()), Some("json".to_owned())).unwrap();
+        assert_eq!(
+            (parsed.filter.as_str(), parsed.format),
+            ("warn", LogFormat::Json)
+        );
     }
 }

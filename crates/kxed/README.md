@@ -68,4 +68,4 @@ Cron 分页游标、`Parse*IdError` 与 `MAX_*` 常量这类低频名字在对�
 
 multipart 的 handler 参数写 `kxed::http::extract::Multipart`。请求体总量受 `server.http.max_body_bytes`（与 `security.body_limit_bytes` 取较小值）约束，超限返回 413 并关闭连接；上传节奏受 `server.http.body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时。单个字段的大小与字段数由 handler 在读取循环里自己累计。
 
-`otel` 构建下 `run()` 默认安装的日志自己执行一次 `ConfigLoader::new().load()` 读取 `telemetry` 段，配置错误让启动失败。用 `App::config(loader)` 换配置根的应用，用同一个 loader 先 `load()`，再写 `.logging(Logging::new().telemetry(&repository)?)`，日志与 App 读同一份配置。不经 `run()` 的程序调用 `kxed::logging::init()` 安装同一份默认设置，返回的 `LogGuard` 要活到 `main` 结束，析构时刷出 trace 与指标。
+`otel` 构建下 `run()` 默认安装的日志用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry` 段，配置错误让启动失败，日志与 App 读同一份配置。不经 `run()` 的程序调用 `kxed::logging::init()` 安装同一份默认设置（按 `ConfigLoader::new()` 读取 `telemetry`），返回的 `LogGuard` 要活到 `main` 结束，析构时刷出 trace 与指标。

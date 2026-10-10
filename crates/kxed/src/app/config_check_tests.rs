@@ -261,3 +261,22 @@ fn the_config_check_judges_livecell_forward_like_build() {
         "{auto}"
     );
 }
+
+/// 非法的日志过滤器在预检里报出，与 `run` 安装日志时的失败是同一条；解析在安装之前，不会留下全局 subscriber。
+#[tokio::test]
+async fn the_config_check_rejects_the_log_filter_that_run_rejects() {
+    let app = || {
+        App::new()
+            .config(runtime_with(&[]))
+            .logging(crate::logging::Logging::new().filter("kxed=["))
+    };
+    let report = app().check_config();
+    let rejected = report
+        .errors
+        .iter()
+        .find(|error| error.starts_with("log filter is invalid"))
+        .unwrap_or_else(|| panic!("{report}"))
+        .clone();
+    let message = app().run().await.expect_err("run fails").to_string();
+    assert_eq!(message, rejected);
+}

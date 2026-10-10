@@ -95,7 +95,7 @@ impl fmt::Display for ConfigReport {
 
 impl App {
     /// 加载并校验配置：framework 与应用自己的 section、本 App 注册或按类型声明（`plugins_with`、`declare_plugin`）的 plugin 的 section、`provide_with` 与 `config_rule` 的闭包、`uses_config` 声明的 section，以及与 `start` 同一判定的
-    /// App 登记与 setter 覆盖值、`provide` 与框架 state 的类型重复、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、Resident 托管、plugin 配置、plugin 依赖图、进程内数据面、未认领 namespace 和读取它的 plugin 没注册的 section。
+    /// App 登记与 setter 覆盖值、`provide` 与框架 state 的类型重复、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、Resident 托管、plugin 配置、plugin 依赖图、进程内数据面、未认领 namespace、读取它的 plugin 没注册的 section，以及 `run`、`supervise` 与 `run_command` 安装日志时读取的 `KXED_LOG_FORMAT` 与 `RUST_LOG`。
     /// 不启动 plugin，也不执行 `plugins_with` 的闭包：plugin 在 `start` 里加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，以及 plugin 在 start 里提供的 state 与 `provide` 的类型重复，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
@@ -179,6 +179,7 @@ impl App {
             report.errors.push(error.to_string());
         }
         report.push_unique(self.plugin_errors(parts, registered));
+        report.push_unique(self.logging_error());
         for check in kxed_core::section_checks() {
             for key in check.cluster_consistent {
                 let path = format!("{}.{key}", check.namespace);
