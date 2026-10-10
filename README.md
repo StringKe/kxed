@@ -15,14 +15,13 @@ kxed 是 Rust backend framework。HTTP、WebSocket、业务 TCP、业务 UDP、T
 name = "my-backend"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.98.1"
 
 [dependencies]
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-`edition` 保留 `cargo new` 生成的 2024；已有的 edition 2021 工程照常接入，不需要改 edition。
-
-`Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上；要固定到某个 commit，给每个指向本仓库的 git 依赖与补丁项都加同一个 `rev = "<commit>"`。发布前由 `cargo xtask readme-consumer` 在仓库外按这两个代码块原样建工程，用已推送的 commit 构建并运行。
+`edition` 保留 `cargo new` 生成的 2024，已有的 edition 2021 工程照常接入，不需要改 edition；`rust-version` 写 kxed 固定的版本。发布前由 `cargo xtask readme-consumer` 在仓库外按这两个代码块原样建工程，用已推送的 commit 构建并运行。
 
 在 `src/main.rs` 中注册 HTTP 路由：
 
@@ -40,14 +39,13 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-首次运行生成应用自己的 `Cargo.lock`，后续构建保留并使用它：
+运行：
 
 ```bash
-cargo generate-lockfile
-cargo run --locked
+cargo run
 ```
 
-另开终端访问 `http://127.0.0.1:8080/`。
+另开终端访问 `http://127.0.0.1:8080/`。第一次运行生成的 `Cargo.lock` 记下解析到的 commit，之后的构建固定在这个 commit 上，把它提交进仓库；要固定到某个 commit，给每个指向本仓库的 git 依赖与补丁项都加同一个 `rev = "<commit>"`。逐篇做下去见 [上手教程第一篇](docs/guide/01-start.md)。
 
 仓库内可直接运行同一示例：
 
