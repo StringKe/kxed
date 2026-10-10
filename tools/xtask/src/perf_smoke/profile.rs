@@ -207,11 +207,11 @@ SURFACES_HOST {"arch":"aarch64","cpus":18,"launcher":"local","os":"macos","produ
 
     #[test]
     fn an_unknown_ratio_line_does_not_claim_a_relation_to_the_ceiling() {
-        let mut checks = judge(&ratios(2.0), &[("S9", 2.369)]);
+        let mut checks = judge(&ratios(2.0), &[("S9", 2.681)]);
         host_bound(&mut checks, Some("machine profile differs"));
         assert_eq!(
             checks[0].line(),
-            "UNKNOWN S9 control / kxed = 4.7380 (not judged against 2.369 on this machine profile)"
+            "UNKNOWN S9 control / kxed = 5.3620 (not judged against 2.681 on this machine profile)"
         );
     }
 }

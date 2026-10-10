@@ -311,11 +311,13 @@ fn every_ceiling_covers_a_metric_the_smoke_measures() {
         .all(|(_, ceiling)| ceiling.is_finite() && *ceiling > 0.0));
 }
 
+/// 上限至少比已知单次样本高 10%，校准主机上 B0 的单次波动不会让冒烟误报。
+const SAMPLE_MARGIN: f64 = 1.1;
 /// 各项取校准、verify-all 与锚点对照记录里已知的单次最大值：S3 1.6169 来自 `ce0ccf10` 校准的负载离群，
-/// S2-16K、S15、S25 与 S10 1.5966 来自 `0c223554` 锚点对照的 HEAD，S9 2.3673 是锚点 `87ebe624` 第 4 轮、离上限只差 0.0017
-/// 的边界样本；同一对照第 6 轮 S10 的 2.5898 是 tokio 对照翻倍、kxed 不慢的离群，不收为样本（`docs/BENCH.md` 第 3.10 节）。
+/// S2-16K、S15、S25 与 S10 1.5966 来自 `0c223554` 锚点对照的 HEAD，S9 2.3673 是锚点 `87ebe624` 第 4 轮按单次 B0 归一的样本；
+/// 同一对照第 6 轮 S10 的 2.5898 是 tokio 对照翻倍、kxed 不慢的离群，不收为样本（`docs/BENCH.md` 第 3.10 节）。
 #[test]
-fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
+fn known_single_run_samples_under_host_load_stay_ten_percent_below_the_ceilings() {
     let samples = [
         ("B1", 0.0367),
         ("B2", 1.4751),
@@ -337,7 +339,7 @@ fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
     ];
     let ratios: Vec<_> = samples
         .iter()
-        .map(|(name, value)| ratio(name, *value))
+        .map(|(name, value)| ratio(name, *value * SAMPLE_MARGIN))
         .collect();
     let failed: Vec<_> = judge(&ratios, CEILINGS)
         .into_iter()
