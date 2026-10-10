@@ -14,7 +14,7 @@ This page explains how to choose a capability and where its boundaries lie. It i
 | Split work into parallel subtasks | Map | Waits for the subtasks to finish and returns a count summary |
 | Split and then aggregate results | MapReduce | Consumes a bounded result stream by ordinal and runs reduce |
 | Compute on an executing process and get a typed result back | Result dispatch | Waits for the function result or an explicit error |
-| Notify subscribers | Event | A default `#[on(E)]` subscriber runs once, only on the emitting process, at most once and with no durable replay; an `every_process` subscriber attempts the work once on every live process; `ctx.emit` admits one persistent Task for each `durable` subscriber, which runs at least once |
+| Notify subscribers | Event | A default `#[on(E)]` subscriber runs once, only on the emitting process, at most once and with no durable replay (with `.within(&txn)` it and the `every_process` subscribers run at least once after the commit); an `every_process` subscriber attempts the work once on every live process; `ctx.emit` admits one persistent Task for each `durable` subscriber, which runs at least once |
 | Operate on one account, room or other stateful entity | Resident | Locates the owner by business ID; calls to one entity run serially |
 | Send messages to online connections | Presence, push, broadcast | Locates connections and writes into bounded send queues; not a business acknowledgement |
 

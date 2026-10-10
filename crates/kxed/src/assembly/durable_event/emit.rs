@@ -8,8 +8,8 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 /// 一次发布投递全部订阅者，发布写法与订阅者的种类无关：每个 `#[on(E, durable)]` 订阅者各接纳一条持久 Task，
-/// 进程崩溃、重启或换进程执行都不丢；缺省与 `every_process` 订阅者按 at-most-once 投递。
-/// 不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。
+/// 进程崩溃、重启或换进程执行都不丢；缺省与 `every_process` 订阅者不带 `.within` 时至多一次，带 `.within` 时在提交后
+/// 至少一次（SPEC 第 7.9 节）。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。
 pub trait AppCtxEvents {
     /// `ctx.emit(event).await?` 立即发布；`.key(..)` 与 `.within(..)` 见 [`Emit`]。
     fn emit<E: Event>(&self, event: E) -> Emit<'_, E>;
@@ -34,7 +34,8 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxEvents for X {
 type Prepare<E> = fn(&AppCtx, &E, Option<&IdempotencyKey>, bool) -> Result<Publication, EmitError>;
 type Running<'a> = Pin<Box<dyn Future<Output = Result<(), EmitError>> + Send + 'a>>;
 
-/// `ctx.emit(event)` 返回的发布 future，`.await` 才真正发布。durable 订阅者逐条接纳，前面已接纳、后面失败时返回 `PartiallyAdmitted`。
+/// `ctx.emit(event)` 返回的发布 future，`.await` 才真正发布。不带 `.within` 时 durable 订阅者逐条接纳，前面已接纳、后面失败
+/// 返回 `PartiallyAdmitted`；带 `.within` 时任一条失败都返回该条的 `Submit` 错误，回滚事务即撤销全部。
 /// 它本身是 `Future`：`let _ = ctx.emit(e);` 触发 clippy 的 `let_underscore_future`，没有 `.await` 就丢弃时写一条 warn。
 #[must_use = "an event is published only when the Emit future is awaited"]
 pub struct Emit<'a, E> {

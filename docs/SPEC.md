@@ -1204,8 +1204,8 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 | 声明 | `OnDelivery` | 执行次数 | `ctx.emit` 的投递方式 |
 |---|---|---|---|
-| `#[on(E)]` | `Once`（缺省） | 只在 emit 所在进程执行一次，at-most-once | 进本机 subscriber queue |
-| `#[on(E, every_process)]` | `EveryProcess` | 每个活进程各一次，N 个进程执行 N 次，at-most-once | 进本机 queue，并经 `KIND_EVENT` 发给每个活进程 |
+| `#[on(E)]` | `Once`（缺省） | 只在 emit 所在进程执行一次，at-most-once；带 `.within` 时在提交后至少一次（见「持久订阅」） | 进本机 subscriber queue |
+| `#[on(E, every_process)]` | `EveryProcess` | 每个活进程各一次，N 个进程执行 N 次，at-most-once；带 `.within` 时同上 | 进本机 queue，并经 `KIND_EVENT` 发给每个活进程 |
 | `#[on(E, durable)]` | `Durable` | 每个订阅者至少一次，经持久 Task 执行 | 每个订阅者接纳一条持久 Task（见「持久订阅」） |
 
 一次 `ctx.emit` 让每类订阅者各按自己的方式收到；给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化（`every_process` 订阅里发布返回 `ForbiddenOrigin`、要求 Task 存储、载荷上限收紧到 Task 输入上限、其余订阅者满载不再返回 `Busy`）见 [Event 教程的 durable 订阅](guide/07-events.md#durable-订阅)。不带 `.within` 且没有 durable 订阅者的发布不要求 Task 存储，也不碰 `TaskService`。facade 只导出 `ctx.emit` 这一个入口；直接依赖 `kxed-event` 的 capability 层 `EventService::emit` 与 `kxed_event::AppCtxEvents::emit` 只投递前两类，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total{identity}` 并按事件限频写 warn；应用经 `kxed::prelude` 发布不会走到这条路径。

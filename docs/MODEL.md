@@ -14,7 +14,7 @@ kxed 在同一份 Rust 业务代码里组合网络服务、后台任务、事件
 | 拆分并行子任务 | Map | 等待子任务终态，返回计数摘要 |
 | 拆分后聚合结果 | MapReduce | 按 ordinal 消费有界结果流并执行 reduce |
 | 在执行进程计算并取回 typed result | Result dispatch | 等待函数结果或明确错误 |
-| 通知订阅者 | Event | 缺省 `#[on(E)]` 只在 emit 所在进程执行一次，至多一次，不持久回放；`every_process` 订阅者在每个活进程各尝试处理一次；`ctx.emit` 为每个 `durable` 订阅者各接纳一个持久 Task，至少执行一次 |
+| 通知订阅者 | Event | 缺省 `#[on(E)]` 只在 emit 所在进程执行一次，至多一次，不持久回放（带 `.within(&txn)` 时它与 `every_process` 订阅者在提交后至少一次）；`every_process` 订阅者在每个活进程各尝试处理一次；`ctx.emit` 为每个 `durable` 订阅者各接纳一个持久 Task，至少执行一次 |
 | 操作同一个账号、房间或其他有状态实体 | Resident | 按业务 ID 定位 owner，同一实体的调用串行执行 |
 | 向在线连接发送消息 | Presence、push、broadcast | 定位连接并写入有界发送队列，不是业务确认 |
 
