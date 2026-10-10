@@ -3,7 +3,7 @@
 
 use crate::access::Operator;
 use kxed::prelude::*;
-use kxed::task::CronCancelOutcome;
+use kxed::task::{CronCancelOutcome, CronScheduleId};
 
 /// 每秒一次是 6 段表达式（秒 分 时 日 月 周）的合法最小间隔，解析时补齐年段。
 /// 冒烟需要在几十秒的窗口里观察到足够多的 occurrence。
@@ -11,7 +11,8 @@ const TICK_EXPRESSION: &str = "* * * * * *";
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct ScheduleIdResponse {
-    id: String,
+    #[schema(value_type = String)]
+    id: CronScheduleId,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -36,9 +37,7 @@ pub(super) async fn create_tick_schedule(
     ctx: AppCtx,
 ) -> Result<Json<ScheduleIdResponse>, AppErr> {
     let handle = ctx.schedule_cron(TICK_EXPRESSION, CronTick).await?;
-    Ok(Json(ScheduleIdResponse {
-        id: handle.id().to_string(),
-    }))
+    Ok(Json(ScheduleIdResponse { id: handle.id() }))
 }
 
 #[utoipa::path(
@@ -48,10 +47,10 @@ pub(super) async fn create_tick_schedule(
 )]
 pub(super) async fn cancel_schedule(
     _operator: Operator,
-    Path(id): Path<String>,
+    Path(id): Path<CronScheduleId>,
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {
-    let handle = ctx.lookup_schedule::<CronTick>(&id).await?;
+    let handle = ctx.lookup_schedule::<CronTick>(id).await?;
     let outcome = handle.cancel().await?;
     let cancel = match outcome {
         CronCancelOutcome::Cancelled => "cancelled".to_owned(),

@@ -1,6 +1,6 @@
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::task::TaskPriority;
+use kxed::task::{TaskId, TaskPriority};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// 模拟的支付网关：下线期间扣款以业务错误失败并进入死信，恢复后由运维重放。
@@ -67,7 +67,7 @@ pub(crate) async fn charge(
     let handle = ctx.submit(ChargeCard { order }).await?;
     Ok((
         StatusCode::ACCEPTED,
-        Json(json!({ "task_id": handle.id().to_string() })),
+        Json(json!({ "task_id": handle.id() })),
     ))
 }
 
@@ -93,15 +93,15 @@ pub(crate) async fn export_report(
     let handle = submit.await?;
     Ok((
         StatusCode::ACCEPTED,
-        Json(json!({ "task_id": handle.id().to_string() })),
+        Json(json!({ "task_id": handle.id() })),
     ))
 }
 
 pub(crate) async fn charge_status(
     ctx: AppCtx,
-    Path(id): Path<String>,
+    Path(id): Path<TaskId>,
 ) -> Result<Json<Value>, AppErr> {
-    let handle = ctx.lookup_task::<ChargeCard>(&id).await?;
+    let handle = ctx.lookup_task::<ChargeCard>(id).await?;
     Ok(Json(json!({ "status": handle.status().await? })))
 }
 

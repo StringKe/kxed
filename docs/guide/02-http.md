@@ -263,14 +263,15 @@ App::new().routes(|router| {
 <!-- 不编译：片段，PlaceOrder 与 NewOrder 由应用自己定义，完整工程见 full-backend 示例 -->
 ```rust,ignore
 use kxed::http::extract::IdempotencyKeyHeader;
+use kxed::task::TaskId;
 
 async fn place_order(
     ctx: AppCtx,
     key: Option<IdempotencyKeyHeader>,
     Json(order): Json<NewOrder>,
-) -> Result<Json<String>, AppErr> {
+) -> Result<Json<TaskId>, AppErr> {
     let handle = ctx.submit(PlaceOrder::from(order)).maybe_key(key).await?;
-    Ok(Json(handle.id().to_string()))
+    Ok(Json(handle.id()))
 }
 ```
 

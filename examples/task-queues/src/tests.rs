@@ -37,11 +37,11 @@ async fn call(request: kxed::testing::reqwest::RequestBuilder) -> (u16, Value) {
 async fn submitted(app: &TestApp, path: &str) -> TaskId {
     let (status, body) = call(app.post(path)).await;
     assert_eq!(status, 202, "{body}");
-    body["task_id"].as_str().unwrap().parse().unwrap()
+    kxed::serde_json::from_value(body["task_id"].clone()).unwrap()
 }
 
 async fn settle<T: TaskSpec>(app: &TestApp, id: TaskId) -> TaskStatus {
-    let handle = app.lookup_task::<T>(&id.to_string()).await.unwrap();
+    let handle = app.lookup_task::<T>(id).await.unwrap();
     kxed::tokio::time::timeout(EVENT_LIMIT, handle.outcome())
         .await
         .expect("the task reaches a terminal state")
@@ -143,7 +143,7 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
     let requeue = format!("/admin/tasks/dead/{dead}/requeue");
     let (status, body) = call(app.post(&requeue).bearer_auth(TOKEN)).await;
     assert_eq!(status, 200, "{body}");
-    let replacement: TaskId = body["task_id"].as_str().unwrap().parse().unwrap();
+    let replacement: TaskId = kxed::serde_json::from_value(body["task_id"].clone()).unwrap();
     assert_ne!(replacement, dead);
     let (status, _) = call(app.get(&format!("/charges/{dead}/status"))).await;
     assert_eq!(status, 404);

@@ -1,10 +1,28 @@
+use crate::identity::text_serde::readable_as_text;
 use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
+/// JSON、`Path` 与 `Query` 里是与 `Display` 相同的 32 位十六进制文本。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CronScheduleId([u8; 16]);
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename = "CronScheduleId")]
+struct RawCronScheduleId([u8; 16]);
+
+impl From<CronScheduleId> for RawCronScheduleId {
+    fn from(id: CronScheduleId) -> Self {
+        Self(id.0)
+    }
+}
+
+impl From<RawCronScheduleId> for CronScheduleId {
+    fn from(raw: RawCronScheduleId) -> Self {
+        Self(raw.0)
+    }
+}
+
+readable_as_text!(CronScheduleId, RawCronScheduleId);
 
 impl CronScheduleId {
     pub const fn from_bytes(bytes: [u8; 16]) -> Self {
@@ -40,14 +58,43 @@ impl FromStr for CronScheduleId {
 #[error("CronScheduleId must be exactly 32 hexadecimal ASCII characters")]
 pub struct ParseCronScheduleIdError;
 
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
+/// JSON、`Path` 与 `Query` 里是与 `Display` 相同的 `<schedule id>:<到期毫秒>:<序号>` 文本。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CronOccurrenceId {
     schedule_id: CronScheduleId,
     scheduled_unix_millis: i64,
     sequence: u32,
 }
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename = "CronOccurrenceId")]
+struct RawCronOccurrenceId {
+    schedule_id: CronScheduleId,
+    scheduled_unix_millis: i64,
+    sequence: u32,
+}
+
+impl From<CronOccurrenceId> for RawCronOccurrenceId {
+    fn from(id: CronOccurrenceId) -> Self {
+        Self {
+            schedule_id: id.schedule_id,
+            scheduled_unix_millis: id.scheduled_unix_millis,
+            sequence: id.sequence,
+        }
+    }
+}
+
+impl From<RawCronOccurrenceId> for CronOccurrenceId {
+    fn from(raw: RawCronOccurrenceId) -> Self {
+        Self {
+            schedule_id: raw.schedule_id,
+            scheduled_unix_millis: raw.scheduled_unix_millis,
+            sequence: raw.sequence,
+        }
+    }
+}
+
+readable_as_text!(CronOccurrenceId, RawCronOccurrenceId);
 
 impl CronOccurrenceId {
     /// 存储层记录的 occurrence 以 schedule 与到期时刻定位，`sequence` 固定为 0。

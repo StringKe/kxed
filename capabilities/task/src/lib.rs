@@ -34,7 +34,7 @@ mod submit;
 mod task_plugin;
 mod trigger;
 
-pub use app_ext::AppCtxTasks;
+pub use app_ext::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};
 pub use context::{CancellationToken, MapCtx, ReduceCtx, TaskCtx, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
 pub use cron::{

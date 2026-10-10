@@ -1,7 +1,7 @@
 use crate::access::Operator;
 use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
-use kxed::task::{CancelOutcome, TaskHandle, TaskOutcome};
+use kxed::task::{CancelOutcome, TaskId, TaskOutcome};
 use std::time::Duration;
 
 const MAX_SLEEP_MS: u64 = 60_000;
@@ -15,7 +15,8 @@ pub(super) struct SleepQuery {
 
 #[derive(Serialize, utoipa::ToSchema)]
 pub(super) struct TaskIdResponse {
-    id: String,
+    #[schema(value_type = String)]
+    id: TaskId,
 }
 
 #[derive(Serialize, utoipa::ToSchema)]
@@ -72,9 +73,7 @@ pub(super) async fn submit_sleep(
         .submit(SleepTask { millis: query.ms })
         .maybe_key(key)
         .await?;
-    Ok(Json(TaskIdResponse {
-        id: handle.id().to_string(),
-    }))
+    Ok(Json(TaskIdResponse { id: handle.id() }))
 }
 
 #[utoipa::path(
@@ -83,10 +82,10 @@ pub(super) async fn submit_sleep(
 )]
 pub(super) async fn task_status(
     _operator: Operator,
-    Path(id): Path<String>,
+    Path(id): Path<TaskId>,
     ctx: AppCtx,
 ) -> Result<Json<StatusResponse>, AppErr> {
-    let handle = task_handle(&ctx, &id).await?;
+    let handle = ctx.lookup_task::<SleepTask>(id).await?;
     let status = handle.status().await?;
     Ok(Json(StatusResponse {
         status: status.to_string(),
@@ -102,10 +101,10 @@ pub(super) async fn task_status(
 )]
 pub(super) async fn task_result(
     _operator: Operator,
-    Path(id): Path<String>,
+    Path(id): Path<TaskId>,
     ctx: AppCtx,
 ) -> Result<Json<OutcomeResponse>, AppErr> {
-    let handle = task_handle(&ctx, &id).await?;
+    let handle = ctx.lookup_task::<SleepTask>(id).await?;
     let outcome = handle.outcome().await?;
     let response = match outcome.as_ref() {
         TaskOutcome::Succeeded(value) => OutcomeResponse {
@@ -126,10 +125,10 @@ pub(super) async fn task_result(
 )]
 pub(super) async fn cancel_task(
     _operator: Operator,
-    Path(id): Path<String>,
+    Path(id): Path<TaskId>,
     ctx: AppCtx,
 ) -> Result<Json<CancelResponse>, AppErr> {
-    let handle = task_handle(&ctx, &id).await?;
+    let handle = ctx.lookup_task::<SleepTask>(id).await?;
     let response = match handle.cancel().await? {
         CancelOutcome::Cancelled => CancelResponse {
             cancel: "cancelled",
@@ -141,10 +140,6 @@ pub(super) async fn cancel_task(
         },
     };
     Ok(Json(response))
-}
-
-async fn task_handle(ctx: &AppCtx, id: &str) -> Result<TaskHandle<SleepTask>, AppErr> {
-    Ok(ctx.lookup_task::<SleepTask>(id).await?)
 }
 
 const fn plain_outcome(outcome: &'static str) -> OutcomeResponse {

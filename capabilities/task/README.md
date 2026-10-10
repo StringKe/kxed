@@ -51,7 +51,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, AppErr> {
 
 提交从任何带 `AppCtx` 的上下文发起：`ctx.submit(task)` 返回 builder `Submit`，`.await` 时才接纳。缺省立即入队，`.at(time)` 在绝对时刻触发，`.after(delay)` 在相对延迟后触发；`.key`、`.retry`、`.timeout`、`.deadline`、`.priority`、`.affinity`、`.cancellation` 与 `.max_result` 都可省略，省略时取 `#[task]` 声明。SQL 存储下 `.within(&txn)` 把接纳写进调用方事务，见[事务内提交](#事务内提交)。`AppState` 里没有 `TaskService` 或 service 已停机时返回 `TaskSubmitError::Closed`（Cron 为 `CronScheduleError::Closed`）。
 
-`handle.output().await?` 等到终态并取出 `T::Output`，其余结局进 `TaskOutputError`，`?` 转成 `AppErr`：handler 自己返回的错误（含 Map、Reduce 阶段与重试用尽）原样转换，`Cancelled` 为 409 `task_cancelled`，`DeadlineExceeded` 为 504 `task_deadline_exceeded`，`Lost` 为 502 `task_lost`，框架失败与结果读取错误沿用各自的分类。需要区分每一种结局时用 `handle.outcome()` 拿完整的 `TaskOutcome`。按字符串 id 回查用 `ctx.lookup_task::<T>(&id)`，id 不合法为 400 `task_invalid_id`。`TaskStatus` 的 serde 与 `Display` 都是 snake_case（如 `waiting_children`），可以直接写进响应。
+`handle.output().await?` 等到终态并取出 `T::Output`，其余结局进 `TaskOutputError`，`?` 转成 `AppErr`：handler 自己返回的错误（含 Map、Reduce 阶段与重试用尽）原样转换，`Cancelled` 为 409 `task_cancelled`，`DeadlineExceeded` 为 504 `task_deadline_exceeded`，`Lost` 为 502 `task_lost`，框架失败与结果读取错误沿用各自的分类。需要区分每一种结局时用 `handle.outcome()` 拿完整的 `TaskOutcome`。回查用 `ctx.lookup_task::<T>(id)`，收 `TaskId` 或它的文本，文本不合法为 400 `task_invalid_id`。`TaskId` 在 JSON、`Path` 与 `Query` 里是 32 位十六进制字符串，可以直接放进请求与响应。`TaskStatus` 的 serde 与 `Display` 都是 snake_case（如 `waiting_children`），可以直接写进响应。
 
 运行期登记 Cron 用 `ctx.schedule_cron("0 */5 * * * *", task)`，按名字对账用 `ctx.declare_cron(name, schedule, task)`；计划参数接受表达式字符串或 `CronSchedule`，要设 misfire 或 overlap 策略时才传 `CronSchedule`。Cron occurrence 的优先级与重试取声明值。
 

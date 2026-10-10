@@ -261,14 +261,15 @@ When clients resend the same request, write the handler parameter `Option<kxed::
 <!-- not compiled: a fragment; PlaceOrder and NewOrder are defined by the application, the complete project is the full-backend example -->
 ```rust,ignore
 use kxed::http::extract::IdempotencyKeyHeader;
+use kxed::task::TaskId;
 
 async fn place_order(
     ctx: AppCtx,
     key: Option<IdempotencyKeyHeader>,
     Json(order): Json<NewOrder>,
-) -> Result<Json<String>, AppErr> {
+) -> Result<Json<TaskId>, AppErr> {
     let handle = ctx.submit(PlaceOrder::from(order)).maybe_key(key).await?;
-    Ok(Json(handle.id().to_string()))
+    Ok(Json(handle.id()))
 }
 ```
 

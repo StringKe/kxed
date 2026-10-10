@@ -177,9 +177,9 @@ pub mod task {
     pub use kxed_task::storage;
     pub use kxed_task::{AfterTrigger, AtTrigger, InstanceTrigger, TriggerError};
     pub use kxed_task::{
-        AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, MapChildOutcome, MapCtx,
-        MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask, ReduceCtx, TaskCtx, TaskMode,
-        TaskOrigin, TaskSpec,
+        AppCtxTasks, CancellationToken, ChildKey, ChildOutcomeOf, IntoCronScheduleId, IntoTaskId,
+        MapChildOutcome, MapCtx, MapEmitError, MapReduceTask, MapReport, MapTask, NormalTask,
+        ReduceCtx, TaskCtx, TaskMode, TaskOrigin, TaskSpec,
     };
     pub use kxed_task::{
         CancelOutcome, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,

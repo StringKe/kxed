@@ -16,7 +16,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
@@ -3074,13 +3074,13 @@ rg -n 'Multipart|MultipartError|map_err\(malformed' -g '*.rs'
 
 引入提交：`b878d4be`（2026-10-10）
 
-`AppCtxTasks::lookup_schedule::<T>` 的参数由 `CronScheduleId` 改为 `&str`，与 `lookup_task` 相同：handler 直接传路径或请求体里的 id 字符串，不合法时返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 是 400 `task_invalid_id`。`TaskService::lookup_schedule` 仍收 `CronScheduleId`。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。
+`AppCtxTasks::lookup_schedule::<T>` 的参数与 `lookup_task` 相同，收 `CronScheduleId` 或它的文本（`impl IntoCronScheduleId`，见 [task-id-text](#task-id-text)）：文本不合法时返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 是 400 `task_invalid_id`。`TaskService::lookup_schedule` 仍收 `CronScheduleId`。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。
 
 ```bash
 rg -n 'lookup_schedule::<|CronLookupError::|CronReconcileError \{' -g '*.rs'
 ```
 
-迁移：`ctx.lookup_schedule::<T>(CronScheduleId::from_str(&id)?)` 改为 `ctx.lookup_schedule::<T>(&id)`；手里已有 `CronScheduleId` 时写 `ctx.lookup_schedule::<T>(&id.to_string())` 或改用 `TaskService::lookup_schedule`。穷举匹配 `CronLookupError` 的代码补 `InvalidId(_)` 分支或沿用 `_` 分支；`CronReconcileError { retired, error }` 模式改为 `CronReconcileError { retired, error, .. }`。
+迁移：`ctx.lookup_schedule::<T>(CronScheduleId::from_str(&id)?)` 改为 `ctx.lookup_schedule::<T>(&id)`；手里已有 `CronScheduleId` 时直接写 `ctx.lookup_schedule::<T>(id)`。穷举匹配 `CronLookupError` 的代码补 `InvalidId(_)` 分支或沿用 `_` 分支；`CronReconcileError { retired, error }` 模式改为 `CronReconcileError { retired, error, .. }`。
 
 ## emit-unified
 
@@ -3245,6 +3245,19 @@ rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
 ```
 
 迁移：直接返回 `self.app.call(..).await` 的函数改成 `Ok(self.app.call(..).await?)`；非 Fly 页面把 `let app = self.app.require()?;` 加 `.map_err(live_error_of)?` 的写法改成 `self.app.call(|app| async move { .. }).await?`。
+
+## task-id-text
+
+引入提交：Unreleased
+
+`TaskId`、`CronScheduleId` 与 `CronOccurrenceId` 在 JSON、`Path`、`Query`、`Form` 这类人读格式里改为与 `Display` 相同的字符串（前两者是 32 位小写十六进制，`CronOccurrenceId` 是 `<schedule id>:<到期毫秒>:<序号>`），原来是 16 个整数的数组（`CronOccurrenceId` 是带三个字段的对象）。二进制格式（postcard 帧与持久信封、CBOR）不变，wire 与已落库的字节照旧，混跑新旧进程不受影响。`AppCtxTasks::lookup_task` 与 `lookup_schedule` 的参数改为 `impl IntoTaskId` 与 `impl IntoCronScheduleId`，既收 id 本身，也收 `&str`、`&String` 文本。
+
+```bash
+rg -n 'TaskId|CronScheduleId|CronOccurrenceId|lookup_task|lookup_schedule' -g '*.rs'
+rg -n 'task_id|schedule_id' -g '*.ts' -g '*.js' -g '*.json'
+```
+
+迁移：把 id 用 serde 写进 JSON、并按整数数组解析的客户端与持久化 JSON 改按字符串读；以前写成数组的 JSON 记录要按字符串重写一次，否则读回时解析失败。handler 里的 `id.to_string()` 与 `Path<String>` 加 `parse::<TaskId>()?` 可以改成在响应结构体里直接放 `TaskId`、用 `Path<TaskId>` 提取，再把 id 交给 `ctx.lookup_task::<T>(id)`；这时路径里的 id 格式错误由提取器返回 400 `invalid_path`，原来是 400 `task_invalid_id`，按 code 分支的客户端一并处理。
 
 ## declared-names-report
 

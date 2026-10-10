@@ -140,7 +140,7 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 
 | 方法 | 作用 |
 |---|---|
-| `id()` | 不透明的 `TaskId`，`to_string()` 后交给调用方 |
+| `id()` | 不透明的 `TaskId`，直接放进 JSON 响应，在 JSON 与 URL 里是 32 位十六进制字符串 |
 | `status().await` | 当前状态的快照，不阻塞 |
 | `output().await` | 等到终态，成功时返回 `run` 的输出，其余结局是 `TaskOutputError`，handler 里直接 `?`；本进程仍缓存这个结果时每次调用复制一份，结果大又要多次读取时保存第一次取到的值 |
 | `outcome().await` | 等到终态，返回 `Result<Arc<TaskOutcome>, ResultReadError>`，`Ok` 里是完整的 `TaskOutcome`，需要区分每种结局时用 |
@@ -150,7 +150,16 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 
 `TaskStatus` 的非终态是 `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`，终态是 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`、`Dead`。它序列化与 `Display` 都是 snake_case，可以直接放进 JSON 响应。
 
-要让 HTTP 请求立即返回、调用方稍后再查时，返回 `handle.id()`，之后用 `ctx.lookup_task::<WordCount>(&id).await?` 取回 handle。非法 id 返回 400 `task_invalid_id`，不存在或类型不符返回 404。
+要让 HTTP 请求立即返回、调用方稍后再查时，返回 `handle.id()`，查询的路由直接用 `Path<TaskId>` 取 id，再用 `ctx.lookup_task::<WordCount>(id).await?` 取回 handle：
+
+```rust
+async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskStatus>, AppErr> {
+    let handle = ctx.lookup_task::<WordCount>(id).await?;
+    Ok(Json(handle.status().await?))
+}
+```
+
+`TaskId` 在 `Json`、`Path` 与 `Query` 里都按字符串进出，路径里的 id 格式不对时提取器返回 400 `invalid_path`；不存在或类型不符返回 404。手里是 id 文本时 `lookup_task` 同样收 `&str`，格式不对返回 400 `task_invalid_id`。
 
 ## 重试与错误分类
 

@@ -140,7 +140,7 @@ Task handlers read dependencies with `ctx.require_state::<T>()?` and `ctx.config
 
 | Method | Effect |
 |---|---|
-| `id()` | The opaque `TaskId`; hand it to the caller after `to_string()` |
+| `id()` | The opaque `TaskId`; put it straight into a JSON response, where it and URLs carry it as a 32-digit hexadecimal string |
 | `status().await` | A snapshot of the current state; does not block |
 | `output().await` | Waits for the final state; returns the output of `run` on success, and every other outcome is a `TaskOutputError`, which a handler uses with `?` directly; while this process still caches the result each call copies it, so keep the first value when a large result is read more than once |
 | `outcome().await` | Waits for the final state and returns `Result<Arc<TaskOutcome>, ResultReadError>`, with the full `TaskOutcome` in `Ok`; use it when each outcome needs its own handling |
@@ -150,7 +150,16 @@ A business error from `output()` converts back into `AppErr` unchanged, while ca
 
 The non-final states of `TaskStatus` are `Scheduled`, `Queued`, `Running`, `Mapping`, `WaitingChildren` and `Reducing`, and the final ones are `Succeeded`, `Failed`, `Cancelled`, `DeadlineExceeded`, `Lost` and `Dead`. It serializes and displays as snake_case, so it can go straight into a JSON response.
 
-To let the HTTP request return immediately and the caller come back later, return `handle.id()` and later get the handle back with `ctx.lookup_task::<WordCount>(&id).await?`. An invalid id returns 400 `task_invalid_id`, and a missing one or one of another type returns 404.
+To let the HTTP request return immediately and the caller come back later, return `handle.id()`; the status route takes the id with `Path<TaskId>` and gets the handle back with `ctx.lookup_task::<WordCount>(id).await?`:
+
+```rust
+async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskStatus>, AppErr> {
+    let handle = ctx.lookup_task::<WordCount>(id).await?;
+    Ok(Json(handle.status().await?))
+}
+```
+
+`TaskId` goes in and out of `Json`, `Path` and `Query` as a string; a malformed id in the path makes the extractor return 400 `invalid_path`, and a missing one or one of another type returns 404. With the id text in hand, `lookup_task` takes a `&str` as well, and malformed text returns 400 `task_invalid_id`.
 
 ## Retries and error classes
 

@@ -1,11 +1,45 @@
 use crate::{
     CronHandle, CronLookupError, CronReadError, CronScheduleError, CronScheduleId,
-    CronScheduleInfo, IntoCronSchedule, Submit, TaskHandle, TaskId, TaskLookupError, TaskService,
-    TaskSpec,
+    CronScheduleInfo, IntoCronSchedule, ParseCronScheduleIdError, ParseTaskIdError, Submit,
+    TaskHandle, TaskId, TaskLookupError, TaskService, TaskSpec,
 };
 use kxed_core::AppCtx;
 use std::future::Future;
 use std::sync::Arc;
+
+/// `lookup_task` 的 id：`Path<TaskId>` 或 `Json` 取出的 `TaskId`，或它的文本（`&str`、`&String`）。
+pub trait IntoTaskId {
+    fn into_task_id(self) -> Result<TaskId, ParseTaskIdError>;
+}
+
+impl IntoTaskId for TaskId {
+    fn into_task_id(self) -> Result<TaskId, ParseTaskIdError> {
+        Ok(self)
+    }
+}
+
+impl<T: AsRef<str> + ?Sized> IntoTaskId for &T {
+    fn into_task_id(self) -> Result<TaskId, ParseTaskIdError> {
+        self.as_ref().parse()
+    }
+}
+
+/// `lookup_schedule` 的 id：`CronScheduleId` 或它的文本（`&str`、`&String`）。
+pub trait IntoCronScheduleId {
+    fn into_cron_schedule_id(self) -> Result<CronScheduleId, ParseCronScheduleIdError>;
+}
+
+impl IntoCronScheduleId for CronScheduleId {
+    fn into_cron_schedule_id(self) -> Result<CronScheduleId, ParseCronScheduleIdError> {
+        Ok(self)
+    }
+}
+
+impl<T: AsRef<str> + ?Sized> IntoCronScheduleId for &T {
+    fn into_cron_schedule_id(self) -> Result<CronScheduleId, ParseCronScheduleIdError> {
+        self.as_ref().parse()
+    }
+}
 
 /// 从任何带 `AppCtx` 的上下文提交、回查 Task 与登记 Cron。service 取自 `AppState`，没有安装 `TaskPlugin` 时返回 `Closed`
 /// （`lookup_task` 的错误类型没有 `Closed`，返回同为 503 的 `OwnerUnavailable`）；停机后准入闸门同样返回 `Closed`，不绕过 drain。
@@ -13,10 +47,10 @@ pub trait AppCtxTasks {
     /// `ctx.submit(task).await?` 立即入队；`.at`、`.after`、`.key`、`.retry` 等链式方法见 [`Submit`]。
     fn submit<T: TaskSpec>(&self, task: T) -> Submit<'_, T>;
 
-    /// 按字符串 id 回查：id 不合法返回 `InvalidId`（400），类型不符与不存在同为 404。
+    /// 按 `TaskId` 或它的文本回查：文本不合法返回 `InvalidId`（400），类型不符与不存在同为 404。
     fn lookup_task<T: TaskSpec>(
         &self,
-        id: &str,
+        id: impl IntoTaskId,
     ) -> impl Future<Output = Result<TaskHandle<T>, TaskLookupError>> + Send;
 
     /// 运行期登记一个 Cron 计划；优先级取声明值，表达式写错返回 `InvalidSchedule`。
@@ -41,10 +75,10 @@ pub trait AppCtxTasks {
         limit: usize,
     ) -> impl Future<Output = Result<Vec<CronScheduleInfo>, CronReadError>> + Send;
 
-    /// 与 `lookup_task` 同样按字符串 id 回查：id 不合法返回 `InvalidId`（400），类型不符与不存在同为 404。
+    /// 与 `lookup_task` 同样按 id 或它的文本回查：文本不合法返回 `InvalidId`（400），类型不符与不存在同为 404。
     fn lookup_schedule<T: TaskSpec>(
         &self,
-        id: &str,
+        id: impl IntoCronScheduleId,
     ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send;
 }
 
@@ -59,10 +93,10 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
 
     fn lookup_task<T: TaskSpec>(
         &self,
-        id: &str,
+        id: impl IntoTaskId,
     ) -> impl Future<Output = Result<TaskHandle<T>, TaskLookupError>> + Send {
         let service = service(self);
-        let id = id.parse::<TaskId>();
+        let id = id.into_task_id();
         async move {
             let id = id.map_err(TaskLookupError::InvalidId)?;
             let service = service.ok_or(TaskLookupError::OwnerUnavailable)?;
@@ -114,10 +148,10 @@ impl<X: AsRef<AppCtx> + ?Sized> AppCtxTasks for X {
 
     fn lookup_schedule<T: TaskSpec>(
         &self,
-        id: &str,
+        id: impl IntoCronScheduleId,
     ) -> impl Future<Output = Result<CronHandle<T>, CronLookupError>> + Send {
         let service = service(self);
-        let id = id.parse::<CronScheduleId>();
+        let id = id.into_cron_schedule_id();
         async move {
             let id = id.map_err(CronLookupError::InvalidId)?;
             let service = service.ok_or(CronLookupError::Closed)?;
