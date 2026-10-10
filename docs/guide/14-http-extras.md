@@ -289,11 +289,11 @@ handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的�
 
 要在服务端渲染 HTML 页面或邮件正文时开 facade feature `templates`，注册 `TemplatesPlugin`，它在启动时从 `templates.dir`（默认 `templates`，相对路径按进程工作目录解析）加载 MiniJinja 模板，目录不存在时预检与启动都失败。
 
-handler 引入 `AppCtxTemplates` 后调用 `render_template`，返回的 `Rendered` 直接作响应：
+开了 `templates` feature 后 prelude 带上 `render_template`，handler 直接调用，返回的 `Rendered` 直接作响应：
 
 <!-- 不编译：TemplatesPlugin 要求 templates 目录存在，完整工程见 http-features 示例 -->
 ```rust,ignore
-use kxed::plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
+use kxed::plugins::templates::{Rendered, TemplatesPlugin};
 
 async fn welcome(ctx: AppCtx, Query(query): Query<WelcomeQuery>) -> Result<Rendered, AppErr> {
     ctx.render_template("welcome.html", kxed::serde_json::json!({ "name": query.name }))
@@ -351,11 +351,11 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 
 ## 对象存储
 
-开 facade feature `object-store`，注册 `ObjectStorePlugin::new()`。handler 引入 `AppCtxObjectStore` 后用 `ctx.object_stores()?` 读写：
+开 facade feature `object-store`，注册 `ObjectStorePlugin::new()`。prelude 带上 `object_stores`，handler 直接用 `ctx.object_stores()?` 读写：
 
 <!-- 不编译：需要 object-store feature 与 S3 配置，完整写法见 object-store README -->
 ```rust,ignore
-use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, AppCtxObjectStore, ObjectStorePlugin};
+use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, ObjectStorePlugin};
 
 async fn avatar(ctx: AppCtx, Path(user): Path<String>) -> Result<Vec<u8>, AppErr> {
     let bytes = ctx.object_stores()?.get(&ObjectPath::from(format!("avatars/{user}.png"))).await?;

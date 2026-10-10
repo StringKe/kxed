@@ -101,7 +101,7 @@ async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
     if let Err(error) = ctx.broadcast(&topic, event) {
-        kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+        kxed::tracing::warn!(%error, %topic, "room broadcast reached no member");
     }
 }
 
@@ -198,7 +198,7 @@ ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).aw
 
 发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
 
-失败时按错误的 `class()` 处理：确定没执行和结果未知的失败按退避重试，结局已定的失败（如 4xx）直接进死信。`AppErr::internal` 属于结果未知，会重试。分类见 [失败分类](../GLOSSARY.md#失败分类)。
+失败时按错误的 `class()` 处理：确定没执行和结果未知的失败按退避重试，结局已定的失败（如 4xx）直接进死信。`AppErr::internal` 属于结果未知，会重试。错误文本多长都按分类处理，进了死信后 `dead_letters` 的 `failure` 写明订阅者、Event 与原因。分类见 [失败分类](../GLOSSARY.md#失败分类)。
 
 每条投递记录是一条 Task 输入，载荷上限比普通 `emit` 小，装不下时 `emit_durable` 在提交前返回 413；大附件写进对象存储，事件只带引用。
 

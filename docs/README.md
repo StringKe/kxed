@@ -114,6 +114,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | Task 输入与结果上限 | `63,001`、`64,504` | `SPEC.md#71-封闭类型和声明` |
 | Resident 托管依赖 Task 执行面 | `residents.hosting.enabled requires tasks.execution.enabled` | `CONFIGURATION.md#推导默认值与键间约束` |
 | Resident 单帧上限 | `65024` | `RESIDENT.md#2-声明` |
-| 停机期限之和与部署退出窗口余量 | `共 17`、`仍留 3 秒` | `SPEC.md#13-生命周期` |
+| 停机期限之和与部署退出窗口余量 | `共 17`、`仍留 3 秒`、`3 秒 Fabric` | `SPEC.md#13-生命周期` |
+| section 归属判定 | `的闭包里读过它` | `CONFIGURATION.md#section-的归属` |
 
 AI 规则源位于 `.stdai/standards/`，只同步到 Claude Code 与 Codex。规则保存执行约束，reference 指向本索引和相关合同，不复制整份产品文档。带 stdagent marker 的文件通过 `stdagent sync --strict` 生成。

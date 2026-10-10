@@ -201,11 +201,10 @@ impl Store {
 use crate::store::{Article, Store};
 use kxed::plugins::livecell::fly::{ResourceAccess, ResourceContract, ResourceError};
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, MemoryRecords, RecordError, RecordSource, Rule, Schema, Select,
-    SelectOption, Table, TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
+    cell_text, MemoryRecords, RecordPage, RecordSource, Rule, Schema, Select, SelectOption, Table,
+    TableQuery, TableState, TextColumn, TextInput, Textarea, Viewer,
 };
 use kxed::serde_json::Value;
-use std::sync::Arc;
 
 #[derive(Clone)]
 pub(crate) struct Articles {
@@ -307,22 +306,10 @@ impl ResourceContract for Articles {
     }
 
     /// 每次取数都读一次当前数据，写操作之后的查询立刻反映新数据。
-    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
-        let articles = self.clone();
-        let viewer = viewer.clone();
-        record_loader(move |query: TableQuery| {
-            let articles = articles.clone();
-            let viewer = viewer.clone();
-            async move {
-                let tenant = articles.tenant(&viewer).await?;
-                let rows = articles.store.list(&tenant).await?;
-                MemoryRecords::new(rows)
-                    .searchable(["title", "body"])
-                    .load(&query)
-                    .await
-                    .map_err(RecordError::from)
-            }
-        })
+    async fn list(&self, viewer: &Viewer, query: &TableQuery) -> Result<RecordPage, ResourceError> {
+        let tenant = self.tenant(viewer).await?;
+        let rows = self.store.list(&tenant).await?;
+        Ok(MemoryRecords::new(rows).searchable(["title", "body"]).load(query).await?)
     }
 
     async fn find(&self, viewer: &Viewer, id: &i64) -> Result<Value, ResourceError> {
@@ -353,7 +340,7 @@ impl ResourceContract for Articles {
 }
 ```
 
-`MemoryRecords` 在内存里完成搜索、排序与分页，适合一个租户的数据量能整页读回的场景；数据量大时 `records` 改用 SeaORM 数据服务 `SeaOrmStore`，见 [Fly 合同](FLY.md)。
+`list` 取列表的一页，`MemoryRecords` 在内存里完成搜索、排序与分页，适合一个租户的数据量能整页读回的场景。数据量大时改在 `list` 里调用 SeaORM 数据服务 `SeaOrmStore::list`；要树形子行与展开行时改为实现 `records`，返回 `SeaOrmStore::records` 这类数据源，见 [Fly 合同](FLY.md)。
 
 新建 `src/home.rs`：
 
@@ -388,7 +375,7 @@ mod articles;
 mod home;
 mod store;
 
-use kxed::plugins::livecell::fly::{Panel, PanelAccess, PanelFuture};
+use kxed::plugins::livecell::fly::{Panel, PanelAccess};
 use kxed::plugins::livecell::sdui::{Brand, Viewer};
 use kxed::plugins::livecell::{style, Layout, LivecellPlugin};
 use kxed::prelude::*;
@@ -397,9 +384,9 @@ use std::sync::Arc;
 struct PublicDemoAccess;
 
 impl PanelAccess for PublicDemoAccess {
-    fn allows<'a>(&'a self, _panel: &'a str, _viewer: &'a Viewer, _path: &'a str) -> PanelFuture<'a, bool> {
+    async fn allows(&self, _panel: &str, _viewer: &Viewer, _path: &str) -> Result<bool, String> {
         // 此示例只有公开的临时文章；生产应用必须查询真实权限，见第 7 节。
-        Box::pin(async { Ok(true) })
+        Ok(true)
     }
 }
 
@@ -468,14 +455,14 @@ Back to Articles
 
 | 页面 | 路由 pattern | 调用的契约方法 |
 |---|---|---|
-| `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`records`、`key_field`、`plural_label`、`label`、`delete`、`actions`、`authorize_action`、`run_action` |
+| `ListPage` | `/articles` | `access`（`None` 检查列表与新建，当前页每行再按 `Some(id)` 检查）、`table`、`table_defaults`、`tree_parent`、`list`、`records`、`key_field`、`plural_label`、`label`、`delete`、`actions`、`authorize_action`、`run_action` |
 | `CreatePage` | `/articles/create` | `access`（`None`）、`form`、`blank_form`、`mount_form`、`validator`、`dehydrator`、`create`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
 | `ViewPage` | `/articles/{id}` | `access`（`Some(id)`）、`find`、`record_value`、`infolist`、`record_label`、`label`、`plural_label`、`delete`（仅 `deletable()` 时）、`actions`、`authorize_action`、`run_action` |
 | `EditPage` | `/articles/{id}/edit` | `access`（`Some(id)`）、`find`、`record_value`、`mount_form`、`form`、`validator`、`dehydrator`、`update`、`delete`、`record_label`、`label`、`plural_label`、`actions`、`authorize_action`、`run_action` |
 
 表里的方法按有没有默认实现分两组。
 
-没有默认实现、每个 Resource 都必须写的：`label`、`form`、`access`、`records`、`find`、`create`、`update`、`delete`，以及 `Record`（要实现 `Serialize`）与 `Id` 两个关联类型。
+没有默认实现、每个 Resource 都必须写的：`label`、`form`、`access`、`find`、`create`、`update`、`delete`，`list` 与 `records` 二选一（两者都不写时列表页报错），以及 `Record`（要实现 `Serialize`）与 `Id` 两个关联类型。
 
 有默认实现的：
 
@@ -505,7 +492,7 @@ Back to Articles
 - `actions` 声明的动作在四个页面都会被装进页头或行操作，`authorize_action` 在生成可见性和执行前各检查一次，`run_action` 执行。`actions()` 留空时这三个方法都不会被调用；声明了动作却不实现 `authorize_action`，动作会被全部隐藏。
 - `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除（需要 `ViewPage::deletable()`）调用；`CreatePage` 不删除。
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选，后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。
-- `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装：`load`、`children` 与展开行的 `detail` 每次都用当前 viewer 重新取一次数据源。
+- `list` 与 `records` 不是由页面直接调用，而是经 `ListPage` 内部的数据源包装，每次都先按当前 viewer 重新检查列表权限：取一页调 `list`（默认转给 `records` 数据源的 `load`），树形子行与展开行的 `detail` 每次用当前 viewer 重新取一次 `records` 数据源。
 - `record_id` 在四个页面骨架里都不被读取，创建后的跳转直接用 `create` 返回的 `Id`。
 
 `Panel::resource` 注册全部四页。需要自定义页面组合时可以使用 `Panel::page` 与 `Panel::hidden_page` 分别注册导航入口和隐藏页面。独立使用 `ListPage` 时，`record_target` 控制整行链接：`RecordTarget::View` 去详情页，`RecordTarget::Edit`（默认值）去编辑页，`RecordTarget::None` 不添加链接。链接所指向的页面必须同时注册。
@@ -526,7 +513,7 @@ N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状
 
 组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。带审计列的实体用 SeaORM 数据服务 `SeaOrmStore` 时必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
 
-Fly 在每次页面加载、事件和列表查询时检查 `access`。`records(viewer)` 与四个数据操作接收可信 `Viewer`，service 必须在每条查询、总数统计与写入中包含租户条件。
+Fly 在每次页面加载、事件和列表查询时检查 `access`。`list`、`records` 与四个数据操作接收可信 `Viewer`，service 必须在每条查询、总数统计与写入中包含租户条件。
 
 ## 7. 登录、账户与租户
 
@@ -638,9 +625,10 @@ impl NewsroomConfig {
 新建 `src/db.rs`：
 
 ```rust
+use crate::seed::TENANT;
 use crate::store::entity as article;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
-use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr, Schema};
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
 use kxed::plugins::seaorm::{DatabaseConfig, MigrationLock, SerializedMigration};
@@ -661,7 +649,7 @@ pub(crate) struct Migrator;
 #[async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(CreateArticles)]
+        vec![Box::new(CreateArticles), Box::new(SeedArticles)]
     }
 }
 
@@ -678,6 +666,37 @@ impl MigrationTrait for CreateArticles {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let schema = Schema::new(manager.get_database_backend());
         manager.create_table(schema.create_table_from_entity(article::Entity)).await
+    }
+}
+
+struct SeedArticles;
+
+impl MigrationName for SeedArticles {
+    fn name(&self) -> &str {
+        "m20261006_000002_seed_articles"
+    }
+}
+
+/// 演示文章随迁移在迁移锁内写入，只执行一次；多个进程同时首次启动也不会重复插入。
+#[async_trait]
+impl MigrationTrait for SeedArticles {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        for (title, status, body) in [
+            ("Ship the admin panel", "published", "Panel skeleton, navigation and one resource."),
+            ("Draft the release notes", "draft", "Collect the changes worth announcing."),
+            ("Interview the on-call team", "draft", "Ask what breaks most often."),
+        ] {
+            article::ActiveModel {
+                tenant_id: Set(TENANT.to_owned()),
+                title: Set(title.to_owned()),
+                status: Set(status.to_owned()),
+                body: Set(body.to_owned()),
+                ..Default::default()
+            }
+            .insert(manager.get_connection())
+            .await?;
+        }
+        Ok(())
     }
 }
 ```
@@ -809,19 +828,18 @@ impl Store {
 }
 ```
 
-演示数据是一个租户 `acme`、它的管理员 `alice` 与三篇文章。重复启动不重复创建：已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态。
+演示数据是一个租户 `acme`、它的管理员 `alice` 与三篇文章。三篇文章已经由上文的 `SeedArticles` 迁移在迁移锁内写入，只执行一次；这里只建租户与账户，每一步都可以重复执行：已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态，多个进程同时首次启动时撞上同名账户就用已有的那个。自己的初始业务数据同样写成迁移，不要在迁移之外「先查空再插入」，那样多个进程同时启动会各插一份。
 
 新建 `src/seed.rs`：
 
 ```rust
-use crate::store::{Article, Store};
 use kxed::plugins::livecell::fly::account::AccountError;
 use kxed::plugins::livecell::fly::seaorm::account::NewAccount;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 
 pub(crate) const TENANT: &str = "acme";
 
-pub(crate) async fn seed(accounts: &SeaOrmAccountService, store: &Store, password: &str) -> kxed::Result<()> {
+pub(crate) async fn seed(accounts: &SeaOrmAccountService, password: &str) -> kxed::Result<()> {
     accounts.create_tenant(TENANT, "Acme News").await?;
     let alice = match accounts.find_user("alice").await? {
         Some(id) => id,
@@ -836,20 +854,6 @@ pub(crate) async fn seed(accounts: &SeaOrmAccountService, store: &Store, passwor
         },
     };
     accounts.add_member(alice, TENANT, "admin").await?;
-    if store.list(TENANT).await?.is_empty() {
-        for (title, status, body) in [
-            ("Ship the admin panel", "published", "Panel skeleton, navigation and one resource."),
-            ("Draft the release notes", "draft", "Collect the changes worth announcing."),
-            ("Interview the on-call team", "draft", "Ask what breaks most often."),
-        ] {
-            let article = Article {
-                title: title.to_owned(),
-                status: status.to_owned(),
-                body: body.to_owned(),
-            };
-            store.create(TENANT, article).await?;
-        }
-    }
     Ok(())
 }
 ```
@@ -887,10 +891,7 @@ async fn main() -> kxed::Result<()> {
     let livecell = LivecellPlugin::new().layout(Layout::new().styles([style!(file: "assets/app.css")]));
     let pages = livecell.runtime();
     App::new()
-        .check(|config| {
-            config.config::<DatabaseConfig>()?;
-            Ok(())
-        })
+        .uses_config::<DatabaseConfig>()
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
         .plugins_with(move |config| connect(config, pages))
@@ -907,7 +908,7 @@ async fn connect(
 
     let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
     let store = store::Store::new(database.clone(), service.clone());
-    seed::seed(&service, &store, newsroom.seed_password.expose_secret()).await?;
+    seed::seed(&service, newsroom.seed_password.expose_secret()).await?;
     SqlAuthStore::migrate(&database, config.config::<AuditConfig>()?.actor_id_kind()).await?;
     let auth_store = SqlAuthStore::new(database.clone(), "newsroom").await?;
     SqlSessionStore::migrate(&database).await?;
@@ -929,7 +930,7 @@ async fn connect(
 
 `main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。要连库才能构造的三个 plugin 共用同一个库、账户 service 与 `accounts`，放进 `plugins_with` 的闭包里一起构造，闭包返回它们组成的元组。
 
-两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，而是在闭包里自己连库，所以 `main` 用 `App::check` 读一次：这个判定在预检与正式启动里各执行一次，缺 `database.url` 时预检就报错，读过一次也表明这段配置由应用自己使用。漏写这几行时，配了 `database` 却没有注册 `SeaOrmPlugin`，预检与启动都会失败，报错列出 `database (SeaOrmPlugin)` 与改法（注册 plugin、删掉这段，或在 `App::check` 里读一次）。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
+两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，本教程不注册它，而是在闭包里自己连库，所以 `main` 写 `uses_config::<DatabaseConfig>()` 表明这段配置由应用自己使用：预检不执行闭包，这一行让预检与正式启动各读取校验一次，缺 `database.url` 时预检就报错。漏写这一行时，配了 `database` 却没有注册 `SeaOrmPlugin`，预检与启动都会失败，报错列出 `database (SeaOrmPlugin)` 与改法。`plugins_with` 的闭包从收到的 `ConfigRepository` 读 `database`、`newsroom` 与框架自己的 section：`SqlAuthStore::migrate` 的审计 id 类型取 `audit.actor_id_type`，与 Task 等内部表一致。
 
 `KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的三个 plugin 只执行类型级判定，例如 `FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 

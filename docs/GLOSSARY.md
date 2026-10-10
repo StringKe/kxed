@@ -18,7 +18,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | CallFailure | 跨能力出站调用错误共用的分类 trait：`class()`、`may_have_executed()`、`code()`，分工见下方 [失败分类](#失败分类) | [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览) |
 | CallRetry | 按 `class()` 重发一次调用的工具，`CallRetry::new(n).idempotent()` 声明调用幂等，判定见 [失败分类](#失败分类) | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
-| Cron schedule、occurrence | schedule 是一条 Cron 计划，分两种：`App::cron` 与 `declare_cron` 建的命名计划按名字对账，改内容是替换，删掉 `App::cron` 后下次启动取消；`schedule_cron` 建的内容计划由内容派生 `CronScheduleId`，改内容就是另一条计划。occurrence 是计划在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
+| Cron schedule、occurrence | schedule 是一条 Cron 计划，分两种：`App::cron` 与 `declare_cron` 建的命名计划按名字对账，改内容是替换，持久模式下删掉 `App::cron` 后下次启动取消（显式内存模式不对账，取消步骤见 SPEC 第 7.5 节）；`schedule_cron` 建的内容计划由内容派生 `CronScheduleId`，改内容就是另一条计划。occurrence 是计划在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
@@ -26,7 +26,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Identity（认证身份） | `kxed::identity::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与声明的跨进程名字 `name` 无关 | [上手教程的上下文的方法](guide/02-http.md#上下文的方法)，认证见 [AUTH](AUTH.md) |
 | identity（预检报告） | 预检报告 `identity:` 段、`DeclaredIdentity` 与 `IdentityKind` 列出的是各声明的 `name`，`ResidentIdentity` 是报 `#[resident]` 声明冲突时用的类型路径、名字与 wire 键。都指声明的名字，与认证身份 `Identity` 无关 | [配置参考的报告格式](CONFIGURATION.md#报告格式) |
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`、没有记录分类的 500。只在调用幂等时重发 | [失败分类](#失败分类) |
-| key（Task） | Task 里的 key 有两种：声明的 wire 键（`TaskSpec::KEY`，由 `name` 派生的 `u64`，见第三节「wire 键」），`TaskRegistrationError::DuplicateKey` 在运行期注册时、`TaskRegistryError::DuplicateKey` 在全部声明安装时报它相撞；调用方给的字符串键，`ChildKey` 构造失败报 `TaskKeyError`，幂等键与亲和 key 越界报 `TaskOptionsError`。两类互不相关 | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
+| key（Task） | Task 里的 key 有两种：声明的 wire 键（`TaskSpec::KEY`，由 `name` 派生的 `u64`，见第三节「wire 键」），两条声明的 wire 键相同时启动失败，报错给出两处声明；调用方给的字符串键，`ChildKey` 构造失败报 `TaskKeyError`，幂等键与亲和 key 越界报 `TaskOptionsError`。两类互不相关 | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
 | kind（Event） | WebSocket JSON 信封的 `kind` 字段，取 Event 的 `name`；同一个名字也是跨进程投递的身份 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | kind（wire 与 Task 存储） | 除 Event 的 `kind` 外还有两种：Fabric 帧头的 wire kind，`0..=31` 是框架保留段，全部 `#[dispatch]` 共用 32；Task 存储记录的 `kind` 列，存的是声明的 64 位 wire 键（见第三节「wire 键」），必须大于 31。两者都不由业务填写 | [Fabric 传输](FABRIC-TRANSPORT.md#哪些流量跨执行面)、[Task 存储协议](../capabilities/task/STORAGE.md) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
@@ -48,7 +48,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 事务内提交 | `ctx.submit(task).within(&txn)` 与 `ctx.emit_durable(event).within(&txn)` 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 与投递都不存在，只支持 SQL 存储 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| 死信（Dead） | `#[task(dead_letter)]` 的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留，可经 `TaskService::requeue_dead` 重新入队 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
+| 死信（Dead） | `#[task(dead_letter)]` 与 durable 订阅投递的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留。`TaskService::dead_letters` 列出时每条带最后一次失败的 code 与文本（`failure`），可经 `TaskService::requeue_dead` 重新入队 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | 载荷编码 | Task 输入与结果、Event、Resident 消息与 reply、dispatch 参数与返回值用 CBOR 编码，保留字段名；加字段写 `#[serde(default)]` 即可与旧进程互通，改类型在解码时明确失败 | [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容) |
 
@@ -97,9 +97,9 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded；承载 Resident 的进程还要求接管门控至少放行过一次，之后锁存 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | seeds | `fabric.seeds`：其他进程的 gossip 地址列表，gossip 端口缺省是 cluster 端口加 1。非空时进程按集群成员启动，要求给出 `expected_nodes`，并对进程内数据面做集群判定 | [上手教程的跑多进程](guide/10-cluster.md) |
 | takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
-| tasks.cron.generation | `App::cron` 声明的代次（`KXED__TASKS__CRON__GENERATION`，缺省 0）。每次发布递增，旧代次的进程不改写、不取消更高代次的计划；回退时要让旧声明重新生效就配一个更高的值 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
+| tasks.cron.generation | `App::cron` 声明代次的覆盖值（`KXED__TASKS__CRON__GENERATION`，缺省 0 表示取构建时刻）。日常发布不用设：代次缺省是 `#[kxed::main]` 记下的构建时刻，旧构建不改写、不取消新构建的计划；只在回退后要让旧声明重新生效时配成回退时刻的 unix 秒，再次发布前删掉 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
-| 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与部署配置的 `tasks.cron.generation`（`App::cron` 声明的发布代次）。日志与配置里的 `generation` 按出处区分 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
+| 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与 `App::cron` 声明的代次（缺省是构建时刻，`tasks.cron.generation` 可覆盖，业务开发不用理会）。日志与配置里的 `generation` 按出处区分 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
 | 活进程上限 | 放置面最多 32 个活进程。超过时 Resident 与显式内存 Cron 拒绝新的激活，其余协议面照常服务 | [SCALING](SCALING.md#32-个活进程上限) |
 | 接管门控 | 新 owner 冷激活 Resident 前的等待：完成与前任的 release 握手，或等满接管跨度（见第三节 takeover window、接管跨度）。门控第一次放行即 takeover settled | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
@@ -126,6 +126,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Seen window、tombstone | 显式内存 Cron 的去重窗口与已取消代次的记录，二者都有界 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | session（Fabric） | 一对活进程之间的一条多路 TCP 连接，承载 tell、ask、Reply 与控制帧 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | takeover window | `max(lease_ttl + claim_grace, 1s)`，release 握手结论的有效期 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
+| TaskRegistrationError、TaskRegistryError | `kxed-task` 的两个注册错误，facade 不导出：前者是 `TaskService::register_*` 往一个 service 里登记单个 Task 类型时的失败，后者是安装全部 `#[task]` 声明时的校验失败（重复名字、wire 键冲突、保留键），登记失败作为它的 source。两者都在启动时报出 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | trace context | 跨进程帧上可选的 25 字节 trace id、span id 与 flags，Event、Resident 调用与 Task 执行帧带上它，对端 span 与入站请求同属一个 trace | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#trace-context) |
 | work_intake | 本进程是否接纳新的 dispatch 与 Task 执行。停机开始时变为假，对端把它移出选路，Resident 放置不受影响 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#成员面与放置视图) |
 | 不握手下界 | `PLACEMENT_PROBE_TTL + lease_tick + 1s`，默认 4.5 秒。takeover window 不短于它时，稳定视图下的接管可以跳过 release 握手 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |

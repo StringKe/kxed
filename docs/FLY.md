@@ -6,7 +6,7 @@ Fly 是基于 `kxed-livecell-sdui` 的独立应用层 crate，提供 Panel、Res
 
 ## Panel
 
-`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `PanelAccess`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。
+`Panel::new(id, base, access)` 接收稳定的 Panel ID、路由前缀和显式的 `Arc<impl PanelAccess>`；`PanelAccess` 的 `allows` 与 `allows_paths` 直接写成 `async fn`。`page(path, label, factory)` 注册有导航入口的页面，`hidden_page(path, factory)` 注册不出现在导航中的页面，`resource(factory)` 按 Resource 契约注册列表、新建、详情和编辑页。`register(&runtime)` 完成注册；失败必须中止应用启动。
 
 Panel 在挂载、事件和只读查询前重新授权。挂载与事件调用一次 `PanelAccess::allows_paths`，第一条路径是当前页，其余是导航条目，结果按路径顺序返回；只读查询调用 `allows`。
 
@@ -33,7 +33,7 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 | `Conflict`、`Unconfirmed` | `Conflict`、`Unconfirmed` | 409 |
 | `Failed` | `Unavailable`，原文只进日志 | 503，带 `Retry-After` |
 
-`ResourceError` 的 `field` 随任一 kind 原样带上。`PanelAccess`、`PanelFuture`、`NavigationAccess` 与 `NavigationAccessFuture` 仍返回 `Result<T, String>`，`Err(String)` 在边界处视为 `Unavailable`。
+`ResourceError` 的 `field` 随任一 kind 原样带上。`PanelAccess`、`NavigationAccess` 与 `NavigationAccessFuture` 仍返回 `Result<T, String>`，`Err(String)` 在边界处视为 `Unavailable`。
 
 导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。列表可见性调用的 `access` 返回 `Denied`、`NotFound`、`Invalid` 或 `Conflict` 时只隐藏该入口；返回 `Failed` 按权限暂时无法确认处理，本次挂载或事件以错误结束。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
 
@@ -131,7 +131,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 ## Resource 与页面
 
-`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`records`、`find`、`create`、`update`、`delete`，可以使用自己的 service。`access`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
+`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`find`、`create`、`update`、`delete`，列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的 `RecordSource`，只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。`access`、`list`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
 
 能从已声明内容推出的方法有默认实现：
 
@@ -302,7 +302,7 @@ PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁�
 
 路径级授权中，authz policy 的 domain 来自 `Identity::tenant()`，`RouteAuthorizer` 将 `Viewer` 的 subject 与 tenant 按 viewer 所属 guard 交给同一份策略索引，viewer 没有 guard 时按 authz 默认 guard。Fly 的 `access` 进一步判断资源和记录权限。`ViewerProfile.roles` 只用于展示，不能替代当前权限查询。
 
-数据条件由 service 表达。`records(viewer)` 的查询和总数必须使用可信 viewer 的租户条件，不能从 `TableQuery`、表单或 action metadata 推断身份。`find`、`update`、`delete` 需要同时约束主键和租户；`create` 从可信上下文写入租户列。权限检查完成后，写入语句仍须保留这些条件，防止记录归属发生并发变化。
+数据条件由 service 表达。`list(viewer, query)` 与 `records(viewer)` 的查询和总数必须使用可信 viewer 的租户条件，不能从 `TableQuery`、表单或 action metadata 推断身份。`find`、`update`、`delete` 需要同时约束主键和租户；`create` 从可信上下文写入租户列。权限检查完成后，写入语句仍须保留这些条件，防止记录归属发生并发变化。
 
 表单里的 `FileUpload` 字段值由浏览器写回，其中的 token 可以被替换成任何形状合法的字符串。用 `ObjectStoreUploads` 存附件的 Resource 要在字段上挂 `verify_token(uploads.verifier())`，字段在渲染与提交校验时把 page 的可信 viewer 交给它；service 读文件或签下载 URL 时把同一个可信 viewer 传给 `get` 与 `signed_url`；token 的 MAC 绑定上传者的租户，别的租户的 token 在两处都验不过，合同见 [Livecell 多进程与部署](LIVECELL.md#8-多进程与部署)。
 

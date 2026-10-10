@@ -122,7 +122,7 @@ App::new().cron(
 
 删掉一行 `App::cron` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划。运行期用 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不参与这个对账。
 
-滚动发布与回退时，部署给每次发布配一个递增的 `tasks.cron.generation`，旧版本进程重启后不会取消新版本刚加的计划。各部署方式的发布与回退步骤见 [EC2](../../deploy/ec2/README.md)、[Kubernetes](../../deploy/k8s/README.md) 与 [Compose](../../deploy/compose/README.md)。
+滚动发布与回退不用额外配置：`#[kxed::main]` 把构建时刻记作计划的代次，旧版本进程在滚动发布中重启时代次更低，不会取消或改写新版本刚加的计划，回退到旧版本时新版本的计划也继续保留。只有回退后要让旧版本的声明重新生效时，才设 `tasks.cron.generation`，见 [SPEC 第 7.5 节](../SPEC.md#75-trigger-和-cron-occurrence)。
 
 两个不同的 binary 共用一个 Task 存储且编入了同一 Task 类型时，会互相取消对方的计划，给它们配不同的 `tasks.storage.namespace`。
 

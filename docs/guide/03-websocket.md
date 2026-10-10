@@ -59,7 +59,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             text: incoming.text,
         };
         if let Err(error) = socket.broadcast(&topic, event) {
-            kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+            kxed::tracing::warn!(%error, %topic, "room broadcast reached no member");
         }
     }
     Ok(())
@@ -153,9 +153,9 @@ joined lobby
 
 `push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。
 
-`broadcast` 不等远端，立即返回 `Result<(), BroadcastError>`：`Rejected(reject)` 表示没有任何连接或进程接纳这一帧，分类同内层 `Reject`；`PartiallyDelivered(reject)` 表示本机或其他进程的一部分成员已经收到、其余被拒（例如某条连接的发送队列满），已收到的不回滚，归 `Indeterminate`，转成 504、code `broadcast_partially_delivered`。
+`broadcast` 不等远端，立即返回 `Result<(), BroadcastError>`，与 `emit` 同一口径：本机或任一进程有成员接纳就返回 `Ok`；只有没有任何连接或进程接纳时返回 `Rejected(reject)`，分类、code 与状态码同内层 `Reject`，HTTP handler 里直接 `?` 即可。一部分成员被拒（例如某条连接的发送队列满）时仍返回 `Ok`，被拒的部分计入 `kxed_topic_partial_busy_total` 并限频写 warn，由告警 `KxedTopicPartialDeliveryFailing` 报出。
 
-broadcast 是尽力投递，handler 一般记日志后继续，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。
+broadcast 是尽力投递，不要用 `CallRetry` 或让客户端重发整个请求，否则已收到的连接会再收一次。
 
 `push` 要 `.await`，返回 `Result<(), PushError>`。多进程时已知 uid 所在进程就只把帧交给发往它的有界发送队列，不等确认，`Ok` 不代表远端连接或客户端已经收到；只有本进程还没有该 uid 路由的收敛期才向候选进程扇出，并最多等 1 秒确认。
 

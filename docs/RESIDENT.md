@@ -40,9 +40,9 @@ impl Handles<Score> for Room {
 }
 ```
 
-`ResidentRef::call(Score(3)).await` 直接得到 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。`call` 与 `call_until` 返回 `ResidentCallFuture`，`notify` 返回 `ResidentNotifyFuture`，两者都是普通 `Future`，`.await` 之后才发出调用，可以直接交给 `tokio::time::timeout`、`join!` 或 `tokio::spawn`（future 借用 `ResidentRef`，spawn 前先 clone 进 `async move`）。消息与 reply 需 `Serialize + DeserializeOwned`。
+`ResidentRef::call(Score(3)).await` 直接得到 `u64`，`call_until` 与 `notify` 同样按消息类型泛型，调用方没有需要匹配的其他 reply 分支。`call` 与 `call_until` 返回 `ResidentCallFuture<'_, R, Reply>`，`notify` 返回 `ResidentNotifyFuture<'_, R>`，两者都是普通 `Future`，消息在调用方法时编码，`.await` 之后才发出调用；消息是否登记在方法调用处检查，漏写 `#[handles]` 时报错指向这次方法调用，可以直接交给 `tokio::time::timeout`、`join!` 或 `tokio::spawn`（future 借用 `ResidentRef`，spawn 前先 clone 进 `async move`）。消息与 reply 需 `Serialize + DeserializeOwned`。
 
-能发给 `R` 的消息类型实现 `ResidentMessage<R>`，它与 `Handles` 的前提 `HandlesAttribute<M>` 都只由 `#[handles]` 实现，不要手写；`HandlesAttribute` 是 `#[doc(hidden)]`，facade 只在 `kxed::__private` 里导出它，rustc 的 help 行读作 `HandlesAttribute<M> is not implemented` 时就是缺了属性。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，报一条 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时，在 `.await` 处报一条 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`。这条报错末尾 rustc 自带的 `help: remove the .await` 不能照做：去掉 `.await` 能编译，但调用 future 没有被 await，调用不会发出，写成 `let _ =` 时连 `must_use` 警告也没有；正确的改法是补 `#[kxed::handles]`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。手写 `Resident` 时 `Call` 与 `Reply` 需 `Send + Sync`：远端发送跨 await 借用调用体，调用 future 才是 `Send`。
+能发给 `R` 的消息类型实现 `ResidentMessage<R>`，它与 `Handles` 的前提 `HandlesAttribute<M>` 都只由 `#[handles]` 实现，不要手写；`HandlesAttribute` 是 `#[doc(hidden)]`，facade 只在 `kxed::__private` 里导出它，rustc 的 help 行读作 `HandlesAttribute<M> is not implemented` 时就是缺了属性。`impl Handles<M>` 漏写 `#[handles]` 时编译失败，报一条 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``；`call`、`call_until` 或 `notify` 传入这个 Resident 没有登记的消息时，在 `call`、`call_until` 或 `notify` 调用处报一条 E0277 `` `T` does not handle `M` ``，提示补 `#[kxed::handles] impl Handles<M> for T`。旧的 `messages`、`call`、`reply` 参数编译失败，报错指向 `#[handles]`。手写 `Resident` 时 `Call` 与 `Reply` 需 `Send + Sync`：远端发送跨 await 借用调用体，调用 future 才是 `Send`。
 
 | 参数 | 必填 | 说明 |
 |---|---:|---|

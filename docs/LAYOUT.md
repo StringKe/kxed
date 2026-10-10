@@ -280,6 +280,7 @@ capabilities/task/src/
     admission/             一次性任务接纳与时间校验
     control/               本机、远端、持久任务的状态、结果与取消
     cron/                  Cron 模板接纳、交接、取消与持久存储入口
+    dead/                  死信分页与最后一次失败的 code 与文本
   settings/                TaskSettings、队列并发与配置错误
   storage/                 Task 租约与 Cron 原子触发协议、存储作用域判定与存储错误
     redis/                 Redis 与 Valkey adapter：Lua 脚本、领取、Cron 与维护
@@ -368,7 +369,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
 
-`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure.rs` 负责公网暴露检查，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
+`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure/` 负责公网暴露检查与启动期暴露日志，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
 根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与宏，其余名字按主题收在 `kxed::app`、`kxed::config`、`kxed::http`、`kxed::net`、`kxed::error`、`kxed::task`、`kxed::event`、`kxed::resident` 等模块，每个名字只有一条路径；完整模块表见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。`kxed::prelude` 导出日常写法用到的 `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`（trait 与 derive）、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`，并匿名引入 `AppCtxAccess`、从上下文发起跨能力调用的扩展 trait 与失败分类 trait `CallFailure`；不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 

@@ -132,7 +132,7 @@ impl NormalTask for Heartbeat {
 }
 ```
 
-Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖，与 HTTP handler 写法相同，依赖来自实际执行的进程。Task 不继承 HTTP 身份，租户、账户等业务标识放进任务输入。审计操作者随任务传递，在 HTTP handler 里提交的 Task 以提交者身份执行。
+Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖，与 HTTP handler 写法相同，依赖来自实际执行的进程。Task 不继承 HTTP 身份，租户、账户等业务标识放进任务输入，执行时按输入重新校验。随任务传递的只有审计操作者（`TaskCtx::actor()`）：它取提交者，只用于记录谁发起了写入，不是授权身份。
 
 `.await` 得到 `TaskHandle<T>`：
 
@@ -203,7 +203,9 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-`dead_letters` 每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻。先列完再重放：重放出的 Task 再次失败时会以更晚的时刻进入死信，边列边放会把它们也算进这一轮。`requeue_dead(id)` 用同一声明与输入接纳一个新 `TaskId`，`purge_dead(ids)` 让死信立即过期，`backlog()` 统计共享存储里未结束的记录数。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
+`dead_letters` 每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻。每条死信的 `failure` 给出最后一次失败的 code 与文本，durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
+
+先列完再重放：重放出的 Task 再次失败时会以更晚的时刻进入死信，边列边放会把它们也算进这一轮。`requeue_dead(id)` 用同一声明与输入接纳一个新 `TaskId`，`purge_dead(ids)` 让死信立即过期，`backlog()` 统计共享存储里未结束的记录数。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
 
 优先级用 `#[task(priority = "high")]` 声明，单次提交用 `.priority(kxed::task::TaskPriority::Low)` 覆盖。同一队列内先执行高优先级，持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。
 

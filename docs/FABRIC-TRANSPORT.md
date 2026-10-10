@@ -342,7 +342,7 @@ hostname seed 由 Fabric 自己的 seed 循环解析。每个 hostname seed 至�
 
 ### `fabric.psk` 提供什么
 
-Fabric TCP 与 chitchat UDP 都用预共享密钥 `fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时报 `fabric.psk must be at least 32 bytes`，不回显密钥）加密并认证。四个端点 `fabric.cluster.bind`、`fabric.cluster.advertise`、`fabric.gossip.bind`、`fabric.gossip.advertise` 任一不是回环地址时必须配置，否则启动失败，规则见 [配置说明](CONFIGURATION.md)。四个端点都在回环时可以不配，此时用内置的回环默认 key 走同一条加密路径。
+Fabric TCP 与 chitchat UDP 都用预共享密钥 `fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时报 `fabric.psk must be at least 32 bytes`，不回显密钥）加密并认证。四个端点 `fabric.cluster.bind`、`fabric.cluster.advertise`、`fabric.gossip.bind`、`fabric.gossip.advertise` 任一不是回环地址时必须配置，否则启动失败，规则见 [配置说明](CONFIGURATION.md)。四个端点都在回环时可以不配：`fabric.seeds` 为空且 cluster、gossip bind 都没显式写时，进程用启动时随机生成的 32 字节 key，同机其他进程无法入网；配了 seeds 或显式写了 bind 时用内置的回环默认 key。两者都走同一条加密路径。
 
 密钥派生全部用 `blake3::derive_key`：
 
@@ -353,7 +353,7 @@ Fabric TCP 与 chitchat UDP 都用预共享密钥 `fabric.psk`（`KXED__FABRIC__
 | gossip 组密钥 | `derive_key("kxed-fabric-gossip-key-v8", root ‖ 0 ‖ cluster_id)` |
 | key_id | `derive_key("kxed-fabric-key-id-v8", root)` 的前 8 字节 |
 
-未配置 PSK 时把常量 `kxed-fabric-loopback-only`（25 字节）当作 psk 走同一套派生。它短于 32 字节下限，不可能与任何合法 PSK 相同，因此回环默认 key 与任何配置的 PSK 都不互通。这个常量是公开的，回环默认 key 不认证同机进程：没有 seeds 的单进程同样在回环上监听 Fabric TCP 与 gossip，以便被别的进程当作 seed 接入，所以同机任一能访问回环的进程都能用它入网。信任边界与必须配置 PSK 的环境见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)；未配 PSK 的进程第一次观察到远端成员时写一条 warn。
+未配置 PSK 时把常量 `kxed-fabric-loopback-only`（25 字节）当作 psk 走同一套派生。它短于 32 字节下限，不可能与任何合法 PSK 相同，因此回环默认 key 与任何配置的 PSK 都不互通。这个常量是公开的，回环默认 key 不认证同机进程：配了 seeds 或显式写了回环 bind 的进程，同机任一能访问回环的进程都能用它入网。要让单进程被同机其他进程当作 seed 接入，必须显式写 `fabric.cluster.bind`；缺省的单进程用随机 key，不能被接入。信任边界与必须配置 PSK 的环境见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)；未配 PSK 的进程第一次观察到远端成员时写一条 warn。
 
 TCP 握手：
 

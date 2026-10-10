@@ -8,7 +8,7 @@
 
 | 宏 | 作用 |
 |---|---|
-| `#[kxed::main]` | 应用入口 `async fn main()`，运行时的建立与停机由 facade 负责 |
+| `#[kxed::main]` | 应用入口 `async fn main()`，运行时的建立与停机由 facade 负责；展开时记下构建时刻，作为 `App::cron` 的缺省代次 |
 | `#[task(...)]` | 写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 上，生成 `TaskSpec` 并注册声明 |
 | `#[event(...)]` | 生成 `Event` 实现与注册 |
 | `#[on(E)]`、`#[on(E, every_process)]`、`#[on(E, durable)]` | 把一个 async fn 注册为事件 `E` 的订阅者 |
@@ -121,7 +121,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 ## E0277 报错
 
-漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。同一条报错里 rustc 自带的 `help: remove the .await` 不能照做。
+漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
 
 `#[derive(ConfigSection)]` 还有两类 E0277 由 rustc 直接给出：结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 ``the trait bound `usize: From<&str>` is not satisfied``，随后列出的十几行 `From<..>` 实现来自依赖图，可以忽略，改法是写字段类型的字面量。
 

@@ -48,7 +48,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | `config check: PASS` 或 `config check: FAIL` | 首行，给出总结论 |
 | `environment: <environment>` | 加载时选中的环境；配置没能加载时没有这一行 |
 | `file: <path>` | 每个读入的配置文件一行 |
-| `error: <message>` | 每条错误一行，有任意一行时退出 78。错误一次列全：App 登记错误（setter 重复调用、保留路径、重复的 WebSocket 路由、`cron_named` 重名等）逐条列出，`start` 只报其中第一条；多个判定报出的同一条错误只列一次 |
+| `error: <message>` | 每条错误一行，有任意一行时退出 78。错误一次列全：App 登记错误（setter 重复调用、保留路径、重复的 WebSocket 路由、冲突的 HTTP 路由、`cron_named` 重名等）逐条列出，`start` 只报其中第一条；多个判定报出的同一条错误只列一次 |
 | `unclaimed: <namespace>` | 没有 schema 认领的 namespace |
 | `cluster_consistent: <key> <fingerprint>` | 每个登记键的取值指纹，见[集群一致键](#集群一致键) |
 | `identity:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[on(E, durable)]` 订阅者，每个 `#[resident]` 与它 `#[handles]` 的消息的跨进程名字，按 kind、所属 Resident 与名字排序 |
@@ -67,12 +67,12 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | 检查项 | 失败条件 |
 |---|---|
 | `App` setter | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 覆盖值越界 |
-| 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；`Router` 的 `get`、`post`、`put`、`patch`、`delete` 对同一路径同一方法登记两次（`duplicate HTTP route <METHOD> <path>`）；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
+| 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；`Router` 上 axum 会 panic 的登记组合，包括 `route(path, get(h))` 与简写 `get(path, h)` 以任意组合对同一路径同一方法登记两次、同形路径参数名不同（`/notes/{id}` 与 `/notes/{note}`）、`App::axum_router` 与 `map_axum` 合入的路由冲突（`conflicting HTTP route <path>: <axum 原因>`，冲突的那次登记不生效），以及 `App::routes` 闭包里的其他 panic，例如同一个 `MethodRouter` 写了两次同一方法（`get(a).get(b)`），报 `App::routes panicked: <panic 原文>`；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
 | 监听地址重复 | 本进程会绑定的 `server.http.bind`、单独绑定的 `server.websocket.bind`（App 直接登记了 WebSocket 路由时）、`server.management.bind` 与具名 TCP、UDP 监听里，两处落在同一协议、IP 与端口上，例如 HTTP 与 management 都写 `0.0.0.0:8080`，或两个 `App::tcp` 都取 `server.tcp.bind` 的缺省地址；端口 0 不判定，IP 按字面比较（`0.0.0.0:8080` 与 `127.0.0.1:8080` 不算重复）。报错写出相撞的两处配置，start 在绑定任何端口之前用同一判定 |
 | 静态文件与 TLS | `static_files.mounts[*].dir` 不是可读目录，或挂载前缀与 App 直接登记的路由冲突；公开连接进程的 `server.tls.cert_path`、`key_path` 读不到、不是 PEM 或私钥与证书不配对（与 start 调用同一组函数，不绑定端口） |
 | 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，缺多项时合成一条错误，各项用 `; also` 连接；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册，或经 `App::plugins_with`、`App::declare_plugin` 按类型声明都计入，与认领 section 用同一组 plugin |
 | Livecell 转发 | 注册或声明了 `LivecellPlugin` 时 `livecell.forward.enabled = true` 而进程不接公开连接（与 build 共用 `SwitchMode::forward_builds`） |
-| owner 未注册的 section | 配了值的 section 只由 plugin 读取，这些 plugin 本 App 都没注册或声明，应用也没在 `App::check` 或 `App::provide_with` 的闭包里读过它（`ConfigError::UnregisteredOwners`）；`config.strict = false` 时只写 warn，见 [section 的归属](#section-的归属) |
+| owner 未注册的 section | 配了值的 section 只由 plugin 读取，这些 plugin 本 App 都没注册或声明，应用也没用 `App::uses_config` 声明、没在 `App::config_rule` 或 `App::provide_with` 的闭包里读过它（`ConfigError::UnregisteredOwners`）；`config.strict = false` 时只写 warn，见 [section 的归属](#section-的归属) |
 | plugin 配置 | 注册实例的 `Plugin::check_config` 与只声明类型的 `Plugin::check_type_config` 报错，见 [plugin 配置错误](#plugin-配置错误) |
 | plugin 依赖图 | 同一 plugin 注册两次（含与框架自带的 Presence、Event、Resident、Task plugin 重名，以及 `App::plugins_with` 返回的类型与直接注册或另一组重名）；注册实例 `require` 的 plugin 没注册、`require_capability` 的 capability 没有提供者（例如 `AuthPlugin::with_sessions` 没有注册 `SessionPlugin`）；同一 capability 有两个提供者；依赖成环。与 start 构建 plugin 前共用同一个图解析函数 |
 | Resident 托管 | 托管 Resident 的进程关了 Task 执行面，见 [推导默认值与键间约束](#推导默认值与键间约束) |
@@ -135,13 +135,13 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 认领只有一条规则：编入 binary 的 `#[derive(ConfigSection)]` 都认领自己的 namespace，与是否注册读取它的 plugin、是否在运行时读过无关；`ConfigRepository::get::<T>(path)` 读过的路径同样算认领。剩下的未认领 namespace 只能是拼错的键或没有声明 schema 的配置，预检与 start 用同一判定，start 的这一步在任何 plugin 启动之前。
 
-认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但框架不读取；配置里有它的取值、应用也没在 `App::check` 或 `App::provide_with` 的闭包里读过它时，多半是漏写了注册，`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败，报错列出 namespace 与应注册的 plugin，`config.strict = false` 时只写 warn。
+认领与校验分开判定。`owner` 为空的 section（框架与应用自己的 section）在预检与 start 里总是读取校验，必填项缺失在启动前失败。写了 `#[config(owner = P)]` 的 section 只在 `P` 已注册或按类型声明、且配置里有取值时由框架校验；没注册 `P` 时这段配置被认领但框架不读取；配置里有它的取值、应用也没用 `App::uses_config` 声明、没在 `App::config_rule` 或 `App::provide_with` 的闭包里读过它时，多半是漏写了注册，`App::plugin`、`App::plugins_with` 的类型与 `App::declare_plugin` 都算注册；`config.strict` 下预检与 start 都以 `ConfigError::UnregisteredOwners` 失败，报错列出 namespace 与应注册的 plugin，`config.strict = false` 时只写 warn。
 
 ### 要连库才能构造的 plugin
 
 预检只执行 `run()` 内的判定，`main` 里 `run()` 之前的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，从它读框架 section（例如 `audit`），连库、迁移后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`），几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
 
-只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。同一类型提供两次、或与框架自带的 state 同类型时，预检报出与 `start` 相同的 `plugin state .. is provided by both ..`；plugin 在启动时提供的 state 与之重复的情形只由 `start` 判定。只做判定、不产生 state 的应用规则用 `App::check(|config| { .. Ok(()) })`，例如读一次未注册 plugin 认领的 `database` 段，或拒绝 local 环境的演示密钥绑到回环之外：闭包同样同步执行、预检与 start 各执行一次，报错带 `App::check` 的调用位置。`main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以预检变量运行目标 binary 并透传退出码。
+只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。同一类型提供两次、或与框架自带的 state 同类型时，预检报出与 `start` 相同的 `plugin state .. is provided by both ..`；plugin 在启动时提供的 state 与之重复的情形只由 `start` 判定。只做判定、不产生 state 的应用规则用 `App::config_rule(|config| { .. Ok(()) })`，例如拒绝 local 环境的演示密钥绑到回环之外：闭包同样同步执行、预检与 start 各执行一次，报错带 `App::config_rule` 的调用位置；它与运行预检的 `App::check_config()` 不是一回事。应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section（例如自己用 `DatabaseConfig` 连库、不注册 `SeaOrmPlugin`）时写 `App::uses_config::<DatabaseConfig>()`：预检不执行那个闭包，这一行让预检与 start 各读取校验一次，这段配置算应用自用。`main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建后以预检变量运行目标 binary 并透传退出码。
 
 ### 集群一致键
 
@@ -247,7 +247,7 @@ ConfigLoader::with_default
 | 入口 | `#[kxed::main] async fn main() -> kxed::Result<()>` 是唯一的应用入口：它自建多线程 Tokio runtime 运行 `main`，`main` 返回后 runtime 至多再等 2 秒就关闭 | 不需要改；`kxed::tokio::main` 只留给不启动 `App` 的程序 |
 | `kxed::Result<T>` | 即 `Result<T, Box<dyn std::error::Error + Send + Sync>>`，只给 `main` 与组装 `App` 的函数用；它有意不进 prelude，handler 里的 `Result` 仍是标准库那个 | 不需要改 |
 | 应用版本 | 由 `App::version` 给出，缺省不设 | `App::new().version(env!("CARGO_PKG_VERSION"))` 把版本写进就绪日志 `kxed ready` 与指标 `kxed_build_info{app_version}`，滚动发布时据此确认每个副本跑的版本 |
-| 监听地址 | HTTP 监听 `127.0.0.1:8080`；内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定 | 见 [配置键](#配置键) |
+| 监听地址 | HTTP 监听 `127.0.0.1:8080`；内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用，没有 seeds 也没显式 bind 时用进程内随机 key，同机进程无法入网；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定 | 见 [配置键](#配置键) |
 | panic 策略 | kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind | 不要在 `[profile.*]` 里设 `panic = "abort"`：abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn |
 
 `run()`、`supervise()` 与 `run_command()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
@@ -326,7 +326,7 @@ ConfigLoader::with_default
 | `tasks.cron.occurrences` | `KXED__TASKS__CRON__OCCURRENCES` | `1024`，范围 1..=1024 |
 | `tasks.cron.resume_fence` | `KXED__TASKS__CRON__RESUME_FENCE` | `3s`，不低于 `kxed::limits::MIN_TASK_CRON_RESUME_FENCE`（1s）；调度器 1s 心跳间隔超过它即判定本进程停摆，全部 schedule 先失效再向对端探针确认 |
 | `tasks.cron.misfire_grace` | `KXED__TASKS__CRON__MISFIRE_GRACE` | `1m`，必须非零；`CronMisfire::Skip` 的计划里，最后一个到期 occurrence 落后数据库时钟不超过它时照常触发，超过就跳过 |
-| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`，u64；本进程 `App::cron` 声明的代次，旧代次的进程不改写、不取消更高代次的计划。每次发布递增，回退到旧产物时配更高的值让旧声明重新生效；启动对账取消的计划计入 `kxed_task_cron_reconcile_retired_total`，漏改代次由告警 `KxedCronPlansRetiredAtStart` 发现，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
+| `tasks.cron.generation` | `KXED__TASKS__CRON__GENERATION` | `0`，u64；`App::cron` 声明代次的覆盖值，旧代次的进程不改写、不取消更高代次的计划。`0` 表示取 `#[kxed::main]` 记下的构建时刻（unix 秒），日常发布不用设；非零时取代构建时刻，只在回退到旧产物后要让旧声明重新生效时设，值取回退时刻的 `date +%s`，再次发布前删掉，否则构建时刻低于它的产物改不动这些计划。启动对账取消的计划计入 `kxed_task_cron_reconcile_retired_total`，见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | `tasks.map.child_items` | `KXED__TASKS__MAP__CHILD_ITEMS` | `4096`，范围 1..=`u32::MAX` |
 | `tasks.map.child_payload_bytes` | `KXED__TASKS__MAP__CHILD_PAYLOAD_BYTES` | `134217728`（128MiB），范围 1..=`u32::MAX` 且不超过 `map.total_bytes` |
 | `tasks.map.child_result_items` | `KXED__TASKS__MAP__CHILD_RESULT_ITEMS` | `4096`，范围 1..=`u32::MAX` |
@@ -366,7 +366,7 @@ ConfigLoader::with_default
 | `fabric.detector.gossip_interval` | `KXED__FABRIC__DETECTOR__GOSSIP_INTERVAL` | `500ms`，范围 `50ms`..=`5s` |
 | `fabric.detector.dead_node_grace` | `KXED__FABRIC__DETECTOR__DEAD_NODE_GRACE` | `1h`，范围 `1m`..=`24h` |
 | `fabric.session.retire_deadline` | `KXED__FABRIC__SESSION__RETIRE_DEADLINE` | `3s`，范围 `100ms`..=`60s`；只约束运行期被替换 session 的 drain，不影响关停时长 |
-| `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。`fabric.cluster.bind`、`fabric.gossip.bind` 或解析后的 `fabric.cluster.advertise`、`fabric.gossip.advertise` 任一不是回环地址时必须配置（`0.0.0.0` 这类通配 bind 不算回环），否则 `from_var_results`、`from_settings` 与 `validate_for_boot` 都报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。四个端点都在回环（`127.0.0.0/8`、`::1`、v4-mapped 回环）时可以不配，此时用回环默认 key 走同一条加密路径，与任何配置的 PSK 都不互通；回环默认 key 由公开常量派生，同机任一能访问回环的进程都能用它入网，多用户主机与多容器 Pod 必须配置，见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)。PSK 用于 Fabric TCP 的 Noise 握手与 record 层加密、gossip datagram 的 AEAD 封装，节点间路径可以经过 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
+| `fabric.psk` | `KXED__FABRIC__PSK` | 空；配置时至少 32 字节（按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`），过短报 `fabric.psk must be at least 32 bytes`，不回显取值。`fabric.cluster.bind`、`fabric.gossip.bind` 或解析后的 `fabric.cluster.advertise`、`fabric.gossip.advertise` 任一不是回环地址时必须配置（`0.0.0.0` 这类通配 bind 不算回环），否则 `from_var_results`、`from_settings` 与 `validate_for_boot` 都报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。四个端点都在回环（`127.0.0.0/8`、`::1`、v4-mapped 回环）时可以不配，与任何配置的 PSK 都不互通：`fabric.seeds` 为空且 `fabric.cluster.bind`、`fabric.gossip.bind` 都没写时用进程内随机 key，同机进程无法入网；配了 seeds 或显式 bind 时用回环默认 key 走同一条加密路径，它由公开常量派生，同机任一能访问回环的进程都能用它入网，多用户主机与多容器 Pod 必须配置，见 [安全说明](../SECURITY.md#fabricpsk-的安全属性)。PSK 用于 Fabric TCP 的 Noise 握手与 record 层加密、gossip datagram 的 AEAD 封装，节点间路径可以经过 DNAT/SNAT，见 [安全说明](../SECURITY.md) |
 | `fabric.psk_accept` | `KXED__FABRIC__PSK_ACCEPT` | 空；只用于接收的第二把钥，PSK 三阶段滚动轮换用，见 [密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)。要求 `fabric.psk` 已配置（否则报 `fabric.psk_accept requires fabric.psk`），至少 32 字节（报 `fabric.psk_accept must be at least 32 bytes`，为空时报 `fabric.psk_accept cannot be empty`），且与 `fabric.psk` 不同（报 `fabric.psk_accept must differ from fabric.psk`）；错误不回显密钥，boot 时复核同样的规则。`FabricConfig::from_vars` 也接受 `PSK_ACCEPT` 与 `FABRIC_PSK_ACCEPT` |
 | `residents.hosting.enabled` | `KXED__RESIDENTS__HOSTING__ENABLED` | `true` |
 | `residents.capacity.instances` | `KXED__RESIDENTS__CAPACITY__INSTANCES` | `16384`，范围 1..=262144 |

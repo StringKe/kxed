@@ -21,7 +21,8 @@
 
 `src/pricing.rs` 里的 `quote` 标注 `#[dispatch]`。首参是上下文 `&AppCtx`：调用方写 `quote(&ctx, sku, quantity)`，用自己的上下文选路；函数体内它是执行进程的上下文，不带调用方的请求身份。其余参数和返回值按业务载荷编码（CBOR，按字段名）传输，所以类型要实现 `Serialize` 与 `Deserialize`：
 
-```rust
+<!-- 不编译：摘自 src/pricing.rs，函数体省略，完整代码由 examples 门禁编译 -->
+```rust,ignore
 #[dispatch]
 pub(crate) async fn quote(_ctx: &AppCtx, sku: String, quantity: u32) -> Result<Quote, QuoteError> {
     // 查价目表，数量超限返回 InvalidQuantity，未知商品返回 UnknownSku
@@ -39,7 +40,8 @@ pub(crate) async fn quote(_ctx: &AppCtx, sku: String, quantity: u32) -> Result<Q
 
 `src/error.rs` 的 `QuoteError` 用 `UnknownSku`、`InvalidQuantity` 表示业务错误，用 `Dispatch(DispatchError)` 保存框架错误，code、分类、状态码与文案都由 `#[derive(CallFailure)]` 按变体声明：
 
-```rust
+<!-- 不编译：摘自 src/error.rs，完整代码由 examples 门禁编译 -->
+```rust,ignore
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, CallFailure)]
 pub(crate) enum QuoteError {
     #[call_failure(code = "unknown_sku", status = 404, message = "sku {0} is not in the catalog")]

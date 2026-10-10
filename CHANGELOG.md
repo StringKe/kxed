@@ -29,9 +29,9 @@
 - Fabric 混版本节点在握手处被拒并触发 `KxedFabricHelloVersionMismatch`（`AppErr` 的 7 元组 wire 布局随之生效，当前 `HELLO_VERSION` 见 [payload-codec](docs/UPGRADING.md#payload-codec)），节点间流量走 Noise 与 AES-256-GCM，离开回环时必须配置至少 32 字节的 `fabric.psk`，quorum 由 `expected_nodes` 推出，`Envelope` 新增 `trace`。见 [fabric-wire](docs/UPGRADING.md#fabric-wire)。
 - 没有 `fabric.seeds` 时 `fabric.cluster.bind` 缺省改为 `127.0.0.1:0`，gossip 随之取 0；有 seeds 时仍是 7900 与 7901。见 [fabric-cluster-bind](docs/UPGRADING.md#fabric-cluster-bind)。
 - 时长配置统一为 humantime 文本，未认领的 namespace、缺失的环境与超过上限的请求体都让启动失败。见 [config-format](docs/UPGRADING.md#config-format)。
-- `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 改用 `start` 的同一判定：公网暴露缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，带 `fabric.seeds` 时未经 `fabric.allow_process_local` 承认的进程内数据面，以及 `config.strict` 下未认领的 namespace，都计为 error 并以 78 退出；start 在任何 plugin 启动之前检查未认领，配了 section 却没注册对应 plugin、应用也没在 `App::check` 或 `App::provide_with` 里读过它时两边都以新变体 `ConfigError::UnregisteredOwners` 失败。见 [config-check](docs/UPGRADING.md#config-check)。
+- `KXED_CONFIG_CHECK` 预检与 `App::check_config()` 改用 `start` 的同一判定：公网暴露缺 SecurityPlugin、management 端口或 `trusted_proxy.policy`，带 `fabric.seeds` 时未经 `fabric.allow_process_local` 承认的进程内数据面，以及 `config.strict` 下未认领的 namespace，都计为 error 并以 78 退出；start 在任何 plugin 启动之前检查未认领，配了 section 却没注册对应 plugin、应用也没声明自用时两边都以新变体 `ConfigError::UnregisteredOwners` 失败。见 [config-check](docs/UPGRADING.md#config-check)。
 - `kxed-plugin-templates` 的 `render_template` 与 `Templates::render` 返回 `Rendered` 而不是 `Html<String>`；`.htm` 与带 `.j2`、`.jinja`、`.jinja2` 后缀的 HTML 模板改为转义，非 HTML 模板的 `Content-Type` 改为 `application/xml` 或 `text/plain`。见 [templates-rendered](docs/UPGRADING.md#templates-rendered)。
-- `ResidentRef::call`、`call_until`、`notify` 改为返回 `ResidentCallFuture`、`ResidentNotifyFuture`（`.await` 后才发出调用），手写 `Resident` 的 `Call`、`Reply` 需要 `Send + Sync`。见 [resident-call-future](docs/UPGRADING.md#resident-call-future)。
+- `ResidentRef::call`、`call_until`、`notify` 改为返回 `ResidentCallFuture<'_, R, Reply>`、`ResidentNotifyFuture<'_, R>`（`.await` 后才发出调用），消息约束在方法上，漏写 `#[handles]` 时报错指向方法调用，不再建议删掉 `.await`；手写 `Resident` 的 `Call`、`Reply` 需要 `Send + Sync`。见 [resident-call-future](docs/UPGRADING.md#resident-call-future)。
 - `run()` 默认安装日志，示例不再调用 `kxed::logging::init()`。见 [logging](docs/UPGRADING.md#logging)。
 - `Html::trusted` 改名 `Html::dangerously_from_raw`，`Html::as_str` 删除。见 [html](docs/UPGRADING.md#html)。
 - Livecell 组件错误改为 `LiveError`，`LC_VERSION` 升到 6，vendor 换成 Alpine CSP 构建，删除内联资产，入站 Relay 按成员与资产形状准入。见 [livecell](docs/UPGRADING.md#livecell)。
@@ -48,7 +48,7 @@
 - Task 与 Cron 的 9 个错误类型删除 inherent `is_retryable()`，`TaskSubmitError` 删除 inherent `may_have_executed()`，判定改由 `CallFailure` 回答，结论不变。见 [task-error-inherent-methods](docs/UPGRADING.md#task-error-inherent-methods)。
 - 认证与授权拒绝改为带 code 的 JSON（401 `unauthorized`、403 `forbidden`、503 `authentication_unavailable`、`authorization_unavailable`），所有 401 带 `WWW-Authenticate: Bearer realm="kxed"`，`RequestContext` 的提取器拒绝类型改为 `AppErr`。见 [auth-json-rejections](docs/UPGRADING.md#auth-json-rejections)。
 - `ObjectStoreError` 的响应改为带 code 的 JSON，plugin 未注册时 `object_stores()`、`render_template` 与 Session 提取器返回 500 `state_missing`。见 [object-store-errors](docs/UPGRADING.md#object-store-errors)。
-- `AppCtxPush::broadcast` 返回 `Result<(), BroadcastError>`，`PartiallyDelivered` 归 `Indeterminate` 并转成 504 `broadcast_partially_delivered`。见 [broadcast-error](docs/UPGRADING.md#broadcast-error)。
+- `AppCtxPush::broadcast` 返回 `Result<(), BroadcastError>`，唯一的错误是 `Rejected`（没有任何一方接纳）；部分投递与 `emit` 同一规则返回 `Ok`，计入 `kxed_topic_partial_busy_total` 并写限频 warn，`PartiallyDelivered` 与 `broadcast_partially_delivered` 删除。见 [broadcast-error](docs/UPGRADING.md#broadcast-error)。
 - Task 由请求给出的值构造失败改为 400：幂等键、亲和 key 与截止时刻违规分别为 `task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`，原为 500 `task_internal`；`TriggerError` 与三种 id 解析错误新增 `CallFailure` 与到 `AppErr` 的转换（400 `task_invalid_trigger`、`task_invalid_id`）。见 [task-input-errors](docs/UPGRADING.md#task-input-errors)。
 - Livecell 对象存储上传的 token 改为 `<对象 key>/<MAC>`，MAC 由必填配置 `livecell.uploads.token_key_base64` 派生并绑定上传者租户；`ObjectStoreUploads::get`、`signed_url` 新增 viewer 参数，`new` 新增 `UploadTokenKey` 参数，`FileUpload::verify_token` 的回调改为 `Fn(&str, &Viewer) -> bool`。见 [livecell-upload-token](docs/UPGRADING.md#livecell-upload-token)。
 - Livecell 默认页面 CSP `REQUIRED_CSP` 增加 `form-action 'self'`，Livecell 与 Fly 账户页面上的表单只能提交回本站；`livecell.content_security_policy` 的 script 生效值含 host 为 `*` 的来源（如 `https://*`、`*:443`）时按过宽判定，启动失败。见 [csp-form-action](docs/UPGRADING.md#csp-form-action)。
@@ -75,7 +75,7 @@
 - `ObjectStores::memory()` 与 `ObjectStorePlugin::memory()` 进入进程内数据门：带 `fabric.seeds` 启动且 `fabric.allow_process_local` 未列出 `object_store` 时预检与 start 失败；`ProcessLocalSurface` 新增 `ObjectStore`，`ALL` 变为 7 项。见 [object-store-process-local](docs/UPGRADING.md#object-store-process-local)。
 - `kxed_livecell::MountError` 加 `#[non_exhaustive]`，跨 crate 的穷尽 `match` 要补通配臂。见 [mount-error-non-exhaustive](docs/UPGRADING.md#mount-error-non-exhaustive)。
 - Cache：Redis 后端的 `increment` 与 `insert_if_absent` 在命令发出后超时或断连时返回新变体 `CacheError::Indeterminate`（504 `cache_indeterminate`，`Indeterminate`，`CallRetry` 不重发），只有发出前就被拒绝的仍是 503 `Unavailable`；`get_or_compute` 在后端 `Unavailable` 或 `Indeterminate` 时返回本次算出的值并写限频 warn，不再返回 `Err`，条件写落败而读回不到先写入的值时也返回自己算出的值。见 [cache-indeterminate-writes](docs/UPGRADING.md#cache-indeterminate-writes)。
-- Task：`TaskService::declare_app_cron` 与 `retire_undeclared_app_crons` 新增末尾参数 `generation: u64`；Cron 模板新增尾字段「`App::cron` 代次」，旧代次的进程不改写、不取消更高代次声明的 App 计划，代次由部署配置 `tasks.cron.generation`（`KXED__TASKS__CRON__GENERATION`，缺省 0）给出，回退到旧产物时配更高的代次即可恢复旧声明，不需要重新构建；`App::cron_generation(n)` 删除；`TaskSettings` 新增 `cron_generation` 与 `cron_misfire_grace`。见 [cron-generation](docs/UPGRADING.md#cron-generation)。
+- Task：`TaskService::declare_app_cron` 与 `retire_undeclared_app_crons` 新增末尾参数 `generation: u64`；Cron 模板新增尾字段「`App::cron` 代次」，旧代次的进程不改写、不取消更高代次声明的 App 计划，代次缺省取 `#[kxed::main]` 记下的构建时刻，部署配置 `tasks.cron.generation`（`KXED__TASKS__CRON__GENERATION`，缺省 0 表示取构建时刻）非零时取代它，只在回退时设，部署资产里的手工代次已删除；`App::cron_generation(n)` 删除；`TaskSettings` 新增 `cron_generation` 与 `cron_misfire_grace`。见 [cron-generation](docs/UPGRADING.md#cron-generation)。
 - 自定义 Cron 存储：`CronAdvance` 新增 `admit: bool`，为 `false` 时只移动游标、不写 occurrence 也不接纳 Task；`CronStore` 新增带默认实现的 `latest_cron_occurrence`；Cron 模板尾字段扩到 5 个（新增 misfire 与 overlap），缺省策略的模板字节与内容 id 不变。见 [cron-policy-store](docs/UPGRADING.md#cron-policy-store)。
 - `TaskStore` 新增必需方法 `status_census`；`TaskBacklog` 新增 `scheduled`、`queued`、`running`、`mapping`、`waiting_children`、`reducing` 六个字段，`unfinished` 是它们之和。见 [task-backlog-status](docs/UPGRADING.md#task-backlog-status)。
 - 预检报告的 `identity:` 段为每个 `#[on(E, durable)]` 订阅者新增 `durable <名字> explicit|derived [aliases=..]` 行，`IdentityKind` 新增 `Durable`。见 [durable-identity](docs/UPGRADING.md#durable-identity)。
@@ -120,6 +120,13 @@
 - `kxed::prelude` 与 `kxed::http::extract` 不再导出 axum 的 `State`：`App::routes` 的 handler 用 `App::provide` 放入依赖、`ctx.require_state::<T>()` 取，自带 `with_state` 的 axum Router 写 `kxed::axum::extract::State`。见 [state-extractor](docs/UPGRADING.md#state-extractor)。
 - `#[kxed::main]` 在 `run()` 返回后等待阻塞任务的上限从 10 秒改为 2 秒，内部最坏停机时间是 12s Plugin、3s Fabric 加 2s，共 17s。见 [runtime-shutdown-grace](docs/UPGRADING.md#runtime-shutdown-grace)。
 - Fly 账户 store 与 Auth SQL store 的数据库错误日志改用 kxed-core `ErrorCause` 的类别词表（`pool_timeout`、`pool_closed`、`database`、`io`、`tls`、`configuration`、`protocol`、`worker_crashed`、`internal`、`driver`、`other`），Auth 的 `detail` 写成 `<kind>` 或 `<kind> code=<code>`。见 [database-log-kinds](docs/UPGRADING.md#database-log-kinds)。
+- Task：`DeadLetter` 新增字段 `failure: Option<DeadLetterFailure>`（最后一次失败的 code 与文本），结构体字面量构造或穷尽解构 `DeadLetter` 的代码编译失败。见 [dead-letter-failure](docs/UPGRADING.md#dead-letter-failure)。
+- Task：`TaskService::retire_undeclared_app_crons` 的错误类型改为 `CronReconcileError { retired, error }`，中途失败时带回已经取消的计划。见 [cron-reconcile-error](docs/UPGRADING.md#cron-reconcile-error)。
+- HTTP：`Router` 上 axum 会 panic 的登记（`route(path, get(h))` 与简写的任意组合重复、参数名不同的同形路径、`App::axum_router` 与 `map_axum` 合入冲突）统一改为启动错误，文案由 `duplicate HTTP route <METHOD> <path>` 改为 `conflicting HTTP route <path>: ..`。见 [http-route-conflict](docs/UPGRADING.md#http-route-conflict)。
+- Fabric：没有 seeds、没有显式 bind、也没有 PSK 的单进程改用进程内随机 key，同机进程不能再用回环默认 key 把它当 seed 加入；EC2 N=1 preset 删掉 Fabric bind。见 [fabric-standalone-key](docs/UPGRADING.md#fabric-standalone-key)。
+- 部署：资产拆成 `deploy/k8s/template` 加 `deploy/k8s/full-backend` component，base 的 `kxed-ingress` 不再有 9443/9444 规则，`deploy/k8s/app/workload` 移到 `deploy/k8s/template/workload`；Compose 的 n1 拆成 `compose.yaml` 加 `full-backend.yaml`。见 [deploy-template](docs/UPGRADING.md#deploy-template)。
+- 配置：`App::check` 改名 `App::config_rule`，报错前缀随之改为 `App::config_rule at`；只为认领 section 读一次的写法改用新增的 `App::uses_config::<S>()`。见 [uses-config](docs/UPGRADING.md#uses-config)。
+- Fly：`PanelAccess` 的两个方法改为 `async fn`，`PanelFuture` 删除，`Panel::new` 的 access 参数改为 `Arc<impl PanelAccess>`。见 [panel-access-async](docs/UPGRADING.md#panel-access-async)。
 
 ### 新增
 
@@ -127,7 +134,15 @@
 - `PasswordVerifier::verify_or_placeholder(password, Option<String>)`：账户不存在时传 `None`，按最近一次校验的真实哈希参数做一次同成本运算并返回 false，应用不再自备占位哈希。
 - `Submit::maybe_key` 与 `EmitDurable::maybe_key` 接收 `Option` 幂等键，可选的 `Idempotency-Key` 头不必拆开链式写法。
 - fuzz：新增 `presence_peer_frame` target，覆盖 Presence 对端 put、evict 与 sync 帧的解码。
-- `App::check(|config| ..)`：登记只判定配置、不产出 state 的检查，预检与 `start` 各执行一次，报错带调用位置。
+- `App::config_rule(|config| ..)`：登记只判定配置、不产出 state 的检查，预检与 `start` 各执行一次，报错带调用位置。
+- `App::uses_config::<S>()`：声明应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section，预检与 `start` 各读取校验一次。
+- `#[kxed::main]` 在编译时记下构建时刻，作为 `App::cron` 的缺省代次，设了 `SOURCE_DATE_EPOCH` 时取它。
+- 后台进程（`server.public.enabled = false`）的 HTTP 监听绑到通配地址或公网地址时写一条 warn（target `kxed::runtime`，category `security`），回环与私网地址不告警。
+- durable Event 投递错误的每个变体都带订阅者名与 Event 名，字符串字段截到 1024 字节、结果上限 4 KiB；`prometheus-delivery.yaml` 新增告警 `KxedTaskDeadLettered`。
+- Fly：`ResourceContract::list(viewer, query)` 直接返回一页 `RecordPage`，`records` 改为有默认实现，平铺列表只写 `list`。
+- Livecell：`live_error_of(error)`（facade 路径 `kxed::plugins::livecell::live_error_of`）按 `CallFailure::class` 把 kxed 错误转成 `LiveError`，只开 `livecell` 或 `livecell-sdui` 的页面写 `.map_err(live_error_of)?`。
+- prelude 按 facade feature 匿名引入插件的上下文扩展 trait（`AppCtxTemplates`、`AppCtxObjectStore`、`AppCtxI18n`），`render_template`、`object_stores`、`i18n` 不必单独 import。
+- 部署：`deploy/k8s/template` 是只带 HTTP、运维端口、Task 存储与 Fabric 的通用单 HTTP 应用基座，自有应用只换 image 与名字。
 - `App::provide` 与 `provide_with` 的类型重复（含与框架固定注入的 state 撞类型）进入 `KXED_CONFIG_CHECK` 预检，与 `start` 报同一条 `DuplicateState`。
 - `LivecellAppCtx::call(|app| async move { .. })`（host adapter 的 `fly` feature）：Resource service 里调用 kxed 能力，失败按 `resource_error_of` 归类成 `ResourceError` 直接 `?`，原文只进 warn 日志。
 - `Router` 补上 `put`、`patch`、`delete` 简写。
@@ -270,7 +285,7 @@
 - prelude 新增 `CronMisfire`、`CronOverlap`；`TaskCtx`、`MapCtx`、`ReduceCtx`、`ResidentCtx` 新增 `state::<T>()` 与 `require_state::<T>()`，与 `AppCtx` 同名方法结论相同，缺失时 error 日志的 `at` 指向业务调用行。
 - 示例：http-features 新增 TemplatesPlugin 的 `GET /welcome`，plugin-stack 新增按账户限流的 `POST /private/notes/export`。
 - 指标 `kxed_fly_login_limit_saturated_total{limit}`：Fly 参考账户服务 `SeaOrmAccountService` 在账户维度登录额度（`account`）或二次验证额度（`second_factor`）满额时每次请求计 1；`prometheus-overload.yaml` 新增告警 `KxedFlyLoginLimitSaturated`。
-- 指标 `kxed_task_cron_reconcile_retired_total`：启动对账取消不再声明的 `App::cron` 计划时每条计 1；`prometheus-delivery.yaml` 新增告警 `KxedCronPlansRetiredAtStart`，滚动发布漏改 `tasks.cron.generation` 时旧进程取消新计划不再只有一条 warn。
+- 指标 `kxed_task_cron_reconcile_retired_total`：启动对账取消不再声明的 `App::cron` 计划时每条计 1；`prometheus-delivery.yaml` 新增告警 `KxedCronPlansRetiredAtStart`，回退时设的 `tasks.cron.generation` 覆盖值让进程取消新计划时不再只有一条 warn。
 - `KXED_CONFIG_CHECK` 除 `1` 外也接受不分大小写的 `true` 与 `yes`；原来写成 `true` 时进程正式启动，构建期预检停在监听上。
 - Task 上限常量 `MAX_TASK_INPUT_BYTES`（63,001）、`MAX_TASK_RESULT_BYTES`（64,504）由 `kxed_task` 导出，facade 经 `kxed::limits` 导出它们与 `MIN_ENCODED_RESULT_BYTES`；`kxed::plugins::cache` 导出 `MAX_TTL`。
 - `kxed-surfaces` 输出 `SURFACES_HOST` 行（os、arch、逻辑核数、机型、launcher）；`perf-smoke` 明细首行记 `INFO machine profile`，缺这一行判 FAIL。
@@ -284,7 +299,7 @@
 
 ### 变更
 
-- 启动判定：公网暴露缺 `SecurityPlugin`、management 端口与 `trusted_proxy.policy` 中的多项时合成一条错误，各项用 `; also` 连接；`Router` 的 `get`、`post`、`put`、`patch`、`delete` 对同一路径同一方法注册两次时由 axum panic 改为启动错误 `duplicate HTTP route <METHOD> <path>`，预检报同一条；`#[on]` 只写上下文参数时宏直接给出改法，原来报类型不匹配。
+- 启动判定：公网暴露缺 `SecurityPlugin`、management 端口与 `trusted_proxy.policy` 中的多项时合成一条错误，各项用 `; also` 连接；`Router` 上 axum 会 panic 的登记由 panic 改为启动错误 `conflicting HTTP route <path>: ..`，覆盖面见 [http-route-conflict](docs/UPGRADING.md#http-route-conflict)，预检报同一条；`#[on]` 只写上下文参数时宏直接给出改法，原来报类型不匹配。
 - 文档结构：上手教程由单篇 GUIDE 拆成 [docs/guide](docs/guide/README.md) 下 15 篇各自可运行的工程与一篇排查表，英文版在 [docs/en/guide](docs/en/guide/README.md)；`docs/README.md` 的「细节归属」表为每条规则登记唯一主参考，其余文档改为链接；`guide-check` 按分篇各自建工程验证，`docs-check` 新增重复段落、细节归属与分篇结构三条规则。
 - `kxed_core` 删除没有调用方的 doc(hidden) 函数 `kind_of`（16 位 kind 派生），wire 与存储只用 64 位 `key_of`；FABRIC-TRANSPORT 改为全部 dispatch 共用 `DISPATCH_KIND`（32）、帧头 64 位键区分函数。
 - `security.body_limit_bytes` 默认值从 1MiB 改为 2MiB，与 `server.http.max_body_bytes` 与 Livecell 默认上传上限一致，SecurityPlugin 与 LivecellPlugin 同用默认值时不再在 build 失败；参考 NGINX 配置的 `client_max_body_size` 同步为 `2m`。需要更严的上限时在 `security` 段显式写回，见 [security-auth](docs/UPGRADING.md#security-auth)。
@@ -326,7 +341,7 @@
 - `ConfigError::UnclaimedNamespaces` 的「拼错的键或未登记 schema」报错改为 `config namespaces have no ConfigSection: <list>; fix the key, or declare the section with #[derive(ConfigSection)]`，不再建议关 `config.strict`。
 - `App::check_config` 与 `KXED_CONFIG_CHECK` 的公网暴露判定计入 `App::declare_plugin::<SecurityPlugin>()` 声明的类型；经 `App::axum_router`、`map_axum` 交来的 graph 占用 `/healthz`、`/readyz`、`/metrics` 时在 Transport build 阶段报错，预检用同一函数判定。
 - full-backend image 的 ENTRYPOINT 先以 `KXED_CONFIG_CHECK=1` 预检再 exec 正式启动，配置错误时容器以 78 退出，EC2 unit 新增预检 `ExecStartPre`。
-- 源进程的 `kxed_topic_partial_busy_total` 只在 `broadcast` 返回 `PartiallyDelivered` 时加一；本机连接与远程进程都没有接纳（返回 `Rejected`）时不再计入，例如单进程下本机唯一订阅连接队列满。目标进程 AppMailbox 的计数不变。
+- 源进程的 `kxed_topic_partial_busy_total` 只在 `broadcast` 部分投递（返回 `Ok`、有一方被拒）时加一；本机连接与远程进程都没有接纳（返回 `Rejected`）时不计入，例如单进程下本机唯一订阅连接队列满。目标进程 AppMailbox 的计数不变。
 - `cargo xtask docs-check` 的 Rust 示例检查覆盖 `docs/` 下全部直接子 Markdown（GUIDE、FLY-GUIDE、UPGRADING 除外）与 crate 目录 Markdown，并按 workspace 依赖核对 `docs/RELEASING.md` 的发布顺序表；guide-check 新增 `docs/LIVECELL-COMPONENT.md` 第 1 节工程。
 - 单实例请求路径减少每请求开销，行为、状态码、指标与 task-local 作用域不变：`b37455b4` 把业务端口的 operations 路径隔离并入准入层；`72442e05` 让 `x-request-id` 与 `traceparent` 用预构造的 HeaderName；`88ed7a11` 在 accept 前对 Router 做 `with_state`；`d48d3375` 把 session、auth、authz 的 `from_fn` 改为手写 tower Service，session 三层合成一层；`eca4d8a2` 让单个 cookie guard 不再分配 `join_all` 槽位；`1b2a8ae1` 让 Resident 本机调用不再逐次计算重试熵；`5ee01122` 把 WebSocket 升级的读缓冲改为 8 KiB（原为 tungstenite 默认的 128 KiB，每连接内存随之下降），Livecell 响应只序列化一次。归属与数字见 [ANALYSIS](benchmark/ANALYSIS.md#相对-cb9cede9-的-1-vcpu-单实例回退) 与 [S16 小节](benchmark/ANALYSIS.md#s16-livecell-事件往返的回退)。
 - 预检报告的 `cluster_consistent:` 新增 `dispatch.timeout`、`presence.single_connection`、`presence.max_owner_routes`、`session.cookie.protection.mode`、`session.cookie.protection.key_base64` 与 `livecell.uploads.token_key_base64`；`presence` 段声明默认值，省略与显式写出默认值的指纹相同。完整键表见 [集群一致键](docs/CONFIGURATION.md#集群一致键)，跨机器对比命令见 [扩容步骤](docs/SCALING.md#扩容步骤)。
@@ -337,10 +352,9 @@
 - Kubernetes Ingress 加 `nginx.ingress.kubernetes.io/proxy-body-size: "2m"`，与 NGINX 模板的 `client_max_body_size 2m` 和应用 2MiB 的请求体默认上限一致；ingress-nginx 默认 1m，原来 1MiB 到 2MiB 的上传在 controller 处被拒绝。
 - [部署指南](deploy/README.md#打包自有应用) 的自有应用 Dockerfile 模板在 `COPY config` 之后建出 `environments/production/`，`KXED_ENV=production` 下照抄模板时构建期预检不再报 `config environment "production" selected but ... does not exist`。
 - Fly 内置的 Resource 失败按 page locale 显示：权限拒绝、默认动作拒绝、无效记录 id，以及 SeaORM service 的找不到、范围、筛选、游标、冲突、未确认与数据库失败；新增 `ResourceError::message_key()` 与 `localized_message(locale)`，`message()` 仍是英文原文，en 与 zh-CN 目录新增 `fly-error-*` 文案，应用自己构造的 `ResourceError` 文案原样显示。
-- Resident 调用未登记的消息时，E0277 新增一条 note，提示保留 `.await`，不要照 rustc 自带的 `remove the .await` 建议去掉它（去掉后能编译但调用不会发出）。
 - 宏诊断：`#[on(E, durable = true)]` 与 `every_process = true` 报 `#[on] durable takes no value; write durable`（`every_process` 同形）；无值标志（`#[task]` 的 `dead_letter`、`#[call_failure]` 的 `transparent` 与 `from`）重复时提示只保留一个（`keep a single` 加标志名），不再提示 `name = ..`；`#[on(E, durable)]` 的错误类型缺 `CallFailure` 时，报错首行说明该类型没有失败分类，并提示 derive `CallFailure` 或改返回 `AppErr`。
 - `kxed-surfaces` 的 S24 每事件预算按当前回执约 70.7 KB、本机耗时约 5.2ms 重定：服务端耗时上限由 18,000us 收紧到 10,500us，回执字节上限由约 106.5 KB 收紧到 77.7 KB 至 78.0 KB。
-- `cargo xtask perf-smoke` 的比值上限与 S16 每操作 CPU 预算按工作区干净的 `87ebe624` 连续 3 次运行重定：10 项比值上限取中位数乘 1.5 收紧，S3 与 S2 一样取 3 次最大值乘 1.5（1.623，覆盖主机负载下单次实测的 1.6169），中位数规则会放宽的 B1、B2、S2-16K、S4-plain、S25 保持原上限，S16 预算由 75µs 收紧到 72.6µs；BENCH 第 3.10 节新增重定规则：收紧可直接重定，放宽前须与锚点 `87ebe624` 同机交替对照，高出锚点 5% 以上先登记第 1.1 节。依据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
+- `cargo xtask perf-smoke` 的比值上限与 S16 每操作 CPU 预算按工作区干净的 `87ebe624` 连续 3 次运行重定：10 项比值上限取中位数乘 1.5 收紧，S3 与 S2 一样取 3 次最大值乘 1.5（1.623，只比主机负载下单次实测的 1.6169 高 0.4%），中位数规则会放宽的 B1、B2、S2-16K、S4-plain、S25 保持原上限，S16 预算由 75µs 收紧到 72.6µs；BENCH 第 3.10 节新增重定规则：收紧可直接重定，放宽前须与锚点 `87ebe624` 同机交替对照，高出锚点 5% 以上先登记第 1.1 节。依据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。
 - 示例 livecell-foundation 经 `config/` 与 `KXED__*` 读配置，端口用 `KXED__SERVER__HTTP__BIND` 覆盖，`KXED_EXAMPLE_HTTP_BIND` 删除；`browser-regression` 随之改用 `KXED__SERVER__HTTP__BIND`。
 - 示例 result-dispatch、http-features、search、task-queues、resident-sql 的测试改用 `#[kxed::tokio::test]`，删除 dev-dependencies 里的 tokio；plugin-stack 的 `TouchNote` 改用缺省 `AppErr`。
 - `LivecellPlugin` 的 `KXED_CONFIG_CHECK` 预检范围扩大：注册了实例时判定 `livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 共用 `kxed_livecell::i18n::check_setup`）；新增的 `check_type_config` 判定 `livecell.assets.local_dir` 与 `publish_dir` 设了值时是已存在的目录，只经 `declare_plugin` 声明类型时也执行。原来这两类错误在预检 PASS 后由 build 失败。
@@ -368,7 +382,7 @@
 - 文档里的 `tasks.cron.catch_up_limit` 改为 `TaskSettings::cron_catch_up_limit`，它没有配置键；SPEC 能力边界表把 GraphQL 标为不做；官方插件总表的 redis 行列全 facade feature。
 - 示例 mailer：路由要求 HS256 JWT，回执只发往 token 里必填的 `email` claim，请求体不再指定收件人；幂等键改为 `receipt:<JWT subject>:<订单号>`；SMTP 连接或读写中断返回 502 `mail_interrupted`（`Indeterminate`），只有 4xx 回复返回 503；重试选入与 durable 投递相同的五类；新增 `kxed-mailer token <uid> <email>` 本机签发演示 token。上手教程与 SPEC 的 Normal Task 发信写法同步为五类重试。
 - Task：`TaskService::backlog()` 整次普查的期限改为 `tasks.storage.startup_timeout`（`TaskSettings::storage_startup_deadline`，缺省 10s，上限 300s），不再受 `tasks.control_timeout`（缺省不超过 1s）约束，大积压下不再恒返回 `Timeout`；超过期限仍返回 `TaskControlError::Timeout`。
-- Task：`App::cron` 启动对账取消计划的日志由 info 升为 warn，并带上当前的 `generation`；部署文档补上每次发布递增 `KXED__TASKS__CRON__GENERATION` 的步骤与回滚做法。
+- Task：`App::cron` 启动对账取消计划的日志由 info 升为 warn，并带上当前的 `generation`；对账中途失败时 warn 同时列出已取消的计划；部署文档写明回退时设 `KXED__TASKS__CRON__GENERATION` 的做法。
 - Event：durable 投递遇到 Event identity 或版本不符（`VersionMismatch`）时，与 `HandlerMissing` 共用全进程每 10 秒一条的 warn，写出两边的 identity 与版本。
 - `KXED_CONFIG_CHECK` 预检一次列出全部 App 登记错误（setter 重复调用、保留路径、重复 WebSocket 路由、`cron_named` 重名等），多个判定报出的同一条只列一次；`start` 仍报第一条。
 - 开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的通知渲染器（自动消失、条数上限、排队，关闭键按 page locale 显示），之后调用 `LivecellPlugin::notification_renderer` 覆盖它；Fly 教程、fly-tenant 与 livecell-foundation 删掉手工注册。

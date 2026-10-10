@@ -24,7 +24,8 @@
 
 `src/main.rs` 依次注册三个 Plugin：
 
-```rust
+<!-- 不编译：摘自 src/main.rs，完整代码由 examples 门禁编译 -->
+```rust,ignore
 App::new()
     .plugin(SeaOrmPlugin::new())
     .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<Article>()))

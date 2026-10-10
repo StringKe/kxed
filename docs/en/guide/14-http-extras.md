@@ -289,11 +289,11 @@ With `validate` also enabled, the field errors of `Valid<..>` are rendered from 
 
 To render HTML pages or mail bodies on the server, enable the facade feature `templates` and register `TemplatesPlugin`, which loads MiniJinja templates from `templates.dir` (default `templates`, relative paths resolved against the process working directory) at startup; a missing directory fails both the config check and startup.
 
-After importing `AppCtxTemplates`, a handler calls `render_template`, and the returned `Rendered` is the response:
+With the `templates` feature on, the prelude brings `render_template` into scope, so a handler calls it directly, and the returned `Rendered` is the response:
 
 <!-- not compiled: TemplatesPlugin needs the templates directory to exist; the complete project is the http-features example -->
 ```rust,ignore
-use kxed::plugins::templates::{AppCtxTemplates, Rendered, TemplatesPlugin};
+use kxed::plugins::templates::{Rendered, TemplatesPlugin};
 
 async fn welcome(ctx: AppCtx, Query(query): Query<WelcomeQuery>) -> Result<Rendered, AppErr> {
     ctx.render_template("welcome.html", kxed::serde_json::json!({ "name": query.name }))
@@ -351,11 +351,11 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 
 ## Object storage
 
-Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()`. A handler imports `AppCtxObjectStore` and reads and writes through `ctx.object_stores()?`:
+Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()`. The prelude brings `object_stores` into scope, so a handler reads and writes through `ctx.object_stores()?`:
 
 <!-- not compiled: needs the object-store feature and S3 settings; the complete usage is in the object-store README -->
 ```rust,ignore
-use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, AppCtxObjectStore, ObjectStorePlugin};
+use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, ObjectStorePlugin};
 
 async fn avatar(ctx: AppCtx, Path(user): Path<String>) -> Result<Vec<u8>, AppErr> {
     let bytes = ctx.object_stores()?.get(&ObjectPath::from(format!("avatars/{user}.png"))).await?;

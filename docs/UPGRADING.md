@@ -12,19 +12,19 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error) |
 | Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
-| Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind) |
+| Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async) |
 
 ## dependency-patches
 
@@ -809,9 +809,9 @@ let text = ctx.render_template("mail.txt", context)?.into_body();
 
 ## resident-call-future
 
-引入提交：`da6d8008`（2026-10-07）
+引入提交：`da6d8008`（2026-10-07）、`7cb79ff8`（2026-10-10）
 
-`ResidentRef::call`、`call_until` 与 `notify` 改为普通方法，返回 `ResidentCallFuture`、`ResidentNotifyFuture`，`.await` 之后才发出调用；消息是否登记只在 `.await` 处检查，漏写 `#[handles]` 时报一条 `` `{R}` does not handle `{M}` ``。用 `#[resident]` 加 `#[handles]` 的代码不用改。手写 `impl Resident` 的 `type Call`、`type Reply` 要满足 `Send + Sync`，不能含 `Cell`、`RefCell`；把 `call(..)` 的返回值写成具体 future 类型的地方改为 `ResidentCallFuture<'_, R, M>`。
+`ResidentRef::call`、`call_until` 与 `notify` 改为普通方法，返回 `ResidentCallFuture<'_, R, Reply>`、`ResidentNotifyFuture<'_, R>`，`.await` 之后才发出调用；消息是否登记在方法调用处检查，漏写 `#[handles]` 时报一条指向方法调用的 `` `{R}` does not handle `{M}` ``，不再出现「remove the `.await`」的建议。用 `#[resident]` 加 `#[handles]` 的代码不用改。手写 `impl Resident` 的 `type Call`、`type Reply` 要满足 `Send + Sync`，不能含 `Cell`、`RefCell`；把返回值写成具体 future 类型的地方改为 `ResidentCallFuture<'_, R, <M as ResidentMessage<R>>::Reply>` 与 `ResidentNotifyFuture<'_, R>`，第三个类型参数原来是消息类型 `M`，现在是 reply 类型。
 
 ```bash
 rg -n 'type (Call|Reply) =' -g '*.rs'
@@ -916,12 +916,12 @@ assert_eq!(body, r#"{"error":"object_store_unavailable","message":"object store 
 
 ## broadcast-error
 
-引入提交：`ba194701`（2026-10-07）
+引入提交：`ba194701`（2026-10-07）、`7cb79ff8`（2026-10-10）
 
-`AppCtxPush::broadcast` 的返回值由 `Result<(), Reject>` 改为 `Result<(), BroadcastError>`（prelude 已引入）。`BroadcastError::Rejected(reject)` 表示本机连接与远程进程都没有接纳，分类、code 与状态码同内层 `Reject`；`PartiallyDelivered(reject)` 表示已有目标接纳、其余路径被拒，归 `Indeterminate`，转成 504 `broadcast_partially_delivered`，detail `reason` 是被拒原因。部分投递不能原样重发，否则已收到的连接会再收一次。`?` 到 `AppErr` 的写法不用改；返回 `Result<_, Reject>` 并对 `broadcast` 使用 `?` 的函数，以及匹配 `Err(Reject::Busy)` 的代码要改。
+`AppCtxPush::broadcast` 的返回值由 `Result<(), Reject>` 改为 `Result<(), BroadcastError>`（prelude 已引入）。`BroadcastError::Rejected(reject)` 是唯一的错误：本机连接与远程进程都没有接纳，分类、code 与状态码同内层 `Reject`。部分投递（已有目标接纳、其余路径被拒）与 `emit` 同一规则，返回 `Ok(())`，被拒的部分计入 `kxed_topic_partial_busy_total` 并写限频 warn；`ba194701` 里的 `PartiallyDelivered` 变体与 504 `broadcast_partially_delivered` 已删除。部分投递不能原样重发，否则已收到的连接会再收一次，返回 `Ok` 后调用方也不必重发。`?` 到 `AppErr` 的写法不用改；返回 `Result<_, Reject>` 并对 `broadcast` 使用 `?` 的函数，匹配 `Err(Reject::Busy)` 的代码，以及匹配 `PartiallyDelivered` 或 `broadcast_partially_delivered` 的代码与告警要改。
 
 ```bash
-rg -n 'broadcast\(' --glob '*.rs'
+rg -n 'broadcast\(|PartiallyDelivered|broadcast_partially_delivered' --glob '*.rs' --glob '*.yaml'
 ```
 
 改前：
@@ -940,7 +940,6 @@ match ctx.broadcast("room", event) {
 match ctx.broadcast("room", event) {
     Ok(()) => {}
     Err(BroadcastError::Rejected(Reject::Busy)) => retry_later(),
-    Err(BroadcastError::PartiallyDelivered(reason)) => tracing::warn!(%reason, "broadcast partially delivered"),
     Err(other) => return Err(other.into()),
 }
 ```
@@ -1044,7 +1043,7 @@ backend_timeout = "500ms"
 
 ## config-check
 
-引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、`3a3be0c5`（2026-10-09）、`b03ebd8e`（2026-10-10）
+引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、`3a3be0c5`（2026-10-09）、`b03ebd8e`（2026-10-10）、`7cb79ff8`（2026-10-10）
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
@@ -1053,7 +1052,7 @@ backend_timeout = "500ms"
 | 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin`、`App::plugins` 注册或由 `App::plugins_with` 的闭包返回都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
 | 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 或 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`、共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
 | `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `#[derive(ConfigSection)]` 声明 |
-| 配了 section 却没注册读取它的 plugin，应用也没在 `App::check` 或 `App::provide_with` 里读过它（`ConfigError::UnregisteredOwners`，报错以 `config sections are read by plugins this App does not register: <namespace> (<plugin>)` 开头） | 用 `App::plugin` 注册这个 plugin，要连库才能构造时用 `App::plugins_with`；应用自己连库、直接用这段配置时在 `App::check` 里读一次；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
+| 配了 section 却没注册读取它的 plugin，应用也没声明自用（`ConfigError::UnregisteredOwners`，报错以 `config sections are read by plugins this App does not register: <namespace> (<plugin>)` 开头，判定见 [section 的归属](CONFIGURATION.md#section-的归属)） | 用 `App::plugin` 注册这个 plugin，要连库才能构造时用 `App::plugins_with`；应用自己连库、直接用这段配置时写 `App::uses_config::<S>()`，见 [uses-config](#uses-config)；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
 | `App::task_concurrency`、`App::udp_idle_timeout` 的取值越出 `tasks.concurrency`、`server.udp.idle_timeout` 的范围 | 改正传给 setter 的值 |
 | `session.cookie.protection.key_base64` 不是合法 base64 或解码后不足 64 字节 | 用 `openssl rand -base64 64 \| tr -d '\n'` 重新生成 |
 | 注册了 `LivecellPlugin`、`livecell.forward.enabled = true` 而 `server.public.enabled = false` | 后台进程保持缺省 `auto` 或写 `false` |
@@ -1080,10 +1079,7 @@ let database = db::open(&*runtime.repository().config::<DatabaseConfig>()?).awai
 
 ```rust
 App::new()
-    .check(|config| {
-        config.config::<DatabaseConfig>()?;
-        Ok(())
-    })
+    .uses_config::<DatabaseConfig>()
     .plugin(SecurityPlugin::new())
     .plugins_with(|config| async move {
         let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
@@ -1522,7 +1518,7 @@ FileUpload::make("attachment").verify_token(uploads.verifier())
 
 ## k8s-http-ingress-label
 
-引入提交：`f023729d`（2026-10-08）
+引入提交：`f023729d`（2026-10-08）、`7cb79ff8`（2026-10-10）
 
 `deploy/k8s/forwarded-headers` component 把 `NetworkPolicy/kxed-ingress` 的 8080 收窄到带 `kxed.io/http-ingress=true` 标签的 namespace：信任 `X-Forwarded-For` 时，直连 Pod 的来源能自己写最右项伪造客户端地址。受影响的是 `deploy/k8s/ingress/app`、`ingress/split`、`gateway-api/app`、`gateway-api/split`、`rollback/ingress` 与 `rollback/gateway-api`；`app`、`split` 与 9443/9444 规则不变。
 
@@ -1531,7 +1527,7 @@ FileUpload::make("attachment").verify_token(uploads.verifier())
 | 经 controller 进入的 HTTP 只在入口 namespace 带标签时放行，不打标签时全部超时 | apply 前执行 `kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`：ingress-nginx 打 controller 所在 namespace，Envoy Gateway 打 Envoy proxy Pod 所在 namespace（默认 `envoy-gateway-system`） |
 | controller 以 hostNetwork 运行时流量来源是节点地址，namespaceSelector 选不中 | 在自己的 overlay 里把 `kxed-ingress` 的 `spec.ingress[1].from` 改成节点网段的 `ipBlock` |
 | base 的 8080 拆成独立规则，固定在 `spec.ingress` 下标 1 | 自有 overlay 按下标 patch `kxed-ingress` 的，核对下标 |
-| 9443/9444 那条规则（下标 2）不再带 8080，也没有 `from` | 不用业务 TCP、UDP 的应用整条删除 `spec.ingress[2]`（JSON patch `op: remove`、`path: /spec/ingress/2`），只删端口会留下空 `ports`，Kubernetes 把它当成对任意来源放行全部端口，写法见 [改造清单](../deploy/README.md#改造清单) |
+| 9443/9444 那条规则不再带 8080，也没有 `from` | 这条规则后来移出 base，只由 `deploy/k8s/full-backend` component 追加，见 [deploy-template](#deploy-template) |
 
 ```bash
 rg -n 'kxed-ingress|spec/ingress/[0-9]' -g '*.yaml'
@@ -1867,7 +1863,7 @@ rg -n 'impl CronStore for|\.cron\(|declare_cron|MAX_CRON_NAME_BYTES' -g '*.rs'
 
 ## fly-livecell-wiring
 
-引入提交：`7bda5753`（2026-10-09）
+引入提交：`7bda5753`（2026-10-09）、`7cb79ff8`（2026-10-10）
 
 Fly 推荐接线把不连库的 `LivecellPlugin` 移出 `App::plugins_with` 的闭包，用 `App::plugin` 直接注册；Panel 在闭包里经 `LivecellPlugin::runtime()` 取得的 `LivecellRuntime` 注册，它与已注册的 plugin 共用同一张页面表。这样上传上限与 body 上限、`livecell.i18n.supported` 的语言目录、CSP 的判定都在 `KXED_CONFIG_CHECK` 预检里执行。照旧在闭包里构造 `LivecellPlugin` 的应用仍能启动，只是这几项错误要到正式启动才报出。目录用 `kxed_livecell_fly::i18n::catalog()` 构造，不需要 Panel 实例。`SqlAuthStore::migrate` 的审计 id 类型改为从闭包收到的配置读 `AuditConfig::actor_id_kind()`（`audit.actor_id_type`），不再写死 `ActorIdKind::BigInt`。
 
@@ -1901,7 +1897,7 @@ App::new()
     })
 ```
 
-闭包里自己连库、没有注册 `SeaOrmPlugin` 的应用，另用 `App::check` 读一次 `database` 段，否则预检与启动以 `ConfigError::UnregisteredOwners` 失败，见 [config-check](#config-check)。
+闭包里自己连库、没有注册 `SeaOrmPlugin` 的应用，另写 `App::uses_config::<DatabaseConfig>()`，否则预检与启动以 `ConfigError::UnregisteredOwners` 失败，见 [config-check](#config-check)。
 
 ## cron-preflight
 
@@ -1985,20 +1981,20 @@ rg -n 'CacheError::Unavailable|\.increment\(|insert_if_absent\(|get_or_compute\(
 
 ## cron-generation
 
-引入提交：`3f56ffd7`（2026-10-09）、`0019c02f`（2026-10-09）
+引入提交：`3f56ffd7`（2026-10-09）、`0019c02f`（2026-10-09）、`7cb79ff8`（2026-10-10）
 
 `TaskService::declare_app_cron(name, schedule, task, generation)` 与 `TaskService::retire_undeclared_app_crons(declared, generation)` 新增末尾参数 `generation: u64`。`App::cron` 的计划模板在 App 标记之后多写一个代次（0 不写出，模板字节与之前相同）；读到的记录带 App 标记且代次高于这次声明时不改写，启动对账只取消代次不高于本进程代次的计划。
 
-代次由部署配置 `tasks.cron.generation`（环境变量 `KXED__TASKS__CRON__GENERATION`，u64，缺省 0）给出，不写在代码里：回退到旧产物不需要重新构建。旧产物沿用旧代次时，它既不改写也不撤掉新版本的计划，新版本的计划照常触发；给旧产物配一个比当前更高的代次，旧声明重新生效，新版本加的计划由对账取消。`3f56ffd7` 里的 `App::cron_generation(n)` 已删除。`TaskSettings` 新增 `cron_generation` 与 `cron_misfire_grace` 两个字段（`TaskSettings` 是 `#[non_exhaustive]`，用 `TaskSettings::default()` 再赋值的代码不受影响）。
+代次缺省取 `#[kxed::main]` 在应用 crate 编译时记下的构建时刻（unix 秒，设了 `SOURCE_DATE_EPOCH` 时取它），新构建总比旧构建大，业务代码与部署配置都不用写。部署配置 `tasks.cron.generation`（环境变量 `KXED__TASKS__CRON__GENERATION`，u64，缺省 0 表示取构建时刻）非零时取代构建时刻，只在回退时使用：回退到旧产物后旧产物的代次更低，它既不改写也不撤掉新版本的计划；要让旧声明重新生效，给旧产物配回退时刻的 `date +%s`，新版本加的计划由对账取消，不需要重新构建；再次发布前删掉覆盖值，规则见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)。不经 `#[kxed::main]` 启动的进程（测试里直接 `App::start`）代次为 0。`3f56ffd7` 里的 `App::cron_generation(n)` 已删除。`TaskSettings` 新增 `cron_generation` 与 `cron_misfire_grace` 两个字段（`TaskSettings` 是 `#[non_exhaustive]`，用 `TaskSettings::default()` 再赋值的代码不受影响）。
 
 - 混跑期间，不认识代次字段的旧 binary 能解码带代次的模板，但它重新声明同名计划时写回不带代次的模板，代次可能被抹掉；全部升级后由新 binary 下一次声明补回。
-- 代次 0 的进程之间以最后启动的进程为准，与引入前相同：滚动发布中旧版本进程重启会按旧声明取消新版本刚加的 `App::cron`。
+- 代次相同的进程之间以最后启动的进程为准。
 
 ```bash
 rg -n 'declare_app_cron|retire_undeclared_app_crons|cron_generation|CRON__GENERATION|\.cron(_named)?\(' -g '*.rs' -g '*.yaml' -g '*.env' -g '*.toml'
 ```
 
-迁移：直接调用两个 `TaskService` 方法的代码补上代次参数，沿用原行为传 `0`。删掉代码里的 `.cron_generation(n)`，改在部署环境里设 `KXED__TASKS__CRON__GENERATION=n`，每次发布递增 `n`（例如取发布序号）；回退时给旧产物配更高的代次。
+迁移：直接调用两个 `TaskService` 方法的代码补上代次参数，沿用原行为传 `0`。删掉代码里的 `.cron_generation(n)`；部署环境里按发布递增的 `KXED__TASKS__CRON__GENERATION` 一并删掉，否则它会一直取代构建时刻，回退时才按上面的规则设。`retire_undeclared_app_crons` 的错误类型见 [cron-reconcile-error](#cron-reconcile-error)。
 
 ## cron-list-index
 
@@ -2479,7 +2475,7 @@ rg -n '\.result\(\)|TaskOutcome::' -g '*.rs'
 
 ## config-section-derive
 
-引入提交：`cc558102`（2026-10-09）、`380afd75`（2026-10-09）、`afec546e`（2026-10-09）、`96716a22`（2026-10-09）
+引入提交：`cc558102`（2026-10-09）、`380afd75`（2026-10-09）、`afec546e`（2026-10-09）、`96716a22`（2026-10-09）、`b03ebd8e`（2026-10-10）
 
 应用与 plugin 的配置段改用 `#[derive(Deserialize, ConfigSection)]`，手写 `impl ConfigSection` 加 `kxed::config_section!(..)` 登记的写法删除；`config_section!` 改为 `#[doc(hidden)]`，只给 derive 的展开使用。derive 同时由 kxed-core 再导出，只依赖 kxed-core 的 plugin 也能用。
 
@@ -2493,7 +2489,7 @@ rg -n '\.result\(\)|TaskOutcome::' -g '*.rs'
 
 字段名就是键名，`#[serde(rename_all)]` 编译失败，单个字段用 `#[serde(rename = "..")]`。新增 `ConfigError::section(namespace, message)`。
 
-认领与检查规则改为一条：编入 binary 的 section 都认领自己的 namespace。没有 owner 的应用 section 在预检与 `start` 里总是读取校验，缺必填项在启动前失败，错误写出点分键、`config/<namespace>.toml` 与 `KXED__` 环境变量名；原来没有配置值的 section 不检查，`run()` 之前没读过的 section 也不算认领。plugin section 只在 owner 已注册时读取。拼错的 namespace 仍按 `config.strict` 失败。
+认领与检查规则改为一条：编入 binary 的 section 都认领自己的 namespace。没有 owner 的应用 section 在预检与 `start` 里总是读取校验，缺必填项在启动前失败，错误写出点分键、`config/<namespace>.toml` 与 `KXED__` 环境变量名；原来没有配置值的 section 不检查，`run()` 之前没读过的 section 也不算认领。plugin section 只在 owner 已注册时读取；owner 没注册、应用也没声明自用的 section 让预检与启动以 `ConfigError::UnregisteredOwners` 失败，见 [config-check](#config-check)。拼错的 namespace 仍按 `config.strict` 失败。
 
 ```rust
 #[derive(Deserialize, ConfigSection)]
@@ -2859,3 +2855,112 @@ rg -n 'pool_timeout|unique_violation|record_not_found|kind=\"(exec|query|connect
 ```
 
 迁移：按旧类别过滤日志的告警与查询改用新词表；区分唯一冲突等具体错误时改按 `code` 匹配。
+
+## dead-letter-failure
+
+引入提交：`7cb79ff8`（2026-10-10）
+
+`DeadLetter` 新增字段 `failure: Option<DeadLetterFailure>`，给出进死信前最后一次失败的 `code` 与文本（文本截到 1024 字节；结果已回收、读不出或类型不在本 binary 时为 `None`）。durable Event 投递的死信因此能看到原因：投递错误的每个变体都带订阅者名与 Event 名。`prometheus-delivery.yaml` 新增告警 `KxedTaskDeadLettered`。
+
+```bash
+rg -n 'DeadLetter \{|DeadLetter\{' -g '*.rs'
+```
+
+迁移：用结构体字面量构造或穷尽解构 `DeadLetter` 的代码补上 `failure` 字段或写 `..`；死信列表与运维脚本按需输出 `failure`，写法见 `examples/task-queues/src/admin.rs`。
+
+## cron-reconcile-error
+
+引入提交：`7cb79ff8`（2026-10-10）
+
+`TaskService::retire_undeclared_app_crons` 的错误类型由 `CronControlError` 改为 `CronReconcileError { retired, error }`：中途失败时 `retired` 带回出错前已经取消的计划，`error` 是原来的 `CronControlError`。`App::cron` 启动对账失败的 warn 同时列出这两项。
+
+```bash
+rg -n 'retire_undeclared_app_crons' -g '*.rs'
+```
+
+迁移：直接调用这个方法并匹配 `CronControlError` 的代码改为匹配 `CronReconcileError` 的 `error` 字段，并记录或处理 `retired`。
+
+## http-route-conflict
+
+引入提交：`7cb79ff8`（2026-10-10）
+
+`Router` 上 axum 会 panic 的登记统一改为启动错误，覆盖 `route(path, get(h))` 与简写的任意组合、参数名不同的同形路径（`/notes/{id}` 与 `/notes/{note}`）以及 `App::axum_router`、`map_axum` 合入冲突；预检报同一条。报错文案由 `duplicate HTTP route <METHOD> <path>` 改为 `conflicting HTTP route <path>: <axum 原因>`，merge 冲突为 `conflicting axum router: ..`，`App::routes` 闭包里的其他 panic 为 `App::routes panicked: ..`。
+
+```bash
+rg -n 'duplicate HTTP route' -g '*.rs' -g '*.sh' -g '*.yaml'
+```
+
+迁移：按旧文案匹配启动错误的测试与脚本改用新文案；原来在构建期 panic 的应用现在启动失败并给出冲突路径，按报错删掉重复登记。
+
+## fabric-standalone-key
+
+引入提交：`7cb79ff8`（2026-10-10）
+
+没有 `fabric.seeds`、没有显式写 `fabric.cluster.bind` 与 `fabric.gossip.bind`、也没有 PSK 的单进程，改用启动时随机生成的 Fabric key，同机其他进程不能再用公开的回环默认 key 把它当 seed 加入。显式写了 bind 或配了 seeds 的进程不变。EC2 的 N=1 preset 因此删掉了 `KXED__FABRIC__CLUSTER__BIND` 与 `KXED__FABRIC__GOSSIP__BIND`。
+
+```bash
+rg -n 'FABRIC__(CLUSTER|GOSSIP)__BIND|fabric\.(cluster|gossip)\.bind' -g '*.env' -g '*.yaml' -g '*.toml'
+```
+
+迁移：要让一个单进程被同机其他进程当作 seed 接入时，显式写 `fabric.cluster.bind` 与 `fabric.gossip.bind`；N=1 部署照抄过 EC2 preset 的两行 bind 可以删掉。
+
+## deploy-template
+
+引入提交：`7cb79ff8`（2026-10-10）
+
+部署资产拆成通用模板加 full-backend 叠加层：Kubernetes 新增 `deploy/k8s/template`（单 HTTP 应用基座，只带 HTTP、运维端口、Task 存储与 Fabric）与 `deploy/k8s/full-backend` component（追加 TCP、UDP 具名监听、业务端口、session cookie 与 `MAX_PER_SOURCE`），`deploy/k8s/app/workload` 移到 `deploy/k8s/template/workload`；base 的 `kxed-ingress` 不再有 9443/9444 规则，由 component 用 `add /spec/ingress/-` 整条追加。Compose 的 `deploy/compose/n1/compose.yaml` 改成通用模板，full-backend 的构建、具名监听、JWT 与 session 移到 `deploy/compose/n1/full-backend.yaml`。
+
+```bash
+rg -n 'spec/ingress/[0-9]|k8s/app/workload|compose/n1/compose.yaml' -g '*.yaml' -g '*.sh' -g '*.md'
+```
+
+迁移：自有 overlay 改为引用 `deploy/k8s/template`，只换 image 与名字，写法见 [改造清单](../deploy/README.md#改造清单)；按下标 `/spec/ingress/2` 做 test 或 remove 的 JSON patch 删掉；引用 `deploy/k8s/app/workload` 的改为新路径。Compose 运行 full-backend 时叠加两份文件：`-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml`。
+
+## uses-config
+
+引入提交：`7cb79ff8`（2026-10-10）
+
+新增 `App::uses_config::<S>()`：应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section 时声明它，预检与 `start` 各读取校验一次，这段配置算应用自用。原来为此写的空 `App::check(|config| { config.config::<S>()?; Ok(()) })` 换成这一行。`App::check` 改名 `App::config_rule`，与运行预检的 `App::check_config()` 区分，报错前缀随之由 `App::check at` 改为 `App::config_rule at`。
+
+| 旧写法 | 新写法 |
+|---|---|
+| `.check(\|config\| { config.config::<DatabaseConfig>()?; Ok(()) })` | `.uses_config::<DatabaseConfig>()` |
+| `.check(\|config\| Ok(local_keys_on_loopback(config)?))` | `.config_rule(\|config\| Ok(local_keys_on_loopback(config)?))` |
+
+```bash
+rg -n '\.check\(\|' -g '*.rs'
+```
+
+迁移：只为认领 section 读一次的 `check` 换成 `uses_config`，其余 `check` 改名 `config_rule`。
+
+## panel-access-async
+
+引入提交：`7cb79ff8`（2026-10-10）
+
+`PanelAccess` 的 `allows` 与 `allows_paths` 改为返回 `impl Future + Send`，实现方直接写 `async fn`；`PanelFuture` 删除。`Panel::new` 的第三个参数由 `Arc<dyn PanelAccess>` 改为 `Arc<impl PanelAccess>`。`ResourceContract` 新增 `async fn list(&self, viewer, query) -> Result<RecordPage, ResourceError>`，`records` 改为有默认实现，平铺列表只写 `list` 即可，旧的 `records` 实现不用改。
+
+```bash
+rg -n 'PanelFuture|impl PanelAccess|dyn PanelAccess' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl PanelAccess for PublicDemoAccess {
+    fn allows<'a>(&'a self, _panel: &'a str, _viewer: &'a Viewer, _path: &'a str) -> PanelFuture<'a, bool> {
+        Box::pin(async { Ok(true) })
+    }
+}
+```
+
+改后：
+
+```rust
+impl PanelAccess for PublicDemoAccess {
+    async fn allows(&self, _panel: &str, _viewer: &Viewer, _path: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+}
+```
+
+迁移：按上例把实现改成 `async fn`，删掉 `PanelFuture` 的 import；保存为 `Arc<dyn PanelAccess>` 再传给 `Panel::new` 的代码改为传具体类型的 `Arc`。

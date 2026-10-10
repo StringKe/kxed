@@ -122,7 +122,7 @@ The policies are stored in the schedule template in storage, and every process s
 
 After you remove an `App::cron` line and redeploy, a process with scheduling capability cancels the schedule that line created when it starts. Schedules created at runtime with `ctx.declare_cron` and `ctx.schedule_cron` take no part in this reconciliation.
 
-For rolling releases and rollbacks, the deployment gives each release an increasing `tasks.cron.generation`, so an old-version process that restarts does not cancel a schedule the new version just added. The release and rollback steps of each deployment are in [EC2](../../../deploy/ec2/README.md), [Kubernetes](../../../deploy/k8s/README.md) and [Compose](../../../deploy/compose/README.md).
+Rolling releases and rollbacks need no extra configuration: `#[kxed::main]` records the build time as the generation of the schedules, so an old-version process that restarts during a rolling release has a lower generation and does not cancel or rewrite a schedule the new version just added, and after a rollback the new version's schedules stay. Set `tasks.cron.generation` only when, after a rollback, the old version's declarations must take effect again; see [SPEC section 7.5](../../SPEC.md#75-trigger-和-cron-occurrence).
 
 When two different binaries share one Task store and both compile in the same Task type, they cancel each other's schedules; give them different `tasks.storage.namespace` values.
 

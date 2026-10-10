@@ -145,11 +145,13 @@ App::new()
     .await
 ```
 
-The closure runs synchronously and does no I/O, and the config check runs it too. Dependencies that need a database connection to be constructed go to `App::plugins_with`, as shown in [the wiring section of the Fly tutorial](../../FLY-GUIDE.md#接线). An application rule that only checks and produces no state is written as `App::check(|config| { .. Ok(()) })`; it also runs once in the config check and once at startup, and the process does not start when it fails.
+The closure runs synchronously and does no I/O, and the config check runs it too. Dependencies that need a database connection to be constructed go to `App::plugins_with`, as shown in [the wiring section of the Fly tutorial](../../FLY-GUIDE.md#接线). An application rule that only checks and produces no state is written as `App::config_rule(|config| { .. Ok(()) })`; it also runs once in the config check and once at startup, and the process does not start when it fails.
 
 ## Misspelled keys and the config check
 
-A namespace in the configuration that no section claims fails startup, so a first segment misspelled as in `KXED__SERVR__HTTP__BIND` is never silently ignored. Every section compiled into the binary claims its own namespace, and the application registers nothing extra. A plugin's section (such as `database`, read by `SeaOrmPlugin`) that has values while its plugin is not registered also fails startup; the error lists `database (SeaOrmPlugin)` and the fixes: register the plugin, delete the section, or, when the application uses the section itself, read it once in `App::check`. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`; both cases then only log a warn.
+A namespace in the configuration that no section claims fails startup, so a first segment misspelled as in `KXED__SERVR__HTTP__BIND` is never silently ignored. Every section compiled into the binary claims its own namespace, and the application registers nothing extra.
+
+A plugin's section (such as `database`, read by `SeaOrmPlugin`) that has values while its plugin is not registered also fails startup; the error lists `database (SeaOrmPlugin)` and the fixes: register the plugin, delete the section, or, when the application uses the section itself (for example connecting to the database inside a `plugins_with` closure), write `App::uses_config::<DatabaseConfig>()`, which reads and validates it once in the config check and once at startup. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`; both cases then only log a warn.
 
 Before a release, run `KXED_CONFIG_CHECK=1 cargo run` to check the configuration without starting the process; the verdict is in [the config check](../../CONFIGURATION.md#配置预检).
 

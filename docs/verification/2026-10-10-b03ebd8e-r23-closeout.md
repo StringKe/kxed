@@ -1,4 +1,4 @@
-# 2026-10-10 本机第 23 轮收口定向验证
+# 2026-10-10 本机 b03ebd8e 第 23 轮收口定向验证
 
 本记录收录第 23 轮改动的定向验证：owner plugin 未注册的配置段在预检与 start 中以 `ConfigError::UnregisteredOwners` 失败（`App::check` 或 `App::provide_with` 读过即算应用自用），公网暴露缺项合成一条错误，`Router` 重复的 HTTP 方法路由改为启动错误，`#[on]` 只写上下文参数时宏报错，`LivecellAppCtx::call` 日志只记错误码与失败分类，`PluginError` 的 `From<DbErr>` 与 `From<SearchError>`，Fly 的 `From<StoreError> for RecordError`，`#[derive(ConfigSection)]` 的 `check` 接受 `Result<(), E: Display>`，`AppCtxPresence::is_online` 接受 `impl Into<Uid>`，durable 投递容量只计长度，`#[handles]` 超限与只解码一次的用例，`#[kxed::main]` 收尾上限的行为测试，以及 Redis `integrity.rs` 改为保留期 1ms 加 `until_async`。
 
@@ -8,14 +8,14 @@
 | 测试 | 全 workspace all-features nextest 5,260 个，首轮 2 个 FAIL，修正后复跑受影响的 45 个 PASS；`kxed-plugin-seaorm` 的 README doctest PASS；xtask 454 个 PASS |
 | gate 单步 | fuzz-check（含 nightly 编译）、examples、guide-check PASS |
 | 真实库轮次 | task-kv（redis）PASS；task-kv（valkey）首轮 1 个 FAIL，复跑 PASS，见下文，原因未定位，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#缺少运行记录的验证项) |
-| `UnregisteredOwners` 在示例与部署配置上的启动 | UNKNOWN；已跟踪的示例与部署配置静态核对为每个 section 都有已注册的 owner 或由应用自己读，但这条新的 fail-closed 启动路径没有经 cluster-smokes 与 deploy 运行时 smoke 运行 |
+| `UnregisteredOwners` 在示例与部署配置上的启动 | UNKNOWN；已跟踪的示例与部署配置静态核对为每个 section 都有已注册的 owner 或由应用自己读，但这条新的 fail-closed 启动路径没有经 cluster-smokes 与 deploy 运行时 smoke 运行，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#缺少运行记录的验证项) |
 | 未运行 | 完整 gate、doctest 全量、perf-smoke、bench-gate、AWS、reliability、fuzz run 与 replay、TiDB 与其余真实库轮次、deploy 运行时 smoke；UNKNOWN |
 
 ## 代码与环境
 
 | 项 | 值 |
 | --- | --- |
-| 代码 | 工作区，基线 `9ba4f1b3`；提交后按 [README](README.md) 的约定把文件名与本行改成实际提交 |
+| 代码 | `b03ebd8e`；验证在提交前的工作区上运行，包括「复核修正后」各步，之后没有再改代码，第 23 轮代码改动全部在该提交；同步的文档随 `48b9c444` 入库 |
 | 主机 | macOS，arm64，Mac17,6（Apple M5 Max），18 逻辑核 |
 | 工具链 | rustc 1.98.1，cargo-nextest 0.9.143 |
 | 服务 | 仓库根 `compose.yaml` 的 task-redis、task-valkey；轮次结束后停掉 |

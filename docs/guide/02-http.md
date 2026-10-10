@@ -140,6 +140,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 | 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
 | 未匹配时的响应 | `fallback(handler)` |
 
+同一路径同一方法登记两次、同形路径的参数名不同（`/notes/{id}` 与 `/notes/{note}`）这类 axum 会 panic 的组合，不论用哪种写法，都成为启动错误 `conflicting HTTP route <path>: ..`，`KXED_CONFIG_CHECK` 预检同样列出，检查项见 [配置手册](../CONFIGURATION.md#检查项)。
+
 axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)。
 
 下面的写法给业务路由的响应加 `Cache-Control: no-store`，并把一组 axum 路由挂到 `/admin` 下：

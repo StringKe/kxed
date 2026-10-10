@@ -38,7 +38,8 @@ tonic = { version = "0.14", default-features = false, features = ["codegen", "ro
 
 生成的 `GreeterServer` 经 tonic `Routes::into_axum_router()` 转成 axum router，再交给 `App::axum_router`，与 `routes` 注册的业务路由合并到同一张 graph：
 
-```rust
+<!-- 不编译：摘自 src/greeter.rs，完整代码由 examples 门禁编译 -->
+```rust,ignore
 tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router()
 ```
 
@@ -48,7 +49,8 @@ tonic::service::Routes::new(GreeterServer::new(GreeterService)).into_axum_router
 
 生成的 trait 方法只收到 `tonic::Request<T>`，没有 axum extractor。框架在准入时把 `RequestContext` 放进 HTTP 请求扩展，tonic 把扩展原样带进 `tonic::Request`，所以一行取得：
 
-```rust
+<!-- 不编译：摘自 src/greeter.rs，完整代码由 examples 门禁编译 -->
+```rust,ignore
 let ctx = kxed::grpc::ctx(&request)?;
 ```
 

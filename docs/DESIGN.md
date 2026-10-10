@@ -332,7 +332,7 @@ HTTP 使用框架自有的 accept 循环：`hyper::server::conn::http1::Builder`
 - HTTP/2（feature `http2`）：TLS 下按 ALPN 选 h2，明文 `h2c` 只认 prior knowledge 前言（`crates/kxed/src/protocol/http/negotiate.rs`）。hyper 为每个 stream 另行 spawn 的 future 经自定义 executor 登记进同一个 HTTP connection tracker 并监听连接取消，drain 截止时与 HTTP/1 在途请求一起取消；在途 stream 归零持续 `idle_timeout` 后发 GOAWAY。独立 WebSocket 端口、management 端口与探针预留连接保持 HTTP/1。
 - 流式 gRPC（`crates/kxed/src/protocol/http/grpc_stream.rs`）：`Content-Type` 以 `application/grpc` 开头的请求用 `server.http.grpc.max_message_bytes` 代替 `max_body_bytes`。`streaming` 打开时请求体包一层按 5 字节帧头逐条计数的 body，单条消息超限回 `grpc-status: 8`，body 总期限与 handler 期限放到上限，只留空闲期限：长流本来就要持续数小时，按请求累计计时只会把它切断。停机时在 `http_window` 减 min(切片/4, 250ms) 处以 `grpc-status: 1` 收尾，留出写 trailers 的时间，而不是等切片到期后被取消、记成退出错误。
 - SSE（`crates/kxed/src/protocol/http/sse.rs`）：`kxed::http::sse::Sse` 监听 `HttpDrainSignal`，drain 开始时发 `event: kxed.drain` 与 `retry` 后正常结束，客户端据 `retry` 重连到别的进程；`from_topic` 订阅 topic，进程内缓冲 64 条，满时丢新帧并计数，不阻塞 topic 广播。
-- 公网暴露检查（`crates/kxed/src/assembly/transport/exposure.rs`）在绑定前执行：公开连接进程的 HTTP 或 WebSocket bind 不是回环时，要求已注册 SecurityPlugin（或 `server.http.allow_without_security`）并配置了 management bind；注册了 SecurityPlugin 的进程还要求 `security.trusted_proxy.policy` 不是 `unset`。
+- 公网暴露检查（`crates/kxed/src/assembly/transport/exposure/`）在绑定前执行：公开连接进程的 HTTP 或 WebSocket bind 不是回环时，要求已注册 SecurityPlugin（或 `server.http.allow_without_security`）并配置了 management bind；注册了 SecurityPlugin 的进程还要求 `security.trusted_proxy.policy` 不是 `unset`。
 
 静态挂载在 pipeline 之前并入应用 graph，所以经过同一组 Security 与 Auth 层；响应压缩在 pipeline 之外、请求准入计数之内，只包业务 graph，运维端点与独立 WebSocket 端口不经过它。
 
@@ -1135,7 +1135,7 @@ Security、Session、Cache、Auth 与 Authz 五行分别在启用 facade `securi
 - Resident 调用重试比 >0.2、接管握手背压比 >0.1、Resident tick 失败比 >0.05。
 - 越过滚动升级窗口仍在增长的 `kxed_event_decode_reject_total`（订阅者解不开对端载荷）、持续 15 分钟的 `kxed_session_evicted_total` 增长和 `kxed_session_record_reject_total` 增长。
 
-另三份规则文件必须一起加载：`prometheus-overload.yaml` 的 24 条覆盖 admission、Presence 拒绝、listener 错误、mailbox、handler 卡住、共享限流后端、Fly 登录额度满额、数据库连接池、Search 同步、认证存储与 Livecell 拒绝和上传存储；`prometheus-service.yaml`（group `kxed-service`）的 15 条覆盖 HTTP 5xx 比例、请求被放弃、plugin 未就绪、Hello 版本不符、topic 部分投递、build 不一致、wire 形状不符、session、cache 与限流按进程分裂、Task 存储的三条信号与进程日志丢行；`prometheus-delivery.yaml`（group `kxed-delivery`）的 5 条覆盖普通 emit 跳过 durable 订阅者、没有声明认领的 Task 记录、SSE 丢帧、停机取消的 gRPC 流与启动对账取消的 `App::cron` 计划。完整清单见 [`SPEC.md`](SPEC.md) 第 14 节。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
+另三份规则文件必须一起加载：`prometheus-overload.yaml` 的 24 条覆盖 admission、Presence 拒绝、listener 错误、mailbox、handler 卡住、共享限流后端、Fly 登录额度满额、数据库连接池、Search 同步、认证存储与 Livecell 拒绝和上传存储；`prometheus-service.yaml`（group `kxed-service`）的 15 条覆盖 HTTP 5xx 比例、请求被放弃、plugin 未就绪、Hello 版本不符、topic 部分投递、build 不一致、wire 形状不符、session、cache 与限流按进程分裂、Task 存储的三条信号与进程日志丢行；`prometheus-delivery.yaml`（group `kxed-delivery`）的 6 条覆盖普通 emit 跳过 durable 订阅者、没有声明认领的 Task 记录、SSE 丢帧、停机取消的 gRPC 流、启动对账取消的 `App::cron` 计划与 Task 和 durable 投递进入死信。完整清单见 [`SPEC.md`](SPEC.md) 第 14 节。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
 
 ### 18.3 Logging
 
@@ -1160,7 +1160,7 @@ Task handler、mapper 或 reducer panic 的 ERROR 包含 mode、numeric kind、T
 
 ## 19. 退出设计
 
-signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Plugin drain 与 shutdown 共用 12 秒绝对 deadline，manager lifecycle cleanup 完成后 Fabric final shutdown 使用独立 3 秒 deadline。已经运行的 `PluginTasks::spawn_blocking` closure 可能越过这 15 秒，因此 blocking operation 必须把自身硬上限纳入进程终止预算；`tokio::task::spawn_blocking` 与 `tokio::fs` 的工作在 `App::run()` 返回后由 runtime 析构等待，`#[kxed::main]` 在 `run()` 返回后至多再等 2 秒，见 [`SPEC.md`](SPEC.md) 第 13 节。停机按以下阶段执行：
+signal 和 `Running::shutdown()` 进入同一个 PluginManager async 路径。Plugin drain 与 shutdown 共用一个绝对 deadline，manager lifecycle cleanup 完成后 Fabric final shutdown 另用一段独立 deadline，Fabric 收尾因此不会被卡住的 plugin 吃掉预算。已经运行的 `PluginTasks::spawn_blocking` closure 无法抢占，可能越过这两段 deadline，因此 blocking operation 必须把自身硬上限纳入进程终止预算；`tokio::task::spawn_blocking` 与 `tokio::fs` 的工作在 `App::run()` 返回后由 runtime 析构等待，`#[kxed::main]` 只再有界等待一段就放弃阻塞线程。各段时长与部署窗口余量见 [`SPEC.md`](SPEC.md#13-生命周期) 第 13 节。停机按以下阶段执行：
 
 1. lifecycle 进入 draining：`is_draining()` 立即为真，外部新 HTTP/WS/TCP/UDP 连接与请求随即拒绝，readiness 同步变为 false；但 Fabric `accepting` 保持真直到 `drain_nodes` 全部完成、进入 `shutdown_nodes` 之前才翻假：它同时表达「本机是有效的放置与执行成员」，提前关掉会让 drain 窗口内的 Resident 调用、Event emit 与本机 Task 执行在收尾前就被判失效。执行资格与 `accepting` 分开：同一时刻 Fabric `work_intake` 关闭并经 gossip 发布，对端把本机移出 dispatch 与 Task 负载快照和亲和 HRW 输入，Resident 放置候选不变（见 [`FABRIC-TRANSPORT.md`](FABRIC-TRANSPORT.md) 的 gossip KV 表）；gossip 送达前的陈旧选路被 facade mailbox 以 `Closed` 在 handler 前拒收，dispatch 调用方改投剩余候选或回落本机，Task adapter 剔除该目标重算亲和 owner。shutdown 开始时全部已启动 plugin 的 health 一起被标记 `not_ready_soft`（只影响 readiness，不动 accepting 与 work 准入）；drain 期间 hook 失败或 health `fail` 同样不动 accepting，只记入 health 与退出错误。activation 关闭尚未启动的 staged task，operational 保持开启。
 2. 全部 plugin 按逆拓扑各跑一遍 `begin_drain`，只停止接纳：Transport 关闭 HTTP request semaphore，已建连接保持可写；`ResidentPlugin` 拒绝新的冷激活与接管握手，保留 `resident_hosting`，已激活实体继续服务，`resident_hosting` 到 Resident 自己的 `drain` 才撤销。本轮预算是剩余时间的 25% 按 plugin 数均分并被总 deadline 夹住。整轮返回后才执行第一个 `drain`。

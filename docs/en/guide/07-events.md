@@ -101,7 +101,7 @@ async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
     if let Err(error) = ctx.broadcast(&topic, event) {
-        kxed::tracing::warn!(%error, %topic, "room broadcast was not fully delivered");
+        kxed::tracing::warn!(%error, %topic, "room broadcast reached no member");
     }
 }
 
@@ -198,7 +198,7 @@ ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).aw
 
 When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice. To commit together with a business write, add `.within(&txn)`. It only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile, because a record admitted outside the transaction would not roll back with the business write.
 
-Failures are handled by the error's `class()`: failures that certainly did not run and failures with an unknown result are retried with backoff, and settled failures (such as 4xx) go straight to the dead letters. `AppErr::internal` counts as unknown and is retried. The classes are in [failure classes](../../GLOSSARY.md#失败分类).
+Failures are handled by the error's `class()`: failures that certainly did not run and failures with an unknown result are retried with backoff, and settled failures (such as 4xx) go straight to the dead letters. `AppErr::internal` counts as unknown and is retried. The class decides however long the error text is, and once a delivery is a dead letter, the `failure` returned by `dead_letters` names the subscriber, the Event and the cause. The classes are in [failure classes](../../GLOSSARY.md#失败分类).
 
 Each delivery record is a Task input, so the payload limit is smaller than for a plain `emit`; when it does not fit, `emit_durable` returns 413 before submitting. Keep large attachments in object storage and carry a reference in the event.
 

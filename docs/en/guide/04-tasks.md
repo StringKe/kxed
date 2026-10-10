@@ -132,7 +132,7 @@ impl NormalTask for Heartbeat {
 }
 ```
 
-Task handlers read dependencies with `ctx.require_state::<T>()?` and `ctx.config::<C>()?`, the same as HTTP handlers, and the dependencies come from the process that actually executes the task. A Task does not inherit the HTTP identity; business identifiers such as tenants and accounts go into the task input. The audit actor travels with the task, and a Task submitted in an HTTP handler runs as the submitter.
+Task handlers read dependencies with `ctx.require_state::<T>()?` and `ctx.config::<C>()?`, the same as HTTP handlers, and the dependencies come from the process that actually executes the task. A Task does not inherit the HTTP identity; business identifiers such as tenants and accounts go into the task input and are checked again when the task runs. Only the audit actor (`TaskCtx::actor()`) travels with the task: it is the submitter and only records who started the write; it is not an authorization identity.
 
 `.await` gives a `TaskHandle<T>`:
 
@@ -203,7 +203,9 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-`dead_letters` returns at most `limit` letters per page (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it. List everything before replaying: a replayed Task that fails again enters the dead letters at a later time, and replaying while listing would count it in the same round. `requeue_dead(id)` admits a new `TaskId` with the same declaration and input, `purge_dead(ids)` expires dead letters immediately, and `backlog()` counts the unfinished records in the shared storage. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
+`dead_letters` returns at most `limit` letters per page (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it. The `failure` of each dead letter gives the code and text of the last failure; deliveries of durable subscribers are all named `kxed.event.durable` and their text names the subscriber and the Event, so read it to find and fix the cause before replaying. The alert `KxedTaskDeadLettered` reports records entering the dead letters.
+
+List everything before replaying: a replayed Task that fails again enters the dead letters at a later time, and replaying while listing would count it in the same round. `requeue_dead(id)` admits a new `TaskId` with the same declaration and input, `purge_dead(ids)` expires dead letters immediately, and `backlog()` counts the unfinished records in the shared storage. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
 
 Priority is declared with `#[task(priority = "high")]` and overridden per submission with `.priority(kxed::task::TaskPriority::Low)`. Within one queue higher priority runs first, and sustained high-priority traffic keeps low priority waiting; use queues when isolation is needed.
 
