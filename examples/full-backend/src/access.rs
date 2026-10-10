@@ -4,7 +4,6 @@
 use kxed::axum::extract::FromRequestParts;
 use kxed::axum::http::request::Parts;
 use kxed::config::{ConfigError, ConfigRepository};
-use kxed::http::RequestContext;
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -65,15 +64,14 @@ pub(super) struct Operator;
 impl<S: Send + Sync> FromRequestParts<S> for Operator {
     type Rejection = AppErr;
 
-    async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, AppErr> {
-        let identity = parts
-            .extensions
-            .get::<RequestContext>()
-            .and_then(RequestContext::identity);
-        match identity {
-            None => Err(AppErr::unauthorized()),
-            Some(identity) if identity.metadata(ROLE_CLAIM) == Some(OPERATOR_ROLE) => Ok(Self),
-            Some(_) => Err(AppErr::new(StatusCode::FORBIDDEN, "operator role required")),
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
+        let identity = AppCtx::from_request_parts(parts, state)
+            .await?
+            .require_identity()?;
+        if identity.metadata(ROLE_CLAIM) == Some(OPERATOR_ROLE) {
+            Ok(Self)
+        } else {
+            Err(AppErr::new(StatusCode::FORBIDDEN, "operator role required"))
         }
     }
 }
