@@ -20,7 +20,7 @@ pub(in crate::storage::sql) use quarantine::Quarantine;
 pub(in crate::storage::sql) use window::{window_keys, WindowKey, WINDOW};
 
 /// 图行锁只在其他领取者与写图行的 emit、seal、阶段推进短事务里持有；被它跳过的图在本次调用内短退避重领，
-/// 否则触发领取的提示已被这次空领取消费，图要等到下一次存储轮询。
+/// 仍被锁住时以 `ClaimedTasks::contended` 交给 dispatcher 按存储退避再领：触发领取的提示已被这次空领取消费。
 const CONTENDED_RETRIES: u32 = 3;
 const CONTENDED_BACKOFF: Duration = Duration::from_millis(2);
 
@@ -82,6 +82,7 @@ impl SqlTaskStore {
         let mut claimed = ClaimedTasks {
             tasks: Vec::new(),
             interrupted: None,
+            contended: false,
         };
         // 空轮询只付一次无锁读，不为空集开事务、设锁等待再提交。
         if !self.has_candidate(&declarations).await? {
@@ -229,6 +230,7 @@ impl SqlTaskStore {
         let mut interrupted = None;
         let mut attempt = 0;
         let mut cursor = None;
+        let mut contended = false;
         loop {
             claim.limit = limit - claimed.len();
             let pass = match self.claim_once(&claim, cursor.take()).await {
@@ -240,6 +242,7 @@ impl SqlTaskStore {
                 }
                 Err(error) => return Err(error),
             };
+            contended = pass.contended;
             // 续领的事务至少推进一页，候选页读完或调用方放弃时结束；领到租约后受 `RESUME_BUDGET` 约束。
             claimed.extend(pass.leased);
             if claimed.len() >= limit || (!claimed.is_empty() && started.elapsed() >= RESUME_BUDGET)
@@ -257,6 +260,7 @@ impl SqlTaskStore {
             tokio::time::sleep(CONTENDED_BACKOFF * (1 << (attempt - 1))).await;
         }
         Ok(ClaimedTasks {
+            contended: contended && claimed.len() < limit,
             tasks: claimed,
             interrupted,
         })

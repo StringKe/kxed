@@ -87,6 +87,7 @@ impl ClaimRounds {
         ClaimedTasks {
             tasks: self.tasks,
             interrupted: self.interrupted,
+            contended: false,
         }
     }
 }

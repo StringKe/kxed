@@ -642,7 +642,7 @@ async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
 
 ## task-storage
 
-引入提交：`53f9a027`（2026-10-03）、`54efbeba`（2026-10-04）、`ff0b1347`（2026-10-04）、`da0fd602`（2026-10-05）、`de53490d`（2026-10-05）、`710feada`（2026-10-06）
+引入提交：`53f9a027`（2026-10-03）、`54efbeba`（2026-10-04）、`ff0b1347`（2026-10-04）、`da0fd602`（2026-10-05）、`de53490d`（2026-10-05）、`710feada`（2026-10-06）、Unreleased
 
 自定义 `TaskStore` 与测试包装 store 要跟上 trait 的变化，持久数据由框架在启动时补列，不需要手工迁移，但滚动升级要整批替换。
 
@@ -653,6 +653,7 @@ async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
 | 新增必需方法 `status_census`，见 [task-backlog-status](#task-backlog-status) | 自定义 store 补实现，包装 store 转发 |
 | `TaskAdmission` 新增 `priority` 与 `trace: Option<TraceContext>` | 结构体字面量补这两个字段 |
 | `TaskStatus` 新增 `Dead` | 穷举匹配补分支 |
+| `ClaimedTasks` 新增 `contended: bool`：有仍可推进的任务因其他事务持锁被跳过而没有领到时为 `true`，dispatcher 据此按存储退避重领 | 结构体字面量补 `contended`；用行锁跳过的自定义 store 如实填写，包装 store 转发内层的 `claim_rounds` |
 | `TaskSettings::control_deadline` 与 `storage_poll_interval` 改为 `Option<Duration>`，读取改用同名方法 | 赋值写 `Some(d)`，读取加 `()` |
 | SQL 表 `kxed_task_records` 新增 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained`、`dead_unix_millis`、`priority` 与 `trace_parent` 列 | 启动时自动补列；回退到旧 binary 前先清理死信 |
 | Redis ready 集合改为每个（声明, 优先级）一个，脚本回复改为 `[nonce, reply]` | 升级前让待执行任务跑完，或换新 namespace |
@@ -660,7 +661,7 @@ async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
 | 终态记录过了 `tasks.results.ttl` 后再留一个宽限期才删除，宽限期内读成 410 `task_result_expired` | 把 410 当作「结果已过期」处理 |
 
 ```bash
-rg -n 'impl TaskStore for|TaskAdmission \{|control_deadline|storage_poll_interval|TaskStatus::' -g '*.rs'
+rg -n 'impl TaskStore for|TaskAdmission \{|ClaimedTasks \{|control_deadline|storage_poll_interval|TaskStatus::' -g '*.rs'
 ```
 
 改前：

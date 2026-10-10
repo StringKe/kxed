@@ -24,7 +24,7 @@
 - 宏：`#[resident]` 的 `error` 缺省为 `AppErr`，`#[task]` 的错误类型取自 impl 块（见 [task-impl-block](docs/UPGRADING.md#task-impl-block)），两者的 `kind` 参数删除，wire 改用 64 位键；`#[resident]` 删除 `messages`，消息由 `#[handles]` 登记；`#[dispatch]` 首参必须是 `&AppCtx`；`#[on]` 签名为 `(event)` 或 `(ctx: &AppCtx, event)`，首参在宏里按 `#[dispatch]` 的规则校验为 `&AppCtx`；`#[local]` 与 `App::events` 删除。见 [macros](docs/UPGRADING.md#macros)。
 - `Plugin` 收敛为 7 个 lifecycle hook 与 `PluginBuild`、`PluginRun`、`PluginStop` 三种上下文（另有 `process_local_surfaces`、`check_config`、`check_type_config` 三个只读配置的判定方法），`dependencies` 与 `cleanup_barrier` 合并为 `declare`，`state::<T>()` 改名 `require_state::<T>()`。见 [plugin-api](docs/UPGRADING.md#plugin-api)。
 - Task 与 Resident handler 改为 `async fn`，`MapReduceTask::reduce` 改为按值接收 `self`。见 [async-handlers](docs/UPGRADING.md#async-handlers)。
-- `TaskStore` 新增必需方法与 `DeadLetterStore`，`TaskAdmission` 新增 `priority` 与 `trace`，SQL 表与 Redis 布局随之变化，远端执行帧版本升到 4。见 [task-storage](docs/UPGRADING.md#task-storage)。
+- `TaskStore` 新增必需方法与 `DeadLetterStore`，`TaskAdmission` 新增 `priority` 与 `trace`，`ClaimedTasks` 新增 `contended`，SQL 表与 Redis 布局随之变化，远端执行帧版本升到 4。见 [task-storage](docs/UPGRADING.md#task-storage)。
 - Event：发布只有 `ctx.emit(event)` 一个入口，返回实现 `Future` 的 `Emit`，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递（durable 订阅者各接纳一条持久 Task，缺省与 `every_process` 订阅者普通投递），持久发布的各个旧入口与 builder 删除，错误类型为 `EmitError`；不带 `.within` 立即派发，带 `.within` 时全部订阅者在事务提交后执行、回滚则都不执行，并总要求 SQL Task 存储；`let _ = ctx.emit(e);` 不再静默不发布，clippy 的 `let_underscore_future` 指出它；`kxed::event` 不再导出 `EventService` 与 `EventMetricsSnapshot`；投递记录按 Task 输入上限预检，超限返回 413；durable 订阅的错误类型必须实现 `CallFailure`，按 `class()` 重试或直接进死信；`every_process` 订阅里发布有 durable 订阅者的事件或写 `.within` 返回 `ForbiddenOrigin`。见 [events](docs/UPGRADING.md#events)。
 - Fabric 混版本节点在握手处被拒并触发 `KxedFabricHelloVersionMismatch`（`AppErr` 的 7 元组 wire 布局随之生效，当前 `HELLO_VERSION` 见 [payload-codec](docs/UPGRADING.md#payload-codec)），节点间流量走 Noise 与 AES-256-GCM，离开回环时必须配置至少 32 字节的 `fabric.psk`，quorum 由 `expected_nodes` 推出，`Envelope` 新增 `trace`。见 [fabric-wire](docs/UPGRADING.md#fabric-wire)。
 - 没有 `fabric.seeds` 时 `fabric.cluster.bind` 缺省改为 `127.0.0.1:0`，gossip 随之取 0；有 seeds 时仍是 7900 与 7901。见 [fabric-cluster-bind](docs/UPGRADING.md#fabric-cluster-bind)。
@@ -409,6 +409,7 @@
 
 ### 修复
 
+- Task：PostgreSQL、MySQL 与 TiDB 上，提示触发的领取遇到图行被其他事务锁住（root 的封口、map 检查点或其他进程的领取），领取内的 3 次短退避用完后返回空批次，提示已被消费，child 要等下一次存储轮询才被领取；`storage_poll_interval` 设得长时图会长时间停在 `WaitingChildren`。领取现在经 `ClaimedTasks::contended` 报告持锁跳过，dispatcher 按 `storage_retry_backoff` 重领。
 - search：HTTP 引擎 URL 里百分号编码的用户名与密码先解码再放进 Basic 认证头，密码含 `@`、`:` 时按 `%40`、`%3A` 写即可认证。
 - 文档：合同与教程写明二进制字段用 `Bytes` 或 `serde_bytes`，普通 `Vec<u8>` 在 CBOR 下按整数序列编码；基准的二进制载荷改用 `Bytes`。
 - Event：给不在 crate 根的已上线 durable 订阅者补 `identity` 后，按原缺省身份 `<crate 名>::fn` 写下的在途投递原来找不到订阅者，重试用尽后进死信；宏在 `DurableOnName` 里另登记缺省身份，查找顺序为持久身份、别名、声明处路径、缺省身份，只加 `identity` 不再需要 `aliases`。同一 crate 两个同名函数都写了 `identity` 时缺省身份归属不明，两边都不登记。

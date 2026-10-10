@@ -21,7 +21,7 @@ enum Completed {
         lane: usize,
         limit: usize,
         memory: Vec<crate::capacity::ByteLease>,
-        result: Result<Vec<StoredTask>, TaskStoreError>,
+        result: Result<(Vec<StoredTask>, bool), TaskStoreError>,
         started: Instant,
         _inflight: InflightGuard,
     },

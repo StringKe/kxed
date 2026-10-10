@@ -127,6 +127,8 @@ pub struct ClaimedTasks {
     pub tasks: Vec<StoredTask>,
     /// 已领到部分租约后打断后续轮次的错误；领取照常返回已领到的部分，调用方据此计数。
     pub interrupted: Option<TaskStoreError>,
+    /// 有仍可推进的任务因其他事务持锁被跳过而没有领到；调用方按存储退避重领，不等下一次轮询。
+    pub contended: bool,
 }
 
 #[derive(Clone)]
@@ -253,7 +255,7 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
         lease: TaskLease,
     ) -> TaskFuture<'_, Result<Option<TaskLeaseSnapshot>, TaskStoreError>>;
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>>;
-    /// 与 `claim` 相同，另外带出部分返回时被打断的后续轮错误。默认实现转发 `claim`，不报告打断。
+    /// 与 `claim` 相同，另外带出部分返回时被打断的后续轮错误与持锁跳过。默认实现转发 `claim`，两者都不报告。
     fn claim_rounds(
         &self,
         request: TaskClaim,
@@ -263,6 +265,7 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
             claim.await.map(|tasks| ClaimedTasks {
                 tasks,
                 interrupted: None,
+                contended: false,
             })
         })
     }

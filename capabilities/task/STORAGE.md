@@ -138,7 +138,7 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 | 本机准入时限内没拿到 ready、result 容量（例如入站远端执行占满了容量） | 记录随即 release，不发完成提示；所属 lane 按存储重试间隔退避后再领取，不立即重领，退避期间到达的接纳提示也不提前这次领取 | 计入 `kxed_task_reject_total{scope="admission"}`；写一条 warn（每 30 秒至多一条，其余计入下一条的 `suppressed`） |
 | drain 或停机已关闭本机准入，准入中的记录返回 `Closed` 或准入超时 | 属于正常摘流：记录同样 release，lane 不退避 | 不计入拒绝、不写 warn |
 
-批次领取到部分任务后，仍有空闲执行槽时立即继续领取，直到执行容量填满或存储返回空批次。一次领取可能由多轮各自提交的事务或脚本组成，例如 PostgreSQL/MySQL 的续领事务、Redis/Valkey 的逐声明脚本。已领到租约之后，如果后续某一轮失败，领取照常返回已领到的部分，交给本机执行；失败的那一轮计入 `kxed_task_storage_errors_total{operation="claim"}`，并写一条 warn 日志。自定义存储可实现 `TaskStore::claim_rounds`，用 `ClaimedTasks::interrupted` 报告这种情况；默认实现转发 `claim`，不报告。
+批次领取到部分任务后，仍有空闲执行槽时立即继续领取，直到执行容量填满或存储返回空批次。一次领取可能由多轮各自提交的事务或脚本组成，例如 PostgreSQL/MySQL 的续领事务、Redis/Valkey 的逐声明脚本。已领到租约之后，如果后续某一轮失败，领取照常返回已领到的部分，交给本机执行；失败的那一轮计入 `kxed_task_storage_errors_total{operation="claim"}`，并写一条 warn 日志。自定义存储可实现 `TaskStore::claim_rounds`，用 `ClaimedTasks::interrupted` 报告这种情况，用 `ClaimedTasks::contended` 报告有任务因其他事务持锁被跳过而没有领到；默认实现转发 `claim`，两者都不报告。
 
 单次领取超过 `control_deadline` 时计为 `Unavailable` 存储错误，已发出的领取仍在后台完成。PostgreSQL 与 MySQL 上的终态提交（含 root 终态连带关闭图子任务）、图子任务写入与 Cron 推进同样如此：超过 `control_deadline` 时调用方只停止等待，事务体在后台继续执行到提交，不因调用方期限回滚。自建连接池上调用方放弃后的续跑以 `connect_timeout` 为限，事务体、提交与到期回滚共用从放弃时刻算起的同一个截止时刻。重试按 fence 读到已提交的结果：终态提交返回 false，图子任务写入返回 `Existing`，Cron 推进返回 false。
 
@@ -175,7 +175,7 @@ SQL 领取在一个事务内完成选取、图配额核对和租约写入。候�
 
 SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解析归属，每轮只统计候选所属的图，避免保留期内的已结束图放大领取成本。这项统计只在加锁前过滤候选，真正的配额核对在图行锁下进行。图行锁是 `kxed_task_graphs` 中这张图的记录行，不是 root 在 `kxed_task_records` 的任务行：root 的检查点、续租与结算写的是任务行，不与领取争用同一把锁，也不排在领取事务之后。
 
-- 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 按图主键一次锁住这些图行，并在同一条语句里读回图记录；随后无锁读取 root 任务行，只放行 root 仍在推进中的图。图行被其他事务持有时，本事务跳过整张图：同页其余候选继续取行领取，后续页用上述 `NOT IN` 子查询排除整张图，排在其后的任务不会因为反复挑到这张图的 child 而延迟或漏领。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次，之后等下一次轮询或提示。重领出错时仍返回已提交的租约。root 仍在推进但图记录缺失的图按损坏隔离，与图行被持有区分。
+- 同批图子任务按父图分组，PostgreSQL/MySQL 用 `FOR UPDATE SKIP LOCKED` 按图主键一次锁住这些图行，并在同一条语句里读回图记录；随后无锁读取 root 任务行，只放行 root 仍在推进中的图。图行被其他事务持有时，本事务跳过整张图：同页其余候选继续取行领取，后续页用上述 `NOT IN` 子查询排除整张图，排在其后的任务不会因为反复挑到这张图的 child 而延迟或漏领。仍在推进的图被跳过且未领满时，本次调用以 2ms 起的指数退避最多重领 3 次；仍被锁住时返回的 `ClaimedTasks::contended` 为 `true`，dispatcher 在 `storage_retry_backoff` 后再领这条 lane，不等下一次轮询：触发这次领取的提示已被消费，root 随后的封口与检查点不会再发提示。重领出错时仍返回已提交的租约。root 仍在推进但图记录缺失的图按损坏隔离，与图行被持有区分。
 - 图行锁持有到领取事务提交。MySQL 每页只推进几十个候选键，本页已有 child 经图行锁放行、还没领满且还有后续页时，先提交这批租约交还图行锁，再在新事务里从下一页接着领取剩余额度，沿用本次领取已确认挡住的图，不从首页重读；PostgreSQL 与 SQLite 整窗加锁、窗口逐页放大，在一个事务内翻页。有行锁的数据库（PostgreSQL、MySQL、TiDB）的单个领取事务翻页累计超过 250ms 且还有后续页时，同样提交已领到的租约、交还图行锁与 child 行锁，再在新事务里从下一页接着翻：慢库下一个事务不会持锁翻完全部页，同图的其他领取者与等 child 行锁的结算被挡的时间不超过这个预算加一页。续领事务至少推进一页，候选页读完即结束。一次调用已领到租约且累计超过 250ms 时不再续领或重领，直接返回已提交的租约，避免负载下逐事务累加的耗时超过调用方的 `control_deadline`；dispatcher 拿到非空结果会立即再次领取。Redis/Valkey 的多轮领取受同一预算约束，见 [REDIS.md](REDIS.md)。SQLite 的领取在 group commit 写事务内完成，不按预算拆分。
 - SQLite 在领取事务持有的写锁下读取图记录与 root。
 - 取得图行锁后，在新语句中读取 root 状态与领取统计。读已提交隔离下，这些语句能看到上一个图行锁持有者已提交的租约，读 root 任务行不等待正在写它的检查点或续租。root 在领取提交前结束时，结束事务关闭 child 的 UPDATE 等这次领取提交后关闭已领到的 child，执行者由下一次续租发现租约失效。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。

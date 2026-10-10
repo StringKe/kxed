@@ -10,19 +10,20 @@ use tokio_util::task::TaskTracker;
 
 type Claimed = Result<ClaimedTasks, TaskStoreError>;
 
+/// 返回领到的记录，以及是否有任务因持锁被跳过、需要按存储退避重领。
 pub(super) async fn claim(
     shared: &Arc<RuntimeShared>,
     store: &Arc<dyn TaskStore>,
     request: TaskClaim,
     releases: &TaskTracker,
-) -> Result<Vec<StoredTask>, TaskStoreError> {
+) -> Result<(Vec<StoredTask>, bool), TaskStoreError> {
     let claimed = claim_rounds(shared, store, request, releases).await?;
     // 部分领取照常交给 dispatcher 执行，被打断的后续轮单独计数，否则存储故障在指标上不可见。
     if let Some(error) = claimed.interrupted {
         shared.metrics.record_storage_error(StorageOperation::Claim);
         tracing::warn!(%error, claimed = claimed.tasks.len(), "Task store claim returned a partial batch after a later round failed");
     }
-    Ok(claimed.tasks)
+    Ok((claimed.tasks, claimed.contended))
 }
 
 /// 领取发出后可能在调用方放弃之后才生效：SQLite group commit 与 Redis 脚本照常执行，SQL 的 COMMIT 可能已送达。

@@ -14,7 +14,7 @@ impl Dispatcher {
         index: usize,
         limit: usize,
         mut memory: Vec<crate::capacity::ByteLease>,
-        result: Result<Vec<StoredTask>, TaskStoreError>,
+        result: Result<(Vec<StoredTask>, bool), TaskStoreError>,
         started: Instant,
         stopping: bool,
     ) -> Result<(), TaskStoreError> {
@@ -22,11 +22,20 @@ impl Dispatcher {
         let graph = self.lanes[index].graph;
         let mut records = match result {
             // drain 前发出的领取照样交还：图 root 不经 external gate，否则会在 drain 中启动 mapper 或 reducer。
-            Ok(records) if stopping || !self.shared.external_open.load(Ordering::Acquire) => {
+            Ok((records, _)) if stopping || !self.shared.external_open.load(Ordering::Acquire) => {
                 self.pending.push(release_claimed(&mut self.held, records));
                 return Ok(());
             }
-            Ok(records) => records,
+            // 触发这次领取的提示已被消费，被锁跳过的任务不能等到下一次轮询。
+            Ok((records, contended)) => {
+                if contended {
+                    let lane = &mut self.lanes[index];
+                    lane.next_claim = lane
+                        .next_claim
+                        .min(Instant::now() + self.shared.settings.storage_retry_backoff());
+                }
+                records
+            }
             Err(error) => {
                 self.shared
                     .metrics

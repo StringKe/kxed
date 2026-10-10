@@ -49,10 +49,15 @@ impl TaskStore for FaultStore {
         }
         self.inner.observe_lease(lease)
     }
-    fn claim(
+    fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+        let claimed = self.claim_rounds(request);
+        Box::pin(async move { claimed.await.map(|claimed| claimed.tasks) })
+    }
+    /// 转发内层的 `claim_rounds`，持锁跳过的标志才能传到 dispatcher。
+    fn claim_rounds(
         &self,
         mut request: TaskClaim,
-    ) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
+    ) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
         request.limit = request.limit.min(self.claim_limit.load(Ordering::Acquire))
             + self.claim_overshoot.load(Ordering::Acquire);
         Box::pin(async move {
@@ -72,9 +77,10 @@ impl TaskStore for FaultStore {
             let counted = ClaimInFlight(&self.claims_in_flight);
             let slow = self.slow_claim_millis.load(Ordering::Acquire);
             tokio::time::sleep(Duration::from_millis(slow)).await;
-            let records = self.inner.claim(request).await;
+            let claimed = self.inner.claim_rounds(request).await;
             drop(counted);
-            let records = records?;
+            let mut claimed = claimed?;
+            let records = &claimed.tasks;
             self.claimed.fetch_add(records.len(), Ordering::AcqRel);
             if !records.is_empty() {
                 self.claimed_at
@@ -84,20 +90,11 @@ impl TaskStore for FaultStore {
                 let delay = self.delay_claim_reply_millis.swap(0, Ordering::AcqRel);
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
-            Ok(records)
-        })
-    }
-    fn claim_rounds(
-        &self,
-        request: TaskClaim,
-    ) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
-        Box::pin(async move {
-            let tasks = self.claim(request).await?;
             // 领到部分租约后的续领失败：已领到的照常返回，并带出打断它的错误。
-            let interrupted =
-                !tasks.is_empty() && self.interrupt_claims.swap(false, Ordering::AcqRel);
-            let interrupted = interrupted.then_some(TaskStoreError::Unavailable);
-            Ok(ClaimedTasks { tasks, interrupted })
+            if !claimed.tasks.is_empty() && self.interrupt_claims.swap(false, Ordering::AcqRel) {
+                claimed.interrupted = Some(TaskStoreError::Unavailable);
+            }
+            Ok(claimed)
         })
     }
     fn renew(

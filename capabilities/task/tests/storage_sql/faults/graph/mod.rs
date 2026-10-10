@@ -5,6 +5,7 @@ use kxed_task::storage::{
     TaskStoreError,
 };
 use kxed_task::TaskFuture;
+use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -33,6 +34,18 @@ impl GraphStore for FaultStore {
                 .unwrap()
                 .push(batch.children.len());
             let outcome = self.inner.append_graph_children(batch).await?;
+            let lock = self.lock_graph_after_append.lock().unwrap().take();
+            if let Some((database, held)) = lock {
+                let transaction = database.begin().await.unwrap();
+                let select = format!(
+                    "SELECT root_id FROM kxed_task_graphs WHERE root_id = '{id}' FOR UPDATE"
+                );
+                transaction.execute_unprepared(&select).await.unwrap();
+                tokio::spawn(async move {
+                    tokio::time::sleep(held).await;
+                    transaction.rollback().await.unwrap();
+                });
+            }
             let hold = self.hold_child_reply_millis.swap(0, Ordering::AcqRel);
             tokio::time::sleep(Duration::from_millis(hold)).await;
             if self.lose_child_reply.swap(false, Ordering::AcqRel) {
@@ -153,6 +166,40 @@ async fn an_unknown_mapper_checkpoint_reply_retries_before_the_next_idle_poll() 
         "{outcome:?}"
     );
     assert!(!store.lose_map_checkpoint_reply.load(Ordering::Acquire));
+    host.service.shutdown().await.unwrap();
+}
+
+/// 唯一一次 child 提示触发的领取撞上被锁的图行，持锁时长远超领取内部的短退避；root 随后的封口与检查点不再发提示。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
+async fn a_child_skipped_behind_a_locked_graph_row_is_claimed_before_the_next_idle_poll() {
+    use super::super::graph_service::support::{Fold, Host};
+    use super::super::service_support::{settings, settled, EVENT_LIMIT};
+    use super::super::support::{row_lock_fixture, wake_driven};
+    use kxed_task::TaskOutcome;
+    let fixture = row_lock_fixture().await;
+    let store = FaultStore::new(fixture.store.clone());
+    *store.lock_graph_after_append.lock().unwrap() =
+        Some((fixture.database.clone(), Duration::from_millis(500)));
+    let host = Host::new(store.clone(), 1, wake_driven(settings())).await;
+    let task = host
+        .service
+        .submit(Fold::new(1))
+        .max_result(512)
+        .await
+        .unwrap();
+    let Ok(outcome) = tokio::time::timeout(EVENT_LIMIT, settled(&task)).await else {
+        panic!(
+            "被锁跳过的 child 必须在退避后重领，不能等待 idle poll，status: {:?}",
+            task.status().await
+        );
+    };
+    let outcome = outcome.unwrap();
+    assert!(
+        matches!(outcome.as_ref(), TaskOutcome::Succeeded(_)),
+        "{outcome:?}"
+    );
+    assert!(store.lock_graph_after_append.lock().unwrap().is_none());
     host.service.shutdown().await.unwrap();
 }
 

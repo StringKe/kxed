@@ -33,6 +33,7 @@ impl TaskStore for Unclaimed {
             Ok(ClaimedTasks {
                 tasks: Vec::new(),
                 interrupted: None,
+                contended: false,
             })
         })
     }

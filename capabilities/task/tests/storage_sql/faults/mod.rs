@@ -4,6 +4,7 @@ use kxed_task::storage::{CronAdmission, CronAdvance, SqlTaskStore, TaskLease};
 use kxed_task::{TaskId, TaskOutcome, TaskStatus};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, AtomicUsize};
 use std::sync::Arc;
+use std::time::Duration;
 
 #[cfg(all(feature = "storage-postgres", feature = "storage-mysql"))]
 mod blackhole_release;
@@ -54,6 +55,8 @@ pub(crate) struct FaultStore {
     lose_cron_advance_reply: AtomicBool,
     lose_child_reply: AtomicBool,
     hold_child_reply_millis: AtomicU64,
+    /// 下一次 child 追加提交后，用这条连接锁住图行并持有给定时长，模拟其他事务挡住提示触发的领取。
+    lock_graph_after_append: std::sync::Mutex<Option<(sea_orm::DatabaseConnection, Duration)>>,
     lose_map_checkpoint_reply: AtomicBool,
     pub(crate) corrupt_finish: AtomicBool,
     corrupt_claim: AtomicBool,
@@ -124,6 +127,7 @@ impl FaultStore {
             lose_cron_advance_reply: AtomicBool::new(false),
             lose_child_reply: AtomicBool::new(false),
             hold_child_reply_millis: AtomicU64::new(0),
+            lock_graph_after_append: std::sync::Mutex::new(None),
             lose_map_checkpoint_reply: AtomicBool::new(false),
             corrupt_finish: AtomicBool::new(false),
             corrupt_claim: AtomicBool::new(false),
