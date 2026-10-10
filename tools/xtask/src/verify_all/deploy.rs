@@ -1,8 +1,8 @@
-//! deploy 阶段：按 HEAD 构建 full-backend image 并核对 revision LABEL，再跑五种 Compose 拓扑、容器与 EC2 proxy 的真实 smoke。
+//! deploy 阶段：按 HEAD 构建 full-backend image 并核对 revision LABEL，再跑五种 Compose 拓扑、容器与 EC2 proxy 的真实 smoke，最后照模板构建并运行自有应用。
 //! release 的 compose 与 deploy-static 只校验清单，这里证明清单真正起得来并承载全部协议。
 
-use crate::doctor;
 use crate::support::{self, evidence::Evidence, evidence::StepRecord};
+use crate::{doctor, gate};
 use anyhow::{bail, Result};
 use std::process::Command;
 use std::time::Instant;
@@ -13,6 +13,8 @@ const IMAGE_VARIABLE: &str = "KXED_IMAGE";
 const DEFAULT_IMAGE: &str = "kxed-full-backend:local";
 const REVISION_LABEL: &str = "org.opencontainers.image.revision";
 const REPLAY: &str = "cargo xtask verify-all --only deploy";
+const TEMPLATE: &str = "template";
+const TEMPLATE_REPLAY: &str = "cargo xtask release --only deploy-template";
 
 pub(super) struct Smoke {
     pub name: String,
@@ -46,8 +48,23 @@ pub(super) fn run() -> Vec<StepRecord> {
         let reason = "Docker daemon is not reachable; start Docker Desktop or OrbStack";
         return std::iter::once(unknown("image", reason))
             .chain(smokes.iter().map(|smoke| unknown(&smoke.name, reason)))
+            .chain(std::iter::once(unknown(TEMPLATE, reason)))
             .collect();
     }
+    let mut records = full_backend(smokes);
+    let started = Instant::now();
+    let outcome = gate::deploy_template::run().map(|()| Evidence::Pass);
+    records.push(StepRecord::from_outcome(
+        TEMPLATE,
+        TEMPLATE_REPLAY,
+        started.elapsed().as_secs_f64(),
+        &outcome,
+    ));
+    records
+}
+
+/// full-backend image 与依赖它的 smoke；模板 smoke 自己构建 image，不受 image 步结论影响。
+fn full_backend(smokes: Vec<Smoke>) -> Vec<StepRecord> {
     let started = Instant::now();
     let image = prepare_image();
     let outcome = match &image {

@@ -28,11 +28,12 @@ ENV MALLOC_ARENA_MAX=2 \
     KXED_CONFIG_DIR=/etc/kxed \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
     KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090
+# 不注册 SecurityPlugin 的应用由前置网关承担 CSRF、Origin、安全头与限流，业务端口离开回环要显式承认；注册了的应用删掉这一行。
+ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true
 # 运维端口 9090 不写进 EXPOSE，docker run -P 不会把无认证的 /metrics 发布出去
 EXPOSE 8080/tcp
 USER 10001:10001
-# trusted_proxy.policy 不进镜像：部署清单按拓扑写 peer 或 forwarded_headers，漏写时启动失败，预检只临时带直连取值。
-# 没有注册 SecurityPlugin 的应用（含编入了 security feature 但不注册的）删掉这个前缀，并在上面的 ENV 里加 KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true
-RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
+# 注册了 SecurityPlugin 的应用在预检前加 KXED__SECURITY__TRUSTED_PROXY__POLICY=peer：policy 不进镜像，由部署清单按拓扑写 peer 或 forwarded_headers。
+RUN KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
 HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/my-app"]

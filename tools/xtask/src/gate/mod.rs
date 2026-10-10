@@ -2,6 +2,7 @@ mod advisory;
 mod assets;
 mod browser;
 mod deploy_static;
+pub(crate) mod deploy_template;
 mod doctest;
 mod msrv;
 mod preflight;

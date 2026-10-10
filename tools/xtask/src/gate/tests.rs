@@ -215,6 +215,7 @@ fn rustdoc_lint_and_license_checks_run_only_in_release() {
             "rustdoc",
             "compose",
             "deploy-static",
+            "deploy-template",
             "perf-smoke"
         ]
     );

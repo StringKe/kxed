@@ -2972,16 +2972,16 @@ impl PanelAccess for PublicDemoAccess {
 
 ## deploy-template-security
 
-引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）
+引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）、Unreleased
 
-`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键，只在构建期预检那一条 `RUN` 里临时带 `peer`：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。没注册 SecurityPlugin 的应用删掉预检行的这个前缀，在 `ENV` 里加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。[Fly 教程](FLY-GUIDE.md)与 full-backend、plugin-stack、fly-tenant 三个示例的 `config/security.toml` 不再写 `trusted_proxy.policy`，本机的 `peer` 移到 `config/environments/local/security.toml`：基础配置随 `COPY config` 进入镜像，写在那里的 `peer` 会让代理后漏写清单的部署照常启动。
+`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。现行模板默认面向没注册 SecurityPlugin 的应用：`ENV` 带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，构建期预检行不带前缀；注册了 SecurityPlugin 的应用删掉这一行 `ENV`，并在预检行前加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。`a707ba39` 与 `72fac66c` 的模板方向相反，默认在预检行带 `peer` 前缀、不带 `ALLOW_WITHOUT_SECURITY`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。[Fly 教程](FLY-GUIDE.md)与 full-backend、plugin-stack、fly-tenant 三个示例的 `config/security.toml` 不再写 `trusted_proxy.policy`，本机的 `peer` 移到 `config/environments/local/security.toml`：基础配置随 `COPY config` 进入镜像，写在那里的 `peer` 会让代理后漏写清单的部署照常启动。
 
 ```bash
 rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yaml' -g '*.env'
 rg -n '^\s*policy\s*=' config/security.toml
 ```
 
-迁移：照旧版模板在 Dockerfile 里写了 `ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 的应用，把它移到预检行 `RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 ...`，并在每个部署清单里按拓扑写这个键；接在 Ingress、Gateway 或反向代理后的清单写 `forwarded_headers`。复制 `deploy/template/.dockerignore` 到应用根目录，已有 `.dockerignore` 的合并其中各项。照旧版 Fly 教程或示例在 `config/security.toml` 写了 `policy` 的应用，把 `[trusted_proxy]` 的 `policy` 一行移到 `config/environments/local/security.toml`，部署清单按拓扑写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。
+迁移：照旧版模板在 Dockerfile 里写了 `ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 的应用，把它移到预检行 `RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 ...`，并在每个部署清单里按拓扑写这个键；接在 Ingress、Gateway 或反向代理后的清单写 `forwarded_headers`。复制 `deploy/template/.dockerignore` 到应用根目录，已有 `.dockerignore` 的合并其中各项。照旧版 Fly 教程或示例在 `config/security.toml` 写了 `policy` 的应用，把 `[trusted_proxy]` 的 `policy` 一行移到 `config/environments/local/security.toml`，部署清单按拓扑写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。已按 `a707ba39` 或 `72fac66c` 的模板写好的 Dockerfile 不用改；重新复制现行模板的应用按上一段的默认方向，注册了 SecurityPlugin 时删掉 `ALLOW_WITHOUT_SECURITY` 一行并给预检行加前缀。
 
 ## http-extractors
 

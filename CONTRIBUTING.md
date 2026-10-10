@@ -98,7 +98,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | fuzz nightly | gate 的 `fuzz-check` 编译 fuzz workspace | `rustup toolchain install nightly-2026-10-01 --profile minimal`，日期与 `fuzz/rust-toolchain.toml` 一致 | 该步 FAIL |
 | vp（Vite+） | gate 的 `browser-check`、`browser-test`、`browser-bundle` 与 `browser-regression` | `curl -fsSL https://vite.plus \| bash` 安装全局 `vp`，它同时管理 Node.js；新克隆后在 `plugins/livecell/engine` 运行 `npm ci` 按 `package-lock.json`（`packageManager` 为 `npm@11.13.0`，`vite-plus` 0.3.0）装依赖 | 该步 FAIL |
 | Chrome | gate 的 `browser-test` 与 `browser-regression` | 本机 Chrome；`KXED_BROWSER_CHROME` 指定其他可执行文件 | 该步 FAIL |
-| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask perf-smoke --one-vcpu`、`cargo xtask reliability`、release 的 `compose` 与 `deploy-static`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
+| docker | 真实库轮次、`cargo xtask db-outage`、`cargo xtask perf-smoke --one-vcpu`、`cargo xtask reliability`、release 的 `compose`、`deploy-static` 与 `deploy-template`、verify-all 的 `deploy` 阶段 | Docker Desktop 或 OrbStack | 相关步骤 FAIL；verify-all 的 `deploy` 阶段记 UNKNOWN |
 | kubectl | release 的 `deploy-static` 渲染 Kustomize overlay | 各平台的 kubectl 发行包 | 该步 FAIL |
 | openssl | release 的 `compose` 与 `deploy-static` 生成测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |
 
@@ -151,12 +151,13 @@ cargo deny --locked check licenses
 RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --exclude xtask --no-deps --all-features --lib
 deploy/compose/validate.sh
 tests/deploy/static.sh
+cargo xtask release --only deploy-template
 cargo xtask perf-smoke
 ```
 
 `perf-smoke` 是本机可判定的短时性能冒烟：release 构建 `kxed-gates` 与 `kxed-surfaces`，跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与 N=1 的十二个性能面，用同一轮里的比值对照宽松上限；`kxed-gates` 的吞吐与时延门槛（`FAIL_RATE`）按 3 次多数通过，结果、计数或顺序不对（`FAIL_CONTRACT`）任一次即失败。输出 `PERF_SMOKE PASS`、`PERF_SMOKE FAIL` 或 `PERF_SMOKE UNKNOWN`（不在校准画像上、有项未判定），后两者以非零退出并列出各项，判据见 [BENCH 第 3.10 节](docs/BENCH.md#310-perf-smoke)。可选的 `cargo xtask perf-smoke --one-vcpu` 在限 1 个 CPU 的 Linux 容器里跑同一组测量，需要 `KXED_BENCH_DOCKER_IMAGE`，不进 gate、release 与 verify-all，见 BENCH 第 3.10 节的「1 vCPU 容器冒烟」。
 
-`package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
+`package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。`deploy-template` 按 [打包自有应用](deploy/README.md#打包自有应用) 把 `examples/hello` 复制成临时的 `my-app` 工程（随 build context 带上本工作区的 kxed，锁文件从根 `Cargo.lock` 裁剪），用 `deploy/template/Dockerfile` 构建、运行并检查 `9090` 上的 `/readyz`，结束后删除容器与镜像；设了 `KXED_SERVICES_REGISTRY` 时 `# syntax` 前端与两个基础镜像从镜像源拉取，模板文本不变。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 
 `--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。`cargo test --doc` 对每个 library 串行跑一次 `rustdoc --test`，没有代码块的 crate 也要完整展开一遍，因此 doctest 步骤先扫描 library 源码：doc 注释含代码块，或 `include_str!` 引入的文件含代码块（路径不是字面量时按含有处理）的 package 才进入 `-p` 列表。没有代码块的 crate 产生不了 doctest，覆盖不变。
 
@@ -337,7 +338,7 @@ cargo xtask verify-all
 | `gate` | 完整 `cargo xtask gate` |
 | `release` | 完整 `cargo xtask release`，含 perf-smoke；perf-smoke 的每个比值、上限、S16 预算与每次 `kxed-gates` 的结局写进记录的「perf-smoke 明细」 |
 | `bench` | 约 20 分钟的本机 release 门禁子集，判据见 [BENCH 第 1.1 节](docs/BENCH.md#11-证据边界)：`cargo build --locked --release -p kxed-bench --bins` 后依次运行完整 `kxed-gates`（含 N=1/2/4/8/10 容量 sweep）、`KXED_N=10 kxed-orchestrator`、N=1 的 `kxed-surfaces S4 S6 S8 S9 S11 S13 S17 S19 S20 S24`（每面 2s、3 次）与 3 次 `kxed-saturate L17 L49-search`；每个 binary 一步，输出成功标记且退出码为 0 才 PASS；`kxed-surfaces` 打印 `SURFACES THRESHOLDS UNKNOWN`（本机放置不判 N=1 下限）时另记 `kxed-surfaces N=1 floors` 一行 UNKNOWN，本机的 verify-all 因此以非零退出。判定行写进记录的「bench 明细」。不需要测试服务 |
-| `deploy` | 按 HEAD 构建 `kxed-full-backend:local`（`--build-arg KXED_REVISION`，不加 `--pull`，基础镜像本机已有时不访问 registry；设了 `KXED_IMAGE` 时改用该 image 不构建），要求 image 的 `org.opencontainers.image.revision` 等于 HEAD，再依次跑 `deploy/compose/smoke.sh` 的 `n1`、`nginx`、`caddy`、`split`、`full-stack`、`tests/deploy/container-smoke.sh` 与 `tests/deploy/ec2-proxy-smoke.sh`；Docker 不可用时每步记 UNKNOWN，image 步失败时其余各步记 UNKNOWN |
+| `deploy` | 按 HEAD 构建 `kxed-full-backend:local`（`--build-arg KXED_REVISION`，不加 `--pull`，基础镜像本机已有时不访问 registry；设了 `KXED_IMAGE` 时改用该 image 不构建），要求 image 的 `org.opencontainers.image.revision` 等于 HEAD，再依次跑 `deploy/compose/smoke.sh` 的 `n1`、`nginx`、`caddy`、`split`、`full-stack`、`tests/deploy/container-smoke.sh` 与 `tests/deploy/ec2-proxy-smoke.sh`；Docker 不可用时每步记 UNKNOWN；最后照 [打包自有应用](deploy/README.md#打包自有应用) 把 `examples/hello` 构建成 image 并检查 `9090` 上的 `/readyz`（`template` 一步，与 release 的 `deploy-template` 相同），它自己构建 image；image 步失败时 `template` 以外的各步记 UNKNOWN |
 | `services-up` | 构建轮次用的工具镜像，启动 `pg`、`mysql`、`redis`、`rustfs` 与 `search` profile 的五个检索引擎（选了 tidb 时加 `tidb`），建 bucket 与 TiDB 测试库 |
 | `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑；本次运行含 `services-up` 时，轮次结束后 `docker compose stop` 这些共享服务（保留数据卷） |
 | `fuzz` | `cargo xtask fuzz run`，每个 target `--fuzz-seconds` 秒 |

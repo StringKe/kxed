@@ -23,7 +23,7 @@ workspace 里没有 `publish = false` 的 25 个 crate 一起发版，共用根 
 2. 把 `CHANGELOG.md` 的 `## [Unreleased]` 改为 `## [x.y.z] - YYYY-MM-DD`，在它上方新建空的 `## [Unreleased]`。「破坏性变化」的每一条都链接到 [升级指南](UPGRADING.md) 的对应小节，那里写改前改后与定位旧写法的搜索式；`cargo xtask docs-check` 拒绝没有链接的条目。
 3. 改根 `Cargo.toml` 的 `[workspace.package] version`，以及 workspace 内部依赖写的 `version`，运行 `cargo update --workspace` 让 `Cargo.lock` 跟上。
 4. 运行 `cargo xtask gate`，全部 PASS。
-5. 运行 `KXED_DEPLOY_DOCKER=1 cargo xtask release`：package、license、rustdoc、compose、deploy-static 与 perf-smoke 全部 PASS，deploy-static 不得有 SKIP。
+5. 运行 `KXED_DEPLOY_DOCKER=1 cargo xtask release`，[本地门禁](../CONTRIBUTING.md#本地门禁)列出的 release 步骤全部 PASS，deploy-static 不得有 SKIP。
 6. 在 Linux root 环境运行 `cargo xtask reliability`，结果没有 FAIL；UNKNOWN 的步骤在发布说明里列出原因与解除条件，并同步 [已知问题](KNOWN-ISSUES.md)。第 4 至 6 步可以用一次 `cargo xtask verify-all` 完成，它把结果按 revision 写进 `docs/verification/`。
 7. 运行发布前 fuzz：本机 `cargo xtask fuzz run --seconds 1200`，在 Linux 上（macOS 用 OrbStack 容器）运行 `cargo xtask fuzz run --seconds 60`，后者以 ASan 构建；两份结果按 revision 写进 `docs/verification/`，见 [贡献指南](../CONTRIBUTING.md#fuzz)。verify-all 的 fuzz 阶段不能代替这一步。
 8. 提交版本改动，打签名 tag：`git tag -s vX.Y.Z -m 'kxed vX.Y.Z'`。

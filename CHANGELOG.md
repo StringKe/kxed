@@ -127,7 +127,7 @@
 - 部署：资产拆成 `deploy/k8s/template` 加 `deploy/k8s/full-backend` component，base 的 `kxed-ingress` 不再有 9443/9444 规则，`deploy/k8s/app/workload` 移到 `deploy/k8s/template/workload`；Compose 的 n1 拆成 `compose.yaml` 加 `full-backend.yaml`。见 [deploy-template](docs/UPGRADING.md#deploy-template)。
 - 配置：`App::check` 改名 `App::config_rule`，报错前缀随之改为 `App::config_rule at`；只为认领 section 读一次的写法改用新增的 `App::uses_config::<S>()`。见 [uses-config](docs/UPGRADING.md#uses-config)。
 - Fly：`PanelAccess` 的两个方法改为 `async fn`，`PanelFuture` 删除，`Panel::new` 的 access 参数改为 `Arc<impl PanelAccess>`。见 [panel-access-async](docs/UPGRADING.md#panel-access-async)。
-- 部署：`KXED__SECURITY__TRUSTED_PROXY__POLICY` 移出 Compose `n1/compose.yaml` 与 k8s `template` 两份通用模板，改由 full-backend 叠加层写；自有应用 Dockerfile 模板不在 image 里写这个键，只在构建期预检时临时带 `peer`，部署清单按拓扑写，漏写时启动失败；模板的配置与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，并配套 `deploy/template/.dockerignore`；Fly 教程与 full-backend、plugin-stack、fly-tenant 示例把 `policy = "peer"` 从 `config/security.toml` 移到 `config/environments/local/security.toml`，基础配置不再把它带进镜像。见 [deploy-template-security](docs/UPGRADING.md#deploy-template-security)。
+- 部署：`KXED__SECURITY__TRUSTED_PROXY__POLICY` 移出 Compose `n1/compose.yaml` 与 k8s `template` 两份通用模板，改由 full-backend 叠加层写；自有应用 Dockerfile 模板不在 image 里写这个键，注册了 `SecurityPlugin` 的应用只在构建期预检时临时带 `peer`，部署清单按拓扑写，漏写时启动失败；模板的配置与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，并配套 `deploy/template/.dockerignore`；Fly 教程与 full-backend、plugin-stack、fly-tenant 示例把 `policy = "peer"` 从 `config/security.toml` 移到 `config/environments/local/security.toml`，基础配置不再把它带进镜像。见 [deploy-template-security](docs/UPGRADING.md#deploy-template-security)。
 - Task：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，task-queues 的死信与积压运维接口不再输出 `version`；`TaskLookupError::SchemaMismatch` 删除 `expected_version` 与 `actual_version`，报错文本改为 `Task record format mismatch: ...`，不再带 `@<版本>`，`CronLookupError::SchemaMismatch` 的文本不再提声明版本。见 [task-name-fields](docs/UPGRADING.md#task-name-fields)。
 - HTTP：prelude 的 `Json`、`Query`、`Path` 与 `kxed::http::extract` 的同一组加 `Form` 改为 `kxed_core` 的类型，解析失败由 axum 的 `text/plain` 改为带 code 的 JSON：`invalid_json`（原 422 的字段类型错误也改为 400）、`invalid_query`、`invalid_form`、`invalid_path`、415 `unsupported_media_type`；`Valid<..>` 不再接受 `axum::Json`。见 [http-extractors](docs/UPGRADING.md#http-extractors)。
 - Security：`RateQuota::requests_per_second()` 删除，改为 `count()` 与 `period()`；`RateQuota::new`、`per_minute`、`per_hour`、`per` 是 `const fn`，名字收 `&'static str`、不合规时 panic，运行期构造改用 `try_per`；`RouteRateLimitConfig.requests_per_second` 改为 `Option<u32>`，新增 `requests_per_minute`、`requests_per_hour`；handler 内限流的 Redis key 速率段改为 `<次数>/<周期纳秒>ns`。见 [rate-quota-period](docs/UPGRADING.md#rate-quota-period)。
@@ -408,6 +408,7 @@
 - 部署：[改造清单](deploy/README.md#改造清单) 新增「进程内数据面」一行，写明 k8s `template` 是 3 副本带 seeds，注册了 `SecurityPlugin` 或 `SessionPlugin` 的应用要配共享 Redis 或扩充 `fabric.allow_process_local`，否则 Pod 启动失败；`security.trusted_proxy.policy` 一行改为接入自有代理、Ingress 或 Gateway 时的必改项。Dockerfile 模板的 cache mount 加 `sharing=locked`，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 单列一行 `ENV` 并注明不带 `security` 时的换法。
 - 文档：FLY-GUIDE 写明 `DatabaseConfig::connect()` 建的池不带 `SeaOrmPlugin` 的健康探测与 graceful close；KNOWN-ISSUES 登记数据源后端版本下限、虚拟机整体暂停下的 Resident 租约、Search 同步 relay 的网络分区、多机 ssh 放置的 Task 分区、TiDB Cloud 的 Search 全文语义与 Dockerfile 模板的构建记录；SDUI 写明超过一页上限的连续浏览不在合同内；各处状态性 UNKNOWN 链接到 KNOWN-ISSUES 的登记行。
 - 部署：Dockerfile 模板从 `deploy/README.md` 的代码块移到真实文件 [`deploy/template/Dockerfile`](deploy/template/Dockerfile)，README 只保留说明。
+- 部署：[Dockerfile 模板](deploy/README.md#打包自有应用) 默认面向不注册 `SecurityPlugin` 的应用（README 快速开始的默认组合）：`ENV` 带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，预检行不带 `trusted_proxy.policy`；注册了 `SecurityPlugin` 的应用按模板注释删掉这一行 `ENV`，并在预检行加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
 
 ### 修复
 
@@ -454,6 +455,7 @@
 
 ### 仓库
 
+- `cargo xtask release` 新增 `deploy-template` 步骤，verify-all 的 `deploy` 阶段新增 `template` 一步：把 `examples/hello` 复制成 `my-app` 工程，用 `deploy/template/Dockerfile` 构建、运行并检查 `9090` 上的 `/readyz`；设了 `KXED_SERVICES_REGISTRY` 时 `# syntax` 前端与基础镜像经镜像源拉取。
 - Livecell 浏览器用例 `kxedNotification` 与 `kxedHover` 在同一个 task 里插入、初始化、派发事件并读状态，`kxedDisclosure` 与 overlay 用例改为轮询到期望值再做下一步，主机繁忙时不再因真实时钟竞态误报。
 - `cargo xtask perf-smoke --one-vcpu` 下 `kxed-gates` 的 `FAIL_RATE` 记 `INFO`，`FAIL_CONTRACT` 照常判 FAIL；上限表为空时结论是 `PERF_SMOKE UNKNOWN`。
 - `cargo xtask release` 的 `deploy-static` 核对 `deploy/template/Dockerfile` 的 Rust 工具链与 `rust-toolchain.toml` 一致、构建带 `--locked` 与三处 cache mount，并拒绝两份 Dockerfile 把运维端口 9090 写进 `EXPOSE`，拒绝示例随 `COPY config` 进镜像的 `config/security.toml` 写 `trusted_proxy.policy`；它与 EC2 proxy smoke 拉取的 Docker Hub 镜像（Caddy、NGINX、Prometheus）按 `KXED_SERVICES_REGISTRY` 走镜像源，`deploy-static` 与 `verify-all` 的部署 smoke 在进程环境没有它时从仓库根 `.env` 读取。

@@ -222,6 +222,7 @@ pub fn release() -> Vec<Step> {
         ),
         spawn("compose", "deploy/compose/validate.sh", &[], None, NO_ENV),
         in_process("deploy-static", super::deploy_static::run),
+        in_process("deploy-template", super::deploy_template::run),
         in_process("perf-smoke", perf_smoke::run),
     ]
 }

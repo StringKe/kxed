@@ -6,11 +6,16 @@ pub const VARIABLE: &str = "KXED_SERVICES_REGISTRY";
 
 /// 进程环境里有就用它，没有时读仓库根 `.env`；都没有时不设，脚本回落到 docker.io。
 pub fn forward(command: &mut Command) {
-    let dotenv = std::fs::read_to_string(super::workspace_root().join(".env")).ok();
-    let inherited = std::env::var(VARIABLE).ok();
-    if let Some(registry) = resolve(inherited.as_deref(), dotenv.as_deref()) {
+    if let Some(registry) = configured() {
         command.env(VARIABLE, registry);
     }
+}
+
+/// 取值顺序与 [`forward`] 相同，供 xtask 自己拼镜像引用。
+pub fn configured() -> Option<String> {
+    let dotenv = std::fs::read_to_string(super::workspace_root().join(".env")).ok();
+    let inherited = std::env::var(VARIABLE).ok();
+    resolve(inherited.as_deref(), dotenv.as_deref())
 }
 
 /// 进程环境优先于 `.env`，与 Docker Compose 的取值顺序一致；空值视为没设。

@@ -137,7 +137,7 @@ pub const TOOLS: &[Tool] = &[
         "docker",
         &[&["docker", "version", "--format", "{{.Server.Version}}"]],
         &[Release, Services],
-        &["compose", "deploy-static"],
+        &["compose", "deploy-static", "deploy-template"],
         "install Docker Desktop or OrbStack and start it",
     ),
     tool(
