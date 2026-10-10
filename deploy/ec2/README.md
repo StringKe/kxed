@@ -38,7 +38,7 @@ sudo systemctl restart kxed
 
 上一版能否直接回退取决于新版本是否改了存储格式或 wire，先按 [`deploy/README.md`](../README.md#数据层运维) 的对照表确认。
 
-`App::cron` 计划的代次缺省取 binary 的构建时刻，发布不用改环境文件：滚动发布中重启的旧版本进程代次更低，不会取消或改写新版本声明的计划。回退到上一版 binary 时新版本加的计划继续保留；要让上一版的 `App::cron` 声明重新生效，在环境文件里设 `KXED__TASKS__CRON__GENERATION=$(date +%s)`（回退时刻，大于新版本构建时刻），下次发布前从环境文件删掉这一行。判定规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
+`App::cron` 计划的代次缺省取 binary 的构建时刻（构建设了固定 `SOURCE_DATE_EPOCH` 时的前提见 [回退到上一版 binary](../README.md#回退到上一版-binary)），发布不用改环境文件：滚动发布中重启的旧版本进程代次更低，不会取消或改写新版本声明的计划。回退到上一版 binary 时新版本加的计划继续保留；要让上一版的 `App::cron` 声明重新生效，在环境文件里设 `KXED__TASKS__CRON__GENERATION=$(date +%s)`（回退时刻，大于新版本构建时刻），下次发布前从环境文件删掉这一行。判定规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
 
 选择拓扑和入口后，把下表对应的环境文件安装为 `/etc/kxed/kxed.env`：
 

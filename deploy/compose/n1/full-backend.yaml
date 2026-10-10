@@ -6,6 +6,8 @@ services:
       context: ../../..
       dockerfile: examples/full-backend/Dockerfile
     environment:
+      # 客户端直连本进程，限流按连接对端计 key，客户端自带的转发头不可信。
+      KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
       KXED__SESSION__COOKIE__SECURE: "false"
       KXED__SERVER__TCP__LISTENERS__MAIN__BIND: 0.0.0.0:9443
       KXED__SERVER__UDP__LISTENERS__MAIN__BIND: 0.0.0.0:9444

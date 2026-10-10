@@ -40,9 +40,9 @@ fn listeners(
     )
 }
 
-/// 通用基座给自有应用复用：带 full-backend 的具名监听或 session 设置时，只用 HTTP 的应用会预检失败。
+/// 通用基座给自有应用复用：带 full-backend 的具名监听、session 或 security 设置时，没编入对应 plugin 的应用会预检失败。
 #[test]
-fn the_template_carries_no_full_backend_listener_or_session_setting() {
+fn the_template_carries_no_full_backend_listener_or_plugin_setting() {
     let (http, tcp) = (value("0.0.0.0:8080"), value("0.0.0.0:9443"));
     let mut env = HashMap::from([("KXED__SERVER__HTTP__BIND", &http)]);
     let ports = ["http", "management"];
@@ -58,6 +58,18 @@ fn the_template_carries_no_full_backend_listener_or_session_setting() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("KXED__SESSION__COOKIE__SECURE"), "{error}");
+    let local = value("cache");
+    let env = HashMap::from([("KXED__FABRIC__ALLOW_PROCESS_LOCAL", &local)]);
+    validate_ingress_trust(&env, Some("app"), false, true, "kxed", Shape::Template).unwrap();
+    let mut entries = plain;
+    entries.push(("KXED__SECURITY__TRUSTED_PROXY__POLICY", value("peer")));
+    let error = check_shape(&entries, Shape::Template)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("KXED__SECURITY__TRUSTED_PROXY__POLICY"),
+        "{error}"
+    );
 }
 
 /// 旧键只是全部监听的缺省地址，部署资产必须写具名监听 `main`，否则改名后的监听不再对外。
@@ -76,7 +88,14 @@ fn trust(entries: &[(&str, &str)], component: &str, behind_proxy: bool) -> anyho
         .map(|(key, text)| (*key, value(text)))
         .collect();
     let env: HashMap<&str, &Value> = values.iter().map(|(key, entry)| (*key, entry)).collect();
-    validate_ingress_trust(&env, Some(component), behind_proxy, true, "kxed-test")
+    validate_ingress_trust(
+        &env,
+        Some(component),
+        behind_proxy,
+        true,
+        "kxed-test",
+        Shape::FullBackend,
+    )
 }
 
 #[test]

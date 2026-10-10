@@ -1,6 +1,6 @@
 # Docker Compose 部署
 
-本目录用同一个 `examples/full-backend` image 展示普通单进程 backend、反向代理、执行面拆分和完整数据依赖。应用源码、binary 和 API 不随拓扑改变，也不公开执行类型选择器。`n1/compose.yaml` 是不绑定 full-backend 的单进程通用模板，full-backend 的构建、具名监听、JWT 与 session 设置在 `n1/full-backend.yaml`，两份叠加运行；自有应用设 `KXED_IMAGE` 后直接用通用模板，见 [改造清单](../README.md#改造清单)。
+本目录用同一个 `examples/full-backend` image 展示普通单进程 backend、反向代理、执行面拆分和完整数据依赖。应用源码、binary 和 API 不随拓扑改变，也不公开执行类型选择器。`n1/compose.yaml` 是不绑定 full-backend 的单进程通用模板，不带任何 plugin 的取值，full-backend 的构建、具名监听、JWT、session 与 `security.trusted_proxy.policy` 设置在 `n1/full-backend.yaml`，两份叠加运行；自有应用设 `KXED_IMAGE` 后直接用通用模板，见 [改造清单](../README.md#改造清单)。`cargo xtask compose-contract` 另把通用模板单独渲染一次，其中出现 `security`、`session`、`auth` 的键或具名 TCP、UDP 监听时失败。
 
 ## 拓扑
 
@@ -40,7 +40,7 @@ docker compose "${n1[@]}" down
 - `KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同。
 - 应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。
 - image 的 production overlay 把 session cookie 设为 `Secure`，浏览器只在 HTTPS 上回传它。这些拓扑都是明文 HTTP 的本机演示，因此 `n1`、`nginx`、`caddy`、`split` 用 `KXED__SESSION__COOKIE__SECURE: "false"` 覆盖，`full-stack` 的 `secrets/session.toml` 写 `secure = false`。放到 HTTPS 入口后面时删掉这项覆盖。
-- `App::cron` 计划的代次缺省取 image 内 binary 的构建时刻，换 image 发布不用设任何变量，`split` 里先后重启的旧版本容器代次更低，不会取消新版本的计划。回退到旧 image 后要让旧版本的声明重新生效时，给应用服务加 `KXED__TASKS__CRON__GENERATION`，值用换回旧 image 那一刻的 `date +%s`，之后换新 image 时去掉这个变量，规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
+- `App::cron` 计划的代次缺省取 image 内 binary 的构建时刻（构建设了固定 `SOURCE_DATE_EPOCH` 时的前提见 [回退到上一版 binary](../README.md#回退到上一版-binary)），换 image 发布不用设任何变量，`split` 里先后重启的旧版本容器代次更低，不会取消新版本的计划。回退到旧 image 后要让旧版本的声明重新生效时，给应用服务加 `KXED__TASKS__CRON__GENERATION`，值用换回旧 image 那一刻的 `date +%s`，之后换新 image 时去掉这个变量，规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
 
 拓扑运行期间，用启动时写下的 `$key_file` 签发调用受保护路由的 token：
 
@@ -73,7 +73,7 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | health、readiness 和 metrics listener |
 | `server.tcp.listeners.main.bind` | `KXED__SERVER__TCP__LISTENERS__MAIN__BIND` | full-backend 名为 `main` 的业务 TCP listener |
 | `server.udp.listeners.main.bind` | `KXED__SERVER__UDP__LISTENERS__MAIN__BIND` | full-backend 名为 `main` 的业务 UDP listener |
-| `security.trusted_proxy.policy` | `KXED__SECURITY__TRUSTED_PROXY__POLICY` | `n1` 与 `split` 写 `peer`，代理拓扑写 `forwarded_headers`，见 [来源地址与限流](../README.md#来源地址与限流) |
+| `security.trusted_proxy.policy` | `KXED__SECURITY__TRUSTED_PROXY__POLICY` | `n1`（由 `n1/full-backend.yaml` 写出，通用模板不写，直连缺省来自 image）与 `split` 写 `peer`，代理拓扑写 `forwarded_headers`，见 [来源地址与限流](../README.md#来源地址与限流) |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | 代理拓扑写代理所在网络的固定 subnet（`nginx` 为 `172.31.1.0/24`、`caddy` 为 `172.31.2.0/24`、`full-stack` 为 `172.31.3.0/24`），与本机网络冲突时用 `KXED_COMPOSE_SUBNET` 同时覆盖网络与这个键；单客户端的长连接上限由 NGINX `limit_conn` 承担，Caddy 没有这项能力，见 [来源地址与限流](../README.md#来源地址与限流) |
 
 普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都只设置 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`，放置 quorum 由它推出为 `2`，任一进程失联时 Resident 放置视图 degraded；`tests/deploy/static.sh` 要求组成 mesh 的 manifest 写出它，并拒绝另写 `KXED__FABRIC__PLACEMENT__QUORUM`。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。

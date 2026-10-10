@@ -112,17 +112,18 @@ fn validate_deployment(
     }
     operations::validate(container, template, &env, &port_names, name)?;
     validate_public_bindings(&env, &port_names, component, name, shape)?;
-    validate_ingress_trust(&env, component, behind_proxy, clustered, name)
+    validate_ingress_trust(&env, component, behind_proxy, clustered, name, shape)
 }
 
 /// 经 Ingress 或 Gateway 进入的公网 HTTP 按代理追加的客户端地址限流，其余按连接对端；公网绑定缺声明时进程拒绝启动。
-/// mesh 成员必须显式承认哪些实现面按进程分裂，拼错的名字在进程里启动失败。
+/// 通用基座的直连缺省由 image 给出。mesh 成员必须显式承认哪些实现面按进程分裂，拼错的名字在进程里启动失败。
 fn validate_ingress_trust(
     env: &HashMap<&str, &Value>,
     component: Option<&str>,
     behind_proxy: bool,
     clustered: bool,
     name: &str,
+    shape: Shape,
 ) -> Result<()> {
     let value = |key| env.get(key).and_then(|entry| text(entry, &["value"]));
     let policy = if behind_proxy && component != Some("background") {
@@ -131,7 +132,7 @@ fn validate_ingress_trust(
         "peer"
     };
     contract(
-        value(TRUSTED_PROXY_KEY) == Some(policy),
+        shape == Shape::Template || value(TRUSTED_PROXY_KEY) == Some(policy),
         format!("Deployment/{name} must set {TRUSTED_PROXY_KEY}={policy}"),
     )?;
     contract(
@@ -208,8 +209,8 @@ fn validate_environment(
             format!("Deployment/{name} must set {SESSION_SECURE} to \"true\"; the resources Secret shadows the image's production session.toml"),
         )?,
         Shape::Template => contract(
-            !env.contains_key(SESSION_SECURE),
-            format!("Deployment/{name} in the template must not set {SESSION_SECURE}; applications without SessionPlugin would fail the config check"),
+            !env.contains_key(SESSION_SECURE) && !env.contains_key(TRUSTED_PROXY_KEY),
+            format!("Deployment/{name} in the template must not set {SESSION_SECURE} or {TRUSTED_PROXY_KEY}; applications without SessionPlugin or SecurityPlugin would fail the config check"),
         )?,
     }
     contract(

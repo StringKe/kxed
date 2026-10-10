@@ -133,9 +133,6 @@ spec:
               value: 0.0.0.0:9090
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
-            # 基础层只经 ClusterIP 直连，限流按连接对端计 key；ingress 与 gateway-api overlay 改为 forwarded_headers。
-            - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
-              value: peer
             - name: KXED__TASKS__CONCURRENCY
               value: "256"
           ports:

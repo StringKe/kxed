@@ -1,4 +1,4 @@
-# full-backend 在通用基座之上追加的项：具名 TCP、UDP 监听与它们的入站规则，以及 SessionPlugin 的 cookie 设置。
+# full-backend 在通用基座之上追加的项：具名 TCP、UDP 监听与它们的入站规则，SessionPlugin 的 cookie 与 SecurityPlugin 的来源策略。
 # 只追加不删除；自有应用不引用它，按同样写法另建自己的 component。
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
@@ -17,6 +17,9 @@ patches:
             containers:
               - name: app
                 env:
+                  # 基础层只经 ClusterIP 直连，限流按连接对端计 key；ingress 与 gateway-api overlay 改为 forwarded_headers。
+                  - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
+                    value: peer
                   # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
                   - name: KXED__SESSION__COOKIE__SECURE
                     value: "true"

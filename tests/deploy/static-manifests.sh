@@ -41,13 +41,20 @@ if rg -n '^COPY --from=' "$dockerfile" | rg -v -- '--from=builder /out/'; then
 fi
 echo "PASS: the image build uses BuildKit cache mounts and copies only installed outputs"
 
-# 公网绑定且 trusted_proxy 未声明时进程拒绝启动；每个 kxed 容器都写明按对端还是按转发头计限流 key。
+# 公网绑定且 trusted_proxy 未声明时进程拒绝启动；full-backend 每个拓扑的 kxed 容器都写明按对端还是按转发头计限流 key。
+# 通用模板不带任何 plugin 的键，直连缺省 peer 由 image 给出，没编入 SecurityPlugin 的自有应用才能直接复用。
 policy_key=KXED__SECURITY__TRUSTED_PROXY__POLICY
+for template in deploy/compose/n1/compose.yaml deploy/k8s/template/workload/deployment.yaml; do
+  if rg -n 'KXED__(SECURITY|SESSION|AUTH)__' "$template"; then
+    echo "FAIL: $template is a generic template and must not carry plugin configuration" >&2
+    exit 1
+  fi
+done
 while IFS= read -r manifest; do
   services="$(rg -c 'image: \$\{KXED_IMAGE' "$manifest" || true)"
-  policies="$(rg -c "^\s+$policy_key: (peer|forwarded_headers)$" "$manifest" || true)"
+  policies="$({ rg --no-filename "^\s+$policy_key: (peer|forwarded_headers)$" "${manifest%/*}" -g '*.yaml' || true; } | wc -l | tr -d ' ')"
   if [[ "${services:-0}" != "${policies:-0}" ]]; then
-    echo "FAIL: $manifest must set $policy_key on each of its ${services:-0} kxed services" >&2
+    echo "FAIL: ${manifest%/*} must set $policy_key on each of its ${services:-0} kxed services" >&2
     exit 1
   fi
 done < <(rg --files deploy/compose -g 'compose.yaml')
@@ -56,7 +63,7 @@ while IFS= read -r manifest; do
     echo "FAIL: $manifest must set $policy_key explicitly" >&2
     exit 1
   fi
-done < <(rg --files deploy/k8s -g '*deployment.yaml')
+done < <(rg --files deploy/k8s -g '*deployment.yaml' -g '!**/template/**' && echo deploy/k8s/full-backend/kustomization.yaml)
 if rg -n 'SERVER__(TCP|UDP)__BIND|RESOURCES__MODE|resources\.toml|ALLOW_PROCESS_LOCAL_IN_CLUSTER|PER_PROCESS_IN_CLUSTER' deploy tests/deploy -g '!*.md' -g '!static-manifests.sh'; then
   echo "FAIL: deployment assets use retired keys; use server.<tcp|udp>.listeners.main.bind and fabric.allow_process_local" >&2
   exit 1

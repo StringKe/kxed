@@ -1,5 +1,5 @@
-# 单进程通用模板：只带 HTTP、运维端口、Task 存储与单进程 Fabric，自有应用设 KXED_IMAGE 后直接运行。
-# full-backend 的构建、具名监听、JWT 与 session 设置在同目录 full-backend.yaml，叠加在这份之上。
+# 单进程通用模板：只带框架自己的 section，不带任何 plugin 的取值，自有应用设 KXED_IMAGE 后直接运行。
+# security.trusted_proxy.policy 的直连缺省 peer 由 image 的 ENV 给出；full-backend 的构建、具名监听、JWT、session 与 policy 在同目录 full-backend.yaml。
 name: kxed-n1
 
 services:
@@ -27,8 +27,6 @@ services:
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
-      # 客户端直连本进程，限流按连接对端计 key，客户端自带的转发头不可信。
-      KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"

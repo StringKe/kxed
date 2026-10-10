@@ -79,7 +79,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
 | dispatch、Task、Event 或 Resident 的业务类型改了字段类型或加了枚举变体 | 业务载荷按字段名编码，这类变化在对端解码时明确失败，不错位执行；`KxedFabricWireShapeMismatch` 只做诊断。只加带 `#[serde(default)]` 的字段或删字段时新旧互通 | 整批替换，或只回退没有改这些业务类型的 release；兼容规则见 [SPEC 第 7.10 节](../docs/SPEC.md#710-载荷编码与兼容) |
 | 框架信封布局变化（如 `AppErr` 增减元素） | 旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧没有 golden，它只是唤醒提示，布局变化时由存储轮询兜底，结局不变 |
-| 新版本增删或改了 `App::cron` | 代次缺省是构建时刻，旧 binary 的代次更低，不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 需要保留新计划时直接回退；要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成回退时刻的 `date +%s`（大于新版本构建时刻），同一份旧产物不必重新构建；再次发布前删掉这个变量，发布回退之后重新构建的产物，否则新版本对 `App::cron` 的改动不生效，见 [SPEC 第 7.5 节](../docs/SPEC.md#75-trigger-和-cron-occurrence)。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |
+| 新版本增删或改了 `App::cron` | 代次缺省是构建时刻（构建环境设了 `SOURCE_DATE_EPOCH` 时取它，这个值必须随发布递增，例如取提交时间；固定为常量的可复现构建每次发布都显式设 `KXED__TASKS__CRON__GENERATION`，否则新旧代次相同，下面的保证不成立），旧 binary 的代次更低，不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 需要保留新计划时直接回退；要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成回退时刻的 `date +%s`（大于新版本构建时刻），同一份旧产物不必重新构建；再次发布前删掉这个变量，发布回退之后重新构建的产物，否则新版本对 `App::cron` 的改动不生效，见 [SPEC 第 7.5 节](../docs/SPEC.md#75-trigger-和-cron-occurrence)。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |
 
 除最后一行要决定是否覆盖代次外，上面几项都不涉及时，回退与升级相同，可以滚动。
 
@@ -92,7 +92,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 
 ## 来源地址与限流
 
-对外服务 HTTP 的清单都显式写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`：注册了 SecurityPlugin 而业务端口绑在回环之外时，保持缺省 `unset` 会启动失败。限流按来源分桶的前提是入口代理改写 `X-Forwarded-For`，限流取它的最右一项，即唯一一层可信代理亲自追加的对端地址，左侧各项可能由客户端伪造。
+full-backend 对外服务 HTTP 的清单都显式写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`：注册了 SecurityPlugin 而业务端口绑在回环之外时，保持缺省 `unset` 会启动失败。Compose `compose/n1/compose.yaml` 与 Kubernetes `k8s/template` 两份通用模板不写这个键，直连缺省 `peer` 由 image 的 `ENV` 给出（见[打包自有应用](#打包自有应用)），没注册 SecurityPlugin 的应用因此也能直接复用模板。限流按来源分桶的前提是入口代理改写 `X-Forwarded-For`，限流取它的最右一项，即唯一一层可信代理亲自追加的对端地址，左侧各项可能由客户端伪造。
 
 | 拓扑 | 取值 | 原因 |
 |---|---|---|
@@ -167,7 +167,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 ## 打包自有应用
 
-Compose 的 `compose/n1/compose.yaml` 与 Kubernetes 的 `k8s/template` 是不绑定 full-backend 的通用模板，只带 HTTP、运维端口、Task 存储与 Fabric；full-backend 的具名监听、JWT 与 session 设置由 `compose/n1/full-backend.yaml` 与 `k8s/full-backend` component 叠加，只追加不删除。自有应用照同样的布局打包后，按下文的[改造清单](#改造清单)换 image 与名字即可复用。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：
+Compose 的 `compose/n1/compose.yaml` 与 Kubernetes 的 `k8s/template` 是不绑定 full-backend 的通用模板，只带 HTTP、运维端口、Task 存储与 Fabric 这些框架自己的 section，不带任何 plugin 的取值；full-backend 的具名监听、JWT、session 与 `security.trusted_proxy.policy` 由 `compose/n1/full-backend.yaml` 与 `k8s/full-backend` component 叠加，只追加不删除。自有应用按下面的 Dockerfile 模板打包，镜像内的配置目录 `/etc/kxed` 与数据目录 `/var/lib/kxed` 和两份通用模板一致，再按下文的[改造清单](#改造清单)换 image 与名字即可复用。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：
 
 ```dockerfile
 # syntax=docker/dockerfile:1
@@ -190,14 +190,14 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app \
-    && install -d -o 10001 -g 10001 -m 0700 /var/lib/my-app
+    && install -d -o 10001 -g 10001 -m 0700 /var/lib/kxed
 COPY --from=builder /out/my-app /usr/local/bin/my-app
-COPY config /etc/my-app
-RUN install -d /etc/my-app/environments/production
-WORKDIR /var/lib/my-app
+COPY config /etc/kxed
+RUN install -d /etc/kxed/environments/production
+WORKDIR /var/lib/kxed
 ENV MALLOC_ARENA_MAX=2 \
     KXED_ENV=production \
-    KXED_CONFIG_DIR=/etc/my-app \
+    KXED_CONFIG_DIR=/etc/kxed \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
     KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090 \
     KXED__SECURITY__TRUSTED_PROXY__POLICY=peer
@@ -208,9 +208,9 @@ HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/my-app"]
 ```
 
-- 模板按 full-backend 的形态写：应用给 facade 打开 `security` feature 并注册 `SecurityPlugin`。HTTP 绑在 `0.0.0.0` 而没有注册 `SecurityPlugin` 时，构建期预检报 `is reachable beyond loopback`；没有编入 `security` feature 时，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 还会报 `have no ConfigSection`，两者都让构建期预检失败。照 [README 快速开始](../README.md#快速开始) 写的、不带 `security` 的应用，要么补上这个 feature 并注册 `SecurityPlugin`，要么把 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，后者意味着进程不做 `SecurityPlugin` 的 body limit、WebSocket Origin 校验、CSRF、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），只适合前面已有网关承担这些职责的部署。
+- 模板按 full-backend 的形态写：应用给 facade 打开 `security` feature 并注册 `SecurityPlugin`。HTTP 绑在 `0.0.0.0` 而没有注册 `SecurityPlugin` 时，构建期预检报 `is reachable beyond loopback`；没有编入 `security` feature 时，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 还会报 `have no ConfigSection`，两者都让构建期预检失败。照 [README 快速开始](../README.md#快速开始) 写的、不带 `security` 的应用，要么补上这个 feature 并注册 `SecurityPlugin`，要么把 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，后者意味着进程不做 `SecurityPlugin` 的 body limit、WebSocket Origin 校验、CSRF、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），只适合前面已有网关承担这些职责的部署。两份通用模板不带 `security` 的任何键，换掉这一行 `ENV` 后直接可用；EC2 preset 的写法见改造清单下的 EC2 一项。
 - 构建时传入 revision：`docker build --build-arg KXED_REVISION="$(git rev-parse HEAD)" -t my-app:local .`。builder 阶段的 `KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，运行阶段的 LABEL 标在 image 上；不传时两处都是 `unknown`，`deploy/observability` 的 `KxedBuildSkew` 告警认不出新旧版本并存。
-- `WORKDIR` 是运行用户可写的目录：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，生产部署仍应把 `tasks.storage.url` 指向共享数据库。
+- `/var/lib/kxed` 是镜像里预先建好、归运行用户 10001 所有的数据目录，也是 `WORKDIR`：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，Compose 通用模板把命名卷挂在这个目录、把 `tasks.storage.url` 设为其下的 `tasks.sqlite`。Docker 第一次挂载空命名卷时沿用镜像里这个目录的属主；镜像里没有这个目录时卷由 root 创建，只读根文件系统下的 10001 写不进去，构建期预检照样通过，启动时打开 Task 存储失败，所以改目录时要和改造清单的「数据目录」一行一起改。多实例部署把 `tasks.storage.url` 指向共享数据库。
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
 - `KXED__SECURITY__TRUSTED_PROXY__POLICY` 按[来源地址与限流](#来源地址与限流)的拓扑表选取；镜像里写 `peer` 是直连的安全缺省，部署在改写转发头的代理之后时由清单覆盖为 `forwarded_headers`。
 - `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录或 `.env.production` 文件，两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检失败。git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出这个目录；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。
@@ -219,19 +219,21 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 
 ### 改造清单
 
-通用模板只需要改下表几项，不删除任何条目：
+Compose 与 Kubernetes 的通用模板只需要改下表几项，只追加，不删除任何条目：
 
 | 取值 | Compose（`compose/n1/compose.yaml`） | Kubernetes（`k8s/template`） |
 |---|---|---|
 | image | 运行前设 `KXED_IMAGE` | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
-| 名字 | `docker compose --project-name my-app` | `namespace` 换 namespace，`namePrefix` 改资源名，同时把 `KXED__FABRIC__SEEDS` 改成新的 mesh Service 地址（见下例） |
-| 配置目录 | image 的 `KXED_CONFIG_DIR`；`KXED_ENV=production` 要求其下有 `environments/production/` | `kxed-resources` Secret 挂在 `/etc/kxed/environments/production`，image 的 `KXED_CONFIG_DIR` 不是 `/etc/kxed` 时改这条挂载 |
+| 名字 | `docker compose --project-name my-app` | `namespace` 换 namespace，`namePrefix` 改资源名，同时把 `KXED__FABRIC__SEEDS` 改成新的 mesh Service 地址；`KXED__TASKS__STORAGE__NAMESPACE` 与 `KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字，和其他应用共用一个 Task 库时 namespace 不同才不会互相扫描、领取对方的记录（见下例） |
+| 配置目录 | image 的 `KXED_CONFIG_DIR` 照 Dockerfile 模板用 `/etc/kxed`；`KXED_ENV=production` 要求其下有 `environments/production/` | `kxed-resources` Secret 挂在 `/etc/kxed/environments/production`，image 的 `KXED_CONFIG_DIR` 照模板用 `/etc/kxed` 时不改 |
+| 数据目录与 Task 存储 | 命名卷挂在 `/var/lib/kxed`，`KXED__TASKS__STORAGE__URL` 是其下的 SQLite 文件；image 照 Dockerfile 模板建好归 10001 的 `/var/lib/kxed` 时不改，改用共享库时在 override 里覆盖这个 URL | URL 来自 `kxed-task-storage` Secret 的 `url`，指向全部副本共用的数据库 |
+| `security.trusted_proxy.policy` | 模板不写，直连缺省 `peer` 来自 image 的 `ENV`；部署在改写转发头的代理之后时在 override 里写 `forwarded_headers` | 同左，在自己的 component 里写，写法照 `k8s/forwarded-headers` |
 | 应用自己的必填项与具名监听 | 自己的 override 文件追加 `environment` 与 `ports`，写法照 `compose/n1/full-backend.yaml` | 自己的 component 追加 env、`containerPort`、Service 与 `kxed-ingress` 的整条规则，写法照 `k8s/full-backend` |
 
-模板只带框架自己的 section 与 `security.trusted_proxy.policy`，不带任何 plugin 的取值；应用编入的 plugin 要的配置（`auth`、`database`、`session` 等）由自己的 override、component 或 Secret 文件追加，没编入 feature 却写了它的取值时预检报 `config namespaces have no ConfigSection`。Kubernetes 的 `kxed-resources`、`kxed-task-storage`、`kxed-fabric` 三个 Secret 按 [k8s README](k8s/README.md) 的 `kubectl create secret` 命令创建，`kxed-resources` 只放应用实际用到的文件。
+模板只带框架自己的 section，不带任何 plugin 的取值；应用编入的 plugin 要的配置（`auth`、`database`、`session` 等）由自己的 override、component 或 Secret 文件追加，没编入 feature 却写了它的取值时预检报 `config namespaces have no ConfigSection`。Kubernetes 的 `kxed-resources`、`kxed-task-storage`、`kxed-fabric` 三个 Secret 按 [k8s README](k8s/README.md) 的 `kubectl create secret` 命令创建，`kxed-resources` 只放应用实际用到的文件。
 
 - Compose：`docker compose --project-name my-app -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。full-backend 自己就是这样叠加 `compose/n1/full-backend.yaml` 运行的；nginx、caddy、split、full-stack 四个拓扑仍按 full-backend 写成，用作代理与多进程的参考。
-- Kubernetes：在自己的 overlay 里引用 `k8s/template`（kxed 的本地克隆或 git 子模块）。`app.kubernetes.io/name: kxed-full-backend` 只用于 selector，保持不变即可；mesh Service 的 DNS 名随 `namespace` 与 `namePrefix` 变化，`KXED__FABRIC__SEEDS` 要按名字替换成新地址：
+- Kubernetes：在自己的 overlay 里引用 `k8s/template`（kxed 的本地克隆或 git 子模块）。`app.kubernetes.io/name: kxed-full-backend` 只用于 selector，保持不变即可；mesh Service 的 DNS 名随 `namespace` 与 `namePrefix` 变化，`KXED__FABRIC__SEEDS` 要按名字替换成新地址，Task 存储 namespace 与 cluster id 同时换成应用自己的名字：
 
   ```yaml
   apiVersion: kustomize.config.k8s.io/v1beta1
@@ -261,10 +263,14 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
                   env:
                     - name: KXED__FABRIC__SEEDS
                       value: my-app-kxed-mesh.my-app.svc.cluster.local:7901
+                    - name: KXED__TASKS__STORAGE__NAMESPACE
+                      value: my-app-production
+                    - name: KXED__FABRIC__CLUSTER_ID
+                      value: my-app-production
   ```
 
   要对外提供业务 TCP、UDP 时照 `k8s/full-backend` 写一个 component：入站规则用 JSON patch `op: add`、`path: /spec/ingress/-` 整条追加，带上端口。不要在已有规则上删端口，`ports` 为空的规则在 Kubernetes 里对任意来源放行全部端口。
-- EC2：env preset 与 unit 按 full-backend 写成。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），改 unit 的 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`。
+- EC2：env preset 与 unit 按 full-backend 写成，systemd 没有叠加层，复制后按应用删改。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），`KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字；没编入 `security` 的应用再删去 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 一行，preset 的 HTTP 绑在回环，不需要 `ALLOW_WITHOUT_SECURITY`。unit 改 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`，overlay `tasks.toml` 的 `namespace` 同样换成应用自己的名字。
 
 本目录的 `cargo xtask release --only compose`、`--only deploy-static` 只校验仓库里 full-backend 的取值，不能校验自有应用。在自己的仓库里用下面的命令校验，它们只依赖各自的工具，不需要 kxed 的 xtask：
 

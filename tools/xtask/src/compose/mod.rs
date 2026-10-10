@@ -2,6 +2,7 @@ mod operations;
 mod proxy;
 pub(crate) mod secrets;
 mod storage;
+mod template;
 #[cfg(test)]
 mod tests;
 
@@ -10,6 +11,7 @@ use crate::{support, support::output};
 use anyhow::{bail, Context, Result};
 use serde_json::{Map, Value};
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::process::Command;
 
 const TOPOLOGIES: &[&str] = &["n1", "nginx", "caddy", "split", "full-stack"];
@@ -19,22 +21,29 @@ pub fn run() -> Result<()> {
     let image =
         std::env::var("KXED_IMAGE").unwrap_or_else(|_| "kxed-full-backend:local".to_owned());
     for topology in TOPOLOGIES {
-        let mut command = Command::new("docker");
-        command.arg("compose");
-        for file in topology_files(topology) {
-            command.arg("-f").arg(root.join(file));
-        }
-        let result = output(
-            command
-                .args(["config", "--format", "json"])
-                .current_dir(&root),
-        )?;
-        let model: Value = serde_json::from_slice(&result.stdout)
-            .with_context(|| format!("{topology} did not render valid Compose JSON"))?;
+        let model = render(&root, &topology_files(topology), topology)?;
         validate_model(topology, &model, &image)?;
         println!("PASS: {topology} normalized Compose model satisfies the contract");
     }
+    let model = render(&root, &[template::FILE.to_owned()], template::FILE)?;
+    template::validate(&model)?;
+    println!("PASS: the generic n1 template carries no plugin configuration");
     Ok(())
+}
+
+fn render(root: &Path, files: &[String], label: &str) -> Result<Value> {
+    let mut command = Command::new("docker");
+    command.arg("compose");
+    for file in files {
+        command.arg("-f").arg(root.join(file));
+    }
+    let result = output(
+        command
+            .args(["config", "--format", "json"])
+            .current_dir(root),
+    )?;
+    serde_json::from_slice(&result.stdout)
+        .with_context(|| format!("{label} did not render valid Compose JSON"))
 }
 
 /// n1 是通用模板加 full-backend 叠加文件，合同按两者合并后的模型判定。
