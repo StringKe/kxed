@@ -47,9 +47,9 @@ fn conflict_or_unavailable(error: DbErr) -> AccountError {
 }
 
 impl SeaOrmAccountService {
-    /// 建出参考实现的五张表，已存在的表与索引保持不动。首次建表要串行执行：
-    /// PostgreSQL 上并发 `CREATE TABLE IF NOT EXISTS` 同一张表会撞唯一约束。
-    pub async fn migrate<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
+    /// 已存在的表与索引保持不动。PostgreSQL 上并发 `CREATE TABLE IF NOT EXISTS` 同一张表会撞唯一约束，
+    /// 应用经 [`SeaOrmAccountService::migrations`] 在迁移锁下执行。
+    pub(crate) async fn create_tables<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
         create(db, tenant::Entity).await?;
         create(db, user::Entity).await?;
         create(db, membership::Entity).await?;

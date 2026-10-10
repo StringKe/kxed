@@ -1,4 +1,6 @@
 mod browser;
+#[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
+mod database;
 mod rejected;
 mod service;
 

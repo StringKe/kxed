@@ -1,4 +1,6 @@
 mod audit;
+#[cfg(feature = "fly-database")]
+mod database;
 mod failures;
 mod flows;
 mod guards;

@@ -109,7 +109,7 @@ impl TransportPlugin {
     }
 
     /// `App::check_config` 的公网暴露预检：输入按 `start` 的取法组装，判定与 `build` 是同一个函数。
-    /// `registered` 与预检认领 section 用同一份，含 `declare_plugin` 声明的类型。
+    /// `registered` 是 start 实际注册的条目，含 `declare_plugin` 声明的类型，不含 embedded。
     pub(crate) fn check_configured_exposure(
         app: &App,
         config: &RuntimeConfigParts,

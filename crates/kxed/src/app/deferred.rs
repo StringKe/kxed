@@ -7,7 +7,11 @@ use std::pin::Pin;
 
 type DeferredFuture = Pin<Box<dyn Future<Output = crate::Result<PluginRegistry>> + Send>>;
 type DeferredBuild = Box<dyn FnOnce(ConfigRepository) -> DeferredFuture + Send>;
-type TypeCheck = (PluginId, fn(&ProcessLocalProbe) -> PluginResult);
+type TypeCheck = (
+    PluginId,
+    fn(&ProcessLocalProbe) -> PluginResult,
+    fn() -> Vec<PluginId>,
+);
 
 pub(crate) struct DeferredPlugins {
     ids: Vec<PluginId>,
@@ -26,7 +30,11 @@ macro_rules! plugin_set {
     ($($ty:ident $var:ident),+) => {
         impl<$($ty: Plugin),+> PluginSet for ($($ty,)+) {
             fn declare_types(declared: &mut Vec<TypeCheck>) {
-                $(declared.push((PluginId::of::<$ty>(), <$ty as Plugin>::check_type_config));)+
+                $(declared.push((
+                    PluginId::of::<$ty>(),
+                    <$ty as Plugin>::check_type_config,
+                    <$ty as Plugin>::embedded_plugins,
+                ));)+
             }
 
             fn register_into(self, registry: &mut PluginRegistry) {
@@ -58,9 +66,13 @@ impl App {
     {
         let mut types = Vec::new();
         S::declare_types(&mut types);
-        let ids = types.iter().map(|(id, _)| *id).collect();
-        for (id, check) in types {
-            self.declare(DeclaredPlugin { id, check });
+        let ids = types.iter().map(|(id, _, _)| *id).collect();
+        for (id, check, embedded) in types {
+            self.declare(DeclaredPlugin {
+                id,
+                check,
+                embedded,
+            });
         }
         let build: DeferredBuild = Box::new(move |config| {
             Box::pin(async move {

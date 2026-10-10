@@ -71,8 +71,8 @@ async fn drop_tables(db: &DatabaseConnection) {
 /// 测试用最小 argon2 参数：限流用例要连续失败几十次，默认参数在 debug 构建下每次要一秒以上。
 async fn fixture(db: &DatabaseConnection) -> Fixture {
     drop_tables(db).await;
-    SeaOrmAccountService::migrate(db).await.unwrap();
-    SeaOrmAccountService::migrate(db).await.unwrap();
+    SeaOrmAccountService::create_tables(db).await.unwrap();
+    SeaOrmAccountService::create_tables(db).await.unwrap();
     let key = TotpKey::from_hex(TOTP_KEY).unwrap();
     let params = PasswordParams::new(8, 1, 1, None).unwrap();
     let accounts = SeaOrmAccountService::new(db.clone(), key, "kxed-fly-test")

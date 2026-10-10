@@ -1,15 +1,23 @@
 use crate::orders::entity as order;
+use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::seaorm::sea_orm::Schema;
 use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
+use kxed::plugins::seaorm::MigrationLock;
 
 pub struct Migrator;
 
 #[async_trait]
 impl MigratorTrait for Migrator {
     fn migrations() -> Vec<Box<dyn MigrationTrait>> {
-        vec![Box::new(Orders)]
+        let mut migrations = SeaOrmAccountService::migrations();
+        migrations.push(Box::new(Orders));
+        migrations
     }
+}
+
+pub fn lock() -> MigrationLock {
+    MigrationLock::new("fly_tenant.migrations")
 }
 
 struct Orders;

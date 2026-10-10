@@ -24,7 +24,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database) |
 
 ## dependency-patches
 
@@ -3271,6 +3271,50 @@ rg -n 'CallRetry|Retried|_RETRY' -g '*.rs'
 ```
 
 迁移：只用值的调用删掉 `.value` 与为拆 `Retried` 写的 `map_err`；读 `attempts` 的调用把 `.run(..)` 改成 `.run_counted(..)`，其余不变。
+
+## fly-account-database
+
+引入提交：Unreleased
+
+`SeaOrmAccountService::migrate` 删除，账户五张表改由 `SeaOrmAccountService::migrations()` 返回的迁移建出，记在 `seaql_migrations`，迁移名 `m20261011_000001_fly_account_tables`；已有库上表已存在，迁移只补记录、不改表。新增的 `FlyAccountPlugin::database(accounts)` 在 start 时建认证记录与 session 表并构造存储，认证记录的 namespace 从应用自定的字符串变为账户所属 guard 名（默认 `auth.default_guard`），因此升级后原有登录态与 token 全部失效，用户需要重新登录。
+
+```bash
+rg -n 'SeaOrmAccountService::migrate|SqlAuthStore|SqlSessionStore|FlyAccountPlugin::new' -g '*.rs'
+```
+
+改前：
+
+```rust,ignore
+let migration = SerializedMigration::begin(&db, MigrationLock::new("app.migrations")).await?;
+if let Err(error) = SeaOrmAccountService::migrate(migration.transaction()).await {
+    migration.abort().await?;
+    return Err(error);
+}
+migration.up::<Migrator>().await?;
+SqlAuthStore::migrate(&database, config.config::<AuditConfig>()?.actor_id_kind()).await?;
+let auth_store = SqlAuthStore::new(database.clone(), "app").await?;
+SqlSessionStore::migrate(&database).await?;
+let sessions = SqlSessionStore::new(database.clone()).await?;
+let auth = AuthPlugin::new().with_store(Arc::new(auth_store), accounts.clone()).with_sessions();
+Ok((SeaOrmPlugin::from_connection(database), SessionPlugin::sql(sessions), auth, FlyAccountPlugin::new(accounts)))
+```
+
+改后：
+
+```rust,ignore
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        let mut migrations = SeaOrmAccountService::migrations();
+        migrations.push(Box::new(CreateArticles));
+        migrations
+    }
+}
+
+migrate_serialized::<Migrator>(&db, MigrationLock::new("app.migrations")).await?;
+Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts)))
+```
+
+迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。
 
 ## declared-names-report
 

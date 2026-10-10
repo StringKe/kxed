@@ -67,6 +67,14 @@ pub struct App {
 pub(crate) struct DeclaredPlugin {
     pub(crate) id: PluginId,
     pub(crate) check: fn(&ProcessLocalProbe) -> PluginResult,
+    pub(crate) embedded: fn() -> Vec<PluginId>,
+}
+
+impl DeclaredPlugin {
+    /// 这条声明让哪些 plugin 的 section 有读者：它自己与它的 [`Plugin::embedded_plugins`]。
+    pub(crate) fn config_reader_ids(&self) -> impl Iterator<Item = PluginId> {
+        std::iter::once(self.id).chain((self.embedded)())
+    }
 }
 
 pub(crate) type StateProvider = Box<dyn FnOnce(&mut PluginManager) -> PluginResult + Send>;
@@ -272,6 +280,7 @@ impl App {
         self.declare(DeclaredPlugin {
             id: PluginId::of::<P>(),
             check: P::check_type_config,
+            embedded: P::embedded_plugins,
         });
         self
     }

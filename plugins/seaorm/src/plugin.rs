@@ -54,7 +54,7 @@ impl SeaOrmPlugin {
     }
 
     /// 发布 `DatabaseConnection` 之前按 `lock` 串行执行 `M` 的待执行迁移：多进程同时启动时只有取得锁的进程执行，
-    /// 迁移失败即启动失败。迁移事务里还要先执行其他步骤（例如账户表）时改用 `SerializedMigration` 加 `from_connection`。
+    /// 迁移失败即启动失败。plugin 启动前就要用到表时改用 `migrate_serialized` 加 `from_connection`。
     #[cfg(feature = "migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
     pub fn migrate<M: sea_orm_migration::MigratorTrait + 'static>(

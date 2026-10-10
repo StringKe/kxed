@@ -3,10 +3,8 @@ mod preflight;
 
 use super::trace::catch_sync;
 use super::{
-    Plugin, PluginCapabilityId, PluginDeclaration, PluginError, PluginId, PluginPhase,
-    PluginResult, ProcessLocalProbe,
+    Plugin, PluginCapabilityId, PluginDeclaration, PluginError, PluginId, PluginPhase, PluginResult,
 };
-use crate::ProcessLocalUse;
 use erased::ErasedPlugin;
 use std::borrow::Borrow;
 use std::collections::{BTreeSet, HashMap};
@@ -18,6 +16,7 @@ pub(crate) struct RegisteredPlugin {
     pub(crate) required_capabilities: Vec<PluginCapabilityId>,
     pub(crate) provided_capabilities: Vec<PluginCapabilityId>,
     pub(crate) cleanup: CleanupBarrier,
+    pub(crate) embedded: Vec<PluginId>,
     pub(crate) plugin: Box<dyn ErasedPlugin>,
 }
 
@@ -38,6 +37,7 @@ impl RegisteredPlugin {
             required_capabilities: parts.required_capabilities,
             provided_capabilities: parts.provided_capabilities,
             cleanup: cleanup.unwrap_or(parts.cleanup),
+            embedded: P::embedded_plugins(),
             plugin: Box::new(plugin),
         })
     }
@@ -122,27 +122,6 @@ impl PluginRegistry {
     #[doc(hidden)]
     pub fn ids(&self) -> Vec<PluginId> {
         self.entries.iter().map(|entry| entry.id).collect()
-    }
-
-    /// 预检不启动 plugin，逐个取各条目的 [`Plugin::process_local_surfaces`]。
-    #[doc(hidden)]
-    pub fn process_local_surfaces(
-        &self,
-        probe: &ProcessLocalProbe,
-    ) -> Vec<PluginResult<Vec<ProcessLocalUse>>> {
-        self.entries
-            .iter()
-            .map(|entry| entry.plugin.process_local_surfaces(probe))
-            .collect()
-    }
-
-    /// 预检不启动 plugin，逐个取各条目的 [`Plugin::check_config`]。
-    #[doc(hidden)]
-    pub fn check_config(&self, probe: &ProcessLocalProbe) -> Vec<PluginResult> {
-        self.entries
-            .iter()
-            .map(|entry| entry.plugin.check_config(probe))
-            .collect()
     }
 
     /// 给整批条目补软顺序边：`ordered_after` 只要求被引用的 plugin 已注册，

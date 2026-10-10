@@ -127,21 +127,27 @@ impl App {
         if let Err(error) = kxed_fabric::allowed_process_local(repository) {
             report.errors.push(error.to_string());
         }
-        let mut registered = DefaultAssembly::registered_ids(&self.plugins);
+        let mut readers = DefaultAssembly::registered_ids(self.plugins.config_reader_ids());
+        readers.extend(
+            self.declared_plugins
+                .iter()
+                .flat_map(super::builder::DeclaredPlugin::config_reader_ids),
+        );
+        // embedded 只让 section 有读者；probe 与其余判定按 start 实际注册的条目，不含 embedded。
+        let mut registered = DefaultAssembly::registered_ids(self.plugins.ids());
         registered.extend(self.declared_plugins.iter().map(|declared| declared.id));
         // `config` section 的错误由 claim_sections 列出，此时按默认的 strict 判定。
         let strict = super::config_report::strict(repository).unwrap_or(true);
-        report.errors.extend(super::config_report::claim_sections(
-            repository,
-            &registered,
-        ));
+        report
+            .errors
+            .extend(super::config_report::claim_sections(repository, &readers));
         report.unclaimed = repository.unclaimed_namespaces();
         if let Err(error) = super::config_report::check_unclaimed(repository, strict) {
             report.errors.push(error.to_string());
         }
         report.push_unique(self.configured_errors(repository));
         let unregistered =
-            super::config_report::check_unregistered_owners(repository, &registered, strict);
+            super::config_report::check_unregistered_owners(repository, &readers, strict);
         if let Err(error) = unregistered {
             report.errors.push(error.to_string());
         }

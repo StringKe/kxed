@@ -126,16 +126,18 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 | MySQL、TiDB | 在迁移事务的同一条连接上 `GET_LOCK(<锁名>, <秒>)`，迁移后在这条连接上先结束事务再 `RELEASE_LOCK` | DDL 隐式提交，锁只保证串行、不保证原子，迁移要写成失败后可以重跑；TiDB 把等待上限限制在 1s 到 3600s |
 | SQLite | `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁 | 排队上限是连接的 `busy_timeout`（sqlx 默认 5s），不受 `MigrationLock::wait` 约束 |
 
-进阶写法：迁移之前要在同一事务里执行的步骤（例如账户表迁移）用两段式写法，迁移完再把池交给 `SeaOrmPlugin::from_connection`：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。PostgreSQL 与 SQLite 上前置步骤与迁移原子提交；MySQL 与 TiDB 的 DDL 隐式提交，两段只在同一把锁下串行，失败后已执行的 DDL 不回滚，前置步骤与迁移都要写成可以重跑（例如 `IF NOT EXISTS`）。迁移失败与 `abort()` 都在返回前释放锁，下一个进程不必等 `lock.wait` 到期。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。
+plugin 启动之前就要用到表时（例如在 `App::plugins_with` 的闭包里写种子账户），先用 `DatabaseConfig::connect` 建池、`migrate_serialized::<Migrator>(&db, lock)` 迁移，再把池交给 `SeaOrmPlugin::from_connection`。其他 package 提供的表（例如 `SeaOrmAccountService::migrations()` 返回的 Fly 账户表）并进应用自己的 `Migrator::migrations()`，与业务表在同一把锁下执行。
 
-<!-- 不编译：SeaOrmAccountService 属于 kxed-livecell-fly，Migrator 由应用定义 -->
+进阶写法：迁移之前要在同一事务里执行不属于任何迁移的步骤时用两段式写法：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。PostgreSQL 与 SQLite 上前置步骤与迁移原子提交；MySQL 与 TiDB 的 DDL 隐式提交，两段只在同一把锁下串行，失败后已执行的 DDL 不回滚，前置步骤与迁移都要写成可以重跑（例如 `IF NOT EXISTS`）。迁移失败与 `abort()` 都在返回前释放锁，下一个进程不必等 `lock.wait` 到期。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。
+
+<!-- 不编译：Migrator 与 prepare 由应用定义 -->
 ```rust,ignore
 use kxed_plugin_seaorm::{DatabaseConnection, MigrationLock, SerializedMigration};
 use kxed_plugin_seaorm::sea_orm::DbErr;
 
 async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
-    let migration = SerializedMigration::begin(db, MigrationLock::new("newsroom.migrations")).await?;
-    if let Err(error) = SeaOrmAccountService::migrate(migration.transaction()).await {
+    let migration = SerializedMigration::begin(db, MigrationLock::new("app.migrations")).await?;
+    if let Err(error) = prepare(migration.transaction()).await {
         migration.abort().await?;
         return Err(error);
     }
@@ -143,7 +145,7 @@ async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
 }
 ```
 
-登记迁移的示例见 `examples/resident-sql/src/main.rs`，两段式写法见 `examples/fly-tenant/src/db/mod.rs`。
+登记迁移的示例见 `examples/resident-sql/src/main.rs`，先建池再迁移的写法见 `examples/fly-tenant/src/db/mod.rs`。
 
 ## 审计实体
 

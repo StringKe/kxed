@@ -19,8 +19,8 @@ pub(crate) struct AssemblySettings {
 }
 
 impl DefaultAssembly {
-    /// `install` 注册的全部 plugin；start 与预检按它判定 section 归属，两边看到同一组 plugin。
-    pub(crate) fn registered_ids(custom: &PluginRegistry) -> Vec<PluginId> {
+    /// `install` 注册的 framework plugin 加上 `custom`；start 与预检用同一份构造，两边看到同一组 plugin。
+    pub(crate) fn registered_ids(custom: impl IntoIterator<Item = PluginId>) -> Vec<PluginId> {
         let mut ids = vec![
             PluginId::of::<PresencePlugin>(),
             PluginId::of::<EventPlugin>(),
@@ -30,7 +30,7 @@ impl DefaultAssembly {
             PluginId::of::<MailboxPlugin>(),
             PluginId::of::<TransportPlugin>(),
         ];
-        ids.extend(custom.ids());
+        ids.extend(custom);
         ids
     }
 

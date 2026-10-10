@@ -110,9 +110,15 @@ impl PluginDeclaration {
 }
 
 /// 7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build`，`start`/`ready` 共用 [`PluginRun`]，
-/// `begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]；另有三个只读配置的判定方法。future 必须是 `Send`。
+/// `begin_drain`/`drain`/`shutdown` 共用 [`PluginStop`]；另有三个只读配置的判定方法与一个类型级的内嵌声明。future 必须是 `Send`。
 pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
+
+    /// 内部承担其他 plugin 职责的组合 plugin 列出它们：这些 plugin 读取的配置 section 随这个类型一起算作有读者。
+    /// 按类型声明，`KXED_CONFIG_CHECK` 预检没有实例也与 start 同一口径；不参与重复注册与依赖图判定，也不进入 [`ProcessLocalProbe::registered`]。
+    fn embedded_plugins() -> Vec<PluginId> {
+        Vec::new()
+    }
 
     fn build(&mut self, _ctx: &mut PluginBuild) -> PluginResult {
         Ok(())

@@ -56,8 +56,13 @@ impl App {
         } = runtime_config.into_parts();
         super::config_report::log_sources(&repository);
         let strict_config = super::config_report::strict(&repository)?;
-        let mut registered = crate::assembly::DefaultAssembly::registered_ids(&self.plugins);
-        registered.extend(self.declared_plugins.iter().map(|declared| declared.id));
+        let mut registered =
+            crate::assembly::DefaultAssembly::registered_ids(self.plugins.config_reader_ids());
+        registered.extend(
+            self.declared_plugins
+                .iter()
+                .flat_map(super::builder::DeclaredPlugin::config_reader_ids),
+        );
         let section_errors = super::config_report::claim_sections(&repository, &registered);
         if !section_errors.is_empty() {
             return Err(section_errors.join("; ").into());

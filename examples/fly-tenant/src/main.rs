@@ -6,15 +6,12 @@ mod orders;
 mod seed;
 
 use config::FlyTenantConfig;
-use kxed::audit::AuditConfig;
 use kxed::config::ConfigRepository;
-use kxed::plugins::auth::{AuthPlugin, SqlAuthStore};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{self, Panel};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, LivecellRuntime};
 use kxed::plugins::seaorm::{DatabaseConfig, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
-use kxed::plugins::session::{SessionPlugin, SqlSessionStore};
 use kxed::prelude::*;
 use std::sync::Arc;
 
@@ -40,22 +37,15 @@ async fn main() -> kxed::Result<()> {
 async fn connect(
     config: ConfigRepository,
     runtime: LivecellRuntime,
-) -> kxed::Result<(SeaOrmPlugin, SessionPlugin, AuthPlugin, FlyAccountPlugin)> {
+) -> kxed::Result<(SeaOrmPlugin, FlyAccountPlugin)> {
     let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
     let tenant = config.config::<FlyTenantConfig>()?;
-
     let service = Arc::new(SeaOrmAccountService::new(
         database.clone(),
         tenant.totp_key(),
         TOTP_ISSUER,
     )?);
     seed::seed(&service, tenant.seed_password.expose_secret()).await?;
-    drop(tenant);
-    let actor_id = config.config::<AuditConfig>()?.actor_id_kind();
-    SqlAuthStore::migrate(&database, actor_id).await?;
-    let auth_store = SqlAuthStore::new(database.clone(), "fly-tenant").await?;
-    SqlSessionStore::migrate(&database).await?;
-    let sessions = SqlSessionStore::new(database.clone()).await?;
 
     let accounts = Arc::new(FlyAccounts::new(
         "/account",
@@ -63,19 +53,12 @@ async fn connect(
         service.clone(),
     )?);
     let orders = orders::Orders::new(database.clone(), service)?;
-    // 迁移要先有池，池交给 SeaOrmPlugin 后由它探测 readiness 并在停机时关闭。
-    let pool = SeaOrmPlugin::from_connection(database);
     Panel::new("admin", "/t/{tenant}", accounts.clone())
         .tenant_parameter("tenant")
         .resource(move || orders.clone())
         .register(&runtime)?;
-    let auth = AuthPlugin::new()
-        .with_store(Arc::new(auth_store), accounts.clone())
-        .with_sessions();
     Ok((
-        pool,
-        SessionPlugin::sql(sessions),
-        auth,
-        FlyAccountPlugin::new(accounts),
+        SeaOrmPlugin::from_connection(database),
+        FlyAccountPlugin::database(accounts),
     ))
 }

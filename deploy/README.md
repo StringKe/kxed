@@ -257,7 +257,7 @@ docker run --rm --env-file my-app.env -e KXED_CONFIG_CHECK=1 my-app:local
 Livecell 应用在 N>1 下部署前逐项确认下列动作，合同与原因见 [LIVECELL.md 第 8 节](../docs/LIVECELL.md#8-多进程与部署)：
 
 - Fabric 配置 PSK 与 seeds，page 状态的跨节点转发依赖它，见 [8.2](../docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
-- session 用共享存储：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或用 `SessionPlugin::sql(SqlSessionStore::new(..))` 存进共享数据库；认证记录用共享库的 `SqlAuthStore`，见 [AUTH.md](../docs/AUTH.md)。
+- session 用共享存储：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或用 `SessionPlugin::database()` 存进 `SeaOrmPlugin` 连接的共享库；认证记录用共享库的 `SqlAuthStore`，Fly 应用用 `FlyAccountPlugin::database(accounts)` 同时覆盖认证记录与 session，见 [AUTH.md](../docs/AUTH.md)。
 - `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 的内容在全部实例上一致，或用 `livecell.assets.publish_dir` 加 `livecell.assets.base_url` 发布到共享位置，见 [8.4](../docs/LIVECELL.md#84-部署硬约束)。
 - 负载均衡不需要会话粘性，但要透传 WebSocket upgrade。
 - `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 保持缺省 `inherit`，跟随上文的 `security.trusted_proxy.policy`；本进程没有装载 SecurityPlugin 时再单独设，键说明见 [配置参考](../docs/CONFIGURATION.md)。

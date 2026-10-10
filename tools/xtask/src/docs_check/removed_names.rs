@@ -125,6 +125,10 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "KxedTaskUnregisteredIdentityRecords",
         "KxedTaskUnregisteredNameRecords",
     ),
+    (
+        "SeaOrmAccountService::migrate",
+        "SeaOrmAccountService::migrations()",
+    ),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

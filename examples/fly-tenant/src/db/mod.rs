@@ -1,25 +1,18 @@
 //! 账户、成员资格、session、审计记录与订单共用一个 SQLite 文件，多个进程打开同一路径即共享全部状态。
-//! 账户表与限流计数由 `SeaOrmAccountService` 拥有，session 表由 `SqlSessionStore::migrate` 建出，订单表由本模块的迁移建出。
+//! 账户表与订单表由本模块的 `Migrator` 建出，认证记录与 session 表由 `FlyAccountPlugin::database` 在 start 时建出。
 
 mod migration;
 
-use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
-use kxed::plugins::seaorm::{DatabaseConfig, MigrationLock, SerializedMigration};
+use kxed::plugins::seaorm::{migrate_serialized, DatabaseConfig};
 
 pub type Db = DatabaseConnection;
 
-/// `DatabaseConfig::connect` 负责多进程同时首次切 WAL 时的 BUSY 重试；账户表与订单表在同一个迁移事务里，
+/// 种子账户要在 plugin 启动前写入，所以先建池再迁移；`DatabaseConfig::connect` 重试多进程同时首次切 WAL 时的 BUSY，
 /// 多个进程同时首启时只有取得迁移锁的进程建表。
 pub async fn open(config: &DatabaseConfig) -> Result<Db, DbErr> {
     let db = config.connect().await?;
-    let schema =
-        SerializedMigration::begin(&db, MigrationLock::new("fly_tenant.migrations")).await?;
-    if let Err(error) = SeaOrmAccountService::migrate(schema.transaction()).await {
-        schema.abort().await?;
-        return Err(error);
-    }
-    schema.up::<migration::Migrator>().await?;
+    migrate_serialized::<migration::Migrator>(&db, migration::lock()).await?;
     Ok(db)
 }
 

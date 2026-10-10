@@ -6,6 +6,7 @@ mod codes;
 mod enroll;
 mod limits;
 mod login;
+mod migration;
 mod password;
 mod profile;
 mod secrets;
