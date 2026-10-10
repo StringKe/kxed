@@ -1,5 +1,6 @@
-//! prelude 的 `Json`、`Query`、`Path` 解析失败与 `Valid<..>` 同一形状：带 `error` 码的 JSON 与固定状态码。
+//! prelude 的 `Json`、`Query`、`Path` 与 `kxed::http::extract::Form` 解析失败与 `Valid<..>` 同一形状：带 `error` 码的 JSON 与固定状态码。
 
+use kxed::http::extract::Form;
 use kxed::prelude::*;
 
 #[derive(Deserialize, Serialize)]
@@ -24,6 +25,10 @@ async fn search(Query(query): Query<Search>) -> String {
     query.limit.to_string()
 }
 
+async fn submit(Form(form): Form<Search>) -> String {
+    form.limit.to_string()
+}
+
 async fn assert_rejected(response: reqwest::Response, status: u16, code: &str) {
     assert_eq!(response.status(), status);
     let content_type = response.headers()[reqwest::header::CONTENT_TYPE]
@@ -46,6 +51,7 @@ async fn extractor_rejections_are_json_with_an_error_code() {
             router.post("/echo", echo);
             router.get("/items/{id}", item);
             router.get("/search", search);
+            router.post("/submit", submit);
         })
         .start()
         .await
@@ -68,6 +74,29 @@ async fn extractor_rejections_are_json_with_an_error_code() {
         .await
         .expect("wrong type");
     assert_rejected(wrong_type, 400, "invalid_json").await;
+    let syntax = client
+        .post(format!("{base}/echo"))
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .body("{")
+        .send()
+        .await
+        .expect("syntax error");
+    assert_rejected(syntax, 400, "invalid_json").await;
+    let form = |body: &'static str| {
+        client
+            .post(format!("{base}/submit"))
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(body)
+            .send()
+    };
+    let submitted = form("limit=4").await.expect("valid form");
+    assert_eq!(submitted.status(), 200);
+    assert_eq!(submitted.text().await.expect("form body"), "4");
+    let bad_form = form("limit=many").await.expect("bad form");
+    assert_rejected(bad_form, 400, "invalid_form").await;
     let no_content_type = client
         .post(format!("{base}/echo"))
         .body(r#"{"count":3}"#)

@@ -24,6 +24,7 @@ tracing = { workspace = true, default-features = true }
 axum = { workspace = true, default-features = true }
 http-body-util = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["testing"] }
+object_store = { workspace = true, features = ["fs"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 tower = { workspace = true, default-features = true, features = ["util"] }

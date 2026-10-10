@@ -3,10 +3,14 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
+# shellcheck source=tests/deploy/docker-hub.sh
+source tests/deploy/docker-hub.sh
 
 image="${KXED_IMAGE:-kxed-full-backend:local}"
 caddy_image="caddy:2.11.4-alpine@sha256:6aeddd44c3078b0f9a35206472a11420648a79c184603ef95957d0a20044cb2b"
 nginx_image="nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7"
+caddy_ref="$(docker_hub_image "$caddy_image")"
+nginx_ref="$(docker_hub_image "$nginx_image")"
 app_container=""
 proxy_container=""
 key_dir="$(mktemp -d)"
@@ -136,7 +140,7 @@ run_nginx() {
     --name "$proxy_container" \
     --network "container:$app_container" \
     --volume "$repo_root/deploy/ec2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    "$nginx_image" >/dev/null
+    "$nginx_ref" >/dev/null
   wait_for_proxy
   run_protocol_smoke 127.0.0.1
   stop_topology
@@ -165,7 +169,7 @@ run_caddy() {
     --network "container:$app_container" \
     --env-file deploy/ec2/caddy/caddy.env \
     --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-    "$caddy_image" >/dev/null
+    "$caddy_ref" >/dev/null
   wait_for_proxy
   run_protocol_smoke localhost
   stop_topology
@@ -220,7 +224,7 @@ run_split_public_nginx() {
     --name "$proxy_container" \
     --network "container:$app_container" \
     --volume "$repo_root/deploy/ec2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    "$nginx_image" >/dev/null
+    "$nginx_ref" >/dev/null
   wait_for_proxy
   assert_split_public_proxy 127.0.0.1
   echo "PASS: NGINX exposed split public readiness from the management port"
@@ -234,7 +238,7 @@ run_split_public_caddy() {
     --network "container:$app_container" \
     --env-file deploy/ec2/caddy/caddy.env \
     --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-    "$caddy_image" >/dev/null
+    "$caddy_ref" >/dev/null
   wait_for_proxy
   assert_split_public_proxy localhost
   echo "PASS: stock Caddy kept split public healthy and exposed readiness from the management port"

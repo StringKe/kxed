@@ -173,7 +173,7 @@ tests:
               severity: critical
             exp_annotations:
               summary: kxed shared rate limit backend keeps failing and public routes answer 503
-              description: The Redis rate limit backend of SecurityPlugin could not reach Redis or exceeded security.rate_limit.redis_timeout in every five-minute window for five minutes, so rate-limited public routes answer 503 with Retry-After 1 instead of letting each process run without a limit. kxed_plugin_ready for redis can stay 1 and readiness green when Redis is only slow, so this alert is the only signal. Check Redis reachability, credentials, latency and connection count, and whether redis_timeout leaves room for the Redis round trip.
+              description: The Redis rate limit backend of SecurityPlugin could not reach Redis or exceeded security.rate_limit.redis_timeout in every five-minute window for five minutes, so rate-limited public routes answer 503 with Retry-After 1 instead of letting each process run without a limit. kxed_plugin_ready for redis can stay 1 and readiness green when Redis is only slow, so this alert is the only signal. Check Redis reachability, credentials, latency and connection count, and whether redis_timeout leaves room for the Redis round trip. The same reason also counts in-process per-route counters that are full because many sources filled a low-rate tier such as /login.
 
   # app-1 Presence 持续拒绝；app-2 从不拒绝，app-3 只拒绝 2 分钟，都必须静默。
   - interval: 1m

@@ -129,7 +129,9 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
-The file path is the namespace: `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. `KXED_ENV` selects the environment and defaults to `local`. How to write lists, lists of objects and environment directories is in [the configuration reference's sources and precedence](../../CONFIGURATION.md#来源与优先级).
+The file path is the namespace: `config/plugins/mail.toml` is `plugins.mail`. Environment variables use double underscores for nesting, so `KXED__SERVER__HTTP__BIND` maps to `server.http.bind`. `KXED_ENV` selects the environment and defaults to `local`.
+
+`.env` and `.env.<KXED_ENV>` carry only `KXED__*` configuration and the two selectors `KXED_ENV` and `KXED_CONFIG_DIR`: `RUST_LOG`, `KXED_LOG_FORMAT` and variables the application reads with `std::env::var` have no effect there, and their key names are listed in `dotenv_ignored` on the `configuration loaded` startup log line. Set the log level in the process environment, and write the application's own settings as a typed section like the one above, then put them in `.env` as `KXED__<NAMESPACE>__<KEY>`. How to write lists, lists of objects and environment directories is in [the configuration reference's sources and precedence](../../CONFIGURATION.md#来源与优先级).
 
 To use another configuration directory or override keys in tests, hand your own loader to `App::new().config(ConfigLoader::new()..)`. `App::config` only sets the configuration source; a section is always read with `config::<T>()`, as `ctx.config::<T>()` in a handler and as `config.config::<T>()` on the argument of a `provide_with` closure.
 

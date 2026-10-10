@@ -6,6 +6,8 @@ mod error;
 mod extract;
 mod guard;
 pub(crate) mod log_gate;
+#[cfg(feature = "multipart")]
+mod multipart;
 mod retry;
 #[cfg(feature = "validate")]
 mod validate;
@@ -18,6 +20,9 @@ pub use error::database;
 pub use error::{AfterSideEffect, AppErr, AppErrCode};
 pub use extract::{Form, Json, Path, Query};
 pub use guard::{Authenticated, Guard};
+#[cfg(feature = "multipart")]
+#[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+pub use multipart::Multipart;
 pub use retry::{CallRetry, Retried};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]

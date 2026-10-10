@@ -43,11 +43,11 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Unconfirmed（push） | `push` 的结局之一：推送已交出但没有拿到投递确认，可能已送达也可能没有，错误码 `push_unconfirmed`，HTTP 504 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
-| 持久订阅 | `#[on(E, durable)]` 的订阅者：`ctx.emit_durable(event)` 为每个持久订阅者提交一个持久 Task，至少执行一次；普通 `emit` 不执行它们。订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 对副作用去重，发布方写 `.key(k)` 让重发不重复投递。投递记录按订阅者的 `name` 找回它 | [SPEC 第 7.9 节](SPEC.md#79-event) |
+| 持久订阅 | `#[on(E, durable)]` 的订阅者：`ctx.emit_durable(event)` 为每个持久订阅者提交一个持久 Task，至少执行一次，再按普通 `emit` 投递同一事件的其余订阅者；普通 `emit` 不执行持久订阅者，跳过时计 `kxed_event_durable_skipped_total`。订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 对副作用去重，发布方写 `.key(k)` 让重发不重复投递。投递记录按订阅者的 `name` 找回它 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | 投递键（delivery key） | `TaskCtx::delivery_key()`：同一条 Task 记录每次 attempt 都相同的 `IdempotencyKey`，提交时带了幂等键就取它，否则由 TaskId 派生；handler 用它对外部副作用去重 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
-| 事务内提交 | `ctx.submit(task).within(&txn)` 与 `ctx.emit_durable(event).within(&txn)` 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 与投递都不存在，只支持 SQL 存储 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| 事务内提交 | `ctx.submit(task).within(&txn)` 与 `ctx.emit_durable(event).within(&txn)` 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 与持久投递都不存在（`emit_durable` 投给非 durable 订阅者的那一份在 `.await` 时已派发），只支持 SQL 存储 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 死信（Dead） | `#[task(dead_letter)]` 与 durable 订阅投递的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留。`TaskService::dead_letters` 列出时每条带最后一次失败的 code 与文本（`failure`），可经 `TaskService::requeue_dead` 重新入队 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
 | 载荷编码 | Task 输入与结果、Event、Resident 消息与 reply、dispatch 参数与返回值用 CBOR 编码，保留字段名；加字段写 `#[serde(default)]` 即可与旧进程互通，改类型在解码时明确失败 | [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容) |
@@ -84,7 +84,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
 | admission | 接纳：在有界容量内决定是否收下一个请求、连接、Task 或帧，收不下时同步拒绝而不排进无界队列 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
-| backend auto | `session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值：`redis.url` 非空时用 Redis，否则用进程内实现 | [SCALING](SCALING.md#扩容前后对照) |
+| backend auto | `session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值：编入了对应的 Redis 后端 feature（`session-redis`、`cache-redis`、`security-redis`，或一次编入三者的 `cluster-backends`）、注册了 `RedisPlugin` 且 `redis.url` 非空时用 Redis，否则用进程内实现；只开 `redis` feature 不够 | [SCALING](SCALING.md#扩容前后对照) |
 | bootstrapping | 进程第一次成功刷新放置租约之前的状态。这期间调用方等待首次视图就绪，不立即失败 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |

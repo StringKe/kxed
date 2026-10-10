@@ -67,7 +67,7 @@ fn topic(room: &str) -> String {
 新建 `src/uploads.rs`：
 
 ```rust
-use kxed::http::extract::{Multipart, MultipartError};
+use kxed::http::extract::Multipart;
 use kxed::prelude::*;
 
 /// 请求总量由 `server.http.max_body_bytes` 约束，单个字段的大小与字段数由 handler 在读取循环里自己累计。
@@ -86,10 +86,11 @@ pub(crate) struct Received {
     fields: Vec<ReceivedField>,
 }
 
-/// 按块读取每个字段，超过上限时立即返回 413，不把整个字段读进内存。
+/// 按块读取每个字段，超过上限时立即返回 413，不把整个字段读进内存。格式错误经 `?` 是 400 `invalid_multipart`，
+/// 请求体超出 `max_body_bytes` 是 413 `invalid_body`。
 pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppErr> {
     let mut fields = Vec::new();
-    while let Some(mut field) = form.next_field().await.map_err(malformed)? {
+    while let Some(mut field) = form.next_field().await? {
         if fields.len() == MAX_FIELDS {
             return Err(too_large(
                 "upload_too_many_fields",
@@ -99,7 +100,7 @@ pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppEr
         let name = field.name().unwrap_or_default().to_owned();
         let file_name = field.file_name().map(str::to_owned);
         let mut bytes = 0;
-        while let Some(chunk) = field.chunk().await.map_err(malformed)? {
+        while let Some(chunk) = field.chunk().await? {
             bytes += chunk.len();
             if bytes > MAX_FIELD_BYTES {
                 return Err(too_large(
@@ -115,11 +116,6 @@ pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppEr
         });
     }
     Ok(Json(Received { fields }))
-}
-
-/// 解析失败与请求体超出 `max_body_bytes` 都在这里，状态码取 axum 给出的 400 或 413。
-fn malformed(error: MultipartError) -> AppErr {
-    AppErr::new(error.status(), error.body_text())
 }
 
 fn too_large(code: &'static str, message: String) -> AppErr {
@@ -313,10 +309,8 @@ let app = App::new().plugin(TemplatesPlugin::new()).routes(|router| {
 <!-- 不编译：需要 security 与 auth feature，完整工程见 plugin-stack 示例 -->
 ```rust,ignore
 use kxed::plugins::security::RateQuota;
-use std::sync::LazyLock;
 
-static EXPORT_QUOTA: LazyLock<RateQuota> =
-    LazyLock::new(|| RateQuota::per_minute("notes-export", 1, 2).expect("valid export quota"));
+static EXPORT_QUOTA: RateQuota = RateQuota::per_minute("notes-export", 1, 2);
 
 async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
@@ -325,7 +319,9 @@ async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 }
 ```
 
-配额按周期构造：`RateQuota::new(name, 每秒次数, burst)`、`per_minute`、`per_hour`，或 `per(name, 次数, 周期, burst)`；上例是每分钟补 1 次、最多攒 2 次。按路径限流的 `security.rate_limit.routes` 每档同样可写 `requests_per_minute` 或 `requests_per_hour`。计数后端与 HTTP 层相同，多进程时选 Redis 才是全局额度。可运行、带测试的版本是 [plugin-stack 示例](../../examples/plugin-stack/README.md) 的 `POST /private/notes/export`，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
+配额按周期构造：`RateQuota::new(name, 每秒次数, burst)`、`per_minute`、`per_hour`，或 `per(name, 次数, 周期, burst)`；上例是每分钟补 1 次、最多攒 2 次。这四个构造函数是 `const fn`，写成 `static` 时数值非法直接编译失败；名字或数值在运行期才知道时用 `RateQuota::try_per`，它返回 `Result`。
+
+按路径限流的 `security.rate_limit.routes` 每档同样可写 `requests_per_minute` 或 `requests_per_hour`。计数后端与 HTTP 层相同，多进程时选 Redis 才是全局额度。可运行、带测试的版本是 [plugin-stack 示例](../../examples/plugin-stack/README.md) 的 `POST /private/notes/export`，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
 ## 缓存
 
@@ -347,7 +343,7 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 });
 ```
 
-`cache.backend` 缺省为 `auto`：注册了 `RedisPlugin` 并配了 `redis.url` 时全集群共享，否则是进程内 cache。计数、条件写与错误分类见 [cache README](../../plugins/cache/README.md#cache-句柄)。
+`cache.backend` 缺省为 `auto`：编入 `cache-redis`（或 `cluster-backends`）feature、注册了 `RedisPlugin` 并配了 `redis.url` 时全集群共享，否则是进程内 cache，只开 `redis` feature 不够。计数、条件写与错误分类见 [cache README](../../plugins/cache/README.md#cache-句柄)。
 
 ## 对象存储
 

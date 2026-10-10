@@ -559,7 +559,9 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数；本教程直接注册 `LivecellPlugin` 实例（见[接线](#接线)），`KXED_CONFIG_CHECK=1` 预检与启动同样以这条错误失败。
 
-新建 `config/security.toml`：
+本机开发按 `peer` 运行，写在 local 环境目录里。部署时由清单按拓扑写这个键，不放进 `config/` 的基础配置：基础配置会随 `COPY config` 进入镜像，代理后的部署漏写时就会静默按 `peer` 运行；不写时绑在回环之外的进程预检与启动都失败，见[打包自有应用](../deploy/README.md#打包自有应用)。
+
+新建 `config/environments/local/security.toml`：
 
 ```toml
 [trusted_proxy]
@@ -980,14 +982,14 @@ Ship the admin panel
 
 常见部署是进程绑 `127.0.0.1:8080`，同一台机器上的 Caddy 或 NGINX 终止 TLS 后转发过来。这时每个请求的连接对端都是代理的 `127.0.0.1`。如果仍按 `peer` 取来源，全站只有一个来源失败计数：任何人在限流窗口内连续输错密码，所有用户（包括密码正确的）都会被拒绝登录。Security 的按来源限流和 Livecell 转发准入的按来源限速也会塌成同一个桶。
 
-代理必须用客户端真实地址覆盖 `X-Forwarded-For`（不是追加到客户端自带的值后面）。然后把策略改成 `forwarded_headers`，不用改代码：
+代理必须用客户端真实地址覆盖 `X-Forwarded-For`（不是追加到客户端自带的值后面）。然后在部署环境里把策略设成 `forwarded_headers`，不用改代码：部署清单写环境变量 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`，或写进该环境的 `config/environments/<KXED_ENV>/security.toml`：
 
 ```toml
 [trusted_proxy]
 policy = "forwarded_headers"
 ```
 
-也可以用环境变量 `KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`。只有当 HTTP 端口只能经这个代理访问时才能这样设置，否则客户端可以自己写转发头冒充别的来源。账户路由默认跟随 Security 的策略；需要单独设置时用 `fly.accounts.trusted_proxy`（`inherit`、`peer`、`forwarded_headers`），规则见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
+只有当 HTTP 端口只能经这个代理访问时才能这样设置，否则客户端可以自己写转发头冒充别的来源。账户路由默认跟随 Security 的策略；需要单独设置时用 `fly.accounts.trusted_proxy`（`inherit`、`peer`、`forwarded_headers`），规则见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 没有注册 `SecurityPlugin`，或者注册了但没有设置 `security.trusted_proxy.policy`，而 `fly.accounts.trusted_proxy` 又保持 `inherit` 时，`FlyAccountPlugin` 启动时会写一条 `category = "security"` 的 warn，说明登录来源只能取连接对端。
 
@@ -999,6 +1001,8 @@ policy = "forwarded_headers"
 | Resource、Panel、账户 service 的完整合同 | [`FLY.md`](FLY.md) |
 | N>1 时页面归址、转发与重挂 | [`LIVECELL.md`](LIVECELL.md) 第 8.2 节 |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
+| 自定义页面的布局、加载、空态、错误与权限拒绝的设计规范 | [`FLY-DESIGN.md`](FLY-DESIGN.md) |
+| 应用自己持有的连接池接入 `/readyz`：写一个持有该池的小 Plugin，探测失败时报 `not_ready_soft` | [Plugin 编写指南的 health 与 readiness](PLUGIN.md#10-health-与-readiness) |
 | 多进程部署要核对的共享存储与代理设置 | [Livecell 多进程](../deploy/README.md#livecell-多进程) |
 | 多租户、多角色的可运行后台，由真实多进程覆盖 | [fly-tenant 示例](../examples/fly-tenant/README.md) |
 | Livecell 多进程下的页面转发、跨进程推送与共享上传 | [livecell-cluster 示例](../examples/livecell-cluster/README.md) |

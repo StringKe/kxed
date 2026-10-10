@@ -17,11 +17,12 @@ use std::time::Duration;
 
 const MAX_RATE: u32 = 1_000_000;
 const MAX_NAME_BYTES: usize = 128;
-const MIN_PERIOD: Duration = Duration::from_secs(1);
-const MAX_PERIOD: Duration = Duration::from_secs(86_400);
+const MIN_PERIOD_NANOS: u128 = 1_000_000_000;
+const MAX_PERIOD_NANOS: u128 = 86_400 * MIN_PERIOD_NANOS;
 
 /// 一个计数器的定义：`name` 加速率与 burst 共同确定计数器，同名不同数值是两个计数器。
 /// 速率是 `period` 内补回 `count` 次，`burst` 是最多攒下的次数；`per_minute("sms", 1, 1)` 即每分钟 1 次。
+/// 构造函数是 `const fn`，配额写成 `const` 时数值非法在编译期报错；运行期拼出的配额用 [`RateQuota::try_per`]。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RateQuota {
     name: Cow<'static, str>,
@@ -31,49 +32,44 @@ pub struct RateQuota {
 }
 
 impl RateQuota {
-    /// 每秒补回 `requests_per_second` 次；校验规则见 [`RateQuota::per`]。
-    pub fn new(
-        name: impl Into<Cow<'static, str>>,
-        requests_per_second: u32,
-        burst: u32,
-    ) -> Result<Self, InvalidRateQuota> {
+    /// 每秒补回 `requests_per_second` 次；校验规则与失败方式见 [`RateQuota::per`]。
+    pub const fn new(name: &'static str, requests_per_second: u32, burst: u32) -> Self {
         Self::per(name, requests_per_second, Duration::from_secs(1), burst)
     }
 
     /// 每分钟补回 `count` 次，适合验证码短信、登录尝试这类低频限额。
-    pub fn per_minute(
-        name: impl Into<Cow<'static, str>>,
-        count: u32,
-        burst: u32,
-    ) -> Result<Self, InvalidRateQuota> {
+    pub const fn per_minute(name: &'static str, count: u32, burst: u32) -> Self {
         Self::per(name, count, Duration::from_secs(60), burst)
     }
 
     /// 每小时补回 `count` 次。
-    pub fn per_hour(
-        name: impl Into<Cow<'static, str>>,
-        count: u32,
-        burst: u32,
-    ) -> Result<Self, InvalidRateQuota> {
+    pub const fn per_hour(name: &'static str, count: u32, burst: u32) -> Self {
         Self::per(name, count, Duration::from_secs(3_600), burst)
     }
 
     /// 每 `period` 补回 `count` 次。`name` 1..=128 bytes、不含空白与控制字符；`count` 与 `burst` 为 `1..=1000000`；
-    /// `period` 为 1 秒到 24 小时，且 `period / count` 不小于 1 微秒。
-    pub fn per(
+    /// `period` 为 1 秒到 24 小时，且 `period / count` 不小于 1 微秒。不合规时 panic，写在 `const` 里即编译错误。
+    pub const fn per(name: &'static str, count: u32, period: Duration, burst: u32) -> Self {
+        if !valid(name.as_bytes(), count, period, burst) {
+            panic!("{}", INVALID_QUOTA);
+        }
+        Self {
+            name: Cow::Borrowed(name),
+            count,
+            period,
+            burst,
+        }
+    }
+
+    /// 与 [`RateQuota::per`] 同一校验，名字或数值来自运行期时用它，不合规返回 `InvalidRateQuota`。
+    pub fn try_per(
         name: impl Into<Cow<'static, str>>,
         count: u32,
         period: Duration,
         burst: u32,
     ) -> Result<Self, InvalidRateQuota> {
         let name = name.into();
-        let name_ok = !name.is_empty()
-            && name.len() <= MAX_NAME_BYTES
-            && !name.bytes().any(|byte| byte <= 0x20 || byte == 0x7f);
-        let in_range = |value: u32| (1..=MAX_RATE).contains(&value);
-        let period_ok = (MIN_PERIOD..=MAX_PERIOD).contains(&period)
-            && period.as_nanos() / u128::from(count.max(1)) >= 1_000;
-        if !name_ok || !in_range(count) || !in_range(burst) || !period_ok {
+        if !valid(name.as_bytes(), count, period, burst) {
             return Err(InvalidRateQuota);
         }
         Ok(Self {
@@ -111,13 +107,31 @@ pub struct InvalidRateQuota;
 
 impl fmt::Display for InvalidRateQuota {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(
-            "rate quota name must be 1..=128 bytes without whitespace or control characters, count and burst must be in 1..=1000000, and the period must be 1s..=24h with at least 1us per request",
-        )
+        formatter.write_str(INVALID_QUOTA)
     }
 }
 
 impl std::error::Error for InvalidRateQuota {}
+
+const INVALID_QUOTA: &str = "rate quota name must be 1..=128 bytes without whitespace or control characters, count and burst must be in 1..=1000000, and the period must be 1s..=24h with at least 1us per request";
+
+const fn valid(name: &[u8], count: u32, period: Duration, burst: u32) -> bool {
+    if name.is_empty() || name.len() > MAX_NAME_BYTES {
+        return false;
+    }
+    let mut index = 0;
+    while index < name.len() {
+        if name[index] <= 0x20 || name[index] == 0x7f {
+            return false;
+        }
+        index += 1;
+    }
+    let period = period.as_nanos();
+    matches!(count, 1..=MAX_RATE)
+        && matches!(burst, 1..=MAX_RATE)
+        && matches!(period, MIN_PERIOD_NANOS..=MAX_PERIOD_NANOS)
+        && period / count as u128 >= 1_000
+}
 
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

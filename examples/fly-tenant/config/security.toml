@@ -1,3 +1,0 @@
-# 客户端直连时取连接对端；同机反向代理之后改成 "forwarded_headers"，否则全部登录共用代理 IP 的失败计数。
-[trusted_proxy]
-policy = "peer"

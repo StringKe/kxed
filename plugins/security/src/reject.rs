@@ -1,6 +1,7 @@
 use axum::body::Body;
 use axum::http::header::RETRY_AFTER;
-use axum::http::{HeaderMap, HeaderName, HeaderValue, Response};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Response, StatusCode};
+use axum::response::IntoResponse;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
@@ -26,7 +27,7 @@ pub enum SecurityReject {
     ForwardedHeader,
     WebsocketOrigin,
     Csrf,
-    /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.redis_timeout`。
+    /// 共享限流计数的 Redis 出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表已满。
     RateBackend,
 }
 
@@ -123,6 +124,13 @@ impl SecurityMetrics {
 /// 分档限流与全局限流给出同一形状的 429。
 pub(crate) fn too_many_requests_response(truncated_secs: u64) -> Response<Body> {
     too_many_requests(truncated_secs, HeaderMap::new()).into()
+}
+
+/// 计数不可用时拒绝而不是放行：Redis 出错时放行会让每个进程各自无限额，进程内分档计数表满时放行会让
+/// 填满表的一方绕过分档额度，与 forwarded header 失效时的 503 同一原则。
+pub(crate) fn rate_backend_unavailable(metrics: &SecurityMetrics) -> Response<Body> {
+    metrics.record(SecurityReject::RateBackend);
+    (StatusCode::SERVICE_UNAVAILABLE, [(RETRY_AFTER, "1")]).into_response()
 }
 
 /// governor 把亚秒等待截断成整秒，rps ≥ 1 时几乎总是 0；按截断值加一向上取整，等待提示不会偏小。

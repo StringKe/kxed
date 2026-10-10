@@ -98,7 +98,7 @@ impl EventMetrics {
         }
     }
 
-    /// 只有 durable 订阅者的 identity 才可能被普通 emit 跳过，series 只为它们预建。
+    /// 有 durable 订阅者的 identity 才可能被普通 emit 跳过，series 只为它们预建。
     pub(crate) fn with_durable(mut self, identities: impl Iterator<Item = &'static str>) -> Self {
         self.durable_skipped_by_identity = counters(&identities.collect::<Vec<_>>());
         self

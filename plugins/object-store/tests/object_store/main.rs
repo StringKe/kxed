@@ -1,6 +1,7 @@
 mod config;
 mod handler;
 mod lifecycle;
+mod local_dir;
 mod topology;
 mod transfer;
 

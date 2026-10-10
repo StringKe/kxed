@@ -35,7 +35,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
 
-限流有两点已知限制。进程内计数把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
+限流有两点已知限制。进程内全局档把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。按路径分档的限流按来源 64 位 hash 各自计数，每档最多跟踪 65536 个来源，满表时新来源返回 503（`rate_backend`），不会共用分档额度。`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
 
 默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做三项检查，任一不满足启动失败：
 

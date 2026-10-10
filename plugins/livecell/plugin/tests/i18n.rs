@@ -203,6 +203,17 @@ async fn the_switch_action_writes_the_cookie_and_a_remount_keeps_the_locale() {
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{rejected}");
         assert!(cookies.is_empty(), "{rejected}");
     }
+    let malformed = Request::post("/_livecell/locale")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from("{"))
+        .unwrap();
+    let (status, cookies, body) = send(&router, malformed).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["error"],
+        "invalid_json"
+    );
+    assert!(cookies.is_empty());
 
     let remount = json!({
         "version": 1, "connection": "c", "page": format!("{:032x}", 1), "csrf": "x",

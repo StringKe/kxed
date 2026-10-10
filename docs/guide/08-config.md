@@ -129,7 +129,9 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
-文件路径就是 namespace，`config/plugins/mail.toml` 对应 `plugins.mail`。环境变量用双下划线分层，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。`KXED_ENV` 选环境，缺省是 `local`。列表、对象列表与环境目录的写法见 [配置参考的来源与优先级](../CONFIGURATION.md#来源与优先级)。
+文件路径就是 namespace，`config/plugins/mail.toml` 对应 `plugins.mail`。环境变量用双下划线分层，`KXED__SERVER__HTTP__BIND` 对应 `server.http.bind`。`KXED_ENV` 选环境，缺省是 `local`。
+
+`.env` 与 `.env.<KXED_ENV>` 只承载 `KXED__*` 配置和 `KXED_ENV`、`KXED_CONFIG_DIR` 两个选择器：`RUST_LOG`、`KXED_LOG_FORMAT` 与应用用 `std::env::var` 读的变量写在 `.env` 里不生效，键名列入启动日志 `configuration loaded` 一行的 `dotenv_ignored`。日志级别在进程环境里设，应用自己的配置写成上文那样的 typed section，再用 `KXED__<NAMESPACE>__<KEY>` 写进 `.env`。列表、对象列表与环境目录的写法见 [配置参考的来源与优先级](../CONFIGURATION.md#来源与优先级)。
 
 换配置目录或在测试里覆盖键时，把自己的 loader 交给 `App::new().config(ConfigLoader::new()..)`。`App::config` 只设置配置来源；读 section 一律写 `config::<T>()`，handler 里是 `ctx.config::<T>()`，`provide_with` 闭包里是参数上的 `config.config::<T>()`。
 

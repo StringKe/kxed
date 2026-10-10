@@ -23,7 +23,7 @@
 
 `auth.jwt.secret` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__AUTH__JWT__SECRET`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `auth.toml`（`[jwt] secret = ".."`）、`session.toml` 提供。
 
-`RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由 `redis.url` 决定：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 都取缺省的 `auto`，`redis.url` 为空时落到进程内实现，非空时三者都用同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`config/security.toml` 声明 `trusted_proxy.policy = "peer"`，示例按直连部署取连接对端作限流来源。
+`RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由 `redis.url` 决定：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 都取缺省的 `auto`，`redis.url` 为空时落到进程内实现，非空时三者都用同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`trusted_proxy.policy = "peer"` 只写在 `config/environments/local/security.toml`，本机按直连取连接对端作限流来源；local overlay 不进 image，每个部署清单按拓扑写这个键。
 
 `KXED_ENV=external` 切换到 Redis session 和外部 PostgreSQL 或 MySQL database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
 
@@ -192,6 +192,7 @@ export KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom 
 docker run --rm \
   --env KXED__AUTH__JWT__SECRET \
   --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
+  --env KXED__SECURITY__TRUSTED_PROXY__POLICY=peer \
   --mount type=volume,source=kxed-example-tasks,target=/var/lib/kxed \
   -p 8080:8080 \
   -p 9090:9090 \
@@ -200,7 +201,7 @@ docker run --rm \
   kxed-full-backend:local
 ```
 
-image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `auth.jwt.secret` 或 `session.cookie.protection.key_base64` 时拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。容器里 HTTP 绑定 `0.0.0.0`，运维端点 `/healthz`、`/readyz` 与 `/metrics` 只在 management 端口 9090 上应答，8080 上没有它们，所以本机探测走 `http://127.0.0.1:9090/healthz`。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍按 `config/fabric.toml` 绑定回环 `127.0.0.1:7900` 与 `127.0.0.1:7901`（`seeds` 为空，框架自身的缺省是内核分配的回环端口），因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
+image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `auth.jwt.secret` 或 `session.cookie.protection.key_base64` 时拒绝启动；`security.trusted_proxy.policy` 同样不在 image 里，直连运行写 `peer`，放在改写 `X-Forwarded-For` 的代理后面写 `forwarded_headers`，不写时 HTTP 绑在 `0.0.0.0` 的进程拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。容器里 HTTP 绑定 `0.0.0.0`，运维端点 `/healthz`、`/readyz` 与 `/metrics` 只在 management 端口 9090 上应答，8080 上没有它们，所以本机探测走 `http://127.0.0.1:9090/healthz`。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍按 `config/fabric.toml` 绑定回环 `127.0.0.1:7900` 与 `127.0.0.1:7901`（`seeds` 为空，框架自身的缺省是内核分配的回环端口），因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
 
 `kxed-full-backend:local` 只用于本机验证。推送到 registry 后，生产 Kubernetes workload 必须引用 registry 返回的 `@sha256:` digest；具体命令和验证见 Kubernetes 部署文档。
 

@@ -1,22 +1,21 @@
+use crate::keyed_counter::{CounterReject, KeyedCounter, MAX_KEYS};
 use crate::rate::ClientKey;
-use crate::reject::too_many_requests_response;
+use crate::reject::{rate_backend_unavailable, too_many_requests_response};
 use crate::{RouteRateLimitConfig, SecurityMetrics, SecurityReject};
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use governor::clock::Clock;
-use governor::{DefaultKeyedRateLimiter, Quota, RateLimiter};
+use governor::Quota;
 use kxed_core::canonical_path;
 use kxed_core::plugin::{PluginError, PluginResult};
 use std::borrow::Cow;
 use std::num::NonZeroU32;
 use std::sync::Arc;
-use tower_governor::key_extractor::KeyExtractor;
 
 struct RouteTier {
     prefix: String,
-    limiter: DefaultKeyedRateLimiter<u32>,
+    counter: KeyedCounter,
 }
 
 /// 进程内的按路径前缀分档限流，全局限流先扣；多副本时每档上限按副本数叠加。
@@ -32,6 +31,15 @@ impl RouteLimits {
         key: ClientKey,
         metrics: SecurityMetrics,
     ) -> PluginResult<Option<Arc<Self>>> {
+        Self::with_capacity(routes, key, metrics, MAX_KEYS)
+    }
+
+    pub(crate) fn with_capacity(
+        routes: &[RouteRateLimitConfig],
+        key: ClientKey,
+        metrics: SecurityMetrics,
+        capacity: usize,
+    ) -> PluginResult<Option<Arc<Self>>> {
         if routes.is_empty() {
             return Ok(None);
         }
@@ -46,7 +54,7 @@ impl RouteLimits {
                     })?;
                 Ok(RouteTier {
                     prefix: route.path_prefix.clone(),
-                    limiter: RateLimiter::keyed(quota),
+                    counter: KeyedCounter::new(quota, capacity),
                 })
             })
             .collect::<PluginResult<Vec<_>>>()?;
@@ -85,14 +93,18 @@ fn covers(prefix: &str, path: &str) -> bool {
 pub(crate) async fn guard(limits: Arc<RouteLimits>, request: Request, next: Next) -> Response {
     if let Some(tier) = limits.tier(request.uri().path()) {
         // 全局 extractor 已对同一请求成功取到 key；这里失败只可能是 header 在两层之间被改写，按全局语义拒绝。
-        let Ok(key) = limits.key.extract(&request) else {
+        let Ok(key) = limits.key.exact(&request) else {
             limits.metrics.record(SecurityReject::ForwardedHeader);
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        if let Err(not_until) = tier.limiter.check_key(&key) {
-            let wait = not_until.wait_time_from(tier.limiter.clock().now());
-            limits.metrics.record(SecurityReject::RateLimit);
-            return too_many_requests_response(wait.as_secs());
+        match tier.counter.check(key) {
+            Ok(()) => {}
+            Err(CounterReject::Limited(wait)) => {
+                limits.metrics.record(SecurityReject::RateLimit);
+                return too_many_requests_response(wait.as_secs());
+            }
+            // 放行新来源会让填满计数表的一方绕过分档额度，与 Redis 不可用时同一原则。
+            Err(CounterReject::Full) => return rate_backend_unavailable(&limits.metrics),
         }
     }
     next.run(request).await

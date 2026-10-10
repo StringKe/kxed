@@ -66,14 +66,16 @@ impl SharedCounter {
     }
 }
 
-/// key 摘要作 hash tag；`op:` 段与 HTTP 层的 `*` 和路径档分开，发放间隔与 burst 进 key 让同名不同数值的 quota 各自计数。
+/// key 摘要作 hash tag；`op:` 段与 HTTP 层的 `*` 和路径档分开。次数、周期与 burst 都进 key，与进程内按整个
+/// `RateQuota` 区分计数器一致：发放间隔相同的两个 quota（每秒 1 次与每分钟 60 次）也各自计数。
 fn counter_key(quota: &RateQuota, key: &str) -> String {
     let digest = blake3::hash(key.as_bytes()).to_hex();
     format!(
-        "{KEY_PREFIX}{{key:{}}}:op:{}:{}us:{}",
+        "{KEY_PREFIX}{{key:{}}}:op:{}:{}/{}ns:{}",
         &digest[..16],
         quota.name(),
-        emission_micros(quota.emission()),
+        quota.count(),
+        quota.period().as_nanos(),
         quota.burst()
     )
 }

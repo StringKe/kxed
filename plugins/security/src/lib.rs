@@ -10,6 +10,7 @@ mod forwarded;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
+mod keyed_counter;
 mod layer;
 mod origin;
 mod plugin;

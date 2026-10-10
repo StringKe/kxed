@@ -69,6 +69,14 @@ fi
 for entry in '^\.git$' '^\*\*/target$' '^\*\*/kxed-tasks\.sqlite\*$' '^\*\*/\.env$' '^\*\*/\.env\.\*$' '^config/environments/local$'; do
   require_match "$entry" "$template_ignore"
 done
+# 基础配置随 COPY config 进镜像；示例只在 local overlay 里写 policy，照抄的应用才不会把 peer 带进镜像。
+for base in examples/*/config/security.toml; do
+  [[ -f "$base" ]] || continue
+  if rg -n '^\s*policy\s*=' "$base"; then
+    echo "FAIL: $base is copied into images; write trusted_proxy.policy in config/environments/local/security.toml instead" >&2
+    exit 1
+  fi
+done
 echo "PASS: the Dockerfile template leaves trusted_proxy.policy to the manifests and ships a .dockerignore"
 
 # 公网绑定且 trusted_proxy 未声明时进程拒绝启动；full-backend 每个拓扑的 kxed 容器都写明按对端还是按转发头计限流 key。

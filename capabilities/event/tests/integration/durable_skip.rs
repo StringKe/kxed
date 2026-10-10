@@ -1,4 +1,4 @@
-//! 只有 durable 订阅者的 Event：普通 emit 不进任何进程内队列，按 Event 计数被跳过的次数，
+//! 有 durable 订阅者的 Event：普通 emit 跳过它们并按 Event 计数，混合订阅时其余订阅者照常执行；
 //! durable 订阅者按 handler 名可查回，执行时不受 `every_process` 订阅的 Task 接纳闸门约束。
 
 use kxed_core::plugin::PluginManager;
@@ -10,8 +10,10 @@ use kxed_event::{
 use kxed_fabric::{CountingHandler, FabricHandle};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 static RAN: AtomicU64 = AtomicU64::new(0);
+static MIXED_PLAIN_RAN: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 struct Audited {
@@ -62,6 +64,108 @@ kxed_event::__inventory::submit! {
         delivery: OnDelivery::Durable,
         call: audit,
     }
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+struct Mixed {
+    value: u64,
+}
+
+impl Event for Mixed {
+    const NAME: &'static str = "DurableSkipMixed";
+}
+
+fn mixed_json(bytes: &[u8]) -> Result<Bytes, EventJsonError> {
+    let event = decode_payload::<Mixed>(bytes).ok_or(EventJsonError::Decode)?;
+    event_json_result(Mixed::NAME, &event)
+}
+
+fn mixed_plain<'a>(
+    _bytes: Bytes,
+    _app: &'a kxed_core::AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
+    Box::pin(async {
+        MIXED_PLAIN_RAN.fetch_add(1, Ordering::Relaxed);
+        EventOnOutcome::Handled
+    })
+}
+
+fn mixed_durable<'a>(
+    _bytes: Bytes,
+    _app: &'a kxed_core::AppCtx,
+    _task: Option<&'a kxed_event::DeliveryTask>,
+) -> OnFut<'a> {
+    Box::pin(async { EventOnOutcome::Handled })
+}
+
+kxed_event::__inventory::submit! {
+    EventCodecReg {
+        name: Mixed::NAME,
+        explicit: true,
+        source: "durable_skip::Mixed",
+        codec: kxed_event::__event_codec(Mixed::NAME),
+        json: mixed_json,
+    }
+}
+
+kxed_event::__inventory::submit! {
+    EventOn {
+        event: Mixed::NAME,
+        handler: "durable_skip::mixed_plain",
+        delivery: OnDelivery::Once,
+        call: mixed_plain,
+    }
+}
+
+kxed_event::__inventory::submit! {
+    EventOn {
+        event: Mixed::NAME,
+        handler: "durable_skip::mixed_durable",
+        delivery: OnDelivery::Durable,
+        call: mixed_durable,
+    }
+}
+
+async fn plain_runs(expected: u64) {
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        while MIXED_PLAIN_RAN.load(Ordering::Relaxed) < expected {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .expect("the default subscriber of the mixed event runs");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_plain_emit_of_a_mixed_event_runs_the_rest_and_counts_the_skip() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let mut manager = PluginManager::new();
+    manager.provide(fabric.clone()).unwrap();
+    manager.register(EventPlugin::new()).unwrap();
+    manager.build().unwrap();
+    manager.start().await.unwrap();
+    manager.ready().await.unwrap();
+    let service = manager.app_state().require::<EventService>().unwrap();
+    let series = format!(
+        "kxed_event_durable_skipped_total{{identity=\"{}\"}}",
+        Mixed::NAME
+    );
+
+    service.emit(Mixed { value: 1 }).unwrap();
+    plain_runs(1).await;
+    assert!(service.render_metrics().contains(&format!("{series} 1")));
+
+    let payload = kxed_event::payload_bytes(&Mixed { value: 2 }).unwrap();
+    service.emit_beside_durable(Mixed::NAME, payload).unwrap();
+    plain_runs(2).await;
+    assert!(
+        service.render_metrics().contains(&format!("{series} 1")),
+        "the publish that also admits durable records is not a skip"
+    );
+
+    manager.shutdown().await.unwrap();
+    fabric.shutdown().await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

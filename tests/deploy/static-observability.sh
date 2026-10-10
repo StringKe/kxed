@@ -15,17 +15,18 @@ if promtool --version >/dev/null 2>&1; then
   echo "PASS: promtool checked ${#rule_files[@]} rule files and ${#rule_tests[@]} rule test files"
 elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
+  prometheus_ref="$(docker_hub_image "$prometheus_image")"
   docker run --rm \
     --entrypoint /bin/promtool \
     --volume "$PWD/deploy/observability:/etc/kxed-observability:ro" \
     --workdir /etc/kxed-observability \
-    "$prometheus_image" \
+    "$prometheus_ref" \
     check rules "${rule_files[@]##*/}"
   docker run --rm \
     --entrypoint /bin/promtool \
     --volume "$PWD/deploy/observability:/etc/kxed-observability:ro" \
     --workdir /etc/kxed-observability \
-    "$prometheus_image" \
+    "$prometheus_ref" \
     test rules "${rule_tests[@]##*/}"
   echo "PASS: promtool container checked ${#rule_files[@]} rule files and ${#rule_tests[@]} rule test files"
 else

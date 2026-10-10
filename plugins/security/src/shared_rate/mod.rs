@@ -1,11 +1,10 @@
 //! 集群共享的限流计数：全局一档与按路径前缀的分档都存在 Redis，所有进程扣同一个计数。
 
 use crate::rate::{Client, ClientKey};
-use crate::reject::too_many_requests_response;
+use crate::reject::{rate_backend_unavailable, too_many_requests_response};
 use crate::route_rate::longest_tier;
 use crate::{RateLimitConfig, SecurityMetrics, SecurityReject};
 use axum::extract::Request;
-use axum::http::header::RETRY_AFTER;
 use axum::http::StatusCode;
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -125,9 +124,9 @@ pub(crate) async fn guard(limits: Arc<SharedLimits>, request: Request, next: Nex
                 kind = error.kind().to_str(),
                 "shared rate limit check failed"
             );
-            backend_unavailable(&limits.metrics)
+            rate_backend_unavailable(&limits.metrics)
         }
-        Err(_) => backend_unavailable(&limits.metrics),
+        Err(_) => rate_backend_unavailable(&limits.metrics),
     }
 }
 
@@ -143,10 +142,4 @@ fn shared_label(client: Client) -> String {
             address.map_or_else(|| "unknown".to_owned(), |address| address.to_string())
         }
     }
-}
-
-/// 共享计数不可用时拒绝而不是放行：放行会让每个进程各自无限额，与 forwarded header 失效时的 503 同一原则。
-fn backend_unavailable(metrics: &SecurityMetrics) -> Response {
-    metrics.record(SecurityReject::RateBackend);
-    (StatusCode::SERVICE_UNAVAILABLE, [(RETRY_AFTER, "1")]).into_response()
 }

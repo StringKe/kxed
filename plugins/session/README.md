@@ -14,7 +14,7 @@ git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)
 
 | 入口 | 后端 | feature |
 |---|---|---|
-| `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `MokaStore` 总是编入；Redis 需要 `redis` |
+| `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在编入 `redis` feature（facade 为 `session-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `MokaStore` 总是编入；Redis 需要 `redis` |
 | `SessionPlugin::sql(store)` | `SqlSessionStore`，record 存在应用数据库的 `kxed_session_records` 表 | `storage-sqlite`、`storage-postgres` 或 `storage-mysql` |
 | `SessionPlugin::with_backend(backend)` | 任何自定义 `SessionBackend`，不额外要求 `Clone` | 无 |
 

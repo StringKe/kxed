@@ -201,7 +201,9 @@ async fn place_order(ctx: AppCtx, Json(order): Json<NewOrder>) -> Result<Json<Or
 
 When the order can be changed, putting the call that may be overloaded before the write is simpler. The rule is in [SPEC section 5.1](../../SPEC.md#51-http).
 
-Structural validation of request bodies uses the facade feature `validate`: write the parameter as `kxed::http::extract::Valid<Json<T>>` and declare the rules on `T` with garde's derive; failure returns 422 `validation_failed`. garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`, following `[workspace.dependencies]` in kxed's root `Cargo.toml`; a different version fails to compile with a garde trait mismatch. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).
+Structural validation of request bodies uses the facade feature `validate`: write the parameter as `kxed::http::extract::Valid<Json<T>>` and declare the rules on `T` with garde's derive; failure returns 422 `validation_failed`.
+
+garde's derive expands to `::garde`, so an application that enables this feature also depends directly on the same version of `garde`, following `[workspace.dependencies]` in kxed's root `Cargo.toml` (currently 0.23, written as `garde = { version = "0.23", features = ["derive"] }`); a different version fails to compile with a garde trait mismatch. The complete form is `POST /signup` in [examples/http-features](../../../examples/http-features/README.md).
 
 ## Context methods
 

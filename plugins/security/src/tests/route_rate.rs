@@ -1,8 +1,14 @@
 use super::support::{from_peer, repository, secured, TestApp};
-use crate::{SecurityMetrics, SecurityReject};
+use crate::rate::ClientKey;
+use crate::route_rate::{self, RouteLimits};
+use crate::{
+    RouteRateLimitConfig, SecurityMetrics, SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
+};
 use axum::body::Body;
+use axum::extract::Request as AxumRequest;
 use axum::http::header::RETRY_AFTER;
 use axum::http::{Request, Response, StatusCode};
+use axum::middleware::{from_fn, Next};
 use axum::routing::get;
 use axum::Router;
 use serde_json::{json, Value};
@@ -120,6 +126,61 @@ async fn a_per_minute_route_tier_waits_for_its_period() {
         .unwrap();
     assert!(wait > 30, "{wait}");
     app.manager.shutdown().await.unwrap();
+}
+
+/// `rate_key_buckets` 只约束全局档：只有一个 bucket 时全局额度共用，分档仍按来源各自计数。
+#[tokio::test]
+async fn route_tiers_count_each_source_even_when_global_buckets_collide() {
+    let mut app = app(&[
+        ("security.rate_limit.requests_per_second", json!(1)),
+        ("security.rate_limit.burst", json!(2)),
+        ("security.trusted_proxy.rate_key_buckets", json!(1)),
+        (
+            "security.rate_limit.routes",
+            json!([{"path_prefix": "/login", "requests_per_hour": 1, "burst": 1}]),
+        ),
+    ])
+    .await;
+    assert_eq!(send(&app, "/login", ALICE).await.status(), StatusCode::OK);
+    assert_eq!(send(&app, "/login", BOB).await.status(), StatusCode::OK);
+    assert_eq!(
+        send(&app, "/other", ALICE).await.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "the single global bucket is shared"
+    );
+    app.manager.shutdown().await.unwrap();
+}
+
+/// 计数表满时新来源拿到 503，已在表中的来源照常计数。
+#[tokio::test]
+async fn a_full_route_tier_rejects_only_new_sources() {
+    let route = json!({"path_prefix": "/login", "requests_per_minute": 2, "burst": 2});
+    let route: RouteRateLimitConfig = serde_json::from_value(route).unwrap();
+    let proxy = TrustedProxyConfig {
+        policy: TrustedProxyPolicy::Peer,
+        rate_key_buckets: 4096,
+    };
+    let metrics = SecurityMetrics::default();
+    let limits =
+        RouteLimits::with_capacity(&[route], ClientKey::new(&proxy, None), metrics.clone(), 1)
+            .unwrap()
+            .unwrap();
+    let router = Router::new()
+        .route("/login", get(|| async { "ok" }))
+        .layer(from_fn(move |request: AxumRequest, next: Next| {
+            route_rate::guard(limits.clone(), request, next)
+        }));
+    let send = |peer: [u8; 4]| router.clone().oneshot(from_peer(get_path("/login"), peer));
+    assert_eq!(send(ALICE).await.unwrap().status(), StatusCode::OK);
+    let full = send(BOB).await.unwrap();
+    assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(full.headers()[RETRY_AFTER], "1");
+    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
+    assert_eq!(send(ALICE).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        send(ALICE).await.unwrap().status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
 }
 
 #[tokio::test]

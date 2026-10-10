@@ -16,7 +16,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 | `cache.backend` | 行为 |
 |---|---|
-| `auto`（默认） | `AppState` 里有 `RedisPlugin` 提供的 `RedisPool` 时用 Redis 后端，否则用进程内 Moka 后端 |
+| `auto`（默认） | 编入 `redis` feature（facade 为 `cache-redis` 或 `cluster-backends`）且 `AppState` 里有 `RedisPlugin` 提供的 `RedisPool` 时用 Redis 后端，否则用进程内 Moka 后端；没编入 feature 时注册了 `RedisPlugin` 也用 Moka |
 | `memory` | 固定进程内 Moka 后端 |
 | `redis` | 固定 Redis 后端；没有连接池时启动失败，报 `cache.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`，没编入 `redis` feature 时报出 facade feature `cache-redis` |
 

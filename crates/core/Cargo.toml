@@ -10,6 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
+multipart = ["axum/multipart"]
 sea-orm = ["dep:sea-orm"]
 testing = ["dep:http-body"]
 validate = ["dep:garde"]

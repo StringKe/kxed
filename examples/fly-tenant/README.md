@@ -80,7 +80,7 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`）。`KXED__FLY_TENANT__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
 
-`security` 是 `SecurityPlugin` 的配置，`config/security.toml` 只把 `trusted_proxy.policy` 设为 `peer`；`body_limit_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源默认跟随这个策略（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
+`security` 是 `SecurityPlugin` 的配置，只有 local 环境的 `config/environments/local/security.toml` 把 `trusted_proxy.policy` 设为 `peer`，部署环境由清单按拓扑写这个键；`body_limit_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源默认跟随这个策略（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 
 后台界面有 `en` 与 `zh-CN` 两种语言。`src/main.rs` 把 `fly::i18n::catalog()` 构造的 SDUI 与 Fly 内置目录交给 `LivecellPlugin::catalog`；开了 `sdui` 的 `LivecellPlugin` 缺省装 SDUI 的通知渲染器，通知关闭键按 page 语言显示；`config/livecell.toml` 的 `[i18n]` 是唯一的语言清单：`supported = ["en", "zh-CN"]`、`default_locale = "en"`。浏览器按 `kxed_locale` cookie、账户偏好、`Accept-Language` 的顺序协商；要让中文作默认，设 `KXED__LIVECELL__I18N__DEFAULT_LOCALE=zh-CN`。清单里写了目录没有的语言时启动失败。
 

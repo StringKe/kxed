@@ -13,17 +13,17 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error) |
-| Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit) |
+| Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[rate-quota-const](#rate-quota-const) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async) |
 
 ## dependency-patches
@@ -726,7 +726,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 
 引入提交：`71c66df6`（2026-10-06）、`e5eee870`（2026-10-08）
 
-`#[on(E, durable)]` 订阅者只经 `emit_durable`（写法见 [durable-emit](#durable-emit)）执行，普通 `emit` 不执行它们；只有 durable 订阅者的事件被普通 `emit` 时计入 `kxed_event_durable_skipped_total`。`kxed_event::EventService` 新增 `accept_traced`，fanout 不为 durable 订阅者建队列。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。
+`#[on(E, durable)]` 订阅者只经 `emit_durable`（写法见 [durable-emit](#durable-emit)）执行，普通 `emit` 不执行它们；有 durable 订阅者的事件被普通 `emit` 时计入 `kxed_event_durable_skipped_total`。`kxed_event::EventService` 新增 `accept_traced`，fanout 不为 durable 订阅者建队列。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；只有存在 durable 订阅者或其他 Task 声明时，默认 assembly 才打开 Task 存储。
 
 ```bash
 rg -n '#\[on\(' -g '*.rs'
@@ -2974,19 +2974,20 @@ impl PanelAccess for PublicDemoAccess {
 
 引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）
 
-`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键，只在构建期预检那一条 `RUN` 里临时带 `peer`：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。没注册 SecurityPlugin 的应用删掉预检行的这个前缀，在 `ENV` 里加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。
+`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键，只在构建期预检那一条 `RUN` 里临时带 `peer`：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。没注册 SecurityPlugin 的应用删掉预检行的这个前缀，在 `ENV` 里加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。[Fly 教程](FLY-GUIDE.md)与 full-backend、plugin-stack、fly-tenant 三个示例的 `config/security.toml` 不再写 `trusted_proxy.policy`，本机的 `peer` 移到 `config/environments/local/security.toml`：基础配置随 `COPY config` 进入镜像，写在那里的 `peer` 会让代理后漏写清单的部署照常启动。
 
 ```bash
 rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yaml' -g '*.env'
+rg -n '^\s*policy\s*=' config/security.toml
 ```
 
-迁移：照旧版模板在 Dockerfile 里写了 `ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 的应用，把它移到预检行 `RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 ...`，并在每个部署清单里按拓扑写这个键；接在 Ingress、Gateway 或反向代理后的清单写 `forwarded_headers`。复制 `deploy/template/.dockerignore` 到应用根目录，已有 `.dockerignore` 的合并其中各项。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。
+迁移：照旧版模板在 Dockerfile 里写了 `ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 的应用，把它移到预检行 `RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 ...`，并在每个部署清单里按拓扑写这个键；接在 Ingress、Gateway 或反向代理后的清单写 `forwarded_headers`。复制 `deploy/template/.dockerignore` 到应用根目录，已有 `.dockerignore` 的合并其中各项。照旧版 Fly 教程或示例在 `config/security.toml` 写了 `policy` 的应用，把 `[trusted_proxy]` 的 `policy` 一行移到 `config/environments/local/security.toml`，部署清单按拓扑写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。
 
 ## http-extractors
 
 引入提交：`72fac66c`（2026-10-10）
 
-`kxed::prelude` 与 `kxed::http::extract` 的 `Json`、`Query`、`Form`、`Path` 改为 `kxed_core` 自己的类型，用法不变（同样是元组结构体，`Json(body)` 解构与 `Json(value)` 作响应照旧），解析失败的响应由 axum 的 `text/plain` 改为带 `error` 码的 JSON，与其他 `AppErr` 同一格式：
+`kxed::prelude` 的 `Json`、`Query`、`Path` 与 `kxed::http::extract` 的 `Json`、`Query`、`Form`、`Path` 改为 `kxed_core` 自己的类型（`Form` 只在 `kxed::http::extract`，不在 prelude），用法不变（同样是元组结构体，`Json(body)` 解构与 `Json(value)` 作响应照旧），解析失败的响应由 axum 的 `text/plain` 改为带 `error` 码的 JSON，与其他 `AppErr` 同一格式：
 
 | 情形 | 改前 | 改后 |
 |---|---|---|
@@ -2994,7 +2995,7 @@ rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yam
 | 缺 `Content-Type: application/json`，或表单 Content-Type 不符 | 415，`text/plain` | 415 `unsupported_media_type` |
 | 查询参数解析失败 | 400，`text/plain` | 400 `invalid_query` |
 | 表单解析失败 | 400 或 422，`text/plain` | 400 `invalid_form` |
-| 路径参数解析失败 | 400，`text/plain` | 400 `invalid_path`（路由模板与参数类型对不上时 500，同样带 `invalid_path`） |
+| 路径参数解析失败 | 400，`text/plain` | 400 `invalid_path`（路由模板与参数类型对不上时 500，同样带 `invalid_path`，响应体固定为 `internal error`，原文只写 error 日志） |
 | `Json`、`Form` 读请求体失败（超过上限或连接中断） | 413 或 400，`text/plain` | 状态码不变，code `invalid_body` |
 
 `Valid<..>` 只接受 kxed 的 `Json`、`Form`、`Query`，`Valid<axum::Json<T>>` 编译失败。
@@ -3004,15 +3005,15 @@ rg -n 'axum::(extract::)?(Json|Query|Form|Path)\b|axum::Json|Valid<axum' -g '*.r
 rg -n 'text/plain|status\(\) == 422|UNPROCESSABLE_ENTITY' -g '*.rs' -g '*.ts'
 ```
 
-迁移：直接写 `axum::Json` 等的 handler 改用 prelude 或 `kxed::http::extract` 里的同名类型；客户端与测试按上表改读 JSON 的 `error` 码，原来按 422 判断 JSON 字段类型错误的改为 400 `invalid_json`。
+迁移：直接写 `axum::Json`、`axum::extract::Query`、`axum::extract::Path` 的 handler 改用 prelude 或 `kxed::http::extract` 里的同名类型，`axum::Form` 改用 `kxed::http::extract::Form`；客户端与测试按上表改读 JSON 的 `error` 码，原来按 422 判断 JSON 字段类型错误的改为 400 `invalid_json`。
 
 ## rate-quota-period
 
 引入提交：`72fac66c`（2026-10-10）
 
-`RateQuota` 按周期构造，表达得了每分钟、每小时的限额：`RateQuota::new(name, per_second, burst)` 不变，新增 `per_minute(name, count, burst)`、`per_hour(name, count, burst)` 与 `per(name, count, period, burst)`（`period` 取 1s..=24h，换算后每次至少 1us）。读取方法 `requests_per_second()` 删除，改为 `count()` 与 `period()`。`security.rate_limit.routes` 的每一档可写 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 三者之一，写多个或都不写时启动失败。在 Rust 里直接构造或读取 `RouteRateLimitConfig` 的代码要跟着改：`requests_per_second` 从 `u32` 改为 `Option<u32>`，新增 `requests_per_minute: Option<u32>` 与 `requests_per_hour: Option<u32>` 两个字段。
+`RateQuota` 按周期构造，表达得了每分钟、每小时的限额：在 `RateQuota::new(name, per_second, burst)` 之外新增 `per_minute(name, count, burst)`、`per_hour(name, count, burst)` 与 `per(name, count, period, burst)`（`period` 取 1s..=24h，换算后每次至少 1us）。读取方法 `requests_per_second()` 删除，改为 `count()` 与 `period()`。`security.rate_limit.routes` 的每一档可写 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 三者之一，写多个或都不写时启动失败。在 Rust 里直接构造或读取 `RouteRateLimitConfig` 的代码要跟着改：`requests_per_second` 从 `u32` 改为 `Option<u32>`，新增 `requests_per_minute: Option<u32>` 与 `requests_per_hour: Option<u32>` 两个字段。
 
-handler 内限流的 Redis key 里速率一段改为发放间隔微秒数，例如 `...:op:sms:60000000us:1`；升级后新旧进程各用各的 key，同一主体在混跑期间可能各得一份额度，窗口一过即收敛。
+handler 内限流的 Redis key 里速率一段改为发放间隔微秒数，例如 `...:op:sms:60000000us:1`；升级后新旧进程各用各的 key，同一主体在混跑期间可能各得一份额度，窗口一过即收敛。这一段的最终格式与构造函数的 `const fn` 签名见 [rate-quota-const](#rate-quota-const)。
 
 ```bash
 rg -n 'requests_per_second\(\)|RateQuota::|RouteRateLimitConfig' -g '*.rs'
@@ -3032,3 +3033,39 @@ rg -n 'async fn activate' -g '*.rs'
 ```
 
 迁移：为绕开旧推断而写的 `error = MyError` 可以删掉；调用方按 `ResidentCallError<AppErr>` 匹配这类 Resident 错误的代码，改成别名里的错误类型。
+
+## emit-durable-fanout
+
+引入提交：Unreleased
+
+`ctx.emit_durable(event)` 一次投递全部订阅者：先为每个 `#[on(E, durable)]` 订阅者接纳持久记录，再把同一份 payload 按普通 `emit` 投给缺省与 `every_process` 订阅者，原来只投 durable 订阅者。durable 记录接纳失败时其余订阅者不执行；带 `.within(&txn)` 时其余订阅者在 `.await` 时就派发，不随事务回滚。`EmitDurableError` 新增 `Emit(Reject)`，只在事件没有 durable 订阅者、其余订阅者又没有一方接纳时出现，code 与分类沿用内层 `Reject`；有 durable 记录时其余订阅者被拒收只计入 Event 指标，`emit_durable` 仍返回 `Ok`。没有 durable 订阅者时 `emit_durable` 等于一次 `emit`，不要求 Task 存储；`DurableStorageRequired` 只在事件有 durable 订阅者而 `TaskPlugin` 没有配置存储时出现。普通 `emit` 遇到有 durable 订阅者的事件一律计 `kxed_event_durable_skipped_total{identity}` 并写 warn，原来只对纯 durable 订阅的事件计。
+
+```bash
+rg -n 'emit_durable\(|\.emit\(|EmitDurableError::' -g '*.rs'
+```
+
+迁移：同一事件既调用 `emit` 又调用 `emit_durable` 的发布方删掉 `emit`，否则缺省订阅者执行两次；已上线的事件新增 durable 订阅者时，把发布处的 `emit` 改成 `emit_durable`。穷举匹配 `EmitDurableError` 的代码补 `Emit(reject)` 分支，或沿用 `_` 分支。
+
+## rate-quota-const
+
+引入提交：Unreleased
+
+`RateQuota::new`、`per_minute`、`per_hour` 与 `per` 改为 `const fn`，`name` 收 `&'static str`，直接返回 `RateQuota`，参数不合规时 panic，写在 `static` 或 `const` 里即编译错误。名字或数值来自运行期时改用 `RateQuota::try_per(name, count, period, burst) -> Result<RateQuota, InvalidRateQuota>`。handler 内限流的 Redis key 里速率一段改为 `<次数>/<周期纳秒>ns`，例如 `...:op:sms:1/60000000000ns:1`，与进程内按整个 `RateQuota` 区分计数器一致；滚动升级期间新旧进程各用各的 key，同一主体可能各得一份额度，窗口一过即收敛。
+
+```bash
+rg -n 'RateQuota::(new|per_minute|per_hour|per)\(|LazyLock<RateQuota>' -g '*.rs'
+```
+
+迁移：`static X: LazyLock<RateQuota> = LazyLock::new(|| RateQuota::per_minute(..).expect(..))` 改为 `static X: RateQuota = RateQuota::per_minute(..)`；对构造结果调用 `?`、`expect` 或 `unwrap` 的代码去掉这一步；用 `String` 名字或运行期数值构造的改用 `RateQuota::try_per`。
+
+## multipart-extractor
+
+引入提交：Unreleased
+
+`kxed::http::extract::Multipart` 改为 `kxed_core::Multipart`，它 `Deref` 到 axum 的 `Multipart`，`next_field` 等用法不变。请求不是合法 multipart 时的拒绝由 axum 的 `text/plain` 改为 400 `invalid_multipart` JSON；新增 `From<MultipartError> for AppErr`，读字段超过上限时是 413 `invalid_body`，客户端中途断连等读请求体失败是 400 `invalid_body`，格式错误是 400 `invalid_multipart`。`kxed-core` 新增 `multipart` feature，facade 的 `multipart` feature 改为启用它。
+
+```bash
+rg -n 'Multipart|MultipartError|map_err\(malformed' -g '*.rs'
+```
+
+迁移：为把 `MultipartError` 转成 `AppErr` 自写的 `map_err(..)` 可以删掉，直接写 `?`；直接写 `axum::extract::Multipart` 的 handler 改用 `kxed::http::extract::Multipart`；客户端按 `invalid_multipart` 与 `invalid_body` 的 `error` 码判断。

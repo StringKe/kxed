@@ -53,6 +53,9 @@ pub use garde;
 #[cfg(feature = "sea-orm")]
 #[cfg_attr(docsrs, doc(cfg(feature = "sea-orm")))]
 pub use handler::database;
+#[cfg(feature = "multipart")]
+#[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+pub use handler::Multipart;
 pub use handler::{
     app_err_of, call_failure_status, validation_message_key, AfterSideEffect, AppCtx, AppCtxAccess,
     AppErr, AppErrCode, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Form,

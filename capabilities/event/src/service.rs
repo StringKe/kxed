@@ -60,6 +60,25 @@ impl EventService {
     /// 收发的是同一个 binary，多一层编解码只是纯开销。
     #[doc(hidden)]
     pub fn emit_encoded(&self, identity: &'static str, payload: Bytes) -> Result<(), Reject> {
+        self.publish(identity, payload, false)
+    }
+
+    /// `emit_durable` 接纳 durable 记录之后，用它把同一份 payload 投给缺省与 `every_process` 订阅者。
+    #[doc(hidden)]
+    pub fn emit_beside_durable(
+        &self,
+        identity: &'static str,
+        payload: Bytes,
+    ) -> Result<(), Reject> {
+        self.publish(identity, payload, true)
+    }
+
+    fn publish(
+        &self,
+        identity: &'static str,
+        payload: Bytes,
+        durable_published: bool,
+    ) -> Result<(), Reject> {
         validate_payload(identity, &payload)?;
         self.require_accepting()?;
         // 空 payload 也可能被 name 信封挤出 frame，帧长判定必须先于任何本机投递。
@@ -68,7 +87,7 @@ impl EventService {
         let local = route.as_ref().map_or(&[][..], EventRoute::local);
         let delivered_locally = self.fanout.dispatch_local(identity, local, payload.clone());
         let rejected_locally = !local.is_empty() && !delivered_locally;
-        if route.is_none() && !crate::durable_subscribers(identity).is_empty() {
+        if !durable_published && !crate::durable_subscribers(identity).is_empty() {
             self.durable_skipped(identity);
         }
         // 只有 `once` handler 时远端没有接收者，结局只看本机。
@@ -135,7 +154,7 @@ impl EventService {
         Ok(())
     }
 
-    /// 普通 emit 不执行 durable 订阅者；只有它们的 Event 走这里说明调用方多半该用 `emit_durable`。
+    /// 普通 emit 不执行 durable 订阅者，混合订阅时其余订阅者照常执行，所以必须单独留下信号。
     fn durable_skipped(&self, identity: &str) {
         let metrics = self.fanout.metrics();
         metrics.record_durable_skipped(identity);
@@ -146,7 +165,7 @@ impl EventService {
                 protocol = "event",
                 event_name = identity,
                 suppressed,
-                "event has only durable subscribers; emit does not run them, use ctx.emit_durable(event)"
+                "event has durable subscribers that emit does not run; publish it with ctx.emit_durable(event), which runs every subscriber"
             );
         }
     }

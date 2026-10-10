@@ -1,10 +1,12 @@
 //! release 末尾的短时性能冒烟：本机 release 构建跑 3 次 `kxed-gates --single-process`、16KiB 通道对照与十二个 N=1 性能面，
 //! 用比值对照 `verdict::CEILINGS`（S9、S13 只在校准画像上判定），S16 另按 `SURFACE_BUDGET`，结尾输出 `PERF_SMOKE PASS`、`FAIL` 或 `UNKNOWN`（非校准画像上有未判定项）。
-//! `--one-vcpu` 在限 1 个 CPU 的 Linux 容器里跑同一组测量，对照 `verdict::ONE_VCPU_CEILINGS`，没有上限时结论为 UNKNOWN。
+//! `--one-vcpu` 在限 1 个 CPU 的 Linux 容器里跑同一组测量，对照 `verdict::ONE_VCPU_CEILINGS`，没有上限时结论为 UNKNOWN，`FAIL_RATE` 只记 INFO（见 `report::gate_check`）。
 
 mod launcher;
 mod profile;
 mod report;
+#[cfg(test)]
+mod report_tests;
 #[cfg(test)]
 mod tests;
 mod verdict;
@@ -62,6 +64,7 @@ fn run_in(mode: &Mode) -> Result<()> {
         Mode::Host => verdict::CEILINGS,
         Mode::OneVcpu => verdict::ONE_VCPU_CEILINGS,
     };
+    let rate_judged = *mode == Mode::Host;
     let mut failures = Vec::new();
     let mut gate_ratios = Vec::new();
     let mut gate_checks = Vec::new();
@@ -85,14 +88,19 @@ fn run_in(mode: &Mode) -> Result<()> {
                     .map(|failure| format!("kxed-gates run {ordinal} contract: {failure}")),
             ),
         }
-        gate_checks.push(report::gate_check(ordinal, &outcome));
+        gate_checks.push(report::gate_check(ordinal, &outcome, rate_judged));
         gate_ratios.extend(verdict::gates(&gates_out));
         hosts.extend(verdict::host_rate(&gates_out));
     }
-    if !verdict::majority_passed(rate_failed_runs, GATE_RUNS) {
-        failures.push(format!("kxed-gates --single-process missed a rate floor in {rate_failed_runs} of {GATE_RUNS} runs"));
+    if let Some(failure) = report::rate_failure(rate_failed_runs, GATE_RUNS, rate_judged) {
+        failures.push(failure);
     } else if rate_failed_runs > 0 {
-        println!("kxed-gates --single-process missed a rate floor in {rate_failed_runs} of {GATE_RUNS} runs; the majority passed, judged like the median ratios");
+        let note = if rate_judged {
+            "the majority passed, judged like the median ratios"
+        } else {
+            "the one-vCPU container records rate floors as INFO and judges only FAIL_CONTRACT"
+        };
+        println!("kxed-gates --single-process missed a rate floor in {rate_failed_runs} of {GATE_RUNS} runs; {note}");
     }
     let channel_args = [
         "--channel-control".to_owned(),

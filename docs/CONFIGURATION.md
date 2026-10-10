@@ -130,7 +130,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 ### 进程内数据面的集群判定
 
-配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 与 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory），start 在 plugin 的 build 或 start 里、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
+配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 与 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在编入 `session-redis` 或 `cluster-backends` feature、注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory；只开 `redis` feature 不够），start 在 plugin 的 build 或 start 里、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
 
 ### section 的归属
 
@@ -389,7 +389,7 @@ ConfigLoader::with_default
 | `residents.call_retry.max_backoff` | `KXED__RESIDENTS__CALL_RETRY__MAX_BACKOFF` | `400ms`，范围 `1ms`..=`30s`，且不小于 `initial_backoff` |
 | `audit.actor_id_type` | `KXED__AUDIT__ACTOR_ID_TYPE` | `bigint`，可选 `uuid`、`varchar`；全应用审计 `*_by_id` 列的统一类型，应与用户表主键一致，见 [审计字段](AUDIT.md) |
 | `audit.actor_id_length` | `KXED__AUDIT__ACTOR_ID_LENGTH` | `64`，范围 1..=255，只在 `varchar` 时决定列长度与 subject 上限 |
-| `cache.backend` | `KXED__CACHE__BACKEND` | `auto`，可选 `memory`、`redis`；`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 Moka。`redis` 缺连接池时启动失败，报 `cache.backend = "redis" requires redis.url`，没编入 Redis 后端时报出 facade feature `cache-redis`。进程内后端在集群里按 `fabric.allow_process_local` 的 `cache` 判定 |
+| `cache.backend` | `KXED__CACHE__BACKEND` | `auto`，可选 `memory`、`redis`；`auto` 在编入 `cache-redis` 或 `cluster-backends` feature 且 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 Moka；只开 `redis` feature 不够。`redis` 缺连接池时启动失败，报 `cache.backend = "redis" requires redis.url`，没编入 Redis 后端时报出 facade feature `cache-redis`。进程内后端在集群里按 `fabric.allow_process_local` 的 `cache` 判定 |
 | `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`，1 到 64 字节可打印 ASCII，不含空白与 `:`；Redis 后端的 key 为 `kxed:cache:<prefix>:<generation>:<key>`，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`，范围 1..=16777216；超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效 |
 | `cache.redis.generation_refresh` | `KXED__CACHE__REDIS__GENERATION_REFRESH` | `1s`，范围 `100ms`..=`60s`；`invalidate_all` 递增 generation，其他进程最迟在这个间隔后可见。Redis 后端要求 `cache.time_to_live` 与 `cache.time_to_idle` 至少设一项 |

@@ -9,7 +9,7 @@
 - 每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派；`KXED__FABRIC__PSK_ACCEPT` 同样只能来自 Secret 引用；多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`；full-backend 的每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true` 与按拓扑取值的 `KXED__SECURITY__TRUSTED_PROXY__POLICY`，通用基座 `deploy/k8s/template` 反过来不得带这两个键，也不得带具名 TCP、UDP 监听、业务端口与 `kxed-tcp`、`kxed-udp` Service。
 - 通过 Rust xtask 的 `ec2-env-contract` 解析 EC2 env preset，验证 proxy fd 上限、YAML、systemd 和 Dockerfile。
 
-`static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard；`static-manifests.sh` 检查脚本里按 digest 固定的镜像与 compose 引用一致、Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、自有应用模板 `deploy/template/Dockerfile` 的同一工具链版本、`--locked` 与三处 cache mount、模板不以 `ENV` 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 而只在预检那条 `RUN` 里临时带 `peer`、模板旁有排除 `.git`、`target`、`kxed-tasks.sqlite*`、`.env*` 与 `config/environments/local` 的 `deploy/template/.dockerignore`、两份 Dockerfile 都不 `EXPOSE 9090`、production overlay 的 `secure = true`、full-backend 的每个 kxed 容器写出 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 而 Compose 与 Kubernetes 两份通用模板不带任何 `security`、`session`、`auth` 键，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`、全部清单都不另写 `KXED__FABRIC__PLACEMENT__QUORUM`。
+`static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard；`static-manifests.sh` 检查脚本里按 digest 固定的镜像与 compose 引用一致、Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、自有应用模板 `deploy/template/Dockerfile` 的同一工具链版本、`--locked` 与三处 cache mount、模板不以 `ENV` 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 而只在预检那条 `RUN` 里临时带 `peer`、模板旁有排除 `.git`、`target`、`kxed-tasks.sqlite*`、`.env*` 与 `config/environments/local` 的 `deploy/template/.dockerignore`、各示例随 `COPY config` 进镜像的 `config/security.toml` 不写 `trusted_proxy.policy`、两份 Dockerfile 都不 `EXPOSE 9090`、production overlay 的 `secure = true`、full-backend 的每个 kxed 容器写出 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 而 Compose 与 Kubernetes 两份通用模板不带任何 `security`、`session`、`auth` 键，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`、全部清单都不另写 `KXED__FABRIC__PLACEMENT__QUORUM`。
 
 promtool、kubeconform、Caddy 与 `systemd-analyze` 在本机已安装时直接运行，否则在 `KXED_DEPLOY_DOCKER=1` 时走按 digest 固定的容器；shellcheck 与 yamllint 只在本机已安装时运行；NGINX 仅在 `KXED_DEPLOY_DOCKER=1` 的容器路径校验。本机条件都不满足的项输出 SKIP。Docker `--env-file` 消费这些 env preset 的真实 proxy 冒烟在 `ec2-proxy-smoke.sh`。Compose 契约只由 `deploy/compose/validate.sh` 校验，`static.sh` 不调用它，两者按门禁顺序各跑一次。
 
@@ -29,11 +29,14 @@ tests/deploy/static.sh
 cargo xtask default-process-smoke
 ```
 
-设置 `KXED_DEPLOY_DOCKER=1` 时用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`。`tests/deploy/*.sh` 里的 `*_image` 必须按 digest 固定，与 compose 同仓库的镜像还必须和 compose 的引用逐字一致，compose 升级后 `static.sh` 会要求同步脚本：
+设置 `KXED_DEPLOY_DOCKER=1` 时用容器额外校验 stock Caddy、带 stream 的官方 NGINX，以及 Kubernetes schema；没有 systemd 的主机（如 macOS）同样经容器运行 `systemd-analyze verify`。`tests/deploy/*.sh` 里的 `*_image` 必须按 digest 固定，与 compose 同仓库的镜像还必须和 compose 的引用逐字一致，compose 升级后 `static.sh` 会要求同步脚本。Docker Hub 上的镜像（Caddy、NGINX、Prometheus 的 promtool）经 `docker-hub.sh` 按 `KXED_SERVICES_REGISTRY` 拼出拉取地址，缺省 `docker.io`，与仓库根 `compose.yaml` 的测试服务同一个变量；digest 不变，镜像源返回的是同一份内容。`cargo xtask release --only deploy-static` 从仓库根 `.env` 读这个变量，进程环境里已设时以进程环境为准；直接运行脚本时自己导出：
 
 ```bash
 KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
+KXED_SERVICES_REGISTRY=pkg.example.com/dockerhub KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
 ```
+
+`ec2-proxy-smoke.sh` 的 Caddy 与 NGINX 同样按这个变量拉取，`cargo xtask verify-all` 运行它时与 `deploy-static` 一样在进程环境没有该变量时读仓库根 `.env`。
 
 `kubeconform` 显式跳过 `GatewayClass`、`Gateway`、`HTTPRoute`、`TCPRoute`、`UDPRoute` 和 Envoy Gateway 的 `ClientTrafficPolicy`、`BackendTrafficPolicy`，严格验证 Deployment、Service、Ingress、NetworkPolicy 等内置资源，不把缺失的第三方 schema 当成 Gateway API 证据。Gateway API 资源另用临时 kind 集群做 server-side dry-run：安装固定的 Gateway API v1.6.1 Standard CRD 与 Envoy Gateway v1.9.0 CRD 后运行 `gateway-api-server-dry-run.sh`，错误的 Route apiVersion 或字段会由 Kubernetes API server 拒绝。真实部署还必须检查 controller 写入的 `Accepted`、`ResolvedRefs`、`Programmed` condition；schema 验证不能替代这些运行时证据。
 

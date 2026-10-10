@@ -72,7 +72,7 @@ struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`
 | `#[task]` | mode、output、error、child |
 | `#[event]` | 结构体形态、容器与字段的 `#[serde(..)]`（`crate = ..` 除外）、字段名、字段类型 |
 | `#[dispatch]` | 按序参数类型（不含首参上下文）与返回类型 |
-| `#[resident]` | error 类型（`error = ..`，省略时取 `async fn activate` 返回的 `Result<Self, E>` 的 `E`，写 `Result<Self>` 单参数别名时与 `#[task]` 一样取别名里的错误类型，`E` 引用 `Self` 或签名不是 `Result` 时是 `AppErr`；wire 形状指纹按错误类型的字面文本计算，同一类型一边写别名一边写全名会在 Hello 形状表里报不符） |
+| `#[resident]` | error 类型（`error = ..`，省略时取 `async fn activate` 返回的 `Result<Self, E>` 的 `E`，写 `Result<Self>` 单参数别名时与 `#[task]` 一样取别名里的错误类型，`E` 引用 `Self` 或签名不是 `Result` 时是 `AppErr`；`kxed::Result` 的 `Box<dyn Error>` 不能作 Resident 错误，写了时报 `` `kxed::Result` cannot be the result of `Resident::activate` ``，前面同时出现的 `Clone`、`Serialize`、`Deserialize` 约束报错是同一个原因；wire 形状指纹按错误类型的字面文本计算，同一类型一边写别名一边写全名会在 Hello 形状表里报不符） |
 | `#[handles]` | 消息类型与 reply 类型 |
 
 ## `#[on]`

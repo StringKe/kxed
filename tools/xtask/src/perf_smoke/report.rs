@@ -76,19 +76,36 @@ pub(crate) struct Report {
     pub failures: Vec<String>,
 }
 
-pub(crate) fn gate_check(ordinal: usize, run: &GateRun) -> Check {
+/// `rate_judged` 为假时（`--one-vcpu`）速率失败记 INFO：kxed-gates 的绝对速率门槛按多核机器定，1 vCPU 容器里
+/// 多数不过，判 FAIL 会让真实回退与这个结构性失败分不开；`FAIL_CONTRACT` 在两种模式下都判 FAIL。
+pub(crate) fn gate_check(ordinal: usize, run: &GateRun, rate_judged: bool) -> Check {
     let (verdict, measured) = match run {
         GateRun::Passed => ("PASS", "GATES PASS".to_owned()),
-        GateRun::RateOnly(found) => ("FAIL", format!("FAIL_RATE {}", found.join("; "))),
+        GateRun::RateOnly(found) => (
+            if rate_judged { "FAIL" } else { "INFO" },
+            format!("FAIL_RATE {}", found.join("; ")),
+        ),
         GateRun::Contract(found) => ("FAIL", format!("FAIL_CONTRACT {}", found.join("; "))),
+    };
+    let limit = if rate_judged {
+        "FAIL_CONTRACT 0 次；FAIL_RATE 多数通过"
+    } else {
+        "FAIL_CONTRACT 0 次；1 vCPU 容器不判 FAIL_RATE"
     };
     Check {
         verdict,
         name: format!("kxed-gates run {ordinal}"),
         measured,
-        limit: "FAIL_CONTRACT 0 次；FAIL_RATE 多数通过".to_owned(),
+        limit: limit.to_owned(),
         basis: "kxed-gates --single-process".to_owned(),
     }
+}
+
+/// 速率门槛多数失败时的失败原因；`rate_judged` 为假时不判，返回 None。
+pub(crate) fn rate_failure(failed_runs: usize, runs: usize, rate_judged: bool) -> Option<String> {
+    (rate_judged && !super::verdict::majority_passed(failed_runs, runs)).then(|| {
+        format!("kxed-gates --single-process missed a rate floor in {failed_runs} of {runs} runs")
+    })
 }
 
 /// 被复跑的面各记一行 INFO，写明首轮失败原因：最终 PASS 来自复跑时，记录里要看得出来。

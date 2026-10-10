@@ -102,7 +102,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | kubectl | release 的 `deploy-static` 渲染 Kustomize overlay | 各平台的 kubectl 发行包 | 该步 FAIL |
 | openssl | release 的 `compose` 与 `deploy-static` 生成测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |
 
-release 的 `deploy-static` 另用 promtool、kubeconform、systemd-analyze、caddy 与 nginx 校验部署资产，并总是带 `KXED_DEPLOY_DOCKER=1` 运行：本机没有的工具改用固定 digest 的容器，不输出 SKIP。容器镜像本机已有时不访问 registry。
+release 的 `deploy-static` 另用 promtool、kubeconform、systemd-analyze、caddy 与 nginx 校验部署资产，并总是带 `KXED_DEPLOY_DOCKER=1` 运行：本机没有的工具改用固定 digest 的容器，不输出 SKIP。容器镜像本机已有时不访问 registry；Docker Hub 上的 Caddy、NGINX 与 Prometheus 镜像按 `.env` 的 `KXED_SERVICES_REGISTRY` 走镜像源（与[本地测试服务](#本地测试服务)同一个变量，进程环境里已设时以进程环境为准），digest 不变。
 
 gate 的 `cluster-smokes` 默认占用 `default-process-smoke` 的 TCP 8080、9443、7900 与 UDP 9444、7901，以及另外两个 smoke 的 181xx、182xx 端口；计划含这一步时 gate 在第一步之前检查这些端口，被占用就直接失败并写出占用进程。端口被占或要同机并行跑两套 gate 时设 `KXED_SMOKE_PORT_BASE=<端口>`：三个 smoke 的 5 个进程依次占用从它开始的 5 个连续端口块，每块 5 个端口（HTTP、业务 TCP、业务 UDP、cluster、gossip）。
 
@@ -277,6 +277,8 @@ TRYBUILD=overwrite CARGO_TARGET_DIR=target/all-features cargo test --locked -p k
 TRYBUILD=overwrite cargo test --locked -p kxed-plugin-seaorm --test audit_ui
 ```
 
+这两条只用来重新生成快照，`overwrite` 模式下输出漂移也照样通过，不能作为 PASS 证据。校验快照与当前输出一致用不带 `TRYBUILD` 的同一条命令（如 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed --all-features --test macro_ui`），验证记录写它的结果；重新生成过时另记 `git diff` 的结论。
+
 第一条同时刷新 `fail/` 与 `fail_all_features/`。只在 default features 下运行 `macro_ui` 时 `fail_all_features/` 不编译，要到 gate 的 all-features `test` 步才会发现快照过期。某个 `fail/` 用例在两种组合下输出不同时，把它移到 `fail_all_features/`。文档引用的报错原文以快照为准。
 
 ### README consumer
@@ -378,7 +380,7 @@ macOS 上 `reliability` 的 `slow-disk` 总是 UNKNOWN，定时任务因此跳�
 
 ignored 测试与本机诊断用的数据库、KV 和检索引擎由仓库根 `compose.yaml`（project `kxed-test`）统一提供，端口只绑 `127.0.0.1:25xxx`。部署用的 Compose 拓扑在 `deploy/compose/`，与它无关。
 
-先准备口令：把 `.env.example` 复制为 `.env`，每个口令用 `openssl rand -hex 24` 生成；口令只允许 `[A-Za-z0-9._~-]`，这样放进 URL 和 shell 都不需要转义。走镜像源时把 `KXED_SERVICES_REGISTRY` 改成镜像前缀。`.env` 不进版本库，只由 Compose 读取，不要让 shell、direnv 或 mise 自动加载它。
+先准备口令：把 `.env.example` 复制为 `.env`，每个口令用 `openssl rand -hex 24` 生成；口令只允许 `[A-Za-z0-9._~-]`，这样放进 URL 和 shell 都不需要转义。走镜像源时把 `KXED_SERVICES_REGISTRY` 改成镜像前缀，release 的 `deploy-static` 与 `verify-all` 的部署 smoke 在进程环境没有它时也从这里读。`.env` 不进版本库，只由 Compose 与 xtask 读取，不要让 shell、direnv 或 mise 自动加载它。
 
 | 命令 | 启动的服务（端口） | 用途 |
 |---|---|---|

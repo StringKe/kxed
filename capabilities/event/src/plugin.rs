@@ -71,13 +71,12 @@ impl Plugin for EventPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let fabric = ctx.require_state::<FabricHandle>()?;
         let handlers = || inventory::iter::<EventOn>.into_iter();
-        let durable_only = handlers().map(|handler| handler.event).filter(|event| {
-            handlers()
-                .all(|handler| handler.event != *event || handler.delivery == OnDelivery::Durable)
-        });
+        let with_durable = handlers()
+            .filter(|handler| handler.delivery == OnDelivery::Durable)
+            .map(|handler| handler.event);
         let metrics = Arc::new(
             EventMetrics::with_identities(handlers().map(|handler| handler.event))
-                .with_durable(durable_only),
+                .with_durable(with_durable),
         );
         let (fanout, runners) = EventFanout::from_handlers(
             inventory::iter::<EventOn>,

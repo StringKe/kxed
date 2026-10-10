@@ -232,18 +232,6 @@ fn rustdoc_lint_and_license_checks_run_only_in_release() {
 }
 
 #[test]
-fn deploy_static_validates_in_containers_instead_of_skipping_missing_tools() {
-    let step = steps::release()
-        .into_iter()
-        .find(|step| step.name == "deploy-static")
-        .unwrap();
-    let Action::Spawn { env, .. } = step.action else {
-        panic!("deploy-static must spawn tests/deploy/static.sh");
-    };
-    assert!(env.contains(&("KXED_DEPLOY_DOCKER", "1")), "{env:?}");
-}
-
-#[test]
 fn manifest_and_docs_checks_run_after_code_shape_and_before_clippy() {
     let selected = names(&[]);
     let index = |name: &str| selected.iter().position(|step| step == name).unwrap();

@@ -3,6 +3,8 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
+# shellcheck source=tests/deploy/docker-hub.sh
+source tests/deploy/docker-hub.sh
 
 # Amazon Linux 2023 容器镜像不带 systemd；UBI 9 与 AL2023 同为 systemd 252。
 systemd_image="registry.access.redhat.com/ubi9/ubi-init@sha256:762319bbd0b15a4eff9078eb373b1f426de3e8b5560cf314715c62844b7b0fc8"
@@ -268,7 +270,7 @@ elif [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
     --volume "$repo_root/deploy/ec2/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
-    "$caddy_image" \
+    "$(docker_hub_image "$caddy_image")" \
     caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
   echo "PASS: Caddyfile container"
 else
@@ -279,7 +281,7 @@ if [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   require_command docker
   docker run --rm \
     --volume "$repo_root/deploy/ec2/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
-    "$nginx_image" \
+    "$(docker_hub_image "$nginx_image")" \
     nginx -t
   echo "PASS: nginx.conf container"
 else

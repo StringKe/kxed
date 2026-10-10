@@ -27,7 +27,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
 | `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、`%XX` 百分号转义、空白与控制字符，不重复）、速率与 `burst`；速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个，例如登录每分钟 5 次写 `{ path_prefix = "/login", requests_per_minute = 5, burst = 5 }`；速率与 `burst` 均为 `1..=1000000` |
-| `security.rate_limit.backend` | `auto` | `auto`、`memory` 或 `redis`；`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则进程内计数；`redis` 缺连接池时启动失败，报 `security.rate_limit.backend = "redis" requires redis.url` |
+| `security.rate_limit.backend` | `auto` | `auto`、`memory` 或 `redis`；`auto` 在编入 `redis` feature（facade 为 `security-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供连接池时用 Redis，否则进程内计数，没编入 feature 时注册了 `RedisPlugin` 也是进程内计数；`redis` 缺连接池时启动失败，报 `security.rate_limit.backend = "redis" requires redis.url` |
 | `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`；Redis 后端每次限流判定等待 Redis 的上限 |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
@@ -35,7 +35,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.cors.allow_headers` | `["accept", "authorization", "content-type", "x-csrf-token"]` | 预检响应 `Access-Control-Allow-Headers` 列出的请求头；最多 64 个，每个是合法 HTTP header 名（大小写不敏感，忽略大小写后重复时启动失败），不接受 `*`；写出时整体替换默认列表，可以为空。`x-csrf-token` 是 SessionPlugin 同步器令牌的请求头，跨源前端要发 `traceparent` 等其他头时连同默认四项一起写出 |
 | `security.csrf.enabled` | `true` | 拒绝浏览器发起的跨站写请求 |
 | `security.trusted_proxy.policy` | `unset` | `unset`、`peer` 或 `forwarded_headers`；业务端口绑定在回环之外时必须显式写 `peer` 或 `forwarded_headers`，写 `disabled` 启动失败 |
-| `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536`，来源 key 的 bucket 数 |
+| `security.trusted_proxy.rate_key_buckets` | `4096` | `1..=65536`，进程内全局限流的来源 bucket 数；分档限流与 Redis 后端不用它 |
 
 配置项写错时启动失败，错误写出完整键名，例如 `rate_limit.routes[1].path_prefix`。
 
@@ -43,7 +43,12 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 
 ## 来源 key 与限流
 
-限流按来源 key 计数，来源 IP hash 到 `security.trusted_proxy.rate_key_buckets` 个 bucket，limiter 的 key 基数因此有上限。来源 IP 按 IPv4 单个地址、IPv6 /64 前缀聚合，IPv4-mapped IPv6 按其 IPv4 地址：同一 /64 内换后缀仍扣同一份额度。
+限流按来源 key 计数。来源 IP 按 IPv4 单个地址、IPv6 /64 前缀聚合，IPv4-mapped IPv6 按其 IPv4 地址：同一 /64 内换后缀仍扣同一份额度。进程内后端的两层计数方式不同：
+
+| 层 | 计数 | 碰撞与容量 |
+|---|---|---|
+| 全局（`requests_per_second`） | 来源 hash 到 `security.trusted_proxy.rate_key_buckets` 个 bucket，key 基数有上限 | 落进同一 bucket 的来源共用全局额度；全局档按秒补回，共用的代价是秒级等待，调大 bucket 数降低碰撞概率 |
+| 分档（`rate_limit.routes`） | 每档按来源的 64 位 hash 计数，不同来源不共用额度 | 每档最多跟踪 65536 个来源；满表时已在表中的来源照常计数，新来源触发一次回收已回满的来源，回收后仍满则返回带 `Retry-After: 1` 的 503 并计 `rate_backend`，两次回收至少间隔 1 秒。放行会让填满计数表的一方绕过分档额度，所以拒绝；每分钟、每小时的档位里来源回满得慢，攻击者用大量来源（例如大量 IPv6 /64）在回满前填满表后，新来源在 `/login` 这类档位上收到 503，`KxedSecurityRateBackendFailing` 告警据此提示 |
 
 | `trusted_proxy.policy` | 来源 | 取不到时 |
 |---|---|---|
@@ -52,7 +57,7 @@ HSTS、CSP、`X-Content-Type-Options` 和 `Referrer-Policy` 位于 `security.hea
 
 `unset` 与 `peer` 的行为相同，区别是部署有没有表态：kxed host 在业务端口绑定在回环之外、注册了本 plugin 且取值仍是 `unset` 时启动失败，错误写明键名与两种选法。客户端直连应用 listener 时写 `peer`。`forwarded_headers` 只适用于部署入口已经删除客户端伪造 header 并写入可信来源地址的环境；三个来源 header 合计最多解析 2048 bytes，超出按取不到处理。`livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 的缺省值 `inherit` 跟随这里的取值。
 
-应用可以用 `SecurityPlugin::new().rate_limit_key(|headers| ...)` 换掉来源 IP：闭包读请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时仍按上表取来源；返回 `Some` 的请求不再读来源 header，`forwarded_headers` 下 header 失效也不返回 503。进程内后端把 key hash 到同一组 bucket；Redis 后端把 key 换成定长摘要，所有进程按同一个 key 共用计数。Security 在 pipeline 最外层、认证之前运行，key 应取自本层就能确认的值，例如入口网关校验凭据后写入、并删除客户端同名 header 的主体标识，或在闭包里验过签名的 token 主体；客户端能任意填写的 header 每换一个值就得到一份新额度，不能当作 key。下例读入口网关写入的 `x-authenticated-client`：
+应用可以用 `SecurityPlugin::new().rate_limit_key(|headers| ...)` 换掉来源 IP：闭包读请求 header，返回 `Some(key)` 时全局与分档限流都按这个 key 计数，返回 `None` 时仍按上表取来源；返回 `Some` 的请求不再读来源 header，`forwarded_headers` 下 header 失效也不返回 503。进程内后端对 key 的计数方式与来源 IP 相同（全局 hash 到 bucket，分档按 64 位 hash）；Redis 后端把 key 换成定长摘要，所有进程按同一个 key 共用计数。Security 在 pipeline 最外层、认证之前运行，key 应取自本层就能确认的值，例如入口网关校验凭据后写入、并删除客户端同名 header 的主体标识，或在闭包里验过签名的 token 主体；客户端能任意填写的 header 每换一个值就得到一份新额度，不能当作 key。下例读入口网关写入的 `x-authenticated-client`：
 
 ```rust
 use kxed_plugin_security::SecurityPlugin;
@@ -77,15 +82,15 @@ Redis 后端不作这项判定，gauge 保持 0。
 
 ## handler 内按主体限流
 
-Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得（facade prelude 在 `security` feature 下引入），按限额的周期构造配额：`RateQuota::new(name, requests_per_second, burst)`、`RateQuota::per_minute(name, count, burst)`、`RateQuota::per_hour(name, count, burst)`，或 `RateQuota::per(name, count, period, burst)`，例如验证码短信每个手机号每分钟 1 条写 `RateQuota::per_minute("sms", 1, 1)`，再调用 `limiter.check(&quota, key).await?`。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是进程级常量，key 取登录身份的 subject。
+Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得（facade prelude 在 `security` feature 下引入），按限额的周期构造配额：`RateQuota::new(name, requests_per_second, burst)`、`RateQuota::per_minute(name, count, burst)`、`RateQuota::per_hour(name, count, burst)`，或 `RateQuota::per(name, count, period, burst)`，例如验证码短信每个手机号每分钟 1 条写 `static SMS: RateQuota = RateQuota::per_minute("sms", 1, 1);`，再调用 `limiter.check(&SMS, key).await?`。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是 `static`，key 取登录身份的 subject。
 
 | 项目 | 行为 |
 |---|---|
 | 计数器 | `name`、速率（次数与周期）与 `burst` 共同确定一个计数器，同名不同数值各自计数；`key` 在计数器内区分主体，应取自已认证的身份或服务端确定的值 |
-| 校验 | `name` 1..=128 bytes、不含空白与控制字符，次数与 `burst` 为 `1..=1000000`，周期为 1 秒到 24 小时且每次至少 1 微秒，否则构造函数返回 `InvalidRateQuota` |
-| 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<发放间隔微秒>us:<burst>`，`op:` 段与 HTTP 层的档位分开；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
+| 校验 | `name` 1..=128 bytes、不含空白与控制字符，次数与 `burst` 为 `1..=1000000`，周期为 1 秒到 24 小时且每次至少 1 微秒。`new`、`per_minute`、`per_hour`、`per` 是 `const fn`，名字收 `&'static str`，写成 `static` 时不合规直接编译失败、运行期调用时 panic；名字或数值来自运行期时用 `RateQuota::try_per(name, count, period, burst)`，不合规返回 `InvalidRateQuota` |
+| 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<次数>/<周期纳秒>ns:<burst>`（例如每分钟 1 次写成 `...:op:sms:1/60000000000ns:1`），`op:` 段与 HTTP 层的档位分开，计数器的划分与进程内后端一致；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
 | 算法 | GCRA，与 HTTP 层同一个 Lua 脚本或 governor |
-| 进程内容量 | key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
+| 进程内容量 | 与 HTTP 分档限流同一套计数表：key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
 | 超限 | `RateLimitError::Limited { retry_after }`，转成 `AppErr` 时为 429、code `rate_limited`，`Retry-After` 按整秒向上取整 |
 | 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`；拒绝而不是放行，与 HTTP 层同一原则 |
 
@@ -100,7 +105,7 @@ Redis 后端把全局与分档的计数放进 `RedisPlugin` 的 Redis，集群�
 | 算法 | GCRA，与进程内 governor 相同：按配置的速率换算成同一个发放间隔（每秒、每分钟或每小时的次数），最多 `burst` 个同时到达 |
 | 原子性 | 一个 Lua 脚本同时检查全局与命中的分档，任一档超限时都不扣，返回需要等待的时间 |
 | 时钟 | 取 Redis 服务器的 `TIME`，各进程时钟偏差不影响计数 |
-| key | `kxed:security:rate:{<来源 IP>}:<档>`，全局档写 `*`，分档写 `path_prefix`；来源 IP 是 hash tag，Redis Cluster 下同一请求的各档在同一个 slot；IPv6 写 /64 前缀的地址文本（如 `2001:db8:1:2::`）。key 按来源原文区分，不像进程内那样先 hash 到 `rate_key_buckets` 个 bucket，计数回满（理论到达时刻）后约 1 毫秒过期 |
+| key | `kxed:security:rate:{<来源 IP>}:<档>`，全局档写 `*`，分档写 `path_prefix`；来源 IP 是 hash tag，Redis Cluster 下同一请求的各档在同一个 slot；IPv6 写 /64 前缀的地址文本（如 `2001:db8:1:2::`）。key 按来源原文区分，全局档也不像进程内那样先 hash 到 `rate_key_buckets` 个 bucket，计数回满（理论到达时刻）后约 1 毫秒过期 |
 | Redis 出错或超过 `redis_timeout` | 返回带 `Retry-After: 1` 的 503，计 `rate_backend`。放行会让每个进程各自不受限，因此拒绝；Redis 故障期间公开路由全部 503，Redis 要按业务依赖对待；`deploy/observability/prometheus-overload.yaml` 的 `KxedSecurityRateBackendFailing` 在它持续 5 分钟时告警 |
 
 每个请求多一次 Redis 往返（`EVALSHA`），延迟随 Redis 距离增加。
@@ -142,7 +147,7 @@ CSRF 对非安全方法按顺序判定：
 | `forwarded_header` | 503 | `forwarded_headers` 策略下来源 header 超预算或无法解析 |
 | `websocket_origin` | 403 | WebSocket upgrade 缺 `Origin` 或跨源 |
 | `csrf` | 403 | 跨站写请求 |
-| `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.redis_timeout`；带 `Retry-After: 1` |
+| `rate_backend` | 503 | Redis 限流后端出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表已满（见「来源 key 与限流」）；带 `Retry-After: 1` |
 
 另有 gauge `kxed_security_rate_limit_process_local_clustered`：进程内后端所在进程处于集群中时为 1，否则为 0（见「来源 key 与限流」）；counter `kxed_security_forwarded_header_ignored_total`：`trusted_proxy.policy` 为 `unset` 或 `peer` 时带转发头的请求数。
 

@@ -67,7 +67,7 @@ fn topic(room: &str) -> String {
 Create `src/uploads.rs`:
 
 ```rust
-use kxed::http::extract::{Multipart, MultipartError};
+use kxed::http::extract::Multipart;
 use kxed::prelude::*;
 
 /// The whole request is bounded by `server.http.max_body_bytes`; the handler counts the size of each field and the number of fields in its read loop.
@@ -87,9 +87,10 @@ pub(crate) struct Received {
 }
 
 /// Reads each field in chunks and returns 413 as soon as a limit is exceeded, never loading a whole field into memory.
+/// Through `?`, a malformed body is 400 `invalid_multipart` and a body over `max_body_bytes` is 413 `invalid_body`.
 pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppErr> {
     let mut fields = Vec::new();
-    while let Some(mut field) = form.next_field().await.map_err(malformed)? {
+    while let Some(mut field) = form.next_field().await? {
         if fields.len() == MAX_FIELDS {
             return Err(too_large(
                 "upload_too_many_fields",
@@ -99,7 +100,7 @@ pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppEr
         let name = field.name().unwrap_or_default().to_owned();
         let file_name = field.file_name().map(str::to_owned);
         let mut bytes = 0;
-        while let Some(chunk) = field.chunk().await.map_err(malformed)? {
+        while let Some(chunk) = field.chunk().await? {
             bytes += chunk.len();
             if bytes > MAX_FIELD_BYTES {
                 return Err(too_large(
@@ -115,11 +116,6 @@ pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppEr
         });
     }
     Ok(Json(Received { fields }))
-}
-
-/// Parse failures and bodies over `max_body_bytes` both land here, with the 400 or 413 status axum reports.
-fn malformed(error: MultipartError) -> AppErr {
-    AppErr::new(error.status(), error.body_text())
 }
 
 fn too_large(code: &'static str, message: String) -> AppErr {
@@ -313,10 +309,8 @@ let app = App::new().plugin(TemplatesPlugin::new()).routes(|router| {
 <!-- not compiled: needs the security and auth features; the complete project is the plugin-stack example -->
 ```rust,ignore
 use kxed::plugins::security::RateQuota;
-use std::sync::LazyLock;
 
-static EXPORT_QUOTA: LazyLock<RateQuota> =
-    LazyLock::new(|| RateQuota::per_minute("notes-export", 1, 2).expect("valid export quota"));
+static EXPORT_QUOTA: RateQuota = RateQuota::per_minute("notes-export", 1, 2);
 
 async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
@@ -325,7 +319,9 @@ async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
 }
 ```
 
-A quota is built for its period: `RateQuota::new(name, per_second, burst)`, `per_minute`, `per_hour`, or `per(name, count, period, burst)`; the example above refills once a minute and holds at most 2. Each tier of `security.rate_limit.routes` can likewise write `requests_per_minute` or `requests_per_hour`. The counting backend is the same as the HTTP layer's, and only Redis gives a global quota with several processes. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../../examples/plugin-stack/README.md), and the rules are in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
+A quota is built for its period: `RateQuota::new(name, per_second, burst)`, `per_minute`, `per_hour`, or `per(name, count, period, burst)`; the example above refills once a minute and holds at most 2. These four constructors are `const fn`, so a `static` with invalid values fails to compile; when the name or the numbers are only known at run time, use `RateQuota::try_per`, which returns a `Result`.
+
+Each tier of `security.rate_limit.routes` can likewise write `requests_per_minute` or `requests_per_hour`. The counting backend is the same as the HTTP layer's, and only Redis gives a global quota with several processes. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../../examples/plugin-stack/README.md), and the rules are in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
 
 ## Cache
 
@@ -347,7 +343,7 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 });
 ```
 
-`cache.backend` defaults to `auto`: with `RedisPlugin` registered and `redis.url` set the cache is shared by the whole cluster, otherwise it is in-process. Counters, conditional writes and the error classes are in the [cache README](../../../plugins/cache/README.md#cache-句柄).
+`cache.backend` defaults to `auto`: with the `cache-redis` (or `cluster-backends`) feature built in, `RedisPlugin` registered and `redis.url` set, the cache is shared by the whole cluster, otherwise it is in-process; the `redis` feature alone is not enough. Counters, conditional writes and the error classes are in the [cache README](../../../plugins/cache/README.md#cache-句柄).
 
 ## Object storage
 

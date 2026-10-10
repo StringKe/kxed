@@ -163,7 +163,7 @@ chat_posts_seen_total 1
 |---|---|---|
 | `#[on(ChatPosted)]` | 只在 emit 所在进程执行一次 | 广播到 topic；广播自己会扇出到其他进程上的连接，所以只做一次 |
 | `#[on(ChatPosted, every_process)]` | 每个进程各执行一次 | 各进程自己的计数或缓存失效 |
-| `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次，只由 `emit_durable` 触发 | 本例不用，见下文 |
+| `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次，只由 `emit_durable` 触发；`emit_durable` 也投递前两种 | 本例不用，见下文 |
 
 订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`；durable 订阅的首参也可以写 `ctx: &TaskCtx`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。订阅里的 `ctx` 不带发布方的请求，`ctx.identity()` 总是 `None`，`require_role` 与 `require_permission` 总是返回 401；需要发布方身份时把用户 id 写进 Event 字段。
 
@@ -196,7 +196,11 @@ ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).aw
 
 `ctx.delivery_key()` 对同一事件、同一订阅者的每次重试都相同，用作下游服务的幂等键或去重表主键。
 
-发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
+有 durable 订阅者的事件一律用 `emit_durable` 发布。它先为每个 durable 订阅者接纳一条持久 Task，再把同一事件投给缺省订阅和 `every_process` 订阅，发布方不用关心订阅者是哪一种；已上线的事件新增 durable 订阅者时，把发布处的 `emit` 改成 `emit_durable`。
+
+普通 `emit` 只执行另外两种订阅，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total` 并写 warn。没有 durable 订阅者时 `emit_durable` 就是一次 `emit`，不需要 Task 存储。带 `.within(&txn)` 时只有持久记录随事务提交，其余订阅者在 `.await` 时就派发。
+
+发布方遇到 `CommitUnknown` 或 `PartiallyAdmitted` 时原样重发即可：带 `.key(..)` 时同一 key、同一内容不会重复投递 durable 订阅者，缺省与 `every_process` 订阅者每次都会执行。要与业务写入同提交时加 `.within(&txn)`，它只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败：在事务外接纳的记录不随业务写入回滚，就谈不上同提交。
 
 失败时按错误的 `class()` 处理：确定没执行和结果未知的失败按退避重试，结局已定的失败（如 4xx）直接进死信。`AppErr::internal` 属于结果未知，会重试。错误文本多长都按分类处理，进了死信后 `dead_letters` 的 `failure` 写明订阅者、Event 与原因。分类见 [失败分类](../GLOSSARY.md#失败分类)。
 

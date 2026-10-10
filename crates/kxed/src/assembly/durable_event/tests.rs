@@ -92,8 +92,9 @@ fn emit_durable_errors_classify_and_map_with_their_code() {
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.code(), Some("event_durable_storage_required"));
 
-    let busy = EmitDurableError::Encode(Reject::Busy);
+    let busy = EmitDurableError::Emit(Reject::Busy);
     assert_eq!(busy.class(), FailureClass::NotExecuted);
+    assert_eq!(busy.code(), "busy");
     assert_eq!(AppErr::from(busy).status(), StatusCode::SERVICE_UNAVAILABLE);
 
     let closed = EmitDurableError::Submit(TaskSubmitError::Closed);

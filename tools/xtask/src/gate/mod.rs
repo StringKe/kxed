@@ -1,6 +1,7 @@
 mod advisory;
 mod assets;
 mod browser;
+mod deploy_static;
 mod doctest;
 mod msrv;
 mod preflight;

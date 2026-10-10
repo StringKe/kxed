@@ -72,7 +72,7 @@ impl EventMetrics {
         render_by_identity(
             &mut output,
             "kxed_event_durable_skipped_total",
-            "Plain emits of an Event whose only subscribers are durable; emit_durable is needed to run them, by identity.",
+            "Plain emits of an Event that has durable subscribers, which emit skips; emit_durable runs every subscriber, by identity.",
             &self.durable_skipped_by_identity,
         );
         render_handlers(&mut output, &self.handler_by_identity);

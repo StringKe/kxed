@@ -46,7 +46,7 @@ Scaling gains are limited by the amount of parallel work, the shared database, t
 | Livecell restorable fields and URL | Browser snapshot and address bar | Re-authorized on remount, allowed fields restored |
 | Plugin state | The current App | Released with the lifecycle and rebuilt on the next start |
 
-The in-process cache, session store and rate-limit counters also keep their process boundaries. Data shared across instances must use the matching shared service: once `redis.url` is configured, their `backend = "auto"` switches to Redis. The framework never turns local state into distributed state on its own; if a cluster should still keep one copy per process, acknowledge it explicitly in `fabric.allow_process_local`, otherwise startup fails.
+The in-process cache, session store and rate-limit counters also keep their process boundaries. Data shared across instances must use the matching shared service: once the matching `session-redis`, `cache-redis`, `security-redis` or `cluster-backends` feature is compiled in and `redis.url` is configured, their `backend = "auto"` switches to Redis; enabling only the `redis` feature is not enough. The framework never turns local state into distributed state on its own; if a cluster should still keep one copy per process, acknowledge it explicitly in `fabric.allow_process_local`, otherwise startup fails.
 
 ## Admission, results and retries
 

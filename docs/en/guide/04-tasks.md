@@ -235,7 +235,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 }
 ```
 
-The publisher writes `ctx.emit_durable(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`; with the key, resending the same order for the same user does not deliver twice. The rules for subscribing and publishing are in [Event subscriptions](07-events.md).
+The publisher writes `ctx.emit_durable(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`; with the key, resending the same order for the same user does not deliver twice to durable subscribers (default and `every_process` subscribers run on every resend). The rules for subscribing and publishing are in [Event subscriptions](07-events.md).
 
 `send_receipt` turns the SMTP result into an `AppErr` of the matching class: a 4xx reply means the message was certainly not taken, so it returns 503; a dropped connection may come after the message was taken, so it returns 502; an invalid address or a permanent rejection returns a 4xx and goes straight to the dead letters. The `Message-ID` comes from the delivery key, so the receiving side can recognize duplicates caused by retries.
 

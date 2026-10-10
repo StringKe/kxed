@@ -235,7 +235,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 }
 ```
 
-发布方写 `ctx.emit_durable(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`，带键后同一用户对同一订单的重发不会多投递，订阅与发布的规则见 [Event 订阅](07-events.md)。
+发布方写 `ctx.emit_durable(OrderPaid { .. }).key(format!("order:{customer}:{order}")).await?`，带键后同一用户对同一订单的重发不会多投递 durable 订阅者（缺省与 `every_process` 订阅者每次都会执行），订阅与发布的规则见 [Event 订阅](07-events.md)。
 
 `send_receipt` 把 SMTP 结果转成对应分类的 `AppErr`：4xx 回复是确定没收下，返回 503；连接中断时邮件可能已被收下，返回 502；地址非法或永久拒收返回 4xx，直接进死信。`Message-ID` 取自投递键，收件端能识别重试造成的重复。
 

@@ -1,0 +1,60 @@
+//! Docker Hub 镜像源前缀：deploy 脚本与 `services` 的 Compose 读同一个 `KXED_SERVICES_REGISTRY`。
+
+use std::process::Command;
+
+pub const VARIABLE: &str = "KXED_SERVICES_REGISTRY";
+
+/// 进程环境里有就用它，没有时读仓库根 `.env`；都没有时不设，脚本回落到 docker.io。
+pub fn forward(command: &mut Command) {
+    let dotenv = std::fs::read_to_string(super::workspace_root().join(".env")).ok();
+    let inherited = std::env::var(VARIABLE).ok();
+    if let Some(registry) = resolve(inherited.as_deref(), dotenv.as_deref()) {
+        command.env(VARIABLE, registry);
+    }
+}
+
+/// 进程环境优先于 `.env`，与 Docker Compose 的取值顺序一致；空值视为没设。
+pub fn resolve(inherited: Option<&str>, dotenv: Option<&str>) -> Option<String> {
+    if let Some(value) = inherited {
+        return non_blank(value);
+    }
+    dotenv?
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once('='))
+        .rfind(|(key, _)| key.trim() == VARIABLE)
+        .and_then(|(_, value)| non_blank(value))
+}
+
+fn non_blank(value: &str) -> Option<String> {
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve;
+
+    #[test]
+    fn the_dotenv_value_is_used_when_the_process_has_none() {
+        let dotenv = "# c\nA=1\nKXED_SERVICES_REGISTRY = pkg.example.com/hub \n";
+        assert_eq!(
+            resolve(None, Some(dotenv)).as_deref(),
+            Some("pkg.example.com/hub")
+        );
+        assert_eq!(resolve(None, None), None);
+    }
+
+    #[test]
+    fn the_process_environment_wins_and_blank_or_commented_values_are_unset() {
+        let dotenv = "KXED_SERVICES_REGISTRY=pkg.example.com/hub\n";
+        assert_eq!(
+            resolve(Some("mirror.example.org"), Some(dotenv)).as_deref(),
+            Some("mirror.example.org")
+        );
+        assert_eq!(resolve(Some(" "), Some(dotenv)), None);
+        assert_eq!(resolve(None, Some("KXED_SERVICES_REGISTRY=\n")), None);
+        assert_eq!(resolve(None, Some("# KXED_SERVICES_REGISTRY=x\n")), None);
+    }
+}

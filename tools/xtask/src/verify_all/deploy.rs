@@ -72,6 +72,7 @@ pub(super) fn run() -> Vec<StepRecord> {
             .current_dir(&root)
             .args(&smoke.args)
             .env(IMAGE_VARIABLE, &image);
+        support::registry::forward(&mut command);
         let replay = format!(
             "{IMAGE_VARIABLE}={image} {} {}",
             smoke.script,

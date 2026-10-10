@@ -1,5 +1,5 @@
 //! `#[on(E, durable)]` 经持久 Task 投递：事务回滚不留记录，未执行的 `Err` 按退避重试、`Settled` 直接进死信，
-//! 订阅者可以派生 Task，显式内存模式与不能加入事务的存储返回明确错误。多进程场景见 `processes`。
+//! 订阅者可以派生 Task，没有存储的 TaskPlugin 与不能加入事务的存储返回明确错误。多进程场景见 `processes`。
 
 use kxed::prelude::*;
 use std::io::Write as _;
@@ -10,6 +10,7 @@ use std::time::Duration;
 
 mod derived;
 mod in_process;
+mod mixed;
 mod payload_limit;
 mod processes;
 

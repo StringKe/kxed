@@ -10,11 +10,13 @@ use kxed_task::{TaskSpec, TaskSubmitError};
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum EmitDurableError {
-    /// Task 运行在没有持久存储的显式内存模式。
+    /// 事件有 durable 订阅者，但 `TaskPlugin` 没有配置存储（不经 `kxed::App` 自行注册时）。
     DurableStorageRequired,
     /// `.within(..)` 需要 SQL Task 存储；Redis 存储或应用自带的 store 不能加入调用方事务。
     TransactionUnsupported,
     Encode(Reject),
+    /// 事件没有 durable 订阅者，其余订阅者与 `emit` 同样没有一方接纳，code 与分类沿用内层 `Reject`。
+    Emit(Reject),
     Submit(TaskSubmitError),
     /// `admitted` 里的订阅者已接纳、会执行，之后的订阅者接纳失败；带同一个 `.key(..)` 重发只补投其余订阅者，
     /// 不带 key 的重发会让已接纳的再执行一次。
@@ -27,8 +29,9 @@ pub enum EmitDurableError {
 impl std::fmt::Display for EmitDurableError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::DurableStorageRequired => formatter
-                .write_str("durable events need persistent Task storage; set tasks.storage.url"),
+            Self::DurableStorageRequired => formatter.write_str(
+                "this event has #[on(E, durable)] subscribers but the TaskPlugin has no storage; register it with with_sql_storage, with_redis_storage or with_storage, or start through kxed::App, which opens tasks.storage.url",
+            ),
             Self::TransactionUnsupported => formatter.write_str(
                 "emit_durable(..).within(..) needs SQL Task storage on the same database as the transaction; drop .within(..) or set tasks.storage.url to that database",
             ),
@@ -40,6 +43,7 @@ impl std::fmt::Display for EmitDurableError {
             Self::Encode(reject) => {
                 write!(formatter, "durable event could not be encoded: {reject:?}")
             }
+            Self::Emit(reject) => write!(formatter, "event was not accepted: {reject}"),
             Self::Submit(error) => write!(
                 formatter,
                 "durable event delivery was not admitted: {error}"
@@ -60,7 +64,7 @@ impl CallFailure for EmitDurableError {
         match self {
             Self::DurableStorageRequired => "event_durable_storage_required",
             Self::TransactionUnsupported => "event_transaction_unsupported",
-            Self::Encode(reject) => CallFailure::code(reject),
+            Self::Encode(reject) | Self::Emit(reject) => CallFailure::code(reject),
             Self::Submit(error) => CallFailure::code(error),
             Self::PartiallyAdmitted { .. } => "event_partially_admitted",
         }
@@ -68,7 +72,7 @@ impl CallFailure for EmitDurableError {
 
     fn class(&self) -> FailureClass {
         match self {
-            Self::Encode(reject) => CallFailure::class(reject),
+            Self::Encode(reject) | Self::Emit(reject) => CallFailure::class(reject),
             Self::Submit(error) => CallFailure::class(error),
             Self::PartiallyAdmitted { .. } => FailureClass::Indeterminate,
             Self::DurableStorageRequired | Self::TransactionUnsupported => FailureClass::Settled,
@@ -77,7 +81,7 @@ impl CallFailure for EmitDurableError {
 
     fn may_have_executed(&self) -> bool {
         match self {
-            Self::Encode(reject) => reject.may_have_executed(),
+            Self::Encode(reject) | Self::Emit(reject) => reject.may_have_executed(),
             Self::Submit(error) => error.may_have_executed(),
             Self::PartiallyAdmitted { .. } => true,
             Self::DurableStorageRequired | Self::TransactionUnsupported => false,
@@ -89,7 +93,7 @@ impl From<EmitDurableError> for crate::AppErr {
     fn from(error: EmitDurableError) -> Self {
         match error {
             EmitDurableError::Submit(error) => error.into(),
-            EmitDurableError::Encode(reject) => reject.into(),
+            EmitDurableError::Encode(reject) | EmitDurableError::Emit(reject) => reject.into(),
             EmitDurableError::PartiallyAdmitted { ref admitted, .. } => {
                 let admitted = admitted.join(",");
                 kxed_core::app_err_of(&error, StatusCode::GATEWAY_TIMEOUT)

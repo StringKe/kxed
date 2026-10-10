@@ -99,12 +99,15 @@ pub mod http {
     pub use axum::http::StatusCode;
     pub use kxed_core::{HttpDrainSignal, RequestContext};
 
-    /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 axum 的 multipart 解析，
+    /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，
     /// 总量受 `server.http.max_body_bytes` 约束。
     pub mod extract {
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
-        pub use axum::extract::{multipart::MultipartError, Multipart};
+        pub use axum::extract::multipart::MultipartError;
+        #[cfg(feature = "multipart")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+        pub use kxed_core::Multipart;
         #[cfg(feature = "validate")]
         #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
         pub use kxed_core::{FieldViolation, Valid, ValidationRejection};

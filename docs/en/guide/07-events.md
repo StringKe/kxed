@@ -163,7 +163,7 @@ chat_posts_seen_total 1
 |---|---|---|
 | `#[on(ChatPosted)]` | Once, only on the process that emitted | Broadcast to the topic; a broadcast already fans out to connections on other processes, so it runs only once |
 | `#[on(ChatPosted, every_process)]` | Once on every process | Each process's own counting or cache invalidation |
-| `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see below |
+| `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable`; `emit_durable` also delivers to the first two kinds | Not used here, see below |
 
 A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the first parameter of a durable subscriber can also be `ctx: &TaskCtx`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. The `ctx` of a subscriber does not carry the publisher's request: `ctx.identity()` is always `None`, and `require_role` and `require_permission` always return 401; when you need the publisher's identity, put the user id in a field of the Event.
 
@@ -196,7 +196,11 @@ ctx.emit_durable(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).aw
 
 `ctx.delivery_key()` is the same on every retry of one event for one subscriber; use it as the idempotency key of a downstream service or the primary key of a dedup table.
 
-When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice. To commit together with a business write, add `.within(&txn)`. It only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile, because a record admitted outside the transaction would not roll back with the business write.
+Publish every event that has a durable subscriber with `emit_durable`. It first admits one durable Task per durable subscriber, then delivers the same event to the default and `every_process` subscribers, so the publisher does not need to know which kind each subscriber is; when an event already in production gains a durable subscriber, change `emit` to `emit_durable` where it is published.
+
+A plain `emit` runs only the other two kinds, and when it skips durable subscribers it counts `kxed_event_durable_skipped_total` and writes a warn. For an event without durable subscribers, `emit_durable` is just an `emit` and needs no Task storage. With `.within(&txn)`, only the durable records commit with the transaction; the other subscribers are dispatched at `.await`.
+
+When the publisher gets `CommitUnknown` or `PartiallyAdmitted`, it just resends as is: with `.key(..)`, the same key and content are not delivered twice to durable subscribers, while default and `every_process` subscribers run every time. To commit together with a business write, add `.within(&txn)`. It only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile, because a record admitted outside the transaction would not roll back with the business write.
 
 Failures are handled by the error's `class()`: failures that certainly did not run and failures with an unknown result are retried with backoff, and settled failures (such as 4xx) go straight to the dead letters. `AppErr::internal` counts as unknown and is retried. The class decides however long the error text is, and once a delivery is a dead letter, the `failure` returned by `dead_letters` names the subscriber, the Event and the cause. The classes are in [failure classes](../../GLOSSARY.md#失败分类).
 

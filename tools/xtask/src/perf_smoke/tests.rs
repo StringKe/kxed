@@ -35,7 +35,7 @@ fn only_rate_floor_failures_are_left_to_the_majority_vote() {
             "a failure without a FAIL_RATE line is never voted away: {unexplained:?}"
         );
     }
-    let check = gate_check(2, &gate_run(false, &broken));
+    let check = gate_check(2, &gate_run(false, &broken), true);
     assert_eq!(
         (check.verdict, check.name.as_str()),
         ("FAIL", "kxed-gates run 2")

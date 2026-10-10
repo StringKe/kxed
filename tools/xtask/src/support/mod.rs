@@ -7,6 +7,7 @@ pub mod ports;
 pub mod privileged;
 pub mod process;
 pub mod rate_limit;
+pub mod registry;
 pub mod smoke_ports;
 pub mod toolchain;
 

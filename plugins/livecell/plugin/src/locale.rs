@@ -1,12 +1,13 @@
 //! 请求侧的 locale 协商与切换 action。接入节点按 `kxed_locale` cookie、Viewer 偏好与
 //! `Accept-Language` 协商，转发时把结果交给 owner，owner 只按本机可协商集合复核。
 
-use axum::extract::{Json, State};
+use axum::extract::State;
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::Router;
+use kxed_core::Json;
 use kxed_livecell::i18n::{cookie_locale, locale_set_cookie};
 use kxed_livecell::{LivecellRuntime, Locale, LocaleInputs, Viewer};
 use std::sync::Arc;

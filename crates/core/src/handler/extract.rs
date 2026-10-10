@@ -1,4 +1,4 @@
-//! handler 的 `Json`、`Query`、`Form` 与 `Path`：解析失败与 `Valid<..>` 一样返回带 `error` 码的 JSON `AppErr`，
+//! handler 的 `Json`、`Query`、`Form`、`Path`（与 `multipart` 模块的 `Multipart`）：解析失败与 `Valid<..>` 一样返回带 `error` 码的 JSON `AppErr`，
 //! 客户端按同一个 `error` 字段分支，不必区分 axum 原生的 text/plain 拒绝。
 
 use crate::handler::AppErr;
@@ -53,7 +53,7 @@ extractor!(
     Form
 );
 extractor!(
-    /// 路径参数；解析失败是 400 `invalid_path`。
+    /// 路径参数；解析失败是 400 `invalid_path`，路由模板与类型不符是 500。
     Path
 );
 
@@ -180,13 +180,23 @@ fn query_rejection(rejection: QueryRejection) -> AppErr {
     AppErr::new(StatusCode::BAD_REQUEST, rejection.body_text()).with_code("invalid_query")
 }
 
-/// 路由模板与参数类型不符（如 `MissingPathParams`）是 500，仍带 `invalid_path` 便于定位。
 fn path_rejection(rejection: PathRejection) -> AppErr {
-    AppErr::new(rejection.status(), rejection.body_text()).with_code("invalid_path")
+    rejected(rejection.status(), rejection.body_text(), "invalid_path")
 }
 
 fn invalid_body(status: StatusCode, message: String) -> AppErr {
-    AppErr::new(status, message).with_code("invalid_body")
+    rejected(status, message, "invalid_body")
+}
+
+/// 5xx 是路由模板与提取类型不符（如 `MissingPathParams`）这类服务端缺陷：原文带 Rust 类型名，只进 error 日志，
+/// 响应体与其余 5xx 一样固定，code 照留便于定位。
+#[track_caller]
+pub(super) fn rejected(status: StatusCode, message: String, code: &'static str) -> AppErr {
+    if status.is_server_error() {
+        AppErr::internal(message).with_code(code)
+    } else {
+        AppErr::new(status, message).with_code(code)
+    }
 }
 
 fn unsupported_media_type(message: String) -> AppErr {

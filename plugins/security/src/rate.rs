@@ -11,7 +11,8 @@ use tower_governor::key_extractor::KeyExtractor;
 
 pub(crate) type RateKeyFn = dyn Fn(&HeaderMap) -> Option<String> + Send + Sync;
 
-/// 来源 hash 到固定数量的 bucket，限制 limiter key 基数；全局限流与分档限流共用同一个 key。
+/// 全局限流把来源 hash 到固定数量的 bucket，限制 tower_governor 表的 key 基数；分档限流按完整 64 位 hash 计数，
+/// 低频档位下 bucket 碰撞会让不相关的来源共用分钟到小时级的额度。
 #[derive(Clone)]
 pub(crate) struct ClientKey {
     policy: TrustedProxyPolicy,
@@ -38,6 +39,16 @@ impl ClientKey {
 
     fn bucket(&self, value: impl Hash) -> u32 {
         (self.hash_builder.hash_one(value) % u64::from(self.buckets)) as u32
+    }
+
+    /// 分档限流的 key：同一来源取值与全局一致，host 未注入 ConnectInfo 时同样共用一个 key。
+    pub(crate) fn exact<T>(&self, request: &Request<T>) -> Result<u64, NoClient> {
+        Ok(match self.client(request)? {
+            Client::Custom(key) => self.hash_builder.hash_one(key),
+            Client::Address(address) => {
+                address.map_or(0, |address| self.hash_builder.hash_one(address))
+            }
+        })
     }
 
     /// host 未注入 ConnectInfo（非 kxed host 或单测 oneshot）时为 `Address(None)`，全部请求共用一个 key；

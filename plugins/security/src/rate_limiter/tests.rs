@@ -5,7 +5,7 @@ use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::time::Duration;
 
 fn quota(name: &'static str, burst: u32) -> RateQuota {
-    RateQuota::new(name, 1, burst).unwrap()
+    RateQuota::new(name, 1, burst)
 }
 
 async fn spend(limiter: &RateLimiter, quota: &RateQuota, key: &str, times: u32) {
@@ -36,8 +36,9 @@ async fn burst_is_admitted_and_the_next_call_waits() {
 #[tokio::test]
 async fn minute_and_hour_quotas_refill_over_their_period() {
     let limiter = RateLimiter::process_local();
-    let sms = RateQuota::per_minute("sms", 1, 1).unwrap();
-    let login = RateQuota::per_hour("login", 5, 5).unwrap();
+    const SMS: RateQuota = RateQuota::per_minute("sms", 1, 1);
+    let sms = SMS;
+    let login = RateQuota::per_hour("login", 5, 5);
     spend(&limiter, &sms, "phone-1", 1).await;
     spend(&limiter, &login, "phone-1", 5).await;
     for (quota, shortest) in [(&sms, 30), (&login, 600)] {
@@ -51,7 +52,7 @@ async fn minute_and_hour_quotas_refill_over_their_period() {
             other => panic!("{} must wait for its period: {other:?}", quota.name()),
         }
     }
-    let per_second = RateQuota::new("sms", 1, 1).unwrap();
+    let per_second = RateQuota::new("sms", 1, 1);
     spend(&limiter, &per_second, "phone-1", 1).await;
 }
 
@@ -64,7 +65,7 @@ async fn keys_and_quotas_count_separately() {
     assert!(limiter.check(&export, "account-1").await.is_err());
     spend(&limiter, &export, "account-2", 1).await;
     spend(&limiter, &sms, "account-1", 1).await;
-    let wider = RateQuota::new("export", 1, 2).unwrap();
+    let wider = RateQuota::new("export", 1, 2);
     spend(&limiter, &wider, "account-1", 2).await;
 }
 
@@ -73,10 +74,11 @@ async fn keys_and_quotas_count_separately() {
 async fn distinct_quotas_are_bounded() {
     let limiter = RateLimiter::process_local();
     for index in 0..64 {
-        let quota = RateQuota::new(format!("operation-{index}"), 1, 1).unwrap();
+        let name = format!("operation-{index}");
+        let quota = RateQuota::try_per(name, 1, Duration::from_secs(1), 1).unwrap();
         spend(&limiter, &quota, "account-1", 1).await;
     }
-    let overflow = RateQuota::new("operation-64", 1, 1).unwrap();
+    let overflow = RateQuota::new("operation-64", 1, 1);
     assert_eq!(
         limiter.check(&overflow, "account-1").await,
         Err(RateLimitError::Unavailable)
@@ -107,7 +109,7 @@ fn a_full_table_rejects_only_new_keys() {
 #[tokio::test]
 async fn full_table_sweeps_are_throttled() {
     let limiters = super::process::Limiters::with_capacity(1);
-    let fast = RateQuota::new("fast", 1_000, 1).unwrap();
+    let fast = RateQuota::new("fast", 1_000, 1);
     assert_eq!(limiters.check(&fast, "first"), Ok(()));
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert_eq!(
@@ -125,6 +127,7 @@ async fn full_table_sweeps_are_throttled() {
 
 #[test]
 fn invalid_quotas_are_rejected() {
+    let second = Duration::from_secs(1);
     for (name, rate, burst) in [
         ("", 1, 1),
         ("has space", 1, 1),
@@ -133,20 +136,36 @@ fn invalid_quotas_are_rejected() {
         ("ok", 1_000_001, 1),
     ] {
         assert_eq!(
-            RateQuota::new(name, rate, burst),
+            RateQuota::try_per(name, rate, second, burst),
             Err(InvalidRateQuota),
             "{name} {rate} {burst}"
         );
     }
     let long = "x".repeat(129);
-    assert_eq!(RateQuota::new(long, 1, 1), Err(InvalidRateQuota));
-    let widest = RateQuota::new("x".repeat(128), 1_000_000, 1_000_000);
+    assert_eq!(
+        RateQuota::try_per(long, 1, second, 1),
+        Err(InvalidRateQuota)
+    );
+    let widest = RateQuota::try_per("x".repeat(128), 1_000_000, second, 1_000_000);
     assert!(widest.is_ok());
     for period in [Duration::from_millis(500), Duration::from_secs(86_401)] {
-        assert_eq!(RateQuota::per("ok", 1, period, 1), Err(InvalidRateQuota));
+        assert_eq!(
+            RateQuota::try_per("ok", 1, period, 1),
+            Err(InvalidRateQuota)
+        );
     }
-    assert!(RateQuota::per("ok", 1, Duration::from_secs(86_400), 1).is_ok());
-    assert!(RateQuota::per_hour("ok", 1_000_000, 1).is_ok());
+    assert!(RateQuota::try_per("ok", 1, Duration::from_secs(86_400), 1).is_ok());
+    assert_eq!(
+        RateQuota::per_hour("ok", 1_000_000, 1),
+        RateQuota::try_per("ok", 1_000_000, Duration::from_secs(3_600), 1).unwrap()
+    );
+}
+
+/// 常量配额在编译期校验；运行期调用 `const fn` 构造非法配额时 panic，不会得到一个不生效的计数器。
+#[test]
+fn const_constructors_panic_on_invalid_values() {
+    let panicked = std::panic::catch_unwind(|| RateQuota::per_minute("has space", 1, 1));
+    assert!(panicked.is_err());
 }
 
 #[test]
@@ -224,7 +243,7 @@ async fn processes_share_one_handler_counter_in_redis() {
         Err(RateLimitError::Limited { retry_after }) if retry_after > Duration::ZERO
     ));
     spend(&second_limiter, &quota("sms", 1), &account, 1).await;
-    let hourly = RateQuota::per_hour("sms", 1, 1).unwrap();
+    let hourly = RateQuota::per_hour("sms", 1, 1);
     spend(&first_limiter, &hourly, &account, 1).await;
     assert!(matches!(
         second_limiter.check(&hourly, &account).await,
