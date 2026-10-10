@@ -453,6 +453,7 @@
 ### 仓库
 
 - `cargo xtask release` 新增 `deploy-template` 步骤，verify-all 的 `deploy` 阶段新增 `template` 一步：把 `examples/hello` 复制成 `my-app` 工程，用 `deploy/template/Dockerfile` 构建、运行并检查 `9090` 上的 `/readyz`；设了 `KXED_SERVICES_REGISTRY` 时 `# syntax` 前端与基础镜像经镜像源拉取。
+- `kxed::testing::TestCluster::stop` 与 `cargo xtask` 多进程场景冻结节点前，macOS 上也检查节点是否持有共享 SQLite 文件的写锁（`fcntl(F_GETLK)`，进程状态用 `proc_pidinfo`），持锁就放行片刻再冻结；原来只有 Linux 检查，macOS 上偶尔冻住持写锁的节点，其余节点的 Task 存储一直 `SQLITE_BUSY`，mixed-cluster N=3 的房间结算因此停住。
 - `cargo xtask docs-check` 新增规则：`docs/UPGRADING.md` 小节的散文或表格提到 `removed_names.rs` 名单里的名字时，要么是 `upgrading_links.rs` 为它登记的现行小节，要么链接到该小节；Event 发布的五个小节合并为 [events](docs/UPGRADING.md#events)，push 的两个小节合并为 [push](docs/UPGRADING.md#push)。
 - Livecell 浏览器用例 `kxedNotification` 与 `kxedHover` 在同一个 task 里插入、初始化、派发事件并读状态，`kxedDisclosure` 与 overlay 用例改为轮询到期望值再做下一步，主机繁忙时不再因真实时钟竞态误报。
 - `cargo xtask perf-smoke --one-vcpu` 下 `kxed-gates` 的 `FAIL_RATE` 记 `INFO`，`FAIL_CONTRACT` 照常判 FAIL；上限表为空时结论是 `PERF_SMOKE UNKNOWN`。

@@ -8,6 +8,8 @@ pub use reqwest;
 mod cluster;
 #[cfg(unix)]
 mod freeze;
+#[cfg(all(test, unix))]
+mod freeze_tests;
 mod http;
 mod socket;
 mod ws;

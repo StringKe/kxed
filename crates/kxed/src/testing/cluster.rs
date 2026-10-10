@@ -100,9 +100,9 @@ impl TestCluster {
         Ok(())
     }
 
-    /// SIGSTOP：进程保留连接但不再响应，用来模拟卡死而不是崩溃。Task 存储是 SQLite 文件时，Linux 上避开节点持写锁的瞬间再冻结；
-    /// 其他系统没有 `/proc/locks`，直接冻结，持锁节点会让其余节点的 Task 写入挂到 `resume`，边界见 `capabilities/task/STORAGE.md`。
-    /// 每次冻结前最多放行 200 次（每次 20ms），始终持锁时返回 `TimedOut`；Linux 上库文件不存在时返回 `NotFound`，两种情况节点都保持运行。
+    /// SIGSTOP：进程保留连接但不再响应，用来模拟卡死而不是崩溃。Task 存储是 SQLite 文件时避开节点持写锁的瞬间再冻结（Linux 读 `/proc/locks`，macOS 用 `F_GETLK`，边界见 `capabilities/task/STORAGE.md`），
+    /// 测试进程自己不能持有这个库的连接：macOS 上探测关闭 fd 时会释放本进程在该文件上的 POSIX 锁。
+    /// 每次冻结前最多放行 200 次（每次 20ms），始终持锁时返回 `TimedOut`；库文件不存在时返回 `NotFound`，两种情况节点都保持运行。
     pub fn stop(&self, index: usize) -> io::Result<()> {
         let database = freeze::sqlite_file(&self.tasks_url(), &self.node_directory(index));
         freeze::stop_outside_write_lock(self.pid(index)?, database.as_deref())
