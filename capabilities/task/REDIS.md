@@ -141,4 +141,4 @@ cargo test --locked -p kxed-task --features storage-redis --test storage_redis -
 
 共享后端性能由 `KXED_TASK_BENCH_DATABASE_URL` 选择，运行 `benchmark/` 中的 `kxed-task-orchestrator`，覆盖 N=1/2/4/8/10 的 Normal 与 MapReduce 完成吞吐、延迟、CPU、RSS 和参与进程。配置见 [benchmark README](../../benchmark/README.md)，实测数字见 [验收记录](../../docs/verification/README.md)。
 
-实现通过 Context7 核对 [Redis Lua 原子性](https://redis.io/docs/latest/develop/programmability/eval-intro/)、[Redis 事务不回滚](https://redis.io/docs/latest/develop/using-commands/transactions/)、[Valkey 持久化](https://valkey.io/topics/persistence/)和[Valkey 异步复制](https://valkey.io/topics/replication/)。INFO 的服务端字段通过 Exa 和真实 Redis/Valkey 实例核对：[Redis INFO](https://redis.io/docs/latest/commands/info/)。
+实现依据 [Redis Lua 原子性](https://redis.io/docs/latest/develop/programmability/eval-intro/)、[Redis 事务不回滚](https://redis.io/docs/latest/develop/using-commands/transactions/)、[Valkey 持久化](https://valkey.io/topics/persistence/)和[Valkey 异步复制](https://valkey.io/topics/replication/)。INFO 的服务端字段依据 [Redis INFO](https://redis.io/docs/latest/commands/info/)，并在真实 Redis 与 Valkey 实例上核对。

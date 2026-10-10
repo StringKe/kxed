@@ -35,7 +35,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 | [`prometheus-session.test.yaml`](prometheus-session.test.yaml) | HTTP session |
 | [`prometheus-availability.test.yaml`](prometheus-availability.test.yaml) | target 丢失与 Watchdog |
 
-每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式通过 Context7 核对 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
+每条比例或持续时间判据都配一条常态负向断言，证明它在正常收敛与正常升级窗口里保持静默。测试格式依据 [Prometheus 规则测试文档](https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/)。
 
 EC2 上由主机 Prometheus agent 或受控 sidecar 抓取 loopback metrics：全部 preset 的运维面都在 `server.management.bind`，抓取 `http://127.0.0.1:9090/metrics`；业务端口对 `/healthz`、`/readyz` 与 `/metrics` 返回 404。9090 与 Prometheus 默认的 web 监听端口相同，同机运行的 agent 须以 `--web.listen-address` 改用其他端口。NGINX 和 Caddy 的公网入口对 `/metrics` 返回 404。
 

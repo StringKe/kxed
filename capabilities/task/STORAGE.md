@@ -44,7 +44,7 @@ async fn tasks(database: sea_orm::DatabaseConnection) -> Result<TaskPlugin, kxed
 }
 ```
 
-`SqlTaskStore::connect` 初始化 Task、Cron 与图 schema，并返回已通过健康检查的存储。表、索引与审计列齐备时只读取数据库目录，避免扩容启动重复执行 DDL，阻塞正在运行的 Task/Cron 事务。首次 PostgreSQL 初始化使用事务级 advisory lock，避免多个新进程同时创建系统目录对象时冲突；事务结束后自动释放。锁的语义通过 Context7 查询 [PostgreSQL 官方文档](https://www.postgresql.org/docs/18/explicit-locking.html)核对。独立 `TaskService::with_storage(settings, app_state, store).await` 创建后立即可执行，应用应在业务服务准备好之后调用。
+`SqlTaskStore::connect` 初始化 Task、Cron 与图 schema，并返回已通过健康检查的存储。表、索引与审计列齐备时只读取数据库目录，避免扩容启动重复执行 DDL，阻塞正在运行的 Task/Cron 事务。首次 PostgreSQL 初始化使用事务级 advisory lock，避免多个新进程同时创建系统目录对象时冲突；事务结束后自动释放。锁的语义见 [PostgreSQL 官方文档](https://www.postgresql.org/docs/18/explicit-locking.html)。独立 `TaskService::with_storage(settings, app_state, store).await` 创建后立即可执行，应用应在业务服务准备好之后调用。
 
 TaskPlugin 在 start 检查存储健康，在整个 Plugin 图激活后才领取恢复任务。SQL 健康检查读完 namespace 的全部记录，耗时随行数增长。
 
@@ -423,7 +423,7 @@ sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请�
 
 PostgreSQL 与 TiDB 上带期限的接纳另经一道接纳许可，同时至多 `max_connections - 1` 个，许可随事务持有到提交或回滚结束。期限内取不到许可返回确定未写入的 `Overloaded`，接纳洪峰因此占不满连接池。不带期限的读写在连接池上等连接超时时按池的状态分类：池已满且没有空闲连接时语句没有发出，返回确定未写入的 `Overloaded`；池未满时的超时来自新建连接失败，返回 `Unavailable`。`connect` 自建池上 BEGIN 的本地期限到期按同一判据分类。后台的领取、续租、检查点、结算、清理与 Cron 扫描把两者一样按 `storage_retry_backoff` 退避。控制面闸门与接纳许可各自留出至少 1 条连接，两者同时占满时，续租、领取与结算等其中一个在途操作结束。SQLite 与 MySQL 的接纳走 group commit，不经接纳许可，队列份额见[接纳与幂等](#接纳与幂等)。
 
-租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。`kxed::testing::TestCluster::stop` 与 `cargo xtask` 的多进程场景因此在 SIGSTOP 之后检查节点是否持有共享 SQLite 文件的写锁（Linux 读 `/proc/locks`，macOS 用 `fcntl(F_GETLK)`），持锁就放行片刻再冻结；Linux 与 macOS 之外的系统直接冻结，冻结落在写锁窗口时其余节点的 Task 写入挂到 `resume`。该边界通过 Context7 核对 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
+租约过期不会释放数据库事务锁。PostgreSQL/MySQL 依靠服务端超时回滚暂停进程留下的空闲事务，接管时间还包含数据库锁释放和轮询时间。SQLite 没有独立数据库服务端，暂停进程持有的文件写锁只能在该进程恢复或终止后释放；SQLite 下不承诺在写锁持有者持续 SIGSTOP 时接管。`kxed::testing::TestCluster::stop` 与 `cargo xtask` 的多进程场景因此在 SIGSTOP 之后检查节点是否持有共享 SQLite 文件的写锁（Linux 读 `/proc/locks`，macOS 用 `fcntl(F_GETLK)`），持锁就放行片刻再冻结；Linux 与 macOS 之外的系统直接冻结，冻结落在写锁窗口时其余节点的 Task 写入挂到 `resume`。该边界依据 [PostgreSQL 事务超时](https://www.postgresql.org/docs/18/runtime-config-client.html)、[MySQL session 超时](https://dev.mysql.com/doc/refman/8.0/en/server-system-variables.html)与[锁等待回滚](https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html)。
 
 ## 审计列
 
@@ -629,4 +629,4 @@ Cron 测试覆盖独立连接并发注册与触发、事务中途失败回滚、
 
 GraphStore 测试覆盖封口后重放、输入冲突、按字节比较 key、准入容量、跨连接共享并发配额、候选截断前的重排窗口筛选、阶段与 mapper 完成态恢复、旧租约拒绝、root 与子任务原子结束、分页完整性、TaskId 复用和有界回收。TaskService 测试覆盖单槽执行、单数据库连接下多个图的持续执行、延时与 Cron 图、检查点确认丢失、取消、deadline、内存预留，以及无法提交的记录只停止自身、租约到期后重试一次。独立进程验证 mapper 在 seal 前后被 SIGKILL、reducer 读取部分结果后被 SIGKILL、mapper/reducer 在 SIGSTOP 后接管与旧 owner 恢复，以及新增进程分担图内子任务。
 
-实现依据通过 Context7 核对：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[SeaQuery 查询构建](https://github.com/SeaQL/sea-query/blob/master/README.md)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)。SQLite 文件访问边界通过 Exa 核对：[SQLite WAL](https://www.sqlite.org/wal.html)。
+实现依据：[SeaORM raw SQL](https://www.sea-ql.org/SeaORM/docs/basic-crud/raw-sql/)、[SeaORM 事务使用](https://github.com/SeaQL/sea-orm/blob/master/sea-orm-migration/src/migrator/exec.rs)、[SeaQuery 查询构建](https://github.com/SeaQL/sea-query/blob/master/README.md)、[PostgreSQL 数据库时间](https://www.postgresql.org/docs/18/functions-datetime.html)。SQLite 文件访问边界依据：[SQLite WAL](https://www.sqlite.org/wal.html)。
