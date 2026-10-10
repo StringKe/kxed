@@ -98,7 +98,7 @@ fn deserializable(ident: &syn::Ident, private: &TokenStream2) -> TokenStream2 {
             #[diagnostic::on_unimplemented(
                 message = "#[derive(ConfigSection)] needs `{Self}` to implement `Deserialize`",
                 label = "add `Deserialize` next to `ConfigSection`: `#[derive(Deserialize, ConfigSection)]`",
-                note = "the section is read from the config sources with serde; the following E0277 about `DeserializeOwned` has the same cause"
+                note = "the section is read from the config sources with serde; the following 2 E0277 errors about `Deserialize<'de>` and `DeserializeOwned` have the same cause"
             )]
             trait __KxedConfigDeserialize {}
             #[diagnostic::do_not_recommend]

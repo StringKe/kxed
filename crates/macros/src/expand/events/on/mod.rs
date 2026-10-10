@@ -1,5 +1,6 @@
 mod mode;
 
+use crate::support::context::{context_mistake, rendered, ContextMistake};
 use crate::support::{event_path, is_app_ctx, is_context};
 use mode::{parse_on_args, Delivery};
 use proc_macro::TokenStream;
@@ -8,7 +9,35 @@ use syn::ext::IdentExt;
 use syn::spanned::Spanned;
 use syn::{parse_macro_input, FnArg, ItemFn, Type};
 
-const ON_SIGNATURE: &str = "#[on(Notice)] handler takes an optional context and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`; a durable subscriber may take `ctx: &TaskCtx` instead; the context type must end in `AppCtx` or `TaskCtx`, a type alias is not accepted";
+const CONTEXTS: &[&str] = &["AppCtx", "TaskCtx"];
+const ALIAS: &str = "the type path must end in `AppCtx` or `TaskCtx`, a type alias is not accepted";
+
+/// 报错里的事件类型取 `#[on(..)]` 实际写的路径，用户照抄就能编译。
+fn signature(event: &str) -> String {
+    format!("#[on({event})] handler takes an optional context and the event: `async fn handler(ctx: &AppCtx, event: {event})` or `async fn handler(event: {event})`; a durable subscriber may take `ctx: &TaskCtx` instead")
+}
+
+/// 两个参数时首参不是 `&AppCtx` 或 `&TaskCtx`：按值、`&mut`、别名与其他写法各给一条改法，与 `#[dispatch]` 一致。
+fn wrong_context(ty: &Type, event: &str, event_name: &str) -> String {
+    let advice = match context_mistake(ty, CONTEXTS, &[event_name]) {
+        ContextMistake::NamesContext(name) => {
+            format!("take the context by shared reference: write `ctx: &{name}`")
+        }
+        ContextMistake::Alias => ALIAS.to_owned(),
+        ContextMistake::Other => format!(
+            "the context comes first: write `async fn handler(ctx: &AppCtx, event: {event})`, or `async fn handler(event: {event})` without a context"
+        ),
+    };
+    format!(
+        "#[on({event})] first parameter must be `&AppCtx`, or `&TaskCtx` in a durable subscriber, found `{}`; {advice}",
+        rendered(ty)
+    )
+}
+
+/// 只有一个参数却是上下文（不论按值、`&mut` 还是共享引用）：事件不能省。
+fn context_only(event: &str) -> String {
+    format!("#[on({event})] handler always receives the event after the context; write `async fn handler(ctx: &AppCtx, event: {event})`, or `_: {event}` when the handler does not read the event")
+}
 
 /// 订阅函数的首参：没有、`&AppCtx`，或只给 durable 订阅的 `&TaskCtx`（写出的类型路径原样用于取回投递 Task 的上下文）。
 enum Context {
@@ -28,11 +57,11 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
         Err(error) => return error.to_compile_error().into(),
     };
     let input = parse_macro_input!(item as ItemFn);
-    let context = match inspect(&input, args.delivery) {
+    let context = match inspect(&input, &args.event, args.delivery) {
         Ok(context) => context,
         Err(error) => return error.to_compile_error().into(),
     };
-    let returns_unit = match returns_unit(&input.sig.output) {
+    let returns_unit = match returns_unit(&input.sig.output, &rendered(&args.event)) {
         Ok(unit) => unit,
         Err(error) => return error.to_compile_error().into(),
     };
@@ -137,13 +166,19 @@ pub(crate) fn expand_on(attr: TokenStream, item: TokenStream) -> TokenStream {
     expanded.into()
 }
 
-fn inspect(input: &ItemFn, delivery: Delivery) -> syn::Result<Context> {
+fn inspect(input: &ItemFn, event: &syn::Path, delivery: Delivery) -> syn::Result<Context> {
     if input.sig.asyncness.is_none() {
         return Err(syn::Error::new_spanned(
             &input.sig,
             "#[on] requires an async function; write `async fn`",
         ));
     }
+    let event_name = event
+        .segments
+        .last()
+        .map(|segment| segment.ident.to_string())
+        .unwrap_or_default();
+    let event = rendered(event);
     let arguments = input.sig.inputs.len();
     if !(1..=2).contains(&arguments)
         || input
@@ -152,17 +187,24 @@ fn inspect(input: &ItemFn, delivery: Delivery) -> syn::Result<Context> {
             .iter()
             .any(|argument| !matches!(argument, FnArg::Typed(_)))
     {
-        return Err(syn::Error::new_spanned(&input.sig.inputs, ON_SIGNATURE));
+        return Err(syn::Error::new_spanned(
+            &input.sig.inputs,
+            signature(&event),
+        ));
     }
     let Some(FnArg::Typed(first)) = input.sig.inputs.first() else {
-        return Err(syn::Error::new_spanned(&input.sig.inputs, ON_SIGNATURE));
+        return Err(syn::Error::new_spanned(
+            &input.sig.inputs,
+            signature(&event),
+        ));
     };
     if arguments == 1 {
-        if is_app_ctx(&first.ty) || is_context(&first.ty, "TaskCtx") {
-            return Err(syn::Error::new_spanned(
-                &first.ty,
-                "#[on(Notice)] handler always receives the event after the context; add it as the second argument, written `_: Notice` when the handler does not read it",
-            ));
+        let named_context = matches!(
+            context_mistake(&first.ty, CONTEXTS, &[]),
+            ContextMistake::NamesContext(_)
+        );
+        if named_context {
+            return Err(syn::Error::new_spanned(&first.ty, context_only(&event)));
         }
         return Ok(Context::None);
     }
@@ -170,7 +212,8 @@ fn inspect(input: &ItemFn, delivery: Delivery) -> syn::Result<Context> {
         return Ok(Context::App);
     }
     if !is_context(&first.ty, "TaskCtx") {
-        return Err(syn::Error::new_spanned(&first.ty, ON_SIGNATURE));
+        let message = wrong_context(&first.ty, &event, &event_name);
+        return Err(syn::Error::new_spanned(&first.ty, message));
     }
     if delivery != Delivery::Durable {
         return Err(syn::Error::new_spanned(
@@ -179,12 +222,12 @@ fn inspect(input: &ItemFn, delivery: Delivery) -> syn::Result<Context> {
         ));
     }
     let Type::Reference(reference) = &*first.ty else {
-        return Err(syn::Error::new_spanned(&first.ty, ON_SIGNATURE));
+        return Err(syn::Error::new_spanned(&first.ty, signature(&event)));
     };
     Ok(Context::Task(reference.elem.clone()))
 }
 
-fn returns_unit(output: &syn::ReturnType) -> syn::Result<bool> {
+fn returns_unit(output: &syn::ReturnType, event: &str) -> syn::Result<bool> {
     match output {
         syn::ReturnType::Default => Ok(true),
         syn::ReturnType::Type(_, output) => match &**output {
@@ -200,7 +243,7 @@ fn returns_unit(output: &syn::ReturnType) -> syn::Result<bool> {
             }
             other => Err(syn::Error::new_spanned(
                 other,
-                "#[on(Notice)] handler must return `()` or `Result<(), E>`",
+                format!("#[on({event})] handler must return `()` or `Result<(), E>`"),
             )),
         },
     }

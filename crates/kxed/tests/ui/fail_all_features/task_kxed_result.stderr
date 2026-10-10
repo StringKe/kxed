@@ -5,7 +5,7 @@ error[E0277]: `Box<(dyn StdError + Send + std::marker::Sync + 'static)>` cannot 
   |                                           ^^^^^^ write `Result<O, AppErr>` here, or derive Serialize and Deserialize on the error type
   |
   = help: the trait `__KxedTaskError` is not implemented for `Box<(dyn StdError + Send + std::marker::Sync + 'static)>`
-  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
+  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`; the following 2 E0277 errors about `Deserialize<'de>` and `Serialize` have the same cause
 note: required by a bound in `__KxedTaskErrorChecked`
  --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
   |

@@ -111,7 +111,7 @@ fn serializable_error(
             #[diagnostic::on_unimplemented(
                 message = "`{Self}` cannot be a Resident error: Resident errors cross processes and must be Serialize + Deserialize + Clone",
                 label = "write `Result<Self, AppErr>` here, or derive Clone, Serialize and Deserialize on the error type",
-                note = "`kxed::Result` boxes `dyn Error` and is only for `main`; `activate` returns `Result<Self, AppErr>` or its own error type with `#[derive(Clone, Serialize, Deserialize)]`"
+                note = "`kxed::Result` boxes `dyn Error` and is only for `main`; `activate` returns `Result<Self, AppErr>` or its own error type with `#[derive(Clone, Serialize, Deserialize)]`; the following 3 E0277 errors about `Clone`, `Deserialize<'de>` and `Serialize` have the same cause"
             )]
             trait __KxedResidentError {}
             #[diagnostic::do_not_recommend]

@@ -1,5 +1,11 @@
-error: #[on(Notice)] handler always receives the event after the context; add it as the second argument, written `_: Notice` when the handler does not read it
+error: #[on(CacheBust)] handler always receives the event after the context; write `async fn handler(ctx: &AppCtx, event: CacheBust)`, or `_: CacheBust` when the handler does not read the event
  --> tests/ui/fail/on_context_only.rs:8:24
   |
 8 | async fn refresh(_ctx: &AppCtx) {}
   |                        ^^^^^^^
+
+error: #[on(CacheBust)] handler always receives the event after the context; write `async fn handler(ctx: &AppCtx, event: CacheBust)`, or `_: CacheBust` when the handler does not read the event
+  --> tests/ui/fail/on_context_only.rs:12:25
+   |
+12 | async fn by_value(_ctx: AppCtx) {}
+   |                         ^^^^^^

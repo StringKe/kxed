@@ -220,7 +220,7 @@ fn serializable_error(
             #[diagnostic::on_unimplemented(
                 message = "`{Self}` cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize",
                 label = "write `Result<O, AppErr>` here, or derive Serialize and Deserialize on the error type",
-                note = "`kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`"
+                note = "`kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`; the following 2 E0277 errors about `Deserialize<'de>` and `Serialize` have the same cause"
             )]
             trait __KxedTaskError {}
             #[diagnostic::do_not_recommend]

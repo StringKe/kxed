@@ -1,11 +1,23 @@
-error: #[on(Notice)] handler takes an optional context and the event: `async fn handler(ctx: &AppCtx, event: Notice)` or `async fn handler(event: Notice)`; a durable subscriber may take `ctx: &TaskCtx` instead; the context type must end in `AppCtx` or `TaskCtx`, a type alias is not accepted
+error: #[on(Notice)] first parameter must be `&AppCtx`, or `&TaskCtx` in a durable subscriber, found `Notice`; the context comes first: write `async fn handler(ctx: &AppCtx, event: Notice)`, or `async fn handler(event: Notice)` without a context
  --> tests/ui/fail/on_context_by_value.rs:8:26
   |
 8 | async fn observe(_event: Notice, _ctx: AppCtx) {}
   |                          ^^^^^^
 
-error: #[on] only durable subscribers run inside a Task and receive `&TaskCtx`; add `durable` or take `ctx: &AppCtx`
-  --> tests/ui/fail/on_context_by_value.rs:12:29
+error: #[on(Notice)] first parameter must be `&AppCtx`, or `&TaskCtx` in a durable subscriber, found `AppCtx`; take the context by shared reference: write `ctx: &AppCtx`
+  --> tests/ui/fail/on_context_by_value.rs:12:25
    |
-12 | async fn task_context(_ctx: &TaskCtx, _event: Notice) {}
+12 | async fn by_value(_ctx: AppCtx, _event: Notice) {}
+   |                         ^^^^^^
+
+error: #[on(Notice)] first parameter must be `&AppCtx`, or `&TaskCtx` in a durable subscriber, found `&mut AppCtx`; take the context by shared reference: write `ctx: &AppCtx`
+  --> tests/ui/fail/on_context_by_value.rs:15:26
+   |
+15 | async fn exclusive(_ctx: &mut AppCtx, _event: Notice) {}
+   |                          ^^^^^^^^^^^
+
+error: #[on] only durable subscribers run inside a Task and receive `&TaskCtx`; add `durable` or take `ctx: &AppCtx`
+  --> tests/ui/fail/on_context_by_value.rs:19:29
+   |
+19 | async fn task_context(_ctx: &TaskCtx, _event: Notice) {}
    |                             ^^^^^^^^

@@ -429,6 +429,7 @@
 ### 修复
 
 - search：`SearchPlugin` 启动时引擎不可达、没建成的登记索引，原来在没开同步时无人补建，此后写入一直返回 `InvalidRequest`（索引不存在）。`Search` 现在记下这些索引，在首次 `keys`、`search`、`sync`、`remove` 或 `flush` 前补建，补建仍不可达时这次调用返回 `Unavailable`。改字段类型的升级步骤见 [SYNC.md](plugins/search/SYNC.md#改字段类型)。
+- 宏：`#[on]` 首参写成按值、`&mut` 或类型别名时，首条报错按写法给出改法，与 `#[dispatch]` 一致；只写一个按值上下文时报事件不能省，不再落到 rustc 的 E0308；报错里的事件类型取 `#[on(..)]` 实际写的路径。Task、Resident 与 ConfigSection 守卫的 note 点名其后同一原因的全部约束报错。
 - Task：PostgreSQL、MySQL 与 TiDB 上，提示触发的领取遇到图行被其他事务锁住（root 的封口、map 检查点或其他进程的领取），领取内的 3 次短退避用完后返回空批次，提示已被消费，child 要等下一次存储轮询才被领取；`storage_poll_interval` 设得长时图会长时间停在 `WaitingChildren`。领取现在经 `ClaimedTasks::contended` 报告持锁跳过，dispatcher 按 `storage_retry_backoff` 重领。
 - search：HTTP 引擎 URL 里百分号编码的用户名与密码先解码再放进 Basic 认证头，密码含 `@`、`:` 时按 `%40`、`%3A` 写即可认证。
 - 文档：合同与教程写明二进制字段用 `Bytes` 或 `serde_bytes`，普通 `Vec<u8>` 在 CBOR 下按整数序列编码；基准的二进制载荷改用 `Bytes`。
