@@ -36,6 +36,9 @@ mod patch_markers;
 mod patch_markers_tests;
 mod patch_retirement;
 mod patches;
+mod prelude;
+#[cfg(test)]
+mod prelude_tests;
 mod process_local;
 #[cfg(test)]
 mod process_local_tests;
@@ -98,6 +101,7 @@ const RULES: &[&str] = &[
     "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
     "config keys quoted in prose are listed in a key table or are a ConfigSection namespace",
     "the docs/SCALING.md process-local table matches ProcessLocalSurface",
+    "the docs/SPEC.md prelude table matches crates/kxed/src/prelude.rs",
     "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",
     "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
     "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
@@ -175,6 +179,12 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         failures.extend(process_local::check(
             &scaling,
             &read(root, process_local::TOPOLOGY)?,
+        ));
+    }
+    if tracked.is_file(prelude::SPEC) && tracked.is_file(prelude::PRELUDE) {
+        failures.extend(prelude::check(
+            &read(root, prelude::SPEC)?,
+            &read(root, prelude::PRELUDE)?,
         ));
     }
     failures.extend(config_keys::run(root, tracked)?);
