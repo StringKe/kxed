@@ -1,19 +1,58 @@
 use super::{record, SqlTaskStore, TaskAdmission, TaskId, TaskStoreError};
+use kxed_core::database::ErrorCause;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait};
-use sea_orm::ConnectionTrait;
+use sea_orm::{ConnectionTrait, DbErr};
+
+/// 接纳语句在谁的连接上执行：只有调用方事务里被拒的语句说明事务开在别的库上。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum On {
+    Store,
+    Caller,
+}
+
+impl On {
+    pub(super) fn failed(
+        self,
+        error: DbErr,
+        otherwise: impl FnOnce(DbErr) -> TaskStoreError,
+    ) -> TaskStoreError {
+        if self == Self::Caller && wrong_database(&error) {
+            return TaskStoreError::TransactionWrongDatabase;
+        }
+        otherwise(error)
+    }
+}
+
+/// 缺表、缺 schema 或无权限（SQLite 码 1、SQLSTATE 类 42 与 `3F000`）时语句确定没有执行；
+/// 唯一约束、锁等待与断连不在其中，仍按幂等冲突、可重试与结果未知处理。
+fn wrong_database(error: &DbErr) -> bool {
+    let cause = ErrorCause::of(error);
+    let missing = matches!(cause.code.as_deref(), Some("1" | "3F000"))
+        || cause
+            .code
+            .as_deref()
+            .is_some_and(|code| code.starts_with("42"));
+    if cause.kind != "database" || cause.connection || cause.transient || !missing {
+        return false;
+    }
+    tracing::warn!(
+        code = cause.code.as_deref(),
+        "Task admission inside the caller's transaction was rejected; the transaction is not on the Task storage database"
+    );
+    true
+}
 
 impl SqlTaskStore {
     /// 在调用方的连接或事务里写入一条接纳记录，提交权在调用方：回滚则记录不存在，提交后才可领取。
-    /// 连接必须指向与本 store 相同的数据库与 schema；语句失败一律报 `Unavailable`，调用方的事务决定结局。
+    /// 连接必须指向与本 store 相同的数据库与 schema，否则返回 `TransactionWrongDatabase`；
+    /// 其余语句失败报 `Unavailable`，调用方的事务决定结局。
     pub async fn admit_in<C: ConnectionTrait>(
         &self,
         connection: &C,
         task: TaskAdmission,
     ) -> Result<TaskId, TaskStoreError> {
         if connection.get_database_backend() != super::backend(&self.database)? {
-            return Err(TaskStoreError::InvalidConfig(
-                "connection backend differs from task storage",
-            ));
+            return Err(TaskStoreError::TransactionWrongDatabase);
         }
         task.validate()?;
         let by = self.audit.stamp(&task.actor)?;
@@ -21,7 +60,7 @@ impl SqlTaskStore {
         if let Some(existing) = self.admitted_in(connection, &task).await? {
             return Ok(existing);
         }
-        self.admit_on(connection, &task, &by)
+        self.admit_on(connection, &task, &by, On::Caller)
             .await
             .map_err(|error| match error {
                 TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
@@ -46,10 +85,9 @@ impl SqlTaskStore {
                     .add(Expr::col("expires").gt(self.now())),
             )
             .to_owned();
-        let Some(row) = connection
-            .query_one(&query)
-            .await
-            .map_err(|error| self.acquire_or_unavailable(error))?
+        let Some(row) = connection.query_one(&query).await.map_err(|error| {
+            On::Caller.failed(error, |error| self.acquire_or_unavailable(error))
+        })?
         else {
             return Ok(None);
         };

@@ -959,6 +959,8 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 | 条件 | 行为 |
 |---|---|
 | 连接与 Task 存储在同一数据库与 schema，sea-orm 版本与框架一致 | 接纳随调用方事务提交或回滚 |
+| 事务开在另一个库上：方言不同，或同方言的库里缺 Task 表、缺 schema、连接无权写入 | 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`（500、`Settled`，code `task_transaction_wrong_database`），记录确定没有写入，重试同一个库不会成功；判定依据见 [STORAGE.md 的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳) |
+| 调用方连接断开、传输失败，或语句因锁等待、死锁被拒 | 返回 `TaskStoreError::Unavailable`（503、`NotExecuted`），调用方事务随之回滚，整个请求可以重试 |
 | Task 存储是 Redis，或显式内存模式 | 返回 `TaskSubmitError::TransactionUnsupported`（500、`Settled`，code `task_transaction_unsupported`，文案写明改法） |
 | SQL 存储经 `App::task_store` 或 `TaskService::with_storage` 注入 | 与按 `tasks.storage.url` 自建相同，能加入事务；包装 `SqlTaskStore` 的自定义存储转发 `TaskStore::sql_store()` 才能加入 |
 | 同时写了 `.cancellation(..)` | 返回 `InvalidOptions(TransactionLinkedCancellation)` |
@@ -1131,6 +1133,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 存储内部错误、代码里写死的配置违规 | 500，响应体固定 `internal error`，原文只写日志 | `task_internal` |
 | `#[on(E, every_process)]` 订阅里提交 Task 或建 Cron 计划（`ForbiddenOrigin`，第 7.9 节） | 500，文案指向 `#[on(E, durable)]` 与发出 Event 的一侧 | `task_forbidden_origin` |
 | `.within(&txn)` 遇到 Redis 存储或显式内存模式（`TransactionUnsupported`，第 7.4 节） | 500，文案写出去掉 `.within(..)` 或把 `tasks.storage.url` 指到事务所在的库 | `task_transaction_unsupported` |
+| `.within(&txn)` 的事务不在 Task 存储所在的库上（`TransactionWrongDatabase`，第 7.4 节） | 500，文案写明事务所在库不是 `tasks.storage.url` 指向的库 | `task_transaction_wrong_database` |
 | Map 图已关闭，追加可能已提交（child 按键与序号幂等，map 重放得到同一批记录） | 504 | `task_map_closed` |
 | Map 图容量用尽、root 期限已过 | 500 | `task_map_capacity`、`task_deadline_exceeded` |
 
@@ -1640,7 +1643,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 |---|---|---|---|---|
 | `NotExecuted` | 确定没有执行，原样重发可能成功 | 总是 true | 503，响应层补 `Retry-After: 1` | `Reject::Busy`、`Closed`、`PeerDead`；`task_closed`、`task_no_executor`、`task_owner_unavailable`、`task_storage_unavailable`、`task_storage_overloaded`；`resident_unavailable`、`resident_busy`、`resident_superseded`、`resident_closed`；`dispatch_unavailable`、`dispatch_no_executor`；`database_unavailable`、`database_busy` |
 | `Indeterminate` | 可能已经执行，结果未知 | 只在幂等时 true | 504、502 或 500，绝不是 503 | `commit_unknown`、`task_timeout`、`task_deadline_exceeded`、`task_lost`、`resident_timeout`、`resident_interrupted`、`resident_panic`、`dispatch_timeout`、`dispatch_interrupted`、`dispatch_panic`、`push_unconfirmed`、`database_connection_lost`、`database_error`，以及没有记录分类的 `AppErr` 5xx（含 `AppErr::internal`） |
-| `Settled` | 结局已定，重发得到同样结果 | 总是 false | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict` 与 `task_cancelled`（409）、`task_invalid_*` 与 `resident_invalid_id`（400）、`encode`、`task_internal`、`task_forbidden_origin` 与 `task_transaction_unsupported`（500） |
+| `Settled` | 结局已定，重发得到同样结果 | 总是 false | 各错误的固定状态码 | `no_route`（404）、`too_large` 与 `task_too_large`（413）、`task_not_found`（404）、`task_result_expired`（410）、`task_idempotency_conflict` 与 `task_cancelled`（409）、`task_invalid_*` 与 `resident_invalid_id`（400）、`encode`、`task_internal`、`task_forbidden_origin`、`task_transaction_unsupported` 与 `task_transaction_wrong_database`（500） |
 
 `may_have_executed()` 与 `#[derive(kxed::CallFailure)]` 的写法见第 7.8 节。没有记录分类的 `AppErr` 按 `FailureClass::of_status(status)` 分类（第 5.1 节）。`ResidentCallError` 的 `Business` 与 `Activate`、`TaskFailure` 与 `TaskOutputError` 中的业务错误都取业务错误自己的 `CallFailure` 分类，`?` 前后结论相同。HTTP 响应按各错误到 `AppErr` 的转换透传业务错误。
 

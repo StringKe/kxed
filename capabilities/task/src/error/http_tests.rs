@@ -79,6 +79,13 @@ fn submission_errors_map_to_their_http_class() {
         unsupported.to_string().contains("tasks.storage.url"),
         "{unsupported}"
     );
+    let wrong = check(
+        E::Storage(TaskStoreError::TransactionWrongDatabase),
+        internal,
+        "task_transaction_wrong_database",
+    );
+    assert_eq!(CallFailure::class(&wrong), kxed_core::FailureClass::Settled);
+    assert!(wrong.to_string().contains("tasks.storage.url"), "{wrong}");
     for error in [
         E::InvalidOptions(TaskOptionsError::InvalidResultLimit),
         E::Serialization,
@@ -222,6 +229,7 @@ fn stores() -> Vec<TaskStoreError> {
         TaskStoreError::IdempotencyConflict,
         TaskStoreError::SchemaMismatch,
         TaskStoreError::CorruptRecord,
+        TaskStoreError::TransactionWrongDatabase,
     ]
 }
 

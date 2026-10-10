@@ -1,5 +1,6 @@
 use super::{
-    record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT, TABLE,
+    outbox::On, record, SqlTaskStore, TaskAdmission, TaskId, TaskStatus, TaskStoreError, FORMAT,
+    TABLE,
 };
 use kxed_core::audit::Stamp;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, InsertStatement, OnConflict, Query};
@@ -17,7 +18,7 @@ impl SqlTaskStore {
         match self.driver.group() {
             Some(group) => self.grouped_admit(group, task, by, deadline).await,
             None => match deadline {
-                None => self.admit_on(&self.database, &task, &by).await,
+                None => self.admit_on(&self.database, &task, &by, On::Store).await,
                 Some(deadline) => self.admit_before(&task, &by, deadline).await,
             },
         }
@@ -63,13 +64,13 @@ impl SqlTaskStore {
         task: &TaskAdmission,
         by: &Stamp,
     ) -> Result<TaskId, TaskStoreError> {
-        let admitted =
-            self.admit_on(&*transaction, task, by)
-                .await
-                .map_err(|error| match error {
-                    TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
-                    error => error,
-                })?;
+        let admitted = self
+            .admit_on(&*transaction, task, by, On::Store)
+            .await
+            .map_err(|error| match error {
+                TaskStoreError::CommitUnknown(_) => TaskStoreError::Unavailable,
+                error => error,
+            })?;
         transaction.commit().await.map_err(|error| {
             crate::storage::backend::commit_unknown(error);
             TaskStoreError::CommitUnknown(task.id)
@@ -82,10 +83,11 @@ impl SqlTaskStore {
         connection: &C,
         task: &TaskAdmission,
         by: &Stamp,
+        on: On,
     ) -> Result<TaskId, TaskStoreError> {
         let counted = !self.driver.ignored_insert_counts();
         // 先直接插入；只有与已有 id 或幂等键冲突时，才清理过期记录并比对，常见路径少一条语句。
-        if counted && self.insert_new(connection, task, by).await? {
+        if counted && self.insert_new(connection, task, by, on).await? {
             return Ok(task.id);
         }
         let mut identity = Cond::any().add(Expr::col("id").eq(task.id.to_string()));
@@ -109,7 +111,7 @@ impl SqlTaskStore {
             connection
                 .execute(&released)
                 .await
-                .map_err(|error| self.acquire_or_unavailable(error))?;
+                .map_err(|error| on.failed(error, |error| self.acquire_or_unavailable(error)))?;
         }
         let replaced = Query::delete()
             .from_table(TABLE)
@@ -119,14 +121,16 @@ impl SqlTaskStore {
         connection
             .execute(&replaced)
             .await
-            .map_err(|error| self.acquire_or_unavailable(error))?;
-        if self.insert_new(connection, task, by).await? && counted {
+            .map_err(|error| on.failed(error, |error| self.acquire_or_unavailable(error)))?;
+        if self.insert_new(connection, task, by, on).await? && counted {
             return Ok(task.id);
         }
         let query = self.select().cond_where(identity).to_owned();
         let rows = connection.query_all(&query).await.map_err(|error| {
-            crate::storage::backend::commit_unknown(error);
-            TaskStoreError::CommitUnknown(task.id)
+            on.failed(error, |error| {
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(task.id)
+            })
         })?;
         if rows.len() != 1 {
             return Err(if rows.is_empty() {
@@ -155,18 +159,21 @@ impl SqlTaskStore {
         connection: &C,
         task: &TaskAdmission,
         by: &Stamp,
+        on: On,
     ) -> Result<bool, TaskStoreError> {
         let statement = self
             .insert_task(task, *uuid::Uuid::new_v4().as_bytes(), by)?
             .on_conflict(OnConflict::new().do_nothing_on(["id"]).to_owned())
             .to_owned();
         let outcome = connection.execute(&statement).await.map_err(|error| {
-            // 连接都没取到时语句没有发出，结果确定未写入。
-            if matches!(error, DbErr::ConnectionAcquire(_)) {
-                return self.acquire_or_unavailable(error);
-            }
-            crate::storage::backend::commit_unknown(error);
-            TaskStoreError::CommitUnknown(task.id)
+            on.failed(error, |error| {
+                // 连接都没取到时语句没有发出，结果确定未写入。
+                if matches!(error, DbErr::ConnectionAcquire(_)) {
+                    return self.acquire_or_unavailable(error);
+                }
+                crate::storage::backend::commit_unknown(error);
+                TaskStoreError::CommitUnknown(task.id)
+            })
         })?;
         Ok(outcome.rows_affected() == 1)
     }

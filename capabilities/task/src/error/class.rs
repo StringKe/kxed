@@ -19,6 +19,7 @@ pub(super) fn storage_code(error: &TaskStoreError) -> &'static str {
         TaskStoreError::Unavailable => "task_storage_unavailable",
         TaskStoreError::Overloaded => "task_storage_overloaded",
         TaskStoreError::IdempotencyConflict => "task_idempotency_conflict",
+        TaskStoreError::TransactionWrongDatabase => "task_transaction_wrong_database",
         _ => INTERNAL,
     }
 }

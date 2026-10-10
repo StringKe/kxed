@@ -556,7 +556,7 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方：连接的后端与本 store 不同时返回 `InvalidConfig`，语句失败一律报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。同一事务里重复提交同一幂等键时先在事务内读回已写入的行，不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务。`ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。连接必须指向本 store 的同一数据库与 schema，namespace 由 store 决定。
+`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。连接的后端与本 store 不同，或语句在调用方连接上因缺表、缺 schema、无权限被拒（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`）时返回 `TransactionWrongDatabase`：这说明连接不在本 store 的库上，语句确定没有执行，重试也不会成功；判定只看被拒语句的错误码，不逐次探测表是否存在。其余语句失败（断连、传输错误、锁等待与死锁）报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。同一事务里重复提交同一幂等键时先在事务内读回已写入的行，不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务。`ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。连接必须指向本 store 的同一数据库与 schema，namespace 由 store 决定。
 
 ## 支持与已测版本
 

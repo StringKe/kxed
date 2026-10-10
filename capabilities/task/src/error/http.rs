@@ -61,6 +61,9 @@ pub(super) fn storage(outer: &dyn CallFailure, error: &TaskStoreError) -> AppErr
             "Task storage is overloaded".to_owned(),
         ),
         TaskStoreError::IdempotencyConflict => (StatusCode::CONFLICT, error.to_string()),
+        TaskStoreError::TransactionWrongDatabase => {
+            (StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        }
         _ => return internal(error, outer),
     };
     let response = respond(outer, permanent, message);

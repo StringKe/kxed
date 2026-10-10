@@ -34,6 +34,9 @@ pub enum TaskStoreError {
     InvalidConfig(&'static str),
     #[error("task storage backend is misconfigured: {0}")]
     BackendMisconfigured(&'static str),
+    /// `.within(&txn)` 的语句在调用方连接上因缺表、缺 schema 或无权限被拒，确定没有写入；重试同一个库不会成功。
+    #[error("the .within(..) transaction is not on the Task storage database: open it on the database tasks.storage.url (or App::task_store) points at, with a role that can write the Task table")]
+    TransactionWrongDatabase,
 }
 
 impl TaskStoreError {

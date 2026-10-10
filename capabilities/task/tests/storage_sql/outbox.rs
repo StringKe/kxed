@@ -1,7 +1,8 @@
 use super::service_support::{settings, settled, Probe, ProbeState};
-use super::support::DatabaseFixture;
+use super::support::{connect, DatabaseFixture};
 use kxed_core::plugin::PluginManager;
-use kxed_task::storage::TaskStore;
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
+use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
     CancellationToken, TaskOptionsError, TaskOutcome, TaskService, TaskSettings, TaskSubmitError,
 };
@@ -58,6 +59,44 @@ async fn a_rolled_back_transaction_leaves_no_task_behind() {
         .unwrap();
     assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
     assert_eq!(*host.state.attempts.lock().unwrap(), vec![0]);
+    host.service.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_transaction_on_another_database_is_a_settled_wrong_database_error() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = |file: &str| {
+        format!(
+            "sqlite://{}?mode=rwc",
+            directory.path().join(file).display()
+        )
+    };
+    let (tasks, business) = (url("tasks.sqlite"), url("business.sqlite"));
+    let fixture = DatabaseFixture::at(tasks, directory).await;
+    let business = connect(&business).await;
+    let host = outbox(&fixture).await;
+    for key in [None, Some("wrong-database")] {
+        let transaction = business.begin().await.unwrap();
+        let submit = host.service.submit(probe()).max_result(128);
+        let submit = match key {
+            Some(key) => submit.key(key),
+            None => submit,
+        };
+        let result = submit.within(&transaction).await;
+        transaction.rollback().await.unwrap();
+        let Err(error) = result else {
+            panic!("{key:?}: a transaction on another database was admitted");
+        };
+        assert_eq!(
+            error,
+            TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase),
+            "{key:?}"
+        );
+        assert_eq!(error.class(), FailureClass::Settled, "{key:?}");
+        let response = AppErr::from(error);
+        assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        assert_eq!(response.code(), Some("task_transaction_wrong_database"));
+    }
     host.service.shutdown().await.unwrap();
 }
 

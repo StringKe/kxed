@@ -114,7 +114,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧 |
-| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在；只收 `&sea_orm::DatabaseTransaction`，要求 SQL Task 存储（按 `tasks.storage.url` 自建或经 `App::task_store` 注入都行），Redis 与显式内存模式返回 500 `task_transaction_unsupported`，不能与 `.cancellation` 同用 |
+| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在；只收 `&sea_orm::DatabaseTransaction`，要求 SQL Task 存储（按 `tasks.storage.url` 自建或经 `App::task_store` 注入都行），事务必须开在 Task 存储所在的同一个库上：缺省的 Task 存储是单独的 SQLite 文件，业务库另有一个时要把 `tasks.storage.url` 指到业务库。事务开在别的库上返回 500 `task_transaction_wrong_database`，重试不会成功；Redis 与显式内存模式返回 500 `task_transaction_unsupported`，不能与 `.cancellation` 同用 |
 
 例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
 

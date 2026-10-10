@@ -1,5 +1,6 @@
 use super::reply::{rejected, settle, Commit, Outcome};
 use super::{GroupMode, Write};
+use crate::storage::sql::outbox::On;
 use crate::storage::sql::transaction::SqlTransaction;
 use crate::storage::sql::SqlTaskStore;
 use crate::storage::TaskStoreError;
@@ -152,7 +153,8 @@ impl SqlTaskStore {
         match write {
             // MySQL 的接纳是清理过期行、插入与读回多条语句；逻辑错误时前面的清理只删改已过期的行，与任何后续接纳的清理相同，随批提交无害。
             Write::Admit(task, by, ..) => {
-                let (result, closed) = direct(self.admit_on(transaction, task, by).await);
+                let (result, closed) =
+                    direct(self.admit_on(transaction, task, by, On::Store).await);
                 (Outcome::Admit(result), closed)
             }
             Write::Checkpoint(lease, checkpoint, _) => {

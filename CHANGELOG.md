@@ -139,6 +139,7 @@
 - Event：发布统一为 `ctx.emit(event)`，返回可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)` 的 `Emit` builder，`.await` 后按订阅者种类投递：durable 订阅者各接纳一条持久 Task，缺省与 `every_process` 订阅者普通投递，没有 durable 订阅者时不要求 Task 存储；`emit_durable`、`AppCtxDurableEvents`、`EmitDurable` 删除，`EmitDurableError` 改名 `EmitError` 并新增 `reject()`，原来同步返回 `Reject` 的 `emit` 改为 `.await` 后返回 `EmitError`。见 [emit-unified](docs/UPGRADING.md#emit-unified)。
 - push：`AppCtxPush::push` 返回 `Result<bool, PushError>`，用户离线是 `Ok(false)`，不再是经 `?` 变成 404 的 `Rejected(NoRoute)`。见 [push-offline](docs/UPGRADING.md#push-offline)。
 - Task：`TaskSubmitError::TransactionUnsupported` 的 code 由 `task_internal` 改为 `task_transaction_unsupported`，响应体带出改法；`App::task_store` 或 `TaskService::with_storage` 注入的 `SqlTaskStore` 能 `.within(&txn)`，`TaskStore` 新增有缺省实现的 `sql_store()`。见 [task-transaction-unsupported](docs/UPGRADING.md#task-transaction-unsupported)。
+- Task：`.within(&txn)` 的事务开在别的库上时返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，code 为 `task_transaction_wrong_database`（500、`Settled`），文案写明事务所在库不是 `tasks.storage.url` 指向的库；原来同方言的另一个库返回可重试的 503 `task_storage_unavailable`，方言不同返回 500 `task_internal`（`InvalidConfig`）。调用方连接断开、传输失败或语句因锁等待、死锁被拒仍返回 503 `task_storage_unavailable`。见 [task-transaction-wrong-database](docs/UPGRADING.md#task-transaction-wrong-database)。
 
 ### 新增
 

@@ -114,7 +114,7 @@ Durable records find their handler by the declared `name`, which defaults to the
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
 | `.max_result(bytes)` | Tightens this submission's result limit below the declaration |
-| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Only `&sea_orm::DatabaseTransaction` is accepted, and it needs SQL Task storage (built from `tasks.storage.url` or injected through `App::task_store`): Redis and the explicit in-memory mode return 500 `task_transaction_unsupported`, and it cannot be combined with `.cancellation` |
+| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Only `&sea_orm::DatabaseTransaction` is accepted, and it needs SQL Task storage (built from `tasks.storage.url` or injected through `App::task_store`), and the transaction must be open on the same database as the Task storage: the default Task storage is a separate SQLite file, so when the business data lives in another database, point `tasks.storage.url` at it. A transaction on another database returns 500 `task_transaction_wrong_database` and retrying does not help; Redis and the explicit in-memory mode return 500 `task_transaction_unsupported`, and it cannot be combined with `.cancellation` |
 
 For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
 
