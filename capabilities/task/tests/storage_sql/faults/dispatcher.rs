@@ -60,6 +60,8 @@ async fn a_stopped_dispatcher_releases_the_leases_of_its_running_tasks_concurren
     store.slow_release_millis.store(200, Ordering::Release);
     let mut config = settings();
     config.storage_lease_duration = Duration::from_secs(30);
+    // 每次交还受 control_deadline 约束：400ms 减去人为的 200ms 延迟，在并行负载下的真实库上会超时而留下租约。
+    config.control_deadline = Some(config.storage_lease_duration / 3);
     let host = Host::with_settings(store.clone(), 1, config).await;
     let mut tasks = Vec::new();
     for _ in 0..3 {
