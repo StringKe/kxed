@@ -1,6 +1,7 @@
 use super::entity;
 use kxed::prelude::*;
-use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, DatabaseConnection, IntoActiveModel};
+use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, IntoActiveModel};
+use kxed_plugin_seaorm::AppCtxDatabase;
 
 #[derive(Serialize, Deserialize)]
 pub(crate) struct TouchNote {
@@ -12,7 +13,7 @@ pub(crate) struct TouchNote {
 #[task]
 impl NormalTask for TouchNote {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let db = ctx.require_state::<DatabaseConnection>()?;
+        let db = ctx.db()?;
         let note: entity::Model = super::visible(&db, self.id).await?;
         note.into_active_model().update(&*db).await?;
         Ok(())

@@ -81,6 +81,33 @@ fn app_err(error: <Journal as Resident>::Error) -> <Account as Resident>::Error 
     error
 }
 
+mod vault {
+    pub(super) type Result<T> = std::result::Result<T, super::VaultError>;
+}
+
+pub struct Till;
+
+#[resident]
+impl Resident for Till {
+    async fn activate(_ctx: &ResidentCtx) -> vault::Result<Self> {
+        Ok(Till)
+    }
+}
+
+#[handles]
+impl Handles<VaultCall> for Till {
+    type Reply = RoomReply;
+
+    async fn handle(&mut self, _call: VaultCall, _ctx: &ResidentCtx) -> vault::Result<RoomReply> {
+        Ok(RoomReply)
+    }
+}
+
+/// 单参数别名与 `#[task]` 一样取别名里的错误类型。
+fn till_error(error: <Till as Resident>::Error) -> VaultError {
+    error
+}
+
 /// 缺省名字是类型名最后一段，载荷上限缺省取协议上限。
 #[test]
 fn compiles_and_runs() {
@@ -107,4 +134,5 @@ fn compiles_and_runs() {
         kxed::__private::MAX_RESIDENT_MESSAGE_BYTES
     );
     let _ = vault_error(VaultError);
+    let _ = till_error(VaultError);
 }

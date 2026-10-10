@@ -163,8 +163,8 @@ pub(crate) async fn archive(
     ctx: AppCtx,
     Json(input): Json<NewMessage>,
 ) -> Result<(StatusCode, Json<Archived>), AppErr> {
-    let db = ctx.require_state::<DatabaseConnection>()?;
-    let search = ctx.require_state::<Search>()?;
+    let db = ctx.db()?;
+    let search = ctx.search()?;
     let txn = db.begin().await?;
     let model = entity::ActiveModel {
         room: Set(input.room),
@@ -204,7 +204,7 @@ pub(crate) async fn find(
     ctx: AppCtx,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Hits>, AppErr> {
-    let search = ctx.require_state::<Search>()?;
+    let search = ctx.search()?;
     let mut request = SearchRequest::new(Scope::global()).text(query.q);
     if let Some(room) = query.room {
         request = request.filter(Filter::eq("room", room));

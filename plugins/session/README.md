@@ -111,14 +111,14 @@ Tower Sessions 对 5xx 响应不保存 session，也不发送 cookie。handler �
 跨源前端经 CORS 发 `X-CSRF-Token` 时，`SecurityPlugin` 的预检响应必须列出这个头。`security.cors.allow_headers` 默认包含 `x-csrf-token`；自定义这个列表时写出的值整体替换默认列表，必须保留 `x-csrf-token`，否则浏览器在预检阶段拦下带 token 的写请求，见 [Security 配置](../security/README.md)。
 
 ```rust
-use kxed_core::AppErr;
+use kxed_core::{AppErr, Form};
 use kxed_plugin_session::{verify_csrf, CsrfToken, RequireCsrfHeader, Session};
 
 async fn edit_page(CsrfToken(token): CsrfToken) -> String {
     format!(r#"<form method="post"><input type="hidden" name="csrf" value="{token}"></form>"#)
 }
 
-async fn submit(session: Session, axum::Form(form): axum::Form<std::collections::HashMap<String, String>>) -> Result<&'static str, AppErr> {
+async fn submit(session: Session, Form(form): Form<std::collections::HashMap<String, String>>) -> Result<&'static str, AppErr> {
     verify_csrf(&session, form.get("csrf").map(String::as_str).unwrap_or_default()).await?;
     Ok("saved")
 }

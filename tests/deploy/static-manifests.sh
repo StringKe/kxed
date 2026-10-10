@@ -54,9 +54,25 @@ if rg -n '^EXPOSE .*9090' "$template" examples/full-backend/Dockerfile; then
 fi
 echo "PASS: the Dockerfile template builds with toolchain $toolchain_channel, --locked and cache mounts, and keeps 9090 out of EXPOSE"
 
-# 公网绑定且 trusted_proxy 未声明时进程拒绝启动；full-backend 每个拓扑的 kxed 容器都写明按对端还是按转发头计限流 key。
-# 通用模板不带任何 plugin 的键，直连缺省 peer 由 image 给出，没编入 SecurityPlugin 的自有应用才能直接复用。
+# image 里的 policy 缺省会让代理后漏写的部署静默按 peer 运行；只允许预检那一条 RUN 临时带上。
 policy_key=KXED__SECURITY__TRUSTED_PROXY__POLICY
+if rg -n "^ENV .*$policy_key|^\s+$policy_key=" "$template"; then
+  echo "FAIL: $template must not bake $policy_key into the image; set it only on the config-check RUN line" >&2
+  exit 1
+fi
+require_match "^RUN $policy_key=peer KXED_CONFIG_CHECK=1 " "$template"
+template_ignore=deploy/template/.dockerignore
+if [[ ! -f "$template_ignore" ]]; then
+  echo "FAIL: $template needs a $template_ignore copied alongside it" >&2
+  exit 1
+fi
+for entry in '^\.git$' '^\*\*/target$' '^\*\*/kxed-tasks\.sqlite\*$' '^\*\*/\.env$' '^\*\*/\.env\.\*$' '^config/environments/local$'; do
+  require_match "$entry" "$template_ignore"
+done
+echo "PASS: the Dockerfile template leaves trusted_proxy.policy to the manifests and ships a .dockerignore"
+
+# 公网绑定且 trusted_proxy 未声明时进程拒绝启动；full-backend 每个拓扑的 kxed 容器都写明按对端还是按转发头计限流 key。
+# 通用模板不带任何 plugin 的键，没编入 SecurityPlugin 的自有应用才能直接复用；注册了的应用在自己的叠加层里写 policy。
 for template in deploy/compose/n1/compose.yaml deploy/k8s/template/workload/deployment.yaml; do
   if rg -n 'KXED__(SECURITY|SESSION|AUTH)__' "$template"; then
     echo "FAIL: $template is a generic template and must not carry plugin configuration" >&2

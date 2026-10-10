@@ -9,7 +9,8 @@ use crate::support::shape::{fingerprint, type_text};
 use crate::support::{resident_path, CratePath};
 use args::{default_name, parse_arguments};
 use proc_macro::TokenStream;
-use quote::quote;
+use quote::{quote, quote_spanned};
+use syn::spanned::Spanned;
 use syn::{
     parse_macro_input, GenericArgument, ImplItem, ItemImpl, LitStr, PathArguments, ReturnType, Type,
 };
@@ -65,23 +66,24 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             Err(error) => return error.to_compile_error().into(),
         },
     };
-    let inferred_error = arguments
-        .error
-        .is_none()
-        .then(|| activate_error(&input))
-        .flatten();
-    let declared_error = arguments.error.clone().or_else(|| inferred_error.clone());
+    let inferred = match &arguments.error {
+        Some(error) => ActivateError::Concrete(error.clone()),
+        None => activate_error(&input),
+    };
     // 推断出的 `kxed::AppErr` 与缺省同一指纹，否则滚动升级时新旧进程互报形状不符。
-    let error_text = match (&arguments.error, &inferred_error) {
-        (Some(error), _) => type_text(Some(error)),
-        (None, Some(error)) if !is_app_err(error) => type_text(Some(error)),
-        _ => "AppErr".to_owned(),
+    let (error_text, error) = match inferred {
+        ActivateError::Concrete(error) if arguments.error.is_some() || !is_app_err(&error) => {
+            (type_text(Some(&error)), quote!(#error))
+        }
+        ActivateError::Alias(result) => (
+            format!("<{}>::Error", type_text(Some(&result))),
+            quote_spanned!(result.span()=> <#result as #private::__ResidentResult>::Error),
+        ),
+        _ => ("AppErr".to_owned(), quote!(#private::__AppErr)),
     };
     let shape = fingerprint("resident", &format!("error={error_text};"));
-    let error = declared_error
-        .as_ref()
-        .map_or_else(|| quote!(#private::__AppErr), |error| quote!(#error));
-    render(
+    let probe = serializable_error(private, &replace_self(error.clone(), &self_ty));
+    let mut expanded = render(
         input,
         &resident,
         RenderArgs {
@@ -94,8 +96,58 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             name,
             shape,
         },
-    )
-    .into()
+    );
+    expanded.extend(probe);
+    expanded.into()
+}
+
+/// 与 `#[task]` 同一探针：错误类型正是 `kxed::Result` 的 `Box<dyn Error + Send + Sync>` 时选中固有 `kind`，
+/// 返回的标记类型不满足 `__ResidentErrorAccepted`，报错带改法；其他类型走 trait 默认实现，不产生约束。
+fn serializable_error(
+    private: &proc_macro2::TokenStream,
+    error: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    quote_spanned! {error.span()=>
+        #[allow(dead_code)]
+        const _: fn() = || {
+            struct __KxedErrorProbe<E: ?::core::marker::Sized>(::core::marker::PhantomData<E>);
+            impl __KxedErrorProbe<::std::boxed::Box<dyn ::std::error::Error + ::core::marker::Send + ::core::marker::Sync>> {
+                fn kind(&self) -> #private::__KxedResultInResident {
+                    #private::__KxedResultInResident
+                }
+            }
+            trait __KxedErrorFallback {
+                fn kind(&self) -> #private::__ResidentErrorChecked {
+                    #private::__ResidentErrorChecked
+                }
+            }
+            impl<E: ?::core::marker::Sized> __KxedErrorFallback for __KxedErrorProbe<E> {}
+            fn accepted<T: #private::__ResidentErrorAccepted>(_: T) {}
+            accepted(__KxedErrorProbe::<#error>(::core::marker::PhantomData).kind());
+        };
+    }
+}
+
+/// 探针在 impl 块外的 `const` 里展开，`Result<Self>` 里的 `Self` 要换成实现类型。
+fn replace_self(tokens: proc_macro2::TokenStream, self_ty: &Type) -> proc_macro2::TokenStream {
+    use proc_macro2::{Group, TokenTree};
+    tokens
+        .into_iter()
+        .flat_map(|tree| -> proc_macro2::TokenStream {
+            match tree {
+                TokenTree::Ident(ident) if ident == "Self" => {
+                    quote_spanned!(ident.span()=> #self_ty)
+                }
+                TokenTree::Group(group) => {
+                    let mut replaced =
+                        Group::new(group.delimiter(), replace_self(group.stream(), self_ty));
+                    replaced.set_span(group.span());
+                    TokenTree::Group(replaced).into()
+                }
+                other => other.into(),
+            }
+        })
+        .collect()
 }
 
 /// 省略 `max_call`、`max_reply` 时取协议上限 `MAX_RESIDENT_MESSAGE_BYTES`，声明只用来收紧。
@@ -110,29 +162,41 @@ struct RenderArgs<'a> {
     shape: u64,
 }
 
-/// 没写 `error = ..` 时与 `#[task]` 一样从签名取错误类型：`async fn activate` 返回 `Result<Self, E>` 的 `E`；
-/// `E` 引用 `Self`、写单参数别名或返回 `impl Future` 时签名里没有具体类型，按缺省 `AppErr`。
-fn activate_error(input: &ItemImpl) -> Option<Type> {
+enum ActivateError {
+    Concrete(Type),
+    /// `Result<Self>` 这类单参数别名：错误类型留给展开处按别名解析。
+    Alias(Type),
+    Default,
+}
+
+/// 没写 `error = ..` 时与 `#[task]` 一样从签名取错误类型：`async fn activate` 返回 `Result<Self, E>` 的 `E`，
+/// 单参数别名取别名里的错误类型；`E` 引用 `Self` 或返回 `impl Future` 时签名里没有具体类型，按缺省 `AppErr`。
+fn activate_error(input: &ItemImpl) -> ActivateError {
     let activate = input.items.iter().find_map(|item| match item {
         ImplItem::Fn(function) if function.sig.ident == "activate" => Some(function),
         _ => None,
-    })?;
-    let ReturnType::Type(_, ty) = &activate.sig.output else {
-        return None;
+    });
+    let Some(ReturnType::Type(_, ty)) = activate.map(|function| &function.sig.output) else {
+        return ActivateError::Default;
     };
     let Type::Path(path) = &**ty else {
-        return None;
+        return ActivateError::Default;
     };
-    let segment = path.path.segments.last()?;
+    let Some(segment) = path.path.segments.last() else {
+        return ActivateError::Default;
+    };
     let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return None;
+        return ActivateError::Default;
     };
     if segment.ident != "Result" {
-        return None;
+        return ActivateError::Default;
     }
-    match arguments.args.iter().nth(1)? {
-        GenericArgument::Type(error) if !refers_to_self(error) => Some(error.clone()),
-        _ => None,
+    match (arguments.args.len(), arguments.args.iter().nth(1)) {
+        (1, _) => ActivateError::Alias((**ty).clone()),
+        (2, Some(GenericArgument::Type(error))) if !refers_to_self(error) => {
+            ActivateError::Concrete(error.clone())
+        }
+        _ => ActivateError::Default,
     }
 }
 

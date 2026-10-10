@@ -26,14 +26,14 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
-The login endpoint has to slow down password guessing. `SecurityPlugin` counts by source address before authentication, and `rate_limit.routes` adds a tier for `/login`: each source regains 1 request per second and may send at most 5 in a row; beyond that it gets 429.
+The login endpoint has to slow down password guessing. `SecurityPlugin` counts by source address before authentication, and `rate_limit.routes` adds a tier for `/login`: each source regains 5 requests per minute and may send at most 5 in a row; beyond that it gets 429. The rate can also be written as `requests_per_second` or `requests_per_hour`; each tier writes exactly one of them.
 
 Create `config/security.toml`:
 
 ```toml
 [[rate_limit.routes]]
 path_prefix = "/login"
-requests_per_second = 1
+requests_per_minute = 5
 burst = 5
 ```
 

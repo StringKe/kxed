@@ -119,9 +119,7 @@ impl Limiters {
         if quotas.len() >= MAX_QUOTAS {
             return Err(RateLimitError::Unavailable);
         }
-        let rate = u64::from(quota.requests_per_second());
-        let period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
-        let governor = Quota::with_period(period)
+        let governor = Quota::with_period(quota.emission())
             .zip(NonZeroU32::new(quota.burst()))
             .map(|(governor, burst)| governor.allow_burst(burst))
             .ok_or(RateLimitError::Unavailable)?;

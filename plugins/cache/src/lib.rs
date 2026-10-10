@@ -4,6 +4,7 @@
 
 mod compute;
 mod config;
+mod ctx;
 mod error;
 mod handle;
 mod local;
@@ -15,6 +16,7 @@ mod topology;
 use std::sync::Arc;
 
 pub use config::{CacheBackendKind, CacheConfig, CacheRedisConfig};
+pub use ctx::AppCtxCache;
 pub use error::CacheError;
 pub use handle::{Cache, CacheUsage, MAX_KEY_BYTES, MAX_TTL};
 pub use plugin::{CacheCapability, CachePlugin};

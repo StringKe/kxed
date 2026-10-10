@@ -32,6 +32,29 @@ async fn burst_is_admitted_and_the_next_call_waits() {
     }
 }
 
+/// 每分钟、每小时的限额按周期补回：用完后要等的时间是周期量级，而不是每秒 1 次的下限。
+#[tokio::test]
+async fn minute_and_hour_quotas_refill_over_their_period() {
+    let limiter = RateLimiter::process_local();
+    let sms = RateQuota::per_minute("sms", 1, 1).unwrap();
+    let login = RateQuota::per_hour("login", 5, 5).unwrap();
+    spend(&limiter, &sms, "phone-1", 1).await;
+    spend(&limiter, &login, "phone-1", 5).await;
+    for (quota, shortest) in [(&sms, 30), (&login, 600)] {
+        match limiter.check(quota, "phone-1").await {
+            Err(RateLimitError::Limited { retry_after }) => {
+                assert!(
+                    retry_after > Duration::from_secs(shortest),
+                    "{retry_after:?}"
+                );
+            }
+            other => panic!("{} must wait for its period: {other:?}", quota.name()),
+        }
+    }
+    let per_second = RateQuota::new("sms", 1, 1).unwrap();
+    spend(&limiter, &per_second, "phone-1", 1).await;
+}
+
 #[tokio::test]
 async fn keys_and_quotas_count_separately() {
     let limiter = RateLimiter::process_local();
@@ -119,6 +142,11 @@ fn invalid_quotas_are_rejected() {
     assert_eq!(RateQuota::new(long, 1, 1), Err(InvalidRateQuota));
     let widest = RateQuota::new("x".repeat(128), 1_000_000, 1_000_000);
     assert!(widest.is_ok());
+    for period in [Duration::from_millis(500), Duration::from_secs(86_401)] {
+        assert_eq!(RateQuota::per("ok", 1, period, 1), Err(InvalidRateQuota));
+    }
+    assert!(RateQuota::per("ok", 1, Duration::from_secs(86_400), 1).is_ok());
+    assert!(RateQuota::per_hour("ok", 1_000_000, 1).is_ok());
 }
 
 #[test]
@@ -196,6 +224,12 @@ async fn processes_share_one_handler_counter_in_redis() {
         Err(RateLimitError::Limited { retry_after }) if retry_after > Duration::ZERO
     ));
     spend(&second_limiter, &quota("sms", 1), &account, 1).await;
+    let hourly = RateQuota::per_hour("sms", 1, 1).unwrap();
+    spend(&first_limiter, &hourly, &account, 1).await;
+    assert!(matches!(
+        second_limiter.check(&hourly, &account).await,
+        Err(RateLimitError::Limited { retry_after }) if retry_after > Duration::from_secs(600)
+    ));
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
 }

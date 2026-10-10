@@ -21,7 +21,7 @@ const BOUND: &[u8] = b"bound";
 
 #[event]
 struct SurfacePush {
-    payload: Vec<u8>,
+    payload: Bytes,
 }
 
 /// 每条客户端持有两条业务 TCP 连接：target 绑定独占 uid，trigger 发帧让服务端经 `push` 按 uid 查路由并投递到 target。
@@ -78,7 +78,7 @@ async fn push(ctx: &AppCtx, body: Bytes) -> Bytes {
         return Bytes::from_static(b"\x02truncated push frame");
     }
     let event = SurfacePush {
-        payload: body[1 + len..].to_vec(),
+        payload: body.slice(1 + len..),
     };
     match ctx.push(Uid(body.slice(1..1 + len)), event).await {
         Ok(()) => Bytes::from_static(&[PUSHED]),

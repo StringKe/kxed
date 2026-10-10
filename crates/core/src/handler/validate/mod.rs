@@ -5,11 +5,10 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
-use crate::handler::{AppErr, FieldViolation, ValidationMessages};
+use crate::handler::{AppErr, FieldViolation, Form, Json, Query, ValidationMessages};
 use crate::RequestContext;
 use axum::body::Body;
-use axum::extract::rejection::{FormRejection, JsonRejection, QueryRejection};
-use axum::extract::{Form, FromRequest, FromRequestParts, Json, Query, Request};
+use axum::extract::{FromRequest, FromRequestParts, Request};
 use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
 use axum::http::{Extensions, HeaderMap, StatusCode};
@@ -20,8 +19,7 @@ use std::sync::Arc;
 
 /// 解析并校验通过的请求数据。
 /// ```
-/// use kxed_core::Valid;
-/// use axum::Json;
+/// use kxed_core::{Json, Valid};
 ///
 /// #[derive(serde::Deserialize, garde::Validate)]
 /// struct Signup {
@@ -190,39 +188,6 @@ where
     })
 }
 
-fn json_rejection(rejection: JsonRejection) -> AppErr {
-    match rejection {
-        JsonRejection::MissingJsonContentType(_) => unsupported_media_type(rejection.body_text()),
-        JsonRejection::JsonDataError(_) | JsonRejection::JsonSyntaxError(_) => {
-            AppErr::new(StatusCode::BAD_REQUEST, rejection.body_text()).with_code("invalid_json")
-        }
-        other => invalid_body(other.status(), other.body_text()),
-    }
-}
-
-fn form_rejection(rejection: FormRejection) -> AppErr {
-    match rejection {
-        FormRejection::InvalidFormContentType(_) => unsupported_media_type(rejection.body_text()),
-        FormRejection::FailedToDeserializeForm(_)
-        | FormRejection::FailedToDeserializeFormBody(_) => {
-            AppErr::new(StatusCode::BAD_REQUEST, rejection.body_text()).with_code("invalid_form")
-        }
-        other => invalid_body(other.status(), other.body_text()),
-    }
-}
-
-fn invalid_body(status: StatusCode, message: String) -> AppErr {
-    AppErr::new(status, message).with_code("invalid_body")
-}
-
-fn query_rejection(rejection: QueryRejection) -> AppErr {
-    AppErr::new(StatusCode::BAD_REQUEST, rejection.body_text()).with_code("invalid_query")
-}
-
-fn unsupported_media_type(message: String) -> AppErr {
-    AppErr::new(StatusCode::UNSUPPORTED_MEDIA_TYPE, message).with_code("unsupported_media_type")
-}
-
 impl<T, S> FromRequest<S> for Valid<Json<T>>
 where
     T: DeserializeOwned + garde::Validate,
@@ -233,9 +198,7 @@ where
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         let localizer = Localizer::of(request.extensions(), request.headers());
-        let Json(value) = Json::<T>::from_request(request, state)
-            .await
-            .map_err(json_rejection)?;
+        let Json(value) = Json::<T>::from_request(request, state).await?;
         check(&value, localizer)?;
         Ok(Self(Json(value)))
     }
@@ -251,9 +214,7 @@ where
 
     async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
         let localizer = Localizer::of(request.extensions(), request.headers());
-        let Form(value) = Form::<T>::from_request(request, state)
-            .await
-            .map_err(form_rejection)?;
+        let Form(value) = Form::<T>::from_request(request, state).await?;
         check(&value, localizer)?;
         Ok(Self(Form(value)))
     }
@@ -268,9 +229,7 @@ where
     type Rejection = ValidationRejection;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        let Query(value) = Query::<T>::from_request_parts(parts, state)
-            .await
-            .map_err(query_rejection)?;
+        let Query(value) = Query::<T>::from_request_parts(parts, state).await?;
         check(&value, Localizer::of(&parts.extensions, &parts.headers))?;
         Ok(Self(Query(value)))
     }

@@ -22,18 +22,25 @@ fn route_rate_limits_accept_valid_tiers_and_name_the_failing_entry() {
     let accepted = repository(&[(
         "security.rate_limit.routes",
         json!([
-            {"path_prefix": "/login", "requests_per_second": 1, "burst": 5},
+            {"path_prefix": "/login", "requests_per_minute": 5, "burst": 5},
+            {"path_prefix": "/sms", "requests_per_hour": 3, "burst": 1},
             {"path_prefix": "/api/", "requests_per_second": 1_000_000, "burst": 1_000_000}
         ]),
     )]);
+    let config = accepted.config::<SecurityConfig>().unwrap();
+    let emissions = config
+        .rate_limit
+        .routes
+        .iter()
+        .map(|route| route.emission())
+        .collect::<Vec<_>>();
     assert_eq!(
-        accepted
-            .config::<SecurityConfig>()
-            .unwrap()
-            .rate_limit
-            .routes
-            .len(),
-        2
+        emissions,
+        [
+            Duration::from_secs(12),
+            Duration::from_secs(1_200),
+            Duration::from_micros(1)
+        ]
     );
     let route = |prefix: &str, rps: u32| json!({"path_prefix": prefix, "requests_per_second": rps, "burst": 1});
     let too_many = (0..33)
@@ -60,6 +67,18 @@ fn route_rate_limits_accept_valid_tiers_and_name_the_failing_entry() {
         (
             json!([route("/login", 0)]),
             "rate_limit.routes[0].requests_per_second",
+        ),
+        (
+            json!([{"path_prefix": "/login", "requests_per_minute": 0, "burst": 1}]),
+            "rate_limit.routes[0].requests_per_minute",
+        ),
+        (
+            json!([{"path_prefix": "/login", "requests_per_second": 1, "requests_per_minute": 5, "burst": 1}]),
+            "must set exactly one of",
+        ),
+        (
+            json!([{"path_prefix": "/login", "burst": 1}]),
+            "must set exactly one of",
         ),
     ] {
         assert_rejected(

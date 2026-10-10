@@ -1,5 +1,5 @@
 # 单进程通用模板：只带框架自己的 section，不带任何 plugin 的取值，自有应用设 KXED_IMAGE 后直接运行。
-# security.trusted_proxy.policy 的直连缺省 peer 由 image 的 ENV 给出；full-backend 的构建、具名监听、JWT、session 与 policy 在同目录 full-backend.yaml。
+# 注册了 SecurityPlugin 的应用在 override 里写 security.trusted_proxy.policy，image 不给缺省；full-backend 的构建、具名监听、JWT、session 与 policy 在同目录 full-backend.yaml。
 name: kxed-n1
 
 services:

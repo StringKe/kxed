@@ -64,10 +64,23 @@ impl HttpClient {
                 "{engine} url must use http or https"
             )));
         }
-        let from_url = (!base.username().is_empty()).then(|| Auth::Basic {
-            user: base.username().to_owned(),
-            password: base.password().unwrap_or_default().to_owned(),
-        });
+        // URL 里的凭据是百分号编码形式，含 `@`、`:` 的密码必须编码才能写进 URL，发出前要还原。
+        let decode = |part: &str| {
+            percent_encoding::percent_decode_str(part)
+                .decode_utf8()
+                .map(|decoded| decoded.into_owned())
+                .map_err(|_| {
+                    SearchError::invalid(format!("{engine} url credentials must be valid UTF-8"))
+                })
+        };
+        let from_url = if base.username().is_empty() {
+            None
+        } else {
+            Some(Auth::Basic {
+                user: decode(base.username())?,
+                password: decode(base.password().unwrap_or_default())?,
+            })
+        };
         let _ = base.set_username("");
         let _ = base.set_password(None);
         if !base.path().ends_with('/') {

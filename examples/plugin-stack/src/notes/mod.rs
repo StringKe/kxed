@@ -9,7 +9,7 @@ use kxed::plugin::{Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed::prelude::*;
 use kxed_plugin_seaorm::audit::DateTimeUtc;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection};
-use kxed_plugin_seaorm::SeaOrmPlugin;
+use kxed_plugin_seaorm::{AppCtxDatabase, SeaOrmPlugin};
 pub use migration::migrate;
 pub(crate) use touch::TouchNote;
 
@@ -72,7 +72,7 @@ pub(crate) async fn create_note(
             "title must contain between 1 and {limit} bytes"
         )));
     }
-    let db = ctx.require_state::<DatabaseConnection>()?;
+    let db = ctx.db()?;
     let note = entity::ActiveModel {
         title: Set(input.title),
         ..Default::default()
@@ -83,7 +83,7 @@ pub(crate) async fn create_note(
 }
 
 pub(crate) async fn show_note(Path(id): Path<i64>, ctx: AppCtx) -> Result<Json<NoteView>, AppErr> {
-    let db = ctx.require_state::<DatabaseConnection>()?;
+    let db = ctx.db()?;
     Ok(Json(visible(&db, id).await?.into()))
 }
 
@@ -94,7 +94,7 @@ pub(crate) async fn touch_note(
     headers: HeaderMap,
     ctx: AppCtx,
 ) -> Result<Json<NoteView>, AppErr> {
-    let db = ctx.require_state::<DatabaseConnection>()?;
+    let db = ctx.db()?;
     visible(&db, id).await?;
     let key = headers
         .get(IDEMPOTENCY_KEY)

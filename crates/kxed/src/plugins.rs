@@ -42,8 +42,9 @@ pub mod authz {
 #[cfg_attr(docsrs, doc(cfg(feature = "cache")))]
 pub mod cache {
     pub use kxed_plugin_cache::{
-        Cache, CacheBackendKind, CacheCapability, CacheConfig, CacheError, CacheKey, CacheLocality,
-        CachePlugin, CacheRedisConfig, CacheScope, CacheUsage, CacheValue, MAX_KEY_BYTES, MAX_TTL,
+        AppCtxCache, Cache, CacheBackendKind, CacheCapability, CacheConfig, CacheError, CacheKey,
+        CacheLocality, CachePlugin, CacheRedisConfig, CacheScope, CacheUsage, CacheValue,
+        MAX_KEY_BYTES, MAX_TTL,
     };
 }
 
@@ -128,13 +129,14 @@ pub mod search {
     pub use kxed_plugin_search::OpenSearchEngine;
     pub use kxed_plugin_search::{
         hydrate, scope_condition, sync, AnalyticsConfig, AnalyticsEngine, AnalyticsOrder,
-        AnalyticsQuery, AnalyticsRows, ColumnMeta, ColumnRole, Comparison, DatabaseEngine,
-        Dimension, Engine, EngineCaps, EngineKind, FieldType, Filter, FilterValue, Having,
-        Hydrated, IndexOp, IndexSchema, IndexWriter, Interval, MemoryEngine, Metric, OpOutcome,
-        RawQuery, Scope, Search, SearchBackend, SearchCapability, SearchConfig, SearchEngine,
-        SearchError, SearchHits, SearchLimits, SearchPage, SearchPlugin, SearchRequest, Searchable,
-        Sort, SortOrder, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT, DEFAULT_TEXT_SEARCH_CONFIG,
-        MAX_ANALYTICS_ROWS, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES, MAX_WINDOW,
+        AnalyticsQuery, AnalyticsRows, AppCtxSearch, ColumnMeta, ColumnRole, Comparison,
+        DatabaseEngine, Dimension, Engine, EngineCaps, EngineKind, FieldType, Filter, FilterValue,
+        Having, Hydrated, IndexOp, IndexSchema, IndexWriter, Interval, MemoryEngine, Metric,
+        OpOutcome, RawQuery, Scope, Search, SearchBackend, SearchCapability, SearchConfig,
+        SearchEngine, SearchError, SearchHits, SearchLimits, SearchPage, SearchPlugin,
+        SearchRequest, Searchable, Sort, SortOrder, Total, DEFAULT_ANALYTICS_ROWS, DEFAULT_LIMIT,
+        DEFAULT_TEXT_SEARCH_CONFIG, MAX_ANALYTICS_ROWS, MAX_IN_VALUES, MAX_LIMIT, MAX_TEXT_BYTES,
+        MAX_WINDOW,
     };
     #[cfg(feature = "search-clickhouse")]
     #[cfg_attr(docsrs, doc(cfg(feature = "search-clickhouse")))]
@@ -166,10 +168,10 @@ pub mod search {
 #[cfg_attr(docsrs, doc(cfg(feature = "security")))]
 pub mod security {
     pub use kxed_plugin_security::{
-        CorsConfig, CsrfConfig, InvalidRateQuota, RateLimitBackendKind, RateLimitConfig,
-        RateLimitError, RateLimiter, RateQuota, RouteRateLimitConfig, SecurityCapability,
-        SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin, SecurityReject,
-        TrustedProxyConfig, TrustedProxyPolicy,
+        AppCtxRateLimiter, CorsConfig, CsrfConfig, InvalidRateQuota, RateLimitBackendKind,
+        RateLimitConfig, RateLimitError, RateLimiter, RateQuota, RouteRateLimitConfig,
+        SecurityCapability, SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin,
+        SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
     };
 }
 
@@ -232,9 +234,9 @@ pub mod seaorm {
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
     pub use kxed_plugin_seaorm::sea_orm_migration;
     pub use kxed_plugin_seaorm::{
-        audit, bound_release, close_budget, dialect, fence, sea_orm, DatabaseCapability,
-        DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause, SeaOrmPlugin, SqlDialect,
-        SqliteJournalMode,
+        audit, bound_release, close_budget, dialect, fence, sea_orm, AppCtxDatabase,
+        DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause,
+        SeaOrmPlugin, SqlDialect, SqliteJournalMode,
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

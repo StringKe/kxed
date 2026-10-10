@@ -17,20 +17,53 @@ use std::time::Duration;
 
 const MAX_RATE: u32 = 1_000_000;
 const MAX_NAME_BYTES: usize = 128;
+const MIN_PERIOD: Duration = Duration::from_secs(1);
+const MAX_PERIOD: Duration = Duration::from_secs(86_400);
 
 /// 一个计数器的定义：`name` 加速率与 burst 共同确定计数器，同名不同数值是两个计数器。
+/// 速率是 `period` 内补回 `count` 次，`burst` 是最多攒下的次数；`per_minute("sms", 1, 1)` 即每分钟 1 次。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct RateQuota {
     name: Cow<'static, str>,
-    requests_per_second: u32,
+    count: u32,
+    period: Duration,
     burst: u32,
 }
 
 impl RateQuota {
-    /// `name` 1..=128 bytes、不含空白与控制字符；速率与 burst 为 `1..=1000000`。
+    /// 每秒补回 `requests_per_second` 次；校验规则见 [`RateQuota::per`]。
     pub fn new(
         name: impl Into<Cow<'static, str>>,
         requests_per_second: u32,
+        burst: u32,
+    ) -> Result<Self, InvalidRateQuota> {
+        Self::per(name, requests_per_second, Duration::from_secs(1), burst)
+    }
+
+    /// 每分钟补回 `count` 次，适合验证码短信、登录尝试这类低频限额。
+    pub fn per_minute(
+        name: impl Into<Cow<'static, str>>,
+        count: u32,
+        burst: u32,
+    ) -> Result<Self, InvalidRateQuota> {
+        Self::per(name, count, Duration::from_secs(60), burst)
+    }
+
+    /// 每小时补回 `count` 次。
+    pub fn per_hour(
+        name: impl Into<Cow<'static, str>>,
+        count: u32,
+        burst: u32,
+    ) -> Result<Self, InvalidRateQuota> {
+        Self::per(name, count, Duration::from_secs(3_600), burst)
+    }
+
+    /// 每 `period` 补回 `count` 次。`name` 1..=128 bytes、不含空白与控制字符；`count` 与 `burst` 为 `1..=1000000`；
+    /// `period` 为 1 秒到 24 小时，且 `period / count` 不小于 1 微秒。
+    pub fn per(
+        name: impl Into<Cow<'static, str>>,
+        count: u32,
+        period: Duration,
         burst: u32,
     ) -> Result<Self, InvalidRateQuota> {
         let name = name.into();
@@ -38,12 +71,15 @@ impl RateQuota {
             && name.len() <= MAX_NAME_BYTES
             && !name.bytes().any(|byte| byte <= 0x20 || byte == 0x7f);
         let in_range = |value: u32| (1..=MAX_RATE).contains(&value);
-        if !name_ok || !in_range(requests_per_second) || !in_range(burst) {
+        let period_ok = (MIN_PERIOD..=MAX_PERIOD).contains(&period)
+            && period.as_nanos() / u128::from(count.max(1)) >= 1_000;
+        if !name_ok || !in_range(count) || !in_range(burst) || !period_ok {
             return Err(InvalidRateQuota);
         }
         Ok(Self {
             name,
-            requests_per_second,
+            count,
+            period,
             burst,
         })
     }
@@ -52,12 +88,21 @@ impl RateQuota {
         &self.name
     }
 
-    pub fn requests_per_second(&self) -> u32 {
-        self.requests_per_second
+    pub fn count(&self) -> u32 {
+        self.count
+    }
+
+    pub fn period(&self) -> Duration {
+        self.period
     }
 
     pub fn burst(&self) -> u32 {
         self.burst
+    }
+
+    /// 相邻两次补回的间隔，即 GCRA 的发放间隔。
+    pub(crate) fn emission(&self) -> Duration {
+        crate::config::emission(self.period, self.count)
     }
 }
 
@@ -67,7 +112,7 @@ pub struct InvalidRateQuota;
 impl fmt::Display for InvalidRateQuota {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(
-            "rate quota name must be 1..=128 bytes without whitespace or control characters, and requests_per_second and burst must be in 1..=1000000",
+            "rate quota name must be 1..=128 bytes without whitespace or control characters, count and burst must be in 1..=1000000, and the period must be 1s..=24h with at least 1us per request",
         )
     }
 }
@@ -122,7 +167,7 @@ impl From<RateLimitError> for AppErr {
     }
 }
 
-/// `SecurityPlugin` 启动时发布到 `AppState`，handler 用 `ctx.require_state::<RateLimiter>()` 取得。
+/// `SecurityPlugin` 启动时发布到 `AppState`，handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得。
 #[derive(Clone)]
 pub struct RateLimiter {
     backend: Arc<Backend>,

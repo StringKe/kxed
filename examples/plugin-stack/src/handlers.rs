@@ -3,8 +3,8 @@ use kxed::config::ConfigRepository;
 use kxed::prelude::*;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::AuthConfig;
-use kxed_plugin_cache::Cache;
-use kxed_plugin_seaorm::DatabaseConnection;
+use kxed_plugin_cache::AppCtxCache;
+use kxed_plugin_seaorm::AppCtxDatabase;
 use kxed_plugin_session::{Session, SessionStoreLocality, SessionStoreScope};
 
 #[derive(Serialize)]
@@ -126,7 +126,7 @@ pub(crate) async fn cache_put(
     ctx: AppCtx,
     Json(input): Json<CacheInput>,
 ) -> Result<Json<CacheOutput>, AppErr> {
-    let cache = ctx.require_state::<Cache>()?;
+    let cache = ctx.cache()?;
     cache.insert(key.as_str(), input.value.as_bytes()).await?;
     Ok(Json(CacheOutput {
         key,
@@ -138,7 +138,7 @@ pub(crate) async fn cache_get(
     Path(key): Path<String>,
     ctx: AppCtx,
 ) -> Result<Json<CacheOutput>, AppErr> {
-    let cache = ctx.require_state::<Cache>()?;
+    let cache = ctx.cache()?;
     let value = cache
         .get(&key)
         .await?
@@ -150,7 +150,7 @@ pub(crate) async fn cache_get(
 }
 
 pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    let connection = ctx.require_state::<DatabaseConnection>()?;
+    let connection = ctx.db()?;
     connection.ping().await?;
     Ok("database ready\n")
 }

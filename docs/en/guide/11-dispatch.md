@@ -123,7 +123,7 @@ After a function is renamed, processes still running the old version cannot find
 
 ## Errors and classes
 
-Every parameter except the first and the return value must implement `Serialize` and `Deserialize`; the encoding rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容). The return value is `Result<T, E>`, where `E` implements `From<DispatchError>`; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure`. Errors have two sources:
+Every parameter except the first and the return value must implement `Serialize` and `Deserialize`; the encoding rules are in [SPEC's payload encoding and compatibility](../../SPEC.md#710-载荷编码与兼容). The return value is `Result<T, E>`, where `E` implements `From<DispatchError>`; a single-parameter alias such as `Result<T>` also compiles, but the macro cannot read `T` from it, so a local call encodes and decodes the return value once more, which the literal `Result<T, E>` avoids; to resend with `CallRetry` below, `E` also implements `kxed::CallFailure`. Errors have two sources:
 
 - A business error is the `Err(E)` the function returns itself. The executing process sends it back unchanged, and the caller gets the same enum value.
 - A framework error is a routing, transport or timeout failure of type `DispatchError`, converted into `E` through `From<DispatchError>`.

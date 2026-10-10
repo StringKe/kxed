@@ -132,7 +132,7 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 | `search.analytics.statement_timeout` | `30s` | `1ms`..=`5m`；PostgreSQL 分析连接的服务端 `statement_timeout`，MySQL 与 TiDB 分析连接建立时设置的会话变量 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 没有服务端期限 |
 | `search.sync.*` | `enabled = false` | 见 SYNC.md「配置」 |
 | `search.elasticsearch.url`、`search.opensearch.url` | `""` | 该引擎被选中时必填，http 或 https，至多 8192 字节 |
-| `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password；没有 `api_key` 时 `password` 非空要求 `user` 非空或 URL 带 `user:password`，否则启动失败 |
+| `.user`、`.password`、`.api_key` | `""` | `api_key` 为 Elasticsearch API key 的 base64 值，设置后优先于 user 与 password；没有 `api_key` 时 `password` 非空要求 `user` 非空或 URL 带 `user:password`，否则启动失败；URL 里的用户名与密码按百分号编码书写（`@` 写 `%40`、`:` 写 `%3A`），发送 Basic 认证前解码 |
 | `.index_prefix` | `""` | 至多 64 字节的 `[a-z0-9_.-]`，不以 `-`、`_`、`+`、`.` 开头 |
 | `.analyzer`、`.search_analyzer` | `standard`、`""` | `search_analyzer` 为空时检索用 `analyzer` |
 | `.refresh` | `none` | `none`、`wait_for` 或 `immediate` |

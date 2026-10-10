@@ -92,7 +92,7 @@ impl TaskService {
     }
 
     /// `timeout` 是 lifecycle 给这一段退出的绝对窗口，直接使用；
-    /// `control_deadline` 只约束单条 `TaskService` 控制调用（无参 `drain` /
+    /// `tasks.control_timeout` 只约束单条 `TaskService` 控制调用（无参 `drain` /
     /// `shutdown`），不再二次截断整体退出预算。
     pub async fn drain_for(&self, timeout: Duration) -> Result<(), TaskControlError> {
         let deadline = crate::runtime::deadline_after(timeout);

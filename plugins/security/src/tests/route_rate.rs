@@ -102,6 +102,26 @@ async fn a_route_tier_limits_its_prefix_per_peer_on_top_of_the_global_limit() {
     app.manager.shutdown().await.unwrap();
 }
 
+/// 每分钟一档的限额：用完后 `Retry-After` 是周期量级，而不是每秒档的 1 秒。
+#[tokio::test]
+async fn a_per_minute_route_tier_waits_for_its_period() {
+    let mut app = app(&[(
+        "security.rate_limit.routes",
+        json!([{"path_prefix": "/login", "requests_per_minute": 1, "burst": 1}]),
+    )])
+    .await;
+    assert_eq!(send(&app, "/login", ALICE).await.status(), StatusCode::OK);
+    let limited = send(&app, "/login", ALICE).await;
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    let wait: u64 = limited.headers()[RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(wait > 30, "{wait}");
+    app.manager.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_route_tier_matches_the_decoded_path_like_auth_and_authz() {
     let mut app = app(&[

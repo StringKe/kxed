@@ -207,8 +207,6 @@ fn mismatch_error<T: TaskSpec>(found: TaskControlMismatch) -> TaskLookupError {
     }
     TaskLookupError::SchemaMismatch {
         expected_identity: T::IDENTITY,
-        expected_version: T::VERSION,
         actual_identity: T::IDENTITY.to_owned(),
-        actual_version: found.actual_version,
     }
 }

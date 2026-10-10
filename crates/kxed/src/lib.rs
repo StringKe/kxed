@@ -99,16 +99,16 @@ pub mod http {
     pub use axum::http::StatusCode;
     pub use kxed_core::{HttpDrainSignal, RequestContext};
 
-    /// handler 常用 extractor；`multipart` feature 打开 axum 的 multipart 解析，总量受 `server.http.max_body_bytes` 约束。
+    /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 axum 的 multipart 解析，
+    /// 总量受 `server.http.max_body_bytes` 约束。
     pub mod extract {
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use axum::extract::{multipart::MultipartError, Multipart};
-        pub use axum::extract::{Json, Path, Query};
-        pub use axum::Form;
         #[cfg(feature = "validate")]
         #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
         pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
+        pub use kxed_core::{Form, Json, Path, Query};
     }
 }
 
@@ -270,6 +270,7 @@ pub mod __private {
     };
     pub use kxed_fabric::AskHandlerError;
     pub use kxed_resident::{
+        __KxedResultInResident, __ResidentErrorAccepted, __ResidentErrorChecked, __ResidentResult,
         accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
         erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
         MessageHandlerReg, Resident, ResidentCall, ResidentCallError, ResidentCtx, ResidentDecl,

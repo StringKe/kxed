@@ -123,7 +123,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 ## 错误与分类
 
-除首参外的参数与返回值都要实现 `Serialize` 与 `Deserialize`，编码规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。返回值写 `Result<T, E>`，`E` 要实现 `From<DispatchError>`；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`。错误有两个来源：
+除首参外的参数与返回值都要实现 `Serialize` 与 `Deserialize`，编码规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。返回值写 `Result<T, E>`，`E` 要实现 `From<DispatchError>`；写成 `Result<T>` 这类单参数别名也能编译，但宏读不出 `T`，本机执行时返回值要多经一次编解码，写字面的 `Result<T, E>` 可以省掉这一轮；要用下文的 `CallRetry` 重发，`E` 还要实现 `kxed::CallFailure`。错误有两个来源：
 
 - 业务错误是函数自己返回的 `Err(E)`。执行进程把它原样送回，调用方拿到同一个枚举值。
 - 框架错误是选路、传输和超时这类失败，类型是 `DispatchError`，经 `From<DispatchError>` 转成 `E`。

@@ -101,7 +101,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-handler 与 extractor 都是 axum 的，返回任何 `IntoResponse`。kxed 另给两样东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。`AppCtx` 是 extractor，可以放在参数表任意位置，消费 body 的 `Json` 放最后。
+handler 是普通的 axum handler，返回任何 `IntoResponse`；prelude 的 `Json`、`Query`、`Path` 是 kxed 的 extractor，用法与 axum 相同，解析失败时返回带 `error` 码的 JSON（见下文「返回错误」）。kxed 另给两样东西：`AppCtx` 取 typed state 与 typed config，`AppErr` 表达带状态码的错误。`AppCtx` 是 extractor，可以放在参数表任意位置，消费 body 的 `Json` 放最后。
 
 `#[derive(ConfigSection)]` 把这个 struct 登记成配置的一段。namespace 取类型名去掉 `Config` 后缀的 snake_case，本例是 `chat`，要改时写 `#[config(namespace = "..")]`。
 
@@ -181,6 +181,8 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 | `AppErr::unauthorized()`、`AppErr::forbidden()` | 401 `unauthorized`、403 `forbidden`，业务的「未登录」「无权限」也用它们 |
 | `AppErr::internal(detail)`、`?` 一个 `String`、io 错误或配置错误 | 500，响应体固定为 `internal error`，原文只进日志 |
 | `.with_code(code)`、`.with_detail(key, value)`、`.with_field_error(field, m)`、`.with_retry_after(d)` | 附加机器码、平铺字段、字段级错误与 `Retry-After`，响应改为 JSON |
+
+请求解析失败时 handler 不会运行，框架直接返回 JSON 错误：JSON 语法错误或字段类型不符是 400 `invalid_json`，缺 `Content-Type: application/json` 是 415 `unsupported_media_type`，查询串与路径参数解不开分别是 400 `invalid_query` 与 `invalid_path`。
 
 `StatusCode` 在 prelude 里，具名路径是 `kxed::http::StatusCode`。响应体的完整规则见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 

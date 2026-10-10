@@ -80,6 +80,23 @@ fn client(url: &str) -> HttpClient {
     HttpClient::new("typesense", url, None, Duration::from_secs(5)).unwrap()
 }
 
+/// 密码含 `@` 时 URL 里必须写 `%40`；Basic 头发出的是解码后的原文，URL 本身不再带凭据。
+#[test]
+fn url_credentials_are_percent_decoded_into_basic_auth() {
+    use base64::Engine as _;
+    let client = HttpClient::new(
+        "elasticsearch",
+        "https://ela%73tic:p%40ss%3Aword@es.example:9200",
+        None,
+        Duration::from_secs(5),
+    )
+    .unwrap();
+    let token = base64::engine::general_purpose::STANDARD.encode("elastic:p@ss:word");
+    let header = client.auth.expect("basic auth from the url");
+    assert_eq!(header.to_str().unwrap(), format!("Basic {token}"));
+    assert_eq!(client.base.as_str(), "https://es.example:9200/");
+}
+
 #[tokio::test]
 async fn a_reply_cut_off_mid_body_is_unavailable_and_logged() {
     let url = serve(vec![

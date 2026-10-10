@@ -90,7 +90,7 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | 条件 | 行为 | 指标 |
 |---|---|---|
 | route 为空，触发收敛扇出 | 先本机 hook，再向全部候选发送 | `kxed_fabric_user_convergence_fanout_total` |
-| 同一 uid 在 1 秒窗口内已扇出 4 次（`FANOUT_BURST`） | 不再向 peer 发帧；该 uid 有否定确认记录时返回 `NoRoute`，没有时返回 `Busy`，窗口结束后恢复 | `kxed_fabric_user_convergence_suppressed_total` |
+| 同一 uid 在 1 秒窗口内已扇出 4 次（`FANOUT_BURST`） | 不再向 peer 发帧；该 uid 有否定确认记录时返回 `NoRoute`，没有时返回 `Busy`，窗口结束后恢复；没有任何成员（N=1）时不经过窗口，本机 hook 没接纳就直接返回 `NoRoute` | `kxed_fabric_user_convergence_suppressed_total` |
 | 一次 acked 扇出的候选非空且全部回 `NoRoute` | 按 uid 记下否定确认时间，表上限 4096 个 uid；本机 PresenceTable 收到该 uid 的 put 或快照合并时清除 | 无 |
 | acked 版本同时在途的扇出已有 16 个（`ACKED_IN_FLIGHT`，每个占 N-1 个 ack 槽） | 立即返回 `Busy`（`push_user` 为 `Rejected(Busy)`）；这次不计入该 uid 的扇出窗口 | `kxed_fabric_user_convergence_acked_full_total` |
 | 窗口跟踪表（4096 个 uid）已满且清不出过期项 | 对新 uid 放行不限流，宁可多扇出也不丢刚 bind 的用户的推送；清扫在全局锁内遍历全表，每 250ms 至多一次，间隔内的新 uid 直接放行 | 无 |

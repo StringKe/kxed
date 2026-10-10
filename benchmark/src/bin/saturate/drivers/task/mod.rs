@@ -35,7 +35,7 @@ static PEAK: [AtomicUsize; LANES] = [const { AtomicUsize::new(0) }; LANES];
 pub(super) struct Work {
     lane: u8,
     sleep_ms: u64,
-    padding: Vec<u8>,
+    padding: Bytes,
 }
 
 impl Work {
@@ -43,7 +43,7 @@ impl Work {
         Self {
             lane,
             sleep_ms: sleep.as_millis() as u64,
-            padding: vec![7; padding],
+            padding: Bytes::from(vec![7; padding]),
         }
     }
 }

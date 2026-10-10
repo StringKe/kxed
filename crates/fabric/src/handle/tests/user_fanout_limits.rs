@@ -63,6 +63,34 @@ async fn an_offline_uid_cannot_fan_out_every_push() {
     owner.shutdown().await;
 }
 
+/// 单进程没有候选：离线 uid 的每次推送都确定是 NoRoute，扇出窗口不计次，也不会转成 Busy。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_single_process_push_to_an_offline_uid_is_always_no_route() {
+    let source = FabricHandle::local_only(CountingHandler::new()).await;
+    source
+        .set_local_push(|_, _, _, _| Err(Reject::NoRoute))
+        .unwrap();
+    let offline = Uid(Bytes::from_static(b"offline-solo"));
+    for _ in 0..FANOUT_BURST * 2 {
+        let pushed = source
+            .push_user(offline.clone(), KIND_CONNECTION_PUSH, [0; 16], Bytes::new())
+            .await;
+        assert_eq!(pushed, Err(UserPushError::Rejected(Reject::NoRoute)));
+        let told = source.tell(
+            Dest::User(offline.clone()),
+            KIND_CONNECTION_PUSH,
+            Bytes::new(),
+        );
+        assert_eq!(told, Err(Reject::NoRoute));
+    }
+    let metrics = source.metrics();
+    assert_eq!(
+        metrics.user_convergence_suppressed.load(Ordering::Relaxed),
+        0
+    );
+    source.shutdown().await;
+}
+
 struct NoOwnerHere;
 
 impl MailboxHandler for NoOwnerHere {

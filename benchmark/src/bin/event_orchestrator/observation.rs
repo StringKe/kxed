@@ -24,7 +24,7 @@ pub struct Probe {
     pub run: u64,
     pub sequence: u32,
     pub sent_micros: u64,
-    pub payload: Vec<u8>,
+    pub payload: Bytes,
 }
 
 #[event]
@@ -224,7 +224,7 @@ pub fn record_computed(index: usize, event: Compute, received: u64, value: u64) 
             run: event.run,
             sequence: event.sequence,
             sent_micros: event.sent_micros,
-            payload: Vec::new(),
+            payload: Bytes::new(),
         },
         Some((received, value)),
     );

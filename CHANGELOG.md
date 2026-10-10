@@ -127,11 +127,17 @@
 - 部署：资产拆成 `deploy/k8s/template` 加 `deploy/k8s/full-backend` component，base 的 `kxed-ingress` 不再有 9443/9444 规则，`deploy/k8s/app/workload` 移到 `deploy/k8s/template/workload`；Compose 的 n1 拆成 `compose.yaml` 加 `full-backend.yaml`。见 [deploy-template](docs/UPGRADING.md#deploy-template)。
 - 配置：`App::check` 改名 `App::config_rule`，报错前缀随之改为 `App::config_rule at`；只为认领 section 读一次的写法改用新增的 `App::uses_config::<S>()`。见 [uses-config](docs/UPGRADING.md#uses-config)。
 - Fly：`PanelAccess` 的两个方法改为 `async fn`，`PanelFuture` 删除，`Panel::new` 的 access 参数改为 `Arc<impl PanelAccess>`。见 [panel-access-async](docs/UPGRADING.md#panel-access-async)。
-- 部署：`KXED__SECURITY__TRUSTED_PROXY__POLICY` 移出 Compose `n1/compose.yaml` 与 k8s `template` 两份通用模板，改由 full-backend 叠加层写，通用模板的直连缺省由 image 的 `ENV` 给出；自有应用 Dockerfile 模板的配置与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`。见 [deploy-template-security](docs/UPGRADING.md#deploy-template-security)。
-- Task：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，task-queues 的死信与积压运维接口不再输出 `version`。见 [task-version-fields](docs/UPGRADING.md#task-version-fields)。
+- 部署：`KXED__SECURITY__TRUSTED_PROXY__POLICY` 移出 Compose `n1/compose.yaml` 与 k8s `template` 两份通用模板，改由 full-backend 叠加层写；自有应用 Dockerfile 模板不在 image 里写这个键，只在构建期预检时临时带 `peer`，部署清单按拓扑写，漏写时启动失败；模板的配置与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，并配套 `deploy/template/.dockerignore`。见 [deploy-template-security](docs/UPGRADING.md#deploy-template-security)。
+- Task：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，task-queues 的死信与积压运维接口不再输出 `version`；`TaskLookupError::SchemaMismatch` 删除 `expected_version` 与 `actual_version`，报错文本改为 `Task record format mismatch: ...`，不再带 `@<版本>`，`CronLookupError::SchemaMismatch` 的文本不再提声明版本。见 [task-name-fields](docs/UPGRADING.md#task-name-fields)。
+- HTTP：prelude 与 `kxed::http::extract` 的 `Json`、`Query`、`Form`、`Path` 改为 `kxed_core` 的类型，解析失败由 axum 的 `text/plain` 改为带 code 的 JSON：`invalid_json`（原 422 的字段类型错误也改为 400）、`invalid_query`、`invalid_form`、`invalid_path`、415 `unsupported_media_type`；`Valid<..>` 不再接受 `axum::Json`。见 [http-extractors](docs/UPGRADING.md#http-extractors)。
+- Security：`RateQuota::requests_per_second()` 删除，改为 `count()` 与 `period()`；`RouteRateLimitConfig.requests_per_second` 改为 `Option<u32>`，新增 `requests_per_minute`、`requests_per_hour`；handler 内限流的 Redis key 速率段改为发放间隔微秒数。见 [rate-quota-period](docs/UPGRADING.md#rate-quota-period)。
+- Resident：`#[resident]` 省略 `error` 且 `activate` 返回单参数 `Result` 别名时，错误类型取别名里的类型（原为 `AppErr`），形状指纹随之改变。见 [resident-result-alias](docs/UPGRADING.md#resident-result-alias)。
+- push：单进程对离线 uid 的 push 每次都返回 `Rejected(NoRoute)`，不再在同一 uid 1 秒内第 5 次起返回 `Rejected(Busy)`。见 [push](docs/UPGRADING.md#push)。
 
 ### 新增
 
+- `RateQuota::per_minute`、`RateQuota::per_hour` 与 `RateQuota::per(name, count, period, burst)`，`security.rate_limit.routes` 每档可写 `requests_per_minute` 或 `requests_per_hour`，登录、短信这类每分钟或每小时的限额不必再折算成每秒。
+- 取 plugin 句柄的上下文方法 `ctx.cache()`、`ctx.db()`、`ctx.search()`、`ctx.rate_limiter()`（扩展 trait `AppCtxCache`、`AppCtxDatabase`、`AppCtxSearch`、`AppCtxRateLimiter`，prelude 在对应 feature 下匿名引入），与 `ctx.object_stores()` 同形，不再写 `require_state::<T>()`。
 - `LiveComponent::event` 有默认实现，按未知 target 返回 404 `component_not_found`，只渲染的页面不必再写事件分发。
 - `PasswordVerifier::verify_or_placeholder(password, Option<String>)`：账户不存在时传 `None`，按最近一次校验的真实哈希参数做一次同成本运算并返回 false，应用不再自备占位哈希。
 - `Submit::maybe_key` 与 `EmitDurable::maybe_key` 接收 `Option` 幂等键，可选的 `Idempotency-Key` 头不必拆开链式写法。
@@ -389,6 +395,8 @@
 
 ### 修复
 
+- search：HTTP 引擎 URL 里百分号编码的用户名与密码先解码再放进 Basic 认证头，密码含 `@`、`:` 时按 `%40`、`%3A` 写即可认证。
+- 文档：合同与教程写明二进制字段用 `Bytes` 或 `serde_bytes`，普通 `Vec<u8>` 在 CBOR 下按整数序列编码；基准的二进制载荷改用 `Bytes`。
 - Event：给不在 crate 根的已上线 durable 订阅者补 `identity` 后，按原缺省身份 `<crate 名>::fn` 写下的在途投递原来找不到订阅者，重试用尽后进死信；宏在 `DurableOnName` 里另登记缺省身份，查找顺序为持久身份、别名、声明处路径、缺省身份，只加 `identity` 不再需要 `aliases`。同一 crate 两个同名函数都写了 `identity` 时缺省身份归属不明，两边都不登记。
 - seaorm：未归类的库错误（500 `database_error`）的 `may_have_executed()` 为 true，`?` 转成 `AppErr` 前后结论一致。
 - Presence：对端 put、evict 与 sync 帧带尾随字节时整帧拒绝；远端 uid 按 `MAX_UID_BYTES` 检查，与本机 connect 的上限相同。

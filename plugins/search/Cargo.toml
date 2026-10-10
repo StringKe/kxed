@@ -10,13 +10,13 @@ readme = "README.md"
 
 [features]
 default = []
-http = ["dep:reqwest", "dep:base64"]
+http = ["dep:reqwest", "dep:base64", "dep:percent-encoding"]
 elasticsearch = ["http"]
 opensearch = ["http"]
 clickhouse = ["http", "dep:form_urlencoded"]
 meilisearch = ["http"]
 typesense = ["http"]
-lake = ["http", "dep:percent-encoding"]
+lake = ["http"]
 
 [dependencies]
 base64 = { workspace = true, default-features = true, optional = true }

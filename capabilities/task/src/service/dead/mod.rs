@@ -38,7 +38,7 @@ pub struct DeadLetter {
     pub id: TaskId,
     pub name: String,
     pub dead_at: SystemTime,
-    /// 结果已被回收、读不出来、类型不在本 binary，或整页读取超过 `control_deadline` 时为 `None`；后者重读该页即可。
+    /// 结果已被回收、读不出来、类型不在本 binary，或整页读取超过 `tasks.control_timeout` 时为 `None`；后者重读该页即可。
     pub failure: Option<DeadLetterFailure>,
 }
 

@@ -28,12 +28,11 @@ ENV MALLOC_ARENA_MAX=2 \
     KXED_CONFIG_DIR=/etc/kxed \
     KXED__SERVER__HTTP__BIND=0.0.0.0:8080 \
     KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090
-# 注册了 SecurityPlugin 时写直连缺省 peer，代理之后由部署清单覆盖为 forwarded_headers；
-# 没有编入 security feature 的应用把这一行换成 ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true
-ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer
 # 运维端口 9090 不写进 EXPOSE，docker run -P 不会把无认证的 /metrics 发布出去
 EXPOSE 8080/tcp
 USER 10001:10001
-RUN KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
+# trusted_proxy.policy 不进镜像：部署清单按拓扑写 peer 或 forwarded_headers，漏写时启动失败，预检只临时带直连取值。
+# 没有编入 security feature 的应用删掉这个前缀，并在上面的 ENV 里加 KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true
+RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
 HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/my-app"]

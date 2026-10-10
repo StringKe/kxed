@@ -207,7 +207,7 @@ async fn serve(service: &Arc<EventService>, fabric: &FabricHandle) -> Result<(),
                         run,
                         sequence,
                         sent_micros: observation::now_micros(),
-                        payload: vec![sequence as u8; payload_bytes],
+                        payload: Bytes::from(vec![sequence as u8; payload_bytes]),
                     };
                     match service.emit(event) {
                         Ok(()) => accepted += 1,

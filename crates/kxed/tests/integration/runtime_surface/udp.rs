@@ -181,8 +181,21 @@ async fn unbound_sources_get_at_most_three_times_their_inbound_bytes() {
         .expect("bound reply");
         assert_eq!(length, MAX_UDP_PAYLOAD);
     }
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    let (_, metrics) = http_get(running.http, "/metrics").await;
+    // handler 先 bind 再同步回复：绑定可见之后 in-flight 归零，说明这次回复的放大判定已经做完。
+    let handled = async {
+        loop {
+            let (_, metrics) = http_get(running.http, "/metrics").await;
+            if metric_value(&metrics, "kxed_udp_bindings") == 1
+                && metric_value(&metrics, "kxed_udp_handlers_in_flight") == 0
+            {
+                return metrics;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let metrics = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, handled)
+        .await
+        .expect("bound datagram handled");
     assert_eq!(
         metric_value(
             &metrics,

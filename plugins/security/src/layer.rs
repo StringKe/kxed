@@ -160,8 +160,7 @@ pub(crate) fn prepare(config: &SecurityConfig) -> PluginResult<PreparedSecurity>
             HeaderValue::from_str(&headers.referrer_policy).map_err(|_| invalid_config())?,
         ),
     ];
-    let rate = u64::from(config.rate_limit.requests_per_second);
-    let rate_period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
+    let rate_period = config.rate_limit.emission();
     let explicit = Arc::new(config.cors.explicit_origins());
     Ok(PreparedSecurity {
         body_limit: config.body_limit_bytes,

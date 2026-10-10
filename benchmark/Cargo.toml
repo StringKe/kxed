@@ -54,7 +54,7 @@ name = "kxed-bench-compare"
 path = "src/bin/compare/main.rs"
 
 [dependencies]
-bytes = { workspace = true, default-features = true }
+bytes = { workspace = true, default-features = true, features = ["serde"] }
 futures-util = { workspace = true, default-features = true }
 fred = { workspace = true, features = ["i-scripts"] }
 kxed = { workspace = true, features = ["auth-session", "authz", "cache", "livecell-fly", "redis", "seaorm-postgres", "seaorm-sqlite", "search", "search-clickhouse", "search-meilisearch", "search-typesense", "security", "session", "task-postgres", "task-mysql", "task-redis"] }

@@ -13,17 +13,17 @@
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-version-fields](#task-version-fields) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error) |
 | Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
-| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx) |
+| Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async) |
 
 ## dependency-patches
@@ -357,7 +357,7 @@ impl NormalTask for Notify {
 
 ## push
 
-引入提交：`5f22a285`（2026-10-06）、`205a0f40`（2026-10-06）
+引入提交：`5f22a285`（2026-10-06）、`205a0f40`（2026-10-06）、Unreleased
 
 `AppCtxPush::push` 改为 async，返回 `Result<(), PushError>`。多进程时它等 uid 所在进程确认：`PushError::Rejected(Reject)` 表示确定没有送达；`PushError::Unconfirmed` 表示帧可能已经送达，code 为 `push_unconfirmed`，HTTP 504，调用方不能原样重发。`broadcast` 在本节不变，仍立即返回 `Result<(), Reject>`；之后返回值改为 `Result<(), BroadcastError>`，见 [broadcast-error](#broadcast-error)。
 
@@ -377,7 +377,7 @@ ctx.push(uid, ReportReady { id })?;
 ctx.push(uid, ReportReady { id }).await?;
 ```
 
-直接用 Fabric 的代码：`FabricHandle::push_user` 返回 `Result<(), UserPushError>`；未 ack 的 `tell(Dest::User)` 在收敛扇出中任一候选接纳即返回 `Ok`，同一 uid 扇出被抑制且没有否定确认、或有成员却没有可投递候选时返回 `Busy`（原为 `NoRoute`）。
+直接用 Fabric 的代码：`FabricHandle::push_user` 返回 `Result<(), UserPushError>`；未 ack 的 `tell(Dest::User)` 在收敛扇出中任一候选接纳即返回 `Ok`，同一 uid 扇出被抑制且没有否定确认、或有成员却没有可投递候选时返回 `Busy`（原为 `NoRoute`）。单进程（没有任何成员）时对离线 uid 的 push 不计入扇出窗口，每次都返回 `Rejected(NoRoute)`；原来同一 uid 1 秒内第 5 次起返回 `Rejected(Busy)`（503、带 `Retry-After`），按 503 重试的调用方在 N=1 下改按 `NoRoute` 处理。
 
 ## errors
 
@@ -2344,6 +2344,7 @@ rg -nU 'RetryPolicy::(fixed|exponential)\([^;]*?\)\?|with_attempt_timeout\([^;]*
 - 声明形状指纹只做诊断：两端形状不同时不再拒绝选路与远端执行，gauge `kxed_fabric_wire_shape_mismatch_peers` 保留。
 - 预检报告 `identity:` 段的行去掉 ` v<n>`，`kxed::config::DeclaredIdentity` 删除 `version` 字段。
 - CBOR 带字段名，同样的数据编码后更大，接近上限的载荷更早得到 413。
+- 普通 `Vec<u8>` 字段在 CBOR 里是整数序列，大于等于 24 的字节各占 2 字节；二进制字段改写 `Bytes`（prelude 已导出）或加 `#[serde(with = "serde_bytes")]`，按字节串 1:1 编码，见 [SPEC 第 7.10 节](SPEC.md#710-载荷编码与兼容)。
 
 删除的指标与快照字段：
 
@@ -2727,21 +2728,25 @@ rg -n 'kxed-tasks\.sqlite|tasks\.storage|TASKS__STORAGE' -g '*.toml' -g '*.yaml'
 
 ## task-name-fields
 
-引入提交：`96716a22`（2026-10-09）
+引入提交：`96716a22`（2026-10-09）、`947ad66a`（2026-10-10）、Unreleased
 
-死信与积压统计里指声明名字的字段与声明参数 `name` 同名，不再叫 `identity`。
+死信与积压统计里指声明名字的字段与声明参数 `name` 同名，不再叫 `identity`。Task 声明不再带版本号，公开类型里的 `version` 一并删除：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，同名的旧记录与新记录合成一行，task-queues 示例的 `/admin/tasks/dead` 与 `/admin/tasks/backlog` 输出不再带 `version`；`TaskLookupError::SchemaMismatch` 删除 `expected_version` 与 `actual_version`，报错文本改为 `Task record format mismatch: declaration <identity> cannot read the stored record of <identity> ...`，不再带 `@1`；`CronLookupError::SchemaMismatch` 的文本同样不再提声明版本。存储层记录格式仍保留一列恒为 1 的 `version`，见 [Task 存储合同](../capabilities/task/STORAGE.md)，应用代码不读写它。
 
 | 旧写法 | 新写法 |
 |---|---|
 | `DeadLetterQuery { identity: Some(..), .. }` | `DeadLetterQuery { name: Some(..), .. }` |
 | `letter.identity`（`DeadLetter`） | `letter.name` |
 | `entry.identity`（`TaskBacklog`） | `entry.name` |
+| `letter.version`（`DeadLetter`）、`entry.version`（`TaskBacklog`） | 删除；按 `name` 区分声明 |
+| `TaskLookupError::SchemaMismatch { expected_version, actual_version, .. }` | 删除这两个字段，模式里改用 `..` |
 
 ```bash
-rg -n 'DeadLetterQuery|TaskBacklog|dead_letters|backlog\(\)' -g '*.rs'
+rg -n 'DeadLetterQuery|TaskBacklog|dead_letters|backlog\(\)|SchemaMismatch' -g '*.rs'
+rg -n '\.version\b' -g '*.rs'
+rg -n '"version"' -g '*.json' -g '*.yaml' -g '*.sh'
 ```
 
-迁移：按上表改字段名；运维接口把它们原样序列化成 JSON 时，同步核对对外字段名。
+迁移：按上表改字段名，删掉读 `version` 的代码；运维接口把它们原样序列化成 JSON 时，同步核对对外字段名；运维脚本与看板按 `name` 汇总，不再按 `(name, version)` 分组；按报错文本里的 `Task schema mismatch` 或 `@<版本>` 匹配的日志告警改为匹配 `Task record format mismatch` 与 identity。
 
 ## business-failure-class
 
@@ -2967,30 +2972,63 @@ impl PanelAccess for PublicDemoAccess {
 
 ## deploy-template-security
 
-引入提交：`a707ba39`（2026-10-10）
+引入提交：`a707ba39`（2026-10-10）、Unreleased
 
-`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。通用模板的直连缺省由 image 的 `ENV` 给出：[Dockerfile 模板](../deploy/README.md#打包自有应用)写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，没注册 SecurityPlugin 的应用换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致。
-
-```bash
-rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yaml'
-```
-
-迁移：直接引用通用模板、image 里没有 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 的部署，注册了 SecurityPlugin 时公网绑定会启动失败；在 Dockerfile 补上这一行 `ENV`，或在自己的 override、overlay 里写这个键。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。
-
-## task-version-fields
-
-引入提交：`947ad66a`（2026-10-10）
-
-Task 声明不再带版本号，死信与积压统计里只剩声明名字：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，同名的旧记录与新记录合成一行。task-queues 示例的 `/admin/tasks/dead` 与 `/admin/tasks/backlog` 输出随之不再带 `version`。
-
-| 旧写法 | 新写法 |
-|---|---|
-| `letter.version`（`DeadLetter`） | 删除；按 `letter.name` 区分声明 |
-| `entry.version`（`TaskBacklog`） | 删除；按 `entry.name` 区分声明 |
+`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键，只在构建期预检那一条 `RUN` 里临时带 `peer`：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。没注册 SecurityPlugin 的应用删掉预检行的这个前缀，在 `ENV` 里加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。
 
 ```bash
-rg -n '\.version\b' -g '*.rs'
-rg -n '"version"' -g '*.json' -g '*.yaml' -g '*.sh'
+rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yaml' -g '*.env'
 ```
 
-迁移：删掉读这两个字段的代码；运维脚本与看板按 `name` 汇总，不再按 `(name, version)` 分组。
+迁移：照旧版模板在 Dockerfile 里写了 `ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 的应用，把它移到预检行 `RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 ...`，并在每个部署清单里按拓扑写这个键；接在 Ingress、Gateway 或反向代理后的清单写 `forwarded_headers`。复制 `deploy/template/.dockerignore` 到应用根目录，已有 `.dockerignore` 的合并其中各项。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。
+
+## http-extractors
+
+引入提交：Unreleased
+
+`kxed::prelude` 与 `kxed::http::extract` 的 `Json`、`Query`、`Form`、`Path` 改为 `kxed_core` 自己的类型，用法不变（同样是元组结构体，`Json(body)` 解构与 `Json(value)` 作响应照旧），解析失败的响应由 axum 的 `text/plain` 改为带 `error` 码的 JSON，与其他 `AppErr` 同一格式：
+
+| 情形 | 改前 | 改后 |
+|---|---|---|
+| JSON 语法错误或字段类型不符 | 400 或 422，`text/plain` | 400 `invalid_json` |
+| 缺 `Content-Type: application/json`，或表单 Content-Type 不符 | 415，`text/plain` | 415 `unsupported_media_type` |
+| 查询参数解析失败 | 400，`text/plain` | 400 `invalid_query` |
+| 表单解析失败 | 400 或 422，`text/plain` | 400 `invalid_form` |
+| 路径参数解析失败 | 400，`text/plain` | 400 `invalid_path`（路由模板与参数类型对不上时 500，同样带 `invalid_path`） |
+| `Json`、`Form` 读请求体失败（超过上限或连接中断） | 413 或 400，`text/plain` | 状态码不变，code `invalid_body` |
+
+`Valid<..>` 只接受 kxed 的 `Json`、`Form`、`Query`，`Valid<axum::Json<T>>` 编译失败。
+
+```bash
+rg -n 'axum::(extract::)?(Json|Query|Form|Path)\b|axum::Json|Valid<axum' -g '*.rs'
+rg -n 'text/plain|status\(\) == 422|UNPROCESSABLE_ENTITY' -g '*.rs' -g '*.ts'
+```
+
+迁移：直接写 `axum::Json` 等的 handler 改用 prelude 或 `kxed::http::extract` 里的同名类型；客户端与测试按上表改读 JSON 的 `error` 码，原来按 422 判断 JSON 字段类型错误的改为 400 `invalid_json`。
+
+## rate-quota-period
+
+引入提交：Unreleased
+
+`RateQuota` 按周期构造，表达得了每分钟、每小时的限额：`RateQuota::new(name, per_second, burst)` 不变，新增 `per_minute(name, count, burst)`、`per_hour(name, count, burst)` 与 `per(name, count, period, burst)`（`period` 取 1s..=24h，换算后每次至少 1us）。读取方法 `requests_per_second()` 删除，改为 `count()` 与 `period()`。`security.rate_limit.routes` 的每一档可写 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 三者之一，写多个或都不写时启动失败。在 Rust 里直接构造或读取 `RouteRateLimitConfig` 的代码要跟着改：`requests_per_second` 从 `u32` 改为 `Option<u32>`，新增 `requests_per_minute: Option<u32>` 与 `requests_per_hour: Option<u32>` 两个字段。
+
+handler 内限流的 Redis key 里速率一段改为发放间隔微秒数，例如 `...:op:sms:60000000us:1`；升级后新旧进程各用各的 key，同一主体在混跑期间可能各得一份额度，窗口一过即收敛。
+
+```bash
+rg -n 'requests_per_second\(\)|RateQuota::|RouteRateLimitConfig' -g '*.rs'
+rg -n 'requests_per_second' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+迁移：读 `quota.requests_per_second()` 的代码改为 `quota.count()` 与 `quota.period()`；原来为了表达每分钟 N 次而写成每秒 1 次加大 `burst` 的配额与路由档位，改为 `RateQuota::per_minute` 或 `requests_per_minute`；直接构造 `RouteRateLimitConfig` 的代码把速率写成 `requests_per_second: Some(n)`，另外两个字段写 `None`。
+
+## resident-result-alias
+
+引入提交：Unreleased
+
+`#[resident]` 没写 `error = ..` 且 `activate` 返回单参数 `Result` 别名（如 `type Result<T> = std::result::Result<T, MyError>` 后写 `Result<Self>`）时，错误类型取别名里的 `MyError`，原来回退为 `AppErr`，`Handles` 的错误类型与之不符时报指向内部路径的 E0271。这类 Resident 的形状指纹随之改为按 `<别名>::Error` 的字面文本计算；指纹只用于诊断，混跑期间 `kxed_fabric_wire_shape_mismatch_peers` 可能短暂非零，不影响选路与调用。`activate` 返回 `kxed::Result<Self>` 时错误类型是 `Box<dyn Error + Send + Sync>`，不满足 Resident 错误的 `Serialize + DeserializeOwned + Clone`，编译报错里有一条指向签名、给出改法的说明，按它改为 `Result<Self, AppErr>` 或自有错误类型。
+
+```bash
+rg -n 'async fn activate' -g '*.rs'
+```
+
+迁移：为绕开旧推断而写的 `error = MyError` 可以删掉；调用方按 `ResidentCallError<AppErr>` 匹配这类 Resident 错误的代码，改成别名里的错误类型。

@@ -9,6 +9,7 @@ mod backend;
 mod clickhouse;
 mod condition;
 mod config;
+mod ctx;
 mod database;
 #[cfg(any(feature = "elasticsearch", feature = "opensearch"))]
 mod elasticsearch;
@@ -49,6 +50,7 @@ pub use backend::SearchBackend;
 pub use clickhouse::{ClickHouseConfig, ClickHouseEngine, ClickHouseOptions};
 pub use condition::scope_condition;
 pub use config::{AnalyticsConfig, EngineKind, SearchConfig};
+pub use ctx::AppCtxSearch;
 pub use database::{DatabaseEngine, DEFAULT_TEXT_SEARCH_CONFIG};
 #[cfg(feature = "elasticsearch")]
 #[cfg_attr(docsrs, doc(cfg(feature = "elasticsearch")))]

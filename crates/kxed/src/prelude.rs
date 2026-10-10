@@ -4,10 +4,22 @@
 pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::dispatch::DispatchError;
 pub use crate::net::{Ws, WsFrame};
+#[cfg(feature = "cache")]
+pub use crate::plugins::cache::AppCtxCache as _;
 #[cfg(feature = "i18n")]
 pub use crate::plugins::i18n::AppCtxI18n as _;
 #[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+pub use crate::plugins::seaorm::AppCtxDatabase as _;
+#[cfg(feature = "search")]
+pub use crate::plugins::search::AppCtxSearch as _;
+#[cfg(feature = "security")]
+pub use crate::plugins::security::AppCtxRateLimiter as _;
 #[cfg(feature = "templates")]
 pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::resident::{Handles, Resident, ResidentCtx};
@@ -22,10 +34,10 @@ pub use crate::{
 };
 pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;
-pub use axum::extract::{Json, Path, Query};
 pub use axum::http::StatusCode;
 pub use axum::routing::{delete, get, head, options, patch, post, put};
 pub use bytes::Bytes;
+pub use kxed_core::{Json, Path, Query};
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
 pub use kxed_macros::{dispatch, event, handles, on, resident, task};
 pub use kxed_macros::{CallFailure, Deserialize, Serialize};

@@ -46,6 +46,7 @@ mod http2_protocol;
 mod http_body_budget;
 mod http_body_limit;
 mod http_drain_signal;
+mod http_extract_rejections;
 mod http_handler_deadline;
 mod http_handler_panic;
 mod http_io_deadlines;

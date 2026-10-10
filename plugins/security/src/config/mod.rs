@@ -4,6 +4,7 @@ mod rate;
 
 pub use cors::CorsConfig;
 pub use headers::SecurityHeadersConfig;
+pub(crate) use rate::emission;
 pub use rate::{
     RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig, TrustedProxyConfig,
     TrustedProxyPolicy,

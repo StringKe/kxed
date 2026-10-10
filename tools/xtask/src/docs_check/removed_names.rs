@@ -96,6 +96,14 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("TaskBacklog.version", "TaskBacklog.name"),
     ("`name` 与 `version`", "the declaration `name`"),
     ("rejected by every member", "rejected by every target"),
+    (
+        "expected_version",
+        "TaskLookupError::SchemaMismatch.expected_identity",
+    ),
+    (
+        "actual_version",
+        "TaskLookupError::SchemaMismatch.actual_identity",
+    ),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

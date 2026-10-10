@@ -160,7 +160,7 @@ plugin 的 section（如 `database` 归 `SeaOrmPlugin`）配了值、对应 plug
 | Config key | 环境变量 | 默认 | 谁读它 |
 |---|---|---|---|
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` | HTTP、WebSocket upgrade；没有配置 management 时也承载 `/healthz`、`/readyz`、`/metrics` |
-| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空 | 运维端点的独立 listener；HTTP 或 WebSocket 绑定非回环地址时必填 |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空 | 运维端点的独立 listener；HTTP 或 WebSocket 绑定非回环地址时必填，`server.public.enabled = false` 的进程除外 |
 | `server.tcp.listeners.<name>.bind` | `KXED__SERVER__TCP__LISTENERS__<NAME>__BIND` | `server.tcp.bind`，即 `127.0.0.1:9443` | `App::tcp(name, ..)` 注册的业务 TCP 监听 |
 | `server.udp.listeners.<name>.bind` | `KXED__SERVER__UDP__LISTENERS__<NAME>__BIND` | `server.udp.bind`，即 `127.0.0.1:9444` | `App::udp(name, ..)` 注册的业务 UDP 监听 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true` | 关掉后只保留三个运维 endpoint |

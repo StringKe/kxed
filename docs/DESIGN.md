@@ -1124,7 +1124,7 @@ Security、Session、Cache、Auth 与 Authz 五行分别在启用 facade `securi
 
 核心 metric family 在所有 capability preset 上稳定存在。`TaskPlugin` 始终安装；execution 或 scheduling admission 关闭时对应 `kxed_task_*` gauge/counter仍以0输出。固定schema避免scrape、recording rule和dashboard因部署preset改变；0不表示某项admission已开启。
 
-标准规则文件 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 共三十二条告警：
+标准规则文件 [`deploy/observability/prometheus-rules.yaml`](../deploy/observability/prometheus-rules.yaml) 覆盖下列故障面：
 
 - `up{job="kxed"} == 0`、`absent(up{job="kxed"})`、永远成立的 `Watchdog` 心跳（Alertmanager 路由到外部 dead-man's-switch）、ready=0。
 - Task 存储错误持续、成功调用平均耗时持续超过 0.5s（约 `tasks.control_timeout` 默认值的一半）的 Task 存储变慢。
@@ -1135,7 +1135,7 @@ Security、Session、Cache、Auth 与 Authz 五行分别在启用 facade `securi
 - Resident 调用重试比 >0.2、接管握手背压比 >0.1、Resident tick 失败比 >0.05。
 - 越过滚动升级窗口仍在增长的 `kxed_event_decode_reject_total`（订阅者解不开对端载荷）、持续 15 分钟的 `kxed_session_evicted_total` 增长和 `kxed_session_record_reject_total` 增长。
 
-另三份规则文件必须一起加载：`prometheus-overload.yaml` 的 24 条覆盖 admission、Presence 拒绝、listener 错误、mailbox、handler 卡住、共享限流后端、Fly 登录额度满额、数据库连接池、Search 同步、认证存储与 Livecell 拒绝和上传存储；`prometheus-service.yaml`（group `kxed-service`）的 15 条覆盖 HTTP 5xx 比例、请求被放弃、plugin 未就绪、Hello 版本不符、topic 部分投递、build 不一致、wire 形状不符、session、cache 与限流按进程分裂、Task 存储的三条信号与进程日志丢行；`prometheus-delivery.yaml`（group `kxed-delivery`）的 6 条覆盖普通 emit 跳过 durable 订阅者、没有声明认领的 Task 记录、SSE 丢帧、停机取消的 gRPC 流、启动对账取消的 `App::cron` 计划与 Task 和 durable 投递进入死信。完整清单见 [`SPEC.md`](SPEC.md) 第 14 节。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
+另三份规则文件 `prometheus-overload.yaml`、`prometheus-service.yaml`（group `kxed-service`）与 `prometheus-delivery.yaml`（group `kxed-delivery`）必须一起加载，分别覆盖过载与依赖存储故障、服务质量与进程内数据、投递缺失；四个文件的告警数与完整覆盖面见 [`deploy/observability/README.md`](../deploy/observability/README.md)。每个 target 必须保留唯一 instance；split 必须抓取 public 和 background workload，而不是只抓 public Service。
 
 ### 18.3 Logging
 

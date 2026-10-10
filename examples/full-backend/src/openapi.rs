@@ -1,7 +1,8 @@
 //! `/openapi.json` 由 handler 上的 `#[utoipa::path]` 生成，经 `App::axum_router` 挂载；WebSocket、业务 TCP 与 UDP 不属于 OpenAPI 描述范围。
 
 use kxed::axum::routing::get;
-use kxed::axum::{Json, Router};
+use kxed::axum::Router;
+use kxed::prelude::Json;
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 

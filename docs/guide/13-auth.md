@@ -26,14 +26,14 @@ default_policy = "anonymous"
 required_paths = ["/me"]
 ```
 
-登录入口要限制猜密码的速度。`SecurityPlugin` 在认证之前按来源地址计数，`rate_limit.routes` 给 `/login` 单独加一档：每个来源每秒补 1 次、最多连续 5 次，超出返回 429。
+登录入口要限制猜密码的速度。`SecurityPlugin` 在认证之前按来源地址计数，`rate_limit.routes` 给 `/login` 单独加一档：每个来源每分钟补 5 次、最多连续 5 次，超出返回 429。速率也可以写 `requests_per_second` 或 `requests_per_hour`，每档只写其中一个。
 
 新建 `config/security.toml`：
 
 ```toml
 [[rate_limit.routes]]
 path_prefix = "/login"
-requests_per_second = 1
+requests_per_minute = 5
 burst = 5
 ```
 

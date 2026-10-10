@@ -261,9 +261,7 @@ impl TaskService {
         if entry.identity != T::IDENTITY || entry.version != T::VERSION {
             return Err(TaskLookupError::SchemaMismatch {
                 expected_identity: T::IDENTITY,
-                expected_version: T::VERSION,
                 actual_identity: entry.identity.to_owned(),
-                actual_version: entry.version,
             });
         }
         Ok(self.make_handle(entry))

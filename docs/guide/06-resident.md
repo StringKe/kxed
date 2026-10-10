@@ -207,7 +207,7 @@ kxed_resident_tick_total <n>
 
 ## 声明参数
 
-本例只写了 `name`、`idle` 与 `tick`，其余参数都有缺省值：`max_call` 与 `max_reply` 缺省取协议允许的最大值，只在要收紧时写；`error` 缺省取 `async fn activate` 返回的 `Result<Self, E>` 里的 `E`，与 `#[task]` 从签名取错误类型一样，签名写 `Self::Error` 时是 `AppErr`。全部参数与取值范围见 [`RESIDENT.md` 的声明](../RESIDENT.md#2-声明)。
+本例只写了 `name`、`idle` 与 `tick`，其余参数都有缺省值：`max_call` 与 `max_reply` 缺省取协议允许的最大值，只在要收紧时写；`error` 缺省取 `async fn activate` 返回的 `Result<Self, E>` 里的 `E`，与 `#[task]` 从签名取错误类型一样，写应用自己的 `Result<Self>` 单参数别名时取别名里的错误类型，签名写 `Self::Error` 时是 `AppErr`。全部参数与取值范围见 [`RESIDENT.md` 的声明](../RESIDENT.md#2-声明)。
 
 `name` 是这类实体的跨进程名字，消息按消息类型名识别。`#[resident]` 与 `#[handles]` 没有 `aliases`：改 `name` 等于换一类实体，已上线后改类型名时写 `name = "旧名字"` 固定原来的名字，规则见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。消息与 reply 加字段时给新字段写 `#[serde(default)]`，新旧进程就能互通，兼容规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。
 

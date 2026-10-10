@@ -460,7 +460,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - EC2 systemd、NGINX、Caddy 和私网 Fabric；
 - Kubernetes ClusterIP、Gateway API、Ingress 和 rollback；
 - Prometheus scrape 与 alert rules；
-- 自有应用照抄的 Dockerfile 模板 `deploy/template/Dockerfile`。
+- 自有应用照抄的 Dockerfile 模板 `deploy/template/Dockerfile` 与配套的 `deploy/template/.dockerignore`。
 
 部署目录不定义 framework role，也不验收实际云账号、控制器、证书、网络策略或生产容量。manifest 只通过 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 和 replica 数选择同一 binary 的 capability。Kubernetes runtime 或 server-side dry-run 只允许在本机现有 OrbStack 集群显式使用 `--context orbstack`。
 

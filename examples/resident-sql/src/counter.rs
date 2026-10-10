@@ -21,7 +21,7 @@ pub(crate) struct Get;
 #[resident(max_call = 64, max_reply = 64, idle = "5m")]
 impl Resident for Counter {
     async fn activate(ctx: &ResidentCtx) -> Result<Self, AppErr> {
-        let db = ctx.require_state::<DatabaseConnection>()?;
+        let db = ctx.db()?;
         let id = ctx.id().as_str().to_owned();
         match store::claim(&db, &id, ctx.fence()).await? {
             Some(value) => Ok(Counter { id, value, db }),

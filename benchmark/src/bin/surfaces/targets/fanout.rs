@@ -26,7 +26,7 @@ const BROADCAST_CAPACITY: usize = 128;
 #[event]
 struct S6Publish {
     sequence: u64,
-    payload: Vec<u8>,
+    payload: Bytes,
 }
 
 type Parse = fn(WsMessage) -> Result<u64, String>;
@@ -116,7 +116,7 @@ async fn publish_kxed(mut ws: Ws) -> Result<(), AppErr> {
         let sequence = u64::from_le_bytes(bytes[4..12].try_into().expect("8 bytes"));
         let event = S6Publish {
             sequence,
-            payload: bytes[12..].to_vec(),
+            payload: bytes.slice(12..),
         };
         let status = match ws.broadcast(&topic(group), event) {
             Ok(()) => 0_u8,

@@ -39,15 +39,19 @@ impl FabricHandle {
                 }
                 live = Some(peers);
             }
-            let (peers, unreached) = if self.inner.user_fanout.allow_fanout(uid) {
+            // 没有任何成员时本机就是唯一候选，本机没有连接即确定 NoRoute，不进扇出窗口计次。
+            let solo = self.inner.members.load().is_empty();
+            let (peers, unreached) = if solo {
+                (NodeTargets::new(), None)
+            } else if self.inner.user_fanout.allow_fanout(uid) {
                 self.inner
                     .metrics
                     .user_convergence_fanout
                     .fetch_add(1, Ordering::Relaxed);
                 let peers = live.unwrap_or_else(|| self.live_delivery_peers(kind));
                 // 有成员却没有可投递候选（session 未建好、对端在 drain）说明 owner 暂时不可达，不是用户不在。
-                let unreachable = peers.is_empty() && !self.inner.members.load().is_empty();
-                (peers, unreachable.then_some(Reject::Busy))
+                let unreachable = peers.is_empty().then_some(Reject::Busy);
+                (peers, unreachable)
             } else {
                 self.inner
                     .metrics

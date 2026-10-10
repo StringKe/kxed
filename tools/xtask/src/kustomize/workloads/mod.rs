@@ -116,7 +116,7 @@ fn validate_deployment(
 }
 
 /// 经 Ingress 或 Gateway 进入的公网 HTTP 按代理追加的客户端地址限流，其余按连接对端；公网绑定缺声明时进程拒绝启动。
-/// 通用基座的直连缺省由 image 给出。mesh 成员必须显式承认哪些实现面按进程分裂，拼错的名字在进程里启动失败。
+/// 通用基座不写 policy，由应用自己的 component 按拓扑写。mesh 成员必须显式承认哪些实现面按进程分裂，拼错的名字在进程里启动失败。
 fn validate_ingress_trust(
     env: &HashMap<&str, &Value>,
     component: Option<&str>,

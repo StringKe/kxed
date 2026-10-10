@@ -1,4 +1,5 @@
 use super::{RateLimitError, RateQuota};
+use crate::shared_rate::emission_micros;
 use fred::error::Error;
 use fred::interfaces::LuaInterface;
 use kxed_plugin_redis::RedisPool;
@@ -44,7 +45,7 @@ impl SharedCounter {
     /// 返回 0 表示放行，否则是需要等待的微秒数。
     async fn wait_micros(&self, quota: &RateQuota, key: &str) -> Result<u64, Error> {
         let keys = vec![counter_key(quota, key)];
-        let emission = 1_000_000_u64.div_ceil(u64::from(quota.requests_per_second()));
+        let emission = emission_micros(quota.emission());
         let args = vec![emission.to_string(), quota.burst().to_string()];
         let connection = self.pool.next_connected();
         let hash = self
@@ -65,14 +66,14 @@ impl SharedCounter {
     }
 }
 
-/// key 摘要作 hash tag；`op:` 段与 HTTP 层的 `*` 和路径档分开，速率进 key 让同名不同数值的 quota 各自计数。
+/// key 摘要作 hash tag；`op:` 段与 HTTP 层的 `*` 和路径档分开，发放间隔与 burst 进 key 让同名不同数值的 quota 各自计数。
 fn counter_key(quota: &RateQuota, key: &str) -> String {
     let digest = blake3::hash(key.as_bytes()).to_hex();
     format!(
-        "{KEY_PREFIX}{{key:{}}}:op:{}:{}:{}",
+        "{KEY_PREFIX}{{key:{}}}:op:{}:{}us:{}",
         &digest[..16],
         quota.name(),
-        quota.requests_per_second(),
+        emission_micros(quota.emission()),
         quota.burst()
     )
 }

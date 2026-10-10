@@ -15,6 +15,7 @@ mod ownership;
 mod payload;
 mod placement;
 mod plugin;
+mod probe;
 mod reference;
 mod service;
 mod settings;
@@ -40,6 +41,10 @@ pub use placement::{PlacementMetricsSnapshot, PlacementWatch};
 #[doc(hidden)]
 pub use plugin::check_hosting;
 pub use plugin::{ResidentCapability, ResidentPlugin};
+#[doc(hidden)]
+pub use probe::{
+    __KxedResultInResident, __ResidentErrorAccepted, __ResidentErrorChecked, __ResidentResult,
+};
 pub use reference::{ResidentCallFuture, ResidentNotifyFuture, ResidentRef};
 pub use service::ResidentService;
 pub use settings::{

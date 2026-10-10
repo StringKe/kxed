@@ -169,7 +169,7 @@ chat_posts_seen_total 1
 
 `emit` 不等订阅者执行完。所有可接纳的一方都满载时返回 `Reject::Busy`，经 `?` 成为带 `Retry-After` 的 503；没有任何订阅者时同样返回 `Ok`。HTTP handler 在业务写入之后才 emit 时写 `.after_side_effect()?`，免得客户端按 503 重发，见 [返回错误](02-http.md#返回错误)。必须送达的事件用 `emit_durable`。合同见 [SPEC 第 7.9 节](../SPEC.md#79-event)。
 
-Event 的名字同时是跨进程身份和 WebSocket 信封里的 `kind`，本例没写，所以 `kind` 是 `ChatPosted`；要固定时写 `#[event(name = "chat.posted")]`。给已上线的 Event 加字段时写 `#[serde(default)]`，规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。
+Event 的名字同时是跨进程身份和 WebSocket 信封里的 `kind`，本例没写，所以 `kind` 是 `ChatPosted`；要固定时写 `#[event(name = "chat.posted")]`。给已上线的 Event 加字段时写 `#[serde(default)]`，规则见 [SPEC 的载荷编码与兼容](../SPEC.md#710-载荷编码与兼容)。Event、Task、Resident 消息里的二进制字段写 `Bytes`（prelude 已导出），不写 `Vec<u8>`：普通 `Vec<u8>` 按整数数组编码，体积约翻倍。
 
 ## 订阅里能做什么
 

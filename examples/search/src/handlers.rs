@@ -1,9 +1,8 @@
 use crate::article::{entity, Article};
 use kxed::plugins::seaorm::sea_orm::{
-    ActiveModelTrait, ActiveValue::Set, DatabaseConnection, EntityTrait, ModelTrait,
-    TransactionTrait,
+    ActiveModelTrait, ActiveValue::Set, EntityTrait, ModelTrait, TransactionTrait,
 };
-use kxed::plugins::search::{Filter, Scope, Search, SearchRequest, Searchable, Total};
+use kxed::plugins::search::{Filter, Scope, SearchRequest, Searchable, Total};
 use kxed::prelude::*;
 
 #[derive(Deserialize)]
@@ -44,8 +43,8 @@ pub(crate) async fn create(
     ctx: AppCtx,
     Json(input): Json<NewArticle>,
 ) -> Result<(StatusCode, Json<Created>), AppErr> {
-    let db = ctx.require_state::<DatabaseConnection>()?;
-    let search = ctx.require_state::<Search>()?;
+    let db = ctx.db()?;
+    let search = ctx.search()?;
     let txn = db.begin().await?;
     let row = entity::ActiveModel {
         title: Set(input.title),
@@ -61,8 +60,8 @@ pub(crate) async fn create(
 
 /// outbox 只记 key；relay 回读时行已不存在，就从索引删除。
 pub(crate) async fn remove(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
-    let db = ctx.require_state::<DatabaseConnection>()?;
-    let search = ctx.require_state::<Search>()?;
+    let db = ctx.db()?;
+    let search = ctx.search()?;
     let txn = db.begin().await?;
     let Some(model) = Article::find_by_id(id).one(&txn).await? else {
         return Err(AppErr::not_found("article not found").with_code("article_not_found"));
@@ -80,7 +79,7 @@ pub(crate) async fn query(
     ctx: AppCtx,
     Query(query): Query<SearchQuery>,
 ) -> Result<Json<Results>, AppErr> {
-    let search = ctx.require_state::<Search>()?;
+    let search = ctx.search()?;
     let mut request = SearchRequest::new(Scope::global()).text(query.q);
     if let Some(category) = query.category {
         request = request.filter(Filter::eq("category", category));

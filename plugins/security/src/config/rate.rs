@@ -32,10 +32,16 @@ pub enum RateLimitBackendKind {
 }
 
 /// 按路径前缀叠加在全局限额之上的一档；请求只命中最长匹配的一档。
+/// 速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个。
 #[derive(Clone, Deserialize)]
 pub struct RouteRateLimitConfig {
     pub path_prefix: String,
-    pub requests_per_second: u32,
+    #[serde(default)]
+    pub requests_per_second: Option<u32>,
+    #[serde(default)]
+    pub requests_per_minute: Option<u32>,
+    #[serde(default)]
+    pub requests_per_hour: Option<u32>,
     pub burst: u32,
 }
 
@@ -102,11 +108,50 @@ impl RouteRateLimitConfig {
                 "{key}.path_prefix must start with `/`, be at most {MAX_PATH_PREFIX_BYTES} bytes, and contain no query, fragment, percent escape, whitespace, or control characters"
             )));
         }
-        ensure_rate(
-            &format!("{key}.requests_per_second"),
-            self.requests_per_second,
-        )?;
+        let rates = self.rates();
+        let mut set = rates
+            .iter()
+            .filter_map(|(name, count, _)| count.map(|count| (*name, count)));
+        let (Some((name, count)), None) = (set.next(), set.next()) else {
+            return Err(section_error(format!(
+                "{key} must set exactly one of requests_per_second, requests_per_minute, requests_per_hour"
+            )));
+        };
+        ensure_rate(&format!("{key}.{name}"), count)?;
         ensure_rate(&format!("{key}.burst"), self.burst)
+    }
+
+    /// 相邻两次放行的最小间隔，即 GCRA 的发放间隔；只在 `validate` 通过后调用。
+    pub(crate) fn emission(&self) -> Duration {
+        self.rates()
+            .into_iter()
+            .find_map(|(_, count, period)| count.map(|count| emission(period, count)))
+            .expect("validated route rate sets exactly one rate")
+    }
+
+    fn rates(&self) -> [(&'static str, Option<u32>, Duration); 3] {
+        [
+            ("requests_per_second", self.requests_per_second, SECOND),
+            ("requests_per_minute", self.requests_per_minute, MINUTE),
+            ("requests_per_hour", self.requests_per_hour, HOUR),
+        ]
+    }
+}
+
+const SECOND: Duration = Duration::from_secs(1);
+const MINUTE: Duration = Duration::from_secs(60);
+const HOUR: Duration = Duration::from_secs(3_600);
+
+/// `period` 内放行 `count` 次时的发放间隔，向上取整到纳秒，保证不会多放行。
+pub(crate) fn emission(period: Duration, count: u32) -> Duration {
+    let nanos = period.as_nanos().div_ceil(u128::from(count.max(1)));
+    Duration::from_nanos(u64::try_from(nanos).unwrap_or(u64::MAX))
+}
+
+impl RateLimitConfig {
+    /// 全局限额的发放间隔。
+    pub(crate) fn emission(&self) -> Duration {
+        emission(SECOND, self.requests_per_second)
     }
 }
 

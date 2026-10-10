@@ -5,6 +5,7 @@
 mod body_limit;
 mod config;
 mod csrf;
+mod ctx;
 mod forwarded;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
@@ -25,6 +26,7 @@ pub use config::{
     CorsConfig, CsrfConfig, RateLimitBackendKind, RateLimitConfig, RouteRateLimitConfig,
     SecurityConfig, SecurityHeadersConfig, TrustedProxyConfig, TrustedProxyPolicy,
 };
+pub use ctx::AppCtxRateLimiter;
 pub use plugin::{SecurityCapability, SecurityPlugin};
 pub use rate_limiter::{InvalidRateQuota, RateLimitError, RateLimiter, RateQuota};
 pub use reject::{SecurityMetrics, SecurityReject};

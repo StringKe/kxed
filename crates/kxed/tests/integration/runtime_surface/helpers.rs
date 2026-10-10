@@ -14,6 +14,16 @@ pub(super) async fn wait_for_no_route(app: &AppCtx, uid: &'static [u8]) {
     })
     .await
     .expect("connection presence was not cleaned up");
+    for _ in 0..8 {
+        let pushed = app
+            .push(Uid(Bytes::from_static(uid)), Notice { value: 9 })
+            .await;
+        assert_eq!(
+            pushed,
+            Err(kxed::presence::PushError::Rejected(Reject::NoRoute)),
+            "单进程离线 uid 的每次推送都应是 NoRoute"
+        );
+    }
 }
 
 pub(super) async fn read_tcp_frame(stream: &mut tokio::net::TcpStream) -> Vec<u8> {

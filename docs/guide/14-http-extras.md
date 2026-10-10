@@ -312,31 +312,31 @@ let app = App::new().plugin(TemplatesPlugin::new()).routes(|router| {
 
 <!-- 不编译：需要 security 与 auth feature，完整工程见 plugin-stack 示例 -->
 ```rust,ignore
-use kxed::plugins::security::{RateLimiter, RateQuota};
+use kxed::plugins::security::RateQuota;
 use std::sync::LazyLock;
 
 static EXPORT_QUOTA: LazyLock<RateQuota> =
-    LazyLock::new(|| RateQuota::new("notes-export", 1, 2).expect("valid export quota"));
+    LazyLock::new(|| RateQuota::per_minute("notes-export", 1, 2).expect("valid export quota"));
 
 async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
-    ctx.require_state::<RateLimiter>()?.check(&EXPORT_QUOTA, identity.subject()).await?;
+    ctx.rate_limiter()?.check(&EXPORT_QUOTA, identity.subject()).await?;
     Ok(StatusCode::ACCEPTED)
 }
 ```
 
-计数后端与 HTTP 层相同，多进程时选 Redis 才是全局额度。可运行、带测试的版本是 [plugin-stack 示例](../../examples/plugin-stack/README.md) 的 `POST /private/notes/export`，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
+配额按周期构造：`RateQuota::new(name, 每秒次数, burst)`、`per_minute`、`per_hour`，或 `per(name, 次数, 周期, burst)`；上例是每分钟补 1 次、最多攒 2 次。按路径限流的 `security.rate_limit.routes` 每档同样可写 `requests_per_minute` 或 `requests_per_hour`。计数后端与 HTTP 层相同，多进程时选 Redis 才是全局额度。可运行、带测试的版本是 [plugin-stack 示例](../../examples/plugin-stack/README.md) 的 `POST /private/notes/export`，规则见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
 ## 缓存
 
-开 facade feature `cache`（要 Redis 后端时用 `cache-redis`），注册 `CachePlugin::new()`。handler 用 `ctx.require_state::<Cache>()` 取句柄，读穿缓存用 `get_or_compute_json`，未命中时执行闭包并写入：
+开 facade feature `cache`（要 Redis 后端时用 `cache-redis`），注册 `CachePlugin::new()`。handler 用 `ctx.cache()?` 取句柄（prelude 在 `cache` feature 下引入；同样 `ctx.db()?` 取数据库连接、`ctx.search()?` 取检索句柄、`ctx.rate_limiter()?` 取限流器），读穿缓存用 `get_or_compute_json`，未命中时执行闭包并写入：
 
 <!-- 不编译：需要 cache feature，完整工程见 plugin-stack 示例 -->
 ```rust,ignore
-use kxed::plugins::cache::{Cache, CachePlugin};
+use kxed::plugins::cache::CachePlugin;
 
 async fn plan(ctx: AppCtx, Path(account): Path<String>) -> Result<Json<Plan>, AppErr> {
-    let cache = ctx.require_state::<Cache>()?;
+    let cache = ctx.cache()?;
     let key = format!("plan:{account}");
     let plan = cache.get_or_compute_json(key, std::time::Duration::from_secs(300), || load_plan(&account)).await?;
     Ok(Json(plan))

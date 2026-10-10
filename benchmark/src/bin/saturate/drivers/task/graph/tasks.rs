@@ -1,4 +1,4 @@
-use kxed::prelude::{task, Deserialize, NormalTask, Serialize, TaskCtx};
+use kxed::prelude::{task, Bytes, Deserialize, NormalTask, Serialize, TaskCtx};
 use kxed::task::{ChildKey, MapCtx, MapTask};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -76,7 +76,7 @@ impl NormalTask for Tiny {
 #[derive(Serialize, Deserialize)]
 pub(super) struct Held {
     root: u64,
-    padding: Vec<u8>,
+    padding: Bytes,
 }
 
 impl Held {
@@ -140,7 +140,7 @@ impl MapTask for Heavy {
         for index in 0..self.children {
             let child = Held {
                 root: self.root,
-                padding: vec![7; Held::PADDING],
+                padding: Bytes::from(vec![7; Held::PADDING]),
             };
             context
                 .emit_child(key(index)?, child)

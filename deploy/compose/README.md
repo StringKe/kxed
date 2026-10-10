@@ -73,7 +73,7 @@ docker compose -f deploy/compose/caddy/compose.yaml up --build --wait
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | health、readiness 和 metrics listener |
 | `server.tcp.listeners.main.bind` | `KXED__SERVER__TCP__LISTENERS__MAIN__BIND` | full-backend 名为 `main` 的业务 TCP listener |
 | `server.udp.listeners.main.bind` | `KXED__SERVER__UDP__LISTENERS__MAIN__BIND` | full-backend 名为 `main` 的业务 UDP listener |
-| `security.trusted_proxy.policy` | `KXED__SECURITY__TRUSTED_PROXY__POLICY` | `n1`（由 `n1/full-backend.yaml` 写出，通用模板不写，直连缺省来自 image）与 `split` 写 `peer`，代理拓扑写 `forwarded_headers`，见 [来源地址与限流](../README.md#来源地址与限流) |
+| `security.trusted_proxy.policy` | `KXED__SECURITY__TRUSTED_PROXY__POLICY` | `n1`（由 `n1/full-backend.yaml` 写出，通用模板与 image 都不写，注册了 SecurityPlugin 的自有应用在 override 里写，漏写时启动失败）与 `split` 写 `peer`，代理拓扑写 `forwarded_headers`，见 [来源地址与限流](../README.md#来源地址与限流) |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | 代理拓扑写代理所在网络的固定 subnet（`nginx` 为 `172.31.1.0/24`、`caddy` 为 `172.31.2.0/24`、`full-stack` 为 `172.31.3.0/24`），与本机网络冲突时用 `KXED_COMPOSE_SUBNET` 同时覆盖网络与这个键；单客户端的长连接上限由 NGINX `limit_conn` 承担，Caddy 没有这项能力，见 [来源地址与限流](../README.md#来源地址与限流) |
 
 普通 backend 把三个 capability 都设为 `true`。`split` 只把 public capability 放在 `public` 服务，把 Task execution 和 scheduling 放在 `background` 服务。两个服务仍使用相同 image；Event、配置、Plugin lifecycle 和 Fabric 编程模型不分叉。两个应用进程都只设置 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES: "2"`，放置 quorum 由它推出为 `2`，任一进程失联时 Resident 放置视图 degraded；`tests/deploy/static.sh` 要求组成 mesh 的 manifest 写出它，并拒绝另写 `KXED__FABRIC__PLACEMENT__QUORUM`。持久 Task 与 Cron 的领取、触发和接管由共享数据库中的事务与租约保证，不依赖 Fabric 选主。

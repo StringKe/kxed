@@ -26,7 +26,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.body_limit_bytes` | `2097152` | `1..=1073741824`；同时是 axum extractor 的上限 |
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
-| `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、`%XX` 百分号转义、空白与控制字符，不重复）、`requests_per_second` 与 `burst`（均为 `1..=1000000`） |
+| `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、`%XX` 百分号转义、空白与控制字符，不重复）、速率与 `burst`；速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个，例如登录每分钟 5 次写 `{ path_prefix = "/login", requests_per_minute = 5, burst = 5 }`；速率与 `burst` 均为 `1..=1000000` |
 | `security.rate_limit.backend` | `auto` | `auto`、`memory` 或 `redis`；`auto` 在 `RedisPlugin` 提供连接池时用 Redis，否则进程内计数；`redis` 缺连接池时启动失败，报 `security.rate_limit.backend = "redis" requires redis.url` |
 | `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`；Redis 后端每次限流判定等待 Redis 的上限 |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
@@ -77,13 +77,13 @@ Redis 后端不作这项判定，gauge 保持 0。
 
 ## handler 内按主体限流
 
-Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `ctx.require_state::<RateLimiter>()?` 取得，构造 `RateQuota::new(name, requests_per_second, burst)`，再调用 `limiter.check(&quota, key).await?`。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是进程级常量，key 取登录身份的 subject。
+Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得（facade prelude 在 `security` feature 下引入），按限额的周期构造配额：`RateQuota::new(name, requests_per_second, burst)`、`RateQuota::per_minute(name, count, burst)`、`RateQuota::per_hour(name, count, burst)`，或 `RateQuota::per(name, count, period, burst)`，例如验证码短信每个手机号每分钟 1 条写 `RateQuota::per_minute("sms", 1, 1)`，再调用 `limiter.check(&quota, key).await?`。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是进程级常量，key 取登录身份的 subject。
 
 | 项目 | 行为 |
 |---|---|
-| 计数器 | `name`、`requests_per_second` 与 `burst` 三者共同确定一个计数器，同名不同数值各自计数；`key` 在计数器内区分主体，应取自已认证的身份或服务端确定的值 |
-| 校验 | `name` 1..=128 bytes、不含空白与控制字符，两个数值为 `1..=1000000`，否则 `RateQuota::new` 返回 `InvalidRateQuota` |
-| 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<速率>:<burst>`，`op:` 段与 HTTP 层的档位分开；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
+| 计数器 | `name`、速率（次数与周期）与 `burst` 共同确定一个计数器，同名不同数值各自计数；`key` 在计数器内区分主体，应取自已认证的身份或服务端确定的值 |
+| 校验 | `name` 1..=128 bytes、不含空白与控制字符，次数与 `burst` 为 `1..=1000000`，周期为 1 秒到 24 小时且每次至少 1 微秒，否则构造函数返回 `InvalidRateQuota` |
+| 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<发放间隔微秒>us:<burst>`，`op:` 段与 HTTP 层的档位分开；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
 | 算法 | GCRA，与 HTTP 层同一个 Lua 脚本或 governor |
 | 进程内容量 | key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
 | 超限 | `RateLimitError::Limited { retry_after }`，转成 `AppErr` 时为 429、code `rate_limited`，`Retry-After` 按整秒向上取整 |
@@ -97,7 +97,7 @@ Redis 后端把全局与分档的计数放进 `RedisPlugin` 的 Redis，集群�
 
 | 项目 | 行为 |
 |---|---|
-| 算法 | GCRA，与进程内 governor 相同：每秒 `requests_per_second` 个，最多 `burst` 个同时到达 |
+| 算法 | GCRA，与进程内 governor 相同：按配置的速率换算成同一个发放间隔（每秒、每分钟或每小时的次数），最多 `burst` 个同时到达 |
 | 原子性 | 一个 Lua 脚本同时检查全局与命中的分档，任一档超限时都不扣，返回需要等待的时间 |
 | 时钟 | 取 Redis 服务器的 `TIME`，各进程时钟偏差不影响计数 |
 | key | `kxed:security:rate:{<来源 IP>}:<档>`，全局档写 `*`，分档写 `path_prefix`；来源 IP 是 hash tag，Redis Cluster 下同一请求的各档在同一个 slot；IPv6 写 /64 前缀的地址文本（如 `2001:db8:1:2::`）。key 按来源原文区分，不像进程内那样先 hash 到 `rate_key_buckets` 个 bucket，计数回满（理论到达时刻）后约 1 毫秒过期 |

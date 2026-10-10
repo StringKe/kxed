@@ -27,13 +27,19 @@ struct Tier {
 }
 
 impl Tier {
-    fn new(scope: &str, requests_per_second: u32, burst: u32) -> Self {
+    fn new(scope: &str, emission: Duration, burst: u32) -> Self {
         Self {
             scope: scope.to_owned(),
-            emission_micros: 1_000_000_u64.div_ceil(u64::from(requests_per_second)),
+            emission_micros: emission_micros(emission),
             burst,
         }
     }
+}
+
+/// Lua 脚本按微秒计时；向上取整保证不比进程内后端多放行。
+pub(crate) fn emission_micros(emission: Duration) -> u64 {
+    let micros = emission.as_nanos().div_ceil(1_000);
+    u64::try_from(micros).unwrap_or(u64::MAX)
 }
 
 pub(crate) struct SharedLimits {
@@ -56,12 +62,12 @@ impl SharedLimits {
         let routes = config
             .routes
             .iter()
-            .map(|route| Tier::new(&route.path_prefix, route.requests_per_second, route.burst))
+            .map(|route| Tier::new(&route.path_prefix, route.emission(), route.burst))
             .collect();
         Arc::new(Self {
             pool,
             script: OnceCell::new(),
-            global: Tier::new(GLOBAL_SCOPE, config.requests_per_second, config.burst),
+            global: Tier::new(GLOBAL_SCOPE, config.emission(), config.burst),
             routes,
             key,
             metrics,

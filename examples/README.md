@@ -15,7 +15,7 @@
 | [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
 | [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | 见 README「手动运行两个进程」 |
 | [fly-tenant](fly-tenant/README.md) | Fly 多租户后台：密码加 TOTP 登录、租户与行级授权的订单 CRUD、跨节点重挂 | 见 README「手动运行」 |
-| [mailer](mailer/README.md) | 用 lettre 把回执发到 JWT 里的用户邮箱，带死信的 Task 按 SMTP 结果分类重试 | `KXED__AUTH__JWT__SECRET=$(openssl rand -base64 32) cargo run --locked -p kxed-example-mailer` |
+| [mailer](mailer/README.md) | 付款后发布 durable Event，`#[on(OrderPaid, durable)]` 订阅经 lettre 把回执发到 JWT 里的用户邮箱（首选写法）；另有带死信的 Task 按 SMTP 结果分类重试的对照写法 | `KXED__AUTH__JWT__SECRET=$(openssl rand -base64 32) cargo run --locked -p kxed-example-mailer` |
 | [resident-sql](resident-sql/README.md) | Resident 状态存在 SQL 里，用激活 fence 做条件写 | `cargo run --locked -p kxed-example-resident-sql` |
 | [result-dispatch](result-dispatch/README.md) | `#[dispatch]` 跨进程调用、错误 code 与重发判断 | `cargo run --locked -p kxed-example-result-dispatch` |
 | [search](search/README.md) | 检索引擎建索引、outbox 同步、查询回表与切换引擎 | `cargo run --locked -p kxed-example-search` |

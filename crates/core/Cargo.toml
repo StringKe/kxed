@@ -12,10 +12,10 @@ readme = "README.md"
 default = []
 sea-orm = ["dep:sea-orm"]
 testing = ["dep:http-body"]
-validate = ["dep:garde", "axum/json", "axum/form", "axum/query"]
+validate = ["dep:garde"]
 
 [dependencies]
-axum = { workspace = true, features = ["ws"] }
+axum = { workspace = true, features = ["ws", "json", "form", "query"] }
 bitflags = "2"
 bytes = { workspace = true, default-features = true, features = ["serde"] }
 dotenvy = "0.15"

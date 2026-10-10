@@ -1,6 +1,6 @@
 use super::support::{admission, until, Fixture};
 use fred::interfaces::ClientLike;
-use kxed_task::storage::{Inspection, TaskStore, TaskStoreError};
+use kxed_task::storage::{Inspection, TaskAdmission, TaskStore, TaskStoreError};
 use std::time::Duration;
 
 /// 单次健康探测的上限；外层 `until` 才是等待恢复的事件期限。
@@ -51,13 +51,27 @@ async fn admissions_abandoned_during_a_blackhole_are_not_written_after_it_lifts(
         matches!(probe.await, Ok(Ok(())))
     };
     until(healthy).await;
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    for task in &abandoned {
-        let inspection = fixture.store.inspect(task.id).await.unwrap();
-        assert!(matches!(inspection, Inspection::Absent));
-    }
+    retire(&fixture, &container, baseline + 1).await;
+    assert_absent(&fixture, &abandoned).await;
     fixture.close().await;
     super::blackhole::drained(&container, baseline).await;
+}
+
+/// 关闭 store 并等服务端回收它的全部连接（`remaining` 是其余连接数，含查询用的一条）。
+/// 服务端处理完一条连接上送达的全部命令才回收它，所以此后读到的 Absent 不会再被迟到写入推翻。
+async fn retire(fixture: &Fixture, container: &str, remaining: usize) {
+    until(async || fixture.client.is_connected()).await;
+    let _closed = fixture.store.close().await;
+    super::blackhole::drained(container, remaining).await;
+}
+
+async fn assert_absent(fixture: &Fixture, abandoned: &[TaskAdmission]) {
+    let reader = fixture.reconnect().await;
+    for task in abandoned {
+        let inspection = reader.inspect(task.id).await.unwrap();
+        assert!(matches!(inspection, Inspection::Absent));
+    }
+    reader.close().await.unwrap();
 }
 
 /// Redis 停机时排在 fred 重连队列里的接纳，调用方到期放弃后不能在重连后落地；
@@ -86,11 +100,8 @@ async fn admissions_abandoned_while_redis_is_down_are_not_written_after_reconnec
         matches!(probe.await, Ok(Ok(())))
     };
     until(healthy).await;
-    // 每个池内客户端各自重连并清空排队命令，退避上限 1s。
-    tokio::time::sleep(Duration::from_secs(3)).await;
-    for task in &abandoned {
-        let inspection = fixture.store.inspect(task.id).await.unwrap();
-        assert!(matches!(inspection, Inspection::Absent));
-    }
+    // 重启后的服务端只剩 fixture 的直连客户端与查询用的一条。
+    retire(&fixture, &container, 2).await;
+    assert_absent(&fixture, &abandoned).await;
     fixture.close().await;
 }

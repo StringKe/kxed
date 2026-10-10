@@ -12,7 +12,6 @@ use kxed_core::plugin::{PluginError, PluginResult};
 use std::borrow::Cow;
 use std::num::NonZeroU32;
 use std::sync::Arc;
-use std::time::Duration;
 use tower_governor::key_extractor::KeyExtractor;
 
 struct RouteTier {
@@ -39,9 +38,7 @@ impl RouteLimits {
         let tiers = routes
             .iter()
             .map(|route| {
-                let rate = u64::from(route.requests_per_second);
-                let period = Duration::from_nanos(1_000_000_000_u64.div_ceil(rate));
-                let quota = Quota::with_period(period)
+                let quota = Quota::with_period(route.emission())
                     .zip(NonZeroU32::new(route.burst))
                     .map(|(quota, burst)| quota.allow_burst(burst))
                     .ok_or_else(|| {

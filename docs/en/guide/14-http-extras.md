@@ -312,31 +312,31 @@ let app = App::new().plugin(TemplatesPlugin::new()).routes(|router| {
 
 <!-- not compiled: needs the security and auth features; the complete project is the plugin-stack example -->
 ```rust,ignore
-use kxed::plugins::security::{RateLimiter, RateQuota};
+use kxed::plugins::security::RateQuota;
 use std::sync::LazyLock;
 
 static EXPORT_QUOTA: LazyLock<RateQuota> =
-    LazyLock::new(|| RateQuota::new("notes-export", 1, 2).expect("valid export quota"));
+    LazyLock::new(|| RateQuota::per_minute("notes-export", 1, 2).expect("valid export quota"));
 
 async fn export_notes(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.identity().ok_or_else(AppErr::unauthorized)?;
-    ctx.require_state::<RateLimiter>()?.check(&EXPORT_QUOTA, identity.subject()).await?;
+    ctx.rate_limiter()?.check(&EXPORT_QUOTA, identity.subject()).await?;
     Ok(StatusCode::ACCEPTED)
 }
 ```
 
-The counting backend is the same as the HTTP layer's, and only Redis gives a global quota with several processes. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../../examples/plugin-stack/README.md), and the rules are in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
+A quota is built for its period: `RateQuota::new(name, per_second, burst)`, `per_minute`, `per_hour`, or `per(name, count, period, burst)`; the example above refills once a minute and holds at most 2. Each tier of `security.rate_limit.routes` can likewise write `requests_per_minute` or `requests_per_hour`. The counting backend is the same as the HTTP layer's, and only Redis gives a global quota with several processes. The runnable, tested version is `POST /private/notes/export` in the [plugin-stack example](../../../examples/plugin-stack/README.md), and the rules are in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
 
 ## Cache
 
-Turn on the facade feature `cache` (`cache-redis` for the Redis backend) and register `CachePlugin::new()`. A handler takes the handle with `ctx.require_state::<Cache>()`; for a read-through cache use `get_or_compute_json`, which runs the closure on a miss and stores the result:
+Turn on the facade feature `cache` (`cache-redis` for the Redis backend) and register `CachePlugin::new()`. A handler takes the handle with `ctx.cache()?` (the prelude brings it in under the `cache` feature; likewise `ctx.db()?` returns the database connection, `ctx.search()?` the search handle and `ctx.rate_limiter()?` the rate limiter); for a read-through cache use `get_or_compute_json`, which runs the closure on a miss and stores the result:
 
 <!-- not compiled: needs the cache feature; the complete project is the plugin-stack example -->
 ```rust,ignore
-use kxed::plugins::cache::{Cache, CachePlugin};
+use kxed::plugins::cache::CachePlugin;
 
 async fn plan(ctx: AppCtx, Path(account): Path<String>) -> Result<Json<Plan>, AppErr> {
-    let cache = ctx.require_state::<Cache>()?;
+    let cache = ctx.cache()?;
     let key = format!("plan:{account}");
     let plan = cache.get_or_compute_json(key, std::time::Duration::from_secs(300), || load_plan(&account)).await?;
     Ok(Json(plan))

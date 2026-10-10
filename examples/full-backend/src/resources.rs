@@ -1,6 +1,6 @@
-use kxed::plugins::cache::{Cache, CacheLocality, CachePlugin, CacheScope};
+use kxed::plugins::cache::{CacheLocality, CachePlugin, CacheScope};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
-use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
+use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};
 use kxed::prelude::*;
@@ -42,7 +42,7 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         .saturating_add(1);
     session.insert("visits", visits).await?;
 
-    let cache = ctx.require_state::<Cache>()?;
+    let cache = ctx.cache()?;
     // 每个请求独占一个 key：并发探测共享固定 key 时会读到彼此的写入；Redis 后端下多个进程共用 key 空间，key 带进程号。
     let probe = CACHE_PROBES.fetch_add(1, Ordering::Relaxed);
     let key = format!("full-backend:resource-check:{}:{probe}", std::process::id());
@@ -62,7 +62,7 @@ pub(super) async fn status(session: Session, ctx: AppCtx) -> Result<Json<Resourc
         Some(_) => "ready",
         None => "not_configured",
     };
-    let database = ctx.require_state::<DatabaseConnection>()?;
+    let database = ctx.db()?;
     database.ping().await?;
 
     Ok(Json(ResourceStatus {

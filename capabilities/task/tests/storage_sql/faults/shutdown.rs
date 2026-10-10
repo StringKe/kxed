@@ -203,11 +203,12 @@ async fn succeeded(store: &dyn TaskStore, id: kxed_task::TaskId) {
 async fn plugin_drain_keeps_a_window_when_the_release_reservation_exceeds_the_budget() {
     let fixture = DatabaseFixture::new().await;
     let mut settings = settings();
-    settings.control_deadline = Some(Duration::from_secs(3));
+    // 预留取 control_deadline 加轮询间隔，被截到剩余窗口的一半（约 4s）；drain 仍有约 4s，远大于 300ms 后放行的 Task。
+    settings.control_deadline = Some(Duration::from_secs(10));
     settings.storage_lease_duration = Duration::from_secs(30);
     let mut manager = PluginManager::new();
     manager.provide(ProbeState::new(1)).unwrap();
-    manager.set_shutdown_timeout(Duration::from_secs(2));
+    manager.set_shutdown_timeout(Duration::from_secs(8));
     manager
         .register(
             TaskPlugin::new(settings).with_storage(std::sync::Arc::new(fixture.store.clone())),

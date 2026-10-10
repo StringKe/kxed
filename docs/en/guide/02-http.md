@@ -101,7 +101,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Handlers and extractors are axum's and return anything that implements `IntoResponse`. kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code. `AppCtx` is an extractor and can appear anywhere in the parameter list; `Json`, which consumes the body, goes last.
+Handlers are plain axum handlers and return anything that implements `IntoResponse`; the prelude's `Json`, `Query` and `Path` are kxed extractors used the same way as axum's, and a parse failure returns JSON with an `error` code (see "Returning errors" below). kxed adds two things: `AppCtx` for typed state and typed config, and `AppErr` for errors that carry a status code. `AppCtx` is an extractor and can appear anywhere in the parameter list; `Json`, which consumes the body, goes last.
 
 `#[derive(ConfigSection)]` registers this struct as one section of the configuration. The namespace is the snake_case type name without the `Config` suffix, `chat` here; to change it write `#[config(namespace = "..")]`.
 
@@ -181,6 +181,8 @@ A handler returns `Result<_, AppErr>`. The common constructors:
 | `AppErr::unauthorized()`, `AppErr::forbidden()` | 401 `unauthorized`, 403 `forbidden`; business "not signed in" and "no permission" use them too |
 | `AppErr::internal(detail)`, `?` on a `String`, an io error or a configuration error | 500 with the fixed body `internal error`; the original text only goes to the log |
 | `.with_code(code)`, `.with_detail(key, value)`, `.with_field_error(field, m)`, `.with_retry_after(d)` | Add a machine code, flat fields, field-level errors and `Retry-After`; the response becomes JSON |
+
+When a request fails to parse, the handler does not run and the framework returns a JSON error: a JSON syntax error or a field of the wrong type is 400 `invalid_json`, a missing `Content-Type: application/json` is 415 `unsupported_media_type`, and a query string or path parameter that does not deserialize is 400 `invalid_query` or `invalid_path`.
 
 `StatusCode` is in the prelude, and its named path is `kxed::http::StatusCode`. The full response body rules are in [SPEC section 5.1](../../SPEC.md#51-http).
 

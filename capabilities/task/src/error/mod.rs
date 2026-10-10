@@ -175,11 +175,10 @@ pub enum TaskLookupError {
         expected_kind: u64,
         actual_kind: u64,
     },
-    #[error("Task schema mismatch: expected {expected_identity}@{expected_version}, found {actual_identity}@{actual_version}")]
+    /// 声明名相同时，差别在记录格式版本（`capabilities/task/STORAGE.md`），不在声明。
+    #[error("Task record format mismatch: declaration {expected_identity} cannot read the stored record of {actual_identity} (different declaration name or record format version)")]
     SchemaMismatch {
         expected_identity: &'static str,
-        expected_version: u32,
         actual_identity: String,
-        actual_version: u32,
     },
 }

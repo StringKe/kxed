@@ -47,7 +47,7 @@ pub enum CronLookupError {
         expected_kind: u64,
         actual_kind: u64,
     },
-    #[error("Cron schedule was created by a different Task declaration version")]
+    #[error("Cron schedule record does not match this Task declaration (different declaration name or record format version)")]
     SchemaMismatch,
     /// 从 `AppCtx` 查询而应用没有安装 `TaskPlugin`。
     #[error("Cron control service is closed")]

@@ -460,7 +460,7 @@ Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软�
 
 ## 接纳与幂等
 
-`admit` 接收 TaskId、声明 identity/version/kind、编码输入、到期时间和 frozen-options fingerprint，返回存储确认的 TaskId。TaskId 和幂等键在 namespace 内唯一。没有幂等键时，各个 TaskId 对应独立记录。
+`admit` 接收 TaskId、声明 identity/version/kind（声明不带版本号，`version` 恒为 1，只是记录格式里保留的一列，store 原样存取并参与同一声明的等值匹配，不表达兼容范围）、编码输入、到期时间和 frozen-options fingerprint，返回存储确认的 TaskId。TaskId 和幂等键在 namespace 内唯一。没有幂等键时，各个 TaskId 对应独立记录。
 
 幂等键是 32 字节摘要。调用方先把业务键与声明 identity 纳入摘要，避免不同声明共享业务字符串时互相冲突。相同键、声明和 fingerprint 返回原 TaskId；内容不一致返回 `IdempotencyConflict`。fingerprint 由调用方对输入和冻结的执行选项计算。存储不解释业务 payload，也不替调用方推断等价选项。
 
@@ -474,7 +474,7 @@ SQLite 与 MySQL 的接纳、检查点与结算合并在 group commit 队列里�
 
 接纳写入与后续确认之间可能发生连接中断。`CommitUnknown(TaskId)` 表示无法确定提交结果，不能当成未接纳。调用方保留该 TaskId，以相同声明、fingerprint 和幂等键重试。数据库错误不包含连接串、SQL、输入、结果或底层错误文本。
 
-初始状态为 `Queued` 或 `Scheduled`。输入与结果分别最多 131072 字节。声明 kind 必须大于 31，version 大于 0，identity 为不含空白或 NUL 的 ASCII 字符串，长度不超过 256 字节。
+初始状态为 `Queued` 或 `Scheduled`。输入与结果分别最多 131072 字节。声明 kind 必须大于 31，version 为 1（大于 0 的校验只拒绝损坏记录），identity 为不含空白或 NUL 的 ASCII 字符串，长度不超过 256 字节。
 
 ## 租约与执行权
 

@@ -80,15 +80,15 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability` 与 `DatabaseConnection`；方言检测失败或超时、SQLite 内存库保活连接建立失败或 state 冲突时关闭新 pool 并启动失败，关闭的期限取剩余 startup 预算，不足 `database.release_ping_timeout` 时按它算，超时失败后关闭不会因预算归零而必然超时；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。
 
-handler 按类型取连接，`DbErr` 直接 `?` 转成 `AppErr`，按失败分类映射状态码与 code，原文不进响应：
+handler 用 `AppCtxDatabase` 的 `ctx.db()?` 取连接（facade prelude 在 `seaorm-*` feature 下引入，等同 `ctx.require_state::<DatabaseConnection>()?`），`DbErr` 直接 `?` 转成 `AppErr`，按失败分类映射状态码与 code，原文不进响应：
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
-use kxed_plugin_seaorm::DatabaseConnection;
+use kxed_plugin_seaorm::AppCtxDatabase;
 
 async fn archive_expired(ctx: AppCtx) -> Result<&'static str, AppErr> {
-    let db = ctx.require_state::<DatabaseConnection>()?;
+    let db = ctx.db()?;
     db.execute_unprepared("UPDATE tickets SET archived = 1 WHERE expires_at < CURRENT_TIMESTAMP")
         .await?;
     Ok("archived")
