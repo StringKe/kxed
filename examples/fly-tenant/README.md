@@ -43,7 +43,7 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 账户 service 直接用框架的参考实现 `SeaOrmAccountService`（`kxed` 的 `livecell-fly-seaorm` feature）。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 启动时用 `DatabaseConfig::connect` 建连接池，`SerializedMigration` 取得迁移锁后在同一个事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator` 建订单表（`src/db/`）；session 表由 `SqlSessionStore::migrate` 建出。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。同一个事务的原子提交只在 SQLite 与 PostgreSQL 上成立；MySQL 与 TiDB 的 DDL 会隐式提交，锁只保证串行，迁移要写成失败后可以重跑，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- 启动时用 `DatabaseConfig::connect` 建连接池；这个池由应用持有，不带 `SeaOrmPlugin` 的 readiness 探测与 graceful close，数据库停机时 `/readyz` 仍返回 200，取舍见 [FLY-GUIDE 的表与迁移](../../docs/FLY-GUIDE.md#表与迁移)。`SerializedMigration` 取得迁移锁后在同一个事务里先用 `SeaOrmAccountService::migrate` 建账户表，再用 `sea_orm_migration` 的 `Migrator` 建订单表（`src/db/`）；session 表由 `SqlSessionStore::migrate` 建出。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。同一个事务的原子提交只在 SQLite 与 PostgreSQL 上成立；MySQL 与 TiDB 的 DDL 会隐式提交，锁只保证串行，迁移要写成失败后可以重跑，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 - 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `role` 重新读取成员角色。
 

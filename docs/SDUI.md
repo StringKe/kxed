@@ -327,7 +327,7 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 
 `expandable(|row| ...)` 给每行加展开按钮，展开区是跨整行的单元格，闭包收到 `ExpandedRow { ctx, record, detail }`，可以放嵌套 `Table` 或 `Infolist`。`detail` 是事件里经 `RecordSource::detail(query, key)` 预取的值（默认 `null`），闭包本身不取数。单行按钮发 `{"$toggle": key}`，表头的全部展开按钮发 `{"$all": true}` 或空数组，目标都是 `$table.<表>.details`，解析后的 key 数组写回 store；重新取数会丢弃已取回的展开数据，下一次事件或重挂回放时按展开集合重新预取。
 
-虚拟滚动与窗口化不在合同内，大数据集依靠服务端分页：一页上限 `MAX_PER_PAGE`，morph 按行 key 复用 DOM，勾选框的数组收集要求整页行都在 DOM 里，`content-visibility` 对表格行不生效。超过一页上限的连续浏览需求在当前架构下为 `UNKNOWN`。
+虚拟滚动与窗口化不在合同内，大数据集依靠服务端分页：一页上限 `MAX_PER_PAGE`，morph 按行 key 复用 DOM，勾选框的数组收集要求整页行都在 DOM 里，`content-visibility` 对表格行不生效。超过一页上限的连续浏览同样不在合同内，按页翻阅或收窄筛选条件。
 
 `MemoryRecords` 把整份数据放在进程内存里，适合示例、测试与小数据集。查询带能力声明时，它只按声明过的路径筛选、单列搜索、排序和分组，其余条件直接跳过；全局搜索比对 `MemoryRecords::searchable` 指定的路径，未指定时只比对声明了单列搜索的键。不带声明的查询来自服务端代码，全局搜索比对全部顶层标量。它是数据的一份进程本地副本，不是共享存储：换进程重挂后 `TableState` 会从 URL 重建出同一个查询，但新进程读到的是自己那一份数据，原进程内发生过的写入不恢复。要在 N>1 下拿回同一批记录，`RecordSource` 必须读全集群可读的存储。
 

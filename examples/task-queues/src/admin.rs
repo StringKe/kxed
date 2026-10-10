@@ -78,7 +78,6 @@ async fn list_dead(
             json!({
                 "id": letter.id.to_string(),
                 "name": letter.name,
-                "version": letter.version,
                 "dead_at_ms": letter
                     .dead_at
                     .duration_since(UNIX_EPOCH)
@@ -104,7 +103,6 @@ async fn backlog(ctx: AppCtx, headers: HeaderMap) -> Result<Json<Value>, AppErr>
         .map(|entry| {
             json!({
                 "name": entry.name,
-                "version": entry.version,
                 "unfinished": entry.unfinished,
                 "scheduled": entry.scheduled,
                 "queued": entry.queued,

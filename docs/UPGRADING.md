@@ -16,7 +16,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-version-fields](#task-version-fields) |
 | Event | [event-on-default](#event-on-default)、[durable-emit](#durable-emit)、[events](#events)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[durable-payload-limit](#durable-payload-limit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx) |
@@ -2872,7 +2872,7 @@ rg -n 'DeadLetter \{|DeadLetter\{' -g '*.rs'
 
 引入提交：`7cb79ff8`（2026-10-10）
 
-`TaskService::retire_undeclared_app_crons` 的错误类型由 `CronControlError` 改为 `CronReconcileError { retired, error }`：中途失败时 `retired` 带回出错前已经取消的计划，`error` 是原来的 `CronControlError`。`App::cron` 启动对账失败的 warn 同时列出这两项。
+`TaskService::retire_undeclared_app_crons` 的错误类型由 `CronControlError` 改为 `CronReconcileError { retired, error }`：中途失败时 `retired` 带回出错前已经取消的计划，`error` 是原来的 `CronControlError`。`App::cron` 启动对账的重试、失败计数与 warn 见 [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence)。
 
 ```bash
 rg -n 'retire_undeclared_app_crons' -g '*.rs'
@@ -2914,7 +2914,7 @@ rg -n 'FABRIC__(CLUSTER|GOSSIP)__BIND|fabric\.(cluster|gossip)\.bind' -g '*.env'
 rg -n 'spec/ingress/[0-9]|k8s/app/workload|compose/n1/compose.yaml' -g '*.yaml' -g '*.sh' -g '*.md'
 ```
 
-迁移：自有 overlay 改为引用 `deploy/k8s/template`，只换 image 与名字，写法见 [改造清单](../deploy/README.md#改造清单)；按下标 `/spec/ingress/2` 做 test 或 remove 的 JSON patch 删掉；引用 `deploy/k8s/app/workload` 的改为新路径。Compose 运行 full-backend 时叠加两份文件：`-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml`。`security.trusted_proxy.policy` 随后也移出通用模板，见 [deploy-template-security](#deploy-template-security)。
+迁移：自有 overlay 改为引用 `deploy/k8s/template`，按 [改造清单](../deploy/README.md#改造清单) 逐行改，除 image 与名字外还要处理「进程内数据面」与 `security.trusted_proxy.policy` 两行；按下标 `/spec/ingress/2` 做 test 或 remove 的 JSON patch 删掉；引用 `deploy/k8s/app/workload` 的改为新路径。Compose 运行 full-backend 时叠加两份文件：`-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml`。`security.trusted_proxy.policy` 随后也移出通用模板，见 [deploy-template-security](#deploy-template-security)。
 
 ## uses-config
 
@@ -2967,7 +2967,7 @@ impl PanelAccess for PublicDemoAccess {
 
 ## deploy-template-security
 
-引入提交：`f6dc3875`（2026-10-10）
+引入提交：`a707ba39`（2026-10-10）
 
 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。通用模板的直连缺省由 image 的 `ENV` 给出：[Dockerfile 模板](../deploy/README.md#打包自有应用)写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，没注册 SecurityPlugin 的应用换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致。
 
@@ -2976,3 +2976,21 @@ rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yam
 ```
 
 迁移：直接引用通用模板、image 里没有 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 的部署，注册了 SecurityPlugin 时公网绑定会启动失败；在 Dockerfile 补上这一行 `ENV`，或在自己的 override、overlay 里写这个键。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。
+
+## task-version-fields
+
+引入提交：Unreleased
+
+Task 声明不再带版本号，死信与积压统计里只剩声明名字：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，同名的旧记录与新记录合成一行。task-queues 示例的 `/admin/tasks/dead` 与 `/admin/tasks/backlog` 输出随之不再带 `version`。
+
+| 旧写法 | 新写法 |
+|---|---|
+| `letter.version`（`DeadLetter`） | 删除；按 `letter.name` 区分声明 |
+| `entry.version`（`TaskBacklog`） | 删除；按 `entry.name` 区分声明 |
+
+```bash
+rg -n '\.version\b' -g '*.rs'
+rg -n '"version"' -g '*.json' -g '*.yaml' -g '*.sh'
+```
+
+迁移：删掉读这两个字段的代码；运维脚本与看板按 `name` 汇总，不再按 `(name, version)` 分组。

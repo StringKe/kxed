@@ -156,7 +156,7 @@ impl NormalTask for SettleRoom {
             text: format!("{} round {} +{}", self.room, self.round, self.amount),
         };
         if let Err(error) = ctx.broadcast("lobby", event) {
-            tracing::warn!(%error, room = %self.room, "settlement broadcast was rejected by every member");
+            tracing::warn!(%error, room = %self.room, "settlement broadcast was rejected by every target");
         }
         Ok(())
     }

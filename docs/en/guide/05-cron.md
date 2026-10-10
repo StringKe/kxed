@@ -93,7 +93,7 @@ Running this page in one process needs both switches on, one to create occurrenc
 
 ## Downtime backlog and overlap
 
-The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default replays every occurrence that fell due during the stop one by one, so the 5-second heartbeat replays about 17280 times after a one-day stop; an `App::cron` that fires more than once a minute under the default policy therefore logs a warn at startup. A schedule that should not replay declares a misfire policy on its `CronSchedule`:
+The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default replays every occurrence that fell due during the stop one by one, so the 5-second heartbeat replays about 17280 times after a one-day stop; an `App::cron` that fires more than 60 times in the next hour (more than once a minute on average) under the default policy therefore logs a warn at startup. A schedule that should not replay declares a misfire policy on its `CronSchedule`:
 
 | Form | After recovery |
 |---|---|
@@ -120,7 +120,7 @@ The policies are stored in the schedule template in storage, and every process s
 
 `App::cron` creates a named schedule whose id is derived from the Task name and the schedule name, independent of the content. After you change the expression or payload and redeploy, startup replaces the old schedule with the new one under the same id; when the content is unchanged nothing is written, so declaring on every startup is safe.
 
-After you remove an `App::cron` line and redeploy, a process with scheduling capability cancels the schedule that line created when it starts. Schedules created at runtime with `ctx.declare_cron` and `ctx.schedule_cron` take no part in this reconciliation.
+After you remove an `App::cron` line and redeploy, a process with scheduling capability cancels the schedule that line created when it starts; when the storage is briefly unavailable it retries a few times, and if that still fails it counts `kxed_task_cron_reconcile_failure_total` and keeps retrying in the background without holding up the start. Schedules created at runtime with `ctx.declare_cron` and `ctx.schedule_cron` take no part in this reconciliation.
 
 Rolling releases and rollbacks need no extra configuration: `#[kxed::main]` records the build time as the generation of the schedules, so an old-version process that restarts during a rolling release has a lower generation and does not cancel or rewrite a schedule the new version just added, and after a rollback the new version's schedules stay. Set `tasks.cron.generation` only when, after a rollback, the old version's declarations must take effect again; see [SPEC section 7.5](../../SPEC.md#75-trigger-和-cron-occurrence).
 

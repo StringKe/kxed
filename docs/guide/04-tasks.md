@@ -160,9 +160,9 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 
 是否重试只看失败的分类：确定没执行（`NotExecuted`）的失败两档都重试，结果未知（`Indeterminate`）的失败只有 idempotent 档重试，结局已定（`Settled`）的失败都不重试。
 
-handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。
+handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。提交点的 `.idempotent()` 不检查错误类型：`String` 这类错误在 idempotent 档下全部按结果未知重试，参数校验失败也会重试到用尽，所以先给错误类型加 `#[derive(CallFailure)]` 或改用 `AppErr`。
 
-声明 `retry = "at_least_once"` 的 Task 要求错误类型实现 `CallFailure`，否则编译失败，首行是 `` `String` does not implement `CallFailure`, so its failure class is unknown ``（`String` 换成你的错误类型），`required by a bound` 一行指向 `RetryNeedsCallFailure`。分类名字的完整对照见 [术语表的失败分类](../GLOSSARY.md#失败分类)。
+声明 `retry = "at_least_once"` 的 Task 要求错误类型实现 `CallFailure`，否则编译失败，首行是 `` `String` does not implement `CallFailure`, so its failure class is unknown ``（`String` 换成你的错误类型），`required by a bound` 一行指向 `RetryNeedsCallFailure`；Map 与 MapReduce 被重试的是 child，这一行是 `RetryNeedsChildCallFailure`，首行里是 child 的错误类型。分类名字的完整对照见 [术语表的失败分类](../GLOSSARY.md#失败分类)。
 
 idempotent 档会让 handler 对外部系统的副作用可能执行多次。用 `ctx.delivery_key()` 去重：同一条记录的每次 attempt 拿到同一个键，提交带了 `.key(..)` 时就是它。
 
@@ -203,7 +203,7 @@ async fn replay(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-`dead_letters` 每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻。每条死信的 `failure` 给出最后一次失败的 code 与文本，durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
+`dead_letters` 每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻。每条死信的 `failure` 给出最后一次失败的 code 与文本；整页读取超过 `tasks.control_timeout` 时没读完的条目是 `None`，重读这一页即可。durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
 
 先列完再重放：重放出的 Task 再次失败时会以更晚的时刻进入死信，边列边放会把它们也算进这一轮。`requeue_dead(id)` 用同一声明与输入接纳一个新 `TaskId`，`purge_dead(ids)` 让死信立即过期，`backlog()` 统计共享存储里未结束的记录数。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
 

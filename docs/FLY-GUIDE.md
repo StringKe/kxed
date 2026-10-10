@@ -620,6 +620,8 @@ impl NewsroomConfig {
 
 迁移在注册 plugin 之前执行，所以要先有连接池。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 
+这个池由应用持有，不带 `SeaOrmPlugin` 的健康探测与 graceful close（见 [Plugin 编写指南的依赖边界](PLUGIN.md#2-依赖边界) 与 [SeaORM plugin 的 Config](../plugins/seaorm/README.md#config)）。数据库停机时 `/readyz` 仍返回 200，负载均衡器照常把请求发给这个进程，每个请求各自以数据库错误失败；进程关停时连接随池释放，不按 `SeaOrmPlugin` 的关停预算等在途语句。本教程用 SQLite 本地文件，没有「数据库停机而进程还活着」的情况；换成 PostgreSQL 或 MySQL 并在负载均衡器后面跑多副本时，数据库故障要由数据库自己的监控与告警发现，不能靠 `/readyz` 摘流。
+
 `KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内的判定，`run()` 之前写的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。下文的 `main` 把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包：预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。预检的规则与报告见 [配置预检](CONFIGURATION.md#配置预检)，应用自己的 section 怎样写见 [配置教程](guide/08-config.md)。
 
 新建 `src/db.rs`：

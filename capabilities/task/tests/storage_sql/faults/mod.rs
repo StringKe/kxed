@@ -16,6 +16,7 @@ mod confirmation;
 mod counters;
 mod cron;
 mod cron_claim;
+mod cron_reconcile;
 mod cron_store;
 mod dispatcher;
 mod dispatcher_exit;
@@ -95,6 +96,8 @@ pub(crate) struct FaultStore {
     clock_offset_millis: AtomicI64,
     /// 还能成功几次 `cancel_cron`，用完后的取消都返回 `Unavailable`。
     cron_cancels_before_failure: AtomicUsize,
+    /// 接下来几次 `cancel_cron` 返回 `Unavailable`，用完后照常取消。
+    fail_cron_cancels: AtomicUsize,
 }
 
 impl FaultStore {
@@ -160,6 +163,7 @@ impl FaultStore {
             failing_cron: std::sync::Mutex::new(None),
             clock_offset_millis: AtomicI64::new(0),
             cron_cancels_before_failure: AtomicUsize::new(usize::MAX),
+            fail_cron_cancels: AtomicUsize::new(0),
         })
     }
 }

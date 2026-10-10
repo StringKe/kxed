@@ -50,8 +50,9 @@ ENV MALLOC_ARENA_MAX=2 \
     KXED__TASKS__EXECUTION__ENABLED=true \
     KXED__TASKS__SCHEDULING__ENABLED=true
 
-# 非回环 HTTP 绑定必须带 management 端口，/healthz、/readyz 与 /metrics 只在 9090 上应答。
-EXPOSE 8080/tcp 9090/tcp 9443/tcp 9444/udp
+# 非回环 HTTP 绑定必须带 management 端口，/healthz、/readyz 与 /metrics 只在 9090 上应答；
+# 9090 不写进 EXPOSE，docker run -P 不会把无认证的 /metrics 发布出去，部署清单按需显式映射。
+EXPOSE 8080/tcp 9443/tcp 9444/udp
 USER 10001:10001
 HEALTHCHECK --interval=10s --timeout=2s --start-period=5s --retries=3 \
     CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]

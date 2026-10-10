@@ -41,6 +41,19 @@ if rg -n '^COPY --from=' "$dockerfile" | rg -v -- '--from=builder /out/'; then
 fi
 echo "PASS: the image build uses BuildKit cache mounts and copies only installed outputs"
 
+# 自有应用照抄的模板不 pin digest，但工具链版本、锁定构建与缓存挂载要跟着仓库走，升级工具链时这里随之失败。
+template=deploy/template/Dockerfile
+require_match "^FROM rust:${toolchain_channel//./\\.}-bookworm AS builder$" "$template"
+require_match 'cargo build --locked --release' "$template"
+for cache in /src/target /usr/local/cargo/registry /usr/local/cargo/git; do
+  require_match "--mount=type=cache,target=${cache},sharing=locked" "$template"
+done
+if rg -n '^EXPOSE .*9090' "$template" examples/full-backend/Dockerfile; then
+  echo "FAIL: the unauthenticated management port 9090 must not be in EXPOSE" >&2
+  exit 1
+fi
+echo "PASS: the Dockerfile template builds with toolchain $toolchain_channel, --locked and cache mounts, and keeps 9090 out of EXPOSE"
+
 # 公网绑定且 trusted_proxy 未声明时进程拒绝启动；full-backend 每个拓扑的 kxed 容器都写明按对端还是按转发头计限流 key。
 # 通用模板不带任何 plugin 的键，直连缺省 peer 由 image 给出，没编入 SecurityPlugin 的自有应用才能直接复用。
 policy_key=KXED__SECURITY__TRUSTED_PROXY__POLICY

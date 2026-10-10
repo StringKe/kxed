@@ -101,7 +101,7 @@ async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
     if let Err(error) = ctx.broadcast(&topic, event) {
-        kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every member");
+        kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every target");
     }
 }
 
@@ -165,7 +165,7 @@ chat_posts_seen_total 1
 | `#[on(ChatPosted, every_process)]` | Once on every process | Each process's own counting or cache invalidation |
 | `#[on(ChatPosted, durable)]` | At least once through a durable Task, triggered only by `emit_durable` | Not used here, see below |
 
-A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the first parameter of a durable subscriber can also be `ctx: &TaskCtx`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery.
+A subscriber is an `async fn` that takes the event itself, or `(ctx: &AppCtx, event)`; the first parameter of a durable subscriber can also be `ctx: &TaskCtx`. It returns `()` or `Result<(), E>`, and `Err` counts as one failed delivery. The `ctx` of a subscriber does not carry the publisher's request: `ctx.identity()` is always `None`, and `require_role` and `require_permission` always return 401; when you need the publisher's identity, put the user id in a field of the Event.
 
 `emit` does not wait for subscribers to finish. When every side that could accept the event is full it returns `Reject::Busy`, which becomes 503 with `Retry-After` through `?`; with no subscribers at all it also returns `Ok`. An HTTP handler that emits only after a business write uses `.after_side_effect()?` so the client does not resend on the 503, see [Returning errors](02-http.md#returning-errors). Use `emit_durable` for events that must be delivered. The contract is in [SPEC section 7.9](../../SPEC.md#79-event).
 

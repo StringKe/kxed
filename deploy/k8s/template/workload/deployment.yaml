@@ -125,8 +125,9 @@ spec:
             # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
             - name: KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY
               value: "4"
-            # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
-            # 多个副本同时对外服务 HTTP，进程内 session 不成立：接真实流量前必须在 kxed-resources 里配置 redis.url。
+            # N>1 下进程内 cache、session 与限流计数在每个进程各存一份，必须显式声明这是不是预期语义。
+            # 注册了 SecurityPlugin 或 SessionPlugin 时只写 cache 会启动失败：改用共享 Redis，或在自己的 component 里覆盖本变量补上 rate_limit、session，
+            # 两种改法见 deploy/README.md 改造清单的「进程内数据面」一行。
             - name: KXED__FABRIC__ALLOW_PROCESS_LOCAL
               value: cache
             - name: KXED__SERVER__MANAGEMENT__BIND

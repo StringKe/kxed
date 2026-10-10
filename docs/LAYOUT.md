@@ -150,6 +150,7 @@ deploy/                    同一 example image 的配置示例
   ec2/                     systemd、environment、NGINX、Caddy
   k8s/                     app、split、Gateway API、Ingress、rollback
   observability/           Prometheus scrape、三份 alert rules 与 Grafana dashboard
+  template/                打包自有应用的 Dockerfile 模板
 
 tests/                     workspace 级公开行为与 example QA
   runtime/                 真实进程、协议、Task 和退出行为
@@ -371,7 +372,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure/` 负责公网暴露检查与启动期暴露日志，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp` 与它的 HTTP、WebSocket 客户端。
 
-根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与宏，其余名字按主题收在 `kxed::app`、`kxed::config`、`kxed::http`、`kxed::net`、`kxed::error`、`kxed::task`、`kxed::event`、`kxed::resident` 等模块，每个名字只有一条路径；完整模块表见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。`kxed::prelude` 导出日常写法用到的 `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`（trait 与 derive）、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`，并匿名引入 `AppCtxAccess`、从上下文发起跨能力调用的扩展 trait 与失败分类 trait `CallFailure`；不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
+根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与宏，其余名字按主题收在 `kxed::app`、`kxed::config`、`kxed::http`、`kxed::net`、`kxed::error`、`kxed::task`、`kxed::event`、`kxed::resident` 等模块，每个名字只有一条路径；完整模块表见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。`kxed::prelude` 导出日常写法用到的 `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`（trait 与 derive）、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`，并匿名引入上下文与错误的扩展 trait，清单只在 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) 维护；不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 
 ## 8. 官方 integration plugin
 
@@ -458,7 +459,8 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - Docker Compose N=1、NGINX、Caddy 和多进程组合；
 - EC2 systemd、NGINX、Caddy 和私网 Fabric；
 - Kubernetes ClusterIP、Gateway API、Ingress 和 rollback；
-- Prometheus scrape 与 alert rules。
+- Prometheus scrape 与 alert rules；
+- 自有应用照抄的 Dockerfile 模板 `deploy/template/Dockerfile`。
 
 部署目录不定义 framework role，也不验收实际云账号、控制器、证书、网络策略或生产容量。manifest 只通过 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 和 replica 数选择同一 binary 的 capability。Kubernetes runtime 或 server-side dry-run 只允许在本机现有 OrbStack 集群显式使用 `--context orbstack`。
 

@@ -24,7 +24,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## `Cache` 句柄
 
-Plugin start 发布 `Cache`，handler 用 `ctx.state::<Cache>()`、其他 plugin 用 `ctx.require_state::<Cache>()` 取得。
+Plugin start 发布 `Cache`，handler 与其他 plugin 都用 `ctx.require_state::<Cache>()?` 取得，没注册 `CachePlugin` 时返回错误而不是 `None`。
 
 | 方法 | 行为 |
 | --- | --- |

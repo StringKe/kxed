@@ -97,7 +97,7 @@ impl TransportPlugin {
         exposure::ExposurePolicy {
             http: self.http_addr,
             websocket: self.ws_addr,
-            management_configured: self.management_addr.is_some(),
+            management: self.management_addr,
             security_registered: self.security_registered,
             allow_without_security: self.serve.allow_without_security,
             public_enabled: self.public_enabled,
@@ -120,7 +120,7 @@ impl TransportPlugin {
         exposure::check_exposure(&exposure::ExposurePolicy {
             http: Some(app.http_addr.unwrap_or(server.http)),
             websocket: app.ws_addr.or(server.websocket),
-            management_configured: app.management_addr.or(server.management).is_some(),
+            management: app.management_addr.or(server.management),
             security_registered,
             allow_without_security: server.serve.allow_without_security,
             public_enabled: config

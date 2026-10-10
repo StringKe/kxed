@@ -5,7 +5,7 @@ use std::net::{IpAddr, SocketAddr};
 pub(super) struct ExposurePolicy {
     pub(super) http: Option<SocketAddr>,
     pub(super) websocket: Option<SocketAddr>,
-    pub(super) management_configured: bool,
+    pub(super) management: Option<SocketAddr>,
     pub(super) security_registered: bool,
     pub(super) allow_without_security: bool,
     pub(super) public_enabled: bool,
@@ -26,7 +26,7 @@ pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
             "{key} {addr} is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true"
         ));
     }
-    if !policy.management_configured {
+    if policy.management.is_none() {
         missing.push(format!(
             "server.management.bind is required when {key} is not loopback; /metrics, /healthz and /readyz are only served on the management listener"
         ));
@@ -101,6 +101,22 @@ pub(super) fn log_exposure(policy: &ExposurePolicy) {
         ),
         None => {}
     }
+    if let Some(bind) = public_management(policy) {
+        tracing::warn!(
+            target: "kxed::runtime",
+            category = "security",
+            key = "server.management.bind",
+            %bind,
+            "server.management.bind {bind} is a public address: /metrics, /healthz and /readyz are served there without authentication, and /metrics exposes route, queue and guard labels; bind it to loopback or a private network address"
+        );
+    }
+}
+
+/// 容器里 management 惯常绑通配地址、由编排只在集群内暴露，只对明确的公网地址提示。
+fn public_management(policy: &ExposurePolicy) -> Option<SocketAddr> {
+    policy.management.filter(|addr| {
+        !addr.ip().to_canonical().is_unspecified() && !loopback_or_private(addr.ip())
+    })
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -154,7 +170,7 @@ fn exposed_bind(policy: &ExposurePolicy) -> Option<Listener> {
     if !policy.public_enabled {
         return None;
     }
-    listeners(policy).find(|listener| !listener.addr.ip().is_loopback())
+    listeners(policy).find(|listener| !listener.addr.ip().to_canonical().is_loopback())
 }
 
 #[cfg(test)]

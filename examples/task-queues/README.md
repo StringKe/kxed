@@ -46,8 +46,8 @@ cargo run --locked -p kxed-example-task-queues -- replay-dead-letters
 
 | 路由 | 参数 | 返回 |
 |---|---|---|
-| `GET /admin/tasks/backlog` | 无 | `{"backlog":[{"name","version","unfinished","scheduled","queued","running","mapping","waiting_children","reducing"}]}`，来自 `TaskService::backlog()`：共享存储里每个声明未结束的条数，`unfinished` 是六个状态之和，全部进程读到同一结果；死信是终态，不计入。每次请求是一次聚合查询，告警采样按分钟级间隔调用 |
-| `GET /admin/tasks/dead` | `name` 按声明名字过滤；`limit` 取 1..=256，缺省 64；`after_ms` 与 `after_id` 成对给出，取上一页的 `next` | `{"letters":[{"id","name","version","dead_at_ms","failure":{"code","message"} 或 null}],"next":{"after_ms","after_id"} 或 null}` |
+| `GET /admin/tasks/backlog` | 无 | `{"backlog":[{"name","unfinished","scheduled","queued","running","mapping","waiting_children","reducing"}]}`，来自 `TaskService::backlog()`：共享存储里每个声明未结束的条数，`unfinished` 是六个状态之和，全部进程读到同一结果；死信是终态，不计入。每次请求是一次聚合查询，告警采样按分钟级间隔调用 |
+| `GET /admin/tasks/dead` | `name` 按声明名字过滤；`limit` 取 1..=256，缺省 64；`after_ms` 与 `after_id` 成对给出，取上一页的 `next` | `{"letters":[{"id","name","dead_at_ms","failure":{"code","message"} 或 null}],"next":{"after_ms","after_id"} 或 null}` |
 | `POST /admin/tasks/dead/{id}/requeue` | 死信的 TaskId | `{"task_id": 新 id}`。用同一声明、输入、幂等键与优先级接纳新 Task，旧 id 之后查询返回 404 |
 | `POST /admin/tasks/dead/purge` | JSON `{"ids": [...]}`，1..=256 个 | `{"purged": 条数}`。死信立即过期，由终态回收删除 |
 

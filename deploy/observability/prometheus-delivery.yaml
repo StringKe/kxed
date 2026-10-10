@@ -49,6 +49,15 @@ groups:
           summary: kxed cancelled App::cron plans at startup
           description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
 
+      # 对账失败时不再声明的计划照常触发，启动只写一条 warn；首个样本可能已经非零，同样用 unless offset 覆盖。
+      - alert: KxedTaskCronReconcileFailed
+        expr: increase(kxed_task_cron_reconcile_failure_total[15m]) > 0 or (kxed_task_cron_reconcile_failure_total > 0 unless kxed_task_cron_reconcile_failure_total offset 15m)
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed could not reconcile App::cron plans
+          description: App::cron reconciliation failed after its bounded retries, so named plans that this build no longer declares keep firing. A transient storage error is retried in the background every tasks.storage.lease_duration until it succeeds; any other error waits for the next start. The warn log gives the error. Restore the Task storage, or cancel the leftover plans with TaskService::cron_schedules and lookup_schedule if they must stop now.
+
       # 死信要人工判断能否重放，Task 与 durable Event 投递进入死信时都没有其他信号。
       - alert: KxedTaskDeadLettered
         expr: increase(kxed_task_terminal_total{status="dead"}[10m]) > 0

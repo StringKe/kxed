@@ -7,7 +7,7 @@
 | [`prometheus-rules.yaml`](prometheus-rules.yaml) | 三十二条 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event payload 解码拒绝、HTTP session 持续容量淘汰与 session record 超限 |
 | [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十四条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、Fly 登录额度满额、共享限流后端失败、数据库连接池占满、数据库归还检查失败、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
 | [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十五条服务质量、版本与进程内数据告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、session store 只在本进程、cache 只在本进程、限流按进程计数、Task 记录不可读被结算、Task 存储时钟跳变和进程日志丢行 |
-| [`prometheus-delivery.yaml`](prometheus-delivery.yaml)（group `kxed-delivery`） | 六条投递缺失告警 | 普通 emit 跳过 durable 订阅者、没有声明认领的未结束 Task 记录、SSE 慢订阅者持续丢帧、停机时流式 gRPC 被取消、启动对账取消了 `App::cron` 计划、Task 或 durable Event 投递进入死信 |
+| [`prometheus-delivery.yaml`](prometheus-delivery.yaml)（group `kxed-delivery`） | 七条投递缺失告警 | 普通 emit 跳过 durable 订阅者、没有声明认领的未结束 Task 记录、SSE 慢订阅者持续丢帧、停机时流式 gRPC 被取消、启动对账取消了 `App::cron` 计划、`App::cron` 对账失败、Task 或 durable Event 投递进入死信 |
 
 `tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证。安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
@@ -26,7 +26,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 | [`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) | readiness、Task 存储错误、mesh 认证与 seed、quorum 欠配与 Livecell 转发 |
 | [`prometheus-fabric.test.yaml`](prometheus-fabric.test.yaml) | 成员下降、full-mesh session 不一致、Busy 比与 inbound drop |
 | [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十五条 |
-| [`prometheus-delivery.test.yaml`](prometheus-delivery.test.yaml) | `kxed-delivery` 组的全部六条 |
+| [`prometheus-delivery.test.yaml`](prometheus-delivery.test.yaml) | `kxed-delivery` 组的全部七条 |
 | [`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) | admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝 |
 | [`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) | Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿 |
 | [`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) | 数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Fly 登录额度满额、Presence admission 与 listener 错误 |
@@ -133,7 +133,8 @@ receivers:
 59. `KxedLogLinesDropped`：最近 10 分钟 `kxed::logging` 安装的 stdout 写入器缓冲写满（默认 8192 行），新日志行被丢弃而不阻塞请求线程（`kxed_log_dropped_lines_total`），这段时间的进程日志不完整，排障时不能把缺失的 warn 或 error 当作没发生。查读取 stdout 的采集器或容器日志驱动是否卡住、其下磁盘是否变慢，以及 `RUST_LOG` 级别下的日志量。应用自己安装 subscriber 时不导出这个指标，这条告警也不会成立。
 60. `KxedFlyLoginLimitSaturated`：最近 5 分钟 `SeaOrmAccountService` 的账户维度登录额度（`limit="account"`）或二次验证额度（`limit="second_factor"`）满额（`kxed_fly_login_limit_saturated_total`），通常是分散来源猜密码或密码已泄露。满额 warn 每进程每分钟只写一条，逐个账户排查查 `fly_login_limits` 表的 `account:` 行与 `fly_users` 的 `challenge_failures`；在入口按 IPv4 地址段与 IPv6 /48 限流，同一账户反复撞满二次验证额度时强制改密码。没有用 Fly 参考账户服务的部署不导出这个指标。
 61. `KxedCronPlansRetiredAtStart`：最近 15 分钟有进程在启动对账时取消了本构建不再声明的命名 `App::cron` 计划（`kxed_task_cron_reconcile_retired_total`）。发布本来就删掉了这些计划时是预期结果。代次缺省是构建时刻，旧构建撤不掉新构建的计划；如果更新的构建还声明它们，说明这个进程配了 `tasks.cron.generation` 覆盖值且不低于新构建的代次，删掉覆盖值后重启一个新构建的进程，计划随声明重新写回。被取消的计划 id 写在那次启动的 warn 日志里。
-62. `KxedTaskDeadLettered`：最近 10 分钟有 Task 重试用尽或以结局已定的错误失败，进入死信（`kxed_task_terminal_total{status="dead"}`）。durable Event 的投递是名为 `kxed.event.durable` 的 Task，同样计入。用 `TaskService::dead_letters` 列出死信，每条的 `failure` 给出最后一次失败的 code 与文本，durable 投递的文本写明订阅者与 Event 名；按 code 修好原因（code 含义见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event) 与第 12.1 节）后用 `requeue_dead` 重放，确认作废的用 `purge_dead` 删除。
+62. `KxedTaskCronReconcileFailed`：最近 15 分钟有进程的 `App::cron` 对账在有界重试后仍失败（`kxed_task_cron_reconcile_failure_total`），本构建不再声明的命名计划照常触发。存储不可用、过载这类瞬时错误由后台每隔 `tasks.storage.lease_duration` 再对账，成功前每轮失败都计数；其他错误要等下次启动。warn 日志给出错误；先恢复 Task 存储，必须立即停掉的计划用 `TaskService::cron_schedules` 列出后经 `lookup_schedule` 逐个 `cancel`。
+63. `KxedTaskDeadLettered`：最近 10 分钟有 Task 重试用尽或以结局已定的错误失败，进入死信（`kxed_task_terminal_total{status="dead"}`）。durable Event 的投递是名为 `kxed.event.durable` 的 Task，同样计入。用 `TaskService::dead_letters` 列出死信，每条的 `failure` 给出最后一次失败的 code 与文本，durable 投递的文本写明订阅者与 Event 名；按 code 修好原因（code 含义见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event) 与第 12.1 节）后用 `requeue_dead` 重放，确认作废的用 `purge_dead` 删除。
 
 这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
 

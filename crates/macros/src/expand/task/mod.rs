@@ -106,13 +106,20 @@ fn render(
         let constructor = syn::Ident::new(retry.constructor(), proc_macro2::Span::call_site());
         quote!(const RETRY: #private::RetryPolicy = #private::RetryPolicy::#constructor();)
     });
-    let retried_error = match &shape.child {
-        Some(child) => quote_spanned!(child.span()=> <#child as #private::TaskSpec>::Error),
-        None => error.clone(),
+    let (retried_error, guard) = match &shape.child {
+        Some(child) => (
+            quote_spanned!(child.span()=> <#child as #private::TaskSpec>::Error),
+            syn::Ident::new("RetryNeedsChildCallFailure", child.span()),
+        ),
+        None => (
+            error.clone(),
+            syn::Ident::new("RetryNeedsCallFailure", error.span()),
+        ),
     };
     let classified = matches!(arguments.retry, Some(args::Retry::AtLeastOnce))
-        .then(|| classified_error(private, &retried_error))
+        .then(|| classified_error(private, &retried_error, &guard))
         .unwrap_or_default();
+    let serializable = serializable_error(private, &error);
     let call_failure = call_failure_probe(private, &error);
     let (mode, output, register) = match (shape.mode, &shape.output) {
         (Mode::Map, _) | (_, None) => (
@@ -132,6 +139,8 @@ fn render(
         ),
     };
     quote! {
+        #serializable
+
         impl #private::TaskSpec for #self_ty {
             type Output = #output;
             type Error = #error;
@@ -186,12 +195,40 @@ fn render(
 fn classified_error(
     private: &proc_macro2::TokenStream,
     error: &proc_macro2::TokenStream,
+    guard: &syn::Ident,
 ) -> proc_macro2::TokenStream {
     quote_spanned! {error.span()=>
         const _: fn() = || {
             #[allow(dead_code)]
-            struct RetryNeedsCallFailure<E: #private::CallFailure>(E);
-            let _: ::core::option::Option<RetryNeedsCallFailure<#error>> = ::core::option::Option::None;
+            struct #guard<E: #private::CallFailure>(E);
+            let _: ::core::option::Option<#guard<#error>> = ::core::option::Option::None;
+        };
+    }
+}
+
+/// 固有方法优先于 trait 方法：错误类型正是 `kxed::Result` 的 `Box<dyn Error + Send + Sync>` 时选中固有 `kind`，
+/// 返回的标记类型不满足 `__TaskErrorAccepted`，报错带改法；其他类型走 trait 默认实现，不产生约束。
+fn serializable_error(
+    private: &proc_macro2::TokenStream,
+    error: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    quote_spanned! {error.span()=>
+        #[allow(dead_code)]
+        const _: fn() = || {
+            struct __KxedErrorProbe<E: ?::core::marker::Sized>(::core::marker::PhantomData<E>);
+            impl __KxedErrorProbe<::std::boxed::Box<dyn ::std::error::Error + ::core::marker::Send + ::core::marker::Sync>> {
+                fn kind(&self) -> #private::__KxedResultInTask {
+                    #private::__KxedResultInTask
+                }
+            }
+            trait __KxedErrorFallback {
+                fn kind(&self) -> #private::__TaskErrorChecked {
+                    #private::__TaskErrorChecked
+                }
+            }
+            impl<E: ?::core::marker::Sized> __KxedErrorFallback for __KxedErrorProbe<E> {}
+            fn accepted<T: #private::__TaskErrorAccepted>(_: T) {}
+            accepted(__KxedErrorProbe::<#error>(::core::marker::PhantomData).kind());
         };
     }
 }

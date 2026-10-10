@@ -4,7 +4,7 @@ fn policy(http: &str, management: bool, security: bool, allow: bool) -> Exposure
     ExposurePolicy {
         http: Some(http.parse().unwrap()),
         websocket: None,
-        management_configured: management,
+        management: management.then(|| "10.0.0.5:9090".parse().unwrap()),
         security_registered: security,
         allow_without_security: allow,
         public_enabled: true,
@@ -54,6 +54,35 @@ fn a_public_bind_without_security_is_rejected_unless_acknowledged() {
 }
 
 #[test]
+fn a_v4_mapped_loopback_bind_counts_as_loopback() {
+    assert_eq!(
+        rejection(&policy("[::ffff:127.0.0.1]:8080", false, false, false)),
+        None
+    );
+}
+
+#[test]
+fn only_a_public_management_address_is_flagged() {
+    let mut exposed = policy("127.0.0.1:8080", false, false, false);
+    for bind in ["203.0.113.7:9090", "[2001:db8::7]:9090"] {
+        exposed.management = Some(bind.parse().unwrap());
+        assert_eq!(public_management(&exposed), exposed.management, "{bind}");
+    }
+    for bind in [
+        "0.0.0.0:9090",
+        "[::]:9090",
+        "127.0.0.1:9090",
+        "10.0.0.5:9090",
+        "[fd00::8]:9090",
+    ] {
+        exposed.management = Some(bind.parse().unwrap());
+        assert_eq!(public_management(&exposed), None, "{bind}");
+    }
+    exposed.management = None;
+    assert_eq!(public_management(&exposed), None);
+}
+
+#[test]
 fn the_acknowledgement_does_not_waive_the_management_listener() {
     let error = rejection(&policy("0.0.0.0:8080", false, false, true)).unwrap();
     assert!(
@@ -84,7 +113,7 @@ fn a_public_websocket_listener_counts_as_exposure() {
         error.contains("required when server.websocket.bind is not loopback"),
         "{error}"
     );
-    exposed.management_configured = true;
+    exposed.management = Some("10.0.0.5:9090".parse().unwrap());
     assert_eq!(
         exposure_notice(&exposed),
         Some(ExposureNotice::Acknowledged(Listener::websocket(

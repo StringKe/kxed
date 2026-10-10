@@ -276,8 +276,9 @@ pub mod __private {
         ResidentMessage, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
     };
     pub use kxed_task::{
-        __TaskResult, MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode,
-        TaskPriority, TaskSpec, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
+        __KxedResultInTask, __TaskErrorAccepted, __TaskErrorChecked, __TaskResult, MapReduceTask,
+        MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode, TaskPriority, TaskSpec,
+        DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
     };
     pub use serde as __serde;
     pub use serde_json as __serde_json;

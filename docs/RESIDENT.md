@@ -47,7 +47,7 @@ impl Handles<Score> for Room {
 | 参数 | 必填 | 说明 |
 |---|---:|---|
 | `max_call`、`max_reply` | 否 | 编码后字节上限，省略时取协议上限 `MAX_RESIDENT_MESSAGE_BYTES`（65024，即 `kxed_fabric::MAX_PAYLOAD - WIRE_HEADER_RESERVE`），显式值只用来收紧，范围 1..=65024；`WIRE_HEADER_RESERVE` 固定 512 字节，为 wire 帧头（键、`ResidentId`、reply limit）预留，否则顶格 payload 会使整帧超过 `MAX_PAYLOAD` |
-| `error` | 否 | 全部消息共用的业务错误，需 `Serialize + DeserializeOwned + Clone`；省略时是 `AppErr`，调用方在 `ResidentCallError::Business` 里拿到 handler 返回的 `AppErr` |
+| `error` | 否 | 全部消息共用的业务错误，需 `Serialize + DeserializeOwned + Clone`；省略时取 `async fn activate` 返回的 `Result<Self, E>` 的 `E`，`E` 引用 `Self`（如 `Self::Error`）、签名写单参数别名或 `activate` 写成返回 `impl Future` 的普通 `fn` 时是 `AppErr`；调用方在 `ResidentCallError::Business` 里拿到 handler 返回的这个错误 |
 | `idle` | 否 | humantime 字符串；`"0s"` 表示常驻直到迁移或 drain。省略时该声明的 `IDLE_TIMEOUT` 取哨兵值 `IDLE_TIMEOUT_UNSET`，运行期改用进程级 `residents.idle_timeout` |
 | `tick` | 否 | humantime 字符串，例如 `tick = "5s"`；省略即 `TICK_INTERVAL = Duration::ZERO`，不安排周期回调 |
 | `name` | 否 | 跨进程名字，缺省值、重名与改名规则见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)；类型带泛型实参、不是普通路径或名字含非 ASCII 字符时编译期报错，必须显式写 `name` |
@@ -175,7 +175,7 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 - 墙钟向前跳变超过剩余租约加 1 秒会让本机误判租约失效，全部实体按 `Relocated` 停用后重新经接管门控激活，只损失可用性。
 - 墙钟回拨期间挂起检测失效，退回只看单调钟。
 - 探针新鲜度与停顿检测仍只看单调钟，恢复后最多 `PLACEMENT_PROBE_TTL` 内本机仍按挂起前的探针成立 agreement 并续约。这不会恢复旧激活：续约前先判定租约已失效，租约代次加一，旧 token 永久失效，接管门控的等待锚点重置到这次续约，新的冷激活要等满一个接管跨度或经 release 握手。
-- 虚拟机整体暂停时 guest 的单调钟与墙钟如何前进取决于 hypervisor，这一场景的验证状态为 `UNKNOWN`。
+- 虚拟机整体暂停时 guest 的单调钟与墙钟如何前进取决于 hypervisor，这一场景的验证状态为 `UNKNOWN`，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)。
 
 信号在以下路径同步撤销，且都排在对应停用动作之前，业务能在框架真正停用实体前先收口：
 

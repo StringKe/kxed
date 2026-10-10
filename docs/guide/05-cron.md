@@ -93,7 +93,7 @@ chat_heartbeats_total <n>
 
 ## 停机积压与重叠
 
-计划游标存在 Task 存储里。整个集群停机后恢复时，缺省逐个补跑停机期间到期的 occurrence，每 5 秒一次的心跳停机一天会补跑约 17280 次，所以一分钟内触发多次的 `App::cron` 沿用缺省策略时，启动日志写一条 warn。不需要补跑时在 `CronSchedule` 上声明 misfire 策略：
+计划游标存在 Task 存储里。整个集群停机后恢复时，缺省逐个补跑停机期间到期的 occurrence，每 5 秒一次的心跳停机一天会补跑约 17280 次，所以接下来一小时内触发超过 60 次（平均每分钟多于一次）的 `App::cron` 沿用缺省策略时，启动日志写一条 warn。不需要补跑时在 `CronSchedule` 上声明 misfire 策略：
 
 | 写法 | 恢复后 |
 |---|---|
@@ -120,7 +120,7 @@ App::new().cron(
 
 `App::cron` 建的是命名计划，id 由 Task 名字与计划名派生，与内容无关。改了表达式或 payload 后重新部署，启动时在同一个 id 上把旧计划换成新计划；内容没变时什么都不写，每次启动都声明一次是安全的。
 
-删掉一行 `App::cron` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划。运行期用 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不参与这个对账。
+删掉一行 `App::cron` 后重新部署，启动时具备 scheduling 资格的进程取消这一行建过的计划；存储暂时不可用时先重试几次，仍失败就计入 `kxed_task_cron_reconcile_failure_total` 并在后台继续重试，不拦住启动。运行期用 `ctx.declare_cron` 与 `ctx.schedule_cron` 建的计划不参与这个对账。
 
 滚动发布与回退不用额外配置：`#[kxed::main]` 把构建时刻记作计划的代次，旧版本进程在滚动发布中重启时代次更低，不会取消或改写新版本刚加的计划，回退到旧版本时新版本的计划也继续保留。只有回退后要让旧版本的声明重新生效时，才设 `tasks.cron.generation`，见 [SPEC 第 7.5 节](../SPEC.md#75-trigger-和-cron-occurrence)。
 

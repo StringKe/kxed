@@ -10,6 +10,7 @@ pub use failure::DeadLetterFailure;
 use futures_util::{future, stream, StreamExt};
 use std::time::{Duration, SystemTime};
 
+/// SQL 存储的 `get` 另受控制面闸门约束（至多连接池的一半），这里的并发不会挤占续租、领取与结算的连接。
 const FAILURE_READS: usize = 16;
 
 /// 死信列表的一页请求；`name` 为 `None` 时列出全部声明的死信。
@@ -36,9 +37,8 @@ impl Default for DeadLetterQuery {
 pub struct DeadLetter {
     pub id: TaskId,
     pub name: String,
-    pub version: u32,
     pub dead_at: SystemTime,
-    /// 结果已被回收、读不出来或类型不在本 binary 时为 `None`。
+    /// 结果已被回收、读不出来、类型不在本 binary，或整页读取超过 `control_deadline` 时为 `None`；后者重读该页即可。
     pub failure: Option<DeadLetterFailure>,
 }
 
@@ -96,7 +96,6 @@ impl TaskService {
             .map(|(letter, failure)| DeadLetter {
                 id: letter.id,
                 name: letter.task_type.identity,
-                version: letter.task_type.version,
                 dead_at: SystemTime::UNIX_EPOCH
                     + Duration::from_millis(u64::try_from(letter.dead_unix_millis).unwrap_or(0)),
                 failure,

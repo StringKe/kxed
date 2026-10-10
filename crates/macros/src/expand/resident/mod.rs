@@ -10,7 +10,9 @@ use crate::support::{resident_path, CratePath};
 use args::{default_name, parse_arguments};
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{parse_macro_input, ImplItem, ItemImpl, LitStr, Type};
+use syn::{
+    parse_macro_input, GenericArgument, ImplItem, ItemImpl, LitStr, PathArguments, ReturnType, Type,
+};
 
 pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     let resident = match resident_path() {
@@ -63,13 +65,20 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             Err(error) => return error.to_compile_error().into(),
         },
     };
-    let error_text = match &arguments.error {
-        Some(error) => type_text(Some(error)),
-        None => "AppErr".to_owned(),
+    let inferred_error = arguments
+        .error
+        .is_none()
+        .then(|| activate_error(&input))
+        .flatten();
+    let declared_error = arguments.error.clone().or_else(|| inferred_error.clone());
+    // 推断出的 `kxed::AppErr` 与缺省同一指纹，否则滚动升级时新旧进程互报形状不符。
+    let error_text = match (&arguments.error, &inferred_error) {
+        (Some(error), _) => type_text(Some(error)),
+        (None, Some(error)) if !is_app_err(error) => type_text(Some(error)),
+        _ => "AppErr".to_owned(),
     };
     let shape = fingerprint("resident", &format!("error={error_text};"));
-    let error = arguments
-        .error
+    let error = declared_error
         .as_ref()
         .map_or_else(|| quote!(#private::__AppErr), |error| quote!(#error));
     render(
@@ -99,6 +108,59 @@ struct RenderArgs<'a> {
     tick: proc_macro2::TokenStream,
     name: LitStr,
     shape: u64,
+}
+
+/// 没写 `error = ..` 时与 `#[task]` 一样从签名取错误类型：`async fn activate` 返回 `Result<Self, E>` 的 `E`；
+/// `E` 引用 `Self`、写单参数别名或返回 `impl Future` 时签名里没有具体类型，按缺省 `AppErr`。
+fn activate_error(input: &ItemImpl) -> Option<Type> {
+    let activate = input.items.iter().find_map(|item| match item {
+        ImplItem::Fn(function) if function.sig.ident == "activate" => Some(function),
+        _ => None,
+    })?;
+    let ReturnType::Type(_, ty) = &activate.sig.output else {
+        return None;
+    };
+    let Type::Path(path) = &**ty else {
+        return None;
+    };
+    let segment = path.path.segments.last()?;
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+    if segment.ident != "Result" {
+        return None;
+    }
+    match arguments.args.iter().nth(1)? {
+        GenericArgument::Type(error) if !refers_to_self(error) => Some(error.clone()),
+        _ => None,
+    }
+}
+
+/// `Self::Error` 与 `<Self as Resident>::Error` 都会让生成的 `type Error` 引用自身。
+fn refers_to_self(ty: &Type) -> bool {
+    let Type::Path(path) = ty else {
+        return false;
+    };
+    match &path.qself {
+        Some(qself) => refers_to_self(&qself.ty),
+        None => path
+            .path
+            .segments
+            .first()
+            .is_some_and(|segment| segment.ident == "Self"),
+    }
+}
+
+fn is_app_err(ty: &Type) -> bool {
+    let Type::Path(path) = ty else {
+        return false;
+    };
+    path.qself.is_none()
+        && path
+            .path
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "AppErr" && segment.arguments.is_none())
 }
 
 const IMPL_USAGE: &str = "#[resident] must be applied to `impl Resident for Type { .. }`";

@@ -101,7 +101,7 @@ async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
     if let Err(error) = ctx.broadcast(&topic, event) {
-        kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every member");
+        kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every target");
     }
 }
 
@@ -165,7 +165,7 @@ chat_posts_seen_total 1
 | `#[on(ChatPosted, every_process)]` | 每个进程各执行一次 | 各进程自己的计数或缓存失效 |
 | `#[on(ChatPosted, durable)]` | 经持久 Task 至少执行一次，只由 `emit_durable` 触发 | 本例不用，见下文 |
 
-订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`；durable 订阅的首参也可以写 `ctx: &TaskCtx`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。
+订阅函数是 `async fn`，参数是事件本身，或者 `(ctx: &AppCtx, event)`；durable 订阅的首参也可以写 `ctx: &TaskCtx`。返回 `()` 或 `Result<(), E>`，`Err` 记为一次失败的投递。订阅里的 `ctx` 不带发布方的请求，`ctx.identity()` 总是 `None`，`require_role` 与 `require_permission` 总是返回 401；需要发布方身份时把用户 id 写进 Event 字段。
 
 `emit` 不等订阅者执行完。所有可接纳的一方都满载时返回 `Reject::Busy`，经 `?` 成为带 `Retry-After` 的 503；没有任何订阅者时同样返回 `Ok`。HTTP handler 在业务写入之后才 emit 时写 `.after_side_effect()?`，免得客户端按 503 重发，见 [返回错误](02-http.md#返回错误)。必须送达的事件用 `emit_durable`。合同见 [SPEC 第 7.9 节](../SPEC.md#79-event)。
 

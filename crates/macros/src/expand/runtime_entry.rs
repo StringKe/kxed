@@ -80,16 +80,17 @@ pub(crate) fn expand_main(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// 应用 crate 每次重新编译都会重新展开，构建时刻就是缺省的 Cron 代次；可复现构建取 `SOURCE_DATE_EPOCH`（应为提交时间）。
 /// Nix 这类构建把它固定成远早于 kxed 的常量，新旧构建代次相同，回退保护失效，所以早于下限的值改取编译时刻。
 fn build_unix_secs() -> u64 {
-    let now = || {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs())
-    };
-    std::env::var("SOURCE_DATE_EPOCH")
-        .ok()
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    build_generation(std::env::var("SOURCE_DATE_EPOCH").ok().as_deref(), now)
+}
+
+fn build_generation(source_date_epoch: Option<&str>, now: u64) -> u64 {
+    source_date_epoch
         .and_then(|epoch| epoch.trim().parse().ok())
         .filter(|epoch| *epoch >= SOURCE_DATE_EPOCH_FLOOR)
-        .unwrap_or_else(now)
+        .unwrap_or(now)
 }
 
 /// 2026-01-01T00:00:00Z，早于它的 `SOURCE_DATE_EPOCH` 不可能是 kxed 应用的提交时间。
@@ -105,4 +106,30 @@ fn names_crate(attr: &proc_macro2::TokenStream) -> bool {
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_generation, SOURCE_DATE_EPOCH_FLOOR};
+
+    const NOW: u64 = 1_790_000_000;
+
+    #[test]
+    fn a_source_date_epoch_at_or_after_the_floor_is_the_generation() {
+        let epoch = SOURCE_DATE_EPOCH_FLOOR.to_string();
+        assert_eq!(build_generation(Some(&epoch), NOW), SOURCE_DATE_EPOCH_FLOOR);
+        assert_eq!(build_generation(Some(" 1780000000\n"), NOW), 1_780_000_000);
+    }
+
+    #[test]
+    fn a_fixed_epoch_before_the_floor_falls_back_to_the_compile_time() {
+        assert_eq!(build_generation(Some("315532800"), NOW), NOW);
+        assert_eq!(build_generation(Some("1"), NOW), NOW);
+    }
+
+    #[test]
+    fn a_missing_or_unparsable_epoch_falls_back_to_the_compile_time() {
+        assert_eq!(build_generation(None, NOW), NOW);
+        assert_eq!(build_generation(Some("not-a-number"), NOW), NOW);
+    }
 }

@@ -127,7 +127,7 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
     assert!(
         backlog
             .iter()
-            .any(|entry| entry.name == OLD_IDENTITY && entry.version == 1 && entry.unfinished == 3),
+            .any(|entry| entry.name == OLD_IDENTITY && entry.unfinished == 3),
         "{backlog:?}"
     );
     harness.shutdown().await.unwrap();

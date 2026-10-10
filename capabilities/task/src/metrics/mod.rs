@@ -212,4 +212,8 @@ impl TaskMetrics {
     pub fn record_cron_reconcile_retired(&self) {
         self.cron_control.record_reconcile_retired();
     }
+
+    pub fn record_cron_reconcile_failure(&self) {
+        self.cron_control.record_reconcile_failure();
+    }
 }

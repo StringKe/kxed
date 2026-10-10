@@ -1,3 +1,9 @@
+error: `usize` field takes a number literal; write default = 50 without quotes
+ --> tests/ui/fail_all_features/config_section_derive.rs:6:24
+  |
+6 |     #[config(default = "many")]
+  |                        ^^^^^^
+
 error: unsupported #[config] argument on a field; expected default = value
   --> tests/ui/fail_all_features/config_section_derive.rs:19:14
    |
@@ -57,34 +63,6 @@ note: required by a bound in `kxed_core::ConfigSection`
    |
    | pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
    |                          ^^^^^^^^^^^^^^^^ required by this bound in `ConfigSection`
-
-error[E0277]: the trait bound `usize: From<&str>` is not satisfied
- --> tests/ui/fail_all_features/config_section_derive.rs:6:24
-  |
-4 | #[derive(Deserialize, ConfigSection)]
-  |                       ------------- required by a bound introduced by this call
-5 | struct LimitsConfig {
-6 |     #[config(default = "many")]
-  |                        ^^^^^^ the trait `From<&str>` is not implemented for `usize`
-  |
-  = help: `usize` implements trait `From<T>`:
-            From<&fluent_bundle::types::number::FluentNumber>
-            From<async_lock::once_cell::State>
-            From<bool>
-            From<deranged::RangedUsize<MIN, MAX>>
-            From<fluent_bundle::types::number::FluentNumber>
-            From<mio::token::Token>
-            From<ring::io::der::Tag>
-            From<ring::io::writer::LengthMeasurement>
-            From<runtime::scheduler::multi_thread::idle::State>
-            From<rustls::msgs::codec::u24>
-            From<std::mem::Alignment>
-            From<u16>
-            From<u8>
-            From<want::State>
-            From<webpki::der::Tag>
-            From<zerocopy::byteorder::U16<O>>
-            From<zerocopy::byteorder::Usize<O>>
 
 error[E0277]: the trait bound `PlainConfig: serde::de::DeserializeOwned` is not satisfied
   --> tests/ui/fail_all_features/config_section_derive.rs:12:8

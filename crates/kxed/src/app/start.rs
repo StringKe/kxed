@@ -289,31 +289,10 @@ async fn schedule_crons(
     for schedule in crons {
         schedule(service.clone(), generation).await?;
     }
-    // 对账只清理不再声明的计划，存储暂时不可用时不拖垮启动，下次启动再对账。
-    match service
-        .retire_undeclared_app_crons(declared, generation)
-        .await
-    {
-        Ok(retired) if !retired.is_empty() => {
-            let ids: Vec<String> = retired.iter().map(ToString::to_string).collect();
-            // 取消会停掉业务计划，即使是发布删掉计划的预期结果也要醒目。
-            tracing::warn!(
-                schedules = %ids.join(","),
-                generation,
-                "cancelled Cron schedules no longer declared by App::cron in this build; if a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation: remove the override and restart a process of the newer build"
-            );
-        }
-        Ok(_) => {}
-        Err(failure) => {
-            let ids: Vec<String> = failure.retired.iter().map(ToString::to_string).collect();
-            tracing::warn!(
-                error = %failure.error,
-                retired = %ids.join(","),
-                generation,
-                "App::cron reconciliation failed after cancelling the listed schedules; the remaining undeclared schedules keep firing until the next start"
-            );
-        }
-    }
+    // 对账只清理不再声明的计划，存储暂时不可用时不拖垮启动，失败后转入后台重试。
+    service
+        .reconcile_app_crons(declared.to_vec(), generation)
+        .await;
     Ok(())
 }
 

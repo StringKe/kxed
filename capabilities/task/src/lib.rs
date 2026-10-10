@@ -98,7 +98,7 @@ pub use trigger::{
 };
 
 #[doc(hidden)]
-pub use contract::__TaskResult;
+pub use contract::{__KxedResultInTask, __TaskErrorAccepted, __TaskErrorChecked, __TaskResult};
 #[doc(hidden)]
 pub use inventory as __inventory;
 /// `#[task]` 展开成 `<path>::CallFailure`，facade 根路径有同名导出。

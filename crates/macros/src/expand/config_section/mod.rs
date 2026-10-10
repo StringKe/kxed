@@ -52,6 +52,7 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
         .iter()
         .filter_map(|field| default_field(field).transpose())
         .collect::<syn::Result<Vec<_>>>()?;
+    defaults.iter().try_for_each(literal_shape)?;
     let private = &core.private;
     let entries = defaults
         .iter()
@@ -84,6 +85,38 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
 
         #private::config_section!(#ident #plugins, cluster_consistent = [#(#keys),*]);
     })
+}
+
+const NUMBERS: [&str; 14] = [
+    "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32",
+    "f64",
+];
+
+/// 数字、bool 与 String 字段的字面量写错时直接报错，否则 rustc 会列出依赖图里全部 `From` 实现。
+fn literal_shape(field: &DefaultField<'_>) -> syn::Result<()> {
+    let Expr::Lit(literal) = &field.value else {
+        return Ok(());
+    };
+    let syn::Type::Path(path) = field.ty else {
+        return Ok(());
+    };
+    let Some(last) = path.path.segments.last() else {
+        return Ok(());
+    };
+    let name = last.ident.to_string();
+    let hint = match (name.as_str(), &literal.lit) {
+        (number, Lit::Str(_) | Lit::Bool(_)) if NUMBERS.contains(&number) => {
+            format!("`{number}` field takes a number literal; write default = 50 without quotes")
+        }
+        ("bool", Lit::Str(_) | Lit::Int(_) | Lit::Float(_)) => {
+            "`bool` field takes default = true or default = false without quotes".to_owned()
+        }
+        ("String", Lit::Int(_) | Lit::Float(_) | Lit::Bool(_)) => {
+            "`String` field takes a string literal; write default = \"value\"".to_owned()
+        }
+        _ => return Ok(()),
+    };
+    Err(syn::Error::new_spanned(literal, hint))
 }
 
 /// 缺省值先按字段类型做一次赋值，类型不符在编译期报错；再按字段的 serde 编码写进 `defaults()`。

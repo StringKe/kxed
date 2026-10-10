@@ -3,12 +3,11 @@ use crate::storage::StatusCount;
 use crate::{TaskControlError, TaskStatus};
 use std::collections::BTreeMap;
 
-/// 持久存储里一个声明（`name` 与 version）未结束的记录数，`unfinished` 是六个状态之和；
+/// 持久存储里一个声明（按 `name`）未结束的记录数，`unfinished` 是六个状态之和；
 /// Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child。
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TaskBacklog {
     pub name: String,
-    pub version: u32,
     pub unfinished: u64,
     /// 按时刻排期（延迟提交、Cron 触发）且还没被领取的记录，含已到期与未到期的。
     pub scheduled: u64,
@@ -57,13 +56,12 @@ impl TaskService {
 }
 
 fn aggregate(counts: Vec<StatusCount>) -> Vec<TaskBacklog> {
-    let mut declarations: BTreeMap<(u64, String, u32), TaskBacklog> = BTreeMap::new();
+    let mut declarations: BTreeMap<(u64, String), TaskBacklog> = BTreeMap::new();
     for count in counts {
         declarations
-            .entry((count.key, count.identity.clone(), count.version))
+            .entry((count.key, count.identity.clone()))
             .or_insert_with(|| TaskBacklog {
                 name: count.identity,
-                version: count.version,
                 ..TaskBacklog::default()
             })
             .add(count.status, count.records);

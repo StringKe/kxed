@@ -84,13 +84,14 @@ impl CronStore for FaultStore {
         retention: Duration,
         actor: Actor,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        let exhausted = self
-            .cron_cancels_before_failure
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
-                left.checked_sub(1)
-            })
-            .is_err();
-        if exhausted {
+        let take = |budget: &std::sync::atomic::AtomicUsize| {
+            budget
+                .fetch_update(Ordering::AcqRel, Ordering::Acquire, |left| {
+                    left.checked_sub(1)
+                })
+                .is_ok()
+        };
+        if take(&self.fail_cron_cancels) || !take(&self.cron_cancels_before_failure) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }
         self.inner.cancel_cron(id, incarnation, retention, actor)

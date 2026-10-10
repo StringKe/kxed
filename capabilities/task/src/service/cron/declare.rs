@@ -47,7 +47,7 @@ impl TaskService {
                 task = T::IDENTITY,
                 name,
                 expression = schedule.as_str(),
-                "this App::cron schedule fires more than once a minute and replays every missed occurrence after downtime; declare it with .with_misfire(CronMisfire::Latest) unless each occurrence must run"
+                "this App::cron schedule fires more than once a minute on average and replays every missed occurrence after downtime; declare it with .with_misfire(CronMisfire::Latest) unless each occurrence must run"
             );
         }
         self.declare::<T>(name, task, schedule, Some(generation))

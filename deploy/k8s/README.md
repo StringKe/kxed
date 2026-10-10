@@ -1,6 +1,6 @@
 # Kubernetes 部署
 
-所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。`template` 是只带 HTTP、运维端口、Task 存储与 Fabric、不带任何 plugin 取值的通用单应用基座；`full-backend` component 在它上面追加 full-backend 的具名 TCP、UDP 监听、它们的入站规则、session cookie 设置与 `security.trusted_proxy.policy`，`app` 就是 `template` 加这个 component 再加业务 TCP、UDP Service，`split` 与 `rollback/stage-app` 同样引入它。自有应用引用 `template`，只换 image 与名字，见 [改造清单](../README.md#改造清单)。
+所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。`template` 是只带 HTTP、运维端口、Task 存储与 Fabric、不带任何 plugin 取值的通用单应用基座；`full-backend` component 在它上面追加 full-backend 的具名 TCP、UDP 监听、它们的入站规则、session cookie 设置与 `security.trusted_proxy.policy`，`app` 就是 `template` 加这个 component 再加业务 TCP、UDP Service，`split` 与 `rollback/stage-app` 同样引入它。自有应用引用 `template`，按 [改造清单](../README.md#改造清单) 逐行改：除 image 与名字外，`template` 是 3 副本带 seeds，注册了 `SecurityPlugin` 或 `SessionPlugin` 的应用要么配好共享 Redis，要么扩充 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，否则 Pod 启动失败；接入自有 Ingress 或 Gateway 时还必须把 `security.trusted_proxy.policy` 改为 `forwarded_headers`。
 
 ## 构建 image
 
@@ -226,6 +226,8 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` 的含义，见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)。
 
 `app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`，`kxed-resources` 的 `redis.toml` 必须给出 `url`：session、cache 与限流的 `backend = "auto"` 都选中这个 Redis，session、cache 与限流计数都在共享 Redis 里，`cache` 的承认只在换成进程内 cache 的自定义镜像上生效，代价是命中率。`split` 的 background workload 挂同一个 `kxed-resources` Secret，session 与限流同样落在这个 Redis 里，因此也只写 `cache`；这个取值依赖 Secret 里的 `redis.toml`，搬到没有 Redis 的环境时与 Compose `split`、EC2 `kxed-background.env` 一样写 `cache,session,rate_limit`。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
+
+`template` 同样是 3 副本、只写 `cache`，但它不带 full-backend 的 `redis.toml` 约定：自有应用注册了 `SecurityPlugin` 或 `SessionPlugin` 时，二选一的改法见 [改造清单](../README.md#改造清单) 的「进程内数据面」一行。
 
 `startupProbe` 和 `livenessProbe` 使用运维端口的 `/healthz`，`readinessProbe` 使用运维端口的 `/readyz`。
 

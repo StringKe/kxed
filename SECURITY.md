@@ -53,7 +53,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 第三项不留默认值的原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个限流 key，直连选 `forwarded_headers` 会让客户端伪造来源绕过限流。
 
-配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
+配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404。`server.management.bind` 绑到明确的公网地址时启动写一条 warn（target `kxed::runtime`，category `security`，`key` 为 `server.management.bind`）；通配地址（`0.0.0.0`、`[::]`）是容器里的常规写法，由编排只在集群内暴露，不写 warn，这时不要用 `docker run -p` 把 `9090` 发布到公网。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
 
 `server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及 `App::run_command` 的命令进程）不做上表三项检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
 
@@ -196,14 +196,14 @@ Auth Plugin 使用 `jsonwebtoken 11`（锁内实际版本以 `cargo tree -i json
 | Auth 与 Fly 账户的密码哈希 | RustCrypto `argon2` 0.6 |
 | Auth 可撤销认证记录的 token 摘要 | RustCrypto `sha2` 0.10 |
 | Fly 账户 TOTP 密钥落库（AES-256-GCM）、TOTP 码（HMAC-SHA1）、恢复码摘要（HMAC-SHA256） | RustCrypto `aes-gcm` 0.11、`hmac` 0.13、`sha1` 0.11、`sha2` 0.11 |
-| Session cookie 的 `signed`（HMAC-SHA256）与 `private`（AES-256-GCM）保护 | `cookie` 0.18（经 `tower-cookies` 与 `tower-sessions`）带入的 RustCrypto `hmac` 0.12、`aes-gcm` 0.10、`sha2` 0.10 |
+| Session cookie 的 `signed`（HMAC-SHA256）与 `private`（AES-256-GCM）保护 | `cookie` 0.18（经 `tower-cookies` 与 `tower-sessions`）带入的 RustCrypto `hmac` 0.12、`aes-gcm` 0.10、`sha2` 0.10 与 `hkdf` 0.12 |
 | WebSocket 握手的 `Sec-WebSocket-Accept`（SHA-1） | `sha1` 0.10（经 axum 与 tungstenite 0.29）、`sha1` 0.11（经 tungstenite 0.30） |
 | sqlx PostgreSQL 的 SCRAM-SHA-256 认证，以及 `PgAdvisoryLock` 的 key 派生（HKDF-SHA256） | `hmac` 0.13、`hkdf` 0.13、`sha2` 0.11（经 sqlx-postgres） |
 | sqlx MySQL 的 `mysql_native_password` 与 `caching_sha2_password` 认证 | `sha1` 0.11、`sha2` 0.11（经 sqlx-mysql） |
 | sqlx 迁移脚本的校验和（SHA-384） | `sha2` 0.10（经 sqlx-core） |
 | 进程内 TLS 与 Redis TLS | facade feature `tls`、`redis-rustls` 用 rustls 的 aws-lc-rs provider；`tls-ring`、`redis-rustls-ring`、`task-redis-rustls` 用 ring |
 
-`aes-gcm`、`hmac`、`sha1` 与 `sha2` 各有两个主版本同时在根锁里，下文的 `cargo audit` 审计整张锁，两个版本都在审计范围内。表里的依赖路径会随升级变化，某个版本由谁引用以 `cargo tree --locked --workspace --all-features -e normal -i <crate>@<version>` 为准，例如 `sha2` 0.10 还被 snow 引用；其中 `tools/xtask` 与 `benchmark` 的引用只用于本机工具链，不进入应用 binary。
+`aes-gcm`、`hkdf`、`hmac`、`sha1` 与 `sha2` 各有两个主版本同时在根锁里，下文的 `cargo audit` 审计整张锁，两个版本都在审计范围内。表里的依赖路径会随升级变化，某个版本由谁引用以 `cargo tree --locked --workspace --all-features -e normal -i <crate>@<version>` 为准，例如 `sha2` 0.10 还被 snow 引用；其中 `tools/xtask` 与 `benchmark` 的引用只用于本机工具链，不进入应用 binary。
 
 依赖门禁运行三次 `cargo audit`，都不带 `--ignore`，都带 `--deny warnings`：vulnerability、unmaintained、unsound 与 yanked 一律判 FAIL。
 

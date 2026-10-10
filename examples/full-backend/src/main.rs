@@ -179,7 +179,7 @@ async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
             text: message.text,
         };
         if let Err(error) = socket.broadcast("lobby", event) {
-            tracing::warn!(%error, "lobby broadcast was rejected by every member");
+            tracing::warn!(%error, "lobby broadcast was rejected by every target");
         }
     }
     Ok(())

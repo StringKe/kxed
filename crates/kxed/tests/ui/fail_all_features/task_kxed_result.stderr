@@ -1,0 +1,68 @@
+error[E0277]: the trait bound `(dyn StdError + Send + std::marker::Sync + 'static): serde::Deserialize<'de>` is not satisfied
+ --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
+  |
+9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
+  |                                           ^^^^^^ the trait `kxed::prelude::Deserialize<'_>` is not implemented for `(dyn StdError + Send + std::marker::Sync + 'static)`
+  |
+  = note: for local types consider adding `#[derive(serde::Deserialize)]` to your `(dyn StdError + Send + std::marker::Sync + 'static)` type
+  = note: for types from other crates check whether the crate offers a `serde` feature flag
+  = help: the following other types implement trait `kxed::prelude::Deserialize<'de>`:
+            `&'a JsonRawValue` implements `kxed::prelude::Deserialize<'de>`
+            `&'a [u8]` implements `kxed::prelude::Deserialize<'de>`
+            `&'a std::path::Path` implements `kxed::prelude::Deserialize<'de>`
+            `&'a str` implements `kxed::prelude::Deserialize<'de>`
+            `()` implements `kxed::prelude::Deserialize<'de>`
+            `(T,)` implements `kxed::prelude::Deserialize<'de>`
+            `(T0, T1)` implements `kxed::prelude::Deserialize<'de>`
+            `(T0, T1, T2)` implements `kxed::prelude::Deserialize<'de>`
+          and $N others
+  = note: required for `Box<(dyn StdError + Send + std::marker::Sync + 'static)>` to implement `for<'de> kxed::prelude::Deserialize<'de>`
+  = note: required for `<WordCount as TaskSpec>::Error` to implement `DeserializeOwned`
+note: required by a bound in `kxed_task::TaskSpec::Error`
+ --> $WORKSPACE/capabilities/task/src/contract.rs
+  |
+  |     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;
+  |                             ^^^^^^^^^^^^^^^^ required by this bound in `TaskSpec::Error`
+
+error[E0277]: the trait bound `(dyn StdError + Send + std::marker::Sync + 'static): serde::Serialize` is not satisfied
+ --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
+  |
+9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
+  |                                           ^^^^^^ the trait `kxed::prelude::Serialize` is not implemented for `(dyn StdError + Send + std::marker::Sync + 'static)`
+  |
+  = note: for local types consider adding `#[derive(serde::Serialize)]` to your `(dyn StdError + Send + std::marker::Sync + 'static)` type
+  = note: for types from other crates check whether the crate offers a `serde` feature flag
+  = help: the following other types implement trait `kxed::prelude::Serialize`:
+            &'a T
+            &'a mut T
+            ()
+            (T,)
+            (T0, T1)
+            (T0, T1, T2)
+            (T0, T1, T2, T3)
+            (T0, T1, T2, T3, T4)
+          and $N others
+  = note: required for `Box<(dyn StdError + Send + std::marker::Sync + 'static)>` to implement `kxed::prelude::Serialize`
+note: required by a bound in `kxed_task::TaskSpec::Error`
+ --> $WORKSPACE/capabilities/task/src/contract.rs
+  |
+  |     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;
+  |                 ^^^^^^^^^ required by this bound in `TaskSpec::Error`
+
+error[E0277]: `kxed::Result` cannot be a Task result: Task errors are stored with the task record and must be Serialize + Deserialize
+ --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
+  |
+9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
+  |                                           ^^^^^^ write `Result<O, AppErr>` here
+  |
+  = help: the trait `kxed_task::__TaskErrorAccepted` is not implemented for `kxed_task::__KxedResultInTask`
+  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
+note: required by a bound in `accepted`
+ --> tests/ui/fail_all_features/task_kxed_result.rs:7:1
+  |
+7 | #[task]
+  | ^^^^^^^ required by this bound in `accepted`
+8 | impl NormalTask for WordCount {
+9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
+  |                                           ------ required by a bound in this function
+  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)

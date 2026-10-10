@@ -140,7 +140,7 @@ Expected output:
 | Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
 | Response for unmatched paths | `fallback(handler)` |
 
-Combinations that make axum panic, such as registering the same method on the same path twice or the same path shape with different parameter names (`/notes/{id}` and `/notes/{note}`), become the startup error `conflicting HTTP route <path>: ..` whichever form you use, and the `KXED_CONFIG_CHECK` preflight lists them too; see the checks in the [configuration reference](../../CONFIGURATION.md#检查项).
+Combinations that make axum panic, such as registering the same method on the same path twice or the same path shape with different parameter names (`/notes/{id}` and `/notes/{note}`), become a startup error whichever form you use: the per-path forms such as `route`, `get` and `post` report `conflicting HTTP route <path>: ..`, and `map_axum`, `merge_axum`, `nest_axum`, `fallback` and `App::axum_router` report `conflicting axum router: ..`. The `KXED_CONFIG_CHECK` preflight lists them too; see the checks in the [configuration reference](../../CONFIGURATION.md#检查项).
 
 axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes. `kxed::tower_http` comes with the `trace`, `timeout` and `limit` layers by default. SSE, file uploads and static files are in [HTTP extras](14-http-extras.md), TLS and HTTP/2 in [TLS and gRPC](15-tls-grpc.md).
 

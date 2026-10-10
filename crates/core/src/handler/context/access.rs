@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 /// 所有上下文读依赖与配置的唯一入口，对任何 `AsRef<AppCtx>` 生效；facade prelude 匿名引入。
 /// 不用 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有 request，`identity` 等方法会静默返回空。
+/// 缺省 `#[on]` 与 `#[dispatch]` 的 `&AppCtx` 同样没有 request，这一点由教程与 SPEC 第 5.1 节写明。
 pub trait AppCtxAccess {
     /// 传给只收 `&AppCtx` 的业务辅助函数时用。
     fn app(&self) -> &AppCtx;

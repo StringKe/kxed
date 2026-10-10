@@ -102,6 +102,24 @@ pub trait MapReduceTask: TaskSpec {
     ) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
 }
 
+/// `#[task]` 的探针把 `kxed::Result` 的错误类型映射到 [`__KxedResultInTask`]，其余映射到 [`__TaskErrorChecked`]；
+/// 失败的约束落在本 trait 上，报错首行给出改法，而不是 serde 的实现清单。
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "`kxed::Result` cannot be a Task result: Task errors are stored with the task record and must be Serialize + Deserialize",
+    label = "write `Result<O, AppErr>` here",
+    note = "`kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`"
+)]
+pub trait __TaskErrorAccepted {}
+
+#[doc(hidden)]
+pub struct __TaskErrorChecked;
+
+#[doc(hidden)]
+pub struct __KxedResultInTask;
+
+impl __TaskErrorAccepted for __TaskErrorChecked {}
+
 /// `#[task]` 遇到 `Result<O>` 这类单参数别名时，经它取出别名里真实的错误类型。
 #[doc(hidden)]
 pub trait __TaskResult {

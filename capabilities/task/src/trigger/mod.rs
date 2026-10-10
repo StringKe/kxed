@@ -5,6 +5,8 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+#[cfg(test)]
+mod catch_up_tests;
 mod compiled;
 mod crontab;
 mod policy;
@@ -165,16 +167,22 @@ impl CronSchedule {
         self.overlap
     }
 
-    /// 缺省补跑下一分钟内触发多次的计划，停机一夜恢复后会排出成千上万个 occurrence。
+    /// 缺省补跑平均每分钟触发多于一次的计划，停机一夜恢复后会排出成千上万个 occurrence。
     pub(crate) fn catches_up_more_than_once_a_minute(&self) -> bool {
+        self.catches_up_more_than_once_a_minute_after(chrono::Utc::now())
+    }
+
+    /// 数接下来一小时的触发次数：只比相邻两次会把每小时只在整点附近触发两次的计划误判成高频。
+    fn catches_up_more_than_once_a_minute_after(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
         if self.misfire != CronMisfire::CatchUp {
             return false;
         }
-        let mut upcoming = self.schedule.after(&chrono::Utc::now());
-        match (upcoming.next(), upcoming.next()) {
-            (Some(first), Some(second)) => second - first < chrono::TimeDelta::minutes(1),
-            _ => false,
-        }
+        let horizon = now + chrono::TimeDelta::hours(1);
+        self.schedule
+            .after(&now)
+            .take_while(|at| *at <= horizon)
+            .nth(60)
+            .is_some()
     }
 
     pub(crate) fn has_policy(&self) -> bool {

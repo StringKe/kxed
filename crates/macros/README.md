@@ -52,12 +52,12 @@ impl NormalTask for WordCount {
 |---|---|
 | mode | trait 名：`NormalTask`、`MapTask`、`MapReduceTask` |
 | output | `run` 或 `reduce` 返回的 `Result<O, E>` 的 `O`；map 固定为 `MapReport` |
-| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误，写 `Result<O, AppErr>` |
+| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误，写了时报 `` `kxed::Result` cannot be a Task result ``，改成 `Result<O, AppErr>` |
 | child | impl 块里的 `type Child = ..;` |
 
 struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`，或在属性里写 `mode`、`output`、`error`、`child`，编译失败并说明这些项取自 impl 块。
 
-`retry = "at_least_once"` 要求被重试的错误类型实现 `CallFailure`：normal 检查自己的 error，map 与 map_reduce 检查 child 的 error。没有实现时 E0277 写出 `required by a bound in RetryNeedsCallFailure`，改法是给错误枚举加 `#[derive(kxed::CallFailure)]` 或改用 `AppErr`。error 实现了 `CallFailure` 时宏生成 `TaskSpec::call_failure`，重试按它的 `class()` 判定。
+`retry = "at_least_once"` 要求被重试的错误类型实现 `CallFailure`：normal 检查自己的 error，map 与 map_reduce 检查 child 的 error。没有实现时 E0277 写出 `required by a bound in RetryNeedsCallFailure`，map 与 map_reduce 写出 `RetryNeedsChildCallFailure`，报错位置在 `type Child`，首行里的类型是 child 的错误类型；改法是给错误枚举加 `#[derive(kxed::CallFailure)]` 或改用 `AppErr`。error 实现了 `CallFailure` 时宏生成 `TaskSpec::call_failure`，重试按它的 `class()` 判定。
 
 ## 名字
 
@@ -72,7 +72,7 @@ struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`
 | `#[task]` | mode、output、error、child |
 | `#[event]` | 结构体形态、容器与字段的 `#[serde(..)]`（`crate = ..` 除外）、字段名、字段类型 |
 | `#[dispatch]` | 按序参数类型（不含首参上下文）与返回类型 |
-| `#[resident]` | error 类型 |
+| `#[resident]` | error 类型（`error = ..`，省略时取 `async fn activate` 返回的 `Result<Self, E>` 的 `E`，`E` 引用 `Self` 或签名里没有 `Result<Self, E>` 时是 `AppErr`） |
 | `#[handles]` | 消息类型与 reply 类型 |
 
 ## `#[on]`
@@ -123,6 +123,6 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
 
-`#[derive(ConfigSection)]` 还有三类 E0277 由 rustc 直接给出，因为满足条件的实现是泛型的，rustc 只报最内层没满足的约束，`on_unimplemented` 不生效：`check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时报 `` `()` doesn't implement `std::fmt::Display` ``，改法是把 `E` 换成 `String` 或 `AppErr`；结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 ``the trait bound `usize: From<&str>` is not satisfied``，随后列出的十几行 `From<..>` 实现来自依赖图，可以忽略，改法是写字段类型的字面量。
+`#[derive(ConfigSection)]` 还有三类 E0277 由 rustc 直接给出，因为满足条件的实现是泛型的，rustc 只报最内层没满足的约束，`on_unimplemented` 不生效：`check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时报 `` `()` doesn't implement `std::fmt::Display` ``，改法是把 `E` 换成 `String` 或 `AppErr`；结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 `From<..>` 约束，随后列出的十几行实现来自依赖图，可以忽略，改法是写字段类型的字面量。数字、`bool` 与 `String` 字段配错字面量（例如 `usize` 字段写 `default = "many"`）时宏直接报错，首行是 `` `usize` field takes a number literal; write default = 50 without quotes ``。
 
 API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。

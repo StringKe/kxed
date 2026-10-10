@@ -92,6 +92,10 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "`provide_with`、`config_rule`、`uses_config`",
     ),
     ("duplicate HTTP route", "conflicting HTTP route"),
+    ("DeadLetter.version", "DeadLetter.name"),
+    ("TaskBacklog.version", "TaskBacklog.name"),
+    ("`name` 与 `version`", "the declaration `name`"),
+    ("rejected by every member", "rejected by every target"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
