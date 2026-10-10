@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 kxed.workspace = true
+subtle = { workspace = true, default-features = true }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

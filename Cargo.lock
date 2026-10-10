@@ -2973,6 +2973,7 @@ name = "kxed-example-task-queues"
 version = "0.1.0"
 dependencies = [
  "kxed",
+ "subtle",
 ]
 
 [[package]]

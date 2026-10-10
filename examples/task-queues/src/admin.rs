@@ -9,6 +9,7 @@ use kxed::serde_json::{json, Value};
 use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
+use subtle::ConstantTimeEq;
 
 /// 空串会让不带 `Authorization` 的请求通过比较，过短的 token 可被穷举。
 pub(crate) const MIN_TOKEN_BYTES: usize = 16;
@@ -169,7 +170,7 @@ fn authorize(ctx: &AppCtx, headers: &HeaderMap) -> Result<(), AppErr> {
         .and_then(|value| value.strip_prefix("Bearer "))
         .unwrap_or_default();
     let expected = expected.0.admin_token.expose_secret().as_bytes();
-    if constant_time_eq(presented.as_bytes(), expected) {
+    if bool::from(presented.as_bytes().ct_eq(expected)) {
         Ok(())
     } else {
         Err(AppErr::new(
@@ -177,14 +178,4 @@ fn authorize(ctx: &AppCtx, headers: &HeaderMap) -> Result<(), AppErr> {
             "admin bearer token is required",
         ))
     }
-}
-
-/// 逐字节比较全部内容，耗时不随第一个不同字节的位置变化。
-fn constant_time_eq(left: &[u8], right: &[u8]) -> bool {
-    left.len() == right.len()
-        && left
-            .iter()
-            .zip(right)
-            .fold(0_u8, |diff, (a, b)| diff | (a ^ b))
-            == 0
 }
