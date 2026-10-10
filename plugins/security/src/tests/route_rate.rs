@@ -1,5 +1,5 @@
 use super::support::{from_peer, repository, secured, TestApp};
-use crate::rate::ClientKey;
+use crate::rate::{ClientKey, RateKeyFn};
 use crate::route_rate::{self, RouteLimits};
 use crate::{
     RouteRateLimitConfig, SecurityMetrics, SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
@@ -7,11 +7,12 @@ use crate::{
 use axum::body::Body;
 use axum::extract::Request as AxumRequest;
 use axum::http::header::RETRY_AFTER;
-use axum::http::{Request, Response, StatusCode};
+use axum::http::{HeaderMap, Request, Response, StatusCode};
 use axum::middleware::{from_fn, Next};
 use axum::routing::get;
 use axum::Router;
 use serde_json::{json, Value};
+use std::sync::Arc;
 use tower::ServiceExt;
 
 const ALICE: [u8; 4] = [198, 51, 100, 1];
@@ -152,7 +153,7 @@ async fn route_tiers_count_each_source_even_when_global_buckets_collide() {
 }
 
 /// 主表与溢出表各只容一个 key，每分钟 2 次的 `/login` 档。
-fn single_key_tier(metrics: &SecurityMetrics) -> Router {
+fn single_key_tier(metrics: &SecurityMetrics, custom: Option<Arc<RateKeyFn>>) -> Router {
     let route = json!({"path_prefix": "/login", "requests_per_minute": 2, "burst": 2});
     let route: RouteRateLimitConfig = serde_json::from_value(route).unwrap();
     let proxy = TrustedProxyConfig {
@@ -160,7 +161,7 @@ fn single_key_tier(metrics: &SecurityMetrics) -> Router {
         rate_key_buckets: 4096,
     };
     let limits =
-        RouteLimits::with_capacity(&[route], ClientKey::new(&proxy, None), metrics.clone(), 1)
+        RouteLimits::with_capacity(&[route], ClientKey::new(&proxy, custom), metrics.clone(), 1)
             .unwrap()
             .unwrap();
     Router::new()
@@ -178,7 +179,7 @@ async fn a_full_route_tier_counts_new_ipv6_sources_by_their_48() {
     const SAME_48: [u16; 8] = [0x2001, 0xdb8, 0, 3, 0, 0, 0, 1];
     const OTHER_48: [u16; 8] = [0x2001, 0xdb8, 1, 1, 0, 0, 0, 1];
     let metrics = SecurityMetrics::default();
-    let router = single_key_tier(&metrics);
+    let router = single_key_tier(&metrics, None);
     let send = |peer: [u16; 8]| router.clone().oneshot(from_peer(get_path("/login"), peer));
     assert_eq!(send(FIRST).await.unwrap().status(), StatusCode::OK);
     assert_eq!(send(NEIGHBOUR).await.unwrap().status(), StatusCode::OK);
@@ -199,17 +200,57 @@ async fn a_full_route_tier_counts_new_ipv6_sources_by_their_48() {
     );
 }
 
-/// IPv4 的溢出口径是 /24：同一 /24 的新来源进溢出表，另一个 /24 在溢出表满时回 503。
+/// IPv4 的溢出口径是 /24：同一 /24 的新来源共用一份溢出额度，按 /32 聚合时第三个地址会因溢出表满回 503。
 #[tokio::test]
 async fn a_full_route_tier_counts_new_ipv4_sources_by_their_24() {
+    const SAME_24: [u8; 4] = [198, 51, 100, 3];
+    const ANOTHER_SAME_24: [u8; 4] = [198, 51, 100, 4];
     let metrics = SecurityMetrics::default();
-    let router = single_key_tier(&metrics);
+    let router = single_key_tier(&metrics, None);
     let send = |peer: [u8; 4]| router.clone().oneshot(from_peer(get_path("/login"), peer));
     assert_eq!(send(ALICE).await.unwrap().status(), StatusCode::OK);
     assert_eq!(send(BOB).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(send(SAME_24).await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        send(ANOTHER_SAME_24).await.unwrap().status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "one /24 shares the overflow quota"
+    );
+    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 0);
     let full = send([203, 0, 113, 1]).await.unwrap();
     assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
+}
+
+/// `rate_limit_key` 给的 key 没有网段，不进溢出表：主表满时新 key 直接回 503，已在主表的 key 照常计数。
+#[tokio::test]
+async fn a_full_route_tier_rejects_new_custom_keys_with_503() {
+    let user: Arc<RateKeyFn> = Arc::new(|headers: &HeaderMap| {
+        headers
+            .get("x-user")
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+    });
+    let metrics = SecurityMetrics::default();
+    let router = single_key_tier(&metrics, Some(user));
+    let send = |user: &'static str| {
+        let request = Request::builder()
+            .uri("/login")
+            .header("x-user", user)
+            .body(Body::empty())
+            .unwrap();
+        router.clone().oneshot(request)
+    };
+    assert_eq!(send("alice").await.unwrap().status(), StatusCode::OK);
+    let full = send("bob").await.unwrap();
+    assert_eq!(full.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(full.headers()[RETRY_AFTER], "1");
+    assert_eq!(metrics.rejects(SecurityReject::RateBackend), 1);
+    assert_eq!(send("alice").await.unwrap().status(), StatusCode::OK);
+    assert_eq!(
+        send("alice").await.unwrap().status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
 }
 
 #[tokio::test]
