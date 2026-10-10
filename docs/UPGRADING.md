@@ -1981,7 +1981,7 @@ rg -n 'CacheError::Unavailable|\.increment\(|insert_if_absent\(|get_or_compute\(
 
 ## cron-generation
 
-引入提交：`3f56ffd7`（2026-10-09）、`0019c02f`（2026-10-09）、`7cb79ff8`（2026-10-10）、`dcbd769e`（2026-10-10）
+引入提交：`3f56ffd7`（2026-10-09）、`0019c02f`（2026-10-09）、`7cb79ff8`（2026-10-10）、`f6dc3875`（2026-10-10）
 
 `TaskService::declare_app_cron(name, schedule, task, generation)` 与 `TaskService::retire_undeclared_app_crons(declared, generation)` 新增末尾参数 `generation: u64`。`App::cron` 的计划模板在 App 标记之后多写一个代次（0 不写出，模板字节与之前相同）；读到的记录带 App 标记且代次高于这次声明时不改写，启动对账只取消代次不高于本进程代次的计划。
 
@@ -2967,7 +2967,7 @@ impl PanelAccess for PublicDemoAccess {
 
 ## deploy-template-security
 
-引入提交：`dcbd769e`（2026-10-10）
+引入提交：`f6dc3875`（2026-10-10）
 
 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。通用模板的直连缺省由 image 的 `ENV` 给出：[Dockerfile 模板](../deploy/README.md#打包自有应用)写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，没注册 SecurityPlugin 的应用换成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致。
 
