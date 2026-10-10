@@ -553,9 +553,9 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 | `seaorm-sqlite`、`seaorm-migration` | SeaORM 的 SQLite 驱动、`DatabaseConfig::connect` 与迁移框架 |
 | `security` | `SecurityPlugin`：CSRF、WebSocket Origin、安全响应头、按来源限流，以及登录来源采信哪个地址 |
 
-本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时另加 `security-redis`，它隐含 `redis` 并提供 `RedisPlugin`，接线见[接线](#接线)一节。
+本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时见 [扩容指南的扩容前后对照](SCALING.md#扩容前后对照)。
 
-`auth.default_policy` 默认是 `required`，未声明的路径都要求登录。账户前缀只写在 `FlyAccounts::new` 里一次：`FlyAccountPlugin` 在 build 期把它挂载的账户路由（登录、二次验证、账户页与各账户动作）按精确路径登记为匿名路径，这些路由自己校验会话，不用再写进 `auth.anonymous_paths`。前缀和账户路由的子路径都没有放开，应用挂在 `/account` 下的其他路由（包括 `/account/profile/export` 这类账户路由之下的路径）仍要求登录；`home` 不能落在账户前缀之下，`FlyAccounts::new` 会拒绝。`auth.required_paths` 里有与某个账户路由同名的条目时启动失败（`/account` 这类更短的前缀只作用于应用路由，账户路由照常匿名可达）；`FlyAccountPlugin` 有实例时 `KXED_CONFIG_CHECK=1` 预检同样失败，本教程在 `plugins_with` 的闭包里构造它（`FlyAccounts::new` 要已连库的账户 service），这一项与下面的 `authorization.public_paths` 都由启动判定，见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。同时注册 `AuthorizationPlugin` 时，账户路由还要写进 `authorization.public_paths`，缺了同样失败，报错列出缺的路径。
+账户路由由 `FlyAccountPlugin` 自动登记为匿名，其他路由默认要求登录，不用写 `auth.anonymous_paths`。路径冲突、与 `AuthorizationPlugin` 同用时的配置和预检范围见 [Fly 账户与会话](FLY.md#账户与会话)。
 
 登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数；本教程直接注册 `LivecellPlugin` 实例（见[接线](#接线)），`KXED_CONFIG_CHECK=1` 预检与启动同样以这条错误失败。
 
@@ -873,7 +873,7 @@ pub(crate) async fn seed(accounts: &SeaOrmAccountService, password: &str) -> kxe
 
 ### 接线
 
-`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。认证记录存进 `SqlAuthStore`，session 存进 `SqlSessionStore`，两张表与账户表在同一个库里，多个进程打开同一个库就共享登录态。N>1 时进程内的 store 会让登录态按进程分裂，所以集群里没有在 `fabric.allow_process_local` 列出 `session` 时，进程内 session store 让启动失败。`SecurityPlugin` 的限流计数同理：多进程部署要共用一个计数时，`Cargo.toml` 的 features 加上 `security-redis`（它隐含 `redis`，编入 `RedisPlugin` 与限流的 Redis 后端），在 `App` 上注册 `RedisPlugin` 并设 `redis.url`；不共用时在 `fabric.allow_process_local` 列出 `rate_limit` 承认按进程计数。只加 `redis` feature 不够：限流没有编入 Redis 后端，`auto` 仍选进程内计数。
+`Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。认证记录存进 `SqlAuthStore`，session 存进 `SqlSessionStore`，两张表与账户表在同一个库里，多个进程打开同一个库就共享登录态。多进程部署时限流等进程内数据怎么共用，见 [扩容指南的扩容前后对照](SCALING.md#扩容前后对照)。
 
 `src/main.rs` 的完整内容是：
 
@@ -983,7 +983,7 @@ Ship the admin panel
 
 浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。
 
-起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[接线](#接线)一节启用 `security-redis` feature、注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
+起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[扩容前后对照](SCALING.md#扩容前后对照)编入 `security-redis` feature、注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
 
 ### 部署到反向代理之后
 
