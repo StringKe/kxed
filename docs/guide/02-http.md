@@ -181,7 +181,7 @@ handler 返回 `Result<_, AppErr>`，常用构造如下：
 | `AppErr::internal(detail)`、`?` 一个 `String`、io 错误或配置错误 | 500，响应体固定为 `internal error`，原文只进日志 |
 | `.with_code(code)`、`.with_detail(key, value)`、`.with_field_error(field, m)`、`.with_retry_after(d)` | 附加机器码、平铺字段、字段级错误与 `Retry-After`，响应改为 JSON |
 
-请求解析失败时 handler 不会运行，框架直接返回 JSON 错误：JSON 语法错误或字段类型不符是 400 `invalid_json`，缺 `Content-Type: application/json` 是 415 `unsupported_media_type`，查询串与路径参数解不开分别是 400 `invalid_query` 与 `invalid_path`。
+请求解析失败时 handler 不会运行，框架直接返回 JSON 错误：JSON 语法错误或字段类型不符是 400 `invalid_json`，缺 `Content-Type: application/json` 是 415 `unsupported_media_type`；`Form` 的字段解不开是 400 `invalid_form`，带请求体时缺 `Content-Type: application/x-www-form-urlencoded` 同样是 415 `unsupported_media_type`；查询串与路径参数解不开分别是 400 `invalid_query` 与 `invalid_path`。
 
 `StatusCode` 在 prelude 里，具名路径是 `kxed::http::StatusCode`。响应体的完整规则见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 

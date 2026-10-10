@@ -75,9 +75,9 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 
 | 名字 | 进程内实现 | 按进程分裂的后果 | 共享做法 |
 |---|---|---|---|
-| `session` | `SessionPlugin::new()` 的 Moka store | 用户落到另一个进程就读不到会话，等于掉线 | `redis.url` 加 `session.backend = "auto"`，或 `SessionPlugin::sql(SqlSessionStore::new(..))` |
-| `cache` | `CachePlugin::new()` 的 Moka cache | 命中率按进程数摊薄，一个进程上的失效到不了其他进程 | `redis.url` 加 `cache.backend = "auto"` |
-| `rate_limit` | SecurityPlugin 的进程内令牌桶 | 一个客户端分散到 N 个进程时拿到 N 倍额度 | `redis.url` 加 `security.rate_limit.backend = "auto"` |
+| `session` | `SessionPlugin::new()` 的 Moka store | 用户落到另一个进程就读不到会话，等于掉线 | 编入 `session-redis`（或 `cluster-backends`），`redis.url` 加 `session.backend = "auto"`，或 `SessionPlugin::sql(SqlSessionStore::new(..))` |
+| `cache` | `CachePlugin::new()` 的 Moka cache | 命中率按进程数摊薄，一个进程上的失效到不了其他进程 | 编入 `cache-redis`（或 `cluster-backends`），`redis.url` 加 `cache.backend = "auto"` |
+| `rate_limit` | SecurityPlugin 的进程内令牌桶 | 一个客户端分散到 N 个进程时拿到 N 倍额度 | 编入 `security-redis`（或 `cluster-backends`），`redis.url` 加 `security.rate_limit.backend = "auto"` |
 | `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库 |
 | `search` | `MemoryEngine` | 每个进程一份索引，写入只在本进程可见 | `search.engine = "database"` 或外部引擎 |
 | `auth` | `MemoryAuthStore`，或连到内存 SQLite 的 `SqlAuthStore` | 一个进程签发的 token 到其他进程认不出来，撤销只在本进程生效 | 共享 PostgreSQL、MySQL 或 TiDB 上的 `SqlAuthStore` |
@@ -133,21 +133,23 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 6. 对每个进程用部署注入后的同一份环境跑 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：
 
    ```bash
+   # 按 full-backend 书写；自己的应用把 app 换成自己的 binary 名与 Pod label
+   app=kxed-full-backend
    # EC2：在每台实例上用 unit 的 EnvironmentFile、运行用户与工作目录跑预检
    for host in app-1 app-2 app-3; do
      ssh "$host" sudo systemd-run --quiet --pipe --wait \
        --property=User=kxed --property=Group=kxed --property=WorkingDirectory=/var/lib/kxed \
        --property=EnvironmentFile=/etc/kxed/kxed.env --setenv=KXED_CONFIG_CHECK=1 \
-       /opt/kxed/bin/kxed-full-backend | grep '^cluster_consistent:' > "fingerprint-$host.txt"
+       "/opt/kxed/bin/$app" | grep '^cluster_consistent:' > "fingerprint-$host.txt"
    done
    # Kubernetes：在运行中的 Pod 里用它自己的环境跑预检
-   for pod in $(kubectl -n kxed get pods -l app.kubernetes.io/name=kxed-full-backend -o name); do
-     kubectl -n kxed exec "$pod" -- env KXED_CONFIG_CHECK=1 /usr/local/bin/kxed-full-backend | grep '^cluster_consistent:' > "fingerprint-${pod#pod/}.txt"
+   for pod in $(kubectl -n kxed get pods -l "app.kubernetes.io/name=$app" -o name); do
+     kubectl -n kxed exec "$pod" -- env KXED_CONFIG_CHECK=1 "/usr/local/bin/$app" | grep '^cluster_consistent:' > "fingerprint-${pod#pod/}.txt"
    done
    for file in fingerprint-*.txt; do diff -u "$(ls fingerprint-*.txt | head -n 1)" "$file"; done
    ```
 
-   image 的 `ENTRYPOINT` 每次启动先跑同一预检，Compose 与 Kubernetes 也可以直接比对各容器启动日志里的这些行。带 `fabric.seeds` 的进程里，进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时预检同样失败，结论见 [配置预检](CONFIGURATION.md#配置预检)。`App::plugins_with` 闭包里构造的 plugin 在预检时没有实例，依赖实例的判定不在预检范围，例如 `SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
+   full-backend 镜像的 `ENTRYPOINT` 每次启动先跑同一预检，它的 Compose 与 Kubernetes 部署也可以直接比对各容器启动日志里的这些行；按 [打包自有应用](../deploy/README.md#打包自有应用) 的模板构建的镜像只在构建期预检，要像上面一样用 `kubectl exec` 或 `docker run -e KXED_CONFIG_CHECK=1` 单独跑。带 `fabric.seeds` 的进程里，进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时预检同样失败，结论见 [配置预检](CONFIGURATION.md#配置预检)。`App::plugins_with` 闭包里构造的 plugin 在预检时没有实例，依赖实例的判定不在预检范围，例如 `SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
 7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
 
 ## 扩容收益

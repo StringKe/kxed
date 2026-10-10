@@ -181,7 +181,7 @@ A handler returns `Result<_, AppErr>`. The common constructors:
 | `AppErr::internal(detail)`, `?` on a `String`, an io error or a configuration error | 500 with the fixed body `internal error`; the original text only goes to the log |
 | `.with_code(code)`, `.with_detail(key, value)`, `.with_field_error(field, m)`, `.with_retry_after(d)` | Add a machine code, flat fields, field-level errors and `Retry-After`; the response becomes JSON |
 
-When a request fails to parse, the handler does not run and the framework returns a JSON error: a JSON syntax error or a field of the wrong type is 400 `invalid_json`, a missing `Content-Type: application/json` is 415 `unsupported_media_type`, and a query string or path parameter that does not deserialize is 400 `invalid_query` or `invalid_path`.
+When a request fails to parse, the handler does not run and the framework returns a JSON error: a JSON syntax error or a field of the wrong type is 400 `invalid_json`, a missing `Content-Type: application/json` is 415 `unsupported_media_type`; `Form` fields that do not deserialize are 400 `invalid_form`, and a request body without `Content-Type: application/x-www-form-urlencoded` is likewise 415 `unsupported_media_type`; a query string or path parameter that does not deserialize is 400 `invalid_query` or `invalid_path`.
 
 `StatusCode` is in the prelude, and its named path is `kxed::http::StatusCode`. The full response body rules are in [SPEC section 5.1](../../SPEC.md#51-http).
 

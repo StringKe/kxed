@@ -133,7 +133,9 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `close()` | Requests that the connection close |
 | `send(event)` | Sends one typed Event to this connection only |
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
-| `identity()` | Identity authenticated on the HTTP upgrade request; `None` without an authentication plugin |
+| `identity()` / `identity_for(guard)` | Identity authenticated for the primary guard or the named guard on the HTTP upgrade request; `None` without an authentication plugin |
+| `require_identity()?` / `require_identity_for(guard)?` | For connections that require a signed-in user: no identity returns 401 `unauthorized`, and a temporarily unavailable authentication store returns 503 `authentication_unavailable`, the same decision as `AppCtx`, see [Context methods](02-http.md#context-methods) |
+| `identity_unavailable()` / `identity_unavailable_for(guard)` | The authentication store of that guard was unavailable at upgrade, so a missing identity does not mean signed out |
 
 Like every other context, `Ws` calls `state`, `require_state`, `config` and `app()` directly, as well as `submit`, `emit`, `resident`, `push` and `broadcast`; every entry point is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
 
