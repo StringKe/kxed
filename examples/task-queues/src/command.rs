@@ -3,7 +3,6 @@
 use crate::jobs::ChargeCard;
 use kxed::prelude::*;
 use kxed::task::{DeadLetterQuery, TaskId, TaskService, TaskSpec};
-use std::time::SystemTime;
 
 /// 命令进程的入口：与服务进程读同一组配置来源，再经 `run_command` 执行命令体。
 pub(crate) async fn run(loader: ConfigLoader) -> kxed::Result<Vec<TaskId>> {
@@ -13,12 +12,11 @@ pub(crate) async fn run(loader: ConfigLoader) -> kxed::Result<Vec<TaskId>> {
         .await
 }
 
-/// 逐页重放 `ChargeCard` 的死信；`before` 固定为开始时刻，重放后再次失败的记录不算进这一轮。
+/// 逐页重放 `ChargeCard` 的死信，把每页的 `next` 传给下一页，重放后再次失败的记录不算进这一轮。
 pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>> {
     let service = ctx.require_state::<TaskService>()?;
     let mut query = DeadLetterQuery {
         name: Some(ChargeCard::IDENTITY.to_owned()),
-        before: Some(SystemTime::now()),
         ..DeadLetterQuery::default()
     };
     let mut replayed = Vec::new();

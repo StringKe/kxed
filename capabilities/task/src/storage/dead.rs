@@ -7,7 +7,7 @@ pub const MAX_DEAD_LETTER_PAGE: usize = 256;
 
 /// 死信列表的翻页位置：上一页最后一条的死信时刻与 id，列表按这一对升序。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DeadLetterCursor {
+pub struct DeadLetterPosition {
     pub dead_unix_millis: i64,
     pub id: TaskId,
 }
@@ -16,7 +16,7 @@ pub struct DeadLetterCursor {
 pub struct DeadLetterScan {
     /// 只列出这一声明 identity 的死信；`None` 列出全部。
     pub identity: Option<String>,
-    pub after: Option<DeadLetterCursor>,
+    pub after: Option<DeadLetterPosition>,
     pub limit: usize,
 }
 
@@ -37,8 +37,8 @@ pub struct StoredDeadLetter {
 }
 
 impl StoredDeadLetter {
-    pub fn cursor(&self) -> DeadLetterCursor {
-        DeadLetterCursor {
+    pub fn position(&self) -> DeadLetterPosition {
+        DeadLetterPosition {
             dead_unix_millis: self.dead_unix_millis,
             id: self.id,
         }

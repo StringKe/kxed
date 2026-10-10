@@ -1,7 +1,8 @@
-use super::DeadLetterQuery;
-use crate::storage::{DeadLetterCursor, TaskStoreError};
+use super::{DeadLetterCursor, DeadLetterQuery, DeadPage};
+use crate::durable::DurableRuntime;
+use crate::storage::TaskStoreError;
 use crate::{TaskControlError, TaskId, TaskService};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// 一次 `requeue_dead_letters` 的结果，条目数不超过请求的 `limit`。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -17,14 +18,24 @@ pub struct DeadLetterReplay {
 impl TaskService {
     /// 按 `query` 读一页死信并逐条 `requeue_dead`：记录解不开的进 `failed` 后继续，被别处重放或清理的跳过；
     /// 存储不可用、超时、停机这类不属于单条的错误直接返回，已重放的条目不再是死信，用同一个 `query` 重来不会重复重放。
-    /// 重放部分以一个 `tasks.control_timeout` 为预算，用完时停在已处理的位置并给出 `next`；逐页重放时第一页的 `before` 取当前时刻、之后沿用。
+    /// 重放部分以一个 `tasks.control_timeout` 为预算，用完时停在已处理的位置并给出 `next`；逐页重放时把 `next` 传给下一次的 `after`。
     pub async fn requeue_dead_letters(
         &self,
         query: DeadLetterQuery,
     ) -> Result<DeadLetterReplay, TaskControlError> {
-        let Some((_, letters, next)) = self.dead_page(query).await? else {
+        let Some(DeadPage {
+            durable,
+            letters,
+            before_unix_millis,
+            next,
+            first,
+        }) = self.dead_page(query).await?
+        else {
             return Ok(DeadLetterReplay::default());
         };
+        if first {
+            self.clock_past(durable, before_unix_millis).await?;
+        }
         let budget = Instant::now() + self.inner.settings.control_deadline();
         let mut replay = DeadLetterReplay {
             next,
@@ -46,8 +57,29 @@ impl TaskService {
                 ) => replay.failed.push((letter.id, error)),
                 Err(error) => return Err(error),
             }
-            processed = Some(letter.cursor());
+            processed = Some(DeadLetterCursor {
+                before_unix_millis,
+                position: letter.position(),
+            });
         }
         Ok(replay)
+    }
+
+    /// 这一轮包含死信时刻等于起点毫秒的记录；等存储时钟走过这一毫秒再重放，重放后再次失败的记录才不会落进这一轮。
+    async fn clock_past(
+        &self,
+        durable: &DurableRuntime,
+        before_unix_millis: i64,
+    ) -> Result<(), TaskControlError> {
+        let passed = async {
+            while durable.store.clock().await? < before_unix_millis {
+                tokio::time::sleep(Duration::from_millis(1)).await;
+            }
+            Ok::<(), TaskStoreError>(())
+        };
+        tokio::time::timeout(self.inner.settings.control_deadline(), passed)
+            .await
+            .map_err(|_| TaskControlError::Timeout)?
+            .map_err(TaskControlError::Storage)
     }
 }

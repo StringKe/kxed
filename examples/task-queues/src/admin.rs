@@ -28,49 +28,46 @@ pub(crate) fn routes(router: &mut Router) {
     router
         .route("/admin/tasks/backlog", get(backlog))
         .route("/admin/tasks/dead", get(list_dead))
+        .route("/admin/tasks/dead/requeue", post(requeue_page))
         .route("/admin/tasks/dead/{id}/requeue", post(requeue_dead))
         .route("/admin/tasks/dead/purge", post(purge_dead));
 }
 
+/// 列表与按页重放共用的查询参数；`after` 原样取上一次响应里的 `next`。
 #[derive(Deserialize)]
 struct DeadParams {
     name: Option<String>,
-    after_ms: Option<i64>,
-    after_id: Option<String>,
+    after: Option<DeadLetterCursor>,
     limit: Option<usize>,
 }
 
-/// 按死信时刻升序分页；响应里的 `next` 原样作为下一页的 `after_ms` 与 `after_id`。`limit` 越界时框架返回 400 `task_invalid_page`。
+impl From<DeadParams> for DeadLetterQuery {
+    fn from(params: DeadParams) -> Self {
+        Self {
+            name: params.name,
+            after: params.after,
+            limit: params.limit.unwrap_or(64),
+        }
+    }
+}
+
+/// 按死信时刻升序分页。`limit` 越界时框架返回 400 `task_invalid_page`。
 async fn list_dead(
     ctx: AppCtx,
     headers: HeaderMap,
     Query(params): Query<DeadParams>,
 ) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
-    let after = match (params.after_ms, params.after_id) {
-        (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
-            dead_unix_millis,
-            id: id.parse::<TaskId>()?,
-        }),
-        (None, None) => None,
-        _ => return Err(AppErr::bad_request("after_ms and after_id go together")),
-    };
-    let query = DeadLetterQuery {
-        name: params.name,
-        after,
-        limit: params.limit.unwrap_or(64),
-        before: None,
-    };
     let page = ctx
         .require_state::<TaskService>()?
-        .dead_letters(query)
+        .dead_letters(params.into())
         .await?;
     let letters: Vec<Value> = page
         .letters
         .iter()
         .map(|letter| {
             json!({
-                "id": letter.id.to_string(),
+                "id": letter.id,
                 "name": letter.name,
                 "dead_at_ms": letter
                     .dead_at
@@ -82,10 +79,34 @@ async fn list_dead(
             })
         })
         .collect();
-    let next = page.next.map(
-        |cursor| json!({ "after_ms": cursor.dead_unix_millis, "after_id": cursor.id.to_string() }),
-    );
-    Ok(Json(json!({ "letters": letters, "next": next })))
+    Ok(Json(json!({ "letters": letters, "next": page.next })))
+}
+
+/// 重放一页死信，单次调用耗时有上界；`next` 不为 `null` 时客户端带上它再调一次，直到这一轮处理完。
+/// 第一页由存储时钟定下这一轮，重放后再次失败的记录留到下一轮。
+async fn requeue_page(
+    ctx: AppCtx,
+    headers: HeaderMap,
+    Query(params): Query<DeadParams>,
+) -> Result<Json<Value>, AppErr> {
+    authorize(&ctx, &headers)?;
+    let replay = ctx
+        .require_state::<TaskService>()?
+        .requeue_dead_letters(params.into())
+        .await?;
+    let requeued: Vec<Value> = replay
+        .requeued
+        .iter()
+        .map(|(id, task_id)| json!({ "id": id, "task_id": task_id }))
+        .collect();
+    let failed: Vec<Value> = replay
+        .failed
+        .iter()
+        .map(|(id, error)| json!({ "id": id, "code": error.code(), "message": error.to_string() }))
+        .collect();
+    Ok(Json(
+        json!({ "requeued": requeued, "failed": failed, "next": replay.next }),
+    ))
 }
 
 /// 每个声明在共享存储里未结束的条数与按状态的细分，全部进程读到同一结果；死信是终态，不计入。
@@ -114,17 +135,16 @@ async fn backlog(ctx: AppCtx, headers: HeaderMap) -> Result<Json<Value>, AppErr>
 async fn requeue_dead(
     ctx: AppCtx,
     headers: HeaderMap,
-    Path(id): Path<String>,
+    Path(id): Path<TaskId>,
 ) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
-    let id = id.parse::<TaskId>()?;
     let requeued = ctx.require_state::<TaskService>()?.requeue_dead(id).await?;
-    Ok(Json(json!({ "task_id": requeued.to_string() })))
+    Ok(Json(json!({ "task_id": requeued })))
 }
 
 #[derive(Deserialize)]
 struct PurgeRequest {
-    ids: Vec<String>,
+    ids: Vec<TaskId>,
 }
 
 /// 一次至多 256 个 id，超出时框架返回 400 `task_invalid_page`。
@@ -134,12 +154,10 @@ async fn purge_dead(
     Json(request): Json<PurgeRequest>,
 ) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
-    let ids = request
-        .ids
-        .iter()
-        .map(|id| id.parse::<TaskId>())
-        .collect::<Result<Vec<_>, _>>()?;
-    let purged = ctx.require_state::<TaskService>()?.purge_dead(ids).await?;
+    let purged = ctx
+        .require_state::<TaskService>()?
+        .purge_dead(request.ids)
+        .await?;
     Ok(Json(json!({ "purged": purged })))
 }
 

@@ -22,7 +22,6 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```rust
 use kxed::prelude::*;
 use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 扣款被拒时直接进死信，等运维重放。
 #[derive(Deserialize, Serialize)]
@@ -42,13 +41,10 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
     Ok(format!("{}\n", handle.id()))
 }
 
-/// 逐页重放全部死信；`before` 固定为开始时刻，重放出的 Task 再次失败时不会算进这一轮。
+/// 逐页重放全部死信，把每页的 `next` 传给下一页；重放出的 Task 再次失败时不会算进这一轮。
 pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    let mut query = DeadLetterQuery {
-        before: Some(SystemTime::now()),
-        ..DeadLetterQuery::default()
-    };
+    let mut query = DeadLetterQuery::default();
     let mut replayed = Vec::new();
     loop {
         let page = service.requeue_dead_letters(query.clone()).await?;
@@ -60,19 +56,17 @@ pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppE
     }
 }
 
-/// 一轮重放的位置：第一次请求不带参数，之后原样带上一次响应的 `next`。
-#[derive(Deserialize, Serialize)]
+/// 第一次请求不带 `after`，之后原样带上一次响应的 `next`。
+#[derive(Deserialize)]
 pub(crate) struct ReplayFrom {
-    before_ms: Option<u64>,
-    after_ms: Option<i64>,
-    after_id: Option<String>,
+    after: Option<DeadLetterCursor>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct Replayed {
     replayed: usize,
     failed: usize,
-    next: Option<ReplayFrom>,
+    next: Option<DeadLetterCursor>,
 }
 
 /// 运维路由每次请求只重放一页，耗时远小于 `server.http.handler_timeout`；`next` 为 `null` 时这一轮已处理完。
@@ -81,31 +75,15 @@ pub(crate) async fn replay(
     Query(from): Query<ReplayFrom>,
 ) -> Result<Json<Replayed>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let before_ms = from.before_ms.unwrap_or(u64::try_from(now.as_millis()).unwrap_or(u64::MAX));
-    let after = match (from.after_ms, from.after_id) {
-        (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
-            dead_unix_millis,
-            id: id.parse::<TaskId>()?,
-        }),
-        (None, None) => None,
-        _ => return Err(AppErr::bad_request("after_ms and after_id go together")),
-    };
     let query = DeadLetterQuery {
-        before: Some(UNIX_EPOCH + Duration::from_millis(before_ms)),
-        after,
+        after: from.after,
         ..DeadLetterQuery::default()
     };
     let page = service.requeue_dead_letters(query).await?;
-    let next = page.next.map(|cursor| ReplayFrom {
-        before_ms: Some(before_ms),
-        after_ms: Some(cursor.dead_unix_millis),
-        after_id: Some(cursor.id.to_string()),
-    });
     Ok(Json(Replayed {
         replayed: page.requeued.len(),
         failed: page.failed.len(),
-        next,
+        next: page.next,
     }))
 }
 ```

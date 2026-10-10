@@ -140,7 +140,7 @@
 - 部署：Dockerfile 模板不再在镜像里写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 RUN 上临时放行；不带 cookie 会话、已有其他 CSRF 措施的应用在部署清单里显式写这一项，参考网关不做 CSRF 与 Origin 校验。见 [deploy-template-allow-without-security](docs/UPGRADING.md#deploy-template-allow-without-security)。
 - HTTP：`IdempotencyKeyHeader` 在已认证请求上把 primary guard 与 subject 拼到键前，同一个键不再跨用户命中，认证存储不可用时返回 503 `authentication_unavailable`。见 [idempotency-key-scope](docs/UPGRADING.md#idempotency-key-scope)。
 - `Form` 进入 `kxed::prelude`，与另一个导出 `Form` 的模块同时 glob 引入时报 E0659。见 [prelude-form](docs/UPGRADING.md#prelude-form)。
-- Task：`TaskService::requeue_all_dead` 删除，换成按页重放、单次调用耗时有上界的 `requeue_dead_letters(query)`；`DeadLetterQuery` 新增字段 `before`，字面量构造要补上；死信分页 `limit` 越界与 `purge_dead` 超过 256 个 id 由 500 `task_internal` 改为 400 `task_invalid_page`（`TaskControlError::InvalidLimit`）。见 [dead-letter-replay](docs/UPGRADING.md#dead-letter-replay)。
+- Task：`TaskService::requeue_all_dead` 删除，换成按页重放、单次调用耗时有上界的 `requeue_dead_letters(query)`；一轮的边界由第一页读存储时钟定下并写进游标，`DeadLetterQuery` 只有 `name`、`after`、`limit`，`DeadLetterCursor` 改为不透明字符串（serde、`Display`/`FromStr`），存储层翻页位置改名 `DeadLetterPosition`；死信分页 `limit` 越界与 `purge_dead` 超过 256 个 id 由 500 `task_internal` 改为 400 `task_invalid_page`（`TaskControlError::InvalidLimit`）。见 [dead-letter-replay](docs/UPGRADING.md#dead-letter-replay)。
 - HTTP：`IdempotencyKeyHeader` 给匿名请求（含只在非 primary guard 上登录的请求）的键加 `-:` 前缀，匿名请求不再能拼出某个用户的键；空的 `Idempotency-Key` 在提取时返回 400 `task_invalid_idempotency_key`；字段改为私有，handler 自己拼键用 `IdempotencyKeyHeader::scope(ctx.request_context(), &key)?`，认证存储不可用时返回 503。见 [idempotency-key-anonymous-scope](docs/UPGRADING.md#idempotency-key-anonymous-scope)。
 - 配置：没设 `KXED_ENV`、缺省环境读到了 overlay（`environments/<环境>` 目录或 `.env.<环境>`）的公开连接进程，业务端口离开回环时启动失败，预检同样失败，错误以 `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` 开头；`ConfigSources` 新增 `environment_overlay` 与 `implicit_environment_overlay()`。见 [implicit-environment-overlay](docs/UPGRADING.md#implicit-environment-overlay)。
 - Livecell：`LivecellAppCtx::call` 不再需要 `fly` feature，返回 `Result<T, PageCallError>`（facade 路径 `kxed::plugins::livecell::PageCallError`）：页面 `event` 里 `?` 转成 `LiveError`（按 `live_error_of`），Fly Resource service 里 `?` 转成 `ResourceError`（按 `resource_error_of`）；非 Fly 页面不再写 `.map_err(live_error_of)`。见 [livecell-page-call](docs/UPGRADING.md#livecell-page-call)。
@@ -150,7 +150,7 @@
 ### 新增
 
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
-- `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，存储不可用时整次返回错误；`DeadLetterQuery::before` 固定一轮重放的范围；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
+- `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，存储不可用时整次返回错误；第一页按存储时钟定下这一轮并写进游标；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
 - fuzz：新增 `resident_payload` target（Resident 业务载荷 CBOR 解码、尾随字节拒绝与重编码幂等）；`kxed-resident` 新增内部 `fuzz` feature。
 - `Ws` 新增 `require_identity()`、`require_identity_for(guard)` 与 `identity_unavailable()`，与 `AppCtx` 同一判定，WebSocket handler 写 `socket.require_identity()?`。
 - `SearchPlugin` 启动时为 `with_sync` 登记的实体建索引，不必再写 Plugin 调 `prepare`；引擎不可达只写 warn，其他错误让启动失败。

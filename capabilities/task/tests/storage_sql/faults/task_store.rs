@@ -221,7 +221,8 @@ impl TaskStore for FaultStore {
     /// 注入的偏移叠加在真实存储时钟上，模拟数据库主机的时钟被调整。
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>> {
         Box::pin(async move {
-            let offset = self.clock_offset_millis.load(Ordering::Acquire);
+            let offset = self.clock_offset_millis.load(Ordering::Acquire)
+                - self.storage_clock_lag_millis.load(Ordering::Acquire);
             Ok(self.inner.clock().await? + offset)
         })
     }
@@ -236,9 +237,19 @@ impl TaskStore for FaultStore {
 impl DeadLetterStore for FaultStore {
     fn list_dead(
         &self,
-        scan: DeadLetterScan,
+        mut scan: DeadLetterScan,
     ) -> TaskFuture<'_, Result<Vec<StoredDeadLetter>, TaskStoreError>> {
-        self.inner.list_dead(scan)
+        let lag = self.storage_clock_lag_millis.load(Ordering::Acquire);
+        if let Some(after) = &mut scan.after {
+            after.dead_unix_millis += lag;
+        }
+        Box::pin(async move {
+            let mut letters = self.inner.list_dead(scan).await?;
+            for letter in &mut letters {
+                letter.dead_unix_millis -= lag;
+            }
+            Ok(letters)
+        })
     }
     fn requeue_dead(
         &self,

@@ -13,7 +13,6 @@ use kxed_task::{
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime};
 
 #[derive(Default)]
 struct Cure(AtomicBool);
@@ -57,20 +56,25 @@ async fn host_on(store: Arc<dyn TaskStore>) -> (TaskService, Arc<Cure>, PluginMa
 }
 
 /// 死信时刻按存储时钟的毫秒记录；等时钟走过当前毫秒，后进死信的记录才排在后面。
-async fn tick(fixture: &DatabaseFixture) -> SystemTime {
+async fn tick(fixture: &DatabaseFixture) {
     let now = fixture.store.clock().await.unwrap();
     until_async(async || fixture.store.clock().await.unwrap() > now).await;
-    SystemTime::UNIX_EPOCH + Duration::from_millis(u64::try_from(now).unwrap() + 1)
+}
+
+/// 等 `id` 的 Task 结算，返回它的终态。
+async fn settle(service: &TaskService, id: TaskId) -> TaskStatus {
+    let handle = service.lookup::<Fated>(id).await.unwrap();
+    tokio::time::timeout(STORAGE_SETTLE, super::service_support::settled(&handle))
+        .await
+        .unwrap()
+        .unwrap();
+    handle.status().await.unwrap()
 }
 
 /// 提交一条必然失败的 `Fated` 并等它进死信。
 async fn doom(service: &TaskService, fixture: &DatabaseFixture, seed: u32) -> TaskId {
     let handle = service.submit(Fated(seed)).await.unwrap();
-    tokio::time::timeout(STORAGE_SETTLE, super::service_support::settled(&handle))
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(handle.status().await.unwrap(), TaskStatus::Dead);
+    assert_eq!(settle(service, handle.id()).await, TaskStatus::Dead);
     tick(fixture).await;
     handle.id()
 }
@@ -157,27 +161,21 @@ async fn an_exactly_full_page_ends_on_the_following_empty_page() {
     assert_eq!(replayed, dead);
     assert!(replay.failed.is_empty());
     for (_, replacement) in replay.requeued {
-        let handle = service.lookup::<Fated>(replacement).await.unwrap();
-        tokio::time::timeout(STORAGE_SETTLE, super::service_support::settled(&handle))
-            .await
-            .unwrap()
-            .unwrap();
+        settle(&service, replacement).await;
     }
     service.shutdown().await.unwrap();
 }
 
-/// 跨页重放时解不开的死信记进 `failed`，其余照常重放；`before` 固定这一轮，重放后再次进死信的记录不在其中。
+/// 跨页重放时解不开的死信记进 `failed`，其余照常重放；重放后再次进死信的记录留给下一轮。
 #[tokio::test]
-async fn a_broken_letter_fails_alone_and_before_bounds_the_round() {
+async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round() {
     let fixture = DatabaseFixture::new().await;
     let (service, _cure, _manager) = host(&fixture).await;
     let first = doom(&service, &fixture, 1).await;
     let broken = bury_corrupt(&fixture).await;
     let last = doom(&service, &fixture, 2).await;
-    let round = tick(&fixture).await;
     let query = DeadLetterQuery {
         limit: 2,
-        before: Some(round),
         ..DeadLetterQuery::default()
     };
     let (replay, calls) = replay_round(&service, query.clone()).await;
@@ -192,21 +190,50 @@ async fn a_broken_letter_fails_alone_and_before_bounds_the_round() {
         )]
     );
     for (_, replacement) in &replay.requeued {
-        let handle = service.lookup::<Fated>(*replacement).await.unwrap();
-        tokio::time::timeout(STORAGE_SETTLE, super::service_support::settled(&handle))
-            .await
-            .unwrap()
-            .unwrap();
-        assert_eq!(handle.status().await.unwrap(), TaskStatus::Dead);
+        assert_eq!(settle(&service, *replacement).await, TaskStatus::Dead);
     }
     let (again, _) = replay_round(&service, query).await;
-    assert!(again.requeued.is_empty(), "{again:?}");
+    let mut replacements: Vec<TaskId> = replay.requeued.iter().map(|(_, new)| *new).collect();
+    let mut replayed: Vec<TaskId> = again.requeued.iter().map(|(old, _)| *old).collect();
+    replacements.sort();
+    replayed.sort();
+    assert_eq!(replayed, replacements, "{again:?}");
     assert_eq!(again.failed.len(), 1);
-    let unbounded = service
-        .dead_letters(DeadLetterQuery::default())
-        .await
-        .unwrap();
-    assert_eq!(unbounded.letters.len(), 3);
+    service.shutdown().await.unwrap();
+}
+
+/// 存储时钟比应用主机慢一小时：这一轮的边界取存储时钟，重放后再次失败的死信不在同一轮的后续页里。
+#[tokio::test]
+async fn a_round_follows_the_storage_clock_when_the_application_clock_runs_ahead() {
+    let fixture = DatabaseFixture::new().await;
+    let store = FaultStore::new(fixture.store.clone());
+    store
+        .storage_clock_lag_millis
+        .store(3_600_000, Ordering::Release);
+    let (service, _cure, _manager) = host_on(store.clone()).await;
+    let dead = [
+        doom(&service, &fixture, 1).await,
+        doom(&service, &fixture, 2).await,
+    ];
+    let mut query = DeadLetterQuery {
+        limit: 1,
+        ..DeadLetterQuery::default()
+    };
+    for letter in dead {
+        let page = service.requeue_dead_letters(query.clone()).await.unwrap();
+        let [(old, replacement)] = page.requeued[..] else {
+            panic!("one letter per page: {page:?}");
+        };
+        assert_eq!(old, letter);
+        assert_eq!(settle(&service, replacement).await, TaskStatus::Dead);
+        query.after = page.next;
+    }
+    let last = service.requeue_dead_letters(query).await.unwrap();
+    assert_eq!(
+        last,
+        DeadLetterReplay::default(),
+        "re-failures joined the round"
+    );
     service.shutdown().await.unwrap();
 }
 
@@ -222,10 +249,7 @@ async fn a_storage_outage_mid_page_fails_the_call_and_the_retry_resumes() {
         doom(&service, &fixture, 3).await,
     ];
     cure.0.store(true, Ordering::Release);
-    let query = DeadLetterQuery {
-        before: Some(tick(&fixture).await),
-        ..DeadLetterQuery::default()
-    };
+    let query = DeadLetterQuery::default();
     store.requeues_before_failure.store(1, Ordering::Release);
     assert_eq!(
         service.requeue_dead_letters(query.clone()).await,

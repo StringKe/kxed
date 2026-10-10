@@ -3184,20 +3184,21 @@ rg -n '\bForm\b' -g '*.rs'
 
 ## dead-letter-replay
 
-引入提交：`bbba72de`（2026-10-10）
+引入提交：`bbba72de`（2026-10-10）、Unreleased
 
-`TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。`DeadLetterQuery` 新增字段 `before: Option<SystemTime>`，只取死信时刻早于它的记录，逐页重放时用它固定这一轮；用结构体字面量构造 `DeadLetterQuery` 而没写 `..DeadLetterQuery::default()` 的代码编译失败。死信分页的 `limit` 越界与 `purge_dead` 超过 256 个 id 原来返回 500 `task_internal`（日志是 `task storage record is invalid`），现在返回 `TaskControlError::InvalidLimit`，400 `task_invalid_page`；上限常量另从 `kxed::limits::MAX_DEAD_LETTER_PAGE` 导出。
+`TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
+
+`DeadLetterCursor` 改为不透明类型：字段不再公开，`Display`/`FromStr` 与 serde 都是一段字符串，`Query` 与 `Json` 直接进出，解析失败为 `ParseDeadLetterCursorError`（400 `task_invalid_page`）。原来 HTTP 路由把游标拆成死信时刻与 id 两个参数再拼回，现在一个 `after: Option<DeadLetterCursor>` 参数就够。`DeadLetterQuery` 只有 `name`、`after`、`limit` 三个字段，用结构体字面量构造而没写 `..DeadLetterQuery::default()` 的代码，以及写了 `before` 字段的代码编译失败。自定义 `TaskStore` 的实现方：存储层的翻页位置改名 `kxed::task::storage::DeadLetterPosition`（字段仍是 `dead_unix_millis` 与 `id`），`StoredDeadLetter::cursor()` 改名 `position()`。死信分页的 `limit` 越界与 `purge_dead` 超过 256 个 id 原来返回 500 `task_internal`（日志是 `task storage record is invalid`），现在返回 `TaskControlError::InvalidLimit`，400 `task_invalid_page`；上限常量另从 `kxed::limits::MAX_DEAD_LETTER_PAGE` 导出。
 
 ```bash
-rg -n 'requeue_all_dead|DeadLetterQuery \{|purge_dead|task_internal' -g '*.rs' -g '*.yaml'
+rg -n 'requeue_all_dead|DeadLetterQuery \{|DeadLetterCursor|StoredDeadLetter|before:|purge_dead|task_internal' -g '*.rs' -g '*.yaml'
 ```
 
-迁移：`requeue_all_dead(name)` 改成下面的循环，放在管理命令里；HTTP 路由每次请求只调用一次 `requeue_dead_letters`，把 `next` 交给调用方。`DeadLetterQuery` 字面量补 `before: None` 或 `..DeadLetterQuery::default()`。自己校验 `limit` 与 id 数、返回 400 的代码可以删掉，依赖框架的 `task_invalid_page`。
+迁移：`requeue_all_dead(name)` 改成下面的循环，放在管理命令里（`name` 是旧调用点的 `Option<&str>`）；HTTP 路由每次请求只调用一次 `requeue_dead_letters`，把 `next` 原样交给调用方，下一次请求经 `Query` 带回 `after`。`DeadLetterQuery` 字面量删掉 `before`，补 `..DeadLetterQuery::default()`；手写的游标拆分、拼回与「两个参数必须同时出现」的 400 校验删掉。自定义 `TaskStore` 把 `DeadLetterCursor` 改成 `DeadLetterPosition`、`cursor()` 改成 `position()`。自己校验 `limit` 与 id 数、返回 400 的代码可以删掉，依赖框架的 `task_invalid_page`。
 
 ```rust
 let mut query = DeadLetterQuery {
-    name,
-    before: Some(SystemTime::now()),
+    name: name.map(str::to_owned),
     ..DeadLetterQuery::default()
 };
 loop {

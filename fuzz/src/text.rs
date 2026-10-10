@@ -1,4 +1,4 @@
-//! 来自 URL、路径参数与请求头的文本：SDUI 表格 query string、日期区间，Task 与 Cron 的 id、
+//! 来自 URL、路径参数与请求头的文本：SDUI 表格 query string、日期区间，Task 与 Cron 的 id、死信游标、
 //! Cron 表达式、审计 actor id，HTTP 与 Livecell 的 locale 协商输入、上传 token，以及 Fly 记录路由的主键段。
 
 use kxed_core::audit::{ActorIdKind, ActorIdValue};
@@ -6,7 +6,7 @@ use kxed_livecell_fly::seaorm::RecordKey;
 use kxed_livecell_sdui::{
     DateRange, SortDirection, TableCapabilities, TableQuery, TableSort, TableUrl,
 };
-use kxed_task::{CronOccurrenceId, CronSchedule, CronScheduleId, TaskId};
+use kxed_task::{CronOccurrenceId, CronSchedule, CronScheduleId, DeadLetterCursor, TaskId};
 use serde_json::json;
 
 fn table() -> TableUrl {
@@ -65,6 +65,13 @@ pub fn config_values(data: &[u8]) -> bool {
     }
     if let Ok(id) = text.parse::<CronOccurrenceId>() {
         assert_eq!(id.to_string().parse::<CronOccurrenceId>().ok(), Some(id));
+        accepted = true;
+    }
+    if let Ok(cursor) = text.parse::<DeadLetterCursor>() {
+        assert_eq!(
+            cursor.to_string().parse::<DeadLetterCursor>().ok(),
+            Some(cursor)
+        );
         accepted = true;
     }
     if let Ok(schedule) = CronSchedule::parse(text) {
@@ -192,6 +199,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     for text in [
         "0123456789abcdef0123456789abcdef",
         "0123456789abcdef0123456789abcdef:1700000000000:2",
+        "1700000000001.1699999999000.5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
         "*/5 * * * *",
         "0 0 9 * * MON-FRI *",
         "0 9 * * 1-5",

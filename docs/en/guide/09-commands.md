@@ -22,7 +22,6 @@ Create `src/commands.rs`:
 ```rust
 use kxed::prelude::*;
 use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// A declined charge goes straight to the dead letters and waits for an operator to replay it.
 #[derive(Deserialize, Serialize)]
@@ -42,13 +41,10 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
     Ok(format!("{}\n", handle.id()))
 }
 
-/// Replays every dead letter page by page; `before` fixes the round at its start, so a replayed Task that fails again is not counted in it.
+/// Replays every dead letter page by page, passing each page's `next` to the following page; a replayed Task that fails again is not counted in this round.
 pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    let mut query = DeadLetterQuery {
-        before: Some(SystemTime::now()),
-        ..DeadLetterQuery::default()
-    };
+    let mut query = DeadLetterQuery::default();
     let mut replayed = Vec::new();
     loop {
         let page = service.requeue_dead_letters(query.clone()).await?;
@@ -60,19 +56,17 @@ pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppE
     }
 }
 
-/// Where a replay round stands: the first request carries no parameters, later ones carry the previous response's `next` as is.
-#[derive(Deserialize, Serialize)]
+/// The first request carries no `after`; later ones carry the previous response's `next` as is.
+#[derive(Deserialize)]
 pub(crate) struct ReplayFrom {
-    before_ms: Option<u64>,
-    after_ms: Option<i64>,
-    after_id: Option<String>,
+    after: Option<DeadLetterCursor>,
 }
 
 #[derive(Serialize)]
 pub(crate) struct Replayed {
     replayed: usize,
     failed: usize,
-    next: Option<ReplayFrom>,
+    next: Option<DeadLetterCursor>,
 }
 
 /// The operations route replays one page per request, well inside `server.http.handler_timeout`; a `null` `next` ends the round.
@@ -81,31 +75,15 @@ pub(crate) async fn replay(
     Query(from): Query<ReplayFrom>,
 ) -> Result<Json<Replayed>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
-    let before_ms = from.before_ms.unwrap_or(u64::try_from(now.as_millis()).unwrap_or(u64::MAX));
-    let after = match (from.after_ms, from.after_id) {
-        (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
-            dead_unix_millis,
-            id: id.parse::<TaskId>()?,
-        }),
-        (None, None) => None,
-        _ => return Err(AppErr::bad_request("after_ms and after_id go together")),
-    };
     let query = DeadLetterQuery {
-        before: Some(UNIX_EPOCH + Duration::from_millis(before_ms)),
-        after,
+        after: from.after,
         ..DeadLetterQuery::default()
     };
     let page = service.requeue_dead_letters(query).await?;
-    let next = page.next.map(|cursor| ReplayFrom {
-        before_ms: Some(before_ms),
-        after_ms: Some(cursor.dead_unix_millis),
-        after_id: Some(cursor.id.to_string()),
-    });
     Ok(Json(Replayed {
         replayed: page.requeued.len(),
         failed: page.failed.len(),
-        next,
+        next: page.next,
     }))
 }
 ```

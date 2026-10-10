@@ -135,7 +135,7 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|entry| entry["identity"] == ChargeCard::IDENTITY)
+        .filter(|entry| entry["name"] == ChargeCard::IDENTITY)
         .count();
     assert_eq!(charges, 0, "a dead letter is not backlog: {backlog}");
 
@@ -153,6 +153,54 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
     );
     let (status, _) = call(app.post(&requeue).bearer_auth(TOKEN)).await;
     assert_eq!(status, 404);
+    let (status, body) = call(
+        app.post("/admin/tasks/dead/not-an-id/requeue")
+            .bearer_auth(TOKEN),
+    )
+    .await;
+    assert_eq!((status, &body["error"]), (400, &json!("invalid_path")));
+    app.shutdown().await.unwrap();
+}
+
+/// 按页重放：每次请求处理一页，客户端把响应里的 `next` 作为下一次的 `after`，直到 `next` 为 `null`。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn dead_charges_are_replayed_page_by_page() {
+    let app = start().await;
+    gateway(&app, "down").await;
+    let mut dead = Vec::new();
+    for order in [21, 22] {
+        let id = submitted(&app, &format!("/charges/{order}")).await;
+        assert_eq!(settle::<ChargeCard>(&app, id).await, TaskStatus::Dead);
+        dead.push(id);
+    }
+    gateway(&app, "up").await;
+
+    let (status, body) = call(
+        app.post("/admin/tasks/dead/requeue?after=broken")
+            .bearer_auth(TOKEN),
+    )
+    .await;
+    assert_eq!((status, &body["error"]), (400, &json!("invalid_query")));
+    let mut replayed = Vec::new();
+    let mut path = "/admin/tasks/dead/requeue?limit=1".to_owned();
+    loop {
+        let (status, page) = call(app.post(&path).bearer_auth(TOKEN)).await;
+        assert_eq!(status, 200, "{page}");
+        assert_eq!(page["failed"], json!([]));
+        for entry in page["requeued"].as_array().unwrap() {
+            let old: TaskId = kxed::serde_json::from_value(entry["id"].clone()).unwrap();
+            let new: TaskId = kxed::serde_json::from_value(entry["task_id"].clone()).unwrap();
+            replayed.push(old);
+            assert_eq!(settle::<ChargeCard>(&app, new).await, TaskStatus::Succeeded);
+        }
+        match page["next"].as_str() {
+            Some(next) => path = format!("/admin/tasks/dead/requeue?limit=1&after={next}"),
+            None => break,
+        }
+    }
+    replayed.sort();
+    dead.sort();
+    assert_eq!(replayed, dead);
     app.shutdown().await.unwrap();
 }
 

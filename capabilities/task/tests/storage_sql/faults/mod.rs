@@ -99,6 +99,8 @@ pub(crate) struct FaultStore {
     fail_first_cron_schedule: AtomicBool,
     failing_cron: std::sync::Mutex<Option<kxed_task::CronScheduleId>>,
     clock_offset_millis: AtomicI64,
+    /// 存储时钟落后应用主机的毫秒数：`clock` 与死信时刻一起平移，模拟数据库主机的时钟比应用慢。
+    pub(crate) storage_clock_lag_millis: AtomicI64,
     /// 还能成功几次 `cancel_cron`，用完后的取消都返回 `Unavailable`。
     cron_cancels_before_failure: AtomicUsize,
     /// 接下来几次 `cancel_cron` 返回 `Unavailable`，用完后照常取消。
@@ -171,6 +173,7 @@ impl FaultStore {
             fail_first_cron_schedule: AtomicBool::new(false),
             failing_cron: std::sync::Mutex::new(None),
             clock_offset_millis: AtomicI64::new(0),
+            storage_clock_lag_millis: AtomicI64::new(0),
             cron_cancels_before_failure: AtomicUsize::new(usize::MAX),
             fail_cron_cancels: AtomicUsize::new(0),
             requeues_before_failure: AtomicUsize::new(usize::MAX),

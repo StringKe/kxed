@@ -66,7 +66,7 @@ pub async fn dead_letters_page_by_death_time_and_filter_by_identity(store: Store
     assert_eq!(first[1].task_type, other_type());
     let rest = other
         .list_dead(DeadLetterScan {
-            after: Some(first[1].cursor()),
+            after: Some(first[1].position()),
             ..scan(None, 2)
         })
         .await

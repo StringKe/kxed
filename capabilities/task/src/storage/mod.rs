@@ -20,7 +20,7 @@ pub use cron::{
 
 mod dead;
 pub use dead::{
-    DeadLetterCursor, DeadLetterScan, DeadLetterStore, StoredDeadLetter, MAX_DEAD_LETTER_PAGE,
+    DeadLetterPosition, DeadLetterScan, DeadLetterStore, StoredDeadLetter, MAX_DEAD_LETTER_PAGE,
 };
 
 mod graph;

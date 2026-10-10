@@ -1,3 +1,4 @@
+mod cursor;
 mod failure;
 mod replay;
 
@@ -5,33 +6,35 @@ use super::TaskService;
 use crate::durable::envelope::{unix_millis, Envelope};
 use crate::durable::DurableRuntime;
 use crate::storage::{
-    DeadLetterCursor, DeadLetterScan, StoredDeadLetter, TaskAdmission, TaskStoreError,
-    MAX_DEAD_LETTER_PAGE,
+    DeadLetterScan, StoredDeadLetter, TaskAdmission, TaskStoreError, MAX_DEAD_LETTER_PAGE,
 };
 use crate::{TaskControlError, TaskFuture, TaskId, TaskMode, TaskStatus};
+pub use cursor::{DeadLetterCursor, ParseDeadLetterCursorError};
 pub use failure::DeadLetterFailure;
 use futures_util::{future, stream, StreamExt};
 pub use replay::DeadLetterReplay;
 use std::time::{Duration, SystemTime};
 
-type DeadPage<'a> = (
-    &'a DurableRuntime,
-    Vec<StoredDeadLetter>,
-    Option<DeadLetterCursor>,
-);
+/// 一页死信与这一轮的边界；`first` 表示边界是这一次调用读存储时钟定下的。
+struct DeadPage<'a> {
+    durable: &'a DurableRuntime,
+    letters: Vec<StoredDeadLetter>,
+    before_unix_millis: i64,
+    next: Option<DeadLetterCursor>,
+    first: bool,
+}
 
 /// SQL 存储的 `get` 另受控制面闸门约束（至多连接池的一半），这里的并发不会挤占续租、领取与结算的连接。
 const FAILURE_READS: usize = 16;
 
-/// 死信列表与批量重放的一页请求；`name` 为 `None` 时取全部声明的死信。
+/// 死信列表与批量重放的一页请求；`name` 为 `None` 时取全部声明的死信。第一页不带 `after`，
+/// 由存储时钟定下这一轮：之后才进死信的记录（包括这一轮重放后再次失败的）不在其中，后续页传上一页的 `next`。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetterQuery {
     pub name: Option<String>,
     pub after: Option<DeadLetterCursor>,
     /// 1..=`MAX_DEAD_LETTER_PAGE`（256），越界返回 `TaskControlError::InvalidLimit`。
     pub limit: usize,
-    /// 只取死信时刻早于它的记录，`None` 不设上界；逐页重放时每页传同一个值，重放后再次失败的记录不进这一轮。
-    pub before: Option<SystemTime>,
 }
 
 impl Default for DeadLetterQuery {
@@ -40,7 +43,6 @@ impl Default for DeadLetterQuery {
             name: None,
             after: None,
             limit: 64,
-            before: None,
         }
     }
 }
@@ -68,7 +70,13 @@ impl TaskService {
         &self,
         query: DeadLetterQuery,
     ) -> Result<DeadLetterPage, TaskControlError> {
-        let Some((durable, stored, next)) = self.dead_page(query).await? else {
+        let Some(DeadPage {
+            durable,
+            letters: stored,
+            next,
+            ..
+        }) = self.dead_page(query).await?
+        else {
             return Ok(DeadLetterPage {
                 letters: Vec::new(),
                 next: None,
@@ -153,7 +161,8 @@ impl TaskService {
         self.controlled(durable.store.purge_dead(ids, actor)).await
     }
 
-    /// 读一页死信并按 `before` 截断；内存模式返回 `None`。截断说明这一轮已到头，`next` 随之为 `None`。
+    /// 读一页死信并按这一轮的边界截断；内存模式返回 `None`。截断说明这一轮已到头，`next` 随之为 `None`。
+    /// 边界与死信时刻都取存储时钟，应用主机的时钟偏差不影响哪些记录属于这一轮。
     async fn dead_page(
         &self,
         query: DeadLetterQuery,
@@ -164,30 +173,42 @@ impl TaskService {
         let Some(durable) = self.inner.durable.get() else {
             return Ok(None);
         };
+        let first = query.after.is_none();
+        let (before_unix_millis, after) = match query.after {
+            Some(cursor) => (cursor.before_unix_millis, Some(cursor.position)),
+            None => {
+                let now = self.controlled(durable.store.clock()).await?;
+                (now.saturating_add(1), None)
+            }
+        };
         let scan = DeadLetterScan {
             identity: query.name,
-            after: query.after,
+            after,
             limit: query.limit,
         };
-        let mut stored = self.controlled(durable.store.list_dead(scan)).await?;
-        let mut next = (stored.len() == query.limit)
-            .then(|| stored.last().map(StoredDeadLetter::cursor))
-            .flatten();
-        if let Some(before) = query.before {
-            let before = before
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .map_or(0, |since| {
-                    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
-                });
-            if let Some(cut) = stored
-                .iter()
-                .position(|letter| letter.dead_unix_millis >= before)
-            {
-                stored.truncate(cut);
-                next = None;
-            }
+        let mut letters = self.controlled(durable.store.list_dead(scan)).await?;
+        let mut full = letters.len() == query.limit;
+        if let Some(cut) = letters
+            .iter()
+            .position(|letter| letter.dead_unix_millis >= before_unix_millis)
+        {
+            letters.truncate(cut);
+            full = false;
         }
-        Ok(Some((durable, stored, next)))
+        let next = full
+            .then(|| letters.last())
+            .flatten()
+            .map(|letter| DeadLetterCursor {
+                before_unix_millis,
+                position: letter.position(),
+            });
+        Ok(Some(DeadPage {
+            durable,
+            letters,
+            before_unix_millis,
+            next,
+            first,
+        }))
     }
 
     async fn controlled<T>(

@@ -1,12 +1,12 @@
-//! 由调用方给出的值构造失败（幂等键、亲和 key、截止时刻、trigger、id 文本）是请求本身的问题，
+//! 由调用方给出的值构造失败（幂等键、亲和 key、截止时刻、trigger、id 与游标文本）是请求本身的问题，
 //! handler 里直接 `?` 得到 400 与稳定 code；只有代码里写死的配置违规才是 500 `task_internal`。
 
 use super::class::INTERNAL;
 use super::http::respond;
 use super::TriggerError;
 use crate::{
-    ParseCronOccurrenceIdError, ParseCronScheduleIdError, ParseTaskIdError, TaskKeyError,
-    TaskOptionsError,
+    ParseCronOccurrenceIdError, ParseCronScheduleIdError, ParseDeadLetterCursorError,
+    ParseTaskIdError, TaskKeyError, TaskOptionsError,
 };
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
@@ -79,6 +79,22 @@ parse_id_failure!(
     ParseCronScheduleIdError,
     ParseCronOccurrenceIdError
 );
+
+impl CallFailure for ParseDeadLetterCursorError {
+    fn code(&self) -> &'static str {
+        "task_invalid_page"
+    }
+
+    fn class(&self) -> FailureClass {
+        FailureClass::Settled
+    }
+}
+
+impl From<ParseDeadLetterCursorError> for AppErr {
+    fn from(error: ParseDeadLetterCursorError) -> Self {
+        respond(&error, StatusCode::BAD_REQUEST, error.to_string())
+    }
+}
 
 impl From<TaskOptionsError> for AppErr {
     fn from(error: TaskOptionsError) -> Self {

@@ -1,6 +1,6 @@
 use crate::{
-    CronOccurrenceId, CronSchedule, CronScheduleId, IdempotencyKey, InstanceTrigger, TaskAffinity,
-    TaskId, TaskOptionsError, MAX_IDEMPOTENCY_KEY_BYTES,
+    CronOccurrenceId, CronSchedule, CronScheduleId, DeadLetterCursor, IdempotencyKey,
+    InstanceTrigger, TaskAffinity, TaskId, TaskOptionsError, MAX_IDEMPOTENCY_KEY_BYTES,
 };
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::time::Duration;
@@ -77,4 +77,5 @@ fn malformed_ids_from_a_path_are_a_400_invalid_id() {
     bad_request("5a".parse::<TaskId>(), "task_invalid_id");
     bad_request("0x00".parse::<CronScheduleId>(), "task_invalid_id");
     bad_request("a:b:c".parse::<CronOccurrenceId>(), "task_invalid_id");
+    bad_request("1.2".parse::<DeadLetterCursor>(), "task_invalid_page");
 }

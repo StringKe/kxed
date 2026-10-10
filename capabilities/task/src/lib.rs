@@ -82,15 +82,15 @@ pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOu
 pub use output_error::TaskOutputError;
 pub use registry::TaskRegistrationError;
 pub use service::{
-    DeadLetter, DeadLetterFailure, DeadLetterPage, DeadLetterQuery, DeadLetterReplay, TaskBacklog,
-    TaskService, TaskServiceError,
+    DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
+    DeadLetterReplay, ParseDeadLetterCursorError, TaskBacklog, TaskService, TaskServiceError,
 };
 pub use settings::{
     QueueSettings, TaskSettingRule, TaskSettings, TaskSettingsError, DEFAULT_TASK_QUEUE,
     MAX_TASK_QUEUES, MAX_TASK_QUEUE_NAME_BYTES,
 };
 pub use status::TaskStatus;
-pub use storage::{DeadLetterCursor, MAX_DEAD_LETTER_PAGE};
+pub use storage::MAX_DEAD_LETTER_PAGE;
 pub use submit::{IntoCronSchedule, Submit};
 pub use task_plugin::TaskPlugin;
 pub use trigger::{
