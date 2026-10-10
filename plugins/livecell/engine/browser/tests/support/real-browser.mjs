@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright-core'
@@ -66,19 +67,17 @@ export function nextFrame(page) {
   return page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))))
 }
 
-// x-show、$nextTick 与 x-show 的点击兼容显示分别在 microtask、调度器与动画帧里提交；
-// 连续三帧读数不变才返回，机器繁忙时也不会读到半途的状态。
+// x-show 与 $nextTick 的提交晚于事件几个 task，繁忙时晚多少帧没有上限，所以轮询到期望读数为止，超时报告最后一次读数。
 // selector 为空时读当前焦点元素的 id，否则读该元素是否有布局盒（x-show 隐藏时没有）。
-export function settled(page, selector = '') {
-  return page.evaluate(async (target) => {
-    const read = () => (target ? document.querySelector(target).getClientRects().length > 0 : document.activeElement?.id || '')
-    let last = read()
-    for (let stable = 0; stable < 3;) {
-      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
-      const now = read()
-      stable = now === last ? stable + 1 : 0
-      last = now
-    }
-    return last
-  }, selector)
+export async function reaches(page, selector, expected, limit = 4_000) {
+  const last = await page.evaluate(
+    async ([target, wanted, budget]) => {
+      const read = () => (target ? document.querySelector(target).getClientRects().length > 0 : document.activeElement?.id || '')
+      const deadline = performance.now() + budget
+      while (read() !== wanted && performance.now() < deadline) await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+      return read()
+    },
+    [selector, expected, limit],
+  )
+  assert.equal(last, expected, `${selector || 'focus'} did not reach ${expected} within ${limit}ms`)
 }

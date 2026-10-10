@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterAll, beforeAll, test } from 'vite-plus/test'
-import { launchBrowser, nextFrame, openPage, settled } from './support/real-browser.mjs'
+import { launchBrowser, openPage, reaches } from './support/real-browser.mjs'
 
 let browser
 
@@ -24,8 +24,14 @@ async function within(body, run, options) {
 
 // runtime 经 hooks.emit('message.completed') 派发 kxed:message.completed，模板用 .dot 修饰符监听。
 const completed = (page, target) => page.evaluate((name) => window.dispatchEvent(new CustomEvent('kxed:message.completed', { detail: { target: name, valid: true } })), target)
-const focused = (page) => settled(page)
-const shown = (page, selector) => settled(page, selector)
+// completed 在事件 handler 里同步 dismiss，派发后同一个 task 里读到的 open 就是这次完成的结论。
+const openAfterCompleted = (page, target) =>
+  page.evaluate((name) => {
+    window.dispatchEvent(new CustomEvent('kxed:message.completed', { detail: { target: name, valid: true } }))
+    return window.Alpine.$data(document.getElementById('root')).open
+  }, target)
+const focused = (page, id) => reaches(page, '', id)
+const shown = (page, selector, visible) => reaches(page, selector, visible)
 
 const POPOVER = `
   <button id="outside" type="button">outside</button>
@@ -39,33 +45,35 @@ const POPOVER = `
 test('kxedDisclosure opens with focus inside, traps Tab, closes on Escape, outside click, focus leave and completion', async () => {
   await within(POPOVER, async (page) => {
     await page.click('#trigger')
-    await nextFrame(page)
-    assert.equal(await shown(page, '#panel'), true)
-    assert.equal(await focused(page), 'first')
+    await shown(page, '#panel', true)
+    await focused(page, 'first')
     await page.keyboard.press('Tab')
-    assert.equal(await focused(page), 'last')
+    await focused(page, 'last')
     await page.keyboard.press('Tab')
-    assert.equal(await focused(page), 'first')
+    await focused(page, 'first')
     await page.keyboard.press('Shift+Tab')
-    assert.equal(await focused(page), 'last')
+    await focused(page, 'last')
     await page.keyboard.press('Escape')
-    assert.equal(await shown(page, '#panel'), false)
-    assert.equal(await focused(page), 'trigger')
+    await shown(page, '#panel', false)
+    await focused(page, 'trigger')
 
     await page.click('#trigger')
+    await focused(page, 'first')
     await page.click('#outside')
-    assert.equal(await shown(page, '#panel'), false)
+    await shown(page, '#panel', false)
 
     await page.click('#trigger')
+    await focused(page, 'first')
     await page.evaluate(() => document.getElementById('outside').focus())
-    assert.equal(await shown(page, '#panel'), false)
+    await shown(page, '#panel', false)
 
     await page.click('#trigger')
-    await completed(page, 'other')
-    assert.equal(await shown(page, '#panel'), true)
-    await completed(page, 'save')
-    assert.equal(await shown(page, '#panel'), false)
-    assert.equal(await focused(page), 'trigger')
+    await focused(page, 'first')
+    assert.equal(await openAfterCompleted(page, 'other'), true)
+    await shown(page, '#panel', true)
+    assert.equal(await openAfterCompleted(page, 'save'), false)
+    await shown(page, '#panel', false)
+    await focused(page, 'trigger')
   })
 })
 
@@ -78,22 +86,24 @@ test('kxedDisclosure release returns focus only when it was lost and nested scop
     <p id="blank">blank</p><input id="field">`
   await within(body, async (page) => {
     await page.click('#t')
-    await nextFrame(page)
-    assert.equal(await shown(page, '#p'), true)
-    assert.equal(await focused(page), 'c')
+    await shown(page, '#p', true)
+    await focused(page, 'c')
     await page.click('#blank')
-    assert.equal(await shown(page, '#p'), false)
-    assert.equal(await focused(page), 't')
+    await shown(page, '#p', false)
+    await focused(page, 't')
     await page.click('#t')
+    await focused(page, 'c')
     await page.click('#field')
-    assert.equal(await focused(page), 'field')
+    await shown(page, '#p', false)
+    await focused(page, 'field')
 
     await page.click('#t')
-    assert.equal(await shown(page, '#p'), true)
+    await shown(page, '#p', true)
+    await focused(page, 'c')
     await page.click('#inner')
-    assert.equal(await shown(page, '#p'), false)
+    await shown(page, '#p', false)
     assert.equal(await page.textContent('#inner'), 'inner')
-    assert.equal(await focused(page), 't')
+    await focused(page, 't')
   })
 })
 
@@ -113,37 +123,35 @@ const MENU = `
 test('kxedMenu focuses edges, expands submenus, resets them on close and returns focus on select', async () => {
   await within(MENU, async (page) => {
     await page.click('#trigger')
-    await nextFrame(page)
-    assert.equal(await focused(page), 'one')
+    await focused(page, 'one')
     await page.click('#more')
-    await nextFrame(page)
-    assert.equal(await shown(page, '#sub'), true)
-    assert.equal(await focused(page), 'inner')
+    await shown(page, '#sub', true)
+    await focused(page, 'inner')
     await page.keyboard.press('ArrowLeft')
-    assert.equal(await shown(page, '#sub'), false)
-    assert.equal(await focused(page), 'more')
+    await shown(page, '#sub', false)
+    await focused(page, 'more')
     await page.click('#more')
-    await nextFrame(page)
+    await focused(page, 'inner')
     await page.keyboard.press('Escape')
-    assert.equal(await shown(page, '#sub'), false)
-    assert.equal(await shown(page, '#panel'), true)
+    await shown(page, '#sub', false)
+    await shown(page, '#panel', true)
     await page.click('#more')
-    await nextFrame(page)
+    await focused(page, 'inner')
     await page.keyboard.press('Tab')
-    assert.equal(await shown(page, '#panel'), false)
+    await shown(page, '#panel', false)
     await page.click('#trigger')
+    await focused(page, 'one')
     await page.click('#one')
-    assert.equal(await shown(page, '#panel'), false)
-    assert.equal(await focused(page), 'trigger')
-    assert.equal(await shown(page, '#sub'), false)
+    await shown(page, '#panel', false)
+    await focused(page, 'trigger')
+    await shown(page, '#sub', false)
 
     await page.focus('#trigger')
     await page.keyboard.press('ArrowUp')
-    await nextFrame(page)
-    assert.equal(await focused(page), 'last')
+    await focused(page, 'last')
     await page.keyboard.press('Escape')
-    assert.equal(await shown(page, '#panel'), false)
-    assert.equal(await focused(page), 'trigger')
+    await shown(page, '#panel', false)
+    await focused(page, 'trigger')
   })
 })
 
@@ -160,40 +168,41 @@ const DRAWER = `
 
 test('kxedDrawer reads and writes open through the field store and moves focus on transitions', async () => {
   await within(DRAWER, async (page) => {
-    assert.equal(await shown(page, '#drawer'), false)
+    await shown(page, '#drawer', false)
     await page.click('#trigger')
-    await nextFrame(page)
-    assert.equal(await shown(page, '#drawer'), true)
+    await shown(page, '#drawer', true)
     assert.equal(await page.evaluate(() => window.$kxed.fields.get('$drawer.edit')), true)
-    assert.equal(await focused(page), 'panel')
+    await focused(page, 'panel')
     await page.keyboard.press('Tab')
-    assert.equal(await focused(page), 'close')
+    await focused(page, 'close')
     await page.keyboard.press('Escape')
-    await nextFrame(page)
-    assert.equal(await shown(page, '#drawer'), false)
-    assert.equal(await focused(page), 'trigger')
+    await shown(page, '#drawer', false)
+    await focused(page, 'trigger')
     await page.evaluate(() => window.$kxed.fields.set('$drawer.edit', true))
-    await nextFrame(page)
-    assert.equal(await shown(page, '#drawer'), true)
+    await shown(page, '#drawer', true)
     await completed(page, 'save')
-    assert.equal(await shown(page, '#drawer'), false)
+    await shown(page, '#drawer', false)
   })
 })
+
+// 延时开合由真实 setTimeout 驱动；事件与读状态放在同一个 task 里，延时回调不可能插在两者之间，「尚未切换」因此是确定的。
+const hoverAfter = (page, type) =>
+  page.evaluate((name) => {
+    const root = document.getElementById('hover')
+    root.dispatchEvent(new MouseEvent(name))
+    return window.Alpine.$data(root).open
+  }, type)
 
 test('kxedHover shows after the open delay, hides after the close delay and on Escape', async () => {
   const body = `<span id="hover" x-data="kxedHover({openDelay:80, closeDelay:80})" x-on:mouseenter="enter()" x-on:mouseleave="leave()" x-on:focusin="focusIn()" x-on:focusout="focusOut($event)" x-on:keydown.escape="escape($event)"><button id="anchor" type="button">a</button><span id="tip" x-show="open">tip</span></span><p id="away">away</p>`
   await within(body, async (page) => {
-    await page.hover('#anchor')
-    assert.equal(await shown(page, '#tip'), false)
-    await page.waitForSelector('#tip', { state: 'visible' })
-    await page.hover('#away')
-    assert.equal(await shown(page, '#tip'), true)
-    await page.waitForSelector('#tip', { state: 'hidden' })
+    assert.equal(await hoverAfter(page, 'mouseenter'), false)
+    await shown(page, '#tip', true)
+    assert.equal(await hoverAfter(page, 'mouseleave'), true)
+    await shown(page, '#tip', false)
     await page.focus('#anchor')
-    await nextFrame(page)
-    assert.equal(await shown(page, '#tip'), true)
+    await shown(page, '#tip', true)
     await page.keyboard.press('Escape')
-    await nextFrame(page)
-    assert.equal(await shown(page, '#tip'), false)
+    await shown(page, '#tip', false)
   })
 })

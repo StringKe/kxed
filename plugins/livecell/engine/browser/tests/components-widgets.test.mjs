@@ -25,14 +25,24 @@ async function within(body, run, options) {
 
 const value = (page, selector) => page.locator(selector).inputValue()
 
+const NOTE = `<div id="note" x-data="kxedNotification({ms:500})" x-on:mouseenter="stop()" x-on:mouseleave="start()"><p>saved</p><button type="button" data-kxed-notification-dismiss x-data="{clicks:0}" x-on:click="clicks = clicks + 1" x-text="clicks"></button></div>`
+
 test('kxedNotification pauses while hovered and clicks its dismiss control when the time runs out', async () => {
-  const body = `<div id="note" x-data="kxedNotification({ms:500})" x-on:mouseenter="stop()" x-on:mouseleave="start()"><p>saved</p><button type="button" data-kxed-notification-dismiss x-data="{clicks:0}" x-on:click="clicks = clicks + 1" x-text="clicks"></button></div><p id="away">away</p>`
-  await within(body, async (page) => {
-    await page.hover('#note')
+  await within('<div id="host"></div>', async (page) => {
+    // 计时从 init 开始；挂载、init 与 mouseenter 放在同一个 task 里，第一次 tick 一定排在停表之后，悬停期间不会到点。
+    const left = await page.evaluate((note) => {
+      document.getElementById('host').innerHTML = note
+      const root = document.getElementById('note')
+      window.Alpine.initTree(root)
+      root.dispatchEvent(new MouseEvent('mouseenter'))
+      return window.Alpine.$data(root).left
+    }, NOTE)
+    assert.equal(left, 500)
     await page.waitForTimeout(800)
     assert.equal(await page.textContent('[data-kxed-notification-dismiss]'), '0')
-    await page.hover('#away')
-    await page.waitForFunction(() => document.querySelector('[data-kxed-notification-dismiss]').textContent === '1', null, { timeout: 2_000 })
+    assert.equal(await page.evaluate(() => window.Alpine.$data(document.getElementById('note')).left), 500)
+    await page.dispatchEvent('#note', 'mouseleave')
+    await page.waitForFunction(() => document.querySelector('[data-kxed-notification-dismiss]').textContent === '1', null, { timeout: 4_000 })
   })
 })
 
