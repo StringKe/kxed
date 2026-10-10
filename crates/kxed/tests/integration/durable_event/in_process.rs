@@ -1,22 +1,7 @@
 use super::{app, count, fail_mailer, sqlite_url, use_log, wait_for, Audited};
 use kxed::event::EmitError;
 use kxed::prelude::*;
-use sea_orm::{SqliteTransactionMode, TransactionOptions, TransactionTrait};
 use std::sync::Arc;
-
-/// SQLite 的 deferred 事务先读后写时，若 Task 存储在两者之间提交过，升级写锁会立即 BUSY 而不等待；
-/// 与 Task 存储共用库的业务事务用 IMMEDIATE 开始。
-pub(super) async fn begin_immediate(
-    connection: &sea_orm::DatabaseConnection,
-) -> sea_orm::DatabaseTransaction {
-    connection
-        .begin_with_options(TransactionOptions {
-            sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
-            ..TransactionOptions::default()
-        })
-        .await
-        .expect("begin immediate")
-}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_rolled_back_transaction_leaves_no_delivery() {
@@ -29,7 +14,7 @@ async fn a_rolled_back_transaction_leaves_no_delivery() {
         .await
         .expect("connect");
 
-    let rolled_back = begin_immediate(&connection).await;
+    let rolled_back = connection.begin_write().await.expect("begin");
     running
         .app()
         .emit(Audited { n: 100 })
@@ -38,7 +23,7 @@ async fn a_rolled_back_transaction_leaves_no_delivery() {
         .expect("emit inside the transaction");
     rolled_back.rollback().await.expect("rollback");
 
-    let committed = begin_immediate(&connection).await;
+    let committed = connection.begin_write().await.expect("begin");
     running
         .app()
         .emit(Audited { n: 101 })
@@ -122,7 +107,7 @@ async fn an_injected_sql_store_joins_the_caller_transaction() {
     let connection = sea_orm::Database::connect(sqlite_url(&db))
         .await
         .expect("connect");
-    let transaction = begin_immediate(&connection).await;
+    let transaction = connection.begin_write().await.expect("begin");
     running
         .app()
         .emit(Audited { n: 200 })

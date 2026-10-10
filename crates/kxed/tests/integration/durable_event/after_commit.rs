@@ -1,12 +1,14 @@
 //! 带 `.within(&txn)` 时全部订阅者在事务提交后才执行：没有 durable 订阅者的事件也一样，回滚则一个都不执行，
-//! 缺省订阅者读得到同一事务写入的行。
+//! 缺省与 `every_process` 订阅者读得到同一事务写入的行；派发之后、确认之前丢了租约的记录会再派发一次。
 
-use super::in_process::begin_immediate;
-use super::{app, count, record, sqlite_url, use_log, wait_for};
+use super::lossy_store::LossyStore;
+use super::{app, count, record, sqlite_url, use_log, wait_for, EVENT_LIMIT};
 use kxed::prelude::*;
 use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
-use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::path::{Path as FsPath, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 static DATABASE: OnceLock<PathBuf> = OnceLock::new();
 
@@ -17,19 +19,53 @@ pub struct Shipped {
 
 #[on(Shipped)]
 async fn shipped(event: Shipped) {
+    let seen = if visible(event.n).await {
+        "visible"
+    } else {
+        "missing"
+    };
+    record(seen, event.n);
+}
+
+#[on(Shipped, every_process)]
+async fn shipped_everywhere(event: Shipped) {
+    let seen = if visible(event.n).await {
+        "everywhere-visible"
+    } else {
+        "everywhere-missing"
+    };
+    record(seen, event.n);
+}
+
+/// 订阅者另开连接读业务行：读得到说明它在事务提交之后执行。
+async fn visible(n: u64) -> bool {
     let db = DATABASE.get().expect("database path is configured");
     let connection = sea_orm::Database::connect(sqlite_url(db))
         .await
         .expect("connect");
-    let row = connection
+    connection
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Sqlite,
             "SELECT n FROM shipments WHERE n = ?",
-            [Value::from(event.n as i64)],
+            [Value::from(n as i64)],
         ))
         .await
-        .expect("query");
-    record(if row.is_some() { "visible" } else { "missing" }, event.n);
+        .expect("query")
+        .is_some()
+}
+
+async fn shipments(db: &FsPath) -> sea_orm::DatabaseConnection {
+    DATABASE
+        .set(db.to_path_buf())
+        .expect("database path is set once");
+    let connection = sea_orm::Database::connect(sqlite_url(db))
+        .await
+        .expect("connect");
+    connection
+        .execute_unprepared("CREATE TABLE shipments (n INTEGER PRIMARY KEY)")
+        .await
+        .expect("create table");
+    connection
 }
 
 async fn insert(transaction: &sea_orm::DatabaseTransaction, n: u64) {
@@ -44,22 +80,15 @@ async fn insert(transaction: &sea_orm::DatabaseTransaction, n: u64) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn within_runs_default_subscribers_after_commit_and_never_after_rollback() {
+async fn within_runs_every_subscriber_after_commit_and_never_after_rollback() {
     let directory = tempfile::tempdir().expect("tempdir");
     let log = directory.path().join("durable.log");
     use_log(log.clone());
     let db = directory.path().join("tasks.sqlite");
-    DATABASE.set(db.clone()).expect("database path is set once");
     let running = app(&db, None).start().await.expect("start");
-    let connection = sea_orm::Database::connect(sqlite_url(&db))
-        .await
-        .expect("connect");
-    connection
-        .execute_unprepared("CREATE TABLE shipments (n INTEGER PRIMARY KEY)")
-        .await
-        .expect("create table");
+    let connection = shipments(&db).await;
 
-    let rolled_back = begin_immediate(&connection).await;
+    let rolled_back = connection.begin_write().await.expect("begin");
     insert(&rolled_back, 300).await;
     running
         .app()
@@ -69,7 +98,7 @@ async fn within_runs_default_subscribers_after_commit_and_never_after_rollback()
         .expect("emit inside the transaction");
     rolled_back.rollback().await.expect("rollback");
 
-    let committed = begin_immediate(&connection).await;
+    let committed = connection.begin_write().await.expect("begin");
     insert(&committed, 301).await;
     running
         .app()
@@ -80,14 +109,83 @@ async fn within_runs_default_subscribers_after_commit_and_never_after_rollback()
     committed.commit().await.expect("commit");
 
     // 提交的那次已执行，说明回滚的那次早已轮到却不存在。
+    wait_for(&log, "both subscribers run after the commit", |log| {
+        count(log, "visible", 301) == 1 && count(log, "everywhere-visible", 301) == 1
+    })
+    .await;
+    for kind in ["missing", "everywhere-missing"] {
+        assert_eq!(
+            count(&log, kind, 301),
+            0,
+            "{kind}: it ran before the commit"
+        );
+    }
+    for kind in [
+        "visible",
+        "missing",
+        "everywhere-visible",
+        "everywhere-missing",
+    ] {
+        assert_eq!(count(&log, kind, 300), 0, "{kind}: it ran after a rollback");
+    }
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_dispatch_that_loses_its_lease_before_settling_runs_again_and_settles() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let log = directory.path().join("durable.log");
+    use_log(log.clone());
+    let db = directory.path().join("tasks.sqlite");
+    let config = kxed::task::storage::SqlTaskStoreConfig {
+        url: sqlite_url(&db).into(),
+        ..Default::default()
+    };
+    let inner = kxed::task::storage::SqlTaskStore::connect(&config)
+        .await
+        .expect("connect store");
+    let store = Arc::new(LossyStore::new(inner));
+    let running = app(&db, None)
+        .task_store(store.clone())
+        .start()
+        .await
+        .expect("start");
+    let connection = shipments(&db).await;
+
+    let transaction = connection.begin_write().await.expect("begin");
+    insert(&transaction, 400).await;
+    running
+        .app()
+        .emit(Shipped { n: 400 })
+        .within(&transaction)
+        .await
+        .expect("emit inside the transaction");
+    transaction.commit().await.expect("commit");
+
     wait_for(
         &log,
-        "the default subscriber runs after the commit",
-        |log| count(log, "visible", 301) == 1,
+        "the dispatch runs again after the lost settlement",
+        |log| count(log, "visible", 400) >= 2 && count(log, "everywhere-visible", 400) >= 2,
     )
     .await;
-    assert_eq!(count(&log, "missing", 301), 0, "it ran before the commit");
-    assert_eq!(count(&log, "visible", 300) + count(&log, "missing", 300), 0);
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while store.settled.load(Ordering::Acquire) == 0 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the delivery record settles on its second lease");
+    let service = running
+        .app()
+        .state::<kxed::task::TaskService>()
+        .expect("task service");
+    let backlog = service.backlog().await.expect("backlog");
+    assert!(
+        backlog.iter().all(|entry| entry.unfinished == 0),
+        "{backlog:?}"
+    );
+    assert_eq!(count(&log, "missing", 400), 0);
+    assert_eq!(count(&log, "everywhere-missing", 400), 0);
     running.shutdown().await.expect("shutdown");
 }
 

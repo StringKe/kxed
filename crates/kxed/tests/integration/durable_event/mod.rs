@@ -1,5 +1,6 @@
 //! `#[on(E, durable)]` 经持久 Task 投递：事务回滚不留记录，未执行的 `Err` 按退避重试、`Settled` 直接进死信，
-//! 订阅者可以派生 Task，没有存储的 TaskPlugin 与不能加入事务的存储返回明确错误。多进程场景见 `processes`。
+//! 订阅者可以派生 Task，没有存储的 TaskPlugin 与不能加入事务的存储返回明确错误。多进程场景见 `processes`，
+//! 带 `.within` 的提交后派发见 `after_commit`。
 
 use kxed::prelude::*;
 use std::io::Write as _;
@@ -11,6 +12,7 @@ use std::time::Duration;
 mod after_commit;
 mod derived;
 mod in_process;
+mod lossy_store;
 mod mixed;
 mod payload_limit;
 mod processes;
@@ -61,7 +63,9 @@ pub(super) fn record(kind: &str, n: u64) {
         .append(true)
         .open(path)
         .expect("open durable log");
-    writeln!(file, "{kind} {n} {}", std::process::id()).expect("write durable log");
+    // 并发的订阅者各写一行：拼好后一次 append 写入，`writeln!` 分多次 write 会让两行交错。
+    let line = format!("{kind} {n} {}\n", std::process::id());
+    file.write_all(line.as_bytes()).expect("write durable log");
 }
 
 /// `(kind, n, pid)` 每行一条；多个进程以 append 方式写同一个文件。
