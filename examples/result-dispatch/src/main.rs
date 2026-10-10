@@ -39,7 +39,7 @@ async fn get_quote(
     Path((sku, quantity)): Path<(String, u32)>,
 ) -> Result<Json<QuoteReply>, QuoteFailure> {
     let quoted = QUOTE_RETRY
-        .run(|| pricing::quote(&ctx, sku.clone(), quantity))
+        .run_counted(|| pricing::quote(&ctx, sku.clone(), quantity))
         .await
         .map_err(|failed| QuoteFailure {
             error: failed.value,

@@ -228,7 +228,7 @@ mod tests {
     async fn call_retry_resends_an_activation_that_did_not_reach_the_handler() {
         let attempts = std::cell::Cell::new(0);
         let retried = kxed_core::CallRetry::new(3)
-            .run(|| {
+            .run_counted(|| {
                 attempts.set(attempts.get() + 1);
                 let result = match attempts.get() {
                     1 => Err(ResidentCallError::Activate(AppErr::new(
@@ -243,7 +243,7 @@ mod tests {
             .expect("the second activation succeeds");
         assert_eq!((retried.value, retried.attempts), (7, 2));
         let settled = kxed_core::CallRetry::new(3)
-            .run(|| {
+            .run_counted(|| {
                 std::future::ready(Err::<(), _>(ResidentCallError::Activate(AppErr::new(
                     StatusCode::NOT_FOUND,
                     "no such room",

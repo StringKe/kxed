@@ -104,7 +104,7 @@ async fn attempts_until(idempotent: bool, failure: QuoteError, failures: u32) ->
         CallRetry::new(3)
     };
     let result = retry
-        .run(|| {
+        .run_counted(|| {
             let call = calls.fetch_add(1, Ordering::SeqCst);
             let failure = failure.clone();
             async move {

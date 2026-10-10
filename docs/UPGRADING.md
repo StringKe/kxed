@@ -18,7 +18,7 @@
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified) |
-| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
+| dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
@@ -3259,6 +3259,18 @@ rg -n 'task_id|schedule_id' -g '*.ts' -g '*.js' -g '*.json'
 ```
 
 迁移：把 id 用 serde 写进 JSON、并按整数数组解析的客户端与持久化 JSON 改按字符串读；以前写成数组的 JSON 记录要按字符串重写一次，否则读回时解析失败。handler 里的 `id.to_string()` 与 `Path<String>` 加 `parse::<TaskId>()?` 可以改成在响应结构体里直接放 `TaskId`、用 `Path<TaskId>` 提取，再把 id 交给 `ctx.lookup_task::<T>(id)`；这时路径里的 id 格式错误由提取器返回 400 `invalid_path`，原来是 400 `task_invalid_id`，按 code 分支的客户端一并处理。
+
+## call-retry-run
+
+引入提交：Unreleased
+
+`CallRetry::run` 改为返回 `Result<T, E>`：成功时直接是值，失败时是最后一次的错误，错误类型与被调用的函数相同，自定义错误类型的 handler 直接 `?`。原来返回 `Result<Retried<T>, Retried<E>>`，要多写 `.value`，自定义错误也不能直接 `?`。需要实际调用次数时改用新增的 `run_counted`，返回值与原来的 `run` 相同。
+
+```bash
+rg -n 'CallRetry|Retried|_RETRY' -g '*.rs'
+```
+
+迁移：只用值的调用删掉 `.value` 与为拆 `Retried` 写的 `map_err`；读 `attempts` 的调用把 `.run(..)` 改成 `.run_counted(..)`，其余不变。
 
 ## declared-names-report
 

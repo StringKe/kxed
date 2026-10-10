@@ -154,7 +154,7 @@ const REVIEW_RETRY: kxed::error::CallRetry = kxed::error::CallRetry::new(3)
 let reviewed = REVIEW_RETRY.run(|| review(&ctx, text.clone())).await;
 ```
 
-`run` 返回 `Result<Retried<T>, Retried<E>>`，`Retried` 带 `value` 与实际调用次数 `attempts`。`E` 能转成 `AppErr` 时，handler 里直接写 `REVIEW_RETRY.run(..).await?`，响应取最后一次的错误。完整写法见 [result-dispatch 示例](../../examples/result-dispatch/README.md) 的 `QUOTE_RETRY`。
+`run` 返回 `Result<T, E>`：成功时是值，失败时是最后一次的错误，错误类型与被调用的函数相同，handler 里直接写 `REVIEW_RETRY.run(..).await?`。需要实际调用次数时用 `run_counted`，返回 `Result<Retried<T>, Retried<E>>`，`Retried` 带 `value` 与 `attempts`。完整写法见 [result-dispatch 示例](../../examples/result-dispatch/README.md) 的 `QUOTE_RETRY`。
 
 ## 参考
 

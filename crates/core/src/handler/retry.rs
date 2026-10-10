@@ -24,7 +24,7 @@ use std::time::Duration;
 ///
 /// # tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap().block_on(async {
 /// let mut calls = 0;
-/// let retried = CallRetry::new(3)
+/// let value = CallRetry::new(3)
 ///     .backoff(Duration::from_millis(1))
 ///     .run(|| {
 ///         calls += 1;
@@ -33,7 +33,7 @@ use std::time::Duration;
 ///     })
 ///     .await
 ///     .expect("third attempt succeeds");
-/// assert_eq!((retried.value, retried.attempts), (3, 3));
+/// assert_eq!(value, 3);
 /// # });
 /// ```
 #[derive(Debug, Clone, Copy)]
@@ -43,14 +43,14 @@ pub struct CallRetry {
     idempotent: bool,
 }
 
-/// 调用结果连同实际发出的次数（含第一次）。
+/// `run_counted` 的结果连同实际发出的次数（含第一次）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retried<T> {
     pub value: T,
     pub attempts: u32,
 }
 
-/// handler 里 `CallRetry::run(..).await?` 直接返回最后一次的错误，与不重试时 `?` 的响应相同。
+/// handler 里 `run_counted(..).await?` 直接返回最后一次的错误，与不重试时 `?` 的响应相同。
 impl<E: Into<crate::AppErr>> From<Retried<E>> for crate::AppErr {
     fn from(failed: Retried<E>) -> Self {
         failed.value.into()
@@ -83,7 +83,21 @@ impl CallRetry {
         self
     }
 
-    pub async fn run<T, E, F, Fut>(&self, mut call: F) -> Result<Retried<T>, Retried<E>>
+    /// 返回成功的值或最后一次的错误，错误类型与 `call` 相同，handler 里照常 `?`。
+    pub async fn run<T, E, F, Fut>(&self, call: F) -> Result<T, E>
+    where
+        E: CallFailure,
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<T, E>>,
+    {
+        self.run_counted(call)
+            .await
+            .map(|done| done.value)
+            .map_err(|failed| failed.value)
+    }
+
+    /// 与 `run` 相同，另带回实际发出的次数，用于响应或指标里报告重发了几次。
+    pub async fn run_counted<T, E, F, Fut>(&self, mut call: F) -> Result<Retried<T>, Retried<E>>
     where
         E: CallFailure,
         F: FnMut() -> Fut,
@@ -157,7 +171,7 @@ mod tests {
         let started = tokio::time::Instant::now();
         let retried = CallRetry::new(5)
             .backoff(Duration::from_secs(1))
-            .run(flaky(FailureClass::NotExecuted, 2, &calls))
+            .run_counted(flaky(FailureClass::NotExecuted, 2, &calls))
             .await;
         assert_eq!(
             retried.ok(),
@@ -173,7 +187,7 @@ mod tests {
     async fn indeterminate_failures_retry_only_when_idempotent() {
         let calls = Cell::new(0);
         let once = CallRetry::new(3)
-            .run(flaky(FailureClass::Indeterminate, 1, &calls))
+            .run_counted(flaky(FailureClass::Indeterminate, 1, &calls))
             .await;
         let error = once.expect_err("a non-idempotent call is not resent");
         assert_eq!(
@@ -184,7 +198,7 @@ mod tests {
         let calls = Cell::new(0);
         let resent = CallRetry::new(3)
             .idempotent()
-            .run(flaky(FailureClass::Indeterminate, 1, &calls))
+            .run_counted(flaky(FailureClass::Indeterminate, 1, &calls))
             .await;
         assert_eq!(
             resent.ok(),
@@ -200,7 +214,7 @@ mod tests {
         let calls = Cell::new(0);
         let settled = CallRetry::new(3)
             .idempotent()
-            .run(flaky(FailureClass::Settled, 5, &calls))
+            .run_counted(flaky(FailureClass::Settled, 5, &calls))
             .await;
         assert_eq!(settled.expect_err("settled").attempts, 1);
         assert_eq!(calls.get(), 1);
@@ -210,7 +224,7 @@ mod tests {
     async fn exhausted_attempts_return_the_last_error_and_the_count() {
         let calls = Cell::new(0);
         let exhausted = CallRetry::new(3)
-            .run(flaky(FailureClass::NotExecuted, 10, &calls))
+            .run_counted(flaky(FailureClass::NotExecuted, 10, &calls))
             .await;
         let error = exhausted.expect_err("every attempt failed");
         assert_eq!(
@@ -218,7 +232,7 @@ mod tests {
             (FailureClass::NotExecuted, 3, 3)
         );
         let zero = CallRetry::new(0)
-            .run(flaky(FailureClass::NotExecuted, 10, &Cell::new(0)))
+            .run_counted(flaky(FailureClass::NotExecuted, 10, &Cell::new(0)))
             .await;
         assert_eq!(zero.expect_err("one attempt").attempts, 1);
     }
@@ -229,14 +243,28 @@ mod tests {
             let taken = || {
                 crate::AppErr::new(crate::StatusCode::CONFLICT, "name is taken").with_code("taken")
             };
-            let retried = CallRetry::new(2)
-                .run(|| async { Err::<u32, _>(taken()) })
+            let counted = CallRetry::new(2)
+                .run_counted(|| async { Err::<u32, _>(taken()) })
                 .await?;
-            Ok(retried.value)
+            Ok(counted.value)
         }
         let error = handler().await.unwrap_err();
         assert_eq!(error.status(), crate::StatusCode::CONFLICT);
         assert_eq!(error.code(), Some("taken"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn run_returns_the_value_and_keeps_the_callers_error_type() {
+        async fn handler(calls: &Cell<u32>, failures: u32) -> Result<u32, Failed> {
+            let value = CallRetry::new(3)
+                .run(flaky(FailureClass::NotExecuted, failures, calls))
+                .await?;
+            Ok(value)
+        }
+        assert_eq!(handler(&Cell::new(0), 2).await.ok(), Some(3));
+        let calls = Cell::new(0);
+        let error = handler(&calls, 10).await.expect_err("every attempt failed");
+        assert_eq!((error.0, calls.get()), (FailureClass::NotExecuted, 3));
     }
 
     #[test]

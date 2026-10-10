@@ -145,6 +145,7 @@
 - 配置：没设 `KXED_ENV`、缺省环境读到了 overlay（`environments/<环境>` 目录或 `.env.<环境>`）的公开连接进程，业务端口离开回环时启动失败，预检同样失败，错误以 `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` 开头；`ConfigSources` 新增 `environment_overlay` 与 `implicit_environment_overlay()`。见 [implicit-environment-overlay](docs/UPGRADING.md#implicit-environment-overlay)。
 - Livecell：`LivecellAppCtx::call` 不再需要 `fly` feature，返回 `Result<T, PageCallError>`（facade 路径 `kxed::plugins::livecell::PageCallError`）：页面 `event` 里 `?` 转成 `LiveError`（按 `live_error_of`），Fly Resource service 里 `?` 转成 `ResourceError`（按 `resource_error_of`）；非 Fly 页面不再写 `.map_err(live_error_of)`。见 [livecell-page-call](docs/UPGRADING.md#livecell-page-call)。
 - Task：`TaskId`、`CronScheduleId`、`CronOccurrenceId` 在 JSON、`Path`、`Query` 里是与 `Display` 相同的字符串，原来是整数数组，二进制 wire 与持久化不变；`lookup_task` 与 `lookup_schedule` 收 id 本身或它的文本（`IntoTaskId`、`IntoCronScheduleId`）。见 [task-id-text](docs/UPGRADING.md#task-id-text)。
+- `CallRetry::run` 返回 `Result<T, E>`，自定义错误直接 `?`；需要调用次数时用新增的 `run_counted`，返回 `Result<Retried<T>, Retried<E>>`。见 [call-retry-run](docs/UPGRADING.md#call-retry-run)。
 - 跨进程声明名在预检报告、公开类型与指标里统一叫 name：报告行前缀 `identity:` 改为 `name:`，`kxed::config::DeclaredIdentity`、`IdentityKind` 改名 `DeclaredName`、`NameKind`，字段 `identity` 改名 `name`，`ConfigReport::identities` 改名 `names`；指标 `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`，`kxed_dispatch_schema_mismatch_total` 的 `reason="identity"` 改为 `reason="name"`。见 [declared-names-report](docs/UPGRADING.md#declared-names-report)。
 
 ### 新增
@@ -304,7 +305,7 @@
 - `KXED_CONFIG_CHECK` 除 `1` 外也接受不分大小写的 `true` 与 `yes`；原来写成 `true` 时进程正式启动，构建期预检停在监听上。
 - Task 上限常量 `MAX_TASK_INPUT_BYTES`（63,001）、`MAX_TASK_RESULT_BYTES`（64,504）由 `kxed_task` 导出，facade 经 `kxed::limits` 导出它们与 `MIN_ENCODED_RESULT_BYTES`；`kxed::plugins::cache` 导出 `MAX_TTL`。
 - 授权：`AccessError::InvalidGrants(GrantsError)` 与 `From<GrantsError> for AccessError`，`GuardAccess` 里写 `Ok(Grants::new(..)?)`；来源返回不合规的角色或权限时为 500 `authorization_invalid_grants`（`Settled`），与来源故障的 503 `authorization_unavailable` 区分；authz 对应新增 `AuthorizationError::GrantsInvalid`，只计 deny，不计 unavailable。`AccessError` 实现 `CallFailure` 与 `Into<AppErr>`。
-- `impl<E: Into<AppErr>> From<Retried<E>> for AppErr`，handler 里直接写 `CallRetry::run(..).await?`，响应取最后一次的错误；`TaskOutputError<E>` 实现 `CallFailure`，code、分类与 `may_have_executed` 和转成 `AppErr` 后一致。
+- `impl<E: Into<AppErr>> From<Retried<E>> for AppErr`，handler 里对 `CallRetry::run_counted(..).await` 直接 `?`，响应取最后一次的错误；`TaskOutputError<E>` 实现 `CallFailure`，code、分类与 `may_have_executed` 和转成 `AppErr` 后一致。
 - fuzz-check 除核对 `fuzz/Cargo.lock` 外，还在 `fuzz/rust-toolchain.toml` 固定的 nightly 上 `cargo check` 全部 harness 与测试；`cargo xtask doctor` 在计划含 fuzz-check 时检查这个 nightly。
 - 错误转换：`From<DbErr> for PluginError` 只带错误类别与数据库错误码，`From<SearchError> for PluginError`，`Plugin::start` 里迁移、建索引直接 `?`，`PluginError::context` 不再用来包 `DbErr`；Fly 的 seaorm feature 新增 `From<StoreError> for RecordError`，表格取数闭包里 store 结果直接 `?`。
 - `AppCtxPresence::is_online` 与 `is_online_local` 与 `push` 一样接受 `impl Into<Uid>`，`Uid` 新增 `From<&Uid>`，原来的 `is_online(&uid)` 照常编译。
