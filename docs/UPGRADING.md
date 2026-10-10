@@ -2979,7 +2979,7 @@ rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yam
 
 ## task-version-fields
 
-引入提交：Unreleased
+引入提交：`947ad66a`（2026-10-10）
 
 Task 声明不再带版本号，死信与积压统计里只剩声明名字：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，同名的旧记录与新记录合成一行。task-queues 示例的 `/admin/tasks/dead` 与 `/admin/tasks/backlog` 输出随之不再带 `version`。
 
