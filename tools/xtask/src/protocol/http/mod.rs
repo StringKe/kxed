@@ -1,13 +1,15 @@
 mod local;
+mod metrics;
 mod response;
 
 use super::{retry, Options};
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::Duration;
 
 pub(crate) use local::request_within;
+pub use metrics::check_cron;
 pub(crate) use response::parse;
 pub use response::Response;
 
@@ -30,13 +32,7 @@ pub fn check(options: &Options) -> Result<()> {
         contains(&root, b"HTTP + WebSocket + TCP + UDP + Task + Event"),
         "root response omitted the protocol contract"
     );
-    let audit = ok(
-        options,
-        "POST",
-        "/audit",
-        Some(br#"{"text":"protocol-smoke"}"#),
-    )?;
-    ensure!(audit.starts_with(b"accepted"), "unexpected audit response");
+    metrics::check_audit(options)?;
     let computed = ok_response(
         options,
         "POST",
@@ -59,7 +55,7 @@ pub fn check(options: &Options) -> Result<()> {
         options.min_mapper_pids
     );
     check_jobs(options)?;
-    check_metrics(options)
+    metrics::check_metrics(options)
 }
 
 fn check_jobs(options: &Options) -> Result<()> {
@@ -119,70 +115,6 @@ pub(crate) fn operations(options: &Options, path: &str) -> Result<Response> {
         ),
         None => request(options, "GET", path, None),
     }
-}
-
-fn check_metrics(options: &Options) -> Result<()> {
-    let response = operations(options, "/metrics")?;
-    if options.public_metrics_denied && options.management_port.is_none() {
-        ensure!(
-            matches!(response.status, 403 | 404),
-            "public metrics returned {}",
-            response.status
-        );
-        return Ok(());
-    }
-    ensure!(
-        response.status == 200,
-        "metrics returned {}",
-        response.status
-    );
-    for metric in [
-        "kxed_ready 1",
-        "kxed_connections",
-        "kxed_fabric_sessions",
-        "kxed_fabric_live_nodes",
-        "kxed_presence_uids",
-        "kxed_task_started_total",
-        "kxed_task_terminal_total",
-        "kxed_task_ready_items",
-    ] {
-        ensure!(
-            contains(&response.body, metric.as_bytes()),
-            "metrics omitted {metric}"
-        );
-    }
-    if options.public_only {
-        ensure!(
-            contains(&response.body, b"kxed_ready 1\n"),
-            "public-only process is not ready"
-        );
-    }
-    Ok(())
-}
-
-pub fn check_cron(options: &Options) -> Result<()> {
-    retry("Cron fire", Duration::from_secs(35), || {
-        let response = operations(options, "/metrics")?;
-        ensure!(
-            response.status == 200,
-            "metrics returned {}",
-            response.status
-        );
-        let metrics = response.body;
-        let accepted = metric_value(
-            &metrics,
-            "kxed_task_cron_occurrence_total{outcome=\"accepted\"}",
-        )?;
-        let started = metric_value(
-            &metrics,
-            "kxed_task_started_total{mode=\"normal\",trigger=\"cron\"}",
-        )?;
-        ensure!(
-            accepted > 0.0 && started > 0.0,
-            "Cron accepted {accepted} occurrences and started {started} Tasks"
-        );
-        Ok(())
-    })
 }
 
 pub fn request(
@@ -322,16 +254,6 @@ fn ok_response(
         String::from_utf8_lossy(&response.body)
     );
     Ok(response)
-}
-
-fn metric_value(payload: &[u8], name: &str) -> Result<f64> {
-    let payload = std::str::from_utf8(payload)?;
-    for line in payload.lines() {
-        if let Some(value) = line.strip_prefix(&format!("{name} ")) {
-            return Ok(value.parse()?);
-        }
-    }
-    bail!("metric {name} is absent")
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
