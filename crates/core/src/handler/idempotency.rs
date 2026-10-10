@@ -16,7 +16,7 @@ pub struct IdempotencyKeyHeader(String);
 impl IdempotencyKeyHeader {
     /// 按请求的 primary guard 身份给客户端键加作用域，extractor 与 handler 自己拼键（传 `ctx.request_context()`）共用这一个入口。
     /// 已认证是 `<guard>:<subject 字节数>:<subject>:<key>`，匿名是 `-:<key>`：guard 名以小写字母开头，两类键不相交；subject 带字节数，
-    /// 含 `:` 的 subject 拼不出别人的键。认证存储不可用时返回 503，不落进匿名作用域。按用户隔离，同一 subject 在不同租户下共用键。
+    /// 含 `:` 的 subject 拼不出别人的键。全部匿名请求共享 `-:`，匿名接口的客户端键要不可猜。认证存储不可用时返回 503，不落进匿名作用域。按用户隔离，同一 subject 在不同租户下共用键。
     pub fn scope(context: Option<&RequestContext>, key: &str) -> Result<Self, AppErr> {
         if context.is_some_and(RequestContext::identity_unavailable) {
             return Err(AppErr::authentication_unavailable());

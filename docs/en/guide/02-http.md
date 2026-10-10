@@ -275,11 +275,11 @@ async fn place_order(
 
 It reads the `Idempotency-Key` request header: without the header it is `None`, which sets no key; an empty value or one that is not visible ASCII returns 400, a key longer than `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` after scoping returns 400 at `.await`, and both carry the code `task_invalid_idempotency_key`. An endpoint that requires a key declares the parameter as `IdempotencyKeyHeader`, and a missing header returns the same 400.
 
-Task and Event keys are scoped by `(declared name, key)` and shared by every caller: a resend with the same key reuses the first submitter's Task or event, and different content returns `IdempotencyConflict`. So `IdempotencyKeyHeader` puts the client key into a caller scope: a request authenticated on the primary guard gets `<guard>:<subject byte length>:<subject>:<client key>`, and an anonymous request (including one signed in only on another guard) gets `-:<client key>`. The two kinds never overlap: two users sending the same key get two records, and an anonymous request cannot spell a user's key.
+Task and Event keys are scoped by `(declared name, key)` and shared by every caller: a resend with the same key reuses the first submitter's Task or event, and different content returns `IdempotencyConflict`. So `IdempotencyKeyHeader` puts the client key into a caller scope, and two signed-in users sending the same key get two records; keys are scoped per user, not per tenant.
 
-Keys are scoped per user, not per tenant: the same user sending the same key under two tenants hits the same record. Anonymous keys are shared by every anonymous caller, so clients should send an unpredictable value such as a random UUID. When the authentication store is temporarily unavailable it returns 503 with `Retry-After` instead of falling back to the anonymous scope. The combined length is bounded by `MAX_IDEMPOTENCY_KEY_BYTES`.
+Every anonymous request shares one scope, so two anonymous clients sending the same key hit the same record; clients of an anonymous endpoint should send a value nobody can guess, such as a random UUID, and an endpoint that needs isolation signs the caller in first. The key format, the length bound and the 503 when the authentication store fails are in [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等).
 
-When a handler builds its own key for `.key(..)`, use the same scope: `.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`, which also returns the 503 when the authentication store is unavailable.
+When a handler builds its own key for `.key(..)`, use the same scope: `.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`.
 
 The runnable version is `POST /tasks/sleep` in the [full-backend example](../../../examples/full-backend/README.md).
 
