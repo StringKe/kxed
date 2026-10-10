@@ -7,16 +7,16 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 ## 执行门禁
 
 - 完整入口是 `cargo xtask gate`，步骤顺序及命令由 `CONTRIBUTING.md` 的「本地门禁」维护，其中 `advisory` 步骤执行依赖 advisory 门禁，`browser-regression` 步骤用本机 Chrome 跑 Livecell 真实浏览器回归。
-- gate 第一步 `msrv` 核对 `workspace.package.rust-version`、`rust-toolchain.toml` 的 `channel` 与 PATH 上 `rustc --version` 三者一致，后续编译步骤因此都在 `rust-version` 声明的版本上运行；`RUSTUP_TOOLCHAIN` 或 mise 换掉 rustc 时这一步失败。
+- gate 第一步 `msrv` 核对 `workspace.package.rust-version`、`rust-toolchain.toml` 的 `channel` 与 PATH 上 `rustc --version` 三者一致，后续编译步骤因此都在 `rust-version` 声明的版本上运行。`rust-toolchain.toml` 是唯一版本来源，xtask 不改写 `PATH` 与 `RUSTUP_TOOLCHAIN`；全局 mise 的 rust 版本覆盖它时这一步失败，修法是 `mise settings add idiomatic_version_file_enable_tools rust` 或删掉全局 rust 版本。
 - gate 与 release 在第一步之前按计划内步骤检查前置工具（与 `cargo xtask doctor` 同一份清单）；gate 启动时清除全部 `KXED_TEST_*` 变量并打印清除清单，Task 存储用例在 SQLite 临时文件上运行；计划含 `cluster-smokes` 时先检查三个 smoke 的端口，`KXED_SMOKE_PORT_BASE` 可整体挪到另一段。`code-shape` 之后是 `manifest-check`（`[workspace.dependencies]` 登记的依赖成员必须 `workspace = true` 继承，并核对 crate 依赖方向，见 `docs/LAYOUT.md` 第 1 节）与 `docs-check`；`docs-check` 的规则清单见 `CONTRIBUTING.md` 的「文档维护」，包括目录树、链接锚点、补丁表、third_party 编译期标记使用方、feature 名、代码路径、指标与错误码、告警数、前置工具表、英文版代码块一致、CHANGELOG 到 UPGRADING 的链接、提交哈希可达、集群一致键表、散文引用的配置键、扩容指南的进程内数据面表与轮次命令副本，扫描范围含 `.stdai/standards/`。
-- 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static、perf-smoke），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 在 `target/all-features` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。`perf-smoke` 在本机 release 构建上按同一轮比值对照宽松上限，判据见 `docs/BENCH.md` 第 3.10 节。
+- 发布 crate 或改动部署配置前另外运行 `cargo xtask release`（package、license、rustdoc、compose、deploy-static、perf-smoke），它不进入日常 gate。`license` 用 `cargo deny check licenses` 按根 `deny.toml` 判定；`rustdoc` 以 `RUSTDOCFLAGS=-D warnings` 跑 `cargo doc`，只做 lint，HTML 不发布。日常 gate 不生成 rustdoc HTML。`perf-smoke` 在本机 release 构建上按同一轮比值对照宽松上限，判据见 `docs/BENCH.md` 第 3.10 节。
 - 仓库没有托管 CI。发布前与定时运行的收尾入口是 `cargo xtask verify-all`：依次跑 gate、release、部署 smoke（按 HEAD 构建 image 后跑全部 Compose 拓扑、容器与 EC2 proxy smoke）、测试服务、真实库轮次、fuzz 与 reliability，不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记索引，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行，`--allow-dirty` 才放行并在记录里注明。
 - 发布前在 Linux（root 或无密码 sudo）运行 `cargo xtask reliability`（C 系列、Resident 与 Task 分区的多进程场景）。缺条件的步骤记 UNKNOWN，整体以非零退出，UNKNOWN 不算 PASS。
 - 首个失败处停止。修复后用 `cargo xtask gate --from <step>` 续跑，禁止从头重跑。`--only <step>` 运行单步，`--list` 查看步骤名。
-- all-features 的 clippy、test-build、test、doctest 使用 `CARGO_TARGET_DIR=target/all-features`。default features 的 examples、guide-check、smoke-build 与三个 smoke 不穿插 all-features 命令；examples 与 guide-check 并发运行（`examples-and-guides`），三个 smoke 由 `smoke-build` 先构建再并发运行（`cluster-smokes`），子步骤可用 `--only` 单独运行。
+- all-features 与 default features 共用默认 `target/`，两组中间产物按哈希并存；不带哈希的最终二进制（`target/debug/<bin>` 与 `target/debug/examples/<name>`）会被另一组重新链接，所以 `smoke-build` 与三个 smoke 之间不插入 all-features 构建；examples 与 guide-check 并发运行（`examples-and-guides`），三个 smoke 由 `smoke-build` 先构建再并发运行（`cluster-smokes`），子步骤可用 `--only` 单独运行。
 - 同一轮工作中，昂贵的完整 clippy、test 和 example check 由最终接线环节统一运行一次。中间修改按需运行局部 check 与行为测试，避免提前执行后因后续修改失效。
 - gate 的 `test-build` 步用 `cargo nextest run --no-run` 加同一组构建参数（不含 `--no-fail-fast`）只构建测试，`test` 步再运行 `cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features`，一次给出全部失败清单；nextest 不跑 doctest，rustdoc 示例由 `doctest` 步骤验证。
-- 不删除 `target/`、不运行 `cargo clean`，不修改 debug profile 来加速一轮验证；这些动作会触发全量重编。
+- `target/` 是可重建缓存。只有一个 `target/`，另有 guide-check、package-consumers 两个独立 workspace 的构建目录与 `fuzz/target`；升级 `rust-toolchain.toml` 后或占用过大时直接 `cargo clean`（或删除 `target/debug/incremental`），接受一次全量重编。不为临时实验或 worktree 新建 `CARGO_TARGET_DIR`，不为加速一轮验证修改 debug profile。
 - fuzz 运行不进日常 gate，入口是本机的 `cargo xtask fuzz run`；gate 只有 `fuzz-check`，核对 `fuzz/Cargo.lock` 与根锁一致，并在 `fuzz/rust-toolchain.toml` 固定的 nightly 上 `cargo check` fuzz workspace。改根 `Cargo.lock` 时同时运行 `cargo xtask fuzz lock` 并提交 `fuzz/Cargo.lock`，否则 `fuzz-check` FAIL。
 
 ## 额外触发
@@ -27,7 +27,7 @@ description: kxed 门禁顺序、依赖 advisory 成立条件和证据词汇
 
 Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库：运行 `cargo xtask services rounds --sql pg --only task-sql` 与 `--sql mysql --only task-sql`，冻结用例另跑 `--only task-sql-pause`，服务器时钟跳变另跑 `--only task-sql-clock`（faketime 库镜像），连接回池黑洞另跑 `--only task-sql-blackhole`（netfilter 镜像）；这三轮只在 pg 与 mysql 上运行，镜像先用 `docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime` 构建。
 
-`task-sql` 轮次的命令是 `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))`。
+`task-sql` 轮次的命令是 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))`。
 
 只适用于部分后端的用例在其他后端上 panic，不打印 SKIP 后通过；各后端的排除项由 `commands.rs` 的 `task_sql_filter` 生成，清单见 `CONTRIBUTING.md`。本文与 `CONTRIBUTING.md` 里的 `task-sql`、`task-kv` 命令是 `commands.rs` 的副本，由 `docs-check` 逐字核对，改命令只改 `commands.rs`。SQLite 专属用例以 `sqlite_` 开头。workspace 默认只覆盖 SQLite，缺少后端时该项记 UNKNOWN。
 

@@ -34,11 +34,11 @@ Panel 的文案目录由 `Panel::build_catalog()` 组装：SDUI、Fly 内置的 
 
 ```bash
 cargo test --locked -p kxed-livecell-fly
-CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features
+cargo test --locked -p kxed-livecell-fly --all-features
 ```
 
 共享数据库验证使用专用 fixture。`KXED_FLY_TEST_DATABASE_URL` 指向 `127.0.0.1` 上名为 `kxed_task_test` 的 PostgreSQL、MySQL 或 TiDB 数据库。仓库根 `compose.yaml` 已预建这个库，变量由 `cargo xtask services env --sql <pg|mysql|tidb>` 生成，见 [贡献指南](../../../CONTRIBUTING.md#本地测试服务)。CRUD 用例创建并清理 `kxed_fly_test_*` 表，包含失败后的清理；账户用例在每个用例开始时删除并重建 `SeaOrmAccountService` 的五张 `fly_*` 表。
 
 ```bash
-CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored
+cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored
 ```

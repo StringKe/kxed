@@ -187,6 +187,7 @@ fn fuzz_check_compiles_every_harness_and_test_on_the_pinned_nightly() {
     let channel = super::run::channel(&root).unwrap();
     assert!(channel.starts_with("nightly-"), "{channel}");
     let command = super::check_command(&root, &channel);
+    assert_eq!(command.get_program(), "rustup");
     let args: Vec<_> = command
         .get_args()
         .map(|arg| arg.to_str().unwrap())
@@ -194,6 +195,9 @@ fn fuzz_check_compiles_every_harness_and_test_on_the_pinned_nightly() {
     assert_eq!(
         args,
         [
+            "run",
+            channel.as_str(),
+            "cargo",
             "check",
             "--locked",
             "--manifest-path",
@@ -204,7 +208,6 @@ fn fuzz_check_compiles_every_harness_and_test_on_the_pinned_nightly() {
     );
     let envs: Vec<_> = command.get_envs().collect();
     let name = std::ffi::OsStr::new;
-    assert!(envs.contains(&(name("RUSTUP_TOOLCHAIN"), Some(name(channel.as_str())))));
     assert!(envs.contains(&(name("CARGO_TARGET_DIR"), None)));
     assert_eq!(command.get_current_dir(), Some(root.as_path()));
 }

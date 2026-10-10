@@ -100,12 +100,14 @@ pub fn run(args: Vec<String>) -> Result<()> {
     check_accepted(out)
 }
 
-fn cargo_check(out: &Path) -> Result<std::process::Output> {
-    let mut command = Command::new("cargo");
+fn check_command(out: &Path) -> Command {
+    let mut command = support::standalone_cargo(out, &out.join("target"));
+    command.arg("check");
     command
-        .current_dir(out)
-        .env("CARGO_TARGET_DIR", out.join("target"))
-        .arg("check");
+}
+
+fn cargo_check(out: &Path) -> Result<std::process::Output> {
+    let mut command = check_command(out);
     println!("+ {}", support::command_display(&command));
     command.output().context("could not run cargo check")
 }
@@ -256,8 +258,20 @@ pub(crate) fn pin(manifest: &str, rev: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse, patch_fence, pin, quick_start, with_edition, with_feature, NETWORK_SQL_FEATURES,
+        check_command, parse, patch_fence, pin, quick_start, with_edition, with_feature,
+        NETWORK_SQL_FEATURES,
     };
+    use crate::support::env_of;
+
+    #[test]
+    fn the_consumer_checks_without_incremental_inside_its_own_directory() {
+        let command = check_command(std::path::Path::new("/out"));
+        assert_eq!(env_of(&command, "CARGO_INCREMENTAL"), Some("0".as_ref()));
+        assert_eq!(
+            env_of(&command, "CARGO_TARGET_DIR"),
+            Some("/out/target".as_ref())
+        );
+    }
 
     const README: &str = "# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n```rust\nfn main() {}\n```\n\n```bash\ncargo run\n```\n\n## 依赖补丁\n\n```toml\n[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n## 文档\n\n```toml\nignored = true\n```\n";
 

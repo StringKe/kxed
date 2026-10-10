@@ -271,7 +271,7 @@ pub(super) fn cmin(name: &str) -> Result<()> {
     )
 }
 
-/// 显式设置 `RUSTUP_TOOLCHAIN`，覆盖启动时固定的稳定版 channel；`rustup toolchain install` 对已装的日期是 no-op。
+/// `rustup toolchain install` 对已装的日期是 no-op。
 fn prepare(root: &Path) -> Result<String> {
     let channel = channel(root)?;
     support::run(Command::new("rustup").args([
@@ -296,12 +296,13 @@ pub(super) fn channel(root: &Path) -> Result<String> {
     )
 }
 
-/// fuzz 产物固定在 `fuzz/target`，外部 `CARGO_TARGET_DIR` 会让 nightly 与 ASan 产物混进稳定版目录。
+/// mise shim 会按目录重新注入 `RUSTUP_TOOLCHAIN`，只设环境变量选不中 nightly；`rustup run` 还把 rustup proxy 放到 PATH 最前，
+/// cargo-fuzz 再调起的 cargo 与 rustc 也落在同一 nightly。外部 `CARGO_TARGET_DIR` 会让 nightly 与 ASan 产物混进稳定版目录。
 pub(super) fn nightly(root: &Path, channel: &str) -> Command {
-    let mut command = Command::new("cargo");
+    let mut command = Command::new("rustup");
     command
         .current_dir(root)
-        .env("RUSTUP_TOOLCHAIN", channel)
+        .args(["run", channel, "cargo"])
         .env_remove("CARGO_TARGET_DIR");
     command
 }

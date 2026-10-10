@@ -12,6 +12,20 @@ fn error(markdown: &str) -> String {
 }
 
 #[test]
+fn guide_projects_build_offline_without_incremental_in_the_shared_guide_target() {
+    let command =
+        super::stage_command(Path::new("/g/hello"), Path::new("/g/cargo-target"), "build");
+    assert_eq!(
+        command.get_args().collect::<Vec<_>>(),
+        ["build", "--offline"]
+    );
+    assert_eq!(command.get_current_dir(), Some(Path::new("/g/hello")));
+    let env = |name| crate::support::env_of(&command, name);
+    assert_eq!(env("CARGO_INCREMENTAL"), Some("0".as_ref()));
+    assert_eq!(env("CARGO_TARGET_DIR"), Some("/g/cargo-target".as_ref()));
+}
+
+#[test]
 fn create_then_append_concatenates_and_full_content_replaces() {
     let markdown = guide(
         "新建 `src/a.rs`：\n\n```rust\nfn a() {}\n```\n\n在 `src/a.rs` 末尾追加两行：\n\n```rust\nfn b() {}\n```\n\n到这一步 `src/main.rs` 的完整内容是：\n\n```rust\nmod a;\nfn main() {}\n```\n",

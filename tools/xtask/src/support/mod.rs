@@ -169,11 +169,41 @@ pub fn target_directory(root: &Path) -> Result<PathBuf> {
     metadata_target_directory(&cargo_metadata(root)?)
 }
 
+/// 仓库外的独立 workspace 运行次数少、每次接近全量构建，incremental 缓存只占磁盘不提速。
+pub fn standalone_cargo(directory: &Path, target: &Path) -> Command {
+    let mut command = Command::new("cargo");
+    command
+        .current_dir(directory)
+        .env("CARGO_TARGET_DIR", target)
+        .env("CARGO_INCREMENTAL", "0");
+    command
+}
+
+#[cfg(test)]
+pub fn env_of<'a>(command: &'a Command, name: &str) -> Option<&'a std::ffi::OsStr> {
+    command
+        .get_envs()
+        .find(|(key, _)| *key == name)
+        .and_then(|(_, value)| value)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{failure_log_tail, metadata_target_directory};
+    use super::{env_of, failure_log_tail, metadata_target_directory, standalone_cargo};
     use serde_json::json;
     use std::path::Path;
+
+    #[test]
+    fn standalone_workspaces_build_without_incremental_into_their_own_target() {
+        let command = standalone_cargo(Path::new("/work/guide"), Path::new("/work/target/g"));
+        assert_eq!(command.get_program(), "cargo");
+        assert_eq!(command.get_current_dir(), Some(Path::new("/work/guide")));
+        assert_eq!(env_of(&command, "CARGO_INCREMENTAL"), Some("0".as_ref()));
+        assert_eq!(
+            env_of(&command, "CARGO_TARGET_DIR"),
+            Some("/work/target/g".as_ref())
+        );
+    }
 
     #[test]
     fn an_oversized_failure_log_keeps_the_tail_and_says_it_was_truncated() {

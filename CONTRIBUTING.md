@@ -127,10 +127,10 @@ cargo xtask manifest-check
 cargo xtask docs-check
 cargo audit --deny warnings --file Cargo.lock && cargo audit --deny warnings --file fuzz/Cargo.lock && cargo audit --deny warnings --file <target>/advisory/third-party.lock
 cargo xtask fuzz check
-CARGO_TARGET_DIR=target/all-features cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-CARGO_TARGET_DIR=target/all-features cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
-CARGO_TARGET_DIR=target/all-features cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
-CARGO_TARGET_DIR=target/all-features cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
+cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
+cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
 cargo check --locked -p 'kxed-example-*' -p renamed-event-consumer -p renamed-facade-consumer -p renamed-resident-consumer -p renamed-task-consumer
 cargo xtask guide-check
 cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"
@@ -139,7 +139,7 @@ cargo xtask default-process-smoke & cargo xtask livecell-cluster-smoke & cargo x
 cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
 ```
 
-第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`RUSTUP_TOOLCHAIN` 或 mise 等工具把 rustc 换成其他版本时，这一步失败并写出实际版本。
+第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`rust-toolchain.toml` 是唯一版本来源，xtask 不改写 `PATH` 与 `RUSTUP_TOOLCHAIN`。全局 mise 配了 rust 版本时，mise 导出的 `RUSTUP_TOOLCHAIN` 优先于 `rust-toolchain.toml`，这一步失败并写出实际版本；执行 `mise settings add idiomatic_version_file_enable_tools rust` 让 mise 读取 `rust-toolchain.toml`，或删掉全局配置里的 rust 版本，再用 `rustup show active-toolchain` 核对显示 `1.98.1`。
 
 gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本；它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计）：`kxed-macros`、`kxed-i18n` 不依赖其他成员，`kxed-core` 只依赖 `kxed-macros`（为再导出 `#[derive(ConfigSection)]`），`kxed-livecell` 只依赖 `kxed-i18n`，`kxed-fabric` 只依赖 `kxed-core`，`kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`，`kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`，`kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate，`plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin，`kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，facade 对官方 plugin 的依赖都是 optional；违反时逐条打印 `crate -> 依赖`。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
 
@@ -148,7 +148,7 @@ gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清
 ```bash
 cargo xtask package
 cargo deny --locked check licenses
-CARGO_TARGET_DIR=target/all-features RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --exclude xtask --no-deps --all-features --lib
+RUSTDOCFLAGS='-D warnings' cargo doc --locked --workspace --exclude xtask --no-deps --all-features --lib
 deploy/compose/validate.sh
 tests/deploy/static.sh
 cargo xtask perf-smoke
@@ -158,7 +158,9 @@ cargo xtask perf-smoke
 
 `package` 从 `cargo metadata` 取出 workspace 里没有 `publish = false` 的包，一次 `cargo package` 打包，再把 `tests/repo/fixtures/` 下每个 consumer 工程对解包后的 tarball 编译运行，consumer 工程带上根 manifest 的 `[patch.crates-io]`。`license` 按根 `deny.toml` 的许可证白名单检查全部依赖。`rustdoc` 以 `-D warnings` 生成全部 library 的文档，只做 lint，HTML 不发布；日常 gate 不生成 rustdoc HTML，文档示例由 `doctest` 步编译运行。完整发布步骤见 [发布流程](docs/RELEASING.md)。
 
-`--all-features` 三条用独立的 `CARGO_TARGET_DIR`。`--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。`cargo test --doc` 对每个 library 串行跑一次 `rustdoc --test`，没有代码块的 crate 也要完整展开一遍，因此 doctest 步骤先扫描 library 源码：doc 注释含代码块，或 `include_str!` 引入的文件含代码块（路径不是字面量时按含有处理）的 package 才进入 `-p` 列表。没有代码块的 crate 产生不了 doctest，覆盖不变。workspace 的 all-features 组合与 example、smoke 用的 default features 组合 fingerprint 不同，共用一个 target 目录会让两组互相失效缓存，每次切换都全量重编整条依赖链。分开之后两套缓存并存。
+`--all-targets` 不编译 doctest，所以 rustdoc 示例（包括用 `include_str!` 引入 README 的 crate 文档）由单独的 `--doc` 步骤验证。`cargo test --doc` 对每个 library 串行跑一次 `rustdoc --test`，没有代码块的 crate 也要完整展开一遍，因此 doctest 步骤先扫描 library 源码：doc 注释含代码块，或 `include_str!` 引入的文件含代码块（路径不是字面量时按含有处理）的 package 才进入 `-p` 列表。没有代码块的 crate 产生不了 doctest，覆盖不变。
+
+all-features 与 default features 共用默认 `target/`：feature 组合、profile 与 rustc 版本都进入产物文件名的哈希，两组中间产物并存，交替构建不重编依赖。只有不带哈希的最终二进制（`target/debug/<bin>` 与 `target/debug/examples/<name>`）会被另一组重新链接，所以 `smoke-build` 与三个 smoke 之间不插入 all-features 构建。
 
 测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。
 
@@ -192,7 +194,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 门禁里最贵的是 `--all-features` 的 clippy、test-build 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
-下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 与 `target/all-features` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的锁核对约 0.5 秒，之后的 nightly `cargo check` 首次要编译整个 fuzz 依赖图，增量耗时未计时；`manifest-check` 只读一次 `cargo metadata`，与锁核对同一量级。
+下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的锁核对约 0.5 秒，之后的 nightly `cargo check` 首次要编译整个 fuzz 依赖图，增量耗时未计时；`manifest-check` 只读一次 `cargo metadata`，与锁核对同一量级。
 
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
@@ -208,7 +210,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | `test-build` | 44s | 合计 | 约 8 分半 |
 | `test` | 56-64s | | |
 
-不要为了加速删 `target/`。`cargo clean` 换来的是几十分钟全量重编，不是加速。
+`target/` 是可重建缓存。仓库只用一个 `target/`，另有 `target/guide-check/cargo-target`、`target/package-consumers/target` 两个独立 workspace 的构建目录与 nightly 的 `fuzz/target`；guide-check、package-consumers 与 `readme-consumer` 以 `CARGO_INCREMENTAL=0` 构建，不积累 incremental 缓存。cargo 不回收旧产物，升级 `rust-toolchain.toml` 后或占用过大时直接 `cargo clean`（或只删 `target/debug/incremental`），接受一次全量重编。临时实验与 worktree 不新建 `CARGO_TARGET_DIR`：每个 worktree 用自己的默认 `target/`，删除 worktree 时一并删除。
 
 依赖门禁是 gate 的 `advisory` 步骤，可用 `cargo xtask gate --only advisory` 单独运行。它需要 `cargo install cargo-audit --locked`，工具缺失时该步骤为 `FAIL`。步骤固定为：
 
@@ -273,11 +275,11 @@ cargo xtask fuzz cmin --target T
 | `plugins/seaorm/tests/ui/fail/` | `#[audit]` 的报错 | `kxed-plugin-seaorm` 自己的测试 |
 
 ```bash
-TRYBUILD=overwrite CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed --all-features --test macro_ui
+TRYBUILD=overwrite cargo test --locked -p kxed --all-features --test macro_ui
 TRYBUILD=overwrite cargo test --locked -p kxed-plugin-seaorm --test audit_ui
 ```
 
-这两条只用来重新生成快照，`overwrite` 模式下输出漂移也照样通过，不能作为 PASS 证据。校验快照与当前输出一致用不带 `TRYBUILD` 的同一条命令（如 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed --all-features --test macro_ui`），验证记录写它的结果；重新生成过时另记 `git diff` 的结论。
+这两条只用来重新生成快照，`overwrite` 模式下输出漂移也照样通过，不能作为 PASS 证据。校验快照与当前输出一致用不带 `TRYBUILD` 的同一条命令（如 `cargo test --locked -p kxed --all-features --test macro_ui`），验证记录写它的结果；重新生成过时另记 `git diff` 的结论。
 
 第一条同时刷新 `fail/` 与 `fail_all_features/`。只在 default features 下运行 `macro_ui` 时 `fail_all_features/` 不编译，要到 gate 的 all-features `test` 步才会发现快照过期。某个 `fail/` 用例在两种组合下输出不同时，把它移到 `fail_all_features/`。文档引用的报错原文以快照为准。
 
@@ -412,24 +414,24 @@ cargo xtask services rounds --list
 
 | 轮次 | 后端 | 命令 |
 |---|---|---|
-| `task-sql` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests\|settlement_tests\|admission_tests)::/))`，排除项见下表 |
-| `task-sql-pause` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause` 数据库容器，单独成轮串行运行 |
-| `task-sql-clock` | pg、mysql | `CARGO_TARGET_DIR=target/all-features cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E 'binary(storage_sql) & test(/^server_clock::<postgres\|mysql>::/)'`；用例按引擎自起 faketime 库容器，在运行中跳变服务器墙钟，不读轮次的共享库；TiDB 没有 faketime 镜像，不在此轮 |
+| `task-sql` | pg、mysql、tidb | `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(<基础筛选>) & !(<本后端排除项>)'`，基础筛选是 `(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) \| (kind(lib) & test(/^storage::sql::transaction::(tests\|cancel_tests\|settlement_tests\|admission_tests)::/))`，排除项见下表 |
+| `task-sql-pause` | pg、mysql | `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；它会 `docker pause` 数据库容器，单独成轮串行运行 |
+| `task-sql-clock` | pg、mysql | `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --test storage_sql -E 'binary(storage_sql) & test(/^server_clock::<postgres\|mysql>::/)'`；用例按引擎自起 faketime 库容器，在运行中跳变服务器墙钟，不读轮次的共享库；TiDB 没有 faketime 镜像，不在此轮 |
 | `task-sql-blackhole` | pg、mysql | 同上的 nextest 命令，筛选 `binary(storage_sql) & test(/^faults::blackhole_release::/)`；用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，证明连接回池时探测失败的连接被丢弃，以及空闲连接回收与关池的优雅关闭不等服务端回包；后两条在 MySQL 上断言连接走 TLS，是 sqlx-core TLS 补丁的回归用例（见 [third_party](third_party/README.md#sqlx-core-090)） |
 | `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres,migration --lib --test audit -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration --lib --test audit -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例、FencedTable 的 claim、commit 计数用例与 `migrate_serialized` 的并发迁移用例 |
-| `auth` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
-| `fly` | pg、mysql、tidb | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
-| `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-search --all-features --lib <用例> -- --ignored --exact` |
+| `auth` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
+| `fly` | pg、mysql、tidb | `cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
+| `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `cargo test --locked -p kxed-plugin-search --all-features --lib <用例> -- --ignored --exact` |
 | `search-sync` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored`；`sync_processes` 自建并删除 `kxed_search_proc` schema 或库，可与其他轮次并发，测试账户需要建 schema 或建库的权限 |
 | `session-sql` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-session --features storage-postgres --test sql_shared -- --ignored`，mysql 与 tidb 换成 `--features storage-mysql`；只开所测后端的 feature，变量 `KXED_SESSION_TEST_DATABASE_URL`，两个独立的 store 实例共用一张表 |
 | `session` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-session --features redis -- --ignored` |
-| `redis` | 跟随 `--sql pg` | `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`，变量 `KXED_TEST_REDIS_URL` |
+| `redis` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`，变量 `KXED_TEST_REDIS_URL` |
 | `security-shared` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-security --features redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis`，两个独立启动的 plugin 实例扣同一个 Redis 限流计数，handler 内 `RateLimiter` 同样共用一个计数，变量 `KXED_TEST_REDIS_URL` |
 | `plugin-stack` | 跟随 `--sql pg` | `cargo test --locked -p kxed-example-plugin-stack --test integration notes_schema -- --include-ignored` |
 | `task-kv` | redis、valkey | 先 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建专用实例，再 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`；`worker_entry` 是父进程用例拉起的子进程入口，缺变量时失败，所以轮次跳过它 |
 | `upload-s3` | rustfs | 先启动 `storage` profile 的 `rustfs` 并运行 `rustfs-init`，再 `cargo test --locked -p kxed-plugin-livecell --features upload-object-store --test upload_s3 -- --ignored`；需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY` |
 | `cache` | redis、valkey | 在 `task-kv` 的专用实例上运行 `cargo test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1`，变量 `KXED_TEST_CACHE_REDIS_URL`；`--lib` 带上 lib 里已有 Redis pool 时自动选共享后端的用例；integration 用例各用自己的 `cache.redis.prefix` |
-| `redis-cluster` | 手工只能 `--only` 选择 | 先按上表重建 `redis-cluster` profile 并运行 `redis-cluster-init`，再 `CARGO_TARGET_DIR=target/all-features cargo test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture cluster::`，变量 `KXED_TEST_REDIS_CLUSTER_URL` 与 `KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX`；故障转移用例会 `docker kill` 一个主节点再 `docker start` 它，输出恢复耗时 |
+| `redis-cluster` | 手工只能 `--only` 选择 | 先按上表重建 `redis-cluster` profile 并运行 `redis-cluster-init`，再 `cargo test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture cluster::`，变量 `KXED_TEST_REDIS_CLUSTER_URL` 与 `KXED_TEST_REDIS_CLUSTER_CONTAINER_PREFIX`；故障转移用例会 `docker kill` 一个主节点再 `docker start` 它，输出恢复耗时 |
 | `redis-sentinel` | 手工只能 `--only` 选择 | 先按上表重建 `redis-sentinel` profile，再运行同一条命令，过滤器换成 `sentinel::`，变量 `KXED_TEST_REDIS_SENTINEL_URL` 与 `KXED_TEST_REDIS_SENTINEL_CONTAINER_PREFIX` |
 | `search-engines` | 手工只能 `--only` 选择，需要先启动 `search` profile | `cargo test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::child_relay`；`child_relay` 是 `sync_processes` 用例拉起的子进程入口，缺变量时失败，所以轮次跳过它 |
 | benchmark 本机诊断 | `services env --bench <pg\|mysql\|redis\|valkey>` | 见 [benchmark README](benchmark/README.md)；正式验收仍按 AWS 参考环境 |

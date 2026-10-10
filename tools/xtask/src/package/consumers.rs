@@ -93,14 +93,16 @@ fn unpack_all(
 }
 
 fn consumer_command(arguments: &[&str], consumer: &Path, target: &Path) -> Result<()> {
-    support::run(
-        Command::new("cargo")
-            .args(arguments)
-            .current_dir(consumer)
-            .env("CARGO_TARGET_DIR", target)
-            .env("CARGO_PROFILE_DEV_DEBUG", "false")
-            .env("CARGO_TERM_COLOR", "never"),
-    )
+    support::run(&mut consumer_cargo(arguments, consumer, target))
+}
+
+fn consumer_cargo(arguments: &[&str], consumer: &Path, target: &Path) -> Command {
+    let mut command = support::standalone_cargo(consumer, target);
+    command
+        .args(arguments)
+        .env("CARGO_PROFILE_DEV_DEBUG", "false")
+        .env("CARGO_TERM_COLOR", "never");
+    command
 }
 
 /// 打包的 crate 之外还要带上 `third_party/` 副本：改名的 kxed-fred、kxed-chitchat 不在 crates.io 上，
@@ -148,10 +150,29 @@ pub(super) fn third_party_packages(
 
 #[cfg(test)]
 mod tests {
-    use super::{consumer_patch_config, third_party_packages};
+    use super::{consumer_cargo, consumer_patch_config, third_party_packages};
+    use crate::support::env_of;
     use serde_json::json;
     use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn consumers_build_without_incremental_or_debuginfo_in_the_shared_consumer_target() {
+        let command = consumer_cargo(
+            &["run", "--locked"],
+            Path::new("/c/app"),
+            Path::new("/c/target"),
+        );
+        assert_eq!(command.get_args().collect::<Vec<_>>(), ["run", "--locked"]);
+        assert_eq!(command.get_current_dir(), Some(Path::new("/c/app")));
+        for (name, value) in [
+            ("CARGO_INCREMENTAL", "0"),
+            ("CARGO_PROFILE_DEV_DEBUG", "false"),
+            ("CARGO_TARGET_DIR", "/c/target"),
+        ] {
+            assert_eq!(env_of(&command, name), Some(value.as_ref()), "{name}");
+        }
+    }
 
     #[test]
     fn consumers_carry_every_third_party_copy_by_its_package_name() {

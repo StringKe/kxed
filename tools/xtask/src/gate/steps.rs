@@ -22,13 +22,9 @@ pub struct Step {
     pub action: Action,
 }
 
-const ALL_FEATURES: &[(&str, &str)] = &[("CARGO_TARGET_DIR", "target/all-features")];
-const DEFAULT_FEATURES: &[(&str, &str)] = &[];
+const NO_ENV: &[(&str, &str)] = &[];
 /// HTML 只是 lint 的副产物，不发布；stable rustdoc 没有不产 HTML 的 lint 方式。
-const RUSTDOC_LINT: &[(&str, &str)] = &[
-    ("CARGO_TARGET_DIR", "target/all-features"),
-    ("RUSTDOCFLAGS", "-D warnings"),
-];
+const RUSTDOC_LINT: &[(&str, &str)] = &[("RUSTDOCFLAGS", "-D warnings")];
 const ENGINE: Option<&str> = Some("plugins/livecell/engine");
 
 fn spawn(
@@ -73,8 +69,8 @@ fn smoke_build() -> Result<()> {
     Ok(())
 }
 
-/// 顺序与 `CONTRIBUTING.md` 一致。`--all-features` 各步用独立 `CARGO_TARGET_DIR`，
-/// 其余 default features 的步骤必须连续，中间插入 all-features 会互相失效缓存。
+/// 顺序与 `CONTRIBUTING.md` 一致。两组 feature 的中间产物按哈希共存于同一 `target/`，只有不带哈希的最终二进制
+/// （`target/debug/<bin>` 与 `target/debug/examples/<name>`）会被另一组重新链接，所以 `smoke-build` 与 smoke 之间不插入 all-features 构建。
 /// `smoke-build` 排在 bundle 之后：Livecell example 经 `include_str!` 内嵌 `assets/`。
 pub fn all() -> Vec<Step> {
     vec![
@@ -84,14 +80,14 @@ pub fn all() -> Vec<Step> {
             "cargo",
             &["fmt", "--all", "--", "--check"],
             None,
-            DEFAULT_FEATURES,
+            NO_ENV,
         ),
         spawn(
             "xtask-test",
             "cargo",
             &["test", "--locked", "-p", "xtask"],
             None,
-            DEFAULT_FEATURES,
+            NO_ENV,
         ),
         in_process("code-shape", || code_shape::run(Vec::new())),
         in_process("manifest-check", manifest_check::run),
@@ -112,7 +108,7 @@ pub fn all() -> Vec<Step> {
                 "warnings",
             ],
             None,
-            ALL_FEATURES,
+            NO_ENV,
         ),
         // 构建与运行分两步计时，`test` 复用 `test-build` 的产物。
         spawn(
@@ -130,7 +126,7 @@ pub fn all() -> Vec<Step> {
                 "--no-run",
             ],
             None,
-            ALL_FEATURES,
+            NO_ENV,
         ),
         // `cargo test` 逐个串行运行约一百个测试 binary；nextest 跨 binary 并行。doctest 由下一步覆盖。
         // xtask 的测试已由 xtask-test 步运行。
@@ -149,7 +145,7 @@ pub fn all() -> Vec<Step> {
                 "--all-features",
             ],
             None,
-            ALL_FEATURES,
+            NO_ENV,
         ),
         in_process("doctest", super::doctest::run),
         // 两者用不同的 target 目录，互不等 cargo 锁。
@@ -174,20 +170,14 @@ pub fn all() -> Vec<Step> {
                         "renamed-task-consumer",
                     ],
                     None,
-                    DEFAULT_FEATURES,
+                    NO_ENV,
                 ),
                 in_process("guide-check", guide_check::run),
             ],
         ),
-        spawn("browser-check", "vp", &["check"], ENGINE, DEFAULT_FEATURES),
-        spawn("browser-test", "vp", &["test"], ENGINE, DEFAULT_FEATURES),
-        spawn(
-            "browser-bundle",
-            "vp",
-            &["run", "bundle"],
-            ENGINE,
-            DEFAULT_FEATURES,
-        ),
+        spawn("browser-check", "vp", &["check"], ENGINE, NO_ENV),
+        spawn("browser-test", "vp", &["test"], ENGINE, NO_ENV),
+        spawn("browser-bundle", "vp", &["run", "bundle"], ENGINE, NO_ENV),
         in_process("browser-assets-clean", super::assets::browser_assets_clean),
         in_process("smoke-build", smoke_build),
         // 三者固定端口互不相交（8080 等默认端口、181xx、182xx），各自的构建在 smoke-build 之后是 no-op。
@@ -212,7 +202,7 @@ pub fn release() -> Vec<Step> {
             "cargo",
             &["deny", "--locked", "check", "licenses"],
             None,
-            DEFAULT_FEATURES,
+            NO_ENV,
         ),
         spawn(
             "rustdoc",
@@ -230,13 +220,7 @@ pub fn release() -> Vec<Step> {
             None,
             RUSTDOC_LINT,
         ),
-        spawn(
-            "compose",
-            "deploy/compose/validate.sh",
-            &[],
-            None,
-            DEFAULT_FEATURES,
-        ),
+        spawn("compose", "deploy/compose/validate.sh", &[], None, NO_ENV),
         in_process("deploy-static", super::deploy_static::run),
         in_process("perf-smoke", perf_smoke::run),
     ]

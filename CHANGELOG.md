@@ -459,5 +459,6 @@
 - `cargo xtask verify-all` 每个阶段结束后即更新验收记录与索引行，中断时未结束的阶段记 UNKNOWN 并在结论栏标注未完成；`--only`/`--skip` 局部运行时记录文件名带阶段后缀，结论与索引写明局部运行，不再打印整体 PASS。rounds 阶段总是运行 `search-engines`、`redis-cluster` 与 `redis-sentinel`，services-up 阶段同时启动 `search` profile 的 meili、typesense、clickhouse、elasticsearch 与 opensearch。bench 阶段在本机放置下把 `kxed-surfaces` 的 N=1 吞吐下限单列为 `kxed-surfaces N=1 floors` 一行 UNKNOWN，原步骤的 PASS 只覆盖正确性、过载恢复与预算，本机 verify-all 因此以非零退出。
 - `services rounds`：`seaorm` 轮次打开 `migration` feature，跑 `migrate_serialized` 的真实库并发迁移用例；`search-engines` 轮次跳过子进程入口 `sync_processes::child_relay`，它缺变量时直接失败；cache 轮次同时运行 lib 内的 ignored 用例；kv 轮次构建 `valkey-faketime` 镜像，开跑前核对所需本地镜像。缺环境变量的真实库用例直接失败，不再打印 UNKNOWN 后通过；fuzz 崩溃样本进入 `fuzz/regressions/` 并在每次运行前回放。
 - 测试里用时间戳拼的资源名（search、redis、auth、presence）加进程内序号，同进程并发用例不再撞名。
-- 仓库工具链升到 Rust `1.98.1`；xtask 启动时把子进程的工具链固定到 `rust-toolchain.toml` 的 channel，mise 等工具换掉 rustc 时 gate 照常运行。
+- 仓库工具链升到 Rust `1.98.1`，`rust-toolchain.toml` 是唯一版本来源；xtask 不改写 `PATH` 与 `RUSTUP_TOOLCHAIN`，全局 mise 的 rust 版本覆盖仓库版本时 gate 的 `msrv` 步骤失败并提示设置 `idiomatic_version_file_enable_tools rust`。
+- all-features 构建并入默认 `target/`，gate、release 与 `services rounds` 不再设置 `CARGO_TARGET_DIR=target/all-features`；guide-check、package-consumers 与 `readme-consumer` 的独立 workspace 以 `CARGO_INCREMENTAL=0` 构建。
 - CONTRIBUTING 新增提交规则：改变行为的提交带上合同、CHANGELOG 与 UPGRADING。

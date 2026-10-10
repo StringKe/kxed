@@ -78,14 +78,7 @@ pub fn run_cli(args: Vec<String>) -> Result<()> {
             let binary = cargo_target.join("debug").join(package_name(&stage.files)?);
             write_project(&root, &root_manifest, stage.files, &project)
                 .with_context(|| format!("write the project of {}", stage.label))?;
-            // 复制来的根 lock 必然要增删条目（新增本工程、去掉其他 workspace 成员），`--locked` 会拒绝；
-            // `--offline` 让 cargo 沿用 lock 中已有的版本且无法取到 lock 之外的新包。
-            let mut command = Command::new("cargo");
-            command
-                .current_dir(&project)
-                .env("CARGO_TARGET_DIR", &cargo_target)
-                .args([verb, "--offline"]);
-            support::run(&mut command)
+            support::run(&mut stage_command(&project, &cargo_target, verb))
                 .with_context(|| format!("{} does not compile", stage.label))?;
             for check in stage.checks {
                 println!("guide-check: verify {document} `## {}`", check.heading);
@@ -107,6 +100,14 @@ pub fn run_cli(args: Vec<String>) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// 复制来的根 lock 必然要增删条目（新增本工程、去掉其他 workspace 成员），`--locked` 会拒绝；
+/// `--offline` 让 cargo 沿用 lock 中已有的版本且无法取到 lock 之外的新包。
+fn stage_command(project: &Path, cargo_target: &Path, verb: &str) -> Command {
+    let mut command = support::standalone_cargo(project, cargo_target);
+    command.args([verb, "--offline"]);
+    command
 }
 
 /// 构建前先核对每份工程的 kxed 依赖写法，问题一次报全。

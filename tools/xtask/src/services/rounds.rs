@@ -270,9 +270,6 @@ fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<StepRecord>> {
                 .current_dir(&root)
                 .args(&step.args)
                 .envs(env.iter().map(|(key, value)| (*key, value.as_str())));
-            if let Some(directory) = step.target_dir {
-                command.env("CARGO_TARGET_DIR", directory);
-            }
             outcome = support::run(&mut command);
             if outcome.is_err() {
                 break;

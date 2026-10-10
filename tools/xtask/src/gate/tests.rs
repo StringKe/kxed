@@ -228,7 +228,22 @@ fn rustdoc_lint_and_license_checks_run_only_in_release() {
     assert_eq!(args.first().copied(), Some("doc"));
     assert!(args.contains(&"--locked") && args.contains(&"--all-features"));
     assert!(env.contains(&("RUSTDOCFLAGS", "-D warnings")), "{env:?}");
-    assert!(env.contains(&("CARGO_TARGET_DIR", "target/all-features")));
+}
+
+#[test]
+fn every_feature_set_builds_into_the_default_target_directory() {
+    fn check(step: &Step) {
+        match &step.action {
+            Action::Spawn { env, .. } => assert!(
+                env.iter().all(|(name, _)| *name != "CARGO_TARGET_DIR"),
+                "{}: {env:?}",
+                step.name
+            ),
+            Action::Concurrent(parts) => parts.iter().for_each(check),
+            Action::InProcess(_) => {}
+        }
+    }
+    steps::all().iter().chain(&steps::release()).for_each(check);
 }
 
 #[test]

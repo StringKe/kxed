@@ -20,7 +20,6 @@ pub fn run() -> Result<()> {
     let mut command = Command::new("cargo");
     command
         .current_dir(&root)
-        .env("CARGO_TARGET_DIR", "target/all-features")
         .args(["test", "--locked", "--all-features", "--doc"]);
     for package in &packages {
         command.args(["-p", package]);

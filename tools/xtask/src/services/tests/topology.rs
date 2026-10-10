@@ -32,7 +32,6 @@ fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
         let test = steps.last().unwrap();
         assert_eq!(test.program, "cargo");
         assert_eq!(test.args.last().map(String::as_str), Some(filter), "{name}");
-        assert_eq!(test.target_dir, Some("target/all-features"), "{name}");
         let started: Vec<_> = up
             .args
             .iter()
