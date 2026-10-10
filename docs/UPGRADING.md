@@ -3184,7 +3184,7 @@ rg -n '\bForm\b' -g '*.rs'
 
 ## dead-letter-replay
 
-引入提交：Unreleased
+引入提交：`bbba72de`（2026-10-10）
 
 `TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。`DeadLetterQuery` 新增字段 `before: Option<SystemTime>`，只取死信时刻早于它的记录，逐页重放时用它固定这一轮；用结构体字面量构造 `DeadLetterQuery` 而没写 `..DeadLetterQuery::default()` 的代码编译失败。死信分页的 `limit` 越界与 `purge_dead` 超过 256 个 id 原来返回 500 `task_internal`（日志是 `task storage record is invalid`），现在返回 `TaskControlError::InvalidLimit`，400 `task_invalid_page`；上限常量另从 `kxed::limits::MAX_DEAD_LETTER_PAGE` 导出。
 
@@ -3212,7 +3212,7 @@ loop {
 
 ## idempotency-key-anonymous-scope
 
-引入提交：Unreleased
+引入提交：`b2ba8ec9`（2026-10-10）
 
 `IdempotencyKeyHeader` 给匿名请求与只在非 primary guard 上登录的请求的键加 `-:` 前缀，格式为 `-:<客户端键>`，取代 [idempotency-key-scope](#idempotency-key-scope) 里「匿名请求键原样使用」的部分；已认证请求的格式 `<guard>:<subject 字节数>:<subject>:<客户端键>` 不变，两类键不再可能相同。空的 `Idempotency-Key` 在提取时返回 400 `task_invalid_idempotency_key`。元组字段改为私有，不能再写 `IdempotencyKeyHeader(raw)`。
 
@@ -3224,7 +3224,7 @@ rg -n 'IdempotencyKeyHeader|idempotency_key[(][)]' -g '*.rs'
 
 ## implicit-environment-overlay
 
-引入提交：Unreleased
+引入提交：`e4291e68`（2026-10-10）
 
 没设 `KXED_ENV` 时缺省环境是 `local`；这时若读到了缺省环境的 overlay（`config/environments/local/` 或 `.env.local`），而公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 离开回环，预检与启动都失败，错误以 `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` 开头。local overlay 常关掉 cookie 的 `Secure` 并把 `security.trusted_proxy.policy` 写成 `peer`，漏设 `KXED_ENV` 时会静默生效。
 
@@ -3236,7 +3236,7 @@ rg -n 'KXED_ENV' -g '*.service' -g '*.env' -g 'Dockerfile*' -g '*.yaml'
 
 ## livecell-page-call
 
-引入提交：Unreleased
+引入提交：`a442f436`（2026-10-10）
 
 `LivecellAppCtx::call` 不再需要 `fly` feature，返回类型从 `Result<T, ResourceError>` 改为 `Result<T, PageCallError>`。`PageCallError` 实现到 `LiveError` 与（`fly` 下）`ResourceError` 的 `From`，在返回这两种错误的函数里直接 `?`，归类与日志不变。
 
