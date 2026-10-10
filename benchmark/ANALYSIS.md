@@ -138,7 +138,7 @@ writer 合并就绪帧，不等待合批定时器。未满的纯 Tell 批次让�
 
 `812f7512` 上测得去分配之后，本机 dispatch 为同轮 Tokio 对照的 0.78 至 0.82 倍。postcard 往返只占 0.09 至 0.12us，其余 dispatch 路径（信封长度计算、操作者作用域与 `run_local_until`）占 0.29 至 0.36us，结构体参数比 `u64` 参数多 0.13 至 0.17us。1 vCPU 测试机上同一入口的倍数见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)的 dispatch 一行。
 
-CBOR 之后的基线是 [`0c223554` 校准记录](../docs/verification/2026-10-10-0c223554-perf-cbor-calibration.md#dispatch-本机拆分)里同一台 macOS 宿主上的一次运行（1 分钟负载约 9）：
+CBOR 之后的基线是 [`0c223554` 校准记录](../docs/verification/2026-10-10-0b0f491c-perf-cbor-calibration.md#dispatch-本机拆分)里同一台 macOS 宿主上的一次运行（1 分钟负载约 9）：
 
 | 方式 | 次/s | 每次调用 CPU，us |
 | --- | --- | --- |

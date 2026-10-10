@@ -15,7 +15,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 代码 | `0c223554`，工作区干净；锚点 `87ebe624` 在独立 worktree `.claude/worktrees/perf-anchor` 里用它自己的 `target/` 构建 |
+| 代码 | 测量用 `0c223554`，工作区干净；按这些结果重定上限的提交是 `0b0f491c`，它只改 xtask 的上限表与文档，bench binary 与 `0c223554` 相同；锚点 `87ebe624` 在独立 worktree `.claude/worktrees/perf-anchor` 里用它自己的 `target/` 构建 |
 | 主机 | macOS 27.0.1，arm64，Apple M5 Max（Mac17,6），18 逻辑核；`SURFACES_HOST` 为 `{"arch":"aarch64","cpus":18,"launcher":"local","os":"macos","product":"Mac17,6"}`，与 `CALIBRATED` 一致 |
 | 工具链 | rustc 1.98.1（48a229cea 2026-09-01），两边同一工具链，release 构建 |
 | 主机负载 | 共享主机，其他会话在跑 PHP 测试与 OrbStack；1 分钟负载在 9 至 39 之间，逐次见下表 |
