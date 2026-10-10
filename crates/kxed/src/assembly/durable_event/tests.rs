@@ -102,6 +102,19 @@ fn emit_errors_classify_and_map_with_their_code() {
     assert_eq!(closed.reject(), None);
     assert_eq!(closed.code(), CallFailure::code(&TaskSubmitError::Closed));
     assert_eq!(closed.class(), CallFailure::class(&TaskSubmitError::Closed));
+
+    let forbidden = EmitError::Submit(TaskSubmitError::ForbiddenOrigin);
+    let message = forbidden.to_string();
+    for fix in [
+        "emitted inside an #[on(E, every_process)]",
+        "#[on(E)] or #[on(E, durable)]",
+    ] {
+        assert!(message.contains(fix), "{message}");
+    }
+    assert_eq!(forbidden.class(), FailureClass::Settled);
+    let error = AppErr::from(forbidden);
+    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.code(), Some("task_forbidden_origin"));
 }
 
 fn two_subscribers() -> Prepared {

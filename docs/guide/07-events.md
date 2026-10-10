@@ -176,9 +176,11 @@ Event 的名字同时是跨进程身份和 WebSocket 信封里的 `kind`，本�
 
 ## 订阅里能做什么
 
-缺省订阅和 durable 订阅里可以提交 Task、登记 Cron、调用 Resident 和发布有 durable 订阅者的事件。
+`every_process` 订阅里只做本进程内的事，例如清本机缓存。缺省订阅和 durable 订阅里可以提交 Task、登记 Cron、调用 Resident 和发布有 durable 订阅者的事件。
 
 `every_process` 订阅在每个进程各执行一次，在里面提交 Task 会让一次 emit 变成 N 个 Task，所以运行时返回 500 `task_forbidden_origin`；由它 emit 触发的订阅同样受限，在里面 emit 有 durable 订阅者的事件或写 `.within` 也返回这个错误。改法是去掉 `every_process`，或改用 `durable`。
+
+一个事件能不能在 `every_process` 订阅里 emit，取决于别的模块有没有给它声明 durable 订阅者：订阅者 emit 哪些事件写在函数体里，编译期与预检都看不到这种组合，只在运行时报错，日志里的错误文本写明改法。所以 `every_process` 订阅里不 emit 业务事件，需要通知其他订阅者时由发出原事件的代码一并 emit。
 
 `resident`、`push`、`broadcast` 与不带 `.within` 地 emit 没有 durable 订阅者的事件在 `every_process` 订阅里不受限，但同样每个进程各执行一次。只该执行一次的副作用写在缺省订阅或 durable 订阅里。
 

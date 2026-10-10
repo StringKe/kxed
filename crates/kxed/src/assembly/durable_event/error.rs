@@ -55,6 +55,9 @@ impl std::fmt::Display for EmitError {
                 write!(formatter, "event could not be encoded: {reject:?}")
             }
             Self::Emit(reject) => write!(formatter, "event was not accepted: {reject}"),
+            Self::Submit(TaskSubmitError::ForbiddenOrigin) => formatter.write_str(
+                "this event has #[on(E, durable)] subscribers or is emitted with .within(..), so it cannot be emitted inside an #[on(E, every_process)] subscriber or a subscriber triggered by an emit from one; emit it from the code that emits the original event, or change that every_process subscriber to #[on(E)] or #[on(E, durable)]",
+            ),
             Self::Submit(error) => write!(
                 formatter,
                 "durable event delivery was not admitted: {error}"
@@ -103,6 +106,9 @@ impl CallFailure for EmitError {
 impl From<EmitError> for crate::AppErr {
     fn from(error: EmitError) -> Self {
         match error {
+            EmitError::Submit(TaskSubmitError::ForbiddenOrigin) => {
+                kxed_core::app_err_of(&error, StatusCode::INTERNAL_SERVER_ERROR)
+            }
             EmitError::Submit(error) => error.into(),
             EmitError::Encode(reject) | EmitError::Emit(reject) => reject.into(),
             EmitError::PartiallyAdmitted { ref admitted, .. } => {

@@ -323,6 +323,7 @@
 ### 变更
 
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次。
+- Event：`every_process` 订阅里 emit 有 durable 订阅者的事件或带 `.within` 时，`EmitError::Submit(ForbiddenOrigin)` 的文本与 500 的错误日志改为说明是这次 emit 被拒，并给出改法（由发出原事件的代码 emit，或把该订阅改成缺省或 durable）；code 仍是 `task_forbidden_origin`。
 - Security：进程内按路径分档的限流按来源 64 位 hash 各自计数，不再与全局档共用 `rate_key_buckets` 个 bucket，`rate_key_buckets` 只作用于全局档；每档最多跟踪 65536 个来源，满表时回收已回满的来源，仍满则新来源按所在网段（IPv6 /48、IPv4 /24）进同额度、同容量的溢出表计数；溢出表也满，或 key 来自 `rate_limit_key` 时返回 503（`Retry-After: 1`）并计 `kxed_security_reject_total{reason="rate_backend"}`，已在表中的来源照常计数。
 - `run()`、`supervise()` 与 `run_command()` 启动失败时先写一条 error 日志（`startup failed`，带 `error` 字段）再返回错误，`KXED_LOG_FORMAT=json` 的采集方能看到启动失败原因。
 - HTTP：`Path` 提取器以及 `Json`、`Form` 读请求体的 5xx 拒绝响应体固定为 `internal error`，axum 原文只写 error 日志，`error` 码保留。

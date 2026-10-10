@@ -176,9 +176,11 @@ An Event's name is both its cross-process identity and the `kind` in the WebSock
 
 ## What a subscriber may do
 
-Default and durable subscribers may submit Tasks, register Crons, call Residents and publish events that have durable subscribers.
+An `every_process` subscriber only does work local to its process, such as clearing a local cache. Default and durable subscribers may submit Tasks, register Crons, call Residents and publish events that have durable subscribers.
 
 An `every_process` subscriber runs once on every process, so submitting a Task inside it would turn one emit into N Tasks; at run time it returns 500 `task_forbidden_origin`, subscribers triggered by its emits are restricted the same way, and emitting an event that has durable subscribers, or writing `.within`, inside it returns the same error. The fix is to drop `every_process` or switch to `durable`.
+
+Whether an `every_process` subscriber may emit an event depends on whether another module declares a durable subscriber for it: which events a subscriber emits is written in its body, so neither compilation nor the config check sees the combination, the error appears only at run time, and the error text in the log names the fix. So an `every_process` subscriber does not emit business events; when other subscribers must be told, the code that emitted the original event emits that one too.
 
 `resident`, `push`, `broadcast` and emitting events without durable subscribers and without `.within` are not restricted in an `every_process` subscriber, but they also run once on every process. Side effects that must happen once go into a default or durable subscriber.
 
