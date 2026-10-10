@@ -17,7 +17,7 @@
 | `#[handles]` | 写在 `impl Handles<Message> for Type` 上，把一种消息登记到这个 Resident |
 | `#[derive(ConfigSection)]` | 生成配置 section 的 `ConfigSection` 实现与启动前检查登记 |
 | `#[derive(CallFailure)]` | 按变体声明业务错误的 code、失败分类、状态码与文案 |
-| `#[derive(Serialize, Deserialize)]` | prelude 里的 serde derive，不必写 `#[serde(crate = "kxed::serde")]` |
+| `#[derive(Serialize, Deserialize)]` | prelude 里的 serde derive，不必写 `#[serde(crate = "kxed::serde")]`；带泛型参数的类型（如 `Page<T>`）不能用 prelude 的 `Deserialize`，改用 `kxed::serde::Deserialize` 并写 `#[serde(crate = "kxed::serde")]`，见 [起点](../../docs/guide/01-start.md) |
 
 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转发给 Tokio 的同名宏并补上 `crate = "kxed::tokio"`，用于不经 `App` 的程序与测试；调用方自己写了 `crate = ..` 时原样转发。
 
