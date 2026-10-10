@@ -80,6 +80,13 @@ impl TaskStore for FaultStore {
             let claimed = self.inner.claim_rounds(request).await;
             drop(counted);
             let mut claimed = claimed?;
+            if !claimed.tasks.is_empty() && self.contend_next_claim.swap(false, Ordering::AcqRel) {
+                for task in std::mem::take(&mut claimed.tasks) {
+                    let lease = task.lease.expect("a claimed record carries its lease");
+                    self.inner.release(lease).await?;
+                }
+                claimed.contended = true;
+            }
             let records = &claimed.tasks;
             self.claimed.fetch_add(records.len(), Ordering::AcqRel);
             if !records.is_empty() {

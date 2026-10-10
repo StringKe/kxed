@@ -73,6 +73,8 @@ pub(crate) struct FaultStore {
     observations: AtomicUsize,
     fail_claims: AtomicUsize,
     interrupt_claims: AtomicBool,
+    /// 下一次领到记录的领取交还它们并报告持锁跳过，模拟 SQLite 不会出现的「图行被其他事务锁住」。
+    contend_next_claim: AtomicBool,
     fail_cron_scans: AtomicUsize,
     /// 注入失败的那次 cron 扫描与其后第一次扫描的时刻，用例据此量失败后的重扫间隔。
     cron_scan_retry: std::sync::Mutex<(Option<tokio::time::Instant>, Option<tokio::time::Instant>)>,
@@ -144,6 +146,7 @@ impl FaultStore {
             observations: AtomicUsize::new(0),
             fail_claims: AtomicUsize::new(0),
             interrupt_claims: AtomicBool::new(false),
+            contend_next_claim: AtomicBool::new(false),
             fail_cron_scans: AtomicUsize::new(0),
             cron_scan_retry: std::sync::Mutex::new((None, None)),
             corrupt_cron_scan: AtomicBool::new(false),
