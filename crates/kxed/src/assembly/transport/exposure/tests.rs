@@ -9,7 +9,25 @@ fn policy(http: &str, management: bool, security: bool, allow: bool) -> Exposure
         allow_without_security: allow,
         public_enabled: true,
         trusted_proxy_unset: false,
+        implicit_environment: None,
     }
+}
+
+#[test]
+fn a_public_bind_on_an_implicit_environment_overlay_is_rejected() {
+    let mut implicit = policy("0.0.0.0:8080", true, true, false);
+    implicit.implicit_environment = Some("local".to_owned());
+    let error = rejection(&implicit).unwrap();
+    for expected in ["KXED_ENV is unset", "\"local\"", "production"] {
+        assert!(error.contains(expected), "{error}");
+    }
+    let mut loopback = policy("127.0.0.1:8080", false, true, false);
+    loopback.implicit_environment = Some("local".to_owned());
+    assert_eq!(rejection(&loopback), None);
+    let mut background = policy("0.0.0.0:8080", false, false, false);
+    background.public_enabled = false;
+    background.implicit_environment = Some("local".to_owned());
+    assert_eq!(rejection(&background), None);
 }
 
 #[test]

@@ -568,7 +568,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 policy = "peer"
 ```
 
-本机用明文 HTTP 访问，带 `Secure` 标记的 session cookie 不会经明文回传，登录后马上又回到未登录状态。local 环境把它关掉，部署环境不读这个目录，保持默认值 `true`。
+本机用明文 HTTP 访问，带 `Secure` 标记的 session cookie 不会经明文回传，登录后马上又回到未登录状态。local 环境把它关掉。部署时设 `KXED_ENV`（例如 `production`），进程就不读这个目录，保持默认值 `true`；没设 `KXED_ENV` 时缺省环境就是 `local`，读到了这个目录的进程绑在回环之外时拒绝启动。
 
 新建 `config/environments/local/session.toml`：
 

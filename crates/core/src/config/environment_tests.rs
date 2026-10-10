@@ -135,6 +135,29 @@ fn the_root_dotenv_selects_the_environment_and_reports_its_sources() {
 }
 
 #[test]
+fn only_an_overlay_loaded_for_the_default_environment_is_implicit() {
+    let root = tempfile::tempdir().unwrap();
+    write(root.path(), "config/server.toml", "port = 1\n");
+    let bare = loader(root.path()).load().unwrap();
+    assert!(!bare.sources().implicit_environment_overlay());
+
+    write(root.path(), ".env.local", "KXED__SERVER__PORT=2\n");
+    let dotenv = loader(root.path()).load().unwrap();
+    assert!(dotenv.sources().implicit_environment_overlay());
+
+    write(
+        root.path(),
+        "config/environments/local/server.toml",
+        "port = 3\n",
+    );
+    let implicit = loader(root.path()).load().unwrap();
+    assert!(implicit.sources().environment_overlay);
+    assert!(implicit.sources().implicit_environment_overlay());
+    let selected = loader(root.path()).environment("local").unwrap().load();
+    assert!(!selected.unwrap().sources().implicit_environment_overlay());
+}
+
+#[test]
 fn the_root_dotenv_selects_the_config_directory() {
     let root = tempfile::tempdir().unwrap();
     write(root.path(), "mounted/server.toml", "port = 7\n");

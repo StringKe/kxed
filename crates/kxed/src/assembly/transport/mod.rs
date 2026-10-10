@@ -58,6 +58,7 @@ pub(crate) struct TransportPlugin {
     pub(super) public_enabled: bool,
     security_registered: bool,
     trusted_proxy_unset: bool,
+    implicit_environment: Option<String>,
     pub(super) serve: HttpServeConfig,
     addresses: Option<TransportState>,
     pub(super) grpc: GrpcDrain,
@@ -87,6 +88,7 @@ impl TransportPlugin {
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
             security_registered,
             trusted_proxy_unset: false,
+            implicit_environment: None,
             serve,
             addresses: None,
             grpc: GrpcDrain::default(),
@@ -102,6 +104,7 @@ impl TransportPlugin {
             allow_without_security: self.serve.allow_without_security,
             public_enabled: self.public_enabled,
             trusted_proxy_unset: self.trusted_proxy_unset,
+            implicit_environment: self.implicit_environment.clone(),
         }
     }
 
@@ -128,6 +131,7 @@ impl TransportPlugin {
                 .capabilities
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
             trusted_proxy_unset,
+            implicit_environment: implicit_environment(&config.repository),
         })
     }
 
@@ -171,6 +175,7 @@ impl Plugin for TransportPlugin {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let repository = ctx.config_repository()?;
         self.trusted_proxy_unset = self.security_registered && trusted_proxy_unset(&repository)?;
+        self.implicit_environment = implicit_environment(&repository);
         check_registrations(
             self.router.as_ref(),
             &self.tcp,
@@ -263,6 +268,13 @@ impl Plugin for TransportPlugin {
             Err(errors.join("; ").into())
         }
     }
+}
+
+fn implicit_environment(repository: &ConfigRepository) -> Option<String> {
+    let sources = repository.sources();
+    sources
+        .implicit_environment_overlay()
+        .then(|| sources.environment.clone())
 }
 
 #[cfg(feature = "security")]

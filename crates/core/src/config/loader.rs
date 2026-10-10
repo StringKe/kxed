@@ -153,6 +153,7 @@ impl ConfigLoader {
         let sources = ConfigSources {
             environment,
             environment_source,
+            environment_overlay,
             config_dir: layers.config_dir,
             files: layers.files,
             dotenv,

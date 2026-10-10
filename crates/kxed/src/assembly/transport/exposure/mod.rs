@@ -11,11 +11,13 @@ pub(super) struct ExposurePolicy {
     pub(super) public_enabled: bool,
     /// SecurityPlugin 的 `security.trusted_proxy.policy` 仍是默认 `unset`。
     pub(super) trusted_proxy_unset: bool,
+    /// 未设 `KXED_ENV` 却读到了环境 overlay 时的环境名。
+    pub(super) implicit_environment: Option<String>,
 }
 
-/// 默认 assembly 不带 SecurityPlugin：业务端口离开 loopback 时没有安全头、限流与 CORS，
-/// 没有 management 端口时 `/metrics`、`/readyz` 也在业务端口上无认证公开，两者都在启动期拒绝。
-/// 公网端口前是否有反向代理决定限流 key 取对端还是转发头，未声明时全站可能落进同一个桶，同样拒绝；缺的几项合成一条错误一次列全。
+/// 默认 assembly 不带 SecurityPlugin：业务端口离开 loopback 时没有安全头、限流与 CORS，没有 management 端口时 `/metrics`、`/readyz` 也在业务端口上无认证公开，两者都在启动期拒绝。
+/// 公网端口前是否有反向代理决定限流 key 取对端还是转发头，未声明时全站可能落进同一个桶，同样拒绝；local overlay 常带 `secure = false` 与 `policy = "peer"`，
+/// 漏设 `KXED_ENV` 时会让上一条静默放行，所以缺省环境读到 overlay 也拒绝。缺的几项合成一条错误一次列全。
 pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     let Some(Listener { key, addr }) = exposed_bind(policy) else {
         return Ok(());
@@ -34,6 +36,11 @@ pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     if policy.security_registered && policy.trusted_proxy_unset {
         missing.push(format!(
             "{key} {addr} is reachable beyond loopback while security.trusted_proxy.policy is unset; set it to \"peer\" when clients connect directly, or \"forwarded_headers\" when a trusted reverse proxy sits in front and sets X-Forwarded-For"
+        ));
+    }
+    if let Some(environment) = &policy.implicit_environment {
+        missing.push(format!(
+            "{key} {addr} is reachable beyond loopback while KXED_ENV is unset, so the default environment \"{environment}\" and its overlay were loaded; set KXED_ENV to the deployment environment, for example production"
         ));
     }
     if missing.is_empty() {

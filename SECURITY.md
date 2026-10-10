@@ -37,13 +37,14 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 限流有两点已知限制。进程内全局档把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。按路径分档的限流按来源 64 位 hash 各自计数，每档最多跟踪 65536 个来源。一个 IPv6 /48 正好有 65536 个 /64，持有者能在额度回满前填满这张表；满表后新来源改按所在网段（IPv6 /48、IPv4 /24）进同额度的溢出表计数，攻击者的新 /64 只共用一份 /48 额度，其他网段不受影响。溢出表也满（IPv6 需要 65536 个 /48，相当于一整个 /32；IPv4 需要 65536 个 /24，相当于一整个 /8）时新来源返回 503（`rate_backend`），不会绕过分档额度。`rate_limit_key` 返回的 key 没有网段，不进溢出表：主表满时新 key 直接返回 503（`rate_backend`），持有 65536 个有效主体的一方就能让该档的新主体全部收到 503。细节与告警见 [Security README 的「来源 key 与限流」](plugins/security/README.md#来源-key-与限流)。`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
 
-默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做三项检查，任一不满足启动失败：
+默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做四项检查，任一不满足启动失败：
 
 | 检查 | 失败时的错误 | 承认键 |
 |---|---|---|
 | 已注册 `SecurityPlugin` | `<key> <addr> is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true` | `server.http.allow_without_security = true`，设了仍写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`） |
 | 配置了 `server.management.bind` | `server.management.bind is required when <key> is not loopback; /metrics, /healthz and /readyz are only served on the management listener` | 无 |
 | 注册了 `SecurityPlugin` 时 `security.trusted_proxy.policy` 不是 `unset` | 以 `<key> <addr> is reachable beyond loopback while security.trusted_proxy.policy is unset` 开头，含 `peer`、`forwarded_headers` 两种选法 | 无；客户端直连写 `peer`，入口代理覆盖写入 `X-Forwarded-For` 时写 `forwarded_headers` |
+| 没设 `KXED_ENV` 时没有读到缺省环境的 overlay（`environments/<环境>` 目录或 `.env.<环境>`） | 以 `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` 开头，含缺省环境名与 `production` 示例 | 无；部署设 `KXED_ENV`。缺省环境是 `local`，local overlay 常关掉 cookie 的 `Secure` 并写 `peer`，漏设时会让上一项静默放行 |
 
 `<key>` 是第一个离开回环的监听所在的配置键，`server.http.bind` 先于 `server.websocket.bind`；`<addr>` 是它的配置地址。不满足多项时合成一条错误，各项按上表顺序用 `; also` 连接，一次列全。
 

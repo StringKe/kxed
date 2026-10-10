@@ -68,7 +68,7 @@ TOTP 密钥只在第一次运行前生成一次，写进文件，之后每次启
 test -f /tmp/kxed-fly-tenant.totp-key || openssl rand -hex 32 > /tmp/kxed-fly-tenant.totp-key
 ```
 
-本机用明文 HTTP 访问，`config/environments/local/session.toml` 因此关掉 session cookie 的 `Secure` 标记；部署环境不读 local 目录，保持默认值 `true`：
+本机用明文 HTTP 访问，`config/environments/local/session.toml` 因此关掉 session cookie 的 `Secure` 标记。部署时设 `KXED_ENV`（例如 `production`），进程就不读 local 目录，保持默认值 `true`；没设 `KXED_ENV` 时缺省环境就是 `local`，读到这个目录的进程绑在回环之外时拒绝启动：
 
 ```bash
 cargo build --locked -p kxed-example-fly-tenant
