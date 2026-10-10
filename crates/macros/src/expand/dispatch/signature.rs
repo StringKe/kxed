@@ -86,15 +86,7 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
     let mut arguments = arguments.into_iter();
     let ctx = match arguments.next() {
         Some((ident, ty)) if is_app_ctx(ty) => ident,
-        Some((_, ty)) => {
-            return Err(syn::Error::new_spanned(
-                ty,
-                format!(
-                    "#[dispatch] first parameter must be `&AppCtx`, found `{}`; the type path must end in `AppCtx`, a type alias is not accepted",
-                    ty.to_token_stream().to_string().replace("& ", "&")
-                ),
-            ))
-        }
+        Some((_, ty)) => return Err(syn::Error::new_spanned(ty, wrong_context(ty))),
         None => return Err(syn::Error::new(sig.ident.span(), MISSING_CONTEXT)),
     };
     Ok(DispatchSignature {
@@ -102,4 +94,65 @@ pub(super) fn classify(sig: &Signature) -> syn::Result<DispatchSignature<'_>> {
         wire: arguments.collect(),
         ok: ok_type(&sig.output),
     })
+}
+
+/// 标准库与 kxed 自己的类型名不会是 `AppCtx` 的别名，报错不提别名，免得把排查方向带偏。
+const NOT_ALIASES: &[&str] = &[
+    "bool",
+    "char",
+    "str",
+    "String",
+    "Vec",
+    "Box",
+    "Option",
+    "Result",
+    "u8",
+    "u16",
+    "u32",
+    "u64",
+    "u128",
+    "usize",
+    "i8",
+    "i16",
+    "i32",
+    "i64",
+    "i128",
+    "isize",
+    "f32",
+    "f64",
+    "Ws",
+    "Tcp",
+    "Udp",
+    "TaskCtx",
+    "MapCtx",
+    "ReduceCtx",
+    "ResidentCtx",
+];
+
+/// 宏只看语法，认不出 `type Ctx = AppCtx`；按首参的写法给出最可能的改法。
+fn wrong_context(ty: &Type) -> String {
+    let found = ty.to_token_stream().to_string().replace("& ", "&");
+    let (shared, inner) = match ty {
+        Type::Reference(reference) => (reference.mutability.is_none(), &*reference.elem),
+        other => (false, other),
+    };
+    let Type::Path(path) = inner else {
+        return format!("#[dispatch] first parameter must be `&AppCtx`, found `{found}`; the first parameter is the context, write `ctx: &AppCtx` before the other arguments");
+    };
+    let segments = &path.path.segments;
+    let last = segments
+        .last()
+        .map(|segment| (segment.ident.to_string(), segment.arguments.is_none()));
+    let plain = path.qself.is_none() && last.as_ref().is_some_and(|(_, bare)| *bare);
+    match last {
+        Some((name, _)) if plain && name == "AppCtx" => {
+            format!("#[dispatch] first parameter must be `&AppCtx`, found `{found}`; take the context by shared reference: write `ctx: &AppCtx`")
+        }
+        Some((name, _))
+            if plain && shared && segments.len() == 1 && !NOT_ALIASES.contains(&name.as_str()) =>
+        {
+            format!("#[dispatch] first parameter must be `&AppCtx`, found `{found}`; the type path must end in `AppCtx`, a type alias is not accepted")
+        }
+        _ => format!("#[dispatch] first parameter must be `&AppCtx`, found `{found}`; the first parameter is the context, write `ctx: &AppCtx` before the other arguments"),
+    }
 }

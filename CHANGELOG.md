@@ -416,6 +416,7 @@
 - `KXED_CONFIG_CHECK=1` 的预检解析 `KXED_LOG_FORMAT`、`RUST_LOG` 与 `App::logging` 给的过滤器，非法值记为 `error:` 并以 78 退出，不再预检 PASS 后才在 `run()`、`supervise()`、`run_command()` 安装日志时失败；`App::without_logging()` 或进程已装全局 subscriber 时不判定。见 [配置预检](docs/CONFIGURATION.md#检查项)。
 - `otel` 构建下 `run()`、`supervise()` 与 `run_command()` 默认安装的日志改用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry`，日志与 App 读同一份配置；不经 App 的 `kxed::logging::init()` 仍按 `ConfigLoader::new()` 读取。用 `.logging(Logging::new().telemetry(&repository)?)` 绕行的应用可以删掉这段。
 - 部署：[Dockerfile 模板](deploy/README.md#打包自有应用) 默认面向不注册 `SecurityPlugin` 的应用（README 快速开始的默认组合），预检行不带 `trusted_proxy.policy`；注册了 `SecurityPlugin` 的应用按模板注释把预检行的放行前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
+- `#[dispatch]` 首参写错时的报错按写法给出改法：按值或 `&mut` 提示写 `ctx: &AppCtx`，引用到单段的非标准类型名时提示类型别名不被接受，其他类型提示首参是上下文、其余参数放在它之后；不再对所有写法都附加别名提示。
 - fly-tenant 与 [Fly 教程](docs/FLY-GUIDE.md)用 `config/environments/local/session.toml` 关闭本机 cookie 的 `Secure`，启动命令不再写 `KXED__SESSION__COOKIE__SECURE=false`。
 
 ### 修复
