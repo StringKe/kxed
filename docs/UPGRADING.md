@@ -3120,7 +3120,7 @@ rg -n 'task_storage_unavailable|InvalidConfig|within\(' -g '*.rs' -g '*.yaml'
 
 ## task-transaction-identity
 
-引入提交：Unreleased
+引入提交：`711d345e`（2026-10-10）
 
 `ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 写入前先比较调用方连接与 Task 存储的库身份：PostgreSQL 比较 `current_database()` 与连接按 search_path 解析到的 `kxed_task_records` 的 OID，MySQL 与 TiDB 比较 `DATABASE()`，SQLite 比较主库文件路径。比较不含服务器身份，只能拦下同一服务器上的另一个库或 schema。身份不同时返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，500 `task_transaction_wrong_database`。原来同方言、另一个库里也有 kxed Task 表时（例如业务库以前当过 Task 存储），接纳静默写进那个库并随事务提交，handler 拿到 `Ok`，却没有进程领取这条记录。
 
@@ -3134,7 +3134,7 @@ rg -n '\.within\(|SqliteTransactionMode::Immediate|begin_with_options' -g '*.rs'
 
 ## task-storage-open
 
-引入提交：Unreleased
+引入提交：`711d345e`（2026-10-10）
 
 没有 Task 声明、也没有 durable 订阅者的应用，原来默认 assembly 不打开 Task 存储，配置里的 `tasks.storage.url` 被忽略，`emit(..).within(&txn)` 返回 500 `event_transaction_unsupported`，只能在 `run()` 之前自建 `SqlTaskStore` 再经 `App::task_store` 注入。现在 `tasks.storage.url` 指向缺省文件 `sqlite://kxed-tasks.sqlite?mode=rwc` 与内存 SQLite 以外的 SQL 库时，默认 assembly 也打开它：启动时连库、建表并做健康检查，连不上时启动失败；`KXED_CONFIG_CHECK` 预检同样按打开的 Task 存储判定集群里的进程内实现面。Redis 连接串仍不打开，它不能加入调用方事务。
 
@@ -3147,7 +3147,7 @@ rg -n 'storage' -g 'tasks*.toml'
 
 ## deploy-template-allow-without-security
 
-引入提交：Unreleased
+引入提交：`ea94f0ce`（2026-10-10）
 
 [Dockerfile 模板](../deploy/README.md#打包自有应用)不再在镜像里写 `ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 `RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true KXED_CONFIG_CHECK=1 ...` 上临时放行，取代 [deploy-template-security](#deploy-template-security) 里「`ENV` 带放行键」的默认方向。参考网关不做 CSRF 与 Origin 校验，放行键只适合不带 cookie 会话、已有其他 CSRF 措施的应用，由部署清单显式承认。照旧模板构建、没有注册 SecurityPlugin 的应用，升级后容器启动时报 `is reachable beyond loopback without SecurityPlugin`。
 
@@ -3159,7 +3159,7 @@ rg -n 'ALLOW_WITHOUT_SECURITY|KXED_CONFIG_CHECK' -g 'Dockerfile*' -g '*.yaml' -g
 
 ## idempotency-key-scope
 
-引入提交：Unreleased
+引入提交：`7ab21eae`（2026-10-10）
 
 `kxed::http::extract::IdempotencyKeyHeader` 在已认证请求上把 primary guard 与 subject 拼到客户端键前，格式为 `<guard>:<subject 字节数>:<subject>:<客户端键>`，同一个键在不同用户之间不再互相命中；匿名请求与只在非 primary guard 上登录的请求，键原样使用。primary guard 的认证存储不可用时，提取返回 503 `authentication_unavailable`，不会退回成未隔离的键。拼接后的总长仍受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束，subject 较长时客户端键可用的长度相应变短。
 
@@ -3171,7 +3171,7 @@ rg -n 'IdempotencyKeyHeader|idempotency_key\(\)' -g '*.rs'
 
 ## prelude-form
 
-引入提交：Unreleased
+引入提交：`7ab21eae`（2026-10-10）
 
 `Form` 与 `Json`、`Path`、`Query` 一起进入 `kxed::prelude`。同时 glob 引入 prelude 和另一个导出 `Form` 的模块时，使用 `Form` 报 E0659 ambiguous。
 
