@@ -1,3 +1,17 @@
+error[E0277]: `Box<(dyn StdError + Send + std::marker::Sync + 'static)>` cannot be a Resident error: Resident errors cross processes and must be Serialize + Deserialize + Clone
+ --> tests/ui/fail_all_features/resident_kxed_result.rs:8:46
+  |
+8 |     async fn activate(_ctx: &ResidentCtx) -> Result<Self> {
+  |                                              ^^^^^^ write `Result<Self, AppErr>` here, or derive Clone, Serialize and Deserialize on the error type
+  |
+  = help: the trait `__KxedResidentError` is not implemented for `Box<(dyn StdError + Send + std::marker::Sync + 'static)>`
+  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; `activate` returns `Result<Self, AppErr>` or its own error type with `#[derive(Clone, Serialize, Deserialize)]`
+note: required by a bound in `__KxedResidentErrorChecked`
+ --> tests/ui/fail_all_features/resident_kxed_result.rs:8:46
+  |
+8 |     async fn activate(_ctx: &ResidentCtx) -> Result<Self> {
+  |                                              ^^^^^^ required by this bound in `__KxedResidentErrorChecked`
+
 error[E0277]: the trait bound `(dyn StdError + Send + std::marker::Sync + 'static): Clone` is not satisfied
  --> tests/ui/fail_all_features/resident_kxed_result.rs:8:46
   |
@@ -61,21 +75,3 @@ note: required by a bound in `kxed_resident::Resident::Error`
   |
   |     type Error: Serialize + DeserializeOwned + Clone + Send + 'static;
   |                 ^^^^^^^^^ required by this bound in `Resident::Error`
-
-error[E0277]: `kxed::Result` cannot be the result of `Resident::activate`: Resident errors cross processes and must be Serialize + Deserialize + Clone
- --> tests/ui/fail_all_features/resident_kxed_result.rs:8:46
-  |
-8 |     async fn activate(_ctx: &ResidentCtx) -> Result<Self> {
-  |                                              ^^^^^^ write `Result<Self, AppErr>` here
-  |
-  = help: the trait `kxed_resident::__ResidentErrorAccepted` is not implemented for `kxed_resident::__KxedResultInResident`
-  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; `activate` returns `Result<Self, AppErr>` or its own error type with `#[derive(Clone, Serialize, Deserialize)]`
-note: required by a bound in `accepted`
- --> tests/ui/fail_all_features/resident_kxed_result.rs:6:1
-  |
-6 | #[resident]
-  | ^^^^^^^^^^^ required by this bound in `accepted`
-7 | impl Resident for Ledger {
-8 |     async fn activate(_ctx: &ResidentCtx) -> Result<Self> {
-  |                                              ------ required by a bound in this function
-  = note: this error originates in the attribute macro `resident` (in Nightly builds, run with -Z macro-backtrace for more info)

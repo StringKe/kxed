@@ -82,8 +82,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         _ => ("AppErr".to_owned(), quote!(#private::__AppErr)),
     };
     let shape = fingerprint("resident", &format!("error={error_text};"));
-    let probe = serializable_error(private, &replace_self(error.clone(), &self_ty));
-    let mut expanded = render(
+    let mut expanded = serializable_error(private, &replace_self(error.clone(), &self_ty));
+    expanded.extend(render(
         input,
         &resident,
         RenderArgs {
@@ -96,34 +96,36 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
             name,
             shape,
         },
-    );
-    expanded.extend(probe);
+    ));
     expanded.into()
 }
 
-/// 与 `#[task]` 同一探针：错误类型正是 `kxed::Result` 的 `Box<dyn Error + Send + Sync>` 时选中固有 `kind`，
-/// 返回的标记类型不满足 `__ResidentErrorAccepted`，报错带改法；其他类型走 trait 默认实现，不产生约束。
+/// 与 `#[task]` 同一守卫：结构体字段类型的泛型约束在 wfcheck 阶段失败，先于 `Resident::Error` 的约束报错；
+/// 写成关联类型投影时 rustc 会下钻到 `dyn Error: Clone`，丢掉 `on_unimplemented`。
 fn serializable_error(
     private: &proc_macro2::TokenStream,
     error: &proc_macro2::TokenStream,
 ) -> proc_macro2::TokenStream {
     quote_spanned! {error.span()=>
-        #[allow(dead_code)]
-        const _: fn() = || {
-            struct __KxedErrorProbe<E: ?::core::marker::Sized>(::core::marker::PhantomData<E>);
-            impl __KxedErrorProbe<::std::boxed::Box<dyn ::std::error::Error + ::core::marker::Send + ::core::marker::Sync>> {
-                fn kind(&self) -> #private::__KxedResultInResident {
-                    #private::__KxedResultInResident
-                }
+        const _: () = {
+            #[diagnostic::on_unimplemented(
+                message = "`{Self}` cannot be a Resident error: Resident errors cross processes and must be Serialize + Deserialize + Clone",
+                label = "write `Result<Self, AppErr>` here, or derive Clone, Serialize and Deserialize on the error type",
+                note = "`kxed::Result` boxes `dyn Error` and is only for `main`; `activate` returns `Result<Self, AppErr>` or its own error type with `#[derive(Clone, Serialize, Deserialize)]`"
+            )]
+            trait __KxedResidentError {}
+            #[diagnostic::do_not_recommend]
+            impl<E> __KxedResidentError for E
+            where
+                E: #private::__serde::Serialize
+                    + #private::__serde::de::DeserializeOwned
+                    + ::core::clone::Clone,
+            {
             }
-            trait __KxedErrorFallback {
-                fn kind(&self) -> #private::__ResidentErrorChecked {
-                    #private::__ResidentErrorChecked
-                }
-            }
-            impl<E: ?::core::marker::Sized> __KxedErrorFallback for __KxedErrorProbe<E> {}
-            fn accepted<T: #private::__ResidentErrorAccepted>(_: T) {}
-            accepted(__KxedErrorProbe::<#error>(::core::marker::PhantomData).kind());
+            #[allow(dead_code)]
+            struct __KxedResidentErrorChecked<E: __KxedResidentError>(E);
+            #[allow(dead_code)]
+            struct __KxedResidentErrorGuard(__KxedResidentErrorChecked<#error>);
         };
     }
 }

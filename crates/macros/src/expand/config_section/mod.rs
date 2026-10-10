@@ -70,7 +70,10 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
     let owners = &settings.owners;
     let plugins = (!owners.is_empty()).then(|| quote!(, plugins = [#(#owners),*]));
     let keys = &settings.cluster_consistent;
+    let deserializable = deserializable(ident, private);
     Ok(quote! {
+        #deserializable
+
         impl #private::ConfigSection for #ident {
             const NAMESPACE: &'static str = #namespace;
 
@@ -85,6 +88,27 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
 
         #private::config_section!(#ident #plugins, cluster_consistent = [#(#keys),*]);
     })
+}
+
+/// derive 宏看不到同级的 `#[derive(Deserialize)]`，只能按类型约束判断；守卫在 wfcheck 阶段失败，
+/// 排在 `ConfigSection: DeserializeOwned` 的两条原始约束报错之前；约束写在字段类型的泛型上 rustc 才报这里的提示。
+fn deserializable(ident: &syn::Ident, private: &TokenStream2) -> TokenStream2 {
+    quote_spanned! {ident.span()=>
+        const _: () = {
+            #[diagnostic::on_unimplemented(
+                message = "#[derive(ConfigSection)] needs `{Self}` to implement `Deserialize`",
+                label = "add `Deserialize` next to `ConfigSection`: `#[derive(Deserialize, ConfigSection)]`",
+                note = "the section is read from the config sources with serde; the following E0277 about `DeserializeOwned` has the same cause"
+            )]
+            trait __KxedConfigDeserialize {}
+            #[diagnostic::do_not_recommend]
+            impl<T: #private::__serde::de::DeserializeOwned> __KxedConfigDeserialize for T {}
+            #[allow(dead_code)]
+            struct __KxedConfigChecked<T: __KxedConfigDeserialize>(T);
+            #[allow(dead_code)]
+            struct __KxedConfigGuard(__KxedConfigChecked<#ident>);
+        };
+    }
 }
 
 const NUMBERS: [&str; 14] = [

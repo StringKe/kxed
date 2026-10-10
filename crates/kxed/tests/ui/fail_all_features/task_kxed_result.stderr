@@ -1,3 +1,17 @@
+error[E0277]: `Box<(dyn StdError + Send + std::marker::Sync + 'static)>` cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize
+ --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
+  |
+9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
+  |                                           ^^^^^^ write `Result<O, AppErr>` here, or derive Serialize and Deserialize on the error type
+  |
+  = help: the trait `__KxedTaskError` is not implemented for `Box<(dyn StdError + Send + std::marker::Sync + 'static)>`
+  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
+note: required by a bound in `__KxedTaskErrorChecked`
+ --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
+  |
+9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
+  |                                           ^^^^^^ required by this bound in `__KxedTaskErrorChecked`
+
 error[E0277]: the trait bound `(dyn StdError + Send + std::marker::Sync + 'static): serde::Deserialize<'de>` is not satisfied
  --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
   |
@@ -48,21 +62,3 @@ note: required by a bound in `kxed_task::TaskSpec::Error`
   |
   |     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;
   |                 ^^^^^^^^^ required by this bound in `TaskSpec::Error`
-
-error[E0277]: `kxed::Result` cannot be a Task result: Task errors are stored with the task record and must be Serialize + Deserialize
- --> tests/ui/fail_all_features/task_kxed_result.rs:9:43
-  |
-9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
-  |                                           ^^^^^^ write `Result<O, AppErr>` here
-  |
-  = help: the trait `kxed_task::__TaskErrorAccepted` is not implemented for `kxed_task::__KxedResultInTask`
-  = note: `kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`
-note: required by a bound in `accepted`
- --> tests/ui/fail_all_features/task_kxed_result.rs:7:1
-  |
-7 | #[task]
-  | ^^^^^^^ required by this bound in `accepted`
-8 | impl NormalTask for WordCount {
-9 |     async fn run(self, _ctx: &TaskCtx) -> Result<u32> {
-  |                                           ------ required by a bound in this function
-  = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)

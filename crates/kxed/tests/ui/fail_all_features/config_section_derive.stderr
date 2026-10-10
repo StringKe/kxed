@@ -34,6 +34,24 @@ error: #[derive(ConfigSection)] supports structs with named fields only; each fi
 42 | struct TupleConfig(usize);
    |                   ^^^^^^^
 
+error[E0277]: #[derive(ConfigSection)] needs `PlainConfig` to implement `Deserialize`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ add `Deserialize` next to `ConfigSection`: `#[derive(Deserialize, ConfigSection)]`
+   |
+help: the trait `_::__KxedConfigDeserialize` is not implemented for `PlainConfig`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:1
+   |
+12 | struct PlainConfig {
+   | ^^^^^^^^^^^^^^^^^^
+   = note: the section is read from the config sources with serde; the following E0277 about `DeserializeOwned` has the same cause
+note: required by a bound in `_::__KxedConfigChecked`
+  --> tests/ui/fail_all_features/config_section_derive.rs:12:8
+   |
+12 | struct PlainConfig {
+   |        ^^^^^^^^^^^ required by this bound in `__KxedConfigChecked`
+
 error[E0277]: the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied
   --> tests/ui/fail_all_features/config_section_derive.rs:12:8
    |

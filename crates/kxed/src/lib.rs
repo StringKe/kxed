@@ -273,16 +273,14 @@ pub mod __private {
     };
     pub use kxed_fabric::AskHandlerError;
     pub use kxed_resident::{
-        __KxedResultInResident, __ResidentErrorAccepted, __ResidentErrorChecked, __ResidentResult,
-        accepts_message, decode_reply, decodes, dispatch_message, encode_message, erased_handle,
-        erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
+        __ResidentResult, accepts_message, decode_reply, decodes, dispatch_message, encode_message,
+        erased_handle, erased_resident, resident_wire_shape, validate_residents, HandlesAttribute,
         MessageHandlerReg, Resident, ResidentCall, ResidentCallError, ResidentCtx, ResidentDecl,
         ResidentMessage, ResidentReply, MAX_RESIDENT_MESSAGE_BYTES,
     };
     pub use kxed_task::{
-        __KxedResultInTask, __TaskErrorAccepted, __TaskErrorChecked, __TaskResult, MapReduceTask,
-        MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode, TaskPriority, TaskSpec,
-        DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
+        __TaskResult, MapReduceTask, MapReport, MapTask, RetryPolicy, TaskDeclaration, TaskMode,
+        TaskPriority, TaskSpec, DEFAULT_TASK_INPUT_BYTES, DEFAULT_TASK_RESULT_BYTES,
     };
     pub use serde as __serde;
     pub use serde_json as __serde_json;

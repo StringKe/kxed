@@ -42,9 +42,7 @@ pub use placement::{PlacementMetricsSnapshot, PlacementWatch};
 pub use plugin::check_hosting;
 pub use plugin::{ResidentCapability, ResidentPlugin};
 #[doc(hidden)]
-pub use probe::{
-    __KxedResultInResident, __ResidentErrorAccepted, __ResidentErrorChecked, __ResidentResult,
-};
+pub use probe::__ResidentResult;
 pub use reference::{ResidentCallFuture, ResidentNotifyFuture, ResidentRef};
 pub use service::ResidentService;
 pub use settings::{

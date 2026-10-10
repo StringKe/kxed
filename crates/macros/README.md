@@ -52,7 +52,7 @@ impl NormalTask for WordCount {
 |---|---|
 | mode | trait 名：`NormalTask`、`MapTask`、`MapReduceTask` |
 | output | `run` 或 `reduce` 返回的 `Result<O, E>` 的 `O`；map 固定为 `MapReport` |
-| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误，写了时报 `` `kxed::Result` cannot be a Task result ``，前面同时出现的两条 `serde::Deserialize`、`serde::Serialize` 约束报错是同一个原因，改成 `Result<O, AppErr>` |
+| error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误；错误类型不能序列化时首条报错是宏生成的 ``cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize``，标签写出改法，其后的 `serde::Deserialize`、`serde::Serialize` 约束报错是同一个原因，改成 `Result<O, AppErr>` 或给错误类型 derive `Serialize` 与 `Deserialize` |
 | child | impl 块里的 `type Child = ..;` |
 
 struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`，或在属性里写 `mode`、`output`、`error`、`child`，编译失败并说明这些项取自 impl 块。
@@ -72,7 +72,7 @@ struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`
 | `#[task]` | mode、output、error、child |
 | `#[event]` | 结构体形态、容器与字段的 `#[serde(..)]`（`crate = ..` 除外）、字段名、字段类型 |
 | `#[dispatch]` | 按序参数类型（不含首参上下文）与返回类型 |
-| `#[resident]` | error 类型（`error = ..`，省略时取 `async fn activate` 返回的 `Result<Self, E>` 的 `E`，写 `Result<Self>` 单参数别名时与 `#[task]` 一样取别名里的错误类型，`E` 引用 `Self` 或签名不是 `Result` 时是 `AppErr`；`kxed::Result` 的 `Box<dyn Error>` 不能作 Resident 错误，写了时报 `` `kxed::Result` cannot be the result of `Resident::activate` ``，前面同时出现的 `Clone`、`Serialize`、`Deserialize` 约束报错是同一个原因；wire 形状指纹按错误类型的字面文本计算，同一类型一边写别名一边写全名会在 Hello 形状表里报不符） |
+| `#[resident]` | error 类型（`error = ..`，省略时取 `async fn activate` 返回的 `Result<Self, E>` 的 `E`，写 `Result<Self>` 单参数别名时与 `#[task]` 一样取别名里的错误类型，`E` 引用 `Self` 或签名不是 `Result` 时是 `AppErr`；`kxed::Result` 的 `Box<dyn Error>` 不能作 Resident 错误，错误类型缺 `Clone`、`Serialize` 或 `Deserialize` 时首条报错是宏生成的 ``cannot be a Resident error: Resident errors cross processes and must be Serialize + Deserialize + Clone``，其后的三条约束报错是同一个原因；wire 形状指纹按错误类型的字面文本计算，同一类型一边写别名一边写全名会在 Hello 形状表里报不符） |
 | `#[handles]` | 消息类型与 reply 类型 |
 
 ## `#[on]`
@@ -121,8 +121,8 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 
 ## E0277 报错
 
-漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
+漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result`、Task 或 Resident 的错误类型不能序列化、`#[derive(ConfigSection)]` 的结构体没有实现 `Deserialize` 这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。后三类的守卫在类型检查的较早阶段失败，所以排在 rustc 对同一原因给出的原始约束报错之前，例如漏写 `#[derive(Deserialize)]` 时首行是 `` #[derive(ConfigSection)] needs `PlainConfig` to implement `Deserialize` ``，其后 `serde::Deserialize<'de>` 与 `DeserializeOwned` 两条是同一个原因。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
 
-`#[derive(ConfigSection)]` 还有三类 E0277 由 rustc 直接给出，因为满足条件的实现是泛型的，rustc 只报最内层没满足的约束，`on_unimplemented` 不生效：`check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时报 `` `()` doesn't implement `std::fmt::Display` ``，改法是把 `E` 换成 `String` 或 `AppErr`；结构体漏写 `#[derive(Deserialize)]` 时报 ``the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied`` 与 `DeserializeOwned` 两条，根因是同一个，在 `ConfigSection` 旁补 `Deserialize`；`#[config(default = ..)]` 的值与字段类型对不上时报 `From<..>` 约束，随后列出的十几行实现来自依赖图，可以忽略，改法是写字段类型的字面量。数字、`bool` 与 `String` 字段配错字面量（例如 `usize` 字段写 `default = "many"`）时宏直接报错，首行是 `` `usize` field takes a number literal; write default = 50 without quotes ``。
+`#[derive(ConfigSection)]` 还有两类 E0277 由 rustc 直接给出，因为满足条件的实现是泛型的，rustc 只报最内层没满足的约束，`on_unimplemented` 不生效：`check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时报 `` `()` doesn't implement `std::fmt::Display` ``，改法是把 `E` 换成 `String` 或 `AppErr`；`#[config(default = ..)]` 的值与字段类型对不上时报 `From<..>` 约束，随后列出的十几行实现来自依赖图，可以忽略，改法是写字段类型的字面量。数字、`bool` 与 `String` 字段配错字面量（例如 `usize` 字段写 `default = "many"`）时宏直接报错，首行是 `` `usize` field takes a number literal; write default = 50 without quotes ``。
 
 API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。

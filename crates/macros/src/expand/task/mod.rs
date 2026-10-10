@@ -44,8 +44,18 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         return error.to_compile_error().into();
     }
     let fingerprint = fingerprint_of(&shape);
+    let serializable = serializable_error(&task.private, &error_type(&shape, &task.private));
     let rendered = render(&shape, arguments, &task.private, fingerprint);
-    quote!(#input #rendered).into()
+    quote!(#serializable #input #rendered).into()
+}
+
+/// 写了 `Result<O, E>` 时是 `E`，单参数别名经 `__TaskResult` 取别名里的错误类型。
+fn error_type(shape: &TaskImpl, private: &proc_macro2::TokenStream) -> proc_macro2::TokenStream {
+    let result = &shape.result;
+    shape.error.as_ref().map_or_else(
+        || quote_spanned!(result.span()=> <#result as #private::__TaskResult>::Error),
+        |error| quote!(#error),
+    )
 }
 
 /// 只有决定 wire 形状的项进入指纹，且只作诊断；死信、队列、优先级与重试是执行策略。
@@ -72,11 +82,7 @@ fn render(
     fingerprint: u64,
 ) -> proc_macro2::TokenStream {
     let self_ty = &shape.self_ty;
-    let result = &shape.result;
-    let error = shape.error.as_ref().map_or_else(
-        || quote_spanned!(result.span()=> <#result as #private::__TaskResult>::Error),
-        |error| quote!(#error),
-    );
+    let error = error_type(shape, private);
     let max_input = arguments.max_input.map_or_else(
         || quote!(#private::DEFAULT_TASK_INPUT_BYTES),
         |bytes| quote!(#bytes),
@@ -119,7 +125,6 @@ fn render(
     let classified = matches!(arguments.retry, Some(args::Retry::AtLeastOnce))
         .then(|| classified_error(private, &retried_error, &guard))
         .unwrap_or_default();
-    let serializable = serializable_error(private, &error);
     let call_failure = call_failure_probe(private, &error);
     let (mode, output, register) = match (shape.mode, &shape.output) {
         (Mode::Map, _) | (_, None) => (
@@ -139,8 +144,6 @@ fn render(
         ),
     };
     quote! {
-        #serializable
-
         impl #private::TaskSpec for #self_ty {
             type Output = #output;
             type Error = #error;
@@ -206,29 +209,30 @@ fn classified_error(
     }
 }
 
-/// 固有方法优先于 trait 方法：错误类型正是 `kxed::Result` 的 `Box<dyn Error + Send + Sync>` 时选中固有 `kind`，
-/// 返回的标记类型不满足 `__TaskErrorAccepted`，报错带改法；其他类型走 trait 默认实现，不产生约束。
+/// 守卫是结构体字段类型的泛型约束，在 wfcheck 阶段失败，排在 `TaskSpec::Error` 的 serde 约束报错之前；
+/// 写成关联类型投影时 rustc 会下钻到 serde 约束，丢掉 `on_unimplemented`。
 fn serializable_error(
     private: &proc_macro2::TokenStream,
     error: &proc_macro2::TokenStream,
 ) -> proc_macro2::TokenStream {
     quote_spanned! {error.span()=>
-        #[allow(dead_code)]
-        const _: fn() = || {
-            struct __KxedErrorProbe<E: ?::core::marker::Sized>(::core::marker::PhantomData<E>);
-            impl __KxedErrorProbe<::std::boxed::Box<dyn ::std::error::Error + ::core::marker::Send + ::core::marker::Sync>> {
-                fn kind(&self) -> #private::__KxedResultInTask {
-                    #private::__KxedResultInTask
-                }
+        const _: () = {
+            #[diagnostic::on_unimplemented(
+                message = "`{Self}` cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize",
+                label = "write `Result<O, AppErr>` here, or derive Serialize and Deserialize on the error type",
+                note = "`kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`"
+            )]
+            trait __KxedTaskError {}
+            #[diagnostic::do_not_recommend]
+            impl<E> __KxedTaskError for E
+            where
+                E: #private::__serde::Serialize + #private::__serde::de::DeserializeOwned,
+            {
             }
-            trait __KxedErrorFallback {
-                fn kind(&self) -> #private::__TaskErrorChecked {
-                    #private::__TaskErrorChecked
-                }
-            }
-            impl<E: ?::core::marker::Sized> __KxedErrorFallback for __KxedErrorProbe<E> {}
-            fn accepted<T: #private::__TaskErrorAccepted>(_: T) {}
-            accepted(__KxedErrorProbe::<#error>(::core::marker::PhantomData).kind());
+            #[allow(dead_code)]
+            struct __KxedTaskErrorChecked<E: __KxedTaskError>(E);
+            #[allow(dead_code)]
+            struct __KxedTaskErrorGuard(__KxedTaskErrorChecked<#error>);
         };
     }
 }

@@ -320,7 +320,7 @@
 - `App::cron` 启动对账遇到瞬时存储错误（不可用、过载、提交确认丢失）时按退避共试 3 次，仍失败则计数、写 warn 并在后台每隔 `tasks.storage.lease_duration` 再对账，直到成功或进程开始 drain；原来失败后要等下次启动，warn `App::cron reconciliation failed after cancelling the listed schedules` 删除，已取消的计划每轮单独写 warn。规则见 [SPEC 第 7.5 节](docs/SPEC.md#75-trigger-和-cron-occurrence)。
 - `#[resident]` 省略 `error = ..` 时从 `async fn activate` 返回的 `Result<Self, E>` 取 `E`，与 `#[task]` 从签名取错误类型一致；`E` 引用 `Self`（`Self::Error`、`<Self as Resident>::Error`）或签名写单参数别名时仍是 `AppErr`，推断出 `kxed::AppErr` 时形状指纹与缺省相同。
 - `CronMisfire::CatchUp` 的高频告警改为数接下来一小时的触发次数，超过 60 次才写，整点附近相邻两次触发的表达式不再误报。
-- 编译期报错：`#[task]` 返回 `kxed::Result` 时报 `` `kxed::Result` cannot be a Task result `` 并给出 `Result<O, AppErr>` 的改法；Map 与 MapReduce 声明 `retry = "at_least_once"` 而 child 的错误没有 `CallFailure` 时，守卫名改为 `RetryNeedsChildCallFailure`；`#[derive(ConfigSection)]` 的数字、`bool` 与 `String` 字段写错 `default` 字面量时宏直接报错，不再列出依赖图里的 `From` 实现。
+- 编译期报错：`#[task]` 返回 `kxed::Result` 时首条报错给出 `Result<O, AppErr>` 的改法；Map 与 MapReduce 声明 `retry = "at_least_once"` 而 child 的错误没有 `CallFailure` 时，守卫名改为 `RetryNeedsChildCallFailure`；`#[derive(ConfigSection)]` 的数字、`bool` 与 `String` 字段写错 `default` 字面量时宏直接报错，不再列出依赖图里的 `From` 实现。
 - 部署：Dockerfile 模板与 `examples/full-backend/Dockerfile` 不再 `EXPOSE 9090`，`docker run -P` 不会把无认证的运维端口发布出去；Compose 与 k8s 用显式端口映射，不受影响。
 - 启动判定：公网暴露缺 `SecurityPlugin`、management 端口与 `trusted_proxy.policy` 中的多项时合成一条错误，各项用 `; also` 连接；`Router` 上 axum 会 panic 的登记由 panic 改为启动错误 `conflicting HTTP route <path>: ..`，覆盖面见 [http-route-conflict](docs/UPGRADING.md#http-route-conflict)，预检报同一条；`#[on]` 只写上下文参数时宏直接给出改法，原来报类型不匹配。
 - 文档结构：上手教程由单篇 GUIDE 拆成 [docs/guide](docs/guide/README.md) 下 15 篇各自可运行的工程与一篇排查表，英文版在 [docs/en/guide](docs/en/guide/README.md)；`docs/README.md` 的「细节归属」表为每条规则登记唯一主参考，其余文档改为链接；`guide-check` 按分篇各自建工程验证，`docs-check` 新增重复段落、细节归属与分篇结构三条规则。
@@ -417,6 +417,7 @@
 - `otel` 构建下 `run()`、`supervise()` 与 `run_command()` 默认安装的日志改用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry`，日志与 App 读同一份配置；不经 App 的 `kxed::logging::init()` 仍按 `ConfigLoader::new()` 读取。用 `.logging(Logging::new().telemetry(&repository)?)` 绕行的应用可以删掉这段。
 - 部署：[Dockerfile 模板](deploy/README.md#打包自有应用) 默认面向不注册 `SecurityPlugin` 的应用（README 快速开始的默认组合），预检行不带 `trusted_proxy.policy`；注册了 `SecurityPlugin` 的应用按模板注释把预检行的放行前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
 - `#[dispatch]` 首参写错时的报错按写法给出改法：按值或 `&mut` 提示写 `ctx: &AppCtx`，引用到单段的非标准类型名时提示类型别名不被接受，其他类型提示首参是上下文、其余参数放在它之后；不再对所有写法都附加别名提示。
+- `#[task]` 与 `#[resident]` 的错误类型不能序列化（含返回 `kxed::Result`），以及 `#[derive(ConfigSection)]` 的结构体没有实现 `Deserialize` 时，首条报错改为宏生成的带改法的提示（`` cannot be a Task error ``、`` cannot be a Resident error ``、`` #[derive(ConfigSection)] needs `<类型名>` to implement `Deserialize` ``），rustc 的原始约束报错排在其后。
 - fly-tenant 与 [Fly 教程](docs/FLY-GUIDE.md)用 `config/environments/local/session.toml` 关闭本机 cookie 的 `Secure`，启动命令不再写 `KXED__SESSION__COOKIE__SECURE=false`。
 
 ### 修复
