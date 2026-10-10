@@ -92,6 +92,38 @@ async fn receive_through_pump(
     (seen, sink.is_terminated())
 }
 
+fn upgraded_with(identities: Option<crate::IdentitySet>) -> Ws {
+    let context = RequestContext::new("upgrade", AppState::default());
+    if let Some(identities) = identities {
+        context.set_identities(identities).unwrap();
+    }
+    let events = Vec::<Result<Message, axum::Error>>::new();
+    let (_, receiver) = pump::ReadPump::new(futures_util::stream::iter(events), None);
+    Ws {
+        inbound: Inbound::Pumped(receiver),
+        app: AppCtx::with_request(context),
+        sink: Arc::new(RecordingSink::default()),
+        shutdown: watch::channel(false).1,
+        protocol: None,
+    }
+}
+
+#[tokio::test]
+async fn require_identity_on_a_socket_answers_like_the_http_context() {
+    let guard = crate::GuardName::new("user").unwrap();
+    let identity = Identity::new(guard.clone(), "alice", "session").unwrap();
+    let signed_in = upgraded_with(Some(crate::IdentitySet::single(Arc::new(identity))));
+    assert_eq!(signed_in.require_identity().unwrap().subject(), "alice");
+    let anonymous = upgraded_with(None).require_identity().unwrap_err();
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+    let mut outage = crate::IdentitySet::new(Some(guard.clone()));
+    outage.mark_unavailable(guard);
+    let unavailable = upgraded_with(Some(outage));
+    assert!(unavailable.identity_unavailable());
+    let error = unavailable.require_identity().unwrap_err();
+    assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
+
 #[tokio::test]
 async fn a_vanished_peer_ends_recv_as_a_departure_for_every_timeout_and_route_error() {
     use std::io::ErrorKind;

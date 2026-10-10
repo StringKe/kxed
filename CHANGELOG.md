@@ -145,6 +145,7 @@
 
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
 - `TaskService::requeue_all_dead(name)` 先列完某个声明（`None` 为全部）当前的死信再逐条重放，返回新 `TaskId` 列表，运维脚本与命令不再手写分页循环。
+- `Ws` 新增 `require_identity()`、`require_identity_for(guard)` 与 `identity_unavailable()`，与 `AppCtx` 同一判定，WebSocket handler 写 `socket.require_identity()?`。
 - `SeaOrmPlugin::migrate::<Migrator>(MigrationLock)`（`seaorm-migration`）在发布 `DatabaseConnection` 之前串行执行业务表迁移，迁移失败即启动失败；建业务表不再需要为迁移另写 Plugin。
 - `RateQuota::per_minute`、`RateQuota::per_hour` 与 `RateQuota::per(name, count, period, burst)`，`security.rate_limit.routes` 每档可写 `requests_per_minute` 或 `requests_per_hour`，登录、短信这类每分钟或每小时的限额不必再折算成每秒。
 - 取 plugin 句柄的上下文方法 `ctx.cache()`、`ctx.db()`、`ctx.search()`、`ctx.rate_limiter()`（扩展 trait `AppCtxCache`、`AppCtxDatabase`、`AppCtxSearch`、`AppCtxRateLimiter`，prelude 在对应 feature 下匿名引入），与 `ctx.object_stores()` 同形，不再写 `require_state::<T>()`。

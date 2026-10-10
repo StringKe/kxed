@@ -159,7 +159,7 @@ async fn broadcast_to_topic(
 
 /// uid 只取已验证 JWT 的 subject，客户端无法在帧里声称别人的 uid。
 async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
-    let identity = socket.app().require_identity()?;
+    let identity = socket.require_identity()?;
     socket.bind(identity.subject())?;
     socket.join("lobby")?;
     socket.send_bytes(Bytes::from_static(b"bound to uid and joined lobby"))?;
