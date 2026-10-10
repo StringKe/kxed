@@ -140,11 +140,12 @@
 - 部署：Dockerfile 模板不再在镜像里写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 RUN 上临时放行；不带 cookie 会话、已有其他 CSRF 措施的应用在部署清单里显式写这一项，参考网关不做 CSRF 与 Origin 校验。见 [deploy-template-allow-without-security](docs/UPGRADING.md#deploy-template-allow-without-security)。
 - HTTP：`IdempotencyKeyHeader` 在已认证请求上把 primary guard 与 subject 拼到键前，同一个键不再跨用户命中，认证存储不可用时返回 503 `authentication_unavailable`。见 [idempotency-key-scope](docs/UPGRADING.md#idempotency-key-scope)。
 - `Form` 进入 `kxed::prelude`，与另一个导出 `Form` 的模块同时 glob 引入时报 E0659。见 [prelude-form](docs/UPGRADING.md#prelude-form)。
+- Task：`TaskService::requeue_all_dead` 删除，换成按页重放、单次调用耗时有上界的 `requeue_dead_letters(query)`；`DeadLetterQuery` 新增字段 `before`，字面量构造要补上；死信分页 `limit` 越界与 `purge_dead` 超过 256 个 id 由 500 `task_internal` 改为 400 `task_invalid_page`（`TaskControlError::InvalidLimit`）。见 [dead-letter-replay](docs/UPGRADING.md#dead-letter-replay)。
 
 ### 新增
 
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
-- `TaskService::requeue_all_dead(name)` 先列完某个声明（`None` 为全部）当前的死信再逐条重放，返回新 `TaskId` 列表，运维脚本与命令不再手写分页循环。
+- `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，存储不可用时整次返回错误；`DeadLetterQuery::before` 固定一轮重放的范围；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
 - `Ws` 新增 `require_identity()`、`require_identity_for(guard)` 与 `identity_unavailable()`，与 `AppCtx` 同一判定，WebSocket handler 写 `socket.require_identity()?`。
 - `SearchPlugin` 启动时为 `with_sync` 登记的实体建索引，不必再写 Plugin 调 `prepare`；引擎不可达只写 warn，其他错误让启动失败。
 

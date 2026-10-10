@@ -10,9 +10,6 @@ use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-/// 与 `TaskService::dead_letters` 和 `purge_dead` 的单页上限一致。
-const MAX_PAGE: usize = 256;
-
 /// 空串会让不带 `Authorization` 的请求通过比较，过短的 token 可被穷举。
 pub(crate) const MIN_TOKEN_BYTES: usize = 16;
 
@@ -43,17 +40,13 @@ struct DeadParams {
     limit: Option<usize>,
 }
 
-/// 按死信时刻升序分页；响应里的 `next` 原样作为下一页的 `after_ms` 与 `after_id`。
+/// 按死信时刻升序分页；响应里的 `next` 原样作为下一页的 `after_ms` 与 `after_id`。`limit` 越界时框架返回 400 `task_invalid_page`。
 async fn list_dead(
     ctx: AppCtx,
     headers: HeaderMap,
     Query(params): Query<DeadParams>,
 ) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
-    let limit = params.limit.unwrap_or(64);
-    if !(1..=MAX_PAGE).contains(&limit) {
-        return Err(AppErr::bad_request("limit must be 1..=256"));
-    }
     let after = match (params.after_ms, params.after_id) {
         (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
             dead_unix_millis,
@@ -65,7 +58,8 @@ async fn list_dead(
     let query = DeadLetterQuery {
         name: params.name,
         after,
-        limit,
+        limit: params.limit.unwrap_or(64),
+        before: None,
     };
     let page = ctx
         .require_state::<TaskService>()?
@@ -133,15 +127,13 @@ struct PurgeRequest {
     ids: Vec<String>,
 }
 
+/// 一次至多 256 个 id，超出时框架返回 400 `task_invalid_page`。
 async fn purge_dead(
     ctx: AppCtx,
     headers: HeaderMap,
     Json(request): Json<PurgeRequest>,
 ) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
-    if request.ids.is_empty() || request.ids.len() > MAX_PAGE {
-        return Err(AppErr::bad_request("ids must hold 1..=256 task ids"));
-    }
     let ids = request
         .ids
         .iter()

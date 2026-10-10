@@ -103,6 +103,8 @@ pub(crate) struct FaultStore {
     cron_cancels_before_failure: AtomicUsize,
     /// 接下来几次 `cancel_cron` 返回 `Unavailable`，用完后照常取消。
     fail_cron_cancels: AtomicUsize,
+    /// 还能成功几次死信重放的写入，用完后返回 `Unavailable`。
+    pub(crate) requeues_before_failure: AtomicUsize,
 }
 
 impl FaultStore {
@@ -171,6 +173,7 @@ impl FaultStore {
             clock_offset_millis: AtomicI64::new(0),
             cron_cancels_before_failure: AtomicUsize::new(usize::MAX),
             fail_cron_cancels: AtomicUsize::new(0),
+            requeues_before_failure: AtomicUsize::new(usize::MAX),
         })
     }
 }

@@ -1354,10 +1354,10 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 | 方法 | 行为 |
 |---|---|
-| `dead_letters(DeadLetterQuery { name, after, limit })` | 按死信时刻分页，`name` 填声明名字，过滤某一类声明，`limit` 取 1..=256（默认 64）；`DeadLetterPage.next` 是下一页游标，为 `None` 时已读完。每条 `DeadLetter` 带 `failure: Option<DeadLetterFailure>`：`code` 取业务错误的 `CallFailure::code`，没有业务错误时取 Task 结局的 code（如 `task_panicked`、`task_lost`），`message` 是最后一次失败的文本（至多 1024 字节）；错误类型没有 `CallFailure` 时 `code` 是 Task 结局的 code，结果读不出来或声明不在本 binary 时为 `None`。每条死信的结果单独读一次，整页至多 16 个并发，SQL 存储上这些读取另受控制面闸门约束（至多连接池的一半）；整页共用一个 `control_deadline`，超过时未读完的条目 `failure` 为 `None`，重读该页即可 |
+| `dead_letters(DeadLetterQuery { name, after, limit, before })` | 按死信时刻分页，`name` 填声明名字，过滤某一类声明，`limit` 取 1..=256（默认 64，`kxed::limits::MAX_DEAD_LETTER_PAGE`），越界返回 `TaskControlError::InvalidLimit`（400 `task_invalid_page`）；`before` 有值时只取存储时钟记下的死信时刻早于它的记录，遇到第一条不早于它的记录即结束；`DeadLetterPage.next` 是下一页游标，为 `None` 时已读完。每条 `DeadLetter` 带 `failure: Option<DeadLetterFailure>`：`code` 取业务错误的 `CallFailure::code`，没有业务错误时取 Task 结局的 code（如 `task_panicked`、`task_lost`），`message` 是最后一次失败的文本（至多 1024 字节）；错误类型没有 `CallFailure` 时 `code` 是 Task 结局的 code，结果读不出来或声明不在本 binary 时为 `None`。每条死信的结果单独读一次，整页至多 16 个并发，SQL 存储上这些读取另受控制面闸门约束（至多连接池的一半）；整页共用一个 `control_deadline`，超过时未读完的条目 `failure` 为 `None`，重读该页即可 |
 | `requeue_dead(id)` | 原子地删除死信，以同一声明、输入、幂等键与优先级接纳新 `TaskId`；attempt 从 0 开始，不带原截止时刻；旧 id 读作不存在，幂等键改指新记录 |
-| `requeue_all_dead(name)` | 先列完 `name` 声明（`None` 为全部声明）当前的全部死信，再逐条 `requeue_dead`，返回新 `TaskId` 列表；列完之后被别处重放或清理的条目跳过，重放后再次失败的记录不算进这一轮；内存模式返回空列表 |
-| `purge_dead(ids)` | 至多 256 个 id，让死信立即过期，由终态回收路径删除，返回处理条数 |
+| `requeue_dead_letters(query)` | 按与 `dead_letters` 相同的 `query` 读一页死信，逐条 `requeue_dead`，返回 `DeadLetterReplay { requeued, failed, next }`：`requeued` 是 `(旧 id, 新 TaskId)`；记录本身解不开（`Storage(CorruptRecord)` 或 `Storage(InvalidRecord)`）的条目记进 `failed` 后继续，这些记录仍是死信；读页之后被别处重放或清理的条目跳过。其余错误（存储 `Unavailable`、`Overloaded`、`CommitUnknown`，`Timeout`，`Closed`）不属于单条记录，整次调用直接返回这个错误，本页已重放的条目不再是死信，用同一个 `query` 重来只处理剩下的。读完一页后重放部分以一个 `control_deadline` 为预算，用完时停在最后处理的条目，`next` 指向它，所以一次调用至多一次列表读取、`limit` 条重放和超出预算的那一条。`next` 为 `None` 时这一轮已处理完；逐页重放全部死信时第一页的 `before` 取当前时刻、之后每页沿用，重放后再次失败的记录因此不算进这一轮。列表读取失败返回错误，没有任何条目被重放；内存模式返回空结果 |
+| `purge_dead(ids)` | 至多 256 个 id，超出返回 `TaskControlError::InvalidLimit`（400 `task_invalid_page`），让死信立即过期，由终态回收路径删除，返回处理条数 |
 
 内存模式下列表为空、清理返回 0。
 

@@ -245,6 +245,9 @@ impl DeadLetterStore for FaultStore {
         id: TaskId,
         replacement: TaskAdmission,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        if !take(&self.requeues_before_failure) {
+            return Box::pin(async { Err(TaskStoreError::Unavailable) });
+        }
         self.inner.requeue_dead(id, replacement)
     }
     fn purge_dead(

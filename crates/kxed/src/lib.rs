@@ -183,9 +183,10 @@ pub mod task {
     };
     pub use kxed_task::{
         CancelOutcome, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,
-        DeadLetterQuery, ParseTaskIdError, ResultReadError, Submit, TaskBacklog, TaskControlError,
-        TaskFailure, TaskHandle, TaskId, TaskKeyError, TaskLookupError, TaskOutcome,
-        TaskOutputError, TaskResult, TaskService, TaskStatus, TaskStatusError, TaskSubmitError,
+        DeadLetterQuery, DeadLetterReplay, ParseTaskIdError, ResultReadError, Submit, TaskBacklog,
+        TaskControlError, TaskFailure, TaskHandle, TaskId, TaskKeyError, TaskLookupError,
+        TaskOutcome, TaskOutputError, TaskResult, TaskService, TaskStatus, TaskStatusError,
+        TaskSubmitError,
     };
     pub use kxed_task::{
         CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronMisfire,

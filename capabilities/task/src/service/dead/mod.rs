@@ -1,25 +1,37 @@
 mod failure;
+mod replay;
 
 use super::TaskService;
 use crate::durable::envelope::{unix_millis, Envelope};
+use crate::durable::DurableRuntime;
 use crate::storage::{
-    DeadLetterCursor, DeadLetterScan, TaskAdmission, TaskStoreError, MAX_DEAD_LETTER_PAGE,
+    DeadLetterCursor, DeadLetterScan, StoredDeadLetter, TaskAdmission, TaskStoreError,
+    MAX_DEAD_LETTER_PAGE,
 };
 use crate::{TaskControlError, TaskFuture, TaskId, TaskMode, TaskStatus};
 pub use failure::DeadLetterFailure;
 use futures_util::{future, stream, StreamExt};
+pub use replay::DeadLetterReplay;
 use std::time::{Duration, SystemTime};
+
+type DeadPage<'a> = (
+    &'a DurableRuntime,
+    Vec<StoredDeadLetter>,
+    Option<DeadLetterCursor>,
+);
 
 /// SQL 存储的 `get` 另受控制面闸门约束（至多连接池的一半），这里的并发不会挤占续租、领取与结算的连接。
 const FAILURE_READS: usize = 16;
 
-/// 死信列表的一页请求；`name` 为 `None` 时列出全部声明的死信。
+/// 死信列表与批量重放的一页请求；`name` 为 `None` 时取全部声明的死信。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetterQuery {
     pub name: Option<String>,
     pub after: Option<DeadLetterCursor>,
-    /// 1..=256。
+    /// 1..=`MAX_DEAD_LETTER_PAGE`（256），越界返回 `TaskControlError::InvalidLimit`。
     pub limit: usize,
+    /// 只取死信时刻早于它的记录，`None` 不设上界；逐页重放时每页传同一个值，重放后再次失败的记录不进这一轮。
+    pub before: Option<SystemTime>,
 }
 
 impl Default for DeadLetterQuery {
@@ -28,6 +40,7 @@ impl Default for DeadLetterQuery {
             name: None,
             after: None,
             limit: 64,
+            before: None,
         }
     }
 }
@@ -55,22 +68,12 @@ impl TaskService {
         &self,
         query: DeadLetterQuery,
     ) -> Result<DeadLetterPage, TaskControlError> {
-        let scan = DeadLetterScan {
-            identity: query.name,
-            after: query.after,
-            limit: query.limit,
-        };
-        scan.validate().map_err(TaskControlError::Storage)?;
-        let Some(durable) = self.inner.durable.get() else {
+        let Some((durable, stored, next)) = self.dead_page(query).await? else {
             return Ok(DeadLetterPage {
                 letters: Vec::new(),
                 next: None,
             });
         };
-        let stored = self.controlled(durable.store.list_dead(scan)).await?;
-        let next = (stored.len() == query.limit)
-            .then(|| stored.last().map(|letter| letter.cursor()))
-            .flatten();
         let mut failures = vec![None; stored.len()];
         let ids: Vec<TaskId> = stored.iter().map(|letter| letter.id).collect();
         let reads = stream::iter(ids.into_iter().enumerate())
@@ -138,53 +141,53 @@ impl TaskService {
         Ok(replaced)
     }
 
-    /// 先列完 `name` 声明（`None` 为全部声明）的死信再逐条 `requeue_dead`，返回新 TaskId；边列边放会把重放后
-    /// 再次失败、以更晚时刻进入死信的记录也算进这一轮。列完之后被别处重放或清理的条目跳过。
-    pub async fn requeue_all_dead(
-        &self,
-        name: Option<&str>,
-    ) -> Result<Vec<TaskId>, TaskControlError> {
-        let Some(durable) = self.inner.durable.get() else {
-            return Ok(Vec::new());
-        };
-        let mut scan = DeadLetterScan {
-            identity: name.map(str::to_owned),
-            after: None,
-            limit: MAX_DEAD_LETTER_PAGE,
-        };
-        let mut dead = Vec::new();
-        loop {
-            let page = self
-                .controlled(durable.store.list_dead(scan.clone()))
-                .await?;
-            let full = page.len() == scan.limit;
-            scan.after = page.last().map(|letter| letter.cursor());
-            dead.extend(page.into_iter().map(|letter| letter.id));
-            if !full {
-                break;
-            }
-        }
-        let mut requeued = Vec::with_capacity(dead.len());
-        for id in dead {
-            match self.requeue_dead(id).await {
-                Ok(replaced) => requeued.push(replaced),
-                Err(TaskControlError::NotFound) => {}
-                Err(error) => return Err(error),
-            }
-        }
-        Ok(requeued)
-    }
-
     /// 让仍是死信的记录立即过期，由终态记录的回收路径删除；返回作用的条数，至多 256 个 id。
     pub async fn purge_dead(&self, ids: Vec<TaskId>) -> Result<u64, TaskControlError> {
         if ids.len() > MAX_DEAD_LETTER_PAGE {
-            return Err(TaskControlError::Storage(TaskStoreError::InvalidRecord));
+            return Err(TaskControlError::InvalidLimit);
         }
         let Some(durable) = self.inner.durable.get() else {
             return Ok(0);
         };
         let actor = kxed_core::audit::current_actor();
         self.controlled(durable.store.purge_dead(ids, actor)).await
+    }
+
+    /// 读一页死信并按 `before` 截断；内存模式返回 `None`。截断说明这一轮已到头，`next` 随之为 `None`。
+    async fn dead_page(
+        &self,
+        query: DeadLetterQuery,
+    ) -> Result<Option<DeadPage<'_>>, TaskControlError> {
+        if !(1..=MAX_DEAD_LETTER_PAGE).contains(&query.limit) {
+            return Err(TaskControlError::InvalidLimit);
+        }
+        let Some(durable) = self.inner.durable.get() else {
+            return Ok(None);
+        };
+        let scan = DeadLetterScan {
+            identity: query.name,
+            after: query.after,
+            limit: query.limit,
+        };
+        let mut stored = self.controlled(durable.store.list_dead(scan)).await?;
+        let mut next = (stored.len() == query.limit)
+            .then(|| stored.last().map(StoredDeadLetter::cursor))
+            .flatten();
+        if let Some(before) = query.before {
+            let before = before
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_or(0, |since| {
+                    i64::try_from(since.as_millis()).unwrap_or(i64::MAX)
+                });
+            if let Some(cut) = stored
+                .iter()
+                .position(|letter| letter.dead_unix_millis >= before)
+            {
+                stored.truncate(cut);
+                next = None;
+            }
+        }
+        Ok(Some((durable, stored, next)))
     }
 
     async fn controlled<T>(

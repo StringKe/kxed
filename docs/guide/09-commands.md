@@ -21,7 +21,8 @@ kxed = { git = "https://github.com/StringKe/kxed.git" }
 
 ```rust
 use kxed::prelude::*;
-use kxed::task::{TaskId, TaskService};
+use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// 扣款被拒时直接进死信，等运维重放。
 #[derive(Deserialize, Serialize)]
@@ -41,16 +42,71 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
     Ok(format!("{}\n", handle.id()))
 }
 
-/// `requeue_all_dead` 先列完再重放：重放出的 Task 再次失败时以更晚的时刻进入死信，不会算进这一轮。
+/// 逐页重放全部死信；`before` 固定为开始时刻，重放出的 Task 再次失败时不会算进这一轮。
 pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    Ok(service.requeue_all_dead(None).await?)
+    let mut query = DeadLetterQuery {
+        before: Some(SystemTime::now()),
+        ..DeadLetterQuery::default()
+    };
+    let mut replayed = Vec::new();
+    loop {
+        let page = service.requeue_dead_letters(query.clone()).await?;
+        replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
+        match page.next {
+            Some(next) => query.after = Some(next),
+            None => return Ok(replayed),
+        }
+    }
 }
 
-/// 服务进程里同一个命令体挂成运维路由。
-pub(crate) async fn replay(ctx: AppCtx) -> Result<String, AppErr> {
-    let replayed = replay_dead_letters(ctx).await?;
-    Ok(format!("{}\n", replayed.len()))
+/// 一轮重放的位置：第一次请求不带参数，之后原样带上一次响应的 `next`。
+#[derive(Deserialize, Serialize)]
+pub(crate) struct ReplayFrom {
+    before_ms: Option<u64>,
+    after_ms: Option<i64>,
+    after_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Replayed {
+    replayed: usize,
+    failed: usize,
+    next: Option<ReplayFrom>,
+}
+
+/// 运维路由每次请求只重放一页，耗时远小于 `server.http.handler_timeout`；`next` 为 `null` 时这一轮已处理完。
+pub(crate) async fn replay(
+    ctx: AppCtx,
+    Query(from): Query<ReplayFrom>,
+) -> Result<Json<Replayed>, AppErr> {
+    let service = ctx.require_state::<TaskService>()?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let before_ms = from.before_ms.unwrap_or(u64::try_from(now.as_millis()).unwrap_or(u64::MAX));
+    let after = match (from.after_ms, from.after_id) {
+        (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
+            dead_unix_millis,
+            id: id.parse::<TaskId>()?,
+        }),
+        (None, None) => None,
+        _ => return Err(AppErr::bad_request("after_ms and after_id go together")),
+    };
+    let query = DeadLetterQuery {
+        before: Some(UNIX_EPOCH + Duration::from_millis(before_ms)),
+        after,
+        ..DeadLetterQuery::default()
+    };
+    let page = service.requeue_dead_letters(query).await?;
+    let next = page.next.map(|cursor| ReplayFrom {
+        before_ms: Some(before_ms),
+        after_ms: Some(cursor.dead_unix_millis),
+        after_id: Some(cursor.id.to_string()),
+    });
+    Ok(Json(Replayed {
+        replayed: page.requeued.len(),
+        failed: page.failed.len(),
+        next,
+    }))
 }
 ```
 
@@ -87,7 +143,7 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-服务进程刚启动时没有死信，运维路由调用同一个命令体，重放 0 条：
+服务进程刚启动时没有死信，运维路由重放 0 条：
 
 ```bash exec
 curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
@@ -96,7 +152,7 @@ curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
 预期输出：
 
 ```text output
-0
+{"replayed":0,"failed":0,"next":null}
 ```
 
 命令分支在另一个终端运行。服务进程执行完 `POST /charges/{order}` 提交的扣款、把它放进死信之后，`cargo run -- replay-dead-letters` 把它重放成一个新 Task，打印 `replayed 1 dead letters` 后退出。

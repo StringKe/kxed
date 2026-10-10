@@ -122,8 +122,11 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
     let filtered = format!("/admin/tasks/dead?name={}", ExportReport::IDENTITY);
     let (_, other) = call(app.get(&filtered).bearer_auth(TOKEN)).await;
     assert_eq!(other["letters"], json!([]));
-    let (status, _) = call(app.get("/admin/tasks/dead?limit=0").bearer_auth(TOKEN)).await;
-    assert_eq!(status, 400);
+    for limit in [0, 257] {
+        let page = format!("/admin/tasks/dead?limit={limit}");
+        let (status, body) = call(app.get(&page).bearer_auth(TOKEN)).await;
+        assert_eq!((status, &body["error"]), (400, &json!("task_invalid_page")));
+    }
     let (status, _) = call(app.get("/admin/tasks/backlog")).await;
     assert_eq!(status, 401);
     let (status, backlog) = call(app.get("/admin/tasks/backlog").bearer_auth(TOKEN)).await;
@@ -160,6 +163,16 @@ async fn purged_dead_letters_leave_the_list_and_reports_run_in_their_queue() {
     gateway(&app, "down").await;
     let dead = submitted(&app, "/charges/8").await;
     assert_eq!(settle::<ChargeCard>(&app, dead).await, TaskStatus::Dead);
+
+    let too_many = json!({ "ids": vec![dead.to_string(); 257] });
+    let (status, body) = call(
+        app.post("/admin/tasks/dead/purge")
+            .bearer_auth(TOKEN)
+            .header("content-type", "application/json")
+            .body(too_many.to_string()),
+    )
+    .await;
+    assert_eq!((status, &body["error"]), (400, &json!("task_invalid_page")));
 
     let purge = json!({ "ids": [dead.to_string()] });
     let (status, body) = call(

@@ -4,8 +4,9 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::{Inspection, TaskStore};
 use kxed_task::{
-    DeadLetterQuery, NormalTask, RetryPolicy, TaskControlError, TaskCtx, TaskFailure, TaskHandle,
-    TaskMode, TaskOutcome, TaskRegistrationError, TaskService, TaskSpec, TaskStatus,
+    DeadLetterQuery, DeadLetterReplay, NormalTask, RetryPolicy, TaskControlError, TaskCtx,
+    TaskFailure, TaskHandle, TaskMode, TaskOutcome, TaskRegistrationError, TaskService, TaskSpec,
+    TaskStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -157,50 +158,6 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
     service.shutdown().await.unwrap();
 }
 
-/// 全量重放只取所选声明的死信，每条接纳一个新 TaskId，重放完死信列表为空。
-#[tokio::test]
-async fn requeue_all_dead_replays_every_dead_letter_of_the_declaration() {
-    let fixture = DatabaseFixture::new().await;
-    let (service, cure, _manager) = host(&fixture).await;
-    let mut doomed = Vec::new();
-    for key in ["first", "second"] {
-        let handle = service
-            .submit(Doomed)
-            .max_result(128)
-            .key(key)
-            .retry(RetryPolicy::fixed(2, Duration::from_millis(10)).idempotent())
-            .await
-            .unwrap();
-        settled(&handle).await;
-        doomed.push(handle.id());
-    }
-    assert_eq!(
-        service.requeue_all_dead(Some(Plain::IDENTITY)).await,
-        Ok(Vec::new())
-    );
-    cure.0.store(true, Ordering::Release);
-    let requeued = service
-        .requeue_all_dead(Some(Doomed::IDENTITY))
-        .await
-        .unwrap();
-    assert_eq!(requeued.len(), 2);
-    assert!(requeued.iter().all(|id| !doomed.contains(id)));
-    for id in requeued {
-        let replacement = service.lookup::<Doomed>(id).await.unwrap();
-        assert_eq!(
-            settled(&replacement).await.as_ref(),
-            &TaskOutcome::Succeeded(())
-        );
-    }
-    assert!(service
-        .dead_letters(DeadLetterQuery::default())
-        .await
-        .unwrap()
-        .letters
-        .is_empty());
-    service.shutdown().await.unwrap();
-}
-
 /// 死信需要持久存储，内存模式在注册时拒绝；内存模式的死信查询与清理是空操作。
 #[tokio::test]
 async fn dead_letter_declarations_require_durable_storage() {
@@ -217,6 +174,11 @@ async fn dead_letter_declarations_require_durable_storage() {
         .letters
         .is_empty());
     assert_eq!(service.purge_dead(Vec::new()).await, Ok(0));
-    assert_eq!(service.requeue_all_dead(None).await, Ok(Vec::new()));
+    assert_eq!(
+        service
+            .requeue_dead_letters(DeadLetterQuery::default())
+            .await,
+        Ok(DeadLetterReplay::default())
+    );
     service.shutdown().await.unwrap();
 }

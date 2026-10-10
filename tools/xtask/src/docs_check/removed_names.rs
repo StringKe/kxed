@@ -112,6 +112,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "actual_version",
         "TaskLookupError::SchemaMismatch.actual_identity",
     ),
+    ("requeue_all_dead", "TaskService::requeue_dead_letters"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

@@ -82,6 +82,7 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("rejected by every member", "broadcast-error"),
     ("kxed.toml", "config-format"),
     ("config/<env>.toml", "config-format"),
+    ("requeue_all_dead", "dead-letter-replay"),
 ];
 
 /// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。

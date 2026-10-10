@@ -21,7 +21,8 @@ Create `src/commands.rs`:
 
 ```rust
 use kxed::prelude::*;
-use kxed::task::{TaskId, TaskService};
+use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// A declined charge goes straight to the dead letters and waits for an operator to replay it.
 #[derive(Deserialize, Serialize)]
@@ -41,16 +42,71 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
     Ok(format!("{}\n", handle.id()))
 }
 
-/// `requeue_all_dead` lists everything before replaying: a replayed Task that fails again re-enters the dead letters later and is not counted in this round.
+/// Replays every dead letter page by page; `before` fixes the round at its start, so a replayed Task that fails again is not counted in it.
 pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
     let service = ctx.require_state::<TaskService>()?;
-    Ok(service.requeue_all_dead(None).await?)
+    let mut query = DeadLetterQuery {
+        before: Some(SystemTime::now()),
+        ..DeadLetterQuery::default()
+    };
+    let mut replayed = Vec::new();
+    loop {
+        let page = service.requeue_dead_letters(query.clone()).await?;
+        replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
+        match page.next {
+            Some(next) => query.after = Some(next),
+            None => return Ok(replayed),
+        }
+    }
 }
 
-/// The same command body mounted as an operations route in the service process.
-pub(crate) async fn replay(ctx: AppCtx) -> Result<String, AppErr> {
-    let replayed = replay_dead_letters(ctx).await?;
-    Ok(format!("{}\n", replayed.len()))
+/// Where a replay round stands: the first request carries no parameters, later ones carry the previous response's `next` as is.
+#[derive(Deserialize, Serialize)]
+pub(crate) struct ReplayFrom {
+    before_ms: Option<u64>,
+    after_ms: Option<i64>,
+    after_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Replayed {
+    replayed: usize,
+    failed: usize,
+    next: Option<ReplayFrom>,
+}
+
+/// The operations route replays one page per request, well inside `server.http.handler_timeout`; a `null` `next` ends the round.
+pub(crate) async fn replay(
+    ctx: AppCtx,
+    Query(from): Query<ReplayFrom>,
+) -> Result<Json<Replayed>, AppErr> {
+    let service = ctx.require_state::<TaskService>()?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let before_ms = from.before_ms.unwrap_or(u64::try_from(now.as_millis()).unwrap_or(u64::MAX));
+    let after = match (from.after_ms, from.after_id) {
+        (Some(dead_unix_millis), Some(id)) => Some(DeadLetterCursor {
+            dead_unix_millis,
+            id: id.parse::<TaskId>()?,
+        }),
+        (None, None) => None,
+        _ => return Err(AppErr::bad_request("after_ms and after_id go together")),
+    };
+    let query = DeadLetterQuery {
+        before: Some(UNIX_EPOCH + Duration::from_millis(before_ms)),
+        after,
+        ..DeadLetterQuery::default()
+    };
+    let page = service.requeue_dead_letters(query).await?;
+    let next = page.next.map(|cursor| ReplayFrom {
+        before_ms: Some(before_ms),
+        after_ms: Some(cursor.dead_unix_millis),
+        after_id: Some(cursor.id.to_string()),
+    });
+    Ok(Json(Replayed {
+        replayed: page.requeued.len(),
+        failed: page.failed.len(),
+        next,
+    }))
 }
 ```
 
@@ -87,7 +143,7 @@ Commands such as migrations, seeds, dead letter replay and manual Task submissio
 
 ## Verification
 
-A freshly started service process has no dead letters, so the operations route calls the same command body and replays 0:
+A freshly started service process has no dead letters, so the operations route replays 0:
 
 ```bash exec
 curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
@@ -96,7 +152,7 @@ curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
 Expected output:
 
 ```text output
-0
+{"replayed":0,"failed":0,"next":null}
 ```
 
 The command branch runs in another terminal. Once the service process has run a charge submitted with `POST /charges/{order}` and put it into the dead letters, `cargo run -- replay-dead-letters` replays it as a new Task, prints `replayed 1 dead letters` and exits.

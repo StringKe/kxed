@@ -40,7 +40,7 @@ curl --fail -X POST -H "Authorization: Bearer $KXED__TASK_QUEUES__ADMIN_TOKEN" h
 cargo run --locked -p kxed-example-task-queues -- replay-dead-letters
 ```
 
-命令经 `App::run_command` 在同一份配置和 Task 存储上启动，不领取 Task、不排程 Cron，经 `TaskService::requeue_all_dead` 先列完 `ChargeCard` 的全部死信再逐条重放，打印 `replayed <n> dead letters` 后停机；新 Task 由服务进程执行。不需要运维 token，因为它只在能读到部署配置的环境里运行；配置里设了 token 时同样校验长度。
+命令经 `App::run_command` 在同一份配置和 Task 存储上启动，不领取 Task、不排程 Cron，经 `TaskService::requeue_dead_letters` 逐页重放 `ChargeCard` 的死信（`before` 取命令开始的时刻，重放后再次失败的记录不算进这一轮，解不开的条目打印原因后跳过），打印 `replayed <n> dead letters` 后停机；新 Task 由服务进程执行。不需要运维 token，因为它只在能读到部署配置的环境里运行；配置里设了 token 时同样校验长度。
 
 ## 运维路由
 
@@ -49,9 +49,9 @@ cargo run --locked -p kxed-example-task-queues -- replay-dead-letters
 | `GET /admin/tasks/backlog` | 无 | `{"backlog":[{"name","unfinished","scheduled","queued","running","mapping","waiting_children","reducing"}]}`，来自 `TaskService::backlog()`：共享存储里每个声明未结束的条数，`unfinished` 是六个状态之和，全部进程读到同一结果；死信是终态，不计入。每次请求是一次聚合查询，告警采样按分钟级间隔调用 |
 | `GET /admin/tasks/dead` | `name` 按声明名字过滤；`limit` 取 1..=256，缺省 64；`after_ms` 与 `after_id` 成对给出，取上一页的 `next` | `{"letters":[{"id","name","dead_at_ms","failure":{"code","message"} 或 null}],"next":{"after_ms","after_id"} 或 null}` |
 | `POST /admin/tasks/dead/{id}/requeue` | 死信的 TaskId | `{"task_id": 新 id}`。用同一声明、输入、幂等键与优先级接纳新 Task，旧 id 之后查询返回 404 |
-| `POST /admin/tasks/dead/purge` | JSON `{"ids": [...]}`，1..=256 个 | `{"purged": 条数}`。死信立即过期，由终态回收删除 |
+| `POST /admin/tasks/dead/purge` | JSON `{"ids": [...]}`，至多 256 个 | `{"purged": 条数}`。死信立即过期，由终态回收删除 |
 
-缺少或不匹配 token 返回 401，id 格式错误返回 400，不存在或已不是死信的 id 返回 404，存储错误按 [教程的 Task 错误表](../../docs/guide/04-tasks.md#提交与读取结果的错误) 映射。重放与清理会改写 Task 记录，路由与业务路由共用公网端口，所以必须带 token；对外暴露时再叠加 `SecurityPlugin` 与 `AuthorizationPlugin`。
+缺少或不匹配 token 返回 401，id 格式错误返回 400，`limit` 或 id 数越界返回 400 `task_invalid_page`，不存在或已不是死信的 id 返回 404，存储错误按 [教程的 Task 错误表](../../docs/guide/04-tasks.md#提交与读取结果的错误) 映射。重放与清理会改写 Task 记录，路由与业务路由共用公网端口，所以必须带 token；对外暴露时再叠加 `SecurityPlugin` 与 `AuthorizationPlugin`。
 
 ## 验证
 

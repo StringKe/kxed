@@ -30,7 +30,7 @@ pub use backlog::TaskBacklog;
 use control::LocalControl;
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
-pub use dead::{DeadLetter, DeadLetterFailure, DeadLetterPage, DeadLetterQuery};
+pub use dead::{DeadLetter, DeadLetterFailure, DeadLetterPage, DeadLetterQuery, DeadLetterReplay};
 pub(crate) use persistence::check_health as check_storage_health;
 
 #[derive(Clone)]

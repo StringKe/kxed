@@ -126,6 +126,7 @@ impl From<TaskControlError> for AppErr {
             TaskControlError::Storage(store) => return storage(&error, store),
             TaskControlError::Timeout => StatusCode::GATEWAY_TIMEOUT,
             TaskControlError::NotFound => StatusCode::NOT_FOUND,
+            TaskControlError::InvalidLimit => StatusCode::BAD_REQUEST,
             TaskControlError::OwnerUnavailable | TaskControlError::Closed => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
