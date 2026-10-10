@@ -129,6 +129,27 @@ async fn enabled_sync_requires_a_registry() {
     }
 }
 
+/// 登记过的实体在启动后就能查询，应用不必为建索引另写 Plugin 调 `prepare`；没开同步时同样建好。
+#[tokio::test]
+async fn registered_indexes_are_ready_after_boot_without_prepare() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        dir.path().join("plugin.db").display()
+    );
+    let plugin = SearchPlugin::new().with_sync(SyncRegistry::new().register::<Item>());
+    let harness = PluginHarness::new()
+        .config_override("database.url", url.as_str())
+        .config_override("search.engine", "memory")
+        .plugin(SeaOrmPlugin::new())
+        .plugin(plugin);
+    let mut running = harness.boot().await.unwrap();
+    let search = running.require_state::<Search>().unwrap();
+    let request = SearchRequest::new(Scope::global()).text("anything");
+    assert!(search.keys::<Item>(request).await.unwrap().keys.is_empty());
+    running.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn plugin_relay_delivers_changes_until_shutdown() {
     let dir = tempfile::tempdir().unwrap();

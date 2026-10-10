@@ -62,6 +62,10 @@ impl SyncRegistry {
         self.entries.keys().copied()
     }
 
+    pub(crate) fn schemas(&self) -> impl Iterator<Item = &IndexSchema> + '_ {
+        self.entries.values().map(|entry| &entry.schema)
+    }
+
     pub fn contains(&self, index: &str) -> bool {
         self.entries.contains_key(index)
     }
