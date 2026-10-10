@@ -357,7 +357,7 @@ impl NormalTask for Notify {
 
 ## push
 
-引入提交：`5f22a285`（2026-10-06）、`205a0f40`（2026-10-06）、Unreleased
+引入提交：`5f22a285`（2026-10-06）、`205a0f40`（2026-10-06）、`72fac66c`（2026-10-10）
 
 `AppCtxPush::push` 改为 async，返回 `Result<(), PushError>`。多进程时它等 uid 所在进程确认：`PushError::Rejected(Reject)` 表示确定没有送达；`PushError::Unconfirmed` 表示帧可能已经送达，code 为 `push_unconfirmed`，HTTP 504，调用方不能原样重发。`broadcast` 在本节不变，仍立即返回 `Result<(), Reject>`；之后返回值改为 `Result<(), BroadcastError>`，见 [broadcast-error](#broadcast-error)。
 
@@ -2728,7 +2728,7 @@ rg -n 'kxed-tasks\.sqlite|tasks\.storage|TASKS__STORAGE' -g '*.toml' -g '*.yaml'
 
 ## task-name-fields
 
-引入提交：`96716a22`（2026-10-09）、`947ad66a`（2026-10-10）、Unreleased
+引入提交：`96716a22`（2026-10-09）、`947ad66a`（2026-10-10）、`72fac66c`（2026-10-10）
 
 死信与积压统计里指声明名字的字段与声明参数 `name` 同名，不再叫 `identity`。Task 声明不再带版本号，公开类型里的 `version` 一并删除：`DeadLetter` 与 `TaskBacklog` 删除字段 `version`，`TaskService::backlog()` 只按声明 `name` 归并，同名的旧记录与新记录合成一行，task-queues 示例的 `/admin/tasks/dead` 与 `/admin/tasks/backlog` 输出不再带 `version`；`TaskLookupError::SchemaMismatch` 删除 `expected_version` 与 `actual_version`，报错文本改为 `Task record format mismatch: declaration <identity> cannot read the stored record of <identity> ...`，不再带 `@1`；`CronLookupError::SchemaMismatch` 的文本同样不再提声明版本。存储层记录格式仍保留一列恒为 1 的 `version`，见 [Task 存储合同](../capabilities/task/STORAGE.md)，应用代码不读写它。
 
@@ -2972,7 +2972,7 @@ impl PanelAccess for PublicDemoAccess {
 
 ## deploy-template-security
 
-引入提交：`a707ba39`（2026-10-10）、Unreleased
+引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）
 
 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键，只在构建期预检那一条 `RUN` 里临时带 `peer`：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。没注册 SecurityPlugin 的应用删掉预检行的这个前缀，在 `ENV` 里加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。
 
@@ -2984,7 +2984,7 @@ rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yam
 
 ## http-extractors
 
-引入提交：Unreleased
+引入提交：`72fac66c`（2026-10-10）
 
 `kxed::prelude` 与 `kxed::http::extract` 的 `Json`、`Query`、`Form`、`Path` 改为 `kxed_core` 自己的类型，用法不变（同样是元组结构体，`Json(body)` 解构与 `Json(value)` 作响应照旧），解析失败的响应由 axum 的 `text/plain` 改为带 `error` 码的 JSON，与其他 `AppErr` 同一格式：
 
@@ -3008,7 +3008,7 @@ rg -n 'text/plain|status\(\) == 422|UNPROCESSABLE_ENTITY' -g '*.rs' -g '*.ts'
 
 ## rate-quota-period
 
-引入提交：Unreleased
+引入提交：`72fac66c`（2026-10-10）
 
 `RateQuota` 按周期构造，表达得了每分钟、每小时的限额：`RateQuota::new(name, per_second, burst)` 不变，新增 `per_minute(name, count, burst)`、`per_hour(name, count, burst)` 与 `per(name, count, period, burst)`（`period` 取 1s..=24h，换算后每次至少 1us）。读取方法 `requests_per_second()` 删除，改为 `count()` 与 `period()`。`security.rate_limit.routes` 的每一档可写 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 三者之一，写多个或都不写时启动失败。在 Rust 里直接构造或读取 `RouteRateLimitConfig` 的代码要跟着改：`requests_per_second` 从 `u32` 改为 `Option<u32>`，新增 `requests_per_minute: Option<u32>` 与 `requests_per_hour: Option<u32>` 两个字段。
 
@@ -3023,7 +3023,7 @@ rg -n 'requests_per_second' -g '*.toml' -g '*.yaml' -g '*.env'
 
 ## resident-result-alias
 
-引入提交：Unreleased
+引入提交：`72fac66c`（2026-10-10）
 
 `#[resident]` 没写 `error = ..` 且 `activate` 返回单参数 `Result` 别名（如 `type Result<T> = std::result::Result<T, MyError>` 后写 `Result<Self>`）时，错误类型取别名里的 `MyError`，原来回退为 `AppErr`，`Handles` 的错误类型与之不符时报指向内部路径的 E0271。这类 Resident 的形状指纹随之改为按 `<别名>::Error` 的字面文本计算；指纹只用于诊断，混跑期间 `kxed_fabric_wire_shape_mismatch_peers` 可能短暂非零，不影响选路与调用。`activate` 返回 `kxed::Result<Self>` 时错误类型是 `Box<dyn Error + Send + Sync>`，不满足 Resident 错误的 `Serialize + DeserializeOwned + Clone`，编译报错里有一条指向签名、给出改法的说明，按它改为 `Result<Self, AppErr>` 或自有错误类型。
 
