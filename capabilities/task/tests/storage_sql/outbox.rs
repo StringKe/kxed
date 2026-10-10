@@ -50,8 +50,14 @@ async fn a_rolled_back_transaction_leaves_no_task_behind() {
         .unwrap();
     transaction.rollback().await.unwrap();
     assert!(fixture.store.get(handle.id()).await.unwrap().is_none());
-    tokio::time::sleep(3 * settings().storage_poll_interval()).await;
-    assert!(host.state.attempts.lock().unwrap().is_empty());
+    // 回滚后接纳的见证任务跑完，说明领取已经扫过存储；被回滚的记录若存在，attempts 会多一条。
+    let witness = host.service.submit(probe()).max_result(128).await.unwrap();
+    let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&witness))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(outcome.as_ref(), &TaskOutcome::Succeeded((1, 0)));
+    assert_eq!(*host.state.attempts.lock().unwrap(), vec![0]);
     host.service.shutdown().await.unwrap();
 }
 
