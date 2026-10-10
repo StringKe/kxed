@@ -55,6 +55,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("presence_client_frame", wire::presence_client_frame),
     ("presence_peer_frame", kxed_presence::fuzz_entry::peer_frame),
     ("presence_topic_members", wire::presence_topic_members),
+    ("resident_payload", kxed_resident::fuzz_entry::payload),
     ("resident_wire", wire::resident_wire),
     ("sdui_markdown", sdui::sdui_markdown),
     (
@@ -77,6 +78,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
 pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let mut seeds = kxed_fabric::fuzz_entry::seeds();
     seeds.extend(kxed_task::fuzz_entry::seeds());
+    seeds.extend(kxed_resident::fuzz_entry::seeds());
     seeds.extend(kxed_presence::fuzz_entry::seeds());
     seeds.extend(kxed_plugin_livecell::fuzz_entry::seeds());
     seeds.extend(kxed_livecell_fly::seaorm::fuzz_entry::seeds());

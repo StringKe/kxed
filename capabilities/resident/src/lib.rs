@@ -7,6 +7,9 @@ mod contract;
 mod declaration;
 mod error;
 mod fence;
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
 mod id;
 mod jitter;
 mod message;

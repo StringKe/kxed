@@ -38,7 +38,7 @@ kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz"
 kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
 kxed-plugin-session = { path = "../plugins/session" }
 kxed-presence = { path = "../capabilities/presence", features = ["fuzz"] }
-kxed-resident = { path = "../capabilities/resident" }
+kxed-resident = { path = "../capabilities/resident", features = ["fuzz"] }
 kxed-task = { path = "../capabilities/task", features = ["fuzz"] }
 libfuzzer-sys = "0.4.13"
 serde = "1"
@@ -228,6 +228,13 @@ bench = false
 [[bin]]
 name = "presence_topic_members"
 path = "fuzz_targets/presence_topic_members.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "resident_payload"
+path = "fuzz_targets/resident_payload.rs"
 test = false
 doc = false
 bench = false

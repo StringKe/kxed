@@ -148,6 +148,7 @@
 
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
 - `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，存储不可用时整次返回错误；`DeadLetterQuery::before` 固定一轮重放的范围；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
+- fuzz：新增 `resident_payload` target（Resident 业务载荷 CBOR 解码、尾随字节拒绝与重编码幂等）；`kxed-resident` 新增内部 `fuzz` feature。
 - `Ws` 新增 `require_identity()`、`require_identity_for(guard)` 与 `identity_unavailable()`，与 `AppCtx` 同一判定，WebSocket handler 写 `socket.require_identity()?`。
 - `SearchPlugin` 启动时为 `with_sync` 登记的实体建索引，不必再写 Plugin 调 `prepare`；引擎不可达只写 warn，其他错误让启动失败。
 

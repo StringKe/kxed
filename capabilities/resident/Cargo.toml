@@ -8,6 +8,9 @@ description = "Placement-owned long-lived Resident capability for kxed"
 documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
+[features]
+fuzz = []
+
 [dependencies]
 bytes = { workspace = true, default-features = true, features = ["serde"] }
 ciborium.workspace = true

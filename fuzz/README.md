@@ -1,6 +1,6 @@
 # kxed-fuzz
 
-对 kxed 接收不可信字节的解码入口做覆盖引导的 fuzz：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、业务载荷的 CBOR 解码（`task_payload`）与随 reply 回传的业务错误（`app_err_wire`）、存储记录、session backend 读回的记录字节（`session_record`）、Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）、URL 文本、Fly 记录路由的主键段（`fly_record_key`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、客户端提交的 Cron 表达式与 Task、Cron id 文本（`task_cron_and_ids`）和浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
+对 kxed 接收不可信字节的解码入口做覆盖引导的 fuzz：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、业务载荷的 CBOR 解码（Task 的 `task_payload` 与 Resident 的 `resident_payload`）与随 reply 回传的业务错误（`app_err_wire`）、存储记录、session backend 读回的记录字节（`session_record`）、Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）、URL 文本、Fly 记录路由的主键段（`fly_record_key`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、客户端提交的 Cron 表达式与 Task、Cron id 文本（`task_cron_and_ids`）和浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
 
 本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
 
