@@ -55,9 +55,9 @@ impl Stats {
         self.unexpected.lock().expect("stats lock").clone()
     }
 
-    /// 200 计成功；503、连接失败与提交确认未知的 504 是故障窗口内允许的「暂不可用」；push 到
-    /// 当前没有连接的 uid 按合同返回 404 `no_route` 计为离线，候选被冻结时 504 `push_unconfirmed`
-    /// 计为确认未知（SPEC 的 `PushError::Unconfirmed`）；其余状态都是缺陷线索。
+    /// 200 计成功；503、连接失败与确认未知的 504 是故障窗口内允许的「暂不可用」；`ctx.push` 返回
+    /// `Ok(false)` 时 full-backend 的 `/push/{uid}` 回 404 `no_route`，计为离线；候选被冻结时 504
+    /// `push_unconfirmed` 计为确认未知（`PushError::Unconfirmed`）；其余状态都是缺陷线索。
     fn record(
         &self,
         label: &str,

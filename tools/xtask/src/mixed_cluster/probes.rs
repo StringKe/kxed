@@ -52,7 +52,7 @@ pub fn websocket_push(
             );
             let response =
                 client.request(via, "POST", &format!("/push/{uid}"), Some(body.as_bytes()))?;
-            // 新绑定的 uid 经 presence 同步传到转发进程之前，push 返回 no_route 的 404，在期限内重试。
+            // 新绑定的 uid 经 presence 同步传到转发进程之前，`ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 回 no_route 的 404，在期限内重试。
             ensure!(
                 matches!(response.status, 200 | 503)
                     || (response.status == 404 && is_no_route(&response.body)),

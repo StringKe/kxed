@@ -408,7 +408,7 @@ C6 全能力混合负载由 `cargo xtask mixed-cluster` 运行，对象与 C2 �
 
 基线与每次故障恢复后检查以下各项：
 
-- 负载只出现 200、503、连接失败与 Task 提交的 504 `commit_unknown`。push 目标当时没有连接时，按合同返回 404 `NoRoute`，计为离线；候选进程被冻结、收敛期等不到确认时返回 504 `push_unconfirmed`（`PushError::Unconfirmed`，帧可能已送达），计为确认未知。
+- 负载只出现 200、503、连接失败与 Task 提交的 504 `commit_unknown`。push 目标当时没有连接时 `ctx.push` 返回 `Ok(false)`，full-backend 的 `/push/{uid}` 把它转成 404 `no_route`，计为离线；候选进程被冻结、收敛期等不到确认时返回 504 `push_unconfirmed`（`PushError::Unconfirmed`，帧可能已送达），计为确认未知。
 - Task 提交带唯一 `Idempotency-Key`，收到 504 的提交在收敛后按 C4 的同键对账判据处理，重提接纳的 Task 与其他接纳的 Task 一起检查。
 - 每个进程上新建 WebSocket，经另一进程 push 到它的 uid，30s 内送达。
 - 每个进程 TCP 与 UDP 回显正确。
