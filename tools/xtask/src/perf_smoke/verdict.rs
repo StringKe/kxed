@@ -5,7 +5,7 @@
 use super::report::Check;
 use serde_json::Value;
 
-/// 多数项取校准画像上 3 次运行的中位数乘 1.5；S2、S3 出现过负载离群，取最大值乘 1.5；B1、B2、S2-16K、S4-plain、S25 保持原值。
+/// 多数项取校准画像上 3 次运行的中位数乘 1.5；S2 取离群值乘 1.5，S3 取 `87ebe624` 3 次最大值乘 1.5，B1、B2、S2-16K、S4-plain、S25 保持原值。
 /// 逐轮放宽会累积吸收回退，放宽须先按 `docs/BENCH.md` 第 3.10 节与锚点 revision 同机交替对照。
 pub(crate) const CEILINGS: &[(&str, f64)] = &[
     ("B1", 0.0437),

@@ -1,5 +1,6 @@
 use super::{
     validate_config_layer, validate_environment, validate_ingress_trust, validate_public_bindings,
+    Shape,
 };
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
@@ -30,7 +31,33 @@ fn listeners(
         env.insert(tcp_key.as_str(), &tcp);
         env.insert(udp_key.as_str(), &udp);
     }
-    validate_public_bindings(&env, port_names, Some(component), "kxed-test")
+    validate_public_bindings(
+        &env,
+        port_names,
+        Some(component),
+        "kxed-test",
+        Shape::FullBackend,
+    )
+}
+
+/// 通用基座给自有应用复用：带 full-backend 的具名监听或 session 设置时，只用 HTTP 的应用会预检失败。
+#[test]
+fn the_template_carries_no_full_backend_listener_or_session_setting() {
+    let (http, tcp) = (value("0.0.0.0:8080"), value("0.0.0.0:9443"));
+    let mut env = HashMap::from([("KXED__SERVER__HTTP__BIND", &http)]);
+    let ports = ["http", "management"];
+    validate_public_bindings(&env, &ports, Some("app"), "kxed", Shape::Template).unwrap();
+    env.insert("KXED__SERVER__TCP__LISTENERS__MAIN__BIND", &tcp);
+    let error = validate_public_bindings(&env, &ports, Some("app"), "kxed", Shape::Template)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("public TCP or UDP"), "{error}");
+    let plain = app_environment(None);
+    check_shape(&plain, Shape::Template).unwrap();
+    let error = check_shape(&app_environment(Some("true")), Shape::Template)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("KXED__SESSION__COOKIE__SECURE"), "{error}");
 }
 
 /// 旧键只是全部监听的缺省地址，部署资产必须写具名监听 `main`，否则改名后的监听不再对外。
@@ -231,8 +258,12 @@ fn environment_check(secure: Option<&str>) -> anyhow::Result<()> {
 }
 
 fn check_entries(entries: &[(&str, Value)]) -> anyhow::Result<()> {
+    check_shape(entries, Shape::FullBackend)
+}
+
+fn check_shape(entries: &[(&str, Value)], shape: Shape) -> anyhow::Result<()> {
     let env: HashMap<&str, &Value> = entries.iter().map(|(key, entry)| (*key, entry)).collect();
-    validate_environment(&env, Some("app"), "kxed-test", false)
+    validate_environment(&env, Some("app"), "kxed-test", false, shape)
 }
 
 /// seeds 非空时 quorum 由 expected_nodes 推出；两者都缺时框架拒绝启动，门禁提前拦住。

@@ -3,7 +3,9 @@ kind: Kustomization
 namespace: kxed
 resources:
   - ../../base
-  - ../../app/workload
+  - ../../template/workload
+components:
+  - ../../full-backend
 patches:
   - target:
       kind: Deployment

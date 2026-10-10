@@ -188,8 +188,8 @@ fn allowed_key(key: &str) -> bool {
 fn validate_network(env: &Environment, network: Network) -> Result<()> {
     match network {
         Network::Local => {
-            expect(env, "KXED__FABRIC__CLUSTER__BIND", "127.0.0.1:7900")?;
-            expect(env, "KXED__FABRIC__GOSSIP__BIND", "127.0.0.1:7901")?;
+            absent(env, "KXED__FABRIC__CLUSTER__BIND")?;
+            absent(env, "KXED__FABRIC__GOSSIP__BIND")?;
             expect(env, "KXED__FABRIC__SEEDS", "")?;
             absent(env, QUORUM_KEY)?;
             absent(env, EXPECTED_KEY)?;

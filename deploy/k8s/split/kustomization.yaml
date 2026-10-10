@@ -7,3 +7,5 @@ resources:
   - background-deployment.yaml
   - services.yaml
   - pod-disruption-budgets.yaml
+components:
+  - ../full-backend

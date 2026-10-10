@@ -1,6 +1,6 @@
 # Kubernetes 部署
 
-所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。自有应用复用这些 overlay 前按 [改造清单](../README.md#改造清单) 在自己的 overlay 里改 image、资源名、label 与具名监听。
+所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。`template` 是只带 HTTP、运维端口、Task 存储与 Fabric 的通用单应用基座；`full-backend` component 在它上面追加 full-backend 的具名 TCP、UDP 监听、它们的入站规则与 session cookie 设置，`app` 就是 `template` 加这个 component 再加业务 TCP、UDP Service，`split` 与 `rollback/stage-app` 同样引入它。自有应用引用 `template`，只换 image 与名字，见 [改造清单](../README.md#改造清单)。
 
 ## 构建 image
 
@@ -37,7 +37,7 @@ kubectl kustomize "$selected_overlay" | grep 'image: .*@sha256:'
 
 把 `selected_overlay` 设为本次唯一要应用的目录。Deployment 使用 `IfNotPresent`；digest 已固定内容，节点缓存不会产生同 tag 漂移。没有 `@sha256:` 的渲染结果不得用于生产。
 
-Deployment 里 `KXED__TASKS__CRON__GENERATION` 的 `"1"` 只是占位。它是 `App::cron` 声明的代次：同代次的进程以最后启动的为准，滚动更新中被重启的旧 ReplicaSet Pod 会取消或改写新版本声明的计划。每次换 digest 时，在同一个 release branch 提交里把 `app/workload/deployment.yaml`（split 拓扑是 `split/public-deployment.yaml` 与 `split/background-deployment.yaml`）的这个值改成比上一次大的发布序号，例如 `date -u +%Y%m%d%H%M`。回退到旧 digest 时不要沿用当前值：要保留新版本加的计划，改回旧版本发布时的代次；要让旧版本的 `App::cron` 声明重新生效，设一个比当前更大的新序号。`kubectl rollout undo` 会连同旧代次一起恢复 Pod 模板，效果等同前一种。
+`App::cron` 计划的代次缺省取 image 内 binary 的构建时刻，换 digest 不用改 Deployment：滚动更新中被重启的旧 ReplicaSet Pod 代次更低，不会取消或改写新版本声明的计划。`kubectl rollout undo` 回到旧 digest 时新版本加的计划继续保留；要让旧版本的 `App::cron` 声明重新生效，给 Deployment 加环境变量 `KXED__TASKS__CRON__GENERATION`，值取 undo 时的 `date +%s`，再次滚动到新 digest 前先移除它，规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
 
 ## 选择一个最终 overlay
 
@@ -75,7 +75,7 @@ kubectl -n kxed create secret generic kxed-resources \
 
 `app` 与 `split` 的 workload 写 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`，限流按连接对端计 key。`ingress/*`、`gateway-api/*` 与对应的 `rollback` overlay 引入 `forwarded-headers` component，把 `app` 与 `public` workload 改成 `forwarded_headers`：公网 HTTP 只经 controller 进入，按连接对端计 key 会把全部客户端算成 controller Pod 的少数地址，而 controller 追加在 `X-Forwarded-For` 最右侧的是它看到的客户端地址。controller 前面还有一层 L4 负载均衡时，要让它保留客户端地址（`externalTrafficPolicy: Local` 或 PROXY protocol），否则最右一项是负载均衡节点。`background` 不对外服务 HTTP，保持 `peer`。同一个 component 把 `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` 写成 kind 的 Pod 网段 `10.244.0.0/16`：WebSocket、SSE 与流式 gRPC 的连接准入按连接对端计来源，经 controller 进入的连接对端都是 controller Pod。部署到其他集群时在自己的 overlay 里改成集群的 Pod 网段，controller 用 `hostNetwork` 时改成节点网段。豁免后单客户端的连接上限由 Ingress 的 `nginx.ingress.kubernetes.io/limit-connections: "256"` 承担；Envoy Gateway 的 `ClientTrafficPolicy.connection.connectionLimit` 只限 listener 的连接总数，没有按客户端的上限，见 [来源地址与限流](../README.md#来源地址与限流)。
 
-最右一项只有在请求确实经过 controller 时才可信：能直连 Pod `8080` 的来源可以自己写这一项，伪造任意客户端地址，绕过限流与 Fly 登录失败计数。因此 `forwarded-headers` component 同时收窄 `kxed-ingress` NetworkPolicy，`8080` 只接受带 `kxed.io/http-ingress=true` 标签的 namespace。部署前给转发 HTTP 的 Pod 所在 namespace 打标签，ingress-nginx 是 controller 所在 namespace，Envoy Gateway 是 Envoy proxy Pod 所在的 namespace（默认 `envoy-gateway-system`，不是 Gateway 资源所在的 `kxed`）：`kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`。不打标签时经 controller 的 HTTP 请求全部超时。controller 用 `hostNetwork` 运行时，流量来源是节点地址，namespaceSelector 选不中，要在自己的 overlay 里把这条规则的 `from` 改成节点网段的 `ipBlock`。`9443/9444` 的业务 TCP、UDP 经 LoadBalancer Service 直达 Pod，仍对任意来源放行。`app` 与 `split` 不引入该 component，限流按连接对端计 key，`8080` 不收窄。
+最右一项只有在请求确实经过 controller 时才可信：能直连 Pod `8080` 的来源可以自己写这一项，伪造任意客户端地址，绕过限流与 Fly 登录失败计数。因此 `forwarded-headers` component 同时收窄 `kxed-ingress` NetworkPolicy，`8080` 只接受带 `kxed.io/http-ingress=true` 标签的 namespace。部署前给转发 HTTP 的 Pod 所在 namespace 打标签，ingress-nginx 是 controller 所在 namespace，Envoy Gateway 是 Envoy proxy Pod 所在的 namespace（默认 `envoy-gateway-system`，不是 Gateway 资源所在的 `kxed`）：`kubectl label namespace <ingress-namespace> kxed.io/http-ingress=true`。不打标签时经 controller 的 HTTP 请求全部超时。controller 用 `hostNetwork` 运行时，流量来源是节点地址，namespaceSelector 选不中，要在自己的 overlay 里把这条规则的 `from` 改成节点网段的 `ipBlock`。`9443/9444` 的业务 TCP、UDP 经 LoadBalancer Service 直达 Pod，`full-backend` component 追加的那条规则对任意来源放行。`app` 与 `split` 不引入该 component，限流按连接对端计 key，`8080` 不收窄。
 
 不带公网入口，只创建 ClusterIP Service：
 
@@ -96,7 +96,7 @@ Deployment 还以 `optional: true` 引用同一 Secret 的 `psk_accept` 键，�
 
 `secretKeyRef` 故意不加 `optional: true`：Secret 名字写错时 Pod 起不来，而不是静默退回没有认证的 mesh。`rollback` 继承 `app` 的这条引用，seeds 为空的单节点不组成 mesh，但 Secret 仍须存在，扩回 N>1 时不必再补。密钥的安全属性、边界与轮换流程见 [`SECURITY.md`](../../SECURITY.md)。
 
-image 内的 `/etc/kxed/environments/production/session.toml` 把 session cookie 设为 `Secure`，而 `kxed-resources` Secret 整卷挂在同一目录上，会把这份文件连同目录一起遮住。因此每个 Deployment 另设 `KXED__SESSION__COOKIE__SECURE=true`，环境变量优先于 Secret 里的文件，`kustomize-contract` 要求每个 Deployment 都写出 `"true"`。Secret 里的 `session.toml` 不能写 `secure = false`：环境变量会盖住它，写了也只会让配置读起来和实际行为不一致。浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS。
+image 内的 `/etc/kxed/environments/production/session.toml` 把 session cookie 设为 `Secure`，而 `kxed-resources` Secret 整卷挂在同一目录上，会把这份文件连同目录一起遮住。因此 full-backend 的每个 Deployment 另设 `KXED__SESSION__COOKIE__SECURE=true`（`app` 由 `full-backend` component 追加，`split` 的两个 Deployment 自带），环境变量优先于 Secret 里的文件，`kustomize-contract` 要求它们都写出 `"true"`；`template` 不带这一项，注册了 `SessionPlugin` 的自有应用在自己的 component 里追加。Secret 里的 `session.toml` 不能写 `secure = false`：环境变量会盖住它，写了也只会让配置读起来和实际行为不一致。浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS。
 
 Gateway API 与 Ingress overlay 已包含 workload。一次部署只应用下面四个目录之一，不能再单独重复应用 `app` 或 `split`：
 
@@ -236,7 +236,7 @@ N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PR
 
 Pod 进入 terminating 时，kubelet 执行 preStop 与 endpoint controller 摘除 endpoint 是并行发生的，kube-proxy、Ingress 与 Gateway 看到摘除还要再经过一段传播；SIGTERM 若立即到达，传播完成前路由过来的请求会撞上已关闭 admission 的进程。因此：
 
-- 三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，此后的 12 秒 Plugin 与 3 秒 Fabric 两段退出窗口与 [EC2](../ec2/README.md#发布和退出) 相同。
+- 三个 workload 都用 `preStop` 执行 `/bin/sleep 5`（image 基于 `debian:bookworm-slim`，自带 `sleep`），5 秒后应用才收到 SIGTERM，进程退出窗口与内部期限的构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)。
 - 宽限期从 preStop 开始计时，所以 `terminationGracePeriodSeconds` 为 25：5 秒 preStop 加 20 秒进程退出窗口，后者覆盖内部最坏停机时间并留有余量（构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)），`cargo xtask kustomize-contract` 强制这一等式。
 - PodDisruptionBudget 的下限见下文滚动策略一节：`app` 保留 quorum 个副本，`split` 每种 workload 保留一个副本。
 

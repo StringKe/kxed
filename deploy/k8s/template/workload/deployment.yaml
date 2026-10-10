@@ -129,39 +129,19 @@ spec:
             # 多个副本同时对外服务 HTTP，进程内 session 不成立：接真实流量前必须在 kxed-resources 里配置 redis.url。
             - name: KXED__FABRIC__ALLOW_PROCESS_LOCAL
               value: cache
-            # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
-            - name: KXED__SESSION__COOKIE__SECURE
-              value: "true"
             - name: KXED__SERVER__MANAGEMENT__BIND
               value: 0.0.0.0:9090
             - name: KXED__SERVER__HTTP__BIND
               value: 0.0.0.0:8080
-            # 业务 TCP 经 LoadBalancer 直达 Pod，SNAT 让大量客户端共用少数节点地址，按来源计的连接上限放到与总上限相同；
-            # 经 Ingress、Gateway 的连接由 forwarded-headers component 豁免代理网段。
-            - name: KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE
-              value: "4096"
             # 基础层只经 ClusterIP 直连，限流按连接对端计 key；ingress 与 gateway-api overlay 改为 forwarded_headers。
             - name: KXED__SECURITY__TRUSTED_PROXY__POLICY
               value: peer
-            - name: KXED__SERVER__TCP__LISTENERS__MAIN__BIND
-              value: 0.0.0.0:9443
-            - name: KXED__SERVER__UDP__LISTENERS__MAIN__BIND
-              value: 0.0.0.0:9444
             - name: KXED__TASKS__CONCURRENCY
               value: "256"
-            # App::cron 代次取发布序号，每次发布与换 digest 一起递增；回退到旧 digest 时设得比当前更高，旧声明才重新生效。
-            - name: KXED__TASKS__CRON__GENERATION
-              value: "1"
           ports:
             - name: http
               containerPort: 8080
               protocol: TCP
-            - name: business-tcp
-              containerPort: 9443
-              protocol: TCP
-            - name: business-udp
-              containerPort: 9444
-              protocol: UDP
             - name: management
               containerPort: 9090
               protocol: TCP

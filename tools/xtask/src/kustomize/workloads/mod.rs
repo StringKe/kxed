@@ -16,6 +16,15 @@ const RETIRED_TCP: &str = "KXED__SERVER__TCP__BIND";
 const RETIRED_UDP: &str = "KXED__SERVER__UDP__BIND";
 const TRUSTED_PROXY_KEY: &str = "KXED__SECURITY__TRUSTED_PROXY__POLICY";
 const EXEMPT_KEY: &str = "KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES";
+const SESSION_SECURE: &str = "KXED__SESSION__COOKIE__SECURE";
+pub(crate) const TEMPLATE: &str = "deploy/k8s/template";
+
+/// 通用基座不带任何 full-backend 专属项，自有应用引用它时不需要删除型 patch。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shape {
+    Template,
+    FullBackend,
+}
 
 #[cfg(test)]
 mod tests;
@@ -27,8 +36,13 @@ pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     let behind_proxy = overlay
         .split('/')
         .any(|part| matches!(part, "ingress" | "gateway-api"));
+    let shape = if overlay == TEMPLATE {
+        Shape::Template
+    } else {
+        Shape::FullBackend
+    };
     for deployment in &deployments {
-        validate_deployment(deployment, rollback, behind_proxy)?;
+        validate_deployment(deployment, rollback, behind_proxy, shape)?;
     }
     rollout::validate(&deployments, overlay)?;
 
@@ -48,7 +62,12 @@ pub(crate) fn validate(documents: &[Value], overlay: &str) -> Result<()> {
     Ok(())
 }
 
-fn validate_deployment(deployment: &Value, rollback: bool, behind_proxy: bool) -> Result<()> {
+fn validate_deployment(
+    deployment: &Value,
+    rollback: bool,
+    behind_proxy: bool,
+    shape: Shape,
+) -> Result<()> {
     let clustered = !rollback;
     let name = display_name(deployment);
     let component = text(
@@ -80,7 +99,7 @@ fn validate_deployment(deployment: &Value, rollback: bool, behind_proxy: bool) -
     hardening::validate_shutdown_window(pod, container, name)?;
     hardening::validate_container_security(container, name)?;
     hardening::validate_image(container, name)?;
-    validate_environment(&env, component, name, rollback)?;
+    validate_environment(&env, component, name, rollback, shape)?;
     validate_config_layer(container, pod, &env, name)?;
     if rollback {
         contract(
@@ -92,7 +111,7 @@ fn validate_deployment(deployment: &Value, rollback: bool, behind_proxy: bool) -
         operations::require_cluster_authentication(&env, name)?;
     }
     operations::validate(container, template, &env, &port_names, name)?;
-    validate_public_bindings(&env, &port_names, component, name)?;
+    validate_public_bindings(&env, &port_names, component, name, shape)?;
     validate_ingress_trust(&env, component, behind_proxy, clustered, name)
 }
 
@@ -168,6 +187,7 @@ fn validate_environment(
     component: Option<&str>,
     name: &str,
     rollback: bool,
+    shape: Shape,
 ) -> Result<()> {
     let env_text = |key, path: &[&str]| env.get(key).and_then(|entry| text(entry, path));
     contract(
@@ -182,10 +202,16 @@ fn validate_environment(
         env_text("KXED_ENV", &["value"]) == Some("production"),
         format!("Deployment/{name} must select the production config environment"),
     )?;
-    contract(
-        env_text("KXED__SESSION__COOKIE__SECURE", &["value"]) == Some("true"),
-        format!("Deployment/{name} must set KXED__SESSION__COOKIE__SECURE to \"true\"; the resources Secret shadows the image's production session.toml"),
-    )?;
+    match shape {
+        Shape::FullBackend => contract(
+            env_text(SESSION_SECURE, &["value"]) == Some("true"),
+            format!("Deployment/{name} must set {SESSION_SECURE} to \"true\"; the resources Secret shadows the image's production session.toml"),
+        )?,
+        Shape::Template => contract(
+            !env.contains_key(SESSION_SECURE),
+            format!("Deployment/{name} in the template must not set {SESSION_SECURE}; applications without SessionPlugin would fail the config check"),
+        )?,
+    }
     contract(
         env_text(
             "KXED__FABRIC__POD_IP",
@@ -254,32 +280,34 @@ fn validate_public_bindings(
     port_names: &[&str],
     component: Option<&str>,
     name: &str,
+    shape: Shape,
 ) -> Result<()> {
     let http_bind = env
         .get("KXED__SERVER__HTTP__BIND")
         .and_then(|entry| text(entry, &["value"]));
-    if component == Some("background") {
+    let background = component == Some("background");
+    if background {
         contract(
             http_bind == Some("127.0.0.1:8080") && !port_names.contains(&"http"),
             "background workload must keep its operations-only HTTP listener on loopback",
-        )?;
-        contract(
-            [TCP_MAIN, UDP_MAIN, RETIRED_TCP, RETIRED_UDP]
-                .iter()
-                .all(|key| !env.contains_key(key)),
-            "background workload must not configure public TCP or UDP",
-        )?;
-        contract(
-            !port_names
-                .iter()
-                .any(|port| matches!(*port, "business-tcp" | "business-udp")),
-            "background workload must not declare public TCP or UDP ports",
         )?;
     } else {
         contract(
             http_bind == Some("0.0.0.0:8080") && port_names.contains(&"http"),
             format!("Deployment/{name} must retain the operations HTTP listener"),
         )?;
+    }
+    if background || shape == Shape::Template {
+        contract(
+            [TCP_MAIN, UDP_MAIN, RETIRED_TCP, RETIRED_UDP]
+                .iter()
+                .all(|key| !env.contains_key(key))
+                && !port_names
+                    .iter()
+                    .any(|port| matches!(*port, "business-tcp" | "business-udp")),
+            format!("Deployment/{name} must not configure public TCP or UDP listeners or ports"),
+        )?;
+    } else {
         contract(
             !env.contains_key(RETIRED_TCP) && !env.contains_key(RETIRED_UDP),
             format!("Deployment/{name} must bind the named main listeners instead of {RETIRED_TCP} and {RETIRED_UDP}"),

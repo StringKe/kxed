@@ -1,12 +1,11 @@
+# 单进程通用模板：只带 HTTP、运维端口、Task 存储与单进程 Fabric，自有应用设 KXED_IMAGE 后直接运行。
+# full-backend 的构建、具名监听、JWT 与 session 设置在同目录 full-backend.yaml，叠加在这份之上。
 name: kxed-n1
 
 services:
   app:
     image: ${KXED_IMAGE:-kxed-full-backend:local}
     mem_limit: 512m
-    build:
-      context: ../../..
-      dockerfile: examples/full-backend/Dockerfile
     init: true
     user: "10001:10001"
     read_only: true
@@ -25,31 +24,19 @@ services:
       - tasks:/var/lib/kxed
     environment:
       KXED_ENV: production
-      KXED__SESSION__COOKIE__SECURE: "false"
       KXED__SERVER__PUBLIC__ENABLED: "true"
       KXED__SERVER__HTTP__BIND: 0.0.0.0:8080
       KXED__SERVER__MANAGEMENT__BIND: 0.0.0.0:9090
       # 客户端直连本进程，限流按连接对端计 key，客户端自带的转发头不可信。
       KXED__SECURITY__TRUSTED_PROXY__POLICY: peer
-      KXED__SERVER__TCP__LISTENERS__MAIN__BIND: 0.0.0.0:9443
-      KXED__SERVER__UDP__LISTENERS__MAIN__BIND: 0.0.0.0:9444
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
-      # App::cron 代次取发布序号，每次发布递增；回退到旧 image 时设得比当前更高，旧声明才重新生效。
-      KXED__TASKS__CRON__GENERATION: ${KXED_CRON_GENERATION:-1}
       KXED__TASKS__STORAGE__URL: sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc
-      KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
-      KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
       KXED__FABRIC__SEEDS: ""
-      # 为空时进程拒绝启动；密钥由运行者从 secret manager 注入。
-      KXED__AUTH__JWT__SECRET: ${KXED_AUTH_JWT_SECRET:-}
-      KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64: ${KXED_SESSION_KEY_BASE64:-}
     ports:
       - "127.0.0.1:${KXED_HTTP_PORT:-8080}:8080/tcp"
       - "127.0.0.1:${KXED_MANAGEMENT_PORT:-9090}:9090/tcp"
-      - "127.0.0.1:${KXED_TCP_PORT:-9443}:9443/tcp"
-      - "127.0.0.1:${KXED_UDP_PORT:-9444}:9444/udp"
     healthcheck:
       test:
         - CMD

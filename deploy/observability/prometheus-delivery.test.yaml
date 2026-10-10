@@ -100,21 +100,47 @@ tests:
               severity: warning
             exp_annotations:
               summary: kxed cancelled App::cron plans at startup
-              description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+              description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
           - exp_labels:
               job: kxed
               instance: app-3
               severity: warning
             exp_annotations:
               summary: kxed cancelled App::cron plans at startup
-              description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+              description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
           - exp_labels:
               job: kxed
               instance: app-4
               severity: warning
             exp_annotations:
               summary: kxed cancelled App::cron plans at startup
-              description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+              description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
       - eval_time: 30m
         alertname: KxedCronPlansRetiredAtStart
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_terminal_total{job="kxed",instance="app-1",mode="normal",status="dead"}'
+        values: '0x5 1x20'
+      - series: 'kxed_task_terminal_total{job="kxed",instance="app-2",mode="normal",status="succeeded"}'
+        values: '0+10x25'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: KxedTaskDeadLettered
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: KxedTaskDeadLettered
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              mode: normal
+              status: dead
+              severity: warning
+            exp_annotations:
+              summary: kxed moved Tasks to the dead letters
+              description: At least one Task exhausted its retries or failed with a settled error in the last ten minutes and was kept as a dead letter; durable Event deliveries are Tasks named kxed.event.durable. List them with TaskService::dead_letters, whose failure field gives the error code and message, naming the subscriber and Event for durable deliveries. Fix the cause, then replay with TaskService::requeue_dead or drop them with purge_dead.
+      - eval_time: 20m
+        alertname: KxedTaskDeadLettered
         exp_alerts: []

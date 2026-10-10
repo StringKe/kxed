@@ -103,6 +103,7 @@ fn the_scope_is_every_contract_in_docs_and_markdown_next_to_a_cargo_manifest() {
             "docs/LIVECELL-COMPONENT.md",
             "docs/PLUGIN.md",
             "docs/SPEC.md",
+            "examples/hello/README.md",
             "plugins/cache/README.md",
             "plugins/livecell/sdui/README.md"
         ]

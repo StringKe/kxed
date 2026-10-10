@@ -1,4 +1,4 @@
-//! `docs/` 下的合同与指南、crate 目录里的 Markdown，其 Rust 代码块经 rustdoc doctest 编译：文档要被某个 lib.rs 以
+//! `docs/` 下的合同与指南、crate 与示例目录里的 Markdown，其 Rust 代码块经 rustdoc doctest 编译：文档要被某个 lib.rs 以
 //! `include_str!` 挂进 rustdoc，否则 API 改名后示例不会触发任何门禁。不能单独编译的片段标 `ignore`，
 //! 紧挨着 fence 的上一行写 `<!-- 不编译：理由 -->`；info string 只留 rustdoc 认识的属性，写错的属性会让块被照常编译。
 
@@ -11,7 +11,7 @@ const DOCS: &str = "docs";
 /// FLY-GUIDE 由 guide-check 逐节重建成工程编译，`docs/guide/` 分篇不在 `docs/` 直下；
 /// LIVECELL-COMPONENT 同时挂进 rustdoc，两道都查。UPGRADING 的改前块是已删除的 API，按定义编译不过。
 const EXEMPT: &[&str] = &["docs/FLY-GUIDE.md", "docs/UPGRADING.md"];
-const CRATE_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/"];
+const CRATE_ROOTS: &[&str] = &["crates/", "capabilities/", "plugins/", "examples/"];
 const REASON_OPEN: &str = "<!-- 不编译：";
 const REASON_CLOSE: &str = "-->";
 const ATTRIBUTES: &[&str] = &[

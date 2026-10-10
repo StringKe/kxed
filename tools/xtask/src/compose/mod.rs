@@ -19,11 +19,13 @@ pub fn run() -> Result<()> {
     let image =
         std::env::var("KXED_IMAGE").unwrap_or_else(|_| "kxed-full-backend:local".to_owned());
     for topology in TOPOLOGIES {
-        let file = root.join(format!("deploy/compose/{topology}/compose.yaml"));
+        let mut command = Command::new("docker");
+        command.arg("compose");
+        for file in topology_files(topology) {
+            command.arg("-f").arg(root.join(file));
+        }
         let result = output(
-            Command::new("docker")
-                .args(["compose", "-f"])
-                .arg(&file)
+            command
                 .args(["config", "--format", "json"])
                 .current_dir(&root),
         )?;
@@ -33,6 +35,15 @@ pub fn run() -> Result<()> {
         println!("PASS: {topology} normalized Compose model satisfies the contract");
     }
     Ok(())
+}
+
+/// n1 是通用模板加 full-backend 叠加文件，合同按两者合并后的模型判定。
+fn topology_files(topology: &str) -> Vec<String> {
+    let mut files = vec![format!("deploy/compose/{topology}/compose.yaml")];
+    if topology == "n1" {
+        files.push("deploy/compose/n1/full-backend.yaml".to_owned());
+    }
+    files
 }
 
 fn validate_model(topology: &str, model: &Value, image: &str) -> Result<()> {

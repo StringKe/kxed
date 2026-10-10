@@ -1,0 +1,49 @@
+# full-backend 在通用基座之上追加的项：具名 TCP、UDP 监听与它们的入站规则，以及 SessionPlugin 的 cookie 设置。
+# 只追加不删除；自有应用不引用它，按同样写法另建自己的 component。
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Deployment
+      labelSelector: app.kubernetes.io/component=app
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: selected-by-target
+      spec:
+        template:
+          spec:
+            containers:
+              - name: app
+                env:
+                  # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
+                  - name: KXED__SESSION__COOKIE__SECURE
+                    value: "true"
+                  # 业务 TCP 经 LoadBalancer 直达 Pod，SNAT 让大量客户端共用少数节点地址，按来源计的连接上限放到与总上限相同。
+                  - name: KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE
+                    value: "4096"
+                  - name: KXED__SERVER__TCP__LISTENERS__MAIN__BIND
+                    value: 0.0.0.0:9443
+                  - name: KXED__SERVER__UDP__LISTENERS__MAIN__BIND
+                    value: 0.0.0.0:9444
+                ports:
+                  - name: business-tcp
+                    containerPort: 9443
+                    protocol: TCP
+                  - name: business-udp
+                    containerPort: 9444
+                    protocol: UDP
+  # 业务 TCP、UDP 经 LoadBalancer Service 直达 Pod，来源地址不固定；整条追加，不改基座已有的规则。
+  - target:
+      kind: NetworkPolicy
+      name: kxed-ingress
+    patch: |-
+      - op: add
+        path: /spec/ingress/-
+        value:
+          ports:
+            - port: 9443
+              protocol: TCP
+            - port: 9444
+              protocol: UDP

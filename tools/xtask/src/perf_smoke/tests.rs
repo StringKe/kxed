@@ -311,7 +311,8 @@ fn every_ceiling_covers_a_metric_the_smoke_measures() {
         .all(|(_, ceiling)| ceiling.is_finite() && *ceiling > 0.0));
 }
 
-/// 各项取校准与 verify-all 记录里已知的单次最大值，含 `ce0ccf10` 负载下的 S3 1.6169 与 S2 离群值 1.0764。
+/// 各项取校准、verify-all 与锚点对照记录里已知的单次最大值：S3 1.6169 来自 `ce0ccf10` 校准的负载离群，
+/// S25 1.2237 来自 `82389240` 锚点对照里单独运行 `kxed-surfaces` 的 `87ebe624` 第 3 轮。
 #[test]
 fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
     let samples = [
@@ -331,7 +332,7 @@ fn known_single_run_samples_under_host_load_stay_within_the_ceilings() {
         ("S10", 1.3913),
         ("S13", 0.3147),
         ("S15", 2.8446),
-        ("S25", 1.1606),
+        ("S25", 1.2237),
     ];
     let ratios: Vec<_> = samples
         .iter()

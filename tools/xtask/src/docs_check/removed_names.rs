@@ -70,6 +70,17 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "return NoRoute instead of being decoded",
         "frames are still exchanged; the shape table is diagnostic only",
     ),
+    (
+        "PartiallyDelivered",
+        "Ok(()) with kxed_topic_partial_busy_total",
+    ),
+    (
+        "broadcast_partially_delivered",
+        "Ok(()) with kxed_topic_partial_busy_total",
+    ),
+    ("PanelFuture", "async fn in PanelAccess"),
+    ("App::check", "App::config_rule or App::uses_config"),
+    ("duplicate HTTP route", "conflicting HTTP route"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

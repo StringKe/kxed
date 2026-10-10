@@ -34,8 +34,6 @@ services:
       KXED__TASKS__EXECUTION__ENABLED: "true"
       KXED__TASKS__CONCURRENCY: "256"
       KXED__TASKS__SCHEDULING__ENABLED: "true"
-      # App::cron 代次取发布序号，每次发布递增；回退到旧 image 时设得比当前更高，旧声明才重新生效。
-      KXED__TASKS__CRON__GENERATION: ${KXED_CRON_GENERATION:-1}
       KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
       KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
       KXED__FABRIC__SEEDS: ""

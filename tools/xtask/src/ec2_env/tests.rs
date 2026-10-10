@@ -122,8 +122,6 @@ fn a_proxied_preset_must_rate_limit_by_the_forwarded_client_address() {
     let source = "KXED_ENV=production\n\
          KXED_CONFIG_DIR=/etc/kxed/config\n\
          KXED__FABRIC__CLUSTER_ID=kxed-production\n\
-         KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900\n\
-         KXED__FABRIC__GOSSIP__BIND=127.0.0.1:7901\n\
          KXED__FABRIC__SEEDS=\n\
          KXED__SERVER__HTTP__BIND=127.0.0.1:8080\n\
          KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:9090\n\

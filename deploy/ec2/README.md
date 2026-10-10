@@ -38,13 +38,7 @@ sudo systemctl restart kxed
 
 上一版能否直接回退取决于新版本是否改了存储格式或 wire，先按 [`deploy/README.md`](../README.md#数据层运维) 的对照表确认。
 
-环境文件里的 `KXED__TASKS__CRON__GENERATION=1` 只是占位。它是 `App::cron` 声明的代次：同代次的进程以最后启动的为准，滚动发布中重启的旧版本进程会取消或改写新版本声明的计划，所以 N>1 时每次发布都要换成比上一次大的整数，同一次发布的全部实例用同一个值：
-
-1. 发布前取一个单调递增的发布序号，例如 `generation="$(date -u +%Y%m%d%H%M)"`，记在本次 release 的发布记录里。
-2. 逐台实例把 `/etc/kxed/kxed.env` 里的 `KXED__TASKS__CRON__GENERATION` 改成 `$generation`，再按「发布和退出」一节重启。
-3. 回退到上一版 binary 时，不要沿用当前值：要保留新版本加的计划，改回上一版发布时的代次；要让上一版的 `App::cron` 声明重新生效，设一个比当前更大的新序号。
-
-N=1 只有一个进程，不会有旧版本进程与新版本并存，代次可以保持不变。取消计划时进程写一条 warn 并带上当时的代次，取消条数计入 `kxed_task_cron_reconcile_retired_total`，由告警 `KxedCronPlansRetiredAtStart` 报出，判定规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
+`App::cron` 计划的代次缺省取 binary 的构建时刻，发布不用改环境文件：滚动发布中重启的旧版本进程代次更低，不会取消或改写新版本声明的计划。回退到上一版 binary 时新版本加的计划继续保留；要让上一版的 `App::cron` 声明重新生效，在环境文件里设 `KXED__TASKS__CRON__GENERATION=$(date +%s)`（回退时刻，大于新版本构建时刻），下次发布前从环境文件删掉这一行。判定规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
 
 选择拓扑和入口后，把下表对应的环境文件安装为 `/etc/kxed/kxed.env`：
 
@@ -218,7 +212,7 @@ N>1 应用实例的最小入站规则：
 | `7900` | TCP | kxed 实例 security group 自引用 | Fabric session |
 | `7901` | UDP | kxed 实例 security group 自引用 | 成员 gossip |
 
-N=1 环境文件把 `7900/7901` 留在 loopback，不创建这两条入站规则。N>1 的 `7900/7901` 不得对 `0.0.0.0/0` 开放。SSH 只允许管理网段；使用 SSM Session Manager 时不需要入站 SSH。NLB 是否保留客户端 IP 会改变 target security group 的来源匹配，按 target group 配置选择 NLB security group 引用或客户端 CIDR。AWS 规则语义见 https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html 。
+N=1 环境文件不写 Fabric bind：进程只在回环的内核分配端口上监听，并用进程内随机生成的 key，同机其他进程无法入网，不创建这两条入站规则。N>1 的 `7900/7901` 不得对 `0.0.0.0/0` 开放。SSH 只允许管理网段；使用 SSM Session Manager 时不需要入站 SSH。NLB 是否保留客户端 IP 会改变 target security group 的来源匹配，按 target group 配置选择 NLB security group 引用或客户端 CIDR。AWS 规则语义见 https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html 。
 
 ## 上线验证
 
@@ -268,7 +262,7 @@ journalctl -u kxed-liveness --since "10 minutes ago"
 
 ## 发布和退出
 
-发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，在 12 秒绝对窗口内 drain Plugin 与 Task graph，再用独立的 3 秒窗口关闭 Fabric session；EC2 部署使用持久 Task 存储，停机不把持久任务写成 `Cancelled`：未完成记录和未到期的定时项保留在存储中，由重启后的进程或其他实例接管，不做跨进程 handoff。`TimeoutStopSec=20s` 覆盖内部最坏停机时间并留有余量，构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)。只有进程正常退出后才能终止EC2：
+发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，先 drain Plugin 与 Task graph，再关闭 Fabric session；EC2 部署使用持久 Task 存储，停机不把持久任务写成 `Cancelled`：未完成记录和未到期的定时项保留在存储中，由重启后的进程或其他实例接管，不做跨进程 handoff。`TimeoutStopSec=20s` 覆盖内部最坏停机时间并留有余量，构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)。只有进程正常退出后才能终止EC2：
 
 ```bash
 sudo systemctl stop kxed

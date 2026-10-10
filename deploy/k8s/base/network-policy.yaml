@@ -22,12 +22,6 @@ spec:
     - ports:
         - port: 8080
           protocol: TCP
-    # 业务 TCP、UDP 经 LoadBalancer Service 直达 Pod，来源地址不固定。
-    - ports:
-        - port: 9443
-          protocol: TCP
-        - port: 9444
-          protocol: UDP
     # 运维端口只接受打了抓取标签的 namespace；kubelet 探针来自 Pod 所在 node，NetworkPolicy 始终放行。
     - from:
         - namespaceSelector:

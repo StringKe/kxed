@@ -11,11 +11,19 @@ pub(crate) fn validate_public(documents: &[Value], overlay: &str) -> Result<()> 
     } else {
         "app"
     };
-    for (name, port, protocol) in [
-        ("kxed-http", 8080, "TCP"),
-        ("kxed-tcp", 9443, "TCP"),
-        ("kxed-udp", 9444, "UDP"),
-    ] {
+    let listeners = [("kxed-tcp", 9443, "TCP"), ("kxed-udp", 9444, "UDP")];
+    let public = if overlay == super::workloads::TEMPLATE {
+        contract(
+            listeners
+                .iter()
+                .all(|(name, ..)| !resource_names_include(documents, name)),
+            format!("{overlay} must not carry the full-backend TCP and UDP Services"),
+        )?;
+        &listeners[..0]
+    } else {
+        &listeners[..]
+    };
+    for &(name, port, protocol) in [("kxed-http", 8080, "TCP")].iter().chain(public) {
         let service = one(documents, "Service", name)?;
         let actual = port_pairs(service, name)?;
         contract(
@@ -85,6 +93,12 @@ pub(crate) fn validate_pdbs(
         )?;
     }
     Ok(())
+}
+
+fn resource_names_include(documents: &[Value], name: &str) -> bool {
+    resources(documents, "Service")
+        .iter()
+        .any(|service| display_name(service) == name)
 }
 
 fn port_pairs<'a>(service: &'a Value, name: &str) -> Result<Vec<(i64, &'a str)>> {

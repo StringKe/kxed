@@ -2,11 +2,11 @@
 
 `static.sh` 不创建云资源。它检查以下内容：
 
-- 用 Kustomize 渲染和 parsed-object 合同逐项检查 app、split、两阶段 N=1 rollback、capability 开关、probe、`/bin/sleep` preStop 加 20s 进程退出窗口的宽限期、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。
+- 用 Kustomize 渲染和 parsed-object 合同逐项检查 template、app、split、两阶段 N=1 rollback、capability 开关、probe、`/bin/sleep` preStop 加 20s 进程退出窗口的宽限期、非 root 容器、只读 root filesystem、私网 Fabric、Pod metrics、PodDisruptionBudget、Ingress L4 Service，以及 Gateway API 的 HTTP、TCP、UDP listener 和 Route。
 - 运维端口只走私网；所有 overlay 都配置独立运维端口，公开路由不得发布 `/healthz`、`/readyz`。
 - `fabric.psk` 只经 Secret 或配置目录引用，deploy 下任何资产都不得出现带取值的 `KXED__FABRIC__PSK`。
 - 滚动策略与放置 quorum 的静态不变量：`2 × quorum > sum(replicas + maxSurge)`，且 `quorum > 1` 时 `sum(replicas) - sum(maxUnavailable) >= quorum`。quorum 与框架同一规则推出：显式 `KXED__FABRIC__PLACEMENT__QUORUM` 优先，seeds 为空时取 1，否则 `expected_nodes / 2 + 1`；k8s 与 EC2 门禁共用这一个函数。
-- 每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派；`KXED__FABRIC__PSK_ACCEPT` 同样只能来自 Secret 引用；多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`；每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`。
+- 每个 Deployment 的 `fabric.placement.expected_nodes` 等于 overlay 的稳态副本总数且 quorum 是它的多数派；`KXED__FABRIC__PSK_ACCEPT` 同样只能来自 Secret 引用；多副本 Deployment 带按 `kubernetes.io/hostname` 分散的 `topologySpreadConstraints`；full-backend 的每个 Deployment 设 `KXED__SESSION__COOKIE__SECURE=true`，通用基座 `deploy/k8s/template` 反过来不得带它，也不得带具名 TCP、UDP 监听、业务端口与 `kxed-tcp`、`kxed-udp` Service。
 - 通过 Rust xtask 的 `ec2-env-contract` 解析 EC2 env preset，验证 proxy fd 上限、YAML、systemd 和 Dockerfile。
 
 `static.sh` source 三个分文件：`static-proxy.sh` 检查入口代理；`static-observability.sh` 用 promtool 校验 `deploy/observability/prometheus-*.yaml` 的全部规则文件与单测、解析 Grafana dashboard；`static-manifests.sh` 检查脚本里按 digest 固定的镜像与 compose 引用一致、Dockerfile 里的 Cargo 命令带 `--locked`、Dockerfile 的 OCI LABEL 与 `FROM rust:<rust-toolchain.toml 的 channel>-bookworm@`、production overlay 的 `secure = true`，以及设置了非空 `KXED__FABRIC__SEEDS` 的 compose、k8s、EC2 清单都写出 `EXPECTED_NODES`、全部清单都不另写 `KXED__FABRIC__PLACEMENT__QUORUM`。

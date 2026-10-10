@@ -13,6 +13,7 @@ gateway_kinds="GatewayClass,Gateway,HTTPRoute,TCPRoute,UDPRoute,ClientTrafficPol
 
 overlays=(
   deploy/k8s/base
+  deploy/k8s/template
   deploy/k8s/app
   deploy/k8s/split
   deploy/k8s/gateway-api/app

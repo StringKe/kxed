@@ -39,7 +39,7 @@ groups:
           summary: kxed cancelled streaming gRPC calls during shutdown
           description: Streaming gRPC calls were still open when the drain window of this process ran out, so they ended with grpc-status 1 (CANCELLED). Clients must retry them on another process. If this follows every rollout, make clients reconnect on GOAWAY sooner or lengthen the shutdown grace period of the deployment.
 
-      # 同代次以最后启动的进程为准，滚动发布里漏改 tasks.cron.generation 的旧版本进程重启时会取消新版本的计划，日志只有一条 warn。
+      # 取消计划会停掉业务调度，日志只有一条 warn；发布删掉计划时是预期结果，代次覆盖配错时则会撤掉新版本的计划。
       # 对账在首次抓取前完成，新 instance 的首个样本就非零而 increase 为 0，由 unless offset 分支覆盖。
       - alert: KxedCronPlansRetiredAtStart
         expr: increase(kxed_task_cron_reconcile_retired_total[15m]) > 0 or (kxed_task_cron_reconcile_retired_total > 0 unless kxed_task_cron_reconcile_retired_total offset 15m)
@@ -47,4 +47,13 @@ groups:
           severity: warning
         annotations:
           summary: kxed cancelled App::cron plans at startup
-          description: A starting process cancelled named App::cron plans that its binary no longer declares at its tasks.cron.generation. This is expected when a release removed those plans. If a newer release declares them, an older process restarted at the same generation and retired them; raise tasks.cron.generation for the newer release and redeploy it so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+          description: A starting process cancelled named App::cron plans that its build no longer declares. This is expected when a release removed those plans. If a newer build still declares them, this process runs with a tasks.cron.generation override at or above that build's generation; remove the override and restart a process of the newer build so its plans are declared again. The warn log of that start lists the cancelled schedule ids.
+
+      # 死信要人工判断能否重放，Task 与 durable Event 投递进入死信时都没有其他信号。
+      - alert: KxedTaskDeadLettered
+        expr: increase(kxed_task_terminal_total{status="dead"}[10m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed moved Tasks to the dead letters
+          description: At least one Task exhausted its retries or failed with a settled error in the last ten minutes and was kept as a dead letter; durable Event deliveries are Tasks named kxed.event.durable. List them with TaskService::dead_letters, whose failure field gives the error code and message, naming the subscriber and Event for durable deliveries. Fix the cause, then replay with TaskService::requeue_dead or drop them with purge_dead.

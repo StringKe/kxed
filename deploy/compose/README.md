@@ -1,6 +1,6 @@
 # Docker Compose 部署
 
-本目录用同一个 `examples/full-backend` image 展示普通单进程 backend、反向代理、执行面拆分和完整数据依赖。应用源码、binary 和 API 不随拓扑改变，也不公开执行类型选择器。自有应用复用这些拓扑前按 [改造清单](../README.md#改造清单) 用 override 文件改掉 image、具名监听与端口。
+本目录用同一个 `examples/full-backend` image 展示普通单进程 backend、反向代理、执行面拆分和完整数据依赖。应用源码、binary 和 API 不随拓扑改变，也不公开执行类型选择器。`n1/compose.yaml` 是不绑定 full-backend 的单进程通用模板，full-backend 的构建、具名监听、JWT 与 session 设置在 `n1/full-backend.yaml`，两份叠加运行；自有应用设 `KXED_IMAGE` 后直接用通用模板，见 [改造清单](../README.md#改造清单)。
 
 ## 拓扑
 
@@ -18,19 +18,20 @@
 
 ## 启动
 
-需要 Docker Engine、Docker Compose 2.24.4 或更新版本与 `openssl`；自有应用的 override 用到的 `!override` 标签从 2.24.4 起才能解析，`validate.sh` 按这个版本检查。image 以 `KXED_ENV=production` 运行，必须收到 `auth.jwt.secret` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动，所以先生成两把密钥再启动。每个拓扑从仓库根目录独立启动：
+需要 Docker Engine、Docker Compose v2 与 `openssl`。image 以 `KXED_ENV=production` 运行，必须收到 `auth.jwt.secret` 与 `session.cookie.protection.key_base64`，缺任一项都拒绝启动，所以先生成两把密钥再启动。每个拓扑从仓库根目录独立启动：
 
 ```bash
 key_file="$(mktemp)"
 openssl rand -base64 48 | tr -d '\n' >"$key_file"
 export KXED_AUTH_JWT_SECRET="$(cat "$key_file")"
 export KXED_SESSION_KEY_BASE64="$(openssl rand 64 | base64 | tr -d '\n')"
-docker compose -f deploy/compose/n1/compose.yaml up --build --wait
+n1=(-f deploy/compose/n1/compose.yaml -f deploy/compose/n1/full-backend.yaml)
+docker compose "${n1[@]}" up --build --wait
 curl --fail http://127.0.0.1:9090/readyz
-docker compose -f deploy/compose/n1/compose.yaml down
+docker compose "${n1[@]}" down
 ```
 
-将 `n1` 替换为 `nginx` 或 `caddy` 即可运行相应拓扑；这两个拓扑的入口把 `/readyz` 转到 app 的运维端口，readiness 改用 `curl --fail http://127.0.0.1:8080/readyz` 经入口读取。`split` 与 `full-stack` 不读这两个环境变量，先运行各自的 `prepare-secrets.sh` 生成 secret 文件；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
+`nginx` 与 `caddy` 拓扑只有一份文件，用 `-f deploy/compose/nginx/compose.yaml` 运行；这两个拓扑的入口把 `/readyz` 转到 app 的运维端口，readiness 改用 `curl --fail http://127.0.0.1:8080/readyz` 经入口读取。`split` 与 `full-stack` 不读这两个环境变量，先运行各自的 `prepare-secrets.sh` 生成 secret 文件；`deploy/compose/smoke.sh` 与 `validate.sh` 会自动执行这一步。
 
 每个应用服务都设 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`：HTTP 绑 `0.0.0.0` 的进程不带运维端口会拒绝启动，`/healthz`、`/readyz`、`/metrics` 只在 `9090` 应答，业务端口 `8080` 对它们返回 404。healthcheck 打 `9090`；`n1` 与 `split` 把 `9090` 只发布到 host 的 `127.0.0.1`（`KXED_MANAGEMENT_PORT` 可改 host 端口），代理拓扑不发布它，入口只转发 `/readyz`。
 
@@ -39,7 +40,7 @@ docker compose -f deploy/compose/n1/compose.yaml down
 - `KXED_ENV=production` 下这个目录是 image 内 `/etc/kxed` 基础层的 overlay，文件只覆盖其中写出的 key，未写的 key（如 cookie 名、`server.http.max_in_flight`、`tasks.admission_timeout`）保持与 `n1` 相同。
 - 应用服务不能设置 `KXED_CONFIG_DIR`，否则整个基础层不再加载。卷、secret、config 与 tmpfs 的挂载目标也不能是 `/etc/kxed`、它的上级目录，或 `/etc/kxed` 下 production overlay 之外的路径，否则基础层被整体或逐文件替换。`cargo xtask compose-contract` 拒绝这些写法，也拒绝缺少这两项注入的应用服务。
 - image 的 production overlay 把 session cookie 设为 `Secure`，浏览器只在 HTTPS 上回传它。这些拓扑都是明文 HTTP 的本机演示，因此 `n1`、`nginx`、`caddy`、`split` 用 `KXED__SESSION__COOKIE__SECURE: "false"` 覆盖，`full-stack` 的 `secrets/session.toml` 写 `secure = false`。放到 HTTPS 入口后面时删掉这项覆盖。
-- host 环境变量 `KXED_CRON_GENERATION` 注入 `KXED__TASKS__CRON__GENERATION`，即 `App::cron` 声明的代次，未设置时取占位值 `1`。同代次的进程以最后启动的为准，`split` 这类多进程拓扑里先后重启的新旧版本容器会互相取消或改写 `App::cron` 计划，所以每次换 image 发布都设一个比上一次大的发布序号，例如 `KXED_CRON_GENERATION="$(date -u +%Y%m%d%H%M)" docker compose -f ... up --wait`。回退到旧 image 时不要沿用当前值：要保留新版本加的计划，用旧版本发布时的值；要让旧版本的声明重新生效，设一个更大的新序号。
+- `App::cron` 计划的代次缺省取 image 内 binary 的构建时刻，换 image 发布不用设任何变量，`split` 里先后重启的旧版本容器代次更低，不会取消新版本的计划。回退到旧 image 后要让旧版本的声明重新生效时，给应用服务加 `KXED__TASKS__CRON__GENERATION`，值用换回旧 image 那一刻的 `date +%s`，之后换新 image 时去掉这个变量，规则见 [SPEC 第 7.5 节](../../docs/SPEC.md#75-trigger-和-cron-occurrence)。
 
 拓扑运行期间，用启动时写下的 `$key_file` 签发调用受保护路由的 token：
 

@@ -37,7 +37,7 @@ pub(crate) fn validate_container_security(container: &Value, name: &str) -> Resu
     )
 }
 
-/// 进程收到 SIGTERM 后的最坏等待：PluginManager 12 秒绝对 deadline、Fabric 独立 3 秒，再留 5 秒余量。
+/// 进程收到 SIGTERM 后的最坏等待加余量，构成见 docs/SPEC.md 第 13 节。
 const PROCESS_SHUTDOWN_WINDOW_SECS: i64 = 20;
 
 /// Kubernetes 的宽限期从 preStop 开始计时，它必须同时覆盖 endpoint 摘除传播的等待与进程自己的停机窗口。

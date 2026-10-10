@@ -79,11 +79,11 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
 | dispatch、Task、Event 或 Resident 的业务类型改了字段类型或加了枚举变体 | 业务载荷按字段名编码，这类变化在对端解码时明确失败，不错位执行；`KxedFabricWireShapeMismatch` 只做诊断。只加带 `#[serde(default)]` 的字段或删字段时新旧互通 | 整批替换，或只回退没有改这些业务类型的 release；兼容规则见 [SPEC 第 7.10 节](../docs/SPEC.md#710-载荷编码与兼容) |
 | 框架信封布局变化（如 `AppErr` 增减元素） | 旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧没有 golden，它只是唤醒提示，布局变化时由存储轮询兜底，结局不变 |
-| 新版本增删或改了 `App::cron`，发布时递增了 `tasks.cron.generation` | 旧进程沿用旧代次时不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成比当前更高的值，同一份旧产物不必重新构建；需要保留新计划时改回上一版发布时的代次，不沿用当前值。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |
+| 新版本增删或改了 `App::cron` | 代次缺省是构建时刻，旧 binary 的代次更低，不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 需要保留新计划时直接回退；要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成回退时刻的 `date +%s`（大于新版本构建时刻），同一份旧产物不必重新构建；再次发布前删掉这个变量，发布回退之后重新构建的产物，否则新版本对 `App::cron` 的改动不生效，见 [SPEC 第 7.5 节](../docs/SPEC.md#75-trigger-和-cron-occurrence)。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |
 
-除最后一行要决定代次外，上面几项都不涉及时，回退与升级相同，可以滚动。
+除最后一行要决定是否覆盖代次外，上面几项都不涉及时，回退与升级相同，可以滚动。
 
-产物按 revision 保留，回退时切换到上一份产物，代次在部署配置里改：
+产物按 revision 保留，回退时切换到上一份产物，需要覆盖代次时在部署配置里加：
 
 - EC2：每个 release 放在 `/opt/kxed/releases/<revision>/`，含 binary 与它的 `kxed.sha256`；`/opt/kxed/bin/kxed-full-backend` 是指向当前 release binary 的符号链接，`kxed.service` 始终执行这个路径。回退时把链接指回上一个 revision、把该 revision 的 `kxed.sha256` 装到 `/etc/kxed/kxed.sha256`，再 `systemctl restart kxed`。安装步骤见 [EC2](ec2/README.md#安装应用)。
 - Kubernetes：overlay 固定在 registry digest 上，回退就是用上一版的 digest 重新 apply，或 `kubectl -n kxed rollout undo deployment/<name>`；跨上表中需要整批替换的变化时按 [Kubernetes](k8s/README.md) 滚动策略一节的整批替换执行。
@@ -167,7 +167,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 ## 打包自有应用
 
-本目录的 Compose、EC2 与 Kubernetes 资产都运行 full-backend image，写着它的名字、端口与具名监听。自有应用照同样的布局打包后，按下文的[改造清单](#改造清单)改掉这些取值再复用。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：
+Compose 的 `compose/n1/compose.yaml` 与 Kubernetes 的 `k8s/template` 是不绑定 full-backend 的通用模板，只带 HTTP、运维端口、Task 存储与 Fabric；full-backend 的具名监听、JWT 与 session 设置由 `compose/n1/full-backend.yaml` 与 `k8s/full-backend` component 叠加，只追加不删除。自有应用照同样的布局打包后，按下文的[改造清单](#改造清单)换 image 与名字即可复用。多阶段 Dockerfile 模板（缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ ）：
 
 ```dockerfile
 # syntax=docker/dockerfile:1
@@ -219,30 +219,26 @@ ENTRYPOINT ["/usr/local/bin/my-app"]
 
 ### 改造清单
 
-full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此带着 `KXED__SERVER__TCP__LISTENERS__MAIN__BIND`、`KXED__SERVER__UDP__LISTENERS__MAIN__BIND` 与 9443/9444 端口。没有注册同名监听的应用照抄时，预检报 `server.tcp.listeners.main is configured but no App::tcp("main") is registered`；监听名不同时把 `MAIN` 换成自己的名字（环境变量里写大写）。逐项要改的取值：
+通用模板只需要改下表几项，不删除任何条目：
 
-| 取值 | Compose | EC2 | Kubernetes |
-|---|---|---|---|
-| image | 运行前设 `KXED_IMAGE`，删掉或改写 `build` | 不适用 | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
-| binary 路径 | image 的 `ENTRYPOINT` | `kxed.service` 的 `ExecStartPre` 与 `ExecStart`、`/opt/kxed/bin/kxed-full-backend` 链接 | image 的 `ENTRYPOINT` |
-| 配置目录 | image 内 `KXED_CONFIG_DIR` 与 secret 挂载路径；`KXED_ENV=production` 要求其下有 `environments/production/` | env preset 的 `KXED_CONFIG_DIR`、unit 里两条 `test -r` | Secret 挂载路径 `/etc/kxed/environments/production` |
-| 具名监听 | 删掉或改名两条 `LISTENERS__MAIN__BIND` 与 9443/9444 的 `ports` | 从复制出的 env preset 删掉或改名两行，代理配置里的 9443/9444 转发一并删除 | 删掉 Deployment 的两条 env 与 `containerPort`、Service 的 9443/9444、Gateway API 的 `tcp-route` 与 `udp-route`，整条删除 `NetworkPolicy/kxed-ingress` 的 `spec.ingress[2]` |
-| 名字与 label | `name:` 与服务名 | unit 名与 `/etc/kxed` | `namePrefix` 改资源名；`app.kubernetes.io/name: kxed-full-backend` 出现在 selector、PodDisruptionBudget、NetworkPolicy 与 mesh Service 里，selector 不可变，改名要在首次部署前一次改全 |
-| full-backend 专属配置 | 不用 JWT 时 n1、nginx、caddy 删掉 `KXED__AUTH__JWT__SECRET`，split 与 full-stack 删掉各服务挂载的 `auth_config` secret 与顶层 `secrets.auth_config`；没注册 `SessionPlugin` 时再删掉 `KXED__SESSION__COOKIE__*`，split 与 full-stack 另删 `session_config` 的挂载与顶层定义；没注册 `SeaOrmPlugin` 时 split 与 full-stack 删掉 `database_config`，没注册 `RedisPlugin` 时 full-stack 删掉 `redis_config` | 不用 JWT 时删掉 `kxed.service` 里检查 `auth.toml` 的那条 `ExecStartPre=/usr/bin/test -r`，overlay 不再放 `auth.toml` | 不用 JWT 时 `kxed-resources` Secret 去掉 `auth.toml`；没注册 `SeaOrmPlugin`、`RedisPlugin`、`SessionPlugin` 时分别去掉 `database.toml`、`redis.toml`、`session.toml`，没注册 `SessionPlugin` 时再按 `name` 删掉 Deployment 的 `KXED__SESSION__COOKIE__SECURE` env |
-| 应用自己的必填项 | `environment` 或 secret 文件 | env preset 或 `/etc/kxed/config/environments/production/` | Secret 或 overlay 的 env |
+| 取值 | Compose（`compose/n1/compose.yaml`） | Kubernetes（`k8s/template`） |
+|---|---|---|
+| image | 运行前设 `KXED_IMAGE` | overlay 的 `images`（`kustomize edit set image kxed-full-backend=<registry>/<name>@sha256:<digest>`） |
+| 名字 | `docker compose --project-name my-app` | `namespace` 换 namespace，`namePrefix` 改资源名，同时把 `KXED__FABRIC__SEEDS` 改成新的 mesh Service 地址（见下例） |
+| 配置目录 | image 的 `KXED_CONFIG_DIR`；`KXED_ENV=production` 要求其下有 `environments/production/` | `kxed-resources` Secret 挂在 `/etc/kxed/environments/production`，image 的 `KXED_CONFIG_DIR` 不是 `/etc/kxed` 时改这条挂载 |
+| 应用自己的必填项与具名监听 | 自己的 override 文件追加 `environment` 与 `ports`，写法照 `compose/n1/full-backend.yaml` | 自己的 component 追加 env、`containerPort`、Service 与 `kxed-ingress` 的整条规则，写法照 `k8s/full-backend` |
 
-`auth`、`database`、`redis`、`session` 都是 plugin 的配置段，由编入 binary 的对应 facade feature 认领。自有应用没有编入某个 feature 却照抄了它的取值时，预检报 `config namespaces have no ConfigSection`，所以「full-backend 专属配置」一行要按应用实际选入的 feature 删改。
+模板只带框架自己的 section 与 `security.trusted_proxy.policy`，不带任何 plugin 的取值；应用编入的 plugin 要的配置（`auth`、`database`、`session` 等）由自己的 override、component 或 Secret 文件追加，没编入 feature 却写了它的取值时预检报 `config namespaces have no ConfigSection`。Kubernetes 的 `kxed-resources`、`kxed-task-storage`、`kxed-fabric` 三个 Secret 按 [k8s README](k8s/README.md) 的 `kubectl create secret` 命令创建，`kxed-resources` 只放应用实际用到的文件。
 
-改法优先叠加，不改仓库里的原文件，升级时才能直接对比上游：
-
-- Compose：在自己的 override 文件里用 `!reset` 去掉不需要的键，例如 `environment: { KXED__SERVER__TCP__LISTENERS__MAIN__BIND: !reset null, KXED__AUTH__JWT__SECRET: !reset null }`；split 拓扑里用 `secrets: !override` 给出不含 `auth_config` 的完整挂载列表，用 `ports: !override` 给出完整的端口列表，运行 `docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。`!override` 从 Docker Compose 2.24.4 起支持（[Compose Specification 的 merge 一节](https://github.com/compose-spec/compose-spec/blob/main/13-merge.md#replace-value)），这份写法要求 2.24.4 或更新版本，更早的版本在 `docker compose config` 时无法解析这两个标签；`docker compose version --short` 查看版本，`deploy/compose/validate.sh` 按同一下限检查。
-- Kubernetes：在自己的 overlay 里引用本目录的 overlay（kxed 的本地克隆或 git 子模块），用 `images` 换 image、`namePrefix` 改资源名，用 strategic merge patch 的 `$patch: delete` 按 `name` 删 env、按 `containerPort` 删端口；Service 与 Gateway API 路由的 9443/9444 用同样的 patch 删除。`NetworkPolicy/kxed-ingress` 的 9443/9444 不能只删端口：那条规则没有 `from`，删光端口后 `ports` 为空，Kubernetes 把它当成对任意来源放行全部端口，7900/7901 与 9090 随之暴露，所以用 JSON patch 整条删除 `spec.ingress[2]`：
+- Compose：`docker compose --project-name my-app -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml up`。full-backend 自己就是这样叠加 `compose/n1/full-backend.yaml` 运行的；nginx、caddy、split、full-stack 四个拓扑仍按 full-backend 写成，用作代理与多进程的参考。
+- Kubernetes：在自己的 overlay 里引用 `k8s/template`（kxed 的本地克隆或 git 子模块）。`app.kubernetes.io/name: kxed-full-backend` 只用于 selector，保持不变即可；mesh Service 的 DNS 名随 `namespace` 与 `namePrefix` 变化，`KXED__FABRIC__SEEDS` 要按名字替换成新地址：
 
   ```yaml
   apiVersion: kustomize.config.k8s.io/v1beta1
   kind: Kustomization
   resources:
-    - ../../third_party/kxed/deploy/k8s/app
+    - ../../third_party/kxed/deploy/k8s/template
+  namespace: my-app
   namePrefix: my-app-
   images:
     - name: kxed-full-backend
@@ -263,34 +259,17 @@ full-backend 注册了 `App::tcp("main")` 与 `App::udp("main")`，资产因此�
               containers:
                 - name: app
                   env:
-                    - name: KXED__SERVER__TCP__LISTENERS__MAIN__BIND
-                      $patch: delete
-                    - name: KXED__SERVER__UDP__LISTENERS__MAIN__BIND
-                      $patch: delete
-                  ports:
-                    - containerPort: 9443
-                      $patch: delete
-                    - containerPort: 9444
-                      $patch: delete
-    - target:
-        kind: NetworkPolicy
-        name: kxed-ingress
-      patch: |-
-        - op: test
-          path: /spec/ingress/2/ports/0/port
-          value: 9443
-        - op: remove
-          path: /spec/ingress/2
+                    - name: KXED__FABRIC__SEEDS
+                      value: my-app-kxed-mesh.my-app.svc.cluster.local:7901
   ```
 
-  `kxed-resources` Secret 由 [k8s README](k8s/README.md) 里的 `kubectl create secret` 命令生成，不在 kustomize 资源里：自有应用不用 JWT 时去掉 `--from-file=auth.toml=...`，没注册对应 plugin 时同样去掉 `database.toml`、`redis.toml`、`session.toml` 三项。
-
-- EC2：复制一份 env preset 改成自己的取值，unit 的 `EnvironmentFile` 指向它。
+  要对外提供业务 TCP、UDP 时照 `k8s/full-backend` 写一个 component：入站规则用 JSON patch `op: add`、`path: /spec/ingress/-` 整条追加，带上端口。不要在已有规则上删端口，`ports` 为空的规则在 Kubernetes 里对任意来源放行全部端口。
+- EC2：env preset 与 unit 按 full-backend 写成。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），改 unit 的 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`。
 
 本目录的 `cargo xtask release --only compose`、`--only deploy-static` 只校验仓库里 full-backend 的取值，不能校验自有应用。在自己的仓库里用下面的命令校验，它们只依赖各自的工具，不需要 kxed 的 xtask：
 
 ```bash
-# Compose：渲染合并后的模型，语法、变量与 !reset 的结果都在这里暴露
+# Compose：渲染合并后的模型，语法与变量的问题都在这里暴露
 docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml config --quiet
 # Kubernetes：渲染 overlay 并按 schema 校验
 kubectl kustomize deploy/my-app | kubeconform -strict -summary -

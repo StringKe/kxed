@@ -11,7 +11,10 @@ case "$topology" in
     ;;
 esac
 
-file="$root/deploy/compose/$topology/compose.yaml"
+files=(-f "$root/deploy/compose/$topology/compose.yaml")
+if [[ "$topology" == "n1" ]]; then
+  files+=(-f "$root/deploy/compose/n1/full-backend.yaml")
+fi
 project="kxed-smoke-${topology//[^a-z0-9]/}-$$"
 http_port="${KXED_HTTP_PORT:-18080}"
 tcp_port="${KXED_TCP_PORT:-19443}"
@@ -23,7 +26,7 @@ export KXED_UDP_PORT="$udp_port"
 export KXED_MANAGEMENT_PORT="$management_port"
 
 compose() {
-  docker compose --project-name "$project" -f "$file" "$@"
+  docker compose --project-name "$project" "${files[@]}" "$@"
 }
 
 key_dir="$(mktemp -d)"
