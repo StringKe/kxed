@@ -1,12 +1,12 @@
 use super::service_support::{settings, settled, Probe, ProbeState};
-use super::support::{connect, DatabaseFixture};
+use super::support::{connect, row_lock_fixture, DatabaseFixture};
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use kxed_task::storage::{TaskStore, TaskStoreError};
 use kxed_task::{
     CancellationToken, TaskOptionsError, TaskOutcome, TaskService, TaskSettings, TaskSubmitError,
 };
-use sea_orm::{ConnectionTrait, TransactionTrait};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend, TransactionTrait};
 use std::sync::Arc;
 
 struct Outbox {
@@ -62,19 +62,9 @@ async fn a_rolled_back_transaction_leaves_no_task_behind() {
     host.service.shutdown().await.unwrap();
 }
 
-#[tokio::test]
-async fn a_transaction_on_another_database_is_a_settled_wrong_database_error() {
-    let directory = tempfile::tempdir().unwrap();
-    let url = |file: &str| {
-        format!(
-            "sqlite://{}?mode=rwc",
-            directory.path().join(file).display()
-        )
-    };
-    let (tasks, business) = (url("tasks.sqlite"), url("business.sqlite"));
-    let fixture = DatabaseFixture::at(tasks, directory).await;
-    let business = connect(&business).await;
-    let host = outbox(&fixture).await;
+/// 带与不带幂等键各提交一次：前者先在调用方事务里读回已有行，后者直接插入，两条语句都要判为异库。
+async fn submit_within(host: &Outbox, business: &DatabaseConnection) -> Vec<TaskSubmitError> {
+    let mut errors = Vec::new();
     for key in [None, Some("wrong-database")] {
         let transaction = business.begin().await.unwrap();
         let submit = host.service.submit(probe()).max_result(128);
@@ -87,17 +77,75 @@ async fn a_transaction_on_another_database_is_a_settled_wrong_database_error() {
         let Err(error) = result else {
             panic!("{key:?}: a transaction on another database was admitted");
         };
+        errors.push(error);
+    }
+    errors
+}
+
+fn assert_wrong_database(errors: Vec<TaskSubmitError>) {
+    assert_eq!(errors.len(), 2);
+    for error in errors {
         assert_eq!(
             error,
-            TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase),
-            "{key:?}"
+            TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)
         );
-        assert_eq!(error.class(), FailureClass::Settled, "{key:?}");
+        assert_eq!(error.class(), FailureClass::Settled);
         let response = AppErr::from(error);
         assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(response.code(), Some("task_transaction_wrong_database"));
     }
+}
+
+#[tokio::test]
+async fn sqlite_a_transaction_on_another_database_is_a_settled_wrong_database_error() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = |file: &str| {
+        format!(
+            "sqlite://{}?mode=rwc",
+            directory.path().join(file).display()
+        )
+    };
+    let (tasks, business) = (url("tasks.sqlite"), url("business.sqlite"));
+    let fixture = DatabaseFixture::at(tasks, directory).await;
+    let business = connect(&business).await;
+    let host = outbox(&fixture).await;
+    assert_wrong_database(submit_within(&host, &business).await);
     host.service.shutdown().await.unwrap();
+}
+
+/// 把 URL 的库名换成同一服务器上的另一个库，凭据、主机与查询参数不变。
+fn sibling_url(url: &str, database: &str) -> String {
+    let authority = url.find("://").unwrap() + 3;
+    let start = authority + url[authority..].find('/').unwrap() + 1;
+    let end = url[start..].find('?').map_or(url.len(), |end| start + end);
+    format!("{}{database}{}", &url[..start], &url[end..])
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
+async fn a_transaction_on_another_database_of_the_same_server_is_a_settled_wrong_database_error() {
+    let fixture = row_lock_fixture().await;
+    let name = format!("kxed_task_wrong_db_{}", uuid::Uuid::new_v4().simple());
+    let database = &fixture.database;
+    database
+        .execute_unprepared(&format!("CREATE DATABASE {name}"))
+        .await
+        .unwrap();
+    let business = connect(&sibling_url(&fixture.url, &name)).await;
+    let host = outbox(&fixture).await;
+    let errors = submit_within(&host, &business).await;
+    host.service.shutdown().await.unwrap();
+    business.close().await.unwrap();
+    // PostgreSQL 的后端进程在连接池关闭后才退出，`FORCE` 免得 DROP 撞上尚未退出的会话。
+    let force = match database.get_database_backend() {
+        DbBackend::Postgres => " WITH (FORCE)",
+        _ => "",
+    };
+    database
+        .execute_unprepared(&format!("DROP DATABASE {name}{force}"))
+        .await
+        .unwrap();
+    assert_wrong_database(errors);
 }
 
 #[tokio::test]
