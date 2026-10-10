@@ -4,78 +4,59 @@ mod page;
 #[cfg(not(feature = "object-store"))]
 mod upload;
 
-use config::LivecellClusterConfig;
 use kxed::config::ConfigRepository;
 use kxed::plugins::livecell::{LivecellPlugin, UploadTokenKey};
 use kxed::prelude::*;
 use page::ClusterPage;
 
-/// 上传处理器、页面的 token 密钥与广播路由在构造 App 时就要定下来，所以先读一次配置。
+/// 上传处理器与页面的 token 密钥取自配置，所以 LivecellPlugin 在 `plugins_with` 里读完配置再构造；
+/// 预检不执行 `livecell`，配置错误由 section 校验在预检与 start 里给出同一结论。
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let repository = ConfigLoader::new().load()?;
-    app(&repository)?.run().await
+    upload_store(App::new())
+        .routes(broadcast::install)
+        .plugins_with(livecell)
+        .run()
+        .await
 }
 
-fn app(repository: &ConfigRepository) -> kxed::Result<App> {
-    let config = repository.config::<LivecellClusterConfig>()?;
-    let (app, plugin, token_key) = uploads(App::new(), LivecellPlugin::new(), repository, &config)?;
-    let broadcast_token = config.broadcast_token().map(str::to_owned);
-
-    let plugin = plugin.page("/", move || ClusterPage::new(token_key.clone()))?;
-    let realtime = plugin.runtime();
-
-    Ok(app
-        .routes(|router| {
-            if let Some(token) = &broadcast_token {
-                broadcast::install(router, realtime, token);
-            }
-        })
-        .plugin(plugin))
+async fn livecell(config: ConfigRepository) -> kxed::Result<(LivecellPlugin,)> {
+    let (plugin, token_key) = uploads(LivecellPlugin::new(), &config)?;
+    Ok((plugin.page("/", move || ClusterPage::new(token_key.clone()))?,))
 }
 
-type Uploads = (App, LivecellPlugin, UploadTokenKey);
+type Uploads = (LivecellPlugin, UploadTokenKey);
 
-/// 对象存储全集群可读，桶与凭据取自 `object_store.s3`，缺 bucket 时启动失败。
-/// 页面用同一把 token 密钥校验浏览器写回的上传 token。
+/// 对象存储全集群可读，桶与凭据取自 `object_store.s3`；应用自己读 `livecell.uploads` 的密钥，
+/// `uses_config` 让整段漏配时预检同样失败。
 #[cfg(feature = "object-store")]
-fn uploads(
-    app: App,
-    plugin: LivecellPlugin,
-    repository: &ConfigRepository,
-    _config: &LivecellClusterConfig,
-) -> kxed::Result<Uploads> {
+fn upload_store(app: App) -> App {
     use kxed::plugins::livecell::ObjectStoreUploadSettings;
     use kxed::plugins::object_store::ObjectStorePlugin;
+    app.plugin(ObjectStorePlugin::new())
+        .uses_config::<ObjectStoreUploadSettings>()
+}
+
+#[cfg(feature = "object-store")]
+fn uploads(plugin: LivecellPlugin, repository: &ConfigRepository) -> kxed::Result<Uploads> {
+    use kxed::plugins::livecell::ObjectStoreUploadSettings;
     let token_key = repository
         .config::<ObjectStoreUploadSettings>()?
         .token_key()?;
-    Ok((
-        app.plugin(ObjectStorePlugin::new()),
-        plugin.object_store_uploads(),
-        token_key,
-    ))
+    Ok((plugin.object_store_uploads(), token_key))
 }
 
-/// 两项都必须显式提供：相对路径在多进程下各写各的 CWD，上传会静默成功却互相读不到；
-/// 各进程的 token 密钥不同，一个进程签发的上传 token 在另一个进程验不过。
 #[cfg(not(feature = "object-store"))]
-fn uploads(
-    app: App,
-    plugin: LivecellPlugin,
-    _repository: &ConfigRepository,
-    config: &LivecellClusterConfig,
-) -> kxed::Result<Uploads> {
-    let shared_dir = config.shared_dir.clone();
-    if shared_dir.is_empty() {
-        return Err("set livecell_cluster.shared_dir (KXED__LIVECELL_CLUSTER__SHARED_DIR) to a cluster-shared directory".into());
-    }
-    let Some(token_key) = config.upload_token_key() else {
-        return Err("set livecell_cluster.upload_token_secret (KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET) to one secret of at least 32 bytes shared by every process".into());
-    };
-    Ok((
-        app,
-        plugin.upload_handler(upload::handler(shared_dir.into(), token_key.clone())),
-        token_key,
-    ))
+fn upload_store(app: App) -> App {
+    app
+}
+
+#[cfg(not(feature = "object-store"))]
+fn uploads(plugin: LivecellPlugin, repository: &ConfigRepository) -> kxed::Result<Uploads> {
+    let config = repository.config::<config::LivecellClusterConfig>()?;
+    let token_key = config
+        .upload_token_key()
+        .ok_or("livecell_cluster.upload_token_secret is checked when the section is read")?;
+    let handler = upload::handler(config.shared_dir.clone().into(), token_key.clone());
+    Ok((plugin.upload_handler(handler), token_key))
 }
