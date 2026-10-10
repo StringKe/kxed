@@ -20,6 +20,11 @@ impl DatabaseConfig {
             }
         }
     }
+
+    /// SQLite 内存库只在本进程内：建在这个库上的存储按进程内实现判定集群拓扑。
+    pub fn is_process_local(&self) -> bool {
+        crate::memory::is_sqlite_memory(self.url.expose_secret())
+    }
 }
 
 /// SQLite 扩展错误码的低 8 位是主码：5 是 SQLITE_BUSY，6 是 SQLITE_LOCKED。

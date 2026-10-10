@@ -10,17 +10,18 @@ kxed-plugin-session = { git = "https://github.com/StringKe/kxed.git", features =
 
 git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)，PostgreSQL 与 MySQL 存储另需[依赖补丁](../../README.md#依赖补丁)。经 facade 使用时选 feature `session`、`session-redis` 或 `session-sqlite`、`session-postgres`、`session-mysql`。
 
-后端有三种入口：
+后端有四种入口：
 
 | 入口 | 后端 | feature |
 |---|---|---|
 | `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在编入 `redis` feature（facade 为 `session-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `MokaStore` 总是编入；Redis 需要 `redis` |
-| `SessionPlugin::sql(store)` | `SqlSessionStore`，record 存在应用数据库的 `kxed_session_records` 表 | `storage-sqlite`、`storage-postgres` 或 `storage-mysql` |
+| `SessionPlugin::database()` | `SqlSessionStore`，建在 `SeaOrmPlugin` 连接的库上：要求 `DatabaseCapability`，start 时建 `kxed_session_records` 表 | `storage-sqlite`、`storage-postgres` 或 `storage-mysql` |
+| `SessionPlugin::sql(store)` | 应用自己构造的 `SqlSessionStore`，用于不经 `SeaOrmPlugin` 管理的连接 | 同上 |
 | `SessionPlugin::with_backend(backend)` | 任何自定义 `SessionBackend`，不额外要求 `Clone` | 无 |
 
-`sql` 与 `with_backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
+`database`、`sql` 与 `with_backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
 
-`SqlSessionStore` 由应用建表与构造：
+`SessionPlugin::sql` 的 store 由应用建表与构造：
 
 ```rust
 use kxed_plugin_session::{SessionPlugin, SqlSessionStore};
@@ -32,7 +33,7 @@ async fn sessions(database: sea_orm::DatabaseConnection) -> Result<SessionPlugin
 }
 ```
 
-`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真），集群中未在 `fabric.allow_process_local` 列出 `session` 时 build 失败。
+`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`database()` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时 build 失败。
 
 `SessionBackend` 是字节级接口：`create` 只在 id 不存在时写入并返回是否成功，`save` 覆盖，`load(id, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。
 

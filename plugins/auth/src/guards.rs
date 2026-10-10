@@ -1,18 +1,75 @@
 use crate::stateful::SharedValidator;
 use crate::{AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore};
 use kxed_core::access::GuardAccess;
+use kxed_core::audit::ActorIdKind;
+#[cfg(feature = "storage-sql")]
+use kxed_core::plugin::PluginError;
+use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_core::{canonical_path, GuardName, GuardNameError, PathPrefixTable};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+
+/// 认证记录存储：构造时给出的实例，或 start 时在 `SeaOrmPlugin` 的库上建表并构造的 `SqlAuthStore`。
+pub(crate) enum GuardStore {
+    Ready(Arc<dyn AuthStore>),
+    #[cfg(feature = "storage-sql")]
+    Database,
+}
+
+#[cfg_attr(not(feature = "storage-sql"), allow(unused_variables))]
+impl GuardStore {
+    pub(crate) fn is_process_local(&self, probe: &ProcessLocalProbe) -> PluginResult<bool> {
+        match self {
+            Self::Ready(store) => Ok(store.is_process_local()),
+            #[cfg(feature = "storage-sql")]
+            Self::Database => Ok(probe
+                .config::<kxed_plugin_seaorm::DatabaseConfig>()?
+                .is_process_local()),
+        }
+    }
+
+    pub(crate) async fn resolve(
+        &self,
+        ctx: &PluginRun,
+        guard: &GuardName,
+        actor_id: ActorIdKind,
+    ) -> PluginResult<Arc<dyn AuthStore>> {
+        match self {
+            Self::Ready(store) => Ok(store.clone()),
+            #[cfg(feature = "storage-sql")]
+            Self::Database => {
+                let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+                crate::SqlAuthStore::migrate(&database, actor_id)
+                    .await
+                    .map_err(|error| {
+                        PluginError::context("authentication table migration", error)
+                    })?;
+                let store = crate::SqlAuthStore::new((*database).clone(), guard.as_str())
+                    .await
+                    .map_err(|error| PluginError::context("authentication store", error))?;
+                Ok(Arc::new(store))
+            }
+        }
+    }
+}
 
 /// 一套用户体系的声明：名字、认证记录存储、账户 validator、角色权限来源与是否接受 cookie 登录。
 #[derive(Default)]
 pub struct AuthGuard {
     pub(crate) name: Option<GuardName>,
-    pub(crate) store: Option<(Arc<dyn AuthStore>, SharedValidator)>,
+    pub(crate) store: Option<(GuardStore, SharedValidator)>,
     pub(crate) access: Option<Arc<dyn GuardAccess>>,
     #[cfg(feature = "session")]
     pub(crate) sessions: bool,
+}
+
+impl From<GuardName> for AuthGuard {
+    fn from(name: GuardName) -> Self {
+        Self {
+            name: Some(name),
+            ..Self::default()
+        }
+    }
 }
 
 impl AuthGuard {
@@ -29,8 +86,21 @@ impl AuthGuard {
         store: Arc<dyn AuthStore>,
         validator: impl AuthSessionValidator,
     ) -> Self {
-        self.store = Some((store, crate::stateful::share(validator)));
+        self.store = Some((GuardStore::Ready(store), crate::stateful::share(validator)));
         self
+    }
+
+    /// 认证记录存进 `SeaOrmPlugin` 连接的库：start 时按 `audit.actor_id_type` 建表，guard 名作为记录的 namespace。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn with_database(mut self, validator: impl AuthSessionValidator) -> Self {
+        self.store = Some((GuardStore::Database, crate::stateful::share(validator)));
+        self
+    }
+
+    #[cfg(feature = "storage-sql")]
+    pub(crate) fn uses_database(&self) -> bool {
+        matches!(self.store, Some((GuardStore::Database, _)))
     }
 
     pub fn with_access(mut self, access: Arc<dyn GuardAccess>) -> Self {

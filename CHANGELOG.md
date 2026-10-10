@@ -150,6 +150,7 @@
 
 ### 新增
 
+- Session 与认证记录可存进 `SeaOrmPlugin` 连接的共享库：`SessionPlugin::database()`、`AuthPlugin::with_database(validator)`、`AuthGuard::with_database(validator)`，另增 `From<GuardName> for AuthGuard` 与 `DatabaseConfig::is_process_local()`。
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
 - `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，存储不可用时整次返回错误；第一页按存储时钟定下这一轮并写进游标；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
 - fuzz：新增 `resident_payload` target（Resident 业务载荷 CBOR 解码、尾随字节拒绝与重编码幂等）；`kxed-resident` 新增内部 `fuzz` feature。

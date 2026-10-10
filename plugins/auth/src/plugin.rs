@@ -38,7 +38,15 @@ impl AuthPlugin {
         store: Arc<dyn AuthStore>,
         validator: impl AuthSessionValidator,
     ) -> Self {
-        self.default.store = Some((store, crate::stateful::share(validator)));
+        self.default = std::mem::take(&mut self.default).with_store(store, validator);
+        self
+    }
+
+    /// 见 [`AuthGuard::with_database`]：认证记录存进 `SeaOrmPlugin` 连接的库，start 时建表。
+    #[cfg(feature = "storage-sql")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
+    pub fn with_database(mut self, validator: impl AuthSessionValidator) -> Self {
+        self.default = std::mem::take(&mut self.default).with_database(validator);
         self
     }
 
@@ -120,6 +128,13 @@ impl Plugin for AuthPlugin {
         if self.uses_sessions() {
             dependencies.require_capability::<kxed_plugin_session::SessionCapability>();
         }
+        #[cfg(feature = "storage-sql")]
+        if std::iter::once(&self.default)
+            .chain(&self.guards)
+            .any(AuthGuard::uses_database)
+        {
+            dependencies.require_capability::<kxed_plugin_seaorm::DatabaseCapability>();
+        }
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
@@ -131,17 +146,15 @@ impl Plugin for AuthPlugin {
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         let config = probe.config::<AuthConfig>()?;
-        Ok(self
-            .declared(&config)?
-            .into_iter()
-            .filter(|(_, guard)| {
-                guard
-                    .store
-                    .as_ref()
-                    .is_some_and(|(store, _)| store.is_process_local())
-            })
-            .map(|(name, _)| crate::topology::process_local_use(&name))
-            .collect())
+        let mut surfaces = Vec::new();
+        for (name, guard) in self.declared(&config)? {
+            if let Some((store, _)) = &guard.store {
+                if store.is_process_local(probe)? {
+                    surfaces.push(crate::topology::process_local_use(&name));
+                }
+            }
+        }
+        Ok(surfaces)
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
@@ -201,6 +214,7 @@ impl Plugin for AuthPlugin {
             let Some((store, validator)) = &guard.store else {
                 continue;
             };
+            let store = store.resolve(&ctx, &name, actor_id).await?;
             if let Some(topology) = topology.as_ref().filter(|_| store.is_process_local()) {
                 crate::topology::warn_when_clustered(topology, &name);
             }

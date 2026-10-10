@@ -3354,6 +3354,7 @@ dependencies = [
  "humantime-serde",
  "kxed-core",
  "kxed-plugin-redis",
+ "kxed-plugin-seaorm",
  "moka",
  "sea-orm",
  "serde",

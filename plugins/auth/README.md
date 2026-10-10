@@ -33,6 +33,8 @@ async fn authentication(
 }
 ```
 
+连接池已由 `SeaOrmPlugin` 管理时写 `AuthPlugin::new().with_database(accounts).with_sessions()`：它要求 `DatabaseCapability`，start 时在 `SeaOrmPlugin` 的库上按 `audit.actor_id_type` 执行 `SqlAuthStore::migrate` 并以 guard 名为 namespace 构造 `SqlAuthStore`，应用不再手写上面这段。
+
 `with_sessions()` 要求同时注册 `SessionPlugin`。生产环境为 cookie 数据提供共享 SessionStore，例如现有 Redis adapter；认证记录与 cookie 数据必须都可由接入实例读取。仅使用 bearer token 时省略 `with_sessions()`。`MemoryAuthStore::new(capacity)` 用于明确接受进程内语义的场景；N>1 下它与连到内存 SQLite 的 `SqlAuthStore` 需要 `fabric.allow_process_local` 列出 `auth`，否则带 seeds 启动的进程 start 失败，见 [进程内数据的判定](../../docs/SCALING.md#进程内数据的判定)。
 
 `with_store` 的第二个参数是账户 validator，存储与它必须一起声明，见 [认证合同](../../docs/AUTH.md#身份方式)。`with_*` 声明默认 guard `user`。另一套用户体系用 `AuthPlugin::guard(AuthGuard::new("admin")?.with_store(..).with_sessions())` 追加，业务从 `AuthGuards::get("admin")` 取它的 `AuthSessions`。principal 的 subject 必须能转换成 `audit.actor_id_type`，默认是十进制主键。
