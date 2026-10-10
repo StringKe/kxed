@@ -3036,7 +3036,7 @@ rg -n 'async fn activate' -g '*.rs'
 
 ## emit-durable-fanout
 
-引入提交：Unreleased
+引入提交：`e02bd4b7`（2026-10-10）
 
 `ctx.emit_durable(event)` 一次投递全部订阅者：先为每个 `#[on(E, durable)]` 订阅者接纳持久记录，再把同一份 payload 按普通 `emit` 投给缺省与 `every_process` 订阅者，原来只投 durable 订阅者。durable 记录接纳失败时其余订阅者不执行；带 `.within(&txn)` 时其余订阅者在 `.await` 时就派发，不随事务回滚。`EmitDurableError` 新增 `Emit(Reject)`，只在事件没有 durable 订阅者、其余订阅者又没有一方接纳时出现，code 与分类沿用内层 `Reject`；有 durable 记录时其余订阅者被拒收只计入 Event 指标，`emit_durable` 仍返回 `Ok`。没有 durable 订阅者时 `emit_durable` 等于一次 `emit`，不要求 Task 存储；`DurableStorageRequired` 只在事件有 durable 订阅者而 `TaskPlugin` 没有配置存储时出现。普通 `emit` 遇到有 durable 订阅者的事件一律计 `kxed_event_durable_skipped_total{identity}` 并写 warn，原来只对纯 durable 订阅的事件计。
 
@@ -3048,7 +3048,7 @@ rg -n 'emit_durable\(|\.emit\(|EmitDurableError::' -g '*.rs'
 
 ## rate-quota-const
 
-引入提交：Unreleased
+引入提交：`e02bd4b7`（2026-10-10）
 
 `RateQuota::new`、`per_minute`、`per_hour` 与 `per` 改为 `const fn`，`name` 收 `&'static str`，直接返回 `RateQuota`，参数不合规时 panic，写在 `static` 或 `const` 里即编译错误。名字或数值来自运行期时改用 `RateQuota::try_per(name, count, period, burst) -> Result<RateQuota, InvalidRateQuota>`。handler 内限流的 Redis key 里速率一段改为 `<次数>/<周期纳秒>ns`，例如 `...:op:sms:1/60000000000ns:1`，与进程内按整个 `RateQuota` 区分计数器一致；滚动升级期间新旧进程各用各的 key，同一主体可能各得一份额度，窗口一过即收敛。
 
@@ -3060,7 +3060,7 @@ rg -n 'RateQuota::(new|per_minute|per_hour|per)\(|LazyLock<RateQuota>' -g '*.rs'
 
 ## multipart-extractor
 
-引入提交：Unreleased
+引入提交：`e02bd4b7`（2026-10-10）
 
 `kxed::http::extract::Multipart` 改为 `kxed_core::Multipart`，它 `Deref` 到 axum 的 `Multipart`，`next_field` 等用法不变。请求不是合法 multipart 时的拒绝由 axum 的 `text/plain` 改为 400 `invalid_multipart` JSON；新增 `From<MultipartError> for AppErr`，读字段超过上限时是 413 `invalid_body`，客户端中途断连等读请求体失败是 400 `invalid_body`，格式错误是 400 `invalid_multipart`。`kxed-core` 新增 `multipart` feature，facade 的 `multipart` feature 改为启用它。
 
