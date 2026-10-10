@@ -1,20 +1,19 @@
 //! 仓库不打 tag，应用按 rev 固定依赖；UPGRADING 每个小节第一段写「引入提交：」加短哈希与日期，
 //! 固定在旧 rev 的应用据此判断哪些小节适用。
 
-use crate::support;
-use anyhow::Result;
-use std::path::Path;
-use std::process::Command;
+use super::changelog::CHANGELOG;
+use super::slug::slug;
+use std::collections::BTreeSet;
 
 pub const UPGRADING: &str = "docs/UPGRADING.md";
 const LEAD: &str = "引入提交：";
 const ENTRY: &str = "`<8 hex>`（YYYY-MM-DD）";
-/// 改动尚未提交时的占位，提交后在紧随的文档提交里换成该提交的 [`ENTRY`]；
-/// 文件已无未提交改动时占位仍在，说明替换被漏掉，`committed` 为 true 时判为失败。
+/// 改动所在提交生成前写不出哈希，先写这个占位与改动同提交，收尾提交统一回填；
+/// 只放行 `unreleased` 里的小节，即 CHANGELOG `[Unreleased]` 的破坏性变化条目链接到的小节。
 const UNRELEASED: &str = "Unreleased";
 
 /// 小节数十个且按时间追加，读者靠首个小节之前的目录按主题查找，所以每个小节都要在目录里有 `(#标题)` 链接。
-pub fn check(source: &str, committed: bool) -> Vec<String> {
+pub fn check(source: &str, unreleased: &BTreeSet<String>) -> Vec<String> {
     let mut failures = Vec::new();
     let mut fenced = false;
     let mut open: Option<(usize, &str)> = None;
@@ -38,7 +37,7 @@ pub fn check(source: &str, committed: bool) -> Vec<String> {
             continue;
         }
         if let Some((at, title)) = open.take() {
-            if let Err(problem) = entries(line, committed) {
+            if let Err(problem) = entries(line, unreleased.contains(&slug(title))) {
                 failures.push(format!("{UPGRADING}:{at}: section `{title}` {problem}"));
             }
         }
@@ -55,30 +54,19 @@ pub fn check(source: &str, committed: bool) -> Vec<String> {
     failures
 }
 
-/// 暂存区与工作区相对 HEAD 都没有改动时为 true。
-pub fn committed(root: &Path) -> Result<bool> {
-    let output = support::output(Command::new("git").current_dir(root).args([
-        "status",
-        "--porcelain",
-        "--",
-        UPGRADING,
-    ]))?;
-    Ok(output.stdout.trim_ascii().is_empty())
-}
-
 fn missing(line: usize, title: &str) -> String {
     format!("{UPGRADING}:{line}: section `{title}` has no {LEAD} paragraph")
 }
 
 /// 「引入提交：」之后是一个或多个 [`ENTRY`] 或 [`UNRELEASED`]，以「、」分隔。
-fn entries(line: &str, committed: bool) -> Result<(), String> {
+fn entries(line: &str, unreleased: bool) -> Result<(), String> {
     let Some(list) = line.strip_prefix(LEAD) else {
         return Err(format!("must open with a {LEAD} paragraph"));
     };
     for entry in list.split('、') {
-        if committed && entry == UNRELEASED {
+        if !unreleased && entry == UNRELEASED {
             return Err(format!(
-                "still lists {UNRELEASED} although {UPGRADING} has no uncommitted changes; replace it with the commit as {ENTRY}"
+                "lists {UNRELEASED} but no 破坏性变化 entry under [{UNRELEASED}] in {CHANGELOG} links to this section; link it there, or replace {UNRELEASED} with the commit as {ENTRY}"
             ));
         }
         let valid = entry == UNRELEASED

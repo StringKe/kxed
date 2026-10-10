@@ -25,7 +25,7 @@
 - 根 `Cargo.toml` 的 `[workspace.lints]` 设 `unsafe_code = "deny"` 与 rustdoc `broken_intra_doc_links = "deny"`，每个 crate 用 `[lints] workspace = true` 继承。生产代码确实需要 FFI 的位置用 `#[allow(unsafe_code)]` 只放开该 item，并用一行注释写明标准库为什么没有安全封装；测试与 benchmark 里的 libc FFI 和实现 `GlobalAlloc` 的计数分配器可以用 `#![allow(unsafe_code)]` 整文件放开，同样写明原因。
 - 代码注释和 rustdoc 使用简体中文，只解释 WHY；技术术语、命令和 API 名称保持 English。
 - 保护 unrelated work，不重写他人变更。提交使用 Conventional Commits 中文变体 `type(scope): 简体中文 subject`：`type` 取 feat/fix/docs/style/refactor/perf/test/build/ci/chore，`scope` 为模块或域的英文短名且必填，均小写；subject 与 body 用简体中文，术语、命令、路径和 API 名保持 English。按可独立验证的逻辑部分增量提交。
-- 改变行为的提交自带它的文档：受影响的合同与教程（SPEC、CONFIGURATION、`docs/guide/` 及 `docs/en/` 对应篇）、CHANGELOG 条目和 UPGRADING 小节与代码放进同一提交，每个提交单独检出后都能通过 `cargo xtask docs-check`。紧随的文档提交只把引入提交行的 `Unreleased` 换成哈希，不补写合同。commit subject 按实际行为描述改动；验证记录的代码身份写实际被检查的那个提交。
+- 改变行为的提交自带它的文档：受影响的合同与教程（SPEC、CONFIGURATION、`docs/guide/` 及 `docs/en/` 对应篇）、CHANGELOG 条目和 UPGRADING 小节与代码放进同一提交，每个提交单独检出后都能通过 `cargo xtask docs-check`。一轮的收尾提交只把本轮引入提交行的 `Unreleased` 换成哈希，不补写合同，做法见「文档维护」末段。commit subject 按实际行为描述改动；验证记录的代码身份写实际被检查的那个提交。
 
 ## 模块所有权与阅读顺序
 
@@ -55,7 +55,7 @@
 | 副本许可证 | `licenses.rs` | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
 | 示例 curl | `curl.rs` | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `translations.rs` | `docs/en/` 的 README、MODEL 与 `docs/en/guide/` 下每篇和中文版的同名文件成对，`docs/guide/` 与 `docs/en/guide/` 任一侧多出的文件都失败；成对的文档标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
-| CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；尚未提交的改动写 `Unreleased`，提交后换成哈希；`docs/UPGRADING.md` 相对 HEAD 没有未提交改动时仍含 `Unreleased` 判为失败 |
+| CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；还没有回填哈希的提交写 `Unreleased`，只有 `CHANGELOG.md` 的 `## [Unreleased]` 下「破坏性变化」条目链接到的小节可以这样写，其他小节写 `Unreleased` 判为失败 |
 | 提交哈希 | `commits.rs` | `docs/verification/` 以外的 Markdown（含 `.stdai/standards/`）里反引号包住的 7 到 12 位、同时含数字与字母的小写十六进制串必须是 HEAD 可达的提交；rebase 后的分支哈希改写成 main 上同一 subject 的提交；40 位全长哈希视为外部仓库版本，不检查 |
 | 集群一致键 | `cluster_keys.rs` | `docs/CONFIGURATION.md`「集群一致键」表第一列的键与生产代码 `config_section!(.., cluster_consistent = [..])` 登记的键（加同文件 `const NAMESPACE` 前缀）及 `#[derive(ConfigSection)]` 上 `#[config(cluster_consistent = [..])]` 登记的键（加 `#[config(namespace)]`，缺省按类型名派生的前缀）逐项相同；其他表格写「集群内必须一致」或「集群内各进程必须一致」的键必须已登记 |
 | 配置键引用 | `config_keys.rs` | `CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 用行内代码写的 `a.b.c`，第一段是键表里出现过的根时，必须是已登记的键：`docs/CONFIGURATION.md` 与 `crates/`、`capabilities/`、`plugins/` 下 Markdown 里表头首格含 `key` 或「键」的表格，第一列列出的键，或生产代码 `const NAMESPACE` 的取值。引用可以是已登记键的段前缀（`tasks.storage`），`<name>` 占位匹配任意一段，`*` 结尾按前缀匹配，`[..]` 下标忽略；末段是文件扩展名的不算键。与键同形的 API 名或 wire 消息名登记在该模块的 `NOT_CONFIG_KEYS` |
@@ -73,7 +73,7 @@
 
 散文重复的阈值取 50 个字符，按去掉空白与标点后的字母、数字和汉字计数。50 个字符大约是一句完整的中文规则句，照抄一句规则就会命中。行内代码不计入：键名、指标名与状态枚举是对名字的引用，一串 plugin 名或指标名去掉标点就超过 50 个字符，计入时多处正常引用也会命中。阈值再低会把短引导语也判成重复，再高则放过整句照抄。改阈值只改 `repetition.rs` 的 `THRESHOLD`，并在这里写明新的依据。
 
-破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交，再在紧随的文档提交里换成该提交的哈希；漏换时 `docs-check` 在 `docs/UPGRADING.md` 已无未提交改动的工作区上失败，不带 `--allow-dirty` 的 `verify-all` 要求工作区干净，因此一定会拦下。
+破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交。`docs-check` 放行 CHANGELOG `[Unreleased]` 的破坏性变化条目链接到的小节里的 `Unreleased`，所以一轮里先后提交的多个改动各自检出都能通过；一轮的收尾提交（写入验证记录的那个）把本轮的 `Unreleased` 统一换成各自引入提交的哈希。`docs-check` 不核对回填是否完成，任何门禁都不会因漏回填失败；收尾提交前用 `rg -n '^引入提交：.*Unreleased' docs/UPGRADING.md` 确认没有输出。
 
 ## 测试原则
 

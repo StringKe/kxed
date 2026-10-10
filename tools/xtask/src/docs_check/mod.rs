@@ -149,13 +149,16 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_file(alerts::README) {
         failures.extend(alerts::check(root, tracked)?);
     }
+    let mut unreleased = BTreeSet::new();
     if tracked.is_file(changelog::CHANGELOG) {
-        failures.extend(changelog::check(&read(root, changelog::CHANGELOG)?));
+        let source = read(root, changelog::CHANGELOG)?;
+        failures.extend(changelog::check(&source));
+        unreleased = changelog::unreleased_anchors(&source);
     }
     if tracked.is_file(upgrading::UPGRADING) {
         failures.extend(upgrading::check(
             &read(root, upgrading::UPGRADING)?,
-            upgrading::committed(root)?,
+            &unreleased,
         ));
     }
     failures.extend(releasing::run(root, tracked)?);
