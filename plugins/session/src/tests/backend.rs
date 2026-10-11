@@ -39,7 +39,7 @@ fn backend_defaults_to_auto_overrides_win_and_unknown_values_list_the_choices() 
         .err()
         .expect("an unknown backend must fail closed")
         .to_string();
-    for choice in ["auto", "memory", "redis"] {
+    for choice in ["auto", "memory", "redis", "database"] {
         assert!(error.contains(choice), "{error}");
     }
 }
@@ -82,6 +82,90 @@ async fn redis_without_the_feature_names_the_facade_feature() {
         .plugin(SessionPlugin::new());
     let error = boot(harness).await.expect_err("must fail closed");
     assert!(error.contains("session-redis"), "{error}");
+}
+
+#[cfg(not(feature = "storage-sql"))]
+#[tokio::test]
+async fn database_without_sql_storage_names_the_facade_features() {
+    let harness = PluginHarness::new()
+        .config_override("session.backend", "database")
+        .plugin(SessionPlugin::new());
+    let error = boot(harness).await.expect_err("must fail closed");
+    assert!(error.contains("session-sqlite"), "{error}");
+}
+
+#[cfg(feature = "storage-sqlite")]
+mod database {
+    use super::boot;
+    use crate::{SessionPlugin, SessionStoreHandle, SessionStoreLocality};
+    use kxed_core::testing::PluginHarness;
+    use kxed_core::ProcessTopology;
+    use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
+    use kxed_plugin_seaorm::SeaOrmPlugin;
+
+    fn harness() -> PluginHarness {
+        PluginHarness::new()
+            .config_override("session.backend", "database")
+            .config_override("database.url", "sqlite::memory:")
+            .plugin(SeaOrmPlugin::new())
+            .plugin(SessionPlugin::new())
+    }
+
+    /// 只改配置就换成数据库 session：start 时建表，内存 SQLite 按进程内 store 判定。
+    #[tokio::test]
+    async fn the_database_backend_creates_its_table_on_the_seaorm_connection() {
+        let mut running = harness().boot().await.unwrap();
+        assert!(running.state::<SessionStoreHandle>().is_some());
+        let scope = running.require_state::<crate::SessionStoreScope>().unwrap();
+        assert_eq!(scope.locality(), SessionStoreLocality::ProcessLocal);
+        let database = running.require_state::<DatabaseConnection>().unwrap();
+        database
+            .execute_unprepared("SELECT COUNT(*) FROM kxed_session_records")
+            .await
+            .unwrap();
+        running.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_database_backend_without_seaorm_names_the_missing_plugin() {
+        let harness = PluginHarness::new()
+            .config_override("session.backend", "database")
+            .plugin(SessionPlugin::new());
+        let error = boot(harness).await.expect_err("must fail closed");
+        assert!(
+            error.contains("session.backend = \"database\" requires SeaOrmPlugin"),
+            "{error}"
+        );
+    }
+
+    /// 内存 SQLite 在集群里同样是每进程一份，与 memory 后端一样拒绝启动。
+    #[tokio::test]
+    async fn an_in_memory_database_backend_fails_closed_in_a_cluster() {
+        let error = boot(harness().topology(ProcessTopology::cluster()))
+            .await
+            .expect_err("must fail closed");
+        assert!(error.contains("fabric.allow_process_local"), "{error}");
+    }
+
+    /// `database()` 与 `backend = "database"` 是同一种 store，写了这个值不算配置与代码不一致；其他值仍拒绝。
+    #[tokio::test]
+    async fn the_database_constructor_accepts_the_database_value_only() {
+        let database = |backend: &str| {
+            PluginHarness::new()
+                .config_override("session.backend", backend)
+                .config_override("database.url", "sqlite::memory:")
+                .plugin(SeaOrmPlugin::new())
+                .plugin(SessionPlugin::database())
+        };
+        assert_eq!(
+            boot(database("database")).await.unwrap(),
+            SessionStoreLocality::ProcessLocal
+        );
+        let error = boot(database("memory"))
+            .await
+            .expect_err("must fail closed");
+        assert!(error.contains("session.backend only applies"), "{error}");
+    }
 }
 
 #[cfg(feature = "redis")]

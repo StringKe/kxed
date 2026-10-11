@@ -31,7 +31,8 @@ pub struct SessionPlugin {
 }
 
 impl SessionPlugin {
-    /// 按 `session.backend` 选择 store：`auto`（默认）在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 memory。
+    /// 按 `session.backend` 选择 store：`auto`（默认）在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 memory；
+    /// `database` 存进 `SeaOrmPlugin` 连接的库。
     pub fn new() -> Self {
         Self {
             source: StoreSource::Configured,
@@ -92,14 +93,7 @@ impl SessionPlugin {
             StoreSource::Configured => Ok(None),
             StoreSource::Provided { locality, .. } => Ok(Some(*locality)),
             #[cfg(feature = "storage-sql")]
-            StoreSource::Database => {
-                let database = probe.config::<kxed_plugin_seaorm::DatabaseConfig>()?;
-                Ok(Some(if database.is_process_local() {
-                    SessionStoreLocality::ProcessLocal
-                } else {
-                    SessionStoreLocality::Shared
-                }))
-            }
+            StoreSource::Database => crate::select::database_locality(probe).map(Some),
         }
     }
 }
@@ -116,6 +110,10 @@ impl Plugin for SessionPlugin {
         #[cfg(feature = "redis")]
         if matches!(self.source, StoreSource::Configured) {
             dependencies.after::<kxed_plugin_redis::RedisPlugin>();
+        }
+        #[cfg(feature = "storage-sql")]
+        if matches!(self.source, StoreSource::Configured) {
+            dependencies.after::<kxed_plugin_seaorm::SeaOrmPlugin>();
         }
         #[cfg(feature = "storage-sql")]
         if matches!(self.source, StoreSource::Database) {
@@ -142,9 +140,18 @@ impl Plugin for SessionPlugin {
             StoreSource::Configured => {
                 crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory
             }
+            #[cfg(feature = "storage-sql")]
+            StoreSource::Database
+                if matches!(
+                    config.backend,
+                    SessionBackendKind::Auto | SessionBackendKind::Database
+                ) =>
+            {
+                false
+            }
             _ if config.backend != SessionBackendKind::Auto => {
                 return Err(PluginError::message(
-                    "session.backend only applies to SessionPlugin::new(); SessionPlugin::database, SessionPlugin::sql and SessionPlugin::backend bring their own store, so leave session.backend = \"auto\"",
+                    "session.backend only applies to SessionPlugin::new(); SessionPlugin::database stores sessions in the SeaOrmPlugin database and accepts \"auto\" or \"database\", SessionPlugin::sql and SessionPlugin::backend bring their own store and need \"auto\"",
                 ));
             }
             _ => false,
@@ -181,7 +188,7 @@ impl Plugin for SessionPlugin {
                     .check_process_local(&crate::topology::process_local_use(choice.locality()))?;
                 let scope = SessionStoreScope::evaluate(&topology, choice.locality());
                 (
-                    crate::select::install(choice, &ctx, config.as_ref())?,
+                    crate::select::install(choice, &ctx, config.as_ref()).await?,
                     scope,
                 )
             }
@@ -192,17 +199,10 @@ impl Plugin for SessionPlugin {
                 (install(config.as_ref())?, evaluated(&mut self.scope)?)
             }
             #[cfg(feature = "storage-sql")]
-            StoreSource::Database => {
-                let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
-                crate::SqlSessionStore::migrate(&database)
-                    .await
-                    .map_err(|error| PluginError::context("session table migration", error))?;
-                let store = crate::SqlSessionStore::new((*database).clone())
-                    .await
-                    .map_err(|error| PluginError::context("session store", error))?;
-                let installed = build_transform(store, config.as_ref(), Default::default())?;
-                (installed, evaluated(&mut self.scope)?)
-            }
+            StoreSource::Database => (
+                crate::select::install_database(&ctx, config.as_ref()).await?,
+                evaluated(&mut self.scope)?,
+            ),
         };
         ctx.provide(installed.handle)?;
         ctx.provide(installed.metrics)?;

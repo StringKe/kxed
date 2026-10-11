@@ -2,11 +2,13 @@ use crate::layer::{build_transform, InstalledStore};
 use crate::{SessionBackendKind, SessionConfig, SessionStoreLocality};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 
-/// `SessionPlugin::new()` 按 `session.backend` 与 `RedisPlugin` 是否提供连接池选出的后端。
+/// `SessionPlugin::new()` 按 `session.backend` 与已注册的 `RedisPlugin`、`SeaOrmPlugin` 选出的后端。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Choice {
     Memory,
     Redis,
+    /// 作用域按 `database.url` 判定：内存 SQLite 只在本进程内。
+    Database(SessionStoreLocality),
 }
 
 impl Choice {
@@ -14,6 +16,7 @@ impl Choice {
         match self {
             Self::Memory => SessionStoreLocality::ProcessLocal,
             Self::Redis => SessionStoreLocality::Shared,
+            Self::Database(locality) => locality,
         }
     }
 }
@@ -26,6 +29,7 @@ pub(crate) fn choose(probe: &ProcessLocalProbe, kind: SessionBackendKind) -> Plu
         SessionBackendKind::Auto => Ok(Choice::Memory),
         SessionBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
         SessionBackendKind::Redis => Err(redis_missing()),
+        SessionBackendKind::Database => database_locality(probe).map(Choice::Database),
     }
 }
 
@@ -39,7 +43,25 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
 
-pub(crate) fn install(
+#[cfg(feature = "storage-sql")]
+pub(crate) fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<SessionStoreLocality> {
+    if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+        return Err(database_missing());
+    }
+    let database = probe.config::<kxed_plugin_seaorm::DatabaseConfig>()?;
+    Ok(if database.is_process_local() {
+        SessionStoreLocality::ProcessLocal
+    } else {
+        SessionStoreLocality::Shared
+    })
+}
+
+#[cfg(not(feature = "storage-sql"))]
+fn database_locality(_: &ProcessLocalProbe) -> PluginResult<SessionStoreLocality> {
+    Err(database_missing())
+}
+
+pub(crate) async fn install(
     choice: Choice,
     ctx: &PluginRun,
     config: &SessionConfig,
@@ -56,11 +78,31 @@ pub(crate) fn install(
             )
         }
         #[cfg(not(feature = "redis"))]
-        Choice::Redis => {
+        Choice::Redis => Err(redis_missing()),
+        #[cfg(feature = "storage-sql")]
+        Choice::Database(_) => install_database(ctx, config).await,
+        #[cfg(not(feature = "storage-sql"))]
+        Choice::Database(_) => {
             let _ = ctx;
-            Err(redis_missing())
+            Err(database_missing())
         }
     }
+}
+
+/// 在 `SeaOrmPlugin` 的连接上建 `kxed_session_records` 表并构造 store。
+#[cfg(feature = "storage-sql")]
+pub(crate) async fn install_database(
+    ctx: &PluginRun,
+    config: &SessionConfig,
+) -> PluginResult<InstalledStore> {
+    let database = ctx.require_state::<sea_orm::DatabaseConnection>()?;
+    crate::SqlSessionStore::migrate(&database)
+        .await
+        .map_err(|error| PluginError::context("session table migration", error))?;
+    let store = crate::SqlSessionStore::new((*database).clone())
+        .await
+        .map_err(|error| PluginError::context("session store", error))?;
+    build_transform(store, config, Default::default())
 }
 
 fn redis_missing() -> PluginError {
@@ -68,6 +110,14 @@ fn redis_missing() -> PluginError {
         "session.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
     } else {
         "session.backend = \"redis\" requires the kxed feature `session-redis` (kxed-plugin-session feature `redis`)"
+    })
+}
+
+fn database_missing() -> PluginError {
+    PluginError::message(if cfg!(feature = "storage-sql") {
+        "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin and set database.url"
+    } else {
+        "session.backend = \"database\" requires a database driver feature: kxed `session-sqlite`, `session-postgres` or `session-mysql`, or any `seaorm-*` feature together with `session`"
     })
 }
 

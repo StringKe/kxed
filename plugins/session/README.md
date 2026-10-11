@@ -14,12 +14,12 @@ git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)
 
 | 入口 | 后端 | feature |
 |---|---|---|
-| `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在编入 `redis` feature（facade 为 `session-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `MokaStore` 总是编入；Redis 需要 `redis` |
-| `SessionPlugin::database()` | `SqlSessionStore`，建在 `SeaOrmPlugin` 连接的库上：要求 `DatabaseCapability`，start 时建 `kxed_session_records` 表 | `storage-sqlite`、`storage-postgres` 或 `storage-mysql` |
+| `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在编入 `redis` feature（facade 为 `session-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`；`database` 用 `SqlSessionStore`，建在已注册的 `SeaOrmPlugin` 连接的库上，start 时建 `kxed_session_records` 表，没注册 `SeaOrmPlugin` 时预检与启动报 `session.backend = "database" requires SeaOrmPlugin` | `MokaStore` 总是编入；Redis 需要 `redis`；`database` 需要 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`（facade 开了 `session` 时任一 `seaorm-*` 驱动 feature 即可） |
+| `SessionPlugin::database()` | 与 `session.backend = "database"` 相同的 store，供内嵌 session 的组合 plugin（例如 `FlyAccountPlugin::database`）使用，应用直接改配置即可 | 同上 |
 | `SessionPlugin::sql(store)` | 应用自己构造的 `SqlSessionStore`，用于不经 `SeaOrmPlugin` 管理的连接 | 同上 |
 | `SessionPlugin::backend(backend)` | 任何自定义 `SessionBackend`，不额外要求 `Clone` | 无 |
 
-`database`、`sql` 与 `backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
+`database`、`sql` 与 `backend` 自带 store：`database()` 与 `session.backend = "database"` 是同一种 store，`session.backend` 取 `auto` 或 `database`；`sql` 与 `backend` 要求 `session.backend` 保持 `auto`；写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
 
 `SessionPlugin::sql` 的 store 由应用建表与构造：
 
@@ -33,7 +33,7 @@ async fn sessions(database: sea_orm::DatabaseConnection) -> Result<SessionPlugin
 }
 ```
 
-`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`database()` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时 build 失败。
+`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`session.backend = "database"` 与 `database()` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时启动失败。
 
 `SessionBackend` 是字节级接口：`create` 只在 id 不存在时写入并返回是否成功，`save` 覆盖，`load(id, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。
 
@@ -63,7 +63,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | 内存预算 | `(12288 + 4096) × 16384` | `(max_capacity + anonymous_max_capacity) × session.max_record_bytes` 不超过 `268435456`（256 MiB），默认恰好用满，调大一项要同时调小另一项；只对 `SessionPlugin::new()` 选中 memory 时检查，预检同样报出 |
 | `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
-| `session.backend` | `auto` | `auto`、`memory` 或 `redis`，只对 `SessionPlugin::new()` 生效；`database`、`sql` 与 `backend` 要求保持 `auto`，写别的值 build 失败 |
+| `session.backend` | `auto` | `auto`、`memory`、`redis` 或 `database`，只对 `SessionPlugin::new()` 生效；`SessionPlugin::database()` 接受 `auto` 或 `database`，`sql` 与 `backend` 要求保持 `auto`，写别的值 build 失败 |
 
 时长取 humantime 文本，例如 `500ms`、`30m`、`24h`；整数或旧的 `backend_timeout_ms`、`anonymous.ttl_seconds`、`expiry.seconds` 在 section 解析期报错。`1year` 按 365.25 天计。
 

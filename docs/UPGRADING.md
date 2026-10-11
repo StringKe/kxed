@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database) |
 
 ## dependency-patches
@@ -3396,6 +3396,18 @@ rg -n 'with_store\(Arc::new|with_access\(Arc::new' -g '*.rs'
 ```
 
 迁移：不需要改动。`with_store(Arc::new(store), v)` 可简写为 `with_store(store, v)`，`with_access(Arc::new(source))` 可简写为 `with_access(source)`。
+
+## session-backend-database
+
+引入提交：Unreleased
+
+`session.backend` 新增取值 `database`：`SessionPlugin::new()` 在注册了 `SeaOrmPlugin` 时把 session 存进它的库，start 时建表，缺 `SeaOrmPlugin` 或没有编入 SQL 存储时启动失败。`SessionPlugin::database()` 用的是同一种 store，`session.backend` 取 `auto` 或 `database` 都接受；`sql` 与 `backend` 仍要求 `auto`。`SessionBackendKind` 新增变体 `Database`，穷举 match 它的代码编译失败。
+
+```bash
+rg -n 'SessionPlugin::database\(\)|SessionBackendKind::' -g '*.rs'
+```
+
+迁移：穷举 match `SessionBackendKind` 的代码补 `Database` 分支。原来为数据库 session 注册 `SessionPlugin::database()` 的应用，可以改为 `SessionPlugin::new()` 加配置 `session.backend = "database"`，两者等价；`SessionPlugin::database()` 保留给内嵌 session 的组合 plugin 使用。
 
 ## seaorm-feature-auth-storage
 
