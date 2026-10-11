@@ -8,7 +8,7 @@
 
 | 宏 | 作用 |
 |---|---|
-| `#[kxed::main]` | 应用入口 `async fn main()`，运行时的建立与停机由 facade 负责；展开时记下构建时刻，作为 `App::cron` 的缺省代次 |
+| `#[kxed::main]` | 应用入口，只接受 `async fn main() -> kxed::Result<()>`，运行时的建立与停机由 facade 负责；展开时记下命令行，`run()` 据此启动服务或执行一条运维命令，并记下构建时刻，作为 `App::cron` 的缺省代次 |
 | `#[task(...)]` | 写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 上，生成 `TaskSpec` 并注册声明 |
 | `#[event(...)]` | 生成 `Event` 实现与注册 |
 | `#[on(E)]`、`#[on(E, every_process)]`、`#[on(E, durable)]` | 把一个 async fn 注册为事件 `E` 的订阅者 |
@@ -17,6 +17,7 @@
 | `#[handles]` | 写在 `impl Handles<Message> for Type` 上，把一种消息登记到这个 Resident |
 | `#[derive(ConfigSection)]` | 生成配置 section 的 `ConfigSection` 实现与启动前检查登记 |
 | `#[derive(CallFailure)]` | 按变体声明业务错误的 code、失败分类、状态码与文案 |
+| `#[derive(Command)]` | 把一个 struct 声明成应用 binary 的一条运维命令：字段是命令行参数，路径与说明进 `--help`，经 inventory 登记 |
 | `#[derive(Serialize, Deserialize)]` | prelude 里的 serde derive，不必写 `#[serde(crate = "kxed::serde")]`；带泛型参数的类型（如 `Page<T>`）不能用 prelude 的 `Deserialize`，改用 `kxed::serde::Deserialize` 并写 `#[serde(crate = "kxed::serde")]`，见 [起点](../../docs/guide/01-start.md) |
 
 `kxed::tokio::main` 与 `kxed::tokio::test` 也由本包实现：转发给 Tokio 的同名宏并补上 `crate = "kxed::tokio"`，用于不经 `App` 的程序与测试；调用方自己写了 `crate = ..` 时原样转发。
@@ -32,6 +33,7 @@
 | `#[dispatch]` | `name` |
 | `#[resident]` | `name`、`error`、`max_call`、`max_reply`、`idle`、`tick` |
 | `#[handles]` | `name` |
+| `#[derive(Command)]` | 结构体上的 `#[command(..)]`：`name` 必填，另有 `about`、`long_about`、`offline`、`destructive`、`plugin`；字段上的 `#[arg(..)]`：`long`、`short`、`default`、`range`、`help`、`value_name`、`required`、`conflicts_with`、`requires`、`required_unless`，见[下文](#derivecommand) |
 
 各参数的含义与省略时的取值见 [SPEC 第 7.1 节](../../docs/SPEC.md#71-封闭类型和声明)，Resident 的参数见 [Resident 的声明](../../docs/RESIDENT.md#2-声明)。未知参数、重复参数和非法取值都在编译期报错，首行写出宏名并给出改法。旧参数 `identity`、`namespace`、`message` 报「改名为 `name`」，`version` 报「载荷自描述，新字段写 `#[serde(default)]`」，`kind` 报保留旧键的写法，`#[on]` 的 `once` 报「已是缺省，去掉」。
 
@@ -105,13 +107,71 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 | 结构体 `check = f` | `f(&Self) -> Result<(), E>`，`E: Display`（如 `String` 或 `AppErr`），错误文案带上 namespace 报出 |
 | 结构体 `owner = Plugin` | 读取这个 section 的 plugin，可重复写 |
 | 结构体 `cluster_consistent = ["key"]` | 集群内所有进程必须取相同值的键 |
+| 结构体 `secret_keys = ["provider.api_key"]` | 嵌套结构体里的 secret，写相对 namespace 的键路径；derive 只看得到本结构体的字段，更深的键要在这里登记 |
 | 字段 `default = value` | 缺省值按字段类型做编译期检查，字符串字面量经 `From` 转换；字段上的 `serde(with)` 同样作用于缺省值 |
+| 字段 `secret` | 把这个键登记为 secret，`config show` 显示 `<redacted>`；类型里出现 `Secret` 或 `SecretString` 的字段自动登记，不必再写 |
 
 没写 `default` 的字段是必填项，`Option` 字段缺省为 `None`。键名是字段名，单个字段可用 `#[serde(rename = "..")]` 改名，`#[serde(rename_all)]` 编译失败。只依赖 `kxed-core` 的 plugin 经 core 再导出使用同一个 derive。预检与认领规则见 [配置参考](../../docs/CONFIGURATION.md#section-的归属)。
 
 ## `#[derive(CallFailure)]`
 
 每个变体写 `#[call_failure(code = "..")]`，再按需写 `class`、`executed`、`status`、`message`，或用 `transparent` 把全部行为委托给唯一字段；`transparent` 变体再写 `from` 时生成 `From<字段类型>`，不用手写转换。属性的取值、互相约束与生成的 `From<E> for AppErr`、`Display` 见 [SPEC 第 7.8 节](../../docs/SPEC.md#78-result-dispatch)，三种失败分类的含义见 [术语表](../../docs/GLOSSARY.md#失败分类)。
+
+## `#[derive(Command)]`
+
+<!-- 不编译：`run` 的函数体是省略号示意 -->
+```rust,ignore
+/// 为一张订单提交扣款，由服务进程执行。
+#[derive(Command)]
+#[command(name = "orders charge")]
+pub(crate) struct ChargeOrder {
+    /// 订单号
+    order: u64,
+    #[arg(long, short, default = 1, range = 1..=10)]
+    attempts: u32,
+    #[arg(long)]
+    dry_run: bool,
+}
+
+impl Command for ChargeOrder {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> { .. }
+}
+```
+
+这条命令写成 `./app orders charge 7 --attempts 3 --dry-run`，`--attempts` 也可以写 `-a`。derive 生成参数声明与登记，命令体写在 `impl Command` 里；漏写 `impl Command` 时编译失败。结构体不能带泛型，字段要有名字或是 unit struct。
+
+| `#[command(..)]` | 含义 |
+|---|---|
+| `name = "orders charge"` | 必填。空格分隔的命令路径，每段小写 kebab-case、以字母开头；首段不能是 `serve` 或 `help` |
+| `about = ".."`、`long_about = ".."` | `--help` 里的说明；缺省取类型 rustdoc 的第一段与其余各段 |
+| `offline` | 只读编进 binary 的声明与配置，不启动 plugin；不写时是启动档 |
+| `destructive` | 终端上确认一次，非终端要带 `--force`；`--force` 由框架加，字段与选项不能叫 `force` |
+| `plugin = P` | owner plugin，可重复写；命令只在 owner 注册时出现，不写时总是出现 |
+
+字段类型决定参数形态，字段类型里的 `T` 要实现 `FromStr`：
+
+| 字段类型 | 形态 |
+|---|---|
+| `bool` | flag，给出时为 `true`；不接受 `default`、`range`、`value_name` 与 `required` |
+| `Option<T>` | 可省；不接受 `default` 与 `required` |
+| `Vec<T>` | 可重复，不给时是空 `Vec`；写 `required` 后至少给一个；不接受 `default` |
+| 其余 `T` | 必填；写了 `default` 后可省 |
+
+没写 `long`、`short` 的非 `bool` 字段是位置参数，按字段顺序取值：可省的之后不能再有必填的，`Vec<T>` 只能排最后。
+
+| `#[arg(..)]` | 含义 |
+|---|---|
+| `long`、`long = "dry-run"` | 选项名；裸写时取字段名并把 `_` 换成 `-` |
+| `short`、`short = 'n'` | 短名；裸写时取选项名的首字母 |
+| `default = 64` | 缺省值，只收字面量 |
+| `range = 1..=256` | 取值范围，端点是数字字面量：闭区间 `1..=256`、半开 `1..256`，也可以只写一端，如 `1..`；范围写进帮助文本，范围外的值在解析时以 64 拒绝 |
+| `help = ".."` | 参数说明；缺省取字段 rustdoc 的第一段 |
+| `value_name = "N"` | 帮助里的占位名 |
+| `required` | `Vec<T>` 至少给一个值 |
+| `conflicts_with = "field"`、`requires = "field"` | 写本命令另一个字段的名字，可重复写 |
+| `required_unless = "field"` | 所列字段一个都没给时本参数必填，表达「id 或 `--all`」这类二选一；只能写在 `Option<T>` 或 `Vec<T>` 字段上，可重复写 |
+
+选项名不能是全局选项 `json`、`color`、`env`、`verbose`、`help`、`version`，短名不能是 `v`、`h`、`V`，破坏性命令另保留 `force`；位置参数的字段名不受保留名约束。两个字段不能用同一个选项名或短名。字段类型不能从命令行文本解析时，报错首行是 `` `T` cannot be a command argument `` 并给出改法。这些都在编译期失败并给出改法，原文见 [`command_declaration.stderr`](../kxed/tests/ui/fail/command_declaration.stderr)。命令的两档、输出与退出码见 [SPEC 第 2 节](../../docs/SPEC.md#2-应用依赖和入口)，写法教程见 [运维命令](../../docs/guide/09-commands.md)。
 
 ## `#[dispatch]`
 

@@ -171,7 +171,7 @@ async fn main() -> kxed::Result<()> {
 | 类别 | 名字 |
 |---|---|
 | 类型 | `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure`（trait 与 derive 同名） |
-| 宏 | `main`、`dispatch`、`task`、`event`、`on`、`resident`、`handles` |
+| 宏 | `main`、`dispatch`、`task`、`event`、`on`、`resident`、`handles`、`command_group` |
 | 依赖 crate | `axum`、`bytes`、`metrics`、`serde`、`serde_json`、`tower_http`、`tracing`；打开 `validate` feature 时另有 `garde` |
 
 其余名字按主题放在模块里：

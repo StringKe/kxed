@@ -58,10 +58,10 @@ To continue with WebSocket, background tasks and stateful entities, see the [get
 - Operations endpoints: `/healthz`, `/readyz` and `/metrics` are reserved by the framework. When HTTP binds a non-loopback address they answer only on `server.management.bind`, and the process must also register SecurityPlugin and declare `security.trusted_proxy.policy`, or, for an app without cookie sessions that already has other CSRF measures, set `server.http.allow_without_security = true` explicitly (the reference gateways do not check CSRF or Origin); the deployment must also set `KXED_ENV`, see [SECURITY.md](../../SECURITY.md) and [operations port](../../deploy/README.md#运维端口).
 - Logs: before startup, `run()` writes logs to stdout according to `RUST_LOG` (default `info`) and `KXED_LOG_FORMAT` (`text` or `json`). The facade re-exports `kxed::tracing`, so `kxed::tracing::info!` needs no separate tracing dependency.
 - Configuration check: `cargo run -- config check` only validates configuration without starting; the verdict and exit codes are in [the config check](../CONFIGURATION.md#配置预检).
-- Entry point: `main` is always written as `#[kxed::main] async fn main()`. It builds its own Tokio runtime and, after shutdown, waits at most 2 more seconds for stuck blocking tasks (`spawn_blocking`, `tokio::fs`, static file and certificate reads) before exiting.
+- Entry point: `main` is always written as `#[kxed::main] async fn main() -> kxed::Result<()>`, and the return type is required. It builds its own Tokio runtime and, after shutdown, waits at most 2 more seconds for stuck blocking tasks (`spawn_blocking`, `tokio::fs`, static file and certificate reads) before exiting.
 - Panic isolation: the application profile must not set `panic = "abort"`, because isolating handler panics relies on unwinding.
 
-Operations commands: the same binary runs one command and exits when given a subcommand. `cargo run -- --help` lists every command, `cargo run -- routes` lists the routes, and `cargo run -- task dead list` shows the dead letters; an application declares its own commands with `#[derive(Command)]`, see the [operations commands guide](guide/09-commands.md).
+Operations commands: the same binary runs one command and exits when given a subcommand. `cargo run -- --help` lists every command, `cargo run -- routes` lists the routes, and `cargo run -- about` shows the versions, registered plugins and listen addresses; an application declares its own commands with `#[derive(Command)]`, see the [operations commands guide](guide/09-commands.md).
 
 ## Features
 
