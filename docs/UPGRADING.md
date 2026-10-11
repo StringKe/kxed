@@ -3523,7 +3523,7 @@ rg -n 'socket\.require_identity(_for)?\(' -g '*.rs'
 
 ## require-identity-async
 
-引入提交：Unreleased
+引入提交：`d0154515`（2026-10-11）
 
 `AppCtx` 与 `AppCtxAccess` 的 `require_identity()`、`require_identity_for(guard)` 改为 async，与 `grants()`、`require_role`、`require_permission` 一致。HTTP 请求上它们直接返回准入时认证的身份，不访问认证存储；WebSocket 连接上每次调用都按认证记录复查。`Ws` 上的同名固有方法删除，`socket.require_identity().await` 改由 `AppCtxAccess` 提供，经 prelude 的代码写法不变，不经 prelude 时写 `use kxed_core::AppCtxAccess as _;`，否则编译报 E0599。原来经 `ws.app()` 交给辅助函数的同步 `require_identity` 只查本地到期，用户登出或被撤销后仍放行，现在返回 401。
 
@@ -3535,7 +3535,7 @@ rg -n 'require_identity(_for)?\([^)]*\)\?' -g '*.rs'
 
 ## auth-store-async
 
-引入提交：Unreleased
+引入提交：`1310bad4`（2026-10-11）
 
 `AuthStore` 的 9 个方法改为返回 `impl Future + Send`，实现方直接写 `async fn`，删除 `AuthFuture`，与 `AuthSessionValidator`、`GuardAccess` 的写法一致。`AuthStore` 不再是 trait object：`with_store` 照常收实现类型或 `Arc<T>`，要装箱传递时用新增的 `SharedAuthStore::new(store)`；`AuthSessions::new` 改收 `impl AuthStore`。
 
@@ -3563,7 +3563,7 @@ async fn load(&self, id: &str, now: i64, touch: bool) -> Result<Option<StoredAut
 
 ## session-backend-async
 
-引入提交：Unreleased
+引入提交：`43ca3c63`（2026-10-11）
 
 `SessionBackend` 的 `create`、`save`、`load`、`delete` 改为返回 `impl Future + Send`，实现方直接写 `async fn`，不再加 `#[async_trait]`；删除 `kxed_plugin_session::async_trait` 与 `kxed::plugins::session::async_trait` 再导出。
 
@@ -3575,7 +3575,7 @@ rg -n 'session::async_trait|impl SessionBackend for' -g '*.rs'
 
 ## livecell-navigation-async
 
-引入提交：Unreleased
+引入提交：`2f939bab`（2026-10-11）
 
 `NavigationAuthorizer::authorize` 改为 `async fn`，删除 `NavigationDecisionFuture`；`LivecellRuntime::navigation_authorizer` 改收 `impl NavigationAuthorizer`。`NavigationItem::visible_for` 改收普通 async 闭包 `Fn(Viewer) -> impl Future<Output = Result<bool, String>>`，`NavigationVisibility` 与 `NavigationAccessFuture` 不再公开。`UploadFuture`、`UploadDiscardFuture` 不再公开，`UploadHandler::new` 与 `on_discard` 照常收闭包。
 
