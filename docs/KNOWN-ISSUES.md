@@ -98,6 +98,7 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 - `plugins/livecell/plugin/tests/mesh_spi/recovery.rs`：forked 页面回收后再等 100ms，伪造的 retire 没有回收 victim 页面。
 - `plugins/search/tests/search/sync/switch.rs`：写锁下的 reindex 等 100ms 后取消，旧索引没有被删除。
 - `crates/kxed/tests/integration/livecell_forward_ws/mod.rs` 的 `ws_idle`：500ms 内没有任何帧即判定投递被丢弃。
+- `capabilities/task/src/service/supervise_tests.rs`（内联测试文件）：持 scheduler 锁 200ms 等 supervisor 进入授权检查与退出检查之间的窗口，放锁后 200ms 内 supervisor 仍未返回；负载下 supervisor 在 200ms 内还没进入这段窗口时，「窗口内授权的 drain 等 plugin stop」没有被覆盖，用例照样通过。
 
 本机，固定正向等待：
 
@@ -167,7 +168,7 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 
 | 项目 | 状态 | 现象 | 影响 | 解除条件 |
 |---|---|---|---|---|
-| 长时间 fuzz | UNKNOWN | 种子与 target 表一致性、回归样本回放（`cargo test --manifest-path fuzz/Cargo.toml` 与 `cargo xtask fuzz replay`）在 `0e5aed28` 上 PASS，见 [第 33 轮收口记录](verification/2026-10-10-0e5aed28-r33-closeout.md)。变异运行只有三次：`resident_payload` 在 `0e5aed28` 上、`dispatch_envelope` 在第 34 轮（`43db2ccc`）上各跑过 60 秒（[第 34 轮收口记录](verification/2026-10-10-43db2ccc-r34-closeout.md)）；其余 target 的最近一次是 Linux ASan 每个 target 60 秒（[305083b7 记录](verification/2026-10-08-305083b7-fuzz-asan.md)），之后改成 CBOR 的入口与新登记的 `task_payload` 没有变异运行 | 解码入口上需要长时间变异才能触发的崩溃只能由单测发现 | 运行 `cargo xtask fuzz run --seconds 1200`，全部 PASS |
+| 长时间 fuzz | UNKNOWN | 种子与 target 表一致性、回归样本回放（`cargo test --manifest-path fuzz/Cargo.toml` 与 `cargo xtask fuzz replay`）在 `43db2ccc` 上 PASS，覆盖新登记的 `dispatch_envelope` 与死信游标种子，见 [第 34 轮收口记录](verification/2026-10-10-43db2ccc-r34-closeout.md)。变异运行只有三次：`resident_payload` 在 `0e5aed28` 上、`dispatch_envelope` 在第 34 轮（`43db2ccc`）上各跑过 60 秒（[第 34 轮收口记录](verification/2026-10-10-43db2ccc-r34-closeout.md)）；其余 target 的最近一次是 Linux ASan 每个 target 60 秒（[305083b7 记录](verification/2026-10-08-305083b7-fuzz-asan.md)），之后改成 CBOR 的入口与新登记的 `task_payload` 没有变异运行 | 解码入口上需要长时间变异才能触发的崩溃只能由单测发现 | 运行 `cargo xtask fuzz run --seconds 1200`，全部 PASS |
 | sqlx-core TLS flush/shutdown 补丁的回归判据 | UNKNOWN | `capabilities/task/tests/storage_sql/faults/blackhole_release.rs` 的两条 MySQL TLS 用例只在带补丁的 sqlx-core 上运行过 | 不能证明这两条用例在去掉补丁时会失败，补丁退场时缺少判据 | 对原版 sqlx-core 运行 `cargo xtask services rounds --sql mysql --only task-sql-blackhole`，确认 FAIL |
 | TiDB 的全部 SQL 轮次 | UNKNOWN | 结构重构之后 TiDB 上没有运行任何轮次。缺的包括 seaorm（同一连接 `GET_LOCK` 加事务内 DDL 的 `migrate_serialized` 与失败释放锁）、task-sql（`cron_named`、`cron_policy`、`status_census`、SQL `list_cron`、Cron 启动对账计数、图行被锁跳过后的持锁重领与同一服务器上另一个库的 `.within` 事务）与 fly（按小写用户名 SHA-256 摘要计数的登录限流与满额计数）；同样的轮次在 PostgreSQL 与 MySQL 上的最近记录见 [第 24 轮收口记录](verification/2026-10-10-7cb79ff8-r24-closeout.md) 与 [第 22 轮收口记录](verification/2026-10-10-9215e3ad-r22-closeout.md)，task-sql 见 [第 33 轮收口记录](verification/2026-10-10-0e5aed28-r33-closeout.md) | 以 TiDB 作 Task、SeaORM、Auth 或 Fly 存储时，这些行为只有 PostgreSQL 与 MySQL 的证据；其中持锁重领在 TiDB 上若不生效，图 child 被锁跳过后要等下一次 idle poll 才被领取 | 运行 `cargo xtask services rounds --sql tidb`（不带 `--only`），全部 PASS |
 | `list_cron` 的执行计划 | UNKNOWN | PostgreSQL、MySQL 与 TiDB 上 `list_cron` 的查询是否选用 `kxed_cron_declared` 索引，没有 `EXPLAIN` 记录；用例只证明结果正确 | 计划数多时 Cron 启动对账与列举可能退化成全表扫描 | 在三种 SQL 后端上对 `list_cron` 的查询执行 `EXPLAIN`，确认走 `kxed_cron_declared` |
