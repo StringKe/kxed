@@ -576,4 +576,4 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 
 Fly 账户配置只由已注册的 `FlyAccountPlugin`，或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。
 
-示例应用的配置段由示例自己认领，例如 [fly-tenant](../examples/fly-tenant/README.md) 的 `fly_tenant.totp_key`（`KXED__FLY_TENANT__TOTP_KEY`，64 个十六进制字符）与 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，至少 12 个字符）：两项都没有默认值，缺失时 fail-closed，报错不回显值；数据库用 `database.url`（`KXED__DATABASE__URL`）。
+示例应用的配置段由示例自己认领，例如 [fly-tenant](../examples/fly-tenant/README.md) 的 `fly_tenant.totp_key`（`KXED__FLY_TENANT__TOTP_KEY`，64 个十六进制字符）与 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，至少 12 个字符）：`fly_tenant.totp_key` 没有默认值，缺失时 fail-closed；`fly_tenant.seed_password` 只有示例的 `seed` 命令读，不设时服务进程与其余命令照常运行，`seed` 以 64 退出；报错都不回显值；数据库用 `database.url`（`KXED__DATABASE__URL`）。

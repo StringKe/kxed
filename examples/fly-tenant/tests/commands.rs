@@ -1,5 +1,5 @@
-//! 运维命令的进程级行为：命令进程不自动迁移，密码与 TOTP 密钥只从 stdin 读，破坏性命令没有终端时要带 `--force`。
-//! 用真实进程验证，stdin、确认规则与退出码都是进程级的行为。
+//! 运维命令的进程级行为：命令进程不自动迁移，没有终端时密码与 TOTP 密钥从 stdin 读、破坏性命令要带 `--force`，
+//! 内存库上的命令被拒绝。用真实进程验证，stdin、确认规则与退出码都是进程级的行为。
 
 use kxed::serde_json::Value;
 use std::io::Write;
@@ -10,8 +10,14 @@ use tempfile::TempDir;
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 const SECRET: &str = "JBSWY3DPEHPK3PXP";
 const PASSWORD: &str = "erin-opens-an-account";
+const SEED_PASSWORD: (&str, &str) = ("KXED__FLY_TENANT__SEED_PASSWORD", "correct-horse-battery");
 
+/// 种子密码只有 `seed` 用：其余命令在没有它的环境里运行，继承来的同名变量先清掉。
 fn app(directory: &Path, args: &[&str], stdin: &str) -> Output {
+    spawn(directory, args, stdin, &[])
+}
+
+fn spawn(directory: &Path, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -> Output {
     let sqlite = |name: &str| format!("sqlite://{}/{name}?mode=rwc", directory.display());
     let mut child = Command::new(env!("CARGO_BIN_EXE_kxed-fly-tenant"))
         .args(args)
@@ -19,7 +25,8 @@ fn app(directory: &Path, args: &[&str], stdin: &str) -> Output {
         .env("KXED__DATABASE__URL", sqlite("fly.sqlite"))
         .env("KXED__TASKS__STORAGE__URL", sqlite("tasks.sqlite"))
         .env("KXED__FLY_TENANT__TOTP_KEY", TOTP_KEY)
-        .env("KXED__FLY_TENANT__SEED_PASSWORD", "correct-horse-battery")
+        .env_remove(SEED_PASSWORD.0)
+        .envs(extra.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -56,9 +63,22 @@ fn migrated() -> TempDir {
 /// 演示租户与四个账户；`seed` 自己先迁移。
 fn seeded() -> TempDir {
     let directory = tempfile::tempdir().expect("tempdir");
-    let seeded = json(&app(directory.path(), &["seed", "--json"], ""));
+    let seed = ["seed", "--json"];
+    let seeded = json(&spawn(directory.path(), &seed, "", &[SEED_PASSWORD]));
     assert_eq!(seeded["accounts"], 4, "{seeded}");
     directory
+}
+
+/// 没有种子密码时只有 `seed` 按用法错误拒绝，什么也不写；其余用例里的命令都在没有它的环境里运行。
+#[test]
+fn only_seed_needs_the_seed_password() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    refused(&app(directory.path(), &["seed"], ""), 64, "seed_password");
+    let pending = statuses(directory.path());
+    assert!(
+        pending.iter().all(|status| status == "pending"),
+        "{pending:?}"
+    );
 }
 
 fn statuses(directory: &Path) -> Vec<String> {
@@ -145,7 +165,7 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
     );
 }
 
-/// 重置是破坏性命令，新密码又只能经 stdin 传入，所以总要带 `--force`。
+/// 重置是破坏性命令：没有终端时新密码占用 stdin，无处确认，要带 `--force`。
 #[test]
 fn an_administrator_resets_a_password_from_stdin() {
     let directory = seeded();
@@ -228,4 +248,85 @@ fn removing_a_member_still_needs_force_without_a_terminal() {
         "fly", "member", "remove", "bob", "acme", "--force", "--json",
     ]));
     assert_eq!(removed["removed"], true, "{removed}");
+}
+
+/// 按用户名查到的 `user` 就是 `auth sessions`、`auth revoke` 要的 subject；列表按 id 分页。
+#[test]
+fn accounts_are_shown_and_listed() {
+    let directory = seeded();
+    let run = |args: &[&str]| app(directory.path(), args, "");
+    let alice = json(&run(&["fly", "user", "show", "alice", "--json"]));
+    assert!(alice["user"].is_i64(), "{alice}");
+    assert_eq!(alice["disabled"], false, "{alice}");
+    assert_eq!(alice["totp"], false, "{alice}");
+    let dave = json(&run(&["fly", "user", "show", "dave", "--json"]));
+    assert_eq!(dave["totp"], true, "{dave}");
+    refused(&run(&["fly", "user", "show", "nobody"]), 1, "nobody");
+
+    let all = json(&run(&["fly", "user", "list", "--json"]));
+    let names = |listed: &Value| -> Vec<String> {
+        let rows = listed.as_array().expect("one row per account");
+        rows.iter()
+            .map(|row| row["username"].as_str().expect("username").to_owned())
+            .collect()
+    };
+    assert_eq!(names(&all), ["alice", "bob", "carol", "dave"]);
+    let after = alice["user"].to_string();
+    let page = json(&run(&[
+        "fly", "user", "list", "--after", &after, "--limit", "2", "--json",
+    ]));
+    assert_eq!(names(&page), ["bob", "carol"]);
+}
+
+/// 停用是破坏性命令，启用不是；两者都只改登录资格，成员关系保留。
+#[test]
+fn an_account_is_disabled_and_enabled_again() {
+    let directory = seeded();
+    let run = |args: &[&str]| app(directory.path(), args, "");
+    refused(&run(&["fly", "user", "disable", "bob"]), 64, "--force");
+    let disabled = json(&run(&[
+        "fly", "user", "disable", "bob", "--force", "--json",
+    ]));
+    assert_eq!(disabled["disabled"], true, "{disabled}");
+    let shown = json(&run(&["fly", "user", "show", "bob", "--json"]));
+    assert_eq!(shown["disabled"], true, "{shown}");
+    let member = json(&run(&["fly", "member", "show", "bob", "acme", "--json"]));
+    assert_eq!(member["role"], "member", "{member}");
+
+    let enabled = json(&run(&["fly", "user", "enable", "bob", "--json"]));
+    assert_eq!(enabled["disabled"], false, "{enabled}");
+    refused(&run(&["fly", "user", "enable", "nobody"]), 1, "nobody");
+}
+
+/// 丢了验证器与恢复码的账户由管理员清除第二因素，清除要确认。
+#[test]
+fn a_lost_second_factor_is_cleared_with_force() {
+    let directory = seeded();
+    let run = |args: &[&str]| app(directory.path(), args, "");
+    refused(&run(&["fly", "totp", "reset", "dave"]), 64, "--force");
+    let shown = json(&run(&["fly", "user", "show", "dave", "--json"]));
+    assert_eq!(shown["totp"], true, "{shown}");
+    let reset = json(&run(&["fly", "totp", "reset", "dave", "--force", "--json"]));
+    assert_eq!(reset["reset"], true, "{reset}");
+    let shown = json(&run(&["fly", "user", "show", "dave", "--json"]));
+    assert_eq!(shown["totp"], false, "{shown}");
+}
+
+/// 内存库只在命令进程自己这里：迁移、开户与播种都以 69 拒绝，不在随进程消失的库上报成功。
+#[test]
+fn an_in_memory_database_refuses_migrate_fly_and_seed() {
+    let directory = tempfile::tempdir().expect("tempdir");
+    let memory = ("KXED__DATABASE__URL", "sqlite::memory:");
+    let password = format!("{PASSWORD}\n");
+    for (args, stdin) in [
+        (&["migrate", "up"][..], ""),
+        (&["migrate", "status"][..], ""),
+        (&["fly", "tenant", "create", "initech", "Initech"][..], ""),
+        (&["fly", "user", "create", "erin"][..], password.as_str()),
+    ] {
+        let output = spawn(directory.path(), args, stdin, &[memory]);
+        refused(&output, 69, "process-local");
+    }
+    let seed = spawn(directory.path(), &["seed"], "", &[memory, SEED_PASSWORD]);
+    refused(&seed, 69, "process-local");
 }

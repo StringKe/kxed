@@ -5,8 +5,8 @@ use crate::config::FlyTenantConfig;
 use kxed::command::Record;
 use kxed::plugins::livecell::fly::account::{AccountAdmin, AccountError, NewAccount};
 use kxed::plugins::livecell::fly::seaorm::account::MIN_PASSWORD_CHARS;
-use kxed::plugins::livecell::FlyAccounts;
-use kxed::plugins::seaorm::SeaOrmMigrations;
+use kxed::plugins::livecell::{account_error_of, FlyAccounts};
+use kxed::plugins::seaorm::{DatabaseCapability, SeaOrmMigrations};
 use kxed::prelude::*;
 
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
@@ -32,20 +32,17 @@ pub struct Seed {}
 
 impl Command for Seed {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let migrations = ctx
-            .state::<SeaOrmMigrations>()
-            .ok_or_else(|| AppErr::unprocessable("SeaOrmPlugin has no migrator"))?;
-        migrations.up(None).await?;
-        let accounts = ctx
-            .state::<FlyAccounts>()
-            .ok_or_else(|| AppErr::unprocessable("FlyAccountPlugin is not registered"))?;
-        let admin = accounts
-            .admin()
-            .ok_or_else(|| AppErr::unprocessable("the account service has no admin operations"))?;
         let config = ctx.config::<FlyTenantConfig>()?;
-        seed(admin, config.seed_password.expose_secret())
+        let password = config.seed_password.as_ref().ok_or_else(|| {
+            usage_error("seed needs fly_tenant.seed_password: set KXED__FLY_TENANT__SEED_PASSWORD for this command")
+        })?;
+        // 内存库上写进去的账户随命令进程一起消失，与 `migrate`、`fly` 命令同样拒绝。
+        DatabaseCapability::require_shared(&ctx)?;
+        ctx.require_state::<SeaOrmMigrations>()?.up(None).await?;
+        let accounts = ctx.require_state::<FlyAccounts>()?;
+        seed(accounts.require_admin()?, password.expose_secret())
             .await
-            .map_err(AppErr::internal)?;
+            .map_err(account_error_of)?;
         Ok(Record::new()
             .field("tenants", TENANTS.len())
             .field("accounts", USERS.len())
