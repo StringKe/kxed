@@ -3,6 +3,7 @@ mod db;
 #[cfg(test)]
 mod locales;
 mod orders;
+mod roles;
 mod seed;
 
 use config::FlyTenantConfig;
@@ -54,6 +55,7 @@ async fn connect(
         "/t/{tenant}/orders",
         service.clone(),
     )?);
+    let roles = roles::MemberRoles(service.clone());
     let orders = orders::Orders::new(database.clone(), service)?;
     Panel::new("admin", "/t/{tenant}", accounts.clone())
         .tenant_parameter("tenant")
@@ -61,6 +63,6 @@ async fn connect(
         .register(&runtime)?;
     Ok((
         SeaOrmPlugin::from_connection(database),
-        FlyAccountPlugin::database(accounts),
+        FlyAccountPlugin::database(accounts).with_access(roles),
     ))
 }

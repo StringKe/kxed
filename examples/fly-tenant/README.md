@@ -101,6 +101,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`KXED_CONFIG_CHECK=1` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；`App::plugins_with` 的闭包连库后返回 `SeaOrmPlugin::from_connection` 与 `FlyAccountPlugin::database`，后者同时承担 Session 与 Auth，审计 id 类型取 `audit.actor_id_type`，Panel 经 `LivecellRuntime` 句柄注册。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
 - `src/db/`：SQLite 连接与 `Migrator`，账户表在订单表之前。
 - `src/seed.rs`：种子租户、账户与成员关系。
+- `src/roles.rs`：`MemberRoles` 把当前租户的成员角色接成 `GuardAccess`，经 `FlyAccountPlugin::database(..).with_access` 注册，应用新增的 handler 里写 `ctx.require_role("admin").await?` 判的就是当前租户的成员角色，每次重读成员表；同文件的用例覆盖 admin 放行、member 与其他租户 403。示例自带的订单规则不经它：Resource 的写操作拿到的是 `Viewer`，admin 判定写在 `src/orders/store.rs` 的写语句里，与写入同一条 SQL 生效。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
   - `form.rs`：表单字段与服务端二次校验，不合格的字段以 `ResourceError::invalid(..).on_field(..)` 退回表单。
