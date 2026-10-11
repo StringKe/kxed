@@ -3724,7 +3724,7 @@ RUN /usr/local/bin/my-app config check
 
 ## method-route
 
-引入提交：`0b1a79ad`（2026-10-11）
+引入提交：`0b1a79ad`（2026-10-11）、Unreleased
 
 prelude 与 `kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options` 改为 kxed 自己的包装，返回 `kxed::http::MethodRoute`，它记下注册了哪些方法，`./app routes` 据此列出 METHOD。`Router::route` 只收 `MethodRoute`，链式 `get(a).post(b)` 与 `.layer(..)` 写法不变。原生 `kxed::axum::Router` 不收 `MethodRoute`。
 
@@ -3749,6 +3749,10 @@ let native = kxed::axum::Router::new().route("/stats", get(stats).into_axum());
 ```
 
 迁移：交给原生 axum `Router` 的地方写 `.into_axum()`，或改用 `kxed::axum::routing::get`；把 `axum::routing::MethodRouter` 传给 kxed `Router::route` 的地方改用 kxed 的 `get` 等函数；需要 `route_layer`、`fallback` 等其余 axum 组合时用 `MethodRoute::map_axum`。
+
+把 `kxed::axum::routing::any(h)` 传给 `Router::route` 的地方改成 `use kxed::http::any;` 后的 `router.route(path, any(h))` 或 `router.any(path, h)`；`on(MethodFilter::GET.or(MethodFilter::POST), h)` 改用 `kxed::http::{on, MethodFilter}`。
+
+`get_service(..)` 等已经是 axum `MethodRouter` 的值写 `router.route(path, MethodRoute::from_axum(get_service(svc)))`，`routes` 里列出路径，METHOD 为 `*`。
 
 ## node-stat-kind
 

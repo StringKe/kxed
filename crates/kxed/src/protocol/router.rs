@@ -68,7 +68,17 @@ impl Router {
         self.route(path, methods::delete(handler))
     }
 
+    /// 任何方法都交给同一个 handler，例如第三方回调；`routes` 命令把 METHOD 列成 `*`。
+    pub fn any<H, T>(&mut self, path: &str, handler: H) -> &mut Self
+    where
+        H: Handler<T, ()>,
+        T: 'static,
+    {
+        self.route(path, methods::any(handler))
+    }
+
     /// 同一路径可分多次登记不同方法：`route("/notes", get(list).post(create))`。
+    /// 已有的 axum `MethodRouter`（service 路由等）用 [`MethodRoute::from_axum`] 包一层再传进来。
     pub fn route(&mut self, path: &str, route: MethodRoute) -> &mut Self {
         if is_reserved_http_path(path) {
             self.startup_errors

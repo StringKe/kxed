@@ -2,7 +2,7 @@ use axum::extract::Request;
 use axum::handler::Handler;
 use axum::http::Method;
 use axum::response::IntoResponse;
-use axum::routing::{MethodRouter, Route};
+use axum::routing::{MethodFilter, MethodRouter, Route};
 use std::convert::Infallible;
 use tower_layer::Layer;
 use tower_service::Service;
@@ -12,6 +12,8 @@ use tower_service::Service;
 pub struct MethodRoute {
     inner: MethodRouter,
     methods: Vec<Method>,
+    /// 不限方法，或方法表无从得知（[`MethodRoute::from_axum`]）：METHOD 列成 `*`。
+    any: bool,
 }
 
 macro_rules! method_routes {
@@ -25,6 +27,7 @@ macro_rules! method_routes {
                 MethodRoute {
                     inner: axum::routing::$name(handler),
                     methods: vec![Method::$method],
+                    any: false,
                 }
             }
         )*
@@ -56,7 +59,74 @@ method_routes!(
     options => OPTIONS,
 );
 
+/// 任何方法都交给同一个 handler，例如第三方回调 `route("/hook", any(hook))`。
+pub fn any<H, T>(handler: H) -> MethodRoute
+where
+    H: Handler<T, ()>,
+    T: 'static,
+{
+    MethodRoute {
+        inner: axum::routing::any(handler),
+        methods: Vec::new(),
+        any: true,
+    }
+}
+
+/// 几种方法共用一个 handler：`on(MethodFilter::GET.or(MethodFilter::POST), search)`。
+pub fn on<H, T>(filter: MethodFilter, handler: H) -> MethodRoute
+where
+    H: Handler<T, ()>,
+    T: 'static,
+{
+    MethodRoute {
+        inner: axum::routing::on(filter, handler),
+        methods: methods_of(filter),
+        any: false,
+    }
+}
+
+/// `MethodFilter` 不公开它含哪些方法；并上某个方法后不变，说明已经含它。
+fn methods_of(filter: MethodFilter) -> Vec<Method> {
+    [
+        (MethodFilter::GET, Method::GET),
+        (MethodFilter::POST, Method::POST),
+        (MethodFilter::PUT, Method::PUT),
+        (MethodFilter::PATCH, Method::PATCH),
+        (MethodFilter::DELETE, Method::DELETE),
+        (MethodFilter::HEAD, Method::HEAD),
+        (MethodFilter::OPTIONS, Method::OPTIONS),
+        (MethodFilter::TRACE, Method::TRACE),
+        (MethodFilter::CONNECT, Method::CONNECT),
+    ]
+    .into_iter()
+    .filter(|(single, _)| filter.or(*single) == filter)
+    .map(|(_, method)| method)
+    .collect()
+}
+
 impl MethodRoute {
+    /// 已有的 axum `MethodRouter`，例如 `get_service(ServeFile::new(..))` 这类 service 路由。
+    /// 它注册了哪些方法从外面看不到，`routes` 命令把 METHOD 列成 `*`，路径照常列出。
+    pub fn from_axum(route: MethodRouter) -> Self {
+        Self {
+            inner: route,
+            methods: Vec::new(),
+            any: true,
+        }
+    }
+
+    /// 链式追加几种方法共用的 handler，见 [`on`]。
+    #[must_use]
+    pub fn on<H, T>(mut self, filter: MethodFilter, handler: H) -> Self
+    where
+        H: Handler<T, ()>,
+        T: 'static,
+    {
+        self.inner = self.inner.on(filter, handler);
+        self.methods.extend(methods_of(filter));
+        self
+    }
+
     /// 只作用于这条路由的中间件，例如 `get(export).layer(from_fn(no_store))`。
     #[must_use]
     pub fn layer<L>(mut self, layer: L) -> Self
@@ -83,7 +153,12 @@ impl MethodRoute {
         self.inner
     }
 
+    /// 按注册顺序的方法表；不限方法（[`any`]、[`MethodRoute::from_axum`]）时为空，`routes` 命令显示为 `*`。
     pub fn methods(&self) -> &[Method] {
-        &self.methods
+        if self.any {
+            &[]
+        } else {
+            &self.methods
+        }
     }
 }

@@ -175,7 +175,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::app` | `Running`、`Supervised`、`PluginSet`、`AddrFile`、`AppCtxAccess`、命令失败的 `Exit` |
 | `kxed::command` | `Command`（trait 与 derive）、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`usage_error`、`USAGE_CODE`；登记组说明的宏 `kxed::command_group!` 在根路径 |
 | `kxed::config` | `ConfigLoader`、`ConfigRepository`、`ConfigSection`（trait 与 derive）、`ConfigError`、`ConfigSources`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、预检报告 `ConfigReport`、`DeclaredName`、`NameKind` |
-| `kxed::http` | `Router`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
+| `kxed::http` | `Router`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`、`on`、`MethodFilter`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
 | `kxed::net` | `Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`，子模块 `codec` |
 | `kxed::identity` | `Identity`、`IdentitySet`、`Guard`、`GuardName`、`Authenticated` 与对应错误 |
 | `kxed::error` | `FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of`、`AfterSideEffect` |

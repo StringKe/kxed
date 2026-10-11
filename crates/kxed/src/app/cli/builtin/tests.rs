@@ -126,6 +126,74 @@ fn method_route_records_every_chained_method() {
     assert_eq!(post(|| async {}).methods(), [Method::POST]);
 }
 
+async fn status_of(router: &crate::http::Router, method: Method, path: &str) -> u16 {
+    let request = axum::http::Request::builder()
+        .method(method)
+        .uri(path)
+        .body(axum::body::Body::empty())
+        .expect("request");
+    let mut service = router.inner.clone();
+    let response = tower_service::Service::call(&mut service, request).await;
+    response.expect("infallible").status().as_u16()
+}
+
+/// `any`、`on` 与包进来的 axum `MethodRouter` 都按路径登记：方法表已知时列出方法，否则是 `*`。
+#[tokio::test]
+async fn any_on_and_wrapped_axum_routes_serve_and_are_listed() {
+    use crate::protocol::{any, on, MethodRoute};
+    use axum::routing::MethodFilter;
+
+    let search = MethodFilter::GET.or(MethodFilter::POST);
+    let chained = on(search, || async {}).delete(|| async {});
+    assert_eq!(
+        chained.methods(),
+        [Method::GET, Method::POST, Method::DELETE]
+    );
+    assert!(any(|| async {}).methods().is_empty());
+    assert!(any(|| async {}).post(|| async {}).methods().is_empty());
+
+    let mut router = crate::http::Router::new();
+    router
+        .any("/hook", || async { "hook" })
+        .route("/search", on(search, || async { "found" }))
+        .route(
+            "/file",
+            MethodRoute::from_axum(axum::routing::get(|| async { "file" })),
+        );
+    assert!(
+        router.startup_errors.is_empty(),
+        "{:?}",
+        router.startup_errors
+    );
+    let listed: Vec<(&str, Vec<Method>)> = router
+        .route_table()
+        .iter()
+        .map(|info| (info.path.as_str(), info.methods.clone()))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("/hook", vec![]),
+            ("/search", vec![Method::GET, Method::POST]),
+            ("/file", vec![]),
+        ]
+    );
+    for (method, path, status) in [
+        (Method::PUT, "/hook", 200),
+        (Method::DELETE, "/hook", 200),
+        (Method::POST, "/search", 200),
+        (Method::PUT, "/search", 405),
+        (Method::GET, "/file", 200),
+        (Method::POST, "/file", 405),
+    ] {
+        assert_eq!(
+            status_of(&router, method.clone(), path).await,
+            status,
+            "{method} {path}"
+        );
+    }
+}
+
 #[test]
 fn rejected_registrations_are_not_listed() {
     let mut router = crate::http::Router::new();

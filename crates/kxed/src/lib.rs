@@ -105,8 +105,11 @@ pub use kxed_core::command_group;
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {
     pub use crate::protocol::http::sse;
-    pub use crate::protocol::{delete, get, head, options, patch, post, put, MethodRoute, Router};
+    pub use crate::protocol::{
+        any, delete, get, head, on, options, patch, post, put, MethodRoute, Router,
+    };
     pub use axum::http::StatusCode;
+    pub use axum::routing::MethodFilter;
     pub use kxed_core::{HttpDrainSignal, RequestContext};
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，

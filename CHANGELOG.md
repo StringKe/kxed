@@ -176,6 +176,7 @@
 - `kxed-core` 新增 `command` 模块（`Command`、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`StatSections`、`RouteInfo`）、`command_group!` 与 `Plugin::routes`；`#[derive(Command)]` 支持 `about`、`help` 与 `range = 1..=N`，`Output::failed` 表达部分失败；`#[derive(ConfigSection)]` 识别 `Secret`、`SecretString` 字段并支持 `#[config(secret)]` 与结构体上的 `secret_keys`，`config_section!` 新增 `secret_keys`。
 - management 监听新增只读 `GET /stat` 与 `?cluster=1`，`stat --remote` 与 `--cluster` 读它。
 - `TaskService` 新增 `inspect_any`、`cancel_any`、`cron_schedules_named`、`trigger_cron`、`dead_census`；SeaORM 新增 `SeaOrmMigrations`、`MigrationState`、`down_serialized`；Session 的 `SessionBackend` 新增缺省 `count`；Fly 新增 `AccountAdmin` 与 `AccountService::admin`。
+- `kxed::http` 新增 `any(handler)`、`on(MethodFilter, handler)` 与 `MethodFilter`，`Router::any(path, handler)`，`MethodRoute::from_axum(MethodRouter)` 与链式 `.on(..)`；`any` 与 `from_axum` 的路由在 `routes` 里照常列出路径，METHOD 为 `*`。
 
 - 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
 - 授权：`Grants::roles_only(roles)` 与 `Grants::permissions_only(permissions)` 构造只有角色或只有权限的 `Grants`。
