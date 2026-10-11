@@ -114,7 +114,7 @@ cargo run --locked -p kxed-example-plugin-stack -- notes touch 1
 cargo run --locked -p kxed-example-plugin-stack -- --help
 ```
 
-命令进程按同一份配置启动全部 plugin，但不领取 Task、不排程 Cron、不加入集群，`SeaOrmPlugin` 也不自动迁移（notes 表由服务进程启动时迁移，或先运行 `migrate up`）。提交的 `TouchNote` 写进共享 Task 存储后输出 `note` 与 `task_id` 两行并停机，由服务进程执行。`<id>` 不是整数时退出 64，不启动 plugin。`src/settings.rs` 的 `AppConfig` 用 `#[derive(ConfigSection)]` 声明，编入 binary 就认领 `app` 并在启动前校验，服务进程与命令进程都不用手动读它。命令的写法、内建命令与命令进程的结局见 [运维命令教程](../../docs/guide/09-commands.md)。
+命令进程按同一份配置启动全部 plugin，但不领取 Task、不排程 Cron、不加入集群，`SeaOrmPlugin` 也不自动迁移（notes 表由服务进程启动时迁移，或先运行 `migrate up`；缺省的 `sqlite::memory:` 只在服务进程里，`migrate` 命令在它上面以 69 拒绝，要用命令迁移先把 `KXED__DATABASE__URL` 指向文件或共享库）。提交的 `TouchNote` 写进共享 Task 存储后输出 `note` 与 `task_id` 两行并停机，由服务进程执行。`<id>` 不是整数时退出 64，不启动 plugin。`src/settings.rs` 的 `AppConfig` 用 `#[derive(ConfigSection)]` 声明，编入 binary 就认领 `app` 并在启动前校验，服务进程与命令进程都不用手动读它。命令的写法、内建命令与命令进程的结局见 [运维命令教程](../../docs/guide/09-commands.md)。
 
 ## 行为验证
 

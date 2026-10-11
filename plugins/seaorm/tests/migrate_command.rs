@@ -284,6 +284,29 @@ async fn a_supplied_connection_keeps_the_migration_contract() {
     }
 }
 
+/// 内存库只在命令进程自己这里：三条命令都以 503 拒绝，不在这份空库上迁移，也不把它的状态报成结果。
+#[tokio::test]
+async fn an_in_memory_database_refuses_every_migrate_command() {
+    let mut manager = boot("sqlite::memory:", migrating(), true).await;
+    let none: &[(&'static str, &str)] = &[];
+    let one: &[(&'static str, &str)] = &[("steps", "1")];
+    for (path, args) in [
+        (["migrate", "status"], none),
+        (["migrate", "up"], none),
+        (["migrate", "down"], one),
+    ] {
+        let error = call(&manager, &path, args).await.unwrap_err();
+        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE, "{path:?}");
+        assert!(
+            error.to_string().contains("process-local"),
+            "{path:?}: {error}"
+        );
+    }
+    assert_eq!(tables(&manager, "notes").await, 0);
+    assert_eq!(tables(&manager, "seaql_migrations").await, 0);
+    manager.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn without_a_migrator_the_commands_explain_how_to_register_one() {
     let directory = tempfile::tempdir().unwrap();

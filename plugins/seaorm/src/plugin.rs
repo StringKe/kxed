@@ -1,7 +1,7 @@
 use crate::audit::check_entities;
 use crate::dialect::dialect;
 use crate::health::probe;
-use crate::memory::{self, is_sqlite_memory, Keepalive};
+use crate::memory::{self, Keepalive};
 use crate::DatabaseConfig;
 use kxed_core::audit::{AuditConfig, SqlDialect};
 #[cfg(feature = "migration")]
@@ -10,7 +10,7 @@ use kxed_core::plugin::{
     HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDeclaration, PluginError,
     PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };
-use kxed_core::ExposeSecret;
+use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -18,6 +18,7 @@ use tokio::time::{sleep, timeout};
 
 const CLOSE_FRACTION: f32 = 0.1;
 const CLOSE_FLOOR: Duration = Duration::from_millis(250);
+const PROCESS_LOCAL: &str = "the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data";
 
 /// 关池要等在途的归还检查让出名额，它们最迟在 `release` 后被硬关闭；泄漏的连接只让关池等到这个上界，
 /// 剩余期限留给其后 plugin 的 shutdown。
@@ -27,14 +28,31 @@ pub fn close_budget(ctx: &PluginStop, release: Duration) -> Duration {
         .min(ctx.remaining())
 }
 
-/// 启动时从连接检测出的数据库事实，经 `ctx.state::<DatabaseCapability>()` 读取。
+/// 启动时从连接与配置得出的数据库事实，经 `ctx.state::<DatabaseCapability>()` 读取。
 pub struct DatabaseCapability {
     dialect: SqlDialect,
+    process_local: bool,
 }
 
 impl DatabaseCapability {
     pub fn dialect(&self) -> SqlDialect {
         self.dialect
+    }
+
+    /// SQLite 内存库只在本进程内：另一个进程按同一个 `database.url` 连到的是它自己的空库。
+    pub fn is_process_local(&self) -> bool {
+        self.process_local
+    }
+
+    /// 运维命令在读写数据库之前调用：库只在进程内时命令进程看不到服务进程的数据，以 503（退出码 69）拒绝，不在空库上报成功。
+    /// 没有注册 `SeaOrmPlugin` 时无从判定，返回 `Ok`。
+    pub fn require_shared(ctx: &AppCtx) -> Result<(), AppErr> {
+        match ctx.state::<Self>() {
+            Some(database) if database.process_local => {
+                Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, PROCESS_LOCAL))
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -137,7 +155,8 @@ impl Plugin for SeaOrmPlugin {
         };
         // 先登记：start 在后面任一 await 处被取消时，回滚调用的 shutdown 仍能关闭这个连接池。
         self.connection = Some(Arc::new(connection.clone()));
-        if is_sqlite_memory(config.url.expose_secret()) {
+        let process_local = config.is_process_local();
+        if process_local {
             let remaining = startup_timeout.saturating_sub(started.elapsed());
             match memory::hold(&connection, remaining).await {
                 Ok(keepalive) => self.keepalive = Some(keepalive),
@@ -179,7 +198,10 @@ impl Plugin for SeaOrmPlugin {
             }
         }
         let provided = ctx
-            .provide(DatabaseCapability { dialect: detected })
+            .provide(DatabaseCapability {
+                dialect: detected,
+                process_local,
+            })
             .and_then(|_| ctx.provide(connection.clone()))
             .and_then(|connection| self.provide_migrations(&ctx, connection));
         let connection = match provided {

@@ -78,7 +78,7 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 ## State 与 lifecycle
 
-Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability` 与 `DatabaseConnection`；方言检测失败或超时、SQLite 内存库保活连接建立失败或 state 冲突时关闭新 pool 并启动失败，关闭的期限取剩余 startup 预算，不足 `database.release_ping_timeout` 时按它算，超时失败后关闭不会因预算归零而必然超时；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。
+Plugin start 在 startup timeout 内建立 SeaORM pool 并检测方言，成功后发布 `DatabaseCapability`（方言与是否进程内库）与 `DatabaseConnection`；方言检测失败或超时、SQLite 内存库保活连接建立失败或 state 冲突时关闭新 pool 并启动失败，关闭的期限取剩余 startup 预算，不足 `database.release_ping_timeout` 时按它算，超时失败后关闭不会因预算归零而必然超时；关闭失败或超时时返回 `PluginError::Rollback`，`primary` 保留 state 冲突，关闭错误列在 `errors` 中。
 
 handler 用 `AppCtxDatabase` 的 `ctx.db()?` 取连接（facade prelude 在 `seaorm-*` feature 下引入，等同 `ctx.require_state::<DatabaseConnection>()?`），`DbErr` 直接 `?` 转成 `AppErr`，按失败分类映射状态码与 code，原文不进响应：
 
@@ -126,7 +126,7 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 | `migrate up [--steps <n>]` | 执行最早的 n 个待执行迁移，缺省全部，列出本次执行的迁移 |
 | `migrate down [--steps <n>]` | 从最近执行的迁移开始回滚 n 个，缺省 1，列出本次回滚的迁移；破坏性命令，非交互环境要带 `--force` |
 
-注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`；不经 plugin 时回滚用 `down_serialized::<Migrator>(&db, lock, steps)`。
+注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出。`database.url` 是 SQLite 内存库时三条命令以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(&ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`；不经 plugin 时回滚用 `down_serialized::<Migrator>(&db, lock, steps)`。
 
 迁移串行执行：一个进程取得锁并迁移，其余进程等锁，拿到锁时迁移已经记录，不再执行。锁名全集群一致，1 到 64 个字符，等待上限默认 60s，用 `MigrationLock::wait` 调整。各后端的取锁方式：
 

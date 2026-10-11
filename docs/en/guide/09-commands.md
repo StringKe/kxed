@@ -188,7 +188,9 @@ Capabilities that write to shared storage take effect; outbound calls that depen
 
 When one of these four calls is refused, stderr carries one more note saying the command process refused it; to notify online users or change state in the service processes, submit a Task and do it in its `run`, which a service process runs.
 
-Commands that read or write process-local storage are refused with 69, and read commands do not print an empty result either: when the command process has no Task storage shared with the service processes (the app declares no Task and no durable subscriber so the storage is not opened, TaskPlugin runs in its in-memory mode, or `tasks.storage.url` is an in-memory SQLite) the `task` and `cron` commands and the local `stat` are refused, and so are the `auth` and `session` commands on a process-local store. The `migrate`, `search` and `fly` commands do not make this check: when `database.url` is an in-memory SQLite they run on the command process's own empty database.
+Commands that read or write process-local storage are refused with 69, and read commands do not print an empty result either: when the command process has no Task storage shared with the service processes (the app declares no Task and no durable subscriber so the storage is not opened, TaskPlugin runs in its in-memory mode, or `tasks.storage.url` is an in-memory SQLite) the `task` and `cron` commands and the local `stat` are refused, and so are the `auth` and `session` commands on a process-local store.
+
+When `database.url` is an in-memory SQLite the `migrate`, `search` and `fly` commands are refused with 69 as well (the `fly` check applies when `livecell-fly-seaorm` is on). An application command that reads or writes the database writes `DatabaseCapability::require_shared(&ctx)?` first to reach the same conclusion.
 
 The default SQLite file is resolved against the working directory, so a command run from another directory creates a new empty database; stderr then carries a warning with the absolute path of the file, and [troubleshooting](troubleshooting.md) has the fix.
 

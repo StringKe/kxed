@@ -1,6 +1,6 @@
 //! `migrate status/up/down`：注册了 `SeaOrmPlugin` 就出现，执行时使用 `SeaOrmPlugin::migrate` 登记的迁移。
 
-use crate::{SeaOrmMigrations, SeaOrmPlugin};
+use crate::{DatabaseCapability, SeaOrmMigrations, SeaOrmPlugin};
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::DbErr;
@@ -67,7 +67,9 @@ impl Command for MigrateDown {
     }
 }
 
+/// 内存库上的迁移只落在命令进程自己的库里，`status` 读到的也只是这份空库，三条命令一并拒绝。
 fn migrations(ctx: &AppCtx) -> Result<Arc<SeaOrmMigrations>, AppErr> {
+    DatabaseCapability::require_shared(ctx)?;
     ctx.state::<SeaOrmMigrations>()
         .ok_or_else(|| AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, NO_MIGRATOR))
 }

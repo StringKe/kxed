@@ -100,6 +100,32 @@ async fn a_command_process_leaves_the_outbox_to_manual_rounds() {
     running.shutdown().await.unwrap();
 }
 
+/// 内存库上命令进程读到的是自己的空 outbox：读命令与 `relay run` 都以 503 拒绝，不报「没有积压」。
+#[tokio::test]
+async fn an_in_memory_database_refuses_the_search_commands() {
+    let mut running = PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .config_override("search.engine", "memory")
+        .config_override("search.sync.enabled", true)
+        .state(CommandProcess)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<Item>()))
+        .boot()
+        .await
+        .unwrap();
+    for path in [&["search", "status"][..], &["search", "relay", "run"][..]] {
+        let error = run(running.app(), path, &ParsedArgs::new())
+            .await
+            .unwrap_err();
+        assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE, "{path:?}");
+        assert!(
+            error.to_string().contains("process-local"),
+            "{path:?}: {error}"
+        );
+    }
+    running.shutdown().await.unwrap();
+}
+
 /// 没有 `with_sync` 时不发布 `SyncRelay`，命令给出注册方法而不是空结果。
 #[tokio::test]
 async fn search_commands_name_the_missing_sync_registration() {

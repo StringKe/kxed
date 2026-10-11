@@ -188,7 +188,9 @@ order  7
 
 这四种调用被拒时 stderr 另有一行 note 说明是命令进程拒绝了它们；要通知在线用户或改服务进程里的状态，提交一个 Task，在它的 `run` 里做，由服务进程执行。
 
-读写进程内存储的命令以 69 拒绝，读命令也不输出空结果：命令进程没有与服务进程共享的 Task 存储时（应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，或 `tasks.storage.url` 是内存 SQLite）`task`、`cron` 命令与本机 `stat` 拒绝，`auth` 与 `session` 命令在进程内 store 上同样拒绝。`migrate`、`search` 与 `fly` 命令不做这项判定：`database.url` 是内存 SQLite 时它们在命令进程自己的空库上执行。
+读写进程内存储的命令以 69 拒绝，读命令也不输出空结果：命令进程没有与服务进程共享的 Task 存储时（应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，或 `tasks.storage.url` 是内存 SQLite）`task`、`cron` 命令与本机 `stat` 拒绝，`auth` 与 `session` 命令在进程内 store 上同样拒绝。
+
+`database.url` 是内存 SQLite 时 `migrate`、`search` 与 `fly` 命令同样以 69 拒绝（`fly` 的判定在开了 `livecell-fly-seaorm` 时生效）。应用自己读写数据库的命令在开头写 `DatabaseCapability::require_shared(&ctx)?` 得到同一个结论。
 
 缺省的 SQLite 文件按工作目录解析，换一个目录执行命令会新建一份空库，这时 stderr 有一条带文件绝对路径的警告，改法见[排查](troubleshooting.md)。
 

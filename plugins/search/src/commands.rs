@@ -4,6 +4,7 @@ use crate::sync::{RelayReport, SyncRelay, SyncStatus};
 use crate::SearchPlugin;
 use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_seaorm::DatabaseCapability;
 use std::sync::Arc;
 
 kxed_core::command_group!("search", "Inspect search index synchronization");
@@ -146,7 +147,9 @@ fn report_record(report: RelayReport) -> Record {
         .field("unavailable", report.unavailable)
 }
 
+/// outbox、死信与导入记录都在 `SeaOrmPlugin` 的库里：内存库上命令进程读到的是自己的空表。
 fn relay(ctx: &AppCtx) -> Result<Arc<SyncRelay>, AppErr> {
+    DatabaseCapability::require_shared(ctx)?;
     ctx.state::<SyncRelay>().ok_or_else(|| {
         AppErr::unprocessable(
             "SearchPlugin::with_sync(..) is not registered: register SearchPlugin::new().with_sync(registry) and set search.sync.enabled = true",
