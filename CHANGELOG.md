@@ -168,6 +168,7 @@
 - `NewAccount` 从 `fly::seaorm::account` 移到 `fly::account`。见 [fly-new-account-path](docs/UPGRADING.md#fly-new-account-path)。
 - `CronReadError` 新增 `UnknownTask(String)` 并去掉 `Copy`；`TaskStore` 新增带缺省实现的 `dead_census`。见 [cron-read-error-not-copy](docs/UPGRADING.md#cron-read-error-not-copy)。
 - `SeaOrmPlugin::migrate` 登记的迁移在命令进程里不自动执行，改用 `migrate up`。见 [seaorm-command-process](docs/UPGRADING.md#seaorm-command-process)。
+- Fly 账户管理面 `AccountAdmin` 新增必选方法 `set_password(user, password)`，自己实现 `AccountAdmin` 的应用要补上；新增运维命令 `fly user password <username>`（破坏性，新密码取 stdin 第一行）。见 [account-admin-set-password](docs/UPGRADING.md#account-admin-set-password)。
 
 ### 新增
 
@@ -356,6 +357,7 @@
 
 ### 变更
 
+- `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次，由集成用例 `durable_event::identity_once` 计数核对。
 - Event：不带 `.key` 的 `emit(..).within(&txn)` 的幂等键由新事件 id 派生，接纳前不再在事务内读回同键记录，每条投递记录少一条 SELECT；调用方给出 `.key` 时照旧先读回，同一事务里重复发布仍只接纳一次。各后端的语句数见 [Task 存储的事务内接纳](capabilities/task/STORAGE.md#事务内接纳)。
 - Event：`every_process` 订阅里 emit 有 durable 订阅者的事件或带 `.within` 时，`EmitError::Submit(ForbiddenOrigin)` 的文本与 500 的错误日志改为说明是这次 emit 被拒，并给出改法（由发出原事件的代码 emit，或把该订阅改成缺省或 durable）；code 仍是 `task_forbidden_origin`。

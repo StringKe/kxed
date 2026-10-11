@@ -51,7 +51,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 ## 账户与会话
 
-`account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)。
+`account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)；用户忘记密码时由运维用 `fly user password` 重置，开户、成员与 TOTP 迁入同样走命令，见[账户运维命令](#账户运维命令)。
 
 `kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
 
@@ -124,7 +124,7 @@ service 必须承担以下持久化与并发合同：
 | `fly_login_limits` | 登录失败分桶计数 |
 | `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
 
-管理面不经过登录页：`create_tenant`、`create_user`、`find_user`、`add_member`、`remove_member`、`role`，以及从旧系统迁移已绑定密钥的 `import_totp`。`create_user` 返回的 id 就是 `Viewer::subject`；用户名已占用或密码不足 `MIN_PASSWORD_CHARS`（12）个字符时返回 `Conflict`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值。
+管理面不经过登录页：`create_tenant`、`create_user`、`find_user`、`set_password`、`add_member`、`remove_member`、`role`，以及从旧系统迁移已绑定密钥的 `import_totp`。这组方法也是 `account::AccountAdmin` 合同，`AccountService::admin()` 返回它，[账户运维命令](#账户运维命令)经它写入。`create_user` 返回的 id 就是 `Viewer::subject`；用户名已占用或密码不足 `MIN_PASSWORD_CHARS`（12）个字符时返回 `Conflict`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `Conflict`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值。
 
 | 机制 | 规则 |
 | --- | --- |
@@ -135,11 +135,44 @@ service 必须承担以下持久化与并发合同：
 | 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
 | 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |
 | 恢复码 | 8 个，每个 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`；逐条随机盐做 HMAC-SHA256 摘要，使用时按行删除 |
-| 安全戳 | 改密码、启用与停用 TOTP、`import_totp` 都更换安全戳 |
+| 安全戳 | 改密码、管理面 `set_password`、启用与停用 TOTP、`import_totp` 都更换安全戳 |
 
 每次占额度都是一条带上限条件的 `UPDATE`，命中的行一定被改写，受影响行数在各后端上都表示放行。TOTP step 推进与恢复码删除同样以受影响行数为准，多个进程并发提交同一个码只有一次成功。
 
 SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原生 HTML 呈现，单独使用不建立身份，也不调用账户服务。Fly host 负责组合流程和附加后台主题。配置见 [Configuration](CONFIGURATION.md)，接线入口见 [adapter README](../plugins/livecell/plugin/README.md)。
+
+### 账户运维命令
+
+注册了 `FlyAccountPlugin`（`new` 与 `database` 两个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、重置密码、管理成员与迁入 TOTP。写入经 `AccountService::admin()` 返回的 `AccountAdmin`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`、退出码）见[运维命令教程](guide/09-commands.md)。
+
+| 命令 | 作用 | stdin |
+| --- | --- | --- |
+| `fly tenant create <id> <name>` | 建租户；租户已存在时保留原名，以 0 退出 | 不读 |
+| `fly user create <username> [--display-name <name>]` | 建账户并输出账户 id；显示名缺省取用户名 | 第一行是密码 |
+| `fly user password <username> --force` | 不校验当前密码，重置密码并更换安全戳，这个账户的会话在下一次校验时失效；破坏性命令 | 第一行是新密码 |
+| `fly member add <username> <tenant> <role>` | 把账户加入租户；已是成员时保留原角色，改角色先 `fly member remove` 再加 | 不读 |
+| `fly member remove <username> <tenant>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；破坏性命令 | 不读 |
+| `fly member show <username> <tenant>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 不读 |
+| `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话 | 第一行是 base32 密钥 |
+
+密码与 TOTP 密钥只从 stdin 读，取第一行并去掉行尾换行，不接受命令行参数，日志与输出里不出现。从文件或密码管理器重定向：
+
+```bash
+./app fly user create alice < password.txt
+pass show app/alice | ./app fly user create alice
+./app fly user password alice --force < password.txt
+```
+
+不要写 `echo <密码> | ./app ..`，字面量会留在 shell 历史里。stdin 是终端或没有内容时命令以 64 退出，不写入任何东西：终端上报 `pipe the password on stdin`（密钥是 `pipe the base32 TOTP secret on stdin`），空输入报 `stdin is empty`；密钥不是 base32 时同样以 64 退出。破坏性命令在终端上确认一次，没有终端时必须带 `--force`；`fly user password` 的密码只能经重定向传入，那时没有终端可确认，所以调用总带 `--force`。
+
+| 情形 | 报错 | 退出码 |
+| --- | --- | --- |
+| `AccountService::admin()` 返回 `None`（trait 的缺省实现） | `the AccountService in use has no admin operations` | 1 |
+| 用户名已被占用，或密码不合 service 的长度要求 | `rejected: the username is already taken, or the password does not meet the account service's length rules` | 1 |
+| 账户不存在，或账户不是这个租户的成员 | `user <name> does not exist`、`user <name> is not a member of tenant <tenant>` | 1 |
+| 账户存储不可用，包括账户表还没建 | `Account service unavailable` | 69 |
+
+`SeaOrmAccountService` 提供管理面。自己实现 `AccountService` 的应用要支持这组命令时，实现 `AccountAdmin` 并在 `AccountService::admin` 里返回它。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
 
 ## Resource 与页面
 

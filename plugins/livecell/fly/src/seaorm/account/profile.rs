@@ -69,7 +69,6 @@ impl SeaOrmAccountService {
             .map_err(unavailable)
     }
 
-    /// 新密码与新安全戳同一条 UPDATE 写入，其他进程上的旧 session 在下一次校验时失效。
     pub(super) async fn replace_password(
         &self,
         viewer: &Viewer,
@@ -78,6 +77,19 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         let id = user_id(viewer)?;
         self.confirm_password(id, current).await?;
+        self.write_password(id, password).await.map(drop)
+    }
+
+    /// 管理面的重置不校验当前密码；账户不存在时返回 `Denied`，新密码不合长度要求时返回 `Conflict`。
+    pub async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
+        match self.write_password(user, password).await? {
+            1 => Ok(()),
+            _ => Err(AccountError::Denied),
+        }
+    }
+
+    /// 新密码与新安全戳同一条 UPDATE 写入，其他进程上的旧 session 在下一次校验时失效。返回改到的行数。
+    async fn write_password(&self, id: i64, password: &str) -> Result<u64, AccountError> {
         let hash = self.passwords.hash(password).await?;
         let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
         user::Entity::update_many()
@@ -86,7 +98,7 @@ impl SeaOrmAccountService {
             .filter(user::Column::Id.eq(id))
             .exec(&self.db)
             .await
-            .map(drop)
+            .map(|updated| updated.rows_affected)
             .map_err(unavailable)
     }
 

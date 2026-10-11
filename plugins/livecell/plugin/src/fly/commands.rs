@@ -1,9 +1,9 @@
-//! Fly 账户的运维命令：开户、建租户、管理成员与迁入 TOTP。写入经 `AccountService::admin`，
-//! 与后台开户、种子数据走同一套密码哈希与密钥加密；密码和密钥只从 stdin 读，不出现在 argv 与 shell 历史里。
+//! Fly 账户的运维命令：开户、重置密码、建租户、管理成员与迁入 TOTP。写入经 `AccountService::admin`，
+//! 与后台开户走同一套密码哈希与密钥加密；密码和密钥只从 stdin 读，不出现在 argv 与进程列表里。
 
 use super::{FlyAccountPlugin, FlyAccounts};
 use kxed_core::command::{usage_error, Command, Output, Record};
-use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_core::{AppCtx, AppErr, ExposeSecret, SecretString, StatusCode};
 use kxed_livecell_fly::account::{decode_totp_secret, AccountAdmin, AccountError, NewAccount};
 use std::io::IsTerminal;
 use std::sync::Arc;
@@ -42,7 +42,8 @@ impl Command for TenantCreate {
 #[command(
     name = "fly user create",
     plugin = FlyAccountPlugin,
-    about = "Create an account; the password is the first line of stdin"
+    about = "Create an account; the password is the first line of stdin",
+    long_about = "Redirect the password from a file or a password manager: app fly user create alice < password.txt, or pass show app/alice | app fly user create alice. Do not echo a literal password; it would stay in the shell history."
 )]
 struct UserCreate {
     #[arg(help = "Login username")]
@@ -59,12 +60,43 @@ impl Command for UserCreate {
         let account = NewAccount {
             username: &self.username,
             display_name: self.display_name.as_deref().unwrap_or(&self.username),
-            password: &password,
+            password: password.expose_secret(),
         };
         let id = admin.create_user(account).await.map_err(account_error)?;
         Ok(Record::new()
             .field("user", id)
             .field("username", self.username)
+            .into())
+    }
+}
+
+/// 原密码作废后无法撤回，所以是 `destructive`；密码只能经重定向传入，没有终端可确认，调用总要带 `--force`。
+#[derive(Command)]
+#[command(
+    name = "fly user password",
+    destructive,
+    plugin = FlyAccountPlugin,
+    about = "Reset the password of an account without its current password; the new password is the first line of stdin",
+    long_about = "The sessions of the account end at their next check. The password comes from a file or a password manager, so there is no terminal to confirm on: app fly user password alice --force < password.txt."
+)]
+struct UserPassword {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserPassword {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(&ctx)?;
+        let admin = admin(&accounts)?;
+        let user = user_id(admin, &self.username).await?;
+        let password = read_stdin("password").await?;
+        admin
+            .set_password(user, password.expose_secret())
+            .await
+            .map_err(account_error)?;
+        Ok(Record::new()
+            .field("user", user)
+            .field("reset", true)
             .into())
     }
 }
@@ -174,7 +206,7 @@ impl Command for MemberShow {
     name = "fly totp import",
     plugin = FlyAccountPlugin,
     about = "Import a TOTP secret an older system already bound (base32, first line of stdin)",
-    long_about = "The import clears the recovery codes and ends the sessions of the account. Pipe the secret: echo SECRET | app fly totp import alice."
+    long_about = "The import clears the recovery codes and ends the sessions of the account. Redirect the secret from a file or a password manager: app fly totp import alice < secret.txt. Do not echo a literal secret; it would stay in the shell history."
 )]
 struct TotpImport {
     #[arg(help = "Login username")]
@@ -187,7 +219,7 @@ impl Command for TotpImport {
         let admin = admin(&accounts)?;
         let user = user_id(admin, &self.username).await?;
         let text = read_stdin("base32 TOTP secret").await?;
-        let secret = decode_totp_secret(&text)
+        let secret = decode_totp_secret(text.expose_secret())
             .ok_or_else(|| usage_error("stdin is not a base32 TOTP secret"))?;
         admin
             .import_totp(user, &secret)
@@ -234,21 +266,21 @@ fn account_error(error: AccountError) -> AppErr {
     }
 }
 
-/// 交互终端上不回显输入要额外依赖，直接要求经管道传入。
-async fn read_stdin(what: &'static str) -> Result<String, AppErr> {
+/// 交互终端上不回显输入要额外依赖，直接要求经管道或重定向传入。读到的行原地截掉换行后交给 `SecretString`，不留明文副本。
+async fn read_stdin(what: &'static str) -> Result<SecretString, AppErr> {
     if std::io::stdin().is_terminal() {
         return Err(usage_error(format!("pipe the {what} on stdin")));
     }
-    let line = tokio::task::spawn_blocking(|| {
+    let mut line = tokio::task::spawn_blocking(|| {
         let mut line = String::new();
         std::io::stdin().read_line(&mut line).map(|_| line)
     })
     .await
     .map_err(AppErr::internal)?
     .map_err(|error| usage_error(format!("cannot read the {what} from stdin: {error}")))?;
-    let value = line.trim_end_matches(['\r', '\n']);
-    if value.is_empty() {
+    line.truncate(line.trim_end_matches(['\r', '\n']).len());
+    if line.is_empty() {
         return Err(usage_error(format!("stdin is empty; pipe the {what}")));
     }
-    Ok(value.to_owned())
+    Ok(SecretString::from(line))
 }

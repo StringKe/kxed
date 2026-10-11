@@ -15,7 +15,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，见[仓库 README 
 
 在 kxed 应用中也可以启用 `livecell-fly`，从 `kxed::plugins::livecell::fly` 导入相同类型。实现 `ResourceContract`，显式声明页面形状、权限与数据操作，数据操作直接写成 `async fn`；打开 `seaorm` feature 时 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`；通过 `Panel::resource` 注册 CRUD 和导航，也可以单独组合页面。列表列、记录投影、服务端校验、提交面、详情与路由默认从 `form()` 和 `plural_label()` 派生：记录只有 `key_field` 与表单字段进入页面，disabled 字段与表单外的键不会进入 `create` 与 `update`。Fly 不依赖 facade、Fabric 或 host runtime。
 
-账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。`seaorm` feature 带有参考实现 `seaorm::SeaOrmAccountService`：argon2 密码哈希、三维登录限流、加密落库的 TOTP 与加盐恢复码，应用也可以自己实现这个 trait。
+账户流程通过 `account::AccountService` 连接应用的账户存储，支持用户名和密码、可选 TOTP、资料、密码修改与租户选择。kxed host 使用 `FlyAccountPlugin` 和 SessionPlugin 接入 HTTP、会话与身份；直接使用 Fly 的其他 host 可以实现自己的接线。`seaorm` feature 带有参考实现 `seaorm::SeaOrmAccountService`：argon2 密码哈希、三维登录限流、加密落库的 TOTP 与加盐恢复码，应用也可以自己实现这个 trait。登录页之外的账户写入（开户、重置密码、成员管理与 TOTP 迁入）走 `account::AccountAdmin`，kxed host 把它接成 `fly` 运维命令，见 [账户运维命令](../../../docs/FLY.md#账户运维命令)。
 
 Panel 的文案目录由 `Panel::build_catalog()` 组装：SDUI、Fly 内置的 en 与 zh-CN 文案，加上 `Panel::catalog` 追加的应用 FTL，交给 `LivecellPlugin::catalog`。可协商的语言与默认语言只在 `livecell.i18n.*` 声明，见 [Fly 界面语言](../../../docs/FLY.md#界面语言)。
 

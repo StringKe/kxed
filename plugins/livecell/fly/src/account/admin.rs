@@ -20,6 +20,9 @@ pub trait AccountAdmin: Send + Sync + 'static {
     /// 返回新账户的 id，它就是 `Viewer::subject`；用户名已被占用时返回 `Conflict`。
     fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
     fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
+    /// 不校验当前密码的重置：新哈希与新安全戳同一次写入，旧 session 在下一次校验时失效。
+    /// 账户不存在返回 `Denied`，新密码不合长度要求返回 `Conflict`。
+    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
     /// 成员关系已存在时保留原角色，返回 `Ok`。
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
     fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()>;

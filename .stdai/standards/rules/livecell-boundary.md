@@ -16,7 +16,7 @@ applyTo:
 
 `render` 是同步的，异步取数在 `mount`、event 与只读 `query` 中完成：导航可见树、表格记录与详情数据都要预先算好再交给渲染。`MountReason::Initial` 才是业务首次进入，`Navigate` 与 `Remount` 下不重做一次性副作用。
 
-Resource 是显式契约，不从模型元数据推断表单与表格。Fly 的 `access` 在每次 mount、event 与列表取数时检查权限；数据操作接收可信 `Viewer`，service 在每条查询、总数与写入中表达租户和行级条件。隐藏控件不能替代服务端授权。认证是用户名加密码加可选 TOTP，不做邮件，密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现。
+Resource 是显式契约，不从模型元数据推断表单与表格。Fly 的 `access` 在每次 mount、event 与列表取数时检查权限；数据操作接收可信 `Viewer`，service 在每条查询、总数与写入中表达租户和行级条件。隐藏控件不能替代服务端授权。认证是用户名加密码加可选 TOTP，不做邮件，经邮件的自助密码重置、邮箱验证、更换邮箱与邮件 MFA 都不实现；忘记密码由运维用 `fly user password` 命令重置。
 
 `FlyAccountPlugin` 注册登录、账户、租户和 TOTP 路由，复用 `AuthPlugin` 的可撤销 token/session 与 `SessionPlugin` 的 cookie 存储。`FlyAccounts` 实现账户 validator 与 PanelAccess。`AccountService` 拥有密码哈希、限流、成员资格、凭据版本与一次性代码的持久化。认证记录绑定 `Viewer`，WebSocket 和 Panel 操作重新验证；多实例的 store 由应用选为共享数据源。具体撤销合同见 `docs/AUTH.md`。
 

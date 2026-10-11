@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password) |
 
 ## dependency-patches
 
@@ -3849,3 +3849,39 @@ rg -n 'migrate::<|migrate_serialized' -g '*.rs'
 ```
 
 迁移：部署流程里依赖「管理命令顺带迁移」的步骤改为先跑 `migrate up`；用 `migrate_serialized` 在 `plugins_with` 里自己迁移的应用不受影响，那条路径没有 `migrate` 命令可用。
+
+## account-admin-set-password
+
+引入提交：Unreleased
+
+`kxed::plugins::livecell::fly::account::AccountAdmin` 新增必选方法 `fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>`：不校验当前密码，新哈希与新安全戳同一次写入，账户不存在返回 `Denied`，密码不合长度要求返回 `Conflict`。`SeaOrmAccountService` 已实现。运维命令 `fly user password <username>` 调用它，新密码取 stdin 第一行。
+
+```bash
+rg -n 'impl AccountAdmin for' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl AccountAdmin for MyAccounts {
+    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
+        Box::pin(self.lookup(username))
+    }
+}
+```
+
+改后：
+
+```rust
+impl AccountAdmin for MyAccounts {
+    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
+        Box::pin(self.lookup(username))
+    }
+
+    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(self.replace_password(user, password))
+    }
+}
+```
+
+迁移：自定义 `AccountAdmin` 实现这个方法，并在同一次写入里换掉安全戳，让旧凭据失效。

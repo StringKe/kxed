@@ -1,5 +1,7 @@
 use super::{fixture, Fixture, PASSWORD};
-use crate::account::{decode_totp_secret, NewAccount, SharedAccountService};
+use crate::account::{
+    decode_totp_secret, AccountError, AccountLogin, NewAccount, SharedAccountService,
+};
 use sea_orm::DatabaseConnection;
 
 /// 宿主只持有擦除后的 service：经 `admin()` 的写入与具体类型上的方法是同一套实现。
@@ -30,4 +32,41 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     admin.import_totp(erin, &secret).await.unwrap();
     let viewer = Fixture::viewer(erin);
     assert!(shared.profile(&viewer).await.unwrap().totp_enabled);
+    reset_password(&shared, fixture.alice).await;
+}
+
+/// 管理员重置不需要当前密码：旧密码与旧安全戳随之失效，新密码可以登录。
+async fn reset_password(shared: &SharedAccountService, alice: i64) {
+    const RESET: &str = "reset-password-for-unit-tests";
+    let admin = shared.admin().unwrap();
+    let viewer = Fixture::viewer(alice);
+    let AccountLogin::Authenticated(before) = shared.login("alice", PASSWORD, None).await.unwrap()
+    else {
+        panic!("alice has no second factor");
+    };
+    assert_eq!(
+        admin.set_password(alice, "short").await,
+        Err(AccountError::Conflict)
+    );
+    assert_eq!(
+        admin.set_password(i64::MAX, RESET).await,
+        Err(AccountError::Denied)
+    );
+    assert!(shared
+        .session_valid(&viewer, &before.security_stamp)
+        .await
+        .unwrap());
+    admin.set_password(alice, RESET).await.unwrap();
+    assert!(!shared
+        .session_valid(&viewer, &before.security_stamp)
+        .await
+        .unwrap());
+    assert_eq!(
+        shared.login("alice", PASSWORD, None).await,
+        Err(AccountError::InvalidCredentials)
+    );
+    assert!(matches!(
+        shared.login("alice", RESET, None).await,
+        Ok(AccountLogin::Authenticated(_))
+    ));
 }

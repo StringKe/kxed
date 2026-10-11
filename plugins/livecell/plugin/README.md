@@ -49,6 +49,8 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 认证存储或 session 后端要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，同时注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()`。AuthPlugin 提供 Authentication stage 和可撤销认证记录，FlyAccountPlugin 注册账户路由，并把它挂载的 9 个账户路由逐条登记为匿名路径，应用不必再写进 `auth.anonymous_paths`；账户前缀下应用自己挂的路由仍按认证策略要求登录。同时注册 `AuthorizationPlugin` 时 `authorization.public_paths` 要覆盖全部账户路由（写账户前缀或逐条列出），见 [Fly 账户与会话](../../../docs/FLY.md#账户与会话)。账户 cookie 必须为 `HttpOnly`，path 必须为 `/`；本地 HTTP 调试需显式关闭 `Secure`。多实例使用应用选择的共享 AuthStore 和 SessionStore，用户名、密码、TOTP 与成员关系由账户 service 验证，不根据进程数量切换数据源。
 
+注册了 `FlyAccountPlugin` 的应用 binary 带 `fly tenant create`、`fly user create`、`fly user password`、`fly member add/remove/show` 与 `fly totp import` 七条运维命令，写入经 `AccountService::admin()`，密码与 TOTP 密钥只从 stdin 读；参数、stdin 约定与报错见 [账户运维命令](../../../docs/FLY.md#账户运维命令)。
+
 账户 HTTP 路由、session 轮换与撤销、TOTP 责任和配置见 [Fly 账户合同](../../../docs/FLY.md#账户与会话)。SDUI 的账户组件只负责呈现，不建立身份或执行认证。
 
 ## 跨进程 SPI
