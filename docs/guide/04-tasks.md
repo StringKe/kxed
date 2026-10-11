@@ -219,11 +219,11 @@ async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
 
 `requeue_dead_letters(query)` 一次重放一页死信（`name` 选声明，`None` 为全部），返回已重放的 `(旧 id, 新 TaskId)`、记录解不开而没能重放的条目（`failed`，它们仍是死信，不影响同页其余条目），以及下一页的起点 `next`。存储不可用、超时这类整库错误让这次调用返回错误，已重放的条目不会再被重放，用同一个 `query` 重来即可。每次调用至多处理 `limit` 条，耗时上界为数个 `tasks.control_timeout`，所以能放进 HTTP handler。第一页不带 `after`，由框架按存储时钟定下这一轮，之后每页传上一页的 `next`：重放后再次失败的记录不算进这一轮。
 
-整批重放写成上面的循环，放进[管理命令](09-commands.md)，不受 `server.http.handler_timeout`（默认 30s）约束；HTTP 路由每次请求只处理一页，把 `next` 交给调用方接着请求。`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，参数结构体写 `after: Option<DeadLetterCursor>` 就能原样往返。只重放一条时用 `requeue_dead(id)`。
+整批重放写成上面的循环，放进[管理命令](09-commands.md)，不受 `server.http.handler_timeout`（默认 30s）约束；HTTP 路由每次请求只处理一页，把 `next` 交给调用方接着请求。`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，参数结构体写 `after: Option<DeadLetterCursor>` 就能原样往返。只重放一条时用 `requeue_dead(id)`，`id` 与 `lookup_task` 一样可以是 `TaskId` 或它的文本，文本不合法返回 400 `task_invalid_id`。
 
 要先看原因再决定时用 `dead_letters(query)` 分页列出：每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻，翻页同样停在第一页定下的这一轮。每条死信的 `failure` 给出最后一次失败的 code 与文本；整页读取超过 `tasks.control_timeout` 时没读完的条目是 `None`，重读这一页即可。durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
 
-`purge_dead(ids)` 让死信立即过期，一次至多 256 个 id。`limit` 或 id 数越界返回 400 `task_invalid_page`，上限常量是 `kxed::limits::MAX_DEAD_LETTER_PAGE`。`backlog()` 统计共享存储里未结束的记录数。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
+`purge_dead(ids)` 让死信立即过期，一次至多 256 个 id，同样收 `TaskId` 或文本。`limit` 或 id 数越界返回 400 `task_invalid_page`，上限常量是 `kxed::limits::MAX_DEAD_LETTER_PAGE`。`backlog()` 统计共享存储里未结束的记录数。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
 
 优先级用 `#[task(priority = "high")]` 声明，单次提交用 `.priority(kxed::task::TaskPriority::Low)` 覆盖。同一队列内先执行高优先级，持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。
 

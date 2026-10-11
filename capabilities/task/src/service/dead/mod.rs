@@ -8,7 +8,7 @@ use crate::durable::DurableRuntime;
 use crate::storage::{
     DeadLetterScan, StoredDeadLetter, TaskAdmission, TaskStoreError, MAX_DEAD_LETTER_PAGE,
 };
-use crate::{TaskControlError, TaskFuture, TaskId, TaskMode, TaskStatus};
+use crate::{IntoTaskId, TaskControlError, TaskFuture, TaskId, TaskMode, TaskStatus};
 pub use cursor::{DeadLetterCursor, ParseDeadLetterCursorError};
 pub use failure::DeadLetterFailure;
 use futures_util::{future, stream, StreamExt};
@@ -117,7 +117,9 @@ impl TaskService {
 
     /// 用同一声明与输入接纳一条新 Task 并删除死信，返回新 TaskId；旧 TaskId 此后读作不存在。
     /// 新记录从第一次 attempt 开始，不带原截止时刻；死信上的幂等键改指新记录。
-    pub async fn requeue_dead(&self, id: TaskId) -> Result<TaskId, TaskControlError> {
+    /// 与 `lookup_task` 一样收 `TaskId` 或它的文本，文本不合法返回 `InvalidId`（400）。
+    pub async fn requeue_dead(&self, id: impl IntoTaskId) -> Result<TaskId, TaskControlError> {
+        let id = id.into_task_id().map_err(TaskControlError::InvalidId)?;
         let durable = self.inner.durable.get().ok_or(TaskControlError::NotFound)?;
         let stored = self
             .controlled(durable.store.get(id))
@@ -150,7 +152,16 @@ impl TaskService {
     }
 
     /// 让仍是死信的记录立即过期，由终态记录的回收路径删除；返回作用的条数，至多 256 个 id。
-    pub async fn purge_dead(&self, ids: Vec<TaskId>) -> Result<u64, TaskControlError> {
+    /// id 收 `TaskId` 或它的文本，任一文本不合法时整批返回 `InvalidId`（400），不作用任何记录。
+    pub async fn purge_dead<I: IntoTaskId>(
+        &self,
+        ids: impl IntoIterator<Item = I>,
+    ) -> Result<u64, TaskControlError> {
+        let ids = ids
+            .into_iter()
+            .map(IntoTaskId::into_task_id)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(TaskControlError::InvalidId)?;
         if ids.len() > MAX_DEAD_LETTER_PAGE {
             return Err(TaskControlError::InvalidLimit);
         }

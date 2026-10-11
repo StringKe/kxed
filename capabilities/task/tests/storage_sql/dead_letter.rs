@@ -4,9 +4,9 @@ use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
 use kxed_task::storage::{Inspection, TaskStore};
 use kxed_task::{
-    DeadLetterQuery, DeadLetterReplay, NormalTask, RetryPolicy, TaskControlError, TaskCtx,
-    TaskFailure, TaskHandle, TaskMode, TaskOutcome, TaskRegistrationError, TaskService, TaskSpec,
-    TaskStatus,
+    DeadLetterQuery, DeadLetterReplay, NormalTask, ParseTaskIdError, RetryPolicy, TaskControlError,
+    TaskCtx, TaskFailure, TaskHandle, TaskId, TaskMode, TaskOutcome, TaskRegistrationError,
+    TaskService, TaskSpec, TaskStatus,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -128,7 +128,8 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         .is_empty());
 
     cure.0.store(true, Ordering::Release);
-    let requeued = service.requeue_dead(doomed.id()).await.unwrap();
+    let text = doomed.id().to_string();
+    let requeued = service.requeue_dead(&text).await.unwrap();
     assert_ne!(requeued, doomed.id());
     assert!(matches!(
         fixture.store.inspect(doomed.id()).await.unwrap(),
@@ -155,6 +156,14 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         service.requeue_dead(plain.id()).await,
         Err(TaskControlError::NotFound)
     );
+    assert_eq!(
+        service.requeue_dead("not-a-task-id").await,
+        Err(TaskControlError::InvalidId(ParseTaskIdError))
+    );
+    assert_eq!(
+        service.purge_dead([text.as_str(), "not-a-task-id"]).await,
+        Err(TaskControlError::InvalidId(ParseTaskIdError))
+    );
     service.shutdown().await.unwrap();
 }
 
@@ -173,7 +182,7 @@ async fn dead_letter_declarations_require_durable_storage() {
         .unwrap()
         .letters
         .is_empty());
-    assert_eq!(service.purge_dead(Vec::new()).await, Ok(0));
+    assert_eq!(service.purge_dead(Vec::<TaskId>::new()).await, Ok(0));
     assert_eq!(
         service
             .requeue_dead_letters(DeadLetterQuery::default())

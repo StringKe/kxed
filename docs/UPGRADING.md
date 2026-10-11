@@ -3074,13 +3074,7 @@ rg -n 'Multipart|MultipartError|map_err\(malformed' -g '*.rs'
 
 引入提交：`b878d4be`（2026-10-10）
 
-`AppCtxTasks::lookup_schedule::<T>` 的参数与 `lookup_task` 相同，收 `CronScheduleId` 或它的文本（`impl IntoCronScheduleId`，见 [task-id-text](#task-id-text)）：文本不合法时返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 是 400 `task_invalid_id`。`TaskService::lookup_schedule` 仍收 `CronScheduleId`。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。
-
-```bash
-rg -n 'lookup_schedule::<|CronLookupError::|CronReconcileError \{' -g '*.rs'
-```
-
-迁移：`ctx.lookup_schedule::<T>(CronScheduleId::from_str(&id)?)` 改为 `ctx.lookup_schedule::<T>(&id)`；手里已有 `CronScheduleId` 时直接写 `ctx.lookup_schedule::<T>(id)`。穷举匹配 `CronLookupError` 的代码补 `InvalidId(_)` 分支或沿用 `_` 分支；`CronReconcileError { retired, error }` 模式改为 `CronReconcileError { retired, error, .. }`。
+已并入 [task-id-text](#task-id-text)，`lookup_schedule` 收 id 或文本与 `CronReconcileError` 的 `#[non_exhaustive]` 按该节改。
 
 ## emit-unified
 
@@ -3249,16 +3243,16 @@ rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
 
 ## task-id-text
 
-引入提交：`0f7a1021`（2026-10-10）
+引入提交：`b878d4be`（2026-10-10）、`0f7a1021`（2026-10-10）、Unreleased
 
-`TaskId`、`CronScheduleId` 与 `CronOccurrenceId` 在 JSON、`Path`、`Query`、`Form` 这类人读格式里改为与 `Display` 相同的字符串（前两者是 32 位小写十六进制，`CronOccurrenceId` 是 `<schedule id>:<到期毫秒>:<序号>`），原来是 16 个整数的数组（`CronOccurrenceId` 是带三个字段的对象）。二进制格式（postcard 帧与持久信封、CBOR）不变，wire 与已落库的字节照旧，混跑新旧进程不受影响。`AppCtxTasks::lookup_task` 与 `lookup_schedule` 的参数改为 `impl IntoTaskId` 与 `impl IntoCronScheduleId`，既收 id 本身，也收 `&str`、`&String` 文本。
+`TaskId`、`CronScheduleId` 与 `CronOccurrenceId` 在 JSON、`Path`、`Query`、`Form` 这类人读格式里改为与 `Display` 相同的字符串（前两者是 32 位小写十六进制，`CronOccurrenceId` 是 `<schedule id>:<到期毫秒>:<序号>`），原来是 16 个整数的数组（`CronOccurrenceId` 是带三个字段的对象）。二进制格式（postcard 帧与持久信封、CBOR）不变，wire 与已落库的字节照旧，混跑新旧进程不受影响。`AppCtxTasks::lookup_task` 与 `lookup_schedule` 的参数改为 `impl IntoTaskId` 与 `impl IntoCronScheduleId`，既收 id 本身，也收 `&str`、`&String` 文本；文本不合法时 `lookup_task` 返回 `TaskLookupError::InvalidId`，`lookup_schedule` 返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 都是 400 `task_invalid_id`。`TaskService::lookup` 与 `TaskService::lookup_schedule` 仍只收 id。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。死信运维同样如此：`TaskService::requeue_dead` 的参数改为 `impl IntoTaskId`，`purge_dead` 由 `Vec<TaskId>` 改为 `impl IntoIterator<Item = impl IntoTaskId>`，文本不合法时返回新增的 `TaskControlError::InvalidId`（400 `task_invalid_id`），`purge_dead` 里任一文本不合法时整批不作用。
 
 ```bash
-rg -n 'TaskId|CronScheduleId|CronOccurrenceId|lookup_task|lookup_schedule' -g '*.rs'
+rg -n 'TaskId|CronScheduleId|CronOccurrenceId|lookup_task|lookup_schedule|requeue_dead[(]|purge_dead|TaskControlError::|CronLookupError::|CronReconcileError \{' -g '*.rs'
 rg -n 'task_id|schedule_id' -g '*.ts' -g '*.js' -g '*.json'
 ```
 
-迁移：把 id 用 serde 写进 JSON、并按整数数组解析的客户端与持久化 JSON 改按字符串读；以前写成数组的 JSON 记录要按字符串重写一次，否则读回时解析失败。handler 里的 `id.to_string()` 与 `Path<String>` 加 `parse::<TaskId>()?` 可以改成在响应结构体里直接放 `TaskId`、用 `Path<TaskId>` 提取，再把 id 交给 `ctx.lookup_task::<T>(id)`；这时路径里的 id 格式错误由提取器返回 400 `invalid_path`，原来是 400 `task_invalid_id`，按 code 分支的客户端一并处理。
+迁移：把 id 用 serde 写进 JSON、并按整数数组解析的客户端与持久化 JSON 改按字符串读；以前写成数组的 JSON 记录要按字符串重写一次，否则读回时解析失败。handler 里的 `id.to_string()` 与 `Path<String>` 加 `parse::<TaskId>()?` 可以改成在响应结构体里直接放 `TaskId`、用 `Path<TaskId>` 提取，再把 id 交给 `ctx.lookup_task::<T>(id)`；这时路径里的 id 格式错误由提取器返回 400 `invalid_path`，原来是 400 `task_invalid_id`，按 code 分支的客户端一并处理。`ctx.lookup_schedule::<T>(CronScheduleId::from_str(&id)?)` 改为 `ctx.lookup_schedule::<T>(&id)`；穷举匹配 `CronLookupError` 的代码补 `InvalidId(_)` 分支或沿用 `_` 分支；`CronReconcileError { retired, error }` 模式改为 `CronReconcileError { retired, error, .. }`。死信运维代码里为 `requeue_dead` 与 `purge_dead` 先写的 `text.parse::<TaskId>()?` 可以删掉，直接传文本；`purge_dead(Vec::new())` 这类推不出元素类型的空集合写成 `purge_dead(Vec::<TaskId>::new())`；穷举匹配 `TaskControlError` 的代码补 `InvalidId(_)` 分支或沿用 `_` 分支。
 
 ## call-retry-run
 

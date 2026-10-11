@@ -136,6 +136,9 @@ pub enum TaskControlError {
     /// 死信的 `limit` 或 `purge_dead` 的 id 数不在 1..=`MAX_DEAD_LETTER_PAGE`（`purge_dead` 允许 0 个）。
     #[error("dead letter page must hold 1..=256 entries")]
     InvalidLimit,
+    /// `requeue_dead` 与 `purge_dead` 收到的 id 文本不合法。
+    #[error("{0}")]
+    InvalidId(#[source] crate::ParseTaskIdError),
 }
 
 #[non_exhaustive]

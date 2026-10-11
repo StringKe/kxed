@@ -1361,7 +1361,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 | `requeue_dead_letters(query)` | 按与 `dead_letters` 相同的 `query` 读一页死信，逐条 `requeue_dead`，返回 `DeadLetterReplay { requeued, failed, next }`：`requeued` 是 `(旧 id, 新 TaskId)`；记录本身解不开（`Storage(CorruptRecord)` 或 `Storage(InvalidRecord)`）的条目记进 `failed` 后继续，这些记录仍是死信；读页之后被别处重放或清理的条目跳过。其余错误（存储 `Unavailable`、`Overloaded`、`CommitUnknown`，`Timeout`，`Closed`）不属于单条记录，整次调用直接返回这个错误，本页已重放的条目不再是死信，用同一个 `query` 重来只处理剩下的。读完一页后重放部分以一个 `control_deadline` 为预算，用完时停在最后处理的条目，`next` 指向它，所以一次调用至多一次列表读取、`limit` 条重放和超出预算的那一条，第一页另加一次存储时钟读取与下文等时钟走过边界的等待（以一个 `control_deadline` 为期限）。`next` 为 `None` 时这一轮已处理完。第一页定下边界之后、重放第一条之前，等存储时钟走过边界所在的毫秒，所以重放后再次失败的记录的死信时刻一定晚于边界，不算进这一轮，换下一轮（`after: None`）才会再次读到。存储时钟在 `control_deadline` 内没有走过这一毫秒时返回 `Timeout`。列表读取失败返回错误，没有任何条目被重放；内存模式返回空结果 |
 | `purge_dead(ids)` | 至多 256 个 id，超出返回 `TaskControlError::InvalidLimit`（400 `task_invalid_page`），让死信立即过期，由终态回收路径删除，返回处理条数 |
 
-内存模式下列表为空、清理返回 0。
+`requeue_dead` 与 `purge_dead` 和 `lookup_task` 一样收 `TaskId` 或它的文本（`&str`、`&String`，经 `IntoTaskId`），文本不合法返回 `TaskControlError::InvalidId`（400 `task_invalid_id`）；`purge_dead` 里任一文本不合法时整批不作用。内存模式下列表为空、清理返回 0。
 
 优先级是 `TaskPriority::{High, Normal, Low}`：声明处 `#[task(priority = "..")]` 给缺省值，`.priority(..)` 覆盖单次提交，不进入幂等指纹。Cron occurrence 只用声明的优先级。领取顺序见第 7.7 节。
 

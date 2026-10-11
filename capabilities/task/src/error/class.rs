@@ -118,6 +118,7 @@ impl CallFailure for TaskControlError {
             Self::Closed => "task_closed",
             Self::NotFound => "task_not_found",
             Self::InvalidLimit => "task_invalid_page",
+            Self::InvalidId(_) => "task_invalid_id",
         }
     }
 
@@ -126,7 +127,7 @@ impl CallFailure for TaskControlError {
             Self::OwnerUnavailable | Self::Closed => FailureClass::NotExecuted,
             Self::Timeout => FailureClass::Indeterminate,
             Self::Storage(error) => error.class(),
-            Self::NotFound | Self::InvalidLimit => FailureClass::Settled,
+            Self::NotFound | Self::InvalidLimit | Self::InvalidId(_) => FailureClass::Settled,
         }
     }
 }

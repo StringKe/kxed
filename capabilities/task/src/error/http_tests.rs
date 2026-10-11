@@ -197,6 +197,11 @@ fn read_and_control_errors_map_to_their_http_class() {
         "task_invalid_page",
     );
     check(
+        TaskControlError::InvalidId(crate::ParseTaskIdError),
+        StatusCode::BAD_REQUEST,
+        "task_invalid_id",
+    );
+    check(
         CronReadError::InvalidCursor,
         StatusCode::BAD_REQUEST,
         "task_invalid_page",
@@ -271,6 +276,7 @@ fn every_task_error_maps_by_its_call_failure_class() {
         TaskControlError::Closed,
         TaskControlError::NotFound,
         TaskControlError::InvalidLimit,
+        TaskControlError::InvalidId(crate::ParseTaskIdError),
     ];
     control.extend(stores().into_iter().map(TaskControlError::Storage));
     classified(control);
