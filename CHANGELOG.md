@@ -152,6 +152,7 @@
 
 ### 新增
 
+- 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
 - Session 与认证记录可存进 `SeaOrmPlugin` 连接的共享库：`SessionPlugin::database()`、`AuthPlugin::with_database(validator)`、`AuthGuard::with_database(validator)`，另增 `From<GuardName> for AuthGuard` 与 `DatabaseConfig::is_process_local()`。
 - `Plugin::embedded_plugins()`：内部承担其他 plugin 职责的组合 plugin 按类型列出它们，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 同一口径；`FlyAccountPlugin` 在 `fly-database` 下列出 `SessionPlugin` 与 `AuthPlugin`，只注册 `FlyAccountPlugin::database` 的应用照常写 `session`、`auth` 段。见 [PLUGIN.md 的 Plugin trait](docs/PLUGIN.md#3-plugin-trait-的完整表面)。
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。

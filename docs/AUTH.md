@@ -109,7 +109,7 @@ impl GuardAccess for AdminAccess {
 }
 ```
 
-handler 用 `AppCtx` 检查 primary guard 的身份：`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403 `forbidden`，没有身份时返回 401 `unauthorized`，身份因认证存储故障缺席时返回 503 `authentication_unavailable`，来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`，来源返回的角色或权限不符合下文约束（`Grants::new` 的 `GrantsError` 经 `?` 成为 `AccessError::InvalidGrants`）时返回 500 `authorization_invalid_grants`，重试不会成功；两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSocket 的 `Ws`、`TaskCtx` 与 `ResidentCtx` 都经 prelude 引入的 `AppCtxAccess` 提供同一组 `require_identity`、`grants`、`grants_for`、`require_role` 与 `require_permission`，`Ws` 按升级请求时的身份判定，没有请求的上下文按没有身份处理。`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403 `forbidden`，没有身份时返回 401 `unauthorized`，身份因认证存储故障缺席时返回 503 `authentication_unavailable`，来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`，来源返回的角色或权限不符合下文约束（`Grants::new` 的 `GrantsError` 经 `?` 成为 `AccessError::InvalidGrants`）时返回 500 `authorization_invalid_grants`，重试不会成功；两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 

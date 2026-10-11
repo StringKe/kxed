@@ -13,6 +13,13 @@ pub trait GuardAccess: Send + Sync + 'static {
     fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a>;
 }
 
+/// builder 收 `impl GuardAccess`；同一个来源要注册到多个 guard 时传 `Arc` 进来。
+impl<T: GuardAccess + ?Sized> GuardAccess for Arc<T> {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
+        (**self).grants(identity)
+    }
+}
+
 /// `Unavailable` 是来源故障（503，可重试）；`InvalidGrants` 是来源数据不符合 [`Grants::new`] 的约束（500，重试不会成功）。
 /// 来源里写 `Grants::new(roles, permissions)?` 即按后者上报。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

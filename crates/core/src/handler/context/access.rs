@@ -1,10 +1,12 @@
 use super::AppCtx;
-use crate::{AppErr, ConfigError, ConfigSection};
+use crate::access::Grants;
+use crate::{AppErr, ConfigError, ConfigSection, Identity};
+use std::future::Future;
 use std::sync::Arc;
 
-/// 所有上下文读依赖与配置的唯一入口，对任何 `AsRef<AppCtx>` 生效；facade prelude 匿名引入。
-/// 不用 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有 request，`identity` 等方法会静默返回空。
-/// 缺省 `#[on]` 与 `#[dispatch]` 的 `&AppCtx` 同样没有 request，这一点由教程与 SPEC 第 5.1 节写明。
+/// 所有上下文读依赖、配置与权限判定的唯一入口，对任何 `AsRef<AppCtx>` 生效；facade prelude 匿名引入。
+/// 不用 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有 request，`identity` 等方法会静默返回空；
+/// 这里只放 `require_*` 与 `grants*`，没有 request 时它们明确返回 401。
 pub trait AppCtxAccess {
     /// 传给只收 `&AppCtx` 的业务辅助函数时用。
     fn app(&self) -> &AppCtx;
@@ -35,6 +37,36 @@ pub trait AppCtxAccess {
     /// 本进程的配置环境，按环境区分行为时读它，不必取 `ConfigRepository` state。
     fn environment(&self) -> Result<String, ConfigError> {
         self.app().environment()
+    }
+
+    /// 没有身份 401，认证存储不可用 503；WebSocket 按升级请求时的身份判定。
+    fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
+        self.app().require_identity()
+    }
+
+    fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
+        self.app().require_identity_for(guard)
+    }
+
+    /// primary guard 身份的角色与权限，来源是 `AuthPlugin::with_access` 注册的 `GuardAccess`。
+    fn grants(&self) -> impl Future<Output = Result<Grants, AppErr>> + Send {
+        self.app().grants()
+    }
+
+    fn grants_for(&self, guard: &str) -> impl Future<Output = Result<Grants, AppErr>> + Send {
+        self.app().grants_for(guard)
+    }
+
+    /// 缺少角色 403；没有身份 401。
+    fn require_role(&self, role: &str) -> impl Future<Output = Result<(), AppErr>> + Send {
+        self.app().require_role(role)
+    }
+
+    fn require_permission(
+        &self,
+        permission: &str,
+    ) -> impl Future<Output = Result<(), AppErr>> + Send {
+        self.app().require_permission(permission)
     }
 }
 
@@ -103,6 +135,61 @@ mod tests {
         assert_eq!(missing.status(), StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(missing.code(), Some("state_missing"));
         assert_eq!(missing, ctx.0.require_state::<String>().unwrap_err());
+    }
+
+    struct Admins;
+
+    impl crate::access::GuardAccess for Admins {
+        fn grants<'a>(&'a self, _: &'a Identity) -> crate::access::AccessFuture<'a> {
+            Box::pin(async {
+                Grants::new(["admin"], ["notes.*"]).map_err(crate::access::AccessError::from)
+            })
+        }
+    }
+
+    fn signed_in() -> Probe {
+        let state = AppState::default();
+        let mut registry = crate::access::GuardAccessRegistry::new();
+        let guard = crate::GuardName::new("user").unwrap();
+        assert!(registry.register(
+            guard.clone(),
+            Arc::new(Admins),
+            std::time::Duration::from_secs(5)
+        ));
+        state.insert("test", registry).unwrap();
+        let request = crate::RequestContext::new("request", state);
+        let identity = Identity::new(guard, "7", "session").unwrap();
+        request.set_identity(Arc::new(identity)).unwrap();
+        Probe(AppCtx::with_request(request))
+    }
+
+    fn send<T: Send>(value: T) -> T {
+        value
+    }
+
+    #[tokio::test]
+    async fn any_context_checks_roles_and_permissions_like_its_app_context() {
+        let ctx = signed_in();
+        assert_eq!(ctx.require_identity().unwrap().subject(), "7");
+        assert!(ctx.require_identity_for("api").is_err());
+        send(ctx.require_role("admin")).await.unwrap();
+        ctx.require_permission("notes.create").await.unwrap();
+        assert!(ctx.grants().await.unwrap().has_role("admin"));
+        assert!(ctx.grants_for("user").await.unwrap().has_role("admin"));
+        let denied = ctx.require_role("owner").await.unwrap_err();
+        assert_eq!(denied, AppErr::forbidden());
+        let denied = ctx.require_permission("billing.read").await.unwrap_err();
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+        let detached = Probe(AppCtx::new(AppState::default()));
+        assert_eq!(
+            detached.require_role("admin").await.unwrap_err(),
+            AppErr::unauthorized()
+        );
+        assert_eq!(
+            detached.require_identity().unwrap_err(),
+            AppErr::unauthorized()
+        );
     }
 
     #[test]
