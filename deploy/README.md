@@ -52,8 +52,10 @@ docker build -f examples/full-backend/Dockerfile \
 | Task、Cron 与 MapReduce 状态（SQL） | `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children`，各表按 `namespace` 列区分部署 | 必须 | 已接纳未完成的 Task、计划与图状态全部丢失 |
 | Task、Cron 与 MapReduce 状态（Redis 或 Valkey） | 前缀为 `kxed:task:{<namespace>}:` 的全部 key，包括 `:format` 标记 | 必须，用该实例的 RDB 或 AOF | 同上；只恢复部分 key 时 `connect` 发现缺少格式标记，按 `CorruptRecord` 拒绝启动 |
 | Search 同步 | 业务库里的 `kxed_search_outbox`、`kxed_search_dead_letter`、`kxed_search_import_progress` | 必须，与业务表取同一时间点 | 未同步的变更与 dead letter 丢失，索引与业务表不一致，需要全量重建索引 |
-| 认证记录（SQL AuthStore） | `kxed_auth_records`、`kxed_auth_subjects` | 必须 | 已签发的可撤销 token 与 session 全部失效，用户重新登录 |
-| Fly 账户 | 应用实现的 `AccountService` 自己的表 | 由应用决定 | 由应用决定 |
+| 认证记录（SQL AuthStore，含 `AuthPlugin::with_database` 与 `FlyAccountPlugin::database`） | `kxed_auth_records`、`kxed_auth_subjects` | 必须 | 已签发的可撤销 token 与 session 全部失效，用户重新登录 |
+| SQL session（`SessionPlugin::database`、`SessionPlugin::sql`、`FlyAccountPlugin::database`） | 业务库的 `kxed_session_records` | 不需要 | 用户重新登录 |
+| Fly 账户（`SeaOrmAccountService`） | 迁移 `m20261011_000001_fly_account_tables` 建出的 `fly_users`、`fly_tenants`、`fly_memberships`、`fly_login_limits`、`fly_recovery_codes` | 必须，与认证记录取同一时间点 | 账户、租户成员关系、TOTP 与恢复码丢失，用户无法登录 |
+| Fly 账户（应用自己实现的 `AccountService`） | 应用自己的表 | 由应用决定 | 由应用决定 |
 | 业务数据 | 应用的业务库 | 由应用决定 | 由应用决定 |
 | Redis 上的 HTTP session 与 cache | `SessionPlugin`、`CachePlugin` 的 Redis key | 不需要 | 用户重新登录，cache 冷启动 |
 
@@ -257,7 +259,7 @@ docker run --rm --env-file my-app.env -e KXED_CONFIG_CHECK=1 my-app:local
 Livecell 应用在 N>1 下部署前逐项确认下列动作，合同与原因见 [LIVECELL.md 第 8 节](../docs/LIVECELL.md#8-多进程与部署)：
 
 - Fabric 配置 PSK 与 seeds，page 状态的跨节点转发依赖它，见 [8.2](../docs/LIVECELL.md#82-跨节点透明代理与集群扇出)。
-- session 用共享存储：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或用 `SessionPlugin::database()` 存进 `SeaOrmPlugin` 连接的共享库；认证记录用共享库的 `SqlAuthStore`，Fly 应用用 `FlyAccountPlugin::database(accounts)` 同时覆盖认证记录与 session，见 [AUTH.md](../docs/AUTH.md)。
+- session 用共享存储：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或用 `SessionPlugin::database()` 存进 `SeaOrmPlugin` 连接的共享库；认证记录用 `AuthPlugin::new().with_database(accounts)` 存进同一个共享库，Fly 应用用 `FlyAccountPlugin::database(accounts)` 同时覆盖认证记录与 session，见 [AUTH.md](../docs/AUTH.md)。
 - `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 的内容在全部实例上一致，或用 `livecell.assets.publish_dir` 加 `livecell.assets.base_url` 发布到共享位置，见 [8.4](../docs/LIVECELL.md#84-部署硬约束)。
 - 负载均衡不需要会话粘性，但要透传 WebSocket upgrade。
 - `livecell.forward.trusted_proxy` 与 `fly.accounts.trusted_proxy` 保持缺省 `inherit`，跟随上文的 `security.trusted_proxy.policy`；本进程没有装载 SecurityPlugin 时再单独设，键说明见 [配置参考](../docs/CONFIGURATION.md)。

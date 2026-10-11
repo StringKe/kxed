@@ -14,7 +14,19 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 接入业务认证
 
-调用方提供数据源与隔离 namespace，框架不根据进程数量切换存储。SQL 连接由应用创建和关闭；各实例使用相同 namespace 和共享数据库。SQL 存储支持 PostgreSQL、MySQL、TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
+框架不根据进程数量切换存储，各实例连同一个共享数据库就共享登录态。SQL 存储支持 PostgreSQL、MySQL、TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）与 SQLite；SQLite 开启 `storage-sqlite`，MySQL 与 TiDB 都开启 `storage-mysql`。TiDB Cloud 连接串需带 `ssl-mode=VERIFY_IDENTITY`。
+
+日常写法是同时注册 `SeaOrmPlugin`，认证记录存进它连接的库：
+
+```rust
+use kxed_plugin_auth::{AuthPlugin, AuthSessionValidator};
+
+fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
+    AuthPlugin::new().with_database(accounts).with_sessions()
+}
+```
+
+`with_database` 要求 `DatabaseCapability`，start 时在 `SeaOrmPlugin` 的库上按 `audit.actor_id_type` 执行 `SqlAuthStore::migrate`，并以 guard 名为 namespace 构造 `SqlAuthStore`。连接不归 `SeaOrmPlugin` 管理，或要自选 namespace 时，自己建表并构造存储，再交给 `with_store`：
 
 ```rust
 use kxed_core::audit::AuditConfig;
@@ -33,7 +45,7 @@ async fn authentication(
 }
 ```
 
-连接池已由 `SeaOrmPlugin` 管理时写 `AuthPlugin::new().with_database(accounts).with_sessions()`：它要求 `DatabaseCapability`，start 时在 `SeaOrmPlugin` 的库上按 `audit.actor_id_type` 执行 `SqlAuthStore::migrate` 并以 guard 名为 namespace 构造 `SqlAuthStore`，应用不再手写上面这段。
+这时 SQL 连接由应用创建和关闭，各实例使用相同 namespace。
 
 `with_sessions()` 要求同时注册 `SessionPlugin`。生产环境为 cookie 数据提供共享 SessionStore，例如现有 Redis adapter；认证记录与 cookie 数据必须都可由接入实例读取。仅使用 bearer token 时省略 `with_sessions()`。`MemoryAuthStore::new(capacity)` 用于明确接受进程内语义的场景；N>1 下它与连到内存 SQLite 的 `SqlAuthStore` 需要 `fabric.allow_process_local` 列出 `auth`，否则带 seeds 启动的进程 start 失败，见 [进程内数据的判定](../../docs/SCALING.md#进程内数据的判定)。
 
