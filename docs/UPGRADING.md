@@ -4012,7 +4012,7 @@ impl AccountAdmin for MyAccounts {
 
 ## command-non-exhaustive
 
-引入提交：Unreleased
+引入提交：`35c72d97`（2026-10-12）
 
 `kxed::command` 的 `Output`、`Cell`、`CommandTier`、`ArgKind` 与 `RouteKind` 加 `#[non_exhaustive]`，跨 crate 的穷尽 `match` 编译失败；`matches!`、`let .. else` 与构造变体不受影响。
 
@@ -4024,7 +4024,7 @@ rg -n 'match .*(Output|Cell|CommandTier|ArgKind|RouteKind)|(Output|Cell|CommandT
 
 ## dead-letter-commands-bounded
 
-引入提交：Unreleased
+引入提交：`b0287634`（2026-10-12）
 
 | 命令 | 变化 |
 |---|---|
@@ -4057,7 +4057,7 @@ done
 
 ## command-process-refusals
 
-引入提交：Unreleased
+引入提交：`94bfab76`（2026-10-12）
 
 命令进程里四种出站调用从静默成功或等待重试改为立即拒绝，命令以 69 退出，stderr 附一行 note 说明是命令进程拒绝了它们：
 
@@ -4076,7 +4076,7 @@ rg -n 'ctx\.(push|broadcast|resident)' -g '*.rs'
 
 ## command-process-local-database
 
-引入提交：Unreleased
+引入提交：`2aabafd7`（2026-10-12）
 
 `database.url` 是 SQLite 内存库（`sqlite::memory:` 或带 `mode=memory`）时，`migrate status/up/down`、`search status/dead list/dead retry/relay run` 与全部 `fly` 命令以 69 退出并报 `the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data`；此前它们在命令进程自己的空库上执行并以 0 退出。`fly` 的判定在开了 `livecell-fly-seaorm` 时生效。`App::call` 同样启动一个命令进程，结论相同。`DatabaseCapability` 新增 `is_process_local()` 与 `require_shared(&ctx)`。
 
@@ -4088,7 +4088,7 @@ rg -n 'sqlite::memory:|mode=memory' -g '*.rs' -g '*.toml' -g '*.env'
 
 ## account-admin-roster
 
-引入提交：Unreleased
+引入提交：`23153316`（2026-10-12）
 
 `kxed::plugins::livecell::fly::account::AccountAdmin` 新增四个必选方法与类型 `AccountRecord`（字段 `id`、`username`、`display_name`、`disabled`、`totp_enabled`）：
 
@@ -4118,7 +4118,7 @@ ALTER TABLE fly_users ADD COLUMN disabled BOOLEAN NOT NULL DEFAULT 0;
 
 ## fly-terminal-prompt
 
-引入提交：Unreleased
+引入提交：`bdea2627`（2026-10-12）
 
 stdin 是终端时 `fly user create`、`fly user password` 不回显地提示输入密码两次并比对，`fly totp import` 提示输入一次密钥；此前终端上以 64 退出，要求从管道给出密码。`fly user password` 在终端上先走破坏性确认再提示，不带 `--force` 也能执行。stdin 不是终端时行为不变：取第一行，`fly user password` 仍要带 `--force`。
 
@@ -4130,7 +4130,7 @@ rg -n 'fly (user (create|password)|totp import)' -g '*.sh' -g '*.yaml' -g 'Makef
 
 ## livecell-forward-command-process
 
-引入提交：Unreleased
+引入提交：`aefa2de5`（2026-10-12）
 
 部署配置写了 `livecell.forward.enabled = true` 时，此前每条启动档命令都在 `LivecellPlugin` build 处失败并报 `Livecell forward requires PUBLIC_CONNECTIONS`（命令进程强制 `server.public.enabled = false`），而 `config check` 通过。现在命令进程把这个键按 `false` 处理，不建转发器。
 
