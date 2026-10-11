@@ -533,3 +533,4 @@
 - 仓库工具链升到 Rust `1.98.1`，`rust-toolchain.toml` 是唯一版本来源；xtask 不改写 `PATH` 与 `RUSTUP_TOOLCHAIN`，全局 mise 的 rust 版本覆盖仓库版本时 gate 的 `msrv` 步骤失败并提示设置 `idiomatic_version_file_enable_tools rust`。
 - all-features 构建并入默认 `target/`，gate、release 与 `services rounds` 不再设置 `CARGO_TARGET_DIR=target/all-features`；guide-check、package-consumers 与 `readme-consumer` 的独立 workspace 以 `CARGO_INCREMENTAL=0` 构建。
 - CONTRIBUTING 新增提交规则：改变行为的提交带上合同、CHANGELOG 与 UPGRADING。
+- full-backend 示例的业务 TCP 首帧与 UDP 数据报改为携带与 HTTP 相同的 JWT，验过才 bind 到 `tcp:<sub>`、`udp:<sub>`；本地演示密钥的回环守卫同时检查 `server.websocket.bind`；部署协议 smoke 随之发送 JWT。

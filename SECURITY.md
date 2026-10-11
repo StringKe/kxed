@@ -76,7 +76,7 @@ SSE 与流式 gRPC 不受 `handler_timeout` 约束，request permit 一直持有
 
 已读入的请求体合计受 `server.http.max_in_flight_body_bytes` 约束（默认 `max(64MiB, max_body_bytes, grpc.max_message_bytes)`），满额时带请求体的新请求返回 503（code `request_body_budget_exhausted`）。并发上传大请求体的客户端因此不能让请求体占用的内存超出这项预算，代价是预算耗尽期间其他带请求体的请求也被拒绝，需要按来源区分时在 SecurityPlugin 或代理上限流。
 
-UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使服务端回大包，就是反射放大攻击。框架的限制是：`Udp::reply`、`reply_bytes` 与 `bind` 只作用于当前数据报的来源，不能把回复发往任意地址；来源尚未 `bind` 时，同一数据报触发的回复累计不超过入站字节的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`。`bind(uid)` 表示业务已经认证这个来源，之后不再受 3 倍预算约束，所以业务必须在认证之后才 `bind`。
+UDP 来源地址可以伪造，攻击者伪造受害者地址发小包、诱使服务端回大包，就是反射放大攻击。框架的限制是：`Udp::reply`、`reply_bytes` 与 `bind` 只作用于当前数据报的来源，不能把回复发往任意地址；来源尚未 `bind` 时，同一数据报触发的回复累计不超过入站字节的 3 倍，超出返回 `Reject::TooLarge` 并计入 `kxed_udp_reply_reject_total{reason="amplification"}`。`bind(uid)` 表示业务已经认证这个来源，之后不再受 3 倍预算约束，所以业务必须在认证之后才 `bind`。数据报里的 token 只证明发包人持有它，不证明来源地址属于他：攻击者用自己的合法 token 伪造受害者地址发包，就能让受害者地址被 bind 并解除预算，明文 UDP 里的 token 还可能被嗅探后重放。公网上要证明地址归属，先向来源回一个随机 nonce，收到带同一 nonce 的回包后再 `bind`。
 
 ### Livecell
 

@@ -6,6 +6,7 @@ use kxed::axum::extract::FromRequestParts;
 use kxed::axum::http::request::Parts;
 use kxed::config::{ConfigError, ConfigRepository};
 use kxed::identity::Identity;
+use kxed::plugins::auth::jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -37,22 +38,27 @@ pub(super) fn require_auth(mut loader: ConfigLoader) -> Result<ConfigLoader, Con
     Ok(loader)
 }
 
-/// local overlay 的 JWT 与 cookie 密钥公开在仓库里，任何人都能用它们伪造身份，只允许绑在回环地址上。
+/// local overlay 的 JWT 与 cookie 密钥公开在仓库里，任何人都能用它们伪造身份，HTTP 与独立的 WebSocket 监听都只允许绑在回环地址上。
 pub(super) fn local_keys_on_loopback(repository: &ConfigRepository) -> Result<(), ConfigError> {
     if repository.environment() != "local" {
         return Ok(());
     }
-    let bind: String = repository.get("server.http.bind")?;
-    if bind
-        .parse::<SocketAddr>()
-        .is_ok_and(|address| address.ip().is_loopback())
-    {
+    let mut binds = vec![repository.get::<String>("server.http.bind")?];
+    if repository.contains("server.websocket.bind")? {
+        binds.extend(repository.get::<Option<String>>("server.websocket.bind")?);
+    }
+    if binds.iter().map(String::as_str).all(loopback) {
         return Ok(());
     }
     Err(ConfigError::section(
         "auth",
-        "the local environment carries the repository's public demo keys; bind server.http.bind to loopback or select KXED_ENV=production with injected keys",
+        "the local environment carries the repository's public demo keys; bind server.http.bind and server.websocket.bind to loopback or select KXED_ENV=production with injected keys",
     ))
+}
+
+fn loopback(bind: &str) -> bool {
+    let address = bind.parse::<SocketAddr>();
+    address.is_ok_and(|address| address.ip().is_loopback())
 }
 
 pub(super) fn install(app: App) -> App {
@@ -67,6 +73,23 @@ impl GuardAccess for ClaimRoles {
     async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
         Ok(Grants::roles_only(identity.metadata(ROLE_CLAIM))?)
     }
+}
+
+#[derive(Deserialize)]
+struct Claims {
+    sub: String,
+}
+
+/// 业务 TCP 与 UDP 没有 HTTP 认证层，凭据是同一把部署密钥签发的 JWT：签名、issuer、audience 与到期都验过才返回 subject。
+pub(super) fn verified_subject(ctx: &impl AsRef<AppCtx>, token: &[u8]) -> Option<String> {
+    let repository = ctx.as_ref().state::<ConfigRepository>()?;
+    let secret: String = repository.get("auth.jwt.secret").ok()?;
+    let key = DecodingKey::from_base64_secret(&secret).ok()?;
+    let mut validation = Validation::new(Algorithm::HS256);
+    validation.set_issuer(&[ISSUER]);
+    validation.set_audience(&[AUDIENCE]);
+    let claims = decode::<Claims>(token, &key, &validation).ok()?.claims;
+    Some(claims.sub)
 }
 
 /// 推送、广播和 Task 入口要求 `operator` 角色，缺少时 403 `forbidden`；普通用户 token 只能绑定自己的 uid。

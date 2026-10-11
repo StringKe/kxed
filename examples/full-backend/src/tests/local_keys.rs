@@ -40,6 +40,20 @@ fn local_demo_keys_refuse_a_non_loopback_bind() {
     );
 }
 
+/// 只把独立的 WebSocket 监听绑到回环之外，同样拒绝：`/ws` 也认这把公开的 JWT 密钥。
+#[test]
+fn local_demo_keys_refuse_a_non_loopback_websocket_bind() {
+    let repository = loader("local", "127.0.0.1:8080")
+        .unwrap()
+        .with_override("server.websocket.bind", "0.0.0.0:8081")
+        .unwrap()
+        .load()
+        .unwrap();
+    let error = access::local_keys_on_loopback(&repository)
+        .expect_err("a non-loopback WebSocket bind is refused");
+    assert!(error.to_string().contains("public demo keys"), "{error}");
+}
+
 /// production 不带演示密钥，公网绑定照常放行，密钥是否注入由各 section 自己校验。
 #[test]
 fn other_environments_may_bind_beyond_loopback() {

@@ -109,7 +109,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 
 `/plugins` 读写 session 计数、做一次 cache 写读并 ping 数据库，返回 `{"visits":N,"backend":"process_local"|"shared","cache":"ready","database":"ready","redis":"ready"|"not_configured"}`：`backend` 是 cache 的实际后端，`redis` 表示是否配置了 `redis.url`。`/openapi.json` 是 `utoipa` 从 handler 注解生成的 OpenAPI 文档，经 `App::axum_router` 挂载；WebSocket、业务 TCP 与 UDP 不在其中。数据库 ping 失败、session backend 故障或超时返回带 `Retry-After: 1` 的 503，与 Task 接口的暂时不可用同口径；session 记录编解码失败与缓存自检失败返回 500。
 
-业务 TCP 与 UDP 各注册一个名为 `main` 的监听（`App::tcp("main", ..)`、`App::udp("main", ..)`）。业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是登录名，连接 bind 到 uid `tcp:<登录名>` 但不加入任何 topic，后续帧原样 echo。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是登录名；handler 把来源地址绑定到 uid `udp:<登录名>` 后原样 reply，因此 `/push/udp%3A<登录名>` 也能写回该活动 UDP mapping。
+业务 TCP 与 UDP 各注册一个名为 `main` 的监听（`App::tcp("main", ..)`、`App::udp("main", ..)`）。业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是与 HTTP 相同的 JWT，验过签名、`iss`、`aud` 与 `exp` 后连接 bind 到 uid `tcp:<sub>`，不加入任何 topic，后续帧原样 echo；验不过的连接照常 echo，但不 bind。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是 JWT；验过后 handler 把来源地址绑定到 uid `udp:<sub>` 再原样 reply，因此 `/push/udp%3A<sub>` 能写回该活动 UDP mapping；验不过的数据报只在 3 倍回复预算内 reply，不 bind。
 
 ## 安全边界
 
@@ -122,7 +122,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
 | `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
 
-WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 协议没有凭据字段，它们声称的 uid 落在 `tcp:`、`udp:` 前缀下，不会与 JWT 证明的数字 uid 重叠；未认证连接也不加入 `lobby`，收不到只面向 JWT 用户的 topic 广播。真实业务要在这两种协议里自行认证。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
+WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 没有 HTTP 认证层，`access::verified_subject` 用同一把部署密钥校验第一帧或数据报里的 JWT，验过才 `bind`。UDP 上的 JWT 只证明发包人持有 token，不证明来源地址归属，示例没有做 [`SECURITY.md`](../../SECURITY.md#连接与-udp) 所说的 nonce 质询应答，公网部署要先补上；它们的 uid 落在 `tcp:`、`udp:` 前缀下，与 WebSocket 的数字 uid 分开。TCP 连接不加入 `lobby`，收不到只面向 WebSocket 用户的 topic 广播。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
 
 ## 游戏房间：Resident tick 与放置亲和
 

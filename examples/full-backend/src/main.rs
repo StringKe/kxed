@@ -10,8 +10,7 @@ mod tasks_api;
 mod tests;
 
 use access::Operator;
-use kxed::bytes::BytesMut;
-use kxed::net::{Tcp, TcpService, Udp, UdpService, Uid};
+use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
 use kxed::tracing;
 
@@ -177,11 +176,14 @@ async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
     Ok(())
 }
 
+/// 第一帧是与 HTTP 同一把部署密钥签发的 JWT，验过才 bind；验不过的连接照常 echo，但 `push` 找不到它。
 async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
     let Some(login) = socket.recv().await? else {
         return Ok(());
     };
-    socket.bind(claimed_uid(b"tcp:", &login))?;
+    if let Some(subject) = access::verified_subject(&socket, &login) {
+        socket.bind(format!("tcp:{subject}"))?;
+    }
 
     while let Some(frame) = socket.recv().await? {
         socket.send_bytes(frame)?;
@@ -189,16 +191,11 @@ async fn tcp(mut socket: Tcp) -> Result<(), AppErr> {
     Ok(())
 }
 
+/// 来源地址可以伪造：数据报带验过的 JWT 才 bind 并解除 3 倍回复预算，否则只在预算内 echo。
 async fn udp(packet: Udp) -> Result<(), AppErr> {
-    packet.bind(claimed_uid(b"udp:", packet.bytes()))?;
+    if let Some(subject) = access::verified_subject(&packet, packet.bytes()) {
+        packet.bind(format!("udp:{subject}"))?;
+    }
     packet.reply_bytes(packet.bytes().clone())?;
     Ok(())
-}
-
-/// TCP、UDP 登录没有凭据，声称的 uid 放进独立前缀，不能冒领 WebSocket 上由 JWT 证明的 uid。
-fn claimed_uid(scheme: &[u8], login: &[u8]) -> Uid {
-    let mut uid = BytesMut::with_capacity(scheme.len() + login.len());
-    uid.extend_from_slice(scheme);
-    uid.extend_from_slice(login);
-    Uid(uid.freeze())
 }

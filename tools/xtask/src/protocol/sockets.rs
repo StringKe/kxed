@@ -5,14 +5,15 @@ use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::time::Duration;
 
+/// 业务 TCP 与 UDP 的凭据是与 HTTP 同一把密钥签发的 JWT，验过后 uid 是 `tcp:<sub>`、`udp:<sub>`。
+const SOCKET_SUBJECT: &str = "2001";
+
 pub fn check_tcp(options: &Options) -> Result<()> {
+    let login = options.signer.user(SOCKET_SUBJECT)?;
     let mut stream = TcpStream::connect((&*options.host, options.tcp_port))?;
     stream.set_read_timeout(Some(Duration::from_secs(3)))?;
     stream.set_write_timeout(Some(Duration::from_secs(3)))?;
-    for payload in [
-        b"tcp-smoke-user".as_slice(),
-        b"tcp-smoke-payload".as_slice(),
-    ] {
+    for payload in [login.as_bytes(), b"tcp-smoke-payload".as_slice()] {
         stream.write_all(&(payload.len() as u32).to_le_bytes())?;
         stream.write_all(payload)?;
     }
@@ -30,18 +31,15 @@ pub fn check_udp(options: &Options) -> Result<()> {
     let socket = UdpSocket::bind("0.0.0.0:0")?;
     socket.connect((&*options.host, options.udp_port))?;
     socket.set_read_timeout(Some(Duration::from_secs(1)))?;
-    let payload = b"udp-smoke-user";
+    let token = options.signer.user(SOCKET_SUBJECT)?;
+    let payload = token.as_bytes();
     retry("UDP bind and echo", Duration::from_secs(30), || {
         socket.send(payload)?;
         let response = receive(&socket)?;
         ensure!(response == payload, "unexpected UDP echo");
         Ok(())
     })?;
-    // 未认证的 UDP 登录落在 `udp:` 前缀下，与 JWT 证明的 WebSocket uid 分开。
-    let path = format!(
-        "/push/{}",
-        percent_encode(&[b"udp:", payload.as_slice()].concat())
-    );
+    let path = format!("/push/udp%3A{SOCKET_SUBJECT}");
     let body = br#"{"text":"udp-server-push"}"#;
     retry("UDP server push", Duration::from_secs(30), || {
         let response = http::ok(options, "POST", &path, Some(body))?;
@@ -64,16 +62,4 @@ fn receive(socket: &UdpSocket) -> Result<Vec<u8>> {
         .context("could not receive UDP datagram")?;
     response.truncate(length);
     Ok(response)
-}
-
-fn percent_encode(input: &[u8]) -> String {
-    let mut output = String::new();
-    for byte in input {
-        if byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.' | b'~') {
-            output.push(*byte as char);
-        } else {
-            output.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    output
 }

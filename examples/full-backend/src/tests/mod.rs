@@ -2,9 +2,9 @@ mod frame;
 mod local_keys;
 mod openapi;
 mod token;
+mod transport;
 
 use super::{build_app, resources};
-use frame::{read_frame, write_frame};
 use kxed::prelude::*;
 use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use kxed::testing::TestApp;
@@ -254,28 +254,6 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
         }
         let unbound = post_json(address, "/push/1002", &text_body("hello"), Some(&operator)).await;
         assert_eq!(unbound.status, 404, "{}", unbound.body);
-        running.shutdown().await.unwrap();
-    });
-}
-
-#[test]
-fn anonymous_tcp_clients_do_not_receive_lobby_broadcasts() {
-    run(|running| async move {
-        let mut tcp = running.tcp("main").await.unwrap().into_stream();
-        write_frame(&mut tcp, b"mallory").await;
-        write_frame(&mut tcp, b"ready").await;
-        assert_eq!(read_frame(&mut tcp).await, b"ready");
-        let operator = token::operator();
-        let broadcast = post_json(
-            &running,
-            "/broadcast/lobby",
-            &text_body("operator only"),
-            Some(&operator),
-        )
-        .await;
-        assert_eq!(broadcast.status, 200, "{}", broadcast.body);
-        write_frame(&mut tcp, b"after").await;
-        assert_eq!(read_frame(&mut tcp).await, b"after");
         running.shutdown().await.unwrap();
     });
 }
