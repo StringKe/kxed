@@ -77,9 +77,15 @@ AWS 参考环境 ssh 放置 3 次 N=1 中位数在 `d12a3841` 为 32,424/s（三
 
 #### perf-smoke 拦截能力的反例
 
-perf-smoke 的两项放宽（S16 预算或任一面过载恢复首次 FAIL 时只复跑出问题的面一次、`kxed-gates` 数值门槛 3 次多数通过）之后，没有「已知回退仍判 FAIL」的样本，见 [perf-smoke 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md#缺少的反例)。复跑放过的是只在单个短窗口出现的失败：预算拦得住两次都超限的回退，过载恢复拦得住恢复吞吐两次都低于容量 80% 的回退，第二次偶然过线的真实回退会判 PASS。每次复跑都在 verify-all 记录的「perf-smoke 明细」里留一行 `INFO rerun <面>`，写明首轮的 `SURFACE_FAIL` 原因（第 3.10 节），最终 PASS 是否来自复跑可以从记录看出。回退区间的旧 binary 不能直接拿来跑：S16 的 `SURFACE_BUDGET` 输出在 `46379d72` 才加入，`03319be9`（86.6µs 一级）的 `kxed-surfaces` 只会因缺行判 FAIL，证明不了复跑口径。
+perf-smoke 的两项放宽是 S16 预算或任一面过载恢复首次 FAIL 时只复跑出问题的面一次，以及 `kxed-gates` 数值门槛 3 次多数通过。复跑放过的是只在单个短窗口出现的失败：预算拦得住两次都超限的回退，过载恢复拦得住恢复吞吐两次都低于容量 80% 的回退，第二次偶然过线的真实回退会判 PASS。每次复跑都在 verify-all 记录的「perf-smoke 明细」里留一行 `INFO rerun <面>`，写明首轮的 `SURFACE_FAIL` 原因（第 3.10 节），最终 PASS 是否来自复跑可以从记录看出。
 
-解除条件：在当前 HEAD 的独立 worktree 里注入同量级回退，让 S16 `cpu_us_per_op` 回到 86.6µs 一级、让某一面（如 S5）撤负载后的恢复吞吐稳定低于容量的 80%、或让 F2 cancel 稳定低于 1,000/s，用该 worktree 的 `cargo xtask perf-smoke` 各跑一次：前两种首次与复跑都 FAIL 并判 FAIL、记录里有对应的 `INFO rerun` 行，F2 的 3 次都出现 `FAIL_RATE` 并判 FAIL，结果写进记录。
+冒烟的判定只读测量输出，不启动进程（`tools/xtask/src/perf_smoke/judge.rs`），`tools/xtask/src/perf_smoke/judge_tests.rs` 把三种稳定回退注入样本输出，走与真实运行相同的判定：S16 `cpu_us_per_op` 首轮与复跑都是 86.6µs（`03319be9` 一级），S5 撤负载后的恢复吞吐两次都低于容量的 80%，F2 cancel 在 3 次 `kxed-gates` 里都是 988/s。三种都判 FAIL，前两种留下对应的 `INFO rerun` 行，S16 的预算行取自复跑输出；对照样本里首轮超限、复跑回到预算内时判 PASS 并保留 `INFO rerun` 行，3 次中只有 1 次 `FAIL_RATE` 时判 PASS，2 次时判 FAIL。`kxed-surfaces` 对 86.6µs 打出预算 FAIL 由 `benchmark/src/bin/surfaces/budgets.rs` 的单测覆盖。回退区间的旧 binary 不能直接拿来跑：S16 的 `SURFACE_BUDGET` 输出在 `46379d72` 才加入，`03319be9` 的 `kxed-surfaces` 只会因缺行判 FAIL。
+
+要在真实运行上复现时，在当前 HEAD 的独立 worktree 里改测量一侧注入回退，用该 worktree 的 `cargo xtask perf-smoke` 各跑一次，结果写进以 revision 命名的记录：
+
+- S16：在 `benchmark/src/bin/surfaces/sweep/mod.rs` 的 `budget_inputs` 里把 `cpu_us_per_op` 乘 1.4，校准主机上约 62µs 升到 86µs 以上；
+- 过载恢复：在 `benchmark/src/bin/surfaces/sweep/overload.rs` 里把读到的恢复完成数乘 0.7；
+- F2：在 `benchmark/src/bin/gates/framework/jobs.rs` 的 cancel 循环里每次 `cancel` 前加 1.1ms 的 `std::thread::sleep`，cancel 稳定低于 1,000/s。
 
 ## 2. 产品预算
 
@@ -644,7 +650,7 @@ S22 的体积与 morph 耗时在功能门禁 `browser-regression`（`plugins/liv
 
 `cargo xtask perf-smoke` 是本机可判定的短时性能冒烟，是 `cargo xtask release` 的最后一步，也可以单独运行；它不进日常 gate。它以 release 构建 `kxed-gates` 与 `kxed-surfaces`，依次运行 3 次 `kxed-gates --single-process`、一次 `kxed-gates --channel-control 16384 32`（第 3.1 节的通道对照，只取 16KiB、窗口 32 这一组，每轮 500ms、3 轮交替），以及 N=1 下的 S1、S2、S3、S4、S5、S7、S9、S10、S13、S15、S16、S25（每面 2 s、3 次），全程约 14 分钟。
 
-`kxed-gates` 失败时把每条失败分两类打印：吞吐与时延的数值门槛（B1、B3 下限，B4 `Busy` 时延，F1、F1d、F2、F3 吞吐下限，F2 到期时延，基线回退）打 `FAIL_RATE`；结果、计数、顺序与准入不对（B2、B4 信用、B4b、已取消的延时 Task 被执行、完成数或校验和不符、MapReduce 顺序与在途上限、framework 指标计数、存储错误、容量 sweep）打 `FAIL_CONTRACT`。冒烟只对 `FAIL_RATE` 按 3 次中多数通过判定，与 B 系列比值取 3 次中位数同一口径：主机瞬时停顿只拖垮一次，稳定的吞吐回退每次都失败。`FAIL_CONTRACT` 出现一次即 FAIL，竞态类缺陷可能 3 次里只现一次，不能表决掉；非零退出却没有任何分类行（崩溃、被杀）也按合同失败处理。放宽为多数通过的样本（`ba54b834` 的一轮 F2 cancel 988/s，其余两次 4,505 与 5,932/s）见 [perf-smoke 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md)；放宽后仍缺「已知回退仍判 FAIL」的反例，第 1.1 节登记为 UNKNOWN 并写了解除条件。
+`kxed-gates` 失败时把每条失败分两类打印：吞吐与时延的数值门槛（B1、B3 下限，B4 `Busy` 时延，F1、F1d、F2、F3 吞吐下限，F2 到期时延，基线回退）打 `FAIL_RATE`；结果、计数、顺序与准入不对（B2、B4 信用、B4b、已取消的延时 Task 被执行、完成数或校验和不符、MapReduce 顺序与在途上限、framework 指标计数、存储错误、容量 sweep）打 `FAIL_CONTRACT`。冒烟只对 `FAIL_RATE` 按 3 次中多数通过判定，与 B 系列比值取 3 次中位数同一口径：主机瞬时停顿只拖垮一次，稳定的吞吐回退每次都失败。`FAIL_CONTRACT` 出现一次即 FAIL，竞态类缺陷可能 3 次里只现一次，不能表决掉；非零退出却没有任何分类行（崩溃、被杀）也按合同失败处理。放宽为多数通过的样本（`ba54b834` 的一轮 F2 cancel 988/s，其余两次 4,505 与 5,932/s）见 [perf-smoke 校准记录](verification/2026-10-07-a7edde7c-perf-smoke-calibration.md)；稳定回退在放宽后仍判 FAIL 的样本反例与状态见第 1.1 节的 [perf-smoke 拦截能力的反例](#perf-smoke-拦截能力的反例)。
 
 S16 没有对照实现，按第 3.9 节的每事件预算判定，缺少 `SURFACE_BUDGET` 或任一项 FAIL 都算失败；首次运行的 `SURFACE_FAIL` 全部来自 S16 的预算超限行（`<key> median X exceeds the Y ceiling`）或任一面的过载恢复行（`overload: median recovery ...`）时，只把出问题的面复跑一次，以复跑结果判定；过载恢复只看撤负载后 1s 的闭环窗口，共享主机的瞬时负载足以让单个窗口低于容量的 80%（[`5acc4b23` 的 S5](verification/2026-10-08-5acc4b23-verify-all-gate-release-bench-deploy-services-up-rounds-fuzz.md) 与 [`ce0ccf10` 校准第 1 次的 S10](verification/2026-10-08-ce0ccf10-perf-smoke-calibration.md#第-1-次的-s10-过载恢复)），真实的恢复回退两次都会失败；还有其他面的 `SURFACE_FAIL` 时不复跑，S16 自身的 `errors=`、`setup:`、`overload rep=` 错误、缺 `SURFACE_BUDGET` 行，以及任一面的 `overload: median goodput ... fell below half` 同样不复跑。每个被复跑的面在判定明细里记一行 `INFO rerun <面>`，内容是首轮的 `SURFACE_FAIL` 原因；比值仍取首轮的 `kxed-surfaces` 输出，复跑只决定 `SURFACES PASS` 与 S16 预算两项；每操作 CPU 在校准画像以外的主机上记 UNKNOWN，这时 S16 只判回执字节，冒烟结论为 `PERF_SMOKE UNKNOWN`。
 
