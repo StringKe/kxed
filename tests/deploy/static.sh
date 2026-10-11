@@ -52,7 +52,7 @@ require_command kubectl
 require_command cargo
 require_command rg
 
-shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh deploy/ec2/*.sh benchmark/aws/*.sh)
+shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh deploy/ec2/*.sh examples/full-backend/*.sh benchmark/aws/*.sh)
 bash -n "${shell_files[@]}"
 if local_tool shellcheck; then
   shellcheck "${shell_files[@]}"
@@ -159,7 +159,8 @@ if rg -n 'value: /metrics|path: /metrics' deploy/k8s/gateway-api deploy/k8s/ingr
 fi
 require_match '^USER 10001:10001$' examples/full-backend/Dockerfile
 require_match '^ENV MALLOC_ARENA_MAX=2 \\$' examples/full-backend/Dockerfile
-require_match '^ENTRYPOINT \["/bin/sh", "-c", "case \\"\$\{1:-serve\}\\" in serve\) /usr/local/bin/kxed-full-backend config check ;; esac && exec /usr/local/bin/kxed-full-backend \\"\$@\\"", "kxed-full-backend"\]$' examples/full-backend/Dockerfile
+# shellcheck source=tests/deploy/static-entrypoint.sh
+source tests/deploy/static-entrypoint.sh
 require_match '^ExecStartPre=/opt/kxed/bin/kxed-full-backend config check$' deploy/ec2/kxed.service
 # 运维命令的包装脚本必须带 unit 的运行用户、工作目录与环境文件，否则命令读到另一份配置与存储。
 for unit_setting in User=kxed Group=kxed WorkingDirectory=/var/lib/kxed EnvironmentFile=/etc/kxed/kxed.env; do

@@ -561,7 +561,7 @@
 ### 仓库
 
 - `examples/fly-tenant` 的 `fly_tenant.seed_password` 改为只有 `seed` 命令必填，不设时服务进程与其余命令照常运行。
-- 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 只在不带参数或第一个参数是 `serve` 时预检，其余参数直接执行（以全局选项开头的启动不预检，写成 `serve --env <name>` 才预检），`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录与环境文件执行命令；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。
+- 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 是入口脚本 `examples/full-backend/entrypoint.sh`，按 binary 的分发规则判定：没有命令词或命令词是 `serve` 时带着命令行的全局选项预检再启动（`serve --env <name>` 与 `--env <name>` 都按所选环境预检），其余参数直接执行，`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录与环境文件执行命令；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。container smoke 加运维命令与 `--env` 启动的断言。
 - `cargo xtask docs-check` 新增规则 `rule_tables`：`docs/README.md` 的规则定位表与 `CONTRIBUTING.md` 的规则模块表各自列出的源文件，必须与 `tools/xtask/src/docs_check/` 下的规则模块一一对应。
 - `cargo xtask docs-check` 新增规则 `command_names`：行内代码与 shell 代码块里 `./app`、`cargo run --` 之后的命令路径必须是代码里声明的命令或命令组；运维命令教程（中英文）的两张命令表与编进 binary 的命令逐条相同；SPEC 第 2 节的破坏性命令清单与 `#[command(destructive)]` 逐条相同。教程因此把 plugin 命令从一句简写改成逐条列出的表，并补上 `serve`。
 

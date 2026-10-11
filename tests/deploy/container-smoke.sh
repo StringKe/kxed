@@ -8,6 +8,7 @@ image="${KXED_IMAGE:-kxed-full-backend:local}"
 container="kxed-full-backend-smoke-$$"
 key_dir="$(mktemp -d)"
 jwt_key_file="$key_dir/jwt_secret"
+staging_dir="$key_dir/staging"
 
 require_command() {
   if ! command -v "$1" >/dev/null 2>&1; then
@@ -16,10 +17,14 @@ require_command() {
   fi
 }
 
-cleanup() {
+remove_container() {
   if docker container inspect "$container" >/dev/null 2>&1; then
     docker container rm --force --volumes "$container" >/dev/null
   fi
+}
+
+cleanup() {
+  remove_container
   rm -rf "$key_dir"
 }
 trap cleanup EXIT
@@ -36,6 +41,73 @@ published_port() {
   printf '%s\n' "${address##*:}"
 }
 
+wait_ready() {
+  local port
+  for ((attempt = 1; attempt <= 120; attempt += 1)); do
+    if [[ "$(docker container inspect --format '{{.State.Running}}' "$container")" != "true" ]]; then
+      break
+    fi
+    port="$(published_port 9090 tcp)"
+    if curl --fail --silent "http://127.0.0.1:$port/readyz" >/dev/null 2>&1; then
+      return
+    fi
+    sleep 0.25
+  done
+  docker logs "$container" >&2
+  echo "FAIL: container did not become ready" >&2
+  exit 1
+}
+
+stop_container() {
+  local exit_code
+  docker stop --time 20 "$container" >/dev/null
+  exit_code="$(docker container inspect --format '{{.State.ExitCode}}' "$container")"
+  if [[ "$exit_code" != "0" ]]; then
+    docker logs "$container" >&2
+    echo "FAIL: SIGTERM shutdown returned container exit code $exit_code" >&2
+    exit 1
+  fi
+}
+
+# 一次性容器带服务容器的环境与卷，命令进程读到同一份配置与 Task 存储。
+run_command() {
+  docker run --rm "${secrets[@]}" "${sandbox[@]}" --volumes-from "$container" "$image" "$@"
+}
+
+# 运维命令不预检：stdout 只能是一份 JSON 文档，混进预检报告时脚本接不住。
+assert_json_command() {
+  local output
+  if ! output="$(run_command "$@")"; then
+    echo "FAIL: docker run <image> $* did not exit 0" >&2
+    exit 1
+  fi
+  if [[ "$output" != [\{\[]* || "$output" == *"config check:"* ]]; then
+    echo "FAIL: docker run <image> $* must print only one JSON document on stdout, got: $output" >&2
+    exit 1
+  fi
+}
+
+# --env 换的是配置环境：预检报告里的环境必须是它选的那个，不能是 image 的 KXED_ENV。
+assert_env_start() {
+  local logs
+  remove_container
+  docker run --detach \
+    --name "$container" \
+    "${secrets[@]}" "${sandbox[@]}" \
+    --volume /var/lib/kxed \
+    --volume "$staging_dir:/etc/kxed/environments/staging:ro" \
+    --publish 127.0.0.1::9090/tcp \
+    "$image" "$@" >/dev/null
+  wait_ready
+  logs="$(docker logs "$container" 2>&1)"
+  if ! grep -q '^environment: staging$' <<<"$logs" || grep -q '^environment: production$' <<<"$logs"; then
+    printf '%s\n' "$logs" >&2
+    echo "FAIL: docker run <image> $* must run the config check for the staging environment" >&2
+    exit 1
+  fi
+  stop_container
+}
+
 require_command docker
 require_command cargo
 require_command curl
@@ -46,16 +118,17 @@ head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
 KXED__AUTH__JWT__SECRET="$(cat "$jwt_key_file")"
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
 export KXED__AUTH__JWT__SECRET KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
+secrets=(
+  --env KXED__AUTH__JWT__SECRET
+  --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64
+  --env KXED__SECURITY__TRUSTED_PROXY__POLICY=peer
+)
+sandbox=(--read-only --cap-drop ALL --security-opt no-new-privileges)
 
 docker run --detach \
   --name "$container" \
-  --env KXED__AUTH__JWT__SECRET \
-  --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
-  --env KXED__SECURITY__TRUSTED_PROXY__POLICY=peer \
-  --read-only \
+  "${secrets[@]}" "${sandbox[@]}" \
   --volume /var/lib/kxed \
-  --cap-drop ALL \
-  --security-opt no-new-privileges \
   --publish 127.0.0.1::8080/tcp \
   --publish 127.0.0.1::9090/tcp \
   --publish 127.0.0.1::9443/tcp \
@@ -94,12 +167,26 @@ if [[ "${#missing[@]}" -ne 0 ]]; then
 fi
 echo "PASS: every framework metric referenced by the dashboard and service alerts is exported"
 
-docker stop --time 20 "$container" >/dev/null
-exit_code="$(docker container inspect --format '{{.State.ExitCode}}' "$container")"
-if [[ "$exit_code" != "0" ]]; then
-  docker logs "$container" >&2
-  echo "FAIL: SIGTERM shutdown returned container exit code $exit_code" >&2
+assert_json_command about --json
+assert_json_command task list --json
+assert_json_command task dead list --json
+echo "PASS: operations commands ran beside the service and printed only their JSON result"
+
+stop_container
+echo "PASS: container handled SIGTERM and exited with code 0"
+
+cp -R examples/full-backend/config/environments/production "$staging_dir"
+chmod -R a+rX "$staging_dir"
+assert_env_start serve --env staging
+assert_env_start --env staging
+echo "PASS: the config check ran for the environment selected by --env, with and without the serve word"
+
+# 没有 overlay 的环境名让预检自己失败；预检若仍按 KXED_ENV 跑，会先报 PASS 再由启动报错。
+report_status=0
+report="$(docker run --rm "${secrets[@]}" "${sandbox[@]}" "$image" serve --env missing 2>&1)" || report_status=$?
+if [[ "$report_status" != "78" ]] || ! grep -q '^config check: FAIL$' <<<"$report" || grep -q '^config check: PASS$' <<<"$report"; then
+  printf '%s\n' "$report" >&2
+  echo "FAIL: serve --env missing must fail the config check with exit code 78, got $report_status" >&2
   exit 1
 fi
-
-echo "PASS: container handled SIGTERM and exited with code 0"
+echo "PASS: an environment without an overlay failed the config check before the server started"
