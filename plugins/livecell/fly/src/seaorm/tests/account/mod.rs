@@ -3,6 +3,7 @@
 
 mod admin;
 mod limits;
+mod roster;
 mod totp;
 
 use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountService, NewAccount};
@@ -38,6 +39,10 @@ pub(super) async fn run(db: &DatabaseConnection) {
     memberships(db).await;
     administration(db).await;
     admin::through_the_shared_service(db).await;
+    roster::accounts_are_shown_and_listed_in_pages(db).await;
+    roster::a_disabled_account_cannot_sign_in(db).await;
+    roster::an_administrator_clears_a_lost_second_factor(db).await;
+    roster::a_failed_import_keeps_the_previous_second_factor(db).await;
     drop_tables(db).await;
 }
 

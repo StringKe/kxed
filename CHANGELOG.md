@@ -184,6 +184,7 @@
 - `task dead retry` 的 `--json` 从数组改为 `{items, next}`，`--all` 一次至多处理 10000 条并新增 `--after <cursor>` 续接；翻页中途的存储错误不再占一行没有 id 的记录，改为在已重放的行之后写到 stderr 并按该错误退出（存储不可用是 69，此前是 1）。`task dead purge` 中途失败时先输出已清除的 `purged`，再按该错误退出，此前不输出。见 [dead-letter-commands-bounded](docs/UPGRADING.md#dead-letter-commands-bounded)。
 - 命令进程里 `ctx.push` 从 `Ok(false)`、`ctx.broadcast` 从 `Ok(())` 改为 `Rejected(Reject::Closed)`（503，code `closed`）；`ctx.resident::<R>(id)` 上的调用立即返回 `ResidentCallError::Closed`（此前等完 `residents.call_retry` 后返回 `Unavailable`）；`#[dispatch]` 函数返回 `DispatchError::NoExecutor`。命令以 69 退出，stderr 附一行 note 指向「提交 Task」。见 [command-process-refusals](docs/UPGRADING.md#command-process-refusals)。
 - `migrate`、`search` 与 `fly` 命令在 `database.url` 是 SQLite 内存库时以 69 拒绝，不再在命令进程自己的空库上执行并报成功；`DatabaseCapability` 新增 `is_process_local()` 与 `require_shared(&ctx)`。见 [command-process-local-database](docs/UPGRADING.md#command-process-local-database)。
+- Fly 账户管理面 `AccountAdmin` 新增必选方法 `show_user`、`list_users`、`set_disabled`、`reset_totp` 与类型 `AccountRecord`，参考实现的 `fly_users` 表新增 `disabled` 列；新增运维命令 `fly user show`、`fly user list`、`fly user disable`、`fly user enable` 与 `fly totp reset`。见 [account-admin-roster](docs/UPGRADING.md#account-admin-roster)。
 - 命令进程里 `livecell.forward.enabled = true` 按 `false` 处理，不再让启动档命令在 `LivecellPlugin` build 处失败。见 [livecell-forward-command-process](docs/UPGRADING.md#livecell-forward-command-process)。
 
 ### 新增
@@ -553,6 +554,7 @@
 - `#[task]` 的返回类型写成单参数别名 `Result<O>` 时，错误类型改取别名里真实的错误类型。原来固定按 `AppErr` 展开，别名里的错误类型不是 `AppErr` 时编译失败。
 - broadcast 在 Fabric 扇出前被 `admit_tell` 整帧拒绝（envelope 超限、Fabric 已关闭）且有活跃对端时，本机已接纳的部分投递同样计入 `kxed_topic_partial_busy_total`。
 - `SECURITY.md` 与 LIVECELL 第 8 节补充上传文件同源下发规则（`Content-Disposition: attachment`、服务端白名单 `Content-Type`、`nosniff`，内联预览改用 `signed_url`），并写明 `exempt_sources` 默认豁免回环，同机代理后单客户端上限要在代理上配置。
+- `fly totp import` 的写密钥、清恢复码与换安全戳改在同一事务内，删恢复码失败时新密钥不再单独生效。
 
 ### 仓库
 

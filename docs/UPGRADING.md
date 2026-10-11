@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[livecell-forward-command-process](#livecell-forward-command-process) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[livecell-forward-command-process](#livecell-forward-command-process) |
 
 ## dependency-patches
 
@@ -4085,6 +4085,36 @@ rg -n 'sqlite::memory:|mode=memory' -g '*.rs' -g '*.toml' -g '*.env'
 ```
 
 迁移：要用这些命令时把 `database.url` 指向 SQLite 文件或共享库；测试里在内存库上调用这些命令的用例改用临时文件（`sqlite://<tempdir>/app.sqlite?mode=rwc`）。应用自己的命令用 `kxed::plugins::seaorm::DatabaseCapability::require_shared(&ctx)?` 得到同一判定。
+
+## account-admin-roster
+
+引入提交：Unreleased
+
+`kxed::plugins::livecell::fly::account::AccountAdmin` 新增四个必选方法与类型 `AccountRecord`（字段 `id`、`username`、`display_name`、`disabled`、`totp_enabled`）：
+
+| 方法 | 合同 |
+|---|---|
+| `fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>` | 按用户名查一个账户 |
+| `fn list_users<'a>(&'a self, after: Option<i64>, limit: u64) -> AdminFuture<'a, Vec<AccountRecord>>` | 按 id 升序，取 id 大于 `after` 的至多 `limit` 个 |
+| `fn set_disabled<'a>(&'a self, user: i64, disabled: bool) -> AdminFuture<'a, ()>` | 停用后登录返回 `Denied`，停用同时换安全戳；账户不存在返回 `Denied` |
+| `fn reset_totp<'a>(&'a self, user: i64) -> AdminFuture<'a, ()>` | 清密钥、待启用状态与恢复码并换安全戳；账户不存在返回 `Denied` |
+
+参考实现的 `fly_users` 表新增 `disabled` 列。运维命令新增 `fly user show`、`fly user list`、`fly user disable`、`fly user enable` 与 `fly totp reset`。
+
+```bash
+rg -n 'impl AccountAdmin for' -g '*.rs'
+```
+
+迁移：自己实现 `AccountAdmin` 的应用补上四个方法。使用 `SeaOrmAccountService` 的库要给 `fly_users` 加列：迁移 `m20261011_000001_fly_account_tables` 只在表不存在时建表，已有的库按后端执行下面一条，开发库也可以直接删库重建。不加列时登录与全部账户查询报 `Account service unavailable`。
+
+```sql
+-- PostgreSQL
+ALTER TABLE fly_users ADD COLUMN disabled BOOLEAN NOT NULL DEFAULT FALSE;
+-- MySQL 与 TiDB
+ALTER TABLE fly_users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0;
+-- SQLite
+ALTER TABLE fly_users ADD COLUMN disabled BOOLEAN NOT NULL DEFAULT 0;
+```
 
 ## livecell-forward-command-process
 

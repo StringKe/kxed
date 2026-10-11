@@ -1,0 +1,159 @@
+//! 管理面的账户查询、停用与第二因素的迁入和清除。
+
+use super::{challenge, current_code, drop_table, fixture, source, Fixture, DAVE_SECRET, PASSWORD};
+use crate::account::{AccountError, AccountLogin, AccountRecord, AccountService};
+use crate::seaorm::account::tables::{recovery_code, user};
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, PaginatorTrait, QueryFilter, Set};
+
+fn ids(page: &[AccountRecord]) -> Vec<i64> {
+    page.iter().map(|record| record.id).collect()
+}
+
+async fn stored(db: &DatabaseConnection, id: i64) -> user::Model {
+    user::Entity::find_by_id(id).one(db).await.unwrap().unwrap()
+}
+
+async fn recovery_codes(db: &DatabaseConnection, id: i64) -> u64 {
+    recovery_code::Entity::find()
+        .filter(recovery_code::Column::UserId.eq(id))
+        .count(db)
+        .await
+        .unwrap()
+}
+
+async fn add_recovery_code(db: &DatabaseConnection, id: i64) {
+    let row = recovery_code::ActiveModel {
+        user_id: Set(id),
+        salt: Set("00".to_owned()),
+        code_hash: Set("00".to_owned()),
+        pending: Set(false),
+        ..Default::default()
+    };
+    recovery_code::Entity::insert(row).exec(db).await.unwrap();
+}
+
+/// 按用户名查到的概况带账户 id；列表按 id 升序分页，`after` 之前的账户不再出现。
+pub(super) async fn accounts_are_shown_and_listed_in_pages(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    assert_eq!(
+        accounts.show_user("dave").await.unwrap(),
+        Some(AccountRecord {
+            id: fixture.dave,
+            username: "dave".to_owned(),
+            display_name: "dave".to_owned(),
+            disabled: false,
+            totp_enabled: true,
+        })
+    );
+    assert_eq!(accounts.show_user("nobody").await.unwrap(), None);
+
+    let first = accounts.list_users(None, 3).await.unwrap();
+    assert_eq!(ids(&first), [fixture.alice, fixture.bob, fixture.carol]);
+    assert!(first.iter().all(|record| !record.totp_enabled));
+    let rest = accounts.list_users(Some(fixture.carol), 3).await.unwrap();
+    assert_eq!(ids(&rest), [fixture.dave]);
+    assert!(accounts
+        .list_users(Some(fixture.dave), 3)
+        .await
+        .unwrap()
+        .is_empty());
+}
+
+/// 停用后正确的密码也登录不了，停用前的 session 失效；启用恢复登录，旧 session 不复活。
+pub(super) async fn a_disabled_account_cannot_sign_in(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    let viewer = Fixture::viewer(fixture.alice);
+    let AccountLogin::Authenticated(before) =
+        accounts.login("alice", PASSWORD, source(1)).await.unwrap()
+    else {
+        panic!("alice has no second factor");
+    };
+    let pending = challenge(accounts, "dave").await;
+
+    assert_eq!(
+        accounts.set_disabled(i64::MAX, true).await,
+        Err(AccountError::Denied)
+    );
+    accounts.set_disabled(fixture.alice, true).await.unwrap();
+    accounts.set_disabled(fixture.dave, true).await.unwrap();
+    assert!(accounts.show_user("alice").await.unwrap().unwrap().disabled);
+    assert_eq!(
+        accounts.login("alice", PASSWORD, source(1)).await,
+        Err(AccountError::Denied)
+    );
+    assert_eq!(
+        accounts.login("alice", "a-wrong-password", source(1)).await,
+        Err(AccountError::InvalidCredentials)
+    );
+    assert!(!accounts
+        .session_valid(&viewer, &before.security_stamp)
+        .await
+        .unwrap());
+    // 停用前通过密码、还没交验证码的挑战同样作废。
+    assert_eq!(
+        accounts
+            .challenge(&pending, &current_code(DAVE_SECRET))
+            .await
+            .unwrap_err(),
+        AccountError::Denied
+    );
+
+    accounts.set_disabled(fixture.alice, false).await.unwrap();
+    accounts.set_disabled(fixture.alice, false).await.unwrap();
+    assert!(matches!(
+        accounts.login("alice", PASSWORD, source(1)).await,
+        Ok(AccountLogin::Authenticated(_))
+    ));
+    assert!(!accounts
+        .session_valid(&viewer, &before.security_stamp)
+        .await
+        .unwrap());
+}
+
+/// 清除第二因素后只凭密码登录，恢复码一并清掉，清除前的 session 失效。
+pub(super) async fn an_administrator_clears_a_lost_second_factor(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    add_recovery_code(db, fixture.dave).await;
+    let before = stored(db, fixture.dave).await.stamp;
+
+    assert_eq!(
+        accounts.reset_totp(i64::MAX).await,
+        Err(AccountError::Denied)
+    );
+    accounts.reset_totp(fixture.dave).await.unwrap();
+    let after = stored(db, fixture.dave).await;
+    assert_eq!(after.totp_secret, None);
+    assert_ne!(after.stamp, before);
+    assert_eq!(recovery_codes(db, fixture.dave).await, 0);
+    assert!(matches!(
+        accounts.login("dave", PASSWORD, source(1)).await,
+        Ok(AccountLogin::Authenticated(_))
+    ));
+    assert!(!accounts
+        .session_valid(&Fixture::viewer(fixture.dave), &before)
+        .await
+        .unwrap());
+}
+
+/// 清恢复码失败时新密钥与新安全戳一并回滚：旧密钥、旧 session 与旧恢复码保持原样，重跑命令才整体生效。
+pub(super) async fn a_failed_import_keeps_the_previous_second_factor(db: &DatabaseConnection) {
+    let fixture = fixture(db).await;
+    let accounts = &fixture.accounts;
+    let before = stored(db, fixture.dave).await;
+    drop_table(db, recovery_code::Entity).await;
+
+    assert_eq!(
+        accounts
+            .import_totp(fixture.dave, b"another-totp-secret!")
+            .await,
+        Err(AccountError::Unavailable)
+    );
+    assert_eq!(
+        accounts.reset_totp(fixture.dave).await,
+        Err(AccountError::Unavailable)
+    );
+    assert_eq!(stored(db, fixture.dave).await, before);
+}

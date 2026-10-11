@@ -191,10 +191,31 @@ impl SeaOrmAccountService {
         if !consume_code(&self.db, id, &secret, code).await? {
             return Err(AccountError::InvalidCredentials);
         }
+        self.replace_totp(id, None).await?;
+        release_challenge(&self.db, id).await.map_err(unavailable)
+    }
+
+    /// 把旧系统里已绑定的 TOTP 密钥迁入：加密落库、清掉待启用状态与恢复码并换安全戳。账户不存在返回 `Denied`。
+    pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {
+        let sealed = self
+            .totp_key
+            .seal(user, secret)
+            .ok_or(AccountError::Unavailable)?;
+        self.replace_totp(user, Some(sealed)).await
+    }
+
+    /// 管理员清除第二因素：用户丢了验证器与恢复码时没有别的恢复通道。清除后只凭密码登录，账户不存在返回 `Denied`。
+    pub async fn reset_totp(&self, user: i64) -> Result<(), AccountError> {
+        self.replace_totp(user, None).await?;
+        release_challenge(&self.db, user).await.map_err(unavailable)
+    }
+
+    /// 换密钥、清恢复码与换安全戳在同一事务内：只成一半时旧恢复码还能通过第二因素，或旧 session 还带着旧的第二因素状态。
+    async fn replace_totp(&self, id: i64, sealed: Option<String>) -> Result<(), AccountError> {
         let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
         let txn = self.db.begin().await.map_err(unavailable)?;
-        user::Entity::update_many()
-            .col_expr(user::Column::TotpSecret, Expr::val(Option::<String>::None))
+        let updated = user::Entity::update_many()
+            .col_expr(user::Column::TotpSecret, Expr::val(sealed))
             .col_expr(user::Column::TotpPending, Expr::val(Option::<String>::None))
             .col_expr(user::Column::TotpPendingExpires, Expr::val(0_i64))
             .col_expr(user::Column::TotpLastStep, Expr::val(0_i64))
@@ -203,8 +224,10 @@ impl SeaOrmAccountService {
             .exec(&txn)
             .await
             .map_err(unavailable)?;
+        if updated.rows_affected != 1 {
+            return Err(AccountError::Denied);
+        }
         delete_codes(&txn, id, None).await?;
-        txn.commit().await.map_err(unavailable)?;
-        release_challenge(&self.db, id).await.map_err(unavailable)
+        txn.commit().await.map_err(unavailable)
     }
 }

@@ -9,6 +9,7 @@ mod login;
 mod migration;
 mod password;
 mod profile;
+mod roster;
 mod secrets;
 pub mod tables;
 

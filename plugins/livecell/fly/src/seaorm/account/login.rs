@@ -107,6 +107,10 @@ impl SeaOrmAccountService {
         let Some(found) = found.filter(|_| verified) else {
             return Err(AccountError::InvalidCredentials);
         };
+        // 密码正确才透露停用；预占的失败额度不退，停用账户的密码照样只能在限额内尝试。
+        if found.disabled {
+            return Err(AccountError::Denied);
+        }
         limits::reset(&self.db, &pair_bucket)
             .await
             .map_err(unavailable)?;

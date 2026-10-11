@@ -118,13 +118,13 @@ service 必须承担以下持久化与并发合同：
 
 | 表 | 内容 |
 | --- | --- |
-| `fly_users` | 用户名、显示名、argon2 哈希、安全戳、二次验证失败计数、加密的 TOTP 密钥与待启用密钥 |
+| `fly_users` | 用户名、显示名、argon2 哈希、安全戳、停用标记、二次验证失败计数、加密的 TOTP 密钥与待启用密钥 |
 | `fly_tenants` | 租户 id 与名称 |
 | `fly_memberships` | （用户, 租户）与角色 |
 | `fly_login_limits` | 登录失败分桶计数 |
 | `fly_recovery_codes` | 恢复码的盐与 HMAC-SHA256 摘要，`pending` 标记待启用 |
 
-管理面不经过登录页：`create_tenant`、`create_user`、`find_user`、`set_password`、`add_member`、`remove_member`、`role`，以及从旧系统迁移已绑定密钥的 `import_totp`。这组方法也是 `account::AccountAdmin` 合同，`AccountService::admin()` 返回它，[账户运维命令](#账户运维命令)经它写入。`create_user` 返回的 id 就是 `Viewer::subject`；用户名已占用或密码不足 `MIN_PASSWORD_CHARS`（12）个字符时返回 `Conflict`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `Conflict`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值。
+管理面不经过登录页：`create_tenant`、`create_user`、`find_user`、`show_user`、`list_users`、`set_disabled`、`set_password`、`add_member`、`remove_member`、`role`，从旧系统迁移已绑定密钥的 `import_totp`，以及清除第二因素的 `reset_totp`。这组方法也是 `account::AccountAdmin` 合同，`AccountService::admin()` 返回它，[账户运维命令](#账户运维命令)经它写入。`create_user` 返回的 id 就是 `Viewer::subject`；用户名已占用或密码不足 `MIN_PASSWORD_CHARS`（12）个字符时返回 `Conflict`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `Conflict`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值。`show_user` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(after, limit)` 按 id 升序分页。`set_disabled(user, true)` 让账户不能登录：密码正确时登录返回 `Denied`，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `Denied`。
 
 | 机制 | 规则 |
 | --- | --- |
@@ -135,7 +135,7 @@ service 必须承担以下持久化与并发合同：
 | 密钥落库 | AES-256-GCM，随机 nonce，附加数据绑定用户 id；解不开时返回 `Unavailable` |
 | 待启用 | 待启用密钥 600 s 有效，过期后确认返回 `Conflict` 并清掉待启用密钥与恢复码 |
 | 恢复码 | 8 个，每个 80 bit，格式 `xxxxx-xxxxx-xxxxx-xxxxx`；逐条随机盐做 HMAC-SHA256 摘要，使用时按行删除 |
-| 安全戳 | 改密码、管理面 `set_password`、启用与停用 TOTP、`import_totp` 都更换安全戳 |
+| 安全戳 | 改密码、管理面 `set_password`、启用与停用 TOTP、`import_totp`、`reset_totp` 与停用账户都更换安全戳 |
 
 每次占额度都是一条带上限条件的 `UPDATE`，命中的行一定被改写，受影响行数在各后端上都表示放行。TOTP step 推进与恢复码删除同样以受影响行数为准，多个进程并发提交同一个码只有一次成功。
 

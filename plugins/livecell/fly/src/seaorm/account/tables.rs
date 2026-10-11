@@ -14,6 +14,7 @@ pub mod user {
         #[sea_orm(column_type = "Text")]
         pub password_hash: String,
         pub stamp: String,
+        pub disabled: bool,
         pub challenge_failures: i64,
         pub challenge_window: i64,
         #[sea_orm(column_type = "Text", nullable)]

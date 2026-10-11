@@ -1,10 +1,9 @@
-//! 建表与管理面：建租户、建账户、加成员与导入既有 TOTP 密钥。登录页之外的账户来源（初始化、
-//! 从旧系统迁移、后台开户）都经这里写入，密码哈希与密钥加密和登录路径用同一套实现。
+//! 建表与管理面的写入：建租户、建账户与成员管理；账户查询与停用在 `roster`，TOTP 的迁入与清除在 `enroll`。
+//! 登录页之外的账户来源（初始化、从旧系统迁移、后台开户）都经管理面写入，密码哈希与密钥加密和登录路径用同一套实现。
 
 use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
-use crate::account::{AccountAdmin, AccountError, AdminFuture, NewAccount};
-use sea_orm::sea_query::Expr;
+use crate::account::{AccountAdmin, AccountError, AccountRecord, AdminFuture, NewAccount};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Schema, Set, SqlErr,
 };
@@ -72,6 +71,7 @@ impl SeaOrmAccountService {
             display_name: Set(account.display_name.to_owned()),
             password_hash: Set(hash),
             stamp: Set(stamp),
+            disabled: Set(false),
             challenge_failures: Set(0),
             challenge_window: Set(0),
             totp_secret: Set(None),
@@ -135,34 +135,6 @@ impl SeaOrmAccountService {
             .map_err(unavailable)?;
         Ok(found.map(|row| row.role))
     }
-
-    /// 把旧系统里已绑定的 TOTP 密钥迁入：加密落库、清掉待启用状态与恢复码并换安全戳。
-    pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {
-        let sealed = self
-            .totp_key
-            .seal(user, secret)
-            .ok_or(AccountError::Unavailable)?;
-        let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
-        let updated = user::Entity::update_many()
-            .col_expr(user::Column::TotpSecret, Expr::val(sealed))
-            .col_expr(user::Column::TotpPending, Expr::val(Option::<String>::None))
-            .col_expr(user::Column::TotpPendingExpires, Expr::val(0_i64))
-            .col_expr(user::Column::TotpLastStep, Expr::val(0_i64))
-            .col_expr(user::Column::Stamp, Expr::val(stamp))
-            .filter(user::Column::Id.eq(user))
-            .exec(&self.db)
-            .await
-            .map_err(unavailable)?;
-        if updated.rows_affected != 1 {
-            return Err(AccountError::Denied);
-        }
-        recovery_code::Entity::delete_many()
-            .filter(recovery_code::Column::UserId.eq(user))
-            .exec(&self.db)
-            .await
-            .map(drop)
-            .map_err(unavailable)
-    }
 }
 
 impl AccountAdmin for SeaOrmAccountService {
@@ -176,6 +148,22 @@ impl AccountAdmin for SeaOrmAccountService {
 
     fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
         Box::pin(Self::find_user(self, username))
+    }
+
+    fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>> {
+        Box::pin(Self::show_user(self, username))
+    }
+
+    fn list_users<'a>(
+        &'a self,
+        after: Option<i64>,
+        limit: u64,
+    ) -> AdminFuture<'a, Vec<AccountRecord>> {
+        Box::pin(Self::list_users(self, after, limit))
+    }
+
+    fn set_disabled<'a>(&'a self, user: i64, disabled: bool) -> AdminFuture<'a, ()> {
+        Box::pin(Self::set_disabled(self, user, disabled))
     }
 
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()> {
@@ -196,5 +184,9 @@ impl AccountAdmin for SeaOrmAccountService {
 
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()> {
         Box::pin(Self::import_totp(self, user, secret))
+    }
+
+    fn reset_totp<'a>(&'a self, user: i64) -> AdminFuture<'a, ()> {
+        Box::pin(Self::reset_totp(self, user))
     }
 }
