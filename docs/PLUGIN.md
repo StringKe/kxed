@@ -320,7 +320,7 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 多个 plugin 的 `ApplicationHooks` 按依赖 rank 叠放：被依赖的 plugin 后应用，它的 `layer_all` 在外层。`layer_all` 只包裹应用时 graph 里已有的路由，所以一个 plugin 的业务 middleware 要覆盖另一个 plugin `merge_main` 加入的路由时，路由所在的 plugin 必须对 middleware 所在的 plugin 声明 `require` 或 `after`。两者没有依赖边时相对顺序不作保证，覆盖结果也不作保证。
 
-`AppCtx` 是 handler 的上下文，用 `require_state::<T>()` 取必需的 typed state（缺失时是 500 的 `AppErr`）、`state::<T>()` 取可选的 `Option`、`config::<T>()` 取 typed 配置、`environment()` 取本进程的配置环境、`identity()` 取 primary guard 的身份、`require_identity().await` 取必需身份（没有时返回 401，认证存储不可用时返回 503；WebSocket 连接上每次调用按认证记录复查）、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码并把 message 原样写进响应体；`AppErr::internal(detail)` 是 500，响应体固定为 `internal error`，`detail` 只写 error 日志，按调用位置每 10 秒至多一条。
+`AppCtx` 是 handler 的上下文，用 `require_state::<T>()` 取必需的 typed state（缺失时是 500 的 `AppErr`）、`state::<T>()` 取可选的 `Option`、`config::<T>()` 取 typed 配置、`environment()` 取本进程的配置环境、`identity()` 取 primary guard 的身份、`require_identity().await` 取必需身份（没有时返回 401，认证存储不可用时返回 503；WebSocket 连接上每次调用复查身份，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)）、`identity_for(guard)` 取指定 guard 的身份、`request_context()` 取 request id、deadline 与 cancellation。`AppErr::new(status, message)` 决定 HTTP 状态码并把 message 原样写进响应体；`AppErr::internal(detail)` 是 500，响应体固定为 `internal error`，`detail` 只写 error 日志，按调用位置每 10 秒至多一条。
 
 每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。认证 plugin 遇到某个 guard 的存储暂时不可用而放行请求时，用 `IdentitySet::mark_unavailable` 记下该 guard，读身份的一方据此回 503 而不是 401（`RequestContext::identity_unavailable_for`）。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401，被标为不可用时返回带 `Retry-After: 1` 的 503；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
 
@@ -374,7 +374,7 @@ handler 的签名固定为 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`，与
 | `join(topic)` / `leave(topic)` | topic 成员关系，供 `broadcast` 扇出 |
 | `close()` | 请求关闭连接 |
 | `identity()` / `identity_for(guard)` / `request_context()` | 读取本连接的 request 作用域：request id 与身份取自 upgrade 请求，cancellation 在连接清理时才取消 |
-| `state::<T>()` / `require_state::<T>()` / `config::<T>()` / `environment()` / `app()`，以及 `require_identity().await` / `require_identity_for(guard).await` / `grants().await` / `require_role(role).await` / `require_permission(permission).await` | 与其他上下文同一写法；身份与权限方法在连接上每次按认证记录复查升级请求的身份，来自 `kxed_core::AppCtxAccess`；只依赖 `kxed-core` 的 plugin 写 `use kxed_core::AppCtxAccess as _;` 引入 |
+| `state::<T>()` / `require_state::<T>()` / `config::<T>()` / `environment()` / `app()`，以及 `require_identity().await` / `require_identity_for(guard).await` / `grants().await` / `require_role(role).await` / `require_permission(permission).await` | 与其他上下文同一写法；身份与权限方法在连接上每次调用复查身份（见 [AUTH 撤销与活动](AUTH.md#撤销与活动)），来自 `kxed_core::AppCtxAccess`；只依赖 `kxed-core` 的 plugin 写 `use kxed_core::AppCtxAccess as _;` 引入 |
 | `identity_unavailable_for(guard)` | 升级请求时该 guard 的认证存储不可用：身份缺席不代表未登录，连接应按暂时不可用处理而不是按匿名处理 |
 
 `Ws::send_text` 与 `send_text_wait` 接受 `impl Into<Utf8Bytes>`（Axum 的 `axum::extract::ws::Utf8Bytes`），`ConnectionSink::send_text` 与 `send_text_wait` 直接接收 `Utf8Bytes`：文本的 UTF-8 性质由类型保证，实现只判帧长与队列，不再校验一次。

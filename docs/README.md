@@ -138,5 +138,6 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | Resident 单帧上限 | `65024` | `RESIDENT.md#2-声明` |
 | 停机期限之和与部署退出窗口余量 | `共 17`、`仍留 3 秒`、`3 秒 Fabric` | `SPEC.md#13-生命周期` |
 | section 归属判定 | `的闭包里读过它` | `CONFIGURATION.md#section-的归属` |
+| WebSocket 连接上的身份复查与活动续期 | `按认证记录复查`、`只用 WebSocket 的客户端` | `AUTH.md#撤销与活动` |
 
 AI 规则源位于 `.stdai/standards/`，只同步到 Claude Code 与 Codex。规则保存执行约束，reference 指向本索引和相关合同，不复制整份产品文档。带 stdagent marker 的文件通过 `stdagent sync --strict` 生成。

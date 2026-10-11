@@ -68,6 +68,27 @@ fn a_registered_text_outside_its_owner_fails_except_inside_code_blocks() {
 }
 
 #[test]
+fn a_registered_phrase_inside_a_prose_sentence_fails_but_a_link_sentence_passes() {
+    let readme = "| 细节 | 识别文本 | 主参考 |\n|---|---|---|\n| WebSocket 复查 | `按认证记录复查`、`只用 WebSocket 的客户端` | `AUTH.md#撤销与活动` |\n";
+    let auth = "# 认证\n\n## 撤销与活动\n\n连接上每次调用按认证记录复查，只用 WebSocket 的客户端不会被闲置登出。\n";
+    let copied = "# WebSocket\n\n| 方法 | 用途 |\n|---|---|\n| `require_identity().await?` | 每次调用都按认证记录复查并记录活动 |\n\n只用 WebSocket 的客户端靠检查续期。\n";
+    let linked = "# WebSocket\n\n连接上每次调用复查身份，见 [认证合同](../AUTH.md#撤销与活动)。\n";
+    let found = repository(&[
+        ("docs/README.md", readme),
+        ("docs/AUTH.md", auth),
+        ("docs/guide/03-websocket.md", copied),
+        ("docs/guide/02-http.md", linked),
+    ]);
+    assert_eq!(
+        found,
+        [
+            "docs/guide/03-websocket.md:5: `按认证记录复查` is owned by docs/AUTH.md#撤销与活动; replace the detail with a link to docs/AUTH.md#撤销与活动",
+            "docs/guide/03-websocket.md:7: `只用 WebSocket 的客户端` is owned by docs/AUTH.md#撤销与活动; replace the detail with a link to docs/AUTH.md#撤销与活动",
+        ]
+    );
+}
+
+#[test]
 fn a_stale_registration_fails() {
     let renamed = SPEC
         .replace("7.1 封闭类型和声明", "7.1 声明")
