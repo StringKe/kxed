@@ -1,0 +1,15 @@
+#![cfg(unix)]
+//! 编译出的 kxed-smoke 当作运维命令行执行：退出码、stdout 与 stderr 就是合同，服务进程与命令进程共用一份 SQLite Task 存储。
+
+mod catalog;
+mod config;
+mod cron;
+mod dead_letters;
+mod entry;
+mod help;
+mod service;
+mod signals;
+mod stat;
+#[allow(dead_code)]
+mod support;
+mod tasks;
