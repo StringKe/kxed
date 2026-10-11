@@ -13,6 +13,9 @@ mod config_keys;
 mod config_keys_tests;
 mod curl;
 mod diagnostics;
+mod enum_tables;
+#[cfg(test)]
+mod enum_tables_tests;
 mod features;
 mod fixtures;
 #[cfg(test)]
@@ -108,6 +111,7 @@ const RULES: &[&str] = &[
     "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
     "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
     "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types",
+    "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
     "no two prose paragraphs share 50 or more consecutive characters",
     "details registered in docs/README.md appear only in their owner document",
     "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
@@ -194,6 +198,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     }
     failures.extend(config_keys::run(root, tracked)?);
     failures.extend(non_exhaustive::run(root, tracked)?);
+    failures.extend(enum_tables::run(root, tracked)?);
     if tracked.is_file(fixtures::README) {
         let present = tracked.child_dirs(fixtures::FIXTURES);
         failures.extend(fixtures::check(&read(root, fixtures::README)?, &present));

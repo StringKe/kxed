@@ -91,6 +91,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 引用的报错原文 | `diagnostics.rs` |
 | repo fixture 清单 | `fixtures.rs` |
 | `non_exhaustive` 清单 | `non_exhaustive.rs` |
+| SPEC 错误类型表与 DESIGN session 后端取值对照枚举 | `enum_tables.rs` |
 | 段落重复、细节归属、教程页结构 | `repetition.rs`、`ownership.rs`、`guide_pages.rs` |
 
 按子系统的阅读顺序：
