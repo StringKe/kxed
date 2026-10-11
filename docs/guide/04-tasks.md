@@ -165,16 +165,17 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 
 什么都不写时不重试（`RetryPolicy::none()`），失败一次就结束。要重试时从两档里选一档：
 
-| 想要 | 写法 |
-|---|---|
-| 失败就结束 | 什么都不写 |
-| 普通档：只重试确定没执行的失败，自定次数与间隔 | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` 或 `RetryPolicy::exponential(..)` |
-| idempotent 档：结果未知的失败也重试 | 声明 `#[task(retry = "at_least_once")]`，或在普通档的策略上接 `.idempotent()` |
-| 重试用尽后进死信，留给人工处理 | 声明 `#[task(dead_letter)]`；只写 `.idempotent()` 时用尽后以 Failed 结束，死信里查不到 |
+| 想要 | 写法 | 错误类型的检查 |
+|---|---|---|
+| 失败就结束 | 什么都不写 | 无 |
+| 普通档：只重试确定没执行的失败，自定次数与间隔 | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` 或 `RetryPolicy::exponential(..)` | 无 |
+| idempotent 档：结果未知的失败也重试，共执行至多 10 次，第 n 次重试前等 500ms × 2^(n-1)（0.5s、1s 直到 128s），另加至多 25% 抖动 | 声明 `#[task(retry = "at_least_once")]` | 编译期要求错误类型实现 `CallFailure` |
+| 同上，只在某次提交时用，或自定次数与间隔 | 提交点 `.retry(RetryPolicy::at_least_once())`，或在普通档的策略上接 `.idempotent()` | 不检查，没有实现 `CallFailure` 的错误全部按结果未知重试 |
+| 重试用尽后进死信，留给人工处理 | 声明 `#[task(dead_letter)]`；只写 `.idempotent()` 时用尽后以 Failed 结束，死信里查不到 | 无 |
 
 是否重试只看失败的分类：确定没执行（`NotExecuted`）的失败两档都重试，结果未知（`Indeterminate`）的失败只有 idempotent 档重试，结局已定（`Settled`）的失败都不重试。
 
-handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。提交点的 `.idempotent()` 不检查错误类型：`String` 这类错误在 idempotent 档下全部按结果未知重试，参数校验失败也会重试到用尽，所以先给错误类型加 `#[derive(CallFailure)]` 或改用 `AppErr`。
+handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按状态码分类：503 是确定没执行，4xx 是结局已定，其余 5xx 是结果未知。自定义错误枚举写 `#[derive(CallFailure)]` 逐个变体声明分类，没有实现 `CallFailure` 的错误类型按结果未知处理。提交点写法下 `String` 这类错误在 idempotent 档全部按结果未知重试，参数校验失败也会重试到用尽，所以先给错误类型加 `#[derive(CallFailure)]` 或改用 `AppErr`。
 
 选了普通档或 idempotent 档时，重试的依据是 handler 返回的错误分类，不是 handler 有没有运行过。run 里先写库、再用 `?` 转出 `ctx.emit(..).await` 满载的 `Reject::Busy` 这类框架错误时，它是 503 `NotExecuted`，两档都会把整个 handler 重跑一遍。提交副作用之后的 `?` 写 `.after_side_effect()?`，把这类错误改成结果未知，写法见 [返回错误](02-http.md#返回错误)。
 

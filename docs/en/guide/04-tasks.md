@@ -165,16 +165,17 @@ async fn count_status(ctx: AppCtx, Path(id): Path<TaskId>) -> Result<Json<TaskSt
 
 Writing nothing means no retries (`RetryPolicy::none()`): the Task ends at its first failure. To retry, pick one of two tiers:
 
-| You want | Write |
-|---|---|
-| A failure ends the Task | Nothing |
-| Basic tier: retry only failures that certainly did not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` |
-| Idempotent tier: retry failures with an unknown result too | Declare `#[task(retry = "at_least_once")]`, or append `.idempotent()` to a basic-tier policy |
-| Move the Task to dead letters for a person once retries run out | Declare `#[task(dead_letter)]`; with only `.idempotent()` the Task ends as Failed and does not appear in dead letters |
+| You want | Write | Error type check |
+|---|---|---|
+| A failure ends the Task | Nothing | None |
+| Basic tier: retry only failures that certainly did not run, with your own count and interval | `.retry(RetryPolicy::fixed(5, Duration::from_secs(1)))` or `RetryPolicy::exponential(..)` | None |
+| Idempotent tier: retry failures with an unknown result too, at most 10 runs in total, waiting 500ms × 2^(n-1) before retry n (0.5s, 1s up to 128s) plus up to 25% jitter | Declare `#[task(retry = "at_least_once")]` | The error type must implement `CallFailure` at compile time |
+| The same, for one submission only or with your own count and interval | `.retry(RetryPolicy::at_least_once())` at the submission point, or append `.idempotent()` to a basic-tier policy | Not checked; an error without `CallFailure` is always retried as unknown |
+| Move the Task to dead letters for a person once retries run out | Declare `#[task(dead_letter)]`; with only `.idempotent()` the Task ends as Failed and does not appear in dead letters | None |
 
 Whether to retry depends only on the class of the failure: failures that certainly did not run (`NotExecuted`) are retried by both tiers, failures with an unknown result (`Indeterminate`) only by the idempotent tier, and failures whose outcome is settled (`Settled`) by neither.
 
-A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown. `.idempotent()` at the submission point does not check the error type: under the idempotent tier an error such as `String` is always retried as unknown, so even a failed argument validation is retried until the attempts run out; add `#[derive(CallFailure)]` to the error type or use `AppErr` first.
+A business error returned by the handler is classified by its `class()`. The default `AppErr` is classified by status code: 503 certainly did not run, 4xx is settled, and any other 5xx is unknown. A custom error enum writes `#[derive(CallFailure)]` and declares the class per variant; an error type that does not implement `CallFailure` is treated as unknown. With the submission-point forms, an error such as `String` is always retried as unknown under the idempotent tier, so even a failed argument validation is retried until the attempts run out; add `#[derive(CallFailure)]` to the error type or use `AppErr` first.
 
 Once you pick the basic or the idempotent tier, retries follow the class of the error the handler returned, not whether the handler ran. When `run` writes to the database and then uses `?` on a framework error such as `Reject::Busy` from a full `ctx.emit(..).await`, that error is a 503 `NotExecuted`, and both tiers run the whole handler again. Write `.after_side_effect()?` for a `?` after a committed side effect; it turns such errors into unknown results, see [Returning errors](02-http.md#returning-errors).
 
