@@ -1,6 +1,6 @@
 # Authentication: login and protected routes
 
-This page adds a login endpoint: after the user name and password check out it issues a revocable token, `/me` accepts only requests carrying that token, and `/me/logout` revokes it.
+This page adds a login endpoint: after the user name and password check out it issues a revocable token, `/me` accepts only requests carrying that token, `/me/logout` revokes it, and `/me/reports` is for the admin role only.
 
 ## Write the code
 
@@ -40,7 +40,9 @@ burst = 5
 Create `src/auth.rs`:
 
 ```rust
+use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::SecretString;
+use kxed::identity::Identity;
 use kxed::plugins::auth::{
     AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
     PasswordVerifier, StoredAuthSession,
@@ -54,12 +56,21 @@ struct Account {
     password_hash: &'static str,
 }
 
-/// Demo account table; the password is `correct horse battery`. A real application keeps accounts and Argon2id hashes in its database.
-const ACCOUNTS: [Account; 1] = [Account {
-    id: "1",
-    name: "alice",
-    password_hash: "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw",
-}];
+/// Both demo accounts use the password `correct horse battery`. A real application keeps accounts and Argon2id hashes in its database.
+const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
+
+const ACCOUNTS: [Account; 2] = [
+    Account {
+        id: "1",
+        name: "alice",
+        password_hash: PASSWORD_HASH,
+    },
+    Account {
+        id: "2",
+        name: "bob",
+        password_hash: PASSWORD_HASH,
+    },
+];
 
 /// Asked on every token authentication: once an account is deleted, the tokens it was issued stop working.
 pub(crate) struct Accounts;
@@ -88,10 +99,31 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
     };
+    let options = LoginOptions {
+        abilities: vec!["*".to_owned()],
+        ..LoginOptions::default()
+    };
     let issued = sessions(&ctx)?
-        .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
+        .issue_token(AuthPrincipal::new(account.id), options)
         .await?;
     Ok(issued.token.expose_secret().to_owned())
+}
+
+/// alice is the administrator and both may read reports; a real application reads a role table.
+pub(crate) struct Roles;
+
+impl GuardAccess for Roles {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let admin = identity.subject() == "1";
+        Ok(Grants::new(admin.then_some("admin"), ["report.view"])?)
+    }
+}
+
+pub(crate) async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
+    let grants = ctx.grants().await?;
+    grants.require_role("admin")?;
+    grants.require_permission("report.view")?;
+    Ok("reports\n".to_owned())
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
@@ -128,12 +160,17 @@ use kxed::prelude::*;
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SecurityPlugin::new())
-        .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(1024)?, auth::Accounts)
+                .with_access(auth::Roles),
+        )
         .routes(|router| {
             router
                 .route("/login", post(auth::login))
                 .route("/me", get(auth::me))
-                .route("/me/logout", post(auth::logout));
+                .route("/me/logout", post(auth::logout))
+                .route("/me/reports", get(auth::reports));
         })
         .run()
         .await
@@ -159,9 +196,13 @@ TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"al
 curl --fail -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me/logout
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+BOB=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"bob","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $BOB" http://127.0.0.1:8080/me/reports
+ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --fail -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/me/reports
 ```
 
-Expected output, in order: not signed in, wrong password, the subject read after login, revocation succeeded, and the same token after revocation:
+Expected output, in order: not signed in, wrong password, the subject read after login, revocation succeeded, the same token after revocation, bob without the admin role, and the administrator alice:
 
 ```text output
 401
@@ -169,6 +210,8 @@ Expected output, in order: not signed in, wrong password, the subject read after
 1
 204
 401
+403
+reports
 ```
 
 ## Generating password hashes
@@ -189,41 +232,11 @@ To manage the connection yourself, hand a `SqlAuthStore` to `with_store`, see th
 
 A check such as "this route needs the admin role" takes two steps: the application tells the framework which roles and permissions each identity has, and the handler then requires one of them.
 
-The source of roles and permissions implements `kxed::access::GuardAccess` and returns `Grants` for an identity, that is, two lists of names for roles and permissions:
+`Roles` in this chapter's `src/auth.rs` is the source of roles and permissions: it implements `kxed::access::GuardAccess` and returns `Grants` for an identity, that is, two lists of names for roles and permissions; here alice is `admin` and both have `report.view`. `main.rs` registers it with `with_access` on `AuthPlugin`. Without it no identity has any role or permission, every check returns 403, and the log carries one `guard has no GuardAccess source` warning.
 
-<!-- not compiled: shows the shape only; alice, id 1 in the demo account table, is the administrator -->
-```rust,ignore
-use kxed::access::{AccessError, Grants, GuardAccess};
-use kxed::identity::Identity;
+The login writes `["*"]` into the `abilities` of `LoginOptions`, so the token carries every role and permission of the account. `abilities` is the upper bound of what the token may use: a token that lists only some permissions works only within them and has no roles, and an empty list grants nothing, so `/me/reports` answers it with 403.
 
-pub(crate) struct Roles;
-
-impl GuardAccess for Roles {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let admin = identity.subject() == "1";
-        Ok(Grants::new(admin.then_some("admin"), ["report.view"])?)
-    }
-}
-```
-
-Register it with `with_access` on `AuthPlugin`. Without it no identity has any role or permission, every check returns 403, and the log carries one `guard has no GuardAccess source` warning:
-
-<!-- not compiled: shows the shape only; it extends the AuthPlugin in this chapter's main.rs -->
-```rust,ignore
-AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts).with_access(auth::Roles)
-```
-
-To check one item in a handler write `ctx.require_role("admin").await?`. To check several, take `grants()` once and check each item locally, so the source is called once. A missing one returns 403 `forbidden`, and a request without a sign-in returns 401:
-
-<!-- not compiled: shows the shape only; register the route in this chapter's routes closure -->
-```rust,ignore
-async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
-    let grants = ctx.grants().await?;
-    grants.require_role("admin")?;
-    grants.require_permission("report.view")?;
-    Ok("reports\n".to_owned())
-}
-```
+To check one item in a handler write `ctx.require_role("admin").await?`. To check several, take `grants()` once as `reports` does and check each item locally, so the source is called once. A missing one returns 403 `forbidden`, and a request without a sign-in returns 401. To refuse by role before the request body is parsed, put this check into an extractor placed first among the parameters, as the [`Operator` of full-backend](../../../examples/full-backend/src/access.rs) does.
 
 A WebSocket handler writes the same `socket.require_role("admin").await?`. Every check on the connection checks the identity again and records activity, so after a sign-out or revocation following the upgrade the next check returns 401; the store cost of each check and how to check on an interval are in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动).
 

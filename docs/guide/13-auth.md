@@ -1,6 +1,6 @@
 # 认证：登录与受保护路由
 
-本篇加一个登录入口：用户名和密码校验通过后签发可撤销的 token，`/me` 只接受带这个 token 的请求，`/me/logout` 撤销它。
+本篇加一个登录入口：用户名和密码校验通过后签发可撤销的 token，`/me` 只接受带这个 token 的请求，`/me/logout` 撤销它，`/me/reports` 只给 admin 角色。
 
 ## 写代码
 
@@ -40,7 +40,9 @@ burst = 5
 新建 `src/auth.rs`：
 
 ```rust
+use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::SecretString;
+use kxed::identity::Identity;
 use kxed::plugins::auth::{
     AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
     PasswordVerifier, StoredAuthSession,
@@ -54,12 +56,21 @@ struct Account {
     password_hash: &'static str,
 }
 
-/// 演示用的账户表，密码是 `correct horse battery`。真实应用把账户与 Argon2id 哈希存在数据库里。
-const ACCOUNTS: [Account; 1] = [Account {
-    id: "1",
-    name: "alice",
-    password_hash: "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw",
-}];
+/// 两个演示账户的密码都是 `correct horse battery`。真实应用把账户与 Argon2id 哈希存在数据库里。
+const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
+
+const ACCOUNTS: [Account; 2] = [
+    Account {
+        id: "1",
+        name: "alice",
+        password_hash: PASSWORD_HASH,
+    },
+    Account {
+        id: "2",
+        name: "bob",
+        password_hash: PASSWORD_HASH,
+    },
+];
 
 /// 每次用 token 认证都会问一次：账户被删除后，它签发过的 token 随即失效。
 pub(crate) struct Accounts;
@@ -88,10 +99,31 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
     };
+    let options = LoginOptions {
+        abilities: vec!["*".to_owned()],
+        ..LoginOptions::default()
+    };
     let issued = sessions(&ctx)?
-        .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
+        .issue_token(AuthPrincipal::new(account.id), options)
         .await?;
     Ok(issued.token.expose_secret().to_owned())
+}
+
+/// alice 是管理员，两人都能看报表；真实应用从角色表读取。
+pub(crate) struct Roles;
+
+impl GuardAccess for Roles {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let admin = identity.subject() == "1";
+        Ok(Grants::new(admin.then_some("admin"), ["report.view"])?)
+    }
+}
+
+pub(crate) async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
+    let grants = ctx.grants().await?;
+    grants.require_role("admin")?;
+    grants.require_permission("report.view")?;
+    Ok("reports\n".to_owned())
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
@@ -128,12 +160,17 @@ use kxed::prelude::*;
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SecurityPlugin::new())
-        .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(1024)?, auth::Accounts)
+                .with_access(auth::Roles),
+        )
         .routes(|router| {
             router
                 .route("/login", post(auth::login))
                 .route("/me", get(auth::me))
-                .route("/me/logout", post(auth::logout));
+                .route("/me/logout", post(auth::logout))
+                .route("/me/reports", get(auth::reports));
         })
         .run()
         .await
@@ -159,9 +196,13 @@ TOKEN=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"al
 curl --fail -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
 curl --silent --output /dev/null --write-out '%{http_code}\n' -X POST -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me/logout
 curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $TOKEN" http://127.0.0.1:8080/me
+BOB=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"bob","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $BOB" http://127.0.0.1:8080/me/reports
+ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --fail -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/me/reports
 ```
 
-预期输出，依次是未登录、密码错误、登录后读到 subject、撤销成功、撤销后的同一个 token：
+预期输出，依次是未登录、密码错误、登录后读到 subject、撤销成功、撤销后的同一个 token、没有 admin 角色的 bob、管理员 alice：
 
 ```text output
 401
@@ -169,6 +210,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 1
 204
 401
+403
+reports
 ```
 
 ## 生成密码哈希
@@ -189,41 +232,11 @@ session 也存进这个库时，features 加 `session`（它与 `seaorm-postgres
 
 「这个路由要 admin 角色」这类判断分两步：应用告诉框架每个身份有哪些角色与权限，handler 里再要求其中一项。
 
-角色与权限的来源实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即角色与权限两组名字：
+本篇 `src/auth.rs` 里的 `Roles` 是角色与权限的来源：它实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即角色与权限两组名字，这里 alice 是 `admin`，两人都有 `report.view`。`main.rs` 在 `AuthPlugin` 上用 `with_access` 注册它；漏写时任何身份都没有角色与权限，检查一律返回 403，日志里有一条 `guard has no GuardAccess source` 的 warn。
 
-<!-- 不编译：只示意写法，演示账户表里 id 为 1 的 alice 是管理员 -->
-```rust,ignore
-use kxed::access::{AccessError, Grants, GuardAccess};
-use kxed::identity::Identity;
+登录时 `LoginOptions` 的 `abilities` 写 `["*"]`，token 才带上账户的全部角色与权限。`abilities` 是这个 token 能用的权限上限：只列出部分权限的 token 只在这些权限内生效，没有角色；留空时什么都没有，`/me/reports` 对它返回 403。
 
-pub(crate) struct Roles;
-
-impl GuardAccess for Roles {
-    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
-        let admin = identity.subject() == "1";
-        Ok(Grants::new(admin.then_some("admin"), ["report.view"])?)
-    }
-}
-```
-
-注册时在 `AuthPlugin` 上接 `with_access`，漏写时任何身份都没有角色与权限，检查一律返回 403，日志里有一条 `guard has no GuardAccess source` 的 warn：
-
-<!-- 不编译：只示意写法，接在本篇 main.rs 的 AuthPlugin 上 -->
-```rust,ignore
-AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts).with_access(auth::Roles)
-```
-
-handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401：
-
-<!-- 不编译：只示意写法，路由按本篇的 routes 闭包注册 -->
-```rust,ignore
-async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
-    let grants = ctx.grants().await?;
-    grants.require_role("admin")?;
-    grants.require_permission("report.view")?;
-    Ok("reports\n".to_owned())
-}
-```
+handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时像 `reports` 那样先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401。要在解析请求体之前就按角色拒绝，把这次检查写进提取器放在参数首位，写法见 [full-backend 的 `Operator`](../../examples/full-backend/src/access.rs)。
 
 WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上的每次检查都复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401；每次复查的存储成本与按间隔复查的写法见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
 
