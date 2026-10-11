@@ -8,6 +8,7 @@ mod contract;
 mod cron;
 mod cron_named;
 mod cron_upgrade;
+mod dead_letter_replay;
 mod graph;
 mod graph_service;
 mod identity_census;
@@ -25,6 +26,8 @@ mod support;
 
 #[path = "../storage_sql/cron_model/mod.rs"]
 mod cron_model;
+#[path = "../storage_sql/dead_letter_round/mod.rs"]
+mod dead_letter_round;
 #[path = "../storage_sql/identity/mod.rs"]
 mod identity;
 #[path = "../storage_sql/pause_scenario.rs"]

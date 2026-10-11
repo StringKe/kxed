@@ -17,6 +17,7 @@ mod cron_upgrade;
 mod dead_letter;
 mod dead_letter_failure;
 mod dead_letter_replay;
+mod dead_letter_round;
 mod faults;
 mod graph_service;
 mod graph_store;
