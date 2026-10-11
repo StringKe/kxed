@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type) |
 
 ## dependency-patches
@@ -3444,3 +3444,43 @@ rg -n '::IDENTITY\b' -g '*.rs'
 ```
 
 迁移：把 `T::IDENTITY` 换成 `T::NAME`，例如 `DeadLetterQuery { name: Some(ChargeCard::NAME.to_owned()), .. }`。
+
+## guard-access-async
+
+引入提交：Unreleased
+
+`GuardAccess::grants` 改为 `async fn`，删除 `AccessFuture`，与同一认证教程里 `AuthSessionValidator` 的写法一致。`GuardAccess` 不再是 trait object：`AuthPlugin::with_access` 与 `AuthGuard::with_access` 直接收实现类型，自己装箱持有时用新增的 `SharedGuardAccess::new(access)`，同一个来源注册到多个 guard 时传它的 `Arc`。没有注册来源的 guard 第一次被检查时写一条 `guard has no GuardAccess source` 的 warn。
+
+```bash
+rg -n 'AccessFuture|dyn GuardAccess' -g '*.rs'
+```
+
+改前：
+
+```rust
+fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
+    Box::pin(async move { Ok(Grants::new(roles, permissions)?) })
+}
+```
+
+改后：
+
+```rust
+async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+    Ok(Grants::new(roles, permissions)?)
+}
+```
+
+迁移：按上面改写，从 import 删掉 `AccessFuture`，加入 `AccessError`；`Arc<dyn GuardAccess>` 改为 `SharedGuardAccess::new(access)` 或直接传实现类型。
+
+## ws-identity-revalidation
+
+引入提交：Unreleased
+
+`Ws::require_identity()` 与 `require_identity_for(guard)` 改为 async。WebSocket 连接上的这两个方法以及 `grants()`、`require_role`、`require_permission` 每次调用都按认证记录复查升级请求的身份：token 过期或 session 已撤销返回 401 `unauthorized`，认证存储不可用返回 503 `authentication_unavailable`。原来只按升级时的身份判定，登出或撤销之后连接上的判定仍然放行。复查同时记录活动，只用 WebSocket 的客户端靠这些检查延长 cookie session 的闲置期限 `auth.stateful.session_idle`；经 `socket.app()` 调用的同步 `require_identity` 只查本地到期时刻。
+
+```bash
+rg -n 'socket\.require_identity(_for)?\(' -g '*.rs'
+```
+
+迁移：`socket.require_identity()?` 改为 `socket.require_identity().await?`，`require_identity_for(guard)?` 同样补 `.await`。长连接里需要随登出失效的判定，在处理每条消息时调用这些方法，不要只在连接建立时判定一次。

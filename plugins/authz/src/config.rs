@@ -159,7 +159,7 @@ fn validate_policies(policies: &[PolicyRule]) -> Result<(), ConfigError> {
     for policy in policies {
         validate_name(policy.principal.name())?;
         if let PolicyPrincipal::Permission(permission) = &policy.principal {
-            let grants = kxed_core::access::Grants::new([] as [&str; 0], [permission.as_str()]);
+            let grants = kxed_core::access::Grants::permissions_only([permission.as_str()]);
             if permission.contains('*') || grants.is_err() {
                 return Err(section_error(
                     "permission principals must be grant names without wildcards",

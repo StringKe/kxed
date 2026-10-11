@@ -9,24 +9,23 @@ use tracing::field::{Field, Visit};
 struct Admins;
 
 impl GuardAccess for Admins {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            match identity.subject() {
-                "1" => Ok(Grants::new(["admin"], ["user.*", "report.view"]).unwrap()),
-                "2" => Err(AccessError::Unavailable),
-                "bad" => Ok(Grants::new(["admin"], ["posts:*"])?),
-                "hang" => std::future::pending().await,
-                _ => Ok(Grants::default()),
-            }
-        })
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        match identity.subject() {
+            "1" => Ok(Grants::new(["admin"], ["user.*", "report.view"])?),
+            "2" => Err(AccessError::Unavailable),
+            "bad" => Ok(Grants::new(["admin"], ["posts:*"])?),
+            "hang" => std::future::pending().await,
+            _ => Ok(Grants::default()),
+        }
     }
 }
 
 fn admin_registry() -> GuardAccessRegistry {
     let mut registry = GuardAccessRegistry::new();
     let admin = || GuardName::new("admin").unwrap();
-    assert!(registry.register(admin(), Arc::new(Admins), TIMEOUT));
-    assert!(!registry.register(admin(), Arc::new(Admins), TIMEOUT));
+    let shared = SharedGuardAccess::new(Arc::new(Admins));
+    assert!(registry.register(admin(), shared.clone(), TIMEOUT));
+    assert!(!registry.register(admin(), shared, TIMEOUT));
     registry
 }
 
@@ -49,25 +48,29 @@ fn permission_wildcards_cover_only_deeper_segments() {
     assert!(!grants.has_permission("username.add"));
     assert!(grants.has_permission("report.view"));
     assert!(!grants.has_permission("report.view.all"));
-    let all = Grants::new(Vec::<&str>::new(), ["*"]).unwrap();
+    let all = Grants::permissions_only(["*"]).unwrap();
     assert!(all.has_permission("anything.at.all"));
     assert!(!all.has_role("admin"));
 }
 
 #[test]
 fn grant_names_are_bounded_and_wildcards_are_trailing_only() {
-    let empty: [&str; 0] = [];
     for role in ["", "a b", "ad*", &"r".repeat(129)] {
-        assert_eq!(Grants::new([role], empty), Err(GrantsError::Invalid));
+        assert_eq!(Grants::roles_only([role]), Err(GrantsError::Invalid));
     }
     for permission in ["a*", "a.*.b", "*.a", "a**", "a\tb"] {
-        assert_eq!(Grants::new(empty, [permission]), Err(GrantsError::Invalid));
+        assert_eq!(
+            Grants::permissions_only([permission]),
+            Err(GrantsError::Invalid)
+        );
     }
     let many = (0..=MAX_GRANTS).map(|index| format!("p{index}"));
     assert_eq!(
-        Grants::new(empty, many.map(Arc::<str>::from)),
+        Grants::permissions_only(many.map(Arc::<str>::from)),
         Err(GrantsError::TooMany)
     );
+    let staff = Grants::roles_only(["staff"]).unwrap();
+    assert!(staff.has_role("staff") && staff.permissions().next().is_none());
     let duplicates = Grants::new(["a", "a"], ["x", "x"]).unwrap();
     assert_eq!(duplicates.roles().count(), 1);
     assert_eq!(duplicates.permissions().count(), 1);
@@ -222,6 +225,33 @@ async fn failing_grants_are_logged_once_per_window_with_the_guard() {
     assert_eq!(event["timed_out"], "false");
     assert_eq!(event["suppressed"], "0");
     assert!(!event.values().any(|value| value == "2"), "{event:?}");
+}
+
+/// 漏写 `with_access` 时角色与权限检查一律 403，每个 guard 只写一条 warn 说明它没有来源。
+#[tokio::test]
+async fn a_guard_without_a_source_is_denied_and_logged_once() {
+    let _second = tracing::Dispatch::new(Logs::default());
+    let logs = Logs::default();
+    let _subscriber = tracing::subscriber::set_default(logs.clone());
+    crate::testing::pin_callsite_interest();
+    let state = AppState::default();
+    state.insert("test", admin_registry()).unwrap();
+    for _ in 0..3 {
+        let context = RequestContext::new("request", state.clone());
+        context.set_identity(identity("user", "1")).unwrap();
+        let denied = AppCtx::with_request(context).require_role("admin").await;
+        assert_eq!(denied.unwrap_err().status(), StatusCode::FORBIDDEN);
+    }
+    let events = logs.0.lock().unwrap().clone();
+    let unsourced: Vec<_> = events
+        .iter()
+        .filter(|fields| fields["message"].contains("has no GuardAccess source"))
+        .collect();
+    let [event] = unsourced.as_slice() else {
+        panic!("expected one log for three checks: {events:?}");
+    };
+    assert_eq!(event["level"], "WARN");
+    assert_eq!(event["guard"], "user");
 }
 
 /// 来源数据不合规是确定性错误：500 且不可重试，不能报成带 Retry-After 的 503 来源故障。

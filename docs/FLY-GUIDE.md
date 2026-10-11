@@ -488,7 +488,7 @@ Back to Articles
 
 几个方法的调用方式与页面骨架的名字不完全对应：
 
-- `access` 每次 mount、event 与列表取数都会重新调用。`ListPage` 先用 `None` 检查列表权限，取回当前页后再对每一行用 `Some(id)` 调一次，行链接、行内删除与行动作按这一份结果显示；`CreatePage` 用 `None` 检查新建权限；`ViewPage` 与 `EditPage` 用 `Some(id)` 分别检查查看与修改权限，页头的编辑、删除入口再读同一份结果里的 `Update`、`Delete`。默认没有权限，`access` 是必须自己写的方法。
+- `access` 每次 mount、event 与列表取数都会重新调用。`ListPage` 先用 `None` 检查列表权限，取回当前页后再对每一行用 `Some(id)` 调一次，行链接、行内删除与行动作按这一份结果显示；`CreatePage` 用 `None` 检查新建权限；`ViewPage` 与 `EditPage` 用 `Some(id)` 分别检查查看与修改权限，页头的编辑、删除入口再读同一份结果里的 `Update`、`Delete`。默认没有权限，`access` 是必须自己写的方法。各授权入口何时用见 [授权入口对照](AUTH.md#授权入口对照)。
 - `actions` 声明的动作在四个页面都会被装进页头或行操作，`authorize_action` 在生成可见性和执行前各检查一次，`run_action` 执行。`actions()` 留空时这三个方法都不会被调用；声明了动作却不实现 `authorize_action`，动作会被全部隐藏。
 - `delete` 同时被 `ListPage` 的行内删除、`EditPage` 的页头删除与 `ViewPage` 的页头删除（需要 `ViewPage::deletable()`）调用；`CreatePage` 不删除。
 - `table_defaults` 与 `tree_parent` 只有 `ListPage` 读取：前者给初始分页、排序与筛选，后者返回父字段名时列表按 parent_id 渲染成树形表格。关联页面里的列表同样采用它们。

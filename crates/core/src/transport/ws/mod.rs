@@ -30,9 +30,10 @@ pub struct Ws {
 
 /// 没有 request scope 的 sink 只会出现在 host 自建的测试连接里，空 state 让依赖查找如实返回 `None`。
 fn app_of(sink: &dyn ConnectionSink) -> AppCtx {
-    sink.request_context()
-        .cloned()
-        .map_or_else(|| AppCtx::new(AppState::default()), AppCtx::with_request)
+    sink.request_context().cloned().map_or_else(
+        || AppCtx::new(AppState::default()),
+        |request| AppCtx::with_request(request).on_connection(),
+    )
 }
 
 enum Inbound {
@@ -105,13 +106,16 @@ impl Ws {
         self.sink.identity_for(guard)
     }
 
-    /// 与 `AppCtx::require_identity` 同一判定，按升级请求时的身份：没有身份 401，认证存储不可用 503。
-    pub fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
-        self.app.require_identity()
+    /// 升级请求的身份按认证记录复查并记录活动后返回：没有身份、已登出、已撤销或已过期 401，认证存储不可用 503。
+    /// `grants` 与 `require_role`、`require_permission` 在这条连接上同样每次复查。
+    pub async fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
+        self.app.current(self.app.require_identity()?).await
     }
 
-    pub fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
-        self.app.require_identity_for(guard)
+    pub async fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
+        self.app
+            .current(self.app.require_identity_for(guard)?)
+            .await
     }
 
     /// 升级请求时 primary guard 的认证存储不可用，身份缺席不代表未登录。

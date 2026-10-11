@@ -1,4 +1,5 @@
 mod causes;
+mod connection;
 #[cfg(feature = "session")]
 mod csrf;
 #[cfg(feature = "session")]

@@ -2,7 +2,7 @@
 
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
-use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::PluginHarness;
 use kxed_core::Identity;
 use kxed_plugin_auth::{AuthGuard, AuthGuards};
@@ -29,8 +29,8 @@ fn harness_with(plugin: FlyDatabaseAccountPlugin) -> PluginHarness {
 struct NoGrants;
 
 impl GuardAccess for NoGrants {
-    fn grants<'a>(&'a self, _: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async { Ok(Grants::default()) })
+    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::default())
     }
 }
 

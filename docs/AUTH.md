@@ -85,7 +85,7 @@ let plugin = AuthPlugin::new()
 
 `RequestContext::identity()` 与 `AppCtx::identity()` 返回 primary guard 的身份。`auth.guard_paths` 按最长路径前缀选择 primary guard，前缀只在路径段边界匹配，未匹配时使用 `auth.default_guard`。`AuthGuards::guard_for_path(path)` 接收原始请求路径，先做同样的 `canonical_path` 解码再给出同一结果，无法唯一解码时返回 `None`，供不经过 HTTP router 的路径（如 Livecell 站内导航，此时拒绝导航）使用。
 
-`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。必须已登录的 handler 用 `ctx.require_identity()?` 取 primary guard 的身份，`require_identity_for(guard)` 取指定 guard 的身份，判定与下面的提取器相同；WebSocket handler 在 `Ws` 上写同样的 `socket.require_identity()?`，按升级请求时的身份判定。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401 `unauthorized`（带 `WWW-Authenticate: Bearer realm="kxed"`），该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503 `authentication_unavailable`；响应与 `AppCtx` 的检查是同一个 `AppErr`，code 表见 [SPEC 第 5 节](SPEC.md#51-http)。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
+`identity_for(guard)` 读取指定 guard 的身份，`identities()` 返回全部身份。必须已登录的 handler 用 `ctx.require_identity()?` 取 primary guard 的身份，`require_identity_for(guard)` 取指定 guard 的身份，判定与下面的提取器相同；WebSocket handler 在 `Ws` 上写 `socket.require_identity().await?`，每次调用按认证记录复查升级请求的身份，见下文角色与权限一节。handler 用 `Authenticated<G>` 提取器要求 guard `G::NAME` 已登录，缺少时返回 401 `unauthorized`（带 `WWW-Authenticate: Bearer realm="kxed"`），该 guard 被标为认证存储不可用时返回带 `Retry-After: 1` 的 503 `authentication_unavailable`；响应与 `AppCtx` 的检查是同一个 `AppErr`，code 表见 [SPEC 第 5 节](SPEC.md#51-http)。`auth.required_paths` 与 `default_policy = "required"` 检查 primary guard 的身份。
 
 三类路径规则都按 `kxed_core::canonical_path` percent-decode 后的路径匹配，与 axum 路由参数看到的值一致，因此配置写解码后的形式。auth 与 authz 的全部路径规则（`auth.anonymous_paths`、`auth.required_paths`、`auth.guard_paths`、`authorization.public_paths`、`authorization.protected_paths` 与 policy `object`）都由 `kxed_core::is_path_rule` 校验，不成立时启动失败：以 `/` 开头，除 `/` 本身外不以 `/` 结尾，最多 `kxed_core::MAX_PATH_RULE_BYTES`（512）bytes，不含 `?`、`#`、控制字符与 `%XX` 转义，没有空段、`.` 或 `..` 段。
 
@@ -93,27 +93,43 @@ let plugin = AuthPlugin::new()
 
 ## 角色与权限
 
-应用为 guard 实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access(source)` 为默认 guard 注册来源，`AuthGuard::with_access(source)` 为其他 guard 注册；参数是实现了 `GuardAccess` 的值，同一个来源要注册到多个 guard 时传它的 `Arc`。AuthPlugin 把各 guard 的来源发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`grants_detailed` 失败时返回 `AccessFailure`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。
+应用为 guard 实现 `kxed::access::GuardAccess`，写 `async fn grants`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access(source)` 为默认 guard 注册来源，`AuthGuard::with_access(source)` 为其他 guard 注册；参数是实现了 `GuardAccess` 的值，同一个来源要注册到多个 guard 时传它的 `Arc`。AuthPlugin 把各 guard 的来源装箱成 `SharedGuardAccess`，发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限，每个这样的 guard 第一次被检查时写一条 `guard has no GuardAccess source` 的 warn。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`grants_detailed` 失败时返回 `AccessFailure`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。
 
 <!-- 不编译：AdminService 是应用自己的角色与权限来源 -->
 ```rust,ignore
 struct AdminAccess(AdminService);
 
 impl GuardAccess for AdminAccess {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            let (roles, permissions) = self.0.load(identity.subject()).await.map_err(|_| AccessError::Unavailable)?;
-            Ok(Grants::new(roles, permissions)?)
-        })
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let (roles, permissions) = self.0.load(identity.subject()).await.map_err(|_| AccessError::Unavailable)?;
+        Ok(Grants::new(roles, permissions)?)
     }
 }
 ```
 
-handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSocket 的 `Ws`、`TaskCtx` 与 `ResidentCtx` 都经 prelude 引入的 `AppCtxAccess` 提供同一组 `require_identity`、`grants`、`grants_for`、`require_role` 与 `require_permission`，`Ws` 按升级请求时的身份判定，没有请求的上下文按没有身份处理。`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403 `forbidden`，没有身份时返回 401 `unauthorized`，身份因认证存储故障缺席时返回 503 `authentication_unavailable`，来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`，来源返回的角色或权限不符合下文约束（`Grants::new` 的 `GrantsError` 经 `?` 成为 `AccessError::InvalidGrants`）时返回 500 `authorization_invalid_grants`，重试不会成功；两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+只有角色或只有权限时写 `Grants::roles_only(roles)` 或 `Grants::permissions_only(permissions)`，校验与 `Grants::new` 相同。
+
+handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSocket 的 `Ws`、`TaskCtx` 与 `ResidentCtx` 都经 prelude 引入的 `AppCtxAccess` 提供同一组 `require_identity`、`grants`、`grants_for`、`require_role` 与 `require_permission`，没有请求的上下文按没有身份处理。`Ws` 的上下文由 host 以 `AppCtx::on_connection` 构造，每次检查先复查升级请求的身份：本地到期时刻已过返回 401，带认证记录的身份经 `AuthPlugin` 发布的 `IdentityRevalidation` 调用 `record_activity`，记录已撤销、已登出或与身份不符返回 401，认证存储不可用返回 503 `authentication_unavailable`；`Ws` 上的 `require_identity` 与 `require_identity_for` 因此是 async 方法；经 `ws.app()` 调用的同步 `require_identity` 只查本地到期时刻。`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403 `forbidden`，没有身份时返回 401 `unauthorized`，身份因认证存储故障缺席时返回 503 `authentication_unavailable`，来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`，来源返回的角色或权限不符合下文约束（`Grants::new` 的 `GrantsError` 经 `?` 成为 `AccessError::InvalidGrants`）时返回 500 `authorization_invalid_grants`，重试不会成功；两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 
 每次检查都调用 `GuardAccess`，授权 middleware 与 handler 在同一请求内会分别调用；授权 middleware 只在该 guard 有 role 或 permission policy 时调用。来源查询数据库时由实现自己缓存，并在角色或权限变更时失效。`AuthorizationPlugin` 的 role 与 permission policy 也使用这些 grants，见 [authz README](../plugins/authz/README.md#多用户体系)。
+
+### 授权入口对照
+
+同一请求要判多项时先 `let grants = ctx.grants().await?;` 再逐项判定，来源只调用一次。
+
+| 入口 | 判定对象 | 何时用 | 由谁提供 |
+|---|---|---|---|
+| `ctx.require_identity()`、`require_identity_for(guard)` | 是否已登录 | handler 只要求登录 | 认证 plugin 写入的身份 |
+| `ctx.require_role(role)`、`ctx.require_permission(permission)` | primary guard 身份的角色或权限 | handler 只判一项，缺少时 403 | guard 注册的 `GuardAccess` |
+| `ctx.grants()`、`ctx.grants_for(guard)` | 同上，一次取回 `Grants` | 同一请求判多项或按结果分支 | 同上 |
+| `AuthorizationService::authorize(identity, object, action)` | URL path 加大写 HTTP method 的策略 | handler 按业务对象授权，拒绝时 `?` 得到 403 | `AuthorizationPlugin` |
+| `AuthorizationService::allows(identity, object, action)` | 同上 | 按结果分支，拒绝为 `Ok(false)` | 同上 |
+| `AuthorizationPlugin` 中间件 | 同上，作用于每个非 public 请求 | 按路径统一保护，不写代码 | 同上 |
+| `PanelAccess` | Fly Panel 路径 | Fly 后台的进入与导航 | 应用实现，`FlyAccounts` 提供默认实现 |
+| `NavigationAccess`、`NavigationAuthorizer` | SDUI 导航条目与 Livecell 站内导航 | 两者接到同一个判定，避免看得见点不开 | 应用或宿主 |
+| `ResourceContract::access` | Fly Resource 的每次 mount、event 与列表取数 | 行级与操作级权限 | 应用实现 |
 
 ## 签发与使用
 
@@ -185,7 +201,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 `SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failures_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
 
-HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。其他 WebSocket 或业务协议应在操作前调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。
+HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `validate_identity`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 

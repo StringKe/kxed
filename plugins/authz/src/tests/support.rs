@@ -7,7 +7,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::Router;
 use http_body_util::BodyExt;
-use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess};
 use kxed_core::plugin::{HttpStage, Plugin, PluginDeclaration, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::{GuardName, Identity, RequestContext};
@@ -34,7 +34,7 @@ impl Plugin for TestAuthentication {
         let mut access = GuardAccessRegistry::new();
         access.register(
             GuardName::new("admin").unwrap(),
-            Arc::new(AdminAccess),
+            SharedGuardAccess::new(AdminAccess),
             limit,
         );
         ctx.provide(access)?;
@@ -48,22 +48,19 @@ impl Plugin for TestAuthentication {
 pub(super) struct AdminAccess;
 
 impl GuardAccess for AdminAccess {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            let none = Vec::<&str>::new();
-            match identity.subject() {
-                "1" => Ok(Grants::new(["ops"], ["report.view"]).unwrap()),
-                "2" => Ok(Grants::new(none, ["report.*"]).unwrap()),
-                "3" => Err(AccessError::Unavailable),
-                "hang" => std::future::pending().await,
-                "ops" => Ok(Grants::new(["ops"], none).unwrap()),
-                "5" => Ok(Grants::new(["auditor"], ["docs.*"]).unwrap()),
-                "6" => Ok(Grants::new(none, ["*"]).unwrap()),
-                "7" => Ok(Grants::new(none, ["docs.read"]).unwrap()),
-                "8" => Ok(Grants::new(["8"], ["docs.read.*"]).unwrap()),
-                _ => Ok(Grants::default()),
-            }
-        })
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        match identity.subject() {
+            "1" => Ok(Grants::new(["ops"], ["report.view"])?),
+            "2" => Ok(Grants::permissions_only(["report.*"])?),
+            "3" => Err(AccessError::Unavailable),
+            "hang" => std::future::pending().await,
+            "ops" => Ok(Grants::roles_only(["ops"])?),
+            "5" => Ok(Grants::new(["auditor"], ["docs.*"])?),
+            "6" => Ok(Grants::permissions_only(["*"])?),
+            "7" => Ok(Grants::permissions_only(["docs.read"])?),
+            "8" => Ok(Grants::new(["8"], ["docs.read.*"])?),
+            _ => Ok(Grants::default()),
+        }
     }
 }
 

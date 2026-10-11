@@ -5,7 +5,7 @@ use crate::{
     AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore,
     StatefulAuthConfig, TokenScope, UnavailableCause,
 };
-use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::{ExposeSecret, Identity};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
@@ -57,8 +57,8 @@ pub(super) async fn cleanup(database: &DatabaseConnection, namespace: &str) {
 struct ReportAccess;
 
 impl GuardAccess for ReportAccess {
-    fn grants<'a>(&'a self, _: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async { Ok(Grants::new(["staff"], ["report.view", "report.edit"]).unwrap()) })
+    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::new(["staff"], ["report.view", "report.edit"])?)
     }
 }
 

@@ -1,27 +1,60 @@
 use super::{Grants, GrantsError};
 use crate::{AppErr, CallFailure, FailureClass, GuardName, Identity, StatusCode};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-pub type AccessFuture<'a> = Pin<Box<dyn Future<Output = Result<Grants, AccessError>> + Send + 'a>>;
-
-/// 应用为一个 guard 提供角色与权限。每次授权检查都会调用，需要缓存时由实现自己缓存。
+/// 应用为一个 guard 提供角色与权限，实现方写 `async fn grants`。每次授权检查都会调用，需要缓存时由实现自己缓存。
 pub trait GuardAccess: Send + Sync + 'static {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a>;
+    fn grants(
+        &self,
+        identity: &Identity,
+    ) -> impl Future<Output = Result<Grants, AccessError>> + Send;
 }
 
 /// builder 收 `impl GuardAccess`；同一个来源要注册到多个 guard 时传 `Arc` 进来。
-impl<T: GuardAccess + ?Sized> GuardAccess for Arc<T> {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        (**self).grants(identity)
+impl<T: GuardAccess> GuardAccess for Arc<T> {
+    fn grants(
+        &self,
+        identity: &Identity,
+    ) -> impl Future<Output = Result<Grants, AccessError>> + Send {
+        GuardAccess::grants(&**self, identity)
+    }
+}
+
+type GrantsFuture<'a> = Pin<Box<dyn Future<Output = Result<Grants, AccessError>> + Send + 'a>>;
+
+/// 返回 `impl Future` 的 trait 不能做成 trait object，注册表与认证 plugin 经这一层装箱持有来源。
+trait ErasedGuardAccess: Send + Sync + 'static {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> GrantsFuture<'a>;
+}
+
+impl<A: GuardAccess> ErasedGuardAccess for A {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> GrantsFuture<'a> {
+        Box::pin(GuardAccess::grants(self, identity))
+    }
+}
+
+/// 已装箱、可 clone 的 [`GuardAccess`]，认证 plugin 在 builder 与注册表之间传递来源时使用。
+#[derive(Clone)]
+pub struct SharedGuardAccess(Arc<dyn ErasedGuardAccess>);
+
+impl SharedGuardAccess {
+    pub fn new(access: impl GuardAccess) -> Self {
+        Self(Arc::new(access))
+    }
+}
+
+impl GuardAccess for SharedGuardAccess {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        ErasedGuardAccess::grants(&*self.0, identity).await
     }
 }
 
 /// `Unavailable` 是来源故障（503，可重试）；`InvalidGrants` 是来源数据不符合 [`Grants::new`] 的约束（500，重试不会成功）。
-/// 来源里写 `Grants::new(roles, permissions)?` 即按后者上报。
+/// 来源里写 `Ok(Grants::new(roles, permissions)?)` 即按后者上报。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum AccessError {
@@ -48,10 +81,11 @@ pub struct AccessFailure {
 #[derive(Default)]
 pub struct GuardAccessRegistry {
     sources: BTreeMap<GuardName, RegisteredAccess>,
+    unsourced_logged: Mutex<BTreeSet<GuardName>>,
 }
 
 struct RegisteredAccess {
-    source: Arc<dyn GuardAccess>,
+    source: SharedGuardAccess,
     timeout: Duration,
     log: Mutex<LogWindow>,
 }
@@ -73,7 +107,7 @@ impl GuardAccessRegistry {
     pub fn register(
         &mut self,
         guard: GuardName,
-        source: Arc<dyn GuardAccess>,
+        source: SharedGuardAccess,
         timeout: Duration,
     ) -> bool {
         match self.sources.entry(guard) {
@@ -104,15 +138,20 @@ impl GuardAccessRegistry {
     /// 与 [`Self::grants`] 相同，失败时另给出是否超过注册期限与耗时，供日志区分慢依赖与故障依赖。
     pub async fn grants_detailed(&self, identity: &Identity) -> Result<Grants, AccessFailure> {
         let Some(access) = self.sources.get(identity.guard().as_str()) else {
+            self.log_unsourced(identity.guard());
             return Ok(Grants::default());
         };
         let started = tokio::time::Instant::now();
-        let (error, timed_out) =
-            match tokio::time::timeout(access.timeout, access.source.grants(identity)).await {
-                Ok(Ok(grants)) => return Ok(grants),
-                Ok(Err(error)) => (error, false),
-                Err(_) => (AccessError::Unavailable, true),
-            };
+        let (error, timed_out) = match tokio::time::timeout(
+            access.timeout,
+            GuardAccess::grants(&access.source, identity),
+        )
+        .await
+        {
+            Ok(Ok(grants)) => return Ok(grants),
+            Ok(Err(error)) => (error, false),
+            Err(_) => (AccessError::Unavailable, true),
+        };
         Err(AccessFailure {
             error,
             timed_out,
@@ -135,6 +174,20 @@ impl GuardAccessRegistry {
         }
         window.logged_at = Some(now);
         Some(std::mem::take(&mut window.suppressed))
+    }
+
+    /// 漏写 `with_access` 时每个角色与权限检查都是 403，每个 guard 只写一条 warn 指出原因。
+    fn log_unsourced(&self, guard: &GuardName) {
+        let mut logged = self
+            .unsourced_logged
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if logged.insert(guard.clone()) {
+            tracing::warn!(
+                guard = %guard,
+                "guard has no GuardAccess source, so it has no roles or permissions and every require_role or require_permission is denied; register one with AuthPlugin::with_access or AuthGuard::with_access"
+            );
+        }
     }
 }
 

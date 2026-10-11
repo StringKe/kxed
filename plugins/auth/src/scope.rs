@@ -1,7 +1,7 @@
 //! 有状态 token 的 abilities 是账户权限的上限：授权入口按它收窄 GuardAccess 给出的权限。
 
 use crate::{AuthError, AuthGuards, AuthKind, AuthSessions};
-use kxed_core::access::{permission_matches, AccessError, AccessFuture, Grants, GuardAccess};
+use kxed_core::access::{permission_matches, AccessError, Grants, GuardAccess, SharedGuardAccess};
 use kxed_core::Identity;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -66,28 +66,26 @@ async fn scope_of(
 /// 注册到 `GuardAccessRegistry` 的包装：`AppCtx::require_role`/`require_permission` 与
 /// AuthorizationPlugin 因此对受限 token 只看到交集权限、没有角色。
 pub(crate) struct ScopedAccess {
-    pub(crate) inner: Arc<dyn GuardAccess>,
+    pub(crate) inner: SharedGuardAccess,
     pub(crate) sessions: Arc<AuthSessions>,
 }
 
 impl GuardAccess for ScopedAccess {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            let scope = match scoped_session(identity) {
-                None => TokenScope::Account,
-                Some(id) => scope_of(&self.sessions, identity, id)
-                    .await
-                    .map_err(|_| AccessError::Unavailable)?,
-            };
-            match scope {
-                TokenScope::Account => self.inner.grants(identity).await,
-                TokenScope::Abilities(abilities) => {
-                    let grants = self.inner.grants(identity).await?;
-                    Ok(narrow(&grants, &abilities))
-                }
-                TokenScope::Revoked => Ok(Grants::default()),
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let scope = match scoped_session(identity) {
+            None => TokenScope::Account,
+            Some(id) => scope_of(&self.sessions, identity, id)
+                .await
+                .map_err(|_| AccessError::Unavailable)?,
+        };
+        match scope {
+            TokenScope::Account => self.inner.grants(identity).await,
+            TokenScope::Abilities(abilities) => {
+                let grants = self.inner.grants(identity).await?;
+                Ok(narrow(&grants, &abilities))
             }
-        })
+            TokenScope::Revoked => Ok(Grants::default()),
+        }
     }
 }
 
@@ -103,9 +101,9 @@ pub(crate) fn narrow(grants: &Grants, abilities: &[String]) -> Grants {
             }
         }
     }
-    Grants::new(std::iter::empty::<String>(), kept).unwrap_or_default()
+    Grants::permissions_only(kept).unwrap_or_default()
 }
 
 fn valid_permission(ability: &str) -> bool {
-    Grants::new(std::iter::empty::<String>(), [ability]).is_ok()
+    Grants::permissions_only([ability]).is_ok()
 }

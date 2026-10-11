@@ -4,13 +4,15 @@ mod tests;
 
 pub use access::AppCtxAccess;
 
-use crate::access::{Grants, GuardAccessRegistry};
+use crate::access::{Grants, GuardAccessRegistry, IdentityRevalidation};
 use crate::handler::AppErr;
 use crate::plugin::AppState;
 use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext};
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 /// handler 与 plugin 共用的应用上下文。只带 `AppState` 与可选的 `RequestContext`，
 /// 让第三方 plugin 依赖 kxed-core 就能取到 state、config 与 identity。
@@ -18,6 +20,7 @@ use std::sync::Arc;
 pub struct AppCtx {
     request: Option<RequestContext>,
     state: AppState,
+    connection: bool,
 }
 
 impl AppCtx {
@@ -26,6 +29,7 @@ impl AppCtx {
         Self {
             request: None,
             state,
+            connection: false,
         }
     }
 
@@ -35,7 +39,15 @@ impl AppCtx {
         Self {
             request: Some(request),
             state,
+            connection: false,
         }
+    }
+
+    /// host 为长连接构造上下文时调用：连接存续期间每次 `grants`、`require_role`、`require_permission` 都按认证记录复查身份并记录活动，
+    /// 升级之后的登出、撤销与过期在下一次检查时返回 401，认证存储不可用返回 503；同步的 `require_identity` 只查本地到期。
+    pub fn on_connection(mut self) -> Self {
+        self.connection = true;
+        self
     }
 
     /// 从框架准入时写进请求扩展的 `RequestContext` 构造，与 handler 参数 `AppCtx` 同一结论；
@@ -109,15 +121,24 @@ impl AppCtx {
     }
 
     /// primary guard 的身份；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503，与 `grants()` 同一判定。
+    /// 长连接上同步调用只查身份的本地到期时刻；要复查升级后的登出与撤销用 `grants()`、`require_*` 或 `Ws` 的 async 方法。
     pub fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
-        required(self.identity(), self.identity_unavailable())
+        self.unexpired(required(self.identity(), self.identity_unavailable())?)
     }
 
     pub fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
-        required(
+        self.unexpired(required(
             self.identity_for(guard),
             self.identity_unavailable_for(guard),
-        )
+        )?)
+    }
+
+    /// HTTP 请求的身份在准入时已查过到期，长连接上的身份可能在升级之后到期。
+    fn unexpired(&self, identity: Arc<Identity>) -> Result<Arc<Identity>, AppErr> {
+        if self.connection && identity.is_expired_at(SystemTime::now()) {
+            return Err(AppErr::unauthorized());
+        }
+        Ok(identity)
     }
 
     /// primary guard 的认证存储暂时不可用，身份因此缺席。
@@ -135,11 +156,28 @@ impl AppCtx {
 
     /// primary guard 身份的角色与权限；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503。
     pub async fn grants(&self) -> Result<Grants, AppErr> {
-        self.grants_of(self.require_identity()?).await
+        let identity = self.current(self.require_identity()?).await?;
+        self.grants_of(identity).await
     }
 
     pub async fn grants_for(&self, guard: &str) -> Result<Grants, AppErr> {
-        self.grants_of(self.require_identity_for(guard)?).await
+        let identity = self.current(self.require_identity_for(guard)?).await?;
+        self.grants_of(identity).await
+    }
+
+    /// `identity` 来自 `require_identity*`，本地到期已查过；长连接上带认证记录的身份再经认证 plugin 复查并记录活动。
+    pub(crate) async fn current(&self, identity: Arc<Identity>) -> Result<Arc<Identity>, AppErr> {
+        if !self.connection || identity.auth_session().is_none() {
+            return Ok(identity);
+        }
+        let Some(revalidation) = self.state::<IdentityRevalidation>() else {
+            return Err(AppErr::authentication_unavailable());
+        };
+        match revalidation.still_valid(identity.clone()).await {
+            Some(true) => Ok(identity),
+            Some(false) => Err(AppErr::unauthorized()),
+            None => Err(AppErr::authentication_unavailable()),
+        }
     }
 
     pub async fn require_role(&self, role: &str) -> Result<(), AppErr> {
@@ -152,6 +190,13 @@ impl AppCtx {
 
     async fn grants_of(&self, identity: Arc<Identity>) -> Result<Grants, AppErr> {
         let Some(registry) = self.state::<GuardAccessRegistry>() else {
+            static LOGGED: AtomicBool = AtomicBool::new(false);
+            if !LOGGED.swap(true, Ordering::Relaxed) {
+                tracing::warn!(
+                    guard = %identity.guard(),
+                    "no authentication plugin publishes GuardAccess, so every require_role or require_permission is denied; register AuthPlugin with with_access"
+                );
+            }
             return Ok(Grants::default());
         };
         registry

@@ -193,42 +193,41 @@ The source of roles and permissions implements `kxed::access::GuardAccess` and r
 
 <!-- not compiled: shows the shape only; alice, id 1 in the demo account table, is the administrator -->
 ```rust,ignore
-use kxed::access::{AccessError, AccessFuture, Grants, GuardAccess};
+use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::identity::Identity;
 
 pub(crate) struct Roles;
 
 impl GuardAccess for Roles {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            let admin = identity.subject() == "1";
-            Grants::new(admin.then_some("admin"), ["report.view"]).map_err(AccessError::from)
-        })
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let admin = identity.subject() == "1";
+        Ok(Grants::new(admin.then_some("admin"), ["report.view"])?)
     }
 }
 ```
 
-Register it with `with_access` on `AuthPlugin`:
+Register it with `with_access` on `AuthPlugin`. Without it no identity has any role or permission, every check returns 403, and the log carries one `guard has no GuardAccess source` warning:
 
 <!-- not compiled: shows the shape only; it extends the AuthPlugin in this chapter's main.rs -->
 ```rust,ignore
 AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts).with_access(auth::Roles)
 ```
 
-In a handler, require a role or a permission; a missing one returns 403 `forbidden`, and a request without a sign-in returns 401:
+To check one item in a handler write `ctx.require_role("admin").await?`. To check several, take `grants()` once and check each item locally, so the source is called once. A missing one returns 403 `forbidden`, and a request without a sign-in returns 401:
 
 <!-- not compiled: shows the shape only; register the route in this chapter's routes closure -->
 ```rust,ignore
 async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
-    ctx.require_role("admin").await?;
-    ctx.require_permission("report.view").await?;
+    let grants = ctx.grants().await?;
+    grants.require_role("admin")?;
+    grants.require_permission("report.view")?;
     Ok("reports\n".to_owned())
 }
 ```
 
-A WebSocket handler writes `socket.require_role("admin").await?`, decided on the identity of the upgrade request. The `&TaskCtx` of a durable subscriber, Tasks, Residents and `#[dispatch]` functions can call the same methods, but they carry no request of the caller and always return 401, so authorize in the caller's handler.
+A WebSocket handler writes the same `socket.require_role("admin").await?`. Every check on the connection checks the identity against its authentication record again and records activity, so after a sign-out or revocation following the upgrade the next check returns 401. A client that only uses the WebSocket extends the session idle limit (30 minutes by default) through these checks, so check on every message. The `&TaskCtx` of a durable subscriber, Tasks, Residents and `#[dispatch]` functions can call the same methods, but they carry no request of the caller and always return 401, so authorize in the caller's handler.
 
-Every check calls the source once; add a cache inside the source when it queries a database. Permissions accept wildcards: `*` covers every permission, and `report.*` covers `report.view`. Status codes on a source failure and the naming rules are in [roles and permissions in the authentication contract](../../AUTH.md#角色与权限); to judge by URL policies in one place use authz, see [Authorization](14-http-extras.md#authorization).
+Every `grants()` or `require_*` calls the source once; add a cache inside the source when it queries a database. Permissions accept wildcards: `*` covers every permission, and `report.*` covers `report.view`. Status codes on a source failure and the naming rules are in [roles and permissions in the authentication contract](../../AUTH.md#角色与权限); to judge by URL policies in one place use authz, see [Authorization](14-http-extras.md#authorization). Which authorization entry to use when is in [the authorization entry table](../../AUTH.md#授权入口对照).
 
 ## Reference
 

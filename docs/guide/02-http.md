@@ -250,7 +250,7 @@ App::new().routes(|router| {
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
-必须已登录的 handler 写 `let me = ctx.require_identity()?;`：没有身份时返回 401，认证存储暂时不可用时返回带 `Retry-After` 的 503，与 `ctx.grants()` 的判定相同；指定 guard 时写 `require_identity_for(guard)`。WebSocket handler 写法相同：`socket.require_identity()?`，判定按升级请求时的身份。按角色或权限放行写 `ctx.require_role("admin").await?`，见 [认证教程的角色与权限](13-auth.md#角色与权限)。
+必须已登录的 handler 写 `let me = ctx.require_identity()?;`：没有身份时返回 401，认证存储暂时不可用时返回带 `Retry-After` 的 503，与 `ctx.grants()` 的判定相同；指定 guard 时写 `require_identity_for(guard)`。WebSocket handler 写 `socket.require_identity().await?`，判定按升级请求时的身份，每次调用都会复查该身份的 session 是否仍有效。按角色或权限放行写 `ctx.require_role("admin").await?`，见 [认证教程的角色与权限](13-auth.md#角色与权限)。
 
 业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
 

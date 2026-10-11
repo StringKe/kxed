@@ -1,6 +1,6 @@
 use crate::stateful::SharedValidator;
 use crate::{AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore};
-use kxed_core::access::GuardAccess;
+use kxed_core::access::{GuardAccess, IdentityRevalidation, SharedGuardAccess};
 use kxed_core::audit::ActorIdKind;
 #[cfg(feature = "storage-sql")]
 use kxed_core::plugin::PluginError;
@@ -59,7 +59,7 @@ impl GuardStore {
 pub struct AuthGuard {
     pub(crate) name: Option<GuardName>,
     pub(crate) store: Option<(GuardStore, SharedValidator)>,
-    pub(crate) access: Option<Arc<dyn GuardAccess>>,
+    pub(crate) access: Option<SharedGuardAccess>,
     #[cfg(feature = "session")]
     pub(crate) sessions: bool,
 }
@@ -107,7 +107,7 @@ impl AuthGuard {
 
     /// 角色与权限来源，`require_role`、`require_permission` 与 authz 的角色策略都经它取 `Grants`。
     pub fn with_access(mut self, access: impl GuardAccess) -> Self {
-        self.access = Some(Arc::new(access));
+        self.access = Some(SharedGuardAccess::new(access));
         self
     }
 
@@ -252,5 +252,18 @@ impl AuthGuards {
 
     pub fn iter(&self) -> impl Iterator<Item = &Arc<AuthSessions>> {
         self.guards.values()
+    }
+
+    /// 发布给长连接的复查入口，按身份所属 guard 的认证记录判定；没有这个 guard 按存储不可用处理。
+    /// 连接上的检查由应用处理消息时发起，与 Livecell 客户端命令一样记录活动，只用长连接的客户端不会被闲置期限登出。
+    pub(crate) fn revalidation(guards: &Arc<Self>) -> IdentityRevalidation {
+        let guards = guards.clone();
+        IdentityRevalidation::new(move |identity| {
+            let guards = guards.clone();
+            async move {
+                let sessions = guards.get(identity.guard().as_str())?;
+                sessions.record_activity(&identity).await.ok()
+            }
+        })
     }
 }

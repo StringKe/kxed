@@ -193,42 +193,41 @@ session 也存进这个库时，应用写 `SessionPlugin::new()` 加 `session.ba
 
 <!-- 不编译：只示意写法，演示账户表里 id 为 1 的 alice 是管理员 -->
 ```rust,ignore
-use kxed::access::{AccessError, AccessFuture, Grants, GuardAccess};
+use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::identity::Identity;
 
 pub(crate) struct Roles;
 
 impl GuardAccess for Roles {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            let admin = identity.subject() == "1";
-            Grants::new(admin.then_some("admin"), ["report.view"]).map_err(AccessError::from)
-        })
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let admin = identity.subject() == "1";
+        Ok(Grants::new(admin.then_some("admin"), ["report.view"])?)
     }
 }
 ```
 
-注册时在 `AuthPlugin` 上接 `with_access`：
+注册时在 `AuthPlugin` 上接 `with_access`，漏写时任何身份都没有角色与权限，检查一律返回 403，日志里有一条 `guard has no GuardAccess source` 的 warn：
 
 <!-- 不编译：只示意写法，接在本篇 main.rs 的 AuthPlugin 上 -->
 ```rust,ignore
 AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts).with_access(auth::Roles)
 ```
 
-handler 里要求角色或权限，缺少时返回 403 `forbidden`，没有登录返回 401：
+handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401：
 
 <!-- 不编译：只示意写法，路由按本篇的 routes 闭包注册 -->
 ```rust,ignore
 async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
-    ctx.require_role("admin").await?;
-    ctx.require_permission("report.view").await?;
+    let grants = ctx.grants().await?;
+    grants.require_role("admin")?;
+    grants.require_permission("report.view")?;
     Ok("reports\n".to_owned())
 }
 ```
 
-WebSocket handler 写 `socket.require_role("admin").await?`，按升级请求时的身份判定。durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
+WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上的每次检查都按认证记录复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401。只用 WebSocket 的客户端靠这些检查延长 session 的闲置期限（默认 30 分钟），所以在处理每条消息时检查。durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
 
-每次判断都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见 [授权](14-http-extras.md#授权)。
+每次 `grants()` 或 `require_*` 都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见 [授权](14-http-extras.md#授权)。各授权入口何时用见 [授权入口对照](../AUTH.md#授权入口对照)。
 
 ## 参考
 

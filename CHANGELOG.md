@@ -155,10 +155,13 @@
 - session：`session.backend` 新增取值 `database`，`SessionPlugin::new()` 在注册了 `SeaOrmPlugin` 时把 session 存进它的库，`SessionPlugin::database()` 也接受这个值；`SessionBackendKind` 新增变体 `Database`，穷举 match 需要补分支。见 [session-backend-database](docs/UPGRADING.md#session-backend-database)。
 - facade：开了 `auth` 或 `session` 时，`seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 同时打开 `kxed-plugin-auth` 与 `kxed-plugin-session` 的同名驱动存储，认证存储池占满时的探测连接复查随驱动编入。见 [seaorm-feature-auth-storage](docs/UPGRADING.md#seaorm-feature-auth-storage)。
 - Task：`TaskSpec::IDENTITY` 改名 `TaskSpec::NAME`，与 Event、Resident、guard 的 `NAME` 一致。见 [task-spec-name](docs/UPGRADING.md#task-spec-name)。
+- auth：`GuardAccess::grants` 改为 `async fn`，删除 `AccessFuture`，装箱持有改用新增的 `SharedGuardAccess`；没有注册来源的 guard 第一次被检查时写一条 warn。见 [guard-access-async](docs/UPGRADING.md#guard-access-async)。
+- WebSocket：`Ws::require_identity` 与 `require_identity_for` 改为 async；连接上的这两个方法与 `grants`、`require_role`、`require_permission` 每次调用都复查 session 并记录活动，登出或撤销后返回 401，认证存储不可用返回 503。见 [ws-identity-revalidation](docs/UPGRADING.md#ws-identity-revalidation)。
 
 ### 新增
 
 - 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
+- 授权：`Grants::roles_only(roles)` 与 `Grants::permissions_only(permissions)` 构造只有角色或只有权限的 `Grants`。
 - Session 与认证记录可存进 `SeaOrmPlugin` 连接的共享库：`SessionPlugin::database()`、`AuthPlugin::with_database(validator)`、`AuthGuard::with_database(validator)`，另增 `From<GuardName> for AuthGuard` 与 `DatabaseConfig::is_process_local()`。
 - `Plugin::embedded_plugins()`：内部承担其他 plugin 职责的组合 plugin 按类型列出它们，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 同一口径；`FlyDatabaseAccountPlugin` 列出 `SessionPlugin` 与 `AuthPlugin`，只注册 `FlyAccountPlugin::database` 的应用照常写 `session`、`auth` 段。见 [PLUGIN.md 的 Plugin trait](docs/PLUGIN.md#3-plugin-trait-的完整表面)。
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。

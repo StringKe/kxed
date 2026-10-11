@@ -1,15 +1,17 @@
 use super::*;
+use crate::AppCtxAccess as _;
 use futures_util::future::BoxFuture;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Default)]
 struct RecordingSink {
+    request: Option<RequestContext>,
     terminated: AtomicBool,
 }
 
 impl ConnectionSink for RecordingSink {
     fn request_context(&self) -> Option<&RequestContext> {
-        None
+        self.request.as_ref()
     }
 
     fn send_bytes(&self, _: Bytes) -> Result<(), Reject> {
@@ -93,19 +95,22 @@ async fn receive_through_pump(
 }
 
 fn upgraded_with(identities: Option<crate::IdentitySet>) -> Ws {
-    let context = RequestContext::new("upgrade", AppState::default());
+    upgraded_in(AppState::default(), identities)
+}
+
+/// 经 host 构造连接的同一入口，连接上下文由 sink 携带的升级请求得出。
+fn upgraded_in(state: AppState, identities: Option<crate::IdentitySet>) -> Ws {
+    let context = RequestContext::new("upgrade", state);
     if let Some(identities) = identities {
         context.set_identities(identities).unwrap();
     }
+    let sink = RecordingSink {
+        request: Some(context),
+        ..RecordingSink::default()
+    };
     let events = Vec::<Result<Message, axum::Error>>::new();
-    let (_, receiver) = pump::ReadPump::new(futures_util::stream::iter(events), None);
-    Ws {
-        inbound: Inbound::Pumped(receiver),
-        app: AppCtx::with_request(context),
-        sink: Arc::new(RecordingSink::default()),
-        shutdown: watch::channel(false).1,
-        protocol: None,
-    }
+    let stream = futures_util::stream::iter(events);
+    Ws::with_read_pump(stream, Arc::new(sink), watch::channel(false).1, None).0
 }
 
 #[tokio::test]
@@ -113,15 +118,87 @@ async fn require_identity_on_a_socket_answers_like_the_http_context() {
     let guard = crate::GuardName::new("user").unwrap();
     let identity = Identity::new(guard.clone(), "alice", "session").unwrap();
     let signed_in = upgraded_with(Some(crate::IdentitySet::single(Arc::new(identity))));
-    assert_eq!(signed_in.require_identity().unwrap().subject(), "alice");
-    let anonymous = upgraded_with(None).require_identity().unwrap_err();
+    assert_eq!(
+        signed_in.require_identity().await.unwrap().subject(),
+        "alice"
+    );
+    let anonymous = upgraded_with(None).require_identity().await.unwrap_err();
     assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
     let mut outage = crate::IdentitySet::new(Some(guard.clone()));
     outage.mark_unavailable(guard);
     let unavailable = upgraded_with(Some(outage));
     assert!(unavailable.identity_unavailable());
-    let error = unavailable.require_identity().unwrap_err();
+    let error = unavailable.require_identity().await.unwrap_err();
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+}
+
+/// 升级之后的登出与撤销：带认证记录的身份每次检查都经认证 plugin 复查，无记录的身份按自身到期时刻判定。
+#[tokio::test]
+async fn checks_on_a_socket_see_a_session_revoked_after_the_upgrade() {
+    use crate::access::IdentityRevalidation;
+    let valid = Arc::new(std::sync::Mutex::new(Some(true)));
+    let state = AppState::default();
+    let answer = valid.clone();
+    state
+        .insert(
+            "test",
+            IdentityRevalidation::new(move |_| {
+                let answer = *answer.lock().unwrap();
+                async move { answer }
+            }),
+        )
+        .unwrap();
+    let guard = crate::GuardName::new("user").unwrap();
+    let session = Identity::new(guard.clone(), "alice", "token")
+        .unwrap()
+        .with_auth_session("s1")
+        .unwrap();
+    let socket = upgraded_in(
+        state.clone(),
+        Some(crate::IdentitySet::single(Arc::new(session))),
+    );
+    assert_eq!(socket.require_identity().await.unwrap().subject(), "alice");
+    assert_eq!(
+        socket.grants().await.unwrap(),
+        crate::access::Grants::default()
+    );
+
+    *valid.lock().unwrap() = Some(false);
+    assert_eq!(
+        socket.require_role("admin").await.unwrap_err(),
+        AppErr::unauthorized()
+    );
+    assert_eq!(
+        socket.require_identity().await.unwrap_err(),
+        AppErr::unauthorized()
+    );
+    *valid.lock().unwrap() = None;
+    let unavailable = socket.require_permission("report.view").await.unwrap_err();
+    assert_eq!(unavailable, AppErr::authentication_unavailable());
+
+    let expired = Identity::new(guard, "bob", "bearer")
+        .unwrap()
+        .with_expires_at(std::time::SystemTime::UNIX_EPOCH);
+    let socket = upgraded_in(state, Some(crate::IdentitySet::single(Arc::new(expired))));
+    assert_eq!(
+        socket.require_role("admin").await.unwrap_err(),
+        AppErr::unauthorized()
+    );
+    let error = socket.app().require_identity().unwrap_err();
+    assert_eq!(error, AppErr::unauthorized());
+}
+
+/// 带认证记录的身份没有认证 plugin 可复查时不放行，与认证存储不可用同样返回 503。
+#[tokio::test]
+async fn a_session_identity_without_a_revalidation_source_is_unavailable() {
+    let guard = crate::GuardName::new("user").unwrap();
+    let session = Identity::new(guard, "alice", "token")
+        .unwrap()
+        .with_auth_session("s1")
+        .unwrap();
+    let socket = upgraded_with(Some(crate::IdentitySet::single(Arc::new(session))));
+    let error = socket.require_identity().await.unwrap_err();
+    assert_eq!(error, AppErr::authentication_unavailable());
 }
 
 #[tokio::test]

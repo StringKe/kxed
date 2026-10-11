@@ -3,7 +3,7 @@
 
 use super::support::{config, login, next, send, Browser, Probe};
 use axum::{routing::get, Router};
-use kxed::access::{AccessFuture, Grants, GuardAccess};
+use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::identity::Identity;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::authz::AuthorizationPlugin;
@@ -16,9 +16,9 @@ use std::sync::{Arc, Mutex};
 struct SharedGrants(Arc<Mutex<Grants>>);
 
 impl GuardAccess for SharedGrants {
-    fn grants<'a>(&'a self, _: &'a Identity) -> AccessFuture<'a> {
+    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
         let grants = self.0.lock().unwrap().clone();
-        Box::pin(async move { Ok(grants) })
+        Ok(grants)
     }
 }
 
@@ -31,9 +31,7 @@ async fn revoking_the_role_stops_events_on_an_open_page() {
         .runtime()
         .page("/desk", move || Probe(probe.clone(), "desk"))
         .unwrap();
-    let grants = Arc::new(Mutex::new(
-        Grants::new(["staff"], Vec::<&str>::new()).unwrap(),
-    ));
+    let grants = Arc::new(Mutex::new(Grants::roles_only(["staff"]).unwrap()));
     let policy = json!({"principal": {"kind": "role", "name": "staff"}, "domain": "*",
         "object": "/desk", "object_match": "prefix", "action": "GET", "effect": "allow"});
     let running = App::new()

@@ -5,7 +5,7 @@ use axum::{
     routing::get,
     Router,
 };
-use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::{AppCtx, ConfigLoader, ExposeSecret, RequestContext};
 use serde_json::json;
 use std::time::Duration;
@@ -220,13 +220,13 @@ fn stateful_configuration_has_precedence_bounds_and_redacted_errors() {
 struct Reports;
 
 impl GuardAccess for Reports {
-    fn grants<'a>(&'a self, identity: &'a kxed_core::Identity) -> AccessFuture<'a> {
+    async fn grants(&self, identity: &kxed_core::Identity) -> Result<Grants, AccessError> {
         let permissions = match identity.subject() {
             "alice" => vec!["report.*"],
-            "hang" => return Box::pin(std::future::pending::<Result<Grants, AccessError>>()),
+            "hang" => return std::future::pending().await,
             _ => Vec::new(),
         };
-        Box::pin(async move { Ok(Grants::new(Vec::<&str>::new(), permissions).unwrap()) })
+        Ok(Grants::permissions_only(permissions)?)
     }
 }
 

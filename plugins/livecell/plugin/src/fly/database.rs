@@ -2,7 +2,7 @@
 //! start 时建表，各 hook 按 Session、Auth、Fly 账户的顺序转发，停机与回滚反序。
 
 use super::{FlyAccountPlugin, FlyAccounts};
-use kxed_core::access::GuardAccess;
+use kxed_core::access::{GuardAccess, SharedGuardAccess};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
     PluginStop, ProcessLocalProbe,
@@ -17,7 +17,7 @@ use std::sync::Arc;
 pub struct FlyDatabaseAccountPlugin {
     routes: FlyAccountPlugin,
     session: SessionPlugin,
-    access: Option<Arc<dyn GuardAccess>>,
+    access: Option<SharedGuardAccess>,
     guards: Vec<AuthGuard>,
     auth: AuthPlugin,
 }
@@ -37,7 +37,7 @@ impl FlyDatabaseAccountPlugin {
 
     /// 同 `AuthPlugin::with_access`，作用于 Fly 账户登录的 guard。
     pub fn with_access(mut self, access: impl GuardAccess) -> Self {
-        self.access = Some(Arc::new(access));
+        self.access = Some(SharedGuardAccess::new(access));
         self.assemble();
         self
     }

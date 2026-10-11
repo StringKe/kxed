@@ -39,7 +39,8 @@ pub trait AppCtxAccess {
         self.app().environment()
     }
 
-    /// 没有身份 401，认证存储不可用 503；WebSocket 按升级请求时的身份判定。
+    /// 没有身份 401，认证存储不可用 503。长连接上只查身份的本地到期时刻；要按认证记录复查升级后的登出与撤销，
+    /// 用 `grants()`、`require_role`、`require_permission` 或 `Ws` 同名的 async 方法。
     fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
         self.app().require_identity()
     }
@@ -140,10 +141,8 @@ mod tests {
     struct Admins;
 
     impl crate::access::GuardAccess for Admins {
-        fn grants<'a>(&'a self, _: &'a Identity) -> crate::access::AccessFuture<'a> {
-            Box::pin(async {
-                Grants::new(["admin"], ["notes.*"]).map_err(crate::access::AccessError::from)
-            })
+        async fn grants(&self, _: &Identity) -> Result<Grants, crate::access::AccessError> {
+            Ok(Grants::new(["admin"], ["notes.*"])?)
         }
     }
 
@@ -153,7 +152,7 @@ mod tests {
         let guard = crate::GuardName::new("user").unwrap();
         assert!(registry.register(
             guard.clone(),
-            Arc::new(Admins),
+            crate::access::SharedGuardAccess::new(Admins),
             std::time::Duration::from_secs(5)
         ));
         state.insert("test", registry).unwrap();

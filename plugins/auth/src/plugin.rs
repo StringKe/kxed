@@ -5,7 +5,7 @@ use crate::{
     AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessionValidator,
     AuthSessions, AuthStore, PasswordVerifier,
 };
-use kxed_core::access::{GuardAccess, GuardAccessRegistry};
+use kxed_core::access::{GuardAccess, GuardAccessRegistry, SharedGuardAccess};
 use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
@@ -259,8 +259,8 @@ impl Plugin for AuthPlugin {
         let mut access = GuardAccessRegistry::new();
         for (name, inner) in sources {
             let timeout = config.stateful_for(name.as_str()).operation_timeout;
-            let source: Arc<dyn GuardAccess> = match guards.get(&name) {
-                Some(sessions) => Arc::new(ScopedAccess {
+            let source = match guards.get(&name) {
+                Some(sessions) => SharedGuardAccess::new(ScopedAccess {
                     inner,
                     sessions: sessions.clone(),
                 }),
@@ -281,6 +281,7 @@ impl Plugin for AuthPlugin {
         let metrics = AuthMetrics::new(guards.default_guard().clone(), guards.declared().cloned())
             .with_store_timeouts(&guards);
         let metrics = ctx.provide(metrics)?;
+        ctx.provide(AuthGuards::revalidation(&guards))?;
         let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)?;
         let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
         if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {

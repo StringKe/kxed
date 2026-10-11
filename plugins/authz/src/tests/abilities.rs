@@ -9,7 +9,7 @@ use axum::http::header::AUTHORIZATION;
 use axum::http::{Method, StatusCode};
 use axum::routing::any;
 use axum::Router;
-use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess};
+use kxed_core::access::{AccessError, Grants, GuardAccess};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity};
 use kxed_plugin_auth::{
@@ -31,13 +31,11 @@ impl AuthSessionValidator for Anyone {
 struct ReportAccess;
 
 impl GuardAccess for ReportAccess {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            match identity.subject() {
-                "9" => Err(AccessError::Unavailable),
-                _ => Ok(Grants::new(["staff"], ["report.view", "report.edit"]).unwrap()),
-            }
-        })
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        match identity.subject() {
+            "9" => Err(AccessError::Unavailable),
+            _ => Ok(Grants::new(["staff"], ["report.view", "report.edit"])?),
+        }
     }
 }
 

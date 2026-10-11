@@ -1,15 +1,16 @@
 use crate::{AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore, TokenScope};
-use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity};
 
 struct StaffAccess;
 
 impl GuardAccess for StaffAccess {
-    fn grants<'a>(&'a self, _: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async {
-            Ok(Grants::new(["staff"], ["report.view", "report.edit", "docs.*"]).unwrap())
-        })
+    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::new(
+            ["staff"],
+            ["report.view", "report.edit", "docs.*"],
+        )?)
     }
 }
 

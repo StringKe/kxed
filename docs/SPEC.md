@@ -435,7 +435,7 @@ HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`�
 
 prelude 重导出 `Path`、`Query`、`Json`、`Form`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（`Option<..>` 时缺头为 `None`，值为空或不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，按调用方加作用域前缀（格式见 `TaskCtx` 的幂等键说明），认证存储不可用返回 503 `authentication_unavailable`），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。`App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
 
-下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：读依赖与配置用 `app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`、`environment()?`，按身份放行用 `require_identity()`、`require_identity_for(guard)`、`grants()`、`grants_for(guard)`、`require_role(role)`、`require_permission(permission)`（都来自匿名引入的 `kxed::app::AppCtxAccess`，`Ws`、`TaskCtx`、`ResidentCtx` 上同样可调用，没有请求的上下文返回 401），出站调用直接写 `submit`、`emit`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立。
+下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：读依赖与配置用 `app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`、`environment()?`，按身份放行用 `require_identity()`、`require_identity_for(guard)`、`grants()`、`grants_for(guard)`、`require_role(role)`、`require_permission(permission)`（都来自匿名引入的 `kxed::app::AppCtxAccess`，`Ws`、`TaskCtx`、`ResidentCtx` 上同样可调用，没有请求的上下文返回 401；`Ws` 上的 `require_identity()` 与 `require_identity_for(guard)` 是 async，要写 `.await`），出站调用直接写 `submit`、`emit`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立；在 `Ws` 的上下文里，同步的 `require_identity()` 只查身份的本地到期时刻，要按认证记录复查升级后的登出与撤销，辅助函数改调 `grants()`、`require_role`、`require_permission`，或在 handler 里先调 `Ws` 的 async `require_identity()`。
 
 | 上下文 | 传入方式 | 请求身份 |
 |---|---|---|
@@ -466,7 +466,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 
 | 情形 | HTTP 状态 | code | 产生位置 |
 |---|---|---|---|
-| 请求没有所需 guard 的身份 | 401 | `unauthorized` | `Authenticated<G>`、`ctx.require_identity()` 与 `require_identity_for(guard)`、`ctx.grants()` 与 `require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件、Livecell WebSocket 的身份复查（过期或 session 已撤销） |
+| 请求没有所需 guard 的身份 | 401 | `unauthorized` | `Authenticated<G>`、`ctx.require_identity()` 与 `require_identity_for(guard)`、`ctx.grants()` 与 `require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件、Livecell WebSocket 与 WebSocket handler 内的身份复查（过期或 session 已撤销） |
 | 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件、`AuthorizationService::authorize`（`allows` 拒绝时返回 `Ok(false)`，不产生 403；非法路径与 grants 故障仍返回错误） |
 | 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行，另有 `IdempotencyKeyHeader` |
 | 取角色与权限的依赖故障或超时 | 503 | `authorization_unavailable` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件 |
@@ -638,7 +638,7 @@ handler 签名是 `async fn(Ws) -> Result<(), AppErr>`，facade 的 `App::ws` �
 - `join(topic)`、`leave(topic)`：维护本机 topic membership。
 - `close()`：幂等请求关闭；不占 outbound data queue 槽，uid 与 topic 在有界物理 drain 结束后清理。
 - `sink()`：可 clone、可跨 task 持有的 `ConnectionSink` 写入面。
-- `identity()`、`identity_for(guard)`、`request_context()`：upgrade 请求上的身份与上下文。`require_identity()`、`require_identity_for(guard)` 与 `identity_unavailable()` 与 `AppCtx` 同一判定，按升级请求的身份给出 401 `unauthorized` 或 503 `authentication_unavailable`。`Ws` 实现 `AsRef<AppCtx>`，`app()`、`state()`、`config()` 与 `push`、`broadcast`、`emit`、`submit` 直接在它上面调用（第 5.1 节）。
+- `identity()`、`identity_for(guard)`、`request_context()`：upgrade 请求上的身份与上下文。`require_identity().await`、`require_identity_for(guard).await` 与 `identity_unavailable()` 与 `AppCtx` 同一判定，按升级请求的身份给出 401 `unauthorized` 或 503 `authentication_unavailable`。前两者每次调用都经 `IdentityRevalidation` 复查：过期或 session 已撤销返回 401，认证存储不可用返回 503；`grants()`、`require_role`、`require_permission` 在 `Ws` 上同样复查。`Ws` 实现 `AsRef<AppCtx>`，`app()`、`state()`、`config()` 与 `push`、`broadcast`、`emit`、`submit` 直接在它上面调用（第 5.1 节）。
 
 框架在连接 owner 里读 socket，与 handler 是否停在 `recv` 无关：读到的 Ping 得到 Pong，close 帧得到 close 回复，只推送、从不 `recv` 的 handler 同样如此。前提是没有未取走的预读数据帧：读泵最多预读 1 条数据帧交给 `recv`，该帧占住预读位期间框架停止读 socket，由 TCP 窗口把背压传回客户端，排在它后面的 Ping 与 close 要等 handler 用 `recv` 取走该帧后才被读到并应答。收到数据帧后从不 `recv` 的 handler 因此不会应答其后的 Ping，客户端的心跳超时会先断开连接；需要持续应答的 handler 必须 `recv` 并丢弃不关心的帧。帧与 message 上限、错误状态码和终止语义与直接读 socket 相同。读侧结束（close 握手完成或对端离开）本身不终止连接，预读的帧与离开信号仍留给 `recv`；只推送的 handler 由 writer 下一次推送或 Ping 写失败结束连接。
 

@@ -1,5 +1,5 @@
 use super::http;
-use kxed::access::{AccessFuture, Grants, GuardAccess};
+use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::app::{AppCtxAccess as _, Running};
 use kxed::config::{ConfigLoader, ConfigRepository, ExposeSecret};
 use kxed::http::{RequestContext, Router};
@@ -38,11 +38,9 @@ pub(super) struct PluginMeasurement {
 struct SubjectAccess(&'static str);
 
 impl GuardAccess for SubjectAccess {
-    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async move {
-            let permission = (identity.subject() == PERMITTED_SUBJECT).then_some(self.0);
-            Ok(Grants::new([] as [&str; 0], permission)?)
-        })
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let permission = (identity.subject() == PERMITTED_SUBJECT).then_some(self.0);
+        Ok(Grants::permissions_only(permission)?)
     }
 }
 

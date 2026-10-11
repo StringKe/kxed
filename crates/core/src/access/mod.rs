@@ -1,10 +1,14 @@
 //! 按 guard 取得身份的角色与权限，对应 sa-token 的 `StpInterface`。
 
 mod registry;
+mod revalidation;
 #[cfg(test)]
 mod tests;
 
-pub use registry::{AccessError, AccessFailure, AccessFuture, GuardAccess, GuardAccessRegistry};
+pub use registry::{
+    AccessError, AccessFailure, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
+};
+pub use revalidation::IdentityRevalidation;
 
 use crate::AppErr;
 use std::collections::BTreeSet;
@@ -40,6 +44,24 @@ impl Grants {
         let roles = collect(roles, |role| valid_name(role) && !role.contains('*'))?;
         let permissions = collect(permissions, valid_pattern)?;
         Ok(Self { roles, permissions })
+    }
+
+    /// 只有角色、没有权限，校验同 [`Grants::new`]。
+    pub fn roles_only<R>(roles: R) -> Result<Self, GrantsError>
+    where
+        R: IntoIterator,
+        R::Item: Into<Arc<str>>,
+    {
+        Self::new(roles, std::iter::empty::<Arc<str>>())
+    }
+
+    /// 只有权限、没有角色，校验同 [`Grants::new`]。
+    pub fn permissions_only<P>(permissions: P) -> Result<Self, GrantsError>
+    where
+        P: IntoIterator,
+        P::Item: Into<Arc<str>>,
+    {
+        Self::new(std::iter::empty::<Arc<str>>(), permissions)
     }
 
     pub fn roles(&self) -> impl Iterator<Item = &str> {
