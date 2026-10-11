@@ -146,3 +146,5 @@ mod transport_limits;
 mod transport_read_timeouts;
 #[cfg(feature = "validate")]
 mod validate;
+#[cfg(feature = "auth")]
+mod ws_revalidation;
