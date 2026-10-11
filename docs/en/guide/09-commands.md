@@ -2,7 +2,7 @@
 
 This page looks at dead letters with the built-in `task dead list`, then writes a command of its own, `orders charge <order>`.
 
-With no arguments or with `serve` the application binary starts the service, and with a subcommand it runs that one command and exits. Commands share the configuration and the Task storage with the service processes, so `./app task dead list` shows the dead letters the service processes left behind.
+With no arguments or with `serve` the application binary starts the service, and with a subcommand it runs that one command and exits. Run with the same environment variables and in the same working directory as the service processes, a command reads the same configuration and Task storage, so `./app task dead list` shows the dead letters the service processes left behind; for systemd, containers and Kubernetes see [running operations commands](../../../deploy/README.md#执行运维命令).
 
 ## Write the code
 

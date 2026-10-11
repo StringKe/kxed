@@ -159,8 +159,14 @@ if rg -n 'value: /metrics|path: /metrics' deploy/k8s/gateway-api deploy/k8s/ingr
 fi
 require_match '^USER 10001:10001$' examples/full-backend/Dockerfile
 require_match '^ENV MALLOC_ARENA_MAX=2 \\$' examples/full-backend/Dockerfile
-require_match '^ENTRYPOINT \["/bin/sh", "-c", "/usr/local/bin/kxed-full-backend config check && exec /usr/local/bin/kxed-full-backend ' examples/full-backend/Dockerfile
+require_match '^ENTRYPOINT \["/bin/sh", "-c", "case \\"\$\{1:-serve\}\\" in serve\) /usr/local/bin/kxed-full-backend config check ;; esac && exec /usr/local/bin/kxed-full-backend \\"\$@\\"", "kxed-full-backend"\]$' examples/full-backend/Dockerfile
 require_match '^ExecStartPre=/opt/kxed/bin/kxed-full-backend config check$' deploy/ec2/kxed.service
+# 运维命令的包装脚本必须带 unit 的运行用户、工作目录与环境文件，否则命令读到另一份配置与存储。
+for unit_setting in User=kxed Group=kxed WorkingDirectory=/var/lib/kxed EnvironmentFile=/etc/kxed/kxed.env; do
+  require_match "^${unit_setting}\$" deploy/ec2/kxed.service
+  require_match "--property=${unit_setting}[ \\\\]" deploy/ec2/kxed-command.sh
+done
+require_match '^  /opt/kxed/bin/kxed-full-backend "[$]@"$' deploy/ec2/kxed-command.sh
 # 跳过 `--platform=...` 等 flag 取 image 引用；引用前面已声明的 stage 名不需要 digest。
 stages=()
 while IFS= read -r line; do

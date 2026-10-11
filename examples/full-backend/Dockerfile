@@ -56,6 +56,7 @@ EXPOSE 8080/tcp 9443/tcp 9444/udp
 USER 10001:10001
 HEALTHCHECK --interval=10s --timeout=2s --start-period=5s --retries=3 \
     CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
-# 必填密钥由部署注入，构建期预检不成立；每次启动先用部署注入后的同一份环境预检，失败时打印报告并以 78 退出。
-# 运维命令（docker run img task list）同样先预检；exec 让 kxed 进程成为 PID 1，直接收到 SIGTERM。
-ENTRYPOINT ["/bin/sh", "-c", "/usr/local/bin/kxed-full-backend config check && exec /usr/local/bin/kxed-full-backend \"$@\"", "kxed-full-backend"]
+# 必填密钥由部署注入，构建期预检不成立；启动服务（无参数或首个参数是 serve）前用部署注入后的同一份环境预检，失败时打印报告并以 78 退出。
+# 运维命令（docker run img task list）不预检，stdout 只有命令结果，配置有误时离线命令仍可用；exec 让 kxed 进程成为 PID 1，直接收到 SIGTERM。
+# 判定只看首个参数：以全局选项开头的启动（docker run img --env staging）同样启动服务但不预检，要预检就把 serve 写在最前。
+ENTRYPOINT ["/bin/sh", "-c", "case \"${1:-serve}\" in serve) /usr/local/bin/kxed-full-backend config check ;; esac && exec /usr/local/bin/kxed-full-backend \"$@\"", "kxed-full-backend"]

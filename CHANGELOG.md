@@ -544,6 +544,8 @@
 
 ### 仓库
 
+- 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 只在不带参数或第一个参数是 `serve` 时预检，其余参数直接执行（以全局选项开头的启动不预检，写成 `serve --env <name>` 才预检），`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录与环境文件执行命令；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。
+
 - 示例改用运维命令：task-queues 删除 `/admin/tasks/*` 路由、`task_queues.admin_token` 配置段与 `replay-dead-letters` 分支，改用内建 `task dead` 与 `cron list`；plugin-stack 的 `touch-note` 改为 `notes touch <id>`；mailer 的 `token` 改为离线命令；full-backend 的 `ENTRYPOINT` 与部署模板、systemd unit 的预检改为 `config check`。guide-check 的 `bash exec` 把 `cargo run -- <command>` 换成已构建的 binary 执行。
 
 - `cargo xtask docs-check` 新增规则 `config_defaults`：同一个配置键出现在多张带缺省值列的键表里（配置参考、plugin README、教程）时，以行内代码写出的缺省值必须相同，失败信息列出全部位置；细节归属表写明框架配置键的主参考是配置参考，官方 plugin 的配置键以该 plugin README 的键表为准，`auth.stateful.*` 以认证合同为准。

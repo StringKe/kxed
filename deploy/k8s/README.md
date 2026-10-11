@@ -418,6 +418,19 @@ kubectl delete namespace kxed --wait=true
 
 `GatewayClass` 是 cluster-scoped，资产把 `kxed-envoy` 视为这套部署独占的资源，不得与其他 namespace 共用。
 
+## 执行运维命令
+
+在一个运行中的 Pod 里用 `kubectl exec` 执行，命令进程继承这个 Pod 的环境变量、Secret 挂载与工作目录，读到的配置与存储就是它的：
+
+```bash
+pod_name="$(kubectl -n kxed get pod -l app.kubernetes.io/name=kxed-full-backend --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}')"
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend about
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend task dead list --json
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend stat --remote 127.0.0.1:9090 --cluster
+```
+
+`kubectl exec` 不经 image 的 `ENTRYPOINT`，不跑预检。命令进程算在这个容器的内存 limit 里，启动档命令会再启动一遍全部 plugin，limit 紧时选负载低的 Pod。不带 `-it` 时没有终端，破坏性命令要带 `--force`；要看确认提示就写 `kubectl exec -it`。split 拓扑下 Task 与 Cron 的命令在任一组的 Pod 里执行都读同一份共享存储。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+
 ## 验证
 
 不需要集群的静态验证：

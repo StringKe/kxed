@@ -154,6 +154,18 @@ docker compose -f deploy/compose/nginx/compose.yaml down
 
 两个入口都不按 `/readyz` 摘掉唯一的 app upstream：依赖断连时 app 的 readiness 转为 503，但入口照常转发，不依赖故障数据源的路由继续可用，摘流由外层负载均衡按 readiness 决定。Caddy 与 NGINX 对单个 upstream 都不做健康判定：Caddy 的被动检查把任何往返错误都计为失败，app 连接数达到上限后「接入即关」时会摘掉唯一的 upstream，连同 `/readyz` 一起回 503。
 
+## 执行运维命令
+
+用 `docker compose exec` 在运行中的应用容器里执行，命令进程继承容器的环境变量、secrets、命名卷与工作目录。服务名在 `n1`、`nginx`、`caddy` 与 `full-stack` 里是 `app`，在 `split` 里是 `public` 与 `background`：
+
+```bash
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend about
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend task dead list --json
+docker compose -f deploy/compose/split/compose.yaml exec background /usr/local/bin/kxed-full-backend cron list
+```
+
+`exec` 不经 image 的 `ENTRYPOINT`，不跑预检。脚本里加 `-T` 关掉伪终端，这时破坏性命令要带 `--force`。应用容器没在运行时用 `docker compose run --rm app task list` 起一次性容器，它带同一份环境与卷，经过 `ENTRYPOINT` 但对命令不预检。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+
 ## 验证
 
 Parser gate 会生成临时 full-stack secrets，再让 Docker Compose 规范化解析全部 topology：

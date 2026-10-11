@@ -2,7 +2,7 @@
 
 本篇用应用 binary 自带的 `task dead list` 查看死信，再写一条自己的命令 `orders charge <order>`。
 
-应用 binary 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出。命令与服务进程共用配置和 Task 存储，所以 `./app task dead list` 看到的就是服务进程留下的死信。
+应用 binary 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出。命令带着服务进程的同一份环境变量、在同一个工作目录下执行时，读到的是同一份配置和 Task 存储，`./app task dead list` 看到的就是服务进程留下的死信；systemd、容器与 Kubernetes 下的写法见 [执行运维命令](../../deploy/README.md#执行运维命令)。
 
 ## 写代码
 

@@ -260,6 +260,25 @@ journalctl -u kxed-liveness --since "10 minutes ago"
 
 验证重启路径时，用 `sudo kill -STOP $(systemctl show kxed -p MainPID --value)` 冻结进程，约 30s 内 `journalctl -u kxed-liveness` 出现 `restarting kxed.service`，`systemctl show kxed -p NRestarts` 不变（手动 restart 不计入 `Restart=` 的次数），新 MainPID 与冻结前不同。主机层面的 `up{job="kxed"} == 0` 告警见 [`deploy/observability/README.md`](../observability/README.md)，它覆盖重启失败或主机整体不可达。
 
+## 执行运维命令
+
+`kxed.service` 的环境来自 `EnvironmentFile=/etc/kxed/kxed.env`，工作目录是 `/var/lib/kxed`，运行用户是 `kxed`。ssh 登录后直接执行 `/opt/kxed/bin/kxed-full-backend task dead list` 时这三项都没有：`KXED_ENV` 与 `KXED_CONFIG_DIR` 没设，命令按缺省环境在当前目录找配置，读不到 unit 用的配置与 Task 存储。[`kxed-command.sh`](kxed-command.sh) 用 `systemd-run` 带上这三项再执行命令，随 binary 安装一次：
+
+```bash
+sudo install -o root -g root -m 0755 deploy/ec2/kxed-command.sh /opt/kxed/bin/
+```
+
+之后每条命令都经它执行，参数原样传给 binary，退出码与 stdout、stderr 原样返回：
+
+```bash
+sudo /opt/kxed/bin/kxed-command.sh about
+sudo /opt/kxed/bin/kxed-command.sh task dead list --json
+sudo /opt/kxed/bin/kxed-command.sh cron list
+sudo /opt/kxed/bin/kxed-command.sh stat --remote
+```
+
+`about` 显示命令进程读到的环境名与 Task 存储后端，先用它确认读的是 production。命令进程不领取 Task、不加入集群，服务运行期间可以执行；它与服务各有一份进程，占用的内存不计入 unit 的 `MemoryMax`。终端里执行破坏性命令会确认一次，脚本与 cron 里带 `--force`。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+
 ## 发布和退出
 
 发布 app 或 public 实例时，先从所有 target group 注销目标并等待 AWS 把目标置为 draining，确认不再接收新请求后再停止进程。需要保留活动 UDP reply 映射时，等待时间至少覆盖 NGINX 的 60s UDP timeout。background 不在公网 target group，可直接进入进程退出流程。systemd 发送 SIGTERM，应用关闭 admission，先 drain Plugin 与 Task graph，再关闭 Fabric session；EC2 部署使用持久 Task 存储，停机不把持久任务写成 `Cancelled`：未完成记录和未到期的定时项保留在存储中，由重启后的进程或其他实例接管，不做跨进程 handoff。`TimeoutStopSec=20s` 覆盖内部最坏停机时间并留有余量，构成见 [SPEC 第 13 节](../../docs/SPEC.md#13-生命周期)。只有进程正常退出后才能终止EC2：

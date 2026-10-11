@@ -132,6 +132,23 @@ Compose 与 EC2 的 Caddy 只压缩 CSS、JavaScript、纯文本、JSON、XML、
 
 image 默认 `KXED__SERVER__MANAGEMENT__BIND=0.0.0.0:9090`。Compose、EC2 与 Kubernetes 的全部 healthcheck、liveness 脚本、探针与 Prometheus 抓取都指向 `9090`；入口代理只把 `/readyz` 转到 `9090` 供负载均衡器判断就绪，不转发 `/healthz` 与 `/metrics`。
 
+## 执行运维命令
+
+应用 binary 带子命令时执行一条[运维命令](../docs/guide/09-commands.md)后退出，例如查看死信、执行迁移或读一个节点的统计。命令进程按自己的环境变量、工作目录与运行用户加载配置，三者要与服务进程相同；登录主机后直接执行 binary 时三者都不同，命令按缺省环境去读另一份配置与存储。
+
+```bash
+# Compose：在运行中的 app 容器里执行，继承它的环境、挂载与工作目录
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend task dead list
+# Kubernetes：在运行中的 Pod 里执行
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend task dead list
+# EC2：包装脚本带上 unit 的运行用户、工作目录与环境文件
+sudo /opt/kxed/bin/kxed-command.sh task dead list
+# 没有运行中的容器时起一次性容器，环境变量与挂载照服务容器写
+docker run --rm --env-file my-app.env my-app:local task list
+```
+
+`docker compose exec` 与 `kubectl exec` 不经 image 的 `ENTRYPOINT`。`docker run` 经过它：full-backend image 只在不带参数或第一个参数是 `serve` 时预检（以全局选项开头的启动，例如 `--env staging`，同样启动服务但不预检，要预检写成 `serve --env staging`），命令的 stdout 只有结果，`--json` 可以直接接 `jq`。启动档命令会启动全部 plugin 并连接存储，但不领取 Task、不加入集群，服务运行期间可以执行。没有终端时（不带 `-it` 的 `exec`、CI）破坏性命令要带 `--force`。各环境的步骤见 [Compose](compose/README.md#执行运维命令)、[Kubernetes](k8s/README.md#执行运维命令) 与 [EC2](ec2/README.md#执行运维命令)。
+
 ## 密钥生成
 
 部署需要的随机密钥都可以用 `openssl` 生成，不依赖本仓库的 xtask。每个执行面的全部实例共用同一份取值，生成后放进 secret manager、Kubernetes Secret 或 production overlay 文件：
@@ -178,7 +195,7 @@ Compose 的 `compose/n1/compose.yaml` 与 Kubernetes 的 `k8s/template` 是不�
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
 - 注册了 `SecurityPlugin` 的应用，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 不进镜像，只在构建期预检那一条 `RUN` 里临时设为 `peer`。部署清单按[来源地址与限流](#来源地址与限流)的拓扑表写：直连写 `peer`，接入 Ingress、Gateway 或任何改写转发头的代理时写 `forwarded_headers`，见改造清单。清单漏写时取值是缺省的 `unset`，业务端口绑在回环之外的进程预检与启动都失败，所以直接 `docker run my-app:local` 也要带 `-e KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。`config/` 下的基础配置会随 `COPY config` 进入镜像，`config/security.toml` 因此不写 `policy`；本机开发要的 `peer` 写在 `config/environments/local/security.toml`，配套的 `.dockerignore` 把 local overlay 排除在 build context 之外，写法照 `examples/full-backend` 与 [Fly 教程](../docs/FLY-GUIDE.md)。
 - `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录，或工作目录（镜像里是 `WORKDIR /var/lib/kxed`）里有 `.env.production` 文件，加载规则见 [CONFIGURATION](../docs/CONFIGURATION.md)；两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检失败。`.dockerignore` 排除全部 `.env.*`，镜像不带这个文件。git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出 `environments/production/`；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。不用模板、把 binary 与 `config/` 直接拷到主机上用 systemd 运行时同样要设 `KXED_ENV`：缺省环境是 `local`，读到 local overlay 的进程业务端口绑在回环之外时，预检与启动都失败。
-- 预检行 `RUN ... my-app config check` 在构建期按镜像内的基础配置校验一次，不启动任何 plugin、不绑定端口，配置错误让构建失败；报告与退出码见 [配置预检](../docs/CONFIGURATION.md#配置预检)。它写在 `USER 10001:10001` 之后，以运行用户执行，目录可读性的结论与运行期一致；写在前面时以 root 读取，只有 root 可读的目录会通过预检、运行时才失败。预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与 `livecell.uploads.token_key_base64`，整段没配也失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。所以只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 先运行同一个 binary 的 `config check`，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告后退出；`docker run` 给 image 传命令（如 `task list`）时同样先预检再执行命令。EC2 unit 用一条 `ExecStartPre=/opt/kxed/bin/kxed-full-backend config check` 做同一件事。
+- 预检行 `RUN ... my-app config check` 在构建期按镜像内的基础配置校验一次，不启动任何 plugin、不绑定端口，配置错误让构建失败；报告与退出码见 [配置预检](../docs/CONFIGURATION.md#配置预检)。它写在 `USER 10001:10001` 之后，以运行用户执行，目录可读性的结论与运行期一致；写在前面时以 root 读取，只有 root 可读的目录会通过预检、运行时才失败。预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与 `livecell.uploads.token_key_base64`，整段没配也失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。所以只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。full-backend 的 image 就是这种情况：容器不带参数或第一个参数是 `serve` 时，它的 `ENTRYPOINT` 先运行同一个 binary 的 `config check`，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告后退出；传其他参数（如 `docker run <image> task list`、`about`、`--help`）时直接 `exec`，不预检，stdout 只有命令的结果，配置有误时离线命令照样能用。EC2 unit 用一条 `ExecStartPre=/opt/kxed/bin/kxed-full-backend config check` 做同一件事。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
 
 ### 改造清单
@@ -236,7 +253,7 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
   ```
 
   要对外提供业务 TCP、UDP 时照 `k8s/full-backend` 写一个 component：入站规则用 JSON patch `op: add`、`path: /spec/ingress/-` 整条追加，带上端口。不要在已有规则上删端口，`ports` 为空的规则在 Kubernetes 里对任意来源放行全部端口。
-- EC2：env preset 与 unit 按 full-backend 写成，systemd 没有叠加层，复制后按应用删改。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），`KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字；没有注册 `SecurityPlugin` 的应用（含编入了 `security` 但不注册的）再删去 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 一行，preset 的 HTTP 绑在回环，不需要 `ALLOW_WITHOUT_SECURITY`。unit 改 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`，overlay `tasks.toml` 的 `namespace` 同样换成应用自己的名字。
+- EC2：env preset 与 unit 按 full-backend 写成，systemd 没有叠加层，复制后按应用删改。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），`KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字；没有注册 `SecurityPlugin` 的应用（含编入了 `security` 但不注册的）再删去 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 一行，preset 的 HTTP 绑在回环，不需要 `ALLOW_WITHOUT_SECURITY`。执行运维命令的包装脚本 `ec2/kxed-command.sh` 一并复制，改成 unit 的运行用户、工作目录、`EnvironmentFile` 与 binary 路径。unit 改 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`，overlay `tasks.toml` 的 `namespace` 同样换成应用自己的名字。
 
 本目录的 `cargo xtask release --only compose`、`--only deploy-static` 只校验仓库里 full-backend 的取值，不能校验自有应用。在自己的仓库里用下面的命令校验，它们只依赖各自的工具，不需要 kxed 的 xtask：
 
