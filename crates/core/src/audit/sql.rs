@@ -19,7 +19,7 @@ impl SqlDialect {
         matches!(self, Self::MySql | Self::TiDb)
     }
 
-    /// TiDB 的 `VERSION()` 形如 `8.0.11-TiDB-v8.5.6`。
+    /// TiDB 的 `VERSION()` 形如 `8.0.11-TiDB-v8.5.8`。
     pub fn from_mysql_version(version: &str) -> Self {
         if version.contains("-TiDB-") {
             Self::TiDb

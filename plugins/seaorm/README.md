@@ -14,7 +14,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 后端
 
-一级后端是 PostgreSQL、MySQL 与 TiDB，SQLite 用于单机与测试。TiDB Cloud 已实现（连接串见下），真实环境验证 UNKNOWN：证据只来自自建 TiDB v8.5.6，TLS、连接与事务限额的实际行为没有运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.require_state::<DatabaseCapability>()?.dialect()` 读取。
+一级后端是 PostgreSQL、MySQL 与 TiDB，SQLite 用于单机与测试。TiDB Cloud 已实现（连接串见下），真实环境验证 UNKNOWN：证据只来自自建 TiDB v8.5.8（根 `compose.yaml` 的版本），而且早于结构重构，TLS、连接与事务限额的实际行为没有运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。TiDB 走 MySQL 协议，使用 `mysql` feature 与 `mysql://` URL；SeaORM 对 TiDB 报告 `DbBackend::MySql`，所以方言靠 `kxed_plugin_seaorm::dialect(db).await?` 判断：MySQL 协议连接上它执行 `SELECT CAST(VERSION() AS CHAR) AS version`，版本串含 `-TiDB-` 时返回 `SqlDialect::TiDb`。`SeaOrmPlugin` 启动时做一次检测，结果经 `ctx.require_state::<DatabaseCapability>()?.dialect()` 读取。
 
 TiDB Cloud 连接串（真实环境验证 UNKNOWN，见上）：
 
