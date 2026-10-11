@@ -162,6 +162,8 @@ async fn main() -> kxed::Result<()> {
 
 退出码按错误的类别判定：只有 `usage_error` 与框架自己的错误带类别，业务错误自取的 code 文本不影响退出码，命令进程不保留任何 code 字符串。命令体里 `AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error`、`ConfigError` 的原文显示在 `error:` 行与 `--json` 的 message 里，不进 HTTP 响应体。破坏性命令先校验参数再确认。
 
+`routes --json` 是 `{items, unlisted_plugins}`：`items` 是路由行，`unlisted_plugins` 是只按类型声明、没有实例（`App::plugins_with` 构造）因而给不出路由的 plugin 类型名，文本模式把它们写成表后的一行 note。`about` 的 `ws` 只在 WebSocket 单独绑定时是地址，否则为 null。
+
 `about` 的 `task_storage` 是 Task 存储的 scheme，应用经 `App::task_store` 注入时是 `custom`，存储不会打开时是 `not opened`。本机 `stat` 有一段读取失败时，文本模式在 stderr 写 `note:` 行，`--json` 的文档带 `errors` 数组（没有失败时为空数组）。
 
 每个公开名字只有一条规范路径，另外最多出现在 prelude 里。根路径 `kxed::` 只有下面这些名字：

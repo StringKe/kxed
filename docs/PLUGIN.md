@@ -327,7 +327,7 @@ stage 决定顺序，与注册代码的书写位置无关：
 
 `/healthz`、`/readyz` 与 `/metrics` 是 `RESERVED_HTTP_PATHS`，由框架独占。transform 里占用它们会在 Transport 启动期失败，错误文本是 `a plugin transform claimed a reserved path`。用 `kxed_core::is_reserved_http_path(path)` 可以提前自查。
 
-transform 合入的路由要等 `start` 才存在，离线的 `./app routes` 看不到它们。覆写 `Plugin::routes` 把这些路由报给它：只读配置与构造参数，不连外部服务。
+transform 合入的路由要等 `start` 才存在，离线的 `./app routes` 看不到它们。覆写 `Plugin::routes` 把这些路由报给它：只读配置与构造参数，不连外部服务。`App::plugins_with` 构造的 plugin 在离线命令里没有实例，`Plugin::routes` 不会被调用，`routes` 把它们的类型名列在表后的 note 与 `--json` 的 `unlisted_plugins` 里。
 
 <!-- 不编译：接在上一块 MailPlugin 的 impl 里 -->
 ```rust,ignore
@@ -339,7 +339,7 @@ fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
 }
 ```
 
-`RouteInfo` 在 `kxed_core::command`，facade 下是 `kxed::plugin::RouteInfo`。`App::plugins_with` 构造的实例在离线命令里不存在，它们的路由不列出。
+`RouteInfo` 在 `kxed_core::command`，facade 下是 `kxed::plugin::RouteInfo`。
 
 ## 6. 注册 WebSocket handler
 

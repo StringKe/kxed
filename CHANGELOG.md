@@ -172,6 +172,7 @@
 - 命令进程的退出码不再按 `AppErr` 的 code 文本判定：只有 `usage_error` 与框架自己的错误带退出类别，业务错误自取 `usage`、`config`、`panic`、`interrupted` 等 code 时按状态码以 1 或 69 退出；命令体里的 `AppErr::internal`、`?` 带出的 `String`、`io::Error` 在 `error:` 行与 `--json` 的 message 里显示原文，`ConfigError` 以 78 退出。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - 命令体成功、停机收尾失败时结果照常写到 stdout，stderr 另报一条说明命令已执行的错误，退出码 1（此前丢弃结果）。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - 没有与服务进程共享的 Task 存储时（应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，或 `tasks.storage.url` 是内存 SQLite），`task`、`cron` 全部命令与本机 `stat` 以 503、code `task_process_local` 拒绝，退出 69；此前只写一条 warn 并输出空结果。见 [task-commands-storage](docs/UPGRADING.md#task-commands-storage)。
+- `routes --json` 从数组改为 `{"items": [..], "unlisted_plugins": [..]}`；`about` 的 `ws` 只在会单独绑定 WebSocket 时给出地址，否则为 null。见 [command-output](docs/UPGRADING.md#command-output)。
 - 破坏性命令先校验参数再要求确认，参数组合不对时以 64 报出，不会先要求 `--force`。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - `task dead retry`/`purge` 缺少 id 与 `--all` 时由参数解析以 64 报出；`task dead list`/`retry`/`purge` 的 `--name` 写错时以 64 拒绝；`task dead list --all` 一次至多读 10000 行，未读完时结果带 `next`，`--all --after <cursor>` 续读（两者不再互斥）。见 [task-commands-storage](docs/UPGRADING.md#task-commands-storage)。
 - 本机 `stat` 的积压、死信、Cron 三段各自读取：一段失败时它的字段为 null、退出 1，原因在文本模式是 stderr 的 `note:` 行、在 `--json` 是 `errors` 数组，三段都失败才以 69 报错；`about` 的 `task_storage` 在存储不会打开时显示 `not opened`；`cron_next_schedule` 对无名计划输出计划 id（此前是 `<task>/<task>`）。见 [task-commands-storage](docs/UPGRADING.md#task-commands-storage)。
@@ -190,6 +191,7 @@
 - `#[arg(required_unless = "field")]`：所列参数一个都没给时本参数必填，用于「id 或 --all」这类二选一；只能写在 `Option` 或 `Vec` 字段上。
 - `#[derive(Command)]` 的位置参数可以用 `json`、`force` 这类全局选项的词作字段名，保留名只约束长名与短名；字段类型不能从命令行文本解析时编译报 `` `T` cannot be a command argument `` 并给出改法，每个字段只报一条。
 - `AppErr::internal_cause()`、`Cell::display`、`Table::note`、`Record::note`、`CommandProcess::offline`；kxed-task 的 `TaskId`、`CronScheduleId` 可直接作表格与键值结果的一格。
+- `routes` 对只按类型声明、没有实例的 plugin（`App::plugins_with` 构造的）在表后写一行 note。
 - 离线命令（`offline`）里用到 plugin state 或得到 503 类错误时，报错指向去掉 `offline`。
 - 不经 `#[kxed::main]` 的 binary 带着本 App 的命令词启动时写一条 warn，说明命令行分发没有发生。
 - 命令进程打开的 `tasks.storage.url` 是相对路径 SQLite 且文件由本次命令新建时写一条 warn，给出文件的绝对路径与改法。

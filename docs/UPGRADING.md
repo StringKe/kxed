@@ -3885,6 +3885,8 @@ table.push((Cell::display(order.id), order.name, order.total));
 
 | 输出 | 变化 | 脚本改法 |
 |---|---|---|
+| `routes --json` | 从数组改为 `{"items": [..], "unlisted_plugins": [..]}`，`unlisted_plugins` 列出没有实例、路由要启动后才存在的 plugin 类型名 | `.[]` 改成 `.items[]` |
+| `about --json` 的 `ws` | 只在会单独绑定 WebSocket 时给出地址，否则为 null | 接受 null |
 | management `GET /stat` | 与 `/metrics` 共用 scrape 通道，快照并发占满时返回 503 | 处理 503 并重试 |
 | `config show` | 键名兜底新增 `passphrase`、`authorization`、`bearer`、`dsn`，忽略结尾的 `base64`、`b64`、`pem`、`hex`；scheme 之后没有 `:` 的 URL userinfo 整段遮掉 | 依赖这些值明文的脚本改读配置源，词表见 [配置参考](CONFIGURATION.md) |
 

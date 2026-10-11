@@ -115,6 +115,65 @@ async fn routes_lists_methods_kinds_and_listeners() {
     assert!(rows_at(&filtered, "/healthz").is_empty(), "{filtered}");
 }
 
+struct Ghost;
+
+impl crate::plugin::Plugin for Ghost {}
+
+/// 只按类型声明的 plugin 没有实例，给不出路由：文本模式在表后说明，`--json` 把它们列在 `unlisted_plugins`。
+#[tokio::test]
+async fn routes_names_the_declared_plugins_it_cannot_list() {
+    let declared = || {
+        App::new()
+            .config(runtime_with(&[]))
+            .declare_plugin::<Ghost>()
+    };
+    let Output::Table(table) = call(&ROUTES, declared(), ParsedArgs::new()).await.output else {
+        panic!("routes renders a table in text mode");
+    };
+    assert_eq!(table.notes().len(), 1, "{:?}", table.notes());
+    assert!(table.notes()[0].contains("Ghost"), "{:?}", table.notes());
+
+    let mut json = ParsedArgs::new();
+    json.set_flag("json");
+    let document = json_of(&ROUTES, declared(), json.clone()).await;
+    assert_eq!(document["unlisted_plugins"], json!(["Ghost"]));
+    assert_eq!(rows_at(&document["items"], "/healthz").len(), 1);
+
+    let registered = || App::new().config(runtime_with(&[])).plugin(Ghost);
+    let document = json_of(&ROUTES, registered(), json).await;
+    assert_eq!(document["unlisted_plugins"], json!([]));
+    let Output::Table(table) = call(&ROUTES, registered(), ParsedArgs::new()).await.output else {
+        panic!("routes renders a table in text mode");
+    };
+    assert!(table.notes().is_empty(), "{:?}", table.notes());
+}
+
+/// `ws` 只在会单独绑定时给出地址：要有应用登记的 WebSocket 路由，还要开着公开连接。
+#[tokio::test]
+async fn about_shows_a_ws_address_only_when_it_is_bound_separately() {
+    let ws: SocketAddr = "127.0.0.1:0".parse().expect("addr");
+    let live = |router: &mut crate::http::Router| {
+        router.ws("/live", |_: Ws| async { Ok::<(), AppErr>(()) });
+    };
+    let without_routes = App::new().config(runtime_with(&[])).ws_bind(ws);
+    let about = json_of(&ABOUT, without_routes, ParsedArgs::new()).await;
+    assert_eq!(about["ws"], Value::Null, "{about}");
+
+    let bound = App::new()
+        .config(runtime_with(&[]))
+        .ws_bind(ws)
+        .routes(live);
+    let about = json_of(&ABOUT, bound, ParsedArgs::new()).await;
+    assert_eq!(about["ws"], "127.0.0.1:0", "{about}");
+
+    let private = App::new()
+        .config(runtime_with(&[("server.public.enabled", json!(false))]))
+        .ws_bind(ws)
+        .routes(live);
+    let about = json_of(&ABOUT, private, ParsedArgs::new()).await;
+    assert_eq!(about["ws"], Value::Null, "{about}");
+}
+
 async fn no_store(request: Request, next: Next) -> Response {
     next.run(request).await
 }

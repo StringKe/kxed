@@ -113,7 +113,7 @@ order  7
 | 命令 | 作用 |
 |---|---|
 | `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端（存储不会打开时是 `not opened`）与监听地址 |
-| `routes [--path <prefix>]` | 应用、plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听 |
+| `routes [--path <prefix>]` | 应用、已有实例的 plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听；`App::plugins_with` 构造的 plugin 没有实例，它们的名字列在表后的 note 与 `--json` 的 `unlisted_plugins` 里 |
 | `config check` | 按 serve 会用的配置预检，通过退出 0、失败退出 78，见 [配置预检](../CONFIGURATION.md#配置预检) |
 | `config show [<namespace>] [--all]` | 生效的配置值，参数可以是 namespace 或键前缀，secret 显示为 `<redacted>` |
 | `event list` | 声明的事件与订阅者，以及各订阅的投递方式 |

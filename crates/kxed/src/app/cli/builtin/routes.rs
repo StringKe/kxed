@@ -1,10 +1,13 @@
-use super::{config_error, load, optional, ready, short_type_name, Builtin, BuiltinOutcome};
+use super::{
+    config_error, load, optional, ready, separate_ws, short_type_name, Builtin, BuiltinOutcome,
+};
 use crate::app::App;
 use crate::runtime::RuntimeConfig;
 use axum::http::Method;
 use futures_util::future::BoxFuture;
 use kxed_core::command::{
-    usage_error, ArgKind, Cell, CommandTier, ParsedArgs, RouteInfo, RouteKind, Table,
+    usage_error, ArgKind, Cell, CommandTier, Output, ParsedArgs, RouteInfo, RouteKind, Table,
+    JSON_OPTION,
 };
 use kxed_core::{AppErr, ProcessCapabilities, RESERVED_HTTP_PATHS};
 
@@ -35,7 +38,9 @@ fn run(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, 
     ready(routes(&app, &args).map(BuiltinOutcome::ok))
 }
 
-fn routes(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
+/// `--json` 是 `{items, unlisted_plugins}`：只按类型声明、没有实例的 plugin（`App::plugins_with` 构造的）
+/// 给不出路由，它们的名字单独列出，文本模式在表后写一行 note，核对暴露面时不会把这张表当成全集。
+fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     let prefix: Option<String> = args
         .value("path")
         .map_err(|error| usage_error(error.to_string()))?;
@@ -43,13 +48,13 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
     let parts = RuntimeConfig::from_repository(repository.clone())
         .map_err(config_error)?
         .into_parts();
-    let separate_ws = app.ws_addr.or(parts.server.websocket).is_some() && !app.router.ws.is_empty();
-    let ws_listener = if separate_ws { "ws" } else { "http" };
-    let management = app.management_addr.or(parts.server.management).is_some();
     let public = parts
         .fabric
         .capabilities
         .contains(ProcessCapabilities::PUBLIC_CONNECTIONS);
+    let separate_ws = separate_ws(app, parts.server.websocket, public).is_some();
+    let ws_listener = if separate_ws { "ws" } else { "http" };
+    let management = app.management_addr.or(parts.server.management).is_some();
     let listener_of = |kind: RouteKind| match kind {
         RouteKind::Ws => ws_listener,
         RouteKind::Http | RouteKind::Mount => "http",
@@ -69,7 +74,9 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
         source: "kxed".to_owned(),
         listener: "http",
     }));
+    let mut instances = Vec::new();
     for (plugin, routes) in app.plugins.routes(&repository) {
+        instances.push(plugin);
         let source = short_type_name(plugin.name()).to_owned();
         for info in routes.map_err(config_error)? {
             rows.push(Row {
@@ -108,7 +115,26 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Table, AppErr> {
             Cell::from(row.listener),
         ]);
     }
-    Ok(table)
+    let mut unlisted: Vec<&str> = app
+        .declared_plugins
+        .iter()
+        .filter(|declared| !instances.contains(&declared.id))
+        .map(|declared| short_type_name(declared.id.name()))
+        .collect();
+    unlisted.sort_unstable();
+    if args.flag(JSON_OPTION) {
+        return Ok(Output::Value(serde_json::json!({
+            "items": table.to_json(),
+            "unlisted_plugins": unlisted,
+        })));
+    }
+    if !unlisted.is_empty() {
+        table = table.note(format!(
+            "routes registered by {} are not listed: App::plugins_with builds these plugins at startup, so their routes exist only in a running process",
+            unlisted.join(", ")
+        ));
+    }
+    Ok(table.into())
 }
 
 fn kxed_row(path: &str, listener: &'static str) -> Row {

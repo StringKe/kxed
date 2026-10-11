@@ -1,4 +1,4 @@
-use super::{config_error, load, ready, short_type_name, Builtin, BuiltinOutcome};
+use super::{config_error, load, ready, separate_ws, short_type_name, Builtin, BuiltinOutcome};
 use crate::app::App;
 use crate::assembly::DefaultAssembly;
 use crate::runtime::metrics::build_info::{
@@ -7,7 +7,7 @@ use crate::runtime::metrics::build_info::{
 use crate::runtime::{ListenerBinds, RuntimeConfig};
 use futures_util::future::BoxFuture;
 use kxed_core::command::{Cell, CommandTier, ParsedArgs, Record};
-use kxed_core::AppErr;
+use kxed_core::{AppErr, ProcessCapabilities};
 
 pub(super) const ABOUT: Builtin = Builtin {
     path: &["about"],
@@ -54,6 +54,10 @@ fn about(app: &App) -> Result<Record, AppErr> {
         .map(|(name, _)| name.to_ascii_lowercase())
         .collect();
     let address = |addr: Option<std::net::SocketAddr>| Cell::opt(addr.map(|addr| addr.to_string()));
+    let public = parts
+        .fabric
+        .capabilities
+        .contains(ProcessCapabilities::PUBLIC_CONNECTIONS);
     Ok(Record::new()
         .field(
             "app_version",
@@ -73,7 +77,10 @@ fn about(app: &App) -> Result<Record, AppErr> {
             "http",
             app.http_addr.unwrap_or(parts.server.http).to_string(),
         )
-        .field("ws", address(app.ws_addr.or(parts.server.websocket)))
+        .field(
+            "ws",
+            address(separate_ws(app, parts.server.websocket, public)),
+        )
         .field(
             "management",
             address(app.management_addr.or(parts.server.management)),

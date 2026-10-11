@@ -147,7 +147,7 @@ pub trait Plugin: Send + 'static {
     }
 
     /// 在 `start` 里经 `http_transform` 或 `WsRoutes` 加入的路由，供离线的 `routes` 命令列出；只读配置与构造参数。
-    /// `plugins_with` 构造的实例在离线命令里不存在，它们的路由不列出。
+    /// `plugins_with` 构造的实例在离线命令里不存在，这个方法不会被调用：`routes` 把它们的类型名写进表后的 note 与 `--json` 的 `unlisted_plugins`。
     fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
         Ok(Vec::new())
     }

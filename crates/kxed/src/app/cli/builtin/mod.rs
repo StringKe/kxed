@@ -17,6 +17,7 @@ use crate::{App, AppErr};
 use futures_util::future::BoxFuture;
 use kxed_core::command::{ArgKind, ArgSpec, CommandTier, Output, ParsedArgs};
 use kxed_core::ConfigRepository;
+use std::net::SocketAddr;
 
 pub(crate) type BuiltinFuture = BoxFuture<'static, Result<BuiltinOutcome, AppErr>>;
 
@@ -80,6 +81,18 @@ pub(crate) fn ready(result: Result<BuiltinOutcome, AppErr>) -> BuiltinFuture {
 /// 加载失败按配置错误退出 78。
 pub(crate) fn load(app: &App) -> Result<ConfigRepository, AppErr> {
     app.loader().load().map_err(config_error)
+}
+
+/// WebSocket 单独绑定的地址：开着公开连接、应用有 WebSocket 路由且配了地址时才有，否则与 HTTP 同端口。
+/// 与启动时的监听规划同一判定，`about` 与 `routes` 都用它。
+pub(crate) fn separate_ws(
+    app: &App,
+    configured: Option<SocketAddr>,
+    public: bool,
+) -> Option<SocketAddr> {
+    app.ws_addr
+        .or(configured)
+        .filter(|_| public && !app.router.ws.is_empty())
 }
 
 pub(crate) const fn optional(

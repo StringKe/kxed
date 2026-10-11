@@ -113,7 +113,7 @@ Once the service process has put that charge into the dead letters, `cargo run -
 | Command | Purpose |
 |---|---|
 | `about` | Versions, compiled features, registered plugins, the Task storage backend (`not opened` when the storage will not be opened) and the listen addresses |
-| `routes [--path <prefix>]` | HTTP and WebSocket routes of the application, plugins and kxed, and the listener each one is on |
+| `routes [--path <prefix>]` | HTTP and WebSocket routes of the application, plugins that have an instance and kxed, and the listener each one is on; plugins built by `App::plugins_with` have no instance, and their names are listed in the note after the table and in `unlisted_plugins` under `--json` |
 | `config check` | Checks the configuration `serve` would use; exits 0 on pass and 78 on failure, see [the config check](../../CONFIGURATION.md#配置预检) |
 | `config show [<namespace>] [--all]` | Effective configuration values; the argument is a namespace or a key prefix, and secrets show as `<redacted>` |
 | `event list` | Declared events, their subscribers and each subscription's delivery |

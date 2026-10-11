@@ -45,6 +45,11 @@ fn routes_lists_application_ws_and_reserved_paths_on_their_listeners() {
     let listed = cli(&work, &["routes", "--json"]);
     listed.expect_code(0);
     let listed = listed.json();
+    assert_eq!(
+        listed["unlisted_plugins"],
+        json!([]),
+        "every plugin of this app has an instance: {listed}"
+    );
 
     let hi = route(&listed, "/hi").expect("/hi is listed");
     assert_eq!(hi["method"], json!(["GET"]), "{listed}");
