@@ -1,7 +1,7 @@
 use crate::orders::entity as order;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::Schema;
-use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
 use kxed::plugins::seaorm::MigrationLock;
 

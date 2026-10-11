@@ -1,12 +1,12 @@
 //! 计数器表由启动迁移建出，迁移失败即启动失败；`activate` 只认领行，不在每次激活时执行 DDL。
 
 use super::store;
+use kxed::plugins::seaorm::async_trait;
 #[cfg(test)]
 use kxed::plugins::seaorm::migrate_serialized;
 #[cfg(test)]
 use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
 use kxed::plugins::seaorm::sea_orm::DbErr;
-use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };

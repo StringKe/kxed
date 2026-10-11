@@ -248,6 +248,10 @@ pub mod seaorm {
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
     pub use kxed_plugin_seaorm::sea_orm_migration;
+    /// SeaORM 的 `MigrationTrait` 与 `MigratorTrait` 用 `async_trait` 声明，实现它们时写 `#[async_trait]`。
+    #[cfg(feature = "seaorm-migration")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
+    pub use kxed_plugin_seaorm::sea_orm_migration::async_trait::async_trait;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, AppCtxDatabase,
         DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause,

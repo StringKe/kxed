@@ -638,8 +638,8 @@ impl NewsroomConfig {
 use crate::seed::TENANT;
 use crate::store::entity as article;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, Schema};
-use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
 use kxed::plugins::seaorm::{migrate_serialized, DatabaseConfig, MigrationLock};
 

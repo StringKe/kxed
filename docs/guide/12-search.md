@@ -38,10 +38,10 @@ enabled = true
 
 ```rust
 use kxed::plugins::search::{Filter, IndexSchema, Scope, SearchRequest, Searchable, Total};
+use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DbErr, EntityTrait, Schema, Select, TransactionTrait,
 };
-use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };

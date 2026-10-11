@@ -1,8 +1,8 @@
 //! 文章表由启动迁移建出，迁移失败即启动失败。
 
 use crate::article;
+use kxed::plugins::seaorm::async_trait;
 use kxed::plugins::seaorm::sea_orm::DbErr;
-use kxed::plugins::seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed::plugins::seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
