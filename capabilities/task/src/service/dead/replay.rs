@@ -2,17 +2,51 @@ use super::{DeadLetterCursor, DeadLetterQuery, DeadPage};
 use crate::durable::DurableRuntime;
 use crate::storage::TaskStoreError;
 use crate::{TaskControlError, TaskId, TaskService};
+use kxed_core::CallFailure;
+use serde::Serializer;
 use std::time::{Duration, Instant};
 
 /// 一次 `requeue_dead_letters` 的结果，条目数不超过请求的 `limit`。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// JSON 是 `{"requeued": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next"}`。
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetterReplay {
     /// 已重放的死信 id 与接纳它的新 TaskId。
+    #[serde(serialize_with = "requeued_json")]
     pub requeued: Vec<(TaskId, TaskId)>,
     /// 记录本身解不开（`Storage(CorruptRecord)` 或 `Storage(InvalidRecord)`）而没能重放的死信，它们仍是死信。
+    #[serde(serialize_with = "failed_json")]
     pub failed: Vec<(TaskId, TaskControlError)>,
     /// 还有没处理的死信时是下一次调用的 `after`；为 `None` 时这一轮已处理完。
     pub next: Option<DeadLetterCursor>,
+}
+
+fn requeued_json<S: Serializer>(
+    pairs: &[(TaskId, TaskId)],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(serde::Serialize)]
+    struct Requeued<'a> {
+        id: &'a TaskId,
+        task_id: &'a TaskId,
+    }
+    serializer.collect_seq(pairs.iter().map(|(id, task_id)| Requeued { id, task_id }))
+}
+
+fn failed_json<S: Serializer>(
+    failures: &[(TaskId, TaskControlError)],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(serde::Serialize)]
+    struct Failed<'a> {
+        id: &'a TaskId,
+        code: &'static str,
+        message: String,
+    }
+    serializer.collect_seq(failures.iter().map(|(id, error)| Failed {
+        id,
+        code: error.code(),
+        message: error.to_string(),
+    }))
 }
 
 impl TaskService {

@@ -1,5 +1,7 @@
 mod cursor;
 mod failure;
+#[cfg(test)]
+mod json_tests;
 mod replay;
 
 use super::TaskService;
@@ -48,16 +50,26 @@ impl Default for DeadLetterQuery {
 }
 
 /// 一条死信与它最后一次失败的 code 和文本；类型化的失败结果用 `TaskService::lookup` 取回 handle 后读 `outcome()`。
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// JSON 是 `{"id", "name", "dead_at_ms", "failure"}`，`id` 是文本形式，`dead_at_ms` 是 Unix 毫秒。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetter {
     pub id: TaskId,
     pub name: String,
+    #[serde(rename = "dead_at_ms", serialize_with = "millis_of")]
     pub dead_at: SystemTime,
     /// 结果已被回收、读不出来、类型不在本 binary，或整页读取超过 `tasks.control_timeout` 时为 `None`；后者重读该页即可。
     pub failure: Option<DeadLetterFailure>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+fn millis_of<S: serde::Serializer>(at: &SystemTime, serializer: S) -> Result<S::Ok, S::Error> {
+    let millis = at.duration_since(std::time::UNIX_EPOCH).map_or(0, |since| {
+        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+    });
+    serializer.serialize_u64(millis)
+}
+
+/// JSON 是 `{"letters", "next"}`，`next` 原样作为下一次请求的 `after`。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetterPage {
     pub letters: Vec<DeadLetter>,
     /// 本页满额时下一页的起点；为 `None` 时已读完。

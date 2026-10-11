@@ -339,6 +339,7 @@
 - 上下文方法 `ctx.environment()`（`AppCtxAccess`，任何上下文可用）返回本进程选定的配置环境，不必再取 `ConfigRepository` state。
 - `kxed::http::extract::IdempotencyKeyHeader` 读 `Idempotency-Key` 请求头：参数写 `Option<IdempotencyKeyHeader>` 后直接交给 Task 或 Event 的 `.maybe_key(..)`，值不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，与 `.await` 时长度校验的 code 相同。
 - `kxed::http::sse::UNAUTHORIZED_EVENT`：带身份的 SSE 在身份失效时最后一帧的事件名 `kxed.unauthorized`。
+- `DeadLetterPage`、`DeadLetter`、`DeadLetterFailure`、`DeadLetterReplay` 与 `TaskBacklog` 实现 `Serialize`，运维路由直接返回 `Json(page)`。
 - `kxed_session_sweep_failures_total` 与 `SessionMetrics::sweep_failures()`：进程内 `SqlSessionStore` 过期行清理失败的累计次数，含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的 store。
 
 ### 变更

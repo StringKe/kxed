@@ -226,7 +226,9 @@ async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
 
 要先看原因再决定时用 `dead_letters(query)` 分页列出：每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻，翻页同样停在第一页定下的这一轮。每条死信的 `failure` 给出最后一次失败的 code 与文本；整页读取超过 `tasks.control_timeout` 时没读完的条目是 `None`，重读这一页即可。durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
 
-`purge_dead(ids)` 让死信立即过期，一次至多 256 个 id，同样收 `TaskId` 或文本。`limit` 或 id 数越界返回 400 `task_invalid_page`，上限常量是 `kxed::limits::MAX_DEAD_LETTER_PAGE`。`backlog()` 统计共享存储里未结束的记录数，每项的 `name` 同样是 `T::NAME`，死信条目的 `name` 也一样，按声明过滤时与它比较。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
+`purge_dead(ids)` 让死信立即过期，一次至多 256 个 id，同样收 `TaskId` 或文本。`limit` 或 id 数越界返回 400 `task_invalid_page`，上限常量是 `kxed::limits::MAX_DEAD_LETTER_PAGE`。`backlog()` 统计共享存储里未结束的记录数，每项的 `name` 同样是 `T::NAME`，死信条目的 `name` 也一样，按声明过滤时与它比较。
+
+`DeadLetterPage`、`DeadLetterReplay` 与 `TaskBacklog` 都实现 `Serialize`，运维路由直接返回 `Json(page)`：id 是文本，死信时刻是 `dead_at_ms` 毫秒。包成运维路由的写法见 [task-queues 示例](../../examples/task-queues/README.md)，包成一次性命令的写法见[管理命令](09-commands.md)。
 
 优先级用 `#[task(priority = "high")]` 声明，单次提交用 `.priority(kxed::task::TaskPriority::Low)` 覆盖。同一队列内先执行高优先级，持续的高优先级流量会让低优先级一直等待，需要隔离时用队列。
 

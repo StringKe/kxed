@@ -6,9 +6,10 @@ use kxed::config::ConfigError;
 use kxed::http::Router;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
+use kxed::task::{
+    DeadLetterCursor, DeadLetterPage, DeadLetterQuery, DeadLetterReplay, TaskId, TaskService,
+};
 use std::sync::Arc;
-use std::time::UNIX_EPOCH;
 use subtle::ConstantTimeEq;
 
 /// 空串会让不带 `Authorization` 的请求通过比较，过短的 token 可被穷举。
@@ -57,30 +58,13 @@ async fn list_dead(
     ctx: AppCtx,
     headers: HeaderMap,
     Query(params): Query<DeadParams>,
-) -> Result<Json<Value>, AppErr> {
+) -> Result<Json<DeadLetterPage>, AppErr> {
     authorize(&ctx, &headers)?;
     let page = ctx
         .require_state::<TaskService>()?
         .dead_letters(params.into())
         .await?;
-    let letters: Vec<Value> = page
-        .letters
-        .iter()
-        .map(|letter| {
-            json!({
-                "id": letter.id,
-                "name": letter.name,
-                "dead_at_ms": letter
-                    .dead_at
-                    .duration_since(UNIX_EPOCH)
-                    .map_or(0, |at| u64::try_from(at.as_millis()).unwrap_or(u64::MAX)),
-                "failure": letter.failure.as_ref().map(
-                    |failure| json!({ "code": failure.code, "message": failure.message }),
-                ),
-            })
-        })
-        .collect();
-    Ok(Json(json!({ "letters": letters, "next": page.next })))
+    Ok(Json(page))
 }
 
 /// 重放一页死信，单次调用耗时有上界；`next` 不为 `null` 时客户端带上它再调一次，直到这一轮处理完。
@@ -89,47 +73,20 @@ async fn requeue_page(
     ctx: AppCtx,
     headers: HeaderMap,
     Query(params): Query<DeadParams>,
-) -> Result<Json<Value>, AppErr> {
+) -> Result<Json<DeadLetterReplay>, AppErr> {
     authorize(&ctx, &headers)?;
     let replay = ctx
         .require_state::<TaskService>()?
         .requeue_dead_letters(params.into())
         .await?;
-    let requeued: Vec<Value> = replay
-        .requeued
-        .iter()
-        .map(|(id, task_id)| json!({ "id": id, "task_id": task_id }))
-        .collect();
-    let failed: Vec<Value> = replay
-        .failed
-        .iter()
-        .map(|(id, error)| json!({ "id": id, "code": error.code(), "message": error.to_string() }))
-        .collect();
-    Ok(Json(
-        json!({ "requeued": requeued, "failed": failed, "next": replay.next }),
-    ))
+    Ok(Json(replay))
 }
 
 /// 每个声明在共享存储里未结束的条数与按状态的细分，全部进程读到同一结果；死信是终态，不计入。
 async fn backlog(ctx: AppCtx, headers: HeaderMap) -> Result<Json<Value>, AppErr> {
     authorize(&ctx, &headers)?;
     let backlog = ctx.require_state::<TaskService>()?.backlog().await?;
-    let entries: Vec<Value> = backlog
-        .iter()
-        .map(|entry| {
-            json!({
-                "name": entry.name,
-                "unfinished": entry.unfinished,
-                "scheduled": entry.scheduled,
-                "queued": entry.queued,
-                "running": entry.running,
-                "mapping": entry.mapping,
-                "waiting_children": entry.waiting_children,
-                "reducing": entry.reducing,
-            })
-        })
-        .collect();
-    Ok(Json(json!({ "backlog": entries })))
+    Ok(Json(json!({ "backlog": backlog })))
 }
 
 /// 用同一声明与输入接纳新 Task，旧 id 此后查不到；返回新 id。

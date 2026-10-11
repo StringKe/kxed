@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 /// 持久存储里一个声明（按 `name`）未结束的记录数，`unfinished` 是六个状态之和；
 /// Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child。
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 pub struct TaskBacklog {
     pub name: String,
     pub unfinished: u64,

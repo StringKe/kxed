@@ -7,7 +7,7 @@ use crate::TaskFailure;
 const MESSAGE_BYTES: usize = 1024;
 
 /// 记录进死信前的最后一次失败。`code` 是业务错误的 `CallFailure::code`，没有业务错误时是 Task 结局的 code。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetterFailure {
     pub code: &'static str,
     pub message: String,
