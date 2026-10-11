@@ -31,7 +31,7 @@
 
 `livecell-cluster` 手动运行时必须提供每个进程的 Fabric 配置，并设置 `livecell_cluster.shared_dir`（环境变量 `KXED__LIVECELL_CLUSTER__SHARED_DIR`）为全部实例可读的上传目录，并为全部进程设置同一个至少 32 字节的 `livecell_cluster.upload_token_secret`（`KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET`）；用 `object-store` feature 构建时改写 S3 兼容存储，桶与凭据取自 `object_store.s3.*`。自动 smoke 负责创建和清理自己的 fixture。
 
-`fly-tenant` 的账户、cookie session、认证记录与订单都在 `database.url`（`KXED__DATABASE__URL`）指向的同一个 SQLite 文件里，种子账户密码只从 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`）读取。
+`fly-tenant` 的账户、cookie session、认证记录与订单都在 `database.url`（`KXED__DATABASE__URL`）指向的同一个 SQLite 文件里，种子账户由示例的 `seed` 命令写入，密码只从 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`）读取；服务进程启动时只迁移，不写账户。
 
 `resident-sql` 与 `search` 默认把数据写进当前目录的 SQLite 文件（`resident-sql.sqlite`、`search.sqlite`，仓库的 `.gitignore` 已忽略它们），多进程时把 `KXED__DATABASE__URL` 指向共享的 PostgreSQL。`search` 默认的内存引擎只用于单进程。
 

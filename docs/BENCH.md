@@ -362,7 +362,7 @@ C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-bac
 - 首个窗口和 SIGCONT 后的稳态窗口里，`kxed_task_remote_execute_total` 除 `executed` 以外的结局都不增加。
 - SIGSTOP 与 SIGKILL 都至少有一个房间换到新激活。
 
-C3 Fly 多租户后台由 `cargo xtask fly-cluster` 运行，对象是真实 `examples/fly-tenant` 进程。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `KXED__FLY_TENANT__SEED_PASSWORD` 传给进程。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
+C3 Fly 多租户后台由 `cargo xtask fly-cluster` 运行，对象是真实 `examples/fly-tenant` 进程。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `KXED__FLY_TENANT__SEED_PASSWORD` 传给进程；种子账户由 `kxed-fly-tenant seed` 在起集群前写入，服务进程启动只迁移。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
 
 1. alice、bob、carol 用真实表单登录，每一步都先取 CSRF。
 2. dave 用 TOTP 完成二次验证。

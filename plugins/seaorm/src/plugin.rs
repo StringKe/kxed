@@ -57,7 +57,7 @@ impl SeaOrmPlugin {
 
     /// 服务进程在发布 `DatabaseConnection` 之前按 `lock` 串行执行 `M` 的待执行迁移，迁移失败即启动失败；
     /// 命令进程不自动迁移，应用自己的启动档命令要用到新表时先运行 `migrate up`，或先启动一次服务。
-    /// 两种进程都发布 [`crate::SeaOrmMigrations`]；plugin 启动前就要用到表时改用 `migrate_serialized` 加 `from_connection`。
+    /// 两种进程都发布 [`crate::SeaOrmMigrations`]；接在 [`Self::from_connection`] 之后同样生效。
     #[cfg(feature = "migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
     pub fn migrate<M: sea_orm_migration::MigratorTrait + 'static>(
@@ -68,7 +68,7 @@ impl SeaOrmPlugin {
         self
     }
 
-    /// 迁移要在注册 plugin 之前连库时，把应用已经建好的池交给它：`start` 不再连库，
+    /// service 要拿着连接才能构造、所以在注册 plugin 之前连库时，把应用已经建好的池交给它：`start` 不再连库，
     /// 其余 lifecycle（方言检测、提供 state、复查池探测与 `require_writable`、停机关池）与 `new()` 相同。
     /// 池必须由同一份 `database` 配置经 `DatabaseConfig::connect` 建出：探测连接、SQLite 内存库判定与超时都按这份配置的 `url` 执行。
     pub fn from_connection(connection: DatabaseConnection) -> Self {

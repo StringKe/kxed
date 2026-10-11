@@ -11,7 +11,7 @@ use kxed_plugin_seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugin_seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
-use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed_plugin_seaorm::{DatabaseConfig, MigrationLock, SeaOrmPlugin};
 
 const NOTES: &str = "m20261011_000001_create_notes";
 const TAGS: &str = "m20261011_000002_create_tags";
@@ -253,6 +253,35 @@ async fn concurrent_ups_run_each_migration_once() {
     );
     first.shutdown().await.unwrap();
     second.shutdown().await.unwrap();
+}
+
+/// 应用自己建好的池交给 `from_connection` 后，迁移仍归 plugin：命令进程不迁移，服务进程照常迁移，`migrate up` 可用。
+#[tokio::test]
+async fn a_supplied_connection_keeps_the_migration_contract() {
+    for command in [true, false] {
+        let directory = tempfile::tempdir().unwrap();
+        let url = database_url(&directory);
+        let supplied = ConfigLoader::testing()
+            .with_override("database.url", url.as_str())
+            .unwrap()
+            .load()
+            .unwrap()
+            .config::<DatabaseConfig>()
+            .unwrap()
+            .connect()
+            .await
+            .unwrap();
+        let plugin = SeaOrmPlugin::from_connection(supplied)
+            .migrate::<Migrator>(MigrationLock::new("kxed.seaorm.command"));
+        let mut manager = boot(&url, plugin, command).await;
+        if command {
+            assert_eq!(tables(&manager, "notes").await, 0);
+            let applied = vec![vec![NOTES.to_owned()], vec![TAGS.to_owned()]];
+            assert_eq!(up(&manager, &[]).await, applied);
+        }
+        assert_eq!(tables(&manager, "tags").await, 1, "command = {command}");
+        manager.shutdown().await.unwrap();
+    }
 }
 
 #[tokio::test]

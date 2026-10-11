@@ -259,5 +259,8 @@ pub mod seaorm {
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
-    pub use kxed_plugin_seaorm::{migrate_serialized, MigrationLock, SerializedMigration};
+    pub use kxed_plugin_seaorm::{
+        down_serialized, migrate_serialized, MigrationLock, MigrationState, SeaOrmMigrations,
+        SerializedMigration,
+    };
 }

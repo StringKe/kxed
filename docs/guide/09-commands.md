@@ -148,6 +148,8 @@ order  7
 
 ## 命令进程里各能力的结局
 
+`App::plugins_with` 的闭包在服务进程与每条启动档命令里都执行，离线命令不执行；闭包里只连库与构造，迁移交给 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`，初始数据写成迁移或运维命令，见 [Fly 教程的接线](../FLY-GUIDE.md#接线)。
+
 启动档命令在 App 的同一份配置上关掉 Task 执行、Cron 扫描、Resident 托管与公开连接，不加入集群，监听只开在回环的随机端口，`App::cron` 的声明不排程。命令体拿到 `AppCtx`，从中取 `TaskService` 等 state；返回后进程停机，执行中按 Ctrl-C 也会停机并以 130 退出。应用注册的 plugin 照常启动，带后台工作的 plugin 用 `CommandProcess::active(&ctx.app_state())` 判断自己在命令进程里：SeaORM 不自动迁移，Search 不启动同步 relay。
 
 写共享存储的能力有效，依赖在线连接或集群视图的能力只看到命令进程自己：

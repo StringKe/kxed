@@ -112,8 +112,8 @@ service 必须承担以下持久化与并发合同：
 
 接线分三步：
 
-1. 把 `SeaOrmAccountService::migrations()` 并进应用 `Migrator::migrations()` 的最前面，用 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 或 `migrate_serialized::<Migrator>(&db, lock)` 执行。已存在的表与索引保持不动；迁移锁让多个进程同时启动时只有一个建表，PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。
-2. 用 `SeaOrmAccountService::new(connection, totp_key, issuer)` 构造。`totp_key` 是 `TotpKey::from_hex` 读入的 32 字节密钥，全部进程用同一把；`issuer` 是验证器 App 里显示的服务名。
+1. 把 `SeaOrmAccountService::migrations()` 并进应用 `Migrator::migrations()` 的最前面，注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(lock)` 登记：服务进程启动时执行，命令进程由 `migrate up` 执行（见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)）。已存在的表与索引保持不动；迁移锁让多个进程同时启动时只有一个建表，PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。
+2. 用 `SeaOrmAccountService::new(connection, totp_key, issuer)` 构造。`totp_key` 是 `TotpKey::from_hex` 读入的 32 字节密钥，全部进程用同一把；`issuer` 是验证器 App 里显示的服务名。service 要拿着连接与配置才能构造，所以这一步写在 `App::plugins_with` 的闭包里：`DatabaseConfig::connect` 建池，闭包返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 与 `FlyAccountPlugin::database(accounts)`。闭包在服务进程与每条启动档命令里都执行，里面只连库与构造，不迁移、不写数据，限制见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
 3. 把 `Arc` 包好的 service 交给 `FlyAccounts::new`。业务 service 每次操作用 `role(user, tenant)` 重新读取成员角色。
 
 | 表 | 内容 |

@@ -525,7 +525,7 @@ Fly 在每次页面加载、事件和列表查询时检查 `access`。`list`、`
 | `FlyAccounts` | 把 `AccountService` 接成 Auth 的账户 validator 与 Panel 的 `PanelAccess`，每次授权都重新读取成员角色 |
 | `FlyAccountPlugin::database` | 注册登录、二次验证、账户与租户切换路由；可撤销的认证记录与 cookie session 存进同一个库，启动时建表 |
 
-认证只有用户名、密码与可选 TOTP，没有邮件，因此不提供密码重置、邮箱验证与邮件 MFA。
+认证只有用户名、密码与可选 TOTP，没有邮件，因此不提供密码重置邮件、邮箱验证与邮件 MFA。开户、把账户加入租户与替忘记密码的用户重置密码都用同一个 binary 的 `fly` 命令，见[验证](#验证)一节与 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
 本节把账户、认证记录、session 与文章放进同一个 SQLite 文件，Panel 挂到 `/t/{tenant}` 下，租户只取自登录 session，URL 里的租户段要与它一致。
 
@@ -574,37 +574,34 @@ policy = "peer"
 secure = false
 ```
 
-`database.url` 没有默认值，下面的启动命令用环境变量给出绝对路径，这里只写连接池与 WAL。
+`database.url` 没有默认值。服务进程与下文的运维命令都在工程目录下运行，SQLite 的相对路径按工作目录解析，两者读到同一个文件；部署时用 `KXED__DATABASE__URL` 换成全部进程共享的库。
 
 新建 `config/database.toml`：
 
 ```toml
+url = "sqlite://newsroom.sqlite?mode=rwc"
 max_connections = 8
 sqlite_journal_mode = "wal"
 ```
 
-应用自己有两项配置：`totp_key` 是加密 TOTP 密钥用的 32 字节密钥（64 个十六进制字符），全部进程用同一把，同一个数据库要一直用同一个值，否则已保存的 TOTP 密钥解不开，生成方式见 [密钥生成](../deploy/README.md#密钥生成)；`seed_password` 是演示账户 `alice` 的初始密码。两项都没有默认值，缺失时读取 section 失败，进程不启动，报错不回显取值。
+应用自己有一项配置：`totp_key` 是加密 TOTP 密钥用的 32 字节密钥（64 个十六进制字符），全部进程用同一把，同一个数据库要一直用同一个值，否则已保存的 TOTP 密钥解不开，生成方式见 [密钥生成](../deploy/README.md#密钥生成)。它没有默认值，缺失时读取 section 失败，进程不启动，报错不回显取值。
 
 新建 `src/config.rs`：
 
 ```rust
 use kxed::config::SecretString;
-use kxed::plugins::livecell::fly::seaorm::account::{TotpKey, MIN_PASSWORD_CHARS};
+use kxed::plugins::livecell::fly::seaorm::account::TotpKey;
 use kxed::prelude::*;
 
 #[derive(Deserialize, ConfigSection)]
 #[config(check = check_newsroom)]
 pub(crate) struct NewsroomConfig {
     pub(crate) totp_key: SecretString,
-    pub(crate) seed_password: SecretString,
 }
 
 fn check_newsroom(config: &NewsroomConfig) -> Result<(), String> {
     if TotpKey::from_hex(config.totp_key.expose_secret()).is_err() {
         return Err("totp_key must be 64 hexadecimal characters shared by every process".into());
-    }
-    if config.seed_password.expose_secret().chars().count() < MIN_PASSWORD_CHARS {
-        return Err(format!("seed_password must be at least {MIN_PASSWORD_CHARS} characters"));
     }
     Ok(())
 }
@@ -616,38 +613,37 @@ impl NewsroomConfig {
 }
 ```
 
-这一段的 namespace 是 `newsroom`，两个键都必填，`check_newsroom` 在读取时校验取值；derive 的写法见 [配置教程](guide/08-config.md)。
+这一段的 namespace 是 `newsroom`，`totp_key` 必填，`check_newsroom` 在读取时校验取值；derive 的写法见 [配置教程](guide/08-config.md)。
+
+本机开发用一把写在 local 环境目录里的固定密钥，服务进程与运维命令读到同一个值。这把密钥是公开的示例值，只能用于本机；部署时设了 `KXED_ENV`，进程不读这个目录，由 `KXED__NEWSROOM__TOTP_KEY` 给出各环境自己生成的密钥。
+
+新建 `config/environments/local/newsroom.toml`：
+
+```toml
+totp_key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+```
 
 ### 表与迁移
 
 账户表与文章表都用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。`SeaOrmAccountService::migrations()` 返回账户五张表的迁移，应用把它们排在自己的 `Migrator` 最前面。
 
-多个进程同时启动时迁移要串行。`kxed::plugins::seaorm::migrate_serialized::<Migrator>(&db, MigrationLock::new("newsroom.migrations"))` 取得全集群一致的迁移锁后执行全部待执行迁移，与 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 是同一套实现。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)；用 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 登记迁移时，同一个 binary 另有 `./app migrate status`、`migrate up` 与 `migrate down` 命令，部署前可以先单独跑 `migrate up`。
+迁移在注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(MigrationLock::new("newsroom.migrations"))` 登记。服务进程启动时在发布连接之前执行全部待执行迁移，失败即启动失败；多个进程同时启动时由全集群一致的迁移锁排队，只有一个进程建表。同一个 binary 另有 `./app migrate status`、`migrate up` 与 `migrate down` 三条命令，部署前可以先单独跑 `migrate up`。运维命令的进程不自动迁移，`./app stat` 这样的只读命令不会改表结构。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)。
 
 认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表不进 `Migrator`，由下文的 `FlyAccountPlugin::database` 在启动时建出。
 
-本节的演示账户要在 plugin 启动之前写入，所以先建连接池并迁移，再注册 plugin；不需要在启动前写数据的应用直接写 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
-
-迁移完成后把这个池交给 `SeaOrmPlugin::from_connection(db)` 注册：`start` 不再连库，直接用这个池提供 `DatabaseConnection` state，其余与 `SeaOrmPlugin::new()` 相同。它按 `database.health_check_interval` 探测，连续失败达到 `database.health_failure_threshold` 次时 `/readyz` 返回 503，负载均衡器摘掉这个进程；业务池被请求占满时用独立的单连接复查池确认数据库仍能应答，负载高不会让 readiness 转红；开启 `database.require_writable` 时连到只读节点同样摘流；停机时按关停预算等在途语句再关池。规则见 [Plugin 编写指南的 health 与 readiness](PLUGIN.md#10-health-与-readiness) 与 [SeaORM plugin 的 Config](../plugins/seaorm/README.md#config)。
-
-`./app config check` 与其他命令都由 `run()` 分发，`run()` 之前写的代码在每条命令里照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。下文的 `main` 把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包：预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。预检的规则与报告见 [配置预检](CONFIGURATION.md#配置预检)，应用自己的 section 怎样写见 [配置教程](guide/08-config.md)。
+演示用的三篇文章写成一条迁移，在迁移锁内写入，只执行一次，多个进程同时首次启动也不会各插一份。自己的初始业务数据同样写成迁移，不要在迁移之外「先查空再插入」。账户不写成迁移，开户用 `fly` 命令，见[验证](#验证)。
 
 新建 `src/db.rs`：
 
 ```rust
-use crate::seed::TENANT;
 use crate::store::entity as article;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::seaorm::async_trait;
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DatabaseConnection, DbErr, Schema};
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DbErr, Schema};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
-use kxed::plugins::seaorm::{migrate_serialized, DatabaseConfig, MigrationLock};
 
-pub(crate) async fn open(config: &DatabaseConfig) -> Result<DatabaseConnection, DbErr> {
-    let db = config.connect().await?;
-    migrate_serialized::<Migrator>(&db, MigrationLock::new("newsroom.migrations")).await?;
-    Ok(db)
-}
+/// 演示文章所属的租户；租户本身用 `fly tenant create` 建出。
+pub(crate) const TENANT: &str = "acme";
 
 pub(crate) struct Migrator;
 
@@ -836,39 +832,11 @@ impl Store {
 }
 ```
 
-演示数据是一个租户 `acme`、它的管理员 `alice` 与三篇文章。三篇文章已经由上文的 `SeedArticles` 迁移在迁移锁内写入，只执行一次；这里只建租户与账户，每一步都可以重复执行：已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态，多个进程同时首次启动时撞上同名账户就用已有的那个。自己的初始业务数据同样写成迁移，不要在迁移之外「先查空再插入」，那样多个进程同时启动会各插一份。
-
-新建 `src/seed.rs`：
-
-```rust
-use kxed::plugins::livecell::fly::account::AccountError;
-use kxed::plugins::livecell::fly::account::NewAccount;
-use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
-
-pub(crate) const TENANT: &str = "acme";
-
-pub(crate) async fn seed(accounts: &SeaOrmAccountService, password: &str) -> kxed::Result<()> {
-    accounts.create_tenant(TENANT, "Acme News").await?;
-    let alice = match accounts.find_user("alice").await? {
-        Some(id) => id,
-        None => match accounts
-            .create_user(NewAccount { username: "alice", display_name: "Alice", password })
-            .await
-        {
-            Ok(id) => id,
-            // 另一个进程同时创建了同名账户，用它的。
-            Err(AccountError::Conflict) => accounts.find_user("alice").await?.ok_or("seed account vanished")?,
-            Err(error) => return Err(error.into()),
-        },
-    };
-    accounts.add_member(alice, TENANT, "admin").await?;
-    Ok(())
-}
-```
-
 ### 接线
 
 `Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下；`FlyAccounts::new` 的第二个参数是选好租户后进入的页面。`FlyAccountPlugin::database(accounts)` 把认证记录与 session 存进账户表所在的库，多个进程打开同一个库就共享登录态。多进程部署时限流等进程内数据怎么共用，见 [扩容指南的扩容前后对照](SCALING.md#扩容前后对照)。
+
+账户 service 与文章的 `Store` 要拿着连接池和 `totp_key` 才能构造，`main` 不预读配置，所以这一步放进 `App::plugins_with` 的闭包：闭包收到已校验的配置，用 `DatabaseConfig::connect()` 建池（与 `SeaOrmPlugin` 同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED），构造 service 与 Panel，再把池交给 `SeaOrmPlugin::from_connection(database).migrate::<Migrator>(lock)`。`start` 不再连库，迁移、健康探测与停机关池都与 `SeaOrmPlugin::new()` 相同，规则见 [SeaORM plugin 的 Config](../plugins/seaorm/README.md#config)。
 
 `src/main.rs` 的完整内容是：
 
@@ -877,7 +845,6 @@ mod articles;
 mod config;
 mod db;
 mod home;
-mod seed;
 mod store;
 
 use config::NewsroomConfig;
@@ -886,7 +853,7 @@ use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
 use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, Layout, LivecellPlugin, LivecellRuntime};
-use kxed::plugins::seaorm::{DatabaseConfig, SeaOrmPlugin};
+use kxed::plugins::seaorm::{DatabaseConfig, MigrationLock, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
 use std::sync::Arc;
@@ -907,12 +874,11 @@ async fn connect(
     config: ConfigRepository,
     pages: LivecellRuntime,
 ) -> kxed::Result<(SeaOrmPlugin, FlyDatabaseAccountPlugin)> {
-    let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
+    let database = config.config::<DatabaseConfig>()?.connect().await?;
     let newsroom = config.config::<NewsroomConfig>()?;
 
     let service = Arc::new(SeaOrmAccountService::new(database.clone(), newsroom.totp_key(), "newsroom")?);
     let store = store::Store::new(database.clone(), service.clone());
-    seed::seed(&service, newsroom.seed_password.expose_secret()).await?;
 
     let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/articles", service)?);
     let articles = articles::Articles::new(store);
@@ -923,17 +889,31 @@ async fn connect(
         .resource(move || articles.clone())
         .register(&pages)?;
 
-    Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts)))
+    let migrations = MigrationLock::new("newsroom.migrations");
+    Ok((
+        SeaOrmPlugin::from_connection(database).migrate::<db::Migrator>(migrations),
+        FlyAccountPlugin::database(accounts),
+    ))
 }
 ```
 
 `main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。闭包返回 `SeaOrmPlugin` 与 `FlyAccountPlugin::database` 构造的 `FlyDatabaseAccountPlugin` 两个 plugin。`SeaOrmPlugin` 在 shutdown 阶段关池，那时全部 plugin 的 drain 已经结束，在途请求与后台任务都已收尾。
 
+`plugins_with` 的闭包什么时候执行，决定了里面能写什么：
+
+| 进程 | 闭包 | 结果 |
+|---|---|---|
+| `./app` 与 `./app serve` | 执行 | 连库、构造，随后 `SeaOrmPlugin` 自动迁移 |
+| 启动档命令（`./app fly ..`、`migrate ..`、`task ..` 与应用自己的命令） | 执行 | 连库、构造；`SeaOrmPlugin` 不迁移，`migrate up` 才迁移 |
+| 离线命令（`config check`、`config show`、`routes`、`about` 等）与 `--help` | 不执行 | 不连库；闭包返回的 plugin 没有实例 |
+
+所以闭包里只连库与构造，不调用 `migrate_serialized`，也不写初始数据：否则在生产库上运行一条只读命令也会执行迁移。只该在服务进程里做的启动工作不写在闭包里，闭包只收到配置，分不出进程种类；把它写成一个 plugin，在 `start` 开头写 `if CommandProcess::active(&ctx.app_state()) { return Ok(()); }`，命令进程就跳过它，见 [Plugin 编写指南的贡献运维命令](PLUGIN.md#13-贡献运维命令)。闭包返回的 plugin 在离线命令里没有实例，`./app routes` 因此不列出 `/account/*` 这九条账户路由，它们在服务进程里照常挂载；实例级的配置判定同样留到启动，见下文。
+
 `FlyAccountPlugin::database` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致。所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。后台用户要按角色授权时写 `FlyAccountPlugin::database(accounts).with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）；要用的是租户成员角色时，`roles` 按 `identity.subject()` 与 `identity.tenant()` 调 `SeaOrmAccountService::role`，返回 `Grants::roles_only(role)`，完整写法见 fly-tenant 示例的 [`roles.rs`](../examples/fly-tenant/src/roles.rs)，之后 `ctx.require_role("admin").await?` 判的就是当前租户的成员角色。另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `database` 返回的类型上存在。要自己选认证存储或 session 后端时改用 `FlyAccountPlugin::new(accounts)`，另行注册 `SessionPlugin` 与带 session 的 `AuthPlugin`，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，闭包的返回类型里有 `SeaOrmPlugin`，预检按类型认领这段配置并执行它的类型级判定，缺 `database.url` 时预检就报错。
 
-`config check` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的两个 plugin 只执行类型级判定，例如 `SeaOrmPlugin` 读取校验 `database` 与审计实体，`FlyAccountPlugin::database` 要求 session cookie 是 HTTP-only 且 `path=/`、`session.backend` 为 `auto` 或 `database`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
+`config check` 预检不执行闭包，不连库也不迁移。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的两个 plugin 只执行类型级判定，例如 `SeaOrmPlugin` 读取校验 `database` 与审计实体，`FlyAccountPlugin::database` 要求 session cookie 是 HTTP-only 且 `path=/`、`session.backend` 为 `auto` 或 `database`。依赖它们实例的判定留到启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。服务进程与启动档命令在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 
 `Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
@@ -941,14 +921,33 @@ async fn connect(
 
 ### 验证
 
-local 环境的 `session.toml` 已关掉 cookie 的 `Secure` 标记，启动命令只给数据库与两项应用配置：
+数据库、TOTP 密钥与 local 环境的 cookie 设置都已写在配置文件里，启动不用再给环境变量。服务进程启动时执行迁移，建出账户表、文章表与三篇演示文章：
 
 ```bash run
-KXED__DATABASE__URL="sqlite://$PWD/newsroom.sqlite?mode=rwc" \
-KXED__NEWSROOM__TOTP_KEY=000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f \
-KXED__NEWSROOM__SEED_PASSWORD=newsroom-demo-password \
-  cargo run
+cargo run
 ```
+
+库里还没有账户。开户用同一个 binary 的 `fly` 命令，它们在另一个进程里连同一个库，服务进程不用停。密码只从 stdin 读，不能写在命令行上；这里把演示密码写进文件再重定向进去，真实环境从密码管理器取（`pass show newsroom/alice | cargo run -- fly user create alice`），不要 `echo` 字面量：
+
+```bash exec
+printf '%s\n' 'newsroom-demo-password' > password.txt
+```
+
+建租户 `acme`、账户 `alice`，再把她加进租户做 `admin`：
+
+```bash exec
+cargo run -- fly tenant create acme "Acme News"
+```
+
+```bash exec
+cargo run -- fly user create alice --display-name Alice < password.txt
+```
+
+```bash exec
+cargo run -- fly member add alice acme admin
+```
+
+开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时运行 `./newsroom fly user password alice --force < password.txt` 重置，她原有的会话随之失效。全部命令、stdin 约定与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
 未登录时打开文章列表被拒绝；用 `alice` 登录、选租户 `acme` 后再打开同一个地址。登录表单与租户表单都带 CSRF 字段，命令先取表单页里的 `csrf` 再提交，带 cookie 的写请求还要发同源 `Origin`，cookie 存在 `cookies.txt`：
 
@@ -972,7 +971,7 @@ Ship the admin panel
 
 浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。
 
-起第二个进程时给它同一个 `KXED__DATABASE__URL`、同一把 `KXED__NEWSROOM__TOTP_KEY`；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[扩容前后对照](SCALING.md#扩容前后对照)编入 `security-redis` feature、注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
+起第二个进程时让它读到同一个 `database.url` 与同一把 `totp_key`（同机同目录下配置文件已经一致，跨机器用 `KXED__DATABASE__URL` 指向共享库并设 `KXED__NEWSROOM__TOTP_KEY`）；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[扩容前后对照](SCALING.md#扩容前后对照)编入 `security-redis` feature、注册 `RedisPlugin` 并设 `KXED__REDIS__URL` 共用计数），否则启动失败。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
 
 ### 部署到反向代理之后
 

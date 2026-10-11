@@ -203,3 +203,21 @@ impl Cluster {
         }
     }
 }
+
+/// 服务进程启动只迁移、不写演示数据：起集群前用示例的 `seed` 命令迁移并写入种子账户。
+pub fn seed(binary: &Path, directory: &Path, env: &[(String, String)]) -> Result<()> {
+    let database = directory.join("fly-tenant.sqlite");
+    let mut command = Command::new(binary);
+    command
+        .current_dir(directory)
+        .env_clear()
+        .env(
+            "KXED__DATABASE__URL",
+            format!("sqlite://{}?mode=rwc", database.display()),
+        )
+        .arg("seed");
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    support::run(&mut command)
+}

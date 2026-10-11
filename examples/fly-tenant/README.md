@@ -5,7 +5,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 这个 example 用一个真实 `kxed::App` 组装以下插件：
 
 - `SecurityPlugin`
-- `SeaOrmPlugin`（`from_connection` 接管迁移后的连接池，负责 readiness 探测与停机关池）
+- `SeaOrmPlugin`（`from_connection` 接管应用建好的连接池，`.migrate` 登记迁移，负责 readiness 探测与停机关池）
 - `FlyAccountPlugin::database`（内含 `SessionPlugin` 与带 session 的 `AuthPlugin`，应用不再单独注册这两个）
 - `LivecellPlugin`
 
@@ -14,6 +14,8 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单都存放在一个 SQLite 文件中。账户部分由框架的 `SeaOrmAccountService` 实现，session 由框架的 `SqlSessionStore` 存储，示例代码只有订单与种子数据。所有进程打开同一个文件，登录态和数据就在全部进程之间共享。
 
 ## 种子数据
+
+演示数据由示例自己的 `seed` 命令写入，它先执行待执行迁移，再经账户管理面建两个租户与四个账户：
 
 | 账户 | 租户 | 角色 | 第二因素 |
 | --- | --- | --- | --- |
@@ -26,7 +28,20 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 
 dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他账户在账户页启用 TOTP 时由 `begin_totp` 随机生成密钥与 8 个恢复码，恢复码格式为 `xxxxx-xxxxx-xxxxx-xxxxx`。
 
-种子写入可以重复执行。已存在的账户不会被重新哈希，运行期改过的安全戳与 TOTP 状态也不会被覆盖。
+`seed` 可以重复执行。已存在的账户不会被重新哈希，运行期改过的安全戳与 TOTP 状态也不会被覆盖。服务进程启动时只迁移、不写数据，没有运行过 `seed` 的库里没有任何账户。
+
+## 运维命令
+
+注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 `seed`：
+
+```bash
+target/debug/kxed-fly-tenant fly tenant create initech "Initech"
+target/debug/kxed-fly-tenant fly user create erin < password.txt
+target/debug/kxed-fly-tenant fly member add erin initech admin
+target/debug/kxed-fly-tenant fly user password erin --force < password.txt
+```
+
+密码与 TOTP 密钥只从 stdin 读。全部命令、stdin 约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与下文的启动命令读同一组 `KXED__` 变量。`tests/commands.rs` 用真实进程覆盖它们。
 
 ## 规则
 
@@ -42,8 +57,8 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 账户 service 直接用框架的参考实现 `SeaOrmAccountService`（`kxed` 的 `livecell-fly-seaorm` feature）。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
-- 启动时用 `DatabaseConfig::connect` 建连接池，迁移完成后交给 `SeaOrmPlugin::from_connection` 注册：它按 `database.health_check_*` 探测这个池，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池，写法见 [FLY-GUIDE 的表与迁移](../../docs/FLY-GUIDE.md#表与迁移)。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表，由 `migrate_serialized` 在迁移锁下执行。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
-- 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
+- 启动时用 `DatabaseConfig::connect` 建连接池，交给 `SeaOrmPlugin::from_connection(database).migrate::<Migrator>(lock)` 注册：它按 `database.health_check_*` 探测这个池，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池，写法见 [FLY-GUIDE 的接线](../../docs/FLY-GUIDE.md#接线)。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- `seed` 命令用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `role` 重新读取成员角色。
 
 认证记录与 cookie session 由 `FlyAccountPlugin::database(accounts)` 存进同一个数据库，它在 start 时建 `kxed_auth_*` 与 `kxed_session_records` 表，表结构与过期清理见 [Session](../../plugins/session/README.md) 与 [认证合同](../../docs/AUTH.md#存储与生命周期)。
@@ -70,11 +85,14 @@ test -f /tmp/kxed-fly-tenant.totp-key || openssl rand -hex 32 > /tmp/kxed-fly-te
 
 ```bash
 cargo build --locked -p kxed-example-fly-tenant
-KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc' \
-KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' \
-KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
-  target/debug/kxed-fly-tenant
+export KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc'
+export KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>'
+export KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)"
+target/debug/kxed-fly-tenant seed
+target/debug/kxed-fly-tenant
 ```
+
+第一条命令迁移并写入种子账户，只在新库上需要运行一次；第二条启动服务。
 
 配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`）。`KXED__FLY_TENANT__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
 
@@ -88,19 +106,20 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin` 并设 `KXED__REDIS__URL`。
 
-`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，它在 `plugins_with` 闭包的返回类型里，预检按类型执行它的判定，缺 `database.url` 时预检就报错。缺省值留空的原因：
+`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，它在 `plugins_with` 闭包的返回类型里，预检按类型执行它的判定，缺 `database.url` 时预检就报错。缺省值留空的原因：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
 - 如果各进程的 TOTP 密钥不同，一个进程写入的密钥另一个进程解不开；写进源码的默认密钥又等于没有加密。
 
-SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaorm-sqlite` 换成 `seaorm-postgres` 或 `seaorm-mysql`，`database.url` 指向共享库，账户、认证记录与 session 随之落在那个库里，驱动 feature 同时带上认证与 session 存储的同名驱动，不用另开 `auth-*` 或 `session-*`；`src/db/mod.rs` 的迁移不用改，它按数据库选取迁移锁；换成 MySQL 后建表只保证串行，不随失败回滚，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaorm-sqlite` 换成 `seaorm-postgres` 或 `seaorm-mysql`，`database.url` 指向共享库，账户、认证记录与 session 随之落在那个库里，驱动 feature 同时带上认证与 session 存储的同名驱动，不用另开 `auth-*` 或 `session-*`；`src/db/` 的迁移不用改，迁移锁按数据库选取；换成 MySQL 后建表只保证串行，不随失败回滚，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 
 ## 关键代码
 
-- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；`App::plugins_with` 的闭包连库后返回 `SeaOrmPlugin::from_connection` 与 `FlyAccountPlugin::database`，后者同时承担 Session 与 Auth，审计 id 类型取 `audit.actor_id_type`，Panel 经 `LivecellRuntime` 句柄注册。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
-- `src/db/`：SQLite 连接与 `Migrator`，账户表在订单表之前。
-- `src/seed.rs`：种子租户、账户与成员关系。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；账户 service 要拿着连接与 `totp_key` 才能构造，所以 `App::plugins_with` 的闭包连库后返回 `SeaOrmPlugin::from_connection(..).migrate(..)` 与 `FlyAccountPlugin::database`，后者同时承担 Session 与 Auth，审计 id 类型取 `audit.actor_id_type`，Panel 经 `LivecellRuntime` 句柄注册。闭包在服务进程与每条启动档命令里都执行，里面只连库与构造，不迁移也不写数据；`routes` 这类离线命令不执行闭包，所以不列出 `/account/*` 账户路由，限制见 [FLY-GUIDE 的接线](../../docs/FLY-GUIDE.md#接线)。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
+- `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
+- `src/seed.rs`：`seed` 命令，写入种子租户、账户与成员关系。
+- `tests/commands.rs`：`migrate`、`seed` 与 `fly` 命令的进程级用例。
 - `src/roles.rs`：`MemberRoles` 把当前租户的成员角色接成 `GuardAccess`，经 `FlyAccountPlugin::database(..).with_access` 注册，应用新增的 handler 里写 `ctx.require_role("admin").await?` 判的就是当前租户的成员角色，每次重读成员表；同文件的用例覆盖 admin 放行、member 与其他租户 403。示例自带的订单规则不经它：Resource 的写操作拿到的是 `Viewer`，admin 判定写在 `src/orders/store.rs` 的写语句里，与写入同一条 SQL 生效。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。

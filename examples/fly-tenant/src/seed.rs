@@ -1,10 +1,13 @@
-//! 两个租户与四个账户。重复启动与多进程同时启动都只落一份：已存在的账户不重新哈希密码，
-//! 也不覆盖运行期改过的安全戳与 TOTP 状态。
+//! 演示数据：两个租户与四个账户，由 `seed` 命令经账户管理面写入。重复执行与多个进程同时执行都只落一份：
+//! 已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态。
 
-use kxed::plugins::livecell::fly::account::AccountError;
-use kxed::plugins::livecell::fly::account::NewAccount;
+use crate::config::FlyTenantConfig;
+use kxed::command::Record;
+use kxed::plugins::livecell::fly::account::{AccountAdmin, AccountError, NewAccount};
 use kxed::plugins::livecell::fly::seaorm::account::MIN_PASSWORD_CHARS;
-use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
+use kxed::plugins::livecell::FlyAccounts;
+use kxed::plugins::seaorm::SeaOrmMigrations;
+use kxed::prelude::*;
 
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
 pub const DAVE_TOTP_SECRET: &[u8; 20] = b"kxed-fly-tenant-dave";
@@ -19,12 +22,40 @@ pub const USERS: [(&str, &str, &str, &str); 4] = [
     ("dave", "Dave", "acme", "member"),
 ];
 
-pub async fn seed(accounts: &SeaOrmAccountService, password: &str) -> kxed::Result<()> {
+/// 新库上一条命令就能登录：命令进程不自动迁移，这里先执行待执行迁移再写数据。
+#[derive(Command)]
+#[command(
+    name = "seed",
+    about = "Apply pending migrations, then write the demo tenants and accounts"
+)]
+pub struct Seed {}
+
+impl Command for Seed {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let migrations = ctx
+            .state::<SeaOrmMigrations>()
+            .ok_or_else(|| AppErr::unprocessable("SeaOrmPlugin has no migrator"))?;
+        migrations.up(None).await?;
+        let accounts = ctx
+            .state::<FlyAccounts>()
+            .ok_or_else(|| AppErr::unprocessable("FlyAccountPlugin is not registered"))?;
+        let admin = accounts
+            .admin()
+            .ok_or_else(|| AppErr::unprocessable("the account service has no admin operations"))?;
+        let config = ctx.config::<FlyTenantConfig>()?;
+        seed(admin, config.seed_password.expose_secret())
+            .await
+            .map_err(AppErr::internal)?;
+        Ok(Record::new()
+            .field("tenants", TENANTS.len())
+            .field("accounts", USERS.len())
+            .into())
+    }
+}
+
+pub async fn seed(accounts: &dyn AccountAdmin, password: &str) -> Result<(), AccountError> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(format!(
-            "fly_tenant.seed_password must be at least {MIN_PASSWORD_CHARS} characters"
-        )
-        .into());
+        return Err(AccountError::Conflict);
     }
     for (id, name) in TENANTS {
         accounts.create_tenant(id, name).await?;
@@ -49,8 +80,8 @@ pub async fn seed(accounts: &SeaOrmAccountService, password: &str) -> kxed::Resu
                     Err(AccountError::Conflict) => accounts
                         .find_user(username)
                         .await?
-                        .ok_or("seed account vanished")?,
-                    Err(error) => return Err(error.into()),
+                        .ok_or(AccountError::Unavailable)?,
+                    Err(error) => return Err(error),
                 }
             }
         };
@@ -66,6 +97,7 @@ mod tests {
     use kxed::plugins::livecell::fly::seaorm::account::{
         totp_code, PasswordParams, TotpKey, STEP_SECONDS,
     };
+    use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 
     const PASSWORD: &str = "seed-password-for-unit-tests";
     const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";

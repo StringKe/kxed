@@ -37,18 +37,18 @@ async fn main() -> kxed::Result<()> {
 }
 
 /// `database.url` 没有默认值：每个进程各开一个默认文件时，登录态、限流计数与订单会按进程分裂，而且不会报错。
+/// 闭包在服务进程与每条启动档命令里都执行，所以只连库与构造：迁移归 `SeaOrmPlugin`，命令进程不迁移，演示数据归 `seed` 命令。
 async fn connect(
     config: ConfigRepository,
     runtime: LivecellRuntime,
 ) -> kxed::Result<(SeaOrmPlugin, FlyDatabaseAccountPlugin)> {
-    let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
+    let database = config.config::<DatabaseConfig>()?.connect().await?;
     let tenant = config.config::<FlyTenantConfig>()?;
     let service = Arc::new(SeaOrmAccountService::new(
         database.clone(),
         tenant.totp_key(),
         TOTP_ISSUER,
     )?);
-    seed::seed(&service, tenant.seed_password.expose_secret()).await?;
 
     let accounts = Arc::new(FlyAccounts::new(
         "/account",
@@ -62,7 +62,7 @@ async fn connect(
         .resource(move || orders.clone())
         .register(&runtime)?;
     Ok((
-        SeaOrmPlugin::from_connection(database),
+        SeaOrmPlugin::from_connection(database).migrate::<db::Migrator>(db::lock()),
         FlyAccountPlugin::database(accounts).with_access(roles),
     ))
 }

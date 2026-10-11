@@ -52,6 +52,7 @@ fn the_single_file_guides_rebuild_their_known_projects() {
             "Cargo.toml",
             "assets/app.css",
             "config/database.toml",
+            "config/environments/local/newsroom.toml",
             "config/environments/local/security.toml",
             "config/environments/local/session.toml",
             "src/articles.rs",
@@ -59,7 +60,6 @@ fn the_single_file_guides_rebuild_their_known_projects() {
             "src/db.rs",
             "src/home.rs",
             "src/main.rs",
-            "src/seed.rs",
             "src/store.rs"
         ]
     );

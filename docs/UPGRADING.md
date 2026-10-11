@@ -3852,7 +3852,7 @@ rg -n 'migrate::<|migrate_serialized' -g '*.rs'
 ./app task dead retry --all
 ```
 
-迁移：部署流程里依赖「管理命令顺带迁移」的步骤改为先跑 `migrate up`；用 `migrate_serialized` 在 `plugins_with` 里自己迁移的应用不受影响，那条路径没有 `migrate` 命令可用。
+迁移：部署流程里依赖「管理命令顺带迁移」的步骤改为先跑 `migrate up`；用 `migrate_serialized` 在 `plugins_with` 里自己迁移的应用，每条启动档命令仍会执行闭包里的迁移，也没有 `migrate` 命令可用：把闭包改成只连库与构造，返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`，闭包里的种子写入改成迁移或运维命令，写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
 
 ## command-output
 

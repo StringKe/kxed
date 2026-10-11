@@ -3,27 +3,26 @@
 
 mod migration;
 
-use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
-use kxed::plugins::seaorm::{migrate_serialized, DatabaseConfig};
+pub use migration::{lock, Migrator};
+
+use kxed::plugins::seaorm::sea_orm::DatabaseConnection;
 
 pub type Db = DatabaseConnection;
-
-/// 种子账户要在 plugin 启动前写入，所以先建池再迁移；`DatabaseConfig::connect` 重试多进程同时首次切 WAL 时的 BUSY，
-/// 多个进程同时首启时只有取得迁移锁的进程建表。
-pub async fn open(config: &DatabaseConfig) -> Result<Db, DbErr> {
-    let db = config.connect().await?;
-    migrate_serialized::<migration::Migrator>(&db, migration::lock()).await?;
-    Ok(db)
-}
 
 /// 单连接内存库：每条新连接都是一个新的空库，用例只能用一条连接。
 #[cfg(test)]
 pub async fn memory() -> Db {
+    use kxed::plugins::seaorm::{migrate_serialized, DatabaseConfig};
+
     let config = kxed::config::ConfigLoader::testing()
         .with_override("database.url", "sqlite::memory:")
         .and_then(|loader| loader.with_override("database.max_connections", 1))
         .and_then(|loader| loader.load())
         .and_then(|repository| repository.config::<DatabaseConfig>())
         .expect("in-memory database config");
-    open(&config).await.expect("in-memory database")
+    let db = config.connect().await.expect("in-memory database");
+    migrate_serialized::<Migrator>(&db, lock())
+        .await
+        .expect("migrated in-memory database");
+    db
 }
