@@ -24,7 +24,7 @@ cargo xtask help
 | `compose-contract` | 校验 `deploy/compose` 的五种拓扑：`n1`、`nginx`、`caddy`、`split`、`full-stack` |
 | `compose-secrets <split\|full-stack>` | 为指定本地 Compose 拓扑准备配置与 secret |
 | `services env [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--bench pg\|mysql\|redis\|valkey]` | 从根 `.env` 读口令，输出连接仓库根 `compose.yaml` 本地测试服务的 `export` 行，只在手工调试单个用例时使用 |
-| `services rounds [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--only <round>] [--list]` | 真实库轮次的统一入口，每轮自己生成变量再运行，轮次表见 [贡献指南](../../CONTRIBUTING.md#本地测试服务) |
+| `services rounds [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--only <round> \| --affected <rev>] [--list]` | 真实库轮次的统一入口，每轮自己生成变量再运行，`--affected` 按改动路径选轮次，轮次表见 [贡献指南](../../CONTRIBUTING.md#本地测试服务) |
 | `bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]` | 比较两份 benchmark 记录 |
 | `package` | 打包产品 crate，并在仓库外编译和运行 facade、直接 crate、Plugin 与 Fly 消费者 |
 | `readme-consumer --rev <commit> --out <dir> [--patch-guard] [--edition <year>]` | 按根 README「快速开始」在仓库外生成 git 依赖工程；`--patch-guard` 给工程加 `task-postgres`，证明不带「依赖补丁」的补丁表时编译失败、带上后编译通过；`--edition` 把工程 manifest 的 edition 改写为指定年份 |

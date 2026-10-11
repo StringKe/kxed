@@ -1,3 +1,4 @@
+mod affected;
 mod coverage;
 mod images;
 mod rounds;

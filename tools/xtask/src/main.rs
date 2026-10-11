@@ -130,7 +130,7 @@ fn print_help() {
            compose-contract\n\
            compose-secrets <split|full-stack>\n\
            services env [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--bench pg|mysql|redis|valkey]\n\
-           services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--only <round>] [--list]\n\
+           services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--only <round> | --affected <rev>] [--list]\n\
            bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]\n\
            package\n\
            {guide_check}\n\

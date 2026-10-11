@@ -537,3 +537,4 @@
 - all-features 构建并入默认 `target/`，gate、release 与 `services rounds` 不再设置 `CARGO_TARGET_DIR=target/all-features`；guide-check、package-consumers 与 `readme-consumer` 的独立 workspace 以 `CARGO_INCREMENTAL=0` 构建。
 - CONTRIBUTING 新增提交规则：改变行为的提交带上合同、CHANGELOG 与 UPGRADING。
 - full-backend 示例的业务 TCP 首帧与 UDP 数据报改为携带与 HTTP 相同的 JWT，验过才 bind 到 `tcp:<sub>`、`udp:<sub>`；本地演示密钥的回环守卫同时检查 `server.websocket.bind`；部署协议 smoke 随之发送 JWT。
+- `cargo xtask services rounds --affected <rev>` 按 `<rev>` 以来改动的路径（含未提交与未跟踪文件）选出受影响的轮次再运行，加 `--list` 只打印；收口记录的「未运行」表逐轮列出，受影响而没跑的记 UNKNOWN。

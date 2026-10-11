@@ -410,12 +410,17 @@ PostgreSQL、MySQL 与 TiDB 按用途分库：`kxed_task_test`（Task 与 Fly，
 cargo xtask services rounds --sql pg
 cargo xtask services rounds --sql mysql --kv valkey
 cargo xtask services rounds --only search-engines
+cargo xtask services rounds --affected <rev> --list
 cargo xtask services rounds --list
 ```
 
 `services rounds` 开跑前用 `docker image inspect` 核对本轮所需的本地镜像：`task-kv` 需要 `kxed-test-netfilter:local` 与 `kxed-test-valkey-faketime:local`，`task-sql-blackhole` 需要 `kxed-test-netfilter:local`，`task-sql-clock` 按后端需要 `kxed-test-postgres-faketime:local` 或 `kxed-test-mysql-faketime:local`；缺的镜像用 `docker compose --profile tools build <服务>` 自动构建。随后为每个镜像建一个停止状态的占位容器 `kxed-test-image-hold-<服务>`（`docker create --name kxed-test-image-hold-<服务> <镜像> true`），已有占位指向同一镜像 ID 时保留，镜像重建过就换新占位。用例只用 `docker run --rm` 临时引用这些镜像，没有占位容器时本机任何 `docker image prune -a` 都会在轮次中途删掉它们；占位容器不运行、不占端口，不再需要时用 `docker rm kxed-test-image-hold-netfilter kxed-test-image-hold-valkey-faketime kxed-test-image-hold-postgres-faketime kxed-test-image-hold-mysql-faketime` 清理，或一次删掉全部：`docker ps -aq --filter name=kxed-test-image-hold- | xargs docker rm`。`db-outage` 设置了 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 时同样预检该镜像，缺失时列出构建命令后失败。黑洞、迟到写入、回复配对与墙钟前跳用例缺镜像变量时直接失败，不打印 UNKNOWN 后通过。
 
-`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv` 与 `cache`，`--s3 rustfs` 选 `upload-s3`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 手工只能用 `--only` 选择，`verify-all` 的 `rounds` 阶段总是运行它们。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
+`--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv` 与 `cache`，`--s3 rustfs` 选 `upload-s3`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 手工只能用 `--only` 选择，`verify-all` 的 `rounds` 阶段总是运行它们。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。
+
+`--affected <rev>` 按 `git diff --name-only <rev>`（含未提交改动）与未跟踪文件选出受影响的轮次再运行，加 `--list` 时只打印每轮及触发它的第一个路径。每轮的触发路径前缀登记在 `tools/xtask/src/services/affected.rs` 的 `TRIGGERS`，`Cargo.lock`、根 `Cargo.toml`、`crates/core/`、`crates/macros/`、`compose*.yaml` 与轮次命令本身触发全部轮次，Markdown 不触发。后端沿用 `--sql`、`--kv`、`--s3`，没给时每轮用第一个后端；选中的后端都不适用的轮次打印为 `not selected`。收口时 `<rev>` 取上一份收口记录的代码身份，收口记录的「未运行」表对照 `cargo xtask services rounds --list` 逐轮列出：受影响而没有运行的轮次记 UNKNOWN，不受影响的记 SKIP，各写理由，不合并成「其余轮次」。
+
+手工调试单个用例时仍可在子 shell 里 `eval "$(cargo xtask services env ...)"` 后直接运行下表的命令。
 
 | 轮次 | 后端 | 命令 |
 |---|---|---|

@@ -1,3 +1,4 @@
+mod affected;
 mod commands;
 mod images;
 mod rounds;

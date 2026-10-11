@@ -1,12 +1,12 @@
 use super::commands::{required_images, steps, teardown};
-use super::{images, load_secrets, variables, Kv, Round, Secrets, Sql, S3};
+use super::{affected, images, load_secrets, variables, Kv, Round, Secrets, Sql, S3};
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
 use anyhow::{bail, Result};
 use std::collections::BTreeSet;
 use std::process::Command;
 use std::time::Instant;
 
-pub(super) const USAGE: &str = "services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--only <round>] [--list]";
+pub(super) const USAGE: &str = "services rounds [--sql pg|mysql|tidb] [--kv redis|valkey] [--s3 rustfs] [--only <round> | --affected <rev>] [--list]";
 const SQL: &[Target] = &[
     Target::Sql(Sql::Pg),
     Target::Sql(Sql::Mysql),
@@ -42,7 +42,7 @@ impl Target {
 /// `by_flag` 为 false 的轮次需要额外的 compose profile，手工只能用 `--only` 选择；verify-all 的轮次阶段总是跑它们。
 pub(super) struct Spec {
     pub(super) name: &'static str,
-    targets: &'static [Target],
+    pub(super) targets: &'static [Target],
     by_flag: bool,
 }
 
@@ -80,9 +80,10 @@ const fn spec(name: &'static str, targets: &'static [Target], by_flag: bool) -> 
 
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Selection {
-    flagged: Vec<Target>,
+    pub(super) flagged: Vec<Target>,
     only: Option<String>,
-    list: bool,
+    affected: Option<String>,
+    pub(super) list: bool,
 }
 
 impl Selection {
@@ -95,7 +96,10 @@ impl Selection {
                 selection.list = true;
                 continue;
             }
-            if !matches!(flag.as_str(), "--sql" | "--kv" | "--s3" | "--only") {
+            if !matches!(
+                flag.as_str(),
+                "--sql" | "--kv" | "--s3" | "--only" | "--affected"
+            ) {
                 bail!("unknown option {flag}; usage: cargo xtask {USAGE}");
             }
             let Some(value) = args.next() else {
@@ -108,10 +112,18 @@ impl Selection {
                 "--sql" => selection.flagged.push(Target::Sql(Sql::parse(&value)?)),
                 "--kv" => selection.flagged.push(Target::Kv(Kv::parse(&value)?)),
                 "--s3" => selection.flagged.push(Target::S3(S3::parse(&value)?)),
+                "--affected" => selection.affected = Some(value),
                 _ => selection.only = Some(value),
             }
         }
-        if !selection.list && selection.flagged.is_empty() && selection.only.is_none() {
+        if selection.only.is_some() && selection.affected.is_some() {
+            bail!("--only and --affected cannot be combined");
+        }
+        if !selection.list
+            && selection.flagged.is_empty()
+            && selection.only.is_none()
+            && selection.affected.is_none()
+        {
             bail!("usage: cargo xtask {USAGE}");
         }
         Ok(selection)
@@ -188,6 +200,9 @@ pub(super) fn planned_images(plan: &[(&'static Spec, Target)]) -> Vec<&'static s
 
 pub(super) fn run(args: Vec<String>) -> Result<()> {
     let selection = Selection::parse(args)?;
+    if let Some(rev) = &selection.affected {
+        return affected::run(&selection, rev);
+    }
     if selection.list {
         for spec in ROUNDS {
             let labels: Vec<_> = spec.targets.iter().map(|target| target.label()).collect();
@@ -196,7 +211,11 @@ pub(super) fn run(args: Vec<String>) -> Result<()> {
         }
         return Ok(());
     }
-    let records = execute(&selection.plan()?)?;
+    run_plan(&selection.plan()?)
+}
+
+pub(super) fn run_plan(plan: &[(&'static Spec, Target)]) -> Result<()> {
+    let records = execute(plan)?;
     let failed = records
         .iter()
         .filter(|record| record.verdict != Verdict::Pass)
@@ -237,6 +256,7 @@ pub(super) fn recorded_plan(flagged: Vec<Target>) -> Result<Vec<(&'static Spec, 
     let selection = Selection {
         flagged,
         only: None,
+        affected: None,
         list: false,
     };
     let mut plan = selection.plan()?;
