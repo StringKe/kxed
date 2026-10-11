@@ -104,7 +104,7 @@ Plugin 测试可以通过 facade `testing` feature 使用 `kxed::testing::Plugin
 | kubectl | release 的 `deploy-static` 渲染 Kustomize overlay | 各平台的 kubectl 发行包 | 该步 FAIL |
 | openssl | release 的 `compose` 与 `deploy-static` 生成测试密钥 | 系统自带或包管理器安装 | 该步 FAIL |
 
-release 的 `deploy-static` 另用 promtool、kubeconform、systemd-analyze、caddy 与 nginx 校验部署资产，并总是带 `KXED_DEPLOY_DOCKER=1` 运行：本机没有的工具改用固定 digest 的容器，不输出 SKIP。容器镜像本机已有时不访问 registry；Docker Hub 上的 Caddy、NGINX 与 Prometheus 镜像按 `.env` 的 `KXED_SERVICES_REGISTRY` 走镜像源（与[本地测试服务](#本地测试服务)同一个变量，进程环境里已设时以进程环境为准），digest 不变。
+release 的 `deploy-static` 另用 promtool、kubeconform、systemd-analyze、caddy 与 nginx 校验部署资产，并总是带 `KXED_DEPLOY_DOCKER=1` 运行：本机没有、或在 PATH 里却运行失败（例如版本管理器没选版本的 shim）的工具改用固定 digest 的容器，不输出 SKIP。容器镜像本机已有时不访问 registry；Docker Hub 上的 Caddy、NGINX 与 Prometheus 镜像按 `.env` 的 `KXED_SERVICES_REGISTRY` 走镜像源（与[本地测试服务](#本地测试服务)同一个变量，进程环境里已设时以进程环境为准），digest 不变。
 
 gate 的 `cluster-smokes` 默认占用 `default-process-smoke` 的 TCP 8080、9443、7900 与 UDP 9444、7901，以及另外两个 smoke 的 181xx、182xx 端口；计划含这一步时 gate 在第一步之前检查这些端口，被占用就直接失败并写出占用进程。端口被占或要同机并行跑两套 gate 时设 `KXED_SMOKE_PORT_BASE=<端口>`：三个 smoke 的 5 个进程依次占用从它开始的 5 个连续端口块，每块 5 个端口（HTTP、业务 TCP、业务 UDP、cluster、gossip）。
 

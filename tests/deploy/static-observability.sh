@@ -8,8 +8,7 @@ while IFS= read -r file; do
   [[ "$file" == *.test.yaml ]] || rule_files+=("$file")
 done < <(rg --files deploy/observability -g 'prometheus-*.yaml' | sort)
 rule_tests=(deploy/observability/prometheus-*.test.yaml)
-# 版本管理器的 shim 在未选版本时也能被 command -v 找到，只有能实际运行才算本机可用。
-if promtool --version >/dev/null 2>&1; then
+if local_tool promtool; then
   promtool check rules "${rule_files[@]}"
   promtool test rules "${rule_tests[@]}"
   echo "PASS: promtool checked ${#rule_files[@]} rule files and ${#rule_tests[@]} rule test files"

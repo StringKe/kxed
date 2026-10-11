@@ -5,6 +5,8 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$repo_root"
 # shellcheck source=tests/deploy/docker-hub.sh
 source tests/deploy/docker-hub.sh
+# shellcheck source=tests/deploy/local-tool.sh
+source tests/deploy/local-tool.sh
 
 # Amazon Linux 2023 容器镜像不带 systemd；UBI 9 与 AL2023 同为 systemd 252。
 systemd_image="registry.access.redhat.com/ubi9/ubi-init@sha256:762319bbd0b15a4eff9078eb373b1f426de3e8b5560cf314715c62844b7b0fc8"
@@ -52,7 +54,7 @@ require_command rg
 
 shell_files=(tests/deploy/*.sh deploy/compose/*.sh deploy/compose/*/*.sh deploy/ec2/*.sh benchmark/aws/*.sh)
 bash -n "${shell_files[@]}"
-if command -v shellcheck >/dev/null 2>&1; then
+if local_tool shellcheck; then
   shellcheck "${shell_files[@]}"
   echo "PASS: deployment shell scripts pass shellcheck"
 else
@@ -115,7 +117,7 @@ if rg -n '^WatchdogSec=' deploy/ec2/kxed.service; then
   echo "FAIL: kxed.service must not set WatchdogSec: the application does not send sd_notify watchdog pings" >&2
   exit 1
 fi
-if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
+if local_tool systemd-analyze || [[ "${KXED_DEPLOY_DOCKER:-0}" == "1" ]]; then
   systemd_dir="$(mktemp -d "${TMPDIR:-/tmp}/kxed-systemd.XXXXXX")"
   systemd_unit="$systemd_dir/kxed.service"
   sed \
@@ -129,7 +131,7 @@ if command -v systemd-analyze >/dev/null 2>&1 || [[ "${KXED_DEPLOY_DOCKER:-0}" =
     -e 's|^ExecStart=.*|ExecStart=/bin/true|' \
     deploy/ec2/kxed-liveness.service >"$systemd_dir/kxed-liveness.service"
   cp deploy/ec2/kxed-liveness.timer "$systemd_dir/kxed-liveness.timer"
-  if command -v systemd-analyze >/dev/null 2>&1; then
+  if local_tool systemd-analyze; then
     systemd-analyze verify "$systemd_unit" "$systemd_dir/kxed-liveness.service" "$systemd_dir/kxed-liveness.timer"
     echo "PASS: systemd parsed the EC2 units"
   else
@@ -235,7 +237,7 @@ require_match '^\*$' deploy/compose/split/secrets/.gitignore
 require_match '^\*$' deploy/compose/full-stack/secrets/.gitignore
 echo "PASS: no deployment asset carries a literal Fabric PSK"
 
-if command -v kubeconform >/dev/null 2>&1; then
+if local_tool kubeconform; then
   for overlay in "${overlays[@]}"; do
     kubectl kustomize "$overlay" \
       | kubeconform -strict -summary -skip "$gateway_kinds"
@@ -253,7 +255,7 @@ else
   skip_check "kubeconform validation requires kubeconform or KXED_DEPLOY_DOCKER=1"
 fi
 
-if command -v yamllint >/dev/null 2>&1; then
+if local_tool yamllint; then
   yamllint \
     --config-data '{extends: default, rules: {document-start: disable, line-length: disable, truthy: disable}}' \
     deploy .github
@@ -262,7 +264,7 @@ else
   skip_check "yamllint not installed"
 fi
 
-if command -v caddy >/dev/null 2>&1; then
+if local_tool caddy; then
   caddy validate --config deploy/ec2/caddy/Caddyfile --adapter caddyfile
   caddy fmt deploy/ec2/caddy/Caddyfile | cmp - deploy/ec2/caddy/Caddyfile
   echo "PASS: Caddyfile"
