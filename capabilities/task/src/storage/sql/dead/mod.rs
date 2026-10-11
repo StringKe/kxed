@@ -76,7 +76,8 @@ impl SqlTaskStore {
             .collect()
     }
 
-    /// 与 `dead_letters` 同一谓词的一条 GROUP BY，只读死信部分索引。
+    /// 与 `dead_letters` 同一谓词的一条 GROUP BY：经死信索引定位，分组列与过滤列不在索引里，逐行回表读取，
+    /// 耗时与 I/O 随保留期内的死信数线性增长。
     pub(in crate::storage::sql) async fn dead_counts(
         &self,
     ) -> Result<Vec<DeadCount>, TaskStoreError> {

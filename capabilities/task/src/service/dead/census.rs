@@ -11,7 +11,7 @@ pub struct DeadCensus {
 }
 
 impl TaskService {
-    /// 按声明统计死信，按名字升序。SQL 存储是一次聚合查询；Redis 存储按页逐条读死信记录，耗时随死信数线性增长。
+    /// 按声明统计死信，按名字升序。SQL 存储是一次聚合查询，经死信索引定位后逐行回表；Redis 存储按页逐条读死信记录。两者的耗时都随保留期内的死信数线性增长。
     /// 内存模式不产生死信，返回空列表。与 `backlog` 同受 `tasks.storage.startup_timeout` 约束，超过时返回 [`TaskControlError::Timeout`]。
     pub async fn dead_census(&self) -> Result<Vec<DeadCensus>, TaskControlError> {
         let Some(durable) = self.inner.durable.get() else {
