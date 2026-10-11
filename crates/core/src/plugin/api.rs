@@ -115,7 +115,7 @@ pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
 
     /// 内部承担其他 plugin 职责的组合 plugin 列出它们：这些 plugin 读取的配置 section 随这个类型一起算作有读者。
-    /// 按类型声明，`KXED_CONFIG_CHECK` 预检没有实例也与 start 同一口径；不参与重复注册与依赖图判定，也不进入 [`ProcessLocalProbe::registered`]。
+    /// 按类型声明，`KXED_CONFIG_CHECK` 预检没有实例也与 start 同一口径；不参与依赖图判定，也不进入 [`ProcessLocalProbe::registered`]，只让重复 capability 的报错给出改法。
     fn embedded_plugins() -> Vec<PluginId> {
         Vec::new()
     }

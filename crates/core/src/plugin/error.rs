@@ -38,10 +38,12 @@ pub enum PluginError {
         plugin: &'static str,
         dependency: &'static str,
     },
+    /// `composite` 是其中内嵌了另一方的组合 plugin（见 [`Plugin::embedded_plugins`](crate::plugin::Plugin::embedded_plugins)），报错据此给出改法。
     DuplicateCapability {
         capability: &'static str,
         first: &'static str,
         second: &'static str,
+        composite: Option<&'static str>,
     },
     MissingCapability {
         plugin: &'static str,
@@ -156,10 +158,20 @@ impl Display for PluginError {
                 capability,
                 first,
                 second,
-            } => write!(
-                formatter,
-                "plugin capability {capability} is provided by both {first} and {second}"
-            ),
+                composite,
+            } => {
+                write!(
+                    formatter,
+                    "plugin capability {capability} is provided by both {first} and {second}"
+                )?;
+                match composite {
+                    Some(composite) => {
+                        let other = if composite == first { second } else { first };
+                        write!(formatter, "; {composite} already includes {other}: remove the separately registered {other}, or register {composite} through an entry that does not include {other}")
+                    }
+                    None => Ok(()),
+                }
+            }
             Self::MissingCapability { plugin, capability } => {
                 write!(
                     formatter,

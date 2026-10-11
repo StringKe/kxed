@@ -233,10 +233,20 @@ fn capability_providers(
     for (position, plugin) in plugins.iter().enumerate() {
         for capability in &plugin.provided_capabilities {
             if let Some(first) = providers.insert(*capability, position) {
+                let first = plugins[first];
+                let composite = if first.embedded.contains(&plugin.id) {
+                    Some(first.id.name())
+                } else {
+                    plugin
+                        .embedded
+                        .contains(&first.id)
+                        .then_some(plugin.id.name())
+                };
                 return Err(PluginError::DuplicateCapability {
                     capability: capability.name(),
-                    first: plugins[first].id.name(),
+                    first: first.id.name(),
                     second: plugin.id.name(),
+                    composite,
                 });
             }
         }

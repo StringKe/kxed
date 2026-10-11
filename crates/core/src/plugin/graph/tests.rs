@@ -62,6 +62,55 @@ fn duplicate_capability_provider_is_rejected() {
     ));
 }
 
+/// 内嵌 `DatabasePlugin` 的组合入口，与单独注册的 `DatabasePlugin` 撞 capability 时报错给出改法。
+struct BundlePlugin;
+
+impl Plugin for BundlePlugin {
+    fn declare(&self, dependencies: &mut PluginDeclaration) {
+        dependencies.provide_capability::<Database>();
+    }
+
+    fn embedded_plugins() -> Vec<PluginId> {
+        vec![PluginId::of::<DatabasePlugin>()]
+    }
+}
+
+#[test]
+fn a_duplicate_capability_against_a_composite_names_the_fix() {
+    for plugins in [
+        vec![
+            RegisteredPlugin::new(DatabasePlugin, None).unwrap(),
+            RegisteredPlugin::new(BundlePlugin, None).unwrap(),
+        ],
+        vec![
+            RegisteredPlugin::new(BundlePlugin, None).unwrap(),
+            RegisteredPlugin::new(DatabasePlugin, None).unwrap(),
+        ],
+    ] {
+        let error = resolve_graph(&plugins).unwrap_err();
+        let bundle = PluginId::of::<BundlePlugin>().name();
+        assert!(
+            matches!(&error, PluginError::DuplicateCapability { composite: Some(name), .. } if *name == bundle),
+            "{error}"
+        );
+        let message = error.to_string();
+        let database = PluginId::of::<DatabasePlugin>().name();
+        assert!(
+            message.contains(&format!("remove the separately registered {database}")),
+            "{message}"
+        );
+    }
+    let unrelated = vec![
+        RegisteredPlugin::new(DatabasePlugin, None).unwrap(),
+        RegisteredPlugin::new(AlternateDatabasePlugin, None).unwrap(),
+    ];
+    let error = resolve_graph(&unrelated).unwrap_err();
+    assert!(
+        !error.to_string().contains("remove the separately"),
+        "{error}"
+    );
+}
+
 struct LatePlugin;
 
 impl Plugin for LatePlugin {}
