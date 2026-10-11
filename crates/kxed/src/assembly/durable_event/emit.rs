@@ -132,6 +132,7 @@ fn start<'a, E>(
     prepare: Prepare<E>,
     event: &E,
 ) -> Running<'a> {
+    let fresh_keys = key.is_none();
     let key = match key.map(IdempotencyKey::new).transpose() {
         Ok(key) => key,
         Err(error) => {
@@ -154,7 +155,7 @@ fn start<'a, E>(
             .await?;
             emit_plain(app, identity, payload, durable)
         }),
-        Some(transaction) => Box::pin(within_one_transaction(async move {
+        Some(transaction) => Box::pin(within_one_transaction(fresh_keys, async move {
             submit_together(prepared?.deliveries, |task, key| {
                 app.submit(task).key(key).within(transaction)
             })

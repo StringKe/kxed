@@ -6,15 +6,25 @@ use std::cell::Cell;
 use std::future::Future;
 use std::sync::Arc;
 
+struct Publication {
+    verified: Cell<usize>,
+    fresh_keys: bool,
+}
+
 tokio::task_local! {
-    static VERIFIED: Cell<usize>;
+    static PUBLICATION: Publication;
 }
 
 /// 作用域内对同一个调用方连接只比对一次库身份：同一次 `emit(..).within(..)` 的多条记录共用一次查询。
 /// 连接在整个作用域里被借用、地址不会被另一个连接复用，所以按地址记住比对过的连接是可靠的。
+/// `fresh_keys` 表示作用域内的幂等键都由新事件 id 派生、在库里不存在，接纳不必先读回同键记录。
 #[doc(hidden)]
-pub async fn within_one_transaction<F: Future>(future: F) -> F::Output {
-    VERIFIED.scope(Cell::new(0), future).await
+pub async fn within_one_transaction<F: Future>(fresh_keys: bool, future: F) -> F::Output {
+    let publication = Publication {
+        verified: Cell::new(0),
+        fresh_keys,
+    };
+    PUBLICATION.scope(publication, future).await
 }
 
 /// 表名不带库与 schema 限定，接纳写进连接按自己的当前库（PostgreSQL 按 search_path）解析到的那张表；
@@ -92,15 +102,23 @@ impl SqlTaskStore {
             return Err(TaskStoreError::TransactionWrongDatabase);
         }
         let address = std::ptr::from_ref(connection).cast::<()>().addr();
-        let verified = VERIFIED.try_with(|verified| verified.get() == address);
+        let verified = PUBLICATION.try_with(|scope| scope.verified.get() == address);
         if !verified.unwrap_or(false) {
             self.verify_caller(connection).await?;
-            let _ = VERIFIED.try_with(|verified| verified.set(address));
+            let _ = PUBLICATION.try_with(|scope| scope.verified.set(address));
         }
         task.validate()?;
         let by = self.audit.stamp(&task.actor)?;
-        // 同一事务里重复提交同一幂等键先读回已写的行：再插一次会撞唯一索引，PostgreSQL 会因此中止调用方的事务。
-        if let Some(existing) = self.admitted_in(connection, &task).await? {
+        // 调用方给的幂等键可能在同一事务里重复提交，先读回已写的行：再插一次会撞唯一索引，PostgreSQL 会因此中止调用方的事务。
+        let fresh = PUBLICATION
+            .try_with(|scope| scope.fresh_keys)
+            .unwrap_or(false);
+        let existing = if fresh {
+            None
+        } else {
+            self.admitted_in(connection, &task).await?
+        };
+        if let Some(existing) = existing {
             return Ok(existing);
         }
         self.admit_on(connection, &task, &by, On::Caller)

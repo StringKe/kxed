@@ -1270,7 +1270,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 投递记录只保存 Event 名字、订阅者名字与 payload，执行时按订阅者名字找回 handler。订阅者名字的缺省值、`name` 与 `aliases` 的写法、找回顺序与重名报错见第 7.12 节。`HandlerMissing` 与 `EventMismatch` 共用全进程每 10 秒一条的 warn：找不到订阅者时写出补 `aliases` 与 `requeue_dead` 的改法，订阅者改听了别的 Event 时写出记录与订阅者两边的 Event 名字。
 
-成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交（每个 durable 订阅者一条，加一条 `after commit`）在调用方同一事务里，随事务一次落盘，缺省与 `every_process` 订阅者的执行因此多一次 Task 领取的延迟。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)。
+成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交（每个 durable 订阅者一条，加一条 `after commit`）在调用方同一事务里，随事务一次落盘，缺省与 `every_process` 订阅者的执行因此多一次 Task 领取的延迟；事务内各后端的语句数见 [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)。
 
 `EmitError` 实现到 `AppErr` 的转换。`.within(..)` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。写 `.within(..)` 的业务事务用 `db.begin_write().await?` 开（`kxed::task::storage::BeginWrite`，prelude 已引入）：SQLite 上它以 IMMEDIATE 开始，其他数据库等同 `begin()`。SQLite 的 deferred 事务先读后写时，若 Task 存储在两者之间提交过，升级写锁会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`，503 `task_storage_unavailable`；`.within` 的接纳自己就先读库身份，所以 deferred 事务在 SQLite 上总有这个风险。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储，所以只用缺省订阅者的应用把 `tasks.storage.url` 指到业务库就能写 `.within(..)`。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
 

@@ -20,6 +20,8 @@ mod task;
 mod tests;
 #[cfg(test)]
 mod unawaited_tests;
+#[cfg(test)]
+mod within_tests;
 
 pub use emit::{AppCtxEvents, Emit};
 pub use error::EmitError;
