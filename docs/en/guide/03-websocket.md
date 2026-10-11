@@ -83,6 +83,8 @@ async fn main() -> kxed::Result<()> {
 
 `#[event]` adds the serde derives itself, and `ChatPosted` needs no registration on `App`: declarations are recorded through inventory and validated together at startup, and two Events with the same name make startup fail. `bind` accepts `&str`, `String` or `kxed::net::Uid`.
 
+For the demo this page lets the client report its own `user` in the first frame, so any client can claim someone else's uid and receive the `push` meant for them. A real application takes the uid only from the authenticated identity: `socket.bind(socket.require_identity().await?.subject())?`; see the [authentication guide](13-auth.md) for signing in and the [security boundary of the full-backend example](../../../examples/full-backend/README.md#安全边界) for the complete approach.
+
 ## Verification
 
 The part that needs no extra tool: a non-upgrade GET on the same path returns `426 Upgrade Required`.
@@ -133,7 +135,7 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `close()` | Requests that the connection close |
 | `send(event)` | Sends one typed Event to this connection only |
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
-| `identity()` / `identity_for(guard)` | Identity authenticated for the primary guard or the named guard on the HTTP upgrade request; `None` without an authentication plugin |
+| `identity()` / `identity_for(guard)` | Identity authenticated for the primary guard or the named guard on the HTTP upgrade request; `None` without an authentication plugin. This is a snapshot taken at the upgrade and is not checked again on the connection; use `require_identity` on the next row to tell whether the user is still signed in |
 | `require_identity().await?` / `require_identity_for(guard).await?` | For connections that require a signed-in user: no identity, or a sign-out, revocation or expiry after the upgrade, returns 401 `unauthorized`; a temporarily unavailable authentication store returns 503 `authentication_unavailable`. Every call checks the identity again and records activity; the cost of each check and how to check on an interval are in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动) |
 | `require_role(role).await?` / `require_permission(permission).await?` | Admit by role or permission: a missing one returns 403 `forbidden`; no identity, or a sign-out or revocation after the upgrade, returns 401; like `require_identity`, every call checks again, see [Roles and permissions](13-auth.md#roles-and-permissions) |
 | `identity_unavailable()` / `identity_unavailable_for(guard)` | The authentication store of that guard was unavailable at upgrade, so a missing identity does not mean signed out |

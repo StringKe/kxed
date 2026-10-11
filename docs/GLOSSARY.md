@@ -26,7 +26,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | guard | 一套独立的用户体系，例如前台 `user` 与后台 `admin`，对应 Laravel 的 guard：各有自己的 AuthStore、validator、认证配置与角色来源，`Identity` 的唯一性由 `(guard, subject)` 决定；`AuthGuard::new(name)` 声明，`auth.default_guard` 命名默认 guard，`auth.guard_paths` 按路径选 primary guard | [AUTH 多用户体系](AUTH.md#多用户体系) |
 | GuardAccess | 应用为 guard 实现的角色与权限来源 trait，按身份返回 `Grants`，对应 sa-token 的 `StpInterface`；`AuthPlugin::with_access` 与 `AuthGuard::with_access` 注册，没有注册来源的 guard 没有任何角色与权限 | [AUTH 角色与权限](AUTH.md#角色与权限) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
-| Identity（认证身份） | `kxed::identity::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与声明的跨进程名字 `name` 无关 | [上手教程的上下文的方法](guide/02-http.md#上下文的方法)，认证见 [AUTH](AUTH.md) |
+| Identity（认证身份） | `kxed::identity::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata。必须登录时用 `ctx.require_identity().await?`：没有身份返回 401，WebSocket 连接上每次调用都复查身份（见 [AUTH 撤销与活动](AUTH.md#撤销与活动)）；`ctx.identity()` 只读准入或升级时的快照，连接上不复查，没有认证 plugin 时为 `None`。与声明的跨进程名字 `name` 无关 | [上手教程的上下文的方法](guide/02-http.md#上下文的方法)，认证见 [AUTH](AUTH.md) |
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`、没有记录分类的 500。只在调用幂等时重发 | [失败分类](#失败分类) |
 | key（Task） | Task 里的 key 有两种：声明的 wire 键（`TaskSpec::KEY`，由 `name` 派生的 `u64`，见第三节「wire 键」），两条声明的 wire 键相同时启动失败，报错给出两处声明；调用方给的字符串键，`ChildKey` 构造失败报 `TaskKeyError`，幂等键与亲和 key 越界报 `TaskOptionsError`。两类互不相关 | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
 | kind（Event） | WebSocket JSON 信封的 `kind` 字段，取 Event 的 `name`；同一个名字也是跨进程投递的身份 | [SPEC 第 7.9 节](SPEC.md#79-event) |

@@ -83,6 +83,8 @@ async fn main() -> kxed::Result<()> {
 
 `#[event]` 自动补 serde derive，`ChatPosted` 不需要在 `App` 上注册：声明经 inventory 登记，启动时统一校验，两个 Event 重名会让启动失败。`bind` 接受 `&str`、`String` 或 `kxed::net::Uid`。
 
+本篇为了演示让客户端在第一帧自报 `user`，任何客户端都能借此冒领别人的 uid、收到发给他的 `push`。真实应用只从认证身份取 uid：`socket.bind(socket.require_identity().await?.subject())?`，认证写法见 [认证教程](13-auth.md)，完整做法见 [full-backend 示例的安全边界](../../examples/full-backend/README.md#安全边界)。
+
 ## 验证
 
 不需要额外工具的部分：同一路径上的非 upgrade GET 请求返回 `426 Upgrade Required`。
@@ -133,7 +135,7 @@ joined lobby
 | `close()` | 请求关闭连接 |
 | `send(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
-| `identity()` / `identity_for(guard)` | HTTP upgrade 请求上 primary guard 或指定 guard 认证出的身份，没有认证 plugin 时为 `None` |
+| `identity()` / `identity_for(guard)` | HTTP upgrade 请求上 primary guard 或指定 guard 认证出的身份，没有认证 plugin 时为 `None`；这是升级时的快照，连接上不复查，判断是否仍登录用下一行的 `require_identity` |
 | `require_identity().await?` / `require_identity_for(guard).await?` | 必须已登录时用：没有身份，或升级之后已登出、被撤销、已过期，返回 401 `unauthorized`；认证存储暂时不可用返回 503 `authentication_unavailable`。每次调用复查身份并记录活动，复查成本与按间隔复查的写法见 [认证合同的撤销与活动](../AUTH.md#撤销与活动) |
 | `require_role(role).await?` / `require_permission(permission).await?` | 按角色或权限放行：缺少返回 403 `forbidden`，没有身份或升级后登出、撤销返回 401，与 `require_identity` 同样每次复查，见 [认证教程的角色与权限](13-auth.md#角色与权限) |
 | `identity_unavailable()` / `identity_unavailable_for(guard)` | upgrade 时该 guard 的认证存储不可用，身份缺席不代表未登录 |
