@@ -111,7 +111,7 @@ fn check_chat(config: &ChatConfig) -> Result<(), String> { .. }
 | 字段 `default = value` | 缺省值按字段类型做编译期检查，字符串字面量经 `From` 转换；字段上的 `serde(with)` 同样作用于缺省值 |
 | 字段 `secret` | 把这个键登记为 secret，`config show` 显示 `<redacted>`；类型里出现 `Secret` 或 `SecretString` 的字段自动登记，不必再写 |
 
-没写 `default` 的字段是必填项，`Option` 字段缺省为 `None`。键名是字段名，单个字段可用 `#[serde(rename = "..")]` 改名，`#[serde(rename_all)]` 编译失败。只依赖 `kxed-core` 的 plugin 经 core 再导出使用同一个 derive。预检与认领规则见 [配置参考](../../docs/CONFIGURATION.md#section-的归属)。
+没写 `default` 的字段是必填项，`Option` 字段缺省为 `None`。键名是字段名，单个字段可用 `#[serde(rename = "..")]` 改名，`#[serde(rename_all)]` 编译失败。secret 字段的每个 `#[serde(alias = "..")]` 与键名一并登记，按别名写的值同样显示 `<redacted>`。只依赖 `kxed-core` 的 plugin 经 core 再导出使用同一个 derive。预检与认领规则见 [配置参考](../../docs/CONFIGURATION.md#section-的归属)。
 
 ## `#[derive(CallFailure)]`
 
@@ -145,7 +145,7 @@ impl Command for ChargeOrder {
 | `name = "orders charge"` | 必填。空格分隔的命令路径，每段小写 kebab-case、以字母开头；首段不能是 `serve` 或 `help` |
 | `about = ".."`、`long_about = ".."` | `--help` 里的说明；缺省取类型 rustdoc 的第一段与其余各段 |
 | `offline` | 只读编进 binary 的声明与配置，不启动 plugin；不写时是启动档 |
-| `destructive` | 终端上确认一次，非终端要带 `--force`；`--force` 由框架加，字段与选项不能叫 `force` |
+| `destructive` | 终端上确认一次，非终端要带 `--force`；`--force` 由框架加，选项不能叫 `force` |
 | `plugin = P` | owner plugin，可重复写；命令只在 owner 注册时出现，不写时总是出现 |
 
 字段类型决定参数形态，字段类型里的 `T` 要实现 `FromStr`：
@@ -168,7 +168,7 @@ impl Command for ChargeOrder {
 | `help = ".."` | 参数说明；缺省取字段 rustdoc 的第一段 |
 | `value_name = "N"` | 帮助里的占位名 |
 | `required` | `Vec<T>` 至少给一个值 |
-| `conflicts_with = "field"`、`requires = "field"` | 写本命令另一个字段的名字，可重复写 |
+| `conflicts_with = "field"`、`requires = "field"` | 写本命令另一个字段的名字，可重复写；名字不是本命令的另一个字段时，报错点出写错的那个属性 |
 | `required_unless = "field"` | 所列字段一个都没给时本参数必填，表达「id 或 `--all`」这类二选一；只能写在 `Option<T>` 或 `Vec<T>` 字段上，可重复写 |
 
 选项名不能是全局选项 `json`、`color`、`env`、`verbose`、`help`、`version`，短名不能是 `v`、`h`、`V`，破坏性命令另保留 `force`；位置参数的字段名不受保留名约束。两个字段不能用同一个选项名或短名。字段类型不能从命令行文本解析时，报错首行是 `` `T` cannot be a command argument `` 并给出改法。这些都在编译期失败并给出改法，原文见 [`command_declaration.stderr`](../kxed/tests/ui/fail/command_declaration.stderr)。命令的两档、输出与退出码见 [SPEC 第 2 节](../../docs/SPEC.md#2-应用依赖和入口)，写法教程见 [运维命令](../../docs/guide/09-commands.md)。
@@ -184,5 +184,7 @@ impl Command for ChargeOrder {
 漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result`、Task 或 Resident 的错误类型不能序列化、`#[derive(ConfigSection)]` 的结构体没有实现 `Deserialize`、`#[handles]` 的 `handle` 写字面 `Result<T, E>` 而 `E` 不是 Resident 的错误类型这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。后四类的守卫在类型检查的较早阶段失败，所以排在 rustc 对同一原因给出的原始约束报错之前，守卫的 note 点名其后同一原因的全部报错：漏写 `#[derive(Deserialize)]` 时首行是 `` #[derive(ConfigSection)] needs `PlainConfig` to implement `Deserialize` ``，其后 `serde::Deserialize<'de>` 与 `DeserializeOwned` 两条；Task 错误类型不能序列化时其后 `Deserialize<'de>` 与 `Serialize` 两条；Resident 错误类型时其后 `Clone`、`Deserialize<'de>` 与 `Serialize` 三条；`handle` 的错误类型不符时首行是 `` `handle` returns `OrderError`, but the Resident's error type is `LedgerError` ``，其后 rustc 的 E0271 一条。之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
 
 `#[derive(ConfigSection)]` 还有两类 E0277 由 rustc 直接给出，因为满足条件的实现是泛型的，rustc 只报最内层没满足的约束，`on_unimplemented` 不生效：`check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时报 `` `()` doesn't implement `std::fmt::Display` ``，改法是把 `E` 换成 `String` 或 `AppErr`；`#[config(default = ..)]` 的值与字段类型对不上时报 `From<..>` 约束，随后列出的十几行实现来自依赖图，可以忽略，改法是写字段类型的字面量。数字、`bool` 与 `String` 字段配错字面量（例如 `usize` 字段写 `default = "many"`）时宏直接报错，首行是 `` `usize` field takes a number literal; write default = 50 without quotes ``。
+
+`#[derive(Command)]` 的两类 E0277 同样由 `on_unimplemented` 给出首行与改法：漏写 `impl Command` 时首行是 `` `ReplayOrder` derives Command but does not implement it ``，字段类型不能从命令行文本解析时首行是 `` `T` cannot be a command argument ``。其后的 help 与 note 写出 `kxed_core::command::Command` 与内部登记函数 `kxed_core::command::erased_run`，可以忽略。
 
 API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。

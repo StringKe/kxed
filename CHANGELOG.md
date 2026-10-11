@@ -386,6 +386,7 @@
 
 - `routes --path` 保留可能包含该路径的 mount 行，`routes --json` 新增 `unexpanded_mounts`，文本模式在表后加一行 note 列出没展开的 mount。
 - `stat` 的 Cron 一段整体受 `tasks.storage.startup_timeout` 约束，超时显示为与积压、死信相同的超时提示。
+- `#[derive(ConfigSection)]` 把 secret 字段的 `#[serde(alias)]` 一并登记，`config show` 对按别名写的值显示 `<redacted>`；`#[arg]` 的 `conflicts_with`、`requires` 写错目标字段时，报错点出所写的属性。
 - fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `kxed-fly-tenant seed` 写入，服务进程启动不再写账户。
 - `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次，由集成用例 `durable_event::identity_once` 计数核对。

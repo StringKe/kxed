@@ -52,7 +52,7 @@ error: fields `output` and `offset` both use -o; give one of them #[arg(short = 
 56 |     offset: Option<u64>,
    |     ^^^^^^
 
-error: `ids` is not another field of this command; conflicts_with and requires take a field name
+error: `ids` is not another field of this command; conflicts_with takes the name of another field
   --> tests/ui/fail/command_declaration.rs:62:34
    |
 62 |     #[arg(long, conflicts_with = "ids")]

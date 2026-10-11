@@ -65,14 +65,20 @@ pub(super) fn check_args(args: &[Arg<'_>], destructive: bool) -> syn::Result<()>
         }
     }
     for arg in args {
-        let targets = arg.conflicts_with.iter().chain(&arg.requires);
-        for target in targets.chain(&arg.required_unless) {
-            let name = target.value();
-            if name == arg.name || !args.iter().any(|other| other.name == name) {
-                return Err(syn::Error::new_spanned(
-                    target,
-                    format!("`{name}` is not another field of this command; conflicts_with and requires take a field name"),
-                ));
+        let relations = [
+            ("conflicts_with", &arg.conflicts_with),
+            ("requires", &arg.requires),
+            ("required_unless", &arg.required_unless),
+        ];
+        for (attribute, targets) in relations {
+            for target in targets {
+                let name = target.value();
+                if name == arg.name || !args.iter().any(|other| other.name == name) {
+                    return Err(syn::Error::new_spanned(
+                        target,
+                        format!("`{name}` is not another field of this command; {attribute} takes the name of another field"),
+                    ));
+                }
             }
         }
     }

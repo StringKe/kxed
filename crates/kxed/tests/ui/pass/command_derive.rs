@@ -80,7 +80,11 @@ struct UiProvider {
 #[config(secret_keys = ["provider.api_key"])]
 struct UiVaultConfig {
     token: SecretString,
-    #[serde(rename = "backup-token")]
+    #[serde(
+        rename = "backup-token",
+        alias = "backup_token",
+        alias = "legacy-backup"
+    )]
     backup: Option<SecretString>,
     #[config(secret)]
     dsn: String,
@@ -260,7 +264,7 @@ fn either_or_arguments_are_declared_and_enforced() {
     assert!((wipe.parse)(ParsedArgs::new().push("json", "7")).is_ok());
 }
 
-/// `Secret`/`SecretString` 字段（含 `Option`）与 `#[config(secret)]` 字段按配置里的键名登记，
+/// `Secret`/`SecretString` 字段（含 `Option`）与 `#[config(secret)]` 字段按配置里的键名登记，`#[serde(alias)]` 的每个别名一并登记，
 /// 嵌套结构体里的键由 `secret_keys` 写出路径。
 #[test]
 fn config_section_registers_secret_keys() {
@@ -270,6 +274,13 @@ fn config_section_registers_secret_keys() {
         .expect("the derive registers the section");
     assert_eq!(
         check.secret_keys,
-        ["token", "backup-token", "dsn", "provider.api_key"]
+        [
+            "token",
+            "backup-token",
+            "backup_token",
+            "legacy-backup",
+            "dsn",
+            "provider.api_key"
+        ]
     );
 }

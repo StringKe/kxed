@@ -119,10 +119,11 @@ pub(super) fn default_field(field: &Field) -> syn::Result<Option<DefaultField<'_
 }
 
 /// 登记为 secret 的键：`#[config(secret)]`，或类型里出现 `Secret`/`SecretString`（含 `Option`、`Vec`、map 的参数）。
-pub(super) fn secret_key(field: &Field) -> syn::Result<Option<String>> {
+/// 字段的每个 `#[serde(alias = "..")]` 也是部署配置里可以写的键名，一并登记，按别名写的值同样不显示原文。
+pub(super) fn secret_keys(field: &Field) -> syn::Result<Vec<String>> {
     let explicit = field_attr(field)?.secret;
     if !explicit && !mentions_secret(&field.ty) {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let items = serde_items(&field.attrs)?;
     match items.iter().find(|item| item.path().is_ident("flatten")) {
@@ -130,8 +131,12 @@ pub(super) fn secret_key(field: &Field) -> syn::Result<Option<String>> {
             flatten,
             "#[config(secret)] cannot apply to a #[serde(flatten)] field; mark the inner fields",
         )),
-        Some(_) => Ok(None),
-        None => Ok(Some(field_key(field, &items))),
+        Some(_) => Ok(Vec::new()),
+        None => {
+            let mut keys = vec![field_key(field, &items)];
+            keys.extend(serde_names(&items, "alias"));
+            Ok(keys)
+        }
     }
 }
 
@@ -153,16 +158,7 @@ fn mentions_secret(ty: &Type) -> bool {
 
 /// 配置里的键名：字段名去掉 `r#`，有 `#[serde(rename = "..")]` 时以它为准。
 fn field_key(field: &Field, serde: &[Meta]) -> String {
-    let rename = serde.iter().find_map(|item| match item {
-        Meta::NameValue(pair) if pair.path.is_ident("rename") => match &pair.value {
-            Expr::Lit(syn::ExprLit {
-                lit: syn::Lit::Str(name),
-                ..
-            }) => Some(name.value()),
-            _ => None,
-        },
-        _ => None,
-    });
+    let rename = serde_names(serde, "rename").next();
     rename.unwrap_or_else(|| {
         field
             .ident
@@ -170,6 +166,20 @@ fn field_key(field: &Field, serde: &[Meta]) -> String {
             .expect("named fields checked by the caller")
             .unraw()
             .to_string()
+    })
+}
+
+/// `#[serde(<name> = "..")]` 的字符串值，按书写顺序；`alias` 可以写多次。
+fn serde_names<'a>(serde: &'a [Meta], name: &'a str) -> impl Iterator<Item = String> + 'a {
+    serde.iter().filter_map(move |item| match item {
+        Meta::NameValue(pair) if pair.path.is_ident(name) => match &pair.value {
+            Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(value),
+                ..
+            }) => Some(value.value()),
+            _ => None,
+        },
+        _ => None,
     })
 }
 
