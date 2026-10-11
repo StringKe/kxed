@@ -22,7 +22,7 @@
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
-| Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
+| Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async) |
 
@@ -983,7 +983,7 @@ match ctx.broadcast("room", event) {
 
 引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）、`9d8d7479`（2026-10-08）
 
-Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 11，见 [payload-codec](#payload-codec)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
+Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 12，见 [node-stat-kind](#node-stat-kind)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
 
 | 改动 | 迁移 |
 |---|---|
@@ -3622,3 +3622,27 @@ IdentityRevalidation::new(move |identity, initiator| async move {
 ```
 
 迁移：闭包补第二个参数，按 `Initiator` 决定是否记录活动；直接调用 `still_valid(identity)` 的地方补 `Initiator::Client` 或 `Initiator::Server`。
+
+## node-stat-kind
+
+引入提交：Unreleased
+
+`stat --cluster` 新增 Fabric wire kind `KIND_NODE_STAT = 31`，`KIND_RESERVED` 由 31 提到 32，`#[dispatch]` 共用的 `DISPATCH_KIND`（`KIND_RESERVED + 1`）由 32 变为 33，`HELLO_VERSION` 抬到 12。版本 11 与 12 的进程建不成 Fabric session。只有自建 assembly、直接用 `kxed_fabric` kind 常量的代码要改。
+
+```bash
+rg -n 'KIND_RESERVED|HELLO_VERSION' -g '*.rs'
+```
+
+改前：
+
+```rust
+const MY_KIND: u16 = kxed_fabric::KIND_RESERVED + 1;
+```
+
+改后：
+
+```rust
+const MY_KIND: u16 = kxed_fabric::KIND_RESERVED + 1; // 现在是 33
+```
+
+迁移：滚动升级不能混跑新旧版本，整批替换全部进程；写死 31 或 32 的自建 kind 改为相对 `KIND_RESERVED` 计算。

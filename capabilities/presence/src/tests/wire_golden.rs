@@ -15,7 +15,7 @@ const NODE: u128 = 1 << 64;
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
 /// 版本 11 只改了 Event payload 编码，Presence 帧字节与版本 10 相同。
-const PINNED: &[(u8, &[(&str, &str)])] = &[(10, SINCE_10), (11, SINCE_10)];
+const PINNED: &[(u8, &[(&str, &str)])] = &[(10, SINCE_10), (11, SINCE_10), (12, SINCE_10)];
 
 const SINCE_10: &[(&str, &str)] = &[
     ("Put", concat!("027531", "80808080808080808002", "02", "03")),

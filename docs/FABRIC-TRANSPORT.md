@@ -21,7 +21,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 11（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 10 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
+  | Hello version 不同 | 当前 Hello version 为 12（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 11 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
@@ -57,7 +57,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
 
 ## 哪些流量跨执行面
 
-wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留段（`KIND_RESERVED = 31`）。保留段之外只用一个 kind：全部 `#[dispatch]` 函数共用 `DISPATCH_KIND = KIND_RESERVED + 1`（32），帧头带 `name` 派生的 64 位键（`kxed_core::key_of`）区分函数；Task 远端执行走 `KIND_TASK_EXECUTE`，请求体带声明的 64 位键与完整名字（`RemoteExecuteRequest`）。N>1 时当前真实跨进程的集合如下：
+wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=32` 为框架保留段（`KIND_RESERVED = 32`）。保留段之外只用一个 kind：全部 `#[dispatch]` 函数共用 `DISPATCH_KIND = KIND_RESERVED + 1`（33），帧头带 `name` 派生的 64 位键（`kxed_core::key_of`）区分函数；Task 远端执行走 `KIND_TASK_EXECUTE`，请求体带声明的 64 位键与完整名字（`RemoteExecuteRequest`）。N>1 时当前真实跨进程的集合如下：
 
 | kind | 值 | 语义 | 生产者 -> 消费者 | 传输原语 |
 |---|---|---|---|---|
@@ -81,7 +81,8 @@ wire kind 定义在 `crates/fabric/src/types/mod.rs`，`0..=31` 为框架保留�
 | `KIND_RESIDENT_RELEASE` | 28 | 接管前向前任索取 release 结论，应答带前任 fence 高水位 | `kxed-resident` -> 前任 owner | `ask`，`Dest::Node` |
 | `KIND_PLUGIN_SESSION` | 29 | plugin 拥有的会话流量，当前的占用者是 Livecell page 跨进程消息代理、WebSocket 中继、上传票据与集群扇出 | host 注入的 mesh 实现 -> Pinned owner 或每个具备 `PUBLIC_CONNECTIONS` 的活进程 | `ask` / `tell_segmented`，`Dest::Node` |
 | `KIND_PLACEMENT_VIEW` | 30 | 放置视图指纹的定向推送，供 `agreement_of` 判定新鲜度；payload 为指纹、发送方时钟戳与回显接收方时钟戳各 8 字节 | `kxed-fabric` mesh tick -> 每个成员 | `tell`，`Dest::Node`；在应用 mailbox 前被拦截吸收，drain 期间也回答 |
-| `DISPATCH_KIND` | 32 | `#[dispatch]` 远端执行，帧头 64 位键区分函数 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
+| `KIND_NODE_STAT` | 31 | `stat --cluster` 的运维快照：收到 management `GET /stat?cluster=1` 的节点向每个成员要进程内计数，应答是 JSON | facade management 端点 -> 每个存活成员 | `ask`，`Dest::Node`；不需要进程能力，drain 期间也回答 |
+| `DISPATCH_KIND` | 33 | `#[dispatch]` 远端执行，帧头 64 位键区分函数 | facade -> 按 Task/dispatch 负载与发送方预占选择的 executor | `ask`，`Dest::Node` |
 
 `Dest::Topic` 不感知订阅：Fabric 把帧投给每个通过能力校验的活进程，由接收进程在本地 fanout 时决定有没有订阅者。`tell` 与 `tell_acked` 对 topic 同一口径：逐个 peer 尝试，任一 peer 接纳（acked 时为 ack 成功）即返回 `Ok`，其余失败只计 `kxed_topic_partial_busy_total`；全部失败时返回按优先级聚合的原因（`Busy` 优先，其次 `TooLarge`、`Closed`、`PeerDead`、`NoRoute`），`Busy` 计入 `kxed_fabric_tell_busy_total{dest="topic"}`，`Closed`、`PeerDead`、`NoRoute` 与 `TooLarge` 计入对应的 `kxed_fabric_tell_reject_total{reason}`，对端全部断连不会被报成背压；没有 peer 成功时，已交给传输层的 peer 的结局优先于发送前拒绝返回。多目标 `tell_acked`（topic 与 user fallback）聚合失败时，`Timeout` 与 `Interrupted` 这类 `may_have_executed()` 结局优先于背压和未送达结局，另一目标的 `Busy` 或 `Closed` 不会把可能已执行的投递报成可安全重发。
 
@@ -125,7 +126,7 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0b`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0c`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
 
 | golden | 覆盖 |
 |---|---|
@@ -168,10 +169,10 @@ Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版
 | 对端必须具备 `PUBLIC_CONNECTIONS` | 6、7、9、10、29 |
 | 对端必须 `accepting` 且开启 `EXTERNAL_ROOT` gate | 13、20、21、25 |
 | 对端必须开启 `INTERNAL_WORK` gate，不看 `accepting` | 14、15、16、28 |
-| 忽略 `accepting` 与 gate，始终接受 | 13 到 25 中未列于上两行的 kind、29、放置探针 30（`KIND_PLACEMENT_VIEW`），以及 Presence 控制帧 3、4、8 |
-| 只要求对端 `accepting` | 其余全部 kind，包括 26、27 与 `> 31` |
+| 忽略 `accepting` 与 gate，始终接受 | 13 到 25 中未列于上两行的 kind、29、放置探针 30（`KIND_PLACEMENT_VIEW`）、运维快照 31（`KIND_NODE_STAT`），以及 Presence 控制帧 3、4、8 |
+| 只要求对端 `accepting` | 其余全部 kind，包括 26、27 与 `> 32` |
 
-`KIND_RESIDENT_RELEASE` 挂在 `INTERNAL_WORK` 上，是为了让 drain 中的进程仍能回答接管方的 release 询问；`KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 只看 `accepting`；`accepting` 在 plugin drain 全部结束时才关闭，已激活实体因此能服务到 Resident drain，新的冷激活由 Resident 自己的 `begin_drain` 拒绝。facade mailbox 的 route admission 在 Mailbox drain 时关闭，但对 26/27/28 放行，Mailbox drain 等待的在途入站也不含这三个 kind，它们由 Resident drain 排空。`KIND_PRESENCE_PUT`、`KIND_PRESENCE_EVICT` 与 `KIND_PRESENCE_SYNC` 是集群状态同步而不是新工作，因此同时被 `kind_policy` 与 facade mailbox 的 `HandlerSlot` 豁免：admission 已关闭或 Mailbox 已 drain 的进程仍然接受并同步应用它们，多个进程同时退出时对端的最终 Empty snapshot 才能取得 Ack。`KIND_PLACEMENT_VIEW` 同样在 drain 中照常回答，否则对端收不到本机视图指纹，会把本机移出 agreement 并让集群进入 degraded。
+`KIND_RESIDENT_RELEASE` 挂在 `INTERNAL_WORK` 上，是为了让 drain 中的进程仍能回答接管方的 release 询问；`KIND_RESIDENT_CALL` 与 `KIND_RESIDENT_NOTIFY` 只看 `accepting`；`accepting` 在 plugin drain 全部结束时才关闭，已激活实体因此能服务到 Resident drain，新的冷激活由 Resident 自己的 `begin_drain` 拒绝。facade mailbox 的 route admission 在 Mailbox drain 时关闭，但对 26/27/28 放行，Mailbox drain 等待的在途入站也不含这三个 kind，它们由 Resident drain 排空。`KIND_PRESENCE_PUT`、`KIND_PRESENCE_EVICT` 与 `KIND_PRESENCE_SYNC` 是集群状态同步而不是新工作，因此同时被 `kind_policy` 与 facade mailbox 的 `HandlerSlot` 豁免：admission 已关闭或 Mailbox 已 drain 的进程仍然接受并同步应用它们，多个进程同时退出时对端的最终 Empty snapshot 才能取得 Ack。`KIND_PLACEMENT_VIEW` 同样在 drain 中照常回答，否则对端收不到本机视图指纹，会把本机移出 agreement 并让集群进入 degraded。`KIND_NODE_STAT` 只读进程内计数，facade mailbox 在 drain 时同样放行它，退出中的进程也能出现在 `stat --cluster` 里。
 
 ### 已保留、未启用
 
@@ -180,7 +181,7 @@ Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版
 - `KIND_JOB_STEAL`（1）、`KIND_CRON_SEEN`（2）、`KIND_JOB_DELAY_SCHEDULE`（11）、`KIND_JOB_DELAY_CANCEL`（12）：早期 Job 与 Cron 协议保留位，`KIND_CRON_SEEN` 只在 `kxed-fabric` 自身的网络测试里作为样本 kind 使用。
 - `KIND_BROADCAST`（6）：facade mailbox 为它注册了 topic fanout route，并在 `kxed_topic_partial_busy_total` 中计数，但产品代码没有生产者；`broadcast` API 一律走 `KIND_BROADCAST_EVENT`，这个 kind 只在 facade 测试里出现。
 - Task 传输段保留 `ROOT_ADMIT`（13）、`CHILD_ADMIT`（14）、`TIMER_HANDOFF`（20）、`CRON_LOOKUP`（23）和 `CRON_OCCURRENCES`（24）。持久 Task 的接纳、状态、结果、取消、Cron 和图恢复使用共享存储；`SETTLE` 仅唤醒读取，丢失时由轮询恢复。显式内存执行没有 timer 或 coordinator 故障接管。
-- 未使用的 0 是保留段内最后一个空闲值（codec 不拒绝 kind 0），30 已被 `KIND_PLACEMENT_VIEW` 占用；再增加 wire kind 只能复用某个已有 kind 的 op 判别式，或提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
+- 未使用的 0 是保留段内最后一个空闲值（codec 不拒绝 kind 0），30 与 31 已被 `KIND_PLACEMENT_VIEW` 与 `KIND_NODE_STAT` 占用；再增加 wire kind 只能复用某个已有 kind 的 op 判别式，或提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
 
 保留段不会被回收给用户声明，避免业务 kind 与框架协议冲突。移除某个生产者不改变 `KIND_RESERVED` 或已有编号。
 

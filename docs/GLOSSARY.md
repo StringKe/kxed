@@ -30,7 +30,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`、没有记录分类的 500。只在调用幂等时重发 | [失败分类](#失败分类) |
 | key（Task） | Task 里的 key 有两种：声明的 wire 键（`TaskSpec::KEY`，由 `name` 派生的 `u64`，见第三节「wire 键」），两条声明的 wire 键相同时启动失败，报错给出两处声明；调用方给的字符串键，`ChildKey` 构造失败报 `TaskKeyError`，幂等键与亲和 key 越界报 `TaskOptionsError`。两类互不相关 | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
 | kind（Event） | WebSocket JSON 信封的 `kind` 字段，取 Event 的 `name`；同一个名字也是跨进程投递的身份 | [SPEC 第 7.9 节](SPEC.md#79-event) |
-| kind（wire 与 Task 存储） | 除 Event 的 `kind` 外还有两种：Fabric 帧头的 wire kind，`0..=31` 是框架保留段，全部 `#[dispatch]` 共用 32；Task 存储记录的 `kind` 列，存的是声明的 64 位 wire 键（见第三节「wire 键」），必须大于 31。两者都不由业务填写 | [Fabric 传输](FABRIC-TRANSPORT.md#哪些流量跨执行面)、[Task 存储协议](../capabilities/task/STORAGE.md) |
+| kind（wire 与 Task 存储） | 除 Event 的 `kind` 外还有两种：Fabric 帧头的 wire kind，`0..=32` 是框架保留段，全部 `#[dispatch]` 共用 33；Task 存储记录的 `kind` 列，存的是声明的 64 位 wire 键（见第三节「wire 键」），必须大于 31。两者都不由业务填写 | [Fabric 传输](FABRIC-TRANSPORT.md#哪些流量跨执行面)、[Task 存储协议](../capabilities/task/STORAGE.md) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | name（跨进程名字） | `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]`、`#[handles]` 与 `#[on(E, durable)]` 共用的参数，进程之间与存储里按它认出声明；缺省值、重名与改名规则只在主文档维护 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | NotExecuted | 确定没有执行：目标拒绝、容量满、停机或未送达，HTTP 一律 503，可以退避重发 | [失败分类](#失败分类) |

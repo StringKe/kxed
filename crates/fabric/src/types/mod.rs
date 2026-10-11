@@ -74,9 +74,10 @@ pub const KIND_PLUGIN_SESSION: u16 = 29;
 /// 让 agreement 只数「一个 TTL 内经 TCP 证实过」的对端，而不是 gossip 缓存副本。
 pub const KIND_PLACEMENT_VIEW: u16 = 30;
 pub(crate) const PLACEMENT_PROBE_PAYLOAD: usize = 24;
-/// 30 已被 KIND_PLACEMENT_VIEW 占用，KIND_RESERVED 之前不再有空位；
-/// 下一个需要 wire kind 的能力要么复用某个已有 kind 的 op 判别式，要么提升 KIND_RESERVED（wire 不兼容改动）。
-pub const KIND_RESERVED: u16 = 31;
+/// 运维快照：facade 的 `stat --cluster` 由一个节点向各成员收集进程内计数，只读、drain 期间也回答。
+pub const KIND_NODE_STAT: u16 = 31;
+/// 0 之外的保留段已用满；再增加 wire kind 只能复用已有 kind 的 op 判别式，或继续提升 KIND_RESERVED（wire 不兼容改动）。
+pub const KIND_RESERVED: u16 = 32;
 #[doc(hidden)]
 pub const HANDLER_PANIC_PAYLOAD: &[u8] = b"handler panic";
 

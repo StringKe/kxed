@@ -34,17 +34,17 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 
 ## wire kind 区间
 
-`kind` 是完整 `u16`，但分成两段，边界是 `KIND_RESERVED = 31`。
+`kind` 是完整 `u16`，但分成两段，边界是 `KIND_RESERVED = 32`。
 
-`0..=31` 归框架，已经占满：`KIND_JOB_STEAL` 到 `KIND_PLACEMENT_VIEW` 用掉 1 到 30，31 是哨兵。下一个需要 wire kind 的框架能力要么复用某个已有 kind 的 op 判别式，要么提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
+`0..=32` 归框架，已经占满：`KIND_JOB_STEAL` 到 `KIND_PLACEMENT_VIEW` 用掉 1 到 30，31 是运维快照 `KIND_NODE_STAT`，32 是哨兵。下一个需要 wire kind 的框架能力要么复用某个已有 kind 的 op 判别式，要么提升 `KIND_RESERVED`，后者是 wire 不兼容改动。
 
-`32..=65535` 归应用。`#[task]` 与 `#[resident]` 的 `kind` 必须落在这一段，`crates/kxed/src/jobs.rs` 在注册时拒绝 `<= 31` 的取值。
+`33..=65535` 归宿主：`#[dispatch]` 共用 `DISPATCH_KIND = KIND_RESERVED + 1`，Task、Event 与 Resident 按名字派生的键区分，不再占用独立 kind。
 
 `KIND_JOB_STEAL` 是保留 kind，没有生产者。
 
 ## wire 版本与形状表
 
-`HELLO_VERSION`（当前为 11）覆盖明文 preamble、Noise 参数、Hello、全部帧、放置探针 payload、gossip header 与 kv、kind/flag 编号。`src/tests/wire_golden.rs` 把这些字节逐段钉成 golden，并把它们的 blake3 指纹钉在 `HELLO_VERSION` 上；改动任何一段都必须抬升版本并追加新的指纹项。版本不同的进程建不成 session，只能整批替换。
+`HELLO_VERSION`（当前为 12）覆盖明文 preamble、Noise 参数、Hello、全部帧、放置探针 payload、gossip header 与 kv、kind/flag 编号。`src/tests/wire_golden.rs` 把这些字节逐段钉成 golden，并把它们的 blake3 指纹钉在 `HELLO_VERSION` 上；改动任何一段都必须抬升版本并追加新的指纹项。版本不同的进程建不成 session，只能整批替换。
 
 宿主用 `FabricHandle::boot_gated_with_wire_shapes` 声明至多 `MAX_WIRE_SHAPES`（4096）条 `WireShape { id, shape }`，随 Hello 交换。形状表只做诊断：业务载荷按字段名编码，形状不同的两端照常收发，不参与选 peer 与拒绝。两端都声明且形状不同的 id 写一条 warn，存在不符项的 session 数是 gauge `kxed_fabric_wire_shape_mismatch_peers`。只有一端声明的 id 不算不符。
 

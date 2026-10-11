@@ -12,49 +12,49 @@ use serde::Serialize;
 use std::time::Duration;
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-const PINNED: &[(u8, &[(&str, &str)])] = &[(
-    11,
-    &[
-        (
-            "AppErr with every element",
-            concat!(
-                "f703",
-                "0462757379",
-                "010462757379",
-                "0102",
-                "01056f72646572036f2d31",
-                "01046e616d650574616b656e",
-                "010000"
-            ),
+/// 12 只提升了 KIND_RESERVED，这些类型的字节与 11 相同。
+const PINNED: &[(u8, &[(&str, &str)])] = &[(11, SINCE_11), (12, SINCE_11)];
+
+const SINCE_11: &[(&str, &str)] = &[
+    (
+        "AppErr with every element",
+        concat!(
+            "f703",
+            "0462757379",
+            "010462757379",
+            "0102",
+            "01056f72646572036f2d31",
+            "01046e616d650574616b656e",
+            "010000"
         ),
-        (
-            "AppErr settled",
-            concat!("9903", "076d697373696e67", "00", "00", "00", "00", "010200"),
-        ),
-        ("Uid", "027531"),
-        (
-            "ResidentCallFrame",
-            concat!("ac02", "06726f6f6d2d31", "026869", "808004", "01", "dc0b"),
-        ),
-        ("ResidentCallReply::Ok", "00026f6b"),
-        ("ResidentCallReply::Business", "010165"),
-        ("ResidentCallReply::ActivateFailed", "0200"),
-        ("ResidentCallReply::NotOwner", "03"),
-        ("ResidentCallReply::NotRegistered", "04"),
-        ("ResidentCallReply::Busy", "05"),
-        ("ResidentCallReply::Superseded", "06"),
-        ("ResidentCallReply::TooLarge", "07"),
-        ("ResidentCallReply::Codec", "08"),
-        ("ResidentCallReply::Panic", "09"),
-        ("ResidentCallReply::Timeout", "0a"),
-        ("ResidentCallReply::ReplyUndeliverable", "0b"),
-        ("ResidentReleaseFrame", concat!("ac02", "06726f6f6d2d31")),
-        ("ResidentReleaseReply::Released", "008101"),
-        ("ResidentReleaseReply::Retained", "0100"),
-        ("ResidentReleaseReply::Absent", "0200"),
-        ("ResidentReleaseReply::Busy", "0300"),
-    ],
-)];
+    ),
+    (
+        "AppErr settled",
+        concat!("9903", "076d697373696e67", "00", "00", "00", "00", "010200"),
+    ),
+    ("Uid", "027531"),
+    (
+        "ResidentCallFrame",
+        concat!("ac02", "06726f6f6d2d31", "026869", "808004", "01", "dc0b"),
+    ),
+    ("ResidentCallReply::Ok", "00026f6b"),
+    ("ResidentCallReply::Business", "010165"),
+    ("ResidentCallReply::ActivateFailed", "0200"),
+    ("ResidentCallReply::NotOwner", "03"),
+    ("ResidentCallReply::NotRegistered", "04"),
+    ("ResidentCallReply::Busy", "05"),
+    ("ResidentCallReply::Superseded", "06"),
+    ("ResidentCallReply::TooLarge", "07"),
+    ("ResidentCallReply::Codec", "08"),
+    ("ResidentCallReply::Panic", "09"),
+    ("ResidentCallReply::Timeout", "0a"),
+    ("ResidentCallReply::ReplyUndeliverable", "0b"),
+    ("ResidentReleaseFrame", concat!("ac02", "06726f6f6d2d31")),
+    ("ResidentReleaseReply::Released", "008101"),
+    ("ResidentReleaseReply::Retained", "0100"),
+    ("ResidentReleaseReply::Absent", "0200"),
+    ("ResidentReleaseReply::Busy", "0300"),
+];
 
 fn hex(value: &impl Serialize) -> String {
     let bytes = encode_bounded(value, WIRE_MAX_PAYLOAD).expect("sample fits the payload limit");

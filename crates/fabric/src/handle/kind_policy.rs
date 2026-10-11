@@ -1,10 +1,11 @@
 use crate::types::{
     is_presence_control_kind, is_task_transport_kind, NodeCapabilities, KIND_BROADCAST,
     KIND_BROADCAST_EVENT, KIND_CONNECTION_EVENT, KIND_CONNECTION_PUSH, KIND_CRON_SEEN,
-    KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_PLACEMENT_VIEW,
-    KIND_PLUGIN_SESSION, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY, KIND_RESIDENT_RELEASE,
-    KIND_TASK_CHILD_ADMIT, KIND_TASK_CRON_ADMIT, KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE,
-    KIND_TASK_ROOT_ADMIT, KIND_TASK_SETTLE, KIND_TASK_TIMER_HANDOFF,
+    KIND_JOB_DELAY_CANCEL, KIND_JOB_DELAY_SCHEDULE, KIND_JOB_STEAL, KIND_NODE_STAT,
+    KIND_PLACEMENT_VIEW, KIND_PLUGIN_SESSION, KIND_RESIDENT_CALL, KIND_RESIDENT_NOTIFY,
+    KIND_RESIDENT_RELEASE, KIND_TASK_CHILD_ADMIT, KIND_TASK_CRON_ADMIT,
+    KIND_TASK_CRON_SEEN_HANDOFF, KIND_TASK_EXECUTE, KIND_TASK_ROOT_ADMIT, KIND_TASK_SETTLE,
+    KIND_TASK_TIMER_HANDOFF,
 };
 use crate::TaskAdmissionGates;
 
@@ -64,6 +65,8 @@ pub(super) fn kind_is_accepted(accepting: bool, gates: TaskAdmissionGates, kind:
         // 放置探针在 drain 期间也必须回答，否则对端会因为收不到本机指纹
         // 把本机踢出 agreement，退出中的进程反过来把整个集群推进 degraded。
         None if kind == KIND_PLACEMENT_VIEW => true,
+        // 运维快照只读进程内计数，退出中的进程也要能被统计到。
+        None if kind == KIND_NODE_STAT => true,
         None if is_presence_control_kind(kind) => true,
         None => accepting,
     }
@@ -104,6 +107,7 @@ mod tests {
             KIND_TASK_CRON_CANCEL,
             KIND_TASK_CRON_LOOKUP,
             KIND_TASK_CRON_OCCURRENCES,
+            KIND_NODE_STAT,
             KIND_RESERVED + 1,
             u16::MAX,
         ] {
@@ -196,6 +200,17 @@ mod tests {
             true,
             TaskAdmissionGates::OPEN,
             KIND_PLUGIN_SESSION
+        ));
+    }
+
+    #[test]
+    fn node_stat_kind_stays_accepted_while_admission_is_closed() {
+        assert_eq!(required_capability(KIND_NODE_STAT), None);
+        assert_eq!(task_gate_for_kind(KIND_NODE_STAT), None);
+        assert!(kind_is_accepted(
+            false,
+            TaskAdmissionGates::CLOSED,
+            KIND_NODE_STAT
         ));
     }
 

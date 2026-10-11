@@ -111,18 +111,18 @@ mod tests {
                 ),
             ],
         ),
+        (11, SINCE_11),
+        (12, SINCE_11),
+    ];
+
+    const SINCE_11: &[(&str, &str)] = &[
         (
-            11,
-            &[
-                (
-                    "EventFrame with payload",
-                    concat!("f4ec95bb0e", "026576", "6869"),
-                ),
-                (
-                    "EventFrame without payload",
-                    concat!("f4ec95bb0e", "026576"),
-                ),
-            ],
+            "EventFrame with payload",
+            concat!("f4ec95bb0e", "026576", "6869"),
+        ),
+        (
+            "EventFrame without payload",
+            concat!("f4ec95bb0e", "026576"),
         ),
     ];
 

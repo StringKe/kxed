@@ -39,6 +39,10 @@ const PINNED: &[(u8, &str)] = &[
         11,
         "59131d1e071075e8ae88208eb4d7b183879c782c96399fb995d421fc4280772b",
     ),
+    (
+        12,
+        "7428a89c5467384ee5880b38afd2e7c9b042eb80519eda15880daf30e6c6ecb3",
+    ),
 ];
 
 /// 固定 PSK、集群名、salt 与计数器下的 gossip header：同时钉住布局与 key_id、cluster_tag 的派生 context。
@@ -212,7 +216,7 @@ const KINDS: &[(&str, u16, u16)] = &[
     ("KIND_TASK_CRON_SEEN_HANDOFF", KIND_TASK_CRON_SEEN_HANDOFF, 25), ("KIND_RESIDENT_CALL", KIND_RESIDENT_CALL, 26),
     ("KIND_RESIDENT_NOTIFY", KIND_RESIDENT_NOTIFY, 27), ("KIND_RESIDENT_RELEASE", KIND_RESIDENT_RELEASE, 28),
     ("KIND_PLUGIN_SESSION", KIND_PLUGIN_SESSION, 29), ("KIND_PLACEMENT_VIEW", KIND_PLACEMENT_VIEW, 30),
-    ("KIND_RESERVED", KIND_RESERVED, 31),
+    ("KIND_NODE_STAT", KIND_NODE_STAT, 31), ("KIND_RESERVED", KIND_RESERVED, 32),
 ];
 
 #[rustfmt::skip]
@@ -233,7 +237,7 @@ fn golden_bytes() -> Vec<(&'static str, String)> {
     let node_tell = |flags: &str| [header("3c000000", flags, "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), NODE.into(), "6869".into()].concat();
     let trace = const_hex::encode(trace());
     vec![
-        ("preamble", "4b58454e0b".into()),
+        ("preamble", "4b58454e0c".into()),
         ("frame tell trace", [header("55000000", "10", "2800", &id(0x10), Z), "0000".into(), "1000".into(), "0000".into(), trace.clone(), NODE.into(), "6869".into()].concat()),
         ("frame ask trace", [header("55000000", "11", "2800", &id(0x11), &id(0x11)), "0000".into(), "1000".into(), "0000".into(), trace, NODE.into(), "6869".into()].concat()),
         ("hello", hello),
@@ -271,7 +275,7 @@ fn hello_and_frame_bytes_match_the_golden() {
     let encoded = encode_hello(local, &shapes);
     assert_eq!(decode_hello(&encoded).unwrap(), (local, shapes));
     let header = gossip_header();
-    assert_eq!(&header[..4], b"KXG\x0b");
+    assert_eq!(&header[..4], b"KXG\x0c");
     assert_eq!(&header[20..36], &[0x11; 16]);
     assert_eq!(&header[36..], &5u64.to_be_bytes());
     for (name, frame) in frames() {
