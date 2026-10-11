@@ -1,5 +1,6 @@
 mod capability;
 mod fabric;
+mod fabric_members;
 mod fabric_session;
 mod livecell;
 mod network;
@@ -54,7 +55,7 @@ pub(crate) const ALL: &[Driver] = &[
     Driver {
         id: "L8",
         boundary: "Fabric members 32",
-        run: |window| Box::pin(fabric_session::members(window)),
+        run: |window| Box::pin(fabric_members::members(window)),
     },
     Driver {
         id: "L9",
