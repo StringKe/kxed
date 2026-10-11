@@ -33,9 +33,9 @@ async fn sessions(database: sea_orm::DatabaseConnection) -> Result<SessionPlugin
 }
 ```
 
-`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。create 前顺带清理至多 64 条过期行，save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`session.backend = "database"` 与 `database()` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时启动失败。
+`migrate` 建 `kxed_session_records` 表与 `expires_at` 索引，可以和业务迁移放进同一个事务。create 前顺带清理至多 64 条过期行，每次 create 因此多一次 DELETE 往返；清理失败计入 `kxed_session_sweep_failures_total`，warn 按进程每 10 秒至多一条，字段 `suppressed` 是其间省略的次数，这次 create 照常写入。save 只改写未过期的行，logout 之后晚到的保存不会让 session 复活。共享数据库按 `Shared` 处理；内存 SQLite 按 `ProcessLocal` 处理（`is_process_local()` 为真，`session.backend = "database"` 与 `database()` 按 `database.url` 判定），集群中未在 `fabric.allow_process_local` 列出 `session` 时启动失败。
 
-`SessionBackend` 是字节级接口：`create` 只在 id 不存在时写入并返回是否成功，`save` 覆盖，`load(id, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。
+`SessionBackend` 是字节级接口：`create` 只在 id 不存在时写入并返回是否成功，`save` 覆盖，`load(id, max_bytes)` 返回 `Missing`、`Oversized` 或原始字节 `Encoded`，`delete` 删除。写入参数 `StoredRecord` 带编码后的字节、到期时间与 `SessionClass`。record 的 JSON 编码、解码和大小门禁都在 `SessionRecords` 里完成，backend 不接触 `Record`。`SessionRecords` 实现 Tower Sessions 的 `SessionStore`，`SessionRecords::new(backend)` 使用默认上限，可直接交给 `Session::new` 在 handler 之外读写同一个 backend。`SessionBackend` 的四个方法写成 `async fn`。
 
 `kxed::plugins::session` 只是同一 package 的便利 re-export。
 
@@ -141,6 +141,7 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 | `kxed_session_anonymous_evicted_total` | 同一 `MokaStore` 的匿名池因容量淘汰 session | 不含到期与显式删除；直接使用 `MokaStore` 时读 `MokaStore::anonymous_evicted()` |
 | `kxed_session_record_reject_total{op}` | `SessionRecords` 的拒绝：`op="write"` 是 create 或 save 超过 `session.max_record_bytes`；`op="load"` 是 backend 按原始字节报告超限 record 并被删除 | - |
 | `kxed_session_backend_errors_total{op}` | backend 调用返回的错误与超过 `session.backend_timeout` 的调用，`op` 为 `create`、`save`、`load` 或 `delete`；经 `SessionStoreHandle` 的读取同样计入 `load` | 编码失败与大小拒绝不计入；`backend_errors(op)` 读取单项 |
+| `kxed_session_sweep_failures_total` | 进程内任一 `SqlSessionStore`（含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的）在 create 前清理过期行失败，这次 create 照常写入 | 不随 store 区分；`SessionMetrics::sweep_failures()` 读取 |
 
 Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。Redis、SQL 与自定义后端的淘汰由各自 backend 负责，这两个计数保持 0。
 
@@ -156,8 +157,6 @@ Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决
 | start 后才被远端成员加入 | 进程继续运行，readiness 不变；写一条 `tracing::warn`，`is_degraded()` 变为 `true`，`kxed_session_store_degraded` 变为 1 |
 
 降级不摘 readiness，原因与 cache 相同；facade 的固定 renderer 把 `kxed_session_store_degraded` 写进 `/metrics`，`render_metrics()` 与 `idle_metrics()` 给出同一文本。
-
-自定义 backend 实现 `SessionBackend` 时把四个方法直接写成 `async fn`，不需要 `#[async_trait]`。
 
 ## Ownership 与 lifecycle
 

@@ -3,6 +3,9 @@ use sea_orm::sea_query::{Expr, ExprTrait, Func, OnConflict, Query};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
 };
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, OnceLock};
+use std::time::Instant;
 use time::OffsetDateTime;
 use tower_sessions::session::Id;
 use tower_sessions::session_store::{self, Error};
@@ -115,10 +118,36 @@ fn unavailable(error: DbErr) -> Error {
     Error::Backend("session store unavailable".to_owned())
 }
 
+/// 持续失败（例如没有 DELETE 权限）时每次 create 都走到这里，日志按进程每 10 秒至多一条，`suppressed` 是其间省略的次数。
+fn sweep_failed() {
+    static ANCHOR: OnceLock<Instant> = OnceLock::new();
+    static NEXT_LOG: AtomicU64 = AtomicU64::new(0);
+    static SUPPRESSED: AtomicU64 = AtomicU64::new(0);
+    static TURN: Mutex<()> = Mutex::new(());
+    crate::metrics::count_sweep_failure();
+    let now = ANCHOR.get_or_init(Instant::now).elapsed().as_secs();
+    let due = || now >= NEXT_LOG.load(Ordering::Acquire);
+    if due() {
+        let _turn = TURN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if due() {
+            let suppressed = SUPPRESSED.swap(0, Ordering::AcqRel);
+            NEXT_LOG.store(now + 10, Ordering::Release);
+            tracing::warn!(
+                suppressed,
+                "expired session sweep failed; the new session is still written"
+            );
+            return;
+        }
+    }
+    SUPPRESSED.fetch_add(1, Ordering::AcqRel);
+}
+
 impl SessionBackend for SqlSessionStore {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        let now = now();
-        self.sweep(now).await?;
+        // 清理只是顺带的维护，锁等待或语句失败不能让登录与新访客跟着失败。
+        if self.sweep(now()).await.is_err() {
+            sweep_failed();
+        }
         let values = [
             id.to_string().into(),
             record.bytes.clone().into(),

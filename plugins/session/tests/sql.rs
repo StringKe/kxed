@@ -10,8 +10,8 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::ProcessTopology;
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::{
-    LoadedRecord, Session, SessionBackend, SessionClass, SessionPlugin, SessionStoreLocality,
-    SessionStoreScope, SqlSessionStore, StoredRecord,
+    LoadedRecord, Session, SessionBackend, SessionClass, SessionMetrics, SessionPlugin,
+    SessionStoreLocality, SessionStoreScope, SqlSessionStore, StoredRecord,
 };
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use time::{Duration, OffsetDateTime};
@@ -120,6 +120,31 @@ async fn an_expired_record_reads_as_missing_and_the_next_create_removes_it() {
 
     assert!(store.create(&Id::default(), &live(b"new")).await.unwrap());
     assert_eq!(rows(&database, &expired).await, 0);
+}
+
+/// 清理过期行的语句失败时，新建照常写入，失败计入 `/metrics` 的 `kxed_session_sweep_failures_total`。
+#[tokio::test]
+async fn a_failed_expired_sweep_does_not_block_the_create() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, store) = migrated(&directory).await;
+    let expired = Id::default();
+    let past = OffsetDateTime::now_utc() - Duration::minutes(1);
+    assert!(store.create(&expired, &record(b"old", past)).await.unwrap());
+    let before = SessionMetrics::sweep_failures();
+    database
+        .execute_unprepared(
+            "CREATE TRIGGER block_sweep BEFORE DELETE ON kxed_session_records BEGIN SELECT RAISE(ABORT, 'sweep blocked'); END",
+        )
+        .await
+        .unwrap();
+    let id = Id::default();
+    assert!(store.create(&id, &live(b"new")).await.unwrap());
+    let after = SessionMetrics::sweep_failures();
+    assert!(after > before);
+    assert!(SessionMetrics::idle_metrics()
+        .contains(&format!("kxed_session_sweep_failures_total {after}\n")));
+    assert_eq!(rows(&database, &id).await, 1);
+    assert_eq!(rows(&database, &expired).await, 1);
 }
 
 #[tokio::test]

@@ -73,6 +73,11 @@ impl SessionMetrics {
         self.rejects.load.load(Ordering::Relaxed)
     }
 
+    /// 进程内 `SqlSessionStore` 在 create 前清理过期行失败、新建照常写入的次数，含 plugin 内部构造的 store。
+    pub fn sweep_failures() -> u64 {
+        SWEEP_FAILURES.load(Ordering::Relaxed)
+    }
+
     pub fn render_metrics(&self) -> String {
         let backend = BackendOp::ALL.map(|op| self.backend[op as usize].load(Ordering::Relaxed));
         render(
@@ -87,6 +92,13 @@ impl SessionMetrics {
     pub fn idle_metrics() -> String {
         render(0, 0, 0, 0, [0; 4])
     }
+}
+
+static SWEEP_FAILURES: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "storage-sql")]
+pub(crate) fn count_sweep_failure() {
+    SWEEP_FAILURES.fetch_add(1, Ordering::Relaxed);
 }
 
 fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]) -> String {
@@ -128,8 +140,20 @@ fn render(evicted: u64, anonymous: u64, write: u64, load: u64, backend: [u64; 4]
             op.as_str()
         );
     }
+    family(
+        &mut output,
+        SWEEP_FAMILY,
+        "Expired session sweeps that failed while the new session was still written.",
+    );
+    let _ = writeln!(
+        output,
+        "{SWEEP_FAMILY} {}",
+        SessionMetrics::sweep_failures()
+    );
     output
 }
+
+const SWEEP_FAMILY: &str = "kxed_session_sweep_failures_total";
 
 fn family(output: &mut String, name: &str, help: &str) {
     let _ = writeln!(output, "# HELP {name} {help}");

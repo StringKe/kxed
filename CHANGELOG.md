@@ -339,6 +339,7 @@
 - 上下文方法 `ctx.environment()`（`AppCtxAccess`，任何上下文可用）返回本进程选定的配置环境，不必再取 `ConfigRepository` state。
 - `kxed::http::extract::IdempotencyKeyHeader` 读 `Idempotency-Key` 请求头：参数写 `Option<IdempotencyKeyHeader>` 后直接交给 Task 或 Event 的 `.maybe_key(..)`，值不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，与 `.await` 时长度校验的 code 相同。
 - `kxed::http::sse::UNAUTHORIZED_EVENT`：带身份的 SSE 在身份失效时最后一帧的事件名 `kxed.unauthorized`。
+- `kxed_session_sweep_failures_total` 与 `SessionMetrics::sweep_failures()`：进程内 `SqlSessionStore` 过期行清理失败的累计次数，含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的 store。
 
 ### 变更
 
@@ -455,6 +456,7 @@
 - 带身份的 `Sse::new` 与 `Sse::from_topic` 发出事件前按认证记录复查，同一条流至多每秒查一次存储，复查不延长闲置期限，登出、撤销、过期或闲置到期后发 `event: kxed.unauthorized` 并结束流，认证存储不可用时直接结束流。
 - token 身份的 `grants()`、`require_role`、`require_permission` 收窄 abilities 时只读一次认证记录，不再重复调用账户 validator 与重读；`AuthGuards::token_scope` 仍完整校验记录与账户。
 - `AuthPlugin::with_database`、`SessionPlugin::database()` 与 `FlyAccountPlugin::database` 对 `SeaOrmPlugin` 改为 `after` 排序边，不再要求 `DatabaseCapability`；没注册 `SeaOrmPlugin` 时预检与启动报出经 facade 要开的 `seaorm-*`（Fly 另列 `livecell-fly-seaorm`）。
+- `SqlSessionStore` 的过期行清理失败只计数并按进程每 10 秒至多写一条 warn，这次 create 照常写入。
 
 ### 修复
 
