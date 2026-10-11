@@ -136,11 +136,25 @@ joined lobby
 | `send(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
 | `identity()` / `identity_for(guard)` | HTTP upgrade 请求上 primary guard 或指定 guard 认证出的身份，没有认证 plugin 时为 `None`；这是升级时的快照，连接上不复查，判断是否仍登录用下一行的 `require_identity` |
-| `require_identity().await?` / `require_identity_for(guard).await?` | 必须已登录时用：没有身份，或升级之后已登出、被撤销、已过期，返回 401 `unauthorized`；认证存储暂时不可用返回 503 `authentication_unavailable`。每次调用复查身份并记录活动，复查成本与按间隔复查的写法见 [认证合同的撤销与活动](../AUTH.md#撤销与活动) |
-| `require_role(role).await?` / `require_permission(permission).await?` | 按角色或权限放行：缺少返回 403 `forbidden`，没有身份或升级后登出、撤销返回 401，与 `require_identity` 同样每次复查，见 [认证教程的角色与权限](13-auth.md#角色与权限) |
+| `require_identity().await?` / `require_identity_for(guard).await?` | 必须已登录时用：没有身份，或升级之后已登出、被撤销、已过期，返回 401 `unauthorized`；认证存储暂时不可用返回 503 `authentication_unavailable`。缺省每次调用复查身份并记录活动，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动) |
+| `require_role(role).await?` / `require_permission(permission).await?` | 按角色或权限放行：缺少返回 403 `forbidden`，没有身份或升级后登出、撤销返回 401，复查的节奏与 `require_identity` 相同，见 [认证教程的角色与权限](13-auth.md#角色与权限) |
+| `revalidate_every(interval)` | 给这条连接的身份复查定间隔：间隔内上面两行的检查不读认证存储，登出、撤销与授权变更最迟在下一个间隔生效；不调用时每次检查都复查 |
 | `identity_unavailable()` / `identity_unavailable_for(guard)` | upgrade 时该 guard 的认证存储不可用，身份缺席不代表未登录 |
 
 `Ws` 和其他上下文一样直接调用 `state`、`require_state`、`config`、`app()`，以及 `submit`、`emit`、`resident`、`push` 与 `broadcast`，全部入口见 [SPEC 的跨能力调用一览](../SPEC.md#121-跨能力调用一览)。
+
+聊天、实时协作这类消息很密的连接，进入循环之前定一次复查间隔，循环里照常对每条消息检查：
+
+<!-- 不编译：只示意写法，handle 由应用定义 -->
+```rust,ignore
+socket.revalidate_every(std::time::Duration::from_secs(1));
+while let Some(frame) = socket.recv().await? {
+    socket.require_role("member").await?;
+    handle(&socket, frame).await?;
+}
+```
+
+1 秒与 SSE、Livecell 服务端推送的复查节奏相同。
 
 `recv` 的结束与错误：
 

@@ -1,6 +1,8 @@
 use super::*;
+use crate::access::{AccessError, GuardAccess, SharedGuardAccess};
 use crate::ConfigLoader;
 use axum::http::StatusCode;
+use std::sync::atomic::AtomicUsize;
 
 #[derive(serde::Deserialize)]
 struct ProbeConfig {
@@ -114,6 +116,96 @@ async fn require_identity_answers_the_same_rejections_as_grants() {
     assert!(Arc::ptr_eq(&required, &identity));
     let error = signed_in.require_identity_for("admin").await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
+}
+
+struct Members(Arc<AtomicUsize>);
+
+impl GuardAccess for Members {
+    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(Grants::roles_only(["member"])?)
+    }
+}
+
+/// 缺省每次检查都复查并读来源；定了间隔的连接在间隔内只用本地结果，克隆出去的上下文共用同一节奏。
+#[tokio::test]
+async fn a_connection_revalidates_every_check_until_it_is_given_an_interval() {
+    let (revalidations, sources) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    let valid = Arc::new(AtomicBool::new(true));
+    let guard = || crate::GuardName::new("user").unwrap();
+    let state = AppState::default();
+    let (calls, answer) = (revalidations.clone(), valid.clone());
+    let revalidation = IdentityRevalidation::new(move |_, _| {
+        calls.fetch_add(1, Ordering::SeqCst);
+        let answer = answer.load(Ordering::SeqCst);
+        async move { Some(answer) }
+    });
+    state.insert("test", revalidation).unwrap();
+    let mut registry = GuardAccessRegistry::new();
+    let members = SharedGuardAccess::new(Arc::new(Members(sources.clone())));
+    assert!(registry.register(guard(), members, crate::testing::UNTESTED_DEADLINE));
+    state.insert("test", registry).unwrap();
+    let request = RequestContext::new("request", state);
+    let identity = Identity::new(guard(), "7", "token").unwrap();
+    let identity = identity.with_auth_session("record-1").unwrap();
+    request.set_identity(Arc::new(identity)).unwrap();
+    let socket = AppCtx::with_request(request).on_connection();
+    let counted = || {
+        (
+            revalidations.load(Ordering::SeqCst),
+            sources.load(Ordering::SeqCst),
+        )
+    };
+
+    socket.require_role("member").await.unwrap();
+    socket.require_role("member").await.unwrap();
+    assert_eq!(counted(), (2, 2), "every check revalidates by default");
+
+    socket.revalidate_every(crate::testing::UNTESTED_LEASE);
+    let helper = socket.clone();
+    socket.require_role("member").await.unwrap();
+    helper.require_role("member").await.unwrap();
+    helper.require_identity().await.unwrap();
+    assert_eq!(counted(), (3, 3), "one revalidation covers the interval");
+
+    valid.store(false, Ordering::SeqCst);
+    socket.require_identity().await.unwrap();
+    socket.revalidate_every(Duration::ZERO);
+    let revoked = socket.require_role("member").await.unwrap_err();
+    assert_eq!(revoked, AppErr::unauthorized());
+    assert_eq!(counted(), (4, 3));
+}
+
+#[test]
+fn a_passed_check_stays_fresh_for_the_interval_only() {
+    let checks = ConnectionChecks::default();
+    let start = Instant::now();
+    let later = start + Duration::from_secs(1);
+    checks.pass("user", start);
+    assert!(
+        !checks.fresh("user", start),
+        "a zero interval keeps nothing"
+    );
+
+    checks.set_interval(Duration::from_secs(1));
+    checks.pass("user", start);
+    assert!(checks.fresh("user", start + Duration::from_millis(999)));
+    assert!(!checks.fresh("user", later));
+    assert!(
+        !checks.fresh("admin", start),
+        "each guard is checked on its own"
+    );
+
+    let grants = Grants::roles_only(["member"]).unwrap();
+    checks.remember("user", start, &grants);
+    assert_eq!(checks.grants("user", start), Some(grants.clone()));
+    assert_eq!(checks.grants("user", later), None);
+    checks.remember("user", later, &grants);
+    assert_eq!(checks.grants("user", later), None, "grants follow a pass");
+    checks.pass("user", later);
+    assert_eq!(checks.grants("user", later), None, "a new pass reads again");
+    checks.fail("user");
+    assert!(!checks.fresh("user", later));
 }
 
 #[test]

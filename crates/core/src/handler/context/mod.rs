@@ -1,4 +1,5 @@
 mod access;
+mod recheck;
 #[cfg(test)]
 mod tests;
 
@@ -10,9 +11,10 @@ use crate::plugin::AppState;
 use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext};
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
+use recheck::ConnectionChecks;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 /// handler 与 plugin 共用的应用上下文。只带 `AppState` 与可选的 `RequestContext`，
 /// 让第三方 plugin 依赖 kxed-core 就能取到 state、config 与 identity。
@@ -20,7 +22,8 @@ use std::time::SystemTime;
 pub struct AppCtx {
     request: Option<RequestContext>,
     state: AppState,
-    connection: bool,
+    /// 长连接的上下文才有：这条连接上身份复查的节奏与上次复查的结果。
+    connection: Option<Arc<ConnectionChecks>>,
 }
 
 impl AppCtx {
@@ -29,7 +32,7 @@ impl AppCtx {
         Self {
             request: None,
             state,
-            connection: false,
+            connection: None,
         }
     }
 
@@ -39,15 +42,23 @@ impl AppCtx {
         Self {
             request: Some(request),
             state,
-            connection: false,
+            connection: None,
         }
     }
 
     /// host 为长连接构造上下文时调用：连接存续期间每次 `require_identity`、`grants` 与 `require_*` 都按认证记录复查身份并记录活动，
-    /// 升级之后的登出、撤销与过期在下一次检查时返回 401，认证存储不可用返回 503。
+    /// 升级之后的登出、撤销与过期在下一次检查时返回 401，认证存储不可用返回 503。复查的间隔用 [`AppCtx::revalidate_every`] 调。
     pub fn on_connection(mut self) -> Self {
-        self.connection = true;
+        self.connection = Some(Arc::default());
         self
+    }
+
+    /// 把这条长连接上的身份复查改成至多每 `interval` 一次：间隔内的检查只查本地到期，并复用上次读到的角色与权限，
+    /// 登出、撤销与授权变更最迟在下一个间隔生效。零是缺省，即每次检查都复查。不在长连接上的上下文没有这个节奏，调用不起作用。
+    pub fn revalidate_every(&self, interval: Duration) {
+        if let Some(connection) = &self.connection {
+            connection.set_interval(interval);
+        }
     }
 
     /// 从框架准入时写进请求扩展的 `RequestContext` 构造，与 handler 参数 `AppCtx` 同一结论；
@@ -144,7 +155,7 @@ impl AppCtx {
 
     /// HTTP 请求的身份在准入时已查过到期，长连接上的身份可能在升级之后到期。
     fn unexpired(&self, identity: Arc<Identity>) -> Result<Arc<Identity>, AppErr> {
-        if self.connection && identity.is_expired_at(SystemTime::now()) {
+        if self.connection.is_some() && identity.is_expired_at(SystemTime::now()) {
             return Err(AppErr::unauthorized());
         }
         Ok(identity)
@@ -173,22 +184,34 @@ impl AppCtx {
             .await
     }
 
-    /// 本地到期已查过；长连接上带认证记录的身份再经认证 plugin 复查并记录活动。
+    /// 本地到期已查过；长连接上带认证记录的身份再经认证 plugin 复查并记录活动，定了间隔的连接在间隔内不再复查。
     async fn current(&self, identity: Arc<Identity>) -> Result<Arc<Identity>, AppErr> {
-        if !self.connection || identity.auth_session().is_none() {
+        let Some(connection) = &self.connection else {
+            return Ok(identity);
+        };
+        let guard = identity.guard().as_str();
+        let now = Instant::now();
+        if connection.fresh(guard, now) {
             return Ok(identity);
         }
-        let Some(revalidation) = self.state::<IdentityRevalidation>() else {
-            return Err(AppErr::authentication_unavailable());
-        };
-        match revalidation
-            .still_valid(identity.clone(), Initiator::Client)
-            .await
-        {
-            Some(true) => Ok(identity),
-            Some(false) => Err(AppErr::unauthorized()),
-            None => Err(AppErr::authentication_unavailable()),
+        if identity.auth_session().is_some() {
+            let Some(revalidation) = self.state::<IdentityRevalidation>() else {
+                return Err(AppErr::authentication_unavailable());
+            };
+            match revalidation
+                .still_valid(identity.clone(), Initiator::Client)
+                .await
+            {
+                Some(true) => {}
+                Some(false) => {
+                    connection.fail(guard);
+                    return Err(AppErr::unauthorized());
+                }
+                None => return Err(AppErr::authentication_unavailable()),
+            }
         }
+        connection.pass(guard, now);
+        Ok(identity)
     }
 
     pub async fn require_role(&self, role: &str) -> Result<(), AppErr> {
@@ -199,7 +222,21 @@ impl AppCtx {
         self.grants().await?.require_permission(permission)
     }
 
+    /// 定了复查间隔的连接在间隔内复用上次读到的结果，不再调用来源。
     async fn grants_of(&self, identity: Arc<Identity>) -> Result<Grants, AppErr> {
+        let checks = self.connection.as_deref();
+        let guard = identity.guard().as_str();
+        if let Some(known) = checks.and_then(|checks| checks.grants(guard, Instant::now())) {
+            return Ok(known);
+        }
+        let grants = self.read_grants(&identity).await?;
+        if let Some(checks) = checks {
+            checks.remember(guard, Instant::now(), &grants);
+        }
+        Ok(grants)
+    }
+
+    async fn read_grants(&self, identity: &Identity) -> Result<Grants, AppErr> {
         let Some(registry) = self.state::<GuardAccessRegistry>() else {
             static LOGGED: AtomicBool = AtomicBool::new(false);
             if !LOGGED.swap(true, Ordering::Relaxed) {
@@ -210,24 +247,21 @@ impl AppCtx {
             }
             return Ok(Grants::default());
         };
-        registry
-            .grants_detailed(&identity)
-            .await
-            .map_err(|failure| {
-                // 响应不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的来源故障或数据不合规。
-                let guard = identity.guard();
-                if let Some(suppressed) = registry.admit_unavailable_log(guard.as_str()) {
-                    tracing::warn!(
-                        guard = %guard,
-                        error = %failure.error,
-                        timed_out = failure.timed_out,
-                        elapsed = ?failure.elapsed,
-                        suppressed,
-                        "authorization unavailable"
-                    );
-                }
-                AppErr::from(failure.error)
-            })
+        registry.grants_detailed(identity).await.map_err(|failure| {
+            // 响应不带原因；只用 require_* 的应用靠这条日志看到是哪个 guard 的来源故障或数据不合规。
+            let guard = identity.guard();
+            if let Some(suppressed) = registry.admit_unavailable_log(guard.as_str()) {
+                tracing::warn!(
+                    guard = %guard,
+                    error = %failure.error,
+                    timed_out = failure.timed_out,
+                    elapsed = ?failure.elapsed,
+                    suppressed,
+                    "authorization unavailable"
+                );
+            }
+            AppErr::from(failure.error)
+        })
     }
 }
 

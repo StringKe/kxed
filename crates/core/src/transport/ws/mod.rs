@@ -117,6 +117,12 @@ impl Ws {
             .is_some_and(|context| context.identity_unavailable_for(guard))
     }
 
+    /// 消息很密的连接给身份复查定一个间隔，例如 `socket.revalidate_every(Duration::from_secs(1))`：间隔内的
+    /// `require_identity`、`grants` 与 `require_*` 不读认证存储，登出与撤销最迟在下一个间隔生效。缺省每次检查都复查。
+    pub fn revalidate_every(&self, interval: Duration) {
+        self.app.revalidate_every(interval);
+    }
+
     pub async fn recv(&mut self) -> std::result::Result<Option<WsFrame>, AppErr> {
         if self.sink.is_terminated() {
             tokio::task::yield_now().await;

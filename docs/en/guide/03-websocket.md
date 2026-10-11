@@ -136,11 +136,25 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `send(event)` | Sends one typed Event to this connection only |
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
 | `identity()` / `identity_for(guard)` | Identity authenticated for the primary guard or the named guard on the HTTP upgrade request; `None` without an authentication plugin. This is a snapshot taken at the upgrade and is not checked again on the connection; use `require_identity` on the next row to tell whether the user is still signed in |
-| `require_identity().await?` / `require_identity_for(guard).await?` | For connections that require a signed-in user: no identity, or a sign-out, revocation or expiry after the upgrade, returns 401 `unauthorized`; a temporarily unavailable authentication store returns 503 `authentication_unavailable`. Every call checks the identity again and records activity; the cost of each check and how to check on an interval are in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动) |
-| `require_role(role).await?` / `require_permission(permission).await?` | Admit by role or permission: a missing one returns 403 `forbidden`; no identity, or a sign-out or revocation after the upgrade, returns 401; like `require_identity`, every call checks again, see [Roles and permissions](13-auth.md#roles-and-permissions) |
+| `require_identity().await?` / `require_identity_for(guard).await?` | For connections that require a signed-in user: no identity, or a sign-out, revocation or expiry after the upgrade, returns 401 `unauthorized`; a temporarily unavailable authentication store returns 503 `authentication_unavailable`. By default every call checks the identity again and records activity; the cost of each check is in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动) |
+| `require_role(role).await?` / `require_permission(permission).await?` | Admit by role or permission: a missing one returns 403 `forbidden`; no identity, or a sign-out or revocation after the upgrade, returns 401; it checks again at the same pace as `require_identity`, see [Roles and permissions](13-auth.md#roles-and-permissions) |
+| `revalidate_every(interval)` | Sets the interval at which this connection checks the identity again: within the interval the checks of the two rows above do not read the authentication store, and a sign-out, revocation or change of grants takes effect at the next interval at the latest; without this call every check revalidates |
 | `identity_unavailable()` / `identity_unavailable_for(guard)` | The authentication store of that guard was unavailable at upgrade, so a missing identity does not mean signed out |
 
 Like every other context, `Ws` calls `state`, `require_state`, `config` and `app()` directly, as well as `submit`, `emit`, `resident`, `push` and `broadcast`; every entry point is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
+
+On a connection with dense messages, such as chat or real-time collaboration, set the interval once before the loop and keep checking on every message inside it:
+
+<!-- not compiled: shows the shape only; handle is defined by the application -->
+```rust,ignore
+socket.revalidate_every(std::time::Duration::from_secs(1));
+while let Some(frame) = socket.recv().await? {
+    socket.require_role("member").await?;
+    handle(&socket, frame).await?;
+}
+```
+
+One second is the pace at which SSE and Livecell server pushes check again.
 
 How `recv` ends and fails:
 
