@@ -94,7 +94,7 @@ groups:
           severity: warning
         annotations:
           summary: kxed session store is local to one process in a cluster
-          description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store by setting redis.url so session.backend = "auto" selects Redis (facade feature session-redis) or by using SessionPlugin::sql on a shared database, or list session in fabric.allow_process_local if every request of a user reaches this process.
+          description: This process joined a multi-node mesh while its session store keeps sessions in process memory, so a user routed to another process loses the session. Switch to a shared store by setting redis.url so session.backend = "auto" selects Redis (facade feature session-redis), or by registering SeaOrmPlugin on a shared database and setting session.backend = "database", or list session in fabric.allow_process_local if every request of a user reaches this process.
 
       - alert: KxedCacheProcessLocal
         expr: kxed_cache_degraded == 1

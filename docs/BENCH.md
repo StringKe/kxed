@@ -168,7 +168,7 @@ perf-smoke 的两项放宽是 S16 预算或任一面过载恢复首次 FAIL 时�
 | Task 放置亲和 key | namespace 与 key 各最多 256 bytes，key 必须非空且是合法 UTF-8 | `capabilities/task/src/identity/affinity.rs` |
 | Process blocking pool | 1..=32 worker，global queue 1024 项，满载同步拒绝 | `crates/core/src/plugin/task_group/blocking.rs` |
 | Security request | body 最多 1GiB；可信转发 header 合计最多 2048 bytes；rate key bucket 最多 65536 | `plugins/security/src/config/mod.rs`、`plugins/security/src/rate.rs` |
-| Session | record 最多 1MiB；memory store 已登录池与匿名池各最多 1000000 条；两池容量之和乘 record 上限的逻辑 payload 最多 256MiB | `plugins/session/src/config/mod.rs` |
+| Session | record 最多 1MiB；memory store 已登录池与匿名池各最多 1000000 条；两池容量之和乘 record 上限的逻辑 payload 最多 256MiB。database 与 Redis 后端不设条数上限：存量约为新建速率 × 存活期 × `session.max_record_bytes`，存活期对已登录 record 是 `session.expiry`，对匿名 record 是它与 `session.anonymous.ttl` 的较早者；Redis 按 key 的 `EXAT` 到期，SQL 过期行没有独立清理任务，每次 create 前至多删 64 条（`EXPIRED_SWEEP_BATCH`），长期没有新建时过期行留在表里 | `plugins/session/src/config/mod.rs`、`plugins/session/src/sql/mod.rs` |
 | Auth password | 最多 32 并发；组合 memory 最多 524288KiB；组合 work 最多 4194304KiB-passes | `plugins/auth/src/config.rs` |
 | Authorization | 全部 guard 合计 policy 和 grouping 各最多 8192 条，public 与 protected path 合计最多 128 条；启动时每个带 policy 的 guard 编译一份按 principal 与 object 建索引的表和按 domain 分组的 grouping 链接，规模与该 guard 的配置条数成正比；运行期不缓存裁决结果；name 最多 256 bytes，object 与 path 最多 512 bytes，action 最多 32 bytes | `plugins/authz/src/config.rs`、`plugins/authz/src/engine.rs` |
 | Local cache | weighted bytes `1..=1GiB`；entry `1..=1048576`；最小 weight 同时执行两种上限 | `plugins/cache/src/config.rs` |

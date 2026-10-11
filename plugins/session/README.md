@@ -8,18 +8,18 @@ kxed-core = { git = "https://github.com/StringKe/kxed.git" }
 kxed-plugin-session = { git = "https://github.com/StringKe/kxed.git", features = ["storage-sqlite"] }
 ```
 
-git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)，PostgreSQL 与 MySQL 存储另需[依赖补丁](../../README.md#依赖补丁)。经 facade 使用时选 feature `session`、`session-redis` 或 `session-sqlite`、`session-postgres`、`session-mysql`。
+git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)，PostgreSQL 与 MySQL 存储另需[依赖补丁](../../README.md#依赖补丁)。经 facade 使用时选 feature `session`，Redis 后端加 `session-redis`，数据库后端加任一 `seaorm-*`，自建 `SqlSessionStore` 用 `session-sqlite`、`session-postgres`、`session-mysql`。
 
 后端有四种入口：
 
 | 入口 | 后端 | feature |
 |---|---|---|
-| `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在编入 `redis` feature（facade 为 `session-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`；`database` 用 `SqlSessionStore`，建在已注册的 `SeaOrmPlugin` 连接的库上，start 时建 `kxed_session_records` 表，没注册 `SeaOrmPlugin` 时预检与启动报 `session.backend = "database" requires SeaOrmPlugin` | `MokaStore` 总是编入；Redis 需要 `redis`；`database` 需要 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`（facade 开了 `session` 时任一 `seaorm-*` 驱动 feature 即可） |
-| `SessionPlugin::database()` | 与 `session.backend = "database"` 相同的 store，供内嵌 session 的组合 plugin（例如 `FlyAccountPlugin::database`）使用，应用直接改配置即可 | 同上 |
-| `SessionPlugin::sql(store)` | 应用自己构造的 `SqlSessionStore`，用于不经 `SeaOrmPlugin` 管理的连接 | 同上 |
+| `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在编入 `redis` feature（facade 为 `session-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`；`database` 用 `SqlSessionStore`，建在已注册的 `SeaOrmPlugin` 连接的库上，start 时建 `kxed_session_records` 表，没注册 `SeaOrmPlugin` 时预检与启动报 `session.backend = "database" requires SeaOrmPlugin` | `MokaStore` 总是编入；Redis 需要 `redis`；`database` 需要 `storage-sqlite`、`storage-postgres` 或 `storage-mysql` 并注册 `SeaOrmPlugin`；经 facade 时开 `session` 加任一 `seaorm-*` feature，它导出 `SeaOrmPlugin` 并打开同名 session 存储 |
+| `SessionPlugin::database()` | 与 `session.backend = "database"` 相同的 store，只给内嵌 session 的组合 plugin（例如 `FlyAccountPlugin::database`）用；应用写 `SessionPlugin::new()` 加 `session.backend = "database"` | 同上 |
+| `SessionPlugin::sql(store)` | 应用自己构造的 `SqlSessionStore`，用于不经 `SeaOrmPlugin` 管理的连接 | `storage-sqlite`、`storage-postgres` 或 `storage-mysql`（facade 为 `session-sqlite`、`session-postgres`、`session-mysql`） |
 | `SessionPlugin::backend(backend)` | 任何自定义 `SessionBackend`，不额外要求 `Clone` | 无 |
 
-`database`、`sql` 与 `backend` 自带 store：`database()` 与 `session.backend = "database"` 是同一种 store，`session.backend` 取 `auto` 或 `database`；`sql` 与 `backend` 要求 `session.backend` 保持 `auto`；写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
+`session.backend` 只决定 `new()` 的后端；`database()` 只接受 `auto` 或 `database`，`sql` 与 `backend` 自带 store，只接受 `auto`；写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
 
 `SessionPlugin::sql` 的 store 由应用建表与构造：
 

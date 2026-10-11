@@ -99,7 +99,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列；macros/ 是 `#[audit]` 实体属性宏
   search/                  SeaORM 业务数据的检索、分析与索引写入同步；数据库、内存、Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 与只读 TiDB Cloud Lake 引擎
   security/                headers、CORS、CSRF、WebSocket Origin、body limit、全局与按路径分档的 rate limit
-  session/                 Tower Sessions memory 或 Redis store
+  session/                 Tower Sessions memory、Redis 或 SQL store
   templates/               MiniJinja 服务端 HTML 模板渲染、模板目录配置与 autoreload
   livecell/                Server-Driven UI framework 与它的 kxed integration plugin
     engine/                组件 runtime、HTML 构建、wire protocol、morph、资产三层解析、browser runtime

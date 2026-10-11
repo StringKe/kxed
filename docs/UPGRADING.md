@@ -110,7 +110,7 @@ App::new()
     .plugin(SecurityPlugin::new());
 ```
 
-集群部署确认 `redis.url` 非空。要在没有 Redis 时启动失败而不是落到进程内实现，写 `backend = "redis"`。`SessionPlugin::database`、`SessionPlugin::sql` 与 `SessionPlugin::backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。SQL 数据库里的 session 用 `SqlSessionStore`（facade feature `session-sqlite`、`session-postgres`、`session-mysql`），由应用调用 `SqlSessionStore::migrate` 建表。
+集群部署确认 `redis.url` 非空。要在没有 Redis 时启动失败而不是落到进程内实现，写 `backend = "redis"`。数据库里的 session 与各构造器接受的 `session.backend` 取值以 [session-backend-database](#session-backend-database) 为准。
 
 ## process-local
 
