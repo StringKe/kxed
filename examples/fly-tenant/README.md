@@ -6,9 +6,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 
 - `SecurityPlugin`
 - `SeaOrmPlugin`（`from_connection` 接管迁移后的连接池，负责 readiness 探测与停机关池）
-- `SessionPlugin`
-- `AuthPlugin`
-- `FlyAccountPlugin`
+- `FlyAccountPlugin::database`（内含 `SessionPlugin` 与带 session 的 `AuthPlugin`，应用不再单独注册这两个）
 - `LivecellPlugin`
 
 `N=1` 与 `N>1` 使用同一份代码，只有配置不同。

@@ -71,6 +71,8 @@ mod database {
 pub struct FlyAccountPlugin {
     accounts: Arc<FlyAccounts>,
     stores: Option<database::Stores>,
+    /// `new` 构造的实例上调用了只对 `database` 生效的 builder，`check_config` 据此 fail-closed。
+    unforwarded: Option<&'static str>,
 }
 
 impl FlyAccountPlugin {
@@ -79,6 +81,7 @@ impl FlyAccountPlugin {
         Self {
             accounts,
             stores: None,
+            unforwarded: None,
         }
     }
 
@@ -90,7 +93,30 @@ impl FlyAccountPlugin {
         Self {
             stores: Some(database::Stores::new(&accounts)),
             accounts,
+            unforwarded: None,
         }
+    }
+
+    /// 同 `AuthPlugin::with_access`，作用于 Fly 账户登录的 guard；只对 [`Self::database`] 生效。
+    #[cfg(feature = "fly-database")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
+    pub fn with_access(mut self, access: Arc<dyn kxed_core::access::GuardAccess>) -> Self {
+        match &mut self.stores {
+            Some(stores) => stores.with_access(access),
+            None => self.unforwarded = Some("with_access"),
+        }
+        self
+    }
+
+    /// 同 `AuthPlugin::guard`，追加 Fly 账户之外的用户体系，例如 `auth.jwt.guard` 指向的 API guard；只对 [`Self::database`] 生效。
+    #[cfg(feature = "fly-database")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
+    pub fn guard(mut self, guard: kxed_plugin_auth::AuthGuard) -> Self {
+        match &mut self.stores {
+            Some(stores) => stores.guard(guard),
+            None => self.unforwarded = Some("guard"),
+        }
+        self
     }
 }
 
@@ -132,6 +158,9 @@ impl Plugin for FlyAccountPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
+        if let Some(method) = self.unforwarded {
+            return Err(format!("FlyAccountPlugin::{method} only configures the AuthPlugin inside FlyAccountPlugin::database; with FlyAccountPlugin::new, call {method} on the AuthPlugin you register").into());
+        }
         if let Some(stores) = &self.stores {
             stores.check_config(probe)?;
         }

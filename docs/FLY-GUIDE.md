@@ -624,7 +624,7 @@ impl NewsroomConfig {
 
 多个进程同时启动时迁移要串行。`kxed::plugins::seaorm::migrate_serialized::<Migrator>(&db, MigrationLock::new("newsroom.migrations"))` 取得全集群一致的迁移锁后执行全部待执行迁移，与 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 是同一套实现。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)；不想在启动路径上迁移时，部署前用同一个 binary 跑一次性管理命令（`App::run_command`）。
 
-认证记录与 session 两张表不进 `Migrator`，由下文的 `FlyAccountPlugin::database` 在启动时建出。
+认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表不进 `Migrator`，由下文的 `FlyAccountPlugin::database` 在启动时建出。
 
 本节的演示账户要在 plugin 启动之前写入，所以先建连接池并迁移，再注册 plugin；不需要在启动前写数据的应用直接写 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`。`DatabaseConfig::connect()` 按 `database` 配置建池，与 `SeaOrmPlugin` 用同一套参数，并在 `database.startup_timeout` 内重试多进程同时首次切 WAL 时的 SQLite BUSY 与 LOCKED。
 
@@ -929,7 +929,7 @@ async fn connect(
 
 `main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。闭包返回 `SeaOrmPlugin` 与 `FlyAccountPlugin` 两个 plugin。`SeaOrmPlugin` 在 shutdown 阶段关池，那时全部 plugin 的 drain 已经结束，在途请求与后台任务都已收尾。
 
-`FlyAccountPlugin::database` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建认证记录与 session 两张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致。要自己选认证存储或 session 后端时改用 `FlyAccountPlugin::new(accounts)`，另行注册 `SessionPlugin` 与带 session 的 `AuthPlugin`，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
+`FlyAccountPlugin::database` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致。所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。后台用户要按角色授权时写 `FlyAccountPlugin::database(accounts).with_access(roles)`，另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致。要自己选认证存储或 session 后端时改用 `FlyAccountPlugin::new(accounts)`，另行注册 `SessionPlugin` 与带 session 的 `AuthPlugin`，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，闭包的返回类型里有 `SeaOrmPlugin`，预检按类型认领这段配置并执行它的类型级判定，缺 `database.url` 时预检就报错。
 

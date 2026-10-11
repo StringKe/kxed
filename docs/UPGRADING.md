@@ -3268,9 +3268,9 @@ rg -n 'CallRetry|Retried|_RETRY' -g '*.rs'
 
 ## fly-account-database
 
-引入提交：`7e1a37be`（2026-10-10）
+引入提交：`7e1a37be`（2026-10-10）、Unreleased
 
-`SeaOrmAccountService::migrate` 删除，账户五张表改由 `SeaOrmAccountService::migrations()` 返回的迁移建出，记在 `seaql_migrations`，迁移名 `m20261011_000001_fly_account_tables`；已有库上表已存在，迁移只补记录、不改表。新增的 `FlyAccountPlugin::database(accounts)` 在 start 时建认证记录与 session 表并构造存储，认证记录的 namespace 从应用自定的字符串变为账户所属 guard 名（默认 `auth.default_guard`），因此升级后原有登录态与 token 全部失效，用户需要重新登录。
+`SeaOrmAccountService::migrate` 删除，账户五张表改由 `SeaOrmAccountService::migrations()` 返回的迁移建出，记在 `seaql_migrations`，迁移名 `m20261011_000001_fly_account_tables`；已有库上表已存在，迁移只补记录、不改表。新增的 `FlyAccountPlugin::database(accounts)` 在 start 时建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表并构造存储，认证记录的 namespace 从应用自定的字符串变为账户所属 guard 名（默认 `auth.default_guard`），因此升级后原有登录态与 token 全部失效，用户需要重新登录。
 
 ```bash
 rg -n 'SeaOrmAccountService::migrate|SqlAuthStore|SqlSessionStore|FlyAccountPlugin::new' -g '*.rs'
@@ -3308,7 +3308,7 @@ migrate_serialized::<Migrator>(&db, MigrationLock::new("app.migrations")).await?
 Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts)))
 ```
 
-迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。
+迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。原来挂在 `AuthPlugin` 上的 `with_access` 改写到 `FlyAccountPlugin::database(accounts).with_access(source)`，额外的 guard（包括 `auth.jwt.guard` 指向的 API guard）改写成 `.guard(AuthGuard::new("api")?)`。不能再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 报 `plugin capability .. is provided by both ..`，报错写明改法。这两个 builder 在 `FlyAccountPlugin::new` 上调用时启动失败。
 
 ## declared-names-report
 

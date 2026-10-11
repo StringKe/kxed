@@ -2,6 +2,7 @@
 //! start 时建表，各 hook 按 Session、Auth、Fly 账户的顺序转发，停机与回滚反序。
 
 use super::FlyAccounts;
+use kxed_core::access::GuardAccess;
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginId, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,
@@ -13,25 +14,57 @@ use std::sync::Arc;
 
 pub(super) struct Stores {
     session: SessionPlugin,
+    accounts: Arc<FlyAccounts>,
+    access: Option<Arc<dyn GuardAccess>>,
+    guards: Vec<AuthGuard>,
     auth: AuthPlugin,
 }
 
 impl Stores {
     pub(super) fn new(accounts: &Arc<FlyAccounts>) -> Self {
-        let auth = match accounts.guard() {
-            None => AuthPlugin::new()
-                .with_database(accounts.clone())
-                .with_sessions(),
-            Some(guard) => AuthPlugin::new().guard(
-                AuthGuard::from(guard.clone())
-                    .with_database(accounts.clone())
-                    .with_sessions(),
-            ),
-        };
-        Self {
+        let mut stores = Self {
             session: SessionPlugin::database(),
-            auth,
-        }
+            accounts: accounts.clone(),
+            access: None,
+            guards: Vec::new(),
+            auth: AuthPlugin::new(),
+        };
+        stores.assemble();
+        stores
+    }
+
+    pub(super) fn with_access(&mut self, access: Arc<dyn GuardAccess>) {
+        self.access = Some(access);
+        self.assemble();
+    }
+
+    pub(super) fn guard(&mut self, guard: AuthGuard) {
+        self.guards.push(guard);
+        self.assemble();
+    }
+
+    /// 账户 guard 已推进 `AuthPlugin` 后无法再改，builder 每次从零件重建，调用顺序因此不影响结果。
+    fn assemble(&mut self) {
+        let validator = self.accounts.clone();
+        let auth = match self.accounts.guard() {
+            None => {
+                let auth = AuthPlugin::new().with_database(validator).with_sessions();
+                match &self.access {
+                    Some(access) => auth.with_access(access.clone()),
+                    None => auth,
+                }
+            }
+            Some(name) => {
+                let account = AuthGuard::from(name.clone())
+                    .with_database(validator)
+                    .with_sessions();
+                AuthPlugin::new().guard(match &self.access {
+                    Some(access) => account.with_access(access.clone()),
+                    None => account,
+                })
+            }
+        };
+        self.auth = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
     }
 
     pub(super) fn embedded() -> Vec<PluginId> {

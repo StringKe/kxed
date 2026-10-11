@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// 认证记录存储：构造时给出的实例，或 start 时在 `SeaOrmPlugin` 的库上建表并构造的 `SqlAuthStore`。
+#[derive(Clone)]
 pub(crate) enum GuardStore {
     Ready(Arc<dyn AuthStore>),
     #[cfg(feature = "storage-sql")]
@@ -54,7 +55,7 @@ impl GuardStore {
 }
 
 /// 一套用户体系的声明：名字、认证记录存储、账户 validator、角色权限来源与是否接受 cookie 登录。
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct AuthGuard {
     pub(crate) name: Option<GuardName>,
     pub(crate) store: Option<(GuardStore, SharedValidator)>,

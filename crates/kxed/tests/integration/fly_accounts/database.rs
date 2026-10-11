@@ -1,7 +1,11 @@
 use super::service::Directory;
+use kxed::access::{AccessFuture, Grants, GuardAccess};
 use kxed::config::ConfigLoader;
+use kxed::identity::Identity;
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::seaorm::SeaOrmPlugin;
+use kxed::plugins::session::SessionPlugin;
 use kxed::App;
 use serde_json::json;
 use std::sync::Arc;
@@ -25,11 +29,26 @@ fn sections() -> ConfigLoader {
 }
 
 fn direct() -> App {
+    with_config(config())
+}
+
+fn with_config(config: ConfigLoader) -> App {
     App::new()
-        .config(config())
+        .config(config)
         .plugin(SeaOrmPlugin::new())
         .plugin(FlyAccountPlugin::database(accounts()))
         .plugin(LivecellPlugin::new())
+}
+
+async fn check_and_start_errors(app: impl Fn() -> App) -> (String, String) {
+    let checked = app().check_config().errors.join("\n");
+    let started = app()
+        .start()
+        .await
+        .err()
+        .expect("start must fail")
+        .to_string();
+    (checked, started)
 }
 
 fn deferred() -> App {
@@ -55,6 +74,86 @@ async fn the_database_entry_reads_the_session_and_auth_sections_in_the_check_and
             .await
             .unwrap_or_else(|error| panic!("{path}: {error}"));
         running.shutdown().await.unwrap();
+    }
+}
+
+/// `plugins_with` 的闭包在预检里不执行，所以只用 `App::plugin` 这条路径证明两边同一结论。
+#[tokio::test]
+async fn a_configured_session_backend_fails_the_check_and_start_alike() {
+    let (checked, started) = check_and_start_errors(|| {
+        with_config(
+            config()
+                .with_override("session.backend", json!("memory"))
+                .unwrap(),
+        )
+    })
+    .await;
+    for message in [checked, started] {
+        assert!(
+            message.contains("leave session.backend = \"auto\""),
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_separate_auth_plugin_beside_the_database_entry_names_the_fix() {
+    let (checked, started) = check_and_start_errors(|| direct().plugin(AuthPlugin::new())).await;
+    for message in [checked, started] {
+        assert!(message.contains("AuthCapability"), "{message}");
+        assert!(
+            message.contains("remove the separately registered"),
+            "{message}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_separate_session_plugin_beside_the_database_entry_names_the_fix() {
+    let (checked, started) = check_and_start_errors(|| direct().plugin(SessionPlugin::new())).await;
+    for message in [checked, started] {
+        assert!(message.contains("SessionCapability"), "{message}");
+        assert!(
+            message.contains("remove the separately registered"),
+            "{message}"
+        );
+        assert!(
+            message.contains("through an entry that does not include"),
+            "{message}"
+        );
+    }
+}
+
+struct NoGrants;
+
+impl GuardAccess for NoGrants {
+    fn grants<'a>(&'a self, _: &'a Identity) -> AccessFuture<'a> {
+        Box::pin(async { Ok(Grants::default()) })
+    }
+}
+
+#[tokio::test]
+async fn an_auth_builder_on_the_plain_entry_fails_the_check_and_start_alike() {
+    let (checked, started) = check_and_start_errors(|| {
+        let accounts = accounts();
+        let store = Arc::new(MemoryAuthStore::new(16).unwrap());
+        App::new()
+            .config(sections())
+            .plugin(SessionPlugin::new())
+            .plugin(
+                AuthPlugin::new()
+                    .with_store(store, accounts.clone())
+                    .with_sessions(),
+            )
+            .plugin(FlyAccountPlugin::new(accounts).with_access(Arc::new(NoGrants)))
+            .plugin(LivecellPlugin::new())
+    })
+    .await;
+    for message in [checked, started] {
+        assert!(
+            message.contains("call with_access on the AuthPlugin you register"),
+            "{message}"
+        );
     }
 }
 

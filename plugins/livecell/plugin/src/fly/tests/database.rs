@@ -2,11 +2,15 @@
 
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts};
+use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::PluginHarness;
-use kxed_plugin_auth::AuthGuards;
+use kxed_core::Identity;
+use kxed_plugin_auth::{AuthGuard, AuthGuards, AuthPlugin, MemoryAuthStore};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugin_seaorm::SeaOrmPlugin;
-use kxed_plugin_session::{SessionStoreHandle, SessionStoreLocality, SessionStoreScope};
+use kxed_plugin_session::{
+    SessionPlugin, SessionStoreHandle, SessionStoreLocality, SessionStoreScope,
+};
 use std::sync::Arc;
 
 fn accounts() -> Arc<FlyAccounts> {
@@ -14,10 +18,22 @@ fn accounts() -> Arc<FlyAccounts> {
 }
 
 fn harness(accounts: Arc<FlyAccounts>) -> PluginHarness {
+    harness_with(FlyAccountPlugin::database(accounts))
+}
+
+fn harness_with(plugin: FlyAccountPlugin) -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
-        .plugin(FlyAccountPlugin::database(accounts))
+        .plugin(plugin)
+}
+
+struct NoGrants;
+
+impl GuardAccess for NoGrants {
+    fn grants<'a>(&'a self, _: &'a Identity) -> AccessFuture<'a> {
+        Box::pin(async { Ok(Grants::default()) })
+    }
 }
 
 #[tokio::test]
@@ -88,4 +104,87 @@ async fn a_configured_session_backend_fails_closed_before_any_table_is_created()
         .expect("session.backend must stay auto")
         .to_string();
     assert!(message.contains("session.backend"), "{message}");
+}
+
+/// 账户 guard 是默认 guard 或具名 guard 时，`with_access` 都挂到 Fly 账户登录的那个 guard 上，与 builder 调用顺序无关。
+#[tokio::test]
+async fn with_access_attaches_to_the_guard_the_accounts_sign_into() {
+    let named = || {
+        let directory = Arc::new(Directory::default());
+        let accounts = FlyAccounts::new("/account", "/admin", directory).unwrap();
+        Arc::new(accounts.with_guard("admin").unwrap())
+    };
+    let cases = [
+        (
+            FlyAccountPlugin::database(accounts()).with_access(Arc::new(NoGrants)),
+            "user",
+        ),
+        (
+            FlyAccountPlugin::database(named()).with_access(Arc::new(NoGrants)),
+            "admin",
+        ),
+        (
+            FlyAccountPlugin::database(named())
+                .guard(AuthGuard::new("api").unwrap())
+                .with_access(Arc::new(NoGrants)),
+            "admin",
+        ),
+    ];
+    for (plugin, guard) in cases {
+        let mut running = harness_with(plugin).boot().await.unwrap();
+        let access = running.require_state::<GuardAccessRegistry>().unwrap();
+        assert!(access.contains(guard), "{guard}");
+        running.shutdown().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn an_extra_guard_lets_auth_jwt_guard_name_an_api_guard() {
+    let undeclared = harness(accounts())
+        .config_override("auth.jwt.guard", "api")
+        .boot()
+        .await
+        .err()
+        .expect("an undeclared JWT guard must fail")
+        .to_string();
+    assert!(
+        undeclared.contains("configured but not declared"),
+        "{undeclared}"
+    );
+    let plugin = FlyAccountPlugin::database(accounts()).guard(AuthGuard::new("api").unwrap());
+    let mut running = harness_with(plugin)
+        .config_override("auth.jwt.guard", "api")
+        .boot()
+        .await
+        .unwrap();
+    let guards = running.require_state::<AuthGuards>().unwrap();
+    assert!(guards.is_declared("api"));
+    assert!(guards
+        .get("user")
+        .is_some_and(|sessions| sessions.supports_sessions()));
+    running.shutdown().await.unwrap();
+}
+
+/// `new` 不内含 `AuthPlugin`，builder 不能静默丢掉，报错指向应用自己注册的 `AuthPlugin`。
+#[tokio::test]
+async fn the_auth_builders_on_the_plain_entry_fail_closed() {
+    let accounts = accounts();
+    let store = Arc::new(MemoryAuthStore::new(16).unwrap());
+    let message = PluginHarness::new()
+        .plugin(SessionPlugin::new())
+        .plugin(
+            AuthPlugin::new()
+                .with_store(store, accounts.clone())
+                .with_sessions(),
+        )
+        .plugin(FlyAccountPlugin::new(accounts).with_access(Arc::new(NoGrants)))
+        .boot()
+        .await
+        .err()
+        .expect("with_access on FlyAccountPlugin::new must fail")
+        .to_string();
+    assert!(
+        message.contains("call with_access on the AuthPlugin you register"),
+        "{message}"
+    );
 }
