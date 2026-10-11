@@ -192,7 +192,7 @@ Typesense 首次重建时先删除与别名同名的 collection 再建别名。�
 
 ## 启动建索引
 
-`SearchPlugin` 启动时对 registry 登记的每个实体调用一次 `ensure_index`，不论是否开启同步。引擎返回 `Unavailable` 时只写 warn，启动与 readiness 不受影响，`Search` 记下这些索引，在首次 `keys`、`search`、`sync`、`remove` 或 `flush` 该索引前补建；补建仍不可达时这次调用返回 `Unavailable`，不读写，下一次调用再补建。同一索引同一时刻只有一次补建在途：并发的首次调用排队等它，成功后一起继续，失败时排队的调用拿到同一个错误，不各自重发；全部索引补建完成后读写路径不再加锁。`prepare` 与 relay 建好索引后撤下这条记录。其他错误（例如已有索引的 mapping 与 schema 冲突）让启动失败，不带着与 schema 不符的索引运行。
+`SearchPlugin` 启动时对 registry 登记的每个实体调用一次 `ensure_index`，不论是否开启同步。引擎返回 `Unavailable` 时只写 warn，启动与 readiness 不受影响，`Search` 记下这些索引，在首次 `keys`、`search`、`sync`、`remove` 或 `flush` 该索引前补建；补建仍不可达时这次调用返回 `Unavailable`，不读写，下一次调用再补建。同一索引同一时刻只有一次补建在途：并发的首次调用排队等它，成功后一起继续，失败时排队的调用拿到同一个错误，不各自重发；已建成的索引读写不加锁，不受其他仍在补建的索引影响。`prepare` 与 relay 建好索引后撤下这条记录。其他错误（例如已有索引的 mapping 与 schema 冲突）让启动失败，不带着与 schema 不符的索引运行。
 
 ## 改字段类型
 
