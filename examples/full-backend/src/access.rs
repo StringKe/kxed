@@ -1,9 +1,11 @@
 //! 推送、广播、Task 与 WebSocket uid 绑定只接受部署密钥 `auth.jwt.secret` 签发的 HS256 JWT。
 //! 其余校验规则写成最高优先级 override：只挂载部分文件的配置目录也无法关闭保护。
 
+use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::axum::extract::FromRequestParts;
 use kxed::axum::http::request::Parts;
 use kxed::config::{ConfigError, ConfigRepository};
+use kxed::identity::Identity;
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
@@ -54,24 +56,29 @@ pub(super) fn local_keys_on_loopback(repository: &ConfigRepository) -> Result<()
 }
 
 pub(super) fn install(app: App) -> App {
-    app.plugin(AuthPlugin::new())
+    app.plugin(AuthPlugin::new().with_access(ClaimRoles))
         .config_rule(|config| Ok(local_keys_on_loopback(config)?))
 }
 
-/// 推送、广播和 Task 入口只接受带 `role=operator` claim 的身份；普通用户 token 只能绑定自己的 uid。
+/// JWT 已由部署密钥签名，`role` claim 直接作为角色，不查库。
+struct ClaimRoles;
+
+impl GuardAccess for ClaimRoles {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::roles_only(identity.metadata(ROLE_CLAIM))?)
+    }
+}
+
+/// 推送、广播和 Task 入口要求 `operator` 角色，缺少时 403 `forbidden`；普通用户 token 只能绑定自己的 uid。
+/// 写成提取器放在参数首位，请求体解析之前就拒绝。
 pub(super) struct Operator;
 
 impl<S: Send + Sync> FromRequestParts<S> for Operator {
     type Rejection = AppErr;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
-        let identity = AppCtx::from_request_parts(parts, state)
-            .await?
-            .require_identity()?;
-        if identity.metadata(ROLE_CLAIM) == Some(OPERATOR_ROLE) {
-            Ok(Self)
-        } else {
-            Err(AppErr::new(StatusCode::FORBIDDEN, "operator role required"))
-        }
+        let ctx = AppCtx::from_request_parts(parts, state).await?;
+        ctx.require_role(OPERATOR_ROLE).await?;
+        Ok(Self)
     }
 }

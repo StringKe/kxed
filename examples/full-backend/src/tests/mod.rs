@@ -231,6 +231,8 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
         for path in PROTECTED_POSTS {
             let response = post_json(address, path, &body, Some(&user)).await;
             assert_eq!(response.status, 403, "{path}: {}", response.body);
+            let body: kxed::serde_json::Value = kxed::serde_json::from_str(&response.body).unwrap();
+            assert_eq!(body["error"], "forbidden", "{path}");
         }
         let (status, _socket) = upgrade(address, "/ws", Some(&user)).await;
         assert_eq!(status, 101);

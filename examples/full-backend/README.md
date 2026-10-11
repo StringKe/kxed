@@ -113,7 +113,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 
 ## 安全边界
 
-`access.rs` 安装 `AuthPlugin`，只接受用 `auth.jwt.secret` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 与 `/openapi.json` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
+`access.rs` 安装 `AuthPlugin`，只接受用 `auth.jwt.secret` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。`with_access(ClaimRoles)` 把 `role` claim 作为角色，operator 入口的 `Operator` 提取器调用 `ctx.require_role("operator").await?`，缺少角色时返回 403 `forbidden`，写法与 [认证教程的角色与权限](../../docs/guide/13-auth.md#角色与权限) 相同。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 与 `/openapi.json` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
 
 | 入口 | 无凭据 | 普通用户 token | `role=operator` token |
 | --- | --- | --- | --- |
