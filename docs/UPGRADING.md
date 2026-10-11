@@ -3654,7 +3654,7 @@ IdentityRevalidation::new(move |identity, initiator| async move {
 
 ## commands
 
-引入提交：Unreleased
+引入提交：`0b1a79ad`（2026-10-11）
 
 应用 binary 自带运维命令：`#[kxed::main]` 记下命令行，`App::run()` 与 `App::supervise()` 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出。随之有四处变化：
 
@@ -3724,7 +3724,7 @@ RUN /usr/local/bin/my-app config check
 
 ## method-route
 
-引入提交：Unreleased
+引入提交：`0b1a79ad`（2026-10-11）
 
 prelude 与 `kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options` 改为 kxed 自己的包装，返回 `kxed::http::MethodRoute`，它记下注册了哪些方法，`./app routes` 据此列出 METHOD。`Router::route` 只收 `MethodRoute`，链式 `get(a).post(b)` 与 `.layer(..)` 写法不变。原生 `kxed::axum::Router` 不收 `MethodRoute`。
 
@@ -3752,7 +3752,7 @@ let native = kxed::axum::Router::new().route("/stats", get(stats).into_axum());
 
 ## node-stat-kind
 
-引入提交：Unreleased
+引入提交：`c2276880`（2026-10-11）
 
 `stat --cluster` 新增 Fabric wire kind `KIND_NODE_STAT = 31`，`KIND_RESERVED` 由 31 提到 32，`#[dispatch]` 共用的 `DISPATCH_KIND`（`KIND_RESERVED + 1`）由 32 变为 33，`HELLO_VERSION` 抬到 12。版本 11 与 12 的进程建不成 Fabric session。只有自建 assembly、直接用 `kxed_fabric` kind 常量的代码要改。
 
@@ -3776,7 +3776,7 @@ const MY_KIND: u16 = kxed_fabric::KIND_RESERVED + 1; // 现在是 33
 
 ## fly-new-account-path
 
-引入提交：Unreleased
+引入提交：`0c19cd7f`（2026-10-11）
 
 `NewAccount` 从 `kxed::plugins::livecell::fly::seaorm::account` 移到 `kxed::plugins::livecell::fly::account`，与新增的 `AccountAdmin` 合同同在账户模块，不再要求 `seaorm` feature。旧路径删除。
 
@@ -3801,7 +3801,7 @@ use kxed::plugins::livecell::fly::seaorm::account::PasswordParams;
 
 ## cron-read-error-not-copy
 
-引入提交：Unreleased
+引入提交：`489f7dbb`（2026-10-11）
 
 `CronReadError` 新增 `UnknownTask(String)`（`TaskService::cron_schedules_named` 收到未注册的名字，404 `task_not_found`）并去掉 `Copy`，仍是 `Clone`。`TaskStore` 新增带缺省实现的 `dead_census()`，返回 `Vec<kxed_task::storage::DeadCount>`；缺省实现逐页翻 `list_dead`。
 
@@ -3827,7 +3827,7 @@ report(error);
 
 ## seaorm-command-process
 
-引入提交：Unreleased
+引入提交：`0b1a79ad`（2026-10-11）
 
 `SeaOrmPlugin::migrate::<M>(lock)` 登记的迁移只在服务进程启动时自动执行，执行运维命令的命令进程不再迁移；迁移改由 `./app migrate status`、`migrate up [--steps N]` 与 `migrate down [--steps N]` 管理，三者共用同一把迁移锁；这三条命令只在打开 `seaorm-migration` feature 并注册了 `SeaOrmPlugin` 时出现。应用自己的启动档命令遇到表还没迁移时，先运行 `migrate up` 或先启动一次服务。
 
