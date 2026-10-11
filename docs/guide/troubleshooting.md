@@ -2,7 +2,7 @@
 
 验证结果与教程写的预期不一致、进程起不来或配置没生效时，按下表从现象查起。
 
-先看进程自己的输出：`main` 返回的错误打印在 stderr，warn、error 与配置来源日志写在 stdout，`run()` 默认安装这份日志，调用了 `.without_logging()` 的应用要自己装 subscriber。启动成功时最后一行是 `kxed ready`，带版本与实际监听的全部地址。
+先看进程自己的输出：`main` 返回的错误打印在 stderr，warn、error 与配置来源日志写在 stdout，`run()` 默认安装这份日志，调用了 `.without_logging()` 的应用要自己装 subscriber。启动成功时最后一行是 `kxed ready`，带版本与实际监听的全部地址。执行运维命令的进程不同：日志与错误都写 stderr，缺省级别是 `warn`，stdout 只有命令的结果。
 
 | 现象 | 先看什么 | 处理 |
 |---|---|---|
@@ -32,5 +32,10 @@
 | `.within(&txn)` 返回 500 `task_transaction_wrong_database` | 事务所在的库是不是 `tasks.storage.url` 指向的库 | 方言、库或 schema 不同都会报这个错，同一服务器上另一个库里残留同名 Task 表也一样；另一台服务器上的同名库不报错，接纳会写进那台服务器；把 `tasks.storage.url` 指到事务所在的业务库，见 [提交与结果](04-tasks.md#提交与结果) |
 | `emit` 返回 500 `event_durable_storage_required` | 事件有 durable 订阅者，但 `TaskPlugin` 没有存储，多见于不经 `kxed::App`、自行注册 `TaskPlugin::new` 的 host 与测试 harness | 给 `TaskPlugin` 接 `with_sql_storage`、`with_redis_storage` 或 `with_storage`，或改由 `kxed::App` 启动，它按 `tasks.storage.url` 打开存储 |
 | `require_role` 或 `require_permission` 对所有用户都返回 403 | 日志里有没有 `guard has no GuardAccess source`（每个 guard 只写一次）或 `no authentication plugin publishes GuardAccess`（没有认证 plugin，进程只写一次） | 这个 guard 没有注册角色与权限来源；用 `AuthPlugin::with_access` 或 `AuthGuard::with_access` 注册 `GuardAccess`，用 `FlyAccountPlugin::database` 的应用写在它的 `with_access` 上，不另注册 `AuthPlugin`，见 [认证的角色与权限](13-auth.md#角色与权限) |
+| 命令看不到服务进程的 Task、死信或 Cron 计划，例如 `task dead list` 输出 `No dead letters.` | `cargo run -- about` 显示的环境名与 Task 存储后端（`task_storage`，`not opened` 表示应用没有 Task 声明、存储不会打开）；执行命令的工作目录、环境变量是否与服务进程相同；stderr 有没有「Task storage file .. was created by this command」的警告 | 缺省的 `tasks.storage.url` 是相对工作目录的 SQLite 文件，换目录执行会新建一份空库：回到服务进程的工作目录，或把 URL 写成绝对路径或共享库。环境不同时用 `--env <name>` 或同一份环境变量。没有共享存储时命令以 69 退出并在 stderr 说明原因。部署环境里的写法见 [执行运维命令](../../deploy/README.md#执行运维命令) |
+| 命令以 64 退出，错误说没有这条命令 | stderr 里的近似名建议，以及 `cargo run -- --help` 列出的命令 | 名字写错时按建议改。命令属于没注册的 plugin 时，错误之后有一行 `note:` 写出它属于哪个 plugin：注册该 plugin，`migrate` 另需 `seaorm-migration` feature。自己的命令要写 `#[derive(Command)]`，所在模块要编进 binary，见 [运维命令](09-commands.md#写一条命令) |
+| 原来传给应用的命令行参数被以 64 拒绝 | `#[kxed::main]` 记下命令行，`run()` 把第一个不是全局选项的参数当作命令 | 把参数改成环境变量或配置键，或写成一条 `#[derive(Command)]` 命令 |
+| 破坏性命令在脚本或 CI 里以 64 退出 | stdin 是不是终端 | 非终端下带 `--force`；终端上确认一次，提示带环境名与完整命令行，见 [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口) |
+| 命令的 `--json` 输出解析失败，混进了别的文本 | 多出的内容来自 stdout 还是 stderr | 框架只把结果写 stdout。管道只接 stdout；命令体里不写 `println!`，结果用 `Output` 返回 |
 | 发布前想确认配置 | `cargo run -- config check` 的报告 | `error:` 行列出全部问题，结论与退出码见 [配置预检](../CONFIGURATION.md#配置预检) |
 | 验证命令的输出与预期不一致 | `curl -s http://127.0.0.1:8080/metrics` 里对应的 `kxed_*` 指标，以及进程日志里同一时刻的 warn 与 error | 每次改完代码要重启进程；HTTP 错误响应带 JSON 的 `error` 字段时按 [HTTP 路由](02-http.md#路由与错误写法)、[后台任务](04-tasks.md#提交与读取结果的错误)、[Resident](06-resident.md#调用与错误)、[Result dispatch](11-dispatch.md#错误与分类) 的 code 表判断原因 |

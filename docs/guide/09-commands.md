@@ -82,7 +82,13 @@ async fn main() -> kxed::Result<()> {
 
 ## 验证
 
-服务进程刚启动时没有死信：
+先启动服务进程，后面提交的扣款由它执行：
+
+```bash run
+cargo run
+```
+
+另开一个终端，在同一个工程目录下执行命令。服务进程刚启动时没有死信：
 
 ```bash exec
 cargo run -- task dead list
@@ -155,7 +161,7 @@ order  7
 - 保留名只约束选项：长名不能是 `json`、`color`、`env`、`verbose`、`help`、`version`，短名不能是 `-v`、`-h`、`-V`，破坏性命令另保留 `--force`；位置参数的字段名不受限。
 - 类型 rustdoc 的第一段是 `--help` 里的说明，字段 rustdoc 是参数说明；`#[command(about = "..", long_about = "..")]` 与 `#[arg(help = "..")]` 覆盖 rustdoc。`kxed::command_group!("orders", "订单运维")` 给 `orders` 这个组写一行说明。
 - 没有 `long`、`short` 的字段是位置参数，`bool` 是 flag，`Option<T>` 可省，`Vec<T>` 可重复；`#[arg(long, short, default = 64)]` 写选项。字段类型要实现 `FromStr`，解析失败时以 64 退出并报出参数名。
-- `#[arg]` 还接受 `range = 1..=256`（端点是数字字面量，范围进帮助文本，范围外的值在解析时以 64 拒绝）、`value_name = "N"`（帮助里的占位名）、`required`（`Vec<T>` 至少给一个）、`conflicts_with = "field"` 与 `requires = "field"`（写另一个字段名）、`required_unless = "all"`（所列参数一个都没给时本参数必填，表达「id 或 `--all`」这类二选一，写在 `Option` 或 `Vec` 字段上，缺参数在确认提示之前以 64 报出）。
+- `#[arg]` 还接受 `range = 1..=256`（端点是数字字面量，只有下限时写半开的 `range = 1..`；范围进帮助文本，范围外的值在解析时以 64 拒绝）、`value_name = "N"`（帮助里的占位名）、`required`（`Vec<T>` 至少给一个）、`conflicts_with = "field"` 与 `requires = "field"`（写另一个字段名）、`required_unless = "all"`（所列参数一个都没给时本参数必填，表达「id 或 `--all`」这类二选一，写在 `Option` 或 `Vec` 字段上，缺参数在确认提示之前以 64 报出）。
 - `#[command(offline)]` 的命令只读配置、不启动 plugin，命令体里只有 `ctx.config` 与 `ctx.environment` 可用；缺省的启动档命令按下一节启动全部 plugin。`#[command(destructive)]` 的命令在终端上确认一次（提示带环境名与完整命令行，答否时以 1 退出），非终端要带 `--force`。
 - `run` 返回 `Output`：`Table`、`Record`（两者与 `Cell` 从 `kxed::command` 引入）、`Output::value(&serializable)` 或 `Output::text`，`--json` 时框架输出 JSON。表格行写元组 `table.push((order.id, order.name, order.total))`，各格经 `Into<Cell>`，只实现 `Display` 的值写 `Cell::display(value)`。结果只有一两个值时用 `Record`，`--json` 下是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令（`token="$(./app token ..)"`）。部分成功时返回 `output.failed()`，结果照常输出，命令以 1 退出。
 - 返回 `AppErr` 时退出码按错误决定，`usage_error(..)`（在 prelude 里）以 64 退出。命令体里直接用 `?`：`AppErr::internal(..)`、`String`、`io::Error` 与 `ctx.config::<T>()?` 的原因显示在 `error:` 行，不必为了让运维看到原因再包一层。

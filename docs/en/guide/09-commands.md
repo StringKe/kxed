@@ -82,7 +82,13 @@ async fn main() -> kxed::Result<()> {
 
 ## Verification
 
-A freshly started service process has no dead letters:
+Start the service process first; it runs the charge submitted below:
+
+```bash run
+cargo run
+```
+
+Open another terminal and run the commands in the same project directory. A freshly started service process has no dead letters:
 
 ```bash exec
 cargo run -- task dead list
@@ -155,7 +161,7 @@ The global option `--json` prints the result as one JSON document, `--env <name>
 - Reserved names apply to options only: a long name cannot be `json`, `color`, `env`, `verbose`, `help` or `version`, a short name cannot be `-v`, `-h` or `-V`, and a destructive command also reserves `--force`; the field name of a positional argument is unrestricted.
 - The first paragraph of the type's rustdoc is its description in `--help`, and a field's rustdoc describes the argument; `#[command(about = "..", long_about = "..")]` and `#[arg(help = "..")]` override the rustdoc. `kxed::command_group!("orders", "Order operations")` gives the `orders` group its one-line description.
 - A field without `long` or `short` is positional, `bool` is a flag, `Option<T>` may be left out and `Vec<T>` repeats; `#[arg(long, short, default = 64)]` writes an option. Field types implement `FromStr`; a value that does not parse exits 64 and names the argument.
-- `#[arg]` also takes `range = 1..=256` (number literals; the range shows in the help and a value outside it is rejected with 64 while parsing), `value_name = "N"` (the placeholder in the help), `required` (a `Vec<T>` needs at least one value), `conflicts_with = "field"` and `requires = "field"` (the name of another field), and `required_unless = "all"` (this argument is required when none of the listed ones is given, which expresses "an id or `--all`"; it goes on an `Option` or `Vec` field, and a missing argument exits 64 before the confirmation prompt).
+- `#[arg]` also takes `range = 1..=256` (number literals, or the half-open `range = 1..` for a lower bound only; the range shows in the help and a value outside it is rejected with 64 while parsing), `value_name = "N"` (the placeholder in the help), `required` (a `Vec<T>` needs at least one value), `conflicts_with = "field"` and `requires = "field"` (the name of another field), and `required_unless = "all"` (this argument is required when none of the listed ones is given, which expresses "an id or `--all`"; it goes on an `Option` or `Vec` field, and a missing argument exits 64 before the confirmation prompt).
 - A `#[command(offline)]` command reads only the configuration and starts no plugin, so its body can use only `ctx.config` and `ctx.environment`; the default boot command starts every plugin as the next section describes. A `#[command(destructive)]` command asks once on a terminal (the prompt shows the environment and the full command line, and answering no exits 1) and needs `--force` elsewhere.
 - `run` returns an `Output`: a `Table`, a `Record` (both, and `Cell`, come from `kxed::command`), `Output::value(&serializable)` or `Output::text`, rendered as JSON under `--json`. A table row is a tuple, `table.push((order.id, order.name, order.total))`, each cell converted through `Into<Cell>`; a value that only implements `Display` is written `Cell::display(value)`. Use a `Record` for a result of one or two values, so `--json` yields an object with keys; `Output::text` is only a JSON string under `--json`, and suits a command whose whole result is one value a shell captures as is (`token="$(./app token ..)"`). For a partial success return `output.failed()`: the result is printed as usual and the command exits 1.
 - An `AppErr` decides the exit code, and `usage_error(..)` (in the prelude) exits 64. Use `?` directly in the command body: the cause of `AppErr::internal(..)`, a `String`, an `io::Error` and `ctx.config::<T>()?` is shown on the `error:` line, so there is no need to wrap it again for the operator to see it.
