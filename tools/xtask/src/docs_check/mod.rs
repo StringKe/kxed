@@ -67,6 +67,9 @@ mod repetition_tests;
 mod round_commands;
 #[cfg(test)]
 mod round_commands_tests;
+mod rule_tables;
+#[cfg(test)]
+mod rule_tables_tests;
 mod slug;
 mod snippets;
 #[cfg(test)]
@@ -123,6 +126,7 @@ const RULES: &[&str] = &[
     "details registered in docs/README.md appear only in their owner document",
     "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
     "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
+    "the rule tables in docs/README.md and CONTRIBUTING.md each list exactly the rule modules under tools/xtask/src/docs_check",
 ];
 
 pub fn run() -> Result<()> {
@@ -185,12 +189,12 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         let names: Vec<&str> = crate::doctor::TOOLS.iter().map(|tool| tool.name).collect();
         failures.extend(tools::check(&read(root, tools::CONTRIBUTING)?, &names));
     }
-    failures.extend(error_codes(root, tracked)?);
+    failures.extend(codes::run(root, tracked)?);
     if tracked.is_file(metrics::DESIGN) {
         failures.extend(metrics::labels(root, tracked)?);
     }
     if tracked.is_file(cluster_keys::CONFIGURATION) {
-        failures.extend(cluster_keys(root, tracked)?);
+        failures.extend(cluster_keys::run(root, tracked)?);
     }
     if tracked.is_file(process_local::SCALING) && tracked.is_file(process_local::TOPOLOGY) {
         let scaling = read(root, process_local::SCALING)?;
@@ -220,6 +224,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_dir(catalog::GUIDE_DIR) {
         failures.extend(guide_pages::run(root, tracked)?);
     }
+    failures.extend(rule_tables::run(root, tracked)?);
     Ok(failures)
 }
 
@@ -279,20 +284,6 @@ fn documents(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result
     Ok(failures)
 }
 
-fn cluster_keys(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
-    let mut failures = Vec::new();
-    let mut registered = BTreeSet::new();
-    for path in tracked.files().filter(|path| sources::is_production(path)) {
-        match cluster_keys::registered(path, &read(root, path)?) {
-            Ok(keys) => registered.extend(keys),
-            Err(problem) => failures.push(problem),
-        }
-    }
-    let source = read(root, cluster_keys::CONFIGURATION)?;
-    failures.extend(cluster_keys::check(&source, &registered));
-    Ok(failures)
-}
-
 /// 教程里的文件路径属于读者自己的工程，由 guide-check 重建验证，不按仓库树解析；
 /// 编号断档时 guide_pages 报错，这里仍按文件名认出分篇，避免同一问题再派生一串路径误报。
 fn readers_projects(tracked: &Tracked) -> Vec<String> {
@@ -312,35 +303,6 @@ fn readers_projects(tracked: &Tracked) -> Vec<String> {
         })
         .chain(single)
         .collect()
-}
-
-fn error_codes(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
-    let present: Vec<&str> = codes::DOCUMENTS
-        .iter()
-        .copied()
-        .filter(|document| tracked.is_file(document))
-        .collect();
-    if present.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut failures = Vec::new();
-    let mut produced = BTreeSet::new();
-    for path in tracked.files().filter(|path| sources::is_production(path)) {
-        let source = read(root, path)?;
-        if codes::is_source(&source) {
-            produced.extend(codes::codes(&source));
-        }
-    }
-    let documents = present
-        .iter()
-        .map(|document| Ok((*document, read(root, document)?)))
-        .collect::<Result<Vec<_>>>()?;
-    failures.extend(codes::check(
-        &produced,
-        &documents,
-        &sources::words(root, tracked, codes::PREFIXES)?,
-    ));
-    Ok(failures)
 }
 
 pub fn read(root: &Path, relative: &str) -> Result<String> {

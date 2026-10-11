@@ -3,8 +3,11 @@
 //! 来源按内容自动发现，新增的错误类型不需要登记就会被检查。
 
 use super::markdown::outline;
-use super::sources::identifier;
+use super::sources::{self, identifier};
+use super::{read, Tracked};
+use anyhow::Result;
 use std::collections::BTreeSet;
+use std::path::Path;
 
 pub const DOCUMENTS: &[&str] = &[
     "docs/SPEC.md",
@@ -95,4 +98,29 @@ pub fn check(
         ));
     }
     failures
+}
+
+/// 一份 [`DOCUMENTS`] 都没有的仓库（用例里的临时仓库）不检查。
+pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+    let present: Vec<&str> = DOCUMENTS
+        .iter()
+        .copied()
+        .filter(|document| tracked.is_file(document))
+        .collect();
+    if present.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut produced = BTreeSet::new();
+    for path in tracked.files().filter(|path| sources::is_production(path)) {
+        let source = read(root, path)?;
+        if is_source(&source) {
+            produced.extend(codes(&source));
+        }
+    }
+    let documents = present
+        .iter()
+        .map(|document| Ok((*document, read(root, document)?)))
+        .collect::<Result<Vec<_>>>()?;
+    let words = sources::words(root, tracked, PREFIXES)?;
+    Ok(check(&produced, &documents, &words))
 }

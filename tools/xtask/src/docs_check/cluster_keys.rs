@@ -2,7 +2,10 @@
 //! 的键必须已登记，「集群一致键」一节的表格必须与代码登记的集合逐项相同，运维才能照表核对指纹。
 
 use super::markdown::outline;
+use super::{read, sources, Tracked};
+use anyhow::Result;
 use std::collections::BTreeSet;
+use std::path::Path;
 
 pub const CONFIGURATION: &str = "docs/CONFIGURATION.md";
 const SECTION: &str = "集群一致键";
@@ -142,4 +145,17 @@ pub fn check(source: &str, registered: &BTreeSet<String>) -> Vec<String> {
         }
     }
     failures
+}
+
+pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
+    let mut failures = Vec::new();
+    let mut keys = BTreeSet::new();
+    for path in tracked.files().filter(|path| sources::is_production(path)) {
+        match registered(path, &read(root, path)?) {
+            Ok(found) => keys.extend(found),
+            Err(problem) => failures.push(problem),
+        }
+    }
+    failures.extend(check(&read(root, CONFIGURATION)?, &keys));
+    Ok(failures)
 }

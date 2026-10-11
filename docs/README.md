@@ -73,14 +73,15 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 某个 revision 实际跑过哪些验证 | [验收记录](verification/README.md) |
 | 上游依赖补丁与删除条件 | [`third_party/README.md`](../third_party/README.md) |
 
-`docs-check` 失败时按下表找对应规则的实现，规则清单以 `tools/xtask/src/docs_check/mod.rs` 的 `RULES` 为准，用例在同名 `_tests.rs`，没有时在 `tests.rs` 或 `references_tests.rs`：
+`docs-check` 失败时按下表找对应规则的实现，规则清单以 `tools/xtask/src/docs_check/mod.rs` 的 `RULES` 为准，用例在同名 `_tests.rs`，没有时在 `tests.rs` 或 `references_tests.rs`。表里的源文件与该目录下的规则模块一一对应，新增规则漏登记时 `docs-check` 失败：
 
 | 规则 | 源文件（`tools/xtask/src/docs_check/` 下） |
 | --- | --- |
 | 目录树与 LAYOUT 一致 | `layout.rs` |
 | 链接、锚点、仓库路径与 feature 名 | `links.rs`、`slug.rs`、`code_paths.rs`、`features.rs` |
 | 补丁表、补丁退役与编译期标记使用方、副本许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
-| 已删除 API 名 | `removed_names.rs` |
+| 已删除 API 名、升级指南到现行小节的链接 | `removed_names.rs`、`upgrading_links.rs` |
+| 运维命令名、教程命令表与破坏性命令清单 | `command_names.rs` |
 | Rust 代码块接入 doctest | `snippets.rs` |
 | 英文版与原文对应 | `translations.rs` |
 | full-backend 的 curl 带认证 | `curl.rs` |
@@ -91,8 +92,9 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 引用的报错原文 | `diagnostics.rs` |
 | repo fixture 清单 | `fixtures.rs` |
 | `non_exhaustive` 清单 | `non_exhaustive.rs` |
-| SPEC 错误类型表与 DESIGN session 后端取值对照枚举 | `enum_tables.rs` |
+| SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表 | `enum_tables.rs`、`prelude.rs` |
 | 段落重复、细节归属、教程页结构 | `repetition.rs`、`ownership.rs`、`guide_pages.rs` |
+| 本表、贡献指南的规则模块表与规则模块一一对应 | `rule_tables.rs` |
 
 按子系统的阅读顺序：
 
