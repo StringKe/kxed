@@ -120,7 +120,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 官方 plugin 的实例级判定：
 
-- `SessionPlugin::new()` 选中 memory store 时 `(session.memory.max_capacity + session.memory.anonymous_max_capacity) × session.max_record_bytes` 不超过 256 MiB。默认 `(12288 + 4096) × 16384` 恰好用满，调大一项要同时调小另一项。`session.backend` 与构造器的组合规则见下文配置表的 `session.backend` 行。
+- `SessionPlugin::new()` 选中 memory store 时 `(session.memory.max_capacity + session.memory.anonymous_max_capacity) × session.max_record_bytes` 不超过 256 MiB。默认 `(12288 + 4096) × 16384` 恰好用满，调大一项要同时调小另一项。`session.backend` 与构造器的组合规则见 [Session 配置](../plugins/session/README.md#config)。
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
@@ -395,9 +395,9 @@ ConfigLoader::with_default
 | `cache.redis.prefix` | `KXED__CACHE__REDIS__PREFIX` | `default`，1 到 64 字节可打印 ASCII，不含空白与 `:`；Redis 后端的 key 为 `kxed:cache:<prefix>:<generation>:<key>`，集群内必须一致 |
 | `cache.redis.max_value_bytes` | `KXED__CACHE__REDIS__MAX_VALUE_BYTES` | `1048576`，范围 1..=16777216；超限写入返回 `ValueTooLarge` 并让该 key 的旧值失效 |
 | `cache.redis.generation_refresh` | `KXED__CACHE__REDIS__GENERATION_REFRESH` | `1s`，范围 `100ms`..=`60s`；`invalidate_all` 递增 generation，其他进程最迟在这个间隔后可见。Redis 后端要求 `cache.time_to_live` 与 `cache.time_to_idle` 至少设一项 |
-| `session.backend` | `KXED__SESSION__BACKEND` | `auto`，可选 `memory`、`redis` 或 `database`；`memory` 与 `redis` 的选择规则与报错同 `cache.backend`，facade feature 为 `session-redis`；`database` 要求开任一 `seaorm-*` feature 并注册 `SeaOrmPlugin`，session 表在 start 时建出；`session-sqlite`、`session-postgres`、`session-mysql` 只编入 `SessionPlugin::sql` 用的 `SqlSessionStore`。应用写 `SessionPlugin::new()` 加这一项；`SessionPlugin::database()` 是同一个 store，只给内嵌 session 的组合 plugin 用，只接受 `auto` 或 `database`；`SessionPlugin::sql` 与 `SessionPlugin::backend` 自带 store，只接受 `auto`；写别的值 build 失败。进程内后端在集群里按 `fabric.allow_process_local` 的 `session` 判定，自定义后端不判定 |
+| `session.backend` | `KXED__SESSION__BACKEND` | `auto`；`SessionPlugin::new()` 的 store：进程内、Redis 或 `SeaOrmPlugin` 连接的库（`database`），取值、facade feature 与各构造器的组合规则见 [Session 配置](../plugins/session/README.md#config) |
 | `session.cookie.protection.mode` | `KXED__SESSION__COOKIE__PROTECTION__MODE` | `plaintext`，可选 `signed`、`private`；`signed` 防篡改，`private` 同时加密 cookie 值 |
-| `session.cookie.protection.key_base64` | `KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，预检同样以 78 退出。用 `openssl rand -base64 64 \| tr -d '\n'` 生成，集群内必须一致 |
+| `session.cookie.protection.key_base64` | `KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` | `null`；`mode` 为 `signed` 或 `private` 时必填，集群内必须一致；格式、长度上限与生成命令见 [Session 配置](../plugins/session/README.md#config) |
 | `security.rate_limit.backend` | `KXED__SECURITY__RATE_LIMIT__BACKEND` | `auto`，可选 `memory`、`redis`；选择规则与报错同 `cache.backend`，facade feature 为 `security-redis`。Redis 后端全集群共用一个计数，进程内后端在集群里按 `fabric.allow_process_local` 的 `rate_limit` 判定 |
 | `redis.url` | `KXED__REDIS__URL` | 空串，表示不使用 Redis：`RedisPlugin` 的 start 与 ready 直接返回，不提供 `RedisPool`，三个 `backend = "auto"` 落到进程内实现 |
 | `auth.default_guard` | `KXED__AUTH__DEFAULT_GUARD` | `user`；`AuthPlugin::with_*` 声明的 guard 名，见 [多用户体系](AUTH.md#多用户体系) |
@@ -441,7 +441,7 @@ ConfigLoader::with_default
 | `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
 
-`object_store.s3.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。
+表中 `cache`、`session`、`security`、`redis`、`auth` 与 `object_store` 的行是索引，完整取值与校验以 [官方插件](#官方插件) 一节所说的 plugin README 键表为准，`auth.stateful.*` 以 [认证配置](AUTH.md#配置) 为准。`object_store.s3.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。
 
 ## 可选 feature 的配置
 

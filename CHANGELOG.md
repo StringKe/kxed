@@ -497,6 +497,7 @@
 
 ### 仓库
 
+- `cargo xtask docs-check` 新增规则 `config_defaults`：同一个配置键出现在多张带缺省值列的键表里（配置参考、plugin README、教程）时，以行内代码写出的缺省值必须相同，失败信息列出全部位置；细节归属表写明框架配置键的主参考是配置参考，官方 plugin 的配置键以该 plugin README 的键表为准，`auth.stateful.*` 以认证合同为准。
 - fuzz 新增 target `dispatch_envelope`，覆盖跨进程 dispatch 帧的拆键与信封解码。
 - `cargo xtask release` 新增 `deploy-template` 步骤，verify-all 的 `deploy` 阶段新增 `template` 一步：把 `examples/hello` 复制成 `my-app` 工程，用 `deploy/template/Dockerfile` 构建、运行并检查 `9090` 上的 `/readyz`；设了 `KXED_SERVICES_REGISTRY` 时 `# syntax` 前端与基础镜像经镜像源拉取。
 - `kxed::testing::TestCluster::stop` 与 `cargo xtask` 多进程场景冻结节点前，macOS 上也检查节点是否持有共享 SQLite 文件的写锁（`fcntl(F_GETLK)`，进程状态用 `proc_pidinfo`），持锁就放行片刻再冻结；原来只有 Linux 检查，macOS 上偶尔冻住持写锁的节点，其余节点的 Task 存储一直 `SQLITE_BUSY`，mixed-cluster N=3 的房间结算因此停住。

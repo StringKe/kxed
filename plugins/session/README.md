@@ -52,7 +52,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.cookie.secure` | `true` | `SameSite=None` 时必须为 `true` |
 | `session.cookie.http_only` | `true` | 是否禁止 JavaScript 读取 cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
-| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白，解码后至少 64 字节，否则 section 校验失败，`KXED_CONFIG_CHECK=1` 预检同样拒绝；用 `openssl rand -base64 64 \| tr -d '\n'` 生成 |
+| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，`KXED_CONFIG_CHECK=1` 预检同样拒绝；用 `openssl rand -base64 64 \| tr -d '\n'` 生成，集群内必须一致 |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
 | `session.expiry.duration` | `24h` | inactivity expiry 的闲置时长，范围 `1s`..=`1year` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
@@ -63,7 +63,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | 内存预算 | `(12288 + 4096) × 16384` | `(max_capacity + anonymous_max_capacity) × session.max_record_bytes` 不超过 `268435456`（256 MiB），默认恰好用满，调大一项要同时调小另一项；只对 `SessionPlugin::new()` 选中 memory 时检查，预检同样报出 |
 | `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
-| `session.backend` | `auto` | `auto`、`memory`、`redis` 或 `database`，只对 `SessionPlugin::new()` 生效；`SessionPlugin::database()` 接受 `auto` 或 `database`，`sql` 与 `backend` 要求保持 `auto`，写别的值 build 失败 |
+| `session.backend` | `auto` | `auto`、`memory`、`redis` 或 `database`，只对 `SessionPlugin::new()` 生效；`redis` 经 facade 需要 `session-redis`（或 `cluster-backends`），`database` 需要 `session` 加任一 `seaorm-*`，`session-sqlite`、`session-postgres`、`session-mysql` 只编入 `SessionPlugin::sql` 用的 `SqlSessionStore`；`SessionPlugin::database()` 接受 `auto` 或 `database`，`sql` 与 `backend` 要求保持 `auto`，写别的值 build 失败 |
 
 时长取 humantime 文本，例如 `500ms`、`30m`、`24h`；整数或旧的 `backend_timeout_ms`、`anonymous.ttl_seconds`、`expiry.seconds` 在 section 解析期报错。`1year` 按 365.25 天计。
 

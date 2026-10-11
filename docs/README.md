@@ -86,7 +86,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | full-backend 的 curl 带认证 | `curl.rs` |
 | 告警数、CHANGELOG 到 UPGRADING 的链接、引入提交、发布顺序、前置工具、指标与错误码 | `alerts.rs`、`changelog.rs`、`upgrading.rs`、`releasing.rs`、`tools.rs`、`metrics.rs`、`codes.rs`、`sources.rs` |
 | 提交哈希可达 | `commits.rs` |
-| 集群一致键、散文里的配置键、进程内数据面表 | `cluster_keys.rs`、`config_keys.rs`、`process_local.rs` |
+| 集群一致键、散文里的配置键、跨键表的缺省值、进程内数据面表 | `cluster_keys.rs`、`config_keys.rs`、`config_defaults.rs`、`process_local.rs` |
 | 轮次命令副本 | `round_commands.rs` |
 | 引用的报错原文 | `diagnostics.rs` |
 | repo fixture 清单 | `fixtures.rs` |
@@ -106,7 +106,8 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 
 | 细节类别 | 主参考 | 其他文档的写法 |
 | --- | --- | --- |
-| 配置键、缺省值、环境变量、`KXED_CONFIG_CHECK` 的取值、报告与退出码、键之间的约束、进程缺省行为 | [配置参考](CONFIGURATION.md) | 写键名或命令，后接「见配置参考某节」 |
+| 框架配置键（`server`、`dispatch`、`config`、`presence`、`tasks`、`fabric`、`residents`、`audit`，可选 feature 的 `server.*`、`static_files`、`telemetry`，以及 README 没有键表的 `livecell`、`fly`）的缺省值、环境变量与键间约束，`KXED_CONFIG_CHECK` 的取值、报告与退出码，进程缺省行为 | [配置参考](CONFIGURATION.md) | 写键名或命令，后接「见配置参考某节」 |
+| 官方 plugin 的配置键（`session`、`cache`、`redis`、`security`、`auth`、`authorization`、`database`、`search`、`object_store`、`templates`、`i18n`） | 对应 [plugin README](../plugins/README.md) 的键表；`auth.stateful.*` 是 [认证配置](AUTH.md#配置) | 配置参考里这些键的行是索引，可写缺省值与用途，完整取值、范围与校验以 README 为准；同一个键在多份键表里写出的缺省值由 `docs-check` 核对一致 |
 | 公开 API 语义、错误、上限常量、跨进程名字与改名、失败分类与 HTTP 映射 | [产品规格](SPEC.md) | 写 API 名加一句用途，再链接 |
 | 失败分类的一句话定义与重试判定 | [术语表的失败分类](GLOSSARY.md#失败分类) | 同上 |
 | Resident 归属、fence、`max_call` 与 `max_reply` 上限 | [Resident](RESIDENT.md) | 同上 |
@@ -117,7 +118,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 术语的一句话定义 | [术语表](GLOSSARY.md) | 不展开 |
 | 操作步骤与可运行代码 | [上手教程](guide/README.md)、[Fly 教程](FLY-GUIDE.md)、[SDUI 扩展指南](LIVECELL-COMPONENT.md) | 合同只链接；每篇教程先给可运行代码，代码由门禁 `guide-check` 步重建、编译并运行验证命令，标文件的句式见[贡献指南](../CONTRIBUTING.md#本地门禁) |
 | 部署步骤 | [部署指南](../deploy/README.md) 与各环境 README | 预检只写命令，结论链接配置参考 |
-| crate 与目录 README | 本目录用途、依赖、最短运行方法和入口 | 不写合同细节 |
+| crate 与目录 README | 本目录用途、依赖、最短运行方法和入口；plugin README 另是本 plugin 配置键表的主参考 | 配置键表以外不写合同细节 |
 | 门禁与仓库流程 | [贡献指南](../CONTRIBUTING.md) | 不进产品文档 |
 | 英文版 | `en/` 下的 README、`guide/` 与 MODEL | 只翻译散文，标题层级与编号、代码块与中文版一致，由 `docs-check` 核对 |
 | 升级与变更 | [升级指南](UPGRADING.md) 写迁移步骤，[变更记录](../CHANGELOG.md) 每条一行 | CHANGELOG 的破坏性变化条目必须链接 UPGRADING 的小节 |

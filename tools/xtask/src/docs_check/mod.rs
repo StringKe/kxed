@@ -8,6 +8,9 @@ mod codes;
 mod commits;
 #[cfg(test)]
 mod commits_tests;
+mod config_defaults;
+#[cfg(test)]
+mod config_defaults_tests;
 mod config_keys;
 #[cfg(test)]
 mod config_keys_tests;
@@ -105,6 +108,7 @@ const RULES: &[&str] = &[
     "cited commit hashes are in HEAD's history",
     "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
     "config keys quoted in prose are listed in a key table or are a ConfigSection namespace",
+    "a config key states the same default in every key table that lists it",
     "the docs/SCALING.md process-local table matches ProcessLocalSurface",
     "the docs/SPEC.md prelude table matches crates/kxed/src/prelude.rs",
     "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",
@@ -197,6 +201,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         ));
     }
     failures.extend(config_keys::run(root, tracked)?);
+    failures.extend(config_defaults::run(root, tracked)?);
     failures.extend(non_exhaustive::run(root, tracked)?);
     failures.extend(enum_tables::run(root, tracked)?);
     if tracked.is_file(fixtures::README) {

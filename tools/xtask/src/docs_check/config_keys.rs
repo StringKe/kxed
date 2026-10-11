@@ -120,7 +120,7 @@ pub fn check(document: &str, source: &str, keys: &Keys) -> Vec<String> {
 }
 
 /// 去掉 `mounts[*]`、`mounts[]` 这类下标，数组元素的字段按普通子键比对。
-fn normalized(key: &str) -> String {
+pub fn normalized(key: &str) -> String {
     let mut text = String::with_capacity(key.len());
     let mut depth = 0usize;
     for character in key.chars() {
