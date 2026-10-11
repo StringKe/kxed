@@ -11,6 +11,34 @@ fn control_reads_always_leave_a_connection_for_lease_writes() {
     assert!((2..64).all(|max| control_reads(max) < max as usize));
 }
 
+#[test]
+fn the_default_file_is_recognised_by_its_path_not_its_spelling() {
+    let config = |url: &str| SqlTaskStoreConfig {
+        url: url.to_owned().into(),
+        ..SqlTaskStoreConfig::default()
+    };
+    let absolute = std::env::current_dir().unwrap().join(DEFAULT_FILE);
+    let absolute = format!("sqlite://{}?mode=rwc", absolute.display());
+    for url in [
+        "sqlite://kxed-tasks.sqlite?mode=rwc",
+        "sqlite://kxed-tasks.sqlite",
+        "sqlite://./kxed-tasks.sqlite?mode=rwc",
+        "sqlite:kxed-tasks.sqlite",
+        absolute.as_str(),
+        "sqlite::memory:",
+        "sqlite://tasks?mode=memory",
+    ] {
+        assert!(config(url).is_default_or_memory(), "{url}");
+    }
+    for url in [
+        "sqlite://data/kxed-tasks.sqlite?mode=rwc",
+        "sqlite://app.sqlite?mode=rwc",
+        "postgres://localhost/kxed-tasks.sqlite",
+    ] {
+        assert!(!config(url).is_default_or_memory(), "{url}");
+    }
+}
+
 /// 控制面读取占满闸门时排队等待，续租仍然直接执行。
 #[tokio::test]
 async fn saturated_control_reads_do_not_block_lease_writes() {

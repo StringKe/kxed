@@ -3,11 +3,14 @@ use super::{SqlTaskStore, TaskStoreError};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::{ExposeSecret, SecretString};
 use sea_orm::{ConnectOptions, Database, DatabaseConnection};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 use tokio::time::Instant;
 
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod tests;
+
+const DEFAULT_FILE: &str = "kxed-tasks.sqlite";
 
 #[derive(Clone, serde::Deserialize)]
 pub struct SqlTaskStoreConfig {
@@ -26,7 +29,7 @@ pub struct SqlTaskStoreConfig {
 impl Default for SqlTaskStoreConfig {
     fn default() -> Self {
         Self {
-            url: "sqlite://kxed-tasks.sqlite?mode=rwc".to_owned().into(),
+            url: format!("sqlite://{DEFAULT_FILE}?mode=rwc").into(),
             namespace: "kxed".to_owned(),
             max_connections: 4,
             startup_timeout: Duration::from_secs(10),
@@ -40,6 +43,21 @@ fn bigint() -> ActorIdKind {
     ActorIdKind::BigInt
 }
 
+fn is_default_file(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("sqlite:") else {
+        return false;
+    };
+    let rest = rest.strip_prefix("//").unwrap_or(rest);
+    let file = Path::new(rest.split('?').next().unwrap_or(rest));
+    let relative: PathBuf = file
+        .components()
+        .filter(|part| !matches!(part, Component::CurDir))
+        .collect();
+    relative == Path::new(DEFAULT_FILE)
+        || (file.is_absolute()
+            && std::env::current_dir().is_ok_and(|directory| directory.join(DEFAULT_FILE) == file))
+}
+
 /// 控制面最多占连接池的一半（至少 1 条，池大于 1 时始终留出至少 1 条给续租、领取与结算）。
 pub(super) fn control_reads(max_connections: u32) -> usize {
     let reserved = (max_connections / 2).max(1);
@@ -47,10 +65,11 @@ pub(super) fn control_reads(max_connections: u32) -> usize {
 }
 
 impl SqlTaskStoreConfig {
-    /// 连接串是缺省的 Task 存储文件或进程内存库：两者都不会是应用自己的业务库。
+    /// 连接串指向缺省的 Task 存储文件或进程内存库：两者都不会是应用自己的业务库。
+    /// 文件按路径判定，`./kxed-tasks.sqlite`、指向工作目录的绝对路径与不同的查询参数都算缺省文件。
     pub fn is_default_or_memory(&self) -> bool {
         let url = self.url.expose_secret();
-        url == Self::default().url.expose_secret() || super::driver::sqlite::is_memory(url)
+        super::driver::sqlite::is_memory(url) || is_default_file(url)
     }
 
     pub fn validate(&self) -> Result<(), TaskStoreError> {
