@@ -3435,7 +3435,7 @@ rg -n 'auth-(sqlite|postgres|mysql)|session-(sqlite|postgres|mysql)' -g 'Cargo.t
 
 ## task-spec-name
 
-引入提交：Unreleased
+引入提交：`5b55f68d`（2026-10-11）
 
 `TaskSpec::IDENTITY` 改名 `TaskSpec::NAME`，与 Event、Resident、guard 的 `NAME` 一致。值仍是 `#[task(name = "..")]` 声明的名字，缺省为类型名；死信与 backlog 的 `name` 筛选填的就是它。
 
@@ -3447,7 +3447,7 @@ rg -n '::IDENTITY\b' -g '*.rs'
 
 ## async-app-traits
 
-引入提交：Unreleased
+引入提交：`3c5c0a52`（2026-10-11）
 
 Livecell、SDUI 与 Fly 里应用实现的异步 trait 统一写成 `async fn`：`LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource` 与 `AccountService`，与 `GuardAccess`（见 [guard-access-async](#guard-access-async)）、`PanelAccess`、`ResourceContract` 的写法一致。删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture` 与 `NavigationBatchFuture`。这些 trait 不再是 trait object，需要装箱持有时用新增的 `Records`、`ComponentBox` 与 `SharedAccountService`，三者都由 `new(..)` 构造；`Records` 另有 `From<S: RecordSource>`。`ResourceContract::records` 返回 `Records`，表格与列表 state 收 `impl Into<Records>`。
 
@@ -3483,7 +3483,7 @@ fn records(&self, viewer: &Viewer) -> Records {
 
 ## guard-access-async
 
-引入提交：Unreleased
+引入提交：`7caeea58`（2026-10-11）
 
 `GuardAccess::grants` 改为 `async fn`，删除 `AccessFuture`，与同一认证教程里 `AuthSessionValidator` 的写法一致。`GuardAccess` 不再是 trait object：`AuthPlugin::with_access` 与 `AuthGuard::with_access` 直接收实现类型，自己装箱持有时用新增的 `SharedGuardAccess::new(access)`，同一个来源注册到多个 guard 时传它的 `Arc`。没有注册来源的 guard 第一次被检查时写一条 `guard has no GuardAccess source` 的 warn。
 
@@ -3511,7 +3511,7 @@ async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
 
 ## ws-identity-revalidation
 
-引入提交：Unreleased
+引入提交：`7caeea58`（2026-10-11）
 
 `Ws::require_identity()` 与 `require_identity_for(guard)` 改为 async。WebSocket 连接上的这两个方法以及 `grants()`、`require_role`、`require_permission` 每次调用都按认证记录复查升级请求的身份：token 过期或 session 已撤销返回 401 `unauthorized`，认证存储不可用返回 503 `authentication_unavailable`。原来只按升级时的身份判定，登出或撤销之后连接上的判定仍然放行。复查同时记录活动，只用 WebSocket 的客户端靠这些检查延长 cookie session 的闲置期限 `auth.stateful.session_idle`；经 `socket.app()` 调用的同步 `require_identity` 只查本地到期时刻。
 
