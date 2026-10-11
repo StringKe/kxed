@@ -60,6 +60,19 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 `server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及执行启动档运维命令的命令进程）不做上表的检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
 
+### 运维命令
+
+运维命令由应用 binary 带子命令启动后自己执行，清单见 [运维命令教程](docs/guide/09-commands.md#内建命令)。这一层没有自己的认证与授权：能以服务的运行用户执行 binary、并读到部署配置与环境文件的人可以执行全部命令，其中启动档命令用服务的凭据连接数据库与 Redis。访问控制因此落在操作系统与编排层，即主机登录与 `sudo`、`docker exec`、`kubectl exec` 的权限，以及配置目录、环境文件与 Secret 的读权限，各环境的进入方式见 [执行运维命令](deploy/README.md#执行运维命令)。这组权限的效力与数据库管理权限相当，按同一级别授予和审计。
+
+| 项 | 边界 |
+|---|---|
+| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly member add`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用账户、把账户加进租户并指定角色、替换第二因素；`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
+| 数据 | `migrate down` 回滚迁移，`task dead purge` 删除死信，`task cancel`、`task dead retry` 与 `cron run` 改变 Task 的执行；应用自己写的命令能做命令体里的任何事 |
+| 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth sessions` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
+| 破坏性命令的确认 | 终端上确认一次，提示带环境名与完整命令行；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
+| 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
+| 终端输出 | 文本结果里的控制字符会被替换，存储与远端节点返回的内容不能向终端注入转义序列 |
+
 ### 进程内 TLS、压缩与静态文件
 
 进程内 TLS（facade feature `tls` 或 `tls-ring`，配置见 [配置参考](docs/CONFIGURATION.md)）在 Transport start 绑定监听的同一阶段加载证书。证书读不到、不是 PEM 或私钥与证书不匹配时启动失败，错误只含键名与路径，不回显 PEM 内容。运行期按 `server.tls.reload_interval` 轮询两个文件：内容变化且有效时只有新连接使用新证书，无效时继续用旧证书并写 warn；Kubernetes Secret 卷的原子替换因此不需要重启。握手在连接 task 内完成并占用已准入的连接槽，超时按 `server.tls.handshake_timeout`。management 端口始终明文，应只绑私网。Caddy 或 NGINX 在入口终止 TLS 仍是可选部署方式。
