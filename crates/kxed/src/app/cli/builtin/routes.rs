@@ -57,7 +57,7 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     let management = app.management_addr.or(parts.server.management).is_some();
     let listener_of = |kind: RouteKind| match kind {
         RouteKind::Ws => ws_listener,
-        RouteKind::Http | RouteKind::Mount => "http",
+        _ => "http",
     };
     let mut rows: Vec<Row> = app
         .router
@@ -157,5 +157,6 @@ fn kind_name(kind: RouteKind) -> &'static str {
         RouteKind::Http => "http",
         RouteKind::Ws => "ws",
         RouteKind::Mount => "mount",
+        _ => "other",
     }
 }

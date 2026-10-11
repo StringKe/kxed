@@ -37,12 +37,12 @@ pub(crate) struct Builtin {
 pub(crate) struct BuiltinOutcome {
     pub(crate) output: Output,
     pub(crate) code: u8,
-    /// 结果已经得到之后才发生的失败（停机收尾）：结果照常写出，再报这个错误并按它退出。
+    /// 结果已经得到之后才报的失败（命令体做到一半被打断，或停机收尾失败）：结果照常写出，再报这个错误并按它退出。
     pub(crate) after: Option<AppErr>,
 }
 
 impl BuiltinOutcome {
-    /// `Output::failed` 的结果以 1 退出，其余以 0 退出。
+    /// `Output::failed` 的结果以 1 退出，`Output::interrupted` 的结果按它带的错误退出，其余以 0 退出。
     pub(crate) fn ok(output: impl Into<Output>) -> Self {
         let output = output.into();
         let code = if output.is_failed() {
@@ -50,7 +50,12 @@ impl BuiltinOutcome {
         } else {
             super::exit::SUCCESS
         };
-        Self::with_code(output, code)
+        let after = output.error().cloned();
+        Self {
+            output,
+            code,
+            after,
+        }
     }
 
     pub(crate) fn with_code(output: Output, code: u8) -> Self {
@@ -106,7 +111,7 @@ pub(crate) const fn optional(
         kind,
         long: match kind {
             ArgKind::Positional => None,
-            ArgKind::Value | ArgKind::Flag => Some(name),
+            _ => Some(name),
         },
         short: None,
         help,

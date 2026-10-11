@@ -1,6 +1,6 @@
 #![cfg(feature = "testing")]
 //! 命令进程的退出码与错误文案：命令体的错误原文到得了命令行，框架的类别不看 code 文本，
-//! 破坏性命令先校验参数再要求确认，停机收尾失败时结果照常输出。本文件没有 Task 声明，Task 存储不打开。
+//! 破坏性命令先校验参数再要求确认，做到一半被打断或停机收尾失败时结果照常输出。本文件没有 Task 声明，Task 存储不打开。
 
 use kxed::command::Record;
 use kxed::config::{ConfigError, ConfigLoader};
@@ -61,6 +61,11 @@ fn outcome(kind: &str) -> Result<Output, AppErr> {
             Err(AppErr::new(StatusCode::CONFLICT, "market panic").with_code("panic"))
         }
         "business-usage" => Err(AppErr::new(StatusCode::CONFLICT, "over usage").with_code("usage")),
+        "interrupted" => {
+            let finished = Output::from(Record::new().field("done", 2_usize));
+            let cause = AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "the ledger went away");
+            Ok(finished.interrupted(cause))
+        }
         other => Err(usage_error(format!("unknown outcome {other}"))),
     }
 }
@@ -196,6 +201,23 @@ async fn a_shutdown_failure_after_success_keeps_the_result_and_says_it_ran() {
         "{}",
         failed.stderr
     );
+}
+
+/// 做到一半被一个错误打断：已完成的部分照常在 stdout，随后报告那个错误并按它退出，两档命令相同。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn an_interrupted_command_prints_what_it_finished_and_exits_by_the_error() {
+    for tier in ["outcome", "offline"] {
+        let outcome = call(&["exit", tier, "interrupted", "--json"]).await;
+        assert_eq!(outcome.code, 69, "{tier}: {}", outcome.stderr);
+        let finished: Value =
+            serde_json::from_str(&outcome.stdout).expect("the finished part is written");
+        assert_eq!(finished["done"], 2, "{tier}: {finished}");
+        let message = error_of(&outcome)["message"].to_string();
+        assert!(
+            message.contains("the ledger went away"),
+            "{tier}: {message}"
+        );
+    }
 }
 
 /// 离线命令里要 plugin 的能力：报错指向 `offline` 标记，而不是让人去注册 state 或等服务恢复。

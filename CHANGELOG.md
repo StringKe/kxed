@@ -180,9 +180,11 @@
 - `config show` 的键名兜底新增 `passphrase`、`authorization`、`bearer`、`dsn`，并忽略结尾的 `base64`、`b64`、`pem`、`hex`；URL 里 scheme 之后没有 `:` 的 userinfo（`https://TOKEN@host`、`postgres://user@host`）整段显示为 `<redacted>`。见 [command-output](docs/UPGRADING.md#command-output)。
 - `kxed_core::command::ArgSpec` 新增字段 `required_unless`，手写 `ArgSpec` 的代码要补 `required_unless: &[]`；`validate_as` 删除，`validate_in` 改为对已解析的值核对范围。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `set_password(user, password)`，自己实现 `AccountAdmin` 的应用要补上；新增运维命令 `fly user password <username>`（破坏性，新密码取 stdin 第一行）。见 [account-admin-set-password](docs/UPGRADING.md#account-admin-set-password)。
+- `kxed::command` 的 `Output`、`Cell`、`CommandTier`、`ArgKind` 与 `RouteKind` 加 `#[non_exhaustive]`：跨 crate 的穷尽 `match` 加通配臂。见 [command-non-exhaustive](docs/UPGRADING.md#command-non-exhaustive)。
 
 ### 新增
 
+- `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
 - 运维命令：内建 `about`、`routes`、`config check`、`config show`（secret 显示 `<redacted>`）、`event list`、`resident list`、`stat`、`task list/show/cancel`、`task dead list/retry/purge`、`cron list/run`，选入的 plugin 另带 `migrate status/up/down`（需要 `seaorm-migration`）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`；全局选项 `--json`、`--color`、`--env`、`-v`，退出码 0/1/64/69/70/78/130；测试用 `App::call(argv)`。写法见 [运维命令教程](docs/guide/09-commands.md)。
 - `kxed-core` 新增 `command` 模块（`Command`、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`StatSections`、`RouteInfo`）、`command_group!` 与 `Plugin::routes`；`#[derive(Command)]` 支持 `about`、`help` 与 `range = 1..=N`，`Output::failed` 表达部分失败；`#[derive(ConfigSection)]` 识别 `Secret`、`SecretString` 字段并支持 `#[config(secret)]` 与结构体上的 `secret_keys`，`config_section!` 新增 `secret_keys`。
 - management 监听新增只读 `GET /stat` 与 `?cluster=1`，`stat --remote` 与 `--cluster` 读它。

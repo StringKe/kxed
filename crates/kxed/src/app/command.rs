@@ -106,7 +106,11 @@ impl App {
             // 命令体可能已经改了共享状态：结果照常交给调用方，停机失败另报，运维才知道不能重跑。
             (Ok(output), Err(error)) => {
                 let mut outcome = BuiltinOutcome::ok(output);
-                outcome.after = Some(exit::shutdown_after_success(name, error));
+                if outcome.after.is_some() {
+                    tracing::error!(%error, "command process shutdown failed");
+                } else {
+                    outcome.after = Some(exit::shutdown_after_success(name, error));
+                }
                 Ok(outcome)
             }
             (Err(error), stopped) => {

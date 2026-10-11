@@ -2,6 +2,7 @@ use axum::http::Method;
 
 /// 路由表里一行的类别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RouteKind {
     Http,
     Ws,

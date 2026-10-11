@@ -5,6 +5,7 @@ use std::str::FromStr;
 
 /// 参数在命令行上的形态。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ArgKind {
     /// 没有 `#[arg]` 的非 bool 字段，按声明顺序取值。
     Positional,

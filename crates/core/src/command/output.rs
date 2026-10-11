@@ -6,6 +6,7 @@ use std::borrow::Cow;
 
 /// 命令的结果。facade 按 `--json` 选择渲染：文本模式是表格或原文，JSON 模式是 [`Output::to_json`] 的一份文档。
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Output {
     /// 成功且没有要输出的内容。
     None,
@@ -17,6 +18,8 @@ pub enum Output {
     Value(Value),
     /// 由 [`Output::failed`] 得到：结果照常输出，命令以 1 退出。
     Failed(Box<Output>),
+    /// 由 [`Output::interrupted`] 得到：已完成的部分照常输出，再报告这个错误并按它退出。
+    Interrupted(Box<Output>, Box<AppErr>),
 }
 
 impl Output {
@@ -40,14 +43,30 @@ impl Output {
         }
     }
 
-    pub fn is_failed(&self) -> bool {
-        matches!(self, Self::Failed(_))
+    /// 做到一半被一个错误打断：已完成的部分不能丢，所以结果照常输出，随后报告 `error`，退出码按它算（503 是 69）。
+    /// 一步都没完成时直接返回 `AppErr`。
+    #[must_use]
+    pub fn interrupted(self, error: impl Into<AppErr>) -> Self {
+        Self::Interrupted(Box::new(self), Box::new(error.into()))
     }
 
-    /// 去掉 [`Output::failed`] 标记后的结果本身。
+    pub fn is_failed(&self) -> bool {
+        matches!(self, Self::Failed(_) | Self::Interrupted(..))
+    }
+
+    /// [`Output::interrupted`] 带的错误。
+    pub fn error(&self) -> Option<&AppErr> {
+        match self {
+            Self::Interrupted(_, error) => Some(&**error),
+            Self::Failed(output) => output.error(),
+            _ => None,
+        }
+    }
+
+    /// 去掉 [`Output::failed`] 与 [`Output::interrupted`] 标记后的结果本身。
     pub fn body(&self) -> &Self {
         match self {
-            Self::Failed(output) => output.body(),
+            Self::Failed(output) | Self::Interrupted(output, _) => output.body(),
             output => output,
         }
     }
@@ -59,7 +78,7 @@ impl Output {
             Self::Table(table) => table.to_json(),
             Self::Record(record) => record.to_json(),
             Self::Value(value) => value.clone(),
-            Self::Failed(output) => output.to_json(),
+            Self::Failed(output) | Self::Interrupted(output, _) => output.to_json(),
         }
     }
 }

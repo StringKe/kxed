@@ -147,7 +147,7 @@ async fn run(
             let output = catch(&name, (decl.run)(command, AppCtx::new(state))).await?;
             Ok(BuiltinOutcome::ok(output))
         }
-        CommandTier::Boot => {
+        _ => {
             app.run_booted(&name, move |context| (decl.run)(command, context))
                 .await
         }

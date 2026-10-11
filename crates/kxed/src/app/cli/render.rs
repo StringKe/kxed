@@ -184,7 +184,6 @@ impl Console {
             return;
         }
         match output.body() {
-            Output::None | Output::Failed(_) => {}
             Output::Text(text) => {
                 let _ = writeln!(self.out, "{}", printable(text.trim_end_matches('\n')));
             }
@@ -204,6 +203,8 @@ impl Console {
                 let document = serde_json::to_string_pretty(value).unwrap_or_default();
                 let _ = writeln!(self.out, "{document}");
             }
+            // `None` 没有内容；失败标记已被 `body` 去掉。
+            _ => {}
         }
     }
 

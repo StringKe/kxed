@@ -5,6 +5,7 @@ use std::any::Any;
 
 /// 命令的执行档位。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CommandTier {
     /// 只读编进 binary 的声明与配置：不启动 plugin、不绑端口、不连外部服务。
     Offline,

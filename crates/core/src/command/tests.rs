@@ -219,6 +219,14 @@ fn a_failed_output_keeps_its_body_and_its_json() {
     assert_eq!(failed.body(), &plain);
     assert_eq!(failed.to_json(), plain.to_json());
     assert_eq!(failed.clone().failed(), failed, "failed is idempotent");
+    assert_eq!(failed.error(), None);
+
+    let error = AppErr::new(axum::http::StatusCode::SERVICE_UNAVAILABLE, "store is down");
+    let interrupted = plain.clone().interrupted(error.clone());
+    assert!(interrupted.is_failed());
+    assert_eq!(interrupted.error(), Some(&error));
+    assert_eq!(interrupted.body(), &plain);
+    assert_eq!(interrupted.to_json(), plain.to_json());
 }
 
 crate::command_group!("core-tests", "second about");
