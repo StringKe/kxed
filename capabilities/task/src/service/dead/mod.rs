@@ -1,8 +1,12 @@
+mod census;
 mod cursor;
 mod failure;
 #[cfg(test)]
 mod json_tests;
 mod replay;
+
+pub use census::DeadCensus;
+pub(in crate::service) use failure::describe;
 
 use super::TaskService;
 use crate::durable::envelope::{unix_millis, Envelope};

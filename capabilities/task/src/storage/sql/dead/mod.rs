@@ -1,5 +1,7 @@
 use super::{record, schema, SqlTaskStore, TaskAdmission, TaskStoreError, FORMAT, TABLE};
-use crate::storage::{DeadLetterScan, DeadLetterStore, StoredDeadLetter, StoredTaskType};
+use crate::storage::{
+    DeadCount, DeadLetterScan, DeadLetterStore, StoredDeadLetter, StoredTaskType,
+};
 use crate::{TaskFuture, TaskId};
 use kxed_core::audit::Actor;
 use sea_orm::sea_query::{Cond, Expr, ExprTrait, Order, Query};
@@ -73,24 +75,56 @@ impl SqlTaskStore {
             .map(dead_letter)
             .collect()
     }
+
+    /// 与 `dead_letters` 同一谓词的一条 GROUP BY，只读死信部分索引。
+    pub(in crate::storage::sql) async fn dead_counts(
+        &self,
+    ) -> Result<Vec<DeadCount>, TaskStoreError> {
+        let query = Query::select()
+            .columns(["kind", "identity", "version"])
+            .expr_as(Expr::cust("COUNT(*)"), "records")
+            .from(TABLE)
+            .cond_where(self.dead())
+            .group_by_columns(["kind", "identity", "version"])
+            .to_owned();
+        self.database
+            .query_all(&query)
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?
+            .iter()
+            .map(|row| {
+                let declared = task_type(row)?;
+                Ok(DeadCount {
+                    key: declared.kind,
+                    name: declared.name,
+                    version: declared.version,
+                    dead: u64::try_from(row.try_get::<i64>("", "records").map_err(corrupt)?)
+                        .map_err(corrupt)?,
+                })
+            })
+            .collect()
+    }
 }
 
 fn corrupt<E>(_: E) -> TaskStoreError {
     TaskStoreError::CorruptRecord
 }
 
-fn dead_letter(row: &QueryResult) -> Result<StoredDeadLetter, TaskStoreError> {
-    let task_type = StoredTaskType {
+fn task_type(row: &QueryResult) -> Result<StoredTaskType, TaskStoreError> {
+    Ok(StoredTaskType {
         kind: crate::storage::sql::condition::key_from_column(
             row.try_get::<i64>("", "kind").map_err(corrupt)?,
         ),
         name: row.try_get("", "identity").map_err(corrupt)?,
         version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
             .map_err(corrupt)?,
-    };
+    })
+}
+
+fn dead_letter(row: &QueryResult) -> Result<StoredDeadLetter, TaskStoreError> {
     Ok(StoredDeadLetter {
         id: record::task_id(row)?,
-        task_type,
+        task_type: task_type(row)?,
         dead_unix_millis: row.try_get("", "dead_unix_millis").map_err(corrupt)?,
     })
 }

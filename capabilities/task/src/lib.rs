@@ -3,6 +3,7 @@
 mod app_ext;
 mod capacity;
 mod codec;
+mod commands;
 mod context;
 mod contract;
 mod cron;
@@ -35,13 +36,16 @@ mod task_plugin;
 mod trigger;
 
 pub use app_ext::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};
+#[doc(hidden)]
+pub use commands::command_service;
 pub use context::{CancellationToken, MapCtx, ReduceCtx, TaskCtx, TaskOrigin};
 pub use contract::{ChildOutcomeOf, MapReduceTask, MapTask, NormalTask, TaskFuture, TaskSpec};
 pub use cron::{
     CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
     CronOccurrenceCursor, CronOccurrenceId, CronReadError, CronReconcileError, CronScheduleError,
-    CronScheduleId, CronScheduleInfo, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
-    MAX_CRON_NAME_BYTES, MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
+    CronScheduleId, CronScheduleInfo, CronTriggerError, ParseCronOccurrenceIdError,
+    ParseCronScheduleIdError, MAX_CRON_NAME_BYTES, MAX_CRON_OCCURRENCE_PAGE,
+    MAX_CRON_SCHEDULE_PAGE,
 };
 pub use declaration::{validate_registry, TaskDeclaration, TaskRegistryError, Tasks};
 pub use error::{
@@ -82,8 +86,9 @@ pub use outcome::{CancelOutcome, MapChildOutcome, MapReport, TaskFailure, TaskOu
 pub use output_error::TaskOutputError;
 pub use registry::TaskRegistrationError;
 pub use service::{
-    DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
-    DeadLetterReplay, ParseDeadLetterCursorError, TaskBacklog, TaskService, TaskServiceError,
+    DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
+    DeadLetterReplay, ParseDeadLetterCursorError, TaskBacklog, TaskInfo, TaskService,
+    TaskServiceError,
 };
 pub use settings::{
     QueueSettings, TaskSettingRule, TaskSettings, TaskSettingsError, DEFAULT_TASK_QUEUE,

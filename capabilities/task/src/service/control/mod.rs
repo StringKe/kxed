@@ -93,37 +93,43 @@ impl<T: TaskSpec> TaskControl<T> for LocalControl<T> {
     }
 
     fn cancel(&self) -> TaskFuture<'_, Result<CancelOutcome, TaskControlError>> {
-        Box::pin(async move {
-            let requested = self.owner.runtime.cancel(&self.entry);
-            if let CancelOutcome::TooLate { .. } = requested {
-                self.owner.runtime.metrics.record_cancel(true);
-                return Ok(requested);
-            }
-            let wait = async {
-                loop {
-                    let changed = self.entry.changed.notified();
-                    let status = self.entry.status();
-                    if status.is_terminal() {
-                        return if status == TaskStatus::Cancelled {
-                            CancelOutcome::Cancelled
-                        } else {
-                            CancelOutcome::TooLate { status }
-                        };
-                    }
-                    changed.await;
-                }
-            };
-            tokio::time::timeout(self.owner.settings.control_deadline(), wait)
-                .await
-                .map_err(|_| TaskControlError::Timeout)
-                .inspect(|outcome| {
-                    self.owner
-                        .runtime
-                        .metrics
-                        .record_cancel(matches!(outcome, CancelOutcome::TooLate { .. }))
-                })
-        })
+        Box::pin(cancel_local(&self.owner, &self.entry))
     }
+}
+
+/// 内存记录的取消：请求后等到终态，期限内没有结束返回 `Timeout`；结论计入取消指标。
+pub(super) async fn cancel_local(
+    owner: &ServiceInner,
+    entry: &Arc<Entry>,
+) -> Result<CancelOutcome, TaskControlError> {
+    let requested = owner.runtime.cancel(entry);
+    if let CancelOutcome::TooLate { .. } = requested {
+        owner.runtime.metrics.record_cancel(true);
+        return Ok(requested);
+    }
+    let wait = async {
+        loop {
+            let changed = entry.changed.notified();
+            let status = entry.status();
+            if status.is_terminal() {
+                return if status == TaskStatus::Cancelled {
+                    CancelOutcome::Cancelled
+                } else {
+                    CancelOutcome::TooLate { status }
+                };
+            }
+            changed.await;
+        }
+    };
+    tokio::time::timeout(owner.settings.control_deadline(), wait)
+        .await
+        .map_err(|_| TaskControlError::Timeout)
+        .inspect(|outcome| {
+            owner
+                .runtime
+                .metrics
+                .record_cancel(matches!(outcome, CancelOutcome::TooLate { .. }))
+        })
 }
 
 /// `LocalControl` 把解码结果缓存在 `OnceCell` 里跨 handle 复用，`RemoteControl`

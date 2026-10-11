@@ -70,7 +70,7 @@ pub enum CronControlError {
 }
 
 #[non_exhaustive]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum CronReadError {
     #[error("{0}")]
     Storage(#[source] crate::storage::TaskStoreError),
@@ -82,6 +82,21 @@ pub enum CronReadError {
     Unavailable,
     #[error("Cron control service is closed")]
     Closed,
+    /// 按名字列计划时，名字既不是本 binary 的 Task 声明也不是它的别名。
+    #[error("Task {0} is not declared in this binary")]
+    UnknownTask(String),
+}
+
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum CronTriggerError {
+    #[error("{0}")]
+    Lookup(#[source] CronLookupError),
+    #[error("{0}")]
+    Submit(#[source] crate::TaskSubmitError),
+    /// 内存模式：命令进程的计划与服务进程不共享。
+    #[error("Cron schedules live in each process's memory; set tasks.storage.url to trigger them from a command")]
+    ProcessLocal,
 }
 
 /// 启动对账中途失败。`retired` 是出错前已经取消的计划，调用方要和失败一起报告，否则这些取消无处可查。

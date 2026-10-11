@@ -1,7 +1,7 @@
 use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{
     ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
-    CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
+    CronStore, DeadCount, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
     GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
     GraphStore, Inspection, NameCount, StatusCount, StoredCronOccurrence, StoredCronSchedule,
     StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
@@ -72,6 +72,9 @@ impl TaskStore for MeteredStore {
     }
     fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>> {
         self.inner.status_census()
+    }
+    fn dead_census(&self) -> TaskFuture<'_, Result<Vec<DeadCount>, TaskStoreError>> {
+        self.inner.dead_census()
     }
     metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
     metered!(Inspect, inspect(id: TaskId) -> Inspection);

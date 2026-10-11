@@ -13,8 +13,8 @@ pub struct DeadLetterFailure {
     pub message: String,
 }
 
-/// 结果读不出来或类型不在本 binary 时返回 `None`，死信仍按 id 与名字列出。
-pub(super) fn describe(registry: &Registry, wire: &[u8]) -> Option<DeadLetterFailure> {
+/// 成功、取消、超期这类不是失败的结局，以及结果读不出来或类型不在本 binary 时返回 `None`。
+pub(in crate::service) fn describe(registry: &Registry, wire: &[u8]) -> Option<DeadLetterFailure> {
     let stored = decode_bounded::<StoredResult>(wire).ok()?;
     let business = |bytes: &[u8]| registry.business_failure(stored.kind, bytes);
     let (failure, code): (TaskFailure<String>, Option<&'static str>) = match &stored.outcome {
@@ -22,6 +22,19 @@ pub(super) fn describe(registry: &Registry, wire: &[u8]) -> Option<DeadLetterFai
             let (code, message) = business(bytes).unzip();
             (TaskFailure::Business(shown(message)), code)
         }
+        StoredOutcome::FailedMap(bytes) => {
+            let (code, message) = business(bytes).unzip();
+            (TaskFailure::Map(shown(message)), code)
+        }
+        StoredOutcome::FailedReduce(bytes) => {
+            let (code, message) = business(bytes).unzip();
+            (TaskFailure::Reduce(shown(message)), code)
+        }
+        StoredOutcome::FailedMapNotSealed => (TaskFailure::MapNotSealed, None),
+        StoredOutcome::FailedMapperStateTooLarge { limit } => {
+            (TaskFailure::MapperStateTooLarge { limit: *limit }, None)
+        }
+        StoredOutcome::FailedChildren(report) => (TaskFailure::Children { report: *report }, None),
         StoredOutcome::RetryExhausted { attempts, last } => {
             let (code, message) = business(last).unzip();
             let failure = TaskFailure::RetryExhausted {

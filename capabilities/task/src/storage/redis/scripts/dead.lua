@@ -25,6 +25,26 @@ if op == 'list' then
     return found
 end
 
+-- 按排名分页读全部死信并按声明计数：每次调用只读一页，大量死信不会长时间占住 Redis 的单线程。
+if op == 'census' then
+    local ids = redis.call('ZRANGE', base .. ':dead', request.start, request.start + request.count - 1)
+    local rows, groups = {}, {}
+    for _, id in ipairs(ids) do
+        local record = load(task_key(id))
+        if dead(record) then
+            local group = tostring(record.kind) .. ' ' .. record.identity .. ' ' .. tostring(record.version)
+            local row = groups[group]
+            if not row then
+                row = {tostring(record.kind), record.identity, record.version, 0}
+                groups[group] = row
+                table.insert(rows, row)
+            end
+            row[4] = row[4] + 1
+        end
+    end
+    return {rows, #ids}
+end
+
 if op == 'requeue' then
     local old = load(task_key(request.id))
     if not dead(old) then return false end

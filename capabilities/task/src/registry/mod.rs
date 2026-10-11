@@ -258,6 +258,19 @@ impl Registry {
             .then(|| entry.runner.clone())
     }
 
+    /// 名字或别名对应的当前声明；别名解析到主名字，新读写都用主名字。
+    pub fn declared(&self, name: &str) -> Option<crate::storage::StoredTaskType> {
+        let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
+        entries
+            .values()
+            .find(|entry| entry.identity == name)
+            .map(|entry| crate::storage::StoredTaskType {
+                kind: entry.primary_key,
+                name: entry.primary.to_owned(),
+                version: entry.version,
+            })
+    }
+
     pub fn business_failure(&self, kind: u64, error: &[u8]) -> Option<(&'static str, String)> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         entries.get(&kind)?.runner.business_failure(error)

@@ -33,6 +33,13 @@ async fn a_round_follows_the_storage_clock_when_the_application_clock_runs_ahead
     .await;
 }
 
+#[tokio::test]
+async fn the_dead_census_counts_what_the_pages_list() {
+    let fixture = DatabaseFixture::new().await;
+    dead_letter_round::the_dead_census_counts_what_the_pages_list(Arc::new(fixture.store.clone()))
+        .await;
+}
+
 /// 存储在页中途不可用时整次调用返回错误，不当成单条失败接着推进；同一个 `query` 重来只重放剩下的死信。
 #[tokio::test]
 async fn a_storage_outage_mid_page_fails_the_call_and_the_retry_resumes() {

@@ -19,6 +19,7 @@ mod census;
 mod control;
 mod cron;
 mod dead;
+mod inspect;
 mod lifecycle;
 #[cfg(feature = "storage-sql")]
 mod outbox;
@@ -31,9 +32,10 @@ use control::LocalControl;
 #[cfg(feature = "fuzz")]
 pub(crate) use control::{TaskCancelReply, TaskControlRequest, TaskResultReply, TaskStatusReply};
 pub use dead::{
-    DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
+    DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
     DeadLetterReplay, ParseDeadLetterCursorError,
 };
+pub use inspect::TaskInfo;
 pub(crate) use persistence::check_health as check_storage_health;
 
 #[derive(Clone)]

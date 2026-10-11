@@ -112,47 +112,65 @@ impl<T: TaskSpec> StoredControl<T> {
             self.owner.settings.control_deadline(),
         )
         .await
-        .map_err(|error| match error {
-            TaskLookupError::Storage(error) => TaskControlError::Storage(error),
-            _ => TaskControlError::NotFound,
-        })?;
-        if snapshot.status.is_terminal() {
-            return Ok(cancel_outcome(snapshot.status));
-        }
-        let result = StoredResult {
-            kind: T::KEY,
-            version: T::VERSION,
-            outcome: StoredOutcome::Cancelled,
-        };
-        let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
-            .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
-        let deadline = crate::runtime::deadline_after(self.owner.settings.control_deadline());
-        let status = durable
-            .store
-            .cancel_within(
-                self.id,
-                wire,
-                self.owner.settings.result_ttl,
-                kxed_core::audit::current_actor(),
-                deadline,
-            )
-            .await
-            .map_err(|error| {
-                if error == TaskStoreError::Overloaded {
-                    let metrics = &self.owner.runtime.metrics;
-                    metrics.record_control_rejected(ControlRejection::StorageGate);
-                }
-                TaskControlError::Storage(error)
-            })?
-            .ok_or(TaskControlError::NotFound)?;
-        if status == TaskStatus::Cancelled {
-            if let Some(entry) = self.owner.runtime.lookup(self.id) {
-                self.owner.runtime.cancel(&entry);
-            }
-        }
-        durable.signals.settled(self.id);
-        Ok(cancel_outcome(status))
+        .map_err(control_error)?;
+        cancel_snapshot(&self.owner, self.id, snapshot).await
     }
+}
+
+/// 查不到或类型不符对取消来说都是没有作用对象。
+pub(in crate::service) fn control_error(error: TaskLookupError) -> TaskControlError {
+    match error {
+        TaskLookupError::Storage(error) => TaskControlError::Storage(error),
+        _ => TaskControlError::NotFound,
+    }
+}
+
+/// 取消结果按快照里的声明写入，类型化 handle 与按 id 取消共用这一份写入路径。
+pub(in crate::service) async fn cancel_snapshot(
+    owner: &ServiceInner,
+    id: TaskId,
+    snapshot: TaskSnapshot,
+) -> Result<CancelOutcome, TaskControlError> {
+    let durable = owner
+        .durable
+        .get()
+        .expect("stored cancellation has storage");
+    if snapshot.status.is_terminal() {
+        return Ok(cancel_outcome(snapshot.status));
+    }
+    let result = StoredResult {
+        kind: snapshot.task_type.kind,
+        version: snapshot.task_type.version,
+        outcome: StoredOutcome::Cancelled,
+    };
+    let wire = crate::codec::encode_bounded(&result, crate::MIN_ENCODED_RESULT_BYTES)
+        .map_err(|_| TaskControlError::Storage(TaskStoreError::InvalidRecord))?;
+    let deadline = crate::runtime::deadline_after(owner.settings.control_deadline());
+    let status = durable
+        .store
+        .cancel_within(
+            id,
+            wire,
+            owner.settings.result_ttl,
+            kxed_core::audit::current_actor(),
+            deadline,
+        )
+        .await
+        .map_err(|error| {
+            if error == TaskStoreError::Overloaded {
+                let metrics = &owner.runtime.metrics;
+                metrics.record_control_rejected(ControlRejection::StorageGate);
+            }
+            TaskControlError::Storage(error)
+        })?
+        .ok_or(TaskControlError::NotFound)?;
+    if status == TaskStatus::Cancelled {
+        if let Some(entry) = owner.runtime.lookup(id) {
+            owner.runtime.cancel(&entry);
+        }
+    }
+    durable.signals.settled(id);
+    Ok(cancel_outcome(status))
 }
 
 fn cancel_outcome(status: TaskStatus) -> CancelOutcome {
@@ -163,7 +181,8 @@ fn cancel_outcome(status: TaskStatus) -> CancelOutcome {
     }
 }
 
-pub(in crate::service) async fn inspect<T: TaskSpec>(
+/// 不比对声明的读取：命令行只有 id 文本，没有可比对的 `T`。
+pub(in crate::service) async fn inspect_snapshot(
     store: &dyn TaskStore,
     id: TaskId,
     timeout: Duration,
@@ -172,11 +191,19 @@ pub(in crate::service) async fn inspect<T: TaskSpec>(
         .await
         .map_err(|_| TaskLookupError::Storage(TaskStoreError::Unavailable))?
         .map_err(TaskLookupError::Storage)?;
-    let snapshot = match inspection {
-        Inspection::Found(snapshot) => snapshot,
-        Inspection::Expired { .. } => return Err(TaskLookupError::Expired),
-        Inspection::Absent => return Err(TaskLookupError::NotFound),
-    };
+    match inspection {
+        Inspection::Found(snapshot) => Ok(snapshot),
+        Inspection::Expired { .. } => Err(TaskLookupError::Expired),
+        Inspection::Absent => Err(TaskLookupError::NotFound),
+    }
+}
+
+pub(in crate::service) async fn inspect<T: TaskSpec>(
+    store: &dyn TaskStore,
+    id: TaskId,
+    timeout: Duration,
+) -> Result<TaskSnapshot, TaskLookupError> {
+    let snapshot = inspect_snapshot(store, id, timeout).await?;
     if snapshot.task_type.kind != T::KEY {
         return Err(TaskLookupError::TypeMismatch {
             expected_kind: T::KEY,

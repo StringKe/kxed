@@ -13,6 +13,7 @@ pub(crate) mod protocol;
 
 pub use error::{
     CronControlError, CronLookupError, CronReadError, CronReconcileError, CronScheduleError,
+    CronTriggerError,
 };
 pub use id::{
     CronOccurrenceCursor, CronOccurrenceId, CronScheduleId, ParseCronOccurrenceIdError,

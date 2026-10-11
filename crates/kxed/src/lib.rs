@@ -182,17 +182,17 @@ pub mod task {
         ReduceCtx, TaskCtx, TaskMode, TaskOrigin, TaskSpec,
     };
     pub use kxed_task::{
-        CancelOutcome, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,
+        CancelOutcome, DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage,
         DeadLetterQuery, DeadLetterReplay, ParseDeadLetterCursorError, ParseTaskIdError,
         ResultReadError, Submit, TaskBacklog, TaskControlError, TaskFailure, TaskHandle, TaskId,
-        TaskKeyError, TaskLookupError, TaskOutcome, TaskOutputError, TaskResult, TaskService,
-        TaskStatus, TaskStatusError, TaskSubmitError,
+        TaskInfo, TaskKeyError, TaskLookupError, TaskOutcome, TaskOutputError, TaskResult,
+        TaskService, TaskStatus, TaskStatusError, TaskSubmitError,
     };
     pub use kxed_task::{
         CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronMisfire,
         CronOccurrence, CronOccurrenceCursor, CronOccurrenceId, CronOverlap, CronReadError,
         CronReconcileError, CronSchedule, CronScheduleError, CronScheduleId, CronScheduleInfo,
-        IntoCronSchedule, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
+        CronTriggerError, IntoCronSchedule, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
     };
     pub use kxed_task::{
         IdempotencyKey, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,

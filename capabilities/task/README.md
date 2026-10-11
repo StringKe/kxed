@@ -164,9 +164,13 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage` 与 `.within(&txn)` 的事务内接纳 |
 | `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制 |
-| `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
+| `inspect.rs` | 只凭 id 读与取消的 `inspect_any`、`cancel_any` |
+| `dead/` | 死信列表、重投、清理与按声明计数的 `dead_census` |
+| `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_named`、立即触发 `trigger_cron`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
+
+`task list/show/cancel`、`task dead list/retry/purge` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。
 
 执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
 

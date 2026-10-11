@@ -1,6 +1,7 @@
-use super::{StoredTaskType, TaskAdmission, TaskStoreError};
+use super::{DeadCount, StoredTaskType, TaskAdmission, TaskStoreError};
 use crate::{TaskFuture, TaskId};
 use kxed_core::audit::Actor;
+use std::collections::BTreeMap;
 
 /// 一次死信列表或清理最多处理的条数。
 pub const MAX_DEAD_LETTER_PAGE: usize = 256;
@@ -65,4 +66,40 @@ pub trait DeadLetterStore {
         ids: Vec<TaskId>,
         actor: Actor,
     ) -> TaskFuture<'_, Result<u64, TaskStoreError>>;
+}
+
+/// `TaskStore::dead_census` 的缺省实现：逐页翻完 `list_dead` 再按声明汇总。
+pub(super) async fn count_pages<S: DeadLetterStore + Sync + ?Sized>(
+    store: &S,
+) -> Result<Vec<DeadCount>, TaskStoreError> {
+    let mut counts = BTreeMap::<(u64, String, u32), u64>::new();
+    let mut after = None;
+    loop {
+        let scan = DeadLetterScan {
+            name: None,
+            after,
+            limit: MAX_DEAD_LETTER_PAGE,
+        };
+        let page = store.list_dead(scan).await?;
+        let full = page.len() == MAX_DEAD_LETTER_PAGE;
+        after = page.last().map(StoredDeadLetter::position);
+        for letter in page {
+            let declared = letter.task_type;
+            *counts
+                .entry((declared.kind, declared.name, declared.version))
+                .or_default() += 1;
+        }
+        if !full {
+            break;
+        }
+    }
+    Ok(counts
+        .into_iter()
+        .map(|((key, name, version), dead)| DeadCount {
+            key,
+            name,
+            version,
+            dead,
+        })
+        .collect())
 }

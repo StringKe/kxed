@@ -30,6 +30,7 @@ mod metrics;
 mod name_census;
 mod names;
 mod notifications;
+mod operations;
 mod outbox;
 mod overloaded;
 mod pause_consistency;

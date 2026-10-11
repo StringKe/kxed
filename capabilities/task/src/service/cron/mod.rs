@@ -4,6 +4,7 @@ mod handoff;
 mod list;
 mod reconcile;
 mod stored;
+mod trigger;
 
 use super::{ServiceInner, TaskService};
 use crate::codec::{encode_payload, PayloadError};

@@ -329,6 +329,7 @@ fn every_task_error_maps_by_its_call_failure_class() {
         CronReadError::InvalidCursor,
         CronReadError::Unavailable,
         CronReadError::Closed,
+        CronReadError::UnknownTask("Renamed".to_owned()),
     ];
     cron_read.extend(stores().into_iter().map(CronReadError::Storage));
     classified(cron_read);

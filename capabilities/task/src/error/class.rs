@@ -4,7 +4,9 @@ use super::{
     TaskSubmitError,
 };
 use crate::storage::TaskStoreError;
-use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError, TaskId};
+use crate::{
+    CronControlError, CronLookupError, CronReadError, CronScheduleError, CronTriggerError, TaskId,
+};
 use kxed_core::{CallFailure, FailureClass};
 
 /// 原文只进日志、响应体固定为 `internal error` 的错误共用这个 code。
@@ -243,6 +245,7 @@ impl CallFailure for CronReadError {
             Self::InvalidLimit | Self::InvalidCursor => "task_invalid_page",
             Self::Unavailable => "task_owner_unavailable",
             Self::Closed => "task_closed",
+            Self::UnknownTask(_) => "task_not_found",
         }
     }
 
@@ -251,6 +254,25 @@ impl CallFailure for CronReadError {
             Self::Unavailable | Self::Closed => FailureClass::NotExecuted,
             Self::Storage(error) => error.class(),
             _ => FailureClass::Settled,
+        }
+    }
+}
+
+/// 立即触发由查找与接纳两步组成，code 与分类沿用失败那一步的错误。
+impl CallFailure for CronTriggerError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Lookup(error) => error.code(),
+            Self::Submit(error) => error.code(),
+            Self::ProcessLocal => "task_process_local",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Lookup(error) => error.class(),
+            Self::Submit(error) => error.class(),
+            Self::ProcessLocal => FailureClass::NotExecuted,
         }
     }
 }

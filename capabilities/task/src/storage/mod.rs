@@ -7,7 +7,7 @@ mod error;
 pub use error::TaskStoreError;
 
 mod census;
-pub use census::{NameCount, StatusCount};
+pub use census::{DeadCount, NameCount, StatusCount};
 
 pub(crate) mod scope;
 pub use scope::{TaskStoreLocality, TaskStoreScope};
@@ -327,6 +327,10 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     fn name_census(&self) -> TaskFuture<'_, Result<Vec<NameCount>, TaskStoreError>>;
     /// 与 `name_census` 同一范围再按状态分组，供运维查询；Redis 存储要逐条读记录，启动普查不用它。
     fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>>;
+    /// 与 `list_dead` 同一范围按声明计数，供运维查询；缺省实现逐页翻 `list_dead`，后端可以改为一次聚合。
+    fn dead_census(&self) -> TaskFuture<'_, Result<Vec<DeadCount>, TaskStoreError>> {
+        Box::pin(dead::count_pages(self))
+    }
     /// 内置 SQL 存储返回自身，`submit(..).within(&txn)` 据此把接纳写进调用方事务；包装 SQL 存储的实现转发内层结果即可。
     #[cfg(feature = "storage-sql")]
     fn sql_store(&self) -> Option<SqlTaskStore> {

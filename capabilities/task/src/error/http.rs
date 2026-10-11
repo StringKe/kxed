@@ -4,7 +4,9 @@ use super::{
     TaskSubmitError,
 };
 use crate::storage::TaskStoreError;
-use crate::{CronControlError, CronLookupError, CronReadError, CronScheduleError};
+use crate::{
+    CronControlError, CronLookupError, CronReadError, CronScheduleError, CronTriggerError,
+};
 use kxed_core::{call_failure_status, AppErr, CallFailure, StatusCode};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -221,8 +223,21 @@ impl From<CronReadError> for AppErr {
         let permanent = match &error {
             CronReadError::Storage(store) => return storage(&error, store),
             CronReadError::InvalidLimit | CronReadError::InvalidCursor => StatusCode::BAD_REQUEST,
+            CronReadError::UnknownTask(_) => StatusCode::NOT_FOUND,
             CronReadError::Unavailable | CronReadError::Closed => StatusCode::INTERNAL_SERVER_ERROR,
         };
         respond(&error, permanent, error.to_string())
+    }
+}
+
+impl From<CronTriggerError> for AppErr {
+    fn from(error: CronTriggerError) -> Self {
+        match error {
+            CronTriggerError::Lookup(error) => error.into(),
+            CronTriggerError::Submit(error) => error.into(),
+            CronTriggerError::ProcessLocal => {
+                respond(&error, StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+            }
+        }
     }
 }

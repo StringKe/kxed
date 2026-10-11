@@ -163,6 +163,7 @@
 - Livecell：`NavigationAuthorizer::authorize` 改为 `async fn`，`LivecellRuntime::navigation_authorizer` 改收 `impl NavigationAuthorizer`，删除 `NavigationDecisionFuture`；`NavigationItem::visible_for` 改收 `Fn(Viewer) -> impl Future` 的普通闭包，`NavigationVisibility`、`NavigationAccessFuture` 不再公开；不再公开 `AccountFuture`、`UploadFuture`、`UploadDiscardFuture`。见 [livecell-navigation-async](docs/UPGRADING.md#livecell-navigation-async)。
 - 认证 SPI：`IdentityRevalidation::new` 的闭包与 `still_valid` 新增参数 `Initiator`（`Client` 记录活动，`Server` 只复查，不延长闲置期限）。见 [identity-revalidation-initiator](docs/UPGRADING.md#identity-revalidation-initiator)。
 - Fabric 新增 `KIND_NODE_STAT = 31`，`KIND_RESERVED` 提到 32、`DISPATCH_KIND` 变为 33，`HELLO_VERSION` 抬到 12，新旧版本进程建不成 session，滚动升级须整批替换。见 [node-stat-kind](docs/UPGRADING.md#node-stat-kind)。
+- `CronReadError` 新增 `UnknownTask(String)` 并去掉 `Copy`；`TaskStore` 新增带缺省实现的 `dead_census`。见 [cron-read-error-not-copy](docs/UPGRADING.md#cron-read-error-not-copy)。
 
 ### 新增
 

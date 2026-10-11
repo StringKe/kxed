@@ -1,12 +1,14 @@
 use super::record::{corrupt, key_text};
 use super::{scripts, RedisTaskStore};
-use crate::storage::{NameCount, StatusCount, TaskStoreError};
+use crate::storage::{DeadCount, NameCount, StatusCount, TaskStoreError};
 use crate::TaskStatus;
 use serde::Deserialize;
+use std::collections::BTreeMap;
 
 /// ready 集合按 (声明, 优先级) 分开，优先级取值见 `common.lua` 的 `ready_key`。
 const PRIORITIES: [i8; 3] = [-1, 0, 1];
 const STATUS_PAGE: u64 = 512;
+const DEAD_PAGE: u64 = 512;
 /// 下标与 `common.lua` 的状态码一致：0 到 5 是未结束的状态。
 const UNFINISHED: [TaskStatus; 6] = [
     TaskStatus::Scheduled,
@@ -90,6 +92,37 @@ impl RedisTaskStore {
             }
             start += STATUS_PAGE;
         }
+    }
+
+    /// 死信集合按排名分页逐条读记录，与 `list_dead` 同样排除已过保留期的；页与页之间死信仍在流转，计数是近似快照。
+    pub(super) async fn census_dead(&self) -> Result<Vec<DeadCount>, TaskStoreError> {
+        let mut counts = BTreeMap::<(u64, String, u32), u64>::new();
+        let mut start = 0;
+        loop {
+            let request = serde_json::json!({ "start": start, "count": DEAD_PAGE });
+            let (rows, read): (Vec<(String, String, u32, u64)>, u64) = self
+                .eval(&scripts::DEAD, "census", request, &[])
+                .await?
+                .convert()
+                .map_err(corrupt)?;
+            for (kind, identity, version, dead) in rows {
+                let kind = kind.parse().map_err(corrupt)?;
+                *counts.entry((kind, identity, version)).or_default() += dead;
+            }
+            if read < DEAD_PAGE {
+                break;
+            }
+            start += DEAD_PAGE;
+        }
+        Ok(counts
+            .into_iter()
+            .map(|((key, name, version), dead)| DeadCount {
+                key,
+                name,
+                version,
+                dead,
+            })
+            .collect())
     }
 
     /// 有未结束记录的声明：声明本身、ready 集合的总条数与 ready 键用的声明哈希。

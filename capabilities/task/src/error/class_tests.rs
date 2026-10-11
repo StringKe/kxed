@@ -107,6 +107,38 @@ fn map_emission_and_key_errors_map_by_whether_the_child_was_admitted() {
 }
 
 #[test]
+fn immediate_cron_triggers_report_the_step_that_failed() {
+    use crate::{CronReadError, CronTriggerError};
+    use kxed_core::{AppErr, StatusCode};
+
+    let cases = [
+        (
+            CronTriggerError::ProcessLocal,
+            "task_process_local",
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            CronTriggerError::Submit(TaskSubmitError::Closed),
+            "task_closed",
+            StatusCode::SERVICE_UNAVAILABLE,
+        ),
+        (
+            CronTriggerError::Lookup(CronLookupError::NotFound),
+            "task_not_found",
+            StatusCode::NOT_FOUND,
+        ),
+    ];
+    for (error, code, status) in cases {
+        assert_eq!(error.code(), code, "{error:?}");
+        let response = AppErr::from(error);
+        assert_eq!((response.status(), response.code()), (status, Some(code)));
+    }
+    let unknown = AppErr::from(CronReadError::UnknownTask("Renamed".to_owned()));
+    assert_eq!(unknown.status(), StatusCode::NOT_FOUND);
+    assert_eq!(unknown.code(), Some("task_not_found"));
+}
+
+#[test]
 fn storage_failures_map_to_their_failure_class() {
     let overloaded = TaskSubmitError::Storage(TaskStoreError::Overloaded);
     assert_eq!(CallFailure::class(&overloaded), FailureClass::NotExecuted);

@@ -12,6 +12,36 @@ impl TaskService {
         after: Option<CronScheduleId>,
         limit: usize,
     ) -> Result<Vec<CronScheduleInfo>, CronReadError> {
+        let task_type = StoredTaskType {
+            kind: T::KEY,
+            name: T::NAME.to_owned(),
+            version: T::VERSION,
+        };
+        self.schedules_of(task_type, after, limit).await
+    }
+
+    /// 与 `cron_schedules` 相同，只是按声明名字（`#[task]` 的名字或它的别名）查找，供拿不到 Task 类型的运维命令使用。
+    /// 别名解析到当前声明，列出的是当前声明下的计划；名字没有注册到本 service 时返回 [`CronReadError::UnknownTask`]。
+    pub async fn cron_schedules_named(
+        &self,
+        task: &str,
+        after: Option<CronScheduleId>,
+        limit: usize,
+    ) -> Result<Vec<CronScheduleInfo>, CronReadError> {
+        let task_type = self
+            .inner
+            .registry
+            .declared(task)
+            .ok_or_else(|| CronReadError::UnknownTask(task.to_owned()))?;
+        self.schedules_of(task_type, after, limit).await
+    }
+
+    async fn schedules_of(
+        &self,
+        task_type: StoredTaskType,
+        after: Option<CronScheduleId>,
+        limit: usize,
+    ) -> Result<Vec<CronScheduleInfo>, CronReadError> {
         if !(1..=MAX_CRON_SCHEDULE_PAGE).contains(&limit) {
             return Err(CronReadError::InvalidLimit);
         }
@@ -20,7 +50,7 @@ impl TaskService {
                 .inner
                 .runtime
                 .cron
-                .active_of(T::NAME, T::VERSION)
+                .active_of(&task_type.name, task_type.version)
                 .into_iter()
                 .filter(|record| after.is_none_or(|after| record.id > after))
                 .take(limit)
@@ -33,11 +63,7 @@ impl TaskService {
                 .collect());
         };
         let request = CronList {
-            task_type: StoredTaskType {
-                kind: T::KEY,
-                name: T::NAME.to_owned(),
-                version: T::VERSION,
-            },
+            task_type,
             after,
             limit,
         };

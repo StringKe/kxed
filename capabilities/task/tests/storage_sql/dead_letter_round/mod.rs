@@ -5,7 +5,9 @@ use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_core::plugin::PluginManager;
 use kxed_core::AppCtxAccess as _;
-use kxed_task::storage::{StoredTaskType, TaskAdmission, TaskClaim, TaskStore, TaskStoreError};
+use kxed_task::storage::{
+    DeadCount, StoredTaskType, TaskAdmission, TaskClaim, TaskStore, TaskStoreError,
+};
 use kxed_task::{
     DeadLetterCursor, DeadLetterQuery, DeadLetterReplay, NormalTask, TaskControlError, TaskCtx,
     TaskId, TaskMode, TaskPriority, TaskService, TaskSpec, TaskStatus,
@@ -208,6 +210,37 @@ pub async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round(
     replayed.sort();
     assert_eq!(replayed, replacements, "{again:?}");
     assert_eq!(again.failed.len(), 1);
+    service.shutdown().await.unwrap();
+}
+
+/// 后端的死信计数与缺省的逐页计数一致：清理过的不计入，解不开的死信同样按它的声明计入。
+pub async fn the_dead_census_counts_what_the_pages_list(store: Arc<dyn TaskStore>) {
+    let (service, _cure, _manager) = host(store.clone()).await;
+    doom(&service, &*store, 1).await;
+    let purged = doom(&service, &*store, 2).await;
+    doom(&service, &*store, 3).await;
+    bury_corrupt(&*store).await;
+    assert_eq!(service.purge_dead([purged]).await.unwrap(), 1);
+    let sorted = |mut counts: Vec<DeadCount>| {
+        counts.sort_by_key(|count| count.key);
+        counts
+    };
+    let census = sorted(store.dead_census().await.unwrap());
+    let paged = sorted(Lagging(store.clone(), 0).dead_census().await.unwrap());
+    assert_eq!(census, paged);
+    let count = |key, name: &str, dead| DeadCount {
+        key,
+        name: name.to_owned(),
+        version: 1,
+        dead,
+    };
+    assert_eq!(
+        census,
+        [
+            count(Fated::KEY, Fated::NAME, 2),
+            count(44_439, "test.dead-letter.corrupt", 1)
+        ]
+    );
     service.shutdown().await.unwrap();
 }
 

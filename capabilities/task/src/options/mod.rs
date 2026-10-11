@@ -76,6 +76,11 @@ impl TaskOptions {
         self.idempotency_key = Some(key);
     }
 
+    pub(crate) fn without_idempotency_key(mut self) -> Self {
+        self.idempotency_key = None;
+        self
+    }
+
     /// 放置面 degraded 时框架退回普通执行路由，不会因为算不出目标就让整条链失败。
     pub(crate) fn with_affinity(mut self, affinity: TaskAffinity) -> Self {
         self.affinity = Some(affinity);

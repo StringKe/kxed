@@ -518,6 +518,8 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 | `requeue_dead(id, replacement)` | 在一次原子写入里删除仍是死信的 `id` 并接纳 `replacement`，死信上的幂等键随之指向新记录；`id` 已不是死信时返回 `false`，不写入。并发重投同一死信只有一次返回 `true` |
 | `purge_dead(ids, actor)` | 把仍是死信的记录的 `expires` 改为当前时刻并记更新者，返回作用条数；之后由 `prune` 按终态记录回收，宽限期内读作 `Expired` |
 
+`TaskStore::dead_census()` 与 `list_dead` 同一范围按 `(key, name, version)` 计数，返回 `DeadCount`，只含条数大于 0 的组。缺省实现逐页翻完 `list_dead`；SQL 用一条走死信部分索引的 `GROUP BY`；Redis/Valkey 按名次分页读 `:dead` 集合，每次脚本至多读 512 条，代价与死信总数成正比，页与页之间死信仍在流转，计数是近似快照。包装存储转发给内层存储，才能用上后端的聚合。`TaskService::dead_census` 把它按名字合并，供 `task` 运维命令与 `stat` 使用。
+
 `TaskService::requeue_dead` 先读死信，新记录沿用声明、输入、幂等键、指纹与优先级，attempt 从 0 开始，不带原截止时刻，审计创建者是调用方的当前操作者；旧 TaskId 此后读作 `Absent`。SQL 的死信行写入 `dead_unix_millis` 并由死信索引列出，Redis/Valkey 的键见 [REDIS.md](REDIS.md)。
 
 ## 优先级与队列
