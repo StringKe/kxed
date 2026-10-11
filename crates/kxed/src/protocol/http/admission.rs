@@ -72,7 +72,7 @@ struct Admission {
     /// 只承载业务路由的端口在准入之前对 operations 路径回 404：慢读的 GET /metrics 不能耗尽与
     /// management 端口共享的 operations 信号量，让那边的 /readyz 直接 503。
     isolate_operations: bool,
-    /// management 监听上的 `/stat` 与探针同属运维请求，不占业务 permit、drain 期间仍可回答。
+    /// management 监听上的 `/stat` 是运维请求，不占业务 permit、drain 期间仍可回答；它与 `/metrics` 共用 scrape 通道。
     operations_listener: bool,
     /// 单独一层 `DefaultBodyLimit` 每个请求要多装箱一次 route future；空请求体用不到这个上限，只给带 body 的请求写入。
     body_limit: DefaultBodyLimit,
@@ -94,12 +94,13 @@ where
         let shared = &*self.admission;
         let runtime = &shared.runtime;
         let path = request.uri().path();
-        let operations =
-            is_operations_path(path) || (shared.operations_listener && path == "/stat");
+        let stat = shared.operations_listener && path == "/stat";
+        let operations = is_operations_path(path) || stat;
         if operations && shared.isolate_operations {
             return AdmittedResponse::finished(operations_not_found());
         }
-        let admission = if path == "/metrics" {
+        // `/stat` 每次要扫一遍 Resident 分片，与 `/metrics` 同属运维快照：两者共用 scrape 通道，占不到留给探针的名额。
+        let admission = if path == "/metrics" || stat {
             runtime.try_admit_metrics_scrape()
         } else if operations {
             runtime.try_admit_http_operations()

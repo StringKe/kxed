@@ -143,7 +143,7 @@ impl Runtime {
         )
     }
 
-    /// scrape 同时持有 scrape permit 与 operations permit：scrape 总数被前者封顶，
+    /// `/metrics` 与 `/stat` 这两类运维快照同时持有 scrape permit 与 operations permit：快照总数被前者封顶，
     /// operations 预算里至少 `HTTP_PROBE_RESERVED_SLOTS` 个永远留给探针。
     pub(crate) fn try_admit_metrics_scrape(
         &self,

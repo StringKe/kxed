@@ -115,7 +115,8 @@ pub(crate) fn process_started() -> Instant {
     *STARTED.get_or_init(Instant::now)
 }
 
-/// 只读进程内计数，不做 I/O，可在 HTTP handler 与 Fabric ask handler 里同步调用。
+/// 不做 I/O，可在 HTTP handler 与 Fabric ask handler 里同步调用。成本不是常数：Resident 一项逐分片取读锁
+/// 扫一遍活跃实例（上限 `residents.capacity.instances`）并刷新一次 fence 偏差，所以 `/stat` 走 scrape 通道、收集并发为 1。
 pub(crate) fn node_stat(runtime: &Runtime, cluster_id: &str) -> NodeStat {
     let state = &runtime.plugin_state;
     let fabric = &runtime.fabric;

@@ -850,7 +850,7 @@ impl Command for MailPending {
 
 - 缺省是启动档：命令进程改写执行面后启动全部 plugin 再执行命令体，命令里读得到本 plugin 提供的 state。只读配置的命令写 `#[command(offline, plugin = P)]`，不启动任何 plugin。
 - 带后台工作的 plugin 在 `start` 里用 `CommandProcess::active(&ctx.app_state())` 判断自己是否在命令进程里，例如不启动消费队列的循环；命令进程不领 Task、不接公开连接，后台工作留给服务进程。
-- 要在 `stat --remote` 的 `/stat` 快照里出现，在 `start` 里取 framework state `StatSections` 登记一个段落：`ctx.require_state::<StatSections>()?.register("mail", || json!({"pending": ..}))?`，闭包同步只读进程内计数。
+- 要在 `stat --remote` 的 `/stat` 快照里出现，在 `start` 里取 framework state `StatSections` 登记一个段落：`ctx.require_state::<StatSections>()?.register("mail", || json!({"pending": ..}))?`，闭包同步只读进程内计数；`/stat` 不带认证，段落只放计数与状态，不放配置值、凭据、连接串与用户数据。
 - 命令返回的 `AppErr` 决定退出码：503 与 `NotExecuted` 一类退出 69，`usage_error(..)` 退出 64，`?` 带出的 `ConfigError` 退出 78，其余退出 1；`AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error` 的原文显示在 `error:` 行，带连接串等敏感内容的错误先换成固定文案。部分成功时返回 `output.failed()`：结果照常输出，命令以 1 退出。改写状态的命令写 `#[command(destructive)]`，终端上要确认，非终端要带 `--force`。
 - 结果用 `Record` 或 `Table`，只有一个数也写成 `Record`，`--json` 下才是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令。
 - 官方 plugin 的帮助、提示与错误写英文，与框架的其余输出一致：说明写在 `about`、`long_about` 与 `#[arg(help = "..")]` 里，不取 rustdoc；组的说明用 `kxed_core::command_group!` 登记。取值范围写 `#[arg(range = 1..=N)]`，由命令行解析拒绝，不在命令体里手写判断。

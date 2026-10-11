@@ -1746,7 +1746,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
 
 ## 14. 可观测性
 
-配置了 `server.management.bind` 的进程在分离的 management 监听上另提供只读 `GET /stat`，返回本进程的 JSON 快照：`process`（pid、版本、构建代次、运行秒数、环境、进程能力）、`http`（在途请求与按 1xx..5xx 的响应累计，与 `/metrics` 同一数据源）、`connections`、`presence`（本进程与集群在线数）、`resident`、`fabric`（集群 id 与存活成员数）、`task`（本进程队列深度）、`log` 与各 plugin 经 `StatSections` 登记的段落。`GET /stat?cluster=1` 由收到请求的节点经 Fabric 向每个存活成员收集快照（单成员 2 秒期限，drain 中的进程也回答），成员只以十六进制 id 出现；同一进程同时只执行一次收集，期间到达的 `?cluster=1` 请求返回 429。业务端口与没配 management 的进程没有这个路径；它与探针同属运维请求，不占业务请求名额。`stat --remote` 与 `stat --remote <a> --cluster` 读的就是它。
+配置了 `server.management.bind` 的进程在分离的 management 监听上另提供只读 `GET /stat`，返回本进程的 JSON 快照：`process`（pid、版本、构建代次、运行秒数、环境、进程能力）、`http`（在途请求与按 1xx..5xx 的响应累计，与 `/metrics` 同一数据源）、`connections`、`presence`（本进程与集群在线数）、`resident`、`fabric`（集群 id 与存活成员数）、`task`（本进程队列深度）、`log` 与各 plugin 经 `StatSections` 登记的段落。`GET /stat?cluster=1` 由收到请求的节点经 Fabric 向每个存活成员收集快照（单成员 2 秒期限，drain 中的进程也回答），成员只以十六进制 id 出现；同一进程同时只执行一次收集，期间到达的 `?cluster=1` 请求返回 429。业务端口与没配 management 的进程没有这个路径；它不占业务请求名额，与 `/metrics` 共用 scrape 通道（上限 `HTTP_SCRAPE_CAPACITY`），通道占满时返回 503，不占用留给探针的名额。`stat --remote` 与 `stat --remote <a> --cluster` 读的就是它。
 
 `/metrics` 始终输出核心 Prometheus series：
 

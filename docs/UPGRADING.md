@@ -3881,6 +3881,12 @@ use kxed::prelude::*;
 table.push((Cell::display(order.id), order.name, order.total));
 ```
 
+内建命令的输出有四处变化：
+
+| 输出 | 变化 | 脚本改法 |
+|---|---|---|
+| management `GET /stat` | 与 `/metrics` 共用 scrape 通道，快照并发占满时返回 503 | 处理 503 并重试 |
+
 迁移：按搜索式找到只引入了 prelude 的命令文件补 `use`；原来的 `[Cell::from(a), Cell::from(b)]` 与 `[a.into(), b.into()]` 仍可用；把迭代器直接传给 `push`、`row` 的地方先 `.collect::<Vec<_>>()`。
 
 ## command-exit

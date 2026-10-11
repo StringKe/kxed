@@ -56,7 +56,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 第三项不留默认值的原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个限流 key，直连选 `forwarded_headers` 会让客户端伪造来源绕过限流。
 
-配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404；management 端口另有 `GET /stat`，业务端口没有这个路径。`/stat` 同样不带认证，返回 pid、应用与 kxed 版本、环境名、`fabric.cluster_id`、本进程 NodeId 的十六进制、各项进程内计数和 plugin 登记的统计段落，不含配置值与凭据；`/stat?cluster=1` 经 Fabric 向全部成员各取一份快照，同一进程同时只执行一次收集，其余请求返回 429。`server.management.bind` 绑到明确的公网地址时启动写一条 warn（target `kxed::runtime`，category `security`，`key` 为 `server.management.bind`）；通配地址（`0.0.0.0`、`[::]`）是容器里的常规写法，由编排只在集群内暴露，不写 warn，这时不要用 `docker run -p` 把 `9090` 发布到公网。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
+配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404；management 端口另有 `GET /stat`，业务端口没有这个路径。`/stat` 同样不带认证，返回 pid、应用与 kxed 版本、环境名、`fabric.cluster_id`、本进程 NodeId 的十六进制、各项进程内计数和 plugin 登记的统计段落。框架自带的字段不含配置值与凭据；plugin 经 `StatSections` 登记的段落由 plugin 负责，只放计数与状态，不放配置值、凭据、连接串与用户数据；`/stat?cluster=1` 经 Fabric 向全部成员各取一份快照，同一进程同时只执行一次收集，其余请求返回 429。`server.management.bind` 绑到明确的公网地址时启动写一条 warn（target `kxed::runtime`，category `security`，`key` 为 `server.management.bind`）；通配地址（`0.0.0.0`、`[::]`）是容器里的常规写法，由编排只在集群内暴露，不写 warn，这时不要用 `docker run -p` 把 `9090` 发布到公网。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
 
 `server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及执行启动档运维命令的命令进程）不做上表的检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
 

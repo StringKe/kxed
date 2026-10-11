@@ -201,3 +201,38 @@ async fn a_native_axum_upgrade_holds_no_connection_slot() {
     drop(client);
     runtime.shutdown().await.expect("shutdown");
 }
+
+async fn operations_get(addr: SocketAddr, path: &str) -> String {
+    let mut client = tokio::net::TcpStream::connect(addr).await.expect("connect");
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
+    tokio::io::AsyncWriteExt::write_all(&mut client, request.as_bytes())
+        .await
+        .expect("request");
+    read_until(&mut client, "\r\n\r\n").await
+}
+
+/// `/stat` 与 `/metrics` 共用 scrape 通道：运维快照占满它时再来的 `/stat` 被拒，
+/// 留给探针的名额仍在，`/readyz` 照常回答。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stat_requests_cannot_take_the_slots_reserved_for_probes() {
+    let runtime = http_shutdown_runtime().await;
+    let router = AxumRouter::new()
+        .route("/stat", axum::routing::get(|| async { "stat" }))
+        .route("/readyz", axum::routing::get(|| async { "ready" }));
+    let addr = serve_probe_http(&runtime, router).await;
+    let mut snapshots = Vec::new();
+    while let Ok(snapshot) = runtime.try_admit_metrics_scrape() {
+        snapshots.push(snapshot);
+    }
+    assert!(snapshots.len() < HTTP_OPERATIONS_CAPACITY);
+
+    let refused = operations_get(addr, "/stat").await;
+    assert!(refused.starts_with("HTTP/1.1 503"), "{refused}");
+    let ready = operations_get(addr, "/readyz").await;
+    assert!(ready.starts_with("HTTP/1.1 200"), "{ready}");
+
+    drop(snapshots);
+    let served = operations_get(addr, "/stat").await;
+    assert!(served.starts_with("HTTP/1.1 200"), "{served}");
+    runtime.shutdown().await.expect("shutdown");
+}

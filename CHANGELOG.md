@@ -172,6 +172,7 @@
 - 命令进程的退出码不再按 `AppErr` 的 code 文本判定：只有 `usage_error` 与框架自己的错误带退出类别，业务错误自取 `usage`、`config`、`panic`、`interrupted` 等 code 时按状态码以 1 或 69 退出；命令体里的 `AppErr::internal`、`?` 带出的 `String`、`io::Error` 在 `error:` 行与 `--json` 的 message 里显示原文，`ConfigError` 以 78 退出。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - 命令体成功、停机收尾失败时结果照常写到 stdout，stderr 另报一条说明命令已执行的错误，退出码 1（此前丢弃结果）。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - 破坏性命令先校验参数再要求确认，参数组合不对时以 64 报出，不会先要求 `--force`。见 [command-exit](docs/UPGRADING.md#command-exit)。
+- management `GET /stat` 与 `/metrics` 共用 scrape 通道：快照并发占满时返回 503，不再占用留给探针的 operations 名额。见 [command-output](docs/UPGRADING.md#command-output)。
 - `kxed_core::command::ArgSpec` 新增字段 `required_unless`，手写 `ArgSpec` 的代码要补 `required_unless: &[]`；`validate_as` 删除，`validate_in` 改为对已解析的值核对范围。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `set_password(user, password)`，自己实现 `AccountAdmin` 的应用要补上；新增运维命令 `fly user password <username>`（破坏性，新密码取 stdin 第一行）。见 [account-admin-set-password](docs/UPGRADING.md#account-admin-set-password)。
 
