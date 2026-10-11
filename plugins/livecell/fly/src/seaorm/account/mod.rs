@@ -12,7 +12,6 @@ mod profile;
 mod secrets;
 pub mod tables;
 
-pub use admin::NewAccount;
 pub use argon2::Params as PasswordParams;
 pub use codes::{totp_code, STEP_SECONDS};
 pub use limits::{
@@ -23,8 +22,8 @@ pub use secrets::{InvalidTotpKey, TotpKey};
 
 use super::error::log_cause;
 use crate::account::{
-    AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
-    AccountTenant, TotpEnrollment,
+    AccountAdmin, AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile,
+    AccountService, AccountTenant, TotpEnrollment,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -223,5 +222,9 @@ impl AccountService for SeaOrmAccountService {
         code: &str,
     ) -> Result<(), AccountError> {
         self.remove_totp(viewer, password, code).await
+    }
+
+    fn admin(&self) -> Option<&dyn AccountAdmin> {
+        Some(self)
     }
 }

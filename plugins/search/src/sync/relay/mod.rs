@@ -85,6 +85,11 @@ impl<E: IndexWriter> SyncRelay<E> {
         &self.search
     }
 
+    /// `with_sync` 登记的索引名。
+    pub fn indexes(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.registry.indexes()
+    }
+
     pub(super) fn settings(&self) -> SyncSettings {
         *self.search.sync_settings()
     }

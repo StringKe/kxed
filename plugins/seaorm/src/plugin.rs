@@ -4,6 +4,8 @@ use crate::health::probe;
 use crate::memory::{self, is_sqlite_memory, Keepalive};
 use crate::DatabaseConfig;
 use kxed_core::audit::{AuditConfig, SqlDialect};
+#[cfg(feature = "migration")]
+use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDeclaration, PluginError,
     PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
@@ -45,7 +47,7 @@ pub struct SeaOrmPlugin {
     probe: Option<DatabaseConnection>,
     keepalive: Option<Keepalive>,
     #[cfg(feature = "migration")]
-    migration: Option<(crate::MigrationLock, crate::migration::Migrate)>,
+    migration: Option<(crate::MigrationLock, crate::migration::MigrationOps)>,
 }
 
 impl SeaOrmPlugin {
@@ -53,16 +55,16 @@ impl SeaOrmPlugin {
         Self::default()
     }
 
-    /// 发布 `DatabaseConnection` 之前按 `lock` 串行执行 `M` 的待执行迁移：多进程同时启动时只有取得锁的进程执行，
-    /// 迁移失败即启动失败。plugin 启动前就要用到表时改用 `migrate_serialized` 加 `from_connection`。
+    /// 服务进程在发布 `DatabaseConnection` 之前按 `lock` 串行执行 `M` 的待执行迁移，迁移失败即启动失败；
+    /// 命令进程不自动迁移，应用自己的启动档命令要用到新表时先运行 `migrate up`，或先启动一次服务。
+    /// 两种进程都发布 [`crate::SeaOrmMigrations`]；plugin 启动前就要用到表时改用 `migrate_serialized` 加 `from_connection`。
     #[cfg(feature = "migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
     pub fn migrate<M: sea_orm_migration::MigratorTrait + 'static>(
         mut self,
         lock: crate::MigrationLock,
     ) -> Self {
-        let migrate: crate::migration::Migrate = crate::migration::migrator::<M>;
-        self.migration = Some((lock, migrate));
+        self.migration = Some((lock, crate::migration::MigrationOps::of::<M>()));
         self
     }
 
@@ -74,6 +76,27 @@ impl SeaOrmPlugin {
             supplied: Some(connection),
             ..Self::default()
         }
+    }
+
+    #[cfg(feature = "migration")]
+    fn provide_migrations(
+        &self,
+        ctx: &PluginRun,
+        connection: Arc<DatabaseConnection>,
+    ) -> PluginResult<Arc<DatabaseConnection>> {
+        if let Some((lock, ops)) = self.migration.clone() {
+            ctx.provide(crate::SeaOrmMigrations::new(connection.clone(), lock, ops))?;
+        }
+        Ok(connection)
+    }
+
+    #[cfg(not(feature = "migration"))]
+    fn provide_migrations(
+        &self,
+        _ctx: &PluginRun,
+        connection: Arc<DatabaseConnection>,
+    ) -> PluginResult<Arc<DatabaseConnection>> {
+        Ok(connection)
     }
 }
 
@@ -144,18 +167,21 @@ impl Plugin for SeaOrmPlugin {
             }
         };
         #[cfg(feature = "migration")]
-        if let Some((lock, migrate)) = self.migration.clone() {
-            if let Err(error) = migrate(&connection, lock).await {
-                crate::cause::warn("database migration failed", &error);
-                let error = PluginError::message(format!("database migration failed: {error}"));
-                self.keepalive = None;
-                self.connection = None;
-                return Err(abandon_start(&connection, rollback(), error).await);
+        if let Some((lock, ops)) = self.migration.clone() {
+            if !CommandProcess::active(&ctx.app_state()) {
+                if let Err(error) = (ops.up)(&connection, lock, None).await {
+                    crate::cause::warn("database migration failed", &error);
+                    let error = PluginError::message(format!("database migration failed: {error}"));
+                    self.keepalive = None;
+                    self.connection = None;
+                    return Err(abandon_start(&connection, rollback(), error).await);
+                }
             }
         }
         let provided = ctx
             .provide(DatabaseCapability { dialect: detected })
-            .and_then(|_| ctx.provide(connection.clone()));
+            .and_then(|_| ctx.provide(connection.clone()))
+            .and_then(|connection| self.provide_migrations(&ctx, connection));
         let connection = match provided {
             Ok(connection) => connection,
             Err(error) => {

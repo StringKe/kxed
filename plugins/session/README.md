@@ -52,7 +52,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | `session.cookie.secure` | `true` | `SameSite=None` 时必须为 `true` |
 | `session.cookie.http_only` | `true` | 是否禁止 JavaScript 读取 cookie |
 | `session.cookie.protection.mode` | `plaintext` | `plaintext`、`signed` 或 `private` |
-| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，`KXED_CONFIG_CHECK=1` 预检同样拒绝；用 `openssl rand -base64 64 \| tr -d '\n'` 生成，集群内必须一致 |
+| `session.cookie.protection.key_base64` | `null` | `mode` 为 `signed` 或 `private` 时必填；标准 base64、不含空白、不超过 4096 字节，解码后至少 64 字节，否则 section 校验失败，`config check` 预检同样拒绝；用 `openssl rand -base64 64 \| tr -d '\n'` 生成，集群内必须一致 |
 | `session.expiry.kind` | `on_inactivity` | `on_session_end`、`on_inactivity` 或 `at_unix_timestamp` |
 | `session.expiry.duration` | `24h` | inactivity expiry 的闲置时长，范围 `1s`..=`1year` |
 | `session.expiry.unix_timestamp` | `null` | 只在 `kind=at_unix_timestamp` 时接受，必须位于未来一年内 |
@@ -157,6 +157,8 @@ Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决
 | start 后才被远端成员加入 | 进程继续运行，readiness 不变；写一条 `tracing::warn`，`is_degraded()` 变为 `true`，`kxed_session_store_degraded` 变为 1 |
 
 降级不摘 readiness，原因与 cache 相同；facade 的固定 renderer 把 `kxed_session_store_degraded` 写进 `/metrics`，`render_metrics()` 与 `idle_metrics()` 给出同一文本。
+
+运维命令 `session stat` 输出后端实现类型与未过期的 session 数，数据来自 `SessionBackend::count`：SQL 后端是一条按 `expires_at` 过滤的 `COUNT(*)`；Redis 后端用 `SCAN` 遍历全部 `kxed:session:*` 键，轮数与库里的键总数成正比，Redis Cluster 逐个主节点扫描；自定义后端不实现 `count` 时数量为空。`ProcessLocal` 的 store 只在服务进程内存里，命令进程看到的是自己的空 store，命令按服务不可用拒绝执行。
 
 ## Ownership 与 lifecycle
 

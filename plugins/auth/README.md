@@ -151,6 +151,10 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 必须匿名可达的 plugin 路由用 `AnonymousPaths` 登记：`AuthPlugin` 在 build 期把它放进 `AppState`，依赖 `AuthCapability` 的 plugin 在自己的 `Plugin::build` 里调用 `register(prefix)` 或 `register_exact(path)`。`register` 覆盖前缀自身与段边界下的子路径；`register_exact` 只覆盖这一个路径，不含子路径与尾斜杠形式，先于全部前缀规则生效。`AuthPlugin::start` 把登记的规则与 `auth.anonymous_paths` 合并后封存，start 之后再登记返回错误；与 `auth.required_paths` 中某一条同名的登记让启动失败，精确路径也计入 64 条上限。`FlyAccountPlugin` 用 `register_exact` 逐条登记自己挂载的 9 个账户路由，挂在账户路由之下的应用路由（例如 `/account/profile/export`）仍要求登录。完整规则见 [AUTH](../../docs/AUTH.md)。
 
+## 运维命令
+
+应用 binary 带三条命令，`--guard <name>` 选 guard，缺省是 `auth.default_guard`：`auth sessions <subject>` 列出仍有效的 token 与 session，`auth revoke <subject>` 撤销全部或用 `--session`、`--device`、`--except` 缩小范围（破坏性命令，非 TTY 下要带 `--force`），`auth prune [--limit <n>]` 清理过期与保留期已过的记录。命令只作用于共享 `AuthStore`（如 `with_database`）；`MemoryAuthStore` 的记录只在服务进程内存里，命令按服务不可用拒绝执行。
+
 ## 默认值的取舍
 
 `default_policy` 默认 `required`，新增路由默认受保护。token 默认及最大有效期 7 天。`with_store` 必须同时给出 `AuthSessionValidator`。三项的理由见 [认证合同](../../docs/AUTH.md#配置)。

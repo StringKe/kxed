@@ -2,7 +2,7 @@ use super::FlyAccountConfig;
 use kxed_core::GuardName;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{
-    account::{AccountError, AccountService, SharedAccountService},
+    account::{AccountAdmin, AccountError, AccountService, SharedAccountService},
     authorize_bounded, PanelAccess,
 };
 use kxed_plugin_auth::{
@@ -108,6 +108,11 @@ impl FlyAccounts {
             .write()
             .map_err(|_| AccountError::Unavailable)? = None;
         Ok(())
+    }
+
+    /// 账户 service 的管理面；`fly` 运维命令经它开户与管理成员。
+    pub fn admin(&self) -> Option<&dyn AccountAdmin> {
+        self.service.admin()
     }
 
     pub fn path(&self, action: &str) -> String {

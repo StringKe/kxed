@@ -1,13 +1,14 @@
 //! 参考账户 service 在真实库上的合同：一次性码、恢复码、安全戳轮换、成员资格与三维限流。
 //! 每个用例从空表开始，SQLite 用例与共享库用例跑同一组断言。
 
+mod admin;
 mod limits;
 mod totp;
 
-use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountService};
+use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountService, NewAccount};
 use crate::seaorm::account::tables::{login_limit, membership, recovery_code, tenant, user};
 use crate::seaorm::account::{
-    totp_code, NewAccount, PasswordParams, SeaOrmAccountService, TotpKey, STEP_SECONDS,
+    totp_code, PasswordParams, SeaOrmAccountService, TotpKey, STEP_SECONDS,
 };
 use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::Table;
@@ -36,6 +37,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     limits::unknown_username_is_indistinguishable(db).await;
     memberships(db).await;
     administration(db).await;
+    admin::through_the_shared_service(db).await;
     drop_tables(db).await;
 }
 

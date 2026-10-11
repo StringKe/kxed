@@ -842,7 +842,7 @@ impl Store {
 
 ```rust
 use kxed::plugins::livecell::fly::account::AccountError;
-use kxed::plugins::livecell::fly::seaorm::account::NewAccount;
+use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 
 pub(crate) const TENANT: &str = "acme";

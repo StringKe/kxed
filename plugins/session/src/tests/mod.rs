@@ -9,6 +9,7 @@ mod limits;
 mod metrics;
 #[cfg(feature = "redis")]
 mod redis;
+mod stat;
 mod store;
 mod support;
 mod timeout;

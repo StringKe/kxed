@@ -147,6 +147,20 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
     assert_eq!(rows(&database, &expired).await, 1);
 }
 
+/// `session stat` 的计数按记录期限排除已过期但尚未清理的行。
+#[tokio::test]
+async fn the_count_excludes_expired_rows_that_are_not_swept_yet() {
+    let directory = tempfile::tempdir().unwrap();
+    let (database, store) = migrated(&directory).await;
+    assert!(store.create(&Id::default(), &live(b"one")).await.unwrap());
+    assert!(store.create(&Id::default(), &live(b"two")).await.unwrap());
+    let expired = Id::default();
+    let past = OffsetDateTime::now_utc() - Duration::minutes(1);
+    assert!(store.create(&expired, &record(b"old", past)).await.unwrap());
+    assert_eq!(rows(&database, &expired).await, 1);
+    assert_eq!(store.count().await.unwrap(), Some(2));
+}
+
 #[tokio::test]
 async fn two_connections_to_one_database_see_the_same_record() {
     let directory = tempfile::tempdir().unwrap();

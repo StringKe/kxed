@@ -113,6 +113,15 @@ impl SessionBackend for MokaStore {
         self.anonymous.invalidate(id).await;
         Ok(())
     }
+
+    /// 只数本进程内存里的记录；先结算 moka 推迟的到期与淘汰，计数才不含已失效的记录。
+    async fn count(&self) -> session_store::Result<Option<u64>> {
+        self.authenticated.run_pending_tasks().await;
+        self.anonymous.run_pending_tasks().await;
+        Ok(Some(
+            self.authenticated.entry_count() + self.anonymous.entry_count(),
+        ))
+    }
 }
 
 struct EntryExpiry;

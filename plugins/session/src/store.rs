@@ -118,6 +118,15 @@ impl SessionRecords {
         self.call(BackendOp::Delete, deleted).await
     }
 
+    /// 计数不受 `session.backend_timeout` 约束：Redis 的 SCAN 随键数增长，运维命令要能数完。
+    pub(crate) async fn count(&self) -> session_store::Result<Option<u64>> {
+        ErasedBackend::count(&*self.backend).await
+    }
+
+    pub(crate) fn backend_kind(&self) -> &'static str {
+        self.backend.kind()
+    }
+
     /// 删除失败同样算作本次请求里该 id 的 load 失败，其余 guard 不再重读重删。
     async fn discard(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
         if let Err(error) = self.remove(session_id).await {

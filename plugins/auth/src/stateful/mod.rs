@@ -100,6 +100,11 @@ impl AuthSessions {
         self.timeouts.clone()
     }
 
+    /// 记录只在本进程内存里：命令进程据此拒绝执行，它看不到服务进程的记录。
+    pub fn is_process_local(&self) -> bool {
+        self.store.is_process_local()
+    }
+
     pub async fn health(&self) -> Result<(), AuthError> {
         self.store.health().await
     }

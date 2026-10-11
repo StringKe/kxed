@@ -7,6 +7,7 @@ mod analytics;
 mod backend;
 #[cfg(feature = "clickhouse")]
 mod clickhouse;
+mod commands;
 mod condition;
 mod config;
 mod ctx;

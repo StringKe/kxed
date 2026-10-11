@@ -38,6 +38,7 @@ pub mod sdui {
 
 use axum::extract::Json;
 use axum::response::IntoResponse;
+use kxed_core::command::StatSections;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,
@@ -145,6 +146,13 @@ impl Plugin for LivecellPlugin {
         Ok(())
     }
 
+    fn routes(
+        &self,
+        _config: &kxed_core::ConfigRepository,
+    ) -> PluginResult<Vec<kxed_core::command::RouteInfo>> {
+        Ok(self.route_table())
+    }
+
     /// auto 可能在运行期才打开，转发与恢复限额按「可能开启」校验。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
@@ -224,6 +232,9 @@ impl Plugin for LivecellPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         self.app.install(kxed_core::AppCtx::new(ctx.app_state()));
         let runtime = ctx.require_state::<LivecellRuntime>()?;
+        let stats = runtime.clone();
+        ctx.require_state::<StatSections>()?
+            .register("livecell", move || stat_section(&stats.stats()))?;
         #[cfg(feature = "fly")]
         ctx.provide(FlyRecordAudit::new(
             ctx.config::<kxed_core::audit::AuditConfig>()?
@@ -306,4 +317,14 @@ impl Plugin for LivecellPlugin {
             .await
             .map_err(|error| error.to_string().into())
     }
+}
+
+/// management `/stat` 的 `plugins.livecell` 段：page 只在持有它的进程里，各节点分别报告。
+fn stat_section(stats: &LivecellStats) -> serde_json::Value {
+    serde_json::json!({
+        "pages": stats.pages,
+        "sessions": stats.sessions,
+        "capacity_rejected": stats.capacity_rejected,
+        "command_busy_rejected": stats.command_busy_rejected,
+    })
 }

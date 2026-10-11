@@ -7,6 +7,7 @@ const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // ä¸
 
 mod backend;
 mod class;
+mod commands;
 mod config;
 mod csrf;
 mod error;

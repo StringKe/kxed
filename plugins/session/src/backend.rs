@@ -54,6 +54,11 @@ pub trait SessionBackend: Debug + Send + Sync + 'static {
     ) -> impl Future<Output = session_store::Result<LoadedRecord>> + Send;
 
     fn delete(&self, id: &Id) -> impl Future<Output = session_store::Result<()>> + Send;
+
+    /// 未过期的 record 数，`session stat` 用；`None` 表示不支持计数。代价因后端而异，见各实现。
+    fn count(&self) -> impl Future<Output = session_store::Result<Option<u64>>> + Send {
+        async { Ok(None) }
+    }
 }
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = session_store::Result<T>> + Send + 'a>>;
@@ -64,6 +69,9 @@ pub(crate) trait ErasedBackend: Debug + Send + Sync + 'static {
     fn save<'a>(&'a self, id: &'a Id, record: &'a StoredRecord) -> Boxed<'a, ()>;
     fn load<'a>(&'a self, id: &'a Id, max_bytes: usize) -> Boxed<'a, LoadedRecord>;
     fn delete<'a>(&'a self, id: &'a Id) -> Boxed<'a, ()>;
+    fn count(&self) -> Boxed<'_, Option<u64>>;
+    /// 实现类型的短名，`session stat` 的 backend 列。
+    fn kind(&self) -> &'static str;
 }
 
 impl<B: SessionBackend> ErasedBackend for B {
@@ -81,5 +89,15 @@ impl<B: SessionBackend> ErasedBackend for B {
 
     fn delete<'a>(&'a self, id: &'a Id) -> Boxed<'a, ()> {
         Box::pin(SessionBackend::delete(self, id))
+    }
+
+    fn count(&self) -> Boxed<'_, Option<u64>> {
+        Box::pin(SessionBackend::count(self))
+    }
+
+    fn kind(&self) -> &'static str {
+        let name = std::any::type_name::<B>();
+        let path = name.split('<').next().unwrap_or(name);
+        path.rsplit("::").next().unwrap_or(path)
     }
 }

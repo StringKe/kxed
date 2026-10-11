@@ -190,3 +190,41 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
     assert_eq!(metrics.backend_errors("save"), 0);
     running.shutdown().await.unwrap();
 }
+
+/// `session stat` 的 SCAN 计数翻完全部游标：比一页还多的本用例键都计入；同库的其他用例只会让计数更大。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_SESSION_REDIS_URL pointing to a dedicated Redis or Valkey"]
+async fn redis_count_scans_every_page() {
+    let url = std::env::var("KXED_TEST_SESSION_REDIS_URL")
+        .expect("set KXED_TEST_SESSION_REDIS_URL to a dedicated Redis or Valkey");
+    let mut running = PluginHarness::new()
+        .config_override("redis.url", url)
+        .plugin(RedisPlugin::new())
+        .config_override("session.backend", "redis")
+        .plugin(SessionPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let pool = running.state::<RedisPool>().unwrap();
+    let ids: Vec<Id> = (0..1_500).map(|_| Id::default()).collect();
+    for id in &ids {
+        let _: Option<String> = pool
+            .set(
+                format!("kxed:session:{id}"),
+                "{}",
+                Some(Expiration::EX(300)),
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+    }
+    let store = running.state::<SessionStoreHandle>().unwrap();
+    assert_eq!(store.backend(), "RedisStore");
+    let counted = store.count().await.unwrap().unwrap();
+    assert!(counted >= ids.len() as u64, "{counted}");
+    for id in &ids {
+        let _: () = pool.del(format!("kxed:session:{id}")).await.unwrap();
+    }
+    running.shutdown().await.unwrap();
+}

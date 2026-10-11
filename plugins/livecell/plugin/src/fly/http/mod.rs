@@ -7,10 +7,12 @@ mod status;
 use super::{session, FlyAccounts};
 use axum::{
     extract::{DefaultBodyLimit, State},
+    http::Method,
     response::{IntoResponse, Response},
     routing::get,
     Router,
 };
+use kxed_core::command::RouteInfo;
 use kxed_livecell_fly::account::AccountError;
 use kxed_plugin_session::Session;
 use std::sync::Arc;
@@ -31,6 +33,18 @@ const SESSION_ACTIONS: [&str; 7] = [
 /// 账户路由的唯一清单：路由表与匿名登记都从这里取，按精确路径登记，账户路由之下与前缀下应用自己挂的路由不随之放开。
 pub(super) fn routes() -> impl Iterator<Item = &'static str> {
     ENTRY_PAGES.into_iter().chain(SESSION_ACTIONS)
+}
+
+/// `routes` 命令列出的账户路由，方法与 [`router`] 挂载的一致：页面 GET 加表单 POST，其余动作只有 POST。
+pub(super) fn route_table(accounts: &FlyAccounts) -> Vec<RouteInfo> {
+    let pages = ENTRY_PAGES.into_iter().chain(["profile"]);
+    let actions = SESSION_ACTIONS
+        .into_iter()
+        .filter(|action| *action != "profile");
+    pages
+        .map(|page| RouteInfo::http([Method::GET, Method::POST], accounts.path(page)))
+        .chain(actions.map(|action| RouteInfo::http([Method::POST], accounts.path(action))))
+        .collect()
 }
 
 pub(super) fn router(accounts: Arc<FlyAccounts>, limit: usize) -> Router {

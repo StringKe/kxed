@@ -1,6 +1,7 @@
 use super::Orders;
 use crate::db::{self, Db};
-use kxed::plugins::livecell::fly::seaorm::account::{NewAccount, PasswordParams, TotpKey};
+use kxed::plugins::livecell::fly::account::NewAccount;
+use kxed::plugins::livecell::fly::seaorm::account::{PasswordParams, TotpKey};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 use kxed::plugins::livecell::sdui::{TableQuery, Viewer};

@@ -230,4 +230,23 @@ impl SessionBackend for SqlSessionStore {
         self.database.execute(&delete).await.map_err(unavailable)?;
         Ok(())
     }
+
+    /// 一条 `COUNT(*)`，按 `expires_at` 过滤，走它的索引范围扫描。
+    async fn count(&self) -> session_store::Result<Option<u64>> {
+        let select = Query::select()
+            .expr_as(Func::count(Expr::col("id")), "live")
+            .from(TABLE)
+            .and_where(Expr::col("expires_at").gt(now()))
+            .to_owned();
+        let row = self
+            .database
+            .query_one(&select)
+            .await
+            .map_err(unavailable)?;
+        let live = match row {
+            Some(row) => row.try_get::<i64>("", "live").map_err(unavailable)?,
+            None => 0,
+        };
+        Ok(Some(u64::try_from(live).unwrap_or_default()))
+    }
 }

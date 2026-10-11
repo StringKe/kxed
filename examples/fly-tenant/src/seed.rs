@@ -2,7 +2,8 @@
 //! 也不覆盖运行期改过的安全戳与 TOTP 状态。
 
 use kxed::plugins::livecell::fly::account::AccountError;
-use kxed::plugins::livecell::fly::seaorm::account::{NewAccount, MIN_PASSWORD_CHARS};
+use kxed::plugins::livecell::fly::account::NewAccount;
+use kxed::plugins::livecell::fly::seaorm::account::MIN_PASSWORD_CHARS;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。

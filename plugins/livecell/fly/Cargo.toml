@@ -11,7 +11,7 @@ readme = "README.md"
 [features]
 default = []
 fuzz = ["seaorm"]
-seaorm =["dep:sea-orm", "dep:sea-orm-migration", "dep:tokio", "dep:tracing", "dep:metrics", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:data-encoding", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
+seaorm =["dep:sea-orm", "dep:sea-orm-migration", "dep:tokio", "dep:tracing", "dep:metrics", "dep:aes-gcm", "dep:argon2", "dep:const-hex", "dep:getrandom", "dep:hmac", "dep:sha1", "dep:sha2", "dep:subtle"]
 seaorm-postgres = ["seaorm", "dep:sqlx-core", "sea-orm/sqlx-postgres", "sea-orm-migration/sqlx-postgres"]
 seaorm-mysql = ["seaorm", "dep:sqlx-core", "sea-orm/sqlx-mysql", "sea-orm-migration/sqlx-mysql"]
 seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration/sqlx-sqlite"]
@@ -20,7 +20,7 @@ seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"], optional = true }
 argon2 = { workspace = true, default-features = true, optional = true }
 const-hex = { workspace = true, default-features = true, optional = true }
-data-encoding = { version = "2", optional = true }
+data-encoding = "2"
 getrandom = { version = "0.4", optional = true }
 hmac = { version = "0.13", optional = true }
 sha1 = { version = "0.11", optional = true }

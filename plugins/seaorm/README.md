@@ -116,7 +116,17 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 
 开启本 package 的 `migration` feature（facade 为 `seaorm-migration`，需同时开启某个 `seaorm-*` 数据库 feature）后，`kxed_plugin_seaorm::sea_orm_migration` 再导出与 `sea_orm` 同版本的 `sea-orm-migration`，不带它的 CLI。应用用 `MigratorTrait` 列出 `MigrationTrait` 实现，在启动时对连接或事务执行 `Migrator::up(&db, None)`；已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
-建业务表的写法是在注册时登记迁移：`SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`。`start` 连库、检测方言之后、发布 `DatabaseConnection` 之前串行执行迁移，迁移失败即启动失败并关池，应用代码不会拿到缺表的连接。不经 plugin 时（测试或独立工具）对一个连接池调用 `migrate_serialized::<Migrator>(&db, lock)`，效果相同。
+建业务表的写法是在注册时登记迁移：`SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`。服务进程的 `start` 连库、检测方言之后、发布 `DatabaseConnection` 之前串行执行迁移，迁移失败即启动失败并关池，应用代码不会拿到缺表的连接。不经 plugin 时（测试或独立工具）对一个连接池调用 `migrate_serialized::<Migrator>(&db, lock)`，效果相同。
+
+应用 binary 的命令进程（`./app <command>`）启动 plugin 时不自动迁移，迁移交给三条命令，它们与服务进程的自动迁移用同一把锁：
+
+| 命令 | 作用 |
+|---|---|
+| `migrate status` | 列出全部迁移与状态（`applied`、`pending`），只读，不建 `seaql_migrations` 表 |
+| `migrate up [--steps <n>]` | 执行最早的 n 个待执行迁移，缺省全部，列出本次执行的迁移 |
+| `migrate down [--steps <n>]` | 从最近执行的迁移开始回滚 n 个，缺省 1，列出本次回滚的迁移；破坏性命令，非交互环境要带 `--force` |
+
+注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`；不经 plugin 时回滚用 `down_serialized::<Migrator>(&db, lock, steps)`。
 
 迁移串行执行：一个进程取得锁并迁移，其余进程等锁，拿到锁时迁移已经记录，不再执行。锁名全集群一致，1 到 64 个字符，等待上限默认 60s，用 `MigrationLock::wait` 调整。各后端的取锁方式：
 

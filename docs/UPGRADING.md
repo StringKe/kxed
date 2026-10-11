@@ -24,7 +24,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path) |
 
 ## dependency-patches
 
@@ -3646,6 +3646,31 @@ const MY_KIND: u16 = kxed_fabric::KIND_RESERVED + 1; // 现在是 33
 ```
 
 迁移：滚动升级不能混跑新旧版本，整批替换全部进程；写死 31 或 32 的自建 kind 改为相对 `KIND_RESERVED` 计算。
+
+## fly-new-account-path
+
+引入提交：Unreleased
+
+`NewAccount` 从 `kxed::plugins::livecell::fly::seaorm::account` 移到 `kxed::plugins::livecell::fly::account`，与新增的 `AccountAdmin` 合同同在账户模块，不再要求 `seaorm` feature。旧路径删除。
+
+```bash
+rg -n 'seaorm::account::\{?[^;]*NewAccount' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed::plugins::livecell::fly::seaorm::account::{NewAccount, PasswordParams};
+```
+
+改后：
+
+```rust
+use kxed::plugins::livecell::fly::account::NewAccount;
+use kxed::plugins::livecell::fly::seaorm::account::PasswordParams;
+```
+
+迁移：按上面改 `use`；自定义 `AccountService` 想支持 `fly tenant/user/member/totp` 命令时实现 `AccountService::admin` 返回 `Some(&dyn AccountAdmin)`，缺省 `None` 时这些命令报错退出。
 
 ## cron-read-error-not-copy
 

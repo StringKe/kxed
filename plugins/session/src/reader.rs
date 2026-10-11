@@ -22,6 +22,16 @@ impl SessionStoreHandle {
             .and_then(|record| record.data.get(key).cloned()))
     }
 
+    /// 未过期的 session 数；`None` 表示后端不支持计数。代价见所用后端的 `SessionBackend::count`。
+    pub async fn count(&self) -> Result<Option<u64>, String> {
+        self.0.count().await.map_err(|error| error.to_string())
+    }
+
+    /// 后端实现类型的短名，例如 `RedisStore`、`SqlSessionStore`。
+    pub fn backend(&self) -> &'static str {
+        self.0.backend_kind()
+    }
+
     /// 删除 `cycle_id_keep_old` 保留下来的旧 id；backend 错误已计入 metrics 与限频日志。
     pub async fn delete(&self, session: Id) -> Result<(), String> {
         self.0

@@ -3,19 +3,11 @@
 
 use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
-use crate::account::AccountError;
+use crate::account::{AccountAdmin, AccountError, AdminFuture, NewAccount};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Schema, Set, SqlErr,
 };
-
-/// 新账户。`password` 至少 `MIN_PASSWORD_CHARS` 个字符。
-#[derive(Clone)]
-pub struct NewAccount<'a> {
-    pub username: &'a str,
-    pub display_name: &'a str,
-    pub password: &'a str,
-}
 
 /// MySQL 不支持 `CREATE INDEX IF NOT EXISTS`，索引随建表语句内联；其他后端单独建索引。
 async fn create<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result<(), DbErr> {
@@ -71,7 +63,7 @@ impl SeaOrmAccountService {
             .map_err(unavailable)
     }
 
-    /// 返回新账户的 id，它就是 `Viewer::subject`。用户名已被占用时返回 `Conflict`。
+    /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，用户名已被占用时返回 `Conflict`。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
         let hash = self.passwords.hash(account.password).await?;
         let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
@@ -170,5 +162,35 @@ impl SeaOrmAccountService {
             .await
             .map(drop)
             .map_err(unavailable)
+    }
+}
+
+impl AccountAdmin for SeaOrmAccountService {
+    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(Self::create_tenant(self, id, name))
+    }
+
+    fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64> {
+        Box::pin(Self::create_user(self, account))
+    }
+
+    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
+        Box::pin(Self::find_user(self, username))
+    }
+
+    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(Self::add_member(self, user, tenant, role))
+    }
+
+    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(Self::remove_member(self, user, tenant))
+    }
+
+    fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
+        Box::pin(Self::role(self, user, tenant))
+    }
+
+    fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()> {
+        Box::pin(Self::import_totp(self, user, secret))
     }
 }

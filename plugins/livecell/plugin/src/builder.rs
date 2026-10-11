@@ -4,6 +4,8 @@ use crate::{
     Catalog, Layout, LiveComponent, LivecellAppCtx, LivecellLimits, LivecellPlugin,
     LivecellRuntime, MountError, NotificationRenderer, TopicAuthorizer, UploadHandler,
 };
+use axum::http::Method;
+use kxed_core::command::RouteInfo;
 
 const DEFAULT_ENDPOINT: &str = "/_livecell";
 
@@ -90,10 +92,60 @@ impl LivecellPlugin {
     pub fn app_ctx(&self) -> LivecellAppCtx {
         self.app.clone()
     }
+
+    /// build 与 start 里挂上的全部路由，供 `routes` 命令列出；端点与页面路径都来自构造参数，不在配置里。
+    pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
+        let endpoint = self.endpoint.trim_end_matches('/');
+        let query = Method::from_bytes(b"QUERY").expect("QUERY is a valid method token");
+        let mut routes = vec![
+            RouteInfo::ws(endpoint),
+            RouteInfo::http([Method::POST, query], endpoint),
+            RouteInfo::http([Method::POST], format!("{endpoint}/upload")),
+            RouteInfo::http([Method::POST], format!("{endpoint}/locale")),
+            RouteInfo::http([Method::GET], format!("{endpoint}/runtime.js")),
+            RouteInfo::http([Method::GET], format!("{endpoint}/style.css")),
+            RouteInfo::http([Method::GET], format!("{endpoint}/assets/{{*asset}}")),
+        ];
+        routes.extend(
+            self.runtime
+                .paths()
+                .into_iter()
+                .map(|path| RouteInfo::http([Method::GET], path)),
+        );
+        routes
+    }
 }
 
 impl Default for LivecellPlugin {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::LivecellPlugin;
+    use kxed_core::command::RouteKind;
+
+    #[test]
+    fn the_route_table_follows_a_custom_endpoint() {
+        let routes = LivecellPlugin::new().endpoint("/live").route_table();
+        let paths: Vec<(&str, RouteKind)> = routes
+            .iter()
+            .map(|route| (route.path.as_str(), route.kind))
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                ("/live", RouteKind::Ws),
+                ("/live", RouteKind::Http),
+                ("/live/upload", RouteKind::Http),
+                ("/live/locale", RouteKind::Http),
+                ("/live/runtime.js", RouteKind::Http),
+                ("/live/style.css", RouteKind::Http),
+                ("/live/assets/{*asset}", RouteKind::Http),
+            ]
+        );
+        assert_eq!(routes[1].methods[1].as_str(), "QUERY");
     }
 }

@@ -1,5 +1,6 @@
 mod audit;
 mod call_failure;
+mod commands;
 mod config;
 #[cfg(feature = "fly-database")]
 mod database;
@@ -17,6 +18,7 @@ pub use config::FlyAccountConfig;
 pub use database::FlyDatabaseAccountPlugin;
 pub use session::FlyAccounts;
 
+use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
     ProcessLocalProbe,
@@ -44,6 +46,11 @@ impl FlyAccountPlugin {
         FlyDatabaseAccountPlugin::new(Self::new(accounts))
     }
 
+    /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。
+    pub(crate) fn route_table(&self) -> Vec<RouteInfo> {
+        http::route_table(&self.accounts)
+    }
+
     /// 账户路由自身的声明；数据库入口自己提供 Session 与 Auth，不经这里。
     fn declare_after_security(dependencies: &mut PluginDeclaration) {
         #[cfg(feature = "security")]
@@ -58,6 +65,10 @@ impl Plugin for FlyAccountPlugin {
         dependencies.require_capability::<SessionCapability>();
         dependencies.require_capability::<AuthCapability>();
         Self::declare_after_security(dependencies);
+    }
+
+    fn routes(&self, _config: &kxed_core::ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
+        Ok(self.route_table())
     }
 
     /// 按精确路径登记 Fly 自己挂载的账户路由（它们自行校验 session），账户路由之下与前缀下应用的路由仍按 `auth.default_policy` 判定。

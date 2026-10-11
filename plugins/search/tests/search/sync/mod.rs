@@ -4,6 +4,7 @@
 mod abandoned;
 mod changes;
 mod checkpoint;
+mod commands;
 mod engine;
 pub(crate) mod fixture;
 mod gap;

@@ -86,9 +86,17 @@ impl Plugin for FlyDatabaseAccountPlugin {
         FlyAccountPlugin::declare_after_security(declaration);
     }
 
-    /// 内含 Session 与 Auth，`session`、`auth` section 由这个类型读取。
+    fn routes(
+        &self,
+        _config: &kxed_core::ConfigRepository,
+    ) -> PluginResult<Vec<kxed_core::command::RouteInfo>> {
+        Ok(self.routes.route_table())
+    }
+
+    /// 内含账户路由、Session 与 Auth：它们的 section 与运维命令都随这个类型出现。
     fn embedded_plugins() -> Vec<PluginId> {
         vec![
+            PluginId::of::<FlyAccountPlugin>(),
             PluginId::of::<SessionPlugin>(),
             PluginId::of::<AuthPlugin>(),
         ]

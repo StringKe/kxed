@@ -29,7 +29,8 @@ mod tests {
     use crate::db;
     use kxed::access::GuardAccess;
     use kxed::identity::{GuardName, Identity};
-    use kxed::plugins::livecell::fly::seaorm::account::{NewAccount, PasswordParams, TotpKey};
+    use kxed::plugins::livecell::fly::account::NewAccount;
+    use kxed::plugins::livecell::fly::seaorm::account::{PasswordParams, TotpKey};
     use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
     use std::sync::Arc;
 

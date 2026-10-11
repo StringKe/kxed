@@ -117,6 +117,8 @@ Elasticsearch 与 OpenSearch 的 cursor 翻页每页 `min(1000, limit + 1)` 行�
 
 `kxed_plugin_search::sync` 把业务库变更同步到实现 `IndexWriter` 的引擎。业务事务内用 `Search::record_change` 写 outbox；`SyncRelay` 以租约领取变更，按 key 合并，回读业务行后批量写入，版本号即 outbox 序号。`Search::import` 按主键分页全量导入并可断点续传；`SyncRelay::reindex` 导入新物理索引后原子切换别名。投递至少一次，最终一致。`SearchPlugin::with_sync(registry)` 配合 `search.sync.enabled = true` 由 plugin 托管 relay。不论是否开启同步，registry 登记的实体都在 `SearchPlugin` 启动时各调用一次 `ensure_index`（与 `Search::prepare` 相同），应用不必为建索引另写 Plugin；引擎不可达与 mapping 冲突时的行为见 [SYNC.md 的启动建索引](SYNC.md#启动建索引)，改字段类型的升级步骤见 [SYNC.md](SYNC.md#改字段类型)。机制、状态机、保证、指标与配置见 [SYNC.md](SYNC.md)。
 
+注册 `SearchPlugin` 后应用 binary 带四条运维命令，没有 `with_sync(..)` 时执行它们报 `SearchPlugin::with_sync(..) is not registered` 并以 1 退出：`search status [<index>]` 看积压、死信数与最近一次导入，`search dead list <index>` 列出死信，`search dead retry <index>` 把死信放回 outbox，`search relay run` 手动推进一轮。命令进程不运行托管 relay，outbox 由服务进程消费；`search relay run` 与服务进程按租约分工，不会重复写入。
+
 ## Config
 
 | key | default | contract |

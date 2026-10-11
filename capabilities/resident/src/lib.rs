@@ -3,6 +3,7 @@
 
 mod actor;
 mod app_ext;
+mod commands;
 mod contract;
 mod declaration;
 mod error;

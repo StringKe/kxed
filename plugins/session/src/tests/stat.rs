@@ -1,0 +1,75 @@
+use crate::{MokaStore, SessionBackend, SessionClass, SessionPlugin, StoredRecord};
+use kxed_core::command::{command_decls, Output, ParsedArgs};
+use kxed_core::testing::PluginHarness;
+use kxed_core::{AppCtx, AppErr, StatusCode};
+use time::{Duration, OffsetDateTime};
+use tower_sessions::session::Id;
+
+async fn session_stat(ctx: &AppCtx) -> Result<Output, AppErr> {
+    let decl = command_decls()
+        .into_iter()
+        .find(|decl| decl.path == ["session", "stat"])
+        .expect("session stat is declared");
+    let parsed = (decl.parse)(&ParsedArgs::new()).unwrap();
+    (decl.run)(parsed, ctx.clone()).await
+}
+
+fn stored(class: SessionClass) -> StoredRecord {
+    StoredRecord {
+        bytes: b"{}".to_vec(),
+        expiry: OffsetDateTime::now_utc() + Duration::hours(1),
+        class,
+    }
+}
+
+#[tokio::test]
+async fn moka_counts_both_pools_without_deleted_records() {
+    let store = MokaStore::new(8, 8);
+    let kept = Id::default();
+    let deleted = Id::default();
+    assert!(store
+        .create(&kept, &stored(SessionClass::Authenticated))
+        .await
+        .unwrap());
+    assert!(store
+        .create(&Id::default(), &stored(SessionClass::Anonymous))
+        .await
+        .unwrap());
+    assert!(store
+        .create(&deleted, &stored(SessionClass::Anonymous))
+        .await
+        .unwrap());
+    store.delete(&deleted).await.unwrap();
+    assert_eq!(store.count().await.unwrap(), Some(2));
+}
+
+/// 命令进程里的 memory store 是空的，计数只会误导，命令以 503 拒绝（退出 69）。
+#[tokio::test]
+async fn session_stat_refuses_a_process_local_store() {
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let error = session_stat(running.app())
+        .await
+        .expect_err("memory store must be refused");
+    assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+    running.shutdown().await.unwrap();
+}
+
+/// 应用自带的 backend 作用域由调用方决定，命令照常计数并报告实现类型。
+#[tokio::test]
+async fn session_stat_reports_the_backend_of_a_caller_defined_store() {
+    let mut running = PluginHarness::new()
+        .plugin(SessionPlugin::backend(MokaStore::new(8, 8)))
+        .boot()
+        .await
+        .unwrap();
+    let output = session_stat(running.app()).await.unwrap();
+    assert_eq!(
+        output.to_json(),
+        serde_json::json!({"backend": "MokaStore", "sessions": 0})
+    );
+    running.shutdown().await.unwrap();
+}

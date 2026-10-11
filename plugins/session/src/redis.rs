@@ -1,11 +1,15 @@
 use crate::{LoadedRecord, SessionBackend, StoredRecord};
+use futures_util::stream::{BoxStream, StreamExt};
 use kxed_plugin_redis::fred::prelude::{ClientLike, Expiration, KeysInterface, SetOptions};
 use kxed_plugin_redis::fred::types::config::Options;
+use kxed_plugin_redis::fred::types::scan::Scanner;
 use kxed_plugin_redis::RedisPool;
 use tower_sessions::session::Id;
 use tower_sessions::session_store::{self, Error};
 
 const KEY_PREFIX: &str = "kxed:session:";
+const SCAN_PATTERN: &str = "kxed:session:*";
+const SCAN_PAGE: u32 = 1_000;
 
 /// 经官方 Redis pool 保存 session record。读取用 `GETRANGE` 最多取 `max_bytes + 1` 字节，
 /// 超限记录不会整条进入进程内存；record 按 `EXAT` 到期，不按容量淘汰。
@@ -82,5 +86,25 @@ impl SessionBackend for RedisStore {
 
     async fn delete(&self, id: &Id) -> session_store::Result<()> {
         self.pool.del::<(), _>(key(id)).await.map_err(backend_error)
+    }
+
+    /// 用 `SCAN` 遍历全部 `kxed:session:*` 键：轮数与库里的键总数成正比，大库上要跑很久并占用服务端 CPU，
+    /// 只适合运维时偶尔执行。Redis Cluster 按集群状态逐个主节点扫描；扫描期间到期或新建的键可能计入也可能不计入。
+    async fn count(&self) -> session_store::Result<Option<u64>> {
+        let client = self.pool.next();
+        let mut pages: BoxStream<'_, _> = if client.is_clustered() {
+            client
+                .scan_cluster(SCAN_PATTERN, Some(SCAN_PAGE), None)
+                .boxed()
+        } else {
+            client.scan(SCAN_PATTERN, Some(SCAN_PAGE), None).boxed()
+        };
+        let mut total = 0_u64;
+        while let Some(page) = pages.next().await {
+            let mut page = page.map_err(backend_error)?;
+            total += page.take_results().map_or(0, |keys| keys.len() as u64);
+            Scanner::next(page);
+        }
+        Ok(Some(total))
     }
 }

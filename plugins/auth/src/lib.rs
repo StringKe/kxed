@@ -7,6 +7,7 @@ const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // ä¸
 
 mod anonymous;
 mod cleanup;
+mod commands;
 mod config;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]

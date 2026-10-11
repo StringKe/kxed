@@ -8,6 +8,8 @@ const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // ä¸
 
 pub mod audit;
 mod cause;
+#[cfg(feature = "migration")]
+mod commands;
 mod config;
 mod connect;
 mod ctx;
@@ -28,7 +30,10 @@ pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
 #[cfg(feature = "migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
-pub use migration::{migrate_serialized, MigrationLock, SerializedMigration};
+pub use migration::{
+    down_serialized, migrate_serialized, MigrationLock, MigrationState, SeaOrmMigrations,
+    SerializedMigration,
+};
 pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
 pub use release::bound_release;
 pub use sea_orm;

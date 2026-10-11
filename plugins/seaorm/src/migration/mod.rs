@@ -1,13 +1,16 @@
 //! 多进程同时启动时串行执行业务表迁移，各后端的取锁方式与边界见 `README.md` 的「业务表迁移」。
 
+mod ops;
+
+pub(crate) use ops::MigrationOps;
+pub use ops::{MigrationState, SeaOrmMigrations};
+
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
     SqliteTransactionMode, Statement, TransactionOptions, TransactionTrait,
 };
-use sea_orm_migration::MigratorTrait;
+use sea_orm_migration::{MigrationStatus, MigratorTrait};
 use std::borrow::Cow;
-use std::future::Future;
-use std::pin::Pin;
 use std::time::Duration;
 
 /// MySQL 与 TiDB 的 `GET_LOCK` 只接受不超过 64 个字符的锁名。
@@ -42,24 +45,10 @@ impl MigrationLock {
 }
 
 /// 持有迁移锁的事务。用 [`Self::transaction`] 在迁移前执行同一事务里的前置步骤，
-/// 再以 [`Self::up`] 完成迁移；中途放弃时调用 [`Self::abort`]，否则 MySQL 的锁留在归还连接池的连接上。
+/// 再以 [`Self::up`]、[`Self::up_steps`] 或 [`Self::down`] 结束；中途放弃时调用 [`Self::abort`]，否则 MySQL 的锁留在归还连接池的连接上。
 pub struct SerializedMigration {
     transaction: DatabaseTransaction,
     held: Option<Cow<'static, str>>,
-}
-
-/// `SeaOrmPlugin::migrate` 登记时把泛型 `M` 固定成函数指针，plugin 自身不必带类型参数。
-pub(crate) type Migrate =
-    for<'a> fn(
-        &'a DatabaseConnection,
-        MigrationLock,
-    ) -> Pin<Box<dyn Future<Output = Result<(), DbErr>> + Send + 'a>>;
-
-pub(crate) fn migrator<M: MigratorTrait + 'static>(
-    db: &DatabaseConnection,
-    lock: MigrationLock,
-) -> Pin<Box<dyn Future<Output = Result<(), DbErr>> + Send + '_>> {
-    Box::pin(migrate_serialized::<M>(db, lock))
 }
 
 /// 按 `lock` 串行执行 `M` 的全部待执行迁移，等价于 `SerializedMigration::begin` 后直接 `up::<M>()`。
@@ -70,6 +59,20 @@ pub async fn migrate_serialized<M: MigratorTrait>(
     lock: MigrationLock,
 ) -> Result<(), DbErr> {
     SerializedMigration::begin(db, lock).await?.up::<M>().await
+}
+
+/// 按 `lock` 串行回滚 `M` 最近执行的 `steps` 个迁移，与 [`migrate_serialized`] 用同一把锁。
+/// # Errors
+/// 与 [`migrate_serialized`] 相同；迁移的 `down` 失败时整体回滚（MySQL 与 TiDB 上已执行的 DDL 除外）。
+pub async fn down_serialized<M: MigratorTrait>(
+    db: &DatabaseConnection,
+    lock: MigrationLock,
+    steps: u32,
+) -> Result<(), DbErr> {
+    SerializedMigration::begin(db, lock)
+        .await?
+        .down::<M>(steps)
+        .await
 }
 
 impl SerializedMigration {
@@ -118,8 +121,68 @@ impl SerializedMigration {
     /// # Errors
     /// 迁移、提交或释放锁失败时返回错误；迁移失败优先返回迁移的错误。
     pub async fn up<M: MigratorTrait>(self) -> Result<(), DbErr> {
-        let migrated = M::up(&self.transaction, None).await;
-        self.finish(migrated).await
+        self.apply::<M>(None).await.map(drop)
+    }
+
+    /// 只执行 `M` 最早的 `steps` 个待执行迁移，其余与 [`Self::up`] 相同。
+    /// # Errors
+    /// 与 [`Self::up`] 相同。
+    pub async fn up_steps<M: MigratorTrait>(self, steps: u32) -> Result<(), DbErr> {
+        self.apply::<M>(Some(steps)).await.map(drop)
+    }
+
+    /// 从最近执行的迁移开始回滚 `steps` 个，成功后提交并释放锁；失败时回滚事务并释放锁。
+    /// # Errors
+    /// 与 [`Self::up`] 相同。
+    pub async fn down<M: MigratorTrait>(self, steps: u32) -> Result<(), DbErr> {
+        self.roll_back::<M>(steps).await.map(drop)
+    }
+
+    /// 返回本次执行的迁移名：先在锁内读状态再执行，并发的另一个进程拿到锁时读到的已是执行后的状态。
+    pub(crate) async fn apply<M: MigratorTrait>(
+        self,
+        steps: Option<u32>,
+    ) -> Result<Vec<String>, DbErr> {
+        let planned = match self.planned::<M>(MigrationStatus::Pending).await {
+            Ok(names) => names,
+            Err(error) => return Err(self.give_up(error).await),
+        };
+        let migrated = M::up(&self.transaction, steps).await;
+        self.finish(migrated).await?;
+        Ok(take(planned, steps))
+    }
+
+    /// 返回本次回滚的迁移名，顺序与 SeaORM 回滚顺序一致：最近执行的在前。
+    pub(crate) async fn roll_back<M: MigratorTrait>(
+        self,
+        steps: u32,
+    ) -> Result<Vec<String>, DbErr> {
+        let planned = match self.planned::<M>(MigrationStatus::Applied).await {
+            Ok(names) => names.into_iter().rev().collect(),
+            Err(error) => return Err(self.give_up(error).await),
+        };
+        let rolled = M::down(&self.transaction, Some(steps)).await;
+        self.finish(rolled).await?;
+        Ok(take(planned, Some(steps)))
+    }
+
+    async fn planned<M: MigratorTrait>(
+        &self,
+        status: MigrationStatus,
+    ) -> Result<Vec<String>, DbErr> {
+        Ok(M::get_migration_with_status(&self.transaction)
+            .await?
+            .into_iter()
+            .filter(|migration| migration.status() == status)
+            .map(|migration| migration.name().to_owned())
+            .collect())
+    }
+
+    async fn give_up(self, error: DbErr) -> DbErr {
+        if let Err(abort) = self.abort().await {
+            crate::cause::warn("migration lock release failed", &abort);
+        }
+        error
     }
 
     /// 回滚迁移事务并释放锁。
@@ -158,6 +221,13 @@ impl SerializedMigration {
         hand_back(transaction).await;
         migrated.and(ended).and(released)
     }
+}
+
+fn take(names: Vec<String>, steps: Option<u32>) -> Vec<String> {
+    let limit = steps.map_or(usize::MAX, |steps| {
+        usize::try_from(steps).unwrap_or(usize::MAX)
+    });
+    names.into_iter().take(limit).collect()
 }
 
 /// 事务已在服务端结束或迁移已经失败时，回滚只为交还连接，它的失败不覆盖调用方拿到的结果。
