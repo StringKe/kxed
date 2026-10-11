@@ -153,6 +153,11 @@ pub(crate) async fn database_health(ctx: AppCtx) -> Result<&'static str, AppErr>
     Ok("database ready\n")
 }
 
+pub(crate) async fn admin_overview(ctx: AppCtx) -> Result<&'static str, AppErr> {
+    ctx.require_role("admin").await?;
+    Ok("admin\n")
+}
+
 pub(crate) async fn private_profile(ctx: AppCtx) -> Result<Json<Profile>, AppErr> {
     let identity = ctx.require_identity()?;
     Ok(Json(Profile {

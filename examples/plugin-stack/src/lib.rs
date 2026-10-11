@@ -1,3 +1,4 @@
+mod access;
 pub mod admin;
 pub mod cache_usage;
 mod handlers;
@@ -38,6 +39,7 @@ pub fn compose() -> App {
                 )
                 .route("/database", get(handlers::database_health))
                 .route("/private", get(handlers::private_profile))
+                .route("/private/admin", get(handlers::admin_overview))
                 .route("/private/notes", post(notes::create_note))
                 .route("/private/notes/export", post(notes::export_notes))
                 .route("/private/notes/{id}", get(notes::show_note))
@@ -45,7 +47,7 @@ pub fn compose() -> App {
         })
         .plugin(RedisPlugin::new())
         .plugin(SecurityPlugin::new())
-        .plugin(AuthPlugin::new())
+        .plugin(AuthPlugin::new().with_access(access::ClaimRoles))
         .plugin(AuthorizationPlugin::new())
         .plugin(CachePlugin::new())
         .plugin(SessionPlugin::new())

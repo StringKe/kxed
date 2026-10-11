@@ -385,7 +385,7 @@ let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()
 });
 ```
 
-policy 的写法、deny 覆盖 allow 与受限 token 的裁决见 [authz README](../../plugins/authz/README.md)；只按角色或权限判断时用 `ctx.require_role` 与 `require_permission`，见 [认证](13-auth.md)。
+policy 的写法、deny 覆盖 allow 与受限 token 的裁决见 [authz README](../../plugins/authz/README.md)；只按角色或权限判断时用 `ctx.require_role` 与 `require_permission`，见 [认证教程的角色与权限](13-auth.md#角色与权限)。
 
 ## 参考
 

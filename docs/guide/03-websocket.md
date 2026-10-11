@@ -135,6 +135,7 @@ joined lobby
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
 | `identity()` / `identity_for(guard)` | HTTP upgrade 请求上 primary guard 或指定 guard 认证出的身份，没有认证 plugin 时为 `None` |
 | `require_identity()?` / `require_identity_for(guard)?` | 必须已登录时用：没有身份返回 401 `unauthorized`，认证存储暂时不可用返回 503 `authentication_unavailable`，与 `AppCtx` 同一判定，见 [上下文的方法](02-http.md#上下文的方法) |
+| `require_role(role).await?` / `require_permission(permission).await?` | 按角色或权限放行：缺少返回 403 `forbidden`，没有身份返回 401，与 `AppCtx` 同一判定，见 [认证教程的角色与权限](13-auth.md#角色与权限) |
 | `identity_unavailable()` / `identity_unavailable_for(guard)` | upgrade 时该 guard 的认证存储不可用，身份缺席不代表未登录 |
 
 `Ws` 和其他上下文一样直接调用 `state`、`require_state`、`config`、`app()`，以及 `submit`、`emit`、`resident`、`push` 与 `broadcast`，全部入口见 [SPEC 的跨能力调用一览](../SPEC.md#121-跨能力调用一览)。

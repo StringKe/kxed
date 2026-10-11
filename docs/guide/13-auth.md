@@ -183,6 +183,51 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 
 自己管理连接时，把 `SqlAuthStore` 交给 `with_store`，见 [认证合同](../AUTH.md)。带 `fabric.seeds` 启动且 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` 拒绝启动。
 
+## 角色与权限
+
+「这个路由要 admin 角色」这类判断分两步：应用告诉框架每个身份有哪些角色与权限，handler 里再要求其中一项。
+
+角色与权限的来源实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即角色与权限两组名字：
+
+<!-- 不编译：只示意写法，演示账户表里 id 为 1 的 alice 是管理员 -->
+```rust,ignore
+use kxed::access::{AccessError, AccessFuture, Grants, GuardAccess};
+use kxed::identity::Identity;
+
+pub(crate) struct Roles;
+
+impl GuardAccess for Roles {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
+        Box::pin(async move {
+            let admin = identity.subject() == "1";
+            Grants::new(admin.then_some("admin"), ["report.view"]).map_err(AccessError::from)
+        })
+    }
+}
+```
+
+注册时在 `AuthPlugin` 上接 `with_access`：
+
+<!-- 不编译：只示意写法，接在本篇 main.rs 的 AuthPlugin 上 -->
+```rust,ignore
+AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts).with_access(auth::Roles)
+```
+
+handler 里要求角色或权限，缺少时返回 403 `forbidden`，没有登录返回 401：
+
+<!-- 不编译：只示意写法，路由按本篇的 routes 闭包注册 -->
+```rust,ignore
+async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
+    ctx.require_role("admin").await?;
+    ctx.require_permission("report.view").await?;
+    Ok("reports\n".to_owned())
+}
+```
+
+WebSocket handler 写 `socket.require_role("admin").await?`，按升级请求时的身份判定。durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
+
+每次判断都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见 [授权](14-http-extras.md#授权)。
+
 ## 参考
 
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同

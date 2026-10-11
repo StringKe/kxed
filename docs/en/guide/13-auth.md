@@ -183,6 +183,51 @@ Account ids are numeric text such as `"1"`: the token subject is also the actor 
 
 To manage the connection yourself, hand a `SqlAuthStore` to `with_store`, see the [authentication contract](../../AUTH.md). When started with `fabric.seeds` and `auth` is not listed in `fabric.allow_process_local`, `AuthPlugin` refuses to start.
 
+## Roles and permissions
+
+A check such as "this route needs the admin role" takes two steps: the application tells the framework which roles and permissions each identity has, and the handler then requires one of them.
+
+The source of roles and permissions implements `kxed::access::GuardAccess` and returns `Grants` for an identity, that is, two lists of names for roles and permissions:
+
+<!-- not compiled: shows the shape only; alice, id 1 in the demo account table, is the administrator -->
+```rust,ignore
+use kxed::access::{AccessError, AccessFuture, Grants, GuardAccess};
+use kxed::identity::Identity;
+
+pub(crate) struct Roles;
+
+impl GuardAccess for Roles {
+    fn grants<'a>(&'a self, identity: &'a Identity) -> AccessFuture<'a> {
+        Box::pin(async move {
+            let admin = identity.subject() == "1";
+            Grants::new(admin.then_some("admin"), ["report.view"]).map_err(AccessError::from)
+        })
+    }
+}
+```
+
+Register it with `with_access` on `AuthPlugin`:
+
+<!-- not compiled: shows the shape only; it extends the AuthPlugin in this chapter's main.rs -->
+```rust,ignore
+AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts).with_access(auth::Roles)
+```
+
+In a handler, require a role or a permission; a missing one returns 403 `forbidden`, and a request without a sign-in returns 401:
+
+<!-- not compiled: shows the shape only; register the route in this chapter's routes closure -->
+```rust,ignore
+async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
+    ctx.require_role("admin").await?;
+    ctx.require_permission("report.view").await?;
+    Ok("reports\n".to_owned())
+}
+```
+
+A WebSocket handler writes `socket.require_role("admin").await?`, decided on the identity of the upgrade request. The `&TaskCtx` of a durable subscriber, Tasks, Residents and `#[dispatch]` functions can call the same methods, but they carry no request of the caller and always return 401, so authorize in the caller's handler.
+
+Every check calls the source once; add a cache inside the source when it queries a database. Permissions accept wildcards: `*` covers every permission, and `report.*` covers `report.view`. Status codes on a source failure and the naming rules are in [roles and permissions in the authentication contract](../../AUTH.md#角色与权限); to judge by URL policies in one place use authz, see [Authorization](14-http-extras.md#authorization).
+
 ## Reference
 
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract

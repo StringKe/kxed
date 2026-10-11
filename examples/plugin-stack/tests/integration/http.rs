@@ -76,6 +76,16 @@ async fn http_behavior() {
     assert_eq!(allowed.status, 200);
     assert_eq!(allowed.json()["subject"], "1001");
     assert_eq!(allowed.json()["tenant"], "example");
+    let admin = request(
+        address,
+        "GET",
+        "/private/admin",
+        "",
+        &[("Authorization", bearer.as_str())],
+    )
+    .await;
+    assert_eq!(admin.status, 200);
+    assert_eq!(admin.body, "admin\n");
 
     audited_notes_record_the_requesting_user(address, &bearer).await;
     exports_are_limited_per_account(address, &bearer).await;

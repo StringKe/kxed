@@ -385,7 +385,7 @@ let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()
 });
 ```
 
-Policy syntax, deny overriding allow and the rules for restricted tokens are in the [authz README](../../../plugins/authz/README.md); to check only roles or permissions use `ctx.require_role` and `require_permission`, see [Authentication](13-auth.md).
+Policy syntax, deny overriding allow and the rules for restricted tokens are in the [authz README](../../../plugins/authz/README.md); to check only roles or permissions use `ctx.require_role` and `require_permission`, see [Roles and permissions in the authentication guide](13-auth.md#roles-and-permissions).
 
 ## Reference
 

@@ -117,7 +117,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 `#[dispatch]` 标在一个 `async fn` 上，首参写 `ctx: &AppCtx`，调用写成 `review(&ctx, text).await`。带 `AppCtx` 的上下文都能当首参传进去，可传的上下文见 [SPEC 的上下文表](../SPEC.md#51-http)；首参写错时编译报错会直接给出改法，完整规则见 [SPEC 第 7.8 节](../SPEC.md#78-result-dispatch)。
 
-调用方的上下文只用来选路，函数体里的 `ctx` 是执行进程的上下文，不带调用方的请求身份：`ctx.identity()` 总是 `None`，`require_role` 与 `require_permission` 总是返回 401，授权在调用方的 handler 里做完，需要的用户 id 作为参数传入。`N=1` 时函数在本进程执行；`N>1` 时框架挑一个有执行资格的进程，`tasks.execution.enabled = false` 的进程只发起调用。业务代码里没有节点身份。
+调用方的上下文只用来选路，函数体里的 `ctx` 是执行进程的上下文，不带调用方的请求身份：`ctx.identity()` 总是 `None`，[`require_role` 与 `require_permission`](13-auth.md#角色与权限) 总是返回 401，授权在调用方的 handler 里做完，需要的用户 id 作为参数传入。`N=1` 时函数在本进程执行；`N>1` 时框架挑一个有执行资格的进程，`tasks.execution.enabled = false` 的进程只发起调用。业务代码里没有节点身份。
 
 函数改名后，还在跑旧版本的进程找不到它；改名时写上 `#[dispatch(name = "旧函数名")]`，规则见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 

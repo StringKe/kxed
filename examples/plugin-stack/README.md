@@ -4,7 +4,7 @@
 
 - `SecurityPlugin` 提供 body limit、rate limit、CORS、WebSocket Origin 校验、CSRF 拒绝和 security headers。
 - `SessionPlugin` 按 `session.backend` 选择有容量和按记录过期策略的 Moka memory store 或 Redis store，并提供 signed cookie。
-- `AuthPlugin` 验证 JWT；Argon2 capacity 满时 fail fast，已接纳 CPU work 由 plugin 生命周期收口。
+- `AuthPlugin` 验证 JWT；Argon2 capacity 满时 fail fast，已接纳 CPU work 由 plugin 生命周期收口。`src/access.rs` 的 `GuardAccess` 把 JWT 的 `role` claim 作为角色，经 `with_access` 注册，`GET /private/admin` 用 `ctx.require_role("admin").await?` 判定。
 - `AuthorizationPlugin` 使用 domain-aware RBAC 保护 `/private`。
 - `CachePlugin` 按 `cache.backend` 选择有 byte capacity 和 expiry 的 Moka cache 或 Redis cache；`src/cache_usage.rs` 演示 `increment` 固定窗口限额与 `get_or_compute_json` 读穿，并带单元测试。
 - `RedisPlugin` 总是注册，`redis.url` 非空时管理 Redis pool、reconnect、health probe 和 shutdown，为空时不提供连接池。
@@ -75,7 +75,7 @@ curl --fail -H "authorization: Bearer ${TOKEN}" \
   http://127.0.0.1:18080/private
 ```
 
-没有 token 的 `/private` 返回 `401`，有效演示 token 的 `GET /private` 通过 authentication 和 authorization。收到 SIGINT 或 SIGTERM 后，框架先 drain 和 shutdown plugin，再关闭 Fabric substrate。
+没有 token 的 `/private` 返回 `401`，有效演示 token 的 `GET /private` 通过 authentication 和 authorization；同一个 token 访问 `GET /private/admin` 返回 `admin`，角色来自 token 的 `role` claim。收到 SIGINT 或 SIGTERM 后，框架先 drain 和 shutdown plugin，再关闭 Fabric substrate。
 
 ## 审计业务表
 
@@ -126,4 +126,4 @@ KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
 
 最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 与 `seaql_migrations` 表并让 8 个连接同时执行 `notes::migrate`，证明多副本首次启动不会因建表竞争失败。
 
-测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变；同一账户连续导出时前两次 `202`，额度补回之前回 429 `rate_limited` 并带 `Retry-After`，没有 token 时 `401`。`admin` 测试在 test 配置上执行 `touch-note` 管理命令，证明命令进程能启动整套 plugin、提交 Task 并停机，未知参数交回 main 启动服务。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。
+测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`、按 `role` claim 判定的 `/private/admin` `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变；同一账户连续导出时前两次 `202`，额度补回之前回 429 `rate_limited` 并带 `Retry-After`，没有 token 时 `401`。`admin` 测试在 test 配置上执行 `touch-note` 管理命令，证明命令进程能启动整套 plugin、提交 Task 并停机，未知参数交回 main 启动服务。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。
