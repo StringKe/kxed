@@ -31,7 +31,6 @@ impl RawBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for RawBackend {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         let mut entries = self.entries.lock().unwrap();
@@ -106,7 +105,6 @@ async fn an_encoded_result_above_the_limit_is_still_rejected() {
     #[derive(Debug)]
     struct Unbounded(RawBackend);
 
-    #[async_trait::async_trait]
     impl SessionBackend for Unbounded {
         async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
             self.0.create(id, record).await

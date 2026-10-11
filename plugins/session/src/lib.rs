@@ -53,8 +53,6 @@ pub use redis::RedisStore;
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use sql::SqlSessionStore;
 
-/// 自定义 [`SessionBackend`] 用它的 `#[async_trait]`，应用不必再单独依赖 async-trait。
-pub use async_trait;
 pub use tower_sessions;
 
 #[cfg(test)]

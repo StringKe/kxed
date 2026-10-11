@@ -157,7 +157,7 @@ Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决
 
 降级不摘 readiness，原因与 cache 相同；facade 的固定 renderer 把 `kxed_session_store_degraded` 写进 `/metrics`，`render_metrics()` 与 `idle_metrics()` 给出同一文本。
 
-自定义 backend 实现 `SessionBackend` 时用 `kxed_plugin_session::async_trait::async_trait`（facade 为 `kxed::plugins::session::async_trait`），应用不必单独依赖 async-trait。
+自定义 backend 实现 `SessionBackend` 时把四个方法直接写成 `async fn`，不需要 `#[async_trait]`。
 
 ## Ownership 与 lifecycle
 

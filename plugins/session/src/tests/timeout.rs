@@ -30,7 +30,6 @@ impl HangingBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for HangingBackend {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.gate().await;
@@ -120,7 +119,6 @@ struct StuckOversized {
     deletes: Arc<AtomicUsize>,
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for StuckOversized {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.inner.create(id, record).await

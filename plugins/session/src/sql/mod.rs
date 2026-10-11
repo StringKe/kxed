@@ -115,7 +115,6 @@ fn unavailable(error: DbErr) -> Error {
     Error::Backend("session store unavailable".to_owned())
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for SqlSessionStore {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         let now = now();

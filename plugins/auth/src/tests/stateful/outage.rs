@@ -208,7 +208,6 @@ struct SaveOutage {
     down: Arc<AtomicBool>,
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for SaveOutage {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.inner.create(id, record).await

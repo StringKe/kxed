@@ -146,7 +146,6 @@ async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_faili
 #[derive(Debug)]
 struct NonCloneBackend(MokaStore);
 
-#[async_trait::async_trait]
 impl SessionBackend for NonCloneBackend {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.0.create(id, record).await

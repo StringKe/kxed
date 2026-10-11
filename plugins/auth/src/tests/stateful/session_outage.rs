@@ -41,7 +41,6 @@ impl Scripted {
     }
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for Scripted {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         let once = self

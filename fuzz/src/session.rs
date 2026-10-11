@@ -29,7 +29,6 @@ impl Slot {
     }
 }
 
-#[kxed_plugin_session::async_trait::async_trait]
 impl SessionBackend for Slot {
     async fn create(&self, _id: &Id, record: &StoredRecord) -> Result<bool> {
         let mut bytes = self.bytes();

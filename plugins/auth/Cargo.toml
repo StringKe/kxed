@@ -42,7 +42,6 @@ tracing = { workspace = true, default-features = true }
 zeroize = { workspace = true, default-features = true }
 
 [dev-dependencies]
-async-trait = { workspace = true, default-features = true }
 http-body-util = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["testing"] }
 kxed-plugin-session = { workspace = true, default-features = true }

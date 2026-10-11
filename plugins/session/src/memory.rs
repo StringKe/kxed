@@ -78,7 +78,6 @@ fn entry(record: &StoredRecord) -> Entry {
     }
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for MokaStore {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         if self.authenticated.contains_key(id) || self.anonymous.contains_key(id) {

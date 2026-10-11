@@ -1,3 +1,4 @@
+use crate::backend::ErasedBackend;
 use crate::config::{
     lifetime, DEFAULT_ANONYMOUS_TTL, DEFAULT_BACKEND_TIMEOUT, DEFAULT_MAX_RECORD_BYTES,
 };
@@ -35,7 +36,7 @@ impl Default for RecordLimits {
 /// 读取时先由 backend 按原始字节长度拒绝超限记录，再解码。
 #[derive(Clone, Debug)]
 pub struct SessionRecords {
-    backend: Arc<dyn SessionBackend>,
+    backend: Arc<dyn ErasedBackend>,
     limits: RecordLimits,
     metrics: SessionMetrics,
 }
@@ -113,7 +114,7 @@ impl SessionRecords {
 
     /// 不受推迟删除影响：`cycle_id` 读取旧记录时清掉的超限或损坏记录不能留在存储里。
     pub(crate) async fn remove(&self, session_id: &Id) -> session_store::Result<()> {
-        let deleted = self.backend.delete(session_id);
+        let deleted = ErasedBackend::delete(&*self.backend, session_id);
         self.call(BackendOp::Delete, deleted).await
     }
 
@@ -132,7 +133,7 @@ impl SessionStore for SessionRecords {
     async fn create(&self, record: &mut Record) -> session_store::Result<()> {
         loop {
             let stored = self.encode(record)?;
-            let created = self.backend.create(&record.id, &stored);
+            let created = ErasedBackend::create(&*self.backend, &record.id, &stored);
             if self.call(BackendOp::Create, created).await? {
                 return Ok(());
             }
@@ -142,7 +143,7 @@ impl SessionStore for SessionRecords {
 
     async fn save(&self, record: &Record) -> session_store::Result<()> {
         let stored = self.encode(record)?;
-        let saved = self.backend.save(&record.id, &stored);
+        let saved = ErasedBackend::save(&*self.backend, &record.id, &stored);
         self.call(BackendOp::Save, saved).await
     }
 
@@ -153,7 +154,7 @@ impl SessionStore for SessionRecords {
             ));
         }
         let max_bytes = self.limits.max_record_bytes;
-        let loaded = self.backend.load(session_id, max_bytes);
+        let loaded = ErasedBackend::load(&*self.backend, session_id, max_bytes);
         let loaded = self.call(BackendOp::Load, loaded).await;
         if loaded.is_err() {
             crate::failure::note_load_failure(session_id);

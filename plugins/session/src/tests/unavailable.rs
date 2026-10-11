@@ -38,7 +38,6 @@ impl FlakyBackend {
     }
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for FlakyBackend {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.check()?;

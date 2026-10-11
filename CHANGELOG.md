@@ -159,6 +159,7 @@
 - Livecell：应用实现的异步 trait `LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource`、`AccountService` 改为 `async fn`，删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture`、`NavigationBatchFuture`；装箱持有改用新增的 `Records`、`ComponentBox`、`SharedAccountService`，`ResourceContract::records` 返回 `Records`。见 [async-app-traits](docs/UPGRADING.md#async-app-traits)。
 - 上下文与 WebSocket：`AppCtx` 与 `AppCtxAccess` 的 `require_identity`、`require_identity_for` 改为 async，删除 `Ws` 上的同名固有方法，WebSocket handler 经 `AppCtxAccess` 写 `socket.require_identity().await?`。HTTP 请求直接返回已认证身份；WebSocket 连接上（包括经 `ws.app()` 交给辅助函数的检查）这两个方法与 `grants`、`require_role`、`require_permission` 每次调用都按认证记录复查并记录活动，登出或撤销后返回 401，认证存储不可用返回 503。见 [ws-identity-revalidation](docs/UPGRADING.md#ws-identity-revalidation) 与 [require-identity-async](docs/UPGRADING.md#require-identity-async)。
 - auth：`AuthStore` 的方法改为 `async fn`，删除 `AuthFuture`；新增 `SharedAuthStore` 用于装箱传递，`Arc<dyn AuthStore>` 不再可用；`AuthSessions::new` 改收 `impl AuthStore`。见 [auth-store-async](docs/UPGRADING.md#auth-store-async)。
+- session：`SessionBackend` 的方法改为 `async fn`，不再需要 `#[async_trait]`；删除 `kxed_plugin_session::async_trait` 与 `kxed::plugins::session::async_trait` 再导出。见 [session-backend-async](docs/UPGRADING.md#session-backend-async)。
 
 ### 新增
 

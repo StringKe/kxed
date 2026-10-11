@@ -212,14 +212,13 @@ pub mod session {
     )]
     pub use kxed_plugin_session::SqlSessionStore;
     pub use kxed_plugin_session::{
-        async_trait, clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated,
-        mark_authenticated, tower_sessions, verify_csrf, CookieProtection, CsrfError, CsrfToken,
-        Expiry, LoadedRecord, MokaStore, RequireCsrfHeader, SameSiteConfig, Session,
-        SessionAnonymousConfig, SessionBackend, SessionBackendKind, SessionCapability,
-        SessionClass, SessionConfig, SessionCookieConfig, SessionError, SessionExpiry,
-        SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionRecords, SessionStore,
-        SessionStoreHandle, SessionStoreLocality, SessionStoreScope, StoredRecord,
-        AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY,
+        clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated, mark_authenticated,
+        tower_sessions, verify_csrf, CookieProtection, CsrfError, CsrfToken, Expiry, LoadedRecord,
+        MokaStore, RequireCsrfHeader, SameSiteConfig, Session, SessionAnonymousConfig,
+        SessionBackend, SessionBackendKind, SessionCapability, SessionClass, SessionConfig,
+        SessionCookieConfig, SessionError, SessionExpiry, SessionMemoryConfig, SessionMetrics,
+        SessionPlugin, SessionRecords, SessionStore, SessionStoreHandle, SessionStoreLocality,
+        SessionStoreScope, StoredRecord, AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY,
     };
 }
 

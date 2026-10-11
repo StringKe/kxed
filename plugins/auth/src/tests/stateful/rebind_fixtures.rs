@@ -118,7 +118,6 @@ pub(super) struct FailingDelete {
     pub(super) held: Arc<AtomicBool>,
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for FailingDelete {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.inner.create(id, record).await
@@ -150,7 +149,6 @@ pub(super) struct FailingSave {
     down: Arc<AtomicBool>,
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for FailingSave {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.inner.create(id, record).await

@@ -14,9 +14,7 @@ use kxed::plugins::session::{
 };
 use kxed::serde_json::json;
 use kxed::App;
-use std::future::Future;
 use std::net::SocketAddr;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -29,8 +27,6 @@ impl AuthSessionValidator for Anyone {
     }
 }
 
-type BackendFuture<'a, T> = Pin<Box<dyn Future<Output = session_store::Result<T>> + Send + 'a>>;
-
 /// `save` 在 `slow` 打开期间一直挂住，create、load 与 delete 照常。
 #[derive(Debug)]
 struct SlowSave {
@@ -39,51 +35,23 @@ struct SlowSave {
 }
 
 impl SessionBackend for SlowSave {
-    fn create<'a, 'b, 'c, 'f>(
-        &'a self,
-        id: &'b Id,
-        record: &'c StoredRecord,
-    ) -> BackendFuture<'f, bool>
-    where
-        'a: 'f,
-        'b: 'f,
-        'c: 'f,
-        Self: 'f,
-    {
-        self.inner.create(id, record)
+    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(id, record).await
     }
 
-    fn save<'a, 'b, 'c, 'f>(&'a self, id: &'b Id, record: &'c StoredRecord) -> BackendFuture<'f, ()>
-    where
-        'a: 'f,
-        'b: 'f,
-        'c: 'f,
-        Self: 'f,
-    {
-        Box::pin(async move {
-            if self.slow.load(Ordering::SeqCst) {
-                std::future::pending::<()>().await;
-            }
-            self.inner.save(id, record).await
-        })
+    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+        if self.slow.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
+        self.inner.save(id, record).await
     }
 
-    fn load<'a, 'b, 'f>(&'a self, id: &'b Id, max_bytes: usize) -> BackendFuture<'f, LoadedRecord>
-    where
-        'a: 'f,
-        'b: 'f,
-        Self: 'f,
-    {
-        self.inner.load(id, max_bytes)
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.inner.load(id, max_bytes).await
     }
 
-    fn delete<'a, 'b, 'f>(&'a self, id: &'b Id) -> BackendFuture<'f, ()>
-    where
-        'a: 'f,
-        'b: 'f,
-        Self: 'f,
-    {
-        self.inner.delete(id)
+    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+        self.inner.delete(id).await
     }
 }
 

@@ -213,7 +213,6 @@ impl SlowCookieStore {
     }
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for SlowCookieStore {
     async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
         self.inner.create(id, record).await

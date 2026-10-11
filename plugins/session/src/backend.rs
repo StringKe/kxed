@@ -1,4 +1,6 @@
 use std::fmt::Debug;
+use std::future::Future;
+use std::pin::Pin;
 use time::OffsetDateTime;
 use tower_sessions::session::Id;
 use tower_sessions::session_store;
@@ -27,18 +29,57 @@ pub enum LoadedRecord {
     Encoded(Vec<u8>),
 }
 
-/// 字节级存储；编码、大小门禁、匿名存活上限与 `session.backend_timeout` 期限由 `SessionRecords` 负责。
+/// 字节级存储，实现方把方法写成 `async fn`；编码、大小门禁、匿名存活上限与 `session.backend_timeout` 期限由 `SessionRecords` 负责。
 /// 超时的调用 future 被直接丢弃，实现必须能在任意 `.await` 点取消而不留下半写状态。
 /// `class` 供按池分配容量的 backend 使用，其他 backend 可以忽略。
-#[async_trait::async_trait]
 pub trait SessionBackend: Debug + Send + Sync + 'static {
     /// 只在 `id` 尚不存在时写入；已存在返回 `false`，调用方换 id 重试。
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool>;
+    fn create(
+        &self,
+        id: &Id,
+        record: &StoredRecord,
+    ) -> impl Future<Output = session_store::Result<bool>> + Send;
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()>;
+    fn save(
+        &self,
+        id: &Id,
+        record: &StoredRecord,
+    ) -> impl Future<Output = session_store::Result<()>> + Send;
 
     /// 原始字节超过 `max_bytes` 时返回 `Oversized`。
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord>;
+    fn load(
+        &self,
+        id: &Id,
+        max_bytes: usize,
+    ) -> impl Future<Output = session_store::Result<LoadedRecord>> + Send;
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()>;
+    fn delete(&self, id: &Id) -> impl Future<Output = session_store::Result<()>> + Send;
+}
+
+type Boxed<'a, T> = Pin<Box<dyn Future<Output = session_store::Result<T>> + Send + 'a>>;
+
+/// 返回 `impl Future` 的 trait 不能做成 trait object，`SessionRecords` 经这一层装箱持有 backend。
+pub(crate) trait ErasedBackend: Debug + Send + Sync + 'static {
+    fn create<'a>(&'a self, id: &'a Id, record: &'a StoredRecord) -> Boxed<'a, bool>;
+    fn save<'a>(&'a self, id: &'a Id, record: &'a StoredRecord) -> Boxed<'a, ()>;
+    fn load<'a>(&'a self, id: &'a Id, max_bytes: usize) -> Boxed<'a, LoadedRecord>;
+    fn delete<'a>(&'a self, id: &'a Id) -> Boxed<'a, ()>;
+}
+
+impl<B: SessionBackend> ErasedBackend for B {
+    fn create<'a>(&'a self, id: &'a Id, record: &'a StoredRecord) -> Boxed<'a, bool> {
+        Box::pin(SessionBackend::create(self, id, record))
+    }
+
+    fn save<'a>(&'a self, id: &'a Id, record: &'a StoredRecord) -> Boxed<'a, ()> {
+        Box::pin(SessionBackend::save(self, id, record))
+    }
+
+    fn load<'a>(&'a self, id: &'a Id, max_bytes: usize) -> Boxed<'a, LoadedRecord> {
+        Box::pin(SessionBackend::load(self, id, max_bytes))
+    }
+
+    fn delete<'a>(&'a self, id: &'a Id) -> Boxed<'a, ()> {
+        Box::pin(SessionBackend::delete(self, id))
+    }
 }

@@ -48,7 +48,6 @@ fn backend_error(error: impl std::fmt::Display) -> Error {
     Error::Backend(error.to_string())
 }
 
-#[async_trait::async_trait]
 impl SessionBackend for RedisStore {
     /// 已写入但回复丢失的 NX 被 fred 重发会得到 nil，调用方按 id 冲突换 id 重写，前一条成为无人引用的记录；
     /// 只发一次，断连按不可用返回。
