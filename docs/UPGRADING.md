@@ -3312,7 +3312,7 @@ Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts
 
 ## declared-names-report
 
-引入提交：`bde6039b`（2026-10-11）、`a2f70ece`（2026-10-11）、Unreleased
+引入提交：`bde6039b`（2026-10-11）、`a2f70ece`（2026-10-11）、`722203b2`（2026-10-11）
 
 跨进程声明名的宏参数已统一叫 `name`，预检报告、公开类型与指标随之改名，与认证身份 `kxed::identity::Identity` 不再撞名：报告每行的前缀 `identity:` 改为 `name:`，行内格式不变；`kxed::config::DeclaredIdentity` 改名 `DeclaredName`，字段 `identity` 改名 `name`；`IdentityKind` 改名 `NameKind`，变体不变；`ConfigReport::identities` 改名 `names`，排序键为 `(kind, owner, name)`。gauge `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`；`kxed_dispatch_schema_mismatch_total` 的 `reason` 取值 `identity` 改为 `name`。Event 指标按 Event 名字分 series 的标签同样改名，取值不变：
 
@@ -3375,7 +3375,7 @@ rg -n 'DuplicateCapability \{' -g '*.rs'
 
 ## fly-database-plugin-type
 
-引入提交：Unreleased
+引入提交：`19f8319d`（2026-10-11）
 
 `FlyAccountPlugin::database(accounts)` 改为返回组合 plugin `FlyDatabaseAccountPlugin`（facade 路径 `kxed::plugins::livecell::FlyDatabaseAccountPlugin`，feature `livecell-fly-seaorm`）。`with_access(source)` 与 `guard(AuthGuard)` 只在这个类型上，`FlyAccountPlugin::new(accounts)` 返回的类型只承担账户路由，原来在它上面调用这两个 builder 要到 start 才失败，现在编译失败。它自带数据库 session store，`session.backend` 只接受 `auto` 或 `database`，这条判定改为按类型做，`App::plugins_with` 闭包里构造时 `KXED_CONFIG_CHECK` 预检与 start 给出同一结论。
 
@@ -3387,7 +3387,7 @@ rg -n 'FlyAccountPlugin\)>|FlyAccountPlugin::new\(.*\)\.(with_access|guard)' -g 
 
 ## authz-authorize-result
 
-引入提交：Unreleased
+引入提交：`e6421a6a`（2026-10-11）
 
 `AuthorizationService::authorize` 改为返回 `Result<(), AuthorizationError>`，拒绝时返回新变体 `AuthorizationError::Forbidden`（403、code `forbidden`），handler 写 `.authorize(..).await?` 一步得到 403。原来返回 `Result<bool, AuthorizationError>` 的方法改名为 `allows`，留给需要按结果分支的调用方。
 
@@ -3399,7 +3399,7 @@ rg -n '\.authorize\(' -g '*.rs'
 
 ## auth-builder-impl-trait
 
-引入提交：Unreleased
+引入提交：`ba9cbef4`（2026-10-11）
 
 `AuthPlugin::with_store`、`AuthPlugin::with_access`、`AuthGuard::with_store`、`AuthGuard::with_access` 改收 `impl AuthStore` 与 `impl GuardAccess`，内部再包 `Arc`；`AuthStore` 与 `GuardAccess` 对 `Arc<T>` 实现，传 `Arc<T>` 与 `Arc<dyn ..>` 的旧写法照常编译。
 
@@ -3411,7 +3411,7 @@ rg -n 'with_store\(Arc::new|with_access\(Arc::new' -g '*.rs'
 
 ## session-backend-database
 
-引入提交：Unreleased
+引入提交：`22768e37`（2026-10-11）
 
 `session.backend` 新增取值 `database`：`SessionPlugin::new()` 在注册了 `SeaOrmPlugin` 时把 session 存进它的库，start 时建表，缺 `SeaOrmPlugin` 或没有编入 SQL 存储时启动失败。`SessionPlugin::database()` 用的是同一种 store，`session.backend` 取 `auto` 或 `database` 都接受；`sql` 与 `backend` 仍要求 `auto`。`SessionBackendKind` 新增变体 `Database`，穷举 match 它的代码编译失败。
 
@@ -3423,7 +3423,7 @@ rg -n 'SessionPlugin::database\(\)|SessionBackendKind::' -g '*.rs'
 
 ## seaorm-feature-auth-storage
 
-引入提交：Unreleased
+引入提交：`ca516ab0`（2026-10-11）
 
 facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 在开了 `auth` 或 `session` 时同时打开 `kxed-plugin-auth` 与 `kxed-plugin-session` 的同名驱动存储。只开 `livecell-fly-seaorm` 加 `seaorm-*` 的应用由此编入认证存储池占满时的探测连接复查，`kxed::plugins::auth::SqlAuthStore` 与 `kxed::plugins::session::SqlSessionStore` 也随之可用。
 
