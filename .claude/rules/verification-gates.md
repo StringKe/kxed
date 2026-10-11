@@ -33,7 +33,7 @@ Task 持久化变化还要分别使用专用 PostgreSQL 和 MySQL 测试库：�
 
 Redis/Valkey 适配器变化还要分别运行两个专用后端：`cargo xtask services rounds --kv redis` 与 `--kv valkey`。`task-kv` 轮次先用 `docker compose --profile task up --detach --wait --force-recreate --renew-anon-volumes task-redis task-valkey` 重建容器，再运行 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`。容器需使用 AOF `always` 和 `noeviction`；套件包含服务器重启，只允许使用本轮创建的专用容器。
 
-Session SQL store 变化运行 `cargo xtask services rounds --sql <pg|mysql|tidb> --only session-sql`：只开所测后端的 `storage-postgres` 或 `storage-mysql` feature，两个独立 store 实例共用一张表。Livecell 对象存储上传变化运行 `--s3 rustfs --only upload-s3`，需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY`。
+Session SQL store 或 `session.backend = "database"` 变化运行 `cargo xtask services rounds --sql <pg|mysql|tidb> --only session-sql`：只开所测后端的 `storage-postgres` 或 `storage-mysql` feature，两个独立 store 实例共用一张表。Livecell 对象存储上传变化运行 `--s3 rustfs --only upload-s3`，需要 `.env` 的 `KXED_SERVICES_S3_SECRET_KEY`。
 
 ## 依赖 advisory
 

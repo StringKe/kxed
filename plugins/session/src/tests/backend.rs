@@ -91,7 +91,9 @@ async fn database_without_sql_storage_names_the_facade_features() {
         .config_override("session.backend", "database")
         .plugin(SessionPlugin::new());
     let error = boot(harness).await.expect_err("must fail closed");
-    assert!(error.contains("session-sqlite"), "{error}");
+    assert!(error.contains("`seaorm-*`"), "{error}");
+    assert!(error.contains("`storage-sqlite`"), "{error}");
+    assert!(error.contains("SeaOrmPlugin"), "{error}");
 }
 
 #[cfg(feature = "storage-sqlite")]
@@ -136,6 +138,44 @@ mod database {
             error.contains("session.backend = \"database\" requires SeaOrmPlugin"),
             "{error}"
         );
+    }
+
+    /// 文件库可被连同一个库的每个进程读到：集群里判为共享 store、不降级，session 经 HTTP 写入后下一次请求读回。
+    #[tokio::test]
+    async fn a_file_database_backend_is_shared_in_a_cluster_and_keeps_sessions() {
+        use crate::tests::support::{body, counter, request};
+        use axum::http::header::SET_COOKIE;
+        use tower::ServiceExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sessions.sqlite");
+        let mut running = PluginHarness::new()
+            .topology(ProcessTopology::cluster())
+            .config_override("session.backend", "database")
+            .config_override(
+                "database.url",
+                format!("sqlite://{}?mode=rwc", file.display()),
+            )
+            .plugin(SeaOrmPlugin::new())
+            .plugin(SessionPlugin::new())
+            .boot_http(
+                axum::Router::new().route("/", axum::routing::get(counter)),
+                None,
+            )
+            .await
+            .unwrap();
+        let scope = running.require_state::<crate::SessionStoreScope>().unwrap();
+        assert_eq!(scope.locality(), SessionStoreLocality::Shared);
+        assert!(!scope.is_degraded());
+
+        let router = running.http().unwrap();
+        let first = router.clone().oneshot(request(None)).await.unwrap();
+        let cookie = first.headers().get(SET_COOKIE).unwrap().to_str().unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_owned();
+        assert_eq!(body(first.into_body()).await, "0");
+        let second = router.oneshot(request(Some(&cookie))).await.unwrap();
+        assert_eq!(body(second.into_body()).await, "1");
+        running.shutdown().await.unwrap();
     }
 
     /// 内存 SQLite 在集群里同样是每进程一份，与 memory 后端一样拒绝启动。

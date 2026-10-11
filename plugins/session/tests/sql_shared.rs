@@ -1,12 +1,23 @@
 #![cfg(any(feature = "storage-postgres", feature = "storage-mysql"))]
 
+use axum::body::Body;
+use axum::http::header::{COOKIE, SET_COOKIE};
+use axum::http::Request;
+use axum::routing::get;
+use axum::Router;
+use http_body_util::BodyExt;
+use kxed_core::testing::{PluginHarness, RunningPluginHarness};
+use kxed_core::ProcessTopology;
+use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::{
-    LoadedRecord, SessionBackend, SessionClass, SqlSessionStore, StoredRecord,
+    LoadedRecord, Session, SessionBackend, SessionClass, SessionPlugin, SessionStoreLocality,
+    SessionStoreScope, SqlSessionStore, StoredRecord,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
 use time::{Duration, OffsetDateTime};
+use tower::ServiceExt;
 
 fn record(bytes: &[u8], expiry: OffsetDateTime) -> StoredRecord {
     StoredRecord {
@@ -75,4 +86,69 @@ async fn shared_database_session_contract() {
     one.delete(&fresh).await.unwrap();
     first.close().await.unwrap();
     second.close().await.unwrap();
+}
+
+async fn counter(session: Session) -> String {
+    let value = session.get::<u64>("counter").await.unwrap().unwrap_or(0);
+    session.insert("counter", value + 1).await.unwrap();
+    value.to_string()
+}
+
+async fn configured_node(url: &str) -> RunningPluginHarness {
+    PluginHarness::new()
+        .topology(ProcessTopology::cluster())
+        .config_override("session.backend", "database")
+        .config_override("database.url", url)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SessionPlugin::new())
+        .boot_http(Router::new().route("/", get(counter)), None)
+        .await
+        .unwrap()
+}
+
+async fn visit(node: &RunningPluginHarness, cookie: Option<&str>) -> (String, Option<String>) {
+    let mut request = Request::builder().uri("/");
+    if let Some(cookie) = cookie {
+        request = request.header(COOKIE, cookie);
+    }
+    let response = node
+        .http()
+        .unwrap()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let cookie = response.headers().get(SET_COOKIE).map(|value| {
+        value
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned()
+    });
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    (String::from_utf8(body.to_vec()).unwrap(), cookie)
+}
+
+/// 只改配置的入口：两个集群进程经 `SessionPlugin::new()` 与 `session.backend = "database"` 连同一个库，
+/// 判为共享 store 且不降级，一个进程写入的 session 在另一个进程读到。
+#[tokio::test]
+#[ignore = "requires KXED_SESSION_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+async fn the_configured_database_backend_shares_sessions_across_cluster_processes() {
+    let url = std::env::var("KXED_SESSION_TEST_DATABASE_URL")
+        .expect("set KXED_SESSION_TEST_DATABASE_URL to an isolated test database");
+    let mut one = configured_node(&url).await;
+    let mut two = configured_node(&url).await;
+    for node in [&one, &two] {
+        let scope = node.require_state::<SessionStoreScope>().unwrap();
+        assert_eq!(scope.locality(), SessionStoreLocality::Shared);
+        assert!(!scope.is_degraded());
+    }
+    let (first, cookie) = visit(&one, None).await;
+    assert_eq!(first, "0");
+    let cookie = cookie.expect("the first visit issues a session cookie");
+    let (second, _) = visit(&two, Some(&cookie)).await;
+    assert_eq!(second, "1");
+    one.shutdown().await.unwrap();
+    two.shutdown().await.unwrap();
 }

@@ -134,7 +134,20 @@ impl Plugin for SessionPlugin {
         Ok(())
     }
 
+    /// `plugins_with` 里的 `SessionPlugin` 预检时没有实例，缺 `RedisPlugin` 或 `SeaOrmPlugin` 仍要与 start 同样拦下。
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        let backend = probe.config::<SessionConfig>()?.backend;
+        if matches!(
+            backend,
+            SessionBackendKind::Redis | SessionBackendKind::Database
+        ) {
+            crate::select::choose(probe, backend)?;
+        }
+        Ok(())
+    }
+
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
         let config = probe.config::<SessionConfig>()?;
         let memory = match &self.source {
             StoreSource::Configured => {

@@ -23,7 +23,7 @@ const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Deserialize)]
 pub struct SessionConfig {
-    /// 只对 `SessionPlugin::new()` 生效；`sql` 与 `backend` 自带 store，此项须保持 `auto`，`database` 另接受 `database`。
+    /// `new()` 按此项选后端；`database()` 只接受 `auto` 或 `database`，`sql` 与 `backend` 只接受 `auto`。
     pub backend: SessionBackendKind,
     pub cookie: SessionCookieConfig,
     pub expiry: SessionExpiry,
@@ -37,7 +37,7 @@ pub struct SessionConfig {
 }
 
 /// `auto` 在 `RedisPlugin` 提供了连接池（`redis.url` 非空）时选 Redis，否则选进程内 memory；
-/// `database` 存进 `SeaOrmPlugin` 连接的库，需要编入 SQL 存储。
+/// `database` 存进 `SeaOrmPlugin` 连接的库，经 facade 需开任一 `seaorm-*` feature。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionBackendKind {

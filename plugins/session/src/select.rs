@@ -117,7 +117,7 @@ fn database_missing() -> PluginError {
     PluginError::message(if cfg!(feature = "storage-sql") {
         "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin and set database.url"
     } else {
-        "session.backend = \"database\" requires a database driver feature: kxed `session-sqlite`, `session-postgres` or `session-mysql`, or any `seaorm-*` feature together with `session`"
+        "session.backend = \"database\" requires SeaOrmPlugin: enable any kxed `seaorm-*` feature (kxed-plugin-session feature `storage-sqlite`, `storage-postgres` or `storage-mysql`) and register SeaOrmPlugin"
     })
 }
 

@@ -181,6 +181,8 @@ Account ids are numeric text such as `"1"`: the token subject is also the actor 
 
 `MemoryAuthStore` keeps token records in process memory and suits a single process; at N>1 every process keeps its own copy, and a token issued on A is unknown on B, so the records have to live in a shared database: replace `with_store(..)` with `with_database(auth::Accounts)` (add the feature `seaorm-postgres`, which also turns on the PostgreSQL authentication store; MySQL and TiDB use `seaorm-mysql`) and also register a `SeaOrmPlugin` connected to that database (this chapter's example does not register one); `AuthPlugin` creates the tables at start.
 
+To keep sessions in the same database, an application writes `SessionPlugin::new()` with `session.backend = "database"`.
+
 To manage the connection yourself, hand a `SqlAuthStore` to `with_store`, see the [authentication contract](../../AUTH.md). When started with `fabric.seeds` and `auth` is not listed in `fabric.allow_process_local`, `AuthPlugin` refuses to start.
 
 ## Roles and permissions

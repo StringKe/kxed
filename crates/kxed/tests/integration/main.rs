@@ -112,6 +112,8 @@ mod readiness_reasons;
 mod runtime_surface;
 #[cfg(all(feature = "security", feature = "session"))]
 mod security_cors_csrf;
+#[cfg(all(feature = "session", feature = "seaorm-sqlite"))]
+mod session_database;
 #[cfg(all(feature = "auth-session", feature = "session"))]
 mod session_handler_deadline;
 mod sse;
