@@ -59,7 +59,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 `FlyDatabaseAccountPlugin` 的两个 builder 对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有这两个方法，写在它上面编译失败：
 
-- `with_access(source)` 给 Fly 账户登录的 guard 挂角色与权限来源（实现 `GuardAccess` 的值），`require_role`、`require_permission` 与 `AuthorizationPlugin` 从这里取授权。
+- `with_access(source)` 给 Fly 账户登录的 guard 挂角色与权限来源（实现 `GuardAccess` 的值），`require_role`、`require_permission` 与 `AuthorizationPlugin` 从这里取授权。把租户成员角色接成 `Grants` 的写法见 [`examples/fly-tenant/src/roles.rs`](../examples/fly-tenant/src/roles.rs)。缺这个来源时日志的 warn 同时列出 `AuthPlugin::with_access` 与这里的写法，用 `database` 入口的应用写在这里，不另注册 `AuthPlugin`。
 - `guard(AuthGuard)` 追加其他用户体系，例如 `auth.jwt.guard` 指向的 API guard。
 
 用了 `database` 就不再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 都报 `plugin capability .. is provided by both ..`，并写明去掉单独注册的那个，或改用不内嵌它的入口 `FlyAccountPlugin::new`：

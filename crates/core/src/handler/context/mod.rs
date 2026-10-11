@@ -198,7 +198,7 @@ impl AppCtx {
             if !LOGGED.swap(true, Ordering::Relaxed) {
                 tracing::warn!(
                     guard = %identity.guard(),
-                    "no authentication plugin publishes GuardAccess, so every require_role or require_permission is denied; register AuthPlugin with with_access"
+                    "no authentication plugin publishes GuardAccess, so every require_role or require_permission is denied; register AuthPlugin with with_access, or use FlyAccountPlugin::database(..).with_access when that entry owns authentication"
                 );
             }
             return Ok(Grants::default());

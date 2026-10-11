@@ -459,6 +459,7 @@
 - token 身份的 `grants()`、`require_role`、`require_permission` 收窄 abilities 时只读一次认证记录，不再重复调用账户 validator 与重读；`AuthGuards::token_scope` 仍完整校验记录与账户。
 - `AuthPlugin::with_database`、`SessionPlugin::database()` 与 `FlyAccountPlugin::database` 对 `SeaOrmPlugin` 改为 `after` 排序边，不再要求 `DatabaseCapability`；没注册 `SeaOrmPlugin` 时预检与启动报出经 facade 要开的 `seaorm-*`（Fly 另列 `livecell-fly-seaorm`）。
 - `SqlSessionStore` 的过期行清理失败只计数并按进程每 10 秒至多写一条 warn，这次 create 照常写入。
+- 缺 `GuardAccess` 的 warn 补上 `FlyAccountPlugin::database(..).with_access` 的改法。
 
 ### 修复
 
