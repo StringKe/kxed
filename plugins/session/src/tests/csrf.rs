@@ -160,7 +160,7 @@ async fn a_session_without_a_token_and_another_sessions_token_are_rejected() {
 #[tokio::test]
 async fn a_session_store_outage_is_503_instead_of_a_rejection() {
     let down = Arc::new(AtomicBool::new(false));
-    let (mut running, router) = boot(SessionPlugin::with_backend(FlakyBackend::new(
+    let (mut running, router) = boot(SessionPlugin::backend(FlakyBackend::new(
         down.clone(),
         Arc::default(),
     )))

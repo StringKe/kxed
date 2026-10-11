@@ -21,7 +21,7 @@ async fn a_cycle_dropped_while_rebinding_still_moves_every_guard_and_deletes_the
         .with_store(gated(&gate, 16), super::accepting())
         .with_sessions();
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(gated(&gate, 16), super::accepting())
@@ -109,7 +109,7 @@ async fn a_guard_left_on_an_undeletable_old_id_stops_authenticating_once_stores_
         held: Arc::default(),
     };
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .plugin(
             AuthPlugin::new()
                 .with_store(gated(&user_gate, 16), super::accepting())
@@ -234,7 +234,7 @@ async fn retirement_retries_beyond_the_limit_are_not_scheduled_and_password_veri
         held: Arc::default(),
     };
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .plugin(
             AuthPlugin::new()
                 .with_store(gated(&user_gate, 256), super::accepting())

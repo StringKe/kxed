@@ -70,7 +70,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     };
     let mut running = PluginHarness::new()
         .config_override("session.backend_timeout", "100ms")
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .boot_http(Router::new().route("/", get(mark)), None)
         .await
         .unwrap();
@@ -178,7 +178,7 @@ async fn a_timed_out_delete_of_an_oversized_record_is_not_retried_by_the_next_gu
     );
     let mut running = PluginHarness::new()
         .config_override("session.backend_timeout", "100ms")
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .boot_http(Router::new().route("/", get(read_twice)), None)
         .await
         .unwrap();

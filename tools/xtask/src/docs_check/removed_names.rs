@@ -143,6 +143,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "TaskLookupError::SchemaMismatch.actual_name",
     ),
     ("ResidentIdentity", "DeclaredResident"),
+    ("SessionPlugin::with_backend", "SessionPlugin::backend"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

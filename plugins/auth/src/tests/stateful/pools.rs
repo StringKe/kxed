@@ -10,7 +10,7 @@ use std::sync::Arc;
 async fn login_survives_an_anonymous_session_flood() {
     let cookies = MokaStore::new(2, 2);
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(

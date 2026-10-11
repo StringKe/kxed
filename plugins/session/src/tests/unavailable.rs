@@ -78,7 +78,7 @@ async fn backend_outages_answer_503_and_are_counted_by_operation() {
     let down = Arc::new(AtomicBool::new(false));
     let backend = FlakyBackend::new(down.clone(), Arc::default());
     let mut running = PluginHarness::new()
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .boot_http(Router::new().route("/", get(mark)), None)
         .await
         .unwrap();
@@ -162,7 +162,7 @@ async fn failed_response_save_after_rotation_still_delivers_the_new_id() {
         .route("/rotate", get(rotate))
         .route("/read", get(read));
     let mut running = PluginHarness::new()
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .boot_http(routes, None)
         .await
         .unwrap();

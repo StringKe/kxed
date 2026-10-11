@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database) |
 
 ## dependency-patches
@@ -110,7 +110,7 @@ App::new()
     .plugin(SecurityPlugin::new());
 ```
 
-集群部署确认 `redis.url` 非空。要在没有 Redis 时启动失败而不是落到进程内实现，写 `backend = "redis"`。`SessionPlugin::with_backend` 与 `SessionPlugin::sql` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。SQL 数据库里的 session 用 `SqlSessionStore`（facade feature `session-sqlite`、`session-postgres`、`session-mysql`），由应用调用 `SqlSessionStore::migrate` 建表。
+集群部署确认 `redis.url` 非空。要在没有 Redis 时启动失败而不是落到进程内实现，写 `backend = "redis"`。`SessionPlugin::database`、`SessionPlugin::sql` 与 `SessionPlugin::backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。SQL 数据库里的 session 用 `SqlSessionStore`（facade feature `session-sqlite`、`session-postgres`、`session-mysql`），由应用调用 `SqlSessionStore::migrate` 建表。
 
 ## process-local
 
@@ -3339,6 +3339,18 @@ rg -n 'identity_census|IdentityCount|DuplicateIdentity|InvalidIdentity|expected_
 ```
 
 迁移：按上面的对应关系改类型名、字段名与 `ConfigReport::names`；按行比对预检输出的脚本把 `identity:` 换成 `name:`；Prometheus 规则、看板与 recording rule 换用新指标名、新告警名与 `reason="name"`。仓库的 `deploy/observability/` 已同步。自定义 `TaskStore` 把 `identity_census` 改名 `name_census` 并返回 `NameCount`，构造 `StoredTaskType` 与读写死信扫描条件的地方把 `identity` 换成 `name`；断言启动报错原文的测试与脚本按新文本改。
+
+## session-backend-constructor
+
+引入提交：Unreleased
+
+`SessionPlugin::with_backend` 改名为 `SessionPlugin::backend`，参数与行为不变。Session 的四个入口 `new()`、`database()`、`sql(store)`、`backend(backend)` 都是构造函数，`with_` 前缀只用于 `AuthPlugin::with_store` 这类接在 `new()` 之后的 builder。
+
+```bash
+rg -n 'SessionPlugin::with_backend' -g '*.rs'
+```
+
+迁移：把 `SessionPlugin::with_backend(` 替换为 `SessionPlugin::backend(`。
 
 ## duplicate-capability-composite
 

@@ -85,7 +85,7 @@ async fn oversized_backend_records_are_dropped_and_the_cookie_gets_a_fresh_sessi
     let store = SessionRecords::new(backend.clone());
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();

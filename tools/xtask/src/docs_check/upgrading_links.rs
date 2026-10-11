@@ -104,6 +104,7 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("expected_identity", "declared-names-report"),
     ("actual_identity", "declared-names-report"),
     ("ResidentIdentity", "declared-names-report"),
+    ("SessionPlugin::with_backend", "session-backend-constructor"),
 ];
 
 /// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。

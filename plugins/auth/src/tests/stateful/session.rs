@@ -14,7 +14,7 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
     let cookies = MokaStore::new(16, 16);
     let store = Arc::new(MemoryAuthStore::new(16).unwrap());
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(store, super::accepting())
@@ -69,7 +69,7 @@ async fn shared_auth_records_revoke_sessions_and_tokens_without_cookie_deletion(
     for _ in 0..2 {
         applications.push(
             super::harness()
-                .plugin(SessionPlugin::with_backend(cookies.clone()))
+                .plugin(SessionPlugin::backend(cookies.clone()))
                 .plugin(
                     AuthPlugin::new()
                         .with_store(store.clone(), version.clone())
@@ -160,7 +160,7 @@ async fn a_tenant_change_racing_a_revocation_does_not_issue_a_live_session() {
             armed: std::sync::Mutex::new(None),
         });
         let mut running = super::harness()
-            .plugin(SessionPlugin::with_backend(cookies.clone()))
+            .plugin(SessionPlugin::backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
                     .with_store(store, validator.clone())
@@ -241,7 +241,7 @@ impl SessionBackend for SlowCookieStore {
 async fn http_cookie_authentication_reads_the_cookie_store_once() {
     let cookies = SlowCookieStore::new();
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(
@@ -281,7 +281,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
     let cookies = SlowCookieStore::new();
     let mut running = super::harness()
         .config_override("auth.stateful.operation_timeout", "1s")
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(

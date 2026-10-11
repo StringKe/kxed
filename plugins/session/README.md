@@ -17,9 +17,9 @@ git 依赖的写法见[仓库 README 快速开始](../../README.md#快速开始)
 | `SessionPlugin::new()` | 按 `session.backend` 选择：`auto`（默认）在编入 `redis` feature（facade 为 `session-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供 `RedisPool` 时用 `RedisStore`，否则用带自动 record expiry 的进程内 `MokaStore`；`memory` 固定进程内；`redis` 固定 Redis，缺连接池时启动失败，报 `session.backend = "redis" requires redis.url: register RedisPlugin and set redis.url` | `MokaStore` 总是编入；Redis 需要 `redis` |
 | `SessionPlugin::database()` | `SqlSessionStore`，建在 `SeaOrmPlugin` 连接的库上：要求 `DatabaseCapability`，start 时建 `kxed_session_records` 表 | `storage-sqlite`、`storage-postgres` 或 `storage-mysql` |
 | `SessionPlugin::sql(store)` | 应用自己构造的 `SqlSessionStore`，用于不经 `SeaOrmPlugin` 管理的连接 | 同上 |
-| `SessionPlugin::with_backend(backend)` | 任何自定义 `SessionBackend`，不额外要求 `Clone` | 无 |
+| `SessionPlugin::backend(backend)` | 任何自定义 `SessionBackend`，不额外要求 `Clone` | 无 |
 
-`database`、`sql` 与 `with_backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
+`database`、`sql` 与 `backend` 自带 store，这时 `session.backend` 必须保持 `auto`，写成别的值 build 失败。plugin 在 startup 把 backend 放入共享的 `SessionRecords` adapter，route graph clone 只增加 `Arc` 引用计数。在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`RedisStore` 复用已建立的官方 Redis pool。
 
 `SessionPlugin::sql` 的 store 由应用建表与构造：
 
@@ -63,7 +63,7 @@ Plugin start 同时发布 `SessionStoreHandle`。`read(session_id, key)` 从同�
 | 内存预算 | `(12288 + 4096) × 16384` | `(max_capacity + anonymous_max_capacity) × session.max_record_bytes` 不超过 `268435456`（256 MiB），默认恰好用满，调大一项要同时调小另一项；只对 `SessionPlugin::new()` 选中 memory 时检查，预检同样报出 |
 | `session.anonymous.ttl` | `1h` | 匿名 record 在任何 backend 中的存活上限，范围 `1s`..=`1year` |
 | `session.always_save` | `false` | 未修改 record 是否也写回并刷新 cookie |
-| `session.backend` | `auto` | `auto`、`memory` 或 `redis`，只对 `SessionPlugin::new()` 生效；`sql` 与 `with_backend` 要求保持 `auto` |
+| `session.backend` | `auto` | `auto`、`memory` 或 `redis`，只对 `SessionPlugin::new()` 生效；`database`、`sql` 与 `backend` 要求保持 `auto`，写别的值 build 失败 |
 
 时长取 humantime 文本，例如 `500ms`、`30m`、`24h`；整数或旧的 `backend_timeout_ms`、`anonymous.ttl_seconds`、`expiry.seconds` 在 section 解析期报错。`1year` 按 365.25 天计。
 
@@ -144,11 +144,11 @@ Plugin start 发布 `SessionMetrics`。`render_metrics()` 输出下表四个 fam
 
 Moka 在后续读写的维护步骤里结算淘汰，两个淘汰计数随之推进。Redis、SQL 与自定义后端的淘汰由各自 backend 负责，这两个计数保持 0。
 
-SessionPlugin 不探测 backend，也不改 readiness：Redis 后端的连接由 RedisPlugin 的 readiness 覆盖，SQL 与 `with_backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_errors_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
+SessionPlugin 不探测 backend，也不改 readiness：Redis 后端的连接由 RedisPlugin 的 readiness 覆盖，SQL 与 `backend` 的连接由提供它的应用或 plugin 负责。backend 故障让所有共用该 backend 的实例同时 503，摘流量不能恢复。请求级 503 由 `kxed_session_backend_errors_total` 经 `deploy/observability/prometheus-overload.yaml` 的 `KxedAuthSessionStoreFailing` 告警发现。
 
 ## N>1 下的进程内 store
 
-Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决定：进程内 `MokaStore` 与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库的 `SqlSessionStore` 是 `Shared`，`with_backend()` 的自定义后端是 `CallerDefined`，框架只判定 `ProcessLocal`。
+Plugin start 发布 `SessionStoreScope`。`locality` 按实际选中的后端决定：进程内 `MokaStore` 与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库的 `SqlSessionStore` 是 `Shared`，`backend()` 的自定义后端是 `CallerDefined`，框架只判定 `ProcessLocal`。
 
 | 时机 | `ProcessLocal` 且 `fabric.allow_process_local` 没有列出 `session` 时 |
 | --- | --- |

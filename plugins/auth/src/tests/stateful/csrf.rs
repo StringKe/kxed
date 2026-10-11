@@ -9,7 +9,7 @@ use std::sync::Arc;
 async fn login_discards_the_anonymous_csrf_token() {
     let cookies = MokaStore::new(16, 16);
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(

@@ -55,7 +55,7 @@ async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
     let backend = MokaStore::new(8, 8);
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)
-        .plugin(SessionPlugin::with_backend(backend.clone()))
+        .plugin(SessionPlugin::backend(backend.clone()))
         .boot()
         .await
         .unwrap();
@@ -118,7 +118,7 @@ async fn an_undecodable_record_is_deleted_and_loads_as_absent() {
 async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_failing() {
     let backend = MokaStore::new(4, 4);
     let mut running = PluginHarness::new()
-        .plugin(SessionPlugin::with_backend(backend.clone()))
+        .plugin(SessionPlugin::backend(backend.clone()))
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
@@ -177,9 +177,9 @@ async fn plugin_accepts_a_non_clone_custom_backend_and_bounds_its_records() {
     ] {
         let mut running = PluginHarness::new()
             .config_override("session.max_record_bytes", limit)
-            .plugin(SessionPlugin::with_backend(NonCloneBackend(
-                MokaStore::new(4, 4),
-            )))
+            .plugin(SessionPlugin::backend(NonCloneBackend(MokaStore::new(
+                4, 4,
+            ))))
             .boot_http(Router::new().route("/", route), None)
             .await
             .unwrap();

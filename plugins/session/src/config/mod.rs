@@ -23,7 +23,7 @@ const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Deserialize)]
 pub struct SessionConfig {
-    /// 只对 `SessionPlugin::new()` 生效；`with_backend` 与 `sql` 自带 store，此项须保持 `auto`。
+    /// 只对 `SessionPlugin::new()` 生效；`database`、`sql` 与 `backend` 自带 store，此项须保持 `auto`。
     pub backend: SessionBackendKind,
     pub cookie: SessionCookieConfig,
     pub expiry: SessionExpiry,

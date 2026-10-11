@@ -263,7 +263,7 @@ async fn login_delivers_the_rotated_cookie_when_the_response_save_fails() {
         .with_sessions()
         .guard(admin);
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .plugin(plugin)
         .boot_http(routes(), None)
         .await

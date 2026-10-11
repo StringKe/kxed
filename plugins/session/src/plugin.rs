@@ -39,7 +39,8 @@ impl SessionPlugin {
         }
     }
 
-    pub fn with_backend(backend: impl SessionBackend) -> Self {
+    /// 应用自己实现的 `SessionBackend`，作用域由调用方决定，框架不做集群判定。
+    pub fn backend(backend: impl SessionBackend) -> Self {
         Self::provided(
             Box::new(move |config| build_transform(backend, config, Default::default())),
             SessionStoreLocality::CallerDefined,
@@ -143,7 +144,7 @@ impl Plugin for SessionPlugin {
             }
             _ if config.backend != SessionBackendKind::Auto => {
                 return Err(PluginError::message(
-                    "session.backend only applies to SessionPlugin::new(); SessionPlugin::database, SessionPlugin::sql and SessionPlugin::with_backend bring their own store, so leave session.backend = \"auto\"",
+                    "session.backend only applies to SessionPlugin::new(); SessionPlugin::database, SessionPlugin::sql and SessionPlugin::backend bring their own store, so leave session.backend = \"auto\"",
                 ));
             }
             _ => false,

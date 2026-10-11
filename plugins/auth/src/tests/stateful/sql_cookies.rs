@@ -17,7 +17,7 @@ async fn process(
         .await
         .unwrap();
     super::harness()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(Arc::new(store), super::accepting())

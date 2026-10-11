@@ -69,7 +69,7 @@ async fn auto_falling_back_to_memory_in_an_unacknowledged_cluster_fails_closed()
 async fn a_backend_value_beside_an_explicit_store_fails_build() {
     let harness = PluginHarness::new()
         .config_override("session.backend", "memory")
-        .plugin(SessionPlugin::with_backend(crate::MokaStore::new(16, 16)));
+        .plugin(SessionPlugin::backend(crate::MokaStore::new(16, 16)));
     let error = boot(harness).await.expect_err("must fail closed");
     assert!(error.contains("session.backend only applies"), "{error}");
 }

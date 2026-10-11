@@ -25,7 +25,7 @@ pub async fn verify() -> Result<(), Box<dyn std::error::Error>> {
     let store = Arc::new(SqlAuthStore::new(database.clone(), "consumer").await?);
     let cookies = MokaStore::new(16, 16);
     let mut running = PluginHarness::new()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(store, Accounts)

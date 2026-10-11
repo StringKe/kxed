@@ -188,7 +188,7 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
             ("audit.actor_id_type", json!("varchar")),
             ("auth.anonymous_paths", json!(["/login", "/who"])),
         ]))
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .plugin(auth)
         .axum_router(routes)
         .start()

@@ -91,7 +91,7 @@ async fn a_failed_record_write_removes_only_this_guard_from_the_cookie_session()
             )
             .with_sessions();
         let mut running = super::harness()
-            .plugin(SessionPlugin::with_backend(cookies.clone()))
+            .plugin(SessionPlugin::backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
                     .with_store(store.clone(), super::accepting())
@@ -157,7 +157,7 @@ async fn login_drops_anonymous_data_whether_or_not_another_guard_is_signed_in() 
             )
             .with_sessions();
         let mut running = super::harness()
-            .plugin(SessionPlugin::with_backend(cookies.clone()))
+            .plugin(SessionPlugin::backend(cookies.clone()))
             .plugin(
                 AuthPlugin::new()
                     .with_store(
@@ -234,7 +234,7 @@ async fn login_and_tenant_switch_consult_the_validator_once_per_record() {
     let cookies = MokaStore::new(16, 16);
     let validator = Arc::new(CountingValidator::default());
     let mut running = super::harness()
-        .plugin(SessionPlugin::with_backend(cookies.clone()))
+        .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
                 .with_store(

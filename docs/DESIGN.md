@@ -173,7 +173,7 @@ request id 在栈上拼成 `<node_id 前 8 位 hex>-<generation 低 32 位 08x>-
 | Plugin | 底层 library | graph/state 设计 |
 |---|---|---|
 | `SecurityPlugin` | tower-http、tower-governor | 在显式注册它的每个进程执行 lifecycle；transform 只作用 public HTTP/WebSocket graph；启动期编译 body、分档与全局 rate limit、CSRF、CORS、WebSocket Origin、header 与 bounded rate key policy；转发来源头经 `kxed_core::forwarded_client` 解析，总量最多 2048 bytes；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
-| `SessionPlugin` | Tower Sessions、SeaORM | `session.backend` 在 start 时按 `RedisPool` 是否存在选 `MokaStore` 或 `RedisStore`；`sql(store)` 用 `SqlSessionStore`，`with_backend` 用自定义 store；对 `RedisPlugin` 只有 `after` 排序边 |
+| `SessionPlugin` | Tower Sessions、SeaORM | `session.backend` 在 start 时按 `RedisPool` 是否存在选 `MokaStore` 或 `RedisStore`；`sql(store)` 用 `SqlSessionStore`，`backend` 用自定义 store；对 `RedisPlugin` 只有 `after` 排序边 |
 | `AuthPlugin` | SHA-256、SeaORM、Tower Sessions、jsonwebtoken、Argon2 | token 与 session 共用可撤销记录；SQL 账户锁约束签发和撤销；JWT 可选；password work 有界，过期清理归 PluginManager 所有 |
 | `AuthorizationPlugin` | 按 guard 的 principal 与 object 索引 | 需要 `AuthCapability`；启动期把 domain RBAC 编译成不可变索引，裁决只查身份持有的 principal 在请求路径各级前缀上的条目；按解码后的路径裁决，deny override、default deny 和 uppercase request action |
 | `CachePlugin` | Moka、Fred | 发布 `Cache` 句柄，后端由 `cache.backend` 选择。进程内后端是 Moka，byte/entry 双维 weigher，`Arc<str>` key 与 `Arc<[u8]>` value；受管任务每 300ms 执行 pending maintenance，避免写日志满时 insert 丢失唤醒后挂起；shutdown invalidate 后在剩余 deadline 内执行 pending cleanup。Redis 后端经 `RedisPlugin` 连接池读写，key 为 `kxed:cache:<prefix>:<gen>:<key>`，值带 9 字节头（标记字节加 TTL 绝对期限）；`invalidate_all` 执行 INCR generation，其他进程在 `generation_refresh` 内可见，不 SCAN、不用 hash tag；rollback 与 shutdown 不删除共享数据 |
@@ -211,7 +211,7 @@ Auth 将服务端认证记录与 cookie 数据分离，防止并发 session 写�
 
 `App::start()` 在 Fabric boot 之后、默认 assembly install 之前，向 plugin state 注入 framework-owned `ProcessTopology`。它是只升不降的 latch：启动时取 `FabricHandle::in_cluster()`，之后 facade 跟随 membership epoch，一旦在成员投影里观察到远端成员就翻为 clustered，对端离开也不回落。只看 `fabric.seeds` 不够：seeds 为空的进程可以被别的进程当 seed 加入，负载均衡把同一客户端打到两边时，进程内 session 会变成空会话，进程内 cache 的失效到不了对端，启动快照却仍报告 N=1。官方 plugin 据此判断自己的进程内 store 在当前部署下是不是降级语义，判据是可读状态而不是只写一条日志。
 
-`CachePlugin` provide `CacheScope`，`SessionPlugin` provide `SessionStoreScope`，两者持有同一份 `ProcessTopology`，`clustered()` 与 `is_degraded()` 每次读取都反映 latch 的当前值。`locality()` 按 start 时实际选中的后端决定而不是靠类型名字符串猜：进程内后端与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库是 `Shared`，`SessionPlugin::with_backend()` 的自定义后端是 `CallerDefined` 且框架不做判定。后端选择放进配置（`backend = "auto"`）而不是构造器，是为了让同一份代码在单进程开发时用进程内实现、部署时只设 `redis.url` 就换成共享后端，不需要按环境改代码。
+`CachePlugin` provide `CacheScope`，`SessionPlugin` provide `SessionStoreScope`，两者持有同一份 `ProcessTopology`，`clustered()` 与 `is_degraded()` 每次读取都反映 latch 的当前值。`locality()` 按 start 时实际选中的后端决定而不是靠类型名字符串猜：进程内后端与内存 SQLite 是 `ProcessLocal`，Redis 与共享数据库是 `Shared`，`SessionPlugin::backend()` 的自定义后端是 `CallerDefined` 且框架不做判定。后端选择放进配置（`backend = "auto"`）而不是构造器，是为了让同一份代码在单进程开发时用进程内实现、部署时只设 `redis.url` 就换成共享后端，不需要按环境改代码。
 
 判据分两个时刻。start 时 `ProcessTopology` 已 clustered、locality 是 `ProcessLocal` 且 `fabric.allow_process_local` 没有列出对应名字时，plugin start 失败：此时还来得及让部署改配置。运行期才 clustered 的进程只写一次 warn，`is_degraded()` 变为真，gauge `kxed_cache_degraded` / `kxed_session_store_degraded` 置 1，不摘 readiness：集群刚组成时全部进程会同时翻转，摘 readiness 会让全部副本一起下线。
 

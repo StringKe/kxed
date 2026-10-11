@@ -213,7 +213,7 @@ pub(super) async fn two_guards(harness: PluginHarness) -> TwoGuards {
     };
     let user_store = gated(&user_gate, 16);
     let running = harness
-        .plugin(SessionPlugin::with_backend(backend))
+        .plugin(SessionPlugin::backend(backend))
         .plugin(
             AuthPlugin::new()
                 .with_store(user_store.clone(), super::accepting())

@@ -71,7 +71,7 @@ async fn oversized_raw_bytes_are_rejected_before_decoding() {
     let backend = RawBackend::default();
     let mut running = PluginHarness::new()
         .config_override("session.max_record_bytes", 256)
-        .plugin(SessionPlugin::with_backend(backend.clone()))
+        .plugin(SessionPlugin::backend(backend.clone()))
         .boot_http(Router::new().route("/", get(counter)), None)
         .await
         .unwrap();
