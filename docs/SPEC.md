@@ -343,7 +343,7 @@ handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `App
 | `AuthError` | `Unavailable` | 503 | `auth_unavailable` |
 | `PasswordVerifyError` | `InputTooLong`、`HashRejected`（响应体固定 `internal error`） | 400、500 | `password_too_long`、`password_hash_rejected` |
 | `PasswordVerifyError` | `Busy`、`Unavailable` | 503 | `password_busy`、`password_unavailable` |
-| `AuthorizationError` | `InvalidRequest`、`GrantsUnavailable`、`GrantsInvalid` | 400、503、500 | `authorization_invalid_request`、`authorization_unavailable`、`authorization_invalid_grants` |
+| `AuthorizationError` | `Forbidden`（只由 `authorize` 返回）、`InvalidRequest`、`GrantsUnavailable`、`GrantsInvalid` | 403、400、503、500 | `forbidden`、`authorization_invalid_request`、`authorization_unavailable`、`authorization_invalid_grants` |
 | `CsrfError` | `Rejected`、`Unavailable` | 403、503 | `csrf_token`、`csrf_unavailable` |
 | `RateLimitError` | `Limited`：handler 内 `RateLimiter::check` 超出额度，带 `Retry-After`（整秒向上取整），`Settled`，立即重发得到同样的拒绝 | 429 | `rate_limited` |
 | `RateLimitError` | `Unavailable`：Redis 出错或超过 `security.rate_limit.redis_timeout`，或进程内计数表已满，`NotExecuted`：调用方的业务没有执行，重发安全；Redis 超时时脚本可能已经执行，这次额度可能已扣，重发只会让限流更严，不会放出额外请求 | 503 | `rate_limit_unavailable` |
@@ -467,7 +467,7 @@ code 只用 `[a-z0-9_]`，是给程序判断的稳定机器码；message 给人�
 | 情形 | HTTP 状态 | code | 产生位置 |
 |---|---|---|---|
 | 请求没有所需 guard 的身份 | 401 | `unauthorized` | `Authenticated<G>`、`ctx.require_identity()` 与 `require_identity_for(guard)`、`ctx.grants()` 与 `require_*`、`AuthPlugin` 与 `AuthorizationPlugin` 的中间件、Livecell WebSocket 的身份复查（过期或 session 已撤销） |
-| 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件、`AuthorizationService::authorize`（`allows` 返回 bool，不产生错误） |
+| 有身份但缺少角色、权限或策略不允许 | 403 | `forbidden` | `Grants::require_role`、`require_permission`、`AuthorizationPlugin` 中间件、`AuthorizationService::authorize`（`allows` 拒绝时返回 `Ok(false)`，不产生 403；非法路径与 grants 故障仍返回错误） |
 | 身份因认证存储故障缺席 | 503 | `authentication_unavailable` | 同 401 行，另有 `IdempotencyKeyHeader` |
 | 取角色与权限的依赖故障或超时 | 503 | `authorization_unavailable` | `ctx.grants()` 与 `require_*`、`AuthorizationPlugin` 中间件 |
 | `GuardAccess` 返回的角色或权限不合规（`AccessError::InvalidGrants`），`Settled`，不带 `Retry-After` | 500 | `authorization_invalid_grants` | 同上一行 |

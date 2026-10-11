@@ -3395,7 +3395,7 @@ rg -n 'FlyAccountPlugin\)>|FlyAccountPlugin::new\(.*\)\.(with_access|guard)' -g 
 rg -n '\.authorize\(' -g '*.rs'
 ```
 
-迁移：`let allowed = service.authorize(..).await?; allowed.then_some(()).ok_or_else(AppErr::forbidden)?;` 改为 `service.authorize(..).await?;`；需要 `bool` 的地方改调 `allows`；穷举 match `AuthorizationError` 的代码补 `Forbidden` 分支。
+迁移：`let allowed = service.authorize(..).await?; allowed.then_some(()).ok_or_else(AppErr::forbidden)?;` 改为 `service.authorize(..).await?;`；需要 `bool` 的地方改调 `allows`，它在拒绝时返回 `Ok(false)`，非法路径与 grants 故障仍返回错误。`AuthorizationError` 是 `#[non_exhaustive]`，match 本来就带通配臂；通配臂把错误映射成 5xx 的代码要单独处理 `Forbidden`，否则拒绝会被当成服务端故障返回。
 
 ## auth-builder-impl-trait
 
