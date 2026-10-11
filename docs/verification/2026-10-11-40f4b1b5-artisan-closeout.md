@@ -362,6 +362,20 @@ error: stdin is empty; pipe the base32 TOTP secret
 
 `kxed-fly-tenant config show --all` 里显示为 `<redacted>` 的键共 8 个：`auth.jwt.keys`、`auth.jwt.secret`、`database.url`、`fabric.psk`、`fabric.psk_accept`、`fly_tenant.seed_password`、`fly_tenant.totp_key`、`tasks.storage.url`；`auth.password.max_*` 与 `security.cors.allow_credentials` 这类数字与布尔照常显示。
 
+## 最终提交树上的复跑
+
+在 `d76600d7`（树与 `40f4b1b5` 只差本记录与索引）上运行，全部 PASS：
+
+| 项 | 结果 |
+| --- | --- |
+| `cargo nextest run --locked -p kxed-smoke --all-features` | PASS，28 个 |
+| `cargo nextest run --locked -p kxed --all-features --test cli_command --test command_conflict` | PASS，3 个 |
+| `cargo xtask gate --only smoke-build`、`--only cluster-smokes` | PASS |
+| `cargo xtask gate --only advisory`、`--only fuzz-check` | PASS |
+| `cargo xtask release --only package`、`--only deploy-template` | PASS |
+| `services rounds --sql pg` 的 task-sql、session-sql、auth、fly、session、search-db | PASS，task-sql 349 个 |
+| `services rounds --sql mysql` 的 task-sql、session-sql、auth、fly | PASS，task-sql 343 个 |
+
 ## 未运行
 
 | 项 | 状态 | 原因 |
@@ -372,7 +386,6 @@ error: stdin is empty; pipe the base32 TOTP secret
 | TiDB 轮次、task-sql-pause、task-sql-clock、task-sql-blackhole、search-sync、cache、upload-s3 | UNKNOWN | 没有运行 |
 | Redis Cluster 下 `session stat` 的 `scan_cluster` 分支 | UNKNOWN | 本机没有 Redis Cluster 轮次 |
 | `cargo xtask reliability`、bench、AWS | UNKNOWN | 需要 Linux 与多机环境 |
-| 复核修复后的真实库轮次、release 单步、advisory、fuzz-check、smoke-build、cluster-smokes | UNKNOWN | 只在修复之前的工作区上运行过 |
 | 各提交单独检出后的测试、clippy 与默认 feature check | UNKNOWN | 逐提交只运行 all-features check 与 docs-check |
 | release 构建下 slow poll 警告是否出现 | UNKNOWN | 只在 debug 构建上确认警告消失 |
 | `/stat?cluster=1` 在真实并发请求下返回 429 | UNKNOWN | 只有持有许可后直接调用 handler 的单测，没有用两个并发 HTTP 请求触发 |
