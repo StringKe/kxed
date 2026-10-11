@@ -5,6 +5,9 @@ mod cluster_keys;
 mod cluster_keys_tests;
 mod code_paths;
 mod codes;
+mod command_names;
+#[cfg(test)]
+mod command_names_tests;
 mod commits;
 #[cfg(test)]
 mod commits_tests;
@@ -119,6 +122,7 @@ const RULES: &[&str] = &[
     "no two prose paragraphs share 50 or more consecutive characters",
     "details registered in docs/README.md appear only in their owner document",
     "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
+    "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
 ];
 
 pub fn run() -> Result<()> {
@@ -156,6 +160,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         failures.extend(patch_markers::run(root, tracked)?);
     }
     failures.extend(removed_names::run(root, tracked)?);
+    failures.extend(command_names::run(root, tracked)?);
     failures.extend(licenses::run(root, tracked)?);
     failures.extend(snippets::run(root, tracked)?);
     failures.extend(documents(root, tracked, known)?);

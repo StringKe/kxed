@@ -112,6 +112,7 @@ order  7
 
 | 命令 | 作用 |
 |---|---|
+| `serve` | 启动服务，与不带子命令相同 |
 | `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端（存储不会打开时是 `not opened`）与监听地址 |
 | `routes [--path <prefix>]` | 应用、已有实例的 plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听；`App::plugins_with` 构造的 plugin 没有实例，它们的名字列在表后的 note 与 `--json` 的 `unlisted_plugins` 里 |
 | `config check` | 按 serve 会用的配置预检，通过退出 0、失败退出 78，见 [配置预检](../CONFIGURATION.md#配置预检) |
@@ -129,7 +130,22 @@ order  7
 | `stat --remote <host:port> --cluster` | 由这一个节点经集群收集全部成员的快照；`--cluster` 必须与 `--remote` 一起用，且 `--remote` 只能解析出一个地址 |
 | `help [<command>]` | 帮助 |
 
-选入的 plugin 各自带命令：`migrate status/up/down`（SeaORM 迁移，需要 `seaorm-migration` feature）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`，只在对应 plugin 注册时出现；执行一条 plugin 没注册的命令时，报错会指出它属于哪个 plugin。
+选入的 plugin 各自带命令，只在对应 plugin 注册时出现；执行一条 plugin 没注册的命令时，错误会指出它属于哪个 plugin。参数与选项看 `./app help <command>`：
+
+| 命令 | plugin | 作用 |
+|---|---|---|
+| `migrate status`、`migrate up`、`migrate down` | `SeaOrmPlugin`，另需 `seaorm-migration` feature | 列出迁移与状态，应用待执行的迁移，回滚最近应用的迁移；`migrate down` 是破坏性命令 |
+| `search status` | `SearchPlugin` | 各索引的同步积压、死信与最近一次导入 |
+| `search dead list`、`search dead retry` | `SearchPlugin` | 列出一个索引里自动重试已放弃的变更，把它们放回 outbox 重新同步 |
+| `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |
+| `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令 |
+| `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |
+| `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码取 stdin 的第一行） |
+| `fly user password` | `FlyAccountPlugin` | 不校验当前密码，重置一个账户的密码（新密码取 stdin 的第一行）；破坏性命令，总要带 `--force` |
+| `fly member add`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 把账户加入租户、移出租户、查看角色；`fly member remove` 是破坏性命令 |
+| `fly totp import` | `FlyAccountPlugin` | 导入旧系统已绑定的 TOTP 密钥（base32，取 stdin 的第一行） |
+
+两张表由 `docs-check` 按代码里的命令声明逐条核对。
 
 全局选项 `--json` 让结果输出成一份 JSON 文档，`--env <name>` 切换环境，`-v` 打开 info 日志；日志与错误写 stderr，stdout 只有结果。名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
 

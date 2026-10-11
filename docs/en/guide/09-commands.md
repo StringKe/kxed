@@ -112,6 +112,7 @@ Once the service process has put that charge into the dead letters, `cargo run -
 
 | Command | Purpose |
 |---|---|
+| `serve` | Starts the service, the same as running without a subcommand |
 | `about` | Versions, compiled features, registered plugins, the Task storage backend (`not opened` when the storage will not be opened) and the listen addresses |
 | `routes [--path <prefix>]` | HTTP and WebSocket routes of the application, plugins that have an instance and kxed, and the listener each one is on; plugins built by `App::plugins_with` have no instance, and their names are listed in the note after the table and in `unlisted_plugins` under `--json` |
 | `config check` | Checks the configuration `serve` would use; exits 0 on pass and 78 on failure, see [the config check](../../CONFIGURATION.md#配置预检) |
@@ -129,7 +130,22 @@ Once the service process has put that charge into the dead letters, `cargo run -
 | `stat --remote <host:port> --cluster` | That one node gathers the snapshot of every member through the cluster; `--cluster` needs `--remote`, and `--remote` must resolve to a single address |
 | `help [<command>]` | Help |
 
-Plugins that are compiled in bring their own commands: `migrate status/up/down` (SeaORM migrations, behind the `seaorm-migration` feature), `search status`, `search dead list/retry`, `search relay run`, `auth sessions/revoke/prune`, `session stat` and `fly tenant/user/member/totp`, each shown only when its plugin is registered; running a command whose plugin is not registered reports which plugin it belongs to.
+Plugins that are compiled in bring their own commands, each shown only when its plugin is registered; running a command whose plugin is not registered reports which plugin it belongs to. `./app help <command>` lists the arguments and options:
+
+| Command | Plugin | Purpose |
+|---|---|---|
+| `migrate status`, `migrate up`, `migrate down` | `SeaOrmPlugin`, behind the `seaorm-migration` feature | List the migrations and their status, apply the pending ones, roll back the most recently applied ones; `migrate down` is destructive |
+| `search status` | `SearchPlugin` | Sync backlog, dead letters and latest import of each index |
+| `search dead list`, `search dead retry` | `SearchPlugin` | List the changes of an index that automatic retries gave up on, and put them back into the outbox to sync again |
+| `search relay run` | `SearchPlugin` | Claims and processes one batch of outbox changes |
+| `auth sessions`, `auth revoke`, `auth prune` | `AuthPlugin` | List the tokens and sessions of a subject that are still valid, revoke them, delete expired records; `auth revoke` is destructive |
+| `session stat` | `SessionPlugin` | The session backend and how many unexpired sessions it holds |
+| `fly tenant create`, `fly user create` | `FlyAccountPlugin` | Create a tenant, create an account (the password is the first line of stdin) |
+| `fly user password` | `FlyAccountPlugin` | Resets the password of an account without its current password (the new password is the first line of stdin); destructive, and always needs `--force` |
+| `fly member add`, `fly member remove`, `fly member show` | `FlyAccountPlugin` | Add an account to a tenant, remove it, show its role; `fly member remove` is destructive |
+| `fly totp import` | `FlyAccountPlugin` | Imports a TOTP secret an older system already bound (base32, the first line of stdin) |
+
+`docs-check` compares both tables with the command declarations in the code, entry by entry.
 
 The global option `--json` prints the result as one JSON document, `--env <name>` switches the environment and `-v` turns on info logs; logs and errors go to stderr, and stdout holds only the result. A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
 

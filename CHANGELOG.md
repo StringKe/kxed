@@ -545,6 +545,7 @@
 ### 仓库
 
 - 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 只在不带参数或第一个参数是 `serve` 时预检，其余参数直接执行（以全局选项开头的启动不预检，写成 `serve --env <name>` 才预检），`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录与环境文件执行命令；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。
+- `cargo xtask docs-check` 新增规则 `command_names`：行内代码与 shell 代码块里 `./app`、`cargo run --` 之后的命令路径必须是代码里声明的命令或命令组；运维命令教程（中英文）的两张命令表与编进 binary 的命令逐条相同；SPEC 第 2 节的破坏性命令清单与 `#[command(destructive)]` 逐条相同。教程因此把 plugin 命令从一句简写改成逐条列出的表，并补上 `serve`。
 
 - 示例改用运维命令：task-queues 删除 `/admin/tasks/*` 路由、`task_queues.admin_token` 配置段与 `replay-dead-letters` 分支，改用内建 `task dead` 与 `cron list`；plugin-stack 的 `touch-note` 改为 `notes touch <id>`；mailer 的 `token` 改为离线命令；full-backend 的 `ENTRYPOINT` 与部署模板、systemd unit 的预检改为 `config check`。guide-check 的 `bash exec` 把 `cargo run -- <command>` 换成已构建的 binary 执行。
 
