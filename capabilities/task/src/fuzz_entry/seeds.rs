@@ -170,6 +170,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "CRON_TZ=Asia/Shanghai 0 9 * * 1-5",
         "0123456789abcdef0123456789ABCDEF",
         "0123456789abcdef0123456789abcdef:1700000000000:0",
+        "1700000000001.1699999999000.5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
     ];
     let mut seeds: Vec<(&'static str, Vec<u8>)> = cron_texts
         .iter()

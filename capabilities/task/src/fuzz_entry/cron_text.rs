@@ -1,4 +1,6 @@
-use crate::{CronOccurrenceId, CronSchedule, CronScheduleId, TaskId};
+use crate::{CronOccurrenceId, CronSchedule, CronScheduleId, DeadLetterCursor, TaskId};
+use serde::de::value::{Error as ValueError, StrDeserializer};
+use serde::Deserialize;
 use std::fmt::Display;
 use std::str::FromStr;
 use std::time::{Duration, SystemTime};
@@ -16,15 +18,23 @@ fn display_round_trip<T: FromStr + Display + PartialEq + std::fmt::Debug>(text: 
     true
 }
 
-/// 客户端提交的 Cron 表达式与 Task、Cron id 文本。接受的表达式规范化形式再解析得到同一计划，
-/// 持久形式与原计划触发时刻一致，取下一次 occurrence 不 panic；接受的 id 按 Display 写回再解析得到同值。
+/// 游标经 `Query` 与 `Json` 进出时走 serde，接受与否和得到的值必须与 `FromStr` 一致。
+fn cursor_round_trip(text: &str) -> bool {
+    let deserialized = DeadLetterCursor::deserialize(StrDeserializer::<ValueError>::new(text));
+    assert_eq!(deserialized.ok(), text.parse::<DeadLetterCursor>().ok());
+    display_round_trip::<DeadLetterCursor>(text)
+}
+
+/// 客户端提交的 Cron 表达式与 Task、Cron id、死信游标文本。接受的表达式规范化形式再解析得到同一计划，
+/// 持久形式与原计划触发时刻一致，取下一次 occurrence 不 panic；接受的 id 与游标按 Display 写回再解析得到同值。
 pub fn cron_and_ids(data: &[u8]) -> bool {
     let Ok(text) = std::str::from_utf8(data) else {
         return false;
     };
     let ids = display_round_trip::<TaskId>(text)
         | display_round_trip::<CronScheduleId>(text)
-        | display_round_trip::<CronOccurrenceId>(text);
+        | display_round_trip::<CronOccurrenceId>(text)
+        | cursor_round_trip(text);
     let Ok(schedule) = CronSchedule::parse(text) else {
         return ids;
     };
