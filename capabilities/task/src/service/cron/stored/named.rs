@@ -36,13 +36,13 @@ impl TaskService {
             .managed(managed.is_some())
             .generation(managed.unwrap_or(0));
         let id = template
-            .id(T::IDENTITY, T::VERSION)
+            .id(T::NAME, T::VERSION)
             .map_err(CronScheduleError::Storage)?;
         let input = template.encode().map_err(|_| CronScheduleError::TooLarge)?;
         let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
         let task_type = StoredTaskType {
             kind: T::KEY,
-            name: T::IDENTITY.to_owned(),
+            name: T::NAME.to_owned(),
             version: T::VERSION,
         };
         let deadline = deadline_after(self.inner.settings.admission_deadline);
@@ -103,7 +103,7 @@ impl TaskService {
                 None => Self::first_after(&template, now)?,
             };
             template
-                .instance_input(id, T::IDENTITY, first)
+                .instance_input(id, T::NAME, first)
                 .map_err(|_| CronScheduleError::TooLarge)?;
             let admission = CronAdmission {
                 id,

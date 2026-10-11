@@ -163,7 +163,7 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
         .schedule_cron(every_minute(), probe())
         .await
         .unwrap();
-    let declared = [(Probe::IDENTITY, "kept")];
+    let declared = [(Probe::NAME, "kept")];
     assert!(idle
         .service
         .retire_undeclared_app_crons(&declared, 0)
@@ -203,8 +203,8 @@ async fn reconciliation_cancels_only_app_plans_that_are_no_longer_declared() {
 #[tokio::test]
 async fn an_older_generation_neither_rewrites_nor_retires_newer_app_plans() {
     let fixture = DatabaseFixture::new().await;
-    let kept = [(Probe::IDENTITY, "kept")];
-    let both = [(Probe::IDENTITY, "kept"), (Probe::IDENTITY, "added")];
+    let kept = [(Probe::NAME, "kept")];
+    let both = [(Probe::NAME, "kept"), (Probe::NAME, "added")];
 
     let v1 = scheduler_host(&fixture, 1).await;
     let first = declare_at(&v1, "kept", every_minute(), 1).await;

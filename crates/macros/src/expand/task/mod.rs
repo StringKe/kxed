@@ -148,7 +148,7 @@ fn render(
             type Output = #output;
             type Error = #error;
             const KEY: u64 = #private::key_of(#identity);
-            const IDENTITY: &'static str = #identity;
+            const NAME: &'static str = #identity;
             const ALIASES: &'static [&'static str] = &[#(#aliases),*];
             const VERSION: u32 = 1;
             const MODE: #private::TaskMode = #mode;
@@ -171,7 +171,7 @@ fn render(
         #private::__inventory::submit! {
             #private::TaskDeclaration {
                 key: <#self_ty as #private::TaskSpec>::KEY,
-                identity: <#self_ty as #private::TaskSpec>::IDENTITY,
+                identity: <#self_ty as #private::TaskSpec>::NAME,
                 explicit: #explicit,
                 aliases: <#self_ty as #private::TaskSpec>::ALIASES,
                 source: #source,
@@ -185,7 +185,7 @@ fn render(
         #private::__inventory::submit! {
             #private::__WireShape {
                 surface: #private::__WireSurface::Task,
-                identity: <#self_ty as #private::TaskSpec>::IDENTITY,
+                identity: <#self_ty as #private::TaskSpec>::NAME,
                 version: <#self_ty as #private::TaskSpec>::VERSION,
                 shape: <#self_ty>::__KXED_TASK_SHAPE,
             }

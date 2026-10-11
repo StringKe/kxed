@@ -87,7 +87,7 @@ impl kxed_task::TaskSpec for EchoV2 {
     type Error = String;
 
     const KEY: u64 = 41_002;
-    const IDENTITY: &'static str = "test.echo";
+    const NAME: &'static str = "test.echo";
     const VERSION: u32 = 2;
     const MODE: kxed_task::TaskMode = kxed_task::TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;

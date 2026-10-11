@@ -26,7 +26,7 @@ impl TaskSpec for Before {
     type Output = u64;
     type Error = String;
     const KEY: u64 = key_of(OLD_NAME);
-    const IDENTITY: &'static str = OLD_NAME;
+    const NAME: &'static str = OLD_NAME;
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -49,7 +49,7 @@ impl TaskSpec for Renamed {
     type Output = u64;
     type Error = String;
     const KEY: u64 = key_of("name_test.Renamed");
-    const IDENTITY: &'static str = "name_test.Renamed";
+    const NAME: &'static str = "name_test.Renamed";
     const ALIASES: &'static [&'static str] = &[OLD_NAME];
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;

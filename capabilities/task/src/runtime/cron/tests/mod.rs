@@ -225,7 +225,7 @@ impl crate::TaskSpec for InsertProbe {
     type Output = ();
     type Error = String;
     const KEY: u64 = 45_101;
-    const IDENTITY: &'static str = "test.cron-insert-probe";
+    const NAME: &'static str = "test.cron-insert-probe";
     const VERSION: u32 = 1;
     const MODE: crate::TaskMode = crate::TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

@@ -183,9 +183,9 @@ pub(in crate::service) async fn inspect<T: TaskSpec>(
             actual_kind: snapshot.task_type.kind,
         });
     }
-    if snapshot.task_type.name != T::IDENTITY || snapshot.task_type.version != T::VERSION {
+    if snapshot.task_type.name != T::NAME || snapshot.task_type.version != T::VERSION {
         return Err(TaskLookupError::SchemaMismatch {
-            expected_name: T::IDENTITY,
+            expected_name: T::NAME,
             actual_name: snapshot.task_type.name,
         });
     }

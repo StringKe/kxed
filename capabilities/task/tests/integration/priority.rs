@@ -14,7 +14,7 @@ impl TaskSpec for Recorded {
     type Output = ();
     type Error = String;
     const KEY: u64 = 41_301;
-    const IDENTITY: &'static str = "test.priority.recorded";
+    const NAME: &'static str = "test.priority.recorded";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;

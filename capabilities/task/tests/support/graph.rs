@@ -35,7 +35,7 @@ impl TaskSpec for GraphChild {
     type Output = u8;
     type Error = String;
     const KEY: u64 = 44_001;
-    const IDENTITY: &'static str = "test.graph-child";
+    const NAME: &'static str = "test.graph-child";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 256;
@@ -78,7 +78,7 @@ impl TaskSpec for MapPlan {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 44_002;
-    const IDENTITY: &'static str = "test.map-plan";
+    const NAME: &'static str = "test.map-plan";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;
@@ -127,7 +127,7 @@ impl TaskSpec for ReducePlan {
     type Output = ReduceSummary;
     type Error = String;
     const KEY: u64 = 44_003;
-    const IDENTITY: &'static str = "test.reduce-plan";
+    const NAME: &'static str = "test.reduce-plan";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;
@@ -205,7 +205,7 @@ impl TaskSpec for CountingChild {
     type Output = u8;
     type Error = String;
     const KEY: u64 = 44_004;
-    const IDENTITY: &'static str = "test.counting-child";
+    const NAME: &'static str = "test.counting-child";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -225,7 +225,7 @@ impl TaskSpec for DuplicateMap {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 44_005;
-    const IDENTITY: &'static str = "test.duplicate-map";
+    const NAME: &'static str = "test.duplicate-map";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

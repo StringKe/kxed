@@ -16,7 +16,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[lookup-schedule-str](#lookup-schedule-str)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
@@ -1871,7 +1871,7 @@ rg -n 'command_timeout' -g '*.toml' -g '*.rs'
 
 引入提交：`7bda5753`（2026-10-09）、`ee838283`（2026-10-09）
 
-`App::cron` 现在调用 `TaskService::declare_cron(T::IDENTITY, ..)`。命名计划的 id 由 `(identity, VERSION, name)` 派生，与表达式和 payload 无关：改了内容后部署，启动时在同一个 id 上原子替换旧计划，替换前拿到的 handle 取消时返回 `Superseded`。原来改内容会得到一个新计划，旧计划继续触发。
+`App::cron` 现在调用 `TaskService::declare_cron(T::NAME, ..)`。命名计划的 id 由 `(identity, VERSION, name)` 派生，与表达式和 payload 无关：改了内容后部署，启动时在同一个 id 上原子替换旧计划，替换前拿到的 handle 取消时返回 `Superseded`。原来改内容会得到一个新计划，旧计划继续触发。
 
 迁移分三项：
 
@@ -3337,7 +3337,7 @@ Task 存储 SPI、注册错误与 Resident 的公开类型同样改名，自定�
 | `Tasks::get_by_identity(..)` | `Tasks::get_by_name(..)` |
 | `kxed::resident::ResidentIdentity` | `kxed::resident::DeclaredResident`，字段不变 |
 
-由宏生成或只供框架装配使用的接线仍沿用 `identity` 这个名字，应用写 `#[task]` 时不直接构造或读取它们：`TaskSpec::IDENTITY` 常量、`TaskDeclaration::identity`、`CronTarget::identity` 与 `TaskRouteAdapter` 的 `RemoteExecuteRequest::identity`，以及 SQL 表的 `identity` 列与 Redis 记录字段。
+由宏生成或只供框架装配使用的接线仍沿用 `identity` 这个名字，应用写 `#[task]` 时不直接构造或读取它们：`TaskDeclaration::identity`、`CronTarget::identity` 与 `TaskRouteAdapter` 的 `RemoteExecuteRequest::identity`，以及 SQL 表的 `identity` 列与 Redis 记录字段。
 
 `#[task]` 与 `#[dispatch]` 重名或键冲突的启动报错改用 name 的叫法并给出写法：Task 的报错以 `Task name` 开头、以 `give one of them #[task(name = "..")]` 结尾，dispatch 的报错以 `dispatch name` 或 `dispatch key` 开头、以 `give one of them #[dispatch(name = "..")]` 结尾，原来的结尾是 `give one an explicit identity`。
 
@@ -3432,3 +3432,15 @@ rg -n 'auth-(sqlite|postgres|mysql)|session-(sqlite|postgres|mysql)' -g 'Cargo.t
 ```
 
 迁移：只开 `livecell-fly-seaorm` 加 `seaorm-*` 时，认证与 session 存储随之编入，不用再单独开 `auth-*` 或 `session-*`；已开的照常生效。
+
+## task-spec-name
+
+引入提交：Unreleased
+
+`TaskSpec::IDENTITY` 改名 `TaskSpec::NAME`，与 Event、Resident、guard 的 `NAME` 一致。值仍是 `#[task(name = "..")]` 声明的名字，缺省为类型名；死信与 backlog 的 `name` 筛选填的就是它。
+
+```bash
+rg -n '::IDENTITY\b' -g '*.rs'
+```
+
+迁移：把 `T::IDENTITY` 换成 `T::NAME`，例如 `DeadLetterQuery { name: Some(ChargeCard::NAME.to_owned()), .. }`。

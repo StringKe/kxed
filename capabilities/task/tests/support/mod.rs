@@ -64,7 +64,7 @@ impl TaskSpec for GateTask {
     type Error = String;
 
     const KEY: u64 = 41_001;
-    const IDENTITY: &'static str = "test.gate";
+    const NAME: &'static str = "test.gate";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;
     const MAX_ENCODED_RESULT_BYTES: usize = 4_096;
@@ -101,7 +101,7 @@ impl TaskSpec for EchoTask {
     type Error = String;
 
     const KEY: u64 = 41_002;
-    const IDENTITY: &'static str = "test.echo";
+    const NAME: &'static str = "test.echo";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;
     const MAX_ENCODED_RESULT_BYTES: usize = 4_096;
@@ -121,7 +121,7 @@ impl TaskSpec for PanicTask {
     type Error = String;
 
     const KEY: u64 = 41_003;
-    const IDENTITY: &'static str = "test.panic";
+    const NAME: &'static str = "test.panic";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 256;
@@ -165,7 +165,7 @@ impl TaskSpec for CountingTask {
     type Error = String;
 
     const KEY: u64 = 41_004;
-    const IDENTITY: &'static str = "test.counting";
+    const NAME: &'static str = "test.counting";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 256;
@@ -186,7 +186,7 @@ impl TaskSpec for OriginTask {
     type Error = String;
 
     const KEY: u64 = 41_005;
-    const IDENTITY: &'static str = "test.origin";
+    const NAME: &'static str = "test.origin";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 256;
@@ -250,7 +250,7 @@ impl TaskSpec for BadOutputTask {
     type Output = BadOutput;
     type Error = String;
     const KEY: u64 = 42_001;
-    const IDENTITY: &'static str = "test.bad-output";
+    const NAME: &'static str = "test.bad-output";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -271,7 +271,7 @@ impl TaskSpec for FlakyTask {
     type Output = u32;
     type Error = String;
     const KEY: u64 = 42_002;
-    const IDENTITY: &'static str = "test.flaky";
+    const NAME: &'static str = "test.flaky";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -296,7 +296,7 @@ impl TaskSpec for TimeoutTask {
     type Output = ();
     type Error = String;
     const KEY: u64 = 42_003;
-    const IDENTITY: &'static str = "test.timeout";
+    const NAME: &'static str = "test.timeout";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -327,7 +327,7 @@ impl TaskSpec for IdentityTask {
     type Output = ObservedContext;
     type Error = String;
     const KEY: u64 = 42_004;
-    const IDENTITY: &'static str = "test.identity";
+    const NAME: &'static str = "test.identity";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;

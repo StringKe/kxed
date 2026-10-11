@@ -99,7 +99,7 @@ async fn reconciliation_pages_through_many_plans_and_respects_generations() {
     kept.sort();
     let declared: Vec<_> = names[..100]
         .iter()
-        .map(|name| (Probe::IDENTITY, name.as_str()))
+        .map(|name| (Probe::NAME, name.as_str()))
         .collect();
     let retired = idle.service.retire_undeclared_app_crons(&declared, 1).await;
     assert!(retired.unwrap().is_empty());

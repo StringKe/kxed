@@ -21,7 +21,7 @@ impl TaskSpec for Gated {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 44_340;
-    const IDENTITY: &'static str = "test.stored-gated";
+    const NAME: &'static str = "test.stored-gated";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

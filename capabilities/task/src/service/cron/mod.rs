@@ -44,7 +44,7 @@ impl TaskService {
         let inserted = self
             .insert_cron_template(CronTemplateInput {
                 kind: T::KEY,
-                identity: T::IDENTITY,
+                identity: T::NAME,
                 version: T::VERSION,
                 type_id: TypeId::of::<T>(),
                 expression: Arc::from(schedule.normalized()),
@@ -118,7 +118,7 @@ impl TaskService {
                 actual_kind: record.kind,
             });
         }
-        if record.identity != T::IDENTITY || record.version != T::VERSION {
+        if record.identity != T::NAME || record.version != T::VERSION {
             return Err(CronLookupError::SchemaMismatch);
         }
         Ok(self.make_cron_handle(record))

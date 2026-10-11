@@ -17,7 +17,7 @@ impl TaskSpec for BatchPlan {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 44_006;
-    const IDENTITY: &'static str = "test.batch-plan";
+    const NAME: &'static str = "test.batch-plan";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 4_096;

@@ -137,7 +137,7 @@ mod tests {
         type Output = ();
         type Error = String;
         const KEY: u64 = 64_001;
-        const IDENTITY: &'static str = "kxed.view.blocked";
+        const NAME: &'static str = "kxed.view.blocked";
         const MODE: TaskMode = TaskMode::Normal;
         const MAX_ENCODED_INPUT_BYTES: usize = 64;
         const MAX_ENCODED_RESULT_BYTES: usize = 64;

@@ -23,7 +23,7 @@ impl TaskSpec for Doomed {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_401;
-    const IDENTITY: &'static str = "test.dead-letter.doomed";
+    const NAME: &'static str = "test.dead-letter.doomed";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -48,7 +48,7 @@ impl TaskSpec for Plain {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_402;
-    const IDENTITY: &'static str = "test.dead-letter.plain";
+    const NAME: &'static str = "test.dead-letter.plain";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -114,10 +114,10 @@ async fn exhausted_dead_letter_tasks_become_dead_and_requeue_into_a_new_task() {
         .unwrap();
     assert_eq!(page.letters.len(), 1);
     assert_eq!(page.letters[0].id, doomed.id());
-    assert_eq!(page.letters[0].name, Doomed::IDENTITY);
+    assert_eq!(page.letters[0].name, Doomed::NAME);
     assert_eq!(page.next, None);
     let filtered = DeadLetterQuery {
-        name: Some(Plain::IDENTITY.to_owned()),
+        name: Some(Plain::NAME.to_owned()),
         ..DeadLetterQuery::default()
     };
     assert!(service

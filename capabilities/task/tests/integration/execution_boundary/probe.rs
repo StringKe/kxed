@@ -40,7 +40,7 @@ impl TaskSpec for Probe {
     type Output = u64;
     type Error = String;
     const KEY: u64 = 45_206;
-    const IDENTITY: &'static str = "test.execution-deadline.probe";
+    const NAME: &'static str = "test.execution-deadline.probe";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -75,7 +75,7 @@ impl TaskSpec for GraphProbe {
     type Output = u64;
     type Error = String;
     const KEY: u64 = 45_207;
-    const IDENTITY: &'static str = "test.execution-deadline.graph";
+    const NAME: &'static str = "test.execution-deadline.graph";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

@@ -117,7 +117,7 @@ impl TaskService {
         let idempotency = options
             .idempotency_key()
             .map(|key| {
-                postcard::to_stdvec(&(T::IDENTITY, key))
+                postcard::to_stdvec(&(T::NAME, key))
                     .map(|bytes| blake3::derive_key("kxed.task.storage.key.v1", &bytes))
             })
             .transpose()
@@ -127,7 +127,7 @@ impl TaskService {
             id,
             task_type: StoredTaskType {
                 kind: T::KEY,
-                name: T::IDENTITY.to_owned(),
+                name: T::NAME.to_owned(),
                 version: T::VERSION,
             },
             input: envelope.encode().map_err(TaskSubmitError::Storage)?,

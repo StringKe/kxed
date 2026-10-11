@@ -16,7 +16,7 @@ impl TaskSpec for WakeGraph {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 44_312;
-    const IDENTITY: &'static str = "test.stored-graph-wake";
+    const NAME: &'static str = "test.stored-graph-wake";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

@@ -196,7 +196,7 @@ macro_rules! spec {
             type Output = ();
             type Error = String;
             const KEY: u64 = $kind;
-            const IDENTITY: &'static str = $identity;
+            const NAME: &'static str = $identity;
             const VERSION: u32 = $version;
             const MODE: TaskMode = $mode;
             const MAX_ENCODED_INPUT_BYTES: usize = $input;

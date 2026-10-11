@@ -20,7 +20,7 @@ impl TaskService {
                 .inner
                 .runtime
                 .cron
-                .active_of(T::IDENTITY, T::VERSION)
+                .active_of(T::NAME, T::VERSION)
                 .into_iter()
                 .filter(|record| after.is_none_or(|after| record.id > after))
                 .take(limit)
@@ -35,7 +35,7 @@ impl TaskService {
         let request = CronList {
             task_type: StoredTaskType {
                 kind: T::KEY,
-                name: T::IDENTITY.to_owned(),
+                name: T::NAME.to_owned(),
                 version: T::VERSION,
             },
             after,

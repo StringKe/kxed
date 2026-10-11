@@ -16,7 +16,7 @@ impl TaskSpec for Unawaited {
     type Output = ();
     type Error = ();
     const KEY: u64 = 60_100;
-    const IDENTITY: &'static str = "test.submit.unawaited";
+    const NAME: &'static str = "test.submit.unawaited";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;
@@ -86,7 +86,7 @@ fn a_submit_dropped_without_await_warns_with_the_task_name() {
     });
     let warnings = warnings.lock().unwrap();
     assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert_eq!(field(&warnings[0], "task"), Some(Unawaited::IDENTITY));
+    assert_eq!(field(&warnings[0], "task"), Some(Unawaited::NAME));
     assert!(
         field(&warnings[0], "message").is_some_and(|message| message.contains("not submitted")),
         "{warnings:?}"

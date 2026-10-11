@@ -65,7 +65,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
         Self {
             service,
             pending: Pending {
-                task: T::IDENTITY,
+                task: T::NAME,
                 admission: Some(Admission {
                     task,
                     when: When::Now,

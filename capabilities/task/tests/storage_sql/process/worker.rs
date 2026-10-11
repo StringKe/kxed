@@ -26,7 +26,7 @@ impl TaskSpec for ProcessTask {
     type Output = u32;
     type Error = String;
     const KEY: u64 = 44_302;
-    const IDENTITY: &'static str = "test.stored-process";
+    const NAME: &'static str = "test.stored-process";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

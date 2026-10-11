@@ -57,14 +57,14 @@ impl MapReduceTask for EmptyReduce {
 fn defaults_derive_the_key_from_the_identity_and_register_aliases() {
     assert_eq!(
         <Increment as TaskSpec>::KEY,
-        kxed_task::key_of(<Increment as TaskSpec>::IDENTITY)
+        kxed_task::key_of(<Increment as TaskSpec>::NAME)
     );
     let tasks = kxed_task::validate_registry().unwrap();
     assert_eq!(
         tasks
             .get(kxed_task::key_of("macro_declaration::LegacyReduce"))
             .map(|declaration| declaration.identity),
-        Some(<EmptyReduce as TaskSpec>::IDENTITY)
+        Some(<EmptyReduce as TaskSpec>::NAME)
     );
     let _: fn(TaskOutcome<u32, AppErr>) =
         |_outcome: TaskOutcome<<Increment as TaskSpec>::Output, <Increment as TaskSpec>::Error>| {};
@@ -98,7 +98,7 @@ async fn macro_declarations_are_submitted_through_the_app_context() {
             .unwrap()
             .get(<Increment as TaskSpec>::KEY)
             .map(|declaration| declaration.identity),
-        Some(<Increment as TaskSpec>::IDENTITY)
+        Some(<Increment as TaskSpec>::NAME)
     );
     let held = app.require_state::<TaskService>().unwrap();
     app.shutdown().await.unwrap();

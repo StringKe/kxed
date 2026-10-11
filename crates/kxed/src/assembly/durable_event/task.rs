@@ -135,7 +135,7 @@ impl TaskSpec for DurableEventDelivery {
     type Output = ();
     type Error = DurableDeliveryError;
     const KEY: u64 = kxed_task::key_of(DURABLE_EVENT_NAME);
-    const IDENTITY: &'static str = DURABLE_EVENT_NAME;
+    const NAME: &'static str = DURABLE_EVENT_NAME;
     const MODE: TaskMode = TaskMode::Normal;
     /// 整条记录（payload 加 Event 名与订阅者名）超出时 `emit` 返回 `Encode(Reject::TooLarge)`。
     const MAX_ENCODED_INPUT_BYTES: usize = kxed_task::MAX_TASK_INPUT_BYTES;

@@ -13,7 +13,7 @@ impl TaskSpec for Last {
     type Output = ();
     type Error = ();
     const KEY: u64 = 60_000;
-    const IDENTITY: &'static str = "test.registry.last";
+    const NAME: &'static str = "test.registry.last";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -33,7 +33,7 @@ impl TaskSpec for Overflow {
     type Output = ();
     type Error = ();
     const KEY: u64 = 60_001;
-    const IDENTITY: &'static str = "test.registry.overflow";
+    const NAME: &'static str = "test.registry.overflow";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -53,7 +53,7 @@ impl TaskSpec for Renamed {
     type Output = ();
     type Error = ();
     const KEY: u64 = crate::key_of("test.registry.renamed");
-    const IDENTITY: &'static str = "test.registry.renamed";
+    const NAME: &'static str = "test.registry.renamed";
     const ALIASES: &'static [&'static str] = &["test.registry.previous"];
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;

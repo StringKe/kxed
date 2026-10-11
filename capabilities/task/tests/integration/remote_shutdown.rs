@@ -75,7 +75,7 @@ impl TaskSpec for PendingTask {
     type Output = ();
     type Error = String;
     const KEY: u64 = 45_202;
-    const IDENTITY: &'static str = "test.remote-shutdown";
+    const NAME: &'static str = "test.remote-shutdown";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 16;
@@ -98,7 +98,7 @@ fn request(pending: bool) -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
             kind: PendingTask::KEY,
-            identity: PendingTask::IDENTITY.to_owned(),
+            identity: PendingTask::NAME.to_owned(),
             version: PendingTask::VERSION,
             task_id: TaskId::from_bytes([u8::from(pending); 16]),
             attempt: 0,

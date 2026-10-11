@@ -19,7 +19,7 @@ impl TaskSpec for CountedTask {
     type Output = u8;
     type Error = String;
     const KEY: u64 = 41_701;
-    const IDENTITY: &'static str = "test.remote-counted";
+    const NAME: &'static str = "test.remote-counted";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 128;

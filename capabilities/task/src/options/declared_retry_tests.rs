@@ -10,7 +10,7 @@ impl TaskSpec for Receipt {
     type Output = ();
     type Error = String;
     const KEY: u64 = 1;
-    const IDENTITY: &'static str = "tests::Receipt";
+    const NAME: &'static str = "tests::Receipt";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;

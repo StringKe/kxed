@@ -61,7 +61,7 @@ impl TaskSpec for Fold {
     type Output = Summary;
     type Error = String;
     const KEY: u64 = 44_310;
-    const IDENTITY: &'static str = "test.stored-fold";
+    const NAME: &'static str = "test.stored-fold";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 256;
@@ -137,7 +137,7 @@ impl TaskSpec for Batch {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 44_311;
-    const IDENTITY: &'static str = "test.stored-batch";
+    const NAME: &'static str = "test.stored-batch";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

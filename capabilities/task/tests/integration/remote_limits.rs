@@ -15,7 +15,7 @@ impl TaskSpec for LimitedTask {
     type Output = Vec<u8>;
     type Error = String;
     const KEY: u64 = 45_201;
-    const IDENTITY: &'static str = "test.remote-limits";
+    const NAME: &'static str = "test.remote-limits";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 16;
@@ -33,7 +33,7 @@ fn request(payload: Bytes, result_limit: u32) -> Bytes {
     Bytes::from(
         postcard::to_allocvec(&RemoteExecuteRequest {
             kind: LimitedTask::KEY,
-            identity: LimitedTask::IDENTITY.to_owned(),
+            identity: LimitedTask::NAME.to_owned(),
             version: LimitedTask::VERSION,
             task_id: TaskId::from_bytes([1; 16]),
             attempt: 0,

@@ -51,7 +51,7 @@ impl TaskService {
             EncodedRoot {
                 fixed_id: None,
                 kind: T::KEY,
-                identity: T::IDENTITY,
+                identity: T::NAME,
                 version: T::VERSION,
                 type_id: TypeId::of::<T>(),
                 payload,

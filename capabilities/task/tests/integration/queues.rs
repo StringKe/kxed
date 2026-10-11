@@ -19,7 +19,7 @@ impl TaskSpec for Report {
     type Output = ();
     type Error = String;
     const KEY: u64 = 41_311;
-    const IDENTITY: &'static str = "test.queues.report";
+    const NAME: &'static str = "test.queues.report";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;

@@ -216,7 +216,7 @@ fn different_spellings_of_one_type_are_different_shapes() {
 
 #[test]
 fn an_explicit_name_fixes_the_name_and_derived_key() {
-    assert_eq!(<ContractTask as TaskSpec>::IDENTITY, "contract.task");
+    assert_eq!(<ContractTask as TaskSpec>::NAME, "contract.task");
     assert_eq!(
         <ContractTask as TaskSpec>::KEY,
         kxed::__private::key_of("contract.task")

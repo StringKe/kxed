@@ -26,7 +26,7 @@ fn request<T: TaskSpec>(task: &T, payload_padding: usize) -> Bytes {
     payload.extend(std::iter::repeat_n(0_u8, payload_padding));
     let request = RemoteExecuteRequest {
         kind: T::KEY,
-        identity: T::IDENTITY.to_owned(),
+        identity: T::NAME.to_owned(),
         version: T::VERSION,
         task_id: TaskId::from_bytes([3; 16]),
         attempt: 0,
@@ -191,7 +191,7 @@ async fn result_long_polls_beyond_the_limit_return_pending_immediately() {
         postcard::to_allocvec(&ControlRequest {
             task_id: handle.id(),
             kind: GateTask::KEY,
-            identity: GateTask::IDENTITY.to_owned(),
+            identity: GateTask::NAME.to_owned(),
             version: GateTask::VERSION,
             wait_millis: 5_000,
         })

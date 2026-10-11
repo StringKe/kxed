@@ -75,7 +75,7 @@ impl TaskSpec for ReadBusiness {
     type Output = Snapshot;
     type Error = String;
     const KEY: u64 = 45_401;
-    const IDENTITY: &'static str = "test.task-business";
+    const NAME: &'static str = "test.task-business";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -97,7 +97,7 @@ impl TaskSpec for BusinessReduce {
     type Output = Vec<Snapshot>;
     type Error = String;
     const KEY: u64 = 45_402;
-    const IDENTITY: &'static str = "test.task-business-reduce";
+    const NAME: &'static str = "test.task-business-reduce";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -139,7 +139,7 @@ impl TaskSpec for BusinessMap {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 45_403;
-    const IDENTITY: &'static str = "test.task-business-map";
+    const NAME: &'static str = "test.task-business-map";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

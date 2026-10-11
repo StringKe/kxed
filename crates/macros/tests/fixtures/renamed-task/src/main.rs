@@ -23,8 +23,8 @@ impl NormalTask for StableTask {
 }
 
 fn main() {
-    assert_eq!(<RenamedTask as TaskSpec>::IDENTITY, "RenamedTask");
-    assert_eq!(<StableTask as TaskSpec>::IDENTITY, "renamed.stable");
+    assert_eq!(<RenamedTask as TaskSpec>::NAME, "RenamedTask");
+    assert_eq!(<StableTask as TaskSpec>::NAME, "renamed.stable");
     assert!(task_runtime::__inventory::iter::<TaskDeclaration>
         .into_iter()
         .any(|declaration| declaration.identity == "renamed.stable"

@@ -44,7 +44,7 @@ impl TaskService {
     ) -> Result<CronHandle<T>, CronScheduleError> {
         if self.inner.durable.get().is_some() && schedule.catches_up_more_than_once_a_minute() {
             tracing::warn!(
-                task = T::IDENTITY,
+                task = T::NAME,
                 name,
                 expression = schedule.as_str(),
                 "this App::cron schedule fires more than once a minute on average and replays every missed occurrence after downtime; declare it with .with_misfire(CronMisfire::Latest) unless each occurrence must run"
@@ -83,7 +83,7 @@ impl TaskService {
         options: TaskOptions,
     ) -> Result<CronHandle<T>, CronScheduleError> {
         let declared = self
-            .namesakes(T::IDENTITY, T::VERSION, name)
+            .namesakes(T::NAME, T::VERSION, name)
             .iter()
             .filter_map(|record| record.label.as_ref())
             .map(|label| label.declared_unix_millis.saturating_add(1))
@@ -91,7 +91,7 @@ impl TaskService {
         let inserted = self
             .insert_cron_template(CronTemplateInput {
                 kind: T::KEY,
-                identity: T::IDENTITY,
+                identity: T::NAME,
                 version: T::VERSION,
                 type_id: TypeId::of::<T>(),
                 expression: Arc::from(schedule.normalized()),
@@ -107,7 +107,7 @@ impl TaskService {
             .await?;
         let record = local_record(inserted)?;
         self.publish_new_schedule(&record).await?;
-        for older in self.namesakes(T::IDENTITY, T::VERSION, name) {
+        for older in self.namesakes(T::NAME, T::VERSION, name) {
             if !Arc::ptr_eq(&older, &record) {
                 // 扇出没收齐时旧计划已在本机停下，pending tombstone 由后台取消轮次补发，声明本身已经成立。
                 let _ = self.make_cron_handle::<T>(older).cancel().await;

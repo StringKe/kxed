@@ -16,7 +16,7 @@ pub(crate) async fn run(loader: ConfigLoader) -> kxed::Result<Vec<TaskId>> {
 pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> kxed::Result<Vec<TaskId>> {
     let service = ctx.require_state::<TaskService>()?;
     let mut query = DeadLetterQuery {
-        name: Some(ChargeCard::IDENTITY.to_owned()),
+        name: Some(ChargeCard::NAME.to_owned()),
         ..DeadLetterQuery::default()
     };
     let mut replayed = Vec::new();

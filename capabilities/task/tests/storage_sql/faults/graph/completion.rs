@@ -17,7 +17,7 @@ impl TaskSpec for GatedGraph {
     type Output = u32;
     type Error = String;
     const KEY: u64 = 44_320;
-    const IDENTITY: &'static str = "test.graph-completion-hints";
+    const NAME: &'static str = "test.graph-completion-hints";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

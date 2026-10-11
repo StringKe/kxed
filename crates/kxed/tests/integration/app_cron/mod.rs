@@ -179,7 +179,7 @@ async fn a_static_cron_error_fails_the_config_check_and_start_alike() {
 
 #[tokio::test]
 async fn a_name_longer_than_128_bytes_names_its_schedule() {
-    assert!(LongIdentity::IDENTITY.len() > 128);
+    assert!(LongIdentity::NAME.len() > 128);
     let running = App::new()
         .config(crate::ephemeral::config())
         .cron(HOURLY, LongIdentity)
@@ -192,7 +192,7 @@ async fn a_name_longer_than_128_bytes_names_its_schedule() {
         .await
         .unwrap();
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].name.as_deref(), Some(LongIdentity::IDENTITY));
+    assert_eq!(listed[0].name.as_deref(), Some(LongIdentity::NAME));
     running.shutdown().await.unwrap();
 }
 
@@ -210,7 +210,7 @@ async fn a_removed_app_cron_is_cancelled_on_the_next_start() {
     let ctx = running.app().clone();
     ctx.declare_cron("runtime", HOURLY, Digest).await.unwrap();
     let content = ctx.schedule_cron(EVERY_SECOND, Digest).await.unwrap();
-    let identity = Some(Digest::IDENTITY.to_owned());
+    let identity = Some(Digest::NAME.to_owned());
     let mut declared = vec![
         None,
         Some("runtime".to_owned()),

@@ -26,7 +26,7 @@ async fn admitted(shared: &Arc<RuntimeShared>, retry: RetryPolicy) -> (Arc<Entry
     let root = EncodedRoot {
         fixed_id: None,
         kind: RetryProbe::KEY,
-        identity: RetryProbe::IDENTITY,
+        identity: RetryProbe::NAME,
         version: RetryProbe::VERSION,
         type_id: TypeId::of::<RetryProbe>(),
         payload: Bytes::new(),
@@ -164,7 +164,7 @@ impl crate::TaskSpec for RetryProbe {
     type Output = ();
     type Error = ProbeError;
     const KEY: u64 = 45_102;
-    const IDENTITY: &'static str = "test.worker-retry-probe";
+    const NAME: &'static str = "test.worker-retry-probe";
     const MODE: crate::TaskMode = crate::TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 64;

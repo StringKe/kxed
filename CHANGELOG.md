@@ -154,6 +154,7 @@
 - auth：`AuthPlugin::with_store`、`AuthPlugin::with_access`、`AuthGuard::with_store`、`AuthGuard::with_access` 改收 `impl AuthStore` 与 `impl GuardAccess`，内部再包 `Arc`；`Arc<T>` 与 `Arc<dyn ..>` 仍然可传。见 [auth-builder-impl-trait](docs/UPGRADING.md#auth-builder-impl-trait)。
 - session：`session.backend` 新增取值 `database`，`SessionPlugin::new()` 在注册了 `SeaOrmPlugin` 时把 session 存进它的库，`SessionPlugin::database()` 也接受这个值；`SessionBackendKind` 新增变体 `Database`，穷举 match 需要补分支。见 [session-backend-database](docs/UPGRADING.md#session-backend-database)。
 - facade：开了 `auth` 或 `session` 时，`seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 同时打开 `kxed-plugin-auth` 与 `kxed-plugin-session` 的同名驱动存储，认证存储池占满时的探测连接复查随驱动编入。见 [seaorm-feature-auth-storage](docs/UPGRADING.md#seaorm-feature-auth-storage)。
+- Task：`TaskSpec::IDENTITY` 改名 `TaskSpec::NAME`，与 Event、Resident、guard 的 `NAME` 一致。见 [task-spec-name](docs/UPGRADING.md#task-spec-name)。
 
 ### 新增
 

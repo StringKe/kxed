@@ -24,7 +24,7 @@ impl TaskSpec for TrackedTask {
     type Output = ();
     type Error = String;
     const KEY: u64 = 46_101;
-    const IDENTITY: &'static str = "test.owner-failure-tracked";
+    const NAME: &'static str = "test.owner-failure-tracked";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 16;
@@ -244,7 +244,7 @@ async fn a_dead_scheduler_closes_remote_execution_admission() {
     let (service, _running) = failed_service(99_013).await;
     let request = kxed_task::RemoteExecuteRequest {
         kind: <EchoTask as kxed_task::TaskSpec>::KEY,
-        identity: <EchoTask as kxed_task::TaskSpec>::IDENTITY.to_owned(),
+        identity: <EchoTask as kxed_task::TaskSpec>::NAME.to_owned(),
         version: <EchoTask as kxed_task::TaskSpec>::VERSION,
         task_id: kxed_task::TaskId::from_bytes([4; 16]),
         attempt: 0,

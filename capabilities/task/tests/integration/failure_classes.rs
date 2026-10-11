@@ -59,7 +59,7 @@ impl TaskSpec for Verdict {
     type Output = ();
     type Error = VerdictError;
     const KEY: u64 = 41_310;
-    const IDENTITY: &'static str = "test.retry-verdict";
+    const NAME: &'static str = "test.retry-verdict";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;

@@ -265,9 +265,9 @@ impl TaskService {
                 actual_kind: entry.kind,
             });
         }
-        if entry.identity != T::IDENTITY || entry.version != T::VERSION {
+        if entry.identity != T::NAME || entry.version != T::VERSION {
             return Err(TaskLookupError::SchemaMismatch {
-                expected_name: T::IDENTITY,
+                expected_name: T::NAME,
                 actual_name: entry.identity.to_owned(),
             });
         }

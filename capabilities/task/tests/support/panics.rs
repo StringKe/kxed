@@ -15,7 +15,7 @@ impl TaskSpec for Child {
     type Output = u8;
     type Error = String;
     const KEY: u64 = 44_321;
-    const IDENTITY: &'static str = "test.observed-child";
+    const NAME: &'static str = "test.observed-child";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 128;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;
@@ -48,7 +48,7 @@ impl TaskSpec for Graph {
     type Output = u8;
     type Error = String;
     const KEY: u64 = 44_322;
-    const IDENTITY: &'static str = "test.observed-graph";
+    const NAME: &'static str = "test.observed-graph";
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 128;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;
@@ -109,7 +109,7 @@ impl TaskSpec for MapOnly {
     type Output = MapReport;
     type Error = String;
     const KEY: u64 = 44_323;
-    const IDENTITY: &'static str = "test.observed-map";
+    const NAME: &'static str = "test.observed-map";
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 128;
     const MAX_ENCODED_RESULT_BYTES: usize = 512;

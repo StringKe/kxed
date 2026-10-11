@@ -49,7 +49,7 @@ async fn digest_expression(running: &Running) -> String {
         .await
         .unwrap()
         .into_iter()
-        .find(|schedule| schedule.name.as_deref() == Some(Digest::IDENTITY))
+        .find(|schedule| schedule.name.as_deref() == Some(Digest::NAME))
         .expect("App::cron(Digest) is declared by every release")
         .expression
 }
@@ -58,7 +58,7 @@ async fn digest_expression(running: &Running) -> String {
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn an_older_cron_generation_keeps_plans_added_by_a_newer_one() {
     let directory = tempfile::tempdir().unwrap();
-    let identity = Some(Digest::IDENTITY.to_owned());
+    let identity = Some(Digest::NAME.to_owned());
     let mut both = vec![identity.clone(), Some("weekly".to_owned())];
     both.sort();
 

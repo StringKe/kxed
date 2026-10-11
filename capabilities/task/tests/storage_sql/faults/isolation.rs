@@ -25,7 +25,7 @@ macro_rules! release {
             type Output = ();
             type Error = String;
             const KEY: u64 = 44_330;
-            const IDENTITY: &'static str = "test.stored-upgrade";
+            const NAME: &'static str = "test.stored-upgrade";
             const VERSION: u32 = 1;
             const MODE: TaskMode = TaskMode::Normal;
             const MAX_ENCODED_INPUT_BYTES: usize = $input;

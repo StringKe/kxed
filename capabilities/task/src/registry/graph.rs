@@ -32,7 +32,7 @@ impl<T: MapTask> ErasedRunner for MapRunner<T> {
     }
 
     fn identity(&self) -> &'static str {
-        <T as crate::TaskSpec>::IDENTITY
+        <T as crate::TaskSpec>::NAME
     }
 
     fn version(&self) -> u32 {
@@ -94,7 +94,7 @@ impl<T: MapReduceTask> ErasedRunner for MapReduceRunner<T> {
     }
 
     fn identity(&self) -> &'static str {
-        <T as crate::TaskSpec>::IDENTITY
+        <T as crate::TaskSpec>::NAME
     }
 
     fn version(&self) -> u32 {

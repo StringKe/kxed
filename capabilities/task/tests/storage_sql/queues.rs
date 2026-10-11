@@ -33,7 +33,7 @@ impl TaskSpec for Report {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_411;
-    const IDENTITY: &'static str = "test.storage-queues.report";
+    const NAME: &'static str = "test.storage-queues.report";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -59,7 +59,7 @@ impl TaskSpec for Plain {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_412;
-    const IDENTITY: &'static str = "test.storage-queues.plain";
+    const NAME: &'static str = "test.storage-queues.plain";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;

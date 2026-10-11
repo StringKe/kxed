@@ -117,9 +117,9 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
     assert_eq!(status, 200, "{page}");
     assert_eq!(page["letters"].as_array().unwrap().len(), 1, "{page}");
     assert_eq!(page["letters"][0]["id"], dead.to_string());
-    assert_eq!(page["letters"][0]["name"], ChargeCard::IDENTITY);
+    assert_eq!(page["letters"][0]["name"], ChargeCard::NAME);
     assert_eq!(page["next"], Value::Null);
-    let filtered = format!("/admin/tasks/dead?name={}", ExportReport::IDENTITY);
+    let filtered = format!("/admin/tasks/dead?name={}", ExportReport::NAME);
     let (_, other) = call(app.get(&filtered).bearer_auth(TOKEN)).await;
     assert_eq!(other["letters"], json!([]));
     for limit in [0, 257] {
@@ -135,7 +135,7 @@ async fn dead_charges_are_listed_and_requeued_through_the_admin_routes() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|entry| entry["name"] == ChargeCard::IDENTITY)
+        .filter(|entry| entry["name"] == ChargeCard::NAME)
         .count();
     assert_eq!(charges, 0, "a dead letter is not backlog: {backlog}");
 

@@ -133,8 +133,8 @@ async fn lookup_rejects_type_and_schema_mismatch_across_processes() {
     assert_eq!(
         wrong_version,
         TaskLookupError::SchemaMismatch {
-            expected_name: SchemaV2::IDENTITY,
-            actual_name: SchemaV1::IDENTITY.to_owned(),
+            expected_name: SchemaV2::NAME,
+            actual_name: SchemaV1::NAME.to_owned(),
         }
     );
 
@@ -266,7 +266,7 @@ impl TaskSpec for DelayTask {
     type Error = String;
 
     const KEY: u64 = 41_501;
-    const IDENTITY: &'static str = "test.remote-delay";
+    const NAME: &'static str = "test.remote-delay";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -293,7 +293,7 @@ impl TaskSpec for SchemaV1 {
     type Error = String;
 
     const KEY: u64 = 41_502;
-    const IDENTITY: &'static str = "test.remote-schema";
+    const NAME: &'static str = "test.remote-schema";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -311,7 +311,7 @@ impl TaskSpec for SchemaV2 {
     type Error = String;
 
     const KEY: u64 = 41_502;
-    const IDENTITY: &'static str = "test.remote-schema";
+    const NAME: &'static str = "test.remote-schema";
     const VERSION: u32 = 2;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

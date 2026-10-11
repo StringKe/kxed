@@ -178,7 +178,7 @@ impl Registry {
             });
         }
         if entry.type_id != TypeId::of::<C>()
-            || entry.identity != C::IDENTITY
+            || entry.identity != C::NAME
             || entry.version != C::VERSION
         {
             return Err(TaskRegistrationError::ChildTypeMismatch { key });
@@ -202,7 +202,7 @@ impl Registry {
             });
         }
         let mut entries = self.0.write().unwrap_or_else(|error| error.into_inner());
-        let names = std::iter::once((key, T::IDENTITY))
+        let names = std::iter::once((key, T::NAME))
             .chain(
                 T::ALIASES
                     .iter()
@@ -226,8 +226,8 @@ impl Registry {
         }
         let registration = Registration {
             type_id: TypeId::of::<T>(),
-            identity: T::IDENTITY,
-            primary: T::IDENTITY,
+            identity: T::NAME,
+            primary: T::NAME,
             primary_key: key,
             version: T::VERSION,
             mode: expected,
@@ -252,7 +252,7 @@ impl Registry {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
         let entry = entries.get(&T::KEY)?;
         (entry.type_id == TypeId::of::<T>()
-            && entry.identity == T::IDENTITY
+            && entry.identity == T::NAME
             && entry.version == T::VERSION
             && entry.mode == T::MODE)
             .then(|| entry.runner.clone())

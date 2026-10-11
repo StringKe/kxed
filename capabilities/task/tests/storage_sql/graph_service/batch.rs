@@ -34,7 +34,7 @@ impl TaskSpec for Spread {
     type Output = Vec<String>;
     type Error = String;
     const KEY: u64 = 44_314;
-    const IDENTITY: &'static str = "test.stored-spread";
+    const NAME: &'static str = "test.stored-spread";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;

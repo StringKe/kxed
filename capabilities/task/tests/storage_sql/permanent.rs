@@ -16,7 +16,7 @@ impl TaskSpec for Fatal {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_391;
-    const IDENTITY: &'static str = "test.stored-fatal";
+    const NAME: &'static str = "test.stored-fatal";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;

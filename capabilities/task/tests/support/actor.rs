@@ -23,7 +23,7 @@ impl TaskSpec for WhoRuns {
     type Output = (ActorView, ActorView);
     type Error = String;
     const KEY: u64 = 46_101;
-    const IDENTITY: &'static str = "test.actor.who-runs";
+    const NAME: &'static str = "test.actor.who-runs";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -44,7 +44,7 @@ impl TaskSpec for MapScope {
     type Output = MapReport;
     type Error = (ActorView, ActorView);
     const KEY: u64 = 46_103;
-    const IDENTITY: &'static str = "test.actor.map-scope";
+    const NAME: &'static str = "test.actor.map-scope";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Map;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -75,7 +75,7 @@ impl TaskSpec for ActorTree {
     type Output = Vec<ActorView>;
     type Error = String;
     const KEY: u64 = 46_102;
-    const IDENTITY: &'static str = "test.actor.tree";
+    const NAME: &'static str = "test.actor.tree";
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::MapReduce;
     const MAX_ENCODED_INPUT_BYTES: usize = 1_024;

@@ -27,7 +27,7 @@ impl TaskSpec for Fated {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_431;
-    const IDENTITY: &'static str = "test.dead-letter.fated";
+    const NAME: &'static str = "test.dead-letter.fated";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;

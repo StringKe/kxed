@@ -93,7 +93,7 @@ pub(crate) fn encode_request<T: TaskSpec>(id: TaskId, deadline: Duration) -> Opt
     let request = TaskControlRequest {
         task_id: id,
         kind: T::KEY,
-        identity: T::IDENTITY.to_owned(),
+        identity: T::NAME.to_owned(),
         version: T::VERSION,
         wait_millis: u32::try_from(wait).unwrap_or(u32::MAX),
     };

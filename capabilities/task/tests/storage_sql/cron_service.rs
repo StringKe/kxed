@@ -215,7 +215,7 @@ impl TaskSpec for RetriedProbe {
     type Output = (u32, u32);
     type Error = String;
     const KEY: u64 = 44_302;
-    const IDENTITY: &'static str = "test.stored-probe.retried";
+    const NAME: &'static str = "test.stored-probe.retried";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;

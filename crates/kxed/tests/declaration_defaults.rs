@@ -53,7 +53,7 @@ mod explicit {
 #[test]
 fn default_names_are_the_declared_names() {
     use relocated::{Minimal, Moved};
-    assert_eq!(<Minimal as TaskSpec>::IDENTITY, "Minimal");
+    assert_eq!(<Minimal as TaskSpec>::NAME, "Minimal");
     assert_eq!(
         <Minimal as TaskSpec>::KEY,
         kxed::__private::key_of("Minimal")
@@ -83,7 +83,7 @@ fn default_names_are_the_declared_names() {
 #[test]
 fn an_explicit_name_replaces_the_default() {
     assert_eq!(
-        <explicit::Minimal as TaskSpec>::IDENTITY,
+        <explicit::Minimal as TaskSpec>::NAME,
         "contract.explicit-minimal"
     );
     assert_eq!(

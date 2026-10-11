@@ -50,7 +50,7 @@ impl TaskSpec for Refused {
     type Output = ();
     type Error = Refusal;
     const KEY: u64 = 44_421;
-    const IDENTITY: &'static str = "test.dead-letter.refused";
+    const NAME: &'static str = "test.dead-letter.refused";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -77,7 +77,7 @@ impl TaskSpec for Unclassified {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_422;
-    const IDENTITY: &'static str = "test.dead-letter.unclassified";
+    const NAME: &'static str = "test.dead-letter.unclassified";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -97,7 +97,7 @@ impl TaskSpec for Panicking {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_423;
-    const IDENTITY: &'static str = "test.dead-letter.panicking";
+    const NAME: &'static str = "test.dead-letter.panicking";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -117,7 +117,7 @@ impl TaskSpec for Stalled {
     type Output = ();
     type Error = String;
     const KEY: u64 = 44_424;
-    const IDENTITY: &'static str = "test.dead-letter.stalled";
+    const NAME: &'static str = "test.dead-letter.stalled";
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
@@ -175,7 +175,7 @@ async fn each_dead_letter_outcome_reports_its_failure_code_and_message() {
         .unwrap();
     settled(&declined).await;
     assert_eq!(
-        failure_of(&service, Refused::IDENTITY).await,
+        failure_of(&service, Refused::NAME).await,
         expected("card_declined", "Task failed: refused with card_declined")
     );
     service.purge_dead(vec![declined.id()]).await.unwrap();
@@ -187,7 +187,7 @@ async fn each_dead_letter_outcome_reports_its_failure_code_and_message() {
         .unwrap();
     settled(&busy).await;
     assert_eq!(
-        failure_of(&service, Refused::IDENTITY).await,
+        failure_of(&service, Refused::NAME).await,
         expected(
             "upstream_busy",
             "Task exhausted 2 attempts: refused with upstream_busy"
@@ -197,7 +197,7 @@ async fn each_dead_letter_outcome_reports_its_failure_code_and_message() {
     let unclassified = service.submit(Unclassified).retry(twice).await.unwrap();
     settled(&unclassified).await;
     assert_eq!(
-        failure_of(&service, Unclassified::IDENTITY).await,
+        failure_of(&service, Unclassified::NAME).await,
         expected(
             "task_retry_exhausted",
             "Task exhausted 2 attempts: business error without CallFailure"
@@ -207,7 +207,7 @@ async fn each_dead_letter_outcome_reports_its_failure_code_and_message() {
     let panicked = service.submit(Panicking).await.unwrap();
     settled(&panicked).await;
     assert_eq!(
-        failure_of(&service, Panicking::IDENTITY).await,
+        failure_of(&service, Panicking::NAME).await,
         expected("task_panicked", "Task panicked")
     );
 
@@ -218,7 +218,7 @@ async fn each_dead_letter_outcome_reports_its_failure_code_and_message() {
         .unwrap();
     settled(&timed_out).await;
     assert_eq!(
-        failure_of(&service, Stalled::IDENTITY).await,
+        failure_of(&service, Stalled::NAME).await,
         expected("task_attempt_timeout", "Task attempt 0 timed out")
     );
     service.shutdown().await.unwrap();
