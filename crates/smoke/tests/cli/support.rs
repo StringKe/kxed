@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 pub const PROBE_ENV: &str = "SMOKE_PROBE";
 pub const TASK: &str = "Settle";
+pub const REFUND: &str = "Refund";
 pub const CRON_NAME: &str = "smoke-new-year";
 pub const EVENT: &str = "Settled";
 pub const ROUTE_SETTLE: &str = "/smoke/settle/{order}";

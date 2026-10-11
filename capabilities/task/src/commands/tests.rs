@@ -1,16 +1,14 @@
 use super::cron::resolve;
-use super::dead::{letters_table, retry_outcome};
 use super::task::backlog_table;
 use super::{command_service, dead_name_known, process_local, NOT_OPEN};
 use crate::{
-    CronScheduleId, CronScheduleInfo, DeadCensus, DeadLetter, DeadLetterFailure, TaskBacklog,
-    TaskDeclaration, TaskId, TaskMode, TaskRegistrationError, TaskService, TaskSettings,
+    CronScheduleId, CronScheduleInfo, DeadCensus, TaskBacklog, TaskDeclaration, TaskMode,
+    TaskRegistrationError, TaskService, TaskSettings,
 };
-use kxed_core::command::{CommandExit, Output, USAGE_CODE};
+use kxed_core::command::{CommandExit, USAGE_CODE};
 use kxed_core::plugin::AppState;
 use kxed_core::{AppCtx, StatusCode};
 use serde_json::json;
-use std::time::{Duration, UNIX_EPOCH};
 
 fn no_op(_: &TaskService) -> Result<(), TaskRegistrationError> {
     Ok(())
@@ -83,55 +81,6 @@ fn task_list_rejects_a_name_no_declaration_or_record_has() {
     let message = error.to_string();
     assert!(message.contains("Chrage"), "{message}");
     assert!(message.contains("Charge, Report"), "{message}");
-}
-
-#[test]
-fn dead_letter_pages_render_as_items_and_next_with_millisecond_times() {
-    let id = TaskId::from_bytes([7; 16]);
-    let letters = vec![DeadLetter {
-        id,
-        name: "Charge".to_owned(),
-        dead_at: UNIX_EPOCH + Duration::from_millis(1_700_000_000_000),
-        failure: Some(DeadLetterFailure {
-            code: "card_declined",
-            message: "Task failed: card declined".to_owned(),
-        }),
-    }];
-    let page = letters_table(letters, None).to_json();
-    assert_eq!(
-        page,
-        json!({"items": [{"id": id.to_string(), "name": "Charge", "dead_at_ms": 1_700_000_000_000_u64, "code": "card_declined", "message": "Task failed: card declined"}], "next": null})
-    );
-    assert_eq!(
-        letters_table(Vec::new(), None).empty_message(),
-        "No dead letters."
-    );
-}
-
-#[test]
-fn retry_keeps_the_new_ids_when_some_rows_fail() {
-    let (old, new) = (TaskId::from_bytes([1; 16]), TaskId::from_bytes([2; 16]));
-    let done = retry_outcome(vec![(old, new)], Vec::new(), None);
-    assert!(!done.is_failed());
-    assert_eq!(
-        done.to_json(),
-        json!([{"old_id": old.to_string(), "new_id": new.to_string(), "error": null}])
-    );
-    let partial = retry_outcome(
-        vec![(old, new)],
-        vec![(new, "Task instance was not found".to_owned())],
-        Some("storage unavailable".to_owned()),
-    );
-    assert!(partial.is_failed(), "a failed row exits 1");
-    assert!(matches!(partial.body(), Output::Table(_)));
-    assert_eq!(
-        partial.to_json(),
-        json!([
-            {"old_id": old.to_string(), "new_id": new.to_string(), "error": null},
-            {"old_id": new.to_string(), "new_id": null, "error": "Task instance was not found"},
-            {"old_id": null, "new_id": null, "error": "storage unavailable"},
-        ])
-    );
 }
 
 /// 死信命令的 `--name` 与 `task list --name` 同一口径：声明名、别名与存储里确有死信的旧名字放行，写错的名字是用法错误。

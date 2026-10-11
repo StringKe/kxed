@@ -57,6 +57,11 @@ impl Service {
         Self::task_id(&self.post(&format!("/smoke/settle/{order}"), 202))
     }
 
+    /// 立即提交一次 `Refund`，返回 Task id。
+    pub fn refund(&self, order: u64) -> String {
+        Self::task_id(&self.post(&format!("/smoke/refund/{order}"), 202))
+    }
+
     /// 延后 1 小时提交，Task 停在 `Scheduled`。
     pub fn settle_later(&self, order: u64) -> String {
         Self::task_id(&self.post(&format!("/smoke/settle/{order}/later"), 202))

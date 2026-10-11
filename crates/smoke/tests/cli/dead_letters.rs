@@ -1,8 +1,22 @@
 //! 死信闭环：服务进程产生死信，命令进程列出、重放与清除，重放出的 Task 由服务进程执行。
 
 use crate::service::Service;
-use crate::support::{cli, rows, until, Workdir, TASK};
+use crate::support::{cli, rows, until, Workdir, REFUND, TASK};
 use kxed::serde_json::Value;
+
+/// 全部声明的死信，`--all` 读到底。
+fn every_dead_letter(work: &Workdir) -> Value {
+    let listed = cli(work, &["task", "dead", "list", "--all", "--json"]);
+    listed.expect_code(0);
+    listed.json()
+}
+
+fn names_of(page: &Value) -> Vec<&str> {
+    rows(page)
+        .iter()
+        .map(|row| row["name"].as_str().expect("name is text"))
+        .collect()
+}
 
 fn dead_page(work: &Workdir, extra: &[&str]) -> Value {
     let mut args = vec!["task", "dead", "list", "--name", TASK, "--json"];
@@ -119,5 +133,64 @@ fn dead_letters_are_listed_retried_and_purged_from_the_command_line() {
     let empty = cli(&work, &["task", "dead", "list"]);
     empty.expect_code(0);
     assert_eq!(empty.stdout.trim_end(), "No dead letters.", "{empty}");
+    service.stop();
+}
+
+/// `purge --all --name` 只清这个声明的死信，另一个声明的一条不少；不带 `--name` 再清掉其余全部。
+#[test]
+fn purge_all_clears_one_declaration_and_then_every_dead_letter() {
+    let work = Workdir::create();
+    let service = Service::start(&work, &[], &[]);
+    service.set_ledger(false);
+    for order in 1..=3 {
+        service.settle(order);
+    }
+    let mut refunds: Vec<String> = (1..=2).map(|order| service.refund(order)).collect();
+    refunds.sort();
+    until("five dead letters", || {
+        rows(&every_dead_letter(&work)).len() == 5
+    });
+
+    let unconfirmed = cli(&work, &["task", "dead", "purge", "--all", "--name", TASK]);
+    unconfirmed.expect_code(64);
+    assert!(unconfirmed.stderr.contains("--force"), "{unconfirmed}");
+    let mistyped = cli(
+        &work,
+        &[
+            "task", "dead", "purge", "--all", "--name", "Settel", "--force",
+        ],
+    );
+    mistyped.expect_code(64);
+    assert!(mistyped.stderr.contains(TASK), "{mistyped}");
+    assert_eq!(rows(&every_dead_letter(&work)).len(), 5);
+
+    let named = cli(
+        &work,
+        &[
+            "task", "dead", "purge", "--all", "--name", TASK, "--force", "--json",
+        ],
+    );
+    named.expect_code(0);
+    assert_eq!(named.json()["purged"], 3, "{named}");
+    let left = every_dead_letter(&work);
+    assert_eq!(names_of(&left), [REFUND, REFUND], "{left}");
+    let mut kept = ids_of(&left);
+    kept.sort();
+    assert_eq!(kept, refunds, "{left}");
+    assert!(left["next"].is_null(), "{left}");
+
+    let rest = cli(
+        &work,
+        &["task", "dead", "purge", "--all", "--force", "--json"],
+    );
+    rest.expect_code(0);
+    assert_eq!(rest.json()["purged"], 2, "{rest}");
+    assert!(rows(&every_dead_letter(&work)).is_empty());
+    let nothing = cli(
+        &work,
+        &["task", "dead", "purge", "--all", "--force", "--json"],
+    );
+    nothing.expect_code(0);
+    assert_eq!(nothing.json()["purged"], 0, "{nothing}");
     service.stop();
 }

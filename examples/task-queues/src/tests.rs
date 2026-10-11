@@ -136,8 +136,8 @@ async fn dead_charges_are_listed_retried_and_purged_with_the_builtin_commands() 
     assert_eq!(malformed.code, 64, "{}", malformed.stderr);
     let first = dead[0].to_string();
     let retried = json_output(&command(&url, &["--json", "task", "dead", "retry", &first]).await);
-    assert_eq!(retried[0]["old_id"], first.as_str(), "{retried}");
-    let replacement = task_id(&retried[0]["new_id"]);
+    assert_eq!(retried["items"][0]["old_id"], first.as_str(), "{retried}");
+    let replacement = task_id(&retried["items"][0]["new_id"]);
     assert_ne!(replacement, dead[0]);
 
     let second = dead[1].to_string();
@@ -158,9 +158,9 @@ async fn dead_charges_are_listed_retried_and_purged_with_the_builtin_commands() 
         ChargeCard::NAME,
     ];
     let rest = json_output(&command(&url, &all).await);
-    assert_eq!(rest.as_array().map(Vec::len), Some(1), "{rest}");
-    assert_eq!(rest[0]["old_id"], dead[2].to_string().as_str());
-    let last = task_id(&rest[0]["new_id"]);
+    assert_eq!(rest["items"].as_array().map(Vec::len), Some(1), "{rest}");
+    assert_eq!(rest["items"][0]["old_id"], dead[2].to_string().as_str());
+    let last = task_id(&rest["items"][0]["new_id"]);
     let empty = json_output(&command(&url, &["--json", "task", "dead", "list"]).await);
     assert_eq!(empty["items"], json!([]));
 

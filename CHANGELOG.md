@@ -181,6 +181,7 @@
 - `kxed_core::command::ArgSpec` 新增字段 `required_unless`，手写 `ArgSpec` 的代码要补 `required_unless: &[]`；`validate_as` 删除，`validate_in` 改为对已解析的值核对范围。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `set_password(user, password)`，自己实现 `AccountAdmin` 的应用要补上；新增运维命令 `fly user password <username>`（破坏性，新密码取 stdin 第一行）。见 [account-admin-set-password](docs/UPGRADING.md#account-admin-set-password)。
 - `kxed::command` 的 `Output`、`Cell`、`CommandTier`、`ArgKind` 与 `RouteKind` 加 `#[non_exhaustive]`：跨 crate 的穷尽 `match` 加通配臂。见 [command-non-exhaustive](docs/UPGRADING.md#command-non-exhaustive)。
+- `task dead retry` 的 `--json` 从数组改为 `{items, next}`，`--all` 一次至多处理 10000 条并新增 `--after <cursor>` 续接；翻页中途的存储错误不再占一行没有 id 的记录，改为在已重放的行之后写到 stderr 并按该错误退出（存储不可用是 69，此前是 1）。`task dead purge` 中途失败时先输出已清除的 `purged`，再按该错误退出，此前不输出。见 [dead-letter-commands-bounded](docs/UPGRADING.md#dead-letter-commands-bounded)。
 
 ### 新增
 

@@ -8,7 +8,7 @@ binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 
 
 | 声明 | 源码 | 用途 |
 |---|---|---|
-| 带 `dead_letter` 的 Task `Settle`；`POST /smoke/ledger/{open\|closed}` 开关，关闭时 `Settle` 直接进死信；`GET /smoke/ledger` 返回执行计数 | `src/ledger.rs` | `task dead list/retry/purge` 的闭环，命令重放的 Task 由服务进程执行 |
+| 带 `dead_letter` 的 Task `Settle` 与 `Refund`（`POST /smoke/refund/{order}` 提交）；`POST /smoke/ledger/{open\|closed}` 开关，关闭时两者直接进死信；`GET /smoke/ledger` 返回 `Settle` 的执行计数 | `src/ledger.rs` | `task dead list/retry/purge` 的闭环，命令重放的 Task 由服务进程执行；`purge --all --name` 只清一个声明 |
 | `POST /smoke/settle/{order}` 提交，`/smoke/settle/{order}/later` 延后 1 小时提交 | `src/ledger.rs` | `task list`、`task show`、`task cancel` |
 | `App::cron_named("smoke-new-year", "0 0 0 1 1 *", ..)` | `src/main.rs` | `cron list`、`cron run` |
 | Event `Settled` 与 `once`、`every_process`、`durable` 三个订阅，`POST /smoke/events/{order}` 发布；WebSocket 路由 `/smoke/ws` | `src/ledger.rs` | `event list`、`routes` |

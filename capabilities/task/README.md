@@ -170,7 +170,7 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
 
-`task list/show/cancel`、`task dead list/retry/purge` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。
+`task list/show/cancel`、`task dead list/retry/purge` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。死信命令的 `--all` 逐页处理：`list` 与 `retry` 一次运行至多 10000 行，没处理完时结果带 `next`，用 `--all --after <next>` 接着跑；`purge` 逐页清到底。`retry` 与 `purge` 被存储错误打断时先输出已处理的部分，再按那个错误退出。
 
 执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
 

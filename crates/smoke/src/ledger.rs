@@ -1,4 +1,4 @@
-//! 命令验证用的 Task 面：带死信的 `Settle`、一份命名 Cron 与三种投递的 Event 订阅，执行副作用经 HTTP 读回。
+//! 命令验证用的 Task 面：带死信的 `Settle` 与 `Refund`、一份命名 Cron 与三种投递的 Event 订阅，执行副作用经 HTTP 读回。
 
 use kxed::http::Router;
 use kxed::prelude::*;
@@ -37,15 +37,34 @@ pub(crate) struct Settle {
 #[task(dead_letter)]
 impl NormalTask for Settle {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
-        let ledger = ctx.require_state::<Ledger>()?;
-        if !ledger.open.load(Ordering::Acquire) {
-            return Err(AppErr::new(
-                StatusCode::BAD_GATEWAY,
-                format!("ledger is closed for order {}", self.order),
-            ));
-        }
+        let ledger = open_ledger(ctx, self.order)?;
         ledger.settled.fetch_add(1, Ordering::AcqRel);
         Ok(())
+    }
+}
+
+/// 第二个带死信的声明：按声明过滤的死信命令要证明不碰别的声明。执行不计数，`settled` 只数 `Settle`。
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Refund {
+    pub(crate) order: u64,
+}
+
+#[task(dead_letter)]
+impl NormalTask for Refund {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        open_ledger(ctx, self.order).map(drop)
+    }
+}
+
+fn open_ledger(ctx: &TaskCtx, order: u64) -> Result<std::sync::Arc<Ledger>, AppErr> {
+    let ledger = ctx.require_state::<Ledger>()?;
+    if ledger.open.load(Ordering::Acquire) {
+        Ok(ledger)
+    } else {
+        Err(AppErr::new(
+            StatusCode::BAD_GATEWAY,
+            format!("ledger is closed for order {order}"),
+        ))
     }
 }
 
@@ -74,6 +93,7 @@ pub(crate) fn routes(router: &mut Router) {
         smoke
             .route("/settle/{order}", post(settle))
             .route("/settle/{order}/later", post(settle_later))
+            .route("/refund/{order}", post(refund))
             .route("/ledger", get(ledger))
             .route("/ledger/{state}", post(set_ledger))
             .route("/events/{order}", post(emit))
@@ -87,6 +107,11 @@ fn accepted(id: impl Serialize) -> (StatusCode, Json<Value>) {
 
 async fn settle(ctx: AppCtx, Path(order): Path<u64>) -> Result<(StatusCode, Json<Value>), AppErr> {
     let handle = ctx.submit(Settle { order }).await?;
+    Ok(accepted(handle.id()))
+}
+
+async fn refund(ctx: AppCtx, Path(order): Path<u64>) -> Result<(StatusCode, Json<Value>), AppErr> {
+    let handle = ctx.submit(Refund { order }).await?;
     Ok(accepted(handle.id()))
 }
 
