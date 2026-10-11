@@ -1,7 +1,5 @@
 use super::{replaced, AuthStore};
-use crate::{
-    AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
-};
+use crate::{AuthAudit, AuthError, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause};
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
@@ -86,162 +84,140 @@ impl MemoryAuthStore {
 }
 
 impl AuthStore for MemoryAuthStore {
-    fn health(&self) -> AuthFuture<'_, ()> {
-        Box::pin(async {
-            if self.records.is_poisoned() {
-                Err(poisoned(()))
-            } else {
-                Ok(())
-            }
-        })
+    async fn health(&self) -> Result<(), AuthError> {
+        if self.records.is_poisoned() {
+            Err(poisoned(()))
+        } else {
+            Ok(())
+        }
     }
 
-    fn issue<'a>(
-        &'a self,
+    async fn issue(
+        &self,
         session: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, ()> {
-        Box::pin(async move {
-            let now = audit.now;
-            if !(1..=1_024).contains(&limit) || !session.active(now) {
-                return Err(AuthError::Invalid);
+        audit: &AuthAudit,
+    ) -> Result<(), AuthError> {
+        let now = audit.now;
+        if !(1..=1_024).contains(&limit) || !session.active(now) {
+            return Err(AuthError::Invalid);
+        }
+        let mut records = self.records.lock().map_err(poisoned)?;
+        let (mut expired, mut superseded, mut count) = (Vec::new(), Vec::new(), 0);
+        for record in records.of_subject(&session.principal.subject) {
+            if !record.active(now) {
+                expired.push(record.info.id.clone());
+            } else if replaced(policy, record, &session) {
+                superseded.push(record.info.id.clone());
+            } else {
+                count += 1;
             }
-            let mut records = self.records.lock().map_err(poisoned)?;
-            let (mut expired, mut superseded, mut count) = (Vec::new(), Vec::new(), 0);
-            for record in records.of_subject(&session.principal.subject) {
-                if !record.active(now) {
-                    expired.push(record.info.id.clone());
-                } else if replaced(policy, record, &session) {
-                    superseded.push(record.info.id.clone());
-                } else {
-                    count += 1;
-                }
+        }
+        records.remove_all(&expired);
+        if count >= limit || records.sessions.contains_key(&session.info.id) {
+            return Err(AuthError::Capacity);
+        }
+        // 容量只计有效记录；表面已满时才全表清掉过期记录再判断一次，每秒至多扫一次。
+        if records.sessions.len() - superseded.len() >= self.capacity {
+            if records.swept_at.is_none_or(|swept| swept < now) {
+                records.prune(now, usize::MAX);
+                records.swept_at = Some(now);
             }
-            records.remove_all(&expired);
-            if count >= limit || records.sessions.contains_key(&session.info.id) {
-                return Err(AuthError::Capacity);
-            }
-            // 容量只计有效记录；表面已满时才全表清掉过期记录再判断一次，每秒至多扫一次。
             if records.sessions.len() - superseded.len() >= self.capacity {
-                if records.swept_at.is_none_or(|swept| swept < now) {
-                    records.prune(now, usize::MAX);
-                    records.swept_at = Some(now);
-                }
-                if records.sessions.len() - superseded.len() >= self.capacity {
-                    return Err(AuthError::Capacity);
-                }
-            }
-            records.remove_all(&superseded);
-            records.insert(session);
-            Ok(())
-        })
-    }
-
-    fn replace<'a>(
-        &'a self,
-        current: &'a str,
-        session: StoredAuthSession,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            let now = audit.now;
-            if !session.active(now) {
-                return Err(AuthError::Invalid);
-            }
-            let mut records = self.records.lock().map_err(poisoned)?;
-            if !records.sessions.get(current).is_some_and(|record| {
-                record.active(now) && record.principal.subject == session.principal.subject
-            }) {
-                return Ok(false);
-            }
-            if records.sessions.contains_key(&session.info.id) {
                 return Err(AuthError::Capacity);
             }
-            records.remove(current);
-            records.insert(session);
-            Ok(true)
-        })
+        }
+        records.remove_all(&superseded);
+        records.insert(session);
+        Ok(())
     }
 
-    fn rebind<'a>(
-        &'a self,
-        id: &'a str,
-        from: &'a str,
-        to: &'a str,
-        now: i64,
-    ) -> AuthFuture<'a, bool> {
-        Box::pin(async move {
-            let mut records = self.records.lock().map_err(poisoned)?;
-            let Some(record) = records
-                .sessions
-                .get_mut(id)
-                .filter(|record| record.active(now) && record.cookie_id.as_deref() == Some(from))
-            else {
-                return Ok(false);
-            };
-            record.cookie_id = Some(to.to_owned());
-            Ok(true)
-        })
+    async fn replace(
+        &self,
+        current: &str,
+        session: StoredAuthSession,
+        audit: &AuthAudit,
+    ) -> Result<bool, AuthError> {
+        let now = audit.now;
+        if !session.active(now) {
+            return Err(AuthError::Invalid);
+        }
+        let mut records = self.records.lock().map_err(poisoned)?;
+        if !records.sessions.get(current).is_some_and(|record| {
+            record.active(now) && record.principal.subject == session.principal.subject
+        }) {
+            return Ok(false);
+        }
+        if records.sessions.contains_key(&session.info.id) {
+            return Err(AuthError::Capacity);
+        }
+        records.remove(current);
+        records.insert(session);
+        Ok(true)
     }
 
-    fn load<'a>(
-        &'a self,
-        id: &'a str,
+    async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
+        let mut records = self.records.lock().map_err(poisoned)?;
+        let Some(record) = records
+            .sessions
+            .get_mut(id)
+            .filter(|record| record.active(now) && record.cookie_id.as_deref() == Some(from))
+        else {
+            return Ok(false);
+        };
+        record.cookie_id = Some(to.to_owned());
+        Ok(true)
+    }
+
+    async fn load(
+        &self,
+        id: &str,
         now: i64,
         touch: bool,
-    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
-        Box::pin(async move {
-            let mut records = self.records.lock().map_err(poisoned)?;
-            let Some(record) = records
-                .sessions
-                .get_mut(id)
-                .filter(|record| record.active(now))
-            else {
-                return Ok(None);
-            };
-            if touch {
-                record.info.last_seen_at = record.info.last_seen_at.max(now);
-            }
-            Ok(Some(record.clone()))
-        })
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        let mut records = self.records.lock().map_err(poisoned)?;
+        let Some(record) = records
+            .sessions
+            .get_mut(id)
+            .filter(|record| record.active(now))
+        else {
+            return Ok(None);
+        };
+        if touch {
+            record.info.last_seen_at = record.info.last_seen_at.max(now);
+        }
+        Ok(Some(record.clone()))
     }
 
-    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
-        Box::pin(async move {
-            let records = self.records.lock().map_err(poisoned)?;
-            Ok(records
-                .of_subject(subject)
-                .filter(|record| record.active(now))
-                .cloned()
-                .collect())
-        })
+    async fn list(&self, subject: &str, now: i64) -> Result<Vec<StoredAuthSession>, AuthError> {
+        let records = self.records.lock().map_err(poisoned)?;
+        Ok(records
+            .of_subject(subject)
+            .filter(|record| record.active(now))
+            .cloned()
+            .collect())
     }
 
-    fn revoke<'a>(
-        &'a self,
-        subject: &'a str,
+    async fn revoke(
+        &self,
+        subject: &str,
         scope: RevokeScope,
-        _audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, u64> {
-        Box::pin(async move {
-            let mut records = self.records.lock().map_err(poisoned)?;
-            let revoked = records
-                .of_subject(subject)
-                .filter(|record| scope.matches(&record.info))
-                .map(|record| record.info.id.clone())
-                .collect::<Vec<_>>();
-            records.remove_all(&revoked);
-            Ok(revoked.len() as u64)
-        })
+        _audit: &AuthAudit,
+    ) -> Result<u64, AuthError> {
+        let mut records = self.records.lock().map_err(poisoned)?;
+        let revoked = records
+            .of_subject(subject)
+            .filter(|record| scope.matches(&record.info))
+            .map(|record| record.info.id.clone())
+            .collect::<Vec<_>>();
+        records.remove_all(&revoked);
+        Ok(revoked.len() as u64)
     }
 
-    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
-        Box::pin(async move {
-            let mut records = self.records.lock().map_err(poisoned)?;
-            Ok(records.prune(now, limit.min(10_000)) as u64)
-        })
+    async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
+        let mut records = self.records.lock().map_err(poisoned)?;
+        Ok(records.prune(now, limit.min(10_000)) as u64)
     }
 
     fn is_process_local(&self) -> bool {

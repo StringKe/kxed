@@ -218,7 +218,7 @@ async fn token_options_are_bounded_and_concurrent_admission_obeys_capacity() {
 }
 
 struct RevokeDuringCheck {
-    store: Arc<dyn AuthStore>,
+    store: Arc<MemoryAuthStore>,
     revoke: std::sync::atomic::AtomicBool,
 }
 

@@ -1,5 +1,8 @@
 use crate::stateful::SharedValidator;
-use crate::{AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore};
+use crate::{
+    AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore,
+    SharedAuthStore,
+};
 use kxed_core::access::{GuardAccess, IdentityRevalidation, SharedGuardAccess};
 use kxed_core::audit::ActorIdKind;
 #[cfg(feature = "storage-sql")]
@@ -12,7 +15,7 @@ use std::sync::Arc;
 /// 认证记录存储：构造时给出的实例，或 start 时在 `SeaOrmPlugin` 的库上建表并构造的 `SqlAuthStore`。
 #[derive(Clone)]
 pub(crate) enum GuardStore {
-    Ready(Arc<dyn AuthStore>),
+    Ready(SharedAuthStore),
     #[cfg(feature = "storage-sql")]
     Database,
 }
@@ -34,7 +37,7 @@ impl GuardStore {
         ctx: &PluginRun,
         guard: &GuardName,
         actor_id: ActorIdKind,
-    ) -> PluginResult<Arc<dyn AuthStore>> {
+    ) -> PluginResult<SharedAuthStore> {
         match self {
             Self::Ready(store) => Ok(store.clone()),
             #[cfg(feature = "storage-sql")]
@@ -48,7 +51,7 @@ impl GuardStore {
                 let store = crate::SqlAuthStore::new((*database).clone(), guard.as_str())
                     .await
                     .map_err(|error| PluginError::context("authentication store", error))?;
-                Ok(Arc::new(store))
+                Ok(SharedAuthStore::new(store))
             }
         }
     }
@@ -87,7 +90,7 @@ impl AuthGuard {
         store: impl AuthStore,
         validator: impl AuthSessionValidator,
     ) -> Self {
-        let store = GuardStore::Ready(Arc::new(store));
+        let store = GuardStore::Ready(SharedAuthStore::new(store));
         self.store = Some((store, crate::stateful::share(validator)));
         self
     }

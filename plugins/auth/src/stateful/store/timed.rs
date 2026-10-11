@@ -1,7 +1,6 @@
-use super::AuthStore;
-use crate::{
-    AuthAudit, AuthError, AuthFuture, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause,
-};
+use super::{AuthStore, SharedAuthStore};
+use crate::{AuthAudit, AuthError, LoginPolicy, RevokeScope, StoredAuthSession, UnavailableCause};
+use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::{sync::Arc, time::Duration};
 
@@ -46,13 +45,17 @@ pub(crate) fn remaining() -> Option<Duration> {
 }
 
 pub(crate) struct TimedAuthStore {
-    pub inner: Arc<dyn AuthStore>,
+    pub inner: SharedAuthStore,
     pub timeout: Duration,
     pub timeouts: Arc<StoreTimeouts>,
 }
 
 impl TimedAuthStore {
-    async fn run<T>(&self, background: bool, future: AuthFuture<'_, T>) -> Result<T, AuthError> {
+    async fn run<T>(
+        &self,
+        background: bool,
+        future: impl Future<Output = Result<T, AuthError>>,
+    ) -> Result<T, AuthError> {
         let deadline = tokio::time::Instant::now() + self.timeout;
         DEADLINE
             .scope(deadline, tokio::time::timeout_at(deadline, future))
@@ -73,56 +76,53 @@ impl TimedAuthStore {
 }
 
 impl AuthStore for TimedAuthStore {
-    fn health(&self) -> AuthFuture<'_, ()> {
-        Box::pin(self.run(true, self.inner.health()))
+    async fn health(&self) -> Result<(), AuthError> {
+        self.run(true, self.inner.health()).await
     }
-    fn issue<'a>(
-        &'a self,
+    async fn issue(
+        &self,
         record: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, ()> {
-        Box::pin(self.run(false, self.inner.issue(record, policy, limit, audit)))
+        audit: &AuthAudit,
+    ) -> Result<(), AuthError> {
+        let issued = self.inner.issue(record, policy, limit, audit);
+        self.run(false, issued).await
     }
-    fn replace<'a>(
-        &'a self,
-        current: &'a str,
+    async fn replace(
+        &self,
+        current: &str,
         record: StoredAuthSession,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, bool> {
-        Box::pin(self.run(false, self.inner.replace(current, record, audit)))
+        audit: &AuthAudit,
+    ) -> Result<bool, AuthError> {
+        self.run(false, self.inner.replace(current, record, audit))
+            .await
     }
-    fn rebind<'a>(
-        &'a self,
-        id: &'a str,
-        from: &'a str,
-        to: &'a str,
-        now: i64,
-    ) -> AuthFuture<'a, bool> {
-        Box::pin(self.run(false, self.inner.rebind(id, from, to, now)))
+    async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
+        self.run(false, self.inner.rebind(id, from, to, now)).await
     }
-    fn load<'a>(
-        &'a self,
-        id: &'a str,
+    async fn load(
+        &self,
+        id: &str,
         now: i64,
         touch: bool,
-    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
-        Box::pin(self.run(false, self.inner.load(id, now, touch)))
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        self.run(false, self.inner.load(id, now, touch)).await
     }
-    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
-        Box::pin(self.run(false, self.inner.list(subject, now)))
+    async fn list(&self, subject: &str, now: i64) -> Result<Vec<StoredAuthSession>, AuthError> {
+        self.run(false, self.inner.list(subject, now)).await
     }
-    fn revoke<'a>(
-        &'a self,
-        subject: &'a str,
+    async fn revoke(
+        &self,
+        subject: &str,
         scope: RevokeScope,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, u64> {
-        Box::pin(self.run(false, self.inner.revoke(subject, scope, audit)))
+        audit: &AuthAudit,
+    ) -> Result<u64, AuthError> {
+        self.run(false, self.inner.revoke(subject, scope, audit))
+            .await
     }
-    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
-        Box::pin(self.run(true, self.inner.prune(now, limit)))
+    async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
+        self.run(true, self.inner.prune(now, limit)).await
     }
     fn is_process_local(&self) -> bool {
         self.inner.is_process_local()

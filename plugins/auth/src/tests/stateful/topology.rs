@@ -1,8 +1,7 @@
-use crate::{AuthPlugin, AuthStore, MemoryAuthStore};
+use crate::{AuthPlugin, MemoryAuthStore, SharedAuthStore};
 use kxed_core::{ProcessLocalSurface, ProcessTopology};
-use std::sync::Arc;
 
-async fn boot(topology: ProcessTopology, store: Arc<dyn AuthStore>) -> Result<(), String> {
+async fn boot(topology: ProcessTopology, store: SharedAuthStore) -> Result<(), String> {
     let mut running = super::harness()
         .topology(topology)
         .plugin(AuthPlugin::new().with_store(store, super::accepting()))
@@ -13,8 +12,8 @@ async fn boot(topology: ProcessTopology, store: Arc<dyn AuthStore>) -> Result<()
     Ok(())
 }
 
-fn memory() -> Arc<dyn AuthStore> {
-    Arc::new(MemoryAuthStore::new(16).unwrap())
+fn memory() -> SharedAuthStore {
+    SharedAuthStore::new(MemoryAuthStore::new(16).unwrap())
 }
 
 /// 启动时已在集群里且未承认：start 失败并给出出路；承认别的面不算数，列出 `auth` 后正常启动。
@@ -82,7 +81,7 @@ async fn a_member_joining_after_start_keeps_the_process_running() {
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn an_in_memory_sqlite_store_is_process_local() {
-    use crate::SqlAuthStore;
+    use crate::{AuthStore, SqlAuthStore};
     use sea_orm::{ConnectOptions, Database};
 
     let mut options = ConnectOptions::new("sqlite::memory:");
@@ -91,7 +90,7 @@ async fn an_in_memory_sqlite_store_is_process_local() {
     SqlAuthStore::migrate(&database, super::TEXT_IDS)
         .await
         .unwrap();
-    let store = Arc::new(SqlAuthStore::new(database.clone(), "memory").await.unwrap());
+    let store = SharedAuthStore::new(SqlAuthStore::new(database.clone(), "memory").await.unwrap());
     assert!(store.is_process_local());
     assert!(boot(ProcessTopology::cluster(), store).await.is_err());
     database.close().await.unwrap();

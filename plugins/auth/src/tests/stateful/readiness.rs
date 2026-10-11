@@ -1,6 +1,6 @@
 use crate::{
-    AuthAudit, AuthConfig, AuthError, AuthFuture, AuthPlugin, AuthStore, LoginPolicy,
-    MemoryAuthStore, RevokeScope, StoredAuthSession,
+    AuthAudit, AuthConfig, AuthError, AuthPlugin, AuthStore, LoginPolicy, MemoryAuthStore,
+    RevokeScope, StoredAuthSession,
 };
 use kxed_core::testing::PluginHarness;
 use kxed_core::ConfigLoader;
@@ -41,62 +41,53 @@ impl FlakyStore {
 }
 
 impl AuthStore for FlakyStore {
-    fn health(&self) -> AuthFuture<'_, ()> {
-        Box::pin(async move { self.outcome(self.down.load(Ordering::SeqCst)) })
+    async fn health(&self) -> Result<(), AuthError> {
+        self.outcome(self.down.load(Ordering::SeqCst))
     }
-    fn issue<'a>(
-        &'a self,
+    async fn issue(
+        &self,
         record: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, ()> {
-        self.inner().issue(record, policy, limit, audit)
+        audit: &AuthAudit,
+    ) -> Result<(), AuthError> {
+        self.inner().issue(record, policy, limit, audit).await
     }
-    fn replace<'a>(
-        &'a self,
-        current: &'a str,
+    async fn replace(
+        &self,
+        current: &str,
         record: StoredAuthSession,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, bool> {
-        self.inner().replace(current, record, audit)
+        audit: &AuthAudit,
+    ) -> Result<bool, AuthError> {
+        self.inner().replace(current, record, audit).await
     }
-    fn rebind<'a>(
-        &'a self,
-        id: &'a str,
-        from: &'a str,
-        to: &'a str,
-        now: i64,
-    ) -> AuthFuture<'a, bool> {
-        self.inner().rebind(id, from, to, now)
+    async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
+        self.inner().rebind(id, from, to, now).await
     }
-    fn load<'a>(
-        &'a self,
-        id: &'a str,
+    async fn load(
+        &self,
+        id: &str,
         now: i64,
         touch: bool,
-    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
-        self.inner().load(id, now, touch)
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        self.inner().load(id, now, touch).await
     }
-    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
-        self.inner().list(subject, now)
+    async fn list(&self, subject: &str, now: i64) -> Result<Vec<StoredAuthSession>, AuthError> {
+        self.inner().list(subject, now).await
     }
-    fn revoke<'a>(
-        &'a self,
-        subject: &'a str,
+    async fn revoke(
+        &self,
+        subject: &str,
         scope: RevokeScope,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, u64> {
-        self.inner().revoke(subject, scope, audit)
+        audit: &AuthAudit,
+    ) -> Result<u64, AuthError> {
+        self.inner().revoke(subject, scope, audit).await
     }
-    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
-        Box::pin(async move {
-            self.cleanups.fetch_add(1, Ordering::SeqCst);
-            let failing =
-                self.down.load(Ordering::SeqCst) || self.prune_fails.load(Ordering::SeqCst);
-            self.outcome(failing)?;
-            self.inner().prune(now, limit).await
-        })
+    async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
+        self.cleanups.fetch_add(1, Ordering::SeqCst);
+        let failing = self.down.load(Ordering::SeqCst) || self.prune_fails.load(Ordering::SeqCst);
+        self.outcome(failing)?;
+        self.inner().prune(now, limit).await
     }
 }
 

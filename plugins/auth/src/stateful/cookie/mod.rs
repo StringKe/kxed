@@ -1,7 +1,7 @@
 use super::issuance::Issuance;
 use super::{
     now, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessions, AuthStore,
-    LoginOptions, RevokeScope, StoredAuthSession, UnavailableCause,
+    LoginOptions, RevokeScope, SharedAuthStore, StoredAuthSession, UnavailableCause,
 };
 use kxed_core::plugin::PluginTasks;
 use kxed_core::Identity;
@@ -32,7 +32,7 @@ pub(crate) type CookiePeers = Arc<OnceLock<Arc<[CookiePeer]>>>;
 
 pub(crate) struct CookiePeer {
     key: Arc<str>,
-    store: Arc<dyn AuthStore>,
+    store: SharedAuthStore,
 }
 
 pub(crate) fn session_key(guard: &str) -> String {

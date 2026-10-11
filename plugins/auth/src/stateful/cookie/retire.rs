@@ -1,6 +1,6 @@
 use super::cookie_store_broken;
 use crate::stateful::store::timed::in_background;
-use crate::stateful::{now, AuthSessions, AuthStore, RevokeScope};
+use crate::stateful::{now, AuthSessions, AuthStore, RevokeScope, SharedAuthStore};
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::SessionStoreHandle;
 use std::sync::Arc;
@@ -25,7 +25,7 @@ impl Default for RetrySlots {
 
 /// 改绑失败的 guard 仍绑定旧 cookie ID 的认证记录。
 pub(super) struct Stranded {
-    pub(super) store: Arc<dyn AuthStore>,
+    pub(super) store: SharedAuthStore,
     pub(super) record: String,
 }
 

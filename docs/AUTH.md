@@ -16,7 +16,7 @@ JWT 默认关闭。框架不维护 JWT 黑名单，不把清除客户端 JWT 描
 
 验签 key 有两种写法，二选一：只用一把 HS256 密钥时写 `auth.jwt.secret`（base64，环境变量 `KXED__AUTH__JWT__SECRET`）；RS256 等非对称算法、密钥轮换或多个 issuer 时写 `auth.jwt.keys`。`secret` 只服务一个 issuer，也不能单独指定 `guard`，它验出的身份归 `auth.jwt.guard`，未设置时归默认 guard。键的取值与报错见 [配置参考](CONFIGURATION.md)。
 
-`AuthPlugin::with_store(store, validator)` 同时接受实现 `AuthStore` 的存储与实现 `AuthSessionValidator` 的账户有效性检查，validator 直接写 `async fn valid`；两者都可以传 `Arc`，应用要保留同一个存储的句柄时用它。`with_database(validator)` 把认证记录存进 `SeaOrmPlugin` 连接的库：start 时按 `audit.actor_id_type` 建表，guard 名作为 namespace，要求 `DatabaseCapability`（`storage-*` feature）。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。这些方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, validator, config, actor_id)` 创建只使用 token 的实例。
+`AuthPlugin::with_store(store, validator)` 同时接受实现 `AuthStore` 的存储与实现 `AuthSessionValidator` 的账户有效性检查，两者的方法都直接写成 `async fn`；两者都可以传 `Arc`，应用要保留同一个存储的句柄时用它，要按运行时选择传递不同实现时把存储包成 `SharedAuthStore::new(store)`。`with_database(validator)` 把认证记录存进 `SeaOrmPlugin` 连接的库：start 时按 `audit.actor_id_type` 建表，guard 名作为 namespace，要求 `DatabaseCapability`（`storage-*` feature）。`with_sessions()` 启用 cookie 登录，并要求 `SessionCapability`。这些方法声明默认 guard。默认 guard 的 `AuthSessions` 由 plugin 发布到 `AppState`。独立 service 可以通过 `AuthSessions::new(guard, store, validator, config, actor_id)` 创建只使用 token 的实例。
 
 <!-- 不编译：Accounts 是应用自己的账户表 -->
 ```rust,ignore

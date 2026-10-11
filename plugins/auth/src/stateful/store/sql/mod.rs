@@ -1,6 +1,6 @@
 use super::AuthStore;
 use crate::{
-    AuthAudit, AuthError, AuthFuture, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession,
+    AuthAudit, AuthError, AuthSessionInfo, LoginPolicy, RevokeScope, StoredAuthSession,
     UnavailableCause,
 };
 use kxed_core::audit::{ActorIdKind, SqlDialect, MYSQL_VERSION_QUERY};
@@ -265,57 +265,51 @@ fn corrupt(reason: &'static str) -> AuthError {
 }
 
 impl AuthStore for SqlAuthStore {
-    fn health(&self) -> AuthFuture<'_, ()> {
-        Box::pin(self.check_health())
+    async fn health(&self) -> Result<(), AuthError> {
+        self.check_health().await
     }
 
-    fn issue<'a>(
-        &'a self,
+    async fn issue(
+        &self,
         session: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, ()> {
-        Box::pin(self.insert(session, policy, limit, audit))
+        audit: &AuthAudit,
+    ) -> Result<(), AuthError> {
+        self.insert(session, policy, limit, audit).await
     }
-    fn replace<'a>(
-        &'a self,
-        current: &'a str,
+    async fn replace(
+        &self,
+        current: &str,
         session: StoredAuthSession,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, bool> {
-        Box::pin(self.swap(current, session, audit))
+        audit: &AuthAudit,
+    ) -> Result<bool, AuthError> {
+        self.swap(current, session, audit).await
     }
-    fn rebind<'a>(
-        &'a self,
-        id: &'a str,
-        from: &'a str,
-        to: &'a str,
-        now: i64,
-    ) -> AuthFuture<'a, bool> {
-        Box::pin(self.move_cookie(id, from, to, now))
+    async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
+        self.move_cookie(id, from, to, now).await
     }
-    fn load<'a>(
-        &'a self,
-        id: &'a str,
+    async fn load(
+        &self,
+        id: &str,
         now: i64,
         touch: bool,
-    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
-        Box::pin(self.read(id, now, touch))
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        self.read(id, now, touch).await
     }
-    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
-        Box::pin(self.list_records(subject, now))
+    async fn list(&self, subject: &str, now: i64) -> Result<Vec<StoredAuthSession>, AuthError> {
+        self.list_records(subject, now).await
     }
-    fn revoke<'a>(
-        &'a self,
-        subject: &'a str,
+    async fn revoke(
+        &self,
+        subject: &str,
         scope: RevokeScope,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, u64> {
-        Box::pin(self.remove(subject, scope, audit))
+        audit: &AuthAudit,
+    ) -> Result<u64, AuthError> {
+        self.remove(subject, scope, audit).await
     }
-    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
-        Box::pin(self.prune_records(now, limit))
+    async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
+        self.prune_records(now, limit).await
     }
     fn is_process_local(&self) -> bool {
         self.process_local

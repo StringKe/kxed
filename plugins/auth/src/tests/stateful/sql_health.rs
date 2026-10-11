@@ -1,7 +1,7 @@
 use crate::stateful::store::timed::{StoreTimeouts, TimedAuthStore};
 use crate::{
-    AuthAudit, AuthError, AuthFuture, AuthMetrics, AuthPlugin, AuthPrincipal, AuthStore,
-    LoginOptions, LoginPolicy, RevokeScope, SqlAuthStore, StatefulAuthConfig, StoredAuthSession,
+    AuthAudit, AuthError, AuthMetrics, AuthPlugin, AuthPrincipal, AuthStore, LoginOptions,
+    LoginPolicy, RevokeScope, SharedAuthStore, SqlAuthStore, StatefulAuthConfig, StoredAuthSession,
     UnavailableCause,
 };
 use kxed_core::audit::AUDIT_COLUMNS;
@@ -21,57 +21,51 @@ struct FailingPrune {
 }
 
 impl AuthStore for FailingPrune {
-    fn health(&self) -> AuthFuture<'_, ()> {
+    async fn health(&self) -> Result<(), AuthError> {
         self.probes.fetch_add(1, Ordering::SeqCst);
-        self.inner.health()
+        self.inner.health().await
     }
-    fn issue<'a>(
-        &'a self,
+    async fn issue(
+        &self,
         record: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, ()> {
-        self.inner.issue(record, policy, limit, audit)
+        audit: &AuthAudit,
+    ) -> Result<(), AuthError> {
+        self.inner.issue(record, policy, limit, audit).await
     }
-    fn replace<'a>(
-        &'a self,
-        current: &'a str,
+    async fn replace(
+        &self,
+        current: &str,
         record: StoredAuthSession,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, bool> {
-        self.inner.replace(current, record, audit)
+        audit: &AuthAudit,
+    ) -> Result<bool, AuthError> {
+        self.inner.replace(current, record, audit).await
     }
-    fn rebind<'a>(
-        &'a self,
-        id: &'a str,
-        from: &'a str,
-        to: &'a str,
-        now: i64,
-    ) -> AuthFuture<'a, bool> {
-        self.inner.rebind(id, from, to, now)
+    async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
+        self.inner.rebind(id, from, to, now).await
     }
-    fn load<'a>(
-        &'a self,
-        id: &'a str,
+    async fn load(
+        &self,
+        id: &str,
         now: i64,
         touch: bool,
-    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
-        self.inner.load(id, now, touch)
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        self.inner.load(id, now, touch).await
     }
-    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
-        self.inner.list(subject, now)
+    async fn list(&self, subject: &str, now: i64) -> Result<Vec<StoredAuthSession>, AuthError> {
+        self.inner.list(subject, now).await
     }
-    fn revoke<'a>(
-        &'a self,
-        subject: &'a str,
+    async fn revoke(
+        &self,
+        subject: &str,
         scope: RevokeScope,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, u64> {
-        self.inner.revoke(subject, scope, audit)
+        audit: &AuthAudit,
+    ) -> Result<u64, AuthError> {
+        self.inner.revoke(subject, scope, audit).await
     }
-    fn prune(&self, _now: i64, _limit: usize) -> AuthFuture<'_, u64> {
-        Box::pin(async { Err(AuthError::unavailable(UnavailableCause::StoreQuery)) })
+    async fn prune(&self, _now: i64, _limit: usize) -> Result<u64, AuthError> {
+        Err(AuthError::unavailable(UnavailableCause::StoreQuery))
     }
 }
 
@@ -297,7 +291,7 @@ async fn a_recheck_cut_by_the_deadline_succeeds_once_the_store_recovers() {
         database.execute_unprepared(&statement).await.unwrap();
     }
     let store = TimedAuthStore {
-        inner: Arc::new(SqlAuthStore::new(database.clone(), "probe").await.unwrap()),
+        inner: SharedAuthStore::new(SqlAuthStore::new(database.clone(), "probe").await.unwrap()),
         timeout: Duration::from_secs(1),
         timeouts: Arc::new(StoreTimeouts::default()),
     };

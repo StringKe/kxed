@@ -57,7 +57,6 @@ use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_core::testing::PluginHarness;
 use kxed_core::GuardName;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
 
 /// 测试 subject 用 `alice` 这类文本，审计 id 取 varchar。
 pub(super) const TEXT_IDS: ActorIdKind = ActorIdKind::Varchar(64);
@@ -66,12 +65,12 @@ pub(super) fn user() -> GuardName {
     GuardName::new("user").unwrap()
 }
 
-pub(super) fn sessions(store: Arc<dyn AuthStore>, config: StatefulAuthConfig) -> AuthSessions {
+pub(super) fn sessions(store: impl AuthStore, config: StatefulAuthConfig) -> AuthSessions {
     validated(store, config, accepting())
 }
 
 pub(super) fn validated(
-    store: Arc<dyn AuthStore>,
+    store: impl AuthStore,
     config: StatefulAuthConfig,
     validator: impl AuthSessionValidator,
 ) -> AuthSessions {

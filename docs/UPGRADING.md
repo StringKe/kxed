@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits) |
 
 ## dependency-patches
@@ -3401,7 +3401,7 @@ rg -n '\.authorize\(' -g '*.rs'
 
 引入提交：`ba9cbef4`（2026-10-11）
 
-`AuthPlugin::with_store`、`AuthPlugin::with_access`、`AuthGuard::with_store`、`AuthGuard::with_access` 改收 `impl AuthStore` 与 `impl GuardAccess`，内部再包 `Arc`；`AuthStore` 与 `GuardAccess` 对 `Arc<T>` 实现，传 `Arc<T>` 与 `Arc<dyn ..>` 的旧写法照常编译。
+`AuthPlugin::with_store`、`AuthPlugin::with_access`、`AuthGuard::with_store`、`AuthGuard::with_access` 改收 `impl AuthStore` 与 `impl GuardAccess`，内部再包 `Arc`；`AuthStore` 与 `GuardAccess` 对 `Arc<T>` 实现，传 `Arc<T>` 的旧写法照常编译；`Arc<dyn AuthStore>` 改为 `SharedAuthStore::new(store)`，见 [auth-store-async](#auth-store-async)。
 
 ```bash
 rg -n 'with_store\(Arc::new|with_access\(Arc::new' -g '*.rs'
@@ -3532,3 +3532,31 @@ rg -n 'require_identity(_for)?\([^)]*\)\?' -g '*.rs'
 ```
 
 迁移：`ctx.require_identity()?` 改为 `ctx.require_identity().await?`，`require_identity_for(guard)?` 同样补 `.await`；调用它的同步辅助函数改成 `async fn`，调用处补 `.await`。
+
+## auth-store-async
+
+引入提交：Unreleased
+
+`AuthStore` 的 9 个方法改为返回 `impl Future + Send`，实现方直接写 `async fn`，删除 `AuthFuture`，与 `AuthSessionValidator`、`GuardAccess` 的写法一致。`AuthStore` 不再是 trait object：`with_store` 照常收实现类型或 `Arc<T>`，要装箱传递时用新增的 `SharedAuthStore::new(store)`；`AuthSessions::new` 改收 `impl AuthStore`。
+
+```bash
+rg -n 'AuthFuture|dyn AuthStore' -g '*.rs'
+```
+
+改前：
+
+```rust
+fn load<'a>(&'a self, id: &'a str, now: i64, touch: bool) -> AuthFuture<'a, Option<StoredAuthSession>> {
+    Box::pin(async move { BODY })
+}
+```
+
+改后：
+
+```rust
+async fn load(&self, id: &str, now: i64, touch: bool) -> Result<Option<StoredAuthSession>, AuthError> {
+    BODY
+}
+```
+
+迁移：每个方法按上面改写，从 import 删掉 `AuthFuture`；`Arc<dyn AuthStore>` 改为 `SharedAuthStore`。

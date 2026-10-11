@@ -1,0 +1,153 @@
+use super::AuthStore;
+use crate::{AuthAudit, AuthError, LoginPolicy, RevokeScope, StoredAuthSession};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+
+type Boxed<'a, T> = Pin<Box<dyn Future<Output = Result<T, AuthError>> + Send + 'a>>;
+
+/// 返回 `impl Future` 的 trait 不能做成 trait object，guard 与 cookie 认证经这一层装箱持有存储。
+trait ErasedAuthStore: Send + Sync + 'static {
+    fn health(&self) -> Boxed<'_, ()>;
+    fn issue<'a>(
+        &'a self,
+        session: StoredAuthSession,
+        policy: LoginPolicy,
+        limit: usize,
+        audit: &'a AuthAudit,
+    ) -> Boxed<'a, ()>;
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        session: StoredAuthSession,
+        audit: &'a AuthAudit,
+    ) -> Boxed<'a, bool>;
+    fn rebind<'a>(&'a self, id: &'a str, from: &'a str, to: &'a str, now: i64) -> Boxed<'a, bool>;
+    fn load<'a>(
+        &'a self,
+        id: &'a str,
+        now: i64,
+        touch: bool,
+    ) -> Boxed<'a, Option<StoredAuthSession>>;
+    fn list<'a>(&'a self, subject: &'a str, now: i64) -> Boxed<'a, Vec<StoredAuthSession>>;
+    fn revoke<'a>(
+        &'a self,
+        subject: &'a str,
+        scope: RevokeScope,
+        audit: &'a AuthAudit,
+    ) -> Boxed<'a, u64>;
+    fn prune(&self, now: i64, limit: usize) -> Boxed<'_, u64>;
+    fn is_process_local(&self) -> bool;
+}
+
+impl<S: AuthStore> ErasedAuthStore for S {
+    fn health(&self) -> Boxed<'_, ()> {
+        Box::pin(AuthStore::health(self))
+    }
+    fn issue<'a>(
+        &'a self,
+        session: StoredAuthSession,
+        policy: LoginPolicy,
+        limit: usize,
+        audit: &'a AuthAudit,
+    ) -> Boxed<'a, ()> {
+        Box::pin(AuthStore::issue(self, session, policy, limit, audit))
+    }
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        session: StoredAuthSession,
+        audit: &'a AuthAudit,
+    ) -> Boxed<'a, bool> {
+        Box::pin(AuthStore::replace(self, current, session, audit))
+    }
+    fn rebind<'a>(&'a self, id: &'a str, from: &'a str, to: &'a str, now: i64) -> Boxed<'a, bool> {
+        Box::pin(AuthStore::rebind(self, id, from, to, now))
+    }
+    fn load<'a>(
+        &'a self,
+        id: &'a str,
+        now: i64,
+        touch: bool,
+    ) -> Boxed<'a, Option<StoredAuthSession>> {
+        Box::pin(AuthStore::load(self, id, now, touch))
+    }
+    fn list<'a>(&'a self, subject: &'a str, now: i64) -> Boxed<'a, Vec<StoredAuthSession>> {
+        Box::pin(AuthStore::list(self, subject, now))
+    }
+    fn revoke<'a>(
+        &'a self,
+        subject: &'a str,
+        scope: RevokeScope,
+        audit: &'a AuthAudit,
+    ) -> Boxed<'a, u64> {
+        Box::pin(AuthStore::revoke(self, subject, scope, audit))
+    }
+    fn prune(&self, now: i64, limit: usize) -> Boxed<'_, u64> {
+        Box::pin(AuthStore::prune(self, now, limit))
+    }
+    fn is_process_local(&self) -> bool {
+        AuthStore::is_process_local(self)
+    }
+}
+
+/// 已装箱、可 clone 的 [`AuthStore`]：同一个存储要交给多处，或按运行时选择传递不同实现时使用。
+#[derive(Clone)]
+pub struct SharedAuthStore(Arc<dyn ErasedAuthStore>);
+
+impl SharedAuthStore {
+    pub fn new(store: impl AuthStore) -> Self {
+        Self(Arc::new(store))
+    }
+}
+
+impl AuthStore for SharedAuthStore {
+    async fn health(&self) -> Result<(), AuthError> {
+        ErasedAuthStore::health(&*self.0).await
+    }
+    async fn issue(
+        &self,
+        session: StoredAuthSession,
+        policy: LoginPolicy,
+        limit: usize,
+        audit: &AuthAudit,
+    ) -> Result<(), AuthError> {
+        ErasedAuthStore::issue(&*self.0, session, policy, limit, audit).await
+    }
+    async fn replace(
+        &self,
+        current: &str,
+        session: StoredAuthSession,
+        audit: &AuthAudit,
+    ) -> Result<bool, AuthError> {
+        ErasedAuthStore::replace(&*self.0, current, session, audit).await
+    }
+    async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
+        ErasedAuthStore::rebind(&*self.0, id, from, to, now).await
+    }
+    async fn load(
+        &self,
+        id: &str,
+        now: i64,
+        touch: bool,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        ErasedAuthStore::load(&*self.0, id, now, touch).await
+    }
+    async fn list(&self, subject: &str, now: i64) -> Result<Vec<StoredAuthSession>, AuthError> {
+        ErasedAuthStore::list(&*self.0, subject, now).await
+    }
+    async fn revoke(
+        &self,
+        subject: &str,
+        scope: RevokeScope,
+        audit: &AuthAudit,
+    ) -> Result<u64, AuthError> {
+        ErasedAuthStore::revoke(&*self.0, subject, scope, audit).await
+    }
+    async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
+        ErasedAuthStore::prune(&*self.0, now, limit).await
+    }
+    fn is_process_local(&self) -> bool {
+        ErasedAuthStore::is_process_local(&*self.0)
+    }
+}

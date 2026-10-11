@@ -1,5 +1,5 @@
 use super::{
-    now, AuthError, AuthKind, AuthPrincipal, AuthSessions, IssuedToken, LoginOptions,
+    now, AuthError, AuthKind, AuthPrincipal, AuthSessions, AuthStore, IssuedToken, LoginOptions,
     UnavailableCause,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};

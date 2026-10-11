@@ -4,7 +4,7 @@ use crate::{
 };
 use std::sync::Arc;
 
-pub(super) async fn contract(first: Arc<dyn AuthStore>, second: Arc<dyn AuthStore>) {
+pub(super) async fn contract(first: impl AuthStore + Clone, second: impl AuthStore) {
     first.health().await.unwrap();
     second.health().await.unwrap();
     let auth = super::sessions(first.clone(), StatefulAuthConfig::default());

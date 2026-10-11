@@ -1,6 +1,6 @@
 use super::retire::Stranded;
 use super::{cookie_store_broken, cookie_store_failed};
-use crate::stateful::{now, AuthError, AuthSessions};
+use crate::stateful::{now, AuthError, AuthSessions, AuthStore};
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::{clear_authenticated, cycle_id_keep_old, Session};
 

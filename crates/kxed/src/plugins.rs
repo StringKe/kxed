@@ -5,12 +5,13 @@
 pub mod auth {
     pub use kxed_plugin_auth::{
         argon2, install_crypto_provider, jsonwebtoken, AnonymousPaths, AnonymousRule, AuthAudit,
-        AuthCapability, AuthConfig, AuthError, AuthFuture, AuthGuard, AuthGuardConfig, AuthGuards,
-        AuthKind, AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo,
+        AuthCapability, AuthConfig, AuthError, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind,
+        AuthMetrics, AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo,
         AuthSessionValidator, AuthSessions, AuthStore, GuardPathConfig, IdentityClaimConfig,
         IssuedToken, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial, LoginOptions,
         LoginPolicy, MemoryAuthStore, PasswordConfig, PasswordVerifier, PasswordVerifyError,
-        RevokeScope, StatefulAuthConfig, StoredAuthSession, TokenScope, UnavailableCause,
+        RevokeScope, SharedAuthStore, StatefulAuthConfig, StoredAuthSession, TokenScope,
+        UnavailableCause,
     };
     #[cfg(any(
         feature = "auth-sqlite",

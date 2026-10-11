@@ -49,7 +49,7 @@ impl Fixture {
         Self::with_auth_store(Arc::new(MemoryAuthStore::new(capacity).unwrap())).await
     }
 
-    pub async fn with_auth_store(store: Arc<dyn AuthStore>) -> Self {
+    pub async fn with_auth_store(store: impl AuthStore) -> Self {
         let directory = Arc::new(Directory::default());
         let accounts =
             Arc::new(FlyAccounts::new("/account", "/t/{tenant}/work", directory.clone()).unwrap());

@@ -34,9 +34,9 @@ pub use scope::TokenScope;
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
 pub use stateful::SqlAuthStore;
 pub use stateful::{
-    AuthAudit, AuthError, AuthFuture, AuthKind, AuthPrincipal, AuthSessionInfo,
-    AuthSessionValidator, AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy,
-    MemoryAuthStore, RevokeScope, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
+    AuthAudit, AuthError, AuthKind, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
+    AuthSessions, AuthStore, IssuedToken, LoginOptions, LoginPolicy, MemoryAuthStore, RevokeScope,
+    SharedAuthStore, StatefulAuthConfig, StoredAuthSession, UnavailableCause,
 };
 
 pub use argon2;

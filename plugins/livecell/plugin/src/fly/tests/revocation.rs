@@ -4,8 +4,7 @@
 use super::support::{Browser, Fixture};
 use axum::http::StatusCode;
 use kxed_plugin_auth::{
-    AuthAudit, AuthError, AuthFuture, AuthStore, LoginPolicy, MemoryAuthStore, RevokeScope,
-    StoredAuthSession,
+    AuthAudit, AuthError, AuthStore, LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -16,66 +15,60 @@ struct FailingRevoke {
 }
 
 impl AuthStore for FailingRevoke {
-    fn health(&self) -> AuthFuture<'_, ()> {
-        self.inner.health()
+    async fn health(&self) -> Result<(), AuthError> {
+        self.inner.health().await
     }
 
-    fn issue<'a>(
-        &'a self,
+    async fn issue(
+        &self,
         session: StoredAuthSession,
         policy: LoginPolicy,
         limit: usize,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, ()> {
-        self.inner.issue(session, policy, limit, audit)
+        audit: &AuthAudit,
+    ) -> Result<(), AuthError> {
+        self.inner.issue(session, policy, limit, audit).await
     }
 
-    fn replace<'a>(
-        &'a self,
-        current: &'a str,
+    async fn replace(
+        &self,
+        current: &str,
         session: StoredAuthSession,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, bool> {
-        self.inner.replace(current, session, audit)
+        audit: &AuthAudit,
+    ) -> Result<bool, AuthError> {
+        self.inner.replace(current, session, audit).await
     }
 
-    fn rebind<'a>(
-        &'a self,
-        id: &'a str,
-        from: &'a str,
-        to: &'a str,
-        now: i64,
-    ) -> AuthFuture<'a, bool> {
-        self.inner.rebind(id, from, to, now)
+    async fn rebind(&self, id: &str, from: &str, to: &str, now: i64) -> Result<bool, AuthError> {
+        self.inner.rebind(id, from, to, now).await
     }
 
-    fn load<'a>(
-        &'a self,
-        id: &'a str,
+    async fn load(
+        &self,
+        id: &str,
         now: i64,
         touch: bool,
-    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
-        self.inner.load(id, now, touch)
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
+        self.inner.load(id, now, touch).await
     }
 
-    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
-        self.inner.list(subject, now)
+    async fn list(&self, subject: &str, now: i64) -> Result<Vec<StoredAuthSession>, AuthError> {
+        self.inner.list(subject, now).await
     }
 
-    fn revoke<'a>(
-        &'a self,
-        subject: &'a str,
+    async fn revoke(
+        &self,
+        subject: &str,
         scope: RevokeScope,
-        audit: &'a AuthAudit,
-    ) -> AuthFuture<'a, u64> {
+        audit: &AuthAudit,
+    ) -> Result<u64, AuthError> {
         if self.failing.load(Ordering::SeqCst) {
-            return Box::pin(async { Err(AuthError::Unavailable) });
+            return Err(AuthError::Unavailable);
         }
-        self.inner.revoke(subject, scope, audit)
+        self.inner.revoke(subject, scope, audit).await
     }
 
-    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
-        self.inner.prune(now, limit)
+    async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
+        self.inner.prune(now, limit).await
     }
 }
 

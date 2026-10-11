@@ -4,8 +4,6 @@ use kxed_core::{GuardName, Identity, IdentityError, SecretString};
 use serde::{Deserialize, Serialize};
 use std::{fmt, future::Future, pin::Pin};
 
-pub type AuthFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, AuthError>> + Send + 'a>>;
-
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AuthError {
@@ -257,11 +255,13 @@ impl<V: AuthSessionValidator> AuthSessionValidator for std::sync::Arc<V> {
 
 /// `async fn` 的 trait 不能做成 trait object，guard 内部经这一层装箱后统一存放。
 pub(crate) trait ErasedValidator: Send + Sync + 'static {
-    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool>;
+    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> ValidFuture<'a>;
 }
 
+type ValidFuture<'a> = Pin<Box<dyn Future<Output = Result<bool, AuthError>> + Send + 'a>>;
+
 impl<V: AuthSessionValidator> ErasedValidator for V {
-    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> AuthFuture<'a, bool> {
+    fn valid<'a>(&'a self, session: &'a StoredAuthSession) -> ValidFuture<'a> {
         Box::pin(AuthSessionValidator::valid(self, session))
     }
 }

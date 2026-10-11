@@ -15,7 +15,7 @@ pub(crate) use cookie::{CookiePeers, RetrySlots};
 pub use model::*;
 #[cfg(feature = "storage-sql")]
 pub use store::SqlAuthStore;
-pub use store::{AuthStore, MemoryAuthStore};
+pub use store::{AuthStore, MemoryAuthStore, SharedAuthStore};
 pub(crate) use token::token_guard;
 pub use unavailable::UnavailableCause;
 
@@ -31,7 +31,7 @@ use std::{
 pub struct AuthSessions {
     guard: GuardName,
     actor_id: ActorIdKind,
-    store: Arc<dyn AuthStore>,
+    store: SharedAuthStore,
     timeouts: Arc<store::timed::StoreTimeouts>,
     config: StatefulAuthConfig,
     validator: SharedValidator,
@@ -43,24 +43,25 @@ impl AuthSessions {
     /// validator 是必需参数：没有它时停用或删除账户不会让已签发的 token 与 session 失效。
     pub fn new(
         guard: GuardName,
-        store: Arc<dyn AuthStore>,
+        store: impl AuthStore,
         validator: impl AuthSessionValidator,
         config: StatefulAuthConfig,
         actor_id: ActorIdKind,
     ) -> Result<Self, AuthError> {
+        let store = SharedAuthStore::new(store);
         Self::with_shared(guard, store, model::share(validator), config, actor_id)
     }
 
     pub(crate) fn with_shared(
         guard: GuardName,
-        store: Arc<dyn AuthStore>,
+        store: SharedAuthStore,
         validator: SharedValidator,
         config: StatefulAuthConfig,
         actor_id: ActorIdKind,
     ) -> Result<Self, AuthError> {
         config.validate().map_err(|_| AuthError::Invalid)?;
         let timeouts = Arc::new(store::timed::StoreTimeouts::default());
-        let store = Arc::new(store::timed::TimedAuthStore {
+        let store = SharedAuthStore::new(store::timed::TimedAuthStore {
             inner: store,
             timeout: config.operation_timeout,
             timeouts: timeouts.clone(),
