@@ -3599,7 +3599,7 @@ item.visible_for(|viewer| async move { allowed(&viewer).await })
 
 ## identity-revalidation-initiator
 
-引入提交：Unreleased
+引入提交：`5a2b4a1a`（2026-10-11）
 
 `kxed_core::access::IdentityRevalidation::new` 的闭包改收 `(Arc<Identity>, Initiator)`，`still_valid` 同样多一个 `Initiator` 参数。`Initiator::Client` 是客户端消息触发的检查（WebSocket 上的 `require_identity`、`grants`、`require_*`），应记录活动；`Initiator::Server` 是服务端推送触发的检查（带身份的 SSE），只复查、不延长闲置期限。只有自己实现认证 plugin 并发布 `IdentityRevalidation` 的代码受影响，使用 `AuthPlugin` 的应用不用改。
 
