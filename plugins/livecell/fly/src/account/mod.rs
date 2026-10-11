@@ -7,5 +7,5 @@ pub use model::{
     AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
     TotpEnrollment,
 };
-pub use service::{AccountFuture, AccountService};
+pub use service::AccountService;
 pub use shared::SharedAccountService;

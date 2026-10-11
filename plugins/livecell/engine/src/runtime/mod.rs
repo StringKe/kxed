@@ -42,7 +42,6 @@ mod unwind;
 mod upload;
 pub use authorize::{
     AuthorizeReason, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
-    NavigationDecisionFuture,
 };
 pub use delivery::EffectDelivery;
 pub use dispatch::EncodedResponse;
@@ -81,7 +80,7 @@ struct RuntimeInner {
     cluster_relay: Mutex<Option<relay::ClusterRelay>>,
     /// 宿主注入的目标路径裁决；未注入时 navigate 与 remount 的目标不再复核，
     /// 与不装 authz 的单机部署行为一致。
-    navigation_authorizer: Mutex<Option<Arc<dyn authorize::NavigationAuthorizer>>>,
+    navigation_authorizer: Mutex<Option<Arc<dyn authorize::ErasedNavigationAuthorizer>>>,
     routes: Mutex<RouteRegistry>,
     pages: Mutex<HashMap<String, Arc<PageCell>>>,
     /// 已预留名额、尚未登记进 `pages` 的在途 mount 数；只在持 `pages` 锁时递增，与 `pages.len()` 一并对照 `max_pages`。

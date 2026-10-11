@@ -13,7 +13,7 @@ mod tree;
 
 pub use access::{
     navigation_access, AllowAllNavigation, NavigationAccess, NavigationAccessFn,
-    NavigationAccessFuture, NavigationVisibility, NAVIGATION_CONCURRENCY,
+    NAVIGATION_CONCURRENCY,
 };
 pub use active::{normalize_path, NavigationActive};
 pub use badge::{navigation_badge_html, navigation_badge_target, NavigationBadge};

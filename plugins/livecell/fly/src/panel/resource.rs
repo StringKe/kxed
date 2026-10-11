@@ -28,7 +28,7 @@ impl Panel {
             let resource = source();
             // 只有可重试失败才让整次导航裁决失败；拒绝与找不到是终局，只隐藏这一条。
             Box::pin(async move {
-                match resource.access(viewer, None).await {
+                match resource.access(&viewer, None).await {
                     Ok(access) => Ok(access.allows(ResourceOperation::List)),
                     Err(error) if error.is_retryable() => Err(error.to_string()),
                     Err(_) => Ok(false),

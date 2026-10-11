@@ -5,7 +5,9 @@ use super::access::NavigationVisibility;
 use super::active::NavigationActive;
 use super::badge::NavigationBadge;
 use crate::schema::{Closure, IntoClosure};
-use crate::Html;
+use crate::{Html, Viewer};
+use std::future::Future;
+use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct NavigationItem {
@@ -109,9 +111,15 @@ impl NavigationItem {
         self.visible(false)
     }
 
-    /// 异步可见性，只在 `Navigation::resolve` 里、目标已被放行之后求值；`Ok(false)` 连同子树
-    /// 一起隐藏，`Err` 让整次 `resolve` 以错误结束。`resolve_public` 不求值它。
-    pub fn visible_for(mut self, visible: NavigationVisibility) -> Self {
+    /// 异步可见性，例如 Resource 的列表权限：只在 `Navigation::resolve` 里、目标已被放行之后求值；
+    /// `Ok(false)` 连同子树一起隐藏，`Err` 是裁决本身失败（authz 不可达、会话读取出错），让整次 `resolve`
+    /// 以错误结束而不是静默隐藏。闭包收 viewer 的副本，可以 move 进 future；`resolve_public` 不求值它。
+    pub fn visible_for<F, Fut>(mut self, visible: F) -> Self
+    where
+        F: Fn(Viewer) -> Fut + Send + Sync + 'static,
+        Fut: Future<Output = Result<bool, String>> + Send + 'static,
+    {
+        let visible: NavigationVisibility = Arc::new(move |viewer| Box::pin(visible(viewer)));
         self.visible_for = Some(visible);
         self
     }

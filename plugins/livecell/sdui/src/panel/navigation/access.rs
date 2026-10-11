@@ -9,13 +9,9 @@ use std::sync::Arc;
 /// 单条裁决的在途上限：一棵大菜单不能一次把宿主的 authz 服务打满。
 pub const NAVIGATION_CONCURRENCY: usize = 8;
 
-/// 单条可见性回调的结果。`Err` 表示裁决本身失败（authz 不可达、会话读取出错），
-/// 与明确拒绝的 `Ok(false)` 分开：失败让整次 `resolve` 以错误结束，不能当成拒绝静默隐藏。
-pub type NavigationAccessFuture<'a> = ComponentFuture<'a, Result<bool, String>>;
-
-/// 条目级异步可见性：授权放行之后再按 viewer 判定是否展示，例如 Resource 的列表权限。
-pub type NavigationVisibility =
-    Arc<dyn for<'a> Fn(&'a Viewer) -> NavigationAccessFuture<'a> + Send + Sync>;
+/// 条目级异步可见性，`NavigationItem::visible_for` 收的闭包装箱后存在这里。
+pub(crate) type NavigationVisibility =
+    Arc<dyn Fn(Viewer) -> ComponentFuture<'static, Result<bool, String>> + Send + Sync>;
 
 /// 逐条判断导航目标对当前 viewer 是否可达，实现方把方法写成 `async fn`，宿主接自己的 authz 服务。
 /// `Err` 表示裁决本身失败，与明确拒绝的 `Ok(false)` 分开。

@@ -14,20 +14,16 @@ struct SwitchableAuthorizer {
 }
 
 impl NavigationAuthorizer for SwitchableAuthorizer {
-    fn authorize<'a>(
-        &'a self,
-        request: NavigationAuthorizeRequest<'a>,
-    ) -> NavigationDecisionFuture<'a> {
+    async fn authorize(&self, request: NavigationAuthorizeRequest<'_>) -> NavigationDecision {
         self.seen
             .lock()
             .unwrap()
             .push((request.path.to_string(), request.reason));
-        let decision = match self.mode.load(Ordering::Acquire) {
+        match self.mode.load(Ordering::Acquire) {
             ALLOW => NavigationDecision::Allow,
             DENY => NavigationDecision::Deny,
             _ => NavigationDecision::Unavailable,
-        };
-        Box::pin(async move { decision })
+        }
     }
 }
 
@@ -71,10 +67,10 @@ async fn commands_on_an_open_page_are_reauthorized_against_its_path() {
         .unwrap();
     let mode = Arc::new(AtomicU8::new(ALLOW));
     let seen = Arc::new(Mutex::new(Vec::new()));
-    runtime.navigation_authorizer(Arc::new(SwitchableAuthorizer {
+    runtime.navigation_authorizer(SwitchableAuthorizer {
         mode: mode.clone(),
         seen: seen.clone(),
-    }));
+    });
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime
         .mount("/desk", Some("tab=1"), viewer.clone())

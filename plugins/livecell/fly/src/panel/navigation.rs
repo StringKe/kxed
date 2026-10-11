@@ -14,7 +14,10 @@ pub(super) fn bind(shared: &Shared, context: &MountContext<'_>) -> Navigation {
             let path = ResourceRoutes::new(&entry.path).bind(context)?.index();
             let item = NavigationItem::make(label, path);
             Some(match &entry.visible {
-                Some(visible) => item.visible_for(visible.clone()),
+                Some(visible) => {
+                    let visible = visible.clone();
+                    item.visible_for(move |viewer| visible(viewer))
+                }
                 None => item,
             })
         })

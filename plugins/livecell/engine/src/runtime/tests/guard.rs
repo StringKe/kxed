@@ -8,21 +8,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 struct GuardAuthorizer;
 
 impl NavigationAuthorizer for GuardAuthorizer {
-    fn authorize<'a>(
-        &'a self,
-        request: NavigationAuthorizeRequest<'a>,
-    ) -> NavigationDecisionFuture<'a> {
+    async fn authorize(&self, request: NavigationAuthorizeRequest<'_>) -> NavigationDecision {
         let guard = if request.path.starts_with("/admin") {
             "admin"
         } else {
             "user"
         };
-        let decision = if request.viewer.guard() == Some(guard) {
+        if request.viewer.guard() == Some(guard) {
             NavigationDecision::Allow
         } else {
             NavigationDecision::Reload
-        };
-        Box::pin(async move { decision })
+        }
     }
 }
 
@@ -60,7 +56,7 @@ fn runtime() -> (LivecellRuntime, Arc<AtomicUsize>) {
             .page(path, move || GuardPage(mounts.clone()))
             .unwrap();
     }
-    runtime.navigation_authorizer(Arc::new(GuardAuthorizer));
+    runtime.navigation_authorizer(GuardAuthorizer);
     (runtime, mounts)
 }
 

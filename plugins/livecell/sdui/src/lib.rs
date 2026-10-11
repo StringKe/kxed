@@ -115,9 +115,9 @@ pub use pagination::{
 pub use panel::{
     navigation_access, navigation_badge_html, navigation_badge_target, AllowAllNavigation, Brand,
     Breadcrumb, BreadcrumbItem, ContentWidth, Navigation, NavigationAccess, NavigationAccessFn,
-    NavigationAccessFuture, NavigationActive, NavigationBadge, NavigationGroup, NavigationItem,
-    NavigationVisibility, PanelLayout, ResolvedGroup, ResolvedItem, ResolvedNavigation,
-    SubNavigation, ThemeSwitch, DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
+    NavigationActive, NavigationBadge, NavigationGroup, NavigationItem, PanelLayout, ResolvedGroup,
+    ResolvedItem, ResolvedNavigation, SubNavigation, ThemeSwitch, DEFAULT_NAVIGATION_LABEL,
+    NAVIGATION_CONCURRENCY,
 };
 pub use render::SchemaRender;
 pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};

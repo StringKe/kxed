@@ -1,10 +1,13 @@
-use super::service::{AccountFuture, AccountService};
+use super::service::AccountService;
 use super::{
-    AccountChallenge, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant, TotpEnrollment,
+    AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
+    TotpEnrollment,
 };
-use kxed_livecell_sdui::Viewer;
+use kxed_livecell_sdui::{ComponentFuture, Viewer};
 use std::net::IpAddr;
 use std::sync::Arc;
+
+type AccountFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
 
 /// 返回 `impl Future` 的 trait 不能做成 trait object，宿主 adapter 经这一层装箱持有账户 service。
 trait ErasedAccountService: Send + Sync + 'static {
@@ -139,91 +142,79 @@ impl SharedAccountService {
         Self(Arc::new(service))
     }
 
-    pub fn login<'a>(
-        &'a self,
-        username: &'a str,
-        password: &'a str,
+    pub async fn login(
+        &self,
+        username: &str,
+        password: &str,
         source: Option<IpAddr>,
-    ) -> AccountFuture<'a, AccountLogin> {
-        ErasedAccountService::login(&*self.0, username, password, source)
+    ) -> Result<AccountLogin, AccountError> {
+        ErasedAccountService::login(&*self.0, username, password, source).await
     }
 
-    pub fn challenge<'a>(
-        &'a self,
-        challenge: &'a AccountChallenge,
-        code: &'a str,
-    ) -> AccountFuture<'a, AccountPrincipal> {
-        ErasedAccountService::challenge(&*self.0, challenge, code)
+    pub async fn challenge(
+        &self,
+        challenge: &AccountChallenge,
+        code: &str,
+    ) -> Result<AccountPrincipal, AccountError> {
+        ErasedAccountService::challenge(&*self.0, challenge, code).await
     }
 
-    pub fn session_valid<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        stamp: &'a str,
-    ) -> AccountFuture<'a, bool> {
-        ErasedAccountService::session_valid(&*self.0, viewer, stamp)
+    pub async fn session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
+        ErasedAccountService::session_valid(&*self.0, viewer, stamp).await
     }
 
-    pub fn allows<'a>(
-        &'a self,
-        panel: &'a str,
-        viewer: &'a Viewer,
-        path: &'a str,
-    ) -> AccountFuture<'a, bool> {
-        ErasedAccountService::allows(&*self.0, panel, viewer, path)
+    pub async fn allows(
+        &self,
+        panel: &str,
+        viewer: &Viewer,
+        path: &str,
+    ) -> Result<bool, AccountError> {
+        ErasedAccountService::allows(&*self.0, panel, viewer, path).await
     }
 
-    pub fn profile<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountProfile> {
-        ErasedAccountService::profile(&*self.0, viewer)
+    pub async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
+        ErasedAccountService::profile(&*self.0, viewer).await
     }
 
-    pub fn update_profile<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        name: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        ErasedAccountService::update_profile(&*self.0, viewer, name)
+    pub async fn update_profile(&self, viewer: &Viewer, name: &str) -> Result<(), AccountError> {
+        ErasedAccountService::update_profile(&*self.0, viewer, name).await
     }
 
-    pub fn change_password<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        current: &'a str,
-        password: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        ErasedAccountService::change_password(&*self.0, viewer, current, password)
+    pub async fn change_password(
+        &self,
+        viewer: &Viewer,
+        current: &str,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        ErasedAccountService::change_password(&*self.0, viewer, current, password).await
     }
 
-    pub fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>> {
-        ErasedAccountService::tenants(&*self.0, viewer)
+    pub async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+        ErasedAccountService::tenants(&*self.0, viewer).await
     }
 
-    pub fn select_tenant<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        tenant: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        ErasedAccountService::select_tenant(&*self.0, viewer, tenant)
+    pub async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {
+        ErasedAccountService::select_tenant(&*self.0, viewer, tenant).await
     }
 
-    pub fn begin_totp<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        password: &'a str,
-    ) -> AccountFuture<'a, TotpEnrollment> {
-        ErasedAccountService::begin_totp(&*self.0, viewer, password)
+    pub async fn begin_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<TotpEnrollment, AccountError> {
+        ErasedAccountService::begin_totp(&*self.0, viewer, password).await
     }
 
-    pub fn confirm_totp<'a>(&'a self, viewer: &'a Viewer, code: &'a str) -> AccountFuture<'a, ()> {
-        ErasedAccountService::confirm_totp(&*self.0, viewer, code)
+    pub async fn confirm_totp(&self, viewer: &Viewer, code: &str) -> Result<(), AccountError> {
+        ErasedAccountService::confirm_totp(&*self.0, viewer, code).await
     }
 
-    pub fn disable_totp<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        password: &'a str,
-        code: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        ErasedAccountService::disable_totp(&*self.0, viewer, password, code)
+    pub async fn disable_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+        code: &str,
+    ) -> Result<(), AccountError> {
+        ErasedAccountService::disable_totp(&*self.0, viewer, password, code).await
     }
 }

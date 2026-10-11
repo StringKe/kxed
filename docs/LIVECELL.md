@@ -224,7 +224,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 页面首屏使用业务 URL 的 GET route，不把所有页面伪装成 `/_livecell`。首屏 HTML 在本机渲染与跨节点转发两条路径上都携带 `Cache-Control: no-store`，登出后浏览器历史导航不会从缓存重放登录身份下的业务数据。WebSocket 是默认 mutation transport，未连接时同一个 logical message 可以走 POST fallback。GET 不执行 component handler。QUERY 使用独立 `QueryContext` 和不可变 component receiver，协议拒绝 `updates`，响应不自动 morph，也不增加 revision。
 
-首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router。engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决，语义与 `AuthorizationPlugin` 的 path rule 对齐；authz 按 viewer 所属 guard 的策略裁决。装载 `AuthPlugin` 时先比对 guard：首屏与目标路径都与 `AuthPlugin` 一样经 `canonical_path` 解码后按 `auth.guard_paths` 选 guard。
+首屏挂载复用发起该 GET 请求的业务 URL，因此天然经过 HTTP router 上 `AuthorizationPlugin` 对该 path 的裁决。`navigate` 与站内 `remount` 由客户端在 `/_livecell` 或 WebSocket 帧内自行指定目标路径，不再经过 HTTP router。engine 在解析出目标路径、查找 route 与 mount 组件之前，把路径连同 `Viewer` 交回宿主经 `NavigationAuthorizer` 重新裁决（宿主以 `LivecellRuntime::navigation_authorizer(authorizer)` 注入，实现方把 `authorize` 写成 `async fn`），语义与 `AuthorizationPlugin` 的 path rule 对齐；authz 按 viewer 所属 guard 的策略裁决。装载 `AuthPlugin` 时先比对 guard：首屏与目标路径都与 `AuthPlugin` 一样经 `canonical_path` 解码后按 `auth.guard_paths` 选 guard。
 
 | 条件 | 裁决与行为 | 指标或日志 |
 | --- | --- | --- |

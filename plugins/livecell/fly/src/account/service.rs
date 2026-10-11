@@ -2,12 +2,10 @@ use super::{
     AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountTenant,
     TotpEnrollment,
 };
-use kxed_livecell_sdui::{ComponentFuture, Viewer};
+use kxed_livecell_sdui::Viewer;
 use std::future::Future;
 use std::net::IpAddr;
 use std::sync::Arc;
-
-pub type AccountFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
 
 /// service 拥有账户存储、密码哈希和跨实例限流；身份变更必须原子更新安全戳。实现方把方法写成 `async fn`。
 pub trait AccountService: Send + Sync + 'static {

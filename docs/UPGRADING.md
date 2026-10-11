@@ -24,7 +24,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async) |
 
 ## dependency-patches
 
@@ -3449,7 +3449,7 @@ rg -n '::IDENTITY\b' -g '*.rs'
 
 引入提交：`3c5c0a52`（2026-10-11）
 
-Livecell、SDUI 与 Fly 里应用实现的异步 trait 统一写成 `async fn`：`LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource` 与 `AccountService`，与 `GuardAccess`（见 [guard-access-async](#guard-access-async)）、`PanelAccess`、`ResourceContract` 的写法一致。删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture` 与 `NavigationBatchFuture`。这些 trait 不再是 trait object，需要装箱持有时用新增的 `Records`、`ComponentBox` 与 `SharedAccountService`，三者都由 `new(..)` 构造；`Records` 另有 `From<S: RecordSource>`。`ResourceContract::records` 返回 `Records`，表格与列表 state 收 `impl Into<Records>`。
+Livecell、SDUI 与 Fly 里应用实现的异步 trait 统一写成 `async fn`：`LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource` 与 `AccountService`，与 `GuardAccess`（见 [guard-access-async](#guard-access-async)）、`PanelAccess`、`ResourceContract` 的写法一致。删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture`、`NavigationBatchFuture` 与 `AccountFuture`。这些 trait 不再是 trait object，需要装箱持有时用新增的 `Records`、`ComponentBox` 与 `SharedAccountService`，三者都由 `new(..)` 构造；`Records` 另有 `From<S: RecordSource>`。`ResourceContract::records` 返回 `Records`，表格与列表 state 收 `impl Into<Records>`。
 
 ```bash
 rg -n 'RecordFuture|DetailFuture|TreeFuture|SearchFuture|NavigationBatchFuture|ComponentFuture<|Box<dyn LiveComponent>|dyn (RecordSource|AccountService)' -g '*.rs'
@@ -3572,3 +3572,27 @@ rg -n 'session::async_trait|impl SessionBackend for' -g '*.rs'
 ```
 
 迁移：删掉 `impl SessionBackend for X` 上方的 `#[async_trait]` 及其 import，方法体不变。
+
+## livecell-navigation-async
+
+引入提交：Unreleased
+
+`NavigationAuthorizer::authorize` 改为 `async fn`，删除 `NavigationDecisionFuture`；`LivecellRuntime::navigation_authorizer` 改收 `impl NavigationAuthorizer`。`NavigationItem::visible_for` 改收普通 async 闭包 `Fn(Viewer) -> impl Future<Output = Result<bool, String>>`，`NavigationVisibility` 与 `NavigationAccessFuture` 不再公开。`UploadFuture`、`UploadDiscardFuture` 不再公开，`UploadHandler::new` 与 `on_discard` 照常收闭包。
+
+```bash
+rg -n 'NavigationDecisionFuture|NavigationVisibility|NavigationAccessFuture|UploadFuture|UploadDiscardFuture|navigation_authorizer\(Arc' -g '*.rs'
+```
+
+改前：
+
+```rust
+item.visible_for(Arc::new(|viewer| Box::pin(async move { allowed(viewer).await })))
+```
+
+改后：
+
+```rust
+item.visible_for(|viewer| async move { allowed(&viewer).await })
+```
+
+迁移：`fn authorize<'a>(&'a self, request: NavigationAuthorizeRequest<'a>) -> NavigationDecisionFuture<'a>` 改为 `async fn authorize(&self, request: NavigationAuthorizeRequest<'_>) -> NavigationDecision`；`runtime.navigation_authorizer(Arc::new(x))` 改为 `runtime.navigation_authorizer(x)`；`visible_for` 的闭包收 viewer 的副本，直接返回 async 块。

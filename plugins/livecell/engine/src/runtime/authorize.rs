@@ -3,18 +3,27 @@ use crate::Viewer;
 use std::future::Future;
 use std::pin::Pin;
 
-/// 宿主裁决的返回通道；engine 没有 async_trait 依赖，手写 boxed future 保持 trait 可对象化。
-pub type NavigationDecisionFuture<'a> =
-    Pin<Box<dyn Future<Output = NavigationDecision> + Send + 'a>>;
-
 /// 客户端可以在 navigate 与 remount 里指定任意目标路径，这些路径不再经过 HTTP router
 /// 的授权层，因此 engine 必须把目标路径交回宿主重新裁决；已打开页面上的写入命令
-/// 同样按页面路径复查，撤销的权限不会在页面关闭前一直有效。
+/// 同样按页面路径复查，撤销的权限不会在页面关闭前一直有效。实现方把方法写成 `async fn`。
 pub trait NavigationAuthorizer: Send + Sync + 'static {
-    fn authorize<'a>(
-        &'a self,
-        request: NavigationAuthorizeRequest<'a>,
-    ) -> NavigationDecisionFuture<'a>;
+    fn authorize(
+        &self,
+        request: NavigationAuthorizeRequest<'_>,
+    ) -> impl Future<Output = NavigationDecision> + Send;
+}
+
+type DecisionFuture<'a> = Pin<Box<dyn Future<Output = NavigationDecision> + Send + 'a>>;
+
+/// 返回 `impl Future` 的 trait 不能做成 trait object，runtime 经这一层装箱持有宿主注入的裁决者。
+pub(super) trait ErasedNavigationAuthorizer: Send + Sync + 'static {
+    fn authorize<'a>(&'a self, request: NavigationAuthorizeRequest<'a>) -> DecisionFuture<'a>;
+}
+
+impl<A: NavigationAuthorizer> ErasedNavigationAuthorizer for A {
+    fn authorize<'a>(&'a self, request: NavigationAuthorizeRequest<'a>) -> DecisionFuture<'a> {
+        Box::pin(NavigationAuthorizer::authorize(self, request))
+    }
 }
 
 /// 裁决发生的位置；`Command` 是已打开页面上的 event、query 与上传。
@@ -82,7 +91,7 @@ impl super::LivecellRuntime {
             return Ok(NavigationDecision::Allow);
         };
         let request = NavigationAuthorizeRequest::new(path, query, viewer, reason);
-        match authorizer.authorize(request).await {
+        match ErasedNavigationAuthorizer::authorize(&*authorizer, request).await {
             NavigationDecision::Deny => Err(super::RuntimeError::Forbidden),
             NavigationDecision::Reload if reason != AuthorizeReason::Navigate => {
                 Err(super::RuntimeError::Forbidden)

@@ -18,7 +18,11 @@ use kxed_livecell_sdui::{
 use std::sync::Arc;
 
 type Factory = Arc<dyn Fn(&MountContext<'_>) -> LiveResult<ComponentBox> + Send + Sync>;
-type Visibility = kxed_livecell_sdui::NavigationVisibility;
+type Visibility = Arc<
+    dyn Fn(Viewer) -> kxed_livecell_sdui::ComponentFuture<'static, Result<bool, String>>
+        + Send
+        + Sync,
+>;
 type Tools = Arc<dyn Fn(&Viewer) -> Html + Send + Sync>;
 
 #[derive(Clone)]

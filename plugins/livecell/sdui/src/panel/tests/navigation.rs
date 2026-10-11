@@ -2,9 +2,10 @@
 //! 裁决或异步可见性失败让解析以错误结束。
 
 use super::{admin_navigation, DenyPrefix};
-use crate::panel::navigation::{NavigationAccess, NavigationVisibility};
+use crate::panel::navigation::NavigationAccess;
 use crate::panel::{Navigation, NavigationItem};
 use crate::{ClosureCtx, Viewer};
+use std::future::Ready;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -179,11 +180,11 @@ async fn a_failed_or_mismatched_batch_ends_resolve_with_an_error() {
 fn visibility(
     calls: Arc<AtomicUsize>,
     outcome: Result<bool, &'static str>,
-) -> NavigationVisibility {
-    Arc::new(move |_viewer| {
+) -> impl Fn(Viewer) -> Ready<Result<bool, String>> + Send + Sync + 'static {
+    move |_viewer| {
         calls.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move { outcome.map_err(str::to_string) })
-    })
+        std::future::ready(outcome.map_err(str::to_string))
+    }
 }
 
 #[tokio::test]

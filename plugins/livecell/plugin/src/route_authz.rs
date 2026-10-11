@@ -4,9 +4,9 @@
 
 use kxed_core::plugin::AppState;
 use kxed_livecell::{
-    LivecellRuntime, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision,
-    NavigationDecisionFuture, Viewer,
+    LivecellRuntime, NavigationAuthorizeRequest, NavigationAuthorizer, NavigationDecision, Viewer,
 };
+#[cfg(any(feature = "auth", feature = "authz"))]
 use std::sync::Arc;
 
 pub(super) fn install(runtime: &LivecellRuntime, state: &AppState) {
@@ -20,7 +20,7 @@ pub(super) fn install(runtime: &LivecellRuntime, state: &AppState) {
     };
     let _ = state;
     if authorizer.is_active() {
-        runtime.navigation_authorizer(Arc::new(authorizer));
+        runtime.navigation_authorizer(authorizer);
     }
 }
 
@@ -35,11 +35,8 @@ struct RouteAuthorizer {
 }
 
 impl NavigationAuthorizer for RouteAuthorizer {
-    fn authorize<'a>(
-        &'a self,
-        request: NavigationAuthorizeRequest<'a>,
-    ) -> NavigationDecisionFuture<'a> {
-        Box::pin(self.decide(request.path, request.viewer))
+    async fn authorize(&self, request: NavigationAuthorizeRequest<'_>) -> NavigationDecision {
+        self.decide(request.path, request.viewer).await
     }
 }
 

@@ -31,10 +31,7 @@ struct PrefixAuthorizer {
 }
 
 impl NavigationAuthorizer for PrefixAuthorizer {
-    fn authorize<'a>(
-        &'a self,
-        request: NavigationAuthorizeRequest<'a>,
-    ) -> NavigationDecisionFuture<'a> {
+    async fn authorize(&self, request: NavigationAuthorizeRequest<'_>) -> NavigationDecision {
         let decision = if request.path.starts_with(self.allowed) {
             NavigationDecision::Allow
         } else {
@@ -44,7 +41,7 @@ impl NavigationAuthorizer for PrefixAuthorizer {
             .lock()
             .unwrap()
             .push((request.path.to_string(), request.reason));
-        Box::pin(async move { decision })
+        decision
     }
 }
 
@@ -66,10 +63,10 @@ async fn an_injected_authorizer_denies_navigate_and_remount_targets() {
         })
         .unwrap();
     let seen = Arc::new(Mutex::new(Vec::new()));
-    runtime.navigation_authorizer(Arc::new(PrefixAuthorizer {
+    runtime.navigation_authorizer(PrefixAuthorizer {
         allowed: "/public",
         seen: seen.clone(),
-    }));
+    });
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime
         .mount("/public", None, viewer.clone())
@@ -116,11 +113,8 @@ async fn an_injected_authorizer_denies_navigate_and_remount_targets() {
 struct FailingBackend;
 
 impl NavigationAuthorizer for FailingBackend {
-    fn authorize<'a>(
-        &'a self,
-        _request: NavigationAuthorizeRequest<'a>,
-    ) -> NavigationDecisionFuture<'a> {
-        Box::pin(async { NavigationDecision::Unavailable })
+    async fn authorize(&self, _request: NavigationAuthorizeRequest<'_>) -> NavigationDecision {
+        NavigationDecision::Unavailable
     }
 }
 
@@ -135,7 +129,7 @@ async fn an_unavailable_authorization_backend_is_a_retryable_busy_not_a_denial()
             mounts: probe.clone(),
         })
         .unwrap();
-    runtime.navigation_authorizer(Arc::new(FailingBackend));
+    runtime.navigation_authorizer(FailingBackend);
     let viewer = Viewer::authenticated("alice");
     let mounted = runtime
         .mount("/public", None, viewer.clone())

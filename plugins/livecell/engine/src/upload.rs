@@ -4,10 +4,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-/// handler 返回 `LiveError::unavailable` 表示存储暂时不可用：浏览器得到带 `Retry-After` 的 503，
-/// 不计入 handler 失败；其余类别是对这次上传的终局结论，按 kind 映射状态码。
-pub type UploadFuture = Pin<Box<dyn Future<Output = LiveResult<UploadedFile>> + Send>>;
-pub type UploadDiscardFuture = Pin<Box<dyn Future<Output = LiveResult> + Send>>;
+type UploadFuture = Pin<Box<dyn Future<Output = LiveResult<UploadedFile>> + Send>>;
+type UploadDiscardFuture = Pin<Box<dyn Future<Output = LiveResult> + Send>>;
 
 #[derive(Clone, Debug)]
 pub struct UploadRequest {
@@ -47,6 +45,8 @@ pub struct UploadHandler {
 }
 
 impl UploadHandler {
+    /// handler 返回 `LiveError::unavailable` 表示存储暂时不可用：浏览器得到带 `Retry-After` 的 503，
+    /// 不计入 handler 失败；其余类别是对这次上传的终局结论，按 kind 映射状态码。
     pub fn new<F, Fut>(handler: F) -> Self
     where
         F: Fn(UploadRequest) -> Fut + Send + Sync + 'static,

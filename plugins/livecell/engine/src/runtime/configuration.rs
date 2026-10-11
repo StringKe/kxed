@@ -143,12 +143,12 @@ impl LivecellRuntime {
 
     /// 注入目标路径裁决：navigate 与 remount 的目标路径不经 HTTP router，宿主用它
     /// 按同一套规则复核。未注入时两条路径不复核目标。
-    pub fn navigation_authorizer(&self, authorizer: Arc<dyn super::NavigationAuthorizer>) {
+    pub fn navigation_authorizer(&self, authorizer: impl super::NavigationAuthorizer) {
         *self
             .inner
             .navigation_authorizer
             .lock()
-            .expect("Livecell navigation authorizer") = Some(authorizer);
+            .expect("Livecell navigation authorizer") = Some(Arc::new(authorizer));
     }
 
     /// 宿主把 store 快照上限一并发给浏览器，重挂的表单态截断才按真实配置而不是硬编码常量。

@@ -17,9 +17,9 @@ pub use breadcrumb::{Breadcrumb, BreadcrumbItem};
 pub use layout::PanelLayout;
 pub use navigation::{
     navigation_access, navigation_badge_html, navigation_badge_target, AllowAllNavigation,
-    Navigation, NavigationAccess, NavigationAccessFn, NavigationAccessFuture, NavigationActive,
-    NavigationBadge, NavigationGroup, NavigationItem, NavigationVisibility, ResolvedGroup,
-    ResolvedItem, ResolvedNavigation, DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
+    Navigation, NavigationAccess, NavigationAccessFn, NavigationActive, NavigationBadge,
+    NavigationGroup, NavigationItem, ResolvedGroup, ResolvedItem, ResolvedNavigation,
+    DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
 };
 pub use subnav::SubNavigation;
 pub use theme_switch::ThemeSwitch;
