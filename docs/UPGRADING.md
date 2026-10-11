@@ -3178,7 +3178,7 @@ rg -n '\bForm\b' -g '*.rs'
 
 ## dead-letter-replay
 
-引入提交：`bbba72de`（2026-10-10）、`452186ac`（2026-10-10）
+引入提交：`bbba72de`（2026-10-11）、`452186ac`（2026-10-11）
 
 `TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
 
@@ -3207,7 +3207,7 @@ loop {
 
 ## idempotency-key-anonymous-scope
 
-引入提交：`b2ba8ec9`（2026-10-10）
+引入提交：`b2ba8ec9`（2026-10-11）
 
 `IdempotencyKeyHeader` 给匿名请求与只在非 primary guard 上登录的请求的键加 `-:` 前缀，格式为 `-:<客户端键>`，取代 [idempotency-key-scope](#idempotency-key-scope) 里「匿名请求键原样使用」的部分；已认证请求的格式 `<guard>:<subject 字节数>:<subject>:<客户端键>` 不变，两类键不再可能相同。空的 `Idempotency-Key` 在提取时返回 400 `task_invalid_idempotency_key`。元组字段改为私有，不能再写 `IdempotencyKeyHeader(raw)`。
 
@@ -3219,7 +3219,7 @@ rg -n 'IdempotencyKeyHeader|idempotency_key[(][)]' -g '*.rs'
 
 ## implicit-environment-overlay
 
-引入提交：`e4291e68`（2026-10-10）
+引入提交：`e4291e68`（2026-10-11）
 
 没设 `KXED_ENV` 时缺省环境是 `local`；这时若读到了缺省环境的 overlay（`config/environments/local/` 或 `.env.local`），而公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 离开回环，预检与启动都失败，错误以 `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` 开头。local overlay 常关掉 cookie 的 `Secure` 并把 `security.trusted_proxy.policy` 写成 `peer`，漏设 `KXED_ENV` 时会静默生效。
 
@@ -3231,7 +3231,7 @@ rg -n 'KXED_ENV' -g '*.service' -g '*.env' -g 'Dockerfile*' -g '*.yaml'
 
 ## livecell-page-call
 
-引入提交：`a442f436`（2026-10-10）
+引入提交：`a442f436`（2026-10-11）
 
 `LivecellAppCtx::call` 不再需要 `fly` feature，返回类型从 `Result<T, ResourceError>` 改为 `Result<T, PageCallError>`。`PageCallError` 实现到 `LiveError` 与（`fly` 下）`ResourceError` 的 `From`，在返回这两种错误的函数里直接 `?`，归类与日志不变。
 
@@ -3243,7 +3243,7 @@ rg -n 'live_error_of|[.]call[(][|]' -g '*.rs'
 
 ## task-id-text
 
-引入提交：`b878d4be`（2026-10-10）、`0f7a1021`（2026-10-10）、`8067e946`（2026-10-10）
+引入提交：`b878d4be`（2026-10-10）、`0f7a1021`（2026-10-11）、`8067e946`（2026-10-11）
 
 `TaskId`、`CronScheduleId` 与 `CronOccurrenceId` 在 JSON、`Path`、`Query`、`Form` 这类人读格式里改为与 `Display` 相同的字符串（前两者是 32 位小写十六进制，`CronOccurrenceId` 是 `<schedule id>:<到期毫秒>:<序号>`），原来是 16 个整数的数组（`CronOccurrenceId` 是带三个字段的对象）。二进制格式（postcard 帧与持久信封、CBOR）不变，wire 与已落库的字节照旧，混跑新旧进程不受影响。`AppCtxTasks::lookup_task` 与 `lookup_schedule` 的参数改为 `impl IntoTaskId` 与 `impl IntoCronScheduleId`，既收 id 本身，也收 `&str`、`&String` 文本；文本不合法时 `lookup_task` 返回 `TaskLookupError::InvalidId`，`lookup_schedule` 返回新增的 `CronLookupError::InvalidId`，转成 `AppErr` 都是 400 `task_invalid_id`。`TaskService::lookup` 与 `TaskService::lookup_schedule` 仍只收 id。`CronReconcileError` 加了 `#[non_exhaustive]`，跨 crate 不能再用结构体字面量构造它，解构要带 `..`。死信运维同样如此：`TaskService::requeue_dead` 的参数改为 `impl IntoTaskId`，`purge_dead` 由 `Vec<TaskId>` 改为 `impl IntoIterator<Item = impl IntoTaskId>`，文本不合法时返回新增的 `TaskControlError::InvalidId`（400 `task_invalid_id`），`purge_dead` 里任一文本不合法时整批不作用。
 
@@ -3256,7 +3256,7 @@ rg -n 'task_id|schedule_id' -g '*.ts' -g '*.js' -g '*.json'
 
 ## call-retry-run
 
-引入提交：`02ed2649`（2026-10-10）
+引入提交：`02ed2649`（2026-10-11）
 
 `CallRetry::run` 改为返回 `Result<T, E>`：成功时直接是值，失败时是最后一次的错误，错误类型与被调用的函数相同，自定义错误类型的 handler 直接 `?`。原来返回 `Result<Retried<T>, Retried<E>>`，要多写 `.value`，自定义错误也不能直接 `?`。需要实际调用次数时改用新增的 `run_counted`，返回值与原来的 `run` 相同。
 
@@ -3268,7 +3268,7 @@ rg -n 'CallRetry|Retried|_RETRY' -g '*.rs'
 
 ## fly-account-database
 
-引入提交：`7e1a37be`（2026-10-10）、`56a4afa4`（2026-10-10）
+引入提交：`7e1a37be`（2026-10-11）、`56a4afa4`（2026-10-11）
 
 `SeaOrmAccountService::migrate` 删除，账户五张表改由 `SeaOrmAccountService::migrations()` 返回的迁移建出，记在 `seaql_migrations`，迁移名 `m20261011_000001_fly_account_tables`；已有库上表已存在，迁移只补记录、不改表。新增的 `FlyAccountPlugin::database(accounts)` 在 start 时建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表并构造存储，认证记录的 namespace 从应用自定的字符串变为账户所属 guard 名（默认 `auth.default_guard`），因此升级后原有登录态与 token 全部失效，用户需要重新登录。
 
@@ -3312,7 +3312,7 @@ Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts
 
 ## declared-names-report
 
-引入提交：`bde6039b`（2026-10-10）、`a2f70ece`（2026-10-10）
+引入提交：`bde6039b`（2026-10-11）、`a2f70ece`（2026-10-11）
 
 跨进程声明名的宏参数已统一叫 `name`，预检报告、公开类型与指标随之改名，与认证身份 `kxed::identity::Identity` 不再撞名：报告每行的前缀 `identity:` 改为 `name:`，行内格式不变；`kxed::config::DeclaredIdentity` 改名 `DeclaredName`，字段 `identity` 改名 `name`；`IdentityKind` 改名 `NameKind`，变体不变；`ConfigReport::identities` 改名 `names`，排序键为 `(kind, owner, name)`。gauge `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`；`kxed_dispatch_schema_mismatch_total` 的 `reason` 取值 `identity` 改为 `name`。
 
@@ -3342,7 +3342,7 @@ rg -n 'identity_census|IdentityCount|DuplicateIdentity|InvalidIdentity|expected_
 
 ## session-backend-constructor
 
-引入提交：`ad317500`（2026-10-10）
+引入提交：`ad317500`（2026-10-11）
 
 `SessionPlugin::with_backend` 改名为 `SessionPlugin::backend`，参数与行为不变。Session 的四个入口 `new()`、`database()`、`sql(store)`、`backend(backend)` 都是构造函数，`with_` 前缀只用于 `AuthPlugin::with_store` 这类接在 `new()` 之后的 builder。
 
@@ -3354,7 +3354,7 @@ rg -n 'SessionPlugin::with_backend' -g '*.rs'
 
 ## duplicate-capability-composite
 
-引入提交：`0cfddc3d`（2026-10-10）
+引入提交：`0cfddc3d`（2026-10-11）
 
 `PluginError::DuplicateCapability` 新增字段 `composite: Option<&'static str>`：两个提供者里有一个是内嵌了另一方的组合 plugin（例如 `FlyAccountPlugin::database` 内嵌 `SessionPlugin` 与 `AuthPlugin`）时，它是这个组合 plugin 的名字，报错随之写明改法。枚举本身已是 `#[non_exhaustive]`，但这个变体的字段没有，按完整字段解构或构造它的代码编译失败。
 
