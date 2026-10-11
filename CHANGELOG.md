@@ -195,6 +195,7 @@
 - 离线命令（`offline`）里用到 plugin state 或得到 503 类错误时，报错指向去掉 `offline`。
 - 不经 `#[kxed::main]` 的 binary 带着本 App 的命令词启动时写一条 warn，说明命令行分发没有发生。
 - 命令进程打开的 `tasks.storage.url` 是相对路径 SQLite 且文件由本次命令新建时写一条 warn，给出文件的绝对路径与改法。
+- fuzz target `node_stat`。
 
 - 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
 - 授权：`Grants::roles_only(roles)` 与 `Grants::permissions_only(permissions)` 构造只有角色或只有权限的 `Grants`。

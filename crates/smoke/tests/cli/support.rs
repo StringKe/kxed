@@ -190,12 +190,7 @@ impl Running {
     }
 
     pub fn signal(&self, signal: &str) {
-        let pid = self.child.id().to_string();
-        let sent = Command::new("kill")
-            .args([signal, &pid])
-            .status()
-            .expect("run kill");
-        assert!(sent.success(), "kill {signal} {pid} returned {sent}");
+        send_signal(signal, self.child.id());
     }
 
     pub fn wait(&mut self) -> ExitStatus {
@@ -212,6 +207,33 @@ impl Drop for Running {
         if std::thread::panicking() {
             eprintln!("kxed-smoke output:\n{}", self.output());
         }
+    }
+}
+
+pub fn send_signal(signal: &str, pid: u32) {
+    let pid = pid.to_string();
+    let sent = Command::new("kill")
+        .args([signal, &pid])
+        .status()
+        .expect("run kill");
+    assert!(sent.success(), "kill {signal} {pid} returned {sent}");
+}
+
+/// 冻结一个进程直到本值析构：用例中途 panic 时进程也会被放开，集群的收尾不会等一个停住的成员。
+pub struct Frozen(u32);
+
+impl Frozen {
+    pub fn freeze(pid: u32) -> Self {
+        send_signal("-STOP", pid);
+        Self(pid)
+    }
+}
+
+impl Drop for Frozen {
+    fn drop(&mut self) {
+        let _ = Command::new("kill")
+            .args(["-CONT", &self.0.to_string()])
+            .status();
     }
 }
 

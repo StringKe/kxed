@@ -25,6 +25,11 @@ pub fn dispatch_envelope(frame: &[u8]) -> bool {
     crate::mailbox::dispatch_envelope(frame)
 }
 
+/// `stat --remote` 与 `--cluster` 对远端 `/stat` 响应体和 Fabric 成员应答的解码，解出的快照再做一次汇总，返回是否解出。
+pub fn node_stat(body: &[u8]) -> bool {
+    crate::app::cli::stat::decode_and_aggregate(body)
+}
+
 /// 流式 gRPC 请求方向的单条消息上限：按 chunks 依次喂入，返回整条流是否放行。
 pub fn grpc_message_limit<'a>(limit: usize, chunks: impl IntoIterator<Item = &'a [u8]>) -> bool {
     crate::protocol::http::grpc_stream::admits_chunks(limit, chunks)

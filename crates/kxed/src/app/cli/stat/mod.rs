@@ -56,6 +56,28 @@ pub(crate) const STAT: Builtin = Builtin {
     run,
 };
 
+/// fuzz 入口：字节按远端 `/stat` 的单节点快照与 `?cluster=1` 的收集结果两种形状解码（Fabric 应答是前一种），
+/// 解出的再走文本与 JSON 两条汇总路径。返回是否解出；汇总 panic 或报错即为缺陷。
+#[cfg(feature = "fuzz")]
+pub(crate) fn decode_and_aggregate(body: &[u8]) -> bool {
+    use crate::protocol::http::stat::{ClusterStat, NodeStat};
+    let mut decoded = Vec::new();
+    if let Ok(stat) = serde_json::from_slice::<NodeStat>(body) {
+        let peer = ("peer".to_owned(), Ok(stat.clone()));
+        decoded.push(vec![("node".to_owned(), Ok(stat)), peer]);
+    }
+    if let Ok(cluster) = serde_json::from_slice::<ClusterStat>(body) {
+        decoded.push(cluster::nodes_of(cluster));
+    }
+    for nodes in &decoded {
+        for json in [false, true] {
+            let outcome = aggregate::outcome(nodes.clone(), json);
+            assert!(outcome.is_ok(), "aggregating decoded snapshots failed");
+        }
+    }
+    !decoded.is_empty()
+}
+
 fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
     Box::pin(stat(app, args))
 }

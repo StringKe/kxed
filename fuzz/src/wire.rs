@@ -1,5 +1,5 @@
 //! 只经公开 API 可达的二进制与 JSON wire：Event 帧、Presence 客户端帧与 topic 成员查询、Resident 调用帧、
-//! 远端业务错误与 Livecell 浏览器消息；另有 `dispatch_envelope` 的种子。
+//! 远端业务错误与 Livecell 浏览器消息；另有 `dispatch_envelope` 与 `node_stat` 的种子。
 
 use bytes::Bytes;
 use kxed_core::AppErr;
@@ -172,8 +172,16 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         "livecell_client_message",
         br#"{"version":1,"connection":"c1","page":"p1","csrf":"t","revision":3,"event_id":"e1","kind":"event","target":"save","payload":{"id":7},"updates":[{"path":"form.name","value":"Ada"}],"calls":[{"method":"refresh","params":[1.5,null]}]}"#.to_vec(),
     ));
+    let cluster = format!(
+        r#"{{"collected_by":"aa","nodes":[{{"node":"aa","stat":{NODE_STAT},"error":null}},{{"node":"bb","stat":null,"error":"Timeout"}}]}}"#
+    );
+    seeds.push(("node_stat", NODE_STAT.as_bytes().to_vec()));
+    seeds.push(("node_stat", cluster.into_bytes()));
     seeds
 }
+
+/// management `/stat` 的一份快照，带 Resident 段与一个 plugin 段落。
+const NODE_STAT: &str = r#"{"node":"000000000000000000000000000000aa","process":{"pid":7,"app_version":"1.0.0","kxed_version":"0.1.0","build_generation":0,"uptime_s":3,"environment":"production","capabilities":["public_connections"]},"http":{"in_flight":1,"responses_by_class":{"2xx":5}},"connections":{"open":2,"limit":10},"presence":{"local_online":1,"cluster_online":1},"resident":{"active":1,"instances_limit":4,"mailbox_depth":0,"mailbox_bytes":0,"placement":{"epoch":1,"candidates":1,"degraded":false,"quorum_agreeing":1,"quorum_required":1}},"fabric":{"cluster_id":"kxed","live_nodes":1},"task":{"queue_depth":4},"log":{"dropped_lines":null},"plugins":{"probe":{"ready":true}}}"#;
 
 fn postcard<T: Serialize>(value: &T) -> Bytes {
     encode_bounded(value, WIRE_MAX_PAYLOAD).expect("seed encodes")

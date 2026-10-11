@@ -1,7 +1,7 @@
 //! `stat` 的本地统计读共用存储；`--remote` 读服务进程 management 上的 `/stat`，输出形状不随节点数变化。
 
 use crate::service::{closed_port, Service};
-use crate::support::{cli, rows, until, Workdir, PROBE_ENV};
+use crate::support::{cli, rows, until, Frozen, Workdir, PROBE_ENV};
 use kxed::serde_json::Value;
 use kxed::testing::{TestCluster, EVENT_LIMIT};
 use std::collections::BTreeSet;
@@ -168,4 +168,31 @@ async fn remote_stat_aggregates_a_two_node_cluster_and_reports_an_unreachable_no
     text.expect_code(69);
     assert!(text.stdout.contains("ERROR: "), "{text}");
     assert!(text.stdout.contains("TOTAL"), "{text}");
+
+    // 冻结的成员还在 membership 里但不应答：它那一行带原因，其余成员的快照照常返回，整体以 69 退出。
+    let frozen = Frozen::freeze(cluster.node(1).expect("node 1").pid);
+    let degraded = cli(&work, &["stat", "--remote", &a, "--cluster", "--json"]);
+    drop(frozen);
+    degraded.expect_code(69);
+    let degraded = degraded.json();
+    assert_eq!(
+        node_pids(&degraded),
+        BTreeSet::from([u64::from(reachable)]),
+        "{degraded}"
+    );
+    let silent: Vec<&Value> = degraded["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .filter(|node| node["stat"].is_null())
+        .collect();
+    assert_eq!(silent.len(), 1, "{degraded}");
+    assert!(
+        silent[0]["error"]
+            .as_str()
+            .is_some_and(|error| !error.is_empty()),
+        "{degraded}"
+    );
+    assert_eq!(count(&degraded["total"]["nodes"]), 2, "{degraded}");
+    assert_eq!(count(&degraded["total"]["reachable"]), 1, "{degraded}");
 }

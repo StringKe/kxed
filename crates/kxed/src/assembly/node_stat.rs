@@ -129,7 +129,7 @@ async fn ask(fabric: &FabricHandle, node: NodeId) -> Result<NodeStat, String> {
 fn describe(error: AskErr) -> String {
     match error {
         AskErr::Handler(reason) => String::from_utf8_lossy(&reason).into_owned(),
-        AskErr::NoRoute => "the member does not answer stat requests (older build?)".to_owned(),
+        AskErr::NoRoute => "the member has no handler for stat requests yet".to_owned(),
         other => format!("{other:?}"),
     }
 }

@@ -53,6 +53,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
         kxed_plugin_livecell::fuzz_entry::upload_headers,
     ),
     ("livecell_upload_token", text::livecell_upload_token),
+    ("node_stat", kxed::fuzz_entry::node_stat),
     ("presence_client_frame", wire::presence_client_frame),
     ("presence_peer_frame", kxed_presence::fuzz_entry::peer_frame),
     ("presence_topic_members", wire::presence_topic_members),
