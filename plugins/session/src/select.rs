@@ -115,7 +115,7 @@ fn redis_missing() -> PluginError {
 
 fn database_missing() -> PluginError {
     PluginError::message(if cfg!(feature = "storage-sql") {
-        "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin and set database.url"
+        "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `session-sqlite`, `session-postgres` and `session-mysql` alone do not export kxed::plugins::seaorm"
     } else {
         "session.backend = \"database\" requires SeaOrmPlugin: enable any kxed `seaorm-*` feature (kxed-plugin-session feature `storage-sqlite`, `storage-postgres` or `storage-mysql`) and register SeaOrmPlugin"
     })
