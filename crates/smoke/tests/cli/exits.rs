@@ -1,4 +1,4 @@
-//! 命令体的失败结局与退出码：panic 是 70，服务不可用与内存 SQLite 的 Task 存储是 69，`?` 带出的错误以 1 退出且原因写在 `error:` 行。
+//! 命令体的失败结局与退出码：panic 是 70，服务不可用、内存 SQLite 与打不开的 Task 存储是 69，`?` 带出的错误以 1 退出且原因写在 `error:` 行。
 
 use crate::support::{cli, cli_with, Outcome, Workdir};
 use kxed::serde_json::{self, Value};
@@ -82,6 +82,41 @@ fn task_commands_refuse_an_in_memory_sqlite_storage() {
     let json = cli_with(&work, &["task", "list", "--json"], &memory);
     json.expect_code(69);
     assert_eq!(json_error(&json)["code"], "task_process_local", "{json}");
+}
+
+/// 启动档命令在启动 plugin 时就连 Task 存储：存储打不开时以 69 结束，stderr 的 `error:` 行指到 Task 存储，stdout 没有内容。
+/// 这里让 SQLite 文件落在不存在的目录下；网络型存储的同一条路径要编进对应驱动，由真实库轮次覆盖。
+#[test]
+fn a_boot_command_exits_69_when_task_storage_cannot_be_opened() {
+    let work = Workdir::create();
+    let unreachable = format!(
+        "sqlite://{}?mode=rwc",
+        work.path().join("no-such-dir/tasks.sqlite").display()
+    );
+    let storage = [("KXED__TASKS__STORAGE__URL", unreachable.as_str())];
+    for argv in [&["task", "list"][..], &["smoke", "settle", "7"][..]] {
+        let failed = cli_with(&work, argv, &storage);
+        failed.expect_code(69);
+        assert!(failed.stdout.is_empty(), "{argv:?}: {failed}");
+        let reason = failed
+            .stderr
+            .lines()
+            .find(|line| line.starts_with("error: "))
+            .unwrap_or_else(|| panic!("{argv:?}: no error line: {failed}"));
+        assert!(
+            reason.to_lowercase().contains("storage"),
+            "{argv:?}: the reason names Task storage: {failed}"
+        );
+    }
+    let json = cli_with(&work, &["task", "list", "--json"], &storage);
+    json.expect_code(69);
+    let error = json_error(&json);
+    assert_eq!(error["exit"], 69, "{json}");
+    assert!(error["message"].is_string(), "{json}");
+    assert!(
+        !work.path().join("no-such-dir").exists(),
+        "a command does not create the storage directory"
+    );
 }
 
 #[test]

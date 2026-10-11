@@ -5,8 +5,11 @@ use kxed::app::AddrFile;
 use kxed::serde_json::{self, Value};
 use kxed::testing::EVENT_LIMIT;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::time::{Duration, Instant};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::Instant;
 
 /// 地址文件写出后才返回；`stop` 发 SIGTERM 并要求以 0 退出。
 pub struct Service {
@@ -98,9 +101,10 @@ impl Service {
     }
 }
 
+/// 连接与读取都只以 `EVENT_LIMIT` 作守护上限：主机负载高时提交会在存储上排队，短期限会把它报成用例失败。
 pub fn request(addr: SocketAddr, method: &str, path: &str) -> std::io::Result<(u16, String)> {
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(1))?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let mut stream = TcpStream::connect_timeout(&addr, EVENT_LIMIT)?;
+    stream.set_read_timeout(Some(EVENT_LIMIT))?;
     write!(
         stream,
         "{method} {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -125,8 +129,47 @@ pub fn request(addr: SocketAddr, method: &str, path: &str) -> std::io::Result<(u
     Ok((status, body.to_owned()))
 }
 
-/// 一个当前没有进程监听的本机地址。
-pub fn closed_port() -> SocketAddr {
-    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind a port");
-    listener.local_addr().expect("local address")
+/// 一个接受连接后立即关闭的本机端口：对它的请求读不到应答。端口在本值存活期间一直占着，
+/// 并发的用例拿不到它，不会出现「释放后被另一个服务绑走」的结局。
+pub struct DeadEnd {
+    addr: SocketAddr,
+    stopped: Arc<AtomicBool>,
+    accepting: Option<JoinHandle<()>>,
+}
+
+impl DeadEnd {
+    pub fn listen() -> Self {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind a port");
+        let addr = listener.local_addr().expect("local address");
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stop = stopped.clone();
+        let accepting = std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                if stop.load(Ordering::Acquire) {
+                    break;
+                }
+                drop(stream);
+            }
+        });
+        Self {
+            addr,
+            stopped,
+            accepting: Some(accepting),
+        }
+    }
+
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+}
+
+impl Drop for DeadEnd {
+    fn drop(&mut self) {
+        self.stopped.store(true, Ordering::Release);
+        // 接受线程停在 accept 上，连一次让它看到停止标记。
+        let _ = TcpStream::connect(self.addr);
+        if let Some(accepting) = self.accepting.take() {
+            let _ = accepting.join();
+        }
+    }
 }

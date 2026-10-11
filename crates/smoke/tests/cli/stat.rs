@@ -1,6 +1,6 @@
 //! `stat` 的本地统计读共用存储；`--remote` 读服务进程 management 上的 `/stat`，输出形状不随节点数变化。
 
-use crate::service::{closed_port, Service};
+use crate::service::{DeadEnd, Service};
 use crate::support::{cli, rows, until, Frozen, Workdir, PROBE_ENV};
 use kxed::serde_json::Value;
 use kxed::testing::{TestCluster, EVENT_LIMIT};
@@ -146,7 +146,9 @@ async fn remote_stat_aggregates_a_two_node_cluster_and_reports_an_unreachable_no
         gathered.code == Some(0) && node_pids(&gathered.json()) == pids
     });
 
-    let closed = closed_port().to_string();
+    // 这个地址在用例结束前一直由本用例占着：连得上，但读不到 `/stat` 的应答。
+    let dead_end = DeadEnd::listen();
+    let closed = dead_end.addr().to_string();
     let partial = cli(
         &work,
         &["stat", "--remote", &a, "--remote", &closed, "--json"],
