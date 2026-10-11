@@ -68,7 +68,8 @@ kxed_core::config_section!(
         "cookie.name",
         "cookie.protection.mode",
         "cookie.protection.key_base64"
-    ]
+    ],
+    secret_keys = ["cookie.protection.key_base64"]
 );
 
 impl ConfigSection for SessionConfig {

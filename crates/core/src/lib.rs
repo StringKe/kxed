@@ -7,6 +7,7 @@
 pub mod access;
 pub mod audit;
 mod capability;
+pub mod command;
 mod config;
 mod execution;
 mod handler;

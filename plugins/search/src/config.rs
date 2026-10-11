@@ -72,7 +72,26 @@ pub struct AnalyticsConfig {
     pub statement_timeout: Duration,
 }
 
-kxed_core::config_section!(SearchConfig, plugins = [crate::SearchPlugin]);
+kxed_core::config_section!(
+    SearchConfig,
+    plugins = [crate::SearchPlugin],
+    secret_keys = [
+        "analytics.url",
+        "elasticsearch.url",
+        "elasticsearch.password",
+        "elasticsearch.api_key",
+        "opensearch.url",
+        "opensearch.password",
+        "opensearch.api_key",
+        "clickhouse.url",
+        "clickhouse.password",
+        "meilisearch.url",
+        "meilisearch.api_key",
+        "typesense.url",
+        "typesense.api_key",
+        "lake.url"
+    ]
+);
 
 impl ConfigSection for SearchConfig {
     const NAMESPACE: &'static str = "search";

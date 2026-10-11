@@ -58,7 +58,11 @@ pub enum SqliteJournalMode {
     Off,
 }
 
-kxed_core::config_section!(DatabaseConfig, plugins = [crate::SeaOrmPlugin]);
+kxed_core::config_section!(
+    DatabaseConfig,
+    plugins = [crate::SeaOrmPlugin],
+    secret_keys = ["url"]
+);
 
 impl ConfigSection for DatabaseConfig {
     const NAMESPACE: &'static str = "database";

@@ -57,7 +57,11 @@ pub struct ReplicaSection {
     pub ignore_reconnection_errors: bool,
 }
 
-kxed_core::config_section!(RedisConfig, plugins = [crate::RedisPlugin]);
+kxed_core::config_section!(
+    RedisConfig,
+    plugins = [crate::RedisPlugin],
+    secret_keys = ["url"]
+);
 
 impl ConfigSection for RedisConfig {
     const NAMESPACE: &'static str = "redis";

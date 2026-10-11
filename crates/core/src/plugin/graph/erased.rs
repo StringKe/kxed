@@ -1,8 +1,9 @@
 //! `Plugin` 的 hook 返回 `impl Future`，不能做成 trait object；plugin 图存放的是这个对象安全的擦除层。
 
+use crate::command::RouteInfo;
 use crate::plugin::api::HookFuture;
 use crate::plugin::{Plugin, PluginBuild, PluginResult, PluginRun, PluginStop, ProcessLocalProbe};
-use crate::ProcessLocalUse;
+use crate::{ConfigRepository, ProcessLocalUse};
 
 pub(crate) trait ErasedPlugin: Send {
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult;
@@ -13,6 +14,8 @@ pub(crate) trait ErasedPlugin: Send {
     ) -> PluginResult<Vec<ProcessLocalUse>>;
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult;
+
+    fn routes(&self, config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>>;
 
     fn start(&mut self, ctx: PluginRun) -> HookFuture<'_>;
 
@@ -39,6 +42,10 @@ impl<P: Plugin> ErasedPlugin for P {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Plugin::check_config(self, probe)
+    }
+
+    fn routes(&self, config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
+        Plugin::routes(self, config)
     }
 
     fn start(&mut self, ctx: PluginRun) -> HookFuture<'_> {

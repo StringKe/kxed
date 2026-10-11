@@ -69,8 +69,16 @@ pub fn derive_call_failure(item: TokenStream) -> TokenStream {
     expand::call_failure(item)
 }
 
+/// 运维命令：`#[command(name = "orders replay")]` 给出路径，可加 `offline`、`destructive`、可重复的 `plugin = P`，`about`/`long_about` 覆盖取自 rustdoc 的说明；
+/// 无 `long`/`short` 的非 bool 字段是位置参数，`bool` 是 flag；`#[arg]` 接受 `long`、`short`、`default`、`range = 1..=N`、`help`、`value_name`、`required`、`conflicts_with`、`requires`。
+#[proc_macro_derive(Command, attributes(command, arg))]
+pub fn derive_command(item: TokenStream) -> TokenStream {
+    expand::command(item)
+}
+
 /// 配置 section：namespace 缺省取类型名去掉 `Config` 后缀的 snake_case，字段写 `#[config(default = ..)]` 给缺省值，没写的字段必填；
-/// 结构体上可写 `#[config(namespace = "..", check = f, owner = Plugin, cluster_consistent = ["key"])]`，`f(&Self) -> Result<(), String>`。
+/// 结构体上可写 `#[config(namespace = "..", check = f, owner = Plugin, cluster_consistent = ["key"])]`，`f(&Self) -> Result<(), String>`；
+/// 类型含 `Secret`/`SecretString` 的字段与 `#[config(secret)]` 字段登记为 secret，嵌套结构体里的写 `secret_keys = ["provider.api_key"]`，`config show` 不显示原值。
 #[proc_macro_derive(ConfigSection, attributes(config))]
 pub fn derive_config_section(item: TokenStream) -> TokenStream {
     expand::config_section(item)

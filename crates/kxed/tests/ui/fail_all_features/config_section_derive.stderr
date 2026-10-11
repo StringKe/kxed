@@ -4,13 +4,13 @@ error: `usize` field takes a number literal; write default = 50 without quotes
 6 |     #[config(default = "many")]
   |                        ^^^^^^
 
-error: unsupported #[config] argument on a field; expected default = value
+error: unsupported #[config] argument on a field; expected default = value or secret
   --> tests/ui/fail_all_features/config_section_derive.rs:19:14
    |
 19 |     #[config(required)]
    |              ^^^^^^^^
 
-error: unsupported #[config] argument on the struct; expected namespace = "..", check = function, owner = PluginType or cluster_consistent = ["key"]
+error: unsupported #[config] argument on the struct; expected namespace = "..", check = function, owner = PluginType, cluster_consistent = ["key"] or secret_keys = ["nested.key"]
   --> tests/ui/fail_all_features/config_section_derive.rs:24:10
    |
 24 | #[config(prefix = "mail")]

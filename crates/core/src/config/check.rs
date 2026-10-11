@@ -10,6 +10,8 @@ pub struct SectionCheck {
     pub cluster_consistent: &'static [&'static str],
     /// 读取这个 section 的 plugin；为空表示框架或应用自己读取，与注册了哪些 plugin 无关。
     pub owners: &'static [fn() -> PluginId],
+    /// 不能显示原值的键（相对 namespace 的路径），该键与它下面的全部子键都按 secret 处理。
+    pub secret_keys: &'static [&'static str],
     pub defaults: fn() -> serde_json::Value,
     pub check: fn(&ConfigRepository) -> Result<(), ConfigError>,
 }
@@ -111,7 +113,7 @@ impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
 }
 
 /// `#[derive(ConfigSection)]` 展开时的登记入口，应用与 plugin 不直接调用；`plugins = [..]` 列出读取它的 plugin，
-/// 这些 plugin 都没注册时预检不读它。
+/// 这些 plugin 都没注册时预检不读它；`secret_keys = [..]` 列出 `config show` 要隐藏原值的键。
 /// ```
 /// use kxed_core::{config_section, ConfigSection};
 /// use serde::Deserialize;
@@ -119,6 +121,7 @@ impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
 /// #[derive(Deserialize)]
 /// struct Billing {
 ///     currency: String,
+///     api_key: kxed_core::SecretString,
 /// }
 ///
 /// impl ConfigSection for Billing {
@@ -132,19 +135,21 @@ impl<E: std::fmt::Display> ConfigCheckOutcome for Result<(), E> {
 /// struct BillingPlugin;
 /// impl kxed_core::plugin::Plugin for BillingPlugin {}
 ///
-/// config_section!(Billing, plugins = [BillingPlugin], cluster_consistent = ["currency"]);
-/// assert!(kxed_core::section_checks().iter().any(|check| check.namespace == "billing"));
+/// config_section!(Billing, plugins = [BillingPlugin], cluster_consistent = ["currency"], secret_keys = ["api_key"]);
+/// let check = kxed_core::section_checks().into_iter().find(|check| check.namespace == "billing").unwrap();
+/// assert_eq!(check.secret_keys, ["api_key"]);
 /// ```
 #[doc(hidden)]
 #[macro_export]
 macro_rules! config_section {
-    ($section:ty $(, plugins = [$($plugin:ty),+ $(,)?])? $(, cluster_consistent = [$($key:literal),* $(,)?])? $(,)?) => {
+    ($section:ty $(, plugins = [$($plugin:ty),+ $(,)?])? $(, cluster_consistent = [$($key:literal),* $(,)?])? $(, secret_keys = [$($secret:literal),* $(,)?])? $(,)?) => {
         $crate::__inventory::submit! {
             $crate::SectionCheck {
                 namespace: <$section as $crate::ConfigSection>::NAMESPACE,
                 type_name: ::core::stringify!($section),
                 cluster_consistent: &[$($($key),*)?],
                 owners: &[$($($crate::plugin::PluginId::of::<$plugin>),+)?],
+                secret_keys: &[$($($secret),*)?],
                 defaults: <$section as $crate::ConfigSection>::defaults,
                 check: |repository| repository.config::<$section>().map(|_| ()),
             }

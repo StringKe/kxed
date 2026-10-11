@@ -25,7 +25,8 @@ pub struct S3Settings {
 kxed_core::config_section!(
     S3Settings,
     plugins = [crate::ObjectStorePlugin],
-    cluster_consistent = ["bucket", "region", "endpoint"]
+    cluster_consistent = ["bucket", "region", "endpoint"],
+    secret_keys = ["access_key_id", "secret_access_key"]
 );
 
 impl ConfigSection for S3Settings {

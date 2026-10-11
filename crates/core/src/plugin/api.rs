@@ -1,7 +1,8 @@
 use super::context::{PluginBuild, PluginRun, PluginStop};
 use super::error::PluginError;
 use super::{CleanupBarrier, PluginCapability, PluginCapabilityId, ProcessLocalProbe};
-use crate::ProcessLocalUse;
+use crate::command::RouteInfo;
+use crate::{ConfigRepository, ProcessLocalUse};
 use std::any::{type_name, TypeId};
 use std::fmt::{Debug, Formatter};
 use std::future::Future;
@@ -115,7 +116,7 @@ pub trait Plugin: Send + 'static {
     fn declare(&self, _declaration: &mut PluginDeclaration) {}
 
     /// 内部承担其他 plugin 职责的组合 plugin 列出它们：这些 plugin 读取的配置 section 随这个类型一起算作有读者。
-    /// 按类型声明，`KXED_CONFIG_CHECK` 预检没有实例也与 start 同一口径；不参与依赖图判定，也不进入 [`ProcessLocalProbe::registered`]，只让重复 capability 的报错给出改法。
+    /// 按类型声明，`config check` 预检没有实例也与 start 同一口径；不参与依赖图判定，也不进入 [`ProcessLocalProbe::registered`]，只让重复 capability 的报错给出改法。
     fn embedded_plugins() -> Vec<PluginId> {
         Vec::new()
     }
@@ -125,7 +126,7 @@ pub trait Plugin: Send + 'static {
     }
 
     /// 按配置与构造参数会选用的进程内实现面，只读配置、不连外部服务；build/start 与
-    /// `KXED_CONFIG_CHECK` 预检都把它交给 [`ProcessTopology::check_process_local`](crate::ProcessTopology::check_process_local)。
+    /// `config check` 预检都把它交给 [`ProcessTopology::check_process_local`](crate::ProcessTopology::check_process_local)。
     fn process_local_surfaces(
         &self,
         _probe: &ProcessLocalProbe,
@@ -133,7 +134,7 @@ pub trait Plugin: Send + 'static {
         Ok(Vec::new())
     }
 
-    /// 只凭配置与构造参数就能判定的错误，只读配置、不连外部服务；`KXED_CONFIG_CHECK` 预检对每个注册实例调用，
+    /// 只凭配置与构造参数就能判定的错误，只读配置、不连外部服务；`config check` 预检对每个注册实例调用，
     /// 实现方在自己的 `build` 或 `start` 开头调用同一函数，预检与启动因此不会给出不同结论。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)
@@ -143,6 +144,12 @@ pub trait Plugin: Send + 'static {
     /// 覆写 [`Plugin::check_config`] 的实现方在开头调用 `Self::check_type_config`，注册实例的预检与启动才覆盖同一判定。
     fn check_type_config(_probe: &ProcessLocalProbe) -> PluginResult {
         Ok(())
+    }
+
+    /// 在 `start` 里经 `http_transform` 或 `WsRoutes` 加入的路由，供离线的 `routes` 命令列出；只读配置与构造参数。
+    /// `plugins_with` 构造的实例在离线命令里不存在，它们的路由不列出。
+    fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
+        Ok(Vec::new())
     }
 
     /// 回滚时 future 会被丢弃而不再轮询：已持有的资源靠 `Drop` 或之后的 cleanup hook 释放。

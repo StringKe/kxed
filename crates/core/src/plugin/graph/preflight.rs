@@ -1,6 +1,7 @@
 use super::{resolve_graph, resolve_partial_graph, PluginRegistry, RegisteredPlugin};
+use crate::command::RouteInfo;
 use crate::plugin::{PluginError, PluginId, PluginResult, ProcessLocalProbe};
-use crate::ProcessLocalUse;
+use crate::{ConfigRepository, ProcessLocalUse};
 
 impl PluginRegistry {
     /// 已注册的 plugin 加上它们的 [`Plugin::embedded_plugins`](crate::plugin::Plugin::embedded_plugins)，用于判定配置 section 有没有读者。
@@ -30,6 +31,18 @@ impl PluginRegistry {
         self.entries
             .iter()
             .map(|entry| entry.plugin.check_config(probe))
+            .collect()
+    }
+
+    /// 离线的 `routes` 命令不启动 plugin，逐个取各条目的 [`Plugin::routes`](crate::plugin::Plugin::routes) 与条目类型。
+    #[doc(hidden)]
+    pub fn routes(
+        &self,
+        config: &ConfigRepository,
+    ) -> Vec<(PluginId, PluginResult<Vec<RouteInfo>>)> {
+        self.entries
+            .iter()
+            .map(|entry| (entry.id, entry.plugin.routes(config)))
             .collect()
     }
 

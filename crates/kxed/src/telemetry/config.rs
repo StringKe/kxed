@@ -65,7 +65,7 @@ pub(crate) struct TelemetrySettings {
     pub(crate) logs: Option<tracing::Level>,
 }
 
-kxed_core::config_section!(TelemetrySection);
+kxed_core::config_section!(TelemetrySection, secret_keys = ["otlp.headers"]);
 
 impl ConfigSection for TelemetrySection {
     const NAMESPACE: &'static str = "telemetry";

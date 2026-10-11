@@ -1,7 +1,7 @@
 mod parse;
 
 use crate::support::{core_path, CratePath};
-use parse::{container, default_field, default_namespace, DefaultField};
+use parse::{container, default_field, default_namespace, secret_key, DefaultField};
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{quote, quote_spanned};
@@ -53,6 +53,12 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
         .filter_map(|field| default_field(field).transpose())
         .collect::<syn::Result<Vec<_>>>()?;
     defaults.iter().try_for_each(literal_shape)?;
+    let mut secrets = fields
+        .named
+        .iter()
+        .filter_map(|field| secret_key(field).transpose())
+        .collect::<syn::Result<Vec<_>>>()?;
+    secrets.extend(settings.secret_keys.iter().map(syn::LitStr::value));
     let private = &core.private;
     let entries = defaults
         .iter()
@@ -86,7 +92,7 @@ fn generate(input: &DeriveInput, core: &CratePath) -> syn::Result<TokenStream2> 
             #validate
         }
 
-        #private::config_section!(#ident #plugins, cluster_consistent = [#(#keys),*]);
+        #private::config_section!(#ident #plugins, cluster_consistent = [#(#keys),*], secret_keys = [#(#secrets),*]);
     })
 }
 
