@@ -6,6 +6,7 @@ mod config;
 mod cron;
 mod dead_letters;
 mod entry;
+mod exits;
 mod help;
 mod service;
 mod signals;
