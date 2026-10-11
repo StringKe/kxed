@@ -262,7 +262,7 @@ journalctl -u kxed-liveness --since "10 minutes ago"
 
 ## 执行运维命令
 
-`kxed.service` 的环境来自 `EnvironmentFile=/etc/kxed/kxed.env`，工作目录是 `/var/lib/kxed`，运行用户是 `kxed`。ssh 登录后直接执行 `/opt/kxed/bin/kxed-full-backend task dead list` 时这三项都没有：`KXED_ENV` 与 `KXED_CONFIG_DIR` 没设，命令按缺省环境在当前目录找配置，读不到 unit 用的配置与 Task 存储。[`kxed-command.sh`](kxed-command.sh) 用 `systemd-run` 带上这三项再执行命令，随 binary 安装一次：
+`kxed.service` 的环境来自 `EnvironmentFile=/etc/kxed/kxed.env`，工作目录是 `/var/lib/kxed`，运行用户是 `kxed`。ssh 登录后直接执行 `/opt/kxed/bin/kxed-full-backend task dead list` 时这三项都没有：`KXED_ENV` 与 `KXED_CONFIG_DIR` 没设，命令按缺省环境在当前目录找配置，读不到 unit 用的配置与 Task 存储。[`kxed-command.sh`](kxed-command.sh) 用 `systemd-run` 带上这三项再执行命令。命令进程用服务的凭据连接同一批存储，脚本因此把 unit 的沙箱属性（`NoNewPrivileges`、`ProtectSystem=strict`、`UMask=0027` 等）与 `StateDirectory` 一并带上，`deploy-static` 核对两处逐项相同。随 binary 安装一次：
 
 ```bash
 sudo install -o root -g root -m 0755 deploy/ec2/kxed-command.sh /opt/kxed/bin/

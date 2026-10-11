@@ -253,7 +253,7 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
   ```
 
   要对外提供业务 TCP、UDP 时照 `k8s/full-backend` 写一个 component：入站规则用 JSON patch `op: add`、`path: /spec/ingress/-` 整条追加，带上端口。不要在已有规则上删端口，`ports` 为空的规则在 Kubernetes 里对任意来源放行全部端口。
-- EC2：env preset 与 unit 按 full-backend 写成，systemd 没有叠加层，复制后按应用删改。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），`KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字；没有注册 `SecurityPlugin` 的应用（含编入了 `security` 但不注册的）再删去 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 一行，preset 的 HTTP 绑在回环，不需要 `ALLOW_WITHOUT_SECURITY`。执行运维命令的包装脚本 `ec2/kxed-command.sh` 一并复制，改成 unit 的运行用户、工作目录、`EnvironmentFile` 与 binary 路径。unit 改 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`，overlay `tasks.toml` 的 `namespace` 同样换成应用自己的名字。
+- EC2：env preset 与 unit 按 full-backend 写成，systemd 没有叠加层，复制后按应用删改。复制一份 preset，删去 `LISTENERS__MAIN__BIND` 两行（代理配置里的 9443/9444 转发一并删除），`KXED__FABRIC__CLUSTER_ID` 换成应用自己的名字；没有注册 `SecurityPlugin` 的应用（含编入了 `security` 但不注册的）再删去 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 一行，preset 的 HTTP 绑在回环，不需要 `ALLOW_WITHOUT_SECURITY`。执行运维命令的包装脚本 `ec2/kxed-command.sh` 一并复制，binary 路径换成自己的，每个 `--property` 与 unit 里的同名行保持相同，含沙箱属性。unit 改 binary 路径、`EnvironmentFile` 与检查 `auth.toml` 的 `ExecStartPre=/usr/bin/test -r`，overlay `tasks.toml` 的 `namespace` 同样换成应用自己的名字。
 
 本目录的 `cargo xtask release --only compose`、`--only deploy-static` 只校验仓库里 full-backend 的取值，不能校验自有应用。在自己的仓库里用下面的命令校验，它们只依赖各自的工具，不需要 kxed 的 xtask：
 
@@ -262,9 +262,9 @@ Compose 与 Kubernetes 的通用模板要逐行核对下表，只追加，不删
 docker compose -f deploy/compose/n1/compose.yaml -f compose.my-app.yaml config --quiet
 # Kubernetes：渲染 overlay 并按 schema 校验
 kubectl kustomize deploy/my-app | kubeconform -strict -summary -
-# EC2：校验 unit，再用 unit 的同一份环境、运行用户与工作目录跑预检，相对路径与目录权限的结论才与正式启动一致
+# EC2：校验 unit，再经复制并改好的包装脚本跑预检，它带 unit 的环境、运行用户、工作目录与沙箱，结论才与正式启动一致
 systemd-analyze verify /etc/systemd/system/my-app.service
-sudo systemd-run --quiet --pipe --wait --property=User=my-app --property=Group=my-app --property=WorkingDirectory=/var/lib/my-app --property=EnvironmentFile=/etc/my-app/my-app.env /opt/my-app/bin/my-app config check
+sudo /opt/my-app/bin/kxed-command.sh config check
 # 任一拓扑：用部署时注入的同一组变量跑应用自己的预检
 docker run --rm --env-file my-app.env my-app:local config check
 ```

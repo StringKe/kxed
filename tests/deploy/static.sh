@@ -162,11 +162,16 @@ require_match '^ENV MALLOC_ARENA_MAX=2 \\$' examples/full-backend/Dockerfile
 # shellcheck source=tests/deploy/static-entrypoint.sh
 source tests/deploy/static-entrypoint.sh
 require_match '^ExecStartPre=/opt/kxed/bin/kxed-full-backend config check$' deploy/ec2/kxed.service
-# 运维命令的包装脚本必须带 unit 的运行用户、工作目录与环境文件，否则命令读到另一份配置与存储。
-for unit_setting in User=kxed Group=kxed WorkingDirectory=/var/lib/kxed EnvironmentFile=/etc/kxed/kxed.env; do
-  require_match "^${unit_setting}\$" deploy/ec2/kxed.service
-  require_match "--property=${unit_setting}[ \\\\]" deploy/ec2/kxed-command.sh
-done
+# 命令进程用服务的凭据执行同一份代码：unit 里除启动、重启、停机与内存上限之外的每一项，
+# 包装脚本都按同样的顺序带上，否则命令读到另一份配置，或在没有沙箱的 unit 里运行。
+unit_properties="$(sed -n '/^\[Service\]$/,/^\[Install\]$/p' deploy/ec2/kxed.service \
+  | rg -v '^(\[|$|Type=|ExecStartPre=|ExecStart=|Restart=|RestartSec=|MemoryMax=|KillSignal=|TimeoutStopSec=)')"
+command_properties="$(rg --only-matching --replace '$1' -- '--property=(\S+)' deploy/ec2/kxed-command.sh)"
+if [[ "$unit_properties" != "$command_properties" ]]; then
+  diff <(printf '%s\n' "$unit_properties") <(printf '%s\n' "$command_properties") >&2 || true
+  echo "FAIL: deploy/ec2/kxed-command.sh must pass the same properties as deploy/ec2/kxed.service, in the same order" >&2
+  exit 1
+fi
 require_match '^  /opt/kxed/bin/kxed-full-backend "[$]@"$' deploy/ec2/kxed-command.sh
 # 跳过 `--platform=...` 等 flag 取 image 引用；引用前面已声明的 stage 名不需要 digest。
 stages=()

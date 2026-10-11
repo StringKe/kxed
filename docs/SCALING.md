@@ -133,14 +133,11 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 6. 对每个进程用部署注入后的同一份环境跑 `config check` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：
 
    ```bash
-   # 按 full-backend 书写；自己的应用把 app 换成自己的 binary 名与 Pod label
+   # 按 full-backend 书写；自己的应用把 app 换成自己的 binary 名与 Pod label，只有 Kubernetes 一段用到它
    app=kxed-full-backend
-   # EC2：在每台实例上用 unit 的 EnvironmentFile、运行用户与工作目录跑预检
+   # EC2：包装脚本带上 unit 的环境文件、运行用户与工作目录，自己的应用用复制并改好的那一份
    for host in app-1 app-2 app-3; do
-     ssh "$host" sudo systemd-run --quiet --pipe --wait \
-       --property=User=kxed --property=Group=kxed --property=WorkingDirectory=/var/lib/kxed \
-       --property=EnvironmentFile=/etc/kxed/kxed.env \
-       "/opt/kxed/bin/$app" config check | grep '^cluster_consistent:' > "fingerprint-$host.txt"
+     ssh "$host" sudo /opt/kxed/bin/kxed-command.sh config check | grep '^cluster_consistent:' > "fingerprint-$host.txt"
    done
    # Kubernetes：在运行中的 Pod 里用它自己的环境跑预检
    for pod in $(kubectl -n kxed get pods -l "app.kubernetes.io/name=$app" -o name); do
