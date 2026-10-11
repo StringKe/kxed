@@ -1,11 +1,14 @@
 use super::cron::resolve;
-use super::dead::{letters_table, retry_outcome, selection};
+use super::dead::{letters_table, retry_outcome};
 use super::task::backlog_table;
+use super::{command_service, dead_name_known, process_local, NOT_OPEN};
 use crate::{
-    CronScheduleId, CronScheduleInfo, DeadLetter, DeadLetterFailure, TaskBacklog, TaskDeclaration,
-    TaskId, TaskMode, TaskRegistrationError, TaskService,
+    CronScheduleId, CronScheduleInfo, DeadCensus, DeadLetter, DeadLetterFailure, TaskBacklog,
+    TaskDeclaration, TaskId, TaskMode, TaskRegistrationError, TaskService, TaskSettings,
 };
-use kxed_core::command::{Output, USAGE_CODE};
+use kxed_core::command::{CommandExit, Output, USAGE_CODE};
+use kxed_core::plugin::AppState;
+use kxed_core::{AppCtx, StatusCode};
 use serde_json::json;
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -106,7 +109,7 @@ fn dead_letter_pages_render_as_items_and_next_with_millisecond_times() {
 }
 
 #[test]
-fn retry_keeps_the_new_ids_when_some_rows_fail_and_needs_ids_or_all() {
+fn retry_keeps_the_new_ids_when_some_rows_fail() {
     let (old, new) = (TaskId::from_bytes([1; 16]), TaskId::from_bytes([2; 16]));
     let done = retry_outcome(vec![(old, new)], Vec::new(), None);
     assert!(!done.is_failed());
@@ -129,8 +132,43 @@ fn retry_keeps_the_new_ids_when_some_rows_fail_and_needs_ids_or_all() {
             {"old_id": null, "new_id": null, "error": "storage unavailable"},
         ])
     );
-    assert_eq!(selection(&[], false).unwrap_err().code(), Some(USAGE_CODE));
-    assert!(selection(&[], true).is_ok() && selection(&[old], false).is_ok());
+}
+
+/// 死信命令的 `--name` 与 `task list --name` 同一口径：声明名、别名与存储里确有死信的旧名字放行，写错的名字是用法错误。
+#[test]
+fn dead_letter_names_must_be_declared_or_present_in_storage() {
+    let declared = [&CHARGE, &REPORT];
+    let census = vec![DeadCensus {
+        name: "Removed".to_owned(),
+        dead: 2,
+    }];
+    for name in ["Charge", "ChargeCard", "Report", "Removed"] {
+        assert!(dead_name_known(name, &declared, &census).is_ok(), "{name}");
+    }
+    let error = dead_name_known("Chrage", &declared, &census).unwrap_err();
+    assert_eq!(error.command_exit(), Some(CommandExit::Usage));
+    let message = error.to_string();
+    assert!(message.contains("Chrage"), "{message}");
+    assert!(message.contains("Charge, Removed, Report"), "{message}");
+}
+
+/// 没有共享存储的进程里，读命令与写命令同一结论：503（退出 69），原因按实际判定写，不归到某个配置键没设。
+#[tokio::test]
+async fn commands_refuse_a_task_service_without_shared_storage() {
+    let error = process_local(NOT_OPEN);
+    assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(error.code(), Some("task_process_local"));
+    let message = error.to_string();
+    assert!(message.contains("not open in this process"), "{message}");
+    assert!(!message.contains("is not set"), "{message}");
+
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    let state = AppState::with_framework_state(service.clone()).unwrap();
+    let refused = command_service(&AppCtx::new(state))
+        .err()
+        .expect("an in-memory service is refused");
+    assert_eq!(refused, error);
+    service.shutdown().await.unwrap();
 }
 
 fn schedule(byte: u8, name: Option<&str>) -> CronScheduleInfo {

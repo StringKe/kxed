@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -3926,6 +3926,51 @@ all: bool,
 ```
 
 迁移：删掉只为让运维看到原因而手写的 500 包装，直接用 `?`；要脱敏的错误（例如带连接串的数据库错误）保留自己的固定文案。靠业务 code 文本得到 64、78 的脚本改用 `usage_error(..)` 或按新的退出码分流。「二选一必填」从命令体里的判断改成字段属性 `#[arg(required_unless = "..")]`，缺参数在确认提示之前以 64 报出。手写 `ArgSpec { .. }` 的代码补 `required_unless: &[]`；`validate_as` 删除，`validate_in` 改为对已解析的值核对范围。
+
+## task-commands-storage
+
+引入提交：Unreleased
+
+`task list`、`task show`、`task cancel`、`task dead list/retry/purge`、`cron list`、`cron run` 与不带 `--remote` 的 `stat`，在本进程没有与服务进程共享的 Task 存储时以 503、code `task_process_local` 拒绝，退出 69；此前写一条 warn 并输出空结果。成因有三种，前两种的 stderr 以 `Task storage is not open in this process` 开头，第三种以 `Task storage is an in-memory SQLite database` 开头：
+
+- 应用没有 Task 声明与 durable Event 订阅者。这时只有非缺省的 SQL URL 会打开存储，缺省文件、内存 SQLite 与 Redis URL 都不打开。
+- TaskPlugin 被装成内存模式。
+- 应用有声明，`tasks.storage.url` 是内存 SQLite。存储打开了，但每个进程各有一份。
+
+同一批变化：
+
+| 命令 | 变化 |
+|---|---|
+| `task dead list/retry/purge --name` | 名字不属于任何声明、别名或现存死信时以 64 拒绝 |
+| `task dead retry`、`task dead purge` | 缺少 id 与 `--all` 时由参数解析以 64 报出，发生在确认提示之前 |
+| `task dead list --all` | 一次至多读 10000 行，未读完时结果带 `next`；`--all --after <cursor>` 续读，两者不再互斥 |
+| 本机 `stat` | 积压、死信、Cron 三段各自读取：一段失败时它的字段为 null、退出 1，原因在文本模式是 stderr 的 `note:` 行、在 `--json` 是文档里的 `errors` 数组（没有失败时为空数组）；三段都失败才以 69 报错 |
+| `about` 的 `task_storage` | 存储不会打开时显示 `not opened`，此前总是显示 URL 的 scheme |
+| `stat` 的 `cron_next_schedule` | 无名计划输出计划 id（此前是 `<task>/<task>`），值可原样交给 `cron run` |
+
+```bash
+rg -n 'task (list|show|cancel|dead)|cron (list|run)|[^-]stat( |$)' -g '*.sh' -g '*.yaml' -g '*.service' -g 'Makefile'
+```
+
+改前：
+
+```bash
+./app task dead list --all --json > dead.json   # 没有共享存储时得到空数组与退出码 0
+```
+
+改后：
+
+```bash
+after=""
+while :; do
+    page=$(./app task dead list --all ${after:+--after "$after"} --json) || exit $?
+    printf '%s\n' "$page"
+    after=$(printf '%s' "$page" | jq -r '.next // empty')
+    [ -n "$after" ] || break
+done
+```
+
+迁移：把这些命令的空输出当作「没有记录」的脚本改为检查退出码；存储没有打开时声明 Task，是内存 SQLite 时把 `tasks.storage.url` 指向服务进程用的库，只想看运行中进程的快照用 `stat --remote`。读 `stat --json` 的脚本接受计数字段为 null，原因读 `errors`。
 
 ## account-admin-set-password
 

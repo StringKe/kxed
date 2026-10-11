@@ -62,8 +62,9 @@ fn run(app: App, args: ParsedArgs) -> BuiltinFuture {
 
 async fn stat(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     let remote = args.raw(REMOTE);
+    let json = args.flag("json");
     if remote.is_empty() {
-        return local::stat(app).await;
+        return local::stat(app, json).await;
     }
     let local = remote
         .iter()
@@ -72,7 +73,6 @@ async fn stat(app: App, args: ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
         .transpose()?;
     drop(app);
     let targets = remote::targets(local, remote).await;
-    let json = args.flag("json");
     if !args.flag(CLUSTER) {
         return remote::stat(targets, json).await;
     }

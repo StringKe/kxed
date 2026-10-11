@@ -1,8 +1,5 @@
 use super::{command_service as service, unknown_task};
-use crate::{
-    CronScheduleId, CronScheduleInfo, CronTriggerError, TaskPlugin, TaskService,
-    MAX_CRON_SCHEDULE_PAGE,
-};
+use crate::{CronScheduleId, CronScheduleInfo, TaskPlugin, TaskService, MAX_CRON_SCHEDULE_PAGE};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr};
 
@@ -26,13 +23,13 @@ impl Command for CronList {
         let mut table = Table::new(["id", "name", "task", "expression", "next_due"])
             .empty("No Cron schedules.");
         for (task, info) in schedules {
-            table.push([
-                Cell::from(info.id.to_string()),
+            table.push((
+                info.id,
                 Cell::opt(info.name),
-                Cell::from(task),
-                Cell::from(info.expression),
-                Cell::from(info.next_due),
-            ]);
+                task,
+                info.expression,
+                info.next_due,
+            ));
         }
         Ok(table.into())
     }
@@ -53,15 +50,12 @@ struct CronRun {
 impl Command for CronRun {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let service = service(&ctx)?;
-        if service.process_local() {
-            return Err(CronTriggerError::ProcessLocal.into());
-        }
         let schedules = schedules(&service, None).await?;
         let id = resolve(&schedules, &self.name)?;
         let task = service.trigger_cron(id).await?;
         Ok(Record::new()
-            .field("schedule", id.to_string())
-            .field("task_id", task.to_string())
+            .field("schedule", id)
+            .field("task_id", task)
             .into())
     }
 }

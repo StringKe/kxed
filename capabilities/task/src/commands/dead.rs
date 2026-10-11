@@ -1,37 +1,38 @@
-use super::command_service as service;
+use super::{check_dead_name, command_service as service};
 use crate::{
     DeadLetter, DeadLetterCursor, DeadLetterQuery, TaskId, TaskPlugin, MAX_DEAD_LETTER_PAGE,
 };
-use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table};
+use kxed_core::command::{Cell, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr};
 
 // `--limit` 的范围写的是字面量，与存储的页上限对齐。
 const _: () = assert!(MAX_DEAD_LETTER_PAGE == 256);
 
+/// `--all` 一次命令至多读这么多行：结果在渲染前整张留在内存，死信很多时按 `next` 游标接着读。
+const ALL_ROWS: usize = 10_000;
+
 #[derive(Command)]
 #[command(
     name = "task dead list",
     plugin = TaskPlugin,
-    about = "List dead letters, oldest first, one page at a time"
+    about = "List dead letters, oldest first, one page at a time",
+    long_about = "With --all the command keeps reading pages, up to 10000 rows per run; when more remain, the result carries the next cursor and --all --after <cursor> continues from it."
 )]
 struct DeadList {
     #[arg(long, help = "Only list dead letters of this declaration")]
     name: Option<String>,
     #[arg(long, default = 64, range = 1..=256, help = "Rows per page")]
     limit: usize,
-    #[arg(
-        long,
-        conflicts_with = "all",
-        help = "The next cursor printed by the previous page"
-    )]
+    #[arg(long, help = "The next cursor printed by the previous page")]
     after: Option<DeadLetterCursor>,
-    #[arg(help = "Keep reading pages until the last one")]
+    #[arg(help = "Keep reading pages until the last one, at most 10000 rows per run")]
     all: bool,
 }
 
 impl Command for DeadList {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let service = service(&ctx)?;
+        check_dead_name(&service, self.name.as_deref()).await?;
         let mut letters = Vec::new();
         let mut after = self.after;
         loop {
@@ -43,11 +44,17 @@ impl Command for DeadList {
             let page = service.dead_letters(query).await?;
             letters.extend(page.letters);
             after = page.next;
-            if !self.all || after.is_none() {
+            if !self.all || after.is_none() || letters.len() >= ALL_ROWS {
                 break;
             }
         }
-        Ok(letters_table(letters, after).into())
+        let mut table = letters_table(letters, after);
+        if self.all && after.is_some() {
+            table = table.note(format!(
+                "stopped after {ALL_ROWS} dead letters; pass the next cursor to --after to continue"
+            ));
+        }
+        Ok(table.into())
     }
 }
 
@@ -60,13 +67,13 @@ pub(super) fn letters_table(letters: Vec<DeadLetter>, next: Option<DeadLetterCur
             .failure
             .map(|failure| (failure.code, failure.message))
             .unzip();
-        table.push([
-            Cell::from(letter.id.to_string()),
-            Cell::from(letter.name),
-            Cell::from(letter.dead_at),
+        table.push((
+            letter.id,
+            letter.name,
+            letter.dead_at,
             Cell::opt(code),
             Cell::opt(message),
-        ]);
+        ));
     }
     table
 }
@@ -79,7 +86,7 @@ pub(super) fn letters_table(letters: Vec<DeadLetter>, next: Option<DeadLetterCur
     long_about = "Each dead letter is admitted as a new Task with the same declaration and input. The result lists the old and new ids; rows that could not be requeued carry the error and the command exits 1."
 )]
 struct DeadRetry {
-    #[arg(help = "Ids of the dead letters to requeue")]
+    #[arg(required_unless = "all", help = "Ids of the dead letters to requeue")]
     ids: Vec<TaskId>,
     #[arg(conflicts_with = "ids", help = "Requeue every dead letter")]
     all: bool,
@@ -93,8 +100,8 @@ struct DeadRetry {
 
 impl Command for DeadRetry {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        selection(&self.ids, self.all)?;
         let service = service(&ctx)?;
+        check_dead_name(&service, self.name.as_deref()).await?;
         let mut requeued = Vec::new();
         let mut failed = Vec::new();
         for id in self.ids {
@@ -140,17 +147,13 @@ pub(super) fn retry_outcome(
     let partial = !failed.is_empty() || aborted.is_some();
     let mut table = Table::new(["old_id", "new_id", "error"]).empty("No dead letters.");
     for (old, new) in requeued {
-        table.push([
-            Cell::from(old.to_string()),
-            Cell::from(new.to_string()),
-            Cell::Null,
-        ]);
+        table.push((old, new, Cell::Null));
     }
     for (id, error) in failed {
-        table.push([Cell::from(id.to_string()), Cell::Null, Cell::from(error)]);
+        table.push((id, Cell::Null, error));
     }
     if let Some(error) = aborted {
-        table.push([Cell::Null, Cell::Null, Cell::from(error)]);
+        table.push((Cell::Null, Cell::Null, error));
     }
     let output = Output::from(table);
     if partial {
@@ -169,7 +172,7 @@ pub(super) fn retry_outcome(
     long_about = "A purged dead letter cannot be requeued any more; the terminal-record retention path deletes it."
 )]
 struct DeadPurge {
-    #[arg(help = "Ids of the dead letters to purge")]
+    #[arg(required_unless = "all", help = "Ids of the dead letters to purge")]
     ids: Vec<TaskId>,
     #[arg(conflicts_with = "ids", help = "Purge every dead letter")]
     all: bool,
@@ -183,8 +186,8 @@ struct DeadPurge {
 
 impl Command for DeadPurge {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        selection(&self.ids, self.all)?;
         let service = service(&ctx)?;
+        check_dead_name(&service, self.name.as_deref()).await?;
         let mut purged = 0;
         for batch in self.ids.chunks(MAX_DEAD_LETTER_PAGE) {
             purged += service.purge_dead(batch.iter().copied()).await?;
@@ -206,11 +209,4 @@ impl Command for DeadPurge {
         }
         Ok(Record::new().field("purged", purged).into())
     }
-}
-
-pub(super) fn selection(ids: &[TaskId], all: bool) -> Result<(), AppErr> {
-    if ids.is_empty() && !all {
-        return Err(usage_error("pass dead-letter ids or --all"));
-    }
-    Ok(())
 }

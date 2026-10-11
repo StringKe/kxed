@@ -112,7 +112,7 @@ order  7
 
 | 命令 | 作用 |
 |---|---|
-| `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端与监听地址 |
+| `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端（存储不会打开时是 `not opened`）与监听地址 |
 | `routes [--path <prefix>]` | 应用、plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听 |
 | `config check` | 按 serve 会用的配置预检，通过退出 0、失败退出 78，见 [配置预检](../CONFIGURATION.md#配置预检) |
 | `config show [<namespace>] [--all]` | 生效的配置值，参数可以是 namespace 或键前缀，secret 显示为 `<redacted>` |
@@ -120,18 +120,18 @@ order  7
 | `resident list` | 声明的 Resident、各自处理的消息与容量参数 |
 | `task list [--name <task>]` | 按声明汇总共享存储里的积压；存储里有、binary 里没有声明的名字标为 `undeclared` |
 | `task show <id>`、`task cancel <id>` | 按 id 查看与取消 Task |
-| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信，每页 1 到 256 条；`--all` 翻到最后一页 |
+| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信，每页 1 到 256 条；`--all` 一次至多读 10000 行，没读完时结果带 `next`，用 `--all --after <next>` 续读 |
 | `task dead retry <id>…`、`task dead retry --all [--name <task>]` | 重放死信，id 与 `--all` 二选一；输出 `old_id`、`new_id`、`error`，有一条没能重放时已重放的照常列出，命令以 1 退出 |
 | `task dead purge <id>…`、`task dead purge --all [--name <task>]` | 清除死信，id 与 `--all` 二选一；破坏性命令 |
 | `cron list [--task <name>]`、`cron run <name>` | 列出计划与下次触发时刻；`cron run` 立即提交一次，不推进游标 |
-| `stat` | Task 存储的统计 |
+| `stat` | Task 存储的统计：积压、死信与 Cron 三段各自读取，某一段失败时其余段照常输出，命令以 1 退出，原因在 stderr 的 `note:` 行，`--json` 下在 `errors` 数组。Redis 存储下积压与死信的普查逐条读记录，耗时随记录数增长，受 `tasks.storage.startup_timeout`（缺省 10s）约束 |
 | `stat --remote [<host:port>]…` | 读运行中进程 management 端口的 `/stat`，可写多次，不带值时取本机的服务进程；每节点一行，`--json` 是 `{nodes, total}` |
 | `stat --remote <host:port> --cluster` | 由这一个节点经集群收集全部成员的快照；`--cluster` 必须与 `--remote` 一起用，且 `--remote` 只能解析出一个地址 |
 | `help [<command>]` | 帮助 |
 
 选入的 plugin 各自带命令：`migrate status/up/down`（SeaORM 迁移，需要 `seaorm-migration` feature）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`，只在对应 plugin 注册时出现；执行一条 plugin 没注册的命令时，报错会指出它属于哪个 plugin。
 
-全局选项 `--json` 让结果输出成一份 JSON 文档，`--env <name>` 切换环境，`-v` 打开 info 日志；日志与错误写 stderr，stdout 只有结果。名字写错的过滤条件（`task list --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
+全局选项 `--json` 让结果输出成一份 JSON 文档，`--env <name>` 切换环境，`-v` 打开 info 日志；日志与错误写 stderr，stdout 只有结果。名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
 
 ## 写一条命令
 
@@ -160,7 +160,11 @@ order  7
 | `ctx.broadcast(topic, event)` | 没有投递对象，返回 `Ok`，没有人收到 |
 | `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表 |
 
-要从命令里通知在线用户，提交一个 Task，在它的 `run` 里 `push` 或 `broadcast`，由服务进程执行。Task 存储是显式内存模式时命令进程有自己的一份空存储，看不到服务进程的 Task，命令在 stderr 写一条警告。
+要从命令里通知在线用户，提交一个 Task，在它的 `run` 里 `push` 或 `broadcast`，由服务进程执行。
+
+读写进程内存储的命令以 69 拒绝，读命令也不输出空结果：命令进程没有与服务进程共享的 Task 存储时（应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，或 `tasks.storage.url` 是内存 SQLite）`task`、`cron` 命令与本机 `stat` 拒绝，`auth` 与 `session` 命令在进程内 store 上同样拒绝。`migrate`、`search` 与 `fly` 命令不做这项判定：`database.url` 是内存 SQLite 时它们在命令进程自己的空库上执行。
+
+缺省的 SQLite 文件按工作目录解析，换一个目录执行命令会新建一份空库，这时 stderr 有一条带文件绝对路径的警告，改法见[排查](troubleshooting.md)。
 
 ## 退出码
 

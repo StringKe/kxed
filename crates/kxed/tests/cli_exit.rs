@@ -267,3 +267,32 @@ async fn a_destructive_command_checks_its_arguments_before_asking() {
     assert_eq!(wiped["wiped"], 2, "{wiped}");
 }
 
+/// 没有与服务进程共享的 Task 存储时，读命令与写命令同一结论：以 69 拒绝，不输出一张空表。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn task_commands_refuse_a_storage_that_serving_processes_do_not_share() {
+    for argv in [
+        &["task", "list"][..],
+        &["task", "dead", "list"][..],
+        &["task", "dead", "purge", "--all", "--force"][..],
+        &["cron", "list"][..],
+        &["cron", "run", "nightly"][..],
+        &["stat"][..],
+    ] {
+        let outcome = call(argv).await;
+        assert_eq!(outcome.code, 69, "{argv:?}: {}", outcome.stderr);
+        assert!(outcome.stdout.is_empty(), "{argv:?}: {}", outcome.stdout);
+        assert!(
+            outcome
+                .stderr
+                .contains("Task storage is not open in this process"),
+            "{argv:?}: {}",
+            outcome.stderr
+        );
+    }
+    let about = call(&["about", "--json"]).await;
+    let about: Value = serde_json::from_str(&about.stdout).expect("about is one document");
+    assert_eq!(
+        about["task_storage"], "not opened",
+        "about agrees with the commands: {about}"
+    );
+}

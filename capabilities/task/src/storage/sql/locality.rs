@@ -7,6 +7,19 @@ impl SqlTaskStoreConfig {
     pub fn locality(&self) -> TaskStoreLocality {
         locality_of(self.url.expose_secret())
     }
+
+    /// 相对路径的 SQLite 文件此刻不存在时给出它的绝对路径：命令进程据此提示本次打开新建了一份空库。
+    pub(crate) fn missing_relative_file(&self) -> Option<std::path::PathBuf> {
+        let url = self.url.expose_secret();
+        if locality_of(url) != TaskStoreLocality::SqliteRelativePath {
+            return None;
+        }
+        let rest = url.strip_prefix("sqlite:")?;
+        let rest = rest.strip_prefix("//").unwrap_or(rest);
+        let path = rest.split_once('?').map_or(rest, |(path, _)| path);
+        let file = std::env::current_dir().ok()?.join(path);
+        (!file.exists()).then_some(file)
+    }
 }
 
 pub(super) fn locality_of(url: &str) -> TaskStoreLocality {
@@ -82,6 +95,24 @@ mod tests {
             ("mysql://kxed@db/kxed", TaskStoreLocality::Shared),
         ] {
             assert_eq!(locality_of(url), locality, "{url}");
+        }
+    }
+
+    #[test]
+    fn only_a_relative_file_that_does_not_exist_yet_is_reported_missing() {
+        let config = |url: &str| crate::storage::SqlTaskStoreConfig {
+            url: url.to_owned().into(),
+            ..Default::default()
+        };
+        let missing = config("sqlite://kxed-no-such-file.sqlite?mode=rwc").missing_relative_file();
+        assert!(missing.is_some_and(|file| file.is_absolute()));
+        for url in [
+            "sqlite://Cargo.toml?mode=rwc",
+            "sqlite:///nonexistent/kxed-no-such-file.sqlite",
+            "sqlite::memory:",
+            "postgres://kxed@db/kxed",
+        ] {
+            assert_eq!(config(url).missing_relative_file(), None, "{url}");
         }
     }
 

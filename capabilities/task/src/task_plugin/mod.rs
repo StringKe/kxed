@@ -193,9 +193,15 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             config.actor_id = ctx
                 .config::<kxed_core::audit::AuditConfig>()?
                 .actor_id_kind();
+            let created = kxed_core::command::CommandProcess::active(&ctx.app_state())
+                .then(|| config.missing_relative_file())
+                .flatten();
             let store = crate::storage::SqlTaskStore::connect(config)
                 .await
                 .map_err(|error| error.to_string())?;
+            if let Some(file) = created {
+                tracing::warn!(file = %file.display(), "Task storage file did not exist and was created by this command: tasks.storage.url is a relative SQLite path resolved against the working directory, so this command does not see the Tasks of a server started in another directory; run it in the server's working directory or set an absolute path");
+            }
             self.store = Some(Arc::new(store.clone()));
             self.owned_store = Some(store);
         }

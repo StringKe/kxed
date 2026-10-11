@@ -1,8 +1,11 @@
 use super::aggregate::outcome;
+use super::cluster::nodes_of;
+use super::local::{cron_run_name, report, section};
 use crate::protocol::http::stat::{
-    ConnectionsStat, FabricStat, HttpStat, LogStat, NodeStat, PresenceStat, ProcessStat, TaskStat,
+    ClusterNode, ClusterStat, ConnectionsStat, FabricStat, HttpStat, LogStat, NodeStat,
+    PresenceStat, ProcessStat, TaskStat,
 };
-use kxed_core::command::{Cell, Output, Table};
+use kxed_core::command::{Cell, Output, Record, Table};
 use serde_json::json;
 
 fn node(in_flight: u64, cluster_online: u64, live_nodes: u64) -> NodeStat {
@@ -141,6 +144,120 @@ fn a_single_node_has_the_same_shape_as_many() {
     assert_eq!(document["nodes"][0]["error"], json!(null));
     assert_eq!(document["total"]["http_in_flight"], 1);
     assert_eq!(document["total"]["versions"], json!(["1.0.0"]));
+}
+
+/// 远端节点的数值不可信：伪造的大数让合计停在上限，不回绕也不 panic。
+#[test]
+fn hostile_counters_saturate_instead_of_overflowing() {
+    let nodes = || {
+        vec![
+            ("a:1".to_owned(), Ok(node(u64::MAX, 1, 1))),
+            ("b:1".to_owned(), Ok(node(7, 1, 1))),
+        ]
+    };
+    let (_, table) = table(nodes());
+    let total = &table.rows()[2];
+    assert_eq!(
+        column(&table, total, "http_in_flight"),
+        Cell::Uint(u64::MAX)
+    );
+    let (_, document) = document(nodes());
+    assert_eq!(document["total"]["http_in_flight"], json!(u64::MAX));
+}
+
+/// 成员既没有快照也没有原因时仍算没取到，整体退出 69。
+#[test]
+fn a_cluster_member_without_a_snapshot_is_an_error_row() {
+    let cluster = ClusterStat {
+        collected_by: "a".to_owned(),
+        nodes: vec![
+            ClusterNode {
+                node: "a".to_owned(),
+                stat: Some(node(1, 2, 2)),
+                error: None,
+            },
+            ClusterNode {
+                node: "b".to_owned(),
+                stat: None,
+                error: Some("Timeout".to_owned()),
+            },
+            ClusterNode {
+                node: "c".to_owned(),
+                stat: None,
+                error: None,
+            },
+        ],
+    };
+    let (code, document) = document(nodes_of(cluster));
+    assert_eq!(code, 69);
+    assert_eq!(document["total"]["reachable"], 1);
+    assert_eq!(document["nodes"][1]["error"], "Timeout");
+    assert_eq!(document["nodes"][2]["error"], "no snapshot");
+    assert_eq!(document["nodes"][0]["stat"]["process"]["pid"], 7);
+}
+
+/// `cron_next_schedule` 的值能原样交给 `cron run`：有名计划写 `<task>/<name>`，无名计划写计划 id。
+#[test]
+fn the_next_schedule_is_written_the_way_cron_run_accepts_it() {
+    assert_eq!(
+        cron_run_name("Settle", Some("nightly"), &"00ff"),
+        "Settle/nightly"
+    );
+    assert_eq!(cron_run_name("Settle", None, &"00ff"), "00ff");
+}
+
+/// 普查超时与存储故障分开说：超时点出要调的键，故障带上原因；失败的段没有值。
+#[test]
+fn a_failed_section_names_its_cause() {
+    let mut failures = Vec::new();
+    let read: Option<u64> = section(&mut failures, "redis", "backlog", Ok::<_, String>(3));
+    assert_eq!(read, Some(3));
+    let timed_out: Option<u64> = section(
+        &mut failures,
+        "redis",
+        "backlog",
+        Err(kxed_task::TaskControlError::Timeout),
+    );
+    let failed: Option<u64> = section(
+        &mut failures,
+        "redis",
+        "Cron schedules",
+        Err("connection refused".to_owned()),
+    );
+    assert_eq!((timed_out, failed), (None, None));
+    assert_eq!(failures.len(), 2, "{failures:?}");
+    assert!(
+        failures[0].contains("backlog") && failures[0].contains("tasks.storage.startup_timeout"),
+        "{failures:?}"
+    );
+    assert!(
+        failures[1].contains("Cron schedules") && failures[1].contains("connection refused"),
+        "{failures:?}"
+    );
+}
+
+/// 失败段的原因跟着结果走：文本模式是 note，`--json` 是 `errors` 数组；没有失败时 `errors` 是空数组。
+#[test]
+fn a_partial_local_stat_carries_its_causes_in_the_result() {
+    let record = || Record::new().field("dead_letters", Cell::Null);
+    let failures = || vec!["reading dead letters failed: connection refused".to_owned()];
+
+    let text = report(record(), failures(), false);
+    assert!(text.is_failed());
+    match text.body() {
+        Output::Record(record) => assert_eq!(record.notes(), failures()),
+        other => panic!("text mode renders a record, got {other:?}"),
+    }
+    let document = report(record(), failures(), true);
+    assert!(document.is_failed());
+    assert_eq!(
+        document.to_json(),
+        json!({"dead_letters": null, "errors": failures()})
+    );
+
+    let whole = report(record(), Vec::new(), true);
+    assert!(!whole.is_failed());
+    assert_eq!(whole.to_json()["errors"], json!([]));
 }
 
 #[test]

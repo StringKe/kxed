@@ -74,17 +74,17 @@ pub(super) fn backlog_table(
             continue;
         }
         let waiting = counts.mapping + counts.waiting_children + counts.reducing;
-        table.push([
-            Cell::from(counts.name),
-            Cell::from(declaration.map_or("undeclared", |declaration| mode(declaration.mode))),
+        table.push((
+            counts.name,
+            declaration.map_or("undeclared", |declaration| mode(declaration.mode)),
             Cell::opt(declaration.map(|declaration| declaration.queue)),
             Cell::opt(declaration.map(|declaration| declaration.version)),
-            Cell::from(counts.scheduled),
-            Cell::from(counts.queued),
-            Cell::from(counts.running),
-            Cell::from(waiting),
-            Cell::from(counts.unfinished),
-        ]);
+            counts.scheduled,
+            counts.queued,
+            counts.running,
+            waiting,
+            counts.unfinished,
+        ));
     }
     if let (Some(only), true) = (only, table.rows().is_empty()) {
         let declared = declared.iter().map(|declaration| declaration.identity);
@@ -126,7 +126,7 @@ impl Command for TaskShow {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let info = service(&ctx)?.inspect_any(self.id).await?;
         let mut record = Record::new()
-            .field("id", info.id.to_string())
+            .field("id", info.id)
             .field("name", info.name)
             .field("version", info.version)
             .field("status", info.status.as_str());
@@ -157,7 +157,7 @@ impl Command for TaskCancel {
             CancelOutcome::TooLate { status } => (false, status.to_string()),
         };
         Ok(Record::new()
-            .field("id", self.id.to_string())
+            .field("id", self.id)
             .field("cancelled", cancelled)
             .field("status", status)
             .into())

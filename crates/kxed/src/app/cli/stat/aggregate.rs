@@ -20,7 +20,7 @@ const COLUMNS: [&str; 12] = [
     "fabric_live",
 ];
 
-type Node = (String, Result<NodeStat, String>);
+pub(super) type Node = (String, Result<NodeStat, String>);
 
 /// 输出形状不随节点数变化：文本是每节点一行的表（多于一个节点时末行 TOTAL），`--json` 是 `{nodes, total}`，
 /// 完整快照（含 plugin 段落）在 `nodes[].stat` 里。有节点取不到快照时整体退出 69，其余节点照常输出。
@@ -90,8 +90,11 @@ fn mailbox(stat: &NodeStat) -> u64 {
         .map_or(0, |resident| resident.mailbox_depth)
 }
 
+/// 数值来自远端节点，不可信：饱和相加，伪造的大数只会停在 `u64::MAX`，不会让命令 panic 或回绕。
 fn sum(stats: &[&NodeStat], field: fn(&NodeStat) -> u64) -> u64 {
-    stats.iter().map(|stat| field(stat)).sum()
+    stats
+        .iter()
+        .fold(0, |total, stat| total.saturating_add(field(stat)))
 }
 
 /// 各节点各自的集群视图，去重后升序；多于一个值说明视图不一致，可能是分区或成员尚未收敛。

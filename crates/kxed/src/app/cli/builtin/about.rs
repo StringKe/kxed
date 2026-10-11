@@ -42,8 +42,10 @@ fn about(app: &App) -> Result<Record, AppErr> {
         .collect();
     let task_storage = if app.task_store.is_some() {
         "custom".to_owned()
-    } else {
+    } else if DefaultAssembly::opens_task_storage(&parts.task_storage) {
         parts.task_storage.scheme().to_owned()
+    } else {
+        "not opened".to_owned()
     };
     let capabilities: Vec<String> = parts
         .fabric

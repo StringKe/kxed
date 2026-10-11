@@ -19,7 +19,8 @@ use tokio_util::task::AbortOnDropHandle;
 
 /// 服务端 operations 端点的超时是 5s，`--cluster` 的单节点期限 2s 也在其内，客户端多留一点余量。
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(6);
-const NODE_BODY_LIMIT: usize = 1 << 20;
+/// 一个节点的快照连同 plugin 段落的响应体上限；`--cluster` 的上限由它乘成员数上限得到。
+pub(super) const NODE_BODY_LIMIT: usize = 1 << 20;
 const NOT_SERVED: &str = "server.management.bind is not set on the target";
 
 /// 一个要查询的地址；解析失败的目标也保留下来，在表里占一行 ERROR。

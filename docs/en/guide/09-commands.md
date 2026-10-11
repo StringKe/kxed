@@ -112,7 +112,7 @@ Once the service process has put that charge into the dead letters, `cargo run -
 
 | Command | Purpose |
 |---|---|
-| `about` | Versions, compiled features, registered plugins, the Task storage backend and the listen addresses |
+| `about` | Versions, compiled features, registered plugins, the Task storage backend (`not opened` when the storage will not be opened) and the listen addresses |
 | `routes [--path <prefix>]` | HTTP and WebSocket routes of the application, plugins and kxed, and the listener each one is on |
 | `config check` | Checks the configuration `serve` would use; exits 0 on pass and 78 on failure, see [the config check](../../CONFIGURATION.md#配置预检) |
 | `config show [<namespace>] [--all]` | Effective configuration values; the argument is a namespace or a key prefix, and secrets show as `<redacted>` |
@@ -120,18 +120,18 @@ Once the service process has put that charge into the dead letters, `cargo run -
 | `resident list` | Declared Residents, the messages each one handles and its limits |
 | `task list [--name <task>]` | Backlog in the shared storage per declaration; names stored but not declared in the binary are marked `undeclared` |
 | `task show <id>`, `task cancel <id>` | Look up and cancel a Task by id |
-| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | Lists dead letters, 1 to 256 per page; `--all` walks to the last page |
+| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | Lists dead letters, 1 to 256 per page; `--all` reads at most 10000 rows at a time, the result carries `next` when more remain, and `--all --after <next>` continues |
 | `task dead retry <id>…`, `task dead retry --all [--name <task>]` | Replays dead letters, by ids or with `--all`; prints `old_id`, `new_id` and `error`, and when one row cannot be replayed the replayed rows are still listed and the command exits 1 |
 | `task dead purge <id>…`, `task dead purge --all [--name <task>]` | Purges dead letters, by ids or with `--all`; destructive |
 | `cron list [--task <name>]`, `cron run <name>` | List schedules and their next due time; `cron run` submits once right away without moving the cursor |
-| `stat` | Task storage statistics |
+| `stat` | Task storage statistics: backlog, dead letters and Cron are read separately, so when one section fails the others are still printed and the command exits 1; the cause is a `note:` line on stderr, or the `errors` array under `--json`. On Redis storage the backlog and dead letter census reads record by record, takes longer as records grow and is bounded by `tasks.storage.startup_timeout` (10s by default) |
 | `stat --remote [<host:port>]…` | Reads `/stat` on the management port of running processes; repeatable, and without a value it finds the service process on this machine. One row per node, and `--json` is `{nodes, total}` |
 | `stat --remote <host:port> --cluster` | That one node gathers the snapshot of every member through the cluster; `--cluster` needs `--remote`, and `--remote` must resolve to a single address |
 | `help [<command>]` | Help |
 
 Plugins that are compiled in bring their own commands: `migrate status/up/down` (SeaORM migrations, behind the `seaorm-migration` feature), `search status`, `search dead list/retry`, `search relay run`, `auth sessions/revoke/prune`, `session stat` and `fly tenant/user/member/totp`, each shown only when its plugin is registered; running a command whose plugin is not registered reports which plugin it belongs to.
 
-The global option `--json` prints the result as one JSON document, `--env <name>` switches the environment and `-v` turns on info logs; logs and errors go to stderr, and stdout holds only the result. A mistyped filter (`task list --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
+The global option `--json` prints the result as one JSON document, `--env <name>` switches the environment and `-v` turns on info logs; logs and errors go to stderr, and stdout holds only the result. A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
 
 ## Write a command
 
@@ -160,7 +160,11 @@ Capabilities that write to shared storage take effect; capabilities that depend 
 | `ctx.broadcast(topic, event)` | Has no one to deliver to, returns `Ok`, and nobody receives it |
 | `is_online`, `online_count`, `topic_members` | An empty view: `false`, 0 and an empty list |
 
-To notify online users from a command, submit a Task and `push` or `broadcast` in its `run`; a service process runs it. With the explicit in-memory Task storage the command process has its own empty storage and cannot see the service processes' Tasks, and the command writes a warning to stderr.
+To notify online users from a command, submit a Task and `push` or `broadcast` in its `run`; a service process runs it.
+
+Commands that read or write process-local storage are refused with 69, and read commands do not print an empty result either: when the command process has no Task storage shared with the service processes (the app declares no Task and no durable subscriber so the storage is not opened, TaskPlugin runs in its in-memory mode, or `tasks.storage.url` is an in-memory SQLite) the `task` and `cron` commands and the local `stat` are refused, and so are the `auth` and `session` commands on a process-local store. The `migrate`, `search` and `fly` commands do not make this check: when `database.url` is an in-memory SQLite they run on the command process's own empty database.
+
+The default SQLite file is resolved against the working directory, so a command run from another directory creates a new empty database; stderr then carries a warning with the absolute path of the file, and [troubleshooting](troubleshooting.md) has the fix.
 
 ## Exit codes
 

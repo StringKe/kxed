@@ -171,7 +171,10 @@
 - `kxed::prelude` 不再导出 `Table`、`Record`、`Cell`（与 `sea_orm_migration::prelude::*` 的 `Table` 撞名），命令文件写 `use kxed::command::{Cell, Record, Table};`；`Table::row`/`push` 改收 `IntoRow`（元组、`[Cell; N]`、`Vec`），不再收任意迭代器。见 [command-output](docs/UPGRADING.md#command-output)。
 - 命令进程的退出码不再按 `AppErr` 的 code 文本判定：只有 `usage_error` 与框架自己的错误带退出类别，业务错误自取 `usage`、`config`、`panic`、`interrupted` 等 code 时按状态码以 1 或 69 退出；命令体里的 `AppErr::internal`、`?` 带出的 `String`、`io::Error` 在 `error:` 行与 `--json` 的 message 里显示原文，`ConfigError` 以 78 退出。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - 命令体成功、停机收尾失败时结果照常写到 stdout，stderr 另报一条说明命令已执行的错误，退出码 1（此前丢弃结果）。见 [command-exit](docs/UPGRADING.md#command-exit)。
+- 没有与服务进程共享的 Task 存储时（应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，或 `tasks.storage.url` 是内存 SQLite），`task`、`cron` 全部命令与本机 `stat` 以 503、code `task_process_local` 拒绝，退出 69；此前只写一条 warn 并输出空结果。见 [task-commands-storage](docs/UPGRADING.md#task-commands-storage)。
 - 破坏性命令先校验参数再要求确认，参数组合不对时以 64 报出，不会先要求 `--force`。见 [command-exit](docs/UPGRADING.md#command-exit)。
+- `task dead retry`/`purge` 缺少 id 与 `--all` 时由参数解析以 64 报出；`task dead list`/`retry`/`purge` 的 `--name` 写错时以 64 拒绝；`task dead list --all` 一次至多读 10000 行，未读完时结果带 `next`，`--all --after <cursor>` 续读（两者不再互斥）。见 [task-commands-storage](docs/UPGRADING.md#task-commands-storage)。
+- 本机 `stat` 的积压、死信、Cron 三段各自读取：一段失败时它的字段为 null、退出 1，原因在文本模式是 stderr 的 `note:` 行、在 `--json` 是 `errors` 数组，三段都失败才以 69 报错；`about` 的 `task_storage` 在存储不会打开时显示 `not opened`；`cron_next_schedule` 对无名计划输出计划 id（此前是 `<task>/<task>`）。见 [task-commands-storage](docs/UPGRADING.md#task-commands-storage)。
 - management `GET /stat` 与 `/metrics` 共用 scrape 通道：快照并发占满时返回 503，不再占用留给探针的 operations 名额。见 [command-output](docs/UPGRADING.md#command-output)。
 - `config show` 的键名兜底新增 `passphrase`、`authorization`、`bearer`、`dsn`，并忽略结尾的 `base64`、`b64`、`pem`、`hex`；URL 里 scheme 之后没有 `:` 的 userinfo（`https://TOKEN@host`、`postgres://user@host`）整段显示为 `<redacted>`。见 [command-output](docs/UPGRADING.md#command-output)。
 - `kxed_core::command::ArgSpec` 新增字段 `required_unless`，手写 `ArgSpec` 的代码要补 `required_unless: &[]`；`validate_as` 删除，`validate_in` 改为对已解析的值核对范围。见 [command-exit](docs/UPGRADING.md#command-exit)。
@@ -189,6 +192,7 @@
 - `AppErr::internal_cause()`、`Cell::display`、`Table::note`、`Record::note`、`CommandProcess::offline`；kxed-task 的 `TaskId`、`CronScheduleId` 可直接作表格与键值结果的一格。
 - 离线命令（`offline`）里用到 plugin state 或得到 503 类错误时，报错指向去掉 `offline`。
 - 不经 `#[kxed::main]` 的 binary 带着本 App 的命令词启动时写一条 warn，说明命令行分发没有发生。
+- 命令进程打开的 `tasks.storage.url` 是相对路径 SQLite 且文件由本次命令新建时写一条 warn，给出文件的绝对路径与改法。
 
 - 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
 - 授权：`Grants::roles_only(roles)` 与 `Grants::permissions_only(permissions)` 构造只有角色或只有权限的 `Grants`。

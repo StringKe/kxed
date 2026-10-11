@@ -94,8 +94,8 @@ pub enum CronTriggerError {
     Lookup(#[source] CronLookupError),
     #[error("{0}")]
     Submit(#[source] crate::TaskSubmitError),
-    /// 内存模式：命令进程的计划与服务进程不共享。
-    #[error("Cron schedules live in each process's memory; set tasks.storage.url to trigger them from a command")]
+    /// 本进程没有共享的 Task 存储（显式内存模式，或缺省存储没有打开）：计划各进程一份，触发不到服务进程的计划。
+    #[error("Cron schedules live in this process's memory because Task storage is in-memory or not opened; a command cannot trigger the schedules of serving processes")]
     ProcessLocal,
 }
 

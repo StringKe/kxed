@@ -84,6 +84,13 @@ impl TaskService {
     pub(crate) fn process_local(&self) -> bool {
         self.inner.durable.get().is_none()
     }
+
+    /// 内存 SQLite 打开了也是每个进程各一份，命令进程同样看不到服务进程的记录。
+    pub(crate) fn in_memory_sqlite(&self) -> bool {
+        self.inner.store_scope.get().is_some_and(|scope| {
+            scope.locality() == crate::storage::TaskStoreLocality::SqliteInMemory
+        })
+    }
 }
 
 #[cfg(test)]

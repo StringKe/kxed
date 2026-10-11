@@ -35,23 +35,28 @@ impl DefaultAssembly {
     }
 
     /// 没有 Task 声明与 durable 订阅者时只有 `.within` 用得到存储，缺省 SQLite 文件不会是业务库，不为它建文件；
-    /// `tasks.storage.url` 指向别的 SQL 库时照样打开。`install` 与预检用同一份构造，Task 存储的进程内判定才一致。
+    /// `tasks.storage.url` 指向别的 SQL 库时照样打开。`about` 用同一判定显示存储，与命令实际看到的一致。
+    pub(crate) fn opens_task_storage(task_storage: &crate::runtime::TaskStorageBackend) -> bool {
+        let declared =
+            kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
+        let joinable = match task_storage {
+            crate::runtime::TaskStorageBackend::Sql(config) => !config.is_default_or_memory(),
+            #[cfg(feature = "task-redis")]
+            crate::runtime::TaskStorageBackend::Redis(_) => false,
+        };
+        declared || joinable
+    }
+
+    /// `install` 与预检用同一份构造，Task 存储的进程内判定才一致。
     pub(crate) fn task_plugin(
         task: kxed_task::TaskSettings,
         task_storage: crate::runtime::TaskStorageBackend,
         store: Option<Arc<dyn kxed_task::storage::TaskStore>>,
     ) -> kxed_task::TaskPlugin {
         let plugin = kxed_task::TaskPlugin::new(task);
-        let declared =
-            kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
-        let joinable = match &task_storage {
-            crate::runtime::TaskStorageBackend::Sql(config) => !config.is_default_or_memory(),
-            #[cfg(feature = "task-redis")]
-            crate::runtime::TaskStorageBackend::Redis(_) => false,
-        };
         if let Some(store) = store {
             plugin.with_storage(store)
-        } else if declared || joinable {
+        } else if Self::opens_task_storage(&task_storage) {
             task_storage.configure(plugin)
         } else {
             plugin

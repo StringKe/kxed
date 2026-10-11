@@ -154,13 +154,15 @@ async fn main() -> kxed::Result<()> {
 |---|---|
 | 0 | 成功，含 `--help` 与 `--version` |
 | 1 | 命令体返回的其他 `AppErr`；`Output::failed` 的部分失败结果；确认提示上答否；命令体成功而停机收尾失败（结果已写到 stdout，stderr 的错误以 `command "<name>" completed` 开头）；停机卡住时的第二个信号 |
-| 64 | 未知命令（带近似名建议）、`usage_error` 与参数解析错误（含 `#[arg(range = ..)]` 之外的取值、不存在的 Task 名与 namespace、缺少 `required_unless` 的二选一必填参数）、非终端缺 `--force` |
-| 69 | 存储或远程节点不可用：503 或 `NotExecuted` 一类的 `AppErr`，`stat --remote` 有节点连不上 |
+| 64 | 未知命令（带近似名建议）、`usage_error` 与参数解析错误（含 `#[arg(range = ..)]` 之外的取值、不存在的 Task 名与 namespace、写错的死信 `--name`、缺少 `required_unless` 的二选一必填参数）、非终端缺 `--force` |
+| 69 | 存储或远程节点不可用：503 或 `NotExecuted` 一类的 `AppErr`，`stat --remote` 有节点连不上，命令进程没有与服务进程共享的 Task 存储（code `task_process_local`） |
 | 70 | 命令冲突、命令体 panic |
 | 78 | 配置加载或校验失败，含 serve 启动时的配置错误、`config check` 的 FAIL 与命令体里 `?` 带出的 `ConfigError` |
 | 130 | 启动期或执行中收到 SIGINT 或 SIGTERM，已回滚或停机；启动期收到时命令体不执行 |
 
 退出码按错误的类别判定：只有 `usage_error` 与框架自己的错误带类别，业务错误自取的 code 文本不影响退出码，命令进程不保留任何 code 字符串。命令体里 `AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error`、`ConfigError` 的原文显示在 `error:` 行与 `--json` 的 message 里，不进 HTTP 响应体。破坏性命令先校验参数再确认。
+
+`about` 的 `task_storage` 是 Task 存储的 scheme，应用经 `App::task_store` 注入时是 `custom`，存储不会打开时是 `not opened`。本机 `stat` 有一段读取失败时，文本模式在 stderr 写 `note:` 行，`--json` 的文档带 `errors` 数组（没有失败时为空数组）。
 
 每个公开名字只有一条规范路径，另外最多出现在 prelude 里。根路径 `kxed::` 只有下面这些名字：
 
@@ -1158,7 +1160,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 结局 | HTTP 状态 | code |
 |---|---|---|
 | 确定未执行的容量与关闭类 | 503 | `task_closed`、`task_no_executor`、`task_admission_timeout`、`task_results_full`、`task_storage_unavailable`、`task_storage_overloaded`、`task_owner_unavailable` |
-| 显式内存模式下从命令进程触发 Cron（`CronTriggerError::ProcessLocal`：每个进程各持一份计划，设置 `tasks.storage.url` 后才能触发） | 503 | `task_process_local` |
+| 没有共享 Task 存储的进程里执行 `task`、`cron` 命令或本机 `stat`（含 `CronTriggerError::ProcessLocal`） | 503 | `task_process_local` |
 | 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `commit_unknown` |
 | 控制超时，操作可能已生效 | 504 | `task_timeout` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |
