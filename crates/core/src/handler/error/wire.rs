@@ -72,6 +72,7 @@ impl<'de> serde::Deserialize<'de> for AppErr {
                 .collect(),
             fields,
             failure,
+            command: Default::default(),
         })
     }
 }

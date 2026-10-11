@@ -36,35 +36,44 @@ pub struct ArgSpec {
     pub conflicts_with: &'static [&'static str],
     /// 出现时必须同时出现的参数，写字段名。
     pub requires: &'static [&'static str],
+    /// 这些参数一个都没给时本参数必填，写字段名；「ids 或 --all 二选一」由解析报出，不必在命令体里判定。
+    pub required_unless: &'static [&'static str],
     pub validate: Option<Validate>,
 }
 
 /// 参数文本的校验：derive 按字段的 `FromStr` 生成，facade 把它挂成 clap 的 value parser。
 pub type Validate = fn(&str) -> Result<(), String>;
 
-/// derive 为 `FromStr` 字段生成的 [`ArgSpec::validate`]。
-#[doc(hidden)]
-pub fn validate_as<T>(value: &str) -> Result<(), String>
+/// 能从命令行文本解析的参数类型：实现了 `FromStr` 且 `Err` 实现 `Display` 的类型都是。
+/// derive 对每个字段只在一处要求它，字段类型不满足时只报这一条。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be a command argument",
+    label = "this field type cannot be parsed from command-line text",
+    note = "implement `std::str::FromStr` for `{Self}` with an `Err` that implements `Display`, or declare the field as `String` or a number and convert it in `run`"
+)]
+pub trait CommandArg: Sized {
+    #[doc(hidden)]
+    fn parse_arg(value: &str) -> Result<Self, String>;
+}
+
+impl<T> CommandArg for T
 where
     T: FromStr,
     T::Err: Display,
 {
-    value
-        .parse::<T>()
-        .map(drop)
-        .map_err(|error| error.to_string())
+    fn parse_arg(value: &str) -> Result<Self, String> {
+        value.parse::<T>().map_err(|error| error.to_string())
+    }
 }
 
-/// derive 为 `#[arg(range = ..)]` 字段生成的 [`ArgSpec::validate`]：先按类型解析，再核对取值范围。
+/// derive 为 `#[arg(range = ..)]` 字段生成的校验在按类型解析之后调用它。
 #[doc(hidden)]
-pub fn validate_in<T, R>(value: &str, range: R, text: &str) -> Result<(), String>
+pub fn validate_in<T, R>(parsed: &T, range: R, text: &str) -> Result<(), String>
 where
-    T: FromStr + PartialOrd,
-    T::Err: Display,
+    T: PartialOrd,
     R: RangeBounds<T>,
 {
-    let parsed = value.parse::<T>().map_err(|error| error.to_string())?;
-    if range.contains(&parsed) {
+    if range.contains(parsed) {
         Ok(())
     } else {
         Err(format!("must be in {text}"))
@@ -131,6 +140,58 @@ impl ParsedArgs {
             .map(|value| parse(name, value))
             .collect()
     }
+
+    /// derive 生成的取值：解析函数由展开给出，这里不再对字段类型提约束。
+    #[doc(hidden)]
+    pub fn value_with<T>(
+        &self,
+        name: &'static str,
+        parse: ParseArg<T>,
+    ) -> Result<Option<T>, ArgError> {
+        self.raw(name)
+            .last()
+            .map(|value| parse_with(name, value, parse))
+            .transpose()
+    }
+
+    #[doc(hidden)]
+    pub fn required_with<T>(&self, name: &'static str, parse: ParseArg<T>) -> Result<T, ArgError> {
+        self.value_with(name, parse)?
+            .ok_or_else(|| ArgError::missing(name))
+    }
+
+    #[doc(hidden)]
+    pub fn values_with<T>(
+        &self,
+        name: &'static str,
+        parse: ParseArg<T>,
+    ) -> Result<Vec<T>, ArgError> {
+        self.raw(name)
+            .iter()
+            .map(|value| parse_with(name, value, parse))
+            .collect()
+    }
+
+    /// `ArgSpec::required_unless` 的判定，不经 clap 直接调用 `parse` 的调用方同样受它约束。
+    #[doc(hidden)]
+    pub fn require_unless(&self, name: &'static str, others: &[&str]) -> Result<(), ArgError> {
+        let given = |arg: &str| self.flag(arg) || !self.raw(arg).is_empty();
+        if given(name) || others.iter().any(|other| given(other)) {
+            return Ok(());
+        }
+        Err(ArgError {
+            arg: name,
+            message: format!("pass '{name}' or one of: {}", others.join(", ")),
+        })
+    }
+}
+
+/// derive 为每个字段生成的解析函数。
+#[doc(hidden)]
+pub type ParseArg<T> = fn(&str) -> Result<T, String>;
+
+fn parse_with<T>(name: &'static str, value: &str, parse: ParseArg<T>) -> Result<T, ArgError> {
+    parse(value).map_err(|reason| ArgError::invalid(name, value, reason))
 }
 
 fn parse<T>(name: &'static str, value: &str) -> Result<T, ArgError>

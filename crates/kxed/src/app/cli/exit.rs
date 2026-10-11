@@ -1,6 +1,6 @@
 use crate::AppErr;
 use axum::http::StatusCode;
-use kxed_core::command::USAGE_CODE;
+use kxed_core::command::{CommandExit, USAGE_CODE};
 use kxed_core::{CallFailure, ConfigError, FailureClass};
 use kxed_fabric::FabricConfigError;
 use std::error::Error;
@@ -16,12 +16,12 @@ pub(crate) const SOFTWARE: u8 = 70;
 pub(crate) const CONFIG: u8 = 78;
 pub(crate) const INTERRUPTED: u8 = 130;
 
-/// 只在命令进程内部用来区分退出码的 `AppErr` 码。
+/// `--json` 错误里显示的 code。退出码看 `AppErr::command_exit`，业务错误自取同名 code 不会被改写。
 pub(crate) const CONFIG_CODE: &str = "config";
 const PANIC_CODE: &str = "panic";
 const CONFLICT_CODE: &str = "command_conflict";
 const INTERRUPTED_CODE: &str = "interrupted";
-pub(crate) const CANCELLED_CODE: &str = "cancelled";
+const CANCELLED_CODE: &str = "cancelled";
 
 /// 命令以非零状态结束；分发器已把错误写到 stderr，`#[kxed::main]` 据此给出退出码。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,34 +83,46 @@ pub(crate) fn is_config_error(error: &(dyn Error + 'static)) -> bool {
     false
 }
 
-/// 命令结果到退出码：用法错误 64，可重试一类 69，冲突与 panic 70，配置 78，其余 1。
+/// 命令结果到退出码：框架定的类别优先（用法 64、冲突与 panic 70、配置 78、信号 130），
+/// 命令体自己的错误按可重试一类 69、其余 1。
 pub(crate) fn code_of(error: &AppErr) -> u8 {
-    match error.code() {
-        Some(USAGE_CODE) => USAGE,
-        Some(CONFIG_CODE) => CONFIG,
-        Some(PANIC_CODE | CONFLICT_CODE) => SOFTWARE,
-        Some(INTERRUPTED_CODE) => INTERRUPTED,
-        _ if error.status() == StatusCode::SERVICE_UNAVAILABLE
+    match error.command_exit() {
+        Some(CommandExit::Usage) => USAGE,
+        Some(CommandExit::Config) => CONFIG,
+        Some(CommandExit::Software) => SOFTWARE,
+        Some(CommandExit::Interrupted) => INTERRUPTED,
+        Some(CommandExit::Cancelled) => FAILURE,
+        None if error.status() == StatusCode::SERVICE_UNAVAILABLE
             || error.class() == FailureClass::NotExecuted =>
         {
             UNAVAILABLE
         }
-        _ => FAILURE,
+        None => FAILURE,
     }
 }
 
-/// JSON 错误里的 `code`：`AppErr` 自带的码优先，否则按退出码给出类别。
+/// JSON 错误里的 `code`：`AppErr` 自带的码优先，否则按退出类别给出。
 pub(crate) fn error_code(error: &AppErr, exit: u8) -> String {
-    let fallback = if exit == UNAVAILABLE {
-        "unavailable"
-    } else {
-        "error"
+    let fallback = match exit {
+        USAGE => USAGE_CODE,
+        CONFIG => CONFIG_CODE,
+        UNAVAILABLE => "unavailable",
+        _ => "error",
     };
     error.code().unwrap_or(fallback).to_owned()
 }
 
+/// 命令行上要给运维看的原文：`internal` 一类转换藏起来的原因优先于固定的 `internal error`。
+pub(crate) fn message_of(error: &AppErr) -> String {
+    error
+        .internal_cause()
+        .map_or_else(|| error.to_string(), str::to_owned)
+}
+
 pub(crate) fn config_failure(error: impl fmt::Display) -> AppErr {
-    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()).with_code(CONFIG_CODE)
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
+        .with_code(CONFIG_CODE)
+        .with_command_exit(CommandExit::Config)
 }
 
 /// 命令进程的启动失败：配置错误 78，其余按服务不可用 69，文案原样给运维看。
@@ -121,7 +133,7 @@ pub(crate) fn startup_failure(error: &(dyn Error + 'static)) -> AppErr {
     AppErr::new(StatusCode::SERVICE_UNAVAILABLE, error.to_string())
 }
 
-/// 命令体或停机收尾失败时不能用 `AppErr::internal`：它把文案换成 `internal error`，运维看不到原因。
+/// 框架自己的收尾失败：不经 `AppErr::internal`，那会多写一条标着 handler 的 error 日志。
 pub(crate) fn failure(error: impl fmt::Display) -> AppErr {
     AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string())
 }
@@ -133,15 +145,20 @@ pub(crate) fn panicked(name: &str, location: Option<&str>) -> AppErr {
         format!("command \"{name}\" panicked{at}"),
     )
     .with_code(PANIC_CODE)
+    .with_command_exit(CommandExit::Software)
 }
 
 pub(crate) fn conflict(message: String) -> AppErr {
-    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message).with_code(CONFLICT_CODE)
+    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message)
+        .with_code(CONFLICT_CODE)
+        .with_command_exit(CommandExit::Software)
 }
 
 /// 运维在确认提示上答了否：这是他自己的决定，不是用法错误，以 1 退出且不带 `error:` 前缀。
 pub(crate) fn cancelled() -> AppErr {
-    AppErr::new(StatusCode::CONFLICT, "Cancelled.").with_code(CANCELLED_CODE)
+    AppErr::new(StatusCode::CONFLICT, "Cancelled.")
+        .with_code(CANCELLED_CODE)
+        .with_command_exit(CommandExit::Cancelled)
 }
 
 pub(crate) fn interrupted() -> AppErr {
@@ -150,4 +167,97 @@ pub(crate) fn interrupted() -> AppErr {
         "interrupted by a shutdown signal; the command process shut down",
     )
     .with_code(INTERRUPTED_CODE)
+    .with_command_exit(CommandExit::Interrupted)
+}
+
+/// 命令体已经成功、结果已写出，停机收尾却失败：以 1 退出并说明命令已执行，运维不会因为非零退出而重跑。
+pub(crate) fn shutdown_after_success(name: &str, error: impl fmt::Display) -> AppErr {
+    failure(format!(
+        "command \"{name}\" completed and its result is above, but the command process failed to shut down cleanly: {error}; do not run it again because of this exit status"
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 表里每一行是一类错误与它的退出码；业务错误用了框架的 code 字符串也按业务错误算。
+    #[test]
+    fn exit_codes_follow_the_framework_category_not_the_code_text() {
+        let business = |status: StatusCode, code: &'static str| {
+            AppErr::new(status, "business").with_code(code)
+        };
+        let cases: Vec<(&str, AppErr, u8)> = vec![
+            ("usage", kxed_core::command::usage_error("x"), USAGE),
+            ("config", config_failure("x"), CONFIG),
+            (
+                "config via ?",
+                AppErr::from(ConfigError::Unavailable),
+                CONFIG,
+            ),
+            ("panic", panicked("orders replay", None), SOFTWARE),
+            ("conflict", conflict("x".to_owned()), SOFTWARE),
+            ("interrupted", interrupted(), INTERRUPTED),
+            ("cancelled", cancelled(), FAILURE),
+            (
+                "503",
+                AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "x"),
+                UNAVAILABLE,
+            ),
+            (
+                "startup",
+                startup_failure(&std::io::Error::other("x")),
+                UNAVAILABLE,
+            ),
+            ("internal", AppErr::internal("x"), FAILURE),
+            ("404", AppErr::not_found("x"), FAILURE),
+            (
+                "shutdown after success",
+                shutdown_after_success("a", "x"),
+                FAILURE,
+            ),
+            (
+                "business usage",
+                business(StatusCode::CONFLICT, "usage"),
+                FAILURE,
+            ),
+            (
+                "business config",
+                business(StatusCode::CONFLICT, "config"),
+                FAILURE,
+            ),
+            (
+                "business panic",
+                business(StatusCode::CONFLICT, "panic"),
+                FAILURE,
+            ),
+            (
+                "business command_conflict",
+                business(StatusCode::CONFLICT, "command_conflict"),
+                FAILURE,
+            ),
+            (
+                "business interrupted",
+                business(StatusCode::SERVICE_UNAVAILABLE, "interrupted"),
+                UNAVAILABLE,
+            ),
+        ];
+        for (name, error, code) in cases {
+            assert_eq!(code_of(&error), code, "{name}");
+        }
+    }
+
+    #[test]
+    fn json_codes_and_messages_show_what_the_operator_needs() {
+        let internal = AppErr::internal("cannot open /var/lib/app/orders.csv");
+        assert_eq!(message_of(&internal), "cannot open /var/lib/app/orders.csv");
+        assert_eq!(error_code(&internal, code_of(&internal)), "error");
+        let config = AppErr::from(ConfigError::Unavailable);
+        assert_eq!(error_code(&config, code_of(&config)), CONFIG_CODE);
+        assert_ne!(message_of(&config), "internal error");
+        let plain = AppErr::new(StatusCode::CONFLICT, "order is already paid");
+        assert_eq!(message_of(&plain), "order is already paid");
+        let coded = plain.with_code("order_paid");
+        assert_eq!(error_code(&coded, FAILURE), "order_paid");
+    }
 }

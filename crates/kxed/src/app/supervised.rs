@@ -71,6 +71,13 @@ impl App {
 
     async fn serve(mut self) -> Result<Option<Supervised>> {
         let logs = self.install_logging()?;
+        if let Some(word) = super::cli::undispatched_command(&self) {
+            tracing::warn!(
+                target: "kxed::plugin",
+                argument = %word,
+                "command-line arguments are ignored and the server starts: commands are dispatched only when main is declared with #[kxed::main]"
+            );
+        }
         // 必须早于启动注册：否则启动期的 SIGTERM 要么直接杀掉进程跳过回滚，要么被吞掉。
         let mut signals = ShutdownSignals::register()?;
         let (abort, aborted) = oneshot::channel();

@@ -168,6 +168,11 @@
 - `NewAccount` 从 `fly::seaorm::account` 移到 `fly::account`。见 [fly-new-account-path](docs/UPGRADING.md#fly-new-account-path)。
 - `CronReadError` 新增 `UnknownTask(String)` 并去掉 `Copy`；`TaskStore` 新增带缺省实现的 `dead_census`。见 [cron-read-error-not-copy](docs/UPGRADING.md#cron-read-error-not-copy)。
 - `SeaOrmPlugin::migrate` 登记的迁移在命令进程里不自动执行，改用 `migrate up`。见 [seaorm-command-process](docs/UPGRADING.md#seaorm-command-process)。
+- `kxed::prelude` 不再导出 `Table`、`Record`、`Cell`（与 `sea_orm_migration::prelude::*` 的 `Table` 撞名），命令文件写 `use kxed::command::{Cell, Record, Table};`；`Table::row`/`push` 改收 `IntoRow`（元组、`[Cell; N]`、`Vec`），不再收任意迭代器。见 [command-output](docs/UPGRADING.md#command-output)。
+- 命令进程的退出码不再按 `AppErr` 的 code 文本判定：只有 `usage_error` 与框架自己的错误带退出类别，业务错误自取 `usage`、`config`、`panic`、`interrupted` 等 code 时按状态码以 1 或 69 退出；命令体里的 `AppErr::internal`、`?` 带出的 `String`、`io::Error` 在 `error:` 行与 `--json` 的 message 里显示原文，`ConfigError` 以 78 退出。见 [command-exit](docs/UPGRADING.md#command-exit)。
+- 命令体成功、停机收尾失败时结果照常写到 stdout，stderr 另报一条说明命令已执行的错误，退出码 1（此前丢弃结果）。见 [command-exit](docs/UPGRADING.md#command-exit)。
+- 破坏性命令先校验参数再要求确认，参数组合不对时以 64 报出，不会先要求 `--force`。见 [command-exit](docs/UPGRADING.md#command-exit)。
+- `kxed_core::command::ArgSpec` 新增字段 `required_unless`，手写 `ArgSpec` 的代码要补 `required_unless: &[]`；`validate_as` 删除，`validate_in` 改为对已解析的值核对范围。见 [command-exit](docs/UPGRADING.md#command-exit)。
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `set_password(user, password)`，自己实现 `AccountAdmin` 的应用要补上；新增运维命令 `fly user password <username>`（破坏性，新密码取 stdin 第一行）。见 [account-admin-set-password](docs/UPGRADING.md#account-admin-set-password)。
 
 ### 新增
@@ -177,6 +182,11 @@
 - management 监听新增只读 `GET /stat` 与 `?cluster=1`，`stat --remote` 与 `--cluster` 读它。
 - `TaskService` 新增 `inspect_any`、`cancel_any`、`cron_schedules_named`、`trigger_cron`、`dead_census`；SeaORM 新增 `SeaOrmMigrations`、`MigrationState`、`down_serialized`；Session 的 `SessionBackend` 新增缺省 `count`；Fly 新增 `AccountAdmin` 与 `AccountService::admin`。
 - `kxed::http` 新增 `any(handler)`、`on(MethodFilter, handler)` 与 `MethodFilter`，`Router::any(path, handler)`，`MethodRoute::from_axum(MethodRouter)` 与链式 `.on(..)`；`any` 与 `from_axum` 的路由在 `routes` 里照常列出路径，METHOD 为 `*`。
+- `#[arg(required_unless = "field")]`：所列参数一个都没给时本参数必填，用于「id 或 --all」这类二选一；只能写在 `Option` 或 `Vec` 字段上。
+- `#[derive(Command)]` 的位置参数可以用 `json`、`force` 这类全局选项的词作字段名，保留名只约束长名与短名；字段类型不能从命令行文本解析时编译报 `` `T` cannot be a command argument `` 并给出改法，每个字段只报一条。
+- `AppErr::internal_cause()`、`Cell::display`、`Table::note`、`Record::note`、`CommandProcess::offline`；kxed-task 的 `TaskId`、`CronScheduleId` 可直接作表格与键值结果的一格。
+- 离线命令（`offline`）里用到 plugin state 或得到 503 类错误时，报错指向去掉 `offline`。
+- 不经 `#[kxed::main]` 的 binary 带着本 App 的命令词启动时写一条 warn，说明命令行分发没有发生。
 
 - 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
 - 授权：`Grants::roles_only(roles)` 与 `Grants::permissions_only(permissions)` 构造只有角色或只有权限的 `Grants`。

@@ -56,7 +56,7 @@ fn check(app: &App, args: &ParsedArgs) -> Result<BuiltinOutcome, AppErr> {
     } else {
         Output::text(report.to_string().trim_end())
     };
-    Ok(BuiltinOutcome { output, code })
+    Ok(BuiltinOutcome::with_code(output, code))
 }
 
 fn run_show(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {

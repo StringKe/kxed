@@ -13,6 +13,7 @@ binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 
 | `App::cron_named("smoke-new-year", "0 0 0 1 1 *", ..)` | `src/main.rs` | `cron list`、`cron run` |
 | Event `Settled` 与 `once`、`every_process`、`durable` 三个订阅，`POST /smoke/events/{order}` 发布；WebSocket 路由 `/smoke/ws` | `src/ledger.rs` | `event list`、`routes` |
 | 应用命令 `smoke greet <name> [--times <n>] [--shout]`（离线）、`smoke settle <order>`、`smoke hold`（停在执行中等待信号） | `src/commands.rs` | 离线与启动档、参数校验、`--env`、130 退出码 |
+| 只给出一种失败结局的命令：`smoke crash`（命令体 panic）、`smoke refuse`（返回 503）、`smoke read <path>`（离线，读不到文件时错误经 `?` 返回） | `src/commands.rs` | 退出码 70 与 69、`error:` 行带出 `?` 的原因；`SMOKE_STALL=start` 或 `drain` 下的 `smoke hold` 验证启动期信号的 130 与第二个信号的强制退出 |
 | 应用配置段 `smoke`：`greeting`（缺省 `hello`）与 secret 字段 `token` | `src/settings.rs` | `config show` 脱敏、`config check` |
 | `SMOKE_PROBE` 设置时注册 `ProbePlugin`：plugin 命令 `probe ping`、`Plugin::routes` 声明的 `GET /smoke/probe`、`/stat` 段落 `probe` | `src/probe.rs` | 命令与路由只在 owner plugin 注册时出现 |
 

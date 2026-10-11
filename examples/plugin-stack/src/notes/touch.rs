@@ -1,4 +1,5 @@
 use super::entity;
+use kxed::command::Record;
 use kxed::prelude::*;
 use kxed_plugin_seaorm::sea_orm::{ActiveModelTrait, IntoActiveModel};
 use kxed_plugin_seaorm::AppCtxDatabase;

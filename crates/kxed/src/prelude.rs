@@ -1,7 +1,8 @@
 //! 写 handler、Task、Resident 与监听服务时常用的名字。其余公开名字按主题在 `kxed::task`、`kxed::event`、
 //! `kxed::resident`、`kxed::config`、`kxed::http`、`kxed::net` 等模块里，上限常量在 `kxed::limits`。
 
-pub use crate::command::{usage_error, Cell, Command, Output, Record, Table};
+// `Table`、`Record`、`Cell` 留在 `kxed::command`：这组通用名字进 prelude 会与 `sea_orm_migration::prelude::*` 的 `Table` 撞名。
+pub use crate::command::{usage_error, Command, Output};
 pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::dispatch::DispatchError;
 pub use crate::http::{delete, get, head, options, patch, post, put};

@@ -1,12 +1,11 @@
-error[E0277]: the trait bound `Duration: FromStr` is not satisfied
+error[E0277]: `Duration` cannot be a command argument
  --> tests/ui/fail_all_features/command_field_type.rs:8:9
   |
-5 | #[derive(Command)]
-  |          ------- required by a bound introduced by this call
-...
 8 |     by: std::time::Duration,
-  |         ^^^^^^^^^^^^^^^^^^^ the trait `FromStr` is not implemented for `Duration`
+  |         ^^^^^^^^^^^^^^^^^^^ this field type cannot be parsed from command-line text
   |
+  = help: the trait `FromStr` is not implemented for `Duration`
+  = note: implement `std::str::FromStr` for `Duration` with an `Err` that implements `Display`, or declare the field as `String` or a number and convert it in `run`
   = help: the following other types implement trait `FromStr`:
             AmazonS3ConfigKey
             AssociatedData
@@ -17,36 +16,4 @@ error[E0277]: the trait bound `Duration: FromStr` is not satisfied
             ClientConfigKey
             Cookie<'static>
           and $N others
-note: required by a bound in `ParsedArgs::required`
- --> $WORKSPACE/crates/core/src/command/args.rs
-  |
-  |     pub fn required<T>(&self, name: &'static str) -> Result<T, ArgError>
-  |            -------- required by a bound in this associated function
-  |     where
-  |         T: FromStr,
-  |            ^^^^^^^ required by this bound in `ParsedArgs::required`
-
-error[E0277]: the trait bound `Duration: FromStr` is not satisfied
- --> tests/ui/fail_all_features/command_field_type.rs:8:9
-  |
-8 |     by: std::time::Duration,
-  |         ^^^^^^^^^^^^^^^^^^^ the trait `FromStr` is not implemented for `Duration`
-  |
-  = help: the following other types implement trait `FromStr`:
-            AmazonS3ConfigKey
-            AssociatedData
-            Authority
-            Braced
-            ByteString
-            CString
-            ClientConfigKey
-            Cookie<'static>
-          and $N others
-note: required by a bound in `kxed_core::command::validate_as`
- --> $WORKSPACE/crates/core/src/command/args.rs
-  |
-  | pub fn validate_as<T>(value: &str) -> Result<(), String>
-  |        ----------- required by a bound in this function
-  | where
-  |     T: FromStr,
-  |        ^^^^^^^ required by this bound in `validate_as`
+  = note: required for `Duration` to implement `CommandArg`

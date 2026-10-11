@@ -69,26 +69,21 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
         .iter()
         .enumerate()
         .map(|(index, arg)| spec(index, arg, private));
-    let range_checks = args
+    let parsers = args
         .iter()
         .enumerate()
-        .filter_map(|(index, arg)| range_check(index, arg, private));
-    // 不经 clap 直接调用 `parse` 的调用方也受范围约束。
-    let range_guards = args
+        .filter_map(|(index, arg)| parser(index, arg, private));
+    // 不经 clap 直接调用 `parse` 的调用方也受「二选一必填」约束。
+    let presence_guards = args
         .iter()
-        .enumerate()
-        .filter(|(_, arg)| arg.range.is_some())
-        .map(|(index, arg)| {
-            let (check, name) = (range_check_ident(index), &arg.name);
-            quote! {
-                for __kxed_value in __kxed_args.raw(#name) {
-                    #check(__kxed_value).map_err(|__kxed_reason| {
-                        #private::command::ArgError::invalid(#name, __kxed_value, __kxed_reason)
-                    })?;
-                }
-            }
+        .filter(|arg| !arg.required_unless.is_empty())
+        .map(|arg| {
+            let (name, others) = (&arg.name, &arg.required_unless);
+            quote!(__kxed_args.require_unless(#name, &[#(#others),*])?;)
         });
-    let inits = args.iter().map(init);
+    let longs = args.iter().filter_map(|arg| arg.long.as_deref());
+    let shorts = args.iter().filter_map(|arg| arg.short);
+    let inits = args.iter().enumerate().map(|(index, arg)| init(index, arg));
     let construct = match data.fields {
         Fields::Unit => quote!(#ident),
         _ => quote!(#ident { #(#inits),* }),
@@ -114,11 +109,18 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
                 #private::command::ArgError,
             > {
                 let _ = __kxed_args;
-                #(#range_guards)*
+                #(#presence_guards)*
                 ::core::result::Result::Ok(::std::boxed::Box::new(#construct))
             }
 
-            #(#range_checks)*
+            #(#parsers)*
+
+            const _: () = #private::command::assert_names(
+                &[#(#path),*],
+                &[#(#longs),*],
+                &[#(#shorts),*],
+                #destructive,
+            );
 
             #private::__inventory::submit! {
                 #private::command::CommandDecl {
@@ -138,21 +140,37 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
     })
 }
 
-fn range_check_ident(index: usize) -> syn::Ident {
-    format_ident!("__kxed_range_{index}")
+fn parse_ident(index: usize) -> syn::Ident {
+    format_ident!("__kxed_arg_{index}")
 }
 
-/// `ArgSpec::validate` 是函数指针，带范围的参数各生成一个具名函数。
-fn range_check(index: usize, arg: &Arg<'_>, private: &TokenStream2) -> Option<TokenStream2> {
-    let range = arg.range.as_ref()?;
+fn check_ident(index: usize) -> syn::Ident {
+    format_ident!("__kxed_check_{index}")
+}
+
+/// 每个取值字段生成一对具名函数：解析（带范围时一并核对）与 `ArgSpec::validate` 要的函数指针。
+/// 字段类型的 `CommandArg` 约束只在解析函数里出现一次，类型不满足时编译器只报一条。
+fn parser(index: usize, arg: &Arg<'_>, private: &TokenStream2) -> Option<TokenStream2> {
     let (Shape::Single(ty) | Shape::Optional(ty) | Shape::Many(ty)) = arg.shape else {
         return None;
     };
-    let ident = range_check_ident(index);
-    let (expr, text) = (&range.expr, &range.text);
-    Some(quote_spanned! {ty.span()=>
-        fn #ident(__kxed_value: &str) -> ::core::result::Result<(), ::std::string::String> {
-            #private::command::validate_in::<#ty, _>(__kxed_value, #expr, #text)
+    let (parse, check) = (parse_ident(index), check_ident(index));
+    let parsed = quote_spanned! {ty.span()=>
+        <#ty as #private::command::CommandArg>::parse_arg(__kxed_value)?
+    };
+    let in_range = arg.range.as_ref().map(|range| {
+        let (expr, text) = (&range.expr, &range.text);
+        quote!(#private::command::validate_in(&__kxed_parsed, #expr, #text)?;)
+    });
+    Some(quote! {
+        fn #parse(__kxed_value: &str) -> ::core::result::Result<#ty, ::std::string::String> {
+            let __kxed_parsed = #parsed;
+            #in_range
+            ::core::result::Result::Ok(__kxed_parsed)
+        }
+
+        fn #check(__kxed_value: &str) -> ::core::result::Result<(), ::std::string::String> {
+            #parse(__kxed_value).map(|_| ())
         }
     })
 }
@@ -173,15 +191,13 @@ fn spec(index: usize, arg: &Arg<'_>, private: &TokenStream2) -> TokenStream2 {
     let default = optional(arg.default.as_deref().map(|value| quote!(#value)));
     let conflicts_with = &arg.conflicts_with;
     let requires = &arg.requires;
+    let required_unless = &arg.required_unless;
     let validate = match arg.shape {
         Shape::Flag => quote!(::core::option::Option::None),
-        _ if arg.range.is_some() => {
-            let check = range_check_ident(index);
+        _ => {
+            let check = check_ident(index);
             quote!(::core::option::Option::Some(#check))
         }
-        Shape::Single(ty) | Shape::Optional(ty) | Shape::Many(ty) => quote_spanned! {ty.span()=>
-            ::core::option::Option::Some(#private::command::validate_as::<#ty>)
-        },
     };
     quote! {
         #private::command::ArgSpec {
@@ -196,6 +212,7 @@ fn spec(index: usize, arg: &Arg<'_>, private: &TokenStream2) -> TokenStream2 {
             default: #default,
             conflicts_with: &[#(#conflicts_with),*],
             requires: &[#(#requires),*],
+            required_unless: &[#(#required_unless),*],
             validate: #validate,
         }
     }
@@ -209,13 +226,14 @@ fn optional(value: Option<TokenStream2>) -> TokenStream2 {
 }
 
 /// 缺省值已由 facade 按 `ArgSpec::default` 填进 `ParsedArgs`，所以带 default 的 `T` 字段同样按必填取值。
-fn init(arg: &Arg<'_>) -> TokenStream2 {
+fn init(index: usize, arg: &Arg<'_>) -> TokenStream2 {
     let ident = arg.ident;
     let name = &arg.name;
+    let parse = parse_ident(index);
     match arg.shape {
         Shape::Flag => quote!(#ident: __kxed_args.flag(#name)),
-        Shape::Single(ty) => quote!(#ident: __kxed_args.required::<#ty>(#name)?),
-        Shape::Optional(ty) => quote!(#ident: __kxed_args.value::<#ty>(#name)?),
-        Shape::Many(ty) => quote!(#ident: __kxed_args.values::<#ty>(#name)?),
+        Shape::Single(_) => quote!(#ident: __kxed_args.required_with(#name, #parse)?),
+        Shape::Optional(_) => quote!(#ident: __kxed_args.value_with(#name, #parse)?),
+        Shape::Many(_) => quote!(#ident: __kxed_args.values_with(#name, #parse)?),
     }
 }

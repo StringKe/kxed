@@ -76,6 +76,65 @@ fn a_declaration_using_every_argument_form_expands() {
     }
 }
 
+/// 全局选项名只约束长名：位置参数没有长名，字段叫 `json`、`force` 也不会与全局选项撞。
+#[test]
+fn positionals_may_reuse_global_option_words_and_either_or_is_declared() {
+    let input: DeriveInput = parse_quote! {
+        #[command(name = "orders purge", destructive)]
+        struct Purge {
+            #[arg(required_unless = "all")]
+            force: Vec<String>,
+            #[arg(conflicts_with = "force")]
+            all: bool,
+        }
+    };
+    let expanded = match generate(&input, &quote!(::kxed_core)) {
+        Ok(tokens) => tokens.to_string(),
+        Err(error) => panic!("{error}"),
+    };
+    assert!(expanded.contains("require_unless"), "{expanded}");
+    assert!(expanded.contains("assert_names"), "{expanded}");
+
+    let cases: [(DeriveInput, &str); 3] = [
+        (
+            parse_quote!(
+                #[command(name = "a")]
+                struct A {
+                    #[arg(required_unless = "b")]
+                    a: u8,
+                    b: bool,
+                }
+            ),
+            "needs an Option or Vec field",
+        ),
+        (
+            parse_quote!(
+                #[command(name = "a")]
+                struct A {
+                    #[arg(long, required, required_unless = "b")]
+                    a: Vec<u8>,
+                    b: bool,
+                }
+            ),
+            "both required and required_unless",
+        ),
+        (
+            parse_quote!(
+                #[command(name = "a")]
+                struct A {
+                    #[arg(required_unless = "missing")]
+                    a: Vec<u8>,
+                }
+            ),
+            "not another field",
+        ),
+    ];
+    for (input, message) in cases {
+        let error = error(input);
+        assert!(error.contains(message), "{message} in {error}");
+    }
+}
+
 #[test]
 fn ranges_take_number_literals_on_value_fields() {
     let cases: [(DeriveInput, &str); 3] = [

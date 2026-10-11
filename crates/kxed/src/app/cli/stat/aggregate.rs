@@ -39,7 +39,7 @@ pub(super) fn outcome(nodes: Vec<Node>, json: bool) -> Result<BuiltinOutcome, Ap
     } else {
         table(&nodes, &reached).into()
     };
-    Ok(BuiltinOutcome { output, code })
+    Ok(BuiltinOutcome::with_code(output, code))
 }
 
 fn table(nodes: &[Node], reached: &[&NodeStat]) -> Table {

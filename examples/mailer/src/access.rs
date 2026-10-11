@@ -46,16 +46,13 @@ pub(crate) struct IssueToken {
 
 impl Command for IssueToken {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let failed = |message: String| AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message);
-        let auth = ctx
-            .config::<AuthConfig>()
-            .map_err(|error| failed(error.to_string()))?;
+        let auth = ctx.config::<AuthConfig>()?;
         let secret: &SecretString = auth
             .jwt
             .secret
             .as_ref()
-            .ok_or_else(|| failed("auth.jwt.secret is not set".to_owned()))?;
-        let token = sign(secret.expose_secret(), &self.subject, &self.email).map_err(failed)?;
+            .ok_or_else(|| AppErr::internal("auth.jwt.secret is not set"))?;
+        let token = sign(secret.expose_secret(), &self.subject, &self.email)?;
         Ok(Output::text(token))
     }
 }

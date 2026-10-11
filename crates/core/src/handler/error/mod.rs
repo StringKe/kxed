@@ -1,3 +1,4 @@
+mod command;
 #[cfg(feature = "sea-orm")]
 pub mod database;
 mod response;
@@ -7,6 +8,7 @@ mod status;
 mod tests;
 mod wire;
 
+pub use command::CommandExit;
 pub use response::AppErrCode;
 pub use side_effect::AfterSideEffect;
 
@@ -44,6 +46,7 @@ pub struct AppErr {
     details: Vec<(Cow<'static, str>, String)>,
     fields: Vec<(String, String)>,
     failure: Option<Failure>,
+    command: command::CommandFacts,
 }
 
 /// 从 `CallFailure` 转来时记下的重发语义：500 本身分不出 panic 与确定性错误。
@@ -71,6 +74,7 @@ impl AppErr {
             details: Vec::new(),
             fields: Vec::new(),
             failure: None,
+            command: command::CommandFacts::default(),
         }
     }
 
@@ -107,15 +111,16 @@ impl AppErr {
         &self.fields
     }
 
-    /// 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志（按调用点限频）。
+    /// 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志（按调用点限频），命令进程经 [`Self::internal_cause`] 显示它。
     /// 要把文案发给客户端时写 `AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, ..)`。
     #[track_caller]
     pub fn internal(detail: impl std::fmt::Display) -> Self {
         let caller = Location::caller();
+        let detail = detail.to_string();
         if let Some(suppressed) = INTERNAL_ERRORS.admit(caller, Instant::now()) {
             tracing::error!(error = %detail, at = %caller, suppressed, "handler internal error");
         }
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_MESSAGE)
+        Self::hidden(detail)
     }
 
     /// 机器可读的错误码，写进 JSON 响应的 `error` 字段；只用 `[a-z0-9_]`。
@@ -263,7 +268,7 @@ impl From<std::io::Error> for AppErr {
         if let Some(suppressed) = IO_ERRORS.admit(value.kind(), Instant::now()) {
             tracing::error!(error = %value, kind = ?value.kind(), suppressed, "handler io error");
         }
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_MESSAGE)
+        Self::hidden(value.to_string())
     }
 }
 
@@ -273,7 +278,7 @@ impl From<crate::ConfigError> for AppErr {
         if let Some(suppressed) = CONFIG_ERRORS.admit(discriminant(&value), Instant::now()) {
             tracing::error!(error = %value, suppressed, "handler configuration error");
         }
-        Self::new(StatusCode::INTERNAL_SERVER_ERROR, INTERNAL_MESSAGE)
+        Self::hidden(value.to_string()).with_command_exit(CommandExit::Config)
     }
 }
 

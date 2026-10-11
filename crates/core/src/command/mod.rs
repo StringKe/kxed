@@ -7,21 +7,27 @@ mod decl;
 mod output;
 mod process;
 mod route;
+mod row;
 mod stat;
 #[cfg(test)]
 mod tests;
 
-pub use args::{validate_as, validate_in, ArgError, ArgKind, ArgSpec, ParsedArgs, Validate};
+pub use crate::handler::CommandExit;
+pub use args::{
+    validate_in, ArgError, ArgKind, ArgSpec, CommandArg, ParseArg, ParsedArgs, Validate,
+};
 pub use cell::Cell;
 pub use decl::{
-    command_decls, command_groups, is_path_segment, owner_of, CommandDecl, CommandGroup,
-    CommandTier, FORCE_OPTION, GLOBAL_OPTIONS, RESERVED_ROOTS, RESERVED_SHORTS,
+    assert_names, command_decls, command_groups, is_path_segment, owner_of, CommandDecl,
+    CommandGroup, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS, JSON_OPTION,
+    RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
 };
 /// trait 与 derive 同名：`#[derive(Command)]` 生成参数声明与登记，`impl Command` 写命令体。
 pub use kxed_macros::Command;
 pub use output::{Output, Record, Table};
 pub use process::{offline_state, CommandProcess};
 pub use route::{RouteInfo, RouteKind};
+pub use row::IntoRow;
 pub use stat::{StatFn, StatSections};
 
 use crate::handler::AppErr;
@@ -60,8 +66,10 @@ pub fn erased_run<T: Command>(parsed: Box<dyn Any + Send>, ctx: AppCtx) -> Comma
 
 /// 用法错误：命令进程以 64 退出，与 clap 报出的参数错误同一类。
 pub fn usage_error(message: impl Into<String>) -> AppErr {
-    AppErr::new(StatusCode::BAD_REQUEST, message).with_code(USAGE_CODE)
+    AppErr::new(StatusCode::BAD_REQUEST, message)
+        .with_code(USAGE_CODE)
+        .with_command_exit(CommandExit::Usage)
 }
 
-/// [`usage_error`] 的错误码，facade 按它映射退出码 64。
+/// [`usage_error`] 在 `--json` 错误里显示的 code。退出码看 [`CommandExit`]，业务错误自取同名 code 不会变成 64。
 pub const USAGE_CODE: &str = "usage";

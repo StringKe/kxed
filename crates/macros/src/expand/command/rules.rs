@@ -3,7 +3,8 @@ use proc_macro2::Span;
 use std::collections::BTreeMap;
 use syn::LitStr;
 
-// 与 `kxed_core::command` 的同名常量一致；macros 不能依赖 kxed-core，只能复制。
+// 规则以 `kxed_core::command` 为准：这里的副本只为把错误标在字段上（kxed-macros 不能依赖 kxed-core），
+// 展开里另有 `assert_names` 的编译期断言，副本比 core 松时声明在那里编译失败。
 const GLOBAL_OPTIONS: [&str; 6] = ["json", "color", "env", "verbose", "help", "version"];
 const RESERVED_SHORTS: [char; 3] = ['v', 'h', 'V'];
 const RESERVED_ROOTS: [&str; 2] = ["serve", "help"];
@@ -64,7 +65,8 @@ pub(super) fn check_args(args: &[Arg<'_>], destructive: bool) -> syn::Result<()>
         }
     }
     for arg in args {
-        for target in arg.conflicts_with.iter().chain(&arg.requires) {
+        let targets = arg.conflicts_with.iter().chain(&arg.requires);
+        for target in targets.chain(&arg.required_unless) {
             let name = target.value();
             if name == arg.name || !args.iter().any(|other| other.name == name) {
                 return Err(syn::Error::new_spanned(
@@ -83,12 +85,9 @@ fn check_names(arg: &Arg<'_>, destructive: bool) -> syn::Result<()> {
             return Err(error(arg.span, format!("--{long} must be lowercase kebab-case starting with a letter; write #[arg(long = \"dry-run\")]")));
         }
     }
-    let names = [Some(arg.name.as_str()), arg.long.as_deref()];
-    if let Some(global) = names
-        .into_iter()
-        .flatten()
-        .find(|name| GLOBAL_OPTIONS.contains(name))
-    {
+    // 只有长名会与全局选项撞：位置参数没有长名，clap 里的参数 id 是字段名，全局选项的 id 另带前缀。
+    let long = arg.long.as_deref();
+    if let Some(global) = long.filter(|long| GLOBAL_OPTIONS.contains(long)) {
         return Err(error(arg.span, format!("`{global}` is a global option of every command (--json, --color, --env, --verbose, --help, --version); give the field and its long name another word")));
     }
     if let Some(short) = arg.short {
@@ -102,7 +101,7 @@ fn check_names(arg: &Arg<'_>, destructive: bool) -> syn::Result<()> {
             return Err(error(arg.span, format!("-{short} is reserved for the global -v, -h and -V; write #[arg(short = '..')] with another letter")));
         }
     }
-    if destructive && names.into_iter().flatten().any(|name| name == FORCE_OPTION) {
+    if destructive && long == Some(FORCE_OPTION) {
         return Err(error(
             arg.span,
             "a destructive command gets --force from kxed; rename this field",

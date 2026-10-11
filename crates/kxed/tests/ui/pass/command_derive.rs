@@ -230,6 +230,36 @@ async fn parsed_arguments_build_and_run_the_command() {
     assert_eq!(output, Output::text("test"));
 }
 
+/// 清理订单：给订单号，或 `--all`。位置参数没有长名，字段可以叫 `json`。
+#[derive(Command)]
+#[command(name = "ui-orders wipe")]
+struct WipeOrders {
+    #[arg(required_unless = "all")]
+    json: Vec<u64>,
+    #[arg(conflicts_with = "json")]
+    all: bool,
+}
+
+impl Command for WipeOrders {
+    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+        Ok(Output::text(format!("{:?} {}", self.json, self.all)))
+    }
+}
+
+/// 「二选一必填」写在声明里：facade 交给 clap 判定，不经 clap 直接调用 `parse` 时同样拒绝两者都缺。
+#[test]
+fn either_or_arguments_are_declared_and_enforced() {
+    let wipe = decl(&["ui-orders", "wipe"]);
+    assert_eq!(wipe.args[0].required_unless, ["all"]);
+    assert!(!wipe.args[0].required && wipe.args[1].required_unless.is_empty());
+    let Err(neither) = (wipe.parse)(&ParsedArgs::new()) else {
+        panic!("neither the ids nor --all were given");
+    };
+    assert_eq!(neither.arg, "json");
+    assert!((wipe.parse)(ParsedArgs::new().set_flag("all")).is_ok());
+    assert!((wipe.parse)(ParsedArgs::new().push("json", "7")).is_ok());
+}
+
 /// `Secret`/`SecretString` 字段（含 `Option`）与 `#[config(secret)]` 字段按配置里的键名登记，
 /// 嵌套结构体里的键由 `secret_keys` 写出路径。
 #[test]

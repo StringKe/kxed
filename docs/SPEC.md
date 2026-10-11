@@ -148,17 +148,19 @@ async fn main() -> kxed::Result<()> {
 
 `task dead retry` 的结果列固定为 `old_id`、`new_id`、`error`：有任何一条没能重投时，已重投的行照常输出，没能重投的行 `new_id` 为空并带 `error`，命令以 1 退出（`Output::failed`）。`stat --remote` 的 `--json` 固定为 `{nodes: [{node, stat, error}], total}`，形状不随节点数变化：取到快照的节点 `error` 为 null、`stat` 是完整的 `/stat` 文档，取不到的相反；`total` 含 `nodes`、`reachable`、求和的 `http_in_flight`、`conn_open`、`online_local`、`residents`、`mailbox`、`task_queue`，以及各节点取值去重后的数组 `versions`、`online_cluster`、`fabric_live`（多于一个值即集群视图不一致）。文本模式每节点一行，多于一个节点时末行 TOTAL，取不到的节点在 NODE 之后写 `ERROR: <原因>`。
 
-命令分两档。离线档只读编进 binary 的声明与配置，不启动 plugin、不绑端口、不连外部服务：`about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`help`，以及 `stat --remote`。启动档按第 1.1 节的改写启动全部 plugin，再执行命令体，收到 SIGINT 或 SIGTERM 时停机并以 130 退出。owner 是 plugin `P` 的命令（`#[command(plugin = P)]`）只在 `P` 已注册、按类型声明或被内嵌时出现，与 section 认领用同一份 plugin 清单；某个组下没有可见命令时整组不出现；执行一条编进 binary、但 owner 没注册的命令时，用法错误之后另有一行 `note: "migrate up" belongs to SeaOrmPlugin, which this app does not register`。组在 `--help` 里的说明由 `kxed::command_group!("orders", "..")` 登记，官方组的说明在各自的 crate 里。两条命令路径相同，或一条路径既是命令又是组，属于命令冲突：分发以 70 结束并列出两边的来源，`config check` 把每条冲突列为一条 `error:`。
+命令分两档。离线档只读编进 binary 的声明与配置，不启动 plugin、不绑端口、不连外部服务：`about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`help`，以及 `stat --remote`。启动档按第 1.1 节的改写启动全部 plugin，再执行命令体，收到 SIGINT 或 SIGTERM 时停机并以 130 退出；启动期收到信号时回滚并以 130 退出，命令体不执行；停机卡住时第二个信号以 1 强制结束；命令体成功而停机失败时先输出结果再以 1 退出。owner 是 plugin `P` 的命令（`#[command(plugin = P)]`）只在 `P` 已注册、按类型声明或被内嵌时出现，与 section 认领用同一份 plugin 清单；某个组下没有可见命令时整组不出现；执行一条编进 binary、但 owner 没注册的命令时，用法错误之后另有一行 `note: "migrate up" belongs to SeaOrmPlugin, which this app does not register`。组在 `--help` 里的说明由 `kxed::command_group!("orders", "..")` 登记，官方组的说明在各自的 crate 里。两条命令路径相同，或一条路径既是命令又是组，属于命令冲突：分发以 70 结束并列出两边的来源，`config check` 把每条冲突列为一条 `error:`。
 
 | 退出码 | 含义 |
 |---|---|
 | 0 | 成功，含 `--help` 与 `--version` |
-| 1 | 命令体返回的其他 `AppErr`；`Output::failed` 的部分失败结果；确认提示上答否 |
-| 64 | 未知命令（带近似名建议）、参数错误（含 `#[arg(range = ..)]` 之外的取值、不存在的 Task 名与 namespace）、非终端缺 `--force` |
+| 1 | 命令体返回的其他 `AppErr`；`Output::failed` 的部分失败结果；确认提示上答否；命令体成功而停机收尾失败（结果已写到 stdout，stderr 的错误以 `command "<name>" completed` 开头）；停机卡住时的第二个信号 |
+| 64 | 未知命令（带近似名建议）、`usage_error` 与参数解析错误（含 `#[arg(range = ..)]` 之外的取值、不存在的 Task 名与 namespace、缺少 `required_unless` 的二选一必填参数）、非终端缺 `--force` |
 | 69 | 存储或远程节点不可用：503 或 `NotExecuted` 一类的 `AppErr`，`stat --remote` 有节点连不上 |
 | 70 | 命令冲突、命令体 panic |
-| 78 | 配置加载或校验失败，含 serve 启动时的配置错误与 `config check` 的 FAIL |
-| 130 | 执行中收到 SIGINT 或 SIGTERM，已停机 |
+| 78 | 配置加载或校验失败，含 serve 启动时的配置错误、`config check` 的 FAIL 与命令体里 `?` 带出的 `ConfigError` |
+| 130 | 启动期或执行中收到 SIGINT 或 SIGTERM，已回滚或停机；启动期收到时命令体不执行 |
+
+退出码按错误的类别判定：只有 `usage_error` 与框架自己的错误带类别，业务错误自取的 code 文本不影响退出码，命令进程不保留任何 code 字符串。命令体里 `AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error`、`ConfigError` 的原文显示在 `error:` 行与 `--json` 的 message 里，不进 HTTP 响应体。破坏性命令先校验参数再确认。
 
 每个公开名字只有一条规范路径，另外最多出现在 prelude 里。根路径 `kxed::` 只有下面这些名字：
 
@@ -173,7 +175,7 @@ async fn main() -> kxed::Result<()> {
 | 模块 | 内容 |
 |---|---|
 | `kxed::app` | `Running`、`Supervised`、`PluginSet`、`AddrFile`、`AppCtxAccess`、命令失败的 `Exit` |
-| `kxed::command` | `Command`（trait 与 derive）、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`usage_error`、`USAGE_CODE`；登记组说明的宏 `kxed::command_group!` 在根路径 |
+| `kxed::command` | `Cell`、`Command`（trait 与 derive）、`CommandArg`、`CommandProcess`、`IntoRow`、`Output`、`Record`、`Table`、`usage_error`、`USAGE_CODE`；登记组说明的宏 `kxed::command_group!` 在根路径 |
 | `kxed::config` | `ConfigLoader`、`ConfigRepository`、`ConfigSection`（trait 与 derive）、`ConfigError`、`ConfigSources`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、预检报告 `ConfigReport`、`DeclaredName`、`NameKind` |
 | `kxed::http` | `Router`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`、`on`、`MethodFilter`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
 | `kxed::net` | `Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`，子模块 `codec` |
@@ -195,7 +197,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 类别 | 名字 |
 |---|---|
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
-| 类型 | `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`Command`（trait 与 derive）、`Output`、`Table`、`Record`、`Cell`、`usage_error` |
+| 类型 | `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `cache`、`i18n`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxCache`（`ctx.cache()`）、`AppCtxI18n`、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`） |
 | 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`StatusCode`，`Bytes` |
 

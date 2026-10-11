@@ -2,6 +2,7 @@
 //! 启动档命令与服务进程共用一份带集群设置的部署配置和 SQLite Task 存储：命令期间登记的 Task 与 Cron
 //! 都不执行，也不写服务进程的地址文件；推送、广播与在线查询只看到命令进程自己；随后启动的服务进程执行这些记录。
 
+use kxed::command::Record;
 use kxed::prelude::*;
 use kxed::serde_json::{self, Value};
 use kxed::task::{

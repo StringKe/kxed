@@ -6,9 +6,22 @@ mod task;
 #[cfg(test)]
 mod tests;
 
-use crate::{TaskControlError, TaskService};
+use crate::{CronScheduleId, TaskControlError, TaskId, TaskService};
+use kxed_core::command::Cell;
 use kxed_core::{AppCtx, AppErr};
 use std::sync::Arc;
+
+impl From<TaskId> for Cell {
+    fn from(id: TaskId) -> Self {
+        Self::display(id)
+    }
+}
+
+impl From<CronScheduleId> for Cell {
+    fn from(id: CronScheduleId) -> Self {
+        Self::display(id)
+    }
+}
 
 kxed_core::command_group!(
     "task",

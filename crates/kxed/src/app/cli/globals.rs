@@ -1,4 +1,7 @@
 use clap::{Arg, ArgAction, ArgMatches};
+use kxed_core::command::{
+    COLOR_OPTION, ENV_OPTION, FORCE_OPTION, JSON_OPTION, VERBOSE_OPTION, VERBOSE_SHORT,
+};
 use std::ffi::OsString;
 
 /// clap id 加前缀，与命令字段名（参数 id）不会撞名。
@@ -104,28 +107,29 @@ impl Globals {
     }
 }
 
+/// 长名与短名取自 kxed-core 的保留名常量：derive 拒绝的名字与这里注册的名字是同一份。
 pub(super) fn args() -> [Arg; 4] {
     [
         Arg::new(JSON)
-            .long("json")
+            .long(JSON_OPTION)
             .global(true)
             .action(ArgAction::SetTrue)
             .help("Write the result as one JSON document to stdout; errors on stderr are JSON too"),
         Arg::new(COLOR)
-            .long("color")
+            .long(COLOR_OPTION)
             .global(true)
             .value_name("WHEN")
             .value_parser(["auto", "always", "never"])
             .default_value("auto")
             .help("Colors: auto colors terminals only and honors NO_COLOR and CLICOLOR_FORCE"),
         Arg::new(ENV)
-            .long("env")
+            .long(ENV_OPTION)
             .global(true)
             .value_name("NAME")
             .help("Configuration environment, same as KXED_ENV"),
         Arg::new(VERBOSE)
-            .short('v')
-            .long("verbose")
+            .short(VERBOSE_SHORT)
+            .long(VERBOSE_OPTION)
             .global(true)
             .action(ArgAction::Count)
             .help("Log level on stderr: -v is info, -vv is debug"),
@@ -134,7 +138,7 @@ pub(super) fn args() -> [Arg; 4] {
 
 pub(super) fn force() -> Arg {
     Arg::new(FORCE)
-        .long(kxed_core::command::FORCE_OPTION)
+        .long(FORCE_OPTION)
         .action(ArgAction::SetTrue)
         .help("Run without asking for confirmation; required when there is no terminal")
 }

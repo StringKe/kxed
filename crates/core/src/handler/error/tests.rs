@@ -274,3 +274,26 @@ fn the_error_code_travels_on_the_response_extensions() {
     let plain = AppErr::internal("plain").into_response();
     assert!(plain.extensions().get::<super::AppErrCode>().is_none());
 }
+
+/// 原文留给命令进程，不进响应体与 wire；相等比较不看它，配置错误另带退出类别。
+#[test]
+fn hidden_causes_stay_readable_for_the_command_process_only() {
+    let io = AppErr::from(std::io::Error::new(ErrorKind::NotFound, "no such file"));
+    assert_eq!(io.internal_cause(), Some("no such file"));
+    assert_eq!(io.command_exit(), None);
+    let config = AppErr::from(crate::ConfigError::Unavailable);
+    assert!(config.internal_cause().is_some());
+    assert_eq!(config.command_exit(), Some(super::CommandExit::Config));
+    let internal = AppErr::internal("db down at 10.0.0.7");
+    assert_eq!(internal.internal_cause(), Some("db down at 10.0.0.7"));
+    assert_eq!(internal, AppErr::internal("another cause"));
+    assert_eq!(
+        AppErr::new(StatusCode::CONFLICT, "paid").internal_cause(),
+        None
+    );
+
+    let wire = serde_json::to_string(&internal).unwrap();
+    assert!(!wire.contains("10.0.0.7"), "{wire}");
+    let decoded: AppErr = serde_json::from_str(&wire).unwrap();
+    assert_eq!(decoded.internal_cause(), None);
+}

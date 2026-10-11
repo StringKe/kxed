@@ -1,4 +1,4 @@
-use super::Cell;
+use super::{Cell, IntoRow};
 use crate::handler::AppErr;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -102,6 +102,7 @@ pub struct Table {
     next: Option<String>,
     paged: bool,
     empty: Cow<'static, str>,
+    notes: Vec<String>,
 }
 
 impl Table {
@@ -117,18 +118,19 @@ impl Table {
             next: None,
             paged: false,
             empty: Cow::Borrowed("No results."),
+            notes: Vec::new(),
         }
     }
 
     #[must_use]
-    pub fn row(mut self, cells: impl IntoIterator<Item = Cell>) -> Self {
+    pub fn row(mut self, cells: impl IntoRow) -> Self {
         self.push(cells);
         self
     }
 
     /// 单元格数必须等于列数，否则是命令自身的缺陷，直接 panic（命令进程以 70 退出）。
-    pub fn push(&mut self, cells: impl IntoIterator<Item = Cell>) -> &mut Self {
-        let row: Vec<Cell> = cells.into_iter().collect();
+    pub fn push(&mut self, cells: impl IntoRow) -> &mut Self {
+        let row = cells.into_row();
         assert_eq!(
             row.len(),
             self.columns.len(),
@@ -152,6 +154,18 @@ impl Table {
     pub fn empty(mut self, message: impl Into<Cow<'static, str>>) -> Self {
         self.empty = message.into();
         self
+    }
+
+    /// 表后的一行说明，例如这张表没能列出什么。文本模式以 `note:` 写到 stderr；JSON 的形状不变，
+    /// 要让脚本读到同一件事的命令自己在 `--json` 下返回带该字段的 [`Output::Value`]。
+    #[must_use]
+    pub fn note(mut self, note: impl Into<String>) -> Self {
+        self.notes.push(note.into());
+        self
+    }
+
+    pub fn notes(&self) -> &[String] {
+        &self.notes
     }
 
     pub fn columns(&self) -> &[&'static str] {
@@ -197,11 +211,23 @@ impl Table {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Record {
     fields: Vec<(&'static str, Cell)>,
+    notes: Vec<String>,
 }
 
 impl Record {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 结果后的一行说明，例如哪个字段没读到与原因，与 [`Table::note`] 同一约定：文本模式以 `note:` 写到 stderr，JSON 的形状不变。
+    #[must_use]
+    pub fn note(mut self, note: impl Into<String>) -> Self {
+        self.notes.push(note.into());
+        self
+    }
+
+    pub fn notes(&self) -> &[String] {
+        &self.notes
     }
 
     #[must_use]

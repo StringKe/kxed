@@ -2,11 +2,12 @@ use super::exit;
 use super::globals::ColorMode;
 use crate::AppErr;
 use anstyle::{AnsiColor, Style};
-use kxed_core::command::{Output, Record, Table};
-#[cfg(feature = "testing")]
+use kxed_core::command::{CommandExit, Output, Record, Table};
+#[cfg(any(test, feature = "testing"))]
 use parking_lot::Mutex;
+use std::future::Future;
 use std::io::{IsTerminal, Write};
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 use std::sync::Arc;
 
 const HEADING: Style = Style::new().bold();
@@ -23,19 +24,28 @@ pub(crate) struct Console {
     err_auto: bool,
     out_ansi: bool,
     err_ansi: bool,
-    interactive: bool,
+    input: Input,
     json: bool,
 }
 
+/// 确认提示从哪里读回答。没有终端时不提示，破坏性命令必须带 `--force`。
+enum Input {
+    Terminal,
+    Absent,
+    /// 用例里顶替终端的输入全文，读到的是它的第一行；空串即 EOF。
+    #[cfg(test)]
+    Scripted(String),
+}
+
 /// `App::call` 读回的输出。
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 #[derive(Clone, Default)]
 pub(crate) struct Captured {
     out: Arc<Mutex<Vec<u8>>>,
     err: Arc<Mutex<Vec<u8>>>,
 }
 
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 impl Captured {
     pub(crate) fn stdout(&self) -> String {
         String::from_utf8_lossy(&self.out.lock()).into_owned()
@@ -46,10 +56,10 @@ impl Captured {
     }
 }
 
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 struct Buffer(Arc<Mutex<Vec<u8>>>);
 
-#[cfg(feature = "testing")]
+#[cfg(any(test, feature = "testing"))]
 impl Write for Buffer {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         self.0.lock().extend_from_slice(bytes);
@@ -67,6 +77,7 @@ impl Console {
         let colored = |choice| choice != anstream::ColorChoice::Never;
         let out_auto = colored(anstream::AutoStream::choice(&std::io::stdout()));
         let err_auto = colored(anstream::AutoStream::choice(&std::io::stderr()));
+        let terminal = std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
         Self {
             out: Box::new(std::io::stdout()),
             err: Box::new(std::io::stderr()),
@@ -74,13 +85,17 @@ impl Console {
             err_auto,
             out_ansi: out_auto,
             err_ansi: err_auto,
-            interactive: std::io::stdin().is_terminal() && std::io::stderr().is_terminal(),
+            input: if terminal {
+                Input::Terminal
+            } else {
+                Input::Absent
+            },
             json: false,
         }
     }
 
     /// 视为非终端：auto 不着色，破坏性命令必须带 `--force`。
-    #[cfg(feature = "testing")]
+    #[cfg(any(test, feature = "testing"))]
     pub(crate) fn buffered() -> (Self, Captured) {
         let captured = Captured::default();
         let console = Self {
@@ -90,9 +105,17 @@ impl Console {
             err_auto: false,
             out_ansi: false,
             err_ansi: false,
-            interactive: false,
+            input: Input::Absent,
             json: false,
         };
+        (console, captured)
+    }
+
+    /// 带终端的内存 console：确认提示读 `typed` 的第一行，用例据此覆盖操作者的每种回答。
+    #[cfg(test)]
+    pub(crate) fn on_terminal(typed: &str) -> (Self, Captured) {
+        let (mut console, captured) = Self::buffered();
+        console.input = Input::Scripted(typed.to_owned());
         (console, captured)
     }
 
@@ -106,7 +129,27 @@ impl Console {
     }
 
     pub(super) fn interactive(&self) -> bool {
-        self.interactive
+        !matches!(self.input, Input::Absent)
+    }
+
+    /// 读操作者对确认提示的回答，EOF 得到空串。返回的 future 不借用 console，等待输入时它仍是 `Send`。
+    pub(super) fn answer(&self) -> impl Future<Output = std::io::Result<String>> + Send + 'static {
+        let known = match &self.input {
+            Input::Terminal => None,
+            Input::Absent => Some(String::new()),
+            #[cfg(test)]
+            Input::Scripted(typed) => Some(typed.lines().next().unwrap_or_default().to_owned()),
+        };
+        async move {
+            if let Some(line) = known {
+                return Ok(line);
+            }
+            let read = tokio::task::spawn_blocking(|| {
+                let mut line = String::new();
+                std::io::stdin().read_line(&mut line).map(|_| line)
+            });
+            read.await.map_err(std::io::Error::other)?
+        }
     }
 
     /// 帮助与版本写 stdout 并以 0 结束，其余是用法错误，写 stderr 并以 64 结束；`note` 是 clap 说不出的原因。
@@ -145,8 +188,18 @@ impl Console {
             Output::Text(text) => {
                 let _ = writeln!(self.out, "{}", printable(text.trim_end_matches('\n')));
             }
-            Output::Table(table) => self.table(table),
-            Output::Record(record) => self.record(record),
+            Output::Table(table) => {
+                self.table(table);
+                for note in table.notes() {
+                    self.note(note);
+                }
+            }
+            Output::Record(record) => {
+                self.record(record);
+                for note in record.notes() {
+                    self.note(note);
+                }
+            }
             Output::Value(value) => {
                 let document = serde_json::to_string_pretty(value).unwrap_or_default();
                 let _ = writeln!(self.out, "{document}");
@@ -156,17 +209,38 @@ impl Console {
 
     /// 写出错误并返回它对应的退出码。
     pub(super) fn error(&mut self, error: &AppErr) -> u8 {
+        self.error_with_note(error, None)
+    }
+
+    /// `note` 是错误本身说不出的改法；`--json` 下并进 message，stderr 仍是一份文档。
+    pub(super) fn error_with_note(&mut self, error: &AppErr, note: Option<&str>) -> u8 {
         let exit = exit::code_of(error);
-        let message = printable(&error.to_string());
+        let message = printable(&exit::message_of(error));
         if self.json {
+            let message = match note {
+                Some(note) => format!("{message}\n\nnote: {note}"),
+                None => message,
+            };
             self.json_error(&exit::error_code(error, exit), &message, exit);
-        } else if error.code() == Some(exit::CANCELLED_CODE) {
+            return exit;
+        }
+        if error.command_exit() == Some(CommandExit::Cancelled) {
             let _ = writeln!(self.err, "{message}");
         } else {
             let prefix = paint(ERROR, "error:", self.err_ansi);
             let _ = writeln!(self.err, "{prefix} {message}");
         }
+        if let Some(note) = note {
+            self.note(note);
+        }
         exit
+    }
+
+    /// 结果之外的一行说明，写 stderr；`--json` 下不写，脚本从结果文档里读结构化字段。
+    pub(super) fn note(&mut self, note: &str) {
+        if !self.json {
+            let _ = writeln!(self.err, "note: {}", printable(note));
+        }
     }
 
     /// 确认提示写 stderr，stdout 仍只有结果。

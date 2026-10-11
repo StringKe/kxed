@@ -23,6 +23,11 @@ impl Cell {
         value.map_or(Self::Null, Into::into)
     }
 
+    /// id 一类只实现 `Display` 的值：`Cell::display(order.id)`，不必先 `.to_string()`。
+    pub fn display(value: impl std::fmt::Display) -> Self {
+        Self::Text(value.to_string())
+    }
+
     /// 文本模式的单元格内容；空值写 `-`。
     pub fn text(&self) -> String {
         match self {

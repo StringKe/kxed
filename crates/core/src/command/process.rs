@@ -11,11 +11,19 @@ impl CommandProcess {
     pub fn active(state: &AppState) -> bool {
         state.contains::<Self>()
     }
+
+    /// 离线档的命令进程：plugin 没有启动，`require_state` 与 facade 据此把缺 state 的报错指向 `offline` 标记。
+    pub fn offline(state: &AppState) -> bool {
+        state.contains::<Offline>()
+    }
 }
+
+struct Offline;
 
 /// 离线命令的上下文 state：只有配置与 [`CommandProcess`]，`ctx.config::<T>()` 可用，plugin 提供的 state 一律缺席。
 pub fn offline_state(repository: ConfigRepository) -> PluginResult<AppState> {
     let state = AppState::with_framework_state(repository)?;
     state.insert("kxed", CommandProcess)?;
+    state.insert("kxed", Offline)?;
     Ok(state)
 }

@@ -36,6 +36,8 @@ pub(crate) struct Builtin {
 pub(crate) struct BuiltinOutcome {
     pub(crate) output: Output,
     pub(crate) code: u8,
+    /// 结果已经得到之后才发生的失败（停机收尾）：结果照常写出，再报这个错误并按它退出。
+    pub(crate) after: Option<AppErr>,
 }
 
 impl BuiltinOutcome {
@@ -47,7 +49,15 @@ impl BuiltinOutcome {
         } else {
             super::exit::SUCCESS
         };
-        Self { output, code }
+        Self::with_code(output, code)
+    }
+
+    pub(crate) fn with_code(output: Output, code: u8) -> Self {
+        Self {
+            output,
+            code,
+            after: None,
+        }
     }
 }
 
@@ -93,6 +103,7 @@ pub(crate) const fn optional(
         default: None,
         conflicts_with: &[],
         requires: &[],
+        required_unless: &[],
         validate: None,
     }
 }
@@ -110,6 +121,7 @@ pub(crate) const fn flag(name: &'static str, help: &'static str) -> ArgSpec {
         default: None,
         conflicts_with: &[],
         requires: &[],
+        required_unless: &[],
         validate: None,
     }
 }

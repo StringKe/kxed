@@ -19,6 +19,7 @@ pub(crate) use render::Console;
 pub(crate) use tree::command_conflicts;
 
 use std::ffi::OsString;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 static ARGV: OnceLock<Vec<OsString>> = OnceLock::new();
@@ -31,4 +32,17 @@ pub fn record_argv(args: std::env::ArgsOs) {
 
 pub(crate) fn recorded_argv() -> Option<&'static [OsString]> {
     ARGV.get().map(Vec::as_slice)
+}
+
+/// 没经过 `#[kxed::main]` 的进程带着本 App 的某条命令启动时返回它的首词，只返回一次：分发没有发生，
+/// 服务路径据此写一条 warn，`./app task list` 不会无声地变成启动服务。不是命令的参数（测试过滤条件等）不算。
+pub(crate) fn undispatched_command(app: &crate::App) -> Option<String> {
+    static REPORTED: AtomicBool = AtomicBool::new(false);
+    if ARGV.get().is_some() {
+        return None;
+    }
+    let argv: Vec<OsString> = std::env::args_os().collect();
+    let word = globals::Scanned::scan(&argv).words.into_iter().next()?;
+    let known = tree::Tree::collect(&app.command_readers()).has_root(&word);
+    (known && !REPORTED.swap(true, Ordering::Relaxed)).then_some(word)
 }

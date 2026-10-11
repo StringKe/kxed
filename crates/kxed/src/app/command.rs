@@ -103,7 +103,12 @@ impl App {
         };
         match (output, stopped) {
             (Ok(output), Ok(())) => Ok(BuiltinOutcome::ok(output)),
-            (Ok(_), Err(error)) => Err(exit::failure(error)),
+            // 命令体可能已经改了共享状态：结果照常交给调用方，停机失败另报，运维才知道不能重跑。
+            (Ok(output), Err(error)) => {
+                let mut outcome = BuiltinOutcome::ok(output);
+                outcome.after = Some(exit::shutdown_after_success(name, error));
+                Ok(outcome)
+            }
             (Err(error), stopped) => {
                 if let Err(shutdown) = stopped {
                     tracing::error!(error = %shutdown, "command process shutdown failed");

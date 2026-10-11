@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -3853,6 +3853,72 @@ rg -n 'migrate::<|migrate_serialized' -g '*.rs'
 ```
 
 迁移：部署流程里依赖「管理命令顺带迁移」的步骤改为先跑 `migrate up`；用 `migrate_serialized` 在 `plugins_with` 里自己迁移的应用不受影响，那条路径没有 `migrate` 命令可用。
+
+## command-output
+
+引入提交：Unreleased
+
+`kxed::prelude` 不再导出 `Table`、`Record`、`Cell`，命令文件从 `kxed::command` 引入。`Table::row` 与 `push` 改收 `IntoRow`：元组（1 到 12 元，各格经 `Into<Cell>`）、`[Cell; N]` 与 `Vec`，不再收任意迭代器。只实现 `Display` 的值写 `Cell::display(value)`，可空的写 `Cell::opt(value)`。
+
+```bash
+rg -n 'Table::new|Record::new|Cell::' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed::prelude::*;
+
+table.push([Cell::from(order.id.to_string()), Cell::from(order.name), Cell::from(order.total)]);
+```
+
+改后：
+
+```rust
+use kxed::command::{Cell, Record, Table};
+use kxed::prelude::*;
+
+table.push((Cell::display(order.id), order.name, order.total));
+```
+
+迁移：按搜索式找到只引入了 prelude 的命令文件补 `use`；原来的 `[Cell::from(a), Cell::from(b)]` 与 `[a.into(), b.into()]` 仍可用；把迭代器直接传给 `push`、`row` 的地方先 `.collect::<Vec<_>>()`。
+
+## command-exit
+
+引入提交：Unreleased
+
+命令进程的退出码按错误的类别判定，不再读 `AppErr` 的 code 文本：只有 `usage_error(..)` 是 64，503 或 `NotExecuted` 一类是 69，命令冲突与 panic 是 70，配置错误是 78，信号是 130，其余是 1。业务错误自取 `usage`、`config`、`panic`、`interrupted` 等 code 不再改变退出码。
+
+命令体里 `AppErr::internal(detail)`、`std::fs::read(path)?`、`ctx.config::<T>()?` 的原文出现在 `error:` 行与 `--json` 的 message 里，HTTP 响应体仍是 `internal error`；`ConfigError` 以 78 退出。命令体成功而停机收尾失败时 stdout 有完整结果，stderr 有一条以 `command "<name>" completed` 开头的错误，退出码 1：看到这条不要重跑。
+
+```bash
+rg -n 'INTERNAL_SERVER_ERROR|with_code\("(usage|config|panic|interrupted)"\)|ArgSpec \{' -g '*.rs'
+```
+
+改前：
+
+```rust
+let failed = |error: std::io::Error| AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, error.to_string());
+let body = std::fs::read(&self.path).map_err(failed)?;
+if self.ids.is_empty() && !self.all {
+    return Err(usage_error("pass an id or --all"));
+}
+```
+
+改后：
+
+```rust
+let body = std::fs::read(&self.path)?;
+```
+
+```rust
+#[arg(required_unless = "all")]
+ids: Vec<TaskId>,
+#[arg(long)]
+all: bool,
+```
+
+迁移：删掉只为让运维看到原因而手写的 500 包装，直接用 `?`；要脱敏的错误（例如带连接串的数据库错误）保留自己的固定文案。靠业务 code 文本得到 64、78 的脚本改用 `usage_error(..)` 或按新的退出码分流。「二选一必填」从命令体里的判断改成字段属性 `#[arg(required_unless = "..")]`，缺参数在确认提示之前以 64 报出。手写 `ArgSpec { .. }` 的代码补 `required_unless: &[]`；`validate_as` 删除，`validate_in` 改为对已解析的值核对范围。
 
 ## account-admin-set-password
 

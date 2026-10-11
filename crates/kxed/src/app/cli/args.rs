@@ -15,6 +15,9 @@ pub(super) fn clap_arg(spec: &ArgSpec) -> Arg {
     for required in spec.requires {
         arg = arg.requires(*required);
     }
+    if !spec.required_unless.is_empty() {
+        arg = arg.required_unless_present_any(spec.required_unless.iter().copied());
+    }
     if spec.kind == ArgKind::Flag {
         return arg.action(ArgAction::SetTrue);
     }

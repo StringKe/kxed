@@ -96,21 +96,117 @@ pub fn owner_of<P: 'static>() -> PluginId {
     PluginId::of::<P>()
 }
 
-/// facade 的全局选项长名，命令参数不能重名。
-pub const GLOBAL_OPTIONS: [&str; 6] = ["json", "color", "env", "verbose", "help", "version"];
+pub const JSON_OPTION: &str = "json";
+pub const COLOR_OPTION: &str = "color";
+pub const ENV_OPTION: &str = "env";
+pub const VERBOSE_OPTION: &str = "verbose";
+pub const VERBOSE_SHORT: char = 'v';
+/// facade 的全局选项长名，命令参数的长名不能重名；保留名规则只在这里定义，facade 建 clap 参数时引用这些常量。
+pub const GLOBAL_OPTIONS: [&str; 6] = [
+    JSON_OPTION,
+    COLOR_OPTION,
+    ENV_OPTION,
+    VERBOSE_OPTION,
+    "help",
+    "version",
+];
 /// 全局选项占用的短名：`-v`、`-h`、`-V`。
-pub const RESERVED_SHORTS: [char; 3] = ['v', 'h', 'V'];
+pub const RESERVED_SHORTS: [char; 3] = [VERBOSE_SHORT, 'h', 'V'];
 /// 命令路径首段不能用的名字。
 pub const RESERVED_ROOTS: [&str; 2] = ["serve", "help"];
-/// facade 给破坏性命令追加的选项，这类命令自己不能声明同名参数。
+/// facade 给破坏性命令追加的选项，这类命令自己不能声明同名长名。
 pub const FORCE_OPTION: &str = "force";
 
 /// 路径段与参数长名的写法：小写 kebab-case，以字母开头。
-pub fn is_path_segment(segment: &str) -> bool {
-    segment.starts_with(|first: char| first.is_ascii_lowercase())
-        && !segment.ends_with('-')
-        && !segment.contains("--")
-        && segment
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+pub const fn is_path_segment(segment: &str) -> bool {
+    let bytes = segment.as_bytes();
+    if bytes.is_empty() || !bytes[0].is_ascii_lowercase() || bytes[bytes.len() - 1] == b'-' {
+        return false;
+    }
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let allowed = byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+        let doubled = byte == b'-' && index + 1 < bytes.len() && bytes[index + 1] == b'-';
+        if !allowed || doubled {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+const fn same(left: &str, right: &str) -> bool {
+    let (left, right) = (left.as_bytes(), right.as_bytes());
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut index = 0;
+    while index < left.len() {
+        if left[index] != right[index] {
+            return false;
+        }
+        index += 1;
+    }
+    true
+}
+
+const fn listed(names: &[&str], name: &str) -> bool {
+    let mut index = 0;
+    while index < names.len() {
+        if same(names[index], name) {
+            return true;
+        }
+        index += 1;
+    }
+    false
+}
+
+/// `#[derive(Command)]` 在展开里对每条声明做的编译期断言。derive 为了把错误标在字段上自带一份前置检查，
+/// kxed-macros 不能依赖本 crate；那份检查比这里松时，声明在这里编译失败，两处因此不会各走各的。
+#[doc(hidden)]
+pub const fn assert_names(path: &[&str], longs: &[&str], shorts: &[char], destructive: bool) {
+    assert!(!path.is_empty(), "the command path is empty");
+    assert!(
+        !listed(&RESERVED_ROOTS, path[0]),
+        "the command path starts with a reserved word"
+    );
+    let mut index = 0;
+    while index < path.len() {
+        assert!(
+            is_path_segment(path[index]),
+            "a command path segment is not lowercase kebab-case"
+        );
+        index += 1;
+    }
+    index = 0;
+    while index < longs.len() {
+        let long = longs[index];
+        assert!(
+            is_path_segment(long),
+            "an option name is not lowercase kebab-case"
+        );
+        assert!(
+            !listed(&GLOBAL_OPTIONS, long),
+            "an option uses the name of a global option"
+        );
+        assert!(
+            !(destructive && same(long, FORCE_OPTION)),
+            "a destructive command declares --force itself"
+        );
+        index += 1;
+    }
+    index = 0;
+    while index < shorts.len() {
+        let short = shorts[index];
+        let mut reserved = 0;
+        while reserved < RESERVED_SHORTS.len() {
+            assert!(
+                short != RESERVED_SHORTS[reserved],
+                "an option uses a reserved short name"
+            );
+            reserved += 1;
+        }
+        index += 1;
+    }
 }

@@ -101,6 +101,7 @@ pub(super) struct Arg<'a> {
     pub(super) range: Option<Range>,
     pub(super) conflicts_with: Vec<LitStr>,
     pub(super) requires: Vec<LitStr>,
+    pub(super) required_unless: Vec<LitStr>,
 }
 
 #[derive(Default)]
@@ -114,6 +115,7 @@ struct ArgAttr {
     required: Option<()>,
     conflicts_with: Vec<LitStr>,
     requires: Vec<LitStr>,
+    required_unless: Vec<LitStr>,
 }
 
 pub(super) fn arg(field: &Field) -> syn::Result<Arg<'_>> {
@@ -171,6 +173,7 @@ pub(super) fn arg(field: &Field) -> syn::Result<Arg<'_>> {
         range: attr.range,
         conflicts_with: attr.conflicts_with,
         requires: attr.requires,
+        required_unless: attr.required_unless,
     })
 }
 
@@ -212,8 +215,11 @@ fn arg_attr(field: &Field) -> syn::Result<ArgAttr> {
             } else if meta.path.is_ident("requires") {
                 parsed.requires.push(meta.value()?.parse()?);
                 Ok(())
+            } else if meta.path.is_ident("required_unless") {
+                parsed.required_unless.push(meta.value()?.parse()?);
+                Ok(())
             } else {
-                Err(meta.error("unsupported #[arg] argument; expected long, short, default = .., range = 1..=N, help = \"..\", value_name = \"..\", required, conflicts_with = \"field\" or requires = \"field\""))
+                Err(meta.error("unsupported #[arg] argument; expected long, short, default = .., range = 1..=N, help = \"..\", value_name = \"..\", required, conflicts_with = \"field\", requires = \"field\" or required_unless = \"field\""))
             }
         })?;
     }
@@ -238,6 +244,12 @@ fn check_shape(shape: &Shape<'_>, attr: &ArgAttr, name: &str, span: Span) -> syn
         }
         Shape::Many(_) if attr.default.is_some() => {
             format!("Vec field `{name}` takes no default; an absent argument is an empty Vec")
+        }
+        Shape::Flag | Shape::Single(_) if !attr.required_unless.is_empty() => {
+            format!("required_unless on `{name}` needs an Option or Vec field: the argument may be left out when the other one is given")
+        }
+        _ if attr.required.is_some() && !attr.required_unless.is_empty() => {
+            format!("field `{name}` is both required and required_unless; keep one of them")
         }
         _ => return Ok(()),
     };

@@ -94,10 +94,11 @@ pub mod config {
 
 /// 应用 binary 自带的运维命令：`#[derive(Command)]` 声明参数与路径，`impl Command` 写命令体，结果用 [`Output`](command::Output) 返回，
 /// 由框架按 `--json` 渲染成表格或 JSON。[`usage_error`](command::usage_error) 让命令以 64 退出，
-/// [`command_group!`] 给命令组写 `--help` 里的说明。
+/// [`command_group!`] 给命令组写 `--help` 里的说明。prelude 只带 `Command`、`Output` 与 `usage_error`，表格与键值结果从这里引入。
 pub mod command {
     pub use kxed_core::command::{
-        usage_error, Cell, Command, CommandProcess, Output, Record, Table, USAGE_CODE,
+        usage_error, Cell, Command, CommandArg, CommandProcess, IntoRow, Output, Record, Table,
+        USAGE_CODE,
     };
 }
 pub use kxed_core::command_group;

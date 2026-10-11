@@ -7,7 +7,7 @@ use super::{args, exit};
 use crate::runtime::metrics::build_info::{KXED_VERSION, UNKNOWN_VERSION};
 use crate::{App, AppCtx, AppErr};
 use clap::error::ErrorKind;
-use kxed_core::command::{offline_state, usage_error, CommandTier, ParsedArgs};
+use kxed_core::command::{offline_state, usage_error, CommandTier, ParsedArgs, JSON_OPTION};
 use std::ffi::OsString;
 use std::future::Future;
 use std::path::Path;
@@ -76,12 +76,30 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
         line: line(&argv),
     };
     match run(app, invocation, console).await {
+        // 结果先写出；停机收尾失败的说明跟在后面，退出码按它给。
         Ok(outcome) => {
             console.output(&outcome.output);
-            Dispatched::Exit(outcome.code)
+            Dispatched::Exit(match &outcome.after {
+                Some(error) => console.error(error),
+                None => outcome.code,
+            })
         }
-        Err(error) => Dispatched::Exit(console.error(&error)),
+        Err(error) => {
+            let note = offline_note(entry, &error);
+            Dispatched::Exit(console.error_with_note(&error, note.as_deref()))
+        }
     }
+}
+
+/// 离线命令里用到要 plugin 的能力时，错误本身只说服务不可用；改法是去掉 `offline`，不是去注册或配置什么。
+fn offline_note(entry: Entry, error: &AppErr) -> Option<String> {
+    let offline = matches!(entry, Entry::Decl(_)) && entry.tier() == CommandTier::Offline;
+    (offline && exit::code_of(error) == exit::UNAVAILABLE).then(|| {
+        format!(
+            "\"{}\" is an offline command: no plugin is started, so Task, Event, Resident and plugin state are unavailable in it; if it needs them, remove `offline` from its command attribute",
+            entry.name()
+        )
+    })
 }
 
 async fn run(
@@ -103,24 +121,25 @@ async fn run(
     }
     let app = with_environment(app, globals.env)?;
     let name = entry.name();
-    if entry.destructive() && !force {
+    kxed_core::install_handler_panic_hook();
+    let decl = match entry {
+        Entry::Builtin(builtin) => {
+            if globals.json {
+                parsed.set_flag(JSON_OPTION);
+            }
+            return catch(&name, (builtin.run)(app, parsed)).await;
+        }
+        Entry::Decl(decl) => decl,
+    };
+    // 参数先于确认校验：写错的命令行以 64 结束，不会先让运维对一条跑不了的命令答 y。
+    let command = (decl.parse)(&parsed).map_err(|error| usage_error(error.to_string()))?;
+    if decl.destructive && !force {
         let environment = || {
             let repository = app.loader().load().map_err(exit::config_failure)?;
             Ok(repository.environment().to_owned())
         };
         confirm(console, &name, &line, environment).await?;
     }
-    kxed_core::install_handler_panic_hook();
-    let decl = match entry {
-        Entry::Builtin(builtin) => {
-            if globals.json {
-                parsed.set_flag("json");
-            }
-            return catch(&name, (builtin.run)(app, parsed)).await;
-        }
-        Entry::Decl(decl) => decl,
-    };
-    let command = (decl.parse)(&parsed).map_err(|error| usage_error(error.to_string()))?;
     match entry.tier() {
         CommandTier::Offline => {
             let repository = app.loader().load().map_err(exit::config_failure)?;

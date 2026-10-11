@@ -156,6 +156,13 @@ impl Tree {
         &self.conflicts
     }
 
+    /// `word` 是本 App 某条命令路径的首段。
+    pub(super) fn has_root(&self, word: &str) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.path().first().is_some_and(|root| *root == word))
+    }
+
     pub(super) fn command(&self, name: String, version: String) -> Command {
         let mut root = Node::default();
         for entry in &self.entries {

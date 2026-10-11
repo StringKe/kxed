@@ -32,6 +32,7 @@ pub(crate) const STAT: Builtin = Builtin {
             default: None,
             conflicts_with: &[],
             requires: &[],
+            required_unless: &[],
             validate: None,
         },
         ArgSpec {
@@ -46,6 +47,7 @@ pub(crate) const STAT: Builtin = Builtin {
             default: None,
             conflicts_with: &[],
             requires: &[REMOTE],
+            required_unless: &[],
             validate: None,
         },
     ],
