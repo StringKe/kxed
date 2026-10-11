@@ -3,6 +3,7 @@
 //! 同一份 `cargo metadata` 还核对 crate 之间的依赖方向，见 `direction`。
 
 mod direction;
+mod driver_storage;
 #[cfg(test)]
 mod tests;
 
@@ -41,14 +42,18 @@ pub fn run() -> Result<()> {
     }
     let violations = violations(&shared, &members)?;
     let directions = direction::violations(&direction::packages(&metadata, &root)?);
-    for violation in violations.iter().chain(&directions) {
+    let facade = std::fs::read_to_string(root.join("crates/kxed/Cargo.toml"))
+        .context("reading crates/kxed/Cargo.toml")?;
+    let storages = driver_storage::violations(&facade)?;
+    for violation in violations.iter().chain(&directions).chain(&storages) {
         eprintln!("FAIL {violation}");
     }
-    if !violations.is_empty() || !directions.is_empty() {
+    if !violations.is_empty() || !directions.is_empty() || !storages.is_empty() {
         bail!(
-            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md",
+            "{} dependencies must inherit their [workspace.dependencies] entry; {} dependencies break the crate dependency direction in docs/LAYOUT.md; {} facade driver features miss an auth or session storage",
             violations.len(),
-            directions.len()
+            directions.len(),
+            storages.len()
         );
     }
     println!(

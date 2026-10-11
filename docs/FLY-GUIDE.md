@@ -547,7 +547,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 | feature | 提供 |
 |---|---|
 | `livecell-fly-seaorm` | `SeaOrmAccountService` 与账户、租户、成员表的迁移；`FlyAccountPlugin::database`，认证记录与 session 存进同一个库 |
-| `seaorm-sqlite`、`seaorm-migration` | SeaORM 的 SQLite 驱动、`DatabaseConfig::connect` 与迁移框架 |
+| `seaorm-sqlite`、`seaorm-migration` | SeaORM 的 SQLite 驱动、`DatabaseConfig::connect` 与迁移框架；认证记录与 session 存储随之用同一驱动，不再单独开 `auth-*`、`session-*` |
 | `security` | `SecurityPlugin`：CSRF、WebSocket Origin、安全响应头、按来源限流，以及登录来源采信哪个地址 |
 
 本教程的限流按进程计数，不需要 Redis。多进程部署要让各进程共用限流计数时见 [扩容指南的扩容前后对照](SCALING.md#扩容前后对照)。

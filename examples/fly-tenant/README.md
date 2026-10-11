@@ -94,7 +94,7 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
 - 如果各进程的 TOTP 密钥不同，一个进程写入的密钥另一个进程解不开；写进源码的默认密钥又等于没有加密。
 
-SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaorm-sqlite` 换成 `seaorm-postgres` 或 `seaorm-mysql`，`database.url` 指向共享库，账户、认证记录与 session 随之落在那个库里；`src/db/mod.rs` 的迁移不用改，它按数据库选取迁移锁；换成 MySQL 后建表只保证串行，不随失败回滚，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaorm-sqlite` 换成 `seaorm-postgres` 或 `seaorm-mysql`，`database.url` 指向共享库，账户、认证记录与 session 随之落在那个库里，驱动 feature 同时带上认证与 session 存储的同名驱动，不用另开 `auth-*` 或 `session-*`；`src/db/mod.rs` 的迁移不用改，它按数据库选取迁移锁；换成 MySQL 后建表只保证串行，不随失败回滚，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
 
 ## 关键代码
 

@@ -15,14 +15,20 @@ pub mod auth {
     #[cfg(any(
         feature = "auth-sqlite",
         feature = "auth-postgres",
-        feature = "auth-mysql"
+        feature = "auth-mysql",
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
     ))]
     #[cfg_attr(
         docsrs,
         doc(cfg(any(
             feature = "auth-sqlite",
             feature = "auth-postgres",
-            feature = "auth-mysql"
+            feature = "auth-mysql",
+            feature = "seaorm-sqlite",
+            feature = "seaorm-postgres",
+            feature = "seaorm-mysql"
         )))
     )]
     pub use kxed_plugin_auth::{sea_orm, SqlAuthStore};
@@ -184,14 +190,20 @@ pub mod session {
     #[cfg(any(
         feature = "session-sqlite",
         feature = "session-postgres",
-        feature = "session-mysql"
+        feature = "session-mysql",
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
     ))]
     #[cfg_attr(
         docsrs,
         doc(cfg(any(
             feature = "session-sqlite",
             feature = "session-postgres",
-            feature = "session-mysql"
+            feature = "session-mysql",
+            feature = "seaorm-sqlite",
+            feature = "seaorm-postgres",
+            feature = "seaorm-mysql"
         )))
     )]
     pub use kxed_plugin_session::SqlSessionStore;

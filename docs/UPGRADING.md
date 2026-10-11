@@ -10,7 +10,7 @@
 
 | 主题 | 小节 |
 |---|---|
-| 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names) |
+| 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
@@ -3308,7 +3308,7 @@ migrate_serialized::<Migrator>(&db, MigrationLock::new("app.migrations")).await?
 Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts)))
 ```
 
-迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。原来挂在 `AuthPlugin` 上的 `with_access` 改写到 `FlyAccountPlugin::database(accounts).with_access(source)`，额外的 guard（包括 `auth.jwt.guard` 指向的 API guard）改写成 `.guard(AuthGuard::new("api")?)`。不能再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 报 `plugin capability .. is provided by both ..`，报错写明改法。这两个 builder 在 `FlyAccountPlugin::new` 上调用时启动失败。
+迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`：`seaorm-sqlite` 已打开认证与 session 的 SQLite 存储。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。原来挂在 `AuthPlugin` 上的 `with_access` 改写到 `FlyAccountPlugin::database(accounts).with_access(source)`，额外的 guard（包括 `auth.jwt.guard` 指向的 API guard）改写成 `.guard(AuthGuard::new("api")?)`。不能再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 报 `plugin capability .. is provided by both ..`，报错写明改法。这两个 builder 在 `FlyAccountPlugin::new` 上调用时启动失败。
 
 ## declared-names-report
 
@@ -3396,3 +3396,15 @@ rg -n 'with_store\(Arc::new|with_access\(Arc::new' -g '*.rs'
 ```
 
 迁移：不需要改动。`with_store(Arc::new(store), v)` 可简写为 `with_store(store, v)`，`with_access(Arc::new(source))` 可简写为 `with_access(source)`。
+
+## seaorm-feature-auth-storage
+
+引入提交：Unreleased
+
+facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 在开了 `auth` 或 `session` 时同时打开 `kxed-plugin-auth` 与 `kxed-plugin-session` 的同名驱动存储。只开 `livecell-fly-seaorm` 加 `seaorm-*` 的应用由此编入认证存储池占满时的探测连接复查，`kxed::plugins::auth::SqlAuthStore` 与 `kxed::plugins::session::SqlSessionStore` 也随之可用。
+
+```bash
+rg -n 'auth-(sqlite|postgres|mysql)|session-(sqlite|postgres|mysql)' -g 'Cargo.toml'
+```
+
+迁移：只开 `livecell-fly-seaorm` 加 `seaorm-*` 时，认证与 session 存储随之编入，不用再单独开 `auth-*` 或 `session-*`；已开的照常生效。

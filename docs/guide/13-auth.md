@@ -179,7 +179,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization:
 
 账户 id 是 `"1"` 这样的数字文本：token 的 subject 同时是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。
 
-`MemoryAuthStore` 把 token 记录存在进程内存里，适合单进程；N>1 时每个进程各存一份，在 A 上签发的 token 到 B 上认不出来，要把记录存进共享数据库：把 `with_store(..)` 换成 `with_database(auth::Accounts)`（feature `auth-postgres` 加 `seaorm-postgres`，MySQL 与 TiDB 换成 `auth-mysql` 加 `seaorm-mysql`），并同时注册连到这个库的 `SeaOrmPlugin`（本篇示例没有注册它），`AuthPlugin` 在 start 时建表。
+`MemoryAuthStore` 把 token 记录存在进程内存里，适合单进程；N>1 时每个进程各存一份，在 A 上签发的 token 到 B 上认不出来，要把记录存进共享数据库：把 `with_store(..)` 换成 `with_database(auth::Accounts)`（加 feature `seaorm-postgres`，它同时打开 PostgreSQL 的认证存储；MySQL 与 TiDB 换成 `seaorm-mysql`），并同时注册连到这个库的 `SeaOrmPlugin`（本篇示例没有注册它），`AuthPlugin` 在 start 时建表。
 
 自己管理连接时，把 `SqlAuthStore` 交给 `with_store`，见 [认证合同](../AUTH.md)。带 `fabric.seeds` 启动且 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` 拒绝启动。
 

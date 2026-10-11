@@ -151,6 +151,7 @@
 - Session：`SessionPlugin::with_backend(backend)` 改名 `SessionPlugin::backend(backend)`，与 `database()`、`sql(store)` 一样用名词构造，`with_` 只用于 builder。见 [session-backend-constructor](docs/UPGRADING.md#session-backend-constructor)。
 - authz：`AuthorizationService::authorize` 改为返回 `Result<(), AuthorizationError>`，拒绝时为新变体 `AuthorizationError::Forbidden`（403、code `forbidden`），handler 写 `.authorize(..).await?` 即可；原来返回 `bool` 的方法改名为 `allows`。见 [authz-authorize-result](docs/UPGRADING.md#authz-authorize-result)。
 - auth：`AuthPlugin::with_store`、`AuthPlugin::with_access`、`AuthGuard::with_store`、`AuthGuard::with_access` 改收 `impl AuthStore` 与 `impl GuardAccess`，内部再包 `Arc`；`Arc<T>` 与 `Arc<dyn ..>` 仍然可传。见 [auth-builder-impl-trait](docs/UPGRADING.md#auth-builder-impl-trait)。
+- facade：开了 `auth` 或 `session` 时，`seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 同时打开 `kxed-plugin-auth` 与 `kxed-plugin-session` 的同名驱动存储，认证存储池占满时的探测连接复查随驱动编入。见 [seaorm-feature-auth-storage](docs/UPGRADING.md#seaorm-feature-auth-storage)。
 
 ### 新增
 
