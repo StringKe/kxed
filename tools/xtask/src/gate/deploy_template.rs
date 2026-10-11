@@ -99,28 +99,36 @@ pub(super) fn build_args(
         "--build-arg".to_owned(),
         format!("KXED_REVISION={revision}"),
     ];
-    if let Some(registry) = registry {
-        let syntax = dockerfile
-            .lines()
-            .next()
-            .and_then(|line| line.strip_prefix("# syntax="));
-        if let Some(syntax) = syntax {
-            args.push("--build-arg".to_owned());
-            args.push(format!(
-                "BUILDKIT_SYNTAX={}",
-                mirrored(registry, syntax.trim())
-            ));
-        }
-        for image in base_images(dockerfile) {
-            args.push("--build-context".to_owned());
-            args.push(format!(
-                "{image}=docker-image://{}",
-                mirrored(registry, image)
-            ));
-        }
-    }
+    args.extend(mirror_args(dockerfile, registry));
     args.extend(["-t".to_owned(), IMAGE.to_owned()]);
     args.push(context.to_string_lossy().into_owned());
+    args
+}
+
+/// verify-all 构建 full-backend image 时用同一组参数，两处 image 走同一个镜像源。
+pub(crate) fn mirror_args(dockerfile: &str, registry: Option<&str>) -> Vec<String> {
+    let Some(registry) = registry else {
+        return Vec::new();
+    };
+    let mut args = Vec::new();
+    let syntax = dockerfile
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("# syntax="));
+    if let Some(syntax) = syntax {
+        args.push("--build-arg".to_owned());
+        args.push(format!(
+            "BUILDKIT_SYNTAX={}",
+            mirrored(registry, syntax.trim())
+        ));
+    }
+    for image in base_images(dockerfile) {
+        args.push("--build-context".to_owned());
+        args.push(format!(
+            "{image}=docker-image://{}",
+            mirrored(registry, image)
+        ));
+    }
     args
 }
 

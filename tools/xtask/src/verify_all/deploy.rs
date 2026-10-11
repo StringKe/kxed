@@ -11,6 +11,7 @@ pub(super) const TOPOLOGIES: [&str; 5] = ["n1", "nginx", "caddy", "split", "full
 /// 设了就用这个已有 image，不重新构建；smoke 脚本读同一个变量。
 const IMAGE_VARIABLE: &str = "KXED_IMAGE";
 const DEFAULT_IMAGE: &str = "kxed-full-backend:local";
+const DOCKERFILE: &str = "examples/full-backend/Dockerfile";
 const REVISION_LABEL: &str = "org.opencontainers.image.revision";
 const REPLAY: &str = "cargo xtask verify-all --only deploy";
 const TEMPLATE: &str = "template";
@@ -119,10 +120,13 @@ fn prepare_image() -> Result<String> {
     let image = match std::env::var(IMAGE_VARIABLE) {
         Ok(image) if !image.is_empty() => image,
         _ => {
+            let root = support::workspace_root();
+            let dockerfile = std::fs::read_to_string(root.join(DOCKERFILE))?;
+            let registry = support::registry::configured();
             let mut build = Command::new("docker");
             build
-                .current_dir(support::workspace_root())
-                .args(build_args(&revision));
+                .current_dir(root)
+                .args(build_args(&revision, &dockerfile, registry.as_deref()));
             support::run(&mut build)?;
             DEFAULT_IMAGE.to_owned()
         }
@@ -135,24 +139,25 @@ fn prepare_image() -> Result<String> {
     Ok(image)
 }
 
-pub(super) fn build_args(revision: &str) -> Vec<String> {
+/// 本机 Docker Hub 拉取返回 401：设了镜像源时前端与基础镜像改从镜像源取，Dockerfile 文本不变。
+pub(super) fn build_args(revision: &str, dockerfile: &str, registry: Option<&str>) -> Vec<String> {
     let revision = format!("KXED_REVISION={revision}");
     let version = format!("KXED_VERSION={}", env!("CARGO_PKG_VERSION"));
-    [
+    let mut args: Vec<String> = [
         "build",
         "-f",
-        "examples/full-backend/Dockerfile",
+        DOCKERFILE,
         "--build-arg",
         revision.as_str(),
         "--build-arg",
         version.as_str(),
-        "-t",
-        DEFAULT_IMAGE,
-        ".",
     ]
     .into_iter()
     .map(str::to_owned)
-    .collect()
+    .collect();
+    args.extend(gate::deploy_template::mirror_args(dockerfile, registry));
+    args.extend(["-t", DEFAULT_IMAGE, "."].map(str::to_owned));
+    args
 }
 
 /// smoke 的结论只对 LABEL 指向的提交成立，旧 image 会把别的 revision 的结果记到 HEAD 名下。
@@ -184,12 +189,22 @@ mod tests {
             ]
         );
         assert_eq!(smokes[1].args, ["nginx"]);
-        let build = build_args("0123456789abcdef").join(" ");
+        let dockerfile = "# syntax=docker/dockerfile:1\nFROM debian:bookworm-slim\n";
+        let build = build_args("0123456789abcdef", dockerfile, None).join(" ");
         assert!(
             build.contains("--build-arg KXED_REVISION=0123456789abcdef"),
             "{build}"
         );
         assert!(!build.contains("--pull"), "{build}");
+        assert!(!build.contains("--build-context"), "{build}");
+        let mirrored = build_args("abc", dockerfile, Some("mirror.example/hub")).join(" ");
+        for expected in [
+            "--build-arg BUILDKIT_SYNTAX=mirror.example/hub/docker/dockerfile:1",
+            "--build-context debian:bookworm-slim=docker-image://mirror.example/hub/library/debian:bookworm-slim",
+            "-t kxed-full-backend:local .",
+        ] {
+            assert!(mirrored.contains(expected), "{mirrored}");
+        }
         check_revision("kxed-full-backend:local", "abc", "abc").unwrap();
         let stale = check_revision("kxed-full-backend:local", "def", "abc")
             .unwrap_err()
