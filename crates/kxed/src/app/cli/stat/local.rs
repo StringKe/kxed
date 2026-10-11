@@ -7,7 +7,8 @@ use kxed_core::command::{Cell, Output, Record};
 use kxed_core::ConfigRepository;
 use kxed_task::{TaskControlError, TaskDeclaration, TaskService, MAX_CRON_SCHEDULE_PAGE};
 use std::fmt::Display;
-use std::time::SystemTime;
+use std::future::Future;
+use std::time::{Duration, SystemTime};
 
 /// 命令进程按服务进程的配置连同一份 Task 存储；各声明的积压与死信明细见 `task list`、`task dead list`。
 /// 存储没有打开或是内存 SQLite 时与 `task` 命令同样拒绝。
@@ -21,7 +22,7 @@ pub(super) async fn stat(app: App, json: bool) -> Result<BuiltinOutcome, AppErr>
 
 /// 积压、死信、Cron 三段各读各的：一段失败时它的字段是空值，其余段照常输出，命令以 1 退出；三段都失败才整条报错。
 /// 原因不走日志（日志级别会把它滤掉）：文本模式是 stderr 的 `note:` 行，`--json` 是文档里的 `errors` 数组。
-/// Redis 存储下积压与死信的普查逐条读记录，耗时随记录数增长，受 `tasks.storage.startup_timeout` 约束。
+/// Redis 存储下积压与死信的普查逐条读记录，Cron 一段按声明逐页翻完；三段各自受 `tasks.storage.startup_timeout` 约束。
 async fn collect(ctx: AppCtx, custom_store: bool, json: bool) -> Result<Output, AppErr> {
     let backend = if custom_store {
         "custom".to_owned()
@@ -37,11 +38,12 @@ async fn collect(ctx: AppCtx, custom_store: bool, json: bool) -> Result<Output, 
         "dead letters",
         tasks.dead_census().await,
     );
+    let deadline = tasks.settings().storage_startup_deadline;
     let cron = section(
         &mut failures,
         &backend,
         "Cron schedules",
-        cron_census(&tasks).await,
+        bounded(deadline, cron_census(&tasks)).await,
     );
     if let (None, None, None) = (&backlog, &dead, &cron) {
         return Err(AppErr::new(
@@ -129,9 +131,21 @@ where
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 pub(super) enum SectionError {
     Timeout,
     Failed(String),
+}
+
+/// 一段读取的整体期限：单页各有自己的期限，页数没有上界，到期归入 `Timeout`，不与存储自己报的失败混在一起。
+pub(super) async fn bounded<T>(
+    deadline: Duration,
+    read: impl Future<Output = Result<T, String>>,
+) -> Result<T, SectionError> {
+    tokio::time::timeout(deadline, read)
+        .await
+        .map_err(|_| SectionError::Timeout)?
+        .map_err(SectionError::Failed)
 }
 
 impl From<TaskControlError> for SectionError {

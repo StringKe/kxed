@@ -1,12 +1,14 @@
 use super::aggregate::outcome;
 use super::cluster::nodes_of;
-use super::local::{cron_run_name, report, section};
+use super::local::{bounded, cron_run_name, report, section, SectionError};
 use crate::protocol::http::stat::{
     ClusterNode, ClusterStat, ConnectionsStat, FabricStat, HttpStat, LogStat, NodeStat,
     PresenceStat, ProcessStat, TaskStat,
 };
 use kxed_core::command::{Cell, Output, Record, Table};
+use kxed_core::testing::UNTESTED_DEADLINE;
 use serde_json::json;
+use std::time::Duration;
 
 fn node(in_flight: u64, cluster_online: u64, live_nodes: u64) -> NodeStat {
     NodeStat {
@@ -232,6 +234,31 @@ fn a_failed_section_names_its_cause() {
     );
     assert!(
         failures[1].contains("Cron schedules") && failures[1].contains("connection refused"),
+        "{failures:?}"
+    );
+}
+
+/// Cron 一段逐页翻，整体期限到了就是超时：与积压、死信两段同一种说法，点出同一个键。
+#[tokio::test]
+async fn a_section_that_outlives_its_deadline_is_a_timeout_not_a_storage_failure() {
+    let never = std::future::pending::<Result<u64, String>>();
+    let slow = bounded(Duration::from_millis(1), never).await;
+    assert_eq!(slow, Err(SectionError::Timeout));
+    let refused = async { Err::<u64, _>("connection refused".to_owned()) };
+    assert_eq!(
+        bounded(UNTESTED_DEADLINE, refused).await,
+        Err(SectionError::Failed("connection refused".to_owned()))
+    );
+    assert_eq!(bounded(UNTESTED_DEADLINE, async { Ok(3_u64) }).await, Ok(3));
+
+    let mut failures = Vec::new();
+    assert_eq!(
+        section(&mut failures, "sqlite", "Cron schedules", slow),
+        None
+    );
+    assert!(
+        failures[0].contains("Cron schedules")
+            && failures[0].contains("tasks.storage.startup_timeout"),
         "{failures:?}"
     );
 }

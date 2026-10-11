@@ -15,8 +15,9 @@ use bytes::Bytes;
 use futures_util::future::join_all;
 use kxed_core::ConfigRepository;
 use kxed_fabric::{AskErr, AskHandlerError, Dest, FabricHandle, NodeId, KIND_NODE_STAT};
+use parking_lot::Mutex;
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
 
 /// 低于 operations 端点 5s 的超时：慢成员记 ERROR，其余成员的快照照常返回。
@@ -134,24 +135,62 @@ fn describe(error: AskErr) -> String {
     }
 }
 
-/// `KIND_NODE_STAT` 的应答端：只读进程内计数，在 mailbox 回调里同步算完。
+/// `KIND_NODE_STAT` 的应答端：只读进程内计数，在 mailbox 回调里同步算完。每个节点各自可以发起一次收集，
+/// 所以 `REPLY_REUSE` 内的请求复用同一份快照：成员侧的扫描频率不随发起收集的节点数增长。
 pub(super) fn register_route(router: &mut MailboxRouter, view: &RuntimeViewState) -> PluginResult {
     let source = StatSource::new(&view.runtime)?;
+    let replies = ReplyCache::new(REPLY_REUSE);
     router.register_ask(
         KIND_NODE_STAT,
         PluginId::of::<RuntimeViewPlugin>(),
         move |_envelope| {
-            let reply = source
-                .local()
-                .ok_or_else(|| AskHandlerError::Handler(Bytes::from_static(b"runtime closed")))
-                .and_then(|(stat, _)| {
-                    serde_json::to_vec(&stat)
-                        .map(Bytes::from)
-                        .map_err(|error| AskHandlerError::Handler(Bytes::from(error.to_string())))
-                });
+            let reply = replies.get(Instant::now(), || snapshot(&source));
             Box::pin(async move { reply })
         },
     )
+}
+
+fn snapshot(source: &StatSource) -> Result<Bytes, AskHandlerError> {
+    let (stat, _) = source
+        .local()
+        .ok_or_else(|| AskHandlerError::Handler(Bytes::from_static(b"runtime closed")))?;
+    serde_json::to_vec(&stat)
+        .map(Bytes::from)
+        .map_err(|error| AskHandlerError::Handler(Bytes::from(error.to_string())))
+}
+
+const REPLY_REUSE: Duration = Duration::from_secs(1);
+
+/// 一段时间内原样复用上一份已编码的应答。重算在锁内进行：同时到达的请求等第一份算完再复用，不各算一次。
+struct ReplyCache {
+    reuse: Duration,
+    last: Mutex<Option<(Instant, Bytes)>>,
+}
+
+impl ReplyCache {
+    fn new(reuse: Duration) -> Self {
+        Self {
+            reuse,
+            last: Mutex::new(None),
+        }
+    }
+
+    /// 失败的结果不缓存，下一次请求照常重算。
+    fn get(
+        &self,
+        now: Instant,
+        build: impl FnOnce() -> Result<Bytes, AskHandlerError>,
+    ) -> Result<Bytes, AskHandlerError> {
+        let mut last = self.last.lock();
+        if let Some((at, reply)) = last.as_ref() {
+            if now.saturating_duration_since(*at) < self.reuse {
+                return Ok(reply.clone());
+            }
+        }
+        let reply = build()?;
+        *last = Some((now, reply.clone()));
+        Ok(reply)
+    }
 }
 
 #[cfg(test)]
@@ -185,5 +224,33 @@ mod tests {
         drop(collecting);
         assert_eq!(status(&source, Some(1)).await, StatusCode::OK);
         runtime.shutdown().await.expect("shutdown");
+    }
+
+    /// 窗口内的请求拿到同一份应答且不重算，窗口过后重算；失败不进缓存。
+    #[test]
+    fn replies_are_reused_within_the_window_and_rebuilt_after_it() {
+        let cache = ReplyCache::new(Duration::from_secs(1));
+        let builds = std::cell::Cell::new(0_u8);
+        let build = || {
+            builds.set(builds.get() + 1);
+            Ok(Bytes::from(vec![builds.get()]))
+        };
+        let reply = |number: u8| Some(Bytes::from(vec![number]));
+        let start = Instant::now();
+        assert_eq!(cache.get(start, build).ok(), reply(1));
+        let inside = start + Duration::from_millis(999);
+        assert_eq!(cache.get(inside, build).ok(), reply(1));
+        assert_eq!(builds.get(), 1, "the snapshot was built once");
+        let after = start + Duration::from_secs(1);
+        assert_eq!(cache.get(after, build).ok(), reply(2));
+
+        let later = after + Duration::from_secs(5);
+        let closed = || {
+            Err(AskHandlerError::Handler(Bytes::from_static(
+                b"runtime closed",
+            )))
+        };
+        assert!(cache.get(later, closed).is_err());
+        assert_eq!(cache.get(later, build).ok(), reply(3));
     }
 }
