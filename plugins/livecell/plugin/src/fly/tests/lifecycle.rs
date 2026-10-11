@@ -14,7 +14,7 @@ fn accounts() -> Arc<FlyAccounts> {
 
 fn auth(accounts: Arc<FlyAccounts>) -> AuthPlugin {
     AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(128).unwrap()), accounts)
+        .with_store(MemoryAuthStore::new(128).unwrap(), accounts)
         .with_sessions()
 }
 
@@ -49,10 +49,7 @@ async fn accounts_require_a_session_provider_and_http_only_root_cookie() {
     let without_session_guard = PluginHarness::new()
         .config_override("session.cookie.path", "/account")
         .plugin(SessionPlugin::new())
-        .plugin(AuthPlugin::new().with_store(
-            Arc::new(MemoryAuthStore::new(128).unwrap()),
-            accounts.clone(),
-        ))
+        .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(128).unwrap(), accounts.clone()))
         .plugin(FlyAccountPlugin::new(accounts))
         .boot()
         .await;

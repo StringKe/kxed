@@ -244,10 +244,7 @@ async fn http_cookie_authentication_reads_the_cookie_store_once() {
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
                 .with_sessions(),
         )
         .boot()
@@ -284,10 +281,7 @@ async fn long_connection_validation_bounds_cookie_store_reads() {
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
                 .with_sessions(),
         )
         .boot()

@@ -35,7 +35,7 @@ impl AuthPlugin {
     /// 见 [`AuthGuard::with_store`]：存储与账户 validator 一起声明。
     pub fn with_store(
         mut self,
-        store: Arc<dyn AuthStore>,
+        store: impl AuthStore,
         validator: impl AuthSessionValidator,
     ) -> Self {
         self.default = std::mem::take(&mut self.default).with_store(store, validator);
@@ -50,8 +50,9 @@ impl AuthPlugin {
         self
     }
 
-    pub fn with_access(mut self, access: Arc<dyn GuardAccess>) -> Self {
-        self.default.access = Some(access);
+    /// 见 [`AuthGuard::with_access`]。
+    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
+        self.default = std::mem::take(&mut self.default).with_access(access);
         self
     }
 

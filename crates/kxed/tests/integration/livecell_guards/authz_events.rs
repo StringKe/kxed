@@ -49,11 +49,8 @@ async fn revoking_the_role_stops_events_on_an_open_page() {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
-                .with_access(Arc::new(SharedGrants(grants.clone())))
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
+                .with_access(SharedGrants(grants.clone()))
                 .with_sessions(),
         )
         .plugin(AuthorizationPlugin::new())

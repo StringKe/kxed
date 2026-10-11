@@ -2,7 +2,6 @@ use crate::{AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore
 use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity};
-use std::sync::Arc;
 
 struct StaffAccess;
 
@@ -33,10 +32,10 @@ async fn token_abilities_cap_the_registered_grants() {
         .plugin(
             AuthPlugin::new()
                 .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    MemoryAuthStore::new(16).unwrap(),
                     super::stateful::accepting(),
                 )
-                .with_access(Arc::new(StaffAccess)),
+                .with_access(StaffAccess),
         )
         .boot()
         .await

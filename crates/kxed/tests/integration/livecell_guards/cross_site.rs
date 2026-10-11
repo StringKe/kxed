@@ -25,10 +25,7 @@ async fn a_cross_site_socket_without_the_page_credentials_cannot_act() {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
                 .with_sessions(),
         )
         .plugin(plugin)

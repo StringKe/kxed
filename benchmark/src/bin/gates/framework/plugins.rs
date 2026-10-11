@@ -51,10 +51,10 @@ pub(super) fn build_auth_plugin() -> Result<AuthPlugin, String> {
     let store = MemoryAuthStore::new(16).map_err(|error| error.to_string())?;
     let admin = AuthGuard::new("admin")
         .map_err(|error| error.to_string())?
-        .with_access(Arc::new(SubjectAccess(ADMIN_PERMISSION)));
+        .with_access(SubjectAccess(ADMIN_PERMISSION));
     Ok(AuthPlugin::new()
-        .with_store(Arc::new(store), Arc::new(kxed_bench::authz::Accounts))
-        .with_access(Arc::new(SubjectAccess(USER_PERMISSION)))
+        .with_store(store, kxed_bench::authz::Accounts)
+        .with_access(SubjectAccess(USER_PERMISSION))
         .guard(admin))
 }
 

@@ -100,7 +100,7 @@ impl Fixture {
         let outage = Arc::new(Outage::default());
         let admin = AuthGuard::new("admin")
             .unwrap()
-            .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), outage.clone())
+            .with_store(MemoryAuthStore::new(16).unwrap(), outage.clone())
             .with_sessions();
         let running = harness
             .config_override("auth.default_policy", "anonymous")
@@ -112,7 +112,7 @@ impl Fixture {
             .plugin(
                 AuthPlugin::new()
                     .with_store(
-                        Arc::new(MemoryAuthStore::new(16).unwrap()),
+                        MemoryAuthStore::new(16).unwrap(),
                         Arc::new(Outage::default()),
                     )
                     .with_sessions()

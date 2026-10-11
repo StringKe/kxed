@@ -73,8 +73,8 @@ async fn shared_database_abilities_cap_grants() {
     let mut running = super::harness()
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(store), super::accepting())
-                .with_access(Arc::new(ReportAccess)),
+                .with_store(store, super::accepting())
+                .with_access(ReportAccess),
         )
         .boot()
         .await

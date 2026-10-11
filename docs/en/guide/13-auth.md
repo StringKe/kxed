@@ -123,13 +123,12 @@ mod auth;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
-use std::sync::Arc;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(SecurityPlugin::new())
-        .plugin(AuthPlugin::new().with_store(Arc::new(MemoryAuthStore::new(1024)?), auth::Accounts))
+        .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(1024)?, auth::Accounts))
         .routes(|router| {
             router
                 .route("/login", post(auth::login))

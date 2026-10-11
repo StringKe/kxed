@@ -84,10 +84,11 @@ impl AuthGuard {
     /// 认证记录存储总是与账户 validator 一起声明，停用或删除账户才能让已签发的记录失效。
     pub fn with_store(
         mut self,
-        store: Arc<dyn AuthStore>,
+        store: impl AuthStore,
         validator: impl AuthSessionValidator,
     ) -> Self {
-        self.store = Some((GuardStore::Ready(store), crate::stateful::share(validator)));
+        let store = GuardStore::Ready(Arc::new(store));
+        self.store = Some((store, crate::stateful::share(validator)));
         self
     }
 
@@ -104,8 +105,9 @@ impl AuthGuard {
         matches!(self.store, Some((GuardStore::Database, _)))
     }
 
-    pub fn with_access(mut self, access: Arc<dyn GuardAccess>) -> Self {
-        self.access = Some(access);
+    /// 角色与权限来源，`require_role`、`require_permission` 与 authz 的角色策略都经它取 `Grants`。
+    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
+        self.access = Some(Arc::new(access));
         self
     }
 

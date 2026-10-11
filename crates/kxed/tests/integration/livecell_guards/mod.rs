@@ -31,7 +31,7 @@ async fn websocket_pages_act_as_the_identity_of_their_guard() {
     }
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), accepting())
+        .with_store(MemoryAuthStore::new(16).unwrap(), accepting())
         .with_sessions();
     let running = App::new()
         .config(config(&[(
@@ -43,7 +43,7 @@ async fn websocket_pages_act_as_the_identity_of_their_guard() {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), accepting())
+                .with_store(MemoryAuthStore::new(16).unwrap(), accepting())
                 .with_sessions()
                 .guard(admin),
         )
@@ -113,7 +113,7 @@ async fn a_websocket_frame_checks_the_session_once() {
         .plugin(
             AuthPlugin::new()
                 .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
+                    MemoryAuthStore::new(16).unwrap(),
                     Arc::new(CountingValidator(checks.clone())),
                 )
                 .with_sessions(),

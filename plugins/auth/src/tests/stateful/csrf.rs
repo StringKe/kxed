@@ -12,10 +12,7 @@ async fn login_discards_the_anonymous_csrf_token() {
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
                 .with_sessions(),
         )
         .boot()

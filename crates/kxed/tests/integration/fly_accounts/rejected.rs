@@ -17,10 +17,7 @@ async fn account_forms_rejected_by_the_extractor_still_get_the_protected_failure
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    accounts.clone(),
-                )
+                .with_store(MemoryAuthStore::new(16).unwrap(), accounts.clone())
                 .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))

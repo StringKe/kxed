@@ -49,10 +49,7 @@ async fn forwarded_viewers_must_match_a_live_authentication_record() {
     let runtime = livecell.runtime();
     let mut running = PluginHarness::new()
         .state(ScriptedMesh::clustered().installed())
-        .plugin(AuthPlugin::new().with_store(
-            Arc::new(MemoryAuthStore::new(16).unwrap()),
-            Arc::new(Anyone),
-        ))
+        .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Arc::new(Anyone)))
         .plugin(livecell)
         .boot()
         .await

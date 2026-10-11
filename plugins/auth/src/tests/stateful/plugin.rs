@@ -8,17 +8,14 @@ use axum::{
 use kxed_core::access::{AccessError, AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::{AppCtx, ConfigLoader, ExposeSecret, RequestContext};
 use serde_json::json;
-use std::{sync::Arc, time::Duration};
+use std::time::Duration;
 use tower::ServiceExt;
 
 #[tokio::test]
 async fn middleware_accepts_tokens_and_rejects_them_after_revocation() {
     let mut running = super::harness()
         .config_override("auth.required_paths", ["/private"])
-        .plugin(AuthPlugin::new().with_store(
-            Arc::new(MemoryAuthStore::new(16).unwrap()),
-            super::accepting(),
-        ))
+        .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), super::accepting()))
         .boot_http(
             Router::new().route(
                 "/private",
@@ -91,10 +88,7 @@ async fn cookie_and_bearer_credentials_cannot_choose_different_identities() {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
                 .with_sessions(),
         )
         .boot_http(routes, None)
@@ -251,11 +245,8 @@ async fn hanging_guard_access_fails_handler_checks_within_operation_timeout() {
         .config_override("auth.stateful.operation_timeout", "1s")
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
-                .with_access(Arc::new(Reports)),
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
+                .with_access(Reports),
         )
         .boot_http(report_route(), None)
         .await
@@ -289,11 +280,8 @@ async fn guard_access_supplies_grants_to_handler_permission_checks() {
     let mut running = super::harness()
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    super::accepting(),
-                )
-                .with_access(Arc::new(Reports)),
+                .with_store(MemoryAuthStore::new(16).unwrap(), super::accepting())
+                .with_access(Reports),
         )
         .boot_http(report_route(), None)
         .await

@@ -57,7 +57,7 @@ async fn send(router: &Router, path: &str, cookie: Option<&str>) -> Response {
 async fn auth_store_outage_answers_503_on_protected_paths_and_keeps_public_paths() {
     let outage = Arc::new(Outage::default());
     let auth = AuthPlugin::new()
-        .with_store(Arc::new(MemoryAuthStore::new(16).unwrap()), outage.clone())
+        .with_store(MemoryAuthStore::new(16).unwrap(), outage.clone())
         .with_sessions();
     let policy = json!({"principal": {"kind": "identity", "name": "alice"}, "domain": "*", "object": "/reports", "object_match": "exact", "action": "GET", "effect": "allow"});
     let authorization = json!({"public_paths": ["/login", "/public"], "policies": [policy]});

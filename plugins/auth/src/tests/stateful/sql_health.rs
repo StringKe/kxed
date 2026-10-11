@@ -103,7 +103,7 @@ async fn a_corrupt_record_does_not_fail_startup() {
     let (database, store, id, issued_at) = store_with_corrupt_record().await;
     store.health().await.unwrap();
     let mut running = super::harness()
-        .plugin(AuthPlugin::new().with_store(Arc::new(store.clone()), super::accepting()))
+        .plugin(AuthPlugin::new().with_store(store.clone(), super::accepting()))
         .boot()
         .await
         .expect("a corrupt record must not fail auth startup");
@@ -157,7 +157,7 @@ async fn single_connection_store() -> (DatabaseConnection, RunningPluginHarness)
     let running = super::harness()
         .config_override("auth.stateful.cleanup_interval", "1s")
         .config_override("auth.stateful.operation_timeout", "1s")
-        .plugin(AuthPlugin::new().with_store(Arc::new(store), super::accepting()))
+        .plugin(AuthPlugin::new().with_store(store, super::accepting()))
         .boot()
         .await
         .unwrap();

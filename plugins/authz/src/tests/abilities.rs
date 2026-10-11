@@ -80,11 +80,8 @@ async fn token_abilities_narrow_authorization_decisions() {
         .config_override("authorization", config())
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(16).unwrap()),
-                    Arc::new(Anyone),
-                )
-                .with_access(Arc::new(ReportAccess)),
+                .with_store(MemoryAuthStore::new(16).unwrap(), Arc::new(Anyone))
+                .with_access(ReportAccess),
         )
         .plugin(AuthorizationPlugin::new())
         .boot_http(routes, None)

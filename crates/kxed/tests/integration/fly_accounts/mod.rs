@@ -126,10 +126,7 @@ async fn logout_and_credential_revocation_stop_websocket_handlers_and_pushes() {
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(256).unwrap()),
-                    accounts.clone(),
-                )
+                .with_store(MemoryAuthStore::new(256).unwrap(), accounts.clone())
                 .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))

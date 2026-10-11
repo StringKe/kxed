@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database) |
 
 ## dependency-patches
@@ -3372,3 +3372,15 @@ rg -n 'DuplicateCapability \{' -g '*.rs'
 ```
 
 迁移：解构写成 `PluginError::DuplicateCapability { capability, first, second, .. }`；测试里构造这个变体时补 `composite: None`。
+
+## auth-builder-impl-trait
+
+引入提交：Unreleased
+
+`AuthPlugin::with_store`、`AuthPlugin::with_access`、`AuthGuard::with_store`、`AuthGuard::with_access` 改收 `impl AuthStore` 与 `impl GuardAccess`，内部再包 `Arc`；`AuthStore` 与 `GuardAccess` 对 `Arc<T>` 实现，传 `Arc<T>` 与 `Arc<dyn ..>` 的旧写法照常编译。
+
+```bash
+rg -n 'with_store\(Arc::new|with_access\(Arc::new' -g '*.rs'
+```
+
+迁移：不需要改动。`with_store(Arc::new(store), v)` 可简写为 `with_store(store, v)`，`with_access(Arc::new(source))` 可简写为 `with_access(source)`。

@@ -20,7 +20,7 @@ async fn process(
         .plugin(SessionPlugin::backend(cookies.clone()))
         .plugin(
             AuthPlugin::new()
-                .with_store(Arc::new(store), super::accepting())
+                .with_store(store, super::accepting())
                 .with_sessions(),
         )
         .boot()

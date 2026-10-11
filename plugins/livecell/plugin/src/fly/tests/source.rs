@@ -57,10 +57,7 @@ async fn boot_with(
         .plugin(SessionPlugin::new())
         .plugin(
             AuthPlugin::new()
-                .with_store(
-                    Arc::new(MemoryAuthStore::new(64).unwrap()),
-                    accounts.clone(),
-                )
+                .with_store(MemoryAuthStore::new(64).unwrap(), accounts.clone())
                 .with_sessions(),
         )
         .plugin(FlyAccountPlugin::new(accounts))

@@ -32,7 +32,6 @@ fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
 use kxed_core::audit::AuditConfig;
 use kxed_plugin_auth::{AuthError, AuthPlugin, AuthSessionValidator, SqlAuthStore};
 use kxed_plugin_auth::sea_orm::DatabaseConnection;
-use std::sync::Arc;
 
 async fn authentication(
     database: DatabaseConnection,
@@ -40,7 +39,7 @@ async fn authentication(
     accounts: impl AuthSessionValidator,
 ) -> Result<AuthPlugin, AuthError> {
     SqlAuthStore::migrate(&database, audit.actor_id_kind()).await?;
-    let store = Arc::new(SqlAuthStore::new(database, "business").await?);
+    let store = SqlAuthStore::new(database, "business").await?;
     Ok(AuthPlugin::new().with_store(store, accounts).with_sessions())
 }
 ```

@@ -160,16 +160,10 @@ async fn a_login_past_the_handler_deadline_still_delivers_the_rotated_cookie() {
     };
     let admin = AuthGuard::new("admin")
         .unwrap()
-        .with_store(
-            Arc::new(MemoryAuthStore::new(16).unwrap()),
-            Arc::new(Anyone),
-        )
+        .with_store(MemoryAuthStore::new(16).unwrap(), Arc::new(Anyone))
         .with_sessions();
     let auth = AuthPlugin::new()
-        .with_store(
-            Arc::new(MemoryAuthStore::new(16).unwrap()),
-            Arc::new(Anyone),
-        )
+        .with_store(MemoryAuthStore::new(16).unwrap(), Arc::new(Anyone))
         .with_sessions()
         .guard(admin);
     let routes = kxed::axum::Router::new()

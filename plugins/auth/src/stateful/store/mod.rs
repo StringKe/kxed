@@ -58,6 +58,64 @@ pub trait AuthStore: Send + Sync + 'static {
     }
 }
 
+/// builder 收 `impl AuthStore`；应用要保留同一个 store 的句柄时传 `Arc` 进来。
+impl<T: AuthStore + ?Sized> AuthStore for std::sync::Arc<T> {
+    fn health(&self) -> AuthFuture<'_, ()> {
+        (**self).health()
+    }
+    fn issue<'a>(
+        &'a self,
+        session: StoredAuthSession,
+        policy: LoginPolicy,
+        limit: usize,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, ()> {
+        (**self).issue(session, policy, limit, audit)
+    }
+    fn replace<'a>(
+        &'a self,
+        current: &'a str,
+        session: StoredAuthSession,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, bool> {
+        (**self).replace(current, session, audit)
+    }
+    fn rebind<'a>(
+        &'a self,
+        id: &'a str,
+        from: &'a str,
+        to: &'a str,
+        now: i64,
+    ) -> AuthFuture<'a, bool> {
+        (**self).rebind(id, from, to, now)
+    }
+    fn load<'a>(
+        &'a self,
+        id: &'a str,
+        now: i64,
+        touch: bool,
+    ) -> AuthFuture<'a, Option<StoredAuthSession>> {
+        (**self).load(id, now, touch)
+    }
+    fn list<'a>(&'a self, subject: &'a str, now: i64) -> AuthFuture<'a, Vec<StoredAuthSession>> {
+        (**self).list(subject, now)
+    }
+    fn revoke<'a>(
+        &'a self,
+        subject: &'a str,
+        scope: RevokeScope,
+        audit: &'a AuthAudit,
+    ) -> AuthFuture<'a, u64> {
+        (**self).revoke(subject, scope, audit)
+    }
+    fn prune(&self, now: i64, limit: usize) -> AuthFuture<'_, u64> {
+        (**self).prune(now, limit)
+    }
+    fn is_process_local(&self) -> bool {
+        (**self).is_process_local()
+    }
+}
+
 fn replaced(policy: LoginPolicy, old: &StoredAuthSession, new: &StoredAuthSession) -> bool {
     old.principal.subject == new.principal.subject
         && match policy {
