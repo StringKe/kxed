@@ -196,10 +196,19 @@ impl LivecellSection {
     }
 }
 
-#[cfg(feature = "fly")]
+#[cfg(all(feature = "fly", not(feature = "fly-database")))]
 kxed_core::config_section!(
     LivecellSection,
     plugins = [crate::LivecellPlugin, crate::FlyAccountPlugin]
+);
+#[cfg(feature = "fly-database")]
+kxed_core::config_section!(
+    LivecellSection,
+    plugins = [
+        crate::LivecellPlugin,
+        crate::FlyAccountPlugin,
+        crate::FlyDatabaseAccountPlugin
+    ]
 );
 #[cfg(not(feature = "fly"))]
 kxed_core::config_section!(LivecellSection, plugins = [crate::LivecellPlugin]);

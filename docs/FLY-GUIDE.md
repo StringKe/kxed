@@ -885,7 +885,7 @@ use kxed::config::ConfigRepository;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::Panel;
 use kxed::plugins::livecell::sdui::Brand;
-use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, Layout, LivecellPlugin, LivecellRuntime};
+use kxed::plugins::livecell::{style, FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, Layout, LivecellPlugin, LivecellRuntime};
 use kxed::plugins::seaorm::{DatabaseConfig, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -906,7 +906,7 @@ async fn main() -> kxed::Result<()> {
 async fn connect(
     config: ConfigRepository,
     pages: LivecellRuntime,
-) -> kxed::Result<(SeaOrmPlugin, FlyAccountPlugin)> {
+) -> kxed::Result<(SeaOrmPlugin, FlyDatabaseAccountPlugin)> {
     let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
     let newsroom = config.config::<NewsroomConfig>()?;
 
@@ -927,17 +927,17 @@ async fn connect(
 }
 ```
 
-`main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。闭包返回 `SeaOrmPlugin` 与 `FlyAccountPlugin` 两个 plugin。`SeaOrmPlugin` 在 shutdown 阶段关池，那时全部 plugin 的 drain 已经结束，在途请求与后台任务都已收尾。
+`main` 只有一条路径。`SecurityPlugin` 与 `LivecellPlugin` 不连外部服务，直接用 `plugin` 注册。Panel 要等账户 service 连上库才能构造，闭包用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册它，这个句柄与已注册的 plugin 共用同一张页面表。闭包返回 `SeaOrmPlugin` 与 `FlyAccountPlugin::database` 构造的 `FlyDatabaseAccountPlugin` 两个 plugin。`SeaOrmPlugin` 在 shutdown 阶段关池，那时全部 plugin 的 drain 已经结束，在途请求与后台任务都已收尾。
 
-`FlyAccountPlugin::database` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致。所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。后台用户要按角色授权时写 `FlyAccountPlugin::database(accounts).with_access(roles)`，另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致。要自己选认证存储或 session 后端时改用 `FlyAccountPlugin::new(accounts)`，另行注册 `SessionPlugin` 与带 session 的 `AuthPlugin`，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
+`FlyAccountPlugin::database` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致。所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。后台用户要按角色授权时写 `FlyAccountPlugin::database(accounts).with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)），另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `database` 返回的类型上存在。要自己选认证存储或 session 后端时改用 `FlyAccountPlugin::new(accounts)`，另行注册 `SessionPlugin` 与带 session 的 `AuthPlugin`，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，闭包的返回类型里有 `SeaOrmPlugin`，预检按类型认领这段配置并执行它的类型级判定，缺 `database.url` 时预检就报错。
 
-`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的两个 plugin 只执行类型级判定，例如 `SeaOrmPlugin` 读取校验 `database` 与审计实体，`FlyAccountPlugin` 要求 session cookie 是 HTTP-only 且 `path=/`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
+`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的两个 plugin 只执行类型级判定，例如 `SeaOrmPlugin` 读取校验 `database` 与审计实体，`FlyAccountPlugin::database` 要求 session cookie 是 HTTP-only 且 `path=/`、`session.backend` 为 `auto` 或 `database`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 
 `Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
-`FlyAccountPlugin::database` 自带 session store，这时 `session.backend` 必须保持缺省的 `auto`，写成别的值启动失败。日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
+`FlyAccountPlugin::database` 自带数据库 session store，`session.backend` 保持缺省的 `auto` 或写成与之相同的 `database`，写成 `memory` 或 `redis` 时预检与启动都报错。日志用 `kxed::tracing`，JSON 用 `kxed::serde_json`。合同与撤销规则见 [Fly 合同](FLY.md#账户与会话) 与 [认证合同](AUTH.md)。
 
 ### 验证
 

@@ -17,7 +17,13 @@ pub struct FlyAccountConfig {
     pub trusted_proxy: TrustedProxyMode,
 }
 
+#[cfg(not(feature = "fly-database"))]
 kxed_core::config_section!(FlyAccountConfig, plugins = [crate::FlyAccountPlugin]);
+#[cfg(feature = "fly-database")]
+kxed_core::config_section!(
+    FlyAccountConfig,
+    plugins = [crate::FlyAccountPlugin, crate::FlyDatabaseAccountPlugin]
+);
 
 impl ConfigSection for FlyAccountConfig {
     const NAMESPACE: &'static str = "fly.accounts";

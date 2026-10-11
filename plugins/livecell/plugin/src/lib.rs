@@ -56,6 +56,9 @@ mod config;
 mod errors;
 #[cfg(feature = "fly")]
 mod fly;
+#[cfg(feature = "fly-database")]
+#[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
+pub use fly::FlyDatabaseAccountPlugin;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub use fly::{resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit};
@@ -127,6 +130,8 @@ impl Plugin for LivecellPlugin {
         // Panel 的 access 经 FlyAccounts 校验：账户先于 page 装好，shutdown 时 page 先 drop 再卸载账户。
         #[cfg(feature = "fly")]
         dependencies.after::<FlyAccountPlugin>();
+        #[cfg(feature = "fly-database")]
+        dependencies.after::<FlyDatabaseAccountPlugin>();
         #[cfg(feature = "upload-object-store")]
         if self.object_store_uploads {
             dependencies.require_capability::<kxed_plugin_object_store::ObjectStoreCapability>();

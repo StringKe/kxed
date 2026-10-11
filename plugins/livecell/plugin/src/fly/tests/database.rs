@@ -1,16 +1,14 @@
 //! `FlyAccountPlugin::database` 的依赖、建表、readiness、回滚与停机合同。
 
 use super::service::Directory;
-use crate::{FlyAccountPlugin, FlyAccounts};
+use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use kxed_core::access::{AccessFuture, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::PluginHarness;
 use kxed_core::Identity;
-use kxed_plugin_auth::{AuthGuard, AuthGuards, AuthPlugin, MemoryAuthStore};
+use kxed_plugin_auth::{AuthGuard, AuthGuards};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DatabaseConnection};
 use kxed_plugin_seaorm::SeaOrmPlugin;
-use kxed_plugin_session::{
-    SessionPlugin, SessionStoreHandle, SessionStoreLocality, SessionStoreScope,
-};
+use kxed_plugin_session::{SessionStoreHandle, SessionStoreLocality, SessionStoreScope};
 use std::sync::Arc;
 
 fn accounts() -> Arc<FlyAccounts> {
@@ -21,7 +19,7 @@ fn harness(accounts: Arc<FlyAccounts>) -> PluginHarness {
     harness_with(FlyAccountPlugin::database(accounts))
 }
 
-fn harness_with(plugin: FlyAccountPlugin) -> PluginHarness {
+fn harness_with(plugin: FlyDatabaseAccountPlugin) -> PluginHarness {
     PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
         .plugin(SeaOrmPlugin::new())
@@ -101,9 +99,21 @@ async fn a_configured_session_backend_fails_closed_before_any_table_is_created()
         .boot()
         .await
         .err()
-        .expect("session.backend must stay auto")
+        .expect("session.backend memory must fail")
         .to_string();
     assert!(message.contains("session.backend"), "{message}");
+}
+
+/// 照 Session README 写了 `session.backend = "database"` 再换成这个入口，两者是同一种 store。
+#[tokio::test]
+async fn the_database_session_backend_value_is_accepted() {
+    let mut running = harness(accounts())
+        .config_override("session.backend", "database")
+        .boot()
+        .await
+        .unwrap();
+    assert!(running.state::<SessionStoreHandle>().is_some());
+    running.shutdown().await.unwrap();
 }
 
 /// 账户 guard 是默认 guard 或具名 guard 时，`with_access` 都挂到 Fly 账户登录的那个 guard 上，与 builder 调用顺序无关。
@@ -116,11 +126,11 @@ async fn with_access_attaches_to_the_guard_the_accounts_sign_into() {
     };
     let cases = [
         (
-            FlyAccountPlugin::database(accounts()).with_access(Arc::new(NoGrants)),
+            FlyAccountPlugin::database(accounts()).with_access(NoGrants),
             "user",
         ),
         (
-            FlyAccountPlugin::database(named()).with_access(Arc::new(NoGrants)),
+            FlyAccountPlugin::database(named()).with_access(NoGrants),
             "admin",
         ),
         (
@@ -163,28 +173,4 @@ async fn an_extra_guard_lets_auth_jwt_guard_name_an_api_guard() {
         .get("user")
         .is_some_and(|sessions| sessions.supports_sessions()));
     running.shutdown().await.unwrap();
-}
-
-/// `new` 不内含 `AuthPlugin`，builder 不能静默丢掉，报错指向应用自己注册的 `AuthPlugin`。
-#[tokio::test]
-async fn the_auth_builders_on_the_plain_entry_fail_closed() {
-    let accounts = accounts();
-    let store = Arc::new(MemoryAuthStore::new(16).unwrap());
-    let message = PluginHarness::new()
-        .plugin(SessionPlugin::new())
-        .plugin(
-            AuthPlugin::new()
-                .with_store(store, accounts.clone())
-                .with_sessions(),
-        )
-        .plugin(FlyAccountPlugin::new(accounts).with_access(Arc::new(NoGrants)))
-        .boot()
-        .await
-        .err()
-        .expect("with_access on FlyAccountPlugin::new must fail")
-        .to_string();
-    assert!(
-        message.contains("call with_access on the AuthPlugin you register"),
-        "{message}"
-    );
 }

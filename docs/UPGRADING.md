@@ -24,7 +24,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type) |
 
 ## dependency-patches
 
@@ -3308,7 +3308,7 @@ migrate_serialized::<Migrator>(&db, MigrationLock::new("app.migrations")).await?
 Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts)))
 ```
 
-迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`：`seaorm-sqlite` 已打开认证与 session 的 SQLite 存储。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。原来挂在 `AuthPlugin` 上的 `with_access` 改写到 `FlyAccountPlugin::database(accounts).with_access(source)`，额外的 guard（包括 `auth.jwt.guard` 指向的 API guard）改写成 `.guard(AuthGuard::new("api")?)`。不能再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 报 `plugin capability .. is provided by both ..`，报错写明改法。这两个 builder 在 `FlyAccountPlugin::new` 上调用时启动失败。
+迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`：`seaorm-sqlite` 已打开认证与 session 的 SQLite 存储。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。原来挂在 `AuthPlugin` 上的 `with_access` 改写到 `FlyAccountPlugin::database(accounts).with_access(source)`，额外的 guard（包括 `auth.jwt.guard` 指向的 API guard）改写成 `.guard(AuthGuard::new("api")?)`。不能再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 报 `plugin capability .. is provided by both ..`，报错写明改法。这两个 builder 只在 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 上，写在 `FlyAccountPlugin::new` 上编译失败。
 
 ## declared-names-report
 
@@ -3372,6 +3372,18 @@ rg -n 'DuplicateCapability \{' -g '*.rs'
 ```
 
 迁移：解构写成 `PluginError::DuplicateCapability { capability, first, second, .. }`；测试里构造这个变体时补 `composite: None`。
+
+## fly-database-plugin-type
+
+引入提交：Unreleased
+
+`FlyAccountPlugin::database(accounts)` 改为返回组合 plugin `FlyDatabaseAccountPlugin`（facade 路径 `kxed::plugins::livecell::FlyDatabaseAccountPlugin`，feature `livecell-fly-seaorm`）。`with_access(source)` 与 `guard(AuthGuard)` 只在这个类型上，`FlyAccountPlugin::new(accounts)` 返回的类型只承担账户路由，原来在它上面调用这两个 builder 要到 start 才失败，现在编译失败。它自带数据库 session store，`session.backend` 只接受 `auto` 或 `database`，这条判定改为按类型做，`App::plugins_with` 闭包里构造时 `KXED_CONFIG_CHECK` 预检与 start 给出同一结论。
+
+```bash
+rg -n 'FlyAccountPlugin\)>|FlyAccountPlugin::new\(.*\)\.(with_access|guard)' -g '*.rs'
+```
+
+迁移：把 `plugins_with` 闭包或辅助函数的返回类型由 `kxed::Result<(SeaOrmPlugin, FlyAccountPlugin)>` 改为 `kxed::Result<(SeaOrmPlugin, FlyDatabaseAccountPlugin)>`，并 `use kxed::plugins::livecell::FlyDatabaseAccountPlugin`。`FlyAccountPlugin::new(..).with_access(..)` 或 `.guard(..)` 编译失败时，把这个 builder 移到自己注册的 `AuthPlugin` 上，或改用 `FlyAccountPlugin::database`。
 
 ## authz-authorize-result
 

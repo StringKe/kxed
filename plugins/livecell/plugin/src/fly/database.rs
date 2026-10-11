@@ -1,52 +1,62 @@
 //! `FlyAccountPlugin::database` 在同一个 plugin 里接好 Session 与 Auth：认证记录与 session 存进 `SeaOrmPlugin` 的库，
 //! start 时建表，各 hook 按 Session、Auth、Fly 账户的顺序转发，停机与回滚反序。
 
-use super::FlyAccounts;
+use super::{FlyAccountPlugin, FlyAccounts};
 use kxed_core::access::GuardAccess;
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginDeclaration, PluginId, PluginResult, PluginRun, PluginStop,
-    ProcessLocalProbe,
+    Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
 use kxed_core::ProcessLocalUse;
 use kxed_plugin_auth::{AuthCapability, AuthGuard, AuthPlugin};
-use kxed_plugin_session::SessionPlugin;
+use kxed_plugin_session::{SessionBackendKind, SessionConfig, SessionPlugin};
 use std::sync::Arc;
 
-pub(super) struct Stores {
+/// [`FlyAccountPlugin::database`] 返回的组合 plugin：账户路由加内嵌的 `SessionPlugin` 与 `AuthPlugin`。
+/// 内嵌 `AuthPlugin` 的 builder 只在这个类型上，写在 `FlyAccountPlugin::new` 上编译失败。
+pub struct FlyDatabaseAccountPlugin {
+    routes: FlyAccountPlugin,
     session: SessionPlugin,
-    accounts: Arc<FlyAccounts>,
     access: Option<Arc<dyn GuardAccess>>,
     guards: Vec<AuthGuard>,
     auth: AuthPlugin,
 }
 
-impl Stores {
-    pub(super) fn new(accounts: &Arc<FlyAccounts>) -> Self {
-        let mut stores = Self {
+impl FlyDatabaseAccountPlugin {
+    pub(super) fn new(routes: FlyAccountPlugin) -> Self {
+        let mut plugin = Self {
+            routes,
             session: SessionPlugin::database(),
-            accounts: accounts.clone(),
             access: None,
             guards: Vec::new(),
             auth: AuthPlugin::new(),
         };
-        stores.assemble();
-        stores
+        plugin.assemble();
+        plugin
     }
 
-    pub(super) fn with_access(&mut self, access: Arc<dyn GuardAccess>) {
-        self.access = Some(access);
+    /// 同 `AuthPlugin::with_access`，作用于 Fly 账户登录的 guard。
+    pub fn with_access(mut self, access: impl GuardAccess) -> Self {
+        self.access = Some(Arc::new(access));
         self.assemble();
+        self
     }
 
-    pub(super) fn guard(&mut self, guard: AuthGuard) {
+    /// 同 `AuthPlugin::guard`，追加 Fly 账户之外的用户体系，例如 `auth.jwt.guard` 指向的 API guard。
+    pub fn guard(mut self, guard: AuthGuard) -> Self {
         self.guards.push(guard);
         self.assemble();
+        self
+    }
+
+    fn accounts(&self) -> &Arc<FlyAccounts> {
+        &self.routes.accounts
     }
 
     /// 账户 guard 已推进 `AuthPlugin` 后无法再改，builder 每次从零件重建，调用顺序因此不影响结果。
     fn assemble(&mut self) {
-        let validator = self.accounts.clone();
-        let auth = match self.accounts.guard() {
+        let validator = self.accounts().clone();
+        let auth = match self.accounts().guard() {
             None => {
                 let auth = AuthPlugin::new().with_database(validator).with_sessions();
                 match &self.access {
@@ -66,31 +76,51 @@ impl Stores {
         };
         self.auth = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
     }
+}
 
-    pub(super) fn embedded() -> Vec<PluginId> {
+impl Plugin for FlyDatabaseAccountPlugin {
+    /// Auth 的声明要求本 plugin 自己提供的 `SessionCapability`，这里只取 Session 的声明，再补上 Auth 提供的能力。
+    fn declare(&self, declaration: &mut PluginDeclaration) {
+        self.session.declare(declaration);
+        declaration.provide_capability::<AuthCapability>();
+        FlyAccountPlugin::declare_after_security(declaration);
+    }
+
+    /// 内含 Session 与 Auth，`session`、`auth` section 由这个类型读取。
+    fn embedded_plugins() -> Vec<PluginId> {
         vec![
             PluginId::of::<SessionPlugin>(),
             PluginId::of::<AuthPlugin>(),
         ]
     }
 
-    /// Auth 的声明要求本 plugin 自己提供的 `SessionCapability`，这里只取 Session 的声明，再补上 Auth 提供的能力。
-    pub(super) fn declare(&self, declaration: &mut PluginDeclaration) {
-        self.session.declare(declaration);
-        declaration.provide_capability::<AuthCapability>();
+    fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
+        Self::check_type_config(&context.process_local_probe()?)?;
+        self.session.build(context)?;
+        self.auth.build(context)?;
+        self.routes.build(context)
     }
 
-    pub(super) fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        self.session.build(ctx)?;
-        self.auth.build(ctx)
+    /// session store 由本 plugin 自带，按类型即可判定；`plugins_with` 下的预检因此与 start 同一结论。
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        FlyAccountPlugin::check_type_config(probe)?;
+        if !matches!(
+            probe.config::<SessionConfig>()?.backend,
+            SessionBackendKind::Auto | SessionBackendKind::Database
+        ) {
+            return Err(PluginError::message("FlyAccountPlugin::database stores sessions in the SeaOrmPlugin database, so session.backend must be \"auto\" or \"database\""));
+        }
+        Ok(())
     }
 
-    pub(super) fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        Self::check_type_config(probe)?;
         self.session.check_config(probe)?;
-        self.auth.check_config(probe)
+        self.auth.check_config(probe)?;
+        self.routes.check_config(probe)
     }
 
-    pub(super) fn process_local_surfaces(
+    fn process_local_surfaces(
         &self,
         probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
@@ -99,31 +129,34 @@ impl Stores {
         Ok(surfaces)
     }
 
-    pub(super) async fn start(&mut self, ctx: &PluginRun) -> PluginResult {
-        self.session.start(ctx.clone()).await?;
-        self.auth.start(ctx.clone()).await
+    async fn start(&mut self, context: PluginRun) -> PluginResult {
+        self.check_config(&context.process_local_probe()?)?;
+        self.session.start(context.clone()).await?;
+        self.auth.start(context.clone()).await?;
+        self.routes.start(context).await
     }
 
-    pub(super) async fn ready(&mut self, ctx: &PluginRun) -> PluginResult {
-        self.session.ready(ctx.clone()).await?;
-        self.auth.ready(ctx.clone()).await
+    async fn ready(&mut self, context: PluginRun) -> PluginResult {
+        self.session.ready(context.clone()).await?;
+        self.auth.ready(context).await
     }
 
-    pub(super) async fn begin_drain(&mut self, ctx: &PluginStop) -> PluginResult {
-        let auth = self.auth.begin_drain(ctx.clone()).await;
-        let session = self.session.begin_drain(ctx.clone()).await;
+    async fn begin_drain(&mut self, context: PluginStop) -> PluginResult {
+        let auth = self.auth.begin_drain(context.clone()).await;
+        let session = self.session.begin_drain(context).await;
         auth.and(session)
     }
 
-    pub(super) async fn drain(&mut self, ctx: &PluginStop) -> PluginResult {
-        let auth = self.auth.drain(ctx.clone()).await;
-        let session = self.session.drain(ctx.clone()).await;
+    async fn drain(&mut self, context: PluginStop) -> PluginResult {
+        let auth = self.auth.drain(context.clone()).await;
+        let session = self.session.drain(context).await;
         auth.and(session)
     }
 
-    pub(super) async fn shutdown(&mut self, ctx: &PluginStop) -> PluginResult {
-        let auth = self.auth.shutdown(ctx.clone()).await;
-        let session = self.session.shutdown(ctx.clone()).await;
-        auth.and(session)
+    async fn shutdown(&mut self, context: PluginStop) -> PluginResult {
+        let routes = self.routes.shutdown(context.clone()).await;
+        let auth = self.auth.shutdown(context.clone()).await;
+        let session = self.session.shutdown(context).await;
+        routes.and(auth).and(session)
     }
 }

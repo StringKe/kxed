@@ -74,6 +74,9 @@ pub mod livecell {
     #[cfg(feature = "livecell-sdui")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-sdui")))]
     pub use kxed_plugin_livecell::sdui;
+    #[cfg(feature = "livecell-fly-seaorm")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
+    pub use kxed_plugin_livecell::FlyDatabaseAccountPlugin;
     pub use kxed_plugin_livecell::{
         elements, html, idle_metrics, install_viewer_profile_source, live_error_of, mesh,
         negotiate, runtime_metrics, script, store, style, AddressError, AssetDescriptor,

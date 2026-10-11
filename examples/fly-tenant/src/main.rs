@@ -9,7 +9,9 @@ use config::FlyTenantConfig;
 use kxed::config::ConfigRepository;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{self, Panel};
-use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin, LivecellRuntime};
+use kxed::plugins::livecell::{
+    FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin, LivecellPlugin, LivecellRuntime,
+};
 use kxed::plugins::seaorm::{DatabaseConfig, SeaOrmPlugin};
 use kxed::plugins::security::SecurityPlugin;
 use kxed::prelude::*;
@@ -37,7 +39,7 @@ async fn main() -> kxed::Result<()> {
 async fn connect(
     config: ConfigRepository,
     runtime: LivecellRuntime,
-) -> kxed::Result<(SeaOrmPlugin, FlyAccountPlugin)> {
+) -> kxed::Result<(SeaOrmPlugin, FlyDatabaseAccountPlugin)> {
     let database = db::open(&*config.config::<DatabaseConfig>()?).await?;
     let tenant = config.config::<FlyTenantConfig>()?;
     let service = Arc::new(SeaOrmAccountService::new(

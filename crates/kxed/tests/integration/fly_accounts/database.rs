@@ -1,8 +1,6 @@
 use super::service::Directory;
-use kxed::access::{AccessFuture, Grants, GuardAccess};
 use kxed::config::ConfigLoader;
-use kxed::identity::Identity;
-use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::auth::AuthPlugin;
 use kxed::plugins::livecell::{FlyAccountPlugin, FlyAccounts, LivecellPlugin};
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::session::SessionPlugin;
@@ -77,22 +75,37 @@ async fn the_database_entry_reads_the_session_and_auth_sections_in_the_check_and
     }
 }
 
-/// `plugins_with` 的闭包在预检里不执行，所以只用 `App::plugin` 这条路径证明两边同一结论。
+/// `plugins_with` 的闭包在预检里不执行，这条判定按类型做，推荐接线下预检与 start 同样拦下。
 #[tokio::test]
 async fn a_configured_session_backend_fails_the_check_and_start_alike() {
-    let (checked, started) = check_and_start_errors(|| {
-        with_config(
-            config()
-                .with_override("session.backend", json!("memory"))
-                .unwrap(),
-        )
-    })
-    .await;
-    for message in [checked, started] {
-        assert!(
-            message.contains("leave session.backend = \"auto\""),
-            "{message}"
-        );
+    let configured = || {
+        config()
+            .with_override("session.backend", json!("memory"))
+            .unwrap()
+    };
+    let deferred = move || {
+        let accounts = accounts();
+        App::new()
+            .config(configured())
+            .plugin(LivecellPlugin::new())
+            .plugins_with(move |_config| async move {
+                Ok((SeaOrmPlugin::new(), FlyAccountPlugin::database(accounts)))
+            })
+    };
+    for (path, app) in [
+        (
+            "plugin",
+            Box::new(move || with_config(configured())) as Box<dyn Fn() -> App>,
+        ),
+        ("plugins_with", Box::new(deferred)),
+    ] {
+        let (checked, started) = check_and_start_errors(&app).await;
+        for message in [checked, started] {
+            assert!(
+                message.contains("session.backend must be \"auto\" or \"database\""),
+                "{path}: {message}"
+            );
+        }
     }
 }
 
@@ -124,44 +137,11 @@ async fn a_separate_session_plugin_beside_the_database_entry_names_the_fix() {
     }
 }
 
-struct NoGrants;
-
-impl GuardAccess for NoGrants {
-    fn grants<'a>(&'a self, _: &'a Identity) -> AccessFuture<'a> {
-        Box::pin(async { Ok(Grants::default()) })
-    }
-}
-
-#[tokio::test]
-async fn an_auth_builder_on_the_plain_entry_fails_the_check_and_start_alike() {
-    let (checked, started) = check_and_start_errors(|| {
-        let accounts = accounts();
-        let store = Arc::new(MemoryAuthStore::new(16).unwrap());
-        App::new()
-            .config(sections())
-            .plugin(SessionPlugin::new())
-            .plugin(
-                AuthPlugin::new()
-                    .with_store(store, accounts.clone())
-                    .with_sessions(),
-            )
-            .plugin(FlyAccountPlugin::new(accounts).with_access(Arc::new(NoGrants)))
-            .plugin(LivecellPlugin::new())
-    })
-    .await;
-    for message in [checked, started] {
-        assert!(
-            message.contains("call with_access on the AuthPlugin you register"),
-            "{message}"
-        );
-    }
-}
-
 #[tokio::test]
 async fn the_plain_entry_without_session_plugin_fails_the_check_and_start_alike() {
     let app = || {
         App::new()
-            .config(sections())
+            .config(crate::transport_limits::transport_config(&[]))
             .plugin(FlyAccountPlugin::new(accounts()))
             .plugin(LivecellPlugin::new())
     };

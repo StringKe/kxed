@@ -55,11 +55,11 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 `kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
 
-宿主注册 `FlyAccountPlugin::database(accounts.clone())`（`kxed-plugin-livecell` 的 `fly-database` feature，facade 的 `livecell-fly-seaorm` 已带上）：它在一个 plugin 里同时承担 `SessionPlugin::database()` 与 `AuthPlugin::new().with_database(accounts).with_sessions()`，依赖 `SeaOrmPlugin`，start 时在它的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字；`session.backend` 必须保持 `auto`。认证存储或 session 后端要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，再自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()`。
+宿主注册 `FlyAccountPlugin::database(accounts.clone())`（`kxed-plugin-livecell` 的 `fly-database` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）：它返回组合 plugin `FlyDatabaseAccountPlugin`，一个 plugin 里同时承担数据库 session 与 `AuthPlugin::new().with_database(accounts).with_sessions()`，依赖 `SeaOrmPlugin`，start 时在它的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。它自带数据库 session store，`session.backend` 取缺省的 `auto` 或与之相同的 `database`，写 `memory` 或 `redis` 时报错，这条判定按类型做，在 `App::plugins_with` 的闭包里构造时 `KXED_CONFIG_CHECK` 预检同样报出。认证存储或 session 后端要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，再自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()`。
 
-`FlyAccountPlugin::database` 的两个 builder 对应 `AuthPlugin` 的同名 builder，只对 `database` 生效，在 `FlyAccountPlugin::new` 上调用时预检与 start 失败：
+`FlyDatabaseAccountPlugin` 的两个 builder 对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有这两个方法，写在它上面编译失败：
 
-- `with_access(source)` 给 Fly 账户登录的 guard 挂角色与权限来源，`AuthorizationPlugin` 从这里取授权。
+- `with_access(source)` 给 Fly 账户登录的 guard 挂角色与权限来源（实现 `GuardAccess` 的值），`require_role`、`require_permission` 与 `AuthorizationPlugin` 从这里取授权。
 - `guard(AuthGuard)` 追加其他用户体系，例如 `auth.jwt.guard` 指向的 API guard。
 
 用了 `database` 就不再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 都报 `plugin capability .. is provided by both ..`，并写明去掉单独注册的那个，或改用不内嵌它的入口 `FlyAccountPlugin::new`：
@@ -71,7 +71,7 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)` 把账户放进另一个 guard，`FlyAccountPlugin::database` 随之把存储与 cookie 登录配在这个 guard 上，自行注册 `AuthPlugin` 时把 `with_store(store, accounts)` 与 `with_sessions()` 配在 `AuthGuard::new(guard)` 上，两种接线都要用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。
 
-AuthPlugin 拥有 Authentication stage，FlyAccountPlugin 只注册账户路由。`LivecellPlugin` 声明排在 `FlyAccountPlugin` 之后，与注册顺序无关：账户先于 Panel 装好，shutdown 时 page 先收尾再卸载账户。
+AuthPlugin 拥有 Authentication stage，FlyAccountPlugin 只注册账户路由。`LivecellPlugin` 声明排在 `FlyAccountPlugin` 与 `FlyDatabaseAccountPlugin` 之后，与注册顺序无关：账户先于 Panel 装好，shutdown 时 page 先收尾再卸载账户。
 
 cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使用 SessionPlugin 配置。多实例的 AuthStore、SessionStore 和账户数据源由应用选择为共享存储，不按进程数量自动切换。认证机制见 [Auth](AUTH.md)。
 
