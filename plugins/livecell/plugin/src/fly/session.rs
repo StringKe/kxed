@@ -115,6 +115,13 @@ impl FlyAccounts {
         self.service.admin()
     }
 
+    /// 命令与 handler 里直接 `?` 的写法：没有管理面的 service 返回 422，文案指向带管理面的参考实现。
+    pub fn require_admin(&self) -> Result<&dyn AccountAdmin, kxed_core::AppErr> {
+        self.admin().ok_or_else(|| {
+            kxed_core::AppErr::unprocessable("the AccountService in use has no admin operations; FlyAccountPlugin::database(..) with SeaOrmAccountService provides them")
+        })
+    }
+
     pub fn path(&self, action: &str) -> String {
         format!("{}/{action}", self.base)
     }

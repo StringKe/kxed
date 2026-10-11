@@ -185,6 +185,7 @@
 - 命令进程里 `ctx.push` 从 `Ok(false)`、`ctx.broadcast` 从 `Ok(())` 改为 `Rejected(Reject::Closed)`（503，code `closed`）；`ctx.resident::<R>(id)` 上的调用立即返回 `ResidentCallError::Closed`（此前等完 `residents.call_retry` 后返回 `Unavailable`）；`#[dispatch]` 函数返回 `DispatchError::NoExecutor`。命令以 69 退出，stderr 附一行 note 指向「提交 Task」。见 [command-process-refusals](docs/UPGRADING.md#command-process-refusals)。
 - `migrate`、`search` 与 `fly` 命令在 `database.url` 是 SQLite 内存库时以 69 拒绝，不再在命令进程自己的空库上执行并报成功；`DatabaseCapability` 新增 `is_process_local()` 与 `require_shared(&ctx)`。见 [command-process-local-database](docs/UPGRADING.md#command-process-local-database)。
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `show_user`、`list_users`、`set_disabled`、`reset_totp` 与类型 `AccountRecord`，参考实现的 `fly_users` 表新增 `disabled` 列；新增运维命令 `fly user show`、`fly user list`、`fly user disable`、`fly user enable` 与 `fly totp reset`。见 [account-admin-roster](docs/UPGRADING.md#account-admin-roster)。
+- `fly user create`、`fly user password` 与 `fly totp import` 在终端上改为不回显地提示输入（密码输两次），不再以 64 拒绝；`fly user password` 在终端上不必带 `--force`。见 [fly-terminal-prompt](docs/UPGRADING.md#fly-terminal-prompt)。
 - 命令进程里 `livecell.forward.enabled = true` 按 `false` 处理，不再让启动档命令在 `LivecellPlugin` build 处失败。见 [livecell-forward-command-process](docs/UPGRADING.md#livecell-forward-command-process)。
 
 ### 新增
@@ -193,6 +194,7 @@
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
 - `Ws::revalidate_every(interval)` 与 `AppCtx::revalidate_every(interval)`：长连接上给身份复查定间隔，间隔内只查本地到期并复用上次读到的角色与权限。
 - `/stat?cluster=1` 的成员应答 1 秒内复用同一份快照。
+- `kxed::plugins::livecell::account_error_of` 把 `AccountError` 转成带状态码的 `AppErr`，`FlyAccounts::require_admin()` 取管理面。
 - 运维命令：内建 `about`、`routes`、`config check`、`config show`（secret 显示 `<redacted>`）、`event list`、`resident list`、`stat`、`task list/show/cancel`、`task dead list/retry/purge`、`cron list/run`，选入的 plugin 另带 `migrate status/up/down`（需要 `seaorm-migration`）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`；全局选项 `--json`、`--color`、`--env`、`-v`，退出码 0/1/64/69/70/78/130；测试用 `App::call(argv)`。写法见 [运维命令教程](docs/guide/09-commands.md)。
 - `kxed-core` 新增 `command` 模块（`Command`、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`StatSections`、`RouteInfo`）、`command_group!` 与 `Plugin::routes`；`#[derive(Command)]` 支持 `about`、`help` 与 `range = 1..=N`，`Output::failed` 表达部分失败；`#[derive(ConfigSection)]` 识别 `Secret`、`SecretString` 字段并支持 `#[config(secret)]` 与结构体上的 `secret_keys`，`config_section!` 新增 `secret_keys`。
 - management 监听新增只读 `GET /stat` 与 `?cluster=1`，`stat --remote` 与 `--cluster` 读它。

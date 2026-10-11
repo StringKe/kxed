@@ -1,0 +1,189 @@
+use super::{account_error_of, accounts, input, unknown_user, user_id};
+use crate::fly::FlyAccountPlugin;
+use kxed_core::command::{Command, Output, Record, Table};
+use kxed_core::{AppCtx, AppErr, ExposeSecret};
+use kxed_livecell_fly::account::{AccountRecord, NewAccount};
+
+#[derive(Command)]
+#[command(
+    name = "fly user create",
+    plugin = FlyAccountPlugin,
+    about = "Create an account; the password is prompted on a terminal, otherwise read from the first line of stdin",
+    long_about = "On a terminal the password is prompted for twice without echo. In a script, redirect it from a file or a password manager: app fly user create alice < password.txt, or pass show app/alice | app fly user create alice. Do not echo a literal password; it would stay in the shell history."
+)]
+struct UserCreate {
+    #[arg(help = "Login username")]
+    username: String,
+    #[arg(long, help = "Display name; defaults to the username")]
+    display_name: Option<String>,
+}
+
+impl Command for UserCreate {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(&ctx)?;
+        let admin = accounts.require_admin()?;
+        let password = input::password().await?;
+        let account = NewAccount {
+            username: &self.username,
+            display_name: self.display_name.as_deref().unwrap_or(&self.username),
+            password: password.expose_secret(),
+        };
+        let id = admin.create_user(account).await.map_err(account_error_of)?;
+        Ok(Record::new()
+            .field("user", id)
+            .field("username", self.username)
+            .into())
+    }
+}
+
+/// 原密码作废后无法撤回，所以是 `destructive`：终端上先确认再提示新密码，管道下新密码占用 stdin，要带 `--force`。
+#[derive(Command)]
+#[command(
+    name = "fly user password",
+    destructive,
+    plugin = FlyAccountPlugin,
+    about = "Reset the password of an account without its current password",
+    long_about = "The sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo. In a script the new password is the first line of stdin and --force is required: app fly user password alice --force < password.txt."
+)]
+struct UserPassword {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserPassword {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(&ctx)?;
+        let admin = accounts.require_admin()?;
+        let user = user_id(admin, &self.username).await?;
+        let password = input::password().await?;
+        admin
+            .set_password(user, password.expose_secret())
+            .await
+            .map_err(account_error_of)?;
+        Ok(Record::new()
+            .field("user", user)
+            .field("reset", true)
+            .into())
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "fly user show",
+    plugin = FlyAccountPlugin,
+    about = "Show an account by username; `user` is the account id that auth sessions and auth revoke take as the subject"
+)]
+struct UserShow {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserShow {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(&ctx)?;
+        let found = accounts
+            .require_admin()?
+            .show_user(&self.username)
+            .await
+            .map_err(account_error_of)?
+            .ok_or_else(|| unknown_user(&self.username))?;
+        Ok(Record::new()
+            .field("user", found.id)
+            .field("username", found.username)
+            .field("display_name", found.display_name)
+            .field("disabled", found.disabled)
+            .field("totp", found.totp_enabled)
+            .into())
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "fly user list",
+    plugin = FlyAccountPlugin,
+    about = "List accounts by id; pass the last id of a page as --after to read the next page"
+)]
+struct UserList {
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "Only list accounts whose id is greater than this one"
+    )]
+    after: Option<i64>,
+    #[arg(long, default = 100, range = 1..=1000, help = "Most accounts to list")]
+    limit: u64,
+}
+
+impl Command for UserList {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(&ctx)?;
+        let page = accounts
+            .require_admin()?
+            .list_users(self.after, self.limit)
+            .await
+            .map_err(account_error_of)?;
+        let mut table = Table::new(["user", "username", "display_name", "disabled", "totp"])
+            .empty("No accounts.");
+        for AccountRecord {
+            id,
+            username,
+            display_name,
+            disabled,
+            totp_enabled,
+        } in page
+        {
+            table.push((id, username, display_name, disabled, totp_enabled));
+        }
+        Ok(table.into())
+    }
+}
+
+/// 停用后已有的会话随安全戳一起失效，对正在使用的人是立即登出，所以是 `destructive`。
+#[derive(Command)]
+#[command(
+    name = "fly user disable",
+    destructive,
+    plugin = FlyAccountPlugin,
+    about = "Disable an account: it can no longer sign in and its sessions end at their next check; memberships and data stay"
+)]
+struct UserDisable {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserDisable {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        set_disabled(&ctx, &self.username, true).await
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "fly user enable",
+    plugin = FlyAccountPlugin,
+    about = "Let a disabled account sign in again; sessions from before it was disabled stay ended"
+)]
+struct UserEnable {
+    #[arg(help = "Login username")]
+    username: String,
+}
+
+impl Command for UserEnable {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        set_disabled(&ctx, &self.username, false).await
+    }
+}
+
+async fn set_disabled(ctx: &AppCtx, username: &str, disabled: bool) -> Result<Output, AppErr> {
+    let accounts = accounts(ctx)?;
+    let admin = accounts.require_admin()?;
+    let user = user_id(admin, username).await?;
+    admin
+        .set_disabled(user, disabled)
+        .await
+        .map_err(account_error_of)?;
+    Ok(Record::new()
+        .field("user", user)
+        .field("disabled", disabled)
+        .into())
+}

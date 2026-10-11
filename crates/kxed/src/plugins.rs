@@ -78,6 +78,12 @@ pub mod livecell {
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
     pub use kxed_plugin_livecell::FlyDatabaseAccountPlugin;
+    #[cfg(feature = "livecell-fly")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
+    pub use kxed_plugin_livecell::{
+        account_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts,
+        FlyRecordAudit,
+    };
     pub use kxed_plugin_livecell::{
         elements, html, idle_metrics, install_viewer_profile_source, live_error_of, mesh,
         negotiate, runtime_metrics, script, store, style, AddressError, AssetDescriptor,
@@ -99,11 +105,6 @@ pub mod livecell {
         FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV, FIELD_REMOVE, FIELD_REORDER,
         FIELD_SELECT, FIELD_TOGGLE, LOCALE_COOKIE, PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS,
         THEME_ATTRIBUTE, THEME_STORAGE_KEY,
-    };
-    #[cfg(feature = "livecell-fly")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
-    pub use kxed_plugin_livecell::{
-        resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyRecordAudit,
     };
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]

@@ -13,6 +13,7 @@ mod tests;
 
 pub use audit::FlyRecordAudit;
 pub use call_failure::resource_error_of;
+pub use commands::account_error_of;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "fly-database")]
 pub use database::FlyDatabaseAccountPlugin;

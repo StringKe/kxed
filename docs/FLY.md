@@ -143,19 +143,33 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 ### 账户运维命令
 
-注册了 `FlyAccountPlugin`（`new` 与 `database` 两个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、重置密码、管理成员与迁入 TOTP。写入经 `AccountService::admin()` 返回的 `AccountAdmin`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`、退出码）见[运维命令教程](guide/09-commands.md)。
+注册了 `FlyAccountPlugin`（`new` 与 `database` 两个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、查询与停用账户、重置密码、管理成员、迁入与清除 TOTP。写入经 `AccountService::admin()` 返回的 `AccountAdmin`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`、退出码）见[运维命令教程](guide/09-commands.md)。
 
-| 命令 | 作用 | stdin |
+| 命令 | 作用 | 输入 |
 | --- | --- | --- |
-| `fly tenant create <id> <name>` | 建租户；租户已存在时保留原名，以 0 退出 | 不读 |
-| `fly user create <username> [--display-name <name>]` | 建账户并输出账户 id；显示名缺省取用户名 | 第一行是密码 |
-| `fly user password <username> --force` | 不校验当前密码，重置密码并更换安全戳，这个账户的会话在下一次校验时失效；破坏性命令 | 第一行是新密码 |
-| `fly member add <username> <tenant> <role>` | 把账户加入租户；已是成员时保留原角色，改角色先 `fly member remove` 再加 | 不读 |
-| `fly member remove <username> <tenant>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；破坏性命令 | 不读 |
-| `fly member show <username> <tenant>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 不读 |
-| `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话 | 第一行是 base32 密钥 |
+| `fly tenant create <id> <name>` | 建租户；租户已存在时保留原名，以 0 退出 | 无 |
+| `fly user create <username> [--display-name <name>]` | 建账户并输出账户 id；显示名缺省取用户名 | 密码 |
+| `fly user show <username>` | 输出账户 id（`user`）、用户名、显示名、是否停用与是否启用 TOTP；`user` 就是 `auth sessions` 与 `auth revoke` 要的 subject | 无 |
+| `fly user list [--after <id>] [--limit <n>]` | 按 id 升序列出账户，缺省 100 个、至多 1000 个；下一页把上一页最后一个 id 传给 `--after` | 无 |
+| `fly user password <username>` | 不校验当前密码，重置密码并更换安全戳，这个账户的会话在下一次校验时失效；破坏性命令 | 新密码 |
+| `fly user disable <username>` | 停用账户：不能再登录，已有会话在下一次校验时失效，成员关系与数据保留；破坏性命令 | 无 |
+| `fly user enable <username>` | 让停用的账户重新可以登录；停用前的会话不恢复 | 无 |
+| `fly member add <username> <tenant> <role>` | 把账户加入租户；已是成员时保留原角色，改角色先 `fly member remove` 再加 | 无 |
+| `fly member remove <username> <tenant>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；破坏性命令 | 无 |
+| `fly member show <username> <tenant>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 无 |
+| `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话 | base32 密钥 |
+| `fly totp reset <username>` | 清除 TOTP 密钥与恢复码并结束这个账户的会话，之后只凭密码登录；破坏性命令 | 无 |
 
-密码与 TOTP 密钥只从 stdin 读，取第一行并去掉行尾换行，不接受命令行参数，日志与输出里不出现。从文件或密码管理器重定向：
+认证不发邮件，这组命令是账户恢复的唯一通道：忘记密码用 `fly user password`；丢了验证器又用完恢复码用 `fly totp reset`，用户再登录后在账户页重新启用 TOTP；离职或被盗的账户用 `fly user disable`。执行前先在带外确认申请人的身份，命令本身不做这项核对。
+
+密码与 TOTP 密钥不接受命令行参数，日志与输出里不出现。在终端上直接运行，命令不回显地提示输入，密码输两次并比对：
+
+```bash
+./app fly user create alice
+./app fly user password alice
+```
+
+stdin 不是终端时（脚本、CI、管道）取 stdin 的第一行并去掉行尾换行，从文件或密码管理器重定向：
 
 ```bash
 ./app fly user create alice < password.txt
@@ -163,7 +177,7 @@ pass show app/alice | ./app fly user create alice
 ./app fly user password alice --force < password.txt
 ```
 
-不要写 `echo <密码> | ./app ..`，字面量会留在 shell 历史里。stdin 是终端或没有内容时命令以 64 退出，不写入任何东西：终端上报 `pipe the password on stdin`（密钥是 `pipe the base32 TOTP secret on stdin`），空输入报 `stdin is empty`；密钥不是 base32 时同样以 64 退出。破坏性命令在终端上确认一次，没有终端时必须带 `--force`；`fly user password` 的密码只能经重定向传入，那时没有终端可确认，所以调用总带 `--force`。
+不要写 `echo <密码> | ./app ..`，字面量会留在 shell 历史里。两次输入不一致、什么都没输入或 stdin 没有内容时命令以 64 退出，不写入任何东西；密钥不是 base32 时同样以 64 退出。破坏性命令在终端上先确认一次再提示输入；没有终端时必须带 `--force`，新密码照常从 stdin 读。
 
 | 情形 | 报错 | 退出码 |
 | --- | --- | --- |
@@ -171,8 +185,9 @@ pass show app/alice | ./app fly user create alice
 | 用户名已被占用，或密码不合 service 的长度要求 | `rejected: the username is already taken, or the password does not meet the account service's length rules` | 1 |
 | 账户不存在，或账户不是这个租户的成员 | `user <name> does not exist`、`user <name> is not a member of tenant <tenant>` | 1 |
 | 账户存储不可用，包括账户表还没建 | `Account service unavailable` | 69 |
+| `database.url` 是 SQLite 内存库（开了 `livecell-fly-seaorm` 并注册 `SeaOrmPlugin` 时判定） | `the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data` | 69 |
 
-`SeaOrmAccountService` 提供管理面。自己实现 `AccountService` 的应用要支持这组命令时，实现 `AccountAdmin` 并在 `AccountService::admin` 里返回它。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
+`SeaOrmAccountService` 提供管理面。自己实现 `AccountService` 的应用要支持这组命令时，实现 `AccountAdmin` 并在 `AccountService::admin` 里返回它。应用自己的账户命令用 `FlyAccounts::require_admin()` 取管理面，用 `account_error_of` 把 `AccountError` 转成 `AppErr`，状态码与退出码和这组命令一致（`Denied` 404、`Conflict` 409、`RateLimited` 429、`Unavailable` 503 即退出码 69）：`admin.create_user(account).await.map_err(account_error_of)?`。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
 
 ## Resource 与页面
 

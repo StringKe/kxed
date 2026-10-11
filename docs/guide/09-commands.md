@@ -146,10 +146,11 @@ order  7
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |
 | `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令 |
 | `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |
-| `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码取 stdin 的第一行） |
-| `fly user password` | `FlyAccountPlugin` | 不校验当前密码，重置一个账户的密码（新密码取 stdin 的第一行）；破坏性命令，总要带 `--force` |
+| `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码在终端上不回显地提示输入，没有终端时取 stdin 的第一行） |
+| `fly user show`、`fly user list` | `FlyAccountPlugin` | 按用户名查看账户（输出的 `user` 是 `auth sessions`、`auth revoke` 的 subject），按 id 分页列出账户 |
+| `fly user password`、`fly user disable`、`fly user enable` | `FlyAccountPlugin` | 不校验当前密码重置密码，停用账户，重新启用；前两条是破坏性命令 |
 | `fly member add`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 把账户加入租户、移出租户、查看角色；`fly member remove` 是破坏性命令 |
-| `fly totp import` | `FlyAccountPlugin` | 导入旧系统已绑定的 TOTP 密钥（base32，取 stdin 的第一行） |
+| `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入旧系统已绑定的 TOTP 密钥（base32），清除丢失的第二因素；`fly totp reset` 是破坏性命令 |
 
 两张表由 `docs-check` 按代码里的命令声明逐条核对。
 
