@@ -121,3 +121,34 @@ async fn shared_database_auth_contract() {
     );
     contract(&url).await;
 }
+
+/// 只开 auth 的存储 feature、没注册 SeaOrmPlugin 时，报错写明经 facade 要开任一 `seaorm-*`，而不是通用的 capability 缺失；
+/// `KXED_CONFIG_CHECK` 预检与启动报同一条。
+#[tokio::test]
+async fn with_database_without_seaorm_names_the_facade_features() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let probe = ProcessLocalProbe::new(
+        kxed_core::ConfigLoader::testing().load().unwrap(),
+        Vec::new(),
+    );
+    let checked = crate::AuthPlugin::new()
+        .with_database(super::accepting())
+        .check_config(&probe)
+        .expect_err("the check must fail without SeaOrmPlugin")
+        .to_string();
+    let started = kxed_core::testing::PluginHarness::new()
+        .plugin(crate::AuthPlugin::new().with_database(super::accepting()))
+        .boot()
+        .await
+        .err()
+        .expect("boot must fail without SeaOrmPlugin")
+        .to_string();
+    for message in [&checked, &started] {
+        assert!(
+            message.contains("AuthPlugin::with_database requires SeaOrmPlugin"),
+            "{message}"
+        );
+        assert!(message.contains("`seaorm-*`"), "{message}");
+    }
+    assert!(started.contains(&checked), "{started}\n{checked}");
+}

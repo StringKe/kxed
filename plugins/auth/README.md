@@ -26,7 +26,7 @@ fn authentication(accounts: impl AuthSessionValidator) -> AuthPlugin {
 }
 ```
 
-`with_database` 要求 `DatabaseCapability`，start 时在 `SeaOrmPlugin` 的库上按 `audit.actor_id_type` 执行 `SqlAuthStore::migrate`，并以 guard 名为 namespace 构造 `SqlAuthStore`。连接不归 `SeaOrmPlugin` 管理，或要自选 namespace 时，自己建表并构造存储，再交给 `with_store`：
+`with_database` 要求注册 `SeaOrmPlugin`（经 facade 需要任一 `seaorm-*` feature，`auth-*` 单独不导出它），start 时在 `SeaOrmPlugin` 的库上按 `audit.actor_id_type` 执行 `SqlAuthStore::migrate`，并以 guard 名为 namespace 构造 `SqlAuthStore`。连接不归 `SeaOrmPlugin` 管理，或要自选 namespace 时，自己建表并构造存储，再交给 `with_store`：
 
 ```rust
 use kxed_core::audit::AuditConfig;

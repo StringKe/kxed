@@ -140,6 +140,30 @@ mod database {
         );
     }
 
+    /// 缺 SeaOrmPlugin 时报出要开的 facade feature，而不是图解析的通用 capability 缺失；`KXED_CONFIG_CHECK` 预检与启动报同一条。
+    #[tokio::test]
+    async fn the_database_entry_without_seaorm_names_the_facade_features() {
+        use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+        let probe = ProcessLocalProbe::new(
+            kxed_core::ConfigLoader::testing().load().unwrap(),
+            Vec::new(),
+        );
+        let checked = SessionPlugin::database()
+            .check_config(&probe)
+            .expect_err("the check must fail")
+            .to_string();
+        let harness = PluginHarness::new().plugin(SessionPlugin::database());
+        let error = boot(harness).await.expect_err("must fail closed");
+        for message in [&checked, &error] {
+            assert!(
+                message.contains("SessionPlugin::database requires SeaOrmPlugin"),
+                "{message}"
+            );
+            assert!(message.contains("`seaorm-*`"), "{message}");
+        }
+        assert!(error.contains(&checked), "{error}\n{checked}");
+    }
+
     /// 文件库可被连同一个库的每个进程读到：集群里判为共享 store、不降级，session 经 HTTP 写入后下一次请求读回。
     #[tokio::test]
     async fn a_file_database_backend_is_shared_in_a_cluster_and_keeps_sessions() {

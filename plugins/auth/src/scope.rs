@@ -1,9 +1,11 @@
 //! 有状态 token 的 abilities 是账户权限的上限：授权入口按它收窄 GuardAccess 给出的权限。
 
-use crate::{AuthError, AuthGuards, AuthKind, AuthSessionInfo, AuthSessions};
-use kxed_core::access::{permission_matches, AccessError, Grants, GuardAccess, SharedGuardAccess};
-use kxed_core::Identity;
-use std::collections::BTreeSet;
+use crate::{AuthConfig, AuthError, AuthGuards, AuthKind, AuthSessionInfo, AuthSessions};
+use kxed_core::access::{
+    permission_matches, AccessError, Grants, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
+};
+use kxed_core::{GuardName, Identity};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// 一个身份在授权时的有效范围。session、JWT 与 `abilities` 含 `*` 的 token 是 `Account`；
@@ -94,6 +96,27 @@ impl GuardAccess for ScopedAccess {
             TokenScope::Revoked => Ok(Grants::default()),
         }
     }
+}
+
+/// 有认证记录的 guard 的来源包一层 `ScopedAccess`，只接受 JWT 的 guard 原样登记。
+pub(crate) fn access_registry(
+    sources: Vec<(GuardName, SharedGuardAccess)>,
+    guards: &BTreeMap<GuardName, Arc<AuthSessions>>,
+    config: &AuthConfig,
+) -> GuardAccessRegistry {
+    let mut access = GuardAccessRegistry::new();
+    for (name, inner) in sources {
+        let timeout = config.stateful_for(name.as_str()).operation_timeout;
+        let source = match guards.get(&name) {
+            Some(sessions) => SharedGuardAccess::new(ScopedAccess {
+                inner,
+                sessions: sessions.clone(),
+            }),
+            None => inner,
+        };
+        access.register(name, source, timeout);
+    }
+    access
 }
 
 /// 权限模式的交集：两侧各取被对方覆盖的那一个，保留更窄的模式。

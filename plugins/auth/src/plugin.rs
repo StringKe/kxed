@@ -1,11 +1,10 @@
 use crate::cleanup::Janitor;
 use crate::layer::{transform, AuthRuntime};
-use crate::scope::ScopedAccess;
 use crate::{
     AnonymousPaths, AuthConfig, AuthGuard, AuthGuards, AuthMetrics, AuthSessionValidator,
     AuthSessions, AuthStore, PasswordVerifier,
 };
-use kxed_core::access::{GuardAccess, GuardAccessRegistry, SharedGuardAccess};
+use kxed_core::access::GuardAccess;
 use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
@@ -77,6 +76,13 @@ impl AuthPlugin {
         false
     }
 
+    #[cfg(feature = "storage-sql")]
+    fn uses_database(&self) -> bool {
+        std::iter::once(&self.default)
+            .chain(&self.guards)
+            .any(AuthGuard::uses_database)
+    }
+
     /// 按配置补全默认 guard 的名字，并拒绝重复或配置里引用了却没有声明的 guard。
     fn declared(&self, config: &AuthConfig) -> PluginResult<BTreeMap<GuardName, &AuthGuard>> {
         let mut declared = BTreeMap::new();
@@ -129,12 +135,10 @@ impl Plugin for AuthPlugin {
         if self.uses_sessions() {
             dependencies.require_capability::<kxed_plugin_session::SessionCapability>();
         }
+        // 缺 SeaOrmPlugin 由 check_config 报出带 feature 名的错误，图解析只给出通用的 capability 缺失。
         #[cfg(feature = "storage-sql")]
-        if std::iter::once(&self.default)
-            .chain(&self.guards)
-            .any(AuthGuard::uses_database)
-        {
-            dependencies.require_capability::<kxed_plugin_seaorm::DatabaseCapability>();
+        if self.uses_database() {
+            dependencies.after::<kxed_plugin_seaorm::SeaOrmPlugin>();
         }
     }
 
@@ -159,6 +163,12 @@ impl Plugin for AuthPlugin {
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+        #[cfg(feature = "storage-sql")]
+        if self.uses_database() && !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+            return Err(kxed_core::plugin::PluginError::message(
+                "AuthPlugin::with_database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm",
+            ));
+        }
         let config = probe.config::<AuthConfig>()?;
         let declared = self.declared(&config)?;
         if !self.uses_sessions() {
@@ -256,19 +266,7 @@ impl Plugin for AuthPlugin {
                 .into_iter()
                 .map(|(name, sessions)| (name, Arc::new(sessions))),
         );
-        let mut access = GuardAccessRegistry::new();
-        for (name, inner) in sources {
-            let timeout = config.stateful_for(name.as_str()).operation_timeout;
-            let source = match guards.get(&name) {
-                Some(sessions) => SharedGuardAccess::new(ScopedAccess {
-                    inner,
-                    sessions: sessions.clone(),
-                }),
-                None => inner,
-            };
-            access.register(name, source, timeout);
-        }
-        ctx.provide(access)?;
+        ctx.provide(crate::scope::access_registry(sources, &guards, &config))?;
         let registered = ctx.require_state::<AnonymousPaths>()?.seal(&config)?;
         let default = config.default_guard.clone();
         let guards = ctx.provide(AuthGuards::new(

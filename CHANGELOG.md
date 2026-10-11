@@ -454,6 +454,7 @@
 - Search 启动时没建成的索引，引擎恢复后并发的首次读写只补建一次，排队的调用共享这次补建的结局；已建成的索引读写不加锁，不受其他仍在补建的索引影响，见 [SYNC.md 的启动建索引](plugins/search/SYNC.md#启动建索引)。
 - 带身份的 `Sse::new` 与 `Sse::from_topic` 发出事件前按认证记录复查，同一条流至多每秒查一次存储，复查不延长闲置期限，登出、撤销、过期或闲置到期后发 `event: kxed.unauthorized` 并结束流，认证存储不可用时直接结束流。
 - token 身份的 `grants()`、`require_role`、`require_permission` 收窄 abilities 时只读一次认证记录，不再重复调用账户 validator 与重读；`AuthGuards::token_scope` 仍完整校验记录与账户。
+- `AuthPlugin::with_database`、`SessionPlugin::database()` 与 `FlyAccountPlugin::database` 对 `SeaOrmPlugin` 改为 `after` 排序边，不再要求 `DatabaseCapability`；没注册 `SeaOrmPlugin` 时预检与启动报出经 facade 要开的 `seaorm-*`（Fly 另列 `livecell-fly-seaorm`）。
 
 ### 修复
 

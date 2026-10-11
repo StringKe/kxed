@@ -103,6 +103,9 @@ impl Plugin for FlyDatabaseAccountPlugin {
 
     /// session store 由本 plugin 自带，按类型即可判定；`plugins_with` 下的预检因此与 start 同一结论。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
+        if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+            return Err(PluginError::message("FlyAccountPlugin::database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs `livecell-fly-seaorm` together with any `seaorm-*` feature, because `livecell-fly-seaorm` alone does not export kxed::plugins::seaorm"));
+        }
         FlyAccountPlugin::check_type_config(probe)?;
         if !matches!(
             probe.config::<SessionConfig>()?.backend,

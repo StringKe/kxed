@@ -111,13 +111,10 @@ impl Plugin for SessionPlugin {
         if matches!(self.source, StoreSource::Configured) {
             dependencies.after::<kxed_plugin_redis::RedisPlugin>();
         }
+        // 缺 SeaOrmPlugin 由 check_config 报出带 feature 名的错误，图解析只给出通用的 capability 缺失。
         #[cfg(feature = "storage-sql")]
-        if matches!(self.source, StoreSource::Configured) {
+        if matches!(self.source, StoreSource::Configured | StoreSource::Database) {
             dependencies.after::<kxed_plugin_seaorm::SeaOrmPlugin>();
-        }
-        #[cfg(feature = "storage-sql")]
-        if matches!(self.source, StoreSource::Database) {
-            dependencies.require_capability::<kxed_plugin_seaorm::DatabaseCapability>();
         }
     }
 
@@ -152,6 +149,12 @@ impl Plugin for SessionPlugin {
         let memory = match &self.source {
             StoreSource::Configured => {
                 crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory
+            }
+            #[cfg(feature = "storage-sql")]
+            StoreSource::Database if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() => {
+                return Err(PluginError::message(
+                    "SessionPlugin::database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `session-sqlite`, `session-postgres` and `session-mysql` alone do not export kxed::plugins::seaorm",
+                ));
             }
             #[cfg(feature = "storage-sql")]
             StoreSource::Database

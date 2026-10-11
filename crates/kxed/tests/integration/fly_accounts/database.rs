@@ -109,6 +109,25 @@ async fn a_configured_session_backend_fails_the_check_and_start_alike() {
     }
 }
 
+/// 只开 `livecell-fly-seaorm` 时 facade 不导出 `SeaOrmPlugin`，预检与 start 都写明要开的 feature。
+#[tokio::test]
+async fn the_database_entry_without_seaorm_names_the_facade_features_in_the_check_and_start() {
+    let app = || {
+        App::new()
+            .config(sections())
+            .plugin(FlyAccountPlugin::database(accounts()))
+            .plugin(LivecellPlugin::new())
+    };
+    let (checked, started) = check_and_start_errors(app).await;
+    for message in [checked, started] {
+        assert!(
+            message.contains("FlyAccountPlugin::database requires SeaOrmPlugin"),
+            "{message}"
+        );
+        assert!(message.contains("`seaorm-*`"), "{message}");
+    }
+}
+
 #[tokio::test]
 async fn a_separate_auth_plugin_beside_the_database_entry_names_the_fix() {
     let (checked, started) = check_and_start_errors(|| direct().plugin(AuthPlugin::new())).await;

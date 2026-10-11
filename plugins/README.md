@@ -15,7 +15,7 @@
 | [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-rust_decimal` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration 并提供多进程串行迁移入口 `migrate_serialized`，`seaorm-time` 与 `seaorm-rust_decimal` 打开 sea-orm 对应的列类型 |
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense` | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
-| [kxed-plugin-session](session/README.md) | `session`、`session-redis`、`session-sqlite`、`session-postgres`、`session-mysql` | Tower Sessions 与 cookie；`session.backend` 选择进程内或 Redis，`SqlSessionStore` 存进应用数据库 |
+| [kxed-plugin-session](session/README.md) | `session`、`session-redis`、`session-sqlite`、`session-postgres`、`session-mysql` | Tower Sessions 与 cookie；`session.backend` 选择进程内、Redis 或 `SeaOrmPlugin` 连接的库（`database`，需要任一 `seaorm-*`）；自建 `SqlSessionStore` 用 `session-sqlite/postgres/mysql` |
 | [kxed-plugin-templates](templates/README.md) | `templates`、`templates-autoreload` | MiniJinja 服务端模板，`templates.dir` 目录加载 |
 | [kxed-plugin-livecell](livecell/plugin/README.md) | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | 页面 HTTP/WebSocket、身份、mesh、i18n 与资产路由；`livecell-fly` 加入 `FlyAccountPlugin` 账户路由，`livecell-object-store` 提供 S3 兼容的上传存储 |
 

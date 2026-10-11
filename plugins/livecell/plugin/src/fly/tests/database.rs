@@ -43,7 +43,11 @@ async fn the_database_entry_requires_the_seaorm_plugin() {
         .err()
         .expect("boot must fail without a database")
         .to_string();
-    assert!(message.contains("DatabaseCapability"), "{message}");
+    assert!(
+        message.contains("FlyAccountPlugin::database requires SeaOrmPlugin"),
+        "{message}"
+    );
+    assert!(message.contains("`seaorm-*`"), "{message}");
 }
 
 #[tokio::test]
