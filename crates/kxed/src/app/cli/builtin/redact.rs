@@ -4,7 +4,19 @@ use serde_json::Value;
 pub(super) const REDACTED: &str = "<redacted>";
 
 /// 键名以这些词结尾时按 secret 处理，不论 section 有没有登记它：漏登记的代价是泄露，多遮的代价只是少看一个值。
-const SENSITIVE_WORDS: [&str; 5] = ["password", "passwd", "pwd", "secret", "psk"];
+const SENSITIVE_WORDS: [&str; 9] = [
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "psk",
+    "passphrase",
+    "authorization",
+    "bearer",
+    "dsn",
+];
+/// 只说明编码的结尾词，判定时先去掉：`jwt_secret_base64`、`private_key_pem` 按 `jwt_secret`、`private_key` 看。
+const ENCODING_WORDS: [&str; 4] = ["base64", "b64", "pem", "hex"];
 const SENSITIVE_PAIRS: [(&str, &str); 6] = [
     ("api", "key"),
     ("private", "key"),
@@ -74,9 +86,17 @@ pub(super) fn looks_secret(leaf: &Leaf) -> bool {
 }
 
 /// 按 `_`、`-` 分词后看结尾：`refresh_token`、`api_key` 是，`token_ttl`、`cache_key` 不是。
+/// 单独一个 `key` 不算：它更常是排序键、分区键这类普通值，真是密钥时要登记成 secret。
 pub(super) fn is_sensitive_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    let words: Vec<&str> = lower.split(['_', '-']).collect();
+    let mut words: Vec<&str> = lower.split(['_', '-']).collect();
+    while words.len() > 1
+        && words
+            .last()
+            .is_some_and(|last| ENCODING_WORDS.contains(last))
+    {
+        words.pop();
+    }
     let Some(last) = words.last() else {
         return false;
     };
@@ -121,26 +141,33 @@ fn strip_word(word: &str) -> String {
     let rest: Vec<&str> = pieces.collect();
     // 没有 scheme 时整个词按 authority 看；有 scheme 时第一片只是 scheme 名。
     let mut stripped = if rest.is_empty() {
-        strip_userinfo(first)
+        strip_userinfo(first, false)
     } else {
         first.to_owned()
     };
     for piece in rest {
         stripped.push_str("://");
-        stripped.push_str(&strip_userinfo(piece));
+        stripped.push_str(&strip_userinfo(piece, true));
     }
     strip_pairs(&stripped)
 }
 
 /// userinfo 到这一片里最后一个 `@` 为止：密码里未编码的 `/ ? # ,` 不会把它截断。
-fn strip_userinfo(piece: &str) -> String {
-    let userinfo = piece
-        .rfind('@')
-        .and_then(|at| piece[..at].find(':').map(|colon| (colon, at)));
-    match userinfo {
-        Some((colon, at)) => format!("{}{REDACTED}{}", &piece[..=colon], &piece[at..]),
-        None => piece.to_owned(),
+/// scheme 之后没有 `:` 的 userinfo（`https://TOKEN@host`）分不出是用户名还是 token，整段遮掉；
+/// 没有 scheme 的 `ops@example.com` 是邮箱，不动。
+fn strip_userinfo(piece: &str, after_scheme: bool) -> String {
+    let Some(at) = piece.rfind('@') else {
+        return piece.to_owned();
+    };
+    let userinfo = &piece[..at];
+    if let Some(colon) = userinfo.find(':') {
+        return format!("{}{REDACTED}{}", &piece[..=colon], &piece[at..]);
     }
+    let authority = !userinfo.is_empty() && !userinfo.contains(['/', '?', '#']);
+    if after_scheme && authority {
+        return format!("{REDACTED}{}", &piece[at..]);
+    }
+    piece.to_owned()
 }
 
 /// `?password=p&user=u` 与 `password=p;host=h` 里键名敏感的值。

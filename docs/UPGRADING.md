@@ -3886,6 +3886,7 @@ table.push((Cell::display(order.id), order.name, order.total));
 | 输出 | 变化 | 脚本改法 |
 |---|---|---|
 | management `GET /stat` | 与 `/metrics` 共用 scrape 通道，快照并发占满时返回 503 | 处理 503 并重试 |
+| `config show` | 键名兜底新增 `passphrase`、`authorization`、`bearer`、`dsn`，忽略结尾的 `base64`、`b64`、`pem`、`hex`；scheme 之后没有 `:` 的 URL userinfo 整段遮掉 | 依赖这些值明文的脚本改读配置源，词表见 [配置参考](CONFIGURATION.md) |
 
 迁移：按搜索式找到只引入了 prelude 的命令文件补 `use`；原来的 `[Cell::from(a), Cell::from(b)]` 与 `[a.into(), b.into()]` 仍可用；把迭代器直接传给 `push`、`row` 的地方先 `.collect::<Vec<_>>()`。
 

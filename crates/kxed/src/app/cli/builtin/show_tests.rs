@@ -35,7 +35,20 @@ fn credentials_inside_values_are_removed_and_everything_else_is_kept() {
             "host=db user=app password=sentinel dbname=app",
             "host=db user=app password=<redacted> dbname=app",
         ),
-        ("postgres://kxed@db/app", "postgres://kxed@db/app"),
+        // 没有 `:` 的 userinfo 分不出用户名与 token，scheme 之后的整段遮掉。
+        ("postgres://kxed@db/app", "postgres://<redacted>@db/app"),
+        (
+            "https://ghp_sentinel@git.example.com/org/repo.git",
+            "https://<redacted>@git.example.com/org/repo.git",
+        ),
+        (
+            "https://host/invite?email=ops@example.com",
+            "https://host/invite?email=ops@example.com",
+        ),
+        (
+            "https://sentry.example.com/1?key=sentinel&dsn=sentinel",
+            "https://sentry.example.com/1?key=sentinel&dsn=<redacted>",
+        ),
         ("sqlite::memory:", "sqlite::memory:"),
         ("127.0.0.1:8080", "127.0.0.1:8080"),
         ("ops@example.com", "ops@example.com"),
@@ -68,6 +81,17 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "credentials",
         "psk",
         "API-KEY",
+        "passphrase",
+        "key_passphrase",
+        "authorization",
+        "bearer",
+        "sentry_dsn",
+        "apikey",
+        "access_token",
+        "jwt_secret_base64",
+        "private_key_pem",
+        "signing_key_hex",
+        "client_secret_b64",
     ] {
         assert!(is_sensitive_name(name), "{name}");
     }
@@ -78,6 +102,10 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "secret_rotation_days",
         "passwordless",
         "url",
+        "hex",
+        "color_hex",
+        "cert_pem",
+        "dsn_timeout",
     ] {
         assert!(!is_sensitive_name(name), "{name}");
     }

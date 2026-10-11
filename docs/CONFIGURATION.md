@@ -40,7 +40,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 `./app config show [<namespace>]` 列出生效值，参数可以是 namespace 或它下面的键前缀，不匹配任何 namespace 时以 64 退出并列出可选名字；`--all` 同时列出只取缺省值的键。嵌套的 section（例如 `livecell` 与 `livecell.uploads`）各自输出自己的键，未认领的 namespace 只列键名。脱敏规则：
 
 - secret 键及其子键显示 `<redacted>`。登记方式有三种：`#[derive(ConfigSection)]` 里类型含 `Secret`、`SecretString` 或标了 `#[config(secret)]` 的字段；嵌套结构体里的 secret 在结构体上写 `#[config(secret_keys = ["provider.api_key"])]`，因为 derive 只看得到本结构体的字段；手写 `config_section!` 用 `secret_keys`。
-- 没登记的键按名字兜底：值是字符串，且路径里有一段按 `_` 分词后以 `password`、`passwd`、`pwd`、`secret`、`psk`、`token`、`credential`、`credentials`、`apikey` 结尾，或以 `api_key`、`private_key`、`secret_key`、`access_key`、`signing_key`、`encryption_key` 结尾时，同样显示 `<redacted>`。数字与布尔照常显示。兜底不替代登记，名字不在这个清单里的 secret 必须登记。
+- 没登记的键按名字兜底：值是字符串，且路径里有一段按 `_` 分词后以 `password`、`passwd`、`pwd`、`secret`、`psk`、`token`、`credential`、`credentials`、`apikey`、`passphrase`、`authorization`、`bearer`、`dsn` 结尾，或以 `api_key`、`private_key`、`secret_key`、`access_key`、`signing_key`、`encryption_key` 结尾时，同样显示 `<redacted>`；结尾的 `base64`、`b64`、`pem`、`hex` 不参与判定，`jwt_secret_base64` 按 `jwt_secret` 判。值是 URL 且 scheme 之后的 userinfo 没有 `:`（`https://TOKEN@host`、`postgres://user@host`）时，userinfo 整段显示为 `<redacted>`。数字与布尔照常显示。兜底不替代登记，名字不在这个清单里的 secret 必须登记；单独一个 `key` 不在兜底范围，真是密钥时登记成 secret。
 - 普通字符串值里的凭据去掉后再显示：连接串 userinfo 的密码、`user:pass@host`，以及 `password=..` 这类键值对。
 
 ### 报告格式
