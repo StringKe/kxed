@@ -61,14 +61,13 @@ async fn percent_encoded_paths_are_decided_like_the_handler_sees_them() {
 async fn non_ascii_objects_are_matched_without_panicking() {
     let mut harness = boot(config()).await;
     let service = harness.require_state::<AuthorizationService>().unwrap();
+    assert_eq!(service.allows(&alice(), "/docsé", "GET").await, Ok(false));
+    assert_eq!(service.allows(&alice(), "/docs/é", "GET").await, Ok(true));
     assert_eq!(
         service.authorize(&alice(), "/docsé", "GET").await,
-        Ok(false)
+        Err(AuthorizationError::Forbidden)
     );
-    assert_eq!(
-        service.authorize(&alice(), "/docs/é", "GET").await,
-        Ok(true)
-    );
+    assert_eq!(service.authorize(&alice(), "/docs/é", "GET").await, Ok(()));
     assert_eq!(
         get(&harness, "/docsé", ALICE).await.0,
         StatusCode::FORBIDDEN
@@ -120,17 +119,15 @@ async fn decoded_query_and_fragment_characters_follow_parent_prefix_rules() {
 
     let service = harness.require_state::<AuthorizationService>().unwrap();
     assert_eq!(
-        service.authorize(&alice(), "/docs/a%3Fb", "GET").await,
+        service.allows(&alice(), "/docs/a%3Fb", "GET").await,
         Ok(true)
     );
     assert_eq!(
-        service.authorize(&alice(), "/docs%3Fx", "GET").await,
+        service.allows(&alice(), "/docs%3Fx", "GET").await,
         Ok(false)
     );
     assert_eq!(
-        service
-            .authorize(&alice(), "/docs/secret/a%23b", "GET")
-            .await,
+        service.allows(&alice(), "/docs/secret/a%23b", "GET").await,
         Ok(false)
     );
     for raw in ["/docs/a?b", "/docs/a#b"] {
@@ -153,15 +150,10 @@ async fn service_decides_percent_encoded_objects_in_decoded_form() {
     assert!(!service.is_public_path("/files//private/report.pdf"));
     assert!(service.is_public_path("/files/notes.txt"));
     assert_eq!(
-        service
-            .authorize(&alice, "/docs/%73ecret/plan", "GET")
-            .await,
+        service.allows(&alice, "/docs/%73ecret/plan", "GET").await,
         Ok(false)
     );
-    assert_eq!(
-        service.authorize(&alice, "/docs/guide", "GET").await,
-        Ok(true)
-    );
+    assert_eq!(service.allows(&alice, "/docs/guide", "GET").await, Ok(true));
     assert_eq!(
         service
             .authorize(&alice, "/docs/secret%2Fplan", "GET")

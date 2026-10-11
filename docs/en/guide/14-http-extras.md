@@ -367,7 +367,7 @@ The connection is configured under `object_store.s3.*`, and `bucket` is required
 
 ## Authorization
 
-Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` after `AuthPlugin`. The `authorization` section denies by default and judges every request at the HTTP layer from `policies` and `grouping`, so handlers need no checks. To judge a business object, a handler takes `AuthorizationService` and calls `authorize`:
+Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` after `AuthPlugin`. The `authorization` section denies by default and judges every request at the HTTP layer from `policies` and `grouping`, so handlers need no checks. To judge a business object, a handler takes `AuthorizationService` and calls `authorize`, whose `?` returns 403 `forbidden` on a denial:
 
 <!-- not compiled: needs the auth and authz features and authentication settings; the complete usage is in the authz README -->
 ```rust,ignore
@@ -375,8 +375,7 @@ use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, Authorization
 
 async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
     let identity = ctx.require_identity()?;
-    let allowed = ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
-    allowed.then_some(()).ok_or_else(AppErr::forbidden)?;
+    ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
     Ok(format!("report {id}"))
 }
 

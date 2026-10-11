@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database) |
 
 ## dependency-patches
@@ -3372,6 +3372,18 @@ rg -n 'DuplicateCapability \{' -g '*.rs'
 ```
 
 迁移：解构写成 `PluginError::DuplicateCapability { capability, first, second, .. }`；测试里构造这个变体时补 `composite: None`。
+
+## authz-authorize-result
+
+引入提交：Unreleased
+
+`AuthorizationService::authorize` 改为返回 `Result<(), AuthorizationError>`，拒绝时返回新变体 `AuthorizationError::Forbidden`（403、code `forbidden`），handler 写 `.authorize(..).await?` 一步得到 403。原来返回 `Result<bool, AuthorizationError>` 的方法改名为 `allows`，留给需要按结果分支的调用方。
+
+```bash
+rg -n '\.authorize\(' -g '*.rs'
+```
+
+迁移：`let allowed = service.authorize(..).await?; allowed.then_some(()).ok_or_else(AppErr::forbidden)?;` 改为 `service.authorize(..).await?;`；需要 `bool` 的地方改调 `allows`；穷举 match `AuthorizationError` 的代码补 `Forbidden` 分支。
 
 ## auth-builder-impl-trait
 

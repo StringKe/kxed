@@ -109,7 +109,9 @@ where
         .await;
     let (outcome, rejection) = match decision {
         Ok(true) => (Outcome::Allow, None),
-        Ok(false) => (Outcome::Deny, Some(Rejection::Forbidden)),
+        Ok(false) | Err(AuthorizationError::Forbidden) => {
+            (Outcome::Deny, Some(Rejection::Forbidden))
+        }
         Err(AuthorizationError::InvalidRequest) => {
             (Outcome::BadRequest, Some(Rejection::Forbidden))
         }

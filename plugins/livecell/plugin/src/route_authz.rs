@@ -102,7 +102,7 @@ async fn authorize(
     let Some(identity) = guard.and_then(|guard| identity_of(guard, subject, viewer)) else {
         return NavigationDecision::Deny;
     };
-    match service.authorize(&identity, path, "GET").await {
+    match service.allows(&identity, path, "GET").await {
         Ok(true) => NavigationDecision::Allow,
         Ok(false) => NavigationDecision::Deny,
         // 后端故障不是拒绝：回可重试的 Unavailable，永久 403 会让浏览器停止重试并提示刷新。

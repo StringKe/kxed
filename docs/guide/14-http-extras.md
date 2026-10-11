@@ -367,7 +367,7 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 ## 授权
 
-开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按业务对象裁决时，handler 取 `AuthorizationService` 调 `authorize`：
+开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按业务对象裁决时，handler 取 `AuthorizationService` 调 `authorize`，拒绝时 `?` 返回 403 `forbidden`：
 
 <!-- 不编译：需要 auth 与 authz feature 和认证配置，完整写法见 authz README -->
 ```rust,ignore
@@ -375,8 +375,7 @@ use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, Authorization
 
 async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
     let identity = ctx.require_identity()?;
-    let allowed = ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
-    allowed.then_some(()).ok_or_else(AppErr::forbidden)?;
+    ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
     Ok(format!("report {id}"))
 }
 

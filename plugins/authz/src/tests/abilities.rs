@@ -139,7 +139,7 @@ async fn token_abilities_narrow_authorization_decisions() {
         .unwrap()
         .with_auth_session("_00000000000000000000000000000000")
         .unwrap();
-    assert_eq!(service.authorize(&session, "/staff", "GET").await, Ok(true));
+    assert_eq!(service.allows(&session, "/staff", "GET").await, Ok(true));
 
     sessions
         .revoke("7", RevokeScope::All)

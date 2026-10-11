@@ -6,7 +6,7 @@ use kxed::plugin::Plugin;
 use kxed::prelude::*;
 use kxed_plugin_auth::argon2::{Argon2, PasswordHasher as _};
 use kxed_plugin_auth::{AuthPlugin, PasswordVerifier};
-use kxed_plugin_authz::{AuthorizationPlugin, AuthorizationService};
+use kxed_plugin_authz::{AuthorizationError, AuthorizationPlugin, AuthorizationService};
 use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
 use kxed_plugin_redis::{RedisConfig, RedisPlugin, RedisPool};
 use kxed_plugin_seaorm::{DatabaseConfig, DatabaseConnection, SeaOrmPlugin};
@@ -66,14 +66,14 @@ async fn stack_behavior() {
         .with_tenant("example")
         .unwrap();
     let authorization = running.state::<AuthorizationService>().unwrap();
-    assert!(authorization
+    authorization
         .authorize(&identity, "/private", "GET")
         .await
-        .unwrap());
-    assert!(!authorization
-        .authorize(&identity, "/private", "POST")
-        .await
-        .unwrap());
+        .unwrap();
+    assert_eq!(
+        authorization.authorize(&identity, "/private", "POST").await,
+        Err(AuthorizationError::Forbidden)
+    );
 
     let hash = Argon2::default()
         .hash_password(b"correct horse")
