@@ -22,6 +22,9 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
+| Grants | 一个身份的角色与权限列表，由 `GuardAccess` 按身份返回，`ctx.grants()` 取 primary guard 的一份，再用 `require_role`、`require_permission`、`has_role`、`has_permission` 判定 | [AUTH 角色与权限](AUTH.md#角色与权限) |
+| guard | 一套独立的用户体系，例如前台 `user` 与后台 `admin`，对应 Laravel 的 guard：各有自己的 AuthStore、validator、认证配置与角色来源，`Identity` 的唯一性由 `(guard, subject)` 决定；`AuthGuard::new(name)` 声明，`auth.default_guard` 命名默认 guard，`auth.guard_paths` 按路径选 primary guard | [AUTH 多用户体系](AUTH.md#多用户体系) |
+| GuardAccess | 应用为 guard 实现的角色与权限来源 trait，按身份返回 `Grants`，对应 sa-token 的 `StpInterface`；`AuthPlugin::with_access` 与 `AuthGuard::with_access` 注册，没有注册来源的 guard 没有任何角色与权限 | [AUTH 角色与权限](AUTH.md#角色与权限) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Identity（认证身份） | `kxed::identity::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata，handler 用 `ctx.identity()` 取，没有认证 plugin 时为 `None`。与声明的跨进程名字 `name` 无关 | [上手教程的上下文的方法](guide/02-http.md#上下文的方法)，认证见 [AUTH](AUTH.md) |
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`、没有记录分类的 500。只在调用幂等时重发 | [失败分类](#失败分类) |
@@ -46,6 +49,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 投递键（delivery key） | `TaskCtx::delivery_key()`：同一条 Task 记录每次 attempt 都相同的 `IdempotencyKey`，提交时带了幂等键就取它，否则由 TaskId 派生；handler 用它对外部副作用去重 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
+| 角色与权限 | `Grants` 的两类名字：角色精确匹配；权限 `*` 覆盖全部，以 `.*` 结尾的覆盖该前缀下的权限。handler 用 `require_role`、`require_permission` 判定，缺少时 403 `forbidden`；按 URL 路径与 HTTP method 的策略由 `AuthorizationPlugin` 裁决 | [AUTH 角色与权限](AUTH.md#角色与权限) |
 | 事务内提交 | `ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在、Event 的订阅者一个都不执行；`emit` 带 `.within` 时全部订阅者（含缺省与 `every_process`）在提交后才执行。事务用 `db.begin_write()` 开在 Task 存储所在的库上，只支持 SQL 存储，自建或经 `App::task_store` 注入都可以；方言不同、连接落在同一服务器的别的库或 schema 上（那个库里残留同名 Task 表也算），或语句因缺表被拒时返回 500 `task_transaction_wrong_database`，重试不会成功；Redis 与显式内存模式返回 500 `task_transaction_unsupported` 或 `event_transaction_unsupported` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | 死信（Dead） | `#[task(dead_letter)]` 与 durable 订阅投递的失败终态：重试用尽、业务错误、panic、超时、编解码失败或接管用尽丢失时进入，按 `tasks.dead_letter_retention` 保留。`TaskService::dead_letters` 列出时每条带最后一次失败的 code 与文本（`failure`），可经 `TaskService::requeue_dead` 单条或 `requeue_dead_letters` 逐页重新入队；逐页时第一页按存储时钟定下这一轮，翻页游标 `DeadLetterCursor` 带着这一轮的边界 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 显式内存模式 | Task 没有安装 TaskStore 的模式：状态只在进程内存里，Cron 按 Fabric HRW 选 owner，进程消失即丢失 | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
