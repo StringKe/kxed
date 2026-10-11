@@ -253,7 +253,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 `Sse::from_topic(&ctx, topic)` turns the `broadcast`s on one topic into a `text/event-stream` response, with the same JSON in `data` as WebSocket clients receive. It shares topics with [WebSocket](03-websocket.md): a room that WebSocket connections `join` can also be subscribed through SSE.
 
-To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stream` yields `Result<kxed::http::sse::Event, E>`. Keep-alive, the buffer limit for slow clients, the shutdown ending and connection slots are in [SPEC's Server-Sent Events](../../SPEC.md#server-sent-events-与长响应); behind a proxy, put the proxy network into `server.connections.exempt_sources`, otherwise every client shares the proxy's single source slot.
+To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stream` yields `Result<kxed::http::sse::Event, E>`. Keep-alive, the buffer limit for slow clients, the shutdown ending and connection slots are in [SPEC's Server-Sent Events](../../SPEC.md#server-sent-events-与长响应); behind a proxy, put the proxy network into `server.connections.exempt_sources`, otherwise every client shares the proxy's single source slot. A stream opened while signed in ends with one `kxed.unauthorized` frame after the identity is revoked, signs out or passes its idle deadline, so the front end sends the user to sign in; pushed events are not user activity and do not extend the idle deadline; the rules are in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动).
 
 ## File uploads
 

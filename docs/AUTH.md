@@ -205,6 +205,8 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 普通 WebSocket 上每次检查的成本按身份类型计。token 身份的 `require_identity` 经 `record_activity` 读两次认证存储（validator 前后各一次，同一秒内的重复检查只读不写）并调用一次 validator，与一次 HTTP token 认证相同；cookie 登录的身份再加一次 SessionStore 回读；没有认证记录的 JWT 身份不访问存储。`grants` 与 `require_*` 在此之上调用一次 `GuardAccess`，token 身份为取 abilities 再读一次记录，不再调用 validator 与重读；cookie 与 JWT 身份不再读。合计一次 token 身份的 `require_role` 是三次认证存储读取、一次 validator 与一次 `GuardAccess`。认证存储是 SQL 库时，检查频率就是认证存储的读取频率；validator 查账户表时，账户查询也按同一频率发生。消息很密的连接（聊天、实时协作）不在每条消息上检查，而是在连接上记下上次检查的时刻，距今超过固定间隔（例如 1 秒）才再调用；同一条消息要判多项时先取一次 `grants()`，按同一间隔刷新。间隔内的撤销在下一次检查时生效，与 Livecell 服务端推送每秒至多查一次的取舍相同。
 
+带身份的 SSE（`Sse::new` 与 `Sse::from_topic`）按同一取舍复查 primary guard 的身份：每发出一个事件前检查，同一条流至多每秒经 `IdentityRevalidation` 以 `Initiator::Server` 调用一次 `validate_identity`，间隔内只检查凭据本地过期时刻。推送由服务端发起，与 Livecell 服务端推送一样不延长闲置期限，只有事件在流动的后台标签页照样在闲置期限到达后结束。身份失效时发一帧 `event: kxed.unauthorized`、`data: unauthorized` 后结束流，认证存储不可用时直接结束流，`EventSource` 重连时由 HTTP 准入重新认证。匿名流不复查。流式 gRPC 只在建立时认证，撤销不终止已建立的流；长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`，返回 401 时以 `UNAUTHENTICATED` 结束。
+
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 
 ## 存储与生命周期

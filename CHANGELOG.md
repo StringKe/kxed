@@ -338,6 +338,7 @@
 - `ctx.require_identity()` 与 `ctx.require_identity_for(guard)` 取必需身份：没有身份时返回 401 `unauthorized`，认证存储暂时不可用时返回带 `Retry-After` 的 503 `authentication_unavailable`，判定与 `ctx.grants()` 相同；受保护的 handler 不再写 `identity().ok_or_else(AppErr::unauthorized)?`。
 - 上下文方法 `ctx.environment()`（`AppCtxAccess`，任何上下文可用）返回本进程选定的配置环境，不必再取 `ConfigRepository` state。
 - `kxed::http::extract::IdempotencyKeyHeader` 读 `Idempotency-Key` 请求头：参数写 `Option<IdempotencyKeyHeader>` 后直接交给 Task 或 Event 的 `.maybe_key(..)`，值不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，与 `.await` 时长度校验的 code 相同。
+- `kxed::http::sse::UNAUTHORIZED_EVENT`：带身份的 SSE 在身份失效时最后一帧的事件名 `kxed.unauthorized`。
 
 ### 变更
 
@@ -451,6 +452,7 @@
 - fly-tenant 与 [Fly 教程](docs/FLY-GUIDE.md)用 `config/environments/local/session.toml` 关闭本机 cookie 的 `Secure`，启动命令不再写 `KXED__SESSION__COOKIE__SECURE=false`。
 - `#[handles]` 的 `handle` 写字面 `Result<T, E>` 而 `E` 不是 Resident 的错误类型时，首条报错改为 `` `handle` returns `E`, but the Resident's error type is `R` ``，并给出改法；单参数别名仍是 rustc 原生的 E0271。
 - Search 启动时没建成的索引，引擎恢复后并发的首次读写只补建一次，排队的调用共享这次补建的结局；已建成的索引读写不加锁，不受其他仍在补建的索引影响，见 [SYNC.md 的启动建索引](plugins/search/SYNC.md#启动建索引)。
+- 带身份的 `Sse::new` 与 `Sse::from_topic` 发出事件前按认证记录复查，同一条流至多每秒查一次存储，复查不延长闲置期限，登出、撤销、过期或闲置到期后发 `event: kxed.unauthorized` 并结束流，认证存储不可用时直接结束流。
 - token 身份的 `grants()`、`require_role`、`require_permission` 收窄 abilities 时只读一次认证记录，不再重复调用账户 validator 与重读；`AuthGuards::token_scope` 仍完整校验记录与账户。
 
 ### 修复

@@ -253,7 +253,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 `Sse::from_topic(&ctx, topic)` 把一个 topic 上的 `broadcast` 转成 `text/event-stream` 响应，`data` 与 WebSocket 客户端收到的 JSON 相同。它和 [WebSocket](03-websocket.md) 用同一套 topic：WebSocket 连接 `join` 的房间，SSE 也能订阅。
 
-要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::http::sse::Event, E>`。keep-alive、慢客户端的缓冲上限、停机收尾和连接名额见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应)；经代理接入时把代理网段写进 `server.connections.exempt_sources`，否则所有客户端共用代理的一个来源名额。
+要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::http::sse::Event, E>`。keep-alive、慢客户端的缓冲上限、停机收尾和连接名额见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应)；经代理接入时把代理网段写进 `server.connections.exempt_sources`，否则所有客户端共用代理的一个来源名额。登录后订阅的流在身份被撤销、登出或闲置到期后以一帧 `kxed.unauthorized` 结束，前端收到它时转去登录；推送本身不算用户活动，不延长闲置期限，规则见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
 
 ## 文件上传
 

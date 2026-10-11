@@ -5,16 +5,19 @@ use crate::connection::{create_connection, ConnCtx, ConnectionWire};
 use crate::context::operational_runtime;
 use crate::events::event_websocket_text;
 use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
-use crate::AppCtx;
+use crate::{AppCtx, AppErr};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use futures_util::Stream;
-use kxed_core::HttpDrainSignal;
+use futures_util::{Stream, StreamExt};
+use kxed_core::access::{IdentityRevalidation, Initiator};
+use kxed_core::{HttpDrainSignal, Identity};
 use kxed_fabric::Reject;
 use kxed_presence::ClientFrame;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::{mpsc, watch};
 
 pub use axum::response::sse::{Event, KeepAlive};
@@ -25,19 +28,27 @@ pub const DEFAULT_KEEP_ALIVE: Duration = Duration::from_secs(15);
 pub const DRAIN_EVENT: &str = "kxed.drain";
 /// drain 帧建议的重连等待，浏览器 `EventSource` 按它重连。
 pub const DRAIN_RETRY: Duration = Duration::from_secs(1);
+/// 建立时的身份已登出、被撤销或过期时，流的最后一帧的事件名。
+pub const UNAUTHORIZED_EVENT: &str = "kxed.unauthorized";
 /// `from_topic` 在进程内缓冲的事件数；客户端读得慢、缓冲满时丢新帧并计数。
 pub const TOPIC_QUEUE_CAPACITY: usize = 64;
 pub(crate) const DROPPED_METRIC: &str = "kxed_http_sse_dropped_total";
+/// 与 Livecell 服务端推送同一节流：高频流不把认证存储压成热点，撤销最迟在下一个间隔生效。
+const REVALIDATE_INTERVAL: Duration = Duration::from_secs(1);
 
 type BoxError = Box<dyn std::error::Error + Send + Sync>;
 type Drained = Pin<Box<dyn Future<Output = ()> + Send>>;
+type Sent = Result<Event, BoxError>;
+type Events = Pin<Box<dyn Stream<Item = Sent> + Send>>;
 
 /// `Sse::new(ctx, stream)` 包装业务事件流，`IntoResponse` 后即是 `text/event-stream` 响应。
 /// 流一直占着 request permit，准入层因此按来源给它记一条连接名额，同一来源超额时回 429。
+/// 请求带身份时，发出事件前按认证记录复查，同一条流至多每秒查一次存储，复查不延长闲置期限。
 pub struct Sse<S> {
     stream: S,
     drained: Option<Drained>,
     keep_alive: KeepAlive,
+    revalidation: Option<Credential>,
 }
 
 impl<S, E> Sse<S>
@@ -54,6 +65,10 @@ where
             stream,
             drained,
             keep_alive: KeepAlive::new().interval(DEFAULT_KEEP_ALIVE),
+            revalidation: ctx.identity().map(|identity| Credential {
+                identity,
+                revalidation: ctx.state::<IdentityRevalidation>(),
+            }),
         }
     }
 
@@ -69,8 +84,13 @@ where
     E: Into<BoxError>,
 {
     fn into_response(self) -> Response {
+        let events = self.stream.map(|item| item.map_err(Into::<BoxError>::into));
+        let events: Events = match self.revalidation {
+            Some(credential) => Box::pin(revalidated(credential, events)),
+            None => Box::pin(events),
+        };
         let stream = Draining {
-            inner: Some(Box::pin(self.stream)),
+            inner: Some(events),
             drained: self.drained,
         };
         axum::response::sse::Sse::new(stream)
@@ -161,16 +181,86 @@ pub(crate) fn register_metrics() {
     metrics::counter!(DROPPED_METRIC).increment(0);
 }
 
-struct Draining<S> {
-    inner: Option<Pin<Box<S>>>,
+/// 建立时 primary guard 的身份，与认证 plugin 发布的复查入口。
+struct Credential {
+    identity: Arc<Identity>,
+    revalidation: Option<Arc<IdentityRevalidation>>,
+}
+
+struct Revalidating {
+    credential: Credential,
+    events: Events,
+    last: Option<Instant>,
+    ended: bool,
+}
+
+impl Revalidating {
+    /// 间隔内只查凭据本地过期；到期才复查认证记录。推送由服务端发起，复查不延长闲置期限。
+    async fn check(&mut self) -> Result<(), AppErr> {
+        let identity = &self.credential.identity;
+        if identity.is_expired_at(SystemTime::now()) {
+            return Err(AppErr::unauthorized());
+        }
+        let now = Instant::now();
+        let recent = self
+            .last
+            .is_some_and(|last| now.saturating_duration_since(last) < REVALIDATE_INTERVAL);
+        if recent || identity.auth_session().is_none() {
+            return Ok(());
+        }
+        self.last = Some(now);
+        let Some(revalidation) = &self.credential.revalidation else {
+            return Err(AppErr::authentication_unavailable());
+        };
+        match revalidation
+            .still_valid(identity.clone(), Initiator::Server)
+            .await
+        {
+            Some(true) => Ok(()),
+            Some(false) => Err(AppErr::unauthorized()),
+            None => Err(AppErr::authentication_unavailable()),
+        }
+    }
+}
+
+/// 认证失效先发一帧 `kxed.unauthorized` 再结束流，客户端据此转去登录而不是重连；
+/// 认证存储不可用（503）直接结束流，`EventSource` 重连时由 HTTP 准入重新认证。
+fn revalidated(
+    credential: Credential,
+    events: impl Stream<Item = Sent> + Send + 'static,
+) -> impl Stream<Item = Sent> + Send {
+    let state = Revalidating {
+        credential,
+        events: Box::pin(events),
+        last: None,
+        ended: false,
+    };
+    futures_util::stream::unfold(state, |mut state| async move {
+        if state.ended {
+            return None;
+        }
+        let item = state.events.next().await?;
+        match state.check().await {
+            Ok(()) => Some((item, state)),
+            Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
+                state.ended = true;
+                let farewell = Event::default()
+                    .event(UNAUTHORIZED_EVENT)
+                    .data("unauthorized");
+                Some((Ok(farewell), state))
+            }
+            Err(_) => None,
+        }
+    })
+}
+
+struct Draining {
+    inner: Option<Events>,
     drained: Option<Drained>,
 }
 
-impl<S, E> Stream for Draining<S>
-where
-    S: Stream<Item = Result<Event, E>>,
-{
-    type Item = Result<Event, E>;
+impl Stream for Draining {
+    type Item = Sent;
 
     fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
         if self.inner.is_none() {

@@ -117,6 +117,8 @@ mod session_database;
 #[cfg(all(feature = "auth-session", feature = "session"))]
 mod session_handler_deadline;
 mod sse;
+#[cfg(feature = "auth")]
+mod sse_revalidation;
 mod startup_log;
 #[cfg(feature = "static-files")]
 mod static_files_mounts;

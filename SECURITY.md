@@ -125,7 +125,7 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 
 Fly Resource 的 `validator` 与 `dehydrator` 默认从 `form()` 派生，字段规则在服务端执行；disabled 字段、不可见字段与浏览器写入的表单外键都不进入 `create` 与 `update`。`ResourceAction` 没有设置时同样从弹窗的 schema 派生。隐藏控件仍不能替代服务端授权，service 在每次写入时检查当前 viewer 的权限。
 
-Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务端认证记录。登出先撤销认证记录，迟到的 cookie session 写回不能恢复身份。JWT 保持无状态，登出不会撤销 JWT。共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket 与普通 WebSocket 在下一次检查时拒绝继续操作：普通 WebSocket 的检查是 `require_identity`、`grants` 与 `require_*`，每次调用都复查认证记录，只用 `recv` 收发而不做检查的连接要在操作前自己调用 `validate_identity`；已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
+Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务端认证记录。登出先撤销认证记录，迟到的 cookie session 写回不能恢复身份。JWT 保持无状态，登出不会撤销 JWT。共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作：普通 WebSocket 的检查是 `require_identity`、`grants` 与 `require_*`，每次调用都复查认证记录，只用 `recv` 收发而不做检查的连接要在操作前自己调用 `validate_identity`；`Sse::new` 与 `Sse::from_topic` 在发出事件前复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
 
 Fly 登录和租户切换轮换 session ID，密码与 TOTP 变更要求账户 service 原子更新安全戳，并撤销账户全部 token 与 session。多实例的认证、session、账户与限流数据源由应用选择为共享存储，完整责任见 [Fly 账户合同](docs/FLY.md#账户与会话)。
 
