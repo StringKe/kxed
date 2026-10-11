@@ -14,6 +14,8 @@ use std::{
 struct MonitoredStore {
     inner: MemoryAuthStore,
     fail: AtomicBool,
+    /// 只让清理失败、健康探测照常成功，区分 readiness 由哪一路恢复。
+    fail_prune: AtomicBool,
     stall: AtomicBool,
     cleanups: AtomicUsize,
     full_batches: AtomicUsize,
@@ -24,6 +26,7 @@ impl MonitoredStore {
         Self {
             inner: MemoryAuthStore::new(16).unwrap(),
             fail: AtomicBool::new(false),
+            fail_prune: AtomicBool::new(false),
             stall: AtomicBool::new(false),
             cleanups: AtomicUsize::new(0),
             full_batches: AtomicUsize::new(0),
@@ -82,6 +85,9 @@ impl AuthStore for MonitoredStore {
         self.cleanups.fetch_add(1, Ordering::SeqCst);
         if self.stall.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
+        }
+        if self.fail_prune.load(Ordering::SeqCst) {
+            return Err(AuthError::Unavailable);
         }
         self.health().await?;
         let backlog = self
@@ -200,9 +206,9 @@ async fn failed_cleanup_retries_before_the_next_interval() {
     running.shutdown().await.unwrap();
 }
 
-/// 清理退避已涨到间隔后，存储恢复由每秒一次的健康探测发现，不等下一次清理重试。
+/// 降级后存储恢复由每秒一次的健康探测发现：清理仍在失败时 readiness 也回到 Ready，不靠下一次清理成功。
 #[tokio::test]
-async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval() {
+async fn readiness_recovers_by_health_probe_while_cleanup_keeps_failing() {
     let store = Arc::new(MonitoredStore::new());
     let mut running = PluginHarness::new()
         .config_override("auth.stateful.cleanup_interval", "3s")
@@ -219,10 +225,8 @@ async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval()
     })
     .await
     .unwrap();
-    // 清理在失败后 1 秒、3 秒重试，之后按 3 秒间隔；降级发生在第一次重试时，此刻下一次清理还在约 2.5 秒之后。
-    tokio::time::sleep(Duration::from_millis(2_500)).await;
-    // 恢复前后清理计数不变，证明恢复来自健康探测而不是下一次清理。
-    let cleanups = store.cleanups.load(Ordering::SeqCst);
+    // 清理失败从不计为健康，readiness 只能由健康探测的成功恢复。
+    store.fail_prune.store(true, Ordering::SeqCst);
     store.fail.store(false, Ordering::SeqCst);
     tokio::time::timeout(EVENT_LIMIT, async {
         while !running.status::<AuthPlugin>().unwrap().ready {
@@ -231,7 +235,6 @@ async fn readiness_recovers_by_health_probe_after_backoff_reaches_the_interval()
     })
     .await
     .unwrap();
-    assert_eq!(store.cleanups.load(Ordering::SeqCst), cleanups);
     running.shutdown().await.unwrap();
 }
 
