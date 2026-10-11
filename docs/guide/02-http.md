@@ -247,10 +247,22 @@ App::new().routes(|router| {
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | 读一个 `ConfigSection`，结果按类型缓存 |
 | `environment()` | `Result<String, ConfigError>` | 本进程的配置环境（`KXED_ENV`），例如 `local`、`production` |
 | `app()` | `&AppCtx` | 业务辅助函数统一收 `&AppCtx`，调用处写 `ctx.app()` |
+| `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | 必须已登录：没有身份 401，认证存储暂时不可用 503 |
+| `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | 当前身份的角色与权限，失败时与 `require_identity` 同一判定 |
+| `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 缺少角色或权限 403 `forbidden`，没有身份 401 |
 
-`identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
+`identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
-必须已登录的 handler 写 `let me = ctx.require_identity()?;`：没有身份时返回 401，认证存储暂时不可用时返回带 `Retry-After` 的 503，与 `ctx.grants()` 的判定相同；指定 guard 时写 `require_identity_for(guard)`。WebSocket handler 写 `socket.require_identity().await?`，判定按升级请求时的身份，每次调用都会复查该身份的 session 是否仍有效。按角色或权限放行写 `ctx.require_role("admin").await?`，见 [认证教程的角色与权限](13-auth.md#角色与权限)。
+身份与权限方法在任何上下文都是 async，写 `.await?`。HTTP 请求上 `require_identity` 直接返回准入时认证的身份，不访问认证存储，`grants` 与 `require_*` 对 token 身份每次读一次认证记录以取作用域；WebSocket 连接上每次调用都按认证记录复查升级请求的身份，升级之后登出或被撤销时返回 401。收 `&AppCtx` 的业务辅助函数在两种上下文里得到同样的判定：
+
+```rust
+async fn me(ctx: &AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    Ok(identity.subject().to_owned())
+}
+```
+
+必须已登录的 handler 写 `let me = ctx.require_identity().await?;`，认证存储暂时不可用时的 503 带 `Retry-After`，客户端不会因此清掉登录态。按角色或权限放行写 `ctx.require_role("admin").await?`，见 [认证教程的角色与权限](13-auth.md#角色与权限)。
 
 业务 state 在组装时注入：值现成时写 `App::new().provide(value)`，要从配置构造时写 `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))`，闭包参数是 `ConfigRepository`，读 section 与 handler 里一样写 `config::<T>()`。闭包同步执行，预检同样执行它。需要连库、健康检查或停机收尾的资源由 Plugin 提供，见 [`PLUGIN.md`](../PLUGIN.md) 第 1 节。
 

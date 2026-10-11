@@ -245,10 +245,22 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 | `config::<T>()` | `Result<Arc<T>, ConfigError>` | Reads one `ConfigSection`; the result is cached by type |
 | `environment()` | `Result<String, ConfigError>` | The configuration environment this process selected (`KXED_ENV`), such as `local` or `production` |
 | `app()` | `&AppCtx` | Business helper functions take `&AppCtx`, and the call site writes `ctx.app()` |
+| `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | Requires a signed-in user: 401 without an identity, 503 when the authentication store is temporarily unavailable |
+| `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | Roles and permissions of the current identity; failures are decided like `require_identity` |
+| `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 403 `forbidden` when the role or permission is missing, 401 without an identity |
 
-`identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
+`identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity, and the identity and permission methods above return 401 on them; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
-A handler that requires a signed-in user writes `let me = ctx.require_identity()?;`: without an identity it returns 401, and when the authentication store is temporarily unavailable it returns 503 with `Retry-After`, the same decision as `ctx.grants()`; for a specific guard write `require_identity_for(guard)`. A WebSocket handler writes `socket.require_identity().await?`, decided on the identity of the upgrade request, re-checked on every call against its session. To admit by role or permission write `ctx.require_role("admin").await?`, see [Roles and permissions](13-auth.md#roles-and-permissions).
+The identity and permission methods are async on every context, so write `.await?`. On an HTTP request `require_identity` returns the identity authenticated at admission without touching the authentication store, while `grants` and `require_*` read the authentication record once per call for a token identity to get its scope; on a WebSocket connection every call checks the upgrade request's identity against its authentication record, and a sign-out or revocation after the upgrade returns 401. A business helper that takes `&AppCtx` gets the same decision in both contexts:
+
+```rust
+async fn me(ctx: &AppCtx) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    Ok(identity.subject().to_owned())
+}
+```
+
+A handler that requires a signed-in user writes `let me = ctx.require_identity().await?;`; the 503 for an unavailable authentication store carries `Retry-After`, so a client does not drop its sign-in because of it. To admit by role or permission write `ctx.require_role("admin").await?`, see [Roles and permissions](13-auth.md#roles-and-permissions).
 
 Business state is injected at assembly time: write `App::new().provide(value)` when the value is ready, or `provide_with(|config| Ok(Mailer::new(config.config::<MailConfig>()?)))` when it is built from configuration; the closure argument is the `ConfigRepository`, and a section is read with `config::<T>()` just as in a handler. The closure runs synchronously, and the config check runs it too. Resources that need a database connection, health checks or shutdown work are provided by a Plugin, see [`PLUGIN.md`](../../PLUGIN.md) section 1.
 

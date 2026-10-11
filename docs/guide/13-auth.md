@@ -95,12 +95,12 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
-    let identity = ctx.require_identity()?;
+    let identity = ctx.require_identity().await?;
     Ok(format!("{}\n", identity.subject()))
 }
 
 pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    let identity = ctx.require_identity()?;
+    let identity = ctx.require_identity().await?;
     sessions(&ctx)?.revoke_current(&identity).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -146,7 +146,7 @@ async fn main() -> kxed::Result<()> {
 
 `login` 把查不到的账户当作 `None` 交给 `verify_or_placeholder`：插件按最近一次校验的真实哈希参数做一次同成本的 Argon2id 运算并返回 false，应用不用自备占位哈希，再与密码错误返回同一个 401：响应内容、耗时以及校验名额满时的 503 都不暴露哪些用户名存在。例外是进程内第一次真实校验之前，占位运算按 Argon2 缺省参数进行，应用调高了哈希参数时这段时间里两类账户的耗时不同。
 
-`me` 与 `logout` 用 `ctx.require_identity()?` 取身份：没有身份时返回 401 `unauthorized` 并带 `WWW-Authenticate`，认证存储暂时不可用时返回带 `Retry-After` 的 503 `authentication_unavailable`，客户端不会因为存储故障清掉登录态。`rejected()` 只给登录失败用。
+`me` 与 `logout` 用 `ctx.require_identity().await?` 取身份：没有身份时返回 401 `unauthorized` 并带 `WWW-Authenticate`，认证存储暂时不可用时返回带 `Retry-After` 的 503 `authentication_unavailable`，客户端不会因为存储故障清掉登录态。`rejected()` 只给登录失败用。
 
 登录表单里的用户名由未认证的请求决定，不要拿它作 `RateLimiter` 的 key，攻击者换着用户名就能填满计数表，原因见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)；按来源计数的分档与集群共享计数见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流)。Fly 账户的登录按（用户名, 来源）、来源与账户三个维度计数失败次数，可作完整做法的参考，见 [`SECURITY.md`](../../SECURITY.md)。
 

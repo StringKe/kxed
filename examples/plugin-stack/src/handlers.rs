@@ -159,7 +159,7 @@ pub(crate) async fn admin_overview(ctx: AppCtx) -> Result<&'static str, AppErr> 
 }
 
 pub(crate) async fn private_profile(ctx: AppCtx) -> Result<Json<Profile>, AppErr> {
-    let identity = ctx.require_identity()?;
+    let identity = ctx.require_identity().await?;
     Ok(Json(Profile {
         subject: identity.subject().to_owned(),
         tenant: identity.tenant().unwrap_or_default().to_owned(),

@@ -95,12 +95,12 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
 }
 
 pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
-    let identity = ctx.require_identity()?;
+    let identity = ctx.require_identity().await?;
     Ok(format!("{}\n", identity.subject()))
 }
 
 pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
-    let identity = ctx.require_identity()?;
+    let identity = ctx.require_identity().await?;
     sessions(&ctx)?.revoke_current(&identity).await?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -146,7 +146,7 @@ The account table and password hashes belong to the application: the plugin only
 
 `login` passes a missing account to `verify_or_placeholder` as `None`: the plugin runs one Argon2id computation of the same cost with the parameters of the most recently verified real hash and returns false, so the application keeps no placeholder hash of its own. It answers unknown names with the same 401 as a wrong password: neither the response, the latency nor the 503 when verification slots are full reveals which names exist. The exception is the time before the first real verification in the process: the placeholder then runs with the Argon2 default parameters, so if the application uses higher hash parameters the two cases take different time.
 
-`me` and `logout` take the identity with `ctx.require_identity()?`: without an identity it returns 401 `unauthorized` with `WWW-Authenticate`, and when the authentication store is temporarily unavailable it returns 503 `authentication_unavailable` with `Retry-After`, so a client does not drop its sign-in because of a store outage. `rejected()` is only for failed logins.
+`me` and `logout` take the identity with `ctx.require_identity().await?`: without an identity it returns 401 `unauthorized` with `WWW-Authenticate`, and when the authentication store is temporarily unavailable it returns 503 `authentication_unavailable` with `Retry-After`, so a client does not drop its sign-in because of a store outage. `rejected()` is only for failed logins.
 
 The user name in a login form comes from an unauthenticated request, so do not use it as a `RateLimiter` key; an attacker could fill the counter table by rotating names, as explained in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流). Per-source tiers and cluster-wide counting are covered in [source keys and rate limits](../../../plugins/security/README.md#来源-key-与限流). Fly account login counts failures per (user name, source), per source and per account, a complete approach to follow; see [`SECURITY.md`](../../../SECURITY.md).
 

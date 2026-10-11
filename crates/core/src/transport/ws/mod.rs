@@ -106,18 +106,6 @@ impl Ws {
         self.sink.identity_for(guard)
     }
 
-    /// 升级请求的身份按认证记录复查并记录活动后返回：没有身份、已登出、已撤销或已过期 401，认证存储不可用 503。
-    /// `grants` 与 `require_role`、`require_permission` 在这条连接上同样每次复查。
-    pub async fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
-        self.app.current(self.app.require_identity()?).await
-    }
-
-    pub async fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
-        self.app
-            .current(self.app.require_identity_for(guard)?)
-            .await
-    }
-
     /// 升级请求时 primary guard 的认证存储不可用，身份缺席不代表未登录。
     pub fn identity_unavailable(&self) -> bool {
         self.app.identity_unavailable()

@@ -39,13 +39,15 @@ pub trait AppCtxAccess {
         self.app().environment()
     }
 
-    /// 没有身份 401，认证存储不可用 503。长连接上只查身份的本地到期时刻；要按认证记录复查升级后的登出与撤销，
-    /// 用 `grants()`、`require_role`、`require_permission` 或 `Ws` 同名的 async 方法。
-    fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
+    /// 没有身份 401，认证存储不可用 503。WebSocket 连接上每次调用都按认证记录复查，升级后的登出与撤销返回 401。
+    fn require_identity(&self) -> impl Future<Output = Result<Arc<Identity>, AppErr>> + Send {
         self.app().require_identity()
     }
 
-    fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
+    fn require_identity_for(
+        &self,
+        guard: &str,
+    ) -> impl Future<Output = Result<Arc<Identity>, AppErr>> + Send {
         self.app().require_identity_for(guard)
     }
 
@@ -169,8 +171,8 @@ mod tests {
     #[tokio::test]
     async fn any_context_checks_roles_and_permissions_like_its_app_context() {
         let ctx = signed_in();
-        assert_eq!(ctx.require_identity().unwrap().subject(), "7");
-        assert!(ctx.require_identity_for("api").is_err());
+        assert_eq!(send(ctx.require_identity()).await.unwrap().subject(), "7");
+        assert!(ctx.require_identity_for("api").await.is_err());
         send(ctx.require_role("admin")).await.unwrap();
         ctx.require_permission("notes.create").await.unwrap();
         assert!(ctx.grants().await.unwrap().has_role("admin"));
@@ -186,7 +188,7 @@ mod tests {
             AppErr::unauthorized()
         );
         assert_eq!(
-            detached.require_identity().unwrap_err(),
+            detached.require_identity().await.unwrap_err(),
             AppErr::unauthorized()
         );
     }

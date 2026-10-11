@@ -109,7 +109,7 @@ pub(crate) async fn order_receipt(
     ctx: AppCtx,
     Path(order): Path<u64>,
 ) -> Result<(StatusCode, Json<Value>), AppErr> {
-    let (customer, email) = access::requester(&ctx)?;
+    let (customer, email) = access::requester(&ctx).await?;
     let task_id = queue_receipt(&ctx, customer, order, email).await?;
     Ok((
         StatusCode::ACCEPTED,

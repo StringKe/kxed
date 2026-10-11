@@ -157,7 +157,7 @@
 - Task：`TaskSpec::IDENTITY` 改名 `TaskSpec::NAME`，与 Event、Resident、guard 的 `NAME` 一致。见 [task-spec-name](docs/UPGRADING.md#task-spec-name)。
 - auth：`GuardAccess::grants` 改为 `async fn`，删除 `AccessFuture`，装箱持有改用新增的 `SharedGuardAccess`；没有注册来源的 guard 第一次被检查时写一条 warn。见 [guard-access-async](docs/UPGRADING.md#guard-access-async)。
 - Livecell：应用实现的异步 trait `LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource`、`AccountService` 改为 `async fn`，删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture`、`NavigationBatchFuture`；装箱持有改用新增的 `Records`、`ComponentBox`、`SharedAccountService`，`ResourceContract::records` 返回 `Records`。见 [async-app-traits](docs/UPGRADING.md#async-app-traits)。
-- WebSocket：`Ws::require_identity` 与 `require_identity_for` 改为 async；连接上的这两个方法与 `grants`、`require_role`、`require_permission` 每次调用都复查 session 并记录活动，登出或撤销后返回 401，认证存储不可用返回 503。见 [ws-identity-revalidation](docs/UPGRADING.md#ws-identity-revalidation)。
+- 上下文与 WebSocket：`AppCtx` 与 `AppCtxAccess` 的 `require_identity`、`require_identity_for` 改为 async，删除 `Ws` 上的同名固有方法，WebSocket handler 经 `AppCtxAccess` 写 `socket.require_identity().await?`。HTTP 请求直接返回已认证身份；WebSocket 连接上（包括经 `ws.app()` 交给辅助函数的检查）这两个方法与 `grants`、`require_role`、`require_permission` 每次调用都按认证记录复查并记录活动，登出或撤销后返回 401，认证存储不可用返回 503。见 [ws-identity-revalidation](docs/UPGRADING.md#ws-identity-revalidation) 与 [require-identity-async](docs/UPGRADING.md#require-identity-async)。
 
 ### 新增
 
@@ -168,7 +168,7 @@
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
 - `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，存储不可用时整次返回错误；第一页按存储时钟定下这一轮并写进游标；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
 - fuzz：新增 `resident_payload` target（Resident 业务载荷 CBOR 解码、尾随字节拒绝与重编码幂等）；`kxed-resident` 新增内部 `fuzz` feature。
-- `Ws` 新增 `require_identity()`、`require_identity_for(guard)` 与 `identity_unavailable()`，与 `AppCtx` 同一判定，WebSocket handler 写 `socket.require_identity()?`。
+- `Ws` 新增 `identity_unavailable()`；`require_identity()`、`require_identity_for(guard)` 经 `AppCtxAccess` 在 `Ws` 上可用，与 `AppCtx` 同一判定，WebSocket handler 写 `socket.require_identity().await?`。
 - `SearchPlugin` 启动时为 `with_sync` 登记的实体建索引，不必再写 Plugin 调 `prepare`；引擎不可达只写 warn，其他错误让启动失败。
 
 - `SeaOrmPlugin::migrate::<Migrator>(MigrationLock)`（`seaorm-migration`）在发布 `DatabaseConnection` 之前串行执行业务表迁移，迁移失败即启动失败；建业务表不再需要为迁移另写 Plugin。

@@ -172,6 +172,8 @@ async fn checks_on_a_socket_see_a_session_revoked_after_the_upgrade() {
         socket.require_identity().await.unwrap_err(),
         AppErr::unauthorized()
     );
+    let helper = socket.app().require_identity().await.unwrap_err();
+    assert_eq!(helper, AppErr::unauthorized());
     *valid.lock().unwrap() = None;
     let unavailable = socket.require_permission("report.view").await.unwrap_err();
     assert_eq!(unavailable, AppErr::authentication_unavailable());
@@ -184,7 +186,7 @@ async fn checks_on_a_socket_see_a_session_revoked_after_the_upgrade() {
         socket.require_role("admin").await.unwrap_err(),
         AppErr::unauthorized()
     );
-    let error = socket.app().require_identity().unwrap_err();
+    let error = socket.app().require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
 }
 

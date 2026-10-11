@@ -43,8 +43,8 @@ impl AppCtx {
         }
     }
 
-    /// host 为长连接构造上下文时调用：连接存续期间每次 `grants`、`require_role`、`require_permission` 都按认证记录复查身份并记录活动，
-    /// 升级之后的登出、撤销与过期在下一次检查时返回 401，认证存储不可用返回 503；同步的 `require_identity` 只查本地到期。
+    /// host 为长连接构造上下文时调用：连接存续期间每次 `require_identity`、`grants` 与 `require_*` 都按认证记录复查身份并记录活动，
+    /// 升级之后的登出、撤销与过期在下一次检查时返回 401，认证存储不可用返回 503。
     pub fn on_connection(mut self) -> Self {
         self.connection = true;
         self
@@ -121,16 +121,18 @@ impl AppCtx {
     }
 
     /// primary guard 的身份；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503，与 `grants()` 同一判定。
-    /// 长连接上同步调用只查身份的本地到期时刻；要复查升级后的登出与撤销用 `grants()`、`require_*` 或 `Ws` 的 async 方法。
-    pub fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
-        self.unexpired(required(self.identity(), self.identity_unavailable())?)
+    /// HTTP 请求直接返回准入时认证的身份；长连接上每次调用都按认证记录复查。
+    pub async fn require_identity(&self) -> Result<Arc<Identity>, AppErr> {
+        let identity = required(self.identity(), self.identity_unavailable())?;
+        self.current(self.unexpired(identity)?).await
     }
 
-    pub fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
-        self.unexpired(required(
+    pub async fn require_identity_for(&self, guard: &str) -> Result<Arc<Identity>, AppErr> {
+        let identity = required(
             self.identity_for(guard),
             self.identity_unavailable_for(guard),
-        )?)
+        )?;
+        self.current(self.unexpired(identity)?).await
     }
 
     /// HTTP 请求的身份在准入时已查过到期，长连接上的身份可能在升级之后到期。
@@ -156,17 +158,16 @@ impl AppCtx {
 
     /// primary guard 身份的角色与权限；没有身份时返回 401，认证存储不可用导致身份缺席时返回 503。
     pub async fn grants(&self) -> Result<Grants, AppErr> {
-        let identity = self.current(self.require_identity()?).await?;
-        self.grants_of(identity).await
+        self.grants_of(self.require_identity().await?).await
     }
 
     pub async fn grants_for(&self, guard: &str) -> Result<Grants, AppErr> {
-        let identity = self.current(self.require_identity_for(guard)?).await?;
-        self.grants_of(identity).await
+        self.grants_of(self.require_identity_for(guard).await?)
+            .await
     }
 
-    /// `identity` 来自 `require_identity*`，本地到期已查过；长连接上带认证记录的身份再经认证 plugin 复查并记录活动。
-    pub(crate) async fn current(&self, identity: Arc<Identity>) -> Result<Arc<Identity>, AppErr> {
+    /// 本地到期已查过；长连接上带认证记录的身份再经认证 plugin 复查并记录活动。
+    async fn current(&self, identity: Arc<Identity>) -> Result<Arc<Identity>, AppErr> {
         if !self.connection || identity.auth_session().is_none() {
             return Ok(identity);
         }

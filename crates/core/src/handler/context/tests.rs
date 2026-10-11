@@ -86,21 +86,21 @@ fn unavailable_user() -> RequestContext {
 #[tokio::test]
 async fn require_identity_answers_the_same_rejections_as_grants() {
     let anonymous = AppCtx::with_request(RequestContext::new("request", AppState::default()));
-    let error = anonymous.require_identity().unwrap_err();
+    let error = anonymous.require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
     assert_eq!(error, anonymous.grants().await.unwrap_err());
     let detached = AppCtx::new(AppState::default());
-    let error = detached.require_identity().unwrap_err();
+    let error = detached.require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
 
     let unavailable = AppCtx::with_request(unavailable_user());
-    let error = unavailable.require_identity().unwrap_err();
+    let error = unavailable.require_identity().await.unwrap_err();
     assert_eq!(error, AppErr::authentication_unavailable());
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(error, unavailable.grants().await.unwrap_err());
-    let error = unavailable.require_identity_for("user").unwrap_err();
+    let error = unavailable.require_identity_for("user").await.unwrap_err();
     assert_eq!(error, AppErr::authentication_unavailable());
-    let error = unavailable.require_identity_for("admin").unwrap_err();
+    let error = unavailable.require_identity_for("admin").await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
 
     let request = RequestContext::new("request", AppState::default());
@@ -108,11 +108,11 @@ async fn require_identity_answers_the_same_rejections_as_grants() {
     let identity = Arc::new(Identity::new(guard, "7", "session").unwrap());
     request.set_identity(identity.clone()).unwrap();
     let signed_in = AppCtx::with_request(request);
-    let required = signed_in.require_identity().unwrap();
+    let required = signed_in.require_identity().await.unwrap();
     assert!(Arc::ptr_eq(&required, &identity));
-    let required = signed_in.require_identity_for("user").unwrap();
+    let required = signed_in.require_identity_for("user").await.unwrap();
     assert!(Arc::ptr_eq(&required, &identity));
-    let error = signed_in.require_identity_for("admin").unwrap_err();
+    let error = signed_in.require_identity_for("admin").await.unwrap_err();
     assert_eq!(error, AppErr::unauthorized());
 }
 

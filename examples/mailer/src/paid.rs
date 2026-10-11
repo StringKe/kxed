@@ -21,7 +21,7 @@ async fn mail_paid_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr
 
 /// 同一用户对同一订单的重发（包括 `CommitUnknown` 之后）不再投递；键里带请求者的理由与 `queue_receipt` 相同。
 pub(crate) async fn order_paid(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppErr> {
-    let (customer, email) = access::requester(&ctx)?;
+    let (customer, email) = access::requester(&ctx).await?;
     let key = format!("order:{customer}:{order}");
     let event = OrderPaid {
         customer,

@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits) |
 
 ## dependency-patches
@@ -922,7 +922,7 @@ let user = ctx.identity().ok_or_else(|| AppErr::new(StatusCode::UNAUTHORIZED, "u
 改后：
 
 ```rust
-let user = ctx.require_identity()?;
+let user = ctx.require_identity().await?;
 ```
 
 ## object-store-errors
@@ -3513,10 +3513,22 @@ async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
 
 引入提交：`7caeea58`（2026-10-11）
 
-`Ws::require_identity()` 与 `require_identity_for(guard)` 改为 async。WebSocket 连接上的这两个方法以及 `grants()`、`require_role`、`require_permission` 每次调用都按认证记录复查升级请求的身份：token 过期或 session 已撤销返回 401 `unauthorized`，认证存储不可用返回 503 `authentication_unavailable`。原来只按升级时的身份判定，登出或撤销之后连接上的判定仍然放行。复查同时记录活动，只用 WebSocket 的客户端靠这些检查延长 cookie session 的闲置期限 `auth.stateful.session_idle`；经 `socket.app()` 调用的同步 `require_identity` 只查本地到期时刻。
+`Ws::require_identity()` 与 `require_identity_for(guard)` 改为 async。WebSocket 连接上的这两个方法以及 `grants()`、`require_role`、`require_permission` 每次调用都按认证记录复查升级请求的身份：token 过期或 session 已撤销返回 401 `unauthorized`，认证存储不可用返回 503 `authentication_unavailable`。原来只按升级时的身份判定，登出或撤销之后连接上的判定仍然放行。复查同时记录活动，只用 WebSocket 的客户端靠这些检查延长 cookie session 的闲置期限 `auth.stateful.session_idle`。经 `socket.app()` 调用同样复查，见 [require-identity-async](#require-identity-async)。
 
 ```bash
 rg -n 'socket\.require_identity(_for)?\(' -g '*.rs'
 ```
 
 迁移：`socket.require_identity()?` 改为 `socket.require_identity().await?`，`require_identity_for(guard)?` 同样补 `.await`。长连接里需要随登出失效的判定，在处理每条消息时调用这些方法，不要只在连接建立时判定一次。
+
+## require-identity-async
+
+引入提交：Unreleased
+
+`AppCtx` 与 `AppCtxAccess` 的 `require_identity()`、`require_identity_for(guard)` 改为 async，与 `grants()`、`require_role`、`require_permission` 一致。HTTP 请求上它们直接返回准入时认证的身份，不访问认证存储；WebSocket 连接上每次调用都按认证记录复查。`Ws` 上的同名固有方法删除，`socket.require_identity().await` 改由 `AppCtxAccess` 提供，经 prelude 的代码写法不变，不经 prelude 时写 `use kxed_core::AppCtxAccess as _;`，否则编译报 E0599。原来经 `ws.app()` 交给辅助函数的同步 `require_identity` 只查本地到期，用户登出或被撤销后仍放行，现在返回 401。
+
+```bash
+rg -n 'require_identity(_for)?\([^)]*\)\?' -g '*.rs'
+```
+
+迁移：`ctx.require_identity()?` 改为 `ctx.require_identity().await?`，`require_identity_for(guard)?` 同样补 `.await`；调用它的同步辅助函数改成 `async fn`，调用处补 `.await`。
