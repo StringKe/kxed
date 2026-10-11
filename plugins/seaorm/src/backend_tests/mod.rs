@@ -7,6 +7,8 @@ mod fence;
 mod migration;
 #[cfg(feature = "migration")]
 mod migration_release;
+#[cfg(feature = "migration")]
+mod migration_steps;
 mod proxy;
 #[cfg(feature = "mysql")]
 mod start_cancel;
