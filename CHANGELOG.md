@@ -161,6 +161,7 @@
 - auth：`AuthStore` 的方法改为 `async fn`，删除 `AuthFuture`；新增 `SharedAuthStore` 用于装箱传递，`Arc<dyn AuthStore>` 不再可用；`AuthSessions::new` 改收 `impl AuthStore`。见 [auth-store-async](docs/UPGRADING.md#auth-store-async)。
 - session：`SessionBackend` 的方法改为 `async fn`，不再需要 `#[async_trait]`；删除 `kxed_plugin_session::async_trait` 与 `kxed::plugins::session::async_trait` 再导出。见 [session-backend-async](docs/UPGRADING.md#session-backend-async)。
 - Livecell：`NavigationAuthorizer::authorize` 改为 `async fn`，`LivecellRuntime::navigation_authorizer` 改收 `impl NavigationAuthorizer`，删除 `NavigationDecisionFuture`；`NavigationItem::visible_for` 改收 `Fn(Viewer) -> impl Future` 的普通闭包，`NavigationVisibility`、`NavigationAccessFuture` 不再公开；不再公开 `AccountFuture`、`UploadFuture`、`UploadDiscardFuture`。见 [livecell-navigation-async](docs/UPGRADING.md#livecell-navigation-async)。
+- 认证 SPI：`IdentityRevalidation::new` 的闭包与 `still_valid` 新增参数 `Initiator`（`Client` 记录活动，`Server` 只复查，不延长闲置期限）。见 [identity-revalidation-initiator](docs/UPGRADING.md#identity-revalidation-initiator)。
 
 ### 新增
 

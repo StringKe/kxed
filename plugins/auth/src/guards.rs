@@ -3,7 +3,7 @@ use crate::{
     AnonymousRule, AuthConfig, AuthPolicy, AuthSessionValidator, AuthSessions, AuthStore,
     SharedAuthStore,
 };
-use kxed_core::access::{GuardAccess, IdentityRevalidation, SharedGuardAccess};
+use kxed_core::access::{GuardAccess, IdentityRevalidation, Initiator, SharedGuardAccess};
 use kxed_core::audit::ActorIdKind;
 #[cfg(feature = "storage-sql")]
 use kxed_core::plugin::PluginError;
@@ -258,14 +258,17 @@ impl AuthGuards {
     }
 
     /// 发布给长连接的复查入口，按身份所属 guard 的认证记录判定；没有这个 guard 按存储不可用处理。
-    /// 连接上的检查由应用处理消息时发起，与 Livecell 客户端命令一样记录活动，只用长连接的客户端不会被闲置期限登出。
+    /// 客户端发起的检查与 Livecell 客户端命令一样记录活动，服务端推送与 Livecell 推送一样不延长闲置期限。
     pub(crate) fn revalidation(guards: &Arc<Self>) -> IdentityRevalidation {
         let guards = guards.clone();
-        IdentityRevalidation::new(move |identity| {
+        IdentityRevalidation::new(move |identity, initiator| {
             let guards = guards.clone();
             async move {
                 let sessions = guards.get(identity.guard().as_str())?;
-                sessions.record_activity(&identity).await.ok()
+                match initiator {
+                    Initiator::Client => sessions.record_activity(&identity).await.ok(),
+                    Initiator::Server => sessions.validate_identity(&identity).await.ok(),
+                }
             }
         })
     }

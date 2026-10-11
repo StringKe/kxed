@@ -142,7 +142,7 @@ async fn checks_on_a_socket_see_a_session_revoked_after_the_upgrade() {
     state
         .insert(
             "test",
-            IdentityRevalidation::new(move |_| {
+            IdentityRevalidation::new(move |_, _| {
                 let answer = *answer.lock().unwrap();
                 async move { answer }
             }),

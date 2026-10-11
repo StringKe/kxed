@@ -23,7 +23,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async) |
 
 ## dependency-patches
@@ -3596,3 +3596,29 @@ item.visible_for(|viewer| async move { allowed(&viewer).await })
 ```
 
 迁移：`fn authorize<'a>(&'a self, request: NavigationAuthorizeRequest<'a>) -> NavigationDecisionFuture<'a>` 改为 `async fn authorize(&self, request: NavigationAuthorizeRequest<'_>) -> NavigationDecision`；`runtime.navigation_authorizer(Arc::new(x))` 改为 `runtime.navigation_authorizer(x)`；`visible_for` 的闭包收 viewer 的副本，直接返回 async 块。
+
+## identity-revalidation-initiator
+
+引入提交：Unreleased
+
+`kxed_core::access::IdentityRevalidation::new` 的闭包改收 `(Arc<Identity>, Initiator)`，`still_valid` 同样多一个 `Initiator` 参数。`Initiator::Client` 是客户端消息触发的检查（WebSocket 上的 `require_identity`、`grants`、`require_*`），应记录活动；`Initiator::Server` 是服务端推送触发的检查（带身份的 SSE），只复查、不延长闲置期限。只有自己实现认证 plugin 并发布 `IdentityRevalidation` 的代码受影响，使用 `AuthPlugin` 的应用不用改。
+
+```bash
+rg -n 'IdentityRevalidation::new|still_valid\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+IdentityRevalidation::new(move |identity| async move { check(&identity, true).await })
+```
+
+改后：
+
+```rust
+IdentityRevalidation::new(move |identity, initiator| async move {
+    check(&identity, initiator == Initiator::Client).await
+})
+```
+
+迁移：闭包补第二个参数，按 `Initiator` 决定是否记录活动；直接调用 `still_valid(identity)` 的地方补 `Initiator::Client` 或 `Initiator::Server`。

@@ -8,7 +8,7 @@ mod tests;
 pub use registry::{
     AccessError, AccessFailure, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
 };
-pub use revalidation::IdentityRevalidation;
+pub use revalidation::{IdentityRevalidation, Initiator};
 
 use crate::AppErr;
 use std::collections::BTreeSet;

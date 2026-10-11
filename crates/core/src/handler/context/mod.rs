@@ -4,7 +4,7 @@ mod tests;
 
 pub use access::AppCtxAccess;
 
-use crate::access::{Grants, GuardAccessRegistry, IdentityRevalidation};
+use crate::access::{Grants, GuardAccessRegistry, IdentityRevalidation, Initiator};
 use crate::handler::AppErr;
 use crate::plugin::AppState;
 use crate::{ConfigError, ConfigRepository, ConfigSection, Identity, IdentitySet, RequestContext};
@@ -174,7 +174,10 @@ impl AppCtx {
         let Some(revalidation) = self.state::<IdentityRevalidation>() else {
             return Err(AppErr::authentication_unavailable());
         };
-        match revalidation.still_valid(identity.clone()).await {
+        match revalidation
+            .still_valid(identity.clone(), Initiator::Client)
+            .await
+        {
             Some(true) => Ok(identity),
             Some(false) => Err(AppErr::unauthorized()),
             None => Err(AppErr::authentication_unavailable()),
