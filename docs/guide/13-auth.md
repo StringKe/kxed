@@ -225,7 +225,9 @@ async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
 }
 ```
 
-WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上的每次检查都按认证记录复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401。只用 WebSocket 的客户端靠这些检查延长 session 的闲置期限（默认 30 分钟），所以在处理每条消息时检查。durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
+WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上的每次检查都按认证记录复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401。只用 WebSocket 的客户端靠这些检查延长 session 的闲置期限（默认 30 分钟），所以在处理消息时检查。`require_identity` 读一次认证存储，`grants` 与 `require_*` 另调用一次 `GuardAccess`，token 身份在其中再读一次记录；消息很密时按时间间隔检查，例如距上次检查超过 1 秒才再调用，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
+
+durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
 
 每次 `grants()` 或 `require_*` 都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见 [授权](14-http-extras.md#授权)。各授权入口何时用见 [授权入口对照](../AUTH.md#授权入口对照)。
 
