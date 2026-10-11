@@ -8,7 +8,8 @@ use crate::forward::{LivecellForward, ViewerCheck};
 use crate::mesh::LivecellMesh;
 use crate::socket::ForwardSlot;
 use crate::{fanout, notify};
-use kxed_core::plugin::{PluginResult, PluginRun, PluginTasks};
+use kxed_core::command::CommandProcess;
+use kxed_core::plugin::{AppState, PluginResult, PluginRun, PluginTasks};
 use kxed_livecell::{Layout, LivecellRuntime};
 use std::sync::Arc;
 
@@ -23,6 +24,16 @@ pub(crate) struct ClusterInputs<'a> {
     pub trusts_forwarded: bool,
 }
 
+/// 命令进程不接公开连接、不加入集群，没有 page 会被转发进来：服务进程配置里显式的 `true` 在这里按 `false` 处理，
+/// 否则同一份部署配置下全部启动档命令都停在 fail-closed 上。
+pub(crate) fn forward_mode(section: &LivecellSection, state: &AppState) -> SwitchMode {
+    if CommandProcess::active(state) {
+        SwitchMode::Off
+    } else {
+        section.forward().enabled
+    }
+}
+
 pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResult {
     let ClusterInputs {
         runtime,
@@ -34,7 +45,7 @@ pub(crate) fn assemble(ctx: &PluginRun, inputs: ClusterInputs<'_>) -> PluginResu
         trusts_forwarded,
     } = inputs;
     let configured = mesh.cluster_configured();
-    let forward_mode = section.forward().enabled;
+    let forward_mode = forward_mode(section, &ctx.app_state());
     let recovery_mode = section.recovery().mode;
     runtime.recovery(recovery_mode.resolve(configured));
     let recovery_pending = recovery_mode == SwitchMode::Auto && !configured;

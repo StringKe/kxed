@@ -638,8 +638,9 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 | `forward.enabled` 不激活，`recovery = auto` | recovery 单独等待 membership 出现集群成员后打开 |
 | `forward.enabled = true` 而进程不接公开连接 | build 失败，`config check` 预检同样报错 |
 | `forward.enabled = false`，或 `auto` 且不接公开连接 | 不建转发器，不输出 `kxed_livecell_stream_*` |
+| 命令进程（`./app <command>` 的启动档命令） | 不建转发器，`forward.enabled` 的取值不参与判定 |
 
-这几行由 `SwitchMode::forward_builds` 一处判定，build、start 与预检共用。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
+这几行由 `SwitchMode::forward_builds` 一处判定，build、start 与预检共用。命令进程读的是服务进程的部署配置，又总是不接公开连接、不加入集群：配置里显式的 `forward.enabled = true` 在命令进程里按 `false` 处理，同一份配置下 `config check` 与每条启动档命令的结论一致，不必为命令另备一份配置。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
 
 激活前铸造的 page 不带 pinned tag，其他进程按本机 page 判定，找不到时经 recovery 重挂。`auto` 下的跨节点限额在 build 期按「可能开启」校验，运行期激活不会再因限额失败。`LivecellRuntime::recovery_enabled()` 读当前 recovery 是否已打开。
 

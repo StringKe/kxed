@@ -201,8 +201,7 @@ impl Plugin for LivecellPlugin {
         assets::install(&mut self.layout, section.assets())?;
         let mesh = installed_mesh(&ctx.app_state());
         guard_mesh_topology(&ctx.app_state(), mesh.as_ref())?;
-        let forward = section.forward().enabled;
-        forward
+        cluster::forward_mode(&section, &ctx.app_state())
             .forward_builds(mesh.accepts_public_connections())
             .map_err(|error| error.to_string())?;
         let runtime = ctx.provide(self.runtime.clone())?;

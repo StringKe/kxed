@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[livecell-forward-command-process](#livecell-forward-command-process) |
 
 ## dependency-patches
 
@@ -4085,3 +4085,15 @@ rg -n 'sqlite::memory:|mode=memory' -g '*.rs' -g '*.toml' -g '*.env'
 ```
 
 迁移：要用这些命令时把 `database.url` 指向 SQLite 文件或共享库；测试里在内存库上调用这些命令的用例改用临时文件（`sqlite://<tempdir>/app.sqlite?mode=rwc`）。应用自己的命令用 `kxed::plugins::seaorm::DatabaseCapability::require_shared(&ctx)?` 得到同一判定。
+
+## livecell-forward-command-process
+
+引入提交：Unreleased
+
+部署配置写了 `livecell.forward.enabled = true` 时，此前每条启动档命令都在 `LivecellPlugin` build 处失败并报 `Livecell forward requires PUBLIC_CONNECTIONS`（命令进程强制 `server.public.enabled = false`），而 `config check` 通过。现在命令进程把这个键按 `false` 处理，不建转发器。
+
+```bash
+rg -n 'KXED__LIVECELL__FORWARD__ENABLED' -g '*.sh' -g '*.yaml' -g '*.env' -g '*.service'
+```
+
+迁移：为绕过这个错误给命令单独设的 `KXED__LIVECELL__FORWARD__ENABLED=false` 可以删掉。

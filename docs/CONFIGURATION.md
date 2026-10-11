@@ -423,7 +423,7 @@ ConfigLoader::with_default
 | `livecell.session_cookie.secure` | `KXED__LIVECELL__SESSION_COOKIE__SECURE` | `true`；`kxed_livecell_session` cookie 带 `Secure`，只在明文 HTTP 开发环境设为 `false`，与 `session.cookie.secure` 同样处理 |
 | `livecell.recovery.mode` | `KXED__LIVECELL__RECOVERY__MODE` | `auto`，可选 `true` / `false`；`auto` 跟随运行期 membership：转发器激活时一起打开，转发不激活时单独等待本进程第一次进入集群 |
 | `livecell.recovery.max_store_bytes` | `KXED__LIVECELL__RECOVERY__MAX_STORE_BYTES` | `262144`（256KiB），范围 `4096`..=`4194304`（4KiB 到 4MiB） |
-| `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`。不为 `false` 且进程接公开连接时，`start` 期就建好转发器：启动配置声明集群时立即激活，否则在运行期第一次观察到集群时激活。激活前铸造的 page 不带 pinned tag，其他节点找不到时经 recovery 重挂。进程不接公开连接（`server.public.enabled = false` 的后台进程）时 `auto` 不建转发器；显式 `true` 而进程不接公开连接时 build 失败，预检同样报错；`auto` 下的跨节点上限在 build 期按可能开启校验。N=1 且为 `auto` 的进程同样输出全部 forward 指标，见 [LIVECELL.md 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
+| `livecell.forward.enabled` | `KXED__LIVECELL__FORWARD__ENABLED` | `auto`，可选 `true` / `false`。不为 `false` 且进程接公开连接时，`start` 期就建好转发器：启动配置声明集群时立即激活，否则在运行期第一次观察到集群时激活。激活前铸造的 page 不带 pinned tag，其他节点找不到时经 recovery 重挂。进程不接公开连接（`server.public.enabled = false` 的后台进程）时 `auto` 不建转发器；显式 `true` 而进程不接公开连接时 build 失败，预检同样报错；命令进程（`./app <command>`）例外：它总是不接公开连接，这个键在命令进程里按 `false` 处理，不必为命令另备配置；`auto` 下的跨节点上限在 build 期按可能开启校验。N=1 且为 `auto` 的进程同样输出全部 forward 指标，见 [LIVECELL.md 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出) |
 | `livecell.forward.timeout` | `KXED__LIVECELL__FORWARD__TIMEOUT` | `5s`，范围 `100ms`..=`30s` 且小于前端 8s 超时 |
 | `livecell.forward.gone_grace` | `KXED__LIVECELL__FORWARD__GONE_GRACE` | `3s`，范围 `500ms`..=`60s` |
 | `livecell.forward.stream_window` | `KXED__LIVECELL__FORWARD__STREAM_WINDOW` | `8`，范围 1..=32 |

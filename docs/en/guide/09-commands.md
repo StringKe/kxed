@@ -172,7 +172,9 @@ In tests, `App::call(["orders", "charge", "7"])` from the `testing` feature runs
 
 The closure of `App::plugins_with` runs in the service process and in every boot command, and does not run in offline commands; inside it only connect and construct, leave migrations to `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`, and write initial data as a migration or an operations command, see [wiring in the Fly guide](../../FLY-GUIDE.md#接线).
 
-A boot command takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster, listens only on random loopback ports and does not schedule `App::cron` declarations. The command body receives an `AppCtx` and reads state such as `TaskService` from it; when it returns the process shuts down, and Ctrl-C during the command also shuts down and exits 130. Plugins the application registers start as usual, and plugins with background work check `CommandProcess::active(&ctx.app_state())`: SeaORM does not migrate automatically and Search does not start its sync relay.
+A boot command takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster, listens only on random loopback ports and does not schedule `App::cron` declarations. The command body receives an `AppCtx` and reads state such as `TaskService` from it; when it returns the process shuts down, and Ctrl-C during the command also shuts down and exits 130.
+
+Plugins the application registers start as usual, and plugins with background work check `CommandProcess::active(&ctx.app_state())`: SeaORM does not migrate automatically and Search does not start its sync relay. Livecell builds no forwarder: the value of `livecell.forward.enabled` takes no part in the decision, so `true` in the service configuration does not affect commands.
 
 Capabilities that write to shared storage take effect; outbound calls that depend on live connections or the cluster view are refused, and online queries only see the command process itself:
 

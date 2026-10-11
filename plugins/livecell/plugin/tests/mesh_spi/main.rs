@@ -165,6 +165,30 @@ async fn auto_forward_without_public_connections_boots_without_a_forwarder() {
     running.shutdown().await.expect("shutdown livecell");
 }
 
+/// 命令进程读的是服务进程的部署配置，又总是不接公开连接：显式开启的转发在这里按关闭处理，
+/// 否则写了 `forward.enabled = true` 的应用一条启动档命令都跑不了。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_command_process_boots_without_a_forwarder_when_forward_is_forced_on() {
+    let mut running = PluginHarness::new()
+        .config_override("livecell.forward.enabled", serde_json::json!(true))
+        .state(kxed_core::command::CommandProcess)
+        .state(
+            ScriptedMesh::clustered()
+                .without_public_connections()
+                .installed(),
+        )
+        .plugin(plugin())
+        .boot()
+        .await
+        .expect("a command process ignores the serving process's forward switch");
+
+    assert!(running.state::<LivecellForward>().is_none());
+    running
+        .require_state::<LivecellRuntime>()
+        .expect("commands still reach the page runtime");
+    running.shutdown().await.expect("shutdown livecell");
+}
+
 /// N>1 进程漏注入 mesh 就会拿到本地实现：page 只在本进程可见，归属其他进程的
 /// 请求全部 NoRoute，没有任何信号。build 期必须拒停而不是静默退化成单进程。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
