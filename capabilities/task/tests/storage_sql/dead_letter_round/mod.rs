@@ -155,7 +155,10 @@ pub async fn an_exactly_full_page_ends_on_the_following_empty_page(store: Arc<dy
         ..DeadLetterQuery::default()
     };
     let (replay, calls) = replay_round(&service, query).await;
-    assert!(calls >= 2, "a full page must point at a next page");
+    assert_eq!(
+        calls, 2,
+        "a full page points at a next page, and that empty page ends the round"
+    );
     let replayed: Vec<TaskId> = replay.requeued.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, dead);
     assert!(replay.failed.is_empty());
@@ -178,7 +181,10 @@ pub async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round(
         ..DeadLetterQuery::default()
     };
     let (replay, calls) = replay_round(&service, query.clone()).await;
-    assert!(calls >= 2, "three letters do not fit one page of two");
+    assert_eq!(
+        calls, 2,
+        "three letters take one full page of two and a last page of one"
+    );
     let replayed: Vec<TaskId> = replay.requeued.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, [first, last]);
     assert_eq!(
@@ -191,7 +197,11 @@ pub async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round(
     for (_, replacement) in &replay.requeued {
         assert_eq!(settle(&service, *replacement).await, TaskStatus::Dead);
     }
-    let (again, _) = replay_round(&service, query).await;
+    let (again, calls) = replay_round(&service, query).await;
+    assert_eq!(
+        calls, 2,
+        "the broken letter and two refailures take two pages again"
+    );
     let mut replacements: Vec<TaskId> = replay.requeued.iter().map(|(_, new)| *new).collect();
     let mut replayed: Vec<TaskId> = again.requeued.iter().map(|(old, _)| *old).collect();
     replacements.sort();
