@@ -17,7 +17,7 @@ pub(super) const ROUTES: Builtin = Builtin {
     args: &[optional(
         "path",
         ArgKind::Value,
-        "Only list routes whose path starts with this prefix",
+        "Only list routes whose path starts with this prefix, and the mounts that may serve it",
         "PREFIX",
     )],
     optional_values: &[],
@@ -38,8 +38,8 @@ fn run(app: App, args: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, 
     ready(routes(&app, &args).map(BuiltinOutcome::ok))
 }
 
-/// `--json` 是 `{items, unlisted_plugins}`：只按类型声明、没有实例的 plugin（`App::plugins_with` 构造的）
-/// 给不出路由，它们的名字单独列出，文本模式在表后写一行 note，核对暴露面时不会把这张表当成全集。
+/// `--json` 是 `{items, unlisted_plugins, unexpanded_mounts}`：只按类型声明、没有实例的 plugin（`App::plugins_with` 构造的）
+/// 给不出路由，mount 行下的路由也不展开；两者各自列出，文本模式在表后各写一行 note，核对暴露面时不会把这张表当成全集。
 fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
     let prefix: Option<String> = args
         .value("path")
@@ -101,9 +101,15 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         rows.push(kxed_row(STAT_PATH, "management"));
     }
     if let Some(prefix) = prefix.as_deref() {
-        rows.retain(|row| row.info.path == "*" || row.info.path.starts_with(prefix));
+        rows.retain(|row| serves(&row.info, prefix));
     }
     rows.sort_by(|left, right| left.info.path.cmp(&right.info.path));
+    let mut mounts: Vec<String> = rows
+        .iter()
+        .filter(|row| row.info.kind == RouteKind::Mount)
+        .map(|row| row.info.path.clone())
+        .collect();
+    mounts.dedup();
     let mut table =
         Table::new(["method", "path", "kind", "source", "listener"]).empty("No routes.");
     for row in rows {
@@ -126,6 +132,7 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         return Ok(Output::Value(serde_json::json!({
             "items": table.to_json(),
             "unlisted_plugins": unlisted,
+            "unexpanded_mounts": mounts,
         })));
     }
     if !unlisted.is_empty() {
@@ -134,7 +141,20 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
             unlisted.join(", ")
         ));
     }
+    if !mounts.is_empty() {
+        table = table.note(format!(
+            "routes under the mount rows ({}) are not listed: a mount is an axum Router or a static directory, and * is an axum graph from map_axum, merge_axum, fallback or App::axum_router; routes registered with Router::group are listed one by one",
+            mounts.join(", ")
+        ));
+    }
     Ok(table.into())
+}
+
+/// mount 行只有前缀：它在 `prefix` 之下，或 `prefix` 落在它之下（其下的路由没有展开，可能正是要找的那条）时都保留；`*` 可能含任何路径。
+fn serves(info: &RouteInfo, prefix: &str) -> bool {
+    info.path.starts_with(prefix)
+        || (info.kind == RouteKind::Mount
+            && (info.path == "*" || prefix.starts_with(info.path.as_str())))
 }
 
 fn kxed_row(path: &str, listener: &'static str) -> Row {

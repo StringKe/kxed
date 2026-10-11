@@ -133,9 +133,12 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 | 要做的事 | `kxed::http::Router` 上的写法 |
 |---|---|
 | 注册路由 | `route(path, get(h))`，或简写 `get`、`post`、`put`、`patch`、`delete(path, h)`；`route` 接受 prelude 的 `get`、`post` 等返回的 `MethodRoute`，它记下方法，`./app routes` 据此列出；交给原生 `kxed::axum::Router` 时写 `.into_axum()` |
+| 不限方法的路由，例如第三方回调 | `any(path, h)`；它也接收 GET，读 cookie 且有副作用的 handler 用 `post` 限定方法。几种方法共用一个 handler 写 `route(path, kxed::http::on(filter, h))` |
+| 现成的 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`；直接传给 `route` 是类型不符的编译错误，见 [排查表](troubleshooting.md) |
 | WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
-| tower 或 axum 中间件 | `map_axum(\|routes\| routes.layer(..))`，闭包拿到的是 `kxed::axum::Router`，`layer`、`route_layer`、`fallback` 都在它上面调用 |
-| 挂一组子路由 | `nest_axum(prefix, axum_router)` |
+| 一组路由共用前缀与中间件 | `group(prefix, \|group\| { .. })`，组内照常写 `route`、`get`、`post`，`group.layer(..)` 只包这一组，见 [路由分组与局部中间件](#路由分组与局部中间件) |
+| 全部业务路由的 tower 或 axum 中间件 | `map_axum(\|routes\| routes.layer(..))`，闭包拿到的是 `kxed::axum::Router`，`layer`、`route_layer`、`fallback` 都在它上面调用 |
+| 挂现成的 axum Router | `nest_axum(prefix, axum_router)`，`./app routes` 只列出一行挂载，不展开其下的路由 |
 | 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
 | 未匹配时的响应 | `fallback(handler)` |
 
@@ -143,7 +146,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后；中间件只给一条或一组路由用时，写法见 [路由分组与局部中间件](#路由分组与局部中间件)。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)。
 
-下面的写法给业务路由的响应加 `Cache-Control: no-store`，并把一组 axum 路由挂到 `/admin` 下：
+下面的写法把一组路由放到 `/admin` 下，并给全部业务路由的响应加 `Cache-Control: no-store`：
 
 ```rust
 use kxed::axum::extract::Request;
@@ -162,7 +165,9 @@ async fn no_store(request: Request, next: Next) -> Response {
 App::new().routes(|router| {
     router
         .route("/", get(index))
-        .nest_axum("/admin", kxed::axum::Router::new().route("/stats", get(stats).into_axum()))
+        .group("/admin", |admin| {
+            admin.get("/stats", stats);
+        })
         .map_axum(|routes| routes.layer(from_fn(no_store)));
 });
 ```
@@ -208,7 +213,7 @@ garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另�
 
 ## 路由分组与局部中间件
 
-中间件只包住一部分路由时用 axum 自己的写法，kxed 不另设分组 API：
+一组路由共用前缀与中间件时写 `group`。闭包拿到的仍是 `kxed::http::Router`，路径接在前缀之后，`layer` 只包这一组：
 
 <!-- 不编译：片段，index、stats、users、export 与两个中间件函数由应用自己定义 -->
 ```rust,ignore
@@ -218,23 +223,24 @@ App::new().routes(|router| {
     router
         .route("/", get(index))
         .route("/export", get(export).layer(from_fn(no_store)))
-        .nest_axum(
-            "/admin",
-            kxed::axum::Router::new()
-                .route("/stats", get(stats).into_axum())
-                .route("/users", get(users).into_axum())
-                .route_layer(from_fn(audit)),
-        );
+        .group("/admin", |admin| {
+            admin
+                .layer(from_fn(audit))
+                .get("/stats", stats)
+                .get("/users", users);
+        });
 });
 ```
 
 | 范围 | 写法 |
 |---|---|
 | 单条路由 | 中间件加在 `MethodRoute` 上：`get(h).layer(..)`，与注册顺序无关 |
-| 一组路由 | 在 `kxed::axum::Router` 上注册这组路由，最后调用 `route_layer(..)`，再用 `nest_axum(prefix, ..)` 挂上 |
+| 一组路由 | `group(prefix, \|group\| { .. })` 里调用 `group.layer(..)`，与写在组内的位置无关；只为共用中间件时前缀写 `""` |
 | 全部业务路由 | `map_axum(\|routes\| routes.layer(..))`，写在全部 `route` 之后，见 [路由与错误写法](#路由与错误写法) |
 
-`route_layer` 与 `layer` 一样只包住调用时已经注册的路由，所以写在这组 `route` 之后；一条路由都没有时调用它会 panic。它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。嵌套路由里的中间件拿到的 `request.uri()` 已经去掉前缀，要原始路径时取 `kxed::axum::extract::OriginalUri`。`nest_axum` 挂上的路由同样经过 Security 与 Auth 层，handler 照常写 `AppCtx`，路径冲突同样是启动错误。
+组内的路由按完整路径登记，`./app routes` 逐条列出方法与路径，组里的路径以 `/` 开头，`"/"` 就是前缀本身。组可以嵌套，外层的中间件也包住内层，多个 `layer` 按书写顺序执行。中间件拿到的 `request.uri()` 是完整路径；它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。
+
+组内的路由同样经过 Security 与 Auth 层，handler 照常写 `AppCtx`。中间件到不了 WebSocket 路由，所以带 `layer` 的组里不能写 `ws`，放行写在 WebSocket handler 里。现成的 axum Router 用 `nest_axum(prefix, ..)` 挂上，它在 `./app routes` 里只有一行挂载。写错的分组与路径冲突都是启动错误，清单见 [配置手册](../CONFIGURATION.md#检查项)。
 
 ## 上下文的方法
 

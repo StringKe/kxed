@@ -184,6 +184,7 @@
 
 ### 新增
 
+- `kxed::http::Router::group(prefix, |router| ..)` 与组级 `Router::layer`：一组路由共用前缀与中间件，逐条出现在 `./app routes`。
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
 - 运维命令：内建 `about`、`routes`、`config check`、`config show`（secret 显示 `<redacted>`）、`event list`、`resident list`、`stat`、`task list/show/cancel`、`task dead list/retry/purge`、`cron list/run`，选入的 plugin 另带 `migrate status/up/down`（需要 `seaorm-migration`）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`；全局选项 `--json`、`--color`、`--env`、`-v`，退出码 0/1/64/69/70/78/130；测试用 `App::call(argv)`。写法见 [运维命令教程](docs/guide/09-commands.md)。
 - `kxed-core` 新增 `command` 模块（`Command`、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`StatSections`、`RouteInfo`）、`command_group!` 与 `Plugin::routes`；`#[derive(Command)]` 支持 `about`、`help` 与 `range = 1..=N`，`Output::failed` 表达部分失败；`#[derive(ConfigSection)]` 识别 `Secret`、`SecretString` 字段并支持 `#[config(secret)]` 与结构体上的 `secret_keys`，`config_section!` 新增 `secret_keys`。
@@ -379,6 +380,7 @@
 
 ### 变更
 
+- `routes --path` 保留可能包含该路径的 mount 行，`routes --json` 新增 `unexpanded_mounts`，文本模式在表后加一行 note 列出没展开的 mount。
 - fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `kxed-fly-tenant seed` 写入，服务进程启动不再写账户。
 - `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次，由集成用例 `durable_event::identity_once` 计数核对。

@@ -58,6 +58,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - `route`、`get`、`post` 直接映射 axum routing。
 - `from_axum` 与 `into_axum` 允许完整接入已有 Router。
 - `map_axum` 支持 layer 等任意 `axum::Router -> axum::Router` 变换。
+- `group(prefix, |router| ..)` 是一组路由共用前缀与中间件的原生写法：子路由带完整路径进路由表，`routes` 命令逐条列出；`nest_axum` 保留给现成的 axum Router，只登记一行 mount。
 - `merge_axum`、`nest_axum` 和 `fallback` 保留 axum 组合能力。
 - `ws` 保存路径和 typed handler，在启动时挂到共享或独立 listener。
 

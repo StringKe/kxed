@@ -1,9 +1,12 @@
+mod group;
+
 use super::methods::{self, MethodRoute};
 use crate::protocol::Ws;
 use crate::runtime::WsRoute;
 use crate::AppErr;
 use axum::handler::Handler;
 use axum::Router as AxumRouter;
+use group::GroupLayer;
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 use std::future::Future;
@@ -16,6 +19,10 @@ pub struct Router {
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
     table: Vec<RouteInfo>,
+    /// [`Router::group`] 的闭包拿到的路由表：`prefix` 是外层各组前缀的拼接，`layers` 在闭包返回后套上。
+    grouped: bool,
+    prefix: String,
+    layers: Vec<GroupLayer>,
 }
 
 impl Router {
@@ -25,6 +32,9 @@ impl Router {
             ws: Vec::new(),
             startup_errors: Vec::new(),
             table: Vec::new(),
+            grouped: false,
+            prefix: String::new(),
+            layers: Vec::new(),
         }
     }
 
@@ -69,6 +79,7 @@ impl Router {
     }
 
     /// 任何方法都交给同一个 handler，例如第三方回调；`routes` 命令把 METHOD 列成 `*`。
+    /// 它也接收 GET，而 CSRF 不检查 GET 等安全方法：读 cookie 且有副作用的 handler 用 `post` 或 `on` 限定方法。
     pub fn any<H, T>(&mut self, path: &str, handler: H) -> &mut Self
     where
         H: Handler<T, ()>,
@@ -80,15 +91,18 @@ impl Router {
     /// 同一路径可分多次登记不同方法：`route("/notes", get(list).post(create))`。
     /// 已有的 axum `MethodRouter`（service 路由等）用 [`MethodRoute::from_axum`] 包一层再传进来。
     pub fn route(&mut self, path: &str, route: MethodRoute) -> &mut Self {
-        if is_reserved_http_path(path) {
+        let Some(path) = self.full_path(path) else {
+            return self;
+        };
+        if is_reserved_http_path(&path) {
             self.startup_errors
                 .push(format!("{path} is reserved by kxed"));
             return self;
         }
-        let info = RouteInfo::http(route.methods().iter().cloned(), path);
+        let info = RouteInfo::http(route.methods().iter().cloned(), path.as_str());
         let current = self.inner.clone();
-        self.graft(&format!("HTTP route {path}"), info, move || {
-            current.route(path, route.into_axum())
+        self.graft(&format!("HTTP route {path}"), info, || {
+            current.route(&path, route.into_axum())
         })
     }
 
@@ -130,8 +144,11 @@ impl Router {
 
     /// 应用任意常规 axum `Router<()> -> Router<()>` 组合，包括 `layer`、
     /// `nest`、`merge`、`fallback` 以及最终完成 `with_state` 的 graph。
-    /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载。
+    /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
     pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
+        if self.grouped {
+            return self.top_level_only("map_axum, merge_axum and fallback");
+        }
         let current = self.inner.clone();
         self.graft("axum router", RouteInfo::mount("*"), move || {
             configure(current)
@@ -142,10 +159,14 @@ impl Router {
         self.map_axum(|current| current.merge(router))
     }
 
+    /// 现成的 axum Router 挂到 `path` 下，`routes` 命令只显示一行挂载；在 [`Router::group`] 里 `path` 接在组前缀之后。
     pub fn nest_axum(&mut self, path: &str, router: AxumRouter) -> &mut Self {
+        let Some(path) = self.full_path(path) else {
+            return self;
+        };
         let current = self.inner.clone();
-        self.graft("axum router", RouteInfo::mount(path), move || {
-            current.nest(path, router)
+        self.graft("axum router", RouteInfo::mount(path.as_str()), || {
+            current.nest(&path, router)
         })
     }
 
@@ -178,7 +199,10 @@ impl Router {
         H: Fn(Ws) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = std::result::Result<(), AppErr>> + Send + 'static,
     {
-        if is_reserved_http_path(path) {
+        let Some(path) = self.full_path(path) else {
+            return self;
+        };
+        if is_reserved_http_path(&path) {
             self.startup_errors
                 .push(format!("{path} is reserved by kxed"));
             return self;
@@ -189,13 +213,13 @@ impl Router {
             return self;
         }
         let handler = Arc::new(handler);
+        self.table.push(RouteInfo::ws(path.as_str()));
         self.ws.push(WsRoute {
-            path: path.to_string(),
+            path,
             handler: Arc::new(move |socket| Box::pin(handler(socket))),
             get: None,
             protocols: protocols.to_vec(),
         });
-        self.table.push(RouteInfo::ws(path));
         self
     }
 

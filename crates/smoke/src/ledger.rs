@@ -70,13 +70,15 @@ async fn observe_durably(_: Settled) -> Result<(), AppErr> {
 }
 
 pub(crate) fn routes(router: &mut Router) {
-    router
-        .route("/smoke/settle/{order}", post(settle))
-        .route("/smoke/settle/{order}/later", post(settle_later))
-        .route("/smoke/ledger", get(ledger))
-        .route("/smoke/ledger/{state}", post(set_ledger))
-        .route("/smoke/events/{order}", post(emit))
-        .ws("/smoke/ws", accept);
+    router.group("/smoke", |smoke| {
+        smoke
+            .route("/settle/{order}", post(settle))
+            .route("/settle/{order}/later", post(settle_later))
+            .route("/ledger", get(ledger))
+            .route("/ledger/{state}", post(set_ledger))
+            .route("/events/{order}", post(emit))
+            .ws("/ws", accept);
+    });
 }
 
 fn accepted(id: impl Serialize) -> (StatusCode, Json<Value>) {

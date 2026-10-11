@@ -4,6 +4,8 @@
 mod about;
 mod config;
 mod events;
+#[cfg(test)]
+mod group_tests;
 mod redact;
 mod routes;
 #[cfg(test)]

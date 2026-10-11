@@ -133,9 +133,12 @@ Expected output:
 | Task | How to write it on `kxed::http::Router` |
 |---|---|
 | Register a route | `route(path, get(h))`, or the shorthands `get`, `post`, `put`, `patch` and `delete(path, h)`; `route` takes the `MethodRoute` returned by the prelude's `get`, `post` and so on, which records the methods so `./app routes` can list them; call `.into_axum()` to hand one to a native `kxed::axum::Router` |
+| A route for any method, such as a third-party callback | `any(path, h)`; it also accepts GET, so a handler that reads a cookie and has side effects restricts the method with `post`. For one handler shared by several methods write `route(path, kxed::http::on(filter, h))` |
+| An existing axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`; passing it to `route` directly is a type mismatch at compile time, see [troubleshooting](troubleshooting.md) |
 | WebSocket | `ws(path, handler)`, the same as `App::ws` |
-| tower or axum middleware | `map_axum(\|routes\| routes.layer(..))`; the closure receives a `kxed::axum::Router`, on which `layer`, `route_layer` and `fallback` are called |
-| Mount a group of sub-routes | `nest_axum(prefix, axum_router)` |
+| A group of routes sharing a prefix and middleware | `group(prefix, \|group\| { .. })`; inside the group write `route`, `get` and `post` as usual, and `group.layer(..)` wraps only that group, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware) |
+| tower or axum middleware for every business route | `map_axum(\|routes\| routes.layer(..))`; the closure receives a `kxed::axum::Router`, on which `layer`, `route_layer` and `fallback` are called |
+| Mount an existing axum Router | `nest_axum(prefix, axum_router)`; `./app routes` lists one mount row and does not expand the routes under it |
 | Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
 | Response for unmatched paths | `fallback(handler)` |
 
@@ -143,7 +146,7 @@ Combinations that make axum panic, such as registering the same method on the sa
 
 axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes; for middleware that only one route or one group of routes uses, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware). `kxed::tower_http` comes with the `trace`, `timeout` and `limit` layers by default. SSE, file uploads and static files are in [HTTP extras](14-http-extras.md), TLS and HTTP/2 in [TLS and gRPC](15-tls-grpc.md).
 
-The following adds `Cache-Control: no-store` to the business route responses and mounts a group of axum routes under `/admin`:
+The following puts a group of routes under `/admin` and adds `Cache-Control: no-store` to every business route response:
 
 ```rust
 use kxed::axum::extract::Request;
@@ -162,7 +165,9 @@ async fn no_store(request: Request, next: Next) -> Response {
 App::new().routes(|router| {
     router
         .route("/", get(index))
-        .nest_axum("/admin", kxed::axum::Router::new().route("/stats", get(stats).into_axum()))
+        .group("/admin", |admin| {
+            admin.get("/stats", stats);
+        })
         .map_axum(|routes| routes.layer(from_fn(no_store)));
 });
 ```
@@ -206,7 +211,7 @@ garde's derive expands to `::garde`, so an application that enables this feature
 
 ## Route groups and scoped middleware
 
-When middleware wraps only some routes, use axum's own API; kxed adds no grouping API:
+Write `group` for routes that share a prefix and middleware. The closure still receives a `kxed::http::Router`, paths follow the prefix, and `layer` wraps only that group:
 
 <!-- not compiled: a fragment; index, stats, users, export and the two middleware functions are defined by the application -->
 ```rust,ignore
@@ -216,23 +221,24 @@ App::new().routes(|router| {
     router
         .route("/", get(index))
         .route("/export", get(export).layer(from_fn(no_store)))
-        .nest_axum(
-            "/admin",
-            kxed::axum::Router::new()
-                .route("/stats", get(stats).into_axum())
-                .route("/users", get(users).into_axum())
-                .route_layer(from_fn(audit)),
-        );
+        .group("/admin", |admin| {
+            admin
+                .layer(from_fn(audit))
+                .get("/stats", stats)
+                .get("/users", users);
+        });
 });
 ```
 
 | Scope | How |
 |---|---|
 | One route | Put the middleware on the `MethodRoute`: `get(h).layer(..)`, independent of registration order |
-| A group of routes | Register the group on a `kxed::axum::Router`, call `route_layer(..)` last, then mount it with `nest_axum(prefix, ..)` |
+| A group of routes | Call `group.layer(..)` inside `group(prefix, \|group\| { .. })`, anywhere in the group; write `""` as the prefix when the group only shares middleware |
 | Every business route | `map_axum(\|routes\| routes.layer(..))` after every `route`, see [Routes and errors](#routes-and-errors) |
 
-Like `layer`, `route_layer` wraps only the routes registered when it is called, so it goes after the group's `route` calls; calling it before any route exists panics. It does not run on unmatched requests, so authorization middleware does not turn a 404 into a 401. Middleware inside a nested router sees `request.uri()` with the prefix removed; take `kxed::axum::extract::OriginalUri` for the original path. Routes mounted with `nest_axum` pass through the same Security and Auth layers, handlers take `AppCtx` as usual, and path conflicts are startup errors in the same way.
+Routes in a group are registered under their full path, so `./app routes` lists each one with its methods and path, paths inside a group start with `/`, and `"/"` is the prefix itself. Groups nest, the middleware of an outer group also wraps the inner ones, and several `layer` calls run in the order they are written. The middleware sees the full path in `request.uri()`; it does not run on unmatched requests, so authorization middleware does not turn a 404 into a 401.
+
+Routes in a group pass through the same Security and Auth layers, and handlers take `AppCtx` as usual. Middleware never reaches a WebSocket route, so a group with a `layer` cannot contain `ws`; admit the connection in the WebSocket handler instead. Mount an existing axum Router with `nest_axum(prefix, ..)`, which is a single mount row in `./app routes`. A malformed group and a path conflict are both startup errors, listed in the [configuration reference](../../CONFIGURATION.md#检查项).
 
 ## Context methods
 

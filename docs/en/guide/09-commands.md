@@ -120,7 +120,7 @@ Once the service process has put that charge into the dead letters, `cargo run -
 |---|---|
 | `serve` | Starts the service, the same as running without a subcommand |
 | `about` | Versions, compiled features, registered plugins, the Task storage backend (`not opened` when the storage will not be opened) and the listen addresses |
-| `routes [--path <prefix>]` | HTTP and WebSocket routes of the application, plugins that have an instance and kxed, and the listener each one is on; plugins built by `App::plugins_with` have no instance, and their names are listed in the note after the table and in `unlisted_plugins` under `--json` |
+| `routes [--path <prefix>]` | HTTP and WebSocket routes of the application, plugins that have an instance and kxed, and the listener each one is on; routes inside `Router::group` are listed one by one, a row of kind `mount` is an axum Router or a static directory whose routes are not expanded, and a mount with path `*` comes from `map_axum`, `merge_axum`, `fallback` or `App::axum_router`; `--path` also keeps the mount rows that may contain the path. Unexpanded mounts are listed in the note after the table and in `unexpanded_mounts` under `--json`; plugins built by `App::plugins_with` have no instance, and their names are listed in the note and in `unlisted_plugins` |
 | `config check` | Checks the configuration `serve` would use; exits 0 on pass and 78 on failure, see [the config check](../../CONFIGURATION.md#配置预检) |
 | `config show [<namespace>] [--all]` | Effective configuration values; the argument is a namespace or a key prefix, and secrets show as `<redacted>` |
 | `event list` | Declared events, their subscribers and each subscription's delivery |

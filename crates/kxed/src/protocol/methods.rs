@@ -60,6 +60,7 @@ method_routes!(
 );
 
 /// 任何方法都交给同一个 handler，例如第三方回调 `route("/hook", any(hook))`。
+/// 它也接收 GET，而 CSRF 不检查 GET 等安全方法：读 cookie 且有副作用的 handler 用 `post` 或 [`on`] 限定方法。
 pub fn any<H, T>(handler: H) -> MethodRoute
 where
     H: Handler<T, ()>,
