@@ -40,17 +40,17 @@ error[E0277]: #[derive(ConfigSection)] needs `PlainConfig` to implement `Deseria
 12 | struct PlainConfig {
    |        ^^^^^^^^^^^ add `Deserialize` next to `ConfigSection`: `#[derive(Deserialize, ConfigSection)]`
    |
-help: the trait `_::__KxedConfigDeserialize` is not implemented for `PlainConfig`
+help: the trait `_::ConfigSectionIsDeserializable` is not implemented for `PlainConfig`
   --> tests/ui/fail_all_features/config_section_derive.rs:12:1
    |
 12 | struct PlainConfig {
    | ^^^^^^^^^^^^^^^^^^
    = note: the section is read from the config sources with serde; the following 2 E0277 errors about `Deserialize<'de>` and `DeserializeOwned` have the same cause
-note: required by a bound in `_::__KxedConfigChecked`
+note: required by a bound in `_::ConfigSectionMustDeserialize`
   --> tests/ui/fail_all_features/config_section_derive.rs:12:8
    |
 12 | struct PlainConfig {
-   |        ^^^^^^^^^^^ required by this bound in `__KxedConfigChecked`
+   |        ^^^^^^^^^^^ required by this bound in `ConfigSectionMustDeserialize`
 
 error[E0277]: the trait bound `PlainConfig: serde::Deserialize<'de>` is not satisfied
   --> tests/ui/fail_all_features/config_section_derive.rs:12:8

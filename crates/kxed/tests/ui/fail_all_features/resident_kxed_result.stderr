@@ -4,13 +4,13 @@ error[E0277]: `Box<(dyn StdError + Send + std::marker::Sync + 'static)>` cannot 
 8 |     async fn activate(_ctx: &ResidentCtx) -> Result<Self> {
   |                                              ^^^^^^ write `Result<Self, AppErr>` here, or derive Clone, Serialize and Deserialize on the error type
   |
-  = help: the trait `__KxedResidentError` is not implemented for `Box<(dyn StdError + Send + std::marker::Sync + 'static)>`
+  = help: the trait `ResidentErrorCrossesProcesses` is not implemented for `Box<(dyn StdError + Send + std::marker::Sync + 'static)>`
   = note: `kxed::Result` boxes `dyn Error` and is only for `main`; `activate` returns `Result<Self, AppErr>` or its own error type with `#[derive(Clone, Serialize, Deserialize)]`; the following 3 E0277 errors about `Clone`, `Deserialize<'de>` and `Serialize` have the same cause
-note: required by a bound in `__KxedResidentErrorChecked`
+note: required by a bound in `ResidentErrorMustCrossProcesses`
  --> tests/ui/fail_all_features/resident_kxed_result.rs:8:46
   |
 8 |     async fn activate(_ctx: &ResidentCtx) -> Result<Self> {
-  |                                              ^^^^^^ required by this bound in `__KxedResidentErrorChecked`
+  |                                              ^^^^^^ required by this bound in `ResidentErrorMustCrossProcesses`
 
 error[E0277]: the trait bound `(dyn StdError + Send + std::marker::Sync + 'static): Clone` is not satisfied
  --> tests/ui/fail_all_features/resident_kxed_result.rs:8:46

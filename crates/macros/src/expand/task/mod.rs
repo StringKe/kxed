@@ -222,17 +222,17 @@ fn serializable_error(
                 label = "write `Result<O, AppErr>` here, or derive Serialize and Deserialize on the error type",
                 note = "`kxed::Result` boxes `dyn Error` and is only for `main`; a Task returns `Result<O, AppErr>` or its own error type with `#[derive(Serialize, Deserialize)]`; the following 2 E0277 errors about `Deserialize<'de>` and `Serialize` have the same cause"
             )]
-            trait __KxedTaskError {}
+            trait TaskErrorIsSerializable {}
             #[diagnostic::do_not_recommend]
-            impl<E> __KxedTaskError for E
+            impl<E> TaskErrorIsSerializable for E
             where
                 E: #private::__serde::Serialize + #private::__serde::de::DeserializeOwned,
             {
             }
             #[allow(dead_code)]
-            struct __KxedTaskErrorChecked<E: __KxedTaskError>(E);
+            struct TaskErrorMustBeSerializable<E: TaskErrorIsSerializable>(E);
             #[allow(dead_code)]
-            struct __KxedTaskErrorGuard(__KxedTaskErrorChecked<#error>);
+            struct __KxedTaskErrorGuard(TaskErrorMustBeSerializable<#error>);
         };
     }
 }

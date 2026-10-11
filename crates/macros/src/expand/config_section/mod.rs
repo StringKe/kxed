@@ -100,13 +100,13 @@ fn deserializable(ident: &syn::Ident, private: &TokenStream2) -> TokenStream2 {
                 label = "add `Deserialize` next to `ConfigSection`: `#[derive(Deserialize, ConfigSection)]`",
                 note = "the section is read from the config sources with serde; the following 2 E0277 errors about `Deserialize<'de>` and `DeserializeOwned` have the same cause"
             )]
-            trait __KxedConfigDeserialize {}
+            trait ConfigSectionIsDeserializable {}
             #[diagnostic::do_not_recommend]
-            impl<T: #private::__serde::de::DeserializeOwned> __KxedConfigDeserialize for T {}
+            impl<T: #private::__serde::de::DeserializeOwned> ConfigSectionIsDeserializable for T {}
             #[allow(dead_code)]
-            struct __KxedConfigChecked<T: __KxedConfigDeserialize>(T);
+            struct ConfigSectionMustDeserialize<T: ConfigSectionIsDeserializable>(T);
             #[allow(dead_code)]
-            struct __KxedConfigGuard(__KxedConfigChecked<#ident>);
+            struct __KxedConfigGuard(ConfigSectionMustDeserialize<#ident>);
         };
     }
 }

@@ -144,16 +144,16 @@ fn same_error(
                 label = "change this to `{Declared}`",
                 note = "every `handle` of a Resident returns the error declared by `#[resident]` (`error = ..`, or the `E` of `activate`'s `Result<Self, E>`); convert other errors with `map_err` or a `From` impl and `?`; the following E0271 has the same cause"
             )]
-            trait __KxedHandleError<Declared> {}
+            trait HandleErrorIsResidentError<Declared> {}
             #[diagnostic::do_not_recommend]
-            impl<E> __KxedHandleError<E> for E {}
+            impl<E> HandleErrorIsResidentError<E> for E {}
             #[allow(dead_code)]
-            struct __KxedHandleErrorChecked<E: __KxedHandleError<D>, D>(
+            struct HandleErrorMustBeResidentError<E: HandleErrorIsResidentError<D>, D>(
                 ::core::marker::PhantomData<(E, D)>,
             );
             #[allow(dead_code)]
             struct __KxedHandleErrorGuard(
-                __KxedHandleErrorChecked<#error, <#self_ty as #private::Resident>::Error>,
+                HandleErrorMustBeResidentError<#error, <#self_ty as #private::Resident>::Error>,
             );
         };
     }
