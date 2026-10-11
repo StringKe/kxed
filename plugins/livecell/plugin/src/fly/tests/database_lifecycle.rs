@@ -1,4 +1,5 @@
-//! `FlyDatabaseAccountPlugin` 把 ready、begin_drain、drain 与 shutdown 转发给内嵌的 Session 与 Auth，启动被取消时同样收尾。
+//! `FlyDatabaseAccountPlugin` 停机时依赖方在两轮 drain 中仍取得到内嵌 Session 与 Auth 的 state，
+//! Auth 的 drain 在依赖方 shutdown 之前关闭口令校验；启动被取消时同样关闭。
 
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
@@ -90,7 +91,7 @@ impl Dependent {
 }
 
 #[tokio::test]
-async fn ready_and_both_drain_rounds_reach_the_embedded_session_and_auth() {
+async fn drain_rounds_keep_embedded_state_and_auth_drain_closes_passwords() {
     let seen = Seen::default();
     let mut running = PluginHarness::new()
         .config_override("database.url", "sqlite::memory:")
@@ -119,7 +120,7 @@ async fn ready_and_both_drain_rounds_reach_the_embedded_session_and_auth() {
 }
 
 #[tokio::test]
-async fn a_cancelled_boot_shuts_down_the_embedded_session_and_auth() {
+async fn a_cancelled_boot_closes_the_embedded_auth_password_check() {
     let seen = Seen::default();
     let started = Arc::new(Notify::new());
     let config = ConfigLoader::testing()
