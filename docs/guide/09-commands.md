@@ -154,7 +154,7 @@ order  7
 
 两张表由 `docs-check` 按代码里的命令声明逐条核对。
 
-全局选项 `--json` 让结果输出成一份 JSON 文档，`--env <name>` 切换环境，`-v` 打开 info 日志；日志与错误写 stderr，stdout 只有结果。名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
+全局选项对每条命令都有效：`--json` 让结果输出成一份 JSON 文档，`--env <name>` 切换环境，`--color <auto|always|never>` 控制颜色，`-v` 打开 info 日志，`-vv` 再打开 debug 日志；日志与错误写 stderr，stdout 只有结果。名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
 
 ## 写一条命令
 

@@ -154,7 +154,7 @@ Plugins that are compiled in bring their own commands, each shown only when its 
 
 `docs-check` compares both tables with the command declarations in the code, entry by entry.
 
-The global option `--json` prints the result as one JSON document, `--env <name>` switches the environment and `-v` turns on info logs; logs and errors go to stderr, and stdout holds only the result. A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
+The global options apply to every command: `--json` prints the result as one JSON document, `--env <name>` switches the environment, `--color <auto|always|never>` controls colors, `-v` turns on info logs and `-vv` adds debug logs; logs and errors go to stderr, and stdout holds only the result. A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
 
 ## Write a command
 

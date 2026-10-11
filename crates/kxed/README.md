@@ -28,7 +28,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 
 ## 按主题找入口
 
-每个名字只有一条路径。根路径只放 [`App`]、[`AppCtx`]、[`AppErr`]、[`Result`]、`CallFailure`（trait 与同名 derive）与属性宏 `main`、`dispatch`、`task`、`event`、`on`、`resident`、`handles`，其余名字按主题分在模块里。handler 里常用的名字由 `kxed::prelude` 一次引入，prelude 之外的名字写模块路径，例如 `kxed::task::TaskService`。属性宏 `#[task]` 与模块 `kxed::task` 同名，二者在不同的命名空间里，互不影响。
+每个名字只有一条路径。根路径只放 [`App`]、[`AppCtx`]、[`AppErr`]、[`Result`]、`CallFailure`（trait 与同名 derive）与属性宏 `main`、`dispatch`、`task`、`event`、`on`、`resident`、`handles`，以及登记命令组说明的 `command_group!`，其余名字按主题分在模块里。handler 里常用的名字由 `kxed::prelude` 一次引入，prelude 之外的名字写模块路径，例如 `kxed::task::TaskService`。属性宏 `#[task]` 与模块 `kxed::task` 同名，二者在不同的命名空间里，互不影响。
 
 | 主题 | 入口 |
 |---|---|
