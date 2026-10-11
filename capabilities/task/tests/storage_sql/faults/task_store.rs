@@ -3,7 +3,7 @@ use super::FaultStore;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    ClaimedTasks, DeadLetterScan, DeadLetterStore, IdentityCount, Inspection, StatusCount,
+    ClaimedTasks, DeadLetterScan, DeadLetterStore, Inspection, NameCount, StatusCount,
     StoredDeadLetter, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskStore,
     TaskStoreError,
 };
@@ -226,8 +226,8 @@ impl TaskStore for FaultStore {
             Ok(self.inner.clock().await? + offset)
         })
     }
-    fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>> {
-        self.inner.identity_census()
+    fn name_census(&self) -> TaskFuture<'_, Result<Vec<NameCount>, TaskStoreError>> {
+        self.inner.name_census()
     }
     fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>> {
         self.inner.status_census()

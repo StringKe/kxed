@@ -114,7 +114,7 @@ fn an_alias_is_claimable_under_its_old_key_and_resolves_to_the_primary() {
     let old_key = crate::key_of("test.registry.previous");
     assert!(declared
         .iter()
-        .any(|stored| stored.kind == old_key && stored.identity == "test.registry.previous"));
+        .any(|stored| stored.kind == old_key && stored.name == "test.registry.previous"));
     let target = registry
         .cron_target(old_key, "test.registry.previous", 1)
         .expect("alias resolves");

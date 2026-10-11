@@ -133,8 +133,8 @@ async fn lookup_rejects_type_and_schema_mismatch_across_processes() {
     assert_eq!(
         wrong_version,
         TaskLookupError::SchemaMismatch {
-            expected_identity: SchemaV2::IDENTITY,
-            actual_identity: SchemaV1::IDENTITY.to_owned(),
+            expected_name: SchemaV2::IDENTITY,
+            actual_name: SchemaV1::IDENTITY.to_owned(),
         }
     );
 

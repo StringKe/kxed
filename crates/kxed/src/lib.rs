@@ -164,9 +164,9 @@ pub mod event {
 /// Resident 能力：`ctx.resident::<R>(id)` 返回 `ResidentRef`，`call` 与 `notify` 失败返回 `ResidentCallError`，非法 id 也在这时报出。
 pub mod resident {
     pub use kxed_resident::{
-        AppCtxResidents, DeactivateReason, Handles, OwnershipToken, PlacementMetricsSnapshot,
-        PlacementWatch, Resident, ResidentCallError, ResidentCallFuture, ResidentCtx,
-        ResidentError, ResidentId, ResidentIdError, ResidentIdentity, ResidentMetricsSnapshot,
+        AppCtxResidents, DeactivateReason, DeclaredResident, Handles, OwnershipToken,
+        PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError, ResidentCallFuture,
+        ResidentCtx, ResidentError, ResidentId, ResidentIdError, ResidentMetricsSnapshot,
         ResidentNotifyFuture, ResidentRef, ResidentService,
     };
 }

@@ -11,7 +11,7 @@ async fn a_claim_with_the_maximum_declarations_stays_within_the_bind_limit() {
     let declarations: Vec<_> = (0..MAX_STORE_DECLARATIONS)
         .map(|index| StoredTaskType {
             kind: 1_000 + index as u64,
-            identity: format!("bind_limit_{index}"),
+            name: format!("bind_limit_{index}"),
             version: 1,
         })
         .collect();

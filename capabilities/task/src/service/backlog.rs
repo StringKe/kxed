@@ -43,7 +43,7 @@ impl TaskService {
         let Some(durable) = self.inner.durable.get() else {
             return Ok(Vec::new());
         };
-        // 普查不持有租约，不受为续租设的 `control_deadline` 约束；与启动时的 identity 普查同用整表扫描预算。
+        // 普查不持有租约，不受为续租设的 `control_deadline` 约束；与启动时的名字普查同用整表扫描预算。
         let counts = tokio::time::timeout(
             self.inner.settings.storage_startup_deadline,
             durable.store.status_census(),
@@ -59,9 +59,9 @@ fn aggregate(counts: Vec<StatusCount>) -> Vec<TaskBacklog> {
     let mut declarations: BTreeMap<(u64, String), TaskBacklog> = BTreeMap::new();
     for count in counts {
         declarations
-            .entry((count.key, count.identity.clone()))
+            .entry((count.key, count.name.clone()))
             .or_insert_with(|| TaskBacklog {
-                name: count.identity,
+                name: count.name,
                 ..TaskBacklog::default()
             })
             .add(count.status, count.records);
@@ -78,7 +78,7 @@ mod tests {
     fn count(key: u64, status: TaskStatus, records: u64) -> StatusCount {
         StatusCount {
             key,
-            identity: format!("task-{key}"),
+            name: format!("task-{key}"),
             version: 1,
             status,
             records,

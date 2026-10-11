@@ -12,7 +12,7 @@ fn full_declarations() -> Vec<StoredTaskType> {
     let mut declarations = (1..MAX_STORE_DECLARATIONS)
         .map(|index| StoredTaskType {
             kind: 1_000 + index as u64,
-            identity: format!("limit_{index}"),
+            name: format!("limit_{index}"),
             version: 1,
         })
         .collect::<Vec<_>>();

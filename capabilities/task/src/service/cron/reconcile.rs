@@ -95,7 +95,7 @@ impl TaskService {
     }
 
     /// `App::cron` 的启动对账：取消 `App::cron` 建过、这次启动不再声明、且声明代次不高于 `generation` 的命名计划，返回取消掉的 id。
-    /// `declared` 是 `(Task identity, 计划名)`；运行期 `declare_cron` 与 `schedule_cron` 建的计划不带 App 标记，不受影响。
+    /// `declared` 是 `(Task 名字, 计划名)`；运行期 `declare_cron` 与 `schedule_cron` 建的计划不带 App 标记，不受影响。
     /// 只在具备 scheduling 资格的持久模式进程上执行。逐页读、逐页取消，不累积整份列表；显式内存模式不对账，见 SPEC 第 7.5 节。
     pub async fn retire_undeclared_app_crons(
         &self,
@@ -143,8 +143,8 @@ impl TaskService {
                     let undeclared = template.is_managed()
                         && template.declared_generation() <= generation
                         && template.name().is_some_and(|name| {
-                            !declared.iter().any(|(identity, declared_name)| {
-                                *identity == task_type.identity && *declared_name == name
+                            !declared.iter().any(|(task_name, declared_name)| {
+                                *task_name == task_type.name && *declared_name == name
                             })
                         });
                     if !undeclared {

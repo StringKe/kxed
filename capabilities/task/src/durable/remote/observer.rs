@@ -66,7 +66,7 @@ impl RemoteLease {
         let envelope = Envelope::decode(&checkpoint.input).ok()?;
         if checkpoint.status != TaskStatus::Running
             || snapshot.task_type.kind != self.request.kind
-            || snapshot.task_type.identity != self.request.identity
+            || snapshot.task_type.name != self.request.identity
             || snapshot.task_type.version != self.request.version
             || !envelope.started
             || envelope.mode != TaskMode::Normal

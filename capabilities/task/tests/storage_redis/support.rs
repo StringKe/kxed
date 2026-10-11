@@ -73,7 +73,7 @@ impl Fixture {
 pub fn declaration() -> StoredTaskType {
     StoredTaskType {
         kind: 100,
-        identity: "redis-contract".into(),
+        name: "redis-contract".into(),
         version: 1,
     }
 }

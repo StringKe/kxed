@@ -4,7 +4,7 @@ use kxed_task::storage::{
     ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
     CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
     GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
-    GraphStore, IdentityCount, Inspection, StatusCount, StoredCronOccurrence, StoredCronSchedule,
+    GraphStore, Inspection, NameCount, StatusCount, StoredCronOccurrence, StoredCronSchedule,
     StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
     TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
@@ -50,7 +50,7 @@ impl TaskStore for Unclaimed {
     forward!(health() -> ());
     forward!(hold_unexplained(lease: TaskLease) -> Option<u32>);
     forward!(clock() -> i64);
-    forward!(identity_census() -> Vec<IdentityCount>);
+    forward!(name_census() -> Vec<NameCount>);
     fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>> {
         Box::pin(async {
             tokio::time::sleep(self.1).await;

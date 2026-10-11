@@ -117,7 +117,7 @@ fn snapshot_row(row: &QueryResult) -> Result<TaskSnapshot, TaskStoreError> {
     }
     let task_type = StoredTaskType {
         kind: super::condition::key_from_column(row.try_get::<i64>("", "kind").map_err(corrupt)?),
-        identity: row.try_get("", "identity").map_err(corrupt)?,
+        name: row.try_get("", "identity").map_err(corrupt)?,
         version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
             .map_err(|_| TaskStoreError::CorruptRecord)?,
     };

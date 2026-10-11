@@ -20,16 +20,16 @@ fn check_dispatches(
     declarations: impl Iterator<Item = (u64, &'static str, &'static str)>,
 ) -> Result<()> {
     let mut seen: HashMap<u64, (&'static str, &'static str)> = HashMap::new();
-    for (key, identity, source) in declarations {
-        if let Some((previous_identity, previous_source)) = seen.insert(key, (identity, source)) {
-            if previous_identity == identity {
+    for (key, name, source) in declarations {
+        if let Some((previous_name, previous_source)) = seen.insert(key, (name, source)) {
+            if previous_name == name {
                 return Err(format!(
-                    "dispatch identity {identity} is declared twice: {previous_source} and {source}; give one an explicit identity"
+                    "dispatch name `{name}` is declared twice: {previous_source} and {source}; give one of them #[dispatch(name = \"..\")]"
                 )
                 .into());
             }
             return Err(format!(
-                "dispatch key {key} collision between {previous_identity} ({previous_source}) and {identity} ({source}); give one #[dispatch] an explicit identity"
+                "dispatch key {key} collision between `{previous_name}` ({previous_source}) and `{name}` ({source}); give one of them #[dispatch(name = \"..\")]"
             )
             .into());
         }
@@ -42,7 +42,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_same_identity_from_two_places_names_both_sources() {
+    fn the_same_name_from_two_places_names_both_sources() {
         let error = check_dispatches(
             [
                 (40_000, "app::quote", "app::pricing::quote"),
@@ -50,15 +50,15 @@ mod tests {
             ]
             .into_iter(),
         )
-        .expect_err("duplicate identity");
+        .expect_err("duplicate name");
         assert_eq!(
             error.to_string(),
-            "dispatch identity app::quote is declared twice: app::pricing::quote and app::legacy::quote; give one an explicit identity"
+            "dispatch name `app::quote` is declared twice: app::pricing::quote and app::legacy::quote; give one of them #[dispatch(name = \"..\")]"
         );
     }
 
     #[test]
-    fn a_key_collision_between_identities_names_both_sources() {
+    fn a_key_collision_between_names_names_both_sources() {
         let error = check_dispatches(
             [
                 (40_001, "app::a", "app::one::a"),
@@ -69,7 +69,8 @@ mod tests {
         .expect_err("key collision");
         let message = error.to_string();
         assert!(
-            message.contains("app::a (app::one::a)") && message.contains("app::b (app::two::b)"),
+            message.contains("`app::a` (app::one::a)")
+                && message.contains("`app::b` (app::two::b)"),
             "{message}"
         );
     }

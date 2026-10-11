@@ -11,7 +11,7 @@ const EXPIRED: Duration = Duration::from_millis(1);
 fn other_type() -> StoredTaskType {
     StoredTaskType {
         kind: 410,
-        identity: "store_contract_dead_other".into(),
+        name: "store_contract_dead_other".into(),
         version: 1,
     }
 }
@@ -45,16 +45,16 @@ async fn bury(store: &Store, tasks: Vec<TaskAdmission>, retention: Duration) -> 
     ids
 }
 
-fn scan(identity: Option<&str>, limit: usize) -> DeadLetterScan {
+fn scan(name: Option<&str>, limit: usize) -> DeadLetterScan {
     DeadLetterScan {
-        identity: identity.map(str::to_owned),
+        name: name.map(str::to_owned),
         after: None,
         limit,
     }
 }
 
-/// 死信按进入时刻翻页，游标之后的页不重复不遗漏；按 identity 过滤只列出该声明的死信。
-pub async fn dead_letters_page_by_death_time_and_filter_by_identity(store: Store, other: Store) {
+/// 死信按进入时刻翻页，游标之后的页不重复不遗漏；按名字过滤只列出该声明的死信。
+pub async fn dead_letters_page_by_death_time_and_filter_by_name(store: Store, other: Store) {
     let mut tasks = vec![admission(), admission(), admission()];
     tasks[1].task_type = other_type();
     let ids = bury(&store, tasks, UNTESTED_LEASE).await;
@@ -76,7 +76,7 @@ pub async fn dead_letters_page_by_death_time_and_filter_by_identity(store: Store
         ids[2..]
     );
     let filtered = other
-        .list_dead(scan(Some(&declaration().identity), 64))
+        .list_dead(scan(Some(&declaration().name), 64))
         .await
         .unwrap();
     assert_eq!(

@@ -3,7 +3,7 @@ use crate::storage::{
     ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
     CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
     GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
-    GraphStore, IdentityCount, Inspection, StatusCount, StoredCronOccurrence, StoredCronSchedule,
+    GraphStore, Inspection, NameCount, StatusCount, StoredCronOccurrence, StoredCronSchedule,
     StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
     TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
 };
@@ -67,8 +67,8 @@ impl TaskStore for MeteredStore {
     fn sql_store(&self) -> Option<crate::storage::SqlTaskStore> {
         self.inner.sql_store()
     }
-    fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>> {
-        self.inner.identity_census()
+    fn name_census(&self) -> TaskFuture<'_, Result<Vec<NameCount>, TaskStoreError>> {
+        self.inner.name_census()
     }
     fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>> {
         self.inner.status_census()

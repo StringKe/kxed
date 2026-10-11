@@ -45,7 +45,7 @@ impl SqlTaskStore {
             const_hex::encode(incarnation).into(),
             FORMAT.into(),
             crate::storage::sql::condition::key_column(schedule.task_type.kind).into(),
-            schedule.task_type.identity.clone().into(),
+            schedule.task_type.name.clone().into(),
             i64::from(schedule.task_type.version).into(),
             schedule.input.to_vec().into(),
             const_hex::encode(schedule.fingerprint).into(),
@@ -149,7 +149,7 @@ impl SqlTaskStore {
                     schedule.task_type.kind,
                 )),
             )
-            .and_where(Expr::col("identity").eq(schedule.task_type.identity.clone()))
+            .and_where(Expr::col("identity").eq(schedule.task_type.name.clone()))
             .and_where(Expr::col("version").eq(i64::from(schedule.task_type.version)))
             .and_where(Expr::col("state").is_in([0_i64, 2_i64]))
             .and_where(match cursor {

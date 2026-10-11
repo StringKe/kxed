@@ -23,7 +23,7 @@ pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: StoredTaskType {
             kind: 100,
-            identity: "transaction_test".into(),
+            name: "transaction_test".into(),
             version: 1,
         },
         input: Bytes::from_static(input),
@@ -193,7 +193,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
             id,
             task_type: StoredTaskType {
                 kind: 100,
-                identity: "idle_transaction_test".into(),
+                name: "idle_transaction_test".into(),
                 version: 1,
             },
             input: Bytes::from_static(b"original"),

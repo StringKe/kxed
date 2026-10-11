@@ -38,7 +38,7 @@ fn declarations_are_ordered_independently_of_link_order() {
         Some("tests::Normal")
     );
     assert_eq!(
-        tasks.get_by_identity("tests::Reduce").map(|item| item.key),
+        tasks.get_by_name("tests::Reduce").map(|item| item.key),
         Some(5003)
     );
 }
@@ -57,7 +57,7 @@ fn an_alias_resolves_by_its_own_key_and_identity() {
         Some("tests::NewName")
     );
     assert_eq!(
-        tasks.get_by_identity("tests::OldName").map(|item| item.key),
+        tasks.get_by_name("tests::OldName").map(|item| item.key),
         Some(key_of("tests::NewName"))
     );
 }
@@ -75,8 +75,8 @@ fn an_alias_that_collides_with_another_identity_is_rejected() {
     });
     assert!(matches!(
         Tasks::build([first, second]),
-        Err(TaskRegistryError::DuplicateIdentity {
-            identity: "tests::A",
+        Err(TaskRegistryError::DuplicateName {
+            name: "tests::A",
             ..
         })
     ));
@@ -97,8 +97,8 @@ fn two_declarations_cannot_alias_the_same_old_identity() {
     });
     assert_eq!(
         Tasks::build([first, second]).err(),
-        Some(TaskRegistryError::DuplicateIdentity {
-            identity: "tests::Old",
+        Some(TaskRegistryError::DuplicateName {
+            name: "tests::Old",
             first_source: "app::first::A",
             second_source: "app::second::B",
         })
@@ -114,8 +114,8 @@ fn an_alias_equal_to_its_own_identity_is_rejected() {
     });
     assert!(matches!(
         Tasks::build([renamed]),
-        Err(TaskRegistryError::DuplicateIdentity {
-            identity: "tests::Same",
+        Err(TaskRegistryError::DuplicateName {
+            name: "tests::Same",
             ..
         })
     ));
@@ -145,13 +145,13 @@ fn invalid_metadata_fails_before_installation() {
     let invalid = leak(declaration(5001, "tests invalid", TaskMode::Normal));
     assert!(matches!(
         Tasks::build([invalid]),
-        Err(TaskRegistryError::InvalidIdentity { .. })
+        Err(TaskRegistryError::InvalidName { .. })
     ));
 }
 
-/// 两个 module 里的同名类型得到同一个缺省 identity：报错要指出两处声明，而不是把同一个 identity 报成键冲突。
+/// 两个 module 里的同名类型得到同一个缺省名字：报错要指出两处声明与 `name = ".."` 的改法，而不是报成键冲突。
 #[test]
-fn duplicate_identity_names_both_declaration_sources() {
+fn a_duplicate_name_names_both_declaration_sources() {
     let first = leak(TaskDeclaration {
         source: "app::billing::Export",
         ..declaration(5001, "app::Export", TaskMode::Normal)
@@ -165,15 +165,15 @@ fn duplicate_identity_names_both_declaration_sources() {
         .expect("duplicate identity");
     assert_eq!(
         error,
-        TaskRegistryError::DuplicateIdentity {
-            identity: "app::Export",
+        TaskRegistryError::DuplicateName {
+            name: "app::Export",
             first_source: "app::billing::Export",
             second_source: "app::reports::Export",
         }
     );
     let message = error.to_string();
-    assert!(
-        message.contains("app::billing::Export") && message.contains("app::reports::Export"),
-        "{message}"
+    assert_eq!(
+        message,
+        "Task name `app::Export` is declared twice: app::billing::Export and app::reports::Export; give one of them #[task(name = \"..\")]"
     );
 }

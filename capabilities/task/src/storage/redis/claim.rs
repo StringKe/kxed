@@ -124,7 +124,7 @@ mod tests {
             id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
             task_type: StoredTaskType {
                 kind: 100,
-                identity: "redis-claim".into(),
+                name: "redis-claim".into(),
                 version: 1,
             },
             input: input.clone(),

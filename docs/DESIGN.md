@@ -533,7 +533,7 @@ server-side Event 也使用 Fabric topic 路由，但本进程 subscriber 已由
 
 下面的进程内 queue、ledger、owner 控制及 Seen handoff 描述执行缓存和显式内存服务。未安装 TaskStore 的独立 TaskPlugin 或 TaskService 使用该内存服务；其 Lost、result retention 与 timer 停机规则不替代持久存储的公开状态。
 
-`kxed-task::validate_registry()` 首次访问 inventory 时拒绝 reserved kind、duplicate kind/identity、非法 mode、非法或重复 Cron declaration，并缓存 `kind -> TaskReg` 和 identity 索引。所有 public constructor 与 facade 共用该 fallible cache；remote decode 热路径只做 O(1) lookup。`TaskPlugin` 管理 ready/scheduled queue、runner、Cron owner、root coordinator、result ledger 和双 admission gate，通过 `TaskRouteAdapter` 接入 host 的执行路由。
+`kxed-task::validate_registry()` 首次访问 inventory 时拒绝 reserved kind、重复的 kind 或名字、非法 mode、非法或重复 Cron declaration，并缓存 `kind -> TaskReg` 和名字索引；重名报错给出两处声明的位置与 `#[task(name = "..")]` 的改法。所有 public constructor 与 facade 共用该 fallible cache；remote decode 热路径只做 O(1) lookup。`TaskPlugin` 管理 ready/scheduled queue、runner、Cron owner、root coordinator、result ledger 和双 admission gate，通过 `TaskRouteAdapter` 接入 host 的执行路由。
 
 TaskPlugin 在 start 登记 managed scheduler supervisor。它在首次 poll 检查 scheduler，之后每 50ms 复查 scheduler 与存储 dispatcher；非预期退出关闭 Task admission，并由 TaskGroup 记录 health failure。TaskService 显式关闭后，supervisor 保留到 plugin stop token 到达，不把已请求的关闭报成运行故障。scheduler 的 join 始终由 TaskService 完成。
 

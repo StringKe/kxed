@@ -63,7 +63,7 @@ pub struct TaskSettings {
     pub storage_lease_duration: Duration,
     /// 空闲时的领取间隔；`None` 取 100ms 与 `storage_lease_duration / 3` 的较小者，读取用 [`Self::storage_poll_interval`]。
     pub storage_poll_interval: Option<Duration>,
-    /// 整表扫描的预算：start 时的存储健康检查与 identity 普查、`TaskService::backlog()`。
+    /// 整表扫描的预算：start 时的存储健康检查与名字普查、`TaskService::backlog()`。
     /// 耗时随行数增长，不能套用单次控制操作的 `control_deadline`。
     pub storage_startup_deadline: Duration,
     /// 显式配置的队列：只用来改并发或关闭领取。`#[task(queue)]` 声明过的队列不配置也存在；配置了却没有任何声明的队列名启动失败。

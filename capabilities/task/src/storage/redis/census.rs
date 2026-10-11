@@ -1,6 +1,6 @@
 use super::record::{corrupt, key_text};
 use super::{scripts, RedisTaskStore};
-use crate::storage::{IdentityCount, StatusCount, TaskStoreError};
+use crate::storage::{NameCount, StatusCount, TaskStoreError};
 use crate::TaskStatus;
 use serde::Deserialize;
 
@@ -27,14 +27,14 @@ struct Declared {
 
 impl RedisTaskStore {
     /// 每个记录过的声明各数一次 ready 集合，不扫描键空间。
-    pub(super) async fn census(&self) -> Result<Vec<IdentityCount>, TaskStoreError> {
+    pub(super) async fn census(&self) -> Result<Vec<NameCount>, TaskStoreError> {
         Ok(self
             .declarations()
             .await?
             .into_iter()
-            .map(|(declared, pending, _)| IdentityCount {
+            .map(|(declared, pending, _)| NameCount {
                 key: declared.kind,
-                identity: declared.identity,
+                name: declared.identity,
                 version: declared.version,
                 pending,
             })
@@ -54,7 +54,7 @@ impl RedisTaskStore {
                 if records > 0 {
                     counts.push(StatusCount {
                         key: declared.kind,
-                        identity: declared.identity.clone(),
+                        name: declared.identity.clone(),
                         version: declared.version,
                         status,
                         records,

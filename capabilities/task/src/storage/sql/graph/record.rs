@@ -48,7 +48,7 @@ pub(super) fn decode(row: QueryResult) -> Result<StoredGraph, TaskStoreError> {
             kind: crate::storage::sql::condition::key_from_column(
                 row.try_get::<i64>("", "child_kind").map_err(corrupt)?,
             ),
-            identity: row.try_get("", "child_identity").map_err(corrupt)?,
+            name: row.try_get("", "child_identity").map_err(corrupt)?,
             version: number("child_version")?,
         },
         child_result_bytes: number("child_result_bytes")? as usize,

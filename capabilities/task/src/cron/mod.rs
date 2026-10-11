@@ -21,7 +21,7 @@ pub use id::{
 
 pub const MAX_CRON_OCCURRENCE_PAGE: usize = 32;
 pub const MAX_CRON_SCHEDULE_PAGE: usize = 256;
-/// 与 Task identity 上限相同：`App::cron` 以 identity 为计划名，任何合法 identity 都要能直接当名字用。
+/// 与 Task 名字上限相同：`App::cron` 以 Task 的名字为计划名，任何合法的 Task 名字都要能直接当计划名用。
 pub const MAX_CRON_NAME_BYTES: usize = 256;
 
 pub(crate) fn name_fits(name: &str) -> bool {

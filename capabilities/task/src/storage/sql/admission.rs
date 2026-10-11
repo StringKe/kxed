@@ -227,7 +227,7 @@ impl SqlTaskStore {
             const_hex::encode(incarnation).into(),
             FORMAT.into(),
             super::condition::key_column(task.task_type.kind).into(),
-            task.task_type.identity.clone().into(),
+            task.task_type.name.clone().into(),
             i64::from(task.task_type.version).into(),
             task.input.to_vec().into(),
             self.admitted_due(task),

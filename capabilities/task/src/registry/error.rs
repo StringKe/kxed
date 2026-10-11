@@ -5,11 +5,8 @@ use crate::TaskMode;
 pub enum TaskRegistrationError {
     #[error("Task key {0} is already registered")]
     DuplicateKey(u64),
-    #[error("Task name `{identity}` is declared twice; give one of them #[task(name = \"..\")]")]
-    DuplicateIdentity {
-        identity: &'static str,
-        version: u32,
-    },
+    #[error("Task name `{name}` is declared twice; give one of them #[task(name = \"..\")]")]
+    DuplicateName { name: &'static str, version: u32 },
     #[error("Task key {key} declares incompatible mode {declared:?}")]
     ModeMismatch { key: u64, declared: TaskMode },
     #[error("Task child key {key} is not registered")]
@@ -20,19 +17,21 @@ pub enum TaskRegistrationError {
     ChildTypeMismatch { key: u64 },
     #[error("Task key {key} is reserved")]
     ReservedKey { key: u64 },
-    #[error("Task key {key} has an invalid identity")]
-    InvalidIdentity { key: u64 },
+    #[error(
+        "Task key {key} has an invalid name: it must be 1 to 256 ASCII bytes without whitespace"
+    )]
+    InvalidName { key: u64 },
     #[error("Task key {key} has an invalid schema version")]
     InvalidVersion { key: u64 },
-    #[error("Task {identity} declares max_input = {declared}; it must be between 1 and {limit} bytes (MAX_TASK_INPUT_BYTES), so pass larger data by reference")]
+    #[error("Task `{name}` declares max_input = {declared}; it must be between 1 and {limit} bytes (MAX_TASK_INPUT_BYTES), so pass larger data by reference")]
     InvalidInputLimit {
-        identity: &'static str,
+        name: &'static str,
         declared: usize,
         limit: usize,
     },
-    #[error("Task {identity} declares max_result = {declared}; it must be between {min} and {limit} bytes (MAX_TASK_RESULT_BYTES), so return larger data by reference")]
+    #[error("Task `{name}` declares max_result = {declared}; it must be between {min} and {limit} bytes (MAX_TASK_RESULT_BYTES), so return larger data by reference")]
     InvalidResultLimit {
-        identity: &'static str,
+        name: &'static str,
         declared: usize,
         min: usize,
         limit: usize,

@@ -226,7 +226,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
         )
         .map_err(|error| error.to_string())?;
         service
-            .census_identities(self.settings.storage_startup_deadline)
+            .census_names(self.settings.storage_startup_deadline)
             .await;
         let scope = self.store_scope(&ctx.app_state());
         service.attach_store_scope(scope.clone());

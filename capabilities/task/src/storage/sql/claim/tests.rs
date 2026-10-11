@@ -61,7 +61,7 @@ impl Driver for SlowPages {
 fn task_type() -> StoredTaskType {
     StoredTaskType {
         kind: 100,
-        identity: "claim_paging_test".into(),
+        name: "claim_paging_test".into(),
         version: 1,
     }
 }

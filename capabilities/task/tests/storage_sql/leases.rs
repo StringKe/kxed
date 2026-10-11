@@ -163,7 +163,7 @@ async fn release_preserves_the_fence_and_allows_immediate_handoff() {
 async fn claims_filter_unknown_declarations_and_future_tasks() {
     let fixture = DatabaseFixture::new().await;
     let mut unknown = admission();
-    unknown.task_type.identity = "unsupported".into();
+    unknown.task_type.name = "unsupported".into();
     fixture.store.admit(unknown).await.unwrap();
     let mut future = admission();
     future.due_unix_millis = i64::MAX;

@@ -13,7 +13,7 @@ const CHILDREN: &str = "kxed_task_graph_children";
 fn definition(mode: TaskMode) -> GraphDefinition {
     let mut child_type = declaration();
     child_type.kind += 1;
-    child_type.identity = "audited_child".into();
+    child_type.name = "audited_child".into();
     GraphDefinition {
         mode,
         child_type,

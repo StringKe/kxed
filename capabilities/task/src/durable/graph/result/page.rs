@@ -76,7 +76,7 @@ fn reserve(root: &GraphExecution) -> Result<(usize, Option<ByteLease>), TaskStor
         .and_then(|bytes| bytes.checked_add(root.child.result_limit))
         .and_then(|bytes| bytes.checked_add(std::mem::size_of::<StoredGraphChild>()))
         .and_then(|bytes| bytes.checked_add(crate::MAX_TASK_KEY_BYTES))
-        .and_then(|bytes| bytes.checked_add(root.child.declaration.identity.len()))
+        .and_then(|bytes| bytes.checked_add(root.child.declaration.name.len()))
         .ok_or(TaskStoreError::InvalidRecord)?;
     Ok(reserve_page(
         &root.shared.graph_bytes_pool,

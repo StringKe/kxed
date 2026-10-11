@@ -117,7 +117,7 @@ async fn a_cancel_that_expires_in_the_control_queue_is_not_applied() {
         id: TaskId::from_bytes([9; 16]),
         task_type: crate::storage::StoredTaskType {
             kind: 100,
-            identity: "control_gate_test".into(),
+            name: "control_gate_test".into(),
             version: 1,
         },
         fingerprint: *blake3::hash(&input).as_bytes(),

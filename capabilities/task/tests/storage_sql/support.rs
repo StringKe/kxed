@@ -96,7 +96,7 @@ pub async fn connect(url: &str) -> DatabaseConnection {
 pub fn declaration() -> StoredTaskType {
     StoredTaskType {
         kind: 100,
-        identity: "storage_test".into(),
+        name: "storage_test".into(),
         version: 1,
     }
 }

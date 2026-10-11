@@ -130,12 +130,12 @@ async fn occurrences(
     let template = template::Template::decode(&schedule.admission.input)?;
     let declaration = &schedule.admission.task_type;
     let target = registry
-        .cron_target(declaration.kind, &declaration.identity, declaration.version)
+        .cron_target(declaration.kind, &declaration.name, declaration.version)
         .ok_or(TaskStoreError::CorruptRecord)?;
     if target.runner.mode() != template.mode
         || template.payload.len() > target.max_input_bytes
         || template.options()?.result_limit() > target.max_result_bytes
-        || template.id(&declaration.identity, declaration.version)? != schedule.admission.id
+        || template.id(&declaration.name, declaration.version)? != schedule.admission.id
     {
         return Err(TaskStoreError::CorruptRecord);
     }

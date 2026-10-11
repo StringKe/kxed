@@ -15,7 +15,7 @@ fn admission() -> TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: StoredTaskType {
             kind: 100,
-            identity: "storage_logs".into(),
+            name: "storage_logs".into(),
             version: 1,
         },
         input: Bytes::from_static(b"payload"),

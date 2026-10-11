@@ -14,8 +14,8 @@ pub struct DeadLetterPosition {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetterScan {
-    /// 只列出这一声明 identity 的死信；`None` 列出全部。
-    pub identity: Option<String>,
+    /// 只列出这一声明名字的死信；`None` 列出全部。
+    pub name: Option<String>,
     pub after: Option<DeadLetterPosition>,
     pub limit: usize,
 }

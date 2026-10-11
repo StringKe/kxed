@@ -81,17 +81,17 @@ pub enum ResidentError {
     NotRegistered,
 }
 
-/// 一条 `#[resident]` 声明的可定位身份。冲突报错只给 `NAME` 不够：两个
+/// 一条 `#[resident]` 声明的位置、名字与键。冲突报错只给 `NAME` 不够：两个
 /// module 的同名类型省略 `name` 时 `NAME` 与 `KEY` 都相同，只有类型路径能区分。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ResidentIdentity {
+pub struct DeclaredResident {
     /// 声明处的 `module_path!()::TypeName`。
     pub type_path: &'static str,
     pub name: &'static str,
     pub key: u64,
 }
 
-impl Display for ResidentIdentity {
+impl Display for DeclaredResident {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
@@ -109,8 +109,8 @@ pub enum ResidentRegistrationError {
     #[error("resident key {key} is derived by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them")]
     DuplicateKey {
         key: u64,
-        first: ResidentIdentity,
-        second: ResidentIdentity,
+        first: DeclaredResident,
+        second: DeclaredResident,
     },
     /// 同一 Resident 的两种消息派生出同一个消息键（消息类型同名）。
     #[error("resident {name} handles two messages with the same key: {first} and {second}; write #[handles(name = \"..\")] with a different name on one of them")]
@@ -123,8 +123,8 @@ pub enum ResidentRegistrationError {
     #[error("resident name {name} is declared by both {first} and {second}; write #[resident(name = \"..\")] with a different name on one of them")]
     DuplicateName {
         name: &'static str,
-        first: ResidentIdentity,
-        second: ResidentIdentity,
+        first: DeclaredResident,
+        second: DeclaredResident,
     },
     /// 名字为空、含空白字符、非 ASCII 或超长。
     #[error("resident key {key} has invalid name {name:?}; use non-empty ASCII without whitespace, at most 256 bytes")]

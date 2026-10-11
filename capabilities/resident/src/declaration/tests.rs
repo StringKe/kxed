@@ -33,8 +33,8 @@ fn rejects_duplicate_key_across_names() {
         validate([&*first, &*second]),
         Err(ResidentRegistrationError::DuplicateKey {
             key: 1_000,
-            first: first.identity(),
-            second: second.identity(),
+            first: first.declared(),
+            second: second.declared(),
         })
     );
 }
@@ -50,8 +50,8 @@ fn a_duplicate_name_names_both_declarations_and_the_fix() {
         error,
         ResidentRegistrationError::DuplicateName {
             name: "Room",
-            first: first.identity(),
-            second: second.identity(),
+            first: first.declared(),
+            second: second.declared(),
         }
     );
     let message = error.to_string();

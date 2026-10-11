@@ -19,7 +19,7 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节，必须对应已编译驱动 |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
-| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查、启动时的 identity 普查与运行期 `TaskService::backlog()` 的整次普查同样使用这个预算（`TaskSettings::storage_startup_deadline`），`backlog()` 超过它返回 `TaskControlError::Timeout` |
+| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查、启动时的声明名字普查（`name_census`）与运行期 `TaskService::backlog()` 的整次普查同样使用这个预算（`TaskSettings::storage_startup_deadline`），`backlog()` 超过它返回 `TaskControlError::Timeout` |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s，用于连接与池获取 |
 
 facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。URL 的 scheme 受支持而对应 feature 没有打开时返回 `TaskStoreError::FeatureDisabled`，错误文本同时写出 `kxed-task` feature 与 facade feature 名；不认识的 scheme 返回 `UnsupportedBackend`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储，也不要求配置它。
@@ -460,9 +460,9 @@ Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软�
 
 ## 接纳与幂等
 
-`admit` 接收 TaskId、声明 identity/version/kind（声明不带版本号，`version` 恒为 1，只是记录格式里保留的一列，store 原样存取并参与同一声明的等值匹配，不表达兼容范围）、编码输入、到期时间和 frozen-options fingerprint，返回存储确认的 TaskId。TaskId 和幂等键在 namespace 内唯一。没有幂等键时，各个 TaskId 对应独立记录。
+`admit` 接收 TaskId、声明名字/version/kind（声明不带版本号，`version` 恒为 1，只是记录格式里保留的一列，store 原样存取并参与同一声明的等值匹配，不表达兼容范围）、编码输入、到期时间和 frozen-options fingerprint，返回存储确认的 TaskId。TaskId 和幂等键在 namespace 内唯一。没有幂等键时，各个 TaskId 对应独立记录。
 
-幂等键是 32 字节摘要。调用方先把业务键与声明 identity 纳入摘要，避免不同声明共享业务字符串时互相冲突。相同键、声明和 fingerprint 返回原 TaskId；内容不一致返回 `IdempotencyConflict`。fingerprint 由调用方对输入和冻结的执行选项计算。存储不解释业务 payload，也不替调用方推断等价选项。
+幂等键是 32 字节摘要。调用方先把业务键与声明名字纳入摘要，避免不同声明共享业务字符串时互相冲突。相同键、声明和 fingerprint 返回原 TaskId；内容不一致返回 `IdempotencyConflict`。fingerprint 由调用方对输入和冻结的执行选项计算。存储不解释业务 payload，也不替调用方推断等价选项。
 
 幂等键在原记录过期后可以重用。重用只把键改指新记录：原记录失去幂等键但保留到 prune 的宽限期结束，期间按 id 读仍是 `Expired`（410），不会因为同键重提提前读成不存在。同 TaskId 的过期记录则直接被新记录替换。
 
@@ -474,7 +474,7 @@ SQLite 与 MySQL 的接纳、检查点与结算合并在 group commit 队列里�
 
 接纳写入与后续确认之间可能发生连接中断。`CommitUnknown(TaskId)` 表示无法确定提交结果，不能当成未接纳。调用方保留该 TaskId，以相同声明、fingerprint 和幂等键重试。数据库错误不包含连接串、SQL、输入、结果或底层错误文本。
 
-初始状态为 `Queued` 或 `Scheduled`。输入与结果分别最多 131072 字节。声明 kind 必须大于 31，version 为 1（大于 0 的校验只拒绝损坏记录），identity 为不含空白或 NUL 的 ASCII 字符串，长度不超过 256 字节。
+初始状态为 `Queued` 或 `Scheduled`。输入与结果分别最多 131072 字节。声明 kind 必须大于 31，version 为 1（大于 0 的校验只拒绝损坏记录），名字 `name` 为不含空白或 NUL 的 ASCII 字符串，长度不超过 256 字节。
 
 ## 租约与执行权
 
@@ -514,7 +514,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 | 方法 | 合同 |
 |------|------|
-| `list_dead(scan)` | 只返回本 namespace 中未过保留期的死信，按 `(dead_unix_millis, id)` 升序，从 `after` 之后开始，最多 `limit`（1..=256）条；`identity` 有值时只列这一声明 |
+| `list_dead(scan)` | 只返回本 namespace 中未过保留期的死信，按 `(dead_unix_millis, id)` 升序，从 `after` 之后开始，最多 `limit`（1..=256）条；`name` 有值时只列这一声明 |
 | `requeue_dead(id, replacement)` | 在一次原子写入里删除仍是死信的 `id` 并接纳 `replacement`，死信上的幂等键随之指向新记录；`id` 已不是死信时返回 `false`，不写入。并发重投同一死信只有一次返回 `true` |
 | `purge_dead(ids, actor)` | 把仍是死信的记录的 `expires` 改为当前时刻并记更新者，返回作用条数；之后由 `prune` 按终态记录回收，宽限期内读作 `Expired` |
 

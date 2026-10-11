@@ -2,7 +2,7 @@ use super::{admission, claim, declaration, Store};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_core::TraceContext;
-use kxed_task::storage::{IdentityCount, StatusCount, StoredTaskType, TaskAdmission, TaskClaim};
+use kxed_task::storage::{NameCount, StatusCount, StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_task::TaskStatus;
 use std::time::Duration;
 
@@ -35,11 +35,11 @@ pub async fn the_trace_context_survives_admission_and_claim(store: Store, other:
     }
 }
 
-/// 普查按 (key, identity, version) 只数未结束的记录；已取消的终态记录不计入。
-pub async fn identity_census_counts_unfinished_records_per_declaration(store: Store, other: Store) {
+/// 普查按 (key, name, version) 只数未结束的记录；已取消的终态记录不计入。
+pub async fn name_census_counts_unfinished_records_per_declaration(store: Store, other: Store) {
     let renamed = StoredTaskType {
         kind: 401,
-        identity: "store_contract::Renamed".into(),
+        name: "store_contract::Renamed".into(),
         version: 2,
     };
     for _ in 0..2 {
@@ -64,11 +64,11 @@ pub async fn identity_census_counts_unfinished_records_per_declaration(store: St
         )
         .await
         .unwrap();
-    let mut counts = other.identity_census().await.unwrap();
+    let mut counts = other.name_census().await.unwrap();
     counts.sort_by_key(|count| count.key);
-    let expected = [(declaration(), 2), (renamed, 1)].map(|(declared, pending)| IdentityCount {
+    let expected = [(declaration(), 2), (renamed, 1)].map(|(declared, pending)| NameCount {
         key: declared.kind,
-        identity: declared.identity,
+        name: declared.name,
         version: declared.version,
         pending,
     });
@@ -115,7 +115,7 @@ pub async fn status_census_counts_unfinished_records_per_status(store: Store, ot
     counts.sort_by_key(|count| rank(count.status));
     let expected = order.map(|status| StatusCount {
         key: declaration().kind,
-        identity: declaration().identity,
+        name: declaration().name,
         version: declaration().version,
         status,
         records: 1,

@@ -30,7 +30,7 @@ async fn a_request_still_queued_at_shutdown_is_answered_as_closed() {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: StoredTaskType {
             kind: 100,
-            identity: "linked_shutdown_test".into(),
+            name: "linked_shutdown_test".into(),
             version: 1,
         },
         fingerprint: *blake3::hash(&input).as_bytes(),

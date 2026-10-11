@@ -83,7 +83,7 @@ async fn doom(service: &TaskService, fixture: &DatabaseFixture, seed: u32) -> Ta
 async fn bury_corrupt(fixture: &DatabaseFixture) -> TaskId {
     let task_type = StoredTaskType {
         kind: 44_439,
-        identity: "test.dead-letter.corrupt".into(),
+        name: "test.dead-letter.corrupt".into(),
         version: 1,
     };
     let id = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());

@@ -17,10 +17,11 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     type Output: Serialize + DeserializeOwned + Send + Sync + 'static;
     type Error: Serialize + DeserializeOwned + Send + Sync + 'static;
 
-    /// `IDENTITY` 的 64 位稳定键，持久化记录与远端执行请求按它找 handler。
+    /// `IDENTITY`（声明的 `name`）的 64 位稳定键，持久化记录与远端执行请求按它找 handler。
     const KEY: u64;
+    /// 声明的跨进程名字，即 `#[task(name = "..")]`，缺省为类型名。
     const IDENTITY: &'static str;
-    /// 改名前的旧 identity；持久化记录或滚动升级中的旧进程用旧 identity 时仍能匹配到本 Task。
+    /// 改名前的旧名字；持久化记录或滚动升级中的旧进程用旧名字时仍能匹配到本 Task。
     const ALIASES: &'static [&'static str] = &[];
     /// 载荷按字段名编码，兼容性只按 serde 规则判断，声明不再带版本号。
     #[doc(hidden)]

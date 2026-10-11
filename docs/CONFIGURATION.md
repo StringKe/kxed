@@ -345,7 +345,7 @@ ConfigLoader::with_default
 | `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md)。scheme 受支持但本次构建没开对应 feature 时启动报 `TaskStoreError::FeatureDisabled`，错误写出 kxed-task feature 与 facade feature 名（如 `task-postgres`、`task-mysql`、`task-redis-rustls`）；不认识的 scheme 报 `UnsupportedBackend`。默认 assembly 在应用有 Task 声明或 durable 订阅者时打开 Task 存储；两者都没有时，只在它指向缺省文件与内存 SQLite 以外的 SQL 库时打开，供 `.within(&txn)` 加入业务事务 |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-`；共用一个 Task 库的不同应用必须使用不同的 namespace，否则会扫描、领取对方的记录 |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
-| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s；覆盖自建连接的初始化与健康检查，也是注入存储在 start 时健康检查的预算；同时约束启动时的 identity 普查与 `TaskService::backlog()` 整次普查，超过返回 `Timeout` |
+| `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s；覆盖自建连接的初始化与健康检查，也是注入存储在 start 时健康检查的预算；同时约束启动时的声明名字普查（`name_census`）与 `TaskService::backlog()` 整次普查，超过返回 `Timeout` |
 | `tasks.storage.connect_timeout` | `KXED__TASKS__STORAGE__CONNECT_TIMEOUT` | `5s`，大于 0 且不超过 300s |
 | `tasks.storage.lease_duration` | `KXED__TASKS__STORAGE__LEASE_DURATION` | `30s`，范围 1ms 到 24h；持久 TaskService 要求至少为 `tasks.control_timeout` 的三倍 |
 | `tasks.storage.poll_interval` | `KXED__TASKS__STORAGE__POLL_INTERVAL` | 未设置时取 min(`100ms`, 租期 / 3)；显式值大于 0 且不超过租期的三分之一；约束空闲存储扫描和控制状态轮询，本机接纳或执行槽位释放会立即唤醒领取；执行中的任务和已确认的 linked 取消监听不按它轮询，取消与终态经完成提示发现，提示丢失时由续租或租期兜底查询发现 |

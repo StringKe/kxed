@@ -790,7 +790,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
 
-`TaskPlugin` 启动时普查一次存储（`TaskStore::identity_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
+`TaskPlugin` 启动时普查一次存储（`TaskStore::name_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
 
 Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型按 cardinality 分开。`#[task]` 把可序列化输入、静态名字、mode、handler bridge 和结果上限注册到进程级 `Tasks` declaration set；`TaskPlugin` 和 direct `TaskService` 创建时校验并安装同一集合。Cron 不作为类型级 declaration，因为带字段 Task 必须由调用方提供具体实例；调用方以同一个 Task 类型和实例调用 `schedule_cron`。`ctx.submit(task)` 每次接纳一个 Task instance 并返回 `TaskHandle<T>`；`schedule_cron(schedule, task)` 接受表达式字符串或 `CronSchedule`（`IntoCronSchedule`），注册一个 schedule 并返回 `CronHandle<T>`。同内容重复注册复用已有计划；`declare_cron` 按名字对账，同名计划内容变化时替换旧计划（第 7.5 节）。`CronHandle<T>` 本身没有 Task result，每个 accepted occurrence 才创建一个独立 `TaskId` 和 `TaskHandle<T>`。不存在同时表示一次 Task 和无限 occurrence schedule 的 public `Trigger` enum。
 
@@ -1099,7 +1099,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 默认持久模式的任务、延时、Cron 游标、图状态与结果保存在应用选择的数据源中。进程失效后由其他进程按租约接管，旧租约不能提交终态。退出停止领取新任务，未提交终态的任务保留，被打断的 attempt 写回未开始并回到 `Queued`，不把尚未到期的 timer 写成取消。数据库确认丢失返回带 TaskId 的 `CommitUnknown`，调用方查询或按原幂等 key 重提。写入确定没有开始时返回 `Overloaded`（控制面取消在并发闸门排队时到期）或 `Closed`（退出时仍未取出的关联取消接纳），调用方可以直接重试；取消闸门排队到期与结果轮询名额用尽计入 `kxed_task_control_rejected_total{reason="storage_gate|result_polls"}`。执行至少一次，业务副作用不保证只执行一次。
 
-持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。`TaskStore` trait 的必需方法包括 `hold_unexplained(lease)`（在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`）、`clock()`（存储时钟，unix 毫秒）与 `identity_census()`（本 namespace 内未结束记录按（键, identity, version）的计数，SQL 是一条带 `state < 6` 的 `GROUP BY`，Redis 按声明累加 ready 集合，被 wake 挪进 `:parked` 的图 child 不计入）；`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
+持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。`TaskStore` trait 的必需方法包括 `hold_unexplained(lease)`（在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`）、`clock()`（存储时钟，unix 毫秒）与 `name_census()`（本 namespace 内未结束记录按（键, 名字, 记录格式版本）的计数 `NameCount { key, name, version, pending }`，SQL 是一条带 `state < 6` 的 `GROUP BY`，Redis 按声明累加 ready 集合，被 wake 挪进 `:parked` 的图 child 不计入）；`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
 
 Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的四个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`，`class()` 是唯一的判定，`may_have_executed()` 由它推出。`class()` 的取值：
 
@@ -1190,7 +1190,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 本机 dispatch 在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。调用方的统一 deadline 取 `dispatch.timeout`（默认 5s，100ms..=10m）；远端 dispatch 在接收侧按本机同一配置另设上限，不依赖调用方的取消送达：到期丢弃业务 future，调用方得到 504 `dispatch_timeout`，不改投其他进程。集群内各进程的 `dispatch.timeout` 必须一致，执行侧按本机值截断。
 
-业务函数 panic 时，本机调用与远端执行得到同一结局：调用方收到 `DispatchError::Panic`（转成 `AppErr` 是 500 `dispatch_panic`，`Indeterminate`），调用方所在的 HTTP、WebSocket 或 TCP 连接不受影响；panic 所在的执行进程增加 `kxed_handler_panic_total`，并写一条带 dispatch identity 的 error 日志。
+业务函数 panic 时，本机调用与远端执行得到同一结局：调用方收到 `DispatchError::Panic`（转成 `AppErr` 是 500 `dispatch_panic`，`Indeterminate`），调用方所在的 HTTP、WebSocket 或 TCP 连接不受影响；panic 所在的执行进程增加 `kxed_handler_panic_total`，并写一条 `handler panicked` error 日志，字段 `protocol` 为 `dispatch`、`handler` 为 dispatch 的名字。
 
 超时表示调用方停止等待，不证明本机或远端函数没有执行。具有副作用的result dispatch必须幂等。它不创建TaskId，不进入Task queue，不参与Task retry、result TTL或graph settlement。
 
@@ -1382,7 +1382,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 名字为 1..=256 个可见 ASCII 字符，不含空白，编译期校验。wire 上 Task、Resident 消息与 dispatch 按名字派生的 64 位键（`kxed_core::key_of`）区分，全部 dispatch 函数共用一个 wire kind `DISPATCH_KIND`，帧头带 8 字节 little-endian 键。框架内部的声明用 `kxed.` 前缀（例如 durable 投递 Task `kxed.event.durable`），不会与应用的名字相撞。`#[task]`、`#[event]`、`#[on]`、`#[dispatch]`、`#[resident]`、`#[handles]` 的旧参数 `identity`、`namespace`、`message`、`version` 与 `kind` 编译失败，报错写出改法：前三个改写成 `name = ".."`，`version` 删掉并给新字段加 `#[serde(default)]`（第 7.10 节），`kind` 由名字派生。
 
-同一 binary 内名字重复在启动前失败，报错写出两处声明的完整路径（`module_path::名字`）并给出改法：给其中一个写 `name = ".."`。两个声明的名字不同但派生出同一个 64 位键时同样启动失败。不同 crate 里的同名类型因为缺省名字相同会撞名，这时按报错给其中一个写 `name`。
+同一 binary 内名字重复在启动前失败，报错写出两处声明的完整路径（`module_path::名字`）并给出改法：给其中一个写 `name = ".."`，Task 与 dispatch 的报错分别以 `Task name` 与 `dispatch name` 开头、以 `give one of them #[task(name = "..")]` 或 `#[dispatch(name = "..")]` 结尾。两个声明的名字不同但派生出同一个 64 位键时同样启动失败。不同 crate 里的同名类型因为缺省名字相同会撞名，这时按报错给其中一个写 `name`。
 
 已上线的声明改类型名或函数名时按三步走：
 

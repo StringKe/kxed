@@ -53,8 +53,8 @@ impl SqlTaskStore {
             .order_by("dead_unix_millis", Order::Asc)
             .order_by("id", Order::Asc)
             .to_owned();
-        if let Some(identity) = scan.identity {
-            query.and_where(Expr::col("identity").eq(identity));
+        if let Some(name) = scan.name {
+            query.and_where(Expr::col("identity").eq(name));
         }
         if let Some(after) = scan.after {
             query
@@ -84,7 +84,7 @@ fn dead_letter(row: &QueryResult) -> Result<StoredDeadLetter, TaskStoreError> {
         kind: crate::storage::sql::condition::key_from_column(
             row.try_get::<i64>("", "kind").map_err(corrupt)?,
         ),
-        identity: row.try_get("", "identity").map_err(corrupt)?,
+        name: row.try_get("", "identity").map_err(corrupt)?,
         version: u32::try_from(row.try_get::<i64>("", "version").map_err(corrupt)?)
             .map_err(corrupt)?,
     };

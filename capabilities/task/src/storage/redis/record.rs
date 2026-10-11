@@ -72,7 +72,7 @@ impl Record {
             format: 1,
             id: admission.id.to_string(),
             kind: admission.task_type.kind,
-            identity: admission.task_type.identity.clone(),
+            identity: admission.task_type.name.clone(),
             version: admission.task_type.version,
             type_hash: declaration(&admission.task_type),
             fingerprint: const_hex::encode(admission.fingerprint),
@@ -106,7 +106,7 @@ impl Record {
     pub fn task_type(&self) -> Result<StoredTaskType, TaskStoreError> {
         let task_type = StoredTaskType {
             kind: self.kind,
-            identity: self.identity.clone(),
+            name: self.identity.clone(),
             version: self.version,
         };
         if self.format != 1 || !task_type.is_valid() || self.type_hash != declaration(&task_type) {
@@ -140,7 +140,7 @@ pub(super) fn declaration(task_type: &StoredTaskType) -> String {
     let mut digest = blake3::Hasher::new_derive_key("kxed.task.redis.declaration.v1");
     digest.update(&task_type.kind.to_le_bytes());
     digest.update(&task_type.version.to_le_bytes());
-    digest.update(task_type.identity.as_bytes());
+    digest.update(task_type.name.as_bytes());
     digest.finalize().to_hex().to_string()
 }
 

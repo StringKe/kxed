@@ -43,7 +43,7 @@ pub(super) fn run(
             Err(TaskStoreError::CorruptRecord) => {
                 let task_type = &record.admission.task_type;
                 let dead_letter = registry
-                    .cron_target(task_type.kind, &task_type.identity, task_type.version)
+                    .cron_target(task_type.kind, &task_type.name, task_type.version)
                     .is_some_and(|target| target.dead_letter);
                 return unexplained::record(&shared, &*store, token, task_type, dead_letter).await;
             }
@@ -74,7 +74,7 @@ fn interpret(registry: &Registry, record: &StoredTask) -> Result<Interpreted, Ta
     let admission = &record.admission;
     let declaration = &admission.task_type;
     let target = registry
-        .cron_target(declaration.kind, &declaration.identity, declaration.version)
+        .cron_target(declaration.kind, &declaration.name, declaration.version)
         .ok_or(TaskStoreError::CorruptRecord)?;
     let envelope = Envelope::decode(&admission.input)?;
     if target.runner.mode() != envelope.mode

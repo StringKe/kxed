@@ -1,19 +1,19 @@
 use super::{record, schema, SqlTaskStore, TaskStoreError, TABLE};
-use crate::storage::{IdentityCount, StatusCount};
+use crate::storage::{NameCount, StatusCount};
 use sea_orm::sea_query::{Expr, Query, SelectStatement};
 use sea_orm::{ConnectionTrait, QueryResult};
 
 impl SqlTaskStore {
     /// 一条按 namespace 过滤的 GROUP BY；带上 `PENDING` 字面谓词才能只读 due 索引收录的未结束行。
-    pub(super) async fn census(&self) -> Result<Vec<IdentityCount>, TaskStoreError> {
+    pub(super) async fn census(&self) -> Result<Vec<NameCount>, TaskStoreError> {
         let rows = self
             .unfinished_groups(&["kind", "identity", "version"])
             .await?;
         rows.into_iter()
             .map(|row| {
-                Ok(IdentityCount {
+                Ok(NameCount {
                     key: key(&row)?,
-                    identity: row.try_get("", "identity").map_err(corrupt)?,
+                    name: row.try_get("", "identity").map_err(corrupt)?,
                     version: version(&row)?,
                     pending: records(&row)?,
                 })
@@ -29,7 +29,7 @@ impl SqlTaskStore {
             .map(|row| {
                 Ok(StatusCount {
                     key: key(&row)?,
-                    identity: row.try_get("", "identity").map_err(corrupt)?,
+                    name: row.try_get("", "identity").map_err(corrupt)?,
                     version: version(&row)?,
                     status: record::status(row.try_get::<i64>("", "state").map_err(corrupt)?)?,
                     records: records(&row)?,

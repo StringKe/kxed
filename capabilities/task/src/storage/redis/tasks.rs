@@ -241,9 +241,9 @@ impl TaskStore for RedisTaskStore {
         })
     }
 
-    fn identity_census(
+    fn name_census(
         &self,
-    ) -> TaskFuture<'_, Result<Vec<crate::storage::IdentityCount>, TaskStoreError>> {
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::NameCount>, TaskStoreError>> {
         Box::pin(self.census())
     }
 

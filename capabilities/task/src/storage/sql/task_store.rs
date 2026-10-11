@@ -128,9 +128,9 @@ impl TaskStore for SqlTaskStore {
         self.background(|store| async move { store.database_clock().await })
     }
 
-    fn identity_census(
+    fn name_census(
         &self,
-    ) -> TaskFuture<'_, Result<Vec<crate::storage::IdentityCount>, TaskStoreError>> {
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::NameCount>, TaskStoreError>> {
         self.background(|store| async move { store.census().await })
     }
 

@@ -35,7 +35,7 @@ impl TaskService {
         let request = CronList {
             task_type: StoredTaskType {
                 kind: T::KEY,
-                identity: T::IDENTITY.to_owned(),
+                name: T::IDENTITY.to_owned(),
                 version: T::VERSION,
             },
             after,

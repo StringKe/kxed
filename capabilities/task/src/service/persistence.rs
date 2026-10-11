@@ -127,7 +127,7 @@ impl TaskService {
             id,
             task_type: StoredTaskType {
                 kind: T::KEY,
-                identity: T::IDENTITY.to_owned(),
+                name: T::IDENTITY.to_owned(),
                 version: T::VERSION,
             },
             input: envelope.encode().map_err(TaskSubmitError::Storage)?,

@@ -2,7 +2,7 @@
 //! `Resident` 类型」的擦除入口（docs/RESIDENT.md 第 2 节）。
 
 use crate::service::inbound::ErasedResident;
-use crate::{ResidentIdentity, ResidentRegistrationError};
+use crate::{DeclaredResident, ResidentRegistrationError};
 use kxed_fabric::MAX_PAYLOAD;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -35,8 +35,8 @@ pub struct ResidentDecl {
 inventory::collect!(ResidentDecl);
 
 impl ResidentDecl {
-    fn identity(&self) -> ResidentIdentity {
-        ResidentIdentity {
+    fn declared(&self) -> DeclaredResident {
+        DeclaredResident {
             type_path: self.type_path,
             name: self.name,
             key: self.key,
@@ -85,23 +85,23 @@ pub(crate) fn lookup(key: u64) -> Option<&'static RegisteredResident> {
 fn validate(
     declarations: impl IntoIterator<Item = &'static ResidentDecl>,
 ) -> Result<(), ResidentRegistrationError> {
-    let mut by_key: HashMap<u64, ResidentIdentity> = HashMap::new();
-    let mut by_name: HashMap<&'static str, ResidentIdentity> = HashMap::new();
+    let mut by_key: HashMap<u64, DeclaredResident> = HashMap::new();
+    let mut by_name: HashMap<&'static str, DeclaredResident> = HashMap::new();
     for decl in declarations {
         validate_one(decl)?;
-        let identity = decl.identity();
-        if let Some(first) = by_name.insert(decl.name, identity) {
+        let declared = decl.declared();
+        if let Some(first) = by_name.insert(decl.name, declared) {
             return Err(ResidentRegistrationError::DuplicateName {
                 name: decl.name,
                 first,
-                second: identity,
+                second: declared,
             });
         }
-        if let Some(first) = by_key.insert(decl.key, identity) {
+        if let Some(first) = by_key.insert(decl.key, declared) {
             return Err(ResidentRegistrationError::DuplicateKey {
                 key: decl.key,
                 first,
-                second: identity,
+                second: declared,
             });
         }
     }

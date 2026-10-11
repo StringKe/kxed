@@ -37,7 +37,7 @@ impl CronRecord {
             format: 1,
             id: schedule.id.to_string(),
             kind: schedule.task_type.kind,
-            identity: schedule.task_type.identity.clone(),
+            identity: schedule.task_type.name.clone(),
             version: schedule.task_type.version,
             type_hash: declaration(&schedule.task_type),
             fingerprint: const_hex::encode(schedule.fingerprint),
@@ -84,7 +84,7 @@ pub(super) fn decode(value: Value) -> Result<StoredCronSchedule, TaskStoreError>
     };
     let task_type = StoredTaskType {
         kind: record.kind,
-        identity: record.identity,
+        name: record.identity,
         version: record.version,
     };
     let admission = CronAdmission {

@@ -649,7 +649,7 @@ async fn run(self, _ctx: &TaskCtx) -> Result<u32, AppErr> {
 | 改动 | 迁移 |
 |---|---|
 | `TaskStore::inspect` 返回 `Inspection::{Found, Expired, Absent}`，`prune` 新增 `grace` 参数 | 同步两个签名 |
-| 新增必需方法 `hold_unexplained`、`clock`、`identity_census`，以及 supertrait `DeadLetterStore` | 自定义 store 补实现 |
+| 新增必需方法 `hold_unexplained`、`clock`、`identity_census`（之后改名 `name_census`，见 [declared-names-report](#declared-names-report)），以及 supertrait `DeadLetterStore` | 自定义 store 补实现 |
 | 新增必需方法 `status_census`，见 [task-backlog-status](#task-backlog-status) | 自定义 store 补实现，包装 store 转发 |
 | `TaskAdmission` 新增 `priority` 与 `trace: Option<TraceContext>` | 结构体字面量补这两个字段 |
 | `TaskStatus` 新增 `Dead` | 穷举匹配补分支 |
@@ -3318,12 +3318,30 @@ Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts
 
 ## declared-names-report
 
-引入提交：`bde6039b`（2026-10-10）
+引入提交：`bde6039b`（2026-10-10）、Unreleased
 
 跨进程声明名的宏参数已统一叫 `name`，预检报告、公开类型与指标随之改名，与认证身份 `kxed::identity::Identity` 不再撞名：报告每行的前缀 `identity:` 改为 `name:`，行内格式不变；`kxed::config::DeclaredIdentity` 改名 `DeclaredName`，字段 `identity` 改名 `name`；`IdentityKind` 改名 `NameKind`，变体不变；`ConfigReport::identities` 改名 `names`，排序键为 `(kind, owner, name)`。gauge `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`；`kxed_dispatch_schema_mismatch_total` 的 `reason` 取值 `identity` 改为 `name`。
 
+Task 存储 SPI、注册错误与 Resident 的公开类型同样改名，自定义或包装 `TaskStore` 的实现方与按变体匹配错误的代码受影响；存储列名与 Redis 记录字段不变，已落库的数据不用迁移：
+
+| 旧写法 | 新写法 |
+|---|---|
+| `TaskStore::identity_census()` | `TaskStore::name_census()` |
+| `kxed::task::storage::IdentityCount { key, identity, version, pending }` | `NameCount { key, name, version, pending }` |
+| `StoredTaskType.identity`、`StatusCount.identity`、`DeadLetterScan.identity` | 字段 `name` |
+| `TaskRegistryError::DuplicateIdentity { identity, .. }`、`InvalidIdentity { key, identity }` | `DuplicateName { name, .. }`、`InvalidName { key, name }`；`ReservedKey`、`InvalidVersion`、`Registration` 的字段 `identity` 改名 `name` |
+| `TaskRegistrationError::DuplicateIdentity { identity, version }`、`InvalidIdentity { key }` | `DuplicateName { name, version }`、`InvalidName { key }`；`InvalidInputLimit`、`InvalidResultLimit` 的字段 `identity` 改名 `name` |
+| `TaskLookupError::SchemaMismatch { expected_identity, actual_identity }` | `SchemaMismatch { expected_name, actual_name }` |
+| `Tasks::get_by_identity(..)` | `Tasks::get_by_name(..)` |
+| `kxed::resident::ResidentIdentity` | `kxed::resident::DeclaredResident`，字段不变 |
+
+由宏生成或只供框架装配使用的接线仍沿用 `identity` 这个名字，应用写 `#[task]` 时不直接构造或读取它们：`TaskSpec::IDENTITY` 常量、`TaskDeclaration::identity`、`CronTarget::identity` 与 `TaskRouteAdapter` 的 `RemoteExecuteRequest::identity`，以及 SQL 表的 `identity` 列与 Redis 记录字段。
+
+`#[task]` 与 `#[dispatch]` 重名或键冲突的启动报错改用 name 的叫法并给出写法：Task 的报错以 `Task name` 开头、以 `give one of them #[task(name = "..")]` 结尾，dispatch 的报错以 `dispatch name` 或 `dispatch key` 开头、以 `give one of them #[dispatch(name = "..")]` 结尾，原来的结尾是 `give one an explicit identity`。
+
 ```bash
 rg -n 'DeclaredIdentity|IdentityKind|\.identities\b|identity: |unregistered_identity_records|UnregisteredIdentityRecords|reason="identity"' -g '*.rs' -g '*.sh' -g '*.yaml' -g '*.json'
+rg -n 'identity_census|IdentityCount|DuplicateIdentity|InvalidIdentity|expected_identity|actual_identity|get_by_identity|ResidentIdentity|task_type\.identity|explicit identity' -g '*.rs' -g '*.sh'
 ```
 
-迁移：按上面的对应关系改类型名、字段名与 `ConfigReport::names`；按行比对预检输出的脚本把 `identity:` 换成 `name:`；Prometheus 规则、看板与 recording rule 换用新指标名、新告警名与 `reason="name"`。仓库的 `deploy/observability/` 已同步。
+迁移：按上面的对应关系改类型名、字段名与 `ConfigReport::names`；按行比对预检输出的脚本把 `identity:` 换成 `name:`；Prometheus 规则、看板与 recording rule 换用新指标名、新告警名与 `reason="name"`。仓库的 `deploy/observability/` 已同步。自定义 `TaskStore` 把 `identity_census` 改名 `name_census` 并返回 `NameCount`，构造 `StoredTaskType` 与读写死信扫描条件的地方把 `identity` 换成 `name`；断言启动报错原文的测试与脚本按新文本改。

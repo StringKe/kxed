@@ -106,11 +106,11 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("rejected by every member", "rejected by every target"),
     (
         "expected_version",
-        "TaskLookupError::SchemaMismatch.expected_identity",
+        "TaskLookupError::SchemaMismatch.expected_name",
     ),
     (
         "actual_version",
-        "TaskLookupError::SchemaMismatch.actual_identity",
+        "TaskLookupError::SchemaMismatch.actual_name",
     ),
     ("requeue_all_dead", "TaskService::requeue_dead_letters"),
     ("DeclaredIdentity", "DeclaredName"),
@@ -129,6 +129,20 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "SeaOrmAccountService::migrate",
         "SeaOrmAccountService::migrations()",
     ),
+    ("identity_census", "TaskStore::name_census"),
+    ("IdentityCount", "NameCount"),
+    ("DuplicateIdentity", "DuplicateName"),
+    ("InvalidIdentity", "InvalidName"),
+    ("get_by_identity", "Tasks::get_by_name"),
+    (
+        "expected_identity",
+        "TaskLookupError::SchemaMismatch.expected_name",
+    ),
+    (
+        "actual_identity",
+        "TaskLookupError::SchemaMismatch.actual_name",
+    ),
+    ("ResidentIdentity", "DeclaredResident"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

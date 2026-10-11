@@ -32,7 +32,7 @@ fn admission(bytes: usize) -> TaskAdmission {
         id: TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes()),
         task_type: StoredTaskType {
             kind: 100,
-            identity: "group_commit_test".into(),
+            name: "group_commit_test".into(),
             version: 1,
         },
         fingerprint: *blake3::hash(&input).as_bytes(),

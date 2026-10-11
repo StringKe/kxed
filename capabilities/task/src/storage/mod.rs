@@ -7,7 +7,7 @@ mod error;
 pub use error::TaskStoreError;
 
 mod census;
-pub use census::{IdentityCount, StatusCount};
+pub use census::{NameCount, StatusCount};
 
 pub(crate) mod scope;
 pub use scope::{TaskStoreLocality, TaskStoreScope};
@@ -64,7 +64,7 @@ pub(crate) const RESUME_BUDGET: Duration = Duration::from_millis(250);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StoredTaskType {
     pub kind: u64,
-    pub identity: String,
+    pub name: String,
     pub version: u32,
 }
 
@@ -72,11 +72,11 @@ impl StoredTaskType {
     fn is_valid(&self) -> bool {
         self.kind > 31
             && self.version > 0
-            && !self.identity.is_empty()
-            && self.identity.len() <= 256
-            && self.identity.is_ascii()
+            && !self.name.is_empty()
+            && self.name.len() <= 256
+            && self.name.is_ascii()
             && !self
-                .identity
+                .name
                 .bytes()
                 .any(|byte| byte == 0 || byte.is_ascii_whitespace())
     }
@@ -323,9 +323,9 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     ) -> TaskFuture<'_, Result<Option<u32>, TaskStoreError>>;
     /// 存储时钟（unix 毫秒），只供时钟跳变观测；与 `CronStore::clock_unix_millis` 分开，观测不占 Cron 的调用与故障注入。
     fn clock(&self) -> TaskFuture<'_, Result<i64, TaskStoreError>>;
-    /// 本 namespace 内未结束记录按 (key, identity, version) 分组的条数，只含条数大于 0 的组。
-    fn identity_census(&self) -> TaskFuture<'_, Result<Vec<IdentityCount>, TaskStoreError>>;
-    /// 与 `identity_census` 同一范围再按状态分组，供运维查询；Redis 存储要逐条读记录，启动普查不用它。
+    /// 本 namespace 内未结束记录按 (key, name, version) 分组的条数，只含条数大于 0 的组。
+    fn name_census(&self) -> TaskFuture<'_, Result<Vec<NameCount>, TaskStoreError>>;
+    /// 与 `name_census` 同一范围再按状态分组，供运维查询；Redis 存储要逐条读记录，启动普查不用它。
     fn status_census(&self) -> TaskFuture<'_, Result<Vec<StatusCount>, TaskStoreError>>;
     /// 内置 SQL 存储返回自身，`submit(..).within(&txn)` 据此把接纳写进调用方事务；包装 SQL 存储的实现转发内层结果即可。
     #[cfg(feature = "storage-sql")]

@@ -33,7 +33,7 @@ async fn an_unreadable_record_is_settled_as_failed_after_repeated_claims() {
             id,
             task_type: StoredTaskType {
                 kind: Probe::KEY,
-                identity: Probe::IDENTITY.to_owned(),
+                name: Probe::IDENTITY.to_owned(),
                 version: Probe::VERSION,
             },
             fingerprint: *blake3::hash(&input).as_bytes(),

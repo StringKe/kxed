@@ -55,10 +55,10 @@ mod paths {
 
     mod residents {
         use kxed::resident::{
-            AppCtxResidents, DeactivateReason, Handles, OwnershipToken, PlacementMetricsSnapshot,
-            PlacementWatch, Resident, ResidentCallError, ResidentCallFuture, ResidentCtx,
-            ResidentError, ResidentId, ResidentIdError, ResidentIdentity, ResidentMetricsSnapshot,
-            ResidentNotifyFuture, ResidentRef, ResidentService,
+            AppCtxResidents, DeactivateReason, DeclaredResident, Handles, OwnershipToken,
+            PlacementMetricsSnapshot, PlacementWatch, Resident, ResidentCallError,
+            ResidentCallFuture, ResidentCtx, ResidentError, ResidentId, ResidentIdError,
+            ResidentMetricsSnapshot, ResidentNotifyFuture, ResidentRef, ResidentService,
         };
     }
 

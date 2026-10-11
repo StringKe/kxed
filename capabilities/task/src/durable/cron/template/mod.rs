@@ -262,7 +262,7 @@ impl Template {
     ) -> Result<TaskAdmission, TaskStoreError> {
         let input = self.instance_input(
             schedule.admission.id,
-            &schedule.admission.task_type.identity,
+            &schedule.admission.task_type.name,
             due,
         )?;
         Ok(TaskAdmission {

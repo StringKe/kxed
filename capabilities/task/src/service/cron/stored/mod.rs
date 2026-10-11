@@ -42,7 +42,7 @@ impl TaskService {
         let fingerprint = blake3::derive_key("kxed.task.cron.template.v1", &input);
         let task_type = StoredTaskType {
             kind: T::KEY,
-            identity: T::IDENTITY.to_owned(),
+            name: T::IDENTITY.to_owned(),
             version: T::VERSION,
         };
         let deadline = deadline_after(self.inner.settings.admission_deadline);
@@ -175,7 +175,7 @@ impl TaskService {
                 actual_kind: record.admission.task_type.kind,
             });
         }
-        if record.admission.task_type.identity != T::IDENTITY
+        if record.admission.task_type.name != T::IDENTITY
             || record.admission.task_type.version != T::VERSION
         {
             return Err(CronLookupError::SchemaMismatch);

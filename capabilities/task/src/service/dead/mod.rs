@@ -106,7 +106,7 @@ impl TaskService {
             .zip(failures)
             .map(|(letter, failure)| DeadLetter {
                 id: letter.id,
-                name: letter.task_type.identity,
+                name: letter.task_type.name,
                 dead_at: SystemTime::UNIX_EPOCH
                     + Duration::from_millis(u64::try_from(letter.dead_unix_millis).unwrap_or(0)),
                 failure,
@@ -182,7 +182,7 @@ impl TaskService {
             }
         };
         let scan = DeadLetterScan {
-            identity: query.name,
+            name: query.name,
             after,
             limit: query.limit,
         };

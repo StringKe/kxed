@@ -10,9 +10,9 @@ pub type TaskRegister = fn(&TaskService) -> Result<(), TaskRegistrationError>;
 pub struct TaskDeclaration {
     pub key: u64,
     pub identity: &'static str,
-    /// identity 由 `name = ".."` 显式写出；为 false 时取类型名，改类型名即改 identity。
+    /// 名字由 `name = ".."` 显式写出；为 false 时取类型名，改类型名即改名字。
     pub explicit: bool,
-    /// 改名前的 identity；每个别名派生的键都指向这条声明。
+    /// 改名前的名字；每个别名派生的键都指向这条声明。
     pub aliases: &'static [&'static str],
     /// 声明所在的 `module_path!()::TypeName`，只用于冲突诊断。
     pub source: &'static str,
@@ -26,7 +26,7 @@ pub struct TaskDeclaration {
 inventory::collect!(TaskDeclaration);
 
 impl TaskDeclaration {
-    /// 主 identity 与全部别名，各带派生键。
+    /// 主名字与全部别名，各带派生键。
     pub fn names(&self) -> impl Iterator<Item = (u64, &'static str)> + '_ {
         std::iter::once((self.key, self.identity))
             .chain(self.aliases.iter().map(|alias| (key_of(alias), *alias)))
@@ -36,7 +36,7 @@ impl TaskDeclaration {
 pub struct Tasks {
     ordered: Vec<&'static TaskDeclaration>,
     by_key: HashMap<u64, &'static TaskDeclaration>,
-    by_identity: HashMap<&'static str, &'static TaskDeclaration>,
+    by_name: HashMap<&'static str, &'static TaskDeclaration>,
 }
 
 impl Tasks {
@@ -45,14 +45,14 @@ impl Tasks {
     ) -> Result<Self, TaskRegistryError> {
         let mut ordered = Vec::new();
         let mut by_key = HashMap::new();
-        let mut by_identity = HashMap::new();
+        let mut by_name = HashMap::new();
         for declaration in declarations {
             validate(declaration)?;
-            for (key, identity) in declaration.names() {
-                // 同 identity 必然派生同键，先查 identity 才能报出两处声明的位置。
-                if let Some(first) = by_identity.insert(identity, declaration) {
-                    return Err(TaskRegistryError::DuplicateIdentity {
-                        identity,
+            for (key, name) in declaration.names() {
+                // 同名必然派生同键，先查名字才能报出两处声明的位置。
+                if let Some(first) = by_name.insert(name, declaration) {
+                    return Err(TaskRegistryError::DuplicateName {
+                        name,
                         first_source: first.source,
                         second_source: declaration.source,
                     });
@@ -61,7 +61,7 @@ impl Tasks {
                     return Err(TaskRegistryError::DuplicateKey {
                         key,
                         first: first.identity,
-                        second: identity,
+                        second: name,
                     });
                 }
             }
@@ -71,7 +71,7 @@ impl Tasks {
         Ok(Self {
             ordered,
             by_key,
-            by_identity,
+            by_name,
         })
     }
 
@@ -80,8 +80,9 @@ impl Tasks {
         self.by_key.get(&key).copied()
     }
 
-    pub fn get_by_identity(&self, identity: &str) -> Option<&'static TaskDeclaration> {
-        self.by_identity.get(identity).copied()
+    /// 按名字或别名查找。
+    pub fn get_by_name(&self, name: &str) -> Option<&'static TaskDeclaration> {
+        self.by_name.get(name).copied()
     }
 
     pub fn iter(&self) -> impl Iterator<Item = &'static TaskDeclaration> + '_ {
@@ -111,7 +112,7 @@ impl Tasks {
     pub(crate) fn install(&self, service: &TaskService) -> Result<(), TaskRegistryError> {
         for declaration in &self.ordered {
             (declaration.register)(service).map_err(|source| TaskRegistryError::Registration {
-                identity: declaration.identity,
+                name: declaration.identity,
                 source,
             })?;
         }
@@ -119,26 +120,26 @@ impl Tasks {
     }
 }
 
-fn valid_identity(identity: &str) -> bool {
-    !identity.is_empty()
-        && identity.len() <= 256
-        && identity.is_ascii()
-        && !identity.bytes().any(|byte| byte.is_ascii_whitespace())
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 256
+        && name.is_ascii()
+        && !name.bytes().any(|byte| byte.is_ascii_whitespace())
 }
 
 fn validate(declaration: &TaskDeclaration) -> Result<(), TaskRegistryError> {
-    for (key, identity) in declaration.names() {
+    for (key, name) in declaration.names() {
         if key <= RESERVED_TASK_KEY_MAX {
-            return Err(TaskRegistryError::ReservedKey { key, identity });
+            return Err(TaskRegistryError::ReservedKey { key, name });
         }
-        if !valid_identity(identity) {
-            return Err(TaskRegistryError::InvalidIdentity { key, identity });
+        if !valid_name(name) {
+            return Err(TaskRegistryError::InvalidName { key, name });
         }
     }
     if declaration.version == 0 {
         return Err(TaskRegistryError::InvalidVersion {
             key: declaration.key,
-            identity: declaration.identity,
+            name: declaration.identity,
         });
     }
     Ok(())
@@ -161,27 +162,29 @@ pub fn validate_registry() -> Result<&'static Tasks, TaskRegistryError> {
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum TaskRegistryError {
-    #[error("Task key {key} for {identity} is reserved; give the #[task] a different identity")]
-    ReservedKey { key: u64, identity: &'static str },
-    #[error("Task key {key} is derived by both {first} and {second}; give one of them a different identity")]
+    #[error(
+        "Task key {key} for `{name}` is reserved; give the #[task] another #[task(name = \"..\")]"
+    )]
+    ReservedKey { key: u64, name: &'static str },
+    #[error("Task key {key} is derived by both `{first}` and `{second}`; give one of them #[task(name = \"..\")]")]
     DuplicateKey {
         key: u64,
         first: &'static str,
         second: &'static str,
     },
-    #[error("Task identity {identity} is declared twice: {first_source} and {second_source}; give one an explicit identity")]
-    DuplicateIdentity {
-        identity: &'static str,
+    #[error("Task name `{name}` is declared twice: {first_source} and {second_source}; give one of them #[task(name = \"..\")]")]
+    DuplicateName {
+        name: &'static str,
         first_source: &'static str,
         second_source: &'static str,
     },
-    #[error("Task key {key} has invalid identity {identity}")]
-    InvalidIdentity { key: u64, identity: &'static str },
-    #[error("Task key {key} for {identity} has version zero")]
-    InvalidVersion { key: u64, identity: &'static str },
-    #[error("Task declaration {identity} cannot be installed: {source}")]
+    #[error("Task key {key} has invalid name `{name}`: it must be 1 to 256 ASCII bytes without whitespace")]
+    InvalidName { key: u64, name: &'static str },
+    #[error("Task key {key} for `{name}` has version zero")]
+    InvalidVersion { key: u64, name: &'static str },
+    #[error("Task declaration `{name}` cannot be installed: {source}")]
     Registration {
-        identity: &'static str,
+        name: &'static str,
         source: TaskRegistrationError,
     },
 }

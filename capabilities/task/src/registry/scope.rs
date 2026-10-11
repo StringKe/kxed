@@ -18,7 +18,7 @@ impl ChildSpec {
         Self {
             declaration: StoredTaskType {
                 kind: C::KEY,
-                identity: C::IDENTITY.to_owned(),
+                name: C::IDENTITY.to_owned(),
                 version: C::VERSION,
             },
             input_limit: C::MAX_ENCODED_INPUT_BYTES,

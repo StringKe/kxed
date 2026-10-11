@@ -43,7 +43,7 @@ pub(super) async fn record(
             shared.metrics.record_unexplained(true);
             tracing::error!(
                 task_id = %token.id,
-                identity = %task_type.identity,
+                identity = %task_type.name,
                 version = task_type.version,
                 claims = count,
                 "durable Task record cannot be interpreted by this version and is settled as failed"

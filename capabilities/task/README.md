@@ -119,7 +119,7 @@ SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的
 
 ## 改名与遗留记录
 
-存储记录按声明名字派生的 key 领取。改名或删除声明后，旧名字的未结束记录不会再被任何进程领取。改名时在新声明上写 `#[task(aliases = ["OldName"])]`，旧记录由新声明领取执行；两个声明认领同一个别名时启动前报错。`TaskPlugin` 启动时调用一次 `TaskStore::identity_census()`，没有声明或别名认领的每组记录写一条 warn，提示补 `aliases` 或重新部署旧声明，并把条数写入 gauge `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
+存储记录按声明名字派生的 key 领取。改名或删除声明后，旧名字的未结束记录不会再被任何进程领取。改名时在新声明上写 `#[task(aliases = ["OldName"])]`，旧记录由新声明领取执行；两个声明认领同一个别名时启动前报错。`TaskPlugin` 启动时调用一次 `TaskStore::name_census()`，没有声明或别名认领的每组记录写一条 warn，提示补 `aliases` 或重新部署旧声明，并把条数写入 gauge `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
 
 ## trace
 

@@ -265,7 +265,7 @@ async fn namespace_and_declaration_comparisons_are_case_sensitive() {
     assert!(upper.get(task.id).await.unwrap().is_none());
     upper.admit(task.clone()).await.unwrap();
     let mut request = super::support::claim(1);
-    request.declarations[0].identity = request.declarations[0].identity.to_ascii_uppercase();
+    request.declarations[0].name = request.declarations[0].name.to_ascii_uppercase();
     assert!(lower.claim(request).await.unwrap().is_empty());
 }
 

@@ -79,7 +79,7 @@ pub async fn a_future_high_priority_task_does_not_block_due_low_priority_work(
 pub async fn priority_orders_claims_across_declarations(store: Store, other: Store) {
     let second = StoredTaskType {
         kind: 420,
-        identity: "store_contract_priority_other".into(),
+        name: "store_contract_priority_other".into(),
         version: 1,
     };
     let low = task(TaskPriority::Low, 0);

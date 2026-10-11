@@ -29,7 +29,7 @@ pub use app_ext::AppCtxResidents;
 pub(crate) use contract::ResidentFuture;
 pub use contract::{DeactivateReason, Resident, ResidentCtx, IDLE_TIMEOUT_UNSET};
 pub use declaration::MAX_RESIDENT_MESSAGE_BYTES;
-pub use error::{ResidentCallError, ResidentError, ResidentIdentity, ResidentRegistrationError};
+pub use error::{DeclaredResident, ResidentCallError, ResidentError, ResidentRegistrationError};
 pub use id::{ResidentId, ResidentIdError, MAX_RESIDENT_ID_BYTES};
 pub use kxed_macros::{handles, resident};
 #[doc(hidden)]

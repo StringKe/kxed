@@ -137,7 +137,7 @@ impl Registry {
             })
             .map(|(kind, registration)| crate::storage::StoredTaskType {
                 kind: *kind,
-                identity: registration.identity.to_owned(),
+                name: registration.identity.to_owned(),
                 version: registration.version,
             })
             .collect()
@@ -209,13 +209,13 @@ impl Registry {
                     .map(|alias| (crate::key_of(alias), *alias)),
             )
             .collect::<Vec<_>>();
-        for (name_key, identity) in &names {
+        for (name_key, name) in &names {
             if entries.contains_key(name_key) {
                 return Err(TaskRegistrationError::DuplicateKey(*name_key));
             }
-            if entries.values().any(|entry| entry.identity == *identity) {
-                return Err(TaskRegistrationError::DuplicateIdentity {
-                    identity,
+            if entries.values().any(|entry| entry.identity == *name) {
+                return Err(TaskRegistrationError::DuplicateName {
+                    name,
                     version: T::VERSION,
                 });
             }
