@@ -3724,7 +3724,7 @@ RUN /usr/local/bin/my-app config check
 
 ## method-route
 
-引入提交：`0b1a79ad`（2026-10-11）、Unreleased
+引入提交：`0b1a79ad`（2026-10-11）、`abd5bc48`（2026-10-11）
 
 prelude 与 `kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options` 改为 kxed 自己的包装，返回 `kxed::http::MethodRoute`，它记下注册了哪些方法，`./app routes` 据此列出 METHOD。`Router::route` 只收 `MethodRoute`，链式 `get(a).post(b)` 与 `.layer(..)` 写法不变。原生 `kxed::axum::Router` 不收 `MethodRoute`。
 
@@ -3856,7 +3856,7 @@ rg -n 'migrate::<|migrate_serialized' -g '*.rs'
 
 ## command-output
 
-引入提交：Unreleased
+引入提交：`2f1c5189`（2026-10-11）、`ff9c94f2`（2026-10-11）、`0d488892`（2026-10-11）、`4a148b37`（2026-10-11）
 
 `kxed::prelude` 不再导出 `Table`、`Record`、`Cell`，命令文件从 `kxed::command` 引入。`Table::row` 与 `push` 改收 `IntoRow`：元组（1 到 12 元，各格经 `Into<Cell>`）、`[Cell; N]` 与 `Vec`，不再收任意迭代器。只实现 `Display` 的值写 `Cell::display(value)`，可空的写 `Cell::opt(value)`。
 
@@ -3894,7 +3894,7 @@ table.push((Cell::display(order.id), order.name, order.total));
 
 ## command-exit
 
-引入提交：Unreleased
+引入提交：`2f1c5189`（2026-10-11）
 
 命令进程的退出码按错误的类别判定，不再读 `AppErr` 的 code 文本：只有 `usage_error(..)` 是 64，503 或 `NotExecuted` 一类是 69，命令冲突与 panic 是 70，配置错误是 78，信号是 130，其余是 1。业务错误自取 `usage`、`config`、`panic`、`interrupted` 等 code 不再改变退出码。
 
@@ -3931,7 +3931,7 @@ all: bool,
 
 ## task-commands-storage
 
-引入提交：Unreleased
+引入提交：`48f7dd78`（2026-10-11）
 
 `task list`、`task show`、`task cancel`、`task dead list/retry/purge`、`cron list`、`cron run` 与不带 `--remote` 的 `stat`，在本进程没有与服务进程共享的 Task 存储时以 503、code `task_process_local` 拒绝，退出 69；此前写一条 warn 并输出空结果。成因有三种，前两种的 stderr 以 `Task storage is not open in this process` 开头，第三种以 `Task storage is an in-memory SQLite database` 开头：
 
@@ -3976,7 +3976,7 @@ done
 
 ## account-admin-set-password
 
-引入提交：Unreleased
+引入提交：`fcedcf4c`（2026-10-11）
 
 `kxed::plugins::livecell::fly::account::AccountAdmin` 新增必选方法 `fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>`：不校验当前密码，新哈希与新安全戳同一次写入，账户不存在返回 `Denied`，密码不合长度要求返回 `Conflict`。`SeaOrmAccountService` 已实现。运维命令 `fly user password <username>` 调用它，新密码取 stdin 第一行。
 
