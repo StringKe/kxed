@@ -1,4 +1,6 @@
-use super::config_defaults::{check, defaults, Stated};
+use super::config_defaults::{check, check_code, coded_defaults, defaults, Stated};
+
+const SECTION: &str = "impl ConfigSection for CacheConfig {\n    const NAMESPACE: &'static str = \"cache\";\n\n    fn defaults() -> Value {\n        json!({\n            \"backend\": \"auto\",\n            \"max_entries\": 65_536,\n            // 进程内后端的缺省；Redis 段另算。\n            \"time_to_idle\": null,\n            \"limit\": DEFAULT_LIMIT,\n            \"routes\": [],\n            \"redis\": { \"prefix\": \"default\", \"refresh\": humantime(ONE), \"retry\": true }\n        })\n    }\n\n    fn validate(&self) -> Result<(), ConfigError> {\n        let _ = json!({ \"backend\": \"memory\" });\n        Ok(())\n    }\n}\n";
 
 const REFERENCE: &str = "| Config key | Environment key | 默认值或合同 |\n|---|---|---|\n| `cache.backend` | `KXED__CACHE__BACKEND` | `auto`，可选 `memory` |\n| `redis.url` | `KXED__REDIS__URL` | 空串，表示不使用 Redis |\n| `session.cookie.protection.key_base64` | `KXED__X` | `mode` 为 `signed` 时必填 |\n| `security.rate_limit.redis_timeout` | `KXED__Y` | `\"100ms\"`；超时返回 503 |\n| `static_files.mounts[].index_html` | `KXED__Z` | `false` |\n| `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__W` | `false` |\n";
 
@@ -66,5 +68,44 @@ fn a_different_default_fails_and_names_every_place() {
     assert!(
         failure.contains("plugins/cache/README.md:3 `memory`"),
         "{failure}"
+    );
+}
+
+#[test]
+fn literal_defaults_in_code_are_read_with_their_nested_keys_and_lines() {
+    let found = coded_defaults("plugins/cache/src/config.rs", SECTION);
+    let triples: Vec<(&str, &str, usize)> = found
+        .iter()
+        .map(|entry| (entry.key.as_str(), entry.value.as_str(), entry.line))
+        .collect();
+    assert_eq!(
+        triples,
+        [
+            ("cache.backend", "auto", 6),
+            ("cache.max_entries", "65536", 7),
+            ("cache.time_to_idle", "null", 9),
+            ("cache.redis.prefix", "default", 12),
+            ("cache.redis.retry", "true", 12),
+        ]
+    );
+    let two = SECTION.replace(
+        "fn defaults",
+        "const NAMESPACE: &'static str = \"other\";\n    fn defaults",
+    );
+    assert!(coded_defaults("x.rs", &two).is_empty());
+}
+
+#[test]
+fn a_document_that_disagrees_with_the_code_default_fails() {
+    let coded = coded_defaults("plugins/cache/src/config.rs", SECTION);
+    let agreeing = defaults("plugins/cache/README.md", README);
+    assert!(check_code(&agreeing, &coded).is_empty());
+    let drifted = README.replace("`auto` | 选择", "`memory` | 选择");
+    let failures = check_code(&defaults("plugins/cache/README.md", &drifted), &coded);
+    assert_eq!(
+        failures,
+        [
+            "plugins/cache/README.md:3: `cache.backend` is documented as `memory` but defaults() in plugins/cache/src/config.rs:6 returns `auto`; correct the document or the code",
+        ]
     );
 }
