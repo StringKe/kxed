@@ -2,7 +2,7 @@ use super::FlyAccountConfig;
 use kxed_core::GuardName;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{
-    account::{AccountError, AccountService},
+    account::{AccountError, AccountService, SharedAccountService},
     authorize_bounded, PanelAccess,
 };
 use kxed_plugin_auth::{
@@ -26,12 +26,12 @@ pub struct FlyAccounts {
     base: Arc<str>,
     home: Arc<str>,
     guard: Option<GuardName>,
-    pub(super) service: Arc<dyn AccountService>,
+    pub(super) service: SharedAccountService,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
 }
 
 impl FlyAccounts {
-    pub fn new(base: &str, home: &str, service: Arc<dyn AccountService>) -> Result<Self, String> {
+    pub fn new(base: &str, home: &str, service: impl AccountService) -> Result<Self, String> {
         if !safe_path(base)
             || base == "/"
             || base.contains(['{', '}'])
@@ -58,7 +58,7 @@ impl FlyAccounts {
             base: Arc::from(base),
             home: Arc::from(home),
             guard: None,
-            service,
+            service: SharedAccountService::new(service),
             installed: Arc::new(RwLock::new(None)),
         })
     }

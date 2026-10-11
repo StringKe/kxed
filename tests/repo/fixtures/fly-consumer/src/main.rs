@@ -1,13 +1,12 @@
 use kxed_livecell_fly::sdui::{
-    Infolist, LivecellRuntime, MemoryRecords, RecordSource, ResourcePage, Schema, Table,
-    TableState, TextColumn, TextEntry, Viewer,
+    Infolist, LivecellRuntime, MemoryRecords, Records, ResourcePage, Schema, Table, TableState,
+    TextColumn, TextEntry, Viewer,
 };
 use kxed_livecell_fly::{
     ListPage, RecordTarget, ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
     ResourceRoutes, ViewPage,
 };
 use serde_json::{json, Value};
-use std::sync::Arc;
 
 struct Catalog;
 
@@ -53,8 +52,8 @@ impl ResourceContract for Catalog {
             .allow(ResourceOperation::View))
     }
 
-    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
-        Arc::new(MemoryRecords::new(vec![item()]))
+    fn records(&self, _viewer: &Viewer) -> Records {
+        Records::new(MemoryRecords::new(vec![item()]))
     }
 
     async fn find(&self, _viewer: &Viewer, id: &u64) -> Result<Value, ResourceError> {

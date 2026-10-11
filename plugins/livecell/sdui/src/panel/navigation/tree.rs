@@ -68,7 +68,7 @@ impl Navigation {
     /// 任一裁决或可见性求值失败，整次解析以 `Err` 结束，不返回半棵树。
     pub async fn resolve(
         &self,
-        access: &dyn NavigationAccess,
+        access: &impl NavigationAccess,
         viewer: &Viewer,
         current_path: &str,
     ) -> Result<ResolvedNavigation, String> {

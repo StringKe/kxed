@@ -6,7 +6,7 @@ use super::{
 use kxed_livecell_sdui::infolist::Infolist;
 use kxed_livecell_sdui::schema::{Dehydrator, Schema, Validator};
 use kxed_livecell_sdui::table::{
-    RecordError, RecordFuture, RecordPage, RecordSource, Table, TableQuery, TableState,
+    RecordError, RecordPage, RecordSource, Records, Table, TableQuery, TableState,
 };
 use kxed_livecell_sdui::{cell_text, MountReason, Viewer};
 use serde::Serialize;
@@ -14,7 +14,6 @@ use serde_json::{Map, Value};
 use std::fmt::Display;
 use std::future::Future;
 use std::str::FromStr;
-use std::sync::Arc;
 
 /// 数据操作取 `&self`，让自定义 service 持有数据库或 HTTP client；页面渲染不直接执行 I/O。
 /// 实现方把数据操作写成 `async fn`；声明成 `impl Future + Send` 是为了页面的 mount 与 event future 可跨线程。
@@ -138,8 +137,8 @@ pub trait ResourceContract: Send + Sync + 'static {
 
     /// 树形子行与展开行的数据源，条件要求同 `list`；实现了它而没实现 `list` 时，列表页也从它取数。
     /// 两者都不实现时列表页报错。
-    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
-        Arc::new(Unimplemented(Self::label()))
+    fn records(&self, _viewer: &Viewer) -> Records {
+        Records::new(Unimplemented(Self::label()))
     }
 
     fn find(
@@ -214,11 +213,10 @@ pub trait ResourceContract: Send + Sync + 'static {
 struct Unimplemented(String);
 
 impl RecordSource for Unimplemented {
-    fn load<'a>(&'a self, _query: &'a TableQuery) -> RecordFuture<'a> {
-        let message = format!(
+    async fn load(&self, _query: &TableQuery) -> Result<RecordPage, RecordError> {
+        Err(RecordError::new(format!(
             "{} implements neither ResourceContract::list nor records",
             self.0
-        );
-        Box::pin(async move { Err(RecordError::new(message)) })
+        )))
     }
 }

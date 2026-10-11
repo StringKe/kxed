@@ -1,7 +1,7 @@
 use super::support::update;
 use crate::account::{
     GlobalSearch, GlobalSearchError, GlobalSearchSource, GlobalSearchState, SearchEvent,
-    SearchFuture, SearchQuery, SearchResult,
+    SearchQuery, SearchResult,
 };
 use crate::{Viewer, MAX_SEARCH_CHARS};
 use serde_json::json;
@@ -26,11 +26,10 @@ impl Recorded {
 }
 
 impl GlobalSearchSource for Recorded {
-    fn search<'a>(&'a self, query: &'a SearchQuery) -> SearchFuture<'a> {
+    async fn search(&self, query: &SearchQuery) -> Result<Vec<SearchResult>, GlobalSearchError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.terms.lock().unwrap().push(query.term().to_string());
-        let results = self.results.clone();
-        Box::pin(async move { Ok(results) })
+        Ok(self.results.clone())
     }
 }
 
@@ -40,15 +39,12 @@ struct Flaky {
 }
 
 impl GlobalSearchSource for Flaky {
-    fn search<'a>(&'a self, _query: &'a SearchQuery) -> SearchFuture<'a> {
-        let served = self.served.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move {
-            if served == 0 {
-                Ok(vec![SearchResult::new("Ada", "/people/ada")])
-            } else {
-                Err(GlobalSearchError::new("upstream unavailable"))
-            }
-        })
+    async fn search(&self, _query: &SearchQuery) -> Result<Vec<SearchResult>, GlobalSearchError> {
+        if self.served.fetch_add(1, Ordering::SeqCst) == 0 {
+            Ok(vec![SearchResult::new("Ada", "/people/ada")])
+        } else {
+            Err(GlobalSearchError::new("upstream unavailable"))
+        }
     }
 }
 

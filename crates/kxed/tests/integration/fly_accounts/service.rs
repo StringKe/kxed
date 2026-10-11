@@ -6,82 +6,70 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub(super) struct Directory(pub AtomicU64);
 
 impl AccountService for Directory {
-    fn login<'a>(
-        &'a self,
-        username: &'a str,
-        password: &'a str,
+    async fn login(
+        &self,
+        username: &str,
+        password: &str,
         _source: Option<IpAddr>,
-    ) -> AccountFuture<'a, AccountLogin> {
-        Box::pin(async move {
-            if username != "alice" || password != "test-password" {
-                return Err(AccountError::InvalidCredentials);
-            }
-            Ok(AccountLogin::Authenticated(AccountPrincipal {
-                subject: "1001".into(),
-                security_stamp: self.0.load(Ordering::SeqCst).to_string(),
-            }))
+    ) -> Result<AccountLogin, AccountError> {
+        if username != "alice" || password != "test-password" {
+            return Err(AccountError::InvalidCredentials);
+        }
+        Ok(AccountLogin::Authenticated(AccountPrincipal {
+            subject: "1001".into(),
+            security_stamp: self.0.load(Ordering::SeqCst).to_string(),
+        }))
+    }
+
+    async fn session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
+        Ok(viewer.subject() == Some("1001") && stamp == self.0.load(Ordering::SeqCst).to_string())
+    }
+
+    async fn allows(&self, _: &str, viewer: &Viewer, _: &str) -> Result<bool, AccountError> {
+        Ok(viewer.subject() == Some("1001"))
+    }
+
+    async fn profile(&self, _: &Viewer) -> Result<AccountProfile, AccountError> {
+        Ok(AccountProfile {
+            username: "alice".into(),
+            display_name: "Alice".into(),
+            totp_enabled: false,
         })
     }
 
-    fn session_valid<'a>(&'a self, viewer: &'a Viewer, stamp: &'a str) -> AccountFuture<'a, bool> {
-        Box::pin(async move {
-            Ok(viewer.subject() == Some("1001")
-                && stamp == self.0.load(Ordering::SeqCst).to_string())
-        })
+    async fn tenants(&self, _: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+        Ok(vec![])
     }
 
-    fn allows<'a>(&'a self, _: &'a str, viewer: &'a Viewer, _: &'a str) -> AccountFuture<'a, bool> {
-        Box::pin(async move { Ok(viewer.subject() == Some("1001")) })
+    async fn challenge(
+        &self,
+        _: &AccountChallenge,
+        _: &str,
+    ) -> Result<AccountPrincipal, AccountError> {
+        Err(AccountError::Denied)
     }
 
-    fn profile<'a>(&'a self, _: &'a Viewer) -> AccountFuture<'a, AccountProfile> {
-        Box::pin(async {
-            Ok(AccountProfile {
-                username: "alice".into(),
-                display_name: "Alice".into(),
-                totp_enabled: false,
-            })
-        })
+    async fn update_profile(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+        Err(AccountError::Denied)
     }
 
-    fn tenants<'a>(&'a self, _: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>> {
-        Box::pin(async { Ok(vec![]) })
+    async fn change_password(&self, _: &Viewer, _: &str, _: &str) -> Result<(), AccountError> {
+        Err(AccountError::Denied)
     }
 
-    fn challenge<'a>(
-        &'a self,
-        _: &'a AccountChallenge,
-        _: &'a str,
-    ) -> AccountFuture<'a, AccountPrincipal> {
-        Box::pin(async { Err(AccountError::Denied) })
+    async fn select_tenant(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+        Err(AccountError::Denied)
     }
 
-    fn update_profile<'a>(&'a self, _: &'a Viewer, _: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(async { Err(AccountError::Denied) })
+    async fn begin_totp(&self, _: &Viewer, _: &str) -> Result<TotpEnrollment, AccountError> {
+        Err(AccountError::Denied)
     }
 
-    fn change_password<'a>(
-        &'a self,
-        _: &'a Viewer,
-        _: &'a str,
-        _: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        Box::pin(async { Err(AccountError::Denied) })
+    async fn confirm_totp(&self, _: &Viewer, _: &str) -> Result<(), AccountError> {
+        Err(AccountError::Denied)
     }
 
-    fn select_tenant<'a>(&'a self, _: &'a Viewer, _: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(async { Err(AccountError::Denied) })
-    }
-
-    fn begin_totp<'a>(&'a self, _: &'a Viewer, _: &'a str) -> AccountFuture<'a, TotpEnrollment> {
-        Box::pin(async { Err(AccountError::Denied) })
-    }
-
-    fn confirm_totp<'a>(&'a self, _: &'a Viewer, _: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(async { Err(AccountError::Denied) })
-    }
-
-    fn disable_totp<'a>(&'a self, _: &'a Viewer, _: &'a str, _: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(async { Err(AccountError::Denied) })
+    async fn disable_totp(&self, _: &Viewer, _: &str, _: &str) -> Result<(), AccountError> {
+        Err(AccountError::Denied)
     }
 }

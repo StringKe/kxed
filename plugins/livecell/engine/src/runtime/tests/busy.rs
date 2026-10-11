@@ -1,6 +1,6 @@
 use super::session::message;
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 use kxed_core::testing::EVENT_LIMIT;
 use std::time::Duration;
 use tokio::sync::{Notify, Semaphore};
@@ -12,20 +12,18 @@ struct Slow {
 }
 
 impl LiveComponent for Slow {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.entered.notify_one();
-            self.release
-                .acquire()
-                .await
-                .expect("release semaphore")
-                .forget();
-            Ok(())
-        })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        self.entered.notify_one();
+        self.release
+            .acquire()
+            .await
+            .expect("release semaphore")
+            .forget();
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

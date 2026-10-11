@@ -1,22 +1,20 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentCall, ComponentFuture};
+use crate::ComponentCall;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct SavePage(Arc<AtomicUsize>);
 
 impl LiveComponent for SavePage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
         self.0.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async move {
-            context.navigate("/done?id=1");
-            Ok(())
-        })
+        context.navigate("/done?id=1");
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

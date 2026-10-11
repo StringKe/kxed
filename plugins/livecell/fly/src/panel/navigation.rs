@@ -1,8 +1,7 @@
 use super::Shared;
 use crate::ResourceRoutes;
 use kxed_livecell_sdui::{
-    MountContext, Navigation, NavigationAccess, NavigationAccessFuture, NavigationBatchFuture,
-    NavigationItem, ResolvedNavigation, Viewer,
+    MountContext, Navigation, NavigationAccess, NavigationItem, ResolvedNavigation, Viewer,
 };
 use std::sync::{Arc, OnceLock};
 
@@ -52,33 +51,30 @@ struct PanelNavigation {
 }
 
 impl NavigationAccess for PanelNavigation {
-    fn allows<'a>(&'a self, url: &'a str, viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
-        self.shared.access.allows(&self.shared.id, viewer, url)
+    async fn allows(&self, url: &str, viewer: &Viewer) -> Result<bool, String> {
+        self.shared
+            .access
+            .allows(&self.shared.id, viewer, url)
+            .await
     }
 
-    fn allows_all<'a>(
-        &'a self,
-        urls: &'a [String],
-        viewer: &'a Viewer,
-    ) -> NavigationBatchFuture<'a> {
-        Box::pin(async move {
-            let paths: Vec<String> = std::iter::once(self.current_path.clone())
-                .chain(urls.iter().cloned())
-                .collect();
-            let grants = self
-                .shared
-                .access
-                .allows_paths(&self.shared.id, viewer, &paths)
-                .await?;
-            if grants.len() != paths.len() {
-                return Err("Panel access returned a mismatched decision count".to_string());
-            }
-            let _ = self.current.set(grants[0]);
-            Ok(if grants[0] {
-                grants[1..].to_vec()
-            } else {
-                vec![false; urls.len()]
-            })
+    async fn allows_all(&self, urls: &[String], viewer: &Viewer) -> Result<Vec<bool>, String> {
+        let paths: Vec<String> = std::iter::once(self.current_path.clone())
+            .chain(urls.iter().cloned())
+            .collect();
+        let grants = self
+            .shared
+            .access
+            .allows_paths(&self.shared.id, viewer, &paths)
+            .await?;
+        if grants.len() != paths.len() {
+            return Err("Panel access returned a mismatched decision count".to_string());
+        }
+        let _ = self.current.set(grants[0]);
+        Ok(if grants[0] {
+            grants[1..].to_vec()
+        } else {
+            vec![false; urls.len()]
         })
     }
 }

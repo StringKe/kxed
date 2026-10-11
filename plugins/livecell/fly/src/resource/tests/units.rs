@@ -5,8 +5,8 @@ use crate::{
 };
 use kxed_livecell_sdui::table::RecordError;
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentFuture, Dashboard, EventContext, Html, LiveComponent, LiveError,
-    LiveErrorKind, LivecellRuntime, MountContext, RenderContext, Viewer,
+    ComponentEvent, Dashboard, EventContext, Html, LiveComponent, LiveError, LiveErrorKind,
+    LiveResult, LivecellRuntime, MountContext, RenderContext, Viewer,
 };
 
 #[test]
@@ -111,19 +111,15 @@ struct RouteProbe {
 }
 
 impl LiveComponent for RouteProbe {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         self.id = ResourceRoutes::new("/users")
             .id_of(context)
             .map(str::to_string);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        _: ComponentEvent,
-        _: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _: RenderContext<'_>) -> Html {

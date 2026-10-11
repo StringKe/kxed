@@ -10,44 +10,42 @@ struct EventNavigator {
 }
 
 impl LiveComponent for EventNavigator {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "go" => {
-                    context.return_value("mounted-b");
-                    context.dispatch("navigation:complete", [json!({"source": "a"})]);
-                    context.effect(
-                        Effect::custom("plugin:navigation", json!({"phase": "before"})).unwrap(),
-                    );
-                    context.notify("success", "moving to B");
-                    context.navigate("/event-b?tab=details");
-                    Ok(())
-                }
-                "invalid" => {
-                    context.navigate("/event-b");
-                    context.invalidate("name", "Name is required");
-                    Ok(())
-                }
-                "fail" => {
-                    context.navigate("/event-b");
-                    Err(crate::LiveError::conflict("navigation rejected"))
-                }
-                _ => Err(crate::LiveError::not_found("unknown event")),
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        match event.target.as_str() {
+            "go" => {
+                context.return_value("mounted-b");
+                context.dispatch("navigation:complete", [json!({"source": "a"})]);
+                context.effect(
+                    Effect::custom("plugin:navigation", json!({"phase": "before"})).unwrap(),
+                );
+                context.notify("success", "moving to B");
+                context.navigate("/event-b?tab=details");
+                Ok(())
             }
-        })
+            "invalid" => {
+                context.navigate("/event-b");
+                context.invalidate("name", "Name is required");
+                Ok(())
+            }
+            "fail" => {
+                context.navigate("/event-b");
+                Err(crate::LiveError::conflict("navigation rejected"))
+            }
+            _ => Err(crate::LiveError::not_found("unknown event")),
+        }
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::text("Page A")
     }
 
-    fn drop_component<'a>(&'a mut self) -> crate::ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> crate::LiveResult {
         self.dropped.store(true, Ordering::Release);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 
@@ -56,17 +54,17 @@ struct MountProbe {
 }
 
 impl LiveComponent for MountProbe {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> crate::ComponentFuture<'a> {
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -75,12 +73,12 @@ impl LiveComponent for MountProbe {
 }
 
 impl LiveComponent for AssetCounter {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        self.0.event(event, context)
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        self.0.event(event, context).await
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

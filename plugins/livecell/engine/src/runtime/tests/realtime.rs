@@ -116,29 +116,27 @@ async fn server_notify_realtime_and_broadcast_reach_all_matching_pages() {
 struct Broadcaster(Arc<std::sync::OnceLock<LivecellRuntime>>);
 
 impl LiveComponent for Broadcaster {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> crate::ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         context.subscribe("public:room");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
         let runtime = self.0.get().expect("runtime installed").clone();
-        Box::pin(async move {
-            let effect = Effect::Event {
-                name: "room:message".to_string(),
-                payload: json!({}),
-            };
-            let delivered = runtime
-                .push("public:room", effect)
-                .await
-                .map_err(crate::LiveError::internal)?;
-            context.return_value(delivered);
-            Ok(())
-        })
+        let effect = Effect::Event {
+            name: "room:message".to_string(),
+            payload: json!({}),
+        };
+        let delivered = runtime
+            .push("public:room", effect)
+            .await
+            .map_err(crate::LiveError::internal)?;
+        context.return_value(delivered);
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

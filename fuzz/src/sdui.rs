@@ -6,6 +6,7 @@ use kxed_livecell_sdui::{
     SortDirection, TableGroup, TableQuery, TableSort,
 };
 use serde_json::json;
+use std::future::Future;
 use std::task::{Context, Poll, Waker};
 
 const MARKDOWN_TAGS: &[&str] = &[
@@ -143,7 +144,7 @@ fn cursor_query(shape: u8, cursor: Option<String>) -> TableQuery {
 fn load(shape: u8, cursor: Option<String>) -> Result<RecordPage, RecordError> {
     let query = cursor_query(shape, cursor);
     let records = records();
-    let mut future = records.load(&query);
+    let mut future = std::pin::pin!(records.load(&query));
     match future
         .as_mut()
         .poll(&mut Context::from_waker(Waker::noop()))

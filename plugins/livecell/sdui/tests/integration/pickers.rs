@@ -8,22 +8,20 @@ struct Pickers {
 }
 
 impl LiveComponent for Pickers {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match (&event.target[..], &event.operation) {
-                ("field:region:active", ComponentOperation::Update { value }) => {
-                    if let Some(parent) = value.get(0).and_then(Value::as_str) {
-                        self.loaded.push(parent.to_string());
-                    }
-                    Ok(())
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        match (&event.target[..], &event.operation) {
+            ("field:region:active", ComponentOperation::Update { value }) => {
+                if let Some(parent) = value.get(0).and_then(Value::as_str) {
+                    self.loaded.push(parent.to_string());
                 }
-                _ => Err(LiveError::not_found(format!("unexpected {}", event.target))),
+                Ok(())
             }
-        })
+            _ => Err(LiveError::not_found(format!("unexpected {}", event.target))),
+        }
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

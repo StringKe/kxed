@@ -1,8 +1,6 @@
 use super::support::{rows, update, Render};
 use crate::table::query::{TableDensity, TableQuery};
-use crate::table::records::{
-    record_loader, DetailFuture, MemoryRecords, RecordError, RecordFuture, RecordPage, RecordSource,
-};
+use crate::table::records::{record_loader, MemoryRecords, RecordError, RecordPage, RecordSource};
 use crate::table::state::{TableEvent, TableState};
 use crate::table::{Table, TextColumn};
 use crate::{Html, SchemaComponent};
@@ -188,12 +186,12 @@ async fn an_unloaded_table_renders_a_skeleton_instead_of_an_empty_state() {
 struct Orders(MemoryRecords);
 
 impl RecordSource for Orders {
-    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
-        self.0.load(query)
+    async fn load(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
+        self.0.load(query).await
     }
 
-    fn detail<'a>(&'a self, _query: &'a TableQuery, key: &'a str) -> DetailFuture<'a> {
-        Box::pin(async move { Ok(json!({"orders": [format!("order of {key}")]})) })
+    async fn detail(&self, _query: &TableQuery, key: &str) -> Result<Value, RecordError> {
+        Ok(json!({"orders": [format!("order of {key}")]}))
     }
 }
 

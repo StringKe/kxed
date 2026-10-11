@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 use std::collections::BTreeMap;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,7 +17,7 @@ struct ProbePage {
 }
 
 impl LiveComponent for ProbePage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         *self.snapshot.lock().unwrap() = Some(MountSnapshot {
             label: self.label,
             path: context.path().to_string(),
@@ -25,15 +25,15 @@ impl LiveComponent for ProbePage {
             params: context.params().clone(),
             query: context.query().map(str::to_string),
         });
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

@@ -3,7 +3,7 @@
 use super::session::{message as session_message, Subscribed};
 use super::support::message;
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 use tokio::sync::Semaphore;
@@ -37,47 +37,37 @@ impl Stuck {
 }
 
 impl LiveComponent for Stuck {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::SeqCst);
-        let mode = self.mode;
-        let gate = self.gate.clone();
-        Box::pin(async move {
-            match mode {
-                Mode::HangMount => std::future::pending::<()>().await,
-                Mode::GateMount => gate.acquire().await.expect("gate").forget(),
-                _ => {}
-            }
-            Ok(())
-        })
+        match self.mode {
+            Mode::HangMount => std::future::pending::<()>().await,
+            Mode::GateMount => self.gate.acquire().await.expect("gate").forget(),
+            _ => {}
+        }
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        let hang = self.mode == Mode::HangEvent;
-        Box::pin(async move {
-            if hang {
-                std::future::pending::<()>().await;
-            }
-            Ok(())
-        })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        if self.mode == Mode::HangEvent {
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::text("stuck")
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> crate::LiveResult {
         self.drops.fetch_add(1, Ordering::SeqCst);
-        let hang = self.mode == Mode::HangDrop;
-        Box::pin(async move {
-            if hang {
-                std::future::pending::<()>().await;
-            }
-            Ok(())
-        })
+        if self.mode == Mode::HangDrop {
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 }
 

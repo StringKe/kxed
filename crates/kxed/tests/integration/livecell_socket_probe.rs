@@ -3,8 +3,7 @@
 use super::support::{event, http, ws_send, Mounted};
 use futures_util::StreamExt;
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
-    RenderContext,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, RenderContext,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -18,15 +17,13 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.runs.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

@@ -237,7 +237,7 @@ impl LivecellRuntime {
         self.retire_processed(page, state);
         self.inner.remove_page(&state.session, page);
         let topics = std::mem::take(&mut state.topics);
-        let component = std::mem::replace(&mut state.component, Box::new(Tombstone));
+        let component = std::mem::replace(&mut state.component, Tombstone::boxed());
         let release = Requeue::new(&self.inner, page.to_string(), component).release();
         let released = match deadline {
             Some(deadline) => tokio::time::timeout_at(deadline, release)

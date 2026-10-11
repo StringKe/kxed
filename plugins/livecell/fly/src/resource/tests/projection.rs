@@ -3,11 +3,10 @@
 
 use crate::resource::{ResourceAccess, ResourceContract, ResourceError};
 use kxed_livecell_sdui::schema::Schema;
-use kxed_livecell_sdui::table::{MemoryRecords, RecordSource, TableCapabilities, TableState};
+use kxed_livecell_sdui::table::{MemoryRecords, Records, TableCapabilities, TableState};
 use kxed_livecell_sdui::{TextInput, Viewer};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::sync::Arc;
 
 #[derive(Serialize)]
 struct Account {
@@ -58,8 +57,8 @@ impl ResourceContract for Accounts {
         Ok(ResourceAccess::all())
     }
 
-    fn records(&self, _: &Viewer) -> Arc<dyn RecordSource> {
-        Arc::new(MemoryRecords::new(vec![Self::record_value(&account())]))
+    fn records(&self, _: &Viewer) -> Records {
+        Records::new(MemoryRecords::new(vec![Self::record_value(&account())]))
     }
 
     async fn find(&self, _: &Viewer, _: &u64) -> Result<Account, ResourceError> {

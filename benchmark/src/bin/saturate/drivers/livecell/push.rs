@@ -1,6 +1,6 @@
 use crate::run::{saturate, LoadFuture, Outcome, Overflow, Plan, Report};
 use kxed::plugins::livecell::{
-    ClientKind, ClientMessage, ComponentFuture, ConnectOutcome, ConnectedPage, Html, LiveComponent,
+    ClientKind, ClientMessage, ConnectOutcome, ConnectedPage, Html, LiveComponent, LiveResult,
     LivecellRuntime, MountContext, RenderContext, Viewer, PROTOCOL_VERSION,
 };
 use kxed::serde_json::json;
@@ -16,9 +16,9 @@ const PUSH_BYTES: usize = 256 * 1024;
 struct Feed;
 
 impl LiveComponent for Feed {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         context.subscribe(TOPIC);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

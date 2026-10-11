@@ -6,12 +6,12 @@ use serde_json::json;
 struct SchemaStatePage;
 
 impl LiveComponent for SchemaStatePage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn schema_state(&self) -> serde_json::Value {

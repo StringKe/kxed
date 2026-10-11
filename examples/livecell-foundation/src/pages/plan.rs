@@ -3,8 +3,8 @@
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    record_loader, table::tree_records, ComponentEvent, ComponentFuture, EventContext, Html,
-    LiveComponent, LiveError, MemoryRecords, MountContext, RecordError, RecordPage, RecordSource,
+    record_loader, table::tree_records, ComponentEvent, EventContext, Html, LiveComponent,
+    LiveError, LiveResult, MemoryRecords, MountContext, RecordError, RecordPage, RecordSource,
     RenderContext, SchemaRender, Table, TableEvent, TableQuery, TableState, TextColumn,
 };
 use kxed::serde_json::{json, Value};
@@ -117,46 +117,37 @@ impl LiveComponent for PlanPage {
         Some("Release plan".into())
     }
 
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.tasks.load().await;
-            self.checklist.load().await;
-            Ok(())
-        })
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> LiveResult {
+        self.tasks.load().await;
+        self.checklist.load().await;
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if let Some(reorder) = self.checklist.reorder(&event) {
-                self.store.reorder(reorder.keys());
-                self.reorders.push(
-                    json!({"from": reorder.from(), "to": reorder.to(), "key": reorder.key()}),
-                );
-                self.checklist.load().await;
-                return Ok(());
-            }
-            if !matches!(
-                self.tasks.handle(&event, context).await,
-                TableEvent::Ignored
-            ) {
-                self.selected = self.tasks.selection(context.field_store());
-                return Ok(());
-            }
-            if !matches!(
-                self.checklist.handle(&event, context).await,
-                TableEvent::Ignored
-            ) {
-                return Ok(());
-            }
-            Err(LiveError::not_found(format!(
-                "unknown event {}",
-                event.target
-            )))
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if let Some(reorder) = self.checklist.reorder(&event) {
+            self.store.reorder(reorder.keys());
+            self.reorders
+                .push(json!({"from": reorder.from(), "to": reorder.to(), "key": reorder.key()}));
+            self.checklist.load().await;
+            return Ok(());
+        }
+        if !matches!(
+            self.tasks.handle(&event, context).await,
+            TableEvent::Ignored
+        ) {
+            self.selected = self.tasks.selection(context.field_store());
+            return Ok(());
+        }
+        if !matches!(
+            self.checklist.handle(&event, context).await,
+            TableEvent::Ignored
+        ) {
+            return Ok(());
+        }
+        Err(LiveError::not_found(format!(
+            "unknown event {}",
+            event.target
+        )))
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

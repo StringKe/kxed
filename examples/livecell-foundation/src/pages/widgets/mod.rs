@@ -6,8 +6,8 @@ mod parts;
 
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlH2, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Action, Avatar, Code, ComponentEvent, ComponentFuture, ComponentOperation, EventContext,
-    GlobalSearch, GlobalSearchState, Html, Image, LiveComponent, LiveError, MountContext,
+    Action, Avatar, Code, ComponentEvent, ComponentOperation, EventContext, GlobalSearch,
+    GlobalSearchState, Html, Image, LiveComponent, LiveError, LiveResult, MountContext,
     MountReason, Notification, RenderContext, SchemaRender, Stat, StatWidget,
 };
 use kxed::serde_json::{json, Value};
@@ -72,51 +72,45 @@ impl LiveComponent for WidgetsPage {
         Some("Interactive widgets".into())
     }
 
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         self.path = context.path().to_string();
         self.query = context.query().map(str::to_string);
         if context.reason() == MountReason::Initial || self.deadline_ms == 0 {
             self.deadline_ms = now_ms() + COUNTDOWN_MS;
         }
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            let viewer = context.viewer().clone();
-            if self.search.handle_event(&event, &viewer).await.is_applied() {
-                return Ok(());
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        let viewer = context.viewer().clone();
+        if self.search.handle_event(&event, &viewer).await.is_applied() {
+            return Ok(());
+        }
+        if let Some(change) = parts::collapse().change(&event) {
+            self.push(
+                "collapse",
+                json!({"panel": change.panel, "open": change.open}),
+            );
+            return Ok(());
+        }
+        let params = match &event.operation {
+            ComponentOperation::Call { params, .. } => params.clone(),
+            _ => Vec::new(),
+        };
+        match event.target.as_str() {
+            "notify" => {
+                self.bump("notified");
+                Notification::success("Draft saved")
+                    .body("The draft is stored on the server.")
+                    .milliseconds(1_500)
+                    .send(context);
             }
-            if let Some(change) = parts::collapse().change(&event) {
-                self.push(
-                    "collapse",
-                    json!({"panel": change.panel, "open": change.open}),
-                );
-                return Ok(());
-            }
-            let params = match &event.operation {
-                ComponentOperation::Call { params, .. } => params.clone(),
-                _ => Vec::new(),
-            };
-            match event.target.as_str() {
-                "notify" => {
-                    self.bump("notified");
-                    Notification::success("Draft saved")
-                        .body("The draft is stored on the server.")
-                        .milliseconds(1_500)
-                        .send(context);
-                }
-                "export" => self.bump("shortcut"),
-                "countdown_done" => self.bump("countdown"),
-                "close_tab" => self.close_tab(&params)?,
-                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
-            }
-            Ok(())
-        })
+            "export" => self.bump("shortcut"),
+            "countdown_done" => self.bump("countdown"),
+            "close_tab" => self.close_tab(&params)?,
+            target => return Err(LiveError::not_found(format!("unknown event {target}"))),
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

@@ -156,6 +156,7 @@
 - facade：开了 `auth` 或 `session` 时，`seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 同时打开 `kxed-plugin-auth` 与 `kxed-plugin-session` 的同名驱动存储，认证存储池占满时的探测连接复查随驱动编入。见 [seaorm-feature-auth-storage](docs/UPGRADING.md#seaorm-feature-auth-storage)。
 - Task：`TaskSpec::IDENTITY` 改名 `TaskSpec::NAME`，与 Event、Resident、guard 的 `NAME` 一致。见 [task-spec-name](docs/UPGRADING.md#task-spec-name)。
 - auth：`GuardAccess::grants` 改为 `async fn`，删除 `AccessFuture`，装箱持有改用新增的 `SharedGuardAccess`；没有注册来源的 guard 第一次被检查时写一条 warn。见 [guard-access-async](docs/UPGRADING.md#guard-access-async)。
+- Livecell：应用实现的异步 trait `LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource`、`AccountService` 改为 `async fn`，删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture`、`NavigationBatchFuture`；装箱持有改用新增的 `Records`、`ComponentBox`、`SharedAccountService`，`ResourceContract::records` 返回 `Records`。见 [async-app-traits](docs/UPGRADING.md#async-app-traits)。
 - WebSocket：`Ws::require_identity` 与 `require_identity_for` 改为 async；连接上的这两个方法与 `grants`、`require_role`、`require_permission` 每次调用都复查 session 并记录活动，登出或撤销后返回 401，认证存储不可用返回 503。见 [ws-identity-revalidation](docs/UPGRADING.md#ws-identity-revalidation)。
 
 ### 新增

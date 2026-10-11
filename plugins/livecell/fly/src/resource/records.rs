@@ -1,9 +1,8 @@
 use super::access::authorize;
 use super::{ResourceContract, ResourceOperation};
-use kxed_livecell_sdui::table::{
-    DetailFuture, RecordError, RecordFuture, RecordSource, TableQuery,
-};
+use kxed_livecell_sdui::table::{RecordError, RecordPage, RecordSource, Records, TableQuery};
 use kxed_livecell_sdui::Viewer;
+use serde_json::Value;
 use std::sync::Arc;
 
 /// 列表页的数据源外壳：每次取一页、取子行与取展开数据之前都重新检查列表权限，
@@ -14,8 +13,8 @@ pub(super) struct ScopedRecords<R> {
 }
 
 impl<R: ResourceContract> ScopedRecords<R> {
-    pub(super) fn source(resource: Arc<R>, viewer: Viewer) -> Arc<dyn RecordSource> {
-        Arc::new(Self { resource, viewer })
+    pub(super) fn source(resource: Arc<R>, viewer: Viewer) -> Records {
+        Records::new(Self { resource, viewer })
     }
 
     async fn authorize(&self) -> Result<(), RecordError> {
@@ -31,27 +30,21 @@ impl<R: ResourceContract> ScopedRecords<R> {
 }
 
 impl<R: ResourceContract> RecordSource for ScopedRecords<R> {
-    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
-        Box::pin(async move {
-            self.authorize().await?;
-            Ok(self.resource.list(&self.viewer, query).await?)
-        })
+    async fn load(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
+        self.authorize().await?;
+        Ok(self.resource.list(&self.viewer, query).await?)
     }
 
-    fn children<'a>(&'a self, query: &'a TableQuery, parent: &'a str) -> RecordFuture<'a> {
-        Box::pin(async move {
-            self.authorize().await?;
-            self.resource
-                .records(&self.viewer)
-                .children(query, parent)
-                .await
-        })
+    async fn children(&self, query: &TableQuery, parent: &str) -> Result<RecordPage, RecordError> {
+        self.authorize().await?;
+        self.resource
+            .records(&self.viewer)
+            .children(query, parent)
+            .await
     }
 
-    fn detail<'a>(&'a self, query: &'a TableQuery, key: &'a str) -> DetailFuture<'a> {
-        Box::pin(async move {
-            self.authorize().await?;
-            self.resource.records(&self.viewer).detail(query, key).await
-        })
+    async fn detail(&self, query: &TableQuery, key: &str) -> Result<Value, RecordError> {
+        self.authorize().await?;
+        self.resource.records(&self.viewer).detail(query, key).await
     }
 }

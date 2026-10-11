@@ -16,7 +16,7 @@ pub use selection::RowCheckState;
 pub use status::LoadStatus;
 
 use super::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
-use super::records::{Record, RecordError, RecordPage, RecordSource};
+use super::records::{Record, RecordError, RecordPage, Records};
 use super::url::{
     TableUrl, FILTER_PREFIX, KEY_COLUMNS, KEY_DENSITY, KEY_GROUP, KEY_GROUP_DIRECTION, KEY_ORDER,
     SEARCH_PREFIX,
@@ -24,7 +24,6 @@ use super::url::{
 use expansion::Expansion;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
 /// 表格状态在 field store 里的顶层命名空间。编辑值与表格控件共用一份 store，
 /// 而 store 合并是顶层键覆盖，表格独占一个顶层键才不会把记录整份冲掉。
@@ -43,7 +42,7 @@ pub const REORDER_SEGMENT: &str = "$reorder";
 
 /// 一张表的完整状态。表名必须是 URL 与 field path 都安全的普通标识符（字母、数字、
 /// `_` 与 `-`），它同时是 URL 键前缀与 store 命名空间。`Table` 渲染前克隆一份状态，
-/// 数据源是 `Arc`，克隆只复制当前这一页记录。
+/// 数据源是共享的 `Records`，克隆只复制当前这一页记录。
 #[derive(Clone)]
 pub struct TableState {
     url: TableUrl,
@@ -51,7 +50,7 @@ pub struct TableState {
     query: TableQuery,
     snapshot: RecordPage,
     status: LoadStatus,
-    source: Arc<dyn RecordSource>,
+    source: Records,
     path: String,
     location_query: String,
     deselect_on_reload: bool,
@@ -68,14 +67,14 @@ pub struct TableState {
 }
 
 impl TableState {
-    pub fn new(table: impl Into<String>, source: Arc<dyn RecordSource>) -> Self {
+    pub fn new(table: impl Into<String>, source: impl Into<Records>) -> Self {
         Self {
             url: TableUrl::new(table),
             defaults: TableQuery::new(),
             query: TableQuery::new(),
             snapshot: RecordPage::default(),
             status: LoadStatus::Idle,
-            source,
+            source: source.into(),
             path: String::new(),
             location_query: String::new(),
             deselect_on_reload: true,
@@ -93,7 +92,7 @@ impl TableState {
     /// 用一页已经取回的记录建状态，嵌套在展开行里的子表用它：数据在 mount 或 event 里预取，
     /// 渲染不再取数。
     pub fn preloaded(table: impl Into<String>, page: RecordPage) -> Self {
-        let mut state = Self::new(table, Arc::new(super::records::MemoryRecords::new([])));
+        let mut state = Self::new(table, super::records::MemoryRecords::new([]));
         state.snapshot = page;
         state.status = LoadStatus::Ready;
         state
@@ -111,8 +110,8 @@ impl TableState {
     }
 
     /// 数据源切换可能改变可见范围，旧记录与选中集合不能继续展示或执行动作。
-    pub fn set_source(&mut self, source: Arc<dyn RecordSource>) {
-        self.source = source;
+    pub fn set_source(&mut self, source: impl Into<Records>) {
+        self.source = source.into();
         self.snapshot = RecordPage::default();
         self.status = LoadStatus::Idle;
         self.selection_stale = true;
@@ -292,7 +291,7 @@ impl TableState {
     /// 临时失败保留快照供重试；永久失败不能继续展示数据或恢复旧选择集。交给数据源的查询
     /// 带着能力声明，数据源据此只在声明过的路径上筛选、搜索与排序。
     pub async fn load(&mut self) {
-        let source = Arc::clone(&self.source);
+        let source = self.source.clone();
         let query = self.source_query();
         self.status = LoadStatus::Loading;
         let loaded = source.load(&query).await.and_then(|page| {

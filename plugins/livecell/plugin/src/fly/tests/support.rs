@@ -12,7 +12,7 @@ use kxed_core::{
     RequestContext,
 };
 use kxed_livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext, Viewer,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext, Viewer,
 };
 use kxed_livecell_fly::Panel;
 use kxed_plugin_auth::{AuthPlugin, AuthStore, MemoryAuthStore};
@@ -206,13 +206,10 @@ async fn who(Extension(context): Extension<RequestContext>) -> Json<serde_json::
 struct Workbench;
 
 impl LiveComponent for Workbench {
-    fn event<'a>(
-        &'a mut self,
-        _: ComponentEvent,
-        _: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
+        Ok(())
     }
+
     fn render(&self, _: RenderContext<'_>) -> Html {
         Html::text("Account-protected workbench")
     }

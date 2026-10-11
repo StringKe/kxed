@@ -1,12 +1,11 @@
-use kxed_livecell_fly::sdui::{LivecellRuntime, RecordSource, TableQuery, TableUrl, Viewer};
+use kxed_livecell_fly::sdui::{LivecellRuntime, Records, TableQuery, TableUrl, Viewer};
 use kxed_livecell_fly::ResourceRoutes;
-use std::sync::Arc;
 
 pub async fn verify(
     runtime: &LivecellRuntime,
     path: &str,
     viewer: &Viewer,
-    records: Arc<dyn RecordSource>,
+    records: Records,
     defaults: TableQuery,
     labels: [&str; 2],
 ) {

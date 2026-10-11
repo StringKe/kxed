@@ -7,17 +7,17 @@ struct MountProbe {
 }
 
 impl LiveComponent for MountProbe {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> crate::ComponentFuture<'a> {
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

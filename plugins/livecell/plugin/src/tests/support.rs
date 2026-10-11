@@ -10,8 +10,7 @@ use kxed_core::audit::{current_actor, Actor};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::RequestContext;
 use kxed_livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext,
-    UploadHandler, UploadedFile,
+    ComponentEvent, EventContext, Html, LiveComponent, RenderContext, UploadHandler, UploadedFile,
 };
 use kxed_plugin_auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
@@ -38,16 +37,16 @@ pub(super) type Seen = Arc<Mutex<Vec<Actor>>>;
 struct Probe(Seen);
 
 impl LiveComponent for Probe {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+        context: &mut EventContext<'_>,
+    ) -> kxed_livecell::LiveResult {
         self.0.lock().unwrap().push(current_actor());
         if let Some(url) = event.payload["url"].as_str() {
             context.navigate(url);
         }
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _: RenderContext<'_>) -> Html {

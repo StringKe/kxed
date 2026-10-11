@@ -46,8 +46,8 @@ pub use kxed_livecell::*;
 
 pub use account::{
     search_loader, AccountForm, AccountInput, AccountPage, GlobalSearch, GlobalSearchError,
-    GlobalSearchSource, GlobalSearchState, SearchEvent, SearchFuture, SearchLoader, SearchQuery,
-    SearchResult, SearchStatus, SimplePage, TenantChoice, TenantSwitcher, UserMenu,
+    GlobalSearchSource, GlobalSearchState, SearchEvent, SearchLoader, SearchQuery, SearchResult,
+    SearchStatus, SimplePage, TenantChoice, TenantSwitcher, UserMenu,
 };
 pub use action_bar::{ActionBar, ActionBarPosition, ActionBarTexts};
 pub use actions::{
@@ -115,10 +115,9 @@ pub use pagination::{
 pub use panel::{
     navigation_access, navigation_badge_html, navigation_badge_target, AllowAllNavigation, Brand,
     Breadcrumb, BreadcrumbItem, ContentWidth, Navigation, NavigationAccess, NavigationAccessFn,
-    NavigationAccessFuture, NavigationActive, NavigationBadge, NavigationBatchFuture,
-    NavigationGroup, NavigationItem, NavigationVisibility, PanelLayout, ResolvedGroup,
-    ResolvedItem, ResolvedNavigation, SubNavigation, ThemeSwitch, DEFAULT_NAVIGATION_LABEL,
-    NAVIGATION_CONCURRENCY,
+    NavigationAccessFuture, NavigationActive, NavigationBadge, NavigationGroup, NavigationItem,
+    NavigationVisibility, PanelLayout, ResolvedGroup, ResolvedItem, ResolvedNavigation,
+    SubNavigation, ThemeSwitch, DEFAULT_NAVIGATION_LABEL, NAVIGATION_CONCURRENCY,
 };
 pub use render::SchemaRender;
 pub use resource::{page_message, render_form, Dashboard, FormState, ResourcePage};
@@ -135,8 +134,8 @@ pub use table::{
     ColorColumn, Column, ColumnAlign, ColumnEdit, ColumnFixed, ColumnOption, CustomFilter,
     DateColumn, DateRangeFilter, FilterOption, FilterState, FilterTexts, FiltersLayout, IconColumn,
     ImageColumn, LightFilter, LoadStatus, MemoryRecords, NumberColumn, PageCursors, PreparedColumn,
-    PreparedFilter, ProgressColumn, QueryFilter, RatingColumn, Record, RecordError, RecordFuture,
-    RecordGroup, RecordLink, RecordLoader, RecordPage, RecordSource, SelectColumn, SelectFilter,
+    PreparedFilter, ProgressColumn, QueryFilter, RatingColumn, Record, RecordError, RecordGroup,
+    RecordLink, RecordLoader, RecordPage, RecordSource, Records, SelectColumn, SelectFilter,
     SortDirection, Table, TableCapabilities, TableColumn, TableDensity, TableEdit, TableEvent,
     TableFilter, TableGroup, TablePagination, TableQuery, TableReorder, TableSort, TableState,
     TableUrl, TernaryFilter, TextColumn, TextInputColumn, ToggleColumn, DEFAULT_PER_PAGE,
@@ -147,7 +146,7 @@ pub use table::{
 pub use timeline::{Timeline, TimelineItem, TimelineMode, TimelineSide};
 pub use tree::{
     conduct, tree_loader, DropPosition, ShowChecked, Tree, TreeCheckState, TreeError, TreeEvent,
-    TreeFuture, TreeLoader, TreeMove, TreeNode, TreeState, TREE_FIELD_ROOT,
+    TreeLoader, TreeMove, TreeNode, TreeState, TREE_FIELD_ROOT,
 };
 pub use value::{cell_text, css_color, truncate, truthy};
 pub use widget::{

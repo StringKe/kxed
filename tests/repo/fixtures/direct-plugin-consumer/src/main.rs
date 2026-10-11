@@ -3,9 +3,9 @@ use kxed_core::plugin::{
 };
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, Effect,
-    EventContext, Html, LiveComponent, LiveError, LivecellRuntime, MountContext, RenderContext,
-    Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, Effect, EventContext, Html,
+    LiveComponent, LiveError, LiveResult, LivecellRuntime, MountContext, RenderContext, Viewer,
+    PROTOCOL_VERSION,
 };
 use kxed_plugin_cache::{Cache, CachePlugin, CacheValue};
 use serde_json::json;
@@ -22,23 +22,17 @@ struct DirectPage {
 }
 
 impl LiveComponent for DirectPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         assert_eq!(context.path(), "/direct");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target != "visit" {
-                return Err(LiveError::invalid("unexpected event"));
-            }
-            self.visits += 1;
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, _context: &mut EventContext<'_>) -> LiveResult {
+        if event.target != "visit" {
+            return Err(LiveError::invalid("unexpected event"));
+        }
+        self.visits += 1;
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

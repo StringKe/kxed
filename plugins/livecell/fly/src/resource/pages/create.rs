@@ -10,8 +10,8 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::{render_form, Button, Color, FormState, Link, SchemaRender};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    LiveError, Locale, MountContext, RenderContext, Style, Text,
+    ComponentEvent, ComponentOperation, EventContext, Html, LiveComponent, LiveError, LiveResult,
+    Locale, MountContext, RenderContext, Style, Text,
 };
 use serde_json::Value;
 
@@ -163,7 +163,7 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
     }
 
     /// 初始值经 `mount_form` 过一手，一次性副作用由实现方按 `MountReason` 自行抑制。
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         let reason = context.reason();
         self.locale = context.locale().clone();
         self.actions.localize(&self.locale);
@@ -171,108 +171,100 @@ impl<R: ResourceContract> LiveComponent for CreatePage<R> {
             let heading = Self::default_heading(&self.locale);
             self.page = self.page.clone().heading(heading.clone()).title(heading);
         }
-        Box::pin(async move {
-            if let Err(error) = authorize(
-                &self.resource,
-                context.viewer(),
-                None,
-                ResourceOperation::Create,
-            )
-            .await
-            {
-                self.error = Some(error);
-                return super::mount_outcome(context, self.error.as_ref());
-            }
-            let blank = self.resource.blank_form();
-            let prepared = self
-                .resource
-                .mount_form(context.viewer(), reason, blank)
-                .await;
-            match prepared {
-                Ok(form) => self.form.fill(form),
-                Err(error) => self.error = Some(error),
-            }
-            if self.error.is_none() {
-                if let Err(error) = self
-                    .actions
-                    .refresh(&self.resource, context.viewer(), [], false)
-                    .await
-                {
-                    self.form = FormState::new();
-                    self.actions.clear();
-                    self.error = Some(error);
-                }
-            }
-            super::mount_outcome(context, self.error.as_ref())
-        })
-    }
-
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if self.error.is_some() {
-                return Ok(());
-            }
-            let authorized = match authorize(
-                &self.resource,
-                context.viewer(),
-                None,
-                ResourceOperation::Create,
-            )
-            .await
-            {
-                Ok(_) => {
-                    self.actions
-                        .refresh(&self.resource, context.viewer(), [], false)
-                        .await
-                }
-                Err(error) => Err(error),
-            };
-            match authorized {
-                Ok(()) => {}
-                // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
-                Err(error) if error.is_retryable() => {
-                    notify_error(context, &self.locale, &error);
-                    return Ok(());
-                }
-                Err(error) => {
-                    self.form = FormState::new();
-                    self.actions.clear();
-                    self.error = Some(error);
-                    return Ok(());
-                }
-            }
-            if self.actions.apply(&event) {
-                return Ok(());
-            }
-            if self.form.apply(&event) {
-                return Ok(());
-            }
-            let ComponentOperation::Call { .. } = &event.operation else {
-                return Ok(());
-            };
-            if let Some(success) = self
+        if let Err(error) = authorize(
+            &self.resource,
+            context.viewer(),
+            None,
+            ResourceOperation::Create,
+        )
+        .await
+        {
+            self.error = Some(error);
+            return super::mount_outcome(context, self.error.as_ref());
+        }
+        let blank = self.resource.blank_form();
+        let prepared = self
+            .resource
+            .mount_form(context.viewer(), reason, blank)
+            .await;
+        match prepared {
+            Ok(form) => self.form.fill(form),
+            Err(error) => self.error = Some(error),
+        }
+        if self.error.is_none() {
+            if let Err(error) = self
                 .actions
-                .dispatch(&self.resource, &event, context, None)
+                .refresh(&self.resource, context.viewer(), [], false)
                 .await
             {
-                if success {
-                    context.navigate(self.routes.create());
-                }
+                self.form = FormState::new();
+                self.actions.clear();
+                self.error = Some(error);
+            }
+        }
+        super::mount_outcome(context, self.error.as_ref())
+    }
+
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if self.error.is_some() {
+            return Ok(());
+        }
+        let authorized = match authorize(
+            &self.resource,
+            context.viewer(),
+            None,
+            ResourceOperation::Create,
+        )
+        .await
+        {
+            Ok(_) => {
+                self.actions
+                    .refresh(&self.resource, context.viewer(), [], false)
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        match authorized {
+            Ok(()) => {}
+            // 权限查询暂时失败只拒绝本次事件，表单保留，下一个事件重新授权。
+            Err(error) if error.is_retryable() => {
+                notify_error(context, &self.locale, &error);
                 return Ok(());
             }
-            if event.target != ACTION_SAVE {
-                return Err(LiveError::not_found(format!(
-                    "unknown event {}",
-                    event.target
-                )));
+            Err(error) => {
+                self.form = FormState::new();
+                self.actions.clear();
+                self.error = Some(error);
+                return Ok(());
             }
-            self.save(context).await;
-            Ok(())
-        })
+        }
+        if self.actions.apply(&event) {
+            return Ok(());
+        }
+        if self.form.apply(&event) {
+            return Ok(());
+        }
+        let ComponentOperation::Call { .. } = &event.operation else {
+            return Ok(());
+        };
+        if let Some(success) = self
+            .actions
+            .dispatch(&self.resource, &event, context, None)
+            .await
+        {
+            if success {
+                context.navigate(self.routes.create());
+            }
+            return Ok(());
+        }
+        if event.target != ACTION_SAVE {
+            return Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )));
+        }
+        self.save(context).await;
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

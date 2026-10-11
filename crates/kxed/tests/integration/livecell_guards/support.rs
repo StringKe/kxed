@@ -5,7 +5,7 @@ use kxed::config::ConfigLoader;
 use kxed::http::RequestContext;
 use kxed::plugins::auth::{AuthGuards, AuthPrincipal, LoginOptions};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext,
 };
 use kxed::plugins::session::Session;
 use serde_json::{json, Value};
@@ -24,13 +24,9 @@ pub(super) type Seen = Arc<Mutex<Vec<Actor>>>;
 pub(super) struct Probe(pub Seen, pub &'static str);
 
 impl LiveComponent for Probe {
-    fn event<'a>(
-        &'a mut self,
-        _: ComponentEvent,
-        _: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
         self.0.lock().unwrap().push(current_actor());
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _: RenderContext<'_>) -> Html {

@@ -5,13 +5,33 @@ use super::node::TreeNode;
 use crate::{ComponentFuture, Viewer};
 use std::fmt;
 use std::future::Future;
-use std::sync::Arc;
 
-pub type TreeFuture<'a> = ComponentFuture<'a, Result<Vec<TreeNode>, TreeError>>;
-
-/// 取某个节点的子节点。`viewer` 是本次事件的可信身份，实现据此表达租户与行级条件。
+/// 取某个节点的子节点，实现方写 `async fn load`。`viewer` 是本次事件的可信身份，实现据此表达租户与行级条件。
 pub trait TreeLoader: Send + Sync + 'static {
-    fn load<'a>(&'a self, parent: &'a str, viewer: &'a Viewer) -> TreeFuture<'a>;
+    fn load(
+        &self,
+        parent: &str,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<Vec<TreeNode>, TreeError>> + Send;
+}
+
+/// `TreeState` 克隆后共享同一个 loader，返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。
+pub(crate) trait ErasedTreeLoader: Send + Sync + 'static {
+    fn load<'a>(
+        &'a self,
+        parent: &'a str,
+        viewer: &'a Viewer,
+    ) -> ComponentFuture<'a, Result<Vec<TreeNode>, TreeError>>;
+}
+
+impl<L: TreeLoader> ErasedTreeLoader for L {
+    fn load<'a>(
+        &'a self,
+        parent: &'a str,
+        viewer: &'a Viewer,
+    ) -> ComponentFuture<'a, Result<Vec<TreeNode>, TreeError>> {
+        Box::pin(TreeLoader::load(self, parent, viewer))
+    }
 }
 
 /// 取数失败。文案原样显示在该节点下方，实现自己记录内部错误，再给出不含内部细节的固定文案。
@@ -49,16 +69,20 @@ where
     F: Fn(String, Viewer) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Vec<TreeNode>, TreeError>> + Send + 'static,
 {
-    fn load<'a>(&'a self, parent: &'a str, viewer: &'a Viewer) -> TreeFuture<'a> {
-        Box::pin((self.load)(parent.to_string(), viewer.clone()))
+    fn load(
+        &self,
+        parent: &str,
+        viewer: &Viewer,
+    ) -> impl Future<Output = Result<Vec<TreeNode>, TreeError>> + Send {
+        (self.load)(parent.to_string(), viewer.clone())
     }
 }
 
 /// 把已有的异步查询函数直接包成 `TreeLoader`，闭包收到父节点 id 与 viewer 的副本。
-pub fn tree_loader<F, Fut>(load: F) -> Arc<dyn TreeLoader>
+pub fn tree_loader<F, Fut>(load: F) -> impl TreeLoader
 where
     F: Fn(String, Viewer) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Vec<TreeNode>, TreeError>> + Send + 'static,
 {
-    Arc::new(ClosureLoader { load })
+    ClosureLoader { load }
 }

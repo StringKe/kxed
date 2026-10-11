@@ -1,5 +1,5 @@
 use super::*;
-use crate::{escape_text, ComponentCall, ComponentFuture, Html};
+use crate::{escape_text, ComponentCall, Html, LiveResult};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -9,36 +9,30 @@ pub(super) struct Counter {
 }
 
 impl LiveComponent for Counter {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         context.subscribe("public:counters");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "increment" => {
-                    self.value += 1;
-                    context.notify("success", "incremented");
-                    context.return_value(self.value);
-                    context.dispatch_self("counter:incremented", [json!(self.value)]);
-                    Ok(())
-                }
-                "validate" => {
-                    context.invalidate("name", "Name is required");
-                    Ok(())
-                }
-                "set" => {
-                    self.value = event.payload["value"].as_u64().unwrap_or_default();
-                    Ok(())
-                }
-                _ => Err(crate::LiveError::not_found("unknown event")),
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        match event.target.as_str() {
+            "increment" => {
+                self.value += 1;
+                context.notify("success", "incremented");
+                context.return_value(self.value);
+                context.dispatch_self("counter:incremented", [json!(self.value)]);
+                Ok(())
             }
-        })
+            "validate" => {
+                context.invalidate("name", "Name is required");
+                Ok(())
+            }
+            "set" => {
+                self.value = event.payload["value"].as_u64().unwrap_or_default();
+                Ok(())
+            }
+            _ => Err(crate::LiveError::not_found("unknown event")),
+        }
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -50,23 +44,21 @@ impl LiveComponent for Counter {
         ))
     }
 
-    fn query<'a>(
-        &'a self,
+    async fn query(
+        &self,
         event: ComponentEvent,
-        context: &'a mut crate::QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target != "value" {
-                return Err(crate::LiveError::not_found("unknown query"));
-            }
-            context.return_value(self.value);
-            Ok(())
-        })
+        context: &mut crate::QueryContext<'_>,
+    ) -> LiveResult {
+        if event.target != "value" {
+            return Err(crate::LiveError::not_found("unknown query"));
+        }
+        context.return_value(self.value);
+        Ok(())
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> LiveResult {
         self.dropped.store(true, Ordering::Release);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

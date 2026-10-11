@@ -49,27 +49,17 @@ fn users_table(state: &TableState) -> Table {
 }
 
 impl LiveComponent for UsersPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        let path = context.path().to_string();
-        let query = context.query().map(str::to_string);
-        self.table.read_location(&path, query.as_deref());
-        Box::pin(async move {
-            self.table.load().await;
-            Ok(())
-        })
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+        self.table.read_location(context.path(), context.query());
+        self.table.load().await;
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if self.table.handle(&event, context).await == TableEvent::Reload {
-                self.table.sync_url(context);
-            }
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if self.table.handle(&event, context).await == TableEvent::Reload {
+            self.table.sync_url(context);
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

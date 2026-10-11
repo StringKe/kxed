@@ -6,7 +6,6 @@ use kxed::plugins::livecell::sdui::{
     search_loader, ClosureCtx, Collapse, CollapsePanel, GlobalSearchSource, Html, Schema,
     SchemaComponent, SearchResult, Spoiler, Tab, Tabs,
 };
-use std::sync::Arc;
 
 pub const TABS: [(&str, &str); 3] = [
     ("overview", "Overview"),
@@ -25,7 +24,7 @@ const PAGES: [(&str, &str, &str); 5] = [
 ];
 
 /// 站内页面目录：按标题或说明的子串匹配，不区分大小写。
-pub fn search_source() -> Arc<dyn GlobalSearchSource> {
+pub fn search_source() -> impl GlobalSearchSource {
     search_loader(|query| async move {
         let term = query.term().to_lowercase();
         Ok(PAGES

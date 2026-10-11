@@ -1,6 +1,6 @@
 use crate::model;
 use kxed_livecell_fly::sdui::{
-    Dehydrator, Infolist, Modal, RecordSource, Rule, Schema, Table, TableQuery, TableState,
+    Dehydrator, Infolist, Modal, Records, Rule, Schema, Table, TableQuery, TableState,
     TextColumn, TextEntry, TextInput, Validator, Viewer,
 };
 use kxed_livecell_fly::seaorm::{RecordKey, SeaOrmStore, record_key};
@@ -9,7 +9,6 @@ use kxed_livecell_fly::{
     ResourceRoutes,
 };
 use serde_json::{Value, json};
-use std::sync::Arc;
 
 #[derive(Clone)]
 pub struct Notes(pub SeaOrmStore<model::Entity>);
@@ -55,7 +54,7 @@ impl ResourceContract for Notes {
         }
     }
 
-    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
+    fn records(&self, viewer: &Viewer) -> Records {
         self.0.records(viewer)
     }
 

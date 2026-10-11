@@ -1,12 +1,11 @@
 use kxed::plugins::livecell::fly::sdui::{
-    cell_text, FilterOption, MemoryRecords, RecordSource, Schema, SelectFilter, Table, TableState,
+    cell_text, FilterOption, MemoryRecords, Records, Schema, SelectFilter, Table, TableState,
     TextColumn, TextInput, Viewer,
 };
 use kxed::plugins::livecell::fly::{
     PanelAccess, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes,
 };
 use kxed::serde_json::{json, Value};
-use std::sync::Arc;
 
 pub(super) const ROWS: u64 = 600;
 pub(super) const STATUSES: [&str; 3] = ["open", "paid", "refunded"];
@@ -26,7 +25,7 @@ impl PanelAccess for OpenPanel {
 /// 进程内只读订单表：数据源建一次后共享，每次事件只付排序、筛选、分页与渲染的成本，不付构表的成本。
 #[derive(Clone)]
 pub(super) struct Orders {
-    source: Arc<MemoryRecords>,
+    source: Records,
 }
 
 impl Orders {
@@ -42,7 +41,7 @@ impl Orders {
             })
         });
         Self {
-            source: Arc::new(MemoryRecords::new(rows)),
+            source: Records::new(MemoryRecords::new(rows)),
         }
     }
 }
@@ -97,7 +96,7 @@ impl ResourceContract for Orders {
         Ok(ResourceAccess::all())
     }
 
-    fn records(&self, _viewer: &Viewer) -> Arc<dyn RecordSource> {
+    fn records(&self, _viewer: &Viewer) -> Records {
         self.source.clone()
     }
 

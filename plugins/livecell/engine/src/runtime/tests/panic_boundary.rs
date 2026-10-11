@@ -1,6 +1,7 @@
 use super::*;
-use crate::{ClientMessage, ComponentCall, ComponentFuture, Html, QueryContext, PROTOCOL_VERSION};
+use crate::{ClientMessage, ComponentCall, Html, QueryContext, PROTOCOL_VERSION};
 use serde_json::json;
+use std::future::Future;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// 在 `stages` 列出的入口 panic。mount、authorize 在返回 future 之前同步 panic，其余在 future 里；
@@ -19,36 +20,38 @@ impl Trap {
 }
 
 impl LiveComponent for Trap {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    fn mount(
+        &mut self,
+        _context: &mut MountContext<'_>,
+    ) -> impl Future<Output = crate::LiveResult> + Send {
         self.trip("mount");
-        Box::pin(async { Ok(()) })
+        async { Ok(()) }
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.trip("event");
-            Ok(())
-        })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        self.trip("event");
+        Ok(())
     }
 
-    fn authorize_query<'a>(&'a mut self, _viewer: &'a Viewer) -> ComponentFuture<'a> {
+    fn authorize_query(
+        &mut self,
+        _viewer: &Viewer,
+    ) -> impl Future<Output = crate::LiveResult> + Send {
         self.trip("authorize");
-        Box::pin(async { Ok(()) })
+        async { Ok(()) }
     }
 
-    fn query<'a>(
-        &'a self,
+    async fn query(
+        &self,
         _event: ComponentEvent,
-        _context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.trip("query");
-            Ok(())
-        })
+        _context: &mut QueryContext<'_>,
+    ) -> crate::LiveResult {
+        self.trip("query");
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -57,12 +60,10 @@ impl LiveComponent for Trap {
         Html::text("trap")
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> crate::LiveResult {
         self.drops.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move {
-            self.trip("drop");
-            Ok(())
-        })
+        self.trip("drop");
+        Ok(())
     }
 }
 

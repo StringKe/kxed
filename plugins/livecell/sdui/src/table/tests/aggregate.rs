@@ -2,7 +2,7 @@ use super::support::Render;
 use crate::table::query::{TableGroup, TableQuery};
 use crate::table::records::MemoryRecords;
 use crate::table::state::TableState;
-use crate::table::{FilterOption, RecordSource, SelectFilter, Table, TernaryFilter, TextColumn};
+use crate::table::{FilterOption, SelectFilter, Table, TernaryFilter, TextColumn};
 use crate::SchemaComponent;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -16,7 +16,7 @@ fn rows() -> Vec<Value> {
     ]
 }
 
-fn source() -> Arc<dyn RecordSource> {
+fn source() -> Arc<MemoryRecords> {
     Arc::new(MemoryRecords::new(rows()).summarize(|rows| {
         let total: i64 = rows
             .iter()

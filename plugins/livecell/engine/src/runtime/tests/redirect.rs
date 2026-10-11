@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ComponentCall, ComponentFuture};
+use crate::ComponentCall;
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -7,20 +7,17 @@ use std::sync::Arc;
 struct RedirectPage(Arc<AtomicU64>);
 
 impl LiveComponent for RedirectPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        let saves = self.0.clone();
-        Box::pin(async move {
-            if event.target != "save" {
-                return Err(crate::LiveError::not_found("unknown event"));
-            }
-            saves.fetch_add(1, Ordering::AcqRel);
-            context.redirect("/done");
-            Ok(())
-        })
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        if event.target != "save" {
+            return Err(crate::LiveError::not_found("unknown event"));
+        }
+        self.0.fetch_add(1, Ordering::AcqRel);
+        context.redirect("/done");
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

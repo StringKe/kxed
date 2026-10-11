@@ -10,20 +10,17 @@ pub(super) struct FormPage {
 }
 
 impl LiveComponent for FormPage {
-    fn mount<'a>(
-        &'a mut self,
-        context: &'a mut crate::MountContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut crate::MountContext<'_>) -> crate::LiveResult {
         self.reasons.lock().unwrap().push(context.reason());
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut crate::EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut crate::EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
@@ -35,12 +32,12 @@ impl LiveComponent for FormPage {
 pub(super) struct SecretPage;
 
 impl LiveComponent for SecretPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut crate::EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut crate::EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {

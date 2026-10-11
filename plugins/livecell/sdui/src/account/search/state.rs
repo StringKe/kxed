@@ -1,7 +1,9 @@
 //! 全局搜索的运行时状态：搜索词、上一次成功的结果快照与取数状态。
 //! 搜索词是一次性状态，只活在持有进程的组件里，不进 URL；换页之后重新键入即可。
 
-use super::source::{GlobalSearchError, GlobalSearchSource, SearchQuery, SearchResult};
+use super::source::{
+    ErasedGlobalSearchSource, GlobalSearchError, GlobalSearchSource, SearchQuery, SearchResult,
+};
 use crate::{ComponentEvent, ComponentOperation, Viewer, MAX_SEARCH_CHARS};
 use serde_json::Value;
 use std::sync::Arc;
@@ -68,19 +70,19 @@ pub struct GlobalSearchState {
     term: String,
     results: Vec<SearchResult>,
     status: SearchStatus,
-    source: Arc<dyn GlobalSearchSource>,
+    source: Arc<dyn ErasedGlobalSearchSource>,
     limit: usize,
     min_length: usize,
 }
 
 impl GlobalSearchState {
-    pub fn new(name: impl Into<String>, source: Arc<dyn GlobalSearchSource>) -> Self {
+    pub fn new(name: impl Into<String>, source: impl GlobalSearchSource) -> Self {
         Self {
             name: name.into(),
             term: String::new(),
             results: Vec::new(),
             status: SearchStatus::Idle,
-            source,
+            source: Arc::new(source),
             limit: super::source::DEFAULT_SEARCH_LIMIT,
             min_length: DEFAULT_MIN_LENGTH,
         }
@@ -188,7 +190,7 @@ impl GlobalSearchState {
             .with_limit(self.limit)
             .for_viewer(viewer.clone());
         self.status = SearchStatus::Loading;
-        match source.search(&query).await {
+        match ErasedGlobalSearchSource::search(&*source, &query).await {
             Ok(mut results) => {
                 results.truncate(self.limit);
                 self.results = results;

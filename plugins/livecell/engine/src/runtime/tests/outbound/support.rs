@@ -1,23 +1,21 @@
 use super::super::*;
-use crate::{
-    AssetDescriptor, AssetDescriptorSource, CommandError, ComponentFuture, Html, ScriptOrder,
-};
+use crate::{AssetDescriptor, AssetDescriptorSource, CommandError, Html, ScriptOrder};
 use serde_json::{json, Map, Value};
 
 pub(super) struct InvalidOutput;
 
 impl LiveComponent for InvalidOutput {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
         context.patch("region", Html::text("patched"));
         context.effect(Effect::Custom {
             kind: "morph".to_string(),
             payload: json!({}),
         });
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -28,12 +26,12 @@ impl LiveComponent for InvalidOutput {
 pub(super) struct UnsafeAsset;
 
 impl LiveComponent for UnsafeAsset {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

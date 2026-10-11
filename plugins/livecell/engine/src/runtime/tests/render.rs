@@ -2,8 +2,7 @@ use super::connection::connect_attached;
 use super::*;
 use crate::elements::{HtmlDiv, ToHtml};
 use crate::{
-    AssetDescriptor, AssetDescriptorSource, ComponentCall, ComponentFuture, Html,
-    NotificationRenderer, ScriptOrder,
+    AssetDescriptor, AssetDescriptorSource, ComponentCall, Html, NotificationRenderer, ScriptOrder,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,29 +12,27 @@ struct PatchPage {
 }
 
 impl LiveComponent for PatchPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         context.subscribe("public:patches");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            let region = HtmlDiv::new()
-                .id("lc-region")
-                .data("livecell-id", "region")
-                .child(Html::text("patched"))
-                .to_html()
-                .style(crate::style!(file: "tests/fixtures/plugin.css"));
-            context.patch("region", region);
-            if event.target == "invalid" {
-                context.invalidate("name", "invalid");
-            }
-            Ok(())
-        })
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        let region = HtmlDiv::new()
+            .id("lc-region")
+            .data("livecell-id", "region")
+            .child(Html::text("patched"))
+            .to_html()
+            .style(crate::style!(file: "tests/fixtures/plugin.css"));
+        context.patch("region", region);
+        if event.target == "invalid" {
+            context.invalidate("name", "invalid");
+        }
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

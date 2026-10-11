@@ -4,8 +4,7 @@ mod owner;
 
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
-    MountContext, RenderContext,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, RenderContext,
 };
 use kxed_fabric::{Dest, KIND_PLUGIN_SESSION};
 use owner::{ws_peer_fabric, WsOwner};
@@ -18,16 +17,12 @@ use support::{config_with, peer_tag, wait_convergence};
 struct ForwardPage;
 
 impl LiveComponent for ForwardPage {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

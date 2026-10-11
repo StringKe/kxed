@@ -23,8 +23,9 @@ mod tests {
     use kxed_core::plugin::{Plugin, PluginResult};
     use kxed_core::testing::PluginHarness;
     use kxed_livecell::{
-        ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, EventContext,
-        Html, LiveComponent, LivecellLimits, MountedPage, RenderContext, Viewer, PROTOCOL_VERSION,
+        ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventContext, Html,
+        LiveComponent, LiveResult, LivecellLimits, MountedPage, RenderContext, Viewer,
+        PROTOCOL_VERSION,
     };
     use std::sync::{Arc, Mutex};
     use tokio::time::Instant;
@@ -34,20 +35,20 @@ mod tests {
     struct StuckDrop;
 
     impl LiveComponent for StuckDrop {
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
             Html::text("stuck")
         }
 
-        fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-            Box::pin(std::future::pending())
+        async fn drop_component(&mut self) -> LiveResult {
+            std::future::pending().await
         }
     }
 
@@ -119,15 +120,13 @@ mod tests {
     struct StuckEvent(Arc<tokio::sync::Notify>);
 
     impl LiveComponent for StuckEvent {
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async move {
-                self.0.notify_one();
-                std::future::pending().await
-            })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            self.0.notify_one();
+            std::future::pending().await
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {

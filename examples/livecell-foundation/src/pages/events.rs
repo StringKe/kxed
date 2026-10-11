@@ -1,7 +1,7 @@
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlPre, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, ComponentFuture, DomEvent, EventAction, EventContext, Html, LiveBinding,
-    LiveComponent, LiveError, RenderContext, Schema, SchemaRender, Select, SelectOption, TextInput,
+    ComponentEvent, DomEvent, EventAction, EventContext, Html, LiveBinding, LiveComponent,
+    LiveError, LiveResult, RenderContext, Schema, SchemaRender, Select, SelectOption, TextInput,
 };
 use kxed::serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -18,26 +18,24 @@ impl LiveComponent for EventsPage {
         Some("Live events".into())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if let Some(field) = event.target.strip_prefix("field:") {
-                self.values
-                    .insert(field.to_string(), event.payload["value"].clone());
-            } else {
-                match event.target.as_str() {
-                    "focused" | "blurred" | "search" | "save" => {
-                        self.actions.insert(event.target.clone(), event.payload);
-                    }
-                    target => return Err(LiveError::not_found(format!("unknown event {target}"))),
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        if let Some(field) = event.target.strip_prefix("field:") {
+            self.values
+                .insert(field.to_string(), event.payload["value"].clone());
+        } else {
+            match event.target.as_str() {
+                "focused" | "blurred" | "search" | "save" => {
+                    self.actions.insert(event.target.clone(), event.payload);
                 }
+                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
             }
-            *self.counts.entry(event.target).or_default() += 1;
-            Ok(())
-        })
+        }
+        *self.counts.entry(event.target).or_default() += 1;
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

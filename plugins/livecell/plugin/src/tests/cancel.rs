@@ -2,8 +2,8 @@ use crate::{handle_detached, remount_detached, CommandTasks};
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginTasks};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, EventContext, Html,
-    LiveComponent, LivecellLimits, LivecellRuntime, MountedPage, QueryContext, RenderContext,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, EventContext, Html, LiveComponent,
+    LiveResult, LivecellLimits, LivecellRuntime, MountedPage, QueryContext, RenderContext,
     RuntimeError, Viewer, PROTOCOL_VERSION,
 };
 use serde_json::json;
@@ -29,31 +29,22 @@ impl Drop for DropFlag {
 }
 
 impl LiveComponent for Gate {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.runs.fetch_add(1, Ordering::SeqCst);
-            self.entered.notify_one();
-            self.release.notified().await;
-            Ok(())
-        })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        self.entered.notify_one();
+        self.release.notified().await;
+        Ok(())
     }
 
-    fn query<'a>(
-        &'a self,
-        _event: ComponentEvent,
-        _context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        let flag = DropFlag(self.query_dropped.clone());
-        Box::pin(async move {
-            let _flag = flag;
-            self.entered.notify_one();
-            std::future::pending::<()>().await;
-            Ok(())
-        })
+    async fn query(&self, _event: ComponentEvent, _context: &mut QueryContext<'_>) -> LiveResult {
+        let _flag = DropFlag(self.query_dropped.clone());
+        self.entered.notify_one();
+        std::future::pending::<()>().await;
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -227,21 +218,19 @@ struct SlowDrop {
 }
 
 impl LiveComponent for SlowDrop {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.entered.notify_one();
-            self.release.notified().await;
-            self.finished.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
+    async fn drop_component(&mut self) -> LiveResult {
+        self.entered.notify_one();
+        self.release.notified().await;
+        self.finished.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

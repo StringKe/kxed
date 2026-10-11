@@ -84,7 +84,7 @@ async fn retire(
         return (page, Ok(()));
     }
     state.retired = true;
-    let result = inner.release(state.component.as_mut()).await;
+    let result = inner.release(&mut state.component).await;
     (page, result)
 }
 
@@ -92,29 +92,29 @@ async fn retire(
 mod tests {
     use super::*;
     use crate::{
-        ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, MountError,
-        RenderContext, Viewer,
+        ComponentEvent, EventContext, Html, LiveComponent, LiveResult, MountError, RenderContext,
+        Viewer,
     };
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct LifecycleComponent(Arc<AtomicUsize>);
 
     impl LiveComponent for LifecycleComponent {
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
             Html::text("page")
         }
 
-        fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+        async fn drop_component(&mut self) -> LiveResult {
             self.0.fetch_add(1, Ordering::AcqRel);
-            Box::pin(async { Ok(()) })
+            Ok(())
         }
     }
 
@@ -149,20 +149,20 @@ mod tests {
     struct StuckComponent;
 
     impl LiveComponent for StuckComponent {
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
             Html::text("stuck")
         }
 
-        fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-            Box::pin(std::future::pending())
+        async fn drop_component(&mut self) -> LiveResult {
+            std::future::pending().await
         }
     }
 
@@ -207,20 +207,20 @@ mod tests {
     struct FailingDropComponent;
 
     impl LiveComponent for FailingDropComponent {
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
             Html::text("failing")
         }
 
-        fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-            Box::pin(async { Err(crate::LiveError::internal("drop failed")) })
+        async fn drop_component(&mut self) -> LiveResult {
+            Err(crate::LiveError::internal("drop failed"))
         }
     }
 

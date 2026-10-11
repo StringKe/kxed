@@ -6,8 +6,8 @@ use crate::forward::LivecellForward;
 use bytes::Bytes;
 use kxed_core::Reject;
 use kxed_livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, Layout, LiveComponent, LivecellRuntime,
-    MountedPage, RenderContext,
+    ComponentEvent, EventContext, Html, Layout, LiveComponent, LivecellRuntime, MountedPage,
+    RenderContext,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -104,12 +104,12 @@ impl LivecellMesh for ScriptedMesh {
 pub(crate) struct ProbePage;
 
 impl LiveComponent for ProbePage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> kxed_livecell::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

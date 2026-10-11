@@ -6,8 +6,8 @@ mod order;
 mod tree;
 
 use super::group::RecordGroup;
-use super::page::{Record, RecordPage};
-use super::{RecordFuture, RecordSource};
+use super::page::{Record, RecordError, RecordPage};
+use super::RecordSource;
 use crate::table::query::{SortDirection, TableCapabilities, TableGroup, TableQuery, TableSort};
 use order::{filter_matches, order, scalar_text, scalars, value_at};
 use serde_json::Value;
@@ -193,18 +193,16 @@ pub(super) fn declared_group(query: &TableQuery) -> Option<&TableGroup> {
 }
 
 impl RecordSource for MemoryRecords {
-    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
-        let page = if query.uses_cursor() {
+    async fn load(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
+        if query.uses_cursor() {
             self.select_cursor(query)
         } else {
             Ok(self.select(query))
-        };
-        Box::pin(async move { page })
+        }
     }
 
-    fn children<'a>(&'a self, query: &'a TableQuery, parent: &'a str) -> RecordFuture<'a> {
-        let page = self.select_children(query, parent);
-        Box::pin(async move { Ok(page) })
+    async fn children(&self, query: &TableQuery, parent: &str) -> Result<RecordPage, RecordError> {
+        Ok(self.select_children(query, parent))
     }
 }
 

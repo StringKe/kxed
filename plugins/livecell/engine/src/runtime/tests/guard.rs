@@ -1,6 +1,6 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentCall, ComponentFuture};
+use crate::ComponentCall;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -29,22 +29,20 @@ impl NavigationAuthorizer for GuardAuthorizer {
 struct GuardPage(Arc<AtomicUsize>);
 
 impl LiveComponent for GuardPage {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
         self.0.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if let Some(url) = event.payload["url"].as_str().filter(|url| !url.is_empty()) {
-                context.navigate(url);
-            }
-            Ok(())
-        })
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        if let Some(url) = event.payload["url"].as_str().filter(|url| !url.is_empty()) {
+            context.navigate(url);
+        }
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

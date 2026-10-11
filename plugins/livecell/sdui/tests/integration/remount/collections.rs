@@ -12,17 +12,11 @@ struct MembersForm {
 }
 
 impl LiveComponent for MembersForm {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if !self.form.apply(&event) && event.target == "save" {
-                *self.db.lock().unwrap() = self.form.current(context.fields());
-            }
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if !self.form.apply(&event) && event.target == "save" {
+            *self.db.lock().unwrap() = self.form.current(context.fields());
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

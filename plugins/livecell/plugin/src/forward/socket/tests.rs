@@ -5,8 +5,8 @@ use crate::mesh::{LivecellMesh, LocalLivecellMesh, MeshAskError, MeshInbound, Ow
 use crate::metrics::LivecellMetrics;
 use bytes::Bytes;
 use kxed_livecell::{
-    ComponentEvent, ComponentFuture, ConnectOutcome, Effect, EventContext, Html, Layout,
-    LiveComponent, LivecellRuntime, MountContext, RenderContext, Viewer,
+    ComponentEvent, ConnectOutcome, Effect, EventContext, Html, Layout, LiveComponent, LiveResult,
+    LivecellRuntime, MountContext, RenderContext, Viewer,
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -49,17 +49,17 @@ fn count(metrics: &str, op: &str, outcome: &str) -> Option<u64> {
 struct Room;
 
 impl LiveComponent for Room {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         context.subscribe("room");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

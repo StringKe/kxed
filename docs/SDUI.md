@@ -152,23 +152,17 @@ SDUI 字段同样可以用 `on(DomEvent, EventAction)` 绑定原生事件动作�
 
 <!-- 不编译：`LiveComponent` 的 `mount` 与 `event` 方法体，读写所在组件的 `self.table` -->
 ```rust,ignore
-fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-    let path = context.path().to_string();
-    let query = context.query().map(str::to_string);
-    self.table.read_location(&path, query.as_deref());
-    Box::pin(async move {
-        self.table.load().await;
-        Ok(())
-    })
+async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+    self.table.read_location(context.path(), context.query());
+    self.table.load().await;
+    Ok(())
 }
 
-fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
-    Box::pin(async move {
-        if self.table.handle(&event, context).await == TableEvent::Reload {
-            self.table.sync_url(context);
-        }
-        Ok(())
-    })
+async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    if self.table.handle(&event, context).await == TableEvent::Reload {
+        self.table.sync_url(context);
+    }
+    Ok(())
 }
 ```
 
@@ -184,7 +178,7 @@ fn users_table(state: &TableState) -> Table {
         .searchable()
 }
 
-# fn users_state(source: Arc<dyn RecordSource>) -> TableState {
+# fn users_state(source: Records) -> TableState {
 let table = TableState::new("users", source);
 let capabilities = users_table(&table).capabilities();
 let table = table.declare(capabilities);
@@ -211,24 +205,22 @@ let table = table.declare(capabilities);
 # }
 # struct Users { repository: UserRepository }
 impl RecordSource for Users {
-    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
-        Box::pin(async move {
-            let (rows, total) = self
-                .repository
-                .page(query.offset(), query.per_page(), query.search(), query.sort())
-                .await
-                .map_err(|error| {
-                    tracing::warn!(%error, "users page load failed");
-                    RecordError::new("用户列表暂时无法加载，请稍后重试。")
-                })?;
-            let records = rows.into_iter().enumerate().map(|(index, row)| Record::keyed(row, "id", index));
-            Ok(RecordPage::new(records).with_total(total))
-        })
+    async fn load(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
+        let (rows, total) = self
+            .repository
+            .page(query.offset(), query.per_page(), query.search(), query.sort())
+            .await
+            .map_err(|error| {
+                tracing::warn!(%error, "users page load failed");
+                RecordError::new("用户列表暂时无法加载，请稍后重试。")
+            })?;
+        let records = rows.into_iter().enumerate().map(|(index, row)| Record::keyed(row, "id", index));
+        Ok(RecordPage::new(records).with_total(total))
     }
 }
 ```
 
-`record_loader(...)` 把产品手里已有的异步查询函数直接包成数据源，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
+`TableState::new` 与 `ListState::new` 直接收实现了 `RecordSource` 的值，也收 `Records`；同一个数据源要交给多处时用 `Records::new(source)` 包一次再 clone。`record_loader(...)` 把产品手里已有的异步查询函数直接包成 `Records`，不必写 trait impl。`Record::keyed` 从指定字段取行身份，字段缺席时回落到行序号；行 key 进入 `data-livecell-key`，morph 因此能按行复用 DOM。`RecordPage::with_total` 给出总数才渲染页码条，只给 `with_more` 时退化成上一页/下一页。
 
 表格区自上而下是查询表单（`FiltersLayout::Query`）、工具条、已生效筛选条、批量操作条、表格与分页条，对应 Ant 列表页的布局。工具条起始侧（`kxed-table-toolbar-search`）放全局搜索与筛选入口，末尾侧（`kxed-table-toolbar-options`）依次放 `toolbar` 里的产品动作、分组、密度与列设置。分页条贴在表格下方末尾侧，`per_page_options` 的条数下拉排在页码之后；内容不足一页时不渲染分页条，声明了条数选项且有记录时仍保留，用户才能改回条数。页码条与独立 `Pagination` 共用 `page_items` 折叠：首尾各留一页、当前页两侧各留一页，总页数超过 7 时其余页码写成 `aria-hidden` 的省略号（`TABLE_PAGE_GAP` 槽位，与页码按钮等宽），省略号至少代表两页，翻页时按钮位置不移动。
 
@@ -303,7 +295,7 @@ impl RecordSource for Users {
 # use kxed_livecell_sdui::*;
 # use std::sync::Arc;
 # fn status_filter() -> SelectFilter { SelectFilter::make("status") }
-# fn feed(source: Arc<dyn RecordSource>) {
+# fn feed(source: Records) {
 let filters = FilterState::new("feed");
 let capabilities = QueryFilter::make(&filters).filter(status_filter()).capabilities();
 let filters = filters.declare(capabilities.clone());
@@ -566,15 +558,13 @@ let files = TreeState::new("files", roots)
     .default_expanded(["docs"])
     .loader(tree_loader(|parent, viewer| async move { service.children(&parent, &viewer).await }));
 
-fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
-    Box::pin(async move {
-        if let TreeEvent::Move(proposal) = self.files.handle(&event, context).await {
-            if self.service.move_node(&proposal).await.is_ok() && self.files.apply_move(&proposal) {
-                self.files.sync(context);
-            }
+async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    if let TreeEvent::Move(proposal) = self.files.handle(&event, context).await {
+        if self.service.move_node(&proposal).await.is_ok() && self.files.apply_move(&proposal) {
+            self.files.sync(context);
         }
-        Ok(())
-    })
+    }
+    Ok(())
 }
 
 fn render(&self, context: RenderContext<'_>) -> Html {
@@ -584,7 +574,7 @@ fn render(&self, context: RenderContext<'_>) -> Html {
 
 交互是结构化 call，目标是 `$tree.<名>.$toggle`、`$expand`、`$collapse`、`$select`、`$check` 与 `$move`。前五个的参数是 `[id]`，`$move` 的参数是 `[被拖 id, 目标 id, "before"|"after"|"inside"]`。它们不是 `$field.*`，runtime 原样交给组件。`TreeState::handle` 在应用时对当前状态求值：节点不存在、被禁用或能力未开启时返回 `TreeEvent::Unchanged`，目标不属于本树时返回 `Ignored`。
 
-展开状态由服务端持有。`default_expand_all` 展开已取回的全部父节点，`default_expanded` 指定展开项。展开一个 `lazy()` 节点时，`handle` 在 event 里等待 `TreeLoader::load(parent, viewer)`，render 只读已取回的节点，仍是同步的。`viewer` 是本次事件的可信身份，loader 据此表达租户与行级条件。取数失败时 `TreeError` 的文案显示在该节点下方的 `role="alert"` 里，节点保持折叠，再次展开即重试。已取回的子节点不重复取数。
+展开状态由服务端持有。`default_expand_all` 展开已取回的全部父节点，`default_expanded` 指定展开项。展开一个 `lazy()` 节点时，`handle` 在 event 里等待 `TreeLoader::load(parent, viewer)`（自己实现时写 `async fn load`，`TreeState::loader` 收任何实现），render 只读已取回的节点，仍是同步的。`viewer` 是本次事件的可信身份，loader 据此表达租户与行级条件。取数失败时 `TreeError` 的文案显示在该节点下方的 `role="alert"` 里，节点保持折叠，再次展开即重试。已取回的子节点不重复取数。
 
 选择默认单选，`multiple()` 改为多选切换，`selectable(false)` 关闭选择。单选的树再点一次已选节点会取消选择。`checkable()` 打开勾选，父子联动与半选的算法与 Ant Design `conductCheck` 同义：先把勾选传到全部可用后代，再自底向上汇总。禁用节点既不被传到，也不参与汇总。`check_strictly()` 让父子互不影响，也没有半选。`conduct(nodes, ids)` 是同一算法的公开入口，返回 `TreeCheckState { checked, half }`。
 
@@ -858,13 +848,9 @@ sidebar 折叠态写在 `data-kxed-sidebar` 上。服务端先写默认值，run
 
 <!-- 不编译：`LiveComponent` 的 `mount` 方法体，引用所在组件的 `self.navigation`、`self.access` 与应用的 `navigation()` -->
 ```rust,ignore
-fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-    let path = context.path().to_string();
-    let viewer = context.viewer().clone();
-    Box::pin(async move {
-        self.navigation = navigation().resolve(self.access.as_ref(), &viewer, &path).await?;
-        Ok(())
-    })
+async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+    self.navigation = navigation().resolve(&self.access, context.viewer(), context.path()).await?;
+    Ok(())
 }
 ```
 
@@ -872,12 +858,12 @@ fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture
 
 裁决分三种结果：`Ok(true)` 放行，`Ok(false)` 明确拒绝并隐藏该条目及其子树，`Err` 表示裁决本身失败，整次 `resolve` 以这个错误结束，不返回半棵树，调用方据此让本次 mount 或 event 失败而不是把失败当成拒绝。`allows_all` 的结果条数必须与输入相同，否则同样以错误结束；默认实现逐条调用 `allows`，同时在途最多 `NAVIGATION_CONCURRENCY`（8）个，宿主可以覆盖它，只校验一次会话再批量裁决。`NavigationItem::visible_for(NavigationVisibility)` 挂一条按 viewer 异步求值的可见性，只对已放行的条目调用，同样最多 8 个在途；`Ok(false)` 隐藏条目及其子树，`Err` 让 `resolve` 失败。它与同步的 `visible` 分工不同：后者在 render 时求值，只决定展示。
 
-裁决入口是 `NavigationAccess`，`navigation_access(闭包)` 是适配器，闭包返回 `Result<bool, String>`，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
+裁决入口是 `NavigationAccess`，实现方把 `allows` 写成 `async fn`，要批量裁决时再写 `async fn allows_all`；`resolve` 收任何实现了它的值的引用。`navigation_access(闭包)` 是适配器，闭包返回 `Result<bool, String>`，`AllowAllNavigation` 全放行。它与 engine 侧宿主注入的 `NavigationAuthorizer` 是两个接口：后者裁决 navigate 与 remount 的目标路径，前者裁决导航里显示哪些条目。宿主应当把两者接到同一个 authz 服务上，否则会出现「看得见但点不开」或者相反的情况。
 
 `NavigationBadge::deferred()` 让首屏只渲染一个空壳，推送端用 `navigation_badge_target(key)` 定位、`navigation_badge_html(key, text, color)` 生成内容，经 `EventContext::morph` 送达。侧栏里父子条目可能同时按前缀激活，渲染时只有最深的可见激活条目带 `aria-current="page"` 与 `data-kxed-active`，它的祖先改带 `data-kxed-trail`：当前页是 primary light 底，所在分支只换文字色，每深一层缩进 24px。`Breadcrumb::from_navigation` 按激活分支生成层级，最后一段强制渲染成带 `aria-current="page"` 的纯文本而不是链接。面包屑超过五段时只留首段与末尾三段，中间折成省略号，被折叠的层级名写进 `title` 与读屏文字。`SubNavigation` 复用同一套激活判定，渲染在内容区顶部，外观与默认 `Tabs` 相同。
 
 
-`GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`，数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。数据源失败时返回 `GlobalSearchError`，面板保留上一批结果并显示错误文案。键盘行为由 runtime 的 `kxedSearch` 完成：上下键在面板里的结果之间移动高亮，回车点击高亮的结果链接；面板开着时 Escape 只收起面板，不触发 `type="search"` 清空输入的默认行为，面板已收起时 Escape 交给浏览器。
+`GlobalSearch` 的搜索词由 `GlobalSearchState` 保存。事件值是字符串时原样收下，`null` 记为空串，其他类型按 JSON 文本收下；收下时与 `Table` 一样截到 `MAX_SEARCH_CHARS`（256 个字符），`set_term` 回填的词同样截断，截断后与当前词相同的输入不再取数。搜索词去掉首尾空白后的字符数达到最小长度（`min_length`，默认 `DEFAULT_MIN_LENGTH` 为 2）才会取数，不够长时清空结果、回到初始态，也不调用数据源。取数时把去掉首尾空白后的词放进 `SearchQuery`，连同 `limit` 与 viewer 一起交给 `GlobalSearchSource::search`（自己实现时写 `async fn search`，已有异步函数时用 `search_loader(闭包)`），数据源自行决定如何匹配；返回的结果超过 `limit`（默认 `DEFAULT_SEARCH_LIMIT`）时按顺序截到 `limit` 条。`limit` 只限制结果条数。数据源失败时返回 `GlobalSearchError`，面板保留上一批结果并显示错误文案。键盘行为由 runtime 的 `kxedSearch` 完成：上下键在面板里的结果之间移动高亮，回车点击高亮的结果链接；面板开着时 Escape 只收起面板，不触发 `type="search"` 清空输入的默认行为，面板已收起时 Escape 交给浏览器。
 
 `FusedGroup::make()` 把若干字段熔接成一个视觉整体：内侧圆角去掉，只保留整组外缘的圆角，聚焦的控件抬到同级之上让焦点环可见。子项经 `schema(..)` 或 `child(..)` 给出，效果全部由 CSS 完成，服务端只给外壳一个 class；`label(..)` 写成整组的 `aria-label`，让屏幕阅读器知道它们是一组，没有 label 时不写空属性。列跨度与可见性 builder 与其他布局组件相同。
 

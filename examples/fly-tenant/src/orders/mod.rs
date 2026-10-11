@@ -14,8 +14,8 @@ use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
 };
 use kxed::plugins::livecell::sdui::{
-    cell_text, record_loader, Infolist, Record, RecordError, RecordPage, RecordSource, Schema,
-    Table, TableQuery, TableState, TextColumn, TextEntry, Viewer,
+    cell_text, record_loader, Infolist, Record, RecordError, RecordPage, Records, Schema, Table,
+    TableQuery, TableState, TextColumn, TextEntry, Viewer,
 };
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
@@ -134,7 +134,7 @@ impl ResourceContract for Orders {
         }
     }
 
-    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
+    fn records(&self, viewer: &Viewer) -> Records {
         let orders = self.clone();
         let viewer = viewer.clone();
         record_loader(move |query: TableQuery| {

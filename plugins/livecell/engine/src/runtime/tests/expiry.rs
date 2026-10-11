@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 use std::sync::atomic::AtomicUsize;
 use std::time::{Duration, Instant};
 use tokio::sync::{Notify, Semaphore};
@@ -24,34 +24,32 @@ impl SlowDrop {
 }
 
 impl LiveComponent for SlowDrop {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::text("slow drop")
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.entered.notify_one();
-            self.release
-                .acquire()
-                .await
-                .expect("release semaphore")
-                .forget();
-            self.drops.fetch_add(1, Ordering::SeqCst);
-            Ok(())
-        })
+    async fn drop_component(&mut self) -> crate::LiveResult {
+        self.entered.notify_one();
+        self.release
+            .acquire()
+            .await
+            .expect("release semaphore")
+            .forget();
+        self.drops.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
 }
 
@@ -115,7 +113,7 @@ async fn a_retiring_drop_discarded_before_its_first_poll_requeues_the_component(
     let slow = SlowDrop::new();
     runtime
         .inner
-        .queue_retiring("p".to_string(), Box::new(slow.clone()));
+        .queue_retiring("p".to_string(), ComponentBox::new(slow.clone()));
     let job = runtime
         .inner
         .take_retiring()

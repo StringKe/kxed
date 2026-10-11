@@ -23,8 +23,8 @@ pub use secrets::{InvalidTotpKey, TotpKey};
 
 use super::error::log_cause;
 use crate::account::{
-    AccountChallenge, AccountError, AccountFuture, AccountLogin, AccountPrincipal, AccountProfile,
-    AccountService, AccountTenant, TotpEnrollment,
+    AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile, AccountService,
+    AccountTenant, TotpEnrollment,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -140,88 +140,88 @@ fn new_stamp() -> Option<String> {
 }
 
 impl AccountService for SeaOrmAccountService {
-    fn login<'a>(
-        &'a self,
-        username: &'a str,
-        password: &'a str,
+    async fn login(
+        &self,
+        username: &str,
+        password: &str,
         source: Option<IpAddr>,
-    ) -> AccountFuture<'a, AccountLogin> {
-        Box::pin(self.sign_in(username, password, source))
+    ) -> Result<AccountLogin, AccountError> {
+        self.sign_in(username, password, source).await
     }
 
-    fn challenge<'a>(
-        &'a self,
-        challenge: &'a AccountChallenge,
-        code: &'a str,
-    ) -> AccountFuture<'a, AccountPrincipal> {
-        Box::pin(self.second_factor(challenge, code))
+    async fn challenge(
+        &self,
+        challenge: &AccountChallenge,
+        code: &str,
+    ) -> Result<AccountPrincipal, AccountError> {
+        self.second_factor(challenge, code).await
     }
 
-    fn session_valid<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        security_stamp: &'a str,
-    ) -> AccountFuture<'a, bool> {
-        Box::pin(self.valid(viewer, security_stamp))
+    async fn session_valid(
+        &self,
+        viewer: &Viewer,
+        security_stamp: &str,
+    ) -> Result<bool, AccountError> {
+        self.valid(viewer, security_stamp).await
     }
 
     /// 已选租户且仍是其成员即放行；按 Panel 或路径细分权限的应用自己实现 `AccountService`。
-    fn allows<'a>(
-        &'a self,
-        _panel: &'a str,
-        viewer: &'a Viewer,
-        _path: &'a str,
-    ) -> AccountFuture<'a, bool> {
-        Box::pin(self.member(viewer))
+    async fn allows(
+        &self,
+        _panel: &str,
+        viewer: &Viewer,
+        _path: &str,
+    ) -> Result<bool, AccountError> {
+        self.member(viewer).await
     }
 
-    fn profile<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountProfile> {
-        Box::pin(self.read_profile(viewer))
+    async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
+        self.read_profile(viewer).await
     }
 
-    fn update_profile<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        display_name: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        Box::pin(self.rename(viewer, display_name))
+    async fn update_profile(
+        &self,
+        viewer: &Viewer,
+        display_name: &str,
+    ) -> Result<(), AccountError> {
+        self.rename(viewer, display_name).await
     }
 
-    fn change_password<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        current: &'a str,
-        password: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        Box::pin(self.replace_password(viewer, current, password))
+    async fn change_password(
+        &self,
+        viewer: &Viewer,
+        current: &str,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        self.replace_password(viewer, current, password).await
     }
 
-    fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>> {
-        Box::pin(self.memberships(viewer))
+    async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+        self.memberships(viewer).await
     }
 
-    fn select_tenant<'a>(&'a self, viewer: &'a Viewer, tenant: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(self.switch_tenant(viewer, tenant))
+    async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {
+        self.switch_tenant(viewer, tenant).await
     }
 
-    fn begin_totp<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        password: &'a str,
-    ) -> AccountFuture<'a, TotpEnrollment> {
-        Box::pin(self.start_totp(viewer, password))
+    async fn begin_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<TotpEnrollment, AccountError> {
+        self.start_totp(viewer, password).await
     }
 
-    fn confirm_totp<'a>(&'a self, viewer: &'a Viewer, code: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(self.activate_totp(viewer, code))
+    async fn confirm_totp(&self, viewer: &Viewer, code: &str) -> Result<(), AccountError> {
+        self.activate_totp(viewer, code).await
     }
 
-    fn disable_totp<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        password: &'a str,
-        code: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        Box::pin(self.remove_totp(viewer, password, code))
+    async fn disable_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+        code: &str,
+    ) -> Result<(), AccountError> {
+        self.remove_totp(viewer, password, code).await
     }
 }

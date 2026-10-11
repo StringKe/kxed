@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Action, ComponentEvent, ComponentFuture, EventContext, FileUpload, Html, LiveComponent,
+    Action, ComponentEvent, EventContext, FileUpload, Html, LiveComponent, LiveResult,
     MountContext, RenderContext, Repeater, Schema, SchemaRender, Select, SelectOption, Step,
     TextInput, UploadTokenKey, Wizard,
 };
@@ -27,48 +27,42 @@ impl ClusterPage {
 }
 
 impl LiveComponent for ClusterPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         // cluster smoke 用这个 topic 证明 push 能跨进程扇出到另一个进程持有的连接。
         context.subscribe("cluster:broadcast");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "field:title" => {
-                    self.title = event.payload["value"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string();
-                }
-                "field:note" => {
-                    self.note = event.payload["value"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string();
-                }
-                "field:status" => {
-                    self.status = event.payload["value"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string();
-                }
-                "field:avatar" => {
-                    self.avatar = Some(event.payload["value"].clone());
-                }
-                "save" => {
-                    context.notify("success", "Cluster form saved");
-                }
-                "noop" => {}
-                _ => {}
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        match event.target.as_str() {
+            "field:title" => {
+                self.title = event.payload["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
             }
-            Ok(())
-        })
+            "field:note" => {
+                self.note = event.payload["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+            }
+            "field:status" => {
+                self.status = event.payload["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+            }
+            "field:avatar" => {
+                self.avatar = Some(event.payload["value"].clone());
+            }
+            "save" => {
+                context.notify("success", "Cluster form saved");
+            }
+            "noop" => {}
+            _ => {}
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

@@ -2,7 +2,7 @@
 //! 不在构造期的 LivecellLimits 里。
 
 use crate::store::rendered::RenderedCollections;
-use crate::{Html, HtmlDiv, LiveComponent, RenderContext, RenderOperation, ToHtml, Viewer};
+use crate::{ComponentBox, Html, HtmlDiv, RenderContext, RenderOperation, ToHtml, Viewer};
 use std::collections::BTreeSet;
 
 /// 只由 `LivecellRuntime::host_limits` 设置的两个限额，不进 LivecellLimits：同一项有两个来源时宿主注入会静默覆盖构造值。
@@ -33,7 +33,7 @@ pub(super) struct Snapshot<'a> {
 }
 
 pub(super) fn render_page<'a>(
-    component: &dyn LiveComponent,
+    component: &ComponentBox,
     context: RenderContext<'a>,
     viewer: &Viewer,
     operation: RenderOperation,

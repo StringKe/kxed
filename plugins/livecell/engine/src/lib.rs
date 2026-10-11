@@ -30,10 +30,10 @@ pub use i18n::{
     Catalog, CatalogBuilder, I18nError, Locale, LocaleInputs, MessageArg, Text, LOCALE_COOKIE,
 };
 pub use live::{
-    install_viewer_profile_source, ComponentEvent, ComponentFuture, ComponentOperation,
-    EventContext, LiveComponent, LiveError, LiveErrorKind, LiveResult, LiveResultExt, MountContext,
-    MountReason, PageChrome, QueryContext, TopicAuthorizer, Viewer, ViewerProfile,
-    ViewerProfileSource, ViewerTenant,
+    install_viewer_profile_source, ComponentBox, ComponentEvent, ComponentFuture,
+    ComponentOperation, EventContext, LiveComponent, LiveError, LiveErrorKind, LiveResult,
+    LiveResultExt, MountContext, MountReason, PageChrome, QueryContext, TopicAuthorizer, Viewer,
+    ViewerProfile, ViewerProfileSource, ViewerTenant,
 };
 #[doc(hidden)]
 pub use markup::append_html;

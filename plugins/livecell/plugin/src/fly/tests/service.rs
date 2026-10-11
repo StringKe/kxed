@@ -84,183 +84,159 @@ impl Directory {
 }
 
 impl AccountService for Directory {
-    fn login<'a>(
-        &'a self,
-        username: &'a str,
-        password: &'a str,
+    async fn login(
+        &self,
+        username: &str,
+        password: &str,
         source: Option<IpAddr>,
-    ) -> AccountFuture<'a, AccountLogin> {
-        Box::pin(async move {
-            let mut state = self.state.lock().unwrap();
-            state.last_source = source;
-            if username != "alice" || password != state.password {
-                return Err(AccountError::InvalidCredentials);
-            }
-            let principal = Self::principal(&state);
-            Ok(if state.totp {
-                AccountLogin::Challenge(AccountChallenge { principal })
-            } else {
-                AccountLogin::Authenticated(principal)
-            })
+    ) -> Result<AccountLogin, AccountError> {
+        let mut state = self.state.lock().unwrap();
+        state.last_source = source;
+        if username != "alice" || password != state.password {
+            return Err(AccountError::InvalidCredentials);
+        }
+        let principal = Self::principal(&state);
+        Ok(if state.totp {
+            AccountLogin::Challenge(AccountChallenge { principal })
+        } else {
+            AccountLogin::Authenticated(principal)
         })
     }
 
-    fn challenge<'a>(
-        &'a self,
-        challenge: &'a AccountChallenge,
-        code: &'a str,
-    ) -> AccountFuture<'a, AccountPrincipal> {
-        Box::pin(async move {
-            let mut state = self.state.lock().unwrap();
-            if state.challenge_failures >= CHALLENGE_FAILURES {
-                return Err(AccountError::RateLimited);
-            }
-            if challenge.principal != Self::principal(&state)
-                || code != "recovery-code"
-                || !state.recovery
-            {
-                state.challenge_failures += 1;
-                return Err(AccountError::InvalidCredentials);
-            }
-            state.recovery = false;
-            state.challenge_failures = 0;
-            Ok(Self::principal(&state))
-        })
+    async fn challenge(
+        &self,
+        challenge: &AccountChallenge,
+        code: &str,
+    ) -> Result<AccountPrincipal, AccountError> {
+        let mut state = self.state.lock().unwrap();
+        if state.challenge_failures >= CHALLENGE_FAILURES {
+            return Err(AccountError::RateLimited);
+        }
+        if challenge.principal != Self::principal(&state)
+            || code != "recovery-code"
+            || !state.recovery
+        {
+            state.challenge_failures += 1;
+            return Err(AccountError::InvalidCredentials);
+        }
+        state.recovery = false;
+        state.challenge_failures = 0;
+        Ok(Self::principal(&state))
     }
 
-    fn session_valid<'a>(&'a self, viewer: &'a Viewer, stamp: &'a str) -> AccountFuture<'a, bool> {
+    async fn session_valid(&self, viewer: &Viewer, stamp: &str) -> Result<bool, AccountError> {
         self.session_checks.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async move {
-            let state = self.state.lock().unwrap();
-            Ok(viewer.subject() == Some("alice")
-                && stamp == state.stamp.to_string()
-                && (viewer.tenant().is_none() || viewer.tenant() == Some("alpha") && state.tenant))
+        let state = self.state.lock().unwrap();
+        Ok(viewer.subject() == Some("alice")
+            && stamp == state.stamp.to_string()
+            && (viewer.tenant().is_none() || viewer.tenant() == Some("alpha") && state.tenant))
+    }
+
+    async fn allows(&self, _: &str, viewer: &Viewer, _: &str) -> Result<bool, AccountError> {
+        let now = self.allows_in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+        self.allows_peak.fetch_max(now, Ordering::SeqCst);
+        tokio::task::yield_now().await;
+        self.allows_in_flight.fetch_sub(1, Ordering::SeqCst);
+        Ok(Self::known(viewer).is_ok())
+    }
+
+    async fn profile(&self, viewer: &Viewer) -> Result<AccountProfile, AccountError> {
+        Self::known(viewer)?;
+        let state = self.state.lock().unwrap();
+        Ok(AccountProfile {
+            username: "alice".to_string(),
+            display_name: state.display_name.clone(),
+            totp_enabled: state.totp,
         })
     }
 
-    fn allows<'a>(&'a self, _: &'a str, viewer: &'a Viewer, _: &'a str) -> AccountFuture<'a, bool> {
-        Box::pin(async move {
-            let now = self.allows_in_flight.fetch_add(1, Ordering::SeqCst) + 1;
-            self.allows_peak.fetch_max(now, Ordering::SeqCst);
-            tokio::task::yield_now().await;
-            self.allows_in_flight.fetch_sub(1, Ordering::SeqCst);
-            Ok(Self::known(viewer).is_ok())
+    async fn update_profile(&self, viewer: &Viewer, name: &str) -> Result<(), AccountError> {
+        Self::known(viewer)?;
+        self.state.lock().unwrap().display_name = name.to_string();
+        Ok(())
+    }
+
+    async fn change_password(
+        &self,
+        viewer: &Viewer,
+        current: &str,
+        password: &str,
+    ) -> Result<(), AccountError> {
+        Self::known(viewer)?;
+        let mut state = self.state.lock().unwrap();
+        if current != state.password {
+            return Err(AccountError::InvalidCredentials);
+        }
+        state.password = password.to_string();
+        state.stamp += 1;
+        Ok(())
+    }
+
+    async fn tenants(&self, viewer: &Viewer) -> Result<Vec<AccountTenant>, AccountError> {
+        Self::known(viewer)?;
+        Ok(if self.state.lock().unwrap().tenant {
+            vec![AccountTenant {
+                id: "alpha".to_string(),
+                name: "Alpha team".to_string(),
+            }]
+        } else {
+            vec![]
         })
     }
 
-    fn profile<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, AccountProfile> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            let state = self.state.lock().unwrap();
-            Ok(AccountProfile {
-                username: "alice".to_string(),
-                display_name: state.display_name.clone(),
-                totp_enabled: state.totp,
-            })
-        })
-    }
-
-    fn update_profile<'a>(&'a self, viewer: &'a Viewer, name: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            self.state.lock().unwrap().display_name = name.to_string();
+    async fn select_tenant(&self, viewer: &Viewer, tenant: &str) -> Result<(), AccountError> {
+        Self::known(viewer)?;
+        if tenant == "alpha" && self.state.lock().unwrap().tenant {
             Ok(())
+        } else {
+            Err(AccountError::Denied)
+        }
+    }
+
+    async fn begin_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+    ) -> Result<TotpEnrollment, AccountError> {
+        Self::known(viewer)?;
+        let mut state = self.state.lock().unwrap();
+        if password != state.password {
+            return Err(AccountError::InvalidCredentials);
+        }
+        state.enrollment = true;
+        Ok(TotpEnrollment {
+            secret: "test-secret".into(),
+            uri: "otpauth://totp/test?secret=test-secret".into(),
+            recovery_codes: vec!["recovery-code".into()],
         })
     }
 
-    fn change_password<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        current: &'a str,
-        password: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            let mut state = self.state.lock().unwrap();
-            if current != state.password {
-                return Err(AccountError::InvalidCredentials);
-            }
-            state.password = password.to_string();
-            state.stamp += 1;
-            Ok(())
-        })
+    async fn confirm_totp(&self, viewer: &Viewer, code: &str) -> Result<(), AccountError> {
+        Self::known(viewer)?;
+        let mut state = self.state.lock().unwrap();
+        if !state.enrollment || code != "123456" {
+            return Err(AccountError::InvalidCredentials);
+        }
+        state.enrollment = false;
+        state.totp = true;
+        state.recovery = true;
+        state.stamp += 1;
+        Ok(())
     }
 
-    fn tenants<'a>(&'a self, viewer: &'a Viewer) -> AccountFuture<'a, Vec<AccountTenant>> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            Ok(if self.state.lock().unwrap().tenant {
-                vec![AccountTenant {
-                    id: "alpha".to_string(),
-                    name: "Alpha team".to_string(),
-                }]
-            } else {
-                vec![]
-            })
-        })
-    }
-
-    fn select_tenant<'a>(&'a self, viewer: &'a Viewer, tenant: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            if tenant == "alpha" && self.state.lock().unwrap().tenant {
-                Ok(())
-            } else {
-                Err(AccountError::Denied)
-            }
-        })
-    }
-
-    fn begin_totp<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        password: &'a str,
-    ) -> AccountFuture<'a, TotpEnrollment> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            let mut state = self.state.lock().unwrap();
-            if password != state.password {
-                return Err(AccountError::InvalidCredentials);
-            }
-            state.enrollment = true;
-            Ok(TotpEnrollment {
-                secret: "test-secret".into(),
-                uri: "otpauth://totp/test?secret=test-secret".into(),
-                recovery_codes: vec!["recovery-code".into()],
-            })
-        })
-    }
-
-    fn confirm_totp<'a>(&'a self, viewer: &'a Viewer, code: &'a str) -> AccountFuture<'a, ()> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            let mut state = self.state.lock().unwrap();
-            if !state.enrollment || code != "123456" {
-                return Err(AccountError::InvalidCredentials);
-            }
-            state.enrollment = false;
-            state.totp = true;
-            state.recovery = true;
-            state.stamp += 1;
-            Ok(())
-        })
-    }
-
-    fn disable_totp<'a>(
-        &'a self,
-        viewer: &'a Viewer,
-        password: &'a str,
-        code: &'a str,
-    ) -> AccountFuture<'a, ()> {
-        Box::pin(async move {
-            Self::known(viewer)?;
-            let mut state = self.state.lock().unwrap();
-            if password != state.password || code != "123456" {
-                return Err(AccountError::InvalidCredentials);
-            }
-            state.totp = false;
-            state.stamp += 1;
-            Ok(())
-        })
+    async fn disable_totp(
+        &self,
+        viewer: &Viewer,
+        password: &str,
+        code: &str,
+    ) -> Result<(), AccountError> {
+        Self::known(viewer)?;
+        let mut state = self.state.lock().unwrap();
+        if password != state.password || code != "123456" {
+            return Err(AccountError::InvalidCredentials);
+        }
+        state.totp = false;
+        state.stamp += 1;
+        Ok(())
     }
 }

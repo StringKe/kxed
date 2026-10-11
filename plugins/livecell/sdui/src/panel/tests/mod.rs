@@ -1,6 +1,4 @@
-use super::navigation::{
-    navigation_badge_target, NavigationAccess, NavigationAccessFuture, NavigationBadge,
-};
+use super::navigation::{navigation_badge_target, NavigationAccess, NavigationBadge};
 use super::{
     Brand, Breadcrumb, ContentWidth, Navigation, NavigationGroup, NavigationItem, PanelLayout,
     SubNavigation, ThemeSwitch,
@@ -16,9 +14,8 @@ mod navigation;
 struct DenyPrefix(&'static str);
 
 impl NavigationAccess for DenyPrefix {
-    fn allows<'a>(&'a self, url: &'a str, _viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
-        let allowed = !url.starts_with(self.0);
-        Box::pin(async move { Ok(allowed) })
+    async fn allows(&self, url: &str, _viewer: &Viewer) -> Result<bool, String> {
+        Ok(!url.starts_with(self.0))
     }
 }
 
@@ -286,9 +283,9 @@ fn container_items_render_without_a_dead_link() {
 struct CountingAccess(AtomicUsize);
 
 impl NavigationAccess for CountingAccess {
-    fn allows<'a>(&'a self, _url: &'a str, _viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
+    async fn allows(&self, _url: &str, _viewer: &Viewer) -> Result<bool, String> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(true) })
+        Ok(true)
     }
 }
 

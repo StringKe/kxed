@@ -1,6 +1,6 @@
 use super::*;
 use crate::{AssetDescriptor, AssetDescriptorSource, AssetSource, Assets, RemountReason};
-use crate::{Catalog, ComponentFuture, Locale};
+use crate::{Catalog, Locale};
 use serde_json::json;
 
 fn effects() -> Vec<(Effect, bool)> {
@@ -127,20 +127,17 @@ fn the_registry_returns_static_sources_for_compiled_and_rendered_assets() {
 struct Greeting;
 
 impl LiveComponent for Greeting {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        let locale = context.locale().to_string();
-        Box::pin(async move {
-            assert!(!locale.is_empty());
-            Ok(())
-        })
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
+        assert!(!context.locale().to_string().is_empty());
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

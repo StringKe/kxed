@@ -8,12 +8,12 @@ use serde_json::json;
 struct EditorsPage;
 
 impl LiveComponent for EditorsPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

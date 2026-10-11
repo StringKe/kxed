@@ -1,10 +1,12 @@
 use super::Factory;
 use crate::{CreatePage, EditPage, ListPage, ResourceContract, ResourceRoutes, ViewPage};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, MountContext,
-    QueryContext, RenderContext, ResourcePage, ResultView, SchemaRender, Script, Style,
+    ComponentBox, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError,
+    LiveResult, MountContext, QueryContext, RenderContext, ResourcePage, ResultView, SchemaRender,
+    Script, Style,
 };
 use serde_json::Value;
+use std::future::Future;
 use std::str::FromStr;
 
 #[derive(Clone, Copy)]
@@ -20,7 +22,7 @@ pub(super) struct BoundPage<O, R> {
     owner_param: String,
     factory: Factory<O, R>,
     kind: PageKind,
-    inner: Option<Box<dyn LiveComponent>>,
+    inner: Option<ComponentBox>,
 }
 
 impl<O, R> BoundPage<O, R> {
@@ -45,25 +47,23 @@ where
     O: FromStr + Send + 'static,
     R: ResourceContract,
 {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            let owner = context
-                .param(&self.owner_param)
-                .and_then(|raw| raw.parse::<O>().ok());
-            let Some((owner, routes)) = owner.zip(self.routes.bind(context)) else {
-                return Ok(());
-            };
-            let resource = (self.factory)(owner);
-            let mut inner: Box<dyn LiveComponent> = match self.kind {
-                PageKind::List => Box::new(ListPage::with_routes(resource, routes)),
-                PageKind::Create => Box::new(CreatePage::with_routes(resource, routes)),
-                PageKind::View => Box::new(ViewPage::with_routes(resource, routes)),
-                PageKind::Edit => Box::new(EditPage::with_routes(resource, routes)),
-            };
-            inner.mount(context).await?;
-            self.inner = Some(inner);
-            Ok(())
-        })
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+        let owner = context
+            .param(&self.owner_param)
+            .and_then(|raw| raw.parse::<O>().ok());
+        let Some((owner, routes)) = owner.zip(self.routes.bind(context)) else {
+            return Ok(());
+        };
+        let resource = (self.factory)(owner);
+        let mut inner = match self.kind {
+            PageKind::List => ComponentBox::new(ListPage::with_routes(resource, routes)),
+            PageKind::Create => ComponentBox::new(CreatePage::with_routes(resource, routes)),
+            PageKind::View => ComponentBox::new(ViewPage::with_routes(resource, routes)),
+            PageKind::Edit => ComponentBox::new(EditPage::with_routes(resource, routes)),
+        };
+        inner.mount(context).await?;
+        self.inner = Some(inner);
+        Ok(())
     }
 
     fn title(&self) -> Option<String> {
@@ -84,26 +84,24 @@ where
         self.inner.as_ref().and_then(|inner| inner.subheading())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
         match &mut self.inner {
-            Some(inner) => inner.event(event, context),
-            None => Box::pin(async { Ok(()) }),
+            Some(inner) => inner.event(event, context).await,
+            None => Ok(()),
         }
     }
 
+    /// 不写成 `async fn`：查询 future 只借内层组件，借整个外层页面会要求它可跨线程共享。
     fn query<'a>(
         &'a self,
         event: ComponentEvent,
         context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        match &self.inner {
+    ) -> impl Future<Output = LiveResult> + Send {
+        let future: ComponentFuture<'a> = match &self.inner {
             Some(inner) => inner.query(event, context),
             None => Box::pin(async { Err(LiveError::not_found("Record id is missing")) }),
-        }
+        };
+        future
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -136,10 +134,10 @@ where
             .map_or_else(Vec::new, |inner| inner.scripts())
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> LiveResult {
         match &mut self.inner {
-            Some(inner) => inner.drop_component(),
-            None => Box::pin(async { Ok(()) }),
+            Some(inner) => inner.drop_component().await,
+            None => Ok(()),
         }
     }
 }

@@ -89,12 +89,12 @@ struct Blank;
 
 #[cfg(feature = "sdui")]
 impl kxed_livecell::LiveComponent for Blank {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: kxed_livecell::ComponentEvent,
-        _context: &'a mut kxed_livecell::EventContext<'_>,
-    ) -> kxed_livecell::ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut kxed_livecell::EventContext<'_>,
+    ) -> kxed_livecell::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: kxed_livecell::RenderContext<'_>) -> kxed_livecell::Html {

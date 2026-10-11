@@ -6,12 +6,12 @@ use serde_json::json;
 struct NestedFields;
 
 impl LiveComponent for NestedFields {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(LiveError::not_found(format!("unexpected {}", event.target))) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
     fn render(&self, context: kxed_livecell_sdui::RenderContext<'_>) -> Html {

@@ -56,7 +56,7 @@ impl LivecellRuntime {
             let target = event.target.clone();
             let apply = {
                 let page = &mut *state;
-                let component = page.component.as_ref();
+                let component = &page.component;
                 let load = || component.schema_state();
                 let base =
                     crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
@@ -265,7 +265,7 @@ impl LivecellRuntime {
             let mut known_sensitive = std::mem::take(&mut state.sensitive);
             let mut collections = Default::default();
             let rendered = render_page(
-                state.component.as_ref(),
+                &state.component,
                 RenderContext::with_validation(
                     &message.page,
                     state.revision,
@@ -334,7 +334,7 @@ fn write_fields(
             payload: serde_json::json!({"value": value}),
             operation: ComponentOperation::Update { value },
         };
-        let component = page.component.as_ref();
+        let component = &page.component;
         let load = || component.schema_state();
         let base = crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
         crate::store::apply_field_operation_within(

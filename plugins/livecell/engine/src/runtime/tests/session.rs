@@ -1,26 +1,24 @@
 use super::connection::connect_attached;
 use super::*;
-use crate::{ComponentCall, ComponentFuture, Html};
+use crate::{ComponentCall, Html};
 use serde_json::json;
 use std::time::Duration;
 
 pub(super) struct Subscribed;
 
 impl LiveComponent for Subscribed {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         context.subscribe("public:counters");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            context.notify("success", "updated");
-            Ok(())
-        })
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        context.notify("success", "updated");
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -165,17 +163,17 @@ async fn navigation_drops_old_toasts_but_new_page_keeps_receiving_notifications(
 async fn private_topics_use_the_configured_identity_authorizer() {
     struct Private;
     impl LiveComponent for Private {
-        fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
             context.subscribe("private:account:7");
-            Box::pin(async { Ok(()) })
+            Ok(())
         }
 
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> crate::LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -203,17 +201,17 @@ async fn private_topics_use_the_configured_identity_authorizer() {
 async fn authenticated_viewers_can_use_private_topics_by_default() {
     struct Private;
     impl LiveComponent for Private {
-        fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+        async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
             context.subscribe("private:account");
-            Box::pin(async { Ok(()) })
+            Ok(())
         }
 
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> crate::LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {

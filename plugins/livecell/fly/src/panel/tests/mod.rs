@@ -11,8 +11,8 @@ mod theme;
 
 use super::{Panel, PanelAccess};
 use kxed_livecell_sdui::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellRuntime,
-    MountContext, QueryContext, RenderContext, Viewer,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellRuntime, MountContext,
+    QueryContext, RenderContext, Viewer,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -52,37 +52,29 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    fn mount<'a>(&'a mut self, _: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, _: &mut MountContext<'_>) -> LiveResult {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        _: ComponentEvent,
-        _: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+    async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn query<'a>(
-        &'a self,
-        _: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
+    async fn query(&self, _: ComponentEvent, context: &mut QueryContext<'_>) -> LiveResult {
         let value = self.calls.fetch_add(1, Ordering::SeqCst);
         context.return_value(json!(value));
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _: RenderContext<'_>) -> Html {
         Html::text("Protected workbench")
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> LiveResult {
         self.drops.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

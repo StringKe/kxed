@@ -1,5 +1,5 @@
 use crate::address::PageAddressing;
-use crate::{ClientKind, LiveComponent, MountReason, NotificationRenderer, ServerMessage, Viewer};
+use crate::{ClientKind, ComponentBox, MountReason, NotificationRenderer, ServerMessage, Viewer};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -60,7 +60,7 @@ pub use session::{ConnectOutcome, ConnectedPage, SessionPush};
 pub use stats::LivecellStats;
 pub use upload::{UploadCredentials, UploadReservation, UploadTokenKey};
 
-type ComponentFactory = Arc<dyn Fn() -> Box<dyn LiveComponent> + Send + Sync>;
+type ComponentFactory = Arc<dyn Fn() -> ComponentBox + Send + Sync>;
 
 #[derive(Clone)]
 pub struct LivecellRuntime {
@@ -124,7 +124,7 @@ struct PageState {
     /// mount 时协商出的语言，此后每次 render 都用它；导航沿用，重挂按请求重新协商。
     locale: crate::Locale,
     topics: Vec<String>,
-    component: Box<dyn LiveComponent>,
+    component: ComponentBox,
     /// 组件处理事件时经 `EventContext::field_store` 共享同一份 store。
     field_store: std::sync::Arc<serde_json::Value>,
     /// `field_store` 当前的序列化字节数，写入前据此判定 `max_field_store_bytes`。

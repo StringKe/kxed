@@ -33,7 +33,7 @@ Resource 的记录级与动作级权限仍由其 `access` 和 `authorize_action`
 | `Conflict`、`Unconfirmed` | `Conflict`、`Unconfirmed` | 409 |
 | `Failed` | `Unavailable`，原文只进日志 | 503，带 `Retry-After` |
 
-`ResourceError` 的 `field` 随任一 kind 原样带上。`PanelAccess`、`NavigationAccess` 与 `NavigationAccessFuture` 仍返回 `Result<T, String>`，`Err(String)` 在边界处视为 `Unavailable`。
+`ResourceError` 的 `field` 随任一 kind 原样带上。`PanelAccess`、`NavigationAccess` 与 `NavigationVisibility` 仍返回 `Result<T, String>`，`Err(String)` 在边界处视为 `Unavailable`。
 
 导航只显示本次授权允许的入口，Resource 列表入口还要求 `ResourceAccess.list`。列表可见性调用的 `access` 返回 `Denied`、`NotFound`、`Invalid` 或 `Conflict` 时只隐藏该入口；返回 `Failed` 按权限暂时无法确认处理，本次挂载或事件以错误结束。导航隐藏不是授权。取数和导航裁剪在异步生命周期中完成，`render` 只消费已准备的数据。页面 factory 必须只构造组件和克隆句柄，不执行 SQL 或一次性副作用。
 
@@ -143,7 +143,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 ## Resource 与页面
 
-`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`find`、`create`、`update`、`delete`，列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的 `RecordSource`，只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。`access`、`list`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
+`ResourceContract` 显式声明表单、表格、详情、校验、提交转换和记录投影。实现方提供 `access`、`find`、`create`、`update`、`delete`，列表取数在 `list(viewer, query)` 与 `records(viewer)` 中二选一：`list` 返回一页 `RecordPage`，`records` 返回同时支持树形子行与展开行的数据源（`Records::new(source)` 或 `record_loader(..)` 得到的 `Records`），只写 `records` 时 `list` 默认转给它的 `load`，两者都不写时列表页报错。可以使用自己的 service。`access`、`list`、四个数据操作、`authorize_action`、`run_action` 与 `mount_form` 直接写成 `async fn`；trait 把它们声明为返回 `impl Future + Send`，页面的 mount 与 event future 因此可以跨线程。所有异步操作发生在 `mount` 或 event handler，`render` 保持同步。`record_value` 只应包含允许展示和编辑的字段。
 
 能从已声明内容推出的方法有默认实现：
 

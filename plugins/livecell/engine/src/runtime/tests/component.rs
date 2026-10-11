@@ -1,17 +1,17 @@
 use super::support::{message, Counter};
 use super::*;
-use crate::{ComponentCall, ComponentFuture, ComponentUpdate};
+use crate::{ComponentCall, ComponentUpdate};
 use serde_json::json;
 
 struct AssetPage;
 
 impl LiveComponent for AssetPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

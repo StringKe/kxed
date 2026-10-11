@@ -2,7 +2,7 @@ use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
     RenderContext,
 };
 use kxed::App;
@@ -16,18 +16,16 @@ struct LargePage {
 }
 
 impl LiveComponent for LargePage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target != "expand" {
-                return Err(LiveError::not_found("unknown event"));
-            }
-            self.body = "x".repeat(2 * 1024 * 1024);
-            Ok(())
-        })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        if event.target != "expand" {
+            return Err(LiveError::not_found("unknown event"));
+        }
+        self.body = "x".repeat(2 * 1024 * 1024);
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

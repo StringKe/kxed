@@ -24,27 +24,27 @@ mod tests {
     use super::*;
     use kxed_core::plugin::PluginStopSignal;
     use kxed_livecell::{
-        ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
+        ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellLimits,
         RenderContext, Viewer,
     };
 
     struct StuckDrop;
 
     impl LiveComponent for StuckDrop {
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
             Html::text("stuck")
         }
 
-        fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-            Box::pin(std::future::pending())
+        async fn drop_component(&mut self) -> LiveResult {
+            std::future::pending().await
         }
     }
 

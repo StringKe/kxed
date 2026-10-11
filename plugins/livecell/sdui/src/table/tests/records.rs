@@ -15,7 +15,7 @@ fn rows() -> Vec<Value> {
     ]
 }
 
-fn source() -> Arc<dyn RecordSource> {
+fn source() -> Arc<MemoryRecords> {
     Arc::new(MemoryRecords::new(rows()).searchable(["name"]))
 }
 

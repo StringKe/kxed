@@ -1,7 +1,7 @@
 use super::relay::ClusterRelay;
 use super::{routes::RouteRegistry, upload, LivecellRuntime, MountError, RuntimeInner};
 use crate::address::{AddressError, LocalAddressing, PageAddressing};
-use crate::{LiveComponent, NotificationRenderer, TopicAuthorizer};
+use crate::{ComponentBox, LiveComponent, NotificationRenderer, TopicAuthorizer};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -81,7 +81,7 @@ impl LivecellRuntime {
     {
         let path = path.into();
         let mut routes = self.inner.routes.lock().expect("Livecell route registry");
-        routes.insert(path, Arc::new(move || Box::new(factory())))
+        routes.insert(path, Arc::new(move || ComponentBox::new(factory())))
     }
 
     pub fn paths(&self) -> Vec<String> {

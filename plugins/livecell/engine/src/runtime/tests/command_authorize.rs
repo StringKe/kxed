@@ -1,6 +1,6 @@
 use super::session::message;
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 use std::sync::atomic::{AtomicU8, AtomicUsize};
 
 const ALLOW: u8 = 0;
@@ -36,30 +36,26 @@ struct Desk {
 }
 
 impl LiveComponent for Desk {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
-    }
-
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
         self.events.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::text("desk")
     }
 
-    fn query<'a>(
-        &'a self,
+    async fn query(
+        &self,
         _event: ComponentEvent,
-        context: &'a mut crate::QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
+        context: &mut crate::QueryContext<'_>,
+    ) -> crate::LiveResult {
         context.return_value(self.events.load(Ordering::Acquire));
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

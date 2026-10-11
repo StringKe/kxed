@@ -1,14 +1,14 @@
 use super::ManyToMany;
 use crate::seaorm::{query::record_groups, EntityKey, StoreResult};
 use crate::{ResourceError, ResourceErrorKind};
-use kxed_livecell_sdui::{record_loader, Record, RecordPage, RecordSource, TableQuery, Viewer};
+use kxed_livecell_sdui::{record_loader, Record, RecordPage, Records, TableQuery, Viewer};
 use sea_orm::{
     sea_query::{Expr, ExprTrait, JoinType, LockType},
     ColumnTrait, Condition, EntityTrait, IntoActiveModel, PaginatorTrait, QueryFilter, QuerySelect,
     QueryTrait, TryIntoModel,
 };
 use serde::{de::DeserializeOwned, Serialize};
-use std::{collections::BTreeSet, sync::Arc};
+use std::collections::BTreeSet;
 
 impl<O: EntityTrait, R: EntityTrait, J: EntityTrait> ManyToMany<O, R, J>
 where
@@ -102,7 +102,7 @@ where
         Ok(page)
     }
 
-    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> Arc<dyn RecordSource>
+    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> Records
     where
         EntityKey<O>: Clone + Sync,
     {

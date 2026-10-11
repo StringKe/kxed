@@ -3,7 +3,7 @@
 use crate::rating::Rating;
 use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, RenderContext,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, RenderContext,
     Schema, SchemaRender, Section, TextInput,
 };
 
@@ -14,28 +14,22 @@ pub struct Feedback {
 }
 
 impl LiveComponent for Feedback {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            let value = event.payload["value"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string();
-            match event.target.as_str() {
-                "field:rating" => {
-                    self.rating = value;
-                    if self.rating.is_empty() {
-                        context.invalidate("rating", "Rating is required");
-                    }
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        let value = event.payload["value"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        match event.target.as_str() {
+            "field:rating" => {
+                self.rating = value;
+                if self.rating.is_empty() {
+                    context.invalidate("rating", "Rating is required");
                 }
-                "field:summary" => self.summary = value,
-                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
             }
-            Ok(())
-        })
+            "field:summary" => self.summary = value,
+            target => return Err(LiveError::not_found(format!("unknown event {target}"))),
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

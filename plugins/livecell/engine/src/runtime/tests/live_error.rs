@@ -1,6 +1,6 @@
 use super::support::message;
 use super::*;
-use crate::{ComponentFuture, ComponentUpdate, Html, LiveError, LiveErrorKind, QueryContext};
+use crate::{ComponentUpdate, Html, LiveError, LiveErrorKind, QueryContext};
 use serde_json::json;
 
 const SECRET: &str = "postgres://app:hunter2@db.internal:5432/app refused";
@@ -33,43 +33,37 @@ struct Form {
 }
 
 impl LiveComponent for Form {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        let failure = self.mount.map(error_of);
-        Box::pin(async move { failure.map_or(Ok(()), Err) })
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
+        self.mount.map(error_of).map_or(Ok(()), Err)
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "save" | "field:title" => Err(LiveError::invalid("标题不能为空")
-                    .on_field("title")
-                    .with_source(SECRET)),
-                "publish" => Err(LiveError::conflict("记录已被修改")),
-                _ => Err(LiveError::internal(SECRET)),
-            }
-        })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        match event.target.as_str() {
+            "save" | "field:title" => Err(LiveError::invalid("标题不能为空")
+                .on_field("title")
+                .with_source(SECRET)),
+            "publish" => Err(LiveError::conflict("记录已被修改")),
+            _ => Err(LiveError::internal(SECRET)),
+        }
     }
 
-    fn authorize_query<'a>(&'a mut self, _viewer: &'a Viewer) -> ComponentFuture<'a> {
-        let denied = self.query_denied;
-        Box::pin(async move {
-            match denied {
-                true => Err(LiveError::forbidden("无权查询")),
-                false => Ok(()),
-            }
-        })
+    async fn authorize_query(&mut self, _viewer: &Viewer) -> crate::LiveResult {
+        match self.query_denied {
+            true => Err(LiveError::forbidden("无权查询")),
+            false => Ok(()),
+        }
     }
 
-    fn query<'a>(
-        &'a self,
+    async fn query(
+        &self,
         _event: ComponentEvent,
-        _context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Err(LiveError::unavailable(SECRET)) })
+        _context: &mut QueryContext<'_>,
+    ) -> crate::LiveResult {
+        Err(LiveError::unavailable(SECRET))
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

@@ -12,7 +12,7 @@ mod state;
 mod tests;
 
 pub use check::{conduct, ShowChecked, TreeCheckState};
-pub use loader::{tree_loader, TreeError, TreeFuture, TreeLoader};
+pub use loader::{tree_loader, TreeError, TreeLoader};
 pub use node::TreeNode;
 pub use render::Tree;
 pub use state::{DropPosition, TreeEvent, TreeMove, TreeState};

@@ -2,11 +2,10 @@ use super::HasMany;
 use crate::seaorm::error::commit;
 use crate::seaorm::{EntityKey, RecordKey, StoreResult};
 use crate::ResourceError;
-use kxed_livecell_sdui::{record_loader, RecordPage, RecordSource, TableQuery, Viewer};
+use kxed_livecell_sdui::{record_loader, RecordPage, Records, TableQuery, Viewer};
 use sea_orm::{EntityTrait, IntoActiveModel, TryIntoModel};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
-use std::sync::Arc;
 
 impl<O: EntityTrait, R: EntityTrait> HasMany<O, R> {
     pub async fn find(
@@ -97,7 +96,7 @@ where
         Ok(page)
     }
 
-    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> Arc<dyn RecordSource>
+    pub fn records(&self, viewer: &Viewer, owner: EntityKey<O>) -> Records
     where
         EntityKey<O>: Clone + Sync,
     {

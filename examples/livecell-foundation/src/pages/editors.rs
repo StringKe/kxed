@@ -3,8 +3,8 @@
 
 use kxed::plugins::livecell::elements::{HtmlButton, HtmlH1, HtmlP, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    CodeEditor, CodeLanguage, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
-    LiveError, MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender,
+    CodeEditor, CodeLanguage, ComponentEvent, EventContext, Html, LiveComponent, LiveError,
+    LiveResult, MarkdownEditor, RenderContext, RichText, RichTextTool, Rule, SchemaRender,
     Validator,
 };
 use kxed::serde_json;
@@ -72,26 +72,20 @@ impl LiveComponent for EditorsPage {
         Some("Editors".to_string())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if let Some(field) = event.target.strip_prefix("field:") {
-                self.form[field] = event.payload["value"].clone();
-                return Ok(());
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if let Some(field) = event.target.strip_prefix("field:") {
+            self.form[field] = event.payload["value"].clone();
+            return Ok(());
+        }
+        match event.target.as_str() {
+            "save" if !validator().report(&self.form, context) => Ok(()),
+            "save" => {
+                self.saves += 1;
+                context.notify("success", format!("Saved {} time(s)", self.saves));
+                Ok(())
             }
-            match event.target.as_str() {
-                "save" if !validator().report(&self.form, context) => Ok(()),
-                "save" => {
-                    self.saves += 1;
-                    context.notify("success", format!("Saved {} time(s)", self.saves));
-                    Ok(())
-                }
-                target => Err(LiveError::not_found(format!("unknown event {target}"))),
-            }
-        })
+            target => Err(LiveError::not_found(format!("unknown event {target}"))),
+        }
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

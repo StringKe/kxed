@@ -1,5 +1,5 @@
 use super::*;
-use crate::{AssetDescriptor, AssetDescriptorSource, ComponentCall, ComponentFuture, ScriptOrder};
+use crate::{AssetDescriptor, AssetDescriptorSource, ComponentCall, ScriptOrder};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -56,44 +56,42 @@ struct SizedPage {
 }
 
 impl LiveComponent for SizedPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "expand" => self.body = "x".repeat(1024),
-                "shrink" => self.body = "small".to_string(),
-                "navigate" => {
-                    context.notify("info", "n".repeat(5 * 1024));
-                    context.navigate("/large");
-                }
-                _ => return Err(crate::LiveError::not_found("unknown event")),
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        match event.target.as_str() {
+            "expand" => self.body = "x".repeat(1024),
+            "shrink" => self.body = "small".to_string(),
+            "navigate" => {
+                context.notify("info", "n".repeat(5 * 1024));
+                context.navigate("/large");
             }
-            Ok(())
-        })
+            _ => return Err(crate::LiveError::not_found("unknown event")),
+        }
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::text(&self.body)
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> crate::LiveResult {
         self.dropped.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 
 struct AssetHeavy;
 
 impl LiveComponent for AssetHeavy {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

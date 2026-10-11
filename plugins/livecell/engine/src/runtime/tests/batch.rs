@@ -1,7 +1,5 @@
 use super::*;
-use crate::{
-    ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, Html, PROTOCOL_VERSION,
-};
+use crate::{ClientMessage, ComponentCall, ComponentEvent, Html, PROTOCOL_VERSION};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -11,23 +9,21 @@ struct PartialFailure {
 }
 
 impl LiveComponent for PartialFailure {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "first" => {
-                    self.value += 1;
-                    self.first_calls.fetch_add(1, Ordering::AcqRel);
-                    context.return_value(self.value);
-                    Ok(())
-                }
-                "fail" => Err(crate::LiveError::internal("second call failed")),
-                _ => Err(crate::LiveError::not_found("unknown call")),
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        match event.target.as_str() {
+            "first" => {
+                self.value += 1;
+                self.first_calls.fetch_add(1, Ordering::AcqRel);
+                context.return_value(self.value);
+                Ok(())
             }
-        })
+            "fail" => Err(crate::LiveError::internal("second call failed")),
+            _ => Err(crate::LiveError::not_found("unknown call")),
+        }
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

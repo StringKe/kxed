@@ -3,7 +3,7 @@ use super::{
     budget, opaque_token, render_page, unwind, LivecellRuntime, MountError, MountedPage, PageCell,
     PageState, RuntimeError, RuntimeInner, Snapshot,
 };
-use crate::{LiveComponent, MountContext, MountReason, RenderContext, RenderOperation, Viewer};
+use crate::{ComponentBox, MountContext, MountReason, RenderContext, RenderOperation, Viewer};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -140,7 +140,7 @@ impl LivecellRuntime {
         let mut collections = Default::default();
         let rendered = unwind::guarded_sync(|| {
             let html = render_page(
-                component.as_ref(),
+                &component,
                 RenderContext::new(&page, 0),
                 &viewer,
                 RenderOperation::Mount,
@@ -153,7 +153,7 @@ impl LivecellRuntime {
                     text: self.inner.text(&turn.locale),
                 },
             );
-            let chrome = crate::PageChrome::capture(component.as_ref());
+            let chrome = crate::PageChrome::capture(&component);
             let assets = crate::Assets::default()
                 .styles(component.styles())
                 .scripts(component.scripts());
@@ -294,7 +294,7 @@ impl RuntimeInner {
     }
 
     /// mount 已被拒绝，调用方要返回的是拒绝原因；释放失败只能记录，否则组件资源泄漏无人可见。
-    async fn discard_rejected(&self, page: &str, component: Box<dyn LiveComponent>, path: &str) {
+    async fn discard_rejected(&self, page: &str, component: ComponentBox, path: &str) {
         let pending = Requeue::new(self, page.to_string(), component);
         if let Err(error) = pending.release().await {
             if let Some(suppressed) = self.counters.retiring_warnings.admit() {

@@ -11,7 +11,7 @@ pub(crate) use sync::{ids as value_ids, TreeView, ValueBinding, ValueMode};
 
 use super::check::{conduct_index, TreeCheckState};
 use super::index::TreeIndex;
-use super::loader::TreeLoader;
+use super::loader::{ErasedTreeLoader, TreeLoader};
 use super::node::TreeNode;
 use super::TREE_FIELD_ROOT;
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,7 +28,7 @@ pub(crate) const KEY_SEARCH: &str = "search";
 pub struct TreeState {
     name: String,
     nodes: Vec<TreeNode>,
-    loader: Option<Arc<dyn TreeLoader>>,
+    loader: Option<Arc<dyn ErasedTreeLoader>>,
     multiple: bool,
     selectable: bool,
     checkable: bool,
@@ -64,8 +64,8 @@ impl TreeState {
         }
     }
 
-    pub fn loader(mut self, loader: Arc<dyn TreeLoader>) -> Self {
-        self.loader = Some(loader);
+    pub fn loader(mut self, loader: impl TreeLoader) -> Self {
+        self.loader = Some(Arc::new(loader));
         self
     }
 

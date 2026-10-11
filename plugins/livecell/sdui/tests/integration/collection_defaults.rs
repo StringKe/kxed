@@ -6,12 +6,12 @@ use std::sync::{Arc, Mutex};
 struct DefaultsPage;
 
 impl LiveComponent for DefaultsPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -149,17 +149,11 @@ struct HeadersForm {
 }
 
 impl LiveComponent for HeadersForm {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if !self.form.apply(&event) && event.target == "save" {
-                *self.saved.lock().unwrap() = Some(self.form.current(context.fields()));
-            }
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if !self.form.apply(&event) && event.target == "save" {
+            *self.saved.lock().unwrap() = Some(self.form.current(context.fields()));
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

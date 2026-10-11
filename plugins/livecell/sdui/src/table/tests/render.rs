@@ -1,8 +1,6 @@
 use super::support::{rows, users, Render};
 use crate::table::query::{TableCapabilities, TableQuery};
-use crate::table::records::{
-    MemoryRecords, Record, RecordError, RecordFuture, RecordPage, RecordSource,
-};
+use crate::table::records::{MemoryRecords, Record, RecordError, RecordPage, RecordSource};
 use crate::table::state::TableState;
 use crate::table::{Table, TextColumn};
 use crate::{Button, ClosureCtx, SchemaComponent, TextInput};
@@ -16,14 +14,11 @@ struct FlakySource {
 }
 
 impl RecordSource for FlakySource {
-    fn load<'a>(&'a self, _query: &'a TableQuery) -> RecordFuture<'a> {
-        let served = self.served.swap(true, Ordering::SeqCst);
-        Box::pin(async move {
-            if served {
-                return Err(RecordError::new("upstream unavailable"));
-            }
-            Ok(RecordPage::new(vec![Record::new("1", json!({"name": "Ada"}))]).with_total(1))
-        })
+    async fn load(&self, _query: &TableQuery) -> Result<RecordPage, RecordError> {
+        if self.served.swap(true, Ordering::SeqCst) {
+            return Err(RecordError::new("upstream unavailable"));
+        }
+        Ok(RecordPage::new(vec![Record::new("1", json!({"name": "Ada"}))]).with_total(1))
     }
 }
 

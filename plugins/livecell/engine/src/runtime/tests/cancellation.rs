@@ -2,7 +2,7 @@
 
 use super::support::message;
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
@@ -32,44 +32,35 @@ impl Probe {
 }
 
 impl LiveComponent for Probe {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
         self.mounts.fetch_add(1, Ordering::SeqCst);
-        let stall = self.stall == Stall::Mount;
-        Box::pin(async move {
-            if stall {
-                std::future::pending::<()>().await;
-            }
-            Ok(())
-        })
+        if self.stall == Stall::Mount {
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        let stall = self.stall == Stall::EventAndDrop;
-        Box::pin(async move {
-            if stall {
-                std::future::pending::<()>().await;
-            }
-            Ok(())
-        })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        if self.stall == Stall::EventAndDrop {
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::text("probe")
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> crate::LiveResult {
         self.drops.fetch_add(1, Ordering::SeqCst);
-        let stall = matches!(self.stall, Stall::Drop | Stall::EventAndDrop);
-        Box::pin(async move {
-            if stall {
-                std::future::pending::<()>().await;
-            }
-            Ok(())
-        })
+        if matches!(self.stall, Stall::Drop | Stall::EventAndDrop) {
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 }
 

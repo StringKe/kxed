@@ -8,7 +8,7 @@ use kxed_core::plugin::{Plugin, ProcessLocalProbe};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ConfigLoader;
 use kxed_plugin_livecell::{
-    Catalog, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
+    Catalog, ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin,
     LivecellSection, Locale, RenderContext,
 };
 use serde_json::{json, Value};
@@ -17,12 +17,12 @@ use tower::ServiceExt;
 struct Greeting;
 
 impl LiveComponent for Greeting {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

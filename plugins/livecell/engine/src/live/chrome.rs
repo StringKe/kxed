@@ -1,4 +1,4 @@
-use super::LiveComponent;
+use super::ComponentBox;
 
 /// 页面级文案：`<title>` 与页头的主副标题。render 是同步的，这三项也只能同步取，
 /// 因此在 mount 结束后一次性抓取，随 `MountedPage` 交给 `Layout`，
@@ -11,7 +11,7 @@ pub struct PageChrome {
 }
 
 impl PageChrome {
-    pub fn capture(component: &dyn LiveComponent) -> Self {
+    pub fn capture(component: &ComponentBox) -> Self {
         Self {
             title: component.title(),
             heading: component.heading(),
@@ -36,17 +36,17 @@ impl PageChrome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ComponentEvent, ComponentFuture, EventContext, Html, RenderContext};
+    use crate::{ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext};
 
     struct Silent;
 
     impl LiveComponent for Silent {
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -69,12 +69,12 @@ mod tests {
             Some("Last 30 days".to_string())
         }
 
-        fn event<'a>(
-            &'a mut self,
+        async fn event(
+            &mut self,
             _event: ComponentEvent,
-            _context: &'a mut EventContext<'_>,
-        ) -> ComponentFuture<'a> {
-            Box::pin(async { Ok(()) })
+            _context: &mut EventContext<'_>,
+        ) -> LiveResult {
+            Ok(())
         }
 
         fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn component_without_chrome_keeps_the_caller_fallback() {
-        let chrome = PageChrome::capture(&Silent);
+        let chrome = PageChrome::capture(&ComponentBox::new(Silent));
         assert!(chrome.is_empty());
         assert_eq!(chrome.title_or("/orders"), "/orders");
         assert_eq!(chrome.heading_or("Orders"), "Orders");
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn component_chrome_overrides_the_fallback() {
-        let chrome = PageChrome::capture(&Titled);
+        let chrome = PageChrome::capture(&ComponentBox::new(Titled));
         assert!(!chrome.is_empty());
         assert_eq!(chrome.title_or("/orders"), "Orders");
         assert_eq!(chrome.heading_or("x"), "All orders");

@@ -144,14 +144,40 @@ impl From<&str> for GlobalSearchError {
     }
 }
 
-/// 数据源返回的 future。借用 self 与 query 都活到 await 结束，
-/// 实现不必先把查询条件复制一份再取数。
-pub type SearchFuture<'a> = ComponentFuture<'a, Result<Vec<SearchResult>, GlobalSearchError>>;
-
-/// 全局搜索取数的唯一入口。实现方自己聚合多个数据域，并按 `SearchResult::group`
-/// 标出每条结果的来源。trait 保持 dyn 安全，组件因此能持有 `Arc<dyn GlobalSearchSource>`。
+/// 全局搜索取数的唯一入口，实现方写 `async fn search`。实现方自己聚合多个数据域，
+/// 并按 `SearchResult::group` 标出每条结果的来源。
 pub trait GlobalSearchSource: Send + Sync + 'static {
-    fn search<'a>(&'a self, query: &'a SearchQuery) -> SearchFuture<'a>;
+    fn search(
+        &self,
+        query: &SearchQuery,
+    ) -> impl Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send;
+}
+
+/// 同一个数据源要交给多个搜索框，或调用方还要留一份句柄时传它的 `Arc`。
+impl<S: GlobalSearchSource> GlobalSearchSource for Arc<S> {
+    fn search(
+        &self,
+        query: &SearchQuery,
+    ) -> impl Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send {
+        GlobalSearchSource::search(&**self, query)
+    }
+}
+
+/// `GlobalSearchState` 克隆后共享同一个数据源，返回 `impl Future` 的 trait 不能做成 trait object，经这一层装箱。
+pub(crate) trait ErasedGlobalSearchSource: Send + Sync + 'static {
+    fn search<'a>(
+        &'a self,
+        query: &'a SearchQuery,
+    ) -> ComponentFuture<'a, Result<Vec<SearchResult>, GlobalSearchError>>;
+}
+
+impl<S: GlobalSearchSource> ErasedGlobalSearchSource for S {
+    fn search<'a>(
+        &'a self,
+        query: &'a SearchQuery,
+    ) -> ComponentFuture<'a, Result<Vec<SearchResult>, GlobalSearchError>> {
+        Box::pin(GlobalSearchSource::search(self, query))
+    }
 }
 
 /// 闭包数据源：手里已有的异步查询函数可以直接接上，不必写 trait impl。
@@ -174,16 +200,19 @@ where
     F: Fn(SearchQuery) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send + 'static,
 {
-    fn search<'a>(&'a self, query: &'a SearchQuery) -> SearchFuture<'a> {
-        Box::pin((self.search)(query.clone()))
+    fn search(
+        &self,
+        query: &SearchQuery,
+    ) -> impl Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send {
+        (self.search)(query.clone())
     }
 }
 
-/// 把异步搜索闭包包成可共享的数据源，直接交给 `GlobalSearchState::new`。
-pub fn search_loader<F, Fut>(search: F) -> Arc<dyn GlobalSearchSource>
+/// 把异步搜索闭包包成数据源，直接交给 `GlobalSearchState::new`。
+pub fn search_loader<F, Fut>(search: F) -> SearchLoader<F>
 where
     F: Fn(SearchQuery) -> Fut + Send + Sync + 'static,
     Fut: Future<Output = Result<Vec<SearchResult>, GlobalSearchError>> + Send + 'static,
 {
-    Arc::new(SearchLoader::new(search))
+    SearchLoader::new(search)
 }

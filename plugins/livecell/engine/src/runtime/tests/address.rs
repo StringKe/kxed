@@ -1,17 +1,17 @@
 use super::*;
-use crate::{AssetDescriptor, AssetDescriptorSource, ComponentFuture, Effect, Viewer};
+use crate::{AssetDescriptor, AssetDescriptorSource, Effect, Viewer};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 struct PlainPage;
 
 impl LiveComponent for PlainPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -22,12 +22,12 @@ impl LiveComponent for PlainPage {
 struct StyledPage;
 
 impl LiveComponent for StyledPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -43,12 +43,12 @@ impl LiveComponent for StyledPage {
 struct RenderStyledPage;
 
 impl LiveComponent for RenderStyledPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

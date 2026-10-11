@@ -1,6 +1,6 @@
 use futures_util::{SinkExt, StreamExt};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellPlugin,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellPlugin,
     RenderContext,
 };
 use kxed::App;
@@ -11,18 +11,12 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 struct Notifier;
 
 impl LiveComponent for Notifier {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target != "notify" {
-                return Err(LiveError::not_found("unknown event"));
-            }
-            context.notify("success", "shared notification");
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if event.target != "notify" {
+            return Err(LiveError::not_found("unknown event"));
+        }
+        context.notify("success", "shared notification");
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

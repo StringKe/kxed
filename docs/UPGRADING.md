@@ -24,7 +24,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits) |
 
 ## dependency-patches
 
@@ -3444,6 +3444,42 @@ rg -n '::IDENTITY\b' -g '*.rs'
 ```
 
 迁移：把 `T::IDENTITY` 换成 `T::NAME`，例如 `DeadLetterQuery { name: Some(ChargeCard::NAME.to_owned()), .. }`。
+
+## async-app-traits
+
+引入提交：Unreleased
+
+Livecell、SDUI 与 Fly 里应用实现的异步 trait 统一写成 `async fn`：`LiveComponent`、`RecordSource`、`NavigationAccess`、`TreeLoader`、`GlobalSearchSource` 与 `AccountService`，与 `GuardAccess`（见 [guard-access-async](#guard-access-async)）、`PanelAccess`、`ResourceContract` 的写法一致。删除 `RecordFuture`、`DetailFuture`、`TreeFuture`、`SearchFuture` 与 `NavigationBatchFuture`。这些 trait 不再是 trait object，需要装箱持有时用新增的 `Records`、`ComponentBox` 与 `SharedAccountService`，三者都由 `new(..)` 构造；`Records` 另有 `From<S: RecordSource>`。`ResourceContract::records` 返回 `Records`，表格与列表 state 收 `impl Into<Records>`。
+
+```bash
+rg -n 'RecordFuture|DetailFuture|TreeFuture|SearchFuture|NavigationBatchFuture|ComponentFuture<|Box<dyn LiveComponent>|dyn (RecordSource|AccountService)' -g '*.rs'
+```
+
+改前：
+
+```rust
+fn event<'a>(&'a mut self, event: ComponentEvent, context: &'a mut EventContext<'_>) -> ComponentFuture<'a> {
+    Box::pin(async move { BODY })
+}
+
+fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
+    Arc::new(MemoryRecords::new(rows))
+}
+```
+
+改后：
+
+```rust
+async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+    BODY
+}
+
+fn records(&self, viewer: &Viewer) -> Records {
+    Records::new(MemoryRecords::new(rows))
+}
+```
+
+迁移：`fn x<'a>(&'a self, ..) -> XFuture<'a> { Box::pin(async move { BODY }) }` 改为 `async fn x(&self, ..) -> Result<..> { BODY }`，删掉 Future 别名的 import；`Arc<dyn RecordSource>` 改为 `Records`，`Arc::new(source)` 改为 `Records::new(source)` 或 `source.into()`，`records.load(&query).await` 写法不变；`Box<dyn LiveComponent>` 改为 `ComponentBox::new(component)`；自己装箱持有 `AccountService` 的地方改为 `SharedAccountService::new(service)`，`FlyAccounts::new` 直接收实现类型。
 
 ## guard-access-async
 

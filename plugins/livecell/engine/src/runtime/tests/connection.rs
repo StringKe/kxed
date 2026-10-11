@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ComponentFuture, Html, QueryContext};
+use crate::{Html, QueryContext};
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -7,26 +7,26 @@ use std::time::{Duration, Instant};
 struct Page;
 
 impl LiveComponent for Page {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         context.subscribe("private:page");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
-    fn query<'a>(
-        &'a self,
+    async fn query(
+        &self,
         _event: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
+        context: &mut QueryContext<'_>,
+    ) -> crate::LiveResult {
         context.return_value(json!("ok"));
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -37,26 +37,26 @@ impl LiveComponent for Page {
 struct DroppedPage(Arc<std::sync::atomic::AtomicUsize>);
 
 impl LiveComponent for DroppedPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         context.subscribe("public:lease");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::dangerously_from_raw("<div></div>")
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> crate::LiveResult {
         self.0.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

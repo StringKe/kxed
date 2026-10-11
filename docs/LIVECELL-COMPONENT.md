@@ -42,8 +42,8 @@ kxed 还没有发布到 crates.io，写法与 [README 快速开始](../README.md
 use kxed::plugins::livecell::sdui::elements::{HtmlH1, HtmlInput, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::schema::field_api::field_builders;
 use kxed::plugins::livecell::sdui::{
-    Closure, ClosureCtx, ComponentEvent, ComponentFuture, ElementKind, EventContext, Field,
-    FieldChrome, Html, IntoClosure, LiveComponent, LiveError, RenderContext, Schema, SchemaComponent,
+    Closure, ClosureCtx, ComponentEvent, ElementKind, EventContext, Field, FieldChrome, Html,
+    IntoClosure, LiveComponent, LiveError, LiveResult, RenderContext, Schema, SchemaComponent,
     SchemaRender, Section,
 };
 use kxed::plugins::livecell::style;
@@ -106,24 +106,18 @@ struct Booking {
 }
 
 impl LiveComponent for Booking {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target != "field:minutes" {
-                return Err(LiveError::not_found(format!("unknown event {}", event.target)));
-            }
-            self.minutes = event.payload["value"]
-                .as_str()
-                .unwrap_or_default()
-                .to_string();
-            if !self.minutes.is_empty() && self.minutes.parse::<u32>().is_err() {
-                context.invalidate("minutes", "只接受整数分钟");
-            }
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if event.target != "field:minutes" {
+            return Err(LiveError::not_found(format!("unknown event {}", event.target)));
+        }
+        self.minutes = event.payload["value"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        if !self.minutes.is_empty() && self.minutes.parse::<u32>().is_err() {
+            context.invalidate("minutes", "只接受整数分钟");
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -165,7 +159,9 @@ cargo run
 
 打开 `http://127.0.0.1:8080/`。字段拿到的 label、必填星号、helper 文本、错误提示、无障碍关联、`data-livecell-model` 绑定与 `.class()`、`.disabled()`、`.column_span()` 这类链式 builder，全部来自 `Field` 与 `field_builders!`，没有一行是手写的。
 
-`LiveComponent` 只有 `render` 必须实现。`Booking` 写了 `event` 是因为字段带 `.live()`；只渲染的页面不写 `event`，默认实现把收到的事件按未知 target 拒绝，返回 404 `component_not_found`。
+`LiveComponent` 只有 `render` 必须实现，`mount`、`event`、`authorize_query`、`query` 与 `drop_component` 直接写成 `async fn`。`query` 收 `&self`，`async fn` 写法的 future 借用组件，组件因此要是 `Sync`；字段里有 `Cell` 或 `RefCell` 时改写成返回 `impl Future<Output = LiveResult> + Send` 的普通 `fn`，先 clone 出要用的字段，再交给 `async move`。
+
+包住另一个页面的组合组件把内层存成 `ComponentBox::new(page)`，按同名方法转发。`Booking` 写了 `event` 是因为字段带 `.live()`；只渲染的页面不写 `event`，默认实现把收到的事件按未知 target 拒绝，返回 404 `component_not_found`。
 
 ## 2. 选层：runtime 还是 schema
 
@@ -904,7 +900,7 @@ hook 名：`message.enqueued`、`message.sent`、`message.retrying`、`message.f
 <!-- 不编译：UserRepository 是应用自己的仓储类型 -->
 ```rust,ignore
 use kxed::plugins::livecell::sdui::{
-    Record, RecordError, RecordFuture, RecordPage, RecordSource, TableQuery,
+    Record, RecordError, RecordPage, RecordSource, TableQuery,
 };
 
 pub struct UserRecords {
@@ -912,30 +908,28 @@ pub struct UserRecords {
 }
 
 impl RecordSource for UserRecords {
-    fn load<'a>(&'a self, query: &'a TableQuery) -> RecordFuture<'a> {
-        Box::pin(async move {
-            let rows = self
-                .repository
-                .page(query.search(), query.offset(), query.per_page())
-                .await
-                .map_err(|error| RecordError::new(error.to_string()))?;
-            let total = self
-                .repository
-                .count(query.search())
-                .await
-                .map_err(|error| RecordError::new(error.to_string()))?;
-            let records = rows
-                .into_iter()
-                .enumerate()
-                .map(|(index, row)| Record::keyed(row, "id", index))
-                .collect::<Vec<_>>();
-            Ok(RecordPage::new(records).with_total(total))
-        })
+    async fn load(&self, query: &TableQuery) -> Result<RecordPage, RecordError> {
+        let rows = self
+            .repository
+            .page(query.search(), query.offset(), query.per_page())
+            .await
+            .map_err(|error| RecordError::new(error.to_string()))?;
+        let total = self
+            .repository
+            .count(query.search())
+            .await
+            .map_err(|error| RecordError::new(error.to_string()))?;
+        let records = rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, row)| Record::keyed(row, "id", index))
+            .collect::<Vec<_>>();
+        Ok(RecordPage::new(records).with_total(total))
     }
 }
 ```
 
-这个 trait 只有「按查询取一页记录」这一个语义，没有查询构造器、关系与迁移概念。SQL、HTTP、缓存与内存集合都能实现它。手里已有异步查询函数时用 `record_loader(closure)` 直接包成 `Arc<dyn RecordSource>`，不必写 impl。
+这个 trait 只有「按查询取一页记录」这一个语义，没有查询构造器、关系与迁移概念。SQL、HTTP、缓存与内存集合都能实现它，实现方写 `async fn`。`TableState::new` 直接收实现了它的值；要交给多处或从 `ResourceContract::records` 返回时用 `Records::new(source)` 包成可 clone 的 `Records`。手里已有异步查询函数时用 `record_loader(closure)` 直接得到 `Records`，不必写 impl。
 
 `TableQuery` 交出搜索词、逐列搜索、排序、分组、筛选、列可见性、`page()`、`per_page()` 与 `offset()`。分页是 1-based 页码加 0-based offset，两者在 `TableQuery` 内部换算。总数未知的游标式数据源用 `RecordPage::with_more(true)` 代替 `with_total`。
 

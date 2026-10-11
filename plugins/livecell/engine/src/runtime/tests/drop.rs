@@ -1,28 +1,28 @@
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 
 struct FailingDrop;
 
 impl LiveComponent for FailingDrop {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         context.subscribe("public:drop");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::default()
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-        Box::pin(async { Err(crate::LiveError::internal("drop failed")) })
+    async fn drop_component(&mut self) -> crate::LiveResult {
+        Err(crate::LiveError::internal("drop failed"))
     }
 }
 

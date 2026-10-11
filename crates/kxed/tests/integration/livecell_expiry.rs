@@ -5,8 +5,8 @@ use kxed::http::RequestContext;
 use kxed::identity::Identity;
 use kxed::plugin::{HttpStage, Plugin, PluginRun};
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellLimits,
-    LivecellPlugin, RenderContext, Viewer,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellLimits, LivecellPlugin,
+    RenderContext, Viewer,
 };
 use kxed::App;
 use serde_json::{json, Value};
@@ -17,21 +17,21 @@ use std::time::{Duration, SystemTime};
 struct ExpiringPage(Arc<AtomicUsize>);
 
 impl LiveComponent for ExpiringPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::text("expiring")
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> LiveResult {
         self.0.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

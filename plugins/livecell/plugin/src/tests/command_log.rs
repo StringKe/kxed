@@ -1,8 +1,8 @@
 use crate::{handle_detached, CommandTasks};
 use kxed_livecell::{
-    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, ComponentUpdate,
-    EventContext, Html, LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderContext,
-    Viewer, PROTOCOL_VERSION,
+    ClientKind, ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, EventContext, Html,
+    LiveComponent, LiveError, LivecellLimits, LivecellRuntime, RenderContext, Viewer,
+    PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -16,17 +16,15 @@ const SECRET: &str = "postgres://app:hunter2@db.internal:5432/app refused";
 struct Failing;
 
 impl LiveComponent for Failing {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "reject" => Err(LiveError::invalid("标题不能为空").with_source(SECRET)),
-                _ => Err(LiveError::internal(SECRET)),
-            }
-        })
+        _context: &mut EventContext<'_>,
+    ) -> kxed_livecell::LiveResult {
+        match event.target.as_str() {
+            "reject" => Err(LiveError::invalid("标题不能为空").with_source(SECRET)),
+            _ => Err(LiveError::internal(SECRET)),
+        }
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

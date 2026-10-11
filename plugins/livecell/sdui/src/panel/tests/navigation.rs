@@ -2,9 +2,7 @@
 //! 裁决或异步可见性失败让解析以错误结束。
 
 use super::{admin_navigation, DenyPrefix};
-use crate::panel::navigation::{
-    NavigationAccess, NavigationAccessFuture, NavigationBatchFuture, NavigationVisibility,
-};
+use crate::panel::navigation::{NavigationAccess, NavigationVisibility};
 use crate::panel::{Navigation, NavigationItem};
 use crate::{ClosureCtx, Viewer};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -80,15 +78,13 @@ struct Overlap {
 }
 
 impl NavigationAccess for Overlap {
-    fn allows<'a>(&'a self, _url: &'a str, _viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
-        Box::pin(async move {
-            self.calls.fetch_add(1, Ordering::SeqCst);
-            let now = self.current.fetch_add(1, Ordering::SeqCst) + 1;
-            self.peak.fetch_max(now, Ordering::SeqCst);
-            tokio::task::yield_now().await;
-            self.current.fetch_sub(1, Ordering::SeqCst);
-            Ok(true)
-        })
+    async fn allows(&self, _url: &str, _viewer: &Viewer) -> Result<bool, String> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let now = self.current.fetch_add(1, Ordering::SeqCst) + 1;
+        self.peak.fetch_max(now, Ordering::SeqCst);
+        tokio::task::yield_now().await;
+        self.current.fetch_sub(1, Ordering::SeqCst);
+        Ok(true)
     }
 }
 
@@ -115,30 +111,24 @@ struct Batch {
 }
 
 impl NavigationAccess for Batch {
-    fn allows<'a>(&'a self, _url: &'a str, _viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
-        Box::pin(async { Err("allows_all must be the only entry".to_string()) })
+    async fn allows(&self, _url: &str, _viewer: &Viewer) -> Result<bool, String> {
+        Err("allows_all must be the only entry".to_string())
     }
 
-    fn allows_all<'a>(
-        &'a self,
-        urls: &'a [String],
-        _viewer: &'a Viewer,
-    ) -> NavigationBatchFuture<'a> {
-        Box::pin(async move {
-            self.batches.fetch_add(1, Ordering::SeqCst);
-            self.urls.lock().unwrap().extend(urls.iter().cloned());
-            if self.fail {
-                return Err("authz unavailable".to_string());
-            }
-            let mut grants: Vec<bool> = urls
-                .iter()
-                .map(|url| !url.starts_with("/admin/users"))
-                .collect();
-            if self.short {
-                grants.pop();
-            }
-            Ok(grants)
-        })
+    async fn allows_all(&self, urls: &[String], _viewer: &Viewer) -> Result<Vec<bool>, String> {
+        self.batches.fetch_add(1, Ordering::SeqCst);
+        self.urls.lock().unwrap().extend(urls.iter().cloned());
+        if self.fail {
+            return Err("authz unavailable".to_string());
+        }
+        let mut grants: Vec<bool> = urls
+            .iter()
+            .map(|url| !url.starts_with("/admin/users"))
+            .collect();
+        if self.short {
+            grants.pop();
+        }
+        Ok(grants)
     }
 }
 

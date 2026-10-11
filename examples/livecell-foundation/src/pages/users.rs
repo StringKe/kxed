@@ -4,10 +4,10 @@
 
 use kxed::plugins::livecell::elements::{HtmlA, HtmlH1, HtmlSection, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Button, ClosureCtx, ComponentEvent, ComponentFuture, ComponentOperation, EventContext,
-    FilterOption, Html, IconColumn, LiveComponent, LiveError, MemoryRecords, MountContext,
-    RecordSource, RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery,
-    TableState, TernaryFilter, TextColumn,
+    Button, ClosureCtx, ComponentEvent, ComponentOperation, EventContext, FilterOption, Html,
+    IconColumn, LiveComponent, LiveError, LiveResult, MemoryRecords, MountContext, RecordSource,
+    Records, RenderContext, SchemaRender, SelectFilter, Table, TableEvent, TableQuery, TableState,
+    TernaryFilter, TextColumn,
 };
 use kxed::serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -49,7 +49,7 @@ impl Users {
     }
 
     /// 每次取数都从共享集合复制一份当前快照，归档之后的查询立刻反映新数据。
-    fn source(&self) -> Arc<dyn RecordSource> {
+    fn source(&self) -> Records {
         let rows = self.0.clone();
         kxed::plugins::livecell::sdui::record_loader(move |query: TableQuery| {
             let snapshot = rows.lock().expect("users rows").clone();
@@ -145,45 +145,35 @@ fn users_table(state: &TableState) -> Table {
 }
 
 impl LiveComponent for UsersPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        let path = context.path().to_string();
-        let query = context.query().map(str::to_string);
-        self.table.read_location(&path, query.as_deref());
-        Box::pin(async move {
-            self.table.load().await;
-            Ok(())
-        })
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+        self.table.read_location(context.path(), context.query());
+        self.table.load().await;
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match self.table.handle(&event, context).await {
-                // 查询变了就把它写回地址：浏览器回退、粘贴链接与换进程重挂都能重建这一页。
-                TableEvent::Reload => {
-                    self.table.sync_url(context);
-                    return Ok(());
-                }
-                TableEvent::Unchanged => return Ok(()),
-                TableEvent::Ignored => {}
-            }
-            let ComponentOperation::Call { params, .. } = &event.operation else {
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        match self.table.handle(&event, context).await {
+            // 查询变了就把它写回地址：浏览器回退、粘贴链接与换进程重挂都能重建这一页。
+            TableEvent::Reload => {
+                self.table.sync_url(context);
                 return Ok(());
-            };
-            // 批量按钮不带 key：同一次渲染上先改勾选再点按钮时，归档的是应用这一刻的选中集合。
-            let targets = match event.target.as_str() {
-                "archive" => keys(params),
-                ARCHIVE_SELECTED => self.table.selection(context.field_store()),
-                other => return Err(LiveError::not_found(format!("unknown event {other}"))),
-            };
-            let archived = self.users.archive(&targets);
-            self.table.load().await;
-            context.notify("success", format!("Archived {archived} users"));
-            Ok(())
-        })
+            }
+            TableEvent::Unchanged => return Ok(()),
+            TableEvent::Ignored => {}
+        }
+        let ComponentOperation::Call { params, .. } = &event.operation else {
+            return Ok(());
+        };
+        // 批量按钮不带 key：同一次渲染上先改勾选再点按钮时，归档的是应用这一刻的选中集合。
+        let targets = match event.target.as_str() {
+            "archive" => keys(params),
+            ARCHIVE_SELECTED => self.table.selection(context.field_store()),
+            other => return Err(LiveError::not_found(format!("unknown event {other}"))),
+        };
+        let archived = self.users.archive(&targets);
+        self.table.load().await;
+        context.notify("success", format!("Archived {archived} users"));
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

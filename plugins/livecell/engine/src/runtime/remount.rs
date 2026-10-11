@@ -225,7 +225,7 @@ impl LivecellRuntime {
             let page = &mut *state;
             // 快照里的数组整份回放，引用按身份或指纹绑到新取回的组件条目；绑不上的数组整份丢弃，
             // 页面显示新组件 state，不按位置错配。DOM 脏值的下标路径按首屏渲染登记建立数组。
-            let component = page.component.as_ref();
+            let component = &page.component;
             let load = || component.schema_state();
             let base =
                 crate::store::CollectionBase::lazy(&load).with_collections(&page.collections);
@@ -255,7 +255,7 @@ impl LivecellRuntime {
         let mut known_sensitive = std::mem::take(&mut state.sensitive);
         let mut collections = Default::default();
         let rendered = super::render_page(
-            state.component.as_ref(),
+            &state.component,
             crate::RenderContext::new(&mounted.page, 0),
             viewer,
             RenderOperation::Mount,

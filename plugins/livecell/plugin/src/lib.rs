@@ -11,9 +11,9 @@ pub use kxed_livecell::{html, script, style};
 pub use kxed_livecell::{
     install_viewer_profile_source, AddressError, AssetDescriptor, AssetDescriptorSource,
     AssetDirError, AssetOverrideReport, AssetPublishReport, AssetSource, Assets, AuthorizeReason,
-    ClientKind, ClientMessage, CommandError, ComponentCall, ComponentEvent, ComponentFuture,
-    ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch, Document,
-    DocumentError, Effect, EventContext, HeadTag, Html, Layout, LiveComponent, LiveError,
+    ClientKind, ClientMessage, CommandError, ComponentBox, ComponentCall, ComponentEvent,
+    ComponentFuture, ComponentOperation, ComponentUpdate, ConnectOutcome, ConnectedPage, Dispatch,
+    Document, DocumentError, Effect, EventContext, HeadTag, Html, Layout, LiveComponent, LiveError,
     LiveErrorKind, LiveResult, LiveResultExt, LivecellLimits, LivecellRuntime, LivecellStats,
     LocalAddressing, MountContext, MountError, MountReason, MountedPage, NotificationRecord,
     NotificationRenderer, PageAddressing, PageChrome, QueryContext, RenderContext, RenderOperation,

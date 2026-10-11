@@ -42,15 +42,9 @@ struct FilesPage {
 }
 
 impl LiveComponent for FilesPage {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.tree.handle(&event, context).await;
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        self.tree.handle(&event, context).await;
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -63,16 +57,10 @@ struct CategoryPage {
 }
 
 impl LiveComponent for CategoryPage {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            let select = TreeSelect::make("category", &self.tree);
-            select.handle(&mut self.tree, &event, context).await;
-            Ok(())
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        let select = TreeSelect::make("category", &self.tree);
+        select.handle(&mut self.tree, &event, context).await;
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

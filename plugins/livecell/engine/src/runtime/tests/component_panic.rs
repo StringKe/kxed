@@ -1,7 +1,6 @@
 use super::*;
 use crate::{
-    ClientMessage, ComponentCall, ComponentEvent, ComponentFuture, ComponentUpdate, Html,
-    PROTOCOL_VERSION,
+    ClientMessage, ComponentCall, ComponentEvent, ComponentUpdate, Html, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -13,24 +12,22 @@ struct Fragile {
 }
 
 impl LiveComponent for Fragile {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target.starts_with("field:") {
-                return Ok(());
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        if event.target.starts_with("field:") {
+            return Ok(());
+        }
+        self.runs.fetch_add(1, Ordering::SeqCst);
+        match event.target.as_str() {
+            "boom" => panic!("component event panicked"),
+            _ => {
+                self.render_panics.store(true, Ordering::SeqCst);
+                Ok(())
             }
-            self.runs.fetch_add(1, Ordering::SeqCst);
-            match event.target.as_str() {
-                "boom" => panic!("component event panicked"),
-                _ => {
-                    self.render_panics.store(true, Ordering::SeqCst);
-                    Ok(())
-                }
-            }
-        })
+        }
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

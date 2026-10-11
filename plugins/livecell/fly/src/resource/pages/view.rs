@@ -11,8 +11,8 @@ use crate::resource::{
 };
 use kxed_livecell_sdui::actions::Link;
 use kxed_livecell_sdui::{
-    Color, ComponentEvent, ComponentFuture, ComponentOperation, EventContext, Html, LiveComponent,
-    LiveError, Locale, MountContext, RenderContext, SchemaRender, Style, Text, Viewer,
+    Color, ComponentEvent, ComponentOperation, EventContext, Html, LiveComponent, LiveError,
+    LiveResult, Locale, MountContext, RenderContext, SchemaRender, Style, Text, Viewer,
 };
 use serde_json::Value;
 
@@ -199,97 +199,87 @@ impl<R: ResourceContract> LiveComponent for ViewPage<R> {
         self.page.current_subheading().map(str::to_string)
     }
 
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         let raw = self.routes.id_of(context).map(str::to_string);
         self.location = super::location(context);
         self.locale = context.locale().clone();
         self.actions.localize(&self.locale);
-        Box::pin(async move {
-            let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
-                Some(id) => self.load(context.viewer(), id).await,
-                None => Err(super::missing_id(&self.locale)),
-            };
-            if let Err(error) = loaded {
-                self.fail(error);
-            }
-            super::mount_outcome(context, self.error.as_ref())
-        })
+        let loaded = match raw.and_then(|raw| raw.parse::<R::Id>().ok()) {
+            Some(id) => self.load(context.viewer(), id).await,
+            None => Err(super::missing_id(&self.locale)),
+        };
+        if let Err(error) = loaded {
+            self.fail(error);
+        }
+        super::mount_outcome(context, self.error.as_ref())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if self.error.is_some() {
-                return Ok(());
-            }
-            let authorized = match authorize(
-                &self.resource,
-                context.viewer(),
-                self.id.as_ref(),
-                ResourceOperation::View,
-            )
-            .await
-            {
-                Ok(access) => self
-                    .actions
-                    .refresh(
-                        &self.resource,
-                        context.viewer(),
-                        self.id.iter().map(ToString::to_string),
-                        false,
-                    )
-                    .await
-                    .map(|()| access),
-                Err(error) => Err(error),
-            };
-            match authorized {
-                Ok(access) => self.access = access,
-                // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
-                Err(error) if error.is_retryable() => {
-                    notify_error(context, &self.locale, &error);
-                    return Ok(());
-                }
-                Err(error) => {
-                    self.fail(error);
-                    return Ok(());
-                }
-            }
-            if self.actions.apply(&event) {
-                return Ok(());
-            }
-            let ComponentOperation::Call { .. } = &event.operation else {
-                return Ok(());
-            };
-            if let Some(success) = self
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if self.error.is_some() {
+            return Ok(());
+        }
+        let authorized = match authorize(
+            &self.resource,
+            context.viewer(),
+            self.id.as_ref(),
+            ResourceOperation::View,
+        )
+        .await
+        {
+            Ok(access) => self
                 .actions
-                .dispatch(&self.resource, &event, context, None)
+                .refresh(
+                    &self.resource,
+                    context.viewer(),
+                    self.id.iter().map(ToString::to_string),
+                    false,
+                )
                 .await
-            {
-                let reload = match self.id.clone() {
-                    Some(id) if success => self.load(context.viewer(), id).await,
-                    _ => Ok(()),
-                };
-                match reload {
-                    Ok(()) => {}
-                    Err(error) if error.is_retryable() => {
-                        notify_error(context, &self.locale, &error)
-                    }
-                    Err(error) => self.fail(error),
-                }
+                .map(|()| access),
+            Err(error) => Err(error),
+        };
+        match authorized {
+            Ok(access) => self.access = access,
+            // 权限查询暂时失败只拒绝本次事件，下一个事件重新授权。
+            Err(error) if error.is_retryable() => {
+                notify_error(context, &self.locale, &error);
                 return Ok(());
             }
-            if event.target != ACTION_DELETE {
-                return Err(LiveError::not_found(format!(
-                    "unknown event {}",
-                    event.target
-                )));
+            Err(error) => {
+                self.fail(error);
+                return Ok(());
             }
-            self.delete(context).await;
-            Ok(())
-        })
+        }
+        if self.actions.apply(&event) {
+            return Ok(());
+        }
+        let ComponentOperation::Call { .. } = &event.operation else {
+            return Ok(());
+        };
+        if let Some(success) = self
+            .actions
+            .dispatch(&self.resource, &event, context, None)
+            .await
+        {
+            let reload = match self.id.clone() {
+                Some(id) if success => self.load(context.viewer(), id).await,
+                _ => Ok(()),
+            };
+            match reload {
+                Ok(()) => {}
+                Err(error) if error.is_retryable() => notify_error(context, &self.locale, &error),
+                Err(error) => self.fail(error),
+            }
+            return Ok(());
+        }
+        if event.target != ACTION_DELETE {
+            return Err(LiveError::not_found(format!(
+                "unknown event {}",
+                event.target
+            )));
+        }
+        self.delete(context).await;
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {

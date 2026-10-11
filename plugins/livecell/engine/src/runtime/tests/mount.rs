@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ComponentFuture, Html};
+use crate::Html;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 struct PrivatePage {
@@ -8,34 +8,31 @@ struct PrivatePage {
 }
 
 impl LiveComponent for PrivatePage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> crate::LiveResult {
         context.subscribe("private:account");
-        let fails = self.fails;
-        Box::pin(async move {
-            if fails {
-                return Err(crate::LiveError::internal(
-                    "mount failed after acquiring resources",
-                ));
-            }
-            Ok(())
-        })
+        if self.fails {
+            return Err(crate::LiveError::internal(
+                "mount failed after acquiring resources",
+            ));
+        }
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
         Html::default()
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
+    async fn drop_component(&mut self) -> crate::LiveResult {
         self.dropped.store(true, Ordering::Release);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 }
 

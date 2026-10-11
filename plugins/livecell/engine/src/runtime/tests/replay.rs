@@ -1,5 +1,4 @@
 use super::*;
-use crate::ComponentFuture;
 use serde_json::json;
 
 const WIDE_TEXT_BYTES: usize = 20_000;
@@ -7,12 +6,12 @@ const WIDE_TEXT_BYTES: usize = 20_000;
 struct Wide;
 
 impl LiveComponent for Wide {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

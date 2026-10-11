@@ -20,8 +20,8 @@ pub use page::SimplePage;
 pub use profile::DEFAULT_ACCOUNT_LABEL;
 pub use search::{
     search_loader, GlobalSearch, GlobalSearchError, GlobalSearchSource, GlobalSearchState,
-    SearchEvent, SearchFuture, SearchLoader, SearchQuery, SearchResult, SearchStatus,
-    DEFAULT_MIN_LENGTH, DEFAULT_SEARCH_DEBOUNCE, DEFAULT_SEARCH_LIMIT, KEY_TERM, SEARCH_FIELD_ROOT,
+    SearchEvent, SearchLoader, SearchQuery, SearchResult, SearchStatus, DEFAULT_MIN_LENGTH,
+    DEFAULT_SEARCH_DEBOUNCE, DEFAULT_SEARCH_LIMIT, KEY_TERM, SEARCH_FIELD_ROOT,
 };
 pub use tenant::{TenantChoice, TenantSwitcher, DEFAULT_TENANT_TEMPLATE, TENANT_PLACEHOLDER};
 

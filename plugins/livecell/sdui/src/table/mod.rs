@@ -30,8 +30,8 @@ pub use query::{
     TableSort, DEFAULT_PER_PAGE, MAX_PER_PAGE, MAX_SEARCH_CHARS,
 };
 pub use records::{
-    record_loader, tree_records, DetailFuture, MemoryRecords, PageCursors, Record, RecordError,
-    RecordFuture, RecordGroup, RecordLoader, RecordPage, RecordSource,
+    record_loader, tree_records, MemoryRecords, PageCursors, Record, RecordError, RecordGroup,
+    RecordLoader, RecordPage, RecordSource, Records,
 };
 pub use state::{
     LoadStatus, RowCheckState, TableEvent, TableState, COLUMN_MOVE, DRAFT_PREFIX, FILTERS_SEGMENT,

@@ -8,24 +8,22 @@ use serde_json::json;
 struct InspectEdit(crate::EditPage<Notes>);
 
 impl kxed_livecell_sdui::LiveComponent for InspectEdit {
-    fn mount<'a>(
-        &'a mut self,
-        context: &'a mut kxed_livecell_sdui::MountContext<'_>,
-    ) -> kxed_livecell_sdui::ComponentFuture<'a> {
-        Box::pin(async move {
-            self.0.mount(context).await?;
-            assert_eq!(self.0.schema_state(), json!({}));
-            assert!(self.0.record().is_null());
-            Ok(())
-        })
+    async fn mount(
+        &mut self,
+        context: &mut kxed_livecell_sdui::MountContext<'_>,
+    ) -> kxed_livecell_sdui::LiveResult {
+        self.0.mount(context).await?;
+        assert_eq!(self.0.schema_state(), json!({}));
+        assert!(self.0.record().is_null());
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: kxed_livecell_sdui::ComponentEvent,
-        context: &'a mut kxed_livecell_sdui::EventContext<'_>,
-    ) -> kxed_livecell_sdui::ComponentFuture<'a> {
-        self.0.event(event, context)
+        context: &mut kxed_livecell_sdui::EventContext<'_>,
+    ) -> kxed_livecell_sdui::LiveResult {
+        self.0.event(event, context).await
     }
 
     fn render(&self, context: kxed_livecell_sdui::RenderContext<'_>) -> kxed_livecell_sdui::Html {

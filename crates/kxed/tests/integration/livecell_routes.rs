@@ -1,6 +1,6 @@
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
-    MountContext, RenderContext,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, MountContext,
+    RenderContext,
 };
 use kxed::App;
 use std::net::SocketAddr;
@@ -21,7 +21,7 @@ impl RoutePage {
 }
 
 impl LiveComponent for RoutePage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         self.state = format!(
             "label={};path={};pattern={};id={};tail={};query={}",
             self.label,
@@ -31,15 +31,15 @@ impl LiveComponent for RoutePage {
             context.param("tail").unwrap_or(""),
             context.query().unwrap_or("")
         );
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

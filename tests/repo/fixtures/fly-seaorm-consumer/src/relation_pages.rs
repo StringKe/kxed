@@ -1,7 +1,7 @@
 use crate::{model, relations};
 use kxed_livecell_fly::sdui::{
     ClientKind, ClientMessage, ComponentCall, ComponentUpdate, Infolist, LivecellRuntime,
-    RecordSource, Schema, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Viewer,
+    Records, Schema, Table, TableQuery, TableState, TextColumn, TextEntry, TextInput, Viewer,
     PROTOCOL_VERSION,
 };
 use kxed_livecell_fly::seaorm::{record_key, HasMany, RecordKey, SeaOrmStore};
@@ -9,7 +9,6 @@ use kxed_livecell_fly::{
     RelationPages, ResourceAccess, ResourceContract, ResourceError, ResourceRoutes, ACTION_SAVE,
 };
 use serde_json::{json, Value};
-use std::sync::Arc;
 
 struct Comments {
     parents: SeaOrmStore<model::Entity>,
@@ -60,7 +59,7 @@ impl ResourceContract for Comments {
         }
         Ok(ResourceAccess::all())
     }
-    fn records(&self, viewer: &Viewer) -> Arc<dyn RecordSource> {
+    fn records(&self, viewer: &Viewer) -> Records {
         self.relation.records(viewer, self.owner.0)
     }
     async fn find(&self, viewer: &Viewer, id: &Self::Id) -> Result<Self::Record, ResourceError> {

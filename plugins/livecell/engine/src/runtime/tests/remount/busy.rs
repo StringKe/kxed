@@ -13,16 +13,14 @@ struct Parked {
 }
 
 impl LiveComponent for Parked {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut crate::EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        Box::pin(async move {
-            self.entered.notify_one();
-            self.release.notified().await;
-            Ok(())
-        })
+        _context: &mut crate::EventContext<'_>,
+    ) -> crate::LiveResult {
+        self.entered.notify_one();
+        self.release.notified().await;
+        Ok(())
     }
 
     fn render(&self, _context: crate::RenderContext<'_>) -> crate::Html {
@@ -47,29 +45,25 @@ struct StuckFirstDrop {
 }
 
 impl LiveComponent for StuckFirstDrop {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut crate::EventContext<'_>,
-    ) -> crate::ComponentFuture<'a> {
-        self.parked.event(event, context)
+        context: &mut crate::EventContext<'_>,
+    ) -> crate::LiveResult {
+        self.parked.event(event, context).await
     }
 
     fn render(&self, context: crate::RenderContext<'_>) -> crate::Html {
         self.parked.render(context)
     }
 
-    fn drop_component<'a>(&'a mut self) -> crate::ComponentFuture<'a> {
-        let (stuck, dropping) = (self.stuck, self.dropping.clone());
-        let cancelled = stuck.then(|| DroppedSignal(self.cancelled.clone()));
-        Box::pin(async move {
-            let _cancelled = cancelled;
-            if stuck {
-                dropping.notify_one();
-                std::future::pending::<()>().await;
-            }
-            Ok(())
-        })
+    async fn drop_component(&mut self) -> crate::LiveResult {
+        let _cancelled = self.stuck.then(|| DroppedSignal(self.cancelled.clone()));
+        if self.stuck {
+            self.dropping.notify_one();
+            std::future::pending::<()>().await;
+        }
+        Ok(())
     }
 }
 

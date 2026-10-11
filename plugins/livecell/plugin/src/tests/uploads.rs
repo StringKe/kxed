@@ -4,8 +4,8 @@ use axum::http::{header, Request, StatusCode};
 use axum::Router;
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellLimits,
-    LivecellRuntime, RenderContext, UploadHandler, UploadedFile, PROTOCOL_VERSION,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LivecellLimits, LivecellRuntime,
+    RenderContext, UploadHandler, UploadedFile, PROTOCOL_VERSION,
 };
 use serde_json::json;
 use std::sync::{Arc, Mutex};
@@ -16,12 +16,12 @@ use tower::ServiceExt;
 struct Plain;
 
 impl LiveComponent for Plain {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> kxed_livecell::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _: RenderContext<'_>) -> Html {

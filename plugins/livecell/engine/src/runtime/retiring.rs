@@ -2,26 +2,34 @@
 //! `drop_component` 进队列，由周期 sweep 与 shutdown 执行。
 
 use super::{unwind, LivecellRuntime, RuntimeInner};
-use crate::{ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, RenderContext};
+use crate::{
+    ComponentBox, ComponentEvent, EventContext, Html, LiveComponent, LiveResult, RenderContext,
+};
 use futures_util::stream::{FuturesUnordered, StreamExt};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 pub(super) struct Retiring {
     pub(super) page: String,
-    pub(super) component: Box<dyn LiveComponent>,
+    pub(super) component: ComponentBox,
 }
 
 /// 摘除时换进 PageState 的占位组件：page 已标记 retired，任何调用都到不了它。
 pub(super) struct Tombstone;
 
+impl Tombstone {
+    pub(super) fn boxed() -> ComponentBox {
+        ComponentBox::new(Self)
+    }
+}
+
 impl LiveComponent for Tombstone {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -31,7 +39,7 @@ impl LiveComponent for Tombstone {
 
 impl RuntimeInner {
     /// 队列满时放弃组件而不是无界排队：卡住的 drop 不会让队列只增不减。
-    pub(super) fn queue_retiring(&self, page: String, component: Box<dyn LiveComponent>) {
+    pub(super) fn queue_retiring(&self, page: String, component: ComponentBox) {
         let mut queue = self.retiring.lock().expect("Livecell retiring components");
         if queue.len() < self.config.max_retiring_components {
             queue.push(Retiring { page, component });
@@ -47,7 +55,7 @@ impl RuntimeInner {
     }
 
     /// `drop_component` 的期限：超时的组件被放弃，按释放失败返回。
-    pub(super) async fn release(&self, component: &mut dyn LiveComponent) -> crate::LiveResult {
+    pub(super) async fn release(&self, component: &mut ComponentBox) -> crate::LiveResult {
         let limit = self.config.drop_timeout;
         match tokio::time::timeout(limit, unwind::drop_component(component)).await {
             Ok(result) => result,
@@ -93,26 +101,18 @@ pub(super) struct Requeue<'a> {
 }
 
 impl<'a> Requeue<'a> {
-    pub(super) fn new(
-        inner: &'a RuntimeInner,
-        page: String,
-        component: Box<dyn LiveComponent>,
-    ) -> Self {
+    pub(super) fn new(inner: &'a RuntimeInner, page: String, component: ComponentBox) -> Self {
         Self {
             inner,
             job: Some(Retiring { page, component }),
         }
     }
 
-    pub(super) fn component(&mut self) -> &mut dyn LiveComponent {
-        self.job
-            .as_mut()
-            .expect("guarded component")
-            .component
-            .as_mut()
+    pub(super) fn component(&mut self) -> &mut ComponentBox {
+        &mut self.job.as_mut().expect("guarded component").component
     }
 
-    pub(super) fn into_component(mut self) -> Box<dyn LiveComponent> {
+    pub(super) fn into_component(mut self) -> ComponentBox {
         self.job.take().expect("guarded component").component
     }
 
@@ -157,6 +157,6 @@ pub(super) async fn retire_component(
         page,
         mut component,
     } = job;
-    let result = inner.release(component.as_mut()).await;
+    let result = inner.release(&mut component).await;
     (page, result)
 }

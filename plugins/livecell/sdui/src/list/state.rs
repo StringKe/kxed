@@ -4,13 +4,12 @@
 
 use crate::layouts::{query, token};
 use crate::table::{
-    LoadStatus, PageCursors, Record, RecordError, RecordPage, RecordSource, TableCapabilities,
+    LoadStatus, PageCursors, Record, RecordError, RecordPage, Records, TableCapabilities,
     TableQuery, TableUrl,
 };
 use crate::EventContext;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 /// 列表状态在 field store 里的顶层命名空间，与 `$table` 分开，同名的表格与列表互不干扰。
 pub const LIST_FIELD_ROOT: &str = "$list";
@@ -43,7 +42,7 @@ pub struct ListState {
     pub(super) cursors: Option<PageCursors>,
     pub(super) status: LoadStatus,
     pub(super) denied: Option<String>,
-    pub(super) source: Arc<dyn RecordSource>,
+    pub(super) source: Records,
     pub(super) path: String,
     pub(super) location_query: String,
 }
@@ -51,7 +50,7 @@ pub struct ListState {
 impl ListState {
     /// 列表名同时是 URL 键前缀与 store 命名空间，规整成只含字母、数字、`-` 与 `_` 的标识符；
     /// 以数字开头时补 `_`，否则 store 会把 `$list` 建成数组。
-    pub fn new(name: impl Into<String>, source: Arc<dyn RecordSource>) -> Self {
+    pub fn new(name: impl Into<String>, source: impl Into<Records>) -> Self {
         let mut name = token(&name.into(), "list");
         if name.starts_with(|character: char| character.is_ascii_digit()) {
             name.insert(0, '_');
@@ -69,7 +68,7 @@ impl ListState {
             cursors: None,
             status: LoadStatus::Idle,
             denied: None,
-            source,
+            source: source.into(),
             path: String::new(),
             location_query: String::new(),
         }
@@ -153,7 +152,7 @@ impl ListState {
         if self.denied.is_some() {
             return;
         }
-        let source = Arc::clone(&self.source);
+        let source = self.source.clone();
         let capabilities = self.url.capabilities().including(&self.defaults);
         let base = self.query.clone().with_capabilities(capabilities);
         let pages = if base.uses_cursor() || self.paging == ListPaging::Pages {

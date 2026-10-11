@@ -1,4 +1,5 @@
 use super::*;
+use crate::LiveComponent;
 
 mod address;
 mod authorize;

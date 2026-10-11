@@ -7,10 +7,12 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
+mod boxed;
 mod chrome;
 mod error;
 mod mount;
 mod viewer;
+pub use boxed::ComponentBox;
 pub use chrome::PageChrome;
 pub use error::{LiveError, LiveErrorKind, LiveResult, LiveResultExt};
 pub use mount::{MountContext, MountReason};
@@ -251,9 +253,13 @@ impl<'a> EventContext<'a> {
     }
 }
 
+/// 页面组件。异步方法写成 `async fn`，runtime 把组件装进 [`ComponentBox`] 持有。
 pub trait LiveComponent: Send + 'static {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+    fn mount(
+        &mut self,
+        _context: &mut MountContext<'_>,
+    ) -> impl Future<Output = LiveResult> + Send {
+        async { Ok(()) }
     }
 
     /// `<title>` 的内容。返回 `None` 时首屏回落到请求路径。
@@ -272,31 +278,31 @@ pub trait LiveComponent: Send + 'static {
     }
 
     /// 只渲染的页面不必实现；浏览器发来的事件按未知 target 拒绝。
-    fn event<'a>(
-        &'a mut self,
+    fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
+        _context: &mut EventContext<'_>,
+    ) -> impl Future<Output = LiveResult> + Send {
+        async move {
             Err(LiveError::not_found(format!(
                 "unknown event {}",
                 event.target
             )))
-        })
+        }
     }
 
     /// 授权先于 query 的调用，避免创建查询 future 时就触发未授权的 service 操作。
     /// 拒绝时返回 `LiveError::forbidden`。
-    fn authorize_query<'a>(&'a mut self, _viewer: &'a Viewer) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+    fn authorize_query(&mut self, _viewer: &Viewer) -> impl Future<Output = LiveResult> + Send {
+        async { Ok(()) }
     }
 
     fn query<'a>(
         &'a self,
         _event: ComponentEvent,
         _context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Err(LiveError::not_found("query is not supported")) })
+    ) -> impl Future<Output = LiveResult> + Send {
+        async { Err(LiveError::not_found("query is not supported")) }
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html;
@@ -313,7 +319,7 @@ pub trait LiveComponent: Send + 'static {
         Vec::new()
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+    fn drop_component(&mut self) -> impl Future<Output = LiveResult> + Send {
+        async { Ok(()) }
     }
 }

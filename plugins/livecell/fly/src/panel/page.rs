@@ -1,11 +1,13 @@
 use super::{navigation, Factory, Shared};
 use kxed_livecell_sdui::elements::{HtmlDiv, ToHtml};
 use kxed_livecell_sdui::{
-    Breadcrumb, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError,
-    LiveResult, LiveResultExt, Locale, MountContext, Navigation, PanelLayout, QueryContext,
-    RenderContext, ResolvedNavigation, ResultView, SchemaRender, Script, Style, Viewer,
+    Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
+    LiveError, LiveResult, LiveResultExt, Locale, MountContext, Navigation, PanelLayout,
+    QueryContext, RenderContext, ResolvedNavigation, ResultView, SchemaRender, Script, Style,
+    Viewer,
 };
 use serde_json::Value;
+use std::future::Future;
 use std::sync::Arc;
 
 const ACCESS_DENIED: &str = "fly-panel-denied";
@@ -13,7 +15,7 @@ const ACCESS_DENIED: &str = "fly-panel-denied";
 pub(super) struct PanelPage {
     shared: Arc<Shared>,
     factory: Factory,
-    inner: Option<Box<dyn LiveComponent>>,
+    inner: Option<ComponentBox>,
     path: String,
     tenant: Option<String>,
     entries: Navigation,
@@ -71,36 +73,34 @@ impl PanelPage {
 }
 
 impl LiveComponent for PanelPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            self.path = context.path().to_string();
-            self.locale = context.locale().clone();
-            self.tenant = self
-                .shared
-                .tenant_parameter
-                .as_ref()
-                .and_then(|name| context.param(name))
-                .map(str::to_string);
-            if !self.tenant_matches(context.viewer()) {
-                return Err(self.denied());
-            }
-            self.entries = navigation::bind(&self.shared, context);
-            // 权限查询失败是账户存储或业务依赖的暂时故障，不是页面缺陷：host 据此回可重试的 503。
-            let Some(resolved) =
-                navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
-                    .await
-                    .or_unavailable()?
-            else {
-                return Err(self.denied());
-            };
-            self.navigation = resolved;
-            let inner = self.inner.insert((self.factory)(context)?);
-            if let Err(error) = inner.mount(context).await {
-                self.clear().await?;
-                return Err(error);
-            }
-            Ok(())
-        })
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+        self.path = context.path().to_string();
+        self.locale = context.locale().clone();
+        self.tenant = self
+            .shared
+            .tenant_parameter
+            .as_ref()
+            .and_then(|name| context.param(name))
+            .map(str::to_string);
+        if !self.tenant_matches(context.viewer()) {
+            return Err(self.denied());
+        }
+        self.entries = navigation::bind(&self.shared, context);
+        // 权限查询失败是账户存储或业务依赖的暂时故障，不是页面缺陷：host 据此回可重试的 503。
+        let Some(resolved) =
+            navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
+                .await
+                .or_unavailable()?
+        else {
+            return Err(self.denied());
+        };
+        self.navigation = resolved;
+        let inner = self.inner.insert((self.factory)(context)?);
+        if let Err(error) = inner.mount(context).await {
+            self.clear().await?;
+            return Err(error);
+        }
+        Ok(())
     }
 
     fn title(&self) -> Option<String> {
@@ -115,65 +115,59 @@ impl LiveComponent for PanelPage {
         self.inner.as_ref().and_then(|inner| inner.subheading())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            // 权限查询失败只拒绝本次事件并保留内层页面，明确拒绝才清空。
-            let resolved = if self.tenant_matches(context.viewer()) {
-                navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
-                    .await
-                    .or_unavailable()?
-            } else {
-                None
-            };
-            let Some(resolved) = resolved else {
-                self.clear().await?;
-                context.render_page();
-                return Ok(());
-            };
-            self.navigation = resolved;
-            match &mut self.inner {
-                Some(inner) => inner.event(event, context).await,
-                None => Ok(()),
-            }
-        })
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        // 权限查询失败只拒绝本次事件并保留内层页面，明确拒绝才清空。
+        let resolved = if self.tenant_matches(context.viewer()) {
+            navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
+                .await
+                .or_unavailable()?
+        } else {
+            None
+        };
+        let Some(resolved) = resolved else {
+            self.clear().await?;
+            context.render_page();
+            return Ok(());
+        };
+        self.navigation = resolved;
+        match &mut self.inner {
+            Some(inner) => inner.event(event, context).await,
+            None => Ok(()),
+        }
     }
 
-    fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            let allowed = self.tenant_matches(viewer)
-                && self
-                    .shared
-                    .access
-                    .allows(&self.shared.id, viewer, &self.path)
-                    .await
-                    .or_unavailable()?;
-            if !allowed {
-                self.clear().await?;
-                return Err(self.denied());
-            }
-            match &mut self.inner {
-                Some(inner) => inner.authorize_query(viewer).await,
-                None => Err(self.denied()),
-            }
-        })
+    async fn authorize_query(&mut self, viewer: &Viewer) -> LiveResult {
+        let allowed = self.tenant_matches(viewer)
+            && self
+                .shared
+                .access
+                .allows(&self.shared.id, viewer, &self.path)
+                .await
+                .or_unavailable()?;
+        if !allowed {
+            self.clear().await?;
+            return Err(self.denied());
+        }
+        match &mut self.inner {
+            Some(inner) => inner.authorize_query(viewer).await,
+            None => Err(self.denied()),
+        }
     }
 
+    /// 不写成 `async fn`：查询 future 只借内层组件，借整个外层页面会要求它可跨线程共享。
     fn query<'a>(
         &'a self,
         event: ComponentEvent,
         context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        match &self.inner {
+    ) -> impl Future<Output = LiveResult> + Send {
+        let future: ComponentFuture<'a> = match &self.inner {
             Some(inner) => inner.query(event, context),
             None => {
                 let denied = self.denied();
                 Box::pin(async move { Err(denied) })
             }
-        }
+        };
+        future
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -222,7 +216,7 @@ impl LiveComponent for PanelPage {
             .map_or_else(Vec::new, |inner| inner.scripts())
     }
 
-    fn drop_component<'a>(&'a mut self) -> ComponentFuture<'a> {
-        Box::pin(self.clear())
+    async fn drop_component(&mut self) -> LiveResult {
+        self.clear().await
     }
 }

@@ -3,9 +3,9 @@
 
 use kxed::plugins::livecell::elements::{HtmlP, ToHtml};
 use kxed::plugins::livecell::sdui::{
-    Brand, Breadcrumb, ComponentFuture, ContentWidth, Html, LiveComponent, LiveResultExt,
-    MountContext, Navigation, NavigationAccess, NavigationAccessFuture, NavigationGroup,
-    NavigationItem, PanelLayout, RenderContext, ResolvedNavigation, SchemaRender, Viewer,
+    Brand, Breadcrumb, ContentWidth, Html, LiveComponent, LiveResult, LiveResultExt, MountContext,
+    Navigation, NavigationAccess, NavigationGroup, NavigationItem, PanelLayout, RenderContext,
+    ResolvedNavigation, SchemaRender, Viewer,
 };
 
 /// 示例用的裁剪器：匿名访客看不见 `/private`。真实宿主把它接到自己的 authz 服务，
@@ -13,9 +13,8 @@ use kxed::plugins::livecell::sdui::{
 struct PublicOnly;
 
 impl NavigationAccess for PublicOnly {
-    fn allows<'a>(&'a self, url: &'a str, viewer: &'a Viewer) -> NavigationAccessFuture<'a> {
-        let allowed = !url.starts_with("/private") || viewer.is_authenticated();
-        Box::pin(async move { Ok(allowed) })
+    async fn allows(&self, url: &str, viewer: &Viewer) -> Result<bool, String> {
+        Ok(!url.starts_with("/private") || viewer.is_authenticated())
     }
 }
 
@@ -39,16 +38,12 @@ pub struct PanelPage {
 }
 
 impl LiveComponent for PanelPage {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        let viewer = context.viewer().clone();
-        let path = context.path().to_string();
-        Box::pin(async move {
-            self.navigation = navigation()
-                .resolve(&PublicOnly, &viewer, &path)
-                .await
-                .or_unavailable()?;
-            Ok(())
-        })
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+        self.navigation = navigation()
+            .resolve(&PublicOnly, context.viewer(), context.path())
+            .await
+            .or_unavailable()?;
+        Ok(())
     }
 
     fn title(&self) -> Option<String> {

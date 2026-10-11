@@ -9,8 +9,8 @@ use futures_util::{SinkExt, StreamExt};
 use kxed::config::ConfigLoader;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::livecell::{
-    fly::Panel, ComponentEvent, ComponentFuture, Effect, EventContext, FlyAccountPlugin,
-    FlyAccounts, Html, LiveComponent, LivecellPlugin, MountContext, RenderContext,
+    fly::Panel, ComponentEvent, Effect, EventContext, FlyAccountPlugin, FlyAccounts, Html,
+    LiveComponent, LiveResult, LivecellPlugin, MountContext, RenderContext,
 };
 use kxed::plugins::session::SessionPlugin;
 use kxed::App;
@@ -32,19 +32,15 @@ use tokio_tungstenite::tungstenite::{client::IntoClientRequest, Message};
 struct Page(Arc<AtomicUsize>);
 
 impl LiveComponent for Page {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         context.subscribe("public:account-test");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        _: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
+    async fn event(&mut self, _: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
         let count = self.0.fetch_add(1, Ordering::SeqCst) + 1;
         context.return_value(count);
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
     fn render(&self, _: RenderContext<'_>) -> Html {

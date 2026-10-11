@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ComponentCall, ComponentFuture};
+use crate::ComponentCall;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::sync::watch;
@@ -8,17 +8,15 @@ use tokio::sync::watch;
 struct Origin;
 
 impl LiveComponent for Origin {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target == "go" {
-                context.navigate("/slow");
-            }
-            Ok(())
-        })
+        context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        if event.target == "go" {
+            context.navigate("/slow");
+        }
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -33,20 +31,18 @@ struct Slow {
 }
 
 impl LiveComponent for Slow {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> crate::LiveResult {
         self.entered.fetch_add(1, Ordering::AcqRel);
-        Box::pin(async move {
-            let _ = self.gate.wait_for(|open| *open).await;
-            Ok(())
-        })
+        let _ = self.gate.wait_for(|open| *open).await;
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

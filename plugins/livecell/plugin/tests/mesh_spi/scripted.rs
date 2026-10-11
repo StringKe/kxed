@@ -11,8 +11,7 @@ use kxed_plugin_livecell::mesh::{
     InstalledLivecellMesh, LivecellMesh, MeshAskError, MeshAskFuture, OwnerId, PinnedTag,
 };
 use kxed_plugin_livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LivecellPlugin,
-    RenderContext,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellPlugin, RenderContext,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -154,12 +153,12 @@ impl LivecellMesh for ScriptedMesh {
 struct ProbePage;
 
 impl LiveComponent for ProbePage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

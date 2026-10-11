@@ -3,7 +3,7 @@
 use futures_util::StreamExt;
 use kxed::plugins::livecell::sdui::TextInput;
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, Effect, EventContext, Html, LiveComponent, LiveError,
+    ComponentEvent, Effect, EventContext, Html, LiveComponent, LiveError, LiveResult,
     LivecellPlugin, MountContext, QueryContext, RenderContext,
 };
 use kxed::App;
@@ -15,20 +15,18 @@ use crate::support::{event, http, ws_send, Mounted};
 struct LeakyPage;
 
 impl LiveComponent for LeakyPage {
-    fn mount<'a>(&'a mut self, _context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
-        Box::pin(async {
-            Err(LiveError::internal(
-                "postgres://user:pw@db/app connect failed",
-            ))
-        })
+    async fn mount(&mut self, _context: &mut MountContext<'_>) -> LiveResult {
+        Err(LiveError::internal(
+            "postgres://user:pw@db/app connect failed",
+        ))
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -93,35 +91,29 @@ struct Counter {
 }
 
 impl LiveComponent for Counter {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         context.subscribe("public:counter");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "increment" => {
-                    self.value += 1;
-                    context.notify("success", "incremented");
-                    context.return_value(self.value);
-                    context.dispatch_self("counter:incremented", [json!(self.value)]);
-                    Ok(())
-                }
-                "field:name" => {
-                    self.name = event.payload["value"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string();
-                    Ok(())
-                }
-                _ => Err(LiveError::not_found("unknown event")),
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        match event.target.as_str() {
+            "increment" => {
+                self.value += 1;
+                context.notify("success", "incremented");
+                context.return_value(self.value);
+                context.dispatch_self("counter:incremented", [json!(self.value)]);
+                Ok(())
             }
-        })
+            "field:name" => {
+                self.name = event.payload["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                Ok(())
+            }
+            _ => Err(LiveError::not_found("unknown event")),
+        }
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -139,18 +131,12 @@ impl LiveComponent for Counter {
         ))
     }
 
-    fn query<'a>(
-        &'a self,
-        event: ComponentEvent,
-        context: &'a mut QueryContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if event.target != "value" {
-                return Err(LiveError::not_found("unknown query"));
-            }
-            context.return_value(self.value);
-            Ok(())
-        })
+    async fn query(&self, event: ComponentEvent, context: &mut QueryContext<'_>) -> LiveResult {
+        if event.target != "value" {
+            return Err(LiveError::not_found("unknown query"));
+        }
+        context.return_value(self.value);
+        Ok(())
     }
 }
 

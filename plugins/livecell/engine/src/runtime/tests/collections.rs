@@ -1,5 +1,5 @@
 use super::*;
-use crate::{ComponentCall, ComponentFuture, ComponentUpdate};
+use crate::{ComponentCall, ComponentUpdate};
 use serde_json::{json, Value};
 
 /// 预填记录的编辑页：组件 state 带嵌套对象与对象数组，`labels` 只有声明值，`cost` 与 `audit` 不渲染。
@@ -9,12 +9,12 @@ const UNRENDERED: &str = "unrendered-cost";
 const HIDDEN_ID: &str = "hidden-audit-id";
 
 impl LiveComponent for RecordForm {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> crate::LiveResult {
+        Ok(())
     }
 
     fn schema_state(&self) -> Value {

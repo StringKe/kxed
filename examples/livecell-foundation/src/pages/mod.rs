@@ -12,7 +12,7 @@ use kxed::plugins::livecell::elements::{
     HtmlA, HtmlButton, HtmlDiv, HtmlH1, HtmlP, HtmlPre, HtmlSection, ToHtml,
 };
 use kxed::plugins::livecell::{
-    ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent, LiveError, LivecellAppCtx,
+    ComponentEvent, EventContext, Html, LiveComponent, LiveError, LiveResult, LivecellAppCtx,
     MountContext, RenderContext,
 };
 use kxed::prelude::*;
@@ -50,51 +50,43 @@ impl Default for PageA {
 }
 
 impl LiveComponent for PageA {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         context.subscribe("public:clock");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            if let Some(field) = event.target.strip_prefix("field:") {
-                self.form[field] = event.payload["value"].clone();
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        if let Some(field) = event.target.strip_prefix("field:") {
+            self.form[field] = event.payload["value"].clone();
+        }
+        match event.target.as_str() {
+            "field:name" => {
+                self.name = event.payload["value"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_string();
+                if self.name.trim().is_empty() {
+                    context.invalidate("name", "Name is required");
+                }
             }
-            match event.target.as_str() {
-                "field:name" => {
-                    self.name = event.payload["value"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string();
-                    if self.name.trim().is_empty() {
-                        context.invalidate("name", "Name is required");
-                    }
-                }
-                "field:avatar" => self.avatar = Some(event.payload["value"].clone()),
-                "increment" => {
-                    self.count += 1;
-                    context.notify("success", format!("Count is {}", self.count));
-                }
-                "save" if self.name.trim().is_empty() => {
-                    context.invalidate("name", "Name is required")
-                }
-                // 声明式规则在写库之前跑一遍：不通过就只回传错误，不推进流程。
-                "save" if !contact::validator().report(&self.form, context) => {}
-                "save" => {
-                    // 提交面由 Dehydrator 产出：声明式管线已经跑过，disabled 字段整条路径消失。
-                    let submitted = contact::submitted(&self.form);
-                    SAVES.fetch_add(1, Ordering::AcqRel);
-                    context.notify("success", format!("Saved {submitted}"));
-                    context.redirect("/b");
-                }
-                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
+            "field:avatar" => self.avatar = Some(event.payload["value"].clone()),
+            "increment" => {
+                self.count += 1;
+                context.notify("success", format!("Count is {}", self.count));
             }
-            Ok(())
-        })
+            "save" if self.name.trim().is_empty() => context.invalidate("name", "Name is required"),
+            // 声明式规则在写库之前跑一遍：不通过就只回传错误，不推进流程。
+            "save" if !contact::validator().report(&self.form, context) => {}
+            "save" => {
+                // 提交面由 Dehydrator 产出：声明式管线已经跑过，disabled 字段整条路径消失。
+                let submitted = contact::submitted(&self.form);
+                SAVES.fetch_add(1, Ordering::AcqRel);
+                context.notify("success", format!("Saved {submitted}"));
+                context.redirect("/b");
+            }
+            target => return Err(LiveError::not_found(format!("unknown event {target}"))),
+        }
+        Ok(())
     }
 
     fn render(&self, context: RenderContext<'_>) -> Html {
@@ -169,25 +161,19 @@ impl PageB {
 }
 
 impl LiveComponent for PageB {
-    fn event<'a>(
-        &'a mut self,
-        event: ComponentEvent,
-        context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move {
-            match event.target.as_str() {
-                "ping" => context.notify("success", "from B"),
-                // 只排队不等结果；提交失败经 `?` 转成 LiveError，页面只看到固定文案。
-                "export" => {
-                    self.app
-                        .call(|app| async move { app.submit(ExportNotes).await })
-                        .await?;
-                    context.notify("success", "Export queued");
-                }
-                target => return Err(LiveError::not_found(format!("unknown event {target}"))),
+    async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
+        match event.target.as_str() {
+            "ping" => context.notify("success", "from B"),
+            // 只排队不等结果；提交失败经 `?` 转成 LiveError，页面只看到固定文案。
+            "export" => {
+                self.app
+                    .call(|app| async move { app.submit(ExportNotes).await })
+                    .await?;
+                context.notify("success", "Export queued");
             }
-            Ok(())
-        })
+            target => return Err(LiveError::not_found(format!("unknown event {target}"))),
+        }
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {
@@ -239,17 +225,17 @@ impl LiveComponent for PageB {
 pub struct PagePrivate;
 
 impl LiveComponent for PagePrivate {
-    fn mount<'a>(&'a mut self, context: &'a mut MountContext<'_>) -> ComponentFuture<'a> {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
         context.subscribe("private:inbox");
-        Box::pin(async { Ok(()) })
+        Ok(())
     }
 
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         _event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async { Ok(()) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Ok(())
     }
 
     fn render(&self, _context: RenderContext<'_>) -> Html {

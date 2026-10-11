@@ -1,20 +1,18 @@
 use super::support::*;
 use kxed_livecell_sdui::*;
-use kxed_livecell_sdui::{
-    ComponentFuture, EventContext, Html, Repeater, Schema, Step, TextInput, Wizard,
-};
+use kxed_livecell_sdui::{EventContext, Html, Repeater, Schema, Step, TextInput, Wizard};
 use serde_json::json;
 
 /// Repeater 的 item 作用域把敏感字段限定成 `members.0.password`，快照剔除必须能穿数组。
 struct TeamPage;
 
 impl LiveComponent for TeamPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(LiveError::not_found(format!("unexpected {}", event.target))) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
     fn render(&self, context: kxed_livecell_sdui::RenderContext<'_>) -> Html {
@@ -32,12 +30,12 @@ impl LiveComponent for TeamPage {
 struct FlowPage;
 
 impl LiveComponent for FlowPage {
-    fn event<'a>(
-        &'a mut self,
+    async fn event(
+        &mut self,
         event: ComponentEvent,
-        _context: &'a mut EventContext<'_>,
-    ) -> ComponentFuture<'a> {
-        Box::pin(async move { Err(LiveError::not_found(format!("unexpected {}", event.target))) })
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
+        Err(LiveError::not_found(format!("unexpected {}", event.target)))
     }
 
     fn render(&self, context: kxed_livecell_sdui::RenderContext<'_>) -> Html {

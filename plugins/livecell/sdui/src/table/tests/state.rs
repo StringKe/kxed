@@ -1,8 +1,6 @@
 use super::support::Render;
 use crate::table::query::{SortDirection, TableCapabilities, TableGroup, TableQuery};
-use crate::table::records::{
-    MemoryRecords, Record, RecordError, RecordFuture, RecordPage, RecordSource,
-};
+use crate::table::records::{MemoryRecords, Record, RecordError, RecordPage, RecordSource};
 use crate::table::state::{LoadStatus, TableEvent, TableState, KEY_SELECTED};
 use crate::{ComponentEvent, ComponentOperation};
 use serde_json::{json, Value};
@@ -52,14 +50,11 @@ struct FlakySource {
 }
 
 impl RecordSource for FlakySource {
-    fn load<'a>(&'a self, _query: &'a TableQuery) -> RecordFuture<'a> {
-        let already_served = self.served.swap(true, Ordering::SeqCst);
-        Box::pin(async move {
-            if already_served {
-                return Err(RecordError::new("upstream unavailable"));
-            }
-            Ok(RecordPage::new(vec![Record::new("1", json!({"id": 1}))]).with_total(1))
-        })
+    async fn load(&self, _query: &TableQuery) -> Result<RecordPage, RecordError> {
+        if self.served.swap(true, Ordering::SeqCst) {
+            return Err(RecordError::new("upstream unavailable"));
+        }
+        Ok(RecordPage::new(vec![Record::new("1", json!({"id": 1}))]).with_total(1))
     }
 }
 
