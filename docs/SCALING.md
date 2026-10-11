@@ -12,7 +12,7 @@
 | Fabric 密钥 | 回环上不需要 | 端点离开回环时必须配置 `fabric.psk`（至少 32 字节），全集群同一份 |
 | 集群规模 | 不需要 | `fabric.placement.expected_nodes` 写稳态进程数，quorum 由它推出多数派 |
 | Task 存储 | 缺省 SQLite 文件 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，全部进程同一个 `tasks.storage.url` 与 `tasks.storage.namespace` |
-| Session、Cache、限流 | 进程内实现 | 编入 facade feature `cluster-backends`（或逐项的 `session-redis`、`cache-redis`、`security-redis`，只开 `redis` 不够），注册 `RedisPlugin` 并设 `redis.url`，三者的 `backend = "auto"` 自动选 Redis；session 也可以存进共享数据库：注册 `SeaOrmPlugin` 并设 `session.backend = "database"` |
+| Session、Cache、限流 | 进程内实现 | 编入 facade feature `cluster-backends`（或逐项的 `session-redis`、`cache-redis`、`security-redis`，只开 `redis` 不够），注册 `RedisPlugin` 并设 `redis.url`，三者的 `backend = "auto"` 自动选 Redis；session 也可以存进共享数据库：编入 facade feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，并设 `session.backend = "database"` |
 | 认证记录 | 任意 `AuthStore` | 注册连共享数据库的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`，start 时建表；自管连接时把 `SqlAuthStore` 交给 `with_store`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
 | 对象存储 | `ObjectStorePlugin::memory()` 可用 | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储 |
@@ -75,7 +75,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 
 | 名字 | 进程内实现 | 按进程分裂的后果 | 共享做法 |
 |---|---|---|---|
-| `session` | `SessionPlugin::new()` 的 Moka store | 用户落到另一个进程就读不到会话，等于掉线 | 编入 `session-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`session.backend = "auto"`，或 `session.backend = "database"`（注册 `SeaOrmPlugin`，存进 `SeaOrmPlugin` 连接的共享库；Fly 应用用 `FlyAccountPlugin::database(accounts)` 同时覆盖认证记录与 session） |
+| `session` | `SessionPlugin::new()` 的 Moka store | 用户落到另一个进程就读不到会话，等于掉线 | 编入 `session-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`session.backend = "auto"`，或 `session.backend = "database"`（feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，存进 `SeaOrmPlugin` 连接的共享库；Fly 应用用 `FlyAccountPlugin::database(accounts)` 同时覆盖认证记录与 session） |
 | `cache` | `CachePlugin::new()` 的 Moka cache | 命中率按进程数摊薄，一个进程上的失效到不了其他进程 | 编入 `cache-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`cache.backend = "auto"` |
 | `rate_limit` | SecurityPlugin 的进程内令牌桶 | 一个客户端分散到 N 个进程时拿到 N 倍额度 | 编入 `security-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`security.rate_limit.backend = "auto"` |
 | `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库 |
