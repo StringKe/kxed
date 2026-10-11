@@ -34,6 +34,30 @@ fn a_restated_version_or_internal_path_fails_in_every_dependency_table() {
     );
 }
 
+#[test]
+fn only_a_crates_own_dev_dependency_may_skip_the_workspace_entry() {
+    let shared = shared_dependencies(ROOT).unwrap();
+    let own = "[package]\nname = \"kxed-core\"\n\n[dev-dependencies]\nkxed-core = { path = \".\", features = [\"testing\"] }\n";
+    assert!(violations(&shared, &member(own)).unwrap().is_empty());
+    for entry in [
+        "{ path = \".\", version = \"0.1.0\", features = [\"testing\"] }",
+        "{ workspace = true, features = [\"testing\"] }",
+    ] {
+        let resolved =
+            format!("[package]\nname = \"kxed-core\"\n\n[dev-dependencies]\nkxed-core = {entry}\n");
+        assert_eq!(
+            violations(&shared, &member(&resolved)).unwrap(),
+            ["a/Cargo.toml: [dev-dependencies] kxed-core is the crate itself; write only `path = \".\"` so `cargo package` strips it"],
+            "{entry}"
+        );
+    }
+    let other = "[package]\nname = \"a\"\n\n[dev-dependencies]\nkxed-core = { path = \"../crates/core\" }\n";
+    assert_eq!(
+        violations(&shared, &member(other)).unwrap(),
+        ["a/Cargo.toml: [dev-dependencies] kxed-core must use `workspace = true`"]
+    );
+}
+
 /// `(name, dir, [(dependency, kind, optional)])` 组成的 `cargo metadata --no-deps` 输出。
 fn metadata(packages: &[Fixture]) -> Value {
     let packages: Vec<Value> = packages

@@ -87,6 +87,10 @@ pub(crate) fn violations(
                     .iter()
                     .filter_map(|(cfg, value)| Some((format!("target.{cfg}."), value.as_table()?)))
             });
+        let own = manifest
+            .get("package")
+            .and_then(|package| package.get("name"))
+            .and_then(Value::as_str);
         let tables = std::iter::once((String::new(), &manifest)).chain(targets);
         for (prefix, table) in tables {
             for section in SECTIONS {
@@ -95,6 +99,14 @@ pub(crate) fn violations(
                 };
                 for (name, entry) in entries {
                     let inherits = entry.get("workspace").and_then(Value::as_bool) == Some(true);
+                    if section == "dev-dependencies" && own == Some(name.as_str()) {
+                        if inherits || entry.get("version").is_some() {
+                            found.push(format!(
+                                "{label}: [{prefix}{section}] {name} is the crate itself; write only `path = \".\"` so `cargo package` strips it"
+                            ));
+                        }
+                        continue;
+                    }
                     if shared.contains(name) && !inherits {
                         found.push(format!(
                             "{label}: [{prefix}{section}] {name} must use `workspace = true`"

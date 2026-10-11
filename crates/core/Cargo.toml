@@ -54,7 +54,8 @@ libc = { workspace = true, default-features = true }
 
 [dev-dependencies]
 http-body = { workspace = true, default-features = true }
-kxed-core = { workspace = true, features = ["testing"] }
+# 只为本 crate 的测试打开 testing；不带 version，cargo package 才会剥掉它，带 version 的自依赖打包时解析不到
+kxed-core = { path = ".", features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["test-util"] }
 
