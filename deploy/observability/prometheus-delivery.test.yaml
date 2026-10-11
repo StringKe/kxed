@@ -6,9 +6,9 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
-      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-1",identity="orders.placed"}'
+      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-1",name="OrderPlaced"}'
         values: '0x5 1x20'
-      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-2",identity="orders.placed"}'
+      - series: 'kxed_event_durable_skipped_total{job="kxed",instance="app-2",name="OrderPlaced"}'
         values: '0x25'
       - series: 'kxed_task_unregistered_name_records{job="kxed",instance="app-1"}'
         values: '3x25'
@@ -32,11 +32,11 @@ tests:
           - exp_labels:
               job: kxed
               instance: app-1
-              identity: orders.placed
+              name: OrderPlaced
               severity: warning
             exp_annotations:
               summary: kxed skipped durable Event subscribers on a capability-layer emit
-              description: An emit that bypasses the kxed facade (kxed_event::EventService::emit or kxed_event::AppCtxEvents) reached an Event identity that has durable subscribers; that path skips them, so those subscribers did not run and nothing was persisted, while other subscribers of a mixed Event still ran. The identity label names the Event. Change the emitting code to kxed's ctx.emit(event).await, which delivers every subscriber (add .within(&txn) inside a business transaction), and replay the missed events from the business record if their effects are still needed.
+              description: An emit that bypasses the kxed facade (kxed_event::EventService::emit or kxed_event::AppCtxEvents) reached an Event that has durable subscribers; that path skips them, so those subscribers did not run and nothing was persisted, while other subscribers of a mixed Event still ran. The name label names the Event. Change the emitting code to kxed's ctx.emit(event).await, which delivers every subscriber (add .within(&txn) inside a business transaction), and replay the missed events from the business record if their effects are still needed.
       - eval_time: 10m
         alertname: KxedTaskUnregisteredNameRecords
         exp_alerts: []

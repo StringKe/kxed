@@ -1216,7 +1216,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | `#[on(E, every_process)]` | `EveryProcess` | 每个活进程各一次，N 个进程执行 N 次，at-most-once；带 `.within` 时同上 | 进本机 queue，并经 `KIND_EVENT` 发给每个活进程 |
 | `#[on(E, durable)]` | `Durable` | 每个订阅者至少一次，经持久 Task 执行 | 每个订阅者接纳一条持久 Task（见「持久订阅」） |
 
-一次 `ctx.emit` 让每类订阅者各按自己的方式收到；给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化（`every_process` 订阅里发布返回 `ForbiddenOrigin`、要求 Task 存储、载荷上限收紧到 Task 输入上限、其余订阅者满载不再返回 `Busy`）见 [Event 教程的 durable 订阅](guide/07-events.md#durable-订阅)。不带 `.within` 且没有 durable 订阅者的发布不要求 Task 存储，也不碰 `TaskService`。facade 只导出 `ctx.emit` 这一个入口；直接依赖 `kxed-event` 的 capability 层 `EventService::emit` 与 `kxed_event::AppCtxEvents::emit` 只投递前两类，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total{identity}` 并按事件限频写 warn；应用经 `kxed::prelude` 发布不会走到这条路径。
+一次 `ctx.emit` 让每类订阅者各按自己的方式收到；给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化（`every_process` 订阅里发布返回 `ForbiddenOrigin`、要求 Task 存储、载荷上限收紧到 Task 输入上限、其余订阅者满载不再返回 `Busy`）见 [Event 教程的 durable 订阅](guide/07-events.md#durable-订阅)。不带 `.within` 且没有 durable 订阅者的发布不要求 Task 存储，也不碰 `TaskService`。facade 只导出 `ctx.emit` 这一个入口；直接依赖 `kxed-event` 的 capability 层 `EventService::emit` 与 `kxed_event::AppCtxEvents::emit` 只投递前两类，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total{name}` 并按事件限频写 warn；应用经 `kxed::prelude` 发布不会走到这条路径。
 
 缺省订阅不接收跨进程帧，N=1 与 N>1 的副作用次数相同；某事件只有缺省订阅时 emit 不发跨进程帧。它同样是 at-most-once：emit 进程在派发前崩溃或订阅者队列满时这次执行丢失。它不用接收端 HRW 选进程，因为成员变化期间会出现 0 次或 2 次执行；也不经 Resident 路由，因为那样会引入 quorum 依赖。`every_process` 用于刷新各进程的本机 cache 与索引。旧关键字 `once` 编译失败并提示删掉它；`every_process` 与 `durable` 互斥；`name` 与 `aliases` 只能写在 durable 订阅上。
 
@@ -1237,7 +1237,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 情况 | `emit` 的结局 |
 |---|---|
 | 没有 durable 订阅者 | 不要求 Task 存储，不接纳任何记录；没有一方接纳时返回 `EmitError::Emit(Reject)`，code 与分类沿用 `Reject`（例如 503 `busy`），判定见本节末的返回值表 |
-| 有 durable 订阅者，其余订阅者没有一方接纳 | 返回 `Ok(())`：它们是 at-most-once，本机队列满的拒收计入 `kxed_event_drop_total{identity}`；Event 服务已关闭（drain 中或未安装）与跨进程投递失败不计入该指标，只写 debug 日志；返回错误会让调用方重发，不带 key 的 durable 订阅者再执行一次 |
+| 有 durable 订阅者，其余订阅者没有一方接纳 | 返回 `Ok(())`：它们是 at-most-once，本机队列满的拒收计入 `kxed_event_drop_total{name}`；Event 服务已关闭（drain 中或未安装）与跨进程投递失败不计入该指标，只写 debug 日志；返回错误会让调用方重发，不带 key 的 durable 订阅者再执行一次 |
 
 带 `.within(&txn)` 时 `emit` 不在 `.await` 时派发任何订阅者，全部订阅者在事务提交后执行，回滚则一个都不执行；缺省与 `every_process` 订阅者在这条路径上是至少一次。
 
@@ -1287,14 +1287,14 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 每个 subscriber queue 同时受 256 items 和 1MiB payload budget 约束，全部 subscriber 共享 64MiB process payload budget。一次 emit 的 process permit 只随唯一 payload allocation 保留一次，所有 subscriber 通过 `Bytes` 和共享 lease 做 O(1) fan-out；每个 queue item 另持有自己的 subscriber permit，直到 handler 完成。subscriber registry 按 Event 名字分为 64 个 shard，发送前只取得不可变 `Arc` snapshot，实际 fan-out 不持 registry lock；一个大 Event fan-out 不阻塞无关的 Event。
 
-任一 admission 满时只丢弃对应本地通知并增加 `kxed_event_drop_total{identity}` 与固定 scope 的 `kxed_event_admission_reject_total`。两者都以 subscriber delivery 为单位：
+任一 admission 满时只丢弃对应本地通知并增加 `kxed_event_drop_total{name}` 与固定 scope 的 `kxed_event_admission_reject_total`。两者都以 subscriber delivery 为单位：
 
 | 拒绝 scope | 计数方式 |
 |---|---|
-| `process_bytes` | 在 fan-out 前整体拒绝一次 emit，按该 identity 的 subscriber 数计入 |
+| `process_bytes` | 在 fan-out 前整体拒绝一次 emit，按该 Event 的 subscriber 数计入 |
 | `subscriber_bytes`、`subscriber_items` | 每个被拒 subscriber 计一 |
 
-`kxed_event_drop_total` 另外计入已关闭 subscriber 与 drain 放弃的 delivery。`identity` 标签取本机注册的 Event 名字，计数为 0 的行也输出；`kxed_event_inflight_bytes` 报告共享 process budget 当前用量。
+`kxed_event_drop_total` 另外计入已关闭 subscriber 与 drain 放弃的 delivery。`name` 标签取本机注册的 Event 名字，计数为 0 的行也输出；`kxed_event_inflight_bytes` 报告共享 process budget 当前用量。
 
 没有 durable 订阅者时，`emit` 的返回值按本机与对端的接纳结果决定，下表的 `Busy`、`PeerDead` 都以 `EmitError::Emit(..)` 返回：
 
@@ -1747,7 +1747,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - tick：`kxed_resident_tick_total`、`kxed_resident_tick_error_total`、`kxed_resident_tick_inflight`、`kxed_resident_tick_seconds_total`。
   - 放置视图：`kxed_placement_epoch`、`kxed_placement_candidates`、`kxed_placement_degraded`、`kxed_placement_degraded_reason{reason}`、`kxed_placement_quorum_agreeing`、`kxed_placement_quorum_required`、`kxed_placement_primed`、`kxed_placement_unstable_identity`、`kxed_placement_readiness`。
   - 租约与接管：`kxed_placement_lease_expired_total`、`kxed_placement_lease_teardown_total`、`kxed_placement_left_at_evicted_total`、`kxed_placement_fence_skew_total`、`kxed_placement_fence_skew_max_seconds`、`kxed_placement_takeover_settled`、`kxed_placement_claim_total{outcome}`。
-- Fan-out：Event drop、Event inflight bytes、Event admission/decode reject、Event panic、`kxed_event_wire_reject_total`、`kxed_event_handler_total{identity}`、`kxed_event_handler_seconds_total{identity}`、`kxed_event_handler_inflight{identity}`（`#[on]` handler 不设执行时限，卡住只从在途数与耗时上可见）、`kxed_event_durable_skipped_total{identity}`（绕过 facade 的 `kxed_event::EventService::emit` 或 `kxed_event::AppCtxEvents::emit` 发布有 durable 订阅者的事件，经 facade 的 `ctx.emit` 不会出现）、UDP drop、UDP binding 数与 admission reject、topic membership、topic admission reject、topic partial busy 和 `kxed_topic_wire_drop_total`。
+- Fan-out：Event drop、Event inflight bytes、Event admission/decode reject、Event panic、`kxed_event_wire_reject_total`、`kxed_event_handler_total{name}`、`kxed_event_handler_seconds_total{name}`、`kxed_event_handler_inflight{name}`（`#[on]` handler 不设执行时限，卡住只从在途数与耗时上可见）、`kxed_event_durable_skipped_total{name}`（绕过 facade 的 `kxed_event::EventService::emit` 或 `kxed_event::AppCtxEvents::emit` 发布有 durable 订阅者的事件，经 facade 的 `ctx.emit` 不会出现）、UDP drop、UDP binding 数与 admission reject、topic membership、topic admission reject、topic partial busy 和 `kxed_topic_wire_drop_total`。
 - Livecell（只在启用 `livecell` feature 时输出）：
   - 转发与扇出：`kxed_livecell_locate_total{result}`、`kxed_livecell_forward_total{op,outcome}`、`kxed_livecell_forward_seconds_total{op}`、`kxed_livecell_forward_owner_total{op,outcome}`、`kxed_livecell_forward_owner_seconds_total{op}`、`kxed_livecell_forward_inflight_rejected_total`、`kxed_livecell_forward_rate_rejected_total`、`kxed_livecell_relay_total{target,outcome}`、`kxed_livecell_relay_asset_dropped_total`、`kxed_livecell_push_dropped_total{reason}`、`kxed_livecell_remount_total{outcome}`。
   - 页面与会话：`kxed_livecell_pages`、`kxed_livecell_sessions`、`kxed_livecell_replay_bytes{ring}`、`kxed_livecell_mount_capacity_rejected_total`、`kxed_livecell_retiring_components`、`kxed_livecell_command_busy_rejected_total`、`kxed_livecell_session_push_lagged_total`。

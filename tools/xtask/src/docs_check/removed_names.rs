@@ -144,6 +144,26 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ),
     ("ResidentIdentity", "DeclaredResident"),
     ("SessionPlugin::with_backend", "SessionPlugin::backend"),
+    (
+        "kxed_event_drop_total{identity",
+        "kxed_event_drop_total{name}",
+    ),
+    (
+        "kxed_event_durable_skipped_total{identity",
+        "kxed_event_durable_skipped_total{name}",
+    ),
+    (
+        "kxed_event_handler_total{identity",
+        "kxed_event_handler_total{name}",
+    ),
+    (
+        "kxed_event_handler_seconds_total{identity",
+        "kxed_event_handler_seconds_total{name}",
+    ),
+    (
+        "kxed_event_handler_inflight{identity",
+        "kxed_event_handler_inflight{name}",
+    ),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

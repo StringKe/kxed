@@ -88,15 +88,15 @@ groups:
           summary: a kxed Resident tick has not finished for fifteen minutes
           description: kxed_resident_tick_inflight stayed above zero while kxed_resident_tick_total did not grow for fifteen minutes, so a tick on this process is stuck and no other tick has finished. A tick has no time limit and blocks the calls of its entity, so callers of that entity receive Timeout. Find the blocking await in the tick handler and move long or externally bound work into a Task or a background task spawned from activate.
 
-      # #[on] handler 没有执行时限，卡住只表现为同一 identity 的在途数不归零而完成数不再增长。
+      # #[on] handler 没有执行时限，卡住只表现为同一 Event 的在途数不归零而完成数不再增长。
       - alert: KxedEventHandlerStuck
-        expr: (kxed_event_handler_inflight > 0) and on (job, instance, identity) (increase(kxed_event_handler_total[10m]) == 0)
+        expr: (kxed_event_handler_inflight > 0) and on (job, instance, name) (increase(kxed_event_handler_total[10m]) == 0)
         for: 5m
         labels:
           severity: warning
         annotations:
-          summary: a kxed Event handler has not finished for fifteen minutes ({{ $labels.identity }})
-          description: kxed_event_handler_inflight for this identity stayed above zero while kxed_event_handler_total did not grow for fifteen minutes, so its handler is stuck. Deliveries to one subscriber run serially, so its queue fills and later events are dropped for capacity (kxed_event_drop_total). Find the blocking await in the handler, wrap external calls in tokio::time::timeout, or move the work into a Task.
+          summary: a kxed Event handler has not finished for fifteen minutes ({{ $labels.name }})
+          description: kxed_event_handler_inflight for this Event name stayed above zero while kxed_event_handler_total did not grow for fifteen minutes, so its handler is stuck. Deliveries to one subscriber run serially, so its queue fills and later events are dropped for capacity (kxed_event_drop_total). Find the blocking await in the handler, wrap external calls in tokio::time::timeout, or move the work into a Task.
 
       # 计数记在 runtime 停顿过的进程自己身上；对端在同一时段把它报成 silent，所以它是 silent 回收的首要排查点。
       - alert: KxedFabricMeshTickStall

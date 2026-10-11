@@ -136,12 +136,10 @@ impl MailboxHandler for Relay {
         let (KIND_EVENT, Dest::Topic(topic)) = (envelope.kind, &envelope.dest) else {
             return;
         };
-        let identity = String::from_utf8(topic.0.to_vec()).expect("utf-8 identity");
-        self.frames.lock().unwrap().push(identity.clone());
+        let name = String::from_utf8(topic.0.to_vec()).expect("utf-8 name");
+        self.frames.lock().unwrap().push(name.clone());
         if let Some(service) = self.service.get() {
-            service
-                .accept(&identity, envelope.payload)
-                .expect("accepted");
+            service.accept(&name, envelope.payload).expect("accepted");
         }
     }
 

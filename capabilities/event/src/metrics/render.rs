@@ -7,11 +7,14 @@ impl EventMetrics {
     pub(crate) fn render(&self, inflight_bytes: usize) -> String {
         let snapshot = self.snapshot(inflight_bytes);
         let mut output = String::new();
-        render_by_identity(
+        render_by_name(
             &mut output,
             "kxed_event_drop_total",
-            "Event deliveries dropped before a subscriber ran them, by identity.",
-            &self.drop_by_identity,
+            "Event deliveries dropped before a subscriber ran them, by Event name.",
+            &self.drop_by_name,
+            |output, name, value| {
+                let _ = writeln!(output, "kxed_event_drop_total{{name=\"{name}\"}} {value}");
+            },
         );
         header(
             &mut output,
@@ -69,20 +72,26 @@ impl EventMetrics {
             "kxed_event_wire_reject_total {}",
             snapshot.wire_reject_total
         );
-        render_by_identity(
+        render_by_name(
             &mut output,
             "kxed_event_durable_skipped_total",
-            "EventService::emit calls on an Event that has durable subscribers, which it skips; kxed's ctx.emit runs every subscriber, by identity.",
-            &self.durable_skipped_by_identity,
+            "EventService::emit calls on an Event that has durable subscribers, which it skips; kxed's ctx.emit runs every subscriber, by Event name.",
+            &self.durable_skipped_by_name,
+            |output, name, value| {
+                let _ = writeln!(
+                    output,
+                    "kxed_event_durable_skipped_total{{name=\"{name}\"}} {value}"
+                );
+            },
         );
-        render_handlers(&mut output, &self.handler_by_identity);
+        render_handlers(&mut output, &self.handler_by_name);
         output
     }
 }
 
-fn header(output: &mut String, name: &str, kind: &str, help: &str) {
-    let _ = writeln!(output, "# HELP {name} {help}");
-    let _ = writeln!(output, "# TYPE {name} {kind}");
+fn header(output: &mut String, family: &str, kind: &str, help: &str) {
+    let _ = writeln!(output, "# HELP {family} {help}");
+    let _ = writeln!(output, "# TYPE {family} {kind}");
 }
 
 fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, HandlerCounters>) {
@@ -90,57 +99,54 @@ fn render_handlers(output: &mut String, handlers: &HashMap<&'static str, Handler
         output,
         "kxed_event_handler_total",
         "counter",
-        "Event handler invocations completed, by identity.",
+        "Event handler invocations completed, by Event name.",
     );
-    for (identity, counters) in handlers {
+    for (name, counters) in handlers {
         let value = counters.completed.load(Ordering::Relaxed);
         let _ = writeln!(
             output,
-            "kxed_event_handler_total{{identity=\"{identity}\"}} {value}"
+            "kxed_event_handler_total{{name=\"{name}\"}} {value}"
         );
     }
     header(
         output,
         "kxed_event_handler_seconds_total",
         "counter",
-        "Seconds spent in completed Event handler invocations, by identity.",
+        "Seconds spent in completed Event handler invocations, by Event name.",
     );
-    for (identity, counters) in handlers {
+    for (name, counters) in handlers {
         let seconds = counters.nanos.load(Ordering::Relaxed) as f64 / 1e9;
         let _ = writeln!(
             output,
-            "kxed_event_handler_seconds_total{{identity=\"{identity}\"}} {seconds}"
+            "kxed_event_handler_seconds_total{{name=\"{name}\"}} {seconds}"
         );
     }
     header(
         output,
         "kxed_event_handler_inflight",
         "gauge",
-        "Event handler invocations currently running, by identity.",
+        "Event handler invocations currently running, by Event name.",
     );
-    for (identity, counters) in handlers {
+    for (name, counters) in handlers {
         let value = counters.inflight.load(Ordering::Relaxed);
         let _ = writeln!(
             output,
-            "kxed_event_handler_inflight{{identity=\"{identity}\"}} {value}"
+            "kxed_event_handler_inflight{{name=\"{name}\"}} {value}"
         );
     }
 }
 
-/// 只渲染本机注册过的 identity，且计数为 0 的行也保留：曲线从 0 抬起来
+/// 只渲染本机注册过的 Event 名字，且计数为 0 的行也保留：曲线从 0 抬起来
 /// 才是可观测的信号，例如某个慢 subscriber 开始丢弃。
-fn render_by_identity(
+fn render_by_name(
     output: &mut String,
-    name: &str,
+    family: &str,
     help: &str,
     counters: &HashMap<&'static str, AtomicU64>,
+    line: fn(&mut String, &str, u64),
 ) {
-    header(output, name, "counter", help);
-    for (identity, counter) in counters {
-        let _ = writeln!(
-            output,
-            "{name}{{identity=\"{identity}\"}} {}",
-            counter.load(Ordering::Relaxed)
-        );
+    header(output, family, "counter", help);
+    for (name, counter) in counters {
+        line(output, name, counter.load(Ordering::Relaxed));
     }
 }

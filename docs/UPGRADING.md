@@ -3312,9 +3312,17 @@ Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts
 
 ## declared-names-report
 
-引入提交：`bde6039b`（2026-10-11）、`a2f70ece`（2026-10-11）
+引入提交：`bde6039b`（2026-10-11）、`a2f70ece`（2026-10-11）、Unreleased
 
-跨进程声明名的宏参数已统一叫 `name`，预检报告、公开类型与指标随之改名，与认证身份 `kxed::identity::Identity` 不再撞名：报告每行的前缀 `identity:` 改为 `name:`，行内格式不变；`kxed::config::DeclaredIdentity` 改名 `DeclaredName`，字段 `identity` 改名 `name`；`IdentityKind` 改名 `NameKind`，变体不变；`ConfigReport::identities` 改名 `names`，排序键为 `(kind, owner, name)`。gauge `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`；`kxed_dispatch_schema_mismatch_total` 的 `reason` 取值 `identity` 改为 `name`。
+跨进程声明名的宏参数已统一叫 `name`，预检报告、公开类型与指标随之改名，与认证身份 `kxed::identity::Identity` 不再撞名：报告每行的前缀 `identity:` 改为 `name:`，行内格式不变；`kxed::config::DeclaredIdentity` 改名 `DeclaredName`，字段 `identity` 改名 `name`；`IdentityKind` 改名 `NameKind`，变体不变；`ConfigReport::identities` 改名 `names`，排序键为 `(kind, owner, name)`。gauge `kxed_task_unregistered_identity_records` 改名 `kxed_task_unregistered_name_records`，告警 `KxedTaskUnregisteredIdentityRecords` 改名 `KxedTaskUnregisteredNameRecords`；`kxed_dispatch_schema_mismatch_total` 的 `reason` 取值 `identity` 改为 `name`。Event 指标按 Event 名字分 series 的标签同样改名，取值不变：
+
+| 旧写法 | 新写法 |
+|---|---|
+| `kxed_event_drop_total{identity}` | `kxed_event_drop_total{name}` |
+| `kxed_event_durable_skipped_total{identity}` | `kxed_event_durable_skipped_total{name}` |
+| `kxed_event_handler_total{identity}` | `kxed_event_handler_total{name}` |
+| `kxed_event_handler_seconds_total{identity}` | `kxed_event_handler_seconds_total{name}` |
+| `kxed_event_handler_inflight{identity}` | `kxed_event_handler_inflight{name}` |
 
 Task 存储 SPI、注册错误与 Resident 的公开类型同样改名，自定义或包装 `TaskStore` 的实现方与按变体匹配错误的代码受影响；存储列名与 Redis 记录字段不变，已落库的数据不用迁移：
 
@@ -3335,10 +3343,11 @@ Task 存储 SPI、注册错误与 Resident 的公开类型同样改名，自定�
 
 ```bash
 rg -n 'DeclaredIdentity|IdentityKind|\.identities\b|identity: |unregistered_identity_records|UnregisteredIdentityRecords|reason="identity"' -g '*.rs' -g '*.sh' -g '*.yaml' -g '*.json'
+rg -n 'kxed_event_.*identity|by \(identity\)|labels\.identity|\{\{identity\}\}' -g '*.rs' -g '*.yaml' -g '*.json'
 rg -n 'identity_census|IdentityCount|DuplicateIdentity|InvalidIdentity|expected_identity|actual_identity|get_by_identity|ResidentIdentity|task_type\.identity|explicit identity' -g '*.rs' -g '*.sh'
 ```
 
-迁移：按上面的对应关系改类型名、字段名与 `ConfigReport::names`；按行比对预检输出的脚本把 `identity:` 换成 `name:`；Prometheus 规则、看板与 recording rule 换用新指标名、新告警名与 `reason="name"`。仓库的 `deploy/observability/` 已同步。自定义 `TaskStore` 把 `identity_census` 改名 `name_census` 并返回 `NameCount`，构造 `StoredTaskType` 与读写死信扫描条件的地方把 `identity` 换成 `name`；断言启动报错原文的测试与脚本按新文本改。
+迁移：按上面的对应关系改类型名、字段名与 `ConfigReport::names`；按行比对预检输出的脚本把 `identity:` 换成 `name:`；Prometheus 规则、看板与 recording rule 换用新指标名、新告警名与 `reason="name"`，Event 指标的 `by (identity)`、`on (.., identity)`、`{{ $labels.identity }}` 与 `{{identity}}` 图例改写成 `name`。仓库的 `deploy/observability/` 已同步。自定义 `TaskStore` 把 `identity_census` 改名 `name_census` 并返回 `NameCount`，构造 `StoredTaskType` 与读写死信扫描条件的地方把 `identity` 换成 `name`；断言启动报错原文的测试与脚本按新文本改。
 
 ## session-backend-constructor
 

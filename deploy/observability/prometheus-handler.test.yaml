@@ -101,20 +101,20 @@ tests:
               summary: a kxed Resident tick has not finished for fifteen minutes
               description: kxed_resident_tick_inflight stayed above zero while kxed_resident_tick_total did not grow for fifteen minutes, so a tick on this process is stuck and no other tick has finished. A tick has no time limit and blocks the calls of its entity, so callers of that entity receive Timeout. Find the blocking await in the tick handler and move long or externally bound work into a Task or a background task spawned from activate.
 
-  # app-1 的 orders::created 卡住；同进程的 orders::paid 持续完成，app-2 空闲，都必须静默。
+  # app-1 的 OrderCreated 卡住；同进程的 OrderPaid 持续完成，app-2 空闲，都必须静默。
   - interval: 1m
     input_series:
-      - series: 'kxed_event_handler_inflight{job="kxed",instance="app-1",identity="orders::created"}'
+      - series: 'kxed_event_handler_inflight{job="kxed",instance="app-1",name="OrderCreated"}'
         values: '0x5 1x40'
-      - series: 'kxed_event_handler_total{job="kxed",instance="app-1",identity="orders::created"}'
+      - series: 'kxed_event_handler_total{job="kxed",instance="app-1",name="OrderCreated"}'
         values: '0+1x5 6x40'
-      - series: 'kxed_event_handler_inflight{job="kxed",instance="app-1",identity="orders::paid"}'
+      - series: 'kxed_event_handler_inflight{job="kxed",instance="app-1",name="OrderPaid"}'
         values: '1x40'
-      - series: 'kxed_event_handler_total{job="kxed",instance="app-1",identity="orders::paid"}'
+      - series: 'kxed_event_handler_total{job="kxed",instance="app-1",name="OrderPaid"}'
         values: '0+1x40'
-      - series: 'kxed_event_handler_inflight{job="kxed",instance="app-2",identity="orders::created"}'
+      - series: 'kxed_event_handler_inflight{job="kxed",instance="app-2",name="OrderCreated"}'
         values: '0x40'
-      - series: 'kxed_event_handler_total{job="kxed",instance="app-2",identity="orders::created"}'
+      - series: 'kxed_event_handler_total{job="kxed",instance="app-2",name="OrderCreated"}'
         values: '3x40'
     alert_rule_test:
       - eval_time: 18m
@@ -124,13 +124,13 @@ tests:
         alertname: KxedEventHandlerStuck
         exp_alerts:
           - exp_labels:
-              identity: orders::created
               instance: app-1
               job: kxed
+              name: OrderCreated
               severity: warning
             exp_annotations:
-              summary: a kxed Event handler has not finished for fifteen minutes (orders::created)
-              description: kxed_event_handler_inflight for this identity stayed above zero while kxed_event_handler_total did not grow for fifteen minutes, so its handler is stuck. Deliveries to one subscriber run serially, so its queue fills and later events are dropped for capacity (kxed_event_drop_total). Find the blocking await in the handler, wrap external calls in tokio::time::timeout, or move the work into a Task.
+              summary: a kxed Event handler has not finished for fifteen minutes (OrderCreated)
+              description: kxed_event_handler_inflight for this Event name stayed above zero while kxed_event_handler_total did not grow for fifteen minutes, so its handler is stuck. Deliveries to one subscriber run serially, so its queue fills and later events are dropped for capacity (kxed_event_drop_total). Find the blocking await in the handler, wrap external calls in tokio::time::timeout, or move the work into a Task.
 
   # app-1 停顿过一次；app-2 没有，必须静默；10 分钟窗口过后告警熄灭。
   - interval: 1m

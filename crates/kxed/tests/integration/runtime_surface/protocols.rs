@@ -85,7 +85,7 @@ async fn all_protocol_surfaces_and_shutdown() {
     let dropped = metric_value(
         &metrics,
         &format!(
-            "kxed_event_drop_total{{identity=\"{}\"}}",
+            "kxed_event_drop_total{{name=\"{}\"}}",
             <SlowEvent as kxed::event::Event>::NAME
         ),
     );

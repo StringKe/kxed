@@ -11,13 +11,13 @@ type TestSubscriber = (&'static str, EventSubscriber, mpsc::Receiver<EventDelive
 type TestFanout = (EventFanout, Vec<TestSubscriber>, Arc<EventMetrics>);
 
 fn fanout(registrations: Vec<TestSubscriber>) -> TestFanout {
-    let metrics = Arc::new(EventMetrics::with_identities(
-        registrations.iter().map(|(identity, _, _)| *identity),
+    let metrics = Arc::new(EventMetrics::with_names(
+        registrations.iter().map(|(name, _, _)| *name),
     ));
     let mut subscribers: HashMap<&'static str, Vec<EventSubscriber>> = HashMap::new();
-    for (identity, subscriber, _) in &registrations {
+    for (name, subscriber, _) in &registrations {
         subscribers
-            .entry(*identity)
+            .entry(*name)
             .or_default()
             .push(subscriber.clone());
     }
@@ -28,11 +28,11 @@ fn fanout(registrations: Vec<TestSubscriber>) -> TestFanout {
     )
 }
 
-fn dispatch(fanout: &EventFanout, identity: &str, payload: Bytes) {
-    let Some(route) = fanout.route(identity) else {
+fn dispatch(fanout: &EventFanout, name: &str, payload: Bytes) {
+    let Some(route) = fanout.route(name) else {
         return;
     };
-    fanout.dispatch_local(identity, route.local(), payload);
+    fanout.dispatch_local(name, route.local(), payload);
 }
 
 #[tokio::test]
@@ -112,9 +112,9 @@ fn item_and_subscriber_byte_limits_drop_only_rejected_delivery() {
 fn process_budget_is_shared_and_hard_bounded() {
     let mut registrations = Vec::new();
     for index in 0..64 {
-        let identity = Box::leak(format!("event::budget::{index}").into_boxed_str());
+        let name = Box::leak(format!("event::budget::{index}").into_boxed_str());
         let (subscriber, receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
-        registrations.push((identity as &'static str, subscriber, receiver));
+        registrations.push((name as &'static str, subscriber, receiver));
     }
     let (second, second_receiver) = EventSubscriber::channel(OnDelivery::EveryProcess);
     let shared = registrations[0].0;
@@ -122,9 +122,9 @@ fn process_budget_is_shared_and_hard_bounded() {
     let (fanout, _registrations, metrics) = fanout(registrations);
     let payload = Bytes::from(vec![1_u8; kxed_fabric::MAX_PAYLOAD]);
     for index in 0..64 {
-        let identity = format!("event::budget::{index}");
+        let name = format!("event::budget::{index}");
         for _ in 0..16 {
-            dispatch(&fanout, &identity, payload.clone());
+            dispatch(&fanout, &name, payload.clone());
         }
     }
     assert_eq!(fanout.inflight_bytes(), EVENT_PROCESS_BYTE_CAPACITY);
@@ -136,8 +136,8 @@ fn process_budget_is_shared_and_hard_bounded() {
     assert_eq!(snapshot.drop_total, 2);
     let rendered = metrics.render(fanout.inflight_bytes());
     assert!(rendered.contains("kxed_event_admission_reject_total{scope=\"process_bytes\"} 2"));
-    assert!(rendered.contains("kxed_event_drop_total{identity=\"event::budget::0\"} 2"));
-    assert!(rendered.contains("kxed_event_drop_total{identity=\"event::budget::1\"} 0"));
+    assert!(rendered.contains("kxed_event_drop_total{name=\"event::budget::0\"} 2"));
+    assert!(rendered.contains("kxed_event_drop_total{name=\"event::budget::1\"} 0"));
 }
 
 #[test]
@@ -243,8 +243,8 @@ static SLOW: EventOn = EventOn {
 
 /// handler 没有执行时限：执行中的调用必须以在途数可见，结束后累计耗时。
 #[tokio::test]
-async fn handler_duration_and_in_flight_are_reported_per_identity() {
-    let metrics = Arc::new(EventMetrics::with_identities([SLOW.event].into_iter()));
+async fn handler_duration_and_in_flight_are_reported_per_name() {
+    let metrics = Arc::new(EventMetrics::with_names([SLOW.event].into_iter()));
     let (fanout, mut runners) = EventFanout::from_handlers([&SLOW], metrics.clone(), app());
     dispatch(&fanout, SLOW.event, Bytes::from_static(b"x"));
     drop(fanout);
@@ -255,7 +255,7 @@ async fn handler_duration_and_in_flight_are_reported_per_identity() {
     }
     assert_eq!(metrics.snapshot(0).handler_inflight, 1);
     let rendered = metrics.render(0);
-    assert!(rendered.contains(r#"kxed_event_handler_inflight{identity="event::timed::slow"} 1"#));
+    assert!(rendered.contains(r#"kxed_event_handler_inflight{name="event::timed::slow"} 1"#));
 
     assert!(runner.await.unwrap().is_ok());
     let snapshot = metrics.snapshot(0);
@@ -263,8 +263,8 @@ async fn handler_duration_and_in_flight_are_reported_per_identity() {
     assert_eq!(snapshot.handler_total, 1);
     assert!(snapshot.handler_nanos_total >= 200_000_000, "{snapshot:?}");
     let rendered = metrics.render(0);
-    assert!(rendered.contains(r#"kxed_event_handler_total{identity="event::timed::slow"} 1"#));
-    assert!(rendered.contains(r#"kxed_event_handler_inflight{identity="event::timed::slow"} 0"#));
+    assert!(rendered.contains(r#"kxed_event_handler_total{name="event::timed::slow"} 1"#));
+    assert!(rendered.contains(r#"kxed_event_handler_inflight{name="event::timed::slow"} 0"#));
 }
 
 fn count_queued<'a>(

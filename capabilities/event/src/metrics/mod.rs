@@ -44,7 +44,7 @@ impl HandlerCounters {
 /// 一次 handler 调用的在途标记；Drop 时记完成与耗时，drain 放弃的在途调用同样计入。
 pub(crate) struct HandlerTimer<'a> {
     metrics: &'a EventMetrics,
-    identity: &'static str,
+    name: &'static str,
     started: Instant,
 }
 
@@ -52,7 +52,7 @@ impl Drop for HandlerTimer<'_> {
     fn drop(&mut self) {
         let nanos = u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX);
         self.metrics.handlers.leave(nanos);
-        if let Some(counters) = self.metrics.handler_by_identity.get(self.identity) {
+        if let Some(counters) = self.metrics.handler_by_name.get(self.name) {
             counters.leave(nanos);
         }
     }
@@ -68,62 +68,62 @@ pub(crate) struct EventMetrics {
     panic_total: AtomicU64,
     wire_reject_total: AtomicU64,
     durable_skipped_total: AtomicU64,
-    // 按 identity 的计数表的标签基数在进程启动时就被本机注册的 identity 集合钉死，
-    // 远端发来的任意 identity 不会新增 series。
-    drop_by_identity: HashMap<&'static str, AtomicU64>,
-    durable_skipped_by_identity: HashMap<&'static str, AtomicU64>,
+    // 按 name 标签的计数表的基数在进程启动时就被本机注册的 Event 名字集合钉死，
+    // 远端发来的任意名字不会新增 series。
+    drop_by_name: HashMap<&'static str, AtomicU64>,
+    durable_skipped_by_name: HashMap<&'static str, AtomicU64>,
     handlers: HandlerCounters,
-    handler_by_identity: HashMap<&'static str, HandlerCounters>,
+    handler_by_name: HashMap<&'static str, HandlerCounters>,
     reject_log: RejectLogGate,
 }
 
-fn counters(identities: &[&'static str]) -> HashMap<&'static str, AtomicU64> {
-    identities
+fn counters(names: &[&'static str]) -> HashMap<&'static str, AtomicU64> {
+    names
         .iter()
-        .map(|identity| (*identity, AtomicU64::new(0)))
+        .map(|name| (*name, AtomicU64::new(0)))
         .collect()
 }
 
 impl EventMetrics {
-    pub(crate) fn with_identities(identities: impl Iterator<Item = &'static str>) -> Self {
-        let identities = identities.collect::<Vec<_>>();
+    pub(crate) fn with_names(names: impl Iterator<Item = &'static str>) -> Self {
+        let names = names.collect::<Vec<_>>();
         Self {
-            drop_by_identity: counters(&identities),
-            handler_by_identity: identities
+            drop_by_name: counters(&names),
+            handler_by_name: names
                 .iter()
-                .map(|identity| (*identity, HandlerCounters::default()))
+                .map(|name| (*name, HandlerCounters::default()))
                 .collect(),
-            reject_log: RejectLogGate::with_identities(&identities),
+            reject_log: RejectLogGate::with_names(&names),
             ..Self::default()
         }
     }
 
-    /// 有 durable 订阅者的 identity 才可能被普通 emit 跳过，series 只为它们预建。
-    pub(crate) fn with_durable(mut self, identities: impl Iterator<Item = &'static str>) -> Self {
-        self.durable_skipped_by_identity = counters(&identities.collect::<Vec<_>>());
+    /// 有 durable 订阅者的 Event 才可能被普通 emit 跳过，series 只为它们预建。
+    pub(crate) fn with_durable(mut self, names: impl Iterator<Item = &'static str>) -> Self {
+        self.durable_skipped_by_name = counters(&names.collect::<Vec<_>>());
         self
     }
 
-    /// 放行时返回同一 identity、同一类拒绝在窗口内被压下的条数，`None` 表示这条 warn 不写。
-    pub(crate) fn admit_reject_log(&self, identity: &str, kind: RejectLog) -> Option<u64> {
-        self.reject_log.admit(identity, kind, Instant::now())
+    /// 放行时返回同一 Event、同一类拒绝在窗口内被压下的条数，`None` 表示这条 warn 不写。
+    pub(crate) fn admit_reject_log(&self, name: &str, kind: RejectLog) -> Option<u64> {
+        self.reject_log.admit(name, kind, Instant::now())
     }
 
-    pub(crate) fn start_handler(&self, identity: &'static str) -> HandlerTimer<'_> {
+    pub(crate) fn start_handler(&self, name: &'static str) -> HandlerTimer<'_> {
         self.handlers.enter();
-        if let Some(counters) = self.handler_by_identity.get(identity) {
+        if let Some(counters) = self.handler_by_name.get(name) {
             counters.enter();
         }
         HandlerTimer {
             metrics: self,
-            identity,
+            name,
             started: Instant::now(),
         }
     }
 
-    pub(crate) fn record_durable_skipped(&self, identity: &str) {
+    pub(crate) fn record_durable_skipped(&self, name: &str) {
         self.durable_skipped_total.fetch_add(1, Ordering::Relaxed);
-        if let Some(counter) = self.durable_skipped_by_identity.get(identity) {
+        if let Some(counter) = self.durable_skipped_by_name.get(name) {
             counter.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -132,33 +132,33 @@ impl EventMetrics {
         self.wire_reject_total.fetch_add(1, Ordering::Relaxed);
     }
 
-    /// 进程预算在 fan-out 之前整体拒绝，一次 emit 丢掉该 identity 的全部 subscriber delivery，
+    /// 进程预算在 fan-out 之前整体拒绝，一次 emit 丢掉该 Event 的全部 subscriber delivery，
     /// 按 delivery 计才与其余 scope 和 `drop_total` 同单位。
-    pub(crate) fn record_process_reject(&self, identity: &str, subscribers: usize) {
+    pub(crate) fn record_process_reject(&self, name: &str, subscribers: usize) {
         let deliveries = subscribers as u64;
         self.process_byte_reject_total
             .fetch_add(deliveries, Ordering::Relaxed);
-        self.record_drop(identity, deliveries);
+        self.record_drop(name, deliveries);
     }
 
-    pub(crate) fn record_subscriber_bytes(&self, identity: &str) {
+    pub(crate) fn record_subscriber_bytes(&self, name: &str) {
         self.subscriber_byte_reject_total
             .fetch_add(1, Ordering::Relaxed);
-        self.record_drop(identity, 1);
+        self.record_drop(name, 1);
     }
 
-    pub(crate) fn record_subscriber_items(&self, identity: &str) {
+    pub(crate) fn record_subscriber_items(&self, name: &str) {
         self.subscriber_item_reject_total
             .fetch_add(1, Ordering::Relaxed);
-        self.record_drop(identity, 1);
+        self.record_drop(name, 1);
     }
 
-    pub(crate) fn record_closed(&self, identity: &str) {
-        self.record_drop(identity, 1);
+    pub(crate) fn record_closed(&self, name: &str) {
+        self.record_drop(name, 1);
     }
 
-    pub(crate) fn record_abandoned(&self, identity: &str, deliveries: u64) {
-        self.record_drop(identity, deliveries);
+    pub(crate) fn record_abandoned(&self, name: &str, deliveries: u64) {
+        self.record_drop(name, deliveries);
     }
 
     pub(crate) fn record_decode_reject(&self) {
@@ -186,9 +186,9 @@ impl EventMetrics {
         }
     }
 
-    fn record_drop(&self, identity: &str, deliveries: u64) {
+    fn record_drop(&self, name: &str, deliveries: u64) {
         self.drop_total.fetch_add(deliveries, Ordering::Relaxed);
-        if let Some(counter) = self.drop_by_identity.get(identity) {
+        if let Some(counter) = self.drop_by_name.get(name) {
             counter.fetch_add(deliveries, Ordering::Relaxed);
         }
     }

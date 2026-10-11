@@ -25,6 +25,8 @@ mod licenses;
 mod links;
 mod markdown;
 mod metrics;
+#[cfg(test)]
+mod metrics_tests;
 mod non_exhaustive;
 #[cfg(test)]
 mod non_exhaustive_tests;
@@ -96,7 +98,7 @@ const RULES: &[&str] = &[
     "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
     "the English README, MODEL and guide pages match their originals, with no orphan translation",
     "full-backend curl examples carry authorization",
-    "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names and error codes match the code",
+    "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
     "cited commit hashes are in HEAD's history",
     "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
     "config keys quoted in prose are listed in a key table or are a ConfigSection namespace",
@@ -171,6 +173,9 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         failures.extend(tools::check(&read(root, tools::CONTRIBUTING)?, &names));
     }
     failures.extend(error_codes(root, tracked)?);
+    if tracked.is_file(metrics::DESIGN) {
+        failures.extend(metrics::labels(root, tracked)?);
+    }
     if tracked.is_file(cluster_keys::CONFIGURATION) {
         failures.extend(cluster_keys(root, tracked)?);
     }

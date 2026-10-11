@@ -75,7 +75,7 @@ impl Plugin for EventPlugin {
             .filter(|handler| handler.delivery == OnDelivery::Durable)
             .map(|handler| handler.event);
         let metrics = Arc::new(
-            EventMetrics::with_identities(handlers().map(|handler| handler.event))
+            EventMetrics::with_names(handlers().map(|handler| handler.event))
                 .with_durable(with_durable),
         );
         let (fanout, runners) = EventFanout::from_handlers(

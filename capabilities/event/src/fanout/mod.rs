@@ -104,11 +104,11 @@ impl EventFanout {
         let shards: Box<[EventFanoutShard]> = (0..EVENT_FANOUT_SHARDS)
             .map(|_| Mutex::new(HashMap::new()))
             .collect();
-        for (identity, subscribers) in subscribers {
-            let index = hash.hash_one(identity) as usize % shards.len();
+        for (name, subscribers) in subscribers {
+            let index = hash.hash_one(name) as usize % shards.len();
             shards[index]
                 .lock()
-                .insert(identity, EventRoute::new(subscribers));
+                .insert(name, EventRoute::new(subscribers));
         }
         Self {
             inner: Arc::new(EventFanoutRegistry {
@@ -120,28 +120,28 @@ impl EventFanout {
         }
     }
 
-    pub(crate) fn route(&self, identity: &str) -> Option<EventRoute> {
-        self.shard(identity).lock().get(identity).cloned()
+    pub(crate) fn route(&self, name: &str) -> Option<EventRoute> {
+        self.shard(name).lock().get(name).cloned()
     }
 
     /// 返回是否至少一个 subscriber 接纳了这次投递；handler 以 emit 处的 trace 上下文为父节点。
     pub(crate) fn dispatch_local(
         &self,
-        identity: &str,
+        name: &str,
         subscribers: &[EventSubscriber],
         payload: Bytes,
     ) -> bool {
         if subscribers.is_empty() {
             return false;
         }
-        let Some(process) = self.reserve_process(identity, subscribers.len(), payload.len()) else {
+        let Some(process) = self.reserve_process(name, subscribers.len(), payload.len()) else {
             return false;
         };
         let publisher = Publisher {
             trace: kxed_core::trace::current(),
             origin: kxed_core::execution_origin(),
         };
-        self.deliver(identity, subscribers, (payload, publisher), process)
+        self.deliver(name, subscribers, (payload, publisher), process)
     }
 
     /// 跨进程帧的 payload 是 Fabric 读缓冲的零拷贝切片，排队时钉住整块缓冲而预算只计 payload 长度；
@@ -149,7 +149,7 @@ impl EventFanout {
     /// 预算耗尽时被拒绝的帧不产生任何分配。
     pub(crate) fn dispatch_remote(
         &self,
-        identity: &str,
+        name: &str,
         subscribers: &[EventSubscriber],
         payload: &[u8],
         trace: Option<TraceContext>,
@@ -157,7 +157,7 @@ impl EventFanout {
         if subscribers.is_empty() {
             return false;
         }
-        let Some(process) = self.reserve_process(identity, subscribers.len(), payload.len()) else {
+        let Some(process) = self.reserve_process(name, subscribers.len(), payload.len()) else {
             return false;
         };
         let payload = Bytes::copy_from_slice(payload);
@@ -165,34 +165,32 @@ impl EventFanout {
             trace,
             origin: ExecutionOrigin::Application,
         };
-        self.deliver(identity, subscribers, (payload, publisher), process)
+        self.deliver(name, subscribers, (payload, publisher), process)
     }
 
     fn reserve_process(
         &self,
-        identity: &str,
+        name: &str,
         subscribers: usize,
         bytes: usize,
     ) -> Option<Option<OwnedSemaphorePermit>> {
         let reserved = reserve_bytes(&self.inner.process_bytes, bytes);
         if reserved.is_none() {
-            self.inner
-                .metrics
-                .record_process_reject(identity, subscribers);
+            self.inner.metrics.record_process_reject(name, subscribers);
         }
         reserved
     }
 
     fn deliver(
         &self,
-        identity: &str,
+        name: &str,
         subscribers: &[EventSubscriber],
         payload: (Bytes, Publisher),
         process: Option<OwnedSemaphorePermit>,
     ) -> bool {
-        let (accepted, closed) = self.send(identity, subscribers, payload, process);
+        let (accepted, closed) = self.send(name, subscribers, payload, process);
         if closed {
-            self.prune_closed(identity);
+            self.prune_closed(name);
         }
         accepted
     }
@@ -213,17 +211,14 @@ impl EventFanout {
 
     fn send(
         &self,
-        identity: &str,
+        name: &str,
         subscribers: &[EventSubscriber],
         (payload, publisher): (Bytes, Publisher),
         process: Option<OwnedSemaphorePermit>,
     ) -> (bool, bool) {
         if subscribers.len() == 1 {
             let process = process.map(|permit| EventByteLease::Exclusive { _permit: permit });
-            return self.observe(
-                identity,
-                subscribers[0].try_send(payload, publisher, process),
-            );
+            return self.observe(name, subscribers[0].try_send(payload, publisher, process));
         }
         let process = process.map(Arc::new);
         let mut payload = Some(payload);
@@ -242,8 +237,7 @@ impl EventFanout {
             let lease = process.as_ref().map(|permit| EventByteLease::Shared {
                 _permit: permit.clone(),
             });
-            let (sent, gone) =
-                self.observe(identity, subscriber.try_send(delivery, publisher, lease));
+            let (sent, gone) = self.observe(name, subscriber.try_send(delivery, publisher, lease));
             accepted |= sent;
             closed |= gone;
         }
@@ -251,27 +245,27 @@ impl EventFanout {
     }
 
     /// 返回 (是否接纳, subscriber 是否已关闭)。
-    fn observe(&self, identity: &str, result: EventSendResult) -> (bool, bool) {
+    fn observe(&self, name: &str, result: EventSendResult) -> (bool, bool) {
         match result {
             EventSendResult::Sent => (true, false),
             EventSendResult::SubscriberItems => {
-                self.inner.metrics.record_subscriber_items(identity);
+                self.inner.metrics.record_subscriber_items(name);
                 (false, false)
             }
             EventSendResult::SubscriberBytes => {
-                self.inner.metrics.record_subscriber_bytes(identity);
+                self.inner.metrics.record_subscriber_bytes(name);
                 (false, false)
             }
             EventSendResult::Closed => {
-                self.inner.metrics.record_closed(identity);
+                self.inner.metrics.record_closed(name);
                 (false, true)
             }
         }
     }
 
-    fn prune_closed(&self, identity: &str) {
-        let mut shard = self.shard(identity).lock();
-        let Some((key, current)) = shard.get_key_value(identity) else {
+    fn prune_closed(&self, name: &str) {
+        let mut shard = self.shard(name).lock();
+        let Some((key, current)) = shard.get_key_value(name) else {
             return;
         };
         let key = *key;
@@ -282,14 +276,14 @@ impl EventFanout {
             .cloned()
             .collect::<Vec<_>>();
         if live.is_empty() {
-            shard.remove(identity);
+            shard.remove(name);
         } else if live.len() != current.subscribers.len() {
             shard.insert(key, EventRoute::new(live));
         }
     }
 
-    fn shard(&self, identity: &str) -> &EventFanoutShard {
-        let index = self.inner.hash.hash_one(identity) as usize % self.inner.shards.len();
+    fn shard(&self, name: &str) -> &EventFanoutShard {
+        let index = self.inner.hash.hash_one(name) as usize % self.inner.shards.len();
         &self.inner.shards[index]
     }
 }
