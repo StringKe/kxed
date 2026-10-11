@@ -16,7 +16,7 @@ use tracing::{Event, Level, Metadata, Subscriber};
 mod unclaimed;
 use unclaimed::Unclaimed;
 
-const OLD_IDENTITY: &str = "identity_test.Before";
+const OLD_NAME: &str = "name_test.Before";
 
 /// 改名前的声明。
 #[derive(Clone, Serialize, Deserialize)]
@@ -25,8 +25,8 @@ pub struct Before(pub u64);
 impl TaskSpec for Before {
     type Output = u64;
     type Error = String;
-    const KEY: u64 = key_of(OLD_IDENTITY);
-    const IDENTITY: &'static str = OLD_IDENTITY;
+    const KEY: u64 = key_of(OLD_NAME);
+    const IDENTITY: &'static str = OLD_NAME;
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -39,7 +39,7 @@ impl NormalTask for Before {
     }
 }
 
-/// 改名后的声明，以别名认领旧 identity 的记录。
+/// 改名后的声明，以别名认领旧名字的记录。
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Renamed(pub u64);
 
@@ -48,9 +48,9 @@ static RENAMED_RUNS: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 impl TaskSpec for Renamed {
     type Output = u64;
     type Error = String;
-    const KEY: u64 = key_of("identity_test.Renamed");
-    const IDENTITY: &'static str = "identity_test.Renamed";
-    const ALIASES: &'static [&'static str] = &[OLD_IDENTITY];
+    const KEY: u64 = key_of("name_test.Renamed");
+    const IDENTITY: &'static str = "name_test.Renamed";
+    const ALIASES: &'static [&'static str] = &[OLD_NAME];
     const VERSION: u32 = 1;
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
@@ -80,8 +80,8 @@ async fn leave_old_records(store: &Arc<dyn TaskStore>, seeds: &[u64]) -> Vec<Tas
     ids
 }
 
-/// 声明改名并以 `aliases` 保留旧 identity：旧 identity 的记录由新声明领取并跑完。
-pub async fn an_old_identity_is_claimed_through_an_alias(store: Arc<dyn TaskStore>) {
+/// 声明改名并以 `aliases` 保留旧名字：旧名字的记录由新声明领取并跑完。
+pub async fn an_old_name_is_claimed_through_an_alias(store: Arc<dyn TaskStore>) {
     let seed = u64::from_le_bytes(*uuid::Uuid::new_v4().as_bytes().first_chunk().unwrap());
     let ids = leave_old_records(&store, &[seed]).await;
     let after = TaskService::with_storage(settings(), AppState::default(), store.clone())
@@ -118,7 +118,7 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
     );
     let warned = warnings.0.lock().unwrap().clone();
     assert!(
-        warned.iter().any(|line| line.contains(OLD_IDENTITY)
+        warned.iter().any(|line| line.contains(OLD_NAME)
             && line.contains("pending=3")
             && line.contains("add #[task(aliases = [..])] or redeploy the old declaration")),
         "{warned:?}"
@@ -127,7 +127,7 @@ pub async fn unregistered_records_warn_and_set_the_gauge(store: Arc<dyn TaskStor
     assert!(
         backlog
             .iter()
-            .any(|entry| entry.name == OLD_IDENTITY && entry.unfinished == 3),
+            .any(|entry| entry.name == OLD_NAME && entry.unfinished == 3),
         "{backlog:?}"
     );
     harness.shutdown().await.unwrap();
@@ -145,7 +145,7 @@ pub async fn a_backlog_beyond_one_page_outlasts_the_control_deadline(store: Arc<
     let backlog = service.backlog().await.unwrap();
     let old = backlog
         .iter()
-        .find(|entry| entry.name == OLD_IDENTITY)
+        .find(|entry| entry.name == OLD_NAME)
         .unwrap_or_else(|| panic!("{backlog:?}"));
     assert_eq!(
         (old.unfinished, old.scheduled + old.queued),

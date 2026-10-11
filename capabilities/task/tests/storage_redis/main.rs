@@ -11,10 +11,10 @@ mod cron_upgrade;
 mod dead_letter_replay;
 mod graph;
 mod graph_service;
-mod identity_census;
 mod integrity;
 mod late_writes;
 mod lifecycle;
+mod name_census;
 mod pause_consistency;
 mod persistence;
 mod process;
@@ -28,8 +28,8 @@ mod support;
 mod cron_model;
 #[path = "../storage_sql/dead_letter_round/mod.rs"]
 mod dead_letter_round;
-#[path = "../storage_sql/identity/mod.rs"]
-mod identity;
+#[path = "../storage_sql/names/mod.rs"]
+mod names;
 #[path = "../storage_sql/pause_scenario.rs"]
 mod pause_scenario;
 #[path = "../storage_sql/service_support.rs"]

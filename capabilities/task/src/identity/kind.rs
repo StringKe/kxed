@@ -3,9 +3,9 @@
 /// 不分配给业务 Task 的键：远端执行帧用键 0 区分带租约的帧。
 pub const RESERVED_TASK_KEY_MAX: u64 = 31;
 
-/// 把 `identity`（缺省 `<crate 名>::类型名`）派生成 64 位键。
-pub const fn key_of(identity: &str) -> u64 {
-    kxed_core::key_of(identity)
+/// 把声明名（缺省取类型名）派生成 64 位键。
+pub const fn key_of(name: &str) -> u64 {
+    kxed_core::key_of(name)
 }
 
 #[cfg(test)]

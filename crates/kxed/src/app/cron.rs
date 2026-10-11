@@ -26,7 +26,7 @@ impl App {
         BUILD_GENERATION.store(unix_secs, Ordering::Relaxed);
     }
 
-    /// 全部 plugin ready 之后、`start` 返回之前以 Task identity 为名声明一个 Cron 计划：`.cron("0/5 * * * * *", Heartbeat)`。
+    /// 全部 plugin ready 之后、`start` 返回之前以 Task 的 name 为名声明一个 Cron 计划：`.cron("0/5 * * * * *", Heartbeat)`。
     /// 要设补跑或重叠策略时传 `CronSchedule::parse(..)?.with_misfire(CronMisfire::Latest)`；表达式错误经 `KXED_CONFIG_CHECK` 预检与 `start` 报出同一条。
     /// 计划按名字对账：重复声明不会多触发，改表达式或 payload 时替换旧计划，删掉这一行后下次启动取消它。同一 Task 类型排多个计划用 [`App::cron_named`]。
     pub fn cron<T: TaskSpec>(self, schedule: impl IntoCronSchedule, task: T) -> Self {
