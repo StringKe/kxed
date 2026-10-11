@@ -134,7 +134,7 @@ joined lobby
 | `send(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
 | `identity()` / `identity_for(guard)` | HTTP upgrade 请求上 primary guard 或指定 guard 认证出的身份，没有认证 plugin 时为 `None` |
-| `require_identity().await?` / `require_identity_for(guard).await?` | 必须已登录时用：没有身份，或升级之后已登出、被撤销、已过期，返回 401 `unauthorized`；认证存储暂时不可用返回 503 `authentication_unavailable`。每次调用都按认证记录复查并记录活动，只用 WebSocket 的客户端不会因闲置被登出；经 `socket.app()` 交给辅助函数同样复查，见 [上下文的方法](02-http.md#上下文的方法)。每次复查读一次认证存储，消息很密时按时间间隔复查，见 [认证合同的撤销与活动](../AUTH.md#撤销与活动) |
+| `require_identity().await?` / `require_identity_for(guard).await?` | 必须已登录时用：没有身份，或升级之后已登出、被撤销、已过期，返回 401 `unauthorized`；认证存储暂时不可用返回 503 `authentication_unavailable`。每次调用复查身份并记录活动，复查成本与按间隔复查的写法见 [认证合同的撤销与活动](../AUTH.md#撤销与活动) |
 | `require_role(role).await?` / `require_permission(permission).await?` | 按角色或权限放行：缺少返回 403 `forbidden`，没有身份或升级后登出、撤销返回 401，与 `require_identity` 同样每次复查，见 [认证教程的角色与权限](13-auth.md#角色与权限) |
 | `identity_unavailable()` / `identity_unavailable_for(guard)` | upgrade 时该 guard 的认证存储不可用，身份缺席不代表未登录 |
 

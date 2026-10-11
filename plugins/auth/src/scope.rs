@@ -1,6 +1,6 @@
 //! 有状态 token 的 abilities 是账户权限的上限：授权入口按它收窄 GuardAccess 给出的权限。
 
-use crate::{AuthError, AuthGuards, AuthKind, AuthSessions};
+use crate::{AuthError, AuthGuards, AuthKind, AuthSessionInfo, AuthSessions};
 use kxed_core::access::{permission_matches, AccessError, Grants, GuardAccess, SharedGuardAccess};
 use kxed_core::Identity;
 use std::collections::BTreeSet;
@@ -17,14 +17,16 @@ pub enum TokenScope {
 }
 
 impl AuthGuards {
+    /// 完整校验认证记录与账户（validator 与 cookie 绑定）后给出范围，调用方不必先复查身份。
     pub async fn token_scope(&self, identity: &Identity) -> Result<TokenScope, AuthError> {
         let Some(id) = scoped_session(identity) else {
             return Ok(TokenScope::Account);
         };
-        match self.get(identity.guard().as_str()) {
-            Some(sessions) => scope_of(sessions, identity, id).await,
-            None => Ok(TokenScope::Revoked),
-        }
+        let Some(sessions) = self.get(identity.guard().as_str()) else {
+            return Ok(TokenScope::Revoked);
+        };
+        let info = absent_on_rejection(sessions.session(id).await)?;
+        Ok(scope_of(info, identity))
     }
 }
 
@@ -35,32 +37,32 @@ fn scoped_session(identity: &Identity) -> Option<&str> {
         .filter(|_| identity.scheme() != AuthKind::Session.scheme())
 }
 
-async fn scope_of(
-    sessions: &AuthSessions,
-    identity: &Identity,
-    id: &str,
-) -> Result<TokenScope, AuthError> {
-    let info = match sessions.session(id).await {
-        Ok(info) => info,
-        Err(AuthError::Invalid | AuthError::Unauthorized) => None,
-        Err(error) => return Err(error),
-    };
+fn absent_on_rejection(
+    loaded: Result<Option<AuthSessionInfo>, AuthError>,
+) -> Result<Option<AuthSessionInfo>, AuthError> {
+    match loaded {
+        Err(AuthError::Invalid | AuthError::Unauthorized) => Ok(None),
+        other => other,
+    }
+}
+
+fn scope_of(info: Option<AuthSessionInfo>, identity: &Identity) -> TokenScope {
     let Some(info) = info else {
-        return Ok(TokenScope::Revoked);
+        return TokenScope::Revoked;
     };
     if info.guard != *identity.guard()
         || info.subject != identity.subject()
         || info.tenant.as_deref() != identity.tenant()
     {
-        return Ok(TokenScope::Revoked);
+        return TokenScope::Revoked;
     }
-    Ok(match info.kind {
+    match info.kind {
         AuthKind::Session => TokenScope::Account,
         AuthKind::Token if info.abilities.iter().any(|ability| ability == "*") => {
             TokenScope::Account
         }
         AuthKind::Token => TokenScope::Abilities(info.abilities),
-    })
+    }
 }
 
 /// 注册到 `GuardAccessRegistry` 的包装：`AppCtx::require_role`/`require_permission` 与
@@ -74,9 +76,14 @@ impl GuardAccess for ScopedAccess {
     async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
         let scope = match scoped_session(identity) {
             None => TokenScope::Account,
-            Some(id) => scope_of(&self.sessions, identity, id)
-                .await
-                .map_err(|_| AccessError::Unavailable)?,
+            Some(id) => {
+                // 经 `AppCtx` 调用时 HTTP 准入或连接上的 `require_identity` 已校验身份，这里只取 kind 与 abilities。
+                let record = self.sessions.load_record(id).await;
+                let info =
+                    absent_on_rejection(record.map(|record| record.map(|record| record.info)))
+                        .map_err(|_| AccessError::Unavailable)?;
+                scope_of(info, identity)
+            }
         };
         match scope {
             TokenScope::Account => self.inner.grants(identity).await,

@@ -450,6 +450,7 @@
 - fly-tenant 与 [Fly 教程](docs/FLY-GUIDE.md)用 `config/environments/local/session.toml` 关闭本机 cookie 的 `Secure`，启动命令不再写 `KXED__SESSION__COOKIE__SECURE=false`。
 - `#[handles]` 的 `handle` 写字面 `Result<T, E>` 而 `E` 不是 Resident 的错误类型时，首条报错改为 `` `handle` returns `E`, but the Resident's error type is `R` ``，并给出改法；单参数别名仍是 rustc 原生的 E0271。
 - Search 启动时没建成的索引，引擎恢复后并发的首次读写只补建一次，排队的调用共享这次补建的结局；已建成的索引读写不加锁，不受其他仍在补建的索引影响，见 [SYNC.md 的启动建索引](plugins/search/SYNC.md#启动建索引)。
+- token 身份的 `grants()`、`require_role`、`require_permission` 收窄 abilities 时只读一次认证记录，不再重复调用账户 validator 与重读；`AuthGuards::token_scope` 仍完整校验记录与账户。
 
 ### 修复
 

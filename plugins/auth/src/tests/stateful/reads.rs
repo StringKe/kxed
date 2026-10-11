@@ -1,8 +1,9 @@
 use crate::{
-    AuthAudit, AuthError, AuthPrincipal, AuthStore, LoginOptions, LoginPolicy, MemoryAuthStore,
-    RevokeScope, StatefulAuthConfig, StoredAuthSession,
+    AuthAudit, AuthError, AuthPrincipal, AuthSessionValidator, AuthStore, LoginOptions,
+    LoginPolicy, MemoryAuthStore, RevokeScope, StatefulAuthConfig, StoredAuthSession,
 };
-use kxed_core::ExposeSecret;
+use kxed_core::access::{AccessError, Grants, GuardAccess, SharedGuardAccess};
+use kxed_core::{ExposeSecret, Identity};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -93,4 +94,53 @@ async fn validator_keeps_the_post_validation_reread() {
         .await
         .is_ok());
     assert_eq!(store.loads.load(Ordering::SeqCst), 2);
+}
+
+#[derive(Default)]
+struct Checks(AtomicUsize);
+
+impl AuthSessionValidator for Checks {
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(true)
+    }
+}
+
+struct Reports;
+
+impl GuardAccess for Reports {
+    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::new(["staff"], ["report.view", "report.edit"])?)
+    }
+}
+
+/// `grants()` 之前 `require_identity` 已校验过身份：按 token abilities 收窄只读一次记录，不再调用 validator。
+#[tokio::test]
+async fn scoped_grants_read_the_record_once_without_the_validator() {
+    let store = counting(false);
+    let checks = Arc::new(Checks::default());
+    let auth = super::validated(store.clone(), StatefulAuthConfig::default(), checks.clone());
+    let options = LoginOptions {
+        abilities: vec!["report.view".to_owned()],
+        ..LoginOptions::default()
+    };
+    let token = auth
+        .issue_token(AuthPrincipal::new("alice"), options)
+        .await
+        .unwrap();
+    let identity = auth
+        .authenticate_token(token.token.expose_secret())
+        .await
+        .unwrap();
+    store.loads.store(0, Ordering::SeqCst);
+    checks.0.store(0, Ordering::SeqCst);
+    let access = crate::scope::ScopedAccess {
+        inner: SharedGuardAccess::new(Reports),
+        sessions: Arc::new(auth),
+    };
+    let grants = access.grants(&identity).await.unwrap();
+    assert_eq!(grants.permissions().collect::<Vec<_>>(), ["report.view"]);
+    assert_eq!(grants.roles().count(), 0);
+    assert_eq!(store.loads.load(Ordering::SeqCst), 1);
+    assert_eq!(checks.0.load(Ordering::SeqCst), 0);
 }

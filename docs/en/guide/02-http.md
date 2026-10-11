@@ -251,7 +251,7 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 
 `identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity, and the identity and permission methods above return 401 on them; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
-The identity and permission methods are async on every context, so write `.await?`. On an HTTP request `require_identity` returns the identity authenticated at admission without touching the authentication store, while `grants` and `require_*` read the authentication record once per call for a token identity to get its scope; on a WebSocket connection every call checks the upgrade request's identity against its authentication record, and a sign-out or revocation after the upgrade returns 401. A business helper that takes `&AppCtx` gets the same decision in both contexts:
+The identity and permission methods are async on every context, so write `.await?`. On an HTTP request `require_identity` returns the identity authenticated at admission without touching the authentication store, while `grants` and `require_*` read the authentication record once per call for a token identity to get its scope, without calling the account validator again; on a WebSocket connection every call checks the identity again and returns 401 after a sign-out or revocation, see [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动). A business helper that takes `&AppCtx` gets the same decision in both contexts:
 
 ```rust
 async fn me(ctx: &AppCtx) -> Result<String, AppErr> {

@@ -225,7 +225,7 @@ async fn reports(ctx: AppCtx) -> Result<String, AppErr> {
 }
 ```
 
-WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上的每次检查都按认证记录复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401。只用 WebSocket 的客户端靠这些检查延长 session 的闲置期限（默认 30 分钟），所以在处理消息时检查。`require_identity` 读一次认证存储，`grants` 与 `require_*` 另调用一次 `GuardAccess`，token 身份在其中再读一次记录；消息很密时按时间间隔检查，例如距上次检查超过 1 秒才再调用，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
+WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上的每次检查都复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401；每次复查的存储成本与按间隔复查的写法见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
 
 durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
 

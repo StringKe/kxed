@@ -201,7 +201,11 @@ impl AuthSessions {
         self.validate_record(record, touch).await
     }
 
-    async fn load_record(&self, id: &str) -> Result<Option<StoredAuthSession>, AuthError> {
+    /// 只读一次未过期、未撤销的记录，不调用 validator；授权按 token 收窄时用，身份已由调用方在本次操作里校验过。
+    pub(crate) async fn load_record(
+        &self,
+        id: &str,
+    ) -> Result<Option<StoredAuthSession>, AuthError> {
         if !token::valid_id(id) {
             return Ok(None);
         }

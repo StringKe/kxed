@@ -253,7 +253,7 @@ App::new().routes(|router| {
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
-身份与权限方法在任何上下文都是 async，写 `.await?`。HTTP 请求上 `require_identity` 直接返回准入时认证的身份，不访问认证存储，`grants` 与 `require_*` 对 token 身份每次读一次认证记录以取作用域；WebSocket 连接上每次调用都按认证记录复查升级请求的身份，升级之后登出或被撤销时返回 401。收 `&AppCtx` 的业务辅助函数在两种上下文里得到同样的判定：
+身份与权限方法在任何上下文都是 async，写 `.await?`。HTTP 请求上 `require_identity` 直接返回准入时认证的身份，不访问认证存储，`grants` 与 `require_*` 对 token 身份每次读一次认证记录以取作用域，不再调用账户 validator；WebSocket 连接上每次调用复查身份，登出或撤销后返回 401，见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。收 `&AppCtx` 的业务辅助函数在两种上下文里得到同样的判定：
 
 ```rust
 async fn me(ctx: &AppCtx) -> Result<String, AppErr> {

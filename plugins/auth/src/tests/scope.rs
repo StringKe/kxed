@@ -1,7 +1,12 @@
-use crate::{AuthGuards, AuthPlugin, AuthPrincipal, LoginOptions, MemoryAuthStore, TokenScope};
+use crate::{
+    AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+    MemoryAuthStore, StoredAuthSession, TokenScope,
+};
 use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{ExposeSecret, GuardName, Identity};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 struct StaffAccess;
 
@@ -110,6 +115,48 @@ async fn token_abilities_cap_the_registered_grants() {
         .unwrap();
     assert_eq!(
         guards.token_scope(&impostor).await.unwrap(),
+        TokenScope::Revoked
+    );
+    running.shutdown().await.unwrap();
+}
+
+struct Switch(Arc<AtomicBool>);
+
+impl AuthSessionValidator for Switch {
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(self.0.load(Ordering::SeqCst))
+    }
+}
+
+/// 公开的 `token_scope` 不依赖调用方先复查身份：账户被 validator 判为失效、记录尚未撤销时同样给出 `Revoked`。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn token_scope_rejects_an_account_the_validator_disabled() {
+    let enabled = Arc::new(AtomicBool::new(true));
+    let mut running = PluginHarness::new()
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(16).unwrap(), Switch(enabled.clone())),
+        )
+        .boot()
+        .await
+        .expect("boot AuthPlugin");
+    let guards = running.require_state::<AuthGuards>().unwrap();
+    let sessions = guards.get("user").unwrap().clone();
+    let issued = sessions
+        .issue_token(AuthPrincipal::new("7"), abilities(&["report.view"]))
+        .await
+        .unwrap();
+    let identity = sessions
+        .authenticate_token(issued.token.expose_secret())
+        .await
+        .unwrap();
+    assert_eq!(
+        guards.token_scope(&identity).await.unwrap(),
+        TokenScope::Abilities(vec!["report.view".to_string()])
+    );
+    enabled.store(false, Ordering::SeqCst);
+    assert_eq!(
+        guards.token_scope(&identity).await.unwrap(),
         TokenScope::Revoked
     );
     running.shutdown().await.unwrap();

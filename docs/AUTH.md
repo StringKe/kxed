@@ -157,7 +157,7 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 
 `LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空，`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。
 
-有状态 token 的 abilities 是账户权限的上限，所有授权检查都受它约束。`AuthGuards::token_scope(identity)` 给出身份的范围：
+有状态 token 的 abilities 是账户权限的上限，所有授权检查都受它约束。`AuthGuards::token_scope(identity)` 先完整校验认证记录与账户（validator 判为失效时返回 `Revoked`），再给出身份的范围，调用方不必先复查身份。`GuardAccessRegistry` 里的包装只读一次记录取范围、不调用 validator，经 `AppCtx` 与 `AuthorizationPlugin` 调用时身份已在同一次操作里校验过；直接调用 `GuardAccessRegistry::grants` 的代码先复查身份：
 
 | `TokenScope` | 适用身份 | `GuardAccessRegistry` 返回的 grants（`AppCtx::require_role`、`require_permission` 读它） | `AuthorizationPlugin` 裁决 |
 |---|---|---|---|
@@ -203,7 +203,7 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `validate_identity`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。
 
-普通 WebSocket 上每次检查的成本与一次 HTTP 认证相同：`require_identity` 经 `record_activity` 读一次认证存储（同一秒内的重复检查只读不写）；`grants` 与 `require_*` 另调用一次 `GuardAccess`，token 身份在其中按作用域再读一次记录。认证存储是 SQL 库时，检查频率就是认证存储的读取频率。消息很密的连接（聊天、实时协作）不在每条消息上检查，而是在连接上记下上次检查的时刻，距今超过固定间隔（例如 1 秒）才再调用；同一条消息要判多项时先取一次 `grants()`，按同一间隔刷新。间隔内的撤销在下一次检查时生效，与 Livecell 服务端推送每秒至多查一次的取舍相同。
+普通 WebSocket 上每次检查的成本按身份类型计。token 身份的 `require_identity` 经 `record_activity` 读两次认证存储（validator 前后各一次，同一秒内的重复检查只读不写）并调用一次 validator，与一次 HTTP token 认证相同；cookie 登录的身份再加一次 SessionStore 回读；没有认证记录的 JWT 身份不访问存储。`grants` 与 `require_*` 在此之上调用一次 `GuardAccess`，token 身份为取 abilities 再读一次记录，不再调用 validator 与重读；cookie 与 JWT 身份不再读。合计一次 token 身份的 `require_role` 是三次认证存储读取、一次 validator 与一次 `GuardAccess`。认证存储是 SQL 库时，检查频率就是认证存储的读取频率；validator 查账户表时，账户查询也按同一频率发生。消息很密的连接（聊天、实时协作）不在每条消息上检查，而是在连接上记下上次检查的时刻，距今超过固定间隔（例如 1 秒）才再调用；同一条消息要判多项时先取一次 `grants()`，按同一间隔刷新。间隔内的撤销在下一次检查时生效，与 Livecell 服务端推送每秒至多查一次的取舍相同。
 
 撤销保证下一次认证检查拒绝，不能撤回已经进入业务 service 的操作。密码或 TOTP 变更应在业务事务中同时更新安全戳，再撤销该 subject 的认证记录；即使撤销清理暂时失败，旧安全戳也必须使验证失败。应用需要同步各实例时钟，有效期比较使用 UTC Unix seconds。
 
