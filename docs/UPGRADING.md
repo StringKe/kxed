@@ -2712,7 +2712,7 @@ rg -n 'ACCESS_JWT_KEY_BASE64|access_jwt_key|access\.toml|jwt_key_base64' -g '*.y
 
 引入提交：`37f43dc6`（2026-10-09）、`850f16f5`（2026-10-09）
 
-Fly `ResourceContract` 的 `access`、`find`、`create`、`update`、`delete`、`authorize_action`、`run_action` 与 `mount_form` 改为 `async fn`，删除 `ResourceFuture`；实现里去掉 `Box::pin(async move ..)` 与显式生命周期。Fly 打开 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` 时 `ResourceError` 实现 `From<sea_orm::DbErr>`，service 里直接 `?`：约束冲突为 `Conflict`，记录缺失为 `NotFound`，确定没有执行为 `Failed`，其余为 `Unconfirmed`。`AuthSessionValidator::valid` 同样改为 `async fn`，不再返回 `AuthFuture`。
+Fly `ResourceContract` 的 `access`、`find`、`create`、`update`、`delete`、`authorize_action`、`run_action` 与 `mount_form` 改为 `async fn`，删除 `ResourceFuture`；实现里去掉 `Box::pin(async move ..)` 与显式生命周期。Fly 打开 `seaorm-postgres`、`seaorm-mysql` 或 `seaorm-sqlite` 时 `ResourceError` 实现 `From<sea_orm::DbErr>`，service 里直接 `?`：约束冲突为 `Conflict`，记录缺失为 `NotFound`，确定没有执行为 `Failed`，其余为 `Unconfirmed`。`AuthSessionValidator::valid` 同样改为 `async fn`，不再返回 `AuthFuture`；`AuthFuture` 本身随 `AuthStore` 改为 `async fn` 删除，见 [auth-store-async](#auth-store-async)。
 
 ```bash
 rg -n 'ResourceFuture|Box::pin\(async|fn valid' -g '*.rs'
@@ -3062,7 +3062,7 @@ rg -n 'async fn activate' -g '*.rs'
 
 引入提交：`e02bd4b7`（2026-10-10）
 
-`kxed::http::extract::Multipart` 改为 `kxed_core::Multipart`，它 `Deref` 到 axum 的 `Multipart`，`next_field` 等用法不变。请求不是合法 multipart 时的拒绝由 axum 的 `text/plain` 改为 400 `invalid_multipart` JSON；新增 `From<MultipartError> for AppErr`，读字段超过上限时是 413 `invalid_body`，客户端中途断连等读请求体失败是 400 `invalid_body`，格式错误是 400 `invalid_multipart`。`kxed-core` 新增 `multipart` feature，facade 的 `multipart` feature 改为启用它。
+`kxed::http::extract::Multipart` 改为再导出 `kxed_core::Multipart`，应用的引入路径不变；它 `Deref` 到 axum 的 `Multipart`，`next_field` 等用法不变。请求不是合法 multipart 时的拒绝由 axum 的 `text/plain` 改为 400 `invalid_multipart` JSON；新增 `From<MultipartError> for AppErr`，读字段超过上限时是 413 `invalid_body`，客户端中途断连等读请求体失败是 400 `invalid_body`，格式错误是 400 `invalid_multipart`。`kxed-core` 新增 `multipart` feature，facade 的 `multipart` feature 改为启用它。
 
 ```bash
 rg -n 'Multipart|MultipartError|map_err\(malformed' -g '*.rs'
@@ -3525,7 +3525,7 @@ rg -n 'socket\.require_identity(_for)?\(' -g '*.rs'
 
 引入提交：`d0154515`（2026-10-11）
 
-`AppCtx` 与 `AppCtxAccess` 的 `require_identity()`、`require_identity_for(guard)` 改为 async，与 `grants()`、`require_role`、`require_permission` 一致。HTTP 请求上它们直接返回准入时认证的身份，不访问认证存储；WebSocket 连接上每次调用都按认证记录复查。`Ws` 上的同名固有方法删除，`socket.require_identity().await` 改由 `AppCtxAccess` 提供，经 prelude 的代码写法不变，不经 prelude 时写 `use kxed_core::AppCtxAccess as _;`，否则编译报 E0599。原来经 `ws.app()` 交给辅助函数的同步 `require_identity` 只查本地到期，用户登出或被撤销后仍放行，现在返回 401。
+`AppCtx` 与 `AppCtxAccess` 的 `require_identity()`、`require_identity_for(guard)` 改为 async，与 `grants()`、`require_role`、`require_permission` 一致。HTTP 请求上它们直接返回准入时认证的身份，不访问认证存储；WebSocket 连接上每次调用都按认证记录复查。`Ws` 上的同名固有方法删除，`socket.require_identity().await` 改由 `AppCtxAccess` 提供，经 prelude 的代码写法不变；不经 prelude 时应用写 `use kxed::app::AppCtxAccess as _;`，只依赖 kxed-core 的 plugin 写 `use kxed_core::AppCtxAccess as _;`，否则编译报 E0599。原来经 `ws.app()` 交给辅助函数的同步 `require_identity` 只查本地到期，用户登出或被撤销后仍放行，现在返回 401。
 
 ```bash
 rg -n 'require_identity(_for)?\([^)]*\)\?' -g '*.rs'
@@ -3537,7 +3537,7 @@ rg -n 'require_identity(_for)?\([^)]*\)\?' -g '*.rs'
 
 引入提交：`1310bad4`（2026-10-11）
 
-`AuthStore` 的 9 个方法改为返回 `impl Future + Send`，实现方直接写 `async fn`，删除 `AuthFuture`，与 `AuthSessionValidator`、`GuardAccess` 的写法一致。`AuthStore` 不再是 trait object：`with_store` 照常收实现类型或 `Arc<T>`，要装箱传递时用新增的 `SharedAuthStore::new(store)`；`AuthSessions::new` 改收 `impl AuthStore`。
+`AuthStore` 的 8 个存储方法（`health`、`issue`、`replace`、`rebind`、`load`、`list`、`revoke`、`prune`）改为返回 `impl Future + Send`，同步的 `is_process_local` 不变，实现方直接写 `async fn`，删除 `AuthFuture`，与 `AuthSessionValidator`、`GuardAccess` 的写法一致。`AuthStore` 不再是 trait object：`with_store` 照常收实现类型或 `Arc<T>`，要装箱传递时用新增的 `SharedAuthStore::new(store)`；`AuthSessions::new` 改收 `impl AuthStore`。
 
 ```bash
 rg -n 'AuthFuture|dyn AuthStore' -g '*.rs'
