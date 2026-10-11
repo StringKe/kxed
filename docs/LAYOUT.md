@@ -344,6 +344,7 @@ crates/kxed/src/
   app/                     App builder、配置与 provide_with、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
+  context/                 HTTP request guard 与 kxed-core AppCtx re-export（mod.rs），AppCtxPush、在线查询与命令进程里的投递拒绝（delivery.rs）
   grpc/                    `grpc` feature 下把 AppErr 与能力错误转成保留重发语义的 tonic::Status
   mailbox/                 业务 dispatch registry、handler slot 与 local/remote dispatch
   outbound/                connection frame、UDP datagram 队列、sink 与 byte permits
@@ -355,7 +356,6 @@ crates/kxed/src/
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot
   api.rs                   framework Result 与 kxed-core AppErr re-export
-  context.rs               HTTP request guard、AppCtxPush 与 kxed-core AppCtx re-export
   events.rs                Event websocket frame、push 与 broadcast 适配
   fuzz_entry.rs            `fuzz` feature 下转调入站 request id 与 traceparent 解析
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验

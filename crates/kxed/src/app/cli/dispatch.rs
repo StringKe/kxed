@@ -85,18 +85,35 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
             })
         }
         Err(error) => {
-            let note = offline_note(entry, &error);
+            let note = process_note(entry, &error);
             Dispatched::Exit(console.error_with_note(&error, note.as_deref()))
         }
     }
 }
 
-/// 离线命令里用到要 plugin 的能力时，错误本身只说服务不可用；改法是去掉 `offline`，不是去注册或配置什么。
-fn offline_note(entry: Entry, error: &AppErr) -> Option<String> {
-    let offline = matches!(entry, Entry::Decl(_)) && entry.tier() == CommandTier::Offline;
-    (offline && exit::code_of(error) == exit::UNAVAILABLE).then(|| {
+/// 命令进程里 `push`、`broadcast`、Resident 调用与 `#[dispatch]` 被拒绝时各自的 code。
+const REFUSED_IN_COMMAND_PROCESS: [&str; 3] = ["closed", "resident_closed", "dispatch_no_executor"];
+
+/// 错误本身只说服务不可用，改法要另说：离线命令里用到要 plugin 的能力是去掉 `offline`；
+/// 启动档命令里的出站投递与调用被拒，是因为命令进程没有连接也不在集群里，改法是提交 Task 让服务进程去做。
+fn process_note(entry: Entry, error: &AppErr) -> Option<String> {
+    if !matches!(entry, Entry::Decl(_)) {
+        return None;
+    }
+    if entry.tier() == CommandTier::Offline {
+        return (exit::code_of(error) == exit::UNAVAILABLE).then(|| {
+            format!(
+                "\"{}\" is an offline command: no plugin is started, so Task, Event, Resident and plugin state are unavailable in it; if it needs them, remove `offline` from its command attribute",
+                entry.name()
+            )
+        });
+    }
+    let refused = error
+        .code()
+        .is_some_and(|code| REFUSED_IN_COMMAND_PROCESS.contains(&code));
+    refused.then(|| {
         format!(
-            "\"{}\" is an offline command: no plugin is started, so Task, Event, Resident and plugin state are unavailable in it; if it needs them, remove `offline` from its command attribute",
+            "\"{}\" runs in a command process, which has no client connections, hosts no Resident, runs no #[dispatch] function and is not part of the cluster: push, broadcast, Resident calls and #[dispatch] calls are refused in it; submit a Task and let a serving process do the work",
             entry.name()
         )
     })

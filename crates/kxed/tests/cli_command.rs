@@ -1,6 +1,7 @@
 #![cfg(feature = "testing")]
 //! 启动档命令与服务进程共用一份带集群设置的部署配置和 SQLite Task 存储：命令期间登记的 Task 与 Cron
-//! 都不执行，也不写服务进程的地址文件；推送、广播与在线查询只看到命令进程自己；随后启动的服务进程执行这些记录。
+//! 都不执行，也不写服务进程的地址文件；推送、广播、Resident 调用与 `#[dispatch]` 被拒绝并说明改法，
+//! 在线查询只看到命令进程自己；随后启动的服务进程执行这些记录。
 
 use kxed::command::Record;
 use kxed::prelude::*;
@@ -54,6 +55,65 @@ impl NormalTask for Declared {
 #[event]
 struct Notice;
 
+struct Room;
+
+#[kxed::resident(
+    name = "kxed.tests.cli.room",
+    error = String,
+    max_call = 64,
+    max_reply = 64,
+    idle = "1m"
+)]
+impl Resident for Room {
+    async fn activate(_ctx: &ResidentCtx) -> Result<Self, String> {
+        Ok(Room)
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Enter;
+
+#[handles]
+impl Handles<Enter> for Room {
+    type Reply = u32;
+
+    async fn handle(&mut self, _: Enter, _ctx: &ResidentCtx) -> Result<u32, String> {
+        Ok(1)
+    }
+}
+
+#[dispatch]
+async fn double(_ctx: &kxed::AppCtx, value: u64) -> std::result::Result<u64, AppErr> {
+    Ok(value * 2)
+}
+
+/// 依赖连接或集群视图的四种出站调用，错误原样经 `?` 传出。
+#[derive(Command)]
+#[command(name = "isolation call")]
+struct IsolationCall {
+    /// 调用的种类
+    kind: String,
+}
+
+impl Command for IsolationCall {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        match self.kind.as_str() {
+            "push" => {
+                ctx.push("someone", Notice).await?;
+            }
+            "broadcast" => ctx.broadcast("site", Notice)?,
+            "resident" => {
+                ctx.resident::<Room>("lobby").call(Enter).await?;
+            }
+            "dispatch" => {
+                double(&ctx, 21).await?;
+            }
+            other => return Err(usage_error(format!("unknown call {other}"))),
+        }
+        Ok(Output::None)
+    }
+}
+
 fn every_second() -> CronSchedule {
     CronSchedule::parse("* * * * * * *").unwrap()
 }
@@ -67,8 +127,6 @@ impl Command for IsolationProbe {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let pending = ctx.submit(Pending).await?;
         let cron = ctx.schedule_cron(every_second(), Tick).await?;
-        let pushed_nowhere = ctx.push("someone", Notice).await == Ok(false);
-        let broadcast = ctx.broadcast("site", Notice).is_ok();
         kxed::tokio::time::sleep(Duration::from_millis(2500)).await;
         let status = pending.status().await?;
         let fired = cron.occurrences(CronOccurrenceCursor::Start, 8).await?;
@@ -77,8 +135,6 @@ impl Command for IsolationProbe {
             .field("schedule_id", cron.id().to_string())
             .field("status", status.to_string())
             .field("fired", fired.len())
-            .field("pushed_nowhere", pushed_nowhere)
-            .field("broadcast", broadcast)
             .field("online", ctx.is_online("someone"))
             .field("online_count", ctx.online_count())
             .into())
@@ -152,8 +208,6 @@ async fn a_boot_command_leaves_tasks_and_crons_to_the_service_process() {
         probe["fired"], 0,
         "the command process fired a Cron occurrence: {probe}"
     );
-    assert_eq!(probe["pushed_nowhere"], true, "{probe}");
-    assert_eq!(probe["broadcast"], true, "{probe}");
     assert_eq!(probe["online"], false, "{probe}");
     assert_eq!(probe["online_count"], 0, "{probe}");
     let task_id: TaskId = probe["task_id"].as_str().unwrap().parse().unwrap();
@@ -197,4 +251,34 @@ async fn a_boot_command_leaves_tasks_and_crons_to_the_service_process() {
     let cron = service.lookup_schedule::<Tick>(schedule_id).await.unwrap();
     cron.cancel().await.unwrap();
     running.shutdown().await.unwrap();
+}
+
+/// 命令进程没有连接、不承载 Resident、不在集群里：这四种调用立即以 69 结束并给出各自的 code，
+/// stderr 说明是命令进程拒绝了它们以及改法，不把「没人收到」报成成功。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn a_boot_command_refuses_calls_that_need_connections_or_the_cluster() {
+    let directory = tempfile::tempdir().unwrap();
+    for (kind, code) in [
+        ("push", "closed"),
+        ("broadcast", "closed"),
+        ("resident", "resident_closed"),
+        ("dispatch", "dispatch_no_executor"),
+    ] {
+        let outcome = App::new()
+            .without_logging()
+            .config(deployment(directory.path(), true))
+            .call(["isolation", "call", kind, "--json"])
+            .await;
+        assert_eq!(outcome.code, 69, "{kind}: {}", outcome.stderr);
+        assert!(outcome.stdout.is_empty(), "{kind}: {}", outcome.stdout);
+        let document: Value = serde_json::from_str(outcome.stderr.trim())
+            .unwrap_or_else(|error| panic!("{kind}: {error}: {}", outcome.stderr));
+        let error = &document["error"];
+        assert_eq!(error["code"], code, "{kind}: {error}");
+        let message = error["message"].as_str().unwrap_or_default();
+        assert!(
+            message.contains("runs in a command process") && message.contains("submit a Task"),
+            "{kind}: {message}"
+        );
+    }
 }

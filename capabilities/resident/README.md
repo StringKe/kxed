@@ -2,7 +2,7 @@
 
 `kxed-resident` 是 kxed 的有状态长期实体（Resident）能力：进程集合里的每个 `(name, id)` 任一时刻至多在一个进程上处于激活状态（idle 后可以没有进程激活，放置面 degraded 时不激活新实体），归属由放置视图上的 Rendezvous Hashing（HRW）现算而不是被复制存储或 gossip 出去。`N=1` 时候选集恒为本机，激活与调用走本地快路径；`N>1` 时同一套 API 在放置视图变化时把归属迁给新的赢家。
 
-业务只实现 `Resident` trait，方法直接写成 `async fn`，trait 要求返回的 future 是 `Send`：`activate` 从业务存储重建状态，`handle` 串行处理调用并可选广播（直接调用 facade 的 `AppCtxPush`），`deactivate` 在被停用、被迁移或被抢占时做收尾；`ResidentCtx` 经 `AppCtxAccess` 读 `state`、`require_state` 与 `config`，写法与其他上下文相同。调用方写 `ctx.resident::<R>(id).call(message).await?`：取 `ResidentRef` 不会失败，id 为空或超长在调用时返回 400 `resident_invalid_id`，service 不在或已关闭时返回 `Closed`。`ResidentCtx` 与 `ResidentRef` 的公开方法只暴露 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型，不泄漏 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner 选择：放置、租约、接管门控和 HRW 全部是框架内部机制。
+业务只实现 `Resident` trait，方法直接写成 `async fn`，trait 要求返回的 future 是 `Send`：`activate` 从业务存储重建状态，`handle` 串行处理调用并可选广播（直接调用 facade 的 `AppCtxPush`），`deactivate` 在被停用、被迁移或被抢占时做收尾；`ResidentCtx` 经 `AppCtxAccess` 读 `state`、`require_state` 与 `config`，写法与其他上下文相同。调用方写 `ctx.resident::<R>(id).call(message).await?`：取 `ResidentRef` 不会失败，id 为空或超长在调用时返回 400 `resident_invalid_id`，service 不在或已关闭时返回 `Closed`；运维命令的进程不承载 Resident 也不在集群里，句柄上的调用同样立即返回 `Closed`，要改服务进程里的状态就提交 Task。`ResidentCtx` 与 `ResidentRef` 的公开方法只暴露 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型，不泄漏 `NodeId`、`Dest`、`FabricHandle`、generation 或 owner 选择：放置、租约、接管门控和 HRW 全部是框架内部机制。
 
 ```rust
 use kxed_core::AppErr;

@@ -275,7 +275,7 @@ Resident 的全部帧（Call、Notify、Release 及其应答，以及其中的�
 
 ### 5.1 候选集与 HRW
 
-每个进程从 Fabric membership projection 计算候选集：`accepting`、具备 `EXTERNAL_ROOT` admission gate、具备 Task execution capability 且发布了 `resident_hosting` 的成员，加上满足同样条件的本机，按 `NodeId` 升序，再去掉被静默排除的成员（见第 5.2 节）。候选集只由 membership 投影与各成员经 gossip 发布的静默报告决定，不依赖本机 TCP session 是否建立。`residents.hosting.enabled = false` 的进程不发布 `resident_hosting`，只能作为调用方。
+每个进程从 Fabric membership projection 计算候选集：`accepting`、具备 `EXTERNAL_ROOT` admission gate、具备 Task execution capability 且发布了 `resident_hosting` 的成员，加上满足同样条件的本机，按 `NodeId` 升序，再去掉被静默排除的成员（见第 5.2 节）。候选集只由 membership 投影与各成员经 gossip 发布的静默报告决定，不依赖本机 TCP session 是否建立。`residents.hosting.enabled = false` 的进程不发布 `resident_hosting`，只能作为调用方。运维命令的命令进程不在集群里，句柄上的调用立即返回 `Closed`，见 [命令进程里各能力的结局](guide/09-commands.md#命令进程里各能力的结局)。
 
 候选集要求 Task execution capability，所以托管 Resident 的进程必须打开 Task 执行面，否则它会宣称 `resident_hosting` 却永远进不了自己的候选集，放置面对它恒为 degraded；这条约束在启动前判定，见 [推导默认值与键间约束](CONFIGURATION.md#推导默认值与键间约束)。
 

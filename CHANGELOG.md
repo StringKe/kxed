@@ -182,6 +182,7 @@
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `set_password(user, password)`，自己实现 `AccountAdmin` 的应用要补上；新增运维命令 `fly user password <username>`（破坏性，新密码取 stdin 第一行）。见 [account-admin-set-password](docs/UPGRADING.md#account-admin-set-password)。
 - `kxed::command` 的 `Output`、`Cell`、`CommandTier`、`ArgKind` 与 `RouteKind` 加 `#[non_exhaustive]`：跨 crate 的穷尽 `match` 加通配臂。见 [command-non-exhaustive](docs/UPGRADING.md#command-non-exhaustive)。
 - `task dead retry` 的 `--json` 从数组改为 `{items, next}`，`--all` 一次至多处理 10000 条并新增 `--after <cursor>` 续接；翻页中途的存储错误不再占一行没有 id 的记录，改为在已重放的行之后写到 stderr 并按该错误退出（存储不可用是 69，此前是 1）。`task dead purge` 中途失败时先输出已清除的 `purged`，再按该错误退出，此前不输出。见 [dead-letter-commands-bounded](docs/UPGRADING.md#dead-letter-commands-bounded)。
+- 命令进程里 `ctx.push` 从 `Ok(false)`、`ctx.broadcast` 从 `Ok(())` 改为 `Rejected(Reject::Closed)`（503，code `closed`）；`ctx.resident::<R>(id)` 上的调用立即返回 `ResidentCallError::Closed`（此前等完 `residents.call_retry` 后返回 `Unavailable`）；`#[dispatch]` 函数返回 `DispatchError::NoExecutor`。命令以 69 退出，stderr 附一行 note 指向「提交 Task」。见 [command-process-refusals](docs/UPGRADING.md#command-process-refusals)。
 
 ### 新增
 

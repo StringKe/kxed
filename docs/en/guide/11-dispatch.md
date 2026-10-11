@@ -136,7 +136,7 @@ A variant marked `#[call_failure(transparent, from)]` takes the class of the inn
 
 When `DispatchError` converts to `AppErr` it carries a code, for example 503 `dispatch_no_executor` for `NoExecutor`. The three common groups:
 
-- `Unavailable` and `NoExecutor` are `NotExecuted`: the function did not run, so resend after backing off.
+- `Unavailable` and `NoExecutor` are `NotExecuted`: the function did not run, so resend after backing off. Calling a `#[dispatch]` function in the command process of an operations command always gives `NoExecutor`, see [what each capability does in the command process](09-commands.md#what-each-capability-does-in-the-command-process).
 - `TooLarge`, `Encode` and the like are `Settled`: a resend gives the same result, so change the arguments or types.
 - `Timeout`, `Panic` and the like are `Indeterminate`: the function may have run, so only idempotent calls can be resent.
 

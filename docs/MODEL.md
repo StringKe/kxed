@@ -72,6 +72,8 @@ Plugin 在注册时 `declare` 依赖与顺序，生命周期是 `build -> start 
 
 `app`、`public` 和 `background` 是部署 preset，选择同一 binary 的不同运行能力，不是三种应用或公开节点类型。部署步骤见 [部署指南](../deploy/README.md)。
 
+同一个 binary 带子命令启动时不提供服务，而是执行一条运维命令后退出，例如查看死信或执行迁移。这个命令进程读服务用的同一份配置，但不领取 Task、不排 Cron、不托管 Resident、不接公开连接，也不加入集群。写进共享存储的操作照常生效，由服务进程接着执行；依赖在线连接或集群视图的调用只看到命令进程自己，所以在命令里在线查询为空，`push`、`broadcast`、Resident 调用与 `#[dispatch]` 被拒绝。各项调用的结局见 [运维命令教程](guide/09-commands.md#命令进程里各能力的结局)，分发规则与命令的两档见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。
+
 ## Livecell、SDUI 与 Fly
 
 Livecell 负责组件生命周期、浏览器协议、事件和状态恢复。SDUI 提供字段、布局、表格、动作和导航基础组件。独立 Fly crate 组合 Resource、CRUD、关联和 service 调用。

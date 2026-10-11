@@ -136,7 +136,7 @@ curl --silent -H 'content-type: application/json' -d '{"text":"cheap spam here"}
 
 `DispatchError` 转成 `AppErr` 时带 code，例如 `NoExecutor` 是 503 `dispatch_no_executor`。常见的三类：
 
-- `Unavailable`、`NoExecutor` 是 `NotExecuted`，函数没跑，退避后重发即可。
+- `Unavailable`、`NoExecutor` 是 `NotExecuted`，函数没跑，退避后重发即可。运维命令的命令进程里调用 `#[dispatch]` 函数总是 `NoExecutor`，见 [命令进程里各能力的结局](09-commands.md#命令进程里各能力的结局)。
 - `TooLarge`、`Encode` 这类是 `Settled`，重发得到同样结果，要改参数或类型。
 - `Timeout`、`Panic` 这类是 `Indeterminate`，函数可能已执行，只有幂等调用可以重发。
 

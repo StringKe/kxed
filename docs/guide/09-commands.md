@@ -174,17 +174,19 @@ order  7
 
 启动档命令在 App 的同一份配置上关掉 Task 执行、Cron 扫描、Resident 托管与公开连接，不加入集群，监听只开在回环的随机端口，`App::cron` 的声明不排程。命令体拿到 `AppCtx`，从中取 `TaskService` 等 state；返回后进程停机，执行中按 Ctrl-C 也会停机并以 130 退出。应用注册的 plugin 照常启动，带后台工作的 plugin 用 `CommandProcess::active(&ctx.app_state())` 判断自己在命令进程里：SeaORM 不自动迁移，Search 不启动同步 relay。
 
-写共享存储的能力有效，依赖在线连接或集群视图的能力只看到命令进程自己：
+写共享存储的能力有效，依赖在线连接或集群视图的出站调用被拒绝，在线查询只看到命令进程自己：
 
 | 调用 | 结局 |
 |---|---|
 | `ctx.submit(task)`、`TaskService` 的死信与 Cron 管理 | 有效：写进 `tasks.storage.url` 的共享存储，由服务进程执行 |
 | `ctx.emit(event)` | durable 订阅者各得到一条持久 Task，由服务进程执行；缺省与 `every_process` 订阅者只在命令进程本机执行，不到服务进程 |
-| `ctx.push(uid, event)` | 返回 `Ok(false)`：命令进程没有任何连接 |
-| `ctx.broadcast(topic, event)` | 没有投递对象，返回 `Ok`，没有人收到 |
+| `ctx.push(uid, event)` | 拒绝：`Rejected(Reject::Closed)`，503、code `closed`，命令以 69 退出；命令进程没有任何连接 |
+| `ctx.broadcast(topic, event)` | 拒绝：`Rejected(Reject::Closed)`，同上 |
+| `ctx.resident::<R>(id)` 的 `call` 与 `notify` | 拒绝：立即返回 `ResidentCallError::Closed`（code `resident_closed`，69），不等重试；命令进程不承载 Resident 也不在集群里 |
+| `#[dispatch]` 函数 | 拒绝：`DispatchError::NoExecutor`（code `dispatch_no_executor`，69），不在命令进程自己的状态上执行函数体 |
 | `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表 |
 
-要从命令里通知在线用户，提交一个 Task，在它的 `run` 里 `push` 或 `broadcast`，由服务进程执行。
+这四种调用被拒时 stderr 另有一行 note 说明是命令进程拒绝了它们；要通知在线用户或改服务进程里的状态，提交一个 Task，在它的 `run` 里做，由服务进程执行。
 
 读写进程内存储的命令以 69 拒绝，读命令也不输出空结果：命令进程没有与服务进程共享的 Task 存储时（应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，或 `tasks.storage.url` 是内存 SQLite）`task`、`cron` 命令与本机 `stat` 拒绝，`auth` 与 `session` 命令在进程内 store 上同样拒绝。`migrate`、`search` 与 `fly` 命令不做这项判定：`database.url` 是内存 SQLite 时它们在命令进程自己的空库上执行。
 

@@ -174,17 +174,19 @@ The closure of `App::plugins_with` runs in the service process and in every boot
 
 A boot command takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster, listens only on random loopback ports and does not schedule `App::cron` declarations. The command body receives an `AppCtx` and reads state such as `TaskService` from it; when it returns the process shuts down, and Ctrl-C during the command also shuts down and exits 130. Plugins the application registers start as usual, and plugins with background work check `CommandProcess::active(&ctx.app_state())`: SeaORM does not migrate automatically and Search does not start its sync relay.
 
-Capabilities that write to shared storage take effect; capabilities that depend on live connections or the cluster view only see the command process itself:
+Capabilities that write to shared storage take effect; outbound calls that depend on live connections or the cluster view are refused, and online queries only see the command process itself:
 
 | Call | Result |
 |---|---|
 | `ctx.submit(task)`, dead letter and Cron management on `TaskService` | Takes effect: written to the shared storage at `tasks.storage.url` and run by the service processes |
 | `ctx.emit(event)` | Each durable subscriber gets a persistent Task that the service processes run; default and `every_process` subscribers run only locally in the command process and never reach the service processes |
-| `ctx.push(uid, event)` | Returns `Ok(false)`: the command process has no connections |
-| `ctx.broadcast(topic, event)` | Has no one to deliver to, returns `Ok`, and nobody receives it |
+| `ctx.push(uid, event)` | Refused: `Rejected(Reject::Closed)`, 503 with code `closed`, and the command exits 69; the command process has no connections |
+| `ctx.broadcast(topic, event)` | Refused: `Rejected(Reject::Closed)`, as above |
+| `call` and `notify` on `ctx.resident::<R>(id)` | Refused: returns `ResidentCallError::Closed` at once (code `resident_closed`, 69) without waiting for retries; the command process hosts no Resident and is not in the cluster |
+| A `#[dispatch]` function | Refused: `DispatchError::NoExecutor` (code `dispatch_no_executor`, 69); the body does not run on the command process's own state |
 | `is_online`, `online_count`, `topic_members` | An empty view: `false`, 0 and an empty list |
 
-To notify online users from a command, submit a Task and `push` or `broadcast` in its `run`; a service process runs it.
+When one of these four calls is refused, stderr carries one more note saying the command process refused it; to notify online users or change state in the service processes, submit a Task and do it in its `run`, which a service process runs.
 
 Commands that read or write process-local storage are refused with 69, and read commands do not print an empty result either: when the command process has no Task storage shared with the service processes (the app declares no Task and no durable subscriber so the storage is not opened, TaskPlugin runs in its in-memory mode, or `tasks.storage.url` is an in-memory SQLite) the `task` and `cron` commands and the local `stat` are refused, and so are the `auth` and `session` commands on a process-local store. The `migrate`, `search` and `fly` commands do not make this check: when `database.url` is an in-memory SQLite they run on the command process's own empty database.
 
