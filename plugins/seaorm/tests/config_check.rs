@@ -1,4 +1,4 @@
-//! 部署漏注入 `database.url` 时 section 没有任何取值，`KXED_CONFIG_CHECK` 预检与 start 要给出同一个结论。
+//! 部署漏注入 `database.url` 时 section 没有任何取值，`config check` 预检与 start 要给出同一个结论。
 
 use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, ProcessLocalProbe};
 use kxed_core::ConfigLoader;

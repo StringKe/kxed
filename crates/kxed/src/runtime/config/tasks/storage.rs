@@ -92,6 +92,16 @@ impl TaskStorageBackend {
             Self::Redis(config) => plugin.with_redis_storage(config),
         }
     }
+
+    /// 只给 URL 的 scheme，凭据与主机不出现在命令输出里。
+    pub(crate) fn scheme(&self) -> &str {
+        let url = match self {
+            Self::Sql(config) => config.url.expose_secret(),
+            #[cfg(feature = "task-redis")]
+            Self::Redis(config) => config.url.expose_secret(),
+        };
+        url.split_once(':').map_or(url, |(scheme, _)| scheme)
+    }
 }
 
 pub(super) fn defaults() -> serde_json::Value {

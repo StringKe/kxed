@@ -39,6 +39,7 @@ pub(crate) fn track_http_requests(
         runtime,
         grpc,
         isolate_operations: matches!(listener, HttpListener::Business),
+        operations_listener: matches!(listener, HttpListener::Operations),
         body_limit: DefaultBodyLimit::max(max_body),
     })))
 }
@@ -71,6 +72,8 @@ struct Admission {
     /// 只承载业务路由的端口在准入之前对 operations 路径回 404：慢读的 GET /metrics 不能耗尽与
     /// management 端口共享的 operations 信号量，让那边的 /readyz 直接 503。
     isolate_operations: bool,
+    /// management 监听上的 `/stat` 与探针同属运维请求，不占业务 permit、drain 期间仍可回答。
+    operations_listener: bool,
     /// 单独一层 `DefaultBodyLimit` 每个请求要多装箱一次 route future；空请求体用不到这个上限，只给带 body 的请求写入。
     body_limit: DefaultBodyLimit,
 }
@@ -91,7 +94,8 @@ where
         let shared = &*self.admission;
         let runtime = &shared.runtime;
         let path = request.uri().path();
-        let operations = is_operations_path(path);
+        let operations =
+            is_operations_path(path) || (shared.operations_listener && path == "/stat");
         if operations && shared.isolate_operations {
             return AdmittedResponse::finished(operations_not_found());
         }

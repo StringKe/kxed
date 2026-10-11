@@ -6,7 +6,7 @@
 
 ## 产品边界
 
-- kxed 是普通 Rust backend framework，不是 CLI、生成器或独立分布式产品。
+- kxed 是普通 Rust backend framework，不是通用 CLI 框架、生成器或独立分布式产品；应用 binary 自带的运维命令见 [运维命令教程](docs/guide/09-commands.md)。
 - `kxed` 是官方便利组装，不是强制依赖边界；应用可以直接组合 capability crate、官方 Plugin package 和第三方 Plugin。
 - N=1 与 N>1 使用同一源码、binary、facade 和 handler，应用不选择 node identity、工作迁移或选主。
 - Fabric 是 Plugin 下方的 runtime substrate，不是 Plugin。启动和退出顺序始终是 `Fabric boot -> Plugin lifecycle -> Plugin shutdown -> Fabric shutdown`。
@@ -169,7 +169,7 @@ all-features 与 default features 共用默认 `target/`：feature 组合、prof
 
 测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。
 
-example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `KXED_CONFIG_CHECK=1` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
+example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `config check` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
 
 教程代码由 `guide-check` 步编译验证：`tools/xtask/src/guide_check/catalog.rs` 按文件名发现 [`docs/guide/`](docs/guide/README.md) 下的每篇 `NN-<主题>.md`（编号必须从 01 连续），再加上 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 与 [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 两份单文件教程，每份按固定句式重建成一个独立工程，写到 `target/guide-check/<name>`（分篇的 `<name>` 是 `guide-<文件名>`，如 `guide-04-tasks`；每次先清空）。`cargo xtask guide-check` 不带参数时跑全部教程，改一篇时用 `cargo xtask guide-check --only docs/guide/04-tasks.md` 只验这一篇，`--only` 可重复给出。各工程的 package 名不能重复。重建时把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与以文件路径结尾的标题（如 `## N. P`、`### 1.3 src/main.rs`）给出整份文件，fence 上方紧挨的 `<!-- 不编译：理由 -->` 注释行不算标记行；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。标记行里第一个带扩展名的反引号词被当作文件路径，`database.url` 这类配置键也算，所以配置键与文件路径不要写在同一个标记行里。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证全部教程。
 
@@ -178,7 +178,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | 标记 | 作用 |
 |---|---|
 | ```` ```bash run ```` | 若干 `KEY=VALUE` 后接 `cargo run`，启动构建好的 binary；与已在运行的进程 HTTP 地址相同时先停掉旧进程，即「改配置后重启」 |
-| ```` ```bash exec ```` | 在工程目录用 `sh -c` 执行，退出码非零即失败；`websocat ws://...` 由 guide-check 自带的 WebSocket 客户端代替，本机不需要装 websocat |
+| ```` ```bash exec ```` | 在工程目录用 `sh -c` 执行，退出码非零即失败；`websocat ws://...` 由 guide-check 自带的 WebSocket 客户端代替，本机不需要装 websocat；`cargo run -- <command>` 换成已构建的 binary 执行，用于验证应用自带的运维命令 |
 | ```` ```text input ```` | 紧跟 `websocat` 命令，每行作为一个文本帧发送 |
 | ```` ```text output ```` | 上一条 `exec` 的预期输出，逐行比对，行尾空白与末尾空行不计；`<n>` 匹配一个正整数 |
 | `<!-- guide-check: stop 127.0.0.1:<port> -->` | 停掉 HTTP 监听在该地址的进程 |

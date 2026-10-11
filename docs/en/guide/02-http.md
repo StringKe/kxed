@@ -104,7 +104,7 @@ Handlers are plain axum handlers and return anything that implements `IntoRespon
 
 `#[derive(ConfigSection)]` registers this struct as one section of the configuration. The namespace is the snake_case type name without the `Config` suffix, `chat` here; to change it write `#[config(namespace = "..")]`.
 
-A field with `#[config(default = ..)]` has a default value, checked at compile time against the field type; a field without a default is required, and a missing one fails startup with an error that names the key and its environment variable. The `check` function runs once in the `KXED_CONFIG_CHECK=1` config check and once at startup, and the text it returns goes into the same configuration error.
+A field with `#[config(default = ..)]` has a default value, checked at compile time against the field type; a field without a default is required, and a missing one fails startup with an error that names the key and its environment variable. The `check` function runs once in the `config check` command and once at startup, and the text it returns goes into the same configuration error.
 
 `main` does not need to read configuration first: every section compiled into the binary is read and validated before startup. Value sources and precedence are in [Configuration](08-config.md).
 
@@ -132,14 +132,14 @@ Expected output:
 
 | Task | How to write it on `kxed::http::Router` |
 |---|---|
-| Register a route | `route(path, get(h))`, or the shorthands `get`, `post`, `put`, `patch` and `delete(path, h)`; `route` takes axum's `MethodRouter` |
+| Register a route | `route(path, get(h))`, or the shorthands `get`, `post`, `put`, `patch` and `delete(path, h)`; `route` takes the `MethodRoute` returned by the prelude's `get`, `post` and so on, which records the methods so `./app routes` can list them; call `.into_axum()` to hand one to a native `kxed::axum::Router` |
 | WebSocket | `ws(path, handler)`, the same as `App::ws` |
 | tower or axum middleware | `map_axum(\|routes\| routes.layer(..))`; the closure receives a `kxed::axum::Router`, on which `layer`, `route_layer` and `fallback` are called |
 | Mount a group of sub-routes | `nest_axum(prefix, axum_router)` |
 | Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
 | Response for unmatched paths | `fallback(handler)` |
 
-Combinations that make axum panic, such as registering the same method on the same path twice or the same path shape with different parameter names (`/notes/{id}` and `/notes/{note}`), become a startup error whichever form you use: the per-path forms such as `route`, `get` and `post` report `conflicting HTTP route <path>: ..`, and `map_axum`, `merge_axum`, `nest_axum`, `fallback` and `App::axum_router` report `conflicting axum router: ..`. The `KXED_CONFIG_CHECK` preflight lists them too; see the checks in the [configuration reference](../../CONFIGURATION.md#检查项).
+Combinations that make axum panic, such as registering the same method on the same path twice or the same path shape with different parameter names (`/notes/{id}` and `/notes/{note}`), become a startup error whichever form you use: the per-path forms such as `route`, `get` and `post` report `conflicting HTTP route <path>: ..`, and `map_axum`, `merge_axum`, `nest_axum`, `fallback` and `App::axum_router` report `conflicting axum router: ..`. The `config check` command lists them too; see the checks in the [configuration reference](../../CONFIGURATION.md#检查项).
 
 axum's `layer` wraps only the routes registered when it is called, so `map_axum` goes after the routes; for middleware that only one route or one group of routes uses, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware). `kxed::tower_http` comes with the `trace`, `timeout` and `limit` layers by default. SSE, file uploads and static files are in [HTTP extras](14-http-extras.md), TLS and HTTP/2 in [TLS and gRPC](15-tls-grpc.md).
 
@@ -162,7 +162,7 @@ async fn no_store(request: Request, next: Next) -> Response {
 App::new().routes(|router| {
     router
         .route("/", get(index))
-        .nest_axum("/admin", kxed::axum::Router::new().route("/stats", get(stats)))
+        .nest_axum("/admin", kxed::axum::Router::new().route("/stats", get(stats).into_axum()))
         .map_axum(|routes| routes.layer(from_fn(no_store)));
 });
 ```
@@ -219,8 +219,8 @@ App::new().routes(|router| {
         .nest_axum(
             "/admin",
             kxed::axum::Router::new()
-                .route("/stats", get(stats))
-                .route("/users", get(users))
+                .route("/stats", get(stats).into_axum())
+                .route("/users", get(users).into_axum())
                 .route_layer(from_fn(audit)),
         );
 });
@@ -228,7 +228,7 @@ App::new().routes(|router| {
 
 | Scope | How |
 |---|---|
-| One route | Put the middleware on the `MethodRouter`: `get(h).layer(..)`, independent of registration order |
+| One route | Put the middleware on the `MethodRoute`: `get(h).layer(..)`, independent of registration order |
 | A group of routes | Register the group on a `kxed::axum::Router`, call `route_layer(..)` last, then mount it with `nest_axum(prefix, ..)` |
 | Every business route | `map_axum(\|routes\| routes.layer(..))` after every `route`, see [Routes and errors](#routes-and-errors) |
 
@@ -360,9 +360,9 @@ This test lives in the binary's own modules: put it in `src/tests.rs`, start the
 
 When a test needs to set a configuration key, override it on `kxed::testing::config()`; the loopback binds and the in-memory storage stay in place:
 
-<!-- not compiled: a fragment; app and TOKEN are defined by the test, the complete usage is src/tests.rs of the task-queues example -->
+<!-- not compiled: a fragment; app and SECRET are defined by the test -->
 ```rust,ignore
-let loader = kxed::testing::config().with_override("task_queues.admin_token", TOKEN)?;
+let loader = kxed::testing::config().with_override("auth.jwt.secret", SECRET)?;
 let running = kxed::testing::TestApp::start(app.config(loader)).await?;
 ```
 

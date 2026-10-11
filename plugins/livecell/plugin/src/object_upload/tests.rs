@@ -241,7 +241,7 @@ async fn an_invalid_prefix_fails_the_build() {
     assert!(error.to_string().contains("prefix"), "{error}");
 }
 
-/// 部署漏配整段 `livecell.uploads` 时 section 没有任何取值，`KXED_CONFIG_CHECK` 预检与 build 要给出同一个结论。
+/// 部署漏配整段 `livecell.uploads` 时 section 没有任何取值，`config check` 预检与 build 要给出同一个结论。
 #[tokio::test]
 async fn a_missing_token_key_fails_the_config_check_and_the_build_alike() {
     use crate::LivecellPlugin;

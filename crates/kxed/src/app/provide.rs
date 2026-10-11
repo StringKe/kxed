@@ -41,7 +41,7 @@ impl App {
     }
 
     /// 与 [`App::provide`] 相同，值由配置构造：`|config| Ok(config.config::<MailConfig>()?.mailer())`。
-    /// 闭包同步执行、不做 I/O，`KXED_CONFIG_CHECK` 预检同样执行它并报出同一条错误；要连库的依赖放进 [`App::plugins_with`]。
+    /// 闭包同步执行、不做 I/O，`config check` 预检同样执行它并报出同一条错误；要连库的依赖放进 [`App::plugins_with`]。
     #[track_caller]
     pub fn provide_with<T, F>(mut self, build: F) -> Self
     where
@@ -143,10 +143,11 @@ fn provided_type<T: 'static>() -> ProvidedType {
 }
 
 /// 与 `start` 里 `provide_framework_state` 注入的、应用能写出类型的 state 保持一致。
-fn framework_states() -> [ProvidedType; 5] {
+fn framework_states() -> [ProvidedType; 6] {
     [
         provided_type::<ConfigRepository>(),
         provided_type::<kxed_core::WsRoutes>(),
+        provided_type::<kxed_core::command::StatSections>(),
         provided_type::<kxed_core::HttpDrainSignal>(),
         provided_type::<kxed_core::HttpBodyLimit>(),
         provided_type::<kxed_core::ProcessTopology>(),

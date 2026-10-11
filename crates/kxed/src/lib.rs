@@ -83,7 +83,7 @@ pub use kxed_core::{access, AppCtx, CallFailure};
 )]
 pub use kxed_plugin_seaorm::audit;
 
-/// `config/**/*.toml`（文件路径即 namespace）、`config/environments/<KXED_ENV>/`、`.env` 与 `KXED__*` 环境变量合成的配置，以及 `KXED_CONFIG_CHECK` 预检报告。
+/// `config/**/*.toml`（文件路径即 namespace）、`config/environments/<KXED_ENV>/`、`.env` 与 `KXED__*` 环境变量合成的配置，以及 `./app config check` 的预检报告。
 pub mod config {
     pub use crate::app::config_check::{ConfigReport, DeclaredName, NameKind};
     pub use kxed_core::{
@@ -92,10 +92,20 @@ pub mod config {
     };
 }
 
+/// 应用 binary 自带的运维命令：`#[derive(Command)]` 声明参数与路径，`impl Command` 写命令体，结果用 [`Output`](command::Output) 返回，
+/// 由框架按 `--json` 渲染成表格或 JSON。[`usage_error`](command::usage_error) 让命令以 64 退出，
+/// [`command_group!`] 给命令组写 `--help` 里的说明。
+pub mod command {
+    pub use kxed_core::command::{
+        usage_error, Cell, Command, CommandProcess, Output, Record, Table, USAGE_CODE,
+    };
+}
+pub use kxed_core::command_group;
+
 /// HTTP 路由、请求上下文、SSE 与 handler 常用 extractor。
 pub mod http {
     pub use crate::protocol::http::sse;
-    pub use crate::protocol::Router;
+    pub use crate::protocol::{delete, get, head, options, patch, post, put, MethodRoute, Router};
     pub use axum::http::StatusCode;
     pub use kxed_core::{HttpDrainSignal, RequestContext};
 
@@ -246,6 +256,7 @@ pub use kxed_macros::{event, handles, on, resident, task};
 /// 让同一份宏展开既能落在 `kxed::__private`，也能落在直接依赖的 capability crate 上。
 #[doc(hidden)]
 pub mod __private {
+    pub use crate::app::cli::{exit_code, record_argv};
     pub use crate::app::supervised::run_main;
     pub use crate::mailbox::{
         dispatch_error_from_reject, dispatch_local_until, dispatch_remote, dispatch_remote_until,
@@ -258,6 +269,7 @@ pub mod __private {
     pub use crate::serialization::postcard_bytes_prefixed;
     pub use bytes::Bytes;
     pub use inventory;
+    pub use kxed_core::command;
     pub use kxed_core::{config_section, ConfigCheckOutcome, ConfigError, ConfigSection};
     pub use kxed_core::{
         key_of, AppCtx, AppErr, CallFailure, FailureClass, SectionCheck, WireShape, WireSurface,

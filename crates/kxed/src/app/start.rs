@@ -24,7 +24,7 @@ pub(super) enum Startup {
 }
 
 impl App {
-    /// 启动全部 plugin 与监听，ready 后返回 [`Running`]；不注册停机信号，停机由调用方 `shutdown`。一次性管理命令用 [`App::run_command`]。
+    /// 启动全部 plugin 与监听，ready 后返回 [`Running`]；不注册停机信号，停机由调用方 `shutdown`。一次性运维命令写 `#[derive(Command)]`。
     /// # Errors
     /// 配置非法、监听绑定失败、任一 plugin 启动失败或 Cron 排程失败时，先对已启动的 plugin 收尾再返回错误。
     pub async fn start(self) -> Result<Running> {
@@ -63,9 +63,9 @@ impl App {
                 .iter()
                 .flat_map(super::builder::DeclaredPlugin::config_reader_ids),
         );
-        let section_errors = super::config_report::claim_sections(&repository, &registered);
+        let section_errors = kxed_core::check_registered_sections(&repository, &registered);
         if !section_errors.is_empty() {
-            return Err(section_errors.join("; ").into());
+            return Err(super::cli::exit::ConfigErrors(section_errors).into());
         }
         super::config_report::check_unclaimed(&repository, strict_config)?;
         self.build_configured(&repository)?;
@@ -98,6 +98,7 @@ impl App {
         plugins.hold_app_guard(app_guard)?;
         plugins.provide_framework_state(repository)?;
         plugins.provide_framework_state(kxed_core::WsRoutes::default())?;
+        plugins.provide_framework_state(kxed_core::command::StatSections::default())?;
         plugins.provide_framework_state(kxed_core::HttpDrainSignal::default())?;
         plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(
             transport.http_max_body_bytes,

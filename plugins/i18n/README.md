@@ -18,7 +18,7 @@
 | `i18n.default_locale` | `en` | 协商失败时的语言，也是缺 key 时的第一个回退语言 |
 | `i18n.supported` | `[]` | 可协商的语言；为空时取 `dir` 下全部子目录，`default_locale` 的目录必须在其中；非空时必须包含默认语言，其中每种语言都要有目录 |
 
-三个键都要在集群内一致。下列情况启动失败，`KXED_CONFIG_CHECK=1` 预检给出同一条错误：目录不存在或下面没有任何 `<locale>/*.ftl`，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言没有目录，默认语言不在集合里。
+三个键都要在集群内一致。下列情况启动失败，`config check` 预检给出同一条错误：目录不存在或下面没有任何 `<locale>/*.ftl`，子目录名不是 BCP 47 标签，FTL 有语法错误或重复定义，`supported` 里的语言没有目录，默认语言不在集合里。
 
 `supported` 留空时只建 `locales/zh-CN/` 而不建 `locales/en/` 会启动失败，因为默认语言 `en` 没有目录。只做中文时把 `i18n.default_locale` 改成 `zh-CN`；同时提供英文时两个目录都建。
 

@@ -75,7 +75,7 @@ sudo install -d -o root -g kxed -m 0750 /etc/kxed/config/environments/production
 
 overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `auth.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `auth.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
 
-`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/auth.toml` 可读，再以 `KXED_CONFIG_CHECK=1` 运行同一个 binary 预检全部配置，密钥缺失或为空时预检把 `config check: FAIL` 报告写进 journal，服务不启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
+`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/auth.toml` 可读，再运行同一个 binary 的 `config check` 预检全部配置，密钥缺失或为空时预检把 `config check: FAIL` 报告写进 journal，服务不启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
 
 ```bash
 key="$(openssl rand -base64 48 | tr -d '\n')"

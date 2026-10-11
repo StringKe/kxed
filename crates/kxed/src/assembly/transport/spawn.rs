@@ -124,7 +124,7 @@ impl TransportPlugin {
         );
         if let Some((mgmt_listener, _)) = management_listener {
             let router = track_http_requests(
-                health,
+                health.merge(bound_operations(super::super::node_stat::router(&runtime)?)),
                 runtime.clone(),
                 self.grpc.clone(),
                 HttpListener::Operations,

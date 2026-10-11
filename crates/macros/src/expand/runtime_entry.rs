@@ -29,7 +29,8 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream, entry: &str) -> Token
     quote!(#[#kxed::tokio::#target(#args)] #item).into()
 }
 
-/// `#[kxed::main] async fn main()`：运行时由 facade 的 `run_main` 建立与关闭，停机等待上限也在那里，应用只有这一种入口写法。
+/// `#[kxed::main] async fn main() -> kxed::Result<()>`：运行时由 facade 的 `run_main` 建立与关闭，命令行交给 `App::run` 分发，
+/// 退出码由 `exit_code` 统一给出，应用只有这一种入口写法；返回类型由 `exit_code` 的签名在类型检查时约束。
 pub(crate) fn expand_main(attr: TokenStream, item: TokenStream) -> TokenStream {
     let facade = match facade_path() {
         Ok(path) => path,
@@ -62,6 +63,14 @@ pub(crate) fn expand_main(attr: TokenStream, item: TokenStream) -> TokenStream {
             .to_compile_error()
             .into();
     }
+    if matches!(sig.output, syn::ReturnType::Default) {
+        return syn::Error::new_spanned(
+            sig,
+            "#[kxed::main] requires `async fn main() -> kxed::Result<()>`; return the result of App::run",
+        )
+        .to_compile_error()
+        .into();
+    }
     let private = &facade.private;
     let kxed = &facade.tokens;
     let built = build_unix_secs();
@@ -69,10 +78,12 @@ pub(crate) fn expand_main(attr: TokenStream, item: TokenStream) -> TokenStream {
     let body = &input.block;
     let block: syn::Block = syn::parse_quote!({
         async fn __kxed_main() #output #body
+        #private::record_argv(::std::env::args_os());
         #kxed::App::__record_build_generation(#built);
-        #private::run_main(__kxed_main())
+        #private::exit_code(#private::run_main(__kxed_main()))
     });
     input.sig.asyncness = None;
+    input.sig.output = syn::parse_quote!(-> ::std::process::ExitCode);
     *input.block = block;
     quote!(#input).into()
 }

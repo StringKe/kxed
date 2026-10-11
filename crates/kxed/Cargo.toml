@@ -71,11 +71,15 @@ templates = ["dep:kxed-plugin-templates"]
 templates-autoreload = ["templates", "kxed-plugin-templates/autoreload"]
 
 [dependencies]
+anstream = { workspace = true, features = ["auto"] }
+anstyle = { workspace = true, features = ["std"] }
 arc-swap = { workspace = true, default-features = true }
 axum = { workspace = true, default-features = true, features = ["ws"] }
 blake3 = { workspace = true, default-features = true }
 bytes = { workspace = true, default-features = true }
 ciborium.workspace = true
+clap = { workspace = true, features = ["std", "help", "usage", "error-context", "suggestions", "color", "string"] }
+comfy-table.workspace = true
 const-hex = { workspace = true, default-features = true }
 inventory = { workspace = true, default-features = true }
 kxed-core.workspace = true
@@ -101,8 +105,8 @@ kxed-plugin-templates = { workspace = true, optional = true }
 futures-util = { workspace = true, default-features = true }
 http-body = { workspace = true, default-features = true }
 humantime-serde = { workspace = true, default-features = true }
-hyper = { version = "1", features = ["http1", "server"] }
-hyper-util = { version = "0.1", features = ["service", "tokio"] }
+hyper = { version = "1", features = ["http1", "server", "client"] }
+hyper-util = { version = "0.1", features = ["service", "tokio", "client-legacy", "http1"] }
 ipnet = { workspace = true, default-features = true }
 metrics = { workspace = true, default-features = true }
 metrics-exporter-prometheus.workspace = true

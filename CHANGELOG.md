@@ -162,11 +162,19 @@
 - session：`SessionBackend` 的方法改为 `async fn`，不再需要 `#[async_trait]`；删除 `kxed_plugin_session::async_trait` 与 `kxed::plugins::session::async_trait` 再导出。见 [session-backend-async](docs/UPGRADING.md#session-backend-async)。
 - Livecell：`NavigationAuthorizer::authorize` 改为 `async fn`，`LivecellRuntime::navigation_authorizer` 改收 `impl NavigationAuthorizer`，删除 `NavigationDecisionFuture`；`NavigationItem::visible_for` 改收 `Fn(Viewer) -> impl Future` 的普通闭包，`NavigationVisibility`、`NavigationAccessFuture` 不再公开；不再公开 `AccountFuture`、`UploadFuture`、`UploadDiscardFuture`。见 [livecell-navigation-async](docs/UPGRADING.md#livecell-navigation-async)。
 - 认证 SPI：`IdentityRevalidation::new` 的闭包与 `still_valid` 新增参数 `Initiator`（`Client` 记录活动，`Server` 只复查，不延长闲置期限）。见 [identity-revalidation-initiator](docs/UPGRADING.md#identity-revalidation-initiator)。
+- 应用 binary 自带运维命令：删除 `KXED_CONFIG_CHECK`，预检改为 `./app config check`；删除 `App::run_command`，命令改写 `#[derive(Command)]`；`#[kxed::main]` 只接受 `async fn main() -> kxed::Result<()>`，serve 启动时的配置错误退出 78；命令进程的日志写 stderr、缺省 `warn`。见 [commands](docs/UPGRADING.md#commands)。
+- prelude 与 `kxed::http` 的 `get`、`post` 等返回 `kxed::http::MethodRoute`，`Router::route` 只收 `MethodRoute`，交给原生 axum `Router` 时写 `.into_axum()` 或用 `kxed::axum::routing::*`。见 [method-route](docs/UPGRADING.md#method-route)。
 - Fabric 新增 `KIND_NODE_STAT = 31`，`KIND_RESERVED` 提到 32、`DISPATCH_KIND` 变为 33，`HELLO_VERSION` 抬到 12，新旧版本进程建不成 session，滚动升级须整批替换。见 [node-stat-kind](docs/UPGRADING.md#node-stat-kind)。
 - `NewAccount` 从 `fly::seaorm::account` 移到 `fly::account`。见 [fly-new-account-path](docs/UPGRADING.md#fly-new-account-path)。
 - `CronReadError` 新增 `UnknownTask(String)` 并去掉 `Copy`；`TaskStore` 新增带缺省实现的 `dead_census`。见 [cron-read-error-not-copy](docs/UPGRADING.md#cron-read-error-not-copy)。
+- `SeaOrmPlugin::migrate` 登记的迁移在命令进程里不自动执行，改用 `migrate up`。见 [seaorm-command-process](docs/UPGRADING.md#seaorm-command-process)。
 
 ### 新增
+
+- 运维命令：内建 `about`、`routes`、`config check`、`config show`（secret 显示 `<redacted>`）、`event list`、`resident list`、`stat`、`task list/show/cancel`、`task dead list/retry/purge`、`cron list/run`，选入的 plugin 另带 `migrate status/up/down`（需要 `seaorm-migration`）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`；全局选项 `--json`、`--color`、`--env`、`-v`，退出码 0/1/64/69/70/78/130；测试用 `App::call(argv)`。写法见 [运维命令教程](docs/guide/09-commands.md)。
+- `kxed-core` 新增 `command` 模块（`Command`、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`StatSections`、`RouteInfo`）、`command_group!` 与 `Plugin::routes`；`#[derive(Command)]` 支持 `about`、`help` 与 `range = 1..=N`，`Output::failed` 表达部分失败；`#[derive(ConfigSection)]` 识别 `Secret`、`SecretString` 字段并支持 `#[config(secret)]` 与结构体上的 `secret_keys`，`config_section!` 新增 `secret_keys`。
+- management 监听新增只读 `GET /stat` 与 `?cluster=1`，`stat --remote` 与 `--cluster` 读它。
+- `TaskService` 新增 `inspect_any`、`cancel_any`、`cron_schedules_named`、`trigger_cron`、`dead_census`；SeaORM 新增 `SeaOrmMigrations`、`MigrationState`、`down_serialized`；Session 的 `SessionBackend` 新增缺省 `count`；Fly 新增 `AccountAdmin` 与 `AccountService::admin`。
 
 - 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
 - 授权：`Grants::roles_only(roles)` 与 `Grants::permissions_only(permissions)` 构造只有角色或只有权限的 `Grants`。
@@ -512,6 +520,8 @@
 - `SECURITY.md` 与 LIVECELL 第 8 节补充上传文件同源下发规则（`Content-Disposition: attachment`、服务端白名单 `Content-Type`、`nosniff`，内联预览改用 `signed_url`），并写明 `exempt_sources` 默认豁免回环，同机代理后单客户端上限要在代理上配置。
 
 ### 仓库
+
+- 示例改用运维命令：task-queues 删除 `/admin/tasks/*` 路由、`task_queues.admin_token` 配置段与 `replay-dead-letters` 分支，改用内建 `task dead` 与 `cron list`；plugin-stack 的 `touch-note` 改为 `notes touch <id>`；mailer 的 `token` 改为离线命令；full-backend 的 `ENTRYPOINT` 与部署模板、systemd unit 的预检改为 `config check`。guide-check 的 `bash exec` 把 `cargo run -- <command>` 换成已构建的 binary 执行。
 
 - `cargo xtask docs-check` 新增规则 `config_defaults`：同一个配置键出现在多张带缺省值列的键表里（配置参考、plugin README、教程）时，以行内代码写出的缺省值必须相同，失败信息列出全部位置；细节归属表写明框架配置键的主参考是配置参考，官方 plugin 的配置键以该 plugin README 的键表为准，`auth.stateful.*` 以认证合同为准。
 - fuzz 新增 target `dispatch_envelope`，覆盖跨进程 dispatch 帧的拆键与信封解码。

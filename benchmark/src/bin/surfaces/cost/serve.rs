@@ -21,7 +21,7 @@ pub(crate) async fn serve(mode: &str, entered: Instant) -> Result<(), String> {
             let running = App::new()
                 .config(config(&[])?)
                 .routes(|routes| {
-                    routes.route("/cost", get(usage));
+                    routes.route("/cost", kxed::http::get(usage));
                 })
                 .ws("/ws", hold_kxed)
                 .start()

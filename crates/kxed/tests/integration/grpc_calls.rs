@@ -7,6 +7,7 @@ use axum::http::uri::PathAndQuery;
 use bytes::Bytes;
 use futures_util::{stream, Stream, StreamExt};
 use kxed::app::Running;
+use kxed::axum::routing::post;
 use kxed::prelude::*;
 use std::future::Future;
 use std::pin::Pin;

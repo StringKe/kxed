@@ -83,7 +83,7 @@ impl ProcessLocalUse {
 
 impl ProcessTopology {
     /// 启动时已在集群里、又没经 `fabric.allow_process_local` 承认的面拒绝启动；
-    /// plugin 的 build/start 与 `KXED_CONFIG_CHECK` 预检共用这一判定。
+    /// plugin 的 build/start 与 `config check` 预检共用这一判定。
     pub fn check_process_local(&self, uses: &[ProcessLocalUse]) -> Result<(), PluginError> {
         let denied: Vec<_> = uses
             .iter()

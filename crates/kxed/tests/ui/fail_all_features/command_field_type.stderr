@@ -1,0 +1,52 @@
+error[E0277]: the trait bound `Duration: FromStr` is not satisfied
+ --> tests/ui/fail_all_features/command_field_type.rs:8:9
+  |
+5 | #[derive(Command)]
+  |          ------- required by a bound introduced by this call
+...
+8 |     by: std::time::Duration,
+  |         ^^^^^^^^^^^^^^^^^^^ the trait `FromStr` is not implemented for `Duration`
+  |
+  = help: the following other types implement trait `FromStr`:
+            AmazonS3ConfigKey
+            AssociatedData
+            Authority
+            Braced
+            ByteString
+            CString
+            ClientConfigKey
+            Cookie<'static>
+          and $N others
+note: required by a bound in `ParsedArgs::required`
+ --> $WORKSPACE/crates/core/src/command/args.rs
+  |
+  |     pub fn required<T>(&self, name: &'static str) -> Result<T, ArgError>
+  |            -------- required by a bound in this associated function
+  |     where
+  |         T: FromStr,
+  |            ^^^^^^^ required by this bound in `ParsedArgs::required`
+
+error[E0277]: the trait bound `Duration: FromStr` is not satisfied
+ --> tests/ui/fail_all_features/command_field_type.rs:8:9
+  |
+8 |     by: std::time::Duration,
+  |         ^^^^^^^^^^^^^^^^^^^ the trait `FromStr` is not implemented for `Duration`
+  |
+  = help: the following other types implement trait `FromStr`:
+            AmazonS3ConfigKey
+            AssociatedData
+            Authority
+            Braced
+            ByteString
+            CString
+            ClientConfigKey
+            Cookie<'static>
+          and $N others
+note: required by a bound in `kxed_core::command::validate_as`
+ --> $WORKSPACE/crates/core/src/command/args.rs
+  |
+  | pub fn validate_as<T>(value: &str) -> Result<(), String>
+  |        ----------- required by a bound in this function
+  | where
+  |     T: FromStr,
+  |        ^^^^^^^ required by this bound in `validate_as`

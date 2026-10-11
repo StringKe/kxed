@@ -32,14 +32,32 @@ pub(crate) fn require_auth(mut loader: ConfigLoader) -> kxed::Result<ConfigLoade
     Ok(loader)
 }
 
-/// `token` 命令不启动 App，从同一组配置来源读出校验用的密钥来签发；缺密钥时 section 校验已经报错。
-pub(crate) fn jwt_secret(loader: ConfigLoader) -> kxed::Result<SecretString> {
-    let auth = require_auth(loader)?.load()?.config::<AuthConfig>()?;
-    Ok(auth
-        .jwt
-        .secret
-        .clone()
-        .ok_or("auth.jwt.secret is not set")?)
+/// 用服务进程校验 token 的同一把密钥，签发 10 分钟有效的本机演示 token。
+///
+/// 离线命令：只读配置，不启动 plugin、不连 SMTP。生产环境由账户服务签发 token。
+#[derive(Command)]
+#[command(name = "token", offline)]
+pub(crate) struct IssueToken {
+    /// JWT subject，即用户 id
+    subject: String,
+    /// 写进 `email` claim 的收件地址
+    email: String,
+}
+
+impl Command for IssueToken {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let failed = |message: String| AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, message);
+        let auth = ctx
+            .config::<AuthConfig>()
+            .map_err(|error| failed(error.to_string()))?;
+        let secret: &SecretString = auth
+            .jwt
+            .secret
+            .as_ref()
+            .ok_or_else(|| failed("auth.jwt.secret is not set".to_owned()))?;
+        let token = sign(secret.expose_secret(), &self.subject, &self.email).map_err(failed)?;
+        Ok(Output::text(token))
+    }
 }
 
 /// 收件人是请求者本人：返回 JWT subject 与它的 `email` claim。

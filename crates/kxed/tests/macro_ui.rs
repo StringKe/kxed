@@ -18,6 +18,10 @@ fn macro_contract_diagnostics_all_features() {
     trybuild::TestCases::new().compile_fail("tests/ui/fail_all_features/*.rs");
 }
 
+#[path = "ui/pass/command_derive.rs"]
+#[allow(dead_code)]
+mod command_derive;
+
 #[path = "ui/pass/config_section_derive.rs"]
 #[allow(dead_code)]
 mod config_section_derive;

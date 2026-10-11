@@ -16,6 +16,7 @@ filter = '''
 | (package(kxed-smoke) & binary(process) & test(one_signal_during_terminal_failure_shutdown_does_not_force_exit))
 | (package(kxed) & binary(residents) & (test(/^resident_shutdown_result::/) | test(/^shutdown_budget_matrix::/)))
 | (package(kxed) & kind(lib) & test(an_affine_retry_recomputes_the_owner))
+| (package(kxed-smoke) & binary(cli) & (test(/^dead_letters::/) | test(/^stat::/) | test(/^tasks::/)))
 '''
 priority = 100
 

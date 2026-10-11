@@ -2,6 +2,7 @@ mod accept;
 mod connection;
 pub(crate) mod http;
 mod linger;
+mod methods;
 mod read_timeout;
 mod router;
 mod tcp;
@@ -12,6 +13,7 @@ mod udp;
 mod write_timeout;
 mod ws;
 
+pub use methods::{delete, get, head, options, patch, post, put, MethodRoute};
 pub use router::Router;
 pub use tcp::{Tcp, TcpService, MAX_TCP_PAYLOAD};
 pub use udp::{Udp, UdpService, MAX_UDP_PAYLOAD};

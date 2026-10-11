@@ -97,7 +97,7 @@ fn object_store_plugin(local_dev: bool) -> ObjectStorePlugin {
 }
 ```
 
-内存存储的对象随进程退出消失，多进程之间不共享，`signed_url` 返回 `ObjectStoreError::Unsigned`；只用于单进程开发与测试，部署用 `ObjectStorePlugin::new()`。它是进程内数据面 `object_store`：带 `fabric.seeds` 启动的进程里 build 与 `KXED_CONFIG_CHECK=1` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`；运行期才加入集群时写一次 warn。要把对象写到本机目录时，应用直接依赖与本 plugin 同版本的 `object_store`（当前 0.14，见仓库根 `Cargo.toml`）并打开它的 `fs` feature，用 `LocalFileSystem::new_with_prefix(dir)?` 构造后经 `ObjectStores::new(Arc::new(..))` 传给 `with_stores`；本 plugin 只编入 `aws` feature，不自带本地目录后端。版本不同时 Cargo 解析出两份 crate，`Arc<dyn ObjectStore>` 类型对不上，编译失败。本地目录后端没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`。
+内存存储的对象随进程退出消失，多进程之间不共享，`signed_url` 返回 `ObjectStoreError::Unsigned`；只用于单进程开发与测试，部署用 `ObjectStorePlugin::new()`。它是进程内数据面 `object_store`：带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`；运行期才加入集群时写一次 warn。要把对象写到本机目录时，应用直接依赖与本 plugin 同版本的 `object_store`（当前 0.14，见仓库根 `Cargo.toml`）并打开它的 `fs` feature，用 `LocalFileSystem::new_with_prefix(dir)?` 构造后经 `ObjectStores::new(Arc::new(..))` 传给 `with_stores`；本 plugin 只编入 `aws` feature，不自带本地目录后端。版本不同时 Cargo 解析出两份 crate，`Arc<dyn ObjectStore>` 类型对不上，编译失败。本地目录后端没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`。
 
 ```toml
 [dependencies]
@@ -110,7 +110,7 @@ object_store = { version = "0.14", default-features = false, features = ["fs"] }
 
 | key | default | contract |
 | --- | --- | --- |
-| `object_store.s3.bucket` | 无 | 必填，缺失或为空时 `KXED_CONFIG_CHECK` 预检（注册了 `ObjectStorePlugin::new()` 实例时）与 build 都失败；集群内必须一致 |
+| `object_store.s3.bucket` | 无 | 必填，缺失或为空时 `config check` 预检（注册了 `ObjectStorePlugin::new()` 实例时）与 build 都失败；集群内必须一致 |
 | `object_store.s3.region` | `us-east-1` | 非空；集群内必须一致 |
 | `object_store.s3.endpoint` | 空 | 空串走 AWS 官方端点；兼容存储写完整 URL；集群内必须一致 |
 | `object_store.s3.access_key_id`、`object_store.s3.secret_access_key` | 空 | `SecretString`，Debug 与报错脱敏 |

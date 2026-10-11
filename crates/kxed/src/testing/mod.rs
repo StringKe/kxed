@@ -6,6 +6,7 @@ pub use reqwest;
 
 #[cfg(unix)]
 mod cluster;
+mod command;
 #[cfg(unix)]
 mod freeze;
 #[cfg(all(test, unix))]
@@ -16,6 +17,7 @@ mod ws;
 
 #[cfg(unix)]
 pub use cluster::{TestCluster, TestClusterBuilder};
+pub use command::CommandOutcome;
 pub use socket::{TestTcp, TestUdp};
 pub use ws::{TestWs, TestWsError};
 

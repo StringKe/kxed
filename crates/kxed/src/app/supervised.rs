@@ -44,9 +44,9 @@ impl Deref for Supervised {
 }
 
 impl App {
-    /// 启动后等待 SIGINT 或 SIGTERM，再走逆序退出路径；启动期收到信号时回滚后成功返回。
+    /// 按 `#[kxed::main]` 记下的命令行分发：没有参数或第一个参数是 `serve` 时启动服务，等待 SIGINT 或 SIGTERM 后走逆序退出路径（启动期收到信号时回滚后成功返回）；带子命令时执行这条命令后返回。
     /// # Errors
-    /// 停机信号注册失败、[`Self::start`] 的任一启动失败或停机收尾失败时返回错误。
+    /// 停机信号注册失败、[`Self::start`] 的任一启动失败或停机收尾失败时返回错误；命令失败返回 [`Exit`](crate::app::Exit)。
     pub async fn run(self) -> Result<()> {
         match self.supervise().await? {
             Some(supervised) => supervised.wait().await,
@@ -54,11 +54,22 @@ impl App {
         }
     }
 
-    /// `None` 表示启动期收到停机信号且回滚已正常完成，进程应以成功状态退出。
+    /// 与 [`Self::run`] 同一分发。`None` 表示无需再等待：启动期收到停机信号且已回滚，或这次进程执行的是命令。
     /// # Errors
-    /// 停机信号注册失败或 [`Self::start`] 的任一启动失败时返回错误。
-    pub async fn supervise(mut self) -> Result<Option<Supervised>> {
-        self.exit_if_config_check();
+    /// 停机信号注册失败或 [`Self::start`] 的任一启动失败时返回错误；命令失败返回 [`Exit`](crate::app::Exit)。
+    pub async fn supervise(self) -> Result<Option<Supervised>> {
+        let Some(argv) = super::cli::recorded_argv() else {
+            return self.serve().await;
+        };
+        let mut console = super::cli::Console::stdio();
+        match super::cli::dispatch(self, argv.to_vec(), &mut console).await {
+            super::cli::Dispatched::Serve(app) => (*app).serve().await,
+            super::cli::Dispatched::Exit(0) => Ok(None),
+            super::cli::Dispatched::Exit(code) => Err(super::cli::Exit { code }.into()),
+        }
+    }
+
+    async fn serve(mut self) -> Result<Option<Supervised>> {
         let logs = self.install_logging()?;
         // 必须早于启动注册：否则启动期的 SIGTERM 要么直接杀掉进程跳过回滚，要么被吞掉。
         let mut signals = ShutdownSignals::register()?;
@@ -71,7 +82,7 @@ impl App {
                 Startup::Aborted(result) => result.and_then(|()| Err(aborted_startup())),
             }) {
                 Ok(running) => Ok(Some(Supervised { running: *running, signals, _logs: logs })),
-                // main 返回的 Err 只按 Debug 写到 stderr；JSON 日志的采集方要在这里看到启动失败。
+                // main 返回的 Err 只在 stderr 写一行文本；JSON 日志的采集方要在这里看到启动失败。
                 Err(error) => {
                     tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
                     Err(error)
@@ -145,7 +156,7 @@ impl Supervised {
 
 /// 停机卡住时信号是唯一的出口，不能再等 lifecycle 的 deadline。`signalled` 表示这次停机本身
 /// 由信号触发，此时下一个信号即为第二个；否则第一个信号只记录，第二个才强制退出。
-async fn or_force_exit<T>(
+pub(super) async fn or_force_exit<T>(
     signals: &mut ShutdownSignals,
     mut signalled: bool,
     stopping: impl Future<Output = T>,

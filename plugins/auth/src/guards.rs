@@ -185,7 +185,7 @@ impl PathPolicy {
 
 impl AuthConfig {
     /// 与 [`AuthGuards::requires_identity`] 同一判定，`registered` 是其他 plugin 经 [`AnonymousPaths`](crate::AnonymousPaths)
-    /// 登记的规则；只读配置，供 `KXED_CONFIG_CHECK` 预检在 AuthPlugin 启动前得出与运行期相同的结论。
+    /// 登记的规则；只读配置，供 `config check` 预检在 AuthPlugin 启动前得出与运行期相同的结论。
     pub fn requires_identity(&self, path: &str, registered: &[AnonymousRule<'_>]) -> Option<bool> {
         canonical_path(path)
             .map(|path| PathPolicy::compile(self, registered).requires_identity(&path))

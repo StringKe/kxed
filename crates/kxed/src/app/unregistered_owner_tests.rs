@@ -21,7 +21,12 @@ impl crate::plugin::Plugin for OwnerPlugin {
     }
 }
 
-kxed_core::config_section!(PluginOwned, plugins = [OwnerPlugin]);
+// 带 `cluster_consistent`：预检取指纹时会读这个键，读取不能让 section 被算作应用自用。
+kxed_core::config_section!(
+    PluginOwned,
+    plugins = [OwnerPlugin],
+    cluster_consistent = ["limit"]
+);
 
 struct Limit(u32);
 

@@ -164,7 +164,7 @@ Alpine CSP 构建不求值字符串，只解析一个表达式子集。服务端
 
 ### 界面语言
 
-界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `KXED_CONFIG_CHECK` 预检同样失败。
+界面文案用 Fluent（FTL）目录书写。`Locale`、`Catalog`、协商与回退由 [`kxed-i18n`](../plugins/i18n/catalog/README.md) 实现，`kxed_livecell::i18n` 再导出同一批类型，普通 HTTP 的 i18n plugin 用的也是它。`Catalog::builder().add_ftl(locale, source)` 逐份加入，语法错误或重复定义让构建失败，不带残缺目录启动。应用经 `LivecellPlugin::catalog(catalog)` 把目录交给 runtime，`livecell.i18n.default_locale`（默认 `en`）与 `livecell.i18n.supported`（默认 `["en"]`，环境变量可写逗号分隔文本）给出默认语言与可协商集合。集合必须包含默认语言，集合里每种语言都必须在目录里，否则 build 失败；`LivecellPlugin::check_config` 用同一个 `kxed_livecell::i18n::check_setup` 判定，注册了实例时 `config check` 预检同样失败。
 
 首屏与重挂各自按请求协商一次 locale，结果随 page 保存。协商顺序：
 
@@ -197,7 +197,7 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 读盘只在进程启动时发生一次。页面里写死的 hash 与后续资产请求同源，改了本地文件必须重启进程才生效。
 
-`local_dir` 与 `publish_dir` 设了值却不存在或不是目录时，`LivecellPlugin::check_type_config` 与 build 用同一函数拒绝，`KXED_CONFIG_CHECK` 预检（注册实例或只声明类型都算）因此同样失败。覆盖文件不是 UTF-8、导出目录不可写这类要真正读写才知道的问题仍由 build 报出。
+`local_dir` 与 `publish_dir` 设了值却不存在或不是目录时，`LivecellPlugin::check_type_config` 与 build 用同一函数拒绝，`config check` 预检（注册实例或只声明类型都算）因此同样失败。覆盖文件不是 UTF-8、导出目录不可写这类要真正读写才知道的问题仍由 build 报出。
 
 本地覆盖目录必须全集群一致。每个进程只读自己机器上的那一份，内容不同的节点会算出不同的 hash。浏览器被负载均衡切到新节点后，会拿旧节点给的 URL 去请求，结果是 404。
 
@@ -636,7 +636,7 @@ field store 只记客户端写过的路径。下标写入与全部 `$field.*` �
 | 同上，启动配置已声明集群（`fabric.seeds` 非空） | 立即激活 pinned tag 归址、Relay 扇出与资产预热；`recovery = auto` 同时打开 |
 | 同上，启动时是单进程 | 在运行期首次观察到集群成员（`cluster_observed`）时激活上述三项，`recovery = auto` 同时打开 |
 | `forward.enabled` 不激活，`recovery = auto` | recovery 单独等待 membership 出现集群成员后打开 |
-| `forward.enabled = true` 而进程不接公开连接 | build 失败，`KXED_CONFIG_CHECK=1` 预检同样报错 |
+| `forward.enabled = true` 而进程不接公开连接 | build 失败，`config check` 预检同样报错 |
 | `forward.enabled = false`，或 `auto` 且不接公开连接 | 不建转发器，不输出 `kxed_livecell_stream_*` |
 
 这几行由 `SwitchMode::forward_builds` 一处判定，build、start 与预检共用。split 拓扑的后台进程（`server.public.enabled = false`、带 `fabric.seeds`）保持缺省 `auto` 即可启动：它不铸造 token，没有 page 会被转发进来。
@@ -816,15 +816,15 @@ page 与 Resident 实体是两套独立归属：page 归属由铸造进程的 pi
 
 ### 8.4 部署硬约束
 
-1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `upload-object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`：MAC 由 `kxed_livecell::UploadTokenKey` 以 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，必填，缺失或过短时 `KXED_CONFIG_CHECK` 预检（注册了开启 `object_store_uploads()` 的实例时）与 build 同样失败）派生的 BLAKE3 keyed hash 计算，覆盖对象 key 与上传 viewer 的租户（没有租户的 viewer 共用一个范围）。`get(token, viewer)`、`signed_url(token, viewer, ttl)`、上传失败时的删除以及 `verify(token, viewer)` 都先验 MAC 再核对前缀，未签名、被改动或其他租户的 token 一律按 404 处理，因此只拿到对象 key（例如预签名 URL 的路径部分）的人读不出、也贴不进别的租户的文件。token 不绑定 subject 与 page：同租户的其他用户编辑同一条记录时原 token 仍然有效。密钥必须全集群一致且跨重启不变，更换密钥会让已存的全部 token 失效。框架不提供上传文件的下载路由；`get` 只返回字节，`UploadedFile.content_type` 是浏览器在 multipart 里声明的值。应用自建同源下载 handler 时必须带 `Content-Disposition: attachment`，Content-Type 取服务端按实际字节判定的白名单类型或 `application/octet-stream`（不回放存下的 `content_type`），并带 `X-Content-Type-Options: nosniff`；否则用户上传的 `text/html` 或 SVG 会在应用源下渲染，没有注册 SecurityPlugin 的部署（缺全站 CSP 与 nosniff）上就是存储型 XSS。需要浏览器内联预览时改用 `signed_url`，让浏览器从独立的存储域名读取。
+1. **共享存储**：`UploadHandler` 必须写入全集群可读位置（如 S3/OSS 对象存储、NFS/EFS 共享卷或集中数据库），禁止写入单机临时目录。`kxed-plugin-livecell` 的 `upload-object-store` feature（facade `livecell-object-store`）提供现成的 `ObjectStoreUploads`：`LivecellPlugin::object_store_uploads()` 复用已注册的 `ObjectStorePlugin` 的 S3 兼容连接（`KXED__OBJECT_STORE__S3__*`，没有注册它时启动失败），前缀与超时取 `livecell.uploads.prefix` 和 `livecell.uploads.timeout`，对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的名字>`，以 `PutMode::Create` 写入，存储超时或 5xx 回带 `Retry-After` 的 503。返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`：MAC 由 `kxed_livecell::UploadTokenKey` 以 `livecell.uploads.token_key_base64`（base64 解码后至少 32 字节，必填，缺失或过短时 `config check` 预检（注册了开启 `object_store_uploads()` 的实例时）与 build 同样失败）派生的 BLAKE3 keyed hash 计算，覆盖对象 key 与上传 viewer 的租户（没有租户的 viewer 共用一个范围）。`get(token, viewer)`、`signed_url(token, viewer, ttl)`、上传失败时的删除以及 `verify(token, viewer)` 都先验 MAC 再核对前缀，未签名、被改动或其他租户的 token 一律按 404 处理，因此只拿到对象 key（例如预签名 URL 的路径部分）的人读不出、也贴不进别的租户的文件。token 不绑定 subject 与 page：同租户的其他用户编辑同一条记录时原 token 仍然有效。密钥必须全集群一致且跨重启不变，更换密钥会让已存的全部 token 失效。框架不提供上传文件的下载路由；`get` 只返回字节，`UploadedFile.content_type` 是浏览器在 multipart 里声明的值。应用自建同源下载 handler 时必须带 `Content-Disposition: attachment`，Content-Type 取服务端按实际字节判定的白名单类型或 `application/octet-stream`（不回放存下的 `content_type`），并带 `X-Content-Type-Options: nosniff`；否则用户上传的 `text/html` 或 SVG 会在应用源下渲染，没有注册 SecurityPlugin 的部署（缺全站 CSP 与 nosniff）上就是存储型 XSS。需要浏览器内联预览时改用 `signed_url`，让浏览器从独立的存储域名读取。
 2. **集群容量上限**：集群节点数与滚动升级 `maxSurge` 之和不得超过 32，符合 Fabric `MAX_NODES` 容量约束。`KIND_PLUGIN_SESSION` 路由头的 `version`（`LC_VERSION`）当前为 6，接收方拒绝其他版本，不同版本的节点不能混跑，滚动升级期间跨版本的转发帧由接收方拒绝。
 3. **能力要求**：启用 Livecell 转发的进程必须具有 `PUBLIC_CONNECTIONS` capability（`server.public.enabled: true`），否则启动失败。
 4. **页面 CSP**：Livecell router 与 Fly 账户 router 下发 `livecell.content_security_policy`，默认值是 `kxed_livecell::REQUIRED_CSP`：`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`。这个头只在响应还没有 CSP 时写入，handler 自己设的值优先；SecurityPlugin 的全站 `security.headers.content_security_policy`（默认 `default-src 'none'`）同样只补缺，不覆盖页面策略。build 期按 CSP3 回落链取生效值，下列任一成立时启动失败：
    - 封死 Livecell：`script-src`、`style-src`、`connect-src` 的生效值是 `'none'`，或 style 按 `style-src-elem` 与 `style-src-attr` 两条回落链取到的值没有真正放行 `'unsafe-inline'`。同一 directive 带 `'nonce-'` 或 `'sha256-'`、`'sha384-'`、`'sha512-'` 时 `'unsafe-inline'` 失效，按缺失报 `style-src ('unsafe-inline')`。
    - 放得过宽：`script-src-elem` 或 `script-src-attr` 的回落链生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（`https://*`、`*:443`），或两条链都取不到值；策略里缺 `base-uri` 或 `frame-ancestors`。`https://*.example.com` 这类子域通配不算过宽。
    - `script-src` 只需 `'self'`，style 保留 `'unsafe-inline'` 的依据见 [`SECURITY.md`](../SECURITY.md)。CSP Level 3 下 `connect-src 'self'` 覆盖同源的 `ws:` 与 `wss:`；运维写更宽的 `connect-src` 不会被拒绝。`form-action` 不回落 `default-src`，默认值单独收窄到 `'self'`，Fly 账户表单都提交回本站；自定义策略缺 `form-action` 不判过宽。
-   - 与官方 SecurityPlugin 同时装载时，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`。注册了 `SecurityPlugin`（含 `App::plugins_with` 闭包返回的与 `App::declare_plugin` 声明的）时按 `security` section 的生效值判定，运维没有显式写 `security` 段时也覆盖默认值；判定在 `LivecellPlugin::check_config` 中，build 与 `KXED_CONFIG_CHECK=1` 预检共用；上传上限是实例的构造参数，预检只在注册了 `LivecellPlugin` 实例时拒绝，`LivecellPlugin` 由 `App::plugins_with` 的闭包构造或只经 `App::declare_plugin::<LivecellPlugin>()` 声明时由 build 判定。两个 plugin 的默认值相同（都是 2097152），同时用默认值时直接通过。
-   - 核心 `server.http.max_body_bytes`（默认 2MiB）对全部路由生效，同样约束上传请求体。它小于 `max_upload_bytes` 时 `LivecellPlugin` 在 build 失败，注册了实例时 `KXED_CONFIG_CHECK=1` 预检同样拒绝（结论见 [配置预检](CONFIGURATION.md#配置预检)），错误只写这两个键名，不写取值。该校验读 `ProcessLocalProbe::http_body_limit`：build 期取 facade 以 framework state 注入的 `kxed_core::HttpBodyLimit`，预检取同一份配置算出的值；host 没有注入时不校验。
+   - 与官方 SecurityPlugin 同时装载时，`security.body_limit_bytes` 必须不小于 Livecell 的 `max_upload_bytes`。注册了 `SecurityPlugin`（含 `App::plugins_with` 闭包返回的与 `App::declare_plugin` 声明的）时按 `security` section 的生效值判定，运维没有显式写 `security` 段时也覆盖默认值；判定在 `LivecellPlugin::check_config` 中，build 与 `config check` 预检共用；上传上限是实例的构造参数，预检只在注册了 `LivecellPlugin` 实例时拒绝，`LivecellPlugin` 由 `App::plugins_with` 的闭包构造或只经 `App::declare_plugin::<LivecellPlugin>()` 声明时由 build 判定。两个 plugin 的默认值相同（都是 2097152），同时用默认值时直接通过。
+   - 核心 `server.http.max_body_bytes`（默认 2MiB）对全部路由生效，同样约束上传请求体。它小于 `max_upload_bytes` 时 `LivecellPlugin` 在 build 失败，注册了实例时 `config check` 预检同样拒绝（结论见 [配置预检](CONFIGURATION.md#配置预检)），错误只写这两个键名，不写取值。该校验读 `ProcessLocalProbe::http_body_limit`：build 期取 facade 以 framework state 注入的 `kxed_core::HttpBodyLimit`，预检取同一份配置算出的值；host 没有注入时不校验。
    - 框架不自动取两者较大值：transport 在 plugin 启动前已经按这个值固定，放大它会让全部路由接受更大的请求体，这个决定留给运维。需要上传超过 2MiB 的文件时，同时调大 `LivecellLimits::max_upload_bytes` 与 `server.http.max_body_bytes`，装载 SecurityPlugin 时再调大 `security.body_limit_bytes`。
 5. **共享密钥**：`fabric.psk` 保护 mesh 成员资格与节点间流量，不给浏览器持有的 page token 提供完整性；Livecell 的伪造边界见 8.1 节。
 

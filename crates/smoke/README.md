@@ -4,6 +4,20 @@
 
 `tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。`/readyz` 返回 200 之后还要 `/pid` 等于子进程 pid 才算就绪，端口被其他进程占走时换端口重启。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。设置 `SMOKE_STALL=start` 或 `drain` 时 binary 额外注册一个卡在对应 hook 的 plugin：启动期收到 SIGTERM 必须回滚并以 0 退出，停机卡住时第二个 SIGTERM 必须在 5 秒内以非零码退出。`SMOKE_STALL=fail` 让一个 managed task 在 ready 之后失败，进程必须自行停机并以非零码退出；`fail-drain` 另外卡住 drain，停机中的第一个 SIGTERM 不得强制退出。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
 
+binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 用同一个 binary 执行命令并断言 stdout、stderr 与退出码：
+
+| 声明 | 源码 | 用途 |
+|---|---|---|
+| 带 `dead_letter` 的 Task `Settle`；`POST /smoke/ledger/{open\|closed}` 开关，关闭时 `Settle` 直接进死信；`GET /smoke/ledger` 返回执行计数 | `src/ledger.rs` | `task dead list/retry/purge` 的闭环，命令重放的 Task 由服务进程执行 |
+| `POST /smoke/settle/{order}` 提交，`/smoke/settle/{order}/later` 延后 1 小时提交 | `src/ledger.rs` | `task list`、`task show`、`task cancel` |
+| `App::cron_named("smoke-new-year", "0 0 0 1 1 *", ..)` | `src/main.rs` | `cron list`、`cron run` |
+| Event `Settled` 与 `once`、`every_process`、`durable` 三个订阅，`POST /smoke/events/{order}` 发布；WebSocket 路由 `/smoke/ws` | `src/ledger.rs` | `event list`、`routes` |
+| 应用命令 `smoke greet <name> [--times <n>] [--shout]`（离线）、`smoke settle <order>`、`smoke hold`（停在执行中等待信号） | `src/commands.rs` | 离线与启动档、参数校验、`--env`、130 退出码 |
+| 应用配置段 `smoke`：`greeting`（缺省 `hello`）与 secret 字段 `token` | `src/settings.rs` | `config show` 脱敏、`config check` |
+| `SMOKE_PROBE` 设置时注册 `ProbePlugin`：plugin 命令 `probe ping`、`Plugin::routes` 声明的 `GET /smoke/probe`、`/stat` 段落 `probe` | `src/probe.rs` | 命令与路由只在 owner plugin 注册时出现 |
+
+management 监听与地址文件由测试经环境变量给出（`KXED__SERVER__MANAGEMENT__BIND=127.0.0.1:0`、`KXED__SERVER__ADDR_FILE`），`stat --remote` 从地址文件读回实际端口。
+
 `fabric-failure` feature 给 binary 加一个 Fabric 自有 task 失败的注入入口：feature 打开且设置 `SMOKE_FABRIC_FAILURE=<原因>` 时，binary 在 ready 后约 200 ms 经 `FabricHandle::inject_task_failure` 记录一次失败，这条路径与真实的 mesh、membership 循环退出相同。默认构建不含这段代码，`kxed-fabric` 的 `testing` feature 也不会进入默认依赖图，所以生产配置下不可达。feature 打开时 `tests/process.rs` 多一个用例，要求进程不等信号自行停机、以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>`；gate 的 `test` 步骤以 `--all-features` 运行，因此包含它。`cargo xtask fabric-failure-smoke` 以同一 feature 构建正式 binary 并单独执行同样的判定。
 
 ```text

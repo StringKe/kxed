@@ -1,6 +1,6 @@
 use super::support::{config_values, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
-use kxed::axum::routing::{get, post};
+use kxed::http::{get, post};
 use kxed::plugins::auth::{AuthPlugin, AuthPrincipal, AuthSessions, LoginOptions, MemoryAuthStore};
 use kxed::plugins::authz::AuthorizationPlugin;
 use kxed::plugins::session::{Session, SessionPlugin};

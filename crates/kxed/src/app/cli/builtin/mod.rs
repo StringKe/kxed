@@ -1,0 +1,122 @@
+//! 要拿到 `App` 本身的内建命令：读 App 的登记与配置（about、routes、config），或自己决定是否启动（stat）。
+//! 不需要 `App` 的内建命令（`event list`）与 capability、plugin 的命令一样写 `#[derive(Command)]`。
+
+mod about;
+mod config;
+mod events;
+mod redact;
+mod routes;
+#[cfg(test)]
+mod show_tests;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use super::exit::config_failure as config_error;
+
+use crate::{App, AppErr};
+use futures_util::future::BoxFuture;
+use kxed_core::command::{ArgKind, ArgSpec, CommandTier, Output, ParsedArgs};
+use kxed_core::ConfigRepository;
+
+pub(crate) type BuiltinFuture = BoxFuture<'static, Result<BuiltinOutcome, AppErr>>;
+
+/// 一条内建命令。`run` 拿到已应用 `--env` 的 App：离线档只读声明与配置，启动档经 `App::run_booted` 启动。
+/// 全局 `--json` 也以 flag `json` 写进 `ParsedArgs`，命令据此选择结果的形状。
+pub(crate) struct Builtin {
+    pub(crate) path: &'static [&'static str],
+    pub(crate) about: &'static str,
+    pub(crate) args: &'static [ArgSpec],
+    /// 值可省的 Value 参数：裸写时 ParsedArgs 收到空串。
+    pub(crate) optional_values: &'static [&'static str],
+    pub(crate) tier: CommandTier,
+    pub(crate) run: fn(App, ParsedArgs) -> BuiltinFuture,
+}
+
+/// 命令结果与退出码；`config check` FAIL 时 `code` 是 78，输出照常渲染。
+pub(crate) struct BuiltinOutcome {
+    pub(crate) output: Output,
+    pub(crate) code: u8,
+}
+
+impl BuiltinOutcome {
+    /// `Output::failed` 的结果以 1 退出，其余以 0 退出。
+    pub(crate) fn ok(output: impl Into<Output>) -> Self {
+        let output = output.into();
+        let code = if output.is_failed() {
+            super::exit::FAILURE
+        } else {
+            super::exit::SUCCESS
+        };
+        Self { output, code }
+    }
+}
+
+/// 分发器按路径认出 `config check`：命令冲突与日志变量的错误由它的报告列出，不在分发时提前结束。
+pub(crate) const CONFIG_CHECK: [&str; 2] = ["config", "check"];
+
+pub(crate) const BUILTINS: &[Builtin] = &[
+    about::ABOUT,
+    routes::ROUTES,
+    config::CHECK,
+    config::SHOW,
+    super::stat::STAT,
+];
+
+/// 离线命令同步算完结果，包成 `Builtin::run` 要的 future。
+pub(crate) fn ready(result: Result<BuiltinOutcome, AppErr>) -> BuiltinFuture {
+    Box::pin(std::future::ready(result))
+}
+
+/// 加载失败按配置错误退出 78。
+pub(crate) fn load(app: &App) -> Result<ConfigRepository, AppErr> {
+    app.loader().load().map_err(config_error)
+}
+
+pub(crate) const fn optional(
+    name: &'static str,
+    kind: ArgKind,
+    help: &'static str,
+    value_name: &'static str,
+) -> ArgSpec {
+    ArgSpec {
+        name,
+        kind,
+        long: match kind {
+            ArgKind::Positional => None,
+            ArgKind::Value | ArgKind::Flag => Some(name),
+        },
+        short: None,
+        help,
+        value_name: Some(value_name),
+        required: false,
+        multiple: false,
+        default: None,
+        conflicts_with: &[],
+        requires: &[],
+        validate: None,
+    }
+}
+
+pub(crate) const fn flag(name: &'static str, help: &'static str) -> ArgSpec {
+    ArgSpec {
+        name,
+        kind: ArgKind::Flag,
+        long: Some(name),
+        short: None,
+        help,
+        value_name: None,
+        required: false,
+        multiple: false,
+        default: None,
+        conflicts_with: &[],
+        requires: &[],
+        validate: None,
+    }
+}
+
+/// `kxed_task::task_plugin::TaskPlugin` -> `TaskPlugin`；泛型参数里的路径不拆。
+pub(crate) fn short_type_name(path: &str) -> &str {
+    let outer = path.split('<').next().unwrap_or(path);
+    let start = outer.rfind("::").map_or(0, |at| at + 2);
+    &path[start..]
+}

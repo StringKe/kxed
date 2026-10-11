@@ -57,6 +57,8 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("exit_on_config_error", "App::provide_with"),
     ("config_check_requested", "App::provide_with"),
     ("CONFIG_CHECK_VARIABLE", "App::provide_with"),
+    ("KXED_CONFIG_CHECK", "./app config check"),
+    ("run_command", "#[derive(Command)]"),
     ("run_blocking", "#[kxed::main] with run().await"),
     ("runtime_config", "App::config(ConfigLoader)"),
     ("kxed.toml", "config/**/*.toml"),

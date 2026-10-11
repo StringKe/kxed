@@ -1,6 +1,8 @@
-# 管理命令
+# 运维命令
 
-本篇写一个一次性管理命令 `replay-dead-letters`：它与服务进程共用配置和 Task 存储，重放全部死信后退出。
+本篇用应用 binary 自带的 `task dead list` 查看死信，再写一条自己的命令 `orders charge <order>`。
+
+应用 binary 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出。命令与服务进程共用配置和 Task 存储，所以 `./app task dead list` 看到的就是服务进程留下的死信。
 
 ## 写代码
 
@@ -17,11 +19,10 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-新建 `src/commands.rs`：
+新建 `src/orders.rs`：
 
 ```rust
 use kxed::prelude::*;
-use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
 
 /// 扣款被拒时直接进死信，等运维重放。
 #[derive(Deserialize, Serialize)]
@@ -41,113 +42,113 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
     Ok(format!("{}\n", handle.id()))
 }
 
-/// 逐页重放全部死信，把每页的 `next` 传给下一页；重放出的 Task 再次失败时不会算进这一轮。
-pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
-    let service = ctx.require_state::<TaskService>()?;
-    let mut query = DeadLetterQuery::default();
-    let mut replayed = Vec::new();
-    loop {
-        let page = service.requeue_dead_letters(query.clone()).await?;
-        replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
-        match page.next {
-            Some(next) => query.after = Some(next),
-            None => return Ok(replayed),
-        }
+/// 为一张订单提交扣款，由服务进程执行。
+#[derive(Command)]
+#[command(name = "orders charge")]
+pub(crate) struct ChargeOrder {
+    /// 订单号
+    order: u64,
+}
+
+impl Command for ChargeOrder {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        ctx.submit(ChargeCard { order: self.order }).await?;
+        Ok(Record::new().field("order", self.order).into())
     }
-}
-
-/// 第一次请求不带 `after`，之后原样带上一次响应的 `next`。
-#[derive(Deserialize)]
-pub(crate) struct ReplayFrom {
-    after: Option<DeadLetterCursor>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Replayed {
-    replayed: usize,
-    failed: usize,
-    next: Option<DeadLetterCursor>,
-}
-
-/// 运维路由每次请求只重放一页，耗时远小于 `server.http.handler_timeout`；`next` 为 `null` 时这一轮已处理完。
-pub(crate) async fn replay(
-    ctx: AppCtx,
-    Query(from): Query<ReplayFrom>,
-) -> Result<Json<Replayed>, AppErr> {
-    let service = ctx.require_state::<TaskService>()?;
-    let query = DeadLetterQuery {
-        after: from.after,
-        ..DeadLetterQuery::default()
-    };
-    let page = service.requeue_dead_letters(query).await?;
-    Ok(Json(Replayed {
-        replayed: page.requeued.len(),
-        failed: page.failed.len(),
-        next: page.next,
-    }))
 }
 ```
 
 `src/main.rs`：
 
 ```rust
-mod commands;
+mod orders;
 
 use kxed::prelude::*;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let app = App::new()
+    App::new()
         .version(env!("CARGO_PKG_VERSION"))
         .routes(|router| {
-            router
-                .route("/charges/{order}", post(commands::charge))
-                .route("/dead-letters/replay", post(commands::replay));
-        });
-    match std::env::args().nth(1).as_deref() {
-        Some("replay-dead-letters") => {
-            let replayed = app
-                .run_command(|ctx| async move { Ok(commands::replay_dead_letters(ctx).await?) })
-                .await?;
-            println!("replayed {} dead letters", replayed.len());
-            Ok(())
-        }
-        _ => app.run().await,
-    }
+            router.route("/charges/{order}", post(orders::charge));
+        })
+        .run()
+        .await
 }
 ```
 
-迁移、seed、死信重放和手动提交 Task 这类命令与服务进程共用配置和 Task 存储，但不领取 Task、不扫描 Cron、不承载 Resident、不加入集群。`main` 按命令行参数分支：命令分支调用 `app.run_command(command)`，其余情况照常 `run()`。
+`main` 里没有命令行分支：`#[kxed::main]` 记下命令行，`run()` 决定启动服务还是执行命令。`#[derive(Command)]` 经 inventory 登记，编进 binary 就出现在 `./app --help` 里。
 
 ## 验证
 
-服务进程刚启动时没有死信，运维路由重放 0 条：
+服务进程刚启动时没有死信：
 
 ```bash exec
-curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
+cargo run -- task dead list
 ```
 
 预期输出：
 
 ```text output
-{"replayed":0,"failed":0,"next":null}
+No dead letters.
 ```
 
-命令分支在另一个终端运行。服务进程执行完 `POST /charges/{order}` 提交的扣款、把它放进死信之后，`cargo run -- replay-dead-letters` 把它重放成一个新 Task，打印 `replayed 1 dead letters` 后退出。
+自己的命令在另一个进程里提交扣款，由服务进程执行：
 
-## 命令进程的行为
+```bash exec
+cargo run -- orders charge 7
+```
 
-`run_command` 在 App 的同一份配置上关掉 Task 执行、Cron 扫描、Resident 托管与公开连接，不加入集群，监听只开在回环的随机端口。`App::cron` 的声明在命令进程里不排程。
+预期输出：
 
-`command` 收到 `AppCtx`，从中取 `TaskService` 等运行期 state；它返回后入口停机，命令失败时先停机再返回命令的错误。命令体返回 `Result<_, AppErr>`：运维路由直接 `?`，存储暂不可用时照样是带 `Retry-After` 的 503；命令分支的闭包 `Ok(..?)` 把它转成 `kxed::Result`。命令进程提交的 Task 写进共享存储，由服务进程执行。
+```text output
+order  7
+```
 
-应用的 `#[derive(ConfigSection)]` section 编入 binary 就认领自己的 namespace，命令分支不用另外读。应用注册的 plugin 照常启动，带后台工作的 plugin（例如 Search 的同步 relay）由应用决定是否在命令分支里注册。
+服务进程把这笔扣款放进死信之后，`cargo run -- task dead list` 列出它，`cargo run -- task dead retry --all --name ChargeCard` 把它重放成新 Task。
 
-`KXED_CONFIG_CHECK=1` 时命令分支只按改写后的配置打印预检报告并退出，不执行命令，结论见 [配置预检](../CONFIGURATION.md#配置预检)。入口改写的完整键表见 [SPEC 的能力边界](../SPEC.md#11-能力边界)。
+## 内建命令
+
+| 命令 | 作用 |
+|---|---|
+| `about` | 版本、编入的 feature、已注册的 plugin、Task 存储后端与监听地址 |
+| `routes [--path <prefix>]` | 应用、plugin 与 kxed 的 HTTP 和 WebSocket 路由，以及各自所在的监听 |
+| `config check` | 按 serve 会用的配置预检，通过退出 0、失败退出 78，见 [配置预检](../CONFIGURATION.md#配置预检) |
+| `config show [<namespace>] [--all]` | 生效的配置值，参数可以是 namespace 或键前缀，secret 显示为 `<redacted>` |
+| `event list` | 声明的事件与订阅者，以及各订阅的投递方式 |
+| `resident list` | 声明的 Resident、各自处理的消息与容量参数 |
+| `task list [--name <task>]` | 按声明汇总共享存储里的积压；存储里有、binary 里没有声明的名字标为 `undeclared` |
+| `task show <id>`、`task cancel <id>` | 按 id 查看与取消 Task |
+| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信，每页 1 到 256 条；`--all` 翻到最后一页 |
+| `task dead retry <id>…`、`task dead retry --all [--name <task>]` | 重放死信，id 与 `--all` 二选一；输出 `old_id`、`new_id`、`error`，有一条没能重放时已重放的照常列出，命令以 1 退出 |
+| `task dead purge <id>…`、`task dead purge --all [--name <task>]` | 清除死信，id 与 `--all` 二选一；破坏性命令 |
+| `cron list [--task <name>]`、`cron run <name>` | 列出计划与下次触发时刻；`cron run` 立即提交一次，不推进游标 |
+| `stat` | Task 存储的统计 |
+| `stat --remote [<host:port>]…` | 读运行中进程 management 端口的 `/stat`，可写多次，不带值时取本机的服务进程；每节点一行，`--json` 是 `{nodes, total}` |
+| `stat --remote <host:port> --cluster` | 由这一个节点经集群收集全部成员的快照；`--cluster` 必须与 `--remote` 一起用，且 `--remote` 只能解析出一个地址 |
+| `help [<command>]` | 帮助 |
+
+选入的 plugin 各自带命令：`migrate status/up/down`（SeaORM 迁移，需要 `seaorm-migration` feature）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`，只在对应 plugin 注册时出现；执行一条 plugin 没注册的命令时，报错会指出它属于哪个 plugin。
+
+全局选项 `--json` 让结果输出成一份 JSON 文档，`--env <name>` 切换环境，`-v` 打开 info 日志；日志与错误写 stderr，stdout 只有结果。名字写错的过滤条件（`task list --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
+
+## 写一条命令
+
+- `#[command(name = "orders charge")]` 是命令路径，每段小写 kebab-case，首段不能是 `serve` 或 `help`。plugin 的命令另写 `plugin = P`，只在 `P` 注册时出现。
+- 类型 rustdoc 的第一段是 `--help` 里的说明，字段 rustdoc 是参数说明；`#[command(about = "..", long_about = "..")]` 与 `#[arg(help = "..")]` 覆盖 rustdoc。`kxed::command_group!("orders", "订单运维")` 给 `orders` 这个组写一行说明。
+- 没有 `long`、`short` 的字段是位置参数，`bool` 是 flag，`Option<T>` 可省，`Vec<T>` 可重复；`#[arg(long, short, default = 64)]` 写选项。字段类型要实现 `FromStr`，解析失败时以 64 退出并报出参数名。
+- `#[arg]` 还接受 `range = 1..=256`（端点是数字字面量，范围进帮助文本，范围外的值在解析时以 64 拒绝）、`value_name = "N"`（帮助里的占位名）、`required`（`Vec<T>` 至少给一个）、`conflicts_with = "field"` 与 `requires = "field"`（写另一个字段名）。
+- `#[command(offline)]` 的命令只读配置、不启动 plugin；缺省的启动档命令按下一节启动全部 plugin。`#[command(destructive)]` 的命令在终端上确认一次（提示带环境名与完整命令行，答否时以 1 退出），非终端要带 `--force`。
+- `run` 返回 `Output`：`Table`、`Record`、`Output::value(&serializable)` 或 `Output::text`，`--json` 时框架输出 JSON。结果只有一两个值时用 `Record`，`--json` 下是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令（`token="$(./app token ..)"`）。部分成功时返回 `output.failed()`，结果照常输出，命令以 1 退出。
+- 返回 `AppErr` 时退出码按错误决定，`usage_error(..)`（在 prelude 里）以 64 退出。
+
+测试里用 `testing` feature 的 `App::call(["orders", "charge", "7"])` 执行命令，得到退出码、stdout 与 stderr。
 
 ## 命令进程里各能力的结局
 
-命令进程不接公开连接、不加入集群，所以写共享存储的能力有效，依赖在线连接或集群视图的能力只看到命令进程自己：
+启动档命令在 App 的同一份配置上关掉 Task 执行、Cron 扫描、Resident 托管与公开连接，不加入集群，监听只开在回环的随机端口，`App::cron` 的声明不排程。命令体拿到 `AppCtx`，从中取 `TaskService` 等 state；返回后进程停机，执行中按 Ctrl-C 也会停机并以 130 退出。应用注册的 plugin 照常启动，带后台工作的 plugin 用 `CommandProcess::active(&ctx.app_state())` 判断自己在命令进程里：SeaORM 不自动迁移，Search 不启动同步 relay。
+
+写共享存储的能力有效，依赖在线连接或集群视图的能力只看到命令进程自己：
 
 | 调用 | 结局 |
 |---|---|
@@ -157,10 +158,14 @@ curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
 | `ctx.broadcast(topic, event)` | 没有投递对象，返回 `Ok`，没有人收到 |
 | `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表 |
 
-要从命令里通知在线用户，提交一个 Task，在它的 `run` 里 `push` 或 `broadcast`，由服务进程执行。
+要从命令里通知在线用户，提交一个 Task，在它的 `run` 里 `push` 或 `broadcast`，由服务进程执行。Task 存储是显式内存模式时命令进程有自己的一份空存储，看不到服务进程的 Task，命令在 stderr 写一条警告。
+
+## 退出码
+
+0 成功，1 命令返回的其他错误，64 用法错误，69 存储或远程节点不可用，70 命令冲突或 panic，78 配置错误，130 被信号中止。完整定义见 [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)。
 
 ## 参考
 
-- [plugin-stack 示例的管理命令](../../examples/plugin-stack/README.md#管理命令)：服务进程与命令共用路由与 plugin 组合，带测试
-- [task-queues 示例](../../examples/task-queues/README.md#运行)：`src/command.rs` 只重放一种 Task 的死信
+- [task-queues 示例的死信运维](../../examples/task-queues/README.md#死信运维)：`task dead` 与 `cron list` 的完整流程，带测试
+- [plugin-stack 示例](../../examples/plugin-stack/README.md)：plugin 组合下的应用命令 `notes touch`
 - [死信、优先级与队列](04-tasks.md#死信优先级与队列)

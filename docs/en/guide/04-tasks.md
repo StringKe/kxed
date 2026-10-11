@@ -200,7 +200,9 @@ To let clients resend submissions safely, take a stable idempotency key from the
 
 ## Dead letters, priorities and queues
 
-A Task whose failures need manual handling declares `dead_letter`; exhausted retries or non-retryable failures put it into `Dead`, kept for `tasks.dead_letter_retention`. The operations entry points are on `kxed::task::TaskService`:
+A Task whose failures need manual handling declares `dead_letter`; exhausted retries or non-retryable failures put it into `Dead`, kept for `tasks.dead_letter_retention`. Day to day, handle them with the [operations commands](09-commands.md) built into the binary: `./app task dead list` lists the dead letters and why they failed, `./app task dead retry <id>` replays one, `./app task dead retry --all --name <task>` replays every dead letter of one declaration, and `./app task dead purge <id>` removes one (it asks for confirmation on a terminal; scripts pass `--force`).
+
+To do the same from your own routes or commands, the entry points are on `kxed::task::TaskService`:
 
 ```rust
 async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
@@ -222,13 +224,13 @@ async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
 
 `T::NAME` comes from `kxed::task::TaskSpec`, which is not in the prelude, so a file that uses `NAME` first writes `use kxed::task::TaskSpec;`.
 
-Replay everything with the loop above inside an [admin command](09-commands.md), which `server.http.handler_timeout` (30s by default) does not bound; an HTTP route handles one page per request and hands `next` to the caller for the following request. `DeadLetterCursor` is one opaque string in `Query` and `Json`, so a parameter struct with `after: Option<DeadLetterCursor>` round-trips it as is. To replay a single letter use `requeue_dead(id)`; like `lookup_task`, `id` is a `TaskId` or its text, and malformed text returns 400 `task_invalid_id`.
+The built-in `task dead retry --all` is the loop above; it runs in the command process, which `server.http.handler_timeout` (30s by default) does not bound; an HTTP route handles one page per request and hands `next` to the caller for the following request. `DeadLetterCursor` is one opaque string in `Query` and `Json`, so a parameter struct with `after: Option<DeadLetterCursor>` round-trips it as is. To replay a single letter use `requeue_dead(id)`; like `lookup_task`, `id` is a `TaskId` or its text, and malformed text returns 400 `task_invalid_id`.
 
 To look at the causes before deciding, page through `dead_letters(query)`: each page holds at most `limit` letters (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it; paging stops at the round fixed by the first page as well. The `failure` of each dead letter gives the code and text of the last failure; when reading the page outlasts `tasks.control_timeout`, the letters not yet read have `None`, and reading the page again fills them in. Deliveries of durable subscribers are all named `kxed.event.durable` and their text names the subscriber and the Event, so read it to find and fix the cause before replaying. The alert `KxedTaskDeadLettered` reports records entering the dead letters.
 
 `purge_dead(ids)` expires dead letters immediately, at most 256 ids at a time, and also takes `TaskId` values or their text. A `limit` or id count out of range returns 400 `task_invalid_page`; the bound is `kxed::limits::MAX_DEAD_LETTER_PAGE`. `backlog()` counts the unfinished records in the shared storage; the `name` of each entry is `T::NAME` as well, like the `name` of a dead letter, so compare against it to filter by declaration.
 
-`DeadLetterPage`, `DeadLetterReplay` and `TaskBacklog` implement `Serialize`, so an operations route returns `Json(page)` directly: ids are text and the dead-letter time is `dead_at_ms` in milliseconds. Wrapping them in operations routes is shown in the [task-queues example](../../../examples/task-queues/README.md), and the one-off command form in [Admin commands](09-commands.md).
+`DeadLetterPage`, `DeadLetterReplay` and `TaskBacklog` implement `Serialize`, so an operations route returns `Json(page)` directly: ids are text and the dead-letter time is `dead_at_ms` in milliseconds. The full flow with the built-in commands is in the [task-queues example](../../../examples/task-queues/README.md#死信运维), and writing your own command in [Operations commands](09-commands.md#write-a-command).
 
 Priority is declared with `#[task(priority = "high")]` and overridden per submission with `.priority(kxed::task::TaskPriority::Low)`. Within one queue higher priority runs first, and sustained high-priority traffic keeps low priority waiting; use queues when isolation is needed.
 

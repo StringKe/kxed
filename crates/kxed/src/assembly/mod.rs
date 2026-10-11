@@ -4,6 +4,7 @@ mod durable_event;
 #[cfg(feature = "livecell")]
 mod livecell_mesh;
 mod mailbox;
+mod node_stat;
 mod state;
 mod task_adapter;
 mod task_control;

@@ -1,5 +1,5 @@
 use kxed::app::Running;
-use kxed::axum::routing::get;
+use kxed::http::get;
 use kxed::App;
 use std::net::SocketAddr;
 

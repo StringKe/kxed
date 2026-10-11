@@ -1,12 +1,20 @@
+use super::cli::builtin::BuiltinOutcome;
+use super::cli::exit;
+use super::start::{aborted_startup, spawn_startup, Startup};
+use super::supervised::or_force_exit;
 use super::App;
-use crate::{AppCtx, Result};
-use kxed_core::ConfigLoader;
+use crate::plugin::PluginManager;
+use crate::runtime::ShutdownSignals;
+use crate::{AppCtx, AppErr};
+use kxed_core::command::{CommandProcess, Output};
+use kxed_core::{ConfigError, ConfigLoader};
 use std::future::Future;
 use std::net::{Ipv4Addr, SocketAddr};
+use tokio::sync::oneshot;
 
 const LOOPBACK_ANY_PORT: &str = "127.0.0.1:0";
 
-/// 管理进程与服务进程读同一份部署配置时必须改写的键：关掉 Task 执行、Cron 扫描、Resident 承载与公开连接。
+/// 命令进程与服务进程读同一份部署配置时必须改写的键：关掉 Task 执行、Cron 扫描、Resident 承载与公开连接。
 const DISABLED: [&str; 4] = [
     "tasks.execution.enabled",
     "tasks.scheduling.enabled",
@@ -29,51 +37,76 @@ const ISOLATED: [(&str, &str); 6] = [
 const SINGLE_NODE: [&str; 2] = ["fabric.placement.expected_nodes", "fabric.placement.quorum"];
 
 impl App {
-    /// 在服务进程的同一份配置（[`App::config`] 或缺省 loader）上以管理命令运行 `command`：不领取 Task、不扫描 Cron、不承载 Resident、不开公开连接、不加入集群，`App::cron` 不排程，`command` 返回后停机。
-    /// # Errors
-    /// 配置加载、启动、命令或停机失败时返回错误；命令失败时先停机再返回命令的错误。同一命令体也挂成 HTTP 路由时让它返回 `Result<T, AppErr>`，这里写 `|ctx| async move { Ok(body(ctx).await?) }`，路由里的错误分类不变。`KXED_CONFIG_CHECK=1` 时不执行命令，按改写后的配置打印预检报告，通过以 0 退出，否则以 78 退出。
-    /// ```no_run
-    /// use kxed::prelude::*;
-    ///
-    /// async fn replay(ctx: AppCtx) -> kxed::Result<()> {
-    ///     let _tasks = ctx.require_state::<kxed::task::TaskService>()?;
-    ///     Ok(())
-    /// }
-    ///
-    /// #[kxed::main]
-    /// async fn main() -> kxed::Result<()> {
-    ///     let app = App::new().version(env!("CARGO_PKG_VERSION"));
-    ///     match std::env::args().nth(1).as_deref() {
-    ///         Some("replay-dead-letters") => app.run_command(replay).await,
-    ///         _ => app.run().await,
-    ///     }
-    /// }
-    /// ```
-    pub async fn run_command<T, F, Fut>(mut self, command: F) -> Result<T>
-    where
-        F: FnOnce(AppCtx) -> Fut,
-        Fut: Future<Output = Result<T>>,
-    {
+    /// 把这个 App 改写成命令进程：不领取 Task、不扫描 Cron、不承载 Resident、不开公开连接、不加入集群，
+    /// `App::cron` 不排程，plugin 经 [`CommandProcess::active`] 跳过会改动共享状态的后台工作。
+    pub(crate) fn boot_command(&mut self) -> Result<(), ConfigError> {
         let loader = self.config_loader.take().unwrap_or_default();
         self.config_loader = Some(command_loader(loader)?);
         self.http_addr = Some(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
         self.ws_addr = None;
         self.management_addr = None;
-        // 计划按名字对账：管理进程排程会用它的声明替换服务进程正在用的同名计划。
+        // 计划按名字对账：命令进程排程会用它的声明替换服务进程正在用的同名计划。
         self.crons.clear();
-        self.exit_if_config_check();
-        let _logs = self.install_logging()?;
-        let running = self.start().await.inspect_err(|error| {
-            tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
-        })?;
-        let outcome = command(running.app.clone()).await;
-        let stopped = running.shutdown().await;
-        match (outcome, stopped) {
-            (Ok(value), Ok(())) => Ok(value),
-            (Ok(_), Err(error)) => Err(error),
+        self.provided.push(Box::new(|plugins: &mut PluginManager| {
+            plugins.provide_framework_state(CommandProcess)
+        }));
+        Ok(())
+    }
+
+    /// 启动档命令：改写为命令进程后启动全部 plugin，在启动后的上下文上执行 `body`，再停机。
+    /// 启动或执行期间收到 SIGINT/SIGTERM 时停机并以 130 结束；`body` panic 以 70 结束。
+    pub(crate) async fn run_booted<F, Fut>(
+        mut self,
+        name: &str,
+        body: F,
+    ) -> Result<BuiltinOutcome, AppErr>
+    where
+        F: FnOnce(AppCtx) -> Fut,
+        Fut: Future<Output = Result<Output, AppErr>>,
+    {
+        self.boot_command().map_err(exit::config_failure)?;
+        let mut signals = ShutdownSignals::register().map_err(exit::failure)?;
+        let (abort, aborted) = oneshot::channel();
+        let startup = spawn_startup(self, aborted);
+        tokio::pin!(startup);
+        let running = tokio::select! {
+            started = &mut startup => match started {
+                Ok(Startup::Ready(running)) => *running,
+                Ok(Startup::Aborted(result)) => {
+                    result.map_err(|error| exit::startup_failure(&*error))?;
+                    return Err(exit::startup_failure(&*aborted_startup()));
+                }
+                Err(error) => {
+                    tracing::error!(target: "kxed::plugin", error = %error, "startup failed");
+                    return Err(exit::startup_failure(&*error));
+                }
+            },
+            _ = signals.recv() => {
+                drop(abort);
+                if let Ok(Startup::Ready(running)) = or_force_exit(&mut signals, true, startup).await {
+                    or_force_exit(&mut signals, true, running.shutdown()).await.map_err(exit::failure)?;
+                }
+                return Err(exit::interrupted());
+            }
+        };
+        let context = running.app.clone();
+        let outcome = tokio::select! {
+            caught = kxed_core::catch_handler_panic("command", body(context)) => Some(caught),
+            _ = signals.recv() => None,
+        };
+        let interrupted = outcome.is_none();
+        let stopped = or_force_exit(&mut signals, interrupted, running.shutdown()).await;
+        let output = match outcome {
+            None => Err(exit::interrupted()),
+            Some(Err(caught)) => Err(exit::panicked(name, caught.location.as_deref())),
+            Some(Ok(result)) => result,
+        };
+        match (output, stopped) {
+            (Ok(output), Ok(())) => Ok(BuiltinOutcome::ok(output)),
+            (Ok(_), Err(error)) => Err(exit::failure(error)),
             (Err(error), stopped) => {
                 if let Err(shutdown) = stopped {
-                    tracing::error!(error = %shutdown, "admin command runtime shutdown failed");
+                    tracing::error!(error = %shutdown, "command process shutdown failed");
                 }
                 Err(error)
             }
@@ -81,7 +114,7 @@ impl App {
     }
 }
 
-fn command_loader(mut loader: ConfigLoader) -> Result<ConfigLoader> {
+fn command_loader(mut loader: ConfigLoader) -> Result<ConfigLoader, ConfigError> {
     for key in DISABLED {
         loader = loader.with_override(key, false)?;
     }

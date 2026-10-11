@@ -1,10 +1,8 @@
-//! `App::check_config` 与 `KXED_CONFIG_CHECK`：不启动任何 plugin 就一次列出全部配置错误。
+//! `App::check_config` 与 `config check`：不启动任何 plugin 就一次列出全部配置错误。
 
 use kxed::config::NameKind;
 use kxed::net::{Tcp, TcpService};
 use kxed::prelude::*;
-
-const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
 
 fn config(overrides: &[(&str, serde_json::Value)]) -> ConfigLoader {
     let mut loader = ConfigLoader::testing()
@@ -156,46 +154,37 @@ fn names_are_listed_even_when_configuration_fails() {
     );
 }
 
-const CHILD: &str = "KXED_TEST_CONFIG_CHECK_CHILD";
-
-/// 子进程以 `KXED_CONFIG_CHECK=1` 重跑同名用例：它打印报告后直接结束进程，退出码就是结论。
-fn check_in_child(
-    test: &str,
-    directory: &std::path::Path,
-    env: &[(&str, &str)],
-) -> (Option<i32>, String) {
-    let output = std::process::Command::new(std::env::current_exe().expect("test executable"))
-        .args(["--exact", &format!("config_check::{test}"), "--nocapture"])
-        .current_dir(directory)
-        .env(CHILD, "1")
-        .env(CONFIG_CHECK_VARIABLE, "1")
-        .envs(env.iter().copied())
-        .output()
-        .expect("spawn config check child");
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    assert!(stdout.contains("config check: "), "{stdout}");
-    (output.status.code(), stdout)
-}
-
-fn run_child(app: App) -> ! {
-    let runtime = tokio::runtime::Runtime::new().expect("child runtime");
-    let result = runtime.block_on(app.run());
-    panic!("KXED_CONFIG_CHECK must exit before startup, got {result:?}");
-}
-
-#[test]
-fn the_check_variable_exits_zero_or_ex_config_without_starting() {
-    if std::env::var_os(CHILD).is_some() {
-        run_child(App::new());
-    }
+/// `config check` 是离线命令：退出码就是结论，`--json` 给出同一份报告，Task 存储文件不会被创建。
+#[cfg(feature = "testing")]
+#[tokio::test]
+async fn config_check_exits_zero_or_ex_config_without_starting() {
     let directory = tempfile::tempdir().expect("temporary directory");
-    for (surfaces, expected) in [("cache", 0), ("caches", 78)] {
-        let (code, stdout) = check_in_child(
-            "the_check_variable_exits_zero_or_ex_config_without_starting",
-            directory.path(),
-            &[("KXED__FABRIC__ALLOW_PROCESS_LOCAL", surfaces)],
+    let database = directory.path().join("tasks.sqlite");
+    for (surfaces, expected, status) in [("cache", 0, "PASS"), ("caches", 78, "FAIL")] {
+        let loader = || {
+            config(&[
+                (
+                    "tasks.storage.url",
+                    serde_json::json!(format!("sqlite://{}?mode=rwc", database.display())),
+                ),
+                ("fabric.allow_process_local", serde_json::json!([surfaces])),
+            ])
+        };
+        let text = App::new().config(loader()).call(["config", "check"]).await;
+        assert_eq!(text.code, expected, "{surfaces}: {}", text.stdout);
+        assert!(
+            text.stdout.starts_with(&format!("config check: {status}")),
+            "{surfaces}: {}",
+            text.stdout
         );
-        assert_eq!(code, Some(expected), "{stdout}");
+        let json = App::new()
+            .config(loader())
+            .call(["config", "check", "--json"])
+            .await;
+        assert_eq!(json.code, expected, "{surfaces}: {}", json.stdout);
+        let report: serde_json::Value =
+            serde_json::from_str(&json.stdout).expect("one JSON report");
+        assert_eq!(report["status"], status, "{report}");
     }
     assert!(
         std::fs::read_dir(directory.path())
@@ -206,61 +195,55 @@ fn the_check_variable_exits_zero_or_ex_config_without_starting() {
     );
 }
 
-/// 任一请求体上限低于 Livecell 上传上限时 start 必然失败：预检必须同样以 78 退出，正式启动才不会进入 crashloop。
+/// 任一请求体上限低于 Livecell 上传上限时 start 必然失败：预检必须同样失败，正式启动才不会进入 crashloop。
 #[cfg(all(feature = "livecell", feature = "security"))]
 #[test]
 fn upload_limits_above_a_body_limit_fail_the_check() {
     use kxed::plugins::{livecell::LivecellPlugin, security::SecurityPlugin};
-    if std::env::var_os(CHILD).is_some() {
-        run_child(
-            App::new()
-                .plugin(SecurityPlugin::new())
-                .plugin(LivecellPlugin::new()),
-        );
-    }
-    let directory = tempfile::tempdir().expect("temporary directory");
-    for (env, expected, reason) in [
+    for (overrides, expected, reason) in [
         (vec![], None, "default limits agree"),
         (
-            vec![("KXED__SECURITY__BODY_LIMIT_BYTES", "1048576")],
+            vec![("security.body_limit_bytes", serde_json::json!(1_048_576))],
             Some("security body_limit_bytes"),
             "lowered security body limit",
         ),
         (
-            vec![("KXED__SERVER__HTTP__MAX_BODY_BYTES", "1048576")],
+            vec![("server.http.max_body_bytes", serde_json::json!(1_048_576))],
             Some("server.http.max_body_bytes"),
             "core body limit",
         ),
     ] {
-        let (code, stdout) = check_in_child(
-            "upload_limits_above_a_body_limit_fail_the_check",
-            directory.path(),
-            &env,
-        );
-        assert_eq!(
-            code,
-            Some(if expected.is_some() { 78 } else { 0 }),
-            "{reason}: {stdout}"
-        );
+        let report = App::new()
+            .config(config(&overrides))
+            .plugin(SecurityPlugin::new())
+            .plugin(LivecellPlugin::new())
+            .check_config();
+        assert_eq!(report.is_ok(), expected.is_none(), "{reason}: {report}");
         if let Some(knob) = expected {
-            assert!(stdout.contains(knob), "{reason}: {stdout}");
+            assert!(report.to_string().contains(knob), "{reason}: {report}");
         }
     }
 }
 
-/// `templates.dir` 不存在时 start 必然失败，预检按同一判定以 78 退出。
+/// `templates.dir` 不存在时 start 必然失败，预检按同一判定失败。
 #[cfg(feature = "templates")]
 #[test]
 fn a_missing_template_directory_fails_the_check() {
-    if std::env::var_os(CHILD).is_some() {
-        run_child(App::new().plugin(kxed::plugins::templates::TemplatesPlugin::new()));
-    }
     let directory = tempfile::tempdir().expect("temporary directory");
-    let test = "a_missing_template_directory_fails_the_check";
-    let (code, stdout) = check_in_child(test, directory.path(), &[]);
-    assert_eq!(code, Some(78), "{stdout}");
-    assert!(stdout.contains("templates.dir"), "{stdout}");
-    std::fs::create_dir(directory.path().join("templates")).expect("templates directory");
-    let (code, stdout) = check_in_child(test, directory.path(), &[]);
-    assert_eq!(code, Some(0), "{stdout}");
+    let templates = directory.path().join("templates");
+    let check = || {
+        App::new()
+            .config(config(&[(
+                "templates.dir",
+                serde_json::json!(templates.display().to_string()),
+            )]))
+            .plugin(kxed::plugins::templates::TemplatesPlugin::new())
+            .check_config()
+    };
+    let report = check();
+    assert!(!report.is_ok(), "{report}");
+    assert!(report.to_string().contains("templates.dir"), "{report}");
+    std::fs::create_dir(&templates).expect("templates directory");
+    let report = check();
+    assert!(report.is_ok(), "{report}");
 }

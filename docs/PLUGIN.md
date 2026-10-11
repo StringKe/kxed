@@ -170,6 +170,7 @@ pub trait Plugin: Send + 'static {
     fn process_local_surfaces(&self, _probe: &ProcessLocalProbe) -> PluginResult<Vec<ProcessLocalUse>> { .. }
     fn check_config(&self, _probe: &ProcessLocalProbe) -> PluginResult { .. }
     fn check_type_config(_probe: &ProcessLocalProbe) -> PluginResult { .. }
+    fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> { .. }
     fn start(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send { .. }
     fn ready(&mut self, _ctx: PluginRun) -> impl Future<Output = PluginResult> + Send { .. }
     fn begin_drain(&mut self, _ctx: PluginStop) -> impl Future<Output = PluginResult> + Send { .. }
@@ -178,7 +179,7 @@ pub trait Plugin: Send + 'static {
 }
 ```
 
-7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`。另有三个只读配置、不连外部服务的判定方法，参数是 `ProcessLocalProbe`（配置与注册清单）：`process_local_surfaces` 报出会选用的进程内实现，交给 `ProcessTopology::check_process_local`；`check_config` 报出只凭配置与构造参数就能确定的错误，默认实现调用 `check_type_config`，实现方在自己的 `build` 或 `start` 开头调用同一函数；`check_type_config` 是不带 `self` 的关联函数，放对这个类型任何实例都成立的判定，默认 `Ok`，覆写 `check_config` 时在开头调用 `Self::check_type_config`。`KXED_CONFIG_CHECK` 预检对注册实例调用 `process_local_surfaces` 与 `check_config`，对 `App::plugins_with` 的闭包返回或 `App::declare_plugin` 声明、预检时没有实例的类型调用 `check_type_config`，其余由 `start` 判定。`embedded_plugins` 也是不带 `self` 的关联函数，默认返回空：内部承担其他 plugin 职责的组合 plugin（例如 `FlyAccountPlugin::database` 内含 `SessionPlugin` 与 `AuthPlugin`）列出它们的 `PluginId`，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 都按类型取，不参与依赖图判定；应用另外单独注册了其中一个时，重复 capability 的报错写明去掉单独注册的那个，或改用组合入口的 builder。`PluginRun::phase()` 与 `PluginStop::phase()` 返回当前所在的 `PluginPhase`。`PluginResult<T = ()>` 是 `Result<T, PluginError>`；SeaORM 的 `DbErr` 与 Search 的 `SearchError` 直接 `?`，`DbErr` 转换后只带错误类别与数据库错误码；其他依赖的错误用 `.map_err(|error| PluginError::context("articles migration failed", error))?` 转成带上下文的 `PluginError`。`context` 原样拼接错误文本，不要把 `DbErr` 交给它：`DbErr` 原文可能带连接串与 SQL，会进启动错误与日志。异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginRun) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
+7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`。另有三个只读配置、不连外部服务的判定方法，参数是 `ProcessLocalProbe`（配置与注册清单）：`process_local_surfaces` 报出会选用的进程内实现，交给 `ProcessTopology::check_process_local`；`check_config` 报出只凭配置与构造参数就能确定的错误，默认实现调用 `check_type_config`，实现方在自己的 `build` 或 `start` 开头调用同一函数；`check_type_config` 是不带 `self` 的关联函数，放对这个类型任何实例都成立的判定，默认 `Ok`，覆写 `check_config` 时在开头调用 `Self::check_type_config`。`config check` 预检对注册实例调用 `process_local_surfaces` 与 `check_config`，对 `App::plugins_with` 的闭包返回或 `App::declare_plugin` 声明、预检时没有实例的类型调用 `check_type_config`，其余由 `start` 判定。`routes` 列出本 plugin 在 `start` 里合入的路由，供离线的 `./app routes` 显示，默认返回空，见第 5 节末尾。`embedded_plugins` 也是不带 `self` 的关联函数，默认返回空：内部承担其他 plugin 职责的组合 plugin（例如 `FlyAccountPlugin::database` 内含 `SessionPlugin` 与 `AuthPlugin`）列出它们的 `PluginId`，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 都按类型取，不参与依赖图判定；应用另外单独注册了其中一个时，重复 capability 的报错写明去掉单独注册的那个，或改用组合入口的 builder。`PluginRun::phase()` 与 `PluginStop::phase()` 返回当前所在的 `PluginPhase`。`PluginResult<T = ()>` 是 `Result<T, PluginError>`；SeaORM 的 `DbErr` 与 Search 的 `SearchError` 直接 `?`，`DbErr` 转换后只带错误类别与数据库错误码；其他依赖的错误用 `.map_err(|error| PluginError::context("articles migration failed", error))?` 转成带上下文的 `PluginError`。`context` 原样拼接错误文本，不要把 `DbErr` 交给它：`DbErr` 原文可能带连接串与 SQL，会进启动错误与日志。异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginRun) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
 
 Plugin 的身份是它的 Rust 类型：`PluginId::of::<P>()`。同一类型在一个 composition root 里只能注册一次，改 module 路径不改变身份。
 
@@ -325,6 +326,20 @@ stage 决定顺序，与注册代码的书写位置无关：
 每个 `Identity` 属于一个 guard（`GuardName`，1..=32 bytes 的 `[a-z][a-z0-9_]*`），一套 guard 是一套用户体系。`RequestContext` 以 `IdentitySet` 保存本次请求各 guard 的身份，每个 guard 至多一个、最多 16 个，只能设置一次；primary 由认证 plugin 按路由决定，不按客户端带了哪些凭据推断。认证 plugin 遇到某个 guard 的存储暂时不可用而放行请求时，用 `IdentitySet::mark_unavailable` 记下该 guard，读身份的一方据此回 503 而不是 401（`RequestContext::identity_unavailable_for`）。`system`、`cron`、`scheduler`、`janitor`、`event`、`resident` 保留给框架自身的操作者，不能作 guard 名。handler 需要固定 guard 时用 `Authenticated<G>` extractor，`G` 实现 `Guard` 并声明 `NAME`，该 guard 没有身份时返回 401，被标为不可用时返回带 `Retry-After: 1` 的 503；`NAME` 不满足 `GuardName` 规则或属于保留名时返回 500 并记录 error 日志。
 
 `/healthz`、`/readyz` 与 `/metrics` 是 `RESERVED_HTTP_PATHS`，由框架独占。transform 里占用它们会在 Transport 启动期失败，错误文本是 `a plugin transform claimed a reserved path`。用 `kxed_core::is_reserved_http_path(path)` 可以提前自查。
+
+transform 合入的路由要等 `start` 才存在，离线的 `./app routes` 看不到它们。覆写 `Plugin::routes` 把这些路由报给它：只读配置与构造参数，不连外部服务。
+
+<!-- 不编译：接在上一块 MailPlugin 的 impl 里 -->
+```rust,ignore
+fn routes(&self, _config: &ConfigRepository) -> PluginResult<Vec<RouteInfo>> {
+    Ok(vec![
+        RouteInfo::http([Method::GET], "/mail/health"),
+        RouteInfo::http([Method::POST], "/mail/send"),
+    ])
+}
+```
+
+`RouteInfo` 在 `kxed_core::command`，facade 下是 `kxed::plugin::RouteInfo`。`App::plugins_with` 构造的实例在离线命令里不存在，它们的路由不列出。
 
 ## 6. 注册 WebSocket handler
 
@@ -807,7 +822,43 @@ let (http, websocket) = graphs.into_parts();
 
 host plugin 必须排在所有注册 transform 的 plugin 之后，用 `require::<P>()` 或 `after::<P>()` 表达。每个 composition root 只能成功 seal 一次，第二次返回 `PluginError::HttpPipelineAlreadySealed`。完整可运行样例见 `tests/repo/fixtures/ws-plugin-consumer/` 与 `crates/core/tests/integration/open_composition.rs`。
 
-## 13. 发布 checklist
+## 13. 贡献运维命令
+
+Plugin 给应用 binary 加运维命令，写法与应用自己的命令相同：`#[derive(Command)]` 加 `impl Command`，再写 `plugin = P`。命令只在 `P` 被应用注册、按类型声明或被内嵌时出现，与 section 认领用同一份清单。
+
+<!-- 不编译：片段，MailQueue 是本 plugin 在 start 里提供的 state -->
+```rust,ignore
+use kxed_core::command::{Command, Output, Record};
+use kxed_core::{AppCtx, AppErr};
+
+kxed_core::command_group!("mail", "Inspect the outgoing mail queue");
+
+#[derive(Command)]
+#[command(name = "mail pending", plugin = MailPlugin, about = "Show how many mails wait to be sent")]
+pub struct MailPending {
+    #[arg(long, default = 100, range = 1..=1000, help = "Most queues to count")]
+    limit: usize,
+}
+
+impl Command for MailPending {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let queue = ctx.require_state::<MailQueue>()?;
+        Ok(Record::new().field("pending", queue.pending(self.limit)).into())
+    }
+}
+```
+
+- 缺省是启动档：命令进程改写执行面后启动全部 plugin 再执行命令体，命令里读得到本 plugin 提供的 state。只读配置的命令写 `#[command(offline, plugin = P)]`，不启动任何 plugin。
+- 带后台工作的 plugin 在 `start` 里用 `CommandProcess::active(&ctx.app_state())` 判断自己是否在命令进程里，例如不启动消费队列的循环；命令进程不领 Task、不接公开连接，后台工作留给服务进程。
+- 要在 `stat --remote` 的 `/stat` 快照里出现，在 `start` 里取 framework state `StatSections` 登记一个段落：`ctx.require_state::<StatSections>()?.register("mail", || json!({"pending": ..}))?`，闭包同步只读进程内计数。
+- 命令返回的 `AppErr` 决定退出码：503 与 `NotExecuted` 一类退出 69，`usage_error(..)` 退出 64，其余退出 1。部分成功时返回 `output.failed()`：结果照常输出，命令以 1 退出。改写状态的命令写 `#[command(destructive)]`，终端上要确认，非终端要带 `--force`。
+- 结果用 `Record` 或 `Table`，只有一个数也写成 `Record`，`--json` 下才是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令。
+- 官方 plugin 的帮助、提示与错误写英文，与框架的其余输出一致：说明写在 `about`、`long_about` 与 `#[arg(help = "..")]` 里，不取 rustdoc；组的说明用 `kxed_core::command_group!` 登记。取值范围写 `#[arg(range = 1..=N)]`，由命令行解析拒绝，不在命令体里手写判断。
+- 配置 section 里嵌套结构体的 secret 不会被 `#[derive(ConfigSection)]` 识别，在结构体上写 `#[config(secret_keys = ["provider.api_key"])]`，否则 `config show` 只按键名兜底（见 [配置预检](CONFIGURATION.md#配置预检)）。
+
+官方 plugin 的写法可以对照 `plugins/search/src/commands.rs` 与 `plugins/search/src/plugin.rs`。
+
+## 14. 发布 checklist
 
 命名与形状：
 

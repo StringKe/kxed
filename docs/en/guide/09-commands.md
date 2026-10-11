@@ -1,6 +1,8 @@
-# Admin commands
+# Operations commands
 
-This page writes a one-off admin command, `replay-dead-letters`: it shares configuration and Task storage with the service process, replays every dead letter and exits.
+This page looks at dead letters with the built-in `task dead list`, then writes a command of its own, `orders charge <order>`.
+
+With no arguments or with `serve` the application binary starts the service, and with a subcommand it runs that one command and exits. Commands share the configuration and the Task storage with the service processes, so `./app task dead list` shows the dead letters the service processes left behind.
 
 ## Write the code
 
@@ -17,11 +19,10 @@ rust-version = "1.98.1"
 kxed = { git = "https://github.com/StringKe/kxed.git" }
 ```
 
-Create `src/commands.rs`:
+Create `src/orders.rs`:
 
 ```rust
 use kxed::prelude::*;
-use kxed::task::{DeadLetterCursor, DeadLetterQuery, TaskId, TaskService};
 
 /// A declined charge goes straight to the dead letters and waits for an operator to replay it.
 #[derive(Deserialize, Serialize)]
@@ -41,126 +42,130 @@ pub(crate) async fn charge(ctx: AppCtx, Path(order): Path<u64>) -> Result<String
     Ok(format!("{}\n", handle.id()))
 }
 
-/// Replays every dead letter page by page, passing each page's `next` to the following page; a replayed Task that fails again is not counted in this round.
-pub(crate) async fn replay_dead_letters(ctx: AppCtx) -> Result<Vec<TaskId>, AppErr> {
-    let service = ctx.require_state::<TaskService>()?;
-    let mut query = DeadLetterQuery::default();
-    let mut replayed = Vec::new();
-    loop {
-        let page = service.requeue_dead_letters(query.clone()).await?;
-        replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
-        match page.next {
-            Some(next) => query.after = Some(next),
-            None => return Ok(replayed),
-        }
+/// Submits a charge for one order; a service process runs it.
+#[derive(Command)]
+#[command(name = "orders charge")]
+pub(crate) struct ChargeOrder {
+    /// The order number
+    order: u64,
+}
+
+impl Command for ChargeOrder {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        ctx.submit(ChargeCard { order: self.order }).await?;
+        Ok(Record::new().field("order", self.order).into())
     }
-}
-
-/// The first request carries no `after`; later ones carry the previous response's `next` as is.
-#[derive(Deserialize)]
-pub(crate) struct ReplayFrom {
-    after: Option<DeadLetterCursor>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct Replayed {
-    replayed: usize,
-    failed: usize,
-    next: Option<DeadLetterCursor>,
-}
-
-/// The operations route replays one page per request, well inside `server.http.handler_timeout`; a `null` `next` ends the round.
-pub(crate) async fn replay(
-    ctx: AppCtx,
-    Query(from): Query<ReplayFrom>,
-) -> Result<Json<Replayed>, AppErr> {
-    let service = ctx.require_state::<TaskService>()?;
-    let query = DeadLetterQuery {
-        after: from.after,
-        ..DeadLetterQuery::default()
-    };
-    let page = service.requeue_dead_letters(query).await?;
-    Ok(Json(Replayed {
-        replayed: page.requeued.len(),
-        failed: page.failed.len(),
-        next: page.next,
-    }))
 }
 ```
 
 `src/main.rs`:
 
 ```rust
-mod commands;
+mod orders;
 
 use kxed::prelude::*;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let app = App::new()
+    App::new()
         .version(env!("CARGO_PKG_VERSION"))
         .routes(|router| {
-            router
-                .route("/charges/{order}", post(commands::charge))
-                .route("/dead-letters/replay", post(commands::replay));
-        });
-    match std::env::args().nth(1).as_deref() {
-        Some("replay-dead-letters") => {
-            let replayed = app
-                .run_command(|ctx| async move { Ok(commands::replay_dead_letters(ctx).await?) })
-                .await?;
-            println!("replayed {} dead letters", replayed.len());
-            Ok(())
-        }
-        _ => app.run().await,
-    }
+            router.route("/charges/{order}", post(orders::charge));
+        })
+        .run()
+        .await
 }
 ```
 
-Commands such as migrations, seeds, dead letter replay and manual Task submission share the configuration and the Task storage of the service processes, but do not claim Tasks, scan Crons, host Residents or join the cluster. `main` branches on the command line: the command branch calls `app.run_command(command)`, and otherwise `run()` as usual.
+`main` has no command-line branch: `#[kxed::main]` records the command line and `run()` decides between starting the service and running a command. `#[derive(Command)]` registers through inventory, so compiling it into the binary is enough for it to appear in `./app --help`.
 
 ## Verification
 
-A freshly started service process has no dead letters, so the operations route replays 0:
+A freshly started service process has no dead letters:
 
 ```bash exec
-curl --fail -X POST http://127.0.0.1:8080/dead-letters/replay
+cargo run -- task dead list
 ```
 
 Expected output:
 
 ```text output
-{"replayed":0,"failed":0,"next":null}
+No dead letters.
 ```
 
-The command branch runs in another terminal. Once the service process has run a charge submitted with `POST /charges/{order}` and put it into the dead letters, `cargo run -- replay-dead-letters` replays it as a new Task, prints `replayed 1 dead letters` and exits.
+The command of our own submits a charge from another process, and a service process runs it:
 
-## How the command process behaves
+```bash exec
+cargo run -- orders charge 7
+```
 
-`run_command` takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster and listens only on random loopback ports. `App::cron` declarations are not scheduled in the command process.
+Expected output:
 
-`command` receives an `AppCtx` and takes `TaskService` and other runtime state from it; when it returns the entry point shuts down, and a failed command shuts down first and then returns the command's error. The command body returns `Result<_, AppErr>`: the operations route uses `?` directly, so unavailable storage is still a 503 with `Retry-After`, and the closure in the command branch turns it into `kxed::Result` with `Ok(..?)`. Tasks submitted by the command land in the shared storage and are executed by the service processes.
+```text output
+order  7
+```
 
-An application's `#[derive(ConfigSection)]` section claims its namespace once compiled into the binary, so the command branch reads nothing extra. Plugins registered by the application start as usual; whether plugins with background work (for example the Search sync relay) are registered in the command branch is up to the application.
+Once the service process has put that charge into the dead letters, `cargo run -- task dead list` lists it and `cargo run -- task dead retry --all --name ChargeCard` replays it as a new Task.
 
-With `KXED_CONFIG_CHECK=1` the command branch prints the check report for the overridden configuration and exits without running the command; the verdict is in [the config check](../../CONFIGURATION.md#配置预检). The full table of keys the entry point overrides is in [SPEC's capability boundaries](../../SPEC.md#11-能力边界).
+## Built-in commands
+
+| Command | Purpose |
+|---|---|
+| `about` | Versions, compiled features, registered plugins, the Task storage backend and the listen addresses |
+| `routes [--path <prefix>]` | HTTP and WebSocket routes of the application, plugins and kxed, and the listener each one is on |
+| `config check` | Checks the configuration `serve` would use; exits 0 on pass and 78 on failure, see [the config check](../../CONFIGURATION.md#配置预检) |
+| `config show [<namespace>] [--all]` | Effective configuration values; the argument is a namespace or a key prefix, and secrets show as `<redacted>` |
+| `event list` | Declared events, their subscribers and each subscription's delivery |
+| `resident list` | Declared Residents, the messages each one handles and its limits |
+| `task list [--name <task>]` | Backlog in the shared storage per declaration; names stored but not declared in the binary are marked `undeclared` |
+| `task show <id>`, `task cancel <id>` | Look up and cancel a Task by id |
+| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | Lists dead letters, 1 to 256 per page; `--all` walks to the last page |
+| `task dead retry <id>…`, `task dead retry --all [--name <task>]` | Replays dead letters, by ids or with `--all`; prints `old_id`, `new_id` and `error`, and when one row cannot be replayed the replayed rows are still listed and the command exits 1 |
+| `task dead purge <id>…`, `task dead purge --all [--name <task>]` | Purges dead letters, by ids or with `--all`; destructive |
+| `cron list [--task <name>]`, `cron run <name>` | List schedules and their next due time; `cron run` submits once right away without moving the cursor |
+| `stat` | Task storage statistics |
+| `stat --remote [<host:port>]…` | Reads `/stat` on the management port of running processes; repeatable, and without a value it finds the service process on this machine. One row per node, and `--json` is `{nodes, total}` |
+| `stat --remote <host:port> --cluster` | That one node gathers the snapshot of every member through the cluster; `--cluster` needs `--remote`, and `--remote` must resolve to a single address |
+| `help [<command>]` | Help |
+
+Plugins that are compiled in bring their own commands: `migrate status/up/down` (SeaORM migrations, behind the `seaorm-migration` feature), `search status`, `search dead list/retry`, `search relay run`, `auth sessions/revoke/prune`, `session stat` and `fly tenant/user/member/totp`, each shown only when its plugin is registered; running a command whose plugin is not registered reports which plugin it belongs to.
+
+The global option `--json` prints the result as one JSON document, `--env <name>` switches the environment and `-v` turns on info logs; logs and errors go to stderr, and stdout holds only the result. A mistyped filter (`task list --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
+
+## Write a command
+
+- `#[command(name = "orders charge")]` is the command path. Each segment is lowercase kebab-case, and the first one cannot be `serve` or `help`. A plugin's command adds `plugin = P` and appears only when `P` is registered.
+- The first paragraph of the type's rustdoc is its description in `--help`, and a field's rustdoc describes the argument; `#[command(about = "..", long_about = "..")]` and `#[arg(help = "..")]` override the rustdoc. `kxed::command_group!("orders", "Order operations")` gives the `orders` group its one-line description.
+- A field without `long` or `short` is positional, `bool` is a flag, `Option<T>` may be left out and `Vec<T>` repeats; `#[arg(long, short, default = 64)]` writes an option. Field types implement `FromStr`; a value that does not parse exits 64 and names the argument.
+- `#[arg]` also takes `range = 1..=256` (number literals; the range shows in the help and a value outside it is rejected with 64 while parsing), `value_name = "N"` (the placeholder in the help), `required` (a `Vec<T>` needs at least one value), and `conflicts_with = "field"` and `requires = "field"` (the name of another field).
+- A `#[command(offline)]` command reads only the configuration and starts no plugin; the default boot command starts every plugin as the next section describes. A `#[command(destructive)]` command asks once on a terminal (the prompt shows the environment and the full command line, and answering no exits 1) and needs `--force` elsewhere.
+- `run` returns an `Output`: a `Table`, a `Record`, `Output::value(&serializable)` or `Output::text`, rendered as JSON under `--json`. Use a `Record` for a result of one or two values, so `--json` yields an object with keys; `Output::text` is only a JSON string under `--json`, and suits a command whose whole result is one value a shell captures as is (`token="$(./app token ..)"`). For a partial success return `output.failed()`: the result is printed as usual and the command exits 1.
+- An `AppErr` decides the exit code, and `usage_error(..)` (in the prelude) exits 64.
+
+In tests, `App::call(["orders", "charge", "7"])` from the `testing` feature runs a command and returns the exit code, stdout and stderr.
 
 ## What each capability does in the command process
 
-The command process takes no public connections and does not join the cluster, so capabilities that write shared storage work, while capabilities that depend on online connections or the cluster view only see the command process itself:
+A boot command takes the App's own configuration and turns off Task execution, Cron scanning, Resident hosting and public connections; it does not join the cluster, listens only on random loopback ports and does not schedule `App::cron` declarations. The command body receives an `AppCtx` and reads state such as `TaskService` from it; when it returns the process shuts down, and Ctrl-C during the command also shuts down and exits 130. Plugins the application registers start as usual, and plugins with background work check `CommandProcess::active(&ctx.app_state())`: SeaORM does not migrate automatically and Search does not start its sync relay.
 
-| Call | Outcome |
+Capabilities that write to shared storage take effect; capabilities that depend on live connections or the cluster view only see the command process itself:
+
+| Call | Result |
 |---|---|
-| `ctx.submit(task)`, dead-letter and Cron management on `TaskService` | Works: written to the shared storage at `tasks.storage.url` and run by the service processes |
-| `ctx.emit(event)` | Each durable subscriber gets a persistent Task run by the service processes; default and `every_process` subscribers run only inside the command process and never reach the service processes |
+| `ctx.submit(task)`, dead letter and Cron management on `TaskService` | Takes effect: written to the shared storage at `tasks.storage.url` and run by the service processes |
+| `ctx.emit(event)` | Each durable subscriber gets a persistent Task that the service processes run; default and `every_process` subscribers run only locally in the command process and never reach the service processes |
 | `ctx.push(uid, event)` | Returns `Ok(false)`: the command process has no connections |
-| `ctx.broadcast(topic, event)` | Has no recipients and returns `Ok`; nobody receives it |
-| `is_online`, `online_count`, `topic_members` | Empty view: `false`, 0 and an empty list |
+| `ctx.broadcast(topic, event)` | Has no one to deliver to, returns `Ok`, and nobody receives it |
+| `is_online`, `online_count`, `topic_members` | An empty view: `false`, 0 and an empty list |
 
-To notify online users from a command, submit a Task and `push` or `broadcast` in its `run`; a service process runs it.
+To notify online users from a command, submit a Task and `push` or `broadcast` in its `run`; a service process runs it. With the explicit in-memory Task storage the command process has its own empty storage and cannot see the service processes' Tasks, and the command writes a warning to stderr.
+
+## Exit codes
+
+0 success, 1 any other error the command returns, 64 usage error, 69 storage or a remote node unavailable, 70 command conflict or panic, 78 configuration error, 130 stopped by a signal. The full definitions are in [SPEC section 2](../../SPEC.md#2-应用依赖和入口).
 
 ## Reference
 
-- [Admin commands of the plugin-stack example](../../../examples/plugin-stack/README.md#管理命令): the routes and plugins shared by the service process and the command, with tests
-- [task-queues example](../../../examples/task-queues/README.md#运行): `src/command.rs` replays the dead letters of one Task kind only
+- [Dead letter operations in the task-queues example](../../../examples/task-queues/README.md#死信运维): the full `task dead` and `cron list` flow, with tests
+- [The plugin-stack example](../../../examples/plugin-stack/README.md): the application command `notes touch` under a plugin stack
 - [Dead letters, priorities and queues](04-tasks.md#dead-letters-priorities-and-queues)

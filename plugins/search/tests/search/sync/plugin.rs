@@ -96,7 +96,7 @@ fn invalid_sync_config_fails_closed() {
     );
 }
 
-/// 同一份「开了 sync 却没有 registry」的配置，`KXED_CONFIG_CHECK` 预检与 start 必须给出同一结论。
+/// 同一份「开了 sync 却没有 registry」的配置，`config check` 预检与 start 必须给出同一结论。
 #[tokio::test]
 async fn enabled_sync_requires_a_registry() {
     let config = ConfigLoader::testing()

@@ -241,6 +241,36 @@ async fn a_receipt_goes_to_the_requesters_own_address() {
     app.shutdown().await.unwrap();
 }
 
+/// `token` 是离线命令：用服务进程校验 token 的同一份配置签发，签出的 token 被服务进程接受。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn the_token_command_signs_with_the_configured_secret() {
+    let (address, inbox) = smtp_server(ACCEPT).await;
+    let issued = super::app(loader(address).unwrap())
+        .unwrap()
+        .call(["token", "5", "ada@example.com"])
+        .await;
+    assert_eq!(issued.code, 0, "{}", issued.stderr);
+    let token = issued.stdout.trim();
+    let app = start(address).await;
+    let response = app
+        .post("/orders/42/paid")
+        .header("authorization", format!("Bearer {token}"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 202);
+    assert!(first_mail(&inbox).await.contains("ada@example.com"));
+    app.shutdown().await.unwrap();
+
+    let unsigned = super::app(kxed::testing::config())
+        .unwrap()
+        .call(["token", "5", "ada@example.com"])
+        .await;
+    assert_ne!(unsigned.code, 0, "a token without auth.jwt.secret");
+    assert!(unsigned.stdout.is_empty(), "{}", unsigned.stdout);
+    assert!(unsigned.stderr.contains("secret"), "{}", unsigned.stderr);
+}
+
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn a_request_without_an_email_bearing_token_sends_nothing() {
     let (address, inbox) = smtp_server(ACCEPT).await;

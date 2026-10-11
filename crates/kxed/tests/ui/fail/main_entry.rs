@@ -19,4 +19,9 @@ mod with_parameters {
     }
 }
 
+mod without_result {
+    #[kxed::main]
+    async fn main() {}
+}
+
 fn main() {}

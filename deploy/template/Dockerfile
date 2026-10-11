@@ -34,6 +34,6 @@ EXPOSE 8080/tcp
 # ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true
 USER 10001:10001
 # 预检只在这一条 RUN 上临时放行，不进镜像。注册了 SecurityPlugin 的应用把前缀换成 KXED__SECURITY__TRUSTED_PROXY__POLICY=peer：policy 由部署清单按拓扑写 peer 或 forwarded_headers。
-RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
+RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true /usr/local/bin/my-app config check
 HEALTHCHECK CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 ENTRYPOINT ["/usr/local/bin/my-app"]

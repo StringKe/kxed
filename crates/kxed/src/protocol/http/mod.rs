@@ -14,6 +14,7 @@ mod negotiate;
 mod server;
 mod signals;
 pub mod sse;
+pub(crate) mod stat;
 pub(crate) mod static_files;
 mod trace;
 mod write_deadline;

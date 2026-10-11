@@ -17,7 +17,7 @@
 
 ## 配置
 
-`mail` 段用 `#[derive(ConfigSection)]` 声明，SMTP 客户端经 `App::provide_with` 由它构造；JWT 密钥直接用 AuthPlugin 的 `auth.jwt.secret`。`KXED_CONFIG_CHECK=1` 预检会校验这些键，取值与框架配置一样来自配置文件、`.env` 与 `KXED__*` 环境变量：
+`mail` 段用 `#[derive(ConfigSection)]` 声明，SMTP 客户端经 `App::provide_with` 由它构造；JWT 密钥直接用 AuthPlugin 的 `auth.jwt.secret`。`kxed-mailer config check` 预检会校验这些键，取值与框架配置一样来自配置文件、`.env` 与 `KXED__*` 环境变量：
 
 | 键 | 环境变量 | 默认 | 说明 |
 |---|---|---|---|
@@ -35,7 +35,7 @@
 docker run --rm --name mailer-mailpit -p 2525:1025 -p 8025:8025 axllent/mailpit
 ```
 
-未设置 `KXED__AUTH__JWT__SECRET` 时拒绝启动。`kxed-mailer token <uid> <email>` 用同一把密钥签发 10 分钟有效的本机演示 token，生产环境由账户服务签发：
+未设置 `KXED__AUTH__JWT__SECRET` 时拒绝启动。`kxed-mailer token <uid> <email>` 用同一把密钥签发 10 分钟有效的本机演示 token，生产环境由账户服务签发。它是 `src/access.rs` 里用 `#[derive(Command)]` 声明的离线命令，只读配置，不启动 plugin、不连 SMTP：
 
 ```bash
 export KXED__AUTH__JWT__SECRET="$(openssl rand -base64 32)"
@@ -47,7 +47,7 @@ curl -X POST -H "authorization: Bearer $token" http://127.0.0.1:8080/orders/42/p
 
 curl 得到 202。回执随即出现在 http://127.0.0.1:8025 的收件箱里，收件人是 `ada@example.com`，主题是 `Receipt for order 42`。把路径换成 `/orders/42/receipt` 走 Normal Task，响应是 202 与 `{"task_id":"..."}`。不带 token 或 token 里没有 `email` claim 时两条路由都返回 401，不发信。
 
-停掉 Mailpit 再提交一次，durable 投递与 Task 都按退避重试，10 次用尽后进死信。死信经 `TaskService` 的死信 API 查看与重放，API 见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)，运维路由的写法见 [task-queues](../task-queues/README.md)。
+停掉 Mailpit 再提交一次，durable 投递与 Task 都按退避重试，10 次用尽后进死信。死信用同一个 binary 的内建命令查看与重放，例如 `cargo run --locked -p kxed-example-mailer -- task dead list` 与 `task dead retry --all`，见 [task-queues](../task-queues/README.md#死信运维)；对应的 `TaskService` API 见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)。
 
 ## 失败与重试
 
@@ -68,7 +68,7 @@ durable 订阅自带上表的重试与死信。Normal Task 默认只执行一次
 
 ## 测试
 
-`src/tests.rs` 起一个最小 SMTP 服务端，验证回执的 `Message-ID`、永久拒收、临时错误与 DATA 后断开三种失败的分类；`/orders/{order}/paid` 经 durable 订阅发出回执、`Message-ID` 来自投递键、同 key 重发被接受；`/orders/{order}/receipt` 经 Task 发信的完整路径只发往 token 里的地址、忽略请求体里的地址；不带 token 或缺 `email` claim 的请求返回 401 且不发信。
+`src/tests.rs` 起一个最小 SMTP 服务端，验证回执的 `Message-ID`、永久拒收、临时错误与 DATA 后断开三种失败的分类；`/orders/{order}/paid` 经 durable 订阅发出回执、`Message-ID` 来自投递键、同 key 重发被接受；`/orders/{order}/receipt` 经 Task 发信的完整路径只发往 token 里的地址、忽略请求体里的地址；不带 token 或缺 `email` claim 的请求返回 401 且不发信；`token` 命令签出的 token 被服务进程接受，缺 `auth.jwt.secret` 时命令以非零码退出且 stdout 为空。
 
 ```bash
 cargo test --locked -p kxed-example-mailer

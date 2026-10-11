@@ -66,7 +66,7 @@ chat_heartbeats_total <n>
 
 ## Expressions
 
-A schedule can be written directly as a string, or passed as the result of `CronSchedule::parse(..)?`; the latter is needed only to set a catch-up or overlap policy. A wrong expression is reported with the same error by the `KXED_CONFIG_CHECK=1` config check and at startup.
+A schedule can be written directly as a string, or passed as the result of `CronSchedule::parse(..)?`; the latter is needed only to set a catch-up or overlap policy. A wrong expression is reported with the same error by `config check` and at startup.
 
 Expressions accept 5, 6 or 7 fields. Five fields are `minute hour day month weekday`; six fields add seconds at the front; seven fields add the year at the end. `"0/5 * * * * *"` runs every 5 seconds.
 
@@ -151,6 +151,8 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
     }
 }
 ```
+
+Schedules can also be inspected and triggered without code: `./app cron list` lists the schedules in the shared storage with their next due time, and `--task <name>` narrows it to one Task; `./app cron run <name>` submits one Task with the same input right away for the service processes to run, without moving the cursor, without counting as an occurrence and without applying the overlap policy. When schedules under different Tasks share a name, write `<task>/<name>`, or pass the schedule id. Both are [operations commands](09-commands.md) built into the binary.
 
 ## Reference
 

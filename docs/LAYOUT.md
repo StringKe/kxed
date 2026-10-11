@@ -341,7 +341,7 @@ facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 
 
 ```text layout
 crates/kxed/src/
-  app/                     App builder、配置与 provide_with、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main
+  app/                     App builder、配置与 provide_with、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
   grpc/                    `grpc` feature 下把 AppErr 与能力错误转成保留重发语义的 tonic::Status
@@ -361,7 +361,7 @@ crates/kxed/src/
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
   limits.rs                框架硬上限、下限与缺省值常量，经 `kxed::limits` 公开
   log_window.rs            过载类拒绝日志的按窗口限频
-  logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber
+  logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber；命令进程改写 stderr
   plugins.rs               official plugin package 的 feature-gated re-export
   prelude.rs               普通 backend 常用类型：TaskCtx、AppCtx 扩展 trait、CronSchedule、具名监听服务
   serialization.rs         框架信封的 postcard 与业务载荷的 CBOR 编码 helper

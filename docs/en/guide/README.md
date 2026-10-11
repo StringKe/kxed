@@ -12,7 +12,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 6. [Resident](06-resident.md): stateful rooms, rebuild and call errors
 7. [Event subscriptions](07-events.md): `emit`, the three kinds of `#[on]` and durable deduplication
 8. [Configuration](08-config.md): typed sections, source precedence and the config check
-9. [Admin commands](09-commands.md): one-off commands sharing configuration and Task storage with the service process
+9. [Operations commands](09-commands.md): the commands built into the binary, `#[derive(Command)]` and the command process
 10. [Running several processes](10-cluster.md): two processes as one cluster, placement and quorum
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
 12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search

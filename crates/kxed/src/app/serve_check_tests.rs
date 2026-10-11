@@ -33,7 +33,7 @@ async fn both_accept(build: fn() -> App, overrides: &[(&'static str, Value)]) {
 /// axum 会 panic 的登记组合不 panic：预检列出、start 失败，不同方法照常共用路径。
 #[tokio::test]
 async fn a_conflicting_http_route_is_a_startup_error() {
-    use axum::routing::{get, post};
+    use crate::protocol::{get, post};
     fn shorthand() -> App {
         App::new().routes(|router| {
             router.get("/notes", || async { "first" });
@@ -67,7 +67,9 @@ async fn a_conflicting_http_route_is_a_startup_error() {
             .routes(|router| {
                 router.get("/notes", || async { "first" });
             })
-            .axum_router(axum::Router::new().route("/notes", get(|| async { "second" })))
+            .axum_router(
+                axum::Router::new().route("/notes", axum::routing::get(|| async { "second" })),
+            )
     }
     fn chained() -> App {
         App::new().routes(|router| {

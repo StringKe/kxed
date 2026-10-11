@@ -1,17 +1,17 @@
-//! `App::run_command` 与服务进程共用一份带集群设置的部署配置和 SQLite Task 存储：命令期间登记的 Task 与 Cron
+#![cfg(feature = "testing")]
+//! 启动档命令与服务进程共用一份带集群设置的部署配置和 SQLite Task 存储：命令期间登记的 Task 与 Cron
 //! 都不执行，也不写服务进程的地址文件；推送、广播与在线查询只看到命令进程自己；随后启动的服务进程执行这些记录。
 
 use kxed::prelude::*;
+use kxed::serde_json::{self, Value};
 use kxed::task::{
-    CronOccurrenceCursor, ResultReadError, TaskHandle, TaskOutputError, TaskService, TaskSpec,
-    TaskStatus,
+    CronOccurrenceCursor, CronScheduleId, ResultReadError, TaskHandle, TaskId, TaskOutputError,
+    TaskService, TaskSpec,
 };
 use kxed_core::testing::EVENT_LIMIT;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-
-const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
 
 static PENDING_RUNS: AtomicU64 = AtomicU64::new(0);
 static TICKS: AtomicU64 = AtomicU64::new(0);
@@ -57,11 +57,38 @@ fn every_second() -> CronSchedule {
     CronSchedule::parse("* * * * * * *").unwrap()
 }
 
+/// 提交一条 Task、登记一个 Cron，再跨过两个 Cron 秒边界与多轮存储轮询，报告这段时间里命令进程看到的一切。
+#[derive(Command)]
+#[command(name = "isolation probe")]
+struct IsolationProbe {}
+
+impl Command for IsolationProbe {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let pending = ctx.submit(Pending).await?;
+        let cron = ctx.schedule_cron(every_second(), Tick).await?;
+        let pushed_nowhere = ctx.push("someone", Notice).await == Ok(false);
+        let broadcast = ctx.broadcast("site", Notice).is_ok();
+        kxed::tokio::time::sleep(Duration::from_millis(2500)).await;
+        let status = pending.status().await?;
+        let fired = cron.occurrences(CronOccurrenceCursor::Start, 8).await?;
+        Ok(Record::new()
+            .field("task_id", pending.id().to_string())
+            .field("schedule_id", cron.id().to_string())
+            .field("status", status.to_string())
+            .field("fired", fired.len())
+            .field("pushed_nowhere", pushed_nowhere)
+            .field("broadcast", broadcast)
+            .field("online", ctx.is_online("someone"))
+            .field("online_count", ctx.online_count())
+            .into())
+    }
+}
+
 fn addr_file(directory: &Path) -> PathBuf {
     directory.join("addr.json")
 }
 
-/// 服务进程的部署配置；`clustered` 再加上 seeds 与集群规模，管理命令必须把它们改写成单进程。
+/// 服务进程的部署配置；`clustered` 再加上 seeds 与集群规模，命令进程必须把它们改写成单进程。
 fn deployment(directory: &Path, clustered: bool) -> ConfigLoader {
     let tasks = directory.join("tasks.sqlite");
     let mut loader = ConfigLoader::testing();
@@ -106,37 +133,35 @@ async fn settled<T: TaskSpec>(
 }
 
 #[kxed::tokio::test(flavor = "multi_thread")]
-async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
+async fn a_boot_command_leaves_tasks_and_crons_to_the_service_process() {
     let directory = tempfile::tempdir().unwrap();
-    let (task_id, schedule_id) = App::new()
+    let outcome = App::new()
         .without_logging()
         .config(deployment(directory.path(), true))
         .cron(every_second(), Declared)
-        .run_command(|ctx| async move {
-            let pending = ctx.submit(Pending).await?;
-            let cron = ctx.schedule_cron(every_second(), Tick).await?;
-            // 命令进程没有连接也不在集群里：推送与广播没有接收者，在线查询是空视图。
-            assert_eq!(ctx.push("someone", Notice).await, Ok(false));
-            assert!(ctx.broadcast("site", Notice).is_ok());
-            assert!(!ctx.is_online("someone"));
-            assert_eq!(ctx.online_count(), 0);
-            // 跨过两个 Cron 秒边界与多轮存储轮询；执行面没关时这段时间里 Task 已被领取、Cron 已触发。
-            kxed::tokio::time::sleep(Duration::from_millis(2500)).await;
-            assert_eq!(pending.status().await?, TaskStatus::Queued);
-            let fired = cron.occurrences(CronOccurrenceCursor::Start, 8).await?;
-            assert!(
-                fired.is_empty(),
-                "the admin command fired a Cron occurrence"
-            );
-            Ok::<_, Box<dyn std::error::Error + Send + Sync>>((pending.id(), cron.id()))
-        })
-        .await
-        .unwrap();
+        .call(["isolation", "probe", "--json"])
+        .await;
+    assert_eq!(outcome.code, 0, "{}\n{}", outcome.stdout, outcome.stderr);
+    let probe: Value = serde_json::from_str(&outcome.stdout).unwrap();
+    assert_eq!(
+        probe["status"], "queued",
+        "the command process claimed the task: {probe}"
+    );
+    assert_eq!(
+        probe["fired"], 0,
+        "the command process fired a Cron occurrence: {probe}"
+    );
+    assert_eq!(probe["pushed_nowhere"], true, "{probe}");
+    assert_eq!(probe["broadcast"], true, "{probe}");
+    assert_eq!(probe["online"], false, "{probe}");
+    assert_eq!(probe["online_count"], 0, "{probe}");
+    let task_id: TaskId = probe["task_id"].as_str().unwrap().parse().unwrap();
+    let schedule_id: CronScheduleId = probe["schedule_id"].as_str().unwrap().parse().unwrap();
     assert_eq!(PENDING_RUNS.load(Ordering::SeqCst), 0);
     assert_eq!(TICKS.load(Ordering::SeqCst), 0);
     assert!(
         !addr_file(directory.path()).exists(),
-        "the admin command wrote the service address file"
+        "the command wrote the service address file"
     );
 
     let running = App::new()
@@ -162,63 +187,13 @@ async fn an_admin_command_leaves_tasks_and_crons_to_the_service_process() {
     };
     kxed::tokio::time::timeout(EVENT_LIMIT, ticking)
         .await
-        .expect("the service process fires the Cron scheduled by the admin command");
+        .expect("the service process fires the Cron scheduled by the command");
     assert_eq!(
         DECLARED_TICKS.load(Ordering::SeqCst),
         0,
-        "App::cron declared on the admin command was scheduled"
+        "App::cron declared on the command process was scheduled"
     );
     let cron = service.lookup_schedule::<Tick>(schedule_id).await.unwrap();
     cron.cancel().await.unwrap();
     running.shutdown().await.unwrap();
-}
-
-const CHECK_CASE: &str = "KXED_TEST_ADMIN_CHECK_CASE";
-const CHECK_DIRECTORY: &str = "KXED_TEST_ADMIN_CHECK_DIRECTORY";
-
-/// 子进程以 `KXED_CONFIG_CHECK=1` 重跑本用例并按 `CHECK_CASE` 选配置：预检打印报告后直接结束进程，退出码就是结论。
-#[kxed::tokio::test]
-async fn the_check_variable_reports_the_rewritten_configuration_without_running_the_command() {
-    if let Ok(case) = std::env::var(CHECK_CASE) {
-        let directory = PathBuf::from(std::env::var(CHECK_DIRECTORY).unwrap());
-        let loader = deployment(&directory, true);
-        let loader = match case.as_str() {
-            "valid" => loader,
-            "unloadable" => loader
-                .with_override("server.http.max_body_bytes", "many")
-                .unwrap(),
-            "invalid" => loader
-                .with_override("fabric.allow_process_local", vec!["caches"])
-                .unwrap(),
-            other => panic!("unknown case {other}"),
-        };
-        let result = App::new()
-            .without_logging()
-            .config(loader)
-            .run_command(|_| async { Err::<(), _>("the check ran the command".into()) })
-            .await;
-        panic!("KXED_CONFIG_CHECK must exit before startup, got {result:?}");
-    }
-    let directory = tempfile::tempdir().unwrap();
-    for (case, expected) in [("valid", 0), ("unloadable", 78), ("invalid", 78)] {
-        let output = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "the_check_variable_reports_the_rewritten_configuration_without_running_the_command", "--nocapture"])
-            .current_dir(directory.path())
-            .env(CONFIG_CHECK_VARIABLE, "1")
-            .env(CHECK_CASE, case)
-            .env(CHECK_DIRECTORY, directory.path())
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        let status = if expected == 0 { "PASS" } else { "FAIL" };
-        assert!(
-            stdout.contains(&format!("config check: {status}")),
-            "{case}: {stdout}"
-        );
-        assert_eq!(output.status.code(), Some(expected), "{case}: {stdout}");
-    }
-    assert!(
-        !directory.path().join("tasks.sqlite").exists(),
-        "the check must not open the task database"
-    );
 }

@@ -57,5 +57,5 @@ USER 10001:10001
 HEALTHCHECK --interval=10s --timeout=2s --start-period=5s --retries=3 \
     CMD ["curl", "--fail", "--silent", "http://127.0.0.1:9090/healthz"]
 # 必填密钥由部署注入，构建期预检不成立；每次启动先用部署注入后的同一份环境预检，失败时打印报告并以 78 退出。
-# exec 让 kxed 进程成为 PID 1，直接收到 SIGTERM。
-ENTRYPOINT ["/bin/sh", "-c", "KXED_CONFIG_CHECK=1 /usr/local/bin/kxed-full-backend && exec /usr/local/bin/kxed-full-backend \"$@\"", "kxed-full-backend"]
+# 运维命令（docker run img task list）同样先预检；exec 让 kxed 进程成为 PID 1，直接收到 SIGTERM。
+ENTRYPOINT ["/bin/sh", "-c", "/usr/local/bin/kxed-full-backend config check && exec /usr/local/bin/kxed-full-backend \"$@\"", "kxed-full-backend"]

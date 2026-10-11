@@ -153,7 +153,7 @@ App::new()
 
 plugin 的 section（如 `database` 归 `SeaOrmPlugin`）配了值、对应 plugin 却没注册时同样启动失败，报错列出 `database (SeaOrmPlugin)` 与改法：注册 plugin、删掉这段，或应用自己使用这段时（例如在 `plugins_with` 闭包里自己连库）写 `App::uses_config::<DatabaseConfig>()`，预检与启动各读取校验一次。确实要保留无人读取的配置时设 `KXED__CONFIG__STRICT=false`，这两类都只写 warn。
 
-发布前运行 `KXED_CONFIG_CHECK=1 cargo run`，只检查配置、不启动进程，结论见 [配置预检](../CONFIGURATION.md#配置预检)。
+发布前运行 `cargo run -- config check`，只检查配置、不启动进程，结论见 [配置预检](../CONFIGURATION.md#配置预检)。
 
 ## 常用配置
 
@@ -192,5 +192,5 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run
 ## 参考
 
 - [配置参考](../CONFIGURATION.md)：全部配置键、缺省值与键间约束
-- [配置预检](../CONFIGURATION.md#配置预检)：`KXED_CONFIG_CHECK` 的检查项与结论
+- [配置预检](../CONFIGURATION.md#配置预检)：`config check` 的检查项与结论
 - [集群一致键](../CONFIGURATION.md#集群一致键)

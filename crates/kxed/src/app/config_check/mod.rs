@@ -1,7 +1,10 @@
 use super::App;
 use crate::assembly::{DefaultAssembly, TransportPlugin};
+use crate::plugin::PluginId;
 use crate::runtime::RuntimeConfig;
 use kxed_core::ConfigRepository;
+use serde::ser::{SerializeMap, SerializeStruct};
+use serde::{Serialize, Serializer};
 use std::fmt;
 
 mod names;
@@ -13,40 +16,8 @@ mod tests;
 use names::declared_names;
 pub use names::{DeclaredName, NameKind};
 
-/// 设为 `1`、`true` 或 `yes`（不分大小写）时 `run`、`supervise` 与 `run_command` 只检查配置：打印 [`ConfigReport`] 后退出，
-/// 全部通过退出码 0，否则 78（`EX_CONFIG`），不绑定端口也不连接外部服务。空值、`0`、`false`、`no` 正常启动，其他取值按预检失败退出 78。
-const CONFIG_CHECK_VARIABLE: &str = "KXED_CONFIG_CHECK";
-const EX_CONFIG: i32 = 78;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum CheckRequest {
-    Off,
-    On,
-    Unrecognized,
-}
-
-fn check_request() -> CheckRequest {
-    std::env::var(CONFIG_CHECK_VARIABLE).map_or(CheckRequest::Off, |value| parse_request(&value))
-}
-
-/// 构建期写的 `RUN KXED_CONFIG_CHECK=on` 若按未设处理，进程会正式启动并停在监听上，构建挂住而不是失败。
-fn parse_request(value: &str) -> CheckRequest {
-    let value = value.trim();
-    let is = |words: [&str; 3]| words.iter().any(|word| value.eq_ignore_ascii_case(word));
-    if value.is_empty() || is(["0", "false", "no"]) {
-        CheckRequest::Off
-    } else if is(["1", "true", "yes"]) {
-        CheckRequest::On
-    } else {
-        CheckRequest::Unrecognized
-    }
-}
-
-fn unrecognized_value() -> String {
-    format!("{CONFIG_CHECK_VARIABLE} must be 1, true or yes to run the config check, or empty, 0, false or no to start normally")
-}
-
-/// [`App::check_config`] 的结果：错误一次列全，不在第一个失败处停下。
+/// [`App::check_config`] 的结果：错误一次列全，不在第一个失败处停下。`./app config check` 打印它，PASS 退出 0，FAIL 退出 78；
+/// `--json` 时序列化为 `{status, environment, files, errors, unclaimed, cluster_consistent: [{key, fingerprint}], names}`。
 #[derive(Clone, Debug, Default)]
 pub struct ConfigReport {
     pub environment: String,
@@ -93,25 +64,94 @@ impl fmt::Display for ConfigReport {
     }
 }
 
+impl Serialize for ConfigReport {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut report = serializer.serialize_struct("ConfigReport", 7)?;
+        report.serialize_field("status", if self.is_ok() { "PASS" } else { "FAIL" })?;
+        report.serialize_field("environment", &self.environment)?;
+        report.serialize_field("files", &self.files)?;
+        report.serialize_field("errors", &self.errors)?;
+        report.serialize_field("unclaimed", &self.unclaimed)?;
+        report.serialize_field(
+            "cluster_consistent",
+            &Fingerprints(&self.cluster_consistent),
+        )?;
+        report.serialize_field("names", &self.names)?;
+        report.end()
+    }
+}
+
+struct Fingerprints<'a>(&'a [(String, String)]);
+
+impl Serialize for Fingerprints<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(
+            self.0
+                .iter()
+                .map(|(key, fingerprint)| Fingerprint { key, fingerprint }),
+        )
+    }
+}
+
+struct Fingerprint<'a> {
+    key: &'a str,
+    fingerprint: &'a str,
+}
+
+impl Serialize for Fingerprint<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut entry = serializer.serialize_map(Some(2))?;
+        entry.serialize_entry("key", self.key)?;
+        entry.serialize_entry("fingerprint", self.fingerprint)?;
+        entry.end()
+    }
+}
+
+/// 只依赖加载结果，校验失败时也给出，多机对比指纹时 FAIL 的进程同样可比。
+/// 取指纹要读各键，读过的 section 会被算作应用自用，所以要在全部判定之后调用。
+fn cluster_fingerprints(repository: &ConfigRepository) -> Vec<(String, String)> {
+    let mut fingerprints = Vec::new();
+    for check in kxed_core::section_checks() {
+        for key in check.cluster_consistent {
+            let path = format!("{}.{key}", check.namespace);
+            let pointer = format!("/{}", key.replace('.', "/"));
+            let effective = match repository.get::<serde_json::Value>(&path) {
+                Ok(value) => value,
+                Err(_) => (check.defaults)()
+                    .pointer(&pointer)
+                    .cloned()
+                    .unwrap_or_default(),
+            };
+            fingerprints.push((path, fingerprint(&effective)));
+        }
+    }
+    fingerprints
+}
+
 impl App {
     /// 加载并校验配置：framework 与应用自己的 section、本 App 注册或按类型声明（`plugins_with`、`declare_plugin`）的 plugin 的 section、`provide_with` 与 `config_rule` 的闭包、`uses_config` 声明的 section，以及与 `start` 同一判定的
-    /// App 登记与 setter 覆盖值、`provide` 与框架 state 的类型重复、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、Resident 托管、plugin 配置、plugin 依赖图、进程内数据面、未认领 namespace、读取它的 plugin 没注册的 section，以及 `run`、`supervise` 与 `run_command` 安装日志时读取的 `KXED_LOG_FORMAT` 与 `RUST_LOG`。
+    /// App 登记与 setter 覆盖值、`provide` 与框架 state 的类型重复、App 直接登记的路由与监听、静态挂载目录、进程内 TLS 证书与私钥、公网暴露、Livecell 转发、Resident 托管、plugin 配置、plugin 依赖图、进程内数据面、未认领 namespace、读取它的 plugin 没注册的 section、命令树的重名与「叶子又是组」，以及 `run` 与 `supervise` 安装日志时读取的 `KXED_LOG_FORMAT` 与 `RUST_LOG`。
     /// 不启动 plugin，也不执行 `plugins_with` 的闭包：plugin 在 `start` 里加入的路由，和只声明的 plugin 依赖实例的判定与进程内实现面，以及 plugin 在 start 里提供的 state 与 `provide` 的类型重复，都留到 `start` 判定。
     pub fn check_config(&self) -> ConfigReport {
         let mut report = ConfigReport {
             names: declared_names(),
             ..ConfigReport::default()
         };
-        let loaded = self.loader().load().map_err(Into::into).and_then(
-            |repository| -> crate::Result<RuntimeConfig> {
-                report.describe(&repository);
-                RuntimeConfig::from_repository(repository)
-            },
-        );
-        let runtime = match loaded {
+        let readers = self.command_readers();
+        report.push_unique(super::cli::command_conflicts(&readers));
+        let repository = match self.loader().load() {
+            Ok(repository) => repository,
+            Err(error) => {
+                report.errors.push(error.to_string());
+                return report;
+            }
+        };
+        report.describe(&repository);
+        let runtime = match RuntimeConfig::from_repository(repository.clone()) {
             Ok(config) => config,
             Err(error) => {
                 report.errors.push(error.to_string());
+                report.cluster_consistent = cluster_fingerprints(&repository);
                 return report;
             }
         };
@@ -127,12 +167,6 @@ impl App {
         if let Err(error) = kxed_fabric::allowed_process_local(repository) {
             report.errors.push(error.to_string());
         }
-        let mut readers = DefaultAssembly::registered_ids(self.plugins.config_reader_ids());
-        readers.extend(
-            self.declared_plugins
-                .iter()
-                .flat_map(super::builder::DeclaredPlugin::config_reader_ids),
-        );
         // embedded 只让 section 有读者；probe 与其余判定按 start 实际注册的条目，不含 embedded。
         let mut registered = DefaultAssembly::registered_ids(self.plugins.ids());
         registered.extend(self.declared_plugins.iter().map(|declared| declared.id));
@@ -186,43 +220,25 @@ impl App {
         }
         report.push_unique(self.plugin_errors(parts, registered));
         report.push_unique(self.logging_error());
-        for check in kxed_core::section_checks() {
-            for key in check.cluster_consistent {
-                let path = format!("{}.{key}", check.namespace);
-                let pointer = format!("/{}", key.replace('.', "/"));
-                let effective = match repository.get::<serde_json::Value>(&path) {
-                    Ok(value) => value,
-                    Err(_) => (check.defaults)()
-                        .pointer(&pointer)
-                        .cloned()
-                        .unwrap_or_default(),
-                };
-                report
-                    .cluster_consistent
-                    .push((path, fingerprint(&effective)));
-            }
-        }
+        report.cluster_consistent = cluster_fingerprints(repository);
         report
     }
 
-    /// `KXED_CONFIG_CHECK=1` 时打印报告并以 0 或 78 结束进程。
-    pub(super) fn exit_if_config_check(&self) {
-        let request = check_request();
-        if request == CheckRequest::Off {
-            return;
-        }
-        let mut report = self.check_config();
-        if request == CheckRequest::Unrecognized {
-            report.errors.insert(0, unrecognized_value());
-        }
-        print!("{report}");
-        std::process::exit(if report.is_ok() { 0 } else { EX_CONFIG });
+    /// 本 App 注册、按类型声明与内嵌的 plugin：section 有读者、owner 是它们的命令出现，用的是同一份。
+    pub(crate) fn command_readers(&self) -> Vec<PluginId> {
+        let mut readers = DefaultAssembly::registered_ids(self.plugins.config_reader_ids());
+        readers.extend(
+            self.declared_plugins
+                .iter()
+                .flat_map(super::builder::DeclaredPlugin::config_reader_ids),
+        );
+        readers
     }
 }
 
 impl ConfigReport {
     /// 同一条错误可能由多个判定各报一次（登记错误与 `start` 的首条判定、plugin 的预检与启动判定），报告只列一次。
-    fn push_unique(&mut self, errors: impl IntoIterator<Item = String>) {
+    pub(crate) fn push_unique(&mut self, errors: impl IntoIterator<Item = String>) {
         for error in errors {
             if !self.errors.contains(&error) {
                 self.errors.push(error);

@@ -130,7 +130,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 3. 注册 `RedisPlugin` 并设 `redis.url`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
 5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `every_process` 订阅者的副作用，以及调用方对跨进程结局的处理。
-6. 对每个进程用部署注入后的同一份环境跑 `KXED_CONFIG_CHECK=1` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：
+6. 对每个进程用部署注入后的同一份环境跑 `config check` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：
 
    ```bash
    # 按 full-backend 书写；自己的应用把 app 换成自己的 binary 名与 Pod label
@@ -139,18 +139,18 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
    for host in app-1 app-2 app-3; do
      ssh "$host" sudo systemd-run --quiet --pipe --wait \
        --property=User=kxed --property=Group=kxed --property=WorkingDirectory=/var/lib/kxed \
-       --property=EnvironmentFile=/etc/kxed/kxed.env --setenv=KXED_CONFIG_CHECK=1 \
-       "/opt/kxed/bin/$app" | grep '^cluster_consistent:' > "fingerprint-$host.txt"
+       --property=EnvironmentFile=/etc/kxed/kxed.env \
+       "/opt/kxed/bin/$app" config check | grep '^cluster_consistent:' > "fingerprint-$host.txt"
    done
    # Kubernetes：在运行中的 Pod 里用它自己的环境跑预检
    for pod in $(kubectl -n kxed get pods -l "app.kubernetes.io/name=$app" -o name); do
-     kubectl -n kxed exec "$pod" -- env KXED_CONFIG_CHECK=1 "/usr/local/bin/$app" | grep '^cluster_consistent:' > "fingerprint-${pod#pod/}.txt"
+     kubectl -n kxed exec "$pod" -- "/usr/local/bin/$app" config check | grep '^cluster_consistent:' > "fingerprint-${pod#pod/}.txt"
    done
    for file in fingerprint-*.txt; do diff -u "$(ls fingerprint-*.txt | head -n 1)" "$file"; done
    ```
 
-   full-backend 镜像的 `ENTRYPOINT` 每次启动先跑同一预检，它的 Compose 与 Kubernetes 部署也可以直接比对各容器启动日志里的这些行；按 [打包自有应用](../deploy/README.md#打包自有应用) 的模板构建的镜像只在构建期预检，要像上面一样用 `kubectl exec` 或 `docker run -e KXED_CONFIG_CHECK=1` 单独跑。带 `fabric.seeds` 的进程里，进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时预检同样失败，结论见 [配置预检](CONFIGURATION.md#配置预检)。`App::plugins_with` 闭包里构造的 plugin 在预检时没有实例，依赖实例的判定不在预检范围，例如 `SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
-7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。
+   full-backend 镜像的 `ENTRYPOINT` 每次启动先跑同一预检，它的 Compose 与 Kubernetes 部署也可以直接比对各容器启动日志里的这些行；按 [打包自有应用](../deploy/README.md#打包自有应用) 的模板构建的镜像只在构建期预检，要像上面一样用 `kubectl exec` 或 `docker run <image> config check` 单独跑。带 `fabric.seeds` 的进程里，进程内数据面（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）未经 `fabric.allow_process_local` 承认时预检同样失败，结论见 [配置预检](CONFIGURATION.md#配置预检)。`App::plugins_with` 闭包里构造的 plugin 在预检时没有实例，依赖实例的判定不在预检范围，例如 `SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite，见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。
+7. 先启动一个带 `fabric.seeds` 的进程，它启动成功才说明只声明的 plugin 也通过了进程内数据面判定。启动后核对 `/metrics`：`kxed_fabric_live_nodes` 等于进程数，`kxed_placement_primed` 为 1，各 `*_degraded` gauge 为 0。命令行上 `./app stat --remote <a> --remote <b>` 每节点一行并给出 TOTAL，各节点的 `fabric_live` 应等于进程数，不一致时标 `!`；只能连到一个节点时用 `./app stat --remote <a> --cluster`，由它经 Fabric 收集全部成员。两者都读 management 上的 `/stat`，没配 `server.management.bind` 的进程没有这个端点。
 
 ## 扩容收益
 

@@ -1,7 +1,7 @@
 use super::{EventPlugin, PresencePlugin, RuntimeViewState};
 use crate::plugin::{
-    Plugin, PluginDeclaration, PluginLifecycle, PluginReadiness, PluginResult, PluginRun,
-    PluginStopToken,
+    Plugin, PluginDeclaration, PluginError, PluginLifecycle, PluginReadiness, PluginResult,
+    PluginRun, PluginStopToken,
 };
 use crate::protocol::http::MetricsRenderer;
 use crate::runtime::{
@@ -80,6 +80,11 @@ impl Plugin for RuntimeViewPlugin {
         let presence = ctx.require_state::<PresenceService>()?;
         let events = ctx.require_state::<EventService>()?;
         let app_state = ctx.app_state();
+        // 进程里第一次安装 metrics recorder 要校准时钟源，同步耗时约 200ms；
+        // 放到阻塞线程，`compose_runtime` 再取时已经就位，不占住 runtime 的工作线程。
+        tokio::task::spawn_blocking(|| crate::runtime::metrics::recorder::install().is_some())
+            .await
+            .map_err(|error| PluginError::message(error.to_string()))?;
         let topics =
             TopicFanout::new(self.transport.connections_max * TOPIC_MEMBERSHIPS_PER_CONNECTION);
         let task_service = ctx.require_state::<kxed_task::TaskService>().ok();

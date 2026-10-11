@@ -26,7 +26,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
                 .config(config(false)?)
                 .http_bind(bind)
                 .routes(|routes| {
-                    routes.route("/capacity", get(|| async { "ok" }));
+                    routes.route("/capacity", kxed::http::get(|| async { "ok" }));
                 })
                 .start()
                 .await
@@ -71,7 +71,7 @@ pub(super) async fn run(mode: &str) -> Result<Sample, String> {
                 .config(config(true)?)
                 .http_bind(bind)
                 .routes(|routes| {
-                    routes.route("/capacity", get(|| async { "ok" }));
+                    routes.route("/capacity", kxed::http::get(|| async { "ok" }));
                 })
                 .plugin(kxed::plugins::auth::AuthPlugin::new())
                 .plugin(kxed::plugins::authz::AuthorizationPlugin::new())

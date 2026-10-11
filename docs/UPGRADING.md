@@ -12,6 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -578,6 +579,8 @@ impl Handles<Say> for Room {
 
 引入提交：`7bc03d0a`（2026-10-03）、`17ed30c5`（2026-10-03）、`13e7bcaf`（2026-10-05）、`7eafd1f2`（2026-10-06）
 
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
+
 `Plugin` 收敛为 7 个 lifecycle hook 与 3 种上下文，另有 `process_local_surfaces`、`check_config`、`check_type_config` 三个只读配置的判定方法，后两者让 `KXED_CONFIG_CHECK` 预检与 `start` 给出同一结论。`dependencies(&mut PluginDependencies)` 与 `cleanup_barrier()` 合并为 `declare(&mut PluginDeclaration)`；`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`，`build` 拿 `&mut PluginBuild`。`PluginStart`、`PluginReady`、`PluginDrain`、`PluginShutdown` 删除。hook 写 `async fn`，`PluginFuture` 删除；上下文的 `state::<T>()` 改名 `require_state::<T>()`，返回 `PluginResult<Arc<T>>`。`provide` 与 `seal_http_pipeline` 在错误阶段返回 `PluginError::WrongPhase`。停止阶段超时先取消 `stop_token()`，宽限后丢弃 future，被丢弃的阶段经 `shutdown` 里的 `ctx.abandoned()` 报告。`kxed::PluginRoutes` 删除，统一用 `kxed::net::WsRoutes`。
 
 ```bash
@@ -1045,6 +1048,8 @@ KXED__FABRIC__CLUSTER__BIND=127.0.0.1:7900 \
 
 引入提交：`6d6616e2`（2026-10-03）、`a141bda4`（2026-10-03）、`e78c51a6`（2026-10-03）、`8c133aff`（2026-10-03）、`64b2669b`（2026-10-03）、`731a18a9`（2026-10-03）、`710feada`（2026-10-06）
 
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
+
 | 改动 | 迁移 |
 |---|---|
 | 时长配置统一为 humantime 文本，键名去掉单位后缀，写整数或旧键名启动失败 | `backend_timeout_ms = 500` 改为 `backend_timeout = "500ms"`，环境变量同样去掉 `_MS`、`_SECS` |
@@ -1079,6 +1084,8 @@ backend_timeout = "500ms"
 ## config-check
 
 引入提交：`c25b4248`（2026-10-07）、`ed7796f2`（2026-10-07）、`da6d8008`（2026-10-07）、`6abe84c2`（2026-10-07）、`d7b352c0`（2026-10-08）、`3a3be0c5`（2026-10-09）、`b03ebd8e`（2026-10-10）、`7cb79ff8`（2026-10-10）
+
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 改用 `start` 的同一判定，下面几类配置原来预检 PASS、启动才失败，现在预检就以 78 退出：
 
@@ -1744,6 +1751,8 @@ rg -n 'topic_members|TopicMembersError' -g '*.rs'
 
 引入提交：`c558e69b`（2026-10-08）
 
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
+
 `KXED_CONFIG_CHECK=1` 预检对下列整段漏配的必填值改为以 78 退出，原来预检以 0 通过，到 start 或 build 才失败：注册了 `SeaOrmPlugin`（含 `App::declare_plugin` 按类型声明）时的 `database.url`；`ObjectStorePlugin::new()` 实例的 `object_store.s3.bucket`；开启 `object_store_uploads()` 的 `LivecellPlugin` 实例的 `livecell.uploads.token_key_base64`。另外 `object_store.s3.endpoint` 以 `http://` 开头而 `allow_http = false` 时，section 校验在预检与 build 就失败，报 `endpoint uses http:// but allow_http is false`，原来到 ready 探测才以笼统的 `readiness probe failed` 失败。
 
 | 写法 | 迁移 |
@@ -1777,6 +1786,8 @@ rg -n 'kxed_livecell::(Catalog|Locale|I18nError)|\.message\(|target.*kxed::livec
 ## config-check-plugin-graph
 
 引入提交：`3a3be0c5`（2026-10-09）
+
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
 `KXED_CONFIG_CHECK=1` 预检与 `App::check_config()` 新增 plugin 依赖图检查，与 `start` 用同一个图解析。下列注册错误原来预检 PASS、启动才失败，现在预检就记为 error 并以 78 退出：同一 plugin 注册两次（含与框架的 Presence、Event、Resident、Task plugin 重名）；`require` 的 plugin 未注册；`require_capability` 没有提供者，例如 `AuthPlugin::with_sessions` 而没有注册 `SessionPlugin`；同一 capability 有两个提供者；依赖成环。App 里还有只按类型声明（`App::plugins_with` 或 `App::declare_plugin`）的 plugin 时，缺依赖与缺 capability 不在预检范围，只报重复注册、重复 capability 与环。
 
@@ -1871,6 +1882,8 @@ rg -n 'command_timeout' -g '*.toml' -g '*.rs'
 
 引入提交：`7bda5753`（2026-10-09）、`ee838283`（2026-10-09）
 
+本节提到的管理命令现在是 `#[derive(Command)]` 命令，见 [commands](#commands)。
+
 `App::cron` 现在调用 `TaskService::declare_cron(T::NAME, ..)`。命名计划的 id 由 `(identity, VERSION, name)` 派生，与表达式和 payload 无关：改了内容后部署，启动时在同一个 id 上原子替换旧计划，替换前拿到的 handle 取消时返回 `Superseded`。原来改内容会得到一个新计划，旧计划继续触发。
 
 迁移分三项：
@@ -1899,6 +1912,8 @@ rg -n 'impl CronStore for|\.cron\(|declare_cron|MAX_CRON_NAME_BYTES' -g '*.rs'
 ## fly-livecell-wiring
 
 引入提交：`7bda5753`（2026-10-09）、`7cb79ff8`（2026-10-10）
+
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
 Fly 推荐接线把不连库的 `LivecellPlugin` 移出 `App::plugins_with` 的闭包，用 `App::plugin` 直接注册；Panel 在闭包里经 `LivecellPlugin::runtime()` 取得的 `LivecellRuntime` 注册，它与已注册的 plugin 共用同一张页面表。这样上传上限与 body 上限、`livecell.i18n.supported` 的语言目录、CSP 的判定都在 `KXED_CONFIG_CHECK` 预检里执行。照旧在闭包里构造 `LivecellPlugin` 的应用仍能启动，只是这几项错误要到正式启动才报出。目录用 `kxed_livecell_fly::i18n::catalog()` 构造，不需要 Panel 实例。`SqlAuthStore::migrate` 的审计 id 类型改为从闭包收到的配置读 `AuditConfig::actor_id_kind()`（`audit.actor_id_type`），不再写死 `ActorIdKind::BigInt`。
 
@@ -1938,6 +1953,8 @@ App::new()
 
 引入提交：`ee838283`（2026-10-09）
 
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
+
 `App::cron` 与 `App::cron_named` 在登记时调用 `TaskService::check_cron_declaration`，判定计划名长度与计划表达式，记为启动错误。`KXED_CONFIG_CHECK=1` 预检与 `start` 报出同一条错误，预检以 78 退出。原来这些配置预检 PASS，正式启动时在全部 plugin ready 之后回滚；现在部署前的预检就失败。运行期的 `declare_cron` 入口调用同一个判定，结论不变。Cron 登记不再带提交选项，优先级、重试与上限都取 `#[task]` 声明，见 [task-submit](#task-submit)。
 
 迁移：按预检报出的错误修改计划名或表达式；计划要的优先级写进 Task 声明的 `priority`。
@@ -1949,6 +1966,8 @@ rg -n '\.cron(_named)?\(' -g '*.rs'
 ## cron-reconcile
 
 引入提交：`ee838283`（2026-10-09）
+
+本节提到的管理命令现在是 `#[derive(Command)]` 命令，见 [commands](#commands)。
 
 `App::cron` 与 `App::cron_named` 建的计划在模板里带 App 标记。具备 scheduling 资格的持久模式进程在声明完成后调用 `TaskService::retire_undeclared_app_crons`：遍历本进程注册的每个 Task 声明，取消带 App 标记、`(identity, 名字)` 不在本次声明集合里的命名计划，并写一条 info。原来删掉一行 `App::cron` 后，它建的计划在持久存储里继续触发。
 
@@ -2201,6 +2220,8 @@ rg -n 'markdown_to_html|markdown_body|#fn|footnote' -g '*.rs' -g '*.css' -g '*.j
 ## config-check-value
 
 引入提交：`8dcb6060`（2026-10-09）
+
+本节的环境变量取值规则已随变量一起删除，预检现在是 `./app config check`，见 [commands](#commands)。
 
 `KXED_CONFIG_CHECK` 只接受两组取值，不分大小写：`1`、`true`、`yes` 运行预检；未设、空值、`0`、`false`、`no` 正常启动。原来 `KXED_CONFIG_CHECK=on` 这类取值按未设处理，进程正式启动，构建期的 `RUN KXED_CONFIG_CHECK=..` 挂在监听上；现在以 78 退出，报告的第一条 `error:` 行是 `error: KXED_CONFIG_CHECK must be 1, true or yes to run the config check, or empty, 0, false or no to start normally`。
 
@@ -2887,7 +2908,7 @@ rg -n 'pool_timeout|unique_violation|record_not_found|kind=\"(exec|query|connect
 rg -n 'DeadLetter \{|DeadLetter\{' -g '*.rs'
 ```
 
-迁移：用结构体字面量构造或穷尽解构 `DeadLetter` 的代码补上 `failure` 字段或写 `..`；死信列表与运维脚本按需输出 `failure`，写法见 `examples/task-queues/src/admin.rs`。
+迁移：用结构体字面量构造或穷尽解构 `DeadLetter` 的代码补上 `failure` 字段或写 `..`；死信列表与运维脚本按需输出 `failure`，`task dead list --json` 的 `code` 与 `message` 列就是它。
 
 ## cron-reconcile-error
 
@@ -2989,6 +3010,8 @@ impl PanelAccess for PublicDemoAccess {
 ## deploy-template-security
 
 引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）、`88593848`（2026-10-10）
+
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。现行模板默认面向没注册 SecurityPlugin 的应用：`ENV` 带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，构建期预检行不带前缀；注册了 SecurityPlugin 的应用删掉这一行 `ENV`，并在预检行前加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。`a707ba39` 与 `72fac66c` 的模板方向相反，默认在预检行带 `peer` 前缀、不带 `ALLOW_WITHOUT_SECURITY`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。[Fly 教程](FLY-GUIDE.md)与 full-backend、plugin-stack、fly-tenant 三个示例的 `config/security.toml` 不再写 `trusted_proxy.policy`，本机的 `peer` 移到 `config/environments/local/security.toml`：基础配置随 `COPY config` 进入镜像，写在那里的 `peer` 会让代理后漏写清单的部署照常启动。
 
@@ -3130,6 +3153,8 @@ rg -n '\.within\(|SqliteTransactionMode::Immediate|begin_with_options' -g '*.rs'
 
 引入提交：`711d345e`（2026-10-10）
 
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
+
 没有 Task 声明、也没有 durable 订阅者的应用，原来默认 assembly 不打开 Task 存储，配置里的 `tasks.storage.url` 被忽略，`emit(..).within(&txn)` 返回 500 `event_transaction_unsupported`，只能在 `run()` 之前自建 `SqlTaskStore` 再经 `App::task_store` 注入。现在 `tasks.storage.url` 指向缺省文件 `sqlite://kxed-tasks.sqlite?mode=rwc` 与内存 SQLite 以外的 SQL 库时，默认 assembly 也打开它：启动时连库、建表并做健康检查，连不上时启动失败；`KXED_CONFIG_CHECK` 预检同样按打开的 Task 存储判定集群里的进程内实现面。Redis 连接串仍不打开，它不能加入调用方事务。
 
 ```bash
@@ -3142,6 +3167,8 @@ rg -n 'storage' -g 'tasks*.toml'
 ## deploy-template-allow-without-security
 
 引入提交：`ea94f0ce`（2026-10-10）
+
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
 [Dockerfile 模板](../deploy/README.md#打包自有应用)不再在镜像里写 `ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 `RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true KXED_CONFIG_CHECK=1 ...` 上临时放行，取代 [deploy-template-security](#deploy-template-security) 里「`ENV` 带放行键」的默认方向。参考网关不做 CSRF 与 Origin 校验，放行键只适合不带 cookie 会话、已有其他 CSRF 措施的应用，由部署清单显式承认。照旧模板构建、没有注册 SecurityPlugin 的应用，升级后容器启动时报 `is reachable beyond loopback without SecurityPlugin`。
 
@@ -3376,6 +3403,8 @@ rg -n 'DuplicateCapability \{' -g '*.rs'
 ## fly-database-plugin-type
 
 引入提交：`19f8319d`（2026-10-11）
+
+本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
 `FlyAccountPlugin::database(accounts)` 改为返回组合 plugin `FlyDatabaseAccountPlugin`（facade 路径 `kxed::plugins::livecell::FlyDatabaseAccountPlugin`，feature `livecell-fly-seaorm`）。`with_access(source)` 与 `guard(AuthGuard)` 只在这个类型上，`FlyAccountPlugin::new(accounts)` 返回的类型只承担账户路由，原来在它上面调用这两个 builder 要到 start 才失败，现在编译失败。它自带数据库 session store，`session.backend` 只接受 `auto` 或 `database`，这条判定改为按类型做，`App::plugins_with` 闭包里构造时 `KXED_CONFIG_CHECK` 预检与 start 给出同一结论。
 
@@ -3623,6 +3652,104 @@ IdentityRevalidation::new(move |identity, initiator| async move {
 
 迁移：闭包补第二个参数，按 `Initiator` 决定是否记录活动；直接调用 `still_valid(identity)` 的地方补 `Initiator::Client` 或 `Initiator::Server`。
 
+## commands
+
+引入提交：Unreleased
+
+应用 binary 自带运维命令：`#[kxed::main]` 记下命令行，`App::run()` 与 `App::supervise()` 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出。随之有四处变化：
+
+| 删除或改变 | 改用 |
+|---|---|
+| 环境变量 `KXED_CONFIG_CHECK=1` 触发的预检 | `./app config check`，报告与退出码 0/78 不变，另有 `--json`；「命令分支按改写后的配置预检」一并删除，预检只检查 serve 会用的配置 |
+| `App::run_command(command)` 与 `main` 里按 `std::env::args` 的分支 | `#[derive(Command)]` 加 `impl Command`，见 [运维命令教程](guide/09-commands.md)；死信重放、Cron 列表这类常用操作直接用内建的 `task dead retry`、`cron list` |
+| `#[kxed::main]` 接受不写返回类型的 `async fn main()` | 只接受 `async fn main() -> kxed::Result<()>`，否则编译失败；进程退出码由框架给出，serve 启动时的配置错误退出 78，其他启动失败退出 1 |
+| 命令进程的日志写 stdout、缺省 `info` | 写 stderr、缺省 `warn`，`-v` 提到 info；stdout 只有命令结果 |
+
+```bash
+rg -n 'KXED_CONFIG_CHECK|run_command|std::env::args' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env' -g 'Dockerfile' -g '*.service' -g '*.sh'
+```
+
+改前：
+
+```rust
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    let app = build_app();
+    match std::env::args().nth(1).as_deref() {
+        Some("replay-dead-letters") => {
+            app.run_command(|ctx| async move { Ok(replay(ctx).await?) }).await?;
+            Ok(())
+        }
+        _ => app.run().await,
+    }
+}
+```
+
+改后：
+
+```rust
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    build_app().run().await
+}
+```
+
+```rust
+/// 重放全部死信。
+#[derive(Command)]
+#[command(name = "orders replay")]
+pub struct ReplayOrders {}
+
+impl Command for ReplayOrders {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let replayed = replay(ctx).await?;
+        Ok(Record::new().field("replayed", replayed).into())
+    }
+}
+```
+
+部署改前：
+
+```dockerfile
+RUN KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
+```
+
+改后：
+
+```dockerfile
+RUN /usr/local/bin/my-app config check
+```
+
+迁移：Dockerfile、systemd 的 `ExecStartPre` 与脚本里的预检改成 `<binary> config check`；`main` 删掉命令行分支，原来的命令体搬进 `impl Command`，只读配置的命令加 `#[command(offline)]`；没有写返回类型的 `#[kxed::main]` 补上 `-> kxed::Result<()>` 并返回 `Ok(())`；采集命令输出的脚本改读 stdout，日志从 stderr 收。测试里执行命令用 `testing` feature 的 `App::call(argv)`。
+
+## method-route
+
+引入提交：Unreleased
+
+prelude 与 `kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options` 改为 kxed 自己的包装，返回 `kxed::http::MethodRoute`，它记下注册了哪些方法，`./app routes` 据此列出 METHOD。`Router::route` 只收 `MethodRoute`，链式 `get(a).post(b)` 与 `.layer(..)` 写法不变。原生 `kxed::axum::Router` 不收 `MethodRoute`。
+
+```bash
+rg -n 'axum::routing::|MethodRouter|Router::new\(\)\.route' -g '*.rs'
+```
+
+改前：
+
+```rust
+use kxed::prelude::*;
+
+let native = kxed::axum::Router::new().route("/stats", get(stats));
+```
+
+改后：
+
+```rust
+use kxed::prelude::*;
+
+let native = kxed::axum::Router::new().route("/stats", get(stats).into_axum());
+```
+
+迁移：交给原生 axum `Router` 的地方写 `.into_axum()`，或改用 `kxed::axum::routing::get`；把 `axum::routing::MethodRouter` 传给 kxed `Router::route` 的地方改用 kxed 的 `get` 等函数；需要 `route_layer`、`fallback` 等其余 axum 组合时用 `MethodRoute::map_axum`。
+
 ## node-stat-kind
 
 引入提交：Unreleased
@@ -3697,3 +3824,28 @@ report(error);
 ```
 
 迁移：按值复制 `CronReadError` 的地方改成 `.clone()`，穷尽 `match` 补 `UnknownTask` 或通配臂；包装其他存储的 `TaskStore` 实现把 `dead_census` 转发给内层，才能用上 SQL 与 Redis 的聚合计数。
+
+## seaorm-command-process
+
+引入提交：Unreleased
+
+`SeaOrmPlugin::migrate::<M>(lock)` 登记的迁移只在服务进程启动时自动执行，执行运维命令的命令进程不再迁移；迁移改由 `./app migrate status`、`migrate up [--steps N]` 与 `migrate down [--steps N]` 管理，三者共用同一把迁移锁；这三条命令只在打开 `seaorm-migration` feature 并注册了 `SeaOrmPlugin` 时出现。应用自己的启动档命令遇到表还没迁移时，先运行 `migrate up` 或先启动一次服务。
+
+```bash
+rg -n 'migrate::<|migrate_serialized' -g '*.rs'
+```
+
+改前：
+
+```bash
+./app replay-dead-letters   # 命令分支启动时顺带迁移
+```
+
+改后：
+
+```bash
+./app migrate up
+./app task dead retry --all
+```
+
+迁移：部署流程里依赖「管理命令顺带迁移」的步骤改为先跑 `migrate up`；用 `migrate_serialized` 在 `plugins_with` 里自己迁移的应用不受影响，那条路径没有 `migrate` 命令可用。

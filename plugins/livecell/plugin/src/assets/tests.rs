@@ -129,7 +129,7 @@ fn install_fails_closed_when_a_configured_directory_is_unusable() {
     assert!(error.contains("livecell.assets.publish_dir"), "{error}");
 }
 
-/// 只做声明的应用也走这条判定：目录没挂上时 `KXED_CONFIG_CHECK` 失败，而不是预检 PASS 后 build 才失败。
+/// 只做声明的应用也走这条判定：目录没挂上时 `config check` 失败，而不是预检 PASS 后 build 才失败。
 #[test]
 fn the_type_config_check_rejects_the_same_unusable_directories_as_install() {
     use kxed_core::plugin::{Plugin, ProcessLocalProbe};

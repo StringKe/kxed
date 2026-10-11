@@ -554,7 +554,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["livecell-fly
 
 账户路由由 `FlyAccountPlugin` 自动登记为匿名，其他路由默认要求登录，不用写 `auth.anonymous_paths`。路径冲突、与 `AuthorizationPlugin` 同用时的配置和预检范围见 [Fly 账户与会话](FLY.md#账户与会话)。
 
-登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数；本教程直接注册 `LivecellPlugin` 实例（见[接线](#接线)），`KXED_CONFIG_CHECK=1` 预检与启动同样以这条错误失败。
+登录失败按账户和来源分别计数，来源是哪个地址由 `security.trusted_proxy.policy` 决定，账户路由默认跟随它（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 取连接对端，适合客户端直连本进程；进程前面有同机反向代理时要改成 `forwarded_headers`，见本节末尾的[部署到反向代理之后](#部署到反向代理之后)。`security.body_limit_bytes`、`server.http.max_body_bytes` 与 Livecell 上传上限的默认值都是 2 MiB，本教程不用改；调大上传上限时同时调大另外两项，否则 `LivecellPlugin` 拒绝启动。上传上限是 `LivecellPlugin` 实例的构造参数；本教程直接注册 `LivecellPlugin` 实例（见[接线](#接线)），`config check` 预检与启动同样以这条错误失败。
 
 本机开发按 `peer` 运行，写在 local 环境目录里。部署时由清单按拓扑写这个键，不放进 `config/` 的基础配置：基础配置会随 `COPY config` 进入镜像，代理后的部署漏写时就会静默按 `peer` 运行；不写时绑在回环之外的进程预检与启动都失败，见[打包自有应用](../deploy/README.md#打包自有应用)。
 
@@ -622,7 +622,7 @@ impl NewsroomConfig {
 
 账户表与文章表都用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。`SeaOrmAccountService::migrations()` 返回账户五张表的迁移，应用把它们排在自己的 `Migrator` 最前面。
 
-多个进程同时启动时迁移要串行。`kxed::plugins::seaorm::migrate_serialized::<Migrator>(&db, MigrationLock::new("newsroom.migrations"))` 取得全集群一致的迁移锁后执行全部待执行迁移，与 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 是同一套实现。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)；不想在启动路径上迁移时，部署前用同一个 binary 跑一次性管理命令（`App::run_command`）。
+多个进程同时启动时迁移要串行。`kxed::plugins::seaorm::migrate_serialized::<Migrator>(&db, MigrationLock::new("newsroom.migrations"))` 取得全集群一致的迁移锁后执行全部待执行迁移，与 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 是同一套实现。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)；用 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 登记迁移时，同一个 binary 另有 `./app migrate status`、`migrate up` 与 `migrate down` 命令，部署前可以先单独跑 `migrate up`。
 
 认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表不进 `Migrator`，由下文的 `FlyAccountPlugin::database` 在启动时建出。
 
@@ -630,7 +630,7 @@ impl NewsroomConfig {
 
 迁移完成后把这个池交给 `SeaOrmPlugin::from_connection(db)` 注册：`start` 不再连库，直接用这个池提供 `DatabaseConnection` state，其余与 `SeaOrmPlugin::new()` 相同。它按 `database.health_check_interval` 探测，连续失败达到 `database.health_failure_threshold` 次时 `/readyz` 返回 503，负载均衡器摘掉这个进程；业务池被请求占满时用独立的单连接复查池确认数据库仍能应答，负载高不会让 readiness 转红；开启 `database.require_writable` 时连到只读节点同样摘流；停机时按关停预算等在途语句再关池。规则见 [Plugin 编写指南的 health 与 readiness](PLUGIN.md#10-health-与-readiness) 与 [SeaORM plugin 的 Config](../plugins/seaorm/README.md#config)。
 
-`KXED_CONFIG_CHECK=1` 的配置预检只覆盖 `run()` 内的判定，`run()` 之前写的代码照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。下文的 `main` 把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包：预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。预检的规则与报告见 [配置预检](CONFIGURATION.md#配置预检)，应用自己的 section 怎样写见 [配置教程](guide/08-config.md)。
+`./app config check` 与其他命令都由 `run()` 分发，`run()` 之前写的代码在每条命令里照常执行，所以连库、迁移与 seed 不写在 `run()` 之前。下文的 `main` 把连库和要连库才能构造的 plugin 放进 `App::plugins_with` 的闭包：预检不执行闭包，按闭包返回的 plugin 类型认领它们的 section，正式启动才执行它。预检的规则与报告见 [配置预检](CONFIGURATION.md#配置预检)，应用自己的 section 怎样写见 [配置教程](guide/08-config.md)。
 
 新建 `src/db.rs`：
 
@@ -933,7 +933,7 @@ async fn connect(
 
 两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，闭包的返回类型里有 `SeaOrmPlugin`，预检按类型认领这段配置并执行它的类型级判定，缺 `database.url` 时预检就报错。
 
-`KXED_CONFIG_CHECK=1` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的两个 plugin 只执行类型级判定，例如 `SeaOrmPlugin` 读取校验 `database` 与审计实体，`FlyAccountPlugin::database` 要求 session cookie 是 HTTP-only 且 `path=/`、`session.backend` 为 `auto` 或 `database`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
+`config check` 预检不执行闭包，不连库、不迁移也不 seed。`SecurityPlugin` 与 `LivecellPlugin` 有实例，它们的实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法。闭包里的两个 plugin 只执行类型级判定，例如 `SeaOrmPlugin` 读取校验 `database` 与审计实体，`FlyAccountPlugin::database` 要求 session cookie 是 HTTP-only 且 `path=/`、`session.backend` 为 `auto` 或 `database`。依赖它们实例的判定留到正式启动，清单见 [不在预检范围的项](CONFIGURATION.md#不在预检范围的项)。正式启动在配置校验通过后、Fabric 启动前执行闭包，连库失败时不启动任何 plugin。
 
 `Articles` 与 `Panel` 都在闭包里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给闭包，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 

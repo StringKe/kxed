@@ -1,4 +1,5 @@
 use super::*;
+use kxed::axum::routing::get;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn background_only_exposes_probe_http() {

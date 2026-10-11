@@ -1,8 +1,10 @@
 //! 写 handler、Task、Resident 与监听服务时常用的名字。其余公开名字按主题在 `kxed::task`、`kxed::event`、
 //! `kxed::resident`、`kxed::config`、`kxed::http`、`kxed::net` 等模块里，上限常量在 `kxed::limits`。
 
+pub use crate::command::{usage_error, Cell, Command, Output, Record, Table};
 pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::dispatch::DispatchError;
+pub use crate::http::{delete, get, head, options, patch, post, put};
 pub use crate::net::{Ws, WsFrame};
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
@@ -36,7 +38,6 @@ pub use crate::{
 pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;
 pub use axum::http::StatusCode;
-pub use axum::routing::{delete, get, head, options, patch, post, put};
 pub use bytes::Bytes;
 pub use kxed_core::{Form, Json, Path, Query};
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。

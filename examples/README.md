@@ -10,7 +10,7 @@
 | [full-backend](full-backend/README.md) | 全部网络协议、持久 Task/Cron/MapReduce、Event、Presence 与 Resident | `cargo run --locked -p kxed-example-full-backend` |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 自定义有界 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
 | [plugin-lifecycle](plugin-lifecycle/README.md) | Plugin 依赖、资源、managed task 与退出 | `cargo run --locked -p kxed-example-plugin-lifecycle` |
-| [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合，`touch-note <id>` 管理命令经 `App::run_command` 提交 Task 后退出 | `cargo run --locked -p kxed-example-plugin-stack` |
+| [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合，`#[derive(Command)]` 声明的 `notes touch <id>` 命令提交 Task 后退出 | `cargo run --locked -p kxed-example-plugin-stack` |
 | [livecell-foundation](livecell-foundation/README.md) | 字段事件、分页、Fly CRUD 与动作、编辑器、详情和面板组件 | `cargo run --locked -p kxed-example-livecell-foundation` |
 | [livecell-custom-field](livecell-custom-field/README.md) | 使用公开扩展点定义字段与主题槽位 | `cargo run --locked -p kxed-example-livecell-custom-field` |
 | [livecell-cluster](livecell-cluster/README.md) | Pinned 转发、跨进程推送、共享上传与重挂 | 见 README「手动运行两个进程」 |
@@ -21,7 +21,7 @@
 | [search](search/README.md) | 检索引擎建索引、outbox 同步、查询回表与切换引擎 | `cargo run --locked -p kxed-example-search` |
 | [http-features](http-features/README.md) | SSE 推送、multipart 上传、静态文件、进程内 TLS 与 HTTP/2，MiniJinja 模板（`GET /welcome`），Fluent 多语言文案与语言切换（`GET /greeting`、`POST /locale`） | `cd examples/http-features && cargo run --locked` |
 | [grpc](grpc/README.md) | 从 `.proto` 生成 tonic service，与业务路由共用端口，service 方法取 `AppCtx` | `cargo run --locked -p kxed-example-grpc` |
-| [task-queues](task-queues/README.md) | Task 优先级、队列隔离、命名 Cron、死信运维路由与 `replay-dead-letters` 管理命令 | `KXED__TASK_QUEUES__ADMIN_TOKEN=$(openssl rand -hex 16) cargo run --locked -p kxed-example-task-queues` |
+| [task-queues](task-queues/README.md) | Task 优先级、队列隔离、命名 Cron，内建命令 `task dead list/retry/purge` 处理死信 | `cargo run --locked -p kxed-example-task-queues` |
 
 ## 数据与资源
 

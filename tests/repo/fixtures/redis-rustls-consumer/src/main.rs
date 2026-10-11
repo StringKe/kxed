@@ -4,7 +4,7 @@ use kxed::App;
 
 // facade 固定编入 ring（sea-orm），redis-rustls 再编入 aws-lc-rs；start 必须报连接错误而不是 rustls panic。
 #[kxed::main]
-async fn main() {
+async fn main() -> kxed::Result<()> {
     let loader = ConfigLoader::testing()
         .with_override("redis.url", "rediss://127.0.0.1:1")
         .and_then(|loader| loader.with_override("redis.startup_timeout", "2s"))
@@ -27,4 +27,5 @@ async fn main() {
     assert!(!message.contains("panicked"), "{message}");
     assert!(message.contains("redis"), "{message}");
     println!("PASS: redis-rustls start fails as a connection error without a process-wide CryptoProvider");
+    Ok(())
 }

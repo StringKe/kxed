@@ -6,12 +6,13 @@ use kxed_fabric::{
 use std::sync::atomic::Ordering;
 
 impl MailboxRouter {
-    /// Presence 控制帧与 Resident kind 不随 Mailbox drain 关闭：前者是集群状态同步，
+    /// Presence 控制帧、运维快照与 Resident kind 不随 Mailbox drain 关闭：前两者是集群状态读取与同步，
     /// 后者的已激活实体服务到 Resident 自己的 drain，接管方的 release 也要在交接中得到回答。
     pub(super) fn closed_to(&self, kind: u16) -> bool {
         !self.open.load(Ordering::Acquire)
             && !is_presence_control_kind(kind)
             && !is_resident_kind(kind)
+            && kind != kxed_fabric::KIND_NODE_STAT
     }
 
     /// drain 开始后新的远端 dispatch 与 Task 执行在 handler 之前以 Closed 拒绝：Closed 证明没有执行，

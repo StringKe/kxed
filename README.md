@@ -57,9 +57,11 @@ cargo run --locked -p kxed-example-hello
 
 - 运维入口：`/healthz`、`/readyz` 和 `/metrics` 由框架保留。HTTP 绑定非回环地址时它们只在 `server.management.bind` 上应答，进程还要注册 SecurityPlugin 并声明 `security.trusted_proxy.policy`，或在不带 cookie 会话、已有其他 CSRF 措施时显式设 `server.http.allow_without_security = true`（参考网关不做 CSRF 与 Origin 校验），部署环境还要设 `KXED_ENV`，见 [SECURITY.md](SECURITY.md) 与 [运维端口](deploy/README.md#运维端口)。
 - 日志：`run()` 在启动前按 `RUST_LOG`（默认 `info`）与 `KXED_LOG_FORMAT`（`text` 或 `json`）把日志写到 stdout。facade 再导出 `kxed::tracing`，应用写 `kxed::tracing::info!` 不必另外依赖 tracing。
-- 配置预检：运行 `KXED_CONFIG_CHECK=1 cargo run` 只校验配置、不启动，结论与退出码见 [配置预检](docs/CONFIGURATION.md#配置预检)。
+- 配置预检：运行 `cargo run -- config check` 只校验配置、不启动，结论与退出码见 [配置预检](docs/CONFIGURATION.md#配置预检)。
 - 入口：`main` 只写 `#[kxed::main] async fn main()`。它自建 Tokio runtime，停机后最多再等 2 秒卡住的阻塞任务（`spawn_blocking`、`tokio::fs`、静态文件与证书读取）就退出。
 - panic 隔离：应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
+
+运维命令：同一个 binary 带子命令时执行一条命令后退出。`cargo run -- --help` 列出全部命令，`cargo run -- routes` 列出路由，`cargo run -- task dead list` 查看死信；应用自己的命令用 `#[derive(Command)]` 声明，见 [运维命令教程](docs/guide/09-commands.md)。
 
 ## 功能
 

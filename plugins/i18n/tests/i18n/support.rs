@@ -50,7 +50,7 @@ pub fn harness_for(dir: &Path) -> PluginHarness {
     PluginHarness::new().config_override("i18n.dir", dir.to_str().unwrap())
 }
 
-/// `KXED_CONFIG_CHECK` 对这个 plugin 做的两步：读取已认领的 section，再调注册实例的 `check_config`。
+/// `config check` 对这个 plugin 做的两步：读取已认领的 section，再调注册实例的 `check_config`。
 pub fn preflight(dir: &Path, supported: &[&str]) -> Result<(), String> {
     let config = ConfigLoader::testing()
         .with_override("i18n.dir", dir.to_str().unwrap())

@@ -88,7 +88,7 @@ KXED__FLY_TENANT__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)" \
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY_TENANT__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin` 并设 `KXED__REDIS__URL`。
 
-`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`KXED_CONFIG_CHECK=1` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，它在 `plugins_with` 闭包的返回类型里，预检按类型执行它的判定，缺 `database.url` 时预检就报错。缺省值留空的原因：
+`database.url`、`fly_tenant.seed_password` 与 `fly_tenant.totp_key`（上面启动命令里的三个 `KXED__` 变量）都没有默认值，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，它在 `plugins_with` 闭包的返回类型里，预检按类型执行它的判定，缺 `database.url` 时预检就报错。缺省值留空的原因：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据。
@@ -98,7 +98,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 
 ## 关键代码
 
-- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`KXED_CONFIG_CHECK=1` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；`App::plugins_with` 的闭包连库后返回 `SeaOrmPlugin::from_connection` 与 `FlyAccountPlugin::database`，后者同时承担 Session 与 Auth，审计 id 类型取 `audit.actor_id_type`，Panel 经 `LivecellRuntime` 句柄注册。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
+- `src/main.rs`：配置、`SeaOrmAccountService` 构造、种子写入、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；`App::plugins_with` 的闭包连库后返回 `SeaOrmPlugin::from_connection` 与 `FlyAccountPlugin::database`，后者同时承担 Session 与 Auth，审计 id 类型取 `audit.actor_id_type`，Panel 经 `LivecellRuntime` 句柄注册。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
 - `src/db/`：SQLite 连接与 `Migrator`，账户表在订单表之前。
 - `src/seed.rs`：种子租户、账户与成员关系。
 - `src/roles.rs`：`MemberRoles` 把当前租户的成员角色接成 `GuardAccess`，经 `FlyAccountPlugin::database(..).with_access` 注册，应用新增的 handler 里写 `ctx.require_role("admin").await?` 判的就是当前租户的成员角色，每次重读成员表；同文件的用例覆盖 admin 放行、member 与其他租户 403。示例自带的订单规则不经它：Resource 的写操作拿到的是 `Viewer`，admin 判定写在 `src/orders/store.rs` 的写语句里，与写入同一条 SQL 生效。

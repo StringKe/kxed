@@ -1,5 +1,4 @@
 mod access;
-pub mod admin;
 pub mod cache_usage;
 mod handlers;
 pub mod notes;
@@ -24,7 +23,7 @@ pub fn build_app(loader: ConfigLoader) -> App {
     compose().config(loader)
 }
 
-/// 服务进程与管理命令共用的路由与 plugin 组合；`app` section 由 derive 登记，两种进程都在启动前校验它。
+/// 服务进程与命令进程共用的路由与 plugin 组合；`app` section 由 derive 登记，两种进程都在启动前校验它。
 /// RedisPlugin 总是注册：`redis.url` 为空时它不提供连接池，Cache 与 Session 的 `backend = "auto"` 落到进程内实现。
 pub fn compose() -> App {
     App::new()

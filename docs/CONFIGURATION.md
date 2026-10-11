@@ -35,9 +35,13 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 
 ## 配置预检
 
-上线前用 `KXED_CONFIG_CHECK=1` 运行 binary：`run`、`supervise` 与 `run_command` 只加载并校验配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）；部署脚本按退出码 78 区分配置错误与其他启动失败。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。
+上线前运行 `./app config check`：只加载并校验 serve 会用的配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）；serve 启动时遇到同类配置错误也退出 78，部署脚本按退出码 78 区分配置错误与其他启动失败。`--env <name>` 换环境，`--json` 输出一份 JSON 文档 `{status, environment, files, errors, unclaimed, cluster_consistent: [{key, fingerprint}], names}`。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。其他运维命令见 [运维命令教程](guide/09-commands.md)。
 
-开启预检的取值是 `1`、`true`、`yes`，不分大小写；未设、空值、`0`、`false`、`no` 正常启动。其他取值（包括 `on`、`y`）不启动，报告首条 `error:` 列出可接受的取值并以 78 退出：Dockerfile 里的 `RUN KXED_CONFIG_CHECK=..` 写错取值时构建直接失败，不会正式启动后挂在监听上。
+`./app config show [<namespace>]` 列出生效值，参数可以是 namespace 或它下面的键前缀，不匹配任何 namespace 时以 64 退出并列出可选名字；`--all` 同时列出只取缺省值的键。嵌套的 section（例如 `livecell` 与 `livecell.uploads`）各自输出自己的键，未认领的 namespace 只列键名。脱敏规则：
+
+- secret 键及其子键显示 `<redacted>`。登记方式有三种：`#[derive(ConfigSection)]` 里类型含 `Secret`、`SecretString` 或标了 `#[config(secret)]` 的字段；嵌套结构体里的 secret 在结构体上写 `#[config(secret_keys = ["provider.api_key"])]`，因为 derive 只看得到本结构体的字段；手写 `config_section!` 用 `secret_keys`。
+- 没登记的键按名字兜底：值是字符串，且路径里有一段按 `_` 分词后以 `password`、`passwd`、`pwd`、`secret`、`psk`、`token`、`credential`、`credentials`、`apikey` 结尾，或以 `api_key`、`private_key`、`secret_key`、`access_key`、`signing_key`、`encryption_key` 结尾时，同样显示 `<redacted>`。数字与布尔照常显示。兜底不替代登记，名字不在这个清单里的 secret 必须登记。
+- 普通字符串值里的凭据去掉后再显示：连接串 userinfo 的密码、`user:pass@host`，以及 `password=..` 这类键值对。
 
 ### 报告格式
 
@@ -48,7 +52,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | `config check: PASS` 或 `config check: FAIL` | 首行，给出总结论 |
 | `environment: <environment>` | 加载时选中的环境；配置没能加载时没有这一行 |
 | `file: <path>` | 每个读入的配置文件一行 |
-| `error: <message>` | 每条错误一行，有任意一行时退出 78。错误一次列全：App 登记错误（setter 重复调用、保留路径、重复的 WebSocket 路由、冲突的 HTTP 路由、`cron_named` 重名等）逐条列出，`start` 只报其中第一条；多个判定报出的同一条错误只列一次 |
+| `error: <message>` | 每条错误一行，有任意一行时退出 78。错误一次列全：App 登记错误（setter 重复调用、保留路径、重复的 WebSocket 路由、冲突的 HTTP 路由、`cron_named` 重名等）与命令冲突（两条命令路径相同，或一条路径既是命令又是组）逐条列出，`start` 只报其中第一条；多个判定报出的同一条错误只列一次 |
 | `unclaimed: <namespace>` | 没有 schema 认领的 namespace |
 | `cluster_consistent: <key> <fingerprint>` | 每个登记键的取值指纹，见[集群一致键](#集群一致键) |
 | `name:` | 编入 binary 的每条 `#[task]`、`#[dispatch]`、`#[event]` 声明，每个 `#[on(E, durable)]` 订阅者，每个 `#[resident]` 与它 `#[handles]` 的消息的跨进程名字，按 kind、所属 Resident 与名字排序 |
@@ -67,7 +71,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | 检查项 | 失败条件 |
 |---|---|
 | `App` setter | 单值 setter 重复调用；`App::version` 长度、`App::task_concurrency` 或 `App::udp_idle_timeout` 覆盖值越界 |
-| 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；`Router` 上 axum 会 panic 的登记组合，包括 `route(path, get(h))` 与简写 `get(path, h)` 以任意组合对同一路径同一方法登记两次、同形路径参数名不同（`/notes/{id}` 与 `/notes/{note}`）、`App::axum_router` 与 `map_axum` 合入的路由冲突（`conflicting HTTP route <path>: <axum 原因>`，冲突的那次登记不生效），以及 `App::routes` 闭包里的其他 panic，例如同一个 `MethodRouter` 写了两次同一方法（`get(a).get(b)`），报 `App::routes panicked: <panic 原文>`；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
+| 直接登记的路由与监听 | 经 `App::routes`、`App::ws` 与 `App::axum_router` 登记的路由占用 `/healthz`、`/readyz`、`/metrics`；WebSocket 路由重复；`Router` 上 axum 会 panic 的登记组合，包括 `route(path, get(h))` 与简写 `get(path, h)` 以任意组合对同一路径同一方法登记两次、同形路径参数名不同（`/notes/{id}` 与 `/notes/{note}`）、`App::axum_router` 与 `map_axum` 合入的路由冲突（`conflicting HTTP route <path>: <axum 原因>`，冲突的那次登记不生效），以及 `App::routes` 闭包里的其他 panic，例如同一个 `MethodRoute` 写了两次同一方法（`get(a).get(b)`），报 `App::routes panicked: <panic 原文>`；具名监听重名或名称非法；公开连接进程上 `TcpService::max_frame_len` 越出 `1..=MAX_TCP_FRAME_LEN` |
 | 监听地址重复 | 本进程会绑定的 `server.http.bind`、单独绑定的 `server.websocket.bind`（App 直接登记了 WebSocket 路由时）、`server.management.bind` 与具名 TCP、UDP 监听里，两处落在同一协议、IP 与端口上，例如 HTTP 与 management 都写 `0.0.0.0:8080`，或两个 `App::tcp` 都取 `server.tcp.bind` 的缺省地址；端口 0 不判定，IP 按字面比较（`0.0.0.0:8080` 与 `127.0.0.1:8080` 不算重复）。报错写出相撞的两处配置，start 在绑定任何端口之前用同一判定 |
 | 静态文件与 TLS | `static_files.mounts[*].dir` 不是可读目录，或挂载前缀与 App 直接登记的路由冲突；公开连接进程的 `server.tls.cert_path`、`key_path` 读不到、不是 PEM 或私钥与证书不配对（与 start 调用同一组函数，不绑定端口） |
 | 公网暴露 | 公开连接进程的业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind`、`security.trusted_proxy.policy`，或没设 `KXED_ENV` 却读到了缺省环境的 overlay，缺多项时合成一条错误，各项用 `; also` 连接；`SecurityPlugin` 经 `App::plugin`、`App::plugins` 注册，或经 `App::plugins_with`、`App::declare_plugin` 按类型声明都计入，与认领 section 用同一组 plugin |
@@ -78,7 +82,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | Resident 托管 | 托管 Resident 的进程关了 Task 执行面，见 [推导默认值与键间约束](#推导默认值与键间约束) |
 | 进程内数据面 | 集群成员选中了没有承认的进程内实现，见 [进程内数据面的集群判定](#进程内数据面的集群判定) |
 | 未认领 namespace | `config.strict` 为 `true` 时存在没有认领的 namespace，见 [section 的归属](#section-的归属) |
-| 进程日志 | `KXED_LOG_FORMAT` 不是 `text` 或 `json`、`RUST_LOG` 或 `App::logging` 给的过滤器无法解析；这一项不在 `start` 里，判定与 `run()`、`supervise()`、`run_command()` 安装日志时相同，写了 `App::without_logging()` 或进程已装全局 subscriber 时不判定 |
+| 进程日志 | `KXED_LOG_FORMAT` 不是 `text` 或 `json`、`RUST_LOG` 或 `App::logging` 给的过滤器无法解析；这一项不在 `start` 里，判定与 `run()`、`supervise()` 安装日志时相同，写了 `App::without_logging()` 或进程已装全局 subscriber 时不判定 |
 
 ### 不在预检范围的项
 
@@ -253,7 +257,7 @@ ConfigLoader::with_default
 | 监听地址 | HTTP 监听 `127.0.0.1:8080`；内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用，没有 seeds 也没显式 bind 时用进程内随机 key，同机进程无法入网；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定 | 见 [配置键](#配置键) |
 | panic 策略 | kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind | 不要在 `[profile.*]` 里设 `panic = "abort"`：abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn |
 
-`run()`、`supervise()` 与 `run_command()` 在启动前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
+`run()` 与 `supervise()` 启动服务前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。执行命令的进程（`./app <command>`）把日志同步写 stderr，stdout 只放命令结果：缺省级别 `warn`，设了 `RUST_LOG` 时以它为准，`-v` 与 `-vv` 提到 info 与 debug 并优先于 `RUST_LOG`；`App::logging(..)` 只沿用其中的过滤器，不导出 OTLP。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
 
 两种 `spawn_blocking` 停机时表现不同。`PluginTasks::spawn_blocking` 跑在框架自有的有界 worker 上，停机到期后框架不再等它。`tokio::task::spawn_blocking` 与 `tokio::fs` 跑在 Tokio 阻塞线程池，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）也走这个线程池：卡在慢盘或挂起的网络卷上时，Tokio runtime 析构会一直等它们。`#[kxed::main]` 在 `main` 返回后用 `shutdown_timeout` 关闭 runtime，至多再等 2 秒，卡住的阻塞任务不会让进程挂住，这段等待计入部署退出窗口，构成见 [SPEC 第 13 节](SPEC.md#13-生命周期)；启动后还要执行业务步骤的应用在同一个 `main` 里调用 `App::supervise()`，同样受这条保护。
 
@@ -280,7 +284,7 @@ ConfigLoader::with_default
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
-| `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，`App::run_command` 的命令进程也按 `false` 启动 |
+| `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，启动档运维命令的命令进程也按 `false` 启动 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 1..=65536；名额覆盖整个 handler，handler 在 Task 准入排队（最长 `tasks.admission_timeout`）或等待 SeaORM 连接池时仍占着名额，下游变慢时先耗尽的是这个上限 |
 | `server.http.max_body_bytes` | `KXED__SERVER__HTTP__MAX_BODY_BYTES` | `2097152`（2MiB），范围 1..=1073741824；全部 HTTP 路由的请求体字节上限，含直接读 `Body` 流的 handler，超限返回 413；与 `security.body_limit_bytes` 同时存在时取较小值；装载 Livecell 时小于 `LivecellLimits::max_upload_bytes` 则启动失败，注册了 `LivecellPlugin` 实例时预检同样以 78 退出 |
@@ -307,9 +311,9 @@ ConfigLoader::with_default
 | `server.connections.max` | `KXED__SERVER__CONNECTIONS__MAX` | `4096`，范围 1..=262144；WebSocket、业务 TCP、SSE 与流式 gRPC 共用的全进程连接上限，满时 upgrade 与 SSE 返回 503、流式 gRPC 返回 `grpc-status: 14`，见 `kxed_connection_limit` 与 `kxed_connections_open`。它不调整 Presence 的单进程 route 上限 `presence.max_owner_routes`，调大连接数时按需一并调大。topic membership 的进程总上限是它的 16 倍（默认 65536，与 [BENCH 第 2.1 节](BENCH.md#21-有界资源) 一致；每条连接另有 256 个上限），超限时订阅返回 `Reject::Busy` |
 | `server.connections.max_per_source` | `KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE` | 未设置时取 `min(256, connections.max)`；显式设置时范围 1..=`connections.max`。IPv4 按单个地址、IPv6 按 /64 计数；超额时 WebSocket upgrade 与 SSE 返回 429（code `source_busy`），流式 gRPC 返回 RESOURCE_EXHAUSTED（`grpc-status: 8`），业务 TCP 直接关闭连接，计入 `kxed_connection_admission_reject_total{reason="source_busy"}` |
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。经反向代理或 L4 负载均衡接入时，所有连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
-| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。运维端口不带认证，绑到明确的公网地址时启动写一条 `category=security` 的 warn，通配与私网地址不写。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
+| `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404，`stat --remote` 读的 `GET /stat` 也只挂在这里；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。运维端口不带认证，绑到明确的公网地址时启动写一条 `category=security` 的 warn，通配与私网地址不写。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
 | `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或名字、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"name"\|"version"}` |
-| `config.strict` | `KXED__CONFIG__STRICT` | `true`；未认领的 namespace 让启动失败、让 `KXED_CONFIG_CHECK=1` 预检以 78 退出，`false` 时只写 warn、预检只列 `unclaimed:` 行，见[来源与优先级](#来源与优先级) |
+| `config.strict` | `KXED__CONFIG__STRICT` | `true`；未认领的 namespace 让启动失败、让 `config check` 预检以 78 退出，`false` 时只写 warn、预检只列 `unclaimed:` 行，见[来源与优先级](#来源与优先级) |
 | `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；`true` 时每个进程的 `PresencePlugin` 在 `start` 打开单登录，同一 uid 的新 bind 关闭其余连接，同一份配置保证全部进程一致；`presence` 段的未知键让启动失败 |
 | `presence.max_owner_routes` | `KXED__PRESENCE__MAX_OWNER_ROUTES` | `8192`，范围 1..=262144；单进程持有的 canonical route（不同 uid）上限，超过时新 uid 的 `bind` 返回 `Busy`。接收端用同一个值校验对端快照的 count，超过时拒收整份快照，所以集群内全部进程必须配置相同的值 |
 | `tasks.execution.enabled` | `KXED__TASKS__EXECUTION__ENABLED` | `true`；为 `false` 时本进程不执行 Task，也不作为 `#[dispatch]` 的执行进程 |
@@ -512,7 +516,7 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 | `telemetry.logs.enabled` | `false`；经 OTLP `/v1/logs` 导出日志，exporter、hyper、h2、reqwest 与 tower 自身的日志不导出。`traces`、`metrics`、`logs` 至少开一项，只开 logs 也合法 |
 | `telemetry.logs.level` | `info`，取 `trace`、`debug`、`info`、`warn`、`error`；非法值即使导出关闭也启动失败 |
 
-`run`、`supervise` 与 `run_command` 默认安装的日志在 `otel` 构建下用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry`，与 App 读同一份配置。不经 App 的 `kxed::logging::init()` 按 `ConfigLoader::new()` 读取。
+`run` 与 `supervise` 为服务进程默认安装的日志在 `otel` 构建下用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry`，与 App 读同一份配置。不经 App 的 `kxed::logging::init()` 按 `ConfigLoader::new()` 读取。
 
 服务端模板（facade feature `templates`），namespace `templates`：
 
@@ -568,7 +572,7 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 | `database.statement_timeout` | `30s` | PostgreSQL 为 `statement_timeout`，MySQL 与 TiDB 为每条新连接的 `max_execution_time`（MySQL 只约束只读 `SELECT`），SQLite 不生效；`null` 关闭 | [SeaORM](../plugins/seaorm/README.md) |
 | `search.engine` | `database` | 取 `memory` 时在集群里按 `fabric.allow_process_local` 的 `search` 判定，未承认时启动失败 | [Search](../plugins/search/README.md) |
 
-请求体上限由两层决定，生效值取较小者。`server.http.max_body_bytes`（默认 `2097152`）对全部路由生效，`Json`、`Bytes`、`String`、`Form` extractor 与直接读 `Body` 流的 handler 都受它约束。注册 SecurityPlugin 后，`security.body_limit_bytes`（默认 `2097152`）在内层再约束一次。Livecell 单文件上传上限 `LivecellLimits::max_upload_bytes` 默认 2MiB。这两个值任一小于它时 `LivecellPlugin` 在 build 失败；上传上限是实例的构造参数，注册了 `LivecellPlugin` 实例时 `KXED_CONFIG_CHECK=1` 预检用同一判定以 78 退出，只经 `App::declare_plugin` 声明时由 build 判定；`server.http.max_body_bytes` 的错误只报键名，不报取值。三者的默认值都是 2MiB，同时注册 SecurityPlugin 与 LivecellPlugin 并都用默认值时直接通过。要上传超过 2MiB 的文件时，把三个值一起调大，入口代理的上限也同步调大：仓库的 NGINX 模板写 `client_max_body_size 2m`，Kubernetes Ingress 写 `nginx.ingress.kubernetes.io/proxy-body-size: "2m"`（ingress-nginx 默认 1m），见 [Kubernetes 部署](../deploy/k8s/README.md#ingresshttp-和-websocketl4-用-service)。
+请求体上限由两层决定，生效值取较小者。`server.http.max_body_bytes`（默认 `2097152`）对全部路由生效，`Json`、`Bytes`、`String`、`Form` extractor 与直接读 `Body` 流的 handler 都受它约束。注册 SecurityPlugin 后，`security.body_limit_bytes`（默认 `2097152`）在内层再约束一次。Livecell 单文件上传上限 `LivecellLimits::max_upload_bytes` 默认 2MiB。这两个值任一小于它时 `LivecellPlugin` 在 build 失败；上传上限是实例的构造参数，注册了 `LivecellPlugin` 实例时 `config check` 预检用同一判定以 78 退出，只经 `App::declare_plugin` 声明时由 build 判定；`server.http.max_body_bytes` 的错误只报键名，不报取值。三者的默认值都是 2MiB，同时注册 SecurityPlugin 与 LivecellPlugin 并都用默认值时直接通过。要上传超过 2MiB 的文件时，把三个值一起调大，入口代理的上限也同步调大：仓库的 NGINX 模板写 `client_max_body_size 2m`，Kubernetes Ingress 写 `nginx.ingress.kubernetes.io/proxy-body-size: "2m"`（ingress-nginx 默认 1m），见 [Kubernetes 部署](../deploy/k8s/README.md#ingresshttp-和-websocketl4-用-service)。
 
 Fly 账户配置只由已注册的 `FlyAccountPlugin`，或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。
 

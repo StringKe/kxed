@@ -46,6 +46,8 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("exit_on_config_error", "app-entry"),
     ("config_check_requested", "app-entry"),
     ("CONFIG_CHECK_VARIABLE", "app-entry"),
+    ("KXED_CONFIG_CHECK", "commands"),
+    ("run_command", "commands"),
     ("run_blocking", "app-entry"),
     ("runtime_config", "app-entry"),
     ("kxed::task_storage", "facade-paths"),

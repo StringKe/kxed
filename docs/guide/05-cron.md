@@ -66,7 +66,7 @@ chat_heartbeats_total <n>
 
 ## 表达式
 
-计划可以直接写字符串，也可以传 `CronSchedule::parse(..)?` 的结果，要设补跑或重叠策略时才需要后者。表达式写错时，`KXED_CONFIG_CHECK=1` 预检与启动报出同一条错误。
+计划可以直接写字符串，也可以传 `CronSchedule::parse(..)?` 的结果，要设补跑或重叠策略时才需要后者。表达式写错时，`config check` 预检与启动报出同一条错误。
 
 表达式接受 5、6 或 7 个字段。5 字段是 `分 时 日 月 周`，6 字段在最前面多一个秒，7 字段在最后多一个年。`"0/5 * * * * *"` 是每 5 秒一次。
 
@@ -151,6 +151,8 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
     }
 }
 ```
+
+不写代码也能查看与触发计划：`./app cron list` 列出共享存储里的计划与下次触发时刻，`--task <name>` 只看一个 Task；`./app cron run <name>` 立即提交一条同样输入的 Task，由服务进程执行，不推进游标、不算一次 occurrence，也不受重叠策略约束。不同 Task 下有同名计划时写成 `<task>/<name>`，也可以直接给计划 id。两条命令属于 binary 自带的[运维命令](09-commands.md)。
 
 ## 参考
 

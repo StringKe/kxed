@@ -17,7 +17,7 @@ cargo xtask help
 | `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
 | `manifest-check` | 根 `[workspace.dependencies]` 登记了的依赖，成员必须写 `workspace = true` 继承 |
 | `docs-check` | 文档门禁，每条约定对应 `src/docs_check/` 下的一个规则模块，约定、模块与判定的完整索引见 [贡献指南](../../CONTRIBUTING.md#文档维护) |
-| `config-check <package> [--env <environment>]` | 构建目标 binary 后以 `KXED_CONFIG_CHECK=1` 运行它，只校验配置不启动，退出码 0 或 78 原样透传；依赖配置的业务值用 `App::provide_with` 注入，预检与 `start` 执行同一个闭包，错误进报告的 `error:` 行 |
+| `config-check <package> [--env <environment>]` | 构建目标 binary 后在 package 根目录运行 `<binary> config check`，只校验配置不启动，`--env` 以 `KXED_ENV` 传入，退出码 0 或 78 原样透传；依赖配置的业务值用 `App::provide_with` 注入，预检与 `start` 执行同一个闭包，错误进报告的 `error:` 行 |
 | `perf-smoke` | 本机 release 构建上的短时性能冒烟，按同一轮比值对照宽松上限，判据见 [BENCH 第 3.10 节](../../docs/BENCH.md#310-perf-smoke) |
 | `fuzz <list\|lock\|check\|run\|replay\|cmin>` | fuzz workspace 的锁派生、锁核对、编译检查与运行，见 [贡献指南](../../CONTRIBUTING.md#fuzz) |
 | `reliability [--only <step>] [--list]` | 发布前在 Linux root 运行的多进程可靠性场景聚合，缺条件记 UNKNOWN 并非零退出 |

@@ -13,18 +13,6 @@ use mail::MailConfig;
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let mut args = std::env::args().skip(1);
-    if args.next().as_deref() == Some("token") {
-        let (Some(subject), Some(email)) = (args.next(), args.next()) else {
-            return Err("usage: kxed-mailer token <uid> <email>".into());
-        };
-        let secret = access::jwt_secret(ConfigLoader::new())?;
-        println!(
-            "{}",
-            access::sign(secret.expose_secret(), &subject, &email)?
-        );
-        return Ok(());
-    }
     app(ConfigLoader::new())?.run().await
 }
 

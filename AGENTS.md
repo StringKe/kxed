@@ -3,7 +3,7 @@
 
 kxed 是 Rust backend framework：在一份代码里写 HTTP、WebSocket、业务 TCP、业务 UDP、Task、Cron、Event 和 Resident，构建一个 binary，用同一套 API 运行一个或多个进程。`N=1` 是普通 backend 进程，`N>1` 只增加执行面，不改变 handler、业务类型或应用结构。`NodeId`、membership、mesh、`tell`、`ask` 和 HRW 放置属于框架内部 Fabric，不进入 `kxed::prelude`；steal 是保留 wire kind，没有生产者，HRW 放置没有全局选主。
 
-kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
+kxed 不是通用 CLI 框架、代码生成器、持久消息系统或服务网格；编译出的应用 binary 自带运维命令（`./app task dead list`），写法见 `docs/guide/09-commands.md`。
 
 ## 结构
 
@@ -105,7 +105,7 @@ browser runtime 属于 `kxed-livecell`。唯一入口是 `plugins/livecell/engin
 测试只通过公开 API、编译结果、真实进程行为、协议 round-trip、状态、错误、metrics 或退出结果证明合同；禁止读源码文本、注释或函数拼写断言实现存在，禁止用生成 consumer source string 代替真实 package 验证。
 
 - 新增配置进入 typed `ConfigSection`，覆盖 source precedence、错误脱敏和 fail-closed。
-- 新增 Plugin 覆盖 dependency、readiness、task ownership、resident 归属、rollback（含 `start` 中途失败与被取消）、`begin_drain` 与 `drain` 两轮和 shutdown；实现 `check_config` 或 `check_type_config` 时证明同一份错误配置在 `KXED_CONFIG_CHECK` 预检与 `start` 中给出同一结论。
+- 新增 Plugin 覆盖 dependency、readiness、task ownership、resident 归属、rollback（含 `start` 中途失败与被取消）、`begin_drain` 与 `drain` 两轮和 shutdown；实现 `check_config` 或 `check_type_config` 时证明同一份错误配置在 `config check` 预检与 `start` 中给出同一结论。
 - 改动 Resident 或放置逻辑时覆盖归属唯一、`activate` 从存储重建、quorum 未成立时 `Unavailable`，多进程行为用真实进程证明 crash 与 SIGSTOP；网络分区用 `kxed-resident-orchestrator` docker 放置的 R10 证明（`docs/BENCH.md` 第 3.5 节），多机 ssh 放置的分区设 `KXED_BENCH_SSH_NETFILTER=1` 运行（`benchmark/aws/README.md`），没有运行时标 `UNKNOWN`。
 - 新增不可信输入的解码入口时，同时在 `fuzz/src/lib.rs` 的 `TARGETS` 登记 fuzz target 并补种子。fuzz 发现的崩溃在所属 crate 补最小化输入单测，样本放进 `fuzz/regressions/<target>/`，由 `cargo xtask fuzz replay` 回放。
 - 修复一类错误时搜索全部同模式位置。

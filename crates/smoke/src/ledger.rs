@@ -1,0 +1,127 @@
+//! 命令验证用的 Task 面：带死信的 `Settle`、一份命名 Cron 与三种投递的 Event 订阅，执行副作用经 HTTP 读回。
+
+use kxed::http::Router;
+use kxed::prelude::*;
+use kxed::serde_json::{json, Value};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
+
+pub(crate) const CRON_NAME: &str = "smoke-new-year";
+/// 每年 1 月 1 日零点：测试期间不会自然到期，`cron run` 前后的下次触发时间只由计划本身决定。
+pub(crate) const CRON_EXPRESSION: &str = "0 0 0 1 1 *";
+/// 远长于任何一轮测试，`task show` 与 `task cancel` 面对的 Task 一直停在 `Scheduled`。
+const LATER: Duration = Duration::from_secs(3600);
+
+/// 关闭期间 `Settle` 以业务错误失败并直接进入死信；打开后执行的每一次都计数。
+pub(crate) struct Ledger {
+    open: AtomicBool,
+    settled: AtomicU64,
+    events: AtomicU64,
+}
+
+impl Default for Ledger {
+    fn default() -> Self {
+        Self {
+            open: AtomicBool::new(true),
+            settled: AtomicU64::new(0),
+            events: AtomicU64::new(0),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Settle {
+    pub(crate) order: u64,
+}
+
+#[task(dead_letter)]
+impl NormalTask for Settle {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let ledger = ctx.require_state::<Ledger>()?;
+        if !ledger.open.load(Ordering::Acquire) {
+            return Err(AppErr::new(
+                StatusCode::BAD_GATEWAY,
+                format!("ledger is closed for order {}", self.order),
+            ));
+        }
+        ledger.settled.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+}
+
+#[event]
+pub(crate) struct Settled {
+    pub(crate) order: u64,
+}
+
+#[on(Settled)]
+async fn count_once(ctx: &AppCtx, _: Settled) {
+    if let Some(ledger) = ctx.state::<Ledger>() {
+        ledger.events.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+#[on(Settled, every_process)]
+async fn observe_every_process(_: Settled) {}
+
+#[on(Settled, durable)]
+async fn observe_durably(_: Settled) -> Result<(), AppErr> {
+    Ok(())
+}
+
+pub(crate) fn routes(router: &mut Router) {
+    router
+        .route("/smoke/settle/{order}", post(settle))
+        .route("/smoke/settle/{order}/later", post(settle_later))
+        .route("/smoke/ledger", get(ledger))
+        .route("/smoke/ledger/{state}", post(set_ledger))
+        .route("/smoke/events/{order}", post(emit))
+        .ws("/smoke/ws", accept);
+}
+
+fn accepted(id: impl Serialize) -> (StatusCode, Json<Value>) {
+    (StatusCode::ACCEPTED, Json(json!({ "task_id": id })))
+}
+
+async fn settle(ctx: AppCtx, Path(order): Path<u64>) -> Result<(StatusCode, Json<Value>), AppErr> {
+    let handle = ctx.submit(Settle { order }).await?;
+    Ok(accepted(handle.id()))
+}
+
+async fn settle_later(
+    ctx: AppCtx,
+    Path(order): Path<u64>,
+) -> Result<(StatusCode, Json<Value>), AppErr> {
+    let handle = ctx.submit(Settle { order }).after(LATER).await?;
+    Ok(accepted(handle.id()))
+}
+
+async fn ledger(ctx: AppCtx) -> Result<Json<Value>, AppErr> {
+    let ledger = ctx.require_state::<Ledger>()?;
+    Ok(Json(json!({
+        "open": ledger.open.load(Ordering::Acquire),
+        "settled": ledger.settled.load(Ordering::Acquire),
+        "events": ledger.events.load(Ordering::Acquire),
+    })))
+}
+
+async fn set_ledger(ctx: AppCtx, Path(state): Path<String>) -> Result<StatusCode, AppErr> {
+    let open = match state.as_str() {
+        "open" => true,
+        "closed" => false,
+        _ => return Err(AppErr::bad_request("ledger state is open or closed")),
+    };
+    ctx.require_state::<Ledger>()?
+        .open
+        .store(open, Ordering::Release);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn emit(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppErr> {
+    ctx.emit(Settled { order }).await?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn accept(_socket: Ws) -> Result<(), AppErr> {
+    Ok(())
+}

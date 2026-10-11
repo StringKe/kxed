@@ -140,7 +140,7 @@ mod database {
         );
     }
 
-    /// 缺 SeaOrmPlugin 时报出要开的 facade feature，而不是图解析的通用 capability 缺失；`KXED_CONFIG_CHECK` 预检与启动报同一条。
+    /// 缺 SeaOrmPlugin 时报出要开的 facade feature，而不是图解析的通用 capability 缺失；`config check` 预检与启动报同一条。
     #[tokio::test]
     async fn the_database_entry_without_seaorm_names_the_facade_features() {
         use kxed_core::plugin::{Plugin, ProcessLocalProbe};

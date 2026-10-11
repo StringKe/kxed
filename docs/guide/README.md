@@ -12,7 +12,7 @@
 6. [Resident](06-resident.md)：有状态房间、重建与调用错误
 7. [Event 订阅](07-events.md)：`emit`、三种 `#[on]` 订阅与 durable 去重
 8. [配置](08-config.md)：typed section、来源优先级与预检
-9. [管理命令](09-commands.md)：与服务进程共用配置和 Task 存储的一次性命令
+9. [运维命令](09-commands.md)：binary 自带的内建命令、`#[derive(Command)]` 与命令进程
 10. [跑多进程](10-cluster.md)：两个进程组成集群，放置与 quorum
 11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
 12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`SeaOrmPlugin::migrate` 建业务表，再做归档与全文检索

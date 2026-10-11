@@ -1,0 +1,188 @@
+use kxed_core::command::Cell;
+use serde_json::Value;
+
+pub(super) const REDACTED: &str = "<redacted>";
+
+/// 键名以这些词结尾时按 secret 处理，不论 section 有没有登记它：漏登记的代价是泄露，多遮的代价只是少看一个值。
+const SENSITIVE_WORDS: [&str; 5] = ["password", "passwd", "pwd", "secret", "psk"];
+const SENSITIVE_PAIRS: [(&str, &str); 6] = [
+    ("api", "key"),
+    ("private", "key"),
+    ("secret", "key"),
+    ("access", "key"),
+    ("signing", "key"),
+    ("encryption", "key"),
+];
+const SENSITIVE_SUFFIXES: [&str; 4] = ["token", "credential", "credentials", "apikey"];
+
+/// 一个叶子值：`key` 是展示用的完整路径（数组下标写成 `[0]`），`field` 是去掉下标的字段路径，用来匹配 secret。
+pub(super) struct Leaf {
+    pub key: String,
+    pub field: String,
+    pub value: Value,
+}
+
+/// 把 section 的值摊平成叶子；空对象与空数组本身算一个叶子，否则配置了空集合的键会消失。
+pub(super) fn flatten(namespace: &str, value: &Value) -> Vec<Leaf> {
+    let mut leaves = Vec::new();
+    walk(namespace.to_owned(), String::new(), value, &mut leaves);
+    leaves
+}
+
+fn walk(key: String, field: String, value: &Value, leaves: &mut Vec<Leaf>) {
+    match value {
+        Value::Object(map) if !map.is_empty() => {
+            for (name, child) in map {
+                let child_field = if field.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{field}.{name}")
+                };
+                walk(format!("{key}.{name}"), child_field, child, leaves);
+            }
+        }
+        Value::Array(items) if !items.is_empty() => {
+            for (index, child) in items.iter().enumerate() {
+                walk(format!("{key}[{index}]"), field.clone(), child, leaves);
+            }
+        }
+        _ => leaves.push(Leaf {
+            key,
+            field,
+            value: value.clone(),
+        }),
+    }
+}
+
+/// `path` 等于 `prefix` 或在它下面，按 `.` 分段比较。
+pub(super) fn is_under(path: &str, prefix: &str) -> bool {
+    path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// secret 字段整个子树都隐藏，例如 `headers` 是 secret 时 `headers.authorization` 也隐藏。
+pub(super) fn is_secret(field: &str, secret_keys: &[&str]) -> bool {
+    secret_keys.iter().any(|secret| is_under(field, secret))
+}
+
+/// 没登记的键按名字兜底：路径里有一段的名字像凭据，且值是字符串。数字与布尔不是凭据，
+/// `auth.password.max_iterations`、`cors.allow_credentials` 这类开关与上限照常显示。
+pub(super) fn looks_secret(leaf: &Leaf) -> bool {
+    leaf.value.is_string() && leaf.field.split('.').any(is_sensitive_name)
+}
+
+/// 按 `_`、`-` 分词后看结尾：`refresh_token`、`api_key` 是，`token_ttl`、`cache_key` 不是。
+pub(super) fn is_sensitive_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let words: Vec<&str> = lower.split(['_', '-']).collect();
+    let Some(last) = words.last() else {
+        return false;
+    };
+    let previous = words.len().checked_sub(2).map(|index| words[index]);
+    SENSITIVE_WORDS.contains(last)
+        || SENSITIVE_SUFFIXES.contains(last)
+        || previous.is_some_and(|previous| SENSITIVE_PAIRS.contains(&(previous, last)))
+}
+
+pub(super) fn cell(leaf: &Leaf, secret_keys: &[&str]) -> Cell {
+    if is_secret(&leaf.field, secret_keys) || looks_secret(leaf) {
+        return Cell::from(REDACTED);
+    }
+    match &leaf.value {
+        Value::Null => Cell::Null,
+        Value::String(text) => Cell::from(strip_credentials(text)),
+        other => Cell::from(other.to_string()),
+    }
+}
+
+/// 普通字符串里也可能带凭据：连接串 userinfo 的密码、不带 scheme 的 `user:pass@host`，以及 `password=..` 这类键值对。
+/// 不交给 URL 解析器：多主机连接串与未编码的密码解析会失败，失败时原样输出就漏了密码；判定从宽，宁可多遮。
+pub(super) fn strip_credentials(value: &str) -> String {
+    let mut stripped = String::with_capacity(value.len());
+    let mut word = String::new();
+    for character in value.chars() {
+        if character.is_whitespace() {
+            stripped.push_str(&strip_word(&word));
+            stripped.push(character);
+            word.clear();
+        } else {
+            word.push(character);
+        }
+    }
+    stripped.push_str(&strip_word(&word));
+    stripped
+}
+
+fn strip_word(word: &str) -> String {
+    let mut pieces = word.split("://");
+    let first = pieces.next().unwrap_or_default();
+    let rest: Vec<&str> = pieces.collect();
+    // 没有 scheme 时整个词按 authority 看；有 scheme 时第一片只是 scheme 名。
+    let mut stripped = if rest.is_empty() {
+        strip_userinfo(first)
+    } else {
+        first.to_owned()
+    };
+    for piece in rest {
+        stripped.push_str("://");
+        stripped.push_str(&strip_userinfo(piece));
+    }
+    strip_pairs(&stripped)
+}
+
+/// userinfo 到这一片里最后一个 `@` 为止：密码里未编码的 `/ ? # ,` 不会把它截断。
+fn strip_userinfo(piece: &str) -> String {
+    let userinfo = piece
+        .rfind('@')
+        .and_then(|at| piece[..at].find(':').map(|colon| (colon, at)));
+    match userinfo {
+        Some((colon, at)) => format!("{}{REDACTED}{}", &piece[..=colon], &piece[at..]),
+        None => piece.to_owned(),
+    }
+}
+
+/// `?password=p&user=u` 与 `password=p;host=h` 里键名敏感的值。
+fn strip_pairs(word: &str) -> String {
+    const SEPARATORS: [char; 4] = ['&', ';', '?', '#'];
+    let mut stripped = String::with_capacity(word.len());
+    let mut rest = word;
+    while let Some(equals) = rest.find('=') {
+        let name_start = rest[..equals]
+            .rfind(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')))
+            .map_or(0, |at| at + 1);
+        let value = &rest[equals + 1..];
+        let value_end = value.find(SEPARATORS).unwrap_or(value.len());
+        stripped.push_str(&rest[..=equals]);
+        let name = rest[name_start..equals]
+            .rsplit('.')
+            .next()
+            .unwrap_or_default();
+        if is_sensitive_name(name) && value_end > 0 {
+            stripped.push_str(REDACTED);
+        } else {
+            stripped.push_str(&value[..value_end]);
+        }
+        rest = &value[value_end..];
+    }
+    stripped.push_str(rest);
+    stripped
+}
+
+/// `--all` 时把配置值叠在缺省值上，与 typed section 的合并顺序相同：配置覆盖缺省，对象逐键合并。
+pub(super) fn overlay(defaults: Value, configured: Value) -> Value {
+    match (defaults, configured) {
+        (Value::Object(mut base), Value::Object(top)) => {
+            for (key, value) in top {
+                let merged = match base.remove(&key) {
+                    Some(existing) => overlay(existing, value),
+                    None => value,
+                };
+                base.insert(key, merged);
+            }
+            Value::Object(base)
+        }
+        (_, configured) => configured,
+    }
+}

@@ -1,9 +1,9 @@
-//! 不启动服务地核对一个应用的配置：构建目标 binary，再以 `KXED_CONFIG_CHECK=1` 运行它，退出码原样透传（0 或 78）。
+//! 不启动服务地核对一个应用的配置：构建目标 binary，再运行 `<binary> config check`，退出码原样透传（0 或 78）。
 
 use crate::support;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub const USAGE: &str = "config-check <package> [--env <environment>]";
@@ -18,17 +18,11 @@ pub fn run(args: Vec<String>) -> Result<()> {
     )?;
     let metadata = support::cargo_metadata(&root)?;
     let (binary, directory) = binary(&metadata, &package)?;
-    let mut command = Command::new(&binary);
-    command
-        .current_dir(&directory)
-        .env("KXED_CONFIG_CHECK", "1");
+    let mut command = check_command(&binary, &directory);
     if let Some(environment) = &environment {
         command.env("KXED_ENV", environment);
     }
-    println!(
-        "+ KXED_CONFIG_CHECK=1 {}",
-        support::command_display(&command)
-    );
+    println!("+ {}", support::command_display(&command));
     let status = command
         .status()
         .with_context(|| format!("could not run {}", binary.display()))?;
@@ -66,11 +60,8 @@ fn check(
 ) -> Result<(std::process::Output, String)> {
     let metadata = support::cargo_metadata(&support::workspace_root())?;
     let (binary, directory) = binary(&metadata, package)?;
-    let mut command = Command::new(&binary);
-    command
-        .current_dir(&directory)
-        .env("KXED_CONFIG_CHECK", "1")
-        .envs(env.iter().copied());
+    let mut command = check_command(&binary, &directory);
+    command.envs(env.iter().copied());
     for name in unset {
         command.env_remove(name);
     }
@@ -83,6 +74,12 @@ fn check(
         String::from_utf8_lossy(&output.stderr)
     );
     Ok((output, report))
+}
+
+fn check_command(binary: &Path, directory: &Path) -> Command {
+    let mut command = Command::new(binary);
+    command.current_dir(directory).args(["config", "check"]);
+    command
 }
 
 pub(crate) fn parse(args: &[String]) -> Result<(String, Option<String>)> {

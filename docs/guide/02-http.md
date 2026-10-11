@@ -104,7 +104,7 @@ handler 是普通的 axum handler，返回任何 `IntoResponse`；prelude 的 `J
 
 `#[derive(ConfigSection)]` 把这个 struct 登记成配置的一段。namespace 取类型名去掉 `Config` 后缀的 snake_case，本例是 `chat`，要改时写 `#[config(namespace = "..")]`。
 
-带 `#[config(default = ..)]` 的字段有缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺了启动失败，报错写出键名和对应的环境变量。`check` 函数在 `KXED_CONFIG_CHECK=1` 预检与启动时各执行一次，返回的文本进入同一条配置错误。
+带 `#[config(default = ..)]` 的字段有缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺了启动失败，报错写出键名和对应的环境变量。`check` 函数在 `config check` 预检与启动时各执行一次，返回的文本进入同一条配置错误。
 
 `main` 不需要先读配置：编入 binary 的 section 在启动前都会读取并校验。取值来源与优先级见[配置](08-config.md)。
 
@@ -132,14 +132,14 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 | 要做的事 | `kxed::http::Router` 上的写法 |
 |---|---|
-| 注册路由 | `route(path, get(h))`，或简写 `get`、`post`、`put`、`patch`、`delete(path, h)`；`route` 接受 axum 的 `MethodRouter` |
+| 注册路由 | `route(path, get(h))`，或简写 `get`、`post`、`put`、`patch`、`delete(path, h)`；`route` 接受 prelude 的 `get`、`post` 等返回的 `MethodRoute`，它记下方法，`./app routes` 据此列出；交给原生 `kxed::axum::Router` 时写 `.into_axum()` |
 | WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
 | tower 或 axum 中间件 | `map_axum(\|routes\| routes.layer(..))`，闭包拿到的是 `kxed::axum::Router`，`layer`、`route_layer`、`fallback` 都在它上面调用 |
 | 挂一组子路由 | `nest_axum(prefix, axum_router)` |
 | 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
 | 未匹配时的响应 | `fallback(handler)` |
 
-同一路径同一方法登记两次、同形路径的参数名不同（`/notes/{id}` 与 `/notes/{note}`）这类 axum 会 panic 的组合，不论用哪种写法都成为启动错误：`route`、`get`、`post` 等按路径登记的写法报 `conflicting HTTP route <path>: ..`，`map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 报 `conflicting axum router: ..`。`KXED_CONFIG_CHECK` 预检同样列出，检查项见 [配置手册](../CONFIGURATION.md#检查项)。
+同一路径同一方法登记两次、同形路径的参数名不同（`/notes/{id}` 与 `/notes/{note}`）这类 axum 会 panic 的组合，不论用哪种写法都成为启动错误：`route`、`get`、`post` 等按路径登记的写法报 `conflicting HTTP route <path>: ..`，`map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 报 `conflicting axum router: ..`。`config check` 预检同样列出，检查项见 [配置手册](../CONFIGURATION.md#检查项)。
 
 axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后；中间件只给一条或一组路由用时，写法见 [路由分组与局部中间件](#路由分组与局部中间件)。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)。
 
@@ -162,7 +162,7 @@ async fn no_store(request: Request, next: Next) -> Response {
 App::new().routes(|router| {
     router
         .route("/", get(index))
-        .nest_axum("/admin", kxed::axum::Router::new().route("/stats", get(stats)))
+        .nest_axum("/admin", kxed::axum::Router::new().route("/stats", get(stats).into_axum()))
         .map_axum(|routes| routes.layer(from_fn(no_store)));
 });
 ```
@@ -221,8 +221,8 @@ App::new().routes(|router| {
         .nest_axum(
             "/admin",
             kxed::axum::Router::new()
-                .route("/stats", get(stats))
-                .route("/users", get(users))
+                .route("/stats", get(stats).into_axum())
+                .route("/users", get(users).into_axum())
                 .route_layer(from_fn(audit)),
         );
 });
@@ -230,7 +230,7 @@ App::new().routes(|router| {
 
 | 范围 | 写法 |
 |---|---|
-| 单条路由 | 中间件加在 `MethodRouter` 上：`get(h).layer(..)`，与注册顺序无关 |
+| 单条路由 | 中间件加在 `MethodRoute` 上：`get(h).layer(..)`，与注册顺序无关 |
 | 一组路由 | 在 `kxed::axum::Router` 上注册这组路由，最后调用 `route_layer(..)`，再用 `nest_axum(prefix, ..)` 挂上 |
 | 全部业务路由 | `map_axum(\|routes\| routes.layer(..))`，写在全部 `route` 之后，见 [路由与错误写法](#路由与错误写法) |
 
@@ -362,9 +362,9 @@ async fn echo_counts_bytes() {
 
 测试要给某个配置键赋值时，在 `kxed::testing::config()` 上覆盖，回环绑定与内存存储照样保留：
 
-<!-- 不编译：片段，app 与 TOKEN 由测试自己定义，完整用法见 task-queues 示例的 src/tests.rs -->
+<!-- 不编译：片段，app 与 SECRET 由测试自己定义 -->
 ```rust,ignore
-let loader = kxed::testing::config().with_override("task_queues.admin_token", TOKEN)?;
+let loader = kxed::testing::config().with_override("auth.jwt.secret", SECRET)?;
 let running = kxed::testing::TestApp::start(app.config(loader)).await?;
 ```
 

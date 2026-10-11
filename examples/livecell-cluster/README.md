@@ -66,7 +66,7 @@ KXED__FABRIC__PLACEMENT__EXPECTED_NODES=2 \
 
 每个变量都必须给：
 
-- `KXED__LIVECELL_CLUSTER__SHARED_DIR` 没有默认值，未设置或为空时读 `livecell_cluster` 段即失败：`KXED_CONFIG_CHECK=1` 预检报 FAIL（退出码见 [配置预检](../../docs/CONFIGURATION.md#配置预检)），正常启动同样失败。N>1 下 `UploadHandler` 必须写全集群可读的位置，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，这种失败是静默的，因此不给不安全的默认值。真实部署应换成对象存储、共享卷或集中数据库，见下文「对象存储上传」。
+- `KXED__LIVECELL_CLUSTER__SHARED_DIR` 没有默认值，未设置或为空时读 `livecell_cluster` 段即失败：`config check` 预检报 FAIL（退出码见 [配置预检](../../docs/CONFIGURATION.md#配置预检)），正常启动同样失败。N>1 下 `UploadHandler` 必须写全集群可读的位置，相对路径会让每个进程各写自己的 CWD，上传返回成功但另一个进程读不到，这种失败是静默的，因此不给不安全的默认值。真实部署应换成对象存储、共享卷或集中数据库，见下文「对象存储上传」。
 - `KXED__LIVECELL_CLUSTER__UPLOAD_TOKEN_SECRET` 没有默认值，未设置或短于 32 字节时同样在预检与启动时失败，报错不含密钥内容。上传 token 由浏览器写回字段值，签名绑定文件与租户；各进程密钥不同时，一个进程签发的 token 在另一个进程验不过。
 - `KXED__SERVER__HTTP__BIND` 的默认值是 `127.0.0.1:8080`，两个进程跑在同一台机器上必须各自错开，否则第二个进程绑定失败。这个 example 没有注册业务 TCP、UDP 监听，不需要配置它们。
 - 两个 `FABRIC` 绑定与 `KXED__FABRIC__SEEDS` 互指，让两个进程发现彼此。

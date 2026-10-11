@@ -1,4 +1,4 @@
-//! `supervise()` 与 `run_command()` 启动失败时先写一条 `startup failed` error 日志：main 返回的 Err 只按 Debug 写到 stderr，
+//! `supervise()` 与启动档命令启动失败时先写一条 `startup failed` error 日志：stderr 只有一行原因，
 //! JSON 日志的采集方靠这条事件看到失败原因。
 
 use kxed::App;
@@ -106,14 +106,20 @@ async fn supervise_logs_the_startup_failure_before_returning_it() {
     assert_logged(&capture, &error);
 }
 
+/// 启动档命令的启动失败同样先写日志，再以配置错误 78 退出并把同一条原因写到 stderr。
+#[cfg(feature = "testing")]
 #[tokio::test]
-async fn run_command_logs_the_startup_failure_before_returning_it() {
+async fn a_boot_command_logs_the_startup_failure_before_exiting() {
     let capture = Capture::default();
     let _default = tracing::subscriber::set_default(capture.clone());
-    let error = failing_app()
-        .run_command(|_ctx| std::future::ready(Ok(())))
-        .await
-        .expect_err("startup with a misspelled namespace must fail")
-        .to_string();
-    assert_logged(&capture, &error);
+    let outcome = failing_app().call(["task", "list"]).await;
+    assert_eq!(outcome.code, 78, "{outcome:?}");
+    let events = capture.startup_failed();
+    assert_eq!(events.len(), 1, "{events:?}");
+    let error = events[0].fields.get("error").expect("error field");
+    assert!(error.contains("servr"), "{error}");
+    assert!(
+        outcome.stderr.contains(&format!("error: {error}")),
+        "{outcome:?}"
+    );
 }

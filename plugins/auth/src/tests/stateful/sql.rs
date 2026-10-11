@@ -123,7 +123,7 @@ async fn shared_database_auth_contract() {
 }
 
 /// 只开 auth 的存储 feature、没注册 SeaOrmPlugin 时，报错写明经 facade 要开任一 `seaorm-*`，而不是通用的 capability 缺失；
-/// `KXED_CONFIG_CHECK` 预检与启动报同一条。
+/// `config check` 预检与启动报同一条。
 #[tokio::test]
 async fn with_database_without_seaorm_names_the_facade_features() {
     use kxed_core::plugin::{Plugin, ProcessLocalProbe};

@@ -2,8 +2,8 @@ use super::support::{config, text, IO_LIMIT};
 use crate::load::{CallFuture, Client, Outcome, StopFuture, Target};
 use kxed::axum::body::Bytes;
 use kxed::axum::http::StatusCode;
-use kxed::axum::routing::{get, post, MethodRouter};
 use kxed::axum::Router;
+use kxed::http::{get, post, MethodRoute};
 use kxed::App;
 use kxed_bench::http::{KeepAlive, CAPACITY_REQUEST};
 use std::net::SocketAddr;
@@ -48,7 +48,7 @@ async fn serve(
     surface: &str,
     mode: &str,
     path: &'static str,
-    route: MethodRouter,
+    route: MethodRoute,
 ) -> Result<(SocketAddr, StopFuture), String> {
     match mode {
         "kxed" => {
@@ -71,7 +71,7 @@ async fn serve(
                 .await
                 .map_err(text)?;
             let addr = listener.local_addr().map_err(text)?;
-            let router = Router::new().route(path, route);
+            let router = Router::new().route(path, route.into_axum());
             let server = tokio::spawn(async move { kxed::axum::serve(listener, router).await });
             Ok((
                 addr,

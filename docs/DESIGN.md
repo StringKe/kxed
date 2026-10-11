@@ -71,7 +71,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 
 ### 3.3 Plugin 组合内核
 
-`App::plugin(value)` 注册一个静态链接的应用 plugin，`App::plugins(registry)` 追加一个可复用 collection。Plugin 不是动态库、源码扫描、CLI package 或 inventory 自动发现项；它是同一个 binary 内由 Rust concrete type 标识的生命周期模块。一个 App 内每个 concrete type 只能注册一次，需要多个实例时由应用定义不同 newtype。
+`App::plugin(value)` 注册一个静态链接的应用 plugin，`App::plugins(registry)` 追加一个可复用 collection。Plugin 不是动态库、源码扫描、CLI package 或 inventory 自动发现项；它是同一个 binary 内由 Rust concrete type 标识的生命周期模块。运维命令是 inventory 声明（第 4.4 节），带 `#[command(plugin = P)]` 的命令按 `P` 是否注册过滤，plugin 本身仍不靠 inventory 发现。一个 App 内每个 concrete type 只能注册一次，需要多个实例时由应用定义不同 newtype。
 
 <!-- 不编译：trait 签名摘要，五个 async hook 的默认实现省略 -->
 ```rust,ignore
@@ -272,6 +272,21 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 宏保留一个本机实现并提交 `DispatchReg`。调用时先比较资格节点 queue depth，再把参数编码成 CBOR payload。目标是远程时，payload 与调用方操作者装进 postcard 请求信封，通过 Fabric ask 发送；目标是本机时不构造信封，只按信封的完整长度判定帧上限，在调用方操作者的作用域内解码 payload 并直接调用本机实现，应答同样编码成 Reply 再解码。两条路径的参数与应答都经编码往返，编码、帧上限、解码失败与操作者因此不随选路变化；本机省掉的是信封编解码、操作者 wire 校验、registry 查表和按帧执行的两次装箱。
 
 信封的操作者是固定字段，信封解不开或名字对不上时在 handler 之前拒绝并按原因计入 `kxed_dispatch_schema_mismatch_total{reason}`。调用方期限与接收侧截断都读 `dispatch.timeout`。所有宏拒绝未知 attribute 参数，不静默忽略拼写错误。
+
+### 4.4 `#[derive(Command)]` 与命令层
+
+应用 binary 自带运维命令，入口仍只有 `App::run()`：`#[kxed::main]` 记下 argv，`run()` 判断是启动服务还是执行一条命令，部署、镜像与教程不需要第二个 binary 或第二种 main。取舍如下：
+
+- 命令声明是 `kxed-core` 里的纯静态数据（路径、说明、`ArgSpec`、owner、解析与执行函数指针），`#[derive(Command)]` 生成它并经 inventory 登记，形状与 `#[task] impl NormalTask` 对齐。core 不依赖 clap，capability 与 plugin 只依赖 core 就能贡献命令。
+- 解析用 clap 的 builder API，只放在 facade：命令树要等 App 组装完才知道哪些 plugin 已注册，derive 写法表达不了这种运行时树；clap_derive 的展开还要求应用自己依赖 clap。
+- 命令分离线与启动两档。`config check`、`routes` 这类只读声明与配置的命令不启动 plugin，镜像构建期也能跑；要读写共享存储的命令沿用命令进程改写执行面后启动全部 plugin，与服务进程用同一份配置和同一组 plugin，结果与服务进程看到的一致。
+- 不在 `Plugin` trait 上加命令 SPI：`plugins_with` 构造的实例要到启动后才存在，而 `--help` 与分发都发生在启动之前。按类型的 `#[command(plugin = P)]` 与 section 认领用同一份注册清单过滤。`routes` 要列出 plugin 合入的路由，路由路径常来自构造参数，所以那里用实例方法 `Plugin::routes`，`plugins_with` 的实例离线列不出来。
+- `stat --remote` 读 management 上的 JSON `/stat`，不解析 `/metrics`：Prometheus 文本没有现成的解析依赖，JSON 端点直接给出结构化快照，还能带上各 plugin 的段落。`--cluster` 经 Fabric 内部 ask（`KIND_NODE_STAT`）收集成员快照，业务仍看不到 `NodeId`。
+- 退出码沿用 sysexits（64、69、70、78），配置错误在 serve 与 `config check` 下同为 78，部署脚本可以按退出码区分配置错误、依赖不可用与程序错误。
+- 命令的结果是 `Output`，不是「文本加退出码」：一句话的结果也用 `Record`，`--json` 下才有稳定的键；部分成功用 `Output::failed`，成功的条目照常输出，退出码为 1。`Command::run` 的签名因此保持 `Result<Output, AppErr>` 一种。
+- 取值范围写在声明里（`#[arg(range = 1..=256)]`），由解析拒绝：范围外的值不必等全部 plugin 启动、连上存储之后才报错，范围也自动进帮助文本。
+- 框架与官方 plugin 的帮助、提示和错误统一用英文，与日志和错误文本同一种语言；clap 自带的 `Usage:`、`Options:` 也是英文，混排比单一语言更难读。应用命令的帮助取自它自己的 rustdoc，语言由应用决定。
+- `config show` 的脱敏以登记为主、按键名兜底：登记漏掉一个键的后果是凭据进了终端和 CI 日志，多遮一个键只是少看一个值。
 
 ## 5. Runtime 和私有 assembly
 
@@ -1139,7 +1154,7 @@ Security、Session、Cache、Auth 与 Authz 五行分别在启用 facade `securi
 
 ### 18.3 Logging
 
-框架只经 `tracing` 发出事件。没有 subscriber 时下面所有 warn 与 error 都被丢弃，告警手册和故障判据依赖的日志随之消失，所以 `run()`、`supervise()` 与 `run_command()` 在启动前按下表安装进程日志；进程已有全局 subscriber 时沿用它。`start()` 不安装，测试与嵌入场景自行决定。`App::logging(Logging)` 换用指定设置，这时已有全局 subscriber 让启动失败，而不是静默丢掉设置；`App::without_logging()` 不安装。`kxed::logging::init()` 是同一份默认设置的独立入口，供不经 `run()` 的程序使用：
+框架只经 `tracing` 发出事件。没有 subscriber 时下面所有 warn 与 error 都被丢弃，告警手册和故障判据依赖的日志随之消失，所以 `run()` 与 `supervise()` 启动服务前按下表安装进程日志；进程已有全局 subscriber 时沿用它。执行命令的进程另装一份同步写 stderr 的 subscriber（缺省 `warn`，`-v` 提到 info），stdout 留给命令结果，`--json` 才能整体交给管道。`start()` 不安装，测试与嵌入场景自行决定。`App::logging(Logging)` 换用指定设置，这时已有全局 subscriber 让启动失败，而不是静默丢掉设置；`App::without_logging()` 不安装。`kxed::logging::init()` 是同一份默认设置的独立入口，供不经 `run()` 的程序使用：
 
 | 条件 | 行为 |
 |---|---|
@@ -1148,7 +1163,7 @@ Security、Session、Cache、Auth 与 Authz 五行分别在启用 facade `securi
 | `RUST_LOG` 不合法、`KXED_LOG_FORMAT` 不是 `text` 或 `json`、变量不是 UTF-8、全局 subscriber 已安装 | `init` 分别返回 `LoggingError::InvalidFilter`、`InvalidFormat`、`NonUnicodeEnvironment`、`AlreadyInstalled`，不静默回退 |
 | 写入 | 非阻塞写 stdout，缓冲 8192 行，满了丢行；返回的 `LogGuard` 必须活到 main 结束，`dropped_lines()` 与 `drop_counter()` 给出丢行数，同一计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出 |
 
-需要固定参数时用 `Logging` builder（`Logging::new()` 或 `from_env()`，再设 `filter`、`format`、`buffered_lines`，`otel` 构建另有 `telemetry(&ConfigRepository)`）；需要其他 layer 时调用 `without_logging()` 并自行安装 subscriber。`run()`、`supervise()` 与 `run_command()` 默认安装的日志用 App 的 loader 读取 `telemetry` 段，`App::config(loader)` 换了配置来源时 OTLP 跟着换；不经 App 的 `kxed::logging::init()` 按 `ConfigLoader::new()` 读取，见 [配置参考的 OpenTelemetry 一段](CONFIGURATION.md#可选-feature-的配置)。写入器选有界、满了就丢弃的非阻塞实现是有意的：默认的 `tracing_subscriber::fmt()` 在调用线程上同步 write(2)，stdout、journald 或容器日志驱动落在慢盘上时会占住 tokio worker，拖慢 Fabric 心跳与 `/readyz`；8192 行而不是 `tracing-appender` 默认的 128000 行，是为了慢盘下不长期占内存。积压的行只在 `LogGuard` drop 时有界地等写入线程写出（通道满时 100ms 内发不出关停消息即放弃），第二个停机信号的强制退出（`std::process::exit`）与 SIGKILL 都不运行析构，未刷出的日志随进程丢失，停机卡住时以 `/metrics` 与停机耗时为准，见 [SPEC 第 13 节](SPEC.md#13-生命周期)。
+需要固定参数时用 `Logging` builder（`Logging::new()` 或 `from_env()`，再设 `filter`、`format`、`buffered_lines`，`otel` 构建另有 `telemetry(&ConfigRepository)`）；需要其他 layer 时调用 `without_logging()` 并自行安装 subscriber。`run()` 与 `supervise()` 为服务进程默认安装的日志用 App 的 loader 读取 `telemetry` 段，`App::config(loader)` 换了配置来源时 OTLP 跟着换；不经 App 的 `kxed::logging::init()` 按 `ConfigLoader::new()` 读取，见 [配置参考的 OpenTelemetry 一段](CONFIGURATION.md#可选-feature-的配置)。写入器选有界、满了就丢弃的非阻塞实现是有意的：默认的 `tracing_subscriber::fmt()` 在调用线程上同步 write(2)，stdout、journald 或容器日志驱动落在慢盘上时会占住 tokio worker，拖慢 Fabric 心跳与 `/readyz`；8192 行而不是 `tracing-appender` 默认的 128000 行，是为了慢盘下不长期占内存。积压的行只在 `LogGuard` drop 时有界地等写入线程写出（通道满时 100ms 内发不出关停消息即放弃），第二个停机信号的强制退出（`std::process::exit`）与 SIGKILL 都不运行析构，未刷出的日志随进程丢失，停机卡住时以 `/metrics` 与停机耗时为准，见 [SPEC 第 13 节](SPEC.md#13-生命周期)。
 
 runtime 使用 tracing 记录 plugin、phase、成员、session、listener、handler task、queue reject 和 shutdown。每个 lifecycle hook 都带稳定的 `plugin`、`phase` 和 `status` 字段；plugin 错误只记录类型和错误，不读取 typed state 内容。Fabric 每分钟计算 tell delta 的 Busy 比，严格超过 0.1 写 warn。ask 表与 ack 表满时的 Overloaded 只计入 `kxed_fabric_ask_table_full_total` 与 `kxed_fabric_ack_table_full_total`，不逐条写日志；ack 表满的 `tell_acked` 同时按 Busy 计入 tell 计数。
 

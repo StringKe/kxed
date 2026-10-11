@@ -18,7 +18,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-零环境变量时，HTTP、Fabric TCP 和 gossip UDP 都绑定 loopback，用 `App::tcp(name, ..)`、`App::udp(name, ..)` 注册了具名业务监听的应用再绑定 loopback 上的业务 TCP、UDP 端口，可直接作为 N=1 backend 启动。`run()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，`App::logging(..)` 换设置，`App::without_logging()` 不安装；`KXED_CONFIG_CHECK=1` 只校验配置不启动，结论见 [配置预检](https://github.com/StringKe/kxed/blob/main/docs/CONFIGURATION.md#配置预检)。`#[kxed::main]` 是启动 App 的唯一入口写法，停机后 runtime 最多再等 2 秒卡住的阻塞任务。多进程部署只设置私网 bind、advertise、seed，并通过 `server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 派生进程能力，应用代码不分叉。
+零环境变量时，HTTP、Fabric TCP 和 gossip UDP 都绑定 loopback，用 `App::tcp(name, ..)`、`App::udp(name, ..)` 注册了具名业务监听的应用再绑定 loopback 上的业务 TCP、UDP 端口，可直接作为 N=1 backend 启动。`run()` 在启动前按 `RUST_LOG` 与 `KXED_LOG_FORMAT` 安装进程日志，`App::logging(..)` 换设置，`App::without_logging()` 不安装；`./app config check` 只校验配置不启动，其他子命令见 [运维命令](https://github.com/StringKe/kxed/blob/main/docs/guide/09-commands.md)，结论见 [配置预检](https://github.com/StringKe/kxed/blob/main/docs/CONFIGURATION.md#配置预检)。`#[kxed::main]` 是启动 App 的唯一入口写法，停机后 runtime 最多再等 2 秒卡住的阻塞任务。多进程部署只设置私网 bind、advertise、seed，并通过 `server.public.enabled`、`tasks.execution.enabled` 和 `tasks.scheduling.enabled` 派生进程能力，应用代码不分叉。
 
 框架提供有界 queue、明确的 `Reject`、Prometheus metrics、SIGINT/SIGTERM graceful shutdown，以及 NGINX、Caddy、EC2、Kubernetes Gateway API 和 Ingress 部署资产。完整规格、示例、性能门禁和部署清单随源码仓库交付。
 
@@ -32,7 +32,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 
 | 主题 | 入口 |
 |---|---|
-| 应用与启动 | [`App`]、[`app::Running`]、[`app::PluginSet`]、[`app::AppCtxAccess`]（任何上下文的 `state`、`require_state`、`config`），`KXED_CONFIG_CHECK` 预检的 [`config::ConfigReport`] |
+| 应用与启动 | [`App`]、[`app::Running`]、[`app::PluginSet`]、[`app::AppCtxAccess`]（任何上下文的 `state`、`require_state`、`config`），`config check` 预检的 [`config::ConfigReport`] |
 | handler 与 HTTP | [`AppCtx`]、[`AppErr`]、[`http::Router`]，extractor 在 `kxed::http::extract`，SSE 在 `kxed::http::sse` |
 | WebSocket、业务 TCP 与 UDP | [`net::Ws`]、[`net::WsFrame`]、[`net::TcpService`]、[`net::UdpService`]，分帧编解码器在 `kxed::net::codec` |
 | Task 与 Cron | [`task::TaskService`]、[`task::Submit`]、[`task::TaskHandle`]、[`task::TaskOutputError`]、[`task::CronSchedule`]，存储实现在 `kxed::task::storage` |
@@ -40,6 +40,7 @@ facade 再导出 `kxed::tracing`、`kxed::serde_json`、`kxed::tokio` 与 `kxed:
 | Resident | [`resident::ResidentRef`]、[`resident::ResidentCallError`] |
 | 跨进程调用与失败分类 | `#[dispatch]` 与 [`dispatch::DispatchError`]；[`error::FailureClass`]，业务错误枚举用 `#[derive(CallFailure)]` 声明 code 与分类 |
 | 推送与 topic | [`presence::AppCtxPush`]、[`presence::AppCtxPresence`]、[`presence::TopicMembers`]、[`presence::BroadcastError`] |
+| 运维命令 | `command::Command`（trait 与同名 derive）、[`command::Output`]、[`command::Record`]、[`command::Table`]、[`command::usage_error`]、`command_group!`，测试用 `App::call` |
 | 配置、密钥与身份 | [`config::ConfigLoader`]、`config::ConfigSection`（trait 与同名 derive）、[`config::Secret`]、[`identity::Identity`] |
 | Plugin、官方插件与测试 | `kxed::plugin`、`kxed::plugins`；测试工具 `kxed::testing` 要打开 facade 的 `testing` feature |
 | 日志与资源上限 | `kxed::logging`、`kxed::limits` |

@@ -202,9 +202,11 @@ fn axum_router_composition_round_trips() {
         "state"
     }
 
+    use kxed::axum::routing::get as axum_get;
+
     let native: kxed::axum::Router = kxed::axum::Router::new()
-        .route("/native", get(|| async { "native" }))
-        .route("/state", get(state))
+        .route("/native", axum_get(|| async { "native" }))
+        .route("/state", axum_get(state))
         .fallback(fallback)
         .with_state(NativeState);
     let mut router = Router::from_axum(native);
@@ -212,20 +214,23 @@ fn axum_router_composition_round_trips() {
         router
             .nest(
                 "/nested",
-                kxed::axum::Router::new().route("/", get(|| async { "nested" })),
+                kxed::axum::Router::new().route("/", axum_get(|| async { "nested" })),
             )
-            .merge(kxed::axum::Router::new().route("/merged", get(|| async { "merged" })))
+            .merge(kxed::axum::Router::new().route("/merged", axum_get(|| async { "merged" })))
             .layer(kxed::tower_http::trace::TraceLayer::new_for_http())
     });
     let native = router.into_axum().expect("no WebSocket routes");
     let _app = App::new().axum_router(native);
 
-    let _facade_paths = kxed::axum::Router::<()>::new()
+    let mut facade_paths = Router::new();
+    facade_paths
         .route("/delete", delete(|| async {}))
         .route("/head", head(|| async {}))
         .route("/options", options(|| async {}))
         .route("/patch", patch(|| async {}))
-        .route("/put", put(|| async {}))
+        .route("/put", put(|| async {}));
+    let _native_paths = kxed::axum::Router::<()>::new()
+        .route("/put", put(|| async {}).into_axum())
         .route("/trace", kxed::axum::routing::trace(|| async {}));
 
     let mut shorthand = Router::new();

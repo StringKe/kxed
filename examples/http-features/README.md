@@ -27,7 +27,7 @@ cd examples/http-features
 cargo run --locked
 ```
 
-`config/server.toml` 打开 HTTP/2 与明文 h2c，`config/static_files.toml` 把 `public/` 挂到 `/assets`，`config/i18n.toml` 从 `locales/<语言>/main.ftl` 加载英文与简体中文文案，`config/templates.toml` 从 `templates/` 加载模板；模板目录同样按当前目录解析，目录不存在时启动与 `KXED_CONFIG_CHECK=1` 预检都失败。
+`config/server.toml` 打开 HTTP/2 与明文 h2c，`config/static_files.toml` 把 `public/` 挂到 `/assets`，`config/i18n.toml` 从 `locales/<语言>/main.ftl` 加载英文与简体中文文案，`config/templates.toml` 从 `templates/` 加载模板；模板目录同样按当前目录解析，目录不存在时启动与 `config check` 预检都失败。
 
 ## 路由
 

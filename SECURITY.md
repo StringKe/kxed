@@ -52,13 +52,13 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、WebSocket Origin 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。
 
-`KXED_CONFIG_CHECK` 预检与 `App::check_config()` 用同一判定执行上表全部检查；预检按 `App::plugin`、`App::plugins` 注册、`App::plugins_with` 闭包返回的类型与 `App::declare_plugin` 声明的 plugin 判断 `SecurityPlugin` 是否在场，与认领 section 用同一组 plugin。
+`config check` 预检与 `App::check_config()` 用同一判定执行上表全部检查；预检按 `App::plugin`、`App::plugins` 注册、`App::plugins_with` 闭包返回的类型与 `App::declare_plugin` 声明的 plugin 判断 `SecurityPlugin` 是否在场，与认领 section 用同一组 plugin。
 
 第三项不留默认值的原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个限流 key，直连选 `forwarded_headers` 会让客户端伪造来源绕过限流。
 
-配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404。`server.management.bind` 绑到明确的公网地址时启动写一条 warn（target `kxed::runtime`，category `security`，`key` 为 `server.management.bind`）；通配地址（`0.0.0.0`、`[::]`）是容器里的常规写法，由编排只在集群内暴露，不写 warn，这时不要用 `docker run -p` 把 `9090` 发布到公网。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
+配置 management 后 `/metrics`、`/healthz`、`/readyz` 只在 management 端口应答，业务端口对它们返回 404；management 端口另有 `GET /stat`，业务端口没有这个路径。`/stat` 同样不带认证，返回 pid、应用与 kxed 版本、环境名、`fabric.cluster_id`、本进程 NodeId 的十六进制、各项进程内计数和 plugin 登记的统计段落，不含配置值与凭据；`/stat?cluster=1` 经 Fabric 向全部成员各取一份快照，同一进程同时只执行一次收集，其余请求返回 429。`server.management.bind` 绑到明确的公网地址时启动写一条 warn（target `kxed::runtime`，category `security`，`key` 为 `server.management.bind`）；通配地址（`0.0.0.0`、`[::]`）是容器里的常规写法，由编排只在集群内暴露，不写 warn，这时不要用 `docker run -p` 把 `9090` 发布到公网。参考部署的运维端口见 [部署指南](deploy/README.md#运维端口)。
 
-`server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及 `App::run_command` 的命令进程）不做上表的检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
+`server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及执行启动档运维命令的命令进程）不做上表的检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
 
 ### 进程内 TLS、压缩与静态文件
 
@@ -146,7 +146,7 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 
 `fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时启动失败，错误不回显密钥）是全集群共享的对称预共享密钥。任一 Fabric bind 或 advertise 不是回环地址时必须配置，否则启动报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。只有四个端点都在回环的单机部署可以不配，与任何配置的 PSK 都不互通。
 
-没配 `fabric.seeds`、也没显式写 `fabric.cluster.bind` 或 `fabric.gossip.bind` 的单进程（缺省的 N=1 进程与 `App::run_command` 的命令进程）不会被别的进程当作 seed，启动时用进程内随机生成的 32 字节材料作 key：它仍在回环的内核分配端口上监听 Fabric TCP 与 gossip，但同机进程拿不到这把 key，握手与 gossip 都被拒绝并计入 `kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`。
+没配 `fabric.seeds`、也没显式写 `fabric.cluster.bind` 或 `fabric.gossip.bind` 的单进程（缺省的 N=1 进程与启动档运维命令的命令进程）不会被别的进程当作 seed，启动时用进程内随机生成的 32 字节材料作 key：它仍在回环的内核分配端口上监听 Fabric TCP 与 gossip，但同机进程拿不到这把 key，握手与 gossip 都被拒绝并计入 `kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`。
 
 配置了 seeds 或显式写了 bind 的进程表示要组网（同机多进程开发与测试 harness 都显式写回环 bind），未配 PSK 时用回环默认 key。回环默认 key 由源码里的公开常量派生，不是秘密：它只防止回环进程误连持 PSK 的集群，不认证同机进程。这类进程信任本机上所有能访问回环的进程：同机任一进程都能用这把 key 加入 mesh，之后与真实成员一样收发 Task、Resident、dispatch 与 Livecell relay 帧。多用户主机、与 sidecar 共享网络命名空间的多容器 Pod，以及同机运行不受信任代码的环境都必须配置 `fabric.psk`。用回环默认 key 的进程第一次观察到远端成员时写一条 warn（target `kxed_fabric::handle::lifecycle::warnings`）。
 

@@ -38,7 +38,7 @@ pub fn run() -> Result<()> {
     ports.require_available()?;
     run_hello(&target.join("kxed-example-hello"), &ports)?;
     ports.require_available()?;
-    // 预检分支不连库，库地址只需通过 section 校验；种子密码与 TOTP 密钥是 fly-tenant 自己的必填键。
+    // `config check` 不连库，库地址只需通过 section 校验；种子密码与 TOTP 密钥是 fly-tenant 自己的必填键。
     let totp_key = "0".repeat(64);
     let fly_env = [
         (

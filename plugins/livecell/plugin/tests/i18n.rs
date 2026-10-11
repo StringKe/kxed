@@ -125,7 +125,7 @@ async fn an_invalid_or_uncatalogued_locale_fails_the_boot() {
     }
 }
 
-/// 预检与 build 共用同一判定：部署注入目录里没有的语言时，`KXED_CONFIG_CHECK` 就要失败。
+/// 预检与 build 共用同一判定：部署注入目录里没有的语言时，`config check` 就要失败。
 #[test]
 fn the_config_check_rejects_a_locale_without_a_catalog() {
     let probe = |supported: Value| {

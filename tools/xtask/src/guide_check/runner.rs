@@ -170,6 +170,11 @@ impl Runner<'_> {
         self.wait_ready()?;
         let script = self.ports.apply(script);
         println!("guide-check: line {line}: {}", script.trim());
+        // 教程里的 `cargo run -- <command>` 是应用自带的运维命令，换成已构建的 binary，不再触发一次构建。
+        let script = match script.trim().strip_prefix("cargo run -- ") {
+            Some(args) => format!("'{}' {args}", self.section.binary.display()),
+            None => script,
+        };
         let actual = match script.trim().strip_prefix("websocat ") {
             Some(url) => websocket(url.trim(), input, expected.unwrap_or_default())?,
             None => self.shell(line, &script)?,

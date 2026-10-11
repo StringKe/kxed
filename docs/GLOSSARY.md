@@ -90,9 +90,9 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | backend auto | `session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值：编入了对应的 Redis 后端 feature（`session-redis`、`cache-redis`、`security-redis`，或一次编入三者的 `cluster-backends`）、注册了 `RedisPlugin` 且 `redis.url` 非空时用 Redis，否则用进程内实现；只开 `redis` feature 不够 | [SCALING](SCALING.md#扩容前后对照) |
 | bootstrapping | 进程第一次成功刷新放置租约之前的状态。这期间调用方等待首次视图就绪，不立即失败 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
+| config check | 发布前预检的离线命令 `./app config check`：只加载并校验 serve 会用的配置、打印报告后退出，不启动监听；报告与退出码只在主文档维护 | [CONFIGURATION](CONFIGURATION.md#配置预检) |
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。没有显式 quorum 时 quorum 取 `expected_nodes / 2 + 1`；seeds 非空而两项都没给时启动失败 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
-| KXED_CONFIG_CHECK | 发布前预检的开关：binary 只加载并校验全部配置、打印报告后退出，不启动监听；取值与退出码只在主文档维护 | [CONFIGURATION](CONFIGURATION.md#配置预检) |
 | lease | 租约。Resident 放置的进程租约按 `residents.placement.lease_ttl` 过期，冻结的进程据此自然失去资格；持久 Task 的领取也由存储租约保护 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | primed | 进程已经算出过第一份放置视图。未 primed 的进程处于 bootstrapping | [RESIDENT 第 9 节](RESIDENT.md#9-指标) |
 | PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置。集群只有组 PSK，没有单节点身份 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
@@ -104,10 +104,12 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | tasks.cron.generation | `App::cron` 声明代次的覆盖值（`KXED__TASKS__CRON__GENERATION`，缺省 0 表示取构建时刻）。日常发布不用设：代次缺省是 `#[kxed::main]` 记下的构建时刻，旧构建不改写、不取消新构建的计划；只在回退后要让旧声明重新生效时配成回退时刻的 unix 秒，再次发布前删掉 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
 | 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与 `App::cron` 声明的代次（缺省是构建时刻，`tasks.cron.generation` 可覆盖，业务开发不用理会）。日志与配置里的 `generation` 按出处区分 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
+| 离线命令 | 只读编进 binary 的声明与配置、不启动 plugin 的运维命令，例如 `about`、`routes`、`config check`、`event list` | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
+| 命令进程 | 执行启动档运维命令（`./app task dead list` 等）的进程：同一份配置改写执行面后启动全部 plugin，不领 Task、不扫 Cron、不承载 Resident、不加入集群，执行完停机；plugin 经 state `CommandProcess` 识别它 | [运维命令教程](guide/09-commands.md#命令进程里各能力的结局) |
 | 活进程上限 | 放置面最多 32 个活进程。超过时 Resident 与显式内存 Cron 拒绝新的激活，其余协议面照常服务 | [SCALING](SCALING.md#32-个活进程上限) |
 | 接管门控 | 新 owner 冷激活 Resident 前的等待：完成与前任的 release 握手，或等满接管跨度（见第三节 takeover window、接管跨度）。门控第一次放行即 takeover settled | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
-| 运维端口 | `server.management.bind`：`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口离开回环时必须配置 | [deploy](../deploy/README.md#运维端口) |
+| 运维端口 | `server.management.bind`：`/healthz`、`/readyz`、`/metrics` 只在这里应答，`stat --remote` 读的 `/stat` 只挂在这里；业务端口离开回环时必须配置 | [deploy](../deploy/README.md#运维端口) |
 
 ## 框架内部机制
 

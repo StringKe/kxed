@@ -1,7 +1,8 @@
 use std::fmt;
 
 /// 声明跨进程名字的入口：`#[task]`、`#[dispatch]`、`#[event]`、`#[on(E, durable)]` 订阅者、`#[resident]` 与 `#[handles]` 的 `name`。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum NameKind {
     Dispatch,
     Durable,
@@ -26,7 +27,7 @@ impl fmt::Display for NameKind {
 
 /// 一条编译进 binary 的名字声明；`explicit` 为 false 表示名字由类型名或函数名派生。
 /// `owner` 只用于 `Message`：消息所属 Resident 的名字，消息键在这个名字内派生。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DeclaredName {
     pub kind: NameKind,
     pub name: &'static str,

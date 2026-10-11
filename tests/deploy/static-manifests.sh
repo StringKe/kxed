@@ -60,7 +60,7 @@ if rg -n "^ENV .*$policy_key|^\s+$policy_key=" "$template"; then
   echo "FAIL: $template must not bake $policy_key into the image; SecurityPlugin apps set it only on the config-check RUN line" >&2
   exit 1
 fi
-require_match '^RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true KXED_CONFIG_CHECK=1 /usr/local/bin/my-app$' "$template"
+require_match '^RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true /usr/local/bin/my-app config check$' "$template"
 if rg -n '^ENV .*ALLOW_WITHOUT_SECURITY|^ +KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=' "$template"; then
   echo "FAIL: $template must not bake server.http.allow_without_security into the image; deploy manifests set it explicitly" >&2
   exit 1

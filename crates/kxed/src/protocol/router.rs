@@ -1,9 +1,10 @@
+use super::methods::{self, MethodRoute};
 use crate::protocol::Ws;
 use crate::runtime::WsRoute;
 use crate::AppErr;
 use axum::handler::Handler;
-use axum::routing::MethodRouter;
 use axum::Router as AxumRouter;
+use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 use std::future::Future;
 use std::sync::Arc;
@@ -14,11 +15,17 @@ pub struct Router {
     pub(crate) inner: AxumRouter,
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
+    table: Vec<RouteInfo>,
 }
 
 impl Router {
     pub fn new() -> Self {
-        Self::from_axum(AxumRouter::new())
+        Self {
+            inner: AxumRouter::new(),
+            ws: Vec::new(),
+            startup_errors: Vec::new(),
+            table: Vec::new(),
+        }
     }
 
     pub fn get<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -26,7 +33,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::get(handler))
+        self.route(path, methods::get(handler))
     }
 
     pub fn post<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -34,7 +41,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::post(handler))
+        self.route(path, methods::post(handler))
     }
 
     pub fn put<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -42,7 +49,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::put(handler))
+        self.route(path, methods::put(handler))
     }
 
     pub fn patch<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -50,7 +57,7 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::patch(handler))
+        self.route(path, methods::patch(handler))
     }
 
     pub fn delete<H, T>(&mut self, path: &str, handler: H) -> &mut Self
@@ -58,26 +65,36 @@ impl Router {
         H: Handler<T, ()>,
         T: 'static,
     {
-        self.route(path, axum::routing::delete(handler))
+        self.route(path, methods::delete(handler))
     }
 
-    pub fn route(&mut self, path: &str, route: MethodRouter) -> &mut Self {
+    /// 同一路径可分多次登记不同方法：`route("/notes", get(list).post(create))`。
+    pub fn route(&mut self, path: &str, route: MethodRoute) -> &mut Self {
         if is_reserved_http_path(path) {
             self.startup_errors
                 .push(format!("{path} is reserved by kxed"));
             return self;
         }
+        let info = RouteInfo::http(route.methods().iter().cloned(), path);
         let current = self.inner.clone();
-        self.graft(&format!("HTTP route {path}"), move || {
-            current.route(path, route)
+        self.graft(&format!("HTTP route {path}"), info, move || {
+            current.route(path, route.into_axum())
         })
     }
 
     /// axum 以 panic 报告重复方法、同形路径的参数名冲突与 merge 冲突，预检因此打不出报告；
     /// 在登记处收成启动错误，冲突的那次登记不生效，其余登记照常。
-    fn graft(&mut self, entry: &str, build: impl FnOnce() -> AxumRouter) -> &mut Self {
+    fn graft(
+        &mut self,
+        entry: &str,
+        info: RouteInfo,
+        build: impl FnOnce() -> AxumRouter,
+    ) -> &mut Self {
         match catch_route_conflict(build) {
-            Ok(router) => self.inner = router,
+            Ok(router) => {
+                self.inner = router;
+                self.table.push(info);
+            }
             Err(reason) => self
                 .startup_errors
                 .push(format!("conflicting {entry}: {reason}")),
@@ -86,11 +103,9 @@ impl Router {
     }
 
     pub fn from_axum(router: AxumRouter) -> Self {
-        Self {
-            inner: router,
-            ws: Vec::new(),
-            startup_errors: Vec::new(),
-        }
+        let mut wrapped = Self::new();
+        wrapped.merge_axum(router);
+        wrapped
     }
 
     pub fn into_axum(self) -> std::result::Result<AxumRouter, String> {
@@ -105,9 +120,12 @@ impl Router {
 
     /// 应用任意常规 axum `Router<()> -> Router<()>` 组合，包括 `layer`、
     /// `nest`、`merge`、`fallback` 以及最终完成 `with_state` 的 graph。
+    /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载。
     pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
         let current = self.inner.clone();
-        self.graft("axum router", move || configure(current))
+        self.graft("axum router", RouteInfo::mount("*"), move || {
+            configure(current)
+        })
     }
 
     pub fn merge_axum(&mut self, router: AxumRouter) -> &mut Self {
@@ -115,7 +133,10 @@ impl Router {
     }
 
     pub fn nest_axum(&mut self, path: &str, router: AxumRouter) -> &mut Self {
-        self.map_axum(|current| current.nest(path, router))
+        let current = self.inner.clone();
+        self.graft("axum router", RouteInfo::mount(path), move || {
+            current.nest(path, router)
+        })
     }
 
     pub fn fallback<H, T>(&mut self, handler: H) -> &mut Self
@@ -164,7 +185,13 @@ impl Router {
             get: None,
             protocols: protocols.to_vec(),
         });
+        self.table.push(RouteInfo::ws(path));
         self
+    }
+
+    /// 登记成功的应用路由，按登记顺序；`routes` 命令离线列出它们。
+    pub(crate) fn route_table(&self) -> &[RouteInfo] {
+        &self.table
     }
 }
 

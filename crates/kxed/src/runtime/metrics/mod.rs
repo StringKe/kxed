@@ -30,6 +30,18 @@ fn write_scalar(
 }
 
 impl Runtime {
+    /// 持有业务请求 permit 的 HTTP 请求数，与 kxed_http_requests_in_flight 同一个数。
+    pub(crate) fn http_in_flight(&self) -> usize {
+        self.limits
+            .http_max_in_flight
+            .saturating_sub(self.http_request_slots.available_permits())
+    }
+
+    /// kxed_http_responses_total 按 1xx..5xx 的累计值。
+    pub(crate) fn http_responses_by_class(&self) -> [u64; 5] {
+        std::array::from_fn(|index| self.http_responses.0[index].load(Ordering::Relaxed))
+    }
+
     pub(crate) fn render_metrics(&self) -> String {
         let mut output = self.fabric.render_metrics();
         if !output.is_empty() && !output.ends_with('\n') {
@@ -102,10 +114,7 @@ impl Runtime {
             self.connections_open(),
         );
         crate::protocol::render_read_timeout_metrics(&mut output);
-        let http_in_flight = self
-            .limits
-            .http_max_in_flight
-            .saturating_sub(self.http_request_slots.available_permits());
+        let http_in_flight = self.http_in_flight();
         write_scalar(
             &mut output,
             "kxed_http_requests_in_flight",

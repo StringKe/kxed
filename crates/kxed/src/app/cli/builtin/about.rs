@@ -1,0 +1,180 @@
+use super::{config_error, load, ready, short_type_name, Builtin, BuiltinOutcome};
+use crate::app::App;
+use crate::assembly::DefaultAssembly;
+use crate::runtime::metrics::build_info::{
+    build_revision, KXED_VERSION, PANIC_STRATEGY, UNKNOWN_VERSION,
+};
+use crate::runtime::{ListenerBinds, RuntimeConfig};
+use futures_util::future::BoxFuture;
+use kxed_core::command::{Cell, CommandTier, ParsedArgs, Record};
+use kxed_core::AppErr;
+
+pub(super) const ABOUT: Builtin = Builtin {
+    path: &["about"],
+    about: "Show the app version, build info, compiled features, registered plugins and effective listen addresses",
+    args: &[],
+    optional_values: &[],
+    tier: CommandTier::Offline,
+    run,
+};
+
+fn run(app: App, _: ParsedArgs) -> BoxFuture<'static, Result<BuiltinOutcome, AppErr>> {
+    ready(about(&app).map(BuiltinOutcome::ok))
+}
+
+fn about(app: &App) -> Result<Record, AppErr> {
+    let repository = load(app)?;
+    let sources = repository.sources();
+    let config_files: Vec<String> = sources
+        .files
+        .iter()
+        .map(|file| file.display().to_string())
+        .collect();
+    let environment = repository.environment().to_owned();
+    let parts = RuntimeConfig::from_repository(repository)
+        .map_err(config_error)?
+        .into_parts();
+    let mut plugins = DefaultAssembly::registered_ids(app.plugins.ids());
+    plugins.extend(app.declared_plugins.iter().map(|declared| declared.id));
+    let plugins: Vec<String> = plugins
+        .into_iter()
+        .map(|id| short_type_name(id.name()).to_owned())
+        .collect();
+    let task_storage = if app.task_store.is_some() {
+        "custom".to_owned()
+    } else {
+        parts.task_storage.scheme().to_owned()
+    };
+    let capabilities: Vec<String> = parts
+        .fabric
+        .capabilities
+        .iter_names()
+        .map(|(name, _)| name.to_ascii_lowercase())
+        .collect();
+    let address = |addr: Option<std::net::SocketAddr>| Cell::opt(addr.map(|addr| addr.to_string()));
+    Ok(Record::new()
+        .field(
+            "app_version",
+            app.version.as_deref().unwrap_or(UNKNOWN_VERSION),
+        )
+        .field("kxed_version", KXED_VERSION)
+        .field("revision", build_revision())
+        .field("build_generation", crate::app::build_generation())
+        .field("panic", PANIC_STRATEGY)
+        .field("environment", environment)
+        .field("config_files", config_files)
+        .field("features", compiled_features())
+        .field("plugins", plugins)
+        .field("task_storage", task_storage)
+        .field("capabilities", capabilities)
+        .field(
+            "http",
+            app.http_addr.unwrap_or(parts.server.http).to_string(),
+        )
+        .field("ws", address(app.ws_addr.or(parts.server.websocket)))
+        .field(
+            "management",
+            address(app.management_addr.or(parts.server.management)),
+        )
+        .field(
+            "tcp",
+            listeners(
+                app.tcp.entries.iter().map(|entry| entry.name.as_str()),
+                &parts.server.tcp,
+            ),
+        )
+        .field(
+            "udp",
+            listeners(
+                app.udp.entries.iter().map(|entry| entry.name.as_str()),
+                &parts.server.udp,
+            ),
+        )
+        .field("fabric_cluster_id", parts.fabric.cluster_id)
+        .field("fabric_seeds", parts.fabric.seeds.len()))
+}
+
+fn listeners<'a>(names: impl Iterator<Item = &'a str>, binds: &ListenerBinds) -> Vec<String> {
+    names
+        .map(|name| {
+            let addr = binds.named.get(name).unwrap_or(&binds.default);
+            format!("{name}={addr}")
+        })
+        .collect()
+}
+
+fn compiled_features() -> Vec<String> {
+    FEATURES
+        .iter()
+        .filter(|(_, enabled)| *enabled)
+        .map(|(name, _)| (*name).to_owned())
+        .collect()
+}
+
+macro_rules! features {
+    ($($name:tt),* $(,)?) => {
+        /// `Cargo.toml` 里拼错或删掉的名字由 `unexpected_cfgs` 报出。
+        const FEATURES: &[(&str, bool)] = &[$(($name, cfg!(feature = $name))),*];
+    };
+}
+
+features!(
+    "testing",
+    "tls",
+    "tls-ring",
+    "http2",
+    "grpc",
+    "compression",
+    "static-files",
+    "multipart",
+    "validate",
+    "otel",
+    "task-postgres",
+    "task-mysql",
+    "task-redis",
+    "task-redis-rustls",
+    "auth",
+    "auth-session",
+    "auth-sqlite",
+    "auth-postgres",
+    "auth-mysql",
+    "authz",
+    "cache",
+    "cache-redis",
+    "i18n",
+    "cluster-backends",
+    "livecell",
+    "livecell-sdui",
+    "livecell-fly",
+    "livecell-fly-seaorm",
+    "livecell-object-store",
+    "object-store",
+    "redis",
+    "redis-rustls",
+    "redis-rustls-ring",
+    "redis-sentinel",
+    "redis-replicas",
+    "redis-unix-sockets",
+    "security",
+    "security-redis",
+    "session",
+    "session-redis",
+    "session-sqlite",
+    "session-postgres",
+    "session-mysql",
+    "seaorm-postgres",
+    "seaorm-mysql",
+    "seaorm-sqlite",
+    "seaorm-migration",
+    "seaorm-rust_decimal",
+    "seaorm-time",
+    "search",
+    "search-elasticsearch",
+    "search-opensearch",
+    "search-clickhouse",
+    "search-lake",
+    "search-meilisearch",
+    "search-typesense",
+    "templates",
+    "templates-autoreload",
+);

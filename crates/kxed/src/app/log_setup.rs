@@ -1,7 +1,11 @@
 use super::App;
-use crate::logging::{LogGuard, Logging};
+use crate::logging::{LogFormat, LogGuard, Logging, LoggingError};
+use tracing_subscriber::EnvFilter;
 
-/// `run`、`supervise` 与 `run_command` 入口在启动前安装的进程日志；`start` 不安装，测试与嵌入场景自行决定。
+const FILTER_VARIABLE: &str = "RUST_LOG";
+const FORMAT_VARIABLE: &str = "KXED_LOG_FORMAT";
+
+/// `run` 与 `supervise` 入口在启动前安装的进程日志；`start` 不安装，测试与嵌入场景自行决定。
 pub(crate) enum LogSetup {
     /// 按 `RUST_LOG` 与 `KXED_LOG_FORMAT`；进程已有全局 subscriber 时沿用它。
     FromEnv,
@@ -33,8 +37,40 @@ impl App {
         Ok(logging.map(Logging::init).transpose()?)
     }
 
+    /// 命令进程的 stdout 只放结果，日志写 stderr，`--json` 的输出因此能整体交给管道。缺省 `warn`，设了 `RUST_LOG` 时以它为准，
+    /// `-v` 为 info、`-vv` 为 debug；`App::logging` 给的过滤器照常生效，`without_logging` 时不安装。命令进程短命，不导出 OTLP。
+    pub(crate) fn install_command_logging(&mut self, verbose: u8) -> crate::Result<()> {
+        let setup = std::mem::replace(&mut self.logging, LogSetup::Disabled);
+        if matches!(setup, LogSetup::Disabled) {
+            return Ok(());
+        }
+        let filter = match (&setup, verbose) {
+            (_, 1) => EnvFilter::new("info"),
+            (_, 2..) => EnvFilter::new("debug"),
+            (LogSetup::Custom(logging), _) => logging.env_filter()?,
+            _ if is_set(FILTER_VARIABLE) => Logging::from_variables()?.env_filter()?,
+            _ => EnvFilter::new("warn"),
+        };
+        if tracing::dispatcher::has_been_set() {
+            return Ok(());
+        }
+        let format = match std::env::var(FORMAT_VARIABLE) {
+            Ok(format) if !format.trim().is_empty() => format.parse()?,
+            _ => LogFormat::Text,
+        };
+        let builder = tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_writer(std::io::stderr);
+        let installed = match format {
+            LogFormat::Json => builder.json().try_init(),
+            _ => builder.try_init(),
+        };
+        installed.map_err(|_| LoggingError::AlreadyInstalled)?;
+        Ok(())
+    }
+
     /// 预检报出入口安装日志时才会遇到的解析错误；`telemetry` 段已由 section 校验覆盖，这里不重复报。
-    pub(super) fn logging_error(&self) -> Option<String> {
+    pub(crate) fn logging_error(&self) -> Option<String> {
         let parsed = match &self.logging {
             LogSetup::FromEnv if !tracing::dispatcher::has_been_set() => {
                 Logging::from_variables().map(drop)
@@ -52,6 +88,10 @@ impl App {
         let logging = logging.telemetry(&self.loader().load()?)?;
         Ok(logging)
     }
+}
+
+fn is_set(variable: &str) -> bool {
+    std::env::var(variable).is_ok_and(|value| !value.trim().is_empty())
 }
 
 #[cfg(all(test, feature = "otel"))]

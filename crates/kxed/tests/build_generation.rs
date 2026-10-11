@@ -5,7 +5,7 @@ use kxed::app::Running;
 use kxed::prelude::*;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 static DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
 static OLD_GENERATION: AtomicU64 = AtomicU64::new(0);
@@ -61,31 +61,35 @@ async fn names(running: &Running) -> Vec<Option<String>> {
 
 /// 新版本：配置不写代次，取 `#[kxed::main]` 记下的构建时刻，并新加 `weekly`。
 #[kxed::main]
-async fn new_release() -> Vec<Option<String>> {
+async fn new_release() -> kxed::Result<()> {
     let running = App::new()
         .config(storage(0))
         .cron(hourly(), Digest)
         .cron_named("weekly", hourly(), Digest)
         .start()
-        .await
-        .unwrap();
-    let names = names(&running).await;
-    running.shutdown().await.unwrap();
-    names
+        .await?;
+    *SEEN.lock().unwrap() = names(&running).await;
+    running.shutdown().await
 }
 
 /// 旧版本只声明 `Digest`，代次由配置给出。
 #[kxed::main]
-async fn old_release() -> Vec<Option<String>> {
+async fn old_release() -> kxed::Result<()> {
     let running = App::new()
         .config(storage(OLD_GENERATION.load(Ordering::Relaxed)))
         .cron(hourly(), Digest)
         .start()
-        .await
-        .unwrap();
-    let names = names(&running).await;
-    running.shutdown().await.unwrap();
-    names
+        .await?;
+    *SEEN.lock().unwrap() = names(&running).await;
+    running.shutdown().await
+}
+
+/// `#[kxed::main]` 只返回退出码，各版本看到的计划名经这里带回测试。
+static SEEN: Mutex<Vec<Option<String>>> = Mutex::new(Vec::new());
+
+fn release(main: fn() -> std::process::ExitCode) -> Vec<Option<String>> {
+    assert_eq!(main(), std::process::ExitCode::SUCCESS);
+    std::mem::take(&mut *SEEN.lock().unwrap())
 }
 
 /// 构建时刻代次让旧代次进程撤不掉新版本加的计划；回退时给旧产物配高于构建时刻的代次，同一份旧声明把它撤掉，
@@ -95,16 +99,16 @@ fn main_records_the_build_time_as_the_cron_generation() {
     let directory = tempfile::tempdir().unwrap();
     DIRECTORY.set(directory.path().to_owned()).unwrap();
     let both = vec![Some("Digest".to_owned()), Some("weekly".to_owned())];
-    assert_eq!(new_release(), both);
+    assert_eq!(release(new_release), both);
 
     OLD_GENERATION.store(1, Ordering::Relaxed);
     assert_eq!(
-        old_release(),
+        release(old_release),
         both,
         "generation 1 must not retire a plan declared under the build-time generation"
     );
 
     OLD_GENERATION.store(u64::MAX, Ordering::Relaxed);
-    assert_eq!(old_release(), vec![Some("Digest".to_owned())]);
+    assert_eq!(release(old_release), vec![Some("Digest".to_owned())]);
     drop(directory);
 }

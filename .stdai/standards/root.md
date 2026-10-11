@@ -2,7 +2,7 @@
 
 kxed 是 Rust backend framework：在一份代码里写 HTTP、WebSocket、业务 TCP、业务 UDP、Task、Cron、Event 和 Resident，构建一个 binary，用同一套 API 运行一个或多个进程。`N=1` 是普通 backend 进程，`N>1` 只增加执行面，不改变 handler、业务类型或应用结构。`NodeId`、membership、mesh、`tell`、`ask` 和 HRW 放置属于框架内部 Fabric，不进入 `kxed::prelude`；steal 是保留 wire kind，没有生产者，HRW 放置没有全局选主。
 
-kxed 不是 CLI、代码生成器、持久消息系统或服务网格。
+kxed 不是通用 CLI 框架、代码生成器、持久消息系统或服务网格；编译出的应用 binary 自带运维命令（`./app task dead list`），写法见 `docs/guide/09-commands.md`。
 
 ## 结构
 

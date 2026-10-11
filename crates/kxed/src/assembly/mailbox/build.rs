@@ -30,6 +30,7 @@ pub(crate) fn build_mailbox_router(view: &RuntimeViewState) -> PluginResult<Arc<
     register_dispatch_routes(&mut router, &mailbox)?;
     register_task_routes(&mut router, view)?;
     register_resident_routes(&mut router, view)?;
+    super::super::node_stat::register_route(&mut router, view)?;
     register_livecell_routes(&mut router, view)?;
     Ok(Arc::new(router))
 }

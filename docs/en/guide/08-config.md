@@ -153,7 +153,7 @@ A namespace in the configuration that no section claims fails startup, so a firs
 
 A plugin's section (such as `database`, read by `SeaOrmPlugin`) that has values while its plugin is not registered also fails startup; the error lists `database (SeaOrmPlugin)` and the fixes: register the plugin, delete the section, or, when the application uses the section itself (for example connecting to the database inside a `plugins_with` closure), write `App::uses_config::<DatabaseConfig>()`, which reads and validates it once in the config check and once at startup. To keep configuration nobody reads, set `KXED__CONFIG__STRICT=false`; both cases then only log a warn.
 
-Before a release, run `KXED_CONFIG_CHECK=1 cargo run` to check the configuration without starting the process; the verdict is in [the config check](../../CONFIGURATION.md#配置预检).
+Before a release, run `cargo run -- config check` to check the configuration without starting the process; the verdict is in [the config check](../../CONFIGURATION.md#配置预检).
 
 ## Common settings
 
@@ -192,5 +192,5 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run
 ## Reference
 
 - [Configuration reference](../../CONFIGURATION.md): every configuration key, default and constraint between keys
-- [The config check](../../CONFIGURATION.md#配置预检): what `KXED_CONFIG_CHECK` checks and its verdict
+- [The config check](../../CONFIGURATION.md#配置预检): what `config check` checks and its verdict
 - [Cluster-consistent keys](../../CONFIGURATION.md#集群一致键)

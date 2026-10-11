@@ -1,3 +1,8 @@
+mod commands;
+mod ledger;
+mod probe;
+mod settings;
+
 use kxed::plugin::{Plugin, PluginError, PluginResult, PluginRun, PluginStop};
 use kxed::prelude::*;
 
@@ -35,7 +40,7 @@ async fn stall(phase: &str) {
 }
 
 /// eprintln! 按格式片段分次写，测试把 stdout 与 stderr 并进同一文件时会被日志行切开；整行单次写入不会。
-fn marker(text: &str) {
+pub(crate) fn marker(text: &str) {
     let line = format!("kxed-smoke: {text}\n");
     let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
 }
@@ -70,11 +75,22 @@ mod fabric_failure {
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let mut app = App::new().routes(|r| {
-        r.route("/hi", get(|| async { "hello-kxed" }));
-    });
+    let mut app = App::new()
+        .provide(ledger::Ledger::default())
+        .cron_named(
+            ledger::CRON_NAME,
+            ledger::CRON_EXPRESSION,
+            ledger::Settle { order: 0 },
+        )
+        .routes(|r| {
+            r.route("/hi", get(|| async { "hello-kxed" }));
+            ledger::routes(r);
+        });
     if let Ok(phase) = std::env::var("SMOKE_STALL") {
         app = app.plugin(Stall { phase });
+    }
+    if std::env::var_os(probe::ENV).is_some() {
+        app = app.plugin(probe::ProbePlugin);
     }
     #[cfg(feature = "fabric-failure")]
     if let Ok(message) = std::env::var(fabric_failure::ENV) {

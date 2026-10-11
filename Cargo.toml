@@ -137,6 +137,8 @@ kxed-plugin-templates = { version = "0.1.0", path = "plugins/templates" }
 kxed-presence = { version = "0.1.0", path = "capabilities/presence" }
 kxed-resident = { version = "0.1.0", path = "capabilities/resident" }
 kxed-task = { version = "0.1.0", path = "capabilities/task" }
+anstream = { version = "1.0.0", default-features = false }
+anstyle = { version = "1.0.14", default-features = false }
 anyhow = { version = "1.0.104", default-features = false }
 arc-swap = { version = "1.9.2", default-features = false }
 argon2 = { version = "0.6.0", default-features = false, features = ["zeroize"] }
@@ -148,6 +150,8 @@ bytes = { version = "1.12.1", default-features = false }
 chitchat = { package = "kxed-chitchat", version = "=0.13.0", path = "third_party/chitchat", default-features = false }
 chrono = { version = "0.4.45", default-features = false }
 ciborium = { version = "0.2.2", default-features = false, features = ["std"] }
+clap = { version = "4.6.7", default-features = false }
+comfy-table = { version = "8.0.1", default-features = false }
 const-hex = { version = "1.19.3", default-features = false }
 form_urlencoded = { version = "1.2.2", default-features = false }
 fred = { package = "kxed-fred", version = "=10.1.0", path = "third_party/fred", default-features = false }

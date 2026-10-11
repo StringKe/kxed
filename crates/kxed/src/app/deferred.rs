@@ -55,7 +55,7 @@ plugin_set!(A a, B b, C c, D d, E e, F f, G g);
 plugin_set!(A a, B b, C c, D d, E e, F f, G g, H h);
 
 impl App {
-    /// 注册要连库、迁移后才能构造的一组 plugin。`KXED_CONFIG_CHECK` 预检不执行 `build`，按类型认领 section 并执行
+    /// 注册要连库、迁移后才能构造的一组 plugin。`config check` 预检不执行 `build`，按类型认领 section 并执行
     /// [`Plugin::check_type_config`]；`start` 在配置校验通过后、Fabric 启动前执行它，失败时不启动任何 plugin。
     /// 闭包里的 plugin 预检时没有实例，不连外部服务的 plugin 用 [`App::plugin`] 直接注册，实例级判定才留在预检里。
     pub fn plugins_with<S, F, Fut>(mut self, build: F) -> Self
