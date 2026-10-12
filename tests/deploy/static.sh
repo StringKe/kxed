@@ -173,6 +173,8 @@ if [[ "$unit_properties" != "$command_properties" ]]; then
   exit 1
 fi
 require_match '^  /opt/kxed/bin/kxed-full-backend "[$]@"$' deploy/ec2/kxed-command.sh
+# 两个开关都要在：--pty 让终端上的命令有自己的伪终端，--pipe 让管道与重定向原样继承、--json 输出不经过伪终端。依据是 systemd-run 手册，没有在 systemd 主机上实测。
+require_match '^exec systemd-run --quiet --pty --pipe --wait \\$' deploy/ec2/kxed-command.sh
 # 跳过 `--platform=...` 等 flag 取 image 引用；引用前面已声明的 stage 名不需要 digest。
 stages=()
 while IFS= read -r line; do

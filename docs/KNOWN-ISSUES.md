@@ -203,7 +203,7 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 - `deploy/k8s/template` 加 `deploy/k8s/full-backend` 的拆分，Compose n1 的两份文件。
 - `security.trusted_proxy.policy` 从两份通用模板移到 full-backend 叠加层；示例的 `peer` 从基础配置移到 local overlay，image 里不再带它，container smoke 改为显式注入。
 - 启动增加了配置 section 缺 owner 时失败的判定。
-- `deploy/ec2/kxed-command.sh` 带上了 unit 的沙箱属性与 `StateDirectory`，`deploy-static` 只核对它与 `kxed.service` 逐项相同。
+- `deploy/ec2/kxed-command.sh` 带上了 unit 的沙箱属性与 `StateDirectory`，并同时带 `systemd-run` 的 `--pty` 与 `--pipe`；`deploy-static` 只核对属性与 `kxed.service` 逐项相同、两个开关都在。
 
 没有运行证据的行为：
 
@@ -213,3 +213,4 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 - 豁免网段内的 HTTP、WebSocket 与 TCP 连接能否建立。
 - 各拓扑经 `KXED__*` 或挂载文件配置的 namespace 是否都有已注册的 owner plugin；缺时默认 `config.strict` 下进程启动即失败。
 - `deploy/ec2/kxed-command.sh` 经 `systemd-run` 执行命令时是否读到 unit 的环境文件与工作目录，带沙箱属性后启动档命令能否照常写 `/var/lib/kxed`。仓库里没有起 systemd 的 smoke，要在装了 `kxed.service` 的 EC2 实例上执行 `sudo /opt/kxed/bin/kxed-command.sh about` 与 `task list`，确认环境名是 production 且退出 0。
+- `deploy/ec2/kxed-command.sh` 下 Fly 的密码与 TOTP 提示能否不回显地读到输入、退出码是否原样传回。有两层改动都没有在 systemd 主机上运行过：脚本同时带 `--pty` 与 `--pipe`，提示本身改为读 stdin、写 stderr 并在继承的 fd 上关回显，不要求控制终端。脚本一层的依据只有 systemd 252 的 `systemd-run` 手册（两个开关同用时 stdio 全是终端取 `--pty`，否则取 `--pipe`；`--wait` 把服务的返回值传回），`deploy-static` 只核对脚本带了这两个开关；提示一层由伪终端上的单元用例覆盖。要在装了 `kxed.service` 的实例上取证：ssh 终端里执行 `sudo /opt/kxed/bin/kxed-command.sh fly user create <name>`，确认两次密码提示不回显、命令以 0 退出且账户能登录；再执行 `fly user password <name> --force < password.txt` 与 `task dead list --json | jq .`，确认管道与重定向下输出没有经过伪终端；最后用一条必然失败的命令（如 `task show not-an-id`）确认两种模式下退出码都是 64。full-backend 没有注册 `FlyAccountPlugin`，取证要用注册了它的应用按 [部署指南](../deploy/README.md#执行运维命令) 复制脚本后执行。

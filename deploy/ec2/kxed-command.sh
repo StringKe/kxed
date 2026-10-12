@@ -3,7 +3,8 @@
 # 命令进程用服务的凭据执行同一份代码，属性与 kxed.service 逐项相同，沙箱不放宽；改 unit 时同步这里。
 set -eu
 
-exec systemd-run --quiet --pipe --wait \
+# 密码与 TOTP 提示不依赖控制终端；--pty 另让终端上的命令有自己的伪终端。按 systemd-run 手册，两个开关同用时 stdio 全是终端取 --pty，否则取 --pipe，管道与重定向不变。
+exec systemd-run --quiet --pty --pipe --wait \
   --property=User=kxed \
   --property=Group=kxed \
   --property=StateDirectory=kxed \

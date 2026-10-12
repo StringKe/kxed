@@ -277,7 +277,9 @@ sudo /opt/kxed/bin/kxed-command.sh cron list
 sudo /opt/kxed/bin/kxed-command.sh stat --remote
 ```
 
-`about` 显示命令进程读到的环境名与 Task 存储后端，先用它确认读的是 production。命令进程不领取 Task、不加入集群，服务运行期间可以执行；它与服务各有一份进程，占用的内存不计入 unit 的 `MemoryMax`。终端里执行破坏性命令会确认一次，脚本与 cron 里带 `--force`。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
+`about` 显示命令进程读到的环境名与 Task 存储后端，先用它确认读的是 production。命令进程不领取 Task、不加入集群，服务运行期间可以执行；它与服务各有一份进程，占用的内存不计入 unit 的 `MemoryMax`。终端里执行破坏性命令会确认一次，脚本与 cron 里带 `--force`。
+
+脚本同时带 `systemd-run` 的 `--pty` 与 `--pipe`：stdin、stdout、stderr 全是终端时命令在伪终端上运行，`fly user create`、`fly user password` 的密码提示与 `fly totp import` 的密钥提示在这个伪终端上关回显，这时 stdout 与 stderr 都写到这个终端；提示读 stdin、写 stderr，不另外打开控制终端；有任何一个被重定向或接了管道时三者原样继承，`--json | jq` 与 `< password.txt` 照常工作，密码从 stdin 的第一行读。这一行为取自 `systemd-run` 手册，在 systemd 主机上的实测登记在 [已知问题](../../docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)；终端上的提示打不开时改用 stdin 重定向加 `--force`。命令清单见 [运维命令](../../docs/guide/09-commands.md#内建命令)。
 
 ## 发布和退出
 
