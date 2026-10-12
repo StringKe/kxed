@@ -4142,7 +4142,7 @@ rg -n 'KXED__LIVECELL__FORWARD__ENABLED' -g '*.sh' -g '*.yaml' -g '*.env' -g '*.
 
 ## account-admin-async
 
-引入提交：Unreleased
+引入提交：`677d54f8`（2026-10-12）
 
 `kxed::plugins::livecell::fly::account::AccountAdmin` 的方法改为 `async fn`，类型别名 `AdminFuture` 删除。`AccountService::admin()` 的返回类型由 `Option<&dyn AccountAdmin>` 改为 `Option<AccountAdminRef<'_>>`，用 `AccountAdminRef::new(self)` 构造。同时新增三个必选方法：
 
@@ -4192,7 +4192,7 @@ impl AccountService for MyAccounts {
 
 ## fly-admin
 
-引入提交：Unreleased
+引入提交：`677d54f8`（2026-10-12）
 
 `FlyAccounts::admin()` 与 `require_admin()` 返回 `kxed::plugins::livecell::FlyAdmin`，它的方法与 `AccountAdmin` 一一对应并直接返回 `AppErr`：账户不存在是 404，用户名占用是 409，密码与名字不合规是 422，存储不可用是 503。另有 `require_user(username)` 与 `require_tenant(id)`，目标不存在时返回 404。
 
@@ -4218,7 +4218,7 @@ let user = admin.create_user(account).await?;
 
 ## account-error-variants
 
-引入提交：Unreleased
+引入提交：`677d54f8`（2026-10-12）
 
 `AccountError` 新增 `UsernameTaken`、`PasswordRejected` 与 `InvalidName`，此前这三种情形都返回 `Conflict`：
 
@@ -4238,7 +4238,7 @@ rg -n 'AccountError::Conflict' -g '*.rs'
 
 ## command-check
 
-引入提交：Unreleased
+引入提交：`f1228c59`（2026-10-12）
 
 `Command` 新增缺省方法 `async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr>`，并要求 `Sync`。破坏性命令的顺序改为：参数解析，启动 plugin，`check`，确认提示，`run`；此前确认提示在启动 plugin 之前。没有终端又缺 `--force` 时仍在启动 plugin 之前以 64 结束。
 
@@ -4281,7 +4281,7 @@ impl Command for DisableUser {
 
 ## route-group-layer
 
-引入提交：Unreleased
+引入提交：`e6d4728c`（2026-10-12）
 
 `Router` 带作用域类型参数：顶层是 `Router`（即 `Router<TopLevel>`），`group` 的闭包拿到 `kxed::http::RouteGroup`（即 `Router<Grouped>`）。`layer` 只在 `RouteGroup` 上，`map_axum`、`merge_axum`、`fallback` 只在顶层；写错位置由启动错误变为编译错误。路径缺前导 `/` 的启动错误统一为 `path "users" must start with '/'`，组内带 `route group <prefix>:` 前缀，不再以 `conflicting HTTP route` 开头。
 
@@ -4319,7 +4319,7 @@ App::new().routes(|router| {
 
 ## command-process-emit
 
-引入提交：Unreleased
+引入提交：`204fda5e`（2026-10-12）
 
 命令进程里 `ctx.emit(event)` 不再在命令进程本机执行缺省与 `every_process` 订阅者：
 
@@ -4337,7 +4337,7 @@ rg -n 'ctx\.emit\(' -g '*.rs'
 
 ## fly-member-role
 
-引入提交：Unreleased
+引入提交：`677d54f8`（2026-10-12）
 
 | 命令 | 变化 |
 |---|---|
@@ -4369,7 +4369,7 @@ rg -n 'fly (user list|member add)' -g '*.sh' -g '*.yaml' -g 'Makefile'
 
 ## serve-global-options
 
-引入提交：Unreleased
+引入提交：`1232b470`（2026-10-12）
 
 | 情形 | 改前 | 改后 |
 |---|---|---|
