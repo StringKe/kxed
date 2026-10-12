@@ -42,6 +42,9 @@ mod non_exhaustive_tests;
 mod ownership;
 #[cfg(test)]
 mod ownership_tests;
+mod paragraph_length;
+#[cfg(test)]
+mod paragraph_length_tests;
 mod patch_markers;
 #[cfg(test)]
 mod patch_markers_tests;
@@ -124,6 +127,7 @@ const RULES: &[&str] = &[
     "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
     "no two prose paragraphs share 50 or more consecutive characters",
     "details registered in docs/README.md appear only in their owner document",
+    "prose paragraphs in docs/*.md, SECURITY.md and CONTRIBUTING.md stay within 700 characters",
     "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
     "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
     "the rule tables in docs/README.md and CONTRIBUTING.md each list exactly the rule modules under tools/xtask/src/docs_check",
@@ -221,6 +225,7 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_file(ownership::README) {
         failures.extend(ownership::run(root, tracked)?);
     }
+    failures.extend(paragraph_length::run(root, tracked)?);
     if tracked.is_dir(catalog::GUIDE_DIR) {
         failures.extend(guide_pages::run(root, tracked)?);
     }

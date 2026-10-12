@@ -563,6 +563,7 @@
 - `examples/fly-tenant` 的 `fly_tenant.seed_password` 改为只有 `seed` 命令必填，不设时服务进程与其余命令照常运行。
 - 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 是入口脚本 `examples/full-backend/entrypoint.sh`，按 binary 的分发规则判定：没有命令词或命令词是 `serve` 时带着命令行的全局选项预检再启动（`serve --env <name>` 与 `--env <name>` 都按所选环境预检），其余参数直接执行，`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录、环境文件与沙箱属性执行命令，`deploy-static` 核对它与 `kxed.service` 逐项相同；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。container smoke 加运维命令与 `--env` 启动的断言。
 - 运维命令的合同只留一份：启动档改写的键、命令进程里各调用的结局（新增 Cache、限流计数与内存对象存储三行）与官方命令在进程内存储上拒绝的条件移到 [SPEC 第 2.1 节](docs/SPEC.md#21-命令进程)，教程与 PLUGIN 改成链接；退出码各取值只在 SPEC 第 2 节的表里。`docs/README.md` 的细节归属表登记这两组识别文本。
+- `cargo xtask docs-check` 新增规则 `paragraph_length`：`docs/` 的直接子文档（`UPGRADING.md` 除外）与根 `SECURITY.md`、`CONTRIBUTING.md` 的每个散文段落与列表项不超过 700 字，口径与散文重复规则相同。SPEC、DESIGN、FLY、LIVECELL、PLUGIN、SECURITY 与 CONTRIBUTING 里超限或最长的段落按主题拆开，内容不变。
 - `cargo xtask verify-all` 的 image 步设了 `KXED_SERVICES_REGISTRY` 时，full-backend image 的 `# syntax` 前端与基础镜像改从镜像源取，与 `deploy-template` 同一组参数。
 - `cargo xtask docs-check` 新增规则 `rule_tables`：`docs/README.md` 的规则定位表与 `CONTRIBUTING.md` 的规则模块表各自列出的源文件，必须与 `tools/xtask/src/docs_check/` 下的规则模块一一对应。
 - `cargo xtask docs-check` 新增规则 `command_names`：行内代码与 shell 代码块里 `./app`、`cargo run --` 之后的命令路径必须是代码里声明的命令或命令组；运维命令教程（中英文）的两张命令表与编进 binary 的命令逐条相同；SPEC 第 2 节的破坏性命令清单与 `#[command(destructive)]` 逐条相同。教程因此把 plugin 命令从一句简写改成逐条列出的表，并补上 `serve`。
