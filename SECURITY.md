@@ -11,7 +11,10 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 官方 HTTP Plugin 提供以下当前能力：
 
 - `SecurityPlugin`：body limit、默认开启的 WebSocket Origin 校验与无状态 CSRF、CORS、security headers、trusted proxy policy，以及全局加按路径分档的有界 rate limit。
-- `SessionPlugin`：cookie 默认 `plaintext`，只携带随机 opaque session id，session data 保存在服务端 store；`session.cookie.protection.mode` 可选 `signed`（防篡改）或 `private`（加密），见 [Session README](plugins/session/README.md#config)。store 可选进程内、Redis 或 SQL（`session.backend` 选择进程内、Redis 或数据库，`database` 在 `SeaOrmPlugin` 连接的库上建 `kxed_session_records` 表；`SessionPlugin::sql` 用应用自建的 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。store 里的 session id 是原值（SQL 表 `kxed_session_records.id`、Redis key `kxed:session:<id>`），Auth 认证记录的 `cookie_id` 也是原值，长连接复查要用它回读 SessionStore；`plaintext` 模式下 cookie 值就是 session id，所以数据库或 Redis 的读权限（备份外流、只读账号、其他位置的 SQL 注入）等同于接管全部在线会话。需要防这类泄露时选 `signed` 或 `private`：cookie 值带服务端密钥的签名或密文，只拿到 id 拼不出能用的 cookie。另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token`；跨源前端发这个头时，它在 `security.cors.allow_headers` 的默认列表里；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
+- `SessionPlugin`：cookie 默认 `plaintext`，只携带随机 opaque session id，session data 保存在服务端 store；`session.cookie.protection.mode` 可选 `signed`（防篡改）或 `private`（加密），见 [Session README](plugins/session/README.md#config)。
+  - store 可选进程内、Redis 或 SQL（`session.backend` 选择进程内、Redis 或数据库，`database` 在 `SeaOrmPlugin` 连接的库上建 `kxed_session_records` 表；`SessionPlugin::sql` 用应用自建的 `SqlSessionStore`）。生产 cookie 必须按 TLS 入口配置 `secure`、`http_only` 和合适的 `same_site`。
+  - store 里的 session id 是原值（SQL 表 `kxed_session_records.id`、Redis key `kxed:session:<id>`），Auth 认证记录的 `cookie_id` 也是原值，长连接复查要用它回读 SessionStore；`plaintext` 模式下 cookie 值就是 session id，所以数据库或 Redis 的读权限（备份外流、只读账号、其他位置的 SQL 注入）等同于接管全部在线会话。需要防这类泄露时选 `signed` 或 `private`：cookie 值带服务端密钥的签名或密文，只拿到 id 拼不出能用的 cookie。
+  - 另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token`；跨源前端发这个头时，它在 `security.cors.allow_headers` 的默认列表里；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny。
 - `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。`FlyAccountPlugin::database` 内含 Session 与 Auth，在 `SeaOrmPlugin` 连接的库上建认证记录表（`kxed_auth_subjects`、`kxed_auth_records`）与 session 表（`kxed_session_records`）。
@@ -35,7 +38,11 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 按来源地址计数的地方一律按同一口径聚合：IPv4 按单个地址，IPv6 按 /64 前缀，IPv4-mapped IPv6（`::ffff:a.b.c.d`）按其 IPv4 地址。覆盖 Security 的全局与分档限流（进程内与 Redis 后端）、Livecell 的转发准入、Fly 的登录失败计数，以及下文的连接限额。一台主机通常独占一个 /64，按完整 IPv6 地址计数时每换一个后缀就得到一份新额度；代价是同一 /64 后面的多台设备共用一份额度。
 
-限流有两点已知限制。进程内全局档把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。按路径分档的限流按来源 64 位 hash 各自计数，每档最多跟踪 65536 个来源。一个 IPv6 /48 正好有 65536 个 /64，持有者能在额度回满前填满这张表；满表后新来源改按所在网段（IPv6 /48、IPv4 /24）进同额度的溢出表计数，攻击者的新 /64 只共用一份 /48 额度，其他网段不受影响。溢出表也满（IPv6 需要 65536 个 /48，相当于一整个 /32；IPv4 需要 65536 个 /24，相当于一整个 /8）时新来源返回 503（`rate_backend`），不会绕过分档额度。`rate_limit_key` 返回的 key 没有网段，不进溢出表：主表满时新 key 直接返回 503（`rate_backend`），持有 65536 个有效主体的一方就能让该档的新主体全部收到 503。细节与告警见 [Security README 的「来源 key 与限流」](plugins/security/README.md#来源-key-与限流)。`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
+限流有两点已知限制。进程内全局档把来源（或 `rate_limit_key` 返回的 key）hash 到 `security.trusted_proxy.rate_key_buckets`（默认 4096）个 bucket，不同来源可能落进同一个桶并共用额度，碰撞的来源互相挤占；调大该值只降低概率，Redis 后端按来源地址（IPv6 为 /64 前缀）原文计数，不受此限。
+
+按路径分档的限流按来源 64 位 hash 各自计数，每档最多跟踪 65536 个来源。一个 IPv6 /48 正好有 65536 个 /64，持有者能在额度回满前填满这张表；满表后新来源改按所在网段（IPv6 /48、IPv4 /24）进同额度的溢出表计数，攻击者的新 /64 只共用一份 /48 额度，其他网段不受影响。溢出表也满（IPv6 需要 65536 个 /48，相当于一整个 /32；IPv4 需要 65536 个 /24，相当于一整个 /8）时新来源返回 503（`rate_backend`），不会绕过分档额度。`rate_limit_key` 返回的 key 没有网段，不进溢出表：主表满时新 key 直接返回 503（`rate_backend`），持有 65536 个有效主体的一方就能让该档的新主体全部收到 503。细节与告警见 [Security README 的「来源 key 与限流」](plugins/security/README.md#来源-key-与限流)。
+
+`rate_limit_key` 在认证之前执行，闭包读到的 header 都由客户端发来：用客户端可改写的 header 当 key，攻击者每换一个值就得到一份新额度，限流形同虚设。应用侧只在入口网关写入、并且网关会剥掉客户端同名 header 时才用 header 当 key，更稳妥的是只取本层能验证的值（验过签名的 token 的主体），取不到时返回 `None` 回落到来源 IP。
 
 默认 assembly 不带 `SecurityPlugin`。公开连接进程（`server.public.enabled = true`）的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前做四项检查，任一不满足启动失败：
 
@@ -144,7 +151,11 @@ navigate、remount、已打开页面上的 event、query 与上传都按页面�
 
 Fly Resource 的 `validator` 与 `dehydrator` 默认从 `form()` 派生，字段规则在服务端执行；disabled 字段、不可见字段与浏览器写入的表单外键都不进入 `create` 与 `update`。`ResourceAction` 没有设置时同样从弹窗的 schema 派生。隐藏控件仍不能替代服务端授权，service 在每次写入时检查当前 viewer 的权限。
 
-Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务端认证记录。登出先撤销认证记录，迟到的 cookie session 写回不能恢复身份。JWT 保持无状态，登出不会撤销 JWT。共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作：普通 WebSocket 的检查是 `require_identity`、`grants` 与 `require_*`，缺省每次调用都复查认证记录。连接调用过 `Ws::revalidate_every(interval)` 后，间隔内的检查不读认证存储：撤销、闲置过期与授权变更最迟延后一个 `interval` 生效，间隔内也不记录活动。间隔没有上限，取值要远小于 [认证配置](docs/AUTH.md#配置)的 `session_idle`（缺省 30 分钟），否则活跃的连接会在两次复查之间被闲置期限登出，撤销窗口也随之拉长。只用 `recv` 收发而不做检查的连接要在操作前自己调用 `validate_identity`；`Sse::new` 与 `Sse::from_topic` 在发出事件前复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
+Auth 的 token 只保存 SHA-256 摘要，session cookie 关联独立的服务端认证记录。登出先撤销认证记录，迟到的 cookie session 写回不能恢复身份。JWT 保持无状态，登出不会撤销 JWT。
+
+共享 AuthStore 或 SessionStore 撤销、删除或过期后，Panel、Livecell WebSocket、普通 WebSocket 与带身份的 SSE 在下一次检查时拒绝继续操作：普通 WebSocket 的检查是 `require_identity`、`grants` 与 `require_*`，缺省每次调用都复查认证记录。连接调用过 `Ws::revalidate_every(interval)` 后，间隔内的检查不读认证存储：撤销、闲置过期与授权变更最迟延后一个 `interval` 生效，间隔内也不记录活动。间隔没有上限，取值要远小于 [认证配置](docs/AUTH.md#配置)的 `session_idle`（缺省 30 分钟），否则活跃的连接会在两次复查之间被闲置期限登出，撤销窗口也随之拉长。
+
+只用 `recv` 收发而不做检查的连接要在操作前自己调用 `validate_identity`；`Sse::new` 与 `Sse::from_topic` 在发出事件前复查，同一条流至多每秒查一次存储，失效时发一帧 `event: kxed.unauthorized` 后结束流。流式 gRPC 只在建立时认证，撤销不终止已建立的流，长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`。已经进入 service 的写入仍须检查当前权限。机制见 [认证合同](docs/AUTH.md#角色与权限)。
 
 Fly 登录和租户切换轮换 session ID，密码与 TOTP 变更要求账户 service 原子更新安全戳，并撤销账户全部 token 与 session。多实例的认证、session、账户与限流数据源由应用选择为共享存储，完整责任见 [Fly 账户合同](docs/FLY.md#账户与会话)。
 

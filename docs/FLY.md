@@ -45,7 +45,11 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 ### 界面语言
 
-Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `App::plugins_with` 的闭包里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
+Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
+
+`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `App::plugins_with` 的闭包里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。
+
+通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
 Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝、`ResourceContract::run_action` 的默认拒绝、动作目标 ID 无效，以及 `SeaOrmStore`、`HasMany`、`ManyToMany` 的找不到、范围、筛选、游标、冲突、未确认与数据库失败）带 `fly-error-*`、`fly-operation-denied`、`fly-action-denied` 或 `fly-record-not-found` key：`message_key()` 返回 key，`message()` 是英文原文，供日志与 `Display` 使用；结果页副标题、通知、弹窗字段错误与表格错误行按 page locale 显示 `localized_message(locale)`。应用用 `ResourceError::denied(...)` 等构造器传入的文案没有 key，原样显示。转成 `RecordError` 时 key 随 `BuiltinMessage` 一起带过去，表格 render 时解析。SeaORM 实体配置错误（审计列、外键映射、中间表这类开发期失败）与 `LiveError` 级的协议错误只有英文。
 
@@ -55,7 +59,11 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 `kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
 
-宿主注册 `FlyAccountPlugin::database(accounts.clone())`（`kxed-plugin-livecell` 的 `fly-database` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）：它返回组合 plugin `FlyDatabaseAccountPlugin`，一个 plugin 里同时承担数据库 session 与 `AuthPlugin::new().with_database(accounts).with_sessions()`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时在它的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。它自带数据库 session store，`session.backend` 取缺省的 `auto` 或与之相同的 `database`，写 `memory` 或 `redis` 时报错，这条判定按类型做，在 `App::plugins_with` 的闭包里构造时 `config check` 预检同样报出。认证存储或 session 后端要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，再自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()`。
+宿主注册 `FlyAccountPlugin::database(accounts.clone())`（`kxed-plugin-livecell` 的 `fly-database` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）：它返回组合 plugin `FlyDatabaseAccountPlugin`，一个 plugin 里同时承担数据库 session 与 `AuthPlugin::new().with_database(accounts).with_sessions()`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。
+
+start 时在它的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。它自带数据库 session store，`session.backend` 取缺省的 `auto` 或与之相同的 `database`，写 `memory` 或 `redis` 时报错，这条判定按类型做，在 `App::plugins_with` 的闭包里构造时 `config check` 预检同样报出。
+
+认证存储或 session 后端要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，再自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()`。
 
 `FlyDatabaseAccountPlugin` 的两个 builder 对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有这两个方法，写在它上面编译失败：
 
@@ -67,7 +75,17 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 - 多注册了 `SessionPlugin`：删掉它；session 后端要另选时改用 `FlyAccountPlugin::new`，自行注册 `SessionPlugin` 与 `AuthPlugin`。
 - 多注册了 `AuthPlugin`：删掉它，原来的 `with_access` 与额外 guard 改写到上面两个 builder；认证存储要另选时改用 `FlyAccountPlugin::new`。
 
-`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与二次验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们。登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。精确路径先于任何前缀规则生效，`auth.required_paths` 写 `{base}` 或其他更短的前缀只作用于应用路由，账户路由照常匿名可达；只有与某个账户路由同名的 `auth.required_paths` 条目能收紧它，这种配置启动失败。`FlyAccounts::new` 拒绝 `home` 等于 `base` 或落在 `base` 之下，`base` 留给账户路由。`auth.required_paths` 含某个账户路由，或者注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时，`FlyAccountPlugin` 的 `check_config` 让 `config check` 预检与 start 同样失败，报错列出缺的路径和要改的配置键；`FlyAccountPlugin` 在 `App::plugins_with` 的闭包里构造或只用 `declare_plugin` 声明类型时，预检没有实例，这两项由 start 判定。`authorization.public_paths` 是前缀规则，写 `{base}` 前缀也能通过，但它同时让 `{base}` 下全部应用路由跳过授权策略，`base` 下另挂应用路由时逐条列出账户路由，此时账户路由之下的子路径同样公开，不要在账户路由之下挂需要授权的应用路由。接线见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源默认跟随这个策略。
+`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。
+
+`auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与二次验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们。登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
+
+精确路径先于任何前缀规则生效，`auth.required_paths` 写 `{base}` 或其他更短的前缀只作用于应用路由，账户路由照常匿名可达；只有与某个账户路由同名的 `auth.required_paths` 条目能收紧它，这种配置启动失败。`FlyAccounts::new` 拒绝 `home` 等于 `base` 或落在 `base` 之下，`base` 留给账户路由。
+
+`auth.required_paths` 含某个账户路由，或者注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时，`FlyAccountPlugin` 的 `check_config` 让 `config check` 预检与 start 同样失败，报错列出缺的路径和要改的配置键；`FlyAccountPlugin` 在 `App::plugins_with` 的闭包里构造或只用 `declare_plugin` 声明类型时，预检没有实例，这两项由 start 判定。
+
+`authorization.public_paths` 是前缀规则，写 `{base}` 前缀也能通过，但它同时让 `{base}` 下全部应用路由跳过授权策略，`base` 下另挂应用路由时逐条列出账户路由，此时账户路由之下的子路径同样公开，不要在账户路由之下挂需要授权的应用路由。
+
+接线见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源默认跟随这个策略。
 
 账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)` 把账户放进另一个 guard，`FlyAccountPlugin::database` 随之把存储与 cookie 登录配在这个 guard 上，自行注册 `AuthPlugin` 时把 `with_store(store, accounts)` 与 `with_sessions()` 配在 `AuthGuard::new(guard)` 上，两种接线都要用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。
 
@@ -91,7 +109,9 @@ cookie 必须为 `HttpOnly` 且 path 为 `/`；Secure、SameSite 与 expiry 使�
 
 改密与启停 TOTP 由 service 提交并原子更新安全戳，旧 session 从这一刻起验证失败（见 [Auth](AUTH.md) 的撤销合同）；之后的撤销与登出只是清理，认证存储失败时记 warn，页面仍按成功转到登录页。
 
-登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，按 CSRF 校验失败处理，返回同样带这两个头、恢复入口指向登录页的账户失败页，状态码保留 413、415 或 422。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：会话失效、CSRF 丢失与挑战过期链接到登录页，其余错误链接到账户页。
+登录、完成第二因素与租户切换都会轮换 session ID，并在存储确认写入后开放身份。第二因素已被 service 接受、认证记录却没写成（账户会话数或存储容量已满、存储不可用）时，host 在新 session 中保留这次已通过的挑战，到期前重新提交挑战页只重试写入认证记录，不再调用 `challenge`，也不再消耗 TOTP 时间步或恢复码；这次失败页的恢复入口指向挑战页，挑战页此时不再要求输入代码。认证记录写成与 `/logout` 都会删除 session 中的待完成挑战，同一浏览器其他 guard 仍登录、cookie session 被保留时也不例外；挑战过期或安全戳失效时 host 只删除待完成挑战，不清空 cookie session，其他 guard 的登录保持不变。`Viewer::auth_session()` 将页面身份绑定到这次登录；旧 cookie 和旧页面不能继承新身份。
+
+账户响应携带 `Cache-Control: no-store` 与 `Referrer-Policy: no-referrer`。表单在解析阶段就被拒绝（请求体超过上限、Content-Type 不是表单、缺少 `csrf` 或带有未知字段）时，按 CSRF 校验失败处理，返回同样带这两个头、恢复入口指向登录页的账户失败页，状态码保留 413、415 或 422。校验失败保留非敏感输入，密码和验证码要求重新输入。资料、改密、TOTP 与第二因素挑战表单的缺失、超长和两次新密码不一致是输入问题，以 HTTP 422 返回并显示在所提交表单的对应字段旁；只有凭据验证失败才报 `Invalid credentials`。无法回到表单的失败页按错误种类给出恢复入口：会话失效、CSRF 丢失与挑战过期链接到登录页，其余错误链接到账户页。
 
 账户页的状态由 SDUI 反馈组件呈现。表单仍可重新提交时，服务端结论以 `Alert` 显示在表单上方：`RateLimited` 是警告，其余错误是错误提示，保存成功是成功提示。无法回到表单的失败页由 `StatusView` 换成 `ResultView`：`Denied` 是 403 结论，`RateLimited` 是警告结论，其余是错误结论，恢复入口放在结论的操作区。文案只取 `AccountError` 的公开描述，未知用户名与错误密码得到同一提示。`RateLimited`（429）与 `Unavailable`（503）的表单页和结论页都带 `Retry-After`，分别为 30 s 与 1 s；其余失败是终局结论，不带该头。
 

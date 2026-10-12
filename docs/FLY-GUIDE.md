@@ -909,7 +909,11 @@ async fn connect(
 
 所以闭包里只连库与构造，不调用 `migrate_serialized`，也不写初始数据：否则在生产库上运行一条只读命令也会执行迁移。只该在服务进程里做的启动工作不写在闭包里，闭包只收到配置，分不出进程种类；把它写成一个 plugin，在 `start` 开头写 `if CommandProcess::active(&ctx.app_state()) { return Ok(()); }`，命令进程就跳过它，见 [Plugin 编写指南的贡献运维命令](PLUGIN.md#13-贡献运维命令)。闭包返回的 plugin 在离线命令里没有实例，`./app routes` 因此不列出 `/account/*` 这九条账户路由，它们在服务进程里照常挂载；实例级的配置判定同样留到启动，见下文。
 
-`FlyAccountPlugin::database` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致。所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。后台用户要按角色授权时写 `FlyAccountPlugin::database(accounts).with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）；要用的是租户成员角色时，`roles` 按 `identity.subject()` 与 `identity.tenant()` 调 `SeaOrmAccountService::role`，返回 `Grants::roles_only(role)`，完整写法见 fly-tenant 示例的 [`roles.rs`](../examples/fly-tenant/src/roles.rs)，之后 `ctx.require_role("admin").await?` 判的就是当前租户的成员角色。另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `database` 返回的类型上存在。要自己选认证存储或 session 后端时改用 `FlyAccountPlugin::new(accounts)`，另行注册 `SessionPlugin` 与带 session 的 `AuthPlugin`，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
+`FlyAccountPlugin::database` 一个 plugin 同时承担 Session 与 Auth：排在 `SeaOrmPlugin` 之后启动，在它的库上建 `kxed_auth_subjects`、`kxed_auth_records` 与 `kxed_session_records` 三张表，审计 id 列的类型取 `audit.actor_id_type`，与 Task 等内部表一致。所以应用不再单独注册 `SessionPlugin` 或 `AuthPlugin`。
+
+后台用户要按角色授权时写 `FlyAccountPlugin::database(accounts).with_access(roles)`（`roles` 实现 `GuardAccess`，写法见 [认证教程的角色与权限](guide/13-auth.md#角色与权限)）；要用的是租户成员角色时，`roles` 按 `identity.subject()` 与 `identity.tenant()` 调 `SeaOrmAccountService::role`，返回 `Grants::roles_only(role)`，完整写法见 fly-tenant 示例的 [`roles.rs`](../examples/fly-tenant/src/roles.rs)，之后 `ctx.require_role("admin").await?` 判的就是当前租户的成员角色。
+
+另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `database` 返回的类型上存在。要自己选认证存储或 session 后端时改用 `FlyAccountPlugin::new(accounts)`，另行注册 `SessionPlugin` 与带 session 的 `AuthPlugin`，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
 两段应用配置由不同的规则检查。`newsroom` 是应用自己 derive 的 section，预检与启动都会读它，缺键或 `check` 不通过时进程不启动。`database` 归 `SeaOrmPlugin` 认领，闭包的返回类型里有 `SeaOrmPlugin`，预检按类型认领这段配置并执行它的类型级判定，缺 `database.url` 时预检就报错。
 

@@ -83,7 +83,9 @@ action 外观由 `ActionChrome` 一次给全：label 与 `hidden_label`、`visib
 
 自定义字段是普通 Rust 类型，schema 层没有字段注册表。类型持有一个名为 `field` 的 `Field`，在构造函数里用 `Field::new(name, kind)` 拿到全部通用 chrome 状态；render 时用 `Field::bind`、`Field::bind_bool` 或 `Field::prepare` 得到 `PreparedField`，把 `control_attributes()` 套到真实控件元素上，再交给 `PreparedField::wrap(control, chrome, extra_class)` 补上 wrapper、label、hint、helper、error 与 assets。
 
-`kxed_livecell_sdui::schema::field_api::field_builders!(MyField)` 一次生成与内置字段一致的链式 builder，覆盖 label、helper_text、hint、error、required、disabled、readonly、placeholder、prefix/suffix、live、debounce、visible、inline、alpine、class、extra_attribute、style、script、sensitive，以及校验（`rule`、`rules`、`validation_attribute`、`validation_message`、`mark_as_required`）、状态钩子（`format_state_using`、`after_state_hydrated`、`dehydrate_state_using`、`saved`、`trim`、`strip_characters`、`transform`）与排版（`autofocus`、`hidden`、`tooltip`、`column_span[_sm|_md|_lg]`、`copyable`、八个内容槽）。只需要其中一组时用 `field_class_builders!`、`field_input_attribute_builders!`、`field_live_builders!`、`field_visibility_builders!`、`field_alpine_builders!` 或 `field_asset_builders!`，不持有 `Field` 的布局与动作组件用 `component_asset_builders!(assets)`。
+`kxed_livecell_sdui::schema::field_api::field_builders!(MyField)` 一次生成与内置字段一致的链式 builder，覆盖 label、helper_text、hint、error、required、disabled、readonly、placeholder、prefix/suffix、live、debounce、visible、inline、alpine、class、extra_attribute、style、script、sensitive，以及校验（`rule`、`rules`、`validation_attribute`、`validation_message`、`mark_as_required`）、状态钩子（`format_state_using`、`after_state_hydrated`、`dehydrate_state_using`、`saved`、`trim`、`strip_characters`、`transform`）与排版（`autofocus`、`hidden`、`tooltip`、`column_span[_sm|_md|_lg]`、`copyable`、八个内容槽）。
+
+只需要其中一组时用 `field_class_builders!`、`field_input_attribute_builders!`、`field_live_builders!`、`field_visibility_builders!`、`field_alpine_builders!` 或 `field_asset_builders!`，不持有 `Field` 的布局与动作组件用 `component_asset_builders!(assets)`。
 
 最后 `impl SchemaComponent for MyField` 让它直接进入 `Schema`、`Section`、`Grid`、`Tabs` 和 `Repeater`，与内置字段同层组合。
 
@@ -313,7 +315,11 @@ QueryFilter::make(&filters).filter(status_filter()).visible(2);
 
 `fixed_start()` 与 `fixed_end()` 把列贴在滚动区起止两侧，渲染时固定列分别移到最前与最后，偏移由服务端按前面固定列声明的 `width` 累加成 `calc()`，所以固定列应声明宽度；有起始侧固定列时选择、展开与拖拽这些前导列一起贴边。`fixed_actions(width)` 让行动作列贴在末尾。`scroll_x(min_width)` 给表格最小宽度，`max_height(height)` 让滚动区纵向滚动并固定表头；横向滚动离开两端时，最内侧的固定列显示阴影。RTL 下起止两侧随书写方向翻转。
 
-树形表格由数据源给出带子行的记录：`Record::with_children` 是已取回的子行，`with_lazy_children` 表示有子行但尚未取回，`tree_records(rows, key, parent)` 把平铺行按父字段嵌成树并丢弃环与重复。`TableQuery::with_tree(parent_field)` 声明树形查询，分页、总数与游标只针对根行，`MemoryRecords` 据此只翻根行并把有子行的根标记为懒加载。首列按深度缩进（`tree_indent`）并带展开按钮，按钮发意图 `{"$toggle": key}` 到 `$table.<表>.expanded`；`handle_event` 在事件里调用 `RecordSource::children(query, key)` 取回子行，render 只读已取回的结果，懒加载失败按 `load` 的错误规则处理。展开集合写回为 key 数组，重挂回放数组时逐层取回嵌套节点，数组最多记 1000 个 key。树形勾选默认父子联动：勾父行带上已取回的全部后代，子行全选时父行随之勾上，取消任一节点同时取消其祖先，部分选中的父行渲染 `aria-checked="mixed"` 与 `data-livecell-indeterminate`，由 runtime 设置勾选框的 indeterminate；已勾选父行的子行在稍后取回时一并勾上。`TableState::check_strictly()` 关闭联动。`TableState::check_state(key, selected)` 给出一行勾选框的 `RowCheckState`（`Checked`、`Mixed`、`Unchecked`）。选中集合仍以当前页已取回的节点为界，上限 `MAX_PER_PAGE`。
+树形表格由数据源给出带子行的记录：`Record::with_children` 是已取回的子行，`with_lazy_children` 表示有子行但尚未取回，`tree_records(rows, key, parent)` 把平铺行按父字段嵌成树并丢弃环与重复。`TableQuery::with_tree(parent_field)` 声明树形查询，分页、总数与游标只针对根行，`MemoryRecords` 据此只翻根行并把有子行的根标记为懒加载。首列按深度缩进（`tree_indent`）并带展开按钮，按钮发意图 `{"$toggle": key}` 到 `$table.<表>.expanded`；`handle_event` 在事件里调用 `RecordSource::children(query, key)` 取回子行，render 只读已取回的结果，懒加载失败按 `load` 的错误规则处理。
+
+展开集合写回为 key 数组，重挂回放数组时逐层取回嵌套节点，数组最多记 1000 个 key。
+
+树形勾选默认父子联动：勾父行带上已取回的全部后代，子行全选时父行随之勾上，取消任一节点同时取消其祖先，部分选中的父行渲染 `aria-checked="mixed"` 与 `data-livecell-indeterminate`，由 runtime 设置勾选框的 indeterminate；已勾选父行的子行在稍后取回时一并勾上。`TableState::check_strictly()` 关闭联动。`TableState::check_state(key, selected)` 给出一行勾选框的 `RowCheckState`（`Checked`、`Mixed`、`Unchecked`）。选中集合仍以当前页已取回的节点为界，上限 `MAX_PER_PAGE`。
 
 树形表格的渲染深度硬上限是 `MAX_DEPTH`（32），根行深度为 0。深度 32 的行照常渲染，它的子行一律不输出：既不渲染成行，也不提示被截断，该行的展开按钮仍然显示，展开后看不到任何子行。数据源返回的树不受这个上限约束，超出的层级只是不显示；上限不可配置，需要更深的层级时应在数据源一侧拍平或换用 `Tree`。
 
@@ -924,7 +930,11 @@ use kxed_livecell_sdui::{Schema, StatusView, ViewState};
 StatusView::make(self.state.clone()).content(Schema::new().component(orders_table(&self.table))).retry("reloadOrders")
 ```
 
-`Notification` 在 event 里用 `send(context)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `seconds`。通知从右侧滑入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取内置文案，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
+`Notification` 在 event 里用 `send(context)` 或在事件之外用 `push(runtime, session)` 投递一条富通知，`notification_renderer()` 是它的渲染器：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装上，只用 runtime 时经 `LivecellRuntime::notification_renderer` 注册。它是 SDUI 的 builder，与 engine 存进 session mailbox 的记录类型 `kxed_livecell::NotificationRecord` 是两个类型、名字不同，glob 导入两个 crate 时不会互相遮蔽；渲染器回调收到的是 `&[NotificationRecord]`。
+
+通知出现在视口右上角，外观是 Mantine Notification：白底、shadow-lg、左侧 6px 语义色条，带图标时色条收起、图标放进语义色实心圆；标题 14px 中等字重，有标题时正文取弱化色。关闭键写 `data-livecell-click="$notifications.close"` 加 `data-livecell-params='[{"id":"..."}]'`，自动消失由 `x-data="kxedNotification({ms: N})"` 计时。
+
+`success`、`info`、`warning` 默认 5 秒后自动消失，悬停或聚焦时暂停计时；`danger` 默认常驻，只能由用户关闭，失败提示不会在用户看到之前消失，需要自动消失时再调 `seconds`。通知从右侧滑入，时长取 `--kxed-duration-mid`。同时最多显示 `DEFAULT_NOTIFICATION_LIMIT`（5）条，`NotificationTheme::limit(n)` 调整；超出的通知按投递顺序排队，前面的关闭或到点消失后依次显示，自动消失的计时从显示时开始。关闭键的可访问名默认按通知所在 page 的 locale 取内置文案，`NotificationTheme::close_label` 设定后所有 locale 都用它，见 [界面语言](#界面语言)。
 
 `Notification::push` 只到达本进程持有的会话，会话在其他进程时回 `SessionNotFound`。N>1 下跨进程投递把 `level_name()` 与 `message()` 交给 plugin 的 `LivecellFanout::notify`：图标与动作随 `message()` 一起转发，发送节点先剥掉本进程封印验不过的片段，owner 对剩下的片段做结构检查（规则同 [LIVECELL 第 8.2 节](LIVECELL.md#82-跨节点透明代理与集群扇出)的 relay morph 检查）后重新封印，未通过的片段丢弃并写一条 warn。plugin 没有启用 `sdui` feature 时不做封印处理，只有标题与正文到达 owner。
 

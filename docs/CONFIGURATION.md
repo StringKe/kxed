@@ -146,9 +146,21 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 ### 要连库才能构造的 plugin
 
-预检只执行 `run()` 内的判定，`main` 里 `run()` 之前的代码照常执行，所以连库不写在 `run()` 之前。不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，从它读框架 section（例如 `audit`），连库、构造 service 后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`）；迁移交给 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`，闭包在每条启动档命令里也执行，里面不迁移、不写数据。几个 plugin 共用的连接与 service 在同一个闭包里构造一次。预检不执行闭包，按元组里的类型做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
+预检只执行 `run()` 内的判定，`main` 里 `run()` 之前的代码照常执行，所以连库不写在 `run()` 之前。
 
-只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。同一类型提供两次、或与框架自带的 state 同类型时，预检报出与 `start` 相同的 `plugin state .. is provided by both ..`；plugin 在启动时提供的 state 与之重复的情形只由 `start` 判定。只做判定、不产生 state 的应用规则用 `App::config_rule(|config| { .. Ok(()) })`，例如拒绝 local 环境的演示密钥绑到回环之外：闭包同样同步执行、预检与 start 各执行一次，报错带 `App::config_rule` 的调用位置；它与运行预检的 `App::check_config()` 不是一回事。应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section（例如自己用 `DatabaseConfig` 连库、不注册 `SeaOrmPlugin`）时写 `App::uses_config::<DatabaseConfig>()`：预检不执行那个闭包，这一行让预检与 start 各读取校验一次，这段配置算应用自用。`main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建目标 binary 后执行它的 `config check`（`--env` 经 `KXED_ENV` 传入）并透传退出码。
+不连外部服务就能构造的 plugin 直接用 `App::plugin` 注册；要连库才能构造的 plugin 交给 `App::plugins_with(|config| async { .. })`：闭包收到加载好的 `ConfigRepository`，从它读框架 section（例如 `audit`），连库、构造 service 后返回由 plugin 组成的元组（1 到 8 个，单个写 `(plugin,)`）；迁移交给 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`，闭包在每条启动档命令里也执行，里面不迁移、不写数据。几个 plugin 共用的连接与 service 在同一个闭包里构造一次。
+
+预检不执行闭包，按元组里的类型做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。
+
+`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
+
+只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。同一类型提供两次、或与框架自带的 state 同类型时，预检报出与 `start` 相同的 `plugin state .. is provided by both ..`；plugin 在启动时提供的 state 与之重复的情形只由 `start` 判定。
+
+只做判定、不产生 state 的应用规则用 `App::config_rule(|config| { .. Ok(()) })`，例如拒绝 local 环境的演示密钥绑到回环之外：闭包同样同步执行、预检与 start 各执行一次，报错带 `App::config_rule` 的调用位置；它与运行预检的 `App::check_config()` 不是一回事。
+
+应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section（例如自己用 `DatabaseConfig` 连库、不注册 `SeaOrmPlugin`）时写 `App::uses_config::<DatabaseConfig>()`：预检不执行那个闭包，这一行让预检与 start 各读取校验一次，这段配置算应用自用。
+
+`main` 因此只有一条路径，不需要在 `run()` 之前读配置，也不需要按预检分支。仓库里 `cargo xtask config-check <package> [--env <environment>]` 构建目标 binary 后执行它的 `config check`（`--env` 经 `KXED_ENV` 传入）并透传退出码。
 
 ### 集群一致键
 
@@ -551,7 +563,11 @@ typed section 的字段错误默认脱敏：serde 原文可能回显输入值，
 
 这条 unknown-field fail-closed 不自动穿透 `#[serde(tag = "...")]` 内部标签枚举：serde 先把整个 map 缓冲成 `Content` 再按 variant 反序列化，未包装的 `ContentDeserializer` 不触发 `serde_ignored` 的回调，variant 内部拼错的字段会被静默忽略而不是拒绝。`ConfigSection` 的实现者要求这类 typed field 时必须自行处理：或对该枚举加 `#[serde(deny_unknown_fields)]`（要求它不与 defaults 深合并出的多余字段冲突），或用一个显式的 raw-fields struct 手写 `Deserialize` 并校验 `kind` 与随附字段的一致性。`plugins/session` 的 `SessionExpiry`/`CookieProtection` 采用这种写法，是本仓库覆盖这条边界的参照实现。
 
-零配置 listener 只绑定 loopback。N>1 使用 wildcard listen 时必须显式配置可达 advertise，或提供 `fabric.pod_ip` 保留端口并生成地址；advertise 不得是 unspecified 或 multicast。缺 advertise 时启动报错按端点点名，例如 `fabric.cluster.bind is a wildcard address; set fabric.cluster.advertise (KXED__FABRIC__CLUSTER__ADVERTISE) or fabric.pod_ip (KXED__FABRIC__POD_IP) to the unicast address peers dial`，gossip 端点同样写出 `fabric.gossip.advertise` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`。advertise 是对端回连用的地址，节点间可以经过端口映射或 NAT 网关，只要对端能按它连到本机。seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不查询 DNS：只有 IP seed 交给 chitchat，hostname seed 由 Fabric 自己的 seed 循环在运行时解析，本机还没有任何对端时按 gossip 间隔重解析，集群形成后每 60 秒重解析一次，只向不在成员视图里的地址发 Syn。各 seed 并发解析，每次限时 5 秒；失败、超时或解析为空计入 `kxed_fabric_seed_resolve_failed_total`，seed 转为失败时写一条 warn，恢复时写一条 info。`fabric.node_id` 与 `fabric.generation` 必须同时省略或设置，单边设置、空值和 generation 0 均失败。成员 gossip 固定使用 chitchat `ProtocolVersion::V0`，同一执行面不得混用不兼容协议。
+零配置 listener 只绑定 loopback。N>1 使用 wildcard listen 时必须显式配置可达 advertise，或提供 `fabric.pod_ip` 保留端口并生成地址；advertise 不得是 unspecified 或 multicast。缺 advertise 时启动报错按端点点名，例如 `fabric.cluster.bind is a wildcard address; set fabric.cluster.advertise (KXED__FABRIC__CLUSTER__ADVERTISE) or fabric.pod_ip (KXED__FABRIC__POD_IP) to the unicast address peers dial`，gossip 端点同样写出 `fabric.gossip.advertise` 与 `KXED__FABRIC__GOSSIP__ADVERTISE`。advertise 是对端回连用的地址，节点间可以经过端口映射或 NAT 网关，只要对端能按它连到本机。
+
+seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不查询 DNS：只有 IP seed 交给 chitchat，hostname seed 由 Fabric 自己的 seed 循环在运行时解析，本机还没有任何对端时按 gossip 间隔重解析，集群形成后每 60 秒重解析一次，只向不在成员视图里的地址发 Syn。各 seed 并发解析，每次限时 5 秒；失败、超时或解析为空计入 `kxed_fabric_seed_resolve_failed_total`，seed 转为失败时写一条 warn，恢复时写一条 info。
+
+`fabric.node_id` 与 `fabric.generation` 必须同时省略或设置，单边设置、空值和 generation 0 均失败。成员 gossip 固定使用 chitchat `ProtocolVersion::V0`，同一执行面不得混用不兼容协议。
 
 ## 官方插件
 

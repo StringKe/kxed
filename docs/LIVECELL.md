@@ -250,7 +250,11 @@ hash 按实际生效的内容算。覆盖生效后 `content_hash` 用磁盘那�
 
 QUERY、POST 和 WebSocket 共享同一个 versioned message、response decoder 和 effect pipeline，但各 adapter 保留自己的 method、连接和副作用约束，不形成第二套 DOM 模型。browser API 中，`$kxed.request.get()` 发现 capability，`query(...)` 强制只读 QUERY，`post(...)` 强制 HTTP mutation，`websocket(...)` 强制已连接的 WebSocket mutation，连接未 ready 时该命令立即以 `Livecell WebSocket is unavailable` 拒绝；`call/update/batch` 的默认 `auto` 策略优先使用 WebSocket，连接不可用时以同一个 event id 和同一份 wire message 走 POST。
 
-文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`append_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。`FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed.`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。`token` 同样由客户端写回：用户可以把任意形状合法的字符串（例如从别处看到的对象 key）写进字段值，`token_prefix` 只是形状检查。多用户或多租户应用必须让 handler 签发可验证的 token，并在字段上挂 `verify_token`：回调收到 token 与本次渲染或校验的可信 viewer，拿不到 viewer 时条目一律被拒；官方 `ObjectStoreUploads` 签发绑定租户的 MAC token，`ObjectStoreUploads::verifier()` 可直接交给 `verify_token`，见第 8 节「共享存储」。
+文件字节不编码进 JSON 或 WebSocket frame。`FileUpload` 输出 `data-livecell-upload`，官方 `kxed:upload` extension 通过 `$kxed.request.upload` 上传原始 bytes 并提供 `upload.started/progress/completed/failed` hook；上传成功得到 `UploadedFile { token, name, content_type, size }` 后，通过现有 `$kxed.request.update` 写入字段并触发正常 validation、revision 和 morph；`append_files()` 的字段另带 `data-livecell-upload-mode="append"`，结果改经 `$field.append` 由服务端接在已有列表之后（见 7.2）。
+
+`FileUpload` 的描述符结构检查与 `image()`、`max_size`、`min_size`、`token_prefix`、`verify_token` 同时登记为字段规则（key `file_upload`），被拒描述符除了渲染成被拒说明，也让 `Validator` 报带 `:attribute` 的字段错误（例如 `The :attribute file is larger than allowed.`），handler 据此阻止它进入提交面；`size` 与 `content_type` 是客户端写回的值，真实类型与体积边界必须由 `UploadHandler` 或 `verify_token` 按实际字节判定。
+
+`token` 同样由客户端写回：用户可以把任意形状合法的字符串（例如从别处看到的对象 key）写进字段值，`token_prefix` 只是形状检查。多用户或多租户应用必须让 handler 签发可验证的 token，并在字段上挂 `verify_token`：回调收到 token 与本次渲染或校验的可信 viewer，拿不到 viewer 时条目一律被拒；官方 `ObjectStoreUploads` 签发绑定租户的 MAC token，`ObjectStoreUploads::verifier()` 可直接交给 `verify_token`，见第 8 节「共享存储」。
 
 `UploadHandler` 是应用注入的异步存储边界，`UploadHandler::new` 的 future 输出 `LiveResult<UploadedFile>`，`on_discard` 输出 `LiveResult`。底座不读取任意磁盘路径，也不决定本地磁盘、对象存储或临时文件策略。handler 本身作为 `livecell-upload-handler` managed task 执行到结束，不随连接取消。浏览器只从上传的 200 响应得到文件描述符，所以 handler 写完字节后任何没有返回 200 的结局都要回收文件；请求结束与 handler 写完之间只有一方负责删除，同一文件不会被删两次，也不会无人删除：
 
@@ -394,9 +398,17 @@ plugin drain 等在途命令的期限是剩余停机预算减去一段预留，�
 
 Busy 在 HTTP 上是带 `Retry-After` 的 503，在 mesh 转发上是 `LcReply::Busy`；在 WebSocket 上（本机连接与跨节点代理相同）是一条回显 page、revision 与 `event_id`、`error.code` 为 `busy` 的命令错误回执，连接保持，浏览器在原连接上以同一 `event_id` 按 POST 遇 503 的节拍（见第 9 节）退避重发，重试用尽、或剩余命令预算容不下退避加服务端再等一轮 `command_timeout` 页锁时按命令错误失败，期间不断线、不改走 POST，也不派发 `livecell:disconnected` 与 `livecell:realtime-lagged`；connect 握手遇 Busy 时还没有可保的连接，仍关闭连接并由浏览器按断线退避重连。Busy 计入 `kxed_livecell_command_busy_rejected_total`。
 
-等页锁、命令与只读 query 的执行以及组件 `mount` 都以 `command_timeout` 为期限。一条命令的等锁与执行共用同一个截止时刻，从开始等锁算起，服务端总耗时不超过 `command_timeout` 加 100 ms mount 判定余量。排在慢命令后面的命令拿到页锁时，剩余时间不到 `command_timeout` 的一半就不执行（pagehide 发出的 Drop 不重发，照常执行），与等锁超时一样回 Busy、计入 `command_lock_timeouts`，page 不摘除，结局是未执行，浏览器按 Busy 退避后以同一 `event_id` 重发；剩余时间够一半的命令照常执行，执行到期才摘除 page。要让排队命令也有完整执行时间的应用，把 `command_timeout` 设为不小于「页锁上最长持有时间 + 自身执行时间」。WebSocket connect 与上传在 handler 之前的凭据校验（本机上传与票据申请）同样先比对不可变凭据，凭据不符直接 Unauthorized，再至多等 `command_timeout` 的页锁，重放已摘除命令时查验它换到的新 page 也至多等这么久：超时 connect 与重放回 Busy，上传回带 `Retry-After` 的 503；这几条路径不占每 page 的排队名额，每条 WebSocket 连接与每个上传请求同一时刻至多一次等锁，等锁超时与命令一起计入 `command_lock_timeouts`。handler 之后的上传复核、推送渲染与 page 摘除不设等锁期限：它们只排在已入队的命令之后，那些命令的等锁与执行共用一个截止时刻，每条至多持锁到它开始等锁后的 `command_timeout` 加 100 ms。
+等页锁、命令与只读 query 的执行以及组件 `mount` 都以 `command_timeout` 为期限。一条命令的等锁与执行共用同一个截止时刻，从开始等锁算起，服务端总耗时不超过 `command_timeout` 加 100 ms mount 判定余量。排在慢命令后面的命令拿到页锁时，剩余时间不到 `command_timeout` 的一半就不执行（pagehide 发出的 Drop 不重发，照常执行），与等锁超时一样回 Busy、计入 `command_lock_timeouts`，page 不摘除，结局是未执行，浏览器按 Busy 退避后以同一 `event_id` 重发；剩余时间够一半的命令照常执行，执行到期才摘除 page。要让排队命令也有完整执行时间的应用，把 `command_timeout` 设为不小于「页锁上最长持有时间 + 自身执行时间」。
 
-执行方面，执行超时的命令与 panic 同样摘除该 page，本条命令回 Busy；摘除时 `drop_component` 只在当场能完成时同步完成，否则组件进入待释放队列，由 sweep 或 shutdown 释放，持锁时间因此不会在执行期限之外再加 `drop_timeout`，之后排到锁的命令与重发只得到 page 已回收；mount 超时把组件交给待释放队列并以 `MountError::Timeout` 结束（HTTP 为带 `Retry-After` 的 503）。navigate 与事件内导航的目标 mount 以所在命令的截止时刻为期限，命令外层期限在此之上多留 100 ms，mount 超时因此总由 mount 自己判定：目标组件进入待释放队列，旧 page 保持原状，命令以 `MountError::Timeout` 失败。目标 mount 成功后，旧组件的 `drop_component` 同样只等到命令截止时刻，到期未完成的旧组件进入待释放队列，命令照常返回新 page，响应的 command error 记下这次收尾失败，新 page 不会因外层期限被丢弃。三类超时分别计入 `LivecellStats::command_lock_timeouts`、`command_timeouts` 与 `mount_timeouts`，告警按窗口合并。组件 mount、拒绝后的释放与摘除后的释放途中被取消（首屏 GET 断开、转发方撤回、命令期限）时，组件回到待释放队列，由 sweep 或 shutdown 执行 `drop_component`；摘除 page 的 page 表、topic 索引与 session 登记在释放之前同步完成。
+WebSocket connect 与上传在 handler 之前的凭据校验（本机上传与票据申请）同样先比对不可变凭据，凭据不符直接 Unauthorized，再至多等 `command_timeout` 的页锁，重放已摘除命令时查验它换到的新 page 也至多等这么久：超时 connect 与重放回 Busy，上传回带 `Retry-After` 的 503；这几条路径不占每 page 的排队名额，每条 WebSocket 连接与每个上传请求同一时刻至多一次等锁，等锁超时与命令一起计入 `command_lock_timeouts`。
+
+handler 之后的上传复核、推送渲染与 page 摘除不设等锁期限：它们只排在已入队的命令之后，那些命令的等锁与执行共用一个截止时刻，每条至多持锁到它开始等锁后的 `command_timeout` 加 100 ms。
+
+执行方面，执行超时的命令与 panic 同样摘除该 page，本条命令回 Busy；摘除时 `drop_component` 只在当场能完成时同步完成，否则组件进入待释放队列，由 sweep 或 shutdown 释放，持锁时间因此不会在执行期限之外再加 `drop_timeout`，之后排到锁的命令与重发只得到 page 已回收；mount 超时把组件交给待释放队列并以 `MountError::Timeout` 结束（HTTP 为带 `Retry-After` 的 503）。
+
+navigate 与事件内导航的目标 mount 以所在命令的截止时刻为期限，命令外层期限在此之上多留 100 ms，mount 超时因此总由 mount 自己判定：目标组件进入待释放队列，旧 page 保持原状，命令以 `MountError::Timeout` 失败。目标 mount 成功后，旧组件的 `drop_component` 同样只等到命令截止时刻，到期未完成的旧组件进入待释放队列，命令照常返回新 page，响应的 command error 记下这次收尾失败，新 page 不会因外层期限被丢弃。
+
+三类超时分别计入 `LivecellStats::command_lock_timeouts`、`command_timeouts` 与 `mount_timeouts`，告警按窗口合并。组件 mount、拒绝后的释放与摘除后的释放途中被取消（首屏 GET 断开、转发方撤回、命令期限）时，组件回到待释放队列，由 sweep 或 shutdown 执行 `drop_component`；摘除 page 的 page 表、topic 索引与 session 登记在释放之前同步完成。
 
 runtime 调用组件代码的每个入口都截住 panic，panic 不会穿出 runtime：
 
@@ -468,7 +480,11 @@ WebSocket 连接的每一回合复查认证。服务端 push 路径（含 lag �
 
 收口后新提交的命令立即以 `Livecell page closed` 拒绝。recovery 关闭时，死 page 的 WebSocket connect 与转发命令回一条带 `error.code = "page_gone"` 并回显 page、revision 与 `event_id` 的响应后关闭连接；HTTP 命令保持 404，body 为 `{"error": ..., "code": "page_gone"}`。同为 404 的通知缺失不带该 code。
 
-浏览器的命令期限按服务端最坏应答时间设定。服务端等页锁与执行共用一个截止时刻，合计至多 `command_timeout`（另加 100 ms mount 判定余量），执行超时或 panic 后摘除 page 不等未完成的 `drop_component`，GET capability 的 `limits.command_timeout_ms` 下发这个值，浏览器在首条命令发出时取一次，把每条命令的服务端预算定为 2 × `command_timeout_ms` + 2 s，默认 42 s；它比服务端上界宽出一个 `command_timeout_ms`，给 Busy 退避后的再一轮留出余量。三条路径各自的上限：QUERY 不能重放，首段 8 s 后继续等到预算用尽，默认 42 s；POST 首段 8 s 后用同一 `event_id` 重放一次，重放段等到预算用尽，默认 42 s；WebSocket 见下段。capability 未取到或旧节点不下发 `command_timeout_ms` 时沿用固定节拍：QUERY 8 s，POST 两段共 16 s，WebSocket 8 s 后回落 POST 共 24 s；取失败的下一条命令再取一次。WebSocket 命令无论因 8 s 未确认还是因断线改走 POST，POST 首段都从改走时刻起重新计满 8 s，断线前在 WebSocket 上已等的时间不占用 POST 首段与那一次重放。外来 page 的命令另受 `livecell.forward.timeout`（默认 5 s）约束，先于浏览器预算到期：owner 超时未回或 ask 被中止时，写命令与 `UploadCommit` 在 HTTP 上按结果未知回 409，只读 QUERY、首屏与上传票据申请仍回带 `Retry-After` 的 503，WebSocket 代理关闭连接，浏览器按断线回落 POST。
+浏览器的命令期限按服务端最坏应答时间设定。服务端等页锁与执行共用一个截止时刻，合计至多 `command_timeout`（另加 100 ms mount 判定余量），执行超时或 panic 后摘除 page 不等未完成的 `drop_component`，GET capability 的 `limits.command_timeout_ms` 下发这个值，浏览器在首条命令发出时取一次，把每条命令的服务端预算定为 2 × `command_timeout_ms` + 2 s，默认 42 s；它比服务端上界宽出一个 `command_timeout_ms`，给 Busy 退避后的再一轮留出余量。
+
+三条路径各自的上限：QUERY 不能重放，首段 8 s 后继续等到预算用尽，默认 42 s；POST 首段 8 s 后用同一 `event_id` 重放一次，重放段等到预算用尽，默认 42 s；WebSocket 见下段。capability 未取到或旧节点不下发 `command_timeout_ms` 时沿用固定节拍：QUERY 8 s，POST 两段共 16 s，WebSocket 8 s 后回落 POST 共 24 s；取失败的下一条命令再取一次。WebSocket 命令无论因 8 s 未确认还是因断线改走 POST，POST 首段都从改走时刻起重新计满 8 s，断线前在 WebSocket 上已等的时间不占用 POST 首段与那一次重放。
+
+外来 page 的命令另受 `livecell.forward.timeout`（默认 5 s）约束，先于浏览器预算到期：owner 超时未回或 ask 被中止时，写命令与 `UploadCommit` 在 HTTP 上按结果未知回 409，只读 QUERY、首屏与上传票据申请仍回带 `Retry-After` 的 503，WebSocket 代理关闭连接，浏览器按断线回落 POST。
 
 握手 `connect` 帧的 `payload` 带 `{"ack": true}` 的连接上，服务端每收到一条命令帧就先回一帧接收确认 `{"$kxed":"ack","id":<event_id>}`，早于身份复查与执行，跨节点代理时由接入节点在转发前确认；旧服务端忽略这个 payload，旧浏览器不声明它，因此都收不到确认帧。
 
@@ -525,7 +541,9 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 | `sweep_interval` | 30 s |
 | WS 回推通道字节（接入节点常量，不是 `LivecellLimits` 字段） | 32 MiB |
 
-`notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `push`、`realtime`、`broadcast` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lagged_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `push` 等方法返回的投递数。`connection_ttl` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_ttl` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_ttl` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_ttl / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_ttl / 3`，必须短于 owner 的 `connection_ttl`。
+`notification_channel_capacity` 按条数、`max_session_push_bytes` 按字节限制每个 session 的推送通道。一次 `push`、`realtime`、`broadcast` 只构造一份载荷，发给多个 session 时共享同一份；每条推送按校验时算出的序列化字节计入目标 session 的预算，直到全部 receiver 读走并处理完或槽位被覆盖才归还。通道里已有未归还的字节、再加这一条会越过 `max_session_push_bytes` 时，这条推送不进入通道，改投一个落后标记，adapter 按通道 lagging 处理，向适用的连接投递 `livecell:realtime-lagged`，次数计入 `kxed_livecell_session_push_lagged_total`；空通道总接纳一条，单条最大的推送不会被永远拒绝，被改投的 session 不计入 `push` 等方法返回的投递数。
+
+`connection_ttl` 是活跃连接被视为存活的窗口：有连接且 `connection_seen` 在窗口内的 page 不按 `resume_ttl` 过期，`push`、`realtime`、`broadcast` 与 `notify` 也只把这样的 page 与 `resume_ttl` 内有活动的 page 当作投递目标。本地 WebSocket 每 `connection_ttl / 3` 刷新一次；跨节点代理的连接只靠接入节点的 keepalive 刷新，其周期是 `livecell.forward.connection_ttl / 3`，必须短于 owner 的 `connection_ttl`。
 
 接入节点的 WebSocket 回推通道不在 `LivecellLimits` 里，每通道排队 32 条完整消息、组装中至多 4 条，排队中与组装中消息的帧字节合计不超过 32 MiB（2 × 浏览器 response 硬上限 16 MiB）；空通道总接纳一条消息，超出时与排队满一样整条丢弃并在下一次写出前补一条 `livecell:realtime-lagged`。
 
@@ -896,7 +914,15 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 | `require()` | 同上，未启动时返回 `LiveErrorKind::Unavailable`，原因只进日志，浏览器看到固定文案 |
 | `call(\|app\| async move { .. })` | 取 `AppCtx` 交给闭包，闭包返回任何能转成 `AppErr` 的 kxed 错误；结果是 `Result<T, PageCallError>`，在返回 `LiveResult` 的 `event` 与 Fly Resource service 里都直接 `?`。失败按进程级窗口写 warn 日志，只记错误码与失败分类，不写原文；未启动时同 `require()` |
 
-Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能调用的能力相同。页面动作调用 kxed 能力只有一种写法：`self.app.call(|app| async move { app.submit(task).await }).await?`。`?` 在页面 `event` 里把失败转成 `LiveError`，按 `live_error_of`（facade 路径 `kxed::plugins::livecell::live_error_of`）与 `resource_error_of` 同一口径按 `CallFailure::class` 映射：`NotExecuted` 是 `Unavailable`，浏览器看到可重试的固定文案；`Indeterminate` 与可能已执行的 5xx 是 `Unconfirmed`，提示用户先核对再重试，不能当作可重试；`Settled` 按状态码归到 `NotFound`、`Forbidden`、`Conflict` 或 `Invalid`。页面只看到固定文案，`source` 只记错误码，原文不进页面也不进日志；业务要给出具体文案时自己按 `class` 映射。闭包拿到的 `AppCtx` 与后台任务用的一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventContext::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellFanout::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。可运行的写法在 `examples/livecell-foundation`：自有组件 `PageB`（`src/pages/mod.rs`）的 `export` 事件写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?`，失败经 `?` 转成 `LiveError`；Resource service 方法 `Notes::export`（`src/notes/export.rs`）返回 `Result<_, ResourceError>`，写 `Ok(self.app.call(..).await?)`。两处提交同一个 `ExportNotes` Task，Task 写回一条导出便签。
+Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能调用的能力相同。页面动作调用 kxed 能力只有一种写法：`self.app.call(|app| async move { app.submit(task).await }).await?`。
+
+`?` 在页面 `event` 里把失败转成 `LiveError`，按 `live_error_of`（facade 路径 `kxed::plugins::livecell::live_error_of`）与 `resource_error_of` 同一口径按 `CallFailure::class` 映射：`NotExecuted` 是 `Unavailable`，浏览器看到可重试的固定文案；`Indeterminate` 与可能已执行的 5xx 是 `Unconfirmed`，提示用户先核对再重试，不能当作可重试；`Settled` 按状态码归到 `NotFound`、`Forbidden`、`Conflict` 或 `Invalid`。页面只看到固定文案，`source` 只记错误码，原文不进页面也不进日志；业务要给出具体文案时自己按 `class` 映射。
+
+闭包拿到的 `AppCtx` 与后台任务用的一样：没有 request scope，`identity()` 为 `None`，当前用户以 `EventContext::viewer()` 为准，需要时写进 Task 输入或 Event 字段。引入 `kxed::prelude::*` 后，页面动作可以 `submit` Task、`emit` Event、取 `ResidentRef` 调用 Resident、按 `Uid` push，也可以用 `state::<T>()`、`require_state::<T>()` 读 `App::provide` 与 `App::provide_with` 放入的业务 state，用 `config::<T>()` 读配置 section。
+
+耗时工作提交成 Task 后立即返回，不要在 `event` 里等 `TaskHandle::output`；完成后的回推用 `LivecellRuntime::realtime` 或 `LivecellFanout::notify`。N>1 时 Task 可能在任一进程执行，handler 读写的数据必须在共享存储里，`App::provide` 的进程内 state 只对本进程可见。
+
+可运行的写法在 `examples/livecell-foundation`：自有组件 `PageB`（`src/pages/mod.rs`）的 `export` 事件写 `self.app.call(|app| async move { app.submit(ExportNotes).await }).await?`，失败经 `?` 转成 `LiveError`；Resource service 方法 `Notes::export`（`src/notes/export.rs`）返回 `Result<_, ResourceError>`，写 `Ok(self.app.call(..).await?)`。两处提交同一个 `ExportNotes` Task，Task 写回一条导出便签。
 
 Fly Resource service 里 `?` 把 `call` 的失败按 `resource_error_of(error)`（`livecell-fly` feature，facade 路径 `kxed::plugins::livecell::resource_error_of`）转成 `ResourceError`。它接受任何能转成 `AppErr` 的 kxed 错误，按 `CallFailure` 的分类选 `ResourceErrorKind`，文案用 Fly 内置的通用文案、按 page locale 显示，不带错误原文；直接调用 `resource_error_of` 时原文由调用方写日志。
 

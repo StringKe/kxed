@@ -153,7 +153,26 @@ cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__
 
 第一步 `msrv` 核对三处版本一致：根 `Cargo.toml` 的 `workspace.package.rust-version`（`cargo metadata` 里每个 workspace member 的 `rust_version`）、`rust-toolchain.toml` 的 `channel`，以及当前 PATH 上 `rustc --version` 报告的版本。三者都是 `1.98.1` 才通过。后面的 clippy、test 与 example check 都由这个 rustc 编译，所以它们通过就证明工作区能用 `rust-version` 声明的版本构建，不再单独跑一次 `cargo check`。`rust-toolchain.toml` 是唯一版本来源，xtask 不改写 `PATH` 与 `RUSTUP_TOOLCHAIN`。全局 mise 配了 rust 版本时，mise 导出的 `RUSTUP_TOOLCHAIN` 优先于 `rust-toolchain.toml`，这一步失败并写出实际版本；执行 `mise settings add idiomatic_version_file_enable_tools rust` 让 mise 读取 `rust-toolchain.toml`，或删掉全局配置里的 rust 版本，再用 `rustup show active-toolchain` 核对显示 `1.98.1`。
 
-gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本，唯一例外是 crate 为自己的测试打开 feature 的自引用 dev 依赖，它只写 `path = "."`，`cargo package` 才会把它剥掉，写了 `version` 或 `workspace = true` 时同样报违规；它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计）：`kxed-macros`、`kxed-i18n` 不依赖其他成员，`kxed-core` 只依赖 `kxed-macros`（为再导出 `#[derive(ConfigSection)]`），`kxed-livecell` 只依赖 `kxed-i18n`，`kxed-fabric` 只依赖 `kxed-core`，`kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`，`kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`，`kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate，`plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin，`kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖，facade 对官方 plugin 的依赖都是 optional；违反时逐条打印 `crate -> 依赖`。它同时要求 facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 各自打开 `kxed-plugin-auth?/storage-<db>` 与 `kxed-plugin-session?/storage-<db>`，只开 `livecell-fly-seaorm` 加驱动的应用才编入认证存储的探测连接复查。`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
+gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清单，所以 Task 存储用例一律在 SQLite 临时文件上运行，同一 HEAD 的结论不受父 shell 残留变量影响；真实库轮次在 gate 之外按[本地测试服务](#本地测试服务)单独运行。
+
+`manifest-check` 要求根 `[workspace.dependencies]` 登记了的依赖在每个成员里都写 `workspace = true` 继承，同一个包不在各 manifest 里各写一份版本，唯一例外是 crate 为自己的测试打开 feature 的自引用 dev 依赖，它只写 `path = "."`，`cargo package` 才会把它剥掉，写了 `version` 或 `workspace = true` 时同样报违规。
+
+它还按 [仓库布局第 1 节](docs/LAYOUT.md#1-分层和依赖方向) 核对 crate 之间的 normal 与 build 依赖方向（dev 依赖不计），违反时逐条打印 `crate -> 依赖`：
+
+- `kxed-macros`、`kxed-i18n` 不依赖其他成员。
+- `kxed-core` 只依赖 `kxed-macros`（为再导出 `#[derive(ConfigSection)]`）。
+- `kxed-livecell` 只依赖 `kxed-i18n`。
+- `kxed-fabric` 只依赖 `kxed-core`。
+- `kxed-task` 只依赖 `kxed-core` 与 `kxed-macros`。
+- `kxed-event`、`kxed-presence`、`kxed-resident` 不越过 `kxed-core`、`kxed-fabric` 与 `kxed-macros`。
+- `kxed-livecell-sdui` 与 `kxed-livecell-fly` 只依赖下层 livecell crate。
+- `plugins/` 下其余官方 plugin 只依赖 `kxed-core` 与其他官方 plugin。
+- `kxed-plugin-seaorm-macros` 只被 `kxed-plugin-seaorm` 依赖。
+- facade 对官方 plugin 的依赖都是 optional。
+
+它同时要求 facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 各自打开 `kxed-plugin-auth?/storage-<db>` 与 `kxed-plugin-session?/storage-<db>`，只开 `livecell-fly-seaorm` 加驱动的应用才编入认证存储的探测连接复查。
+
+`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
 
 发布 crate 或改动部署配置前另外运行 `cargo xtask release`，选项与 gate 相同。它只保护发布产物与部署配置，不进入日常 gate：
 
@@ -179,7 +198,19 @@ all-features 与 default features 共用默认 `target/`：feature 组合、prof
 
 example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `config check` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
 
-教程代码由 `guide-check` 步编译验证：`tools/xtask/src/guide_check/catalog.rs` 按文件名发现 [`docs/guide/`](docs/guide/README.md) 下的每篇 `NN-<主题>.md`（编号必须从 01 连续），再加上 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 与 [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 两份单文件教程，每份按固定句式重建成一个独立工程，写到 `target/guide-check/<name>`（分篇的 `<name>` 是 `guide-<文件名>`，如 `guide-04-tasks`；每次先清空）。`cargo xtask guide-check` 不带参数时跑全部教程，改一篇时用 `cargo xtask guide-check --only docs/guide/04-tasks.md` 只验这一篇，`--only` 可重复给出。各工程的 package 名不能重复。重建时把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。识别的句式是：「新建 `P`：」新建文件；「在 `P` 末尾追加……：」追加到已新建的文件；「……`P` 的完整内容是：」「`P`：」「写 `P`：」与以文件路径结尾的标题（如 `## N. P`、`### 1.3 src/main.rs`）给出整份文件，fence 上方紧挨的 `<!-- 不编译：理由 -->` 注释行不算标记行；「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容；不含文件路径的标记行之后的片段跳过。标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。标记行里第一个带扩展名的反引号词被当作文件路径，`database.url` 这类配置键也算，所以配置键与文件路径不要写在同一个标记行里。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证全部教程。
+教程代码由 `guide-check` 步编译验证：`tools/xtask/src/guide_check/catalog.rs` 按文件名发现 [`docs/guide/`](docs/guide/README.md) 下的每篇 `NN-<主题>.md`（编号必须从 01 连续），再加上 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 与 [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 两份单文件教程，每份按固定句式重建成一个独立工程，写到 `target/guide-check/<name>`（分篇的 `<name>` 是 `guide-<文件名>`，如 `guide-04-tasks`；每次先清空）。`cargo xtask guide-check` 不带参数时跑全部教程，改一篇时用 `cargo xtask guide-check --only docs/guide/04-tasks.md` 只验这一篇，`--only` 可重复给出。各工程的 package 名不能重复。
+
+重建时把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。
+
+识别的句式是：
+
+- 「新建 `P`：」新建文件。
+- 「在 `P` 末尾追加……：」追加到已新建的文件。
+- 「……`P` 的完整内容是：」「`P`：」「写 `P`：」与以文件路径结尾的标题（如 `## N. P`、`### 1.3 src/main.rs`）给出整份文件，fence 上方紧挨的 `<!-- 不编译：理由 -->` 注释行不算标记行。
+- 「`P` 加……：」是示意片段，之后必须出现同一文件的完整内容。
+- 不含文件路径的标记行之后的片段跳过。
+
+标记行提到文件路径却不属于以上句式、追加到未新建的文件、片段没有被完整内容覆盖、`src/*.rs` 没有在最终 `src/main.rs` 里 `mod` 声明，都直接报错并给出行号。标记行里第一个带扩展名的反引号词被当作文件路径，`database.url` 这类配置键也算，所以配置键与文件路径不要写在同一个标记行里。改教程时沿用这些句式，`cargo test --locked -p xtask` 会先在解析层验证全部教程。
 
 除最终工程外，每个二级标题结束时自洽的中间工程也各编译一次。带验证块的节还会运行：该节的验证跑在本节结束后第一个自洽的工程上，这份工程改用 `cargo build --offline` 构建，然后按顺序执行验证步骤，输出与教程写的预期输出不一致即失败。验证步骤由代码块 info string 上的标记给出，标记集合是封闭的：
 
@@ -422,7 +453,11 @@ cargo xtask services rounds --affected <rev> --list
 cargo xtask services rounds --list
 ```
 
-`services rounds` 开跑前用 `docker image inspect` 核对本轮所需的本地镜像：`task-kv` 需要 `kxed-test-netfilter:local` 与 `kxed-test-valkey-faketime:local`，`task-sql-blackhole` 需要 `kxed-test-netfilter:local`，`task-sql-clock` 按后端需要 `kxed-test-postgres-faketime:local` 或 `kxed-test-mysql-faketime:local`；缺的镜像用 `docker compose --profile tools build <服务>` 自动构建。随后为每个镜像建一个停止状态的占位容器 `kxed-test-image-hold-<服务>`（`docker create --name kxed-test-image-hold-<服务> <镜像> true`），已有占位指向同一镜像 ID 时保留，镜像重建过就换新占位。用例只用 `docker run --rm` 临时引用这些镜像，没有占位容器时本机任何 `docker image prune -a` 都会在轮次中途删掉它们；占位容器不运行、不占端口，不再需要时用 `docker rm kxed-test-image-hold-netfilter kxed-test-image-hold-valkey-faketime kxed-test-image-hold-postgres-faketime kxed-test-image-hold-mysql-faketime` 清理，或一次删掉全部：`docker ps -aq --filter name=kxed-test-image-hold- | xargs docker rm`。`db-outage` 设置了 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 时同样预检该镜像，缺失时列出构建命令后失败。黑洞、迟到写入、回复配对与墙钟前跳用例缺镜像变量时直接失败，不打印 UNKNOWN 后通过。
+`services rounds` 开跑前用 `docker image inspect` 核对本轮所需的本地镜像：`task-kv` 需要 `kxed-test-netfilter:local` 与 `kxed-test-valkey-faketime:local`，`task-sql-blackhole` 需要 `kxed-test-netfilter:local`，`task-sql-clock` 按后端需要 `kxed-test-postgres-faketime:local` 或 `kxed-test-mysql-faketime:local`；缺的镜像用 `docker compose --profile tools build <服务>` 自动构建。
+
+随后为每个镜像建一个停止状态的占位容器 `kxed-test-image-hold-<服务>`（`docker create --name kxed-test-image-hold-<服务> <镜像> true`），已有占位指向同一镜像 ID 时保留，镜像重建过就换新占位。用例只用 `docker run --rm` 临时引用这些镜像，没有占位容器时本机任何 `docker image prune -a` 都会在轮次中途删掉它们；占位容器不运行、不占端口，不再需要时用 `docker rm kxed-test-image-hold-netfilter kxed-test-image-hold-valkey-faketime kxed-test-image-hold-postgres-faketime kxed-test-image-hold-mysql-faketime` 清理，或一次删掉全部：`docker ps -aq --filter name=kxed-test-image-hold- | xargs docker rm`。
+
+`db-outage` 设置了 `KXED_DB_OUTAGE_NETFILTER_IMAGE` 时同样预检该镜像，缺失时列出构建命令后失败。黑洞、迟到写入、回复配对与墙钟前跳用例缺镜像变量时直接失败，不打印 UNKNOWN 后通过。
 
 `--sql` 选择全部按 SQL 后端运行的轮次，`--kv` 选 `task-kv` 与 `cache`，`--s3 rustfs` 选 `upload-s3`，`--only <round>` 只跑一轮（没给后端时用该轮的第一个后端）；`search-engines`、`redis-cluster` 与 `redis-sentinel` 手工只能用 `--only` 选择，`verify-all` 的 `rounds` 阶段总是运行它们。每轮打印 `PASS|FAIL <轮次> <后端> <秒>`，最后汇总，有失败时非零退出。
 

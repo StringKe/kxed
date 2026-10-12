@@ -62,7 +62,9 @@ let plugin = AuthPlugin::new()
 
 同一 guard 同时由 cookie 与 bearer 认证时返回 400 `conflicting_credentials`。
 
-认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
+认证层并发认证 cookie session 上登录的每个 guard，耗时取最慢的一个而不随 guard 数累加。某个 guard 的存储或 validator 返回 `Unavailable` 或 `Capacity` 时：请求路径要求身份（`auth.required_paths` 或 `default_policy = "required"`）则整条请求返回 503，因为 handler 会看到全部 guard 的身份，缺一个就不能按完整身份裁决；匿名路径不依赖 cookie 身份，该 guard 的身份缺席，其余 guard 照常认证，请求继续执行。
+
+缺席的 guard 记入 `IdentitySet` 的不可用标记（`RequestContext::identity_unavailable_for(guard)`，升级后的 WebSocket 连接沿用同一份标记），公开路径与不读身份的 handler 不受影响；读身份的一方把「身份缺席且被标记」当作暂时故障而不是未登录：authz 的非 public 路径、`Authenticated<G>`、`AppCtx` 的 `require_identity`、`require_identity_for`、`grants`、`grants_for` 与 `require_*` 返回带 `Retry-After: 1` 的 503，Livecell 的命令、首屏与上传同样回 503，WebSocket 首帧按断线处理，浏览器退避重试，不会把已登录用户当成匿名整页重载。显式携带的 bearer 凭据认证失败时仍返回 503。故障 guard 的 `store_timeout` 仍计入它自己的 `kxed_auth_store_timeouts_total{guard,path="request"}`。
 
 ### 身份合同
 
@@ -109,7 +111,21 @@ impl GuardAccess for AdminAccess {
 
 只有角色或只有权限时写 `Grants::roles_only(roles)` 或 `Grants::permissions_only(permissions)`，校验与 `Grants::new` 相同。
 
-handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSocket 的 `Ws`、`TaskCtx` 与 `ResidentCtx` 都经 prelude 引入的 `AppCtxAccess` 提供同一组 async 方法 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role` 与 `require_permission`，没有请求的上下文按没有身份处理。HTTP 请求上它们直接用准入时认证的身份。`Ws` 的上下文由 host 以 `AppCtx::on_connection` 构造，缺省每次检查先复查升级请求的身份，`Ws::revalidate_every` 设了间隔后间隔内不复查：本地到期时刻已过返回 401，带认证记录的身份经 `AuthPlugin` 发布的 `IdentityRevalidation` 以 `Initiator::Client` 调用 `record_activity`，记录已撤销、已登出或与身份不符返回 401，认证存储不可用返回 503 `authentication_unavailable`；经 `ws.app()` 交给辅助函数的 `&AppCtx` 是同一个连接上下文，判定相同。`require_role(role)` 与 `require_permission(permission)` 缺少时返回 403 `forbidden`，没有身份时返回 401 `unauthorized`，身份因认证存储故障缺席时返回 503 `authentication_unavailable`，来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`，来源返回的角色或权限不符合下文约束（`Grants::new` 的 `GrantsError` 经 `?` 成为 `AccessError::InvalidGrants`）时返回 500 `authorization_invalid_grants`，重试不会成功；两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
+handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSocket 的 `Ws`、`TaskCtx` 与 `ResidentCtx` 都经 prelude 引入的 `AppCtxAccess` 提供同一组 async 方法 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role` 与 `require_permission`，没有请求的上下文按没有身份处理。HTTP 请求上它们直接用准入时认证的身份。
+
+`Ws` 的上下文由 host 以 `AppCtx::on_connection` 构造，缺省每次检查先复查升级请求的身份，`Ws::revalidate_every` 设了间隔后间隔内不复查：本地到期时刻已过返回 401，带认证记录的身份经 `AuthPlugin` 发布的 `IdentityRevalidation` 以 `Initiator::Client` 调用 `record_activity`，记录已撤销、已登出或与身份不符返回 401，认证存储不可用返回 503 `authentication_unavailable`；经 `ws.app()` 交给辅助函数的 `&AppCtx` 是同一个连接上下文，判定相同。
+
+`require_role(role)` 与 `require_permission(permission)` 的结局：
+
+- 缺少时返回 403 `forbidden`。
+- 没有身份时返回 401 `unauthorized`。
+- 身份因认证存储故障缺席时返回 503 `authentication_unavailable`。
+- 来源返回错误或超过登记期限未返回时返回 503 `authorization_unavailable`。
+- 来源返回的角色或权限不符合下文约束（`Grants::new` 的 `GrantsError` 经 `?` 成为 `AccessError::InvalidGrants`）时返回 500 `authorization_invalid_grants`，重试不会成功。
+
+来源的这两种失败都按 guard 每 10 秒至多写一条 `authorization unavailable` 的 warn，字段为 `guard`、`error`、`timed_out`（超过登记期限为 true，来源自己返回错误为 false）、本次调用耗时 `elapsed` 与窗口内省略的次数 `suppressed`，不带身份原值。
+
+`grants_for(guard)` 取指定 guard 的 `Grants`，再调用它的 `require_role`、`require_permission`、`has_role`、`has_permission`。
 
 角色精确匹配。权限 `*` 覆盖全部权限；以 `.*` 结尾的权限覆盖该前缀下的所有权限，`report.*` 覆盖 `report.view` 与 `report.view.all`，不覆盖 `report`。其他位置不能写 `*`。每个名字 1..=128 bytes，不含空白与控制字符，角色与权限各最多 1024 个。
 
@@ -201,9 +217,15 @@ device 是应用提供的管理标签，不是可信设备指纹。设备标签�
 
 `SqlAuthStore` 的续期写入发生在读取已确认记录有效之后。续期预算取 500 ms 与本次存储调用 `operation_timeout` 剩余期限减 100 ms 中的较小者，剩余期限不足 100 ms 时跳过本次续期。这次 UPDATE 失败、超出预算或被跳过时，认证照常成功，只是本次活动时间没有写入：闲置期限仍按上一次成功续期计算，数据库写入持续失败时 session 会在闲置期限到达后失效。每次这样的失败让 `kxed_auth_renew_failures_total` 加 1（`AuthMetrics::renew_failures()` 读取），并按进程每 10 秒至多写一条 `authentication activity renewal failed` 的 warn，字段 `suppressed` 是其间省略的次数。续期在外层期限前至少 100 ms 放弃，写入变慢时，无论读取本身用掉多少期限，读取在期限内确认有效的请求都不会因为续期拖满操作期限而得到 503。续期 UPDATE 在独立 task 中执行到结束，每个 store 同时至多 4 条；名额用尽时跳过本次续期并按同样方式计数。超出预算的请求不再等待，但写入仍占着自己的连接，因此慢写时续期至多占住 4 个连接，其余连接留给认证读取。读取本身失败或超时仍返回 `Unavailable`。
 
-HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `validate_identity`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。
+HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的重复认证只读不写存储。Livecell WebSocket 在接入、命令、推送和保活时复查；接入、客户端命令与保活逐次查认证存储，服务端推送（含 lag 回执）对同一连接至多每秒查一次存储，间隔内只检查凭据本地过期时刻，撤销最迟在下一个间隔或保活时生效。只有客户端命令记录活动，服务端推送和内部保活不延长闲置期限。
 
-普通 WebSocket 上每次检查的成本按身份类型计。token 身份的 `require_identity` 经 `record_activity` 读两次认证存储（validator 前后各一次，同一秒内的重复检查只读不写）并调用一次 validator，与一次 HTTP token 认证相同；cookie 登录的身份再加一次 SessionStore 回读；没有认证记录的 JWT 身份不访问存储。`grants` 与 `require_*` 在此之上调用一次 `GuardAccess`，token 身份为取 abilities 再读一次记录，不再调用 validator 与重读；cookie 与 JWT 身份不再读。合计一次 token 身份的 `require_role` 是三次认证存储读取、一次 validator 与一次 `GuardAccess`。认证存储是 SQL 库时，检查频率就是认证存储的读取频率；validator 查账户表时，账户查询也按同一频率发生。消息很密的连接（聊天、实时协作）在进入循环前调用 `socket.revalidate_every(Duration::from_secs(1))`，循环里照常对每条消息写 `require_identity` 或 `require_*`：间隔内的检查只查本地到期，不调用 `record_activity`、validator 与 `GuardAccess`，角色与权限复用间隔内上次读到的结果；间隔内的登出、撤销与授权变更在下一个间隔的第一次检查时生效，闲置期限的活动记录也按这个间隔的粒度更新。缺省不设间隔，每次检查都复查。`ws.app()` 取出的 `&AppCtx` 与连接共用同一个间隔。1 秒与 Livecell 服务端推送每秒至多查一次的取舍相同。
+普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `validate_identity`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。
+
+cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。
+
+普通 WebSocket 上每次检查的成本按身份类型计。token 身份的 `require_identity` 经 `record_activity` 读两次认证存储（validator 前后各一次，同一秒内的重复检查只读不写）并调用一次 validator，与一次 HTTP token 认证相同；cookie 登录的身份再加一次 SessionStore 回读；没有认证记录的 JWT 身份不访问存储。`grants` 与 `require_*` 在此之上调用一次 `GuardAccess`，token 身份为取 abilities 再读一次记录，不再调用 validator 与重读；cookie 与 JWT 身份不再读。合计一次 token 身份的 `require_role` 是三次认证存储读取、一次 validator 与一次 `GuardAccess`。
+
+认证存储是 SQL 库时，检查频率就是认证存储的读取频率；validator 查账户表时，账户查询也按同一频率发生。消息很密的连接（聊天、实时协作）在进入循环前调用 `socket.revalidate_every(Duration::from_secs(1))`，循环里照常对每条消息写 `require_identity` 或 `require_*`：间隔内的检查只查本地到期，不调用 `record_activity`、validator 与 `GuardAccess`，角色与权限复用间隔内上次读到的结果；间隔内的登出、撤销与授权变更在下一个间隔的第一次检查时生效，闲置期限的活动记录也按这个间隔的粒度更新。缺省不设间隔，每次检查都复查。`ws.app()` 取出的 `&AppCtx` 与连接共用同一个间隔。1 秒与 Livecell 服务端推送每秒至多查一次的取舍相同。
 
 带身份的 SSE（`Sse::new` 与 `Sse::from_topic`）按同一取舍复查 primary guard 的身份：每发出一个事件前检查，同一条流至多每秒经 `IdentityRevalidation` 以 `Initiator::Server` 调用一次 `validate_identity`，间隔内只检查凭据本地过期时刻。推送由服务端发起，与 Livecell 服务端推送一样不延长闲置期限，只有事件在流动的后台标签页照样在闲置期限到达后结束。身份失效时发一帧 `event: kxed.unauthorized`、`data: unauthorized` 后结束流，认证存储不可用时直接结束流，`EventSource` 重连时由 HTTP 准入重新认证。匿名流不复查。流式 gRPC 只在建立时认证，撤销不终止已建立的流；长流在 service 里用 `AppCtx::from_extensions(request.extensions())?.on_connection()` 取上下文，按间隔调用 `require_identity().await`，返回 401 时以 `UNAUTHENTICATED` 结束。
 
@@ -211,7 +233,9 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 ## 存储与生命周期
 
-`MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。N>1 下进程内记录让别的进程认不出本进程签发的 token，撤销也只在本进程生效：`MemoryAuthStore` 与连到内存 SQLite 的 `SqlAuthStore` 在启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` start 失败；运行期才被加入集群的进程只写 warn。自定义 `AuthStore` 通过 `is_process_local()` 声明作用域，默认 `false` 不把关。判定规则见 [SCALING](SCALING.md#进程内数据的判定)。`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL 与 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)），分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`，TiDB 与 MySQL 共用 `storage-mysql` 和 `mysql://` 连接串。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；开了 `auth` 时 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 也打开同一驱动的存储，下文池占满复查用的探测连接随驱动编入；`auth-session` 开启 cookie 接入。TiDB Cloud 要求 TLS，连接串需带 `ssl-mode=VERIFY_IDENTITY`。TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`），账户行锁依赖它串行化同一账户的写入。
+`MemoryAuthStore::new(capacity)` 提供有界进程内存储，重启丢失记录。N>1 下进程内记录让别的进程认不出本进程签发的 token，撤销也只在本进程生效：`MemoryAuthStore` 与连到内存 SQLite 的 `SqlAuthStore` 在启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `auth` 时，`AuthPlugin` start 失败；运行期才被加入集群的进程只写 warn。自定义 `AuthStore` 通过 `is_process_local()` 声明作用域，默认 `false` 不把关。判定规则见 [SCALING](SCALING.md#进程内数据的判定)。
+
+`SqlAuthStore` 通过 SeaORM 支持 SQLite、PostgreSQL、MySQL 与 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](KNOWN-ISSUES.md#缺少验证证据)），分别启用 `storage-sqlite`、`storage-postgres`、`storage-mysql`，TiDB 与 MySQL 共用 `storage-mysql` 和 `mysql://` 连接串。facade 对应 `auth-sqlite`、`auth-postgres`、`auth-mysql`；开了 `auth` 时 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 也打开同一驱动的存储，下文池占满复查用的探测连接随驱动编入；`auth-session` 开启 cookie 接入。TiDB Cloud 要求 TLS，连接串需带 `ssl-mode=VERIFY_IDENTITY`。TiDB 须保持默认的悲观事务模式（`tidb_txn_mode = 'pessimistic'`），账户行锁依赖它串行化同一账户的写入。
 
 数据源由调用方选择，Auth 不读取进程数量或 Fabric。多实例需连接同一共享数据库和 namespace；cookie session 还需要共享 SessionStore：设 `redis.url` 让 `session.backend = "auto"` 选中 Redis，或设 `session.backend = "database"` 把 session 存进 `SeaOrmPlugin` 连接的共享数据库（`session` 加任一 `seaorm-*` feature），见 [Session README](../plugins/session/README.md)。SQLite 文件只适用于能可靠访问同一个数据库文件的部署，不能用各实例独立文件声称共享撤销；多个进程共用一个文件时设置 `database.sqlite_journal_mode = "wal"`，默认的 rollback journal 下一个停在读事务里的进程会让其他进程的写入持续 BUSY。
 
@@ -351,6 +375,8 @@ JWT 的签名与验签使用 ring，与 TLS 共用同一份密码学库，featur
 
 ## 应用责任
 
-cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使用 cookie 的修改操作必须有 CSRF 验证：注册 `SecurityPlugin` 时它默认对非安全方法做无状态 CSRF 判定（Fetch Metadata 加 Origin，见 [`SPEC.md`](SPEC.md) 第 3.2 节）；不注册它或要支持不发 `Origin` 的旧浏览器时，用 `SessionPlugin` 的同步器令牌（`CsrfToken`、`RequireCsrfHeader`、`verify_csrf`，见 [Session README](../plugins/session/README.md#csrf-token)），`login` 轮换 session 后 token 作废。同步器令牌不覆盖 WebSocket 升级：不注册 `SecurityPlugin` 时 cookie 认证的 WebSocket 路由没有 Origin 校验，有这类路由的应用要注册它；部署时设 `server.http.allow_without_security` 也不会补上这两项，见 [SECURITY.md](../SECURITY.md#http-与-websocket-默认防线)。AuthSessions 只提供身份 API，不从任意自定义路由推断 CSRF 策略。Fly 原生账户表单与 Livecell 协议另有自己的 CSRF token。凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
+cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使用 cookie 的修改操作必须有 CSRF 验证：注册 `SecurityPlugin` 时它默认对非安全方法做无状态 CSRF 判定（Fetch Metadata 加 Origin，见 [`SPEC.md`](SPEC.md) 第 3.2 节）；不注册它或要支持不发 `Origin` 的旧浏览器时，用 `SessionPlugin` 的同步器令牌（`CsrfToken`、`RequireCsrfHeader`、`verify_csrf`，见 [Session README](../plugins/session/README.md#csrf-token)），`login` 轮换 session 后 token 作废。同步器令牌不覆盖 WebSocket 升级：不注册 `SecurityPlugin` 时 cookie 认证的 WebSocket 路由没有 Origin 校验，有这类路由的应用要注册它；部署时设 `server.http.allow_without_security` 也不会补上这两项，见 [SECURITY.md](../SECURITY.md#http-与-websocket-默认防线)。AuthSessions 只提供身份 API，不从任意自定义路由推断 CSRF 策略。Fly 原生账户表单与 Livecell 协议另有自己的 CSRF token。
+
+凭据验证、来源及账户限流、持久化 TOTP 与恢复码原子消费由业务和入口安全层负责；凡是校验 TOTP 码或恢复码的入口（登录第二因素、启用确认、停用）都要计入同一份每账户失败计数，密码复核成功不能清零它。密码登录的账户维度计数不能做成整账户硬锁：外人从分散来源连错就能触发它，硬锁只落在出过错的来源或已通过密码的二次验证上。Fly 参考实现的口径与剩余风险见 [Fly 账户合同](FLY.md#账户与会话)。
 
 设计参考：[Sa-Token 会话模型](https://github.com/dromara/sa-token/blob/dev/sa-token-doc/fun/session-model.md)、[Laravel authentication](https://laravel.com/docs/13.x/authentication)、[Sanctum](https://laravel.com/docs/13.x/sanctum)。采用服务端会话管理、明确失效和摘要 token 的机制，不承诺其他框架 API 兼容。

@@ -159,7 +159,19 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 
 图 root 接管、接纳期限、子结果保留期、持久结果保留期、`claim_locking`、Cron 重启补跑与未就绪进程的 Cron 激活等待、Redis cache 的 `time_to_live`、`time_to_idle` 与跨进程 generation 失效已改为公开 API 立即触发或按存储时钟加 `until_async` 轮询，`capabilities/task/tests/storage_sql/linked.rs` 改为独立 token 见证与 `consume = false` 指定执行者，都不在本清单。
 
-下列 `timeout(..).is_err()` 写法不收录：被等的一方在整个窗口内由构造保证阻塞（外部事务持有写锁或行锁、闸门许可被全部占住、代理处于 Hold、handler 是 `std::future::pending()`、容器被暂停），窗口只用来让调用方放弃，负载只会让阻塞更久。它们是 `capabilities/task/src/storage/sql/transaction/tests.rs`、`capabilities/task/src/storage/sql/connection/tests.rs`、`capabilities/task/src/storage/sql/group/tests.rs` 的第一个 `timeout`、`capabilities/task/tests/storage_sql/settlement.rs`、`capabilities/task/tests/storage_sql/faults/confirmation.rs` 的 50ms `result` 等待、`capabilities/task/tests/storage_sql/cron_store/validation.rs`、`capabilities/task/tests/storage_sql/graph_store/root_writes.rs`、`capabilities/task/tests/storage_sql/pause_consistency.rs`、`crates/fabric/src/handle/tests/shutdown_outcome.rs`、`capabilities/presence/tests/integration/shutdown_fanout/disconnect.rs` 与 `plugins/redis/src/plugin.rs`（内联 `mod tests`）。
+下列 `timeout(..).is_err()` 写法不收录：被等的一方在整个窗口内由构造保证阻塞（外部事务持有写锁或行锁、闸门许可被全部占住、代理处于 Hold、handler 是 `std::future::pending()`、容器被暂停），窗口只用来让调用方放弃，负载只会让阻塞更久。它们是：
+
+- `capabilities/task/src/storage/sql/transaction/tests.rs`
+- `capabilities/task/src/storage/sql/connection/tests.rs`
+- `capabilities/task/src/storage/sql/group/tests.rs` 的第一个 `timeout`
+- `capabilities/task/tests/storage_sql/settlement.rs`
+- `capabilities/task/tests/storage_sql/faults/confirmation.rs` 的 50ms `result` 等待
+- `capabilities/task/tests/storage_sql/cron_store/validation.rs`
+- `capabilities/task/tests/storage_sql/graph_store/root_writes.rs`
+- `capabilities/task/tests/storage_sql/pause_consistency.rs`
+- `crates/fabric/src/handle/tests/shutdown_outcome.rs`
+- `capabilities/presence/tests/integration/shutdown_fanout/disconnect.rs`
+- `plugins/redis/src/plugin.rs`（内联 `mod tests`）
 
 覆盖面：checkpoint 与 drain 覆盖 Task 领取，renewal、confirmation、remote、late_writes 与 `process` 系列覆盖续租失败、结算确认、冻结 owner 与断线重连后的不重复执行，integrity 覆盖保留期后的 prune。
 
@@ -175,7 +187,7 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 | `list_cron` 的执行计划 | UNKNOWN | PostgreSQL、MySQL 与 TiDB 上 `list_cron` 的查询是否选用 `kxed_cron_declared` 索引，没有 `EXPLAIN` 记录；用例只证明结果正确 | 计划数多时 Cron 启动对账与列举可能退化成全表扫描 | 在三种 SQL 后端上对 `list_cron` 的查询执行 `EXPLAIN`，确认走 `kxed_cron_declared` |
 | 根 README 快速开始在仓库外经 git 依赖的构建运行 | UNKNOWN | 快速开始改为 `#[kxed::main]` 之后，仓库外经 git 依赖的构建运行没有记录；workspace 内由 guide-check 重建同样的代码（`01-start.md`），最近一次仓库外 PASS 是改写前的 [82389240 定向轮次](verification/2026-10-09-82389240-round19-rounds.md) | git 依赖与补丁表下，读者照抄快速开始能否编译运行没有当前证据 | 推送后运行 `cargo xtask readme-consumer`（它用已推送的 commit 构建），PASS |
 | 部署拓扑的容器运行 | UNKNOWN | 部署资产改动之后只经过 `compose` 与 `deploy-static` 静态检查，运行时 smoke 与 kind 滚动发布停在改动之前，细节见 [部署拓扑的运行缺口](#部署拓扑的运行缺口) | split 运维面、seeds 启动、固定子网、豁免网段与 namespace owner 五项行为没有运行证据，逐项见同一小节 | 在 Docker Hub 拉取可用的主机上运行 `cargo xtask verify-all --only deploy`（compose 五个拓扑、container 与 ec2-proxy），再运行 `cargo xtask k8s-rolling`，并在 kind 上 `kubectl apply -k deploy/k8s/split` 确认 public 与 background 都就绪，全部 PASS |
-| 结构重构之后的性能 | UNKNOWN | 本机部分已测：[`0c223554` 校准记录](verification/2026-10-10-0b0f491c-perf-cbor-calibration.md)把 `0c223554` 与 CBOR 之前的 `87ebe624` 同机交替各跑 6 次，同轮比值中位数 HEAD / `87ebe624` 为 F1 0.894、F1d 0.984、S10 1.036、S15 1.101；S9、S13 按 B0 归一，HEAD 一侧 B0 偏低，改看吞吐 S9 0.927、S13 0.896，同轮不受 CBOR 影响的 S3 吞吐为 0.888。只有 S15（dispatch）高出 5%，归属 CBOR 并已接受；dispatch 本机拆分的 `payload_codec` 为每次调用 0.678us，完整 `#[dispatch]` 为同轮 Tokio 的 0.619 倍，这组拆分只跑了一次，没有与 postcard 时期同机配对，只说明量级；3 次 perf-smoke 全部 PASS，上限与锚点已重定，见 [BENCH 第 1.1 节](BENCH.md#11-证据边界)「结构重构后业务载荷编码改为 CBOR」一行。没有运行的是 bench-gate 本机部分（S6、S11、S12、S12b、第 3.6 节与第 3.7 节 E 系列）与 AWS 参考环境，`HELLO_VERSION` 11 与 `RetryPolicy` 存储形状改动之后同样没有这两类运行；`48868307` 把 S10 的被测路径改为 `ctx.emit` 的 Emit builder 之后，本机对照 `0c223554` 锚点比值高 6.5%，已登记归属，见 BENCH 第 1.1 节「S10 经 Emit builder 的发布路径」一行 | CBOR 带字段名，接近 64KiB 帧上限的载荷更早得到 413；AWS 1 vCPU 上的吞吐基线与 N=1 下限是否仍成立没有证据 | 按 bench-gate 跑本机与 AWS 部分，写以 revision 命名的记录 |
+| 结构重构之后的性能 | UNKNOWN | 本机部分已测：[`0c223554` 校准记录](verification/2026-10-10-0b0f491c-perf-cbor-calibration.md)把 `0c223554` 与 CBOR 之前的 `87ebe624` 同机交替各跑 6 次，同轮比值中位数 HEAD / `87ebe624` 为 F1 0.894、F1d 0.984、S10 1.036、S15 1.101；S9、S13 按 B0 归一，HEAD 一侧 B0 偏低，改看吞吐 S9 0.927、S13 0.896，同轮不受 CBOR 影响的 S3 吞吐为 0.888。只有 S15（dispatch）高出 5%，归属 CBOR 并已接受；3 次 perf-smoke 全部 PASS，上限与锚点已重定，见 [BENCH 第 1.1 节](BENCH.md#11-证据边界)「结构重构后业务载荷编码改为 CBOR」一行。没有运行的是 bench-gate 本机部分（S6、S11、S12、S12b、第 3.6 节与第 3.7 节 E 系列）与 AWS 参考环境，`HELLO_VERSION` 11 与 `RetryPolicy` 存储形状改动之后同样没有这两类运行；dispatch 拆分与 S10 的归属见表后的说明 | CBOR 带字段名，接近 64KiB 帧上限的载荷更早得到 413；AWS 1 vCPU 上的吞吐基线与 N=1 下限是否仍成立没有证据 | 按 bench-gate 跑本机与 AWS 部分，写以 revision 命名的记录 |
 | Dockerfile 模板注册了 `SecurityPlugin` 时的改法 | UNKNOWN | [`deploy/template/Dockerfile`](../deploy/template/Dockerfile) 的默认写法由 release 的 `deploy-template` 步骤构建运行（运行时以 `-e KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 显式承认），[第 32 轮收口记录](verification/2026-10-10-831e0341-r32-closeout.md) PASS；模板注释给注册了 `SecurityPlugin` 的应用的改法（把预检行的 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`）不在这一步里，没有构建运行记录 | 照注释改完的模板在构建期预检或启动上出现回归时，用户第一次照抄才会碰到 | 用注册了 `SecurityPlugin` 的示例按注释改模板，构建运行并请求 `9090/readyz` 得到 200，写进以 revision 命名的记录 |
 | 结构重构之后的多进程可靠性 | UNKNOWN | Resident 载荷改用 CBOR 与 Hello 11 之后没有运行 `cargo xtask reliability`；最近一次见 [`d12a3841` Linux reliability](verification/2026-10-08-d12a3841-linux-reliability.md) | crash、SIGSTOP、分区与慢盘下的多进程行为只有重构前的证据 | 在 Linux root 上运行 `cargo xtask reliability`，没有 FAIL |
 | Valkey 上命名 Cron 启动对账的偶发 `CronCommitUnknown` | UNKNOWN | [第 23 轮收口记录](verification/2026-10-10-b03ebd8e-r23-closeout.md)的 Valkey task-kv 首轮里，`cron_named::reconciliation_pages_through_many_plans_and_respects_generations` 在 `retire_undeclared_app_crons(.., 2)` 处返回过一次 `CronCommitUnknown`（Valkey 命令 `Unavailable`），复跑与之后的 Valkey task-kv 都没有再出现，原因没有定位 | 启动对账把 `CronCommitUnknown` 当作瞬时错误有界重试，仍失败时在后台每隔 `tasks.storage.lease_duration` 续对账；在此之前未声明的计划继续触发，失败计入 `kxed_task_cron_reconcile_failure_total` 并由告警 `KxedTaskCronReconcileFailed` 报出。如果来源在代码里，Valkey 上的对账会反复失败，未声明计划的停用随之推迟 | 用 `cargo xtask services rounds --kv valkey --only task-kv` 连续运行该用例至少 20 次并采集 Valkey 慢日志与 `Unavailable` 的底层错误；来源属于测试环境时给用例补按代次重试的收敛断言，来源在代码里时转入「未修复缺陷」 |
@@ -186,6 +198,11 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 | `/stat?cluster=1` 并发请求下的 429 | UNKNOWN | 「同一进程同时只执行一次收集」只有先持有许可、再直接调用 handler 的单测，没有用两个并发 HTTP 请求触发过，见 [命令层收口记录](verification/2026-10-11-40f4b1b5-artisan-closeout.md) | [SECURITY.md](../SECURITY.md) 把它写成不带认证的 `/stat` 限制集群收集的手段，真实并发下第二个请求是否得到 429 没有证据 | 在 smoke 的 stat 用例里对同一个 management 端口并发两次 `GET /stat?cluster=1`，断言一个 200、一个 429 |
 | 不经 `#[kxed::main]` 的 binary 带命令词启动时的 warn | UNKNOWN | 判定函数只有 `Tree::has_root` 的单测，没有用真实进程带着命令词启动一个不经 `#[kxed::main]` 的 binary，见 [第 40 轮收口记录](verification/2026-10-11-569be9a1-r40-closeout.md) | 这类 binary 带命令词启动时会直接启动服务，warn 是否写出、文案是否指向 `#[kxed::main]` 没有证据 | 在 smoke 或 `tests/repo` 加一个手写 runtime 的 binary，带本 App 的命令词启动，断言日志里有这条 warn |
 | release 构建下命令进程的 slow poll 警告 | UNKNOWN | 启动档命令曾在 stderr 多出一行 slow poll 警告，来源是首次安装 metrics recorder 的同步耗时，已挪到 `spawn_blocking`；警告消失只在 debug 构建上确认过，见 [命令层收口记录](verification/2026-10-11-40f4b1b5-artisan-closeout.md) | release 构建的时序不同，命令的 stderr 是否仍为空没有证据；脚本把非空 stderr 当作失败时会误判 | 用 release 构建运行一条启动档命令（如 `kxed-smoke task list`），确认 stderr 没有这一行 |
+
+「结构重构之后的性能」一行的说明：
+
+- dispatch 本机拆分的 `payload_codec` 为每次调用 0.678us，完整 `#[dispatch]` 为同轮 Tokio 的 0.619 倍，这组拆分只跑了一次，没有与 postcard 时期同机配对，只说明量级。
+- `48868307` 把 S10 的被测路径改为 `ctx.emit` 的 Emit builder 之后，本机对照 `0c223554` 锚点比值高 6.5%，已登记归属，见 BENCH 第 1.1 节「S10 经 Emit builder 的发布路径」一行。
 
 ### 部署拓扑的运行缺口
 

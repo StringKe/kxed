@@ -189,7 +189,11 @@ fence 的高 32 位是**本次激活时刻**的 unix 秒，低 32 位是同一�
 
 ## 4. 调用语义
 
-`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until(message, Duration)` 显式指定从现在起的等待时长（相对时长，不是绝对时刻）；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧携带发送时调用方剩余的等待预算（`budget_ms`，相对时长，两端墙钟不必对齐），owner 侧从入站 handler 开始起最多等待该预算与本机 `residents.activate_timeout + residents.call_timeout` 中的较小者，超出回 `Timeout`；此前在 Fabric 入站 ask 额度上的排队时间不计入，调用方期限到后靠 `CancelAsk` 停止 owner 侧等待。因此 `call_until` 比后者更长的截止时间只覆盖选路、重定向与重试。`budget_ms` 按毫秒截断：发送侧剩余不足 1ms 时不发出 ask，直接返回 `Timeout`；owner 侧解码帧之后、选路之前预算已经耗尽的同样回 `Timeout`，不冷激活实体。Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。
+`ResidentRef::call` 使用 `residents.call_timeout` 作为截止时间，`call_until(message, Duration)` 显式指定从现在起的等待时长（相对时长，不是绝对时刻）；超过 30 年的值（包括 `Duration::MAX`）按 30 年计，表示实际上不设截止；截止时间已过（包括 `Duration::ZERO`）的调用在选路前返回 `Timeout`，不会冷激活实体。远端 call 的帧携带发送时调用方剩余的等待预算（`budget_ms`，相对时长，两端墙钟不必对齐），owner 侧从入站 handler 开始起最多等待该预算与本机 `residents.activate_timeout + residents.call_timeout` 中的较小者，超出回 `Timeout`；此前在 Fabric 入站 ask 额度上的排队时间不计入，调用方期限到后靠 `CancelAsk` 停止 owner 侧等待。因此 `call_until` 比后者更长的截止时间只覆盖选路、重定向与重试。
+
+`budget_ms` 按毫秒截断：发送侧剩余不足 1ms 时不发出 ask，直接返回 `Timeout`；owner 侧解码帧之后、选路之前预算已经耗尽的同样回 `Timeout`，不冷激活实体。
+
+Call 在邮箱里排队时调用方已经放弃（本地调用方截止时间已过，或远端 owner 的入站等待已到期），actor 出队时不再把它交给 handler，只计入 `kxed_resident_call_abandoned_total`：慢 handler 或长 tick 造成的积压不会让后续已放弃的调用继续执行、把仍在等待的调用一并拖到超时。handler 开始执行之后调用方才放弃的，照常执行完。`budget_ms` 是不兼容的 wire 变更，滚动升级必须整批替换。
 
 调用方先做本地编码尺寸检查，再按第 5 节的 `route()` 判定：本机 owner 直接投递 inbox；远端 owner 经 Fabric `ask` 发送 `KIND_RESIDENT_CALL`。下表各条都证明 handler 没执行过，区别在于怎么重试：
 
@@ -351,7 +355,9 @@ readiness 只挡外部负载均衡的流量：候选集按 `accepting` 计算，
 
 框架不保存实体清单，因此没有「本机新获得某个 key 的归属就自动 `activate`」的因果链：`route()` 是唯一冷激活入口，只在有调用或入站帧命中时触发。视图变化后新 owner 上的实体在被第一次调用之前保持缺席，这对账号、房间这类需要在拿到归属后主动重建（例如恢复定时器、重新订阅上游）的业务是不够的。
 
-框架提供的是查询与唤醒信号，重建逻辑由业务驱动：`ResidentService::subscribe_placement()` 返回 `PlacementWatch`，`changed().await` 在每次视图发布后返回 `Ok(())`，`ResidentService` 进入 drain（plugin drain、shutdown 或被 drop）后返回 `Err(ResidentError::Closed)`，订阅循环自己持有 service 时同样如此，据此退出；`epoch()` 只用于判重；`ResidentRef::owned_locally()` 是纯查询，不走接管门控、不 reserve、不装 slot，因此不会触发冷激活，视图 degraded 时返回 `Err(Unavailable)` 而不是 `false`，「不知道」与「确定不是我」是不同的结论。推荐模式：业务在自己的存储里维护实体清单，起一个常驻任务订阅 `subscribe_placement()`，每次唤醒后扫描清单，对 `owned_locally()` 为 `true` 且尚未激活的 key 发 `notify` 触发 `activate`。N>1 下冷 key 的第一次路由要经过第 6 节的接管握手，notify 在自己的重试预算里等握手清除；进程就绪或重新持有租约后的一个接管跨度内握手不会放行，这段时间可能长于 `call_timeout`。notify 用尽重试仍返回 `Unavailable` 或 `Busy` 的 key，业务要在自己的定时器上继续重发，直到返回 `Ok` 或 `owned_locally()` 不再为 `true`；`PlacementWatch` 只在视图变化时唤醒，视图稳定后不会再提醒。
+框架提供的是查询与唤醒信号，重建逻辑由业务驱动：`ResidentService::subscribe_placement()` 返回 `PlacementWatch`，`changed().await` 在每次视图发布后返回 `Ok(())`，`ResidentService` 进入 drain（plugin drain、shutdown 或被 drop）后返回 `Err(ResidentError::Closed)`，订阅循环自己持有 service 时同样如此，据此退出；`epoch()` 只用于判重；`ResidentRef::owned_locally()` 是纯查询，不走接管门控、不 reserve、不装 slot，因此不会触发冷激活，视图 degraded 时返回 `Err(Unavailable)` 而不是 `false`，「不知道」与「确定不是我」是不同的结论。
+
+推荐模式：业务在自己的存储里维护实体清单，起一个常驻任务订阅 `subscribe_placement()`，每次唤醒后扫描清单，对 `owned_locally()` 为 `true` 且尚未激活的 key 发 `notify` 触发 `activate`。N>1 下冷 key 的第一次路由要经过第 6 节的接管握手，notify 在自己的重试预算里等握手清除；进程就绪或重新持有租约后的一个接管跨度内握手不会放行，这段时间可能长于 `call_timeout`。notify 用尽重试仍返回 `Unavailable` 或 `Busy` 的 key，业务要在自己的定时器上继续重发，直到返回 `Ok` 或 `owned_locally()` 不再为 `true`；`PlacementWatch` 只在视图变化时唤醒，视图稳定后不会再提醒。
 
 这条路径的三个入口都可以从 facade 直接用：`kxed::resident::ResidentService`、`kxed::resident::PlacementWatch` 与 `ResidentRef::owned_locally`。`ResidentService` 由 `ResidentPlugin::start` 放进 plugin state，取用方式是 handler 里的 `ctx.state::<ResidentService>()`（返回 `Option<Arc<_>>`），或依赖它的 plugin 在 `start(&mut self, ctx: PluginRun)` 里 `ctx.require_state::<ResidentService>()`（返回 `PluginResult<Arc<_>>`）。没有任何 `#[resident]` 声明时 `ResidentPlugin` 不 provide service，两个入口都取不到。
 
@@ -406,7 +412,11 @@ takeover window 是 `max(lease_ttl + claim_grace, 1s)`，也是 `Cleared` 结论
 
 同时进行中的握手 key 数以 `residents.capacity.instances` 为界，超出直接 `Busy`。每个 in-flight 条目带一个接管跨度长度的 TTL，由租约 tick 周期清扫，因此放弃或超时的握手不会永久占用预算。
 
-单个 key 向多个前任的探测另有并发上限 `residents.placement.claim_concurrency`：任意时刻在途的前任探测不超过该值，任一前任未清除即短路，不再等其余结果。一次再平衡会让大量 key 同时冷激活，每个 key 又向全部前任扇出，无上限并发会直接打爆对端的 peer credit，握手集体退化成背压。前任回 `Retained`、`Busy` 或背压（对端过载，`AskErr::is_backpressure`）时在同一个前任上退避重试：退避从 120ms 起按指数增长，基数以接管跨度的四分之一与 1 秒中较小者为上限（接管跨度不短于 4 秒，合法配置下即 1 秒），并叠加半程抖动，实际等待落在基数的 50% 到 100% 之间；前任合法 Retained 数秒后才让出时，下一次探测至多再晚 1 秒。每个 key 对每个前任有一个最后探测时刻：截止时刻减 `release_timeout`，再按同一熵源提前退避上限的 50% 到 100%；会越过这个时刻的退避改在那一刻醒来，最后一次探测因此至少留足 `release_timeout` 等前任停用完回答；被截到截止时刻的退避醒来即判 `timeout`，不再探测。抖动的熵源是 key 的放置 digest、前任 `NodeId` 与本轮握手序号，不用随机数；同一次再平衡唤醒的、指向同一前任的一批 key 因此各自错开，最后一次探测也不在同一刻打向前任，重试节奏不可复现。仍在视图里却联系不上的前任不进它的 handler，按固定 120ms 重试。背压既不是「前任仍持有 key」也不是「前任已清干净」的证据，所以它既不算清除，也不退化为等租约过期。
+单个 key 向多个前任的探测另有并发上限 `residents.placement.claim_concurrency`：任意时刻在途的前任探测不超过该值，任一前任未清除即短路，不再等其余结果。一次再平衡会让大量 key 同时冷激活，每个 key 又向全部前任扇出，无上限并发会直接打爆对端的 peer credit，握手集体退化成背压。
+
+前任回 `Retained`、`Busy` 或背压（对端过载，`AskErr::is_backpressure`）时在同一个前任上退避重试：退避从 120ms 起按指数增长，基数以接管跨度的四分之一与 1 秒中较小者为上限（接管跨度不短于 4 秒，合法配置下即 1 秒），并叠加半程抖动，实际等待落在基数的 50% 到 100% 之间；前任合法 Retained 数秒后才让出时，下一次探测至多再晚 1 秒。每个 key 对每个前任有一个最后探测时刻：截止时刻减 `release_timeout`，再按同一熵源提前退避上限的 50% 到 100%；会越过这个时刻的退避改在那一刻醒来，最后一次探测因此至少留足 `release_timeout` 等前任停用完回答；被截到截止时刻的退避醒来即判 `timeout`，不再探测。
+
+抖动的熵源是 key 的放置 digest、前任 `NodeId` 与本轮握手序号，不用随机数；同一次再平衡唤醒的、指向同一前任的一批 key 因此各自错开，最后一次探测也不在同一刻打向前任，重试节奏不可复现。仍在视图里却联系不上的前任不进它的 handler，按固定 120ms 重试。背压既不是「前任仍持有 key」也不是「前任已清干净」的证据，所以它既不算清除，也不退化为等租约过期。
 
 `KIND_RESIDENT_RELEASE` 的应答结构是 `{outcome, fence}`。这是不兼容的 wire 变更：集群内不能同时运行携带 fence 与不携带 fence 的两种 binary，滚动升级必须整批替换。
 
