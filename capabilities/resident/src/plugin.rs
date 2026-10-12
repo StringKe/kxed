@@ -262,7 +262,7 @@ pub fn check_hosting(
     {
         return Ok(());
     }
-    Err(PluginError::message(
+    Err(PluginError::config(
         "residents.hosting.enabled requires tasks.execution.enabled: a process without the \
          TASK_EXECUTION capability can never be a resident placement candidate; enable \
          tasks.execution or set residents.hosting.enabled=false",

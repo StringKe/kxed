@@ -52,9 +52,7 @@ impl ProcessLocalProbe {
     where
         T: ConfigSection,
     {
-        self.config
-            .config::<T>()
-            .map_err(|error| PluginError::message(error.to_string()))
+        self.config.config::<T>().map_err(PluginError::from)
     }
 
     pub fn registered<P: Plugin>(&self) -> bool {

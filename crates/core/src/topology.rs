@@ -99,7 +99,7 @@ impl ProcessTopology {
         if denied.is_empty() {
             Ok(())
         } else {
-            Err(PluginError::message(denied.join("; ")))
+            Err(PluginError::config(denied.join("; ")))
         }
     }
 

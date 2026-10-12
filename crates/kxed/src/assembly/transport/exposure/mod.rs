@@ -1,4 +1,4 @@
-use crate::plugin::PluginResult;
+use crate::plugin::{PluginError, PluginResult};
 use std::net::{IpAddr, SocketAddr};
 
 /// 绑定之前按配置地址判定；`0.0.0.0` 与 `[::]` 这类通配地址按非回环处理。
@@ -46,7 +46,7 @@ pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
     if missing.is_empty() {
         Ok(())
     } else {
-        Err(missing.join("; also ").into())
+        Err(PluginError::config(missing.join("; also ")))
     }
 }
 

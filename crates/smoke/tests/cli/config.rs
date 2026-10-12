@@ -1,6 +1,6 @@
 //! `config check`、`config show` 与离线应用命令：不监听、不打开 Task 存储；配置错误在预检与 serve 下都退出 78。
 
-use crate::support::{cli, cli_with, row_where, Running, Workdir};
+use crate::support::{cli, cli_with, json_error, row_where, Running, Workdir, STALL_ENV};
 
 const BAD_SURFACE: (&str, &str) = ("KXED__FABRIC__ALLOW_PROCESS_LOCAL", "caches");
 const SECRET: &str = "hunter2-must-not-print";
@@ -110,6 +110,50 @@ fn serve_exits_78_on_the_same_configuration_error() {
         "{}",
         serve.output()
     );
+    assert!(!work.addr_file().exists());
+}
+
+/// plugin 的配置判定在预检、`serve` 与启动档命令里是同一结论、同一个退出码；启动档命令不把它报成存储不可用的 69。
+#[test]
+fn a_plugin_configuration_error_exits_78_in_the_check_serve_and_boot_commands() {
+    let work = Workdir::create();
+    let misconfigured = [(STALL_ENV, "misconfigured")];
+    let reason = "the smoke plugin rejects its configuration";
+    let report = cli_with(&work, &["config", "check"], &misconfigured);
+    report.expect_code(78);
+    assert!(report.stdout.contains(reason), "{report}");
+
+    let mut serve = Running::spawn(&work, &[], &misconfigured);
+    let status = serve.wait();
+    assert_eq!(status.code(), Some(78), "{}", serve.output());
+    assert!(serve.output().contains(reason), "{}", serve.output());
+
+    let listed = cli_with(&work, &["task", "list"], &misconfigured);
+    listed.expect_code(78);
+    assert!(listed.stderr.contains(reason), "{listed}");
+    let json = cli_with(&work, &["task", "list", "--json"], &misconfigured);
+    json.expect_code(78);
+    assert_eq!(json_error(&json)["code"], "config", "{json}");
+    assert!(!work.addr_file().exists());
+}
+
+/// 业务端口离开回环又没有运维端口，是 transport 在 build 阶段拒绝的配置错误：预检与 `serve` 都以 78 结束。
+#[test]
+fn serve_exits_78_when_a_public_bind_has_no_management_listener() {
+    let work = Workdir::create();
+    let exposed = [
+        ("KXED__SERVER__HTTP__BIND", "0.0.0.0:0"),
+        ("KXED__SERVER__MANAGEMENT__BIND", ""),
+    ];
+    let reason = "server.management.bind is required";
+    let report = cli_with(&work, &["config", "check"], &exposed);
+    report.expect_code(78);
+    assert!(report.stdout.contains(reason), "{report}");
+
+    let mut serve = Running::spawn(&work, &[], &exposed);
+    let status = serve.wait();
+    assert_eq!(status.code(), Some(78), "{}", serve.output());
+    assert!(serve.output().contains(reason), "{}", serve.output());
     assert!(!work.addr_file().exists());
 }
 

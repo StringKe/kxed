@@ -130,7 +130,7 @@ impl Plugin for SeaOrmPlugin {
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        Self::check_type_config(&ctx.process_local_probe()?)?;
+        Self::check_type_config(&ctx.process_local_probe()?).map_err(PluginError::into_config)?;
         let config = ctx.config::<DatabaseConfig>()?;
         let started = Instant::now();
         let startup_timeout = config.startup_timeout;

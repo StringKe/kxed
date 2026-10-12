@@ -201,7 +201,8 @@ impl Plugin for AuthPlugin {
         let config = ctx.config::<AuthConfig>()?;
         let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
         let probe = ctx.process_local_probe()?;
-        self.check_config(&probe)?;
+        self.check_config(&probe)
+            .map_err(kxed_core::plugin::PluginError::into_config)?;
         let process_local = self.process_local_surfaces(&probe)?;
         let topology = if process_local.is_empty() {
             None

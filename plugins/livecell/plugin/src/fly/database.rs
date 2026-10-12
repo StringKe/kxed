@@ -141,7 +141,8 @@ impl Plugin for FlyDatabaseAccountPlugin {
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
-        self.check_config(&context.process_local_probe()?)?;
+        self.check_config(&context.process_local_probe()?)
+            .map_err(PluginError::into_config)?;
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
         self.routes.start(context).await

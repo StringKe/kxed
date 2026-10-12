@@ -22,8 +22,8 @@ pub use session::FlyAccounts;
 
 use kxed_core::command::RouteInfo;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginResult, PluginRun, PluginStop,
-    ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
 use kxed_plugin_auth::{AnonymousPaths, AuthCapability, AuthGuards};
 use kxed_plugin_session::SessionCapability;
@@ -93,7 +93,8 @@ impl Plugin for FlyAccountPlugin {
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
-        self.check_config(&context.process_local_probe()?)?;
+        self.check_config(&context.process_local_probe()?)
+            .map_err(PluginError::into_config)?;
         let config = context.config::<FlyAccountConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;
         let guard = self

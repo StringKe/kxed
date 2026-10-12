@@ -76,7 +76,8 @@ impl Plugin for SearchPlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SearchConfig>()?;
         let probe = ctx.process_local_probe()?;
-        self.check_config(&probe)?;
+        self.check_config(&probe)
+            .map_err(PluginError::into_config)?;
         let db = ctx.require_state::<DatabaseConnection>()?;
         let registry = self.registry.clone().filter(|_| config.sync.enabled);
         let process_local = self.process_local_surfaces(&probe)?;

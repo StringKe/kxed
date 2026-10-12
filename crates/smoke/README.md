@@ -2,7 +2,7 @@
 
 `kxed-smoke` 是进程级验证 crate，不是发布的 framework package。它只有一个 binary：用 `#[kxed::main]` 入口和 `kxed::App` 注册 `GET /hi`，经 `App::run` 启动完整 facade runtime，收到 SIGTERM 或 Ctrl-C 后关闭。
 
-`tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。`/readyz` 返回 200 之后还要 `/pid` 等于子进程 pid 才算就绪，端口被其他进程占走时换端口重启。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。设置 `SMOKE_STALL=start` 或 `drain` 时 binary 额外注册一个卡在对应 hook 的 plugin：启动期收到 SIGTERM 必须回滚并以 0 退出，停机卡住时第二个 SIGTERM 必须在 5 秒内以非零码退出。`SMOKE_STALL=fail` 让一个 managed task 在 ready 之后失败，进程必须自行停机并以非零码退出；`fail-drain` 另外卡住 drain，停机中的第一个 SIGTERM 不得强制退出。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
+`tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。`/readyz` 返回 200 之后还要 `/pid` 等于子进程 pid 才算就绪，端口被其他进程占走时换端口重启。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。设置 `SMOKE_STALL=start` 或 `drain` 时 binary 额外注册一个卡在对应 hook 的 plugin：启动期收到 SIGTERM 必须回滚并以 0 退出，停机卡住时第二个 SIGTERM 必须在 5 秒内以非零码退出。`SMOKE_STALL=fail` 让一个 managed task 在 ready 之后失败，进程必须自行停机并以非零码退出；`fail-drain` 另外卡住 drain，停机中的第一个 SIGTERM 不得强制退出。`SMOKE_STALL=misconfigured` 让这个 plugin 的 `check_config` 失败：`config check`、`serve` 与启动档命令的退出码都必须是 78。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
 
 binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 用同一个 binary 执行命令并断言 stdout、stderr 与退出码：
 

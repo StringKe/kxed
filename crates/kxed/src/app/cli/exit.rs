@@ -1,6 +1,7 @@
 use crate::AppErr;
 use axum::http::StatusCode;
 use kxed_core::command::{CommandExit, USAGE_CODE};
+use kxed_core::plugin::PluginError;
 use kxed_core::{CallFailure, ConfigError, FailureClass};
 use kxed_fabric::FabricConfigError;
 use std::error::Error;
@@ -67,7 +68,8 @@ pub fn exit_code(result: crate::Result<()>) -> ExitCode {
     })
 }
 
-/// 启动错误常把 `ConfigError` 包在 plugin 或启动错误里，按 source 链逐层判定。
+/// 启动错误常把 `ConfigError` 包在 plugin 或启动错误里，按 source 链逐层判定。plugin 阶段的失败按
+/// `PluginError::is_configuration` 归类：配置判定、依赖图、登记与 `build` 阶段都算，`config check` 判 78 的错误启动时也是 78。
 pub(crate) fn is_config_error(error: &(dyn Error + 'static)) -> bool {
     let mut current = Some(error);
     while let Some(error) = current {
@@ -75,7 +77,10 @@ pub(crate) fn is_config_error(error: &(dyn Error + 'static)) -> bool {
             error.downcast_ref::<FabricConfigError>(),
             Some(FabricConfigError::Invalid(_) | FabricConfigError::Repository(_))
         );
-        if fabric || error.is::<ConfigError>() || error.is::<ConfigErrors>() {
+        let plugin = error
+            .downcast_ref::<PluginError>()
+            .is_some_and(PluginError::is_configuration);
+        if fabric || plugin || error.is::<ConfigError>() || error.is::<ConfigErrors>() {
             return true;
         }
         current = error.source();
@@ -180,6 +185,15 @@ pub(crate) fn shutdown_after_success(name: &str, error: impl fmt::Display) -> Ap
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kxed_core::plugin::PluginPhase;
+
+    fn during(phase: PluginPhase, source: PluginError) -> PluginError {
+        PluginError::Lifecycle {
+            plugin: "orders",
+            phase,
+            source: Box::new(source),
+        }
+    }
 
     /// 表里每一行是一类错误与它的退出码；业务错误用了框架的 code 字符串也按业务错误算。
     #[test]
@@ -208,6 +222,29 @@ mod tests {
                 "startup",
                 startup_failure(&std::io::Error::other("x")),
                 UNAVAILABLE,
+            ),
+            (
+                "plugin start",
+                startup_failure(&during(PluginPhase::Start, PluginError::message("x"))),
+                UNAVAILABLE,
+            ),
+            (
+                "plugin configuration",
+                startup_failure(&during(PluginPhase::Start, PluginError::config("x"))),
+                CONFIG,
+            ),
+            (
+                "plugin build",
+                startup_failure(&during(PluginPhase::Build, PluginError::message("x"))),
+                CONFIG,
+            ),
+            (
+                "plugin graph",
+                startup_failure(&PluginError::MissingDependency {
+                    plugin: "orders",
+                    dependency: "SeaOrmPlugin",
+                }),
+                CONFIG,
             ),
             ("internal", AppErr::internal("x"), FAILURE),
             ("404", AppErr::not_found("x"), FAILURE),

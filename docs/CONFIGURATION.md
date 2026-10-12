@@ -35,7 +35,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 
 ## 配置预检
 
-上线前运行 `./app config check`：只加载并校验 serve 会用的配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）；serve 启动时遇到同类配置错误也退出 78，部署脚本按退出码 78 区分配置错误与其他启动失败。`--env <name>` 换环境，`--json` 输出一份 JSON 文档 `{status, environment, files, errors, unclaimed, cluster_consistent: [{key, fingerprint}], names}`。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。其他运维命令见 [运维命令教程](guide/09-commands.md)。
+上线前运行 `./app config check`：只加载并校验 serve 会用的配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）；serve 启动时遇到同类配置错误也退出 78，启动档命令同样以 78 退出，部署脚本按退出码 78 区分配置错误与其他启动失败。`--env <name>` 换环境，`--json` 输出一份 JSON 文档 `{status, environment, files, errors, unclaimed, cluster_consistent: [{key, fingerprint}], names}`。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。其他运维命令见 [运维命令教程](guide/09-commands.md)。
 
 `./app config show [<namespace>]` 列出生效值，参数可以是 namespace 或它下面的键前缀，不匹配任何 namespace 时以 64 退出并列出可选名字；`--all` 同时列出只取缺省值的键。嵌套的 section（例如 `livecell` 与 `livecell.uploads`）各自输出自己的键，未认领的 namespace 只列键名。脱敏规则：
 

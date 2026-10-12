@@ -173,7 +173,7 @@ async fn main() -> kxed::Result<()> {
 | 64 | 未知命令（带近似名建议）、`usage_error` 与参数解析错误（含 `#[arg(range = ..)]` 之外的取值、不存在的 Task 名与 namespace、写错的死信 `--name`、缺少 `required_unless` 的二选一必填参数）、非终端缺 `--force` |
 | 69 | 存储或远程节点不可用：503 或 `NotExecuted` 一类的 `AppErr`，`stat --remote` 有节点连不上，命令进程没有与服务进程共享的 Task 存储（code `task_process_local`） |
 | 70 | 命令冲突、命令体 panic |
-| 78 | 配置加载或校验失败，含 serve 启动时的配置错误、`config check` 的 FAIL 与命令体里 `?` 带出的 `ConfigError` |
+| 78 | 配置加载或校验失败：`config check` 的 FAIL，命令体里 `?` 带出的 `ConfigError`，以及 `serve` 与启动档命令在启动时遇到的配置类错误（plugin 的 `build` 阶段、依赖图、登记、暴露检查与 `check_config`） |
 | 130 | 启动期或执行中收到 SIGINT 或 SIGTERM，已回滚或停机；启动期收到时命令体不执行 |
 
 退出码按错误的类别判定：只有 `usage_error` 与框架自己的错误带类别，业务错误自取的 code 文本不影响退出码，命令进程不保留任何 code 字符串。命令体里 `AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error`、`ConfigError` 的原文显示在 `error:` 行与 `--json` 的 message 里，不进 HTTP 响应体。

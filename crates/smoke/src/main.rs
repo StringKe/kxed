@@ -3,16 +3,27 @@ mod ledger;
 mod probe;
 mod settings;
 
-use kxed::plugin::{Plugin, PluginError, PluginResult, PluginRun, PluginStop};
+use kxed::plugin::{Plugin, PluginError, PluginResult, PluginRun, PluginStop, ProcessLocalProbe};
 use kxed::prelude::*;
 
-/// 进程测试用它把启动或停机卡在一个 hook 里，或在 ready 之后注入终局失败，验证这些阶段的退出行为。
+/// 进程测试用它把启动或停机卡在一个 hook 里、在 ready 之后注入终局失败，或给出一条配置判定的失败，验证这些阶段的退出行为。
 struct Stall {
     phase: String,
 }
 
 impl Plugin for Stall {
+    /// `misconfigured` 是只凭构造参数就能判定的配置错误：预检、`serve` 与启动档命令要给出同一结论。
+    fn check_config(&self, _probe: &ProcessLocalProbe) -> PluginResult {
+        if self.phase == "misconfigured" {
+            return Err(PluginError::config(
+                "SMOKE_STALL=misconfigured: the smoke plugin rejects its configuration",
+            ));
+        }
+        Ok(())
+    }
+
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+        self.check_config(&ctx.process_local_probe()?)?;
         if self.phase == "start" {
             stall("start").await;
         }

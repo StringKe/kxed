@@ -129,9 +129,10 @@ impl App {
     }
 
     /// 并入 `provide` 的队列，由 assembly 在任何 plugin 注册之前按同一顺序注入。
+    /// 这些闭包只读配置，是预检判 78 的同一组判定：失败标成配置类，`serve` 与启动档命令同样以 78 退出。
     pub(super) fn build_configured(&mut self, config: &ConfigRepository) -> crate::Result<()> {
         for build in std::mem::take(&mut self.configured) {
-            let provide = build(config)?;
+            let provide = build(config).map_err(PluginError::config)?;
             self.provided.push(provide);
         }
         Ok(())

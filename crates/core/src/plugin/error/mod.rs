@@ -1,0 +1,270 @@
+mod display;
+
+use crate::request::HttpStage;
+use std::fmt::{Display, Formatter};
+use std::time::Duration;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PluginPhase {
+    Register,
+    Build,
+    Start,
+    Ready,
+    BeginDrain,
+    Drain,
+    Shutdown,
+}
+
+impl Display for PluginPhase {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Register => "register",
+            Self::Build => "build",
+            Self::Start => "start",
+            Self::Ready => "ready",
+            Self::BeginDrain => "begin_drain",
+            Self::Drain => "drain",
+            Self::Shutdown => "shutdown",
+        })
+    }
+}
+
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum PluginError {
+    Message(String),
+    /// 配置判定没有通过。启动因它失败时进程以 78 退出，与 `config check` 对同一份配置的结论一致。
+    Config(String),
+    DuplicatePlugin {
+        plugin: &'static str,
+    },
+    MissingDependency {
+        plugin: &'static str,
+        dependency: &'static str,
+    },
+    /// `composite` 是其中内嵌了另一方的组合 plugin（见 [`Plugin::embedded_plugins`](crate::plugin::Plugin::embedded_plugins)），报错据此给出改法。
+    DuplicateCapability {
+        capability: &'static str,
+        first: &'static str,
+        second: &'static str,
+        composite: Option<&'static str>,
+    },
+    MissingCapability {
+        plugin: &'static str,
+        capability: &'static str,
+    },
+    DependencyCycle {
+        plugins: Vec<&'static str>,
+    },
+    DuplicateState {
+        state: &'static str,
+        first: &'static str,
+        second: &'static str,
+    },
+    MissingState {
+        state: &'static str,
+    },
+    StateClosed {
+        state: &'static str,
+    },
+    InactiveContext {
+        plugin: &'static str,
+        phase: PluginPhase,
+    },
+    /// `PluginRun` 由 `start` 与 `ready` 共用，只属于其中一个阶段的操作在另一个阶段调用。
+    WrongPhase {
+        plugin: &'static str,
+        operation: &'static str,
+        phase: PluginPhase,
+        expected: PluginPhase,
+    },
+    DuplicateHttpStage {
+        stage: HttpStage,
+        first: &'static str,
+        second: &'static str,
+    },
+    DuplicateHttpRegistration {
+        plugin: &'static str,
+        stage: HttpStage,
+    },
+    HttpPipelineSealed {
+        plugin: &'static str,
+    },
+    HttpPipelineAlreadySealed,
+    InvalidLifecycle {
+        operation: &'static str,
+        state: &'static str,
+    },
+    Lifecycle {
+        plugin: &'static str,
+        phase: PluginPhase,
+        source: Box<PluginError>,
+    },
+    LifecycleTimeout {
+        plugin: &'static str,
+        phase: PluginPhase,
+        timeout: Duration,
+    },
+    Rollback {
+        primary: Box<PluginError>,
+        errors: Vec<PluginError>,
+    },
+    Shutdown {
+        errors: Vec<PluginError>,
+    },
+    Registration {
+        errors: Vec<PluginError>,
+    },
+    TaskFailed {
+        plugin: &'static str,
+        task: String,
+        message: String,
+    },
+    TaskTimeout {
+        plugin: &'static str,
+        timeout: Duration,
+    },
+    /// 托管任务或进程 blocking 队列已满：容量拒绝，稍后重试即可，不表示 plugin 已关闭。
+    Capacity(String),
+}
+
+impl PluginError {
+    pub fn message(message: impl Into<String>) -> Self {
+        Self::Message(message.into())
+    }
+
+    /// 依赖返回的错误加上 plugin 自己的上下文，写作 `.map_err(|error| PluginError::context("articles migration", error))?`。
+    pub fn context(context: impl Display, error: impl Display) -> Self {
+        Self::Message(format!("{context}: {error}"))
+    }
+
+    /// 配置判定没有通过，写作 `PluginError::config("orders.limit must be at least 1")`；`ConfigError` 经 `?` 转成它。
+    pub fn config(message: impl Display) -> Self {
+        Self::Config(message.to_string())
+    }
+
+    /// 给 [`Plugin::check_config`](crate::plugin::Plugin::check_config) 的结论标上配置类别，文案不变：
+    /// `self.check_config(&probe).map_err(PluginError::into_config)?`。
+    #[must_use]
+    pub fn into_config(self) -> Self {
+        match self {
+            Self::Message(message) => Self::Config(message),
+            other => other,
+        }
+    }
+
+    /// 配置与装配一类的失败：配置判定、plugin 的注册与依赖图、不连外部服务的同步 `build` 阶段。
+    /// 同一份配置重试不会变好，启动因它失败时进程以 78 退出；`start` 之后的失败只有标成 [`PluginError::Config`] 才算。
+    pub fn is_configuration(&self) -> bool {
+        match self {
+            Self::Config(_)
+            | Self::DuplicatePlugin { .. }
+            | Self::MissingDependency { .. }
+            | Self::DuplicateCapability { .. }
+            | Self::MissingCapability { .. }
+            | Self::DependencyCycle { .. }
+            | Self::DuplicateState { .. }
+            | Self::DuplicateHttpStage { .. }
+            | Self::DuplicateHttpRegistration { .. } => true,
+            Self::Lifecycle { phase, source, .. } => {
+                matches!(phase, PluginPhase::Register | PluginPhase::Build)
+                    || source.is_configuration()
+            }
+            Self::Rollback { primary, .. } => primary.is_configuration(),
+            Self::Registration { errors } => !errors.is_empty(),
+            _ => false,
+        }
+    }
+
+    pub(crate) fn lifecycle(plugin: &'static str, phase: PluginPhase, source: PluginError) -> Self {
+        Self::Lifecycle {
+            plugin,
+            phase,
+            source: Box::new(source),
+        }
+    }
+}
+
+impl std::error::Error for PluginError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Lifecycle { source, .. } => Some(source),
+            Self::Rollback { primary, .. } => Some(primary),
+            _ => None,
+        }
+    }
+}
+
+impl From<String> for PluginError {
+    fn from(value: String) -> Self {
+        Self::Message(value)
+    }
+}
+
+impl From<&str> for PluginError {
+    fn from(value: &str) -> Self {
+        Self::Message(value.to_owned())
+    }
+}
+
+impl From<crate::ConfigError> for PluginError {
+    fn from(error: crate::ConfigError) -> Self {
+        Self::Config(error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PluginError, PluginPhase};
+    use std::time::Duration;
+
+    #[test]
+    fn context_prefixes_the_dependency_error() {
+        let io = std::io::Error::other("disk full");
+        let error = PluginError::context("articles migration", io);
+        assert!(
+            matches!(&error, PluginError::Message(text) if text == "articles migration: disk full")
+        );
+        assert!(error.to_string().contains("articles migration: disk full"));
+    }
+
+    fn during(phase: PluginPhase, source: PluginError) -> PluginError {
+        PluginError::lifecycle("orders", phase, source)
+    }
+
+    /// 配置类别跟着错误走：标过的判定在任何阶段都算，`build` 阶段整体算，`start` 里没标的连接失败不算；文案不因类别改变。
+    #[test]
+    fn configuration_failures_keep_their_category_through_the_lifecycle() {
+        let verdict = PluginError::message("cache.capacity must be at least 1").into_config();
+        assert_eq!(verdict.to_string(), "cache.capacity must be at least 1");
+        assert!(verdict.is_configuration());
+        assert!(during(PluginPhase::Start, verdict).is_configuration());
+        assert!(PluginError::from(crate::ConfigError::Unavailable).is_configuration());
+        assert!(PluginError::config("orders.limit is 0").is_configuration());
+
+        let refused = || PluginError::message("redis connection failed");
+        assert!(!refused().is_configuration());
+        assert!(!during(PluginPhase::Start, refused()).is_configuration());
+        assert!(during(PluginPhase::Build, refused()).is_configuration());
+        let timeout = PluginError::LifecycleTimeout {
+            plugin: "orders",
+            phase: PluginPhase::Start,
+            timeout: Duration::from_secs(1),
+        };
+        assert!(!timeout.is_configuration());
+
+        let missing = PluginError::MissingDependency {
+            plugin: "orders",
+            dependency: "SeaOrmPlugin",
+        };
+        assert!(missing.is_configuration());
+        let rolled_back = PluginError::Rollback {
+            primary: Box::new(during(PluginPhase::Build, refused())),
+            errors: vec![refused()],
+        };
+        assert!(rolled_back.is_configuration());
+        // 已经是别的类别的错误不被改写。
+        let capacity = PluginError::Capacity("blocking queue is full".to_owned()).into_config();
+        assert!(matches!(capacity, PluginError::Capacity(_)));
+    }
+}

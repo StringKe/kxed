@@ -84,7 +84,7 @@ impl PluginRun {
     {
         self.config_repository()?
             .config::<T>()
-            .map_err(|error| PluginError::message(error.to_string()))
+            .map_err(PluginError::from)
     }
 
     pub fn config_repository(&self) -> PluginResult<Arc<crate::ConfigRepository>> {

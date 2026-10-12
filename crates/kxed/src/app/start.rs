@@ -1,7 +1,7 @@
 use super::builder::CronRegistration;
 use super::{App, Running};
 use crate::assembly::{AssemblySettings, TransportState};
-use crate::plugin::{PluginManager, PluginRegistry};
+use crate::plugin::{PluginError, PluginManager, PluginRegistry};
 use crate::runtime::RuntimeConfig;
 use crate::runtime::{
     validate_task_concurrency, validate_task_settings, validate_udp_idle_timeout, FabricKernel,
@@ -85,7 +85,8 @@ impl App {
         let mut transport = server.limits;
         self.apply_overrides(&mut task, &mut transport)?;
         let cron_generation = super::cron::cron_generation(task.cron_generation);
-        crate::assembly::DefaultAssembly::validate(&self)?;
+        // App 的登记错误与声明校验是预检判 78 的同一组判定，这里保留同一类别。
+        crate::assembly::DefaultAssembly::validate(&self).map_err(PluginError::into_config)?;
         tokio::select! {
             biased;
             _ = &mut aborted => return Ok(Startup::Aborted(Ok(()))),
@@ -202,10 +203,10 @@ impl App {
         if missing.is_empty() {
             return Ok(());
         }
-        Err(format!(
+        Err(PluginError::config(format!(
             "App::declare_plugin declared {} but the App does not register it with App::plugin",
             missing.join(", ")
-        )
+        ))
         .into())
     }
 

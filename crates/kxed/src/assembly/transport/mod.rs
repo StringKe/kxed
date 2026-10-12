@@ -282,7 +282,7 @@ fn trusted_proxy_unset(repository: &ConfigRepository) -> PluginResult<bool> {
     use crate::plugins::security::{SecurityConfig, TrustedProxyPolicy};
     let config = repository
         .config::<SecurityConfig>()
-        .map_err(|error| PluginError::message(error.to_string()))?;
+        .map_err(PluginError::from)?;
     Ok(config.trusted_proxy.policy == TrustedProxyPolicy::Unset)
 }
 
