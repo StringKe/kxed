@@ -1,4 +1,6 @@
-use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table, TableCreateStatement};
+use kxed::plugins::seaorm::sea_orm::sea_query::{
+    ColumnDef, Table, TableCreateStatement, TableDropStatement,
+};
 use kxed::plugins::seaorm::sea_orm::{EntityTrait, Select};
 use kxed::plugins::search::{IndexSchema, Searchable};
 use kxed::serde_json::{json, Value};
@@ -67,4 +69,8 @@ pub(crate) fn create_table() -> TableCreateStatement {
         .col(ColumnDef::new("body").text().not_null())
         .col(ColumnDef::new("category").string_len(40).not_null())
         .to_owned()
+}
+
+pub(crate) fn drop_table() -> TableDropStatement {
+    Table::drop().table("articles").to_owned()
 }

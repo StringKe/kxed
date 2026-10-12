@@ -39,4 +39,9 @@ impl MigrationTrait for CreateNotes {
         let dialect = dialect(manager.get_connection()).await?;
         manager.create_table(entity::create_table(dialect)).await
     }
+
+    /// `migrate down` 只回滚实现了 `down` 的迁移；这里连同表里的数据一起删除。
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(entity::drop_table()).await
+    }
 }

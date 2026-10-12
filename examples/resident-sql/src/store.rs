@@ -1,7 +1,9 @@
 //! 计数器表。fence 条件写由 `FencedTable` 完成，SQLite、PostgreSQL 与 MySQL 共用同一份逻辑。
 
 use kxed::plugins::seaorm::fence::FencedTable;
-use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Expr, Table, TableCreateStatement};
+use kxed::plugins::seaorm::sea_orm::sea_query::{
+    ColumnDef, Expr, Table, TableCreateStatement, TableDropStatement,
+};
 use kxed::plugins::seaorm::sea_orm::{DatabaseConnection, DbErr};
 
 const VALUE: &str = "value";
@@ -25,6 +27,10 @@ pub(crate) fn create_table() -> TableCreateStatement {
         .col(ColumnDef::new(VALUE).big_integer().not_null())
         .col(ColumnDef::new(COUNTERS.fence).big_integer().not_null())
         .to_owned()
+}
+
+pub(crate) fn drop_table() -> TableDropStatement {
+    Table::drop().table(COUNTERS.table).to_owned()
 }
 
 /// 激活时接管计数行，返回接管时的计数值；更新的 owner 已接管时返回 None。

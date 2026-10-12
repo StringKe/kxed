@@ -45,6 +45,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     roster::an_administrator_clears_a_lost_second_factor(db).await;
     roster::a_failed_import_keeps_the_previous_second_factor(db).await;
     upgrade::an_older_users_table_gains_the_disabled_column(db).await;
+    upgrade::migrations_roll_back_in_reverse_and_apply_again(db).await;
     drop_tables(db).await;
 }
 

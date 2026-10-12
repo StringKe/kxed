@@ -627,7 +627,7 @@ totp_key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 
 账户表与文章表都用 SeaORM 的迁移框架管理。facade feature `seaorm-migration` 再导出 `kxed::plugins::seaorm::sea_orm_migration`，常用的是 `MigratorTrait`、`MigrationTrait`、`MigrationName` 与 `SchemaManager`。每个迁移有一个唯一名字，`up` 里用 `SchemaManager` 建表，已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。`SeaOrmAccountService::migrations()` 返回账户五张表的迁移，应用把它们排在自己的 `Migrator` 最前面。
 
-迁移在注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(MigrationLock::new("newsroom.migrations"))` 登记。服务进程启动时在发布连接之前执行全部待执行迁移，失败即启动失败；多个进程同时启动时由全集群一致的迁移锁排队，只有一个进程建表。同一个 binary 另有 `./app migrate status`、`migrate up` 与 `migrate down` 三条命令，部署前可以先单独跑 `migrate up`。运维命令的进程不自动迁移，`./app stat` 这样的只读命令不会改表结构。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)。
+迁移在注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(MigrationLock::new("newsroom.migrations"))` 登记。服务进程启动时在发布连接之前执行全部待执行迁移，失败即启动失败；多个进程同时启动时由全集群一致的迁移锁排队，只有一个进程建表。同一个 binary 另有 `./app migrate status`、`migrate up` 与 `migrate down` 三条命令，部署前可以先单独跑 `migrate up`。`migrate down` 只回滚实现了 `down` 的迁移：`SeaOrmAccountService::migrations()` 的两条已经实现，自己的迁移照着 `up` 写出 `down`。运维命令的进程不自动迁移，`./app stat` 这样的只读命令不会改表结构。各数据库的取锁方式与 MySQL、TiDB 上 DDL 隐式提交的边界见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)。
 
 认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表不进 `Migrator`，由下文的 `FlyAccountPlugin::database` 在启动时建出。
 

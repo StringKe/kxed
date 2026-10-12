@@ -1,9 +1,11 @@
 //! 多进程同时启动时串行执行业务表迁移，各后端的取锁方式与边界见 `README.md` 的「业务表迁移」。
 
 mod ops;
+mod rollback;
 
 pub(crate) use ops::MigrationOps;
 pub use ops::{MigrationState, SeaOrmMigrations};
+pub use rollback::RollbackError;
 
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseTransaction, DbBackend, DbErr,
@@ -135,7 +137,8 @@ impl SerializedMigration {
     /// # Errors
     /// 与 [`Self::up`] 相同。
     pub async fn down<M: MigratorTrait>(self, steps: u32) -> Result<(), DbErr> {
-        self.roll_back::<M>(steps).await.map(drop)
+        let rolled = self.roll_back::<M>(steps).await;
+        rolled.map(drop).map_err(|interrupted| interrupted.error)
     }
 
     /// 返回本次执行的迁移名：先在锁内读状态再执行，并发的另一个进程拿到锁时读到的已是执行后的状态。
@@ -150,20 +153,6 @@ impl SerializedMigration {
         let migrated = M::up(&self.transaction, steps).await;
         self.finish(migrated).await?;
         Ok(take(planned, steps))
-    }
-
-    /// 返回本次回滚的迁移名，顺序与 SeaORM 回滚顺序一致：最近执行的在前。
-    pub(crate) async fn roll_back<M: MigratorTrait>(
-        self,
-        steps: u32,
-    ) -> Result<Vec<String>, DbErr> {
-        let planned = match self.planned::<M>(MigrationStatus::Applied).await {
-            Ok(names) => names.into_iter().rev().collect(),
-            Err(error) => return Err(self.give_up(error).await),
-        };
-        let rolled = M::down(&self.transaction, Some(steps)).await;
-        self.finish(rolled).await?;
-        Ok(take(planned, Some(steps)))
     }
 
     async fn planned<M: MigratorTrait>(

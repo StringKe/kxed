@@ -140,7 +140,7 @@ order  7
 
 | 命令 | plugin | 作用 |
 |---|---|---|
-| `migrate status`、`migrate up`、`migrate down` | `SeaOrmPlugin`，另需 `seaorm-migration` feature | 列出迁移与状态，应用待执行的迁移，回滚最近应用的迁移；`migrate down` 是破坏性命令 |
+| `migrate status`、`migrate up`、`migrate down` | `SeaOrmPlugin`，另需 `seaorm-migration` feature | 列出迁移与状态，应用待执行的迁移，回滚最近应用的迁移；`migrate down` 是破坏性命令，只回滚实现了 `down` 的迁移 |
 | `search status` | `SearchPlugin` | 各索引的同步积压、死信与最近一次导入 |
 | `search dead list`、`search dead retry` | `SearchPlugin` | 列出一个索引里自动重试已放弃的变更，把它们放回 outbox 重新同步 |
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |

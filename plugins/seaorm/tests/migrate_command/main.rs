@@ -1,6 +1,8 @@
 //! `migrate status/up/down` 经登记的 `CommandDecl` 解析与执行：命令进程启动时不自动迁移，并发 `up` 在迁移锁下串行。
 #![cfg(all(feature = "sqlite", feature = "migration"))]
 
+mod rollback;
+
 use kxed_core::command::{
     command_decls, owner_of, Cell, CommandDecl, CommandProcess, CommandTier, Output, ParsedArgs,
 };
@@ -103,7 +105,10 @@ async fn call(
     }
     let decl = decl(path);
     let command = (decl.parse)(&parsed).expect("arguments parse");
-    (decl.run)(command, AppCtx::new(manager.app_state())).await
+    let ctx = AppCtx::new(manager.app_state());
+    // 与分发器同一次序：`check` 通过后才执行命令体。
+    (decl.check)(&*command, &ctx).await?;
+    (decl.run)(command, ctx).await
 }
 
 fn rows(output: Output) -> Vec<Vec<String>> {

@@ -200,6 +200,7 @@
 - `cron list` 改为按计划 id 分页：缺省一页 64 条，新增 `--limit` 与 `--after`，`--json` 的形状从数组改为 `{items, next}`。`cron run` 的实参是计划 id 时不再翻计划表。见 [cron-list-paged](docs/UPGRADING.md#cron-list-paged)。
 - `MethodRoute::layer` 包住这条路由的全部方法，与写在链上的位置无关；多个 `layer` 改为按书写顺序执行，未登记的方法不再经过它（405 不变）；bound 收为 `Error = Infallible`。见 [method-route-layer-all-methods](docs/UPGRADING.md#method-route-layer-all-methods)。
 - Fly 管理面：`AccountAdmin::remove_member`、`AccountAdminRef::remove_member` 与 `FlyAdmin::remove_member` 返回是否删掉了成员关系；`fly member remove` 对非成员与写错的租户以 1 退出；`fly tenant create` 输出 `name` 与 `changed`，同 id 不同名以 1 退出；`fly totp import` 成为破坏性命令，没有终端时要带 `--force`。见 [fly-admin-outcomes](docs/UPGRADING.md#fly-admin-outcomes)。
+- `SeaOrmMigrations::down` 的错误类型改为 `RollbackError`；`migrate down` 遇到没有实现 `down` 的迁移时指名报错；`SeaOrmAccountService::migrations()` 的两条迁移实现了 `down`。见 [migrate-down-rollback-error](docs/UPGRADING.md#migrate-down-rollback-error)。
 - `task dead purge --all` 一次运行至多清 10000 条，结果多一个 `more` 字段。见 [dead-purge-bounded](docs/UPGRADING.md#dead-purge-bounded)。
 
 ### 新增
@@ -403,6 +404,7 @@
 - `DeadLetterPage`、`DeadLetter`、`DeadLetterFailure`、`DeadLetterReplay` 与 `TaskBacklog` 实现 `Serialize`，运维路由直接返回 `Json(page)`。
 - `kxed::plugins::seaorm::async_trait`（`seaorm-migration`）：实现 SeaORM 的 `MigrationTrait`、`MigratorTrait` 用的短路径。
 - `kxed_session_sweep_failures_total` 与 `SessionMetrics::sweep_failures()`：进程内 `SqlSessionStore` 过期行清理失败的累计次数，含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的 store。
+- 示例 fly-tenant、plugin-stack、search 与 resident-sql 的迁移实现了 `down`，`migrate down` 在这些示例上可用。
 
 ### 变更
 

@@ -44,4 +44,9 @@ impl MigrationTrait for CreateCounters {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         manager.create_table(store::create_table()).await
     }
+
+    /// `migrate down` 只回滚实现了 `down` 的迁移；这里连同计数行一起删除。
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(store::drop_table()).await
+    }
 }

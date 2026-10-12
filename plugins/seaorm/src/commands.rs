@@ -1,12 +1,15 @@
 //! `migrate status/up/down`：注册了 `SeaOrmPlugin` 就出现，执行时使用 `SeaOrmPlugin::migrate` 登记的迁移。
 
-use crate::{DatabaseCapability, SeaOrmMigrations, SeaOrmPlugin};
+use crate::{DatabaseCapability, RollbackError, SeaOrmMigrations, SeaOrmPlugin};
 use kxed_core::command::{Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::DbErr;
 use std::sync::Arc;
 
 const NO_MIGRATOR: &str = "SeaOrmPlugin has no migrator; register it with SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))";
+
+/// `migrate down` 遇到没有实现 `down` 的迁移时 `AppErr` 的 code。
+const NO_DOWN_CODE: &str = "migration_no_down";
 
 kxed_core::command_group!("migrate", "Run SeaORM migrations");
 
@@ -53,7 +56,8 @@ impl Command for MigrateUp {
     name = "migrate down",
     plugin = SeaOrmPlugin,
     destructive,
-    about = "Roll back migrations, starting from the most recently applied one"
+    about = "Roll back migrations, starting from the most recently applied one",
+    long_about = "Only a migration that implements MigrationTrait::down can be rolled back; one without it stops the command with an error that names it. PostgreSQL and SQLite undo the whole run when a migration fails. MySQL and TiDB commit each DDL statement, so the migrations rolled back before the failure stay rolled back and the command lists them before the error."
 )]
 pub struct MigrateDown {
     #[arg(long, value_name = "N", default = 1, range = 1.., help = "How many migrations to roll back")]
@@ -66,9 +70,32 @@ impl Command for MigrateDown {
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let names = migrations(ctx)?.down(self.steps).await.map_err(failed)?;
-        Ok(listed(names).empty("Nothing to roll back.").into())
+        match migrations(ctx)?.down(self.steps).await {
+            Ok(names) => Ok(listed(names).empty("Nothing to roll back.").into()),
+            Err(failure) => interrupted(failure),
+        }
     }
+}
+
+/// 留在库里的回滚不能丢：先列出它们，再报告打断回滚的错误；一条都没留下时直接报错。
+fn interrupted(failure: RollbackError) -> Result<Output, AppErr> {
+    let error = rollback_failed(&failure);
+    if failure.rolled_back.is_empty() {
+        return Err(error);
+    }
+    Ok(Output::from(listed(failure.rolled_back)).interrupted(error))
+}
+
+/// 没有实现 `down` 的迁移是 422 并带 code，脚本据此区分「不可回滚」与数据库故障；其余原因只进日志。
+fn rollback_failed(failure: &RollbackError) -> AppErr {
+    if failure.missing_down() {
+        return AppErr::unprocessable(failure.to_string()).with_code(NO_DOWN_CODE);
+    }
+    crate::cause::warn("database migration rollback failed", &failure.error);
+    AppErr::new(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        format!("{failure}; see the log for the cause"),
+    )
 }
 
 /// 内存库上的迁移只落在命令进程自己的库里，`status` 读到的也只是这份空库，三条命令一并拒绝。
@@ -93,4 +120,42 @@ fn failed(error: DbErr) -> AppErr {
         StatusCode::INTERNAL_SERVER_ERROR,
         "database migration failed; see the log for the cause",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn failure(rolled_back: &[&str], error: DbErr) -> RollbackError {
+        RollbackError {
+            migration: Some("m2_tags".to_owned()),
+            rolled_back: rolled_back.iter().map(|name| (*name).to_owned()).collect(),
+            error,
+        }
+    }
+
+    #[test]
+    fn a_migration_without_down_is_named_and_coded() {
+        let missing = DbErr::Migration("We Don't Do That Here".to_owned());
+        let error = interrupted(failure(&[], missing)).unwrap_err();
+        assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert_eq!(error.code(), Some(NO_DOWN_CODE));
+        let message = error.to_string();
+        assert!(message.contains("m2_tags has no down()"), "{message}");
+    }
+
+    /// DDL 隐式提交的后端上，失败之前的回滚留在库里：它们照常列出，错误只说哪个迁移失败，原因不出现在命令行。
+    #[test]
+    fn rollbacks_left_in_the_database_are_listed_before_the_error() {
+        let scripted = DbErr::Custom("scripted down failure".to_owned());
+        let output = interrupted(failure(&["m3_links"], scripted)).unwrap();
+        assert!(output.is_failed());
+        let message = output.error().expect("the interrupting error").to_string();
+        assert!(message.contains("migration m2_tags failed"), "{message}");
+        assert!(!message.contains("scripted"), "{message}");
+        match output.body() {
+            Output::Table(table) => assert_eq!(table.rows()[0][0].text(), "m3_links"),
+            other => panic!("expected a table, got {other:?}"),
+        }
+    }
 }

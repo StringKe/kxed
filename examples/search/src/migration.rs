@@ -35,4 +35,9 @@ impl MigrationTrait for CreateArticles {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         manager.create_table(article::create_table()).await
     }
+
+    /// `migrate down` 只回滚实现了 `down` 的迁移；这里连同表里的数据一起删除。
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(article::drop_table()).await
+    }
 }

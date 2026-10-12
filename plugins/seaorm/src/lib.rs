@@ -31,8 +31,8 @@ pub use kxed_plugin_seaorm_macros::audit;
 #[cfg(feature = "migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
 pub use migration::{
-    down_serialized, migrate_serialized, MigrationLock, MigrationState, SeaOrmMigrations,
-    SerializedMigration,
+    down_serialized, migrate_serialized, MigrationLock, MigrationState, RollbackError,
+    SeaOrmMigrations, SerializedMigration,
 };
 pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
 pub use release::bound_release;

@@ -140,7 +140,7 @@ Plugins that are compiled in bring their own commands, each shown only when its 
 
 | Command | Plugin | Purpose |
 |---|---|---|
-| `migrate status`, `migrate up`, `migrate down` | `SeaOrmPlugin`, behind the `seaorm-migration` feature | List the migrations and their status, apply the pending ones, roll back the most recently applied ones; `migrate down` is destructive |
+| `migrate status`, `migrate up`, `migrate down` | `SeaOrmPlugin`, behind the `seaorm-migration` feature | List the migrations and their status, apply the pending ones, roll back the most recently applied ones; `migrate down` is destructive and rolls back only migrations that implement `down` |
 | `search status` | `SearchPlugin` | Sync backlog, dead letters and latest import of each index |
 | `search dead list`, `search dead retry` | `SearchPlugin` | List the changes of an index that automatic retries gave up on, and put them back into the outbox to sync again |
 | `search relay run` | `SearchPlugin` | Claims and processes one batch of outbox changes |

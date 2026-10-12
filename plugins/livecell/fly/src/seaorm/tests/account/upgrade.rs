@@ -1,4 +1,4 @@
-//! 已有库的升级：`disabled` 列加入之前建出的 `fly_users` 由 `SeaOrmAccountService::migrations()` 补齐。
+//! 已有库的升级：`disabled` 列加入之前建出的 `fly_users` 由 `SeaOrmAccountService::migrations()` 补齐；两条迁移都能回滚。
 
 use super::{drop_tables, PASSWORD, TOTP_KEY};
 use crate::account::NewAccount;
@@ -39,4 +39,41 @@ pub(super) async fn an_older_users_table_gains_the_disabled_column(db: &Database
     accounts.create_user(account).await.unwrap();
     let erin = accounts.show_user("erin").await.unwrap().unwrap();
     assert!(!erin.disabled);
+}
+
+const TABLES: [&str; 5] = [
+    "fly_users",
+    "fly_tenants",
+    "fly_memberships",
+    "fly_login_limits",
+    "fly_recovery_codes",
+];
+
+/// 两条迁移按逆序回滚：先删 `disabled` 列，再删五张表；重跑删表不报错，再 `up` 之后表与列都回来。
+pub(super) async fn migrations_roll_back_in_reverse_and_apply_again(db: &DatabaseConnection) {
+    drop_tables(db).await;
+    let manager = SchemaManager::new(db);
+    let migrations = SeaOrmAccountService::migrations();
+    let [tables, disabled] = migrations.as_slice() else {
+        panic!("the account service ships two migrations");
+    };
+    tables.up(&manager).await.unwrap();
+    disabled.up(&manager).await.unwrap();
+
+    disabled.down(&manager).await.unwrap();
+    assert!(manager.has_table("fly_users").await.unwrap());
+    assert!(!manager.has_column("fly_users", "disabled").await.unwrap());
+    for _ in 0..2 {
+        tables.down(&manager).await.unwrap();
+        for table in TABLES {
+            assert!(!manager.has_table(table).await.unwrap(), "{table}");
+        }
+    }
+
+    tables.up(&manager).await.unwrap();
+    disabled.up(&manager).await.unwrap();
+    for table in TABLES {
+        assert!(manager.has_table(table).await.unwrap(), "{table}");
+    }
+    assert!(manager.has_column("fly_users", "disabled").await.unwrap());
 }

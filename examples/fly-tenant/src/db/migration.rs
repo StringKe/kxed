@@ -48,4 +48,11 @@ impl MigrationTrait for Orders {
             )
             .await
     }
+
+    /// `migrate down` 只回滚实现了 `down` 的迁移；订单表连同索引与其中的订单一起删除。
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager
+            .drop_table(Table::drop().table(order::Entity).to_owned())
+            .await
+    }
 }

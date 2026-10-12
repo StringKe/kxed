@@ -133,10 +133,10 @@ async fn steps_and_rollbacks_keep_records_and_tables_in_step() {
 
     FAIL_TAGS_DOWN.store(true, Ordering::SeqCst);
     let failed = migrations.down(2).await.unwrap_err();
-    assert!(
-        failed.to_string().contains("scripted down failure"),
-        "{failed}"
-    );
+    let cause = failed.error.to_string();
+    assert!(cause.contains("scripted down failure"), "{cause}");
+    assert_eq!(failed.migration.as_deref(), Some(TAGS));
+    assert!(!failed.missing_down());
     // PostgreSQL 把已经回滚的 `links` 一起撤回；MySQL 系的 DROP TABLE 已隐式提交，`links` 保持已回滚。
     let expected = if mysql {
         [true, true, false]
@@ -144,6 +144,8 @@ async fn steps_and_rollbacks_keep_records_and_tables_in_step() {
         [true, true, true]
     };
     assert_eq!(records_match_tables(&db, &migrations).await, expected);
+    let left: &[&str] = if mysql { &[LINKS] } else { &[] };
+    assert_eq!(failed.rolled_back, names(left));
     if mysql {
         assert!(lock_is_free(&db).await, "the failed down kept the lock");
     }
@@ -165,4 +167,66 @@ async fn steps_and_rollbacks_keep_records_and_tables_in_step() {
     }
     let drop = format!("DROP TABLE {}_seaql", prefix());
     db.execute_unprepared(&drop).await.unwrap();
+}
+
+const ONE_WAY: &str = "m20261012_000001_create_one_way";
+
+/// 只实现 `up`：`down` 走 sea-orm-migration 的缺省实现。
+struct OneWay;
+
+impl MigrationName for OneWay {
+    fn name(&self) -> &str {
+        ONE_WAY
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for OneWay {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let sql = format!("CREATE TABLE {}_one_way (id INTEGER NOT NULL)", prefix());
+        let db = manager.get_connection();
+        db.execute_unprepared(&sql).await.map(drop)
+    }
+}
+
+struct OneWayMigrator;
+
+#[async_trait]
+impl MigratorTrait for OneWayMigrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(OneWay)]
+    }
+
+    fn migration_table_name() -> DynIden {
+        Alias::new(format!("{}_one_way_seaql", prefix())).into_iden()
+    }
+}
+
+/// 没有实现 `down` 的迁移按名字报出，记录与表都留在原处。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires KXED_SEAORM_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+async fn a_migration_without_down_is_reported_by_name_and_stays_applied() {
+    let db = Database::connect(server()).await.unwrap();
+    let lock = MigrationLock::new(format!("{}_nd", prefix()));
+    let ops = MigrationOps::of::<OneWayMigrator>();
+    let migrations = SeaOrmMigrations::new(Arc::new(db.clone()), lock, ops);
+    assert_eq!(migrations.up(None).await.unwrap(), names(&[ONE_WAY]));
+
+    let failed = migrations.down(1).await.unwrap_err();
+    assert!(failed.missing_down(), "{:?}", failed.error);
+    assert_eq!(failed.migration.as_deref(), Some(ONE_WAY));
+    assert!(failed.rolled_back.is_empty(), "{:?}", failed.rolled_back);
+    assert!(failed.to_string().contains("has no down()"), "{failed}");
+    let states = migrations.status().await.unwrap();
+    let still_applied = MigrationState {
+        name: ONE_WAY.to_owned(),
+        applied: true,
+    };
+    assert_eq!(states, [still_applied]);
+    assert!(table_exists(&db, "one_way").await);
+
+    for table in ["one_way", "one_way_seaql"] {
+        let drop = format!("DROP TABLE {}_{table}", prefix());
+        db.execute_unprepared(&drop).await.unwrap();
+    }
 }

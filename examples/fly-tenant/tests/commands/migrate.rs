@@ -1,0 +1,49 @@
+//! `migrate down`：示例的订单迁移与 Fly 的两条账户迁移都实现了 `down`，从最近执行的开始按逆序回滚。
+
+use super::{app, json, refused, seeded, statuses, text};
+use kxed::serde_json::Value;
+
+const ORDERS: &str = "m20261005_000001_orders";
+const DISABLED_COLUMN: &str = "m20261012_000001_fly_users_disabled";
+const ACCOUNT_TABLES: &str = "m20261011_000001_fly_account_tables";
+
+fn migrations(listed: &Value) -> Vec<String> {
+    let rows = listed.as_array().expect("one row per migration");
+    rows.iter()
+        .map(|row| row["migration"].as_str().expect("migration").to_owned())
+        .collect()
+}
+
+#[test]
+fn migrations_roll_back_newest_first_and_apply_again() {
+    let directory = seeded();
+    let run = |args: &[&str]| app(directory.path(), args, "");
+    // 回滚是破坏性命令：没有终端时不带 --force 不执行。
+    refused(&run(&["migrate", "down"]), 64, "--force");
+    let applied = statuses(directory.path());
+    assert_eq!(applied, ["applied", "applied", "applied"]);
+
+    // 最近执行的是订单表：回滚一步只删它，账户表与账户都在。
+    let one = json(&run(&["migrate", "down", "--force", "--json"]));
+    assert_eq!(migrations(&one), [ORDERS]);
+    let after_one = statuses(directory.path());
+    assert_eq!(after_one, ["applied", "applied", "pending"]);
+    json(&run(&["fly", "user", "show", "alice", "--json"]));
+
+    // 其余两条按逆序回滚：先删 `disabled` 列，再删五张账户表。
+    let down = ["migrate", "down", "--steps", "5", "--force", "--json"];
+    let rest = json(&run(&down));
+    assert_eq!(migrations(&rest), [DISABLED_COLUMN, ACCOUNT_TABLES]);
+    let after_all = statuses(directory.path());
+    assert_eq!(after_all, ["pending", "pending", "pending"]);
+    let show = run(&["fly", "user", "show", "alice"]);
+    assert_eq!(show.status.code(), Some(69), "{}", text(&show.stderr));
+    // 没有可回滚的迁移时以 0 结束，结果为空。
+    assert!(migrations(&json(&run(&down))).is_empty());
+
+    // 表随回滚删除，再迁移得到的是空表：之前的账户不在了。
+    json(&run(&["migrate", "up", "--json"]));
+    let again = statuses(directory.path());
+    assert_eq!(again, ["applied", "applied", "applied"]);
+    refused(&run(&["fly", "user", "show", "alice"]), 1, "alice");
+}

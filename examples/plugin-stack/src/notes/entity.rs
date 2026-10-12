@@ -1,5 +1,7 @@
 use kxed_plugin_seaorm::audit::{self, Audited, SqlDialect};
-use kxed_plugin_seaorm::sea_orm::sea_query::{ColumnDef, Table, TableCreateStatement};
+use kxed_plugin_seaorm::sea_orm::sea_query::{
+    ColumnDef, Table, TableCreateStatement, TableDropStatement,
+};
 use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
 
 pub const MAX_TITLE_BYTES: u32 = 200;
@@ -38,6 +40,10 @@ pub(crate) fn create_table(dialect: SqlDialect) -> TableCreateStatement {
         statement.col(column);
     }
     statement
+}
+
+pub(crate) fn drop_table() -> TableDropStatement {
+    Table::drop().table(Entity.table_name()).to_owned()
 }
 
 pub(crate) async fn visible(db: &DatabaseConnection, id: i64) -> Result<Option<Model>, DbErr> {

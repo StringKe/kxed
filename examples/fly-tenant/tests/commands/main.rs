@@ -2,6 +2,7 @@
 //! 内存库上的命令被拒绝。用真实进程验证，stdin、确认规则与退出码都是进程级的行为。
 
 mod members;
+mod migrate;
 mod totp;
 
 use kxed::serde_json::Value;

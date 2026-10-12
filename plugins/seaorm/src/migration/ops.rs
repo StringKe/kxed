@@ -1,4 +1,4 @@
-use super::{MigrationLock, SerializedMigration};
+use super::{MigrationLock, RollbackError, SerializedMigration};
 use sea_orm::{DatabaseConnection, DbErr};
 use sea_orm_migration::{MigrationStatus, MigratorTrait};
 use std::future::Future;
@@ -6,14 +6,14 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 type OpFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, DbErr>> + Send + 'a>>;
+type DownFuture<'a> = Pin<Box<dyn Future<Output = Result<Vec<String>, RollbackError>> + Send + 'a>>;
 
 /// `SeaOrmPlugin::migrate` 登记时把泛型 `M` 固定成函数指针，plugin 与 [`SeaOrmMigrations`] 都不必带类型参数。
 #[derive(Clone, Copy)]
 pub(crate) struct MigrationOps {
     pub(crate) up:
         for<'a> fn(&'a DatabaseConnection, MigrationLock, Option<u32>) -> OpFuture<'a, Vec<String>>,
-    pub(crate) down:
-        for<'a> fn(&'a DatabaseConnection, MigrationLock, u32) -> OpFuture<'a, Vec<String>>,
+    pub(crate) down: for<'a> fn(&'a DatabaseConnection, MigrationLock, u32) -> DownFuture<'a>,
     pub(crate) status: for<'a> fn(&'a DatabaseConnection) -> OpFuture<'a, Vec<MigrationState>>,
 }
 
@@ -44,12 +44,38 @@ fn down<M: MigratorTrait + 'static>(
     db: &DatabaseConnection,
     lock: MigrationLock,
     steps: u32,
-) -> OpFuture<'_, Vec<String>> {
+) -> DownFuture<'_> {
     Box::pin(async move {
-        SerializedMigration::begin(db, lock)
-            .await?
-            .roll_back::<M>(steps)
+        let migration = SerializedMigration::begin(db, lock)
             .await
+            .map_err(RollbackError::before_rollback)?;
+        let interrupted = match migration.roll_back::<M>(steps).await {
+            Ok(names) => return Ok(names),
+            Err(interrupted) => interrupted,
+        };
+        // 事务已经结束，这时读到的才是留在库里的状态：只有 DDL 隐式提交的后端会留下已回滚的迁移。
+        let rolled_back = match status::<M>(db).await {
+            Ok(states) => {
+                let pending = |name: &String| {
+                    states
+                        .iter()
+                        .any(|state| !state.applied && state.name == *name)
+                };
+                interrupted.planned.into_iter().filter(pending).collect()
+            }
+            Err(error) => {
+                crate::cause::warn(
+                    "migration status read failed after a rollback error",
+                    &error,
+                );
+                Vec::new()
+            }
+        };
+        Err(RollbackError {
+            migration: interrupted.migration,
+            rolled_back,
+            error: interrupted.error,
+        })
     })
 }
 
@@ -111,10 +137,10 @@ impl SeaOrmMigrations {
         (self.ops.up)(&self.connection, self.lock.clone(), steps).await
     }
 
-    /// 从最近执行的迁移开始回滚 `steps` 个，返回本次回滚的迁移名，最近的在前。
+    /// 从最近执行的迁移开始回滚 `steps` 个，返回本次回滚的迁移名，最近的在前。迁移要自己实现 `MigrationTrait::down`。
     /// # Errors
-    /// 与 [`Self::up`] 相同。
-    pub async fn down(&self, steps: u32) -> Result<Vec<String>, DbErr> {
+    /// 取锁、回滚或提交失败时返回 [`RollbackError`]，它指出失败的迁移与数据库里已经回滚的迁移。
+    pub async fn down(&self, steps: u32) -> Result<Vec<String>, RollbackError> {
         (self.ops.down)(&self.connection, self.lock.clone(), steps).await
     }
 }

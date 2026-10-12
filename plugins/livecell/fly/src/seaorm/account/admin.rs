@@ -7,6 +7,7 @@ use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
     valid_account_name, AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount,
 };
+use sea_orm::sea_query::Table;
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Schema, Set, SqlErr,
 };
@@ -31,6 +32,12 @@ async fn create<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result
     Ok(())
 }
 
+async fn discard<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result<(), DbErr> {
+    let mut table = Table::drop();
+    table.table(entity).if_exists();
+    db.execute(&table).await.map(drop)
+}
+
 /// 账户表只有用户名一个唯一键，冲突说明同名账户已存在；其余错误按存储不可用处理。
 fn taken_or_unavailable(error: DbErr) -> AccountError {
     if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) {
@@ -49,6 +56,15 @@ impl SeaOrmAccountService {
         create(db, membership::Entity).await?;
         create(db, login_limit::Entity).await?;
         create(db, recovery_code::Entity).await
+    }
+
+    /// 按建表的逆序删除五张表；已不存在的表跳过，回滚到一半重跑时不会卡在删过的表上。
+    pub(crate) async fn drop_tables<C: ConnectionTrait>(db: &C) -> Result<(), DbErr> {
+        discard(db, recovery_code::Entity).await?;
+        discard(db, login_limit::Entity).await?;
+        discard(db, membership::Entity).await?;
+        discard(db, user::Entity).await?;
+        discard(db, tenant::Entity).await
     }
 
     /// 租户已存在时保留原名，返回 `Ok`。
