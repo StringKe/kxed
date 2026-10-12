@@ -200,7 +200,9 @@ idempotent 档会让 handler 对外部系统的副作用可能执行多次。用
 
 ## 死信、优先级与队列
 
-失败后要人工处理的 Task 声明 `dead_letter`，重试用尽或不可重试的失败让它进入 `Dead`，按 `tasks.dead_letter_retention` 保留。日常处理用 binary 自带的[运维命令](09-commands.md)：`./app task dead list` 列出死信与失败原因，`./app task dead retry <id>` 重放一条，`./app task dead retry --all --name <task>` 重放一个声明的全部死信，`./app task dead purge <id>` 清理（终端上要确认，脚本里带 `--force`）。
+失败后要人工处理的 Task 声明 `dead_letter`，重试用尽或不可重试的失败让它进入 `Dead`，按 `tasks.dead_letter_retention` 保留。日常处理用 binary 自带的[运维命令](09-commands.md)：`./app task dead list` 列出死信与失败原因，`./app task dead retry <id>` 重放一条，`./app task dead retry --all --name <task>` 重放一个声明的死信，`./app task dead purge <id>` 清理（终端上要确认，脚本里带 `--force`）。
+
+`--all` 一次至多 10000 条，没处理完时结果带 `next`，用 `--all --after <next>` 续接，见[内建命令表](09-commands.md#内建命令)。
 
 要在自己的路由或命令里做同样的事时，入口在 `kxed::task::TaskService` 上：
 
@@ -224,7 +226,9 @@ async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
 
 `T::NAME` 来自 `kxed::task::TaskSpec`，它不在 prelude 里，用到 `NAME` 的文件先写 `use kxed::task::TaskSpec;`。
 
-内建的 `task dead retry --all` 就是上面的循环，它在命令进程里执行，不受 `server.http.handler_timeout`（默认 30s）约束；HTTP 路由每次请求只处理一页，把 `next` 交给调用方接着请求。`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，参数结构体写 `after: Option<DeadLetterCursor>` 就能原样往返。只重放一条时用 `requeue_dead(id)`，`id` 与 `lookup_task` 一样可以是 `TaskId` 或它的文本，文本不合法返回 400 `task_invalid_id`。
+内建的 `task dead retry --all` 跑的是同一个循环，但一次执行在 10000 条处停下并输出 `next`，下一次带 `--after <next>` 接着跑，以 0 退出不代表全部重放完。它在命令进程里执行，不受 `server.http.handler_timeout`（默认 30s）约束；HTTP 路由每次请求只处理一页，把 `next` 交给调用方接着请求。
+
+`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，参数结构体写 `after: Option<DeadLetterCursor>` 就能原样往返。只重放一条时用 `requeue_dead(id)`，`id` 与 `lookup_task` 一样可以是 `TaskId` 或它的文本，文本不合法返回 400 `task_invalid_id`。
 
 要先看原因再决定时用 `dead_letters(query)` 分页列出：每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻，翻页同样停在第一页定下的这一轮。每条死信的 `failure` 给出最后一次失败的 code 与文本；整页读取超过 `tasks.control_timeout` 时没读完的条目是 `None`，重读这一页即可。durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
 

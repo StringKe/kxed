@@ -200,7 +200,9 @@ To let clients resend submissions safely, take a stable idempotency key from the
 
 ## Dead letters, priorities and queues
 
-A Task whose failures need manual handling declares `dead_letter`; exhausted retries or non-retryable failures put it into `Dead`, kept for `tasks.dead_letter_retention`. Day to day, handle them with the [operations commands](09-commands.md) built into the binary: `./app task dead list` lists the dead letters and why they failed, `./app task dead retry <id>` replays one, `./app task dead retry --all --name <task>` replays every dead letter of one declaration, and `./app task dead purge <id>` removes one (it asks for confirmation on a terminal; scripts pass `--force`).
+A Task whose failures need manual handling declares `dead_letter`; exhausted retries or non-retryable failures put it into `Dead`, kept for `tasks.dead_letter_retention`. Day to day, handle them with the [operations commands](09-commands.md) built into the binary: `./app task dead list` lists the dead letters and why they failed, `./app task dead retry <id>` replays one, `./app task dead retry --all --name <task>` replays the dead letters of one declaration, and `./app task dead purge <id>` removes one (it asks for confirmation on a terminal; scripts pass `--force`).
+
+`--all` handles at most 10000 letters per run; when letters remain the result carries `next`, and `--all --after <next>` continues from it, see [the built-in command table](09-commands.md#built-in-commands).
 
 To do the same from your own routes or commands, the entry points are on `kxed::task::TaskService`:
 
@@ -224,7 +226,9 @@ async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
 
 `T::NAME` comes from `kxed::task::TaskSpec`, which is not in the prelude, so a file that uses `NAME` first writes `use kxed::task::TaskSpec;`.
 
-The built-in `task dead retry --all` is the loop above; it runs in the command process, which `server.http.handler_timeout` (30s by default) does not bound; an HTTP route handles one page per request and hands `next` to the caller for the following request. `DeadLetterCursor` is one opaque string in `Query` and `Json`, so a parameter struct with `after: Option<DeadLetterCursor>` round-trips it as is. To replay a single letter use `requeue_dead(id)`; like `lookup_task`, `id` is a `TaskId` or its text, and malformed text returns 400 `task_invalid_id`.
+The built-in `task dead retry --all` runs the same loop, but one run stops at 10000 letters and prints `next`, and the following run continues with `--after <next>`; exiting 0 does not mean every letter was replayed. It runs in the command process, which `server.http.handler_timeout` (30s by default) does not bound; an HTTP route handles one page per request and hands `next` to the caller for the following request.
+
+`DeadLetterCursor` is one opaque string in `Query` and `Json`, so a parameter struct with `after: Option<DeadLetterCursor>` round-trips it as is. To replay a single letter use `requeue_dead(id)`; like `lookup_task`, `id` is a `TaskId` or its text, and malformed text returns 400 `task_invalid_id`.
 
 To look at the causes before deciding, page through `dead_letters(query)`: each page holds at most `limit` letters (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it; paging stops at the round fixed by the first page as well. The `failure` of each dead letter gives the code and text of the last failure; when reading the page outlasts `tasks.control_timeout`, the letters not yet read have `None`, and reading the page again fills them in. Deliveries of durable subscribers are all named `kxed.event.durable` and their text names the subscriber and the Event, so read it to find and fix the cause before replaying. The alert `KxedTaskDeadLettered` reports records entering the dead letters.
 

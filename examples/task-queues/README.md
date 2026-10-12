@@ -46,11 +46,11 @@ cargo run --locked -p kxed-example-task-queues -- cron list
 |---|---|
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 按死信时刻升序分页，没翻完时末行给出 `next: <cursor>` |
 | `task dead retry <id>...` | 用同一声明、输入、幂等键与优先级接纳新 Task，输出新旧 id；旧 id 之后读作不存在 |
-| `task dead retry --all [--name <task>]` | 逐页重放到底；第一页由存储时钟定下这一轮，重放后再次失败的记录留到下一轮 |
+| `task dead retry --all [--name <task>] [--after <cursor>]` | 逐页重放，一次至多 10000 条，没处理完时带 `next`，用 `--all --after <next>` 续接；第一页由存储时钟定下这一轮，重放后再次失败的记录留到下一轮 |
 | `task dead purge <id>... --force` | 清理死信；非终端下必须带 `--force` |
 | `task list`、`cron list` | 每个声明的积压，以及两份报表计划与下次触发时间 |
 
-加 `--json` 时结果是一份 JSON 文档，分页结果是 `{"items": [...], "next": ...}`，时间字段写成 `*_ms`。命令清单、退出码与命令进程的结局见 [运维命令教程](../../docs/guide/09-commands.md)。需要远程 HTTP 运维接口时，可以在应用里自己写路由调用 `TaskService` 的死信 API，写法见 [后台任务教程的死信小节](../../docs/guide/04-tasks.md#死信优先级与队列)。
+加 `--json` 时结果是一份 JSON 文档，分页结果是 `{"items": [...], "next": ...}`，时间字段写成 `*_ms`。`next` 在 `task dead list` 里是下一页的起点，在 `task dead retry --all` 里是这一次没处理到的起点：它不为空时命令仍以 0 退出，脚本要判断 `next` 并带 `--after` 再跑，直到它为空。命令清单见 [运维命令教程的命令表](../../docs/guide/09-commands.md#内建命令)，退出码与命令进程的结局见同一篇。需要远程 HTTP 运维接口时，可以在应用里自己写路由调用 `TaskService` 的死信 API，写法见 [后台任务教程的死信小节](../../docs/guide/04-tasks.md#死信优先级与队列)。
 
 ## 验证
 
