@@ -113,3 +113,25 @@ impl Command for ReadFile {
         Ok(Record::new().field("bytes", bytes.len()).into())
     }
 }
+
+/// 报告命令进程的配置仓库里还有没有部署给出的集群身份。
+///
+/// 进程验证用它确认经环境变量给出的 `fabric.psk` 不进启动档命令；`token_set` 用同一读法读一个不被拿掉的键作对照。
+#[derive(Command)]
+#[command(name = "smoke identity")]
+pub(crate) struct Identity {}
+
+impl Command for Identity {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let repository = ctx.require_state::<kxed::config::ConfigRepository>()?;
+        let set = |key: &str| {
+            let value = repository.get::<Option<String>>(key);
+            value.is_ok_and(|value| value.is_some_and(|value| !value.is_empty()))
+        };
+        Ok(Record::new()
+            .field("psk_set", set("fabric.psk"))
+            .field("psk_accept_set", set("fabric.psk_accept"))
+            .field("token_set", set("smoke.token"))
+            .into())
+    }
+}

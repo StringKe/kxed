@@ -2,7 +2,7 @@
 
 `kxed-smoke` 是进程级验证 crate，不是发布的 framework package。它只有一个 binary：用 `#[kxed::main]` 入口和 `kxed::App` 注册 `GET /hi`，经 `App::run` 启动完整 facade runtime，收到 SIGTERM 或 Ctrl-C 后关闭。
 
-`tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。`/readyz` 返回 200 之后还要 `/pid` 等于子进程 pid 才算就绪，端口被其他进程占走时换端口重启。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。设置 `SMOKE_STALL=start` 或 `drain` 时 binary 额外注册一个卡在对应 hook 的 plugin：启动期收到 SIGTERM 必须回滚并以 0 退出，停机卡住时第二个 SIGTERM 必须在 5 秒内以非零码退出。`SMOKE_STALL=fail` 让一个 managed task 在 ready 之后失败，进程必须自行停机并以非零码退出；`fail-drain` 另外卡住 drain，停机中的第一个 SIGTERM 不得强制退出。`SMOKE_STALL=misconfigured` 让这个 plugin 的 `check_config` 失败：`config check`、`serve` 与启动档命令的退出码都必须是 78。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
+`tests/process.rs` 把这个 binary 作为真实子进程启动：HTTP 绑定一个空闲端口，业务 TCP、UDP 与 Fabric 绑定 `127.0.0.1:0`。`/readyz` 返回 200 之后还要 `/pid` 等于子进程 pid 才算就绪，端口被其他进程占走时换端口重启。测试要求 `/readyz`、`/healthz`、`/hi` 返回 200 与预期 body，未注册路径返回 404，SIGTERM 后退出码为 0。设置 `SMOKE_STALL=start` 或 `drain` 时 binary 额外注册一个卡在对应 hook 的 plugin：启动期收到 SIGTERM 必须回滚并以 0 退出，停机卡住时第二个 SIGTERM 必须在 5 秒内以非零码退出。`SMOKE_STALL=fail` 让一个 managed task 在 ready 之后失败，进程必须自行停机并以非零码退出；`fail-drain` 另外卡住 drain，停机中的第一个 SIGTERM 不得强制退出。`SMOKE_STALL=misconfigured` 让这个 plugin 的 `check_config` 失败：`config check`、`serve` 与启动档命令的退出码都必须是 78。`SMOKE_SECURITY` 设置时 binary 注册 `SecurityPlugin`（`kxed` 的 `security` feature），用同一组断言验证官方 plugin 的配置判定。它是 workspace 测试，由 `cargo xtask gate` 的 `test` 步骤运行。
 
 binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 用同一个 binary 执行命令并断言 stdout、stderr 与退出码：
 
@@ -14,6 +14,7 @@ binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 
 | Event `Settled` 与 `once`、`every_process`、`durable` 三个订阅，`POST /smoke/events/{order}` 发布；WebSocket 路由 `/smoke/ws` | `src/ledger.rs` | `event list`、`routes` |
 | 应用命令 `smoke greet <name> [--times <n>] [--shout]`（离线）、`smoke settle <order>`、`smoke hold`（停在执行中等待信号） | `src/commands.rs` | 离线与启动档、参数校验、`--env`、130 退出码 |
 | 只给出一种失败结局的命令：`smoke crash`（命令体 panic）、`smoke refuse`（返回 503）、`smoke read <path>`（离线，读不到文件时错误经 `?` 返回） | `src/commands.rs` | 退出码 70 与 69、`error:` 行带出 `?` 的原因；`SMOKE_STALL=start` 或 `drain` 下的 `smoke hold` 验证启动期信号的 130 与第二个信号的强制退出 |
+| 启动档命令 `smoke identity`：报告命令进程的配置仓库里还有没有 `fabric.psk` 与 `fabric.psk_accept` | `src/commands.rs` | 经环境变量给出的集群 PSK 不进命令进程 |
 | 应用配置段 `smoke`：`greeting`（缺省 `hello`）与 secret 字段 `token` | `src/settings.rs` | `config show` 脱敏、`config check` |
 | `SMOKE_PROBE` 设置时注册 `ProbePlugin`：plugin 命令 `probe ping`、`Plugin::routes` 声明的 `GET /smoke/probe`、`/stat` 段落 `probe` | `src/probe.rs` | 命令与路由只在 owner plugin 注册时出现 |
 

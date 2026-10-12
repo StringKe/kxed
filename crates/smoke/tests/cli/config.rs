@@ -1,6 +1,8 @@
 //! `config check`、`config show` 与离线应用命令：不监听、不打开 Task 存储；配置错误在预检与 serve 下都退出 78。
 
-use crate::support::{cli, cli_with, json_error, row_where, Running, Workdir, STALL_ENV};
+use crate::support::{
+    cli, cli_with, json_error, row_where, Running, Workdir, SECURITY_ENV, STALL_ENV,
+};
 
 const BAD_SURFACE: (&str, &str) = ("KXED__FABRIC__ALLOW_PROCESS_LOCAL", "caches");
 const SECRET: &str = "hunter2-must-not-print";
@@ -134,6 +136,83 @@ fn a_plugin_configuration_error_exits_78_in_the_check_serve_and_boot_commands() 
     let json = cli_with(&work, &["task", "list", "--json"], &misconfigured);
     json.expect_code(78);
     assert_eq!(json_error(&json)["code"], "config", "{json}");
+    assert!(!work.addr_file().exists());
+}
+
+/// 官方 plugin 的配置判定与应用 plugin 同一口径：Security 的 `redis` 限流后端缺连接池时，预检、`serve` 与启动档命令都以 78 结束。
+#[test]
+fn an_official_plugin_configuration_error_exits_78_in_the_check_serve_and_boot_commands() {
+    let work = Workdir::create();
+    let unbacked = [
+        (SECURITY_ENV, "1"),
+        ("KXED__SECURITY__RATE_LIMIT__BACKEND", "redis"),
+    ];
+    let reason = "security.rate_limit.backend = \"redis\" requires";
+    let report = cli_with(&work, &["config", "check"], &unbacked);
+    report.expect_code(78);
+    assert!(report.stdout.contains(reason), "{report}");
+
+    let mut serve = Running::spawn(&work, &[], &unbacked);
+    let status = serve.wait();
+    assert_eq!(status.code(), Some(78), "{}", serve.output());
+    assert!(serve.output().contains(reason), "{}", serve.output());
+
+    let listed = cli_with(&work, &["task", "list", "--json"], &unbacked);
+    listed.expect_code(78);
+    assert_eq!(json_error(&listed)["code"], "config", "{listed}");
+    assert!(!work.addr_file().exists());
+}
+
+/// 部署经环境变量给出的集群 PSK 不进启动档命令：离线的 `config show` 证明这一层确实有值，命令进程的配置仓库里已经没有；
+/// 同一读法读得到环境变量给出的 `smoke.token`，说明没有不是因为读不到。
+#[test]
+fn a_boot_command_drops_the_cluster_key_given_through_the_environment() {
+    const CLUSTER_PSK: &str = "cluster-psk-0123456789abcdef0123456789abcdef";
+    const PREVIOUS_PSK: &str = "previous-psk-0123456789abcdef0123456789abcdef";
+    let work = Workdir::create();
+    let cluster = [
+        ("KXED__FABRIC__PSK", CLUSTER_PSK),
+        ("KXED__FABRIC__PSK_ACCEPT", PREVIOUS_PSK),
+        ("KXED__SMOKE__TOKEN", SECRET),
+    ];
+    let shown = cli_with(&work, &["config", "show", "fabric", "--json"], &cluster);
+    shown.expect_code(0);
+    assert!(!shown.stdout.contains(CLUSTER_PSK), "{shown}");
+    let shown = shown.json();
+    for key in ["fabric.psk", "fabric.psk_accept"] {
+        let row = row_where(&shown, "key", key).unwrap_or_else(|| panic!("{key}: {shown}"));
+        assert_eq!(row["value"], "<redacted>", "{shown}");
+    }
+
+    let identity = cli_with(&work, &["smoke", "identity", "--json"], &cluster);
+    identity.expect_code(0);
+    assert!(!identity.stdout.contains(CLUSTER_PSK), "{identity}");
+    let identity = identity.json();
+    assert_eq!(identity["token_set"], true, "{identity}");
+    assert_eq!(identity["psk_set"], false, "{identity}");
+    assert_eq!(identity["psk_accept_set"], false, "{identity}");
+}
+
+/// HTTP 与 management 写成同一个地址是 transport 在绑定前拒绝的配置错误：预检与 `serve` 都以 78 结束，不报成端口被占用。
+#[test]
+fn serve_exits_78_when_two_listeners_share_an_address() {
+    let work = Workdir::create();
+    let picked = std::net::TcpListener::bind("127.0.0.1:0").expect("pick a port");
+    let shared = picked.local_addr().expect("picked address").to_string();
+    drop(picked);
+    let clash = [
+        ("KXED__SERVER__HTTP__BIND", shared.as_str()),
+        ("KXED__SERVER__MANAGEMENT__BIND", shared.as_str()),
+    ];
+    let reason = "both bind TCP";
+    let report = cli_with(&work, &["config", "check"], &clash);
+    report.expect_code(78);
+    assert!(report.stdout.contains(reason), "{report}");
+
+    let mut serve = Running::spawn(&work, &[], &clash);
+    let status = serve.wait();
+    assert_eq!(status.code(), Some(78), "{}", serve.output());
+    assert!(serve.output().contains(reason), "{}", serve.output());
     assert!(!work.addr_file().exists());
 }
 

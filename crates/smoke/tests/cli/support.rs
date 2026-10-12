@@ -18,6 +18,8 @@ pub const ROUTE_PROBE: &str = "/smoke/probe";
 pub const HOLD_MARKER: &str = "kxed-smoke: command holding";
 /// `SMOKE_STALL=start|drain` 让 binary 的 `Stall` plugin 卡在对应 hook 并写出下面的标记。
 pub const STALL_ENV: &str = "SMOKE_STALL";
+/// 设置后 binary 注册 `SecurityPlugin`，用来验证官方 plugin 的配置判定。
+pub const SECURITY_ENV: &str = "SMOKE_SECURITY";
 pub const START_STALLED: &str = "kxed-smoke: start stalled";
 pub const DRAIN_STALLED: &str = "kxed-smoke: drain stalled";
 /// 启动档命令进程在 info 级别写出的启动日志。

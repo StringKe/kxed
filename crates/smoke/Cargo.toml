@@ -13,7 +13,8 @@ task-mysql = ["kxed/task-mysql"]
 task-redis = ["kxed/task-redis"]
 
 [dependencies]
-kxed.workspace = true
+# `security` 只在 `SMOKE_SECURITY` 设置时注册 SecurityPlugin：`tests/cli/config.rs` 验证官方 plugin 的配置错误以 78 结束。
+kxed = { workspace = true, features = ["security"] }
 kxed-fabric = { workspace = true, features = ["testing"], optional = true }
 
 [dev-dependencies]

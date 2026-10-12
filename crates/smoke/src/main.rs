@@ -12,18 +12,17 @@ struct Stall {
 }
 
 impl Plugin for Stall {
-    /// `misconfigured` 是只凭构造参数就能判定的配置错误：预检、`serve` 与启动档命令要给出同一结论。
+    /// `misconfigured` 是只凭构造参数就能判定的配置错误：plugin 只写判定，预检、`serve` 与启动档命令由框架给出同一结论。
     fn check_config(&self, _probe: &ProcessLocalProbe) -> PluginResult {
         if self.phase == "misconfigured" {
-            return Err(PluginError::config(
-                "SMOKE_STALL=misconfigured: the smoke plugin rejects its configuration",
-            ));
+            return Err(
+                "SMOKE_STALL=misconfigured: the smoke plugin rejects its configuration".into(),
+            );
         }
         Ok(())
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        self.check_config(&ctx.process_local_probe()?)?;
         if self.phase == "start" {
             stall("start").await;
         }
@@ -102,6 +101,9 @@ async fn main() -> kxed::Result<()> {
     }
     if std::env::var_os(probe::ENV).is_some() {
         app = app.plugin(probe::ProbePlugin);
+    }
+    if std::env::var_os("SMOKE_SECURITY").is_some() {
+        app = app.plugin(kxed::plugins::security::SecurityPlugin::new());
     }
     #[cfg(feature = "fabric-failure")]
     if let Ok(message) = std::env::var(fabric_failure::ENV) {
