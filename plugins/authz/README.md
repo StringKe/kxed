@@ -65,9 +65,19 @@ effect = "allow"
 
 ## HTTP graph 与 service
 
-Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册一次 transform，同时覆盖 HTTP 和 WebSocket upgrade graph。请求路径含编码的 `/`、`.` 或 `..` 段、中间空段、残缺转义或解码后不是 UTF-8 时无法唯一解释，返回 400。public path 直接继续；缺少 primary guard 的 identity 返回 401，但 AuthPlugin 因该 guard 的认证存储故障标记了不可用时返回带 `Retry-After: 1` 的 503 并计入 `unavailable`；policy 拒绝返回 403，`GuardAccess` 故障或在 `GuardAccessRegistry` 登记的期限内未返回时返回带 `Retry-After: 1` 的 503（AuthPlugin 登记该 guard 的 `auth.stateful.operation_timeout`，`auth.guards.<guard>.stateful` 覆盖时取覆盖值）；`GuardAccess` 返回的角色或权限不符合 `Grants::new` 约束时返回 500 `authorization_invalid_grants`，不带 `Retry-After`；warn 日志记录 guard、故障类别、`timed_out`（超过登记期限为 true，来源返回错误为 false）、本次耗时 `elapsed` 与上一条日志之后省略的次数 `suppressed`，每个 guard 每 10 秒至多一条，逐请求次数看 `unavailable` 计数。handler 调用 `authorize` 或 `allows` 取 grants 使用同一期限，超时得到 `GrantsUnavailable`。
+Plugin 要求 `AuthCapability`，在 singleton `HttpStage::Authorization` 注册一次 transform，同时覆盖 HTTP 和 WebSocket upgrade graph。请求路径含编码的 `/`、`.` 或 `..` 段、中间空段、残缺转义或解码后不是 UTF-8 时无法唯一解释，返回 400。其余请求的结局：
 
-start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize(identity, object, action).await?`：拒绝时返回 `AuthorizationError::Forbidden`，转成 403 `forbidden`；要按结果分支时调用 `allows(identity, object, action).await?`，它返回 `Result<bool, AuthorizationError>`，拒绝时为 `Ok(false)`，`InvalidRequest` 与取 grants 的故障仍走 `Err`。两者的裁决相同；object 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，含字面 `?` 或 `#`（即带了 query 或 fragment）或无法唯一解码时返回 `InvalidRequest`。action 必须是大写 HTTP method，policy 中的 `*` 不能作为请求 action。axum 用 GET handler 响应没有单独注册的 HEAD，所以 `HEAD` 请求同时匹配 action 为 `GET` 和 `HEAD` 的 policy：deny GET 也拒绝 HEAD，allow GET 也放行 HEAD；action 为 `HEAD` 的 policy 不影响 GET。身份所属 guard 有 role 或 permission policy 并注册了 `GuardAccess` 时，每次裁决都调用它取角色与权限；只有 identity policy 的 guard 不调用。
+- public path 直接继续。
+- 缺少 primary guard 的 identity 返回 401，但 AuthPlugin 因该 guard 的认证存储故障标记了不可用时返回带 `Retry-After: 1` 的 503 并计入 `unavailable`。
+- policy 拒绝返回 403。
+- `GuardAccess` 故障或在 `GuardAccessRegistry` 登记的期限内未返回时返回带 `Retry-After: 1` 的 503（AuthPlugin 登记该 guard 的 `auth.stateful.operation_timeout`，`auth.guards.<guard>.stateful` 覆盖时取覆盖值）。
+- `GuardAccess` 返回的角色或权限不符合 `Grants::new` 约束时返回 500 `authorization_invalid_grants`，不带 `Retry-After`。
+
+warn 日志记录 guard、故障类别、`timed_out`（超过登记期限为 true，来源返回错误为 false）、本次耗时 `elapsed` 与上一条日志之后省略的次数 `suppressed`，每个 guard 每 10 秒至多一条，逐请求次数看 `unavailable` 计数。handler 调用 `authorize` 或 `allows` 取 grants 使用同一期限，超时得到 `GrantsUnavailable`。
+
+start 发布 `AuthorizationService`。handler 和第三方 plugin 可从 `RequestContext` 或 `AppState` 取得 service，并调用 `authorize(identity, object, action).await?`：拒绝时返回 `AuthorizationError::Forbidden`，转成 403 `forbidden`；要按结果分支时调用 `allows(identity, object, action).await?`，它返回 `Result<bool, AuthorizationError>`，拒绝时为 `Ok(false)`，`InvalidRequest` 与取 grants 的故障仍走 `Err`。两者的裁决相同；object 按 URL path 形式传入，与 HTTP layer 同样先解码再裁决，含字面 `?` 或 `#`（即带了 query 或 fragment）或无法唯一解码时返回 `InvalidRequest`。
+
+action 必须是大写 HTTP method，policy 中的 `*` 不能作为请求 action。axum 用 GET handler 响应没有单独注册的 HEAD，所以 `HEAD` 请求同时匹配 action 为 `GET` 和 `HEAD` 的 policy：deny GET 也拒绝 HEAD，allow GET 也放行 HEAD；action 为 `HEAD` 的 policy 不影响 GET。身份所属 guard 有 role 或 permission policy 并注册了 `GuardAccess` 时，每次裁决都调用它取角色与权限；只有 identity policy 的 guard 不调用。
 
 每个 guard 的 policy 在 startup 按 principal 与 object 建索引。一次裁决只查身份的 subject、grouping 角色、`GuardAccess` 角色与权限对应的条目，在请求路径本身、`/` 和每个 `/` 前的前缀上查找，不遍历其他 principal 的 policy，也不按请求缓存结果；因此请求路径是否出现过不影响耗时。读路径只读不可变索引，没有锁。
 

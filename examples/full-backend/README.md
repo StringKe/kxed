@@ -99,7 +99,16 @@ WebSocket endpoint 是 `ws://127.0.0.1:8080/ws`，握手必须带 `Authorization
 
 `/compute` 去掉首尾空白后接受最多 1024 个 Unicode character，每个字符一个 Normal child，不足 64 个时补空 child，先完成一次 Map，再完成一次 MapReduce。1024 与 `config/tasks.toml` 的 `tasks.map.per_root_children = 1024` 一致，Task 的 `max_input` 与 `max_result` 按 1024 个 4 字节字符及其大写展开留足；超过 1024 个字符在提交前返回 413。两次图任务都使用持久 Task API，`tasks.map.per_root_in_flight = 32` 限制每张图同时运行的子任务。MapReduce 按输入顺序组合文本，响应的 `x-kxed-mapper-pids` header 给出实际参与子任务执行的不同 OS PID 数。`/jobs/{uid}` 缺省即时排队；`delay_ms=1..=60000` 使用一次延时调度并在接纳后返回 `queued`，`delay_ms=0` 与超过 60000 的值返回 400，report 编码后超过 `DeliverReport` 的 4096 字节上限返回 413。
 
-Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503（带 `Retry-After: 1`）。只有 503 表示这次提交确定没有写入、可以直接重试。存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。`GET /tasks/{task_id}` 查到即已接纳，但确认未知的窗口内 404 不是最终结论：SQLite group commit 中已经开始的批次会等落盘恢复后才提交，这时才查得到。带键的提交在 504 后直接用原 `Idempotency-Key` 重提即可，存储按键返回已落盘的 Task，不会产生第二个；原写入确实没有落盘时，重提接纳一个新 TaskId，此后原 id 一直 404。键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，`GET` 一直 404，原 Task 要用同键重提取回。`/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受可选的 `Idempotency-Key` 请求头（可见 ASCII，按 Task 声明分域，`IdempotencyKeyHeader` 按调用方加作用域前缀，格式与长度上限见 [教程的幂等键请求头](../../docs/guide/02-http.md#幂等键请求头)，非法时 400）；不带它的提交在 504 后只能查询，盲目重发可能执行两次。Cron 的 `CronCommitUnknown` 同样回 504，schedule id 由内容派生，原样重提是幂等的。
+Task 提交错误按类别映射：参数或触发器非法 400，超出声明容量 413，幂等键冲突 409，接纳关闭、接纳超时与存储不可用 503（带 `Retry-After: 1`）。只有 503 表示这次提交确定没有写入、可以直接重试。
+
+存储确认丢失（`CommitUnknown`）时 Task 可能已经接纳，返回不带 `Retry-After` 的 504，响应体是 `{"error":"commit_unknown","message":"task commit outcome is unknown","task_id":"<TaskId>"}`。`GET /tasks/{task_id}` 查到即已接纳，但确认未知的窗口内 404 不是最终结论：SQLite group commit 中已经开始的批次会等落盘恢复后才提交，这时才查得到。
+
+504 之后的处理：
+
+- 带键的提交在 504 后直接用原 `Idempotency-Key` 重提即可，存储按键返回已落盘的 Task，不会产生第二个；原写入确实没有落盘时，重提接纳一个新 TaskId，此后原 id 一直 404。
+- 键已经落在某个 Task 上时，再次提交得到的 504 里的 `task_id` 只是这次提交的候选 id，`GET` 一直 404，原 Task 要用同键重提取回。
+- `/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受可选的 `Idempotency-Key` 请求头（可见 ASCII，按 Task 声明分域，`IdempotencyKeyHeader` 按调用方加作用域前缀，格式与长度上限见 [教程的幂等键请求头](../../docs/guide/02-http.md#幂等键请求头)，非法时 400）；不带它的提交在 504 后只能查询，盲目重发可能执行两次。
+- Cron 的 `CronCommitUnknown` 同样回 504，schedule id 由内容派生，原样重提是幂等的。
 
 每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron("* * * * * *", CronTick)` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试在提交点用 `.retry(RetryPolicy::..)` 设置，业务副作用使用稳定幂等键（`.key(..)`）处理恢复和重试。`AuditEvent` 的订阅者把 `full_backend_audit_events_total` 加一，这个 counter 在本进程首次计数后出现在 `/metrics`。
 
@@ -140,7 +149,13 @@ curl --fail -H "authorization: Bearer $operator" http://127.0.0.1:8080/rooms/alp
 
 提交失败（接纳关闭、接纳超时、存储不可用或提交结果未知）时，封盘的回合留在房间里，下一次 tick 用同一回合号、同一金额和同一幂等键 `settle-room:{fence}:{round}:{room}` 重交；已经提交成功的那次由幂等键复用，不会产生第二个结算。`fence` 取 `ResidentCtx::fence()`：回合号每次激活从 1 重来，fence 让新激活的回合不会撞上前一次激活在结果保留期内的记录。提交成功后该回合进入待回执集合。
 
-`SettleRoom` 提交时带 `.affinity(TaskAffinity::new(GameRoom::NAME, room_id))`：namespace 取该 Resident 的名字 `NAME`（缺省是类型名 `GameRoom`）、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。Task 回写用 `Settled { fence, round, amount }` 消息（`GameRoom` 为 `Score`、`Settled`、`Snapshot` 三种消息各实现一个 `Handles`，`call(Snapshot)` 直接拿到 `RoomSnapshot`），房间按 `(fence, round)` 精确去重：待回执集合里的回合入账一次并移出，迟到的旧回合照常入账，重放、未知回合与其他激活的回执被忽略，入账金额取房间自己记下的值。`SettleRoom` 配置 `RetryPolicy::fixed(5, 1s).idempotent()`：确定未执行的失败与结果未知的失败都重试（房间按 `(fence, round)` 去重，重复回执被忽略），`call` 在重试预算内仍失败时 Task 以 Failed 结束，该回合留在待回执集合里；房间 id 非法（400）与 Resident 返回的其他 `Settled` 错误首次即结算，不耗尽重试预算。tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每次 tick 最多重交一个：结果保留期（`tasks.results.ttl`）内重交只拿回已失败的旧句柄，保留期过后才真正重跑，回执到达后该回合移出集合。房间归属迁移后这些内存记账随旧激活一起丢失；真实业务应把回合持久化，由新激活从存储读回。房间 id 最多 200 字节，保证幂等键不超过 256 字节。
+`SettleRoom` 提交时带 `.affinity(TaskAffinity::new(GameRoom::NAME, room_id))`：namespace 取该 Resident 的名字 `NAME`（缺省是类型名 `GameRoom`）、key 取房间 id，框架用与 Resident 相同的 HRW 判据算出目标进程，于是结算 Task 与房间落在同一个进程，回写房间状态不跨进程。
+
+Task 回写用 `Settled { fence, round, amount }` 消息（`GameRoom` 为 `Score`、`Settled`、`Snapshot` 三种消息各实现一个 `Handles`，`call(Snapshot)` 直接拿到 `RoomSnapshot`），房间按 `(fence, round)` 精确去重：待回执集合里的回合入账一次并移出，迟到的旧回合照常入账，重放、未知回合与其他激活的回执被忽略，入账金额取房间自己记下的值。
+
+`SettleRoom` 配置 `RetryPolicy::fixed(5, 1s).idempotent()`：确定未执行的失败与结果未知的失败都重试（房间按 `(fence, round)` 去重，重复回执被忽略），`call` 在重试预算内仍失败时 Task 以 Failed 结束，该回合留在待回执集合里；房间 id 非法（400）与 Resident 返回的其他 `Settled` 错误首次即结算，不耗尽重试预算。
+
+tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每次 tick 最多重交一个：结果保留期（`tasks.results.ttl`）内重交只拿回已失败的旧句柄，保留期过后才真正重跑，回执到达后该回合移出集合。房间归属迁移后这些内存记账随旧激活一起丢失；真实业务应把回合持久化，由新激活从存储读回。房间 id 最多 200 字节，保证幂等键不超过 256 字节。
 
 两类调用方都没有重试循环：HTTP handler 与结算 Task 都是直接 `call`。成员变化窗口里的 `Unavailable` 与 `Busy` 由 `residents.call_retry`（见 `config/residents.toml`）在同一个调用 deadline 内吸收；重试次数没用完也不会为了重试而超时。到达 handler 的 `Unavailable` 因此是「当前确实没有可用 owner」，与 `Busy`、`Superseded`、`Closed` 一样按 503 交给调用方退避，这些错误都证明本次调用没进 handler。`Timeout` 返回 504，`Interrupted` 与 `ReplyUndeliverable` 返回 502：owner 可能已经执行，`score` 没有幂等键，客户端按 503 重发会让同一笔得分入账两次，滚动发布时的在途请求正是这种情况。
 
