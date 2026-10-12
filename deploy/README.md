@@ -279,7 +279,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 - 只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。
 - full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 是 [`entrypoint.sh`](../examples/full-backend/entrypoint.sh)，容器要启动服务时先运行同一个 binary 的 `config check`，命令行上的全局选项原样带进预检，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告后退出；传运维命令（如 `docker run <image> task list`、`about`）或 `--help`、`--version` 时直接 `exec`，不预检，stdout 只有命令的结果，配置有误时离线命令照样能用。
 - 自有应用要在启动时预检，把这个脚本与 Dockerfile 里的 `COPY`、`ENTRYPOINT` 两行一起复制，改掉脚本里的 binary 路径。
-- EC2 unit 用一条 `ExecStartPre=/opt/kxed/bin/kxed-full-backend config check` 做同一件事。
+- EC2 unit 在 `ExecStart` 里做同一件事：先运行 `config check`，通过后 `exec` 服务；配置错误时主进程的退出状态是 78，`RestartPreventExitStatus=78` 不让 systemd 重启它，见 [EC2 部署](ec2/README.md#存活探测与自动重启)。
 
 ### 改造清单
 

@@ -161,11 +161,18 @@ require_match '^USER 10001:10001$' examples/full-backend/Dockerfile
 require_match '^ENV MALLOC_ARENA_MAX=2 \\$' examples/full-backend/Dockerfile
 # shellcheck source=tests/deploy/static-entrypoint.sh
 source tests/deploy/static-entrypoint.sh
-require_match '^ExecStartPre=/opt/kxed/bin/kxed-full-backend config check$' deploy/ec2/kxed.service
+# 预检在主进程里、78 不重启：预检写成 ExecStartPre 时 RestartPreventExitStatus 管不到它，配置错误会每 2 秒重跑。
+require_match "^ExecStart=/bin/sh -c '/opt/kxed/bin/kxed-full-backend config check && exec /opt/kxed/bin/kxed-full-backend'$" deploy/ec2/kxed.service
+require_match '^Restart=on-failure$' deploy/ec2/kxed.service
+require_match '^RestartPreventExitStatus=78$' deploy/ec2/kxed.service
+if rg -n '^ExecStartPre=.*config check' deploy/ec2/kxed.service; then
+  echo "FAIL: kxed.service must run config check inside ExecStart: RestartPreventExitStatus only reads the main process exit status" >&2
+  exit 1
+fi
 # 命令进程用服务的凭据执行同一份代码：unit 里除启动、重启、停机与内存上限之外的每一项，
 # 包装脚本都按同样的顺序带上，否则命令读到另一份配置，或在没有沙箱的 unit 里运行。
 unit_properties="$(sed -n '/^\[Service\]$/,/^\[Install\]$/p' deploy/ec2/kxed.service \
-  | rg -v '^(\[|$|Type=|ExecStartPre=|ExecStart=|Restart=|RestartSec=|MemoryMax=|KillSignal=|TimeoutStopSec=)')"
+  | rg -v '^(\[|$|#|Type=|ExecStartPre=|ExecStart=|Restart=|RestartSec=|RestartPreventExitStatus=|MemoryMax=|KillSignal=|TimeoutStopSec=)')"
 command_properties="$(rg --only-matching --replace '$1' -- '--property=(\S+)' deploy/ec2/kxed-command.sh)"
 if [[ "$unit_properties" != "$command_properties" ]]; then
   diff <(printf '%s\n' "$unit_properties") <(printf '%s\n' "$command_properties") >&2 || true

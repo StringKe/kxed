@@ -75,7 +75,7 @@ sudo install -d -o root -g kxed -m 0750 /etc/kxed/config/environments/production
 
 overlay 还必须提供 full-backend 的生产取值，包括 `database.toml` 的业务数据库 URL、`session.toml` 的 cookie 保护密钥和 `auth.toml` 的 JWT 签名密钥；多实例对外服务 HTTP 的 preset 同时提供 `redis.toml`（见下文）。业务数据库和 Task 数据源分别配置。生产密钥由部署方生成并保密安装，不能沿用示例密钥。EC2 proxy smoke 在本机测试容器使用同一布局：复制 `examples/full-backend/config` 作为基础层，把 `tasks-local.toml` 与本次随机生成的 `auth.toml` 放进 production overlay，并经环境注入本次随机生成的 session cookie 密钥。
 
-`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/auth.toml` 可读，再运行同一个 binary 的 `config check` 预检全部配置，密钥缺失或为空时预检把 `config check: FAIL` 报告写进 journal，服务不启动。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
+`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）是 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等受保护路由的 HS256 签名密钥，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)。unit 用 `ExecStartPre` 检查 `${KXED_CONFIG_DIR}/environments/${KXED_ENV}/auth.toml` 可读，`ExecStart` 先运行同一个 binary 的 `config check` 预检全部配置再启动服务，密钥缺失或为空时预检把 `config check: FAIL` 报告写进 journal，服务不启动，也不自动重启（见[存活探测与自动重启](#存活探测与自动重启)）。同一 target group 后的全部实例必须写入同一把密钥，签发 token 的服务持有同一把密钥：
 
 ```bash
 key="$(openssl rand -base64 48 | tr -d '\n')"
@@ -239,6 +239,15 @@ curl --fail http://127.0.0.1/readyz
 已读入的 HTTP 请求体合计受 `server.http.max_in_flight_body_bytes` 约束，默认 64MiB，按 [Kubernetes 部署的内存公式](../k8s/README.md#内存上限) 计入 `MemoryMax`。调大 `server.http.max_body_bytes` 接收上传时按「并发上传数 × `max_body_bytes`」设置这项预算，并同步调大 `MemoryMax`。
 
 ## 存活探测与自动重启
+
+配置错误不重启。`ExecStart` 是 `/bin/sh -c '<binary> config check && exec <binary>'`：预检与服务是同一个主进程，预检不通过或服务启动时发现配置错误，主进程的退出状态都是 78（含义见[配置预检](../../docs/CONFIGURATION.md#配置预检)），`RestartPreventExitStatus=78` 让 systemd 把 unit 留在 failed，不每 2 秒重跑一遍预检。预检写成 `ExecStartPre` 时这条属性不起作用，systemd 只按主进程的退出码判断。改好配置后手动启动：
+
+```bash
+journalctl -u kxed -n 50          # 读 config check: FAIL 报告
+sudo systemctl start kxed
+```
+
+其他非零退出码（崩溃、OOM、配置以外的启动失败）仍按 `Restart=on-failure` 在 2 秒后重启。78 不重启这一条的依据是 systemd 源码与手册，没有在 systemd 主机上运行过，见 [已知问题](../../docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)。
 
 `Restart=on-failure` 只处理进程退出。进程卡死但不退出时，systemd 看不到异常，N=1 也没有其他节点接管。应用不实现 sd_notify，`WatchdogSec` 无从收到心跳，设置后 systemd 会在超时后杀掉健康的进程，所以 `kxed.service` 不设它。存活探测改由独立的 `kxed-liveness.timer` 与 `kxed-liveness.service` 承担：
 
