@@ -43,7 +43,28 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - `kxed::logging`：日志设置，`run()` 默认按它安装，见第 18.3 节。
 - `kxed::testing`（feature `testing`）：`PluginHarness`、`TestApp`、`TestApp` 缺省使用的测试配置 `config()` 与 Unix 上的多进程 `TestCluster`。
 
-公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：core 的 `Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`；facade 的 `EmitError`、`DispatchError`、`LoggingError` 与 `testing` 的 `TestWsError`；resident 的 `ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`、`ResidentSettingsError`；Task 的 `TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`、`MapEmitError`、`TaskStoreError`、`TaskKeyError`、`TaskOptionsError`、`TaskRegistryError`、`TaskRegistrationError`、`TaskServiceError`、`TriggerError`、`TaskFailure` 与 `TaskOutputError`；Event 的 `EventJsonError`；Presence 的 `PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`；Fabric 交给 Presence 适配的 `UserPushError`；Security 的 `SecurityReject`、`RateLimitError`；plugin 的 `ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`；Livecell 的 `DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）；i18n 的 `I18nError`（`kxed-i18n`）；Fly 的 `AccountError`、`StoreError`。`TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。内部合同的错误包括 livecell runtime 与 host adapter 之间的 `RuntimeError`、`ProtocolError`（应用只按 `LIVECELL.md` 列出的变体判断，host adapter 穷尽匹配以免漏映射状态码），Presence 的 `FrameJsonError`、`FrameDeliveryError` 与 `FrameSink` 的 `FrameSendError`，`#[doc(hidden)]` 的 `EventWireError`、`HandleFailure`、`DispatchRemoteError`，Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`，以及 Fabric 的 `AskHandlerError` 与 `ConfigError`。
+公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂。带属性的类型按所属列出：
+
+- core：`Reject`、`PushError`、`GuardNameError`、`IdentitySetError`、`IdentityError`、`AuditError`、`GrantsError`、`AccessError`、`PluginHarnessError`、`PluginError`、`ConfigError`
+- facade：`EmitError`、`DispatchError`、`LoggingError` 与 `testing` 的 `TestWsError`
+- resident：`ResidentCallError`、`ResidentError`、`ResidentRegistrationError`、`ResidentIdError`、`WireError`、`ResidentSettingsError`
+- Task：`TaskSubmitError`、`TaskStatusError`、`ResultReadError`、`TaskControlError`、`TaskLookupError`、`CronScheduleError`、`CronReadError`、`CronTriggerError`、`CronControlError`、`CronLookupError`、`CronReconcileError`、`MapEmitError`、`TaskStoreError`、`TaskKeyError`、`TaskOptionsError`、`TaskRegistryError`、`TaskRegistrationError`、`TaskServiceError`、`TriggerError`、`TaskFailure` 与 `TaskOutputError`
+- Event：`EventJsonError`
+- Presence：`PresenceStartError`、`PresenceShutdownError`、`TopicMembersError`、`BroadcastError`
+- Fabric 交给 Presence 适配：`UserPushError`
+- Security：`SecurityReject`、`RateLimitError`
+- plugin：`ObjectStoreError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError`、`CsrfError`、`CacheError`、`SearchError`
+- Livecell：`DocumentError`、`I18nError`（`kxed-livecell`）、`AssetDirError`、`AddressError`、`MountError`（应用的页面注册与 Fly 路由表返回它）
+- i18n：`I18nError`（`kxed-i18n`）
+- Fly：`AccountError`、`StoreError`
+
+`TaskOutcome` 的五个终态、Task 取消的结局 `CancelOutcome` 与 `CronCancelOutcome`、Fabric SPI 的 wire 枚举，以及框架内部合同的错误不加属性：前两类是封闭的业务结局，wire 枚举由 wire golden 锁定。内部合同的错误包括：
+
+- livecell runtime 与 host adapter 之间的 `RuntimeError`、`ProtocolError`（应用只按 `LIVECELL.md` 列出的变体判断，host adapter 穷尽匹配以免漏映射状态码）
+- Presence 的 `FrameJsonError`、`FrameDeliveryError` 与 `FrameSink` 的 `FrameSendError`
+- `#[doc(hidden)]` 的 `EventWireError`、`HandleFailure`、`DispatchRemoteError`
+- Task 与 Mesh 的 SPI 错误 `RemoteExecuteError`、`CronHandoffError`、`MeshHandlerError`、`MeshAskError`
+- Fabric 的 `AskHandlerError` 与 `ConfigError`
 
 `kxed::prelude` 只导出写 handler、Task、Resident 与监听服务时常用的名字，名单见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)；扩展 trait 以 `as _` 匿名引入，只带方法、不占用户命名空间。名单收窄是有意的：prelude 名字一多就会与应用自己的类型撞名，冷门名字从对应主题模块引入不增加成本。`AppCtxAccess` 也以 `as _` 引入，`Ws`、`TaskCtx`、`ResidentCtx` 等全部上下文因此直接写 `ctx.state`、`ctx.require_state`、`ctx.config`；它是对 `AsRef<AppCtx>` 的 blanket impl 而不是 `Deref<Target = AppCtx>`，因为 `TaskCtx` 与 `ResidentCtx` 里的 `AppCtx` 不带请求，`Deref` 会让 `ctx.identity()` 在 Task 里编译通过却静默返回 `None`。它明确不导出 `NodeId`、`Dest`、`Envelope`、`tell`、`ask` 或 steal API，`prelude_no_internal` trybuild 用例锁住这一点。`kxed::Result` 也不进入 prelude，避免覆盖标准 Result。
 

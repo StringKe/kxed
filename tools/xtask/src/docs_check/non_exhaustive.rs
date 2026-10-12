@@ -33,6 +33,7 @@ pub const EXEMPT: &[&str] = &[
     "TokenScope",
     "UnavailableCause",
 ];
+const ITEM: &str = "- ";
 const LOOKAHEAD: usize = 12;
 
 /// 源码里带 `#[non_exhaustive]` 的 `pub enum` 与 `pub struct` 名；`pub(crate)` 等受限可见性不算公开。
@@ -90,7 +91,7 @@ fn item<'a>(lines: &[&'a str]) -> Option<(&'static str, &'a str)> {
     None
 }
 
-/// 清单段落所在行，前半句列带属性的类型，第一个句号之后列刻意不加属性的类型。
+/// 清单引导行所在行。引导行与紧随的列表列带属性的类型，其后的下一段与它的列表列刻意不加属性的类型。
 #[derive(Debug)]
 pub struct Listed {
     pub line: usize,
@@ -99,16 +100,33 @@ pub struct Listed {
 }
 
 pub fn listed(design: &str) -> Option<Listed> {
-    let (index, text) = design
-        .lines()
-        .enumerate()
-        .find(|(_, line)| line.starts_with(OPENING))?;
-    let (marked, unmarked) = text.split_once('。').unwrap_or((text, ""));
+    let lines: Vec<&str> = design.lines().collect();
+    let index = lines.iter().position(|line| line.starts_with(OPENING))?;
+    let (marked, rest) = block(&lines[index..]);
+    let (unmarked, _) = block(rest);
     Some(Listed {
         line: index + 1,
-        marked: type_names(marked),
-        unmarked: type_names(unmarked),
+        marked: type_names(&marked),
+        unmarked: type_names(&unmarked),
     })
+}
+
+/// 第一个非空行与它后面的列表项，中间可以有空行；返回这一块的文字与其后的行。
+fn block<'a>(lines: &'a [&'a str]) -> (String, &'a [&'a str]) {
+    let start = lines
+        .iter()
+        .position(|line| !line.trim().is_empty())
+        .unwrap_or(lines.len());
+    let Some((lead, rest)) = lines[start..].split_first() else {
+        return (String::new(), &[]);
+    };
+    let end = rest
+        .iter()
+        .position(|line| !(line.trim().is_empty() || line.starts_with(ITEM)))
+        .unwrap_or(rest.len());
+    let mut text = vec![*lead];
+    text.extend(&rest[..end]);
+    (text.join("\n"), &rest[end..])
 }
 
 fn type_names(text: &str) -> BTreeSet<String> {

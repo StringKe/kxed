@@ -35,7 +35,7 @@ fn marked_with_exemptions(source: &str) -> Marked {
 }
 
 fn design(listed: &str, exempt: &str) -> String {
-    format!("# Design\n\n公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：{listed}。{exempt}不加属性，见 `LIVECELL.md`。\n")
+    format!("# Design\n\n公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂：\n\n- {listed}\n\n{exempt}不加属性，见 `LIVECELL.md`。\n")
 }
 
 #[test]
@@ -50,9 +50,9 @@ fn the_scan_reads_public_items_after_stacked_attributes() {
 }
 
 #[test]
-fn the_list_splits_at_the_first_full_stop() {
+fn the_items_after_the_lead_line_are_marked_and_the_next_paragraph_is_unmarked() {
     let text = design(
-        "core 的 `PushError`、`ResidentSettingsError`",
+        "core：`PushError`、`ResidentSettingsError`",
         "`TaskOutcome` 与 Fabric 的 `ConfigError` ",
     );
     let listed = listed(&text).unwrap();
@@ -60,6 +60,21 @@ fn the_list_splits_at_the_first_full_stop() {
     assert_eq!(
         listed.marked.iter().collect::<Vec<_>>(),
         ["PushError", "ResidentSettingsError"]
+    );
+    assert_eq!(
+        listed.unmarked.iter().collect::<Vec<_>>(),
+        ["ConfigError", "TaskOutcome"]
+    );
+}
+
+#[test]
+fn both_blocks_span_their_list_items_and_stop_at_the_following_paragraph() {
+    let text = "公开错误类型统一是 `#[non_exhaustive]`：\n\n- core：`PushError`\n- Task：`TaskStoreError`\n\n`TaskOutcome` 不加属性，内部合同的错误包括：\n\n- Fabric 的 `ConfigError`\n\n另一段提到的 `LaterError` 不属于清单。\n";
+    let listed = listed(text).unwrap();
+    assert_eq!(listed.line, 1);
+    assert_eq!(
+        listed.marked.iter().collect::<Vec<_>>(),
+        ["PushError", "TaskStoreError"]
     );
     assert_eq!(
         listed.unmarked.iter().collect::<Vec<_>>(),
