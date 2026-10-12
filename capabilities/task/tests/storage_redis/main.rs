@@ -6,6 +6,7 @@ mod clock_jump;
 mod config;
 mod contract;
 mod cron;
+mod cron_catalog;
 mod cron_named;
 mod cron_upgrade;
 mod dead_letter_replay;
@@ -24,6 +25,8 @@ mod retention;
 mod store;
 mod support;
 
+#[path = "../storage_sql/cron_catalog_scenario.rs"]
+mod cron_catalog_scenario;
 #[path = "../storage_sql/cron_model/mod.rs"]
 mod cron_model;
 #[path = "../storage_sql/dead_letter_round/mod.rs"]

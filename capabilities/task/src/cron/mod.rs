@@ -49,7 +49,8 @@ pub struct CronScheduleRow {
 }
 
 /// 跨声明的一页计划，按 id 升序。`next` 只在后面还有时给出；
-/// `undeclared_listed` 为假表示没有列遗留计划：请求只要一个声明，或这个存储后端只能按声明枚举。
+/// `undeclared_listed` 为假表示没有列遗留计划：持久模式下请求只要一个声明，或这个存储后端只能按声明枚举。
+/// 显式内存模式的计划都有声明，没有遗留可列，这个字段恒为真，只要一个声明时也是。
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CronSchedulePage {

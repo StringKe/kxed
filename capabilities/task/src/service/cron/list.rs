@@ -98,7 +98,7 @@ impl TaskService {
             .ok_or_else(|| CronReadError::UnknownTask(task.to_owned()))
     }
 
-    /// 显式内存模式：本进程持有的计划都有声明，没有遗留。
+    /// 显式内存模式：本进程持有的计划都有声明，没有遗留，`undeclared_listed` 恒为真。
     fn held_page(
         &self,
         declared: &[StoredTaskType],
