@@ -135,7 +135,7 @@ fn keys(page: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
-/// `search dead list` 按 id 分页，还有下一页时 `next` 是续读的 id；`search dead retry` 把全部 dead letter 放回 outbox。
+/// `search dead list` 按 id 分页，还有下一页时 `next` 是续读的 id；`search dead retry` 把 dead letter 放回 outbox，一次有上界、按 `next` 续接。
 #[tokio::test]
 async fn dead_letters_are_listed_in_pages_and_requeued_from_the_command_line() {
     let dir = tempfile::tempdir().unwrap();
@@ -175,11 +175,21 @@ async fn dead_letters_are_listed_in_pages_and_requeued_from_the_command_line() {
     seen.sort();
     assert_eq!(seen, ["1", "2", "3"]);
 
+    // 一次重放有上界：读满上界且后面还有时停下并给出 `next`，从它续接；重放过的不再是 dead letter。
+    let second = first["items"][1]["id"].as_u64().expect("id");
+    let bounded = search.replay_dead_letters(Poison::INDEX, None, 2).await;
+    assert_eq!(
+        (bounded.replayed, bounded.next, bounded.error),
+        (2, Some(second), None)
+    );
     let retry = ["search", "dead", "retry"];
-    let retried = run(&ctx, &retry, &poison_args("2")).await.unwrap();
+    let mut resumed = poison_args("2");
+    resumed.push("after", second.to_string().as_str());
+    let retried = run(&ctx, &retry, &resumed).await.unwrap();
+    assert!(!retried.is_failed());
     assert_eq!(
         retried.to_json(),
-        json!({ "index": Poison::INDEX, "replayed": 3 })
+        json!({ "index": Poison::INDEX, "replayed": 1, "next": null })
     );
     let emptied = run(&ctx, &list, &poison_args("2")).await.unwrap();
     assert_eq!(emptied.to_json(), json!({ "items": [], "next": null }));

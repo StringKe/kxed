@@ -1,6 +1,6 @@
 use crate::sync::engine::{BatchFault, KeyFault};
 use crate::sync::fixture::{settings, Fixture, Item};
-use kxed_plugin_search::sync::{RelayReport, SyncRelay, SyncSettings};
+use kxed_plugin_search::sync::{RelayReport, SyncRelay, SyncSettings, MAX_REPLAY_ROWS};
 use kxed_plugin_search::Searchable;
 use std::time::Duration;
 
@@ -86,13 +86,13 @@ pub async fn failures_move_to_dead_letter_and_replay(fixture: &Fixture) {
     );
     assert_eq!(fixture.keys().await, ["2"]);
 
+    let replay = fixture
+        .search
+        .replay_dead_letters(Item::INDEX, None, MAX_REPLAY_ROWS)
+        .await;
     assert_eq!(
-        fixture
-            .search
-            .replay_dead_letters(Item::INDEX)
-            .await
-            .unwrap(),
-        1
+        (replay.replayed, replay.next, replay.error),
+        (1, None, None)
     );
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (1, 0));

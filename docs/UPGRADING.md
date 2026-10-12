@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4626,6 +4626,43 @@ done
 ```
 
 迁移：一次要清到底的脚本在 `more` 为 `true` 时重跑；命令以非零退出时停下，不按输出继续循环。
+
+## search-dead-retry-bounded
+
+引入提交：Unreleased
+
+`Search::replay_dead_letters(index)` 改为 `replay_dead_letters(index, after, limit)`，返回 `DeadLetterReplay { replayed, next, error }` 而不是 `Result<u64, SearchError>`。一次调用至多重放 `limit` 条（上限 `MAX_REPLAY_ROWS`，10000），只处理调用开始时已有的死信；`next` 非空表示后面还有，把它传回 `after` 继续。被存储错误打断时 `error` 非空，`replayed` 仍是已经放回 outbox 的条数。
+
+`search dead retry <index>` 新增 `--after <id>`，输出新增 `next`。被存储错误打断时先输出已重放的条数，再按那个错误退出，此时 `next` 为空，同一条命令再跑一次即续接；一条都没重放时直接报错。
+
+同一组命令的另外三处变化：
+
+- `search dead list` 的 `--limit` 上限由 1000 改为 256，缺省仍是 64。
+- `search dead list` 带 `--after` 读到空页的文案是 `No more dead letters.`，空表仍是 `No dead letters.`。
+- `search` 命令缺 `with_sync` 的 422 带 code `search_sync_not_registered`，状态与退出码不变。
+
+```bash
+rg -n '\.replay_dead_letters\(' -g '*.rs'
+rg -n 'search dead (retry|list)' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```rust
+let replayed = search.replay_dead_letters("articles").await?;
+```
+
+改后：
+
+```rust
+let replay = search.replay_dead_letters("articles", None, MAX_REPLAY_ROWS).await;
+if let Some(error) = replay.error {
+    return Err(error.into());
+}
+let replayed = replay.replayed;
+```
+
+迁移：调用点补 `after` 与 `limit`，再看 `error`、`replayed` 与 `next`。要重放到底的脚本读 `search dead retry --json` 的 `next`，非 null 时带 `--after <next>` 再跑。`search dead list --limit` 大于 256 的脚本会以 64 退出，改成不超过 256 并按 `next` 翻页。
 
 ## cron-list-undeclared
 

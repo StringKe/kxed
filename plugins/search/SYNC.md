@@ -204,7 +204,7 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 
 ## dead letter
 
-`Search::dead_letters(index, after, limit)` 按 id 升序列出放弃重试的变更与原因：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回 `after`。修复原因后调用 `Search::replay_dead_letters(index)`：按新序号放回 outbox 并删除 dead letter，返回重新入队的 key 数。relay 会回读当前业务行，重放的是最新状态，不是失败时的快照。
+`Search::dead_letters(index, after, limit)` 按 id 升序列出放弃重试的变更与原因：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回 `after`。修复原因后调用 `Search::replay_dead_letters(index, after, limit)`：按新序号放回 outbox 并删除 dead letter，一次调用至多 `limit` 条（上限 `MAX_REPLAY_ROWS`，10000），每 500 条一个事务。它只处理调用开始时已有的 dead letter：重放后再次失败的行 id 更大，不会被同一次调用再读到。返回 `DeadLetterReplay { replayed, next, error }`：`replayed` 是重新入队的 key 数；`next` 非空表示因上界停下、后面还有，传回 `after` 继续；`error` 是中途的存储错误，此前各批已经提交并从 dead letter 表删除，`replayed` 仍然有效，`next` 为空，同样的参数再调用一次即续接。relay 会回读当前业务行，重放的是最新状态，不是失败时的快照。
 
 ## 观测
 

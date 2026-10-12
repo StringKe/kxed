@@ -7,6 +7,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 const MAX_REASON_BYTES: usize = 512;
 const REPLAY_CHUNK: u64 = 500;
 
+/// 一次重放至多处理的死信数，与运维命令一次运行的行数上界相同：约束的是一次调用占用共享库的时间。
+pub const MAX_REPLAY_ROWS: u64 = kxed_core::command::MAX_RUN_ROWS as u64;
+
 /// 放弃自动重试的变更。`seq` 是进入 dead letter 时该 key 的最大序号。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeadLetter {
@@ -164,39 +167,101 @@ pub(crate) async fn count<C: ConnectionTrait>(db: &C, index: &str) -> Result<u64
     Ok(u64::try_from(count).unwrap_or_default())
 }
 
+/// 一次重放的结果。`replayed` 是重新入队的 key 数；`next` 非空表示因单次上界停下、后面还有死信，把它传给下一次的 `after`；
+/// `error` 是中途的存储错误：此前各批已经提交并从死信表删除，`replayed` 仍然有效，`next` 为空，同样的参数再调用一次即续接。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DeadLetterReplay {
+    pub replayed: u64,
+    pub next: Option<u64>,
+    pub error: Option<SearchError>,
+}
+
 /// 重放按新序号重新入队：relay 回读当前业务行，所以重放的是最新状态而不是失败时的快照。
-pub(crate) async fn replay(db: &DatabaseConnection, index: &str) -> Result<u64, SearchError> {
-    let backend = db.get_database_backend();
-    let mut replayed = 0_u64;
-    loop {
-        let batch = list(db, index, None, REPLAY_CHUNK).await?;
-        if batch.is_empty() {
-            return Ok(replayed);
-        }
-        let mut changes: Vec<(String, String)> = Vec::with_capacity(batch.len());
-        for letter in &batch {
-            if !changes.iter().any(|(_, key)| key == &letter.key) {
-                changes.push((letter.index.clone(), letter.key.clone()));
-            }
-        }
-        let ids: Vec<Value> = batch
-            .iter()
-            .map(|letter| Value::from(i64::try_from(letter.id).unwrap_or(i64::MAX)))
-            .collect();
-        let sql = format!(
-            "DELETE FROM {DEAD_LETTER} WHERE id IN ({})",
-            placeholders(ids.len())
-        );
-        let transaction = begin(db).await?;
-        outbox::record(&transaction, &changes).await?;
-        transaction
-            .execute_raw(statement(backend, &sql, ids))
-            .await
-            .map_err(failed("search dead letter replay"))?;
-        transaction
-            .commit()
-            .await
-            .map_err(failed("search dead letter replay"))?;
-        replayed += changes.len() as u64;
+/// 只处理调用开始时已有的死信，至多读 `max_rows` 条：重放后再次失败的行 id 更大，不会被同一次调用再读到。
+pub(crate) async fn replay(
+    db: &DatabaseConnection,
+    index: &str,
+    after: Option<u64>,
+    max_rows: u64,
+) -> DeadLetterReplay {
+    let mut done = DeadLetterReplay::default();
+    if let Err(error) = replay_until(db, index, after, max_rows, &mut done).await {
+        done.error = Some(error);
     }
+    done
+}
+
+async fn replay_until(
+    db: &DatabaseConnection,
+    index: &str,
+    after: Option<u64>,
+    max_rows: u64,
+    done: &mut DeadLetterReplay,
+) -> Result<(), SearchError> {
+    let Some(newest) = newest_id(db, index).await? else {
+        return Ok(());
+    };
+    let mut cursor = after;
+    let mut read = 0_u64;
+    while read < max_rows {
+        let wanted = REPLAY_CHUNK.min(max_rows - read);
+        let mut batch = list(db, index, cursor, wanted).await?;
+        let full = batch.len() as u64 == wanted;
+        batch.retain(|letter| letter.id <= newest);
+        let Some(last) = batch.last().map(|letter| letter.id) else {
+            return Ok(());
+        };
+        done.replayed += requeue(db, &batch).await?;
+        read += batch.len() as u64;
+        cursor = Some(last);
+        if !full || last >= newest {
+            return Ok(());
+        }
+    }
+    // 读满上界不等于后面还有：再探一条，`next` 只在确有剩余时给出。
+    let rest = list(db, index, cursor, 1).await?;
+    if rest.first().is_some_and(|letter| letter.id <= newest) {
+        done.next = cursor;
+    }
+    Ok(())
+}
+
+/// 一批死信在一个事务里放回 outbox 并删除，返回重新入队的 key 数。
+async fn requeue(db: &DatabaseConnection, batch: &[DeadLetter]) -> Result<u64, SearchError> {
+    let mut changes: Vec<(String, String)> = Vec::with_capacity(batch.len());
+    for letter in batch {
+        if !changes.iter().any(|(_, key)| key == &letter.key) {
+            changes.push((letter.index.clone(), letter.key.clone()));
+        }
+    }
+    let ids: Vec<Value> = batch
+        .iter()
+        .map(|letter| Value::from(i64::try_from(letter.id).unwrap_or(i64::MAX)))
+        .collect();
+    let sql = format!(
+        "DELETE FROM {DEAD_LETTER} WHERE id IN ({})",
+        placeholders(ids.len())
+    );
+    let transaction = begin(db).await?;
+    outbox::record(&transaction, &changes).await?;
+    transaction
+        .execute_raw(statement(db.get_database_backend(), &sql, ids))
+        .await
+        .map_err(failed("search dead letter replay"))?;
+    transaction
+        .commit()
+        .await
+        .map_err(failed("search dead letter replay"))?;
+    Ok(changes.len() as u64)
+}
+
+async fn newest_id(db: &DatabaseConnection, index: &str) -> Result<Option<u64>, SearchError> {
+    let backend = db.get_database_backend();
+    let sql = format!("SELECT id FROM {DEAD_LETTER} WHERE index_name = ? ORDER BY id DESC LIMIT 1");
+    let row = db
+        .query_one_raw(statement(backend, &sql, vec![index.into()]))
+        .await
+        .map_err(failed("search dead letter read"))?;
+    row.map(|row| Ok(u64::try_from(int(&row, 0)?).unwrap_or_default()))
+        .transpose()
 }

@@ -1,8 +1,10 @@
 //! 同步链路的运维命令。命令进程不运行后台 relay，`search relay run` 在这里手动推进一轮。
 
-use crate::sync::{RelayReport, SyncRelay, SyncStatus};
+use crate::sync::{DeadLetterReplay, RelayReport, SyncRelay, SyncStatus, MAX_REPLAY_ROWS};
 use crate::SearchPlugin;
-use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table};
+use kxed_core::command::{
+    assert_page_limits, empty_page, page_of, usage_error, Cell, Command, Output, Record, Table,
+};
 use kxed_core::{AppCtx, AppErr};
 use kxed_plugin_seaorm::DatabaseCapability;
 use std::sync::Arc;
@@ -70,8 +72,8 @@ fn status_row(index: String, status: SyncStatus) -> [Cell; 5] {
 struct SearchDeadList {
     #[arg(help = "Index name")]
     index: String,
-    #[arg(long, default = 64, range = 1..=1000, help = "Most rows to list")]
-    limit: u64,
+    #[arg(long, default = 64, range = 1..=256, help = "Rows per page")]
+    limit: usize,
     #[arg(
         long,
         value_name = "ID",
@@ -80,25 +82,23 @@ struct SearchDeadList {
     after: Option<u64>,
 }
 
+const _: () = assert_page_limits(64, 256);
+
 impl Command for SearchDeadList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let relay = relay(ctx)?;
         let index = known(&relay, self.index)?;
         // 多取一条只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
-        let read = relay
-            .search()
-            .dead_letters(&index, self.after, self.limit + 1);
-        let mut letters = read.await?;
-        let limit = usize::try_from(self.limit).unwrap_or(usize::MAX);
-        let more = letters.len() > limit;
-        letters.truncate(limit);
+        let wanted = self.limit as u64 + 1;
+        let read = relay.search().dead_letters(&index, self.after, wanted);
+        let (letters, more) = page_of(read.await?, self.limit);
         let next = letters
             .last()
             .filter(|_| more)
             .map(|last| last.id.to_string());
         let mut table = Table::new(["id", "key", "seq", "attempts", "failed_at", "reason"])
             .paged(next)
-            .empty("No dead letters.");
+            .empty(empty_page("dead letters", self.after.is_some()));
         for letter in letters {
             table.push([
                 letter.id.into(),
@@ -117,22 +117,86 @@ impl Command for SearchDeadList {
 #[command(
     name = "search dead retry",
     plugin = SearchPlugin,
-    about = "Put every dead letter of an index back into the outbox with a new sequence; the serving relay syncs them again"
+    about = "Put the dead letters of an index back into the outbox with a new sequence; the serving relay syncs them again",
+    long_about = "The command handles up to 10000 dead letters per run, and only those that existed when it started. When more remain, the result carries `next` and --after <next> continues from it. A storage failure part-way prints the number requeued so far and then the error."
 )]
 struct SearchDeadRetry {
     #[arg(help = "Index name")]
     index: String,
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "The next id printed by the previous run"
+    )]
+    after: Option<u64>,
 }
 
 impl Command for SearchDeadRetry {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let relay = relay(ctx)?;
         let index = known(&relay, self.index)?;
-        let replayed = relay.search().replay_dead_letters(&index).await?;
-        Ok(Record::new()
-            .field("index", index)
-            .field("replayed", replayed)
-            .into())
+        let replay = relay
+            .search()
+            .replay_dead_letters(&index, self.after, MAX_REPLAY_ROWS)
+            .await;
+        retry_outcome(index, replay)
+    }
+}
+
+/// 重放过的 dead letter 已经回到 outbox：被存储错误打断时先给出已重放的条数，再按那个错误退出；一条都没重放时直接报错。
+fn retry_outcome(index: String, replay: DeadLetterReplay) -> Result<Output, AppErr> {
+    let mut record = Record::new()
+        .field("index", index)
+        .field("replayed", replay.replayed)
+        .field("next", Cell::opt(replay.next));
+    if replay.next.is_some() {
+        record = record.note(format!(
+            "stopped after {MAX_REPLAY_ROWS} dead letters; pass next to --after to continue"
+        ));
+    }
+    match replay.error {
+        Some(error) if replay.replayed == 0 => Err(error.into()),
+        Some(error) => Ok(Output::from(record).interrupted(error)),
+        None => Ok(record.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{retry_outcome, DeadLetterReplay};
+    use crate::SearchError;
+    use serde_json::json;
+
+    /// 中途的存储错误不丢掉已提交的部分：结果照常给出并带着那个错误；一条都没重放时只有错误。
+    #[test]
+    fn an_interrupted_retry_reports_what_it_requeued_before_the_error() {
+        let interrupted = DeadLetterReplay {
+            replayed: 500,
+            next: None,
+            error: Some(SearchError::Unavailable),
+        };
+        let output = retry_outcome("articles".to_owned(), interrupted).unwrap();
+        assert!(output.is_failed());
+        assert!(output.error().is_some());
+        assert_eq!(
+            output.to_json(),
+            json!({ "index": "articles", "replayed": 500, "next": null })
+        );
+
+        let stopped = DeadLetterReplay {
+            replayed: 10_000,
+            next: Some(42),
+            error: None,
+        };
+        let output = retry_outcome("articles".to_owned(), stopped).unwrap();
+        assert!(!output.is_failed());
+        assert_eq!(output.to_json()["next"], json!(42));
+
+        let nothing = DeadLetterReplay {
+            error: Some(SearchError::Unavailable),
+            ..DeadLetterReplay::default()
+        };
+        assert!(retry_outcome("articles".to_owned(), nothing).is_err());
     }
 }
 
@@ -172,8 +236,12 @@ fn relay(ctx: &AppCtx) -> Result<Arc<SyncRelay>, AppErr> {
         AppErr::unprocessable(
             "SearchPlugin::with_sync(..) is not registered: register SearchPlugin::new().with_sync(registry) and set search.sync.enabled = true",
         )
+        .with_code(SYNC_NOT_REGISTERED)
     })
 }
+
+/// plugin 已注册、命令需要的那项登记缺失：422 加稳定 code，与 `migrate` 缺 Migrator 同一口径。
+const SYNC_NOT_REGISTERED: &str = "search_sync_not_registered";
 
 fn known(relay: &SyncRelay, index: String) -> Result<String, AppErr> {
     if relay.indexes().any(|registered| registered == index) {

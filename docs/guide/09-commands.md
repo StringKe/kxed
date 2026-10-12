@@ -142,7 +142,7 @@ order  7
 |---|---|---|
 | `migrate status`、`migrate up`、`migrate down` | `SeaOrmPlugin`，另需 `seaorm-migration` feature | 列出迁移与状态，应用待执行的迁移，回滚最近应用的迁移；`migrate down` 是破坏性命令，只回滚实现了 `down` 的迁移 |
 | `search status` | `SearchPlugin` | 各索引的同步积压、死信与最近一次导入 |
-| `search dead list`、`search dead retry` | `SearchPlugin` | 按 id 分页列出一个索引里自动重试已放弃的变更（结果带 `next` 时把它传给 `--after`，`--json` 是 `{items, next}`），把它们放回 outbox 重新同步 |
+| `search dead list`、`search dead retry` | `SearchPlugin` | 按 id 分页列出一个索引里自动重试已放弃的变更（`--json` 是 `{items, next}`）；`search dead retry <index> [--after <id>]` 把它们放回 outbox 重新同步，一次至多 10000 条，结果的 `next` 非空时用 `--after <next>` 续接 |
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |
 | `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令 |
 | `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |

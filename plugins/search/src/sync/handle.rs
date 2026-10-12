@@ -1,4 +1,4 @@
-use super::dead_letter::{self, DeadLetter};
+use super::dead_letter::{self, DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 use super::import::{self, ImportOptions, ImportReport};
 use super::{outbox, status, SyncStatus};
 use crate::{IndexWriter, Search, SearchError, Searchable};
@@ -59,9 +59,16 @@ impl<E: IndexWriter> Search<E> {
         dead_letter::list(&**self.database(), index, after, limit).await
     }
 
-    /// 把 `index` 的全部 dead letter 以新序号放回 outbox，返回重新入队的 key 数。
-    pub async fn replay_dead_letters(&self, index: &str) -> Result<u64, SearchError> {
-        dead_letter::replay(self.database(), index).await
+    /// 把 `index` 里 id 大于 `after` 的 dead letter 以新序号放回 outbox，一次调用至多 `limit` 条（上限 [`MAX_REPLAY_ROWS`]）。
+    /// 结果的 `next` 非空时后面还有，传回 `after` 继续；中途的存储错误在结果的 `error` 里，此前已重放的部分照常计数。
+    pub async fn replay_dead_letters(
+        &self,
+        index: &str,
+        after: Option<u64>,
+        limit: u64,
+    ) -> DeadLetterReplay {
+        let limit = limit.clamp(1, MAX_REPLAY_ROWS);
+        dead_letter::replay(self.database(), index, after, limit).await
     }
 
     /// 按主键 keyset 分页全量导入，版本号高于导入开始前的全部 outbox 序号；

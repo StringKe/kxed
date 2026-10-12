@@ -20,7 +20,7 @@ pub use config::{
     SyncConfig, SyncSettings, DEFAULT_BATCH_SIZE, DEFAULT_IMPORT_PAGE_SIZE, MAX_BATCH_SIZE,
     MAX_IMPORT_PAGE_SIZE,
 };
-pub use dead_letter::DeadLetter;
+pub use dead_letter::{DeadLetter, DeadLetterReplay, MAX_REPLAY_ROWS};
 pub use import::{ImportOptions, ImportReport};
 pub use outbox::{MAX_INDEX_BYTES, MAX_KEY_BYTES};
 pub use progress::{ImportProgress, ImportState};
