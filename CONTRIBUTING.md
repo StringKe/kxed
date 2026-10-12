@@ -146,7 +146,7 @@ cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
 cargo check --locked -p 'kxed-example-*' -p renamed-event-consumer -p renamed-facade-consumer -p renamed-resident-consumer -p renamed-task-consumer
 cargo xtask guide-check
 cd plugins/livecell/engine && vp check && vp test && vp run bundle && test -z "$(git status --porcelain --untracked-files=all -- assets/)"
-cargo build --locked -p kxed-example-full-backend -p kxed-example-hello && cargo build --locked -p kxed-example-livecell-cluster && cargo build --locked -p kxed-example-livecell-foundation
+cargo build --locked -p kxed-example-full-backend -p kxed-example-hello -p kxed-example-fly-tenant && cargo build --locked -p kxed-example-full-backend && cargo build --locked -p kxed-example-livecell-cluster && cargo build --locked -p kxed-example-livecell-foundation
 cargo xtask default-process-smoke & cargo xtask livecell-cluster-smoke & cargo xtask task-cluster-smoke & wait
 cargo build --locked -p kxed-example-livecell-foundation && KXED__SERVER__HTTP__BIND=127.0.0.1:<空闲端口> target/debug/kxed-example-livecell-foundation & cd plugins/livecell/engine && KXED_BROWSER_BASE_URL=http://127.0.0.1:<空闲端口> vp test run --config e2e/vite.config.ts
 ```

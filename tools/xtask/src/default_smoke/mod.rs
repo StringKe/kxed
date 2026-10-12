@@ -38,23 +38,19 @@ pub fn run() -> Result<()> {
     ports.require_available()?;
     run_hello(&target.join("kxed-example-hello"), &ports)?;
     ports.require_available()?;
-    // `config check` 不连库，库地址只需通过 section 校验；种子密码与 TOTP 密钥是 fly-tenant 自己的必填键。
+    // `config check` 不连库，库地址只需通过 section 校验；fly-tenant 自己的必填键只有 TOTP 密钥，种子密码只有 seed 命令要，不给也要通过。
     let totp_key = "0".repeat(64);
     let fly_env = [
         (
             "KXED__DATABASE__URL",
             "sqlite://config-check.sqlite?mode=rwc",
         ),
-        (
-            "KXED__FLY_TENANT__SEED_PASSWORD",
-            "config-check-seed-password",
-        ),
         ("KXED__FLY_TENANT__TOTP_KEY", totp_key.as_str()),
     ];
     crate::config_check::expect_pass("kxed-example-fly-tenant", &fly_env)?;
     crate::config_check::expect_fail(
         "kxed-example-fly-tenant",
-        &fly_env[..2],
+        &fly_env[..1],
         &["KXED__FLY_TENANT__TOTP_KEY"],
     )?;
     let label = if smoke_ports::overridden()? {
