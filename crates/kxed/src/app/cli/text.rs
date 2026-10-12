@@ -1,4 +1,7 @@
-//! 文本输出的字符清理与表格排版。`--json` 由 serde_json 转义，不经过这里。
+//! 文本输出的字符清理与表格排版。`--json` 的文档不经过这里：serde_json 只转义引号、反斜杠与 U+0000 到 U+001F，
+//! 其余字符原样输出，由读它的脚本负责；文本模式下的 `Output::Value` 给人看，字符串先在这里清理。
+
+use serde_json::Value;
 
 const REPLACEMENT: &str = "\u{fffd}";
 
@@ -17,6 +20,21 @@ pub(super) fn printable(text: &str) -> String {
 /// 表格与键值结果的一个单元格只占一行一列：换行与制表符同样换掉，存储里的值伪造不出另一行记录。
 pub(super) fn cell(text: &str) -> String {
     printable(text).replace(['\n', '\t'], REPLACEMENT)
+}
+
+/// 文本模式下的 `Output::Value`：serde_json 不转义 C1 控制符、DEL 与双向控制符，键与字符串值先过 [`printable`]。
+pub(super) fn printable_value(value: &Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(printable(text)),
+        Value::Array(items) => Value::Array(items.iter().map(printable_value).collect()),
+        Value::Object(entries) => Value::Object(
+            entries
+                .iter()
+                .map(|(key, value)| (printable(key), printable_value(value)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }
 
 fn is_bidi_control(character: char) -> bool {

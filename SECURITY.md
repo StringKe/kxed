@@ -78,7 +78,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 | 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth sessions` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
 | 破坏性命令的确认 | 终端上确认一次，提示带环境名与完整命令行；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
 | 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，部署配置里的集群 PSK 与 advertise 在命令进程里被拿掉，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
-| 终端输出 | 全部文本结果里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`SeaOrmAccountService` 在写入时拒绝含这些字符的用户名与显示名 |
+| 终端输出 | 全部文本结果（含文本模式下 `Output::Value` 的键与字符串值）里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`--json` 的文档不清理，靠 JSON 转义；`SeaOrmAccountService` 在写入时拒绝含这些字符的用户名与显示名 |
 
 ### 进程内 TLS、压缩与静态文件
 

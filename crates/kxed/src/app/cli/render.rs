@@ -1,6 +1,6 @@
 use super::exit;
 use super::globals::ColorMode;
-use super::text::{cell, grid, printable};
+use super::text::{cell, grid, printable, printable_value};
 use crate::AppErr;
 use anstyle::{AnsiColor, Style};
 use kxed_core::command::{CommandExit, Output, Record, Table};
@@ -201,7 +201,8 @@ impl Console {
                 }
             }
             Output::Value(value) => {
-                let document = serde_json::to_string_pretty(value).unwrap_or_default();
+                let shown = printable_value(value);
+                let document = serde_json::to_string_pretty(&shown).unwrap_or_default();
                 let _ = writeln!(self.out, "{document}");
             }
             // `None` 没有内容；失败标记已被 `body` 去掉。

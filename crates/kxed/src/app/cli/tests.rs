@@ -93,6 +93,36 @@ fn control_characters_never_reach_the_terminal() {
     assert_eq!(printable("a\u{202e}b\u{2067}c"), "a\u{fffd}b\u{fffd}c");
 }
 
+/// 文本模式下的 `Output::Value` 同样清理：serde_json 不转义的 C1 控制符、DEL 与方向控制符到不了终端，键也一样；
+/// `--json` 的文档原样给脚本。
+#[test]
+fn a_value_document_is_cleaned_in_text_mode_only() {
+    let hostile = serde_json::json!({
+        "note\u{9b}31m": ["ok", "a\u{202e}b", { "inner": "x\u{7f}y\u{85}z" }],
+        "count": 7,
+    });
+    let output = Output::value(&hostile).expect("a JSON value");
+
+    let (mut console, captured) = Console::buffered();
+    console.output(&output);
+    let shown = captured.stdout();
+    assert!(
+        shown.chars().all(|c| !c.is_control() || c == '\n'),
+        "{shown:?}"
+    );
+    assert!(!shown.contains('\u{202e}'), "{shown:?}");
+    assert!(shown.contains("a\u{fffd}b"), "{shown:?}");
+    assert!(shown.contains("x\u{fffd}y\u{fffd}z"), "{shown:?}");
+    assert!(shown.contains("note\u{fffd}31m"), "{shown:?}");
+    assert!(shown.contains("\"count\": 7"), "{shown:?}");
+
+    let (mut console, captured) = Console::buffered();
+    console.configure(true, ColorMode::Auto);
+    console.output(&output);
+    let document: serde_json::Value = serde_json::from_str(&captured.stdout()).expect("JSON");
+    assert_eq!(document, hostile);
+}
+
 /// 单元格里的换行、制表与方向控制符都换掉：账户自己能改的显示名伪造不出表格里的另一行。
 #[test]
 fn a_cell_never_spans_lines_or_columns() {
