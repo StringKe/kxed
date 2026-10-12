@@ -639,11 +639,20 @@ totp_key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
 use crate::store::entity as article;
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::seaorm::async_trait;
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, DbErr, Schema};
+use kxed::plugins::seaorm::sea_orm::{
+    ActiveModelTrait, ActiveValue::Set, ColumnTrait, DbErr, EntityTrait, QueryFilter, Schema,
+};
 use kxed::plugins::seaorm::sea_orm_migration::prelude::*;
 
 /// 演示文章所属的租户；租户本身用 `fly tenant create` 建出。
 pub(crate) const TENANT: &str = "acme";
+
+/// 演示文章的标题、状态与正文；`up` 写入它们，`down` 按标题删掉它们。
+const SEED: [(&str, &str, &str); 3] = [
+    ("Ship the admin panel", "published", "Panel skeleton, navigation and one resource."),
+    ("Draft the release notes", "draft", "Collect the changes worth announcing."),
+    ("Interview the on-call team", "draft", "Ask what breaks most often."),
+];
 
 pub(crate) struct Migrator;
 
@@ -671,6 +680,11 @@ impl MigrationTrait for CreateArticles {
         let schema = Schema::new(manager.get_database_backend());
         manager.create_table(schema.create_table_from_entity(article::Entity)).await
     }
+
+    /// `migrate down` 只回滚实现了 `down` 的迁移；文章表连同其中的文章一起删除。
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(Table::drop().table(article::Entity).to_owned()).await
+    }
 }
 
 struct SeedArticles;
@@ -685,11 +699,7 @@ impl MigrationName for SeedArticles {
 #[async_trait]
 impl MigrationTrait for SeedArticles {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
-        for (title, status, body) in [
-            ("Ship the admin panel", "published", "Panel skeleton, navigation and one resource."),
-            ("Draft the release notes", "draft", "Collect the changes worth announcing."),
-            ("Interview the on-call team", "draft", "Ask what breaks most often."),
-        ] {
+        for (title, status, body) in SEED {
             article::ActiveModel {
                 tenant_id: Set(TENANT.to_owned()),
                 title: Set(title.to_owned()),
@@ -700,6 +710,16 @@ impl MigrationTrait for SeedArticles {
             .insert(manager.get_connection())
             .await?;
         }
+        Ok(())
+    }
+
+    /// 只删这条迁移写入的三篇，后台里新建的文章留到 `CreateArticles` 的 `down` 删表时才消失。
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        article::Entity::delete_many()
+            .filter(article::Column::TenantId.eq(TENANT))
+            .filter(article::Column::Title.is_in(SEED.map(|(title, _, _)| title)))
+            .exec(manager.get_connection())
+            .await?;
         Ok(())
     }
 }

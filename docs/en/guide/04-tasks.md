@@ -104,6 +104,13 @@ Durable records find their handler by the declared `name`, which defaults to the
 
 ## Submission and results
 
+The snippets in this section and the next use `TaskId`, `TaskStatus` and `RetryPolicy`. They are not in the prelude, so a file that uses them starts with two more lines:
+
+```rust
+use kxed::task::{RetryPolicy, TaskId, TaskStatus};
+use std::time::Duration;
+```
+
 `ctx.submit(task)` returns a builder; awaiting it directly submits immediately, and settings are chained first when needed:
 
 | Form | Effect |

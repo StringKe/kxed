@@ -237,13 +237,13 @@ App::new().routes(|router| {
 });
 ```
 
-`layer` exists only on `RouteGroup`, and the top-level `Router` has no such method; `map_axum`, `merge_axum` and `fallback` exist only at the top level. A call in the wrong place does not compile.
+`layer` exists only on `RouteGroup`, and the top-level `Router` has no such method; `map_axum`, `merge_axum` and `fallback` exist only at the top level. A call in the wrong place does not compile, and the rustc error carries no fix; its first line and the fix are in the [troubleshooting table](troubleshooting.md). Pick the form by scope; each scope has its own ordering rule:
 
-| Scope | How |
-|---|---|
-| One route | Put the middleware on the `MethodRoute`: `get(h).layer(..)` wraps every method of that route, so both GET and POST of `get(a).layer(x).post(b)` pass through `x`; several `layer` calls run in the order written |
-| A group of routes | Call `group.layer(..)` inside `group(prefix, \|group\| { .. })`, anywhere in the group; write `""` as the prefix when the group only shares middleware |
-| Every business route | `map_axum(\|routes\| routes.layer(..))` after every `route`, see [Routes and errors](#routes-and-errors) |
+| Scope | How | Ordering rule |
+|---|---|---|
+| One route | Put the middleware on the `MethodRoute`: `get(h).layer(..)` wraps every method of that route, so both GET and POST of `get(a).layer(x).post(b)` pass through `x` | Several `layer` calls run in the order written |
+| A group of routes | Call `group.layer(..)` inside `group(prefix, \|group\| { .. })`; write `""` as the prefix when the group only shares middleware | The position inside the group does not matter, the whole group passes through it; several `layer` calls run in the order written |
+| Every business route | `map_axum(\|routes\| routes.layer(..))`, see [Routes and errors](#routes-and-errors) | It wraps only the routes registered when it is called, so it goes after every `route`; a route written after it does not pass through the layer, and nothing reports that at startup |
 
 Routes in a group are registered under their full path, so `./app routes` lists each one with its methods and path, paths inside a group start with `/`, and `"/"` is the prefix itself. Groups nest, the middleware of an outer group also wraps the inner ones, and several `layer` calls run in the order they are written. The middleware sees the full path in `request.uri()`; it does not run on unmatched requests, so authorization middleware does not turn a 404 into a 401.
 

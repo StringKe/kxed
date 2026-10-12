@@ -599,6 +599,7 @@
 - `default-process-smoke` 对 fly-tenant 的预检不再设 `KXED__FLY_TENANT__SEED_PASSWORD`，证明只给 TOTP 密钥时预检通过。
 - `deploy/ec2/kxed.service` 配置错误不再重启：预检从 `ExecStartPre` 挪进 `ExecStart` 的 `/bin/sh -c '<binary> config check && exec <binary>'`，并加 `RestartPreventExitStatus=78`。systemd 只按主进程的退出码判断这条属性，预检留在 `ExecStartPre` 时以 78 失败照样每 2 秒重跑。已经复制了这份 unit 的应用同步这两行，改好配置后手动 `systemctl start`。`deploy-static` 核对两行都在且预检不在 `ExecStartPre`；没有在 systemd 主机上实测，见 [已知问题](docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)。
 - `cargo xtask docs-check` 的 `paragraph_length` 范围扩到 `capabilities/` 与 `plugins/` 下的全部 Markdown 和 `fuzz/README.md`，Task 存储协议、Redis/Valkey Task 存储与搜索同步三篇合同里超限的段落按主题拆开，fuzz README 的入口清单按字节来源分组、不变式一个 target 一条，内容不变。`code_paths` 新增行号核对：Markdown 里 `path:行号` 的行号不能超过文件行数，也不能落在空行上；已知问题里按行号登记的耗时上界改成路径加用例名。
+- 教程：FLY-GUIDE 与 Search 分篇的迁移都实现 `down`，与四个示例一致；Task 分篇给出 `TaskId`、`TaskStatus`、`RetryPolicy` 的引入路径；命令分篇写明 `Output::value` 返回 `Result`；HTTP 分篇的中间件范围表加「顺序规则」一列，排查表给出顶层 `layer` 报错的首行；术语表新增「多义词」一节，把 `generation`、`kind`、`key` 的各个含义分条写开。
 - `cargo xtask verify-all` 的 image 步设了 `KXED_SERVICES_REGISTRY` 时，full-backend image 的 `# syntax` 前端与基础镜像改从镜像源取，与 `deploy-template` 同一组参数。
 - `cargo xtask docs-check` 新增规则 `rule_tables`：`docs/README.md` 的规则定位表与 `CONTRIBUTING.md` 的规则模块表各自列出的源文件，必须与 `tools/xtask/src/docs_check/` 下的规则模块一一对应。
 - `cargo xtask docs-check` 新增规则 `command_names`：行内代码与 shell 代码块里 `./app`、`cargo run --` 之后的命令路径必须是代码里声明的命令或命令组；运维命令教程（中英文）的两张命令表与编进 binary 的命令逐条相同；SPEC 第 2 节的破坏性命令清单与 `#[command(destructive)]` 逐条相同。教程因此把 plugin 命令从一句简写改成逐条列出的表，并补上 `serve`。

@@ -239,13 +239,13 @@ App::new().routes(|router| {
 });
 ```
 
-`layer` 只在 `RouteGroup` 上，顶层的 `Router` 没有这个方法；`map_axum`、`merge_axum`、`fallback` 只在顶层。写错位置编译不过。
+`layer` 只在 `RouteGroup` 上，顶层的 `Router` 没有这个方法；`map_axum`、`merge_axum`、`fallback` 只在顶层。写错位置编译不过，rustc 的报错不带改法，首行与改法见[排查表](troubleshooting.md)。中间件按范围选写法，三种范围的顺序规则各不相同：
 
-| 范围 | 写法 |
-|---|---|
-| 单条路由 | 中间件加在 `MethodRoute` 上：`get(h).layer(..)`，包住这条路由的全部方法，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`；多个 `layer` 按书写顺序执行 |
-| 一组路由 | `group(prefix, \|group\| { .. })` 里调用 `group.layer(..)`，与写在组内的位置无关；只为共用中间件时前缀写 `""` |
-| 全部业务路由 | `map_axum(\|routes\| routes.layer(..))`，写在全部 `route` 之后，见 [路由与错误写法](#路由与错误写法) |
+| 范围 | 写法 | 顺序规则 |
+|---|---|---|
+| 单条路由 | 中间件加在 `MethodRoute` 上：`get(h).layer(..)`，包住这条路由的全部方法，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x` | 多个 `layer` 按书写顺序执行 |
+| 一组路由 | `group(prefix, \|group\| { .. })` 里调用 `group.layer(..)`；只为共用中间件时前缀写 `""` | 与写在组内的位置无关，整组都经过；多个 `layer` 按书写顺序执行 |
+| 全部业务路由 | `map_axum(\|routes\| routes.layer(..))`，见 [路由与错误写法](#路由与错误写法) | 只包住调用时已经登记的路由，所以写在全部 `route` 之后；写在它后面的路由不经过这层，启动时没有提示 |
 
 组内的路由按完整路径登记，`./app routes` 逐条列出方法与路径，组里的路径以 `/` 开头，`"/"` 就是前缀本身。组可以嵌套，外层的中间件也包住内层，多个 `layer` 按书写顺序执行。中间件拿到的 `request.uri()` 是完整路径；它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。
 

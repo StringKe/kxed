@@ -39,6 +39,7 @@ Create `src/archive.rs`:
 ```rust
 use kxed::plugins::search::{Filter, IndexSchema, Scope, SearchRequest, Searchable, Total};
 use kxed::plugins::seaorm::async_trait;
+use kxed::plugins::seaorm::sea_orm::sea_query::Table;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, DbErr, EntityTrait, Schema, Select, TransactionTrait,
 };
@@ -119,6 +120,11 @@ impl MigrationTrait for CreateMessages {
     async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
         let schema = Schema::new(manager.get_database_backend());
         manager.create_table(schema.create_table_from_entity(Message)).await
+    }
+
+    /// `migrate down` only rolls back migrations that implement `down`; this one drops the table with its messages.
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(Table::drop().table(Message).to_owned()).await
     }
 }
 
@@ -278,7 +284,7 @@ This page uses the default `database` engine: it queries the business table dire
 - `entity` is the SeaORM entity `messages`.
 - `Searchable` declares `text` as full-text searchable and `room` as filterable. Field names are both the keys of the document JSON and the column names of the business table. `document()` returns the document written to the engine; returning `None` removes the row from the index.
 - `Migrator` is the migration list of the SeaORM migration framework. Every migration has a unique name, executed migrations are recorded in the `seaql_migrations` table and are not repeated on restart; later schema changes append a new migration instead of editing a released one.
-- Business tables only need `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`; no extra Plugin is written for migrations. When several processes start at the same time, only the process holding the migration lock runs the migrations, and the others see them recorded when they get the lock; on SQLite the lock is the write lock of an IMMEDIATE transaction, and on PostgreSQL, MySQL or TiDB the same line uses a database lock, see [Business table migrations of the SeaORM plugin](../../../plugins/seaorm/README.md#业务表迁移).
+- Business tables only need `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`; no extra Plugin is written for migrations. When several processes start at the same time, only the process holding the migration lock runs the migrations, and the others see them recorded when they get the lock; on SQLite the lock is the write lock of an IMMEDIATE transaction, and on PostgreSQL, MySQL or TiDB the same line uses a database lock. Write a `down` next to every `up`: `./app migrate down` only rolls back migrations that implement `down`, see [Business table migrations of the SeaORM plugin](../../../plugins/seaorm/README.md#业务表迁移).
 - Creating the index takes no code: `SearchPlugin` creates the index of every entity registered through `with_sync` at startup; when an external engine is temporarily unreachable startup still completes and `Search` creates the index before its first search or write. Call `Search::prepare::<M>()` before first use for an entity that is not registered. To change the type of a field that is already live, rename the index and import again as described in [Changing a field type](../../../plugins/search/SYNC.md#改字段类型).
 - `archive` inserts a message and calls `record` to write the outbox in one transaction, and the `DbErr` that SeaORM returns converts into `AppErr` directly with `?`; `find` builds a `SearchRequest` and reads the rows back.
 

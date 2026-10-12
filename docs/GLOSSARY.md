@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`generation`、`kind` 与 `key` 各有几个含义，文末的[多义词](#多义词)逐条分开。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -28,8 +28,8 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Identity（认证身份） | `kxed::identity::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata。必须登录时用 `ctx.require_identity().await?`：没有身份返回 401，WebSocket 连接上每次调用都复查身份（见 [AUTH 撤销与活动](AUTH.md#撤销与活动)）；`ctx.identity()` 只读准入或升级时的快照，连接上不复查，没有认证 plugin 时为 `None`。与声明的跨进程名字 `name` 无关 | [上手教程的上下文的方法](guide/02-http.md#上下文的方法)，认证见 [AUTH](AUTH.md) |
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`、没有记录分类的 500。只在调用幂等时重发 | [失败分类](#失败分类) |
-| key（Task） | Task 里的 key 有两种：声明的 wire 键（`TaskSpec::KEY`，由 `name` 派生的 `u64`，见第三节「wire 键」），两条声明的 wire 键相同时启动失败，报错给出两处声明；调用方给的字符串键，`ChildKey` 构造失败报 `TaskKeyError`，幂等键与亲和 key 越界报 `TaskOptionsError`。两类互不相关 | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
-| kind（Event） | WebSocket JSON 信封的 `kind` 字段，取 Event 的 `name`；同一个名字也是跨进程投递的身份 | [SPEC 第 7.9 节](SPEC.md#79-event) |
+| key（Task） | Task 里的 key 有两种：声明的 wire 键（`TaskSpec::KEY`，由 `name` 派生的 `u64`，见第三节「wire 键」），两条声明的 wire 键相同时启动失败，报错给出两处声明；调用方给的字符串键，`ChildKey` 构造失败报 `TaskKeyError`，幂等键与亲和 key 越界报 `TaskOptionsError`。两类互不相关，全部含义见[多义词](#key) | [SPEC 第 7.1 节](SPEC.md#71-封闭类型和声明) |
+| kind（Event） | WebSocket JSON 信封的 `kind` 字段，取 Event 的 `name`；同一个名字也是跨进程投递的身份。`kind` 的其他含义见[多义词](#kind) | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | kind（wire 与 Task 存储） | 除 Event 的 `kind` 外还有两种：Fabric 帧头的 wire kind，`0..=32` 是框架保留段，全部 `#[dispatch]` 共用 33；Task 存储记录的 `kind` 列，存的是声明的 64 位 wire 键（见第三节「wire 键」），必须大于 31。两者都不由业务填写 | [Fabric 传输](FABRIC-TRANSPORT.md#哪些流量跨执行面)、[Task 存储协议](../capabilities/task/STORAGE.md) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | name（跨进程名字） | `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]`、`#[handles]` 与 `#[on(E, durable)]` 共用的参数，进程之间与存储里按它认出声明；缺省值、重名与改名规则只在主文档维护 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
@@ -101,9 +101,9 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded；承载 Resident 的进程还要求接管门控至少放行过一次，之后锁存 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | seeds | `fabric.seeds`：其他进程的 gossip 地址列表，gossip 端口缺省是 cluster 端口加 1。非空时进程按集群成员启动，要求给出 `expected_nodes`，并对进程内数据面做集群判定 | [上手教程的跑多进程](guide/10-cluster.md) |
 | takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
-| tasks.cron.generation | `App::cron` 声明代次的覆盖值（`KXED__TASKS__CRON__GENERATION`，缺省 0 表示取构建时刻）。日常发布不用设：代次缺省是 `#[kxed::main]` 记下的构建时刻，旧构建不改写、不取消新构建的计划；只在回退后要让旧声明重新生效时配成回退时刻的 unix 秒，再次发布前删掉 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
+| tasks.cron.generation | `App::cron` 声明代次的覆盖值（`KXED__TASKS__CRON__GENERATION`，缺省 0 表示取构建时刻）。日常发布不用设：代次缺省是 `#[kxed::main]` 记下的构建时刻，旧构建不改写、不取消新构建的计划；只在回退后要让旧声明重新生效时配成回退时刻的 unix 秒，再次发布前删掉。它与 Fabric 的 generation 同词不同义，见[多义词](#generation-与代次) | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
-| 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与 `App::cron` 声明的代次（缺省是构建时刻，`tasks.cron.generation` 可覆盖，业务开发不用理会）。日志与配置里的 `generation` 按出处区分 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
+| 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与 `App::cron` 声明的代次（缺省是构建时刻，`tasks.cron.generation` 可覆盖，业务开发不用理会）。日志与配置里的 `generation` 按出处区分，分条见[多义词](#generation-与代次) | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
 | 离线命令 | 只读编进 binary 的声明与配置、不启动 plugin 的运维命令，例如 `about`、`routes`、`config check`、`event list` | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | 启动档命令 | 没写 `#[command(offline)]` 的运维命令，缺省就是这一档，例如 `task dead list`、`migrate up`：在服务进程的同一份配置上关掉执行面，启动全部 plugin 后执行命令体，再停机。与离线命令相对，执行它的进程是命令进程 | [SPEC 第 2.1 节](SPEC.md#21-命令进程) |
 | 命令进程 | 执行启动档命令的进程：同一份配置改写执行面后启动全部 plugin，不领 Task、不扫 Cron、不承载 Resident、不加入集群，执行完停机；plugin 经 state `CommandProcess` 识别它 | [SPEC 第 2.1 节](SPEC.md#21-命令进程)，写法见 [运维命令教程](guide/09-commands.md#命令进程里各能力的结局) |
@@ -142,3 +142,33 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 离开保持期 | 不握手下界加 `lease_ttl`，默认 7.5 秒。从确认前任离开起算，等满后前任的租约一定已经失效 | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 视图指纹 | 每个进程每个 mesh tick 算出的 membership 投影指纹（`id`、`generation`、`accepting`、task gates、capabilities、`resident_hosting`），经 Fabric session 推送给每个成员。指纹与本机相同且 3 秒内新鲜的成员数（含本机）达到 quorum 时，放置视图才有效 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
 | wire 键 | 声明的 `name` 经 `kxed_core::key_of` 派生的 64 位键，跨进程帧与 Task 存储用它区分声明；两条声明的键相同时启动失败。宏不接受 `kind` 参数 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
+
+## 多义词
+
+`generation`、`kind` 与 `key` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+
+### generation 与代次
+
+配置键里是第三种，Cron 存储协议里是第二种，Fabric 与 membership 里是第一种。
+
+- 进程身份的 generation：同一 `NodeId` 每次启动取得的编号，属于 Fabric。重启后变化，旧编号的帧与结算不再生效。业务开发不接触，条目在「框架内部机制」的 `generation`。
+- Cron 计划的 incarnation：一份计划取消后按同样内容重建，id 不变而取得的新编号。旧编号的取消与宣告只作用于自己。条目在「框架内部机制」的 `incarnation`。
+- `App::cron` 声明的代次：一次构建里全部 `App::cron` 声明共用的编号，缺省是构建时刻。三种里只有它能配置，键是 `tasks.cron.generation`，条目在「部署与运维」的同名一行。
+
+### kind
+
+业务代码只会碰到前两种，后两种不由业务填写。
+
+- Event 的 `kind`：WebSocket JSON 信封里的字段，取 Event 的 `name`，前端按它区分消息。条目是「kind（Event）」。
+- `LiveError` 的 kind：Livecell 组件错误的分类，决定 wire code、HTTP 状态码与日志级别。条目是 `LiveError`。
+- Fabric 的 wire kind：帧头里区分消息种类的编号，`0..=32` 是框架保留段，全部 `#[dispatch]` 共用 33。条目是「kind（wire 与 Task 存储）」。
+- Task 存储的 `kind` 列：存的是声明的 wire 键，不是上一条的编号。条目同上。
+
+### key
+
+前三种由调用方给出，最后一种由声明的 `name` 派生。
+
+- 幂等键：提交 Task 或发布 Event 时写的 `.key(k)`，同键重提拿回同一个 Task。条目是 `idempotency key`。
+- 投递键：`TaskCtx::delivery_key()`，同一条 Task 记录每次 attempt 都相同，handler 用它对外部副作用去重。条目是「投递键（delivery key）」。
+- 子任务键与亲和 key：`MapCtx` 提交 child 时的 `ChildKey` 与提交时的亲和 key，都是调用方的字符串，越界时各有自己的错误。条目是「key（Task）」。
+- wire 键：`TaskSpec::KEY` 这类 64 位键，跨进程帧与 Task 存储用它区分声明，宏不接受手写。条目是「wire 键」。

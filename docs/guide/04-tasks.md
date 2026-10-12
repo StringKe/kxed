@@ -104,6 +104,13 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 提交与结果
 
+这一节与下一节的片段用到 `TaskId`、`TaskStatus` 与 `RetryPolicy`，它们不在 prelude 里，用到的文件开头另写两行：
+
+```rust
+use kxed::task::{RetryPolicy, TaskId, TaskStatus};
+use std::time::Duration;
+```
+
 `ctx.submit(task)` 返回一个 builder，直接 `.await` 就是立即提交，需要时先链式设置：
 
 | 写法 | 作用 |
