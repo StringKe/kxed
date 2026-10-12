@@ -6,7 +6,11 @@ use kxed_plugin_search::sync::{ImportOptions, ImportState, PROGRESS_TABLE};
 use kxed_plugin_search::Searchable;
 
 async fn dead_letter_keys(fixture: &Fixture) -> Vec<String> {
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let letters = fixture
+        .search
+        .dead_letters(Item::INDEX, None, 10)
+        .await
+        .unwrap();
     letters.into_iter().map(|letter| letter.key).collect()
 }
 

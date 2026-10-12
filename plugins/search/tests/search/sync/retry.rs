@@ -71,7 +71,11 @@ pub async fn failures_move_to_dead_letter_and_replay(fixture: &Fixture) {
 
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (0, 1));
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let letters = fixture
+        .search
+        .dead_letters(Item::INDEX, None, 10)
+        .await
+        .unwrap();
     assert_eq!(letters.len(), 1);
     assert_eq!(letters[0].key, "1");
     assert_eq!(letters[0].attempts, 1);
@@ -102,7 +106,11 @@ pub async fn retry_limit_moves_to_dead_letter(fixture: &Fixture) {
     fixture.insert(1, "one").await;
     let relay = fixture.relay();
     run_until(&relay, 10, |report| report.dead_lettered == 1).await;
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let letters = fixture
+        .search
+        .dead_letters(Item::INDEX, None, 10)
+        .await
+        .unwrap();
     assert_eq!(letters.len(), 1);
     assert_eq!(letters[0].attempts, settings().max_attempts);
     assert!(
@@ -140,7 +148,11 @@ pub async fn an_oversized_document_goes_to_dead_letter(fixture: &Fixture) {
     let report = fixture.relay().run_once().await.unwrap();
     assert_eq!((report.applied, report.dead_lettered), (1, 1));
 
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let letters = fixture
+        .search
+        .dead_letters(Item::INDEX, None, 10)
+        .await
+        .unwrap();
     assert_eq!(letters.len(), 1);
     assert_eq!(letters[0].key, "2");
     assert_eq!(letters[0].attempts, 1);

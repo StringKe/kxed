@@ -101,7 +101,11 @@ async fn a_late_unversioned_page_requeues_without_writing_dead_letters() {
         .await
         .unwrap();
     assert_eq!(titled(&fixture, "renamed").await, ["2"]);
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let letters = fixture
+        .search
+        .dead_letters(Item::INDEX, None, 10)
+        .await
+        .unwrap();
     let keys: Vec<_> = letters.into_iter().map(|letter| letter.key).collect();
     assert_eq!(keys, ["1"]);
 }

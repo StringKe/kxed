@@ -1,6 +1,7 @@
 //! 命令进程不运行后台 relay：outbox 留到 `search relay run` 手动推进，`search status` 看到的积压不会被后台消费。
 
-use crate::sync::fixture::{item, Item, TABLE};
+use super::poison::Poison;
+use crate::sync::fixture::{item, Item, POISON_TABLE, TABLE};
 use kxed_core::command::{command_decls, CommandProcess, Output, ParsedArgs, USAGE_CODE};
 use kxed_core::testing::PluginHarness;
 use kxed_core::{AppCtx, AppErr, StatusCode};
@@ -97,6 +98,93 @@ async fn a_command_process_leaves_the_outbox_to_manual_rounds() {
         .await
         .unwrap_err();
     assert_eq!(error.code(), Some(USAGE_CODE));
+    running.shutdown().await.unwrap();
+}
+
+/// 三行在回读时 panic，各成一条 dead letter。
+async fn record_three_poisoned(db: &DatabaseConnection, search: &Search) {
+    let table = Table::create()
+        .table(POISON_TABLE)
+        .col(ColumnDef::new("id").big_integer().not_null().primary_key())
+        .col(ColumnDef::new("title").string_len(128).null())
+        .to_owned();
+    db.execute(&table).await.unwrap();
+    let transaction = db.begin().await.unwrap();
+    for id in 1..=3 {
+        let sql = format!("INSERT INTO {POISON_TABLE} (id, title) VALUES ({id}, 'bad document')");
+        transaction.execute_unprepared(&sql).await.unwrap();
+        search
+            .record_change(&transaction, Poison::INDEX, &id.to_string())
+            .await
+            .unwrap();
+    }
+    transaction.commit().await.unwrap();
+}
+
+fn poison_args(limit: &str) -> ParsedArgs {
+    let mut args = ParsedArgs::new();
+    args.push("index", Poison::INDEX);
+    args.push("limit", limit);
+    args
+}
+
+fn keys(page: &serde_json::Value) -> Vec<String> {
+    let rows = page["items"].as_array().expect("one row per dead letter");
+    rows.iter()
+        .map(|row| row["key"].as_str().expect("key").to_owned())
+        .collect()
+}
+
+/// `search dead list` 按 id 分页，还有下一页时 `next` 是续读的 id；`search dead retry` 把全部 dead letter 放回 outbox。
+#[tokio::test]
+async fn dead_letters_are_listed_in_pages_and_requeued_from_the_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let url = format!("sqlite://{}?mode=rwc", dir.path().join("cli.db").display());
+    let mut running = PluginHarness::new()
+        .config_override("database.url", url.as_str())
+        .config_override("search.engine", "memory")
+        .config_override("search.sync.enabled", true)
+        .state(CommandProcess)
+        .plugin(SeaOrmPlugin::new())
+        .plugin(SearchPlugin::new().with_sync(SyncRegistry::new().register::<Poison>()))
+        .boot()
+        .await
+        .unwrap();
+    let ctx = running.app().clone();
+    let db = running.require_state::<DatabaseConnection>().unwrap();
+    let search = running.require_state::<Search>().unwrap();
+    record_three_poisoned(&db, &search).await;
+    let round = run(&ctx, &["search", "relay", "run"], &ParsedArgs::new())
+        .await
+        .unwrap();
+    assert_eq!(round.to_json()["dead_lettered"], json!(3));
+
+    let list = ["search", "dead", "list"];
+    let first = run(&ctx, &list, &poison_args("2")).await.unwrap().to_json();
+    assert_eq!(keys(&first).len(), 2, "{first}");
+    let next = first["next"].as_str().expect("a following page").to_owned();
+    assert_eq!(first["items"][1]["id"].to_string(), next, "{first}");
+    let reason = first["items"][0]["reason"].as_str().expect("reason");
+    assert!(reason.contains("panicked"), "{reason}");
+    let mut after = poison_args("2");
+    after.push("after", next.as_str());
+    let last = run(&ctx, &list, &after).await.unwrap().to_json();
+    assert!(last["next"].is_null(), "{last}");
+    let mut seen = keys(&first);
+    seen.extend(keys(&last));
+    seen.sort();
+    assert_eq!(seen, ["1", "2", "3"]);
+
+    let retry = ["search", "dead", "retry"];
+    let retried = run(&ctx, &retry, &poison_args("2")).await.unwrap();
+    assert_eq!(
+        retried.to_json(),
+        json!({ "index": Poison::INDEX, "replayed": 3 })
+    );
+    let emptied = run(&ctx, &list, &poison_args("2")).await.unwrap();
+    assert_eq!(emptied.to_json(), json!({ "items": [], "next": null }));
+    let status = run(&ctx, &["search", "status"], &poison_args("2")).await;
+    assert_eq!(status.unwrap().to_json()[0]["pending"], json!(3));
     running.shutdown().await.unwrap();
 }
 

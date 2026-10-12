@@ -65,21 +65,39 @@ fn status_row(index: String, status: SyncStatus) -> [Cell; 5] {
 #[command(
     name = "search dead list",
     plugin = SearchPlugin,
-    about = "List the changes of an index that automatic retries gave up on"
+    about = "List the changes of an index that automatic retries gave up on, by id; when the result ends with `next`, pass it as --after to read the following page"
 )]
 struct SearchDeadList {
     #[arg(help = "Index name")]
     index: String,
     #[arg(long, default = 64, range = 1..=1000, help = "Most rows to list")]
     limit: u64,
+    #[arg(
+        long,
+        value_name = "ID",
+        help = "Only list dead letters whose id is greater than this one"
+    )]
+    after: Option<u64>,
 }
 
 impl Command for SearchDeadList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let relay = relay(ctx)?;
         let index = known(&relay, self.index)?;
-        let letters = relay.search().dead_letters(&index, self.limit).await?;
+        // 多取一条只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
+        let read = relay
+            .search()
+            .dead_letters(&index, self.after, self.limit + 1);
+        let mut letters = read.await?;
+        let limit = usize::try_from(self.limit).unwrap_or(usize::MAX);
+        let more = letters.len() > limit;
+        letters.truncate(limit);
+        let next = letters
+            .last()
+            .filter(|_| more)
+            .map(|last| last.id.to_string());
         let mut table = Table::new(["id", "key", "seq", "attempts", "failed_at", "reason"])
+            .paged(next)
             .empty("No dead letters.");
         for letter in letters {
             table.push([

@@ -142,7 +142,7 @@ Plugins that are compiled in bring their own commands, each shown only when its 
 |---|---|---|
 | `migrate status`, `migrate up`, `migrate down` | `SeaOrmPlugin`, behind the `seaorm-migration` feature | List the migrations and their status, apply the pending ones, roll back the most recently applied ones; `migrate down` is destructive and rolls back only migrations that implement `down` |
 | `search status` | `SearchPlugin` | Sync backlog, dead letters and latest import of each index |
-| `search dead list`, `search dead retry` | `SearchPlugin` | List the changes of an index that automatic retries gave up on, and put them back into the outbox to sync again |
+| `search dead list`, `search dead retry` | `SearchPlugin` | List the changes of an index that automatic retries gave up on page by page in id order (pass `next` to `--after` when the result carries it; `--json` is `{items, next}`), and put them back into the outbox to sync again |
 | `search relay run` | `SearchPlugin` | Claims and processes one batch of outbox changes |
 | `auth sessions`, `auth revoke`, `auth prune` | `AuthPlugin` | List the tokens and sessions of a subject that are still valid, revoke them, delete expired records; `auth revoke` is destructive |
 | `session stat` | `SessionPlugin` | The session backend and how many unexpired sessions it holds |

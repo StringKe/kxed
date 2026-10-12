@@ -204,7 +204,7 @@ Elasticsearch 与 OpenSearch 不能就地改已有字段的类型（例如 `keyw
 
 ## dead letter
 
-`Search::dead_letters(index, limit)` 列出放弃重试的变更与原因。修复原因后调用 `Search::replay_dead_letters(index)`：按新序号放回 outbox 并删除 dead letter，返回重新入队的 key 数。relay 会回读当前业务行，重放的是最新状态，不是失败时的快照。
+`Search::dead_letters(index, after, limit)` 按 id 升序列出放弃重试的变更与原因：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回 `after`。修复原因后调用 `Search::replay_dead_letters(index)`：按新序号放回 outbox 并删除 dead letter，返回重新入队的 key 数。relay 会回读当前业务行，重放的是最新状态，不是失败时的快照。
 
 ## 观测
 

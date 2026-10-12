@@ -62,7 +62,11 @@ pub async fn a_partly_taken_over_batch_dead_letters_only_held_keys(fixture: &Fix
 
     let status = fixture.search.sync_status(Item::INDEX).await.unwrap();
     assert_eq!((status.pending, status.dead_letters), (1, 1));
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let letters = fixture
+        .search
+        .dead_letters(Item::INDEX, None, 10)
+        .await
+        .unwrap();
     let keys: Vec<&str> = letters.iter().map(|letter| letter.key.as_str()).collect();
     assert_eq!(keys, ["1"]);
 }

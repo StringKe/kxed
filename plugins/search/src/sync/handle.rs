@@ -49,12 +49,14 @@ impl<E: IndexWriter> Search<E> {
         status::status(&**self.database(), index).await
     }
 
+    /// 按 id 升序列出 `index` 里 id 大于 `after` 的 dead letter，至多 `limit` 条；下一页把上一页最后一条的 id 传回 `after`。
     pub async fn dead_letters(
         &self,
         index: &str,
+        after: Option<u64>,
         limit: u64,
     ) -> Result<Vec<DeadLetter>, SearchError> {
-        dead_letter::list(&**self.database(), index, limit).await
+        dead_letter::list(&**self.database(), index, after, limit).await
     }
 
     /// 把 `index` 的全部 dead letter 以新序号放回 outbox，返回重新入队的 key 数。

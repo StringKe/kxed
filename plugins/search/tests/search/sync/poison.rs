@@ -89,7 +89,7 @@ async fn indexed(fixture: &Fixture) -> Vec<String> {
 async fn dead_keys(fixture: &Fixture) -> Vec<(String, String)> {
     let letters = fixture
         .search
-        .dead_letters(Poison::INDEX, 10)
+        .dead_letters(Poison::INDEX, None, 10)
         .await
         .unwrap();
     let mut keys: Vec<(String, String)> = letters

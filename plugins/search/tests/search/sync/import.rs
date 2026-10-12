@@ -96,7 +96,11 @@ pub async fn an_oversized_document_is_dead_lettered_by_import(fixture: &Fixture)
     assert!(report.completed);
     assert_eq!(report.failed, 1);
     assert_eq!(fixture.keys().await, ["1", "3"]);
-    let letters = fixture.search.dead_letters(Item::INDEX, 10).await.unwrap();
+    let letters = fixture
+        .search
+        .dead_letters(Item::INDEX, None, 10)
+        .await
+        .unwrap();
     assert_eq!(letters.len(), 1);
     assert_eq!(letters[0].key, "2");
     assert!(

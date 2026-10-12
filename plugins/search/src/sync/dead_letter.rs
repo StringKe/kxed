@@ -116,16 +116,19 @@ pub(crate) async fn move_claimed(
 pub(crate) async fn list<C: ConnectionTrait>(
     db: &C,
     index: &str,
+    after: Option<u64>,
     limit: u64,
 ) -> Result<Vec<DeadLetter>, SearchError> {
     let backend = db.get_database_backend();
     let sql = format!(
         "SELECT id, index_name, item_key, seq, reason, attempts, failed_at FROM {DEAD_LETTER} \
-         WHERE index_name = ? ORDER BY id LIMIT ?"
+         WHERE index_name = ? AND id > ? ORDER BY id LIMIT ?"
     );
+    let after = i64::try_from(after.unwrap_or(0)).unwrap_or(i64::MAX);
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let values = vec![index.into(), after.into(), limit.into()];
     let rows = db
-        .query_all_raw(statement(backend, &sql, vec![index.into(), limit.into()]))
+        .query_all_raw(statement(backend, &sql, values))
         .await
         .map_err(failed("search dead letter read"))?;
     rows.iter()
@@ -166,7 +169,7 @@ pub(crate) async fn replay(db: &DatabaseConnection, index: &str) -> Result<u64, 
     let backend = db.get_database_backend();
     let mut replayed = 0_u64;
     loop {
-        let batch = list(db, index, REPLAY_CHUNK).await?;
+        let batch = list(db, index, None, REPLAY_CHUNK).await?;
         if batch.is_empty() {
             return Ok(replayed);
         }
