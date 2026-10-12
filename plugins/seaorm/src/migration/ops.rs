@@ -54,29 +54,35 @@ fn down<M: MigratorTrait + 'static>(
             Err(interrupted) => interrupted,
         };
         // 事务已经结束，这时读到的才是留在库里的状态：只有 DDL 隐式提交的后端会留下已回滚的迁移。
-        let rolled_back = match status::<M>(db).await {
-            Ok(states) => {
-                let pending = |name: &String| {
-                    states
-                        .iter()
-                        .any(|state| !state.applied && state.name == *name)
-                };
-                interrupted.planned.into_iter().filter(pending).collect()
-            }
-            Err(error) => {
-                crate::cause::warn(
-                    "migration status read failed after a rollback error",
-                    &error,
-                );
-                Vec::new()
-            }
-        };
+        let states = status::<M>(db).await;
+        if let Err(error) = &states {
+            crate::cause::warn("migration status read failed after a rollback error", error);
+        }
+        let (rolled_back, state_unknown) = left_rolled_back(interrupted.planned, states.ok());
         Err(RollbackError {
             migration: interrupted.migration,
             rolled_back,
+            state_unknown,
             error: interrupted.error,
         })
     })
+}
+
+/// 计划回滚的迁移里现在读作待执行的那些留在了库里。状态读不出来时不能当成「没有留下」：
+/// 只要计划过回滚就标成未知，由调用方提示先看 `migrate status`。
+fn left_rolled_back(
+    planned: Vec<String>,
+    states: Option<Vec<MigrationState>>,
+) -> (Vec<String>, bool) {
+    let Some(states) = states else {
+        return (Vec::new(), !planned.is_empty());
+    };
+    let pending = |name: &String| {
+        states
+            .iter()
+            .any(|state| !state.applied && state.name == *name)
+    };
+    (planned.into_iter().filter(pending).collect(), false)
 }
 
 /// 只读查询：`seaql_migrations` 表不存在时全部算待执行，查看状态不建表。
@@ -142,5 +148,30 @@ impl SeaOrmMigrations {
     /// 取锁、回滚或提交失败时返回 [`RollbackError`]，它指出失败的迁移与数据库里已经回滚的迁移。
     pub async fn down(&self, steps: u32) -> Result<Vec<String>, RollbackError> {
         (self.ops.down)(&self.connection, self.lock.clone(), steps).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{left_rolled_back, MigrationState};
+
+    fn state(name: &str, applied: bool) -> MigrationState {
+        MigrationState {
+            name: name.to_owned(),
+            applied,
+        }
+    }
+
+    /// 状态读不出来时，计划过的回滚可能已经隐式提交：结论是未知，不是空列表；什么都没计划时没有可未知的。
+    #[test]
+    fn an_unreadable_status_after_a_failed_rollback_is_unknown_not_empty() {
+        let planned = || vec!["m3_links".to_owned(), "m2_tags".to_owned()];
+        let states = vec![state("m2_tags", true), state("m3_links", false)];
+        assert_eq!(
+            left_rolled_back(planned(), Some(states)),
+            (vec!["m3_links".to_owned()], false)
+        );
+        assert_eq!(left_rolled_back(planned(), None), (Vec::new(), true));
+        assert_eq!(left_rolled_back(Vec::new(), None), (Vec::new(), false));
     }
 }

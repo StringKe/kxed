@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[migrate-command-refusals](#migrate-command-refusals)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4719,6 +4719,39 @@ let more = page.next.is_some();
 ```
 
 迁移：按「读到空页为止」翻页的代码不受影响；按「读满一页就一定有 `next`」写的断言改成看 `next` 是否为空。按文案判断读完的脚本改看 `--json` 的 `next`。
+
+## migrate-command-refusals
+
+引入提交：Unreleased
+
+| 位置 | 变化 |
+|---|---|
+| `migrate status/up/down` | 没有登记 Migrator 时由 500 改为 422，带 code `migration_not_registered`，退出码仍是 1 |
+| `RollbackError` | 新增字段 `state_unknown`：回滚失败后读不出迁移状态时为 `true`，此时 `rolled_back` 不可信，先运行 `migrate status` |
+
+```bash
+rg -n 'RollbackError' -g '*.rs'
+rg -n 'migrate (status|up|down)' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```rust
+let RollbackError { migration, rolled_back, error, .. } = failed;
+report(migration, rolled_back, error);
+```
+
+改后：
+
+```rust
+let RollbackError { migration, rolled_back, error, state_unknown, .. } = failed;
+if state_unknown {
+    warn_state_unknown();
+}
+report(migration, rolled_back, error);
+```
+
+迁移：按 HTTP 状态判断 `migrate` 命令缺 Migrator 的调用方把 500 改成 422，或按 code 判断。读 `rolled_back` 的代码先看 `state_unknown`。
 
 ## plugin-preflight-before-build
 

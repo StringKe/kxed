@@ -206,6 +206,7 @@
 - `search dead retry` 与 `Search::replay_dead_letters` 一次至多重放 10000 条：`replay_dead_letters(index, after, limit)` 返回 `DeadLetterReplay { replayed, next, error }`，命令新增 `--after`、输出新增 `next`，被存储错误打断时先输出已重放条数；`search dead list` 的 `--limit` 上限由 1000 改为 256，search 命令缺 `with_sync` 的 422 带 code `search_sync_not_registered`。见 [search-dead-retry-bounded](docs/UPGRADING.md#search-dead-retry-bounded)。
 - `cron list` 新增 `status` 列，存储里有、本 binary 没有声明的计划标为 `undeclared` 一并列出；`CronStore` 新增带默认实现的 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。见 [cron-list-undeclared](docs/UPGRADING.md#cron-list-undeclared)。
 - `DeadLetterPage.next` 与 `requeue_dead_letters` 的 `next` 只在确有下一页时给出，恰好读满一页且后面没有时为 `None`；`task dead list` 与 `cron list` 带 `--after` 读到空页的文案是 `No more <things>.`。见 [task-paging-next](docs/UPGRADING.md#task-paging-next)。
+- `migrate status/up/down` 在没有登记 Migrator 时由 500 改为 422 并带 code `migration_not_registered`；`RollbackError` 新增 `state_unknown`。见 [migrate-command-refusals](docs/UPGRADING.md#migrate-command-refusals)。
 - 启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`，这类失败的阶段从 start 变成 build；TLS 证书、静态挂载、监听地址相撞与官方 plugin 在 `start` 里只读配置的判定同样以 78 退出。见 [plugin-preflight-before-build](docs/UPGRADING.md#plugin-preflight-before-build)。
 
 ### 新增

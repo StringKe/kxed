@@ -318,11 +318,9 @@ async fn without_a_migrator_the_commands_explain_how_to_register_one() {
     let mut manager = boot(&database_url(&directory), SeaOrmPlugin::new(), true).await;
     for path in [["migrate", "status"], ["migrate", "up"]] {
         let error = call(&manager, &path, &[]).await.unwrap_err();
-        assert_eq!(
-            error.status(),
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "{path:?}"
-        );
+        // 缺一项登记是调用方能改的事：422 加稳定 code，不是固定文案的 500。
+        assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY, "{path:?}");
+        assert_eq!(error.code(), Some("migration_not_registered"), "{path:?}");
         assert!(
             error.to_string().contains("SeaOrmPlugin has no migrator"),
             "{path:?}: {error}"

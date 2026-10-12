@@ -84,7 +84,8 @@ async fn down_without_a_migrator_fails_its_check() {
     let command = (decl.parse)(&parsed).expect("arguments parse");
     let ctx = AppCtx::new(manager.app_state());
     let error = (decl.check)(&*command, &ctx).await.unwrap_err();
-    assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error.code(), Some("migration_not_registered"));
     let message = error.to_string();
     assert!(
         message.contains("SeaOrmPlugin has no migrator"),

@@ -17,6 +17,8 @@ pub struct RollbackError {
     /// 失败之后数据库里确实已回滚的迁移，最近执行的在前。PostgreSQL 与 SQLite 的事务整体撤回，这里为空；
     /// MySQL 与 TiDB 的 DDL 隐式提交，排在失败迁移之前的回滚不恢复。
     pub rolled_back: Vec<String>,
+    /// 失败之后没能读出迁移状态：`rolled_back` 为空不代表没有留下，先用 `migrate status` 确认再重试。
+    pub state_unknown: bool,
     pub error: DbErr,
 }
 
@@ -25,6 +27,7 @@ impl RollbackError {
         Self {
             migration: None,
             rolled_back: Vec::new(),
+            state_unknown: false,
             error,
         }
     }

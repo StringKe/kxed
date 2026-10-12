@@ -8,8 +8,12 @@ use std::sync::Arc;
 
 const NO_MIGRATOR: &str = "SeaOrmPlugin has no migrator; register it with SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))";
 
+const NO_MIGRATOR_CODE: &str = "migration_not_registered";
+
 /// `migrate down` 遇到没有实现 `down` 的迁移时 `AppErr` 的 code。
 const NO_DOWN_CODE: &str = "migration_no_down";
+
+const STATE_UNKNOWN: &str = "; the migration status could not be read afterwards, so which migrations stayed rolled back is unknown: run `migrate status` before running this again";
 
 kxed_core::command_group!("migrate", "Run SeaORM migrations");
 
@@ -87,22 +91,29 @@ fn interrupted(failure: RollbackError) -> Result<Output, AppErr> {
 }
 
 /// 没有实现 `down` 的迁移是 422 并带 code，脚本据此区分「不可回滚」与数据库故障；其余原因只进日志。
+/// 失败后读不出状态时如实写明留下了什么未知，不让没有列表读成没有留下。
 fn rollback_failed(failure: &RollbackError) -> AppErr {
+    let unknown = if failure.state_unknown {
+        STATE_UNKNOWN
+    } else {
+        ""
+    };
     if failure.missing_down() {
-        return AppErr::unprocessable(failure.to_string()).with_code(NO_DOWN_CODE);
+        return AppErr::unprocessable(format!("{failure}{unknown}")).with_code(NO_DOWN_CODE);
     }
     crate::cause::warn("database migration rollback failed", &failure.error);
     AppErr::new(
         StatusCode::INTERNAL_SERVER_ERROR,
-        format!("{failure}; see the log for the cause"),
+        format!("{failure}{unknown}; see the log for the cause"),
     )
 }
 
 /// 内存库上的迁移只落在命令进程自己的库里，`status` 读到的也只是这份空库，三条命令一并拒绝。
+/// plugin 已注册、命令需要的那项登记缺失：422 加稳定 code，与 `search` 缺 `with_sync` 同一口径。
 fn migrations(ctx: &AppCtx) -> Result<Arc<SeaOrmMigrations>, AppErr> {
     DatabaseCapability::require_shared(ctx)?;
     ctx.state::<SeaOrmMigrations>()
-        .ok_or_else(|| AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, NO_MIGRATOR))
+        .ok_or_else(|| AppErr::unprocessable(NO_MIGRATOR).with_code(NO_MIGRATOR_CODE))
 }
 
 fn listed(names: Vec<String>) -> Table {
@@ -130,8 +141,21 @@ mod tests {
         RollbackError {
             migration: Some("m2_tags".to_owned()),
             rolled_back: rolled_back.iter().map(|name| (*name).to_owned()).collect(),
+            state_unknown: false,
             error,
         }
+    }
+
+    /// 失败后读不出迁移状态：没有可列的表，错误里写明留下了什么未知与下一步，原因仍不出现在命令行。
+    #[test]
+    fn an_unreadable_status_after_the_failure_is_reported_as_unknown() {
+        let mut unknown = failure(&[], DbErr::Custom("scripted down failure".to_owned()));
+        unknown.state_unknown = true;
+        let message = interrupted(unknown).unwrap_err().to_string();
+        assert!(message.contains("migration m2_tags failed"), "{message}");
+        assert!(message.contains("is unknown"), "{message}");
+        assert!(message.contains("migrate status"), "{message}");
+        assert!(!message.contains("scripted"), "{message}");
     }
 
     #[test]
