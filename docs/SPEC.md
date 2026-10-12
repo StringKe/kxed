@@ -80,7 +80,7 @@ kxed 不是以下产品：
 | 检索与分析 | 可选 feature 内置：`search` 提供 `SearchPlugin`，数据库检索与回表、分组聚合、只读原生 SQL；外部引擎 feature `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | 在 `SeaOrmPlugin` 之后注册 `SearchPlugin`，业务表到引擎的同步见 [Search README](../plugins/search/README.md)，可运行示例见 [search](../examples/search/README.md) |
 | 服务端驱动的交互页面（Livecell、SDUI、Fly） | 可选 feature 内置：`livecell` 是 runtime 层，页面由服务端 Rust 组件渲染，浏览器只做 morph 并回传事件，页面状态留在持有它的进程内存里，N>1 时请求转发到该进程；`livecell-sdui` 加字段、表格、表单、详情与仪表盘等通用组件；`livecell-fly` 加 Panel、Resource、CRUD 与账户页组成的后台应用层，`livecell-fly-seaorm` 再加 SeaORM 数据服务与数据库账户存储 | 注册 `LivecellPlugin`，组件写法见 [Livecell 合同](LIVECELL.md)、[SDUI 组件](SDUI.md) 与 [Fly 合同](FLY.md)，从零搭后台见 [Fly 教程](FLY-GUIDE.md)，可运行示例见 [livecell-foundation](../examples/livecell-foundation/README.md) 与 [fly-tenant](../examples/fly-tenant/README.md) |
 | 多租户与后台 | 可选 feature 内置：`livecell-fly` 的 Panel、Resource、CRUD 与账户页，`tenant_parameter` 把路径里的租户与可信 `Viewer::tenant()` 比较 | 租户数据隔离不由框架做：service 在每条查询、总数与写入里带租户条件，见 [Fly 合同](FLY.md) 与 [Fly 教程](FLY-GUIDE.md) |
-| 应用运维命令（迁移、死信重放、手动触发 Cron、配置检查、统计） | 内置：同一个应用 binary 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出（第 2 节）。内建命令有 `about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`stat`、`task`、`task dead`、`cron`，选入的 plugin 各自加命令（`migrate` 另需 `seaorm-migration` feature，`search`、`auth`、`session`、`fly`）；应用与 plugin 的命令都写 `#[derive(Command)]` 加 `impl Command`。命令分两档：离线档只读编进 binary 的声明与配置，不启动 plugin；启动档在服务进程的同一份配置（`App::config` 或缺省 loader）上改写执行面后启动全部 plugin，执行命令体后停机 | 写法见 [运维命令教程](guide/09-commands.md)；服务进程的业务表迁移登记在 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 上，命令进程不自动迁移，用 `migrate up`；service 要拿着连接才能构造时在 `App::plugins_with` 的闭包里连库，返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`，闭包在每条启动档命令里也执行，里面不迁移、不写数据，初始数据写成迁移或运维命令。启动档改写的键：`tasks.execution.enabled`、`tasks.scheduling.enabled`、`residents.hosting.enabled`、`server.public.enabled` 为 `false`，`fabric.seeds` 置空，`fabric.placement.expected_nodes` 与 `quorum` 为 1，`fabric.cluster.bind` 与 `fabric.gossip.bind` 置空，按单进程缺省用进程内随机 key，HTTP 绑定为 `127.0.0.1:0`，不开运维端口与 WebSocket 独立端口，`server.addr_file` 置空，`App::cron` 的声明不排程；进程因此不领取 Task、不扫描 Cron、不承载 Resident、不加入集群。应用自己注册的 plugin 照常启动，并能读到框架 state `CommandProcess`：带后台工作的 plugin 据此在命令进程里不启动（Search 的同步 relay），SeaORM 据此跳过自动迁移。命令进程里写共享存储的能力有效（`submit`、Task 与 Cron 管理、`emit` 投给 durable 订阅者），依赖在线连接或集群视图的出站调用被拒绝，命令以 69 退出：`push` 与 `broadcast` 返回 `Rejected(Reject::Closed)`，Resident 的 `call` 与 `notify` 返回 `ResidentCallError::Closed`，`#[dispatch]` 函数返回 `DispatchError::NoExecutor`；Presence 查询只看到命令进程自己，结果为空，缺省与 `every_process` 订阅者只在命令进程本机执行；要通知在线用户或改服务进程里的状态时提交 Task，由服务进程执行。各能力的结局见 [运维命令教程](guide/09-commands.md#命令进程里各能力的结局) |
+| 应用运维命令（迁移、死信重放、手动触发 Cron、配置检查、统计） | 内置：同一个应用 binary 不带参数或带 `serve` 时启动服务，带子命令时执行一条命令后退出（第 2 节）。内建命令有 `about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`stat`、`task`、`task dead`、`cron`，选入的 plugin 各自加命令（`migrate` 另需 `seaorm-migration` feature，`search`、`auth`、`session`、`fly`）；应用与 plugin 的命令都写 `#[derive(Command)]` 加 `impl Command`。命令分两档：离线档只读编进 binary 的声明与配置，不启动 plugin；启动档在服务进程的同一份配置（`App::config` 或缺省 loader）上改写执行面后启动全部 plugin，执行命令体后停机，改写的键与各能力在命令进程里的结局见[第 2.1 节](#21-命令进程) | 写法见 [运维命令教程](guide/09-commands.md)；服务进程的业务表迁移登记在 `SeaOrmPlugin::new().migrate::<Migrator>(lock)` 上，命令进程不自动迁移，用 `migrate up`；service 要拿着连接才能构造时在 `App::plugins_with` 的闭包里连库，返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`，闭包在每条启动档命令里也执行，里面不迁移、不写数据，初始数据写成迁移或运维命令 |
 | 认证相关邮件与 OIDC 登录 | 不做。认证范围是用户名加密码加可选 TOTP：认证流程不发邮件，没有经邮件的自助密码重置、邮箱验证、更换邮箱与邮件 MFA，忘记密码由运维用 `fly user password` 命令重置，丢失第二因素用 `fly totp reset`；不支持 OIDC 的 redirect、callback、PKCE、state 与 JWKS discovery | 由独立 Plugin 在固定 request pipeline 中实现 |
 | 事务邮件（通知、回执） | 由应用接入，框架不带邮件客户端 | 用 lettre 等 SMTP 或邮件服务 SDK，首选在 `#[on(E, durable)]` 订阅里发送：它自带指数退避重试与死信，SMTP 的瞬时故障按 `class()` 退避重试（第 7.9 节），地址非法这类结论返回 4xx 或 `Settled` 进死信。Normal Task 默认不重试、不进死信，改用它时声明 `#[task(dead_letter, retry = "at_least_once")]`，得到与 durable 投递相同的重试策略；订阅者首参写 `&TaskCtx`，用 `ctx.delivery_key()` 作邮件服务的幂等键或 Message-ID 防重复发送，投递方式的选择见 [扩容指南](SCALING.md#代码要核对的两处)；lettre 加 durable 订阅与带死信 Task 两种可编译写法与测试见 [mailer 示例](../examples/mailer/README.md)，说明见 [发送事务邮件](guide/04-tasks.md#发送事务邮件) |
 | 出站 HTTP 调用 | 由应用接入，框架不带 HTTP 客户端 | 用 reqwest 等客户端并设请求超时，在 handler、Task 或 durable 订阅里调用。失败转成 `AppErr` 时按结局选状态码：请求确定没有发出（DNS 失败、连接被拒）或对方回 503 时转 503，按 `NotExecuted` 可重试；超时与对方其余 5xx 结果未知，转 502 或 504，按 `Indeterminate` 只有 idempotent 档重试；对方 4xx 转 4xx，按 `Settled` 不重试。需要更细的分类时写自定义错误加 `#[derive(CallFailure)]`。分类规则见 [重试与错误分类](guide/04-tasks.md#重试与错误分类)，必须送达的调用放进带死信的 Task 或 durable 订阅 |
@@ -148,7 +148,7 @@ async fn main() -> kxed::Result<()> {
 
 `task dead retry` 的结果列固定为 `old_id`、`new_id`、`error`：有任何一条没能重投时，已重投的行照常输出，没能重投的行 `new_id` 为空并带 `error`，命令以 1 退出（`Output::failed`）；`--json` 是 `{items, next}`，`--all` 一次至多处理 10000 条，没处理完时带 `next`，由 `--all --after <next>` 续接。`Output::interrupted(error)` 用于做到一半被错误打断的命令：已完成的部分照常写到 stdout，再把 `error` 写到 stderr 并按它给退出码（503 为 69），`task dead retry` 与 `task dead purge` 被存储错误打断时走这条路径。`Output`、`Cell`、`CommandTier`、`ArgKind`、`RouteKind` 是 `#[non_exhaustive]`。`stat --remote` 的 `--json` 固定为 `{nodes: [{node, stat, error}], total}`，形状不随节点数变化：取到快照的节点 `error` 为 null、`stat` 是完整的 `/stat` 文档，取不到的相反；`total` 含 `nodes`、`reachable`、求和的 `http_in_flight`、`conn_open`、`online_local`、`residents`、`mailbox`、`task_queue`，以及各节点取值去重后的数组 `versions`、`online_cluster`、`fabric_live`（多于一个值即集群视图不一致）。文本模式每节点一行，多于一个节点时末行 TOTAL，取不到的节点在 NODE 之后写 `ERROR: <原因>`。
 
-命令分两档。离线档只读编进 binary 的声明与配置，不启动 plugin、不绑端口、不连外部服务：`about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`help`，以及 `stat --remote`。启动档按第 1.1 节的改写启动全部 plugin，再执行命令体，收到 SIGINT 或 SIGTERM 时停机并以 130 退出；启动期收到信号时回滚并以 130 退出，命令体不执行；停机卡住时第二个信号以 1 强制结束；命令体成功而停机失败时先输出结果再以 1 退出。owner 是 plugin `P` 的命令（`#[command(plugin = P)]`）只在 `P` 已注册、按类型声明或被内嵌时出现，与 section 认领用同一份 plugin 清单；某个组下没有可见命令时整组不出现；执行一条编进 binary、但 owner 没注册的命令时，用法错误之后另有一行 `note: "migrate up" belongs to SeaOrmPlugin, which this app does not register`。组在 `--help` 里的说明由 `kxed::command_group!("orders", "..")` 登记，官方组的说明在各自的 crate 里。两条命令路径相同，或一条路径既是命令又是组，属于命令冲突：分发以 70 结束并列出两边的来源，`config check` 把每条冲突列为一条 `error:`。
+命令分两档。离线档只读编进 binary 的声明与配置，不启动 plugin、不绑端口、不连外部服务：`about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`help`，以及 `stat --remote`。启动档按[第 2.1 节](#21-命令进程)的改写启动全部 plugin，再执行命令体，收到 SIGINT 或 SIGTERM 时停机并以 130 退出；启动期收到信号时回滚并以 130 退出，命令体不执行；停机卡住时第二个信号以 1 强制结束；命令体成功而停机失败时先输出结果再以 1 退出。owner 是 plugin `P` 的命令（`#[command(plugin = P)]`）只在 `P` 已注册、按类型声明或被内嵌时出现，与 section 认领用同一份 plugin 清单；某个组下没有可见命令时整组不出现；执行一条编进 binary、但 owner 没注册的命令时，用法错误之后另有一行 `note: "migrate up" belongs to SeaOrmPlugin, which this app does not register`。组在 `--help` 里的说明由 `kxed::command_group!("orders", "..")` 登记，官方组的说明在各自的 crate 里。两条命令路径相同，或一条路径既是命令又是组，属于命令冲突：分发以 70 结束并列出两边的来源，`config check` 把每条冲突列为一条 `error:`。
 
 | 退出码 | 含义 |
 |---|---|
@@ -214,6 +214,40 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 - [`examples/full-backend`](../examples/full-backend) 对应 `cargo xtask task-cluster-smoke`：两个进程在 `placement.quorum=2` 下证明非 coordinator 的 Task lookup/status/result/cancel、owner SIGKILL 后不伪造终态，以及 Cron 跨进程取消不复活与同内容重建。
 - [`examples/livecell-cluster`](../examples/livecell-cluster) 对应 `cargo xtask livecell-cluster-smoke`，覆盖 N>1 下的 Pinned 归址、跨节点代理、共享存储上传与 store 快照重挂。
 - [`examples/fly-tenant`](../examples/fly-tenant) 对应 `cargo xtask fly-cluster`，覆盖多租户登录、行级授权与跨节点重挂。
+
+### 2.1 命令进程
+
+启动档命令在服务进程的同一份配置（`App::config` 或缺省 loader）上改写执行面后启动全部 plugin，执行命令体后停机。改写的键：
+
+- `tasks.execution.enabled`、`tasks.scheduling.enabled`、`residents.hosting.enabled`、`server.public.enabled` 为 `false`。
+- `fabric.seeds` 置空，`fabric.placement.expected_nodes` 与 `quorum` 为 1，`fabric.cluster.bind` 与 `fabric.gossip.bind` 置空，按单进程缺省用进程内随机 key。
+- HTTP 绑定为 `127.0.0.1:0`，不开运维端口与 WebSocket 独立端口，`server.addr_file` 置空。
+- `App::cron` 的声明不排程。
+
+进程因此不领取 Task、不扫描 Cron、不承载 Resident、不加入集群。应用自己注册的 plugin 照常启动，并能读到框架 state `CommandProcess`：带后台工作的 plugin 据此在命令进程里不启动（Search 的同步 relay），SeaORM 据此跳过自动迁移，Livecell 不建转发器。
+
+命令进程里写共享存储的能力有效，依赖在线连接或集群视图的出站调用被拒绝，在线查询只看到命令进程自己，进程内后端上的读写不到服务进程：
+
+| 调用 | 结局 |
+|---|---|
+| `ctx.submit(task)`、`TaskService` 的死信与 Cron 管理 | 有效：写进 `tasks.storage.url` 的共享存储，由服务进程执行 |
+| `ctx.emit(event)` | durable 订阅者各得到一条持久 Task，由服务进程执行；缺省与 `every_process` 订阅者只在命令进程本机执行，不到服务进程 |
+| `ctx.push(uid, event)` | 拒绝：`Rejected(Reject::Closed)`，503、code `closed`，命令以 69 退出；命令进程没有任何连接 |
+| `ctx.broadcast(topic, event)` | 拒绝：`Rejected(Reject::Closed)`，同上 |
+| `ctx.resident::<R>(id)` 的 `call` 与 `notify` | 拒绝：立即返回 `ResidentCallError::Closed`（code `resident_closed`，69），不等重试；命令进程不承载 Resident 也不在集群里 |
+| `#[dispatch]` 函数 | 拒绝：`DispatchError::NoExecutor`（code `dispatch_no_executor`，69），不在命令进程自己的状态上执行函数体 |
+| `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表 |
+| `Cache` 句柄在进程内 Moka 后端上的读写 | 只作用于命令进程自己的副本，命令退出即丢，服务进程读不到；Redis 后端上读写的是共享数据 |
+| `RateLimiter` 在进程内后端上的计数 | 同上：配额只在命令进程里累计，不与服务进程的计数合并 |
+| `ObjectStorePlugin::memory()` 上的对象 | 同上：对象只在命令进程的内存里 |
+
+`push`、`broadcast`、Resident 调用与 `#[dispatch]` 这四种调用被拒时，stderr 另有一行 note 说明是命令进程拒绝了它们。Cache、限流计数与内存对象存储没有这项判定，调用照常返回成功。要通知在线用户或改服务进程里的状态时提交 Task，在它的 `run` 里做，由服务进程执行。
+
+读写进程内存储的官方命令以 69 拒绝，读命令也不输出空结果：
+
+- 命令进程没有与服务进程共享的 Task 存储时，`task`、`cron` 命令与本机 `stat` 拒绝。三种情况属于此类：应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，`tasks.storage.url` 是内存 SQLite。
+- `auth` 与 `session` 命令在进程内 store 上同样拒绝。
+- `database.url` 是内存 SQLite 时 `migrate`、`search` 与 `fly` 命令拒绝，`fly` 的判定在开了 `livecell-fly-seaorm` 时生效。应用自己读写数据库的命令在开头写 `DatabaseCapability::require_shared(&ctx)?` 得到同一个结论。
 
 ## 3. App 组合根
 

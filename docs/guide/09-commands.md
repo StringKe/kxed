@@ -163,8 +163,8 @@ order  7
 - 类型 rustdoc 的第一段是 `--help` 里的说明，字段 rustdoc 是参数说明；`#[command(about = "..", long_about = "..")]` 与 `#[arg(help = "..")]` 覆盖 rustdoc。`kxed::command_group!("orders", "订单运维")` 给 `orders` 这个组写一行说明。
 - 没有 `long`、`short` 的字段是位置参数，`bool` 是 flag，`Option<T>` 可省，`Vec<T>` 可重复；`#[arg(long, short, default = 64)]` 写选项。字段类型要实现 `FromStr`，解析失败时以 64 退出并报出参数名。
 - `#[arg]` 还接受 `range = 1..=256`（端点是数字字面量，只有下限时写半开的 `range = 1..`；范围进帮助文本，范围外的值在解析时以 64 拒绝）、`value_name = "N"`（帮助里的占位名）、`required`（`Vec<T>` 至少给一个）、`conflicts_with = "field"` 与 `requires = "field"`（写另一个字段名）、`required_unless = "all"`（所列参数一个都没给时本参数必填，表达「id 或 `--all`」这类二选一，写在 `Option` 或 `Vec` 字段上，缺参数在确认提示之前以 64 报出）。
-- `#[command(offline)]` 的命令只读配置、不启动 plugin，命令体里只有 `ctx.config` 与 `ctx.environment` 可用；缺省的启动档命令按下一节启动全部 plugin。`#[command(destructive)]` 的命令在终端上确认一次（提示带环境名与完整命令行，答否时以 1 退出），非终端要带 `--force`。
-- `run` 返回 `Output`：`Table`、`Record`（两者与 `Cell` 从 `kxed::command` 引入）、`Output::value(&serializable)` 或 `Output::text`，`--json` 时框架输出 JSON。表格行写元组 `table.push((order.id, order.name, order.total))`，各格经 `Into<Cell>`，只实现 `Display` 的值写 `Cell::display(value)`。结果只有一两个值时用 `Record`，`--json` 下是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令（`token="$(./app token ..)"`）。部分成功时返回 `output.failed()`，结果照常输出，命令以 1 退出。
+- `#[command(offline)]` 的命令只读配置、不启动 plugin，命令体里只有 `ctx.config` 与 `ctx.environment` 可用；不写 `offline` 的命令是[启动档命令](../GLOSSARY.md#部署与运维)，按下一节启动全部 plugin 后再执行命令体。`#[command(destructive)]` 的命令在终端上确认一次（提示带环境名与完整命令行，答否时以 1 退出），非终端要带 `--force`。
+- `run` 返回 `Output`：`Table`、`Record`（两者与 `Cell` 从 `kxed::command` 引入）、`Output::value(&serializable)` 或 `Output::text`，`--json` 时框架输出 JSON。表格行写元组 `table.push((order.id, order.name, order.total))`，各格经 `Into<Cell>`，只实现 `Display` 的值写 `Cell::display(value)`。结果只有一两个值时用 `Record`，`--json` 下是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令（`token="$(./app token ..)"`）。部分成功时返回 `output.failed()`，结果照常输出，命令以 1 退出。做到一半被错误打断时返回 `output.interrupted(error)`，已完成的部分照常输出，退出码按 `error` 算。
 - 返回 `AppErr` 时退出码按错误决定，`usage_error(..)`（在 prelude 里）以 64 退出。命令体里直接用 `?`：`AppErr::internal(..)`、`String`、`io::Error` 与 `ctx.config::<T>()?` 的原因显示在 `error:` 行，不必为了让运维看到原因再包一层。
 
 测试里用 `testing` feature 的 `App::call(["orders", "charge", "7"])` 执行命令，得到退出码、stdout 与 stderr。
@@ -177,29 +177,19 @@ order  7
 
 应用注册的 plugin 照常启动，带后台工作的 plugin 用 `CommandProcess::active(&ctx.app_state())` 判断自己在命令进程里：SeaORM 不自动迁移，Search 不启动同步 relay。Livecell 不建转发器，`livecell.forward.enabled` 的取值不参与判定，服务进程配置里写了 `true` 也不影响命令。
 
-写共享存储的能力有效，依赖在线连接或集群视图的出站调用被拒绝，在线查询只看到命令进程自己：
+命令体里按下面三类写：
 
-| 调用 | 结局 |
-|---|---|
-| `ctx.submit(task)`、`TaskService` 的死信与 Cron 管理 | 有效：写进 `tasks.storage.url` 的共享存储，由服务进程执行 |
-| `ctx.emit(event)` | durable 订阅者各得到一条持久 Task，由服务进程执行；缺省与 `every_process` 订阅者只在命令进程本机执行，不到服务进程 |
-| `ctx.push(uid, event)` | 拒绝：`Rejected(Reject::Closed)`，503、code `closed`，命令以 69 退出；命令进程没有任何连接 |
-| `ctx.broadcast(topic, event)` | 拒绝：`Rejected(Reject::Closed)`，同上 |
-| `ctx.resident::<R>(id)` 的 `call` 与 `notify` | 拒绝：立即返回 `ResidentCallError::Closed`（code `resident_closed`，69），不等重试；命令进程不承载 Resident 也不在集群里 |
-| `#[dispatch]` 函数 | 拒绝：`DispatchError::NoExecutor`（code `dispatch_no_executor`，69），不在命令进程自己的状态上执行函数体 |
-| `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表 |
+- 写共享存储的调用照常用：`ctx.submit(task)`、`TaskService` 的死信与 Cron 管理、`ctx.emit(event)` 给 durable 订阅者的投递，都由服务进程接着执行。
+- 要通知在线用户或改服务进程里的状态时，提交一个 Task，在它的 `run` 里做。`ctx.push`、`ctx.broadcast`、Resident 的 `call` 与 `notify`、`#[dispatch]` 函数在命令进程里被拒绝，在线查询为空。`ctx.emit(event)` 的缺省与 `every_process` 订阅者只在命令进程本机执行，不到服务进程。
+- 进程内的 Cache、限流计数与内存对象存储只有命令进程自己的一份，写进去的值服务进程读不到；要让服务进程看到的数据写进数据库或 Redis 后端。
 
-这四种调用被拒时 stderr 另有一行 note 说明是命令进程拒绝了它们；要通知在线用户或改服务进程里的状态，提交一个 Task，在它的 `run` 里做，由服务进程执行。
-
-读写进程内存储的命令以 69 拒绝，读命令也不输出空结果：命令进程没有与服务进程共享的 Task 存储时（应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，或 `tasks.storage.url` 是内存 SQLite）`task`、`cron` 命令与本机 `stat` 拒绝，`auth` 与 `session` 命令在进程内 store 上同样拒绝。
-
-`database.url` 是内存 SQLite 时 `migrate`、`search` 与 `fly` 命令同样以 69 拒绝（`fly` 的判定在开了 `livecell-fly-seaorm` 时生效）。应用自己读写数据库的命令在开头写 `DatabaseCapability::require_shared(&ctx)?` 得到同一个结论。
+逐项的返回值、错误码与退出码见 [SPEC 第 2.1 节](../SPEC.md#21-命令进程)，官方命令在进程内存储上拒绝执行的条件也在那一节。自己读写数据库的命令在开头写 `DatabaseCapability::require_shared(&ctx)?`，库是内存 SQLite 时与官方命令一样拒绝。
 
 缺省的 SQLite 文件按工作目录解析，换一个目录执行命令会新建一份空库，这时 stderr 有一条带文件绝对路径的警告，改法见[排查](troubleshooting.md)。
 
 ## 退出码
 
-0 成功，1 命令返回的其他错误，64 用法错误，69 存储或远程节点不可用，70 命令冲突或 panic，78 配置错误，130 被信号中止。完整定义见 [SPEC 第 2 节](../SPEC.md#2-应用依赖和入口)。
+命令成功时以 0 退出，脚本按 0 与非 0 判断结局。非 0 的取值按错误的类别区分用法错误、存储不可用、配置错误与被信号中止，逐个取值的含义只在 [SPEC 第 2 节的退出码表](../SPEC.md#2-应用依赖和入口)维护。
 
 ## 参考
 

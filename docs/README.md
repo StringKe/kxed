@@ -111,7 +111,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 框架配置键（`server`、`dispatch`、`config`、`presence`、`tasks`、`fabric`、`residents`、`audit`，可选 feature 的 `server.*`、`static_files`、`telemetry`，以及 README 没有键表的 `livecell`、`fly`）的缺省值、环境变量与键间约束，`config check` 的报告与退出码，进程缺省行为 | [配置参考](CONFIGURATION.md) | 写键名或命令，后接「见配置参考某节」 |
 | 官方 plugin 的配置键（`session`、`cache`、`redis`、`security`、`auth`、`authorization`、`database`、`search`、`object_store`、`templates`、`i18n`） | 对应 [plugin README](../plugins/README.md) 的键表；`auth.stateful.*` 是 [认证配置](AUTH.md#配置) | 配置参考里这些键的行是索引，可写缺省值与用途，完整取值、范围与校验以 README 为准；同一个键在多份键表里写出的缺省值由 `docs-check` 核对一致 |
 | 公开 API 语义、错误、上限常量、跨进程名字与改名、失败分类与 HTTP 映射 | [产品规格](SPEC.md) | 写 API 名加一句用途，再链接 |
-| 运维命令的入口分发、两档、全局选项、输出形状与退出码 | [产品规格第 2 节](SPEC.md#2-应用依赖和入口) | 写命令名加一句用途，再链接；写法教程见 [运维命令](guide/09-commands.md) |
+| 运维命令的入口分发、两档、全局选项、输出形状与退出码，启动档改写的键与命令进程里各能力的结局 | [产品规格第 2 节](SPEC.md#2-应用依赖和入口) 与 [第 2.1 节](SPEC.md#21-命令进程) | 写命令名加一句用途，再链接；写法教程见 [运维命令](guide/09-commands.md) |
 | 失败分类的一句话定义与重试判定 | [术语表的失败分类](GLOSSARY.md#失败分类) | 同上 |
 | Resident 归属、fence、`max_call` 与 `max_reply` 上限 | [Resident](RESIDENT.md) | 同上 |
 | 认证与撤销 | [认证](AUTH.md) | 同上 |
@@ -142,5 +142,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 停机期限之和与部署退出窗口余量 | `共 17`、`仍留 3 秒`、`3 秒 Fabric` | `SPEC.md#13-生命周期` |
 | section 归属判定 | `的闭包里读过它` | `CONFIGURATION.md#section-的归属` |
 | WebSocket 连接上的身份复查与活动续期 | `按认证记录复查`、`只用 WebSocket 的客户端` | `AUTH.md#撤销与活动` |
+| 运维命令各退出码的含义 | `存储或远程节点不可用`、`已回滚或停机` | `SPEC.md#2-应用依赖和入口` |
+| 命令进程里被拒绝的调用与进程内后端的结局 | `命令进程没有任何连接`、`不在命令进程自己的状态上执行函数体`、`只作用于命令进程自己的副本` | `SPEC.md#21-命令进程` |
 
 AI 规则源位于 `.stdai/standards/`，只同步到 Claude Code 与 Codex。规则保存执行约束，reference 指向本索引和相关合同，不复制整份产品文档。带 stdagent marker 的文件通过 `stdagent sync --strict` 生成。

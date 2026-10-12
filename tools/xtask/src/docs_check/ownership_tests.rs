@@ -89,6 +89,27 @@ fn a_registered_phrase_inside_a_prose_sentence_fails_but_a_link_sentence_passes(
 }
 
 #[test]
+fn a_copied_exit_code_or_command_process_outcome_fails_and_a_link_passes() {
+    let readme = "| 细节 | 识别文本 | 主参考 |\n|---|---|---|\n| 退出码 | `存储或远程节点不可用`、`已回滚或停机` | `SPEC.md#2-应用依赖和入口` |\n| 命令进程 | `命令进程没有任何连接` | `SPEC.md#21-命令进程` |\n";
+    let spec = "# 规格\n\n## 2. 应用依赖和入口\n\n| 退出码 | 含义 |\n|---|---|\n| 69 | 存储或远程节点不可用 |\n| 130 | 收到信号，已回滚或停机 |\n\n### 2.1 命令进程\n\n| 调用 | 结局 |\n|---|---|\n| `ctx.push(uid, event)` | 拒绝：命令进程没有任何连接 |\n";
+    let copied = "# 运维命令\n\n0 成功，69 存储或远程节点不可用。\n\n| 调用 | 结局 |\n|---|---|\n| `ctx.push` | 命令进程没有任何连接 |\n";
+    let linked = "# 插件\n\n退出码各取值见 [SPEC 第 2 节的退出码表](SPEC.md#2-应用依赖和入口)。\n";
+    let found = repository(&[
+        ("docs/README.md", readme),
+        ("docs/SPEC.md", spec),
+        ("docs/guide/09-commands.md", copied),
+        ("docs/PLUGIN.md", linked),
+    ]);
+    assert_eq!(
+        found,
+        [
+            "docs/guide/09-commands.md:3: `存储或远程节点不可用` is owned by docs/SPEC.md#2-应用依赖和入口; replace the detail with a link to docs/SPEC.md#2-应用依赖和入口",
+            "docs/guide/09-commands.md:7: `命令进程没有任何连接` is owned by docs/SPEC.md#21-命令进程; replace the detail with a link to docs/SPEC.md#21-命令进程",
+        ]
+    );
+}
+
+#[test]
 fn a_stale_registration_fails() {
     let renamed = SPEC
         .replace("7.1 封闭类型和声明", "7.1 声明")

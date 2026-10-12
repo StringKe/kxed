@@ -105,7 +105,8 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | trusted_proxy | 请求来源的采信策略。`security.trusted_proxy.policy` 取 `unset`、`peer` 或 `forwarded_headers`，业务端口离开回环时必须显式写；Livecell 与 Fly 的同名键缺省 `inherit`，跟随 Security | [SECURITY](../SECURITY.md) |
 | 代次（多义） | 三个不同的概念：进程身份的 generation（Fabric，见框架内部机制一节）、Cron 计划的 incarnation（同内容重建复用 id 时取得的新代次）与 `App::cron` 声明的代次（缺省是构建时刻，`tasks.cron.generation` 可覆盖，业务开发不用理会）。日志与配置里的 `generation` 按出处区分 | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |
 | 离线命令 | 只读编进 binary 的声明与配置、不启动 plugin 的运维命令，例如 `about`、`routes`、`config check`、`event list` | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
-| 命令进程 | 执行启动档运维命令（`./app task dead list` 等）的进程：同一份配置改写执行面后启动全部 plugin，不领 Task、不扫 Cron、不承载 Resident、不加入集群，执行完停机；plugin 经 state `CommandProcess` 识别它 | [运维命令教程](guide/09-commands.md#命令进程里各能力的结局) |
+| 启动档命令 | 没写 `#[command(offline)]` 的运维命令，缺省就是这一档，例如 `task dead list`、`migrate up`：在服务进程的同一份配置上关掉执行面，启动全部 plugin 后执行命令体，再停机。与离线命令相对，执行它的进程是命令进程 | [SPEC 第 2.1 节](SPEC.md#21-命令进程) |
+| 命令进程 | 执行启动档命令的进程：同一份配置改写执行面后启动全部 plugin，不领 Task、不扫 Cron、不承载 Resident、不加入集群，执行完停机；plugin 经 state `CommandProcess` 识别它 | [SPEC 第 2.1 节](SPEC.md#21-命令进程)，写法见 [运维命令教程](guide/09-commands.md#命令进程里各能力的结局) |
 | 活进程上限 | 放置面最多 32 个活进程。超过时 Resident 与显式内存 Cron 拒绝新的激活，其余协议面照常服务 | [SCALING](SCALING.md#32-个活进程上限) |
 | 接管门控 | 新 owner 冷激活 Resident 前的等待：完成与前任的 release 握手，或等满接管跨度（见第三节 takeover window、接管跨度）。门控第一次放行即 takeover settled | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
