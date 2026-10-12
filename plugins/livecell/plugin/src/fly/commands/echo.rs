@@ -82,4 +82,50 @@ mod tests {
         let file = File::open("/dev/null").expect("open /dev/null");
         assert!(EchoOff::on(file.as_fd()).is_err());
     }
+
+    /// 操作者一侧的非阻塞读，直到读到 `needle`。
+    fn echoed_until(operator: &mut File, needle: &str) -> String {
+        let deadline = std::time::Instant::now() + kxed_core::testing::EVENT_LIMIT;
+        let mut echoed = Vec::new();
+        loop {
+            let _ = operator.read_to_end(&mut echoed);
+            let text = String::from_utf8_lossy(&echoed).into_owned();
+            if text.contains(needle) {
+                return text;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "no {needle:?}: {text:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
+    /// 提示出现之前敲进去的一行已经被终端回显，这是关回显的时机决定的限制；守卫不丢弃已到达的输入，随后读到的仍是这一整行。
+    #[test]
+    fn a_line_typed_before_the_guard_was_echoed_and_is_still_read() {
+        let (mut operator, terminal) = pty();
+        operator.write_all(b"typed-early\n").expect("type ahead");
+        let echoed = echoed_until(&mut operator, "typed-early");
+        assert!(echoed.contains("typed-early"), "{echoed:?}");
+
+        let _hidden = EchoOff::on(terminal.as_fd()).expect("a pty is a terminal");
+        let mut typed = String::new();
+        BufReader::new(&terminal)
+            .read_line(&mut typed)
+            .expect("read the line");
+        assert_eq!(typed, "typed-early\n");
+    }
+
+    /// 操作者一侧关闭之后终端上读不到内容：按平台是 EOF 或读错误，调用方把两者都按没有输入结束。
+    #[test]
+    fn a_closed_operator_side_reads_as_no_input() {
+        let (operator, terminal) = pty();
+        let _hidden = EchoOff::on(terminal.as_fd()).expect("a pty is a terminal");
+        drop(operator);
+        let mut typed = String::new();
+        let read = BufReader::new(&terminal).read_line(&mut typed);
+        assert!(matches!(read, Ok(0) | Err(_)), "{read:?}");
+        assert_eq!(typed, "");
+    }
 }
