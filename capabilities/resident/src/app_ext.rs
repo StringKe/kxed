@@ -1,5 +1,4 @@
 use crate::{Resident, ResidentId, ResidentRef, ResidentService};
-use kxed_core::command::CommandProcess;
 use kxed_core::AppCtx;
 
 /// 从任何带 `AppCtx` 的上下文取 Resident 句柄，取句柄本身不会失败：
@@ -11,13 +10,12 @@ pub trait AppCtxResidents {
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxResidents for C {
     fn resident<R: Resident>(&self, id: impl Into<String>) -> ResidentRef<R> {
-        let ctx = self.as_ref();
         // 命令进程里没有可达的宿主：不交出 service，调用立即结束，不等 `residents.call_retry` 的预算耗尽。
-        let service = if CommandProcess::active(&ctx.app_state()) {
-            None
-        } else {
-            ctx.state::<ResidentService>()
-        };
+        // 是不是命令进程由 service 在构造时记下，这里不再查一次 `AppState`。
+        let service = self
+            .as_ref()
+            .state::<ResidentService>()
+            .filter(|service| !service.in_command_process());
         ResidentRef::new(service, ResidentId::new(id.into()))
     }
 }

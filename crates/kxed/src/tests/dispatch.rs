@@ -74,9 +74,7 @@ async fn handler_identity(
 
 /// 测试 runtime 不经 assembly 启动，AppState 里没有 `RuntimeViewState`：调用方上下文单独带上它。
 pub(super) fn caller_ctx(runtime: &Arc<Runtime>) -> AppCtx {
-    let view = crate::assembly::RuntimeViewState {
-        runtime: runtime.clone(),
-    };
+    let view = crate::assembly::RuntimeViewState::serving(runtime.clone());
     AppCtx::new(crate::plugin::AppState::with_framework_state(view).expect("caller state"))
 }
 

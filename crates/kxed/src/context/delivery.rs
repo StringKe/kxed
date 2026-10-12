@@ -1,4 +1,5 @@
 use super::AppCtx;
+use crate::assembly::RuntimeViewState;
 use crate::events::{broadcast_with_runtime, push_with_runtime};
 use crate::runtime::Runtime;
 use kxed_core::command::CommandProcess;
@@ -108,9 +109,11 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
 /// `AppState` 在停机后仍然可达，所以投递必须按 runtime 的运行状态判定，
 /// 而不是按 runtime 是否还活着。
 pub(crate) fn operational_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject> {
-    let view = ctx
-        .state::<crate::assembly::RuntimeViewState>()
-        .ok_or(Reject::Closed)?;
+    let view = ctx.state::<RuntimeViewState>().ok_or(Reject::Closed)?;
+    operational(&view)
+}
+
+pub(crate) fn operational(view: &RuntimeViewState) -> std::result::Result<Arc<Runtime>, Reject> {
     if view.runtime.is_operational() {
         Ok(view.runtime.clone())
     } else {
@@ -119,14 +122,16 @@ pub(crate) fn operational_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runti
 }
 
 /// 命令进程没有连接也不在集群里：`push` 与 `broadcast` 在这里只会「没人收到」，按投递面已关闭拒绝，不报成成功。
+/// 是不是命令进程读视图里启动时记下的结论，与运行状态同一次取 state。
 fn delivering_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject> {
-    if in_command_process(ctx) {
+    let view = ctx.state::<RuntimeViewState>().ok_or(Reject::Closed)?;
+    if view.command_process {
         return Err(Reject::Closed);
     }
-    operational_runtime(ctx)
+    operational(&view)
 }
 
-/// 本进程是运维命令的进程：出站投递与 `#[dispatch]` 据此拒绝。
-pub(crate) fn in_command_process(ctx: &AppCtx) -> bool {
+/// 没有 runtime 视图的上下文（离线命令）才用它判断命令进程；有视图时读 [`RuntimeViewState::command_process`]。
+pub(crate) fn offline_command_process(ctx: &AppCtx) -> bool {
     CommandProcess::active(&ctx.app_state())
 }

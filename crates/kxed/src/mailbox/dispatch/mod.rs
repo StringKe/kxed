@@ -93,12 +93,20 @@ impl DispatchRemoteError {
 
 /// runtime 取自调用方 `AppCtx` 的 `AppState`；停机后 `AppState` 仍可达，所以按运行状态判定。
 /// 命令进程不执行 Task 也不在集群里，没有执行进程可选：直接 `NoExecutor`，不在自己的空状态上执行函数体。
+/// 是不是命令进程读视图里启动时记下的结论，每次调用只取一次 state。
 #[doc(hidden)]
 pub fn dispatch_route(ctx: &AppCtx) -> std::result::Result<DispatchRoute, DispatchError> {
-    if crate::context::in_command_process(ctx) {
+    let Some(view) = ctx.state::<crate::assembly::RuntimeViewState>() else {
+        return Err(if crate::context::offline_command_process(ctx) {
+            DispatchError::NoExecutor
+        } else {
+            dispatch_error_from_reject(Reject::Closed)
+        });
+    };
+    if view.command_process {
         return Err(DispatchError::NoExecutor);
     }
-    let runtime = crate::context::operational_runtime(ctx).map_err(dispatch_error_from_reject)?;
+    let runtime = crate::context::operational(&view).map_err(dispatch_error_from_reject)?;
     if !membership_formed(&runtime) {
         return Err(DispatchError::Unavailable);
     }

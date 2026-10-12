@@ -109,6 +109,7 @@ impl Plugin for RuntimeViewPlugin {
         );
         ctx.provide(RuntimeViewState {
             runtime: runtime.clone(),
+            command_process: kxed_core::command::CommandProcess::active(&ctx.app_state()),
         })?;
         if let Some(service) = task_service {
             let stop = ctx.stop_token();

@@ -58,9 +58,7 @@ pub(crate) async fn boot_runtime_with(
             app_version: Arc::from(super::metrics::build_info::UNKNOWN_VERSION),
         },
     );
-    let view = crate::assembly::RuntimeViewState {
-        runtime: runtime.clone(),
-    };
+    let view = crate::assembly::RuntimeViewState::serving(runtime.clone());
     let router = crate::assembly::build_mailbox_router(&view).expect("build test mailbox");
     handler_slot.install(router).expect("install test mailbox");
     Ok(runtime)

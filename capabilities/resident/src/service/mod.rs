@@ -45,6 +45,8 @@ pub struct ResidentService {
     /// 层 credit，没有这道闸门时并发任务数只受对端发送速率约束。口径与进行中的
     /// 接管握手 key 数一致，都取 `residents.capacity.instances`。
     notify_tasks: Arc<Semaphore>,
+    /// 所在进程是运维命令的进程，构造时判定一次；`ctx.resident()` 每次调用只读这个字段。
+    command_process: bool,
 }
 
 impl Drop for ResidentService {
@@ -93,6 +95,7 @@ impl ResidentService {
         Self {
             settings,
             table: Arc::new(table),
+            command_process: kxed_core::command::CommandProcess::active(&state),
             state,
             fence: Arc::new(FenceSource::new()),
             metrics: Arc::new(ResidentMetrics::default()),
@@ -102,6 +105,10 @@ impl ResidentService {
             admitting: AtomicBool::new(true),
             notify_tasks,
         }
+    }
+
+    pub(crate) fn in_command_process(&self) -> bool {
+        self.command_process
     }
 
     /// 从这个具体 service 实例构造一个 [`ResidentRef`]；不检查 drain，应用代码经 `AppCtxResidents::resident` 取得。
