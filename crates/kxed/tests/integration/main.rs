@@ -109,6 +109,8 @@ mod process_topology;
 mod protocol_error_levels;
 mod protocol_plugin_state;
 mod readiness_reasons;
+#[cfg(feature = "auth")]
+mod route_group_access;
 mod runtime_surface;
 #[cfg(all(feature = "security", feature = "session"))]
 mod security_cors_csrf;

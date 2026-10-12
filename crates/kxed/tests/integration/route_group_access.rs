@@ -1,0 +1,121 @@
+//! 组级 `layer` 的中间件直接取 `AppCtx`：经真实 App 与 `AuthPlugin`，组内每条路由都先过角色检查，
+//! 结局与在 handler 里调用 `require_role` 相同；组外路由与未匹配的路径不经过它。
+
+use kxed::access::{AccessError, Grants, GuardAccess};
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
+use kxed::identity::Identity;
+use kxed::plugins::auth::{
+    AuthError, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator, LoginOptions,
+    MemoryAuthStore, RevokeScope, StoredAuthSession,
+};
+use kxed::prelude::*;
+
+struct Active;
+
+impl AuthSessionValidator for Active {
+    async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(true)
+    }
+}
+
+/// 账户 `7` 是 operator，其余账户没有角色。
+struct Operators;
+
+impl GuardAccess for Operators {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        let roles = if identity.subject() == "7" {
+            vec!["operator"]
+        } else {
+            Vec::new()
+        };
+        Ok(Grants::roles_only(roles)?)
+    }
+}
+
+async fn operators_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
+    ctx.require_role("operator").await?;
+    Ok(next.run(request).await)
+}
+
+async fn whoami(ctx: AppCtx) -> Result<String, AppErr> {
+    Ok(ctx.require_identity().await?.subject().to_owned())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_group_layer_checks_the_role_through_app_ctx() {
+    let auth = AuthPlugin::new()
+        .with_store(MemoryAuthStore::new(16).unwrap(), Active)
+        .with_access(Operators);
+    // 全站认证层放行匿名请求，401 与 403 都出自组里的中间件。
+    let config = crate::ephemeral::config()
+        .with_override("auth.default_policy", kxed::serde_json::json!("anonymous"))
+        .unwrap();
+    let running = App::new()
+        .config(config)
+        .plugin(auth)
+        .routes(|router| {
+            router
+                .get("/open", || async { "open" })
+                .group("/admin", |admin| {
+                    admin
+                        .layer(from_fn(operators_only))
+                        .get("/me", whoami)
+                        .get("/reports/{id}", whoami);
+                });
+        })
+        .start()
+        .await
+        .expect("start");
+    let guards = running.require_state::<AuthGuards>().unwrap();
+    let sessions = guards.get("user").expect("default guard").clone();
+    let mut tokens = Vec::new();
+    for subject in ["7", "8"] {
+        // 空 abilities 的 token 没有任何角色，`*` 才取到 `Operators` 给出的全部 grants。
+        let options = LoginOptions {
+            abilities: vec!["*".to_owned()],
+            ..LoginOptions::default()
+        };
+        let issued = sessions
+            .issue_token(AuthPrincipal::new(subject), options)
+            .await
+            .unwrap();
+        tokens.push(issued.token.expose_secret().to_owned());
+    }
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .expect("client");
+    let base = format!("http://{}", running.http_addr());
+    let get = |path: &'static str, token: Option<&str>| {
+        let request = client.get(format!("{base}{path}"));
+        let request = match token {
+            Some(token) => request.bearer_auth(token),
+            None => request,
+        };
+        async move {
+            let response = request.send().await.expect("response");
+            let status = response.status().as_u16();
+            (status, response.text().await.expect("body"))
+        }
+    };
+    let (operator, viewer) = (tokens[0].as_str(), tokens[1].as_str());
+
+    assert_eq!(get("/open", None).await, (200, "open".to_owned()));
+    assert_eq!(
+        get("/admin/me", Some(operator)).await,
+        (200, "7".to_owned())
+    );
+    assert_eq!(get("/admin/reports/3", Some(operator)).await.0, 200);
+    assert_eq!(get("/admin/me", None).await.0, 401);
+    assert_eq!(get("/admin/me", Some(viewer)).await.0, 403);
+    assert_eq!(get("/admin/reports/3", Some(viewer)).await.0, 403);
+    // 中间件只包匹配到的路由：组前缀下不存在的路径仍是 404，不被改成 401。
+    assert_eq!(get("/admin/missing", None).await.0, 404);
+
+    // 撤销之后中间件里的检查与 handler 里的一样按认证记录拒绝。
+    assert_eq!(sessions.revoke("7", RevokeScope::All).await.unwrap(), 1);
+    assert_eq!(get("/admin/me", Some(operator)).await.0, 401);
+    running.shutdown().await.expect("shutdown");
+}

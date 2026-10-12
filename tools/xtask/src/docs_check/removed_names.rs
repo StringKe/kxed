@@ -105,6 +105,10 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("AccountFuture", "async fn in AccountService"),
     ("command::erased_run", "kxed_core::command::erased_entry"),
     (
+        "Router::layer wraps the routes",
+        "RouteGroup::layer; a top-level call does not compile",
+    ),
+    (
         "NavigationDecisionFuture",
         "async fn in NavigationAuthorizer",
     ),

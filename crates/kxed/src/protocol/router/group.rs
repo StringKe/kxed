@@ -13,22 +13,27 @@ use tower_service::Service;
 
 pub(super) type GroupLayer = Box<dyn FnOnce(AxumRouter) -> AxumRouter + Send + Sync>;
 
-impl Router {
+/// 顶层路由表的标记，见 [`Router`]。
+pub enum TopLevel {}
+
+/// 组内路由表的标记，见 [`RouteGroup`]。
+pub enum Grouped {}
+
+/// [`Router::group`] 的闭包拿到的路由表。登记路由的方法与顶层相同，另有只属于组的 [`RouteGroup::layer`]；
+/// `map_axum`、`merge_axum` 与 `fallback` 作用于整张路由表，只在顶层的 [`Router`] 上。
+pub type RouteGroup = Router<Grouped>;
+
+impl<Scope> Router<Scope> {
     /// 一组路由共用前缀与中间件：`group("/admin", |admin| { admin.get("/users", users).layer(from_fn(audit)); })`。
-    /// 闭包拿到的仍是 kxed `Router`，路径接在 `prefix` 之后，组里的 `"/"` 就是 `prefix` 本身；只为共用中间件时 `prefix` 写 `""`。
-    /// 组可以嵌套；`map_axum`、`merge_axum` 与 `fallback` 只在最外层调用。
-    pub fn group(&mut self, prefix: &str, configure: impl FnOnce(&mut Router)) -> &mut Self {
+    /// 路径接在 `prefix` 之后，组里的 `"/"` 就是 `prefix` 本身；只为共用中间件时 `prefix` 写 `""`。组可以嵌套。
+    pub fn group(&mut self, prefix: &str, configure: impl FnOnce(&mut RouteGroup)) -> &mut Self {
         if !(prefix.is_empty() || (prefix.starts_with('/') && !prefix.ends_with('/'))) {
             self.startup_errors.push(format!(
                 "route group prefix {prefix:?} must be empty or start with '/' and not end with '/', for example \"/admin\""
             ));
             return self;
         }
-        let mut group = Router {
-            grouped: true,
-            prefix: format!("{}{prefix}", self.prefix),
-            ..Router::new()
-        };
+        let mut group = RouteGroup::scoped(format!("{}{prefix}", self.prefix));
         match catch_route_conflict(|| configure(&mut group)) {
             Ok(()) => self.absorb(group),
             Err(reason) => {
@@ -39,53 +44,25 @@ impl Router {
         }
     }
 
-    /// 只在 [`Router::group`] 的闭包里调用：中间件套在这一组的全部 HTTP 路由上（含嵌套的组），与写在组内的位置无关，
-    /// 多个 `layer` 按书写顺序执行。它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。
-    pub fn layer<L>(&mut self, layer: L) -> &mut Self
-    where
-        L: Layer<Route> + Clone + Send + Sync + 'static,
-        L::Service: Service<Request> + Clone + Send + Sync + 'static,
-        <L::Service as Service<Request>>::Response: IntoResponse + 'static,
-        <L::Service as Service<Request>>::Error: Into<Infallible> + 'static,
-        <L::Service as Service<Request>>::Future: Send + 'static,
-    {
-        if !self.grouped {
-            self.startup_errors.push(
-                "Router::layer wraps the routes of a Router::group; for every route call map_axum(|routes| routes.layer(..)) after the routes"
-                    .to_owned(),
-            );
-            return self;
-        }
-        self.layers.push(Box::new(move |router: AxumRouter| {
-            router.route_layer(layer)
-        }));
-        self
-    }
-
-    /// 组内路径接在前缀之后；`"/"` 与空串指组的根，即前缀本身。
-    /// 漏写前导 `/` 的路径拼上前缀后仍以 `/` 开头，axum 不会拒绝，所以在这里收成启动错误并返回 `None`。
+    /// 路径一律以 `/` 开头；组内的 `"/"` 与空串指组的根，即前缀本身。漏写前导 `/` 时组里拼上前缀后 axum 不会拒绝，
+    /// 顶层则由 axum panic 成一条冲突报错：两处在这里收成同一句启动错误并返回 `None`。
     pub(super) fn full_path(&mut self, path: &str) -> Option<String> {
-        if self.prefix.is_empty() {
-            Some(path.to_owned())
-        } else if path.is_empty() || path == "/" {
-            Some(self.prefix.clone())
-        } else if path.starts_with('/') {
-            Some(format!("{}{path}", self.prefix))
-        } else {
-            self.startup_errors.push(format!(
-                "route group {}: path {path:?} must start with '/', for example \"/{path}\"",
-                self.prefix
-            ));
-            None
+        let grouped = !self.prefix.is_empty();
+        if grouped && (path.is_empty() || path == "/") {
+            return Some(self.prefix.clone());
         }
-    }
-
-    pub(super) fn top_level_only(&mut self, methods: &str) -> &mut Self {
+        if path.starts_with('/') {
+            return Some(format!("{}{path}", self.prefix));
+        }
+        let place = if grouped {
+            format!("route group {}: ", self.prefix)
+        } else {
+            String::new()
+        };
         self.startup_errors.push(format!(
-            "{methods} are not available inside route group {}: an axum graph ignores the group prefix; call them on the top-level router, or mount an axum Router in the group with nest_axum",
-            self.label()
+            "{place}path {path:?} must start with '/', for example \"/{path}\""
         ));
-        self
+        None
     }
 
     fn label(&self) -> String {
@@ -97,7 +74,7 @@ impl Router {
     }
 
     /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带鉴权中间件的组因此拒绝登记 WebSocket。
-    fn absorb(&mut self, group: Router) -> &mut Self {
+    fn absorb(&mut self, group: RouteGroup) -> &mut Self {
         let label = group.label();
         let Router {
             inner,
@@ -141,6 +118,49 @@ impl Router {
                 .startup_errors
                 .push(format!("conflicting route group {label}: {reason}")),
         }
+        self
+    }
+}
+
+impl Router<Grouped> {
+    /// 中间件套在这一组的全部 HTTP 路由上（含嵌套的组），与写在组内的位置无关，多个 `layer` 按书写顺序执行。
+    /// 它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。`from_fn` 中间件的参数里可以直接取 `AppCtx`：
+    /// ```
+    /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
+    /// use kxed::{AppCtx, AppErr};
+    ///
+    /// async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
+    ///     ctx.require_identity().await?;
+    ///     Ok(next.run(request).await)
+    /// }
+    ///
+    /// let mut router = kxed::http::Router::new();
+    /// router.group("/admin", |admin| {
+    ///     admin.layer(from_fn(admins_only)).get("/users", || async { "users" });
+    /// });
+    /// ```
+    /// 顶层的 [`Router`] 没有这个方法，包住全部路由用 `map_axum(|routes| routes.layer(..))`：
+    /// ```compile_fail
+    /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
+    ///
+    /// async fn audit(request: Request, next: Next) -> Response {
+    ///     next.run(request).await
+    /// }
+    ///
+    /// let mut router = kxed::http::Router::new();
+    /// router.layer(from_fn(audit));
+    /// ```
+    pub fn layer<L>(&mut self, layer: L) -> &mut Self
+    where
+        L: Layer<Route> + Clone + Send + Sync + 'static,
+        L::Service: Service<Request> + Clone + Send + Sync + 'static,
+        <L::Service as Service<Request>>::Response: IntoResponse + 'static,
+        <L::Service as Service<Request>>::Error: Into<Infallible> + 'static,
+        <L::Service as Service<Request>>::Future: Send + 'static,
+    {
+        self.layers.push(Box::new(move |router: AxumRouter| {
+            router.route_layer(layer)
+        }));
         self
     }
 }

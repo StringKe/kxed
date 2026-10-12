@@ -213,11 +213,18 @@ garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另�
 
 ## 路由分组与局部中间件
 
-一组路由共用前缀与中间件时写 `group`。闭包拿到的仍是 `kxed::http::Router`，路径接在前缀之后，`layer` 只包这一组：
+一组路由共用前缀与中间件时写 `group`。闭包拿到 `kxed::http::RouteGroup`，登记路由的方法与 `Router` 相同，路径接在前缀之后，`layer` 只包这一组。中间件照 handler 的写法取 `AppCtx`：
 
-<!-- 不编译：片段，index、stats、users、export 与两个中间件函数由应用自己定义 -->
+<!-- 不编译：片段，index、stats、users、export 与 no_store 由应用自己定义 -->
 ```rust,ignore
-use kxed::axum::middleware::from_fn;
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
+
+async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
+    ctx.require_role("admin").await?;
+    Ok(next.run(request).await)
+}
 
 App::new().routes(|router| {
     router
@@ -225,12 +232,14 @@ App::new().routes(|router| {
         .route("/export", get(export).layer(from_fn(no_store)))
         .group("/admin", |admin| {
             admin
-                .layer(from_fn(audit))
+                .layer(from_fn(admins_only))
                 .get("/stats", stats)
                 .get("/users", users);
         });
 });
 ```
+
+`layer` 只在 `RouteGroup` 上，顶层的 `Router` 没有这个方法；`map_axum`、`merge_axum`、`fallback` 只在顶层。写错位置编译不过。
 
 | 范围 | 写法 |
 |---|---|

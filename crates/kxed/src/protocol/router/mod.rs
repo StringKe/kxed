@@ -7,34 +7,38 @@ use crate::AppErr;
 use axum::handler::Handler;
 use axum::Router as AxumRouter;
 use group::GroupLayer;
+pub use group::{Grouped, RouteGroup, TopLevel};
 use kxed_core::command::RouteInfo;
 use kxed_core::{catch_route_conflict, is_reserved_http_path};
 use std::future::Future;
+use std::marker::PhantomData;
 use std::sync::Arc;
 
 /// 应用自己的路由表，交给 `App::routes`；与 [`kxed::axum::Router`](axum::Router) 不是同一个类型。
-/// plugin 侧注册 WebSocket 用 kxed-core 的 [`kxed_core::WsRoutes`]。
-pub struct Router {
+/// plugin 侧注册 WebSocket 用 kxed-core 的 [`kxed_core::WsRoutes`]。`Scope` 区分顶层与 [`Router::group`] 的闭包（[`RouteGroup`]）：
+/// 只对其中一处有意义的方法只在那一处存在，写错位置是编译错误。
+pub struct Router<Scope = TopLevel> {
     pub(crate) inner: AxumRouter,
     pub(crate) ws: Vec<WsRoute>,
     pub(crate) startup_errors: Vec<String>,
     table: Vec<RouteInfo>,
-    /// [`Router::group`] 的闭包拿到的路由表：`prefix` 是外层各组前缀的拼接，`layers` 在闭包返回后套上。
-    grouped: bool,
+    /// 外层各组前缀的拼接，顶层为空。
     prefix: String,
+    /// 组的中间件，在组的闭包返回后套上；顶层没有。
     layers: Vec<GroupLayer>,
+    scope: PhantomData<fn() -> Scope>,
 }
 
-impl Router {
-    pub fn new() -> Self {
+impl<Scope> Router<Scope> {
+    fn scoped(prefix: String) -> Self {
         Self {
             inner: AxumRouter::new(),
             ws: Vec::new(),
             startup_errors: Vec::new(),
             table: Vec::new(),
-            grouped: false,
-            prefix: String::new(),
+            prefix,
             layers: Vec::new(),
+            scope: PhantomData,
         }
     }
 
@@ -126,39 +130,6 @@ impl Router {
         self
     }
 
-    pub fn from_axum(router: AxumRouter) -> Self {
-        let mut wrapped = Self::new();
-        wrapped.merge_axum(router);
-        wrapped
-    }
-
-    pub fn into_axum(self) -> std::result::Result<AxumRouter, String> {
-        if let Some(error) = self.startup_errors.into_iter().next() {
-            Err(error)
-        } else if !self.ws.is_empty() {
-            Err("Router::into_axum cannot discard registered WebSocket routes".to_owned())
-        } else {
-            Ok(self.inner)
-        }
-    }
-
-    /// 应用任意常规 axum `Router<()> -> Router<()>` 组合，包括 `layer`、
-    /// `nest`、`merge`、`fallback` 以及最终完成 `with_state` 的 graph。
-    /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
-    pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
-        if self.grouped {
-            return self.top_level_only("map_axum, merge_axum and fallback");
-        }
-        let current = self.inner.clone();
-        self.graft("axum router", RouteInfo::mount("*"), move || {
-            configure(current)
-        })
-    }
-
-    pub fn merge_axum(&mut self, router: AxumRouter) -> &mut Self {
-        self.map_axum(|current| current.merge(router))
-    }
-
     /// 现成的 axum Router 挂到 `path` 下，`routes` 命令只显示一行挂载；在 [`Router::group`] 里 `path` 接在组前缀之后。
     pub fn nest_axum(&mut self, path: &str, router: AxumRouter) -> &mut Self {
         let Some(path) = self.full_path(path) else {
@@ -168,14 +139,6 @@ impl Router {
         self.graft("axum router", RouteInfo::mount(path.as_str()), || {
             current.nest(&path, router)
         })
-    }
-
-    pub fn fallback<H, T>(&mut self, handler: H) -> &mut Self
-    where
-        H: Handler<T, ()>,
-        T: 'static,
-    {
-        self.map_axum(|router| router.fallback(handler))
     }
 
     /// handler 拿到的 `Ws` 同时是应用上下文：`push`、`emit`、`submit` 等直接在它上面调用。
@@ -226,6 +189,51 @@ impl Router {
     /// 登记成功的应用路由，按登记顺序；`routes` 命令离线列出它们。
     pub(crate) fn route_table(&self) -> &[RouteInfo] {
         &self.table
+    }
+}
+
+/// 作用于整张路由表的入口只在顶层：axum graph 不认组的前缀，组内没有这些方法。
+impl Router {
+    pub fn new() -> Self {
+        Self::scoped(String::new())
+    }
+
+    pub fn from_axum(router: AxumRouter) -> Self {
+        let mut wrapped = Self::new();
+        wrapped.merge_axum(router);
+        wrapped
+    }
+
+    pub fn into_axum(self) -> std::result::Result<AxumRouter, String> {
+        if let Some(error) = self.startup_errors.into_iter().next() {
+            Err(error)
+        } else if !self.ws.is_empty() {
+            Err("Router::into_axum cannot discard registered WebSocket routes".to_owned())
+        } else {
+            Ok(self.inner)
+        }
+    }
+
+    /// 应用任意常规 axum `Router<()> -> Router<()>` 组合，包括 `layer`、
+    /// `nest`、`merge`、`fallback` 以及最终完成 `with_state` 的 graph。
+    /// 合入的路由在 `routes` 命令里只显示为一行 `*` 挂载；要逐条列出的一组路由用 [`Router::group`]。
+    pub fn map_axum(&mut self, configure: impl FnOnce(AxumRouter) -> AxumRouter) -> &mut Self {
+        let current = self.inner.clone();
+        self.graft("axum router", RouteInfo::mount("*"), move || {
+            configure(current)
+        })
+    }
+
+    pub fn merge_axum(&mut self, router: AxumRouter) -> &mut Self {
+        self.map_axum(|current| current.merge(router))
+    }
+
+    pub fn fallback<H, T>(&mut self, handler: H) -> &mut Self
+    where
+        H: Handler<T, ()>,
+        T: 'static,
+    {
+        self.map_axum(|router| router.fallback(handler))
     }
 }
 

@@ -1,0 +1,11 @@
+error[E0599]: no method named `layer` found for mutable reference `&mut kxed::http::Router` in the current scope
+  --> tests/ui/fail/route_layer_scope.rs:13:12
+   |
+13 |     router.layer(from_fn(audit));
+   |            ^^^^^ method not found in `&mut kxed::http::Router`
+
+error[E0599]: no method named `map_axum` found for mutable reference `&mut kxed::http::Router<Grouped>` in the current scope
+  --> tests/ui/fail/route_layer_scope.rs:15:15
+   |
+15 |         admin.map_axum(|routes| routes);
+   |               ^^^^^^^^ method not found in `&mut kxed::http::Router<Grouped>`

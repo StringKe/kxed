@@ -238,6 +238,8 @@ session 也存进这个库时，features 加 `session`（它与 `seaorm-postgres
 
 handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时像 `reports` 那样先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401。要在解析请求体之前就按角色拒绝，把这次检查写进提取器放在参数首位，写法见 [full-backend 的 `Operator`](../../examples/full-backend/src/access.rs)。
 
+一组路由都要同一个角色时，把检查写成组级中间件：`async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr>` 里调用 `ctx.require_role("admin").await?`，再在 `group` 的闭包里 `layer(from_fn(admins_only))`，完整片段见 [路由分组与局部中间件](02-http.md#路由分组与局部中间件)。中间件里的身份与角色判定和 handler 内相同，未匹配的路径不经过它。
+
 WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上缺省每次检查都复查身份并记录活动，升级之后登出或被撤销时下一次检查返回 401；消息很密的连接用 `socket.revalidate_every(..)` 定复查间隔，写法见 [WebSocket 教程](03-websocket.md#ws-的方法)，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
 
 durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。

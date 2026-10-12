@@ -107,8 +107,10 @@ pub use kxed_core::command_group;
 pub mod http {
     pub use crate::protocol::http::sse;
     pub use crate::protocol::{
-        any, delete, get, head, on, options, patch, post, put, MethodRoute, Router,
+        any, delete, get, head, on, options, patch, post, put, MethodRoute, RouteGroup, Router,
     };
+    /// [`Router`] 的作用域标记，只出现在类型里：应用写 `Router` 与 `RouteGroup` 两个名字即可。
+    pub use crate::protocol::{Grouped, TopLevel};
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
     pub use kxed_core::{HttpDrainSignal, RequestContext};

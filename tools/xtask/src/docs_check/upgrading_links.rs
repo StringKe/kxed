@@ -69,6 +69,7 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("NavigationBatchFuture", "async-app-traits"),
     ("AccountFuture", "async-app-traits"),
     ("command::erased_run", "command-check"),
+    ("Router::layer wraps the routes", "route-group-layer"),
     ("NavigationDecisionFuture", "livecell-navigation-async"),
     ("NavigationVisibility", "livecell-navigation-async"),
     ("NavigationAccessFuture", "livecell-navigation-async"),

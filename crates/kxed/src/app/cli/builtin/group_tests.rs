@@ -173,7 +173,7 @@ type InvalidGroup = (&'static str, fn(&mut Router));
 
 #[test]
 fn invalid_groups_become_startup_errors_instead_of_panics() {
-    let cases: [InvalidGroup; 14] = [
+    let cases: [InvalidGroup; 12] = [
         ("must be empty or start with '/'", |router| {
             router.group("admin", |_| {});
         }),
@@ -226,22 +226,11 @@ fn invalid_groups_become_startup_errors_instead_of_panics() {
                 admin.route("/users", get(|| async {}).get(|| async {}));
             });
         }),
-        ("not available inside route group /admin", |router| {
-            router.group("/admin", |admin| {
-                admin.map_axum(|routes| routes);
-            });
-        }),
         ("never runs on a WebSocket route", |router| {
             router.group("/admin", |admin| {
                 admin.layer(from_fn(deny)).ws("/live", accept);
             });
         }),
-        (
-            "Router::layer wraps the routes of a Router::group",
-            |router| {
-                router.layer(from_fn(deny));
-            },
-        ),
         ("/healthz is reserved by kxed", |router| {
             router.group("", |root| {
                 root.get("/healthz", || async {});
@@ -268,6 +257,35 @@ fn invalid_groups_become_startup_errors_instead_of_panics() {
             router.startup_errors
         );
     }
+}
+
+/// 漏写前导 `/` 在顶层、空前缀的组与带前缀的组里是同一句报错，不借用路由冲突的说法；出错的登记都不生效。
+#[test]
+fn a_path_without_a_leading_slash_reads_the_same_everywhere() {
+    let mut router = Router::new();
+    router
+        .get("users", || async {})
+        .ws("live", accept)
+        .nest_axum("api", axum::Router::new())
+        .get("", || async {})
+        .group("", |root| {
+            root.get("orders", || async {});
+        })
+        .group("/admin", |admin| {
+            admin.get("roles", || async {});
+        });
+    assert_eq!(
+        router.startup_errors,
+        [
+            "path \"users\" must start with '/', for example \"/users\"",
+            "path \"live\" must start with '/', for example \"/live\"",
+            "path \"api\" must start with '/', for example \"/api\"",
+            "path \"\" must start with '/', for example \"/\"",
+            "path \"orders\" must start with '/', for example \"/orders\"",
+            "route group /admin: path \"roles\" must start with '/', for example \"/roles\"",
+        ]
+    );
+    assert!(listed(&router).is_empty());
 }
 
 /// `--path` 落在 axum 挂载之下时保留那一行挂载：其下的路由没有展开，要找的可能正在里面。

@@ -211,11 +211,18 @@ garde's derive expands to `::garde`, so an application that enables this feature
 
 ## Route groups and scoped middleware
 
-Write `group` for routes that share a prefix and middleware. The closure still receives a `kxed::http::Router`, paths follow the prefix, and `layer` wraps only that group:
+Write `group` for routes that share a prefix and middleware. The closure receives a `kxed::http::RouteGroup`, which registers routes with the same methods as `Router`; paths follow the prefix, and `layer` wraps only that group. Middleware takes `AppCtx` the way a handler does:
 
-<!-- not compiled: a fragment; index, stats, users, export and the two middleware functions are defined by the application -->
+<!-- not compiled: a fragment; index, stats, users, export and no_store are defined by the application -->
 ```rust,ignore
-use kxed::axum::middleware::from_fn;
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
+
+async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
+    ctx.require_role("admin").await?;
+    Ok(next.run(request).await)
+}
 
 App::new().routes(|router| {
     router
@@ -223,12 +230,14 @@ App::new().routes(|router| {
         .route("/export", get(export).layer(from_fn(no_store)))
         .group("/admin", |admin| {
             admin
-                .layer(from_fn(audit))
+                .layer(from_fn(admins_only))
                 .get("/stats", stats)
                 .get("/users", users);
         });
 });
 ```
+
+`layer` exists only on `RouteGroup`, and the top-level `Router` has no such method; `map_axum`, `merge_axum` and `fallback` exist only at the top level. A call in the wrong place does not compile.
 
 | Scope | How |
 |---|---|
