@@ -185,6 +185,6 @@ impl Command for ChargeOrder {
 
 `#[derive(ConfigSection)]` 还有两类 E0277 由 rustc 直接给出，因为满足条件的实现是泛型的，rustc 只报最内层没满足的约束，`on_unimplemented` 不生效：`check` 函数返回 `Result<(), E>` 而 `E` 没有实现 `Display`（例如 `Result<(), ()>`）时报 `` `()` doesn't implement `std::fmt::Display` ``，改法是把 `E` 换成 `String` 或 `AppErr`；`#[config(default = ..)]` 的值与字段类型对不上时报 `From<..>` 约束，随后列出的十几行实现来自依赖图，可以忽略，改法是写字段类型的字面量。数字、`bool` 与 `String` 字段配错字面量（例如 `usize` 字段写 `default = "many"`）时宏直接报错，首行是 `` `usize` field takes a number literal; write default = 50 without quotes ``。
 
-`#[derive(Command)]` 的两类 E0277 同样由 `on_unimplemented` 给出首行与改法：漏写 `impl Command` 时首行是 `` `ReplayOrder` derives Command but does not implement it ``，字段类型不能从命令行文本解析时首行是 `` `T` cannot be a command argument ``。其后的 help 与 note 写出 `kxed_core::command::Command` 与内部登记函数 `kxed_core::command::erased_run`，可以忽略。
+`#[derive(Command)]` 的两类 E0277 同样由 `on_unimplemented` 给出首行与改法：漏写 `impl Command` 时首行是 `` `ReplayOrder` derives Command but does not implement it ``，字段类型不能从命令行文本解析时首行是 `` `T` cannot be a command argument ``。其后的 help 与 note 写出 `kxed_core::command::Command` 与内部登记函数 `kxed_core::command::erased_entry`，可以忽略。
 
 API 文档在本地用 `cargo doc --locked -p kxed-macros --open` 生成。

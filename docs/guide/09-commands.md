@@ -164,6 +164,7 @@ order  7
 - 没有 `long`、`short` 的字段是位置参数，`bool` 是 flag，`Option<T>` 可省，`Vec<T>` 可重复；`#[arg(long, short, default = 64)]` 写选项。字段类型要实现 `FromStr`，解析失败时以 64 退出并报出参数名。
 - `#[arg]` 还接受 `range = 1..=256`（端点是数字字面量，只有下限时写半开的 `range = 1..`；范围进帮助文本，范围外的值在解析时以 64 拒绝）、`value_name = "N"`（帮助里的占位名）、`required`（`Vec<T>` 至少给一个）、`conflicts_with = "field"` 与 `requires = "field"`（写另一个字段名）、`required_unless = "all"`（所列参数一个都没给时本参数必填，表达「id 或 `--all`」这类二选一，写在 `Option` 或 `Vec` 字段上，缺参数在确认提示之前以 64 报出）。
 - `#[command(offline)]` 的命令只读配置、不启动 plugin，命令体里只有 `ctx.config` 与 `ctx.environment` 可用；不写 `offline` 的命令是[启动档命令](../GLOSSARY.md#部署与运维)，按下一节启动全部 plugin 后再执行命令体。`#[command(destructive)]` 的命令在终端上确认一次（提示带环境名与完整命令行，答否时以 1 退出），非终端要带 `--force`。
+- 目标是否存在这类只读校验写在 `async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr>` 里，缺省不校验。它在 `run` 之前、确认提示之前执行，运维不会先对一条注定失败的命令答 `y`。
 - `run` 返回 `Output`：`Table`、`Record`（两者与 `Cell` 从 `kxed::command` 引入）、`Output::value(&serializable)` 或 `Output::text`，`--json` 时框架输出 JSON。表格行写元组 `table.push((order.id, order.name, order.total))`，各格经 `Into<Cell>`，只实现 `Display` 的值写 `Cell::display(value)`。结果只有一两个值时用 `Record`，`--json` 下是带键的对象；`Output::text` 在 `--json` 下只是一个 JSON 字符串，留给结果本身就是一个要被 shell 原样接走的值的命令（`token="$(./app token ..)"`）。部分成功时返回 `output.failed()`，结果照常输出，命令以 1 退出。做到一半被错误打断时返回 `output.interrupted(error)`，已完成的部分照常输出，退出码按 `error` 算。
 - 返回 `AppErr` 时退出码按错误决定，`usage_error(..)`（在 prelude 里）以 64 退出。命令体里直接用 `?`：`AppErr::internal(..)`、`String`、`io::Error` 与 `ctx.config::<T>()?` 的原因显示在 `error:` 行，不必为了让运维看到原因再包一层。
 

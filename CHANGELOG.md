@@ -187,6 +187,7 @@
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `show_user`、`list_users`、`set_disabled`、`reset_totp` 与类型 `AccountRecord`，参考实现的 `fly_users` 表新增 `disabled` 列；新增运维命令 `fly user show`、`fly user list`、`fly user disable`、`fly user enable` 与 `fly totp reset`。见 [account-admin-roster](docs/UPGRADING.md#account-admin-roster)。
 - `fly user create`、`fly user password` 与 `fly totp import` 在终端上改为不回显地提示输入（密码输两次），不再以 64 拒绝；`fly user password` 在终端上不必带 `--force`。见 [fly-terminal-prompt](docs/UPGRADING.md#fly-terminal-prompt)。
 - 命令进程里 `livecell.forward.enabled = true` 按 `false` 处理，不再让启动档命令在 `LivecellPlugin` build 处失败。见 [livecell-forward-command-process](docs/UPGRADING.md#livecell-forward-command-process)。
+- `Command` 多了 `Sync` 约束与缺省方法 `check`；`CommandDecl` 新增字段 `check`，`parse` 与 `run` 的装箱类型改为 `ParsedCommand`；破坏性命令的确认提示移到启动 plugin 与 `check` 之后，`task dead purge`、`auth revoke` 与 `migrate down` 在 `check` 里先报写错的 `--name`、guard 与不可用的迁移。见 [command-check](docs/UPGRADING.md#command-check)。
 
 ### 新增
 

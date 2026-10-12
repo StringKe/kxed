@@ -1,4 +1,4 @@
-use super::{ArgError, ArgSpec, CommandFuture, ParsedArgs};
+use super::{ArgError, ArgSpec, CommandCheck, CommandFuture, ParsedArgs, ParsedCommand};
 use crate::plugin::PluginId;
 use crate::AppCtx;
 use std::any::Any;
@@ -29,8 +29,10 @@ pub struct CommandDecl {
     pub owners: &'static [fn() -> PluginId],
     /// `module_path!()::Type`，只用于冲突诊断。
     pub source: &'static str,
-    pub parse: fn(&ParsedArgs) -> Result<Box<dyn Any + Send>, ArgError>,
-    pub run: fn(Box<dyn Any + Send>, AppCtx) -> CommandFuture,
+    pub parse: fn(&ParsedArgs) -> Result<ParsedCommand, ArgError>,
+    /// [`Command::check`](super::Command::check)：facade 在 `run` 之前、破坏性命令的确认提示之前调用。
+    pub check: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandCheck<'a>,
+    pub run: fn(ParsedCommand, AppCtx) -> CommandFuture,
 }
 
 inventory::collect!(CommandDecl);

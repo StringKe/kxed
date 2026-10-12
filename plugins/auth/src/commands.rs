@@ -85,6 +85,10 @@ struct AuthRevoke {
 }
 
 impl Command for AuthRevoke {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        guard_sessions(ctx, self.guard.as_deref()).map(drop)
+    }
+
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let sessions = guard_sessions(&ctx, self.guard.as_deref())?;
         let scope = match (self.session, self.device, self.except) {

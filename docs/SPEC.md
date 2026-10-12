@@ -160,7 +160,9 @@ async fn main() -> kxed::Result<()> {
 | 78 | 配置加载或校验失败，含 serve 启动时的配置错误、`config check` 的 FAIL 与命令体里 `?` 带出的 `ConfigError` |
 | 130 | 启动期或执行中收到 SIGINT 或 SIGTERM，已回滚或停机；启动期收到时命令体不执行 |
 
-退出码按错误的类别判定：只有 `usage_error` 与框架自己的错误带类别，业务错误自取的 code 文本不影响退出码，命令进程不保留任何 code 字符串。命令体里 `AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error`、`ConfigError` 的原文显示在 `error:` 行与 `--json` 的 message 里，不进 HTTP 响应体。破坏性命令先校验参数再确认。
+退出码按错误的类别判定：只有 `usage_error` 与框架自己的错误带类别，业务错误自取的 code 文本不影响退出码，命令进程不保留任何 code 字符串。命令体里 `AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error`、`ConfigError` 的原文显示在 `error:` 行与 `--json` 的 message 里，不进 HTTP 响应体。
+
+`Command` 除 `run` 外有缺省不校验的 `async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr>`，在 `run` 之前执行，目标是否存在这类只读校验写在这里。破坏性命令的顺序是：参数解析，启动 plugin，`check`，确认提示，`run`；答否时什么都没有改。没有终端又缺 `--force` 时在启动 plugin 之前以 64 结束，`check` 不执行。官方的破坏性命令把确认之前能判定的错误放在 `check` 里：`task dead purge` 的 `--name`、`auth revoke` 的 guard、`migrate down` 的迁移器与共享库。`Command` 要求 `Send + Sync`。
 
 `routes --json` 是 `{items, unlisted_plugins, unexpanded_mounts}`：`items` 是路由行，`unlisted_plugins` 是只按类型声明、没有实例（`App::plugins_with` 构造）因而给不出路由的 plugin 类型名，`unexpanded_mounts` 是 kind 为 `mount` 的行的路径（axum Router 或静态目录，其下路由不展开；`*` 来自 `map_axum`、`merge_axum`、`fallback` 或 `App::axum_router`），文本模式把两者各写成表后的一行 note。`--path <prefix>` 保留路径以它开头的行，以及可能包含它的 mount 行（mount 路径是它的前缀，或为 `*`）。`about` 的 `ws` 只在 WebSocket 单独绑定时是地址，否则为 null。
 

@@ -46,20 +46,60 @@ pub type CommandFuture = Pin<Box<dyn Future<Output = Result<Output, AppErr>> + S
     message = "`{Self}` derives Command but does not implement it",
     label = "add `impl Command for {Self} {{ async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {{ .. }} }}`"
 )]
-pub trait Command: Sized + Send + 'static {
+pub trait Command: Sized + Send + Sync + 'static {
+    /// `run` 之前的只读校验，缺省不校验。破坏性命令的确认提示排在它之后：目标不存在这类错误在这里返回，
+    /// 运维不会先对一条注定失败的命令答 `y`。
+    fn check(&self, ctx: &AppCtx) -> impl Future<Output = Result<(), AppErr>> + Send {
+        let _ = ctx;
+        std::future::ready(Ok(()))
+    }
+
     fn run(self, ctx: AppCtx) -> impl Future<Output = Result<Output, AppErr>> + Send;
 }
 
-/// derive 生成的 [`CommandDecl::run`] 指向它：取回 `parse` 装箱的命令值再执行。
+/// [`CommandDecl::parse`] 装箱的命令值。
+pub type ParsedCommand = Box<dyn Any + Send + Sync>;
+
+/// 类型擦除后的 [`Command::check`] future，[`CommandDecl::check`] 返回它。
+pub type CommandCheck<'a> = Pin<Box<dyn Future<Output = Result<(), AppErr>> + Send + 'a>>;
+
+fn not_parsed<T>() -> AppErr {
+    AppErr::internal(format_args!(
+        "command arguments are not {}",
+        std::any::type_name::<T>()
+    ))
+}
+
+/// derive 给 [`CommandDecl::check`] 与 [`CommandDecl::run`] 的一对函数指针。
 #[doc(hidden)]
-pub fn erased_run<T: Command>(parsed: Box<dyn Any + Send>, ctx: AppCtx) -> CommandFuture {
+pub struct ErasedCommand {
+    pub check: for<'a> fn(&'a (dyn Any + Send + Sync), &'a AppCtx) -> CommandCheck<'a>,
+    pub run: fn(ParsedCommand, AppCtx) -> CommandFuture,
+}
+
+/// derive 只在这一处要求 `T: Command`：没写 `impl Command` 时编译器只报一条。
+#[doc(hidden)]
+pub const fn erased_entry<T: Command>() -> ErasedCommand {
+    ErasedCommand {
+        check: erased_check::<T>,
+        run: erased_run::<T>,
+    }
+}
+
+fn erased_check<'a, T: Command>(
+    parsed: &'a (dyn Any + Send + Sync),
+    ctx: &'a AppCtx,
+) -> CommandCheck<'a> {
     Box::pin(async move {
-        let command = parsed.downcast::<T>().map_err(|_| {
-            AppErr::internal(format_args!(
-                "command arguments are not {}",
-                std::any::type_name::<T>()
-            ))
-        })?;
+        let command = parsed.downcast_ref::<T>().ok_or_else(not_parsed::<T>)?;
+        command.check(ctx).await
+    })
+}
+
+/// 取回 `parse` 装箱的命令值再执行。
+fn erased_run<T: Command>(parsed: ParsedCommand, ctx: AppCtx) -> CommandFuture {
+    Box::pin(async move {
+        let command = parsed.downcast::<T>().map_err(|_| not_parsed::<T>())?;
         command.run(ctx).await
     })
 }

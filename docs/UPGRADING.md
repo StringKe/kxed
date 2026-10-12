@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4139,3 +4139,46 @@ rg -n 'KXED__LIVECELL__FORWARD__ENABLED' -g '*.sh' -g '*.yaml' -g '*.env' -g '*.
 ```
 
 迁移：为绕过这个错误给命令单独设的 `KXED__LIVECELL__FORWARD__ENABLED=false` 可以删掉。
+
+## command-check
+
+引入提交：Unreleased
+
+`Command` 新增缺省方法 `async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr>`，并要求 `Sync`。破坏性命令的顺序改为：参数解析，启动 plugin，`check`，确认提示，`run`；此前确认提示在启动 plugin 之前。没有终端又缺 `--force` 时仍在启动 plugin 之前以 64 结束。
+
+手写 `kxed_core::command::CommandDecl` 的代码要补字段 `check`，`parse` 与 `run` 的装箱类型改为 `ParsedCommand`（`Box<dyn Any + Send + Sync>`）；derive 引用的内部函数由 `erased_run` 改为 `erased_entry`。
+
+```bash
+rg -n 'CommandDecl \{|derive\(Command\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl Command for DisableUser {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let user = find(&ctx, &self.username).await?.ok_or_else(|| AppErr::not_found("no such user"))?;
+        disable(&ctx, user).await?;
+        Ok(Output::text("disabled"))
+    }
+}
+```
+
+改后：
+
+```rust
+impl Command for DisableUser {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        find(ctx, &self.username).await?.ok_or_else(|| AppErr::not_found("no such user"))?;
+        Ok(())
+    }
+
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        let user = find(&ctx, &self.username).await?.ok_or_else(|| AppErr::not_found("no such user"))?;
+        disable(&ctx, user).await?;
+        Ok(Output::text("disabled"))
+    }
+}
+```
+
+迁移：命令类型里有不是 `Sync` 的字段（`Cell`、`RefCell`）时换成 `Sync` 的类型，否则 `#[derive(Command)]` 编译失败。破坏性命令把「目标是否存在」的校验搬进 `check`，运维不会先对一条注定失败的命令答 `y`；不写 `check` 的命令行为不变。官方命令 `task dead purge --all --name <写错的名字>`、`auth revoke --guard <不存在的 guard>` 与内存库上的 `migrate down` 因此在确认提示之前报错。

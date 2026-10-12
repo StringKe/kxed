@@ -1,5 +1,5 @@
 use super::builtin::{BuiltinOutcome, CONFIG_CHECK};
-use super::confirm::confirm;
+use super::confirm::{confirm, require_terminal};
 use super::globals::{Globals, Scanned, FORCE};
 use super::render::Console;
 use super::tree::{self, Entry, Resolved, Tree, SERVE};
@@ -19,13 +19,13 @@ pub(crate) enum Dispatched {
 }
 
 /// 解析出的一条命令与它的执行选项。
-struct Invocation {
-    entry: Entry,
-    parsed: ParsedArgs,
-    globals: Globals,
-    force: bool,
+pub(super) struct Invocation {
+    pub(super) entry: Entry,
+    pub(super) parsed: ParsedArgs,
+    pub(super) globals: Globals,
+    pub(super) force: bool,
     /// 程序名之后的原始命令行，确认提示照它回显。
-    line: String,
+    pub(super) line: String,
 }
 
 /// argv 含程序名。没有参数、只有全局选项或第一个命令是 `serve` 时启动服务；否则按命令树解析并执行一条命令。
@@ -119,7 +119,7 @@ fn process_note(entry: Entry, error: &AppErr) -> Option<String> {
     })
 }
 
-async fn run(
+pub(super) async fn run(
     mut app: App,
     invocation: Invocation,
     console: &mut Console,
@@ -150,24 +150,32 @@ async fn run(
     };
     // 参数先于确认校验：写错的命令行以 64 结束，不会先让运维对一条跑不了的命令答 y。
     let command = (decl.parse)(&parsed).map_err(|error| usage_error(error.to_string()))?;
-    if decl.destructive && !force {
-        let environment = || {
-            let repository = app.loader().load().map_err(exit::config_failure)?;
-            Ok(repository.environment().to_owned())
-        };
-        confirm(console, &name, &line, environment).await?;
+    let confirming = decl.destructive && !force;
+    if confirming {
+        require_terminal(console, &name)?;
     }
+    let loader = app.loader();
+    let prompted = name.clone();
+    // `Command::check` 先于确认：目标不存在这类错误在提示之前返回。确认先于命令体：答 n 时什么都没有改。
+    let body = move |context: AppCtx| async move {
+        (decl.check)(&*command, &context).await?;
+        if confirming {
+            let environment = || {
+                let repository = loader.load().map_err(exit::config_failure)?;
+                Ok(repository.environment().to_owned())
+            };
+            confirm(console, &prompted, &line, environment).await?;
+        }
+        (decl.run)(command, context).await
+    };
     match entry.tier() {
         CommandTier::Offline => {
             let repository = app.loader().load().map_err(exit::config_failure)?;
             let state = offline_state(repository).map_err(exit::failure)?;
-            let output = catch(&name, (decl.run)(command, AppCtx::new(state))).await?;
+            let output = catch(&name, body(AppCtx::new(state))).await?;
             Ok(BuiltinOutcome::ok(output))
         }
-        _ => {
-            app.run_booted(&name, move |context| (decl.run)(command, context))
-                .await
-        }
+        _ => app.run_booted(&name, body).await,
     }
 }
 

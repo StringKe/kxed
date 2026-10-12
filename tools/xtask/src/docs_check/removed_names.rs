@@ -103,6 +103,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("SearchFuture", "async fn in GlobalSearchSource"),
     ("NavigationBatchFuture", "async fn in NavigationAccess"),
     ("AccountFuture", "async fn in AccountService"),
+    ("command::erased_run", "kxed_core::command::erased_entry"),
     (
         "NavigationDecisionFuture",
         "async fn in NavigationAuthorizer",

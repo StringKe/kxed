@@ -98,14 +98,14 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
         .owners
         .iter()
         .map(|owner| quote_spanned!(owner.span()=> #private::command::owner_of::<#owner>));
-    let run = quote_spanned!(ident.span()=> #private::command::erased_run::<#ident>);
+    let entry = quote_spanned!(ident.span()=> #private::command::erased_entry::<#ident>());
     let source = ident.unraw().to_string();
     Ok(quote! {
         const _: () = {
             fn __kxed_parse(
                 __kxed_args: &#private::command::ParsedArgs,
             ) -> ::core::result::Result<
-                ::std::boxed::Box<dyn ::core::any::Any + ::core::marker::Send>,
+                #private::command::ParsedCommand,
                 #private::command::ArgError,
             > {
                 let _ = __kxed_args;
@@ -114,6 +114,8 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
             }
 
             #(#parsers)*
+
+            const __KXED_ENTRY: #private::command::ErasedCommand = #entry;
 
             const _: () = #private::command::assert_names(
                 &[#(#path),*],
@@ -133,7 +135,8 @@ fn generate(input: &DeriveInput, private: &TokenStream2) -> syn::Result<TokenStr
                     owners: &[#(#owners),*],
                     source: ::core::concat!(::core::module_path!(), "::", #source),
                     parse: __kxed_parse,
-                    run: #run,
+                    check: __KXED_ENTRY.check,
+                    run: __KXED_ENTRY.run,
                 }
             }
         };

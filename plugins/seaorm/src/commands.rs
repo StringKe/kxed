@@ -61,6 +61,10 @@ pub struct MigrateDown {
 }
 
 impl Command for MigrateDown {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        migrations(ctx).map(drop)
+    }
+
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let names = migrations(&ctx)?.down(self.steps).await.map_err(failed)?;
         Ok(listed(names).empty("Nothing to roll back.").into())

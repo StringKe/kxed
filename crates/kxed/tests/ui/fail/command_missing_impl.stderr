@@ -9,8 +9,8 @@ help: the trait `kxed_core::command::Command` is not implemented for `ReplayOrde
   |
 6 | struct ReplayOrder {
   | ^^^^^^^^^^^^^^^^^^
-note: required by a bound in `kxed_core::command::erased_run`
+note: required by a bound in `kxed_core::command::erased_entry`
  --> $WORKSPACE/crates/core/src/command/mod.rs
   |
-  | pub fn erased_run<T: Command>(parsed: Box<dyn Any + Send>, ctx: AppCtx) -> CommandFuture {
-  |                      ^^^^^^^ required by this bound in `erased_run`
+  | pub const fn erased_entry<T: Command>() -> ErasedCommand {
+  |                              ^^^^^^^ required by this bound in `erased_entry`

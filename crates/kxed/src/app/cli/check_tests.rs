@@ -1,0 +1,127 @@
+//! `Command::check` 在分发里的次序：先于破坏性命令的确认提示，失败时不提示也不执行命令体；没有终端又缺 `--force` 时连它也不执行。
+
+use super::dispatch::{run, Invocation};
+use super::exit;
+use super::globals::Globals;
+use super::render::Console;
+use super::tree::Entry;
+use crate::app::config_check_tests::runtime_with;
+use crate::{App, AppCtx, AppErr};
+use kxed_core::command::{
+    erased_entry, ArgError, Command, CommandDecl, CommandExit, CommandTier, ErasedCommand, Output,
+    ParsedArgs, ParsedCommand,
+};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
+static TARGET_EXISTS: AtomicBool = AtomicBool::new(false);
+static CHECKED: AtomicU32 = AtomicU32::new(0);
+static RAN: AtomicU32 = AtomicU32::new(0);
+
+/// 目标不存在时 `check` 以 404 失败。
+struct DropTarget;
+
+impl Command for DropTarget {
+    async fn check(&self, _: &AppCtx) -> Result<(), AppErr> {
+        CHECKED.fetch_add(1, Ordering::SeqCst);
+        if TARGET_EXISTS.load(Ordering::SeqCst) {
+            Ok(())
+        } else {
+            Err(AppErr::not_found("the target does not exist"))
+        }
+    }
+
+    async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+        RAN.fetch_add(1, Ordering::SeqCst);
+        Ok(Output::None)
+    }
+}
+
+fn parse(_: &ParsedArgs) -> Result<ParsedCommand, ArgError> {
+    Ok(Box::new(DropTarget))
+}
+
+const ERASED: ErasedCommand = erased_entry::<DropTarget>();
+
+/// 不经 inventory 登记：这条声明只在本文件里出现，别的用例看到的命令树不变。
+static DROP: CommandDecl = CommandDecl {
+    path: &["check-order", "drop"],
+    about: "Drop the target",
+    long_about: "",
+    args: &[],
+    tier: CommandTier::Offline,
+    destructive: true,
+    owners: &[],
+    source: "kxed::app::cli::check_tests::DropTarget",
+    parse,
+    check: ERASED.check,
+    run: ERASED.run,
+};
+
+/// 返回命令的结局、写到 stderr 的内容，以及这一次里 `check` 与命令体各执行了几次。
+async fn dropped(console: (Console, super::render::Captured), force: bool) -> Attempt {
+    let (mut console, captured) = console;
+    let (checked, ran) = (CHECKED.load(Ordering::SeqCst), RAN.load(Ordering::SeqCst));
+    let invocation = Invocation {
+        entry: Entry::Decl(&DROP),
+        parsed: ParsedArgs::new(),
+        globals: Globals::default(),
+        force,
+        line: "check-order drop".to_owned(),
+    };
+    let app = App::new().without_logging().config(runtime_with(&[]));
+    let outcome = run(app, invocation, &mut console).await.map(drop);
+    Attempt {
+        outcome,
+        prompt: captured.stderr(),
+        checked: CHECKED.load(Ordering::SeqCst) - checked,
+        ran: RAN.load(Ordering::SeqCst) - ran,
+    }
+}
+
+struct Attempt {
+    outcome: Result<(), AppErr>,
+    prompt: String,
+    checked: u32,
+    ran: u32,
+}
+
+#[tokio::test]
+async fn check_runs_before_the_prompt_and_the_prompt_before_the_command() {
+    // 目标不存在：答 y 也轮不到，提示没有写出。
+    TARGET_EXISTS.store(false, Ordering::SeqCst);
+    for force in [false, true] {
+        let missing = dropped(Console::on_terminal("y\n"), force).await;
+        let error = missing.outcome.expect_err("the target does not exist");
+        assert_eq!(error.status(), axum::http::StatusCode::NOT_FOUND, "{error}");
+        assert_eq!(missing.prompt, "", "force {force}: nothing was asked");
+        assert_eq!((missing.checked, missing.ran), (1, 0), "force {force}");
+    }
+
+    // 目标存在：校验通过后才提示，答 n 时命令体不执行。
+    TARGET_EXISTS.store(true, Ordering::SeqCst);
+    let declined = dropped(Console::on_terminal("n\n"), false).await;
+    let error = declined.outcome.expect_err("declined");
+    assert_eq!(error.command_exit(), Some(CommandExit::Cancelled));
+    assert!(declined.prompt.contains("[y/N]"), "{}", declined.prompt);
+    assert_eq!((declined.checked, declined.ran), (1, 0));
+
+    let confirmed = dropped(Console::on_terminal("y\n"), false).await;
+    assert!(confirmed.outcome.is_ok());
+    assert!(
+        confirmed.prompt.contains("check-order drop"),
+        "{}",
+        confirmed.prompt
+    );
+    assert_eq!((confirmed.checked, confirmed.ran), (1, 1));
+
+    let forced = dropped(Console::buffered(), true).await;
+    assert!(forced.outcome.is_ok());
+    assert_eq!(forced.prompt, "", "--force does not ask");
+    assert_eq!((forced.checked, forced.ran), (1, 1));
+
+    // 没有终端又缺 --force 是用法错误，在校验之前返回。
+    let refused = dropped(Console::buffered(), false).await;
+    let error = refused.outcome.expect_err("--force is required");
+    assert_eq!(exit::code_of(&error), exit::USAGE);
+    assert_eq!((refused.checked, refused.ran), (0, 0));
+}

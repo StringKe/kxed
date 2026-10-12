@@ -11,11 +11,7 @@ pub(super) async fn confirm(
     line: &str,
     environment: impl FnOnce() -> Result<String, AppErr>,
 ) -> Result<(), AppErr> {
-    if !console.interactive() {
-        return Err(usage_error(format!(
-            "\"{name}\" is destructive; pass --force to run it without a terminal"
-        )));
-    }
+    require_terminal(console, name)?;
     let environment = environment()?;
     console.prompt(&format!(
         "Run \"{line}\" in environment \"{environment}\"? [y/N] "
@@ -25,6 +21,16 @@ pub(super) async fn confirm(
         return Ok(());
     }
     Err(exit::cancelled())
+}
+
+/// 没有终端时不提示，缺 `--force` 是用法错误。分发在启动 plugin 之前先判一次，这类命令行不必等到连上存储才被拒绝。
+pub(super) fn require_terminal(console: &Console, name: &str) -> Result<(), AppErr> {
+    if console.interactive() {
+        return Ok(());
+    }
+    Err(usage_error(format!(
+        "\"{name}\" is destructive; pass --force to run it without a terminal"
+    )))
 }
 
 #[cfg(test)]
