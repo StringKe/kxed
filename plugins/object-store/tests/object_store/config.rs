@@ -169,6 +169,7 @@ async fn a_missing_bucket_fails_the_config_check_and_the_build_alike() {
         .err()
         .expect("a missing bucket fails closed");
     assert!(error.to_string().contains("bucket is required"), "{error}");
+    assert!(error.is_configuration(), "{error}");
     crate::in_memory()
         .check_config(&probe)
         .expect("supplied stores skip object_store.s3");

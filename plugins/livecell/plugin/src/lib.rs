@@ -189,7 +189,6 @@ impl Plugin for LivecellPlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        self.check_config(&ctx.process_local_probe()?)?;
         let section = ctx.config::<LivecellSection>()?;
         let (default_locale, supported) = section
             .i18n()

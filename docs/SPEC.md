@@ -174,7 +174,7 @@ async fn main() -> kxed::Result<()> {
 | 64 | 未知命令（带近似名建议）、`usage_error` 与参数解析错误（含 `#[arg(range = ..)]` 之外的取值、不存在的 Task 名与 namespace、写错的死信 `--name`、缺少 `required_unless` 的二选一必填参数）、非终端缺 `--force` |
 | 69 | 存储或远程节点不可用：503 或 `NotExecuted` 一类的 `AppErr`，`stat --remote` 有节点连不上，命令进程没有与服务进程共享的 Task 存储（code `task_process_local`） |
 | 70 | 命令冲突、命令体 panic |
-| 78 | 配置加载或校验失败：`config check` 的 FAIL，命令体里 `?` 带出的 `ConfigError`，以及 `serve` 与启动档命令在启动时遇到的配置类错误（plugin 的 `build` 阶段、依赖图、登记、暴露检查与 `check_config`） |
+| 78 | 配置加载或校验失败：`config check` 的 FAIL，命令体里 `?` 带出的 `ConfigError`，以及 `serve` 与启动档命令在启动时遇到的配置类错误（plugin 的 `build` 阶段、依赖图、登记、暴露检查，以及框架在 build 之前给出的 `check_config` 与进程内实现面的结论） |
 | 130 | 启动期或执行中收到 SIGINT 或 SIGTERM，已回滚或停机；启动期收到时命令体不执行 |
 
 退出码按错误的类别判定：只有 `usage_error` 与框架自己的错误带类别，业务错误自取的 code 文本不影响退出码，命令进程不保留任何 code 字符串。命令体里 `AppErr::internal(..)` 与 `?` 带出的 `String`、`io::Error`、`ConfigError` 的原文显示在 `error:` 行与 `--json` 的 message 里，不进 HTTP 响应体。
@@ -349,7 +349,7 @@ Fabric 是 PluginManager 下方的 framework substrate，不是 plugin。`App::s
 | `declare` | `&mut PluginDeclaration` | 注册期一次性声明：`require::<P>()` 声明 concrete 依赖，`require_capability::<C>()` 和 `provide_capability::<C>()` 声明 typed capability，`after::<P>()` 声明可选顺序，`completion_barrier(..)` 声明 cleanup completion barrier |
 | `build` | `&mut PluginBuild` | 同步校验配置并提供同步 typed state，不 bind、不 spawn |
 | `process_local_surfaces` | `&ProcessLocalProbe` | 按配置与注册清单报出会选用的进程内实现，不连外部服务，结果交给 `ProcessTopology::check_process_local`（第 3.2 节） |
-| `check_config` | `&ProcessLocalProbe` | 报出只凭配置与构造参数就能确定的错误，不连外部服务；预检对每个注册实例调用，plugin 在自己的 `build` 或 `start` 开头调用同一函数 |
+| `check_config` | `&ProcessLocalProbe` | 报出只凭配置与构造参数就能确定的错误，不连外部服务；预检对每个注册实例调用，启动时框架在每个 plugin 的 `build` 之前调用同一函数 |
 | `check_type_config` | `&ProcessLocalProbe`（关联函数，无 `self`） | 对这个类型的任何实例都成立的配置判定；`App::plugins_with` 或 `App::declare_plugin::<P>()` 只按类型声明时预检执行它，`check_config` 的默认实现调用它，覆写 `check_config` 时在开头调用 `Self::check_type_config` |
 | `start` | `PluginRun` | 按拓扑正序获取异步资源、`provide` typed state、注册 managed task 与 HTTP transform |
 | `ready` | `PluginRun` | 完成真实 readiness 检查，不接受尚未完成初始化的流量；`seal_http_pipeline` 只在这里可用 |
@@ -470,7 +470,7 @@ Security 的请求级合同如下，键名、默认值与 layer 顺序见 [`plug
 
 进程内实现的承认只有一个键 `fabric.allow_process_local`（`KXED__FABRIC__ALLOW_PROCESS_LOCAL`），取值是名字列表或逗号文本，合法名字为下表的 `session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 与 `object_store`，未知名字启动失败并在报错里列出全部合法名。
 
-下表「启动时已在集群中」一列由同一个判定产生：plugin 实现 `Plugin::process_local_surfaces`，按配置与注册清单（`ProcessLocalProbe`）报出会选用的进程内实现，build 或 start 把结果交给 `ProcessTopology::check_process_local`；`config check` 预检对本 App 注册的 plugin 调用同一组函数，带 `fabric.seeds` 时得出与 start 相同的错误。`auto` 后端的选择也由这份结果驱动：判定选 Redis 时 start 取 `RedisPool`，不再看运行期有没有连接池。
+下表「启动时已在集群中」一列由同一个判定产生：plugin 实现 `Plugin::process_local_surfaces`，按配置与注册清单（`ProcessLocalProbe`）报出会选用的进程内实现，框架在每个 plugin 的 build 之前把结果交给 `ProcessTopology::check_process_local`，plugin 自己不调用；`config check` 预检对本 App 注册的 plugin 调用同一组函数，带 `fabric.seeds` 时得出与启动相同的错误。`auto` 后端的选择也由这份结果驱动：判定选 Redis 时 start 取 `RedisPool`，不再看运行期有没有连接池。
 
 | 存储 | 启动时已在集群中 | 运行期才进入集群 | 承认名 |
 |---|---|---|---|

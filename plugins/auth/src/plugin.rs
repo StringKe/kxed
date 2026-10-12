@@ -7,8 +7,8 @@ use crate::{
 use kxed_core::access::GuardAccess;
 use kxed_core::audit::{as_actor, Actor, AuditConfig};
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
-    PluginStop, ProcessLocalProbe,
+    HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
+    PluginRun, PluginStop, ProcessLocalProbe,
 };
 use kxed_core::{GuardName, ProcessLocalUse, ProcessTopology};
 use std::collections::BTreeMap;
@@ -165,7 +165,7 @@ impl Plugin for AuthPlugin {
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         #[cfg(feature = "storage-sql")]
         if self.uses_database() && !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
-            return Err(kxed_core::plugin::PluginError::message(
+            return Err(PluginError::message(
                 "AuthPlugin::with_database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `auth-sqlite`, `auth-postgres` and `auth-mysql` alone do not export kxed::plugins::seaorm",
             ));
         }
@@ -201,15 +201,11 @@ impl Plugin for AuthPlugin {
         let config = ctx.config::<AuthConfig>()?;
         let actor_id = ctx.config::<AuditConfig>()?.actor_id_kind();
         let probe = ctx.process_local_probe()?;
-        self.check_config(&probe)
-            .map_err(kxed_core::plugin::PluginError::into_config)?;
         let process_local = self.process_local_surfaces(&probe)?;
         let topology = if process_local.is_empty() {
             None
         } else {
-            let topology = ctx.require_state::<ProcessTopology>()?;
-            topology.check_process_local(&process_local)?;
-            Some(topology)
+            Some(ctx.require_state::<ProcessTopology>()?)
         };
         let declared = self.declared(&config)?;
         #[cfg(feature = "session")]
@@ -281,7 +277,9 @@ impl Plugin for AuthPlugin {
             .with_store_timeouts(&guards);
         let metrics = ctx.provide(metrics)?;
         ctx.provide(AuthGuards::revalidation(&guards))?;
-        let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)?;
+        // JWT key 与 issuer 的编译只读配置，失败与预检的结论同为配置错误。
+        let runtime = AuthRuntime::compile(config.as_ref(), guards, metrics, actor_id)
+            .map_err(PluginError::into_config)?;
         let password = ctx.provide(PasswordVerifier::new(config.password, ctx.tasks()?))?;
         if let Err(error) = ctx.http_transform(HttpStage::Authentication, transform(runtime)) {
             password.close();

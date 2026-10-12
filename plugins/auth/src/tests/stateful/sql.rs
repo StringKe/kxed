@@ -141,8 +141,9 @@ async fn with_database_without_seaorm_names_the_facade_features() {
         .boot()
         .await
         .err()
-        .expect("boot must fail without SeaOrmPlugin")
-        .to_string();
+        .expect("boot must fail without SeaOrmPlugin");
+    assert!(started.is_configuration(), "{started}");
+    let started = started.to_string();
     for message in [&checked, &started] {
         assert!(
             message.contains("AuthPlugin::with_database requires SeaOrmPlugin"),

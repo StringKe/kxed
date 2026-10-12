@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4459,7 +4459,7 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 }
 ```
 
-迁移：按退出码分支的部署脚本把 78 当作要改配置、不要重试。自己写的 plugin 在 `start` 里调用 `check_config` 时按上面的写法标成配置类；直接报配置错误用 `PluginError::config("..")`。
+迁移：按退出码分支的部署脚本把 78 当作要改配置、不要重试。自己写的 plugin 在 `start` 里调用 `check_config` 时按上面的写法标成配置类；直接报配置错误用 `PluginError::config("..")`。之后框架改为自己调用 `check_config`，这类调用可以删掉，见 [plugin-preflight-before-build](#plugin-preflight-before-build)。
 
 ## cron-list-paged
 
@@ -4626,3 +4626,47 @@ done
 ```
 
 迁移：一次要清到底的脚本在 `more` 为 `true` 时重跑；命令以非零退出时停下，不按输出继续循环。
+
+## plugin-preflight-before-build
+
+引入提交：Unreleased
+
+启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`（后者交给 `ProcessTopology::check_process_local`）。plugin 不再需要在自己的 `build` 或 `start` 里调用 `self.check_config(..)` 或把 `process_local_surfaces` 的结果交给 `check_process_local`，已有的这两类调用可以删掉。没有注入 `ConfigRepository` 的自定义 composition root 跳过这一步。
+
+这类失败的阶段从 start 变成 build，错误文案是 `plugin <名> failed during build: ...`，退出码是 78。
+
+同时改为以 78 退出的 `start` 判定：
+
+- TLS 证书与私钥读不到或解析失败、静态目录挂载失败、两个监听写成同一地址。
+- `redis.url` 解析失败与连接池参数非法。
+- `auth` 的 JWT key 编译失败、匿名路径与 `auth.required_paths` 冲突。
+- `authorization` 引用未声明的 guard。
+- Fly 账户的 guard 没有 session 认证。
+- search 引擎参数解析失败。
+
+连不上库、绑不上端口仍是 `serve` 退出 1、启动档命令退出 69。
+
+```bash
+rg -n 'check_config\(|check_process_local\(' -g '*.rs'
+rg -n 'PluginPhase::Start' -g '*.rs'
+```
+
+改前：
+
+```rust
+async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+    let probe = ctx.process_local_probe()?;
+    self.check_config(&probe).map_err(PluginError::into_config)?;
+    self.connect(&ctx).await
+}
+```
+
+改后：
+
+```rust
+async fn start(&mut self, ctx: PluginRun) -> PluginResult {
+    self.connect(&ctx).await
+}
+```
+
+迁移：删掉 plugin 里手工的 `check_config` 与 `check_process_local` 调用。按 `PluginPhase::Start` 匹配这类错误的代码改成 `PluginPhase::Build`，或改用 `PluginError::is_configuration()`。只能在 `start` 里下结论的配置判定写 `PluginError::config("..")`。

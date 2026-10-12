@@ -1,7 +1,7 @@
 use crate::config::MAX_PATH_RULES;
 use crate::AuthConfig;
 use kxed_core::is_path_rule;
-use kxed_core::plugin::PluginResult;
+use kxed_core::plugin::{PluginError, PluginResult};
 use std::collections::BTreeSet;
 use std::sync::Mutex;
 
@@ -86,10 +86,9 @@ impl AnonymousPaths {
             .chain(&registry.exact)
             .find(|path| config.required_paths.contains(path));
         if let Some(conflict) = conflict {
-            return Err(format!(
+            return Err(PluginError::config(format!(
                 "path {conflict} is registered as anonymous by a plugin and also listed in auth.required_paths: remove it from auth.required_paths"
-            )
-            .into());
+            )));
         }
         let added = |paths: &BTreeSet<String>| -> Vec<String> {
             paths

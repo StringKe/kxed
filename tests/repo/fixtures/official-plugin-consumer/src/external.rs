@@ -30,7 +30,7 @@ async fn verify_database() -> Result<(), Box<dyn std::error::Error>> {
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository)?;
     manager.register(SeaOrmPlugin::new())?;
-    assert_start_failure(manager.boot().await, "kxed_plugin_seaorm");
+    assert_startup_config_failure(manager.boot().await, "kxed_plugin_seaorm");
     assert!(!manager.app_state().contains::<DatabasePool>());
     assert!(!manager.readiness().is_ready());
     Ok(())
@@ -43,13 +43,15 @@ fn assert_section<T>(result: Result<T, ConfigError>, expected: &'static str) {
     ));
 }
 
-fn assert_start_failure(result: Result<(), PluginError>, plugin_fragment: &str) {
+fn assert_startup_config_failure(result: Result<(), PluginError>, plugin_fragment: &str) {
+    let error = result.expect_err("a missing database section must fail startup");
+    assert!(error.is_configuration());
     assert!(matches!(
-        result,
-        Err(PluginError::Lifecycle {
+        error,
+        PluginError::Lifecycle {
             plugin,
-            phase: PluginPhase::Start,
+            phase: PluginPhase::Build,
             ..
-        }) if plugin.contains(plugin_fragment)
+        } if plugin.contains(plugin_fragment)
     ));
 }

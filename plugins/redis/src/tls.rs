@@ -1,5 +1,6 @@
 #[cfg(any(feature = "rustls", feature = "rustls-ring"))]
 use crate::config::fred_error;
+#[cfg(any(feature = "rustls", feature = "rustls-ring"))]
 use crate::config::redis_error;
 use crate::RedisConfig;
 use fred::error::Error;
@@ -31,7 +32,7 @@ fn plain_scheme(url: &str) -> Cow<'_, str> {
 }
 
 fn invalid_url() -> PluginError {
-    redis_error("redis URL could not be parsed")
+    PluginError::config("redis URL could not be parsed")
 }
 
 impl RedisConfig {

@@ -9,7 +9,7 @@ use super::task_group::TaskGroup;
 use super::trace::{catch_sync, hook_finished, hook_started, run_hook};
 use super::{
     AppState, LifecyclePhase, PluginBuild, PluginError, PluginLifecycle, PluginPhase, PluginResult,
-    PluginRun,
+    PluginRun, ProcessLocalProbe,
 };
 use crate::request::HttpPipelineRegistry;
 use std::time::Duration;
@@ -144,12 +144,21 @@ impl PluginManager {
                 .map(|position| self.nodes[*position].health.clone())
                 .collect(),
         );
+        // 没有注入 ConfigRepository 的自定义 composition root 没有配置可判，跳过。
+        let probe = ProcessLocalProbe::from_state(&self.app_state).ok();
+        let topology = self.app_state.get::<crate::ProcessTopology>();
         for position in self.order.clone() {
             let name = self.nodes[position].registration.id.name();
             let mut context = PluginBuild::new(name, self.app_state.clone());
             hook_started(name, PluginPhase::Build);
-            let result =
-                catch_sync(|| self.nodes[position].registration.plugin.build(&mut context));
+            // 预检的判定在这里重跑一次：失败落在 build 阶段，serve 与 `config check` 同为配置类。
+            let result = catch_sync(|| {
+                let registration = &mut self.nodes[position].registration;
+                if let Some(probe) = &probe {
+                    registration.preflight(probe, topology.as_deref())?;
+                }
+                registration.plugin.build(&mut context)
+            });
             hook_finished(name, PluginPhase::Build, &result);
             if let Err(source) = result {
                 self.nodes[position].health.fail(format!("build: {source}"));
@@ -312,5 +321,7 @@ fn unready_reason(health: &PluginHealth) -> PluginError {
 
 #[cfg(test)]
 mod phase_tests;
+#[cfg(test)]
+mod preflight_tests;
 #[cfg(test)]
 mod tests;

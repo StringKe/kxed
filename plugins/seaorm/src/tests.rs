@@ -270,7 +270,7 @@ async fn startup_failure_never_exposes_database_credentials() {
 }
 
 #[tokio::test]
-async fn a_missing_database_section_fails_at_start_without_a_rollback_error() {
+async fn a_missing_database_section_fails_before_start_as_a_configuration_error() {
     let repository = ConfigLoader::testing().load().unwrap();
     let mut manager = PluginManager::new();
     manager.provide_framework_state(repository).unwrap();
@@ -280,12 +280,13 @@ async fn a_missing_database_section_fails_at_start_without_a_rollback_error() {
         matches!(
             error,
             kxed_core::plugin::PluginError::Lifecycle {
-                phase: PluginPhase::Start,
+                phase: PluginPhase::Build,
                 ..
             }
         ),
         "{error}"
     );
+    assert!(error.is_configuration(), "{error}");
 }
 
 #[test]

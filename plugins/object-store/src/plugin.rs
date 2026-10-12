@@ -47,11 +47,8 @@ impl Plugin for ObjectStorePlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        let probe = ctx.process_local_probe()?;
-        self.check_config(&probe)?;
         if self.is_process_local() {
             let topology = ctx.require_state::<ProcessTopology>()?;
-            topology.check_process_local(&self.process_local_surfaces(&probe)?)?;
             if !topology.acknowledges_process_local(ProcessLocalSurface::ObjectStore) {
                 topology.when_clustered(warn_memory_in_cluster);
             }

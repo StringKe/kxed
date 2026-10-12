@@ -113,6 +113,23 @@ mod tests {
         check(root.path(), false).expect("an existing directory passes");
     }
 
+    /// 预检拒绝的同一份配置让启动按配置错误失败，文案一致。
+    #[tokio::test]
+    async fn a_missing_template_directory_fails_startup_as_a_configuration_error() {
+        let root = tempfile::tempdir().expect("temporary directory");
+        let absent = root.path().join("absent");
+        let checked = check(&absent, false).expect_err("the config check rejects it");
+        let error = kxed_core::testing::PluginHarness::new()
+            .config_override("templates.dir", absent.display().to_string())
+            .plugin(TemplatesPlugin::new())
+            .boot()
+            .await
+            .err()
+            .expect("startup fails closed");
+        assert!(error.is_configuration(), "{error}");
+        assert!(error.to_string().contains(&checked), "{error}");
+    }
+
     #[test]
     fn autoreload_passes_the_type_check_only_with_the_feature() {
         let root = tempfile::tempdir().expect("temporary directory");

@@ -136,8 +136,7 @@ impl Plugin for Probing {
     async fn start(&mut self, ctx: PluginRun) -> crate::plugin::PluginResult {
         let probe = ctx.process_local_probe()?;
         *self.0.lock().unwrap() = Some(probe.registered::<OwnerPlugin>());
-        ctx.require_state::<ProcessTopology>()?
-            .check_process_local(&self.process_local_surfaces(&probe)?)
+        Ok(())
     }
 }
 
@@ -162,13 +161,16 @@ async fn boot(with_owner: bool) -> (crate::plugin::PluginResult, Option<bool>) {
 }
 
 /// start 阶段的 probe 看到的注册清单就是 manager 里的 plugin，与预检传入的清单同源。
+/// 框架在 build 之前用同一份清单判定进程内实现面：缺 owner 时是配置错误，plugin 不会被启动。
 #[tokio::test]
 async fn the_start_probe_sees_the_registered_plugins() {
     let (result, seen) = boot(true).await;
     assert!(result.is_ok(), "{result:?}");
     assert_eq!(seen, Some(true));
     let (result, seen) = boot(false).await;
-    assert_eq!(seen, Some(false));
-    let error = result.unwrap_err().to_string();
+    assert_eq!(seen, None, "the plugin must not start");
+    let error = result.unwrap_err();
+    assert!(error.is_configuration(), "{error}");
+    let error = error.to_string();
     assert!(error.contains("no shared owner is registered"), "{error}");
 }

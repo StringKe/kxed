@@ -103,7 +103,6 @@ impl Plugin for FlyDatabaseAccountPlugin {
     }
 
     fn build(&mut self, context: &mut PluginBuild) -> PluginResult {
-        Self::check_type_config(&context.process_local_probe()?)?;
         self.session.build(context)?;
         self.auth.build(context)?;
         self.routes.build(context)
@@ -141,8 +140,6 @@ impl Plugin for FlyDatabaseAccountPlugin {
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
-        self.check_config(&context.process_local_probe()?)
-            .map_err(PluginError::into_config)?;
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
         self.routes.start(context).await

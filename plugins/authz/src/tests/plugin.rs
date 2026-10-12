@@ -70,6 +70,8 @@ async fn boot_error(path: &str, rules: serde_json::Value) -> String {
     let Err(error) = result else {
         panic!("{path} must fail startup");
     };
+    // 策略编译是预检的同一判定：启动失败与预检同为配置错误。
+    assert!(error.is_configuration(), "{error}");
     error.to_string()
 }
 

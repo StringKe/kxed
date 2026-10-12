@@ -181,13 +181,13 @@ pub trait Plugin: Send + 'static {
 
 7 个 lifecycle hook、3 种上下文：注册期 `declare`，同步 `build` 拿 `PluginBuild`，`start` 与 `ready` 共用 `PluginRun`，`begin_drain`、`drain` 与 `shutdown` 共用 `PluginStop`。
 
-另有三个只读配置、不连外部服务的判定方法，参数是 `ProcessLocalProbe`（配置与注册清单）：`process_local_surfaces` 报出会选用的进程内实现，交给 `ProcessTopology::check_process_local`；`check_config` 报出只凭配置与构造参数就能确定的错误，默认实现调用 `check_type_config`，实现方在自己的 `build` 或 `start` 开头调用同一函数；`check_type_config` 是不带 `self` 的关联函数，放对这个类型任何实例都成立的判定，默认 `Ok`，覆写 `check_config` 时在开头调用 `Self::check_type_config`。`config check` 预检对注册实例调用 `process_local_surfaces` 与 `check_config`，对 `App::plugins_with` 的闭包返回或 `App::declare_plugin` 声明、预检时没有实例的类型调用 `check_type_config`，其余由 `start` 判定。
+另有三个只读配置、不连外部服务的判定方法，参数是 `ProcessLocalProbe`（配置与注册清单）：`process_local_surfaces` 报出会选用的进程内实现，交给 `ProcessTopology::check_process_local`；`check_config` 报出只凭配置与构造参数就能确定的错误，默认实现调用 `check_type_config`；启动时框架在每个 plugin 的 `build` 之前调用 `check_config` 与 `process_local_surfaces`，实现方不必自己调用；`check_type_config` 是不带 `self` 的关联函数，放对这个类型任何实例都成立的判定，默认 `Ok`，覆写 `check_config` 时在开头调用 `Self::check_type_config`。`config check` 预检对注册实例调用 `process_local_surfaces` 与 `check_config`，对 `App::plugins_with` 的闭包返回或 `App::declare_plugin` 声明、预检时没有实例的类型调用 `check_type_config`，其余由 `start` 判定。
 
 配置类失败的退出码与[配置预检](CONFIGURATION.md#配置预检)相同，三种写法对应三个位置：
 
-- `build` 阶段的失败整体算配置类，`check_config` 的结果直接 `?`。
-- `start` 里调用 `check_config` 时写 `self.check_config(&probe).map_err(PluginError::into_config)?`，否则同一份错误配置在预检与启动时得到不同的退出码。
-- `start` 里直接报配置错误用 `PluginError::config("..")`；`ctx.config::<T>()` 的失败经 `?` 已经是配置类。
+- `build` 阶段的失败整体算配置类；`check_config` 与 `process_local_surfaces` 的结论由框架在 build 之前给出，同样算配置类。
+- 只能在 `start` 里下结论的配置判定（例如要看另一个 plugin 提供的 state）写 `PluginError::config("..")`，或对已有结果写 `.map_err(PluginError::into_config)?`；`ctx.config::<T>()` 的失败经 `?` 已经是配置类。
+- 没有标的 `start` 失败按连接类处理：`serve` 以 1 退出，启动档命令以 69 退出。
 
 `routes` 列出本 plugin 在 `start` 里合入的路由，供离线的 `./app routes` 显示，默认返回空，见第 5 节末尾。`embedded_plugins` 也是不带 `self` 的关联函数，默认返回空：内部承担其他 plugin 职责的组合 plugin（例如 `FlyAccountPlugin::database` 内含 `SessionPlugin` 与 `AuthPlugin`）列出它们的 `PluginId`，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 都按类型取，不参与依赖图判定；应用另外单独注册了其中一个时，重复 capability 的报错写明去掉单独注册的那个，或改用组合入口的 builder。
 

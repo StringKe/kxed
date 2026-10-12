@@ -33,7 +33,7 @@ pub(crate) fn csp_layer(
     section: &crate::LivecellSection,
 ) -> PluginResult<SetResponseHeaderLayer<HeaderValue>> {
     let value = HeaderValue::from_str(section.content_security_policy())
-        .map_err(|error| kxed_core::plugin::PluginError::message(error.to_string()))?;
+        .map_err(kxed_core::plugin::PluginError::config)?;
     Ok(SetResponseHeaderLayer::if_not_present(
         CONTENT_SECURITY_POLICY,
         value,

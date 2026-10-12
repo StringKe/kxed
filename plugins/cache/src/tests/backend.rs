@@ -47,13 +47,17 @@ async fn auto_without_a_redis_plugin_selects_memory() {
     assert_eq!(boot(harness).await, Ok(CacheLocality::ProcessLocal));
 }
 
-/// 集群里 `auto` 找不到共享后端时不静默退化成每进程一份，start 失败并给出出路。
+/// 集群里 `auto` 找不到共享后端时不静默退化成每进程一份，启动按配置错误失败并给出出路。
 #[tokio::test]
 async fn auto_falling_back_to_memory_in_an_unacknowledged_cluster_fails_closed() {
-    let harness = PluginHarness::new()
-        .topology(ProcessTopology::cluster())
-        .plugin(CachePlugin::new());
-    let error = boot(harness).await.expect_err("must fail closed");
+    let harness = || {
+        PluginHarness::new()
+            .topology(ProcessTopology::cluster())
+            .plugin(CachePlugin::new())
+    };
+    let category = harness().boot().await.err().expect("must fail closed");
+    assert!(category.is_configuration(), "{category}");
+    let error = boot(harness()).await.expect_err("must fail closed");
     assert!(
         error.contains("redis.url") && error.contains("fabric.allow_process_local = [\"cache\"]"),
         "{error}"
@@ -101,7 +105,10 @@ mod redis {
             let harness = harness
                 .config_override("cache.backend", "redis")
                 .plugin(CachePlugin::new());
-            let error = boot(harness).await.expect_err("must fail closed");
+            let error = harness.boot().await.err().expect("must fail closed");
+            // 预检经 `process_local_surfaces` 报同一条，启动时同为配置错误。
+            assert!(error.is_configuration(), "{error}");
+            let error = error.to_string();
             assert!(
                 error.contains("cache.backend = \"redis\" requires redis.url"),
                 "{error}"

@@ -307,6 +307,24 @@ fn the_config_check_rejects_what_start_would_reject() {
     assert!(error.to_string().contains("without path"), "{error}");
 }
 
+/// 同一份错误配置在预检与启动里是同一类别：`redis` 后端缺连接池时预检经进程内实现面报出，启动失败归为配置错误，文案一致。
+#[tokio::test]
+async fn a_config_the_check_rejects_fails_startup_as_a_configuration_error() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let backend = || repository(&[("security.rate_limit.backend", json!("redis"))]);
+    let checked = SecurityPlugin::new()
+        .process_local_surfaces(&ProcessLocalProbe::new(backend(), Vec::new()))
+        .expect_err("the config check rejects a redis backend without a pool")
+        .to_string();
+    assert!(checked.contains("security.rate_limit.backend"), "{checked}");
+    let mut manager = PluginManager::new();
+    manager.provide_framework_state(backend()).unwrap();
+    manager.register(SecurityPlugin::new()).unwrap();
+    let error = manager.boot().await.expect_err("startup fails closed");
+    assert!(error.is_configuration(), "{error}");
+    assert!(error.to_string().contains(&checked), "{error}");
+}
+
 fn assert_rejected(repository: ConfigRepository, expected: &str) {
     let error = repository
         .config::<SecurityConfig>()

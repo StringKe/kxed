@@ -206,14 +206,14 @@ impl RedisConfig {
     pub(crate) fn build_pool(&self, client: Config) -> PluginResult<Pool> {
         self.builder(client)
             .build_pool(self.pool_size)
-            .map_err(|_| redis_error("redis pool configuration is invalid"))
+            .map_err(|_| PluginError::config("redis pool configuration is invalid"))
     }
 
     /// 探测独占的单连接 client：业务命令排满 pool 的队列时，探测仍能拿到响应。
     pub(crate) fn build_probe(&self, client: Config) -> PluginResult<Client> {
         self.builder(client)
             .build()
-            .map_err(|_| redis_error("redis probe client configuration is invalid"))
+            .map_err(|_| PluginError::config("redis probe client configuration is invalid"))
     }
 
     fn builder(&self, mut config: Config) -> Builder {

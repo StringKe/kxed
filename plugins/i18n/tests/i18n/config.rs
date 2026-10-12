@@ -78,7 +78,7 @@ fn the_catalog_settings_must_match_across_the_cluster() {
     );
 }
 
-/// 每个 case 都要求预检报出具体原因，并且启动失败的错误包含预检的完整消息：两处是同一结论，不只是都提到 i18n。
+/// 每个 case 都要求预检报出具体原因，启动失败的错误包含预检的完整消息并归为配置错误：两处是同一结论、同一类别。
 #[tokio::test]
 async fn the_config_check_and_start_reject_a_broken_catalog_with_the_same_reason() {
     let english = Fixture::new(&[("en", "greeting = Hello")]);

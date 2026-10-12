@@ -75,16 +75,11 @@ impl Plugin for SearchPlugin {
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<SearchConfig>()?;
-        let probe = ctx.process_local_probe()?;
-        self.check_config(&probe)
-            .map_err(PluginError::into_config)?;
         let db = ctx.require_state::<DatabaseConnection>()?;
         let registry = self.registry.clone().filter(|_| config.sync.enabled);
-        let process_local = self.process_local_surfaces(&probe)?;
         let backend = match config.engine {
             EngineKind::Memory => {
                 let topology = ctx.require_state::<ProcessTopology>()?;
-                topology.check_process_local(&process_local)?;
                 if !topology.acknowledges_process_local(ProcessLocalSurface::Search) {
                     topology.when_clustered(warn_memory_in_cluster);
                 }
@@ -219,7 +214,8 @@ async fn prepare_indexes(
     Ok(unprepared)
 }
 
-/// 引擎构造只解析参数；`SearchError` 的消息不含 URL 与凭据。
+/// 引擎构造不发请求：参数解析失败是配置错误，HTTP client 建不起来（TLS 后端初始化一类）与配置无关，不标。
+/// `SearchError` 的消息不含 URL 与凭据。
 #[cfg(any(
     feature = "elasticsearch",
     feature = "opensearch",
@@ -229,7 +225,11 @@ async fn prepare_indexes(
     feature = "lake"
 ))]
 fn engine_error(error: crate::SearchError) -> PluginError {
-    PluginError::message(format!("search engine setup failed: {error}"))
+    let reason = format!("search engine setup failed: {error}");
+    match error {
+        SearchError::InvalidRequest(_) => PluginError::config(reason),
+        _ => PluginError::message(reason),
+    }
 }
 
 fn warn_memory_in_cluster() {

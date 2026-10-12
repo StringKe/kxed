@@ -1,7 +1,21 @@
 use super::{resolve_graph, resolve_partial_graph, PluginRegistry, RegisteredPlugin};
 use crate::command::RouteInfo;
 use crate::plugin::{PluginError, PluginId, PluginResult, ProcessLocalProbe};
-use crate::{ConfigRepository, ProcessLocalUse};
+use crate::{ConfigRepository, ProcessLocalUse, ProcessTopology};
+
+impl RegisteredPlugin {
+    /// `config check` 对一个条目下的两类结论：[`Plugin::check_config`](crate::plugin::Plugin::check_config) 与进程内实现面在集群下是否被承认。
+    /// 启动在 `build` 之前重跑它，同一份配置在预检与启动里因此得到同一结论。
+    pub(crate) fn preflight(
+        &self,
+        probe: &ProcessLocalProbe,
+        topology: Option<&ProcessTopology>,
+    ) -> PluginResult {
+        self.plugin.check_config(probe)?;
+        let uses = self.plugin.process_local_surfaces(probe)?;
+        topology.map_or(Ok(()), |topology| topology.check_process_local(&uses))
+    }
+}
 
 impl PluginRegistry {
     /// 已注册的 plugin 加上它们的 [`Plugin::embedded_plugins`](crate::plugin::Plugin::embedded_plugins)，用于判定配置 section 有没有读者。

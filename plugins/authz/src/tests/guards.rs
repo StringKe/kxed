@@ -114,6 +114,7 @@ async fn policies_naming_an_undeclared_guard_fail_startup() {
     let Err(error) = result else {
         panic!("undeclared guard must fail startup");
     };
+    assert!(error.is_configuration(), "{error}");
     let error = error.to_string();
     assert!(error.contains("undeclared guard ops"), "{error}");
 }

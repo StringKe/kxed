@@ -96,7 +96,7 @@ fn invalid_sync_config_fails_closed() {
     );
 }
 
-/// 同一份「开了 sync 却没有 registry」的配置，`config check` 预检与 start 必须给出同一结论。
+/// 同一份「开了 sync 却没有 registry」的配置，`config check` 预检与启动必须给出同一结论、同一类别。
 #[tokio::test]
 async fn enabled_sync_requires_a_registry() {
     let config = ConfigLoader::testing()
@@ -125,7 +125,10 @@ async fn enabled_sync_requires_a_registry() {
             running.shutdown().await.unwrap();
             panic!("boot must fail closed without a sync registry");
         }
-        Err(error) => assert!(error.to_string().contains("search.sync"), "{error}"),
+        Err(error) => {
+            assert!(error.to_string().contains("search.sync"), "{error}");
+            assert!(error.is_configuration(), "{error}");
+        }
     }
 }
 

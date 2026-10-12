@@ -124,10 +124,11 @@ async fn invalid_jwt_key_errors_never_disclose_key_material() {
     let message = error.to_string();
     assert!(message.contains("JWT verification key"));
     assert!(!message.contains(secret));
+    assert!(error.is_configuration(), "{message}");
     assert!(matches!(
         error,
         kxed_core::plugin::PluginError::Lifecycle {
-            phase: PluginPhase::Start,
+            phase: PluginPhase::Build,
             ..
         }
     ));

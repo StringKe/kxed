@@ -69,14 +69,15 @@ pub fn preflight(dir: &Path, supported: &[&str]) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
-/// 同一份配置交给 harness 启动，返回启动失败的错误文本。
+/// 同一份配置交给 harness 启动，返回启动失败的错误文本；失败必须与预检同为配置错误。
 pub async fn boot_error(dir: &Path, supported: &[&str]) -> String {
-    harness_for(dir)
+    let error = harness_for(dir)
         .config_override("i18n.supported", supported)
         .plugin(I18nPlugin::new())
         .boot()
         .await
         .err()
-        .expect("start fails closed")
-        .to_string()
+        .expect("startup fails closed");
+    assert!(error.is_configuration(), "{error}");
+    error.to_string()
 }

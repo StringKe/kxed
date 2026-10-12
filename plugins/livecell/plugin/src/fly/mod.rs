@@ -93,8 +93,6 @@ impl Plugin for FlyAccountPlugin {
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
-        self.check_config(&context.process_local_probe()?)
-            .map_err(PluginError::into_config)?;
         let config = context.config::<FlyAccountConfig>()?;
         let guards = context.require_state::<AuthGuards>()?;
         let guard = self
@@ -106,10 +104,9 @@ impl Plugin for FlyAccountPlugin {
             .cloned()
             .filter(|sessions| sessions.supports_sessions());
         let Some(sessions) = sessions else {
-            return Err(format!(
+            return Err(PluginError::config(format!(
                 "Fly accounts require AuthPlugin session authentication on guard `{guard}`"
-            )
-            .into());
+            )));
         };
         let state = context.app_state();
         let trusts_forwarded = config.trusted_proxy.resolve(&state);

@@ -90,8 +90,9 @@ async fn a_configured_queue_without_a_declaration_fails_closed() {
         .boot()
         .await
         .err()
-        .unwrap()
-        .to_string();
+        .unwrap();
+    assert!(booted.is_configuration(), "{booted}");
+    let booted = booted.to_string();
     let expected = TaskServiceError::UndeclaredQueue("reprots".to_owned()).to_string();
     assert!(checked.contains(&expected), "{checked}");
     assert!(booted.contains(&expected), "{booted}");

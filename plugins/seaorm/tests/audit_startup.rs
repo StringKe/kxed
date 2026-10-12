@@ -56,12 +56,13 @@ async fn mismatched_entities_fail_before_the_database_connects() {
             matches!(
                 error,
                 PluginError::Lifecycle {
-                    phase: PluginPhase::Start,
+                    phase: PluginPhase::Build,
                     ..
                 }
             ),
             "{message}"
         );
+        assert!(error.is_configuration(), "{message}");
         let table = invoice::Entity.table_name();
         assert!(
             message.contains(&format!("{table} (id = Uuid)")),

@@ -32,7 +32,8 @@ impl TransportPlugin {
             .take()
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?;
         // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
-        router.inner = static_files::mount(router.inner, &self.serve.static_mounts)?;
+        router.inner = static_files::mount(router.inner, &self.serve.static_mounts)
+            .map_err(PluginError::config)?;
         let ws_addr = self.ws_addr.filter(|_| self.public_enabled);
         let separate_ws = ws_addr.is_some() && !router.ws.is_empty();
         self.listener_plan(http_addr, ws_addr.filter(|_| separate_ws))
@@ -171,9 +172,10 @@ impl TransportPlugin {
 }
 
 /// 公开连接关闭的进程只有运维 HTTP 面，与 management 一样保持明文，不加载证书。
-fn load_tls(serve: &HttpServeConfig, public_enabled: bool) -> Result<TlsAcceptors, String> {
+/// 证书与私钥读不到或解析不了是配置错误：预检判 78，启动时同一类别。
+fn load_tls(serve: &HttpServeConfig, public_enabled: bool) -> PluginResult<TlsAcceptors> {
     let settings = serve.tls.as_ref().filter(|_| public_enabled);
-    TlsAcceptors::load(settings, serve.h2.is_some())
+    TlsAcceptors::load(settings, serve.h2.is_some()).map_err(PluginError::config)
 }
 
 /// 预检与 start 用同一组函数判定证书、私钥与静态挂载，挂载结果与证书在预检里直接丢弃。
@@ -183,7 +185,8 @@ pub(super) fn check_serve_files(
     public_enabled: bool,
 ) -> PluginResult {
     load_tls(serve, public_enabled)?;
-    let _mounted = static_files::mount(router.inner.clone(), &serve.static_mounts)?;
+    let _mounted = static_files::mount(router.inner.clone(), &serve.static_mounts)
+        .map_err(PluginError::config)?;
     Ok(())
 }
 

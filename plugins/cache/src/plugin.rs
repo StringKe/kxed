@@ -94,10 +94,7 @@ impl Plugin for CachePlugin {
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
         let config = ctx.config::<CacheConfig>()?;
         let probe = ctx.process_local_probe()?;
-        self.check_config(&probe)
-            .map_err(PluginError::into_config)?;
         let topology = ctx.require_state::<ProcessTopology>()?;
-        topology.check_process_local(&self.process_local_surfaces(&probe)?)?;
         let choice = choose(&probe, config.backend)?;
         let scope = CacheScope::evaluate(&topology, choice.locality());
         let backend = match choice {

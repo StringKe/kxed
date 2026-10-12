@@ -118,15 +118,13 @@ impl Plugin for SessionPlugin {
         }
     }
 
-    /// 构造时已知作用域的 store 在 build 就判定集群下是否允许，不等到 start。
+    /// 构造时已知作用域的 store 在 build 就定下 scope；集群下是否允许已由框架在 build 之前判定。
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
         let probe = ctx.process_local_probe()?;
-        self.check_config(&probe)?;
         let Some(locality) = self.known_locality(&probe)? else {
             return Ok(());
         };
         let topology = ctx.require_state::<ProcessTopology>()?;
-        topology.check_process_local(&self.process_local_surfaces(&probe)?)?;
         self.scope = Some(SessionStoreScope::evaluate(&topology, locality));
         Ok(())
     }
@@ -200,8 +198,6 @@ impl Plugin for SessionPlugin {
                 let probe = ctx.process_local_probe()?;
                 let choice = crate::select::choose(&probe, config.backend)?;
                 let topology = ctx.require_state::<ProcessTopology>()?;
-                topology
-                    .check_process_local(&crate::topology::process_local_use(choice.locality()))?;
                 let scope = SessionStoreScope::evaluate(&topology, choice.locality());
                 (
                     crate::select::install(choice, &ctx, config.as_ref()).await?,

@@ -106,6 +106,12 @@ async fn check_and_start(app: impl Fn() -> App, conflict: Option<&[String]>) {
                 .expect("the conflicting listeners must abort startup");
             let rendered = error_chain(&*error);
             assert!(!report.is_ok(), "{checked}");
+            // 预检判 78 的撞车在启动时也是配置错误，不报成端口绑定失败。
+            let category = error.downcast_ref::<kxed::plugin::PluginError>();
+            assert!(
+                category.is_some_and(kxed::plugin::PluginError::is_configuration),
+                "{rendered}"
+            );
             for fragment in expected {
                 assert!(
                     checked.contains(fragment.as_str()),

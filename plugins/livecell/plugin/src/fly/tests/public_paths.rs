@@ -122,8 +122,9 @@ async fn a_required_rule_over_an_account_entry_fails_the_config_check_and_the_bo
             .boot()
             .await
             .err()
-            .expect("the boot rejects it")
-            .to_string();
+            .expect("the boot rejects it");
+        assert!(booted.is_configuration(), "{required}: {booted}");
+        let booted = booted.to_string();
         assert!(
             booted.contains("auth.required_paths"),
             "{required}: {booted}"
@@ -143,8 +144,9 @@ async fn authorization_must_list_every_account_route_as_public() {
         .boot()
         .await
         .err()
-        .expect("the boot rejects it")
-        .to_string();
+        .expect("the boot rejects it");
+    assert!(booted.is_configuration(), "{booted}");
+    let booted = booted.to_string();
     assert!(booted.contains("authorization.public_paths"), "{booted}");
 
     let entries_only = [(

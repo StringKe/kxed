@@ -37,6 +37,8 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 
 上线前运行 `./app config check`：只加载并校验 serve 会用的配置，打印报告后退出，不启动 plugin、不绑定端口、不连接外部服务。通过退出 0，否则退出 78（`EX_CONFIG`）；serve 启动时遇到同类配置错误也退出 78，启动档命令同样以 78 退出，部署脚本按退出码 78 区分配置错误与其他启动失败。`--env <name>` 换环境，`--json` 输出一份 JSON 文档 `{status, environment, files, errors, unclaimed, cluster_consistent: [{key, fingerprint}], names}`。代码里同样的检查是 `App::check_config()`，返回 `ConfigReport`。其他运维命令见 [运维命令教程](guide/09-commands.md)。
 
+启动时框架在每个 plugin 的 `build` 之前重跑预检的同一组判定（`check_config` 与进程内实现面），所以这类错误在 `serve` 与启动档命令里的文案是 `plugin <名> failed during build: ...`，退出码 78。
+
 `./app config show [<namespace>]` 列出生效值，参数可以是 namespace 或它下面的键前缀，不匹配任何 namespace 时以 64 退出并列出可选名字；`--all` 同时列出只取缺省值的键。嵌套的 section（例如 `livecell` 与 `livecell.uploads`）各自输出自己的键，未认领的 namespace 只列键名。脱敏规则：
 
 - secret 键及其子键显示 `<redacted>`。登记方式有三种：`#[derive(ConfigSection)]` 里类型含 `Secret`、`SecretString` 或标了 `#[config(secret)]` 的字段，secret 字段的每个 `#[serde(alias = "..")]` 与键名一并登记，按别名写的值同样显示 `<redacted>`；嵌套结构体里的 secret 在结构体上写 `#[config(secret_keys = ["provider.api_key"])]`，因为 derive 只看得到本结构体的字段；手写 `config_section!` 用 `secret_keys`。
@@ -110,15 +112,15 @@ plugin 配置错误按能否脱离实例判定分三处：
 |---|---|---|
 | section 校验 | 只看 section 自身的取值，例如 `session.cookie.protection.key_base64` 的解码与长度 | 注册与声明的 plugin 都随 section 一起判定 |
 | `Plugin::check_type_config` | 跨 section、但对这个 plugin 类型的任何实例都成立的判定 | `App::plugins_with` 或 `App::declare_plugin::<P>()` 只按类型声明时执行它 |
-| `Plugin::check_config` | 还要结合构造参数或注册清单才能判定的项；只读配置、不连外部服务 | 对每个注册实例调用；plugin 在自己的 build 或 start 开头调用同一函数。默认实现调用 `check_type_config`，覆写时在开头调用 `Self::check_type_config` |
+| `Plugin::check_config` | 还要结合构造参数或注册清单才能判定的项；只读配置、不连外部服务 | 对每个注册实例调用；启动时框架在每个 plugin 的 build 之前调用同一函数。默认实现调用 `check_type_config`，覆写时在开头调用 `Self::check_type_config` |
 
-官方 plugin 的类型级判定：
+官方 plugin 的类型级判定，预检与启动由框架调用同一函数：
 
 - `FlyAccountPlugin` 总走 session 认证，要求 session cookie 为 HTTP-only 且 `path=/`。
-- `LivecellPlugin` 要求 `livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 设了值时是已存在的目录，与 build 安装资产前的检查是同一函数。
-- `I18nPlugin` 完整加载 `i18n.dir` 下的 FTL 目录，与 start 用同一函数。
+- `LivecellPlugin` 要求 `livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 设了值时是已存在的目录。
+- `I18nPlugin` 完整加载 `i18n.dir` 下的 FTL 目录。
 - `TemplatesPlugin` 要求 `templates.dir` 是已存在的目录，`templates.autoreload = true` 要求编入 facade feature `templates-autoreload`。
-- `SecurityPlugin` 预检响应头、CORS 与 CSRF 来源，与 start 构建 HTTP 层用同一函数。
+- `SecurityPlugin` 预检响应头、CORS 与 CSRF 来源。
 - `SeaOrmPlugin` 读取 `database` section，`database.url` 整段没配也失败；要求编译期登记的审计实体与 `audit.actor_id_type` 一致。
 - `AuthorizationPlugin` 编译 `authorization.policies` 与 `grouping`；策略名到未声明 guard 的判定要看 `AuthPlugin` 实例，留在 start。
 
@@ -136,7 +138,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 ### 进程内数据面的集群判定
 
-配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 与 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在编入 `session-redis` 或 `cluster-backends` feature、注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory；只开 `redis` feature 不够），start 在 plugin 的 build 或 start 里、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
+配置了 `fabric.seeds` 的进程启动即按集群成员判定，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 与 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` 的，预检与 start 都失败。每个 plugin 由 `Plugin::process_local_surfaces` 按配置与注册清单报出自己会选用的进程内实现（例如 `session.backend = "auto"` 在编入 `session-redis` 或 `cluster-backends` feature、注册了 `RedisPlugin` 且 `redis.url` 非空时选 Redis，否则选 memory；只开 `redis` feature 不够），启动时框架在每个 plugin 的 build 之前、预检在加载配置后，把结果交给同一个 `ProcessTopology::check_process_local`。seeds 为空、运行期才被别的进程加入的节点不在预检范围，由对应 plugin 写 warn 并置降级 gauge。
 
 ### section 的归属
 

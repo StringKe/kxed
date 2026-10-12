@@ -154,6 +154,21 @@ fn the_config_check_rejects_a_locale_without_a_catalog() {
     assert!(bare.check_config(&probe(json!(["en"]))).is_ok());
 }
 
+/// 预检拒绝的同一份配置让启动按配置错误失败。
+#[tokio::test]
+async fn a_locale_without_a_catalog_fails_startup_as_a_configuration_error() {
+    let error = PluginHarness::new()
+        .config_override("livecell.forward.enabled", json!("false"))
+        .config_override("livecell.i18n.supported", json!(["en", "zh-CN", "fr"]))
+        .plugin(plugin())
+        .boot()
+        .await
+        .err()
+        .expect("startup fails closed");
+    assert!(error.is_configuration(), "{error}");
+    assert!(error.to_string().contains("livecell.i18n"), "{error}");
+}
+
 #[tokio::test]
 async fn the_first_screen_writes_the_negotiated_lang() {
     let mut running = boot(&[]).await.unwrap();

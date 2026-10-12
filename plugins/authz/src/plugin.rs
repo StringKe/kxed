@@ -3,7 +3,7 @@ use crate::layer::transform;
 use crate::{AuthorizationConfig, AuthorizationMetrics, AuthorizationService};
 use kxed_core::access::GuardAccessRegistry;
 use kxed_core::plugin::{
-    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
+    HttpStage, Plugin, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
 use kxed_plugin_auth::{AuthCapability, AuthConfig, AuthGuards};
@@ -57,7 +57,9 @@ impl Plugin for AuthorizationPlugin {
                     .filter_map(|rule| rule.guard.as_ref());
                 let mut named = named.chain(grouped);
                 if let Some(guard) = named.find(|guard| !guards.is_declared(guard.as_str())) {
-                    return Err(format!("authorization names undeclared guard {guard}").into());
+                    return Err(PluginError::config(format!(
+                        "authorization names undeclared guard {guard}"
+                    )));
                 }
                 guards.default_guard().clone()
             }

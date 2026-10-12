@@ -143,8 +143,8 @@ impl PluginError {
         Self::Config(message.to_string())
     }
 
-    /// 给 [`Plugin::check_config`](crate::plugin::Plugin::check_config) 的结论标上配置类别，文案不变：
-    /// `self.check_config(&probe).map_err(PluginError::into_config)?`。
+    /// 给 `start` 里才能下结论的配置判定标上配置类别，文案不变：`verify(&config).map_err(PluginError::into_config)?`。
+    /// [`Plugin::check_config`](crate::plugin::Plugin::check_config) 的结论由框架在 `build` 阶段给出，不需要它。
     #[must_use]
     pub fn into_config(self) -> Self {
         match self {

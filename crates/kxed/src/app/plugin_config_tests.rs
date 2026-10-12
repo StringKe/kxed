@@ -1,5 +1,5 @@
 use super::config_check_tests::{runtime_with, start_outcome};
-use crate::plugin::{Plugin, PluginBuild, PluginResult, ProcessLocalProbe};
+use crate::plugin::{Plugin, PluginResult, ProcessLocalProbe};
 use crate::App;
 use serde_json::json;
 
@@ -24,10 +24,6 @@ impl Plugin for TypeCheckedPlugin {
             return Err("type_checked.limit must be at most 8".into());
         }
         Ok(())
-    }
-
-    fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        self.check_config(&ctx.process_local_probe()?)
     }
 }
 

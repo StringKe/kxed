@@ -4,7 +4,7 @@
 use super::bind::listener_setting;
 use super::{public_enabled, TransportPlugin};
 use crate::app::Listeners;
-use crate::plugin::PluginResult;
+use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::{TcpService, UdpService};
 use crate::runtime::{ListenerBinds, RuntimeConfigParts};
 use crate::App;
@@ -68,11 +68,10 @@ impl ListenerPlan<'_> {
                     Protocol::Tcp => "TCP",
                     Protocol::Udp => "UDP",
                 };
-                return Err(format!(
+                return Err(PluginError::config(format!(
                     "{} and {} both bind {protocol} {}; give one of them another address or port",
                     earlier.setting, later.setting, later.addr
-                )
-                .into());
+                )));
             }
         }
         Ok(())

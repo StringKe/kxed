@@ -134,14 +134,14 @@ pub trait Plugin: Send + 'static {
         Ok(Vec::new())
     }
 
-    /// 只凭配置与构造参数就能判定的错误，只读配置、不连外部服务；`config check` 预检对每个注册实例调用，
-    /// 实现方在自己的 `build` 或 `start` 开头调用同一函数，预检与启动因此不会给出不同结论。
+    /// 只凭配置与构造参数就能判定的错误，只读配置、不连外部服务。`config check` 预检对每个注册实例调用它，
+    /// 启动时框架在各 plugin 的 `build` 之前再调用一次：实现方不必自己调用，失败在两边都是配置错误（退出码 78）。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)
     }
 
     /// 对这个类型的任何实例都成立、只读配置的判定。`App::declare_plugin::<P>()` 只按类型声明、没有实例时，预检执行它；
-    /// 覆写 [`Plugin::check_config`] 的实现方在开头调用 `Self::check_type_config`，注册实例的预检与启动才覆盖同一判定。
+    /// 覆写 [`Plugin::check_config`] 的实现方在开头调用 `Self::check_type_config`，注册实例才覆盖同一判定。
     fn check_type_config(_probe: &ProcessLocalProbe) -> PluginResult {
         Ok(())
     }

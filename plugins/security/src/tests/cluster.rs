@@ -1,7 +1,7 @@
 //! 进程内限流在集群中会按进程数放大上限：启动时已在集群中须显式承认，运行期加入只告警。
 
 use crate::{SecurityMetrics, SecurityPlugin};
-use kxed_core::plugin::{Plugin, PluginResult, PluginStop};
+use kxed_core::plugin::{Plugin, PluginResult, PluginRun};
 use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_core::ProcessTopology;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -43,11 +43,11 @@ impl Subscriber for Warnings {
     fn exit(&self, _: &Id) {}
 }
 
-/// 先于 SecurityPlugin 启动，SecurityPlugin start 失败时由 rollback 调到 shutdown。
+/// 排在 SecurityPlugin 之前：记下自己有没有被启动。
 struct StartedBefore(Arc<AtomicBool>);
 
 impl Plugin for StartedBefore {
-    async fn shutdown(&mut self, _ctx: PluginStop) -> PluginResult {
+    async fn start(&mut self, _ctx: PluginRun) -> PluginResult {
         self.0.store(true, Ordering::SeqCst);
         Ok(())
     }
@@ -83,11 +83,11 @@ async fn process_local_rate_limits_warn_and_raise_the_gauge_once_the_process_joi
 }
 
 #[tokio::test]
-async fn an_unacknowledged_clustered_process_fails_start_and_rolls_back() {
-    let stopped = Arc::new(AtomicBool::new(false));
+async fn an_unacknowledged_clustered_process_is_refused_before_any_plugin_starts() {
+    let started = Arc::new(AtomicBool::new(false));
     let error = PluginHarness::new()
         .topology(ProcessTopology::cluster())
-        .plugin(StartedBefore(stopped.clone()))
+        .plugin(StartedBefore(started.clone()))
         .plugin(SecurityPlugin::new())
         .boot()
         .await
@@ -99,7 +99,8 @@ async fn an_unacknowledged_clustered_process_fails_start_and_rolls_back() {
         "{message}"
     );
     assert!(message.contains("redis.url"), "{message}");
-    assert!(stopped.load(Ordering::SeqCst));
+    assert!(error.is_configuration(), "{message}");
+    assert!(!started.load(Ordering::SeqCst));
 }
 
 #[tokio::test]

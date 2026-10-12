@@ -1,4 +1,4 @@
-//! 部署漏注入 `database.url` 时 section 没有任何取值，`config check` 预检与 start 要给出同一个结论。
+//! 部署漏注入 `database.url` 时 section 没有任何取值，`config check` 预检与启动要给出同一个结论、同一类别。
 
 use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, ProcessLocalProbe};
 use kxed_core::ConfigLoader;
@@ -26,17 +26,18 @@ async fn a_missing_database_url_fails_the_config_check_and_start_alike() {
     let error = manager
         .boot()
         .await
-        .expect_err("start rejects a missing url");
+        .expect_err("startup rejects a missing url");
     let started = error.to_string();
     assert!(
         matches!(
             error,
             PluginError::Lifecycle {
-                phase: PluginPhase::Start,
+                phase: PluginPhase::Build,
                 ..
             }
         ),
         "{started}"
     );
+    assert!(error.is_configuration(), "{started}");
     assert!(started.contains(MISSING_URL), "{started}");
 }
