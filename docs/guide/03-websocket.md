@@ -138,7 +138,7 @@ joined lobby
 | `identity()` / `identity_for(guard)` | HTTP upgrade 请求上 primary guard 或指定 guard 认证出的身份，没有认证 plugin 时为 `None`；这是升级时的快照，连接上不复查，判断是否仍登录用下一行的 `require_identity` |
 | `require_identity().await?` / `require_identity_for(guard).await?` | 必须已登录时用：没有身份，或升级之后已登出、被撤销、已过期，返回 401 `unauthorized`；认证存储暂时不可用返回 503 `authentication_unavailable`。缺省每次调用复查身份并记录活动，成本见 [认证合同的撤销与活动](../AUTH.md#撤销与活动) |
 | `require_role(role).await?` / `require_permission(permission).await?` | 按角色或权限放行：缺少返回 403 `forbidden`，没有身份或升级后登出、撤销返回 401，复查的节奏与 `require_identity` 相同，见 [认证教程的角色与权限](13-auth.md#角色与权限) |
-| `revalidate_every(interval)` | 给这条连接的身份复查定间隔：间隔内上面两行的检查不读认证存储，登出、撤销与授权变更最迟在下一个间隔生效；不调用时每次检查都复查 |
+| `revalidate_every(interval)` | 给这条连接的身份复查定间隔：间隔内上面两行的检查不读认证存储，登出、撤销与授权变更最迟在下一个间隔生效，间隔内也不记录活动，所以取值要远小于认证配置的闲置期限 `session_idle`（缺省 30 分钟），见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)；不调用时每次检查都复查 |
 | `identity_unavailable()` / `identity_unavailable_for(guard)` | upgrade 时该 guard 的认证存储不可用，身份缺席不代表未登录 |
 
 `Ws` 和其他上下文一样直接调用 `state`、`require_state`、`config`、`app()`，以及 `submit`、`emit`、`resident`、`push` 与 `broadcast`，全部入口见 [SPEC 的跨能力调用一览](../SPEC.md#121-跨能力调用一览)。
