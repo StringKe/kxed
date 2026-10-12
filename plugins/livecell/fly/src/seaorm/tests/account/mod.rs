@@ -5,6 +5,7 @@ mod admin;
 mod limits;
 mod roster;
 mod totp;
+mod upgrade;
 
 use crate::account::{AccountChallenge, AccountError, AccountLogin, AccountService, NewAccount};
 use crate::seaorm::account::tables::{login_limit, membership, recovery_code, tenant, user};
@@ -43,6 +44,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     roster::a_disabled_account_cannot_sign_in(db).await;
     roster::an_administrator_clears_a_lost_second_factor(db).await;
     roster::a_failed_import_keeps_the_previous_second_factor(db).await;
+    upgrade::an_older_users_table_gains_the_disabled_column(db).await;
     drop_tables(db).await;
 }
 

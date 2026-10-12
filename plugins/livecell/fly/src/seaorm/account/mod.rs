@@ -110,9 +110,18 @@ pub(super) fn warn_store_failure(error: &DbErr, suppressed: u64) {
     tracing::warn!(
         kind,
         code = code.as_deref(),
+        hint = schema_hint(code.as_deref()),
         suppressed,
         "account store query failed"
     );
+}
+
+/// 缺表与缺列的 SQLSTATE（PostgreSQL 42P01 与 42703、MySQL 42S02 与 42S22）：库的结构落后于代码，运维要做的是执行迁移。
+/// SQLite 的这两类错误没有专用错误码，不在这里判定。
+fn schema_hint(code: Option<&str>) -> Option<&'static str> {
+    matches!(code, Some("42P01" | "42703" | "42S02" | "42S22")).then_some(
+        "a Fly account table or column is missing; run the migrations of SeaOrmAccountService::migrations() (migrate up)",
+    )
 }
 
 fn user_id(viewer: &Viewer) -> Result<i64, AccountError> {

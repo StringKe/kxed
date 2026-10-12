@@ -4105,7 +4105,7 @@ rg -n 'sqlite::memory:|mode=memory' -g '*.rs' -g '*.toml' -g '*.env'
 rg -n 'impl AccountAdmin for' -g '*.rs'
 ```
 
-迁移：自己实现 `AccountAdmin` 的应用补上四个方法。使用 `SeaOrmAccountService` 的库要给 `fly_users` 加列：迁移 `m20261011_000001_fly_account_tables` 只在表不存在时建表，已有的库按后端执行下面一条，开发库也可以直接删库重建。不加列时登录与全部账户查询报 `Account service unavailable`。
+迁移：自己实现 `AccountAdmin` 的应用补上四个方法。使用 `SeaOrmAccountService` 的库要给 `fly_users` 加列：`SeaOrmAccountService::migrations()` 带迁移 `m20261012_000001_fly_users_disabled`，已有的库执行 `migrate up` 或启动一次服务即可，新库上这条迁移发现列已存在直接跳过。不加列时登录与全部账户查询报 `Account service unavailable`，warn 日志带指向迁移的 hint。不经 `migrations()` 管表结构的库按后端手工执行下面一条：
 
 ```sql
 -- PostgreSQL
