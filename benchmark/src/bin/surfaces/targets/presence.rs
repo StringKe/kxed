@@ -94,6 +94,7 @@ struct Pair {
     uid: Vec<u8>,
     sequence: u64,
     buffer: Vec<u8>,
+    prefix: Bytes,
 }
 
 impl Pair {
@@ -117,12 +118,14 @@ impl Pair {
             ));
         }
         let trigger = connect(addr).await?;
+        let prefix = event_prefix()?;
         Ok(Self {
             target,
             trigger,
             uid,
             sequence: 0,
             buffer,
+            prefix,
         })
     }
 
@@ -150,9 +153,10 @@ impl Pair {
         read_frame(&mut self.target, &mut self.buffer)
             .await
             .map_err(text)?;
-        // 用框架的载荷解码函数还原事件，编码格式变化时驱动随之变化，不按字节布局断言。
-        let delivered = kxed::__private::decode_payload::<SurfacePush>(&self.buffer);
-        if delivered.is_none_or(|event| event.payload != request) {
+        let delivered = self.buffer.len() == self.prefix.len() + request.len()
+            && self.buffer.starts_with(&self.prefix)
+            && self.buffer.ends_with(request);
+        if !delivered {
             return Err(format!(
                 "push {} delivered a different frame",
                 self.sequence
@@ -173,4 +177,20 @@ impl Client for Pair {
                 .map_err(|_| format!("push {sequence} timed out"))?
         })
     }
+}
+
+/// 事件体是框架编码的 `SurfacePush`，固定长度 payload 前的字节与 payload 内容无关；
+/// 前缀由框架编码器生成一次，编码格式变化时随之变化，每次操作只比字节，不把客户端解码计入吞吐。
+fn event_prefix() -> Result<Bytes, String> {
+    let sample = SurfacePush {
+        payload: Bytes::from(vec![0; PAYLOAD_BYTES]),
+    };
+    let encoded = kxed::__private::payload_bytes(&sample)
+        .map_err(|reject| format!("encode sample event: {reject:?}"))?;
+    let tail = encoded
+        .len()
+        .checked_sub(PAYLOAD_BYTES)
+        .filter(|&at| encoded[at..] == sample.payload[..])
+        .ok_or("sample event does not end with its payload")?;
+    Ok(encoded.slice(..tail))
 }
