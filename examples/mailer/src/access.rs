@@ -45,7 +45,7 @@ pub(crate) struct IssueToken {
 }
 
 impl Command for IssueToken {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let auth = ctx.config::<AuthConfig>()?;
         let secret: &SecretString = auth
             .jwt

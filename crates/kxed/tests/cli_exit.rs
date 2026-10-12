@@ -21,7 +21,7 @@ struct Outcome {
 }
 
 impl Command for Outcome {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         outcome(&self.kind)
     }
 }
@@ -35,7 +35,7 @@ struct OfflineOutcome {
 }
 
 impl Command for OfflineOutcome {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         if self.kind == "plugin-state" {
             ctx.require_state::<std::sync::atomic::AtomicBool>()?;
         }
@@ -81,7 +81,7 @@ struct Wipe {
 }
 
 impl Command for Wipe {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         let wiped = if self.all { 0 } else { self.orders.len() };
         Ok(Record::new().field("wiped", wiped).into())
     }

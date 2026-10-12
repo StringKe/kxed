@@ -16,7 +16,7 @@ kxed_core::command_group!("session", "Inspect the session store");
 struct SessionStat {}
 
 impl Command for SessionStat {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let missing = || AppErr::unprocessable("SessionPlugin has not published its store");
         let scope = ctx.state::<SessionStoreScope>().ok_or_else(missing)?;
         if scope.locality() == SessionStoreLocality::ProcessLocal {

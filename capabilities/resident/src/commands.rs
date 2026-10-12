@@ -18,7 +18,7 @@ kxed_core::command_group!("resident", "List Resident declarations");
 struct ResidentList {}
 
 impl Command for ResidentList {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         let mut messages: BTreeMap<&str, Vec<String>> = BTreeMap::new();
         for handler in inventory::iter::<MessageHandlerReg> {
             messages

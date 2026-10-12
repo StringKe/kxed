@@ -17,8 +17,8 @@ struct TenantCreate {
 }
 
 impl Command for TenantCreate {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         admin.create_tenant(&self.id, &self.name).await?;
         Ok(Record::new().field("tenant", self.id).into())

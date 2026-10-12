@@ -265,7 +265,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 - 命令进程没有与服务进程共享的 Task 存储时，`task`、`cron` 命令与本机 `stat` 拒绝。三种情况属于此类：应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，`tasks.storage.url` 是内存 SQLite。
 - `auth` 与 `session` 命令在进程内 store 上同样拒绝。
-- `database.url` 是内存 SQLite 时 `migrate`、`search` 与 `fly` 命令拒绝，`fly` 的判定在开了 `livecell-fly-seaorm` 时生效。应用自己读写数据库的命令在开头写 `kxed::plugins::seaorm::DatabaseCapability::require_shared(&ctx)?` 得到同一个结论。
+- `database.url` 是内存 SQLite 时 `migrate`、`search` 与 `fly` 命令拒绝，`fly` 的判定在开了 `livecell-fly-seaorm` 时生效。应用自己读写数据库的命令在开头写 `kxed::plugins::seaorm::DatabaseCapability::require_shared(ctx)?` 得到同一个结论。
 
 ## 3. App 组合根
 

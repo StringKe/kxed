@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4385,3 +4385,37 @@ rg -n '(serve|/app) .*--(json|color)|serve "\$@"' -g '*.sh' -g '*.yaml' -g '*.se
 第二个模式找出把参数原样转给 `serve` 的入口脚本，例如复制自 full-backend 的 `entrypoint.sh`：`docker run <image> --color never` 这类启动参数原来通过预检后被忽略，现在预检通过后 `serve` 以 64 退出。
 
 迁移：启动命令里的 `--json` 与 `--color` 删掉；复制过 `examples/full-backend/entrypoint.sh` 的应用同步到现在的版本，它在预检之前以 64 拒绝这两个选项；启动命令里原来不起作用的 `-v` 现在会打开 info 日志，不需要时删掉。按行、按制表符切分命令文本输出的脚本改读 `--json`。
+
+## command-run-context-by-reference
+
+引入提交：Unreleased
+
+`Command::run` 的签名从 `async fn run(self, ctx: AppCtx)` 改为 `async fn run(self, ctx: &AppCtx)`，与 `check`、Task、Resident 和 `#[dispatch]` 一致。`CommandDecl::run` 与 `ErasedCommand::run` 仍按值接收 `AppCtx`，直接调用 `(decl.run)(parsed, ctx)` 的测试代码不用改。
+
+```bash
+rg -n 'fn run\(self, .*: AppCtx\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl Command for DisableUser {
+    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+        disable(&ctx, &self.username).await?;
+        Ok(Output::text("disabled"))
+    }
+}
+```
+
+改后：
+
+```rust
+impl Command for DisableUser {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        disable(ctx, &self.username).await?;
+        Ok(Output::text("disabled"))
+    }
+}
+```
+
+迁移：把每个 `impl Command` 的 `run` 参数改成 `&AppCtx`，函数体里的 `&ctx` 改成 `ctx`；要把上下文带进 `tokio::spawn` 的地方写 `ctx.clone()`。本文更早小节里的 `run(self, ctx: AppCtx)` 示例是当时的签名，照这一节再改一次。

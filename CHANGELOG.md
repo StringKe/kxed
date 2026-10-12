@@ -195,6 +195,7 @@
 - 命令进程里 `ctx.emit` 到只有缺省或 `every_process` 订阅者的事件返回 `Emit(Reject::Closed)`（69，code `closed`），不再在命令进程本机执行；与 durable 混合订阅时只有 durable 订阅者执行并写一条 warn。见 [command-process-emit](docs/UPGRADING.md#command-process-emit)。
 - `fly user list --json` 由数组改为 `{items, next}`；`fly member add` 对已有成员请求不同角色时以 409 退出，并要求租户存在；新增 `fly member role`；破坏性的 `fly` 命令先校验账户存在再确认。见 [fly-member-role](docs/UPGRADING.md#fly-member-role)。
 - `serve`（含不带命令词）带 `--json` 或显式 `--color` 以 64 退出，full-backend 的入口脚本 `examples/full-backend/entrypoint.sh` 在预检之前同样拒绝；`-v`/`-vv` 对 `serve` 生效并盖过 `RUST_LOG`；命令的文本输出把 Unicode 双向控制符换成 U+FFFD，表格与键值结果的单元格连换行与制表符也换掉。见 [serve-global-options](docs/UPGRADING.md#serve-global-options)。
+- `Command::run` 的上下文改为按引用：`async fn run(self, ctx: &AppCtx)`，与 `check`、Task、Resident 和 `#[dispatch]` 一致。见 [command-run-context-by-reference](docs/UPGRADING.md#command-run-context-by-reference)。
 
 ### 新增
 

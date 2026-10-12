@@ -44,7 +44,7 @@ pub type CommandFuture = Pin<Box<dyn Future<Output = Result<Output, AppErr>> + S
 /// 启动档是全部 plugin 已启动的 `AppCtx`，离线档只带配置（见 [`offline_state`]）。
 #[diagnostic::on_unimplemented(
     message = "`{Self}` derives Command but does not implement it",
-    label = "add `impl Command for {Self} {{ async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {{ .. }} }}`"
+    label = "add `impl Command for {Self} {{ async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {{ .. }} }}`"
 )]
 pub trait Command: Sized + Send + Sync + 'static {
     /// `run` 之前的只读校验，缺省不校验。破坏性命令的确认提示排在它之后：目标不存在这类错误在这里返回，
@@ -54,7 +54,8 @@ pub trait Command: Sized + Send + Sync + 'static {
         std::future::ready(Ok(()))
     }
 
-    fn run(self, ctx: AppCtx) -> impl Future<Output = Result<Output, AppErr>> + Send;
+    /// 上下文与 `check`、Task、Resident 和 `#[dispatch]` 一样按引用给出；要带进 `tokio::spawn` 时 `ctx.clone()`。
+    fn run(self, ctx: &AppCtx) -> impl Future<Output = Result<Output, AppErr>> + Send;
 }
 
 /// [`CommandDecl::parse`] 装箱的命令值。
@@ -100,7 +101,7 @@ fn erased_check<'a, T: Command>(
 fn erased_run<T: Command>(parsed: ParsedCommand, ctx: AppCtx) -> CommandFuture {
     Box::pin(async move {
         let command = parsed.downcast::<T>().map_err(|_| not_parsed::<T>())?;
-        command.run(ctx).await
+        command.run(&ctx).await
     })
 }
 

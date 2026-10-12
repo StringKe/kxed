@@ -28,8 +28,8 @@ struct MemberAdd {
 }
 
 impl Command for MemberAdd {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
         admin.require_tenant(&self.tenant).await?;
@@ -75,8 +75,8 @@ struct MemberRole {
 }
 
 impl Command for MemberRole {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
         let before = admin
@@ -115,8 +115,8 @@ impl Command for MemberRemove {
         require_user(ctx, &self.username).await
     }
 
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
         admin.remove_member(user, &self.tenant).await?;
@@ -142,8 +142,8 @@ struct MemberShow {
 }
 
 impl Command for MemberShow {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
         let role = admin

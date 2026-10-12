@@ -32,8 +32,8 @@ impl Command for DeadPurge {
         check_dead_name(&*service(ctx)?, self.name.as_deref()).await
     }
 
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let service = service(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let service = service(ctx)?;
         let mut done = Purged::default();
         for batch in self.ids.chunks(MAX_DEAD_LETTER_PAGE) {
             match service.purge_dead(batch.iter().copied()).await {

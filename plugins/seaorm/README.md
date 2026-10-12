@@ -126,7 +126,7 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 | `migrate up [--steps <n>]` | 执行最早的 n 个待执行迁移，缺省全部，列出本次执行的迁移 |
 | `migrate down [--steps <n>]` | 从最近执行的迁移开始回滚 n 个，缺省 1，列出本次回滚的迁移；破坏性命令，非交互环境要带 `--force` |
 
-注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出。`database.url` 是 SQLite 内存库时三条命令以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(&ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`；不经 plugin 时回滚用 `down_serialized::<Migrator>(&db, lock, steps)`。
+注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出。`database.url` 是 SQLite 内存库时三条命令以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`；不经 plugin 时回滚用 `down_serialized::<Migrator>(&db, lock, steps)`。
 
 迁移串行执行：一个进程取得锁并迁移，其余进程等锁，拿到锁时迁移已经记录，不再执行。锁名全集群一致，1 到 64 个字符，等待上限默认 60s，用 `MigrationLock::wait` 调整。各后端的取锁方式：
 

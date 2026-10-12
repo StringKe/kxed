@@ -17,8 +17,8 @@ struct TotpImport {
 }
 
 impl Command for TotpImport {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
         let text = input::totp_secret().await?;
@@ -51,8 +51,8 @@ impl Command for TotpReset {
         require_user(ctx, &self.username).await
     }
 
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
         admin.reset_totp(user).await?;

@@ -38,7 +38,7 @@ impl Plugin for ProbePlugin {
 pub(crate) struct Ping {}
 
 impl Command for Ping {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         ctx.require_state::<Probe>()?;
         Ok(Output::text("pong"))
     }

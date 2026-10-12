@@ -16,8 +16,8 @@ struct TaskList {
 }
 
 impl Command for TaskList {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let backlog = service(&ctx)?.backlog().await?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let backlog = service(ctx)?.backlog().await?;
         let declared: Vec<&'static TaskDeclaration> = crate::validate_registry()
             .map(|tasks| tasks.iter().collect())
             .unwrap_or_default();
@@ -123,8 +123,8 @@ struct TaskShow {
 }
 
 impl Command for TaskShow {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let info = service(&ctx)?.inspect_any(self.id).await?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let info = service(ctx)?.inspect_any(self.id).await?;
         let mut record = Record::new()
             .field("id", info.id)
             .field("name", info.name)
@@ -151,8 +151,8 @@ struct TaskCancel {
 }
 
 impl Command for TaskCancel {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let (cancelled, status) = match service(&ctx)?.cancel_any(self.id).await? {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let (cancelled, status) = match service(ctx)?.cancel_any(self.id).await? {
             CancelOutcome::Cancelled => (true, "cancelled".to_owned()),
             CancelOutcome::TooLate { status } => (false, status.to_string()),
         };

@@ -29,7 +29,7 @@ struct ReplayOrder {
 }
 
 impl Command for ReplayOrder {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text(format!(
             "{} {} {} {:?} {} {:?}",
             self.order, self.limit, self.dry_run, self.name, self.all, self.tags
@@ -43,7 +43,7 @@ impl Command for ReplayOrder {
 struct ListOrders;
 
 impl Command for ListOrders {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text(ctx.environment().map_err(AppErr::internal)?))
     }
 }
@@ -65,7 +65,7 @@ struct CountOrders {
 }
 
 impl Command for CountOrders {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text(format!("{} {:?}", self.limit, self.offset)).failed())
     }
 }
@@ -245,7 +245,7 @@ struct WipeOrders {
 }
 
 impl Command for WipeOrders {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text(format!("{:?} {}", self.json, self.all)))
     }
 }

@@ -19,8 +19,8 @@ kxed_core::command_group!("migrate", "Run SeaORM migrations");
 pub struct MigrateStatus {}
 
 impl Command for MigrateStatus {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let states = migrations(&ctx)?.status().await.map_err(failed)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let states = migrations(ctx)?.status().await.map_err(failed)?;
         let mut table = Table::new(["migration", "status"]);
         for state in states {
             let status = if state.applied { "applied" } else { "pending" };
@@ -42,8 +42,8 @@ pub struct MigrateUp {
 }
 
 impl Command for MigrateUp {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let names = migrations(&ctx)?.up(self.steps).await.map_err(failed)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let names = migrations(ctx)?.up(self.steps).await.map_err(failed)?;
         Ok(listed(names).empty("Nothing to migrate.").into())
     }
 }
@@ -65,8 +65,8 @@ impl Command for MigrateDown {
         migrations(ctx).map(drop)
     }
 
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let names = migrations(&ctx)?.down(self.steps).await.map_err(failed)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let names = migrations(ctx)?.down(self.steps).await.map_err(failed)?;
         Ok(listed(names).empty("Nothing to roll back.").into())
     }
 }

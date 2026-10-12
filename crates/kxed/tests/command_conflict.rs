@@ -12,7 +12,7 @@ mod first {
     pub struct Replay {}
 
     impl Command for Replay {
-        async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+        async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
             Ok(Output::text("first"))
         }
     }
@@ -26,7 +26,7 @@ mod second {
     pub struct Replay {}
 
     impl Command for Replay {
-        async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+        async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
             Ok(Output::text("second"))
         }
     }
@@ -37,7 +37,7 @@ mod second {
 struct Orders {}
 
 impl Command for Orders {
-    async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text("orders"))
     }
 }
@@ -47,7 +47,7 @@ impl Command for Orders {
 struct About {}
 
 impl Command for About {
-    async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text("about"))
     }
 }
@@ -58,7 +58,7 @@ impl Command for About {
 struct TaskExport {}
 
 impl Command for TaskExport {
-    async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text("export"))
     }
 }

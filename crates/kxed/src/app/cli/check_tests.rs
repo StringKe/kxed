@@ -30,7 +30,7 @@ impl Command for DropTarget {
         }
     }
 
-    async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
         RAN.fetch_add(1, Ordering::SeqCst);
         Ok(Output::None)
     }

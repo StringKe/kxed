@@ -96,7 +96,7 @@ struct IsolationCall {
 }
 
 impl Command for IsolationCall {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         match self.kind.as_str() {
             "push" => {
                 ctx.push("someone", Notice).await?;
@@ -106,7 +106,7 @@ impl Command for IsolationCall {
                 ctx.resident::<Room>("lobby").call(Enter).await?;
             }
             "dispatch" => {
-                double(&ctx, 21).await?;
+                double(ctx, 21).await?;
             }
             other => return Err(usage_error(format!("unknown call {other}"))),
         }
@@ -124,7 +124,7 @@ fn every_second() -> CronSchedule {
 struct IsolationProbe {}
 
 impl Command for IsolationProbe {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let pending = ctx.submit(Pending).await?;
         let cron = ctx.schedule_cron(every_second(), Tick).await?;
         kxed::tokio::time::sleep(Duration::from_millis(2500)).await;

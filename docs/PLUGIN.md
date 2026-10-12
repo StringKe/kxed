@@ -849,7 +849,7 @@ pub struct MailPending {
 }
 
 impl Command for MailPending {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let queue = ctx.require_state::<MailQueue>()?;
         Ok(Record::new().field("pending", queue.pending(self.limit)).into())
     }

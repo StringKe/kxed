@@ -15,7 +15,7 @@ kxed_core::command_group!("event", "List declared events and their subscribers")
 pub(crate) struct EventList {}
 
 impl Command for EventList {
-    async fn run(self, _: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _: &AppCtx) -> Result<Output, AppErr> {
         Ok(event_table().into())
     }
 }

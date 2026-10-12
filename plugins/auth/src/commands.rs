@@ -22,8 +22,8 @@ struct AuthSessionsList {
 }
 
 impl Command for AuthSessionsList {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let sessions = guard_sessions(&ctx, self.guard.as_deref())?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let mut table = Table::new([
             "id",
             "kind",
@@ -89,8 +89,8 @@ impl Command for AuthRevoke {
         guard_sessions(ctx, self.guard.as_deref()).map(drop)
     }
 
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let sessions = guard_sessions(&ctx, self.guard.as_deref())?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let scope = match (self.session, self.device, self.except) {
             (Some(id), _, _) => RevokeScope::Session(id),
             (_, Some(device), _) => RevokeScope::Device(device),
@@ -116,8 +116,8 @@ struct AuthPrune {
 }
 
 impl Command for AuthPrune {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let sessions = guard_sessions(&ctx, self.guard.as_deref())?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let sessions = guard_sessions(ctx, self.guard.as_deref())?;
         let pruned = sessions.prune(self.limit).await?;
         Ok(Record::new().field("pruned", pruned).into())
     }

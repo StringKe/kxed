@@ -9,7 +9,7 @@ struct DelayOrders {
 }
 
 impl Command for DelayOrders {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         Ok(Output::text(format!("{:?}", self.by)))
     }
 }

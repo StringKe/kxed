@@ -26,8 +26,8 @@ struct SearchStatus {
 }
 
 impl Command for SearchStatus {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let relay = relay(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let relay = relay(ctx)?;
         let indexes = match self.index {
             Some(index) => vec![known(&relay, index)?],
             None => relay.indexes().map(str::to_owned).collect(),
@@ -75,8 +75,8 @@ struct SearchDeadList {
 }
 
 impl Command for SearchDeadList {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let relay = relay(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let relay = relay(ctx)?;
         let index = known(&relay, self.index)?;
         let letters = relay.search().dead_letters(&index, self.limit).await?;
         let mut table = Table::new(["id", "key", "seq", "attempts", "failed_at", "reason"])
@@ -107,8 +107,8 @@ struct SearchDeadRetry {
 }
 
 impl Command for SearchDeadRetry {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let relay = relay(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let relay = relay(ctx)?;
         let index = known(&relay, self.index)?;
         let replayed = relay.search().replay_dead_letters(&index).await?;
         Ok(Record::new()
@@ -127,8 +127,8 @@ impl Command for SearchDeadRetry {
 struct SearchRelayRun {}
 
 impl Command for SearchRelayRun {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let report = relay(&ctx)?.run_once().await?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let report = relay(ctx)?.run_once().await?;
         Ok(report_record(report).into())
     }
 }

@@ -30,13 +30,13 @@ pub const USERS: [(&str, &str, &str, &str); 4] = [
 pub struct Seed {}
 
 impl Command for Seed {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let config = ctx.config::<FlyTenantConfig>()?;
         let password = config.seed_password.as_ref().ok_or_else(|| {
             usage_error("seed needs fly_tenant.seed_password: set KXED__FLY_TENANT__SEED_PASSWORD for this command")
         })?;
         // 内存库上写进去的账户随命令进程一起消失，与 `migrate`、`fly` 命令同样拒绝。
-        DatabaseCapability::require_shared(&ctx)?;
+        DatabaseCapability::require_shared(ctx)?;
         ctx.require_state::<SeaOrmMigrations>()?.up(None).await?;
         let accounts = ctx.require_state::<FlyAccounts>()?;
         seed(accounts.require_admin()?, password.expose_secret()).await?;

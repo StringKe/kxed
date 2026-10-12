@@ -38,8 +38,8 @@ struct DeadRetry {
 }
 
 impl Command for DeadRetry {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let service = service(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let service = service(ctx)?;
         check_dead_name(&service, self.name.as_deref()).await?;
         let mut replayed = Replayed::default();
         for id in self.ids {

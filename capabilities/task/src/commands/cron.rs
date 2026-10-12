@@ -18,8 +18,8 @@ struct CronList {
 }
 
 impl Command for CronList {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let schedules = schedules(&*service(&ctx)?, self.task.as_deref()).await?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let schedules = schedules(&*service(ctx)?, self.task.as_deref()).await?;
         let mut table = Table::new(["id", "name", "task", "expression", "next_due"])
             .empty("No Cron schedules.");
         for (task, info) in schedules {
@@ -48,8 +48,8 @@ struct CronRun {
 }
 
 impl Command for CronRun {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let service = service(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let service = service(ctx)?;
         let schedules = schedules(&service, None).await?;
         let id = resolve(&schedules, &self.name)?;
         let task = service.trigger_cron(id).await?;

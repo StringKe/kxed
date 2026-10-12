@@ -25,7 +25,7 @@ impl NormalTask for RetiredSmokeTask {
 struct SeedRetired {}
 
 impl Command for SeedRetired {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let handle = ctx.submit(RetiredSmokeTask).after(UNTESTED_LEASE).await?;
         Ok(Output::text(handle.id().to_string()))
     }

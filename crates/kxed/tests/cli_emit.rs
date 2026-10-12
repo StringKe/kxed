@@ -56,7 +56,7 @@ struct Publish {
 }
 
 impl Command for Publish {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         match self.kind.as_str() {
             "every-process" => ctx.emit(Flushed).await?,
             "default" => ctx.emit(Greeted).await?,

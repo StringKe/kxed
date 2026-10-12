@@ -20,8 +20,8 @@ struct UserCreate {
 }
 
 impl Command for UserCreate {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let display_name = self.display_name.as_deref().unwrap_or(&self.username);
         // 先于密码提示：名字不合规与用户名占用不必等输完两遍密码才知道。
@@ -64,8 +64,8 @@ impl Command for UserPassword {
         require_user(ctx, &self.username).await
     }
 
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
         let password = input::password(admin.min_password_chars()).await?;
@@ -89,8 +89,8 @@ struct UserShow {
 }
 
 impl Command for UserShow {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let found = accounts
             .require_admin()?
             .show_user(&self.username)
@@ -124,8 +124,8 @@ struct UserList {
 }
 
 impl Command for UserList {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        let accounts = accounts(&ctx)?;
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
         let mut page = admin.list_users(self.after, self.limit + 1).await?;
@@ -168,8 +168,8 @@ impl Command for UserDisable {
         require_user(ctx, &self.username).await
     }
 
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        set_disabled(&ctx, &self.username, true).await
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        set_disabled(ctx, &self.username, true).await
     }
 }
 
@@ -185,8 +185,8 @@ struct UserEnable {
 }
 
 impl Command for UserEnable {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
-        set_disabled(&ctx, &self.username, false).await
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        set_disabled(ctx, &self.username, false).await
     }
 }
 

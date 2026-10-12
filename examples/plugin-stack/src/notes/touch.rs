@@ -32,7 +32,7 @@ pub(crate) struct TouchNoteCommand {
 }
 
 impl Command for TouchNoteCommand {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let handle = ctx.submit(TouchNote { id: self.id }).await?;
         Ok(Record::new()
             .field("note", self.id)

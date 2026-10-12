@@ -134,7 +134,7 @@ pub(crate) struct ChargeOrder {
 }
 
 impl Command for ChargeOrder {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> { .. }
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> { .. }
 }
 ```
 

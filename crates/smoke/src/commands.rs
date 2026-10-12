@@ -24,7 +24,7 @@ pub(crate) struct Greet {
 }
 
 impl Command for Greet {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let config = ctx.config::<SmokeConfig>()?;
         let once = format!("{}, {}", config.greeting, self.name);
         let mut message = vec![once; self.times as usize].join(" ");
@@ -48,7 +48,7 @@ pub(crate) struct SettleOrder {
 }
 
 impl Command for SettleOrder {
-    async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let handle = ctx.submit(Settle { order: self.order }).await?;
         Ok(Record::new().field("task_id", handle.id()).into())
     }
@@ -62,7 +62,7 @@ impl Command for SettleOrder {
 pub(crate) struct Hold {}
 
 impl Command for Hold {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         crate::marker("command holding");
         std::future::pending().await
     }
@@ -76,7 +76,7 @@ impl Command for Hold {
 pub(crate) struct Crash {}
 
 impl Command for Crash {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         panic!("the smoke command gave up")
     }
 }
@@ -89,7 +89,7 @@ impl Command for Crash {
 pub(crate) struct Refuse {}
 
 impl Command for Refuse {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         Err(AppErr::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "the smoke ledger is closed",
@@ -108,7 +108,7 @@ pub(crate) struct ReadFile {
 }
 
 impl Command for ReadFile {
-    async fn run(self, _ctx: AppCtx) -> Result<Output, AppErr> {
+    async fn run(self, _ctx: &AppCtx) -> Result<Output, AppErr> {
         let bytes = std::fs::read(&self.path)?;
         Ok(Record::new().field("bytes", bytes.len()).into())
     }
