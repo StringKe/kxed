@@ -48,11 +48,28 @@ pub(crate) fn encode_payload<T: Serialize + ?Sized>(
 
 pub(crate) fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, PayloadError> {
     let mut reader = bytes;
-    let value = ciborium::de::from_reader(&mut reader).map_err(|_| PayloadError::Invalid)?;
+    let value = with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut reader, scratch))
+        .map_err(|_| PayloadError::Invalid)?;
     if !reader.is_empty() {
         return Err(PayloadError::Invalid);
     }
     Ok(value)
+}
+
+/// `ciborium::de::from_reader` 每次解码都清零一块 4KiB 栈缓冲，热路径上占解码耗时的一半以上；
+/// 线程内复用同样大小的一块，解码分支与拒绝规则不变。嵌套解码拿不到这块时各自分配。
+fn with_scratch<R>(decode: impl FnOnce(&mut [u8]) -> R) -> R {
+    thread_local! {
+        static SCRATCH: std::cell::Cell<Option<Box<[u8]>>> = const { std::cell::Cell::new(None) };
+    }
+    let mut scratch = SCRATCH
+        .try_with(std::cell::Cell::take)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| vec![0; 4096].into_boxed_slice());
+    let result = decode(&mut scratch);
+    let _ = SCRATCH.try_with(|spare| spare.set(Some(scratch)));
+    result
 }
 
 struct CappedWriter {

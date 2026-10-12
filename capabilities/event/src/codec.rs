@@ -125,8 +125,25 @@ where
 /// 尾随字节按解码失败处理：一帧只能携带一个值。
 pub fn decode_payload<T: DeserializeOwned>(bytes: &[u8]) -> Option<T> {
     let mut rest = bytes;
-    let value = ciborium::de::from_reader(&mut rest).ok()?;
+    let value =
+        with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut rest, scratch)).ok()?;
     rest.is_empty().then_some(value)
+}
+
+/// `ciborium::de::from_reader` 每次解码都清零一块 4KiB 栈缓冲，热路径上占解码耗时的一半以上；
+/// 线程内复用同样大小的一块，解码分支与拒绝规则不变。嵌套解码拿不到这块时各自分配。
+fn with_scratch<R>(decode: impl FnOnce(&mut [u8]) -> R) -> R {
+    thread_local! {
+        static SCRATCH: std::cell::Cell<Option<Box<[u8]>>> = const { std::cell::Cell::new(None) };
+    }
+    let mut scratch = SCRATCH
+        .try_with(std::cell::Cell::take)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| vec![0; 4096].into_boxed_slice());
+    let result = decode(&mut scratch);
+    let _ = SCRATCH.try_with(|spare| spare.set(Some(scratch)));
+    result
 }
 
 /// Event 的编码入口：类型本身无法编码是调用方缺陷，运维只能从这条 warn 看到是哪个 Event。

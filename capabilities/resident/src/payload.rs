@@ -5,18 +5,50 @@ use crate::wire::WireError;
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
+use std::cell::Cell;
 use std::io::{self, Write};
 
 /// 超过 `limit` 立即失败，不先编码完整载荷再比长度。
 pub(crate) fn encode<T: Serialize + ?Sized>(value: &T, limit: usize) -> Result<Bytes, WireError> {
     let mut writer = Capped {
-        bytes: Vec::with_capacity(limit.min(256)),
+        bytes: SPARE
+            .try_with(Cell::take)
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
         written: 0,
         limit,
         keep: true,
     };
-    write(value, &mut writer)?;
-    Ok(Bytes::from(writer.bytes))
+    let result = write(value, &mut writer).map(|()| Bytes::copy_from_slice(&writer.bytes));
+    if writer.bytes.capacity() <= RETAINED_CAPACITY {
+        writer.bytes.clear();
+        let _ = SPARE.try_with(|spare| spare.set(Some(writer.bytes)));
+    }
+    result
+}
+
+thread_local! {
+    static SPARE: Cell<Option<Vec<u8>>> = const { Cell::new(None) };
+}
+
+/// 编码进线程内复用的缓冲再按精确长度拷出，每次编码只分配一次；超过它的缓冲用完即释放。
+const RETAINED_CAPACITY: usize = 16 * 1024;
+
+/// `ciborium::de::from_reader` 每次解码都清零一块 4KiB 栈缓冲，热路径上占解码耗时的一半以上；
+/// 线程内复用同样大小的一块，解码分支与拒绝规则不变。嵌套解码拿不到这块时各自分配。
+fn with_scratch<R>(decode: impl FnOnce(&mut [u8]) -> R) -> R {
+    thread_local! {
+        static SCRATCH: Cell<Option<Box<[u8]>>> = const { Cell::new(None) };
+    }
+    let mut scratch = SCRATCH
+        .try_with(Cell::take)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| vec![0; 4096].into_boxed_slice());
+    let result = decode(&mut scratch);
+    let _ = SCRATCH.try_with(|spare| spare.set(Some(scratch)));
+    result
 }
 
 /// 本机路径不跨进程，只计长度不分配，结论与远端编码同一上限。
@@ -37,7 +69,8 @@ pub(crate) fn encoded_len<T: Serialize + ?Sized>(
 /// 尾随字节说明两侧类型不一致，按 `Codec` 拒绝而不是静默截断。
 pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, WireError> {
     let mut rest = bytes;
-    let value = ciborium::de::from_reader(&mut rest).map_err(|_| WireError::Codec)?;
+    let value = with_scratch(|scratch| ciborium::de::from_reader_with_buffer(&mut rest, scratch))
+        .map_err(|_| WireError::Codec)?;
     if rest.is_empty() {
         Ok(value)
     } else {
