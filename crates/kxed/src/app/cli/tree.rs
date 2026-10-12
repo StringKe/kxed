@@ -262,6 +262,36 @@ pub(super) fn unregistered(words: &[String], readers: &[PluginId]) -> Option<Str
     ))
 }
 
+/// 注册了 `SeaOrmPlugin` 的 binary 没编入迁移命令时，`migrate` 只是一个未知子命令：点出要开的 feature。
+pub(super) fn missing_feature(words: &[String], readers: &[PluginId]) -> Option<String> {
+    let built = cfg!(feature = "seaorm-migration");
+    migrate_note(words.first()?, registers_seaorm(readers), built)
+}
+
+pub(super) fn migrate_note(word: &str, registered: bool, built: bool) -> Option<String> {
+    (word == "migrate" && registered && !built).then(|| {
+        "\"migrate\" needs the kxed feature seaorm-migration: this app registers SeaOrmPlugin, but the binary was built without the migration commands".to_owned()
+    })
+}
+
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+fn registers_seaorm(readers: &[PluginId]) -> bool {
+    readers.contains(&PluginId::of::<kxed_plugin_seaorm::SeaOrmPlugin>())
+}
+
+#[cfg(not(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+)))]
+fn registers_seaorm(_: &[PluginId]) -> bool {
+    false
+}
+
 /// 预检与分发用同一份判定：本 App 可见命令里的重名与「叶子又是组」。
 pub(crate) fn command_conflicts(readers: &[PluginId]) -> Vec<String> {
     Tree::collect(readers).conflicts

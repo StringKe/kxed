@@ -109,3 +109,13 @@ fn a_cell_never_spans_lines_or_columns() {
         assert!(!shown.lines().any(|line| line.starts_with('9')), "{shown}");
     }
 }
+
+/// `migrate` 是未知命令时，只有注册了 SeaOrmPlugin 而没编入迁移命令的 binary 得到指向 feature 的说明。
+#[test]
+fn a_missing_migrate_command_names_the_feature_that_adds_it() {
+    let note = super::tree::migrate_note("migrate", true, false).expect("a note");
+    assert!(note.contains("seaorm-migration"), "{note}");
+    assert_eq!(super::tree::migrate_note("migrate", false, false), None);
+    assert_eq!(super::tree::migrate_note("migrate", true, true), None);
+    assert_eq!(super::tree::migrate_note("migrat", true, false), None);
+}

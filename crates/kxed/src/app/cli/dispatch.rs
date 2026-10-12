@@ -52,7 +52,10 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
         Ok(matches) => matches,
         Err(error) => {
             let note = (error.kind() == ErrorKind::InvalidSubcommand)
-                .then(|| tree::unregistered(&scanned.words, &readers))
+                .then(|| {
+                    tree::unregistered(&scanned.words, &readers)
+                        .or_else(|| tree::missing_feature(&scanned.words, &readers))
+                })
                 .flatten();
             return Dispatched::Exit(console.clap_error(&error, note.as_deref()));
         }
