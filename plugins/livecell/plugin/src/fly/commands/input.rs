@@ -1,55 +1,149 @@
-//! 密码与 TOTP 密钥的读取。终端上不回显地提示输入，管道与重定向下读 stdin 的第一行：两条路径都不经过 argv，
-//! 破坏性命令的确认提示在命令体之前已经读完自己那一行，与这里不冲突。
+//! 密码与 TOTP 密钥的读取。stdin 与 stderr 都是终端时关掉回显、提示写 stderr，stdin 是管道或重定向时读它的第一行：两条路径都不经过 argv，
+//! 用的是破坏性命令确认提示的同一对 fd 与同一判定，不要求进程有控制终端。确认提示在命令体之前已经读完自己那一行，与这里不冲突。
 
+use super::echo::EchoOff;
 use kxed_core::command::usage_error;
 use kxed_core::{AppErr, ExposeSecret, SecretString};
-use std::io::IsTerminal;
+use std::io::{BufRead, IsTerminal, Write};
+use std::os::fd::AsFd;
 
 /// 终端上输两次并比对，输错不会落成一个没人知道的密码；管道下只有一行，调用方对内容负责。
-pub(super) async fn password() -> Result<SecretString, AppErr> {
-    if !std::io::stdin().is_terminal() {
-        return piped("password").await;
+/// `min_chars` 写进提示，运维在输入之前就知道长度要求。
+pub(super) async fn password(min_chars: usize) -> Result<SecretString, AppErr> {
+    const WHAT: &str = "password";
+    let stdin = std::io::stdin();
+    if !prompting(stdin.is_terminal(), std::io::stderr().is_terminal(), WHAT)? {
+        return piped(WHAT).await;
     }
-    let first = prompt("Password: ").await?;
-    let again = prompt("Confirm password: ").await?;
+    // 守卫留在这个 future 里：命令被信号打断时 future 被丢弃，回显随之恢复，不必等阻塞中的读返回。
+    let _hidden = EchoOff::on(stdin.as_fd()).map_err(terminal_error)?;
+    let first = prompted(format!("Password (at least {min_chars} characters): ")).await?;
+    let again = prompted("Confirm password: ".to_owned()).await?;
+    matching(first, again)
+}
+
+pub(super) async fn totp_secret() -> Result<SecretString, AppErr> {
+    const WHAT: &str = "base32 TOTP secret";
+    let stdin = std::io::stdin();
+    if !prompting(stdin.is_terminal(), std::io::stderr().is_terminal(), WHAT)? {
+        return piped(WHAT).await;
+    }
+    let _hidden = EchoOff::on(stdin.as_fd()).map_err(terminal_error)?;
+    prompted("Base32 TOTP secret: ".to_owned()).await
+}
+
+/// 提示输入（true）还是读管道（false）。stdin 是终端而 stderr 被重定向时提示写不到终端上，
+/// 命令会在一块没有提示的屏幕上等输入，所以按用法错误拒绝。
+fn prompting(stdin_terminal: bool, stderr_terminal: bool, what: &str) -> Result<bool, AppErr> {
+    if stdin_terminal && !stderr_terminal {
+        return Err(usage_error(format!(
+            "the prompt for the {what} is written to stderr, which is not a terminal; do not redirect stderr, or pass the {what} on stdin"
+        )));
+    }
+    Ok(stdin_terminal)
+}
+
+fn matching(first: SecretString, again: SecretString) -> Result<SecretString, AppErr> {
     if first.expose_secret() != again.expose_secret() {
         return Err(usage_error("the two passwords do not match"));
     }
     Ok(first)
 }
 
-pub(super) async fn totp_secret() -> Result<SecretString, AppErr> {
-    if std::io::stdin().is_terminal() {
-        prompt("Base32 TOTP secret: ").await
-    } else {
-        piped("base32 TOTP secret").await
-    }
+fn terminal_error(error: std::io::Error) -> AppErr {
+    usage_error(format!("cannot read from the terminal: {error}"))
 }
 
-/// 提示写到控制终端并关掉回显，输入不进 stdout，也不留在滚动缓冲里。
-async fn prompt(label: &'static str) -> Result<SecretString, AppErr> {
-    let line = tokio::task::spawn_blocking(move || rpassword::prompt_password(label))
-        .await
-        .map_err(AppErr::internal)?
-        .map_err(|error| usage_error(format!("cannot read from the terminal: {error}")))?;
-    if line.is_empty() {
+async fn prompted(label: String) -> Result<SecretString, AppErr> {
+    let line = tokio::task::spawn_blocking(move || {
+        read_secret(&mut std::io::stdin().lock(), &mut std::io::stderr(), &label)
+    })
+    .await
+    .map_err(AppErr::internal)?
+    .map_err(terminal_error)?;
+    if line.expose_secret().is_empty() {
         return Err(usage_error("nothing was entered"));
     }
-    Ok(SecretString::from(line))
+    Ok(line)
 }
 
-/// 读到的行原地截掉换行后交给 `SecretString`，不留明文副本。
 async fn piped(what: &'static str) -> Result<SecretString, AppErr> {
-    let mut line = tokio::task::spawn_blocking(|| {
-        let mut line = String::new();
-        std::io::stdin().read_line(&mut line).map(|_| line)
+    let line = tokio::task::spawn_blocking(|| {
+        read_secret(&mut std::io::stdin().lock(), &mut std::io::sink(), "")
     })
     .await
     .map_err(AppErr::internal)?
     .map_err(|error| usage_error(format!("cannot read the {what} from stdin: {error}")))?;
-    line.truncate(line.trim_end_matches(['\r', '\n']).len());
-    if line.is_empty() {
+    if line.expose_secret().is_empty() {
         return Err(usage_error(format!("stdin is empty; pipe the {what}")));
     }
+    Ok(line)
+}
+
+/// 提示写到 `prompts`，再从 `input` 读一行；读到的行原地截掉换行后交给 `SecretString`，不留明文副本。EOF 得到空串。
+fn read_secret(
+    input: &mut impl BufRead,
+    prompts: &mut impl Write,
+    label: &str,
+) -> std::io::Result<SecretString> {
+    prompts.write_all(label.as_bytes())?;
+    prompts.flush()?;
+    let mut line = String::new();
+    input.read_line(&mut line)?;
+    line.truncate(line.trim_end_matches(['\r', '\n']).len());
     Ok(SecretString::from(line))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::command::CommandExit;
+    use std::io::Cursor;
+
+    fn typed(input: &str, label: &str) -> (String, String) {
+        let mut prompts = Vec::new();
+        let secret = read_secret(&mut Cursor::new(input), &mut prompts, label).expect("read");
+        let prompts = String::from_utf8(prompts).expect("utf-8 prompt");
+        (secret.expose_secret().to_owned(), prompts)
+    }
+
+    /// 提示先于读取写出且不带读到的内容；每次只取一行，行尾的 LF 与 CRLF 都截掉，EOF 是空串。
+    #[test]
+    fn a_secret_is_one_line_and_the_prompt_never_carries_it() {
+        let (secret, prompts) = typed("correct horse\r\nsecond line\n", "Password: ");
+        assert_eq!(secret, "correct horse");
+        assert_eq!(prompts, "Password: ");
+        assert_eq!(typed("no newline", "").0, "no newline");
+        assert_eq!(typed("", "Password: ").0, "");
+
+        let mut input = Cursor::new("first\nagain\n");
+        let mut prompts = Vec::new();
+        let first = read_secret(&mut input, &mut prompts, "Password: ").expect("first");
+        let again = read_secret(&mut input, &mut prompts, "Confirm password: ").expect("again");
+        assert_eq!(first.expose_secret(), "first");
+        assert_eq!(again.expose_secret(), "again");
+        assert_eq!(prompts, b"Password: Confirm password: ");
+    }
+
+    /// stdin 决定提示还是读管道；stdin 是终端而 stderr 不是时提示不可见，按用法错误拒绝，不去读终端。
+    #[test]
+    fn a_prompt_needs_both_stdin_and_stderr_on_a_terminal() {
+        assert!(prompting(true, true, "password").expect("both terminals"));
+        assert!(!prompting(false, true, "password").expect("piped stdin"));
+        assert!(!prompting(false, false, "password").expect("piped stdin"));
+        let refused = prompting(true, false, "password").expect_err("an invisible prompt");
+        assert_eq!(refused.command_exit(), Some(CommandExit::Usage));
+        assert!(refused.to_string().contains("stderr"), "{refused}");
+    }
+
+    /// 两次输入不一致是用法错误，密码不会落成其中任何一个。
+    #[test]
+    fn two_different_passwords_are_refused() {
+        let secret = |text: &str| SecretString::from(text.to_owned());
+        let kept = matching(secret("same-password"), secret("same-password")).expect("equal");
+        assert_eq!(kept.expose_secret(), "same-password");
+        let refused = matching(secret("one-password"), secret("another")).expect_err("differ");
+        assert_eq!(refused.command_exit(), Some(CommandExit::Usage));
+        assert!(!refused.to_string().contains("another"), "{refused}");
+    }
 }

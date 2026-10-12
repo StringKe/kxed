@@ -133,31 +133,40 @@ fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
 
     let create = ["fly", "user", "create", "erin", "--json"];
     refused(&run(&create, ""), 64, "pipe the password");
-    refused(&run(&create, "short\n"), 1, "length rules");
+    refused(&run(&create, "short\n"), 1, "at least 12 characters");
     let created = run(&create, &format!("{PASSWORD}\n"));
     let erin = json(&created);
     assert!(erin["user"].is_i64(), "{erin}");
     assert_eq!(erin["username"], "erin", "{erin}");
     assert!(!text(&created.stderr).contains(PASSWORD));
-    refused(&run(&create, &format!("{PASSWORD}\n")), 1, "already taken");
+    // 用户名占用在读密码之前就报出，不带密码长度的说法。
+    let taken = run(&create, "");
+    refused(&taken, 1, "already taken");
+    assert!(!text(&taken.stderr).contains("characters"));
+    refused(&run(&["fly", "user", "create", "e\trin"], ""), 1, "control");
 
-    let added = json(&run(
-        &["fly", "member", "add", "erin", "initech", "admin", "--json"],
-        "",
-    ));
+    let member = |verb: &'static str, tenant: &'static str, role: &'static str| {
+        run(&["fly", "member", verb, "erin", tenant, role, "--json"], "")
+    };
+    let added = json(&member("add", "initech", "admin"));
     assert_eq!(added["user"], erin["user"], "{added}");
-    // 已有成员保留原角色。
-    json(&run(
-        &[
-            "fly", "member", "add", "erin", "initech", "member", "--json",
-        ],
-        "",
-    ));
-    let shown = json(&run(
-        &["fly", "member", "show", "erin", "initech", "--json"],
-        "",
-    ));
-    assert_eq!(shown["role"], "admin", "{shown}");
+    assert_eq!(added["role"], "admin", "{added}");
+    assert_eq!(added["changed"], true, "{added}");
+    assert_eq!(json(&member("add", "initech", "admin"))["changed"], false);
+    // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
+    let differs = member("add", "initech", "member");
+    refused(&differs, 1, "fly member role erin initech member");
+    assert!(differs.stdout.is_empty(), "{}", text(&differs.stdout));
+    let show = ["fly", "member", "show", "erin", "initech", "--json"];
+    assert_eq!(json(&run(&show, ""))["role"], "admin");
+    let changed = json(&member("role", "initech", "member"));
+    assert_eq!(changed["role"], "member", "{changed}");
+    assert_eq!(changed["changed"], true, "{changed}");
+    assert_eq!(json(&run(&show, ""))["role"], "member");
+    refused(&member("role", "globex", "admin"), 1, "not a member");
+    // 拼错的租户 id 不留下成员关系。
+    let missing = "tenant initechh does not exist";
+    refused(&member("add", "initechh", "admin"), 1, missing);
     refused(
         &run(&["fly", "member", "add", "nobody", "initech", "admin"], ""),
         1,
@@ -180,7 +189,7 @@ fn an_administrator_resets_a_password_from_stdin() {
         "--force",
     );
     refused(&run(&reset, ""), 64, "pipe the password");
-    refused(&run(&reset, "short\n"), 1, "length rules");
+    refused(&run(&reset, "short\n"), 1, "at least 12 characters");
     let done = run(&reset, &format!("{PASSWORD}\n"));
     let result = json(&done);
     assert_eq!(result["reset"], true, "{result}");
@@ -250,7 +259,7 @@ fn removing_a_member_still_needs_force_without_a_terminal() {
     assert_eq!(removed["removed"], true, "{removed}");
 }
 
-/// 按用户名查到的 `user` 就是 `auth sessions`、`auth revoke` 要的 subject；列表按 id 分页。
+/// 按用户名查到的 `user` 就是 `auth sessions`、`auth revoke` 要的 subject；列表按 id 分页，还有下一页时 `next` 是续接的 id。
 #[test]
 fn accounts_are_shown_and_listed() {
     let directory = seeded();
@@ -265,17 +274,23 @@ fn accounts_are_shown_and_listed() {
 
     let all = json(&run(&["fly", "user", "list", "--json"]));
     let names = |listed: &Value| -> Vec<String> {
-        let rows = listed.as_array().expect("one row per account");
+        let rows = listed["items"].as_array().expect("one row per account");
         rows.iter()
             .map(|row| row["username"].as_str().expect("username").to_owned())
             .collect()
     };
     assert_eq!(names(&all), ["alice", "bob", "carol", "dave"]);
+    assert!(all["next"].is_null(), "{all}");
     let after = alice["user"].to_string();
     let page = json(&run(&[
         "fly", "user", "list", "--after", &after, "--limit", "2", "--json",
     ]));
     assert_eq!(names(&page), ["bob", "carol"]);
+    let next = page["next"].as_str().expect("a following page").to_owned();
+    assert_eq!(page["items"][1]["user"].to_string(), next, "{page}");
+    let last = json(&run(&["fly", "user", "list", "--after", &next, "--json"]));
+    assert_eq!(names(&last), ["dave"]);
+    assert!(last["next"].is_null(), "{last}");
 }
 
 /// 停用是破坏性命令，启用不是；两者都只改登录资格，成员关系保留。

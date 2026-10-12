@@ -82,7 +82,7 @@ pub mod livecell {
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly")))]
     pub use kxed_plugin_livecell::{
         account_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts,
-        FlyRecordAudit,
+        FlyAdmin, FlyRecordAudit, USERNAME_TAKEN_CODE,
     };
     pub use kxed_plugin_livecell::{
         elements, html, idle_metrics, install_viewer_profile_source, live_error_of, mesh,

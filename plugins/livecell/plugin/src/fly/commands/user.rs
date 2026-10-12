@@ -1,15 +1,16 @@
-use super::{account_error_of, accounts, input, unknown_user, user_id};
-use crate::fly::FlyAccountPlugin;
+use super::{accounts, input, require_user};
+use crate::fly::admin::unknown_user;
+use crate::fly::{account_error_of, FlyAccountPlugin};
 use kxed_core::command::{Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
-use kxed_livecell_fly::account::{AccountRecord, NewAccount};
+use kxed_livecell_fly::account::{valid_account_name, AccountError, AccountRecord, NewAccount};
 
 #[derive(Command)]
 #[command(
     name = "fly user create",
     plugin = FlyAccountPlugin,
     about = "Create an account; the password is prompted on a terminal, otherwise read from the first line of stdin",
-    long_about = "On a terminal the password is prompted for twice without echo. In a script, redirect it from a file or a password manager: app fly user create alice < password.txt, or pass show app/alice | app fly user create alice. Do not echo a literal password; it would stay in the shell history."
+    long_about = "On a terminal the password is prompted for twice without echo, and the prompt states the minimum length (12 characters with SeaOrmAccountService). In a script, redirect it from a file or a password manager: app fly user create alice < password.txt, or pass show app/alice | app fly user create alice. Do not echo a literal password; it would stay in the shell history."
 )]
 struct UserCreate {
     #[arg(help = "Login username")]
@@ -22,16 +23,24 @@ impl Command for UserCreate {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(&ctx)?;
         let admin = accounts.require_admin()?;
-        let password = input::password().await?;
+        let display_name = self.display_name.as_deref().unwrap_or(&self.username);
+        // 先于密码提示：名字不合规与用户名占用不必等输完两遍密码才知道。
+        if !valid_account_name(&self.username) || !valid_account_name(display_name) {
+            return Err(account_error_of(AccountError::InvalidName));
+        }
+        if admin.find_user(&self.username).await?.is_some() {
+            return Err(account_error_of(AccountError::UsernameTaken));
+        }
+        let password = input::password(admin.min_password_chars()).await?;
         let account = NewAccount {
             username: &self.username,
-            display_name: self.display_name.as_deref().unwrap_or(&self.username),
+            display_name,
             password: password.expose_secret(),
         };
-        let id = admin.create_user(account).await.map_err(account_error_of)?;
+        let id = admin.create_user(account).await?;
         Ok(Record::new()
             .field("user", id)
-            .field("username", self.username)
+            .field("username", self.username.as_str())
             .into())
     }
 }
@@ -43,7 +52,7 @@ impl Command for UserCreate {
     destructive,
     plugin = FlyAccountPlugin,
     about = "Reset the password of an account without its current password",
-    long_about = "The sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo. In a script the new password is the first line of stdin and --force is required: app fly user password alice --force < password.txt."
+    long_about = "The sessions of the account end at their next check. On a terminal the command asks for confirmation, then prompts for the new password twice without echo; the prompt states the minimum length. In a script the new password is the first line of stdin and --force is required: app fly user password alice --force < password.txt."
 )]
 struct UserPassword {
     #[arg(help = "Login username")]
@@ -51,15 +60,16 @@ struct UserPassword {
 }
 
 impl Command for UserPassword {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        require_user(ctx, &self.username).await
+    }
+
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(&ctx)?;
         let admin = accounts.require_admin()?;
-        let user = user_id(admin, &self.username).await?;
-        let password = input::password().await?;
-        admin
-            .set_password(user, password.expose_secret())
-            .await
-            .map_err(account_error_of)?;
+        let user = admin.require_user(&self.username).await?;
+        let password = input::password(admin.min_password_chars()).await?;
+        admin.set_password(user, password.expose_secret()).await?;
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)
@@ -84,8 +94,7 @@ impl Command for UserShow {
         let found = accounts
             .require_admin()?
             .show_user(&self.username)
-            .await
-            .map_err(account_error_of)?
+            .await?
             .ok_or_else(|| unknown_user(&self.username))?;
         Ok(Record::new()
             .field("user", found.id)
@@ -101,7 +110,7 @@ impl Command for UserShow {
 #[command(
     name = "fly user list",
     plugin = FlyAccountPlugin,
-    about = "List accounts by id; pass the last id of a page as --after to read the next page"
+    about = "List accounts by id; when the result ends with `next`, pass it as --after to read the following page"
 )]
 struct UserList {
     #[arg(
@@ -117,13 +126,16 @@ struct UserList {
 impl Command for UserList {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(&ctx)?;
-        let page = accounts
-            .require_admin()?
-            .list_users(self.after, self.limit)
-            .await
-            .map_err(account_error_of)?;
+        let admin = accounts.require_admin()?;
+        // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
+        let mut page = admin.list_users(self.after, self.limit + 1).await?;
+        let limit = usize::try_from(self.limit).unwrap_or(usize::MAX);
+        let more = page.len() > limit;
+        page.truncate(limit);
+        let next = page.last().filter(|_| more).map(|last| last.id.to_string());
         let mut table = Table::new(["user", "username", "display_name", "disabled", "totp"])
-            .empty("No accounts.");
+            .empty("No accounts.")
+            .paged(next);
         for AccountRecord {
             id,
             username,
@@ -152,6 +164,10 @@ struct UserDisable {
 }
 
 impl Command for UserDisable {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        require_user(ctx, &self.username).await
+    }
+
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         set_disabled(&ctx, &self.username, true).await
     }
@@ -177,11 +193,8 @@ impl Command for UserEnable {
 async fn set_disabled(ctx: &AppCtx, username: &str, disabled: bool) -> Result<Output, AppErr> {
     let accounts = accounts(ctx)?;
     let admin = accounts.require_admin()?;
-    let user = user_id(admin, username).await?;
-    admin
-        .set_disabled(user, disabled)
-        .await
-        .map_err(account_error_of)?;
+    let user = admin.require_user(username).await?;
+    admin.set_disabled(user, disabled).await?;
     Ok(Record::new()
         .field("user", user)
         .field("disabled", disabled)

@@ -27,10 +27,10 @@ impl Passwords {
         })
     }
 
-    /// 长度不合要求的新密码按 `Conflict` 拒绝，页面提示重新输入。
+    /// 长度不合要求的新密码按 `PasswordRejected` 拒绝，页面提示重新输入。
     pub(super) async fn hash(&self, password: &str) -> Result<String, AccountError> {
         if password.chars().count() < MIN_PASSWORD_CHARS || password.len() > MAX_PASSWORD_BYTES {
-            return Err(AccountError::Conflict);
+            return Err(AccountError::PasswordRejected);
         }
         let (password, params) = (password.to_owned(), self.params.clone());
         self.blocking(move || hash_blocking(&params, &password))

@@ -1,6 +1,6 @@
 use super::{
-    AccountAdmin, AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile,
-    AccountTenant, TotpEnrollment,
+    AccountAdminRef, AccountChallenge, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountTenant, TotpEnrollment,
 };
 use kxed_livecell_sdui::Viewer;
 use std::future::Future;
@@ -91,8 +91,9 @@ pub trait AccountService: Send + Sync + 'static {
         code: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 开户、建租户与成员管理；不支持这些写入的 service 保持缺省 `None`，`fly` 运维命令随之报错。
-    fn admin(&self) -> Option<&dyn AccountAdmin> {
+    /// 开户、建租户与成员管理：实现了 [`super::AccountAdmin`] 的 service 返回 `Some(AccountAdminRef::new(self))`；
+    /// 不支持这些写入的保持缺省 `None`，`fly` 运维命令随之报错。
+    fn admin(&self) -> Option<AccountAdminRef<'_>> {
         None
     }
 }
@@ -197,7 +198,7 @@ impl<S: AccountService> AccountService for Arc<S> {
         S::disable_totp(self, viewer, password, code)
     }
 
-    fn admin(&self) -> Option<&dyn AccountAdmin> {
+    fn admin(&self) -> Option<AccountAdminRef<'_>> {
         S::admin(self)
     }
 }

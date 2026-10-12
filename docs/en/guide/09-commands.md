@@ -146,10 +146,10 @@ Plugins that are compiled in bring their own commands, each shown only when its 
 | `search relay run` | `SearchPlugin` | Claims and processes one batch of outbox changes |
 | `auth sessions`, `auth revoke`, `auth prune` | `AuthPlugin` | List the tokens and sessions of a subject that are still valid, revoke them, delete expired records; `auth revoke` is destructive |
 | `session stat` | `SessionPlugin` | The session backend and how many unexpired sessions it holds |
-| `fly tenant create`, `fly user create` | `FlyAccountPlugin` | Create a tenant, create an account (the password is prompted for without echo on a terminal, and is the first line of stdin without one) |
-| `fly user show`, `fly user list` | `FlyAccountPlugin` | Show an account by username (the printed `user` is the subject of `auth sessions` and `auth revoke`), list accounts page by page in id order |
+| `fly tenant create`, `fly user create` | `FlyAccountPlugin` | Create a tenant, create an account (the password is prompted for without echo on a terminal, and is the first line of stdin without one; the prompt reads stdin and writes stderr, and needs no controlling terminal) |
+| `fly user show`, `fly user list` | `FlyAccountPlugin` | Show an account by username (the printed `user` is the subject of `auth sessions` and `auth revoke`), list accounts page by page in id order, passing `next` to `--after` when the result carries it |
 | `fly user password`, `fly user disable`, `fly user enable` | `FlyAccountPlugin` | Reset a password without the current one, disable an account, enable it again; the first two are destructive |
-| `fly member add`, `fly member remove`, `fly member show` | `FlyAccountPlugin` | Add an account to a tenant, remove it, show its role; `fly member remove` is destructive |
+| `fly member add`, `fly member role`, `fly member remove`, `fly member show` | `FlyAccountPlugin` | Add an account to an existing tenant, change a member's role, remove it, show its role; `fly member remove` is destructive |
 | `fly totp import`, `fly totp reset` | `FlyAccountPlugin` | Import a TOTP secret an older system already bound (base32), clear a lost second factor; `fly totp reset` is destructive |
 
 `docs-check` compares both tables with the command declarations in the code, entry by entry.

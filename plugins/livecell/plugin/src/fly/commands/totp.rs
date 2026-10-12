@@ -1,4 +1,4 @@
-use super::{account_error_of, accounts, input, user_id};
+use super::{accounts, input, require_user};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{usage_error, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
@@ -20,14 +20,11 @@ impl Command for TotpImport {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(&ctx)?;
         let admin = accounts.require_admin()?;
-        let user = user_id(admin, &self.username).await?;
+        let user = admin.require_user(&self.username).await?;
         let text = input::totp_secret().await?;
         let secret = decode_totp_secret(text.expose_secret())
             .ok_or_else(|| usage_error("the input is not a base32 TOTP secret"))?;
-        admin
-            .import_totp(user, &secret)
-            .await
-            .map_err(account_error_of)?;
+        admin.import_totp(user, &secret).await?;
         Ok(Record::new()
             .field("user", user)
             .field("imported", true)
@@ -50,11 +47,15 @@ struct TotpReset {
 }
 
 impl Command for TotpReset {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        require_user(ctx, &self.username).await
+    }
+
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(&ctx)?;
         let admin = accounts.require_admin()?;
-        let user = user_id(admin, &self.username).await?;
-        admin.reset_totp(user).await.map_err(account_error_of)?;
+        let user = admin.require_user(&self.username).await?;
+        admin.reset_totp(user).await?;
         Ok(Record::new()
             .field("user", user)
             .field("reset", true)

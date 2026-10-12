@@ -1,4 +1,4 @@
-use super::{account_error_of, accounts};
+use super::accounts;
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
@@ -19,11 +19,8 @@ struct TenantCreate {
 impl Command for TenantCreate {
     async fn run(self, ctx: AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(&ctx)?;
-        accounts
-            .require_admin()?
-            .create_tenant(&self.id, &self.name)
-            .await
-            .map_err(account_error_of)?;
+        let admin = accounts.require_admin()?;
+        admin.create_tenant(&self.id, &self.name).await?;
         Ok(Record::new().field("tenant", self.id).into())
     }
 }

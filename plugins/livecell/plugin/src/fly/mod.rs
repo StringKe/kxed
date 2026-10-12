@@ -1,3 +1,4 @@
+mod admin;
 mod audit;
 mod call_failure;
 mod commands;
@@ -11,9 +12,9 @@ mod session;
 #[cfg(test)]
 mod tests;
 
+pub use admin::{account_error_of, FlyAdmin, USERNAME_TAKEN_CODE};
 pub use audit::FlyRecordAudit;
 pub use call_failure::resource_error_of;
-pub use commands::account_error_of;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "fly-database")]
 pub use database::FlyDatabaseAccountPlugin;

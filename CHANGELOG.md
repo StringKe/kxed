@@ -187,9 +187,13 @@
 - Fly 账户管理面 `AccountAdmin` 新增必选方法 `show_user`、`list_users`、`set_disabled`、`reset_totp` 与类型 `AccountRecord`，参考实现的 `fly_users` 表新增 `disabled` 列；新增运维命令 `fly user show`、`fly user list`、`fly user disable`、`fly user enable` 与 `fly totp reset`。见 [account-admin-roster](docs/UPGRADING.md#account-admin-roster)。
 - `fly user create`、`fly user password` 与 `fly totp import` 在终端上改为不回显地提示输入（密码输两次），不再以 64 拒绝；`fly user password` 在终端上不必带 `--force`。见 [fly-terminal-prompt](docs/UPGRADING.md#fly-terminal-prompt)。
 - 命令进程里 `livecell.forward.enabled = true` 按 `false` 处理，不再让启动档命令在 `LivecellPlugin` build 处失败。见 [livecell-forward-command-process](docs/UPGRADING.md#livecell-forward-command-process)。
+- Fly 账户管理面 `AccountAdmin` 的方法改为 `async fn`，删除 `AdminFuture`；`AccountService::admin()` 返回 `Option<AccountAdminRef<'_>>`；新增必选方法 `find_tenant`、`min_password_chars`、`set_role`。见 [account-admin-async](docs/UPGRADING.md#account-admin-async)。
+- `FlyAccounts::admin()` 与 `require_admin()` 返回 `FlyAdmin`，它的方法直接返回 `AppErr`，命令体里不再写 `.map_err(account_error_of)`。见 [fly-admin](docs/UPGRADING.md#fly-admin)。
+- `AccountError` 新增 `UsernameTaken`、`PasswordRejected`、`InvalidName`：用户名占用不再是 `Conflict`；密码长度不合与名字不合规由 409 变为 422；用户名与显示名拒绝控制字符、双向控制符与首尾空白，上限 80 个字符。见 [account-error-variants](docs/UPGRADING.md#account-error-variants)。
 - `Command` 多了 `Sync` 约束与缺省方法 `check`；`CommandDecl` 新增字段 `check`，`parse` 与 `run` 的装箱类型改为 `ParsedCommand`；破坏性命令的确认提示移到启动 plugin 与 `check` 之后，`task dead purge`、`auth revoke` 与 `migrate down` 在 `check` 里先报写错的 `--name`、guard 与不可用的迁移。见 [command-check](docs/UPGRADING.md#command-check)。
 - `Router::layer` 只在 `group` 闭包拿到的 `RouteGroup` 上，顶层调用是编译错误；`map_axum`、`merge_axum`、`fallback` 在组内是编译错误；`Router` 带类型参数 `Router<Scope = TopLevel>`；路径缺前导 `/` 的启动错误统一为 `path "<path>" must start with '/'`。见 [route-group-layer](docs/UPGRADING.md#route-group-layer)。
 - 命令进程里 `ctx.emit` 到只有缺省或 `every_process` 订阅者的事件返回 `Emit(Reject::Closed)`（69，code `closed`），不再在命令进程本机执行；与 durable 混合订阅时只有 durable 订阅者执行并写一条 warn。见 [command-process-emit](docs/UPGRADING.md#command-process-emit)。
+- `fly user list --json` 由数组改为 `{items, next}`；`fly member add` 对已有成员请求不同角色时以 409 退出，并要求租户存在；新增 `fly member role`；破坏性的 `fly` 命令先校验账户存在再确认。见 [fly-member-role](docs/UPGRADING.md#fly-member-role)。
 - `serve`（含不带命令词）带 `--json` 或显式 `--color` 以 64 退出，full-backend 的入口脚本 `examples/full-backend/entrypoint.sh` 在预检之前同样拒绝；`-v`/`-vv` 对 `serve` 生效并盖过 `RUST_LOG`；命令的文本输出把 Unicode 双向控制符换成 U+FFFD，表格与键值结果的单元格连换行与制表符也换掉。见 [serve-global-options](docs/UPGRADING.md#serve-global-options)。
 
 ### 新增
@@ -198,9 +202,10 @@
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
 - `Ws::revalidate_every(interval)` 与 `AppCtx::revalidate_every(interval)`：长连接上给身份复查定间隔，间隔内只查本地到期并复用上次读到的角色与权限。
 - `/stat?cluster=1` 的成员应答 1 秒内复用同一份快照。
-- `kxed::plugins::livecell::account_error_of` 把 `AccountError` 转成带状态码的 `AppErr`，`FlyAccounts::require_admin()` 取管理面。
+- `kxed::plugins::livecell::account_error_of` 把 `AccountError` 转成带状态码的 `AppErr`，`FlyAccounts::require_admin()` 取管理面 `FlyAdmin`。
 - `SeaOrmAccountService::migrations()` 新增迁移 `m20261012_000001_fly_users_disabled`，给已有库的 `fly_users` 补 `disabled` 列；账户存储报缺表缺列时 warn 日志带指向迁移的 hint。
 - 注册了 `SeaOrmPlugin` 而没编入 `seaorm-migration` 时，`migrate` 的未知命令报错带一行指向这个 feature 的 note。
+- Fly 的密码与 TOTP 提示改为读 stdin、写 stderr，在继承的终端上关回显，不要求控制终端；stdin 是终端而 stderr 被重定向时以 64 退出，不在没有提示的终端上等输入。
 - 运维命令：内建 `about`、`routes`、`config check`、`config show`（secret 显示 `<redacted>`）、`event list`、`resident list`、`stat`、`task list/show/cancel`、`task dead list/retry/purge`、`cron list/run`，选入的 plugin 另带 `migrate status/up/down`（需要 `seaorm-migration`）、`search status`、`search dead list/retry`、`search relay run`、`auth sessions/revoke/prune`、`session stat` 与 `fly tenant/user/member/totp`；全局选项 `--json`、`--color`、`--env`、`-v`，退出码 0/1/64/69/70/78/130；测试用 `App::call(argv)`。写法见 [运维命令教程](docs/guide/09-commands.md)。
 - `kxed-core` 新增 `command` 模块（`Command`、`Output`、`Table`、`Record`、`Cell`、`CommandProcess`、`StatSections`、`RouteInfo`）、`command_group!` 与 `Plugin::routes`；`#[derive(Command)]` 支持 `about`、`help` 与 `range = 1..=N`，`Output::failed` 表达部分失败；`#[derive(ConfigSection)]` 识别 `Secret`、`SecretString` 字段并支持 `#[config(secret)]` 与结构体上的 `secret_keys`，`config_section!` 新增 `secret_keys`。
 - management 监听新增只读 `GET /stat` 与 `?cluster=1`，`stat --remote` 与 `--cluster` 读它。

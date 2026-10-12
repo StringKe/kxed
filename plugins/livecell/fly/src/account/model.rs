@@ -50,7 +50,13 @@ pub struct TotpEnrollment {
 pub enum AccountError {
     InvalidCredentials,
     Denied,
+    /// 账户状态已被别处改动，例如待启用的 TOTP 已过期或已被确认。
     Conflict,
+    UsernameTaken,
+    /// 新密码不合所用 service 的长度要求。
+    PasswordRejected,
+    /// 用户名或显示名为空、过长，或含控制字符与双向控制符。
+    InvalidName,
     RateLimited,
     Unavailable,
 }
@@ -63,6 +69,9 @@ impl AccountError {
             Self::InvalidCredentials => "fly-account-invalid-credentials",
             Self::Denied => "fly-account-denied",
             Self::Conflict => "fly-account-conflict",
+            Self::UsernameTaken => "fly-account-username-taken",
+            Self::PasswordRejected => "fly-account-password-rejected",
+            Self::InvalidName => "fly-account-invalid-name",
             Self::RateLimited => "fly-account-rate-limited",
             Self::Unavailable => "fly-account-unavailable",
         }
@@ -75,6 +84,9 @@ impl std::fmt::Display for AccountError {
             Self::InvalidCredentials => "Invalid credentials",
             Self::Denied => "Account access denied",
             Self::Conflict => "Account has changed; reload and retry",
+            Self::UsernameTaken => "Username is already taken",
+            Self::PasswordRejected => "Password does not meet the length requirement",
+            Self::InvalidName => "Name is empty, too long or contains control characters",
             Self::RateLimited => "Too many attempts; try again later",
             Self::Unavailable => "Account service unavailable",
         })
@@ -83,13 +95,15 @@ impl std::fmt::Display for AccountError {
 
 impl std::error::Error for AccountError {}
 
-/// Resource service 查成员角色等账户操作直接用 `?`。限流与不可用都是重试可能成功的失败，凭据错误按无权处理。
+/// Resource service 查成员角色等账户操作直接用 `?`。限流与不可用都是重试可能成功的失败，凭据错误按无权处理，
+/// 不合规的密码与名字改了输入才会成功。
 impl From<AccountError> for crate::ResourceError {
     fn from(error: AccountError) -> Self {
         use crate::ResourceErrorKind as Kind;
         Self::operation(match error {
             AccountError::InvalidCredentials | AccountError::Denied => Kind::Denied,
-            AccountError::Conflict => Kind::Conflict,
+            AccountError::Conflict | AccountError::UsernameTaken => Kind::Conflict,
+            AccountError::PasswordRejected | AccountError::InvalidName => Kind::Invalid,
             AccountError::RateLimited | AccountError::Unavailable => Kind::Failed,
         })
     }

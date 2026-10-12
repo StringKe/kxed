@@ -1,0 +1,164 @@
+use super::{AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount};
+use kxed_livecell_sdui::ComponentFuture;
+
+type AdminFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
+
+/// 返回 `impl Future` 的 trait 不能做成 trait object，宿主经这一层装箱持有管理面。
+trait ErasedAccountAdmin: Send + Sync {
+    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()>;
+    fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>>;
+    fn min_password_chars(&self) -> usize;
+    fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
+    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
+    fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
+    fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>>;
+    fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()>;
+    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
+    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
+    fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
+    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()>;
+    fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
+    fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
+    fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()>;
+}
+
+impl<A: AccountAdmin> ErasedAccountAdmin for A {
+    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::create_tenant(self, id, name))
+    }
+
+    fn find_tenant<'a>(&'a self, id: &'a str) -> AdminFuture<'a, Option<AccountTenant>> {
+        Box::pin(AccountAdmin::find_tenant(self, id))
+    }
+
+    fn min_password_chars(&self) -> usize {
+        AccountAdmin::min_password_chars(self)
+    }
+
+    fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64> {
+        Box::pin(AccountAdmin::create_user(self, account))
+    }
+
+    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
+        Box::pin(AccountAdmin::find_user(self, username))
+    }
+
+    fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>> {
+        Box::pin(AccountAdmin::show_user(self, username))
+    }
+
+    fn list_users(&self, after: Option<i64>, limit: u64) -> AdminFuture<'_, Vec<AccountRecord>> {
+        Box::pin(AccountAdmin::list_users(self, after, limit))
+    }
+
+    fn set_disabled(&self, user: i64, disabled: bool) -> AdminFuture<'_, ()> {
+        Box::pin(AccountAdmin::set_disabled(self, user, disabled))
+    }
+
+    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::set_password(self, user, password))
+    }
+
+    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::add_member(self, user, tenant, role))
+    }
+
+    fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::set_role(self, user, tenant, role))
+    }
+
+    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::remove_member(self, user, tenant))
+    }
+
+    fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
+        Box::pin(AccountAdmin::role(self, user, tenant))
+    }
+
+    fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()> {
+        Box::pin(AccountAdmin::import_totp(self, user, secret))
+    }
+
+    fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()> {
+        Box::pin(AccountAdmin::reset_totp(self, user))
+    }
+}
+
+/// 装箱后的管理面，[`super::AccountService::admin`] 返回它；方法与 [`AccountAdmin`] 一一对应。
+#[derive(Clone, Copy)]
+pub struct AccountAdminRef<'a>(&'a dyn ErasedAccountAdmin);
+
+impl<'a> AccountAdminRef<'a> {
+    pub fn new(admin: &'a impl AccountAdmin) -> Self {
+        Self(admin)
+    }
+
+    pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
+        self.0.create_tenant(id, name).await
+    }
+
+    pub async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {
+        self.0.find_tenant(id).await
+    }
+
+    pub fn min_password_chars(&self) -> usize {
+        self.0.min_password_chars()
+    }
+
+    pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
+        self.0.create_user(account).await
+    }
+
+    pub async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
+        self.0.find_user(username).await
+    }
+
+    pub async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError> {
+        self.0.show_user(username).await
+    }
+
+    pub async fn list_users(
+        &self,
+        after: Option<i64>,
+        limit: u64,
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        self.0.list_users(after, limit).await
+    }
+
+    pub async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {
+        self.0.set_disabled(user, disabled).await
+    }
+
+    pub async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
+        self.0.set_password(user, password).await
+    }
+
+    pub async fn add_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        role: &str,
+    ) -> Result<(), AccountError> {
+        self.0.add_member(user, tenant, role).await
+    }
+
+    pub async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
+        self.0.set_role(user, tenant, role).await
+    }
+
+    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AccountError> {
+        self.0.remove_member(user, tenant).await
+    }
+
+    pub async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
+        self.0.role(user, tenant).await
+    }
+
+    pub async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {
+        self.0.import_totp(user, secret).await
+    }
+
+    pub async fn reset_totp(&self, user: i64) -> Result<(), AccountError> {
+        self.0.reset_totp(user).await
+    }
+}

@@ -3,9 +3,8 @@
 
 use crate::config::FlyTenantConfig;
 use kxed::command::Record;
-use kxed::plugins::livecell::fly::account::{AccountAdmin, AccountError, NewAccount};
-use kxed::plugins::livecell::fly::seaorm::account::MIN_PASSWORD_CHARS;
-use kxed::plugins::livecell::{account_error_of, FlyAccounts};
+use kxed::plugins::livecell::fly::account::NewAccount;
+use kxed::plugins::livecell::{FlyAccounts, FlyAdmin, USERNAME_TAKEN_CODE};
 use kxed::plugins::seaorm::{DatabaseCapability, SeaOrmMigrations};
 use kxed::prelude::*;
 
@@ -40,9 +39,7 @@ impl Command for Seed {
         DatabaseCapability::require_shared(&ctx)?;
         ctx.require_state::<SeaOrmMigrations>()?.up(None).await?;
         let accounts = ctx.require_state::<FlyAccounts>()?;
-        seed(accounts.require_admin()?, password.expose_secret())
-            .await
-            .map_err(account_error_of)?;
+        seed(accounts.require_admin()?, password.expose_secret()).await?;
         Ok(Record::new()
             .field("tenants", TENANTS.len())
             .field("accounts", USERS.len())
@@ -50,9 +47,13 @@ impl Command for Seed {
     }
 }
 
-pub async fn seed(accounts: &dyn AccountAdmin, password: &str) -> Result<(), AccountError> {
-    if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(AccountError::Conflict);
+/// 管理面的失败已经是带状态码的 `AppErr`，逐步 `?` 即可。账户都已存在时不会再哈希密码，所以长度先在这里核对。
+pub async fn seed(accounts: FlyAdmin<'_>, password: &str) -> Result<(), AppErr> {
+    let min_chars = accounts.min_password_chars();
+    if password.chars().count() < min_chars {
+        return Err(AppErr::unprocessable(format!(
+            "the seed password must have at least {min_chars} characters"
+        )));
     }
     for (id, name) in TENANTS {
         accounts.create_tenant(id, name).await?;
@@ -74,10 +75,9 @@ pub async fn seed(accounts: &dyn AccountAdmin, password: &str) -> Result<(), Acc
                         id
                     }
                     // 另一个进程同时创建了同名账户，用它的。
-                    Err(AccountError::Conflict) => accounts
-                        .find_user(username)
-                        .await?
-                        .ok_or(AccountError::Unavailable)?,
+                    Err(error) if error.code() == Some(USERNAME_TAKEN_CODE) => {
+                        accounts.require_user(username).await?
+                    }
                     Err(error) => return Err(error),
                 }
             }
@@ -90,7 +90,7 @@ pub async fn seed(accounts: &dyn AccountAdmin, password: &str) -> Result<(), Acc
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kxed::plugins::livecell::fly::account::{AccountLogin, AccountService};
+    use kxed::plugins::livecell::fly::account::{AccountAdminRef, AccountLogin, AccountService};
     use kxed::plugins::livecell::fly::seaorm::account::{
         totp_code, PasswordParams, TotpKey, STEP_SECONDS,
     };
@@ -114,11 +114,12 @@ mod tests {
                     .unwrap()
                     .password_params(params)
                     .unwrap();
-                seed(&accounts, PASSWORD).await.unwrap();
+                let admin = FlyAdmin::from(AccountAdminRef::new(&accounts));
+                seed(admin, PASSWORD).await.unwrap();
                 let alice = accounts.find_user("alice").await.unwrap();
-                seed(&accounts, PASSWORD).await.unwrap();
+                seed(admin, PASSWORD).await.unwrap();
                 assert_eq!(accounts.find_user("alice").await.unwrap(), alice);
-                assert!(seed(&accounts, "short").await.is_err());
+                assert!(seed(admin, "short").await.is_err());
                 for (username, _, tenant, role) in USERS {
                     let id = accounts.find_user(username).await.unwrap().unwrap();
                     assert_eq!(

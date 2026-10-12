@@ -1,9 +1,12 @@
-//! 建表与管理面的写入：建租户、建账户与成员管理；账户查询与停用在 `roster`，TOTP 的迁入与清除在 `enroll`。
+//! 建表与管理面的写入：建租户与建账户；成员管理在 `members`，账户查询与停用在 `roster`，TOTP 的迁入与清除在 `enroll`。
 //! 登录页之外的账户来源（初始化、从旧系统迁移、后台开户）都经管理面写入，密码哈希与密钥加密和登录路径用同一套实现。
 
+use super::password::MIN_PASSWORD_CHARS;
 use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
-use crate::account::{AccountAdmin, AccountError, AccountRecord, AdminFuture, NewAccount};
+use crate::account::{
+    valid_account_name, AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount,
+};
 use sea_orm::{
     ColumnTrait, ConnectionTrait, DbBackend, DbErr, EntityTrait, QueryFilter, Schema, Set, SqlErr,
 };
@@ -28,10 +31,10 @@ async fn create<E: EntityTrait, C: ConnectionTrait>(db: &C, entity: E) -> Result
     Ok(())
 }
 
-/// 唯一键冲突说明同名记录已存在，按 `Conflict` 返回，其余错误按存储不可用处理。
-fn conflict_or_unavailable(error: DbErr) -> AccountError {
+/// 账户表只有用户名一个唯一键，冲突说明同名账户已存在；其余错误按存储不可用处理。
+fn taken_or_unavailable(error: DbErr) -> AccountError {
     if matches!(error.sql_err(), Some(SqlErr::UniqueConstraintViolation(_))) {
-        AccountError::Conflict
+        AccountError::UsernameTaken
     } else {
         unavailable(error)
     }
@@ -62,8 +65,12 @@ impl SeaOrmAccountService {
             .map_err(unavailable)
     }
 
-    /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，用户名已被占用时返回 `Conflict`。
+    /// 返回新账户的 id，它就是 `Viewer::subject`。`password` 至少 `MIN_PASSWORD_CHARS` 个字符，否则返回 `PasswordRejected`；
+    /// 用户名已被占用返回 `UsernameTaken`，用户名或显示名不合 [`valid_account_name`] 返回 `InvalidName`。
     pub async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
+        if !valid_account_name(account.username) || !valid_account_name(account.display_name) {
+            return Err(AccountError::InvalidName);
+        }
         let hash = self.passwords.hash(account.password).await?;
         let stamp = new_stamp().ok_or(AccountError::Unavailable)?;
         let row = user::ActiveModel {
@@ -83,7 +90,7 @@ impl SeaOrmAccountService {
         let inserted = user::Entity::insert(row)
             .exec(&self.db)
             .await
-            .map_err(conflict_or_unavailable)?;
+            .map_err(taken_or_unavailable)?;
         Ok(inserted.last_insert_id)
     }
 
@@ -95,98 +102,70 @@ impl SeaOrmAccountService {
             .map_err(unavailable)?;
         Ok(found.map(|row| row.id))
     }
-
-    /// 成员关系已存在时保留原角色，返回 `Ok`。改角色先 `remove_member` 再加。
-    pub async fn add_member(
-        &self,
-        user: i64,
-        tenant: &str,
-        role: &str,
-    ) -> Result<(), AccountError> {
-        let row = membership::ActiveModel {
-            user_id: Set(user),
-            tenant_id: Set(tenant.to_owned()),
-            role: Set(role.to_owned()),
-        };
-        membership::Entity::insert(row)
-            .on_conflict_do_nothing()
-            .exec_without_returning(&self.db)
-            .await
-            .map(drop)
-            .map_err(unavailable)
-    }
-
-    /// 撤销后该账户在这个租户下的 session 在下一次校验时失效。
-    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AccountError> {
-        membership::Entity::delete_many()
-            .filter(membership::Column::UserId.eq(user))
-            .filter(membership::Column::TenantId.eq(tenant))
-            .exec(&self.db)
-            .await
-            .map(drop)
-            .map_err(unavailable)
-    }
-
-    /// 成员角色是租户与行级授权的唯一依据；没有成员关系返回 `None`。业务 service 每次操作都应重新读取。
-    pub async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
-        let found = membership::Entity::find_by_id((user, tenant.to_owned()))
-            .one(&self.db)
-            .await
-            .map_err(unavailable)?;
-        Ok(found.map(|row| row.role))
-    }
 }
 
 impl AccountAdmin for SeaOrmAccountService {
-    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()> {
-        Box::pin(Self::create_tenant(self, id, name))
+    async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
+        Self::create_tenant(self, id, name).await
     }
 
-    fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64> {
-        Box::pin(Self::create_user(self, account))
+    async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError> {
+        Self::find_tenant(self, id).await
     }
 
-    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
-        Box::pin(Self::find_user(self, username))
+    fn min_password_chars(&self) -> usize {
+        MIN_PASSWORD_CHARS
     }
 
-    fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>> {
-        Box::pin(Self::show_user(self, username))
+    async fn create_user(&self, account: NewAccount<'_>) -> Result<i64, AccountError> {
+        Self::create_user(self, account).await
     }
 
-    fn list_users<'a>(
-        &'a self,
+    async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
+        Self::find_user(self, username).await
+    }
+
+    async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError> {
+        Self::show_user(self, username).await
+    }
+
+    async fn list_users(
+        &self,
         after: Option<i64>,
         limit: u64,
-    ) -> AdminFuture<'a, Vec<AccountRecord>> {
-        Box::pin(Self::list_users(self, after, limit))
+    ) -> Result<Vec<AccountRecord>, AccountError> {
+        Self::list_users(self, after, limit).await
     }
 
-    fn set_disabled<'a>(&'a self, user: i64, disabled: bool) -> AdminFuture<'a, ()> {
-        Box::pin(Self::set_disabled(self, user, disabled))
+    async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError> {
+        Self::set_disabled(self, user, disabled).await
     }
 
-    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()> {
-        Box::pin(Self::set_password(self, user, password))
+    async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
+        Self::set_password(self, user, password).await
     }
 
-    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()> {
-        Box::pin(Self::add_member(self, user, tenant, role))
+    async fn add_member(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
+        Self::add_member(self, user, tenant, role).await
     }
 
-    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()> {
-        Box::pin(Self::remove_member(self, user, tenant))
+    async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
+        Self::set_role(self, user, tenant, role).await
     }
 
-    fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>> {
-        Box::pin(Self::role(self, user, tenant))
+    async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AccountError> {
+        Self::remove_member(self, user, tenant).await
     }
 
-    fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()> {
-        Box::pin(Self::import_totp(self, user, secret))
+    async fn role(&self, user: i64, tenant: &str) -> Result<Option<String>, AccountError> {
+        Self::role(self, user, tenant).await
     }
 
-    fn reset_totp<'a>(&'a self, user: i64) -> AdminFuture<'a, ()> {
-        Box::pin(Self::reset_totp(self, user))
+    async fn import_totp(&self, user: i64, secret: &[u8]) -> Result<(), AccountError> {
+        Self::import_totp(self, user, secret).await
+    }
+
+    async fn reset_totp(&self, user: i64) -> Result<(), AccountError> {
+        Self::reset_totp(self, user).await
     }
 }

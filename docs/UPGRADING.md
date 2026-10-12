@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role) |
 
 ## dependency-patches
 
@@ -3801,7 +3801,7 @@ use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::fly::seaorm::account::PasswordParams;
 ```
 
-迁移：按上面改 `use`；自定义 `AccountService` 想支持 `fly tenant/user/member/totp` 命令时实现 `AccountService::admin` 返回 `Some(&dyn AccountAdmin)`，缺省 `None` 时这些命令报错退出。
+迁移：按上面改 `use`；自定义 `AccountService` 想支持 `fly tenant/user/member/totp` 命令时实现 `AccountService::admin`，缺省 `None` 时这些命令报错退出。这个小节引入时它返回 `Some(&dyn AccountAdmin)`，后来改为 `Some(AccountAdminRef::new(self))`，现在的写法见 [account-admin-async](#account-admin-async)。
 
 ## cron-read-error-not-copy
 
@@ -3978,7 +3978,7 @@ done
 
 引入提交：`fcedcf4c`（2026-10-11）
 
-`kxed::plugins::livecell::fly::account::AccountAdmin` 新增必选方法 `fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>`：不校验当前密码，新哈希与新安全戳同一次写入，账户不存在返回 `Denied`，密码不合长度要求返回 `Conflict`。`SeaOrmAccountService` 已实现。运维命令 `fly user password <username>` 调用它，新密码取 stdin 第一行。
+`kxed::plugins::livecell::fly::account::AccountAdmin` 新增必选方法 `fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>`：不校验当前密码，新哈希与新安全戳同一次写入，账户不存在返回 `Denied`，密码不合长度要求返回 `Conflict`。这组方法后来改成 `async fn`，密码不合长度改为返回 `PasswordRejected`，见 [account-admin-async](#account-admin-async) 与 [account-error-variants](#account-error-variants)。`SeaOrmAccountService` 已实现。运维命令 `fly user password <username>` 调用它，新密码取 stdin 第一行。
 
 ```bash
 rg -n 'impl AccountAdmin for' -g '*.rs'
@@ -3998,12 +3998,12 @@ impl AccountAdmin for MyAccounts {
 
 ```rust
 impl AccountAdmin for MyAccounts {
-    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
-        Box::pin(self.lookup(username))
+    async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
+        self.lookup(username).await
     }
 
-    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()> {
-        Box::pin(self.replace_password(user, password))
+    async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
+        self.replace_password(user, password).await
     }
 }
 ```
@@ -4090,7 +4090,7 @@ rg -n 'sqlite::memory:|mode=memory' -g '*.rs' -g '*.toml' -g '*.env'
 
 引入提交：`23153316`（2026-10-12）
 
-`kxed::plugins::livecell::fly::account::AccountAdmin` 新增四个必选方法与类型 `AccountRecord`（字段 `id`、`username`、`display_name`、`disabled`、`totp_enabled`）：
+`kxed::plugins::livecell::fly::account::AccountAdmin` 新增四个必选方法与类型 `AccountRecord`（字段 `id`、`username`、`display_name`、`disabled`、`totp_enabled`）。下表是引入时的签名，现行写法是 `async fn`，见 [account-admin-async](#account-admin-async)：
 
 | 方法 | 合同 |
 |---|---|
@@ -4139,6 +4139,102 @@ rg -n 'KXED__LIVECELL__FORWARD__ENABLED' -g '*.sh' -g '*.yaml' -g '*.env' -g '*.
 ```
 
 迁移：为绕过这个错误给命令单独设的 `KXED__LIVECELL__FORWARD__ENABLED=false` 可以删掉。
+
+## account-admin-async
+
+引入提交：Unreleased
+
+`kxed::plugins::livecell::fly::account::AccountAdmin` 的方法改为 `async fn`，类型别名 `AdminFuture` 删除。`AccountService::admin()` 的返回类型由 `Option<&dyn AccountAdmin>` 改为 `Option<AccountAdminRef<'_>>`，用 `AccountAdminRef::new(self)` 构造。同时新增三个必选方法：
+
+| 方法 | 合同 |
+|---|---|
+| `async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError>` | 按 id 查租户 |
+| `fn min_password_chars(&self) -> usize` | 新密码至少要有的字符数，运维命令在报错里写出它 |
+| `async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError>` | 改已有成员的角色，不是成员返回 `Denied` |
+
+```bash
+rg -n 'impl AccountAdmin for|AdminFuture|fn admin\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl AccountAdmin for MyAccounts {
+    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()> {
+        Box::pin(self.replace_password(user, password))
+    }
+}
+
+impl AccountService for MyAccounts {
+    fn admin(&self) -> Option<&dyn AccountAdmin> {
+        Some(self)
+    }
+}
+```
+
+改后：
+
+```rust
+impl AccountAdmin for MyAccounts {
+    async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
+        self.replace_password(user, password).await
+    }
+}
+
+impl AccountService for MyAccounts {
+    fn admin(&self) -> Option<AccountAdminRef<'_>> {
+        Some(AccountAdminRef::new(self))
+    }
+}
+```
+
+迁移：把每个方法的签名改成 `async fn` 并去掉 `Box::pin`，补上三个新方法，`admin()` 改返回 `AccountAdminRef`。使用 `SeaOrmAccountService` 的应用不用改。
+
+## fly-admin
+
+引入提交：Unreleased
+
+`FlyAccounts::admin()` 与 `require_admin()` 返回 `kxed::plugins::livecell::FlyAdmin`，它的方法与 `AccountAdmin` 一一对应并直接返回 `AppErr`：账户不存在是 404，用户名占用是 409，密码与名字不合规是 422，存储不可用是 503。另有 `require_user(username)` 与 `require_tenant(id)`，目标不存在时返回 404。
+
+```bash
+rg -n 'require_admin\(\)|account_error_of' -g '*.rs'
+```
+
+改前：
+
+```rust
+let admin = accounts.require_admin()?;
+let user = admin.create_user(account).await.map_err(account_error_of)?;
+```
+
+改后：
+
+```rust
+let admin = accounts.require_admin()?;
+let user = admin.create_user(account).await?;
+```
+
+迁移：删掉经 `require_admin()` 调用之后的 `.map_err(account_error_of)`。并发开户时判断用户名占用，写 `error.code() == Some(USERNAME_TAKEN_CODE)`。`account_error_of` 保留，给直接持有 `AccountService` 的调用方用。
+
+## account-error-variants
+
+引入提交：Unreleased
+
+`AccountError` 新增 `UsernameTaken`、`PasswordRejected` 与 `InvalidName`，此前这三种情形都返回 `Conflict`：
+
+| 情形 | 改前 | 改后 |
+|---|---|---|
+| 用户名已被占用 | `Conflict`，409 | `UsernameTaken`，409，命令的 code 是 `fly_username_taken` |
+| 密码不合长度要求 | `Conflict`，409 | `PasswordRejected`，422，命令的报错写出最短长度 |
+| 用户名或显示名不合规 | `Conflict`，409 | `InvalidName`，422 |
+
+用户名与显示名用同一条规则 `valid_account_name`：非空、首尾没有空白、不超过 80 个字符（`MAX_ACCOUNT_NAME_CHARS`），不含控制字符与 Unicode 双向控制符。账户页面上密码太短与显示名不合规因此由 409 变为 422。
+
+```bash
+rg -n 'AccountError::Conflict' -g '*.rs'
+```
+
+迁移：按 `Conflict` 判断用户名占用或密码被拒的代码改为匹配新变体；自己实现 `AccountService` 的应用在这三种情形下返回新变体。库里已有的名字不受影响，下一次改名时才按新规则校验。
 
 ## command-check
 
@@ -4238,6 +4334,38 @@ rg -n 'ctx\.emit\(' -g '*.rs'
 ```
 
 迁移：命令里要让全部订阅者执行的发布写 `.within(&txn)`，由服务进程在提交后派发；或把订阅改成 `durable`；或提交一个 Task，在它的 `run` 里 `emit`。
+
+## fly-member-role
+
+引入提交：Unreleased
+
+| 命令 | 变化 |
+|---|---|
+| `fly user list` | `--json` 由数组改为 `{items, next}`，后面还有账户时带 `next`，把它传给 `--after` |
+| `fly member add` | 输出增加 `changed`，`role` 是回读到的生效角色；账户已是成员而请求的角色不同时以 409 退出（退出码 1，code `fly_role_differs`），什么都不改，此前以 0 退出并保留原角色；租户不存在以 404 退出，此前写入一条指向不存在租户的成员关系 |
+| `fly member role` | 新增：改已有成员的角色，输出 `changed`，不是成员是 404 |
+| `fly user password`、`fly user disable`、`fly member remove`、`fly totp reset` | 先校验账户存在再要求确认 |
+| `fly user create` | 用户名占用与名字不合规在提示输入密码之前报出 |
+
+```bash
+rg -n 'fly (user list|member add)' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```bash
+./app fly user list --json | jq -r '.[].username'
+./app fly member remove alice acme --force && ./app fly member add alice acme admin
+```
+
+改后：
+
+```bash
+./app fly user list --json | jq -r '.items[].username'
+./app fly member role alice acme admin
+```
+
+迁移：读 `fly user list --json` 的脚本改读 `.items` 并按 `next` 翻页；靠 `fly member add` 幂等重跑的脚本，角色相同时仍以 0 退出；改角色改用 `fly member role`；`fly member add` 之前先 `fly tenant create`。
 
 ## serve-global-options
 

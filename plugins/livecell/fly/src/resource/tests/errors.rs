@@ -9,6 +9,9 @@ fn account_errors_become_builtin_resource_failures() {
         (AccountError::InvalidCredentials, ResourceErrorKind::Denied),
         (AccountError::Denied, ResourceErrorKind::Denied),
         (AccountError::Conflict, ResourceErrorKind::Conflict),
+        (AccountError::UsernameTaken, ResourceErrorKind::Conflict),
+        (AccountError::PasswordRejected, ResourceErrorKind::Invalid),
+        (AccountError::InvalidName, ResourceErrorKind::Invalid),
         (AccountError::RateLimited, ResourceErrorKind::Failed),
         (AccountError::Unavailable, ResourceErrorKind::Failed),
     ] {

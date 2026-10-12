@@ -63,8 +63,8 @@ pub use fly::FlyDatabaseAccountPlugin;
 #[cfg(feature = "fly")]
 #[cfg_attr(docsrs, doc(cfg(feature = "fly")))]
 pub use fly::{
-    account_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts,
-    FlyRecordAudit,
+    account_error_of, resource_error_of, FlyAccountConfig, FlyAccountPlugin, FlyAccounts, FlyAdmin,
+    FlyRecordAudit, USERNAME_TAKEN_CODE,
 };
 pub(crate) mod fanout;
 mod forward;

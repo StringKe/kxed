@@ -103,6 +103,8 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("SearchFuture", "async fn in GlobalSearchSource"),
     ("NavigationBatchFuture", "async fn in NavigationAccess"),
     ("AccountFuture", "async fn in AccountService"),
+    ("AdminFuture", "async fn in AccountAdmin"),
+    ("&dyn AccountAdmin", "AccountAdminRef::new(self)"),
     ("command::erased_run", "kxed_core::command::erased_entry"),
     (
         "Router::layer wraps the routes",

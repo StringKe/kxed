@@ -1,7 +1,7 @@
 use super::service::AccountService;
 use super::{
-    AccountAdmin, AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile,
-    AccountTenant, TotpEnrollment,
+    AccountAdminRef, AccountChallenge, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountTenant, TotpEnrollment,
 };
 use kxed_livecell_sdui::{ComponentFuture, Viewer};
 use std::net::IpAddr;
@@ -51,7 +51,7 @@ trait ErasedAccountService: Send + Sync + 'static {
         password: &'a str,
         code: &'a str,
     ) -> AccountFuture<'a, ()>;
-    fn admin(&self) -> Option<&dyn AccountAdmin>;
+    fn admin(&self) -> Option<AccountAdminRef<'_>>;
 }
 
 impl<S: AccountService> ErasedAccountService for S {
@@ -133,7 +133,7 @@ impl<S: AccountService> ErasedAccountService for S {
         Box::pin(AccountService::disable_totp(self, viewer, password, code))
     }
 
-    fn admin(&self) -> Option<&dyn AccountAdmin> {
+    fn admin(&self) -> Option<AccountAdminRef<'_>> {
         AccountService::admin(self)
     }
 }
@@ -223,7 +223,7 @@ impl SharedAccountService {
         ErasedAccountService::disable_totp(&*self.0, viewer, password, code).await
     }
 
-    pub fn admin(&self) -> Option<&dyn AccountAdmin> {
+    pub fn admin(&self) -> Option<AccountAdminRef<'_>> {
         ErasedAccountService::admin(&*self.0)
     }
 }

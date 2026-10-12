@@ -219,7 +219,7 @@ async fn administration(db: &DatabaseConnection) {
     };
     assert_eq!(
         accounts.create_user(duplicate).await.unwrap_err(),
-        AccountError::Conflict
+        AccountError::UsernameTaken
     );
     let short = NewAccount {
         username: "erin",
@@ -228,8 +228,19 @@ async fn administration(db: &DatabaseConnection) {
     };
     assert_eq!(
         accounts.create_user(short).await.unwrap_err(),
-        AccountError::Conflict
+        AccountError::PasswordRejected
     );
+    for (username, display_name) in [("erin\nroot", "Erin"), ("erin", "Erin\u{202E}")] {
+        let forged = NewAccount {
+            username,
+            display_name,
+            password: PASSWORD,
+        };
+        assert_eq!(
+            accounts.create_user(forged).await.unwrap_err(),
+            AccountError::InvalidName
+        );
+    }
     assert_eq!(
         accounts.find_user("alice").await.unwrap(),
         Some(fixture.alice)
@@ -253,10 +264,12 @@ async fn administration(db: &DatabaseConnection) {
         .update_profile(&alice, "  Alice Admin ")
         .await
         .unwrap();
-    assert_eq!(
-        accounts.update_profile(&alice, "  ").await.unwrap_err(),
-        AccountError::Conflict
-    );
+    for rejected in ["  ", "Alice\nAdmin"] {
+        assert_eq!(
+            accounts.update_profile(&alice, rejected).await.unwrap_err(),
+            AccountError::InvalidName
+        );
+    }
     let profile = accounts.profile(&alice).await.unwrap();
     assert_eq!(
         (
@@ -292,7 +305,7 @@ async fn administration(db: &DatabaseConnection) {
             .change_password(&alice, PASSWORD, "short")
             .await
             .unwrap_err(),
-        AccountError::Conflict
+        AccountError::PasswordRejected
     );
     accounts
         .change_password(&alice, PASSWORD, replaced)

@@ -41,6 +41,9 @@ fn account_errors_have_a_translated_message_matching_their_english_display() {
         AccountError::InvalidCredentials,
         AccountError::Denied,
         AccountError::Conflict,
+        AccountError::UsernameTaken,
+        AccountError::PasswordRejected,
+        AccountError::InvalidName,
         AccountError::RateLimited,
         AccountError::Unavailable,
     ] {

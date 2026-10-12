@@ -1,8 +1,8 @@
-use super::FlyAccountConfig;
+use super::{FlyAccountConfig, FlyAdmin};
 use kxed_core::GuardName;
 use kxed_livecell::Viewer;
 use kxed_livecell_fly::{
-    account::{AccountAdmin, AccountError, AccountService, SharedAccountService},
+    account::{AccountError, AccountService, SharedAccountService},
     authorize_bounded, PanelAccess,
 };
 use kxed_plugin_auth::{
@@ -111,12 +111,12 @@ impl FlyAccounts {
     }
 
     /// 账户 service 的管理面；`fly` 运维命令经它开户与管理成员。
-    pub fn admin(&self) -> Option<&dyn AccountAdmin> {
-        self.service.admin()
+    pub fn admin(&self) -> Option<FlyAdmin<'_>> {
+        self.service.admin().map(FlyAdmin::from)
     }
 
     /// 命令与 handler 里直接 `?` 的写法：没有管理面的 service 返回 422，文案指向带管理面的参考实现。
-    pub fn require_admin(&self) -> Result<&dyn AccountAdmin, kxed_core::AppErr> {
+    pub fn require_admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
         self.admin().ok_or_else(|| {
             kxed_core::AppErr::unprocessable("the AccountService in use has no admin operations; FlyAccountPlugin::database(..) with SeaOrmAccountService provides them")
         })

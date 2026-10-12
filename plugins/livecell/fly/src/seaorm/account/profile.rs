@@ -1,12 +1,10 @@
 use super::tables::{membership, tenant, user};
 use super::{new_stamp, unavailable, user_id, SeaOrmAccountService};
-use crate::account::{AccountError, AccountProfile, AccountTenant};
+use crate::account::{valid_account_name, AccountError, AccountProfile, AccountTenant};
 use kxed_livecell_sdui::Viewer;
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, QueryOrder};
 use subtle::ConstantTimeEq;
-
-const MAX_DISPLAY_NAME_CHARS: usize = 80;
 
 impl SeaOrmAccountService {
     /// 每个请求与 WebSocket 帧都会走到这里：安全戳变了或成员关系被撤销，旧 session 立即失效。
@@ -57,8 +55,8 @@ impl SeaOrmAccountService {
     ) -> Result<(), AccountError> {
         let id = user_id(viewer)?;
         let display_name = display_name.trim();
-        if display_name.is_empty() || display_name.chars().count() > MAX_DISPLAY_NAME_CHARS {
-            return Err(AccountError::Conflict);
+        if !valid_account_name(display_name) {
+            return Err(AccountError::InvalidName);
         }
         user::Entity::update_many()
             .col_expr(user::Column::DisplayName, Expr::val(display_name))
@@ -80,7 +78,7 @@ impl SeaOrmAccountService {
         self.write_password(id, password).await.map(drop)
     }
 
-    /// 管理面的重置不校验当前密码；账户不存在时返回 `Denied`，新密码不合长度要求时返回 `Conflict`。
+    /// 管理面的重置不校验当前密码；账户不存在时返回 `Denied`，新密码不合长度要求时返回 `PasswordRejected`。
     pub async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
         match self.write_password(user, password).await? {
             1 => Ok(()),

@@ -1,6 +1,8 @@
-use super::AccountError;
+use super::{AccountError, AccountTenant};
 use std::future::Future;
-use std::pin::Pin;
+
+/// 用户名与显示名的字符数上限。
+pub const MAX_ACCOUNT_NAME_CHARS: usize = 80;
 
 /// 新账户。`password` 至少满足所用 service 的最短长度要求。
 #[derive(Clone)]
@@ -21,37 +23,116 @@ pub struct AccountRecord {
     pub totp_enabled: bool,
 }
 
-pub type AdminFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, AccountError>> + Send + 'a>>;
-
-/// 登录页之外的账户来源（初始化、迁移、后台开户与运维命令）经它写入；
+/// 登录页之外的账户来源（初始化、迁移、后台开户与运维命令）经它写入，实现方把方法写成 `async fn`；
 /// 宿主经 [`super::AccountService::admin`] 取得，不必知道具体 service 类型。
 pub trait AccountAdmin: Send + Sync + 'static {
     /// 租户已存在时保留原名，返回 `Ok`。
-    fn create_tenant<'a>(&'a self, id: &'a str, name: &'a str) -> AdminFuture<'a, ()>;
-    /// 返回新账户的 id，它就是 `Viewer::subject`；用户名已被占用时返回 `Conflict`。
-    fn create_user<'a>(&'a self, account: NewAccount<'a>) -> AdminFuture<'a, i64>;
-    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>>;
-    fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>;
+    fn create_tenant(
+        &self,
+        id: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
+    fn find_tenant(
+        &self,
+        id: &str,
+    ) -> impl Future<Output = Result<Option<AccountTenant>, AccountError>> + Send;
+
+    /// 新密码至少要有的字符数，运维命令在提示与报错里写出它。
+    fn min_password_chars(&self) -> usize;
+
+    /// 返回新账户的 id，它就是 `Viewer::subject`。用户名已被占用返回 `UsernameTaken`，密码不合长度返回 `PasswordRejected`，
+    /// 用户名或显示名不合 [`valid_account_name`] 返回 `InvalidName`。
+    fn create_user(
+        &self,
+        account: NewAccount<'_>,
+    ) -> impl Future<Output = Result<i64, AccountError>> + Send;
+
+    fn find_user(
+        &self,
+        username: &str,
+    ) -> impl Future<Output = Result<Option<i64>, AccountError>> + Send;
+
+    fn show_user(
+        &self,
+        username: &str,
+    ) -> impl Future<Output = Result<Option<AccountRecord>, AccountError>> + Send;
+
     /// 按 id 升序列出 id 大于 `after` 的账户，至多 `limit` 个；下一页把上一页最后一个 id 传回 `after`。
-    fn list_users<'a>(
-        &'a self,
+    fn list_users(
+        &self,
         after: Option<i64>,
         limit: u64,
-    ) -> AdminFuture<'a, Vec<AccountRecord>>;
+    ) -> impl Future<Output = Result<Vec<AccountRecord>, AccountError>> + Send;
+
     /// 停用的账户不能登录，停用同时换安全戳，已有 session 在下一次校验时失效；启用只恢复登录。账户不存在返回 `Denied`。
-    fn set_disabled<'a>(&'a self, user: i64, disabled: bool) -> AdminFuture<'a, ()>;
+    fn set_disabled(
+        &self,
+        user: i64,
+        disabled: bool,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
     /// 不校验当前密码的重置：新哈希与新安全戳同一次写入，旧 session 在下一次校验时失效。
-    /// 账户不存在返回 `Denied`，新密码不合长度要求返回 `Conflict`。
-    fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
-    /// 成员关系已存在时保留原角色，返回 `Ok`。
-    fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
-    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()>;
-    fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
+    /// 账户不存在返回 `Denied`，新密码不合长度要求返回 `PasswordRejected`。
+    fn set_password(
+        &self,
+        user: i64,
+        password: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
+    /// 成员关系已存在时保留原角色，返回 `Ok`；调用方用 [`AccountAdmin::role`] 回读生效的角色。
+    fn add_member(
+        &self,
+        user: i64,
+        tenant: &str,
+        role: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
+    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `Denied`。
+    fn set_role(
+        &self,
+        user: i64,
+        tenant: &str,
+        role: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
+    fn remove_member(
+        &self,
+        user: i64,
+        tenant: &str,
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
+    fn role(
+        &self,
+        user: i64,
+        tenant: &str,
+    ) -> impl Future<Output = Result<Option<String>, AccountError>> + Send;
+
     /// 迁入既有 TOTP 密钥（原始字节），清掉待启用状态与恢复码并换安全戳。
-    fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
+    fn import_totp(
+        &self,
+        user: i64,
+        secret: &[u8],
+    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+
     /// 用户丢了验证器与恢复码时由管理员清除第二因素：密钥、待启用状态与恢复码一并清掉并换安全戳，之后只凭密码登录。
     /// 账户不存在返回 `Denied`。
-    fn reset_totp<'a>(&'a self, user: i64) -> AdminFuture<'a, ()>;
+    fn reset_totp(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
+}
+
+/// 用户名与显示名的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，不含控制字符与双向控制符。
+/// 这两个值会出现在别人的页面与运维终端上，换行与方向控制符能伪造出另一行内容。
+pub fn valid_account_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.trim() == name
+        && name.chars().count() <= MAX_ACCOUNT_NAME_CHARS
+        && !name
+            .chars()
+            .any(|ch| ch.is_control() || is_bidi_control(ch))
+}
+
+fn is_bidi_control(ch: char) -> bool {
+    matches!(ch, '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }
 
 /// 验证器 App 与旧系统导出的 TOTP 密钥是 RFC 4648 base32 文本；忽略大小写、空白与 `=` 填充。
@@ -65,4 +146,31 @@ pub fn decode_totp_secret(text: &str) -> Option<Vec<u8>> {
         .decode(normalized.as_bytes())
         .ok()?;
     (!secret.is_empty()).then_some(secret)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn account_names_reject_control_and_direction_characters() {
+        for name in ["alice", "Alice Admin", "张伟", "a".repeat(80).as_str()] {
+            assert!(valid_account_name(name), "{name:?}");
+        }
+        let too_long = "a".repeat(81);
+        for name in [
+            "",
+            " alice",
+            "alice ",
+            "x\n1  root",
+            "tab\tbed",
+            "bell\u{7}",
+            "rtl\u{202E}txt",
+            "mark\u{200F}",
+            "isolate\u{2067}",
+            too_long.as_str(),
+        ] {
+            assert!(!valid_account_name(name), "{name:?}");
+        }
+    }
 }

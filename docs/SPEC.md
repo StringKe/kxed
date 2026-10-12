@@ -456,6 +456,8 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 
 整个应用用 `kxed::testing::TestApp::start(app)` 启动。`kxed::testing::config()` 返回测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，Task 存储为内存 SQLite，不读配置文件与环境变量。没有调用 `App::config` 时 `TestApp` 使用它；测试要给某个键赋值时在它上面 `with_override` 再交给 `App::config`，传入的 loader 原样生效。`kxed::testing::ephemeral(loader)` 在任意 loader 上叠加同一组绑定与存储覆盖，读配置目录的测试用它保留目录里的其余键；`config()` 等于 `ephemeral(ConfigLoader::testing())`。
 
+Fly 的 `AccountError` 不实现到 `AppErr` 的转换：`kxed-livecell-fly` 不依赖 `kxed-core`，两个 crate 之间写不出这个 `From`。host adapter 的 `FlyAccounts::require_admin()` 返回 `FlyAdmin`，它的方法已经返回带状态码的 `AppErr`，状态码表见 [Fly 的账户运维命令](FLY.md#账户运维命令)。
+
 框架保留以下 HTTP 路径：
 
 - `GET /healthz` 返回进程存活状态。

@@ -19,11 +19,35 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
     };
     let erin = admin.create_user(account).await.unwrap();
     assert_eq!(admin.find_user("erin").await.unwrap(), Some(erin));
+    assert_eq!(
+        admin.find_tenant("initech").await.unwrap().unwrap().name,
+        "Initech"
+    );
+    assert_eq!(admin.find_tenant("initechh").await.unwrap(), None);
+    assert!(admin.min_password_chars() > "short".len());
     admin.add_member(erin, "initech", "admin").await.unwrap();
     assert_eq!(
         admin.role(erin, "initech").await.unwrap().as_deref(),
         Some("admin")
     );
+    // 再加一次不改角色，改角色只走 set_role；改成原角色也算成功。
+    admin.add_member(erin, "initech", "member").await.unwrap();
+    assert_eq!(
+        admin.role(erin, "initech").await.unwrap().as_deref(),
+        Some("admin")
+    );
+    for role in ["member", "member"] {
+        admin.set_role(erin, "initech", role).await.unwrap();
+        assert_eq!(
+            admin.role(erin, "initech").await.unwrap().as_deref(),
+            Some(role)
+        );
+    }
+    assert_eq!(
+        admin.set_role(erin, "globex", "admin").await,
+        Err(AccountError::Denied)
+    );
+    assert_eq!(admin.role(erin, "globex").await.unwrap(), None);
     admin.remove_member(erin, "initech").await.unwrap();
     assert_eq!(admin.role(erin, "initech").await.unwrap(), None);
     let secret = decode_totp_secret("mzxw 6ytb oi======").expect("RFC 4648 base32");
@@ -46,7 +70,7 @@ async fn reset_password(shared: &SharedAccountService, alice: i64) {
     };
     assert_eq!(
         admin.set_password(alice, "short").await,
-        Err(AccountError::Conflict)
+        Err(AccountError::PasswordRejected)
     );
     assert_eq!(
         admin.set_password(i64::MAX, RESET).await,

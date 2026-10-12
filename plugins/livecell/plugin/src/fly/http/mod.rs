@@ -105,7 +105,10 @@ impl Failure {
         match self.0 {
             AccountError::InvalidCredentials => StatusCode::UNAUTHORIZED,
             AccountError::Denied => StatusCode::FORBIDDEN,
-            AccountError::Conflict => StatusCode::CONFLICT,
+            AccountError::Conflict | AccountError::UsernameTaken => StatusCode::CONFLICT,
+            AccountError::PasswordRejected | AccountError::InvalidName => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
             AccountError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             AccountError::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
             _ => StatusCode::INTERNAL_SERVER_ERROR,

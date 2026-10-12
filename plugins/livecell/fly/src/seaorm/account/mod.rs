@@ -6,6 +6,7 @@ mod codes;
 mod enroll;
 mod limits;
 mod login;
+mod members;
 mod migration;
 mod password;
 mod profile;
@@ -23,8 +24,8 @@ pub use secrets::{InvalidTotpKey, TotpKey};
 
 use super::error::log_cause;
 use crate::account::{
-    AccountAdmin, AccountChallenge, AccountError, AccountLogin, AccountPrincipal, AccountProfile,
-    AccountService, AccountTenant, TotpEnrollment,
+    AccountAdminRef, AccountChallenge, AccountError, AccountLogin, AccountPrincipal,
+    AccountProfile, AccountService, AccountTenant, TotpEnrollment,
 };
 use kxed_livecell_sdui::{Viewer, WarnWindow};
 use password::Passwords;
@@ -234,7 +235,7 @@ impl AccountService for SeaOrmAccountService {
         self.remove_totp(viewer, password, code).await
     }
 
-    fn admin(&self) -> Option<&dyn AccountAdmin> {
-        Some(self)
+    fn admin(&self) -> Option<AccountAdminRef<'_>> {
+        Some(AccountAdminRef::new(self))
     }
 }
