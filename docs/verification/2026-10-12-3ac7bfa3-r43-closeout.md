@@ -15,13 +15,14 @@
 | gate 单步 | fuzz-check、examples-and-guides、smoke-build、cluster-smokes、browser-regression PASS |
 | 真实库轮次 | seaorm、task-sql、session-sql、auth、fly、search-db、search-sync 在 PostgreSQL 与 MySQL 上各一次，session、plugin-stack 各一次，task-kv 在 Redis 与 Valkey 上各一次，PASS |
 | 多进程与部署 | fly-cluster、release 的 package、deploy-template、deploy-static PASS；按工作区构建 full-backend image 后 `tests/deploy/container-smoke.sh` PASS |
+| 最终提交树 | `518e3ffb` 上复跑 clippy、受影响包 nextest、smoke、advisory、release 两步、真实库轮次与 perf-smoke，全部 PASS，见「最终提交树上的复跑」 |
 | 未运行 | 见「未运行」表 |
 
 ## 代码与环境
 
 | 项 | 值 |
 | --- | --- |
-| 代码 | `529302a0` 之后 `7e441031` 至 `3ac7bfa3` 的 24 个提交，最后一个代码提交 `3ac7bfa3`；测试在拆分前的工作区运行，它与 `3ac7bfa3` 的树只差本记录、验证索引的本行与已知问题里指向本记录的链接 |
+| 代码 | `529302a0` 之后 `7e441031` 至 `3ac7bfa3` 的 24 个提交，最后一个代码提交 `3ac7bfa3`；测试在拆分前的工作区运行，它与 `3ac7bfa3` 的树只差本记录、验证索引的本行与已知问题里指向本记录的链接；「最终提交树上的复跑」一节在收录本记录的 `518e3ffb` 上运行 |
 | 主机 | macOS 27.0，arm64 |
 | 工具链 | rustc 1.98.1；fuzz-check 用 `nightly-2026-10-01` |
 | 服务 | 仓库根 `compose.yaml` 的 pg、mysql、redis，task-kv 轮次自建的 task-redis 与 task-valkey；轮次结束后全部停止 |
@@ -90,14 +91,39 @@
 | cache | UNKNOWN | `plugins/cache` 只改了 `start` 里配置错误的归类，由进程内用例覆盖；Redis 与 Valkey 后端的轮次没有运行 |
 | upload-s3 | UNKNOWN | 对象存储上传路径没改，没有运行 |
 | search-engines、redis-cluster、redis-sentinel | UNKNOWN | 需要额外 compose profile，没有运行 |
-| 完整 gate、advisory、不开默认 feature 的 clippy 与 nextest、workspace 全量 nextest | UNKNOWN | 本轮按要求只跑定向项；两份锁没有改动 |
-| release 其余步骤（license、rustdoc、compose、perf-smoke） | UNKNOWN | 本轮按要求只跑 package、deploy-template 与 deploy-static |
+| 完整 gate、不开默认 feature 的 clippy 与 nextest、workspace 全量 nextest | UNKNOWN | 本轮按要求只跑定向项 |
+| release 其余步骤（license、rustdoc、compose） | UNKNOWN | 本轮按要求只跑 package、deploy-template、deploy-static 与 perf-smoke |
 | Compose 五个拓扑、EC2 proxy smoke、k8s | UNKNOWN | 只运行了 container smoke |
 | Linux 上 Fly 密码提示的关回显，含新增的两条伪终端用例 | UNKNOWN | 只在 macOS 上运行；full-backend image 不编入 Livecell |
 | stdin 是终端而 stderr 被重定向时 Fly 提示的拒绝 | UNKNOWN | 只有 `prompting` 的单元用例，没有在真实终端上运行 |
 | 顶层 `Router` 上写 `layer` 的 E0599 带改法 | SKIP | 没有改代码，排查表补了 `Router<Grouped>` 与 `RouteGroup` 的对应 |
-| 本机性能 | UNKNOWN | 本轮不跑；`94bfab76`、`5728638a`、`204fda5e`、`46738a3e` 之后的 S9、S10、S13、S15 没有测量，登记在 [BENCH 第 1.1 节](../BENCH.md#11-证据边界)「命令进程判定与 WebSocket 身份复查之后的调用路径」一行 |
+| perf-smoke 之外的本机性能 | UNKNOWN | 只运行了一次 `cargo xtask perf-smoke`；bench-gate 的本机部分（完整 `kxed-gates`、N=10 `kxed-orchestrator`、`kxed-saturate all` 与 `kxed-surfaces all`）与锚点交替对照没有运行 |
 | AWS、reliability、长 fuzz、verify-all | UNKNOWN | 本轮按要求不跑 |
+
+## 最终提交树上的复跑
+
+24 个提交与本记录入库之后，在工作区干净的 `518e3ffb` 上复跑下面各项，退出码全部为 0。测试服务是仓库根 `compose.yaml` 的 pg、mysql、redis 与 task-kv 轮次自建的 task-redis、task-valkey，轮次结束后停止。上面「未运行」表列的其余项在这棵树上同样没有运行。
+
+| 项 | 结果 | 说明 |
+| --- | --- | --- |
+| workspace all-features clippy | PASS | |
+| 15 个受影响包的 all-features nextest | PASS | 3283 个，273 skipped（需要真实库的 ignored 用例），69 个测试二进制，69s |
+| kxed-smoke 的 `cli` 用例 | PASS | 42 个 |
+| `cli_command` 与 `command_conflict` | PASS | 4 个，2 个测试二进制 |
+| `cargo xtask gate --only smoke-build`、`--only cluster-smokes` | PASS | smoke-build 58s；default-process 3s、livecell-cluster 4s、task-cluster 26s |
+| `cargo xtask fly-cluster` | PASS | |
+| `cargo xtask gate --only advisory` | PASS | 根 `Cargo.lock`、`fuzz/Cargo.lock` 与 `target/advisory/third-party.lock` 三份，12s |
+| `cargo xtask gate --only fuzz-check` | PASS | |
+| `cargo xtask release --only package`、`--only deploy-template` | PASS | 25 个 crate，35s；模板构建的应用 `/readyz` 200，21s |
+| `cargo xtask services rounds --sql pg --only seaorm`、`--sql mysql --only seaorm` | PASS | lib 的 ignored 用例 pg 12 个、mysql 13 个，`audit` 各 1 个 |
+| `cargo xtask services rounds --sql pg --only task-sql`、`--sql mysql --only task-sql` | PASS | 349 个、343 个 |
+| `cargo xtask services rounds --sql pg --only session-sql`、`--sql mysql --only session-sql` | PASS | 各 2 个 |
+| `cargo xtask services rounds --sql pg --only auth`、`--sql mysql --only auth` | PASS | 各 7 个 |
+| `cargo xtask services rounds --sql pg --only fly`、`--sql mysql --only fly` | PASS | 各 2 个 |
+| `cargo xtask services rounds --sql pg --only session` | PASS | lib 5 个与 `redis_blackhole` 1 个 |
+| `cargo xtask services rounds --sql pg --only search-db` | PASS | 1 个；MySQL 上的 search-db 与两个后端的 search-sync、plugin-stack 没有复跑 |
+| `cargo xtask services rounds --kv redis --only task-kv`、`--kv valkey --only task-kv` | PASS | 各 104 个 |
+| `cargo xtask perf-smoke` | PASS | `PERF_SMOKE PASS`，17 项比值都在上限内，见 [`518e3ffb` perf-smoke 记录](2026-10-12-518e3ffb-perf-smoke.md) |
 
 ## 拆分后的逐提交检查
 
