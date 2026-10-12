@@ -2,6 +2,8 @@ use crate::{
     AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, MemoryAuthStore,
     StoredAuthSession, UnavailableCause,
 };
+use kxed_core::access::{AccessError, Grants, GuardAccess, SharedGuardAccess};
+use kxed_core::{ExposeSecret, Identity};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -81,6 +83,16 @@ impl Capture {
                 (fields["cause"].clone(), fields.get("detail").cloned())
             })
             .collect()
+    }
+
+    /// message 含 `needle` 的日志。
+    fn containing(&self, needle: &str) -> Vec<Fields> {
+        let events = self.logs.0.lock().unwrap();
+        let matches = |fields: &&Fields| {
+            let message = fields.get("message");
+            message.is_some_and(|message| message.contains(needle))
+        };
+        events.iter().filter(matches).cloned().collect()
     }
 }
 
@@ -174,6 +186,54 @@ async fn a_database_error_logs_its_category_without_the_driver_text() {
         )]
     );
     database.close().await.unwrap();
+}
+
+struct Staff;
+
+impl GuardAccess for Staff {
+    async fn grants(&self, _: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::new(["admin"], ["report.view"])?)
+    }
+}
+
+/// 缺省 `LoginOptions` 的 token 没有 abilities：账户的角色与权限全被收掉，403 不说原因，
+/// 所以每个 guard 写一条指向 abilities 的 warn；`*` 的 token 取到整个账户，不写。
+#[tokio::test]
+async fn a_token_without_abilities_gets_no_grants_and_the_reason_is_logged_once() {
+    let capture = capture();
+    let store = MemoryAuthStore::new(16).unwrap();
+    let auth = super::sessions(store, crate::StatefulAuthConfig::default());
+    let whole = LoginOptions {
+        abilities: vec!["*".to_owned()],
+        ..LoginOptions::default()
+    };
+    let mut identities = Vec::new();
+    for options in [LoginOptions::default(), whole] {
+        let issued = auth
+            .issue_token(AuthPrincipal::new("alice"), options)
+            .await
+            .unwrap();
+        let token = issued.token.expose_secret();
+        identities.push(auth.authenticate_token(token).await.unwrap());
+    }
+    let access = crate::scope::ScopedAccess::new(SharedGuardAccess::new(Staff), Arc::new(auth));
+
+    for _ in 0..3 {
+        let grants = access.grants(&identities[0]).await.unwrap();
+        assert_eq!(grants, Grants::default());
+    }
+    assert!(access
+        .grants(&identities[1])
+        .await
+        .unwrap()
+        .has_role("admin"));
+    let logged = capture.containing("token has no abilities");
+    let [event] = logged.as_slice() else {
+        panic!("expected one log for three checks: {logged:?}");
+    };
+    assert_eq!(event["level"], "WARN");
+    assert_eq!(event["guard"], "user");
+    assert!(event["message"].contains("LoginOptions"), "{event:?}");
 }
 
 /// 签发时已校验主体，存储交回的记录组不成身份只能是记录损坏。

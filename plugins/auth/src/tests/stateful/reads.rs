@@ -134,10 +134,7 @@ async fn scoped_grants_read_the_record_once_without_the_validator() {
         .unwrap();
     store.loads.store(0, Ordering::SeqCst);
     checks.0.store(0, Ordering::SeqCst);
-    let access = crate::scope::ScopedAccess {
-        inner: SharedGuardAccess::new(Reports),
-        sessions: Arc::new(auth),
-    };
+    let access = crate::scope::ScopedAccess::new(SharedGuardAccess::new(Reports), Arc::new(auth));
     let grants = access.grants(&identity).await.unwrap();
     assert_eq!(grants.permissions().collect::<Vec<_>>(), ["report.view"]);
     assert_eq!(grants.roles().count(), 0);

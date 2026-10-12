@@ -234,7 +234,7 @@ session 也存进这个库时，features 加 `session`（它与 `seaorm-postgres
 
 本篇 `src/auth.rs` 里的 `Roles` 是角色与权限的来源：它实现 `kxed::access::GuardAccess`，按身份返回 `Grants`，即角色与权限两组名字，这里 alice 是 `admin`，两人都有 `report.view`。`main.rs` 在 `AuthPlugin` 上用 `with_access` 注册它；漏写时任何身份都没有角色与权限，检查一律返回 403，日志里有一条 `guard has no GuardAccess source` 的 warn。
 
-登录时 `LoginOptions` 的 `abilities` 写 `["*"]`，token 才带上账户的全部角色与权限。`abilities` 是这个 token 能用的权限上限：只列出部分权限的 token 只在这些权限内生效，没有角色；留空时什么都没有，`/me/reports` 对它返回 403。
+登录时 `LoginOptions` 的 `abilities` 写 `["*"]`，token 才带上账户的全部角色与权限。`abilities` 是这个 token 能用的权限上限：只列出部分权限的 token 只在这些权限内生效，没有角色；留空时什么都没有，`/me/reports` 对它返回 403，日志里有一条 `token has no abilities` 的 warn（每个 guard 只写一次）。
 
 handler 里只判一项时写 `ctx.require_role("admin").await?`。要判多项时像 `reports` 那样先取一次 `grants()`，再在本地逐项判断，来源只调用一次。缺少时返回 403 `forbidden`，没有登录返回 401。要在解析请求体之前就按角色拒绝，把这次检查写进提取器放在参数首位，写法见 [full-backend 的 `Operator`](../../examples/full-backend/src/access.rs)。
 

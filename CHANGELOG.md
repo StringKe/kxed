@@ -404,6 +404,7 @@
 - `DeadLetterPage`、`DeadLetter`、`DeadLetterFailure`、`DeadLetterReplay` 与 `TaskBacklog` 实现 `Serialize`，运维路由直接返回 `Json(page)`。
 - `kxed::plugins::seaorm::async_trait`（`seaorm-migration`）：实现 SeaORM 的 `MigrationTrait`、`MigratorTrait` 用的短路径。
 - `kxed_session_sweep_failures_total` 与 `SessionMetrics::sweep_failures()`：进程内 `SqlSessionStore` 过期行清理失败的累计次数，含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的 store。
+- 空 abilities 的 token 把账户的角色与权限全部收掉时，每个 guard 写一条 warn `token has no abilities ..`，指向 `LoginOptions::abilities`。
 - 示例 fly-tenant、plugin-stack、search 与 resident-sql 的迁移实现了 `down`，`migrate down` 在这些示例上可用。
 
 ### 变更

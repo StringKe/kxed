@@ -171,7 +171,7 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 
 绑定认证 key 时同时调用 Session 的 `mark_authenticated`，登录后的 cookie record 属于已登录类别：SessionStore 的匿名容量淘汰与 `session.anonymous.ttl` 不作用于它，未认证请求批量新建 session 不能把已登录用户挤出；改绑失败使 cookie 上不再有任何 guard 登录时移除该标记，record 回到匿名类别。不签发记录也要轮换 cookie ID 时（例如进入二次验证前）调用 `cycle_session(session)`，各 guard 已有的登录按同一顺序迁移，`change_session_tenant` 的轮换也一样；直接调用 `Session::cycle_id` 会先删除旧 ID 且不改绑，其他 guard 的登录随之失效。
 
-`LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空，`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。
+`LoginOptions` 提供 device、abilities、有效期、闲置超时与登录策略。device 最多 128 bytes，abilities 最多 64 条，每条最多 128 bytes，拒绝重复或空值。默认 abilities 为空；这样的 token 收掉账户已有的角色与权限时，每个 guard 写一次 warn `token has no abilities ..`。`allows(identity, ability)` 只有显式能力或 `*` 才返回 true。
 
 有状态 token 的 abilities 是账户权限的上限，所有授权检查都受它约束。`AuthGuards::token_scope(identity)` 先完整校验认证记录与账户（validator 判为失效时返回 `Revoked`），再给出身份的范围，调用方不必先复查身份。`GuardAccessRegistry` 里的包装只读一次记录取范围、不调用 validator，经 `AppCtx` 与 `AuthorizationPlugin` 调用时身份已在同一次操作里校验过；直接调用 `GuardAccessRegistry::grants` 的代码先复查身份：
 
