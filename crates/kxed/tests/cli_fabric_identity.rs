@@ -64,11 +64,41 @@ fn deployment(directory: &Path) -> ConfigLoader {
         .unwrap()
 }
 
+/// 同一份部署写在配置文件里：真实部署的值来自文件层与环境变量层，都排在命令进程写入的 override 层之前。
+fn deployment_from_files(directory: &Path) -> ConfigLoader {
+    let tasks = directory.join("tasks.sqlite");
+    let config = directory.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let fabric = format!(
+        "psk = \"{CLUSTER_PSK}\"\npsk_accept = \"{PREVIOUS_PSK}\"\npod_ip = \"10.0.1.10\"\n\
+         seeds = [\"10.0.1.11:7901\"]\n\n\
+         [cluster]\nbind = \"0.0.0.0:7900\"\nadvertise = \"{ADVERTISE}\"\n\n\
+         [gossip]\nbind = \"0.0.0.0:7901\"\nadvertise = \"10.0.1.10:7901\"\n\n\
+         [placement]\nexpected_nodes = 3\n"
+    );
+    std::fs::write(config.join("fabric.toml"), fabric).unwrap();
+    ConfigLoader::testing()
+        .config_dir(config)
+        .read_files(true)
+        .with_override(
+            "tasks.storage.url",
+            format!("sqlite://{}?mode=rwc", tasks.display()),
+        )
+        .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
+        .unwrap()
+}
+
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn a_command_process_drops_the_cluster_key_and_advertise_of_the_deployment() {
     let directory = tempfile::tempdir().unwrap();
+    for deployment in [deployment, deployment_from_files] {
+        dropped_by_the_command_process(directory.path(), deployment).await;
+    }
+}
+
+async fn dropped_by_the_command_process(directory: &Path, deployment: fn(&Path) -> ConfigLoader) {
     // 前提：这份部署配置本身解析出集群 PSK、接受钥与回环之外的 advertise。
-    let deployed = deployment(directory.path()).load().unwrap();
+    let deployed = deployment(directory).load().unwrap();
     let deployed = FabricConfig::from_repository(&deployed).unwrap();
     let cluster = deployed.psk.as_ref().expect("the deployment has a PSK");
     assert_eq!(cluster.primary.expose_secret(), CLUSTER_PSK);
@@ -78,7 +108,7 @@ async fn a_command_process_drops_the_cluster_key_and_advertise_of_the_deployment
 
     let outcome = App::new()
         .without_logging()
-        .config(deployment(directory.path()))
+        .config(deployment(directory))
         .call(["fabric", "identity", "--json"])
         .await;
     assert_eq!(outcome.code, 0, "{}", outcome.stderr);
