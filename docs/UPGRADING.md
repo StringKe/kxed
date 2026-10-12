@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes) |
 
 ## dependency-patches
 
@@ -4517,6 +4517,37 @@ router.route("/notes", post(create));
 ```
 
 迁移：依赖「只包前面的方法」的写法拆成两次 `route` 登记同一路径；依赖执行顺序的两个 `layer` 交换书写顺序。
+
+## fly-admin-outcomes
+
+引入提交：Unreleased
+
+`AccountAdmin::remove_member` 的返回类型从 `Result<(), AccountError>` 改为 `Result<bool, AccountError>`，`true` 表示删掉了成员关系；`AccountAdminRef` 与 `FlyAdmin` 的同名方法同样返回 `bool`。
+
+| 命令 | 变化 |
+|---|---|
+| `fly member remove` | 账户不是这个租户的成员（含写错的租户 id）时以 1 退出并报 `user <name> is not a member of tenant <tenant>`，在确认提示之前；此前输出 `removed: true` 并以 0 退出 |
+| `fly tenant create` | 输出 `tenant`、`name`、`changed`；租户已存在且名字相同时 `changed` 为 `false`，名字不同时以 1 退出（`--json` 的 code 是 `fly_tenant_name_differs`），不改名 |
+| `fly totp import` | 成为破坏性命令：终端上先确认，没有终端时要带 `--force` |
+
+```bash
+rg -n 'fn remove_member|\.remove_member\(' -g '*.rs'
+rg -n 'fly (totp import|member remove|tenant create)' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```bash
+./app fly totp import alice < secret.txt
+```
+
+改后：
+
+```bash
+./app fly totp import alice --force < secret.txt
+```
+
+迁移：自己实现 `AccountAdmin` 的 service 按受影响行数返回 `bool`，调用方不关心结果时忽略返回值。靠 `fly member remove` 幂等重跑的脚本把退出码 1 加 `is not a member` 当作已移出；`fly totp import` 的脚本补 `--force`。
 
 ## dead-purge-bounded
 

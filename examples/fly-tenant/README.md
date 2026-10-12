@@ -32,7 +32,7 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 ## 运维命令
 
-注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 `seed`：
+注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 `seed`。`fly tenant create` 遇到已存在且名字相同的租户时输出 `changed: false`；名字不同以 1 退出，不改名：
 
 ```bash
 target/debug/kxed-fly-tenant fly tenant create initech "Initech"
@@ -45,7 +45,7 @@ target/debug/kxed-fly-tenant fly totp reset dave
 target/debug/kxed-fly-tenant fly user disable bob
 ```
 
-密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与下文的启动命令读同一组 `KXED__` 变量。`tests/commands.rs` 用真实进程覆盖它们。
+密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与下文的启动命令读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
 
 ## 规则
 
@@ -122,7 +122,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 - `src/main.rs`：配置、`SeaOrmAccountService` 构造、Panel 文案目录与注册、插件组装。不连库的 `SecurityPlugin` 与 `LivecellPlugin` 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP）；账户 service 要拿着连接与 `totp_key` 才能构造，所以 `App::plugins_with` 的闭包连库后返回 `SeaOrmPlugin::from_connection(..).migrate(..)` 与 `FlyAccountPlugin::database`，后者同时承担 Session 与 Auth，审计 id 类型取 `audit.actor_id_type`，Panel 经 `LivecellRuntime` 句柄注册。闭包在服务进程与每条启动档命令里都执行，里面只连库与构造，不迁移也不写数据；`routes` 这类离线命令不执行闭包，所以不列出 `/account/*` 账户路由，限制见 [FLY-GUIDE 的接线](../../docs/FLY-GUIDE.md#接线)。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
 - `src/seed.rs`：`seed` 命令，写入种子租户、账户与成员关系；`FlyAccounts::require_admin()` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
-- `tests/commands.rs`：`migrate`、`seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝与没有种子密码时的 `seed`。
+- `tests/commands/`：`migrate`（含 `migrate down`）、`seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝与没有种子密码时的 `seed`。
 - `src/roles.rs`：`MemberRoles` 把当前租户的成员角色接成 `GuardAccess`，经 `FlyAccountPlugin::database(..).with_access` 注册，应用新增的 handler 里写 `ctx.require_role("admin").await?` 判的就是当前租户的成员角色，每次重读成员表；同文件的用例覆盖 admin 放行、member 与其他租户 403。示例自带的订单规则不经它：Resource 的写操作拿到的是 `Viewer`，admin 判定写在 `src/orders/store.rs` 的写语句里，与写入同一条 SQL 生效。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。

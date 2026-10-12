@@ -54,15 +54,15 @@ impl SeaOrmAccountService {
             .map_err(unavailable)
     }
 
-    /// 撤销后该账户在这个租户下的 session 在下一次校验时失效。
-    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AccountError> {
-        membership::Entity::delete_many()
+    /// 撤销后该账户在这个租户下的 session 在下一次校验时失效。返回是否删掉了成员关系，本来不是成员时为 `false`。
+    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<bool, AccountError> {
+        let deleted = membership::Entity::delete_many()
             .filter(membership::Column::UserId.eq(user))
             .filter(membership::Column::TenantId.eq(tenant))
             .exec(&self.db)
             .await
-            .map(drop)
-            .map_err(unavailable)
+            .map_err(unavailable)?;
+        Ok(deleted.rows_affected > 0)
     }
 
     /// 没有成员关系返回 `None`。业务 service 每次操作都应重新读取。

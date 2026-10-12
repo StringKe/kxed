@@ -153,7 +153,7 @@ impl AccountAdmin for SeaOrmAccountService {
         Self::set_role(self, user, tenant, role).await
     }
 
-    async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AccountError> {
+    async fn remove_member(&self, user: i64, tenant: &str) -> Result<bool, AccountError> {
         Self::remove_member(self, user, tenant).await
     }
 

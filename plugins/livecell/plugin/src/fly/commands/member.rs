@@ -1,4 +1,4 @@
-use super::{accounts, require_user};
+use super::accounts;
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
@@ -111,15 +111,24 @@ struct MemberRemove {
 }
 
 impl Command for MemberRemove {
+    /// 写错的用户名、写错的租户 id 与本来就不是成员的账户，都在确认提示之前以 404 结束。
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        require_user(ctx, &self.username).await
+        let accounts = accounts(ctx)?;
+        let admin = accounts.require_admin()?;
+        let user = admin.require_user(&self.username).await?;
+        let role = admin.role(user, &self.tenant).await?;
+        role.map(drop)
+            .ok_or_else(|| not_a_member(&self.username, &self.tenant))
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
-        admin.remove_member(user, &self.tenant).await?;
+        // `check` 之后成员关系可能已被另一条命令移除：没有删到行就不报 `removed`。
+        if !admin.remove_member(user, &self.tenant).await? {
+            return Err(not_a_member(&self.username, &self.tenant));
+        }
         Ok(Record::new()
             .field("user", user)
             .field("tenant", self.tenant)

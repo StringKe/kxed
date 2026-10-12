@@ -16,7 +16,7 @@ trait ErasedAccountAdmin: Send + Sync {
     fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>;
     fn add_member<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
     fn set_role<'a>(&'a self, user: i64, tenant: &'a str, role: &'a str) -> AdminFuture<'a, ()>;
-    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()>;
+    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, bool>;
     fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
     fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()>;
@@ -67,7 +67,7 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
         Box::pin(AccountAdmin::set_role(self, user, tenant, role))
     }
 
-    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, ()> {
+    fn remove_member<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, bool> {
         Box::pin(AccountAdmin::remove_member(self, user, tenant))
     }
 
@@ -146,7 +146,8 @@ impl<'a> AccountAdminRef<'a> {
         self.0.set_role(user, tenant, role).await
     }
 
-    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AccountError> {
+    /// 返回是否删掉了成员关系；本来不是成员时为 `false`。
+    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<bool, AccountError> {
         self.0.remove_member(user, tenant).await
     }
 

@@ -1,6 +1,9 @@
 //! 运维命令的进程级行为：命令进程不自动迁移，没有终端时密码与 TOTP 密钥从 stdin 读、破坏性命令要带 `--force`，
 //! 内存库上的命令被拒绝。用真实进程验证，stdin、确认规则与退出码都是进程级的行为。
 
+mod members;
+mod totp;
+
 use kxed::serde_json::Value;
 use std::io::Write;
 use std::path::Path;
@@ -8,7 +11,6 @@ use std::process::{Command, Output, Stdio};
 use tempfile::TempDir;
 
 const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
-const SECRET: &str = "JBSWY3DPEHPK3PXP";
 const PASSWORD: &str = "erin-opens-an-account";
 const SEED_PASSWORD: (&str, &str) = ("KXED__FLY_TENANT__SEED_PASSWORD", "correct-horse-battery");
 
@@ -117,63 +119,6 @@ fn a_command_process_does_not_migrate_until_asked() {
     refused(&app(directory.path(), &show, ""), 1, "bob");
 }
 
-#[test]
-fn a_tenant_an_account_and_its_membership_are_created_from_the_command_line() {
-    let directory = migrated();
-    let run = |args: &[&str], stdin: &str| app(directory.path(), args, stdin);
-    let tenant = json(&run(
-        &["fly", "tenant", "create", "initech", "Initech", "--json"],
-        "",
-    ));
-    assert_eq!(tenant["tenant"], "initech", "{tenant}");
-    json(&run(
-        &["fly", "tenant", "create", "initech", "Renamed", "--json"],
-        "",
-    ));
-
-    let create = ["fly", "user", "create", "erin", "--json"];
-    refused(&run(&create, ""), 64, "pipe the password");
-    refused(&run(&create, "short\n"), 1, "at least 12 characters");
-    let created = run(&create, &format!("{PASSWORD}\n"));
-    let erin = json(&created);
-    assert!(erin["user"].is_i64(), "{erin}");
-    assert_eq!(erin["username"], "erin", "{erin}");
-    assert!(!text(&created.stderr).contains(PASSWORD));
-    // 用户名占用在读密码之前就报出，不带密码长度的说法。
-    let taken = run(&create, "");
-    refused(&taken, 1, "already taken");
-    assert!(!text(&taken.stderr).contains("characters"));
-    refused(&run(&["fly", "user", "create", "e\trin"], ""), 1, "control");
-
-    let member = |verb: &'static str, tenant: &'static str, role: &'static str| {
-        run(&["fly", "member", verb, "erin", tenant, role, "--json"], "")
-    };
-    let added = json(&member("add", "initech", "admin"));
-    assert_eq!(added["user"], erin["user"], "{added}");
-    assert_eq!(added["role"], "admin", "{added}");
-    assert_eq!(added["changed"], true, "{added}");
-    assert_eq!(json(&member("add", "initech", "admin"))["changed"], false);
-    // 已有成员保留原角色：请求别的角色不报成功，报错给出改角色的命令。
-    let differs = member("add", "initech", "member");
-    refused(&differs, 1, "fly member role erin initech member");
-    assert!(differs.stdout.is_empty(), "{}", text(&differs.stdout));
-    let show = ["fly", "member", "show", "erin", "initech", "--json"];
-    assert_eq!(json(&run(&show, ""))["role"], "admin");
-    let changed = json(&member("role", "initech", "member"));
-    assert_eq!(changed["role"], "member", "{changed}");
-    assert_eq!(changed["changed"], true, "{changed}");
-    assert_eq!(json(&run(&show, ""))["role"], "member");
-    refused(&member("role", "globex", "admin"), 1, "not a member");
-    // 拼错的租户 id 不留下成员关系。
-    let missing = "tenant initechh does not exist";
-    refused(&member("add", "initechh", "admin"), 1, missing);
-    refused(
-        &run(&["fly", "member", "add", "nobody", "initech", "admin"], ""),
-        1,
-        "nobody",
-    );
-}
-
 /// 重置是破坏性命令：没有终端时新密码占用 stdin，无处确认，要带 `--force`。
 #[test]
 fn an_administrator_resets_a_password_from_stdin() {
@@ -202,61 +147,6 @@ fn an_administrator_resets_a_password_from_stdin() {
         1,
         "nobody",
     );
-}
-
-#[test]
-fn a_piped_secret_is_imported_without_force() {
-    let directory = seeded();
-    let imported = app(
-        directory.path(),
-        &["fly", "totp", "import", "alice", "--json"],
-        &format!("{SECRET}\n"),
-    );
-    let result = json(&imported);
-    assert_eq!(result["imported"], true, "{result}");
-    assert!(result["user"].is_i64(), "{result}");
-    assert!(!text(&imported.stderr).contains(SECRET));
-
-    let unknown = app(
-        directory.path(),
-        &["fly", "totp", "import", "nobody"],
-        &format!("{SECRET}\n"),
-    );
-    refused(&unknown, 1, "nobody");
-}
-
-#[test]
-fn a_missing_or_malformed_secret_is_a_usage_error() {
-    let directory = seeded();
-    let import = ["fly", "totp", "import", "alice"];
-    refused(
-        &app(directory.path(), &import, ""),
-        64,
-        "pipe the base32 TOTP secret",
-    );
-    refused(
-        &app(directory.path(), &import, "not base32!\n"),
-        64,
-        "base32",
-    );
-}
-
-/// 移出成员仍是破坏性命令：没有终端时不带 `--force` 不执行。
-#[test]
-fn removing_a_member_still_needs_force_without_a_terminal() {
-    let directory = seeded();
-    let run = |args: &[&str]| app(directory.path(), args, "");
-    refused(
-        &run(&["fly", "member", "remove", "bob", "acme"]),
-        64,
-        "--force",
-    );
-    let shown = json(&run(&["fly", "member", "show", "bob", "acme", "--json"]));
-    assert_eq!(shown["role"], "member", "{shown}");
-    let removed = json(&run(&[
-        "fly", "member", "remove", "bob", "acme", "--force", "--json",
-    ]));
-    assert_eq!(removed["removed"], true, "{removed}");
 }
 
 /// 按用户名查到的 `user` 就是 `auth sessions`、`auth revoke` 要的 subject；列表按 id 分页，还有下一页时 `next` 是续接的 id。
@@ -311,20 +201,6 @@ fn an_account_is_disabled_and_enabled_again() {
     let enabled = json(&run(&["fly", "user", "enable", "bob", "--json"]));
     assert_eq!(enabled["disabled"], false, "{enabled}");
     refused(&run(&["fly", "user", "enable", "nobody"]), 1, "nobody");
-}
-
-/// 丢了验证器与恢复码的账户由管理员清除第二因素，清除要确认。
-#[test]
-fn a_lost_second_factor_is_cleared_with_force() {
-    let directory = seeded();
-    let run = |args: &[&str]| app(directory.path(), args, "");
-    refused(&run(&["fly", "totp", "reset", "dave"]), 64, "--force");
-    let shown = json(&run(&["fly", "user", "show", "dave", "--json"]));
-    assert_eq!(shown["totp"], true, "{shown}");
-    let reset = json(&run(&["fly", "totp", "reset", "dave", "--force", "--json"]));
-    assert_eq!(reset["reset"], true, "{reset}");
-    let shown = json(&run(&["fly", "user", "show", "dave", "--json"]));
-    assert_eq!(shown["totp"], false, "{shown}");
 }
 
 /// 内存库只在命令进程自己这里：迁移、开户与播种都以 69 拒绝，不在随进程消失的库上报成功。

@@ -178,7 +178,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 | 命令 | 作用 | 输入 |
 | --- | --- | --- |
-| `fly tenant create <id> <name>` | 建租户；租户已存在时保留原名，以 0 退出 | 无 |
+| `fly tenant create <id> <name>` | 建租户，输出 `tenant`、`name` 与 `changed`；租户已存在且名字相同时 `changed` 为 false，以 0 退出；名字不同时不改名、以 1 退出（`--json` 的 code 是 `fly_tenant_name_differs`） | 无 |
 | `fly user create <username> [--display-name <name>]` | 建账户并输出账户 id；显示名缺省取用户名 | 密码 |
 | `fly user show <username>` | 输出账户 id（`user`）、用户名、显示名、是否停用与是否启用 TOTP；`user` 就是 `auth sessions` 与 `auth revoke` 要的 subject | 无 |
 | `fly user list [--after <id>] [--limit <n>]` | 按 id 升序列出账户，缺省 100 个、至多 1000 个；后面还有账户时结果带 `next`（`--json` 是 `{items, next}`），把它传给 `--after` | 无 |
@@ -187,9 +187,9 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 | `fly user enable <username>` | 让停用的账户重新可以登录；停用前的会话不恢复 | 无 |
 | `fly member add <username> <tenant> <role>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_differs`） | 无 |
 | `fly member role <username> <tenant> <role>` | 改已有成员的角色并输出 `changed`，新角色在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
-| `fly member remove <username> <tenant>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；破坏性命令 | 无 |
+| `fly member remove <username> <tenant>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；账户不是这个租户的成员（含写错的租户 id）时以 1 退出，在确认提示之前；破坏性命令 | 无 |
 | `fly member show <username> <tenant>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 无 |
-| `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话 | base32 密钥 |
+| `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话；破坏性命令 | base32 密钥 |
 | `fly totp reset <username>` | 清除 TOTP 密钥与恢复码并结束这个账户的会话，之后只凭密码登录；破坏性命令 | 无 |
 
 认证不发邮件，这组命令是账户恢复的唯一通道：忘记密码用 `fly user password`；丢了验证器又用完恢复码用 `fly totp reset`，用户再登录后在账户页重新启用 TOTP；离职或被盗的账户用 `fly user disable`。执行前先在带外确认申请人的身份，命令本身不做这项核对。
@@ -219,6 +219,7 @@ pass show app/alice | ./app fly user create alice
 | 用户名或显示名为空、首尾有空白、超过 80 个字符或含控制字符 | `the username or display name is empty, starts or ends with a space, is longer than 80 characters, or contains control characters` | 1 |
 | `fly member add` 的账户已是成员而角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，后接改角色的 `fly member role` 命令（code `fly_role_differs`） | 1 |
 | 租户不存在（`fly member add`） | `tenant <id> does not exist` | 1 |
+| `fly tenant create` 的租户已存在而名字不同 | `tenant <id> already exists with the name "<name>"; nothing was changed`（code `fly_tenant_name_differs`） | 1 |
 | 账户不存在，或账户不是这个租户的成员 | `user <name> does not exist`、`user <name> is not a member of tenant <tenant>` | 1 |
 | 账户存储不可用，包括账户表还没建或缺列 | `Account service unavailable; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)` | 69 |
 | `database.url` 是 SQLite 内存库（开了 `livecell-fly-seaorm` 并注册 `SeaOrmPlugin` 时判定） | `the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data` | 69 |
@@ -231,7 +232,7 @@ pass show app/alice | ./app fly user create alice
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
 | `FlyAdmin` | 写自己的账户命令的应用 | 用 `FlyAccounts::require_admin()` 取得，方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份状态码映射，退出码因此相同（`Denied` 404，`Conflict` 与 `UsernameTaken` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`Unavailable` 503 即退出码 69）；`account_error_of` 留给直接持有 `AccountService` 的调用方。目标账户是否存在这类校验写在 `Command::check` 里，`fly user password`、`fly user disable`、`fly member remove` 与 `fly totp reset` 因此先报账户不存在，再要求确认。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
+应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份状态码映射，退出码因此相同（`Denied` 404，`Conflict` 与 `UsernameTaken` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`Unavailable` 503 即退出码 69）；`account_error_of` 留给直接持有 `AccountService` 的调用方。目标账户是否存在这类校验写在 `Command::check` 里，`fly user password`、`fly user disable`、`fly totp import` 与 `fly totp reset` 因此先报账户不存在，再要求确认；`fly member remove` 的 `check` 先报账户不存在或不是成员。`fly totp import` 在脚本里写 `./app fly totp import alice --force < secret.txt`。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
 
 ## Resource 与页面
 

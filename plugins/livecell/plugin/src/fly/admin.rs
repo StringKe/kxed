@@ -39,7 +39,7 @@ impl FlyAdmin<'_> {
         self.0.min_password_chars()
     }
 
-    /// 租户已存在时保留原名。
+    /// 租户已存在时保留原名；要知道生效的名字用 [`Self::require_tenant`] 回读。
     pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AppErr> {
         let created = self.0.create_tenant(id, name).await;
         created.map_err(|error| self.failure(error))
@@ -111,7 +111,8 @@ impl FlyAdmin<'_> {
         updated.map_err(|error| self.failure(error))
     }
 
-    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<(), AppErr> {
+    /// 返回是否删掉了成员关系：本来不是成员（含写错的租户 id）时为 `false`，什么都不改。
+    pub async fn remove_member(&self, user: i64, tenant: &str) -> Result<bool, AppErr> {
         let removed = self.0.remove_member(user, tenant).await;
         removed.map_err(|error| self.failure(error))
     }

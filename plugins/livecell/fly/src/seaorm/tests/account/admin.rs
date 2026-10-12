@@ -48,8 +48,11 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         Err(AccountError::Denied)
     );
     assert_eq!(admin.role(erin, "globex").await.unwrap(), None);
-    admin.remove_member(erin, "initech").await.unwrap();
+    // 写错的租户与已经移出的成员都如实报告没有删掉任何行。
+    assert_eq!(admin.remove_member(erin, "initehc").await, Ok(false));
+    assert_eq!(admin.remove_member(erin, "initech").await, Ok(true));
     assert_eq!(admin.role(erin, "initech").await.unwrap(), None);
+    assert_eq!(admin.remove_member(erin, "initech").await, Ok(false));
     let secret = decode_totp_secret("mzxw 6ytb oi======").expect("RFC 4648 base32");
     assert_eq!(secret, b"foobar");
     assert_eq!(decode_totp_secret("not base32!"), None);

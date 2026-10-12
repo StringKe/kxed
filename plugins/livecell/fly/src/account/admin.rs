@@ -96,11 +96,13 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
+    /// 返回是否删掉了成员关系：账户本来不是这个租户的成员（含写错的租户 id）时返回 `Ok(false)`，什么都不改。
+    /// 撤销后该账户在这个租户下的 session 在下一次校验时失效。
     fn remove_member(
         &self,
         user: i64,
         tenant: &str,
-    ) -> impl Future<Output = Result<(), AccountError>> + Send;
+    ) -> impl Future<Output = Result<bool, AccountError>> + Send;
 
     fn role(
         &self,

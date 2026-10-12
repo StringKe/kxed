@@ -150,7 +150,7 @@ order  7
 | `fly user show`、`fly user list` | `FlyAccountPlugin` | 按用户名查看账户（输出的 `user` 是 `auth sessions`、`auth revoke` 的 subject），按 id 分页列出账户，结果带 `next` 时把它传给 `--after` |
 | `fly user password`、`fly user disable`、`fly user enable` | `FlyAccountPlugin` | 不校验当前密码重置密码，停用账户，重新启用；前两条是破坏性命令 |
 | `fly member add`、`fly member role`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 把账户加入已存在的租户、改成员角色、移出租户、查看角色；`fly member remove` 是破坏性命令 |
-| `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入旧系统已绑定的 TOTP 密钥（base32），清除丢失的第二因素；`fly totp reset` 是破坏性命令 |
+| `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入旧系统已绑定的 TOTP 密钥（base32），清除丢失的第二因素；两条都是破坏性命令 |
 
 两张表由 `docs-check` 按代码里的命令声明逐条核对。
 

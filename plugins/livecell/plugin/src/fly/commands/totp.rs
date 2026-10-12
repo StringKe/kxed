@@ -4,12 +4,14 @@ use kxed_core::command::{usage_error, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use kxed_livecell_fly::account::decode_totp_secret;
 
+/// 迁入会覆盖已绑定的密钥、清掉恢复码并结束会话，无法撤回，所以是 `destructive`：终端上先确认再提示密钥，管道下密钥占用 stdin，要带 `--force`。
 #[derive(Command)]
 #[command(
     name = "fly totp import",
+    destructive,
     plugin = FlyAccountPlugin,
     about = "Import a TOTP secret an older system already bound (base32; prompted on a terminal, otherwise the first line of stdin)",
-    long_about = "The import clears the recovery codes and ends the sessions of the account. On a terminal the secret is prompted for without echo. In a script, redirect it from a file or a password manager: app fly totp import alice < secret.txt. Do not echo a literal secret; it would stay in the shell history."
+    long_about = "The import replaces the TOTP secret the account already has, clears its recovery codes and ends its sessions. On a terminal the command asks for confirmation, then prompts for the secret without echo. In a script the secret is the first line of stdin and --force is required; redirect it from a file or a password manager: app fly totp import alice --force < secret.txt. Do not echo a literal secret; it would stay in the shell history."
 )]
 struct TotpImport {
     #[arg(help = "Login username")]
@@ -17,6 +19,10 @@ struct TotpImport {
 }
 
 impl Command for TotpImport {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        require_user(ctx, &self.username).await
+    }
+
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;

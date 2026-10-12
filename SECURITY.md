@@ -73,7 +73,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 | 项 | 边界 |
 |---|---|
-| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly member add`、`fly member role`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
+| 账户与认证记录 | `fly user create`、`fly user password`、`fly user disable`、`fly member add`、`fly member role`、`fly totp import` 与 `fly totp reset` 不校验任何现有凭据，就能开户、重置密码、停用账户、把账户加进租户并指定或改掉角色、替换第二因素；`fly totp import` 与 `fly totp reset` 都是破坏性命令，`fly totp reset` 等于无凭据移除一个账户的第二因素，之后只凭密码就能登录；`auth revoke` 撤销一个主体的全部 token 与 session。密码与 TOTP 密钥在终端上不回显地提示输入，没有终端时从 stdin 读，都不进 argv，见 [账户运维命令](docs/FLY.md#账户运维命令) |
 | 数据 | `migrate down` 回滚迁移，`task dead purge` 删除死信，`task cancel`、`task dead retry` 与 `cron run` 改变 Task 的执行；应用自己写的命令能做命令体里的任何事 |
 | 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth sessions` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
 | 破坏性命令的确认 | 终端上确认一次，提示带环境名与完整命令行；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
