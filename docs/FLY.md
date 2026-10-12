@@ -174,7 +174,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 ### 账户运维命令
 
-注册了 `FlyAccountPlugin`（`new` 与 `database` 两个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、查询与停用账户、重置密码、管理成员、迁入与清除 TOTP。写入经 `AccountService::admin()` 返回的 `AccountAdmin`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`、退出码）见[运维命令教程](guide/09-commands.md)。
+注册了 `FlyAccountPlugin`（`new` 与 `database` 两个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、查询与停用账户、重置密码、管理成员、迁入与清除 TOTP。写入经 `AccountService::admin()` 返回的 `AccountAdminRef`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`）见[运维命令教程](guide/09-commands.md)；表里的「以 1 退出」指进程退出码，取值见 [SPEC 第 2 节的退出码表](SPEC.md#2-应用依赖和入口)。
 
 | 命令 | 作用 | 输入 |
 | --- | --- | --- |
@@ -185,8 +185,8 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 | `fly user password <username>` | 不校验当前密码，重置密码并更换安全戳，这个账户的会话在下一次校验时失效；破坏性命令 | 新密码 |
 | `fly user disable <username>` | 停用账户：不能再登录，已有会话在下一次校验时失效，成员关系与数据保留；破坏性命令 | 无 |
 | `fly user enable <username>` | 让停用的账户重新可以登录；停用前的会话不恢复 | 无 |
-| `fly member add <username> <tenant> <role>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户不存在是 404；已是成员且角色相同时 `changed` 为 false，角色不同以 409 退出、什么都不改 | 无 |
-| `fly member role <username> <tenant> <role>` | 改已有成员的角色并输出 `changed`，新角色在这个账户的下一次校验时生效；不是成员是 404。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
+| `fly member add <username> <tenant> <role>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_differs`） | 无 |
+| `fly member role <username> <tenant> <role>` | 改已有成员的角色并输出 `changed`，新角色在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
 | `fly member remove <username> <tenant>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；破坏性命令 | 无 |
 | `fly member show <username> <tenant>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 无 |
 | `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话 | base32 密钥 |
@@ -194,7 +194,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 认证不发邮件，这组命令是账户恢复的唯一通道：忘记密码用 `fly user password`；丢了验证器又用完恢复码用 `fly totp reset`，用户再登录后在账户页重新启用 TOTP；离职或被盗的账户用 `fly user disable`。执行前先在带外确认申请人的身份，命令本身不做这项核对。
 
-密码与 TOTP 密钥不接受命令行参数，日志与输出里不出现。在终端上直接运行，命令不回显地提示输入，密码输两次并比对。提示写 stderr，与破坏性命令的确认提示用同一判定：stdin 是终端而 stderr 被重定向时提示不可见，命令以 64 退出，不读输入：
+密码与 TOTP 密钥不接受命令行参数，日志与输出里不出现。在终端上直接运行，命令不回显地提示输入，密码输两次并比对。回显在提示出现之后才关闭，所以按提示逐个输入，不预先键入或一次粘贴多行，见 [已知问题](KNOWN-ISSUES.md#未修复缺陷)的 `fly-prompt-typeahead-echo`。提示写 stderr，与破坏性命令的确认提示用同一判定：stdin 是终端而 stderr 被重定向时提示不可见，命令以 64 退出，不读输入：
 
 ```bash
 ./app fly user create alice
@@ -223,7 +223,15 @@ pass show app/alice | ./app fly user create alice
 | 账户存储不可用，包括账户表还没建或缺列 | `Account service unavailable; the warn log names the cause, and a missing table or column means the migrations have not run (migrate up)` | 69 |
 | `database.url` 是 SQLite 内存库（开了 `livecell-fly-seaorm` 并注册 `SeaOrmPlugin` 时判定） | `the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data` | 69 |
 
-`SeaOrmAccountService` 提供管理面。自己实现 `AccountService` 的应用要支持这组命令时，实现 `AccountAdmin` 并在 `AccountService::admin` 里返回它。应用自己的账户命令用 `FlyAccounts::require_admin()` 取 `FlyAdmin`，它的方法直接返回 `AppErr`，命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。状态码与退出码和这组命令一致（`Denied` 404，`Conflict` 与 `UsernameTaken` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`Unavailable` 503 即退出码 69）；`account_error_of` 留给直接持有 `AccountService` 的调用方。目标账户是否存在这类校验写在 `Command::check` 里，`fly user password`、`fly user disable`、`fly member remove` 与 `fly totp reset` 因此先报账户不存在，再要求确认。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
+`SeaOrmAccountService` 提供管理面。管理面有三个名字，各在一层：
+
+| 名字 | 谁用它 | 写法 |
+| --- | --- | --- |
+| `AccountAdmin` | 自己实现 `AccountService`、要支持这组命令的应用 | 实现这个 trait，方法写成 `async fn` |
+| `AccountAdminRef` | 同一个实现方 | `AccountService::admin` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
+| `FlyAdmin` | 写自己的账户命令的应用 | 用 `FlyAccounts::require_admin()` 取得，方法直接返回 `AppErr` |
+
+应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份状态码映射，退出码因此相同（`Denied` 404，`Conflict` 与 `UsernameTaken` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`Unavailable` 503 即退出码 69）；`account_error_of` 留给直接持有 `AccountService` 的调用方。目标账户是否存在这类校验写在 `Command::check` 里，`fly user password`、`fly user disable`、`fly member remove` 与 `fly totp reset` 因此先报账户不存在，再要求确认。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
 
 ## Resource 与页面
 
