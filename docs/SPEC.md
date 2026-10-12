@@ -240,6 +240,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 - `tasks.execution.enabled`、`tasks.scheduling.enabled`、`residents.hosting.enabled`、`server.public.enabled` 为 `false`。
 - `fabric.seeds` 置空，`fabric.placement.expected_nodes` 与 `quorum` 为 1，`fabric.cluster.bind` 与 `fabric.gossip.bind` 置空，按单进程缺省用进程内随机 key。
 - HTTP 绑定为 `127.0.0.1:0`，不开运维端口与 WebSocket 独立端口，`server.addr_file` 置空。
+- `fabric.psk`、`fabric.psk_accept`、`fabric.cluster.advertise`、`fabric.gossip.advertise` 与 `fabric.pod_ip` 置空：部署配置里的集群 PSK 与 advertise 在命令进程里不生效。
 - `App::cron` 的声明不排程。
 
 进程因此不领取 Task、不扫描 Cron、不承载 Resident、不加入集群。应用自己注册的 plugin 照常启动，并能读到框架 state `CommandProcess`：带后台工作的 plugin 据此在命令进程里不启动（Search 的同步 relay），SeaORM 据此跳过自动迁移，Livecell 不建转发器。

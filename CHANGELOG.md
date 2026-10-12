@@ -570,6 +570,7 @@
 - broadcast 在 Fabric 扇出前被 `admit_tell` 整帧拒绝（envelope 超限、Fabric 已关闭）且有活跃对端时，本机已接纳的部分投递同样计入 `kxed_topic_partial_busy_total`。
 - `SECURITY.md` 与 LIVECELL 第 8 节补充上传文件同源下发规则（`Content-Disposition: attachment`、服务端白名单 `Content-Type`、`nosniff`，内联预览改用 `signed_url`），并写明 `exempt_sources` 默认豁免回环，同机代理后单客户端上限要在代理上配置。
 - `fly totp import` 的写密钥、清恢复码与换安全戳改在同一事务内，删恢复码失败时新密钥不再单独生效。
+- 命令进程不再带部署配置里的 `fabric.psk`、`fabric.psk_accept`、`fabric.cluster.advertise`、`fabric.gossip.advertise` 与 `fabric.pod_ip`：配了集群 PSK 的部署里，命令进程的 Fabric 同样只在回环上用进程内随机 key。
 
 ### 仓库
 

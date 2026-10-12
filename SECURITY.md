@@ -77,7 +77,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 | 数据 | `migrate down` 回滚迁移，`task dead purge` 删除死信，`task cancel`、`task dead retry` 与 `cron run` 改变 Task 的执行；应用自己写的命令能做命令体里的任何事 |
 | 能读到的内容 | `config show` 输出生效的配置：登记为 secret 的键显示 `<redacted>`，没登记的键只按键名与取值形状兜底，未认领的 namespace 只列键名。输出会留在终端与 CI 日志里，应用自定义 section 的 secret 必须登记，规则见 [配置预检](docs/CONFIGURATION.md#配置预检)。`auth sessions` 列出认证记录的 id，不是 token 或 cookie 的值。`stat --remote` 读上文不带认证的 `/stat`，只能从够得着 management 端口的网络执行 |
 | 破坏性命令的确认 | 终端上确认一次，提示带环境名与完整命令行；没有终端时必须带 `--force`。确认只防误操作，不是第二道授权，脚本带上 `--force` 就直接执行。哪些命令属于这一类见 [SPEC 第 2 节](docs/SPEC.md#2-应用依赖和入口) |
-| 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
+| 命令进程 | 不领取 Task、不接公开连接、不加入集群，别的进程连不进它的 Fabric，部署配置里的集群 PSK 与 advertise 在命令进程里被拿掉，监听与 key 见上文后台进程一段和 [`fabric.psk` 的安全属性](#fabricpsk-的安全属性)。EC2 的包装脚本让它带着 `kxed.service` 的沙箱属性运行，容器与 Pod 里的命令继承所在容器的限制 |
 | 终端输出 | 全部文本结果里的控制字符与 Unicode 双向控制符换成 U+FFFD，存储与远端节点返回的内容不能向终端注入转义序列或翻转显示方向。表格与键值结果的单元格连换行与制表符也换掉，账户自己能改的显示名伪造不出另一行记录；`SeaOrmAccountService` 在写入时拒绝含这些字符的用户名与显示名 |
 
 ### 进程内 TLS、压缩与静态文件
@@ -176,7 +176,7 @@ NGINX、Gateway、Ingress 和 stock Caddy 的 TLS 能力不同。stock Caddy 的
 
 `fabric.psk`（`KXED__FABRIC__PSK`，至少 32 字节，按 UTF-8 字节计，常量 `kxed_fabric::MIN_PSK_BYTES`；过短时启动失败，错误不回显密钥）是全集群共享的对称预共享密钥。任一 Fabric bind 或 advertise 不是回环地址时必须配置，否则启动报 `fabric.psk is required when Fabric binds or advertises a non-loopback address`。只有四个端点都在回环的单机部署可以不配，与任何配置的 PSK 都不互通。
 
-没配 `fabric.seeds`、也没显式写 `fabric.cluster.bind` 或 `fabric.gossip.bind` 的单进程（缺省的 N=1 进程与启动档运维命令的命令进程）不会被别的进程当作 seed，启动时用进程内随机生成的 32 字节材料作 key：它仍在回环的内核分配端口上监听 Fabric TCP 与 gossip，但同机进程拿不到这把 key，握手与 gossip 都被拒绝并计入 `kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`。
+没配 `fabric.seeds`、也没显式写 `fabric.cluster.bind` 或 `fabric.gossip.bind` 的单进程（缺省的 N=1 进程与启动档运维命令的命令进程）不会被别的进程当作 seed，启动时用进程内随机生成的 32 字节材料作 key：它仍在回环的内核分配端口上监听 Fabric TCP 与 gossip，但同机进程拿不到这把 key，握手与 gossip 都被拒绝并计入 `kxed_fabric_auth_reject_total`、`kxed_fabric_gossip_auth_reject_total`。命令进程在配了 `fabric.psk` 的部署里同样如此：部署配置里的 `fabric.psk`、`fabric.psk_accept`、advertise 与 `fabric.pod_ip` 在命令进程里被拿掉，它不持有集群 PSK。
 
 配置了 seeds 或显式写了 bind 的进程表示要组网（同机多进程开发与测试 harness 都显式写回环 bind），未配 PSK 时用回环默认 key。回环默认 key 由源码里的公开常量派生，不是秘密：它只防止回环进程误连持 PSK 的集群，不认证同机进程。这类进程信任本机上所有能访问回环的进程：同机任一进程都能用这把 key 加入 mesh，之后与真实成员一样收发 Task、Resident、dispatch 与 Livecell relay 帧。多用户主机、与 sidecar 共享网络命名空间的多容器 Pod，以及同机运行不受信任代码的环境都必须配置 `fabric.psk`。用回环默认 key 的进程第一次观察到远端成员时写一条 warn（target `kxed_fabric::handle::lifecycle::warnings`）。
 

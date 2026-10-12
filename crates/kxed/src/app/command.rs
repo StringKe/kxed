@@ -22,7 +22,7 @@ const DISABLED: [&str; 4] = [
     "server.public.enabled",
 ];
 
-/// 不加入集群：Fabric bind 清空后按缺省单进程用进程内随机 key，HTTP 只开在回环的内核分配端口；
+/// 不加入集群：Fabric bind 清空后只在回环的内核分配端口监听，HTTP 同样只开在回环；
 /// 空串还表示不开运维端口、不写服务进程的地址文件。
 const ISOLATED: [(&str, &str); 6] = [
     ("fabric.seeds", ""),
@@ -31,6 +31,16 @@ const ISOLATED: [(&str, &str); 6] = [
     ("server.http.bind", LOOPBACK_ANY_PORT),
     ("server.management.bind", ""),
     ("server.addr_file", ""),
+];
+
+/// 部署配置里的集群身份一并拿掉：没有 PSK、seeds 与显式 bind 时 Fabric 用进程内随机 key，同机持集群 PSK 的进程连不进来。
+/// advertise 与 `pod_ip` 留着会让回环以外的端点要求 PSK，命令进程反而起不来。这几个键空串不算未设，写成 null。
+const UNSET: [&str; 5] = [
+    "fabric.psk",
+    "fabric.psk_accept",
+    "fabric.cluster.advertise",
+    "fabric.gossip.advertise",
+    "fabric.pod_ip",
 ];
 
 /// seeds 为空时 quorum 只能是 1，部署配置里的 `expected_nodes` 与显式 `quorum` 要一起改成单进程。
@@ -129,6 +139,9 @@ fn command_loader(mut loader: ConfigLoader) -> Result<ConfigLoader, ConfigError>
     }
     for (key, value) in ISOLATED {
         loader = loader.with_override(key, value)?;
+    }
+    for key in UNSET {
+        loader = loader.with_override(key, None::<String>)?;
     }
     for key in SINGLE_NODE {
         loader = loader.with_override(key, 1)?;
