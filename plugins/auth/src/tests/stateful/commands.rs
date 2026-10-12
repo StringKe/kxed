@@ -57,13 +57,25 @@ impl AuthStore for Shared {
     }
 }
 
+/// 与分发器同一次序：`check` 通过后才执行命令体。
 async fn run(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<Output, AppErr> {
     let decl = command_decls()
         .into_iter()
         .find(|decl| decl.path == path)
         .unwrap_or_else(|| panic!("{path:?} is declared"));
     let parsed = (decl.parse)(args).unwrap();
+    (decl.check)(&*parsed, ctx).await?;
     (decl.run)(parsed, ctx.clone()).await
+}
+
+/// 只执行 `check`：分发器在确认提示之前看到的结局。
+async fn check(ctx: &AppCtx, path: &[&str], args: &ParsedArgs) -> Result<(), AppErr> {
+    let decl = command_decls()
+        .into_iter()
+        .find(|decl| decl.path == path)
+        .unwrap_or_else(|| panic!("{path:?} is declared"));
+    let parsed = (decl.parse)(args).unwrap();
+    (decl.check)(&*parsed, ctx).await
 }
 
 fn subject(name: &str) -> ParsedArgs {
@@ -108,6 +120,22 @@ async fn sessions_and_revoke_act_on_one_subject_in_a_shared_store() {
     assert_eq!(left.as_array().unwrap().len(), 1);
     assert_eq!(left[0]["device"], json!("laptop"));
     assert!(left[0]["expires_at_ms"].is_u64());
+    let bob = run(&ctx, &["auth", "sessions"], &subject("bob"))
+        .await
+        .unwrap();
+    assert_eq!(bob.to_json().as_array().unwrap().len(), 1);
+
+    // 写错的 guard 在 `check` 里就结束：确认提示之前，一条记录都没有撤销。
+    let mut mistyped = subject("bob");
+    mistyped.push("guard", "amdin");
+    let error = check(&ctx, &["auth", "revoke"], &mistyped)
+        .await
+        .unwrap_err();
+    assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        error.to_string().contains("amdin is not declared"),
+        "{error}"
+    );
     let bob = run(&ctx, &["auth", "sessions"], &subject("bob"))
         .await
         .unwrap();
