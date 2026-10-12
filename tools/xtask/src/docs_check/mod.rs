@@ -103,7 +103,7 @@ const LAYOUT: &str = "docs/LAYOUT.md";
 
 const RULES: &[&str] = &[
     "docs/LAYOUT.md matches the tree",
-    "Markdown links, anchors, repository paths and feature names resolve",
+    "Markdown links, anchors, repository paths and feature names resolve, and a cited line number falls on a non-blank line of the file",
     "the README patch table covers the root manifest",
     "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
     "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
@@ -127,7 +127,7 @@ const RULES: &[&str] = &[
     "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
     "no two prose paragraphs share 50 or more consecutive characters",
     "details registered in docs/README.md appear only in their owner document",
-    "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md and the READMEs under deploy, examples, crates, capabilities and plugins stay within 600 characters, table cells within 350 characters of prose",
+    "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under capabilities and plugins and the READMEs under deploy, examples, crates and fuzz stay within 600 characters, table cells within 350 characters of prose",
     "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
     "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
     "the rule tables in docs/README.md and CONTRIBUTING.md each list exactly the rule modules under tools/xtask/src/docs_check",
@@ -276,6 +276,7 @@ fn documents(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result
         failures.extend(features::check(document, &source, known));
         if !code_paths::skipped(document, &readers_projects) {
             failures.extend(code_paths::check(document, &source, tracked));
+            failures.extend(code_paths::check_lines(root, document, &source, tracked)?);
         }
         if !metrics::skipped(document) {
             failures.extend(metrics::check(document, &source, &produced, &table));

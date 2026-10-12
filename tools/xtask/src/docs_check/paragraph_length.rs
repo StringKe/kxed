@@ -17,17 +17,16 @@ const DOCS: &str = "docs/";
 const ROOT_CONTRACTS: &[&str] = &["SECURITY.md", "CONTRIBUTING.md"];
 const README: &str = "README.md";
 /// 这些目录下每一层的 README 都在使用者的走读路径上。
-const README_ROOTS: &[&str] = &[
-    "deploy/",
-    "examples/",
-    "crates/",
-    "capabilities/",
-    "plugins/",
-];
+const README_ROOTS: &[&str] = &["deploy/", "examples/", "crates/", "fuzz/"];
+/// capability 与 plugin 把存储协议、同步合同写在 README 旁边的 Markdown 里，整个目录都按合同计。
+const CONTRACT_ROOTS: &[&str] = &["capabilities/", "plugins/"];
 
-/// `docs/` 的直接子文档、根合同与各目录 README；教程分篇另有更严的上限，历史记录不改写。
+/// `docs/` 的直接子文档、根合同、capability 与 plugin 的全部文档和各目录 README；教程分篇另有更严的上限，历史记录不改写。
 pub(super) fn applies(document: &str) -> bool {
     if ROOT_CONTRACTS.contains(&document) || document == patch_markers::README {
+        return true;
+    }
+    if CONTRACT_ROOTS.iter().any(|root| document.starts_with(root)) {
         return true;
     }
     if README_ROOTS.iter().any(|root| document.starts_with(root)) {

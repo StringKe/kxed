@@ -91,7 +91,11 @@ fn contract_documents_and_directory_readmes_are_checked() {
         "crates/kxed/README.md",
         "capabilities/task/README.md",
         "plugins/livecell/plugin/README.md",
+        "capabilities/task/STORAGE.md",
+        "capabilities/task/REDIS.md",
+        "plugins/search/SYNC.md",
         "third_party/README.md",
+        "fuzz/README.md",
     ] {
         assert!(applies(document), "{document}");
     }
@@ -102,9 +106,11 @@ fn contract_documents_and_directory_readmes_are_checked() {
         "docs/verification/2026.md",
         "CHANGELOG.md",
         "README.md",
-        "capabilities/task/STORAGE.md",
+        "examples/search/NOTES.md",
+        "crates/kxed/DESIGN.md",
         "third_party/fred/CHANGELOG.md",
         "tests/deploy/README.md",
+        "fuzz/regressions/NOTES.md",
     ] {
         assert!(!applies(document), "{document}");
     }
@@ -119,6 +125,7 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
         "docs/guide/01-start.md",
         "CHANGELOG.md",
         "examples/hello/README.md",
+        "plugins/search/SYNC.md",
         "third_party/README.md",
         "third_party/fred/README.md",
     ];
@@ -133,6 +140,7 @@ fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
         [
             failure("docs/SPEC.md", 1, LIMIT + 1),
             failure("examples/hello/README.md", 1, LIMIT + 1),
+            failure("plugins/search/SYNC.md", 1, LIMIT + 1),
             failure("third_party/README.md", 1, LIMIT + 1),
         ]
     );

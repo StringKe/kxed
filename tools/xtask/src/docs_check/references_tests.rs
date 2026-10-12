@@ -70,7 +70,37 @@ fn names_keys_urls_generated_and_application_paths_are_not_checked() {
     assert!(!code_paths::skipped("docs/SPEC.md", &guides));
 }
 
-const FULL_BACKEND: &str = "# full-backend\n\n## 运行\n\n```bash\noperator=\"$(cargo xtask full-backend-token)\"\nauth=\"authorization: Bearer $operator\"\ncurl --fail http://127.0.0.1:8080/plugins\ncurl --fail http://127.0.0.1:8080/healthz?x=1\ncurl --fail -H \"authorization: Bearer $operator\" http://127.0.0.1:8080/\ncurl --fail \\\n  -H \"Authorization: Bearer $operator\" \\\n  -d '{\"a\":1}' \\\n  http://127.0.0.1:8080/jobs/1\ncurl --fail -H \"$auth\" -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3'\ncurl --fail --header \"${auth}\" http://127.0.0.1:8080/rooms/a\n```\n\n## 安全边界\n\n| 入口 | 无凭据 | 用户 |\n| --- | --- | --- |\n| `/plugins`、`/healthz`、`/static/*` | 允许 | 允许 |\n| `/` | 401 | 允许 |\n| `/jobs/*` | 401 | 403 |\n";
+#[test]
+fn a_cited_line_number_must_fall_on_a_non_blank_line_of_the_file() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("examples/app/src/db.rs");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, "fn open() {}\n\nfn close() {}\n").unwrap();
+    let tracked = tree();
+    let check = |document: &str, source: &str| {
+        code_paths::check_lines(directory.path(), document, source, &tracked).unwrap()
+    };
+    let current = "`src/db.rs:1` 与 `examples/app/src/db.rs:3`，不带行号的 `src/db.rs`。\n";
+    assert_eq!(
+        check("examples/app/README.md", current),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        check(
+            "examples/app/README.md",
+            "`src/db.rs:2`\n\n`src/db.rs:4` 与 `src/db.rs:0`\n"
+        ),
+        vec![
+            "examples/app/README.md:1: `src/db.rs:2` cites line 2, but line 2 of examples/app/src/db.rs is blank; name the function or item instead, or update the line number",
+            "examples/app/README.md:3: `src/db.rs:4` cites line 4, but examples/app/src/db.rs has 3 lines; name the function or item instead, or update the line number",
+            "examples/app/README.md:3: `src/db.rs:0` cites line 0, but examples/app/src/db.rs has 3 lines; name the function or item instead, or update the line number",
+        ]
+    );
+    let elsewhere = "读者工程的 `src/main.rs:900` 与不存在的 `docs/GONE.md:7`。\n";
+    assert_eq!(check("docs/README.md", elsewhere), Vec::<String>::new());
+}
+
+const FULL_BACKEND: &str ="# full-backend\n\n## 运行\n\n```bash\noperator=\"$(cargo xtask full-backend-token)\"\nauth=\"authorization: Bearer $operator\"\ncurl --fail http://127.0.0.1:8080/plugins\ncurl --fail http://127.0.0.1:8080/healthz?x=1\ncurl --fail -H \"authorization: Bearer $operator\" http://127.0.0.1:8080/\ncurl --fail \\\n  -H \"Authorization: Bearer $operator\" \\\n  -d '{\"a\":1}' \\\n  http://127.0.0.1:8080/jobs/1\ncurl --fail -H \"$auth\" -X POST 'http://127.0.0.1:8080/tasks/sleep?ms=3'\ncurl --fail --header \"${auth}\" http://127.0.0.1:8080/rooms/a\n```\n\n## 安全边界\n\n| 入口 | 无凭据 | 用户 |\n| --- | --- | --- |\n| `/plugins`、`/healthz`、`/static/*` | 允许 | 允许 |\n| `/` | 401 | 允许 |\n| `/jobs/*` | 401 | 403 |\n";
 
 #[test]
 fn curl_to_public_paths_or_with_an_authorization_header_passes() {

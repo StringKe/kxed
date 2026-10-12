@@ -1,8 +1,11 @@
 //! 行内代码里带 `/` 的仓库文件路径要真实存在。路径按「所在包目录 -> 文档目录 -> 仓库根」依次解析，
 //! 任一处存在即可；`session.toml` 这类裸文件名、教程里读者工程的文件、生成产物与历史记录不检查。
+//! 带 `:行号` 的引用另核对行号落在该文件的非空行上。
 
 use super::markdown::outline;
-use super::{join, Tracked};
+use super::{join, read, Tracked};
+use anyhow::Result;
+use std::path::Path;
 
 /// 只认这些扩展名，`tasks.execution.enabled` 这类配置键与 `1.98.1` 这类版本号不当作路径。
 const EXTENSIONS: &[&str] = &[
@@ -31,17 +34,62 @@ pub fn check(document: &str, source: &str, tracked: &Tracked) -> Vec<String> {
         if package.is_none() && APPLICATION_ROOTS.iter().any(|root| path.starts_with(root)) {
             continue;
         }
-        let bases = [package.as_deref(), Some(dir), Some("")];
-        let found = bases
-            .into_iter()
-            .flatten()
-            .filter_map(|base| join(base, path))
+        let found = candidates(package.as_deref(), dir, path)
             .any(|candidate| tracked.is_file(&candidate) || tracked.is_dir(&candidate));
         if !found {
             failures.push(format!("{document}:{line}: `{code}` is not a file in the package, next to the document or under the repository root"));
         }
     }
     failures
+}
+
+/// `path:行号` 的行号只在写下时准确：越过文件末尾或落在空行说明源码已经改过，引用要换成符号名或更新。
+pub fn check_lines(
+    root: &Path,
+    document: &str,
+    source: &str,
+    tracked: &Tracked,
+) -> Result<Vec<String>> {
+    let dir = document.rsplit_once('/').map_or("", |(dir, _)| dir);
+    let package = package_dir(dir, tracked);
+    let mut failures = Vec::new();
+    for (line, code) in outline(source).inline_code {
+        let (Some(path), Some(cited)) = (repository_path(&code), cited_line(&code)) else {
+            continue;
+        };
+        if package.is_none() && APPLICATION_ROOTS.iter().any(|root| path.starts_with(root)) {
+            continue;
+        }
+        let file = candidates(package.as_deref(), dir, path).find(|file| tracked.is_file(file));
+        let Some(file) = file else {
+            continue;
+        };
+        let text = read(root, &file)?;
+        let problem = match text.lines().nth(cited.wrapping_sub(1)) {
+            Some(content) if !content.trim().is_empty() => continue,
+            Some(_) => format!("line {cited} of {file} is blank"),
+            None => format!("{file} has {} lines", text.lines().count()),
+        };
+        failures.push(format!("{document}:{line}: `{code}` cites line {cited}, but {problem}; name the function or item instead, or update the line number"));
+    }
+    Ok(failures)
+}
+
+fn candidates<'a>(
+    package: Option<&'a str>,
+    dir: &'a str,
+    path: &'a str,
+) -> impl Iterator<Item = String> + 'a {
+    [package, Some(dir), Some("")]
+        .into_iter()
+        .flatten()
+        .filter_map(move |base| join(base, path))
+}
+
+/// `src/db.rs:12` 里的 12；没写行号或带锚点返回 None。
+fn cited_line(code: &str) -> Option<usize> {
+    let (_, line) = code.trim().rsplit_once(':')?;
+    line.parse().ok()
 }
 
 /// 文档所在目录或最近的上级目录里有 `Cargo.toml` 时，它就是包目录。

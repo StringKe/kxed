@@ -47,7 +47,7 @@
 | 约定 | 规则模块 | 判定 |
 |---|---|---|
 | 链接与布局 | `links.rs`、`slug.rs`、`layout.rs` | 相对链接与标题锚点能解析；`docs/LAYOUT.md` 的目录树与 git 跟踪的文件一致 |
-| 代码路径 | `code_paths.rs` | 行内代码里带 `/` 与扩展名的路径要真实存在，按包目录、文档目录、仓库根依次解析；读者工程的 `src/`、`config/` 不检查 |
+| 代码路径 | `code_paths.rs` | 行内代码里带 `/` 与扩展名的路径要真实存在，按包目录、文档目录、仓库根依次解析；读者工程的 `src/`、`config/` 不检查。路径后写了 `:行号` 时，行号不能超过该文件的行数，也不能落在空行上；行号随源码改动漂移，登记长期有效的位置时写路径加函数或类型名 |
 | 补丁与 feature | `patches.rs`、`patch_markers.rs`、`features.rs` | 根 README 的补丁表覆盖根 `[patch.crates-io]`（根 manifest 没有补丁表时不检查）；`third_party/README.md`「引用编译期标记的 crate」列出的 crate 与生产代码里引用 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 的 crate 一致；文档引用的 feature 名真实存在 |
 | 补丁退场 | `patch_retirement.rs` | 根 `Cargo.toml` 删掉最后一个 crates.io 补丁项后，仍含该模块 `PATCH_TERMS` 所列写法的行失败；生产代码不再引用编译期标记后，仍出现标记名的行失败；本行不含这些写法，退场后照样成立；`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 是历史记录，不扫描。删除流程见 [`third_party/README.md`](third_party/README.md) |
 | 指标与错误码 | `metrics.rs`、`codes.rs`、`sources.rs` | 文档里的 `kxed_*` 指标由生产代码产生，带标签的 family 列在 DESIGN 第 18.2 节，总表写出的标签名与生产代码里该 family 的字面格式串一致（只核对字面 family 名后紧跟字面标签的写法，family 名或标签名是插值的格式串不核对，所以生产代码的标签格式串写字面 family 名；histogram 的 `le` 不计）；生产代码里实现了返回 `&'static str` 的 `code()` 或以字面量调用 `with_code` 的文件自动算作错误码来源，其中的每个 code 在 SPEC、RESIDENT、LIVECELL 或 Session README 有定义 |
@@ -73,7 +73,7 @@
 | 升级指南现行链接 | `upgrading_links.rs` | `docs/UPGRADING.md` 小节的散文或表格（代码块以外）出现 `REMOVED` 名单里的名字时，该小节要么是该模块 `CURRENT_SECTIONS` 为这个名字登记的现行小节，要么带指向它的 `](#小节)` 链接；名单里每个名字都要登记现行小节，登记的小节必须存在 |
 | 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
 | 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
-| 段落上限 | `paragraph_length.rs` | `docs/` 下的直接子 Markdown（`UPGRADING.md` 除外）、根 `SECURITY.md`、`CONTRIBUTING.md`、`third_party/README.md`，以及 `deploy/`、`examples/`、`crates/`、`capabilities/`、`plugins/` 下每一层的 `README.md` 里，每个段落与每个列表项不超过 600 字，每个表格单元的散文不超过 350 字；只数字母、数字与汉字，段落与列表项里的行内代码计入，表格单元里的行内代码、链接地址、标题与代码块不计。超出时拆成列表项、表格或几个段落，每段只讲一件事；单元超出时把说明移到表后 |
+| 段落上限 | `paragraph_length.rs` | `docs/` 下的直接子 Markdown（`UPGRADING.md` 除外）、根 `SECURITY.md`、`CONTRIBUTING.md`、`third_party/README.md`、`capabilities/` 与 `plugins/` 下的全部 Markdown（README 与 `STORAGE.md`、`REDIS.md`、`SYNC.md` 这类合同），以及 `deploy/`、`examples/`、`crates/` 下每一层的 `README.md` 里，每个段落与每个列表项不超过 600 字，每个表格单元的散文不超过 350 字；只数字母、数字与汉字，段落与列表项里的行内代码计入，表格单元里的行内代码、链接地址、标题与代码块不计。超出时拆成列表项、表格或几个段落，每段只讲一件事；单元超出时把说明移到表后 |
 | 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
 | 运维命令名 | `command_names.rs` | 命令清单从代码静态提取，不运行应用 binary：`crates/`（`crates/smoke` 除外）、`capabilities/`、`plugins/` 生产代码里 `#[command(name = "..")]` 的路径与 `destructive` 标记，`crates/kxed/src/app/cli/` 里内建命令的 `path: &[..]`，以及常量 `RESERVED_ROOTS`（`serve`、`help`）与 `CONFIG_CHECK`。`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 里，行内代码与 `bash`、`sh`、`console` 代码块中 `./app ` 或 `cargo run -- ` 之后连续的小写 kebab-case 词必须以一条命令开头（其后的词是位置参数），或整体是某条命令的前缀（命令组）；`examples/` 声明的命令与文档自己 `rust` 代码块里声明的命令也算存在，后面直接是选项或 `<占位符>` 的调用不检查。`docs/guide/09-commands.md` 与英文版里表头首格是「命令」或 `Command` 的表，第一列的行内代码合起来与编进 binary 的命令逐条相同，多写、漏写、写错都失败。`docs/SPEC.md`「破坏性命令（..）」括号里的行内代码与带 `destructive` 标记的命令逐条相同 |
 | 规则表 | `rule_tables.rs` | 本表的「规则模块」列与 `docs/README.md` 规则定位表的「源文件」列，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
@@ -86,7 +86,7 @@
 
 - 行内代码计入。合同文本大半是键名、类型名与命令，不计时一段 1200 个字符的文字也在上限之内。
 - 表格单元只数散文，上限 350 字。单元里成串的指标名与类型名由各自的规则逐名核对，拆不开；单元只能写成一行，散文超过 350 字时把说明移到表后的段落或列表。
-- 各目录的 README 在使用者的走读路径上，与合同同一上限。`capabilities/`、`plugins/` 下 README 以外的 Markdown，以及 `tests/`、`benchmark/`、`fuzz/` 与 `tools/` 不在范围内。
+- 各目录的 README 在使用者的走读路径上，与合同同一上限。`capabilities/` 与 `plugins/` 下 README 以外的 Markdown 是存储协议与同步合同，同样在范围内；`tests/`、`benchmark/`、`fuzz/` 与 `tools/` 不在范围内。
 
 改上限只改 `paragraph_length.rs` 的 `LIMIT` 与 `CELL_LIMIT`。
 

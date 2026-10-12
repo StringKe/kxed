@@ -24,7 +24,11 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 
 facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分别追加 PostgreSQL 和 MySQL 驱动；`seaorm-postgres`、`seaorm-mysql` 同时启用对应的 Task 驱动。Redis 和 Valkey 使用 facade feature `task-redis`，独立 `kxed-task` 使用 `storage-redis`；TLS 追加 `task-redis-rustls` 或 `storage-redis-rustls`。独立 SQL assembly 使用 `storage-sqlite`、`storage-postgres` 或 `storage-mysql`。URL 的 scheme 受支持而对应 feature 没有打开时返回 `TaskStoreError::FeatureDisabled`，错误文本同时写出 `kxed-task` feature 与 facade feature 名；不认识的 scheme 返回 `UnsupportedBackend`。无效配置、未编译驱动、连接失败或 schema 不兼容会阻止启动，不回退到内存队列，错误不回显 URL。应用没有任何 Task 声明时，默认 assembly 不打开 Task 存储，也不要求配置它。
 
-`TaskPlugin` 启动时提供 `storage::TaskStoreScope`：`locality()` 由配置判定（`Memory`、`SqliteInMemory`、`SqliteRelativePath`、`SqliteAbsolutePath`、`Shared`、`CallerDefined`），`clustered()` 读进程拓扑 latch。按进程分裂的承认由 `fabric.allow_process_local` 统一给出，列出 `task_storage` 即承认集群里相对路径或内存 SQLite 按进程分裂：启动不再拒绝，运行期加入集群也不 warn，`kxed_task_storage_degraded` 为 0。相对路径或内存 SQLite 且未承认时，每个进程各有一份队列与结果，一个进程提交的 Task 在其他进程上查不到：启动时已在集群中（配置了 `fabric.seeds`）的进程在 TaskPlugin build 阶段拒绝启动，此时还没有连接存储；单进程启动后才被加入集群的进程不能因成员变化退出，在加入时写一条 warn，`is_degraded()` 变为 true，`kxed_task_storage_degraded` 为 1，readiness 不变。显式内存模式（`Memory`）经 Fabric 路由与 owner 查询跨进程可见，不按这条判据处理。绝对路径的 SQLite 不判降级，多个进程能否共享它由文件所在的存储决定，见[连接与 schema](#连接与-schema)。连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
+`TaskPlugin` 启动时提供 `storage::TaskStoreScope`：`locality()` 由配置判定（`Memory`、`SqliteInMemory`、`SqliteRelativePath`、`SqliteAbsolutePath`、`Shared`、`CallerDefined`），`clustered()` 读进程拓扑 latch。按进程分裂的承认由 `fabric.allow_process_local` 统一给出，列出 `task_storage` 即承认集群里相对路径或内存 SQLite 按进程分裂：启动不再拒绝，运行期加入集群也不 warn，`kxed_task_storage_degraded` 为 0。
+
+相对路径或内存 SQLite 且未承认时，每个进程各有一份队列与结果，一个进程提交的 Task 在其他进程上查不到：启动时已在集群中（配置了 `fabric.seeds`）的进程在 TaskPlugin build 阶段拒绝启动，此时还没有连接存储；单进程启动后才被加入集群的进程不能因成员变化退出，在加入时写一条 warn，`is_degraded()` 变为 true，`kxed_task_storage_degraded` 为 1，readiness 不变。显式内存模式（`Memory`）经 Fabric 路由与 owner 查询跨进程可见，不按这条判据处理。绝对路径的 SQLite 不判降级，多个进程能否共享它由文件所在的存储决定，见[连接与 schema](#连接与-schema)。
+
+连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
 
 `App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task::storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`tasks.storage.url = "sqlite::memory:"` 经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据；`kxed::testing::TestApp::start` 在应用没有调用 `App::config` 时缺省使用它。
 
@@ -116,7 +120,11 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 
 持久执行 frame 使用前缀 `0, 4`，后接含审计操作者、attempt 期限与 25 字节 trace context 的执行请求与租约。`0` 是禁止注册的业务键，未实现持久协议的接收端不能执行该帧；不将缺失租约降级为内存执行。接收端仍接受版本 `3`、`2` 与 `1` 的帧：版本 `3` 没有 trace context，接收端的 `task.run` span 另起一个 trace；版本 `2` 的执行请求另外没有 attempt 期限，接收端按 context deadline 或 `remote_execute_deadline` 计算执行时限；版本 `1` 另外没有操作者，按 `Actor::system()` 执行。只认识旧版本的接收端拒绝版本 `4` 帧，源端按结果未知交给 `RetryPolicy`，滚动升级期间的兼容方向见 [DESIGN.md](../../docs/DESIGN.md) 的「Trigger、Cron occurrence 和 routing」。输入声明上限扣除 `REQUEST_ENVELOPE_OVERHEAD`，覆盖 identity、执行上下文、幂等 key、亲和 key、审计操作者、attempt 期限、trace context 和租约的最大编码长度。
 
-`storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_deadline`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。执行期间不按 `storage_poll_interval` 逐任务查询记录：开始执行时查询一次，之后只在收到该 TaskId 的完成提示时重新查询，其余时间的读写只有续租。本进程或经 Fabric 提示的取消因此立即停止执行；提示丢失（含停机超过期限而中止转发）、未注入 `TaskControlAdapter`，以及图 root 结束时在同一事务中关闭的子任务，由下一次续租返回租约失效发现，最迟约为租期的三分之一。这段窗口内 handler 可能继续运行，终态提交仍被 fencing 拒绝。PostgreSQL/MySQL 的 root 续租会等待同一 root 上正在进行的打开图、接纳 child 或 map 检查点事务，重试避免一次慢写入就撤销协调者；领取事务锁的是图行，不挡 root 续租。
+`storage_lease_duration` 默认 30s，范围 1ms 到 24h，至少为 `control_deadline` 的三倍。`storage_poll_interval` 默认 100ms，大于 0 且不超过租期的三分之一。facade typed 配置键为 `tasks.storage.lease_duration` 和 `tasks.storage.poll_interval`。
+
+续租从请求发送前计时，响应耗时不会延长本地可执行窗口。持有租约的执行者在租期过去三分之一时续租；单次续租超过 `control_deadline`、返回 `Unavailable` 或确认丢失时不延长本地窗口，按 `storage_poll_interval` 与 `control_deadline` 中的较小值重试，直到已确认的租期耗尽才停止执行。存储确认租约已失效或返回其他错误时立即停止。
+
+执行期间不按 `storage_poll_interval` 逐任务查询记录：开始执行时查询一次，之后只在收到该 TaskId 的完成提示时重新查询，其余时间的读写只有续租。本进程或经 Fabric 提示的取消因此立即停止执行；提示丢失（含停机超过期限而中止转发）、未注入 `TaskControlAdapter`，以及图 root 结束时在同一事务中关闭的子任务，由下一次续租返回租约失效发现，最迟约为租期的三分之一。这段窗口内 handler 可能继续运行，终态提交仍被 fencing 拒绝。PostgreSQL/MySQL 的 root 续租会等待同一 root 上正在进行的打开图、接纳 child 或 map 检查点事务，重试避免一次慢写入就撤销协调者；领取事务锁的是图行，不挡 root 续租。
 
 持久领取分两个 lane，各自轮询并补充容量。lane 0 领取 Normal 声明，包含图子任务；lane 1 领取 Map/MapReduce 图根。接纳只唤醒其 Task mode 对应的 lane，本机与远端提示相同。空 lane 的候选读取要扫过另一 lane 的积压，因此不响应另一 lane 的接纳。到期时间晚于当前时间的接纳，包括 After、未来的 At 和 Cron 注册，不唤醒领取：此刻领取只会读到空集，并把下一次轮询推后一个完整间隔；到期后的任务由轮询领取。
 
@@ -150,7 +158,11 @@ SIGSTOP 恢复后先检查已观察到的截止时间。执行期间的观察间
 
 facade 通过现有 Fabric 连接发送存储变更提示。只有接纳标记的批次轮转提示一个额外实例，避免所有成员同时争抢同一批记录；包含完成 TaskId 的批次发给其他活实例，唤醒可能位于任意节点的结果等待者。已到期的任务、图子任务和 Cron occurrence 在接纳确认后产生提示。通知只提示重新查询，不携带结果、租约或执行命令。
 
-领取通知只有 dispatcher 消费，完成通知唤醒对应 TaskId 的结果等待者和父图，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条。同批接纳提示合并为一个接纳标记和一个 lane 位图，位图追加在通知帧末尾；没有位图的旧版本帧唤醒两个 lane。远端提示不再次转发。停机时 dispatcher 与关联取消收尾中提交的终态与取消也发提示：转发等它们结束、发完队列里剩余的提示才停止，整段受 shutdown 期限约束。提示拥塞、断线、停机超过期限而中止转发、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。结果等待者不各自轮询：同一实例在有等待者时运行一个共享轮询，每个 `storage_poll_interval` 用 `TaskStore::settled_among` 按批（每批最多 64 个 TaskId）读一次仍有人等待的任务，只唤醒已结束、记录不存在或不可解码的任务，被唤醒的等待者再各自读取结果；批量读取失败或超过 `control_deadline` 时唤醒这一批，由各等待者照常返回存储错误。存储读取量因此按实例与间隔计，不随等待者数量增长，跨进程完成的发现延迟仍不超过一个轮询间隔加一次读取。SQL 后端用一条语句完成批量读取，其他后端的默认实现逐个 `inspect`。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
+领取通知只有 dispatcher 消费，完成通知唤醒对应 TaskId 的结果等待者和父图，同一任务的多个等待者都能观察变更。重复提示合并为一次重新查询，最后一个等待者退出时回收本机订阅。发送队列最多缓冲 64 条提示，每批最多 64 条。同批接纳提示合并为一个接纳标记和一个 lane 位图，位图追加在通知帧末尾；没有位图的旧版本帧唤醒两个 lane。远端提示不再次转发。停机时 dispatcher 与关联取消收尾中提交的终态与取消也发提示：转发等它们结束、发完队列里剩余的提示才停止，整段受 shutdown 期限约束。
+
+提示拥塞、断线、停机超过期限而中止转发、旧实例未接线或独立 assembly 未注入 `TaskControlAdapter::notify_storage` 时，原有 `storage_poll_interval` 轮询继续发现工作和结果。
+
+结果等待者不各自轮询：同一实例在有等待者时运行一个共享轮询，每个 `storage_poll_interval` 用 `TaskStore::settled_among` 按批（每批最多 64 个 TaskId）读一次仍有人等待的任务，只唤醒已结束、记录不存在或不可解码的任务，被唤醒的等待者再各自读取结果；批量读取失败或超过 `control_deadline` 时唤醒这一批，由各等待者照常返回存储错误。存储读取量因此按实例与间隔计，不随等待者数量增长，跨进程完成的发现延迟仍不超过一个轮询间隔加一次读取。SQL 后端用一条语句完成批量读取，其他后端的默认实现逐个 `inspect`。通知不改变至少一次执行、租约 fencing 或存储故障处理，也不增加空闲实例的轮询频率。
 
 Mapper 完成后，父图在首次查询进度前订阅已接纳子任务的完成提示。收齐当前剩余数量的提示时提前查询，否则等到原轮询期限再查询。只有存储确认全部子任务终态后才能进入汇总或 Reduce，提示本身不证明完成。订阅按每个子任务 1KiB 从进程图预算预留容量；预算不足时直接使用轮询，不等待额外内存。进入结果消费阶段前释放订阅和预留容量。
 
@@ -181,7 +193,11 @@ SQL 图候选按 child 的 `(namespace, task_id, task_incarnation)` 唯一键解
 - 取得图行锁后，在新语句中读取 root 状态与领取统计。读已提交隔离下，这些语句能看到上一个图行锁持有者已提交的租约，读 root 任务行不等待正在写它的检查点或续租。root 在领取提交前结束时，结束事务关闭 child 的 UPDATE 等这次领取提交后关闭已领到的 child，执行者由下一次续租发现租约失效。MySQL 默认的 REPEATABLE READ 会沿用首次读取的快照，领取事务因此使用 READ COMMITTED。
 - 每张图按到期时间、TaskId 顺序逐个扣减 `max_in_flight`，并检查相对最早未完成 ordinal 的 `reorder_window`。
 
-领取统计只包含最早未完成 ordinal 与在途数，读取量与图的 child 总数无关。租约只发给 `最早未完成 ordinal + reorder_window` 之前的 child，而最早未完成 ordinal 只增不减，所以持有租约的 child 都落在它之后的一个 `reorder_window` 内。领取按 ordinal 范围分段读取：从已知的结束前缀开始，每段 128 个（`reorder_window` 更大时按窗口），找到第一个未完成 child 后再读到它之后一个窗口为止。每个 `SqlTaskStore` 在进程内记住每张图已确认全部结束的前缀长度。child 终态不可逆，这个值总是真实前缀的下界，各进程分别记录，不需要同步，也不写入数据库；进程重启或记录超过 4096 张图被清空时，下一次领取从 ordinal 0 读起。已结束的 child 因此只在越过它的那次领取中读一次。图行锁下的核对只检查读到的范围：范围内缺失、越界或格式不符的 child，以及读到链接末尾时末尾与 `emitted` 不一致，都判定这张图损坏，按下文的损坏隔离跳过整张图。整图完整性由进度、reduce 与结算的整图统计核对。每段的读法与下面的整图统计相同：PostgreSQL 读回 child 链接与任务状态两条单表结果，MySQL 与 SQLite 用一条带 ordinal 范围的聚合语句，每张图每段只返回一行，用条数与首尾 ordinal 核对范围内没有缺失。逐行读回的解码与执行 child 的 handler 争用同一进程的 CPU，单核实例上会直接降低 MapReduce 吞吐。
+领取统计只包含最早未完成 ordinal 与在途数，读取量与图的 child 总数无关。租约只发给 `最早未完成 ordinal + reorder_window` 之前的 child，而最早未完成 ordinal 只增不减，所以持有租约的 child 都落在它之后的一个 `reorder_window` 内。领取按 ordinal 范围分段读取：从已知的结束前缀开始，每段 128 个（`reorder_window` 更大时按窗口），找到第一个未完成 child 后再读到它之后一个窗口为止。
+
+每个 `SqlTaskStore` 在进程内记住每张图已确认全部结束的前缀长度。child 终态不可逆，这个值总是真实前缀的下界，各进程分别记录，不需要同步，也不写入数据库；进程重启或记录超过 4096 张图被清空时，下一次领取从 ordinal 0 读起。已结束的 child 因此只在越过它的那次领取中读一次。
+
+图行锁下的核对只检查读到的范围：范围内缺失、越界或格式不符的 child，以及读到链接末尾时末尾与 `emitted` 不一致，都判定这张图损坏，按下文的损坏隔离跳过整张图。整图完整性由进度、reduce 与结算的整图统计核对。每段的读法与下面的整图统计相同：PostgreSQL 读回 child 链接与任务状态两条单表结果，MySQL 与 SQLite 用一条带 ordinal 范围的聚合语句，每张图每段只返回一行，用条数与首尾 ordinal 核对范围内没有缺失。逐行读回的解码与执行 child 的 handler 争用同一进程的 CPU，单核实例上会直接降低 MapReduce 吞吐。
 
 图归属、图配额和图子任务分页都由只带常量键的单表语句读取，不使用从 child 到任务记录的关联子查询。所有索引都以 namespace 开头。新 namespace 或近空表的 ANALYZE 会让 PostgreSQL 把 namespace 条件估计为 1 行，这时关联子查询或连接可能为每个 child 选择只带 namespace 条件的唯一索引，逐行扫描整个 namespace。单表语句在同样的统计下至多扫描一次 namespace，不随候选或 child 数放大。
 
@@ -246,7 +262,9 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `schedule_cron` 持久保存具体 Task 实例、UTC 表达式和执行选项，返回 `CronHandle<T>`。`lookup_schedule::<T>(id).await` 在内存模式和持久模式下都是异步入口；持久模式直接读取数据库，重启后无需先在本机重新注册同一计划。句柄的 `cancel` 和 `occurrences` 可由任意连接相同存储的进程调用。
 
-`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 crontab 换算后触发集合与字面展开不同的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 字面展开；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。数字 day-of-week 的 7 field 计划只经 `CronSchedule::parse_normalized` 或旧版本节点的 admission 进入，`CronSchedule::parse` 拒绝这种写法；模板读取一律按引擎编号解释 6、7 field 的数字星期。带 `CRON_TZ=` 时区前缀的计划保存原文（format 5），id 由时区规范名加字面展开派生，不支持时区的版本读到时按损坏拒绝。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发、互相接受，注册路径据格式区分待认领的旧记录。同内容重复注册返回已有代次，不重置游标；已有记录的模板字节不同，但触发集合、载荷与选项相同时同样返回已有代次，因此按字面判定换算的版本对 `*/2`、`1-7` 这类等价星期写法写下的 format 3 原文或 format 4 标记可继续使用。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
+`CronScheduleId` 按声明、版本、表达式字面展开、输入和选项派生，字面展开与 day-of-week 换算的关系见 SPEC 7.5。模板中 crontab 换算后触发集合与字面展开不同的 5 field 表达式保存原文（format 3），每次读取时按 crontab 解释，其余保存 7 field 字面展开；其中与这类 5 field 表达式共享 id 的 7 field 模板带 format 4 标记，其余为 format 2。数字 day-of-week 的 7 field 计划只经 `CronSchedule::parse_normalized` 或旧版本节点的 admission 进入，`CronSchedule::parse` 拒绝这种写法；模板读取一律按引擎编号解释 6、7 field 的数字星期。带 `CRON_TZ=` 时区前缀的计划保存原文（format 5），id 由时区规范名加字面展开派生，不支持时区的版本读到时按损坏拒绝。换算之前的版本只写 format 2，读取时 format 2 与 format 4 都按引擎语义触发、互相接受，注册路径据格式区分待认领的旧记录。
+
+同内容重复注册返回已有代次，不重置游标；已有记录的模板字节不同，但触发集合、载荷与选项相同时同样返回已有代次，因此按字面判定换算的版本对 `*/2`、`1-7` 这类等价星期写法写下的 format 3 原文或 format 4 标记可继续使用。取消后重建使用相同 id 和新的随机 incarnation，已取消记录的模板由重建内容替换；旧句柄、旧扫描结果和迟到取消不能修改新代次。每个 occurrence 的 TaskId 从计划 id、incarnation 和 UTC scheduled instant 稳定派生。
 
 数据库时钟决定首次触发和到期扫描。具备 `scheduling_enabled` 的进程在 Plugin 图激活后自动扫描已注册声明的计划。每轮最多扫描 `cron_scan_limit` 条计划，每条最多推进 `cron_catch_up_limit` 步；尚未处理的积压保留在游标中，按模板的 misfire 策略补跑（`CatchUp`）、合并成最后一次（`Latest`）或跳过（`Skip`），见 SPEC 7.5。进程全部停止后再启动，也从最后一次已提交的游标继续；唯一例外是 5 field 调用认领 format 2 旧记录时改用 crontab 语义重新起算，见 SPEC 7.5。每个 occurrence 的相对执行时限在本次持久接纳时冻结，不从错过的 scheduled instant 扣除超时。
 
@@ -275,11 +293,19 @@ token 是提交进程内的信号，进程退出后无法继续观察它，也�
 
 `schedule_cron` 先读记录再决定写法。读到待认领记录时以读到的 `(inc, c)` 调用 `replace_cron`；返回 `None` 时重读，重读只可能看到三种后继：旧代次被推进，按新游标再认领；并发认领方的新代次，写法相同返回该代次，不同则冲突；已取消，按重建从现在起算。由此得到两条不变量：同一 scheduled instant 在所有代次中至多推进一次，因为新代次的起点不早于旧代次最后一次提交的游标；7 field 认领在没有取消介入时保留旧游标，停机积压不丢失。
 
-模板的尾字段依次是名字、App 标记、`App::cron` 代次（u64）、misfire 与 overlap（各一个字节，0 是缺省策略），只写到最后一个非缺省字段为止：缺省策略的未命名模板字节不变，解码时按缺几个尾字段补零，代次非零而没有 App 标记、或策略字节不认识时按损坏拒绝。`declare_cron` 的命名计划写名字，`declare_app_cron`（`App::cron` 的入口）再写 App 标记和代次（缺省是构建时刻，`tasks.cron.generation` 非零时取它，见 SPEC 第 7.5 节）。命名计划的 id 由声明、版本与名字派生，与其余尾字段无关，扫描者按模板里的名字重算 id 校验记录；未命名计划在策略非缺省时把策略再混入内容 id。两份模板只差 App 标记、代次或策略时替换沿用读到的游标 `c`，其余替换从替换时刻之后的首个触发点起算。读到的记录带 App 标记且代次高于这次声明时原样返回，不写入：滚动发布中重启的旧版本进程不改写新版本的计划。它同样先读后写：模板相同返回现有代次；模板不同时以读到的 `(inc, c)` 调用 `replace_cron`，返回 `None` 时重读；记录不存在或已取消时 `register_cron`，并发注册方先写入导致 `IdempotencyConflict` 时重读后改走替换。连续 8 轮落空返回 `AdmissionTimeout`。带年份字段、已经耗尽的命名计划过了保留期之后读作不存在，而 `register_cron` 对这条尚未回收的未取消记录仍按模板不同报 `IdempotencyConflict`；这时改内容的声明连续落空，返回 `AdmissionTimeout`，直到终态回收删掉这一行。没有年份字段的计划不会耗尽，不受影响。
+模板的尾字段依次是名字、App 标记、`App::cron` 代次（u64）、misfire 与 overlap（各一个字节，0 是缺省策略），只写到最后一个非缺省字段为止：缺省策略的未命名模板字节不变，解码时按缺几个尾字段补零，代次非零而没有 App 标记、或策略字节不认识时按损坏拒绝。`declare_cron` 的命名计划写名字，`declare_app_cron`（`App::cron` 的入口）再写 App 标记和代次（缺省是构建时刻，`tasks.cron.generation` 非零时取它，见 SPEC 第 7.5 节）。命名计划的 id 由声明、版本与名字派生，与其余尾字段无关，扫描者按模板里的名字重算 id 校验记录；未命名计划在策略非缺省时把策略再混入内容 id。
 
-`list_cron(CronList { task_type, after, limit })` 按 id 升序返回一类声明下 Active 的记录，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 之后开始。SQL 按 `(namespace, kind, identity, version, state = 0, id > after)` 查询，`ORDER BY id LIMIT limit`，由覆盖谓词与排序的 `kxed_cron_declared (namespace, kind, identity, version, state, id)` 索引服务，每页只读本声明的 Active 行；已有表启动时按后加索引补建（PostgreSQL 用 `CREATE INDEX CONCURRENTLY`）；表级幂等约束的旧版宽索引布局不补建后加索引，这类表上的 `list_cron` 与启动对账扫描本声明的记录，手工建索引的语句见 [UPGRADING 的 cron-list-index](../../docs/UPGRADING.md#cron-list-index)。PostgreSQL、MySQL、TiDB 上这条查询实际选用该索引的执行计划没有核对，记为 UNKNOWN。Redis/Valkey 为每个声明另维护一个字典序索引 ZSET `:cron-index:<声明摘要>`（分数全为 0，成员是 Active 计划的 id），与就绪集合 `:cron-ready:<声明摘要>` 在同一次脚本里增删；`list` 用 `ZRANGEBYLEX (<after> + LIMIT 0 <limit>` 取一页，每页代价 O(log M + limit)，读到已不是 Active 的成员时移出索引。索引成员少于就绪集合时（升级前写入的计划），每次 `list` 脚本只按就绪集合的名次补一批至多 512 个成员并返回未完成，进度记在 `:cron-backfill:<声明摘要>`，Rust 侧重发直到补齐再分页；补齐的总代价仍与该声明的 Active 计划数 M 成正比，分摊到 ⌈M / 512⌉ 次脚本，单次脚本的阻塞时间有上界。`TaskService::cron_schedules` 用它列出计划；`TaskService::retire_undeclared_app_crons` 在 `App::cron` 启动对账时按每个已注册声明逐页读它、逐页处理，对带 App 标记、这次不再声明且代次不高于本进程代次的记录以读到的代次调用 `cancel_cron`。持久计划数没有上限，对账的总代价是 ⌈M / 256⌉ 次 `list` 加每条被取消记录一次 `cancel_cron`，与全部声明的 Active 计划总数成正比；Redis 单次脚本的阻塞时间只与页大小或回填批量有关。
+两份模板只差 App 标记、代次或策略时替换沿用读到的游标 `c`，其余替换从替换时刻之后的首个触发点起算。读到的记录带 App 标记且代次高于这次声明时原样返回，不写入：滚动发布中重启的旧版本进程不改写新版本的计划。它同样先读后写：模板相同返回现有代次；模板不同时以读到的 `(inc, c)` 调用 `replace_cron`，返回 `None` 时重读；记录不存在或已取消时 `register_cron`，并发注册方先写入导致 `IdempotencyConflict` 时重读后改走替换。连续 8 轮落空返回 `AdmissionTimeout`。
+
+带年份字段、已经耗尽的命名计划过了保留期之后读作不存在，而 `register_cron` 对这条尚未回收的未取消记录仍按模板不同报 `IdempotencyConflict`；这时改内容的声明连续落空，返回 `AdmissionTimeout`，直到终态回收删掉这一行。没有年份字段的计划不会耗尽，不受影响。
+
+`list_cron(CronList { task_type, after, limit })` 按 id 升序返回一类声明下 Active 的记录，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 之后开始。SQL 按 `(namespace, kind, identity, version, state = 0, id > after)` 查询，`ORDER BY id LIMIT limit`，由覆盖谓词与排序的 `kxed_cron_declared (namespace, kind, identity, version, state, id)` 索引服务，每页只读本声明的 Active 行；已有表启动时按后加索引补建（PostgreSQL 用 `CREATE INDEX CONCURRENTLY`）；表级幂等约束的旧版宽索引布局不补建后加索引，这类表上的 `list_cron` 与启动对账扫描本声明的记录，手工建索引的语句见 [UPGRADING 的 cron-list-index](../../docs/UPGRADING.md#cron-list-index)。PostgreSQL、MySQL、TiDB 上这条查询实际选用该索引的执行计划没有核对，记为 UNKNOWN。
 
 `cron_catalog(CronCatalog { declared, only_declared, after, limit })` 是运维列表的一页：`declared` 各声明的 Active 记录合在一起按 id 升序，`only_declared` 为假时再加上不属于它们的遗留记录。返回的 `covers_undeclared` 说明这一页有没有覆盖遗留记录。SQL 后端用一条查询取全局前 `limit` 条：`only_declared` 为真时带 `declared` 的声明条件，为假时只按 `(namespace, state = 0, id > after)` 取，不走 `kxed_cron_declared` 的声明前缀，计划很多时的执行计划没有核对，记为 UNKNOWN。trait 的默认实现各声明各调一次 `list_cron` 再归并，读取量是声明数乘 `limit`，`covers_undeclared` 为假；Redis/Valkey 没有跨声明的索引，使用默认实现。
+
+Redis/Valkey 为每个声明另维护一个字典序索引 ZSET `:cron-index:<声明摘要>`（分数全为 0，成员是 Active 计划的 id），与就绪集合 `:cron-ready:<声明摘要>` 在同一次脚本里增删；`list` 用 `ZRANGEBYLEX (<after> + LIMIT 0 <limit>` 取一页，每页代价 O(log M + limit)，读到已不是 Active 的成员时移出索引。索引成员少于就绪集合时（升级前写入的计划），每次 `list` 脚本只按就绪集合的名次补一批至多 512 个成员并返回未完成，进度记在 `:cron-backfill:<声明摘要>`，Rust 侧重发直到补齐再分页；补齐的总代价仍与该声明的 Active 计划数 M 成正比，分摊到 ⌈M / 512⌉ 次脚本，单次脚本的阻塞时间有上界。
+
+`TaskService::cron_schedules` 用它列出计划；`TaskService::retire_undeclared_app_crons` 在 `App::cron` 启动对账时按每个已注册声明逐页读它、逐页处理，对带 App 标记、这次不再声明且代次不高于本进程代次的记录以读到的代次调用 `cancel_cron`。持久计划数没有上限，对账的总代价是 ⌈M / 256⌉ 次 `list` 加每条被取消记录一次 `cancel_cron`，与全部声明的 Active 计划总数成正比；Redis 单次脚本的阻塞时间只与页大小或回填批量有关。
 
 `CronHandle::cancel` 以句柄绑定的 incarnation 调用 `cancel_cron`。命中未取消的该代次返回 `Cancelled`。落空时，绑定待认领旧代次或命名计划的句柄重读记录：记录未取消且已是其他代次（被认领换代，或取消后以同 id 重建）返回 `Superseded`，表示计划仍在触发；其余情况返回 `AlreadyCancelled`。绑定当前格式代次的句柄落空时总是返回 `AlreadyCancelled`。
 
@@ -472,7 +498,13 @@ SQL 接纳先直接插入，TaskId 或幂等键已存在时不写入。插入成
 
 SQLite 与 MySQL 的接纳、检查点与结算合并在 group commit 队列里（一批最多 64 条），队列共 1024 条、16 MiB。SQLite 同一时刻只有一个批次，在进程内写闸下开 IMMEDIATE 事务，领取也入组。MySQL 至多 `max(max_connections / 2, 1)` 个批次并发，各占一条池连接、各开一个 READ COMMITTED 事务，批次内其余写入按 task id 排序取行锁，接纳按幂等键与 id 排在最后；领取不入组，按 `SKIP LOCKED` 各自开事务。MySQL 批次因数据库错误（含死锁与锁等待超时）整体回滚时，出错的一项返回它的错误，其余项各开事务逐项重做；`connect` 自建池上每项写入、提交与重做以 `connect_timeout` 加 5s 为限，超时的批次不发 COMMIT，按回滚结算，注入的连接池不设这个期限。接纳最多占其中一半条数与一半字节，其余保留给结算、检查点与领取；出队按 Finish、Checkpoint、Claim、Admit 的优先级排序，同类保持先进先出。接纳洪泛因此不会饿住完成结算与开始检查点。队列满或接纳超过自己的份额时，接纳返回 `Overloaded`（结算、检查点与领取仍按 `Unavailable` 重试），确定没有写入，可以直接重试，并计入 `kxed_task_reject_total{reason="overload"}`，与存储故障的 `reason="storage"` 分开。
 
-`TaskStore::admit_within(task, deadline)` 带调用方期限：SQLite 与 MySQL 队列中的接纳到期时若还没有开始执行，会被标记取消、之后不会写入，返回 `Overloaded`；已经开始执行的接纳到期返回 `CommitUnknown`，语义同下。SQLite 的接纳在批次取得写闸后算开始；MySQL 的批次取得池连接并开事务后才判断，等连接期间到期的接纳仍确定未写入，整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限。PostgreSQL 与 TiDB 先在期限内取接纳许可（`connect` 创建的连接池）与连接，并开一个 READ COMMITTED 事务，再执行接纳。等许可、等连接或等 BEGIN 时到期，语句还没有发出，返回 `Overloaded`；之后到期返回 `CommitUnknown`。事务内的语句在 COMMIT 之前失败（只读、死锁、序列化冲突、锁等待超时、连接中断）时事务回滚，确定未写入，返回 `Unavailable`；COMMIT 失败与期限到期仍返回 `CommitUnknown`。`cancel_within` 按同样的两段划分到期结果。这样连接池耗尽时，调用方得到的是确定未写入的结论。`connect` 创建的 PostgreSQL、MySQL 与 TiDB 连接池上，独立任务里的 BEGIN（MySQL 是批次的 BEGIN）在同一期限结束，被打断的连接由回池探测清理。注入的连接池没有这道探测，截断 BEGIN 会让连接带着服务器端事务回池，所以 BEGIN 继续在后台等到取得连接并完成后回滚：调用方仍按期限得到 `Overloaded`，但放弃的 BEGIN 在 sqlx 的公平队列里仍排在之后的续租、结算与领取前面，注入连接池的容量须为这类积压留出余量；MySQL 上这类积压至多是批次通道数。PostgreSQL 与 TiDB 的代价是每次带期限的接纳多出 BEGIN 与 COMMIT 两次往返。MySQL 的批次事务不用 REPEATABLE READ，因为清理与插入取得的间隙锁会持有到提交，并发接纳之间会互相死锁。Redis/Valkey 使用默认实现，到期一律返回 `CommitUnknown`。
+`TaskStore::admit_within(task, deadline)` 带调用方期限：SQLite 与 MySQL 队列中的接纳到期时若还没有开始执行，会被标记取消、之后不会写入，返回 `Overloaded`；已经开始执行的接纳到期返回 `CommitUnknown`，语义同下。SQLite 的接纳在批次取得写闸后算开始；MySQL 的批次取得池连接并开事务后才判断，等连接期间到期的接纳仍确定未写入，整批都是带期限的接纳时 BEGIN 最晚等到其中最晚的期限。
+
+PostgreSQL 与 TiDB 先在期限内取接纳许可（`connect` 创建的连接池）与连接，并开一个 READ COMMITTED 事务，再执行接纳。等许可、等连接或等 BEGIN 时到期，语句还没有发出，返回 `Overloaded`；之后到期返回 `CommitUnknown`。事务内的语句在 COMMIT 之前失败（只读、死锁、序列化冲突、锁等待超时、连接中断）时事务回滚，确定未写入，返回 `Unavailable`；COMMIT 失败与期限到期仍返回 `CommitUnknown`。`cancel_within` 按同样的两段划分到期结果。这样连接池耗尽时，调用方得到的是确定未写入的结论。
+
+`connect` 创建的 PostgreSQL、MySQL 与 TiDB 连接池上，独立任务里的 BEGIN（MySQL 是批次的 BEGIN）在同一期限结束，被打断的连接由回池探测清理。注入的连接池没有这道探测，截断 BEGIN 会让连接带着服务器端事务回池，所以 BEGIN 继续在后台等到取得连接并完成后回滚：调用方仍按期限得到 `Overloaded`，但放弃的 BEGIN 在 sqlx 的公平队列里仍排在之后的续租、结算与领取前面，注入连接池的容量须为这类积压留出余量；MySQL 上这类积压至多是批次通道数。
+
+PostgreSQL 与 TiDB 的代价是每次带期限的接纳多出 BEGIN 与 COMMIT 两次往返。MySQL 的批次事务不用 REPEATABLE READ，因为清理与插入取得的间隙锁会持有到提交，并发接纳之间会互相死锁。Redis/Valkey 使用默认实现，到期一律返回 `CommitUnknown`。
 
 接纳写入与后续确认之间可能发生连接中断。`CommitUnknown(TaskId)` 表示无法确定提交结果，不能当成未接纳。调用方保留该 TaskId，以相同声明、fingerprint 和幂等键重试。数据库错误不包含连接串、SQL、输入、结果或底层错误文本。
 
@@ -560,7 +592,17 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 事务内接纳
 
-`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次库身份：PostgreSQL 取 `current_database()` 与 `to_regclass('kxed_task_records')` 的 OID（按连接的 search_path 解析），MySQL 与 TiDB 取 `DATABASE()`，SQLite 取 `pragma_database_list` 里主库的文件路径；本 store 一侧在健康检查（`connect` 建表之后、注入的存储在 start 时）取一次并缓存，调用方一侧每次接纳多一条查询；同一次 `emit(..).within(..)` 的全部投递记录写进同一个事务，只在第一条前查询一次。连接的后端与本 store 不同、库身份不同（另一个库里残留同名 Task 表时插入本会成功，也在这里拦下），或语句在调用方连接上因缺表、缺 schema、无权限被拒（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`）时返回 `TransactionWrongDatabase`：连接不在本 store 的库上，语句确定没有执行，重试也不会成功。身份里没有服务器标识：两台服务器上同名的库都建了 Task 表时（MySQL 与 TiDB 只看库名；PostgreSQL 新建集群跑同样迁移后表 OID 往往也相同），两边身份一致，接纳写进调用方连接所在的那台服务器，没有进程领取。这种情况由部署保证：业务库连接与 `tasks.storage.url` 指向同一台服务器。内存 SQLite 没有文件路径，只按被拒语句的错误码判定。身份查询让接纳在调用方事务里先读后写，SQLite 上 deferred 事务因此可能在升级写锁时 BUSY，调用方用 `BeginWrite::begin_write` 以 IMMEDIATE 开始事务。其余语句失败（断连、传输错误、锁等待与死锁）报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。调用方给出幂等键时（`.key(..)`，含 `emit(..).key(..).within(..)`），同一事务里可能重复提交同一键，所以每条记录先在事务内读回同键的已有行，读到就不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务；不带 `.key` 的 `emit(..).within(..)` 的幂等键由新事件 id 派生，库里不存在同键记录，跳过这次读。事务内的语句数因此是：库身份查询 1 条，加上每条记录 PostgreSQL 与 SQLite 上 1 条插入、MySQL 与 TiDB 上按[接纳与幂等](#接纳与幂等)的形状 4 条（置空过期同键记录的幂等键、删除过期同 id 记录、插入、读回；记录不带幂等键时没有置空那条），调用方给出幂等键时每条再多 1 条预读。`ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。namespace 由 store 决定。
+`SqlTaskStore::admit_in(&connection, admission)` 在调用方的 sea-orm 连接或事务里执行与 `admit` 相同的插入与幂等比对，提交权在调用方。表名不带库与 schema 限定，插入落在调用方连接自己解析到的那张表上，所以写入前先比较一次库身份：PostgreSQL 取 `current_database()` 与 `to_regclass('kxed_task_records')` 的 OID（按连接的 search_path 解析），MySQL 与 TiDB 取 `DATABASE()`，SQLite 取 `pragma_database_list` 里主库的文件路径；本 store 一侧在健康检查（`connect` 建表之后、注入的存储在 start 时）取一次并缓存，调用方一侧每次接纳多一条查询；同一次 `emit(..).within(..)` 的全部投递记录写进同一个事务，只在第一条前查询一次。
+
+连接的后端与本 store 不同、库身份不同（另一个库里残留同名 Task 表时插入本会成功，也在这里拦下），或语句在调用方连接上因缺表、缺 schema、无权限被拒（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`）时返回 `TransactionWrongDatabase`：连接不在本 store 的库上，语句确定没有执行，重试也不会成功。
+
+身份里没有服务器标识：两台服务器上同名的库都建了 Task 表时（MySQL 与 TiDB 只看库名；PostgreSQL 新建集群跑同样迁移后表 OID 往往也相同），两边身份一致，接纳写进调用方连接所在的那台服务器，没有进程领取。这种情况由部署保证：业务库连接与 `tasks.storage.url` 指向同一台服务器。内存 SQLite 没有文件路径，只按被拒语句的错误码判定。身份查询让接纳在调用方事务里先读后写，SQLite 上 deferred 事务因此可能在升级写锁时 BUSY，调用方用 `BeginWrite::begin_write` 以 IMMEDIATE 开始事务。
+
+其余语句失败（断连、传输错误、锁等待与死锁）报 `Unavailable`，不报 `CommitUnknown`，因为调用方的提交或回滚才决定结局。调用方给出幂等键时（`.key(..)`，含 `emit(..).key(..).within(..)`），同一事务里可能重复提交同一键，所以每条记录先在事务内读回同键的已有行，读到就不再插入，避免唯一索引冲突让 PostgreSQL 中止调用方的事务；不带 `.key` 的 `emit(..).within(..)` 的幂等键由新事件 id 派生，库里不存在同键记录，跳过这次读。
+
+事务内的语句数因此是：库身份查询 1 条，加上每条记录 PostgreSQL 与 SQLite 上 1 条插入、MySQL 与 TiDB 上按[接纳与幂等](#接纳与幂等)的形状 4 条（置空过期同键记录的幂等键、删除过期同 id 记录、插入、读回；记录不带幂等键时没有置空那条），调用方给出幂等键时每条再多 1 条预读。
+
+`ctx.submit(task).within(&txn)` 在它之上做与 `submit` 相同的声明、trigger、options 校验与有界编码，见 [README](README.md#事务内提交)。namespace 由 store 决定。
 
 ## 支持与已测版本
 
@@ -619,7 +661,11 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 Redis/Valkey 独立后端测试使用 `cargo test --locked -p kxed-task --features storage-redis --test storage_redis -- --include-ignored --test-threads=1 --skip process::worker_entry`，设置专用 `KXED_TEST_TASK_REDIS_URL` 和可重启的 `KXED_TEST_TASK_REDIS_CONTAINER`；本机由根 `compose.yaml` 的 `task` profile 提供 `kxed-task-test-redis` 与 `kxed-task-test-valkey`，每轮重建，变量由 `cargo xtask services env --kv <redis|valkey>` 生成。测试包含 Task/Cron/Graph 协议、SIGKILL/SIGSTOP 接管和 AOF 重启；详细运行要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
-只在真实数据库上有意义的用例（行锁、会话等待上限、连接池耗尽、PostgreSQL 并发建索引、MySQL 锁等待上限）标为 `#[ignore]`，默认 SQLite 运行里计为 ignored，不再以打印 SKIP 后返回的方式计为通过；这些用例在变量缺失或落到 SQLite 时直接失败，只适用于部分后端的用例在其他后端上同样 panic，由 `services rounds` 按后端排除。持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。统一入口是 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，它另外按后端排除只适用于其他后端的用例；存储时钟跳变与连接回池黑洞各自成轮（`task-sql-clock`、`task-sql-blackhole`），见上文「连接回池」与租约一节。
+只在真实数据库上有意义的用例（行锁、会话等待上限、连接池耗尽、PostgreSQL 并发建索引、MySQL 锁等待上限）标为 `#[ignore]`，默认 SQLite 运行里计为 ignored，不再以打印 SKIP 后返回的方式计为通过；这些用例在变量缺失或落到 SQLite 时直接失败，只适用于部分后端的用例在其他后端上同样 panic，由 `services rounds` 按后端排除。
+
+持久化改动分别对专用 PostgreSQL 与 MySQL 测试库执行 `cargo nextest run --profile sql --locked -p kxed-task --all-features --run-ignored all --lib --test storage_sql -E '(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))'`，同时覆盖服务端回收失联客户端事务锁的行为。两种后端分别报告结果，一种失败仍要运行另一种。
+
+统一入口是 `cargo xtask services rounds --sql <pg|mysql> --only task-sql`，它另外按后端排除只适用于其他后端的用例；存储时钟跳变与连接回池黑洞各自成轮（`task-sql-clock`、`task-sql-blackhole`），见上文「连接回池」与租约一节。
 
 冻结测试另外设置可暂停的专用容器 `KXED_TEST_TASK_DATABASE_CONTAINER`（名字以 `kxed-` 开头，本机是 `kxed-test-pg` 或 `kxed-test-mysql`，`services env` 随 `--sql` 一并输出），再单独执行 `cargo test --locked -p kxed-task --all-features --test storage_sql pause_consistency -- --include-ignored`；Redis/Valkey 的同名用例随上面的串行命令运行。用例在冻结期间用短期限取消 BEGIN、读取和批量查询，恢复后要求受冲击的连接池读回另一连接池新提交的记录。sqlx 在 BEGIN 回复前被取消时不计事务深度，所以 SQL 存储在独立任务中开启事务，否则连接会带着服务器端事务回池：MySQL 之后的读停在旧快照，写不提交；冻结超过 `connect_timeout` 时独立任务放弃 BEGIN，连接由回池探测关闭或清理。设置 `KXED_TEST_TASK_DATABASE_URL` 指向 PostgreSQL 时，单元测试 `released_connection_never_carries_an_uncounted_transaction` 验证回池探测关闭带着事务的连接。冻结会让同库其他用例超时，不与完整测试并行运行。
 

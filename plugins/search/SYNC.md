@@ -40,7 +40,11 @@ outbox 只记录 key，不记录内容与操作类型。relay 处理时回读当
 6. 按 `EngineCaps::max_batch_docs` 与 `max_batch_bytes` 切批调用 `upsert_batch`，版本号为序号。主索引某一批整批 `Unavailable` 后，同一索引本轮余下的批次不再发送，直接按不可达退避、不计 attempts。有进行中的重建时，主索引写入成功或整批 `Unavailable` 后同一批再写入重建目标，规则见「重建」。
 7. 结算后刷新积压指标。统计要扫描整个 outbox，无论是否领取满一批，每个 relay 至多每 5 秒刷新一次（`SyncRelay::with_status_interval` 可调整，`Duration::ZERO` 表示每个成功轮次都刷新），积压清零后 gauge 最多滞后一个间隔。统计有独立期限（2 秒，且不超过四分之一租约），不占用本轮剩余租约；失败或超时同样计入节流，只记 `warn` 与计数，不改变已结算的本轮结果。慢盘大积压下统计持续超时也不会让每个成功轮次都重跑全表扫描，代价是积压 gauge 停在旧值，由 `kxed_search_sync_status_last_success_timestamp_seconds` 发现。
 
-本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。本轮截止约束 relay 对引擎写入的期限，也是停止宽限的上限（见「停止」），不约束数据库语句：引擎自身的 `timeout` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
+本地截止时间是租约开始后四分之三租约。提交每一批之前检查它，过了就不再提交；每次引擎写入也以它为期限，超时的请求被放弃。两种情况下剩余 key 都保持租约，计入 `RelayReport::abandoned` 与 `kxed_search_sync_ops_total{outcome="abandoned"}`，并记一条限频的 `warn`（`search sync relay abandoned keys at the round deadline`），到期后被任意 relay 重领；领取时已加的 attempts 不退还。
+
+本轮截止约束 relay 对引擎写入的期限，也是停止宽限的上限（见「停止」），不约束数据库语句：引擎自身的 `timeout` 短于四分之三租约（见「配置」），通常先触发，这时请求的超时与断连按整批 `Unavailable` 退避，行从 `poll_interval` 起的退避后即可被重领，不保持租约。服务端仍可能在客户端放弃后执行这次请求：`external_versions = true` 的引擎按版本拒绝晚到的旧写入，`external_versions = false` 的引擎依赖服务端按请求到达顺序执行。
+
+本轮因数据库错误、停止或调用方丢弃而提前交还令牌时（见「停止」），未提交的行立即交还；请求已发出但超时的 chunk 的行排除在交还之外，仍等租约到期，在途的旧写入不会与提前接手者的新写入并发。`external_versions = false` 的引擎（Meilisearch、Typesense）上，一轮在写入请求返回之前被停止或丢弃时，这个仍在途的 chunk 的行同样排除在交还之外：引擎不按版本拒绝旧写入，晚到的旧写入会覆盖接手者的新写入。
 
 数据库语句没有客户端期限，整轮（领取、读进度、回读与结算）以租约到期为上限，超时的一轮按数据库错误返回 `Unavailable` 并交还本轮令牌，被锁住或挂起的数据库不会让 relay 无限期停在一轮里。客户端放弃后服务端的语句仍可能在锁释放后执行，例如领取的 `UPDATE` 把行租给已放弃的令牌并计一次 attempts，这些行在租约到期后被重领。
 
@@ -77,7 +81,11 @@ dead letter --replay_dead_letters--> pending（新序号）
 
 `backoff(n)` 从 `poll_interval` 起按 2 的幂增长，封顶 `max_backoff`。不可达（整批或条目 `Unavailable`）的退避按本 relay 对该索引的连续不可达次数计算，该索引任一批全部条目都不是 `Unavailable` 时归零；其他索引的成功不影响它，单个索引缺失或过载时它的退避照常增长。长时间故障不会把正常变更推进 dead letter。未注册的索引按可重试处理，滚动发布期间旧进程领到新索引的行不会立即进 dead letter。
 
-回读业务行的数据库错误按 `kxed_plugin_seaorm::ErrorCause` 分类：`connection`（取不到连接、执行中断连、服务端关停等）与 `transient`（语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽、SQLite BUSY/LOCKED）都归为 `Unavailable`，与引擎整批 `Unavailable` 走同一退避，不计 attempts；其余语句错误消耗 attempts，达到 `max_attempts` 进 dead letter。整批回读语句出现这类错误时（例如某一行在非空字段上是 NULL、解码失败），relay 对本批 key 逐个重读，只有重读仍报错的 key 消耗 attempts，同批其他 key 照常写入；逐个重读遇到连接层或暂时性错误时整批按 `Unavailable` 退避。第一条单行重读回与整批语句相同的服务端错误码时，错误与具体行无关（缺表、权限不足、未列入暂时性的资源类错误），整批同样按 `Unavailable` 退避、不计 attempts，不再逐行重读；与凭据错误一样，这类错误要改配置或恢复资源后才消失，由 `unavailable` 计数与 `KxedSearchSyncLagHigh` 告警发现。解码失败没有服务端错误码，仍按单行处理。暂时性错误不计 attempts 的代价是确定性的超时：某一行的回读语句总是超过 `statement_timeout`（或 MySQL `max_execution_time`）时，这些行会一直退避重试，不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，处理方式是给回读查询补索引或放宽语句超时。
+回读业务行的数据库错误按 `kxed_plugin_seaorm::ErrorCause` 分类：`connection`（取不到连接、执行中断连、服务端关停等）与 `transient`（语句超时、锁等待超时、死锁、序列化冲突、磁盘与内存等资源耗尽、SQLite BUSY/LOCKED）都归为 `Unavailable`，与引擎整批 `Unavailable` 走同一退避，不计 attempts；其余语句错误消耗 attempts，达到 `max_attempts` 进 dead letter。整批回读语句出现这类错误时（例如某一行在非空字段上是 NULL、解码失败），relay 对本批 key 逐个重读，只有重读仍报错的 key 消耗 attempts，同批其他 key 照常写入；逐个重读遇到连接层或暂时性错误时整批按 `Unavailable` 退避。
+
+第一条单行重读回与整批语句相同的服务端错误码时，错误与具体行无关（缺表、权限不足、未列入暂时性的资源类错误），整批同样按 `Unavailable` 退避、不计 attempts，不再逐行重读；与凭据错误一样，这类错误要改配置或恢复资源后才消失，由 `unavailable` 计数与 `KxedSearchSyncLagHigh` 告警发现。解码失败没有服务端错误码，仍按单行处理。
+
+暂时性错误不计 attempts 的代价是确定性的超时：某一行的回读语句总是超过 `statement_timeout`（或 MySQL `max_execution_time`）时，这些行会一直退避重试，不进 dead letter，由 `KxedSearchSyncLagHigh` 告警发现，处理方式是给回读查询补索引或放宽语句超时。
 
 应用实现的 `Searchable::key` 与 `Searchable::document` panic 时，relay 捕获 panic，以 `error` 日志记录索引名、key 与 panic 消息，把该 key 直接移入 dead letter（原因含 `panicked`），本轮照常结算，不让托管 relay 任务退出。`key()` panic 时无法从这一行得到 key，relay 逐个重读本批 key 定位到它。workspace 的 profile 若改为 `panic = "abort"`，这层隔离不再生效。
 
@@ -144,9 +152,15 @@ MySQL 5.7 在重启后把自增值重置为 `MAX(id) + 1`；outbox 清空后重�
 
 导入开始前已分配序号的事务，可能在导入读过这一页之后才提交；它的变更若按原序号写入，会被更高的导入版本压住而丢失。relay 因此把序号不超过该索引导入版本的变更换发新序号再处理，新序号高于导入版本，写入的是业务库的最新状态。
 
-`external_versions = false` 的引擎（Meilisearch、Typesense）不按版本拒绝导入写入。导入一页从读取业务行到写入完成之间，relay 可能已把导入开始后的新变更写进去，导入随后写入的旧快照会覆盖它，重试退避把这个窗口拉长到分钟级。这类引擎上导入做两件事：页内整批不可达或条目 `Retryable`、`Unavailable` 时，每次重试前按待写的 key 重读业务行再生成写入；每页写入成功后、提交断点之前，再按本页写入成功的 key 重读业务行，与写入的文档不同、行已删除或文档无法序列化的 key 以新序号写入 outbox，与断点同一事务提交。一页因不可达用尽次数而返回错误时，已写入的 chunk 同样重读，变化的 key 单独提交进 outbox，断点不推进。每页的写入、写后重读与断点提交在独立 task 里完成，调用方中途丢弃 future（HTTP 取消、Task drain 到期）时这一段照常做完：断点提交后本页的扫描行数计入 `kxed_search_import_rows_total`，这一段返回错误时记一条限频的 `warn`（`search import page failed`，每 10 秒至多一条，带上被省略的次数）。进程在这期间退出等同崩溃：独立 task 随进程结束，断点停在上一页，续传重做这一页。新序号高于导入版本，relay 在导入写入之后按当前业务行再写一次；重建期间这次写入同样经双写进入重建目标。`external_versions = true` 的引擎由版本拒绝晚到的旧快照，不做这两次重读。
+`external_versions = false` 的引擎（Meilisearch、Typesense）不按版本拒绝导入写入。导入一页从读取业务行到写入完成之间，relay 可能已把导入开始后的新变更写进去，导入随后写入的旧快照会覆盖它，重试退避把这个窗口拉长到分钟级。这类引擎上导入做两件事：页内整批不可达或条目 `Retryable`、`Unavailable` 时，每次重试前按待写的 key 重读业务行再生成写入；每页写入成功后、提交断点之前，再按本页写入成功的 key 重读业务行，与写入的文档不同、行已删除或文档无法序列化的 key 以新序号写入 outbox，与断点同一事务提交。一页因不可达用尽次数而返回错误时，已写入的 chunk 同样重读，变化的 key 单独提交进 outbox，断点不推进。
 
-每页写入成功后在同一事务里写入本页的 dead letter 并记录 `last_key` 与累计行数。同一页可能被提交两次：调用方断连后旧页仍在独立 task 里跑完，期间续传从同一断点重做了这一页；或者同一索引的两次并发 `reindex` 共用一个物理索引（见「重建」），各自从同一断点导入。断点更新因此带条件：进度行的 `started_seq` 仍是本次导入，且累计行数仍是本页开始时的值，两次调用的页大小不同时同样成立。不满足时（0 行）这一方不写本页的 dead letter，dead letter 只由先提交的一方写一份，断点不会退回旧页；`external_versions = false` 的引擎上它写后重读发现变化的 key 在断点判定之前写入 outbox、与判定同一事务提交，因为它的旧快照已经写进引擎；随后按进度行的断点继续扫描。这一个事务本身提交失败时（数据库不可用、连接中断、进程退出），先提交的一方已把断点推过本页，续传不重做这一页，这些 key 的旧快照留在引擎里，直到该行下次变更或重建；先提交的一方事务失败时断点不推进，续传重做这一页，不留旧快照。进度行已被新导入重建（`started_seq` 不同）时返回错误。中断或 `max_pages` 达到后返回 `completed = false`，下一次调用从断点继续同一个 `started_seq`；已完成的导入再次调用会从头开始新的导入。页内的 `Retryable` 在 `max_attempts` 内退避重试，超出与 `Failed` 进 dead letter；整批不可达或条目 `Unavailable` 用尽次数时返回错误、不写 dead letter，断点停在上一页。
+每页的写入、写后重读与断点提交在独立 task 里完成，调用方中途丢弃 future（HTTP 取消、Task drain 到期）时这一段照常做完：断点提交后本页的扫描行数计入 `kxed_search_import_rows_total`，这一段返回错误时记一条限频的 `warn`（`search import page failed`，每 10 秒至多一条，带上被省略的次数）。进程在这期间退出等同崩溃：独立 task 随进程结束，断点停在上一页，续传重做这一页。新序号高于导入版本，relay 在导入写入之后按当前业务行再写一次；重建期间这次写入同样经双写进入重建目标。`external_versions = true` 的引擎由版本拒绝晚到的旧快照，不做这两次重读。
+
+每页写入成功后在同一事务里写入本页的 dead letter 并记录 `last_key` 与累计行数。同一页可能被提交两次：调用方断连后旧页仍在独立 task 里跑完，期间续传从同一断点重做了这一页；或者同一索引的两次并发 `reindex` 共用一个物理索引（见「重建」），各自从同一断点导入。
+
+断点更新因此带条件：进度行的 `started_seq` 仍是本次导入，且累计行数仍是本页开始时的值，两次调用的页大小不同时同样成立。不满足时（0 行）这一方不写本页的 dead letter，dead letter 只由先提交的一方写一份，断点不会退回旧页；`external_versions = false` 的引擎上它写后重读发现变化的 key 在断点判定之前写入 outbox、与判定同一事务提交，因为它的旧快照已经写进引擎；随后按进度行的断点继续扫描。这一个事务本身提交失败时（数据库不可用、连接中断、进程退出），先提交的一方已把断点推过本页，续传不重做这一页，这些 key 的旧快照留在引擎里，直到该行下次变更或重建；先提交的一方事务失败时断点不推进，续传重做这一页，不留旧快照。
+
+进度行已被新导入重建（`started_seq` 不同）时返回错误。中断或 `max_pages` 达到后返回 `completed = false`，下一次调用从断点继续同一个 `started_seq`；已完成的导入再次调用会从头开始新的导入。页内的 `Retryable` 在 `max_attempts` 内退避重试，超出与 `Failed` 进 dead letter；整批不可达或条目 `Unavailable` 用尽次数时返回错误、不写 dead letter，断点停在上一页。
 
 导入只写扫描到的行，不删除引擎里业务表已没有的文档。需要清理时用重建。
 
