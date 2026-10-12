@@ -4629,7 +4629,7 @@ done
 
 ## search-dead-retry-bounded
 
-引入提交：Unreleased
+引入提交：`0571a621`（2026-10-12）
 
 `Search::replay_dead_letters(index)` 改为 `replay_dead_letters(index, after, limit)`，返回 `DeadLetterReplay { replayed, next, error }` 而不是 `Result<u64, SearchError>`。一次调用至多重放 `limit` 条（上限 `MAX_REPLAY_ROWS`，10000），只处理调用开始时已有的死信；`next` 非空表示后面还有，把它传回 `after` 继续。被存储错误打断时 `error` 非空，`replayed` 仍是已经放回 outbox 的条数。
 
@@ -4666,7 +4666,7 @@ let replayed = replay.replayed;
 
 ## cron-list-undeclared
 
-引入提交：Unreleased
+引入提交：`8f76fc8b`（2026-10-12）
 
 `cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`。SQL 存储不带 `--task` 时一条查询取跨声明的一页并列出遗留计划；Redis 与 Valkey 存储按声明归并，不列遗留计划，表后有一行 note 说明。
 
@@ -4693,7 +4693,7 @@ rg -n 'impl CronStore for' -g '*.rs'
 
 ## task-paging-next
 
-引入提交：Unreleased
+引入提交：`8f76fc8b`（2026-10-12）
 
 `TaskService::dead_letters` 返回的 `DeadLetterPage.next` 与 `requeue_dead_letters` 的 `next` 只在确有下一页时给出：恰好读满一页且后面没有时为 `None`，原来会给出一个指向空页的游标。`task dead list` 的 `next` 随之不再指向空页。
 
@@ -4722,7 +4722,7 @@ let more = page.next.is_some();
 
 ## migrate-command-refusals
 
-引入提交：Unreleased
+引入提交：`8e75d813`（2026-10-12）
 
 | 位置 | 变化 |
 |---|---|
@@ -4755,7 +4755,7 @@ report(migration, rolled_back, error);
 
 ## fly-admin-name-rules
 
-引入提交：Unreleased
+引入提交：`7cf90d1f`（2026-10-12）
 
 Fly 管理面的 `create_tenant`、`add_member`、`set_role` 校验写进库的名字，不合规返回 `AccountError::InvalidName`；`fly tenant create`、`fly member add`、`fly member role` 在读写账户库之前给出同一结论（422、code `fly_invalid_name`、退出 1）。
 
@@ -4787,7 +4787,7 @@ rg -n 'fly (tenant create|member add|member role)' -g '*.sh' -g '*.yaml' -g 'Mak
 
 ## command-paging-convention
 
-引入提交：Unreleased
+引入提交：`7cf90d1f`（2026-10-12）
 
 `fly user list` 的 `--limit` 缺省由 100 改为 64，上限由 1000 改为 256；带 `--after` 读到空页的文案是 `No more accounts.`，空表仍是 `No accounts.`。
 
@@ -4813,7 +4813,7 @@ rg -n 'fly user list.*--limit' -g '*.sh' -g '*.yaml' -g 'Makefile'
 
 ## plugin-preflight-before-build
 
-引入提交：Unreleased
+引入提交：`ddd3129f`（2026-10-12）
 
 启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`（后者交给 `ProcessTopology::check_process_local`）。plugin 不再需要在自己的 `build` 或 `start` 里调用 `self.check_config(..)` 或把 `process_local_surfaces` 的结果交给 `check_process_local`，已有的这两类调用可以删掉。没有注入 `ConfigRepository` 的自定义 composition root 跳过这一步。
 
