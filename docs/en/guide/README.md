@@ -56,6 +56,9 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Livecell page forwarding, cross-process push, shared uploads and remounting with several processes | The [livecell-cluster example](../../../examples/livecell-cluster/README.md) |
 | Replace business TCP framing with your own protocol | The [custom-tcp-framer example](../../../examples/custom-tcp-framer/README.md) |
 | Dependencies, resources, managed tasks and exit of a custom Plugin | The [plugin-lifecycle example](../../../examples/plugin-lifecycle/README.md) |
+| Task priorities, queue isolation and dead-letter operations | The [task-queues example](../../../examples/task-queues/README.md) |
+| Combine official plugins such as Security and Session in one binary | The [plugin-stack example](../../../examples/plugin-stack/README.md) |
+| Define an SDUI field in the application's own crate | The [livecell-custom-field example](../../../examples/livecell-custom-field/README.md) |
 | Deploy to containers, EC2 or Kubernetes | [`deploy/`](../../../deploy/README.md); the image of your own application is in [Packaging your own application](../../../deploy/README.md#打包自有应用), together with "Multiple processes and data" in the [`README.md`](../README.md#multiple-processes-and-data) |
 | Size capacity and check the performance gates and current evidence | [`BENCH.md`](../../BENCH.md) |
 | Grow from one process to several, replacing process-local data and checking configuration | The [scaling guide](../../SCALING.md) |

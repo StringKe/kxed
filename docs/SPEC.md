@@ -1279,7 +1279,7 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。`TaskStore` trait 的必需方法包括 `hold_unexplained(lease)`（在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`）、`clock()`（存储时钟，unix 毫秒）与 `name_census()`（本 namespace 内未结束记录按（键, 名字, 记录格式版本）的计数 `NameCount { key, name, version, pending }`，SQL 是一条带 `state < 6` 的 `GROUP BY`，Redis 按声明累加 ready 集合，被 wake 挪进 `:parked` 的图 child 不计入）；`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
 
-Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的四个错误与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`，`class()` 是唯一的判定，`may_have_executed()` 由它推出。`class()` 的取值：
+Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的五个错误枚举与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`，`class()` 是唯一的判定，`may_have_executed()` 由它推出。`class()` 的取值：
 
 - `NotExecuted`：确定没生效、原样重试可能成功的错误，含存储 `Unavailable` 与 `Overloaded`、`TaskControlError::Closed`、`CronControlError::Closed`、`CronReadError::Closed` 与 `CronScheduleError::NoExecutor`。
 - `Indeterminate`：存储确认丢失与控制超时。`TaskControlError::Timeout` 可能已生效，不可重试。
@@ -1896,7 +1896,7 @@ Fabric payload 上限为 65536 bytes，与 destination key 的 u16 长度上限�
 | `AppCtxPresence` | `is_online(uid)`、`is_online_local(uid)`（与 `push` 一样接受 `impl Into<Uid>`）、`online_count()`、`local_topic_member_count(topic)`、`topic_members(topic, limit).await`，语义见第 1.1 节的在线状态行 | 前四个无错误，runtime 停止后按无人在线返回；`topic_members` 返回 `TopicMembersError` |
 | `#[dispatch]` 函数 | `f(&ctx, ..)` | 业务错误 `E`，框架错误 `DispatchError` 经 `From<DispatchError>` 转入 |
 
-这些错误都实现 `CallFailure` 与到 `AppErr` 的转换，handler 里直接写 `?`。`CallFailure` 要求实现 `code()` 与 `class()`：`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case，是所有重试消费方（`CallRetry`、Task 重试、durable 投递、HTTP 与 gRPC 映射、Fly 的 `resource_error_of`）的唯一判定：
+这些错误都实现 `CallFailure` 与到 `AppErr` 的转换，handler 里直接写 `?`；带业务错误参数的 `TaskOutputError<E>` 与 `ResidentCallError<E>` 要求 `E: Into<AppErr>`。`CallFailure` 要求实现 `code()` 与 `class()`：`code()` 是写进响应 `error` 字段的稳定机器码；`class()` 返回 `FailureClass`，序列化为 snake_case，是所有重试消费方（`CallRetry`、Task 重试、durable 投递、HTTP 与 gRPC 映射、Fly 的 `resource_error_of`）的唯一判定：
 
 | `FailureClass` | 含义 | `can_retry(idempotent)` | HTTP 状态 | 例子 |
 |---|---|---|---|---|

@@ -87,7 +87,7 @@
 
 **删除条件。** 上游发布包含同一修复的版本后按下面的步骤退场。各处修复分别核对，只修了一部分时保留副本与其余补丁；删的是最后一个副本时另见文末「删除最后一个副本」。
 
-1. 删除副本与根 `Cargo.toml` `exclude` 里的对应项。
+1. 删除副本与根 `Cargo.toml` `exclude` 里的对应项，`tools/xtask/src/services/affected.rs` 的路径前缀常量 `FRED` 与轮次触发表里对它的引用一并删除。
 2. 把 `[workspace.dependencies]` 的 `fred` 改回上游 `fred` 的该版本（去掉 `package = "kxed-fred"` 与 `path`）。
 3. 运行 `cargo xtask fuzz lock` 重新派生 `fuzz/Cargo.lock`。
 4. 文档不靠手列清单：副本目录删掉后运行 `cargo xtask docs-check`，补丁退场规则逐行报出仍提到 `kxed-fred` 或 `third_party/fred` 的 Markdown（含发布流程的前提表与第 0 行、Redis plugin README、Task 存储合同），按报告改到清空。

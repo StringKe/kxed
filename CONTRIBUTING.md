@@ -178,7 +178,7 @@ gate 启动时清除进程环境里全部 `KXED_TEST_*` 变量并打印清除清
 
 它同时要求 facade 的 `seaorm-sqlite`、`seaorm-postgres`、`seaorm-mysql` 各自打开 `kxed-plugin-auth?/storage-<db>` 与 `kxed-plugin-session?/storage-<db>`，只开 `livecell-fly-seaorm` 加驱动的应用才编入认证存储的探测连接复查。
 
-`docs-check` 是秒级检查，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
+`docs-check` 只读文件、不编译，耗时约 40 秒，规则见上文「文档维护」，目录树的书写规则见 [仓库布局第 11 节](docs/LAYOUT.md#11-文件形状与发布门禁)。
 
 发布 crate 或改动部署配置前另外运行 `cargo xtask release`，选项与 gate 相同。它只保护发布产物与部署配置，不进入日常 gate：
 
@@ -253,7 +253,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | `xtask-test` | 6s | `browser-check` | 1s |
 | `code-shape` | 1s 以内 | `browser-test` | 1s |
 | `manifest-check` | 1s 以内 | `browser-bundle` | 1s 以内 |
-| `docs-check` | 1s 以内 | `browser-assets-clean` | 1s 以内 |
+| `docs-check` | 42s（取自 [2026-10-12 `d6784d5e` 的 gate](docs/verification/2026-10-12-d6784d5e-verify-all.md)） | `browser-assets-clean` | 1s 以内 |
 | `advisory` | 5s | `smoke-build` | 62s |
 | `fuzz-check` | 未计时 | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
 | `clippy` | 20s | `browser-regression` | 14s |

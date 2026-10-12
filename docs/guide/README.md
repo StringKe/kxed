@@ -56,6 +56,9 @@
 | Livecell 在多进程下的页面转发、跨进程推送、共享上传与重挂 | [livecell-cluster 示例](../../examples/livecell-cluster/README.md) |
 | 给业务 TCP 换成自己的分帧协议 | [custom-tcp-framer 示例](../../examples/custom-tcp-framer/README.md) |
 | 自定义 Plugin 的依赖、资源、托管任务与退出 | [plugin-lifecycle 示例](../../examples/plugin-lifecycle/README.md) |
+| Task 的优先级、队列隔离与死信运维 | [task-queues 示例](../../examples/task-queues/README.md) |
+| 在一个 binary 里组合 Security、Session 等官方 plugin | [plugin-stack 示例](../../examples/plugin-stack/README.md) |
+| 在应用自己的 crate 里定义 SDUI 字段 | [livecell-custom-field 示例](../../examples/livecell-custom-field/README.md) |
 | 部署到容器、EC2 或 Kubernetes | [`deploy/`](../../deploy/README.md)，自有应用的镜像见 [打包自有应用](../../deploy/README.md#打包自有应用)，以及 [`README.md`](../../README.md#多进程与数据) 的「多进程与数据」 |
 | 定容量、看性能门槛和当前证据 | [`BENCH.md`](../BENCH.md) |
 | 从一个进程扩到多个进程，换掉进程内的数据并核对配置 | [扩容指南](../SCALING.md) |
