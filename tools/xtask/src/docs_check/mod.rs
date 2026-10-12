@@ -127,7 +127,7 @@ const RULES: &[&str] = &[
     "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
     "no two prose paragraphs share 50 or more consecutive characters",
     "details registered in docs/README.md appear only in their owner document",
-    "prose paragraphs in docs/*.md, SECURITY.md and CONTRIBUTING.md stay within 700 characters",
+    "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md and the READMEs under deploy, examples, crates, capabilities and plugins stay within 600 characters, table cells within 350 characters of prose",
     "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
     "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
     "the rule tables in docs/README.md and CONTRIBUTING.md each list exactly the rule modules under tools/xtask/src/docs_check",

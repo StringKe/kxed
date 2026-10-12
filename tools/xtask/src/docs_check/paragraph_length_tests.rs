@@ -1,4 +1,4 @@
-use super::paragraph_length::{applies, check, run, LIMIT};
+use super::paragraph_length::{applies, check, run, CELL_LIMIT, LIMIT};
 use super::Tracked;
 
 fn prose(length: usize) -> String {
@@ -6,7 +6,11 @@ fn prose(length: usize) -> String {
 }
 
 fn failure(document: &str, line: usize, length: usize) -> String {
-    format!("{document}:{line}: a prose paragraph of {length} characters; keep contract paragraphs within {LIMIT} by splitting it into list items, a table or shorter paragraphs")
+    format!("{document}:{line}: a paragraph of {length} characters, inline code included; keep paragraphs within {LIMIT} by splitting it into list items, a table or shorter paragraphs")
+}
+
+fn cell_failure(document: &str, line: usize, length: usize) -> String {
+    format!("{document}:{line}: a table cell with {length} characters of prose; keep cells within {CELL_LIMIT} by moving the detail below the table")
 }
 
 #[test]
@@ -32,25 +36,62 @@ fn list_items_count_one_by_one_and_splitting_a_paragraph_passes() {
 }
 
 #[test]
-fn inline_code_link_targets_tables_and_code_blocks_do_not_count() {
-    let names = prose(LIMIT);
+fn inline_code_counts_towards_a_paragraph() {
+    let names = "a".repeat(LIMIT - 9);
+    let within = format!("{}`{names}`\n", prose(9));
+    assert!(check("docs/SPEC.md", &within).is_empty());
+    let over = format!("{}`{names}`\n", prose(10));
+    assert_eq!(
+        check("docs/SPEC.md", &over),
+        [failure("docs/SPEC.md", 1, LIMIT + 1)]
+    );
+}
+
+#[test]
+fn link_targets_code_blocks_headings_and_punctuation_do_not_count() {
+    let target = prose(LIMIT);
     let source = format!(
-        "{}`{names}`[{}](SPEC.md#{names})\n\n| a |\n|---|\n| {} |\n\n```text\n{}\n```\n",
+        "# {}\n\n{}，[{}](SPEC.md#{target})。\n\n```text\n{}\n```\n",
+        prose(LIMIT + 1),
         prose(LIMIT - 10),
         prose(10),
-        prose(LIMIT + 1),
         prose(LIMIT + 1)
     );
     assert!(check("docs/DESIGN.md", &source).is_empty());
 }
 
 #[test]
-fn only_contract_documents_are_checked() {
+fn a_table_cell_counts_its_prose_only_against_its_own_limit() {
+    let names = "a".repeat(LIMIT * 2);
+    let within = format!(
+        "| 领域 | 说明 |\n|---|---|\n| `{names}` | {} |\n",
+        prose(CELL_LIMIT)
+    );
+    assert!(check("docs/DESIGN.md", &within).is_empty());
+    let over = format!(
+        "| 领域 | 说明 |\n|---|---|\n| `{names}` | {} |\n",
+        prose(CELL_LIMIT + 1)
+    );
+    assert_eq!(
+        check("docs/DESIGN.md", &over),
+        [cell_failure("docs/DESIGN.md", 3, CELL_LIMIT + 1)]
+    );
+}
+
+#[test]
+fn contract_documents_and_directory_readmes_are_checked() {
     for document in [
         "docs/SPEC.md",
         "docs/README.md",
         "SECURITY.md",
         "CONTRIBUTING.md",
+        "deploy/README.md",
+        "deploy/k8s/README.md",
+        "examples/full-backend/README.md",
+        "crates/kxed/README.md",
+        "capabilities/task/README.md",
+        "plugins/livecell/plugin/README.md",
+        "third_party/README.md",
     ] {
         assert!(applies(document), "{document}");
     }
@@ -62,16 +103,25 @@ fn only_contract_documents_are_checked() {
         "CHANGELOG.md",
         "README.md",
         "capabilities/task/STORAGE.md",
+        "third_party/fred/CHANGELOG.md",
+        "tests/deploy/README.md",
     ] {
         assert!(!applies(document), "{document}");
     }
 }
 
 #[test]
-fn the_rule_reads_tracked_contract_documents_only() {
+fn the_rule_reads_tracked_documents_in_scope_and_the_patch_readme() {
     let directory = tempfile::tempdir().unwrap();
     let long = format!("{}\n", prose(LIMIT + 1));
-    let files = ["docs/SPEC.md", "docs/guide/01-start.md", "CHANGELOG.md"];
+    let files = [
+        "docs/SPEC.md",
+        "docs/guide/01-start.md",
+        "CHANGELOG.md",
+        "examples/hello/README.md",
+        "third_party/README.md",
+        "third_party/fred/README.md",
+    ];
     for path in files {
         let path = directory.path().join(path);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -80,6 +130,17 @@ fn the_rule_reads_tracked_contract_documents_only() {
     let tracked = Tracked::new(files.iter().map(|path| (*path).to_owned()));
     assert_eq!(
         run(directory.path(), &tracked).unwrap(),
-        [failure("docs/SPEC.md", 1, LIMIT + 1)]
+        [
+            failure("docs/SPEC.md", 1, LIMIT + 1),
+            failure("examples/hello/README.md", 1, LIMIT + 1),
+            failure("third_party/README.md", 1, LIMIT + 1),
+        ]
     );
+}
+
+#[test]
+fn the_patch_readme_is_optional() {
+    let directory = tempfile::tempdir().unwrap();
+    let tracked = Tracked::new(Vec::new());
+    assert!(run(directory.path(), &tracked).unwrap().is_empty());
 }

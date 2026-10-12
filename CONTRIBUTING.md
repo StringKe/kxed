@@ -73,7 +73,7 @@
 | 升级指南现行链接 | `upgrading_links.rs` | `docs/UPGRADING.md` 小节的散文或表格（代码块以外）出现 `REMOVED` 名单里的名字时，该小节要么是该模块 `CURRENT_SECTIONS` 为这个名字登记的现行小节，要么带指向它的 `](#小节)` 链接；名单里每个名字都要登记现行小节，登记的小节必须存在 |
 | 散文重复 | `repetition.rs` | 任意两个散文段落（同一文件或不同文件）有 50 个以上相同的连续字符即失败，每对段落只报一次；比较前只保留字母、数字与汉字，链接只留文字；代码块、表格、标题、HTML 与行内代码不算。`CHANGELOG.md`、`docs/UPGRADING.md`、`docs/verification/`、`docs/en/` 与 stdagent 生成的根 `CLAUDE.md`、`AGENTS.md` 不扫描，`.stdai/standards/` 照常扫描。命中时把细节留在主参考，另一处改成链接；确属多处共用的细节登记进细节归属表，不设豁免清单 |
 | 细节归属 | `ownership.rs` | `docs/README.md` 里表头为 `细节 \| 识别文本 \| 主参考` 的表必须存在；每个识别文本仍出现在自己的主参考里，主参考的锚点能解析，否则判为登记过期；扫描范围同上，主参考之外的散文与表格单元格出现识别文本即失败，代码块内不算 |
-| 合同段落上限 | `paragraph_length.rs` | `docs/` 下的直接子 Markdown（`UPGRADING.md` 除外）与根 `SECURITY.md`、`CONTRIBUTING.md` 里，每个散文段落与每个列表项不超过 700 字；计数口径与散文重复相同，只数字母、数字与汉字，行内代码、链接地址、表格与代码块不计。超出时拆成列表项、表格或几个段落，每段只讲一件事 |
+| 段落上限 | `paragraph_length.rs` | `docs/` 下的直接子 Markdown（`UPGRADING.md` 除外）、根 `SECURITY.md`、`CONTRIBUTING.md`、`third_party/README.md`，以及 `deploy/`、`examples/`、`crates/`、`capabilities/`、`plugins/` 下每一层的 `README.md` 里，每个段落与每个列表项不超过 600 字，每个表格单元的散文不超过 350 字；只数字母、数字与汉字，段落与列表项里的行内代码计入，表格单元里的行内代码、链接地址、标题与代码块不计。超出时拆成列表项、表格或几个段落，每段只讲一件事；单元超出时把说明移到表后 |
 | 教程分篇 | `guide_pages.rs` | `docs/guide/` 下的分篇命名为 `NN-<小写主题>.md`，编号从 01 连续；`docs/guide/README.md` 按顺序链接全部分篇与 `troubleshooting.md`；每篇 H1 之后的首段不超过 2 句、120 字，其他散文段不超过 300 字；第一个代码块在第二个 `##` 标题之前，语言是 `toml` 或 `rust`；恰好一个 `## 验证`，其中至少一个 `bash exec` 块；单篇不超过 400 行 |
 | 运维命令名 | `command_names.rs` | 命令清单从代码静态提取，不运行应用 binary：`crates/`（`crates/smoke` 除外）、`capabilities/`、`plugins/` 生产代码里 `#[command(name = "..")]` 的路径与 `destructive` 标记，`crates/kxed/src/app/cli/` 里内建命令的 `path: &[..]`，以及常量 `RESERVED_ROOTS`（`serve`、`help`）与 `CONFIG_CHECK`。`CHANGELOG.md`、`docs/UPGRADING.md` 与 `docs/verification/` 以外的 Markdown 里，行内代码与 `bash`、`sh`、`console` 代码块中 `./app ` 或 `cargo run -- ` 之后连续的小写 kebab-case 词必须以一条命令开头（其后的词是位置参数），或整体是某条命令的前缀（命令组）；`examples/` 声明的命令与文档自己 `rust` 代码块里声明的命令也算存在，后面直接是选项或 `<占位符>` 的调用不检查。`docs/guide/09-commands.md` 与英文版里表头首格是「命令」或 `Command` 的表，第一列的行内代码合起来与编进 binary 的命令逐条相同，多写、漏写、写错都失败。`docs/SPEC.md`「破坏性命令（..）」括号里的行内代码与带 `destructive` 标记的命令逐条相同 |
 | 规则表 | `rule_tables.rs` | 本表的「规则模块」列与 `docs/README.md` 规则定位表的「源文件」列，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
@@ -82,7 +82,13 @@
 
 散文重复的阈值取 50 个字符，按去掉空白与标点后的字母、数字和汉字计数。50 个字符大约是一句完整的中文规则句，照抄一句规则就会命中。行内代码不计入：键名、指标名与状态枚举是对名字的引用，一串 plugin 名或指标名去掉标点就超过 50 个字符，计入时多处正常引用也会命中。阈值再低会把短引导语也判成重复，再高则放过整句照抄。改阈值只改 `repetition.rs` 的 `THRESHOLD`，并在这里写明新的依据。
 
-合同段落的上限取 700 字，是教程 300 字上限的两倍多：合同要把一条规则的条件、例外与错误码写全，比教程的段落长，但一段超过 700 字时里面通常有三条以上互相独立的规则，读者找不到要的那一条，别的文档也只能链接到整段。表格单元不计，它只能写成一行，过长的单元靠细节归属把内容移到对应章节。`capabilities/`、`plugins/` 与其余目录下的 Markdown 不在范围内。改上限只改 `paragraph_length.rs` 的 `LIMIT`。
+段落上限取 600 字，是教程 300 字上限的两倍：合同要把一条规则的条件、例外与错误码写全，比教程的段落长，但一段超过 600 字时里面通常有三条以上互相独立的规则，读者找不到要的那一条，别的文档也只能链接到整段。口径与取值的依据：
+
+- 行内代码计入。合同文本大半是键名、类型名与命令，不计时一段 1200 个字符的文字也在上限之内。
+- 表格单元只数散文，上限 350 字。单元里成串的指标名与类型名由各自的规则逐名核对，拆不开；单元只能写成一行，散文超过 350 字时把说明移到表后的段落或列表。
+- 各目录的 README 在使用者的走读路径上，与合同同一上限。`capabilities/`、`plugins/` 下 README 以外的 Markdown，以及 `tests/`、`benchmark/`、`fuzz/` 与 `tools/` 不在范围内。
+
+改上限只改 `paragraph_length.rs` 的 `LIMIT` 与 `CELL_LIMIT`。
 
 破坏性变化写进 CHANGELOG 的 Unreleased 时，同一提交在 [升级指南](docs/UPGRADING.md) 补齐对应小节：引入提交行、改前改后的写法与定位旧写法的 `rg` 搜索式，CHANGELOG 只留一行加链接。同一主题的多条变化合并成一条，引入提交行追加本次提交；仓库不打 tag，固定在旧 rev 的应用靠这一行判断哪些小节适用。改动所在的提交生成之前写不出它的哈希，先在引入提交行写 `Unreleased` 与改动一起提交。`docs-check` 放行 CHANGELOG `[Unreleased]` 的破坏性变化条目链接到的小节里的 `Unreleased`，所以一轮里先后提交的多个改动各自检出都能通过；一轮的收尾提交（写入验证记录的那个）把本轮的 `Unreleased` 统一换成各自引入提交的哈希。`docs-check` 不核对回填是否完成，任何门禁都不会因漏回填失败；收尾提交前用 `rg -n '^引入提交：.*Unreleased' docs/UPGRADING.md` 确认没有输出。
 
