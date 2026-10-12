@@ -5,7 +5,8 @@ use super::password::MIN_PASSWORD_CHARS;
 use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
-    valid_account_name, AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount,
+    valid_account_name, valid_tenant_id, AccountAdmin, AccountError, AccountRecord, AccountTenant,
+    NewAccount,
 };
 use sea_orm::sea_query::Table;
 use sea_orm::{
@@ -67,8 +68,11 @@ impl SeaOrmAccountService {
         discard(db, tenant::Entity).await
     }
 
-    /// 租户已存在时保留原名，返回 `Ok`。
+    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`valid_tenant_id`] 或名字不合 [`valid_account_name`] 返回 `InvalidName`。
     pub async fn create_tenant(&self, id: &str, name: &str) -> Result<(), AccountError> {
+        if !valid_tenant_id(id) || !valid_account_name(name) {
+            return Err(AccountError::InvalidName);
+        }
         let row = tenant::ActiveModel {
             id: Set(id.to_owned()),
             name: Set(name.to_owned()),

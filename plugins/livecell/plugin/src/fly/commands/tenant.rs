@@ -1,4 +1,5 @@
 use super::accounts;
+use crate::fly::admin::{check_names, check_tenant_id};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
@@ -21,6 +22,8 @@ struct TenantCreate {
 
 impl Command for TenantCreate {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        check_tenant_id(&self.id)?;
+        check_names(&[self.name.as_str()])?;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let before = admin.find_tenant(&self.id).await?;

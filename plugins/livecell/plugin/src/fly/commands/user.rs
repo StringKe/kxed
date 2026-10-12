@@ -1,7 +1,7 @@
 use super::{accounts, input, require_user};
 use crate::fly::admin::unknown_user;
 use crate::fly::{account_error_of, FlyAccountPlugin};
-use kxed_core::command::{Command, Output, Record, Table};
+use kxed_core::command::{assert_page_limits, empty_page, page_of, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr, ExposeSecret};
 use kxed_livecell_fly::account::{valid_account_name, AccountError, AccountRecord, NewAccount};
 
@@ -119,22 +119,22 @@ struct UserList {
         help = "Only list accounts whose id is greater than this one"
     )]
     after: Option<i64>,
-    #[arg(long, default = 100, range = 1..=1000, help = "Most accounts to list")]
-    limit: u64,
+    #[arg(long, default = 64, range = 1..=256, help = "Rows per page")]
+    limit: usize,
 }
+
+const _: () = assert_page_limits(64, 256);
 
 impl Command for UserList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         // 多取一个只为判断后面还有没有：有才给出 `next`，脚本读到 `null` 就停。
-        let mut page = admin.list_users(self.after, self.limit + 1).await?;
-        let limit = usize::try_from(self.limit).unwrap_or(usize::MAX);
-        let more = page.len() > limit;
-        page.truncate(limit);
+        let read = admin.list_users(self.after, self.limit as u64 + 1);
+        let (page, more) = page_of(read.await?, self.limit);
         let next = page.last().filter(|_| more).map(|last| last.id.to_string());
         let mut table = Table::new(["user", "username", "display_name", "disabled", "totp"])
-            .empty("No accounts.")
+            .empty(empty_page("accounts", self.after.is_some()))
             .paged(next);
         for AccountRecord {
             id,

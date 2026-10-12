@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[migrate-command-refusals](#migrate-command-refusals)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[migrate-command-refusals](#migrate-command-refusals)、[fly-admin-name-rules](#fly-admin-name-rules)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4752,6 +4752,64 @@ report(migration, rolled_back, error);
 ```
 
 迁移：按 HTTP 状态判断 `migrate` 命令缺 Migrator 的调用方把 500 改成 422，或按 code 判断。读 `rolled_back` 的代码先看 `state_unknown`。
+
+## fly-admin-name-rules
+
+引入提交：Unreleased
+
+Fly 管理面的 `create_tenant`、`add_member`、`set_role` 校验写进库的名字，不合规返回 `AccountError::InvalidName`；`fly tenant create`、`fly member add`、`fly member role` 在读写账户库之前给出同一结论（422、code `fly_invalid_name`、退出 1）。
+
+| 值 | 规则 |
+|---|---|
+| 租户名、成员角色 | `valid_account_name`，与用户名相同：非空、首尾无空白、不超过 80 个字符、不含控制字符与 Unicode 双向控制符 |
+| 租户 id | 新增的 `valid_tenant_id`：上面的规则，另不能含 `/`，不能是 `.` 或 `..`。租户 id 替换账户 home 里的 `{tenant}` 路径段，这样的 id 没有可达的地址 |
+
+校验只在写入时做，已有的行照常读取、登录与改角色。库里已有的不合规租户 id 不能再加成员；要继续用就建一个合规 id 的租户，把成员加过去。
+
+```bash
+rg -n '\.(create_tenant|add_member|set_role)\(' -g '*.rs'
+rg -n 'fly (tenant create|member add|member role)' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```bash
+./app fly tenant create 'acme/eu' 'Acme EU'
+```
+
+改后：
+
+```bash
+./app fly tenant create acme-eu 'Acme EU'
+```
+
+迁移：建租户与加成员的脚本确认 id、名字与角色满足上面的规则。直接调用 `AccountAdmin` 的代码处理 `AccountError::InvalidName`；自己实现 `AccountAdmin` 的 service 用 `valid_tenant_id` 与 `valid_account_name` 做同样的校验。
+
+## command-paging-convention
+
+引入提交：Unreleased
+
+`fly user list` 的 `--limit` 缺省由 100 改为 64，上限由 1000 改为 256；带 `--after` 读到空页的文案是 `No more accounts.`，空表仍是 `No accounts.`。
+
+至此分页类运维命令（`task dead list`、`cron list`、`search dead list`、`fly user list`）共用一组约定：`--limit` 缺省 64、上限 256，`next` 只在确有下一页时给出，空页文案分 `No <things>.` 与 `No more <things>.`。自己的分页命令用 `kxed::command` 的 `page_of`、`empty_page`、`assert_page_limits` 与 `PAGE_LIMIT`、`MAX_PAGE_LIMIT`、`MAX_RUN_ROWS` 对齐同一约定。
+
+```bash
+rg -n 'fly user list.*--limit' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```bash
+./app fly user list --limit 1000 --json
+```
+
+改后：
+
+```bash
+./app fly user list --limit 256 --json
+```
+
+迁移：`--limit` 大于 256 的脚本会以 64 退出，改成不超过 256 并按 `next` 翻页；不带 `--limit` 的脚本一页由 100 行变成 64 行，同样按 `next` 翻页。
 
 ## plugin-preflight-before-build
 

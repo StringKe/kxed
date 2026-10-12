@@ -48,6 +48,43 @@ pub(super) async fn through_the_shared_service(db: &DatabaseConnection) {
         Err(AccountError::Denied)
     );
     assert_eq!(admin.role(erin, "globex").await.unwrap(), None);
+    // 租户 id、租户名与成员角色和账户名同一口径：空串、超长与控制字符都不写库。
+    let too_long = "a".repeat(81);
+    for rejected in ["", too_long.as_str(), "x\n1  root", "rtl\u{202E}txt"] {
+        for (id, name) in [(rejected, "Umbrella"), ("umbrella", rejected)] {
+            assert_eq!(
+                admin.create_tenant(id, name).await,
+                Err(AccountError::InvalidName),
+                "{id:?} {name:?}"
+            );
+        }
+        for changed in [
+            admin.add_member(erin, "initech", rejected).await,
+            admin.add_member(erin, rejected, "member").await,
+            admin.set_role(erin, "initech", rejected).await,
+        ] {
+            assert_eq!(changed, Err(AccountError::InvalidName), "{rejected:?}");
+        }
+    }
+    // 租户 id 还要能作一个路径段；同样的文本作租户名与角色不受这条限制。
+    for id in ["a/b", ".", ".."] {
+        assert_eq!(
+            admin.create_tenant(id, "Umbrella").await,
+            Err(AccountError::InvalidName),
+            "{id:?}"
+        );
+        assert_eq!(
+            admin.add_member(erin, id, "member").await,
+            Err(AccountError::InvalidName),
+            "{id:?}"
+        );
+        assert_eq!(admin.find_tenant(id).await.unwrap(), None, "{id:?}");
+    }
+    assert_eq!(admin.find_tenant("umbrella").await.unwrap(), None);
+    assert_eq!(
+        admin.role(erin, "initech").await.unwrap().as_deref(),
+        Some("member")
+    );
     // 写错的租户与已经移出的成员都如实报告没有删掉任何行。
     assert_eq!(admin.remove_member(erin, "initehc").await, Ok(false));
     assert_eq!(admin.remove_member(erin, "initech").await, Ok(true));

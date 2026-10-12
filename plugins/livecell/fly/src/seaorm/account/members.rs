@@ -2,7 +2,7 @@
 
 use super::tables::{membership, tenant};
 use super::{unavailable, SeaOrmAccountService};
-use crate::account::{AccountError, AccountTenant};
+use crate::account::{valid_account_name, valid_tenant_id, AccountError, AccountTenant};
 use sea_orm::sea_query::Expr;
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, Set};
 
@@ -19,12 +19,16 @@ impl SeaOrmAccountService {
     }
 
     /// 成员关系已存在时保留原角色，返回 `Ok`；改角色用 [`Self::set_role`]。成员表没有外键，租户是否存在由调用方先确认。
+    /// 租户 id 不合 [`valid_tenant_id`] 或角色不合 [`valid_account_name`] 返回 `InvalidName`。
     pub async fn add_member(
         &self,
         user: i64,
         tenant: &str,
         role: &str,
     ) -> Result<(), AccountError> {
+        if !valid_tenant_id(tenant) || !valid_account_name(role) {
+            return Err(AccountError::InvalidName);
+        }
         let row = membership::ActiveModel {
             user_id: Set(user),
             tenant_id: Set(tenant.to_owned()),
@@ -38,8 +42,11 @@ impl SeaOrmAccountService {
             .map_err(unavailable)
     }
 
-    /// 业务 service 每次操作都重新读角色，新角色在该账户的下一次操作时生效；不是成员返回 `Denied`。
+    /// 业务 service 每次操作都重新读角色，新角色在该账户的下一次操作时生效；不是成员返回 `Denied`，角色不合 [`valid_account_name`] 返回 `InvalidName`。
     pub async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError> {
+        if !valid_account_name(role) {
+            return Err(AccountError::InvalidName);
+        }
         // 改成原角色时不改任何列，受影响行数不能当作存在性，单独判定。
         if self.role(user, tenant).await?.is_none() {
             return Err(AccountError::Denied);

@@ -1,4 +1,5 @@
 use super::accounts;
+use crate::fly::admin::{check_names, check_tenant_id};
 use crate::fly::FlyAccountPlugin;
 use kxed_core::command::{Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
@@ -29,6 +30,8 @@ struct MemberAdd {
 
 impl Command for MemberAdd {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        check_tenant_id(&self.tenant)?;
+        check_names(&[self.role.as_str()])?;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;
@@ -76,6 +79,7 @@ struct MemberRole {
 
 impl Command for MemberRole {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        check_names(&[self.role.as_str()])?;
         let accounts = accounts(ctx)?;
         let admin = accounts.require_admin()?;
         let user = admin.require_user(&self.username).await?;

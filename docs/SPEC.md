@@ -163,6 +163,13 @@ async fn main() -> kxed::Result<()> {
 
 `Output::interrupted(error)` 用于做到一半被错误打断的命令：已完成的部分照常写到 stdout，再把 `error` 写到 stderr 并按它给退出码（503 为 69），`task dead retry`、`task dead purge` 与 `search dead retry` 被存储错误打断时走这条路径。`Output`、`Cell`、`CommandTier`、`ArgKind`、`RouteKind` 是 `#[non_exhaustive]`。
 
+分页命令共用一组约定，常量与辅助函数在 `kxed::command`（`PAGE_LIMIT`、`MAX_PAGE_LIMIT`、`MAX_RUN_ROWS`、`page_of`、`empty_page`、`assert_page_limits`）：
+
+- `--limit` 缺省 64、上限 256。
+- `--all` 与批量重放一次运行至多 10000 行。
+- `next` 只在确有下一页时给出，把它传给 `--after`。
+- 带 `--after` 读到的空页写 `No more <things>.`，从头读到的空表写 `No <things>.`。
+
 命令需要的登记缺失时以 422 拒绝并以 1 退出：`migrate status/up/down` 没有登记 Migrator 的 code 是 `migration_not_registered`，`search` 命令缺 `with_sync` 的 code 是 `search_sync_not_registered`。
 
 `stat --remote` 的 `--json` 固定为 `{nodes: [{node, stat, error}], total}`，形状不随节点数变化：取到快照的节点 `error` 为 null、`stat` 是完整的 `/stat` 文档，取不到的相反；`total` 含 `nodes`、`reachable`、求和的 `http_in_flight`、`conn_open`、`online_local`、`residents`、`mailbox`、`task_queue`，以及各节点取值去重后的数组 `versions`、`online_cluster`、`fabric_live`（多于一个值即集群视图不一致）。文本模式每节点一行，多于一个节点时末行 TOTAL，取不到的节点在 NODE 之后写 `ERROR: <原因>`。

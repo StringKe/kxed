@@ -3,7 +3,8 @@
 
 use kxed_core::{AppErr, StatusCode};
 use kxed_livecell_fly::account::{
-    AccountAdminRef, AccountError, AccountRecord, AccountTenant, NewAccount, MAX_ACCOUNT_NAME_CHARS,
+    valid_account_name, valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
+    AccountTenant, NewAccount, MAX_ACCOUNT_NAME_CHARS,
 };
 
 /// 用户名已被占用时 `AppErr` 的 code，并发开户的调用方据此改为取已有账户。
@@ -137,6 +138,22 @@ pub(super) fn unknown_user(username: &str) -> AppErr {
     AppErr::not_found(format!("user {username} does not exist"))
 }
 
+/// 命令在读写账户库之前校验写进库的名字：租户 id、租户名与成员角色和账户名同一口径，不合规是 422。
+pub(super) fn check_names(names: &[&str]) -> Result<(), AppErr> {
+    if names.iter().all(|name| valid_account_name(name)) {
+        return Ok(());
+    }
+    Err(account_error_of(AccountError::InvalidName))
+}
+
+/// 租户 id 另要能作一个路径段，见 [`valid_tenant_id`]。
+pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
+    if valid_tenant_id(id) {
+        return Ok(());
+    }
+    Err(account_error_of(AccountError::InvalidName))
+}
+
 /// 直接持有 `AccountService` 的调用方把 `AccountError` 转成 `AppErr` 的同一张表；经 [`FlyAdmin`] 的调用不需要它。
 /// `AccountError` 自己的文案面向登录页，这里换成管理面的说法。
 pub fn account_error_of(error: AccountError) -> AppErr {
@@ -153,7 +170,7 @@ pub fn account_error_of(error: AccountError) -> AppErr {
                 .with_code(PASSWORD_REJECTED_CODE)
         }
         AccountError::InvalidName => AppErr::unprocessable(format!(
-            "the username or display name is empty, starts or ends with a space, is longer than {MAX_ACCOUNT_NAME_CHARS} characters, or contains control characters"
+            "the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than {MAX_ACCOUNT_NAME_CHARS} characters, or contains control characters; a tenant id also cannot contain a slash or be . or .."
         ))
         .with_code(INVALID_NAME_CODE),
         AccountError::Unavailable => AppErr::new(
@@ -201,5 +218,30 @@ mod tests {
         assert!(taken.to_string().contains("already taken"), "{taken}");
         assert_ne!(rejected.code(), taken.code());
         assert!(!rejected.to_string().contains("username"), "{rejected}");
+    }
+
+    /// 租户 id、租户名与成员角色和账户名同一口径：空串、超长、控制字符与方向控制符都在写库之前以 422 拒绝。
+    #[test]
+    fn names_written_by_the_commands_follow_the_account_name_rule() {
+        check_names(&["acme", "Acme Inc.", "admin"]).expect("ordinary names pass");
+        let too_long = "a".repeat(MAX_ACCOUNT_NAME_CHARS + 1);
+        for rejected in [
+            "",
+            too_long.as_str(),
+            "x\n1  root",
+            "rtl\u{202E}txt",
+            " acme",
+        ] {
+            let error = check_names(&["acme", rejected]).unwrap_err();
+            assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            assert_eq!(error.code(), Some(INVALID_NAME_CODE), "{rejected:?}");
+            assert!(error.to_string().contains("tenant id"), "{error}");
+        }
+        check_tenant_id("acme").expect("an ordinary id passes");
+        for rejected in ["a/b", ".", "..", ""] {
+            let error = check_tenant_id(rejected).unwrap_err();
+            assert_eq!(error.code(), Some(INVALID_NAME_CODE), "{rejected:?}");
+            assert!(error.to_string().contains("slash"), "{error}");
+        }
     }
 }

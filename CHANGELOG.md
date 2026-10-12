@@ -207,6 +207,8 @@
 - `cron list` 新增 `status` 列，存储里有、本 binary 没有声明的计划标为 `undeclared` 一并列出；`CronStore` 新增带默认实现的 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。见 [cron-list-undeclared](docs/UPGRADING.md#cron-list-undeclared)。
 - `DeadLetterPage.next` 与 `requeue_dead_letters` 的 `next` 只在确有下一页时给出，恰好读满一页且后面没有时为 `None`；`task dead list` 与 `cron list` 带 `--after` 读到空页的文案是 `No more <things>.`。见 [task-paging-next](docs/UPGRADING.md#task-paging-next)。
 - `migrate status/up/down` 在没有登记 Migrator 时由 500 改为 422 并带 code `migration_not_registered`；`RollbackError` 新增 `state_unknown`。见 [migrate-command-refusals](docs/UPGRADING.md#migrate-command-refusals)。
+- Fly 的 `create_tenant`、`add_member`、`set_role` 校验写进库的名字：租户名与角色按 `valid_account_name`，租户 id 按新增的 `valid_tenant_id`（另不能含 `/`、不能是 `.` 或 `..`），不合规返回 `AccountError::InvalidName`。见 [fly-admin-name-rules](docs/UPGRADING.md#fly-admin-name-rules)。
+- `fly user list` 的 `--limit` 缺省由 100 改为 64、上限由 1000 改为 256，带 `--after` 读到空页的文案是 `No more accounts.`；分页类运维命令至此共用缺省 64、上限 256 与同一组空页文案。见 [command-paging-convention](docs/UPGRADING.md#command-paging-convention)。
 - 启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`，这类失败的阶段从 start 变成 build；TLS 证书、静态挂载、监听地址相撞与官方 plugin 在 `start` 里只读配置的判定同样以 78 退出。见 [plugin-preflight-before-build](docs/UPGRADING.md#plugin-preflight-before-build)。
 
 ### 新增

@@ -153,7 +153,7 @@ service 必须承担以下持久化与并发合同：
 
 管理面不经过登录页：`create_tenant`、`find_tenant`、`create_user`、`find_user`、`show_user`、`list_users`、`set_disabled`、`set_password`、`add_member`、`set_role`、`remove_member`、`role`、`min_password_chars`，从旧系统迁移已绑定密钥的 `import_totp`，以及清除第二因素的 `reset_totp`。这组方法也是 `account::AccountAdmin` 合同，实现方把它们写成 `async fn`，`AccountService::admin()` 返回包住它的 `AccountAdminRef`，[账户运维命令](#账户运维命令)经它写入。
 
-`create_user` 返回的 id 就是 `Viewer::subject`；用户名已占用返回 `UsernameTaken`，密码不足 `MIN_PASSWORD_CHARS`（12）个字符返回 `PasswordRejected`，用户名或显示名不合规返回 `InvalidName`：两者都要非空、首尾没有空白、不超过 80 个字符，不含控制字符与 Unicode 双向控制符，改显示名用同一条规则。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，改已有成员的角色用 `set_role`，不是成员时它返回 `Denied`。
+`create_user` 返回的 id 就是 `Viewer::subject`；用户名已占用返回 `UsernameTaken`，密码不足 `MIN_PASSWORD_CHARS`（12）个字符返回 `PasswordRejected`，用户名或显示名不合规返回 `InvalidName`：两者都要非空、首尾没有空白、不超过 80 个字符，不含控制字符与 Unicode 双向控制符，改显示名用同一条规则。`create_tenant` 的租户名、`add_member` 与 `set_role` 的角色按同一条规则校验，不合规同样返回 `InvalidName`；角色没有固定集合，由应用自己定义。`create_tenant` 与 `add_member` 的租户 id 在这条规则之上还要能作一个路径段（`valid_tenant_id`）：不能含 `/`，不能是 `.` 或 `..`，因为它替换账户 home 里的 `{tenant}`。`set_password` 不校验当前密码，新哈希与新安全戳同一条 `UPDATE` 写入，账户不存在返回 `Denied`，新密码不足长度返回 `PasswordRejected`。`create_tenant` 与 `add_member` 遇到已存在的记录保持原值，改已有成员的角色用 `set_role`，不是成员时它返回 `Denied`。
 
 `show_user` 与 `list_users` 返回 `AccountRecord`（id、用户名、显示名、是否停用、是否启用 TOTP），`list_users(after, limit)` 按 id 升序分页。`set_disabled(user, true)` 让账户不能登录：密码正确时登录返回 `Denied`，停用与换安全戳是同一条 `UPDATE`，已有会话与还没交验证码的挑战在下一次校验时失效；`set_disabled(user, false)` 只恢复登录，不换安全戳。`import_totp` 与 `reset_totp` 把写密钥、清待启用状态、删恢复码与换安全戳放在一个事务里，任何一步失败都整体回滚；两者与 `set_disabled` 在账户不存在时返回 `Denied`。
 
@@ -178,15 +178,15 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 | 命令 | 作用 | 输入 |
 | --- | --- | --- |
-| `fly tenant create <id> <name>` | 建租户，输出 `tenant`、`name` 与 `changed`；租户已存在且名字相同时 `changed` 为 false，以 0 退出；名字不同时不改名、以 1 退出（`--json` 的 code 是 `fly_tenant_name_differs`） | 无 |
+| `fly tenant create <id> <name>` | 建租户，输出 `tenant`、`name` 与 `changed`；id 与名字要满足账户名的规则，id 另不能含 `/`、不能是 `.` 或 `..`；租户已存在且名字相同时 `changed` 为 false，以 0 退出；名字不同时不改名、以 1 退出（`--json` 的 code 是 `fly_tenant_name_differs`） | 无 |
 | `fly user create <username> [--display-name <name>]` | 建账户并输出账户 id；显示名缺省取用户名 | 密码 |
 | `fly user show <username>` | 输出账户 id（`user`）、用户名、显示名、是否停用与是否启用 TOTP；`user` 就是 `auth sessions` 与 `auth revoke` 要的 subject | 无 |
-| `fly user list [--after <id>] [--limit <n>]` | 按 id 升序列出账户，缺省 100 个、至多 1000 个；后面还有账户时结果带 `next`（`--json` 是 `{items, next}`），把它传给 `--after` | 无 |
+| `fly user list [--after <id>] [--limit <n>]` | 按 id 升序列出账户，缺省 64 个、至多 256 个；后面还有账户时结果带 `next`（`--json` 是 `{items, next}`），把它传给 `--after` | 无 |
 | `fly user password <username>` | 不校验当前密码，重置密码并更换安全戳，这个账户的会话在下一次校验时失效；破坏性命令 | 新密码 |
 | `fly user disable <username>` | 停用账户：不能再登录，已有会话在下一次校验时失效，成员关系与数据保留；破坏性命令 | 无 |
 | `fly user enable <username>` | 让停用的账户重新可以登录；停用前的会话不恢复 | 无 |
-| `fly member add <username> <tenant> <role>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_differs`） | 无 |
-| `fly member role <username> <tenant> <role>` | 改已有成员的角色并输出 `changed`，新角色在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
+| `fly member add <username> <tenant> <role>` | 把账户加入已存在的租户，输出生效的角色与 `changed`；租户 id 与角色要满足 `fly tenant create` 对 id 与名字的同一组规则；租户不存在时以 1 退出；已是成员且角色相同时 `changed` 为 false，角色不同时什么都不改、以 1 退出（`--json` 的 code 是 `fly_role_differs`） | 无 |
+| `fly member role <username> <tenant> <role>` | 改已有成员的角色并输出 `changed`，新角色要满足账户名的规则，在这个账户的下一次校验时生效；不是成员时以 1 退出。它不要求确认：改角色不结束会话、不丢数据，再运行一次就改回来 | 无 |
 | `fly member remove <username> <tenant>` | 把账户移出租户，它在这个租户下的会话在下一次校验时失效；账户不是这个租户的成员（含写错的租户 id）时以 1 退出，在确认提示之前；破坏性命令 | 无 |
 | `fly member show <username> <tenant>` | 输出账户在租户里的角色；不是成员时以 1 退出 | 无 |
 | `fly totp import <username>` | 迁入旧系统已绑定的 TOTP 密钥，清掉恢复码并结束这个账户的会话；破坏性命令 | base32 密钥 |
@@ -216,7 +216,7 @@ pass show app/alice | ./app fly user create alice
 | `AccountService::admin()` 返回 `None`（trait 的缺省实现） | `the AccountService in use has no admin operations` | 1 |
 | 用户名已被占用 | `the username is already taken`（`--json` 的 code 是 `fly_username_taken`） | 1 |
 | 密码不合长度要求 | `the password must have at least 12 characters`（数字取所用 service 的 `min_password_chars`） | 1 |
-| 用户名或显示名为空、首尾有空白、超过 80 个字符或含控制字符 | `the username or display name is empty, starts or ends with a space, is longer than 80 characters, or contains control characters` | 1 |
+| 用户名、显示名、租户 id、租户名或成员角色为空、首尾有空白、超过 80 个字符或含控制字符，或租户 id 含 `/`、等于 `.` 或 `..` | `the username, display name, tenant id, tenant name or member role is empty, starts or ends with a space, is longer than 80 characters, or contains control characters; a tenant id also cannot contain a slash or be . or ..`（code `fly_invalid_name`） | 1 |
 | `fly member add` 的账户已是成员而角色不同 | `user <name> is already a member of tenant <tenant> with role <role>; nothing was changed`，后接改角色的 `fly member role` 命令（code `fly_role_differs`） | 1 |
 | 租户不存在（`fly member add`） | `tenant <id> does not exist` | 1 |
 | `fly tenant create` 的租户已存在而名字不同 | `tenant <id> already exists with the name "<name>"; nothing was changed`（code `fly_tenant_name_differs`） | 1 |

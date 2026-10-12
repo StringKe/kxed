@@ -1,7 +1,7 @@
 use super::{AccountError, AccountTenant};
 use std::future::Future;
 
-/// 用户名与显示名的字符数上限。
+/// 用户名、显示名、租户 id、租户名与成员角色的字符数上限。
 pub const MAX_ACCOUNT_NAME_CHARS: usize = 80;
 
 /// 新账户。`password` 至少满足所用 service 的最短长度要求。
@@ -26,7 +26,7 @@ pub struct AccountRecord {
 /// 登录页之外的账户来源（初始化、迁移、后台开户与运维命令）经它写入，实现方把方法写成 `async fn`；
 /// 宿主经 [`super::AccountService::admin`] 取得，不必知道具体 service 类型。
 pub trait AccountAdmin: Send + Sync + 'static {
-    /// 租户已存在时保留原名，返回 `Ok`。
+    /// 租户已存在时保留原名，返回 `Ok`。id 不合 [`valid_tenant_id`] 或名字不合 [`valid_account_name`] 返回 `InvalidName`。
     fn create_tenant(
         &self,
         id: &str,
@@ -81,6 +81,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
     /// 成员关系已存在时保留原角色，返回 `Ok`；调用方用 [`AccountAdmin::role`] 回读生效的角色。
+    /// 租户 id 不合 [`valid_tenant_id`] 或角色不合 [`valid_account_name`] 返回 `InvalidName`。
     fn add_member(
         &self,
         user: i64,
@@ -88,7 +89,7 @@ pub trait AccountAdmin: Send + Sync + 'static {
         role: &str,
     ) -> impl Future<Output = Result<(), AccountError>> + Send;
 
-    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `Denied`。
+    /// 改已有成员的角色，新角色在该账户的下一次校验时生效；不是成员返回 `Denied`，角色不合 [`valid_account_name`] 返回 `InvalidName`。
     fn set_role(
         &self,
         user: i64,
@@ -122,8 +123,8 @@ pub trait AccountAdmin: Send + Sync + 'static {
     fn reset_totp(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
 }
 
-/// 用户名与显示名的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，不含控制字符与双向控制符。
-/// 这两个值会出现在别人的页面与运维终端上，换行与方向控制符能伪造出另一行内容。
+/// 用户名、显示名、租户 id、租户名与成员角色的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，不含控制字符与双向控制符。
+/// 这些值会出现在别人的页面与运维终端上，换行与方向控制符能伪造出另一行内容。
 pub fn valid_account_name(name: &str) -> bool {
     !name.is_empty()
         && name.trim() == name
@@ -131,6 +132,11 @@ pub fn valid_account_name(name: &str) -> bool {
         && !name
             .chars()
             .any(|ch| ch.is_control() || is_bidi_control(ch))
+}
+
+/// 租户 id 另要能作一个路径段：它替换账户 home 里的 `{tenant}`，含 `/` 或等于点段的 id 入库后没有可达的地址。
+pub fn valid_tenant_id(id: &str) -> bool {
+    valid_account_name(id) && !id.contains('/') && !matches!(id, "." | "..")
 }
 
 fn is_bidi_control(ch: char) -> bool {
@@ -173,6 +179,16 @@ mod tests {
             too_long.as_str(),
         ] {
             assert!(!valid_account_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn tenant_ids_must_also_fit_one_path_segment() {
+        for id in ["acme", "Acme Inc", "租户-1", "a.b", "a?b#c", "100%"] {
+            assert!(valid_tenant_id(id), "{id:?}");
+        }
+        for id in ["a/b", "/", ".", "..", "", " acme", "x\n1"] {
+            assert!(!valid_tenant_id(id), "{id:?}");
         }
     }
 }

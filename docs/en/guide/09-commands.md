@@ -160,6 +160,8 @@ The global options apply to every command: `--json` prints the result as one JSO
 
 A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
 
+Every paging command takes `--limit` with a default of 64 and a maximum of 256; pass `next` to `--after` when the result carries it, and a result without `next` is the last page.
+
 ## Write a command
 
 - `#[command(name = "orders charge")]` is the command path. Each segment is lowercase kebab-case, and the first one cannot be `serve` or `help`. A plugin's command adds `plugin = P` and appears only when `P` is registered.

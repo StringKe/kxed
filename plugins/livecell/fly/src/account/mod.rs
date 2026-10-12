@@ -5,8 +5,8 @@ mod service;
 mod shared;
 
 pub use admin::{
-    decode_totp_secret, valid_account_name, AccountAdmin, AccountRecord, NewAccount,
-    MAX_ACCOUNT_NAME_CHARS,
+    decode_totp_secret, valid_account_name, valid_tenant_id, AccountAdmin, AccountRecord,
+    NewAccount, MAX_ACCOUNT_NAME_CHARS,
 };
 pub use admin_ref::AccountAdminRef;
 pub use kxed_livecell_sdui::{AccountForm, AccountInput, AccountPage};
