@@ -25,7 +25,7 @@ const SENSITIVE_PAIRS: [(&str, &str); 6] = [
     ("signing", "key"),
     ("encryption", "key"),
 ];
-const SENSITIVE_SUFFIXES: [&str; 4] = ["token", "credential", "credentials", "apikey"];
+const SENSITIVE_SUFFIXES: [&str; 3] = ["token", "credential", "apikey"];
 
 /// 一个叶子值：`key` 是展示用的完整路径（数组下标写成 `[0]`），`field` 是去掉下标的字段路径，用来匹配 secret。
 pub(super) struct Leaf {
@@ -85,8 +85,8 @@ pub(super) fn looks_secret(leaf: &Leaf) -> bool {
     leaf.value.is_string() && leaf.field.split('.').any(is_sensitive_name)
 }
 
-/// 按 `_`、`-` 分词后看结尾：`refresh_token`、`api_key` 是，`token_ttl`、`cache_key` 不是。
-/// 单独一个 `key` 不算：它更常是排序键、分区键这类普通值，真是密钥时要登记成 secret。
+/// 按 `_`、`-` 分词后看结尾：`refresh_token`、`api_key`、`api_keys` 是，`token_ttl`、`cache_key` 不是。
+/// 单独一个 `key` 或 `keys` 不算：它更常是排序键、分区键这类普通值，真是密钥时要登记成 secret。
 pub(super) fn is_sensitive_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let mut words: Vec<&str> = lower.split(['_', '-']).collect();
@@ -97,13 +97,18 @@ pub(super) fn is_sensitive_name(name: &str) -> bool {
     {
         words.pop();
     }
-    let Some(last) = words.last() else {
+    let Some(last) = words.last().copied() else {
         return false;
     };
     let previous = words.len().checked_sub(2).map(|index| words[index]);
-    SENSITIVE_WORDS.contains(last)
-        || SENSITIVE_SUFFIXES.contains(last)
-        || previous.is_some_and(|previous| SENSITIVE_PAIRS.contains(&(previous, last)))
+    // 复数同样判定：`api_keys`、`tokens` 是一组凭据。原词与去掉结尾 `s` 的词任一命中即可，本身以 s 结尾的词不会被剥坏。
+    let singular = last.strip_suffix('s').unwrap_or(last);
+    let sensitive = |last: &str| {
+        SENSITIVE_WORDS.contains(&last)
+            || SENSITIVE_SUFFIXES.contains(&last)
+            || previous.is_some_and(|previous| SENSITIVE_PAIRS.contains(&(previous, last)))
+    };
+    sensitive(last) || sensitive(singular)
 }
 
 pub(super) fn cell(leaf: &Leaf, secret_keys: &[&str]) -> Cell {

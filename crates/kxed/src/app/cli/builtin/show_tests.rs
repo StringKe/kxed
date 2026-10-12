@@ -92,12 +92,24 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "private_key_pem",
         "signing_key_hex",
         "client_secret_b64",
+        // 复数是一组凭据，同样判定。
+        "api_keys",
+        "tokens",
+        "refresh_tokens",
+        "secrets",
+        "passwords",
+        "psks",
+        "private_keys_pem",
     ] {
         assert!(is_sensitive_name(name), "{name}");
     }
     for name in [
         "token_ttl",
         "cache_key",
+        "cache_keys",
+        "keys",
+        "status",
+        "address",
         "key",
         "secret_rotation_days",
         "passwordless",
@@ -116,6 +128,8 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
     };
     assert!(looks_secret(&leaf("provider.api_key", json!("sentinel"))));
     assert!(looks_secret(&leaf("credentials.user", json!("app"))));
+    // 数组元素沿用字段名：`api_keys = ["..."]` 的每个元素都遮住。
+    assert!(looks_secret(&leaf("provider.api_keys", json!("sk_live"))));
     assert!(!looks_secret(&leaf(
         "provider.endpoint",
         json!("https://x")
