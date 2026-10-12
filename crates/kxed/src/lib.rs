@@ -97,7 +97,8 @@ pub mod config {
 /// [`command_group!`] 给命令组写 `--help` 里的说明。prelude 只带 `Command`、`Output` 与 `usage_error`，表格与键值结果从这里引入。
 pub mod command {
     pub use kxed_core::command::{
-        usage_error, Cell, Command, CommandArg, CommandProcess, IntoRow, Output, Record, Table,
+        assert_page_limits, empty_page, page_of, usage_error, Cell, Command, CommandArg,
+        CommandProcess, IntoRow, Output, Record, Table, MAX_PAGE_LIMIT, MAX_RUN_ROWS, PAGE_LIMIT,
         USAGE_CODE,
     };
 }
