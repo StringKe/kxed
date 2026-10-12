@@ -73,11 +73,3 @@ error: #[task] takes Output and Error from this signature; write the concrete ty
     |
 122 |     async fn run(self, _ctx: &TaskCtx) -> Result<Self::Output, AppErr> {
     |                                                  ^^^^^^^^^^^^
-
-warning: unused imports: `MapCtx` and `MapTask`
- --> tests/ui/fail/task_arguments.rs:2:18
-  |
-2 | use kxed::task::{MapCtx, MapTask};
-  |                  ^^^^^^  ^^^^^^^
-  |
-  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

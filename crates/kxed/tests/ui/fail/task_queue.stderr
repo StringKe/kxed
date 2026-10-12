@@ -17,11 +17,3 @@ error: duplicate #[task] argument `queue`; keep a single `queue = ..`
    |
 39 | #[task(queue = "a", queue = "b")]
    |                     ^^^^^^^^^^^
-
-warning: unused imports: `MapCtx` and `MapTask`
- --> tests/ui/fail/task_queue.rs:2:18
-  |
-2 | use kxed::task::{MapCtx, MapTask};
-  |                  ^^^^^^  ^^^^^^^
-  |
-  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

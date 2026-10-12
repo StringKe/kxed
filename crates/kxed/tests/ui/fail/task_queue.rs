@@ -1,5 +1,5 @@
 use kxed::prelude::*;
-use kxed::task::{MapCtx, MapTask};
+// `MapTask` 与 `MapCtx` 只出现在被拒绝的声明里：引入它们只会多出一条与被测规则无关的未使用警告。
 
 #[derive(Serialize, Deserialize)]
 struct Line;

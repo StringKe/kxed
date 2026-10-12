@@ -11,4 +11,6 @@ fn main() {
     let _: Option<TaskOptions> = None;
     let _: Option<TaskOutcome<()>> = None;
     let _: Option<RuntimeConfig> = None;
+    // prelude 里有的名字照常解析：glob 引入被用到，报错里只剩上面九个找不到的名字。
+    let _: Option<AppErr> = None;
 }

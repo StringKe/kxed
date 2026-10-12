@@ -17,11 +17,3 @@ error: duplicate #[task] argument `dead_letter`; keep a single `dead_letter`
    |
 39 | #[task(dead_letter, dead_letter)]
    |                     ^^^^^^^^^^^
-
-warning: unused imports: `MapCtx` and `MapTask`
- --> tests/ui/fail/task_dead_letter.rs:2:18
-  |
-2 | use kxed::task::{MapCtx, MapTask};
-  |                  ^^^^^^  ^^^^^^^
-  |
-  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default

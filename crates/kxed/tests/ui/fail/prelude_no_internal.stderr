@@ -62,11 +62,3 @@ error[E0425]: cannot find type `RuntimeConfig` in this scope
    |
 13 |     let _: Option<RuntimeConfig> = None;
    |                   ^^^^^^^^^^^^^ not found in this scope
-
-warning: unused import: `kxed::prelude::*`
- --> tests/ui/fail/prelude_no_internal.rs:1:5
-  |
-1 | use kxed::prelude::*;
-  |     ^^^^^^^^^^^^^^^^
-  |
-  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
