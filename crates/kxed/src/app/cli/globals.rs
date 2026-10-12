@@ -1,3 +1,4 @@
+use clap::parser::ValueSource;
 use clap::{Arg, ArgAction, ArgMatches};
 use kxed_core::command::{
     COLOR_OPTION, ENV_OPTION, FORCE_OPTION, JSON_OPTION, VERBOSE_OPTION, VERBOSE_SHORT,
@@ -107,6 +108,15 @@ impl Globals {
     }
 }
 
+/// `serve` 不产出结果文档，`--json` 与 `--color` 在它上面没有对象：给了就按用法错误拒绝，不静默忽略。
+/// `--env` 与 `-v` 对 `serve` 照常生效。
+pub(super) fn refused_by_serve(matches: &ArgMatches) -> Option<&'static str> {
+    if matches.get_flag(JSON) {
+        return Some(JSON_OPTION);
+    }
+    (matches.value_source(COLOR) == Some(ValueSource::CommandLine)).then_some(COLOR_OPTION)
+}
+
 /// 长名与短名取自 kxed-core 的保留名常量：derive 拒绝的名字与这里注册的名字是同一份。
 pub(super) fn args() -> [Arg; 4] {
     [
@@ -132,7 +142,7 @@ pub(super) fn args() -> [Arg; 4] {
             .long(VERBOSE_OPTION)
             .global(true)
             .action(ArgAction::Count)
-            .help("Log level on stderr: -v is info, -vv is debug"),
+            .help("Log level: -v is info, -vv is debug; overrides RUST_LOG"),
     ]
 }
 

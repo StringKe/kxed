@@ -4,6 +4,9 @@ use tracing_subscriber::EnvFilter;
 
 const FILTER_VARIABLE: &str = "RUST_LOG";
 const FORMAT_VARIABLE: &str = "KXED_LOG_FORMAT";
+/// `-v` 与 `-vv` 的过滤器，`serve` 与命令进程共用。
+const VERBOSE_FILTER: &str = "info";
+const VERY_VERBOSE_FILTER: &str = "debug";
 
 /// `run` 与 `supervise` 入口在启动前安装的进程日志；`start` 不安装，测试与嵌入场景自行决定。
 pub(crate) enum LogSetup {
@@ -26,6 +29,7 @@ impl App {
         self
     }
 
+    /// `serve -v` 为 info、`-vv` 为 debug，与命令进程同一含义，盖过 `RUST_LOG` 与 `App::logging` 给的过滤器。
     pub(super) fn install_logging(&mut self) -> crate::Result<Option<LogGuard>> {
         let logging = match &self.logging {
             LogSetup::Disabled => None,
@@ -33,6 +37,11 @@ impl App {
             LogSetup::FromEnv => Some(self.env_logging()?),
             LogSetup::Custom(logging) => Some(logging.clone()),
         };
+        let logging = logging.map(|logging| match self.log_verbosity {
+            0 => logging,
+            1 => logging.filter(VERBOSE_FILTER),
+            _ => logging.filter(VERY_VERBOSE_FILTER),
+        });
         self.logging = LogSetup::Disabled;
         Ok(logging.map(Logging::init).transpose()?)
     }
@@ -45,8 +54,8 @@ impl App {
             return Ok(());
         }
         let filter = match (&setup, verbose) {
-            (_, 1) => EnvFilter::new("info"),
-            (_, 2..) => EnvFilter::new("debug"),
+            (_, 1) => EnvFilter::new(VERBOSE_FILTER),
+            (_, 2..) => EnvFilter::new(VERY_VERBOSE_FILTER),
             (LogSetup::Custom(logging), _) => logging.env_filter()?,
             _ if is_set(FILTER_VARIABLE) => Logging::from_variables()?.env_filter()?,
             _ => EnvFilter::new("warn"),

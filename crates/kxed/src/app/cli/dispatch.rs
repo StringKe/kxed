@@ -1,6 +1,6 @@
 use super::builtin::{BuiltinOutcome, CONFIG_CHECK};
 use super::confirm::{confirm, require_terminal};
-use super::globals::{Globals, Scanned, FORCE};
+use super::globals::{refused_by_serve, Globals, Scanned, FORCE};
 use super::render::Console;
 use super::tree::{self, Entry, Resolved, Tree, SERVE};
 use super::{args, exit};
@@ -59,8 +59,18 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
     };
     let (entry, leaf) = match tree.resolve(&matches) {
         Resolved::Serve(leaf) => {
-            return match with_environment(app, Globals::from_matches(leaf).env) {
-                Ok(app) => Dispatched::Serve(Box::new(app)),
+            if let Some(option) = refused_by_serve(leaf) {
+                let error = usage_error(format!(
+                    "--{option} applies to commands; serve writes logs and no result (KXED_LOG_FORMAT=json selects JSON logs)"
+                ));
+                return Dispatched::Exit(console.error(&error));
+            }
+            let globals = Globals::from_matches(leaf);
+            return match with_environment(app, globals.env) {
+                Ok(mut app) => {
+                    app.log_verbosity = globals.verbose;
+                    Dispatched::Serve(Box::new(app))
+                }
                 Err(error) => Dispatched::Exit(console.error(&error)),
             };
         }

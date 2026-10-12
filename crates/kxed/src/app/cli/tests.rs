@@ -1,6 +1,7 @@
 use super::globals::{ColorMode, Scanned};
-use super::render::{printable, Console};
-use kxed_core::command::{Cell, Output, Record};
+use super::render::Console;
+use super::text::{cell, printable};
+use kxed_core::command::{Cell, Output, Record, Table};
 use std::ffi::OsString;
 
 fn scan(args: &[&str]) -> Scanned {
@@ -89,4 +90,22 @@ fn control_characters_never_reach_the_terminal() {
         "v1\u{fffd}[2J\u{fffd}]0;title\u{fffd}\u{fffd}31m\u{fffd}\nnext\tcell\u{fffd}"
     );
     assert_eq!(printable("订单 7 已提交"), "订单 7 已提交");
+    assert_eq!(printable("a\u{202e}b\u{2067}c"), "a\u{fffd}b\u{fffd}c");
+}
+
+/// 单元格里的换行、制表与方向控制符都换掉：账户自己能改的显示名伪造不出表格里的另一行。
+#[test]
+fn a_cell_never_spans_lines_or_columns() {
+    assert_eq!(cell("x\n1\troot\r"), "x\u{fffd}1\u{fffd}root\u{fffd}");
+    let forged = "x\n9  root  Root  false  true";
+    let mut table = Table::new(["user", "display_name"]).paged(Some("7\n8".to_owned()));
+    table.push((7_i64, forged));
+    let record = Record::new().field("display_name", forged);
+    for output in [Output::from(table), Output::from(record)] {
+        let (mut console, captured) = Console::buffered();
+        console.output(&output);
+        let shown = captured.stdout();
+        assert!(shown.contains("x\u{fffd}9  root"), "{shown}");
+        assert!(!shown.lines().any(|line| line.starts_with('9')), "{shown}");
+    }
 }

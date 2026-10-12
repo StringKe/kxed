@@ -188,6 +188,7 @@
 - `fly user create`、`fly user password` 与 `fly totp import` 在终端上改为不回显地提示输入（密码输两次），不再以 64 拒绝；`fly user password` 在终端上不必带 `--force`。见 [fly-terminal-prompt](docs/UPGRADING.md#fly-terminal-prompt)。
 - 命令进程里 `livecell.forward.enabled = true` 按 `false` 处理，不再让启动档命令在 `LivecellPlugin` build 处失败。见 [livecell-forward-command-process](docs/UPGRADING.md#livecell-forward-command-process)。
 - `Command` 多了 `Sync` 约束与缺省方法 `check`；`CommandDecl` 新增字段 `check`，`parse` 与 `run` 的装箱类型改为 `ParsedCommand`；破坏性命令的确认提示移到启动 plugin 与 `check` 之后，`task dead purge`、`auth revoke` 与 `migrate down` 在 `check` 里先报写错的 `--name`、guard 与不可用的迁移。见 [command-check](docs/UPGRADING.md#command-check)。
+- `serve`（含不带命令词）带 `--json` 或显式 `--color` 以 64 退出，full-backend 的入口脚本 `examples/full-backend/entrypoint.sh` 在预检之前同样拒绝；`-v`/`-vv` 对 `serve` 生效并盖过 `RUST_LOG`；命令的文本输出把 Unicode 双向控制符换成 U+FFFD，表格与键值结果的单元格连换行与制表符也换掉。见 [serve-global-options](docs/UPGRADING.md#serve-global-options)。
 
 ### 新增
 

@@ -10,6 +10,7 @@ word=
 at=0
 index=0
 value=0
+result=
 for arg in "$@"; do
   index=$((index + 1))
   if [ "$value" = 1 ]; then
@@ -18,7 +19,13 @@ for arg in "$@"; do
   fi
   case "$arg" in
     --) break ;;
-    --env | --color) value=1 ;;
+    --env) value=1 ;;
+    --color)
+      value=1
+      result=--color
+      ;;
+    --color=*) result=--color ;;
+    --json) result=--json ;;
     -h | --help | -V | --version) exec "$app" "$@" ;;
     -*) ;;
     *)
@@ -34,6 +41,12 @@ case "$word" in
   '' | serve) ;;
   *) exec "$app" "$@" ;;
 esac
+
+# --json 与 --color 只作用于命令结果，serve 以 64 拒绝它们而 config check 接受：在预检之前拒绝，不让预检通过后才启动失败。
+if [ -n "$result" ]; then
+  echo "error: $result applies to commands; serve writes logs and no result (KXED_LOG_FORMAT=json selects JSON logs)" >&2
+  exit 64
+fi
 
 # serve 不是 config check 的参数：去掉这个词，其余全局选项原样带进预检，预检与启动读同一个环境。
 index=0

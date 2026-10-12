@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4182,3 +4182,22 @@ impl Command for DisableUser {
 ```
 
 迁移：命令类型里有不是 `Sync` 的字段（`Cell`、`RefCell`）时换成 `Sync` 的类型，否则 `#[derive(Command)]` 编译失败。破坏性命令把「目标是否存在」的校验搬进 `check`，运维不会先对一条注定失败的命令答 `y`；不写 `check` 的命令行为不变。官方命令 `task dead purge --all --name <写错的名字>`、`auth revoke --guard <不存在的 guard>` 与内存库上的 `migrate down` 因此在确认提示之前报错。
+
+## serve-global-options
+
+引入提交：Unreleased
+
+| 情形 | 改前 | 改后 |
+|---|---|---|
+| `serve -v`、`serve -vv`（含不带命令词的 `./app -v`） | 被忽略 | 日志提到 info、debug，盖过 `RUST_LOG` 与 `App::logging` 给的过滤器 |
+| `serve --json`、`serve --color <x>`（含不带命令词） | 被忽略 | 以 64 退出；JSON 日志用 `KXED_LOG_FORMAT=json` |
+| 命令的全部文本输出 | Unicode 双向控制符原样输出 | 换成 U+FFFD |
+| 表格与键值结果的单元格 | 保留换行与制表符 | 换行与制表符也换成 U+FFFD |
+
+```bash
+rg -n '(serve|/app) .*--(json|color)|serve "\$@"' -g '*.sh' -g '*.yaml' -g '*.service' -g 'Dockerfile'
+```
+
+第二个模式找出把参数原样转给 `serve` 的入口脚本，例如复制自 full-backend 的 `entrypoint.sh`：`docker run <image> --color never` 这类启动参数原来通过预检后被忽略，现在预检通过后 `serve` 以 64 退出。
+
+迁移：启动命令里的 `--json` 与 `--color` 删掉；复制过 `examples/full-backend/entrypoint.sh` 的应用同步到现在的版本，它在预检之前以 64 拒绝这两个选项；启动命令里原来不起作用的 `-v` 现在会打开 info 日志，不需要时删掉。按行、按制表符切分命令文本输出的脚本改读 `--json`。

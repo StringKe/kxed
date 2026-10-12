@@ -13,6 +13,7 @@ mod render;
 pub(crate) mod stat;
 #[cfg(test)]
 mod tests;
+mod text;
 mod tree;
 
 pub(crate) use dispatch::{dispatch, Dispatched};

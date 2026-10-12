@@ -1,5 +1,6 @@
 use super::exit;
 use super::globals::ColorMode;
+use super::text::{cell, grid, printable};
 use crate::AppErr;
 use anstyle::{AnsiColor, Style};
 use kxed_core::command::{CommandExit, Output, Record, Table};
@@ -265,7 +266,7 @@ impl Console {
             let rows = table
                 .rows()
                 .iter()
-                .map(|row| row.iter().map(|cell| printable(&cell.text())).collect());
+                .map(|row| row.iter().map(|value| cell(&value.text())).collect());
             let text = grid(Some(header.collect()), rows.collect());
             let mut lines = text.lines();
             if let Some(header) = lines.next() {
@@ -276,7 +277,7 @@ impl Console {
             }
         }
         if let Some(next) = table.next() {
-            let _ = writeln!(self.out, "next: {}", printable(next));
+            let _ = writeln!(self.out, "next: {}", cell(next));
         }
     }
 
@@ -284,49 +285,13 @@ impl Console {
         let rows = record
             .fields()
             .iter()
-            .map(|(key, cell)| vec![(*key).to_owned(), printable(&cell.text())])
+            .map(|(key, value)| vec![(*key).to_owned(), cell(&value.text())])
             .collect();
         let text = grid(None, rows);
         if !text.is_empty() {
             let _ = writeln!(self.out, "{text}");
         }
     }
-}
-
-/// kubectl 风格：无边框，列间两个空格，不按终端宽度截断；comfy-table 按显示宽度对齐中日韩字符。
-fn grid(header: Option<Vec<String>>, rows: Vec<Vec<String>>) -> String {
-    let mut grid = comfy_table::Table::new();
-    grid.load_style(comfy_table::presets::NOTHING);
-    let width = header
-        .as_ref()
-        .map(Vec::len)
-        .or_else(|| rows.first().map(Vec::len))
-        .unwrap_or(0);
-    if let Some(header) = header {
-        grid.set_header(header);
-    }
-    for row in rows {
-        grid.add_row(row);
-    }
-    for index in 0..width {
-        let right = if index + 1 == width { 0 } else { 2 };
-        if let Some(column) = grid.column_mut(index) {
-            column.set_padding((0, right));
-        }
-    }
-    grid.trim_fmt()
-}
-
-/// 文本输出里的值可能来自远端节点或存储：控制字符换成 U+FFFD，转义序列到不了操作者的终端。
-/// `--json` 由 serde_json 转义，不经过这里。
-pub(super) fn printable(text: &str) -> String {
-    text.chars()
-        .map(|character| match character {
-            '\n' | '\t' => character,
-            other if other.is_control() => char::REPLACEMENT_CHARACTER,
-            other => other,
-        })
-        .collect()
 }
 
 fn styled(text: &clap::builder::StyledStr, ansi: bool) -> String {

@@ -60,6 +60,8 @@ pub struct App {
     pub(crate) cron_names: Vec<(&'static str, &'static str)>,
     pub(crate) startup_errors: Vec<String>,
     pub(crate) logging: super::log_setup::LogSetup,
+    /// 命令行 `serve -v` 的次数，入口安装日志时据此提高级别。
+    pub(crate) log_verbosity: u8,
 }
 
 /// `declare_plugin` 或 `plugins_with` 的一条声明：没有实例时预检按类型执行 [`Plugin::check_type_config`]。
@@ -111,6 +113,7 @@ impl App {
             cron_names: Vec::new(),
             startup_errors: Vec::new(),
             logging: super::log_setup::LogSetup::FromEnv,
+            log_verbosity: 0,
         }
     }
 

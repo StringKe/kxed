@@ -37,15 +37,32 @@ entrypoint_case 'config check|serve' serve
 entrypoint_case 'config check --env staging|serve --env staging' serve --env staging
 entrypoint_case 'config check --env staging|serve --env staging' --env staging
 entrypoint_case 'config check --env staging -v|serve --env staging -v' --env staging serve -v
-entrypoint_case 'config check --env=staging --color never|serve --env=staging --color never' --env=staging --color never
+entrypoint_case 'config check --env=staging -vv|serve --env=staging -vv' --env=staging -vv
 entrypoint_case 'config check --env broken' serve --env broken
 entrypoint_case 'config check --env broken' --env broken
 entrypoint_case '--env staging task list' --env staging task list
 entrypoint_case 'task dead list --json' task dead list --json
+entrypoint_case '--color never task list' --color never task list
 entrypoint_case 'config show --env serve' config show --env serve
 entrypoint_case '--help' --help
 entrypoint_case 'serve --help' serve --help
 entrypoint_case '-V' -V
+
+# serve 以 64 拒绝 --json 与 --color：入口脚本在预检之前同样拒绝，一次调用都不发生。
+entrypoint_refused() {
+  local status=0
+  : >"$entrypoint_dir/calls"
+  sh "$entrypoint_dir/entrypoint.sh" "$@" >/dev/null 2>&1 || status=$?
+  if [[ "$status" != 64 || -s "$entrypoint_dir/calls" ]]; then
+    echo "FAIL: ENTRYPOINT with arguments [$*] exited $status after [$(paste -s -d '|' "$entrypoint_dir/calls")], expected 64 and no call" >&2
+    exit 1
+  fi
+}
+
+entrypoint_refused --color never
+entrypoint_refused --env=staging --color=never
+entrypoint_refused serve --json
+entrypoint_refused --json --env staging serve
 
 unlink "$entrypoint_dir/app"
 unlink "$entrypoint_dir/entrypoint.sh"
