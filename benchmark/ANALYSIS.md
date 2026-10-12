@@ -360,7 +360,7 @@ perf-smoke 也运行 S16 并检查这两项。AWS 下限的基线 26,908/s 测�
 AWS c7gd.medium 上的 profile 见 [2026-10-08 AWS S4 与 S16 profile](../docs/verification/2026-10-08-aws-s4-s16-profile.md#s16)。`5ee01122` 去掉了三处：tungstenite 每次读 socket 前把 128 KiB 默认读缓冲清零（memset 占 3.07%），读缓冲改为 8 KiB；`encode_response` 在校验时与编码时各序列化一次响应，现在只序列化一次；`validate_with_limits` 为比较长度分配整份 JSON，现在只计数。S16 从 17,604/s 升到 19,284/s，仍低于 21,000/s。每事件指令比 `cb9cede9` 少 54k，前端停顿多 15k 至 20k 周期，与 S4 的第二层同源。剩余可去掉的序列化（`remember_processed` 的两次计长约 2.2%，`finalize_command_response` 的校验约 2.6%）不足以补上 8% 的差距；基准驱动的客户端占 25.7%，task group 的两次加锁约 1.3%，读泵 mpsc 约 0.6%。
 
 `d12a3841` 的 AWS 3 轮中位数 20,603/s，比 21,000/s 下限低 1.9%（[BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)）。下限按第 3.9 节的规则取基线 26,908/s 的 80%，基线来自 2026-09-29 的 AWS 运行。下限暂不调整，理由如下：
-- `remember_processed` 计长与 `finalize_command_response` 校验在 AWS 上合计约 4.8%，已大于 1.9% 的差距。这两项与请求侧的重复校验、重复计长都已在 engine 里改掉（上表），AWS 上还没有复测，改后的 S16 N=1 是 UNKNOWN。
+- `remember_processed` 计长与 `finalize_command_response` 校验在 AWS 上合计约 4.8%，已大于 1.9% 的差距。这两项与请求侧的重复校验、重复计长都已在 engine 里改掉（上表），改后的 AWS 复测 `c0474457` 没有测到回升，S16 仍低于下限，数字见 [BENCH 第 1.1 节](../docs/BENCH.md#11-证据边界)的「S16 下限」一行。
 - 两层命令期限已合并为一个截止时刻，改后只有上表的一次本机对照，差距在噪声内；AWS 占比 UNKNOWN，不计入这 4.8%。
 - 还有一段约 25k 条每操作的来源是 UNKNOWN。
 
