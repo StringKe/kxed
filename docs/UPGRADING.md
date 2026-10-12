@@ -4388,7 +4388,7 @@ rg -n '(serve|/app) .*--(json|color)|serve "\$@"' -g '*.sh' -g '*.yaml' -g '*.se
 
 ## command-run-context-by-reference
 
-引入提交：Unreleased
+引入提交：`d9769bdc`（2026-10-12）
 
 `Command::run` 的签名从 `async fn run(self, ctx: AppCtx)` 改为 `async fn run(self, ctx: &AppCtx)`，与 `check`、Task、Resident 和 `#[dispatch]` 一致。`CommandDecl::run` 与 `ErasedCommand::run` 仍按值接收 `AppCtx`，直接调用 `(decl.run)(parsed, ctx)` 的测试代码不用改。
 
@@ -4422,7 +4422,7 @@ impl Command for DisableUser {
 
 ## plugin-configuration-exit-78
 
-引入提交：Unreleased
+引入提交：`3622b67b`（2026-10-12）
 
 启动因配置类错误失败时，`serve` 以 78 退出（原来是 1），启动档命令也以 78 退出（原来是 69）。配置类包括：
 
@@ -4463,7 +4463,7 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 
 ## cron-list-paged
 
-引入提交：Unreleased
+引入提交：`147b8862`（2026-10-12）
 
 `cron list` 不再一次列出全部计划：缺省一页 64 条（`--limit` 1..=256），各 Task 声明的计划按 id 归并。还有下一页时文本模式末行是 `next: <id>`，`--json` 的 `next` 非空，传给 `--after` 取下一页。`--json` 的形状从 `[..]` 改为 `{"items": [..], "next": <id 或 null>}`。
 
@@ -4489,7 +4489,7 @@ rg -n 'cron list' -g '*.sh' -g '*.yaml' -g 'Makefile'
 
 ## method-route-layer-all-methods
 
-引入提交：Unreleased
+引入提交：`6feb4b17`（2026-10-12）
 
 `MethodRoute::layer` 原来直接转给 axum，只包住调用之前链上的方法。现在它与组的 `layer` 同一语义：包住这条路由的全部方法，与写在链上的位置无关。另有三处差别：
 
@@ -4520,7 +4520,7 @@ router.route("/notes", post(create));
 
 ## fly-admin-outcomes
 
-引入提交：Unreleased
+引入提交：`9adbfb3c`（2026-10-12）
 
 `AccountAdmin::remove_member` 的返回类型从 `Result<(), AccountError>` 改为 `Result<bool, AccountError>`，`true` 表示删掉了成员关系；`AccountAdminRef` 与 `FlyAdmin` 的同名方法同样返回 `bool`。
 
@@ -4551,7 +4551,7 @@ rg -n 'fly (totp import|member remove|tenant create)' -g '*.sh' -g '*.yaml' -g '
 
 ## migrate-down-rollback-error
 
-引入提交：Unreleased
+引入提交：`2a7942a8`（2026-10-12）
 
 `SeaOrmMigrations::down` 的返回类型从 `Result<Vec<String>, DbErr>` 改为 `Result<Vec<String>, RollbackError>`。`RollbackError` 有三个字段：`migration`（失败的迁移名，取锁、读状态或提交阶段失败时为 `None`）、`rolled_back`（失败之后库里确实已回滚的迁移，最近执行的在前；PostgreSQL 与 SQLite 的事务整体撤回时为空）、`error`（原始 `DbErr`）；`missing_down()` 表示失败的迁移没有实现 `MigrationTrait::down`。它是 `#[non_exhaustive]`，crate 外不能用结构体字面量构造，解构时带 `..`。`down_serialized` 与 `SerializedMigration::down` 仍返回 `DbErr`。
 
@@ -4577,7 +4577,7 @@ let rolled_back = migrations.down(1).await.map_err(|failed| failed.error.to_stri
 
 ## search-dead-list-paged
 
-引入提交：Unreleased
+引入提交：`ffa3f646`（2026-10-12）
 
 `Search::dead_letters(index, limit)` 改为 `Search::dead_letters(index, after, limit)`：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回。`search dead list` 新增 `--after <id>`，还有下一页时结果带 `next`；`--json` 的形状从数组改为 `{"items": [..], "next": <id 或 null>}`。
 
@@ -4602,7 +4602,7 @@ let letters = search.dead_letters("articles", None, 100).await?;
 
 ## dead-purge-bounded
 
-引入提交：Unreleased
+引入提交：`147b8862`（2026-10-12）
 
 `task dead purge --all` 一次运行至多清 10000 条。结果多一个 `more` 字段：为 `true` 时后面可能还有死信，文本模式另写一行 note。清掉的不再列出，所以不需要游标，重跑同一条命令接着清。
 
