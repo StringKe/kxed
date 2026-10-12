@@ -67,7 +67,7 @@ fn rate_stage(
         return Ok(RateStage::Shared(limits));
     }
     #[cfg(not(feature = "redis"))]
-    let _ = config;
+    let _ = (config, process_local);
     let topology = ctx.require_state::<ProcessTopology>()?;
     // seeds 为空、运行期才被加入集群的进程已经在服务，不能再失败，只能告警。
     topology.when_clustered(move || {
