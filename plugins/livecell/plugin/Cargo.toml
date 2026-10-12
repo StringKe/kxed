@@ -12,7 +12,7 @@ readme = "README.md"
 default = []
 fuzz = []
 sdui = ["dep:kxed-livecell-sdui"]
-fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:time", "dep:libc"]
+fly = ["sdui", "dep:kxed-livecell-fly", "dep:kxed-plugin-session", "auth", "kxed-plugin-auth/session", "dep:time", "dep:nix"]
 fly-database = ["fly", "dep:kxed-plugin-seaorm", "kxed-plugin-auth/storage-sql", "kxed-plugin-session/storage-sql"]
 auth = ["dep:kxed-plugin-auth"]
 authz = ["dep:kxed-plugin-authz"]
@@ -36,7 +36,7 @@ kxed-plugin-authz = { workspace = true, optional = true }
 kxed-plugin-object-store = { workspace = true, optional = true }
 kxed-plugin-seaorm = { workspace = true, optional = true }
 kxed-plugin-security = { workspace = true, optional = true }
-libc = { workspace = true, default-features = true, optional = true }
+nix = { workspace = true, features = ["term"], optional = true }
 object_store = { workspace = true, features = ["aws"], optional = true }
 percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
@@ -51,6 +51,7 @@ uuid = { workspace = true, default-features = true, features = ["v4"], optional 
 kxed-core = { workspace = true, features = ["testing"] }
 kxed-plugin-seaorm = { workspace = true, features = ["sqlite"] }
 kxed-plugin-session = { workspace = true, default-features = true }
+nix = { workspace = true, features = ["fs", "term"] }
 tokio = { workspace = true, default-features = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
 tower = { workspace = true, default-features = true, features = ["util"] }
 

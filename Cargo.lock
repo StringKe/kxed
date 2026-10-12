@@ -3322,7 +3322,7 @@ dependencies = [
  "kxed-plugin-seaorm",
  "kxed-plugin-security",
  "kxed-plugin-session",
- "libc",
+ "nix 0.31.3",
  "object_store",
  "percent-encoding",
  "serde",
