@@ -91,6 +91,7 @@ mod log_redaction;
 mod logging_init;
 mod long_response_quota;
 mod map_reduce_panic;
+mod method_route_layer;
 mod metrics_catalog;
 mod metrics_upkeep;
 #[cfg(feature = "multipart")]

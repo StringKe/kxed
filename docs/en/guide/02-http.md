@@ -241,7 +241,7 @@ App::new().routes(|router| {
 
 | Scope | How |
 |---|---|
-| One route | Put the middleware on the `MethodRoute`: `get(h).layer(..)`, independent of registration order |
+| One route | Put the middleware on the `MethodRoute`: `get(h).layer(..)` wraps every method of that route, so both GET and POST of `get(a).layer(x).post(b)` pass through `x`; several `layer` calls run in the order written |
 | A group of routes | Call `group.layer(..)` inside `group(prefix, \|group\| { .. })`, anywhere in the group; write `""` as the prefix when the group only shares middleware |
 | Every business route | `map_axum(\|routes\| routes.layer(..))` after every `route`, see [Routes and errors](#routes-and-errors) |
 

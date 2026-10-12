@@ -7,6 +7,9 @@ use std::convert::Infallible;
 use tower_layer::Layer;
 use tower_service::Service;
 
+/// 第二个参数为 true 时包住整条路由，否则只包已登记的方法。
+type RouteLayer = Box<dyn FnOnce(MethodRouter, bool) -> MethodRouter + Send + Sync>;
+
 /// 一条路径上按方法分派的 handler：`get(list).post(create)`，交给 [`Router::route`](crate::http::Router::route)。
 /// 与 axum 的 `MethodRouter` 相比多记下注册了哪些方法，`routes` 命令据此列出 METHOD。
 pub struct MethodRoute {
@@ -14,6 +17,8 @@ pub struct MethodRoute {
     methods: Vec<Method>,
     /// 不限方法，或方法表无从得知（[`MethodRoute::from_axum`]）：METHOD 列成 `*`。
     any: bool,
+    /// 交给路由表时才套上：写在 `layer` 之后的方法同样被包住。
+    layers: Vec<RouteLayer>,
 }
 
 macro_rules! method_routes {
@@ -28,6 +33,7 @@ macro_rules! method_routes {
                     inner: axum::routing::$name(handler),
                     methods: vec![Method::$method],
                     any: false,
+                    layers: Vec::new(),
                 }
             }
         )*
@@ -70,6 +76,7 @@ where
         inner: axum::routing::any(handler),
         methods: Vec::new(),
         any: true,
+        layers: Vec::new(),
     }
 }
 
@@ -83,6 +90,7 @@ where
         inner: axum::routing::on(filter, handler),
         methods: methods_of(filter),
         any: false,
+        layers: Vec::new(),
     }
 }
 
@@ -113,6 +121,7 @@ impl MethodRoute {
             inner: route,
             methods: Vec::new(),
             any: true,
+            layers: Vec::new(),
         }
     }
 
@@ -128,21 +137,43 @@ impl MethodRoute {
         self
     }
 
-    /// 只作用于这条路由的中间件，例如 `get(export).layer(from_fn(no_store))`。
+    /// 这条路由全部方法共用的中间件，与组的 `layer` 同一语义：与写在链上的位置无关，`get(a).layer(x).post(b)` 的 GET 与 POST
+    /// 都经过 `x`，多个 `layer` 按书写顺序执行。它不在未登记的方法上运行，鉴权类中间件不会把 405 改成 401；
+    /// [`any`] 与 [`MethodRoute::from_axum`] 的路由没有方法表，中间件包住整条路由。
+    /// ```
+    /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
+    /// use kxed::http::get;
+    ///
+    /// async fn no_store(request: Request, next: Next) -> Response {
+    ///     next.run(request).await
+    /// }
+    ///
+    /// let mut router = kxed::http::Router::new();
+    /// router.route(
+    ///     "/notes",
+    ///     get(|| async { "list" }).layer(from_fn(no_store)).post(|| async { "create" }),
+    /// );
+    /// ```
     #[must_use]
     pub fn layer<L>(mut self, layer: L) -> Self
     where
         L: Layer<Route> + Clone + Send + Sync + 'static,
-        L::Service: Service<Request> + Clone + Send + Sync + 'static,
+        L::Service: Service<Request, Error = Infallible> + Clone + Send + Sync + 'static,
         <L::Service as Service<Request>>::Response: IntoResponse + 'static,
-        <L::Service as Service<Request>>::Error: Into<Infallible> + 'static,
         <L::Service as Service<Request>>::Future: Send + 'static,
     {
-        self.inner = self.inner.layer(layer);
+        self.layers
+            .push(Box::new(move |route: MethodRouter, whole: bool| {
+                if whole {
+                    route.layer(layer)
+                } else {
+                    route.route_layer(layer)
+                }
+            }));
         self
     }
 
-    /// 其余 axum `MethodRouter` 组合（`route_layer`、`fallback` 等）；方法列表按已注册的保持不变。
+    /// 其余 axum `MethodRouter` 组合（`fallback` 等）；方法列表按已注册的保持不变，[`MethodRoute::layer`] 的中间件在它之后套上。
     #[must_use]
     pub fn map_axum(mut self, configure: impl FnOnce(MethodRouter) -> MethodRouter) -> Self {
         self.inner = configure(self.inner);
@@ -151,7 +182,12 @@ impl MethodRoute {
 
     /// 交给原生 `kxed::axum::Router::route` 时用。
     pub fn into_axum(self) -> MethodRouter {
-        self.inner
+        let whole = self.any;
+        // 后套的 layer 在外层先执行，逆序套上之后先写的先执行。
+        self.layers
+            .into_iter()
+            .rev()
+            .fold(self.inner, |route, layer| layer(route, whole))
     }
 
     /// 按注册顺序的方法表；不限方法（[`any`]、[`MethodRoute::from_axum`]）时为空，`routes` 命令显示为 `*`。

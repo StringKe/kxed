@@ -243,7 +243,7 @@ App::new().routes(|router| {
 
 | 范围 | 写法 |
 |---|---|
-| 单条路由 | 中间件加在 `MethodRoute` 上：`get(h).layer(..)`，与注册顺序无关 |
+| 单条路由 | 中间件加在 `MethodRoute` 上：`get(h).layer(..)`，包住这条路由的全部方法，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`；多个 `layer` 按书写顺序执行 |
 | 一组路由 | `group(prefix, \|group\| { .. })` 里调用 `group.layer(..)`，与写在组内的位置无关；只为共用中间件时前缀写 `""` |
 | 全部业务路由 | `map_axum(\|routes\| routes.layer(..))`，写在全部 `route` 之后，见 [路由与错误写法](#路由与错误写法) |
 

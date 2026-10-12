@@ -84,11 +84,22 @@ impl<Scope> Router<Scope> {
             layers,
             ..
         } = group;
+        let registered_cleanly = startup_errors.is_empty();
         self.startup_errors.extend(startup_errors);
         if !layers.is_empty() && !ws.is_empty() {
             self.startup_errors.push(format!(
                 "route group {label} has a layer and WebSocket routes, and a group layer never runs on a WebSocket route; register the WebSocket route outside the group and check access in its handler"
             ));
+            return self;
+        }
+        // axum 对没有路由的 route_layer 以 panic 拒绝，原话让人先加路由再写 layer，与「位置无关」相反，所以在这里先判。
+        // 组内登记已经报过错时路由表本来就是空的，不再叠一条。
+        if !layers.is_empty() && table.is_empty() {
+            if registered_cleanly {
+                self.startup_errors.push(format!(
+                    "route group {label} has a layer but no routes; add routes to the group or remove the layer"
+                ));
+            }
             return self;
         }
         for route in ws {

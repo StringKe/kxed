@@ -308,7 +308,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 - `route` 与 `get`、`post` 等按路径登记的写法为 `conflicting HTTP route <path>: <axum 原因>`。
 - `map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 为 `conflicting axum router: <axum 原因>`。
-- `Router::group` 的登记错误为 `route group prefix <prefix> must be empty or start with '/' and not end with '/'`、`conflicting route group <prefix>: <axum 原因>`、`route group <prefix> panicked: <panic 原文>` 与 `route group <prefix> has a layer and WebSocket routes`。
+- `Router::group` 的登记错误为 `route group prefix <prefix> must be empty or start with '/' and not end with '/'`、`conflicting route group <prefix>: <axum 原因>`、`route group <prefix> panicked: <panic 原文>`、`route group <prefix> has a layer and WebSocket routes` 与 `route group <prefix> has a layer but no routes`。
 - 路径漏写前导 `/` 在顶层与组内都是 `path <path> must start with '/'`（组内前面带 `route group <prefix>:`）。
 - `App::routes` 闭包内其余 panic 返回 `App::routes panicked: <panic 原文>`。
 
@@ -534,6 +534,8 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 ### 5.1 HTTP
 
 HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`any`、`group`、`layer`、`ws`、`ws_with_protocols`（WebSocket 路由，见第 5.2 节）、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。`group(prefix, |group| ..)` 的闭包拿到 `RouteGroup`（`Router<Grouped>`，顶层是缺省的 `Router<TopLevel>`），路径接在前缀之后，组内路由逐条进 `routes` 命令的路由表；`layer` 只在 `RouteGroup` 上，闭包返回后以 `route_layer` 套在整组的 HTTP 路由上，多个 `layer` 按书写顺序执行，中间件可以直接取 `AppCtx`；`map_axum`、`merge_axum`、`fallback` 只在顶层，两类写错位置都是编译错误；带 `layer` 的组里不能登记 WebSocket 路由。中间件通过 axum/tower 方式组合。
+
+`MethodRoute::layer` 与组的 `layer` 同一语义：包住这条路由的全部方法，与写在链上的位置无关，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`；多个 `layer` 按书写顺序执行；未登记的方法不经过它，405 不变。`any(..)` 与 `MethodRoute::from_axum(..)` 的路由没有方法表，中间件包住整条路由。
 
 prelude 重导出 `Path`、`Query`、`Json`、`Form`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（`Option<..>` 时缺头为 `None`，值为空或不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，按调用方加作用域前缀（格式见 `TaskCtx` 的幂等键说明），认证存储不可用返回 503 `authentication_unavailable`），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。
 

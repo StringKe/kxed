@@ -216,7 +216,7 @@ fn invalid_groups_become_startup_errors_instead_of_panics() {
                     admin.get("/users", || async {});
                 });
         }),
-        ("conflicting route group /empty", |router| {
+        ("route group /empty has a layer but no routes", |router| {
             router.group("/empty", |empty| {
                 empty.layer(from_fn(deny));
             });
