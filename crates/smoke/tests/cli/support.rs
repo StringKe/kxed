@@ -114,6 +114,18 @@ impl std::fmt::Display for Outcome {
     }
 }
 
+/// `--json` 下错误是 stderr 上的一行 JSON 文档；同一个流里还有日志行，按文档的开头找它。
+pub fn json_error(outcome: &Outcome) -> Value {
+    let line = outcome
+        .stderr
+        .lines()
+        .find(|line| line.starts_with("{\"error\""))
+        .unwrap_or_else(|| panic!("no JSON error document on stderr: {outcome}"));
+    let document: Value = serde_json::from_str(line)
+        .unwrap_or_else(|error| panic!("the error line is not JSON ({error}): {outcome}"));
+    document["error"].clone()
+}
+
 /// 以服务部署的同一份环境执行一条命令；stdin 为空、stdout 与 stderr 不是 TTY。
 pub fn cli(work: &Workdir, args: &[&str]) -> Outcome {
     cli_with(work, args, &[])

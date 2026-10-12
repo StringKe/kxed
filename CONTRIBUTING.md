@@ -175,7 +175,7 @@ cargo xtask perf-smoke
 
 all-features 与 default features 共用默认 `target/`：feature 组合、profile 与 rustc 版本都进入产物文件名的哈希，两组中间产物并存，交替构建不重编依赖。只有不带哈希的最终二进制（`target/debug/<bin>` 与 `target/debug/examples/<name>`）会被另一组重新链接，所以 `smoke-build` 与三个 smoke 之间不插入 all-features 构建。
 
-测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。
+测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。`kxed-smoke` 以 all-features 构建时编入 `task-postgres`、`task-mysql`、`task-redis` 三个驱动，`crates/smoke/tests/cli/storage_outage.rs` 随之运行，它只用回环端口，不需要真实库；单独运行的命令见 [kxed-smoke README](crates/smoke/README.md)。
 
 example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `config check` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
 

@@ -7,6 +7,10 @@ publish = false
 
 [features]
 fabric-failure = ["dep:kxed-fabric"]
+# 只把网络型 Task 存储的驱动编进 binary：`tests/cli/storage_outage.rs` 验证存储连不上时命令进程以 69 结束。
+task-postgres = ["kxed/task-postgres"]
+task-mysql = ["kxed/task-mysql"]
+task-redis = ["kxed/task-redis"]
 
 [dependencies]
 kxed.workspace = true

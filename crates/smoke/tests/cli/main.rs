@@ -11,6 +11,12 @@ mod help;
 mod service;
 mod signals;
 mod stat;
+#[cfg(any(
+    feature = "task-postgres",
+    feature = "task-mysql",
+    feature = "task-redis"
+))]
+mod storage_outage;
 #[allow(dead_code)]
 mod support;
 mod tasks;

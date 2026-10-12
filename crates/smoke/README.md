@@ -21,9 +21,12 @@ management 监听与地址文件由测试经环境变量给出（`KXED__SERVER__
 
 `fabric-failure` feature 给 binary 加一个 Fabric 自有 task 失败的注入入口：feature 打开且设置 `SMOKE_FABRIC_FAILURE=<原因>` 时，binary 在 ready 后约 200 ms 经 `FabricHandle::inject_task_failure` 记录一次失败，这条路径与真实的 mesh、membership 循环退出相同。默认构建不含这段代码，`kxed-fabric` 的 `testing` feature 也不会进入默认依赖图，所以生产配置下不可达。feature 打开时 `tests/process.rs` 多一个用例，要求进程不等信号自行停机、以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>`；gate 的 `test` 步骤以 `--all-features` 运行，因此包含它。`cargo xtask fabric-failure-smoke` 以同一 feature 构建正式 binary 并单独执行同样的判定。
 
+`task-postgres`、`task-mysql` 与 `task-redis` feature 只把对应的 Task 存储驱动编进 binary，不改变默认行为。打开后 `tests/cli/storage_outage.rs` 把存储 URL 指向回环上一个已关闭的端口和一个只监听不应答的端口，要求 `task list` 与启动档命令 `smoke settle` 以 69 结束、stdout 为空、`--json` 的错误文档写出 `exit` 69。用例不需要真实的库；gate 的 `test` 步骤以 `--all-features` 运行，因此包含三种后端。
+
 ```text
 cargo test --locked -p kxed-smoke
 cargo test --locked -p kxed-smoke --features fabric-failure
+cargo test --locked -p kxed-smoke --features task-postgres,task-mysql,task-redis --test cli storage_outage
 cargo run --locked -p kxed-smoke
 ```
 

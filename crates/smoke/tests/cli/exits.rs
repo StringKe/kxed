@@ -1,19 +1,6 @@
 //! 命令体的失败结局与退出码：panic 是 70，服务不可用、内存 SQLite 与打不开的 Task 存储是 69，`?` 带出的错误以 1 退出且原因写在 `error:` 行。
 
-use crate::support::{cli, cli_with, Outcome, Workdir};
-use kxed::serde_json::{self, Value};
-
-/// `--json` 下错误是 stderr 上的一行 JSON 文档；同一个流里还有日志行，按文档的开头找它。
-fn json_error(outcome: &Outcome) -> Value {
-    let line = outcome
-        .stderr
-        .lines()
-        .find(|line| line.starts_with("{\"error\""))
-        .unwrap_or_else(|| panic!("no JSON error document on stderr: {outcome}"));
-    let document: Value = serde_json::from_str(line)
-        .unwrap_or_else(|error| panic!("the error line is not JSON ({error}): {outcome}"));
-    document["error"].clone()
-}
+use crate::support::{cli, cli_with, json_error, Workdir};
 
 #[test]
 fn a_panicking_command_shuts_down_and_exits_70() {
@@ -85,7 +72,7 @@ fn task_commands_refuse_an_in_memory_sqlite_storage() {
 }
 
 /// 启动档命令在启动 plugin 时就连 Task 存储：存储打不开时以 69 结束，stderr 的 `error:` 行指到 Task 存储，stdout 没有内容。
-/// 这里让 SQLite 文件落在不存在的目录下；网络型存储的同一条路径要编进对应驱动，由真实库轮次覆盖。
+/// 这里让 SQLite 文件落在不存在的目录下；PostgreSQL、MySQL 与 Redis 连不上的同一结局在 `storage_outage`，要用对应的 feature 编入驱动。
 #[test]
 fn a_boot_command_exits_69_when_task_storage_cannot_be_opened() {
     let work = Workdir::create();
