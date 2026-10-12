@@ -171,7 +171,7 @@ handler 返回 `Err` 即关闭连接：框架发出不带关闭码与原因的 c
 while let Some(frame) = ws.recv().await? {
     match frame.json::<ChatIn>() {
         Ok(message) => handle(&ws, message).await?,
-        Err(error) => ws.send_text(json!({ "error": error.code() }).to_string())?,
+        Err(error) => ws.send_text(kxed::serde_json::json!({ "error": error.code() }).to_string())?,
     }
 }
 ```
@@ -192,7 +192,8 @@ broadcast 是尽力投递，不要用 `CallRetry` 或让客户端重发整个请
 
 `push` 要 `.await`，返回 `Result<bool, PushError>`：`Ok(true)` 是帧已交给对方连接所在进程，`Ok(false)` 是这个 uid 此刻没有在线连接。用户离线是最常见的结局，它不是错误，所以写库之后通知用户直接 `?` 即可，对方离线时请求照常成功：
 
-```rust
+<!-- 不编译：只示意调用，ChatPosted 由应用定义 -->
+```rust,ignore
 ctx.push("alice", ChatPosted { .. }).await?;
 ```
 

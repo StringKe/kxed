@@ -171,7 +171,7 @@ Returning `Err` from the handler closes the connection: the framework sends a cl
 while let Some(frame) = ws.recv().await? {
     match frame.json::<ChatIn>() {
         Ok(message) => handle(&ws, message).await?,
-        Err(error) => ws.send_text(json!({ "error": error.code() }).to_string())?,
+        Err(error) => ws.send_text(kxed::serde_json::json!({ "error": error.code() }).to_string())?,
     }
 }
 ```
@@ -192,7 +192,8 @@ broadcast is best effort; do not wrap it in `CallRetry` or let the client resend
 
 `push` must be awaited and returns `Result<bool, PushError>`: `Ok(true)` means the frame was handed to the process holding the user's connection, and `Ok(false)` means the uid has no online connection right now. An offline user is the most common outcome and not an error, so notifying a user after a database write just uses `?`, and the request still succeeds when the user is offline:
 
-```rust
+<!-- not compiled: shows the call only; ChatPosted is defined by the application -->
+```rust,ignore
 ctx.push("alice", ChatPosted { .. }).await?;
 ```
 

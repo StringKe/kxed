@@ -199,7 +199,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::app` | `Running`、`Supervised`、`PluginSet`、`AddrFile`、`AppCtxAccess`、命令失败的 `Exit` |
 | `kxed::command` | `Cell`、`Command`（trait 与 derive）、`CommandArg`、`CommandProcess`、`IntoRow`、`Output`、`Record`、`Table`、`usage_error`、`USAGE_CODE`；登记组说明的宏 `kxed::command_group!` 在根路径 |
 | `kxed::config` | `ConfigLoader`、`ConfigRepository`、`ConfigSection`（trait 与 derive）、`ConfigError`、`ConfigSources`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、预检报告 `ConfigReport`、`DeclaredName`、`NameKind` |
-| `kxed::http` | `Router`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`、`on`、`MethodFilter`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
+| `kxed::http` | `Router`、`RouteGroup`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`、`on`、`MethodFilter`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，只出现在类型里的作用域标记 `Grouped` 与 `TopLevel`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
 | `kxed::net` | `Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`，子模块 `codec` |
 | `kxed::identity` | `Identity`、`IdentitySet`、`Guard`、`GuardName`、`Authenticated` 与对应错误 |
 | `kxed::error` | `FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of`、`AfterSideEffect` |
@@ -265,7 +265,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 - 命令进程没有与服务进程共享的 Task 存储时，`task`、`cron` 命令与本机 `stat` 拒绝。三种情况属于此类：应用没有 Task 声明与 durable 订阅者因而存储没有打开，TaskPlugin 的内存模式，`tasks.storage.url` 是内存 SQLite。
 - `auth` 与 `session` 命令在进程内 store 上同样拒绝。
-- `database.url` 是内存 SQLite 时 `migrate`、`search` 与 `fly` 命令拒绝，`fly` 的判定在开了 `livecell-fly-seaorm` 时生效。应用自己读写数据库的命令在开头写 `DatabaseCapability::require_shared(&ctx)?` 得到同一个结论。
+- `database.url` 是内存 SQLite 时 `migrate`、`search` 与 `fly` 命令拒绝，`fly` 的判定在开了 `livecell-fly-seaorm` 时生效。应用自己读写数据库的命令在开头写 `kxed::plugins::seaorm::DatabaseCapability::require_shared(&ctx)?` 得到同一个结论。
 
 ## 3. App 组合根
 
