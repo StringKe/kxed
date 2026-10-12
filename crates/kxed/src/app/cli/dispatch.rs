@@ -104,7 +104,7 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
     }
 }
 
-/// 命令进程里 `push`、`broadcast`、Resident 调用与 `#[dispatch]` 被拒绝时各自的 code。
+/// 命令进程里 `push`、`broadcast`、要在本机执行订阅者的 `emit`、Resident 调用与 `#[dispatch]` 被拒绝时各自的 code。
 const REFUSED_IN_COMMAND_PROCESS: [&str; 3] = ["closed", "resident_closed", "dispatch_no_executor"];
 
 /// 错误本身只说服务不可用，改法要另说：离线命令里用到要 plugin 的能力是去掉 `offline`；
@@ -126,7 +126,7 @@ fn process_note(entry: Entry, error: &AppErr) -> Option<String> {
         .is_some_and(|code| REFUSED_IN_COMMAND_PROCESS.contains(&code));
     refused.then(|| {
         format!(
-            "\"{}\" runs in a command process, which has no client connections, hosts no Resident, runs no #[dispatch] function and is not part of the cluster: push, broadcast, Resident calls and #[dispatch] calls are refused in it; submit a Task and let a serving process do the work",
+            "\"{}\" runs in a command process, which has no client connections, hosts no Resident, runs no #[dispatch] function or event subscriber and is not part of the cluster: push, broadcast, Resident calls, #[dispatch] calls and an emit to default or every_process subscribers are refused in it; submit a Task and let a serving process do the work (an event reaches its durable subscribers, and all subscribers when emitted with .within(..))",
             entry.name()
         )
     })

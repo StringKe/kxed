@@ -16,6 +16,7 @@ pub struct EventService {
     health: Option<PluginHealth>,
     open: AtomicBool,
     activation: OnceLock<PluginActivation>,
+    command_process: bool,
 }
 
 impl EventService {
@@ -30,7 +31,18 @@ impl EventService {
             health,
             open: AtomicBool::new(false),
             activation: OnceLock::new(),
+            command_process: false,
         }
+    }
+
+    /// 运维命令的进程不在集群里，本机订阅者又会随命令退出而中断：有缺省或 `every_process` 订阅者的事件在这里被拒绝。
+    pub(crate) fn for_command_process(mut self, command_process: bool) -> Self {
+        self.command_process = command_process;
+        self
+    }
+
+    pub fn in_command_process(&self) -> bool {
+        self.command_process
     }
 
     /// 全图 Active 之前必须拒绝准入：`ready()` 打开的 `open` 只表达本 plugin 自身状态，
@@ -82,11 +94,15 @@ impl EventService {
         let frame_len = event_frame_len(name.len(), payload.len()).ok_or(Reject::TooLarge)?;
         let route = self.fanout.route(name);
         let local = route.as_ref().map_or(&[][..], EventRoute::local);
-        let delivered_locally = self.fanout.dispatch_local(name, local, payload.clone());
-        let rejected_locally = !local.is_empty() && !delivered_locally;
         if !durable_published && !crate::durable_subscribers(name).is_empty() {
             self.durable_skipped(name);
         }
+        if self.command_process {
+            // 服务进程收不到这次发布：有订阅者要执行时按投递面关闭拒绝，不在命令进程里执行后报成成功。
+            return local.is_empty().then_some(()).ok_or(Reject::Closed);
+        }
+        let delivered_locally = self.fanout.dispatch_local(name, local, payload.clone());
+        let rejected_locally = !local.is_empty() && !delivered_locally;
         // 只有 `once` handler 时远端没有接收者，结局只看本机。
         if route.as_ref().is_some_and(EventRoute::once_only) {
             return if rejected_locally {
@@ -295,5 +311,24 @@ mod tests {
             single_process("service::tests::other", OnDelivery::EveryProcess).await;
         let unheard = service.emit_encoded("service::tests::unheard", Bytes::from_static(b"x"));
         assert_eq!(unheard, Ok(()));
+    }
+
+    /// 命令进程里有缺省或 `every_process` 订阅者的事件被拒绝，不进本机队列；没有订阅者的事件照常接纳。
+    #[tokio::test]
+    async fn a_command_process_refuses_events_with_default_or_every_process_subscribers() {
+        for (name, delivery) in [
+            ("service::tests::command_each", OnDelivery::EveryProcess),
+            ("service::tests::command_once", OnDelivery::Once),
+        ] {
+            let (service, _runners) = single_process(name, delivery).await;
+            let service = service.for_command_process(true);
+            for _ in 0..3 {
+                let refused = service.emit_encoded(name, Bytes::from_static(b"x"));
+                assert_eq!(refused, Err(Reject::Closed), "{name}");
+            }
+            assert_eq!(service.metrics().drop_total, 0, "{name}");
+            let unheard = service.emit_encoded("service::tests::command_unheard", Bytes::new());
+            assert_eq!(unheard, Ok(()), "{name}");
+        }
     }
 }

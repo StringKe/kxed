@@ -83,23 +83,33 @@ pub(super) fn publication<E: Event>(
 
 /// 其余订阅者是 at-most-once：durable 记录已接纳时它们被拒收只计入 Event 指标，返回错误会让调用方重发、
 /// 不带 key 的 durable 订阅者再执行一次；没有 durable 订阅者时拒收原样返回 `Emit(Reject)`。
+/// 命令进程以 `Closed` 拒绝执行缺省与 `every_process` 订阅者：与 durable 混合订阅时写一条 warn，运维看得到哪些没有执行。
 pub(super) fn emit_plain(
     app: &AppCtx,
     identity: &'static str,
     payload: Bytes,
     durable: bool,
 ) -> Result<(), EmitError> {
-    let outcome = app
-        .state::<EventService>()
+    let service = app.state::<EventService>();
+    let outcome = service
+        .as_deref()
         .ok_or(Reject::Closed)
         .and_then(|service| service.emit_beside_durable(identity, payload));
     match outcome {
         Err(reject) if durable => {
-            tracing::debug!(
-                event_name = identity,
-                reject = reject.code(),
-                "non-durable subscribers did not accept the event"
-            );
+            let closed = matches!(reject, Reject::Closed);
+            if closed && service.is_some_and(|service| service.in_command_process()) {
+                tracing::warn!(
+                    event_name = identity,
+                    "a command process ran only the durable subscribers of this event: it is not part of the cluster, so the default and every_process subscribers were skipped; emit with .within(..) to have a serving process run them after the commit"
+                );
+            } else {
+                tracing::debug!(
+                    event_name = identity,
+                    reject = reject.code(),
+                    "non-durable subscribers did not accept the event"
+                );
+            }
             Ok(())
         }
         outcome => outcome.map_err(EmitError::Emit),

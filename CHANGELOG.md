@@ -189,6 +189,7 @@
 - 命令进程里 `livecell.forward.enabled = true` 按 `false` 处理，不再让启动档命令在 `LivecellPlugin` build 处失败。见 [livecell-forward-command-process](docs/UPGRADING.md#livecell-forward-command-process)。
 - `Command` 多了 `Sync` 约束与缺省方法 `check`；`CommandDecl` 新增字段 `check`，`parse` 与 `run` 的装箱类型改为 `ParsedCommand`；破坏性命令的确认提示移到启动 plugin 与 `check` 之后，`task dead purge`、`auth revoke` 与 `migrate down` 在 `check` 里先报写错的 `--name`、guard 与不可用的迁移。见 [command-check](docs/UPGRADING.md#command-check)。
 - `Router::layer` 只在 `group` 闭包拿到的 `RouteGroup` 上，顶层调用是编译错误；`map_axum`、`merge_axum`、`fallback` 在组内是编译错误；`Router` 带类型参数 `Router<Scope = TopLevel>`；路径缺前导 `/` 的启动错误统一为 `path "<path>" must start with '/'`。见 [route-group-layer](docs/UPGRADING.md#route-group-layer)。
+- 命令进程里 `ctx.emit` 到只有缺省或 `every_process` 订阅者的事件返回 `Emit(Reject::Closed)`（69，code `closed`），不再在命令进程本机执行；与 durable 混合订阅时只有 durable 订阅者执行并写一条 warn。见 [command-process-emit](docs/UPGRADING.md#command-process-emit)。
 - `serve`（含不带命令词）带 `--json` 或显式 `--color` 以 64 退出，full-backend 的入口脚本 `examples/full-backend/entrypoint.sh` 在预检之前同样拒绝；`-v`/`-vv` 对 `serve` 生效并盖过 `RUST_LOG`；命令的文本输出把 Unicode 双向控制符换成 U+FFFD，表格与键值结果的单元格连换行与制表符也换掉。见 [serve-global-options](docs/UPGRADING.md#serve-global-options)。
 
 ### 新增

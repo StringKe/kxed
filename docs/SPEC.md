@@ -233,7 +233,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 调用 | 结局 |
 |---|---|
 | `ctx.submit(task)`、`TaskService` 的死信与 Cron 管理 | 有效：写进 `tasks.storage.url` 的共享存储，由服务进程执行 |
-| `ctx.emit(event)` | durable 订阅者各得到一条持久 Task，由服务进程执行；缺省与 `every_process` 订阅者只在命令进程本机执行，不到服务进程 |
+| `ctx.emit(event)` | durable 订阅者各得到一条持久 Task，由服务进程执行。事件有缺省或 `every_process` 订阅者时：没有 durable 订阅者则拒绝，`EmitError::Emit(Reject::Closed)`，code `closed`，69；与 durable 混合订阅则命令成功并写一条 warn，这些订阅者不执行。带 `.within(..)` 时由服务进程在提交后派发给全部订阅者 |
 | `ctx.push(uid, event)` | 拒绝：`Rejected(Reject::Closed)`，503、code `closed`，命令以 69 退出；命令进程没有任何连接 |
 | `ctx.broadcast(topic, event)` | 拒绝：`Rejected(Reject::Closed)`，同上 |
 | `ctx.resident::<R>(id)` 的 `call` 与 `notify` | 拒绝：立即返回 `ResidentCallError::Closed`（code `resident_closed`，69），不等重试；命令进程不承载 Resident 也不在集群里 |
@@ -243,7 +243,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `RateLimiter` 在进程内后端上的计数 | 同上：配额只在命令进程里累计，不与服务进程的计数合并 |
 | `ObjectStorePlugin::memory()` 上的对象 | 同上：对象只在命令进程的内存里 |
 
-`push`、`broadcast`、Resident 调用与 `#[dispatch]` 这四种调用被拒时，stderr 另有一行 note 说明是命令进程拒绝了它们。Cache、限流计数与内存对象存储没有这项判定，调用照常返回成功。要通知在线用户或改服务进程里的状态时提交 Task，在它的 `run` 里做，由服务进程执行。
+`push`、`broadcast`、只有缺省或 `every_process` 订阅者的 `emit`、Resident 调用与 `#[dispatch]` 这五种调用被拒时，stderr 另有一行 note 说明是命令进程拒绝了它们。Cache、限流计数与内存对象存储没有这项判定，调用照常返回成功。要通知在线用户或改服务进程里的状态时提交 Task，在它的 `run` 里做，由服务进程执行。
 
 读写进程内存储的官方命令以 69 拒绝，读命令也不输出空结果：
 
