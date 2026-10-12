@@ -1,4 +1,4 @@
-use super::cron::resolve;
+use super::cron::{merged, pick, scope};
 use super::task::backlog_table;
 use super::{command_service, dead_name_known, process_local, NOT_OPEN};
 use crate::{
@@ -129,21 +129,70 @@ fn schedule(byte: u8, name: Option<&str>) -> CronScheduleInfo {
     }
 }
 
+fn id(byte: u8) -> CronScheduleId {
+    CronScheduleId::from_bytes([byte; 16])
+}
+
+/// `<task>/<name>` 只翻那一个声明（别名解析到声明），裸名字翻全部；斜杠前不是声明时整段是计划名。
 #[test]
-fn cron_run_resolves_ids_names_and_task_qualified_names() {
-    let schedules = vec![
-        ("Charge", schedule(1, Some("nightly"))),
-        ("Report", schedule(2, Some("nightly"))),
-        ("Report", schedule(3, Some("weekly"))),
-        ("Report", schedule(4, None)),
-    ];
-    let id = |byte| CronScheduleId::from_bytes([byte; 16]);
-    assert_eq!(resolve(&schedules, "weekly").unwrap(), id(3));
-    assert_eq!(resolve(&schedules, "Charge/nightly").unwrap(), id(1));
-    assert_eq!(resolve(&schedules, &id(4).to_string()).unwrap(), id(4));
-    let ambiguous = resolve(&schedules, "nightly").unwrap_err();
+fn cron_run_scopes_a_qualified_name_to_its_declaration() {
+    let declared = [&CHARGE, &REPORT];
+    assert_eq!(
+        scope("Charge/nightly", &declared),
+        (vec!["Charge"], "nightly")
+    );
+    assert_eq!(
+        scope("ChargeCard/nightly", &declared),
+        (vec!["Charge"], "nightly")
+    );
+    let every = vec!["Charge", "Report"];
+    assert_eq!(scope("nightly", &declared), (every.clone(), "nightly"));
+    assert_eq!(scope("eu/nightly", &declared), (every, "eu/nightly"));
+}
+
+#[test]
+fn cron_run_picks_one_schedule_and_asks_for_the_task_when_names_collide() {
+    assert_eq!(
+        pick(&[("Report", id(3))], "weekly", "weekly").unwrap(),
+        id(3)
+    );
+    let found = [("Charge", id(1)), ("Report", id(2))];
+    let ambiguous = pick(&found, "nightly", "nightly").unwrap_err();
     assert_eq!(ambiguous.code(), Some(USAGE_CODE));
-    assert!(ambiguous.to_string().contains("Charge/nightly"));
-    let missing = resolve(&schedules, "hourly").unwrap_err();
-    assert_eq!(missing.status(), kxed_core::StatusCode::NOT_FOUND);
+    let message = ambiguous.to_string();
+    assert!(
+        message.contains("Charge/nightly, Report/nightly"),
+        "{message}"
+    );
+    let missing = pick(&[], "Report/hourly", "hourly").unwrap_err();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert!(missing.to_string().contains("Report/hourly"), "{missing}");
+}
+
+/// 各声明的一页按 id 归并：一页取 id 最小的几条，游标是最后一条的 id，没有更多时不给游标。
+#[test]
+fn cron_list_merges_declarations_by_id_and_continues_from_the_last_row() {
+    let rows = || {
+        vec![
+            ("Report", schedule(4, None)),
+            ("Charge", schedule(1, Some("nightly"))),
+            ("Report", schedule(2, Some("nightly"))),
+            ("Charge", schedule(3, Some("weekly"))),
+        ]
+    };
+    let ids = |page: &[(&'static str, CronScheduleInfo)]| -> Vec<CronScheduleId> {
+        page.iter().map(|(_, info)| info.id).collect()
+    };
+    let (first, next) = merged(rows(), false, 2);
+    assert_eq!(ids(&first), [id(1), id(2)]);
+    assert_eq!(first[0].0, "Charge");
+    assert_eq!(next, Some(id(2)));
+    let (all, next) = merged(rows(), false, 4);
+    assert_eq!(ids(&all), [id(1), id(2), id(3), id(4)]);
+    assert_eq!(next, None);
+    // 某个声明读满了一页：行数没超过上限也给出游标，下一页可能为空。
+    let (full, next) = merged(rows(), true, 4);
+    assert_eq!(ids(&full).len(), 4);
+    assert_eq!(next, Some(id(4)));
+    assert_eq!(merged(Vec::new(), false, 4), (Vec::new(), None));
 }

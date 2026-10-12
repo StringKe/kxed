@@ -259,13 +259,28 @@ async fn purge_all_by_name_leaves_other_declarations_and_reports_the_count_when_
         ready(Ok::<_, TaskControlError>(purged))
     };
 
-    let done = purge_all(Some("Settle".to_owned()), list, purge).await;
-    assert_eq!((done.purged, done.aborted), (3, None));
+    let done = purge_all(Some("Settle".to_owned()), 100, list, purge).await;
+    assert_eq!((done.purged, done.more, done.aborted), (3, false, None));
     assert_eq!(ids(&store.borrow()), [id(2), id(4)], "Refund is untouched");
-    assert_eq!(purge_outcome(done).unwrap().to_json(), json!({"purged": 3}));
-    let rest = purge_all(None, list, purge).await;
+    let outcome = purge_outcome(done, 100).unwrap();
+    assert_eq!(outcome.to_json(), json!({"purged": 3, "more": false}));
+    let rest = purge_all(None, 100, list, purge).await;
     assert_eq!((rest.purged, rest.aborted), (2, None));
     assert!(store.borrow().is_empty());
+
+    // 读满上界就停下并说明还有：清掉的不再列出，重跑同一条命令从剩下的开始。
+    store.replace(five("Settle"));
+    let bounded = purge_all(None, 3, list, purge).await;
+    assert_eq!((bounded.purged, bounded.more), (3, true));
+    assert_eq!(ids(&store.borrow()), [id(4), id(5)]);
+    let outcome = purge_outcome(bounded, 3).unwrap();
+    assert_eq!(outcome.to_json(), json!({"purged": 3, "more": true}));
+    match &outcome {
+        Output::Record(record) => assert!(record.notes()[0].contains("again")),
+        other => panic!("expected a record, got {other:?}"),
+    }
+    let rerun = purge_all(None, 3, list, purge).await;
+    assert_eq!((rerun.purged, rerun.more), (2, false));
 
     store.replace(five("Settle"));
     let calls = Cell::new(0);
@@ -276,14 +291,14 @@ async fn purge_all_by_name_leaves_other_declarations_and_reports_the_count_when_
         }
         purge(ids)
     };
-    let broken = purge_all(None, list, failing).await;
+    let broken = purge_all(None, 100, list, failing).await;
     assert_eq!((broken.purged, broken.aborted), (2, Some(TIMEOUT)));
     assert_eq!(ids(&store.borrow()), [id(3), id(4), id(5)]);
-    let output = purge_outcome(broken).unwrap();
-    assert_eq!(output.to_json(), json!({"purged": 2}));
+    let output = purge_outcome(broken, 100).unwrap();
+    assert_eq!(output.to_json(), json!({"purged": 2, "more": false}));
     assert_eq!(output.error(), Some(&TIMEOUT.into()));
 
     let unreadable = |_| ready(Err::<DeadLetterPage, _>(TIMEOUT));
-    let nothing = purge_all(None, unreadable, purge).await;
-    assert_eq!(purge_outcome(nothing), Err(TIMEOUT.into()));
+    let nothing = purge_all(None, 100, unreadable, purge).await;
+    assert_eq!(purge_outcome(nothing, 100), Err(TIMEOUT.into()));
 }

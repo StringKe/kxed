@@ -197,7 +197,9 @@
 - `serve`（含不带命令词）带 `--json` 或显式 `--color` 以 64 退出，full-backend 的入口脚本 `examples/full-backend/entrypoint.sh` 在预检之前同样拒绝；`-v`/`-vv` 对 `serve` 生效并盖过 `RUST_LOG`；命令的文本输出把 Unicode 双向控制符换成 U+FFFD，表格与键值结果的单元格连换行与制表符也换掉。见 [serve-global-options](docs/UPGRADING.md#serve-global-options)。
 - `Command::run` 的上下文改为按引用：`async fn run(self, ctx: &AppCtx)`，与 `check`、Task、Resident 和 `#[dispatch]` 一致。见 [command-run-context-by-reference](docs/UPGRADING.md#command-run-context-by-reference)。
 - plugin 阶段的配置类失败让 `serve` 与启动档命令以 78 退出（原来分别是 1 与 69）：`PluginError` 新增 `Config` 变体与 `is_configuration()`，`build` 阶段的失败、依赖图与登记错误、`check_config` 的结论、`provide_with`、`config_rule`、`uses_config` 的失败都算。见 [plugin-configuration-exit-78](docs/UPGRADING.md#plugin-configuration-exit-78)。
+- `cron list` 改为按计划 id 分页：缺省一页 64 条，新增 `--limit` 与 `--after`，`--json` 的形状从数组改为 `{items, next}`。`cron run` 的实参是计划 id 时不再翻计划表。见 [cron-list-paged](docs/UPGRADING.md#cron-list-paged)。
 - `MethodRoute::layer` 包住这条路由的全部方法，与写在链上的位置无关；多个 `layer` 改为按书写顺序执行，未登记的方法不再经过它（405 不变）；bound 收为 `Error = Infallible`。见 [method-route-layer-all-methods](docs/UPGRADING.md#method-route-layer-all-methods)。
+- `task dead purge --all` 一次运行至多清 10000 条，结果多一个 `more` 字段。见 [dead-purge-bounded](docs/UPGRADING.md#dead-purge-bounded)。
 
 ### 新增
 

@@ -193,8 +193,9 @@ async fn both_report_schedules_are_listed_by_name() {
         &["--json", "cron", "list", "--task", ExportReport::NAME],
     )
     .await;
-    let schedules = json_output(&listed);
-    let schedules = schedules.as_array().expect("one row per schedule");
+    let page = json_output(&listed);
+    let schedules = page["items"].as_array().expect("one row per schedule");
+    assert!(page["next"].is_null(), "{page}");
     let mut names: Vec<&str> = schedules
         .iter()
         .filter_map(|schedule| schedule["name"].as_str())

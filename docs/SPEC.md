@@ -152,7 +152,7 @@ async fn main() -> kxed::Result<()> {
 输出的分工与形状：
 
 - stdout 只放结果，日志与错误写 stderr；命令进程的日志缺省 `warn`，设了 `RUST_LOG` 时以它为准。
-- 表格无边框，列间两个空格；JSON 里表格是对象数组，时间列写 `*_ms`（Unix 毫秒），分页结果是 `{items, next}`。只有一个结果的命令也输出键值对象，例如 `task cancel` 是 `{id, cancelled, status}`、`cron run` 是 `{schedule, task_id}`、`task dead purge` 是 `{purged}`。
+- 表格无边框，列间两个空格；JSON 里表格是对象数组，时间列写 `*_ms`（Unix 毫秒），分页结果是 `{items, next}`。只有一个结果的命令也输出键值对象，例如 `task cancel` 是 `{id, cancelled, status}`、`cron run` 是 `{schedule, task_id}`、`task dead purge` 是 `{purged, more}`。
 - 全部文本输出里的控制字符（换行与制表符除外）与 Unicode 双向控制符换成 U+FFFD，远端节点与存储返回的文本因此不能向终端注入转义序列或翻转显示方向；表格与键值结果的单元格连换行与制表符也换成 U+FFFD，一个值伪造不出另一行或另一列。
 - 框架自己的帮助、提示与错误都是英文；应用命令的帮助取自它的 rustdoc 或 `about`、`help` 属性，语言由应用决定。
 

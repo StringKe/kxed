@@ -17,7 +17,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[cron-list-paged](#cron-list-paged)、[dead-purge-bounded](#dead-purge-bounded)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
@@ -4461,6 +4461,32 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 
 迁移：按退出码分支的部署脚本把 78 当作要改配置、不要重试。自己写的 plugin 在 `start` 里调用 `check_config` 时按上面的写法标成配置类；直接报配置错误用 `PluginError::config("..")`。
 
+## cron-list-paged
+
+引入提交：Unreleased
+
+`cron list` 不再一次列出全部计划：缺省一页 64 条（`--limit` 1..=256），各 Task 声明的计划按 id 归并。还有下一页时文本模式末行是 `next: <id>`，`--json` 的 `next` 非空，传给 `--after` 取下一页。`--json` 的形状从 `[..]` 改为 `{"items": [..], "next": <id 或 null>}`。
+
+`cron run <计划 id>` 现在只读那一条计划；`cron run <task>/<name>` 只翻该声明；裸名字才翻全部声明，受 `tasks.storage.startup_timeout` 约束。
+
+```bash
+rg -n 'cron list' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```bash
+./app cron list --json | jq -r '.[].id'
+```
+
+改后：
+
+```bash
+./app cron list --json | jq -r '.items[].id'
+```
+
+迁移：读 `cron list --json` 的脚本把 `.[]` 改成 `.items[]`，并在 `next` 非空时带 `--after` 续读。
+
 ## method-route-layer-all-methods
 
 引入提交：Unreleased
@@ -4491,3 +4517,30 @@ router.route("/notes", post(create));
 ```
 
 迁移：依赖「只包前面的方法」的写法拆成两次 `route` 登记同一路径；依赖执行顺序的两个 `layer` 交换书写顺序。
+
+## dead-purge-bounded
+
+引入提交：Unreleased
+
+`task dead purge --all` 一次运行至多清 10000 条。结果多一个 `more` 字段：为 `true` 时后面可能还有死信，文本模式另写一行 note。清掉的不再列出，所以不需要游标，重跑同一条命令接着清。
+
+```bash
+rg -n 'task dead purge' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```bash
+./app task dead purge --all --force
+```
+
+改后：
+
+```bash
+while :; do
+    page=$(./app task dead purge --all --force --json) || exit $?
+    [ "$(printf '%s' "$page" | jq -r '.more')" = true ] || break
+done
+```
+
+迁移：一次要清到底的脚本在 `more` 为 `true` 时重跑；命令以非零退出时停下，不按输出继续循环。
