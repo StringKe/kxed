@@ -32,7 +32,7 @@ cargo xtask release --only compose
 cargo xtask release --only deploy-static
 ```
 
-改动本目录任何资产都要跑这两条，另见 `verification-gates` rule 的额外触发条款。`deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺少、或在 PATH 里却运行失败（例如版本管理器没选版本的 shim）的 promtool、kubeconform、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行，Docker Hub 上的镜像按仓库根 `.env` 的 `KXED_SERVICES_REGISTRY` 走镜像源。改动部署拓扑时另外运行 `cargo xtask verify-all --only deploy --allow-dirty`：它按 HEAD 构建 image、核对 `org.opencontainers.image.revision`，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke，单步命令见 [部署验证](../tests/deploy/README.md)。
+改动本目录任何资产都要跑这两条，另见 [CONTRIBUTING 的部署和性能验证](../CONTRIBUTING.md#部署和性能验证)。`deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺少、或在 PATH 里却运行失败（例如版本管理器没选版本的 shim）的 promtool、kubeconform、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行，Docker Hub 上的镜像按仓库根 `.env` 的 `KXED_SERVICES_REGISTRY` 走镜像源。改动部署拓扑时另外运行 `cargo xtask verify-all --only deploy --allow-dirty`：它按 HEAD 构建 image、核对 `org.opencontainers.image.revision`，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke，单步命令见 [部署验证](../tests/deploy/README.md)。
 
 image 构建时传入 revision 与版本，`kxed_build_info` 与 image LABEL 都据此标出运行的是哪次提交：
 
@@ -187,16 +187,99 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 
 ## 打包自有应用
 
-Compose 的 `compose/n1/compose.yaml` 与 Kubernetes 的 `k8s/template` 是不绑定 full-backend 的通用模板，只带 HTTP、运维端口、Task 存储与 Fabric 这些框架自己的 section，不带任何 plugin 的取值；full-backend 的具名监听、JWT、session 与 `security.trusted_proxy.policy` 由 `compose/n1/full-backend.yaml` 与 `k8s/full-backend` component 叠加，只追加不删除。自有应用把多阶段 Dockerfile 模板 [`template/Dockerfile`](template/Dockerfile) 与配套的 [`template/.dockerignore`](template/.dockerignore) 一起复制到应用仓库根目录，把 `my-app` 换成自己的 binary 名后打包；`.dockerignore` 让本机的 `target/`、`.git`、`.env*`、`cargo run` 留下的 `kxed-tasks.sqlite*` 不进 build context，`config/environments/local` 不进镜像，Docker 只读取 build context 根目录的这个文件。镜像内的配置目录 `/etc/kxed` 与数据目录 `/var/lib/kxed` 和两份通用模板一致，部署清单再按下文的[改造清单](#改造清单)逐行核对。模板的缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ 。
+把 [`template/Dockerfile`](template/Dockerfile) 与 [`template/.dockerignore`](template/.dockerignore) 复制到应用仓库根目录，再按应用是否注册 `SecurityPlugin` 走下面两条路径之一。两条路径都要求仓库里提交了 `Cargo.lock`，并且有 `config/` 目录（可以只放 `.gitkeep`）。
 
-- 镜像不带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY`。业务端口离开回环而没有注册 `SecurityPlugin` 时进程启动失败，这条防线默认开着。模板的预检行按 [README 快速开始](../README.md#快速开始) 的默认组合（不注册 `SecurityPlugin`）写成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true /usr/local/bin/my-app config check`，只在构建期这一条 `RUN` 上临时放行。默认组合的应用运行时要在部署清单里显式写这一项（`docker run -e`、Compose override 或 Kubernetes overlay，见改造清单），也可以取消模板里那行 `ENV` 的注释写进镜像。放行后进程不做 `SecurityPlugin` 的 WebSocket Origin 校验、无状态 CSRF、CORS、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），本目录的参考网关也不做 CSRF 与 Origin 校验，所以放行只适合不带 cookie 会话、已有其他 CSRF 措施的应用；用 cookie 会话的应用注册 `SecurityPlugin`，或在每个写路由上校验 `SessionPlugin` 的同步器令牌（见 [AUTH.md](../docs/AUTH.md#应用责任)）。注册了 `SecurityPlugin` 的应用（如 full-backend）把预检行的前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`；不换时构建期预检报 `security.trusted_proxy.policy is unset`。反过来，没编入 `security` 的应用写了这个前缀，预检报 `have no ConfigSection`，编入了但不注册的报 `this App does not register`。两份通用模板不带 `security` 的任何键，放行键在模板里是注释掉的一行，由应用自己的 override 或 overlay 写；EC2 preset 的写法见改造清单下的 EC2 一项。`cargo xtask release --only deploy-template` 按这里的步骤把 `examples/hello` 复制成 `my-app` 工程，用模板构建，以 `docker run -e KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 运行并检查 `9090` 上的 `/readyz`。
+### 最短路径：不注册 SecurityPlugin
+
+[README 快速开始](../README.md#快速开始) 的默认组合走这条路径，它只适合不带 cookie 会话、已有其他 CSRF 措施的应用。
+
+1. 把 Dockerfile 里的 `my-app` 换成自己的 binary 名，其余不改。
+2. 构建 image：
+
+   ```bash
+   docker build --build-arg KXED_REVISION="$(git rev-parse HEAD)" -t my-app:local .
+   ```
+
+3. 运行时显式放行：
+
+   ```bash
+   docker run --detach --name my-app -p 8080:8080 \
+     -e KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true my-app:local
+   ```
+
+4. 确认就绪，运维端口 `9090` 没有发布到宿主，在容器里读：
+
+   ```bash
+   docker exec my-app curl --fail --silent http://127.0.0.1:9090/readyz
+   ```
+
+### 最短路径：注册了 SecurityPlugin
+
+1. 换掉 binary 名之后，把 Dockerfile 预检行的前缀改成来源地址策略：
+
+   ```dockerfile
+   RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer /usr/local/bin/my-app config check
+   ```
+
+2. 构建命令与上一条路径相同。
+3. 运行时写明来源地址策略，直连写 `peer`，在改写转发头的代理之后写 `forwarded_headers`：
+
+   ```bash
+   docker run --detach --name my-app -p 8080:8080 \
+     -e KXED__SECURITY__TRUSTED_PROXY__POLICY=peer my-app:local
+   ```
+
+4. 就绪检查与上一条路径相同。
+
+部署到 Compose、Kubernetes 或 EC2 时再按[改造清单](#改造清单)逐行核对。下面各小节是每一步背后的规则，出错时按小节查。
+
+### 模板与通用清单的范围
+
+- Compose 的 `compose/n1/compose.yaml` 与 Kubernetes 的 `k8s/template` 是不绑定 full-backend 的通用模板，只带 HTTP、运维端口、Task 存储与 Fabric 这些框架自己的 section，不带任何 plugin 的取值；full-backend 的具名监听、JWT、session 与 `security.trusted_proxy.policy` 由 `compose/n1/full-backend.yaml` 与 `k8s/full-backend` component 叠加，只追加不删除。
+- 自有应用把多阶段 Dockerfile 模板 [`template/Dockerfile`](template/Dockerfile) 与配套的 [`template/.dockerignore`](template/.dockerignore) 一起复制到应用仓库根目录，把 `my-app` 换成自己的 binary 名后打包。
+- `.dockerignore` 让本机的 `target/`、`.git`、`.env*`、`cargo run` 留下的 `kxed-tasks.sqlite*` 不进 build context，`config/environments/local` 不进镜像，Docker 只读取 build context 根目录的这个文件。
+- 镜像内的配置目录 `/etc/kxed` 与数据目录 `/var/lib/kxed` 和两份通用模板一致，部署清单再按下文的[改造清单](#改造清单)逐行核对。
+- 模板的缓存挂载写法依据 Docker 官方的 Rust 指南 https://docs.docker.com/guides/rust/ 与 https://docs.docker.com/build/cache/optimize/ 。
+
+### 放行键与预检行的前缀
+
+- 镜像不带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY`。业务端口离开回环而没有注册 `SecurityPlugin` 时进程启动失败，这条防线默认开着。
+- 模板的预检行按 [README 快速开始](../README.md#快速开始) 的默认组合（不注册 `SecurityPlugin`）写成 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true /usr/local/bin/my-app config check`，只在构建期这一条 `RUN` 上临时放行。默认组合的应用运行时要在部署清单里显式写这一项（`docker run -e`、Compose override 或 Kubernetes overlay，见改造清单），也可以取消模板里那行 `ENV` 的注释写进镜像。
+- 放行后进程不做 `SecurityPlugin` 的 WebSocket Origin 校验、无状态 CSRF、CORS、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），本目录的参考网关也不做 CSRF 与 Origin 校验，所以放行只适合不带 cookie 会话、已有其他 CSRF 措施的应用；用 cookie 会话的应用注册 `SecurityPlugin`，或在每个写路由上校验 `SessionPlugin` 的同步器令牌（见 [AUTH.md](../docs/AUTH.md#应用责任)）。
+- 注册了 `SecurityPlugin` 的应用（如 full-backend）把预检行的前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`；不换时构建期预检报 `security.trusted_proxy.policy is unset`。反过来，没编入 `security` 的应用写了这个前缀，预检报 `have no ConfigSection`，编入了但不注册的报 `this App does not register`。
+- 两份通用模板不带 `security` 的任何键，放行键在模板里是注释掉的一行，由应用自己的 override 或 overlay 写；EC2 preset 的写法见改造清单下的 EC2 一项。
+- `cargo xtask release --only deploy-template` 按默认组合的最短路径把 `examples/hello` 复制成 `my-app` 工程，用模板构建，以 `docker run -e KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 运行并检查 `9090` 上的 `/readyz`。
+
+### 构建参数、数据目录与依赖锁
+
 - 构建时传入 revision：`docker build --build-arg KXED_REVISION="$(git rev-parse HEAD)" -t my-app:local .`。builder 阶段的 `KXED_BUILD_REVISION` 在编译期写进 `kxed_build_info` 的 `revision` label，运行阶段的 LABEL 标在 image 上；不传时两处都是 `unknown`，`deploy/observability` 的 `KxedBuildSkew` 告警认不出新旧版本并存。
-- `/var/lib/kxed` 是镜像里预先建好、归运行用户 10001 所有的数据目录，也是 `WORKDIR`：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，Compose 通用模板把命名卷挂在这个目录、把 `tasks.storage.url` 设为其下的 `tasks.sqlite`。Docker 第一次挂载空命名卷时沿用镜像里这个目录的属主；镜像里没有这个目录时卷由 root 创建，只读根文件系统下的 10001 写不进去，构建期预检照样通过，启动时打开 Task 存储失败，所以改目录时要和改造清单的「数据目录」一行一起改。多实例部署把 `tasks.storage.url` 指向共享数据库。
+- `/var/lib/kxed` 是镜像里预先建好、归运行用户 10001 所有的数据目录，也是 `WORKDIR`：默认的 Task 存储文件 `kxed-tasks.sqlite` 按工作目录解析，Compose 通用模板把命名卷挂在这个目录、把 `tasks.storage.url` 设为其下的 `tasks.sqlite`。多实例部署把 `tasks.storage.url` 指向共享数据库。
+- Docker 第一次挂载空命名卷时沿用镜像里这个目录的属主；镜像里没有这个目录时卷由 root 创建，只读根文件系统下的 10001 写不进去，构建期预检照样通过，启动时打开 Task 存储失败，所以改目录时要和改造清单的「数据目录」一行一起改。
 - 提交 `Cargo.lock`，`--locked` 才能构建。应用启用 PostgreSQL 或 MySQL 的 feature 时，根 `Cargo.toml` 还要带上 [README 的 `[patch.crates-io]`](../README.md#依赖补丁)；默认组合与 SQLite 不需要。
-- 注册了 `SecurityPlugin` 的应用，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 不进镜像，只在构建期预检那一条 `RUN` 里临时设为 `peer`。部署清单按[来源地址与限流](#来源地址与限流)的拓扑表写：直连写 `peer`，接入 Ingress、Gateway 或任何改写转发头的代理时写 `forwarded_headers`，见改造清单。清单漏写时取值是缺省的 `unset`，业务端口绑在回环之外的进程预检与启动都失败，所以直接 `docker run my-app:local` 也要带 `-e KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。`config/` 下的基础配置会随 `COPY config` 进入镜像，`config/security.toml` 因此不写 `policy`；本机开发要的 `peer` 写在 `config/environments/local/security.toml`，配套的 `.dockerignore` 把 local overlay 排除在 build context 之外，写法照 `examples/full-backend` 与 [Fly 教程](../docs/FLY-GUIDE.md)。
-- `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录，或工作目录（镜像里是 `WORKDIR /var/lib/kxed`）里有 `.env.production` 文件，加载规则见 [CONFIGURATION](../docs/CONFIGURATION.md)；两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检失败。`.dockerignore` 排除全部 `.env.*`，镜像不带这个文件。git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出 `environments/production/`；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。不用模板、把 binary 与 `config/` 直接拷到主机上用 systemd 运行时同样要设 `KXED_ENV`：缺省环境是 `local`，读到 local overlay 的进程业务端口绑在回环之外时，预检与启动都失败。
-- 预检行 `RUN ... my-app config check` 在构建期按镜像内的基础配置校验一次，不启动任何 plugin、不绑定端口，配置错误让构建失败；报告与退出码见 [配置预检](../docs/CONFIGURATION.md#配置预检)。它写在 `USER 10001:10001` 之后，以运行用户执行，目录可读性的结论与运行期一致；写在前面时以 root 读取，只有 root 可读的目录会通过预检、运行时才失败。预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与 `livecell.uploads.token_key_base64`，整段没配也失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。所以只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 是 [`entrypoint.sh`](../examples/full-backend/entrypoint.sh)，容器要启动服务时先运行同一个 binary 的 `config check`，命令行上的全局选项原样带进预检，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告后退出；传运维命令（如 `docker run <image> task list`、`about`）或 `--help`、`--version` 时直接 `exec`，不预检，stdout 只有命令的结果，配置有误时离线命令照样能用。自有应用要在启动时预检，把这个脚本与 Dockerfile 里的 `COPY`、`ENTRYPOINT` 两行一起复制，改掉脚本里的 binary 路径。EC2 unit 用一条 `ExecStartPre=/opt/kxed/bin/kxed-full-backend config check` 做同一件事。
 - `COPY config` 只放基础配置；密钥、数据库 URL、Fabric 的 bind、advertise、seeds 与 PSK 由部署经环境变量或 production overlay 注入，不进 image。
+
+### 来源地址策略不进镜像
+
+- 注册了 `SecurityPlugin` 的应用，`KXED__SECURITY__TRUSTED_PROXY__POLICY` 不进镜像，只在构建期预检那一条 `RUN` 里临时设为 `peer`。部署清单按[来源地址与限流](#来源地址与限流)的拓扑表写：直连写 `peer`，接入 Ingress、Gateway 或任何改写转发头的代理时写 `forwarded_headers`，见改造清单。
+- 清单漏写时取值是缺省的 `unset`，业务端口绑在回环之外的进程预检与启动都失败，所以直接 `docker run my-app:local` 也要带 `-e KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
+- `config/` 下的基础配置会随 `COPY config` 进入镜像，`config/security.toml` 因此不写 `policy`；本机开发要的 `peer` 写在 `config/environments/local/security.toml`，配套的 `.dockerignore` 把 local overlay 排除在 build context 之外，写法照 `examples/full-backend` 与 [Fly 教程](../docs/FLY-GUIDE.md)。
+
+### 环境与配置目录
+
+- `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录，或工作目录（镜像里是 `WORKDIR /var/lib/kxed`）里有 `.env.production` 文件，加载规则见 [CONFIGURATION](../docs/CONFIGURATION.md)；两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检失败。`.dockerignore` 排除全部 `.env.*`，镜像不带这个文件。
+- git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出 `environments/production/`；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。
+- 应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。
+- 不用模板、把 binary 与 `config/` 直接拷到主机上用 systemd 运行时同样要设 `KXED_ENV`：缺省环境是 `local`，读到 local overlay 的进程业务端口绑在回环之外时，预检与启动都失败。
+
+### 构建期预检与启动时预检
+
+- 预检行 `RUN ... my-app config check` 在构建期按镜像内的基础配置校验一次，不启动任何 plugin、不绑定端口，配置错误让构建失败；报告与退出码见 [配置预检](../docs/CONFIGURATION.md#配置预检)。
+- 预检行写在 `USER 10001:10001` 之后，以运行用户执行，目录可读性的结论与运行期一致；写在前面时以 root 读取，只有 root 可读的目录会通过预检、运行时才失败。
+- 预检会读取 `static_files.mounts` 的目录、`livecell.assets.local_dir` 与 `livecell.assets.publish_dir` 目录、`i18n.dir` 下的 FTL 目录和进程内 TLS 的证书与私钥。注册了 `SeaOrmPlugin`、`ObjectStorePlugin::new()` 或开了 `object_store_uploads()` 的 `LivecellPlugin` 时，预检还会读 `database.url`、`object_store.s3.bucket` 与 `livecell.uploads.token_key_base64`，整段没配也失败（只按类型声明的后两者除外，见 [CONFIGURATION](../docs/CONFIGURATION.md#不在预检范围的项)）。
+- 只在部署时注入的必填项（数据库 URL、cookie 密钥、运行时挂载的 TLS 证书与私钥、运行时才挂载的资产目录等）不在镜像里时，这一行会让构建失败：删掉它，改为每次启动前用部署注入后的同一份环境跑一次预检，漏注入时预检拦下。
+- full-backend 的 image 就是这种情况：它的 `ENTRYPOINT` 是 [`entrypoint.sh`](../examples/full-backend/entrypoint.sh)，容器要启动服务时先运行同一个 binary 的 `config check`，命令行上的全局选项原样带进预检，通过后再 `exec` 正式启动，Compose 与 Kubernetes 用这个 image 时都先预检，失败时容器打印 `config check: FAIL` 报告后退出；传运维命令（如 `docker run <image> task list`、`about`）或 `--help`、`--version` 时直接 `exec`，不预检，stdout 只有命令的结果，配置有误时离线命令照样能用。
+- 自有应用要在启动时预检，把这个脚本与 Dockerfile 里的 `COPY`、`ENTRYPOINT` 两行一起复制，改掉脚本里的 binary 路径。
+- EC2 unit 用一条 `ExecStartPre=/opt/kxed/bin/kxed-full-backend config check` 做同一件事。
 
 ### 改造清单
 
