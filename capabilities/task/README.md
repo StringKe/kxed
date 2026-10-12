@@ -179,13 +179,13 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 | `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制 |
 | `inspect.rs` | 只凭 id 读与取消的 `inspect_any`、`cancel_any` |
 | `dead/` | 死信列表、重投、清理与按声明计数的 `dead_census` |
-| `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_named`、立即触发 `trigger_cron`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
+| `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_named`、运维列表的一页 `cron_schedule_page`、立即触发 `trigger_cron`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
 
 `task list/show/cancel`、`task dead list/retry/purge` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。死信命令的 `--all` 逐页处理，一次运行至多 10000 条：`list` 与 `retry` 没处理完时结果带 `next`，用 `--all --after <next>` 接着跑；`purge` 没清完时结果的 `more` 为 true，重跑同一条命令接着清。`retry` 与 `purge` 被存储错误打断时先输出已处理的部分，再按那个错误退出。
 
-`cron list` 按计划 id 分页（`--limit` 缺省 64、最大 256），各声明的计划归并成一页，还有下一页时结果带 `next`，用 `--after <next>` 接着读。`cron run` 的实参是计划 id 时只读那一条计划；写 `<task>/<name>` 时只翻该声明的计划；裸名字才翻全部声明。跨声明的读取受 `tasks.storage.startup_timeout` 约束，与 `stat` 的 Cron 一段相同。
+`cron list` 按计划 id 分页（`--limit` 缺省 64、最大 256），全部声明的计划合在一页里，后面确有计划时结果才带 `next`，用 `--after <next>` 接着读。存储里有、本 binary 已经没有声明的计划（声明被删除或改了版本）同表列出，`status` 列是 `undeclared`，其余是 `declared`；它们在这里不会触发，`cron run` 对它们报 `SchemaMismatch`。SQL 后端一条查询取全局前 `limit` 条；Redis/Valkey 只能按声明枚举，各声明各读一页再归并，不列遗留计划，并在表后用 note 说明。代码里同一页由 `TaskService::cron_schedule_page(task, after, limit)` 返回。`cron run` 的实参是计划 id 时只读那一条计划；写 `<task>/<name>` 时只翻该声明的计划；裸名字才翻全部声明。跨声明的读取受 `tasks.storage.startup_timeout` 约束，与 `stat` 的 Cron 一段相同。
 
 执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
 

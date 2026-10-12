@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[plugin-preflight-before-build](#plugin-preflight-before-build) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
@@ -4626,6 +4626,62 @@ done
 ```
 
 迁移：一次要清到底的脚本在 `more` 为 `true` 时重跑；命令以非零退出时停下，不按输出继续循环。
+
+## cron-list-undeclared
+
+引入提交：Unreleased
+
+`cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`。SQL 存储不带 `--task` 时一条查询取跨声明的一页并列出遗留计划；Redis 与 Valkey 存储按声明归并，不列遗留计划，表后有一行 note 说明。
+
+`CronStore` 新增带默认实现的 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。
+
+```bash
+rg -n 'cron list' -g '*.sh' -g '*.yaml' -g 'Makefile'
+rg -n 'impl CronStore for' -g '*.rs'
+```
+
+改前：
+
+```bash
+./app cron list --json | jq -r '.items[].id'
+```
+
+改后，只取本 binary 仍会触发的计划：
+
+```bash
+./app cron list --json | jq -r '.items[] | select(.status == "declared") | .id'
+```
+
+迁移：按列位置解析文本表的脚本跟着多出的一列改；把列出的计划都当作会触发的脚本按 `status` 过滤。自己实现 `CronStore` 的存储不必改；能跨声明查询的后端可以覆写 `cron_catalog` 并返回 `covers_undeclared: true`。
+
+## task-paging-next
+
+引入提交：Unreleased
+
+`TaskService::dead_letters` 返回的 `DeadLetterPage.next` 与 `requeue_dead_letters` 的 `next` 只在确有下一页时给出：恰好读满一页且后面没有时为 `None`，原来会给出一个指向空页的游标。`task dead list` 的 `next` 随之不再指向空页。
+
+`task dead list` 与 `cron list` 带 `--after` 读到空页的文案是 `No more <things>.`，空表仍是 `No <things>.`；两条命令的 `--limit` 取值不变。
+
+```bash
+rg -n '\.dead_letters\(|requeue_dead_letters\(' -g '*.rs'
+rg -n 'No (dead letters|Cron schedules)\.' -g '*.sh' -g '*.yaml' -g 'Makefile'
+```
+
+改前：
+
+```rust
+let page = tasks.dead_letters(query).await?;
+let more = page.letters.len() == limit;
+```
+
+改后：
+
+```rust
+let page = tasks.dead_letters(query).await?;
+let more = page.next.is_some();
+```
+
+迁移：按「读到空页为止」翻页的代码不受影响；按「读满一页就一定有 `next`」写的断言改成看 `next` 是否为空。按文案判断读完的脚本改看 `--json` 的 `next`。
 
 ## plugin-preflight-before-build
 

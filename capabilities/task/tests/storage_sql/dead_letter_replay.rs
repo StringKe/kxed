@@ -7,9 +7,9 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
 #[tokio::test]
-async fn an_exactly_full_page_ends_on_the_following_empty_page() {
+async fn an_exactly_full_page_ends_the_round_without_an_empty_page() {
     let fixture = DatabaseFixture::new().await;
-    dead_letter_round::an_exactly_full_page_ends_on_the_following_empty_page(Arc::new(
+    dead_letter_round::an_exactly_full_page_ends_the_round_without_an_empty_page(Arc::new(
         fixture.store.clone(),
     ))
     .await;

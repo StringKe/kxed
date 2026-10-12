@@ -144,8 +144,8 @@ pub async fn replay_round(
     panic!("the replay round did not end within 16 pages");
 }
 
-/// 恰好满一页时 `next` 仍是 `Some`，下一页为空才结束；每条死信只重放一次。
-pub async fn an_exactly_full_page_ends_on_the_following_empty_page(store: Arc<dyn TaskStore>) {
+/// 恰好满一页、后面没有死信时 `next` 是 `None`：这一轮在这一页结束，不再多读一个空页；每条死信只重放一次。
+pub async fn an_exactly_full_page_ends_the_round_without_an_empty_page(store: Arc<dyn TaskStore>) {
     let (service, cure, _manager) = host(store.clone()).await;
     let dead = [
         doom(&service, &*store, 1).await,
@@ -158,8 +158,8 @@ pub async fn an_exactly_full_page_ends_on_the_following_empty_page(store: Arc<dy
     };
     let (replay, calls) = replay_round(&service, query).await;
     assert_eq!(
-        calls, 2,
-        "a full page points at a next page, and that empty page ends the round"
+        calls, 1,
+        "a full page with nothing after it ends the round without a next cursor"
     );
     let replayed: Vec<TaskId> = replay.requeued.iter().map(|(old, _)| *old).collect();
     assert_eq!(replayed, dead);
@@ -258,20 +258,20 @@ pub async fn a_round_follows_the_storage_clock_when_the_application_clock_runs_a
         limit: 1,
         ..DeadLetterQuery::default()
     };
-    for letter in dead {
+    for (index, letter) in dead.into_iter().enumerate() {
         let page = service.requeue_dead_letters(query.clone()).await.unwrap();
         let [(old, replacement)] = page.requeued[..] else {
             panic!("one letter per page: {page:?}");
         };
         assert_eq!(old, letter);
         assert_eq!(settle(&service, replacement).await, TaskStatus::Dead);
+        // 第二页读到这一轮的最后一条：第一页的替身已再次失败，但它不属于这一轮，`next` 不指向它。
+        assert_eq!(
+            page.next.is_some(),
+            index == 0,
+            "re-failures joined the round"
+        );
         query.after = page.next;
     }
-    let last = service.requeue_dead_letters(query).await.unwrap();
-    assert_eq!(
-        last,
-        DeadLetterReplay::default(),
-        "re-failures joined the round"
-    );
     service.shutdown().await.unwrap();
 }

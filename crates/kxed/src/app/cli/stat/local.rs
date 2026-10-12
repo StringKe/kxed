@@ -178,7 +178,8 @@ struct CronCensus {
     next: Option<(SystemTime, String)>,
 }
 
-/// 计划按 Task 类型存放，没有跨类型的列举：逐个声明翻页到底。
+/// 只数本 binary 会触发的计划，所以逐个声明翻页到底：按声明读走声明索引，
+/// 跨声明的 `cron_schedule_page` 在 SQL 上走不了它，在 Redis 上每页要读声明数乘页长。
 async fn cron_census(tasks: &TaskService) -> Result<CronCensus, String> {
     let mut census = CronCensus::default();
     for declaration in inventory::iter::<TaskDeclaration> {

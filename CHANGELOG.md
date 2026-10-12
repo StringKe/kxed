@@ -203,6 +203,8 @@
 - `SeaOrmMigrations::down` 的错误类型改为 `RollbackError`；`migrate down` 遇到没有实现 `down` 的迁移时指名报错；`SeaOrmAccountService::migrations()` 的两条迁移实现了 `down`。见 [migrate-down-rollback-error](docs/UPGRADING.md#migrate-down-rollback-error)。
 - `Search::dead_letters` 多一个 `after` 参数；`search dead list` 新增 `--after`，`--json` 的形状改为 `{items, next}`。见 [search-dead-list-paged](docs/UPGRADING.md#search-dead-list-paged)。
 - `task dead purge --all` 一次运行至多清 10000 条，结果多一个 `more` 字段。见 [dead-purge-bounded](docs/UPGRADING.md#dead-purge-bounded)。
+- `cron list` 新增 `status` 列，存储里有、本 binary 没有声明的计划标为 `undeclared` 一并列出；`CronStore` 新增带默认实现的 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。见 [cron-list-undeclared](docs/UPGRADING.md#cron-list-undeclared)。
+- `DeadLetterPage.next` 与 `requeue_dead_letters` 的 `next` 只在确有下一页时给出，恰好读满一页且后面没有时为 `None`；`task dead list` 与 `cron list` 带 `--after` 读到空页的文案是 `No more <things>.`。见 [task-paging-next](docs/UPGRADING.md#task-paging-next)。
 - 启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`，这类失败的阶段从 start 变成 build；TLS 证书、静态挂载、监听地址相撞与官方 plugin 在 `start` 里只读配置的判定同样以 78 退出。见 [plugin-preflight-before-build](docs/UPGRADING.md#plugin-preflight-before-build)。
 
 ### 新增

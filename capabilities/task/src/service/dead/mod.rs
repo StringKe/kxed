@@ -76,7 +76,7 @@ fn millis_of<S: serde::Serializer>(at: &SystemTime, serializer: S) -> Result<S::
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetterPage {
     pub letters: Vec<DeadLetter>,
-    /// 本页满额时下一页的起点；为 `None` 时已读完。
+    /// 这一轮后面还有死信时下一页的起点；为 `None` 时已读完，`next` 不指向空页。
     pub next: Option<DeadLetterCursor>,
 }
 
@@ -209,7 +209,7 @@ impl TaskService {
             }
         };
         let scan = DeadLetterScan {
-            name: query.name,
+            name: query.name.clone(),
             after,
             limit: query.limit,
         };
@@ -221,6 +221,18 @@ impl TaskService {
         {
             letters.truncate(cut);
             full = false;
+        }
+        // 读满一页不等于后面还有：再探一条，`next` 只在这一轮确有下一页时给出，不会指向空页。
+        if let Some(last) = letters.last().filter(|_| full) {
+            let probe = DeadLetterScan {
+                name: query.name,
+                after: Some(last.position()),
+                limit: 1,
+            };
+            let rest = self.controlled(durable.store.list_dead(probe)).await?;
+            full = rest
+                .first()
+                .is_some_and(|letter| letter.dead_unix_millis < before_unix_millis);
         }
         let next = full
             .then(|| letters.last())

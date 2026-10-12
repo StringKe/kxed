@@ -39,6 +39,25 @@ pub struct CronScheduleInfo {
     pub next_due: Option<std::time::SystemTime>,
 }
 
+/// `TaskService::cron_schedule_page` 的一行。`task` 是存储里的声明名字；`declared` 为假表示本 binary 已经没有这个声明，这条计划在这里不会触发。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CronScheduleRow {
+    pub task: String,
+    pub declared: bool,
+    pub info: CronScheduleInfo,
+}
+
+/// 跨声明的一页计划，按 id 升序。`next` 只在后面还有时给出；
+/// `undeclared_listed` 为假表示没有列遗留计划：请求只要一个声明，或这个存储后端只能按声明枚举。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CronSchedulePage {
+    pub rows: Vec<CronScheduleRow>,
+    pub next: Option<CronScheduleId>,
+    pub undeclared_listed: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CronCancelOutcome {
     Cancelled,

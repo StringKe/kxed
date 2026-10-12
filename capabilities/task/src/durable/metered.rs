@@ -1,11 +1,12 @@
 use crate::metrics::{StorageOperation, TaskMetrics};
 use crate::storage::{
-    ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
-    CronStore, DeadCount, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
-    GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
-    GraphStore, Inspection, NameCount, StatusCount, StoredCronOccurrence, StoredCronSchedule,
-    StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
-    TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
+    ClaimedTasks, CronAdmission, CronAdvance, CronCatalog, CronCatalogPage, CronDue, CronList,
+    CronOccurrenceQuery, CronScan, CronStore, DeadCount, DeadLetterScan, DeadLetterStore,
+    GraphAppendOutcome, GraphChildAdmission, GraphChildBatch, GraphChildrenQuery, GraphDefinition,
+    GraphMapCheckpoint, GraphProgress, GraphStore, Inspection, NameCount, StatusCount,
+    StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter, StoredGraph, StoredGraphChild,
+    StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore,
+    TaskStoreError,
 };
 use crate::{CronScheduleId, TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
@@ -103,6 +104,7 @@ impl CronStore for MeteredStore {
     metered!(Cron, replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
     metered!(Cron, cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
     metered!(Cron, list_cron(request: CronList) -> Vec<StoredCronSchedule>);
+    metered!(Cron, cron_catalog(request: CronCatalog) -> CronCatalogPage);
     metered!(Cron, latest_cron_occurrence(id: CronScheduleId, incarnation: [u8; 16]) -> Option<StoredCronOccurrence>);
 }
 

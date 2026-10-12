@@ -3,7 +3,7 @@ use super::{stopped_note, ALL_ROWS};
 use crate::{
     DeadLetter, DeadLetterCursor, DeadLetterPage, DeadLetterQuery, TaskControlError, TaskPlugin,
 };
-use kxed_core::command::{Cell, Command, Output, Table};
+use kxed_core::command::{assert_page_limits, empty_page, Cell, Command, Output, Table};
 use kxed_core::{AppCtx, AppErr};
 use std::future::Future;
 
@@ -34,13 +34,17 @@ impl Command for DeadList {
             after: self.after,
             limit: self.limit,
         };
+        let continued = first.after.is_some();
         let (letters, next) = read_letters(first, self.all, ALL_ROWS, |query| {
             service.dead_letters(query)
         })
         .await?;
-        Ok(listed(letters, next, self.all, ALL_ROWS).into())
+        let table = listed(letters, next, self.all, ALL_ROWS);
+        Ok(table.empty(empty_page("dead letters", continued)).into())
     }
 }
+
+const _: () = assert_page_limits(64, 256);
 
 /// 不带 `all` 只读一页；带 `all` 读到这一轮的末尾，或累计满 `max_rows` 行后停下，这时 `next` 非空。
 /// 末页按剩余额度收窄，行数不超过 `max_rows`。

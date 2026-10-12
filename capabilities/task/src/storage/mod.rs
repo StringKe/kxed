@@ -14,8 +14,9 @@ pub use scope::{TaskStoreLocality, TaskStoreScope};
 
 mod cron;
 pub use cron::{
-    retention_millis, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
-    CronStore, StoredCronOccurrence, StoredCronSchedule, MAX_CRON_SCAN_EXCLUDED,
+    retention_millis, CronAdmission, CronAdvance, CronCatalog, CronCatalogPage, CronDue, CronList,
+    CronOccurrenceQuery, CronScan, CronStore, StoredCronOccurrence, StoredCronSchedule,
+    MAX_CRON_SCAN_EXCLUDED,
 };
 
 mod dead;

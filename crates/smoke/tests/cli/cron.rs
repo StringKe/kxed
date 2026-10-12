@@ -68,21 +68,25 @@ fn a_named_schedule_is_listed_and_run_once_without_moving_its_cursor() {
     absent.expect_code(1);
     assert!(absent.stderr.contains("was not found"), "{absent}");
 
-    // 一页一条：游标是这一条的 id，用它续读不再列出这一条，读到末尾时没有游标。
+    // 一页一条且后面没有计划：`next` 为 null，不指向空页；带着这一条的 id 续读是空页，文案与空表不同。
     let first = cli(&work, &["cron", "list", "--limit", "1", "--json"]);
     first.expect_code(0);
     let first = first.json();
     assert_eq!(rows(&first).len(), 1, "{first}");
+    assert_eq!(rows(&first)[0]["status"], "declared", "{first}");
+    assert!(first["next"].is_null(), "{first}");
     let listed = rows(&first)[0]["id"].as_str().expect("id").to_owned();
-    assert_eq!(first["next"], listed.as_str(), "{first}");
     let rest = cli(&work, &["cron", "list", "--after", &listed, "--json"]);
     rest.expect_code(0);
     let rest = rest.json();
-    assert!(
-        rows(&rest).iter().all(|row| row["id"] != listed.as_str()),
-        "{rest}"
-    );
+    assert!(rows(&rest).is_empty(), "{rest}");
     assert!(rest["next"].is_null(), "{rest}");
+    let past_the_end = cli(&work, &["cron", "list", "--after", &listed]);
+    past_the_end.expect_code(0);
+    assert!(
+        past_the_end.stdout.contains("No more Cron schedules."),
+        "{past_the_end}"
+    );
 
     for name in ["no-such-schedule", "Setle/yearly"] {
         let unknown = cli(&work, &["cron", "run", name]);

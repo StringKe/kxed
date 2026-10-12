@@ -163,6 +163,31 @@ impl CronList {
     }
 }
 
+/// 运维列表的一页：`declared` 各声明的计划合在一起按 id 升序；`only_declared` 为假时再加上存储里不属于它们的遗留计划。
+#[derive(Clone)]
+pub struct CronCatalog {
+    pub declared: Vec<StoredTaskType>,
+    pub only_declared: bool,
+    pub after: Option<CronScheduleId>,
+    pub limit: usize,
+}
+
+impl CronCatalog {
+    pub fn validate(&self) -> Result<(), TaskStoreError> {
+        let declared = self.declared.iter().all(StoredTaskType::is_valid);
+        if !(1..=MAX_CRON_SCHEDULE_PAGE).contains(&self.limit) || !declared {
+            return Err(TaskStoreError::InvalidRecord);
+        }
+        Ok(())
+    }
+}
+
+/// `covers_undeclared` 为假表示这个后端只能按声明枚举，遗留计划不在 `schedules` 里。
+pub struct CronCatalogPage {
+    pub schedules: Vec<StoredCronSchedule>,
+    pub covers_undeclared: bool,
+}
+
 /// `finish`、`cancel`、`cancel_cron` 与 Cron advance 的保留期规则：至少 1ms，按毫秒取整。
 pub fn retention_millis(duration: Duration) -> Result<i64, TaskStoreError> {
     let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
@@ -209,6 +234,30 @@ pub trait CronStore: Send + Sync + 'static {
         &self,
         request: CronList,
     ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>>;
+    /// 默认实现各声明各读一页再归并，读取量是声明数乘 `limit`，也看不到遗留计划；SQL 后端用一条查询取全局前 `limit` 条。
+    fn cron_catalog(
+        &self,
+        request: CronCatalog,
+    ) -> TaskFuture<'_, Result<CronCatalogPage, TaskStoreError>> {
+        Box::pin(async move {
+            request.validate()?;
+            let mut schedules = Vec::new();
+            for task_type in request.declared {
+                let page = CronList {
+                    task_type,
+                    after: request.after,
+                    limit: request.limit,
+                };
+                schedules.extend(self.list_cron(page).await?);
+            }
+            schedules.sort_by_key(|schedule| schedule.admission.id);
+            schedules.truncate(request.limit);
+            Ok(CronCatalogPage {
+                schedules,
+                covers_undeclared: false,
+            })
+        })
+    }
     /// 这一代次计划时刻最晚的 occurrence，`CronOverlap` 据此判断上一次是否结束。
     /// 默认实现按 `cron_occurrences` 翻到最后一页，内置后端各用一次倒序读取。
     fn latest_cron_occurrence(

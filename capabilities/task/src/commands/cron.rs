@@ -1,21 +1,28 @@
 use super::{command_service as service, unknown_task};
 use crate::{
-    CronScheduleId, CronScheduleInfo, TaskDeclaration, TaskPlugin, TaskService,
+    CronScheduleId, CronSchedulePage, TaskDeclaration, TaskPlugin, TaskService,
     MAX_CRON_SCHEDULE_PAGE,
 };
-use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table};
+use kxed_core::command::{
+    assert_page_limits, empty_page, usage_error, Cell, Command, Output, Record, Table,
+    MAX_PAGE_LIMIT,
+};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::future::Future;
 
-// `--limit` 的范围写的是字面量，与存储的页上限对齐。
-const _: () = assert!(MAX_CRON_SCHEDULE_PAGE == 256);
+// 命令的页上限就是存储一页的上限，多出来的页存储会拒绝。
+const _: () = assert!(MAX_CRON_SCHEDULE_PAGE == MAX_PAGE_LIMIT);
+const _: () = assert_page_limits(64, 256);
+
+const UNDECLARED_NOTE: &str = "schedules with status undeclared belong to a Task this binary no longer declares; they do not fire here";
+const BY_DECLARATION_NOTE: &str = "this Task storage lists Cron schedules by declaration only; schedules of removed declarations are not shown";
 
 #[derive(Command)]
 #[command(
     name = "cron list",
     plugin = TaskPlugin,
     about = "List the Cron schedules that still fire and when each fires next, by id, one page at a time",
-    long_about = "Schedules of every Task declaration are listed together in id order. When the result ends with `next`, pass it as --after to read the following page."
+    long_about = "Schedules of every Task declaration are listed together in id order. A schedule whose Task this binary no longer declares is listed with status undeclared. When the result ends with `next`, pass it as --after to read the following page."
 )]
 struct CronList {
     #[arg(
@@ -37,27 +44,51 @@ impl Command for CronList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
         let registry = registry();
-        let declared: Vec<&'static str> = match self.task.as_deref() {
-            Some(name) => vec![owner_of(name, &registry)
-                .ok_or_else(|| unknown_task(name, identities(&registry)))?],
-            None => identities(&registry).collect(),
+        let task = match self.task.as_deref() {
+            Some(name) => Some(
+                owner_of(name, &registry)
+                    .ok_or_else(|| unknown_task(name, identities(&registry)))?,
+            ),
+            None => None,
         };
-        let read = page(&service, &declared, self.after, self.limit);
-        let (schedules, next) = within_deadline(&service, read).await?;
-        let mut table = Table::new(["id", "name", "task", "expression", "next_due"])
-            .paged(next.map(|id| id.to_string()))
-            .empty("No Cron schedules.");
-        for (task, info) in schedules {
-            table.push((
-                info.id,
-                Cell::opt(info.name),
-                task,
-                info.expression,
-                info.next_due,
-            ));
-        }
-        Ok(table.into())
+        let read = async {
+            let page = service.cron_schedule_page(task, self.after, self.limit);
+            page.await.map_err(AppErr::from)
+        };
+        let page = within_deadline(&service, read).await?;
+        Ok(listed(page, task.is_none(), self.after.is_some()).into())
     }
+}
+
+/// 遗留计划与有声明的计划在同一张表里按 id 排列，`status` 把它们分开；存储不能枚举遗留计划时在表后说明，不让空缺读成没有。
+pub(super) fn listed(page: CronSchedulePage, every_task: bool, continued: bool) -> Table {
+    let mut table = Table::new(["id", "name", "task", "status", "expression", "next_due"])
+        .paged(page.next.map(|id| id.to_string()))
+        .empty(empty_page("Cron schedules", continued));
+    let mut undeclared = false;
+    for row in page.rows {
+        undeclared |= !row.declared;
+        let status = if row.declared {
+            "declared"
+        } else {
+            "undeclared"
+        };
+        table.push((
+            row.info.id,
+            Cell::opt(row.info.name),
+            row.task,
+            status,
+            row.info.expression,
+            row.info.next_due,
+        ));
+    }
+    if undeclared {
+        table = table.note(UNDECLARED_NOTE);
+    }
+    if every_task && !page.undeclared_listed {
+        table = table.note(BY_DECLARATION_NOTE);
+    }
+    table
 }
 
 #[derive(Command)]
@@ -126,45 +157,6 @@ async fn within_deadline<T>(
             format!("reading Cron schedules from Task storage did not finish within {deadline:?} (tasks.storage.startup_timeout); `cron run <schedule id>` reads one schedule and `cron list --task <name>` reads one declaration"),
         )),
     }
-}
-
-/// 各声明各读一页 id 大于 `after` 的计划再归并：计划 id 全局可比，一个游标就能跨声明续读。
-async fn page(
-    service: &TaskService,
-    declared: &[&'static str],
-    after: Option<CronScheduleId>,
-    limit: usize,
-) -> Result<
-    (
-        Vec<(&'static str, CronScheduleInfo)>,
-        Option<CronScheduleId>,
-    ),
-    AppErr,
-> {
-    let mut rows = Vec::new();
-    let mut more = false;
-    for task in declared {
-        let read = service.cron_schedules_named(task, after, limit).await?;
-        more |= read.len() == limit;
-        rows.extend(read.into_iter().map(|info| (*task, info)));
-    }
-    Ok(merged(rows, more, limit))
-}
-
-/// 按 id 取前 `limit` 条。`more` 是某个声明读满了一页：它后面可能还有，这时也给出游标，下一页可能为空。
-pub(super) fn merged(
-    mut rows: Vec<(&'static str, CronScheduleInfo)>,
-    mut more: bool,
-    limit: usize,
-) -> (
-    Vec<(&'static str, CronScheduleInfo)>,
-    Option<CronScheduleId>,
-) {
-    rows.sort_by_key(|(_, info)| info.id);
-    more |= rows.len() > limit;
-    rows.truncate(limit);
-    let next = rows.last().filter(|_| more).map(|(_, info)| info.id);
-    (rows, next)
 }
 
 /// `<task>/<name>` 里的 task 是声明名或别名时只翻那一个声明；否则整段是计划名，翻全部声明。

@@ -1,9 +1,9 @@
-use super::cron::{merged, pick, scope};
+use super::cron::{listed, pick, scope};
 use super::task::backlog_table;
 use super::{command_service, dead_name_known, process_local, NOT_OPEN};
 use crate::{
-    CronScheduleId, CronScheduleInfo, DeadCensus, TaskBacklog, TaskDeclaration, TaskMode,
-    TaskRegistrationError, TaskService, TaskSettings,
+    CronScheduleId, CronScheduleInfo, CronSchedulePage, CronScheduleRow, DeadCensus, TaskBacklog,
+    TaskDeclaration, TaskMode, TaskRegistrationError, TaskService, TaskSettings,
 };
 use kxed_core::command::{CommandExit, USAGE_CODE};
 use kxed_core::plugin::AppState;
@@ -169,30 +169,41 @@ fn cron_run_picks_one_schedule_and_asks_for_the_task_when_names_collide() {
     assert!(missing.to_string().contains("Report/hourly"), "{missing}");
 }
 
-/// 各声明的一页按 id 归并：一页取 id 最小的几条，游标是最后一条的 id，没有更多时不给游标。
+fn row(byte: u8, task: &str, declared: bool) -> CronScheduleRow {
+    CronScheduleRow {
+        task: task.to_owned(),
+        declared,
+        info: schedule(byte, None),
+    }
+}
+
+/// 遗留计划与有声明的计划同表列出并标成 undeclared；后端不能枚举遗留计划时表后说明；空页与空表的文案不同。
 #[test]
-fn cron_list_merges_declarations_by_id_and_continues_from_the_last_row() {
-    let rows = || {
-        vec![
-            ("Report", schedule(4, None)),
-            ("Charge", schedule(1, Some("nightly"))),
-            ("Report", schedule(2, Some("nightly"))),
-            ("Charge", schedule(3, Some("weekly"))),
-        ]
+fn cron_list_marks_undeclared_schedules_and_tells_an_empty_page_from_an_empty_table() {
+    let page = CronSchedulePage {
+        rows: vec![row(1, "Charge", true), row(2, "Removed", false)],
+        next: Some(id(2)),
+        undeclared_listed: true,
     };
-    let ids = |page: &[(&'static str, CronScheduleInfo)]| -> Vec<CronScheduleId> {
-        page.iter().map(|(_, info)| info.id).collect()
+    let table = listed(page, true, false);
+    assert_eq!(table.next(), Some(id(2).to_string().as_str()));
+    let statuses: Vec<String> = table.rows().iter().map(|row| row[3].text()).collect();
+    assert_eq!(statuses, ["declared", "undeclared"]);
+    assert_eq!(table.rows()[1][2].text(), "Removed");
+    assert_eq!(table.notes().len(), 1, "{:?}", table.notes());
+    assert!(table.notes()[0].contains("undeclared"));
+
+    let empty = |undeclared_listed| CronSchedulePage {
+        rows: Vec::new(),
+        next: None,
+        undeclared_listed,
     };
-    let (first, next) = merged(rows(), false, 2);
-    assert_eq!(ids(&first), [id(1), id(2)]);
-    assert_eq!(first[0].0, "Charge");
-    assert_eq!(next, Some(id(2)));
-    let (all, next) = merged(rows(), false, 4);
-    assert_eq!(ids(&all), [id(1), id(2), id(3), id(4)]);
-    assert_eq!(next, None);
-    // 某个声明读满了一页：行数没超过上限也给出游标，下一页可能为空。
-    let (full, next) = merged(rows(), true, 4);
-    assert_eq!(ids(&full).len(), 4);
-    assert_eq!(next, Some(id(4)));
-    assert_eq!(merged(Vec::new(), false, 4), (Vec::new(), None));
+    let by_declaration = listed(empty(false), true, false);
+    assert_eq!(by_declaration.empty_message(), "No Cron schedules.");
+    assert!(by_declaration.notes()[0].contains("by declaration only"));
+    // 只要一个声明时本来就不列遗留计划，不需要这条说明。
+    assert!(listed(empty(false), false, false).notes().is_empty());
+    let past_the_end = listed(empty(true), true, true);
+    assert_eq!(past_the_end.empty_message(), "No more Cron schedules.");
+    assert!(past_the_end.notes().is_empty());
 }
