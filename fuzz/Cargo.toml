@@ -1,3 +1,49 @@
+# 每个 fuzz target 一行，按名字排序；`[[bin]]` 写法每个 target 占 7 行，清单会越过 350 行的形状上限。
+bin = [
+    { name = "app_err_wire", path = "fuzz_targets/app_err_wire.rs", test = false, doc = false, bench = false },
+    { name = "canonical_path", path = "fuzz_targets/canonical_path.rs", test = false, doc = false, bench = false },
+    { name = "config_values", path = "fuzz_targets/config_values.rs", test = false, doc = false, bench = false },
+    { name = "dispatch_envelope", path = "fuzz_targets/dispatch_envelope.rs", test = false, doc = false, bench = false },
+    { name = "event_frame", path = "fuzz_targets/event_frame.rs", test = false, doc = false, bench = false },
+    { name = "fabric_frame", path = "fuzz_targets/fabric_frame.rs", test = false, doc = false, bench = false },
+    { name = "fabric_gossip", path = "fuzz_targets/fabric_gossip.rs", test = false, doc = false, bench = false },
+    { name = "fabric_gossip_values", path = "fuzz_targets/fabric_gossip_values.rs", test = false, doc = false, bench = false },
+    { name = "fabric_handshake", path = "fuzz_targets/fabric_handshake.rs", test = false, doc = false, bench = false },
+    { name = "fabric_hello", path = "fuzz_targets/fabric_hello.rs", test = false, doc = false, bench = false },
+    { name = "fabric_record", path = "fuzz_targets/fabric_record.rs", test = false, doc = false, bench = false },
+    { name = "fly_account_form", path = "fuzz_targets/fly_account_form.rs", test = false, doc = false, bench = false },
+    { name = "fly_record_key", path = "fuzz_targets/fly_record_key.rs", test = false, doc = false, bench = false },
+    { name = "fly_table_cursor", path = "fuzz_targets/fly_table_cursor.rs", test = false, doc = false, bench = false },
+    { name = "forwarded_headers", path = "fuzz_targets/forwarded_headers.rs", test = false, doc = false, bench = false },
+    { name = "grpc_message_limit", path = "fuzz_targets/grpc_message_limit.rs", test = false, doc = false, bench = false },
+    { name = "http_headers", path = "fuzz_targets/http_headers.rs", test = false, doc = false, bench = false },
+    { name = "http_page_query", path = "fuzz_targets/http_page_query.rs", test = false, doc = false, bench = false },
+    { name = "i18n_locale", path = "fuzz_targets/i18n_locale.rs", test = false, doc = false, bench = false },
+    { name = "livecell_client_message", path = "fuzz_targets/livecell_client_message.rs", test = false, doc = false, bench = false },
+    { name = "livecell_forward_wire", path = "fuzz_targets/livecell_forward_wire.rs", test = false, doc = false, bench = false },
+    { name = "livecell_relay_markup", path = "fuzz_targets/livecell_relay_markup.rs", test = false, doc = false, bench = false },
+    { name = "livecell_upload_headers", path = "fuzz_targets/livecell_upload_headers.rs", test = false, doc = false, bench = false },
+    { name = "livecell_upload_token", path = "fuzz_targets/livecell_upload_token.rs", test = false, doc = false, bench = false },
+    { name = "node_stat", path = "fuzz_targets/node_stat.rs", test = false, doc = false, bench = false },
+    { name = "presence_client_frame", path = "fuzz_targets/presence_client_frame.rs", test = false, doc = false, bench = false },
+    { name = "presence_peer_frame", path = "fuzz_targets/presence_peer_frame.rs", test = false, doc = false, bench = false },
+    { name = "presence_topic_members", path = "fuzz_targets/presence_topic_members.rs", test = false, doc = false, bench = false },
+    { name = "resident_payload", path = "fuzz_targets/resident_payload.rs", test = false, doc = false, bench = false },
+    { name = "resident_wire", path = "fuzz_targets/resident_wire.rs", test = false, doc = false, bench = false },
+    { name = "sdui_markdown", path = "fuzz_targets/sdui_markdown.rs", test = false, doc = false, bench = false },
+    { name = "sdui_notification_payload", path = "fuzz_targets/sdui_notification_payload.rs", test = false, doc = false, bench = false },
+    { name = "sdui_query_text", path = "fuzz_targets/sdui_query_text.rs", test = false, doc = false, bench = false },
+    { name = "sdui_rich_text", path = "fuzz_targets/sdui_rich_text.rs", test = false, doc = false, bench = false },
+    { name = "sdui_table_cursor", path = "fuzz_targets/sdui_table_cursor.rs", test = false, doc = false, bench = false },
+    { name = "session_record", path = "fuzz_targets/session_record.rs", test = false, doc = false, bench = false },
+    { name = "task_control_wire", path = "fuzz_targets/task_control_wire.rs", test = false, doc = false, bench = false },
+    { name = "task_cron_and_ids", path = "fuzz_targets/task_cron_and_ids.rs", test = false, doc = false, bench = false },
+    { name = "task_payload", path = "fuzz_targets/task_payload.rs", test = false, doc = false, bench = false },
+    { name = "task_remote_request", path = "fuzz_targets/task_remote_request.rs", test = false, doc = false, bench = false },
+    { name = "task_stored_record", path = "fuzz_targets/task_stored_record.rs", test = false, doc = false, bench = false },
+    { name = "tcp_length_prefix", path = "fuzz_targets/tcp_length_prefix.rs", test = false, doc = false, bench = false },
+]
+
 [package]
 name = "kxed-fuzz"
 version = "0.0.0"
@@ -58,290 +104,3 @@ sqlx-core = { path = "../third_party/sqlx-core" }
 
 [profile.release]
 debug = 1
-
-[[bin]]
-name = "app_err_wire"
-path = "fuzz_targets/app_err_wire.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "canonical_path"
-path = "fuzz_targets/canonical_path.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "config_values"
-path = "fuzz_targets/config_values.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "dispatch_envelope"
-path = "fuzz_targets/dispatch_envelope.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "event_frame"
-path = "fuzz_targets/event_frame.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fabric_frame"
-path = "fuzz_targets/fabric_frame.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fabric_gossip"
-path = "fuzz_targets/fabric_gossip.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fabric_gossip_values"
-path = "fuzz_targets/fabric_gossip_values.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fabric_handshake"
-path = "fuzz_targets/fabric_handshake.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fabric_hello"
-path = "fuzz_targets/fabric_hello.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fabric_record"
-path = "fuzz_targets/fabric_record.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fly_account_form"
-path = "fuzz_targets/fly_account_form.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fly_record_key"
-path = "fuzz_targets/fly_record_key.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "fly_table_cursor"
-path = "fuzz_targets/fly_table_cursor.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "forwarded_headers"
-path = "fuzz_targets/forwarded_headers.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "grpc_message_limit"
-path = "fuzz_targets/grpc_message_limit.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "http_headers"
-path = "fuzz_targets/http_headers.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "i18n_locale"
-path = "fuzz_targets/i18n_locale.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "livecell_client_message"
-path = "fuzz_targets/livecell_client_message.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "livecell_forward_wire"
-path = "fuzz_targets/livecell_forward_wire.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "livecell_relay_markup"
-path = "fuzz_targets/livecell_relay_markup.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "livecell_upload_headers"
-path = "fuzz_targets/livecell_upload_headers.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "livecell_upload_token"
-path = "fuzz_targets/livecell_upload_token.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "node_stat"
-path = "fuzz_targets/node_stat.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "presence_client_frame"
-path = "fuzz_targets/presence_client_frame.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "presence_peer_frame"
-path = "fuzz_targets/presence_peer_frame.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "presence_topic_members"
-path = "fuzz_targets/presence_topic_members.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "resident_payload"
-path = "fuzz_targets/resident_payload.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "resident_wire"
-path = "fuzz_targets/resident_wire.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sdui_markdown"
-path = "fuzz_targets/sdui_markdown.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sdui_notification_payload"
-path = "fuzz_targets/sdui_notification_payload.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sdui_query_text"
-path = "fuzz_targets/sdui_query_text.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sdui_rich_text"
-path = "fuzz_targets/sdui_rich_text.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "sdui_table_cursor"
-path = "fuzz_targets/sdui_table_cursor.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "session_record"
-path = "fuzz_targets/session_record.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "task_control_wire"
-path = "fuzz_targets/task_control_wire.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "task_cron_and_ids"
-path = "fuzz_targets/task_cron_and_ids.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "task_payload"
-path = "fuzz_targets/task_payload.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "task_remote_request"
-path = "fuzz_targets/task_remote_request.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "task_stored_record"
-path = "fuzz_targets/task_stored_record.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "tcp_length_prefix"
-path = "fuzz_targets/tcp_length_prefix.rs"
-test = false
-doc = false
-bench = false

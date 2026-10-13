@@ -258,7 +258,9 @@ To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stre
 
 ## File uploads
 
-Write the handler parameter as `kxed::http::extract::Multipart` and read fields one at a time. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection. The handler counts the size of each field and the number of fields in its read loop.
+Write the handler parameter as `kxed::http::extract::Multipart` and read fields one at a time. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection. When reading with `next_field` directly, the handler counts the size of each field and the number of fields itself.
+
+To read files under rules write `form.next_file(&FileRule::new().max_bytes(5 << 20).max_fields(4).mime(&["image/png"]))`; the returned `UploadedFile` streams with `chunk()`, and `mime()` is the type judged from the content, so the `Content-Type` the client declares does not count. A file over `max_bytes` is 413 `file_too_large`, more parts than `max_fields` is 413 `too_many_fields`, and a type outside the allow list is 422 `validation_failed`; SVG is judged as `text/plain`, so `image/*` never admits it.
 
 To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole field into memory first. With several processes, write uploads to storage every process can read, for example the S3-compatible storage of the `object-store` feature.
 

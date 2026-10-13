@@ -292,7 +292,7 @@ cargo xtask fuzz cmin --target T
 
 | 命令 | 作用 |
 |---|---|
-| `list` | 列出 `fuzz/Cargo.toml` 的 `[[bin]]` target |
+| `list` | 列出 `fuzz/Cargo.toml` 的 `bin` target |
 | `lock` | 从根锁派生 `fuzz/Cargo.lock` |
 | `check` | 核对 fuzz 锁与根锁一致，再在 nightly 上 `cargo check` 全部 target 与测试，即 gate 的 `fuzz-check` |
 | `run` | 先在 nightly 下跑 `cargo test --locked --manifest-path fuzz/Cargo.toml`：校验种子并写出到 `fuzz/corpus/<target>/`，`fuzz/tests/regressions.rs` 回放全部回归样本；再逐个 target 运行；`--seconds` 默认 60，`--jobs` 默认 CPU 数的一半 |
@@ -303,7 +303,7 @@ cargo xtask fuzz cmin --target T
 
 新增 target：
 
-1. 在 `fuzz/Cargo.toml` 加 `[[bin]]`（`test = false`、`doc = false`、`bench = false`）。
+1. 在 `fuzz/Cargo.toml` 顶部的 `bin` 数组按名字顺序加一行（`test = false`、`doc = false`、`bench = false`）。
 2. 在 `fuzz/src/lib.rs` 的 `TARGETS` 登记，并在 `kxed_fuzz::seeds()` 加至少一个能被接受的种子；`fuzz/tests/seeds.rs` 校验这两项。
 3. 按需加 `fuzz/dict/<target>.dict`（存在即传 `-dict=`）与 `[package.metadata.kxed-fuzz.max-len]` 下的 `<target> = <正整数>`（默认 4096）。
 4. 改完 `fuzz/Cargo.toml` 后运行 `cargo xtask fuzz lock`，并在所有根锁变动之后再派生最后一次。

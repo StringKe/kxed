@@ -258,7 +258,9 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## 文件上传
 
-handler 参数写 `kxed::http::extract::Multipart`，逐个字段读取。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。单个字段的大小与字段数由 handler 在读取循环里自己累计。
+handler 参数写 `kxed::http::extract::Multipart`，逐个字段读取。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。直接用 `next_field` 读取时，单个字段的大小与字段数由 handler 自己累计。
+
+按规则读文件写 `form.next_file(&FileRule::new().max_bytes(5 << 20).max_fields(4).mime(&["image/png"]))`，返回的 `UploadedFile` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数。单个文件超过 `max_bytes` 是 413 `file_too_large`，part 个数超过 `max_fields` 是 413 `too_many_fields`，类型不在白名单是 422 `validation_failed`；SVG 判为 `text/plain`，`image/*` 不放行。
 
 要保存文件时把 `chunk` 写进对象存储或本地目录，不要整段读进内存再写。多进程时上传的文件写到全部进程都能读到的存储，例如 `object-store` feature 的 S3 兼容存储。
 

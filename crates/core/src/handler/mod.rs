@@ -9,6 +9,7 @@ mod idempotency;
 pub(crate) mod log_gate;
 #[cfg(feature = "multipart")]
 mod multipart;
+mod pagination;
 mod retry;
 #[cfg(feature = "validate")]
 mod validate;
@@ -24,7 +25,11 @@ pub use guard::{Authenticated, Guard};
 pub use idempotency::IdempotencyKeyHeader;
 #[cfg(feature = "multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
-pub use multipart::Multipart;
+pub use multipart::{FileRule, Multipart, UploadedFile};
+pub use pagination::{
+    Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery, DEFAULT_PER_PAGE,
+    INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,
+};
 pub use retry::{CallRetry, Retried};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]

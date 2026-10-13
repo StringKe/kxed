@@ -189,6 +189,43 @@ where
     true
 }
 
+/// 列表接口的查询串与 `after` 游标：接受的游标重新签发后解回同一列值，页码分页生成的链接再解析得到同一 `per_page`。
+pub fn http_page_query(data: &[u8]) -> bool {
+    let Ok(text) = std::str::from_utf8(data) else {
+        return false;
+    };
+    let mut accepted = false;
+    if let Ok(cursor) = kxed_core::Cursor::parse(text) {
+        if cursor.token().len() <= kxed_core::MAX_CURSOR_BYTES {
+            let again = kxed_core::Cursor::parse(cursor.token()).expect("an issued cursor parses");
+            assert_eq!(again, cursor);
+        }
+        accepted = true;
+    }
+    let Ok(uri) = format!("/items?{text}").parse::<kxed::axum::http::Uri>() else {
+        return accepted;
+    };
+    if let Ok(page) = kxed_core::PageQuery::from_uri(&uri) {
+        let total = page.offset().saturating_add(1);
+        let links = kxed_core::Collection::<u8>::paged(Vec::new(), total, &page).links;
+        for link in [links.first, links.last, links.prev, links.next].into_iter().flatten() {
+            let link_uri = link.parse().expect("a page link is a URI");
+            let again = kxed_core::PageQuery::from_uri(&link_uri).expect("a page link parses");
+            assert_eq!(again.per_page(), page.per_page(), "{link}");
+        }
+        accepted = true;
+    }
+    if let Ok(query) = kxed_core::CursorQuery::from_uri(&uri) {
+        let next = kxed_core::Cursor::new(vec![json!(1)]);
+        let links = kxed_core::Collection::<u8>::cursored(Vec::new(), Some(next.clone()), &query).links;
+        let link_uri = links.next.expect("next link").parse().expect("URI");
+        let again = kxed_core::CursorQuery::from_uri(&link_uri).expect("the next link parses");
+        assert_eq!((again.after(), again.limit()), (Some(&next), query.limit()));
+        accepted = true;
+    }
+    accepted
+}
+
 pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     let query = "users_search=ada&users_sort=age&users_dir=desc&users_f_status=archived&users_f_tags=%5B%22b%22%5D&users_page=3&users_per_page=50&users_cols=name%2Cemail";
     let mut page = vec![0u8];
@@ -237,5 +274,7 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         seed.extend_from_slice(text.as_bytes());
         seeds.push(("fly_record_key", seed));
     }
+    seeds.push(("http_page_query", b"page=2&per_page=20&q=a%20b".to_vec()));
+    seeds.push(("http_page_query", b"WzQyXQ".to_vec()));
     seeds
 }

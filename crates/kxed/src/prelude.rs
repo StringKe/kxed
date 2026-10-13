@@ -42,7 +42,7 @@ pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;
 pub use axum::http::StatusCode;
 pub use bytes::Bytes;
-pub use kxed_core::{Form, Json, Path, Query};
+pub use kxed_core::{Collection, CursorQuery, Form, Json, PageQuery, Path, Query};
 // 只引入属性宏：经 `crate::task` 引入会把同名能力模块一起带进用户命名空间。
 pub use kxed_macros::{dispatch, event, handles, on, resident, task};
 pub use kxed_macros::{CallFailure, Deserialize, Serialize};

@@ -241,9 +241,7 @@ App::new().routes(|router| {
 | 一组路由 | `group(prefix, \|group\| { .. })` 里调用 `group.layer(..)`；只为共用中间件时前缀写 `""` |
 | 单条路由 | 加在 `MethodRoute` 上：`get(h).layer(..)`，包住这条路由的全部方法，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x` |
 
-`map_axum`、`merge_axum`、`fallback` 改写整张 axum graph，只在顶层，写进组里编译不过。
-
-组内的路由按完整路径登记，`./app routes` 逐条列出方法与路径，组里的路径以 `/` 开头，`"/"` 就是前缀本身。组可以嵌套，外层的中间件也包住内层，多个 `layer` 按书写顺序执行。中间件拿到的 `request.uri()` 是完整路径；它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。
+`map_axum`、`merge_axum`、`fallback` 改写整张 axum graph，只在顶层，写进组里编译不过。组内的路由按完整路径登记，`./app routes` 逐条列出方法与路径，组里的路径以 `/` 开头，`"/"` 就是前缀本身。组可以嵌套，外层的中间件也包住内层，多个 `layer` 按书写顺序执行。中间件拿到的 `request.uri()` 是完整路径；它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。
 
 中间件到不了 WebSocket 路由、`fallback` 与 plugin 注册的路由：写了 `layer` 的范围里再登记 `ws` 是启动错误，顶层与组都一样；要同时有 WebSocket 与全局中间件时，把 HTTP 路由和 `layer` 放进 `group("", ..)`，`ws` 留在顶层，WebSocket 的放行写在 handler 里。写了 `layer` 却没有 HTTP 路由的范围也是启动错误。
 
@@ -302,11 +300,13 @@ async fn place_order(
 
 它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值为空或不是可见 ASCII 时返回 400，加上作用域后超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。
 
-`IdempotencyKeyHeader` 给客户端键加上调用方作用域：已登录用户之间按用户隔离，全部匿名请求共享一个作用域，所以匿名接口的客户端键要用随机 UUID 这类猜不到的值，作用域格式与错误见 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等)。
+`IdempotencyKeyHeader` 给客户端键加上调用方作用域：已登录用户之间按用户隔离，全部匿名请求共享一个作用域，所以匿名接口的客户端键要用随机 UUID 这类猜不到的值，作用域格式与错误见 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等)。自己在 handler 里拼键交给 `.key(..)` 时，用同一个作用域：`.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`。可运行的版本是 [full-backend 示例](../../examples/full-backend/README.md) 的 `POST /tasks/sleep`。
 
-自己在 handler 里拼键交给 `.key(..)` 时，用同一个作用域：`.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`。
+## 列表分页
 
-可运行的版本是 [full-backend 示例](../../examples/full-backend/README.md) 的 `POST /tasks/sleep`。
+列表接口的参数写 `PageQuery`（`?page=2&per_page=20`），返回 `Collection::paged(rows, total, &page)`，查询的偏移取 `page.offset()`。`per_page` 缺省 15、上限 100，越界或不是整数是 400 `invalid_page`，响应的 `parameter` 指出哪个参数；超过最后一页返回空 `data`。
+
+响应是 `{data, meta, links}`，翻页链接保留请求里的其余查询参数。大表或无限滚动用 `CursorQuery`（`?after=<游标>&limit=20`）与 `Collection::cursored`。字段与游标格式见 [SPEC 能力边界的 JSON 列表分页](../SPEC.md#11-能力边界)，SeaORM 查询见 [关系数据库](16-database.md)。
 
 ## 关系数据库
 

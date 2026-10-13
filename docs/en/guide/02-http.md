@@ -239,9 +239,7 @@ Middleware is written with `layer` in all three scopes, and one rule covers them
 | A group of routes | Call `group.layer(..)` inside `group(prefix, \|group\| { .. })`; write `""` as the prefix when the group only shares middleware |
 | One route | Put it on the `MethodRoute`: `get(h).layer(..)` wraps every method of that route, so both GET and POST of `get(a).layer(x).post(b)` pass through `x` |
 
-`map_axum`, `merge_axum` and `fallback` rewrite the whole axum graph and exist only at the top level; inside a group they do not compile.
-
-Routes in a group are registered under their full path, so `./app routes` lists each one with its methods and path, paths inside a group start with `/`, and `"/"` is the prefix itself. Groups nest, the middleware of an outer group also wraps the inner ones, and several `layer` calls run in the order they are written. The middleware sees the full path in `request.uri()`; it does not run on unmatched requests, so authorization middleware does not turn a 404 into a 401.
+`map_axum`, `merge_axum` and `fallback` rewrite the whole axum graph and exist only at the top level; inside a group they do not compile. Routes in a group are registered under their full path, so `./app routes` lists each one with its methods and path, paths inside a group start with `/`, and `"/"` is the prefix itself. Groups nest, the middleware of an outer group also wraps the inner ones, and several `layer` calls run in the order they are written. The middleware sees the full path in `request.uri()`; it does not run on unmatched requests, so authorization middleware does not turn a 404 into a 401.
 
 Middleware never reaches a WebSocket route, the `fallback` or a route registered by a plugin: registering `ws` in a scope that has a `layer` is a startup error, on the top level and in a group alike; to have both WebSocket routes and middleware for every route, put the HTTP routes and the `layer` in `group("", ..)` and keep `ws` on the top level, and admit the WebSocket connection in its handler. A scope with a `layer` but no HTTP route is a startup error as well.
 
@@ -300,11 +298,13 @@ async fn place_order(
 
 It reads the `Idempotency-Key` request header: without the header it is `None`, which sets no key; an empty value or one that is not visible ASCII returns 400, a key longer than `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` after scoping returns 400 at `.await`, and both carry the code `task_invalid_idempotency_key`. An endpoint that requires a key declares the parameter as `IdempotencyKeyHeader`, and a missing header returns the same 400.
 
-`IdempotencyKeyHeader` puts the client key into a caller scope: signed-in users are isolated per user and every anonymous request shares one scope, so clients of an anonymous endpoint should send a value nobody can guess, such as a random UUID; the scope format and errors are in [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等).
+`IdempotencyKeyHeader` puts the client key into a caller scope: signed-in users are isolated per user and every anonymous request shares one scope, so clients of an anonymous endpoint should send a value nobody can guess, such as a random UUID; the scope format and errors are in [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等). When a handler builds its own key for `.key(..)`, use the same scope: `.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`. The runnable version is `POST /tasks/sleep` in the [full-backend example](../../../examples/full-backend/README.md).
 
-When a handler builds its own key for `.key(..)`, use the same scope: `.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`.
+## List pagination
 
-The runnable version is `POST /tasks/sleep` in the [full-backend example](../../../examples/full-backend/README.md).
+A list endpoint takes `PageQuery` (`?page=2&per_page=20`) and returns `Collection::paged(rows, total, &page)`; the query offset is `page.offset()`. `per_page` defaults to 15 with a maximum of 100; out-of-range or non-integer values are 400 `invalid_page`, with the response field `parameter` naming the parameter. A page past the last one returns empty `data`.
+
+The response is `{data, meta, links}`, and the page links keep the other query parameters of the request. For large tables or infinite scroll use `CursorQuery` (`?after=<cursor>&limit=20`) with `Collection::cursored`. Fields and the cursor format are in [JSON list pagination in the SPEC scope](../../SPEC.md#11-能力边界), and SeaORM queries in [Relational database](16-database.md).
 
 ## Relational database
 

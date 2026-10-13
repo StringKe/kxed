@@ -68,6 +68,7 @@ pub use app::builder::App;
 )))]
 pub use kxed_core::audit;
 pub use kxed_core::{access, AppCtx, CallFailure};
+pub use kxed_core::{Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery};
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -123,13 +124,15 @@ pub mod http {
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
         pub use axum::extract::multipart::MultipartError;
-        #[cfg(feature = "multipart")]
-        #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
-        pub use kxed_core::Multipart;
+        pub use kxed_core::{
+            CursorQuery, Form, IdempotencyKeyHeader, Json, PageQuery, Path, Query,
+        };
         #[cfg(feature = "validate")]
         #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
         pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
-        pub use kxed_core::{Form, IdempotencyKeyHeader, Json, Path, Query};
+        #[cfg(feature = "multipart")]
+        #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+        pub use kxed_core::{FileRule, Multipart, UploadedFile};
     }
 }
 

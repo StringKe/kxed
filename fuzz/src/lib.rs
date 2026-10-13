@@ -38,6 +38,7 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("forwarded_headers", edge::forwarded_headers),
     ("grpc_message_limit", edge::grpc_message_limit),
     ("http_headers", edge::http_headers),
+    ("http_page_query", text::http_page_query),
     ("i18n_locale", text::i18n_locale),
     ("livecell_client_message", wire::livecell_client_message),
     (

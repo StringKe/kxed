@@ -228,9 +228,11 @@
 - release 构建的公开连接进程没设 `KXED_ENV` 而读到缺省环境的 overlay 时，业务端口绑在回环也启动失败。见 [implicit-environment-release](docs/UPGRADING.md#implicit-environment-release)。
 - 直接使用 `PluginManager` 又不注入 `ConfigRepository` 的自建 host，build 前照样执行 `check_config`，按只有缺省值的配置判定。见 [preflight-without-config-repository](docs/UPGRADING.md#preflight-without-config-repository)。
 - `SeaOrmPlugin::from_connection` 交进来的池与 `database.url` 不是同一个库时，ready 以配置错误失败（退出码 78），健康探测、`require_writable` 与 SQLite 内存库判定不再落在另一个库上。见 [seaorm-from-connection-identity](docs/UPGRADING.md#seaorm-from-connection-identity)。
+- `Multipart` 由元组结构 `Multipart(pub axum::extract::Multipart)` 改为私有字段，`Multipart(inner)` 构造与解构不再可用，`next_field` 等经 `Deref` 的用法不变。见 [multipart-next-file](docs/UPGRADING.md#multipart-next-file)。
 
 ### 新增
 
+- `kxed-core`、facade：`PageQuery`、`CursorQuery` 分页 extractor 与 `Collection<T>` 响应外壳（`{data, meta, links}`，参数错误 400 `invalid_page`）；`Multipart::next_file(&FileRule)` 按单文件字节数、part 个数与按内容判定的类型读取上传文件，返回流式读取的 `UploadedFile`（413 `file_too_large`、413 `too_many_fields`、422 `validation_failed`）。
 - `kxed::http::Router::group(prefix, |group| ..)`：一组路由共用前缀与中间件（组上写 `layer(..)`），逐条出现在 `./app routes`；组级中间件可以直接取 `AppCtx`。
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
 - `kxed_core::command::EchoOff`：命令读密码或确认回答时关掉终端回显，并丢弃提示之前已到达的输入，plugin 的命令与内建确认共用。
