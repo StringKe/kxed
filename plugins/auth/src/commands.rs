@@ -1,6 +1,6 @@
 //! 认证记录的运维命令：按 subject 查看与撤销 token 和 session，清理过期记录。
 
-use crate::{AuthGuards, AuthPlugin, AuthSessionInfo, AuthSessions, RevokeScope};
+use crate::{AuthConfig, AuthGuards, AuthPlugin, AuthSessionInfo, AuthSessions, RevokeScope};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table, MAX_RUN_ROWS};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::sync::Arc;
@@ -117,9 +117,26 @@ struct AuthPrune {
 impl Command for AuthPrune {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let sessions = guard_sessions(ctx, self.guard.as_deref())?;
-        let pruned = sessions.prune(MAX_RUN_ROWS).await?;
-        Ok(pruned_outcome(pruned).into())
+        let config = ctx.config::<AuthConfig>()?;
+        let batch = config
+            .stateful_for(sessions.guard().as_str())
+            .cleanup_batch_size;
+        Ok(pruned_outcome(prune_in_batches(&sessions, batch).await?).into())
     }
+}
+
+/// 每块一个事务、各自计 `operation_timeout`，与后台清理同一批量；某块不满说明已清完。
+async fn prune_in_batches(sessions: &AuthSessions, batch: usize) -> Result<u64, AppErr> {
+    let mut pruned = 0;
+    while pruned < MAX_RUN_ROWS {
+        let chunk = batch.min(MAX_RUN_ROWS - pruned);
+        let deleted = sessions.prune(chunk).await?;
+        pruned += chunk.min(deleted as usize);
+        if deleted < chunk as u64 {
+            break;
+        }
+    }
+    Ok(pruned as u64)
 }
 
 /// store 的批量删除不报告剩余数，`more` 只表示停在上界、可能还有；刚好清完上界时重跑一次得到 0 条与 false。

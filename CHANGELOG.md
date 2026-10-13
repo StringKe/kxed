@@ -444,6 +444,7 @@
 - fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `kxed-fly-tenant seed` 写入，服务进程启动不再写账户。
 - `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
 - `CachePlugin` 的后端选择与 Redis 无界 TTL 判定移进 `check_type_config`，经 `plugins_with` 或 `declare_plugin` 声明时 `config check` 预检与启动给出同一结论。
+- `auth prune` 按 guard 的 `auth.stateful.cleanup_batch_size` 分块删除，每块一个事务、各自计一次 `operation_timeout`，每次运行仍至多 10000 条。
 - `require_role`、`require_permission` 与 `RequireAccess` 标 `#[must_use]`，handler 里漏写 `ctx.` 时编译给出警告并写明 handler 里的写法。
 - `MethodRoute` 误用的报错改为指向 prelude 的 `get`、`post` 与 `kxed::http::any`、`kxed::http::on`；顶层 `layer` 遇到 WebSocket 路由的启动错误同时点名 `App::ws` 与 `Router::ws`。
 - `FlyDatabaseAccountPlugin` 按 PLUGIN.md 逐个转发内嵌 Session、Auth 与账户路由 plugin 的 `check_type_config`、`ready`、`begin_drain`、`drain` 与进程内数据面登记。

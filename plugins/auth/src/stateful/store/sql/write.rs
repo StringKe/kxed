@@ -4,6 +4,7 @@ use super::{
 };
 use crate::{AuthAudit, UnavailableCause};
 use kxed_core::audit::SqlDialect;
+use kxed_core::command::MAX_RUN_ROWS;
 use sea_orm::sea_query::{
     Cond, Expr, ExprTrait, InsertStatement, LockType, OnConflict, Order, Query,
 };
@@ -236,7 +237,7 @@ impl SqlAuthStore {
             .cond_where(self.scope())
             .and_where(Expr::col("expires_at").lte(now))
             .order_by("expires_at", Order::Asc)
-            .limit(limit.min(10_000) as u64)
+            .limit(limit.min(MAX_RUN_ROWS) as u64)
             .to_owned();
         let rows = self.database.query_all(&query).await.map_err(unavailable)?;
         let mut ids = Vec::with_capacity(rows.len());

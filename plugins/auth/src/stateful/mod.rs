@@ -189,7 +189,7 @@ impl AuthSessions {
     }
 
     pub async fn prune(&self, limit: usize) -> Result<u64, AuthError> {
-        if !(1..=10_000).contains(&limit) {
+        if !(1..=kxed_core::command::MAX_RUN_ROWS).contains(&limit) {
             return Err(AuthError::Invalid);
         }
         self.store.prune(now()?, limit).await

@@ -5,9 +5,23 @@ use crate::{
 use kxed_core::command::{command_decls, Output, ParsedArgs, MAX_RUN_ROWS};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde_json::json;
+use std::sync::{Arc, Mutex};
 
 /// 记录仍在内存里，但按共享存储报告作用域：等价于命令进程与服务进程连着同一个库。
-struct Shared(MemoryAuthStore);
+struct Shared(MemoryAuthStore, Prunes);
+
+impl Shared {
+    fn new() -> Self {
+        Self(MemoryAuthStore::new(16).unwrap(), Prunes::default())
+    }
+}
+
+/// 记下每次 prune 的上限；`full` 为 `Some(n)` 时前 n 次报告删满，之后报告 0 条，不碰内存里的记录。
+#[derive(Clone, Default)]
+struct Prunes {
+    limits: Arc<Mutex<Vec<usize>>>,
+    full: Option<usize>,
+}
 
 impl AuthStore for Shared {
     async fn health(&self) -> Result<(), AuthError> {
@@ -53,7 +67,16 @@ impl AuthStore for Shared {
         self.0.revoke(subject, scope, audit).await
     }
     async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
-        self.0.prune(now, limit).await
+        let calls = {
+            let mut limits = self.1.limits.lock().unwrap();
+            limits.push(limit);
+            limits.len()
+        };
+        match self.1.full {
+            Some(full) if calls <= full => Ok(limit as u64),
+            Some(_) => Ok(0),
+            None => self.0.prune(now, limit).await,
+        }
     }
 }
 
@@ -86,9 +109,8 @@ fn subject(name: &str) -> ParsedArgs {
 
 #[tokio::test]
 async fn sessions_and_revoke_act_on_one_subject_in_a_shared_store() {
-    let store = Shared(MemoryAuthStore::new(16).unwrap());
     let mut running = super::harness()
-        .plugin(AuthPlugin::new().with_store(store, super::accepting()))
+        .plugin(AuthPlugin::new().with_store(Shared::new(), super::accepting()))
         .boot()
         .await
         .unwrap();
@@ -163,9 +185,8 @@ async fn a_process_local_store_is_refused() {
 /// 与 `task dead purge --all` 同一约定：没有页长参数，一次至多清 `MAX_RUN_ROWS` 条，清满时 `more` 为 true 并说明重跑同一条命令。
 #[tokio::test]
 async fn prune_reports_more_only_when_a_run_reaches_the_row_bound() {
-    let store = Shared(MemoryAuthStore::new(16).unwrap());
     let mut running = super::harness()
-        .plugin(AuthPlugin::new().with_store(store, super::accepting()))
+        .plugin(AuthPlugin::new().with_store(Shared::new(), super::accepting()))
         .boot()
         .await
         .unwrap();
@@ -192,6 +213,38 @@ async fn prune_reports_more_only_when_a_run_reaches_the_row_bound() {
         Output::from(reached).to_json(),
         json!({ "pruned": bound, "more": true })
     );
+}
+
+/// 命令按 `cleanup_batch_size` 分块，每块一次 store 调用：块块删满时停在 `MAX_RUN_ROWS`，某块不满时立即停下。
+#[tokio::test]
+async fn prune_runs_in_cleanup_batches_up_to_the_row_bound() {
+    let batch = MAX_RUN_ROWS * 2 / 5;
+    let tail = MAX_RUN_ROWS - 2 * batch;
+    for (full, limits, more) in [
+        (usize::MAX, vec![batch, batch, tail], true),
+        (1, vec![batch, batch], false),
+    ] {
+        let prunes = Prunes {
+            full: Some(full),
+            ..Prunes::default()
+        };
+        let store = Shared(MemoryAuthStore::new(16).unwrap(), prunes.clone());
+        let mut running = super::harness()
+            .config_override("auth.stateful.cleanup_batch_size", batch)
+            .plugin(AuthPlugin::new().with_store(store, super::accepting()))
+            .boot()
+            .await
+            .unwrap();
+        let pruned = run(running.app(), &["auth", "prune"], &ParsedArgs::new())
+            .await
+            .unwrap()
+            .to_json();
+        running.shutdown().await.unwrap();
+        assert_eq!(*prunes.limits.lock().unwrap(), limits);
+        assert_eq!(pruned["more"], json!(more), "{pruned}");
+        let deleted = if more { MAX_RUN_ROWS } else { batch };
+        assert_eq!(pruned["pruned"], json!(deleted), "{pruned}");
+    }
 }
 
 /// 缺登记是 422 加稳定 code（退出 1），与名字写错的 64 分开。

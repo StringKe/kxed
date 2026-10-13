@@ -217,7 +217,7 @@ impl AuthStore for MemoryAuthStore {
 
     async fn prune(&self, now: i64, limit: usize) -> Result<u64, AuthError> {
         let mut records = self.records.lock().map_err(poisoned)?;
-        Ok(records.prune(now, limit.min(10_000)) as u64)
+        Ok(records.prune(now, limit.min(kxed_core::command::MAX_RUN_ROWS)) as u64)
     }
 
     fn is_process_local(&self) -> bool {
