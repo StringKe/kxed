@@ -10,6 +10,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-13 本机第 47 轮第二波文档收口定向验证](2026-10-13-27796875-r47-docs.md) | `2cd8a6e8` 之后 `7228897d` 至 `27796875` 的 10 个提交，测试在拆分前的工作区运行，拆分后逐提交 docs-check 与改动包的 check PASS | fmt、xtask、code-shape、manifest-check、docs-check、search 示例 nextest、doctest、guide-check（含新增第 16 篇与 FLY-GUIDE 的迁移回滚）PASS；真实库轮次（含 TiDB seaorm）、完整 gate、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机第 47 轮第一波收口定向验证](2026-10-13-b8f4f37f-r47-closeout.md) | `b8f4f37f` | fmt、两组 check、workspace clippy 与 nextest（5672 个）、macro_ui、xtask、code-shape、manifest-check、docs-check、fuzz-check、guide-check、doctest、examples、cluster-smokes、fly-cluster、pg 与 mysql 的 task-sql、seaorm、auth、fly、session-sql、search-db、search-sync，session、redis、security-shared、plugin-stack，redis 与 valkey 的 task-kv、cache PASS；TiDB、faketime 与 netfilter 轮次、upload-s3、部署 smoke、verify-all、reliability、完整 gate 未运行，UNKNOWN |
 | [2026-10-12 AWS 定向复测 fac7c6e6](2026-10-12-fac7c6e6-aws-targeted.md) | `fac7c6e6`，工作区干净，另列 binary 摘要 | AWS 10 台 ssh 放置下复测 S4、S9、S13、S15、S16 与 `dispatch --local-breakdown`，与 `c0474457`、`d12a3841`、`cb9cede9` 对比；S13 回到 N=1 下限之上为 PASS，S4、S9、S16 低于下限为 FAIL，S15 与 dispatch PASS；载荷编解码往返每次调用 2.748us，各项判定见 [BENCH 第 1.1 节](../BENCH.md#11-证据边界) |
 | [2026-10-12 AWS 定向复测 c0474457](2026-10-12-aws-c0474457.md) | `c0474457`，工作区干净，另列 binary 摘要 | AWS 10 台 ssh 放置下复测不需要外部数据库的 16 个性能面、单实例 B/F、HTTP 对照与 dispatch，与 `d12a3841`、`cb9cede9` 对比；S4、S9、S13、S16 低于 N=1 下限为 FAIL（S3、S4、S9、S13、S16 同轮复跑），其余 PASS；轻量 dispatch 为 `cb9cede9` 的 0.558 倍，各项判定见 [BENCH 第 1.1 节](../BENCH.md#11-证据边界) |
