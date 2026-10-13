@@ -3243,6 +3243,7 @@ version = "0.1.0"
 dependencies = [
  "humantime-serde",
  "kxed-core",
+ "kxed-fred",
  "kxed-plugin-redis",
  "moka",
  "serde",

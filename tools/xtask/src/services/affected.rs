@@ -93,8 +93,14 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
         &["plugins/object-store/", "plugins/livecell/plugin/", ENGINE],
     ),
     ("search-engines", &[SEARCH]),
-    ("redis-cluster", &[REDIS, FRED]),
-    ("redis-sentinel", &[REDIS, FRED]),
+    (
+        "redis-cluster",
+        &["plugins/cache/", "plugins/security/", REDIS, FRED],
+    ),
+    (
+        "redis-sentinel",
+        &["plugins/cache/", "plugins/security/", REDIS, FRED],
+    ),
 ];
 
 /// 按轮次表的顺序返回受这些改动影响的轮次，以及触发它的第一个路径。

@@ -29,9 +29,15 @@ fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
             .iter()
             .any(|step| step.args.iter().any(|arg| arg == "redis-cluster-init"));
         assert_eq!(has_init, init, "{name}");
-        let test = steps.last().unwrap();
-        assert_eq!(test.program, "cargo");
-        assert_eq!(test.args.last().map(String::as_str), Some(filter), "{name}");
+        let tests: Vec<_> = steps
+            .iter()
+            .filter(|step| step.program == "cargo")
+            .collect();
+        assert_eq!(tests.len(), 3, "{name}: redis, cache and security");
+        assert_eq!(steps.last().unwrap().program, "cargo", "{name}");
+        for test in tests {
+            assert_eq!(test.args.last().map(String::as_str), Some(filter), "{name}");
+        }
         let started: Vec<_> = up
             .args
             .iter()

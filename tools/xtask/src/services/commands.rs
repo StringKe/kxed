@@ -17,6 +17,9 @@ const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis 
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
+/// sentinel URL 带 `sentinelPassword`，缺 `kxed-plugin-redis/sentinel` 时 boot 拒绝；cluster 轮次用同一条命令。
+const CACHE_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-cache --features redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
+const SECURITY_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-security --features redis,kxed-plugin-redis/sentinel --test topology -- --ignored --test-threads=1 --nocapture";
 /// `use_log` 是每进程只能设置一次的 `OnceLock`，这组用例必须一进程一用例，所以用 nextest 而不是 `cargo test`。
 const EVENT_DURABLE_NEXTEST: &str =
     "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
@@ -131,10 +134,14 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             step("docker", &format!("compose --profile redis-cluster up --detach --wait --force-recreate --renew-anon-volumes {REDIS_CLUSTER_NODES}")),
             step("docker", "compose --profile redis-cluster run --rm redis-cluster-init"),
             cargo(&format!("{REDIS_TOPOLOGY_TEST} cluster::")),
+            cargo(&format!("{CACHE_TOPOLOGY_TEST} cluster::")),
+            cargo(&format!("{SECURITY_TOPOLOGY_TEST} cluster::")),
         ],
         ("redis-sentinel", _) => vec![
             step("docker", &format!("compose --profile redis-sentinel up --detach --wait --force-recreate --renew-anon-volumes {REDIS_SENTINEL_NODES}")),
             cargo(&format!("{REDIS_TOPOLOGY_TEST} sentinel::")),
+            cargo(&format!("{CACHE_TOPOLOGY_TEST} sentinel::")),
+            cargo(&format!("{SECURITY_TOPOLOGY_TEST} sentinel::")),
         ],
         ("search-engines", _) => vec![cargo("test --locked -p kxed-plugin-search --features elasticsearch,opensearch,clickhouse,meilisearch,typesense --test search -- --include-ignored --skip shared_database_contract --skip shared_database_sync --skip sync_processes::child_relay")],
         (other, target) => unreachable!("round {other} has no command for {}", target.label()),

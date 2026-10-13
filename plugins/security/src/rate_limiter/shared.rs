@@ -81,10 +81,9 @@ impl SharedCounter {
             .evalsha(hash.clone(), keys.clone(), args.clone())
             .await
         {
-            // NOSCRIPT 说明脚本没有执行，重新加载后重发不会重复扣减。
+            // NOSCRIPT 说明脚本没有执行；EVAL 按 key 的 slot 路由并把脚本缓存到该节点，Cluster 下 SCRIPT LOAD 只落到按脚本正文选出的节点。
             Err(error) if error.details().starts_with("NOSCRIPT") => {
-                connection.script_load::<String, _>(SCRIPT).await?;
-                connection.evalsha(hash.clone(), keys, args).await
+                connection.eval(SCRIPT, keys, args).await
             }
             result => result,
         }

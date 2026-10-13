@@ -32,6 +32,7 @@ url = { workspace = true, default-features = true }
 
 [dev-dependencies]
 axum = { workspace = true, default-features = true, features = ["ws"] }
+fred = { workspace = true, default-features = true, features = ["i-cluster"] }
 kxed-core = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
