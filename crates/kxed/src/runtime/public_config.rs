@@ -62,7 +62,7 @@ impl RuntimeConfig {
         })
     }
 
-    /// 测试场景的配置：loopback listener、临时内部 runtime port 与内存 SQLite Task 存储。
+    /// 测试场景的配置：loopback listener、临时内部 runtime port；Task 存储什么都没写时是内存 SQLite 而不是缺省文件。
     #[cfg(test)]
     pub(crate) fn ephemeral() -> Result<ConfigLoader> {
         Self::ephemeral_on(ConfigLoader::testing())
@@ -76,7 +76,7 @@ impl RuntimeConfig {
             .with_override("server.http.bind", "127.0.0.1:0")?
             .with_override("server.tcp.bind", "127.0.0.1:0")?
             .with_override("server.udp.bind", "127.0.0.1:0")?
-            .with_override("tasks.storage.url", "sqlite::memory:")?)
+            .with_section_default("tasks.storage.url", "sqlite::memory:")?)
     }
 
     pub(crate) fn repository(&self) -> &ConfigRepository {

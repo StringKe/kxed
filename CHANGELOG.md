@@ -273,7 +273,7 @@
 - `Submit::maybe_key` 与 `Emit::maybe_key` 接收 `Option` 幂等键，可选的 `Idempotency-Key` 头不必拆开链式写法。
 - fuzz：新增 `presence_peer_frame` target，覆盖 Presence 对端 put、evict 与 sync 帧的解码。
 - `App::config_rule(|config| ..)`：登记只判定配置、不产出 state 的检查，预检与 `start` 各执行一次，报错带调用位置。
-- `kxed::testing::config()`：返回 `TestApp` 缺省使用的测试配置（Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，Task 存储为内存 SQLite，不读配置文件与环境变量）；测试在它上面 `with_override` 单个键时其余缺省保持不变。`kxed::testing::ephemeral(loader)` 在读配置目录的 loader 上叠加同一组覆盖。
+- `kxed::testing::config()`：返回 `TestApp` 缺省使用的测试配置（Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，不读配置文件与环境变量）；Task 存储与部署同一规则，只把 `tasks.storage.url` 与业务库都没写时的缺省文件换成内存 SQLite，所以测试只覆盖 `database.url` 时沿用业务库，`.within(&txn)` 直接可用。测试在它上面 `with_override` 单个键时其余缺省保持不变。`kxed::testing::ephemeral(loader)` 在读配置目录的 loader 上叠加同一组绑定与 Task 存储缺省值，目录里的键保留。替换缺省值的是 `testing` feature 下的 `ConfigLoader::with_section_default`：它换掉 `ConfigSection::defaults()` 里的值，任何来源写了同一个键都覆盖它，`ConfigRepository::contains` 也看不到它。
 - `SeaOrmPlugin::from_connection(connection)`：注册应用已经建好的连接池（例如迁移要在注册 plugin 之前连库），`start` 不再连库，健康探测（含复查池与 `require_writable`）与停机关池同 `SeaOrmPlugin::new()`。
 - `App::uses_config::<S>()`：声明应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section，预检与 `start` 各读取校验一次。
 - `#[kxed::main]` 在编译时记下构建时刻，作为 `App::cron` 的缺省代次，设了 `SOURCE_DATE_EPOCH` 时取它。

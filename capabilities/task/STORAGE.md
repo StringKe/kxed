@@ -30,7 +30,7 @@ facade 始终编译 SQLite 驱动。feature `task-postgres` 和 `task-mysql` 分
 
 连接配置字段越界返回 `TaskStoreError::InvalidConfig`，内容指名字段与要求（facade 在 `tasks` namespace 下报为 `storage.max_connections must be in 1..=256` 这类公开键）；服务端运行要求不满足返回 `BackendMisconfigured`。
 
-`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task::storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`tasks.storage.url = "sqlite::memory:"` 经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据；`kxed::testing::TestApp::start` 在应用没有调用 `App::config` 时缺省使用它。
+`App::task_store(Arc<dyn TaskStore>)` 可注入应用管理的存储，覆盖默认连接创建。协议类型位于 `kxed::task::storage`。默认存储连接由 TaskPlugin 管理，在任务停止后关闭；注入的存储由调用方管理生命周期，框架不会关闭调用方的连接池。`tasks.storage.url = "sqlite::memory:"` 经过相同 SQL 执行路径，适合测试与临时 embedding，不保留重启数据；`kxed::testing::config()` 在 `tasks.storage.url` 与业务库都没写时用它代替缺省文件，`kxed::testing::TestApp::start` 在应用没有调用 `App::config` 时使用这份配置。
 
 ## TaskService 接入
 

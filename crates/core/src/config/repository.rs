@@ -69,6 +69,7 @@ pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
 
 struct RepositoryInner {
     values: Config,
+    section_defaults: Config,
     sources: ConfigSources,
     sections: RwLock<SectionCache>,
     raw_reads: RwLock<HashSet<String>>,
@@ -80,10 +81,11 @@ pub struct ConfigRepository {
 }
 
 impl ConfigRepository {
-    pub(crate) fn new(values: Config, sources: ConfigSources) -> Self {
+    pub(crate) fn new(values: Config, sources: ConfigSources, section_defaults: Config) -> Self {
         Self {
             inner: Arc::new(RepositoryInner {
                 values,
+                section_defaults,
                 sources,
                 sections: RwLock::new(SectionCache::default()),
                 raw_reads: RwLock::new(HashSet::new()),
@@ -201,18 +203,9 @@ impl ConfigRepository {
         let defaults = serialized_layer(T::NAMESPACE, T::defaults())
             .map_err(|error| ConfigError::section(T::NAMESPACE, error.to_string()))?;
         let mut builder = Config::builder().add_source(defaults);
-        match self.inner.values.get::<serde_json::Value>(T::NAMESPACE) {
-            Ok(value) => {
-                let configured = serialized_layer(T::NAMESPACE, value)
-                    .map_err(|error| ConfigError::section(T::NAMESPACE, error.to_string()))?;
-                builder = builder.add_source(configured);
-            }
-            Err(config::ConfigError::NotFound(_)) => {}
-            Err(error) => {
-                return Err(ConfigError::section(
-                    T::NAMESPACE,
-                    super::error::sanitized(&error),
-                ));
+        for layer in [&self.inner.section_defaults, &self.inner.values] {
+            if let Some(layer) = namespace_layer(layer, T::NAMESPACE)? {
+                builder = builder.add_source(layer);
             }
         }
         let values = builder
@@ -223,6 +216,22 @@ impl ConfigRepository {
         let section = Arc::new(section);
         cache.values.insert(requested, section.clone());
         Ok(section)
+    }
+}
+
+fn namespace_layer(
+    values: &Config,
+    namespace: &'static str,
+) -> Result<Option<Config>, ConfigError> {
+    match values.get::<serde_json::Value>(namespace) {
+        Ok(value) => serialized_layer(namespace, value)
+            .map(Some)
+            .map_err(|error| ConfigError::section(namespace, error.to_string())),
+        Err(config::ConfigError::NotFound(_)) => Ok(None),
+        Err(error) => Err(ConfigError::section(
+            namespace,
+            super::error::sanitized(&error),
+        )),
     }
 }
 

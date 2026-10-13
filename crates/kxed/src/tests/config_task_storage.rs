@@ -89,7 +89,7 @@ fn task_storage_invalid_durations_fail_closed_without_echoing_values() {
 }
 
 #[test]
-fn task_storage_connection_settings_follow_sources_and_ephemeral_uses_sqlite_memory() {
+fn task_storage_connection_settings_follow_sources_and_ephemeral_only_replaces_the_default_file() {
     let root = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(root.path().join("config")).unwrap();
     std::fs::write(root.path().join("config/tasks.toml"), "[storage]\nurl = 'sqlite://file.sqlite?mode=rwc'\nnamespace = 'file'\nmax_connections = 2\n").unwrap();
@@ -140,16 +140,32 @@ fn task_storage_connection_settings_follow_sources_and_ephemeral_uses_sqlite_mem
         .expose_secret(),
         "sqlite://override.sqlite?mode=rwc"
     );
+    let ephemeral_url = |overrides: &[(&str, &str)]| {
+        let mut loader = RuntimeConfig::ephemeral().unwrap();
+        for (key, value) in overrides {
+            loader = loader.with_override(key, value).unwrap();
+        }
+        let parts = RuntimeConfig::from_repository(loader.load().unwrap())
+            .unwrap()
+            .into_parts();
+        sql_storage(parts.task_storage)
+            .url
+            .expose_secret()
+            .to_owned()
+    };
+    assert_eq!(ephemeral_url(&[]), "sqlite::memory:");
+    let explicit = "sqlite://explicit.sqlite?mode=rwc";
+    assert_eq!(ephemeral_url(&[("tasks.storage.url", explicit)]), explicit);
+    let business = "sqlite://business.sqlite?mode=rwc";
+    let seaorm = cfg!(any(
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
+    ));
+    let followed = seaorm.then_some(business);
     assert_eq!(
-        sql_storage(
-            RuntimeConfig::from_repository(RuntimeConfig::ephemeral().unwrap().load().unwrap())
-                .unwrap()
-                .into_parts()
-                .task_storage
-        )
-        .url
-        .expose_secret(),
-        "sqlite::memory:"
+        ephemeral_url(&[("database.url", business)]),
+        followed.unwrap_or("sqlite::memory:")
     );
 }
 

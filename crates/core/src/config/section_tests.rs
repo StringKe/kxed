@@ -30,6 +30,25 @@ fn text_and_integers_keep_the_section_readable() {
     assert_eq!(section.label, "10");
 }
 
+#[test]
+fn a_section_default_replaces_the_compiled_default_but_not_a_configured_value() {
+    let loader = ConfigLoader::testing()
+        .with_section_default("toggle.label", "test")
+        .unwrap();
+    let repository = loader.clone().load().unwrap();
+    assert!(!repository.contains("toggle.label").unwrap());
+    assert_eq!(repository.config::<ToggleConfig>().unwrap().label, "test");
+    let repository = loader
+        .with_default("toggle.label", "configured")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert_eq!(
+        repository.config::<ToggleConfig>().unwrap().label,
+        "configured"
+    );
+}
+
 #[derive(Debug, Deserialize)]
 struct ListConfig {
     #[serde(default)]

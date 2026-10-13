@@ -13,6 +13,7 @@ pub struct ConfigLoader {
     environment: Option<String>,
     default_environment: Option<String>,
     defaults: Config,
+    section_defaults: Config,
     overrides: Config,
     files: bool,
     dotenv: bool,
@@ -27,6 +28,7 @@ impl ConfigLoader {
             environment: None,
             default_environment: None,
             defaults: Config::default(),
+            section_defaults: Config::default(),
             overrides: Config::default(),
             files: true,
             dotenv: true,
@@ -83,6 +85,18 @@ impl ConfigLoader {
         T: Serialize,
     {
         self.defaults = build_layers(self.defaults, serialized_layer(path, value)?)?;
+        Ok(self)
+    }
+
+    /// 替换 `ConfigSection::defaults()` 里的一个值：任何来源写了这个键都覆盖它，`ConfigRepository::contains` 也看不到它。
+    /// 测试据此换掉缺省值而不改变「没写时」的推导，例如 Task 存储没写时仍先沿用业务库。
+    #[cfg(any(test, feature = "testing"))]
+    pub fn with_section_default<T>(mut self, path: &str, value: T) -> Result<Self, ConfigError>
+    where
+        T: Serialize,
+    {
+        self.section_defaults =
+            build_layers(self.section_defaults, serialized_layer(path, value)?)?;
         Ok(self)
     }
 
@@ -160,7 +174,11 @@ impl ConfigLoader {
             dotenv_ignored,
             process_environment: self.process_environment,
         };
-        Ok(ConfigRepository::new(values, sources))
+        Ok(ConfigRepository::new(
+            values,
+            sources,
+            self.section_defaults,
+        ))
     }
 }
 

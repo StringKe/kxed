@@ -30,13 +30,14 @@ use crate::{App, Result};
 use kxed_core::ConfigLoader;
 use std::ops::Deref;
 
-/// `TestApp::start` 缺省使用的测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，Task 存储为内存 SQLite，
-/// 不读配置文件与环境变量。测试要覆盖某个键时在它上面接 `with_override`，再交给 `App::config`。
+/// `TestApp::start` 缺省使用的测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，不读配置文件与环境变量。
+/// Task 存储与部署同一规则，只把都没写时的缺省文件换成内存 SQLite：只写 `database.url` 时沿用业务库，`.within` 直接可用。
+/// 测试要覆盖某个键时在它上面接 `with_override`，再交给 `App::config`。
 pub fn config() -> ConfigLoader {
     ephemeral(ConfigLoader::testing())
 }
 
-/// 在任意 loader 上叠加 [`config()`] 的回环绑定与内存 Task 存储，读配置目录的测试用它保留目录里的其余键。
+/// 在任意 loader 上叠加 [`config()`] 的回环绑定与 Task 存储缺省值，读配置目录的测试用它保留目录里的键。
 pub fn ephemeral(loader: ConfigLoader) -> ConfigLoader {
     RuntimeConfig::ephemeral_on(loader).expect("the built-in test overrides are valid")
 }

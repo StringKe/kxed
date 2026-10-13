@@ -133,7 +133,7 @@ mod probe {
     }
 }
 
-/// 在测试配置上覆盖一个应用键后，回环绑定与内存 Task 存储仍然生效。
+/// 在测试配置上覆盖一个应用键后，回环绑定仍然生效。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_test_app_keeps_the_loopback_defaults_when_a_key_is_overridden() {
     let loader = kxed::testing::config()
@@ -149,7 +149,6 @@ async fn a_test_app_keeps_the_loopback_defaults_when_a_key_is_overridden() {
                 let settings = [
                     ctx.config::<probe::ProbeConfig>()?.greeting.clone(),
                     read("server.http.bind")?,
-                    read("tasks.storage.url")?,
                 ];
                 Ok::<_, kxed::AppErr>(settings.join(" | "))
             });
@@ -161,12 +160,12 @@ async fn a_test_app_keeps_the_loopback_defaults_when_a_key_is_overridden() {
     running.shutdown().await.unwrap();
     assert!(http.ip().is_loopback(), "{http}");
     assert_eq!(settings.0, 200, "{}", settings.1);
-    assert_eq!(settings.1, "from override | 127.0.0.1:0 | sqlite::memory:");
+    assert_eq!(settings.1, "from override | 127.0.0.1:0");
 }
 
-/// 读配置目录的 loader 叠加 `ephemeral` 后，目录里的键保留，监听与 Task 存储换成回环与内存。
+/// 读配置目录的 loader 叠加 `ephemeral` 后，目录里的键（含 Task 存储）保留，监听换成回环。
 #[test]
-fn ephemeral_keeps_directory_keys_and_replaces_binds_and_storage() {
+fn ephemeral_keeps_directory_keys_and_replaces_binds() {
     let root = tempfile::tempdir().unwrap();
     let config = root.path().join("config");
     std::fs::create_dir(&config).unwrap();
@@ -174,6 +173,12 @@ fn ephemeral_keeps_directory_keys_and_replaces_binds_and_storage() {
     std::fs::write(
         config.join("server.toml"),
         "[http]\nbind = \"0.0.0.0:8080\"\n",
+    )
+    .unwrap();
+    let tasks = "sqlite://directory.sqlite?mode=rwc";
+    std::fs::write(
+        config.join("tasks.toml"),
+        format!("[storage]\nurl = \"{tasks}\"\n"),
     )
     .unwrap();
     let loader = kxed::config::ConfigLoader::new()
@@ -184,7 +189,7 @@ fn ephemeral_keeps_directory_keys_and_replaces_binds_and_storage() {
     let read = |path: &str| repository.get::<String>(path).unwrap();
     assert_eq!(read("probe.greeting"), "from file");
     assert_eq!(read("server.http.bind"), "127.0.0.1:0");
-    assert_eq!(read("tasks.storage.url"), "sqlite::memory:");
+    assert_eq!(read("tasks.storage.url"), tasks);
 }
 
 #[tokio::test]
