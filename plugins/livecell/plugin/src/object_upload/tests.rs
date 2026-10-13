@@ -182,7 +182,7 @@ async fn timeouts_and_server_failures_are_unavailable_and_the_rest_is_final() {
 
 fn in_memory_stores() -> kxed_plugin_object_store::ObjectStorePlugin {
     let stores = kxed_plugin_object_store::ObjectStores::new(Arc::new(InMemory::new()));
-    kxed_plugin_object_store::ObjectStorePlugin::with_stores(stores)
+    kxed_plugin_object_store::ObjectStorePlugin::stores(stores)
 }
 
 #[tokio::test]

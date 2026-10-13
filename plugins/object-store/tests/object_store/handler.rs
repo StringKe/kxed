@@ -63,7 +63,7 @@ async fn handlers_put_get_and_delete_objects_through_the_app_context() {
 
 #[tokio::test]
 async fn a_stalled_store_answers_503_once_the_timeout_expires() {
-    let plugin = ObjectStorePlugin::with_stores(stalled_reads(Duration::from_millis(100)));
+    let plugin = ObjectStorePlugin::stores(stalled_reads(Duration::from_millis(100)));
     let mut running = PluginHarness::new()
         .plugin(plugin)
         .boot_http(router(), None)
@@ -147,5 +147,5 @@ fn injected_stores_have_no_signer_and_keep_their_timeout() {
     .with_timeout(Duration::from_secs(3));
     assert!(stores.signer().is_none());
     assert_eq!(stores.timeout(), Duration::from_secs(3));
-    let _ = ObjectStorePlugin::with_stores(stores);
+    let _ = ObjectStorePlugin::stores(stores);
 }

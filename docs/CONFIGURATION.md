@@ -130,7 +130,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
-- `ObjectStorePlugin::new()` 读取 `object_store.s3`，`bucket` 整段没配也失败；`with_stores` 不读这个 section。
+- `ObjectStorePlugin::new()` 读取 `object_store.s3`，`bucket` 整段没配也失败；`stores` 不读这个 section。
 - `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads`，`token_key_base64` 缺失或不合格时失败。
 - `FlyAccountPlugin` 挂载的账户路由由它在 build 期按精确路径逐条登记为匿名路径（前缀下与账户路由之下应用自己的路由不在其中）；`auth.required_paths` 含某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
 - `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。

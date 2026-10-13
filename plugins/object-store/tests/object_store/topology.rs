@@ -22,7 +22,7 @@ fn only_the_memory_store_reports_a_process_local_surface() {
     let caller = ObjectStores::new(Arc::new(
         kxed_plugin_object_store::object_store::memory::InMemory::new(),
     ));
-    assert!(surfaces(ObjectStorePlugin::with_stores(caller)).is_empty());
+    assert!(surfaces(ObjectStorePlugin::stores(caller)).is_empty());
 }
 
 #[tokio::test]

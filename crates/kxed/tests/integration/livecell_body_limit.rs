@@ -29,7 +29,7 @@ async fn start(max_body_bytes: Option<usize>, plugin: LivecellPlugin) -> Result<
 }
 
 fn plugin_with_upload_limit(max_upload_bytes: usize) -> LivecellPlugin {
-    LivecellPlugin::with_config(LivecellLimits {
+    LivecellPlugin::limits(LivecellLimits {
         max_upload_bytes,
         ..LivecellLimits::default()
     })

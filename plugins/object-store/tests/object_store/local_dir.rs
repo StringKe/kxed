@@ -11,7 +11,7 @@ async fn a_local_directory_store_round_trips_through_the_plugin() {
     let directory = tempfile::tempdir().unwrap();
     let local = LocalFileSystem::new_with_prefix(directory.path()).unwrap();
     let mut running = PluginHarness::new()
-        .plugin(ObjectStorePlugin::with_stores(ObjectStores::new(Arc::new(
+        .plugin(ObjectStorePlugin::stores(ObjectStores::new(Arc::new(
             local,
         ))))
         .boot()

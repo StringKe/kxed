@@ -62,7 +62,7 @@ async fn owner_reports_the_kind_of_a_failed_notify() {
         max_html_bytes: 16 * 1024,
         ..LivecellLimits::default()
     };
-    let plugin = LivecellPlugin::with_config(limits)
+    let plugin = LivecellPlugin::limits(limits)
         .unwrap()
         .page("/fanout", || FanoutPage)
         .unwrap();

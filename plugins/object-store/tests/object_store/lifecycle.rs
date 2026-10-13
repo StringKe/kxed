@@ -117,7 +117,7 @@ async fn the_store_stays_usable_through_both_drain_rounds_and_shutdown_stops_the
 
 #[tokio::test]
 async fn a_failed_readiness_probe_keeps_the_plugin_unready_and_rolls_back() {
-    let plugin = ObjectStorePlugin::with_stores(stalled_listing(Duration::from_millis(100)));
+    let plugin = ObjectStorePlugin::stores(stalled_listing(Duration::from_millis(100)));
     let error = PluginHarness::new()
         .plugin(plugin)
         .boot()

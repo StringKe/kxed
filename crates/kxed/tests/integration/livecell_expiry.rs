@@ -39,7 +39,7 @@ impl LiveComponent for ExpiringPage {
 async fn plugin_managed_sweep_expires_an_unconnected_page() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::with_config(LivecellLimits {
+    let plugin = LivecellPlugin::limits(LivecellLimits {
         resume_ttl: Duration::from_millis(5),
         sweep_interval: Duration::from_millis(5),
         ..LivecellLimits::default()
@@ -78,7 +78,7 @@ async fn plugin_managed_sweep_expires_an_unconnected_page() {
 async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::with_config(LivecellLimits {
+    let plugin = LivecellPlugin::limits(LivecellLimits {
         resume_ttl: Duration::from_millis(5),
         sweep_interval: Duration::from_millis(5),
         ..LivecellLimits::default()
@@ -122,7 +122,7 @@ async fn a_websocket_connect_to_a_swept_page_answers_page_gone() {
 async fn an_idle_local_websocket_keeps_its_page_past_both_ttls() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::with_config(LivecellLimits {
+    let plugin = LivecellPlugin::limits(LivecellLimits {
         resume_ttl: Duration::from_millis(80),
         connection_ttl: Duration::from_millis(80),
         sweep_interval: Duration::from_millis(20),
@@ -197,7 +197,7 @@ impl Plugin for ExpiringCredential {
 async fn a_websocket_closes_once_its_self_contained_credential_expires() {
     let drops = Arc::new(AtomicUsize::new(0));
     let component_drops = drops.clone();
-    let plugin = LivecellPlugin::with_config(LivecellLimits {
+    let plugin = LivecellPlugin::limits(LivecellLimits {
         connection_ttl: Duration::from_millis(150),
         ..LivecellLimits::default()
     })

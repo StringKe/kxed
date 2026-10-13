@@ -547,7 +547,7 @@ WebSocket 断线重连采用 full jitter：第 n 次的等待在 0 到 min(30 s,
 
 接入节点的 WebSocket 回推通道不在 `LivecellLimits` 里，每通道排队 32 条完整消息、组装中至多 4 条，排队中与组装中消息的帧字节合计不超过 32 MiB（2 × 浏览器 response 硬上限 16 MiB）；空通道总接纳一条消息，超出时与排队满一样整条丢弃并在下一次写出前补一条 `livecell:realtime-lagged`。
 
-自定义配置只能通过 `LivecellRuntime::try_new` 或 `LivecellPlugin::with_config` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。
+自定义配置只能通过 `LivecellRuntime::try_new` 或 `LivecellPlugin::limits` 进入运行时，零容量、零时长和超出 browser protocol 硬上限的组合会在启动前返回错误；`LivecellPlugin::build` 再次执行同一校验并追加 WebSocket chunk capacity 检查。任意业务 component 内部 Rust state 的内存大小不由 Livecell 自动计量，component 自身仍必须采用有界集合。
 
 重放用的三个回放环按条数和序列化字节同时限额：每个 page 的已处理 outcome 队列不超过 `max_dedup_events` 条与 `max_processed_bytes` 字节，全局 retired 队列与 remount 回放队列各自不超过 `max_retired_events` 条与 `max_replay_bytes` 字节；超出时淘汰最旧条目，最新一条总保留。已处理 outcome 队列只服务浏览器对最近命令的重放，进程为它常驻的内存上界约为 `max_pages ×（max_processed_bytes + 一条 request 加 response）`，默认约 4096 × 1 MiB 再加每 page 最新一条。store 快照预算与待提交上传票据上限不在 `LivecellLimits` 里，唯一入口是 `LivecellRuntime::host_limits`，未调用时分别为 256 KiB 与 256。retired 队列只收退役 page 的结果：Navigate、Drop 与事件内导航写入自身结果，page 被摘除时只把它已处理 outcome 队列里最新的一条迁入（浏览器每个 page 同一时刻只有一条命令在途，更早的结果都已送达），普通事件不直接写入这只全局队列，每次退役至多占用两条名额。全局两只回放环按 page token 加 event_id 建索引，page 内队列按 event_id 建索引，每条命令查回放不随队列长度线性扫描。
 
@@ -910,9 +910,7 @@ kxed adapter 通过两个不绑定 Livecell 产品语义的通用能力接入 en
 
 | 调用 | 结果 |
 | --- | --- |
-| `get()` | `LivecellPlugin` start 之后返回本进程的 `AppCtx`；start 之前（包括脱离 App 直接驱动 `LivecellRuntime` 的测试）返回 `None` |
-| `require()` | 同上，未启动时返回 `LiveErrorKind::Unavailable`，原因只进日志，浏览器看到固定文案 |
-| `call(\|app\| async move { .. })` | 取 `AppCtx` 交给闭包，闭包返回任何能转成 `AppErr` 的 kxed 错误；结果是 `Result<T, PageCallError>`，在返回 `LiveResult` 的 `event` 与 Fly Resource service 里都直接 `?`。失败按进程级窗口写 warn 日志，只记错误码与失败分类，不写原文；未启动时同 `require()` |
+| `call(\|app\| async move { .. })` | `LivecellPlugin` start 之后取本进程的 `AppCtx` 交给闭包，闭包返回任何能转成 `AppErr` 的 kxed 错误；结果是 `Result<T, PageCallError>`，在返回 `LiveResult` 的 `event` 与 Fly Resource service 里都直接 `?`。失败按进程级窗口写 warn 日志，只记错误码与失败分类，不写原文。start 之前（包括脱离 App 直接驱动 `LivecellRuntime` 的测试）调用时转成 `LiveErrorKind::Unavailable`，原因只进日志，浏览器看到固定文案 |
 
 Livecell 只在取 `AppCtx` 这一步与其他上下文不同，取到之后能调用的能力相同。页面动作调用 kxed 能力只有一种写法：`self.app.call(|app| async move { app.submit(task).await }).await?`。
 

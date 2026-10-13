@@ -213,6 +213,7 @@
 - Session、Cache 与限流：`session.backend`、`cache.backend`、`security.rate_limit.backend` 删除取值 `auto`，缺省改为 `memory`；注册 `RedisPlugin` 不再让后端自动改用 Redis，要共享时显式写 `redis`（session 另可写 `database`），缺连接池或 `SeaOrmPlugin` 时 `config check` 预检与启动报同一条错误；删除 `SessionBackendKind::Auto`、`CacheBackendKind::Auto`、`RateLimitBackendKind::Auto`。见 [backend-explicit](docs/UPGRADING.md#backend-explicit)。
 - Session：删除 facade feature `session-sqlite`、`session-postgres`、`session-mysql`，`SqlSessionStore` 与 `session.backend = "database"` 由 `session` 加任一 `seaorm-*` 打开；删除公开构造 `SessionPlugin::database()`，数据库 session 只写 `SessionPlugin::new()` 加 `session.backend = "database"`。见 [session-database-one-way](docs/UPGRADING.md#session-database-one-way)。
 - Session 与 Auth：session store（SQL `kxed_session_records.id`、Redis `kxed:session:<key>`）与认证记录的 `cookie_id` 只存 session id 的 SHA-256 摘要 `SessionKey`，record 字节不再带 id；`SessionBackend` 的 `create`/`save`/`load`/`delete` 与 `SessionStoreHandle::read` 改收 `SessionKey`。升级后现有 session 与 cookie 登录全部失效，用户需重新登录。见 [session-key-digest](docs/UPGRADING.md#session-key-digest)。
+- Livecell 与对象存储的公开面只留一种写法：`LivecellAppCtx::get`、`require` 与 `account_error_of` 不再公开，页面调用 kxed 只写 `LivecellAppCtx::call`，直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin()..)`；构造函数 `ObjectStorePlugin::with_stores` 改名 `stores`，`LivecellPlugin::with_config` 改名 `limits`。见 [livecell-one-way](docs/UPGRADING.md#livecell-one-way)。
 
 ### 新增
 

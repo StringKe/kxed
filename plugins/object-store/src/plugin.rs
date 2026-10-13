@@ -22,8 +22,8 @@ impl ObjectStorePlugin {
         Self::default()
     }
 
-    /// 使用调用方构造的存储，不读 `object_store.s3.*`。
-    pub fn with_stores(stores: ObjectStores) -> Self {
+    /// 使用调用方构造的存储，不读 `object_store.s3`。
+    pub fn stores(stores: ObjectStores) -> Self {
         Self {
             stores: Some(stores),
         }
@@ -31,7 +31,7 @@ impl ObjectStorePlugin {
 
     /// 进程内存存储（[`ObjectStores::memory`]），本机开发与测试不必起 S3 兼容容器；不读 `object_store.s3.*`。
     pub fn memory() -> Self {
-        Self::with_stores(ObjectStores::memory())
+        Self::stores(ObjectStores::memory())
     }
 
     fn is_process_local(&self) -> bool {

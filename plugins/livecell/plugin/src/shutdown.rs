@@ -67,7 +67,7 @@ mod tests {
 
     /// 返回从开始停机到下游 plugin 开始 shutdown 的时长，即 Livecell 用掉的预算。
     async fn shutdown_with_a_stuck_page(limits: LivecellLimits) -> (Duration, LivecellRuntime) {
-        let livecell = LivecellPlugin::with_config(limits)
+        let livecell = LivecellPlugin::limits(limits)
             .unwrap()
             .page("/stuck", || StuckDrop)
             .unwrap();
@@ -159,7 +159,7 @@ mod tests {
     async fn a_stuck_command_leaves_shutdown_budget_for_the_plugins_after_livecell() {
         let entered = StuckEvent::default();
         let factory = entered.clone();
-        let livecell = LivecellPlugin::with_config(LivecellLimits::default())
+        let livecell = LivecellPlugin::limits(LivecellLimits::default())
             .unwrap()
             .page("/stuck", move || factory.clone())
             .unwrap();

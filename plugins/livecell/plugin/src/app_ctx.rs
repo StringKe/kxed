@@ -14,12 +14,12 @@ pub struct LivecellAppCtx(Arc<OnceLock<AppCtx>>);
 
 impl LivecellAppCtx {
     /// `LivecellPlugin` start 之前（包括脱离 App 直接驱动 runtime 的测试）为 None。
-    pub fn get(&self) -> Option<AppCtx> {
+    pub(crate) fn get(&self) -> Option<AppCtx> {
         self.0.get().cloned()
     }
 
     /// 未启动时按服务暂不可用回给页面：原因只进日志，浏览器看到固定文案。
-    pub fn require(&self) -> LiveResult<AppCtx> {
+    pub(crate) fn require(&self) -> LiveResult<AppCtx> {
         self.get()
             .ok_or_else(|| LiveError::unavailable("AppCtx is installed when LivecellPlugin starts"))
     }

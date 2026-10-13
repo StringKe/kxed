@@ -40,7 +40,7 @@ impl std::fmt::Debug for ObjectStores {
 }
 
 impl ObjectStores {
-    /// 任意 `ObjectStore`，不能签名 URL；`ObjectStorePlugin::with_stores` 用它接入自建存储或测试替身。
+    /// 任意 `ObjectStore`，不能签名 URL；`ObjectStorePlugin::stores` 用它接入自建存储或测试替身。
     pub fn new(store: Arc<dyn ObjectStore>) -> Self {
         Self {
             store,

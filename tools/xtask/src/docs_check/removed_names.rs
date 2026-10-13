@@ -217,6 +217,14 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("CacheBackendKind::Auto", "CacheBackendKind::Memory"),
     ("RateLimitBackendKind::Auto", "RateLimitBackendKind::Memory"),
     ("backend = \"auto\"", "backend = \"redis\""),
+    ("LivecellPlugin::with_config", "LivecellPlugin::limits"),
+    (
+        "ObjectStorePlugin::with_stores",
+        "ObjectStorePlugin::stores",
+    ),
+    ("LivecellAppCtx::require", "LivecellAppCtx::call"),
+    ("LivecellAppCtx::get", "LivecellAppCtx::call"),
+    ("account_error_of", "FlyAdmin"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

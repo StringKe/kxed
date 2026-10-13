@@ -186,7 +186,7 @@ impl From<ResourceError> for LiveError {
     }
 }
 
-/// Resource service 里对组件 API（例如 `LivecellAppCtx::require`）直接用 `?`。
+/// Resource service 里对返回 `LiveResult` 的组件 API 直接用 `?`；调用 kxed 能力的 `LivecellAppCtx::call` 另有自己的转换。
 /// 依赖故障与内部错误的原文不进通知，按 Fly 内置的「操作失败」显示。
 impl From<LiveError> for ResourceError {
     fn from(error: LiveError) -> Self {

@@ -79,7 +79,7 @@ async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), Ob
 
 其他操作（列举、复制、条件写）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
 
-依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::with_stores(stores)` 使用调用方构造的存储，不读 `object_store.s3.*`。
+依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::stores(stores)` 使用调用方构造的存储，不读 `object_store.s3.*`。
 
 ### 本机开发与测试
 
@@ -97,7 +97,7 @@ fn object_store_plugin(local_dev: bool) -> ObjectStorePlugin {
 }
 ```
 
-内存存储的对象随进程退出消失，多进程之间不共享，`signed_url` 返回 `ObjectStoreError::Unsigned`；只用于单进程开发与测试，部署用 `ObjectStorePlugin::new()`。它是进程内数据面 `object_store`：带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`；运行期才加入集群时写一次 warn。要把对象写到本机目录时，应用直接依赖与本 plugin 同版本的 `object_store`（当前 0.14，见仓库根 `Cargo.toml`）并打开它的 `fs` feature，用 `LocalFileSystem::new_with_prefix(dir)?` 构造后经 `ObjectStores::new(Arc::new(..))` 传给 `with_stores`；本 plugin 只编入 `aws` feature，不自带本地目录后端。版本不同时 Cargo 解析出两份 crate，`Arc<dyn ObjectStore>` 类型对不上，编译失败。本地目录后端没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`。
+内存存储的对象随进程退出消失，多进程之间不共享，`signed_url` 返回 `ObjectStoreError::Unsigned`；只用于单进程开发与测试，部署用 `ObjectStorePlugin::new()`。它是进程内数据面 `object_store`：带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`；运行期才加入集群时写一次 warn。要把对象写到本机目录时，应用直接依赖与本 plugin 同版本的 `object_store`（当前 0.14，见仓库根 `Cargo.toml`）并打开它的 `fs` feature，用 `LocalFileSystem::new_with_prefix(dir)?` 构造后经 `ObjectStores::new(Arc::new(..))` 传给 `stores`；本 plugin 只编入 `aws` feature，不自带本地目录后端。版本不同时 Cargo 解析出两份 crate，`Arc<dyn ObjectStore>` 类型对不上，编译失败。本地目录后端没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`。
 
 ```toml
 [dependencies]

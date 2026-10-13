@@ -14,8 +14,9 @@ impl LivecellPlugin {
         Self::with_runtime(LivecellRuntime::default())
     }
 
-    pub fn with_config(config: LivecellLimits) -> Result<Self, String> {
-        Ok(Self::with_runtime(LivecellRuntime::try_new(config)?))
+    /// 按给定的 page、连接与上传上限构造；上限不合法时返回原因。
+    pub fn limits(limits: LivecellLimits) -> Result<Self, String> {
+        Ok(Self::with_runtime(LivecellRuntime::try_new(limits)?))
     }
 
     /// 开了 `sdui` 时缺省装 SDUI 的通知渲染器，页面资产里已带它的样式；之后链式调用的 `notification_renderer` 覆盖它。

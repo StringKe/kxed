@@ -154,9 +154,9 @@ pub(super) fn check_tenant_id(id: &str) -> Result<(), AppErr> {
     Err(account_error_of(AccountError::InvalidName))
 }
 
-/// 直接持有 `AccountService` 的调用方把 `AccountError` 转成 `AppErr` 的同一张表；经 [`FlyAdmin`] 的调用不需要它。
-/// `AccountError` 自己的文案面向登录页，这里换成管理面的说法。
-pub fn account_error_of(error: AccountError) -> AppErr {
+/// [`FlyAdmin`] 与 `fly` 命令共用的 `AccountError` 到 `AppErr` 的表；`AccountError` 自己的文案面向登录页，这里换成管理面的说法。
+/// 密码被拒的最短长度只有 `FlyAdmin` 知道，所以它不对外公开。
+pub(crate) fn account_error_of(error: AccountError) -> AppErr {
     match error {
         AccountError::Denied => AppErr::not_found("the account does not exist"),
         AccountError::Conflict => {

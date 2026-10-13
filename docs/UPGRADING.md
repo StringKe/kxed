@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[livecell-one-way](#livecell-one-way) |
 
 ## dependency-patches
 
@@ -4214,7 +4214,7 @@ let admin = accounts.require_admin()?;
 let user = admin.create_user(account).await?;
 ```
 
-迁移：删掉经 `require_admin()` 调用之后的 `.map_err(account_error_of)`。并发开户时判断用户名占用，写 `error.code() == Some(USERNAME_TAKEN_CODE)`。`account_error_of` 保留，给直接持有 `AccountService` 的调用方用。
+迁移：删掉经 `require_admin()` 调用之后的 `.map_err(account_error_of)`。并发开户时判断用户名占用，写 `error.code() == Some(USERNAME_TAKEN_CODE)`。直接持有 `AccountService` 的调用方见 [livecell-one-way](#livecell-one-way)。
 
 ## account-error-variants
 
@@ -4955,3 +4955,34 @@ impl SessionBackend for MyStore {
 ```
 
 `create`、`save`、`delete` 同样改收 `key: SessionKey`。迁移：自定义 backend 用 `key.to_string()`（64 位小写十六进制）作存储键；直接调 `SessionStoreHandle::read` 的代码改为 `handle.read(SessionKey::of(&id), name)`。
+
+## livecell-one-way
+
+引入提交：Unreleased
+
+`LivecellAppCtx::get` 与 `LivecellAppCtx::require` 不再公开，页面动作调用 kxed 只写 `call`；`account_error_of` 不再公开；构造函数改名 `ObjectStorePlugin::with_stores` -> `stores`、`LivecellPlugin::with_config` -> `limits`。
+
+```bash
+rg -n 'app\.(get|require)\(\)|account_error_of|with_stores\(|LivecellPlugin::with_config\(' -g '*.rs'
+```
+
+改前：
+
+```rust
+let app = self.app.require()?;
+app.submit(task).await.map_err(live_error_of)?;
+admin.create_user(account).await.map_err(account_error_of)?;
+let objects = ObjectStorePlugin::with_stores(stores);
+let livecell = LivecellPlugin::with_config(limits)?;
+```
+
+改后：
+
+```rust
+self.app.call(|app| async move { app.submit(task).await }).await?;
+FlyAdmin::from(service.admin().ok_or(missing)?).create_user(account).await?;
+let objects = ObjectStorePlugin::stores(stores);
+let livecell = LivecellPlugin::limits(limits)?;
+```
+
+迁移：`call` 的失败在页面 `event` 里 `?` 成 `LiveError`，在 Fly Resource service 里 `?` 成 `ResourceError`，并按进程级窗口记错误码；经 `FlyAdmin` 的密码被拒报错会写出最短长度。
