@@ -4857,7 +4857,7 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 
 ## backend-explicit
 
-引入提交：Unreleased
+引入提交：`0b7150fe`（2026-10-13）
 
 `session.backend`、`cache.backend` 与 `security.rate_limit.backend` 删除取值 `auto`，缺省改为 `memory`。注册了 `RedisPlugin` 并设了 `redis.url` 不再让三者自动改用 Redis，要共享时显式写 `redis`（session 另可写 `database`）。缺连接池或缺 `SeaOrmPlugin` 时 `config check` 预检与启动报同一条错误；配置里仍写 `auto` 的在解析期报错，报错列出合法取值。三个枚举的 `Auto` 变体删除：`SessionBackendKind::Auto`、`CacheBackendKind::Auto`、`RateLimitBackendKind::Auto`。
 
@@ -4895,7 +4895,7 @@ backend = "redis"
 
 ## session-database-one-way
 
-引入提交：Unreleased
+引入提交：`0b7150fe`（2026-10-13）
 
 删除 facade feature `session-sqlite`、`session-postgres`、`session-mysql`，`SqlSessionStore` 与 `session.backend = "database"` 由 `session` 加任一 `seaorm-*` 打开。删除公开构造 `SessionPlugin::database()`，数据库 session 只剩 `SessionPlugin::new()` 加 `session.backend = "database"` 一种写法；组合 plugin 内嵌的数据库 store 改为隐藏入口 `SessionPlugin::embedded_database()`，只给 `FlyAccountPlugin::seaorm` 这类组合 plugin 使用。
 
@@ -4926,7 +4926,7 @@ App::new().plugin(SeaOrmPlugin::new()).plugin(SessionPlugin::new());
 
 ## session-key-digest
 
-引入提交：Unreleased
+引入提交：`0b7150fe`（2026-10-13）
 
 session store 与 Auth 认证记录只存 session id 的 SHA-256 摘要 `SessionKey`：SQL 的 `kxed_session_records.id`、Redis 的 `kxed:session:<SessionKey>` 与认证记录的 `cookie_id` 都是 64 位小写十六进制，record 字节里的 id 固定为 0，读库或备份外流时拼不出 cookie。`SessionBackend` 的 `create`、`save`、`load`、`delete` 第一个参数从 `&Id` 改为 `SessionKey`（`Copy`），`SessionStoreHandle::read` 第一个参数从 `&str` 改为 `SessionKey`。升级后现有 session 与 cookie 登录的认证记录全部失效，用户需重新登录；SQL 旧行由 create 时的过期清理分批删除，Redis 旧键按原到期时间过期；token 登录不受影响。
 
@@ -4958,7 +4958,7 @@ impl SessionBackend for MyStore {
 
 ## fly-seaorm-entry
 
-引入提交：Unreleased
+引入提交：`17ec81d3`（2026-10-13）
 
 Fly 账户由 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好：start 时用 `SeaOrmPlugin` 的连接与 `fly.accounts.totp_key`、`fly.accounts.totp_issuer`（缺省 `kxed`）构造 `SeaOrmAccountService`，`.panels(|ready| ..)` 回调拿到 `ready.accounts()` 与 `ready.connection()` 注册 Panel；账户 guard 缺省以当前租户的成员角色作 `GuardAccess`。fly-tenant 示例的 TOTP 密钥变量由 `KXED__FLY_TENANT__TOTP_KEY` 改为 `KXED__FLY__ACCOUNTS__TOTP_KEY`。
 
@@ -5006,7 +5006,7 @@ App::new()
 
 ## livecell-one-way
 
-引入提交：Unreleased
+引入提交：`c9e293cd`（2026-10-13）
 
 `LivecellAppCtx::get` 与 `LivecellAppCtx::require` 不再公开，页面动作调用 kxed 只写 `call`；`account_error_of` 不再公开；构造函数改名 `ObjectStorePlugin::with_stores` -> `stores`、`LivecellPlugin::with_config` -> `limits`。
 
@@ -5037,7 +5037,7 @@ let livecell = LivecellPlugin::limits(limits)?;
 
 ## fly-require-admin
 
-引入提交：Unreleased
+引入提交：`17ec81d3`（2026-10-13）
 
 删除 `FlyAccounts::admin()`（返回 `Option<FlyAdmin>`），它与 `AccountService::admin()`（返回 `Option<AccountAdminRef>`）同名而类型不同。管理面只经 `FlyAccounts::require_admin()` 取得，没有管理面的 service 返回 422。
 
@@ -5059,7 +5059,7 @@ let admin = accounts.require_admin()?;
 
 ## task-storage-database-default
 
-引入提交：Unreleased
+引入提交：`7003c0fc`（2026-10-13）
 
 `tasks.storage.url` 没写、开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）时，Task 存储改为业务库，原来落到工作目录下的 `kxed-tasks.sqlite`。`.within(&txn)` 因此不必把同一个 URL 写两遍。升级后 Task 表建在业务库里，`kxed-tasks.sqlite` 中未完成的 Task、Cron 计划与死信不会自动搬过去。显式写了 `tasks.storage.url` 的应用不受影响。沿用的业务库只在应用有 Task 声明或 durable 订阅者时打开，没有的应用（例如只用 SeaORM 与 Fly 的后台）不在业务库里建 Task 表、不多开连接池，也因此不能只靠 `database.url` 写 `emit(..).within(&txn)`。
 
@@ -5084,7 +5084,7 @@ export KXED__DATABASE__URL='postgres://app:secret@db/app'
 
 ## command-relative-sqlite
 
-引入提交：Unreleased
+引入提交：`7003c0fc`（2026-10-13）
 
 命令进程（`./app task ..`、`./app fly ..` 等）遇到相对路径的 SQLite，包括缺省 Task 存储文件和 `sqlite://app.sqlite` 这类 `database.url`，而该文件在当前工作目录下还不存在时，不再新建空库，以 69 退出，stderr 写出解析后的绝对路径与「回到服务进程工作目录或改成绝对路径」。原来 Task 存储写一条 warn 后对空库输出 `No dead letters.` 并以 0 退出，SeaORM 新建空库后报缺表。服务进程不变。
 
@@ -5108,7 +5108,7 @@ cd /srv/app && ./app task dead list
 
 ## cron-misfire-latest
 
-引入提交：Unreleased
+引入提交：`ee00dda3`（2026-10-13）
 
 持久 Cron 的缺省 misfire 由 `CronMisfire::CatchUp` 改为 `CronMisfire::Latest`，停机后只补最后一个到期 occurrence，与 Laravel scheduler 相同；账单、结算这类每期都要跑的计划显式写 `.with_misfire(CronMisfire::CatchUp)`。显式内存模式原来只接受 `CatchUp`、拒绝 `Latest`，现在只接受缺省 `Latest`（与不写相同），拒绝 `CatchUp` 与 `Skip`，错误仍是 `TriggerError::CronPolicyNeedsStorage`。启动 warn 只对显式 `CatchUp` 的高频 `App::cron` 写。持久模板里的 misfire 码改为 0=Latest、1=CatchUp、2=Skip：缺省计划的模板字节与内容 id 不变，已落库且不写策略的计划从此按 `Latest` 处理积压；原来显式写 `Latest` 落库的计划（码 1）读作 `CatchUp`。
 
@@ -5136,7 +5136,7 @@ App::new()
 
 ## dead-letter-replay-interrupted
 
-引入提交：Unreleased
+引入提交：`9f1b80b6`（2026-10-13）
 
 `DeadLetterReplay` 新增 `interrupted: Option<TaskControlError>`，JSON 多一个 `"interrupted": {"code", "message"}` 或 `null`。`requeue_dead_letters` 处理过任何条目之后遇到存储不可用、超时或停机，原来返回 `Err`，已重放的 `(旧 id, 新 TaskId)` 随之丢失；现在返回 `Ok`，`requeued` 与 `failed` 是已处理的部分，错误放在 `interrupted`，`next` 指向第一条没处理的死信，带它续跑不会重复重放。处理第一条之前就出错时仍返回 `Err`。`task dead retry --all` 输出已重放的对照与 `next` 后按该错误退出。`DeadLetterQuery` 实现 `Deserialize`（省略的字段取缺省值），HTTP 路由直接写 `Query<DeadLetterQuery>`。
 
@@ -5177,7 +5177,7 @@ loop {
 
 ## after-side-effect-failure
 
-引入提交：Unreleased
+引入提交：`2d2af600`（2026-10-13）
 
 `Result` 上的 `.after_side_effect()` 原来返回 `Result<T, AppErr>`，现在返回 `Result<T, SideEffectFailure>`。`SideEffectFailure` 在 `kxed::error`，prelude 也导出；它包着改写后的 `AppErr`，经 `From<SideEffectFailure> for AppErr` 转回，所以错误类型是 `AppErr` 的 `.after_side_effect()?` 不用改。`#[derive(CallFailure)]` 新增 `after_side_effect` 标注：只能用在 `class = indeterminate` 的变体上，每个枚举至多一个。单元变体会丢弃原错误，按状态码限频写一条 warn；元组变体 `Interrupted(SideEffectFailure)` 保留原错误，并随 Task 结果一起序列化。
 
@@ -5215,7 +5215,7 @@ ctx.emit(Charged { id }).await.after_side_effect()?;
 
 ## cron-catalog
 
-引入提交：Unreleased
+引入提交：`58a2e7a1`（2026-10-13）
 
 `cron list` 在全部存储后端都列出声明已删除的遗留计划，存储接口随之收窄。`CronStore::cron_catalog` 不再有默认实现，自定义存储必须实现它，返回 `Vec<StoredCronSchedule>`。请求 `CronCatalog { declared, only_declared, after, limit }` 改为 `CronCatalog { tasks, after, limit }`：`tasks` 为 `None` 时按 id 列全部 Active 计划；给出名字表时只列存储名字在其中的计划，不比对键与版本。`CronCatalogPage` 与它的 `covers_undeclared` 删除。`CronSchedulePage` 删除 `undeclared_listed`，遗留计划总在列表里，`cron list` 不再输出「按声明枚举」的 note。`TaskService::cron_schedule_page` 与 `cron_schedules_named` 给出声明名或别名时也列出按别名存下的计划，行的 task 列写主名；`cron_schedule_page` 收到未注册的名字时按存储名列遗留计划，存储里也没有时才返回 `CronReadError::UnknownTask`。
 
@@ -5245,7 +5245,7 @@ fn cron_catalog(&self, request: CronCatalog) -> TaskFuture<'_, Result<Vec<Stored
 
 ## auth-prune-limit
 
-引入提交：Unreleased
+引入提交：`f9575048`（2026-10-13）
 
 `auth prune` 删除 `--limit`：一次至多清 10000 条（`kxed::command::MAX_RUN_ROWS`），输出 `pruned` 与 `more`，`more` 为 `true` 时重跑同一条命令接着清。批量删除不报告剩余数，`more` 表示停在上界、可能还有，刚好清完 10000 条时重跑一次得到 `pruned` 0 与 `more` false；`task dead purge --all` 按游标判定，`more` 为 `true` 时确有剩余。仍带 `--limit` 的调用以 64 退出。
 
@@ -5267,7 +5267,7 @@ while ./app --json auth prune | jq -e '.more' >/dev/null; do :; done
 
 ## auth-token-default-abilities
 
-引入提交：Unreleased
+引入提交：`7ba838bf`（2026-10-13）
 
 `LoginOptions::default()` 的 `abilities` 由空表改为 `["*"]`：缺省签出的 token 带账户的全部角色与权限，与 Laravel Sanctum 的 `createToken` 相同。原来缺省 token 不带任何角色与权限，`require_role`、`require_permission` 一律 403，并按 guard 写一条 `token has no abilities` 的 warn；这条 warn 已删除。显式写空表的 token 仍什么都不放行，`AuthSessions::allows` 对按缺省选项签出的 token 与 session 返回 true。
 
@@ -5295,7 +5295,7 @@ let issued = sessions.issue_token(principal, options).await?;
 
 ## router-layer
 
-引入提交：Unreleased
+引入提交：`2ec097eb`（2026-10-13）
 
 顶层 `Router` 新增 `layer(..)`。中间件在顶层、组与单条路由上都写 `layer`：包住所在的整个范围，与写在哪一行无关，同一范围的多个 `layer` 按书写顺序执行，外层范围先执行；未匹配的请求、`fallback`、plugin 路由与 WebSocket 路由不经过它。与组相同，写了顶层 `layer` 的路由表里不能再登记 WebSocket 路由（含 `App::ws`），也不能没有 HTTP 路由，两者都是启动错误；同时要 WebSocket 与全局中间件时把 HTTP 路由和 `layer` 放进 `group("", ..)`。原来的 `map_axum(|routes| routes.layer(..))` 只包住调用时已登记的路由，换成顶层 `layer` 后写在任何位置都包住全部业务 HTTP 路由。`Router::route` 的第二个参数由 `MethodRoute` 改为 `impl IntoMethodRoute`（只有 `MethodRoute` 实现），传入 axum `MethodRouter` 的编译错误由 E0308 变为 E0277，note 写出改法。手写的按角色放行中间件换成 `kxed::access::require_role(..)` 或 `require_permission(..)`。
 
@@ -5338,7 +5338,7 @@ App::new().routes(|router| {
 
 ## event-publishing
 
-引入提交：Unreleased
+引入提交：`2ec097eb`（2026-10-13）
 
 `broadcast(topic, event)` 在 `AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 等全部上下文上改为返回 future，与 `emit`、`push` 同一写法 `.await?`，`.await` 时才投递，不等远端确认，结果仍是 `Result<(), BroadcastError>`。`ctx.broadcast(..)?;` 编译失败；`let _ = ctx.broadcast(..);` 能编译但不再投递（clippy 的 `let_underscore_future` 会指出），改成 `let _ = ctx.broadcast(..).await;`。
 
@@ -5374,7 +5374,7 @@ async fn refresh(_event: CacheInvalidated) {
 
 ## undispatched-command-exit
 
-引入提交：Unreleased
+引入提交：`d0c788f3`（2026-10-13）
 
 `#[kxed::main]` 记下命令行，`run()` 与 `supervise()` 据此分发命令。`main` 写成 `#[tokio::main]` 等其他形式的 binary 不分发命令：以前带着本 App 的命令运行（`./app task dead list`）时只写一条 warn，然后启动服务；现在不启动服务，stderr 写 `error: "task" is a command of this app, but main is not declared with #[kxed::main] ...`，`supervise()` 返回 `kxed::app::Exit { code: 64 }`，进程以 64 退出。命令行首词不是本 App 的命令时照常启动服务。
 
@@ -5404,7 +5404,7 @@ async fn main() -> kxed::Result<()> {
 
 ## command-registration-codes
 
-引入提交：Unreleased
+引入提交：`eb088c3a`（2026-10-13）
 
 `auth sessions`、`auth revoke`、`auth prune` 的 `--guard` 写了没声明的 guard 时，按名字写错处理，与 `task`、`search` 一致：以前是 422、没有 code、退出 1，现在是用法错误、退出 64，`--json` 的 code 是 `usage`，消息列出已声明的 guard。命令需要的登记缺失时仍是 422、退出 1，现在带稳定 code：缺 `AuthPlugin` 发布的 guard 表是 `auth_guards_not_registered`，guard 已声明但没有 AuthStore 是 `auth_store_not_registered`，`session stat` 缺 `SessionPlugin` 的存储是 `session_store_not_registered`，`fly` 命令缺 `FlyAccounts` 是 `fly_accounts_not_registered`。
 
@@ -5431,7 +5431,7 @@ esac
 
 ## implicit-environment-release
 
-引入提交：Unreleased
+引入提交：`fdb6dec7`（2026-10-13）
 
 [implicit-environment-overlay](#implicit-environment-overlay) 的检查以前只在业务端口离开回环时生效。应用绑 `127.0.0.1`、由同机 Caddy 或 NGINX 对外时，漏设 `KXED_ENV` 的进程会静默读到 local overlay：cookie 不带 `Secure`，限流按代理 IP 共用一个桶。现在 release 构建（`cargo build --release`）的公开连接进程只要没设 `KXED_ENV` 而读到缺省环境的 overlay，预检与启动都失败，错误以 `this release build serves public connections while KXED_ENV is unset` 开头。`cargo run` 的 debug 构建不变；后台进程（`server.public.enabled = false`）与命令进程不受影响。
 
@@ -5456,7 +5456,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:8080
 
 ## preflight-without-config-repository
 
-引入提交：Unreleased
+引入提交：`dbec2b32`（2026-10-13）
 
 直接使用 `PluginManager`、没有经 `provide_framework_state` 注入 `ConfigRepository` 的自建 host，以前在 build 前跳过 `Plugin::check_config` 与 `process_local_surfaces`，被 `check_config` 拒绝的配置照样启动。现在按只有缺省值的配置（不读文件、dotenv 与进程环境）执行这一步，拒绝缺省值的 plugin 会让 `build` 以配置错误失败。缺仓库时 `PluginBuild::process_local_probe()` 与 `PluginRun::process_local_probe()` 也返回这份缺省配置，不再报缺 state。facade 的 `App` 与 `PluginHarness` 都注入了仓库，不受影响。
 
@@ -5483,7 +5483,7 @@ manager.boot().await?;
 
 ## seaorm-from-connection-identity
 
-引入提交：Unreleased
+引入提交：`aef5b516`（2026-10-13）
 
 `SeaOrmPlugin::from_connection(pool)` 在 ready 时比对交进来的池与按 `database.url` 新建的复查池是否连着同一个库（PostgreSQL 比 `current_database()`，MySQL 与 TiDB 比 `DATABASE()`，SQLite 比主库文件路径），不一致时以配置错误启动失败（退出码 78），错误文本是 `database: the pool given to SeaOrmPlugin::from_connection and database.url are not the same database`。以前这种配置能启动，但 readiness、`require_writable` 与 SQLite 内存库判定作用在 `database.url` 那个库上，业务库不可用时 readiness 仍是绿的。
 
