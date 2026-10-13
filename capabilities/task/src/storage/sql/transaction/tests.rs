@@ -34,6 +34,7 @@ pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
         actor: Actor::system(),
         priority: crate::TaskPriority::Normal,
         trace: None,
+        exclusive: None,
     }
 }
 
@@ -204,6 +205,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
             actor: Actor::system(),
             priority: crate::TaskPriority::Normal,
             trace: None,
+            exclusive: None,
         })
         .await
         .unwrap();

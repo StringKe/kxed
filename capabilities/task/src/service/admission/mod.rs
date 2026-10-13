@@ -40,7 +40,7 @@ impl TaskService {
             payload,
         } = prepared;
         #[cfg(feature = "testing")]
-        let recorded = payload.clone();
+        let recorded = timing.recorded(T::NAME, &payload, &options);
         let handle = match self.inner.durable.get() {
             Some(durable) => {
                 self.submit_stored::<T>(durable, payload, timing, options, actor)
@@ -78,7 +78,7 @@ impl TaskService {
             }
         };
         #[cfg(feature = "testing")]
-        crate::testing::submitted(T::NAME, &recorded);
+        crate::testing::submitted(&recorded);
         Ok(handle)
     }
 
@@ -101,6 +101,9 @@ impl TaskService {
             .ok_or(TaskSubmitError::NoExecutor)?;
         let timing = Timing::new(trigger, &options, &self.inner.settings)?;
         let durable = self.inner.durable.get().is_some();
+        if !durable && options.exclusive().is_some() {
+            return Err(crate::TaskOptionsError::ExclusiveNeedsStorage.into());
+        }
         if durable
             && T::MODE == crate::TaskMode::Normal
             && !self

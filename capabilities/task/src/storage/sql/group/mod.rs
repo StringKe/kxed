@@ -75,7 +75,7 @@ struct State {
 enum Write {
     /// 最后一项是调用方的期限。
     Admit(
-        TaskAdmission,
+        Box<TaskAdmission>,
         Stamp,
         Reply<TaskId>,
         Arc<AtomicU8>,
@@ -177,7 +177,7 @@ impl SqlTaskStore {
         let state = Arc::new(AtomicU8::new(QUEUED));
         self.enqueue(
             group,
-            Write::Admit(task, by, reply, state.clone(), deadline),
+            Write::Admit(Box::new(task), by, reply, state.clone(), deadline),
         )?;
         let waiting = Waiting(state);
         let result = match deadline {

@@ -334,7 +334,11 @@ SQLite 把 LIMIT 写成字面量，因为绑定的 LIMIT 参数每次换值都�
 
 声明过滤与 Cron 扫描的排除条件按平衡树组合，表达式深度随条数对数增长，1024 个声明或 1024 条排除都在 SQLite 的 `SQLITE_MAX_EXPR_DEPTH`（1000）以内。领取窗口的 8 个分支各绑定一次全部声明，声明上限 `MAX_STORE_DECLARATIONS`（1024）让单条语句约 2.5 万个绑定参数，低于 SQLite 3.32 起的 32766 与 PostgreSQL、MySQL 的 65535；声明之外的命名空间、游标与 child 排除条件另有余量，编译期断言保证分支数乘声明上限不超过 SQLite 上限减 4096。
 
-`SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列；`kxed_task_records` 另有 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained`、`dead_unix_millis` 与 `priority` 六个 `BIGINT NOT NULL DEFAULT 0` 列，分别保存最近一次检查点的租约代次、attempt、写序号、无法解释的领取次数、进入死信的数据库时刻与优先级码（0 即 Normal）。默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。迁移不删除已有数据；已有表缺少审计列或这六个整数列时只追加这些列（整数列只探测是否存在，不比对类型），先补列再补建建在这些列上的后加索引，不改动其他列和已有索引；已有表上的 due 索引保持旧的列序，领取结果不变，只是 Scheduled 积压的扫描不按优先级分段；审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行 DDL。`health().await` 检查数据库时钟、表访问和记录格式。
+`SqlTaskStore::migrate(&database, actor_id).await` 建立 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 及其索引，每张表带九个审计列；`kxed_task_records` 另有 `cp_generation`、`cp_attempt`、`cp_sequence`、`unexplained`、`dead_unix_millis`、`priority` 与 `exclusive_mode` 七个 `BIGINT NOT NULL DEFAULT 0` 列，分别保存最近一次检查点的租约代次、attempt、写序号、无法解释的领取次数、进入死信的数据库时刻、优先级码（0 即 Normal）与互斥处置方式（0 是 `Queue`，1 是 `Skip`），以及可空列 `exclusive_key VARCHAR(128)`（互斥键）。`migrate` 还建立共享控制表 `kxed_task_control`，见「队列控制与互斥键」一节。
+
+默认 assembly 通过 `connect` 完成初始化，支持多个进程同时首次启动。使用应用管理连接时，由应用在注入前调用 `migrate`。
+
+迁移不删除已有数据；已有表缺少审计列或这些后加列时只追加这些列（整数列只探测是否存在，不比对类型），先补列再补建建在这些列上的后加索引，不改动其他列和已有索引；已有表上的 due 索引保持旧的列序，领取结果不变，只是 Scheduled 积压的扫描不按优先级分段；审计列类型与 `actor_id` 不符时返回 `SchemaMismatch`，不执行 DDL。`health().await` 检查数据库时钟、表访问和记录格式。
 
 `kxed_task_records` 在主键 `(id, namespace)` 之外有以下索引，格式索引只在 SQLite 与 PostgreSQL 上建：
 
@@ -560,6 +564,27 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 `TaskAdmission::priority` 随记录持久化，`claim` 在同一批声明内先返回高优先级，同级按 `due_unix_millis` 与 TaskId。自定义实现须保持这一顺序，否则 dispatcher 会先执行低优先级任务。队列分组只在进程内生效：dispatcher 为本进程消费的每个队列各发一次 `claim`，声明列表只含这个队列的类型，存储不保存队列名。
 
+## 队列控制与互斥键
+
+队列暂停、并发覆盖与应用维护状态是共享控制行，主键是 namespace 加 `(kind, name)`，经 `TaskStore::control_rows`、`put_control` 与 `delete_control` 读写。SQL 存在 `kxed_task_control`（`namespace`、`kind`、`name`、`state`、`until_unix_millis`、`payload`）；Redis/Valkey 的键见 [REDIS.md](REDIS.md)。`until_unix_millis` 按存储时钟写入，0 表示不过期，读取只返回未到期的行；到期的 SQL 行随 `prune` 删除，Redis 行在读取时删除。缺省实现没有共享控制面：`control_rows` 返回空，写入返回 `UnsupportedBackend`，包装存储要转发这三个方法。
+
+| kind | name | state | payload |
+| --- | --- | --- | --- |
+| `QueuePause`（1） | 队列名 | 1 | 空 |
+| `QueueConcurrency`（2） | 队列名 | 覆盖后的并发数 | 空 |
+| `Maintenance`（3） | `app` | 0 | 维护参数的编码，由 `TaskService::maintenance` 解释 |
+
+每个进程按 `storage_poll_interval` 读一次控制行并应用到本机队列计数器，写入方在写入后立即应用。暂停的队列不再领取、不再开始执行，已在执行的照常完成；读取失败时保持上一次应用的状态，存储不可用不会让暂停的队列恢复领取。
+
+`TaskAdmission::exclusive` 随记录持久化。同一 namespace 内同键的记录同一时刻至多一条持有租约在执行：
+
+| 后端 | 占用的落点 | 领取时的判定 |
+| --- | --- | --- |
+| SQL | `kxed_task_control` 里 kind 4、name 为键的一行，`payload` 是持有者 TaskId，`state` 是它的租约 generation，`until_unix_millis` 随租约续期 | 领取条件排除键被别的记录占用的候选；领到租约后逐条用一条条件 UPDATE（或首次 INSERT 后读回）取占用，没取到的 `Queue` 记录立即交还租约，`Skip` 记录放进 `ClaimedTasks::skipped` |
+| Redis/Valkey | `:exclusive` Hash，field 是键，值记持有者与它的租约到期时刻 | 领取脚本在同一次执行里判定并写入占用，被占用的 `Queue` 候选留在 ready 集合里，`Skip` 候选写租约后放进 `skipped` |
+
+占用随结算与交还删除，随续租延长；持有者崩溃或停止续租时占用在它的租约到期后让出。`claim` 不带 `skipped`，被跳过的记录在那里交还租约；dispatcher 用 `claim_rounds`，持 `skipped` 的租约把它们结算为 `Cancelled`，handler 不运行。SQL 的 `exclusive_key` 列没有索引：领取条件按控制表主键查占用，不按记录表的键查找。
+
 ## GraphStore 协议
 
 `GraphStore` 保存 TaskService 图协调器的状态。`open_graph` 在有效 root 租约内冻结 mode、子任务声明、结果容量、图容量、并发上限和重排窗口。后续执行者读取原容量；mode、子任务声明或结果编码合同改变时返回 `IdempotencyConflict`。图归属同时包含 root TaskId 和 incarnation。
@@ -643,11 +668,11 @@ Map 汇总和 Reduce 按 ordinal 读取最多 64 条子结果。预取先从同�
 
 ## 降级与回退
 
-新版本在已有表上追加的四个整数列有默认值，旧 binary 不读也不写它们：旧进程写检查点时不更新 `cp_*`，新进程按代次比较，换租约后重新计，混跑期间旧进程的检查点不受倒退保护，`unexplained` 计数也只由新进程累加。结果信封新增的 `FailedNotExecuted`、`FailedIndeterminate` 与 `FailedUnreadable` 变体追加在尾部，旧 binary 读到这三种结果时解码失败，按 `ResultReadError::Codec` 返回；回退前应等这类终态过了 `result_ttl`。`dead_unix_millis` 与 `priority` 两列同样有默认值；旧 binary 领取时不看 `priority`，读到状态码 11 的死信记录按 `CorruptRecord` 处理，回退前应清理死信（`purge_dead` 后等宽限期回收）。记录格式 `format_version` 没有变化；将来升级格式时，旧 binary 的健康检查对新格式返回 `CorruptRecord` 并拒绝启动，回退窗口以新格式记录全部回收为界。
+新版本在已有表上追加的四个整数列有默认值，旧 binary 不读也不写它们：旧进程写检查点时不更新 `cp_*`，新进程按代次比较，换租约后重新计，混跑期间旧进程的检查点不受倒退保护，`unexplained` 计数也只由新进程累加。结果信封新增的 `FailedNotExecuted`、`FailedIndeterminate` 与 `FailedUnreadable` 变体追加在尾部，旧 binary 读到这三种结果时解码失败，按 `ResultReadError::Codec` 返回；回退前应等这类终态过了 `result_ttl`。`dead_unix_millis` 与 `priority` 两列同样有默认值；旧 binary 领取时不看 `priority`，读到状态码 11 的死信记录按 `CorruptRecord` 处理，回退前应清理死信（`purge_dead` 后等宽限期回收）。`exclusive_key` 与 `exclusive_mode` 两列和 `kxed_task_control` 表只由新 binary 读写：混跑期间旧进程照常领取带互斥键的记录，不查也不取占用，同键的记录可能在旧进程上与新进程并行执行，队列暂停与并发覆盖也只在新进程上生效；依赖互斥的提交等全部进程升级后再用。回退时旧 binary 不认识这两列与控制表，记录照常领取，控制表留着无害。记录格式 `format_version` 没有变化；将来升级格式时，旧 binary 的健康检查对新格式返回 `CorruptRecord` 并拒绝启动，回退窗口以新格式记录全部回收为界。
 
 ## 备份与恢复
 
-需要一起备份的表是 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs` 与 `kxed_task_graph_children`，必须取同一时刻的一致快照，否则图关联与子任务记录可能互相缺失，健康检查或领取会按 `CorruptRecord` 隔离。恢复后租约按数据库时钟判断：快照里仍持有租约的记录在租期到期后由任一进程接管，按接管计一次 attempt；`due` 已过的 Scheduled 记录与 Cron 积压在恢复后立即领取，Cron 积压按计划的 misfire 策略补跑、合并或跳过，每轮推进量受 `cron_catch_up_limit` 约束。恢复把检查点退回到快照时刻，快照之后已经执行过的 attempt 会再执行一次，外部副作用仍须幂等。Redis/Valkey 用 AOF 或 RDB 恢复，同样只保证恢复到的那一刻的一致性，见 [REDIS.md](REDIS.md)。
+需要一起备份的表是 `kxed_task_records`、`kxed_cron_schedules`、`kxed_cron_occurrences`、`kxed_task_graphs`、`kxed_task_graph_children` 与 `kxed_task_control`，必须取同一时刻的一致快照，否则图关联与子任务记录可能互相缺失，健康检查或领取会按 `CorruptRecord` 隔离。恢复后租约按数据库时钟判断：快照里仍持有租约的记录在租期到期后由任一进程接管，按接管计一次 attempt；`due` 已过的 Scheduled 记录与 Cron 积压在恢复后立即领取，Cron 积压按计划的 misfire 策略补跑、合并或跳过，每轮推进量受 `cron_catch_up_limit` 约束。恢复把检查点退回到快照时刻，快照之后已经执行过的 attempt 会再执行一次，外部副作用仍须幂等。Redis/Valkey 用 AOF 或 RDB 恢复，同样只保证恢复到的那一刻的一致性，见 [REDIS.md](REDIS.md)。
 
 ## 扩容预期
 

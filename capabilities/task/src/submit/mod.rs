@@ -1,4 +1,5 @@
 use crate::contract::TaskFuture;
+use crate::storage::{Exclusive, ExclusiveMode};
 use crate::{
     CancellationToken, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskAffinity, TaskHandle,
     TaskOptions, TaskPriority, TaskService, TaskSpec, TaskSubmitError,
@@ -39,6 +40,7 @@ pub struct Submit<'a, T> {
     service: Option<Arc<TaskService>>,
     pending: Pending<T>,
     key: Option<String>,
+    exclusive: Option<(String, ExclusiveMode)>,
     admit: Option<Admit<'a, T>>,
     running: Option<Submitted<'a, T>>,
 }
@@ -62,8 +64,10 @@ impl<T> Drop for Pending<T> {
 
 impl<'a, T: TaskSpec> Submit<'a, T> {
     pub(crate) fn new(service: Option<Arc<TaskService>>, task: T) -> Self {
+        let exclusive = task.exclusive_key();
         Self {
             service,
+            exclusive: exclusive.map(|key| (key, ExclusiveMode::Queue)),
             pending: Pending {
                 task: T::NAME,
                 admission: Some(Admission {
@@ -91,6 +95,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
             service: self.service,
             pending: self.pending,
             key: self.key,
+            exclusive: self.exclusive,
             admit: Some(Box::new(
                 move |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'c, T> {
                     Box::pin(async move {
@@ -147,6 +152,13 @@ impl<T> Submit<'_, T> {
     /// 键可有可无时用，例如客户端可选的 `Idempotency-Key` 头：`None` 等于不设键，链式写法不必拆开。
     pub fn maybe_key(mut self, key: Option<impl Into<String>>) -> Self {
         self.key = key.map(Into::into);
+        self
+    }
+
+    /// 同键的 Task 同一时刻至多执行一条，对共用 Task 存储的全部进程生效；覆盖 `#[task(exclusive = ..)]` 声明的键。
+    /// `Queue` 让后到的这一条等同键的那一条结束，`Skip` 让它在轮到执行时直接以 `Cancelled` 结束。需要持久 Task 存储。
+    pub fn exclusive(mut self, key: impl Into<String>, mode: ExclusiveMode) -> Self {
+        self.exclusive = Some((key.into(), mode));
         self
     }
 
@@ -213,12 +225,9 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
                 else {
                     unreachable!("Submit keeps its admission until the first poll starts it")
                 };
-                this.running.insert(start(
-                    this.service.take(),
-                    this.key.take(),
-                    admission,
-                    admit,
-                ))
+                let keys = (this.key.take(), this.exclusive.take());
+                this.running
+                    .insert(start(this.service.take(), keys, admission, admit))
             }
         };
         running.as_mut().poll(cx)
@@ -227,7 +236,7 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
 
 fn start<'a, T>(
     service: Option<Arc<TaskService>>,
-    key: Option<String>,
+    (key, exclusive): (Option<String>, Option<(String, ExclusiveMode)>),
     mut admission: Admission<T>,
     admit: Admit<'a, T>,
 ) -> Submitted<'a, T>
@@ -237,14 +246,18 @@ where
     let Some(service) = service else {
         return Box::pin(std::future::ready(Err(TaskSubmitError::Closed)));
     };
+    let keys = key.map(IdempotencyKey::new).transpose().and_then(|key| {
+        let exclusive = exclusive.map(|(key, mode)| Exclusive::new(key, mode));
+        Ok((key, exclusive.transpose()?))
+    });
+    let (key, exclusive) = match keys {
+        Ok(keys) => keys,
+        Err(error) => return Box::pin(std::future::ready(Err(error.into()))),
+    };
+    let mut options = std::mem::take(&mut admission.options).with_exclusive(exclusive);
     if let Some(key) = key {
-        match IdempotencyKey::new(key) {
-            Ok(key) => {
-                let options = std::mem::take(&mut admission.options);
-                admission.options = options.with_idempotency_key(key);
-            }
-            Err(error) => return Box::pin(std::future::ready(Err(error.into()))),
-        }
+        options = options.with_idempotency_key(key);
     }
+    admission.options = options;
     admit(service, admission)
 }

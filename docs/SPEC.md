@@ -246,7 +246,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 类别 | 名字 |
 |---|---|
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
-| 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
+| 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`ExclusiveMode`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxCrypto`（`ctx.crypto()`、`ctx.signer()`）、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `cache`、`http-client`、`i18n`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`） |
 | 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::crypto` 的 `Cookies`、`Cookie` 与 `require_signature`（校验签名 URL 的 layer），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
 
@@ -1607,7 +1607,8 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `commit_unknown` |
 | 控制超时，操作可能已生效 | 504 | `task_timeout` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |
-| 请求给出的 trigger、分页参数、key、幂等键、亲和 key、截止时刻或 id 文本非法 | 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_deadline`、`task_invalid_id` |
+| 请求给出的 trigger、分页参数、key、幂等键、亲和 key、互斥键、截止时刻或 id 文本非法 | 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_exclusive_key`、`task_invalid_deadline`、`task_invalid_id` |
+| 队列控制的队列名、并发或暂停时长不合规，维护参数过长（第 7.11 节） | 400 | `task_invalid_queue_control` |
 | 幂等冲突、已取消 | 409 | `task_idempotency_conflict`、`task_cancelled`、`task_map_duplicate_key`、`task_map_sealed` |
 | 记录从未存在、已回收或类型不符 | 404 | `task_not_found` |
 | 结果已过保留期，记录仍在宽限期内 | 410 | `task_result_expired` |
@@ -1906,6 +1907,14 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 优先级是 `TaskPriority::{High, Normal, Low}`：声明处 `#[task(priority = "..")]` 给缺省值，`.priority(..)` 覆盖单次提交，不进入幂等指纹。Cron occurrence 只用声明的优先级。领取顺序见第 7.7 节。
 
 队列分组由 `#[task(queue = "name")]` 声明，声明过的队列自动存在，不需要配置；最多 16 个队列（`MAX_TASK_QUEUES`），声明缺省落在 `default`（`DEFAULT_TASK_QUEUE`）。未单独配置的队列并发取 `tasks.queues.default_concurrency`，`default` 队列未配置时只受 `tasks.concurrency` 约束；`tasks.queues.<name>.{concurrency, consume}` 单独调整某个队列，配置了却没有任何声明的队列名启动失败，用来拦拼写错误，键与缺省值见 [配置参考](CONFIGURATION.md)。同队列的 Normal Task 在本进程（含入站远端执行）同时执行不超过 `concurrency` 个，名额用尽时其他队列照常执行。持久模式下每个消费的队列一条领取 lane；`consume = false` 的进程不从存储领取该队列，本机提交与入站远端执行仍受该队列的并发约束；亲和入站执行在队列名额满时按 `Busy` 拒绝。
+
+运行期队列控制：`TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 写共享控制行，共用 Task 存储的每个进程按 `tasks.storage.poll_interval` 读回并应用，写入方立即生效。暂停的队列不再领取、不再开始执行，在执行的照常完成；带期限的暂停按存储时钟到期；并发覆盖是每个进程各自的上限，范围 1..=`tasks.concurrency`。`queue_states()` 返回每个队列的 `QueueState`。名字不属于任何声明或配置的队列时返回 `QueueControlError::UnknownQueue`，取值越界时返回 `InvalidConcurrency` 或 `InvalidDuration`，HTTP 均为 400 `task_invalid_queue_control`。显式内存模式的控制只在本进程生效。
+
+按键互斥：`ctx.submit(t).exclusive(key, ExclusiveMode::Queue | ExclusiveMode::Skip)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），提交处的 `.exclusive(..)` 覆盖声明。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；`Queue` 的后来者等前一条结束，`Skip` 的后来者在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。键是 1..=128 字节（`MAX_EXCLUSIVE_KEY_BYTES`）的可见 ASCII，不合规返回 `TaskOptionsError::InvalidExclusiveKey`（400 `task_invalid_exclusive_key`）；显式内存模式看不到其他进程在执行什么，返回 `TaskOptionsError::ExclusiveNeedsStorage`（500 `task_internal`）。Cron occurrence 不带互斥键，键不进入幂等指纹。
+
+失败留存预检：设了重试（`max_attempts > 1`）的 Normal Task，有持久存储却没写 `dead_letter` 时，或重试策略不是 `idempotent()` 档时，`config check` 与启动各写一条 warn 列出声明名；缺省值不变。
+
+维护状态：`TaskService::maintenance()` 与 `set_maintenance(Some(Maintenance { retry_after_secs, secret, message }) | None)` 读写共享控制行，供 HTTP 维护入口读取，不影响 Task、Cron 与队列领取；参数编码后超过控制行上限时返回 `QueueControlError::MaintenanceTooLarge`。
 
 ### 7.12 跨进程名字与改名
 

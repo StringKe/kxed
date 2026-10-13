@@ -15,7 +15,7 @@ impl Record {
     pub(super) fn install() -> Self {
         let submitted = Entries::default();
         let emitted = Entries::default();
-        kxed_task::testing::record_submissions(Some(recorder(&submitted)));
+        kxed_task::testing::record_submissions(Some(submission_recorder(&submitted)));
         kxed_event::testing::record_emissions(Some(recorder(&emitted)));
         Self { submitted, emitted }
     }
@@ -40,10 +40,17 @@ impl Drop for Record {
     }
 }
 
-fn recorder(entries: &Entries) -> kxed_task::testing::SubmissionRecorder {
+fn recorder(entries: &Entries) -> kxed_event::testing::EmissionRecorder {
     let entries = entries.clone();
     Arc::new(move |name: &'static str, payload: &Bytes| {
         lock(&entries).push((name, payload.clone()));
+    })
+}
+
+fn submission_recorder(entries: &Entries) -> kxed_task::testing::SubmissionRecorder {
+    let entries = entries.clone();
+    Arc::new(move |submitted: &kxed_task::testing::Submitted| {
+        lock(&entries).push((submitted.name, submitted.input.clone()));
     })
 }
 

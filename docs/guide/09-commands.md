@@ -130,6 +130,9 @@ order  7
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信；`--all` 一次至多读 10000 行，没读完时结果带 `next`，用 `--all --after <next>` 续读 |
 | `task dead retry <id>…`、`task dead retry --all [--name <task>] [--after <cursor>]` | 重放死信，id 与 `--all` 二选一；输出 `old_id`、`new_id`、`error`，`--json` 是 `{items, next}`；`--all` 一次至多处理 10000 条，没处理完时带 `next`，用 `--all --after <next>` 接着跑；有一条没能重放时已重放的照常列出，命令以 1 退出；被存储错误打断时先输出已重放的行，再报错并按该错误退出（存储不可用是 69） |
 | `task dead purge <id>…`、`task dead purge --all [--name <task>]` | 清除死信，id 与 `--all` 二选一；破坏性命令；`--all` 一次至多清 10000 条，输出 `purged` 与 `more`，`more` 为 `true` 时重跑同一条命令接着清；被存储错误打断时先输出已清除的条数，再报错并按该错误退出 |
+| `task queue pause <name> [--for <duration>]` | 暂停一个队列，各进程在一个轮询间隔内停止领取与开始执行它的 Task，在执行的照常完成；`--for` 写 `90s`、`10m`、`2h30m`，到期自动恢复 |
+| `task queue resume <name>` | 恢复一个暂停的队列 |
+| `task queue list` | 列出队列的暂停状态、到期时刻与并发；`configured`、`consume`、`running` 描述执行命令的进程 |
 | `cron list [--task <name>] [--limit <n>] [--after <id>]`、`cron run <name>` | 按计划 id 分页列出计划与下次触发时刻，`status` 是 `undeclared` 的计划属于本 binary 已经没有声明的 Task，`--json` 是 `{items, next}`；`--task` 接受声明名、别名（按别名存下的计划也列出，task 列写主名）与遗留计划存下的名字；`cron run` 的实参是计划 id、`<task>/<name>` 或计划名，立即提交一次，不推进游标，`<task>` 也可以是遗留名，裸计划名只在有声明的计划里找 |
 | `stat` | Task 存储的统计：积压、死信与 Cron 三段各自读取，某一段失败时其余段照常输出，命令以 1 退出，原因在 stderr 的 `note:` 行，`--json` 下在 `errors` 数组。Redis 存储下积压与死信的普查逐条读记录，耗时随记录数增长，受 `tasks.storage.startup_timeout`（缺省 10s）约束 |
 | `stat --remote [<host:port>]…` | 读运行中进程 management 端口的 `/stat`，可写多次，不带值时取本机的服务进程；每节点一行，`--json` 是 `{nodes, total}` |
@@ -158,7 +161,7 @@ order  7
 
 `--env`、`-v` 与 `-vv` 对 `serve` 同样生效，`-v` 盖过 `RUST_LOG`；`--json` 与 `--color` 只作用于命令的结果，用在 `serve` 上以 64 退出。
 
-名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`、`auth sessions/revoke/prune --guard`）以 64 退出并列出可选名字，不输出空表；存储里确有记录的遗留名不算写错。
+名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`task queue pause/resume` 的队列名、`cron list --task`、`config show`、`auth sessions/revoke/prune --guard`）以 64 退出并列出可选名字，不输出空表；存储里确有记录的遗留名不算写错。
 
 列表类分页命令的 `--limit` 都是缺省 64、最多 256；结果带 `next` 时把它传给 `--after`，没有 `next` 就是读完了。
 

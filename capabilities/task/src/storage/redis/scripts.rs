@@ -38,6 +38,7 @@ pub(super) static GRAPH: Script = enveloped!(include_str!("scripts/graph.lua"));
 pub(super) static CRON: Script = enveloped!(include_str!("scripts/cron.lua"));
 pub(super) static PRUNE: Script = enveloped!(include_str!("scripts/prune.lua"));
 pub(super) static DEAD: Script = enveloped!(include_str!("scripts/dead.lua"));
+pub(super) static CONTROL: Script = enveloped!(include_str!("scripts/control.lua"));
 pub(super) static CLOCK: Script = enveloped!("return now");
 
 /// xtask db-outage 按这条字面量统计回复错位，改动时同步 `tools/xtask/src/db_outage/observe.rs`。

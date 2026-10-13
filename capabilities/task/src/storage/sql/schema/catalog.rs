@@ -21,14 +21,18 @@ const AUDITED: [&str; 5] = [
 ];
 
 /// 晚于建表加入 `kxed_task_records` 的整数列，启动时在已有表上补齐。
-pub(super) const RECORD_COLUMNS: [&str; 6] = [
+pub(super) const RECORD_COLUMNS: [&str; 7] = [
     "cp_generation",
     "cp_attempt",
     "cp_sequence",
     "unexplained",
     "dead_unix_millis",
     "priority",
+    "exclusive_mode",
 ];
+
+/// 晚于建表加入 `kxed_task_records` 的可空列：互斥键，没有互斥要求的记录为 NULL。
+pub(super) const EXCLUSIVE_COLUMN: &str = "exclusive_key";
 
 /// 晚于建表加入 `kxed_task_records` 的可空列：提交时的 trace 上下文，定长 25 字节。
 pub(super) const TRACE_COLUMN: &str = "trace_parent";
@@ -126,7 +130,7 @@ async fn missing_columns(
     let probed: Vec<&str> = AUDIT_COLUMNS
         .into_iter()
         .chain(RECORD_COLUMNS)
-        .chain([TRACE_COLUMN, "namespace"])
+        .chain([TRACE_COLUMN, EXCLUSIVE_COLUMN, "namespace"])
         .collect();
     let statement = Statement::from_string(
         database.get_database_backend(),
@@ -156,7 +160,8 @@ async fn missing_columns(
         }
         // 只看是否存在：TiDB 把 BIGINT 报告成 bigint(20)，比对类型只会误判。
         if table == "kxed_task_records" {
-            for column in RECORD_COLUMNS.into_iter().chain([TRACE_COLUMN]) {
+            let nullable = [TRACE_COLUMN, EXCLUSIVE_COLUMN];
+            for column in RECORD_COLUMNS.into_iter().chain(nullable) {
                 if !found.contains_key(&key(column)) {
                     missing.push((table, column));
                 }

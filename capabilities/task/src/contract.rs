@@ -39,6 +39,12 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// 提交未写 `.retry(..)` 时的重试策略，`#[task(retry = "at_least_once")]` 设置它；Cron occurrence 同样适用。
     const RETRY: crate::RetryPolicy = crate::RetryPolicy::none();
 
+    /// 这个实例的互斥键：同键的 Task 同一时刻至多执行一条，后到的排队等待。`#[task(exclusive = "account:{account_id}")]` 生成它，
+    /// 提交处的 `.exclusive(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
+    fn exclusive_key(&self) -> Option<String> {
+        None
+    }
+
     /// handler 错误的 `CallFailure` 视图，业务错误按它的 `class()` 决定是否重试；没有实现时按 `Indeterminate` 处理。
     /// `#[task]` 在错误类型实现了 `CallFailure` 时生成；声明 `retry = "at_least_once"` 时宏要求必须实现。
     fn call_failure(_error: &Self::Error) -> Option<&(dyn CallFailure + 'static)> {

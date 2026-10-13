@@ -106,3 +106,85 @@ async fn an_awaited_submit_does_not_warn() {
     );
     assert!(warnings.lock().unwrap().is_empty(), "{warnings:?}");
 }
+
+/// 显式内存模式看不到其他进程在执行什么，互斥键在那里不接受而不是静默失效；键不合规在提交时报错。
+#[tokio::test]
+async fn exclusive_submissions_need_task_storage_and_a_valid_key() {
+    use crate::storage::ExclusiveMode;
+    use crate::{TaskOptionsError, TaskService, TaskSettings};
+
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<Unawaited>().unwrap();
+    let submit = |key: &str, mode| service.submit(Unawaited).exclusive(key, mode);
+    let refused = submit("account:1", ExclusiveMode::Queue).await;
+    let needs_storage = TaskOptionsError::ExclusiveNeedsStorage;
+    assert!(
+        matches!(refused, Err(TaskSubmitError::InvalidOptions(error)) if error == needs_storage)
+    );
+    let invalid = submit("two words", ExclusiveMode::Skip).await;
+    let invalid_key = TaskOptionsError::InvalidExclusiveKey;
+    assert!(matches!(invalid, Err(TaskSubmitError::InvalidOptions(error)) if error == invalid_key));
+    assert!(service.submit(Unawaited).await.is_ok());
+    service.shutdown().await.unwrap();
+}
+
+/// 记录器拿到的是提交时生效的选项：优先级、定时时刻与幂等键如实记录，没写的选项取声明的缺省。
+#[cfg(feature = "testing")]
+#[tokio::test]
+async fn the_recorder_sees_the_options_of_each_admitted_submission() {
+    use crate::testing::{record_submissions, SubmissionRecorder, Submitted};
+    use crate::{TaskPriority, TaskService, TaskSettings};
+    use kxed_core::testing::UNTESTED_LEASE;
+
+    #[derive(Serialize, Deserialize)]
+    struct Recorded;
+
+    impl TaskSpec for Recorded {
+        type Output = ();
+        type Error = ();
+        const KEY: u64 = 60_101;
+        const NAME: &'static str = "test.submit.recorded";
+        const MODE: TaskMode = TaskMode::Normal;
+        const MAX_ENCODED_INPUT_BYTES: usize = 64;
+        const MAX_ENCODED_RESULT_BYTES: usize = 64;
+    }
+
+    impl NormalTask for Recorded {
+        async fn run(self, _context: &TaskCtx) -> Result<(), ()> {
+            Ok(())
+        }
+    }
+
+    let seen: Arc<Mutex<Vec<Submitted>>> = Arc::default();
+    let sink = seen.clone();
+    let recorder: SubmissionRecorder = Arc::new(move |submitted: &Submitted| {
+        if submitted.name == Recorded::NAME {
+            sink.lock().unwrap().push(submitted.clone());
+        }
+    });
+    record_submissions(Some(recorder));
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<Recorded>().unwrap();
+    let scheduled = service
+        .submit(Recorded)
+        .priority(TaskPriority::High)
+        .key("order-9")
+        .after(UNTESTED_LEASE);
+    let scheduled = scheduled.await.unwrap();
+    service.submit(Recorded).await.unwrap();
+    record_submissions(None);
+    let seen = seen.lock().unwrap().clone();
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    let (later, now) = (&seen[0], &seen[1]);
+    assert_eq!(later.priority, TaskPriority::High);
+    assert_eq!(later.key.as_deref(), Some("order-9"));
+    assert!(later
+        .run_at
+        .is_some_and(|at| at > std::time::SystemTime::now()));
+    assert!(later.deadline.is_none() && later.exclusive.is_none());
+    assert!(later.decode::<Recorded>().is_some());
+    assert_eq!(now.priority, TaskPriority::Normal);
+    assert_eq!((now.run_at, now.key.as_deref()), (None, None));
+    scheduled.cancel().await.unwrap();
+    service.shutdown().await.unwrap();
+}

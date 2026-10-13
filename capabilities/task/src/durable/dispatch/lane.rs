@@ -57,8 +57,8 @@ pub(super) fn lanes(shared: &RuntimeShared) -> Vec<Lane> {
     if settings.queue(DEFAULT_TASK_QUEUE).is_none() {
         lanes.push(Lane::new(Some(DEFAULT_TASK_QUEUE.to_owned()), normal));
     }
-    for (queue, concurrency) in shared.queue_slots.consumed() {
-        lanes.push(Lane::new(Some(queue), normal.min(concurrency)));
+    for (queue, _) in shared.queue_slots.consumed() {
+        lanes.push(Lane::new(Some(queue), normal));
     }
     lanes.push(Lane::new(None, settings.result_items));
     lanes
@@ -69,16 +69,18 @@ impl Dispatcher {
         let shared = &self.shared;
         let lane = &self.lanes[index];
         let graph = lane.graph;
-        let available = lane
-            .capacity
-            .saturating_sub(lane.active)
-            .min(match &lane.queue {
-                Some(queue) => shared
-                    .available_execution()
-                    .min(shared.queue_slots.available(queue)),
-                None if shared.settings.scheduling_enabled => MAX_STORE_CLAIM_BATCH,
-                None => 0,
-            });
+        // 队列并发可以在运行期调整，每次领取按当前上限计算；暂停的队列名额为 0，不发起领取。
+        let capacity = match &lane.queue {
+            Some(queue) => lane.capacity.min(shared.queue_slots.limit(queue)),
+            None => lane.capacity,
+        };
+        let available = capacity.saturating_sub(lane.active).min(match &lane.queue {
+            Some(queue) => shared
+                .available_execution()
+                .min(shared.queue_slots.available(queue)),
+            None if shared.settings.scheduling_enabled => MAX_STORE_CLAIM_BATCH,
+            None => 0,
+        });
         if lane.claiming || available == 0 || Instant::now() < lane.next_claim {
             return;
         }

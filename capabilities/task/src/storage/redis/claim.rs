@@ -5,8 +5,16 @@ use fred::types::Value;
 /// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
 const MAX_CLAIM_ROUNDS: usize = 8;
 
-/// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置（优先级层、声明序号、偏移）与脚本内已隔离的 TaskId。
-type ClaimPage = (Vec<(String, Value)>, usize, usize, usize, Vec<String>);
+/// 领取脚本的一页回复：`(TaskId, 记录)` 列表、下一页位置（优先级层、声明序号、偏移）、脚本内已隔离的 TaskId，
+/// 以及列表里因互斥键被占用而要由调用方结算的 TaskId。
+type ClaimPage = (
+    Vec<(String, Value)>,
+    usize,
+    usize,
+    usize,
+    Vec<String>,
+    Vec<String>,
+);
 
 /// 脚本按优先级码升序扫的层数：High、Normal、Low。
 const LEVELS: usize = 3;
@@ -21,6 +29,7 @@ pub(super) struct ClaimRounds {
     stopped: bool,
     started: tokio::time::Instant,
     tasks: Vec<StoredTask>,
+    skipped: Vec<StoredTask>,
     interrupted: Option<TaskStoreError>,
 }
 
@@ -35,6 +44,7 @@ impl ClaimRounds {
             stopped: false,
             started: tokio::time::Instant::now(),
             tasks: Vec::with_capacity(limit),
+            skipped: Vec::new(),
             interrupted: None,
         }
     }
@@ -59,7 +69,7 @@ impl ClaimRounds {
         reply: Result<Value, TaskStoreError>,
     ) -> Result<Vec<String>, TaskStoreError> {
         self.rounds += 1;
-        let (records, level, index, offset, isolated) = match reply.and_then(page) {
+        let (records, level, index, offset, isolated, skipped) = match reply.and_then(page) {
             Ok(page) => page,
             // 前面轮次已写入的租约必须交给调用方执行，不能丢到租期结束。
             Err(error) if !self.tasks.is_empty() => {
@@ -73,6 +83,7 @@ impl ClaimRounds {
         let mut undecodable = Vec::new();
         for (id, value) in records {
             match record::decode(value) {
+                Ok(task) if skipped.contains(&id) => self.skipped.push(task),
                 Ok(task) => self.tasks.push(task),
                 Err(_) => undecodable.push(id),
             }
@@ -88,18 +99,20 @@ impl ClaimRounds {
             tasks: self.tasks,
             interrupted: self.interrupted,
             contended: false,
+            skipped: self.skipped,
         }
     }
 }
 
 fn page(value: Value) -> Result<ClaimPage, TaskStoreError> {
-    let (entries, level, index, offset, isolated): (Vec<Value>, usize, usize, usize, Vec<String>) =
+    type Raw = (Vec<Value>, usize, usize, usize, Vec<String>, Vec<String>);
+    let (entries, level, index, offset, isolated, skipped): Raw =
         value.convert().map_err(record::corrupt)?;
     let records: Vec<(String, Value)> = entries
         .into_iter()
         .map(|entry| entry.convert().map_err(record::corrupt))
         .collect::<Result<_, TaskStoreError>>()?;
-    Ok((records, level, index, offset, isolated))
+    Ok((records, level, index, offset, isolated, skipped))
 }
 
 /// 脚本已把这些记录移入 `:quarantine`，错误值不带 TaskId，只有这条日志能指出是哪条记录。
@@ -135,6 +148,7 @@ mod tests {
             actor: Actor::system(),
             priority: crate::TaskPriority::Normal,
             trace: None,
+            exclusive: None,
         };
         let record = record::Record::new(&admission, ActorIdKind::BigInt).unwrap();
         let metadata = serde_json::to_string(&record).unwrap();
@@ -152,6 +166,7 @@ mod tests {
             Value::from(1i64),
             Value::from(1i64),
             Value::from(1i64),
+            Value::Array(Vec::new()),
             Value::Array(Vec::new()),
         ])
     }

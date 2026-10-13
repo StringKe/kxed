@@ -23,6 +23,8 @@ static CHARGE: TaskDeclaration = TaskDeclaration {
     version: 2,
     mode: TaskMode::Normal,
     queue: "billing",
+    retry: crate::RetryPolicy::none(),
+    dead_letter: false,
     register: no_op,
 };
 
@@ -35,6 +37,8 @@ static REPORT: TaskDeclaration = TaskDeclaration {
     version: 1,
     mode: TaskMode::MapReduce,
     queue: "default",
+    retry: crate::RetryPolicy::none(),
+    dead_letter: false,
     register: no_op,
 };
 

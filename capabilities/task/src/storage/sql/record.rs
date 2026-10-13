@@ -2,13 +2,13 @@ use super::audit::Audit;
 use super::{
     StoredTask, TaskAdmission, TaskLease, TaskSnapshot, TaskStatus, TaskStoreError, FORMAT,
 };
-use crate::storage::{StoredTaskType, MAX_STORED_TASK_BYTES};
+use crate::storage::{Exclusive, ExclusiveMode, StoredTaskType, MAX_STORED_TASK_BYTES};
 use crate::TaskId;
 use kxed_core::trace::TRACE_CONTEXT_LEN;
 use kxed_core::TraceContext;
 use sea_orm::QueryResult;
 
-pub(super) const COLUMNS: [&str; 20] = [
+pub(super) const COLUMNS: [&str; 22] = [
     "id",
     "incarnation",
     "format_version",
@@ -29,6 +29,8 @@ pub(super) const COLUMNS: [&str; 20] = [
     "namespace",
     "priority",
     "trace_parent",
+    "exclusive_key",
+    "exclusive_mode",
 ];
 
 /// `priority` 列取值，按领取先后升序。
@@ -98,6 +100,7 @@ fn decode_row(row: &QueryResult, audit: Audit) -> Result<StoredTask, TaskStoreEr
         priority: crate::TaskPriority::from_code(row.try_get("", "priority").map_err(corrupt)?)
             .ok_or(TaskStoreError::CorruptRecord)?,
         trace: trace(row)?,
+        exclusive: exclusive(row)?,
     };
     admission
         .validate()
@@ -179,6 +182,32 @@ fn trace(row: &QueryResult) -> Result<Option<TraceContext>, TaskStoreError> {
     let bytes = <[u8; TRACE_CONTEXT_LEN]>::try_from(bytes.as_slice())
         .map_err(|_| TaskStoreError::CorruptRecord)?;
     Ok(Some(TraceContext::from_bytes(&bytes)))
+}
+
+fn exclusive(row: &QueryResult) -> Result<Option<Exclusive>, TaskStoreError> {
+    let corrupt = |_| TaskStoreError::CorruptRecord;
+    let Some(key) = row
+        .try_get::<Option<String>>("", "exclusive_key")
+        .map_err(corrupt)?
+    else {
+        return Ok(None);
+    };
+    let mode = match row.try_get::<i64>("", "exclusive_mode").map_err(corrupt)? {
+        0 => ExclusiveMode::Queue,
+        1 => ExclusiveMode::Skip,
+        _ => return Err(TaskStoreError::CorruptRecord),
+    };
+    Exclusive::new(key, mode)
+        .map(Some)
+        .map_err(|_| TaskStoreError::CorruptRecord)
+}
+
+/// 记录上的互斥键与处置方式两列；没有互斥要求时键为 NULL。
+pub(super) fn exclusive_values(exclusive: Option<&Exclusive>) -> (Option<String>, i64) {
+    (
+        exclusive.map(|exclusive| exclusive.key().to_owned()),
+        i64::from(exclusive.is_some_and(Exclusive::skips)),
+    )
 }
 
 pub(super) fn trace_value(trace: Option<TraceContext>) -> Option<Vec<u8>> {

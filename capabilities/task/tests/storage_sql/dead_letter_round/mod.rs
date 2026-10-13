@@ -102,6 +102,7 @@ async fn bury_corrupt(store: &dyn TaskStore) -> TaskId {
             actor: Actor::system(),
             priority: TaskPriority::Normal,
             trace: None,
+            exclusive: None,
         })
         .await
         .unwrap();

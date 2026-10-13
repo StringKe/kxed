@@ -1,4 +1,6 @@
 use super::*;
+use crate::RetryPolicy;
+use std::time::Duration;
 
 fn no_op(_: &TaskService) -> Result<(), TaskRegistrationError> {
     Ok(())
@@ -14,7 +16,16 @@ fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskDeclarat
         version: 1,
         mode,
         queue: crate::DEFAULT_TASK_QUEUE,
+        retry: RetryPolicy::none(),
+        dead_letter: false,
         register: no_op,
+    }
+}
+
+fn retried(key: u64, identity: &'static str, retry: RetryPolicy) -> TaskDeclaration {
+    TaskDeclaration {
+        retry,
+        ..declaration(key, identity, TaskMode::Normal)
     }
 }
 
@@ -175,5 +186,45 @@ fn a_duplicate_name_names_both_declaration_sources() {
     assert_eq!(
         message,
         "Task name `app::Export` is declared twice: app::billing::Export and app::reports::Export; give one of them #[task(name = \"..\")]"
+    );
+}
+
+/// 预检与启动各算一次，结论只取决于声明与存储模式：重试的 Normal Task 缺死信、或重试档位不含结果未知的失败时列出名字。
+#[test]
+fn retried_tasks_that_lose_or_never_retry_their_failures_are_listed() {
+    let at_least_once = RetryPolicy::at_least_once();
+    let plain = leak(declaration(5001, "tests::Plain", TaskMode::Normal));
+    let kept = leak(TaskDeclaration {
+        dead_letter: true,
+        ..retried(5002, "tests::Kept", at_least_once)
+    });
+    let dropped = leak(retried(5003, "tests::Dropped", at_least_once));
+    let fixed = leak(TaskDeclaration {
+        dead_letter: true,
+        ..retried(5004, "tests::Fixed", RetryPolicy::fixed(3, Duration::ZERO))
+    });
+    let graph = leak(TaskDeclaration {
+        retry: at_least_once,
+        ..declaration(5005, "tests::Graph", TaskMode::Map)
+    });
+    let tasks = Tasks::build([plain, kept, dropped, fixed, graph]).unwrap();
+    let durable = tasks.retention_warnings(true);
+    assert_eq!(durable.unretained, ["tests::Dropped"]);
+    assert_eq!(durable.settled_only, ["tests::Fixed"]);
+    assert_eq!(tasks.retention_warnings(true), durable);
+    let memory = tasks.retention_warnings(false);
+    assert!(memory.unretained.is_empty());
+    assert_eq!(memory.settled_only, ["tests::Fixed"]);
+    tasks.warn_retention(true);
+}
+
+#[test]
+fn tasks_without_retry_are_never_listed() {
+    let plain = leak(declaration(5001, "tests::Plain", TaskMode::Normal));
+    let tasks = Tasks::build([plain]).unwrap();
+    assert_eq!(tasks.retention_warnings(true), RetentionWarnings::default());
+    assert_eq!(
+        tasks.retention_warnings(false),
+        RetentionWarnings::default()
     );
 }

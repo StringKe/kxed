@@ -68,7 +68,7 @@ cargo run --locked -p kxed-example-hello
 | 能力 | 用途 | 详细说明 |
 | --- | --- | --- |
 | HTTP、WebSocket、TCP、UDP | 网络请求与长连接，复用 axum、Tokio 与 tokio-util codec；业务 TCP、UDP 是具名监听，SSE 与流式 gRPC 有停机收尾，gRPC 写法见 [examples/grpc](examples/grpc/README.md) | [公开协议](docs/SPEC.md#5-http-和-websocket) |
-| Task、Cron、Map、MapReduce | 即时、延时、周期与分片任务，持久状态、重试、死信、取消和恢复；SQL 存储支持在业务事务里提交（outbox） | [Task](capabilities/task/README.md) |
+| Task、Cron、Map、MapReduce | 即时、延时、周期与分片任务，持久状态、重试、死信、取消和恢复，队列可在运行中暂停与调整并发，同一互斥键同一时刻只执行一条；SQL 存储支持在业务事务里提交（outbox） | [Task](capabilities/task/README.md) |
 | Result dispatch | 在执行进程完成类型化函数并返回结果 | [运行模型](docs/MODEL.md)、[示例](examples/result-dispatch/README.md) |
 | Event、Presence | 进程订阅、经持久 Task 至少一次的 durable 订阅、连接定位、用户推送和主题广播 | [capabilities](capabilities/README.md) |
 | Resident | 按业务 ID 定位串行执行的有状态实体 | [Resident](docs/RESIDENT.md) |

@@ -279,6 +279,7 @@ impl Template {
             actor: kxed_core::audit::Actor::cron(),
             priority,
             trace: None,
+            exclusive: None,
         })
     }
 

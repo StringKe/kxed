@@ -264,7 +264,7 @@ Fabric 的 queue 同时限制 items 与 wire bytes；payload 使用 `Bytes` 分�
 
 ```text layout
 capabilities/task/src/
-  commands/                `task list/show/cancel`、`task dead list/retry/purge` 与 `cron list/run` 运维命令
+  commands/                `task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/list` 与 `cron list/run` 运维命令
   context/                 TaskCtx、MapCtx、ReduceCtx、投递键与 CancellationToken
   cron/                    Cron schedule/occurrence 身份派生、control 与 error
   declaration/             Tasks、TaskDeclaration、registry 收集与校验
@@ -285,11 +285,11 @@ capabilities/task/src/
     execution/             Normal 与 MapReduce worker、远端 dispatch、执行额度与在途任务
   service/                 TaskService 生命周期、持久化入口、事务内提交（outbox）与 remote execute
     admission/             一次性任务接纳与时间校验
-    control/               本机、远端、持久任务的状态、结果与取消
+    control/               本机、远端、持久任务的状态、结果与取消，队列暂停与并发、维护状态的共享控制行
     cron/                  Cron 模板接纳、交接、取消与持久存储入口
     dead/                  死信分页与最后一次失败的 code 与文本
   settings/                TaskSettings、队列并发与配置错误
-  storage/                 Task 租约与 Cron 原子触发协议、存储作用域判定与存储错误
+  storage/                 Task 租约与 Cron 原子触发协议、共享控制行与互斥键、存储作用域判定与存储错误
     redis/                 Redis 与 Valkey adapter：Lua 脚本、领取、Cron 与维护
     sql/                   SeaORM SQL adapter：PostgreSQL、MySQL、TiDB、SQLite、outbox 与维护
   submit/                  `ctx.submit(task)` 返回的 Submit builder：时间、键、重试、期限与事务内提交

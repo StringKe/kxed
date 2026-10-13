@@ -11,9 +11,11 @@ use std::time::Duration;
 
 pub mod admission;
 pub mod checkpoint;
+pub mod control;
 pub mod cron;
 pub mod cron_policy;
 pub mod dead_letter;
+pub mod exclusive;
 pub mod graph;
 pub mod priority;
 pub mod retention;
@@ -69,6 +71,13 @@ macro_rules! contract_cases {
             priority::higher_priority_is_claimed_first_and_survives_reconnection,
             priority::a_future_high_priority_task_does_not_block_due_low_priority_work,
             priority::priority_orders_claims_across_declarations,
+            exclusive::one_exclusive_key_is_held_by_one_task_at_a_time,
+            exclusive::releasing_the_holder_frees_its_exclusive_key,
+            exclusive::a_skip_task_is_handed_back_while_its_key_is_held,
+            exclusive::an_exclusive_key_follows_the_lease_of_its_holder,
+            control::control_rows_are_shared_overwritten_and_deleted,
+            control::an_expiring_control_row_ends_on_the_store_clock,
+            control::invalid_control_rows_are_rejected,
         );
     };
 }
@@ -94,6 +103,7 @@ pub fn admission() -> TaskAdmission {
         actor: Actor::system(),
         priority: kxed_task::TaskPriority::Normal,
         trace: None,
+        exclusive: None,
     }
 }
 

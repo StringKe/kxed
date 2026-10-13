@@ -72,6 +72,7 @@ fn admission() -> TaskAdmission {
         actor: Actor::system(),
         priority: kxed_task::TaskPriority::Normal,
         trace: None,
+        exclusive: None,
     }
 }
 

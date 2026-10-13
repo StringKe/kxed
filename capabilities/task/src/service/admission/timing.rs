@@ -89,4 +89,16 @@ impl Timing {
             scheduled,
         })
     }
+
+    /// 测试记录器看到的提交：定时提交带执行时刻，立即执行的没有。
+    #[cfg(feature = "testing")]
+    pub fn recorded(
+        &self,
+        name: &'static str,
+        payload: &bytes::Bytes,
+        options: &TaskOptions,
+    ) -> crate::testing::Submitted {
+        let run_at = self.scheduled.then_some(self.system_due);
+        crate::testing::Submitted::new(name, payload, options, run_at)
+    }
 }

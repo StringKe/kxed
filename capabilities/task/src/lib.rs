@@ -50,7 +50,9 @@ pub use cron::{
     ParseCronOccurrenceIdError, ParseCronScheduleIdError, MAX_CRON_NAME_BYTES,
     MAX_CRON_OCCURRENCE_PAGE, MAX_CRON_SCHEDULE_PAGE,
 };
-pub use declaration::{validate_registry, TaskDeclaration, TaskRegistryError, Tasks};
+pub use declaration::{
+    validate_registry, RetentionWarnings, TaskDeclaration, TaskRegistryError, Tasks,
+};
 pub use error::{
     MapEmitError, ResultReadError, TaskControlError, TaskLookupError, TaskStatusError,
     TaskSubmitError, TriggerError,
@@ -90,15 +92,15 @@ pub use output_error::TaskOutputError;
 pub use registry::TaskRegistrationError;
 pub use service::{
     DeadCensus, DeadLetter, DeadLetterCursor, DeadLetterFailure, DeadLetterPage, DeadLetterQuery,
-    DeadLetterReplay, ParseDeadLetterCursorError, TaskBacklog, TaskInfo, TaskService,
-    TaskServiceError,
+    DeadLetterReplay, Maintenance, ParseDeadLetterCursorError, QueueControlError, QueueState,
+    TaskBacklog, TaskInfo, TaskService, TaskServiceError,
 };
 pub use settings::{
     QueueSettings, TaskSettingRule, TaskSettings, TaskSettingsError, DEFAULT_TASK_QUEUE,
     MAX_TASK_QUEUES, MAX_TASK_QUEUE_NAME_BYTES,
 };
 pub use status::TaskStatus;
-pub use storage::MAX_DEAD_LETTER_PAGE;
+pub use storage::{Exclusive, ExclusiveMode, MAX_DEAD_LETTER_PAGE, MAX_EXCLUSIVE_KEY_BYTES};
 pub use submit::{IntoCronSchedule, Submit};
 pub use task_plugin::TaskPlugin;
 pub use trigger::{

@@ -2,6 +2,7 @@
 
 mod cron;
 mod dead;
+mod queue;
 mod task;
 #[cfg(test)]
 mod tests;

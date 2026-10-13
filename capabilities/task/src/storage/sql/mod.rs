@@ -17,6 +17,7 @@ mod checkpoint;
 mod claim;
 mod condition;
 mod connection;
+mod control;
 mod cron;
 mod dead;
 mod driver;
@@ -54,6 +55,7 @@ pub struct SqlTaskStore {
     audit: audit::Audit,
     settled_prefixes: graph::frontier::SettledPrefixes,
     quarantine: claim::Quarantine,
+    exclusive: control::exclusive::Held,
     /// 连接池由 `connect` 创建并在建立连接时设置了会话上限；应用传入的连接池仍逐事务设置。
     sessions_limited: bool,
     /// 只有 `connect` 自建的网络连接池在回池时关闭超时或带着事务的连接，BEGIN 才能设期限。
@@ -95,6 +97,7 @@ impl SqlTaskStore {
             audit,
             settled_prefixes: Default::default(),
             quarantine: Default::default(),
+            exclusive: Default::default(),
             sessions_limited: false,
             begin_limit: None,
             control_gate: None,
@@ -110,7 +113,8 @@ impl SqlTaskStore {
         actor_id: ActorIdKind,
     ) -> Result<(), TaskStoreError> {
         let driver = driver::detect(database, driver::pool_size(database)).await?;
-        schema::initialize(database, driver.as_ref(), actor_id).await
+        schema::initialize(database, driver.as_ref(), actor_id).await?;
+        control::schema::ensure(database, driver.as_ref()).await
     }
 
     fn scope(&self) -> Cond {

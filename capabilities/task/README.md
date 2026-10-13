@@ -148,6 +148,24 @@ SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的
 
 声明过的队列不用配置就存在：`TaskSettings::queues` 只用来给某个队列改并发或关闭领取，没有单独配置的声明队列并发取 `default_queue_concurrency`（`None` 跟随 `running_concurrency`）。配置了却没有任何声明使用的队列名在启动前失败，拼错的队列名因此不会静默生效。
 
+设了重试的 Normal Task 在 `config check` 预检与启动时各检查一次，结论只取决于声明与是否有持久存储：没写 `dead_letter` 的列进一条 warn，重试耗尽后的失败只按 `tasks.results.ttl` 留存；重试策略不是 `idempotent()` 档的列进另一条 warn，结果未知的失败不会重试。`Tasks::retention_warnings` 返回同一份清单。
+
+## 运行期队列控制与互斥键
+
+`TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 在运行中暂停、恢复队列或覆盖它的并发，`queue_states()` 列出每个队列的状态；运维命令是 `task queue pause <name> [--for 10m]`、`task queue resume <name>` 与 `task queue list`。暂停的队列不再领取、不再开始执行，在执行的照常完成。`maintenance()` 与 `set_maintenance(..)` 读写应用的维护状态，供 HTTP 维护 stage 使用，不影响 Task 与 Cron。
+
+`ctx.submit(task).exclusive("account:42", ExclusiveMode::Queue)` 让同键的 Task 同一时刻至多执行一条，后到的等前一条结束；`ExclusiveMode::Skip` 让后到的那一条在轮到执行时直接以 `Cancelled` 结束，handler 不运行。声明处 `#[task(exclusive = "account:{account_id}")]` 用 Task 自己的字段拼出键，提交处的 `.exclusive(..)` 覆盖它；Cron occurrence 不带互斥键。互斥要靠持久存储看到其他进程在执行什么，显式内存模式的提交带互斥键时返回 `TaskOptionsError::ExclusiveNeedsStorage`。
+
+| 状态 | 位置 | `N>1` 的语义 |
+| --- | --- | --- |
+| 队列暂停、并发覆盖、维护状态 | 共享控制行（SQL `kxed_task_control`、Redis `:control`） | 每个进程按 `storage_poll_interval` 读回并应用，写入方立即生效，其余进程至多晚一个轮询间隔；带期限的暂停按存储时钟到期 |
+| 并发覆盖的数值 | 同上 | 是每个进程各自的上限，不是全集群合计 |
+| 互斥键占用 | SQL 控制表里的占用行、Redis `:exclusive` | 全集群同键至多一条持有租约在执行；持有者崩溃后在租约到期时让出 |
+| `consume`、`running`、`configured` | 进程内 | `queue_states` 与 `task queue list` 描述执行这条命令的进程 |
+| 显式内存模式的控制行 | 进程内 | 只对本进程生效；互斥键不可用 |
+
+存储协议见 [STORAGE.md](STORAGE.md) 的「队列控制与互斥键」，Redis 的键布局见 [REDIS.md](REDIS.md)。
+
 ## 单进程调度上限
 
 本机 Normal handler 的 future 都在 scheduler 的一个 Tokio task 内 poll，`running_concurrency` 限制并发数而不是并行度：单个 Task 中长时间不让出的同步计算会占住这个 task，同一进程内的其他 handler 与调度一起停顿。handler 需要 CPU 密集计算时应交给 `spawn_blocking` 或独立线程池，并在 `.await` 处让出；吞吐需求超过单核 poll 能力时增加进程数，`N>1` 的执行面按核数横向扩展。
@@ -176,14 +194,14 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 | `admission/` | 即时、定时与延时提交的接纳与共用的提交前校验 |
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage` 与 `.within(&txn)` 的事务内接纳 |
-| `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制 |
+| `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制；`queues.rs` 的队列暂停与并发调整，`rows.rs` 的控制行读写与维护状态 |
 | `inspect.rs` | 只凭 id 读与取消的 `inspect_any`、`cancel_any` |
 | `dead/` | 死信列表、重投、清理与按声明计数的 `dead_census` |
 | `cron/` | `schedule_cron`、`declare_cron`、`declare_app_cron`、`check_cron_declaration`、`cron_schedules`、`cron_schedules_named`、运维列表的一页 `cron_schedule_page`、立即触发 `trigger_cron`、`lookup_schedule`、`App::cron` 的启动对账 `retire_undeclared_app_crons` 与 Cron 控制 |
 | `lifecycle.rs` | drain、shutdown 与 supervisor |
 | `remote.rs` | 远端执行入口 `accept_remote_execution` |
 
-`task list/show/cancel`、`task dead list/retry/purge` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。死信命令的 `--all` 逐页处理，一次运行至多 10000 条：`list` 与 `retry` 没处理完时结果带 `next`，用 `--all --after <next>` 接着跑；`purge` 没清完时结果的 `more` 为 true，重跑同一条命令接着清。`retry` 与 `purge` 被存储错误打断时先输出已处理的部分，再按那个错误退出。
+`task list/show/cancel`、`task dead list/retry/purge`、`task queue pause/resume/list` 与 `cron list/run` 运维命令在 `src/commands/`，用 `#[derive(Command)]` 声明、owner 是 `TaskPlugin`。死信命令的 `--all` 逐页处理，一次运行至多 10000 条：`list` 与 `retry` 没处理完时结果带 `next`，用 `--all --after <next>` 接着跑；`purge` 没清完时结果的 `more` 为 true，重跑同一条命令接着清。`retry` 与 `purge` 被存储错误打断时先输出已处理的部分，再按那个错误退出。
 
 `cron list` 按计划 id 分页（`--limit` 缺省 64、最大 256），全部声明的计划合在一页里，后面确有计划时结果才带 `next`，用 `--after <next>` 接着读。存储里有、本 binary 已经没有声明的计划（声明被删除或改了版本）同表列出，`status` 列是 `undeclared`，其余是 `declared`；它们在这里不会触发，`cron run` 对它们报 `SchemaMismatch`。SQL 后端一条查询取全局前 `limit` 条，Redis/Valkey 读跨声明的 id 索引，两者都列遗留计划；Redis/Valkey 上早于这个索引写入、声明已删除的计划不在索引里，列不出来，见 [REDIS.md](REDIS.md)。`--task` 收声明名、别名或遗留计划存下的名字：声明名与别名列这个声明在主名与各别名下存下的计划，task 列写主名；遗留名列存储里这个名字的计划。代码里同一页由 `TaskService::cron_schedule_page(task, after, limit)` 返回。`cron run` 的实参是计划 id 时只读那一条计划；写 `<task>/<name>` 时只翻该 Task 的计划，`<task>` 也可以是遗留名；裸名字翻全部计划，只认有声明的那些。跨声明的读取受 `tasks.storage.startup_timeout` 约束，与 `stat` 的 Cron 一段相同。
 

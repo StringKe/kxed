@@ -256,6 +256,23 @@ impl NormalTask for ExportReport {
 
 声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`。要单独限制某个队列时在 `config/tasks.toml` 写 `[queues.reports]` 与 `concurrency = 2`。配置了却没有任何声明的队列名会让启动失败，用来拦住拼写错误，键的写法见[配置参考](../CONFIGURATION.md)。
 
+队列可以在运行中暂停：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue list` 查看状态。代码里写 `service.pause_queue("reports")`、`resume_queue`、`set_queue_concurrency("reports", Some(2))`，`service` 是 `kxed::task::TaskService`。暂停在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。
+
+同一个账户的扣款不能并行时，给 Task 声明互斥键：
+
+```rust
+#[task(exclusive = "account:{account_id}")]
+impl NormalTask for Charge {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+```
+
+同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束。只想丢掉重复的那一条时在提交处写 `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)`，它在轮到执行时以 `Cancelled` 结束，handler 不运行。互斥需要持久 Task 存储。
+
+声明了重试却没写 `dead_letter` 的 Task，最后一次失败只在 `tasks.results.ttl` 内可查；重试策略不是 `idempotent()` 档的，结局不明的失败不再重试。这两种声明在 `config check` 与启动时各写一条 warn 列出名字。
+
 ## 发送事务邮件
 
 框架不带邮件客户端，回执类邮件由应用用成熟的 SMTP 库（例如 lettre）发送。发信首选写在 durable 订阅里：它本身是一条持久 Task，按 `at_least_once` 策略重试，用尽或不可重试时进死信。

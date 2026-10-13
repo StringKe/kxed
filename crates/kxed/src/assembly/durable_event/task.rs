@@ -279,6 +279,8 @@ kxed_task::__inventory::submit! {
         version: 1,
         mode: TaskMode::Normal,
         queue: <DurableEventDelivery as TaskSpec>::QUEUE,
+        retry: <DurableEventDelivery as TaskSpec>::RETRY,
+        dead_letter: <DurableEventDelivery as TaskSpec>::DEAD_LETTER,
         register,
     }
 }

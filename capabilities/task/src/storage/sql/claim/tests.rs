@@ -78,6 +78,7 @@ fn admission() -> TaskAdmission {
         actor: Actor::system(),
         priority: crate::TaskPriority::Normal,
         trace: None,
+        exclusive: None,
     }
 }
 

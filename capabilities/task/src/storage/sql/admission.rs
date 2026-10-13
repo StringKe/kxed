@@ -222,6 +222,7 @@ impl SqlTaskStore {
         } else {
             TaskStatus::Queued
         };
+        let (exclusive_key, exclusive_mode) = record::exclusive_values(task.exclusive.as_ref());
         [
             task.id.to_string().into(),
             const_hex::encode(incarnation).into(),
@@ -243,6 +244,8 @@ impl SqlTaskStore {
             self.namespace.clone().into(),
             i64::from(task.priority.code()).into(),
             record::trace_value(task.trace).into(),
+            exclusive_key.into(),
+            exclusive_mode.into(),
         ]
     }
 }

@@ -43,9 +43,20 @@ pub(crate) struct TaskOptions {
     max_encoded_result_bytes: Option<usize>,
     /// `None` 表示跟随 `TaskSpec::PRIORITY`，提交入口解析成具体值。
     priority: Option<TaskPriority>,
+    /// 不进入幂等指纹，同键重提沿用第一次接纳的互斥键。
+    exclusive: Option<crate::storage::Exclusive>,
 }
 
 impl TaskOptions {
+    pub(crate) fn with_exclusive(mut self, exclusive: Option<crate::storage::Exclusive>) -> Self {
+        self.exclusive = exclusive;
+        self
+    }
+
+    pub(crate) fn exclusive(&self) -> Option<&crate::storage::Exclusive> {
+        self.exclusive.as_ref()
+    }
+
     /// 只能把结果上限收得比声明更紧；上限覆盖 terminal ledger envelope，避免完成后突破 admission 预留。
     pub(crate) fn with_max_result(mut self, bytes: usize) -> Self {
         self.max_encoded_result_bytes = Some(bytes);

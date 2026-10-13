@@ -29,13 +29,7 @@ impl TaskStore for Unclaimed {
         Box::pin(async { Ok(Vec::new()) })
     }
     fn claim_rounds(&self, _: TaskClaim) -> TaskFuture<'_, Result<ClaimedTasks, TaskStoreError>> {
-        Box::pin(async {
-            Ok(ClaimedTasks {
-                tasks: Vec::new(),
-                interrupted: None,
-                contended: false,
-            })
-        })
+        Box::pin(async { Ok(ClaimedTasks::default()) })
     }
     forward!(admit(task: TaskAdmission) -> TaskId);
     forward!(get(id: TaskId) -> Option<StoredTask>);

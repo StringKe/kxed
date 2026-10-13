@@ -75,15 +75,11 @@ impl SqlTaskStore {
     ) -> Result<ClaimedTasks, TaskStoreError> {
         request.validate()?;
         let duration = lease_millis(request.lease_for)?;
-        let declarations = self.without_quarantined(
+        let declarations = self.unexcluded(self.without_quarantined(
             super::condition::declared(request.declarations),
             request.lease_for,
-        );
-        let mut claimed = ClaimedTasks {
-            tasks: Vec::new(),
-            interrupted: None,
-            contended: false,
-        };
+        ));
+        let mut claimed = ClaimedTasks::default();
         // 空轮询只付一次无锁读，不为空集开事务、设锁等待再提交。
         if !self.has_candidate(&declarations).await? {
             return Ok(claimed);
@@ -98,6 +94,7 @@ impl SqlTaskStore {
             Some(group) => claimed.tasks = self.grouped_claim(group, claim).await?,
             None => claimed = self.claim_skipping_locked(claim).await?,
         }
+        self.settle_exclusive(&mut claimed, request.lease_for).await;
         claimed.tasks.sort_by_key(|record| {
             let admission = &record.admission;
             (
@@ -263,6 +260,7 @@ impl SqlTaskStore {
             contended: contended && claimed.len() < limit,
             tasks: claimed,
             interrupted,
+            skipped: Vec::new(),
         })
     }
 

@@ -155,7 +155,7 @@ async fn a_table_without_the_later_columns_and_their_index_is_completed_at_start
     }
     let later = catalog::RECORD_COLUMNS
         .into_iter()
-        .chain([catalog::TRACE_COLUMN]);
+        .chain([catalog::TRACE_COLUMN, catalog::EXCLUSIVE_COLUMN]);
     for column in later.clone() {
         legacy
             .database

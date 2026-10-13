@@ -39,4 +39,8 @@ pub enum TaskOptionsError {
     DeadlineBeforeTrigger,
     #[error("Task result limit {declared} exceeds the declared max_result {limit}; .max_result(..) can only tighten it")]
     ResultLimitExceedsSpec { declared: usize, limit: usize },
+    #[error("Task exclusive key must be 1..=128 visible ASCII bytes without whitespace")]
+    InvalidExclusiveKey,
+    #[error("Task exclusive keys need Task storage: the explicit in-memory mode cannot see Tasks running in other processes; remove .exclusive(..) and #[task(exclusive = ..)] or configure tasks.storage.url")]
+    ExclusiveNeedsStorage,
 }

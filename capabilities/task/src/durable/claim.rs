@@ -23,7 +23,35 @@ pub(super) async fn claim(
         shared.metrics.record_storage_error(StorageOperation::Claim);
         tracing::warn!(%error, claimed = claimed.tasks.len(), "Task store claim returned a partial batch after a later round failed");
     }
+    cancel_skipped(shared, &**store, claimed.skipped).await;
     Ok((claimed.tasks, claimed.contended))
+}
+
+/// 互斥键被占用的 `ExclusiveMode::Skip` 记录：持本次领取的租约直接结算为取消，handler 不运行。
+/// 结算没有确认时交还租约，下一次领取重新判定。
+async fn cancel_skipped(shared: &RuntimeShared, store: &dyn TaskStore, skipped: Vec<StoredTask>) {
+    for record in skipped {
+        let Some(lease) = record.lease else {
+            continue;
+        };
+        let cancelled = crate::entry::StoredResult {
+            kind: record.admission.task_type.kind,
+            version: record.admission.task_type.version,
+            outcome: crate::entry::StoredOutcome::Cancelled,
+        };
+        let finished =
+            match crate::codec::encode_bounded(&cancelled, crate::MIN_ENCODED_RESULT_BYTES) {
+                Ok(wire) => {
+                    let retention = shared.settings.result_ttl;
+                    let finish = store.finish(lease, crate::TaskStatus::Cancelled, wire, retention);
+                    tokio::time::timeout(shared.settings.control_deadline(), finish).await
+                }
+                Err(_) => Ok(Err(TaskStoreError::InvalidRecord)),
+            };
+        if !matches!(finished, Ok(Ok(_))) {
+            failure::release(shared, store, lease).await;
+        }
+    }
 }
 
 /// 领取发出后可能在调用方放弃之后才生效：SQLite group commit 与 Redis 脚本照常执行，SQL 的 COMMIT 可能已送达。

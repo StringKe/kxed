@@ -137,6 +137,7 @@ impl Process {
                 actor: Actor::cron(),
                 priority: kxed_task::TaskPriority::Normal,
                 trace: None,
+                exclusive: None,
             },
             retention: Duration::from_secs(60),
             admit: true,

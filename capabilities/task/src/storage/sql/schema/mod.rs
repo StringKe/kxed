@@ -205,6 +205,8 @@ async fn migrate(
             dead_unix_millis BIGINT NOT NULL DEFAULT 0,
             priority BIGINT NOT NULL DEFAULT 0,
             trace_parent {trace} NULL,
+            exclusive_key VARCHAR(128) NULL,
+            exclusive_mode BIGINT NOT NULL DEFAULT 0,
             {audit},
             PRIMARY KEY (id, namespace){indexes}
         ){options}"

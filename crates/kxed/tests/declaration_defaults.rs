@@ -111,3 +111,34 @@ fn a_bare_task_declaration_takes_the_documented_defaults() {
         explicit::Minimal::__KXED_TASK_SHAPE
     );
 }
+
+mod exclusive {
+    use kxed::prelude::*;
+
+    #[derive(Serialize, Deserialize)]
+    pub struct Charge {
+        pub account_id: u64,
+        pub region: String,
+    }
+
+    #[task(exclusive = "account:{account_id}:{region}:{{literal}}")]
+    impl NormalTask for Charge {
+        async fn run(self, _: &TaskCtx) -> std::result::Result<(), AppErr> {
+            Ok(())
+        }
+    }
+}
+
+/// `exclusive` 模板按 Task 自己的字段生成每个实例的互斥键，`{{`、`}}` 是字面括号；不写时没有互斥键。
+#[test]
+fn an_exclusive_template_builds_the_key_from_the_task_fields() {
+    let charge = exclusive::Charge {
+        account_id: 7,
+        region: "eu".to_owned(),
+    };
+    assert_eq!(
+        charge.exclusive_key().as_deref(),
+        Some("account:7:eu:{literal}")
+    );
+    assert_eq!(relocated::Minimal { value: 1 }.exclusive_key(), None);
+}

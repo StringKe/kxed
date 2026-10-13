@@ -18,6 +18,7 @@ pub(super) fn options_code(error: &TaskOptionsError) -> &'static str {
             "task_invalid_affinity_key"
         }
         E::DeadlineNotFuture | E::DeadlineBeforeTrigger => "task_invalid_deadline",
+        E::InvalidExclusiveKey => "task_invalid_exclusive_key",
         _ => INTERNAL,
     }
 }

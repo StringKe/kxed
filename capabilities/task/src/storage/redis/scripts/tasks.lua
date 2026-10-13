@@ -95,7 +95,9 @@ if op == 'observe' then
 end
 
 if op == 'renew' then
+    local holds = exclusive_holder(record) == record.id
     record.lease_until = now + request.duration
+    if holds then exclusive_hold(record) end
     save(task_key(record.id), record)
     queued(record)
     if record.parent then redis.call('ZADD', graph_key(record.parent) .. ':active', record.lease_until, record.id) end
@@ -124,6 +126,7 @@ end
 
 if op == 'release' then
     local audit = stamp(task_key(record.id), request.by)
+    exclusive_release(record)
     if record.state ~= 0 then record.state = 1 end
     record.owner, record.lease_until = '', 0
     save_stamped(task_key(record.id), record, audit)

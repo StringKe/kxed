@@ -1,9 +1,9 @@
 use super::claim::{quarantined, ClaimRounds};
 use super::{commit, lease, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
-    lease_millis, ClaimedTasks, Inspection, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim,
-    TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError, MAX_STORED_TASK_BYTES,
-    MAX_STORE_CLAIM_BATCH,
+    lease_millis, ClaimedTasks, ControlKind, ControlRow, Inspection, StoredTask, TaskAdmission,
+    TaskCheckpoint, TaskClaim, TaskLease, TaskLeaseSnapshot, TaskStore, TaskStoreError,
+    MAX_STORED_TASK_BYTES, MAX_STORE_CLAIM_BATCH,
 };
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
@@ -75,9 +75,16 @@ impl TaskStore for RedisTaskStore {
         })
     }
 
+    /// 这个入口不带 `skipped`，被跳过的记录无处结算：交还它们的租约，留给 `claim_rounds` 的调用方领出结算。
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
         let claim = self.claim_rounds(request);
-        Box::pin(async move { claim.await.map(|claimed| claimed.tasks) })
+        Box::pin(async move {
+            let claimed = claim.await?;
+            for lease in claimed.skipped.iter().filter_map(|record| record.lease) {
+                let _ = self.release(lease).await;
+            }
+            Ok(claimed.tasks)
+        })
     }
 
     fn claim_rounds(
@@ -257,6 +264,26 @@ impl TaskStore for RedisTaskStore {
         &self,
     ) -> TaskFuture<'_, Result<Vec<crate::storage::DeadCount>, TaskStoreError>> {
         Box::pin(self.census_dead())
+    }
+
+    fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
+        Box::pin(self.read_control())
+    }
+
+    fn put_control(
+        &self,
+        row: ControlRow,
+        expires_in: Option<Duration>,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        Box::pin(self.write_control(row, expires_in))
+    }
+
+    fn delete_control(
+        &self,
+        kind: ControlKind,
+        name: String,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        Box::pin(self.remove_control(kind, name))
     }
 }
 

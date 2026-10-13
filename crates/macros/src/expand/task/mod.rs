@@ -112,6 +112,7 @@ fn render(
         let constructor = syn::Ident::new(retry.constructor(), proc_macro2::Span::call_site());
         quote!(const RETRY: #private::RetryPolicy = #private::RetryPolicy::#constructor();)
     });
+    let exclusive = arguments.exclusive.as_ref().map(exclusive_key);
     let (retried_error, guard) = match &shape.child {
         Some(child) => (
             quote_spanned!(child.span()=> <#child as #private::TaskSpec>::Error),
@@ -158,6 +159,7 @@ fn render(
             #priority
             #queue
             #retry
+            #exclusive
             #call_failure
         }
 
@@ -178,6 +180,8 @@ fn render(
                 version: <#self_ty as #private::TaskSpec>::VERSION,
                 mode: <#self_ty as #private::TaskSpec>::MODE,
                 queue: <#self_ty as #private::TaskSpec>::QUEUE,
+                retry: <#self_ty as #private::TaskSpec>::RETRY,
+                dead_letter: <#self_ty as #private::TaskSpec>::DEAD_LETTER,
                 register: |service| #register,
             }
         }
@@ -189,6 +193,28 @@ fn render(
                 version: <#self_ty as #private::TaskSpec>::VERSION,
                 shape: <#self_ty>::__KXED_TASK_SHAPE,
             }
+        }
+    }
+}
+
+/// 引用了字段的模板交给 `format!`，字段以具名参数显式传入，不依赖隐式捕获的卫生规则；没有引用字段时键是常量。
+fn exclusive_key(exclusive: &args::Exclusive) -> proc_macro2::TokenStream {
+    let args::Exclusive {
+        template,
+        fields,
+        key,
+    } = exclusive;
+    let value = if fields.is_empty() {
+        quote!(::std::string::String::from(#key))
+    } else {
+        quote!({
+            let Self { #(#fields,)* .. } = self;
+            ::std::format!(#template, #(#fields = #fields),*)
+        })
+    };
+    quote! {
+        fn exclusive_key(&self) -> ::core::option::Option<::std::string::String> {
+            ::core::option::Option::Some(#value)
         }
     }
 }

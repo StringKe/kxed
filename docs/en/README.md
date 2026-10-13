@@ -68,7 +68,7 @@ Operations commands: the same binary runs one command and exits when given a sub
 | Capability | Purpose | Details |
 | --- | --- | --- |
 | HTTP, WebSocket, TCP, UDP | Network requests and long-lived connections on axum, Tokio and tokio-util codecs; business TCP and UDP are named listeners, and SSE and streaming gRPC finish cleanly at shutdown; see [examples/grpc](../../examples/grpc/README.md) for gRPC | [Public protocol](../SPEC.md#5-http-和-websocket) |
-| Task, Cron, Map, MapReduce | Immediate, delayed, periodic and sharded tasks with durable state, retries, dead letters, cancellation and recovery; SQL storage can commit inside a business transaction (outbox) | [Task](../../capabilities/task/README.md) |
+| Task, Cron, Map, MapReduce | Immediate, delayed, periodic and sharded tasks with durable state, retries, dead letters, cancellation and recovery; queues can be paused and re-sized at runtime, and only one Task per exclusive key runs at a time; SQL storage can commit inside a business transaction (outbox) | [Task](../../capabilities/task/README.md) |
 | Result dispatch | Run a typed function on an executing process and return its result | [Runtime model](MODEL.md), [example](../../examples/result-dispatch/README.md) |
 | Event, Presence | Process subscriptions, durable at-least-once subscriptions through persistent Tasks, connection lookup, user push and topic broadcast | [capabilities](../../capabilities/README.md) |
 | Resident | Stateful entities located by business ID and executed serially | [Resident](../RESIDENT.md) |

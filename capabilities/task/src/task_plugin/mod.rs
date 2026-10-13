@@ -135,6 +135,7 @@ impl TaskPlugin {
             config.validate().map_err(|error| error.to_string())?;
         }
         let tasks = crate::validate_registry().map_err(|error| error.to_string())?;
+        tasks.warn_retention(self.durable());
         if let Some(queue) = self.settings.undeclared_queue(&tasks.queues()) {
             return Err(crate::TaskServiceError::UndeclaredQueue(queue.to_owned())
                 .to_string()

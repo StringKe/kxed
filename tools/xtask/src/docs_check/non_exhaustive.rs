@@ -16,6 +16,7 @@ pub const EXEMPT: &[&str] = &[
     "CodeLanguage",
     "CommandTier",
     "ConnectOutcome",
+    "ControlKind",
     "Effect",
     "EnvironmentSource",
     "ErrorSource",

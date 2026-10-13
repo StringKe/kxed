@@ -220,7 +220,8 @@ pub mod task {
         CronTriggerError, IntoCronSchedule, ParseCronOccurrenceIdError, ParseCronScheduleIdError,
     };
     pub use kxed_task::{
-        IdempotencyKey, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
+        Exclusive, ExclusiveMode, IdempotencyKey, Maintenance, QueueControlError, QueueState,
+        RetentionWarnings, RetryPolicy, TaskAffinity, TaskOptionsError, TaskPriority,
     };
 }
 

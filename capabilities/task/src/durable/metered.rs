@@ -76,6 +76,25 @@ impl TaskStore for MeteredStore {
     fn dead_census(&self) -> TaskFuture<'_, Result<Vec<DeadCount>, TaskStoreError>> {
         self.inner.dead_census()
     }
+    fn control_rows(
+        &self,
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::ControlRow>, TaskStoreError>> {
+        self.inner.control_rows()
+    }
+    fn put_control(
+        &self,
+        row: crate::storage::ControlRow,
+        expires_in: Option<Duration>,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        self.inner.put_control(row, expires_in)
+    }
+    fn delete_control(
+        &self,
+        kind: crate::storage::ControlKind,
+        name: String,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        self.inner.delete_control(kind, name)
+    }
     metered!(Inspect, get(id: TaskId) -> Option<StoredTask>);
     metered!(Inspect, inspect(id: TaskId) -> Inspection);
     metered!(Inspect, settled_among(ids: Vec<TaskId>) -> Vec<TaskId>);

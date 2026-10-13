@@ -9,6 +9,18 @@ pub use error::TaskStoreError;
 mod census;
 pub use census::{DeadCount, NameCount, StatusCount};
 
+mod control;
+pub use control::{
+    expiry_millis, ControlKind, ControlRow, MAINTENANCE_ROW, MAX_CONTROL_EXPIRY,
+    MAX_CONTROL_NAME_BYTES, MAX_CONTROL_PAYLOAD_BYTES,
+};
+
+mod exclusive;
+pub use exclusive::{Exclusive, ExclusiveMode, MAX_EXCLUSIVE_KEY_BYTES};
+
+mod snapshot;
+pub use snapshot::{Inspection, TaskCheckpoint, TaskLeaseSnapshot};
+
 pub(crate) mod scope;
 pub use scope::{TaskStoreLocality, TaskStoreScope};
 
@@ -99,6 +111,8 @@ pub struct TaskAdmission {
     pub priority: crate::TaskPriority,
     /// 提交时的 trace 上下文；执行端以它为 `task.run` 的父节点，提交与执行在同一条 trace 里。
     pub trace: Option<kxed_core::TraceContext>,
+    /// 互斥键：同键的记录同一时刻至多一条持有租约在执行，见 `ClaimedTasks::skipped`。
+    pub exclusive: Option<Exclusive>,
 }
 
 impl TaskAdmission {
@@ -127,13 +141,15 @@ pub struct StoredTask {
 }
 
 /// 一次领取可能由多轮各自提交的存储操作组成，前几轮写入的租约必须交给调用方执行。
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct ClaimedTasks {
     pub tasks: Vec<StoredTask>,
     /// 已领到部分租约后打断后续轮次的错误；领取照常返回已领到的部分，调用方据此计数。
     pub interrupted: Option<TaskStoreError>,
     /// 有仍可推进的任务因其他事务持锁被跳过而没有领到；调用方按存储退避重领，不等下一次轮询。
     pub contended: bool,
+    /// `ExclusiveMode::Skip` 的记录领到租约时同键已有记录在执行：不在 `tasks` 里，调用方持其租约结算为 `Cancelled`。
+    pub skipped: Vec<StoredTask>,
 }
 
 #[derive(Clone)]
@@ -142,44 +158,6 @@ pub struct TaskSnapshot {
     pub status: TaskStatus,
     pub result: Option<Bytes>,
     pub lease: Option<TaskLease>,
-}
-
-/// 按 id 读取的三种结论。`Expired` 是终态记录已过保留期、尚未物理删除：读方据此回 410，
-/// 只有从未存在或已被回收的记录才是 `Absent`。
-#[derive(Clone)]
-pub enum Inspection {
-    Found(TaskSnapshot),
-    Expired { expired_at_unix_millis: i64 },
-    Absent,
-}
-
-impl Inspection {
-    pub fn found(self) -> Option<TaskSnapshot> {
-        match self {
-            Self::Found(snapshot) => Some(snapshot),
-            Self::Expired { .. } | Self::Absent => None,
-        }
-    }
-}
-
-#[derive(Clone)]
-pub struct TaskCheckpoint {
-    pub input: Bytes,
-    pub due_unix_millis: i64,
-    pub status: TaskStatus,
-    /// 写入方的 attempt。迟到的旧写入可能在更新的检查点之后才到达存储，内置后端在同一租约内拒绝 attempt 倒退的写入；
-    /// 读回的快照不还原它，为 0，attempt 以 `input` 为准。
-    pub attempt: u32,
-    /// 同一租约内按发起顺序递增的写序号，重发同一检查点时不变。同一 attempt 的 begin 与 interrupt 无法靠 attempt 区分先后，
-    /// 内置后端在同一租约内拒绝序号倒退的写入；读回的快照为 0。
-    pub sequence: u64,
-}
-
-#[derive(Clone)]
-pub struct TaskLeaseSnapshot {
-    pub remaining: Duration,
-    pub task_type: StoredTaskType,
-    pub checkpoint: TaskCheckpoint,
 }
 
 #[derive(Clone)]
@@ -269,8 +247,7 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
         Box::pin(async move {
             claim.await.map(|tasks| ClaimedTasks {
                 tasks,
-                interrupted: None,
-                contended: false,
+                ..ClaimedTasks::default()
             })
         })
     }
@@ -332,6 +309,25 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     /// 与 `list_dead` 同一范围按声明计数，供运维查询；缺省实现逐页翻 `list_dead`，后端可以改为一次聚合。
     fn dead_census(&self) -> TaskFuture<'_, Result<Vec<DeadCount>, TaskStoreError>> {
         Box::pin(dead::count_pages(self))
+    }
+    /// 队列暂停、并发覆盖与维护状态的共享控制行，只返回未到期的；缺省实现没有共享控制面，返回空。
+    fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
+        Box::pin(std::future::ready(Ok(Vec::new())))
+    }
+    /// 写入或覆盖 `(kind, name)` 这一行；`expires_in` 按存储时钟换算成到期时刻，`None` 不过期。
+    fn put_control(
+        &self,
+        _row: ControlRow,
+        _expires_in: Option<Duration>,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        control::unsupported()
+    }
+    fn delete_control(
+        &self,
+        _kind: ControlKind,
+        _name: String,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        control::unsupported()
     }
     /// 内置 SQL 存储返回自身，`submit(..).within(&txn)` 据此把接纳写进调用方事务；包装 SQL 存储的实现转发内层结果即可。
     #[cfg(feature = "storage-sql")]

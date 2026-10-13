@@ -138,6 +138,7 @@ impl TaskService {
             actor,
             priority: options.priority().unwrap_or(T::PRIORITY),
             trace: kxed_core::trace::current(),
+            exclusive: options.exclusive().cloned(),
         })
     }
 

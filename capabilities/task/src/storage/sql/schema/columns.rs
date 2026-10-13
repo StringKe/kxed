@@ -23,6 +23,8 @@ pub(super) async fn add(
             definition = format!("{column} BIGINT NOT NULL DEFAULT 0");
         } else if column == catalog::TRACE_COLUMN {
             definition = format!("{column} {} NULL", catalog::trace_type(dialect));
+        } else if column == catalog::EXCLUSIVE_COLUMN {
+            definition = format!("{column} VARCHAR(128) NULL");
         } else if column.starts_with("deleted_") {
             definition.push_str(" NULL");
         } else if column.ends_with("_at") {

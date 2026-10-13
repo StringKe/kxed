@@ -1,17 +1,62 @@
-//! `kxed::testing::TestApp` 的提交记录：准入成功后把 Task 名与已编码的输入交给本进程装上的记录器。
+//! `kxed::testing::TestApp` 的提交记录：准入成功后把 Task 名、已编码的输入与提交选项交给本进程装上的记录器。
 
-use crate::TaskId;
+use crate::storage::Exclusive;
+use crate::{TaskId, TaskOptions, TaskPriority};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::time::SystemTime;
 
-/// 收到准入成功的 Task 名（`TaskSpec::NAME`）与 CBOR 编码的输入。
-pub type SubmissionRecorder = Arc<dyn Fn(&'static str, &Bytes) + Send + Sync>;
+/// 一次准入成功的提交。队列是类型级常量 `TaskSpec::QUEUE`，不随提交变化，这里不记。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Submitted {
+    /// `TaskSpec::NAME`。
+    pub name: &'static str,
+    /// CBOR 编码的输入，用 [`decode_input`] 解回 Task 类型。
+    pub input: Bytes,
+    /// 提交未写 `.priority(..)` 时是声明的优先级。
+    pub priority: TaskPriority,
+    /// `.at(..)` 或 `.after(..)` 定下的执行时刻；立即执行的提交为 `None`。
+    pub run_at: Option<SystemTime>,
+    /// `.key(..)` 的幂等键。
+    pub key: Option<String>,
+    /// `.deadline(..)` 的绝对截止时刻；`.timeout(..)` 是相对时限，不记在这里。
+    pub deadline: Option<SystemTime>,
+    /// `.exclusive(..)` 或声明的互斥键。
+    pub exclusive: Option<Exclusive>,
+}
+
+impl Submitted {
+    pub(crate) fn new(
+        name: &'static str,
+        input: &Bytes,
+        options: &TaskOptions,
+        run_at: Option<SystemTime>,
+    ) -> Self {
+        Self {
+            name,
+            input: input.clone(),
+            priority: options.priority().unwrap_or_default(),
+            run_at,
+            key: options.idempotency_key().map(|key| key.as_str().to_owned()),
+            deadline: options.deadline(),
+            exclusive: options.exclusive().cloned(),
+        }
+    }
+
+    /// 按 Task 的编码规则解回 `T`，形状不符时返回 `None`。
+    pub fn decode<T: DeserializeOwned>(&self) -> Option<T> {
+        decode_input(&self.input)
+    }
+}
+
+pub type SubmissionRecorder = Arc<dyn Fn(&Submitted) + Send + Sync>;
 
 static RECORDER: RwLock<Option<SubmissionRecorder>> = RwLock::new(None);
 
 /// `.within(..)` 的提交写在调用方事务里，本进程看不到提交还是回滚：先挂在这里，领取到这条记录说明事务已提交。
-static WITHIN: Mutex<Vec<(TaskId, &'static str, Bytes)>> = Mutex::new(Vec::new());
+static WITHIN: Mutex<Vec<(TaskId, Submitted)>> = Mutex::new(Vec::new());
 
 /// 装上本进程的记录器，`None` 卸下；同一时刻只有一个，后装的替换先装的。
 pub fn record_submissions(recorder: Option<SubmissionRecorder>) {
@@ -24,16 +69,16 @@ pub fn decode_input<T: DeserializeOwned>(payload: &[u8]) -> Option<T> {
     crate::codec::decode_payload(payload).ok()
 }
 
-pub(crate) fn submitted(name: &'static str, payload: &Bytes) {
+pub(crate) fn submitted(submission: &Submitted) {
     if let Some(recorder) = recorder() {
-        recorder(name, payload);
+        recorder(submission);
     }
 }
 
 #[cfg(feature = "storage-sql")]
-pub(crate) fn submitted_within(id: TaskId, name: &'static str, payload: &Bytes) {
+pub(crate) fn submitted_within(id: TaskId, submission: Submitted) {
     if recorder().is_some() {
-        within().push((id, name, payload.clone()));
+        within().push((id, submission));
     }
 }
 
@@ -41,11 +86,11 @@ pub(crate) fn submitted_within(id: TaskId, name: &'static str, payload: &Bytes) 
 pub(crate) fn claimed(id: TaskId) {
     let committed = {
         let mut entries = within();
-        let index = entries.iter().position(|(pending, ..)| *pending == id);
+        let index = entries.iter().position(|(pending, _)| *pending == id);
         index.map(|index| entries.swap_remove(index))
     };
-    if let Some((_, name, payload)) = committed {
-        submitted(name, &payload);
+    if let Some((_, submission)) = committed {
+        submitted(&submission);
     }
 }
 
@@ -56,6 +101,6 @@ fn recorder() -> Option<SubmissionRecorder> {
         .clone()
 }
 
-fn within() -> std::sync::MutexGuard<'static, Vec<(TaskId, &'static str, Bytes)>> {
+fn within() -> std::sync::MutexGuard<'static, Vec<(TaskId, Submitted)>> {
     WITHIN.lock().unwrap_or_else(PoisonError::into_inner)
 }

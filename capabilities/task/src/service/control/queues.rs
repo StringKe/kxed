@@ -1,0 +1,221 @@
+//! 队列的运行期暂停、恢复与并发调整。状态写进共享控制行，共用 Task 存储的每个进程按 `storage_poll_interval` 读回并应用到本机；
+//! 显式内存模式没有共享存储，状态只在本进程。
+
+use super::super::{ServiceInner, TaskService};
+use crate::storage::{expiry_millis, ControlKind, ControlRow, TaskStoreError};
+use crate::{DEFAULT_TASK_QUEUE, MAX_TASK_QUEUE_NAME_BYTES};
+use kxed_core::{AppErr, StatusCode};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// 一个队列的当前状态：暂停与并发覆盖来自共享控制行，`consume` 与 `running` 是本进程的。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QueueState {
+    pub name: String,
+    pub paused: bool,
+    /// 带期限的暂停自动恢复的时刻（存储时钟）；一直暂停到 `resume_queue` 的为 `None`。
+    pub paused_until: Option<SystemTime>,
+    /// 当前生效的并发；未配置的 `default` 只受 `tasks.concurrency` 约束，为 `None`。
+    pub concurrency: Option<usize>,
+    /// 配置或声明给出的并发，撤销覆盖后回到它。
+    pub configured: Option<usize>,
+    /// 本进程是否从持久存储领取这个队列。
+    pub consume: bool,
+    /// 本进程正在执行的这个队列的 Task 数。
+    pub running: usize,
+}
+
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum QueueControlError {
+    #[error("no Task queue is named `{name}`; known queues: {known}")]
+    UnknownQueue { name: String, known: String },
+    #[error("queue concurrency must be in 1..={limit}, the value of tasks.concurrency")]
+    InvalidConcurrency { limit: usize },
+    #[error("a pause must last between 1ms and 366 days; pause without a duration to hold until resumed")]
+    InvalidDuration,
+    #[error("the maintenance message and secret do not fit the control row; shorten them")]
+    MaintenanceTooLarge,
+    #[error("Task control operation timed out")]
+    Timeout,
+    #[error("{0}")]
+    Storage(#[source] TaskStoreError),
+}
+
+/// 名字或取值不对是调用方的问题，回 400 与同一个 code；存储错误沿用 Task 控制面的映射。
+impl From<QueueControlError> for AppErr {
+    fn from(error: QueueControlError) -> Self {
+        match error {
+            QueueControlError::Storage(store) => crate::TaskControlError::Storage(store).into(),
+            QueueControlError::Timeout => crate::TaskControlError::Timeout.into(),
+            invalid => AppErr::new(StatusCode::BAD_REQUEST, invalid.to_string())
+                .with_code("task_invalid_queue_control"),
+        }
+    }
+}
+
+impl TaskService {
+    /// 暂停一个队列直到 [`resume_queue`](Self::resume_queue)：各进程在一个轮询间隔内不再领取、不再开始执行它的 Task，在执行的照常完成。
+    pub async fn pause_queue(&self, name: &str) -> Result<(), QueueControlError> {
+        self.pause(name, None).await
+    }
+
+    /// 暂停一段时间，到期后按存储时钟自动恢复。
+    pub async fn pause_queue_for(
+        &self,
+        name: &str,
+        duration: Duration,
+    ) -> Result<(), QueueControlError> {
+        self.pause(name, Some(duration)).await
+    }
+
+    async fn pause(&self, name: &str, duration: Option<Duration>) -> Result<(), QueueControlError> {
+        self.known_queue(name)?;
+        expiry_millis(duration).map_err(|_| QueueControlError::InvalidDuration)?;
+        let row = ControlRow::new(ControlKind::QueuePause, name).with_state(1);
+        self.put_control(row, duration).await
+    }
+
+    pub async fn resume_queue(&self, name: &str) -> Result<(), QueueControlError> {
+        self.known_queue(name)?;
+        self.delete_control(ControlKind::QueuePause, name).await
+    }
+
+    /// 覆盖一个队列在每个进程上的并发，`None` 撤销覆盖、回到配置的值。上限是 `tasks.concurrency`。
+    pub async fn set_queue_concurrency(
+        &self,
+        name: &str,
+        concurrency: Option<usize>,
+    ) -> Result<(), QueueControlError> {
+        self.known_queue(name)?;
+        let Some(concurrency) = concurrency else {
+            return self
+                .delete_control(ControlKind::QueueConcurrency, name)
+                .await;
+        };
+        let limit = self.inner.settings.running_concurrency;
+        let state = i64::try_from(concurrency)
+            .ok()
+            .filter(|_| (1..=limit).contains(&concurrency))
+            .ok_or(QueueControlError::InvalidConcurrency { limit })?;
+        let row = ControlRow::new(ControlKind::QueueConcurrency, name).with_state(state);
+        self.put_control(row, None).await
+    }
+
+    /// 每个声明或配置过的队列一行，按名字排序；读取同时把最新的控制行应用到本进程。
+    pub async fn queue_states(&self) -> Result<Vec<QueueState>, QueueControlError> {
+        let rows = self.refresh_queue_control().await?;
+        let until = |name: &str| {
+            let paused =
+                |row: &&ControlRow| row.kind == ControlKind::QueuePause && row.name == name;
+            let millis = rows.iter().find(paused)?.until_unix_millis;
+            let millis = u64::try_from(millis).ok().filter(|millis| *millis > 0)?;
+            UNIX_EPOCH.checked_add(Duration::from_millis(millis))
+        };
+        let bounded = |value: usize| (value != usize::MAX).then_some(value);
+        let mut states: Vec<QueueState> = self
+            .inner
+            .runtime
+            .queue_slots
+            .states()
+            .into_iter()
+            .map(|slot| QueueState {
+                paused_until: until(&slot.name),
+                paused: slot.paused,
+                concurrency: bounded(slot.concurrency),
+                configured: bounded(slot.configured),
+                consume: slot.consume,
+                running: slot.running,
+                name: slot.name,
+            })
+            .collect();
+        if !states.iter().any(|state| state.name == DEFAULT_TASK_QUEUE) {
+            states.push(QueueState {
+                name: DEFAULT_TASK_QUEUE.to_owned(),
+                paused: false,
+                paused_until: None,
+                concurrency: None,
+                configured: None,
+                consume: true,
+                running: 0,
+            });
+            states.sort_by(|left, right| left.name.cmp(&right.name));
+        }
+        Ok(states)
+    }
+
+    /// 已注册、已配置或声明过的队列名，`default` 总在其中；写错的名字在写入控制行之前被拒绝。
+    fn known_queue(&self, name: &str) -> Result<(), QueueControlError> {
+        let mut known: BTreeSet<String> = self
+            .inner
+            .runtime
+            .queue_slots
+            .states()
+            .into_iter()
+            .map(|slot| slot.name)
+            .collect();
+        known.insert(DEFAULT_TASK_QUEUE.to_owned());
+        if let Ok(tasks) = crate::validate_registry() {
+            known.extend(tasks.queues().into_iter().map(str::to_owned));
+        }
+        if name.len() <= MAX_TASK_QUEUE_NAME_BYTES && known.contains(name) {
+            return Ok(());
+        }
+        Err(QueueControlError::UnknownQueue {
+            name: name.chars().take(MAX_TASK_QUEUE_NAME_BYTES).collect(),
+            known: known.into_iter().collect::<Vec<_>>().join(", "),
+        })
+    }
+
+    /// 读回控制行并应用到本机队列计数器；后台循环、每次写入之后与 `queue_states` 都走这里。
+    pub(in crate::service) async fn refresh_queue_control(
+        &self,
+    ) -> Result<Vec<ControlRow>, QueueControlError> {
+        let rows = self.control_rows().await?;
+        let mut paused = BTreeSet::new();
+        let mut limits = BTreeMap::new();
+        let ceiling = self.inner.settings.running_concurrency;
+        for row in &rows {
+            match row.kind {
+                ControlKind::QueuePause => {
+                    paused.insert(row.name.clone());
+                }
+                ControlKind::QueueConcurrency => {
+                    let limit = usize::try_from(row.state).unwrap_or(ceiling);
+                    limits.insert(row.name.clone(), limit.min(ceiling).max(1));
+                }
+                _ => {}
+            }
+        }
+        if self.inner.runtime.queue_slots.apply(&paused, &limits) {
+            self.inner.runtime.notify.notify_one();
+        }
+        Ok(rows)
+    }
+
+    /// 停机或 service 被丢弃后退出。读取失败时保持上一次应用的状态，下一轮再读：存储不可用不会让暂停的队列恢复领取。
+    pub(in crate::service) fn spawn_queue_control(&self) {
+        let inner = Arc::downgrade(&self.inner);
+        let interval = self.inner.settings.storage_poll_interval();
+        let stopped = self.inner.runtime.lease_stop.clone();
+        tokio::spawn(async move {
+            loop {
+                let Some(inner) = inner.upgrade().filter(running) else {
+                    return;
+                };
+                let _ = TaskService { inner }.refresh_queue_control().await;
+                tokio::select! {
+                    () = stopped.cancelled() => return,
+                    () = tokio::time::sleep(interval) => {}
+                }
+            }
+        });
+    }
+}
+
+fn running(inner: &Arc<ServiceInner>) -> bool {
+    !inner.runtime.stopping.load(Ordering::Acquire)
+}

@@ -20,6 +20,9 @@ pub struct TaskDeclaration {
     pub mode: TaskMode,
     /// `TaskSpec::QUEUE`；预检据此判定配置里的队列名都有声明用到。
     pub queue: &'static str,
+    /// `TaskSpec::RETRY` 与 `TaskSpec::DEAD_LETTER`；预检据此指出重试耗尽后不留存的声明。
+    pub retry: crate::RetryPolicy,
+    pub dead_letter: bool,
     pub register: TaskRegister,
 }
 
@@ -101,6 +104,39 @@ impl Tasks {
         queues
     }
 
+    /// 声明了重试的 Normal Task 里失败后留不住或重试不到的那些；`durable` 为 false 时死信本就不可用，不算缺失。
+    pub fn retention_warnings(&self, durable: bool) -> RetentionWarnings {
+        let mut warnings = RetentionWarnings::default();
+        for declaration in &self.ordered {
+            if declaration.mode != TaskMode::Normal || declaration.retry.max_attempts() <= 1 {
+                continue;
+            }
+            if durable && !declaration.dead_letter {
+                warnings.unretained.push(declaration.identity);
+            }
+            if !declaration.retry.is_idempotent() {
+                warnings.settled_only.push(declaration.identity);
+            }
+        }
+        warnings
+    }
+
+    /// `config check` 预检与启动走同一个入口，同一份声明得到同样的 warn。
+    pub fn warn_retention(&self, durable: bool) {
+        let RetentionWarnings {
+            unretained,
+            settled_only,
+        } = self.retention_warnings(durable);
+        if !unretained.is_empty() {
+            let tasks = unretained.join(", ");
+            tracing::warn!(tasks = %tasks, "these Tasks declare retry without dead_letter: after the last attempt the failure is kept only for tasks.results.ttl; add dead_letter to #[task(..)] to keep failed runs for `task dead list` and `task dead retry`");
+        }
+        if !settled_only.is_empty() {
+            let tasks = settled_only.join(", ");
+            tracing::warn!(tasks = %tasks, "these Tasks retry without RetryPolicy::idempotent(): a failure whose outcome is unknown ends the Task instead of retrying; use retry = \"at_least_once\" or .idempotent() when the handler is safe to run twice");
+        }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.ordered.is_empty()
     }
@@ -118,6 +154,15 @@ impl Tasks {
         }
         Ok(())
     }
+}
+
+/// 声明层面的失败留存提示，各列出声明名，按名字排序。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RetentionWarnings {
+    /// 设了重试却没有 `dead_letter`：重试耗尽后的失败只按 `tasks.results.ttl` 留存，不进死信。
+    pub unretained: Vec<&'static str>,
+    /// 重试策略不是 `idempotent()` 档：结果未知的失败不会重试。
+    pub settled_only: Vec<&'static str>,
 }
 
 fn valid_name(name: &str) -> bool {

@@ -2,6 +2,7 @@ use super::{
     Inspection, SqlTaskStore, StoredTask, TaskAdmission, TaskCheckpoint, TaskClaim, TaskLease,
     TaskStore, TaskStoreError,
 };
+use crate::storage::{ControlKind, ControlRow};
 use crate::{TaskFuture, TaskId, TaskStatus};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
@@ -46,9 +47,16 @@ impl TaskStore for SqlTaskStore {
         self.background(move |store| async move { store.observe_execution_lease(lease).await })
     }
 
+    /// 这个入口不带 `skipped`，被跳过的记录无处结算：交还它们的租约，留给 `claim_rounds` 的调用方领出结算。
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
         let claim = self.claim_records(request);
-        Box::pin(async move { claim.await.map(|claimed| claimed.tasks) })
+        Box::pin(async move {
+            let claimed = claim.await?;
+            for lease in claimed.skipped.iter().filter_map(|record| record.lease) {
+                let _ = self.release_lease(lease).await;
+            }
+            Ok(claimed.tasks)
+        })
     }
 
     fn claim_rounds(
@@ -63,9 +71,14 @@ impl TaskStore for SqlTaskStore {
         lease: TaskLease,
         duration: Duration,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.renew_lease(lease, duration))
+        Box::pin(async move {
+            let renewed = self.renew_lease(lease, duration).await?;
+            self.renew_exclusive(lease, renewed, duration).await?;
+            Ok(renewed)
+        })
     }
 
+    /// 结论未知（`Err`）时不交还互斥占用：调用方会重试提交，占用留到有结论或到期。
     fn finish(
         &self,
         lease: TaskLease,
@@ -73,7 +86,13 @@ impl TaskStore for SqlTaskStore {
         result: Bytes,
         retention: Duration,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.finish_record(lease, status, result, retention))
+        Box::pin(async move {
+            let finished = self.finish_record(lease, status, result, retention).await;
+            if finished.is_ok() {
+                self.release_exclusive(lease).await;
+            }
+            finished
+        })
     }
 
     fn checkpoint(
@@ -106,11 +125,21 @@ impl TaskStore for SqlTaskStore {
     }
 
     fn release(&self, lease: TaskLease) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
-        Box::pin(self.release_lease(lease))
+        Box::pin(async move {
+            let released = self.release_lease(lease).await;
+            if released.is_ok() {
+                self.release_exclusive(lease).await;
+            }
+            released
+        })
     }
 
     fn prune(&self, limit: usize, grace: Duration) -> TaskFuture<'_, Result<u64, TaskStoreError>> {
-        Box::pin(self.prune_storage(limit, grace))
+        Box::pin(async move {
+            let removed = self.prune_storage(limit, grace).await?;
+            self.prune_control().await;
+            Ok(removed)
+        })
     }
 
     fn health(&self) -> TaskFuture<'_, Result<(), TaskStoreError>> {
@@ -144,5 +173,25 @@ impl TaskStore for SqlTaskStore {
         &self,
     ) -> TaskFuture<'_, Result<Vec<crate::storage::DeadCount>, TaskStoreError>> {
         self.background(|store| async move { store.dead_counts().await })
+    }
+
+    fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
+        self.background(|store| async move { store.read_control().await })
+    }
+
+    fn put_control(
+        &self,
+        row: ControlRow,
+        expires_in: Option<Duration>,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        Box::pin(self.write_control(row, expires_in))
+    }
+
+    fn delete_control(
+        &self,
+        kind: ControlKind,
+        name: String,
+    ) -> TaskFuture<'_, Result<(), TaskStoreError>> {
+        Box::pin(self.remove_control(kind, name))
     }
 }

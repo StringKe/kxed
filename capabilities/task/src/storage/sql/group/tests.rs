@@ -43,6 +43,7 @@ fn admission(bytes: usize) -> TaskAdmission {
         actor: Actor::system(),
         priority: crate::TaskPriority::Normal,
         trace: None,
+        exclusive: None,
     }
 }
 
@@ -208,7 +209,7 @@ async fn server_batches_lock_rows_in_one_order() {
         let by = Actor::system()
             .stamp(kxed_core::audit::ActorIdKind::BigInt)
             .unwrap();
-        Write::Admit(task, by, reply, state, None)
+        Write::Admit(Box::new(task), by, reply, state, None)
     };
     let mut batch = [
         admit(Some(1), 1),

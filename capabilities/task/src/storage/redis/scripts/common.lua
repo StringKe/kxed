@@ -146,6 +146,28 @@ local function queued(record)
     end
 end
 
+-- 互斥键占用：`:exclusive` 的 field 是键，值记持有者与它的租约到期时刻；占用随租约续期，到期即视为空闲。
+local function exclusive_holder(record)
+    if not record.exclusive then return nil end
+    local ok, hold = pcall(cjson.decode, redis.call('HGET', base .. ':exclusive', record.exclusive) or '')
+    if ok and type(hold) == 'table' and type(hold.lease_until) == 'number' and hold.lease_until > now then
+        return hold.id
+    end
+    return nil
+end
+
+local function exclusive_hold(record)
+    if not record.exclusive then return end
+    redis.call('HSET', base .. ':exclusive', record.exclusive,
+        cjson.encode({id = record.id, lease_until = record.lease_until}))
+end
+
+local function exclusive_release(record)
+    if exclusive_holder(record) == record.id then
+        redis.call('HDEL', base .. ':exclusive', record.exclusive)
+    end
+end
+
 local function unlink_child(record)
     if not record.parent then return end
     local key = graph_key(record.parent)
@@ -217,6 +239,7 @@ local function insert_task(record, input)
 end
 
 local function settle(record, status, result, expires, audit)
+    exclusive_release(record)
     record.state, record.owner, record.lease_until, record.expires = status, '', 0, expires
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result, 'a', audit)
     queued(record)

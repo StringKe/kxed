@@ -9,7 +9,7 @@ end
 
 -- 优先级码升序即领取顺序：先扫完全部声明的高优先级集合，再扫 Normal 与 Low。
 local levels = {-1, 0, 1}
-local claimed, stats, isolated = {}, {}, {}
+local claimed, stats, isolated, skipped = {}, {}, {}, {}
 local level, index, offset, scanned = request.level, request.index, request.offset, 0
 
 local function available(record)
@@ -43,7 +43,13 @@ local function inspect(declaration, id)
     if tonumber(record.due) > now or record.lease_until > now then return record, 'wait' end
     if not available(record) then return record, 'park' end
     if type(record.generation) ~= 'string' or not string.match(record.generation, '^%d+$') then fail('CORRUPT') end
-    return record, 'claim', stamp(task_key(id), request.by), add(record.generation, '1')
+    -- 互斥键被别的记录占用：缺省留在队列里等它让出；Skip 的记录照常写租约领出，由调用方结算为取消。
+    local action, holder = 'claim', exclusive_holder(record)
+    if holder and holder ~= record.id then
+        if not record.exclusive_skip then return record, 'wait' end
+        action = 'skip'
+    end
+    return record, action, stamp(task_key(id), request.by), add(record.generation, '1')
 end
 
 while level <= #levels and scanned < 128 and #claimed < request.limit do
@@ -69,7 +75,7 @@ while level <= #levels and scanned < 128 and #claimed < request.limit do
         elseif action == 'park' then
             redis.call('ZREM', queue, id)
             redis.call('ZADD', graph_key(record.parent) .. ':parked', record.ordinal, id)
-        elseif action == 'claim' then
+        elseif action == 'claim' or action == 'skip' then
             record.generation = generation
             record.owner, record.lease_until = request.owner, now + request.duration
             if record.state < 2 then record.state = 2 end
@@ -80,6 +86,7 @@ while level <= #levels and scanned < 128 and #claimed < request.limit do
                 redis.call('ZADD', graph_key(record.parent) .. ':active', record.lease_until, id)
                 redis.call('ZREM', graph_key(record.parent) .. ':parked', id)
             end
+            if action == 'claim' then exclusive_hold(record) else table.insert(skipped, id) end
             table.insert(claimed, {id, task_reply(record, true)})
         else
             offset = offset + 1
@@ -91,4 +98,4 @@ while level <= #levels and scanned < 128 and #claimed < request.limit do
     end
 end
 
-return {claimed, level, index, offset, isolated}
+return {claimed, level, index, offset, isolated, skipped}

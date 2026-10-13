@@ -11,6 +11,7 @@ mod census;
 mod claim;
 mod config;
 mod connection;
+mod control;
 mod cron;
 mod cron_record;
 mod dead;

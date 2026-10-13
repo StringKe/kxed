@@ -14,6 +14,14 @@ pub(super) struct Arguments {
     pub priority: Option<Priority>,
     pub queue: Option<LitStr>,
     pub retry: Option<Retry>,
+    pub exclusive: Option<Exclusive>,
+}
+
+/// 互斥键模板与它引用的 Task 字段；没有引用字段时 `key` 就是整个键。
+pub(super) struct Exclusive {
+    pub template: LitStr,
+    pub fields: Vec<syn::Ident>,
+    pub key: LitStr,
 }
 
 #[derive(Clone, Copy)]
@@ -77,6 +85,9 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("retry") {
             let value = parse_retry(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.retry, value, &meta)
+        } else if meta.path.is_ident("exclusive") {
+            let value = parse_exclusive(meta.value()?.parse()?)?;
+            set_once("task", &mut arguments.exclusive, value, &meta)
         } else if ["mode", "output", "error", "child"]
             .iter()
             .any(|name| meta.path.is_ident(name))
@@ -90,7 +101,7 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if is_removed_argument(&meta) {
             Err(removed_argument("task", &meta))
         } else {
-            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue or retry"))
+            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry or exclusive"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
@@ -143,6 +154,44 @@ fn parse_queue(value: LitStr) -> syn::Result<LitStr> {
         value,
         "task queue must be 1..=64 ASCII letters, digits, '-', '_' or '.'; write queue = \"reports\"",
     ))
+}
+
+const EXCLUSIVE_FORM: &str = "task exclusive must be a key of visible ASCII without whitespace, where `{field}` names a field of the task and `{{`, `}}` are literal braces; write exclusive = \"account:{account_id}\" and build other keys at the submit site with .exclusive(..)";
+
+/// 模板里的 `{field}` 取 Task 自己的字段；格式说明与表达式不在声明里写，留给提交处的 `.exclusive(..)`。
+fn parse_exclusive(template: LitStr) -> syn::Result<Exclusive> {
+    let text = template.value();
+    let invalid = || syn::Error::new_spanned(&template, EXCLUSIVE_FORM);
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Err(invalid());
+    }
+    let (mut fields, mut key, mut rest) = (Vec::new(), String::new(), text.as_str());
+    while let Some(at) = rest.find(['{', '}']) {
+        let (brace, tail) = (&rest[at..=at], &rest[at + 1..]);
+        key.push_str(&rest[..at]);
+        if let Some(escaped) = tail.strip_prefix(brace) {
+            key.push_str(brace);
+            rest = escaped;
+            continue;
+        }
+        let close = tail
+            .find('}')
+            .filter(|_| brace == "{")
+            .ok_or_else(invalid)?;
+        let mut field: syn::Ident = syn::parse_str(&tail[..close]).map_err(|_| invalid())?;
+        field.set_span(template.span());
+        if !fields.contains(&field) {
+            fields.push(field);
+        }
+        rest = &tail[close + 1..];
+    }
+    key.push_str(rest);
+    let key = LitStr::new(&key, template.span());
+    Ok(Exclusive {
+        template,
+        fields,
+        key,
+    })
 }
 
 /// 死信与队列只属于 normal：图的根只跑一次，排队落在 child 上；child 的失败计入图报告，注册时拒绝带死信的 child。

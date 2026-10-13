@@ -3,6 +3,7 @@ use super::super::{
     MAX_STORED_TASK_BYTES,
 };
 use super::audit::{self, ActorPair};
+use crate::storage::{Exclusive, ExclusiveMode};
 use crate::TaskStatus;
 use bytes::Bytes;
 use fred::types::Value;
@@ -64,6 +65,12 @@ pub(super) struct Record {
     /// 提交时 trace 上下文的十六进制，没有上下文时省略。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace: Option<String>,
+    /// 互斥键；脚本据此在 `:exclusive` 里取占用，没有互斥要求时省略。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclusive: Option<String>,
+    /// `ExclusiveMode::Skip`：同键已有记录在执行时领出交给调用方结算，而不是留在队列里等。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exclusive_skip: bool,
 }
 
 impl Record {
@@ -100,6 +107,11 @@ impl Record {
             trace: admission
                 .trace
                 .map(|trace| const_hex::encode(trace.to_bytes())),
+            exclusive: admission
+                .exclusive
+                .as_ref()
+                .map(|exclusive| exclusive.key().to_owned()),
+            exclusive_skip: admission.exclusive.as_ref().is_some_and(Exclusive::skips),
         })
     }
 
@@ -188,6 +200,10 @@ fn decode_parts(
             Some(text) => Some(kxed_core::TraceContext::from_bytes(&hex(text)?)),
             None => None,
         },
+        exclusive: match &record.exclusive {
+            Some(key) => Some(Exclusive::new(key.clone(), mode(record)).map_err(corrupt)?),
+            None => None,
+        },
     };
     admission.validate().map_err(corrupt)?;
     Ok(StoredTask {
@@ -196,6 +212,14 @@ fn decode_parts(
         result,
         lease,
     })
+}
+
+fn mode(record: &Record) -> ExclusiveMode {
+    if record.exclusive_skip {
+        ExclusiveMode::Skip
+    } else {
+        ExclusiveMode::Queue
+    }
 }
 
 pub(super) fn snapshot(value: Value) -> Result<TaskSnapshot, TaskStoreError> {

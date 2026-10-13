@@ -143,6 +143,7 @@ impl GraphExecution {
             actor: self.actor.clone(),
             priority: crate::TaskPriority::Normal,
             trace: kxed_core::trace::current(),
+            exclusive: None,
         };
         GraphChildEntry { ordinal, key, task }
     }

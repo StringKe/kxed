@@ -256,6 +256,23 @@ impl NormalTask for ExportReport {
 
 A declared queue exists automatically with the concurrency of `tasks.queues.default_concurrency`. To limit one queue on its own, write `[queues.reports]` and `concurrency = 2` in `config/tasks.toml`. A configured queue name that no declaration uses fails startup, which catches spelling mistakes; the key forms are in the [configuration reference](../../CONFIGURATION.md).
 
+A queue can be paused while running: `./app task queue pause reports --for 10m` pauses the reports queue for ten minutes, `./app task queue resume reports` resumes it early, and `./app task queue list` shows the state. In code, write `service.pause_queue("reports")`, `resume_queue` and `set_queue_concurrency("reports", Some(2))`, where `service` is the `kxed::task::TaskService`. A pause reaches every process sharing the Task storage within one poll interval; Tasks already running finish.
+
+When charges for the same account must not run in parallel, declare an exclusive key on the Task:
+
+```rust
+#[task(exclusive = "account:{account_id}")]
+impl NormalTask for Charge {
+    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+```
+
+Tasks with the same key run one at a time across all processes; a later one waits until the earlier one finishes. To drop the duplicate instead, write `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)` at the submit site; it ends as `Cancelled` when its turn comes and the handler does not run. Exclusive keys need durable Task storage.
+
+A Task that declares retries without `dead_letter` keeps its last failure only for `tasks.results.ttl`; one whose retry policy is not `idempotent()` stops at a failure with an unknown outcome instead of retrying. `config check` and startup each write a warn naming such declarations.
+
 ## Sending transactional mail
 
 The framework ships no mail client; receipt mail is sent by the application with a mature SMTP library (for example lettre). Prefer sending from a durable subscription: it is itself a durable Task, retried with the `at_least_once` policy, and dead-lettered when exhausted or non-retryable.

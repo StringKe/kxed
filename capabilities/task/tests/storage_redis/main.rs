@@ -5,6 +5,7 @@ mod blackhole;
 mod clock_jump;
 mod config;
 mod contract;
+mod control;
 mod cron;
 mod cron_catalog;
 mod cron_named;
