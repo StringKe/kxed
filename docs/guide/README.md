@@ -7,7 +7,7 @@
 1. [起点](01-start.md)：一个 binary，一条 HTTP 路由
 2. [HTTP 路由](02-http.md)：handler、`#[derive(ConfigSection)]`、路由分组中间件、上下文的方法、`AppErr`、幂等键请求头、关系数据库的最短写法与自动化测试
 3. [WebSocket](03-websocket.md)：连接、topic 广播、推送与连接存活
-4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、死信与队列
+4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、死信、队列与调用第三方 HTTP API
 5. [Cron](05-cron.md)：周期计划、自定义指标、补跑与重叠、更换与取消
 6. [Resident](06-resident.md)：有状态房间、重建与调用错误
 7. [Event 订阅](07-events.md)：`emit`、三种 `#[on]` 订阅与 durable 去重

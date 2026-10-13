@@ -55,6 +55,18 @@ pub mod cache {
     };
 }
 
+#[cfg(feature = "http-client")]
+#[cfg_attr(docsrs, doc(cfg(feature = "http-client")))]
+pub mod http_client {
+    pub use kxed_plugin_http_client::{
+        AppCtxHttp, HttpClient, HttpClientCapability, HttpClientPlugin, HttpClientSettings,
+        HttpRequest, HttpResponse, Method, OutboundErr, MAX_RESPONSE_BYTES,
+    };
+    #[cfg(feature = "testing")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+    pub use kxed_plugin_http_client::{FakeResponse, HttpFake, RecordedRequest};
+}
+
 #[cfg(feature = "i18n")]
 #[cfg_attr(docsrs, doc(cfg(feature = "i18n")))]
 pub mod i18n {

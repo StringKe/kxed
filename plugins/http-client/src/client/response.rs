@@ -1,0 +1,108 @@
+use crate::OutboundErr;
+use bytes::{Bytes, BytesMut};
+use reqwest::header::HeaderMap;
+use reqwest::StatusCode;
+use serde::de::DeserializeOwned;
+
+/// 回包整读进内存的上限。更大的下载放到对象存储签名 URL 这类不经本进程的通道。
+pub const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+
+/// 已读完的回包。`send` 对任何状态码都返回它，`error_for_status` 再把 4xx 与 5xx 转成 [`OutboundErr::Status`]。
+#[derive(Debug, Clone)]
+pub struct HttpResponse {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: Bytes,
+    target: String,
+}
+
+impl HttpResponse {
+    pub(crate) fn new(status: StatusCode, headers: HeaderMap, body: Bytes, target: &str) -> Self {
+        Self {
+            status,
+            headers,
+            body,
+            target: target.to_owned(),
+        }
+    }
+
+    pub(crate) async fn read(
+        mut response: reqwest::Response,
+        target: &str,
+    ) -> Result<Self, OutboundErr> {
+        let too_large = || OutboundErr::TooLarge {
+            target: target.to_owned(),
+            limit: MAX_RESPONSE_BYTES,
+        };
+        if response
+            .content_length()
+            .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
+        {
+            return Err(too_large());
+        }
+        let mut body = BytesMut::new();
+        loop {
+            let chunk = response.chunk().await.map_err(|error| {
+                let target = target.to_owned();
+                if error.is_timeout() {
+                    OutboundErr::Timeout { target }
+                } else {
+                    OutboundErr::Transfer { target }
+                }
+            })?;
+            let Some(chunk) = chunk else { break };
+            if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+                return Err(too_large());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        let status = response.status();
+        let headers = std::mem::take(response.headers_mut());
+        Ok(Self::new(status, headers, body.freeze(), target))
+    }
+
+    pub fn status(&self) -> StatusCode {
+        self.status
+    }
+
+    pub fn is_success(&self) -> bool {
+        self.status.is_success()
+    }
+
+    pub fn headers(&self) -> &HeaderMap {
+        &self.headers
+    }
+
+    /// 不存在或不是可见 ASCII 时返回 `None`。
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name)?.to_str().ok()
+    }
+
+    pub fn bytes(&self) -> &Bytes {
+        &self.body
+    }
+
+    /// 非 UTF-8 的字节按替换字符输出。
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    /// 按 JSON 解析回包；结构不符返回 [`OutboundErr::Decode`]，转成 `AppErr` 是 502。
+    pub fn json<T: DeserializeOwned>(&self) -> Result<T, OutboundErr> {
+        serde_json::from_slice(&self.body).map_err(|error| OutboundErr::Decode {
+            target: self.target.clone(),
+            reason: error.to_string(),
+        })
+    }
+
+    /// 4xx 与 5xx 转成 [`OutboundErr::Status`]，回包留在错误里；其他状态原样返回。
+    pub fn error_for_status(self) -> Result<Self, OutboundErr> {
+        if self.status.is_client_error() || self.status.is_server_error() {
+            return Err(OutboundErr::Status {
+                target: self.target.clone(),
+                response: Box::new(self),
+            });
+        }
+        Ok(self)
+    }
+}

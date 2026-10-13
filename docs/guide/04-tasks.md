@@ -275,6 +275,40 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 
 同样的结局也能写成 Normal Task：声明 `#[task(dead_letter, retry = "at_least_once")]`，`run` 调用同一个 `send_receipt`，提交点不需要额外参数。完整代码与四种 SMTP 结局的测试在 [mailer 示例](../../examples/mailer/README.md)。
 
+## 调用第三方 HTTP API
+
+开 facade feature `http-client`，注册 `HttpClientPlugin::new()`。prelude 带上 `http`，handler、Task 与 durable 订阅直接用 `ctx.http()?` 调第三方 API：
+
+<!-- 不编译：需要 http-client feature，完整写法见 http-client README -->
+```rust,ignore
+use kxed::plugins::http_client::HttpClientPlugin;
+use std::time::Duration;
+
+#[derive(Deserialize, Serialize)]
+struct Rate {
+    usd: f64,
+}
+
+async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
+    let rate: Rate = ctx
+        .http()?
+        .get("https://api.example.com/rate")
+        .timeout(Duration::from_secs(3))
+        .retry(3, Duration::from_millis(200))
+        .json()
+        .await?;
+    Ok(Json(rate))
+}
+
+let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
+    router.route("/rate", get(rate));
+});
+```
+
+失败经 `?` 转成 `AppErr`，分类按 [重试与错误分类](#重试与错误分类) 的规则：连接失败与上游 503 转 503，超时转 504，上游其余 5xx 与解不开的回包转 502，上游 4xx 原样转出，响应体不带上游地址。`retry` 只重发可重发的结局：连接失败与 503 总是重发；超时与其余 5xx 只对 GET、PUT、DELETE 这类幂等请求重发，POST 带幂等键时加 `.idempotent()`。
+
+测试开 `testing` feature，把 `HttpFake::new().route(..).prevent_stray()` 经 `App::provide` 交给应用，替换真实上游。期限、`x-request-id` 与 `traceparent` 传播、配置键和 `HttpFake` 的断言见 [http-client README](../../plugins/http-client/README.md)。
+
 ## 测试
 
 `kxed::testing::TestApp` 记下本进程准入成功的 Task 输入，`submitted::<T>()` 按提交顺序取出某个 Task 类型的输入，测试据此断言 handler 提交了什么。`TestApp` 在 kxed 的 `testing` feature 里，只给测试打开。

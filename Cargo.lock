@@ -2804,6 +2804,7 @@ dependencies = [
  "kxed-plugin-auth",
  "kxed-plugin-authz",
  "kxed-plugin-cache",
+ "kxed-plugin-http-client",
  "kxed-plugin-i18n",
  "kxed-plugin-livecell",
  "kxed-plugin-object-store",
@@ -3292,6 +3293,24 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-http-client"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "humantime-serde",
+ "kxed-core",
+ "parking_lot",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]

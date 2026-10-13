@@ -90,6 +90,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   auth/                    可撤销 token、session 身份、JWT、Argon2 与认证存储
   authz/                   domain RBAC authorization
   cache/                   Moka 与 Redis 两种后端的 cache
+  http-client/             出站 HTTP 客户端、失败分类、幂等重试与测试 fake
   i18n/                    普通 HTTP handler 的多语言文案（kxed-plugin-i18n）
     catalog/               不依赖 kxed-core 的 Fluent 目录、语言协商与按目录加载（kxed-i18n）
     locales/               内置的 en 与 zh-CN 校验文案，应用目录同名 key 覆盖
@@ -389,6 +390,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/auth` | `auth`、`auth-session`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
+| `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`OutboundErr` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、`i18n` typed config、handler 参数 `RequestLocale`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
 | `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL 与分段读写 |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |

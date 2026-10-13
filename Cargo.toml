@@ -15,6 +15,7 @@ members = [
     "capabilities/presence",
     "capabilities/resident",
     "plugins/cache",
+    "plugins/http-client",
     "plugins/auth",
     "plugins/authz",
     "plugins/i18n",
@@ -62,6 +63,7 @@ default-members = [
     "capabilities/presence",
     "capabilities/resident",
     "plugins/cache",
+    "plugins/http-client",
     "plugins/auth",
     "plugins/authz",
     "plugins/i18n",
@@ -124,6 +126,7 @@ kxed-macros = { version = "0.1.0", path = "crates/macros" }
 kxed-plugin-auth = { version = "0.1.0", path = "plugins/auth" }
 kxed-plugin-authz = { version = "0.1.0", path = "plugins/authz" }
 kxed-plugin-cache = { version = "0.1.0", path = "plugins/cache" }
+kxed-plugin-http-client = { version = "0.1.0", path = "plugins/http-client" }
 kxed-plugin-i18n = { version = "0.1.0", path = "plugins/i18n" }
 kxed-plugin-livecell = { version = "0.1.0", path = "plugins/livecell/plugin" }
 kxed-plugin-object-store = { version = "0.1.0", path = "plugins/object-store" }

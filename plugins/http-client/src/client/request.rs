@@ -1,0 +1,212 @@
+use super::{HttpClient, HttpResponse};
+use crate::OutboundErr;
+use bytes::Bytes;
+use kxed_core::{CallFailure, FailureClass};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
+use reqwest::{Method, RequestBuilder};
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use std::time::Duration;
+
+const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
+const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
+
+/// 一次出站请求的写法：`ctx.http()?.post(url).body_json(&order).retry(3, backoff).json::<Reply>().await?`。
+#[must_use = "an outbound request does nothing until it is sent"]
+pub struct HttpRequest {
+    client: HttpClient,
+    method: Method,
+    builder: RequestBuilder,
+    timeout: Option<Duration>,
+    attempts: u32,
+    backoff: Duration,
+    idempotent: bool,
+}
+
+impl HttpRequest {
+    pub(super) fn new(client: HttpClient, method: Method, builder: RequestBuilder) -> Self {
+        let idempotent = matches!(
+            method,
+            Method::GET
+                | Method::HEAD
+                | Method::OPTIONS
+                | Method::PUT
+                | Method::DELETE
+                | Method::TRACE
+        );
+        Self {
+            client,
+            method,
+            builder,
+            timeout: None,
+            attempts: 1,
+            backoff: Duration::ZERO,
+            idempotent,
+        }
+    }
+
+    fn map(mut self, change: impl FnOnce(RequestBuilder) -> RequestBuilder) -> Self {
+        self.builder = change(self.builder);
+        self
+    }
+
+    /// 名字或值不合法时 `send` 返回 [`OutboundErr::InvalidRequest`]。
+    pub fn header(self, name: &str, value: &str) -> Self {
+        self.map(|builder| builder.header(name, value))
+    }
+
+    pub fn bearer(self, token: impl std::fmt::Display) -> Self {
+        self.map(|builder| builder.bearer_auth(token))
+    }
+
+    pub fn basic_auth(self, username: &str, password: &str) -> Self {
+        self.map(|builder| builder.basic_auth(username, Some(password)))
+    }
+
+    pub fn query<T: Serialize + ?Sized>(self, query: &T) -> Self {
+        self.map(|builder| builder.query(query))
+    }
+
+    /// JSON 请求体，`Content-Type: application/json`。
+    pub fn body_json<T: Serialize + ?Sized>(self, body: &T) -> Self {
+        self.map(|builder| builder.json(body))
+    }
+
+    /// 表单请求体，`Content-Type: application/x-www-form-urlencoded`。
+    pub fn body_form<T: Serialize + ?Sized>(self, body: &T) -> Self {
+        self.map(|builder| builder.form(body))
+    }
+
+    pub fn body(self, body: impl Into<Bytes>) -> Self {
+        let body: Bytes = body.into();
+        self.map(|builder| builder.body(body))
+    }
+
+    /// 本次调用每次尝试的期限，替代 `http_client.timeout`；仍受请求剩余时间约束。
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
+
+    /// 与 `CallRetry::new(attempts).backoff(backoff)` 同一规则：`attempts` 含第一次，第 n 次失败后等 `backoff × n`。
+    /// 连接失败与 503 总是重发，超时与其余 5xx 只在幂等时重发，4xx 不重发；剩余期限不够等下一次时停止。
+    pub fn retry(mut self, attempts: u32, backoff: Duration) -> Self {
+        self.attempts = attempts.max(1);
+        self.backoff = backoff;
+        self
+    }
+
+    /// GET、HEAD、OPTIONS、PUT、DELETE 本来就按幂等处理；POST、PATCH 带幂等键时调用它，超时与 5xx 也会重发。
+    pub fn idempotent(mut self) -> Self {
+        self.idempotent = true;
+        self
+    }
+
+    /// 返回任何状态码的回包；只有请求没能完成时返回错误。要把 4xx、5xx 当错误用 [`HttpRequest::json`]
+    /// 或 [`HttpResponse::error_for_status`]。
+    pub async fn send(self) -> Result<HttpResponse, OutboundErr> {
+        let method = self.method.clone();
+        let mut request = self
+            .builder
+            .build()
+            .map_err(|error| OutboundErr::InvalidRequest {
+                target: format!("{method} (unparsed url)"),
+                reason: std::error::Error::source(&error).map_or_else(
+                    || "request could not be built".to_owned(),
+                    |source| source.to_string(),
+                ),
+            })?;
+        let target = target_of(&method, request.url());
+        propagate(&self.client, request.headers_mut());
+        let mut attempt = 1;
+        loop {
+            let Some(limit) = self.client.attempt_timeout(self.timeout) else {
+                return Err(OutboundErr::DeadlineExceeded { target });
+            };
+            let copy = request
+                .try_clone()
+                .ok_or_else(|| OutboundErr::InvalidRequest {
+                    target: target.clone(),
+                    reason: "a streaming body cannot be replayed".to_owned(),
+                })?;
+            let outcome = self.client.execute(copy, limit, &target).await;
+            let class = match &outcome {
+                Ok(response) if response.status().is_server_error() => {
+                    FailureClass::of_status(response.status())
+                }
+                Ok(_) => return outcome,
+                Err(error) => error.class(),
+            };
+            let pause = self.backoff.saturating_mul(attempt);
+            if attempt >= self.attempts
+                || !class.can_retry(self.idempotent)
+                || !self.client.has_time_for(pause)
+            {
+                return outcome;
+            }
+            tokio::time::sleep(pause).await;
+            attempt += 1;
+        }
+    }
+
+    /// 发出、要求 2xx 并按 JSON 解析回包。
+    pub async fn json<T: DeserializeOwned>(self) -> Result<T, OutboundErr> {
+        self.send().await?.error_for_status()?.json()
+    }
+
+    /// 发出、要求 2xx 并返回文本回包。
+    pub async fn text(self) -> Result<String, OutboundErr> {
+        Ok(self.send().await?.error_for_status()?.text())
+    }
+}
+
+/// 日志与错误里的定位只到 host 与 path，query 可能带签名或令牌。
+fn target_of(method: &Method, url: &reqwest::Url) -> String {
+    let host = url.host_str().unwrap_or_default();
+    match url.port() {
+        Some(port) => format!("{method} {host}:{port}{}", url.path()),
+        None => format!("{method} {host}{}", url.path()),
+    }
+}
+
+/// 调用方显式设置的同名 header 优先。
+fn propagate(client: &HttpClient, headers: &mut HeaderMap) {
+    if let Some(value) = client
+        .request_id()
+        .and_then(|id| HeaderValue::from_str(id).ok())
+    {
+        headers.entry(REQUEST_ID).or_insert(value);
+    }
+    if let Some(trace) = kxed_core::trace::current() {
+        let value = format!(
+            "00-{}-{}-{:02x}",
+            hex(&trace.trace_id),
+            hex(&trace.span_id),
+            trace.flags
+        );
+        if let Ok(value) = HeaderValue::from_str(&value) {
+            headers.entry(TRACEPARENT).or_insert(value);
+        }
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn targets_keep_host_and_path_but_drop_query_and_credentials() {
+        let url =
+            reqwest::Url::parse("https://user:secret@api.example.com/v1/rate?token=abc").unwrap();
+        assert_eq!(target_of(&Method::GET, &url), "GET api.example.com/v1/rate");
+    }
+
+    #[test]
+    fn hex_is_lowercase_and_zero_padded() {
+        assert_eq!(hex(&[0, 10, 255]), "000aff");
+    }
+}

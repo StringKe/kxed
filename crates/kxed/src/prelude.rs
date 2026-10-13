@@ -11,6 +11,8 @@ pub use crate::http::{delete, get, head, options, patch, post, put};
 pub use crate::net::{Ws, WsFrame};
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
+#[cfg(feature = "http-client")]
+pub use crate::plugins::http_client::AppCtxHttp as _;
 #[cfg(feature = "i18n")]
 pub use crate::plugins::i18n::AppCtxI18n as _;
 #[cfg(feature = "object-store")]

@@ -7,7 +7,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 1. [Starting point](01-start.md): one binary, one HTTP route
 2. [HTTP routes](02-http.md): handlers, `#[derive(ConfigSection)]`, route group middleware, context methods, `AppErr`, the Idempotency-Key header, the shortest relational database version and automated tests
 3. [WebSocket](03-websocket.md): connections, topic broadcast, push and connection liveness
-4. [Background tasks](04-tasks.md): `#[task]`, the submit builder and `output()`, retries, dead letters and queues
+4. [Background tasks](04-tasks.md): `#[task]`, the submit builder and `output()`, retries, dead letters, queues and calling third-party HTTP APIs
 5. [Cron](05-cron.md): periodic schedules, custom metrics, catch-up and overlap, changing and cancelling
 6. [Resident](06-resident.md): stateful rooms, rebuild and call errors
 7. [Event subscriptions](07-events.md): `emit`, the three kinds of `#[on]` and durable deduplication

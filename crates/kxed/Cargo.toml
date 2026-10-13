@@ -10,7 +10,7 @@ readme = "README.md"
 
 [features]
 default = []
-testing = ["kxed-core/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc"]
+testing = ["kxed-core/testing", "kxed-task/testing", "kxed-event/testing", "dep:reqwest", "dep:tokio-tungstenite", "dep:tempfile", "dep:libc", "kxed-plugin-http-client?/testing"]
 fuzz = []
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/aws_lc_rs", "tokio-rustls/aws_lc_rs"]
 tls-ring = ["dep:rustls", "dep:tokio-rustls", "dep:x509-parser", "rustls/ring", "tokio-rustls/ring"]
@@ -33,6 +33,7 @@ auth-mysql = ["auth", "kxed-plugin-auth/storage-mysql"]
 authz = ["auth", "dep:kxed-plugin-authz", "kxed-plugin-livecell?/authz"]
 cache = ["dep:kxed-plugin-cache"]
 cache-redis = ["cache", "redis", "kxed-plugin-cache/redis"]
+http-client = ["dep:kxed-plugin-http-client"]
 i18n = ["dep:kxed-plugin-i18n"]
 cluster-backends = ["redis", "task-redis", "kxed-plugin-session?/redis", "kxed-plugin-cache?/redis", "kxed-plugin-security?/redis"]
 livecell = ["dep:kxed-plugin-livecell"]
@@ -87,6 +88,7 @@ kxed-presence.workspace = true
 kxed-resident.workspace = true
 kxed-task = { workspace = true, features = ["storage-sqlite"] }
 kxed-plugin-cache = { workspace = true, optional = true }
+kxed-plugin-http-client = { workspace = true, optional = true }
 kxed-plugin-auth = { workspace = true, optional = true }
 kxed-plugin-authz = { workspace = true, optional = true }
 kxed-plugin-i18n = { workspace = true, optional = true }

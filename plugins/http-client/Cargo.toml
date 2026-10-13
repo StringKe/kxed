@@ -1,0 +1,42 @@
+[package]
+name = "kxed-plugin-http-client"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Outbound HTTP client plugin for kxed with failure classification, retries and a test fake"
+documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
+readme = "README.md"
+
+[features]
+testing = ["dep:parking_lot"]
+
+[dependencies]
+bytes = { workspace = true, default-features = true }
+humantime-serde = { workspace = true, default-features = true }
+kxed-core.workspace = true
+parking_lot = { workspace = true, default-features = true, optional = true }
+reqwest = { workspace = true, features = ["rustls", "http2", "query", "form"] }
+serde = { workspace = true, default-features = true, features = ["derive"] }
+serde_json = { workspace = true, default-features = true }
+thiserror = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["time"] }
+tracing = { workspace = true, default-features = true }
+
+[dev-dependencies]
+axum = { workspace = true, default-features = true }
+kxed-core = { workspace = true, features = ["testing"] }
+tempfile = { workspace = true, default-features = true }
+tokio = { workspace = true, default-features = true, features = ["macros", "net", "rt-multi-thread", "time"] }
+
+[[test]]
+name = "http_client"
+path = "tests/http_client/main.rs"
+required-features = ["testing"]
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

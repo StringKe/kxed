@@ -232,6 +232,7 @@
 
 ### 新增
 
+- 新官方 plugin `kxed-plugin-http-client`（facade feature `http-client`）：`HttpClientPlugin::new()` 按 `http_client.*`（`timeout`、`connect_timeout`、`user_agent`）建共享连接池，handler、Task 与订阅经 `AppCtxHttp::http()` 发出站请求。`OutboundErr` 实现 `CallFailure`：连接失败与上游 503 为 `NotExecuted`，超时与其余 5xx 为 `Indeterminate`，4xx 为 `Settled`。`.retry(attempts, backoff)` 按分类与方法幂等性重发，上下文带 deadline 时期限受剩余时间约束，请求带上 `x-request-id` 与 `traceparent`。`testing` feature 提供 `HttpFake`、`FakeResponse`、`RecordedRequest` 与 `prevent_stray`。
 - `kxed-core`、facade：`PageQuery`、`CursorQuery` 分页 extractor 与 `Collection<T>` 响应外壳（`{data, meta, links}`，参数错误 400 `invalid_page`）；`Multipart::next_file(&FileRule)` 按单文件字节数、part 个数与按内容判定的类型读取上传文件，返回流式读取的 `UploadedFile`（413 `file_too_large`、413 `too_many_fields`、422 `validation_failed`）。
 - `kxed::http::Router::group(prefix, |group| ..)`：一组路由共用前缀与中间件（组上写 `layer(..)`），逐条出现在 `./app routes`；组级中间件可以直接取 `AppCtx`。
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
