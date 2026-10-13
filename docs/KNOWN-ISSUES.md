@@ -69,7 +69,7 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 
 | 编号 | 现象 | 影响范围 | 规避方法 |
 |---|---|---|---|
-| clock-sensitive-tests-under-load | 约七十个用例仍按本机真实时钟的期限或固定等待判定，期限取放宽后的值，收录标准与逐文件清单见[细节](#clock-sensitive-tests-under-load) | 这些用例证明因果与合同，不证明负载下的时延上界；固定窗口下的否定断言在负载高时可能在迟到写发生之前就通过 | 时延上界以 [BENCH](BENCH.md) 的性能门禁为准，不从这些用例推断。以后放宽真实时钟期限的提交同时登记进细节清单；全部改为公开 API 立即触发加 `until_async` 轮询（见 `.claude/rules/testing-contract.md` 的时序约定）后删除本行 |
+| clock-sensitive-tests-under-load | 约六十八个用例仍按本机真实时钟的期限或固定等待判定，期限取放宽后的值，收录标准与逐文件清单见[细节](#clock-sensitive-tests-under-load) | 这些用例证明因果与合同，不证明负载下的时延上界；固定窗口下的否定断言在负载高时可能在迟到写发生之前就通过 | 时延上界以 [BENCH](BENCH.md) 的性能门禁为准，不从这些用例推断。以后放宽真实时钟期限的提交同时登记进细节清单；全部改为公开 API 立即触发加 `until_async` 轮询（见 `.claude/rules/testing-contract.md` 的时序约定）后删除本行 |
 
 ### clock-sensitive-tests-under-load
 
@@ -79,10 +79,9 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 
 - `capabilities/resident/src/actor/run_loop/tests/mod.rs`：tick 间隔为零时 120ms 内没有 tick；超出 `Instant` 表示范围的 idle 与 tick 间隔在 50ms 后仍常驻且没有 tick；让出信号之后 100ms 内 tick 计数不变。
 - `crates/core/src/plugin/task_group/tests.rs`：20ms 后 shutdown 仍未结束。
-- `crates/kxed/tests/integration/runtime_surface/lifecycle.rs`：流式响应体未释放时 20ms 后 shutdown 仍未结束。
+- `crates/kxed/tests/integration/runtime_surface/lifecycle.rs`：流式响应体未释放时 20ms 后 shutdown 仍未结束。以「新连接连不上」作 drain 已开始的见证不成立：停止 accept 之后监听 socket 仍在，连接照样进内核 backlog。
 - `crates/kxed/tests/integration/runtime_surface/protocols.rs`：缺省订阅者（只在 emit 所在进程执行一次）命中一次后 20ms 内没有第二次。
 - `crates/kxed/tests/integration/runtime_surface/udp.rs`：已绑定来源收到回复后 100ms，放大拒绝计数仍为 1。
-- `crates/kxed/tests/integration/listener_backoff.rs`：描述符耗尽时 200ms 内没有接受连接。
 - `crates/kxed/tests/integration/livecell_fanout/mod.rs`：500ms 内入站 relay 没有回声。
 - `crates/fabric/src/handle/tests/ask_lanes.rs`：在途 ask 达到上限后 100ms 内没有多出一个开始执行。
 - `crates/fabric/src/handle/tests/user_convergence/push.rs` 与 `crates/fabric/src/handle/tests/user_convergence/mod.rs`：owner 收到推送后 20ms（`mod.rs` 为 10ms）内没有重复投递。
@@ -138,7 +137,6 @@ perf-smoke 的 S16 预算（取值见 [BENCH 第 3.9 节](BENCH.md#39-性能面)
 真实库与外部服务，按本机 sleep 等一段时间再做否定断言：
 
 - `capabilities/task/tests/storage_sql/faults/linked.rs` 的「从未提交的接纳在一个租期后释放监听」用例等一个租期（监听退出唯一的公开结果是释放结果槽位，`result_items = 1` 时没有放见证的第二个槽位）。
-- `capabilities/task/tests/storage_sql/faults/renewal.rs`：1600ms 后只有一次 attempt。
 - `capabilities/task/tests/storage_sql/faults/confirmation.rs`：1800ms 后仍为 `Running`。
 - `capabilities/task/tests/storage_sql/cron_service.rs`：取消计划后 50ms 内已接纳的 occurrence 没有结束；取消若误传到 occurrence 但传播晚于 50ms，用例照样通过。
 - `capabilities/task/tests/storage_sql/process/remote.rs`：冻结的 worker 恢复后 800ms 内不完成。

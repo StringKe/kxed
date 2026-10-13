@@ -68,6 +68,36 @@ async fn status(addr: std::net::SocketAddr, path: &str) -> String {
     response.lines().next().unwrap_or_default().to_owned()
 }
 
+/// 描述符耗尽后新连接也开不出来，所以计数从耗尽前建好的 keep-alive 连接读取。
+async fn tcp_listener_errors(stream: &mut tokio::net::TcpStream) -> u64 {
+    stream
+        .write_all(b"GET /metrics HTTP/1.1\r\nHost: kxed\r\n\r\n")
+        .await
+        .expect("metrics request");
+    let mut head = Vec::new();
+    while !head.ends_with(b"\r\n\r\n") {
+        head.push(stream.read_u8().await.expect("metrics response head"));
+    }
+    let head = String::from_utf8(head).expect("UTF-8 response head");
+    let length: usize = head
+        .lines()
+        .find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("content-length")
+                .then(|| value.trim().parse().expect("numeric content-length"))
+        })
+        .expect("the metrics response carries content-length");
+    let mut body = vec![0; length];
+    stream.read_exact(&mut body).await.expect("metrics body");
+    String::from_utf8(body)
+        .expect("UTF-8 metrics")
+        .lines()
+        .find_map(|line| line.strip_prefix("kxed_listener_error_total{protocol=\"tcp\"} "))
+        .expect("the TCP listener error counter is rendered")
+        .parse()
+        .expect("numeric counter")
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tcp_listener_keeps_accepting_after_descriptor_exhaustion() {
     let accepted = Arc::new(AtomicUsize::new(0));
@@ -91,12 +121,23 @@ async fn tcp_listener_keeps_accepting_after_descriptor_exhaustion() {
         .await
         .expect("start TCP app");
     let tcp = running.tcp_addr("main").expect("TCP listener");
+    let mut metrics = tokio::net::TcpStream::connect(running.http)
+        .await
+        .expect("metrics connect");
+    let errors_before = tcp_listener_errors(&mut metrics).await;
     let mut exhausted = Exhausted::new();
     exhausted.held.pop();
     let starved = tokio::net::TcpStream::connect(tcp)
         .await
         .expect("the client takes the last free descriptor");
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // 计数增加说明 listener 已为这条连接调用 accept 并失败，此后断言没有接受才有因果。
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
+        while tcp_listener_errors(&mut metrics).await == errors_before {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the TCP listener never reported the exhausted accept");
     assert_eq!(
         accepted.load(Ordering::Acquire),
         0,
@@ -117,5 +158,6 @@ async fn tcp_listener_keeps_accepting_after_descriptor_exhaustion() {
     .expect("the TCP listener stopped accepting after descriptors were freed");
     assert_eq!(status(running.http, "/readyz").await, "HTTP/1.1 200 OK");
     drop(clients);
+    drop(metrics);
     running.shutdown().await.expect("shutdown");
 }

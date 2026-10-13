@@ -22,7 +22,9 @@ async fn transient_renewal_failures_are_retried_without_abandoning_the_attempt()
         .await
         .unwrap();
     until(|| store.fail_renewals.load(Ordering::Acquire) == 0).await;
-    tokio::time::sleep(Duration::from_millis(1600)).await;
+    // 失败之后存储再确认一次续租，证明这次执行仍持有租约；租约若已丢失被重领，attempt 与撤销计数会先变。
+    let confirmed = store.confirmed_renewals.load(Ordering::Acquire);
+    until(|| store.confirmed_renewals.load(Ordering::Acquire) > confirmed).await;
     assert_eq!(host.state.attempts.lock().unwrap().len(), 1);
     assert_eq!(host.state.dropped.load(Ordering::Acquire), 0);
     let record = fixture
@@ -60,7 +62,8 @@ async fn a_running_task_does_not_inspect_its_record_between_renewals() {
         .await
         .unwrap();
     until(|| host.state.attempts.lock().unwrap().len() == 1).await;
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let renewed = || store.confirmed_renewals.load(Ordering::Acquire);
+    until(|| renewed() >= 1).await;
     let inspections = || {
         store
             .inspections
@@ -71,7 +74,8 @@ async fn a_running_task_does_not_inspect_its_record_between_renewals() {
             .unwrap_or(0)
     };
     let before = inspections();
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    let mark = renewed();
+    until(|| renewed() >= mark + 2).await;
     assert_eq!(inspections(), before);
     host.state.gate.add_permits(1);
     let outcome = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, settled(&task))

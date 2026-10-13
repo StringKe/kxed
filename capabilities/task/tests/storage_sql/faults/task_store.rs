@@ -112,7 +112,13 @@ impl TaskStore for FaultStore {
         if take(&self.fail_renewals) {
             return Box::pin(async { Err(TaskStoreError::Unavailable) });
         }
-        self.inner.renew(lease, duration)
+        Box::pin(async move {
+            let renewed = self.inner.renew(lease, duration).await?;
+            if renewed {
+                self.confirmed_renewals.fetch_add(1, Ordering::AcqRel);
+            }
+            Ok(renewed)
+        })
     }
     fn checkpoint(
         &self,

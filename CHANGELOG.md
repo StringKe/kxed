@@ -675,5 +675,6 @@
 - `deploy/compose/smoke.sh` 设了 `KXED_SERVICES_REGISTRY` 时，经临时 override 把拓扑里按 digest 固定的 NGINX、Caddy、PostgreSQL 与 Redis 镜像换成镜像源地址，`compose.yaml` 不变。
 - `cargo xtask readme-consumer` 生成工程后直接构建、启动并请求 `GET /`，返回 200 后以 SIGTERM 停止，不再需要手动 `cargo run`；`cargo xtask verify-all` 新增最后一个阶段 `readme-consumer`，`git fetch origin` 后 HEAD 不在 origin 的任何分支上或连不上 origin 时记 UNKNOWN。
 - `cargo xtask reliability` 新增第一步 `freeze-linux`：在 Linux 上以 clippy 与 nextest 编译并运行 `kxed::testing` 与 xtask 的冻结用例，macOS 上记 UNKNOWN；`/proc/<pid>/stat` 的状态解析抽成纯函数并在 macOS 单测。
+- 测试：renewal 的两个用例以存储确认的续租次数代替 1600ms 与 300ms 的墙钟窗口，`listener_backoff` 以 `kxed_listener_error_total{protocol="tcp"}` 增加作为 accept 失败的见证。
 - 测试：Cron 目录场景在 SQL 与 Redis 上都断言遗留计划会列出并覆盖别名，graph 分批断言改为合同断言，SQL 测试的临时库或 schema 在用例 panic 时也删除；search 的真实库同步用例覆盖 `search dead retry` 的跨批续接、中途存储错误与重放期间新增的死信，TiDB 不支持触发器，跳过触发器场景。
 - 部署：full-stack Compose、Kubernetes `split` 与 EC2 多实例对外 preset 显式写 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 为 `redis`；full-backend 示例的 external overlay 同样显式写 `backend = "redis"`，plugin-stack 的 cache overlay 与 external 启动命令显式写 cache 与 session 的 `redis`。

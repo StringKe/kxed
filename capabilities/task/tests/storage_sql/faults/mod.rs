@@ -68,6 +68,8 @@ pub(crate) struct FaultStore {
     releases_in_flight: AtomicUsize,
     max_releases_in_flight: AtomicUsize,
     fail_renewals: AtomicUsize,
+    /// 存储确认仍归本租约的续租次数，用例以它代替墙钟窗口。
+    confirmed_renewals: AtomicUsize,
     fail_observations: AtomicUsize,
     corrupt_observations: AtomicBool,
     observations: AtomicUsize,
@@ -143,6 +145,7 @@ impl FaultStore {
             releases_in_flight: AtomicUsize::new(0),
             max_releases_in_flight: AtomicUsize::new(0),
             fail_renewals: AtomicUsize::new(0),
+            confirmed_renewals: AtomicUsize::new(0),
             fail_observations: AtomicUsize::new(0),
             corrupt_observations: AtomicBool::new(false),
             observations: AtomicUsize::new(0),
