@@ -1,6 +1,7 @@
 //! 发布前的可靠性聚合入口：C 系列、Resident 与 Task 分区的多进程场景各跑一次，汇总 PASS、FAIL 与 UNKNOWN。
 //! 场景彼此独立且单步耗时长，所以不在首个失败处停止；缺条件的 UNKNOWN 不算通过。
 
+mod freeze;
 mod resident;
 mod task;
 #[cfg(test)]
@@ -22,6 +23,10 @@ fn passed(run: fn() -> Result<()>) -> Result<Evidence> {
 
 pub fn steps() -> Vec<Step> {
     let mut steps = vec![
+        Step {
+            name: "freeze-linux",
+            run: freeze::evidence,
+        },
         Step {
             name: "resident-orchestrator",
             run: resident::evidence,

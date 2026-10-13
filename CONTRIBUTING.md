@@ -359,6 +359,7 @@ cargo xtask reliability
 
 | 步骤 | 前提 |
 |---|---|
+| `freeze-linux` | Linux；以 `cargo clippy -p kxed --features testing --lib --tests -- -D warnings`、`cargo nextest run -p kxed --features testing --lib -E 'test(/testing::freeze/)'` 与 `cargo test -p xtask freeze` 编译并运行冻结前读 `/proc` 的写锁检查，后面各步的冻结都依赖它 |
 | `resident-orchestrator` | release 构建；Resident 稳态、冻结、crash 接管与分区场景，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `task-partition` | `KXED_TASK_BENCH_DATABASE_URL` 指向共享数据库，网络切断需要 docker 或 ssh 放置的 netfilter |
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
@@ -371,7 +372,7 @@ cargo xtask reliability
 | 有 FAIL | 非零，报 `reliability failed: <步骤>` |
 | 没有 FAIL 但有 UNKNOWN | 非零，报 `reliability incomplete: <步骤 (原因)>`；UNKNOWN 不算通过 |
 
-`slow-disk` 在 macOS 主机进程里总是 UNKNOWN，所以这条命令直接在 macOS 上运行时总是非零退出。macOS 上改在 OrbStack 的 `--privileged`、`--network host`、`--pid host` 容器里以 root 运行，挂载 `/var/run/docker.sock`，Resident 与 Task 分区用 docker 放置；容器配置、变量与结果见 [2026-10-04 Linux 记录](docs/verification/2026-10-04-65070a3a-linux.md)。
+`freeze-linux` 与 `slow-disk` 在 macOS 主机进程里总是 UNKNOWN，所以这条命令直接在 macOS 上运行时总是非零退出。macOS 上改在 OrbStack 的 `--privileged`、`--network host`、`--pid host` 容器里以 root 运行，挂载 `/var/run/docker.sock`，Resident 与 Task 分区用 docker 放置；容器配置、变量与结果见 [2026-10-04 Linux 记录](docs/verification/2026-10-04-65070a3a-linux.md)。
 
 ## 收尾验证
 
@@ -427,7 +428,7 @@ macOS 用 launchd，把下面的 plist 存成 `~/Library/LaunchAgents/dev.kxed.v
 </plist>
 ```
 
-macOS 上 `reliability` 的 `slow-disk` 总是 UNKNOWN，定时任务因此跳过这一阶段，改在 Linux 上按上一节运行。生成的记录要提交才算存档，定时任务只负责运行。
+macOS 上 `reliability` 的 `freeze-linux` 与 `slow-disk` 总是 UNKNOWN，定时任务因此跳过这一阶段，改在 Linux 上按上一节运行。生成的记录要提交才算存档，定时任务只负责运行。
 
 ## 本地测试服务
 

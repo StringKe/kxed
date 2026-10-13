@@ -178,15 +178,18 @@ fn wait_stopped(_: libc::pid_t) -> io::Result<()> {
     Ok(())
 }
 
-/// `/proc/<pid>/stat` 第二列是括号包住、可能含空格的命令名，状态是右括号之后的第一列。
 #[cfg(target_os = "linux")]
 pub(crate) fn stopped(pid: libc::pid_t) -> io::Result<bool> {
     let stat = std::fs::read_to_string(format!("/proc/{pid}/stat"))?;
-    Ok(stat
-        .rsplit(')')
-        .next()
-        .and_then(|rest| rest.split_whitespace().next())
-        == Some("T"))
+    Ok(stat_stopped(&stat))
+}
+
+/// `/proc/<pid>/stat` 第二列是括号包住、可能含空格与括号的命令名，状态是最后一个右括号之后的第一列。
+#[cfg(any(target_os = "linux", test))]
+fn stat_stopped(stat: &str) -> bool {
+    stat.rsplit_once(')')
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        == Some("T")
 }
 
 #[cfg(target_os = "macos")]
@@ -215,7 +218,7 @@ pub(crate) fn send(pid: libc::pid_t, signal: libc::c_int) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::listed_write_lock;
+    use super::{listed_write_lock, stat_stopped};
     use std::collections::BTreeSet;
 
     const LOCKS: &str = "\
@@ -233,5 +236,20 @@ mod tests {
         assert!(!listed_write_lock(LOCKS, 3326621, &database));
         assert!(!listed_write_lock(LOCKS, 2378068, &database));
         assert!(!listed_write_lock(LOCKS, 3326619, &[177936041].into()));
+    }
+
+    #[test]
+    fn the_state_is_read_after_the_last_parenthesis_of_the_command_name() {
+        assert!(stat_stopped(
+            "3326619 (kxed-smoke) T 1 3326619 3326619 0 -1"
+        ));
+        assert!(stat_stopped("3326619 (a) (b c) T 1 3326619"));
+        assert!(!stat_stopped(
+            "3326619 (kxed-smoke) S 1 3326619 3326619 0 -1"
+        ));
+        assert!(!stat_stopped("3326619 (a) T (b) S 1"));
+        assert!(!stat_stopped("3326619 (kxed-sm"));
+        assert!(!stat_stopped("3326619 (kxed-smoke)"));
+        assert!(!stat_stopped(""));
     }
 }

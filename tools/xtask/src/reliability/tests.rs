@@ -42,6 +42,26 @@ fn a_task_partition_run_needs_its_pass_line_and_a_skip_is_unknown() {
     assert!(task_evidence(true, "TASK_CLUSTER {}\n").is_err());
 }
 
+#[test]
+fn the_freeze_check_compiles_lints_and_runs_both_copies() {
+    use super::freeze::CHECKS;
+    let commands: Vec<String> = CHECKS.iter().map(|args| args.join(" ")).collect();
+    assert_eq!(
+        commands,
+        [
+            "clippy --locked -p kxed --features testing --lib --tests -- -D warnings",
+            "nextest run --locked -p kxed --features testing --lib -E test(/testing::freeze/)",
+            "test --locked -p xtask freeze",
+        ]
+    );
+    if !cfg!(target_os = "linux") {
+        assert!(matches!(
+            super::freeze::evidence().unwrap(),
+            Evidence::Unknown(_)
+        ));
+    }
+}
+
 fn outcome(
     name: &'static str,
     result: anyhow::Result<Evidence>,
@@ -93,7 +113,12 @@ fn only_selects_one_known_step() {
 #[test]
 fn steps_are_unique_and_keep_the_declared_order() {
     let names: Vec<&str> = steps().iter().map(|step| step.name).collect();
-    let mut expected = vec!["resident-orchestrator", "task-partition", "db-outage"];
+    let mut expected = vec![
+        "freeze-linux",
+        "resident-orchestrator",
+        "task-partition",
+        "db-outage",
+    ];
     if cfg!(unix) {
         expected.extend(["slow-disk", "disk-full"]);
     }
