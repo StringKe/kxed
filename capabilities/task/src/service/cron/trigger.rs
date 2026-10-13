@@ -5,8 +5,8 @@ use crate::runtime::InflightGuard;
 use crate::service::TaskService;
 use crate::storage::{StoredTaskType, TaskAdmission, TaskStoreError};
 use crate::{
-    CronLookupError, CronScheduleId, CronTriggerError, InstanceTrigger, TaskId, TaskOptionsError,
-    TaskOrigin, TaskSubmitError,
+    CronLookupError, CronTriggerError, InstanceTrigger, IntoCronScheduleId, TaskId,
+    TaskOptionsError, TaskOrigin, TaskSubmitError,
 };
 use std::time::SystemTime;
 
@@ -22,7 +22,13 @@ impl TaskService {
     /// 立即按计划的模板接纳一条普通 Task 并返回它的 TaskId，供运维补跑或验证计划。
     /// 不推进计划游标、不算一次 occurrence、不受 `CronOverlap` 约束；新 Task 的来源是 `TaskOrigin::Instance(Now)`，不带计划的幂等键。
     /// 内存模式返回 [`CronTriggerError::ProcessLocal`]：每个进程各持一份计划，命令进程看不到服务进程的计划。
-    pub async fn trigger_cron(&self, id: CronScheduleId) -> Result<TaskId, CronTriggerError> {
+    pub async fn trigger_cron(
+        &self,
+        id: impl IntoCronScheduleId,
+    ) -> Result<TaskId, CronTriggerError> {
+        let id = id
+            .into_cron_schedule_id()
+            .map_err(|error| lookup(CronLookupError::InvalidId(error)))?;
         let durable = self
             .inner
             .durable

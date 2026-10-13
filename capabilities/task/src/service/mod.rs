@@ -254,7 +254,11 @@ impl TaskService {
 
     /// 本进程不是 coordinator 时向其余成员问一轮，业务因此在任何进程上都用同
     /// 一个 `lookup` 拿到可用的 `TaskHandle`，而不是只能在接纳进程上读结果。
-    pub async fn lookup<T: TaskSpec>(&self, id: TaskId) -> Result<TaskHandle<T>, TaskLookupError> {
+    pub async fn lookup<T: TaskSpec>(
+        &self,
+        id: impl crate::IntoTaskId,
+    ) -> Result<TaskHandle<T>, TaskLookupError> {
+        let id = id.into_task_id().map_err(TaskLookupError::InvalidId)?;
         if let Some(durable) = self.inner.durable.get() {
             return self.lookup_stored::<T>(durable, id).await;
         }

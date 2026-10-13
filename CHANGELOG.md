@@ -546,6 +546,7 @@
 - `SqlSessionStore` 的过期行清理失败只计数并按进程每 10 秒至多写一条 warn，这次 create 照常写入。
 - 缺 `GuardAccess` 的 warn 补上 `FlyAccountPlugin::database(..).with_access` 的改法。
 - 带 `layer` 但没有路由的组报 `route group <prefix> has a layer but no routes; add routes to the group or remove the layer`，不再借用 axum 的原话。
+- `TaskService::lookup`、`lookup_schedule` 与 `trigger_cron` 同样收 id 或它的文本（`impl IntoTaskId` / `impl IntoCronScheduleId`），文本不合法返回 `InvalidId`，与 `requeue_dead`、`purge_dead`、`inspect_any` 一致；`DeadLetterQuery` 实现 `Deserialize`，运维路由直接用 `Query<DeadLetterQuery>`。
 
 ### 修复
 

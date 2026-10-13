@@ -96,8 +96,9 @@ impl TaskService {
 #[cfg(test)]
 mod tests {
     use crate::{
-        CancelOutcome, CronScheduleId, CronTriggerError, NormalTask, ParseTaskIdError, TaskCtx,
-        TaskLookupError, TaskMode, TaskService, TaskSettings, TaskSpec, TaskStatus,
+        CancelOutcome, CronLookupError, CronScheduleId, CronTriggerError, NormalTask,
+        ParseCronScheduleIdError, ParseTaskIdError, TaskCtx, TaskLookupError, TaskMode,
+        TaskService, TaskSettings, TaskSpec, TaskStatus,
     };
     use kxed_core::testing::UNTESTED_LEASE;
 
@@ -152,6 +153,44 @@ mod tests {
         );
         assert!(service.dead_census().await.unwrap().is_empty());
         assert!(service.process_local());
+        service.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn lookup_and_cron_controls_take_the_id_or_its_text() {
+        let service = TaskService::new(TaskSettings::default()).unwrap();
+        service.register_normal::<Parked>().unwrap();
+        let handle = service.submit(Parked).after(UNTESTED_LEASE).await.unwrap();
+        let text = handle.id().to_string();
+        let by_id = service.lookup::<Parked>(handle.id()).await.unwrap();
+        let by_text = service.lookup::<Parked>(&text).await.unwrap();
+        assert_eq!((by_id.id(), by_text.id()), (handle.id(), handle.id()));
+        assert_eq!(
+            service.lookup::<Parked>("not-a-task-id").await.err(),
+            Some(TaskLookupError::InvalidId(ParseTaskIdError))
+        );
+        let invalid = CronLookupError::InvalidId(ParseCronScheduleIdError);
+        assert_eq!(
+            service
+                .lookup_schedule::<Parked>("not-a-schedule")
+                .await
+                .err(),
+            Some(invalid)
+        );
+        let unknown = CronScheduleId::from_bytes([9; 16]).to_string();
+        assert_eq!(
+            service.lookup_schedule::<Parked>(&unknown).await.err(),
+            Some(CronLookupError::NotFound)
+        );
+        assert_eq!(
+            service.trigger_cron("not-a-schedule").await,
+            Err(CronTriggerError::Lookup(invalid))
+        );
+        assert_eq!(
+            service.trigger_cron(&unknown).await,
+            Err(CronTriggerError::ProcessLocal)
+        );
+        handle.cancel().await.unwrap();
         service.shutdown().await.unwrap();
     }
 }

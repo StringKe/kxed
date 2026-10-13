@@ -7,7 +7,8 @@ use kxed_core::AppCtx;
 use std::future::Future;
 use std::sync::Arc;
 
-/// `lookup_task` 的 id：`Path<TaskId>` 或 `Json` 取出的 `TaskId`，或它的文本（`&str`、`&String`）。
+/// 所有收 Task id 的方法（`lookup_task`、`TaskService::lookup`、`inspect_any`、`cancel_any`、`requeue_dead`、`purge_dead`）共用的 id：
+/// `Path<TaskId>` 或 `Json` 取出的 `TaskId`，或它的文本（`&str`、`&String`），文本不合法返回各自错误类型的 `InvalidId`。
 pub trait IntoTaskId {
     fn into_task_id(self) -> Result<TaskId, ParseTaskIdError>;
 }
@@ -24,7 +25,8 @@ impl<T: AsRef<str> + ?Sized> IntoTaskId for &T {
     }
 }
 
-/// `lookup_schedule` 的 id：`CronScheduleId` 或它的文本（`&str`、`&String`）。
+/// 所有收计划 id 的方法（`lookup_schedule`、`TaskService::lookup_schedule`、`trigger_cron`）共用的 id：
+/// `CronScheduleId` 或它的文本（`&str`、`&String`），文本不合法返回各自错误类型的 `InvalidId`。
 pub trait IntoCronScheduleId {
     fn into_cron_schedule_id(self) -> Result<CronScheduleId, ParseCronScheduleIdError>;
 }

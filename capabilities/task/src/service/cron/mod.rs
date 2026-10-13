@@ -15,8 +15,8 @@ use crate::registry::ErasedRunner;
 use crate::runtime::CronRecord;
 use crate::{
     CronCancelOutcome, CronControlError, CronHandle, CronLookupError, CronOccurrence,
-    CronOccurrenceCursor, CronReadError, CronSchedule, CronScheduleError, CronScheduleId,
-    TaskOptions, TaskSpec, TaskSubmitError, MAX_CRON_OCCURRENCE_PAGE,
+    CronOccurrenceCursor, CronReadError, CronSchedule, CronScheduleError, TaskOptions, TaskSpec,
+    TaskSubmitError, MAX_CRON_OCCURRENCE_PAGE,
 };
 use admit::CronTemplateInput;
 use bytes::Bytes;
@@ -100,10 +100,14 @@ impl TaskService {
         Ok((options, runner, payload))
     }
 
+    /// 按 id 或它的文本回查：文本不合法返回 `InvalidId`，类型不符与不存在同为 404。
     pub async fn lookup_schedule<T: TaskSpec>(
         &self,
-        id: CronScheduleId,
+        id: impl crate::IntoCronScheduleId,
     ) -> Result<CronHandle<T>, CronLookupError> {
+        let id = id
+            .into_cron_schedule_id()
+            .map_err(CronLookupError::InvalidId)?;
         if let Some(durable) = self.inner.durable.get() {
             return self.lookup_stored_cron(durable, id).await;
         }

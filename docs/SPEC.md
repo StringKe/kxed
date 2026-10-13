@@ -1000,11 +1000,11 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 
 `TaskId` 是 opaque、可复制、可序列化的 16 字节逻辑 identity。文本形式是 32 位小写十六进制（`Display`/`FromStr`）；serde 在人读格式（`is_human_readable()` 为真：JSON、`Path`、`Query`、`Form`）下用同一段文本，在二进制格式（postcard 帧与持久信封、CBOR）下保持 16 字节的 derive 形态，wire 与已落库的字节不随之变化。`CronScheduleId` 与 `CronOccurrenceId`（文本 `<schedule id>:<到期毫秒>:<序号>`）同样如此。runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
 
-handler 里回查写 `ctx.lookup_task::<T>(id).await?`，`id` 是 `TaskId`（例如 `Path<TaskId>` 取出的值）或它的文本（`&str`、`&String`，经 `IntoTaskId`），文本不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup::<T>(TaskId)`。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。
+handler 里回查写 `ctx.lookup_task::<T>(id).await?`，`id` 是 `TaskId`（例如 `Path<TaskId>` 取出的值）或它的文本（`&str`、`&String`，经 `IntoTaskId`），文本不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup::<T>(id)`，收同样的 id。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。
 
 持久模式直接读取共享存储，数据库确认不存在才返回 `NotFound`，查询失败返回 `Storage` 错误。显式内存模式先查本机，再向其他成员查询；任一成员确认持有即返回，取消其余未应答的查询，全部确认没有才返回 `NotFound`，无法得到结论返回 `OwnerUnavailable`。两种模式都校验记录的声明名字，以 `TypeMismatch` 或 `SchemaMismatch` 拒绝不匹配类型，HTTP 与不存在同为 404。
 
-Cron 在 handler 里同样写 `ctx.lookup_schedule::<T>(id).await?`，`id` 是 `CronScheduleId` 或它的文本（经 `IntoCronScheduleId`），文本不合法返回 `CronLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup_schedule::<T>(CronScheduleId)`。`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
+Cron 在 handler 里同样写 `ctx.lookup_schedule::<T>(id).await?`，`id` 是 `CronScheduleId` 或它的文本（经 `IntoCronScheduleId`），文本不合法返回 `CronLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup_schedule::<T>(id)`，收同样的 id，`trigger_cron(id)` 也一样。`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
 
 `TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()`、`output().await` 与 `outcome().await`。常见写法是 `ctx.submit(task).await?.output().await?`：`output()` 等到终态，成功时返回 `T::Output`，否则返回 `TaskOutputError<T::Error>`，转成 `AppErr` 的规则如下：
 
