@@ -3294,8 +3294,10 @@ dependencies = [
 name = "kxed-plugin-object-store"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
  "bytes",
+ "futures-util",
  "http-body-util",
  "humantime-serde",
  "kxed-core",

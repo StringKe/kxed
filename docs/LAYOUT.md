@@ -396,7 +396,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
 | `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`OutboundErr` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、`i18n` typed config、handler 参数 `RequestLocale`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
-| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL 与分段读写 |
+| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL、分段读写与上传文件写入（`FilePartStore`，feature `multipart`） |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]` 与 `#[tenant]` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |

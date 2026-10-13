@@ -26,4 +26,4 @@ part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text`。�
 
 文件类型由 `detect_mime` 按内容前 8 KiB 用 `infer` 判定，part 头里自报的 `Content-Type` 只经 `declared_content_type()` 给出。HTML、XML 判为 `text/html`、`text/xml`；其余认不出的 UTF-8 文本（含 SVG、CSV）判为 `text/plain`，非文本判为 `application/octet-stream`，所以 `image/*` 不会放行 SVG。装了 `I18nPlugin` 时，类型拒绝的文案按 `validation-file-type` 改写，与 `Valid` 同一套协商。
 
-写入对象存储时，用 `kxed-plugin-object-store` 的 `ObjectStores::writer` 逐块写 `chunk()`，出错时 abort 已写部分。中途断连时 `chunk()` 返回 400 `invalid_body`，调用方丢弃已写出的部分。
+写入对象存储时，打开 `kxed-plugin-object-store` 的 `multipart` feature 后调用 `file.store(&stores, &path)`，出错或请求被取消时已上传的分片被 abort，见 [object-store README](../../../../../plugins/object-store/README.md#保存上传的文件)。自己逐块处理时，中途断连让 `chunk()` 返回 400 `invalid_body`，调用方丢弃已写出的部分。

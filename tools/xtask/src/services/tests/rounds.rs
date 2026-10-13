@@ -244,7 +244,7 @@ fn the_object_store_round_starts_rustfs_creates_the_bucket_and_runs_the_upload_c
     assert!(steps[2]
         .args
         .join(" ")
-        .contains("-p kxed-plugin-object-store --test s3"));
+        .contains("-p kxed-plugin-object-store --features multipart --test s3"));
     assert!(steps[3]
         .args
         .join(" ")

@@ -58,7 +58,7 @@ Cron 分页游标、`Parse*IdError` 与 `MAX_*` 常量这类低频名字在对�
 | `grpc` | 隐含 `http2`，加上 `kxed::grpc::ctx(&request)` 取 `AppCtx`，`kxed::grpc::status` 把 `AppErr` 与能力错误转成保留重发语义的 `tonic::Status` |
 | `compression` | 业务路由的响应压缩（gzip、br、zstd），`server.http.compression.*` |
 | `static-files` | 静态目录挂载，`static_files.mounts[]` |
-| `multipart` | `kxed::http::extract::Multipart` 与 `MultipartError`；拒绝与 `?` 转出的错误是带 code 的 JSON（400 `invalid_multipart`，超上限 413 `invalid_body`） |
+| `multipart` | `kxed::http::extract::Multipart` 与 `MultipartError`；拒绝与 `?` 转出的错误是带 code 的 JSON（400 `invalid_multipart`，超上限 413 `invalid_body`）；与 `object-store` 同开时 `FilePart` 另有 `store`，见 object-store README |
 | `validate` | `kxed::http::extract::Valid<Json<T>>` 等声明式校验与 `kxed::garde`；失败响应在 `violations` 里带规则 code，选入 `I18nPlugin` 时字段文案按 locale 渲染；`#[derive(garde::Validate)]` 需要应用直接依赖同版本 `garde` |
 | `otel` | 经 OTLP/HTTP 导出 traces、两项 HTTP 指标与可选 logs，`telemetry.*`；Event、Resident、Task 跨进程沿用同一个 trace |
 | `testing` | `kxed::testing::{PluginHarness, TestApp, TestWs}` 与 `kxed::testing::reqwest` |
@@ -67,6 +67,6 @@ Cron 分页游标、`Parse*IdError` 与 `MAX_*` 常量这类低频名字在对�
 
 `ctx.emit(event).await?` 是唯一的发布入口，按订阅者种类自动投递：每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同一事件的缺省与 `every_process` 订阅者随后普通投递；没有 durable 订阅者时不要求 Task 存储。链上 `.key(k)` 给调用方的稳定 key，同一 key 同一内容重发不重复投递 durable 订阅者；链上 `.within(&txn)` 在 SQL Task 存储的调用方事务里接纳。durable 订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 取本次投递的稳定键。
 
-multipart 的 handler 参数写 `kxed::http::extract::Multipart`。请求体总量受 `server.http.max_body_bytes`（与 `security.body_limit_bytes` 取较小值）约束，超限返回 413 并关闭连接；上传节奏受 `server.http.body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时。单个字段的大小与字段数由 handler 在读取循环里自己累计。
+multipart 的 handler 参数写 `kxed::http::extract::Multipart`。请求体总量受 `server.http.max_body_bytes`（与 `security.body_limit_bytes` 取较小值）约束，超限返回 413 并关闭连接；上传节奏受 `server.http.body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时。单个 part 的大小、part 个数与文件类型由 `next_part(&FileRule)` 检查。
 
 `otel` 构建下 `run()` 默认安装的日志用 App 的 loader（`App::config` 给的，没给时是 `ConfigLoader::new()`）读取 `telemetry` 段，配置错误让启动失败，日志与 App 读同一份配置。不经 `run()` 的程序调用 `kxed::logging::init()` 安装同一份默认设置（按 `ConfigLoader::new()` 读取 `telemetry`），返回的 `LogGuard` 要活到 `main` 结束，析构时刷出 trace 与指标。

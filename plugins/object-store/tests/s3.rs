@@ -135,3 +135,107 @@ async fn multipart_writes_ranged_reads_and_signed_urls_work_against_s3() {
     stores.delete(&path).await.unwrap();
     running.shutdown().await.unwrap();
 }
+
+#[cfg(feature = "multipart")]
+mod upload {
+    use super::{harness, required};
+    use axum::body::{Body, Bytes};
+    use axum::extract::{DefaultBodyLimit, State};
+    use axum::http::{header, Request, StatusCode};
+    use axum::routing::post;
+    use axum::Router;
+    use futures_util::StreamExt;
+    use kxed_core::{AppErr, FileRule, FormPart, Multipart};
+    use kxed_plugin_object_store::object_store::path::Path;
+    use kxed_plugin_object_store::{FilePartStore, ObjectStores};
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    const KEY: &str = "kxed-test/object-store/upload.png";
+    const MIB: usize = 1024 * 1024;
+
+    async fn receive(
+        State(stores): State<Arc<ObjectStores>>,
+        mut form: Multipart,
+    ) -> Result<String, AppErr> {
+        while let Some(part) = form.next_part(&FileRule::new()).await? {
+            if let FormPart::File(file) = part {
+                let stored = file.store(&stores, &Path::from(KEY)).await?;
+                return Ok(stored.size.to_string());
+            }
+        }
+        Err(AppErr::bad_request("file is required"))
+    }
+
+    fn form(content: &[u8]) -> Vec<u8> {
+        let mut body =
+            b"--X\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.png\"\r\n\r\n"
+                .to_vec();
+        body.extend_from_slice(content);
+        body.extend_from_slice(b"\r\n--X--\r\n");
+        body
+    }
+
+    async fn send(
+        stores: &Arc<ObjectStores>,
+        chunks: Vec<Result<Bytes, std::io::Error>>,
+    ) -> StatusCode {
+        let app = Router::new()
+            .route("/files", post(receive))
+            .layer(DefaultBodyLimit::disable())
+            .with_state(stores.clone());
+        // multer 会一次读完所有已就绪的块；逐块让出，错误才出现在已写出分片之后。
+        let paced = futures_util::stream::iter(chunks).then(|chunk| async move {
+            tokio::task::yield_now().await;
+            chunk
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/files")
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=X")
+            .body(Body::from_stream(paced))
+            .unwrap();
+        app.oneshot(request).await.unwrap().status()
+    }
+
+    fn streamed(bytes: &[u8]) -> Vec<Result<Bytes, std::io::Error>> {
+        bytes
+            .chunks(64 * 1024)
+            .map(|chunk| Ok(Bytes::copy_from_slice(chunk)))
+            .collect()
+    }
+
+    /// 真实 S3 上分片上传只有 abort 之后才不占空间；失败的那次不能留下对象。
+    #[tokio::test]
+    #[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
+    async fn uploaded_files_reach_s3_in_parts_and_a_failed_upload_leaves_no_object() {
+        let mut running = harness(required("KXED_TEST_S3_BUCKET"))
+            .boot()
+            .await
+            .expect("the readiness probe reaches the bucket");
+        let stores = running.state::<ObjectStores>().unwrap();
+        let path = Path::from(KEY);
+        let mut content = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        content.extend((content.len()..9 * MIB).map(|index| (index % 251) as u8));
+        let whole = form(&content);
+
+        let mut broken = streamed(&whole[..whole.len() - 1024]);
+        broken.push(Err(std::io::Error::other("client went away")));
+        assert_eq!(send(&stores, broken).await, StatusCode::BAD_REQUEST);
+        assert!(stores.head(&path).await.unwrap_err().is_not_found());
+
+        assert_eq!(send(&stores, streamed(&whole)).await, StatusCode::OK);
+        assert_eq!(stores.head(&path).await.unwrap().size, content.len() as u64);
+        let mut reader = stores.reader(&path).await.unwrap();
+        let mut stored = Vec::new();
+        while let Some(chunk) = reader.next_chunk().await.unwrap() {
+            stored.extend_from_slice(&chunk);
+        }
+        assert!(
+            stored == content,
+            "the stored object differs from the upload"
+        );
+        stores.delete(&path).await.unwrap();
+        running.shutdown().await.unwrap();
+    }
+}

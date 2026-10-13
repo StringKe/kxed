@@ -18,12 +18,17 @@ mod config;
 mod ctx;
 mod plugin;
 mod store;
+#[cfg(feature = "multipart")]
+mod upload;
 
 pub use config::S3Settings;
 pub use ctx::AppCtxObjectStore;
 pub use object_store;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
 pub use store::{ObjectReader, ObjectStoreError, ObjectStores, ObjectWriter};
+#[cfg(feature = "multipart")]
+#[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+pub use upload::{FilePartStore, StoredFile};
 
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

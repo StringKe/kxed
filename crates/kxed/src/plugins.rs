@@ -130,6 +130,9 @@ pub mod object_store {
         object_store, AppCtxObjectStore, ObjectReader, ObjectStoreCapability, ObjectStoreError,
         ObjectStorePlugin, ObjectStores, ObjectWriter, S3Settings,
     };
+    #[cfg(feature = "multipart")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+    pub use kxed_plugin_object_store::{FilePartStore, StoredFile};
 }
 
 #[cfg(feature = "redis")]

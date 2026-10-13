@@ -4,6 +4,8 @@ mod lifecycle;
 mod local_dir;
 mod topology;
 mod transfer;
+#[cfg(feature = "multipart")]
+mod upload;
 
 use kxed_plugin_object_store::object_store::memory::InMemory;
 use kxed_plugin_object_store::object_store::throttle::{ThrottleConfig, ThrottledStore};

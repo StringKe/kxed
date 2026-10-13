@@ -18,6 +18,8 @@ pub use crate::plugins::http_client::AppCtxHttp as _;
 pub use crate::plugins::i18n::AppCtxI18n as _;
 #[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
+#[cfg(all(feature = "object-store", feature = "multipart"))]
+pub use crate::plugins::object_store::FilePartStore as _;
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",

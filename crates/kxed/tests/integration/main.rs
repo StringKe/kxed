@@ -106,6 +106,8 @@ mod metrics_catalog;
 mod metrics_upkeep;
 #[cfg(feature = "multipart")]
 mod multipart_uploads;
+#[cfg(all(feature = "multipart", feature = "object-store"))]
+mod object_store_uploads;
 mod official_plugins;
 mod operations_isolation;
 #[cfg(feature = "otel")]
