@@ -138,7 +138,8 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 `migrate fresh` 给改写过迁移或迁移没有 `down` 的开发库用。它在迁移锁下删除当前库（PostgreSQL 为当前 schema）里名字不以 `kxed_` 开头的全部表与视图，连同 `seaql_migrations` 与 PostgreSQL 的 enum 类型，再执行全部迁移：
 
 - 框架自己建的表都以 `kxed_` 开头且表名不可配置（Task 与 Cron 的 `kxed_task_*`、`kxed_cron_*`，`kxed_session_records`，`kxed_auth_*`），它们与其中的数据不受影响。排队中的 Task 仍会执行，引用了已删业务行的 Task 由应用自己处理。
-- 不属于 `Migrator` 的其他表同样被删。业务表不要以 `kxed_` 开头，否则 `fresh` 不删它，重跑迁移时建表失败。
+- 不属于 `Migrator` 的其他表同样被删，与 Laravel `migrate:fresh` 删除全部表的行为一致。业务表不要以 `kxed_` 开头，否则 `fresh` 不删它，重跑迁移时建表失败。
+- 并进 `Migrator` 的官方 plugin 迁移如果建的是 `kxed_` 开头的表（notify 的 `kxed_notifications`、`kxed_notify_outbox`、`kxed_notify_dead_letter`），`fresh` 不删这些表，它们的迁移用 `CREATE TABLE IF NOT EXISTS` 重跑成功，站内信、待投递与死信数据都留着。要连它们一起清空时用 `migrate reset` 或 `migrate refresh`，经各迁移的 `down` 删表。
 - PostgreSQL 与 SQLite 上删表与迁移在一个事务里，失败时整体回滚。MySQL 与 TiDB 的 DDL 隐式提交，失败时已删的表不恢复，修好后重新运行。
 - 这三条命令改的是全部进程共用的库。正在服务的进程会读到表不存在或数据清空，先停掉它们再运行。
 

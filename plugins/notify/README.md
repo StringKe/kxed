@@ -58,6 +58,11 @@ async fn pay(ctx: AppCtx, user_id: &str, invoice: u64) -> Result<(), AppErr> {
 
 `Recipient::user(id)` 是登录用户，`id` 与连接绑定的 uid、`Identity::subject()` 是同一个字符串。`Recipient::of("team", id)` 表示用户之外的实体，它们没有在线连接，只能收站内信：对它选 `push` 通道时 `notify` 返回 `InvalidRequest`。
 
+`Recipient` 没有租户维度，收件人只由 kind 与 id 决定，同一个用户 id 在所有租户下是同一个收件人。多租户应用按下面两种情况处理：
+
+- 用户 id 不是全局唯一（不同租户里可能有同一个 id）时，`Identity::subject()` 本身要带上租户，例如 `acme:42`，`Recipient::user` 与在线连接的 uid 才不会跨租户。
+- 同一个用户属于多个租户、站内信要按租户分开时，站内信用带租户的收件人发送与读取，例如 `Recipient::of("member", format!("{tenant}:{user}"))`；在线推送另用 `Recipient::user(user)` 只选 `push` 通道发一次。
+
 | 通道 | 写法 | 何时可见 | 保证 |
 | --- | --- | --- | --- |
 | 站内信 | `Channels::new().database()` | 发送所在的事务提交后立即可读 | 与业务写入同一事务，要么都有要么都没有 |
@@ -146,7 +151,7 @@ fn database() -> SeaOrmPlugin {
 | `kxed_notify_outbox` | 待投递的行，一条通知在一个需要投递的通道上一行，带租约列 |
 | `kxed_notify_dead_letter` | 放弃自动重试的投递 |
 
-服务进程启动时探测三张表，缺表或缺列则启动失败并指出要并入的迁移。命令进程不探测，`migrate up` 因此可以在空库上运行。迁移实现了 `down`：回滚会删除三张表连同其中的通知。
+服务进程启动时探测三张表，缺表或缺列则启动失败并指出要并入的迁移。命令进程不探测，`migrate up` 因此可以在空库上运行。迁移实现了 `down`：回滚会删除三张表连同其中的通知。三张表以 `kxed_` 开头，`migrate fresh` 不删它们，重跑迁移时 `CREATE TABLE IF NOT EXISTS` 跳过已有的表，所以 `fresh` 之后站内信、待投递与死信数据都还在；开发库要连通知一起清空时用 `migrate reset` 或 `migrate refresh`。
 
 ## 投递
 
