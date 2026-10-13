@@ -119,7 +119,7 @@ async fn foreign_ownership_never_triggers_but_advances_and_counts_skipped() {
 }
 
 /// `Foreign` 与 owner 一样合并积压：一次扫描先合并成最后一个 occurrence，再越过它，
-/// 不逐个 instant 空转追赶。
+/// 不逐个 instant 空转追赶，同一轮的合并与越过只计一次 skipped。
 #[tokio::test(start_paused = true)]
 async fn foreign_records_merge_a_backlog_in_one_scan() {
     let service = service_with(settings(), CronOwnership::Foreign);
@@ -135,8 +135,8 @@ async fn foreign_records_merge_a_backlog_in_one_scan() {
 
     assert_eq!(
         occurrence_total(&service.render_metrics(), "skipped"),
-        before + 2,
-        "合并的积压计一次，越过合并后的那个 occurrence 再计一次"
+        before + 1,
+        "合并积压与越过合并后的 occurrence 在同一轮只计一次"
     );
     assert!(cron
         .occurrences(CronOccurrenceCursor::Start, 32)
