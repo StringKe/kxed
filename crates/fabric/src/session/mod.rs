@@ -21,7 +21,7 @@ const BULK_CREDIT_FLOOR: u32 = 32;
 const ASK_CREDIT_FLOOR: u32 = 16;
 /// 明文 preamble 的 magic；Noise 握手前就能识别非 Fabric 连接与版本不一致。
 const HELLO_MAGIC: [u8; 4] = *b"KXEN";
-/// preamble、握手、Hello、全部帧与 gossip 报文的 wire 版本。wire 字节变化必须抬升它，`tests/wire_golden.rs` 钉住每个版本的指纹。
+/// preamble、握手、Hello、全部帧与 gossip 报文的 wire 版本。wire 字节变化必须抬升它，`tests/wire_golden/` 钉住每个版本的指纹。
 pub const HELLO_VERSION: u8 = 14;
 /// 加密通道内 Hello 的定长部分；其后是 wire 形状表。
 const HELLO_LEN: usize = 28;

@@ -8,7 +8,7 @@ use chitchat::{ChitchatId, NodeState};
 use std::net::SocketAddr;
 use std::str::FromStr;
 
-/// gossip kv 的键名与值格式同属 wire，改动必须抬升 `HELLO_VERSION`，见 `tests/wire_golden.rs`。
+/// gossip kv 的键名与值格式同属 wire，改动必须抬升 `HELLO_VERSION`，见 `tests/wire_golden/`。
 pub(crate) mod key {
     pub(crate) const FABRIC_ADDR: &str = "fabric_addr";
     pub(crate) const CAPABILITIES: &str = "capabilities";

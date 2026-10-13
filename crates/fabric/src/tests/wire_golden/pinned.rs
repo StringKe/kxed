@@ -1,0 +1,35 @@
+/// 每个 Hello 版本对应的 wire 指纹（blake3，十六进制）。只追加，不改已有项。
+pub(super) const PINNED: &[(u8, &str)] = &[
+    (
+        7,
+        "3c57754e1bbf006a58a3bcd49113cf5d9867d9feb145aeb9b065512daad3b6a7",
+    ),
+    (
+        8,
+        "479b7c314562f2ca004c1ed20180ef7c27e0acdf363265fb27410c6fffe52229",
+    ),
+    (
+        9,
+        "2affdfff244e16eed449f5c6f6e0ceb020f3379fd978725775939fdc1423ac50",
+    ),
+    (
+        10,
+        "aeb0eb07cdef70d8a87627f3c34d181fd0b42b54eff02595efada3c372b09eb2",
+    ),
+    (
+        11,
+        "59131d1e071075e8ae88208eb4d7b183879c782c96399fb995d421fc4280772b",
+    ),
+    (
+        12,
+        "7428a89c5467384ee5880b38afd2e7c9b042eb80519eda15880daf30e6c6ecb3",
+    ),
+    (
+        13,
+        "dbc27e9d963706c028db67b71dd6b766101463ac0756e5a38030f4772705a010",
+    ),
+    (
+        14,
+        "161ce9ae8e0c61d1d00546c6c2487932dc29443696c8fb26c28b196115b71245",
+    ),
+];
