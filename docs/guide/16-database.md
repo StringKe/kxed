@@ -1,0 +1,392 @@
+# 关系数据库：增删改查
+
+本篇用 SeaORM 和 SQLite 写一组笔记接口：迁移建表、分页列表、查看、新建、修改与删除，写操作只给编辑角色。
+
+## 写代码
+
+新建 `Cargo.toml`，打开 SQLite 驱动、迁移框架、认证与请求体校验四个 feature。`garde` 的 derive 展开引用 `::garde`，应用要直接依赖它，版本跟随 kxed 根 `Cargo.toml` 的 `[workspace.dependencies]`：
+
+```toml
+[package]
+name = "guide-database"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "auth", "validate"] }
+garde = { version = "0.23", features = ["derive"] }
+```
+
+新建 `config/database.toml`，`SeaOrmPlugin` 按其中的 `url` 连接业务数据库：
+
+```toml
+url = "sqlite://notes.sqlite?mode=rwc"
+```
+
+新建 `config/auth.toml`，读接口公开、写接口在路由上要求角色，所以认证的缺省策略改成匿名：
+
+```toml
+default_policy = "anonymous"
+```
+
+新建 `src/note.rs`，写实体和建表迁移：
+
+```rust
+use kxed::plugins::seaorm::async_trait;
+use kxed::plugins::seaorm::sea_orm::entity::prelude::*;
+use kxed::plugins::seaorm::sea_orm::sea_query::Table;
+use kxed::plugins::seaorm::sea_orm::{self, DbErr, Schema};
+use kxed::plugins::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
+
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "notes")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+pub(crate) struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateNotes)]
+    }
+}
+
+struct CreateNotes;
+
+impl MigrationName for CreateNotes {
+    fn name(&self) -> &str {
+        "m20261013_000001_create_notes"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateNotes {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let schema = Schema::new(manager.get_database_backend());
+        manager.create_table(schema.create_table_from_entity(Entity)).await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(Table::drop().table(Entity).to_owned()).await
+    }
+}
+```
+
+新建 `src/notes.rs`，写五个 handler：
+
+```rust
+use crate::note;
+use kxed::http::extract::Valid;
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, PaginatorTrait, QueryOrder};
+use kxed::prelude::*;
+
+#[derive(Serialize)]
+pub(crate) struct NoteView {
+    id: i64,
+    title: String,
+    body: String,
+}
+
+impl From<note::Model> for NoteView {
+    fn from(model: note::Model) -> Self {
+        Self { id: model.id, title: model.title, body: model.body }
+    }
+}
+
+#[derive(Deserialize, garde::Validate)]
+pub(crate) struct NoteInput {
+    #[garde(length(min = 1, max = 200))]
+    title: String,
+    #[garde(length(max = 10000))]
+    body: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PageQuery {
+    page: Option<u64>,
+    per_page: Option<u64>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct NotePage {
+    data: Vec<NoteView>,
+    page: u64,
+    per_page: u64,
+    total: u64,
+}
+
+pub(crate) async fn index(ctx: AppCtx, Query(query): Query<PageQuery>) -> Result<Json<NotePage>, AppErr> {
+    let page = query.page.unwrap_or(1);
+    let per_page = query.per_page.unwrap_or(10);
+    if page == 0 || !(1..=50).contains(&per_page) {
+        return Err(AppErr::bad_request("page starts at 1 and per_page is in 1..=50"));
+    }
+    let db = ctx.db()?;
+    let paginator = note::Entity::find().order_by_asc(note::Column::Id).paginate(&*db, per_page);
+    let total = paginator.num_items().await?;
+    let notes = paginator.fetch_page(page - 1).await?;
+    Ok(Json(NotePage {
+        data: notes.into_iter().map(NoteView::from).collect(),
+        page,
+        per_page,
+        total,
+    }))
+}
+
+pub(crate) async fn show(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<NoteView>, AppErr> {
+    Ok(Json(find(&ctx, id).await?.into()))
+}
+
+pub(crate) async fn store(ctx: AppCtx, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<(StatusCode, Json<NoteView>), AppErr> {
+    let db = ctx.db()?;
+    let created = note::ActiveModel {
+        title: Set(input.title),
+        body: Set(input.body),
+        ..Default::default()
+    }
+    .insert(&*db)
+    .await?;
+    Ok((StatusCode::CREATED, Json(created.into())))
+}
+
+pub(crate) async fn update(ctx: AppCtx, Path(id): Path<i64>, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<Json<NoteView>, AppErr> {
+    let mut changes = note::ActiveModel::from(find(&ctx, id).await?);
+    changes.title = Set(input.title);
+    changes.body = Set(input.body);
+    let db = ctx.db()?;
+    Ok(Json(changes.update(&*db).await?.into()))
+}
+
+pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
+    let db = ctx.db()?;
+    let deleted = note::Entity::delete_by_id(id).exec(&*db).await?;
+    if deleted.rows_affected == 0 {
+        return Err(AppErr::not_found("note not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn find(ctx: &AppCtx, id: i64) -> Result<note::Model, AppErr> {
+    let db = ctx.db()?;
+    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(|| AppErr::not_found("note not found"))
+}
+```
+
+新建 `src/auth.rs`，写登录与角色来源：
+
+```rust
+use kxed::access::{AccessError, Grants, GuardAccess};
+use kxed::config::SecretString;
+use kxed::identity::Identity;
+use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions, PasswordVerifier, StoredAuthSession};
+use kxed::prelude::*;
+
+/// 两个演示账户的密码都是 `correct horse battery`。真实应用把账户、Argon2id 哈希与角色存在数据库里。
+const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
+
+const ACCOUNTS: [(&str, &str); 2] = [("1", "alice"), ("2", "bob")];
+
+pub(crate) struct Accounts;
+
+impl AuthSessionValidator for Accounts {
+    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(ACCOUNTS.iter().any(|(id, _)| *id == session.principal.subject))
+    }
+}
+
+/// alice 是编辑，bob 没有角色。
+pub(crate) struct Roles;
+
+impl GuardAccess for Roles {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::roles_only((identity.subject() == "1").then_some("editor"))?)
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Login {
+    name: String,
+    password: String,
+}
+
+pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
+    let account = ACCOUNTS.iter().find(|(_, name)| *name == login.name);
+    let hash = account.map(|_| PASSWORD_HASH.to_owned());
+    let matched = ctx
+        .require_state::<PasswordVerifier>()?
+        .verify_or_placeholder(SecretString::from(login.password), hash)
+        .await?;
+    let Some((id, _)) = account.filter(|_| matched) else {
+        return Err(AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials").with_code("invalid_credentials"));
+    };
+    let issued = ctx
+        .require_state::<AuthSessions>()?
+        .issue_token(AuthPrincipal::new(*id), LoginOptions::default())
+        .await?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+```
+
+`src/main.rs`：
+
+```rust
+mod auth;
+mod note;
+mod notes;
+
+use kxed::access::require_role;
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(SeaOrmPlugin::new().migrate::<note::Migrator>(MigrationLock::new("notes.migrations")))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(1024)?, auth::Accounts)
+                .with_access(auth::Roles),
+        )
+        .routes(|router| {
+            router
+                .post("/login", auth::login)
+                .get("/notes", notes::index)
+                .get("/notes/{id}", notes::show)
+                .group("/admin", |admin| {
+                    admin
+                        .layer(require_role("editor"))
+                        .post("/notes", notes::store)
+                        .put("/notes/{id}", notes::update)
+                        .delete("/notes/{id}", notes::destroy);
+                });
+        })
+        .run()
+        .await
+}
+```
+
+`SeaOrmPlugin::migrate` 在发布连接之前执行 `Migrator`，迁移失败即启动失败。`/admin` 组里的三条写路由都经过 `require_role("editor")`，公开的读路由不经过它。工作目录里的 `notes.sqlite` 及其 `-wal`、`-shm` 文件加进 `.gitignore`。
+
+## 验证
+
+从一个新的 `notes.sqlite` 开始。先确认写接口的三道关：没登录、登录了但不是编辑、请求体不合规，再由 alice 新建三条笔记：
+
+```bash exec
+ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+BOB=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"bob","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"title":"Plan","body":"Plan the release."}' http://127.0.0.1:8080/admin/notes
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $BOB" -H 'content-type: application/json' -d '{"title":"Plan","body":"Plan the release."}' http://127.0.0.1:8080/admin/notes
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"","body":""}' http://127.0.0.1:8080/admin/notes
+curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Plan","body":"Plan the release."}' http://127.0.0.1:8080/admin/notes; echo
+curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Build","body":"Build the release."}' http://127.0.0.1:8080/admin/notes; echo
+curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Ship","body":"Ship the release."}' http://127.0.0.1:8080/admin/notes; echo
+```
+
+预期输出，依次是没登录、bob 缺编辑角色、标题为空，然后是三条新笔记：
+
+```text output
+401
+403
+422
+{"id":1,"title":"Plan","body":"Plan the release."}
+{"id":2,"title":"Build","body":"Build the release."}
+{"id":3,"title":"Ship","body":"Ship the release."}
+```
+
+不登录也能读：每页两条翻两页，再查看一条，最后是越界的每页条数：
+
+```bash exec
+curl --fail --silent 'http://127.0.0.1:8080/notes?per_page=2'; echo
+curl --fail --silent 'http://127.0.0.1:8080/notes?page=2&per_page=2'; echo
+curl --fail --silent http://127.0.0.1:8080/notes/2; echo
+curl --silent --output /dev/null --write-out '%{http_code}\n' 'http://127.0.0.1:8080/notes?per_page=500'
+```
+
+预期输出：
+
+```text output
+{"data":[{"id":1,"title":"Plan","body":"Plan the release."},{"id":2,"title":"Build","body":"Build the release."}],"page":1,"per_page":2,"total":3}
+{"data":[{"id":3,"title":"Ship","body":"Ship the release."}],"page":2,"per_page":2,"total":3}
+{"id":2,"title":"Build","body":"Build the release."}
+400
+```
+
+修改第 3 条，删除第 1 条，再查看和删除同一条：
+
+```bash exec
+ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --fail --silent -X PUT -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Ship","body":"Ship on Friday."}' http://127.0.0.1:8080/admin/notes/3; echo
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/admin/notes/1
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/notes/1
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/admin/notes/1
+```
+
+预期输出：
+
+```text output
+{"id":3,"title":"Ship","body":"Ship on Friday."}
+204
+404
+404
+```
+
+## 对照 Laravel
+
+| Laravel | kxed |
+|---|---|
+| `php artisan make:migration`，`up` 与 `down` | 实现 `MigrationTrait` 的 struct，登记进 `Migrator::migrations()` |
+| `php artisan migrate`、`migrate:status`、`migrate:rollback` | 启动时自动执行；手动运行 `cargo run -- migrate up`、`migrate status`、`migrate down` |
+| Eloquent model | `DeriveEntityModel` 实体，读写经 `ActiveModel` |
+| `Note::paginate(10)` | `Entity::find().paginate(&*db, 10)`，再取 `num_items` 与 `fetch_page` |
+| `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found` |
+| `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
+| API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
+| `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
+
+## 实体与迁移
+
+`src/note.rs` 的 `Model` 是一行笔记，`DeriveEntityModel` 由它生成 `Entity`、`Column`、`ActiveModel` 等类型，建表语句也从它推出。主键 `id` 是自增整数。
+
+`Migrator` 列出全部迁移，每条迁移有唯一名字，已执行的记在 `seaql_migrations` 表里，重复启动不重做。改表结构时追加新迁移，不改已发布的迁移；每条 `up` 都照着写出 `down`，`migrate down` 只回滚实现了 `down` 的迁移。多个进程同时启动时，只有取得迁移锁 `notes.migrations` 的进程执行迁移，各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+
+换 PostgreSQL 或 MySQL 时，feature `seaorm-sqlite` 换成 `seaorm-postgres` 或 `seaorm-mysql`，`database.url` 换成对应的连接串，代码不用改。这两个 feature 要在 `Cargo.toml` 里照抄 README 的 [依赖补丁](../../README.md#依赖补丁)，漏掉时编译失败；多进程部署时各进程连同一个库，见 [扩容指南](../SCALING.md)。
+
+## 增删改查与分页
+
+handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转成 `AppErr`：拿不到连接时是 503，库错误原文只进日志。
+
+- `find` 是 show、update 共用的「按 id 取一行，没有就 404」；update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
+- `destroy` 按受影响的行数判断这一行是否存在，删第二次得到 404。
+- `index` 用 SeaORM 的 `PaginatorTrait::paginate` 做页码分页，`fetch_page` 从 0 计页，所以传 `page - 1`。每页条数设上限，越界返回 400；`page_size` 为 0 时 SeaORM 会 panic，所以先校验再分页。
+
+响应体用 `NoteView`，不直接序列化实体：表里加了内部字段时，接口不会跟着多输出一列。大表翻到很深的页时 `OFFSET` 变慢，改用 `(排序列, id)` 游标做 keyset 分页，见 [SPEC 能力边界的 JSON 列表分页](../SPEC.md#11-能力边界)。
+
+## 请求体校验
+
+`Valid<Json<NoteInput>>` 先按 JSON 解析，再执行 `#[garde(..)]` 规则。不通过时 handler 不运行，响应是 422，`error` 为 `validation_failed`，`fields` 按字段列出失败原因。每个字段都要写规则，不需要校验的字段写 `#[garde(skip)]`。
+
+查询串与路径参数解析失败分别是 400 `invalid_query` 与 `invalid_path`，错误写法的完整表见 [HTTP 路由的返回错误](02-http.md#返回错误)。
+
+## 按角色保护写操作
+
+`require_role("editor")` 是普通 tower layer，判定与 handler 里写 `ctx.require_role("editor").await?` 相同：没有身份 401，缺少角色 403 `forbidden`，在解析请求体之前就拒绝。按权限放行写 `require_permission("note.write")`。
+
+角色从 `src/auth.rs` 的 `Roles` 来：它实现 `GuardAccess`，按身份返回 `Grants`，在 `AuthPlugin` 上用 `with_access` 注册。登录、撤销、限流与把 token 存进共享数据库的写法见 [认证](13-auth.md)，`MemoryAuthStore` 只适合单进程。
+
+## 参考
+
+- [SeaORM plugin](../../plugins/seaorm/README.md)：连接池、健康探测与业务表迁移
+- [运维命令](09-commands.md)：`migrate status`、`migrate up` 与 `migrate down`
+- [plugin-stack 示例](../../examples/plugin-stack/README.md)：带审计列的 CRUD 与测试

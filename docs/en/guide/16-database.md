@@ -1,0 +1,392 @@
+# Relational database: create, read, update, delete
+
+This page writes a set of note endpoints with SeaORM and SQLite: a table migration, a paginated list, show, create, update and delete, with writes reserved for the editor role.
+
+## Write the code
+
+Create `Cargo.toml` with the SQLite driver, the migration framework, authentication and request body validation features. The `garde` derive expands to `::garde`, so the application depends on it directly, with the version following `[workspace.dependencies]` in the kxed root `Cargo.toml`:
+
+```toml
+[package]
+name = "guide-database"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98.1"
+
+[dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["seaorm-sqlite", "seaorm-migration", "auth", "validate"] }
+garde = { version = "0.23", features = ["derive"] }
+```
+
+Create `config/database.toml`; `SeaOrmPlugin` connects to the business database at its `url`:
+
+```toml
+url = "sqlite://notes.sqlite?mode=rwc"
+```
+
+Create `config/auth.toml`. Reads are public and writes require a role on the route, so the default authentication policy becomes anonymous:
+
+```toml
+default_policy = "anonymous"
+```
+
+Create `src/note.rs` with the entity and the table migration:
+
+```rust
+use kxed::plugins::seaorm::async_trait;
+use kxed::plugins::seaorm::sea_orm::entity::prelude::*;
+use kxed::plugins::seaorm::sea_orm::sea_query::Table;
+use kxed::plugins::seaorm::sea_orm::{self, DbErr, Schema};
+use kxed::plugins::seaorm::sea_orm_migration::{MigrationName, MigrationTrait, MigratorTrait, SchemaManager};
+
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "notes")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub title: String,
+    pub body: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+pub(crate) struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        vec![Box::new(CreateNotes)]
+    }
+}
+
+struct CreateNotes;
+
+impl MigrationName for CreateNotes {
+    fn name(&self) -> &str {
+        "m20261013_000001_create_notes"
+    }
+}
+
+#[async_trait]
+impl MigrationTrait for CreateNotes {
+    async fn up(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        let schema = Schema::new(manager.get_database_backend());
+        manager.create_table(schema.create_table_from_entity(Entity)).await
+    }
+
+    async fn down(&self, manager: &SchemaManager) -> Result<(), DbErr> {
+        manager.drop_table(Table::drop().table(Entity).to_owned()).await
+    }
+}
+```
+
+Create `src/notes.rs` with five handlers:
+
+```rust
+use crate::note;
+use kxed::http::extract::Valid;
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, PaginatorTrait, QueryOrder};
+use kxed::prelude::*;
+
+#[derive(Serialize)]
+pub(crate) struct NoteView {
+    id: i64,
+    title: String,
+    body: String,
+}
+
+impl From<note::Model> for NoteView {
+    fn from(model: note::Model) -> Self {
+        Self { id: model.id, title: model.title, body: model.body }
+    }
+}
+
+#[derive(Deserialize, garde::Validate)]
+pub(crate) struct NoteInput {
+    #[garde(length(min = 1, max = 200))]
+    title: String,
+    #[garde(length(max = 10000))]
+    body: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct PageQuery {
+    page: Option<u64>,
+    per_page: Option<u64>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct NotePage {
+    data: Vec<NoteView>,
+    page: u64,
+    per_page: u64,
+    total: u64,
+}
+
+pub(crate) async fn index(ctx: AppCtx, Query(query): Query<PageQuery>) -> Result<Json<NotePage>, AppErr> {
+    let page = query.page.unwrap_or(1);
+    let per_page = query.per_page.unwrap_or(10);
+    if page == 0 || !(1..=50).contains(&per_page) {
+        return Err(AppErr::bad_request("page starts at 1 and per_page is in 1..=50"));
+    }
+    let db = ctx.db()?;
+    let paginator = note::Entity::find().order_by_asc(note::Column::Id).paginate(&*db, per_page);
+    let total = paginator.num_items().await?;
+    let notes = paginator.fetch_page(page - 1).await?;
+    Ok(Json(NotePage {
+        data: notes.into_iter().map(NoteView::from).collect(),
+        page,
+        per_page,
+        total,
+    }))
+}
+
+pub(crate) async fn show(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<NoteView>, AppErr> {
+    Ok(Json(find(&ctx, id).await?.into()))
+}
+
+pub(crate) async fn store(ctx: AppCtx, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<(StatusCode, Json<NoteView>), AppErr> {
+    let db = ctx.db()?;
+    let created = note::ActiveModel {
+        title: Set(input.title),
+        body: Set(input.body),
+        ..Default::default()
+    }
+    .insert(&*db)
+    .await?;
+    Ok((StatusCode::CREATED, Json(created.into())))
+}
+
+pub(crate) async fn update(ctx: AppCtx, Path(id): Path<i64>, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<Json<NoteView>, AppErr> {
+    let mut changes = note::ActiveModel::from(find(&ctx, id).await?);
+    changes.title = Set(input.title);
+    changes.body = Set(input.body);
+    let db = ctx.db()?;
+    Ok(Json(changes.update(&*db).await?.into()))
+}
+
+pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
+    let db = ctx.db()?;
+    let deleted = note::Entity::delete_by_id(id).exec(&*db).await?;
+    if deleted.rows_affected == 0 {
+        return Err(AppErr::not_found("note not found"));
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn find(ctx: &AppCtx, id: i64) -> Result<note::Model, AppErr> {
+    let db = ctx.db()?;
+    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(|| AppErr::not_found("note not found"))
+}
+```
+
+Create `src/auth.rs` with the login and the role source:
+
+```rust
+use kxed::access::{AccessError, Grants, GuardAccess};
+use kxed::config::SecretString;
+use kxed::identity::Identity;
+use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions, PasswordVerifier, StoredAuthSession};
+use kxed::prelude::*;
+
+/// Both demo accounts use the password `correct horse battery`. A real application keeps accounts, Argon2id hashes and roles in the database.
+const PASSWORD_HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$mJfhhg2fcfZQEdxdBPkEWg$KVeOODDsOGTKIEa8avz/Q0fvdUhm+Yc5+gHIYc1ZpRw";
+
+const ACCOUNTS: [(&str, &str); 2] = [("1", "alice"), ("2", "bob")];
+
+pub(crate) struct Accounts;
+
+impl AuthSessionValidator for Accounts {
+    async fn valid(&self, session: &StoredAuthSession) -> Result<bool, AuthError> {
+        Ok(ACCOUNTS.iter().any(|(id, _)| *id == session.principal.subject))
+    }
+}
+
+/// alice is an editor, bob has no role.
+pub(crate) struct Roles;
+
+impl GuardAccess for Roles {
+    async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
+        Ok(Grants::roles_only((identity.subject() == "1").then_some("editor"))?)
+    }
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Login {
+    name: String,
+    password: String,
+}
+
+pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<String, AppErr> {
+    let account = ACCOUNTS.iter().find(|(_, name)| *name == login.name);
+    let hash = account.map(|_| PASSWORD_HASH.to_owned());
+    let matched = ctx
+        .require_state::<PasswordVerifier>()?
+        .verify_or_placeholder(SecretString::from(login.password), hash)
+        .await?;
+    let Some((id, _)) = account.filter(|_| matched) else {
+        return Err(AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials").with_code("invalid_credentials"));
+    };
+    let issued = ctx
+        .require_state::<AuthSessions>()?
+        .issue_token(AuthPrincipal::new(*id), LoginOptions::default())
+        .await?;
+    Ok(issued.token.expose_secret().to_owned())
+}
+```
+
+`src/main.rs`:
+
+```rust
+mod auth;
+mod note;
+mod notes;
+
+use kxed::access::require_role;
+use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
+use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .plugin(SeaOrmPlugin::new().migrate::<note::Migrator>(MigrationLock::new("notes.migrations")))
+        .plugin(
+            AuthPlugin::new()
+                .with_store(MemoryAuthStore::new(1024)?, auth::Accounts)
+                .with_access(auth::Roles),
+        )
+        .routes(|router| {
+            router
+                .post("/login", auth::login)
+                .get("/notes", notes::index)
+                .get("/notes/{id}", notes::show)
+                .group("/admin", |admin| {
+                    admin
+                        .layer(require_role("editor"))
+                        .post("/notes", notes::store)
+                        .put("/notes/{id}", notes::update)
+                        .delete("/notes/{id}", notes::destroy);
+                });
+        })
+        .run()
+        .await
+}
+```
+
+`SeaOrmPlugin::migrate` runs `Migrator` before publishing the connection, and a failed migration fails startup. The three write routes in the `/admin` group all pass through `require_role("editor")`; the public read routes do not. Add `notes.sqlite` in the working directory and its `-wal` and `-shm` files to `.gitignore`.
+
+## Verification
+
+Start from a fresh `notes.sqlite`. First check the three gates of the write endpoints: not signed in, signed in without the editor role, and an invalid request body. Then alice creates three notes:
+
+```bash exec
+ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+BOB=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"bob","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H 'content-type: application/json' -d '{"title":"Plan","body":"Plan the release."}' http://127.0.0.1:8080/admin/notes
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $BOB" -H 'content-type: application/json' -d '{"title":"Plan","body":"Plan the release."}' http://127.0.0.1:8080/admin/notes
+curl --silent --output /dev/null --write-out '%{http_code}\n' -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"","body":""}' http://127.0.0.1:8080/admin/notes
+curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Plan","body":"Plan the release."}' http://127.0.0.1:8080/admin/notes; echo
+curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Build","body":"Build the release."}' http://127.0.0.1:8080/admin/notes; echo
+curl --fail --silent -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Ship","body":"Ship the release."}' http://127.0.0.1:8080/admin/notes; echo
+```
+
+Expected output, in order: not signed in, bob without the editor role, an empty title, then the three new notes:
+
+```text output
+401
+403
+422
+{"id":1,"title":"Plan","body":"Plan the release."}
+{"id":2,"title":"Build","body":"Build the release."}
+{"id":3,"title":"Ship","body":"Ship the release."}
+```
+
+Reads need no login: two pages of two notes each, one note shown, and finally a page size out of range:
+
+```bash exec
+curl --fail --silent 'http://127.0.0.1:8080/notes?per_page=2'; echo
+curl --fail --silent 'http://127.0.0.1:8080/notes?page=2&per_page=2'; echo
+curl --fail --silent http://127.0.0.1:8080/notes/2; echo
+curl --silent --output /dev/null --write-out '%{http_code}\n' 'http://127.0.0.1:8080/notes?per_page=500'
+```
+
+Expected output:
+
+```text output
+{"data":[{"id":1,"title":"Plan","body":"Plan the release."},{"id":2,"title":"Build","body":"Build the release."}],"page":1,"per_page":2,"total":3}
+{"data":[{"id":3,"title":"Ship","body":"Ship the release."}],"page":2,"per_page":2,"total":3}
+{"id":2,"title":"Build","body":"Build the release."}
+400
+```
+
+Update note 3, delete note 1, then show and delete the same note again:
+
+```bash exec
+ALICE=$(curl --fail --silent -H 'content-type: application/json' -d '{"name":"alice","password":"correct horse battery"}' http://127.0.0.1:8080/login)
+curl --fail --silent -X PUT -H "authorization: Bearer $ALICE" -H 'content-type: application/json' -d '{"title":"Ship","body":"Ship on Friday."}' http://127.0.0.1:8080/admin/notes/3; echo
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/admin/notes/1
+curl --silent --output /dev/null --write-out '%{http_code}\n' http://127.0.0.1:8080/notes/1
+curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "authorization: Bearer $ALICE" http://127.0.0.1:8080/admin/notes/1
+```
+
+Expected output:
+
+```text output
+{"id":3,"title":"Ship","body":"Ship on Friday."}
+204
+404
+404
+```
+
+## Coming from Laravel
+
+| Laravel | kxed |
+|---|---|
+| `php artisan make:migration`, `up` and `down` | a struct implementing `MigrationTrait`, listed in `Migrator::migrations()` |
+| `php artisan migrate`, `migrate:status`, `migrate:rollback` | runs automatically at startup; by hand `cargo run -- migrate up`, `migrate status`, `migrate down` |
+| Eloquent model | a `DeriveEntityModel` entity, written through `ActiveModel` |
+| `Note::paginate(10)` | `Entity::find().paginate(&*db, 10)`, then `num_items` and `fetch_page` |
+| `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found` on `None` |
+| `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
+| API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
+| `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
+
+## Entity and migration
+
+`Model` in `src/note.rs` is one note row. `DeriveEntityModel` generates `Entity`, `Column`, `ActiveModel` and the other types from it, and the create-table statement is derived from it as well. The primary key `id` is an auto-increment integer.
+
+`Migrator` lists every migration. Each migration has a unique name, applied ones are recorded in the `seaql_migrations` table, and a restart does not run them again. Change the schema by appending a new migration rather than editing a released one; write a `down` next to every `up`, since `migrate down` only rolls back migrations that implement `down`. When several processes start at the same time, only the process holding the migration lock `notes.migrations` runs migrations; how each database takes the lock is in [Business table migrations of the SeaORM plugin](../../../plugins/seaorm/README.md#业务表迁移).
+
+To switch to PostgreSQL or MySQL, replace the feature `seaorm-sqlite` with `seaorm-postgres` or `seaorm-mysql` and `database.url` with the matching connection string; the code stays the same. Those two features need the README [dependency patches](../../../README.md#依赖补丁) copied into `Cargo.toml`, or the build fails; for a multi-process deployment every process connects to the same database, see the [scaling guide](../../SCALING.md).
+
+## CRUD and pagination
+
+A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` converts to `AppErr` with `?`: a missing connection is a 503, and the raw database error only goes to the log.
+
+- `find` is the shared "fetch one row by id, or 404" for show and update; update turns the fetched row into an `ActiveModel` and only writes the columns that were `Set`.
+- `destroy` uses the affected row count to tell whether the row existed, so a second delete gets 404.
+- `index` paginates by page number with SeaORM's `PaginatorTrait::paginate`. `fetch_page` counts pages from 0, hence `page - 1`. The page size has an upper bound and out-of-range values return 400; SeaORM panics on a `page_size` of 0, so validate before paginating.
+
+Responses use `NoteView` instead of serializing the entity, so an internal column added to the table does not leak into the API. Deep pages on a large table make `OFFSET` slow; switch to keyset pagination on a `(sort column, id)` cursor, see [JSON list pagination in the SPEC scope](../../SPEC.md#11-能力边界).
+
+## Request body validation
+
+`Valid<Json<NoteInput>>` parses the JSON first and then runs the `#[garde(..)]` rules. When they fail the handler does not run, the response is 422 with `error` set to `validation_failed`, and `fields` lists the failures per field. Every field needs a rule; mark a field that needs no validation with `#[garde(skip)]`.
+
+Query string and path parameter parse failures are 400 `invalid_query` and `invalid_path`; the full table of error forms is in [Returning errors in HTTP routes](02-http.md#returning-errors).
+
+## Protecting writes by role
+
+`require_role("editor")` is a plain tower layer with the same decision as `ctx.require_role("editor").await?` in a handler: no identity is 401, a missing role is 403 `forbidden`, and the request is rejected before its body is parsed. To allow by permission, write `require_permission("note.write")`.
+
+The roles come from `Roles` in `src/auth.rs`: it implements `GuardAccess`, returns `Grants` for an identity, and is registered with `with_access` on `AuthPlugin`. Login, revocation, rate limiting and storing tokens in a shared database are in [Authentication](13-auth.md); `MemoryAuthStore` only suits a single process.
+
+## Reference
+
+- [SeaORM plugin](../../../plugins/seaorm/README.md): connection pool, health probe and business table migrations
+- [Operations commands](09-commands.md): `migrate status`, `migrate up` and `migrate down`
+- [plugin-stack example](../../../examples/plugin-stack/README.md): CRUD with audit columns and tests

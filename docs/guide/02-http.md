@@ -395,3 +395,4 @@ Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 
 - [SPEC 第 12 节](../SPEC.md#12-有界接纳和错误语义)：框架错误的状态码
 - [`PLUGIN.md`](../PLUGIN.md)：Plugin 提供的 state 与资源
 - [examples/http-features](../../examples/http-features/README.md)：请求体校验与多语言文案
+- [关系数据库](16-database.md)：迁移、分页、增删改查与按角色保护写操作的完整工程

@@ -393,3 +393,4 @@ Multi-process behaviour uses `kxed::testing::TestCluster` (Unix only): `TestClus
 - [SPEC section 12](../../SPEC.md#12-有界接纳和错误语义): status codes of framework errors
 - [`PLUGIN.md`](../../PLUGIN.md): state and resources provided by Plugins
 - [examples/http-features](../../../examples/http-features/README.md): request body validation and localized messages
+- [Relational database](16-database.md): a complete project with migrations, pagination, CRUD and role-protected writes
