@@ -17,7 +17,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
   - 另提供同步器令牌（synchronizer token）CSRF：`CsrfToken` extractor 与 `csrf_token` 取本 session 的 32 字节随机 token，`RequireCsrfHeader` extractor 与 `verify_csrf` 按常量时间比较 `X-CSRF-Token` 头或表单字段，不符返回 403、code `csrf_token`；跨源前端发这个头时，它在 `security.cors.allow_headers` 的默认列表里；登录轮换 session 时 token 随匿名数据一起作废。用法见 [Session README](plugins/session/README.md#csrf-token)。
 - `AuthPlugin`：服务端可撤销 token 与 session、可选 JWT 验证、bounded Argon2 password service 和 `RequestContext` identity 注入。
 - `AuthorizationPlugin`：按 guard 索引的 domain RBAC、deny override 和 default deny。
-- `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。`FlyAccountPlugin::database` 内含 Session 与 Auth，在 `SeaOrmPlugin` 连接的库上建认证记录表（`kxed_auth_subjects`、`kxed_auth_records`）与 session 表（`kxed_session_records`）。
+- `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。`FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database` 两个入口都内含 Session 与 Auth，在 `SeaOrmPlugin` 连接的库上建认证记录表（`kxed_auth_subjects`、`kxed_auth_records`）与 session 表（`kxed_session_records`），并缺省把 `FlyAccounts` 作为账户 guard 的 `GuardAccess`，`ctx.require_role(..)` 判的是当前租户的成员角色，`with_access` 只在自定义角色或权限时覆盖。`seaorm` 在 start 时用同一个连接构造 `SeaOrmAccountService`，TOTP 加密密钥读 `fly.accounts.totp_key`（缺失或格式不对时预检与启动都失败）；`database` 接收应用自己构造的 `AccountService`，密钥由应用传入。
 
 这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、邮件（密码重置、邮箱验证、邮件 MFA）、secret manager、tenant data isolation 或集群级 edge abuse control；认证范围是用户名加密码加可选 TOTP。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
 

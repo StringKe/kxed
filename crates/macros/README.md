@@ -181,14 +181,14 @@ impl Command for ChargeOrder {
 
 ## E0277 报错
 
-漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result`、Task 或 Resident 的错误类型不能序列化、`#[derive(ConfigSection)]` 的结构体没有实现 `Deserialize`、`#[handles]` 的 `handle` 写字面 `Result<T, E>` 而 `E` 不是 Resident 的错误类型这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。
+漏写 `#[kxed::task]`、漏写 `#[kxed::handles]`、调用未登记的 Resident 消息、错误类型没有实现 `CallFailure`、`#[derive(ConfigSection)]` 的 `check` 函数返回值不是 `Result`、Task 或 Resident 的错误类型不能序列化、`#[derive(ConfigSection)]` 的结构体没有实现 `Deserialize`、`#[handles]` 的 `handle` 返回类型与 Resident 声明的 `Result<Reply, Error>` 不符（守卫比较整个返回类型，`kxed::Result` 与展开后不符的别名同样拦下）这几类报错，由 trait 的 `on_unimplemented` 给出首行、标签与 note，改法以这几行为准。
 
 后四类的守卫在类型检查的较早阶段失败，所以排在 rustc 对同一原因给出的原始约束报错之前，守卫的 note 点名其后同一原因的全部报错：
 
 - 漏写 `#[derive(Deserialize)]` 时首行是 `` #[derive(ConfigSection)] needs `PlainConfig` to implement `Deserialize` ``，其后 `serde::Deserialize<'de>` 与 `DeserializeOwned` 两条。
 - Task 错误类型不能序列化时其后 `Deserialize<'de>` 与 `Serialize` 两条。
 - Resident 错误类型时其后 `Clone`、`Deserialize<'de>` 与 `Serialize` 三条。
-- `handle` 的返回类型不符（错误类型不同或写了 `kxed::Result<T>`）时首行是 `` `handle` returns `Result<Charged, OrderError>`, the Resident requires `Result<Charged, LedgerError>` ``，其后 rustc 的 E0271 一条。
+- `handle` 的返回类型不符（应答类型或错误类型不同，包括写了 `kxed::Result<T>` 或展开后错误类型不同的别名）时首行是 `` `handle` returns `Result<Charged, OrderError>`, the Resident requires `Result<Charged, LedgerError>` ``，其后 rustc 的 E0271 一条。
 
 之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
 
