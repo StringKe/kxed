@@ -1,6 +1,6 @@
 # pagination
 
-JSON 列表接口的分页参数与响应外壳，facade 经 `kxed::PageQuery` 等再导出。SeaORM 查询接入见 `kxed-plugin-seaorm` 的 `PaginateJson`。
+JSON 列表接口的分页参数与响应外壳。facade 的 `kxed::prelude` 带 `PageQuery`、`CursorQuery` 与 `Collection`，`Cursor`、`PageMeta`、`PageLinks` 在 `kxed::http`。SeaORM 查询的写法是 `count` 取总数、`offset(page.offset())` 加 `limit(page.per_page())` 取本页，见教程 [关系数据库](../../../../../docs/guide/16-database.md)。
 
 | 类型 | 用途 |
 |---|---|

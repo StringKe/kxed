@@ -88,7 +88,7 @@ Create `src/notes.rs` with five handlers:
 ```rust
 use crate::note;
 use kxed::http::extract::Valid;
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, PaginatorTrait, QueryOrder};
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, PaginatorTrait, QueryOrder, QuerySelect};
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -112,36 +112,12 @@ pub(crate) struct NoteInput {
     body: String,
 }
 
-#[derive(Deserialize)]
-pub(crate) struct PageQuery {
-    page: Option<u64>,
-    per_page: Option<u64>,
-}
-
-#[derive(Serialize)]
-pub(crate) struct NotePage {
-    data: Vec<NoteView>,
-    page: u64,
-    per_page: u64,
-    total: u64,
-}
-
-pub(crate) async fn index(ctx: AppCtx, Query(query): Query<PageQuery>) -> Result<Json<NotePage>, AppErr> {
-    let page = query.page.unwrap_or(1);
-    let per_page = query.per_page.unwrap_or(10);
-    if page == 0 || !(1..=50).contains(&per_page) {
-        return Err(AppErr::bad_request("page starts at 1 and per_page is in 1..=50"));
-    }
+pub(crate) async fn index(ctx: AppCtx, page: PageQuery) -> Result<Collection<NoteView>, AppErr> {
     let db = ctx.db()?;
-    let paginator = note::Entity::find().order_by_asc(note::Column::Id).paginate(&*db, per_page);
-    let total = paginator.num_items().await?;
-    let notes = paginator.fetch_page(page - 1).await?;
-    Ok(Json(NotePage {
-        data: notes.into_iter().map(NoteView::from).collect(),
-        page,
-        per_page,
-        total,
-    }))
+    let notes = note::Entity::find().order_by_asc(note::Column::Id);
+    let total = notes.clone().count(&*db).await?;
+    let rows = notes.offset(page.offset()).limit(page.per_page()).all(&*db).await?;
+    Ok(Collection::paged(rows, total, &page).map(NoteView::from))
 }
 
 pub(crate) async fn show(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<NoteView>, AppErr> {
@@ -316,8 +292,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' 'http://127.0.0.1:
 Expected output:
 
 ```text output
-{"data":[{"id":1,"title":"Plan","body":"Plan the release."},{"id":2,"title":"Build","body":"Build the release."}],"page":1,"per_page":2,"total":3}
-{"data":[{"id":3,"title":"Ship","body":"Ship the release."}],"page":2,"per_page":2,"total":3}
+{"data":[{"id":1,"title":"Plan","body":"Plan the release."},{"id":2,"title":"Build","body":"Build the release."}],"meta":{"page":1,"per_page":2,"total":3,"last_page":2},"links":{"first":"/notes?per_page=2&page=1","last":"/notes?per_page=2&page=2","prev":null,"next":"/notes?per_page=2&page=2"}}
+{"data":[{"id":3,"title":"Ship","body":"Ship the release."}],"meta":{"page":2,"per_page":2,"total":3,"last_page":2},"links":{"first":"/notes?per_page=2&page=1","last":"/notes?per_page=2&page=2","prev":"/notes?per_page=2&page=1","next":null}}
 {"id":2,"title":"Build","body":"Build the release."}
 400
 ```
@@ -348,7 +324,7 @@ Expected output:
 | `php artisan make:migration`, `up` and `down` | a struct implementing `MigrationTrait`, listed in `Migrator::migrations()` |
 | `php artisan migrate`, `migrate:status`, `migrate:rollback` | runs automatically at startup; by hand `cargo run -- migrate up`, `migrate status`, `migrate down` |
 | Eloquent model | a `DeriveEntityModel` entity, written through `ActiveModel` |
-| `Note::paginate(10)` | `Entity::find().paginate(&*db, 10)`, then `num_items` and `fetch_page` |
+| `Note::paginate(10)` | take a `PageQuery` parameter, fetch with `count` plus `offset` and `limit`, and return `Collection::paged(rows, total, &page)` |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found` on `None` |
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
@@ -368,9 +344,9 @@ A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` converts t
 
 - `find` is the shared "fetch one row by id, or 404" for show and update; update turns the fetched row into an `ActiveModel` and only writes the columns that were `Set`.
 - `destroy` uses the affected row count to tell whether the row existed, so a second delete gets 404.
-- `index` paginates by page number with SeaORM's `PaginatorTrait::paginate`. `fetch_page` counts pages from 0, hence `page - 1`. The page size has an upper bound and out-of-range values return 400; SeaORM panics on a `page_size` of 0, so validate before paginating.
+- The `PageQuery` parameter of `index` reads `?page=&per_page=`; `per_page` defaults to 15 with a ceiling of 100, and out-of-range values are 400 `invalid_page`. `count` takes the total under the same conditions, `offset(page.offset())` and `limit(page.per_page())` fetch the page, `Collection::paged` builds `{data, meta, links}`, and `map` turns entities into `NoteView`.
 
-Responses use `NoteView` instead of serializing the entity, so an internal column added to the table does not leak into the API. Deep pages on a large table make `OFFSET` slow; switch to keyset pagination on a `(sort column, id)` cursor, see [JSON list pagination in the SPEC scope](../../SPEC.md#11-能力边界).
+Responses use `NoteView` instead of serializing the entity, so an internal column added to the table does not leak into the API. Deep pages on a large table make `OFFSET` slow; switch to keyset pagination on a `(sort column, id)` cursor with `CursorQuery` and `Collection::cursored`, see [list pagination in the HTTP guide](02-http.md#list-pagination).
 
 ## Request body validation
 

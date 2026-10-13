@@ -225,7 +225,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::app` | `Running`、`Supervised`、`PluginSet`、`AddrFile`、`AppCtxAccess`、命令失败的 `Exit` |
 | `kxed::command` | `Cell`、`Command`（trait 与 derive）、`CommandArg`、`CommandProcess`、`IntoRow`、`Output`、`Record`、`Table`、`usage_error`、`USAGE_CODE`；登记组说明的宏 `kxed::command_group!` 在根路径 |
 | `kxed::config` | `ConfigLoader`、`ConfigRepository`、`ConfigSection`（trait 与 derive）、`ConfigError`、`ConfigSources`、`EnvironmentSource`、`Secret`、`SecretString`、`ExposeSecret`、`config_schema_error`、预检报告 `ConfigReport`、`DeclaredName`、`NameKind` |
-| `kxed::http` | `Router`、`RouteGroup`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`、`on`、`MethodFilter`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，只出现在类型里的作用域标记 `Grouped` 与 `TopLevel`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`、`PageQuery`、`CursorQuery`，feature 下的 `Multipart`、`FileRule`、`UploadedFile`、`Valid`） |
+| `kxed::http` | `Router`、`RouteGroup`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`、`on`、`MethodFilter`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，列表响应 `Collection`、`PageMeta`、`PageLinks`、`Cursor`，只出现在类型里的作用域标记 `Grouped` 与 `TopLevel`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`、`PageQuery`、`CursorQuery`，feature 下的 `Multipart`、`FileRule`、`FormPart`、`FilePart`、`Valid`） |
 | `kxed::net` | `Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`，子模块 `codec` |
 | `kxed::identity` | `Identity`、`IdentitySet`、`Guard`、`GuardName`、`Authenticated` 与对应错误 |
 | `kxed::error` | `FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of`、`AfterSideEffect`、`SideEffectFailure` |
@@ -603,7 +603,7 @@ HTTP 表面直接复用 axum。
 
 `MethodRoute::layer` 与组的 `layer` 同一语义：包住这条路由的全部方法，与写在链上的位置无关，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`；多个 `layer` 按书写顺序执行；未登记的方法不经过它，405 不变。`any(..)` 与 `MethodRoute::from_axum(..)` 的路由没有方法表，中间件包住整条路由。
 
-prelude 重导出 `Path`、`Query`、`Json`、`Form`、`PageQuery`、`CursorQuery`、`Collection`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（按调用方加作用域前缀，见第 7.4 节），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart`、`FileRule`、`UploadedFile` 与 `MultipartError`。
+prelude 重导出 `Path`、`Query`、`Json`、`Form`、`PageQuery`、`CursorQuery`、`Collection`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（按调用方加作用域前缀，见第 7.4 节），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart`、`FileRule`、`FormPart`、`FilePart` 与 `MultipartError`。
 
 `App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。
 

@@ -68,7 +68,6 @@ pub use app::builder::App;
 )))]
 pub use kxed_core::audit;
 pub use kxed_core::{access, AppCtx, CallFailure};
-pub use kxed_core::{Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery};
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",
@@ -116,6 +115,7 @@ pub mod http {
     pub use crate::protocol::{Grouped, TopLevel};
     pub use axum::http::StatusCode;
     pub use axum::routing::MethodFilter;
+    pub use kxed_core::{Collection, Cursor, PageLinks, PageMeta};
     pub use kxed_core::{HttpDrainSignal, RequestContext};
 
     /// handler 常用 extractor，解析失败返回带 `error` 码的 JSON；`multipart` feature 打开 multipart 解析，
