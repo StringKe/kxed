@@ -12,20 +12,20 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[migrate-command-refusals](#migrate-command-refusals)、[fly-admin-name-rules](#fly-admin-name-rules)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[preflight-without-config-repository](#preflight-without-config-repository)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit) |
-| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[implicit-environment-release](#implicit-environment-release)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods)、[router-layer](#router-layer) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository) |
+| 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[cron-list-paged](#cron-list-paged)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[dead-letter-replay-interrupted](#dead-letter-replay-interrupted)、[cron-catalog](#cron-catalog)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
-| Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-publishing](#event-publishing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
+| Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-require-admin](#fly-require-admin) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -232,21 +232,13 @@ source:2001:db8:1:2::/64
 
 ## csp
 
-引入提交：`f1cc5f5c`（2026-10-06）、`9e94c17a`（2026-10-06）
+引入提交：`f1cc5f5c`（2026-10-06）、`9e94c17a`（2026-10-06）、`9c39831c`（2026-10-08）
 
-`security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先。Livecell 页面改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，不再与 Security 的全站 CSP 交叉校验。该键封死 Livecell 或过宽时启动失败：script 的生效值含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（如 `https://*`），或缺 `base-uri`、`frame-ancestors`。`REQUIRED_CSP` 的 `script-src` 不含 `'unsafe-eval'` 与 `'unsafe-inline'`，`connect-src` 为 `'self'`。
+`security.headers.content_security_policy` 只在响应没有 `Content-Security-Policy` 时补上，路由自带的值优先。Livecell 页面改由 `livecell.content_security_policy`（默认 `REQUIRED_CSP`）在 Livecell 与 Fly 账户路由上下发，不再与 Security 的全站 CSP 交叉校验。
 
-```bash
-rg -n 'content_security_policy|CONTENT_SECURITY_POLICY|REQUIRED_CSP'
-```
+该键封死 Livecell 或过宽时启动失败：script 的生效值（`script-src-elem`、`script-src-attr` 的回落链）含 `'unsafe-eval'`、`'unsafe-inline'`、`*`、`data:`、`blob:`、`http:`、`https:` 或 host 为 `*` 的来源（`https://*`、`*:443`、`wss://*/x`），或缺 `base-uri`、`frame-ancestors`，报错形如 `livecell.content_security_policy is too permissive (script-src https://*)`。`https://*.example.com` 这类子域通配与 `host:*` 不算过宽；自定义策略缺 `form-action` 不判过宽。
 
-为 Livecell 改写过全站 CSP 的应用，把 `security.headers.content_security_policy` 恢复为默认值；要给 Livecell 页面单独放行资源时改 `livecell.content_security_policy`。
-
-## csp-form-action
-
-引入提交：`9c39831c`（2026-10-08）
-
-`REQUIRED_CSP` 增加 `form-action 'self'`，Livecell 与 Fly 账户页面上的表单只能提交回本站；`form-action` 不回落 `default-src`，原默认值不限制表单目标。`livecell.content_security_policy` 的 script 生效值（`script-src-elem`、`script-src-attr` 的回落链）含 host 为 `*` 的来源（`https://*`、`*:443`、`wss://*/x`）时按过宽判定，启动失败并报 `livecell.content_security_policy is too permissive (script-src https://*)`。`https://*.example.com` 这类子域通配与 `host:*` 不算过宽；自定义策略缺 `form-action` 不判过宽。
+`REQUIRED_CSP` 的 `script-src` 不含 `'unsafe-eval'` 与 `'unsafe-inline'`，`connect-src` 为 `'self'`，并带 `form-action 'self'`：Livecell 与 Fly 账户页面上的表单只能提交回本站；`form-action` 不回落 `default-src`，原默认值不限制表单目标。
 
 改前 `REQUIRED_CSP`：
 
@@ -265,7 +257,13 @@ rg -n 'content_security_policy|CONTENT_SECURITY_POLICY|REQUIRED_CSP'
 rg -n -F '://*'
 ```
 
-页面要向其他站点提交表单时自定义策略，写 `form-action 'self' https://pay.example.com`；按字面比对默认 CSP 响应头的测试换成上面的新值；把 script 来源里的 `https://*` 换成具体 host 或 `https://*.example.com`。
+迁移：为 Livecell 改写过全站 CSP 的应用，把 `security.headers.content_security_policy` 恢复为默认值；要给 Livecell 页面单独放行资源时改 `livecell.content_security_policy`。页面要向其他站点提交表单时自定义策略，写 `form-action 'self' https://pay.example.com`；按字面比对默认 CSP 响应头的测试换成上面的新值；把 script 来源里的 `https://*` 换成具体 host 或 `https://*.example.com`。
+
+## csp-form-action
+
+引入提交：`9c39831c`（2026-10-08）
+
+已并入 [csp](#csp)，`REQUIRED_CSP` 的 `form-action 'self'` 与 host 为 `*` 的 script 来源按该节改。
 
 ## listeners
 
@@ -736,9 +734,9 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 
 ## events
 
-引入提交：`71c66df6`（2026-10-06）、`da6d8008`（2026-10-07）、`e5eee870`（2026-10-08）、`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）、`8dcb6060`（2026-10-09）、`e02bd4b7`（2026-10-10）、`48868307`（2026-10-10）、`2e64f699`（2026-10-10）
+引入提交：`71c66df6`（2026-10-06）、`da6d8008`（2026-10-07）、`e5eee870`（2026-10-08）、`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）、`8dcb6060`（2026-10-09）、`e02bd4b7`（2026-10-10）、`48868307`（2026-10-10）、`2e64f699`（2026-10-10）、`204fda5e`（2026-10-12）、`2ec097eb`（2026-10-13）
 
-本节是上列提交里 Event 发布的变化，按当时的写法给出改法，不必逐个提交迁移；之后 `broadcast` 改为 future、`every_process` 订阅里的 emit 一律拒绝，见 [event-publishing](#event-publishing)。发布只有一个入口 `ctx.emit(event)`，返回实现 `Future` 的 `Emit<'_, E>`，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条名为 `kxed.event.durable` 的持久 Task，缺省与 `every_process` 订阅者普通投递。不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行，没有 durable 订阅者的事件也一样，并总要求 SQL Task 存储。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化见 [Event 教程](guide/07-events.md#durable-订阅)。
+本节是上列提交里 Event 发布的变化，按现行写法给出改法，不必逐个提交迁移；`broadcast` 改为 future 见 [broadcast-error](#broadcast-error)。发布只有一个入口 `ctx.emit(event)`，返回实现 `Future` 的 `Emit<'_, E>`，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条名为 `kxed.event.durable` 的持久 Task，缺省与 `every_process` 订阅者普通投递。不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行，没有 durable 订阅者的事件也一样，并总要求 SQL Task 存储。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化见 [Event 教程](guide/07-events.md#durable-订阅)。
 
 旧 rev 上的写法与改法：
 
@@ -755,12 +753,22 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 | 带 `.within` 时缺省与 `every_process` 订阅者在 `.await` 时就派发，事务回滚后也已执行；没有 durable 订阅者时 `.within` 不起作用 | 全部订阅者在提交后执行；`.within` 总要求 SQL Task 存储，Redis、显式内存模式或没有打开的存储返回 500 `event_transaction_unsupported` |
 | `use kxed::event::EventService`、`EventMetricsSnapshot` | facade 不再导出；读 Event 指标走 `/metrics`，自定义 assembly 直接依赖 `kxed-event` |
 
-`.within` 的事务里除每个 durable 订阅者一条记录外，另写一条提交后派发缺省与 `every_process` 订阅者的 `kxed.event.durable` 记录；它没有一方接纳时以 `event_committed_not_accepted`（`NotExecuted`）退避重试，用尽后进死信。旧版本进程也会领取这条记录，按 `HandlerMissing` 失败并消耗重试次数，新旧版本混跑期间带 `.within` 的发布因此可能进死信、缺省与 `every_process` 订阅者不执行：升级完成后用 `TaskService::requeue_dead` 重新入队，或在升级窗口内先不写 `.within`。事务内某条记录接纳失败时错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已写的记录一起撤销。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。key 的合法性在 `.await` 时判定，非法时返回 `EmitError::Submit(..)`。durable 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。`every_process` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(ForbiddenOrigin)`，事件没有 durable 订阅者、不带 `.within` 时也一样（见 [event-publishing](#event-publishing)）。同一事件既调用旧的普通 emit 又调用 `emit_durable` 的发布方只留一个 `ctx.emit`，否则缺省订阅者执行两次。fanout 不为 durable 订阅者建队列，`kxed_event::EventService` 新增 `accept_traced`；任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明，存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储（见 [task-storage-open](#task-storage-open)）。
+`.within` 的事务里除每个 durable 订阅者一条记录外，另写一条提交后派发缺省与 `every_process` 订阅者的 `kxed.event.durable` 记录；它没有一方接纳时以 `event_committed_not_accepted`（`NotExecuted`）退避重试，用尽后进死信。旧版本进程也会领取这条记录，按 `HandlerMissing` 失败并消耗重试次数，新旧版本混跑期间带 `.within` 的发布因此可能进死信、缺省与 `every_process` 订阅者不执行：升级完成后用 `TaskService::requeue_dead` 重新入队，或在升级窗口内先不写 `.within`。事务内某条记录接纳失败时错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已写的记录一起撤销。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。key 的合法性在 `.await` 时判定，非法时返回 `EmitError::Submit(..)`。durable 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。`#[on(E, every_process)]` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(TaskSubmitError::ForbiddenOrigin)`（500 `task_forbidden_origin`），事件没有 durable 订阅者、不带 `.within` 时也一样：由发出原事件的代码一并 emit，只为通知连接改用 `ctx.broadcast(..).await`，需要只执行一次时把订阅改成 `#[on(E)]` 或 `#[on(E, durable)]`。同一事件既调用旧的普通 emit 又调用 `emit_durable` 的发布方只留一个 `ctx.emit`，否则缺省订阅者执行两次。fanout 不为 durable 订阅者建队列，`kxed_event::EventService` 新增 `accept_traced`；任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明，存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储（见 [task-storage-open](#task-storage-open)）。
+
+命令进程里 `ctx.emit(event)` 不在命令进程本机执行缺省与 `every_process` 订阅者：
+
+| 事件的订阅者 | 改前 | 改后 |
+|---|---|---|
+| 只有缺省或 `every_process` | 在命令进程里执行，返回 `Ok` | `EmitError::Emit(Reject::Closed)`，503、code `closed`，命令以 69 退出 |
+| durable 与其余两类混合 | durable 由服务进程执行，其余在命令进程里执行 | durable 由服务进程执行，其余不执行，命令成功并写一条 warn |
+| 只有 durable，或没有订阅者 | 不变 | 不变 |
+
+命令里要让全部订阅者执行的发布写 `.within(&txn)`，由服务进程在提交后派发；或把订阅改成 `durable`；或提交一个 Task，在它的 `run` 里 `emit`。
 
 ```bash
 rg -n 'emit_durable|EmitDurable|AppCtxDurableEvents|durable_delivery_key|kxed::event::Event(Service|MetricsSnapshot)|\.emit\(|Err\(Reject::|Submit\(TooLarge\)' -g '*.rs'
 rg -n 'let _ = .*\.emit\(' -g '*.rs'
-rg -n '#\[on\(' -g '*.rs'
+rg -n '#\[on\(|every_process' -g '*.rs'
 ```
 
 改前：
@@ -775,6 +783,12 @@ ctx.emit(OrderPlaced { id })?;
 let _ = ctx.emit(CacheInvalidated { id });
 ctx.emit_durable(OrderPaid { id }).key(format!("order:{id}")).within(&txn).await?;
 assert_eq!(ctx.emit(Notice), Err(Reject::Busy));
+
+#[on(CacheInvalidated, every_process)]
+async fn refresh(ctx: &AppCtx, event: CacheInvalidated) -> Result<(), AppErr> {
+    ctx.emit(Refreshed { key: event.key }).await?;
+    Ok(())
+}
 ```
 
 改后，要求至少一次执行时声明 `durable`：
@@ -789,6 +803,11 @@ ctx.emit(OrderPlaced { id }).await?;
 let _ = ctx.emit(CacheInvalidated { id }).await;
 ctx.emit(OrderPaid { id }).key(format!("order:{id}")).within(&txn).await?;
 assert_eq!(ctx.emit(Notice).await.unwrap_err().reject(), Some(Reject::Busy));
+
+#[on(CacheInvalidated, every_process)]
+async fn refresh(_event: CacheInvalidated) {
+    // 只做本进程内的事；需要通知其他订阅者时由发出 CacheInvalidated 的代码一并 emit Refreshed。
+}
 ```
 
 迁移：按上表改写；`ctx.emit(e).after_side_effect()?` 改为 `ctx.emit(e).await.after_side_effect()?`；用投递键去重的 durable 订阅把首参改成 `&TaskCtx`；穷举匹配 `EmitError` 的代码沿用 `_` 分支；依赖「带 `.within` 时缓存失效等订阅立即执行」的代码改为在提交后读取，或去掉 `.within`。
@@ -954,9 +973,11 @@ assert_eq!(body, r#"{"error":"object_store_unavailable","message":"object store 
 
 ## broadcast-error
 
-引入提交：`ba194701`（2026-10-07）、`7cb79ff8`（2026-10-10）
+引入提交：`ba194701`（2026-10-07）、`7cb79ff8`（2026-10-10）、`2ec097eb`（2026-10-13）
 
-`AppCtxPush::broadcast` 的返回值由 `Result<(), Reject>` 改为 `Result<(), BroadcastError>`（prelude 已引入）。`BroadcastError::Rejected(reject)` 是唯一的错误：本机连接与远程进程都没有接纳，分类、code 与状态码同内层 `Reject`。部分投递（已有目标接纳、其余路径被拒）与 `emit` 同一规则，返回 `Ok(())`，被拒的部分计入 `kxed_topic_partial_busy_total` 并写限频 warn；`ba194701` 里的 `PartiallyDelivered` 变体与 504 `broadcast_partially_delivered` 已删除。部分投递不能原样重发，否则已收到的连接会再收一次，返回 `Ok` 后调用方也不必重发。`?` 到 `AppErr` 的写法不用改；返回 `Result<_, Reject>` 并对 `broadcast` 使用 `?` 的函数，匹配 `Err(Reject::Busy)` 的代码，以及匹配 `PartiallyDelivered` 或 `broadcast_partially_delivered` 的代码与告警要改。
+`broadcast(topic, event)` 在 `AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 等全部上下文上返回 future，与 `emit`、`push` 同一写法 `.await?`，`.await` 时才投递，不等远端确认。原来的同步写法 `ctx.broadcast(..)?;` 编译失败；`let _ = ctx.broadcast(..);` 能编译但不再投递（clippy 的 `let_underscore_future` 会指出），改成 `let _ = ctx.broadcast(..).await;`。
+
+`AppCtxPush::broadcast` 的结果由 `Result<(), Reject>` 改为 `Result<(), BroadcastError>`（prelude 已引入）。`BroadcastError::Rejected(reject)` 是唯一的错误：本机连接与远程进程都没有接纳，分类、code 与状态码同内层 `Reject`。部分投递（已有目标接纳、其余路径被拒）与 `emit` 同一规则，返回 `Ok(())`，被拒的部分计入 `kxed_topic_partial_busy_total` 并写限频 warn；`ba194701` 里的 `PartiallyDelivered` 变体与 504 `broadcast_partially_delivered` 已删除。部分投递不能原样重发，否则已收到的连接会再收一次，返回 `Ok` 后调用方也不必重发。`?` 到 `AppErr` 的写法不用改；返回 `Result<_, Reject>` 并对 `broadcast` 使用 `?` 的函数，匹配 `Err(Reject::Busy)` 的代码，以及匹配 `PartiallyDelivered` 或 `broadcast_partially_delivered` 的代码与告警要改。
 
 ```bash
 rg -n 'broadcast\(|PartiallyDelivered|broadcast_partially_delivered' --glob '*.rs' --glob '*.yaml'
@@ -975,12 +996,14 @@ match ctx.broadcast("room", event) {
 改后：
 
 ```rust
-match ctx.broadcast("room", event) {
+match ctx.broadcast("room", event).await {
     Ok(()) => {}
     Err(BroadcastError::Rejected(Reject::Busy)) => retry_later(),
     Err(other) => return Err(other.into()),
 }
 ```
+
+迁移：每个 `broadcast(..)` 调用补 `.await`，所在函数改成 async；按上例改写错误匹配。
 
 ## fabric-wire
 
@@ -3009,18 +3032,31 @@ impl PanelAccess for PublicDemoAccess {
 
 ## deploy-template-security
 
-引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）、`88593848`（2026-10-10）
+引入提交：`a707ba39`（2026-10-10）、`72fac66c`（2026-10-10）、`88593848`（2026-10-10）、`ea94f0ce`（2026-10-10）
 
-本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
+上列提交里的构建期预检写成 `KXED_CONFIG_CHECK=1 ...`，现在是 `<binary> config check`，见 [commands](#commands)。
 
-`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。[Dockerfile 模板](../deploy/README.md#打包自有应用)也不在 image 里写这个键：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`，漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。现行模板默认面向没注册 SecurityPlugin 的应用：`ENV` 带 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，构建期预检行不带前缀；注册了 SecurityPlugin 的应用删掉这一行 `ENV`，并在预检行前加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。`a707ba39` 与 `72fac66c` 的模板方向相反，默认在预检行带 `peer` 前缀、不带 `ALLOW_WITHOUT_SECURITY`。Dockerfile 模板的配置目录与数据目录改为 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁新增配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。[Fly 教程](FLY-GUIDE.md)与 full-backend、plugin-stack、fly-tenant 三个示例的 `config/security.toml` 不再写 `trusted_proxy.policy`，本机的 `peer` 移到 `config/environments/local/security.toml`：基础配置随 `COPY config` 进入镜像，写在那里的 `peer` 会让代理后漏写清单的部署照常启动。
+`KXED__SECURITY__TRUSTED_PROXY__POLICY` 从两份通用模板 `deploy/compose/n1/compose.yaml` 与 `deploy/k8s/template` 移到 full-backend 的叠加层 `deploy/compose/n1/full-backend.yaml` 与 `deploy/k8s/full-backend` component，通用模板不再带任何 plugin 的键。
+
+[Dockerfile 模板](../deploy/README.md#打包自有应用)不在 image 里写 Security 相关的键：
+
+- `KXED__SECURITY__TRUSTED_PROXY__POLICY`：注册了 SecurityPlugin 的应用由自己的 override、component 或 EC2 preset 按拓扑写，直连写 `peer`，代理后写 `forwarded_headers`；漏写时预检与启动以 `unset` 失败，不会在代理后静默按 `peer` 运行。
+- `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`：只在构建期预检那一条 `RUN` 上临时放行，不进 image。参考网关不做 CSRF 与 Origin 校验，放行键只适合不带 cookie 会话、已有其他 CSRF 措施的应用，由部署清单显式承认；没有注册 SecurityPlugin 又没在清单里写这个键的容器启动时报 `is reachable beyond loopback without SecurityPlugin`。注册了 SecurityPlugin 的应用把预检行的这个前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
+
+Dockerfile 模板的配置目录与数据目录是 `/etc/kxed` 与 `/var/lib/kxed`，与两份通用模板的挂载一致；模板旁有配套的 `deploy/template/.dockerignore`，与 Dockerfile 一起复制到应用根目录。[Fly 教程](FLY-GUIDE.md)与 full-backend、plugin-stack、fly-tenant 三个示例的 `config/security.toml` 不再写 `trusted_proxy.policy`，本机的 `peer` 移到 `config/environments/local/security.toml`：基础配置随 `COPY config` 进入镜像，写在那里的 `peer` 会让代理后漏写清单的部署照常启动。
 
 ```bash
-rg -n 'TRUSTED_PROXY__POLICY|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yaml' -g '*.env'
+rg -n 'TRUSTED_PROXY__POLICY|ALLOW_WITHOUT_SECURITY|KXED_CONFIG_CHECK|KXED_CONFIG_DIR|WORKDIR' -g 'Dockerfile*' -g '*.yaml' -g '*.env'
 rg -n '^\s*policy\s*=' config/security.toml
 ```
 
-迁移：照旧版模板在 Dockerfile 里写了 `ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 的应用，把它移到预检行 `RUN KXED__SECURITY__TRUSTED_PROXY__POLICY=peer KXED_CONFIG_CHECK=1 ...`，并在每个部署清单里按拓扑写这个键；接在 Ingress、Gateway 或反向代理后的清单写 `forwarded_headers`。复制 `deploy/template/.dockerignore` 到应用根目录，已有 `.dockerignore` 的合并其中各项。照旧版 Fly 教程或示例在 `config/security.toml` 写了 `policy` 的应用，把 `[trusted_proxy]` 的 `policy` 一行移到 `config/environments/local/security.toml`，部署清单按拓扑写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。已按 `a707ba39` 或 `72fac66c` 的模板写好的 Dockerfile 不用改；重新复制现行模板的应用按上一段的默认方向，注册了 SecurityPlugin 时删掉 `ALLOW_WITHOUT_SECURITY` 一行并给预检行加前缀。
+迁移：
+
+- Dockerfile 里写了 `ENV KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 或 `ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 的应用删掉这一行，预检行照现行模板写：没注册 SecurityPlugin 时加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 前缀，注册了时加 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 前缀。
+- 注册了 SecurityPlugin 的应用在每个部署清单里按拓扑写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`，接在 Ingress、Gateway 或反向代理后的清单写 `forwarded_headers`。
+- 没注册 SecurityPlugin、不带 cookie 会话且已有其他 CSRF 措施的应用在部署清单里显式写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`（`docker run -e`、Compose override 的 `environment`、Kubernetes overlay 的 `env`）；带 cookie 会话的应用改为注册 SecurityPlugin。
+- 复制 `deploy/template/.dockerignore` 到应用根目录，已有 `.dockerignore` 的合并其中各项。照旧版 Dockerfile 模板把配置放在其他目录的 image，按 [改造清单](../deploy/README.md#改造清单) 的「配置目录」与「数据目录与 Task 存储」两行改成 `/etc/kxed` 与 `/var/lib/kxed`，或在清单里改挂载路径。
+- 照旧版 Fly 教程或示例在 `config/security.toml` 写了 `policy` 的应用，把 `[trusted_proxy]` 的 `policy` 一行移到 `config/environments/local/security.toml`。
 
 ## http-extractors
 
@@ -3125,29 +3161,31 @@ rg -n 'task_internal|TransactionUnsupported|impl TaskStore for' -g '*.rs' -g '*.
 
 ## task-transaction-wrong-database
 
-引入提交：`0e0ad763`（2026-10-10）
+引入提交：`0e0ad763`（2026-10-10）、`711d345e`（2026-10-10）
 
-`.within(&txn)` 的事务不在 Task 存储所在的库上时（缺省 Task 存储是单独的 SQLite 文件 `kxed-tasks.sqlite`，业务事务开在另一个库上最常见），`ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，code 为 `task_transaction_wrong_database`，500、`Settled`。原来同方言的另一个库返回 503 `task_storage_unavailable` 并带 `Retry-After`，客户端会无效重试；方言不同返回 500 `task_internal`。判定只看调用方连接上被拒语句的错误码（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`），不逐次探测表；断连、传输错误、锁等待与死锁仍是 503 `task_storage_unavailable`。
+`.within(&txn)` 的事务不在 Task 存储所在的库上时，`ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，code 为 `task_transaction_wrong_database`，500、`Settled`。有两道判定：
+
+| 判定 | 拦下的情况 | 原来的结果 |
+|---|---|---|
+| 写入前比较调用方连接与 Task 存储的库身份：PostgreSQL 比较 `current_database()` 与连接按 search_path 解析到的 `kxed_task_records` 的 OID，MySQL 与 TiDB 比较 `DATABASE()`，SQLite 比较主库文件路径 | 同一服务器上的另一个库或 schema，包括其中也有 kxed Task 表的库（例如业务库以前当过 Task 存储）；比较不含服务器身份 | 接纳静默写进那个库并随事务提交，handler 拿到 `Ok`，却没有进程领取这条记录 |
+| 调用方连接上被拒语句的错误码（SQLite 码 1，SQLSTATE 类 `42` 与 `3F000`），不逐次探测表 | 另一个库上没有 Task 表，最常见的是缺省 Task 存储在业务库之外 | 同方言返回 503 `task_storage_unavailable` 并带 `Retry-After`，客户端会无效重试；方言不同返回 500 `task_internal` |
+
+断连、传输错误、锁等待与死锁仍是 503 `task_storage_unavailable`。
+
+身份查询让接纳在调用方事务里先读后写。SQLite 上用 deferred 的 `begin()` 开的事务，若 Task 存储在读与写之间提交过，升级写锁会立即 BUSY，返回 503 `task_storage_unavailable`。`kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`。
 
 ```bash
 rg -n 'task_storage_unavailable|InvalidConfig|within\(' -g '*.rs' -g '*.yaml'
+rg -n 'SqliteTransactionMode::Immediate|begin_with_options' -g '*.rs'
 ```
 
-迁移：把 `tasks.storage.url` 指到业务事务所在的库（或经 `App::task_store` 注入同库的 `SqlTaskStore`）；按 `task_storage_unavailable` 重试 `.within` 请求的客户端和告警，把 `task_transaction_wrong_database` 当作配置错误处理，不要重试。
+迁移：把 `tasks.storage.url` 指到业务事务所在的库（或经 `App::task_store` 注入同库的 `SqlTaskStore`），业务库里残留的旧 kxed Task 表确认没有未结束记录后删除；按 `task_storage_unavailable` 重试 `.within` 请求的客户端和告警，把 `task_transaction_wrong_database` 当作配置错误处理，不要重试。带 `.within` 的业务事务改用 `db.begin_write().await?` 开，手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 换成它。
 
 ## task-transaction-identity
 
 引入提交：`711d345e`（2026-10-10）
 
-`ctx.submit(task).within(&txn)` 与 `ctx.emit(event).within(&txn)` 写入前先比较调用方连接与 Task 存储的库身份：PostgreSQL 比较 `current_database()` 与连接按 search_path 解析到的 `kxed_task_records` 的 OID，MySQL 与 TiDB 比较 `DATABASE()`，SQLite 比较主库文件路径。比较不含服务器身份，只能拦下同一服务器上的另一个库或 schema。身份不同时返回 `TaskSubmitError::Storage(TaskStoreError::TransactionWrongDatabase)`，500 `task_transaction_wrong_database`。原来同方言、另一个库里也有 kxed Task 表时（例如业务库以前当过 Task 存储），接纳静默写进那个库并随事务提交，handler 拿到 `Ok`，却没有进程领取这条记录。
-
-身份查询让接纳在调用方事务里先读后写。SQLite 上用 deferred 的 `begin()` 开的事务，若 Task 存储在读与写之间提交过，升级写锁会立即 BUSY，返回 503 `task_storage_unavailable`。新增的 `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`。
-
-```bash
-rg -n '\.within\(|SqliteTransactionMode::Immediate|begin_with_options' -g '*.rs'
-```
-
-迁移：带 `.within` 的业务事务改用 `db.begin_write().await?` 开，手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })` 换成它；升级后出现 `task_transaction_wrong_database` 的接口，把 `tasks.storage.url` 指到事务所在的库，业务库里残留的旧 kxed Task 表确认没有未结束记录后删除。
+已并入 [task-transaction-wrong-database](#task-transaction-wrong-database)，库身份比较与 `begin_write()` 按该节改。
 
 ## task-storage-open
 
@@ -3168,27 +3206,26 @@ rg -n 'storage' -g 'tasks*.toml'
 
 引入提交：`ea94f0ce`（2026-10-10）
 
-本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
-
-[Dockerfile 模板](../deploy/README.md#打包自有应用)不再在镜像里写 `ENV KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`，只在构建期预检那一条 `RUN KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true KXED_CONFIG_CHECK=1 ...` 上临时放行，取代 [deploy-template-security](#deploy-template-security) 里「`ENV` 带放行键」的默认方向。参考网关不做 CSRF 与 Origin 校验，放行键只适合不带 cookie 会话、已有其他 CSRF 措施的应用，由部署清单显式承认。照旧模板构建、没有注册 SecurityPlugin 的应用，升级后容器启动时报 `is reachable beyond loopback without SecurityPlugin`。
-
-```bash
-rg -n 'ALLOW_WITHOUT_SECURITY|KXED_CONFIG_CHECK' -g 'Dockerfile*' -g '*.yaml' -g '*.env'
-```
-
-迁移：不带 cookie 会话、已有其他 CSRF 措施的应用在部署清单里显式写 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true`（`docker run -e`、Compose override 的 `environment`、Kubernetes overlay 的 `env`），并删掉 Dockerfile 里的 `ENV` 一行；带 cookie 会话的应用改为注册 SecurityPlugin。自己的 Dockerfile 预检行照新模板加 `KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 前缀；注册了 SecurityPlugin 的应用把这个前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`。
+已并入 [deploy-template-security](#deploy-template-security)，Dockerfile 模板只在预检行临时放行 `ALLOW_WITHOUT_SECURITY` 按该节改。
 
 ## idempotency-key-scope
 
-引入提交：`7ab21eae`（2026-10-10）
+引入提交：`7ab21eae`（2026-10-10）、`b2ba8ec9`（2026-10-11）
 
-`kxed::http::extract::IdempotencyKeyHeader` 在已认证请求上把 primary guard 与 subject 拼到客户端键前，格式为 `<guard>:<subject 字节数>:<subject>:<客户端键>`，同一个键在不同用户之间不再互相命中；匿名请求与只在非 primary guard 上登录的请求，键原样使用。primary guard 的认证存储不可用时，提取返回 503 `authentication_unavailable`，不会退回成未隔离的键。拼接后的总长仍受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束，subject 较长时客户端键可用的长度相应变短。
+`kxed::http::extract::IdempotencyKeyHeader` 按请求的身份给客户端键加前缀，同一个键在不同用户之间、已认证与匿名请求之间都不再互相命中：
+
+| 请求 | 存下的键 |
+|---|---|
+| 在 primary guard 上已认证 | `<guard>:<subject 字节数>:<subject>:<客户端键>` |
+| 匿名，或只在非 primary guard 上登录 | `-:<客户端键>`，原来原样使用 |
+
+primary guard 的认证存储不可用时，提取返回 503 `authentication_unavailable`，不会退回成未隔离的键。拼接后的总长仍受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束，subject 较长时客户端键可用的长度相应变短，匿名请求少 2 字节。空的 `Idempotency-Key` 在提取时返回 400 `task_invalid_idempotency_key`。元组字段改为私有，不能再写 `IdempotencyKeyHeader(raw)`。
 
 ```bash
 rg -n 'IdempotencyKeyHeader|idempotency_key\(\)' -g '*.rs'
 ```
 
-迁移：Task 保留期内升级前写入的键与新键不同，升级窗口内用旧键重发不再命中旧记录，会接纳新 Task，需要严格去重的接口在升级前排空重发；读取 `TaskCtx::idempotency_key()` 原文或断言键原文的代码与测试改为按上述前缀格式解析；客户端键接近长度上限的调用方缩短键。
+迁移：Task 保留期内升级前写入的键与新键不同，升级窗口内用旧键重发不再命中旧记录，会接纳新 Task，需要严格去重的接口在升级前排空重发；读取 `TaskCtx::idempotency_key()` 原文或断言键原文的代码与测试改为按上述前缀格式解析；直接构造 `IdempotencyKeyHeader(..)` 或读 `.0` 的代码改用 `IdempotencyKeyHeader::scope(ctx.request_context(), key)?` 与 `as_str()`；客户端键接近长度上限的调用方缩短键。
 
 ## prelude-form
 
@@ -3205,17 +3242,21 @@ rg -n '\bForm\b' -g '*.rs'
 
 ## dead-letter-replay
 
-引入提交：`bbba72de`（2026-10-11）、`452186ac`（2026-10-11）
+引入提交：`bbba72de`（2026-10-11）、`452186ac`（2026-10-11）、`9f1b80b6`（2026-10-13）
 
-`TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。之后整库错误发生在重放过部分条目之后时改为返回已重放的部分并带 `interrupted`，见 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)。一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
+`TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next, interrupted }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放。
+
+存储不可用、超时或停机这类整库错误发生在处理第一条之前时，调用返回 `Err`；发生在处理过任何条目之后时返回 `Ok`，`requeued` 与 `failed` 是已处理的部分，错误放在 `interrupted: Option<TaskControlError>`（JSON 是 `"interrupted": {"code", "message"}` 或 `null`），`next` 指向第一条没处理的死信，带它续跑不会重复重放。`task dead retry --all` 输出已重放的对照与 `next` 后按该错误退出。`DeadLetterQuery` 实现 `Deserialize`（省略的字段取缺省值），HTTP 路由直接写 `Query<DeadLetterQuery>`。
+
+一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
 
 `DeadLetterCursor` 改为不透明类型：字段不再公开，`Display`/`FromStr` 与 serde 都是一段字符串，`Query` 与 `Json` 直接进出，解析失败为 `ParseDeadLetterCursorError`（400 `task_invalid_page`）。原来 HTTP 路由把游标拆成死信时刻与 id 两个参数再拼回，现在一个 `after: Option<DeadLetterCursor>` 参数就够。`DeadLetterQuery` 只有 `name`、`after`、`limit` 三个字段，用结构体字面量构造而没写 `..DeadLetterQuery::default()` 的代码，以及写了 `before` 字段的代码编译失败。自定义 `TaskStore` 的实现方：存储层的翻页位置改名 `kxed::task::storage::DeadLetterPosition`（字段仍是 `dead_unix_millis` 与 `id`），`StoredDeadLetter::cursor()` 改名 `position()`。死信分页的 `limit` 越界与 `purge_dead` 超过 256 个 id 原来返回 500 `task_internal`（日志是 `task storage record is invalid`），现在返回 `TaskControlError::InvalidLimit`，400 `task_invalid_page`；上限常量另从 `kxed::limits::MAX_DEAD_LETTER_PAGE` 导出。
 
 ```bash
-rg -n 'requeue_all_dead|DeadLetterQuery \{|DeadLetterCursor|StoredDeadLetter|before:|purge_dead|task_internal' -g '*.rs' -g '*.yaml'
+rg -n 'requeue_all_dead|requeue_dead_letters|DeadLetterQuery \{|DeadLetterReplay \{|DeadLetterCursor|StoredDeadLetter|before:|purge_dead|task_internal' -g '*.rs' -g '*.yaml'
 ```
 
-迁移：`requeue_all_dead(name)` 改成下面的循环，放在管理命令里（`name` 是旧调用点的 `Option<&str>`）；HTTP 路由每次请求只调用一次 `requeue_dead_letters`，把 `next` 原样交给调用方，下一次请求经 `Query` 带回 `after`。`DeadLetterQuery` 字面量删掉 `before`，补 `..DeadLetterQuery::default()`；手写的游标拆分、拼回与「两个参数必须同时出现」的 400 校验删掉。自定义 `TaskStore` 把 `DeadLetterCursor` 改成 `DeadLetterPosition`、`cursor()` 改成 `position()`。自己校验 `limit` 与 id 数、返回 400 的代码可以删掉，依赖框架的 `task_invalid_page`。
+迁移：`requeue_all_dead(name)` 改成下面的循环，放在管理命令里（`name` 是旧调用点的 `Option<&str>`），循环在 `page.interrupted` 为 `Some` 时停下并上报，下一次带 `page.next` 续跑；HTTP 路由每次请求只调用一次 `requeue_dead_letters`，把 `next` 原样交给调用方，下一次请求经 `Query` 带回 `after`。结构体字面量构造 `DeadLetterReplay` 的补 `interrupted: None`。`DeadLetterQuery` 字面量删掉 `before`，补 `..DeadLetterQuery::default()`；手写的游标拆分、拼回与「两个参数必须同时出现」的 400 校验删掉。自定义 `TaskStore` 把 `DeadLetterCursor` 改成 `DeadLetterPosition`、`cursor()` 改成 `position()`。自己校验 `limit` 与 id 数、返回 400 的代码可以删掉，依赖框架的 `task_invalid_page`。
 
 ```rust
 let mut query = DeadLetterQuery {
@@ -3225,6 +3266,9 @@ let mut query = DeadLetterQuery {
 loop {
     let page = service.requeue_dead_letters(query.clone()).await?;
     replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
+    if let Some(error) = page.interrupted {
+        return Err(error.into());
+    }
     match page.next {
         Some(next) => query.after = Some(next),
         None => break,
@@ -3236,25 +3280,39 @@ loop {
 
 引入提交：`b2ba8ec9`（2026-10-11）
 
-`IdempotencyKeyHeader` 给匿名请求与只在非 primary guard 上登录的请求的键加 `-:` 前缀，格式为 `-:<客户端键>`，取代 [idempotency-key-scope](#idempotency-key-scope) 里「匿名请求键原样使用」的部分；已认证请求的格式 `<guard>:<subject 字节数>:<subject>:<客户端键>` 不变，两类键不再可能相同。空的 `Idempotency-Key` 在提取时返回 400 `task_invalid_idempotency_key`。元组字段改为私有，不能再写 `IdempotencyKeyHeader(raw)`。
-
-```bash
-rg -n 'IdempotencyKeyHeader|idempotency_key[(][)]' -g '*.rs'
-```
-
-迁移：Task 保留期内匿名请求升级前写入的键与新键不同，升级窗口内用旧键重发不再命中旧记录，会接纳新 Task，需要严格去重的匿名接口在升级前排空重发；读取 `TaskCtx::idempotency_key()` 原文或断言键原文的代码与测试按 `-:` 前缀解析；直接构造 `IdempotencyKeyHeader(..)` 或读 `.0` 的代码改用 `IdempotencyKeyHeader::scope(ctx.request_context(), key)?` 与 `as_str()`；客户端键接近长度上限的匿名调用方缩短 2 字节。
+已并入 [idempotency-key-scope](#idempotency-key-scope)，匿名请求的 `-:` 前缀与 `IdempotencyKeyHeader` 的私有字段按该节改。
 
 ## implicit-environment-overlay
 
-引入提交：`e4291e68`（2026-10-11）
+引入提交：`e4291e68`（2026-10-11）、`fdb6dec7`（2026-10-13）
 
-没设 `KXED_ENV` 时缺省环境是 `local`；这时若读到了缺省环境的 overlay（`config/environments/local/` 或 `.env.local`），而公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 离开回环，预检与启动都失败，错误以 `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` 开头。local overlay 常关掉 cookie 的 `Secure` 并把 `security.trusted_proxy.policy` 写成 `peer`，漏设 `KXED_ENV` 时会静默生效。
+没设 `KXED_ENV` 时缺省环境是 `local`。local overlay（`config/environments/local/` 或 `.env.local`）常关掉 cookie 的 `Secure` 并把 `security.trusted_proxy.policy` 写成 `peer`，漏设 `KXED_ENV` 时会静默生效：cookie 不带 `Secure`，代理后的限流按代理 IP 共用一个桶。公开连接进程没设 `KXED_ENV` 而读到缺省环境的 overlay 时，下面两种情况预检与启动都失败：
+
+| 情况 | 错误开头 |
+|---|---|
+| `server.http.bind` 或 `server.websocket.bind` 离开回环 | `<key> <addr> is reachable beyond loopback while KXED_ENV is unset` |
+| release 构建（`cargo build --release`），包括绑 `127.0.0.1`、由同机 Caddy 或 NGINX 对外的应用 | `this release build serves public connections while KXED_ENV is unset` |
+
+`cargo run` 的 debug 构建绑回环时不检查；后台进程（`server.public.enabled = false`）与命令进程不受影响。
 
 ```bash
 rg -n 'KXED_ENV' -g '*.service' -g '*.env' -g 'Dockerfile*' -g '*.yaml'
 ```
 
-迁移：自己打包、用 systemd 或裸 binary 部署的应用在环境里设 `KXED_ENV`（例如 `production`）；参考部署的 image、Compose、Kubernetes 与 EC2 preset 已经设置，不受影响。
+改前（`/etc/kxed/kxed.env`）：
+
+```bash
+KXED__SERVER__HTTP__BIND=127.0.0.1:8080
+```
+
+改后：
+
+```bash
+KXED_ENV=production
+KXED__SERVER__HTTP__BIND=127.0.0.1:8080
+```
+
+迁移：自己打包、用 systemd 或裸 binary 部署的应用在环境里设 `KXED_ENV`（例如 `production`）；参考部署的 image、Compose、Kubernetes 与 EC2 preset 已经设了 `KXED_ENV=production`，不受影响。
 
 ## livecell-page-call
 
@@ -3442,13 +3500,7 @@ rg -n 'with_store\(Arc::new|with_access\(Arc::new' -g '*.rs'
 
 引入提交：`22768e37`（2026-10-11）
 
-`session.backend` 新增取值 `database`：`SessionPlugin::new()` 在注册了 `SeaOrmPlugin` 时把 session 存进它的库，start 时建表，缺 `SeaOrmPlugin` 或没有编入 SQL 存储时启动失败。`SessionPlugin::database()` 用的是同一种 store，`session.backend` 取 `auto` 或 `database` 都接受；`sql` 与 `backend` 仍要求 `auto`。`SessionBackendKind` 新增变体 `Database`，穷举 match 它的代码编译失败。
-
-```bash
-rg -n 'SessionPlugin::database\(\)|SessionBackendKind::' -g '*.rs'
-```
-
-迁移：穷举 match `SessionBackendKind` 的代码补 `Database` 分支。原来为数据库 session 注册 `SessionPlugin::database()` 的应用，可以改为 `SessionPlugin::new()` 加配置 `session.backend = "database"`，两者等价；`SessionPlugin::database()` 保留给内嵌 session 的组合 plugin 使用。现行写法见 [session-database-one-way](#session-database-one-way)：`SessionPlugin::database()` 已删除，`auto` 已删除，见 [backend-explicit](#backend-explicit)。
+已并入 [session-database-one-way](#session-database-one-way)，`session.backend = "database"` 与 `SessionBackendKind::Database` 按该节改。
 
 ## seaorm-feature-auth-storage
 
@@ -3542,25 +3594,47 @@ async fn grants(&self, identity: &Identity) -> Result<Grants, AccessError> {
 
 引入提交：`7caeea58`（2026-10-11）
 
-`Ws::require_identity()` 与 `require_identity_for(guard)` 改为 async。WebSocket 连接上的这两个方法以及 `grants()`、`require_role`、`require_permission` 每次调用都按认证记录复查升级请求的身份：token 过期或 session 已撤销返回 401 `unauthorized`，认证存储不可用返回 503 `authentication_unavailable`。原来只按升级时的身份判定，登出或撤销之后连接上的判定仍然放行。复查同时记录活动，只用 WebSocket 的客户端靠这些检查延长 cookie session 的闲置期限 `auth.stateful.session_idle`。经 `socket.app()` 调用同样复查，见 [require-identity-async](#require-identity-async)。
-
-```bash
-rg -n 'socket\.require_identity(_for)?\(' -g '*.rs'
-```
-
-迁移：`socket.require_identity()?` 改为 `socket.require_identity().await?`，`require_identity_for(guard)?` 同样补 `.await`。长连接里需要随登出失效的判定，在处理每条消息时调用这些方法，不要只在连接建立时判定一次。
+已并入 [require-identity-async](#require-identity-async)，WebSocket 连接上的身份复查按该节改。
 
 ## require-identity-async
 
-引入提交：`d0154515`（2026-10-11）
+引入提交：`7caeea58`（2026-10-11）、`d0154515`（2026-10-11）、`5a2b4a1a`（2026-10-11）
 
-`AppCtx` 与 `AppCtxAccess` 的 `require_identity()`、`require_identity_for(guard)` 改为 async，与 `grants()`、`require_role`、`require_permission` 一致。HTTP 请求上它们直接返回准入时认证的身份，不访问认证存储；WebSocket 连接上每次调用都按认证记录复查。`Ws` 上的同名固有方法删除，`socket.require_identity().await` 改由 `AppCtxAccess` 提供，经 prelude 的代码写法不变；不经 prelude 时应用写 `use kxed::app::AppCtxAccess as _;`，只依赖 kxed-core 的 plugin 写 `use kxed_core::AppCtxAccess as _;`，否则编译报 E0599。原来经 `ws.app()` 交给辅助函数的同步 `require_identity` 只查本地到期，用户登出或被撤销后仍放行，现在返回 401。
+`AppCtx`、`Ws` 与 `AppCtxAccess` 的 `require_identity()`、`require_identity_for(guard)` 改为 async，与 `grants()`、`require_role`、`require_permission` 一致。
+
+| 位置 | 行为 |
+|---|---|
+| HTTP 请求 | 直接返回准入时认证的身份，不访问认证存储 |
+| WebSocket 连接 | 这五个方法每次调用都按认证记录复查升级请求的身份：token 过期或 session 已撤销返回 401 `unauthorized`，认证存储不可用返回 503 `authentication_unavailable`；原来只按升级时的身份判定，登出或撤销之后仍然放行 |
+| 经 `socket.app()` 交给辅助函数 | 与连接上同样复查；原来的同步 `require_identity` 只查本地到期，登出或撤销后仍放行，现在返回 401 |
+
+WebSocket 上的复查同时记录活动，只用 WebSocket 的客户端靠这些检查延长 cookie session 的闲置期限 `auth.stateful.session_idle`。`Ws` 上的同名固有方法删除，`socket.require_identity().await` 改由 `AppCtxAccess` 提供，经 prelude 的代码写法不变；不经 prelude 时应用写 `use kxed::app::AppCtxAccess as _;`，只依赖 kxed-core 的 plugin 写 `use kxed_core::AppCtxAccess as _;`，否则编译报 E0599。
+
+自己实现认证 plugin 并发布 `kxed_core::access::IdentityRevalidation` 的代码另有一处变化：`IdentityRevalidation::new` 的闭包改收 `(Arc<Identity>, Initiator)`，`still_valid` 同样多一个 `Initiator` 参数。`Initiator::Client` 是客户端消息触发的检查（WebSocket 上的 `require_identity`、`grants`、`require_*`），应记录活动；`Initiator::Server` 是服务端推送触发的检查（带身份的 SSE），只复查、不延长闲置期限。使用 `AuthPlugin` 的应用不受这一处影响。
 
 ```bash
 rg -n 'require_identity(_for)?\([^)]*\)\?' -g '*.rs'
+rg -n 'socket\.require_identity(_for)?\(' -g '*.rs'
+rg -n 'IdentityRevalidation::new|still_valid\(' -g '*.rs'
 ```
 
-迁移：`ctx.require_identity()?` 改为 `ctx.require_identity().await?`，`require_identity_for(guard)?` 同样补 `.await`；调用它的同步辅助函数改成 `async fn`，调用处补 `.await`。
+改前：
+
+```rust
+let identity = socket.require_identity()?;
+IdentityRevalidation::new(move |identity| async move { check(&identity, true).await })
+```
+
+改后：
+
+```rust
+let identity = socket.require_identity().await?;
+IdentityRevalidation::new(move |identity, initiator| async move {
+    check(&identity, initiator == Initiator::Client).await
+})
+```
+
+迁移：`ctx.require_identity()?` 与 `socket.require_identity()?` 改为 `.await?`，`require_identity_for(guard)?` 同样补 `.await`；调用它的同步辅助函数改成 `async fn`，调用处补 `.await`。长连接里需要随登出失效的判定，在处理每条消息时调用这些方法，不要只在连接建立时判定一次。自写认证 plugin 的复查闭包补第二个参数，按 `Initiator` 决定是否记录活动；直接调用 `still_valid(identity)` 的地方补 `Initiator::Client` 或 `Initiator::Server`。
 
 ## auth-store-async
 
@@ -3630,27 +3704,7 @@ item.visible_for(|viewer| async move { allowed(&viewer).await })
 
 引入提交：`5a2b4a1a`（2026-10-11）
 
-`kxed_core::access::IdentityRevalidation::new` 的闭包改收 `(Arc<Identity>, Initiator)`，`still_valid` 同样多一个 `Initiator` 参数。`Initiator::Client` 是客户端消息触发的检查（WebSocket 上的 `require_identity`、`grants`、`require_*`），应记录活动；`Initiator::Server` 是服务端推送触发的检查（带身份的 SSE），只复查、不延长闲置期限。只有自己实现认证 plugin 并发布 `IdentityRevalidation` 的代码受影响，使用 `AuthPlugin` 的应用不用改。
-
-```bash
-rg -n 'IdentityRevalidation::new|still_valid\(' -g '*.rs'
-```
-
-改前：
-
-```rust
-IdentityRevalidation::new(move |identity| async move { check(&identity, true).await })
-```
-
-改后：
-
-```rust
-IdentityRevalidation::new(move |identity, initiator| async move {
-    check(&identity, initiator == Initiator::Client).await
-})
-```
-
-迁移：闭包补第二个参数，按 `Initiator` 决定是否记录活动；直接调用 `still_valid(identity)` 的地方补 `Initiator::Client` 或 `Initiator::Server`。
+已并入 [require-identity-async](#require-identity-async)，`IdentityRevalidation` 闭包的 `Initiator` 参数按该节改。
 
 ## commands
 
@@ -3978,37 +4032,7 @@ done
 
 引入提交：`fcedcf4c`（2026-10-11）
 
-`kxed::plugins::livecell::fly::account::AccountAdmin` 新增必选方法 `fn set_password<'a>(&'a self, user: i64, password: &'a str) -> AdminFuture<'a, ()>`：不校验当前密码，新哈希与新安全戳同一次写入，账户不存在返回 `Denied`，密码不合长度要求返回 `Conflict`。这组方法后来改成 `async fn`，密码不合长度改为返回 `PasswordRejected`，见 [account-admin-async](#account-admin-async) 与 [account-error-variants](#account-error-variants)。`SeaOrmAccountService` 已实现。运维命令 `fly user password <username>` 调用它，新密码取 stdin 第一行。
-
-```bash
-rg -n 'impl AccountAdmin for' -g '*.rs'
-```
-
-改前：
-
-```rust
-impl AccountAdmin for MyAccounts {
-    fn find_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<i64>> {
-        Box::pin(self.lookup(username))
-    }
-}
-```
-
-改后：
-
-```rust
-impl AccountAdmin for MyAccounts {
-    async fn find_user(&self, username: &str) -> Result<Option<i64>, AccountError> {
-        self.lookup(username).await
-    }
-
-    async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError> {
-        self.replace_password(user, password).await
-    }
-}
-```
-
-迁移：自定义 `AccountAdmin` 实现这个方法，并在同一次写入里换掉安全戳，让旧凭据失效。
+已并入 [account-admin-async](#account-admin-async)，`AccountAdmin::set_password` 按该节实现。
 
 ## command-non-exhaustive
 
@@ -4090,31 +4114,7 @@ rg -n 'sqlite::memory:|mode=memory' -g '*.rs' -g '*.toml' -g '*.env'
 
 引入提交：`23153316`（2026-10-12）
 
-`kxed::plugins::livecell::fly::account::AccountAdmin` 新增四个必选方法与类型 `AccountRecord`（字段 `id`、`username`、`display_name`、`disabled`、`totp_enabled`）。下表是引入时的签名，现行写法是 `async fn`，见 [account-admin-async](#account-admin-async)：
-
-| 方法 | 合同 |
-|---|---|
-| `fn show_user<'a>(&'a self, username: &'a str) -> AdminFuture<'a, Option<AccountRecord>>` | 按用户名查一个账户 |
-| `fn list_users<'a>(&'a self, after: Option<i64>, limit: u64) -> AdminFuture<'a, Vec<AccountRecord>>` | 按 id 升序，取 id 大于 `after` 的至多 `limit` 个 |
-| `fn set_disabled<'a>(&'a self, user: i64, disabled: bool) -> AdminFuture<'a, ()>` | 停用后登录返回 `Denied`，停用同时换安全戳；账户不存在返回 `Denied` |
-| `fn reset_totp<'a>(&'a self, user: i64) -> AdminFuture<'a, ()>` | 清密钥、待启用状态与恢复码并换安全戳；账户不存在返回 `Denied` |
-
-参考实现的 `fly_users` 表新增 `disabled` 列。运维命令新增 `fly user show`、`fly user list`、`fly user disable`、`fly user enable` 与 `fly totp reset`。
-
-```bash
-rg -n 'impl AccountAdmin for' -g '*.rs'
-```
-
-迁移：自己实现 `AccountAdmin` 的应用补上四个方法。使用 `SeaOrmAccountService` 的库要给 `fly_users` 加列：`SeaOrmAccountService::migrations()` 带迁移 `m20261012_000001_fly_users_disabled`，已有的库执行 `migrate up` 或启动一次服务即可，新库上这条迁移发现列已存在直接跳过。不加列时登录与全部账户查询报 `Account service unavailable`，warn 日志带指向迁移的 hint。不经 `migrations()` 管表结构的库按后端手工执行下面一条：
-
-```sql
--- PostgreSQL
-ALTER TABLE fly_users ADD COLUMN disabled BOOLEAN NOT NULL DEFAULT FALSE;
--- MySQL 与 TiDB
-ALTER TABLE fly_users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0;
--- SQLite
-ALTER TABLE fly_users ADD COLUMN disabled BOOLEAN NOT NULL DEFAULT 0;
-```
+已并入 [account-admin-async](#account-admin-async)，`AccountAdmin` 的账户查询与停用方法和 `fly_users.disabled` 列按该节改。
 
 ## fly-terminal-prompt
 
@@ -4142,15 +4142,33 @@ rg -n 'KXED__LIVECELL__FORWARD__ENABLED' -g '*.sh' -g '*.yaml' -g '*.env' -g '*.
 
 ## account-admin-async
 
-引入提交：`677d54f8`（2026-10-12）
+引入提交：`fcedcf4c`（2026-10-11）、`23153316`（2026-10-12）、`677d54f8`（2026-10-12）
 
-`kxed::plugins::livecell::fly::account::AccountAdmin` 的方法改为 `async fn`，类型别名 `AdminFuture` 删除。`AccountService::admin()` 的返回类型由 `Option<&dyn AccountAdmin>` 改为 `Option<AccountAdminRef<'_>>`，用 `AccountAdminRef::new(self)` 构造。同时新增三个必选方法：
+`kxed::plugins::livecell::fly::account::AccountAdmin` 的方法改为 `async fn`，类型别名 `AdminFuture` 删除。`AccountService::admin()` 的返回类型由 `Option<&dyn AccountAdmin>` 改为 `Option<AccountAdminRef<'_>>`，用 `AccountAdminRef::new(self)` 构造。trait 新增下列必选方法与类型 `AccountRecord`（字段 `id`、`username`、`display_name`、`disabled`、`totp_enabled`），`SeaOrmAccountService` 都已实现：
 
 | 方法 | 合同 |
 |---|---|
+| `async fn set_password(&self, user: i64, password: &str) -> Result<(), AccountError>` | 不校验当前密码，新哈希与新安全戳同一次写入；账户不存在返回 `Denied`，密码不合长度要求返回 `PasswordRejected` |
+| `async fn show_user(&self, username: &str) -> Result<Option<AccountRecord>, AccountError>` | 按用户名查一个账户 |
+| `async fn list_users(&self, after: Option<i64>, limit: u64) -> Result<Vec<AccountRecord>, AccountError>` | 按 id 升序，取 id 大于 `after` 的至多 `limit` 个 |
+| `async fn set_disabled(&self, user: i64, disabled: bool) -> Result<(), AccountError>` | 停用后登录返回 `Denied`，停用同时换安全戳；账户不存在返回 `Denied` |
+| `async fn reset_totp(&self, user: i64) -> Result<(), AccountError>` | 清密钥、待启用状态与恢复码并换安全戳；账户不存在返回 `Denied` |
 | `async fn find_tenant(&self, id: &str) -> Result<Option<AccountTenant>, AccountError>` | 按 id 查租户 |
 | `fn min_password_chars(&self) -> usize` | 新密码至少要有的字符数，运维命令在报错里写出它 |
 | `async fn set_role(&self, user: i64, tenant: &str, role: &str) -> Result<(), AccountError>` | 改已有成员的角色，不是成员返回 `Denied` |
+
+运维命令 `fly user password`（新密码取 stdin 第一行）、`fly user show`、`fly user list`、`fly user disable`、`fly user enable` 与 `fly totp reset` 调用这些方法；`remove_member` 的返回类型与名字校验见 [fly-admin](#fly-admin)。
+
+参考实现的 `fly_users` 表新增 `disabled` 列。`SeaOrmAccountService::migrations()` 带迁移 `m20261012_000001_fly_users_disabled`，已有的库执行 `migrate up` 或启动一次服务即可，新库上这条迁移发现列已存在直接跳过。不加列时登录与全部账户查询报 `Account service unavailable`，warn 日志带指向迁移的 hint。不经 `migrations()` 管表结构的库按后端手工执行下面一条：
+
+```sql
+-- PostgreSQL
+ALTER TABLE fly_users ADD COLUMN disabled BOOLEAN NOT NULL DEFAULT FALSE;
+-- MySQL 与 TiDB
+ALTER TABLE fly_users ADD COLUMN disabled TINYINT(1) NOT NULL DEFAULT 0;
+-- SQLite
+ALTER TABLE fly_users ADD COLUMN disabled BOOLEAN NOT NULL DEFAULT 0;
+```
 
 ```bash
 rg -n 'impl AccountAdmin for|AdminFuture|fn admin\(' -g '*.rs'
@@ -4188,23 +4206,60 @@ impl AccountService for MyAccounts {
 }
 ```
 
-迁移：把每个方法的签名改成 `async fn` 并去掉 `Box::pin`，补上三个新方法，`admin()` 改返回 `AccountAdminRef`。使用 `SeaOrmAccountService` 的应用不用改。
+迁移：自己实现 `AccountAdmin` 的应用把每个方法的签名改成 `async fn` 并去掉 `Box::pin`，补上表里缺的方法，`admin()` 改返回 `AccountAdminRef`；`set_password`、`set_disabled` 与 `reset_totp` 在同一次写入里换掉安全戳，让旧凭据失效。使用 `SeaOrmAccountService` 的应用只需按上面给 `fly_users` 加列。
 
 ## fly-admin
 
-引入提交：`677d54f8`（2026-10-12）
+引入提交：`677d54f8`（2026-10-12）、`9adbfb3c`（2026-10-12）、`7cf90d1f`（2026-10-12）、`17ec81d3`（2026-10-13）
 
-`FlyAccounts::admin()`（已删除，见 [fly-require-admin](#fly-require-admin)）与 `require_admin()` 返回 `kxed::plugins::livecell::FlyAdmin`，它的方法与 `AccountAdmin` 一一对应并直接返回 `AppErr`：账户不存在是 404，用户名占用是 409，密码与名字不合规是 422，存储不可用是 503。另有 `require_user(username)` 与 `require_tenant(id)`，目标不存在时返回 404。
+Fly 管理面只经 `FlyAccounts::require_admin()` 取得，它返回 `kxed::plugins::livecell::FlyAdmin`，没有管理面的 service 返回 422。`FlyAdmin` 的方法与 `AccountAdmin` 一一对应并直接返回 `AppErr`：账户不存在是 404，用户名占用是 409，密码与名字不合规是 422，存储不可用是 503。另有 `require_user(username)` 与 `require_tenant(id)`，目标不存在时返回 404。`FlyAccounts::admin()`（返回 `Option<FlyAdmin>`）删除，它与 `AccountService::admin()`（返回 `Option<AccountAdminRef>`）同名而类型不同。`AccountAdmin` trait 本身的变化见 [account-admin-async](#account-admin-async)，`AccountError` 的新变体见 [account-error-variants](#account-error-variants)。
+
+| API | 变化 |
+|---|---|
+| `AccountAdmin::remove_member`，`AccountAdminRef` 与 `FlyAdmin` 的同名方法 | 返回类型从 `Result<(), AccountError>` 改为 `Result<bool, AccountError>`，`true` 表示删掉了成员关系 |
+| `create_tenant`、`add_member`、`set_role` | 校验写进库的名字，不合规返回 `AccountError::InvalidName` |
+
+名字规则：
+
+| 值 | 规则 |
+|---|---|
+| 租户名、成员角色 | `valid_account_name`，与用户名相同：非空、首尾无空白、不超过 80 个字符、不含控制字符与 Unicode 双向控制符 |
+| 租户 id | `valid_tenant_id`：上面的规则，另不能含 `/`，不能是 `.` 或 `..`。租户 id 替换账户 home 里的 `{tenant}` 路径段，这样的 id 没有可达的地址 |
+
+校验只在写入时做，已有的行照常读取、登录与改角色。库里已有的不合规租户 id 不能再加成员；要继续用就建一个合规 id 的租户，把成员加过去。
+
+运维命令：
+
+| 命令 | 变化 |
+|---|---|
+| `fly user list` | `--json` 由数组改为 `{items, next}`，后面还有账户时带 `next`，把它传给 `--after`；分页约定见 [command-paging-convention](#command-paging-convention) |
+| `fly user create` | 用户名占用与名字不合规在提示输入密码之前报出 |
+| `fly user password`、`fly user disable`、`fly member remove`、`fly totp reset` | 先校验账户存在再要求确认 |
+| `fly tenant create` | 输出 `tenant`、`name`、`changed`；租户已存在且名字相同时 `changed` 为 `false`，名字不同时以 1 退出（`--json` 的 code 是 `fly_tenant_name_differs`），不改名 |
+| `fly member add` | 输出增加 `changed`，`role` 是回读到的生效角色；账户已是成员而请求的角色不同时以 409 退出（退出码 1，code `fly_role_differs`），什么都不改，此前以 0 退出并保留原角色；租户不存在以 404 退出，此前写入一条指向不存在租户的成员关系 |
+| `fly member role` | 新增：改已有成员的角色，输出 `changed`，不是成员是 404 |
+| `fly member remove` | 账户不是这个租户的成员（含写错的租户 id）时以 1 退出并报 `user <name> is not a member of tenant <tenant>`，在确认提示之前；此前输出 `removed: true` 并以 0 退出 |
+| `fly tenant create`、`fly member add`、`fly member role` | 名字不合规时在读写账户库之前以 422、code `fly_invalid_name`、退出码 1 结束 |
+| `fly totp import` | 成为破坏性命令：终端上先确认，没有终端时要带 `--force` |
 
 ```bash
-rg -n 'require_admin\(\)|account_error_of' -g '*.rs'
+rg -n 'require_admin\(\)|accounts\.admin\(\)|account_error_of' -g '*.rs'
+rg -n 'fn remove_member|\.(remove_member|create_tenant|add_member|set_role)\(' -g '*.rs'
+rg -n 'fly (user list|member (add|remove|role)|tenant create|totp import)' -g '*.sh' -g '*.yaml' -g 'Makefile'
 ```
 
 改前：
 
 ```rust
-let admin = accounts.require_admin()?;
+let Some(admin) = accounts.admin() else { return Err(missing()) };
 let user = admin.create_user(account).await.map_err(account_error_of)?;
+```
+
+```bash
+./app fly user list --json | jq -r '.[].username'
+./app fly member remove alice acme --force && ./app fly member add alice acme admin
+./app fly tenant create 'acme/eu' 'Acme EU'
+./app fly totp import alice < secret.txt
 ```
 
 改后：
@@ -4214,7 +4269,19 @@ let admin = accounts.require_admin()?;
 let user = admin.create_user(account).await?;
 ```
 
-迁移：删掉经 `require_admin()` 调用之后的 `.map_err(account_error_of)`。并发开户时判断用户名占用，写 `error.code() == Some(USERNAME_TAKEN_CODE)`。直接持有 `AccountService` 的调用方见 [livecell-one-way](#livecell-one-way)。
+```bash
+./app fly user list --json | jq -r '.items[].username'
+./app fly member role alice acme admin
+./app fly tenant create acme-eu 'Acme EU'
+./app fly totp import alice --force < secret.txt
+```
+
+迁移：
+
+- `accounts.admin()` 改为 `accounts.require_admin()?`，删掉之后的 `.map_err(account_error_of)`；直接持有 `AccountService` 的调用方见 [livecell-one-way](#livecell-one-way)。并发开户时判断用户名占用，写 `error.code() == Some(USERNAME_TAKEN_CODE)`。
+- 自己实现 `AccountAdmin` 的 service 让 `remove_member` 按受影响行数返回 `bool`，并用 `valid_tenant_id` 与 `valid_account_name` 做同样的校验；直接调用 `AccountAdmin` 的代码处理 `AccountError::InvalidName`，不关心 `remove_member` 结果时忽略返回值。
+- 读 `fly user list --json` 的脚本改读 `.items` 并按 `next` 翻页；改角色改用 `fly member role`；`fly member add` 之前先 `fly tenant create`；建租户与加成员的脚本确认 id、名字与角色满足上面的规则；`fly totp import` 的脚本补 `--force`。
+- 靠重跑保持幂等的脚本：`fly member add` 角色相同时仍以 0 退出；`fly member remove` 把退出码 1 加 `is not a member` 当作已移出。
 
 ## account-error-variants
 
@@ -4283,89 +4350,19 @@ impl Command for DisableUser {
 
 引入提交：`e6d4728c`（2026-10-12）
 
-`Router` 带作用域类型参数：顶层是 `Router`（即 `Router<TopLevel>`），`group` 的闭包拿到 `kxed::http::RouteGroup`（即 `Router<Grouped>`）。`layer` 只在 `RouteGroup` 上，`map_axum`、`merge_axum`、`fallback` 只在顶层；写错位置由启动错误变为编译错误。之后顶层也有了 `layer`，见 [router-layer](#router-layer)。路径缺前导 `/` 的启动错误统一为 `path "users" must start with '/'`，组内带 `route group <prefix>:` 前缀，不再以 `conflicting HTTP route` 开头。
-
-```bash
-rg -n '\.layer\(|&mut Router' -g '*.rs'
-```
-
-改前：
-
-```rust
-fn admin_routes(router: &mut Router) {
-    router.get("/users", users);
-}
-
-App::new().routes(|router| {
-    router.group("/admin", admin_routes);
-});
-```
-
-改后：
-
-```rust
-use kxed::http::RouteGroup;
-
-fn admin_routes(group: &mut RouteGroup) {
-    group.get("/users", users);
-}
-
-App::new().routes(|router| {
-    router.group("/admin", admin_routes);
-});
-```
-
-迁移：传给 `group` 的具名函数把参数类型改成 `&mut RouteGroup`，闭包不用改。包住全部路由的中间件写 `router.map_axum(|routes| routes.layer(x))`，三种范围的写法见 [HTTP 教程](guide/02-http.md#路由分组与局部中间件)。
+已并入 [router-layer](#router-layer)，`Router` 与 `RouteGroup` 的作用域类型参数按该节改。
 
 ## command-process-emit
 
 引入提交：`204fda5e`（2026-10-12）
 
-命令进程里 `ctx.emit(event)` 不再在命令进程本机执行缺省与 `every_process` 订阅者：
-
-| 事件的订阅者 | 改前 | 改后 |
-|---|---|---|
-| 只有缺省或 `every_process` | 在命令进程里执行，返回 `Ok` | `EmitError::Emit(Reject::Closed)`，503、code `closed`，命令以 69 退出 |
-| durable 与其余两类混合 | durable 由服务进程执行，其余在命令进程里执行 | durable 由服务进程执行，其余不执行，命令成功并写一条 warn |
-| 只有 durable，或没有订阅者 | 不变 | 不变 |
-
-```bash
-rg -n 'ctx\.emit\(' -g '*.rs'
-```
-
-迁移：命令里要让全部订阅者执行的发布写 `.within(&txn)`，由服务进程在提交后派发；或把订阅改成 `durable`；或提交一个 Task，在它的 `run` 里 `emit`。
+已并入 [events](#events)，命令进程里 `ctx.emit` 不执行缺省与 `every_process` 订阅者按该节改。
 
 ## fly-member-role
 
 引入提交：`677d54f8`（2026-10-12）
 
-| 命令 | 变化 |
-|---|---|
-| `fly user list` | `--json` 由数组改为 `{items, next}`，后面还有账户时带 `next`，把它传给 `--after` |
-| `fly member add` | 输出增加 `changed`，`role` 是回读到的生效角色；账户已是成员而请求的角色不同时以 409 退出（退出码 1，code `fly_role_differs`），什么都不改，此前以 0 退出并保留原角色；租户不存在以 404 退出，此前写入一条指向不存在租户的成员关系 |
-| `fly member role` | 新增：改已有成员的角色，输出 `changed`，不是成员是 404 |
-| `fly user password`、`fly user disable`、`fly member remove`、`fly totp reset` | 先校验账户存在再要求确认 |
-| `fly user create` | 用户名占用与名字不合规在提示输入密码之前报出 |
-
-```bash
-rg -n 'fly (user list|member add)' -g '*.sh' -g '*.yaml' -g 'Makefile'
-```
-
-改前：
-
-```bash
-./app fly user list --json | jq -r '.[].username'
-./app fly member remove alice acme --force && ./app fly member add alice acme admin
-```
-
-改后：
-
-```bash
-./app fly user list --json | jq -r '.items[].username'
-./app fly member role alice acme admin
-```
-
-迁移：读 `fly user list --json` 的脚本改读 `.items` 并按 `next` 翻页；靠 `fly member add` 幂等重跑的脚本，角色相同时仍以 0 退出；改角色改用 `fly member role`；`fly member add` 之前先 `fly tenant create`。
+已并入 [fly-admin](#fly-admin)，`fly user list`、`fly member add`、`fly member role` 等命令的变化按该节改。
 
 ## serve-global-options
 
@@ -4465,89 +4462,19 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 
 引入提交：`147b8862`（2026-10-12）
 
-`cron list` 不再一次列出全部计划：缺省一页 64 条（`--limit` 1..=256），各 Task 声明的计划按 id 归并。还有下一页时文本模式末行是 `next: <id>`，`--json` 的 `next` 非空，传给 `--after` 取下一页。`--json` 的形状从 `[..]` 改为 `{"items": [..], "next": <id 或 null>}`。
-
-`cron run <计划 id>` 现在只读那一条计划；`cron run <task>/<name>` 只翻该声明；裸名字才翻全部声明，受 `tasks.storage.startup_timeout` 约束。
-
-```bash
-rg -n 'cron list' -g '*.sh' -g '*.yaml' -g 'Makefile'
-```
-
-改前：
-
-```bash
-./app cron list --json | jq -r '.[].id'
-```
-
-改后：
-
-```bash
-./app cron list --json | jq -r '.items[].id'
-```
-
-迁移：读 `cron list --json` 的脚本把 `.[]` 改成 `.items[]`，并在 `next` 非空时带 `--after` 续读。
+已并入 [command-paging-convention](#command-paging-convention)，`cron list` 分页与 `cron run` 的读取范围按该节改。
 
 ## method-route-layer-all-methods
 
 引入提交：`6feb4b17`（2026-10-12）
 
-`MethodRoute::layer` 原来直接转给 axum，只包住调用之前链上的方法。现在它与组的 `layer` 同一语义：包住这条路由的全部方法，与写在链上的位置无关。另有三处差别：
-
-- 多个 `layer` 按书写顺序执行，原来后写的先执行。
-- 未登记的方法不经过它，鉴权中间件不会把 405 变成 401。
-- `any(..)` 与 `MethodRoute::from_axum(..)` 的路由没有方法表，中间件包住整条路由。
-
-bound 从 `Error: Into<Infallible>` 收为 `Error = Infallible`，`from_fn` 与 tower-http 的层不受影响。
-
-```bash
-rg -n '\)\.layer\(' -g '*.rs'
-```
-
-改前，`auth` 只包 GET：
-
-```rust
-router.route("/notes", get(list).layer(from_fn(auth)).post(create));
-```
-
-改后，同一写法下 GET 与 POST 都经过 `auth`；只包 GET 时把两个方法登记成两条：
-
-```rust
-router.route("/notes", get(list).layer(from_fn(auth)));
-router.route("/notes", post(create));
-```
-
-迁移：依赖「只包前面的方法」的写法拆成两次 `route` 登记同一路径；依赖执行顺序的两个 `layer` 交换书写顺序。
+已并入 [router-layer](#router-layer)，`MethodRoute::layer` 包住整条路由的全部方法按该节改。
 
 ## fly-admin-outcomes
 
 引入提交：`9adbfb3c`（2026-10-12）
 
-`AccountAdmin::remove_member` 的返回类型从 `Result<(), AccountError>` 改为 `Result<bool, AccountError>`，`true` 表示删掉了成员关系；`AccountAdminRef` 与 `FlyAdmin` 的同名方法同样返回 `bool`。
-
-| 命令 | 变化 |
-|---|---|
-| `fly member remove` | 账户不是这个租户的成员（含写错的租户 id）时以 1 退出并报 `user <name> is not a member of tenant <tenant>`，在确认提示之前；此前输出 `removed: true` 并以 0 退出 |
-| `fly tenant create` | 输出 `tenant`、`name`、`changed`；租户已存在且名字相同时 `changed` 为 `false`，名字不同时以 1 退出（`--json` 的 code 是 `fly_tenant_name_differs`），不改名 |
-| `fly totp import` | 成为破坏性命令：终端上先确认，没有终端时要带 `--force` |
-
-```bash
-rg -n 'fn remove_member|\.remove_member\(' -g '*.rs'
-rg -n 'fly (totp import|member remove|tenant create)' -g '*.sh' -g '*.yaml' -g 'Makefile'
-```
-
-改前：
-
-```bash
-./app fly totp import alice < secret.txt
-```
-
-改后：
-
-```bash
-./app fly totp import alice --force < secret.txt
-```
-
-迁移：自己实现 `AccountAdmin` 的 service 按受影响行数返回 `bool`，调用方不关心结果时忽略返回值。靠 `fly member remove` 幂等重跑的脚本把退出码 1 加 `is not a member` 当作已移出；`fly totp import` 的脚本补 `--force`。
+已并入 [fly-admin](#fly-admin)，`remove_member` 返回 `bool` 与 `fly member remove`、`fly tenant create`、`fly totp import` 的变化按该节改。
 
 ## migrate-down-rollback-error
 
@@ -4579,26 +4506,7 @@ let rolled_back = migrations.down(1).await.map_err(|failed| failed.error.to_stri
 
 引入提交：`ffa3f646`（2026-10-12）
 
-`Search::dead_letters(index, limit)` 改为 `Search::dead_letters(index, after, limit)`：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回。`search dead list` 新增 `--after <id>`，还有下一页时结果带 `next`；`--json` 的形状从数组改为 `{"items": [..], "next": <id 或 null>}`。
-
-```bash
-rg -n '\.dead_letters\(' -g '*.rs'
-rg -n 'search dead list' -g '*.sh' -g '*.yaml' -g 'Makefile'
-```
-
-改前：
-
-```rust
-let letters = search.dead_letters("articles", 100).await?;
-```
-
-改后：
-
-```rust
-let letters = search.dead_letters("articles", None, 100).await?;
-```
-
-迁移：原调用点在 `limit` 前补一个 `None`；读 `search dead list --json` 的脚本把 `.[]` 改成 `.items[]`。
+已并入 [command-paging-convention](#command-paging-convention)，`Search::dead_letters` 与 `search dead list` 的分页按该节改。
 
 ## dead-purge-bounded
 
@@ -4670,57 +4578,13 @@ let replayed = replay.replayed;
 
 引入提交：`8f76fc8b`（2026-10-12）
 
-`cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`。SQL 存储不带 `--task` 时一条查询取跨声明的一页并列出遗留计划；Redis 与 Valkey 存储按声明归并，不列遗留计划，表后有一行 note 说明。现行合同是全部后端都列遗留计划、没有这行 note，`cron_catalog` 没有默认实现，见 [cron-catalog](#cron-catalog)。
-
-`CronStore` 新增带默认实现的 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。
-
-```bash
-rg -n 'cron list' -g '*.sh' -g '*.yaml' -g 'Makefile'
-rg -n 'impl CronStore for' -g '*.rs'
-```
-
-改前：
-
-```bash
-./app cron list --json | jq -r '.items[].id'
-```
-
-改后，只取本 binary 仍会触发的计划：
-
-```bash
-./app cron list --json | jq -r '.items[] | select(.status == "declared") | .id'
-```
-
-迁移：按列位置解析文本表的脚本跟着多出的一列改；把列出的计划都当作会触发的脚本按 `status` 过滤。自己实现 `CronStore` 的存储必须实现 `cron_catalog`，见 [cron-catalog](#cron-catalog)。
+已并入 [cron-catalog](#cron-catalog)，`cron list` 的 `status` 列与遗留计划按该节改。
 
 ## task-paging-next
 
 引入提交：`8f76fc8b`（2026-10-12）
 
-`TaskService::dead_letters` 返回的 `DeadLetterPage.next` 与 `requeue_dead_letters` 的 `next` 只在确有下一页时给出：恰好读满一页且后面没有时为 `None`，原来会给出一个指向空页的游标。`task dead list` 的 `next` 随之不再指向空页。
-
-`task dead list` 与 `cron list` 带 `--after` 读到空页的文案是 `No more <things>.`，空表仍是 `No <things>.`；两条命令的 `--limit` 取值不变。
-
-```bash
-rg -n '\.dead_letters\(|requeue_dead_letters\(' -g '*.rs'
-rg -n 'No (dead letters|Cron schedules)\.' -g '*.sh' -g '*.yaml' -g 'Makefile'
-```
-
-改前：
-
-```rust
-let page = tasks.dead_letters(query).await?;
-let more = page.letters.len() == limit;
-```
-
-改后：
-
-```rust
-let page = tasks.dead_letters(query).await?;
-let more = page.next.is_some();
-```
-
-迁移：按「读到空页为止」翻页的代码不受影响；按「读满一页就一定有 `next`」写的断言改成看 `next` 是否为空。按文案判断读完的脚本改看 `--json` 的 `next`。
+已并入 [command-paging-convention](#command-paging-convention)，`next` 只在确有下一页时给出与空页文案按该节改。
 
 ## migrate-command-refusals
 
@@ -4759,65 +4623,67 @@ report(migration, rolled_back, error);
 
 引入提交：`7cf90d1f`（2026-10-12）
 
-Fly 管理面的 `create_tenant`、`add_member`、`set_role` 校验写进库的名字，不合规返回 `AccountError::InvalidName`；`fly tenant create`、`fly member add`、`fly member role` 在读写账户库之前给出同一结论（422、code `fly_invalid_name`、退出 1）。
-
-| 值 | 规则 |
-|---|---|
-| 租户名、成员角色 | `valid_account_name`，与用户名相同：非空、首尾无空白、不超过 80 个字符、不含控制字符与 Unicode 双向控制符 |
-| 租户 id | 新增的 `valid_tenant_id`：上面的规则，另不能含 `/`，不能是 `.` 或 `..`。租户 id 替换账户 home 里的 `{tenant}` 路径段，这样的 id 没有可达的地址 |
-
-校验只在写入时做，已有的行照常读取、登录与改角色。库里已有的不合规租户 id 不能再加成员；要继续用就建一个合规 id 的租户，把成员加过去。
-
-```bash
-rg -n '\.(create_tenant|add_member|set_role)\(' -g '*.rs'
-rg -n 'fly (tenant create|member add|member role)' -g '*.sh' -g '*.yaml' -g 'Makefile'
-```
-
-改前：
-
-```bash
-./app fly tenant create 'acme/eu' 'Acme EU'
-```
-
-改后：
-
-```bash
-./app fly tenant create acme-eu 'Acme EU'
-```
-
-迁移：建租户与加成员的脚本确认 id、名字与角色满足上面的规则。直接调用 `AccountAdmin` 的代码处理 `AccountError::InvalidName`；自己实现 `AccountAdmin` 的 service 用 `valid_tenant_id` 与 `valid_account_name` 做同样的校验。
+已并入 [fly-admin](#fly-admin)，租户名、成员角色与租户 id 的校验规则按该节改。
 
 ## command-paging-convention
 
-引入提交：`7cf90d1f`（2026-10-12）
+引入提交：`147b8862`（2026-10-12）、`ffa3f646`（2026-10-12）、`8f76fc8b`（2026-10-12）、`7cf90d1f`（2026-10-12）
 
-`fly user list` 的 `--limit` 缺省由 100 改为 64，上限由 1000 改为 256；带 `--after` 读到空页的文案是 `No more accounts.`，空表仍是 `No accounts.`。
+分页类运维命令 `task dead list`、`cron list`、`search dead list`、`fly user list` 共用一组约定：`--limit` 缺省 64、上限 256，超过上限以 64 退出；还有下一页时文本模式末行是 `next: <id>`，`--json` 的 `next` 非空，传给 `--after` 取下一页；`next` 只在确有下一页时给出，恰好读满一页且后面没有时为空；带 `--after` 读到空页的文案是 `No more <things>.`，空表仍是 `No <things>.`。自己的分页命令用 `kxed::command` 的 `page_of`、`empty_page`、`assert_page_limits` 与 `PAGE_LIMIT`、`MAX_PAGE_LIMIT`、`MAX_RUN_ROWS` 对齐同一约定。
 
-至此分页类运维命令（`task dead list`、`cron list`、`search dead list`、`fly user list`）共用一组约定：`--limit` 缺省 64、上限 256，`next` 只在确有下一页时给出，空页文案分 `No <things>.` 与 `No more <things>.`。自己的分页命令用 `kxed::command` 的 `page_of`、`empty_page`、`assert_page_limits` 与 `PAGE_LIMIT`、`MAX_PAGE_LIMIT`、`MAX_RUN_ROWS` 对齐同一约定。
+各命令与 API 的变化：
+
+| 位置 | 变化 |
+|---|---|
+| `cron list` | 不再一次列出全部计划，各 Task 声明的计划按 id 归并成页；`--json` 从 `[..]` 改为 `{"items": [..], "next": <id 或 null>}` |
+| `cron run` | `cron run <计划 id>` 只读那一条计划；`cron run <task>/<name>` 只翻该声明；裸名字才翻全部声明，受 `tasks.storage.startup_timeout` 约束 |
+| `search dead list` | 新增 `--after <id>`，`--json` 从数组改为 `{"items": [..], "next": <id 或 null>}`；`--limit` 上限由 1000 改为 256，同批的其他变化见 [search-dead-retry-bounded](#search-dead-retry-bounded) |
+| `Search::dead_letters` | 由 `(index, limit)` 改为 `(index, after, limit)`：`after` 为 `None` 时从头读，下一页把上一页最后一条的 `id` 传回 |
+| `task dead list` | `next` 不再指向空页 |
+| `TaskService::dead_letters`、`requeue_dead_letters` | 返回的 `DeadLetterPage.next` 与 `DeadLetterReplay.next` 只在确有下一页时给出，原来恰好读满一页时给出一个指向空页的游标 |
+| `fly user list` | `--limit` 缺省由 100 改为 64，上限由 1000 改为 256，空页文案是 `No more accounts.` 与 `No accounts.`；`--json` 的形状见 [fly-admin](#fly-admin) |
 
 ```bash
-rg -n 'fly user list.*--limit' -g '*.sh' -g '*.yaml' -g 'Makefile'
+rg -n '(cron|fly user|search dead|task dead) list' -g '*.sh' -g '*.yaml' -g 'Makefile'
+rg -n 'No (dead letters|Cron schedules|accounts)\.' -g '*.sh' -g '*.yaml' -g 'Makefile'
+rg -n '\.dead_letters\(|requeue_dead_letters\(' -g '*.rs'
 ```
 
 改前：
 
 ```bash
+./app cron list --json | jq -r '.[].id'
 ./app fly user list --limit 1000 --json
+```
+
+```rust
+let letters = search.dead_letters("articles", 100).await?;
+let page = tasks.dead_letters(query).await?;
+let more = page.letters.len() == limit;
 ```
 
 改后：
 
 ```bash
+./app cron list --json | jq -r '.items[].id'
 ./app fly user list --limit 256 --json
 ```
 
-迁移：`--limit` 大于 256 的脚本会以 64 退出，改成不超过 256 并按 `next` 翻页；不带 `--limit` 的脚本一页由 100 行变成 64 行，同样按 `next` 翻页。
+```rust
+let letters = search.dead_letters("articles", None, 100).await?;
+let page = tasks.dead_letters(query).await?;
+let more = page.next.is_some();
+```
+
+迁移：读这些命令 `--json` 的脚本把 `.[]` 改成 `.items[]`，并在 `next` 非空时带 `--after` 续读；`--limit` 大于 256 的脚本改成不超过 256 并按 `next` 翻页，不带 `--limit` 的 `fly user list` 一页由 100 行变成 64 行，同样按 `next` 翻页；按文案判断读完的脚本改看 `--json` 的 `next`。`Search::dead_letters` 的调用点在 `limit` 前补一个 `None`。按「读到空页为止」翻页的代码不受影响；按「读满一页就一定有 `next`」写的断言改成看 `next` 是否为空。
 
 ## plugin-preflight-before-build
 
-引入提交：`ddd3129f`（2026-10-12）
+引入提交：`ddd3129f`（2026-10-12）、`dbec2b32`（2026-10-13）
 
-启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`（后者交给 `ProcessTopology::check_process_local`）。plugin 不再需要在自己的 `build` 或 `start` 里调用 `self.check_config(..)` 或把 `process_local_surfaces` 的结果交给 `check_process_local`，已有的这两类调用可以删掉。没有注入 `ConfigRepository` 的自定义 composition root 按只有缺省值的配置执行这一步，见 [preflight-without-config-repository](#preflight-without-config-repository)。
+启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`（后者交给 `ProcessTopology::check_process_local`）。plugin 不再需要在自己的 `build` 或 `start` 里调用 `self.check_config(..)` 或把 `process_local_surfaces` 的结果交给 `check_process_local`，已有的这两类调用可以删掉。
+
+直接使用 `PluginManager`、没有经 `provide_framework_state` 注入 `ConfigRepository` 的自建 host 按只有缺省值的配置（不读文件、dotenv 与进程环境）执行这一步，拒绝缺省值的 plugin 会让 `build` 以配置错误失败；原来这类 host 在 build 前跳过这一步，被 `check_config` 拒绝的配置照样启动。缺仓库时 `PluginBuild::process_local_probe()` 与 `PluginRun::process_local_probe()` 也返回这份缺省配置，不再报缺 state。facade 的 `App` 与 `PluginHarness` 都注入了仓库，不受影响。
 
 这类失败的阶段从 start 变成 build，错误文案是 `plugin <名> failed during build: ...`，退出码是 78。
 
@@ -4834,7 +4700,7 @@ rg -n 'fly user list.*--limit' -g '*.sh' -g '*.yaml' -g 'Makefile'
 
 ```bash
 rg -n 'check_config\(|check_process_local\(' -g '*.rs'
-rg -n 'PluginPhase::Start' -g '*.rs'
+rg -n 'PluginPhase::Start|PluginManager::new\(\)' -g '*.rs'
 ```
 
 改前：
@@ -4855,7 +4721,24 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 }
 ```
 
-迁移：删掉 plugin 里手工的 `check_config` 与 `check_process_local` 调用。按 `PluginPhase::Start` 匹配这类错误的代码改成 `PluginPhase::Build`，或改用 `PluginError::is_configuration()`。只能在 `start` 里下结论的配置判定写 `PluginError::config("..")`。
+自建 host 注入配置仓库，改前：
+
+```rust
+let mut manager = PluginManager::new();
+manager.register(OrdersPlugin::new())?;
+manager.boot().await?;
+```
+
+改后：
+
+```rust
+let mut manager = PluginManager::new();
+manager.provide_framework_state(ConfigLoader::new().load()?)?;
+manager.register(OrdersPlugin::new())?;
+manager.boot().await?;
+```
+
+迁移：删掉 plugin 里手工的 `check_config` 与 `check_process_local` 调用。自己写的组合 plugin（在 `embedded_plugins` 里列出内嵌 plugin 的）转发内嵌 plugin 的全部 hook，包括 `check_config`、`check_type_config`、`process_local_surfaces`、`ready`、`begin_drain`、`drain` 与 `shutdown`，只转发 `build` 与 `start` 时内嵌 `SessionPlugin`、`AuthPlugin` 的配置判定与 N>1 进程内实现的 fail-closed 判定都不执行，写法见 [Plugin 指南第 3 节](PLUGIN.md#3-plugin-trait-的完整表面)。按 `PluginPhase::Start` 匹配这类错误的代码改成 `PluginPhase::Build`，或改用 `PluginError::is_configuration()`。只能在 `start` 里下结论的配置判定写 `PluginError::config("..")`。
 
 ## backend-explicit
 
@@ -4897,12 +4780,12 @@ backend = "redis"
 
 ## session-database-one-way
 
-引入提交：`0b7150fe`（2026-10-13）
+引入提交：`22768e37`（2026-10-11）、`0b7150fe`（2026-10-13）
 
-删除 facade feature `session-sqlite`、`session-postgres`、`session-mysql`，`SqlSessionStore` 与 `session.backend = "database"` 由 `session` 加任一 `seaorm-*` 打开。删除公开构造 `SessionPlugin::database()`，数据库 session 只剩 `SessionPlugin::new()` 加 `session.backend = "database"` 一种写法；组合 plugin 内嵌的数据库 store 改为隐藏入口 `SessionPlugin::embedded_database()`，只给 `FlyAccountPlugin::seaorm` 这类组合 plugin 使用。
+`session.backend` 新增取值 `database`：`SessionPlugin::new()` 把 session 存进 `SeaOrmPlugin` 的库，start 时建表，缺 `SeaOrmPlugin` 或没有编入 SQL 存储时启动失败。`SessionBackendKind` 新增变体 `Database`，穷举 match 它的代码编译失败。数据库 session 只有 `SessionPlugin::new()` 加 `session.backend = "database"` 一种写法，公开构造 `SessionPlugin::database()` 删除；组合 plugin 内嵌的数据库 store 走隐藏入口 `SessionPlugin::embedded_database()`，只给 `FlyAccountPlugin::seaorm` 这类组合 plugin 使用。删除 facade feature `session-sqlite`、`session-postgres`、`session-mysql`，`SqlSessionStore` 与 `session.backend = "database"` 由 `session` 加任一 `seaorm-*` 打开。`session.backend` 的其他取值与缺省值见 [backend-explicit](#backend-explicit)。
 
 ```bash
-rg -n 'session-sqlite|session-postgres|session-mysql|SessionPlugin::database\(\)' -g '*.rs' -g 'Cargo.toml'
+rg -n 'session-sqlite|session-postgres|session-mysql|SessionPlugin::database\(\)|SessionBackendKind::' -g '*.rs' -g 'Cargo.toml'
 ```
 
 改前，`Cargo.toml` 的 kxed 依赖开 `session-postgres`，代码是：
@@ -4924,7 +4807,7 @@ backend = "database"
 App::new().plugin(SeaOrmPlugin::new()).plugin(SessionPlugin::new());
 ```
 
-迁移：`session-sqlite` 改为 `session` 加 `seaorm-sqlite`，`session-postgres`、`session-mysql` 同理；不经 `SeaOrmPlugin`、自管连接的应用直接依赖 `kxed-plugin-session` 的 `storage-*` feature，用 `SessionPlugin::sql(store)`。
+迁移：`session-sqlite` 改为 `session` 加 `seaorm-sqlite`，`session-postgres`、`session-mysql` 同理；`SessionPlugin::database()` 改为 `SessionPlugin::new()` 加 `session.backend = "database"`；穷举 match `SessionBackendKind` 的代码补 `Database` 分支；不经 `SeaOrmPlugin`、自管连接的应用直接依赖 `kxed-plugin-session` 的 `storage-*` feature，用 `SessionPlugin::sql(store)`。
 
 ## session-key-digest
 
@@ -5041,23 +4924,7 @@ let livecell = LivecellPlugin::limits(limits)?;
 
 引入提交：`17ec81d3`（2026-10-13）
 
-删除 `FlyAccounts::admin()`（返回 `Option<FlyAdmin>`），它与 `AccountService::admin()`（返回 `Option<AccountAdminRef>`）同名而类型不同。管理面只经 `FlyAccounts::require_admin()` 取得，没有管理面的 service 返回 422。
-
-```bash
-rg -n 'accounts\.admin\(\)' -g '*.rs'
-```
-
-改前：
-
-```rust
-let Some(admin) = accounts.admin() else { return Err(missing()) };
-```
-
-改后：
-
-```rust
-let admin = accounts.require_admin()?;
-```
+已并入 [fly-admin](#fly-admin)，管理面只经 `require_admin()` 取得按该节改。
 
 ## task-storage-database-default
 
@@ -5140,42 +5007,7 @@ App::new()
 
 引入提交：`9f1b80b6`（2026-10-13）
 
-`DeadLetterReplay` 新增 `interrupted: Option<TaskControlError>`，JSON 多一个 `"interrupted": {"code", "message"}` 或 `null`。`requeue_dead_letters` 处理过任何条目之后遇到存储不可用、超时或停机，原来返回 `Err`，已重放的 `(旧 id, 新 TaskId)` 随之丢失；现在返回 `Ok`，`requeued` 与 `failed` 是已处理的部分，错误放在 `interrupted`，`next` 指向第一条没处理的死信，带它续跑不会重复重放。处理第一条之前就出错时仍返回 `Err`。`task dead retry --all` 输出已重放的对照与 `next` 后按该错误退出。`DeadLetterQuery` 实现 `Deserialize`（省略的字段取缺省值），HTTP 路由直接写 `Query<DeadLetterQuery>`。
-
-```bash
-rg -n 'DeadLetterReplay \{|requeue_dead_letters' -g '*.rs'
-```
-
-改前：
-
-```rust
-loop {
-    let page = service.requeue_dead_letters(query.clone()).await?;
-    replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
-    match page.next {
-        Some(next) => query.after = Some(next),
-        None => break,
-    }
-}
-```
-
-改后：
-
-```rust
-loop {
-    let page = service.requeue_dead_letters(query.clone()).await?;
-    replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
-    if let Some(error) = page.interrupted {
-        return Err(error.into());
-    }
-    match page.next {
-        Some(next) => query.after = Some(next),
-        None => break,
-    }
-}
-```
-
-迁移：结构体字面量构造 `DeadLetterReplay` 的补 `interrupted: None`；自己写的按页循环在 `page.interrupted` 为 `Some` 时停下并上报，下一次带 `page.next` 续跑。
+已并入 [dead-letter-replay](#dead-letter-replay)，`DeadLetterReplay.interrupted` 与按页循环的写法按该节改。
 
 ## after-side-effect-failure
 
@@ -5217,14 +5049,15 @@ ctx.emit(Charged { id }).await.after_side_effect()?;
 
 ## cron-catalog
 
-引入提交：`58a2e7a1`（2026-10-13）
+引入提交：`8f76fc8b`（2026-10-12）、`58a2e7a1`（2026-10-13）
 
-`cron list` 在全部存储后端都列出声明已删除的遗留计划，存储接口随之收窄。`CronStore::cron_catalog` 不再有默认实现，自定义存储必须实现它，返回 `Vec<StoredCronSchedule>`。请求 `CronCatalog { declared, only_declared, after, limit }` 改为 `CronCatalog { tasks, after, limit }`：`tasks` 为 `None` 时按 id 列全部 Active 计划；给出名字表时只列存储名字在其中的计划，不比对键与版本。`CronCatalogPage` 与它的 `covers_undeclared` 删除。`CronSchedulePage` 删除 `undeclared_listed`，遗留计划总在列表里，`cron list` 不再输出「按声明枚举」的 note。`TaskService::cron_schedule_page` 与 `cron_schedules_named` 给出声明名或别名时也列出按别名存下的计划，行的 task 列写主名；`cron_schedule_page` 收到未注册的名字时按存储名列遗留计划，存储里也没有时才返回 `CronReadError::UnknownTask`。
+`cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`；全部存储后端都列出这类遗留计划。`CronStore` 新增跨声明读取 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。`CronStore::cron_catalog` 没有默认实现，自定义存储必须实现它，返回 `Vec<StoredCronSchedule>`。请求 `CronCatalog { declared, only_declared, after, limit }` 改为 `CronCatalog { tasks, after, limit }`：`tasks` 为 `None` 时按 id 列全部 Active 计划；给出名字表时只列存储名字在其中的计划，不比对键与版本。`CronCatalogPage` 与它的 `covers_undeclared` 删除。`CronSchedulePage` 删除 `undeclared_listed`，遗留计划总在列表里，`cron list` 不再输出「按声明枚举」的 note。`TaskService::cron_schedule_page` 与 `cron_schedules_named` 给出声明名或别名时也列出按别名存下的计划，行的 task 列写主名；`cron_schedule_page` 收到未注册的名字时按存储名列遗留计划，存储里也没有时才返回 `CronReadError::UnknownTask`。
 
 Redis/Valkey 新增跨声明索引 `:cron-catalog`，不回填：仍有声明的计划在进程启动重复声明时补进索引；升级前写入、声明已经删除的计划不会出现在 `cron list` 里，要列出它们就清掉该 namespace 的 Cron 数据后重新声明。
 
 ```bash
-rg -n 'cron_catalog|CronCatalog|CronCatalogPage|covers_undeclared|undeclared_listed|only_declared' -g '*.rs'
+rg -n 'cron_catalog|CronCatalog|CronCatalogPage|covers_undeclared|undeclared_listed|only_declared|impl CronStore for' -g '*.rs'
+rg -n 'cron list' -g '*.sh' -g '*.yaml' -g 'Makefile'
 ```
 
 改前：
@@ -5235,6 +5068,10 @@ fn cron_catalog(&self, request: CronCatalog) -> TaskFuture<'_, Result<CronCatalo
 }
 ```
 
+```bash
+./app cron list --json | jq -r '.items[].id'
+```
+
 改后：
 
 ```rust
@@ -5243,7 +5080,13 @@ fn cron_catalog(&self, request: CronCatalog) -> TaskFuture<'_, Result<Vec<Stored
 }
 ```
 
-迁移：读 `page.undeclared_listed` 的代码删掉这个判断，`CronSchedulePage` 只有 `rows` 与 `next`。
+只取本 binary 仍会触发的计划：
+
+```bash
+./app cron list --json | jq -r '.items[] | select(.status == "declared") | .id'
+```
+
+迁移：自己实现 `CronStore` 的存储实现 `cron_catalog`；读 `page.undeclared_listed` 的代码删掉这个判断，`CronSchedulePage` 只有 `rows` 与 `next`。按列位置解析 `cron list` 文本表的脚本跟着多出的一列改；把列出的计划都当作会触发的脚本按 `status` 过滤。
 
 ## auth-prune-limit
 
@@ -5297,15 +5140,56 @@ let issued = sessions.issue_token(principal, options).await?;
 
 ## router-layer
 
-引入提交：`2ec097eb`（2026-10-13）
+引入提交：`e6d4728c`（2026-10-12）、`6feb4b17`（2026-10-12）、`2ec097eb`（2026-10-13）
 
-顶层 `Router` 新增 `layer(..)`。中间件在顶层、组与单条路由上都写 `layer`：包住所在的整个范围，与写在哪一行无关，同一范围的多个 `layer` 按书写顺序执行，外层范围先执行；未匹配的请求、`fallback`、plugin 路由与 WebSocket 路由不经过它。与组相同，写了顶层 `layer` 的路由表里不能再登记 WebSocket 路由（含 `App::ws`），也不能没有 HTTP 路由，两者都是启动错误；同时要 WebSocket 与全局中间件时把 HTTP 路由和 `layer` 放进 `group("", ..)`。原来的 `map_axum(|routes| routes.layer(..))` 只包住调用时已登记的路由，换成顶层 `layer` 后写在任何位置都包住全部业务 HTTP 路由。`Router::route` 的第二个参数由 `MethodRoute` 改为 `impl IntoMethodRoute`（只有 `MethodRoute` 实现），传入 axum `MethodRouter` 的编译错误由 E0308 变为 E0277，note 写出改法。手写的按角色放行中间件换成 `kxed::access::require_role(..)` 或 `require_permission(..)`。
+`Router` 带作用域类型参数：顶层是 `Router`（即 `Router<TopLevel>`），`group` 的闭包拿到 `kxed::http::RouteGroup`（即 `Router<Grouped>`）。`map_axum`、`merge_axum`、`fallback` 只在顶层，写错位置由启动错误变为编译错误。路径缺前导 `/` 的启动错误统一为 `path "users" must start with '/'`，组内带 `route group <prefix>:` 前缀，不再以 `conflicting HTTP route` 开头。
+
+中间件在顶层、组与单条路由（`MethodRoute::layer`）上都写 `layer`，三处同一语义：
+
+- 包住所在的整个范围，与写在哪一行无关；同一范围的多个 `layer` 按书写顺序执行，外层范围先执行。原来 `MethodRoute::layer` 直接转给 axum，只包住链上写在它之前的方法，多个 `layer` 后写的先执行。
+- 未匹配的请求、`fallback`、plugin 路由与 WebSocket 路由不经过它；单条路由上未登记的方法也不经过它，鉴权中间件不会把 405 变成 401。`any(..)` 与 `MethodRoute::from_axum(..)` 的路由没有方法表，中间件包住整条路由。
+- 写了 `layer` 的顶层路由表或组里不能再登记 WebSocket 路由（顶层含 `App::ws`），也不能没有 HTTP 路由，两者都是启动错误；同时要 WebSocket 与全局中间件时把 HTTP 路由和 `layer` 放进 `group("", ..)`。
+- `MethodRoute::layer` 的 bound 从 `Error: Into<Infallible>` 收为 `Error = Infallible`，`from_fn` 与 tower-http 的层不受影响。
+
+原来的 `map_axum(|routes| routes.layer(..))` 只包住调用时已登记的路由，换成顶层 `layer` 后写在任何位置都包住全部业务 HTTP 路由。`Router::route` 的第二个参数由 `MethodRoute` 改为 `impl IntoMethodRoute`（只有 `MethodRoute` 实现），传入 axum `MethodRouter` 的编译错误由 E0308 变为 E0277，note 写出改法。手写的按角色放行中间件换成 `kxed::access::require_role(..)` 或 `require_permission(..)`。三种范围的写法见 [HTTP 教程](guide/02-http.md#路由分组与局部中间件)。
 
 ```bash
-rg -n 'map_axum|from_fn\(|FromRequestParts'
+rg -n 'map_axum|from_fn\(|FromRequestParts|&mut Router' -g '*.rs'
+rg -n '\.layer\(' -g '*.rs'
 ```
 
-改前：
+传给 `group` 的具名函数，改前：
+
+```rust
+fn admin_routes(router: &mut Router) {
+    router.get("/users", users);
+}
+```
+
+改后：
+
+```rust
+use kxed::http::RouteGroup;
+
+fn admin_routes(group: &mut RouteGroup) {
+    group.get("/users", users);
+}
+```
+
+单条路由上的 `layer`，改前 `auth` 只包 GET：
+
+```rust
+router.route("/notes", get(list).layer(from_fn(auth)).post(create));
+```
+
+改后，同一写法下 GET 与 POST 都经过 `auth`；只包 GET 时把两个方法登记成两条：
+
+```rust
+router.route("/notes", get(list).layer(from_fn(auth)));
+router.route("/notes", post(create));
+```
+
+全局中间件与按角色放行，改前：
 
 ```rust
 async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
@@ -5338,41 +5222,13 @@ App::new().routes(|router| {
 });
 ```
 
+迁移：传给 `group` 的具名函数把参数类型改成 `&mut RouteGroup`，闭包不用改；`map_axum(|routes| routes.layer(x))` 换成顶层 `layer(x)`；依赖「只包前面的方法」的单条路由写法拆成两次 `route` 登记同一路径，依赖执行顺序的两个 `layer` 交换书写顺序；同时有 WebSocket 路由与顶层 `layer` 的路由表把 HTTP 路由放进 `group("", ..)`。
+
 ## event-publishing
 
 引入提交：`2ec097eb`（2026-10-13）
 
-`broadcast(topic, event)` 在 `AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 等全部上下文上改为返回 future，与 `emit`、`push` 同一写法 `.await?`，`.await` 时才投递，不等远端确认，结果仍是 `Result<(), BroadcastError>`。`ctx.broadcast(..)?;` 编译失败；`let _ = ctx.broadcast(..);` 能编译但不再投递（clippy 的 `let_underscore_future` 会指出），改成 `let _ = ctx.broadcast(..).await;`。
-
-`#[on(E, every_process)]` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(TaskSubmitError::ForbiddenOrigin)`（500 `task_forbidden_origin`），事件没有 durable 订阅者、不带 `.within` 时也一样。改法：由发出原事件的代码一并 emit；只为通知连接改用 `ctx.broadcast(..).await`；需要只执行一次时把订阅改成 `#[on(E)]` 或 `#[on(E, durable)]`。
-
-```bash
-rg -n '\.broadcast\(' -g '*.rs'
-rg -n 'every_process' -g '*.rs'
-```
-
-改前：
-
-```rust
-ctx.broadcast(&topic, event)?;
-
-#[on(CacheInvalidated, every_process)]
-async fn refresh(ctx: &AppCtx, event: CacheInvalidated) -> Result<(), AppErr> {
-    ctx.emit(Refreshed { key: event.key }).await?;
-    Ok(())
-}
-```
-
-改后：
-
-```rust
-ctx.broadcast(&topic, event).await?;
-
-#[on(CacheInvalidated, every_process)]
-async fn refresh(_event: CacheInvalidated) {
-    // 只做本进程内的事；需要通知其他订阅者时由发出 CacheInvalidated 的代码一并 emit Refreshed。
-}
-```
+已并入两节：`broadcast` 返回 future 按 [broadcast-error](#broadcast-error) 改，`every_process` 订阅里的 emit 一律拒绝按 [events](#events) 改。
 
 ## undispatched-command-exit
 
@@ -5435,53 +5291,13 @@ esac
 
 引入提交：`fdb6dec7`（2026-10-13）
 
-[implicit-environment-overlay](#implicit-environment-overlay) 的检查以前只在业务端口离开回环时生效。应用绑 `127.0.0.1`、由同机 Caddy 或 NGINX 对外时，漏设 `KXED_ENV` 的进程会静默读到 local overlay：cookie 不带 `Secure`，限流按代理 IP 共用一个桶。现在 release 构建（`cargo build --release`）的公开连接进程只要没设 `KXED_ENV` 而读到缺省环境的 overlay，预检与启动都失败，错误以 `this release build serves public connections while KXED_ENV is unset` 开头。`cargo run` 的 debug 构建不变；后台进程（`server.public.enabled = false`）与命令进程不受影响。
-
-```bash
-rg -n 'KXED_ENV' -g '*.service' -g '*.env' -g 'Dockerfile*' -g '*.yaml'
-```
-
-改前（`/etc/kxed/kxed.env`）：
-
-```bash
-KXED__SERVER__HTTP__BIND=127.0.0.1:8080
-```
-
-改后：
-
-```bash
-KXED_ENV=production
-KXED__SERVER__HTTP__BIND=127.0.0.1:8080
-```
-
-参考部署的 image、Compose、Kubernetes 与 EC2 preset 已经设了 `KXED_ENV=production`，不受影响。
+已并入 [implicit-environment-overlay](#implicit-environment-overlay)，release 构建绑回环时同样要求 `KXED_ENV` 按该节改。
 
 ## preflight-without-config-repository
 
 引入提交：`dbec2b32`（2026-10-13）
 
-直接使用 `PluginManager`、没有经 `provide_framework_state` 注入 `ConfigRepository` 的自建 host，以前在 build 前跳过 `Plugin::check_config` 与 `process_local_surfaces`，被 `check_config` 拒绝的配置照样启动。现在按只有缺省值的配置（不读文件、dotenv 与进程环境）执行这一步，拒绝缺省值的 plugin 会让 `build` 以配置错误失败。缺仓库时 `PluginBuild::process_local_probe()` 与 `PluginRun::process_local_probe()` 也返回这份缺省配置，不再报缺 state。facade 的 `App` 与 `PluginHarness` 都注入了仓库，不受影响。
-
-```bash
-rg -n 'PluginManager::new\(\)' -g '*.rs'
-```
-
-改前：
-
-```rust
-let mut manager = PluginManager::new();
-manager.register(OrdersPlugin::new())?;
-manager.boot().await?;
-```
-
-改后：
-
-```rust
-let mut manager = PluginManager::new();
-manager.provide_framework_state(ConfigLoader::new().load()?)?;
-manager.register(OrdersPlugin::new())?;
-manager.boot().await?;
-```
+已并入 [plugin-preflight-before-build](#plugin-preflight-before-build)，没有注入 `ConfigRepository` 的自建 host 按缺省配置预检按该节改。
 
 ## seaorm-from-connection-identity
 
