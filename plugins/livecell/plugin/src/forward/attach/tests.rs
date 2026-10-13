@@ -117,7 +117,7 @@ async fn keepalives_during_an_absence_keep_the_attachment() {
 }
 
 /// keepalive 丢满 ttl 被摘除后，接入节点必须在下一次 keepalive 之内得知，
-/// 会话随之关闭让浏览器重连，而不是停在一条再也收不到推送的连接上。
+/// 会话随之告知浏览器重挂或重连，而不是停在一条再也收不到推送的连接上。
 #[tokio::test]
 async fn a_relay_learns_its_reaped_attachment_within_one_keepalive() {
     let pair = pair();
@@ -148,7 +148,7 @@ async fn a_relay_learns_its_reaped_attachment_within_one_keepalive() {
         .unwrap();
     tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, receiver.vacated.notified())
         .await
-        .expect("the proxied session is told to close");
+        .expect("the proxied session is told its attachment is gone");
 }
 
 /// 接入节点在握手 ask 期间放弃会话时，Detach 可能先于 Connect 落地：
