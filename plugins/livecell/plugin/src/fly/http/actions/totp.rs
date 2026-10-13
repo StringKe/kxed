@@ -30,7 +30,7 @@ pub(super) async fn action(
                 limit,
             ) {
                 Ok(password) => accounts
-                    .service
+                    .service()?
                     .begin_totp(viewer, password)
                     .await
                     .map_err(Feedback::Account),
@@ -54,7 +54,7 @@ pub(super) async fn action(
         "totp-confirm" => {
             let result = match fields.field(&fields.code, "totp-confirm", "code", limit) {
                 Ok(code) => accounts
-                    .service
+                    .service()?
                     .confirm_totp(viewer, code)
                     .await
                     .map_err(Feedback::Account),
@@ -79,7 +79,7 @@ pub(super) async fn action(
         "totp-disable" => {
             let result = match disable_fields(fields, limit) {
                 Ok((password, code)) => accounts
-                    .service
+                    .service()?
                     .disable_totp(viewer, password, code)
                     .await
                     .map_err(Feedback::Account),

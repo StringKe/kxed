@@ -75,12 +75,12 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 
 | 名字 | 进程内实现 | 按进程分裂的后果 | 共享做法 |
 |---|---|---|---|
-| `session` | `SessionPlugin::new()` 的 Moka store | 用户落到另一个进程就读不到会话，等于掉线 | 编入 `session-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`session.backend = "redis"`，或 `session.backend = "database"`（feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，存进 `SeaOrmPlugin` 连接的共享库；Fly 应用用 `FlyAccountPlugin::database(accounts)` 同时覆盖认证记录与 session） |
+| `session` | `SessionPlugin::new()` 的 Moka store | 用户落到另一个进程就读不到会话，等于掉线 | 编入 `session-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`session.backend = "redis"`，或 `session.backend = "database"`（feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，存进 `SeaOrmPlugin` 连接的共享库；Fly 应用用 `FlyAccountPlugin::seaorm(base, home)` 同时覆盖账户、认证记录与 session） |
 | `cache` | `CachePlugin::new()` 的 Moka cache | 命中率按进程数摊薄，一个进程上的失效到不了其他进程 | 编入 `cache-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`cache.backend = "redis"` |
 | `rate_limit` | SecurityPlugin 的进程内令牌桶 | 一个客户端分散到 N 个进程时拿到 N 倍额度 | 编入 `security-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`security.rate_limit.backend = "redis"` |
 | `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库 |
 | `search` | `MemoryEngine` | 每个进程一份索引，写入只在本进程可见 | `search.engine = "database"` 或外部引擎 |
-| `auth` | `MemoryAuthStore`，或连到内存 SQLite 的 `SqlAuthStore` | 一个进程签发的 token 到其他进程认不出来，撤销只在本进程生效 | 编入 `auth` 加 `seaorm-postgres`（它同时打开 PostgreSQL 认证存储，MySQL 与 TiDB 换成 `seaorm-mysql`），注册连共享 PostgreSQL、MySQL 或 TiDB 的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`（Fly 应用用 `FlyAccountPlugin::database(accounts)` 同时覆盖认证记录与 session）；自管连接时把 `SqlAuthStore` 交给 `with_store` |
+| `auth` | `MemoryAuthStore`，或连到内存 SQLite 的 `SqlAuthStore` | 一个进程签发的 token 到其他进程认不出来，撤销只在本进程生效 | 编入 `auth` 加 `seaorm-postgres`（它同时打开 PostgreSQL 认证存储，MySQL 与 TiDB 换成 `seaorm-mysql`），注册连共享 PostgreSQL、MySQL 或 TiDB 的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`（Fly 应用用 `FlyAccountPlugin::seaorm(base, home)` 同时覆盖账户、认证记录与 session）；自管连接时把 `SqlAuthStore` 交给 `with_store` |
 | `object_store` | `ObjectStorePlugin::memory()` 的进程内存存储 | 对象只在写入它的进程可读，随进程退出消失，`signed_url` 返回 `ObjectStoreError::Unsigned` | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储，见 [对象存储](../plugins/object-store/README.md) |
 
 判定时机：

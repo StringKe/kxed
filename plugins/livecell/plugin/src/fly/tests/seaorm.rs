@@ -1,0 +1,157 @@
+//! `FlyAccountPlugin::seaorm` 的一站式合同：缺 `SeaOrmPlugin` 或 `fly.accounts.totp_key` 时预检与启动给出同一结论；
+//! start 用 `SeaOrmPlugin` 的连接自建账户 service 再交给 `panels`，回调失败时启动回滚；成员角色缺省就是账户 guard 的 `Grants`。
+
+use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
+use kxed_core::access::{GuardAccess, GuardAccessRegistry};
+use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
+use kxed_core::testing::PluginHarness;
+use kxed_core::{ConfigLoader, GuardName, Identity};
+use kxed_livecell::Viewer;
+use kxed_livecell_fly::account::NewAccount;
+use kxed_livecell_fly::seaorm::SeaOrmAccountService;
+use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
+use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
+use std::sync::{Arc, Mutex};
+
+const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
+
+struct Migrator;
+
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        SeaOrmAccountService::migrations()
+    }
+}
+
+fn plugin() -> FlyDatabaseAccountPlugin {
+    FlyAccountPlugin::seaorm("/account", "/t/{tenant}/admin").unwrap()
+}
+
+fn database() -> PluginHarness {
+    PluginHarness::new()
+        .config_override("database.url", "sqlite::memory:")
+        .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("fly.tests")))
+}
+
+fn preflight(overrides: &[(&str, &str)], registered: Vec<PluginId>) -> Result<(), String> {
+    let mut loader = ConfigLoader::testing();
+    for (key, value) in overrides {
+        loader = loader.with_override(key, *value).unwrap();
+    }
+    let probe = ProcessLocalProbe::new(
+        loader.load().map_err(|error| error.to_string())?,
+        registered,
+    );
+    plugin()
+        .check_config(&probe)
+        .map_err(|error| error.to_string())
+}
+
+async fn boot_error(harness: PluginHarness) -> String {
+    harness
+        .boot()
+        .await
+        .err()
+        .expect("boot must fail")
+        .to_string()
+}
+
+#[tokio::test]
+async fn a_missing_seaorm_plugin_or_totp_key_fails_the_check_and_start_alike() {
+    let key = [("fly.accounts.totp_key", TOTP_KEY)];
+    let checked = preflight(&key, Vec::new()).expect_err("no SeaOrmPlugin");
+    let started = boot_error(
+        PluginHarness::new()
+            .config_override("fly.accounts.totp_key", TOTP_KEY)
+            .plugin(plugin()),
+    )
+    .await;
+    for message in [&checked, &started] {
+        assert!(message.contains("require SeaOrmPlugin"), "{message}");
+    }
+
+    let seaorm = || vec![PluginId::of::<SeaOrmPlugin>()];
+    let checked = preflight(&[], seaorm()).expect_err("no totp_key");
+    let started = boot_error(database().plugin(plugin())).await;
+    for message in [&checked, &started] {
+        assert!(message.contains("fly.accounts.totp_key"), "{message}");
+    }
+
+    let malformed = [("fly.accounts.totp_key", "not-a-hex-secret")];
+    let checked = preflight(&malformed, seaorm()).expect_err("malformed totp_key");
+    assert!(checked.contains("64 hexadecimal"), "{checked}");
+    assert!(!checked.contains("not-a-hex-secret"), "{checked}");
+    preflight(&key, seaorm()).expect("SeaOrmPlugin and a valid key pass");
+}
+
+/// `panels` 拿到的账户句柄已经接上自建的 service：开户、加成员与按租户读角色都可用，Auth 的授权来源判的就是成员角色。
+#[tokio::test]
+async fn start_builds_the_service_and_member_roles_become_grants() {
+    let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
+    let slot = handed.clone();
+    let plugin = plugin().panels(move |ready| {
+        *slot.lock().unwrap() = Some(ready.accounts());
+        let _ = ready.connection();
+        Ok(())
+    });
+    let mut running = database()
+        .config_override("fly.accounts.totp_key", TOTP_KEY)
+        .plugin(plugin)
+        .boot()
+        .await
+        .unwrap();
+    let accounts = handed.lock().unwrap().clone().expect("panels ran in start");
+    let admin = accounts.require_admin().unwrap();
+    admin.create_tenant("acme", "Acme").await.unwrap();
+    let account = NewAccount {
+        username: "alice",
+        display_name: "Alice",
+        password: "seaorm-entry-password",
+    };
+    let alice = admin.create_user(account).await.unwrap();
+    admin.add_member(alice, "acme", "admin").await.unwrap();
+
+    let viewer = Viewer::authenticated(alice.to_string()).with_tenant("acme");
+    assert_eq!(
+        accounts.member_role(&viewer).await.unwrap().as_deref(),
+        Some("admin")
+    );
+    let registry = running.require_state::<GuardAccessRegistry>().unwrap();
+    let identity = |tenant: &str| {
+        Identity::new(
+            GuardName::new("user").unwrap(),
+            alice.to_string(),
+            "session",
+        )
+        .unwrap()
+        .with_tenant(tenant)
+        .unwrap()
+    };
+    let granted = registry.grants(&identity("acme")).await.unwrap();
+    assert!(granted.has_role("admin"));
+    let elsewhere = accounts.grants(&identity("globex")).await.unwrap();
+    assert!(!elsewhere.has_role("admin"));
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_failing_panels_callback_fails_start_and_rolls_the_accounts_back() {
+    let handed: Arc<Mutex<Option<Arc<FlyAccounts>>>> = Arc::default();
+    let slot = handed.clone();
+    let plugin = plugin().panels(move |ready| {
+        *slot.lock().unwrap() = Some(ready.accounts());
+        Err("the order store could not be built".into())
+    });
+    let message = boot_error(
+        database()
+            .config_override("fly.accounts.totp_key", TOTP_KEY)
+            .plugin(plugin),
+    )
+    .await;
+    assert!(message.contains("Fly panels: the order store"), "{message}");
+    let accounts = handed.lock().unwrap().clone().expect("panels ran in start");
+    assert!(
+        accounts.installed().is_err(),
+        "rollback uninstalls the account routes"
+    );
+}

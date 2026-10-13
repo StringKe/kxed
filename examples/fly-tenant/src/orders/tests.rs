@@ -5,6 +5,7 @@ use kxed::plugins::livecell::fly::seaorm::account::{PasswordParams, TotpKey};
 use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{ResourceContract, ResourceErrorKind, ResourceOperation};
 use kxed::plugins::livecell::sdui::{TableQuery, Viewer};
+use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
 use std::future::Future;
 use std::sync::Arc;
@@ -54,6 +55,7 @@ async fn fixture() -> (Orders, People) {
         carol,
         erin,
     };
+    let accounts = FlyAccounts::new("/account", "/t/{tenant}/orders", accounts).unwrap();
     (Orders::new(db, Arc::new(accounts)).unwrap(), people)
 }
 

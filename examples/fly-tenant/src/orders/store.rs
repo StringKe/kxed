@@ -5,11 +5,9 @@
 use super::entity::{self as order, Column};
 use crate::db::Db;
 use kxed::plugins::livecell::fly::seaorm::account::tables::{membership, user};
-use kxed::plugins::livecell::fly::seaorm::{
-    ColumnRule, DataScope, SeaOrmAccountService, SeaOrmStore, StoreError,
-};
+use kxed::plugins::livecell::fly::seaorm::{ColumnRule, DataScope, SeaOrmStore, StoreError};
 use kxed::plugins::livecell::fly::ResourceError;
-use kxed::plugins::livecell::Viewer;
+use kxed::plugins::livecell::{FlyAccounts, Viewer};
 use kxed::plugins::seaorm::sea_orm::sea_query::{Expr, Query};
 use kxed::plugins::seaorm::sea_orm::{
     ColumnTrait, Condition, DbErr, EntityTrait, ExprTrait, PaginatorTrait, QueryFilter, QueryOrder,
@@ -34,7 +32,7 @@ pub struct Draft {
 }
 
 pub async fn scope(
-    accounts: &SeaOrmAccountService,
+    accounts: &FlyAccounts,
     viewer: &Viewer,
 ) -> Result<Option<Scope>, ResourceError> {
     let (Some(user), Some(tenant)) = (
@@ -45,7 +43,7 @@ pub async fn scope(
     ) else {
         return Ok(None);
     };
-    let role = accounts.role(user, tenant).await?;
+    let role = accounts.member_role(viewer).await?;
     Ok(role.map(|role| Scope {
         user,
         tenant: tenant.to_owned(),
@@ -53,10 +51,7 @@ pub async fn scope(
     }))
 }
 
-async fn required(
-    accounts: &SeaOrmAccountService,
-    viewer: &Viewer,
-) -> Result<Scope, ResourceError> {
+async fn required(accounts: &FlyAccounts, viewer: &Viewer) -> Result<Scope, ResourceError> {
     scope(accounts, viewer)
         .await?
         .ok_or_else(|| ResourceError::denied("Select a tenant you belong to"))
@@ -99,7 +94,7 @@ pub struct Store {
 }
 
 impl Store {
-    pub fn new(db: Db, accounts: Arc<SeaOrmAccountService>) -> Result<Self, ResourceError> {
+    pub fn new(db: Db, accounts: Arc<FlyAccounts>) -> Result<Self, ResourceError> {
         let columns = || {
             [
                 ColumnRule::new(Column::Reference).create_only(),

@@ -1,6 +1,6 @@
 use crate::TrustedProxyMode;
 use kxed_core::plugin::{PluginResult, ProcessLocalProbe};
-use kxed_core::{ConfigError, ConfigSection};
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -15,6 +15,11 @@ pub struct FlyAccountConfig {
     /// 登录限流的来源判定，默认 `inherit` 跟随 `security.trusted_proxy.policy`。只有入口代理改写
     /// X-Forwarded-For 时才采信它，否则客户端能自报来源绕开按来源计数。
     pub trusted_proxy: TrustedProxyMode,
+    /// `FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符。没有默认值：
+    /// 各进程或前后两次启动取值不同，已保存的密钥就解不开。
+    pub totp_key: Option<SecretString>,
+    /// 验证器 App 里显示的服务名。
+    pub totp_issuer: String,
 }
 
 #[cfg(not(feature = "fly-database"))]
@@ -33,7 +38,8 @@ impl ConfigSection for FlyAccountConfig {
             "challenge_ttl": "5m",
             "max_form_bytes": 16384,
             "max_credential_bytes": 1024,
-            "trusted_proxy": TrustedProxyMode::DEFAULT
+            "trusted_proxy": TrustedProxyMode::DEFAULT,
+            "totp_issuer": "kxed"
         })
     }
 
@@ -53,8 +59,27 @@ impl ConfigSection for FlyAccountConfig {
         {
             return Err(invalid("max_credential_bytes must be between 64 and 4096 and fit three URL-encoded credentials in max_form_bytes"));
         }
+        if self
+            .totp_key
+            .as_ref()
+            .is_some_and(|key| !is_totp_key(key.expose_secret()))
+        {
+            return Err(invalid(TOTP_KEY_RULE));
+        }
+        if self.totp_issuer.trim().is_empty() || self.totp_issuer.chars().any(char::is_control) {
+            return Err(invalid(
+                "totp_issuer must be a non-empty name without control characters",
+            ));
+        }
         Ok(())
     }
+}
+
+pub(crate) const TOTP_KEY_RULE: &str =
+    "totp_key must be 64 hexadecimal characters shared by every process";
+
+fn is_totp_key(key: &str) -> bool {
+    key.len() == 64 && key.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// Fly 账户总是走 session 认证，AuthPlugin 的 cookie 约束对任何 FlyAccountPlugin 都成立；

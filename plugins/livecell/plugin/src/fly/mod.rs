@@ -5,9 +5,12 @@ mod commands;
 mod config;
 #[cfg(feature = "fly-database")]
 mod database;
+mod grants;
 pub(crate) mod http;
 mod proxy_notice;
 mod public_paths;
+#[cfg(feature = "fly-database")]
+mod seaorm;
 mod session;
 #[cfg(test)]
 mod tests;
@@ -19,6 +22,8 @@ pub use call_failure::resource_error_of;
 pub use config::FlyAccountConfig;
 #[cfg(feature = "fly-database")]
 pub use database::FlyDatabaseAccountPlugin;
+#[cfg(feature = "fly-database")]
+pub use seaorm::FlyPanels;
 pub use session::FlyAccounts;
 
 use kxed_core::command::RouteInfo;
@@ -30,8 +35,8 @@ use kxed_plugin_auth::{AnonymousPaths, AuthCapability, AuthGuards};
 use kxed_plugin_session::SessionCapability;
 use std::sync::Arc;
 
-/// 只注册账户路由，`SessionPlugin` 与带 session 的 `AuthPlugin` 由应用另行注册；
-/// 内含两者的数据库入口是 [`FlyAccountPlugin::database`] 返回的另一个类型。
+/// Fly 账户路由。常用入口是 [`FlyAccountPlugin::seaorm`]；`new` 只注册账户路由，`SessionPlugin` 与带 session 的
+/// `AuthPlugin` 由应用另行注册，用于自选认证存储或 session 后端。
 pub struct FlyAccountPlugin {
     accounts: Arc<FlyAccounts>,
 }
@@ -41,12 +46,12 @@ impl FlyAccountPlugin {
         Self { accounts }
     }
 
-    /// 同时承担 `SessionPlugin` 与 `AuthPlugin`：认证记录与 session 存进 `SeaOrmPlugin` 连接的库，start 时建表，
-    /// 审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。
+    /// 应用自己构造 `AccountService` 时的入口，其余与 [`FlyAccountPlugin::seaorm`] 相同：认证记录与 session 存进
+    /// `SeaOrmPlugin` 连接的库，start 时建表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。
     #[cfg(feature = "fly-database")]
     #[cfg_attr(docsrs, doc(cfg(feature = "fly-database")))]
     pub fn database(accounts: Arc<FlyAccounts>) -> FlyDatabaseAccountPlugin {
-        FlyDatabaseAccountPlugin::new(Self::new(accounts))
+        FlyDatabaseAccountPlugin::new(Self::new(accounts), false)
     }
 
     /// start 时合入主路由的账户路由；前缀来自构造参数 `FlyAccounts`，供 `routes` 命令列出。

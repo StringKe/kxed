@@ -23,7 +23,7 @@ pub(in crate::fly::http) async fn account_action(
     let result: Result<(), Feedback> = match action {
         "profile" => match fields.field(&fields.display_name, "profile", "display_name", limit) {
             Ok(name) => accounts
-                .service
+                .service()?
                 .update_profile(&viewer, name)
                 .await
                 .map_err(Feedback::Account),
@@ -31,7 +31,7 @@ pub(in crate::fly::http) async fn account_action(
         },
         "password" => match password_fields(&fields, limit) {
             Ok((current, password)) => accounts
-                .service
+                .service()?
                 .change_password(&viewer, current, password)
                 .await
                 .map_err(Feedback::Account),
@@ -39,7 +39,7 @@ pub(in crate::fly::http) async fn account_action(
         },
         "tenant" => match fields.required(&fields.tenant, 256) {
             Ok(tenant) if !matches!(tenant, "." | "..") => {
-                match accounts.service.select_tenant(&viewer, tenant).await {
+                match accounts.service()?.select_tenant(&viewer, tenant).await {
                     Ok(()) => {
                         accounts
                             .installed()?

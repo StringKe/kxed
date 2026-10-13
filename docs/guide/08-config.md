@@ -145,7 +145,7 @@ App::new()
     .await
 ```
 
-闭包同步执行、不做 I/O，预检同样执行它。要连库才能构造的依赖交给 `App::plugins_with`，写法见 [Fly 教程的接线](../FLY-GUIDE.md#接线)。只做判定、不产生 state 的应用规则写 `App::config_rule(|config| { .. Ok(()) })`，它同样在预检与启动里各执行一次，失败时进程不启动。
+闭包同步执行、不做 I/O，预检同样执行它。要连库才能构造的依赖交给 `App::plugins_with`，写法见 [Fly 的账户与会话](../FLY.md#账户与会话)。只做判定、不产生 state 的应用规则写 `App::config_rule(|config| { .. Ok(()) })`，它同样在预检与启动里各执行一次，失败时进程不启动。
 
 ## 拼错的键与预检
 

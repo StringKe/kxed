@@ -105,7 +105,7 @@ pub mod livecell {
     };
     #[cfg(feature = "livecell-fly-seaorm")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-fly-seaorm")))]
-    pub use kxed_plugin_livecell::FlyDatabaseAccountPlugin;
+    pub use kxed_plugin_livecell::{FlyDatabaseAccountPlugin, FlyPanels};
     #[cfg(feature = "livecell-object-store")]
     #[cfg_attr(docsrs, doc(cfg(feature = "livecell-object-store")))]
     pub use kxed_plugin_livecell::{ObjectStoreUploadSettings, ObjectStoreUploads};

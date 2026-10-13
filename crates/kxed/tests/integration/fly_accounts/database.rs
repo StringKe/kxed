@@ -80,7 +80,7 @@ async fn the_database_entry_reads_the_session_and_auth_sections_in_the_check_and
 async fn a_configured_session_backend_fails_the_check_and_start_alike() {
     let configured = || {
         config()
-            .with_override("session.backend", json!("memory"))
+            .with_override("session.backend", json!("redis"))
             .unwrap()
     };
     let deferred = move || {
@@ -102,7 +102,7 @@ async fn a_configured_session_backend_fails_the_check_and_start_alike() {
         let (checked, started) = check_and_start_errors(&app).await;
         for message in [checked, started] {
             assert!(
-                message.contains("session.backend must be \"auto\" or \"database\""),
+                message.contains("session.backend must be left unset or set to \"database\""),
                 "{path}: {message}"
             );
         }
@@ -120,10 +120,7 @@ async fn the_database_entry_without_seaorm_names_the_facade_features_in_the_chec
     };
     let (checked, started) = check_and_start_errors(app).await;
     for message in [checked, started] {
-        assert!(
-            message.contains("FlyAccountPlugin::database requires SeaOrmPlugin"),
-            "{message}"
-        );
+        assert!(message.contains("require SeaOrmPlugin"), "{message}");
         assert!(message.contains("`seaorm-*`"), "{message}");
     }
 }

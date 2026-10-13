@@ -106,7 +106,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 |---|---|
 | Task 存储 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，构建时打开 `task-postgres`、`task-mysql` 或 `task-redis` feature |
 | Session、Cache 与限流 | 注册 `RedisPlugin` 并设 `redis.url`，再把 `session.backend`、`cache.backend`、`security.rate_limit.backend` 写成 `redis`（缺省 `memory` 是进程内实现；feature `cluster-backends` 一次编入三者的 Redis 后端）；session 也可以存进共享数据库：注册 `SeaOrmPlugin` 并设 `session.backend = "database"`（feature `session` 加 `seaorm-postgres`，它同时打开 PostgreSQL session 存储；MySQL 与 TiDB 换成 `seaorm-mysql`） |
-| 认证记录 | 注册连共享 PostgreSQL、MySQL 或 TiDB 的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`（feature `auth` 加 `seaorm-postgres`，它同时打开 PostgreSQL 认证存储；MySQL 与 TiDB 换成 `seaorm-mysql`），start 时建表；Fly 后台用 `FlyAccountPlugin::database(accounts)` 一并接好认证记录与 session。自管连接时把 `SqlAuthStore` 交给 `with_store`，见 [认证合同](docs/AUTH.md) |
+| 认证记录 | 注册连共享 PostgreSQL、MySQL 或 TiDB 的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`（feature `auth` 加 `seaorm-postgres`，它同时打开 PostgreSQL 认证存储；MySQL 与 TiDB 换成 `seaorm-mysql`），start 时建表；Fly 后台用 `FlyAccountPlugin::seaorm(base, home)` 一并接好账户、认证记录与 session。自管连接时把 `SqlAuthStore` 交给 `with_store`，见 [认证合同](docs/AUTH.md) |
 | Search | `search.engine` 选 `database` 或外部引擎，不用 `memory` |
 | 对象存储 | `ObjectStorePlugin::new()` 加 `object_store.s3.*`，不用 `ObjectStorePlugin::memory()` |
 | Livecell 上传 | `UploadHandler` 写全集群可读的共享存储，S3 兼容存储可用 feature `livecell-object-store`，部署清单见 [Livecell 多进程](deploy/README.md#livecell-多进程) |

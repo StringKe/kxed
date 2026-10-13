@@ -39,7 +39,10 @@ pub fn run() -> Result<()> {
                 "KXED__FLY_TENANT__SEED_PASSWORD".to_owned(),
                 password.clone(),
             ),
-            ("KXED__FLY_TENANT__TOTP_KEY".to_owned(), random_hex::<32>()?),
+            (
+                "KXED__FLY__ACCOUNTS__TOTP_KEY".to_owned(),
+                random_hex::<32>()?,
+            ),
         ];
         if count == 1 {
             env.push(("KXED__LIVECELL__RECOVERY".to_owned(), "true".to_owned()));

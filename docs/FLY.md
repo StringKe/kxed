@@ -47,7 +47,7 @@ Fly 的 `ADMIN_STYLE` 只作用于 `.kxed-fly` 范围，遵守 [Fly 设计规范
 
 Fly 自带 `en` 与 `zh-CN` 目录，key 以 `fly-` 开头，查找顺序与 [SDUI 界面语言](SDUI.md#界面语言)相同。可协商的语言与默认语言只在 `livecell.i18n.supported` 与 `livecell.i18n.default_locale` 声明（见 [Livecell 界面语言](LIVECELL.md#界面语言)），Panel 不另列一份。`Panel::catalog(locale, ftl)` 追加应用自己的 FTL，内置目录不覆盖的语言要在这里补齐全部 `sdui-*` 与 `fly-*` 文案。`Panel::build_catalog()` 组装 SDUI 与 Fly 内置的 `en`、`zh-CN` 文案和应用追加的全部语言，同一语言重复定义同一个 key 时返回 `I18nError::Duplicate`。产出的目录交给 `LivecellPlugin::catalog`；`livecell.i18n.supported` 里任一语言不在目录里时启动失败，注册了 `LivecellPlugin` 实例时预检同样失败，目录里有而配置没列的语言不参与协商。
 
-`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `App::plugins_with` 的闭包里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。
+`kxed_livecell_fly::i18n::catalog()` 返回预装 SDUI 与 Fly 内置文案的 `CatalogBuilder`，不需要 Panel 实例：Panel 要连库才能构造、在 `FlyAccountPlugin::seaorm(..).panels(..)` 的回调里注册时，在 `main` 里用它（再 `add_ftl` 应用自己的语言）构造目录并直接注册 `LivecellPlugin`，预检才能判定语言清单。
 
 通知由 host 的渲染器输出：开了 `sdui` 的 `LivecellPlugin` 构造时缺省装 SDUI 的 `notification_renderer()`，通知有自动消失、条数上限与排队，关闭键按 page locale 显示；`LivecellPlugin::notification_renderer` 换成应用自己的渲染器。可运行的 `zh-CN` 接线见 [fly-tenant](../examples/fly-tenant/README.md)。
 
@@ -57,37 +57,59 @@ Fly 自己产生的 `ResourceError`（`ResourceAccess::require` 的权限拒绝�
 
 `account::AccountService` 定义用户名、密码、可选 TOTP、个人资料、密码修改、租户选择与账户权限。接口独立于 HTTP 和数据库模型。实现方可以连接既有账户 service，也可以直接用 `seaorm` feature 的参考实现 `SeaOrmAccountService`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。框架不推断成员关系，也不提供默认账户或密码。Fly 账户页不含密码重置、邮箱验证与邮件 MFA，应用自行实现的方式见 [Auth](AUTH.md#不提供的能力)；用户忘记密码时由运维用 `fly user password` 重置，开户、成员与 TOTP 迁入同样走命令，见[账户运维命令](#账户运维命令)。
 
-`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。`FlyAccounts::new(base, home, service)` 返回账户句柄，`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段。将句柄放入 `Arc`，同时交给 `FlyAccountPlugin` 与 `Panel::new` 的 access 参数。独立使用 Fly 的 host 可以自行实现相同契约。
+`kxed-plugin-livecell` 的 `fly` feature 提供 `FlyAccounts` 和 `FlyAccountPlugin`。应用用 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好登录、二次验证、租户切换、数据库 session 与成员角色授权（`kxed-plugin-livecell` 的 `fly-database` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）。`base` 为站内账户路由前缀，`home` 为登录后的站内路径，可以包含一个完整 `{tenant}` 路径段：
 
-宿主注册 `FlyAccountPlugin::database(accounts.clone())`（`kxed-plugin-livecell` 的 `fly-database` feature，facade 的 `livecell-fly-seaorm` 已带上；facade 的 `seaorm-*` 驱动 feature 同时打开认证与 session 存储的同名驱动）：它返回组合 plugin `FlyDatabaseAccountPlugin`，一个 plugin 里同时承担数据库 session 与 `AuthPlugin::new().with_database(accounts).with_sessions()`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。
+<!-- 不编译：main 里的接线片段，完整可运行的版本是 examples/fly-tenant/src/main.rs -->
+```rust,ignore
+let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.panels(move |ready| {
+    let orders = Orders::new(ready.connection(), ready.accounts())?;
+    Panel::new("admin", "/t/{tenant}", ready.accounts())
+        .tenant_parameter("tenant")
+        .resource(move || orders.clone())
+        .register(&runtime)?;
+    Ok(())
+});
+App::new()
+    .plugin(livecell)
+    .plugin(SeaOrmPlugin::new().migrate::<Migrator>(lock))
+    .plugin(accounts)
+```
 
-start 时在它的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。它自带数据库 session store，`session.backend` 取缺省的 `auto` 或与之相同的 `database`，写 `memory` 或 `redis` 时报错，这条判定按类型做，在 `App::plugins_with` 的闭包里构造时 `config check` 预检同样报出。
+它返回组合 plugin `FlyDatabaseAccountPlugin`，依赖 `SeaOrmPlugin`：`livecell-fly-seaorm` 单独不导出 `kxed::plugins::seaorm`，经 facade 还要开任一 `seaorm-*`，没注册 `SeaOrmPlugin` 时预检与启动都报出这两个 feature。start 时用 `SeaOrmPlugin` 发布的连接、`fly.accounts.totp_key` 与 `fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，账户表的迁移由应用并进自己的 `Migrator`（见[参考实现 SeaOrmAccountService](#参考实现-seaormaccountservice)）。`totp_key` 没有默认值，缺失或不是 64 个十六进制字符时预检与启动给出同一条报错，报错不回显取值。
 
-认证存储或 session 后端要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，再自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions()`。
+`panels` 的回调在服务进程与每条启动档命令的 start 里执行一次，参数 `FlyPanels` 的 `accounts()` 是账户句柄（`Arc<FlyAccounts>`，交给 `Panel::new` 的 access 参数与业务 service），`connection()` 是 `SeaOrmPlugin` 的连接池。回调返回错误时启动失败，已启动的 Session、Auth 与账户路由按回滚收尾。离线命令不执行 start，`./app routes` 列出九条账户路由，不列出回调里注册的 Panel 页面。
 
-`FlyDatabaseAccountPlugin` 的两个 builder 对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有这两个方法，写在它上面编译失败：
+start 时在 `SeaOrmPlugin` 的库上建认证记录（`kxed_auth_subjects`、`kxed_auth_records`）与 session（`kxed_session_records`）三张表，审计 id 列按 `audit.actor_id_type`，认证记录的 namespace 是账户所属 guard 的名字。它自带数据库 session store，`session.backend` 不写或写 `database`，写 `memory` 或 `redis` 时预检与启动都报错。
 
-- `with_access(source)` 给 Fly 账户登录的 guard 挂角色与权限来源（实现 `GuardAccess` 的值），`require_role`、`require_permission` 与 `AuthorizationPlugin` 从这里取授权。把租户成员角色接成 `Grants` 的写法见 [`examples/fly-tenant/src/roles.rs`](../examples/fly-tenant/src/roles.rs)。缺这个来源时日志的 warn 同时列出 `AuthPlugin::with_access` 与这里的写法，用 `database` 入口的应用写在这里，不另注册 `AuthPlugin`。
+账户 guard 的角色就是当前租户的成员角色：`FlyAccounts` 实现 `GuardAccess`，入口缺省把它挂到账户 guard 上，`ctx.require_role("admin").await?` 判的是当前租户里的角色。没选租户或不是成员时没有角色，每次检查都重读成员表，移出租户或改角色在下一次检查时生效。业务 service 要按角色判定行级权限时调 `FlyAccounts::member_role(&viewer)`，返回 `Option<String>`。
+
+`FlyDatabaseAccountPlugin` 另有两个 builder，对应 `AuthPlugin` 的同名 builder；`FlyAccountPlugin::new` 返回的类型没有它们，写在它上面编译失败：
+
+- `with_access(source)` 用自己的角色与权限来源（实现 `GuardAccess` 的值）替换成员角色，`require_role`、`require_permission` 与 `AuthorizationPlugin` 从这里取授权，不另注册 `AuthPlugin`。
 - `guard(AuthGuard)` 追加其他用户体系，例如 `auth.jwt.guard` 指向的 API guard。
 
-用了 `database` 就不再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 都报 `plugin capability .. is provided by both ..`，并写明去掉单独注册的那个，或改用不内嵌它的入口 `FlyAccountPlugin::new`：
+接既有账户系统、要换 argon2 参数（`SeaOrmAccountService::password_params`）或账户要放进具名 guard 时，应用自己构造 service：`FlyAccounts::new(base, home, service)` 返回账户句柄，放进 `Arc` 同时交给 `FlyAccountPlugin::database(accounts.clone())` 与 `Panel::new` 的 access 参数。`database` 返回同一个 `FlyDatabaseAccountPlugin`，Session、Auth、成员角色与两个 builder 都与 `seaorm` 相同，只是不读 `fly.accounts.totp_key`。service 要连库才能构造时，连库、构造与注册 Panel 写在 `App::plugins_with` 的闭包里，闭包返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 与这个 plugin，闭包的执行时机见 [运维命令教程](guide/09-commands.md#命令进程里各能力的结局)：服务进程与每条启动档命令都执行它，离线命令不执行，所以闭包里只连库与构造，不迁移、不写数据。独立使用 Fly 的 host 可以自行实现相同契约。
+
+认证存储或 session 后端也要另选时注册 `FlyAccountPlugin::new(accounts.clone())`，再自行注册 `SessionPlugin` 与 `AuthPlugin::new().with_store(store, accounts.clone()).with_sessions().with_access(accounts.clone())`，最后一项把成员角色接成授权来源。
+
+用了 `seaorm` 或 `database` 就不再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 都报 `plugin capability .. is provided by both ..`，并写明去掉单独注册的那个，或改用不内嵌它的入口 `FlyAccountPlugin::new`：
 
 - 多注册了 `SessionPlugin`：删掉它；session 后端要另选时改用 `FlyAccountPlugin::new`，自行注册 `SessionPlugin` 与 `AuthPlugin`。
 - 多注册了 `AuthPlugin`：删掉它，原来的 `with_access` 与额外 guard 改写到上面两个 builder；认证存储要另选时改用 `FlyAccountPlugin::new`。
 
-`FlyAccounts` 同时实现 `AuthSessionValidator` 与 `PanelAccess`。
+`FlyAccounts` 同时实现 `AuthSessionValidator`、`PanelAccess` 与 `GuardAccess`。
 
 `auth.default_policy` 默认 `required`，账户路由自己校验会话，登录与二次验证要匿名可达：`FlyAccountPlugin` 在 build 期经 `kxed_plugin_auth::AnonymousPaths` 把它自己挂载的九个账户路由（`{base}/login`、`challenge`、`profile`、`logout`、`password`、`tenant`、`totp-start`、`totp-confirm`、`totp-disable`）用 `register_exact` 逐条登记为精确匿名路径，应用不在 `auth.anonymous_paths` 里重复写它们。登记的只是这九个路径本身，不是前缀，也不含它们的子路径：应用挂在 `{base}` 之下的其他路由（例如 `/account/export`）和挂在账户路由之下的路由（例如 `/account/profile/export`、`/account/tenant/members`）都仍按 `auth.default_policy` 要求登录。
 
 精确路径先于任何前缀规则生效，`auth.required_paths` 写 `{base}` 或其他更短的前缀只作用于应用路由，账户路由照常匿名可达；只有与某个账户路由同名的 `auth.required_paths` 条目能收紧它，这种配置启动失败。`FlyAccounts::new` 拒绝 `home` 等于 `base` 或落在 `base` 之下，`base` 留给账户路由。
 
-`auth.required_paths` 含某个账户路由，或者注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时，`FlyAccountPlugin` 的 `check_config` 让 `config check` 预检与 start 同样失败，报错列出缺的路径和要改的配置键；`FlyAccountPlugin` 在 `App::plugins_with` 的闭包里构造或只用 `declare_plugin` 声明类型时，预检没有实例，这两项由 start 判定。
+`auth.required_paths` 含某个账户路由，或者注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时，`FlyAccountPlugin` 的 `check_config` 让 `config check` 预检与 start 同样失败，报错列出缺的路径和要改的配置键；`FlyAccountPlugin::seaorm` 直接注册，预检有实例；入口在 `App::plugins_with` 的闭包里构造或只用 `declare_plugin` 声明类型时，预检没有实例，这两项由 start 判定。
 
 `authorization.public_paths` 是前缀规则，写 `{base}` 前缀也能通过，但它同时让 `{base}` 下全部应用路由跳过授权策略，`base` 下另挂应用路由时逐条列出账户路由，此时账户路由之下的子路径同样公开，不要在账户路由之下挂需要授权的应用路由。
 
 接线见 [`examples/fly-tenant/src/main.rs`](../examples/fly-tenant/src/main.rs)。对外提供服务的后台同时注册 `SecurityPlugin` 并写明 `security.trusted_proxy.policy`，登录来源默认跟随这个策略。
 
-账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)` 把账户放进另一个 guard，`FlyAccountPlugin::database` 随之把存储与 cookie 登录配在这个 guard 上，自行注册 `AuthPlugin` 时把 `with_store(store, accounts)` 与 `with_sessions()` 配在 `AuthGuard::new(guard)` 上，两种接线都要用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。
+账户默认属于 `auth.default_guard`；`FlyAccounts::with_guard(guard)` 把账户放进另一个 guard（接线用上文自己构造 service 的写法），`FlyAccountPlugin::database` 随之把存储与 cookie 登录配在这个 guard 上，自行注册 `AuthPlugin` 时把 `with_store(store, accounts)` 与 `with_sessions()` 配在 `AuthGuard::new(guard)` 上，两种接线都要用 `auth.guard_paths` 把账户路由与 Panel 路径映射到该 guard。该 guard 没有启用 cookie 登录时启动失败。Panel 只接受该 guard 的页面 viewer，同一浏览器里其他 guard 的登录不受账户登录、挑战与登出影响。
 
 AuthPlugin 拥有 Authentication stage，FlyAccountPlugin 只注册账户路由。`LivecellPlugin` 声明排在 `FlyAccountPlugin` 与 `FlyDatabaseAccountPlugin` 之后，与注册顺序无关：账户先于 Panel 装好，shutdown 时 page 先收尾再卸载账户。
 
@@ -137,11 +159,10 @@ service 必须承担以下持久化与并发合同：
 
 `kxed-livecell-fly` 的 `seaorm` feature（facade 为 `livecell-fly-seaorm`）提供 `seaorm::SeaOrmAccountService`，它实现上面全部合同，支持 SQLite、PostgreSQL、MySQL 与 TiDB。账户来自既有系统或权限要按 Panel 与路径细分时，应用仍自己实现 `AccountService`。
 
-接线分三步：
+接线分两步：
 
 1. 把 `SeaOrmAccountService::migrations()` 并进应用 `Migrator::migrations()` 的最前面，注册 `SeaOrmPlugin` 时用 `.migrate::<Migrator>(lock)` 登记：服务进程启动时执行，命令进程由 `migrate up` 执行（见 [SeaORM plugin 的业务表迁移](../plugins/seaorm/README.md#业务表迁移)）。已存在的表与索引保持不动；迁移锁让多个进程同时启动时只有一个建表，PostgreSQL 上并发执行 `CREATE TABLE IF NOT EXISTS` 同一张表会报唯一约束冲突。
-2. 用 `SeaOrmAccountService::new(connection, totp_key, issuer)` 构造。`totp_key` 是 `TotpKey::from_hex` 读入的 32 字节密钥，全部进程用同一把；`issuer` 是验证器 App 里显示的服务名。service 要拿着连接与配置才能构造，所以这一步写在 `App::plugins_with` 的闭包里：`DatabaseConfig::connect` 建池，闭包返回 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 与 `FlyAccountPlugin::database(accounts)`。闭包在服务进程与每条启动档命令里都执行，里面只连库与构造，不迁移、不写数据，限制见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
-3. 把 `Arc` 包好的 service 交给 `FlyAccounts::new`。业务 service 每次操作用 `role(user, tenant)` 重新读取成员角色。
+2. 注册 `FlyAccountPlugin::seaorm(base, home)`，设 `fly.accounts.totp_key`（加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动都用同一把）与 `fly.accounts.totp_issuer`（验证器 App 里显示的服务名，缺省 `kxed`）。入口在 start 时用这两项与 `SeaOrmPlugin` 的连接调 `SeaOrmAccountService::new(connection, totp_key, issuer)`；自己构造 service 时同样调它，`TotpKey::from_hex` 读入密钥。业务 service 每次操作用 `FlyAccounts::member_role(&viewer)` 重新读取成员角色。
 
 | 表 | 内容 |
 | --- | --- |
@@ -174,7 +195,7 @@ SDUI 的 `AccountPage`、`AccountForm`、`AccountInput` 只提供可组合的原
 
 ### 账户运维命令
 
-注册了 `FlyAccountPlugin`（`new` 与 `database` 两个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、查询与停用账户、重置密码、管理成员、迁入与清除 TOTP。写入经 `AccountService::admin()` 返回的 `AccountAdminRef`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`）见[运维命令教程](guide/09-commands.md)；表里的「以 1 退出」指进程退出码，取值见 [SPEC 第 2 节的退出码表](SPEC.md#2-应用依赖和入口)。
+注册了 `FlyAccountPlugin`（`seaorm`、`database` 与 `new` 三个入口都算）的应用 binary 带一组 `fly` 命令，用来开户、查询与停用账户、重置密码、管理成员、迁入与清除 TOTP。写入经 `FlyAccounts::require_admin()` 返回的 `FlyAdmin`，与登录页用同一套密码哈希与密钥加密。命令的通用规则（`--json`、`--force`）见[运维命令教程](guide/09-commands.md)；表里的「以 1 退出」指进程退出码，取值见 [SPEC 第 2 节的退出码表](SPEC.md#2-应用依赖和入口)。
 
 | 命令 | 作用 | 输入 |
 | --- | --- | --- |

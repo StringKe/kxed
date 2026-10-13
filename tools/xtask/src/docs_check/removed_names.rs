@@ -224,7 +224,12 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ),
     ("LivecellAppCtx::require", "LivecellAppCtx::call"),
     ("LivecellAppCtx::get", "LivecellAppCtx::call"),
+    ("FlyAccounts::admin", "FlyAccounts::require_admin"),
     ("account_error_of", "FlyAdmin"),
+    (
+        "KXED__FLY_TENANT__TOTP_KEY",
+        "KXED__FLY__ACCOUNTS__TOTP_KEY",
+    ),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

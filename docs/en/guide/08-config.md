@@ -145,7 +145,7 @@ App::new()
     .await
 ```
 
-The closure runs synchronously and does no I/O, and the config check runs it too. Dependencies that need a database connection to be constructed go to `App::plugins_with`, as shown in [the wiring section of the Fly tutorial](../../FLY-GUIDE.md#接线). An application rule that only checks and produces no state is written as `App::config_rule(|config| { .. Ok(()) })`; it also runs once in the config check and once at startup, and the process does not start when it fails.
+The closure runs synchronously and does no I/O, and the config check runs it too. Dependencies that need a database connection to be constructed go to `App::plugins_with`, as shown in [Fly accounts and sessions](../../FLY.md#账户与会话). An application rule that only checks and produces no state is written as `App::config_rule(|config| { .. Ok(()) })`; it also runs once in the config check and once at startup, and the process does not start when it fails.
 
 ## Misspelled keys and the config check
 

@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[livecell-one-way](#livecell-one-way) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -4194,7 +4194,7 @@ impl AccountService for MyAccounts {
 
 引入提交：`677d54f8`（2026-10-12）
 
-`FlyAccounts::admin()` 与 `require_admin()` 返回 `kxed::plugins::livecell::FlyAdmin`，它的方法与 `AccountAdmin` 一一对应并直接返回 `AppErr`：账户不存在是 404，用户名占用是 409，密码与名字不合规是 422，存储不可用是 503。另有 `require_user(username)` 与 `require_tenant(id)`，目标不存在时返回 404。
+`FlyAccounts::admin()`（已删除，见 [fly-require-admin](#fly-require-admin)）与 `require_admin()` 返回 `kxed::plugins::livecell::FlyAdmin`，它的方法与 `AccountAdmin` 一一对应并直接返回 `AppErr`：账户不存在是 404，用户名占用是 409，密码与名字不合规是 422，存储不可用是 503。另有 `require_user(username)` 与 `require_tenant(id)`，目标不存在时返回 404。
 
 ```bash
 rg -n 'require_admin\(\)|account_error_of' -g '*.rs'
@@ -4956,6 +4956,54 @@ impl SessionBackend for MyStore {
 
 `create`、`save`、`delete` 同样改收 `key: SessionKey`。迁移：自定义 backend 用 `key.to_string()`（64 位小写十六进制）作存储键；直接调 `SessionStoreHandle::read` 的代码改为 `handle.read(SessionKey::of(&id), name)`。
 
+## fly-seaorm-entry
+
+引入提交：Unreleased
+
+Fly 账户由 `FlyAccountPlugin::seaorm(base, home)` 一个入口接好：start 时用 `SeaOrmPlugin` 的连接与 `fly.accounts.totp_key`、`fly.accounts.totp_issuer`（缺省 `kxed`）构造 `SeaOrmAccountService`，`.panels(|ready| ..)` 回调拿到 `ready.accounts()` 与 `ready.connection()` 注册 Panel；账户 guard 缺省以当前租户的成员角色作 `GuardAccess`。fly-tenant 示例的 TOTP 密钥变量由 `KXED__FLY_TENANT__TOTP_KEY` 改为 `KXED__FLY__ACCOUNTS__TOTP_KEY`。
+
+```bash
+rg -n 'plugins_with|SeaOrmAccountService::new|FlyAccountPlugin::database|impl GuardAccess|TOTP_KEY' -g '*.rs' -g '*.toml' -g '.env*'
+```
+
+改前：
+
+```rust
+App::new()
+    .plugin(livecell)
+    .plugins_with(move |config| connect(config, runtime));
+
+async fn connect(config: ConfigRepository, runtime: LivecellRuntime) -> kxed::Result<(SeaOrmPlugin, FlyDatabaseAccountPlugin)> {
+    let db = config.config::<DatabaseConfig>()?.connect().await?;
+    let service = Arc::new(SeaOrmAccountService::new(db.clone(), key, issuer));
+    let accounts = Arc::new(FlyAccounts::new("/account", "/t/{tenant}/orders", service.clone())?);
+    Panel::new("admin", "/t/{tenant}", accounts.clone()).register(&runtime)?;
+    Ok((
+        SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock),
+        FlyAccountPlugin::database(accounts).with_access(MemberRoles(service)),
+    ))
+}
+```
+
+改后：
+
+```rust
+let accounts = FlyAccountPlugin::seaorm("/account", "/t/{tenant}/orders")?.panels(move |ready| {
+    let orders = Orders::new(ready.connection(), ready.accounts())?;
+    Panel::new("admin", "/t/{tenant}", ready.accounts())
+        .tenant_parameter("tenant")
+        .resource(move || orders.clone())
+        .register(&runtime)?;
+    Ok(())
+});
+App::new()
+    .plugin(livecell)
+    .plugin(SeaOrmPlugin::new().migrate::<Migrator>(lock))
+    .plugin(accounts)
+```
+
+迁移：把应用自建的 TOTP 密钥配置移到 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`，取值不变，否则已保存的密钥解不开），issuer 写进 `fly.accounts.totp_issuer`；删掉把成员角色接成 `Grants` 的 `impl GuardAccess` 与 `with_access`；业务 service 里 `SeaOrmAccountService::role(user, tenant)` 改为 `FlyAccounts::member_role(&viewer)`；`session.backend` 不再要写，写 `redis` 时启动失败。自己构造 service（换 argon2 参数、具名 guard、既有账户系统）的应用保留 `FlyAccountPlugin::database(accounts)` 加 `plugins_with`，它同样缺省带成员角色授权。
+
 ## livecell-one-way
 
 引入提交：Unreleased
@@ -4986,3 +5034,25 @@ let livecell = LivecellPlugin::limits(limits)?;
 ```
 
 迁移：`call` 的失败在页面 `event` 里 `?` 成 `LiveError`，在 Fly Resource service 里 `?` 成 `ResourceError`，并按进程级窗口记错误码；经 `FlyAdmin` 的密码被拒报错会写出最短长度。
+
+## fly-require-admin
+
+引入提交：Unreleased
+
+删除 `FlyAccounts::admin()`（返回 `Option<FlyAdmin>`），它与 `AccountService::admin()`（返回 `Option<AccountAdminRef>`）同名而类型不同。管理面只经 `FlyAccounts::require_admin()` 取得，没有管理面的 service 返回 422。
+
+```bash
+rg -n 'accounts\.admin\(\)' -g '*.rs'
+```
+
+改前：
+
+```rust
+let Some(admin) = accounts.admin() else { return Err(missing()) };
+```
+
+改后：
+
+```rust
+let admin = accounts.require_admin()?;
+```

@@ -124,8 +124,8 @@ pub(super) async fn profile_response(
         }
         Err(error) => return Err(error),
     };
-    let profile = accounts.service.profile(&viewer).await?;
-    let tenants = accounts.service.tenants(&viewer).await?;
+    let profile = accounts.service()?.profile(&viewer).await?;
+    let tenants = accounts.service()?.tenants(&viewer).await?;
     let notice = session.remove::<String>(super::session::NOTICE_KEY).await?;
     let page = match (error, notice) {
         (None, Some(notice)) => status::notice_page("Account", notice),

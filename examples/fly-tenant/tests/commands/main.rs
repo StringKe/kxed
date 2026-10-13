@@ -27,7 +27,7 @@ fn spawn(directory: &Path, args: &[&str], stdin: &str, extra: &[(&str, &str)]) -
         .current_dir(directory)
         .env("KXED__DATABASE__URL", sqlite("fly.sqlite"))
         .env("KXED__TASKS__STORAGE__URL", sqlite("tasks.sqlite"))
-        .env("KXED__FLY_TENANT__TOTP_KEY", TOTP_KEY)
+        .env("KXED__FLY__ACCOUNTS__TOTP_KEY", TOTP_KEY)
         .env_remove(SEED_PASSWORD.0)
         .envs(extra.iter().copied())
         .stdin(Stdio::piped())

@@ -59,7 +59,7 @@ async fn load_pending(accounts: &FlyAccounts, session: &Session) -> Result<Pendi
     let viewer =
         kxed_livecell::Viewer::authenticated(pending.subject.clone()).with_guard(guard.as_str());
     if !accounts
-        .service
+        .service()?
         .session_valid(&viewer, &pending.security_stamp)
         .await?
     {
@@ -91,7 +91,7 @@ pub(super) async fn login(
     })();
     let result = match credentials {
         Ok((username, password)) => accounts
-            .service
+            .service()?
             .login(username, password, source)
             .await
             .map_err(Failure),
@@ -151,7 +151,7 @@ pub(super) async fn challenge(
         let limit = accounts.installed()?.config.max_credential_bytes;
         let result = match fields.field(&fields.code, "challenge", "code", limit) {
             Ok(code) => accounts
-                .service
+                .service()?
                 .challenge(&challenge, code)
                 .await
                 .map_err(pages::Feedback::Account),

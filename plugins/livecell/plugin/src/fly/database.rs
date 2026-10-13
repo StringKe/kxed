@@ -1,7 +1,8 @@
-//! `FlyAccountPlugin::database` 在同一个 plugin 里接好 Session 与 Auth：认证记录与 session 存进 `SeaOrmPlugin` 的库，
-//! start 时建表，各 hook 按 Session、Auth、Fly 账户的顺序转发，停机与回滚反序。
+//! `FlyAccountPlugin::seaorm` 与 `database` 在同一个 plugin 里接好 Session 与 Auth：认证记录与 session 存进 `SeaOrmPlugin` 的库，
+//! start 时建表，各 hook 按 Session、Auth、Fly 账户、`panels` 回调的顺序转发，停机与回滚反序。
 
-use super::{FlyAccountPlugin, FlyAccounts};
+use super::seaorm::{self, FlyPanels, Panels};
+use super::{FlyAccountConfig, FlyAccountPlugin, FlyAccounts};
 use kxed_core::access::{GuardAccess, SharedGuardAccess};
 use kxed_core::plugin::{
     Plugin, PluginBuild, PluginDeclaration, PluginError, PluginId, PluginResult, PluginRun,
@@ -12,7 +13,7 @@ use kxed_plugin_auth::{AuthCapability, AuthGuard, AuthPlugin};
 use kxed_plugin_session::{SessionBackendKind, SessionConfig, SessionPlugin};
 use std::sync::Arc;
 
-/// [`FlyAccountPlugin::database`] 返回的组合 plugin：账户路由加内嵌的 `SessionPlugin` 与 `AuthPlugin`。
+/// [`FlyAccountPlugin::seaorm`] 与 [`FlyAccountPlugin::database`] 返回的组合 plugin：账户路由加内嵌的 `SessionPlugin` 与 `AuthPlugin`。
 /// 内嵌 `AuthPlugin` 的 builder 只在这个类型上，写在 `FlyAccountPlugin::new` 上编译失败。
 pub struct FlyDatabaseAccountPlugin {
     routes: FlyAccountPlugin,
@@ -20,22 +21,39 @@ pub struct FlyDatabaseAccountPlugin {
     access: Option<SharedGuardAccess>,
     guards: Vec<AuthGuard>,
     auth: AuthPlugin,
+    /// `seaorm` 入口在 start 时自建账户 service；`database` 入口的 service 由应用构造时给出。
+    builds_service: bool,
+    panels: Option<Panels>,
 }
 
 impl FlyDatabaseAccountPlugin {
-    pub(super) fn new(routes: FlyAccountPlugin) -> Self {
+    pub(super) fn new(routes: FlyAccountPlugin, builds_service: bool) -> Self {
         let mut plugin = Self {
             routes,
             session: SessionPlugin::embedded_database(),
             access: None,
             guards: Vec::new(),
             auth: AuthPlugin::new(),
+            builds_service,
+            panels: None,
         };
         plugin.assemble();
         plugin
     }
 
-    /// 同 `AuthPlugin::with_access`，作用于 Fly 账户登录的 guard。
+    /// 账户就绪后注册 Panel 与业务 Resource：回调在服务进程与启动档命令的 start 里执行一次，
+    /// 拿到账户句柄与 `SeaOrmPlugin` 的连接；返回错误时启动失败并回滚。
+    pub fn panels(
+        mut self,
+        register: impl FnOnce(FlyPanels) -> Result<(), Box<dyn std::error::Error + Send + Sync>>
+            + Send
+            + 'static,
+    ) -> Self {
+        self.panels = Some(Box::new(register));
+        self
+    }
+
+    /// 覆盖账户 guard 的角色与权限来源；缺省是当前租户的成员角色（`FlyAccounts` 自己的 `GuardAccess`）。
     pub fn with_access(mut self, access: impl GuardAccess) -> Self {
         self.access = Some(SharedGuardAccess::new(access));
         self.assemble();
@@ -56,23 +74,21 @@ impl FlyDatabaseAccountPlugin {
     /// 账户 guard 已推进 `AuthPlugin` 后无法再改，builder 每次从零件重建，调用顺序因此不影响结果。
     fn assemble(&mut self) {
         let validator = self.accounts().clone();
+        let access = self
+            .access
+            .clone()
+            .unwrap_or_else(|| SharedGuardAccess::new(validator.clone()));
         let auth = match self.accounts().guard() {
-            None => {
-                let auth = AuthPlugin::new().with_database(validator).with_sessions();
-                match &self.access {
-                    Some(access) => auth.with_access(access.clone()),
-                    None => auth,
-                }
-            }
-            Some(name) => {
-                let account = AuthGuard::from(name.clone())
+            None => AuthPlugin::new()
+                .with_database(validator)
+                .with_sessions()
+                .with_access(access),
+            Some(name) => AuthPlugin::new().guard(
+                AuthGuard::from(name.clone())
                     .with_database(validator)
-                    .with_sessions();
-                AuthPlugin::new().guard(match &self.access {
-                    Some(access) => account.with_access(access.clone()),
-                    None => account,
-                })
-            }
+                    .with_sessions()
+                    .with_access(access),
+            ),
         };
         self.auth = self.guards.iter().cloned().fold(auth, AuthPlugin::guard);
     }
@@ -111,7 +127,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
     /// session store 由本 plugin 自带，按类型即可判定；`plugins_with` 下的预检因此与 start 同一结论。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
-            return Err(PluginError::message("FlyAccountPlugin::database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs `livecell-fly-seaorm` together with any `seaorm-*` feature, because `livecell-fly-seaorm` alone does not export kxed::plugins::seaorm"));
+            return Err(PluginError::message("FlyAccountPlugin::seaorm and FlyAccountPlugin::database require SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs `livecell-fly-seaorm` together with any `seaorm-*` feature, because `livecell-fly-seaorm` alone does not export kxed::plugins::seaorm"));
         }
         FlyAccountPlugin::check_type_config(probe)?;
         if probe.configured("session.backend")?
@@ -124,6 +140,9 @@ impl Plugin for FlyDatabaseAccountPlugin {
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
+        if self.builds_service {
+            seaorm::totp_key(&*probe.config::<FlyAccountConfig>()?)?;
+        }
         self.session.check_config(probe)?;
         self.auth.check_config(probe)?;
         self.routes.check_config(probe)
@@ -139,9 +158,16 @@ impl Plugin for FlyDatabaseAccountPlugin {
     }
 
     async fn start(&mut self, context: PluginRun) -> PluginResult {
+        if self.builds_service {
+            seaorm::install_service(self.accounts(), &context)?;
+        }
         self.session.start(context.clone()).await?;
         self.auth.start(context.clone()).await?;
-        self.routes.start(context).await
+        self.routes.start(context.clone()).await?;
+        match self.panels.take() {
+            Some(panels) => seaorm::register_panels(panels, self.accounts(), &context),
+            None => Ok(()),
+        }
     }
 
     async fn ready(&mut self, context: PluginRun) -> PluginResult {

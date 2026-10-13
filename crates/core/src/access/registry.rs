@@ -185,7 +185,7 @@ impl GuardAccessRegistry {
         if logged.insert(guard.clone()) {
             tracing::warn!(
                 guard = %guard,
-                "guard has no GuardAccess source, so it has no roles or permissions and every require_role or require_permission is denied; register one with AuthPlugin::with_access or AuthGuard::with_access, or with FlyAccountPlugin::database(..).with_access when that entry owns authentication"
+                "guard has no GuardAccess source, so it has no roles or permissions and every require_role or require_permission is denied; register one with AuthPlugin::with_access or AuthGuard::with_access, or with FlyAccountPlugin::seaorm(..).with_access when that entry owns authentication"
             );
         }
     }

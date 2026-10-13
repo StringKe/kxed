@@ -10,6 +10,8 @@ mod lifecycle;
 mod panel_access;
 mod public_paths;
 mod revocation;
+#[cfg(feature = "fly-database")]
+mod seaorm;
 mod service;
 mod source;
 mod states;

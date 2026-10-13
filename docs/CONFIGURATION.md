@@ -93,7 +93,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - plugin 在 `start` 里经 `http_transform` 合入的路由与经 `WsRoutes` 登记的 WebSocket 路由。它们与应用路由同路径冲突、占用保留路径，以及 WebSocket 路由挂进 HTTP graph 时与同路径 HTTP 路由的冲突，都由 `start` 判定：应用路由与某个 plugin 的路由同路径时，预检通过而 start 失败。只有 plugin 登记了 WebSocket 路由时，单独的 `server.websocket.bind` 是否与其他监听重复也由 `start` 判定。
 - 端口被本机其他进程占用，或 `0.0.0.0` 与具体 IP 的同端口能否共存（随平台与 socket 选项而定），要真正绑定才知道，由 `start` 判定。
 - 只按类型声明（`App::plugins_with` 的闭包构造或 `App::declare_plugin` 声明）、没有实例的 plugin 的 `Plugin::check_config` 与进程内实现面，见 [要连库才能构造的 plugin](#要连库才能构造的-plugin)。不连外部服务的 plugin（如 `LivecellPlugin`、`SecurityPlugin`）直接用 `App::plugin` 注册，它们的实例级判定就留在预检里。
-- 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin`，或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，而 `FlyAccounts::new` 需要已连库的 `AccountService`，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。改账户前缀或这两个键后，在能连库的环境里正式启动一次确认。
+- 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin` 或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。直接注册的 `FlyAccountPlugin::seaorm` 有实例，预检同样判定。
 - `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
 - 没有任何取值的 plugin section 框架不校验，由读取它的 plugin 判定；应用自己的 section 不在此列，总是校验。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
@@ -154,7 +154,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 预检不执行闭包，按元组里的类型做 Livecell 转发判定并执行各类型的 `Plugin::check_type_config`；`start` 在配置校验通过后、Fabric 启动前按注册顺序执行闭包，闭包返回错误时不启动任何 plugin，错误原样返回。闭包里的 plugin 在预检时没有实例，依赖构造参数的 `Plugin::check_config` 与进程内实现面留到 `start` 判定：例如 `AuthPlugin` 只有 `with_sessions` 的实例才要求 HTTP-only 的 `path=/` cookie，`SqlSessionStore` 与 `SqlAuthStore` 要连上库才知道是不是内存 SQLite。
 
-`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 教程的接线](FLY-GUIDE.md#接线)。
+`App::declare_plugin::<P>()` 是更底层的按类型声明，`start` 要求每个声明都有 `App::plugin` 或 `App::plugins_with` 注册的实例，否则在启动 plugin 之前失败。写法见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
 只由配置构造、不做 I/O 的业务依赖用 `App::provide_with(|config| Ok(config.config::<MailConfig>()?.mailer()))` 注入：闭包同步执行，预检与 start 各执行一次，错误进报告的 `error:` 行，报错带 `App::provide_with` 的调用位置。同一类型提供两次、或与框架自带的 state 同类型时，预检报出与 `start` 相同的 `plugin state .. is provided by both ..`；plugin 在启动时提供的 state 与之重复的情形只由 `start` 判定。
 
@@ -424,6 +424,8 @@ ConfigLoader::with_default
 | `auth.jwt.secret` | `KXED__AUTH__JWT__SECRET` | 空；单个 HS256 密钥（标准 base64，`SecretString`，Debug 与报错脱敏）的简写，只服务一个 `auth.jwt.issuers`，`AuthPlugin::new()` 不需要其他代码即可验签。与 `auth.jwt.keys` 同时设置时启动失败，报 `jwt.secret and jwt.keys are both set; keep jwt.secret for a single HS256 key, or move it into jwt.keys for RS256 and key rotation`；RS256 等非对称算法、多个 issuer 与密钥轮换写 `auth.jwt.keys`。`auth.jwt.enabled = true` 时要求 `secret` 或 `keys`，以及 `issuers` 与 `audiences`，其余 JWT 键见 [认证配置](AUTH.md#配置) |
 | `auth.guards.<guard>.stateful` | `KXED__AUTH__GUARDS__<GUARD>__STATEFUL__*` | 该 guard 的认证配置，整体覆盖 `auth.stateful` |
 | `auth.stateful.*` | `KXED__AUTH__STATEFUL__*` | token、session 有效期、闲置超时、容量、操作期限、清理预算和撤销保留期见 [认证配置](AUTH.md#配置) |
+| `fly.accounts.totp_key` | `KXED__FLY__ACCOUNTS__TOTP_KEY` | 无默认值；`FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符，全部进程与前后各次启动取同一个值；缺失或格式不对时 `config check` 预检与启动都失败，报错不回显取值；`database` 入口与 `new` 入口不读 |
+| `fly.accounts.totp_issuer` | `KXED__FLY__ACCOUNTS__TOTP_ISSUER` | `kxed`；验证器 App 里显示的服务名，不能为空、不含控制字符 |
 | `fly.accounts.challenge_ttl` | `KXED__FLY__ACCOUNTS__CHALLENGE_TTL` | `5m`；第二因素挑战有效期，范围 `30s`..=`15m` |
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`；原生账户 POST body 上限，范围 1024..=65536 bytes |
 | `fly.accounts.max_credential_bytes` | `KXED__FLY__ACCOUNTS__MAX_CREDENTIAL_BYTES` | `1024`；单项凭据上限，范围 64..=4096 bytes，且不得超过 `max_form_bytes / 10` |
@@ -592,6 +594,6 @@ seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不�
 
 请求体上限由两层决定，生效值取较小者。`server.http.max_body_bytes`（默认 `2097152`）对全部路由生效，`Json`、`Bytes`、`String`、`Form` extractor 与直接读 `Body` 流的 handler 都受它约束。注册 SecurityPlugin 后，`security.body_limit_bytes`（默认 `2097152`）在内层再约束一次。Livecell 单文件上传上限 `LivecellLimits::max_upload_bytes` 默认 2MiB。这两个值任一小于它时 `LivecellPlugin` 在 build 失败；上传上限是实例的构造参数，注册了 `LivecellPlugin` 实例时 `config check` 预检用同一判定以 78 退出，只经 `App::declare_plugin` 声明时由 build 判定；`server.http.max_body_bytes` 的错误只报键名，不报取值。三者的默认值都是 2MiB，同时注册 SecurityPlugin 与 LivecellPlugin 并都用默认值时直接通过。要上传超过 2MiB 的文件时，把三个值一起调大，入口代理的上限也同步调大：仓库的 NGINX 模板写 `client_max_body_size 2m`，Kubernetes Ingress 写 `nginx.ingress.kubernetes.io/proxy-body-size: "2m"`（ingress-nginx 默认 1m），见 [Kubernetes 部署](../deploy/k8s/README.md#ingresshttp-和-websocketl4-用-service)。
 
-Fly 账户配置只由已注册的 `FlyAccountPlugin`，或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。
+Fly 账户配置只由已注册的 `FlyAccountPlugin`，或 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。
 
-示例应用的配置段由示例自己认领，例如 [fly-tenant](../examples/fly-tenant/README.md) 的 `fly_tenant.totp_key`（`KXED__FLY_TENANT__TOTP_KEY`，64 个十六进制字符）与 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，至少 12 个字符）：`fly_tenant.totp_key` 没有默认值，缺失时 fail-closed；`fly_tenant.seed_password` 只有示例的 `seed` 命令读，不设时服务进程与其余命令照常运行，`seed` 以 64 退出；报错都不回显值；数据库用 `database.url`（`KXED__DATABASE__URL`）。
+示例应用的配置段由示例自己认领，例如 [fly-tenant](../examples/fly-tenant/README.md) 的 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，至少 12 个字符）：只有示例的 `seed` 命令读，不设时服务进程与其余命令照常运行，`seed` 以 64 退出，报错不回显值；TOTP 密钥是 Fly 入口的 `fly.accounts.totp_key`，数据库用 `database.url`（`KXED__DATABASE__URL`）。

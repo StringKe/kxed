@@ -158,7 +158,9 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
     ("ObjectStorePlugin::with_stores", "livecell-one-way"),
     ("LivecellAppCtx::require", "livecell-one-way"),
     ("LivecellAppCtx::get", "livecell-one-way"),
+    ("FlyAccounts::admin", "fly-require-admin"),
     ("account_error_of", "livecell-one-way"),
+    ("KXED__FLY_TENANT__TOTP_KEY", "fly-seaorm-entry"),
 ];
 
 /// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。

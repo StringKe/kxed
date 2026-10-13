@@ -9,7 +9,6 @@ mod tests;
 
 use crate::db::Db;
 use form::{amount_field, draft, reference_field, title_field};
-use kxed::plugins::livecell::fly::seaorm::SeaOrmAccountService;
 use kxed::plugins::livecell::fly::{
     ResourceAccess, ResourceContract, ResourceError, ResourceOperation,
 };
@@ -17,6 +16,7 @@ use kxed::plugins::livecell::sdui::{
     cell_text, record_loader, Infolist, Record, RecordError, RecordPage, Records, Schema, Table,
     TableQuery, TableState, TextColumn, TextEntry, Viewer,
 };
+use kxed::plugins::livecell::FlyAccounts;
 use kxed::serde_json::{json, Value};
 use std::sync::Arc;
 use store::{Scope, Store};
@@ -24,11 +24,11 @@ use store::{Scope, Store};
 #[derive(Clone)]
 pub struct Orders {
     store: Store,
-    accounts: Arc<SeaOrmAccountService>,
+    accounts: Arc<FlyAccounts>,
 }
 
 impl Orders {
-    pub fn new(db: Db, accounts: Arc<SeaOrmAccountService>) -> Result<Self, ResourceError> {
+    pub fn new(db: Db, accounts: Arc<FlyAccounts>) -> Result<Self, ResourceError> {
         Ok(Self {
             store: Store::new(db, accounts.clone())?,
             accounts,

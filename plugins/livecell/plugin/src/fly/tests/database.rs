@@ -43,10 +43,7 @@ async fn the_database_entry_requires_the_seaorm_plugin() {
         .err()
         .expect("boot must fail without a database")
         .to_string();
-    assert!(
-        message.contains("FlyAccountPlugin::database requires SeaOrmPlugin"),
-        "{message}"
-    );
+    assert!(message.contains("require SeaOrmPlugin"), "{message}");
     assert!(message.contains("`seaorm-*`"), "{message}");
 }
 
@@ -97,13 +94,13 @@ async fn a_failure_after_the_stores_started_rolls_back_and_the_accounts_boot_aga
 }
 
 #[tokio::test]
-async fn a_configured_session_backend_fails_closed_before_any_table_is_created() {
+async fn a_configured_redis_session_backend_fails_closed_before_any_table_is_created() {
     let message = harness(accounts())
-        .config_override("session.backend", "memory")
+        .config_override("session.backend", "redis")
         .boot()
         .await
         .err()
-        .expect("session.backend memory must fail")
+        .expect("session.backend redis must fail")
         .to_string();
     assert!(message.contains("session.backend"), "{message}");
 }

@@ -9,7 +9,7 @@ use kxed_plugin_auth::{
     AuthError, AuthKind, AuthSessionValidator, AuthSessions, StoredAuthSession, UnavailableCause,
 };
 use kxed_plugin_session::Session;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 pub(super) const PENDING_KEY: &str = "fly.challenge";
 pub(super) const NOTICE_KEY: &str = "fly.notice";
@@ -21,17 +21,26 @@ pub(super) struct Installed {
     pub trusts_forwarded: bool,
 }
 
+/// 账户句柄：账户路由的前缀与登录后的落点、所属 guard 与账户 service。克隆共享同一份状态。
 #[derive(Clone)]
 pub struct FlyAccounts {
     base: Arc<str>,
     home: Arc<str>,
     guard: Option<GuardName>,
-    pub(super) service: SharedAccountService,
+    /// `FlyAccountPlugin::seaorm` 到 start 才有连接，service 在那时填入；`new` 构造时立即填入。
+    service: Arc<OnceLock<SharedAccountService>>,
     installed: Arc<RwLock<Option<Arc<Installed>>>>,
 }
 
 impl FlyAccounts {
+    /// `base` 是站内账户路由前缀，`home` 是登录后的站内路径，可以含一个完整的 `{tenant}` 路径段。
     pub fn new(base: &str, home: &str, service: impl AccountService) -> Result<Self, String> {
+        let accounts = Self::deferred(base, home)?;
+        accounts.provide_service(service)?;
+        Ok(accounts)
+    }
+
+    pub(super) fn deferred(base: &str, home: &str) -> Result<Self, String> {
         if !safe_path(base)
             || base == "/"
             || base.contains(['{', '}'])
@@ -58,9 +67,23 @@ impl FlyAccounts {
             base: Arc::from(base),
             home: Arc::from(home),
             guard: None,
-            service: SharedAccountService::new(service),
+            service: Arc::new(OnceLock::new()),
             installed: Arc::new(RwLock::new(None)),
         })
+    }
+
+    pub(super) fn provide_service(&self, service: impl AccountService) -> Result<(), String> {
+        self.service
+            .set(SharedAccountService::new(service))
+            .map_err(|_| {
+                "the Fly account service is already set; a FlyAccountPlugin starts once per process"
+                    .to_string()
+            })
+    }
+
+    /// service 未填入只发生在 start 之前，按存储不可用处理。
+    pub(super) fn service(&self) -> Result<&SharedAccountService, AccountError> {
+        self.service.get().ok_or(AccountError::Unavailable)
     }
 
     /// 账户属于哪套用户体系；省略时为 `auth.default_guard`。
@@ -110,16 +133,36 @@ impl FlyAccounts {
         Ok(())
     }
 
-    /// 账户 service 的管理面；`fly` 运维命令经它开户与管理成员。
-    pub fn admin(&self) -> Option<FlyAdmin<'_>> {
-        self.service.admin().map(FlyAdmin::from)
+    /// 账户 service 的管理面，命令与 handler 里直接 `?`：`fly` 运维命令经它开户与管理成员。
+    /// 没有管理面的 service 返回 422，文案指向带管理面的参考实现。
+    pub fn require_admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
+        let service = self.service().map_err(super::account_error_of)?;
+        service.admin().map(FlyAdmin::from).ok_or_else(|| {
+            kxed_core::AppErr::unprocessable("the AccountService in use has no admin operations; FlyAccountPlugin::seaorm(..) provides them")
+        })
     }
 
-    /// 命令与 handler 里直接 `?` 的写法：没有管理面的 service 返回 422，文案指向带管理面的参考实现。
-    pub fn require_admin(&self) -> Result<FlyAdmin<'_>, kxed_core::AppErr> {
-        self.admin().ok_or_else(|| {
-            kxed_core::AppErr::unprocessable("the AccountService in use has no admin operations; FlyAccountPlugin::database(..) with SeaOrmAccountService provides them")
-        })
+    /// 当前租户里这个 viewer 的成员角色，每次调用都重读成员表；没选租户、不是成员或 service 没有管理面时为 `None`。
+    /// 业务 service 据此判定租户内的权限，`require_role` 用的 `Grants` 也来自这里。
+    pub async fn member_role(&self, viewer: &Viewer) -> Result<Option<String>, AccountError> {
+        self.role_of(viewer.subject(), viewer.tenant()).await
+    }
+
+    pub(super) async fn role_of(
+        &self,
+        subject: Option<&str>,
+        tenant: Option<&str>,
+    ) -> Result<Option<String>, AccountError> {
+        let (Some(user), Some(tenant)) = (
+            subject.and_then(|subject| subject.parse::<i64>().ok()),
+            tenant,
+        ) else {
+            return Ok(None);
+        };
+        match self.service()?.admin() {
+            Some(admin) => admin.role(user, tenant).await,
+            None => Ok(None),
+        }
     }
 
     pub fn path(&self, action: &str) -> String {
@@ -179,10 +222,14 @@ impl AuthSessionValidator for FlyAccounts {
             return Ok(false);
         };
         let viewer = crate::assembly::viewer(Some(&session.identity()?));
-        self.service
+        let unavailable = |error: AccountError| {
+            AuthError::unavailable_by(UnavailableCause::ValidatorFailed, error)
+        };
+        self.service()
+            .map_err(unavailable)?
             .session_valid(&viewer, stamp)
             .await
-            .map_err(|error| AuthError::unavailable_by(UnavailableCause::ValidatorFailed, error))
+            .map_err(unavailable)
     }
 }
 
@@ -205,7 +252,8 @@ impl PanelAccess for FlyAccounts {
         {
             return Ok(false);
         }
-        self.service
+        self.service()
+            .map_err(|error| error.to_string())?
             .allows(panel, viewer, path)
             .await
             .map_err(|error| error.to_string())
@@ -224,13 +272,10 @@ impl PanelAccess for FlyAccounts {
         {
             return Ok(vec![false; paths.len()]);
         }
-        authorize_bounded(
-            paths
-                .iter()
-                .map(|path| self.service.allows(panel, viewer, path)),
-        )
-        .await
-        .map_err(|error| error.to_string())
+        let service = self.service().map_err(|error| error.to_string())?;
+        authorize_bounded(paths.iter().map(|path| service.allows(panel, viewer, path)))
+            .await
+            .map_err(|error| error.to_string())
     }
 }
 
