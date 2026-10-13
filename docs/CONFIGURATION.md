@@ -610,4 +610,4 @@ seed 启动期只校验 hostname/IP、括号 IPv6 与非零端口，boot 也不�
 
 Fly 账户配置只由已注册的 `FlyAccountPlugin`，或 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 读取；它要求 SessionPlugin 的 `session.cookie.http_only=true` 和 `session.cookie.path="/"`。账户路由和 service 由应用构造，合同见 [Fly](FLY.md#账户与会话)。Task 数据源与恢复语义见 [Task 存储协议](../capabilities/task/STORAGE.md)，选择由应用决定，不随进程数量自动切换。Livecell 的转发和恢复语义见 [runtime 合同](LIVECELL.md)。
 
-示例应用的配置段由示例自己认领，例如 [fly-tenant](../examples/fly-tenant/README.md) 的 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，至少 12 个字符）：只有示例的 `seed` 命令读，不设时服务进程与其余命令照常运行，`seed` 以 64 退出，报错不回显值；TOTP 密钥是 Fly 入口的 `fly.accounts.totp_key`，数据库用 `database.url`（`KXED__DATABASE__URL`）。
+示例应用的配置段由示例自己认领，例如 [fly-tenant](../examples/fly-tenant/README.md) 的 `fly_tenant.seed_password`（`KXED__FLY_TENANT__SEED_PASSWORD`，至少 12 个字符）：只有 `db seed` 读，不设时服务进程与其余命令照常运行，`db seed` 以 64 退出，报错不回显值；TOTP 密钥是 Fly 入口的 `fly.accounts.totp_key`，数据库用 `database.url`（`KXED__DATABASE__URL`）。

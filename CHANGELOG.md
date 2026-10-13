@@ -238,6 +238,10 @@
 
 ### 新增
 
+- `kxed-plugin-seaorm`：`PaginateJson` 给 `Entity::find()` 链加 `paginate_json`、`cursor_json`、`cursor_json_desc`，直接返回 `Collection`；游标的列数或列值类型与排序列不符是 400 `invalid_page`；fuzz target `seaorm_keyset_cursor`。见 [SeaORM plugin 的分页](plugins/seaorm/README.md#分页)。
+- `kxed-plugin-seaorm`：新增 `Seeder` 与 `SeaOrmPlugin::seed`，命令 `db seed [--class <NAME>]`；一次运行里的 seeder 共用一个写事务，任一失败全部回滚，服务进程启动不执行。见 [Seeder](plugins/seaorm/README.md#seeder)。
+- `kxed-plugin-seaorm`：新增 `migrate reset`、`migrate refresh [--seed]`、`migrate fresh [--seed]` 与 `SeaOrmMigrations::reset`、`fresh`；`fresh` 在迁移锁下删除不带 `kxed_` 前缀的表、视图与 PostgreSQL enum 类型后重跑迁移，框架表不受影响。
+- `kxed-plugin-seaorm` 新增 `testing` feature（facade 的 `testing` 带上它）：`Factory` 与 `factory::<F>()` 造测试数据，`TestDatabase` 给 PostgreSQL、MySQL 与 TiDB 上的每个测试一个独立库并在丢弃时删除。见 [测试数据](plugins/seaorm/README.md#测试数据)。
 - Task 队列运行期控制 `TaskService::{pause_queue, pause_queue_for, resume_queue, set_queue_concurrency, queue_states}` 与命令 `task queue pause|resume|list`；按键互斥 `Submit::exclusive`、`ExclusiveMode`（进入 prelude）、`#[task(exclusive = "..{field}..")]`、`TaskSpec::exclusive_key`；维护状态 `TaskService::{maintenance, set_maintenance}`；设了重试却没有 `dead_letter`、或重试策略不是 `idempotent()` 档的 Task 声明在 `config check` 与启动时 warn。见 [SPEC 死信、优先级与队列分组](docs/SPEC.md#711-死信优先级与队列分组)。
 - 校验文案按字段覆盖与字段显示名：`I18nPlugin` 改写 `Valid<..>` 的字段文案时，每种候选语言依次查应用目录的 `validation-<rule>--<field>`、应用目录的 `validation-<rule>`、内置的 `validation-<rule>`；`$field` 与 `matches` 的 `$other` 先查应用目录的 `field-<field>` 显示名，查不到用原始字段路径。字段路径规整为 key 时 `.` 换成 `-`、`[0]`、`[key]` 下标去掉（`items[0].name` -> `items-name`）。响应体的 `violations[].field` 与 `params` 不变。见 [校验文案](plugins/i18n/README.md#校验文案)。
 - 应用级加解密与签名：`ctx.crypto()`（AES-256-GCM）、`ctx.signer()`（`sign_url`、`sign_token`、`verify_token`）、路由 layer `require_signature()`、handler 参数 `Cookies`（signed 与 private 变体），密钥来自 `app.key`，轮换用 `app.previous_keys`，绝对地址按 `app.url`；prelude 新增 `Cookie`、`Cookies`、`require_signature`；fuzz target `app_signed_token`。见 [SPEC 加密与签名](docs/SPEC.md#加密与签名)。
@@ -461,7 +465,7 @@
 - `routes --path` 保留可能包含该路径的 mount 行，`routes --json` 新增 `unexpanded_mounts`，文本模式在表后加一行 note 列出没展开的 mount。
 - `stat` 的 Cron 一段整体受 `tasks.storage.startup_timeout` 约束，超时显示为与积压、死信相同的超时提示。
 - `#[derive(ConfigSection)]` 把 secret 字段的 `#[serde(alias)]` 一并登记，`config show` 对按别名写的值显示 `<redacted>`；`#[arg]` 的 `conflicts_with`、`requires` 写错目标字段时，报错点出所写的属性。
-- fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `kxed-fly-tenant seed` 写入，服务进程启动不再写账户。
+- fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `DemoSeeder` 经 `kxed-fly-tenant db seed` 写入（新库先 `migrate up`），服务进程启动不再写账户。
 - `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
 - `CachePlugin` 的后端选择与 Redis 无界 TTL 判定移进 `check_type_config`，经 `plugins_with` 或 `declare_plugin` 声明时 `config check` 预检与启动给出同一结论。
 - `auth prune` 按 guard 的 `auth.stateful.cleanup_batch_size` 分块删除，每块一个事务、各自计一次 `operation_timeout`，每次运行仍至多 10000 条。
@@ -651,7 +655,7 @@
 
 ### 仓库
 
-- `examples/fly-tenant` 的 `fly_tenant.seed_password` 改为只有 `seed` 命令必填，不设时服务进程与其余命令照常运行。
+- `examples/fly-tenant` 的 `fly_tenant.seed_password` 改为只有 `db seed` 必填，不设时服务进程与其余命令照常运行。
 - 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 是入口脚本 `examples/full-backend/entrypoint.sh`，按 binary 的分发规则判定：没有命令词或命令词是 `serve` 时带着命令行的全局选项预检再启动（`serve --env <name>` 与 `--env <name>` 都按所选环境预检），其余参数直接执行，`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录、环境文件与沙箱属性执行命令，`deploy-static` 核对它与 `kxed.service` 逐项相同；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。container smoke 加运维命令与 `--env` 启动的断言。
 - `deploy/ec2/kxed-command.sh` 改为同时带 `systemd-run` 的 `--pty` 与 `--pipe`：stdio 全是终端时命令在自己的伪终端上运行；有重定向或管道时照旧原样继承。`fly user create`、`fly user password` 与 `fly totp import` 的提示本身不依赖控制终端，`--pty` 是脚本一层另加的。`deploy-static` 核对两个开关都在；已经复制了这个脚本的应用把 `exec systemd-run` 一行同步过去。依据是 `systemd-run` 手册，提示与脚本两层都没有在 systemd 主机上实测，见 [已知问题](docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)。
 - 运维命令的合同只留一份：启动档改写的键、命令进程里各调用的结局（新增 Cache、限流计数与内存对象存储三行）与官方命令在进程内存储上拒绝的条件移到 [SPEC 第 2.1 节](docs/SPEC.md#21-命令进程)，教程与 PLUGIN 改成链接；退出码各取值只在 SPEC 第 2 节的表里。`docs/README.md` 的细节归属表登记这两组识别文本。

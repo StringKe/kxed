@@ -1,0 +1,5 @@
+#![no_main]
+
+libfuzzer_sys::fuzz_target!(|data: &[u8]| {
+    kxed_plugin_seaorm::fuzz_entry::keyset_cursor(data);
+});

@@ -37,6 +37,7 @@ bin = [
     { name = "sdui_query_text", path = "fuzz_targets/sdui_query_text.rs", test = false, doc = false, bench = false },
     { name = "sdui_rich_text", path = "fuzz_targets/sdui_rich_text.rs", test = false, doc = false, bench = false },
     { name = "sdui_table_cursor", path = "fuzz_targets/sdui_table_cursor.rs", test = false, doc = false, bench = false },
+    { name = "seaorm_keyset_cursor", path = "fuzz_targets/seaorm_keyset_cursor.rs", test = false, doc = false, bench = false },
     { name = "session_record", path = "fuzz_targets/session_record.rs", test = false, doc = false, bench = false },
     { name = "task_control_wire", path = "fuzz_targets/task_control_wire.rs", test = false, doc = false, bench = false },
     { name = "task_cron_and_ids", path = "fuzz_targets/task_cron_and_ids.rs", test = false, doc = false, bench = false },
@@ -68,6 +69,7 @@ node_stat = 70000
 presence_peer_frame = 70000
 resident_wire = 70000
 sdui_table_cursor = 20000
+seaorm_keyset_cursor = 20000
 session_record = 20000
 task_remote_request = 70000
 task_stored_record = 70000
@@ -85,6 +87,7 @@ kxed-livecell-fly = { path = "../plugins/livecell/fly", features = ["fuzz"] }
 kxed-livecell-sdui = { path = "../plugins/livecell/sdui", features = ["fuzz"] }
 kxed-plugin-auth = { path = "../plugins/auth", features = ["fuzz"] }
 kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz", "fly"] }
+kxed-plugin-seaorm = { path = "../plugins/seaorm", default-features = false, features = ["fuzz", "sqlite"] }
 kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
 kxed-plugin-session = { path = "../plugins/session" }
 kxed-presence = { path = "../capabilities/presence", features = ["fuzz"] }

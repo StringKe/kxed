@@ -67,6 +67,7 @@ pub struct SeaOrmPlugin {
     keepalive: Option<Keepalive>,
     #[cfg(feature = "migration")]
     migration: Option<(crate::MigrationLock, crate::migration::MigrationOps)>,
+    pub(crate) seeders: Vec<crate::seed::Registered>,
 }
 
 impl SeaOrmPlugin {
@@ -97,24 +98,18 @@ impl SeaOrmPlugin {
         }
     }
 
-    #[cfg(feature = "migration")]
-    fn provide_migrations(
+    /// 迁移与 seeder 都拿着已发布的连接：服务进程与命令进程都发布，命令据此执行。
+    fn provide_registered(
         &self,
         ctx: &PluginRun,
         connection: Arc<DatabaseConnection>,
     ) -> PluginResult<Arc<DatabaseConnection>> {
+        #[cfg(feature = "migration")]
         if let Some((lock, ops)) = self.migration.clone() {
             ctx.provide(crate::SeaOrmMigrations::new(connection.clone(), lock, ops))?;
         }
-        Ok(connection)
-    }
-
-    #[cfg(not(feature = "migration"))]
-    fn provide_migrations(
-        &self,
-        _ctx: &PluginRun,
-        connection: Arc<DatabaseConnection>,
-    ) -> PluginResult<Arc<DatabaseConnection>> {
+        let seeders = crate::Seeders::new(connection.clone(), self.seeders.clone());
+        ctx.provide(seeders)?;
         Ok(connection)
     }
 }
@@ -211,7 +206,7 @@ impl Plugin for SeaOrmPlugin {
                 process_local,
             })
             .and_then(|_| ctx.provide(connection.clone()))
-            .and_then(|connection| self.provide_migrations(&ctx, connection));
+            .and_then(|connection| self.provide_registered(&ctx, connection));
         let connection = match provided {
             Ok(connection) => connection,
             Err(error) => {

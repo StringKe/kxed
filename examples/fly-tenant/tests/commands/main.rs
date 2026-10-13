@@ -15,7 +15,7 @@ const TOTP_KEY: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b
 const PASSWORD: &str = "erin-opens-an-account";
 const SEED_PASSWORD: (&str, &str) = ("KXED__FLY_TENANT__SEED_PASSWORD", "correct-horse-battery");
 
-/// 种子密码只有 `seed` 用：其余命令在没有它的环境里运行，继承来的同名变量先清掉。
+/// 种子密码只有 `db seed` 用：其余命令在没有它的环境里运行，继承来的同名变量先清掉。
 fn app(directory: &Path, args: &[&str], stdin: &str) -> Output {
     spawn(directory, args, stdin, &[])
 }
@@ -63,20 +63,25 @@ fn migrated() -> TempDir {
     directory
 }
 
-/// 演示租户与四个账户；`seed` 自己先迁移。
+const DB_SEED: [&str; 3] = ["db", "seed", "--force"];
+
+/// 演示租户与四个账户：命令进程不自动迁移，先 `migrate up` 再 `db seed`。
 fn seeded() -> TempDir {
-    let directory = tempfile::tempdir().expect("tempdir");
-    let seed = ["seed", "--json"];
+    let directory = migrated();
+    let seed = ["db", "seed", "--force", "--json"];
     let seeded = json(&spawn(directory.path(), &seed, "", &[SEED_PASSWORD]));
-    assert_eq!(seeded["accounts"], 4, "{seeded}");
+    assert_eq!(seeded[0]["seeder"], "DemoSeeder", "{seeded}");
     directory
 }
 
-/// 没有种子密码时只有 `seed` 按用法错误拒绝，什么也不写；其余用例里的命令都在没有它的环境里运行。
+/// 没有种子密码时只有 `db seed` 按用法错误拒绝，什么也不写；其余用例里的命令都在没有它的环境里运行。
+/// 它是破坏性命令：没有终端时不带 `--force` 同样以 64 拒绝，seeder 没有执行。
 #[test]
-fn only_seed_needs_the_seed_password() {
+fn only_db_seed_needs_the_seed_password() {
     let directory = tempfile::tempdir().expect("tempdir");
-    refused(&app(directory.path(), &["seed"], ""), 64, "seed_password");
+    refused(&app(directory.path(), &DB_SEED, ""), 64, "seed_password");
+    let unconfirmed = spawn(directory.path(), &["db", "seed"], "", &[SEED_PASSWORD]);
+    refused(&unconfirmed, 64, "--force");
     let pending = statuses(directory.path());
     assert!(
         pending.iter().all(|status| status == "pending"),
@@ -219,6 +224,6 @@ fn an_in_memory_database_refuses_migrate_fly_and_seed() {
         let output = spawn(directory.path(), args, stdin, &[memory]);
         refused(&output, 69, "process-local");
     }
-    let seed = spawn(directory.path(), &["seed"], "", &[memory, SEED_PASSWORD]);
+    let seed = spawn(directory.path(), &DB_SEED, "", &[memory, SEED_PASSWORD]);
     refused(&seed, 69, "process-local");
 }

@@ -260,10 +260,14 @@ pub mod seaorm {
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
     pub use kxed_plugin_seaorm::sea_orm_migration::async_trait::async_trait;
+    /// 测试用的 `Factory` 与 `TestDatabase`。
+    #[cfg(feature = "testing")]
+    #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+    pub use kxed_plugin_seaorm::testing;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, AppCtxDatabase,
         DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause,
-        SeaOrmPlugin, SqlDialect, SqliteJournalMode,
+        PaginateJson, SeaOrmPlugin, Seed, Seeder, Seeders, SqlDialect, SqliteJournalMode,
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

@@ -15,7 +15,7 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 
 ## 种子数据
 
-演示数据由示例自己的 `seed` 命令写入，它先执行待执行迁移，再经账户管理面建两个租户与四个账户：
+演示数据由 `src/seed.rs` 的 `DemoSeeder` 写入。它用 `SeaOrmPlugin::seed::<DemoSeeder>()` 登记，由 `db seed` 命令执行，经账户管理面建两个租户与四个账户：
 
 | 账户 | 租户 | 角色 | 第二因素 |
 | --- | --- | --- | --- |
@@ -24,15 +24,15 @@ Fly 多租户后台的完整接线，是 `cargo xtask fly-cluster` 的被测应�
 | `carol` | globex | admin | 无 |
 | `dave` | acme | member | TOTP，固定种子 `DAVE_TOTP_SECRET` |
 
-四个账户的密码都来自 `fly_tenant.seed_password`（环境变量 `KXED__FLY_TENANT__SEED_PASSWORD`），长度至少 12 个字符。这个键只有 `seed` 命令读：只在运行 `seed` 的那一次设它，服务进程与其余命令不需要，没设时 `seed` 以 64 退出。源码里没有密码，门禁每轮随机生成一个。
+四个账户的密码都来自 `fly_tenant.seed_password`（环境变量 `KXED__FLY_TENANT__SEED_PASSWORD`），长度至少 12 个字符。这个键只有 `db seed` 读：只在运行 `db seed` 的那一次设它，服务进程与其余命令不需要，没设时 `db seed` 以 64 退出。源码里没有密码，门禁每轮随机生成一个。
 
 dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他账户在账户页启用 TOTP 时由 `begin_totp` 随机生成密钥与 8 个恢复码，恢复码格式为 `xxxxx-xxxxx-xxxxx-xxxxx`。
 
-`seed` 可以重复执行。已存在的账户不会被重新哈希，运行期改过的安全戳与 TOTP 状态也不会被覆盖。服务进程启动时只迁移、不写数据，没有运行过 `seed` 的库里没有任何账户。
+`db seed` 是破坏性命令，终端上要确认，脚本里带 `--force`。它不迁移，新库上先运行 `migrate up`。它可以重复执行：已存在的账户不会被重新哈希，运行期改过的安全戳与 TOTP 状态也不会被覆盖。服务进程启动时只迁移、不写数据，没有运行过 `db seed` 的库里没有任何账户。命令的规则见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder)。
 
 ## 运维命令
 
-注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 `seed`。`fly tenant create` 遇到已存在且名字相同的租户时输出 `changed: false`；名字不同以 1 退出，不改名：
+注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。`fly tenant create` 遇到已存在且名字相同的租户时输出 `changed: false`；名字不同以 1 退出，不改名：
 
 ```bash
 target/debug/kxed-fly-tenant fly tenant create initech "Initech"
@@ -62,7 +62,7 @@ target/debug/kxed-fly-tenant fly user disable bob
 账户由 `FlyAccountPlugin::seaorm`（`kxed` 的 `livecell-fly-seaorm` feature）一个入口接好，它在 start 时构造框架的参考实现 `SeaOrmAccountService`。密码哈希、三维登录限流、TOTP 密钥加密与恢复码的规则见 [`docs/FLY.md`](../../docs/FLY.md#参考实现-seaormaccountservice)。示例只做三件事：
 
 - 注册 `SeaOrmPlugin::new().migrate::<Migrator>(lock)`：它按 `database.url` 建连接池，按 `database.health_check_*` 探测，业务池占满时用复查池确认数据库仍能应答，连续失败达到阈值时 `/readyz` 返回 503，停机时按关停预算关池。`src/db/` 的 `Migrator` 先列 `SeaOrmAccountService::migrations()` 的账户表，再列订单表，服务进程启动时由 `SeaOrmPlugin` 在迁移锁下执行。几个进程同时启动时，只有取得迁移锁的进程建表，其余进程拿到锁时看到迁移已经记录。各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
-- `seed` 命令用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
+- `DemoSeeder` 用管理面写入种子租户、账户与成员关系，dave 的 TOTP 种子经 `import_totp` 导入。
 - 订单的 `Scope` 每次经 `FlyAccounts::member_role` 重新读取成员角色。
 
 认证记录与 cookie session 由 `FlyAccountPlugin::seaorm` 存进同一个数据库，它在 start 时建 `kxed_auth_*` 与 `kxed_session_records` 表，表结构与过期清理见 [Session](../../plugins/session/README.md) 与 [认证合同](../../docs/AUTH.md#存储与生命周期)。
@@ -91,11 +91,12 @@ test -f /tmp/kxed-fly-tenant.totp-key || openssl rand -hex 32 > /tmp/kxed-fly-te
 cargo build --locked -p kxed-example-fly-tenant
 export KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc'
 export KXED__FLY__ACCOUNTS__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)"
-KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-fly-tenant seed
+target/debug/kxed-fly-tenant migrate up
+KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-fly-tenant db seed
 target/debug/kxed-fly-tenant
 ```
 
-`seed` 迁移并写入种子账户，只在新库上需要运行一次，种子密码只给这一条命令；最后一条启动服务。
+`migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只给 `db seed`；最后一条启动服务。
 
 配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了 `sqlite_journal_mode = "wal"` 与连接池大小；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。`KXED__FLY__ACCOUNTS__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
 
@@ -109,7 +110,7 @@ target/debug/kxed-fly-tenant
 
 多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY__ACCOUNTS__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis`（缺省 `memory` 不随注册的 plugin 改变）。session 由 `FlyAccountPlugin::seaorm` 存在共享库里，示例没有注册 `CachePlugin`，这两项不用改。
 
-`database.url` 与 `fly.accounts.totp_key` 没有默认值，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `seed` 命令要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。缺省值留空的原因：
+`database.url` 与 `fly.accounts.totp_key` 没有默认值，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。缺省值留空的原因：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据；把它做成每个进程的必填项，又会让服务进程一直带着一个用不到的凭据。
@@ -121,8 +122,8 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 
 - `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、`totp_key`）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
-- `src/seed.rs`：`seed` 命令，写入种子租户、账户与成员关系；`FlyAccounts::require_admin()` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
-- `tests/commands/`：`migrate`（含 `migrate down`）、`seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝与没有种子密码时的 `seed`。
+- `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`FlyAccounts::require_admin()` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
+- `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。
 - `src/orders/`：订单 `ResourceContract`，数据操作写成 `async fn`，校验与提交面由 `form()` 派生。
   - `store.rs`：全部带租户与行级条件的 SQL；SeaORM 的 `DbErr` 经 `From<DbErr> for ResourceError` 直接 `?`，约束冲突、记录缺失、确定未执行与结果未知分别显示。
   - `form.rs`：表单字段与服务端二次校验，不合格的字段以 `ResourceError::invalid(..).on_field(..)` 退回表单。

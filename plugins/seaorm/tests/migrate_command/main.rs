@@ -1,7 +1,9 @@
-//! `migrate status/up/down` 经登记的 `CommandDecl` 解析与执行：命令进程启动时不自动迁移，并发 `up` 在迁移锁下串行。
+//! `migrate` 与 `db seed` 命令经登记的 `CommandDecl` 解析与执行：命令进程启动时不自动迁移，并发 `up` 在迁移锁下串行。
 #![cfg(all(feature = "sqlite", feature = "migration"))]
 
+mod reset;
 mod rollback;
+mod seed;
 
 use kxed_core::command::{
     command_decls, owner_of, Cell, CommandDecl, CommandProcess, CommandTier, Output, ParsedArgs,
@@ -155,12 +157,16 @@ async fn tables(manager: &PluginManager, name: &str) -> i64 {
 }
 
 #[test]
-fn the_commands_belong_to_the_seaorm_plugin_and_only_down_is_destructive() {
+fn the_commands_belong_to_the_seaorm_plugin_and_every_writer_but_up_is_destructive() {
     let owner = [owner_of::<SeaOrmPlugin>()];
     for (path, destructive) in [
         (["migrate", "status"], false),
         (["migrate", "up"], false),
         (["migrate", "down"], true),
+        (["migrate", "reset"], true),
+        (["migrate", "refresh"], true),
+        (["migrate", "fresh"], true),
+        (["db", "seed"], true),
     ] {
         let decl = decl(&path);
         assert_eq!(decl.tier, CommandTier::Boot, "{path:?}");

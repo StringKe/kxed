@@ -1,5 +1,6 @@
 //! 多进程同时启动时串行执行业务表迁移，各后端的取锁方式与边界见 `README.md` 的「业务表迁移」。
 
+mod fresh;
 mod ops;
 mod rollback;
 

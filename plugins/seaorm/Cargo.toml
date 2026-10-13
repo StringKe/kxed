@@ -17,6 +17,8 @@ migration = ["dep:sea-orm-migration"]
 with-rust_decimal = ["sea-orm/with-rust_decimal"]
 with-time = ["sea-orm/with-time"]
 stream = ["sea-orm/stream"]
+testing = ["tokio/rt"]
+fuzz = []
 
 [dependencies]
 humantime-serde = { workspace = true, default-features = true }
@@ -30,7 +32,7 @@ serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
 # 只为编译期引用补丁标记：根 Cargo.toml 的 [patch.crates-io] 漏掉 third_party/sqlx-core 时编译失败。
 sqlx-core = { workspace = true, optional = true }
-tokio = { workspace = true, default-features = true, features = ["time"] }
+tokio = { workspace = true, default-features = true, features = ["sync", "time"] }
 tracing = { workspace = true, default-features = true }
 
 [dev-dependencies]

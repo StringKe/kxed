@@ -31,7 +31,11 @@ async fn main() -> kxed::Result<()> {
         .config(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))
         .plugin(SecurityPlugin::new())
         .plugin(livecell)
-        .plugin(SeaOrmPlugin::new().migrate::<db::Migrator>(db::lock()))
+        .plugin(
+            SeaOrmPlugin::new()
+                .migrate::<db::Migrator>(db::lock())
+                .seed::<seed::DemoSeeder>(),
+        )
         .plugin(accounts)
         .run()
         .await

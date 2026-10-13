@@ -90,7 +90,7 @@ Create `src/notes.rs` with five handlers:
 ```rust
 use crate::note;
 use kxed::http::extract::Valid;
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, PaginatorTrait, QueryOrder, QuerySelect};
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, QueryOrder};
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -117,9 +117,7 @@ pub(crate) struct NoteInput {
 pub(crate) async fn index(ctx: AppCtx, page: PageQuery) -> Result<Collection<NoteView>, AppErr> {
     let db = ctx.db()?;
     let notes = note::Entity::find().order_by_asc(note::Column::Id);
-    let total = notes.clone().count(&*db).await?;
-    let rows = notes.offset(page.offset()).limit(page.per_page()).all(&*db).await?;
-    Ok(Collection::paged(rows, total, &page).map(NoteView::from))
+    Ok(notes.paginate_json(&*db, &page).await?.map(NoteView::from))
 }
 
 pub(crate) async fn show(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<NoteView>, AppErr> {
@@ -324,8 +322,12 @@ Expected output:
 |---|---|
 | `php artisan make:migration`, `up` and `down` | a struct implementing `MigrationTrait`, listed in `Migrator::migrations()` |
 | `php artisan migrate`, `migrate:status`, `migrate:rollback` | runs automatically at startup; by hand `cargo run -- migrate up`, `migrate status`, `migrate down` |
+| `migrate:reset`, `migrate:refresh`, `migrate:fresh`, optionally with `--seed` | `cargo run -- migrate reset`, `migrate refresh`, `migrate fresh`, also with `--seed`; `fresh` leaves the framework tables prefixed `kxed_` alone |
 | Eloquent model | a `DeriveEntityModel` entity, written through `ActiveModel` |
-| `Note::paginate(10)` | take a `PageQuery` parameter, fetch with `count` plus `offset` and `limit`, and return `Collection::paged(rows, total, &page)` |
+| `Note::paginate(10)`, `cursorPaginate(10)` | take a `PageQuery` or `CursorQuery` parameter and end the `find()` chain with `.paginate_json(&*db, &page)` or `.cursor_json(&*db, &query, [..])` to get a `Collection` |
+| Seeders and `php artisan db:seed` | implement `Seeder`, register it with `SeaOrmPlugin::new().seed::<DemoSeeder>()`, run `cargo run -- db seed` |
+| Model factories | `Factory` and `factory::<UserFactory>().count(50).create(&db)` behind the `testing` feature |
+| `RefreshDatabase` | an in-memory SQLite database is new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found` on `None` |
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
@@ -345,9 +347,9 @@ A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` converts t
 
 - `find` is the shared "fetch one row by id, or 404" for show and update; update turns the fetched row into an `ActiveModel` and only writes the columns that were `Set`.
 - `destroy` uses the affected row count to tell whether the row existed, so a second delete gets 404.
-- The `PageQuery` parameter of `index` reads `?page=&per_page=`; `per_page` defaults to 15 with a ceiling of 100, and out-of-range values are 400 `invalid_page`. `count` takes the total under the same conditions, `offset(page.offset())` and `limit(page.per_page())` fetch the page, `Collection::paged` builds `{data, meta, links}`, and `map` turns entities into `NoteView`.
+- The `PageQuery` parameter of `index` reads `?page=&per_page=`; `per_page` defaults to 15 with a ceiling of 100, and out-of-range values are 400 `invalid_page`. `paginate_json` counts the rows under the same conditions, fetches the page and returns a `Collection` of `{data, meta, links}`, and `map` turns entities into `NoteView`. The query must carry its own `order_by`.
 
-Responses use `NoteView` instead of serializing the entity, so an internal column added to the table does not leak into the API. Deep pages on a large table make `OFFSET` slow; switch to keyset pagination on a `(sort column, id)` cursor with `CursorQuery` and `Collection::cursored`, see [list pagination in the HTTP guide](02-http.md#list-pagination).
+Responses use `NoteView` instead of serializing the entity, so an internal column added to the table does not leak into the API. Deep pages on a large table make `OFFSET` slow; change the parameter to `CursorQuery` and end the chain with `.cursor_json_desc(&*db, &query, [note::Column::Id])`. It paginates by keyset on the given columns, whose combination must be unique, usually the sort column plus the primary key; see [pagination in the SeaORM plugin](../../../plugins/seaorm/README.md#分页).
 
 ## Request body validation
 
@@ -361,8 +363,14 @@ Query string and path parameter parse failures are 400 `invalid_query` and `inva
 
 The roles come from `Roles` in `src/auth.rs`: it implements `GuardAccess`, returns `Grants` for an identity, and is registered with `with_access` on `AuthPlugin`. Login, revocation, rate limiting and storing tokens in a shared database are in [Authentication](13-auth.md); `MemoryAuthStore` only suits a single process.
 
+## Demo data and test data
+
+Write demo and development data as a `Seeder`: implement `async fn run(seed: &Seed<'_>)`, take the write transaction of the run with `seed.db().await?`, and register it with `SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>()`. `cargo run -- db seed` runs the seeders in registration order, and when one fails everything written in that run is rolled back; `cargo run -- migrate fresh --seed` drops the application tables, applies the migrations again and seeds, which suits a development database whose migrations were edited. A serving process never runs seeders.
+
+Tests use the `testing` feature of `kxed`: `factory::<NoteFactory>().count(20).create(&db)` builds rows from `Factory::definition(n)`, where `n` is a sequence number that does not repeat within the process. An in-memory SQLite database is already new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test, you pass `database.url()` to the app under test as `database.url`, and dropping the value drops the database. Details are in [Seeder](../../../plugins/seaorm/README.md#seeder) and [test data](../../../plugins/seaorm/README.md#测试数据) of the SeaORM plugin.
+
 ## Reference
 
 - [SeaORM plugin](../../../plugins/seaorm/README.md): connection pool, health probe and business table migrations
-- [Operations commands](09-commands.md): `migrate status`, `migrate up` and `migrate down`
+- [Operations commands](09-commands.md): the `migrate` commands and `db seed`
 - [plugin-stack example](../../../examples/plugin-stack/README.md): CRUD with audit columns and tests

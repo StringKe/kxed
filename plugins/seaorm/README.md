@@ -1,6 +1,6 @@
 # kxed-plugin-seaorm
 
-`kxed-plugin-seaorm` 是官方 SeaORM connection pool plugin，管理 startup、health probe 与 graceful close，并通过 `#[audit]` 为业务实体提供审计列与软删除。
+`kxed-plugin-seaorm` 是官方 SeaORM connection pool plugin，管理 startup、health probe 与 graceful close，并通过 `#[audit]` 为业务实体提供审计列与软删除。日常开发用到的数据工具也在这里：迁移命令、[JSON 列表分页](#分页)、[Seeder](#seeder) 与[测试数据](#测试数据)。
 
 ```toml
 [dependencies]
@@ -118,17 +118,31 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 
 建业务表的写法是在注册时登记迁移：`SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`。服务进程的 `start` 连库、检测方言之后、发布 `DatabaseConnection` 之前串行执行迁移，迁移失败即启动失败并关池，应用代码不会拿到缺表的连接。
 
-应用 binary 的命令进程（`./app <command>`）启动 plugin 时不自动迁移，迁移交给三条命令，它们与服务进程的自动迁移用同一把锁：
+应用 binary 的命令进程（`./app <command>`）启动 plugin 时不自动迁移，迁移交给下面的命令，它们与服务进程的自动迁移用同一把锁。后四条是破坏性命令，终端上要确认，非交互环境要带 `--force`：
 
 | 命令 | 作用 |
 |---|---|
 | `migrate status` | 列出全部迁移与状态（`applied`、`pending`），只读，不建 `seaql_migrations` 表 |
 | `migrate up [--steps <n>]` | 执行最早的 n 个待执行迁移，缺省全部，列出本次执行的迁移 |
-| `migrate down [--steps <n>]` | 从最近执行的迁移开始回滚 n 个，缺省 1，列出本次回滚的迁移；破坏性命令，非交互环境要带 `--force` |
+| `migrate down [--steps <n>]` | 从最近执行的迁移开始回滚 n 个，缺省 1，列出本次回滚的迁移 |
+| `migrate reset` | 回滚全部已执行的迁移，等于步数取全部的 `migrate down` |
+| `migrate refresh [--seed]` | 先 `migrate reset` 再 `migrate up`，逐行列出 `rolled back` 与 `migrated` 的迁移 |
+| `migrate fresh [--seed]` | 不经 `down`：删掉业务表后执行全部迁移，列出 `migrated` 的迁移 |
+
+`--seed` 在迁移完成后执行登记的 [Seeder](#seeder)，输出多出 `seeded` 行；没有登记 seeder 时命令在确认提示之前拒绝，不会先删表。迁移成功而 seeder 失败时，命令照常列出已完成的步骤，再报告 seeder 的错误。
+
+`migrate reset` 与 `migrate refresh` 经 `MigrationTrait::down` 回滚，失败的报告方式与下文的 `migrate down` 相同。`migrate refresh` 的回滚与重新执行是先后两次取锁；回滚成功而重新执行失败时库停在已回滚状态，命令列出回滚掉的迁移后报错，修好迁移再运行 `migrate up`。
+
+`migrate fresh` 给改写过迁移或迁移没有 `down` 的开发库用。它在迁移锁下删除当前库（PostgreSQL 为当前 schema）里名字不以 `kxed_` 开头的全部表与视图，连同 `seaql_migrations` 与 PostgreSQL 的 enum 类型，再执行全部迁移：
+
+- 框架自己建的表都以 `kxed_` 开头且表名不可配置（Task 与 Cron 的 `kxed_task_*`、`kxed_cron_*`，`kxed_session_records`，`kxed_auth_*`），它们与其中的数据不受影响。排队中的 Task 仍会执行，引用了已删业务行的 Task 由应用自己处理。
+- 不属于 `Migrator` 的其他表同样被删。业务表不要以 `kxed_` 开头，否则 `fresh` 不删它，重跑迁移时建表失败。
+- PostgreSQL 与 SQLite 上删表与迁移在一个事务里，失败时整体回滚。MySQL 与 TiDB 的 DDL 隐式提交，失败时已删的表不恢复，修好后重新运行。
+- 这三条命令改的是全部进程共用的库。正在服务的进程会读到表不存在或数据清空，先停掉它们再运行。
 
 `migrate down` 只能回滚实现了 `MigrationTrait::down` 的迁移，`down` 由应用自己写，通常是删掉 `up` 建的表或列。没有实现 `down` 的迁移让命令以 1 退出，报 `migration <name> has no down()`（`--json` 的 code 是 `migration_no_down`）。回滚中途失败时，PostgreSQL 与 SQLite 把这一次回滚整体撤回；MySQL 与 TiDB 的 DDL 隐式提交，失败之前回滚掉的迁移保持已回滚，命令先列出它们，再报告失败的迁移。失败之后连迁移状态也读不出来时，命令不列表，在错误里写明留下了哪些回滚未知，先运行 `migrate status` 确认再重试；`RollbackError::state_unknown` 是同一件事。
 
-注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出（422，`--json` 的 code 是 `migration_not_registered`）。`database.url` 是 SQLite 内存库时三条命令以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`，`down` 失败时返回 `RollbackError`，其中有失败的迁移名与留在库里的已回滚迁移。
+注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，这些命令仍然出现，执行时报错并以 1 退出（422，`--json` 的 code 是 `migration_not_registered`）。`database.url` 是 SQLite 内存库时它们以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`、`reset` 与 `fresh`（refresh 是 `reset` 之后再 `up`），`down` 与 `reset` 失败时返回 `RollbackError`，其中有失败的迁移名与留在库里的已回滚迁移。
 
 `database.url` 是相对路径的 SQLite 文件（例如 `sqlite://app.sqlite?mode=rwc`）时按进程的工作目录解析。命令进程在另一个目录执行、该文件不存在时，`start` 不连库，以 69 退出并写出解析后的绝对路径，不新建一份空库；回到服务进程的工作目录执行，或把 URL 写成绝对路径。服务进程照常按 `mode=rwc` 建库。
 
@@ -140,7 +154,7 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 | MySQL、TiDB | 在迁移事务的同一条连接上 `GET_LOCK(<锁名>, <秒>)`，迁移后在这条连接上先结束事务再 `RELEASE_LOCK` | DDL 隐式提交，锁只保证串行、不保证原子，迁移要写成失败后可以重跑；TiDB 把等待上限限制在 1s 到 3600s |
 | SQLite | `SqliteTransactionMode::Immediate` 事务，第一个进程持有写锁 | 排队上限是连接的 `busy_timeout`（sqlx 默认 5s），不受 `MigrationLock::wait` 约束 |
 
-service 要拿着连接才能构造、所以在 `App::plugins_with` 的闭包里先用 `DatabaseConfig::connect` 建池的应用，把池交给 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`：迁移仍由 plugin 的 `start` 执行，服务进程自动迁移、命令进程不迁移，三条 `migrate` 命令照常可用。闭包在服务进程与每条启动档命令里都执行，里面不要调用 `migrate_serialized`，也不要写初始数据，否则 `./app stat` 这样的只读命令也会改表结构；初始数据写成迁移，或写成运维命令（Fly 账户用 [`fly` 命令](../../docs/FLY.md#账户运维命令)）。其他 package 提供的表（例如 `SeaOrmAccountService::migrations()` 返回的 Fly 账户表）并进应用自己的 `Migrator::migrations()`，与业务表在同一把锁下执行。
+service 要拿着连接才能构造、所以在 `App::plugins_with` 的闭包里先用 `DatabaseConfig::connect` 建池的应用，把池交给 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`：迁移仍由 plugin 的 `start` 执行，服务进程自动迁移、命令进程不迁移，`migrate` 命令照常可用。闭包在服务进程与每条启动档命令里都执行，里面不要调用 `migrate_serialized`，也不要写初始数据，否则 `./app stat` 这样的只读命令也会改表结构；每个环境都要有的初始数据写成迁移，演示与开发数据写成 [Seeder](#seeder)（Fly 账户另有 [`fly` 命令](../../docs/FLY.md#账户运维命令)）。其他 package 提供的表（例如 `SeaOrmAccountService::migrations()` 返回的 Fly 账户表）并进应用自己的 `Migrator::migrations()`，与业务表在同一把锁下执行。
 
 登记迁移的示例见 `examples/resident-sql/src/main.rs`。
 
@@ -162,6 +176,147 @@ async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
     migration.up::<Migrator>().await
 }
 ```
+
+## 分页
+
+`PaginateJson` 给 `Entity::find()` 链加三个收尾方法，把查询结果换成一页 `kxed_core::Collection<Model>`。参数 `PageQuery`、`CursorQuery` 与响应 `{data, meta, links}` 的合同见 [pagination](../../crates/core/src/handler/pagination/README.md)。筛选、权限与租户条件照常写在 `find()` 链上，分页只是最后一步。
+
+```rust
+use kxed_core::{AppCtx, AppErr, Collection, CursorQuery, PageQuery};
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, QueryOrder};
+use kxed_plugin_seaorm::{AppCtxDatabase, PaginateJson};
+
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
+#[sea_orm(table_name = "notes")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub title: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+async fn index(page: PageQuery, ctx: AppCtx) -> Result<Collection<Model>, AppErr> {
+    let db = ctx.db()?;
+    let notes = Entity::find().order_by_asc(Column::Id);
+    notes.paginate_json(&*db, &page).await
+}
+
+async fn feed(query: CursorQuery, ctx: AppCtx) -> Result<Collection<Model>, AppErr> {
+    let db = ctx.db()?;
+    Entity::find().cursor_json_desc(&*db, &query, [Column::Id]).await
+}
+# fn main() {}
+```
+
+| 方法 | 行为 |
+|---|---|
+| `paginate_json(db, &page)` | 页码分页：先数总数，再取 `page.offset()` 起的 `page.per_page()` 条；超过最后一页时不查数据，`data` 为空 |
+| `cursor_json(db, &query, by)` | 游标分页，按 `by` 升序；多取一条判断有没有下一页，不数总数 |
+| `cursor_json_desc(db, &query, by)` | 同上，按 `by` 降序，例如最新的在前 |
+
+- `paginate_json` 不替调用方排序：查询要自带 `order_by`，否则页与页之间的顺序不稳定。
+- `by` 是列的数组，组合必须唯一且各列非空，通常是排序列加主键，例如 `[Column::CreatedAt, Column::Id]`。查询自带的 `order_by` 被它替换。
+- 响应里的行是实体的 `Model`。要换成视图类型时接 `.map(NoteView::from)`，分页信息不变。
+- 游标来自客户端。`after` 的列数与 `by` 不同，或某个列值不是该列的字段类型（例如给 `i64` 主键传字符串、给时间列传不是 RFC 3339 的文本、传 `null`）时是 400 `invalid_page`，值不会进 SQL。`DateTime<Local>`、`Decimal` 与 JSON 字段不能做排序列，用它们时每个带 `after` 的请求都是 400。
+- 游标只是编码，不防篡改：换一个合法的游标只会从别的位置开始读同一条查询，能读到什么仍由 `find()` 链上的条件决定。
+
+SQLite 把时间列存成文本并按文本比较。游标里的时刻保留到纳秒并按写入时的同一格式绑定，所以翻页不重不漏；整体顺序是文本顺序，同一列里混用不同时区偏移的值时与时间顺序不一致，时间列统一用 `DateTimeUtc`。
+
+## Seeder
+
+演示与开发数据写成 `Seeder`，在注册时登记，由命令执行。服务进程启动时不执行 seeder，每个环境都必须有的数据写成迁移。
+
+```rust
+use kxed_core::AppErr;
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_seaorm::{SeaOrmPlugin, Seed, Seeder};
+
+struct DemoSeeder;
+
+impl Seeder for DemoSeeder {
+    async fn run(seed: &Seed<'_>) -> Result<(), AppErr> {
+        let db = seed.db().await?;
+        db.execute_unprepared("INSERT INTO notes (title) VALUES ('hello')")
+            .await?;
+        Ok(())
+    }
+}
+
+fn plugin() -> SeaOrmPlugin {
+    SeaOrmPlugin::new().seed::<DemoSeeder>()
+}
+# fn main() {}
+```
+
+| 命令 | 作用 |
+|---|---|
+| `db seed [--class <NAME>]` | 按登记顺序执行全部 seeder，列出执行过的 seeder；`--class` 只执行类型名（不含模块路径）为 `NAME` 的那个。破坏性命令，非交互环境要带 `--force` |
+| `migrate refresh --seed`、`migrate fresh --seed` | 迁移完成后执行全部 seeder，见[业务表迁移](#业务表迁移) |
+
+- `seed.db()` 是本次运行的写事务，第一次调用时开启（SQLite 为 `BEGIN IMMEDIATE`），一次运行里的全部 seeder 共用它。全部成功后提交；任一 seeder 返回错误时回滚，后面的 seeder 不再执行，命令以该错误退出，库里不留这次运行写的数据。
+- `seed.ctx()` 是命令进程的 `AppCtx`，用来读配置与取其他 plugin 的 state。经其他 service 写数据的 seeder（例如 `examples/fly-tenant/src/seed.rs` 经 Fly 账户管理面开户）不调用 `seed.db()`：那个 service 用自己的连接，不在这个事务里，回滚也撤不掉它；SQLite 上先开了写事务还会让它的写入一直等到超时。
+- 审计实体在 seeder 里照[写入规则](#写入规则)写：`ActiveModel::insert` 或 `audit::insert_many_stamped(models)?.exec(db)`。
+- 没有登记 seeder 时 `db seed` 报错并以 1 退出（422，`--json` 的 code 是 `seeder_not_registered`）；`--class` 的名字不存在时是 `seeder_not_found`，错误里列出已登记的名字。两种情况都在确认提示之前报出。`database.url` 是 SQLite 内存库时以 69 拒绝。
+- `db seed` 不迁移，新库上先运行 `migrate up`。代码里经 state `Seeders` 的 `run(ctx, None)` 执行同一条路径。
+
+seeder 没有进程内状态，N 个进程与一个进程的写法相同：它只在运行命令的那个进程里执行，写入的是全部进程共用的库。两个进程同时运行 `db seed` 时各有各的事务，框架不在它们之间加锁，能否重复执行由 seeder 自己保证：按唯一键先查后写，或依赖唯一约束让后到的那次失败回滚。
+
+## 测试数据
+
+`testing` feature（facade 的 `testing` feature 在开启 `seaorm-*` 时带上它）提供 `kxed_plugin_seaorm::testing`，只用于测试代码。
+
+`Factory` 给一个实体定义缺省数据，`factory::<F>()` 按它造数据：
+
+<!-- 不编译：需要 testing feature，user 实体由应用定义 -->
+```rust,ignore
+use kxed_plugin_seaorm::sea_orm::ActiveValue::Set;
+use kxed_plugin_seaorm::testing::{factory, Factory};
+
+struct UserFactory;
+
+impl Factory for UserFactory {
+    type Entity = user::Entity;
+
+    fn definition(n: u64) -> user::ActiveModel {
+        user::ActiveModel {
+            name: Set(format!("user-{n}")),
+            suspended: Set(false),
+            ..Default::default()
+        }
+    }
+}
+
+let users = factory::<UserFactory>()
+    .count(50)
+    .with(|user| user.suspended = Set(true))
+    .create(&db)
+    .await?;
+```
+
+- `definition(n)` 的 `n` 从 1 开始，在本进程的全部 factory 之间递增，不重复，用来拼用户名这类唯一列。它是进程内的计数：每个测试进程各从 1 开始，跨进程共用一个库时唯一列要另加区分。随机值由应用自己选库生成。
+- `count(n)` 缺省 1；`with` 在 `definition` 的结果上改字段，可以多次调用，按顺序应用到每一条。
+- `create(db)` 逐条 `ActiveModel::insert` 并返回写入后的 `Model`，审计实体因此照常盖章；`create_one(db)` 写一条；`make()` 只构造不写库。`db` 可以是连接或事务。
+
+`TestDatabase` 给 PostgreSQL、MySQL 与 TiDB 上的每个测试一个独立的库。SQLite 不需要它：`sqlite::memory:` 下每次启动都是一个新库，`start` 自动迁移。
+
+<!-- 不编译：需要 testing feature 与一个可以建库的数据库服务器 -->
+```rust,ignore
+use kxed_core::ConfigLoader;
+use kxed_plugin_seaorm::testing::TestDatabase;
+
+let database = TestDatabase::create(&admin_url).await?;
+let config = ConfigLoader::testing().with_override("database.url", database.url())?;
+// 用 config 启动被测应用：它连到这个空库，start 时自动迁移。
+```
+
+- `admin_url` 是有建库权限的 `postgres://`、`postgresql://` 或 `mysql://` 连接串，它自己指向的库不被改动。新库名是 `kxed_test_` 加 32 位十六进制，`url()` 只把连接串的库名换成它。
+- 值被丢弃时删库并等删除完成；PostgreSQL 用 `DROP DATABASE ... WITH (FORCE)`（13 及以上）断开还连着的连接。`drop_database().await` 显式删除并返回结果。测试进程被杀掉时库会留下，按 `kxed_test_` 前缀清理。
+- 环境变量 `KXED_TEST_KEEP_DATABASE` 设成非空值时丢弃不删库，用来查看失败用例留下的数据。
+- 隔离单位是库，不是事务：被测代码里的事务、`.within` 与 Task 领取的行为和生产相同。并行的测试与并行的测试进程各建各的库，互不可见。
 
 ## 审计实体
 
@@ -223,6 +378,9 @@ pub enum Relation {}
 
 ### 本地验证
 
-SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite,migration` 运行。PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），MySQL 与 TiDB 运行 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration --lib --test audit -- --ignored`，PostgreSQL 把 feature 参数换成 `--features postgres,migration`。`postgres` 是默认 feature，MySQL 系不关掉它时 PostgreSQL 专属用例会拿 MySQL URL 运行；`--lib` 带上归还检查、探测、启动取消、语句期限与并发迁移的真实库用例。设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
+- SQLite 场景用 `cargo test --locked -p kxed-plugin-seaorm --features sqlite,migration,testing` 运行，其中 `tests/migrate_command/` 是 `migrate` 与 `db seed` 命令，`tests/dev_data/` 是分页与 `Factory`。
+- PostgreSQL、MySQL 与 TiDB 场景是 ignored 测试：把 `KXED_SEAORM_TEST_DATABASE_URL` 指向隔离测试库（本机测试库与变量见 [贡献指南](../../CONTRIBUTING.md#本地测试服务)），MySQL 与 TiDB 运行 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration,testing --lib --test audit -- --ignored`，PostgreSQL 把 feature 参数换成 `--features postgres,migration,testing`。`postgres` 是默认 feature，MySQL 系不关掉它时 PostgreSQL 专属用例会拿 MySQL URL 运行。
+- `--lib` 带上归还检查、探测、启动取消、语句期限与并发迁移的真实库用例；`testing` feature 带上 `src/testing/` 里 `TestDatabase` 的隔离与删除、独立库上的 keyset 翻页与 `fresh`，这时 URL 的用户要有建库权限。
+- 设置 `KXED_SEAORM_TEST_DIALECT`（`Postgres`、`MySql` 或 `TiDb`）时测试先断言 `dialect` 检测结果与之相同。测试会删除并重建 `kxed_audit_posts`、`kxed_audit_tickets`、`kxed_audit_notes` 与 `kxed_audit_legacy`。
 
 API 文档在本地用 `cargo doc --locked -p kxed-plugin-seaorm --open` 生成。

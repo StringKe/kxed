@@ -1,11 +1,10 @@
-//! 演示数据：两个租户与四个账户，由 `seed` 命令经账户管理面写入。重复执行与多个进程同时执行都只落一份：
+//! 演示数据：两个租户与四个账户，由 `DemoSeeder` 经账户管理面写入，`db seed` 执行它。重复执行与多个进程同时执行都只落一份：
 //! 已存在的账户不重新哈希密码，也不覆盖运行期改过的安全戳与 TOTP 状态。
 
 use crate::config::FlyTenantConfig;
-use kxed::command::Record;
 use kxed::plugins::livecell::fly::account::NewAccount;
 use kxed::plugins::livecell::{FlyAccounts, FlyAdmin, USERNAME_TAKEN_CODE};
-use kxed::plugins::seaorm::{DatabaseCapability, SeaOrmMigrations};
+use kxed::plugins::seaorm::{Seed, Seeder};
 use kxed::prelude::*;
 
 /// dave 的固定 TOTP 种子只用于演示与 `cargo xtask fly-cluster`，真实账户的密钥由 `begin_totp` 随机生成。
@@ -21,34 +20,25 @@ pub const USERS: [(&str, &str, &str, &str); 4] = [
     ("dave", "Dave", "acme", "member"),
 ];
 
-/// 新库上一条命令就能登录：命令进程不自动迁移，这里先执行待执行迁移再写数据。
-#[derive(Command)]
-#[command(
-    name = "seed",
-    about = "Apply pending migrations, then write the demo tenants and accounts"
-)]
-pub struct Seed {}
+/// 在 `main.rs` 用 `SeaOrmPlugin::seed::<DemoSeeder>()` 登记，迁移之后运行 `db seed`。
+pub struct DemoSeeder;
 
-impl Command for Seed {
-    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+impl Seeder for DemoSeeder {
+    /// 账户管理面用自己的连接与事务，重复执行与并发执行由它收敛，所以这里不取 `seed.db()`：
+    /// 取了就会先占住 SQLite 的写锁，管理面的写入排在后面等到超时。
+    async fn run(seed: &Seed<'_>) -> Result<(), AppErr> {
+        let ctx = seed.ctx();
         let config = ctx.config::<FlyTenantConfig>()?;
         let password = config.seed_password.as_ref().ok_or_else(|| {
-            usage_error("seed needs fly_tenant.seed_password: set KXED__FLY_TENANT__SEED_PASSWORD for this command")
+            usage_error("db seed needs fly_tenant.seed_password: set KXED__FLY_TENANT__SEED_PASSWORD for this command")
         })?;
-        // 内存库上写进去的账户随命令进程一起消失，与 `migrate`、`fly` 命令同样拒绝。
-        DatabaseCapability::require_shared(ctx)?;
-        ctx.require_state::<SeaOrmMigrations>()?.up(None).await?;
         let accounts = ctx.require_state::<FlyAccounts>()?;
-        seed(accounts.require_admin()?, password.expose_secret()).await?;
-        Ok(Record::new()
-            .field("tenants", TENANTS.len())
-            .field("accounts", USERS.len())
-            .into())
+        demo_accounts(accounts.require_admin()?, password.expose_secret()).await
     }
 }
 
 /// 管理面的失败已经是带状态码的 `AppErr`，逐步 `?` 即可。账户都已存在时不会再哈希密码，所以长度先在这里核对。
-pub async fn seed(accounts: FlyAdmin<'_>, password: &str) -> Result<(), AppErr> {
+pub async fn demo_accounts(accounts: FlyAdmin<'_>, password: &str) -> Result<(), AppErr> {
     let min_chars = accounts.min_password_chars();
     if password.chars().count() < min_chars {
         return Err(AppErr::unprocessable(format!(
@@ -115,11 +105,11 @@ mod tests {
                     .password_params(params)
                     .unwrap();
                 let admin = FlyAdmin::from(AccountAdminRef::new(&accounts));
-                seed(admin, PASSWORD).await.unwrap();
+                demo_accounts(admin, PASSWORD).await.unwrap();
                 let alice = accounts.find_user("alice").await.unwrap();
-                seed(admin, PASSWORD).await.unwrap();
+                demo_accounts(admin, PASSWORD).await.unwrap();
                 assert_eq!(accounts.find_user("alice").await.unwrap(), alice);
-                assert!(seed(admin, "short").await.is_err());
+                assert!(demo_accounts(admin, "short").await.is_err());
                 for (username, _, tenant, role) in USERS {
                     let id = accounts.find_user(username).await.unwrap().unwrap();
                     assert_eq!(

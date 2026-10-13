@@ -90,7 +90,7 @@ impl MigrationTrait for CreateNotes {
 ```rust
 use crate::note;
 use kxed::http::extract::Valid;
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, PaginatorTrait, QueryOrder, QuerySelect};
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, QueryOrder};
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -117,9 +117,7 @@ pub(crate) struct NoteInput {
 pub(crate) async fn index(ctx: AppCtx, page: PageQuery) -> Result<Collection<NoteView>, AppErr> {
     let db = ctx.db()?;
     let notes = note::Entity::find().order_by_asc(note::Column::Id);
-    let total = notes.clone().count(&*db).await?;
-    let rows = notes.offset(page.offset()).limit(page.per_page()).all(&*db).await?;
-    Ok(Collection::paged(rows, total, &page).map(NoteView::from))
+    Ok(notes.paginate_json(&*db, &page).await?.map(NoteView::from))
 }
 
 pub(crate) async fn show(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<NoteView>, AppErr> {
@@ -324,8 +322,12 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 |---|---|
 | `php artisan make:migration`，`up` 与 `down` | 实现 `MigrationTrait` 的 struct，登记进 `Migrator::migrations()` |
 | `php artisan migrate`、`migrate:status`、`migrate:rollback` | 启动时自动执行；手动运行 `cargo run -- migrate up`、`migrate status`、`migrate down` |
+| `migrate:reset`、`migrate:refresh`、`migrate:fresh`，可带 `--seed` | `cargo run -- migrate reset`、`migrate refresh`、`migrate fresh`，同样可带 `--seed`；`fresh` 不动 `kxed_` 前缀的框架表 |
 | Eloquent model | `DeriveEntityModel` 实体，读写经 `ActiveModel` |
-| `Note::paginate(10)` | 参数写 `PageQuery`，`count` 加 `offset`、`limit` 取数，返回 `Collection::paged(rows, total, &page)` |
+| `Note::paginate(10)`、`cursorPaginate(10)` | 参数写 `PageQuery` 或 `CursorQuery`，`find()` 链以 `.paginate_json(&*db, &page)` 或 `.cursor_json(&*db, &query, [..])` 收尾，得到 `Collection` |
+| Seeder 与 `php artisan db:seed` | 实现 `Seeder`，注册时 `SeaOrmPlugin::new().seed::<DemoSeeder>()`，运行 `cargo run -- db seed` |
+| Model Factory | `testing` feature 下的 `Factory` 与 `factory::<UserFactory>().count(50).create(&db)` |
+| `RefreshDatabase` | SQLite 内存库每个测试一个新库；PostgreSQL 与 MySQL 用 `TestDatabase::create(&admin_url)` 每个测试建一个库 |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found` |
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
@@ -345,9 +347,9 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 - `find` 是 show、update 共用的「按 id 取一行，没有就 404」；update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
 - `destroy` 按受影响的行数判断这一行是否存在，删第二次得到 404。
-- `index` 的参数 `PageQuery` 读 `?page=&per_page=`，`per_page` 缺省 15、上限 100，越界是 400 `invalid_page`；`count` 取同一条件下的总数，`offset(page.offset())` 与 `limit(page.per_page())` 取本页，`Collection::paged` 组成 `{data, meta, links}`，`map` 把实体转成 `NoteView`。
+- `index` 的参数 `PageQuery` 读 `?page=&per_page=`，`per_page` 缺省 15、上限 100，越界是 400 `invalid_page`；`paginate_json` 先数同一条件下的总数，再取本页，返回 `{data, meta, links}` 的 `Collection`，`map` 把实体转成 `NoteView`。查询要自带 `order_by`。
 
-响应体用 `NoteView`，不直接序列化实体：表里加了内部字段时，接口不会跟着多输出一列。大表翻到很深的页时 `OFFSET` 变慢，改用 `CursorQuery` 与 `Collection::cursored` 按 `(排序列, id)` 做 keyset 分页，见 [HTTP 路由的列表分页](02-http.md#列表分页)。
+响应体用 `NoteView`，不直接序列化实体：表里加了内部字段时，接口不会跟着多输出一列。大表翻到很深的页时 `OFFSET` 变慢，把参数换成 `CursorQuery`，收尾换成 `.cursor_json_desc(&*db, &query, [note::Column::Id])`：它按给出的列做 keyset 分页，列的组合要唯一，通常是排序列加主键，见 [SeaORM plugin 的分页](../../plugins/seaorm/README.md#分页)。
 
 ## 请求体校验
 
@@ -361,8 +363,14 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 角色从 `src/auth.rs` 的 `Roles` 来：它实现 `GuardAccess`，按身份返回 `Grants`，在 `AuthPlugin` 上用 `with_access` 注册。登录、撤销、限流与把 token 存进共享数据库的写法见 [认证](13-auth.md)，`MemoryAuthStore` 只适合单进程。
 
+## 演示数据与测试数据
+
+演示与开发数据写成 `Seeder`：实现 `async fn run(seed: &Seed<'_>)`，用 `seed.db().await?` 取这次运行的写事务，注册时写 `SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>()`。`cargo run -- db seed` 按登记顺序执行，任一 seeder 失败时这次运行写的数据全部回滚；`cargo run -- migrate fresh --seed` 删掉业务表、重跑迁移再播种，适合改过迁移的开发库。服务进程启动时不执行 seeder。
+
+测试里用 `kxed` 的 `testing` feature：`factory::<NoteFactory>().count(20).create(&db)` 按 `Factory::definition(n)` 造数据，`n` 是进程内不重复的序号。SQLite 内存库下每个测试本来就是一个新库；PostgreSQL 与 MySQL 上用 `TestDatabase::create(&admin_url)` 给每个测试建一个库，把 `database.url()` 作为 `database.url` 交给被测应用，值被丢弃时删库。细节见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder) 与 [测试数据](../../plugins/seaorm/README.md#测试数据)。
+
 ## 参考
 
 - [SeaORM plugin](../../plugins/seaorm/README.md)：连接池、健康探测与业务表迁移
-- [运维命令](09-commands.md)：`migrate status`、`migrate up` 与 `migrate down`
+- [运维命令](09-commands.md)：`migrate` 各命令与 `db seed`
 - [plugin-stack 示例](../../examples/plugin-stack/README.md)：带审计列的 CRUD 与测试

@@ -15,6 +15,8 @@ pub(crate) struct MigrationOps {
         for<'a> fn(&'a DatabaseConnection, MigrationLock, Option<u32>) -> OpFuture<'a, Vec<String>>,
     pub(crate) down: for<'a> fn(&'a DatabaseConnection, MigrationLock, u32) -> DownFuture<'a>,
     pub(crate) status: for<'a> fn(&'a DatabaseConnection) -> OpFuture<'a, Vec<MigrationState>>,
+    pub(crate) fresh:
+        for<'a> fn(&'a DatabaseConnection, MigrationLock) -> OpFuture<'a, Vec<String>>,
 }
 
 impl MigrationOps {
@@ -23,8 +25,21 @@ impl MigrationOps {
             up: up::<M>,
             down: down::<M>,
             status: status::<M>,
+            fresh: fresh::<M>,
         }
     }
+}
+
+fn fresh<M: MigratorTrait + 'static>(
+    db: &DatabaseConnection,
+    lock: MigrationLock,
+) -> OpFuture<'_, Vec<String>> {
+    Box::pin(async move {
+        SerializedMigration::begin(db, lock)
+            .await?
+            .fresh::<M>()
+            .await
+    })
 }
 
 fn up<M: MigratorTrait + 'static>(
@@ -148,6 +163,20 @@ impl SeaOrmMigrations {
     /// 取锁、回滚或提交失败时返回 [`RollbackError`]，它指出失败的迁移与数据库里已经回滚的迁移。
     pub async fn down(&self, steps: u32) -> Result<Vec<String>, RollbackError> {
         (self.ops.down)(&self.connection, self.lock.clone(), steps).await
+    }
+
+    /// 回滚全部已执行的迁移，即步数取全部的 [`Self::down`]；之后再调用 [`Self::up`] 就是 `migrate refresh`。
+    /// # Errors
+    /// 与 [`Self::down`] 相同。
+    pub async fn reset(&self) -> Result<Vec<String>, RollbackError> {
+        self.down(u32::MAX).await
+    }
+
+    /// 不经 `down`：在迁移锁下删掉当前库里不带 `kxed_` 前缀（框架表的前缀）的表、视图与 PostgreSQL enum 类型，再执行全部迁移并返回它们的名字。
+    /// # Errors
+    /// 取锁、删表、迁移或提交失败时返回错误。PostgreSQL 与 SQLite 整体回滚；MySQL 与 TiDB 的 DDL 隐式提交，已删的表不恢复。
+    pub async fn fresh(&self) -> Result<Vec<String>, DbErr> {
+        (self.ops.fresh)(&self.connection, self.lock.clone()).await
     }
 }
 

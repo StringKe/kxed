@@ -2331,6 +2331,7 @@ dependencies = [
  "kxed-livecell-sdui",
  "kxed-plugin-auth",
  "kxed-plugin-livecell",
+ "kxed-plugin-seaorm",
  "kxed-plugin-security",
  "kxed-plugin-session",
  "kxed-presence",
@@ -2474,6 +2475,33 @@ dependencies = [
  "tokio",
  "tower-http",
  "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-seaorm"
+version = "0.1.0"
+dependencies = [
+ "humantime-serde",
+ "inventory",
+ "kxed-core",
+ "kxed-plugin-seaorm-macros",
+ "metrics",
+ "sea-orm",
+ "sea-orm-migration",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "kxed-plugin-seaorm-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
 ]
 
 [[package]]

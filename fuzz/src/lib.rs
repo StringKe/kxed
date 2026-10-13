@@ -70,6 +70,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("sdui_query_text", text::sdui_query_text),
     ("sdui_rich_text", sdui::sdui_rich_text),
     ("sdui_table_cursor", sdui::sdui_table_cursor),
+    (
+        "seaorm_keyset_cursor",
+        kxed_plugin_seaorm::fuzz_entry::keyset_cursor,
+    ),
     ("session_record", session::session_record),
     ("task_control_wire", kxed_task::fuzz_entry::control_wire),
     ("task_cron_and_ids", kxed_task::fuzz_entry::cron_and_ids),
@@ -88,6 +92,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(kxed_plugin_livecell::fuzz_entry::seeds());
     seeds.extend(kxed_livecell_fly::seaorm::fuzz_entry::seeds());
     seeds.extend(kxed_livecell_sdui::fuzz_entry::seeds());
+    seeds.extend(kxed_plugin_seaorm::fuzz_entry::seeds());
     seeds.extend(wire::seeds());
     seeds.extend(text::seeds());
     seeds.extend(edge::seeds());

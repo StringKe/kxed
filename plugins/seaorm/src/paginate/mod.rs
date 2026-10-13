@@ -1,0 +1,157 @@
+//! `Select` 上的 JSON 列表分页：页码分页数总数，游标分页按排序列做 keyset，响应外壳是 `kxed_core::Collection`。
+
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub mod fuzz_entry;
+mod keyset;
+
+use kxed_core::{AppErr, Collection, CursorQuery, PageQuery};
+use sea_orm::sea_query::SeaRc;
+use sea_orm::{
+    ConnectionTrait, EntityTrait, IdenStatic, Identity, PaginatorTrait, QuerySelect, Select,
+};
+use std::future::Future;
+
+/// `Entity::find()` 链的收尾：筛选、权限与租户条件照常写在前面，最后换成一页 [`Collection`]。
+/// ```
+/// use kxed_core::{AppErr, Collection, CursorQuery, PageQuery};
+/// use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, DatabaseConnection, QueryOrder};
+/// use kxed_plugin_seaorm::PaginateJson;
+///
+/// #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+/// #[sea_orm(table_name = "notes")]
+/// pub struct Model {
+///     #[sea_orm(primary_key)]
+///     pub id: i64,
+///     pub title: String,
+/// }
+/// #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+/// pub enum Relation {}
+/// impl ActiveModelBehavior for ActiveModel {}
+///
+/// async fn index(db: &DatabaseConnection, page: &PageQuery) -> Result<Collection<Model>, AppErr> {
+///     Entity::find().order_by_asc(Column::Id).paginate_json(db, page).await
+/// }
+/// async fn feed(db: &DatabaseConnection, query: &CursorQuery) -> Result<Collection<Model>, AppErr> {
+///     Entity::find().cursor_json_desc(db, query, [Column::Id]).await
+/// }
+/// ```
+pub trait PaginateJson<E: EntityTrait>: Sized {
+    /// 页码分页：先数总数，再取 `page.offset()` 起的 `page.per_page()` 条。查询要自带 `order_by`，否则页间顺序不稳定。
+    /// 超过最后一页时不查数据，`data` 为空。
+    fn paginate_json<C: ConnectionTrait>(
+        self,
+        db: &C,
+        page: &PageQuery,
+    ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
+
+    /// 游标分页，按 `by` 升序。`by` 的组合必须唯一且各列非空，通常是排序列加主键；查询自带的 `order_by` 被它替换。
+    /// `after` 的列数或列值与 `by` 的字段类型不符时是 400 `invalid_page`。
+    fn cursor_json<C: ConnectionTrait>(
+        self,
+        db: &C,
+        query: &CursorQuery,
+        by: impl IntoIterator<Item = E::Column> + Send,
+    ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
+
+    /// 与 [`Self::cursor_json`] 相同，按 `by` 降序，例如最新的在前。
+    fn cursor_json_desc<C: ConnectionTrait>(
+        self,
+        db: &C,
+        query: &CursorQuery,
+        by: impl IntoIterator<Item = E::Column> + Send,
+    ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
+}
+
+impl<E> PaginateJson<E> for Select<E>
+where
+    E: EntityTrait,
+    E::Model: Sync + 'static,
+{
+    async fn paginate_json<C: ConnectionTrait>(
+        self,
+        db: &C,
+        page: &PageQuery,
+    ) -> Result<Collection<E::Model>, AppErr> {
+        let total = self.clone().count(db).await?;
+        let rows = if page.offset() < total {
+            self.offset(page.offset())
+                .limit(page.per_page())
+                .all(db)
+                .await?
+        } else {
+            Vec::new()
+        };
+        Ok(Collection::paged(rows, total, page))
+    }
+
+    async fn cursor_json<C: ConnectionTrait>(
+        self,
+        db: &C,
+        query: &CursorQuery,
+        by: impl IntoIterator<Item = E::Column> + Send,
+    ) -> Result<Collection<E::Model>, AppErr> {
+        keyset_page(self, db, query, by.into_iter().collect(), false).await
+    }
+
+    async fn cursor_json_desc<C: ConnectionTrait>(
+        self,
+        db: &C,
+        query: &CursorQuery,
+        by: impl IntoIterator<Item = E::Column> + Send,
+    ) -> Result<Collection<E::Model>, AppErr> {
+        keyset_page(self, db, query, by.into_iter().collect(), true).await
+    }
+}
+
+async fn keyset_page<E, C>(
+    select: Select<E>,
+    db: &C,
+    query: &CursorQuery,
+    columns: Vec<E::Column>,
+    descending: bool,
+) -> Result<Collection<E::Model>, AppErr>
+where
+    E: EntityTrait,
+    E::Model: Sync + 'static,
+    C: ConnectionTrait,
+{
+    let Some(order) = identity(&columns) else {
+        return Err(AppErr::internal(
+            "cursor pagination needs at least one sort column",
+        ));
+    };
+    let after = query
+        .after()
+        .map(|cursor| keyset::boundary::<E>(cursor, &columns))
+        .transpose()?;
+    let mut cursor = select.cursor_by(order);
+    if descending {
+        cursor.desc();
+    }
+    if let Some(after) = after {
+        cursor.after(after);
+    }
+    // 多取一条只为判断还有没有下一页，不进响应。
+    let mut rows = cursor.first(query.limit() + 1).all(db).await?;
+    let limit = usize::try_from(query.limit()).unwrap_or(usize::MAX);
+    let more = rows.len() > limit;
+    rows.truncate(limit);
+    let next = rows
+        .last()
+        .filter(|_| more)
+        .map(|row| keyset::position::<E>(row, &columns));
+    Ok(Collection::cursored(rows, next, query))
+}
+
+/// SeaORM 的 `Cursor` 要求列与边界值是同一形状：一、二、三列各有专用变体，其余用 `Many`。
+fn identity<C: IdenStatic>(columns: &[C]) -> Option<Identity> {
+    let iden = |column: &C| SeaRc::new(*column);
+    Some(match columns {
+        [] => return None,
+        [one] => Identity::Unary(iden(one)),
+        [one, two] => Identity::Binary(iden(one), iden(two)),
+        [one, two, three] => Identity::Ternary(iden(one), iden(two), iden(three)),
+        many => Identity::Many(many.iter().map(iden).collect()),
+    })
+}

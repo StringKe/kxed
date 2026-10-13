@@ -32,7 +32,7 @@ impl MigrationTrait for OneWay {
 }
 
 /// 最近执行的 `tags` 可以回滚，更早的 `notes` 不可以。
-struct OldestOneWay;
+pub(crate) struct OldestOneWay;
 
 #[async_trait]
 impl MigratorTrait for OldestOneWay {

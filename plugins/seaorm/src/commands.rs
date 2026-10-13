@@ -1,4 +1,4 @@
-//! `migrate status/up/down`：注册了 `SeaOrmPlugin` 就出现，执行时使用 `SeaOrmPlugin::migrate` 登记的迁移。
+//! `migrate status/up/down/reset/refresh/fresh`：注册了 `SeaOrmPlugin` 就出现，执行时使用 `SeaOrmPlugin::migrate` 登记的迁移。
 
 use crate::{DatabaseCapability, RollbackError, SeaOrmMigrations, SeaOrmPlugin};
 use kxed_core::command::{Cell, Command, Output, Table};
@@ -78,6 +78,120 @@ impl Command for MigrateDown {
             Ok(names) => Ok(listed(names).empty("Nothing to roll back.").into()),
             Err(failure) => interrupted(failure),
         }
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "migrate reset",
+    plugin = SeaOrmPlugin,
+    destructive,
+    about = "Roll back every applied migration",
+    long_about = "The same as migrate down with a step count that covers every applied migration: each one needs MigrationTrait::down, and a failure is reported the same way."
+)]
+pub struct MigrateReset {}
+
+impl Command for MigrateReset {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        migrations(ctx).map(drop)
+    }
+
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        match migrations(ctx)?.reset().await {
+            Ok(names) => Ok(listed(names).empty("Nothing to roll back.").into()),
+            Err(failure) => interrupted(failure),
+        }
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "migrate refresh",
+    plugin = SeaOrmPlugin,
+    destructive,
+    about = "Roll back every applied migration, then apply all migrations again",
+    long_about = "Runs migrate reset and then migrate up, each under the migration lock. When the rollback succeeds and applying fails, the database stays rolled back: fix the migration and run migrate up."
+)]
+pub struct MigrateRefresh {
+    #[arg(help = "Run the registered seeders afterwards, like db seed")]
+    seed: bool,
+}
+
+impl Command for MigrateRefresh {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        rebuild_check(ctx, self.seed)
+    }
+
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let migrations = migrations(ctx)?;
+        let rolled_back = match migrations.reset().await {
+            Ok(names) => names,
+            Err(failure) => return interrupted(failure),
+        };
+        let undone = !rolled_back.is_empty();
+        let table = steps("rolled back", rolled_back, Table::new(["action", "name"]));
+        let table = match migrations.up(None).await {
+            Ok(names) => steps("migrated", names, table),
+            // 回滚已经落库：先列出它们，再报告重新执行的失败。
+            Err(error) if undone => return Ok(Output::from(table).interrupted(failed(error))),
+            Err(error) => return Err(failed(error)),
+        };
+        seeded(ctx, table, self.seed).await
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "migrate fresh",
+    plugin = SeaOrmPlugin,
+    destructive,
+    about = "Drop the application tables without running down(), then apply all migrations",
+    long_about = "Under the migration lock, drops every table and view in the current database or schema whose name does not start with kxed_ (the migration record table included), plus PostgreSQL enum types, then applies all migrations. Tables the framework creates all start with kxed_ and are kept. PostgreSQL and SQLite undo the whole run when it fails; MySQL and TiDB commit each DDL statement, so dropped tables stay dropped."
+)]
+pub struct MigrateFresh {
+    #[arg(help = "Run the registered seeders afterwards, like db seed")]
+    seed: bool,
+}
+
+impl Command for MigrateFresh {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        rebuild_check(ctx, self.seed)
+    }
+
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let names = migrations(ctx)?.fresh().await.map_err(failed)?;
+        let table = steps("migrated", names, Table::new(["action", "name"]));
+        seeded(ctx, table, self.seed).await
+    }
+}
+
+/// 没有 migrator、带 `--seed` 却没有 seeder，都在确认提示之前报出。
+fn rebuild_check(ctx: &AppCtx, seed: bool) -> Result<(), AppErr> {
+    migrations(ctx).map(drop)?;
+    if seed {
+        crate::seed::seeders(ctx)?.select(None)?;
+    }
+    Ok(())
+}
+
+fn steps(action: &'static str, names: Vec<String>, table: Table) -> Table {
+    names.into_iter().fold(table, |table, name| {
+        table.row([Cell::from(action), Cell::from(name)])
+    })
+}
+
+/// 迁移已经落库，seeder 的失败不把它们抹掉：先列出完成的步骤，再报告错误。
+async fn seeded(ctx: &AppCtx, table: Table, seed: bool) -> Result<Output, AppErr> {
+    let table = table.empty("Nothing to migrate.");
+    if !seed {
+        return Ok(table.into());
+    }
+    match crate::seed::seeders(ctx)?.run(ctx, None).await {
+        Ok(names) => {
+            let names = names.into_iter().map(str::to_owned).collect();
+            Ok(steps("seeded", names, table).into())
+        }
+        Err(error) => Ok(Output::from(table).interrupted(error)),
     }
 }
 

@@ -143,7 +143,8 @@ Plugins that are compiled in bring their own commands, each shown only when its 
 
 | Command | Plugin | Purpose |
 |---|---|---|
-| `migrate status`, `migrate up`, `migrate down` | `SeaOrmPlugin`, behind the `seaorm-migration` feature | List the migrations and their status, apply the pending ones, roll back the most recently applied ones; `migrate down` is destructive and rolls back only migrations that implement `down` |
+| `migrate status`, `migrate up`, `migrate down`, `migrate reset`, `migrate refresh`, `migrate fresh` | `SeaOrmPlugin`, behind the `seaorm-migration` feature | List the migrations and their status, apply the pending ones, roll back the most recently applied ones, roll back all of them, roll back all and apply again, drop the application tables and apply again; the last four are destructive, `down`, `reset` and `refresh` roll back only migrations that implement `down`, `fresh` leaves the framework tables prefixed `kxed_` alone, and `refresh` and `fresh` run the seeders afterwards with `--seed` |
+| `db seed` | `SeaOrmPlugin` | Run the seeders registered with `SeaOrmPlugin::seed` in registration order, or only one with `--class <NAME>`; destructive, and when a seeder fails everything written in that run is rolled back |
 | `search status` | `SearchPlugin` | Sync backlog, dead letters and latest import of each index |
 | `search dead list`, `search dead retry` | `SearchPlugin` | List the changes of an index that automatic retries gave up on page by page in id order (`--json` is `{items, next}`); `search dead retry <index> [--after <id>]` puts them back into the outbox to sync again, at most 10000 per run, and `--after <next>` continues when the result's `next` is not empty |
 | `search relay run` | `SearchPlugin` | Claims and processes one batch of outbox changes |

@@ -24,6 +24,12 @@ pub use crate::plugins::object_store::AppCtxObjectStore as _;
     feature = "seaorm-sqlite"
 ))]
 pub use crate::plugins::seaorm::AppCtxDatabase as _;
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+pub use crate::plugins::seaorm::PaginateJson as _;
 #[cfg(feature = "search")]
 pub use crate::plugins::search::AppCtxSearch as _;
 #[cfg(feature = "security")]

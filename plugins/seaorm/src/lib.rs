@@ -20,9 +20,14 @@ mod identity;
 mod memory;
 #[cfg(feature = "migration")]
 mod migration;
+mod paginate;
 mod plugin;
 mod relative;
 mod release;
+mod seed;
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub mod testing;
 
 pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, SqliteJournalMode};
@@ -36,6 +41,10 @@ pub use migration::{
     down_serialized, migrate_serialized, MigrationLock, MigrationState, RollbackError,
     SeaOrmMigrations, SerializedMigration,
 };
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub use paginate::fuzz_entry;
+pub use paginate::PaginateJson;
 pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
 pub use release::bound_release;
 pub use sea_orm;
@@ -44,6 +53,7 @@ pub use sea_orm::DatabaseConnection;
 #[cfg(feature = "migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
 pub use sea_orm_migration;
+pub use seed::{Seed, Seeder, Seeders};
 
 pub type DatabasePool = DatabaseConnection;
 
