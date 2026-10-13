@@ -24,8 +24,12 @@ impl StorageSection {
     }
 
     pub(super) fn backend(&self) -> Result<TaskStorageBackend, ConfigError> {
-        let scheme = self
-            .url
+        self.backend_at(&self.url)
+    }
+
+    /// `tasks.storage.url` 没写时 Task 存储与业务库同库，其余字段照常取 `tasks.storage`。
+    pub(super) fn backend_at(&self, url: &SecretString) -> Result<TaskStorageBackend, ConfigError> {
+        let scheme = url
             .expose_secret()
             .split_once("://")
             .map(|(scheme, _)| scheme);
@@ -34,7 +38,7 @@ impl StorageSection {
             {
                 return Ok(TaskStorageBackend::Redis(
                     kxed_task::storage::RedisTaskStoreConfig {
-                        url: self.url.clone(),
+                        url: url.clone(),
                         namespace: self.namespace.clone(),
                         max_connections: self.max_connections,
                         startup_timeout: self.startup_timeout,
@@ -50,7 +54,7 @@ impl StorageSection {
             ));
         }
         Ok(TaskStorageBackend::Sql(SqlTaskStoreConfig {
-            url: self.url.clone(),
+            url: url.clone(),
             namespace: self.namespace.clone(),
             max_connections: self.max_connections,
             startup_timeout: self.startup_timeout,
@@ -60,8 +64,14 @@ impl StorageSection {
     }
 
     pub(super) fn validate(&self) -> Result<(), ConfigError> {
-        let validation = match self.backend()? {
-            TaskStorageBackend::Sql(config) => config.validate(),
+        Self::validate_backend(self.backend()?)
+    }
+
+    pub(super) fn validate_backend(backend: TaskStorageBackend) -> Result<(), ConfigError> {
+        let validation = match backend {
+            TaskStorageBackend::Sql(config) | TaskStorageBackend::Business(config) => {
+                config.validate()
+            }
             #[cfg(feature = "task-redis")]
             TaskStorageBackend::Redis(config) => config.validate(),
         };
@@ -77,9 +87,39 @@ impl StorageSection {
     }
 }
 
+/// 与 Laravel 的 database 队列走默认连接一样：业务库是 SQL 库时 `.within(&txn)` 不必把同一个 URL 写两遍。
+pub(super) fn business_database(
+    repository: &kxed_core::ConfigRepository,
+) -> Result<Option<SecretString>, ConfigError> {
+    let seaorm = cfg!(any(
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
+    ));
+    if !seaorm
+        || repository.contains("tasks.storage.url")?
+        || !repository.contains("database.url")?
+    {
+        return Ok(None);
+    }
+    let url: SecretString = repository.get("database.url")?;
+    let sql = ["sqlite:", "postgres:", "postgresql:", "mysql:"]
+        .iter()
+        .any(|scheme| url.expose_secret().starts_with(scheme));
+    // 内存 SQLite 每个连接池各是一个库，与业务库同 URL 也不是同一个库。
+    let memory = SqlTaskStoreConfig {
+        url: url.clone(),
+        ..Default::default()
+    }
+    .is_default_or_memory();
+    Ok((sql && !memory).then_some(url))
+}
+
 #[derive(Clone)]
 pub(crate) enum TaskStorageBackend {
     Sql(SqlTaskStoreConfig),
+    /// 没写 `tasks.storage.url` 时沿用的 SQL 业务库；没有 Task 声明与 durable 订阅者的应用不在业务库里建 Task 表。
+    Business(SqlTaskStoreConfig),
     #[cfg(feature = "task-redis")]
     Redis(kxed_task::storage::RedisTaskStoreConfig),
 }
@@ -87,7 +127,7 @@ pub(crate) enum TaskStorageBackend {
 impl TaskStorageBackend {
     pub(crate) fn configure(self, plugin: kxed_task::TaskPlugin) -> kxed_task::TaskPlugin {
         match self {
-            Self::Sql(config) => plugin.with_sql_storage(config),
+            Self::Sql(config) | Self::Business(config) => plugin.with_sql_storage(config),
             #[cfg(feature = "task-redis")]
             Self::Redis(config) => plugin.with_redis_storage(config),
         }
@@ -96,7 +136,7 @@ impl TaskStorageBackend {
     /// 只给 URL 的 scheme，凭据与主机不出现在命令输出里。
     pub(crate) fn scheme(&self) -> &str {
         let url = match self {
-            Self::Sql(config) => config.url.expose_secret(),
+            Self::Sql(config) | Self::Business(config) => config.url.expose_secret(),
             #[cfg(feature = "task-redis")]
             Self::Redis(config) => config.url.expose_secret(),
         };
@@ -203,6 +243,43 @@ mod tests {
         assert!(error.contains("\"tasks\""), "{error}");
         assert!(error.contains("task_storage"), "{error}");
         assert!(storage_error("fabric.allow_process_local", ["task_storage"]).is_none());
+    }
+
+    /// 显式 `tasks.storage.url` 优先，其次是 SQL 业务库，都没有时才是缺省文件；内存库不算业务库。
+    #[cfg(any(
+        feature = "seaorm-sqlite",
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql"
+    ))]
+    #[test]
+    fn task_storage_follows_the_business_database_unless_it_is_set() {
+        use kxed_core::ExposeSecret as _;
+        let url_of = |overrides: &[(&str, &str)]| {
+            let mut loader = ConfigLoader::testing();
+            for (key, value) in overrides {
+                loader = loader.with_override(key, *value).unwrap();
+            }
+            let parts = RuntimeConfig::from_repository(loader.load().unwrap())
+                .unwrap()
+                .into_parts();
+            match parts.task_storage {
+                crate::runtime::TaskStorageBackend::Sql(config) => {
+                    config.url.expose_secret().to_owned()
+                }
+                crate::runtime::TaskStorageBackend::Business(config) => {
+                    format!("business:{}", config.url.expose_secret())
+                }
+                #[cfg(feature = "task-redis")]
+                crate::runtime::TaskStorageBackend::Redis(_) => panic!("expected SQL storage"),
+            }
+        };
+        let business = ("database.url", "sqlite://shop.sqlite?mode=rwc");
+        let explicit = ("tasks.storage.url", "sqlite://tasks.sqlite?mode=rwc");
+        assert_eq!(url_of(&[business, explicit]), explicit.1);
+        assert_eq!(url_of(&[business]), format!("business:{}", business.1));
+        assert_eq!(url_of(&[]), "sqlite://kxed-tasks.sqlite?mode=rwc");
+        let memory = ("database.url", "sqlite::memory:");
+        assert_eq!(url_of(&[memory]), "sqlite://kxed-tasks.sqlite?mode=rwc");
     }
 
     #[test]

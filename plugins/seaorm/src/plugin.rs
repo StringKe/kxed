@@ -4,12 +4,12 @@ use crate::health::probe;
 use crate::memory::{self, Keepalive};
 use crate::DatabaseConfig;
 use kxed_core::audit::{AuditConfig, SqlDialect};
-#[cfg(feature = "migration")]
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
     HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDeclaration, PluginError,
     PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
 };
+use kxed_core::ExposeSecret as _;
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
@@ -139,6 +139,14 @@ impl Plugin for SeaOrmPlugin {
                 .saturating_sub(started.elapsed())
                 .max(config.release_ping_timeout())
         };
+        if self.supplied.is_none() && CommandProcess::active(&ctx.app_state()) {
+            let working_dir = std::env::current_dir()
+                .map_err(|error| PluginError::context("working directory", error))?;
+            crate::relative::refuse_missing_relative_file(
+                config.url.expose_secret(),
+                &working_dir,
+            )?;
+        }
         let connection = match self.supplied.take() {
             Some(connection) => connection,
             None => timeout(startup_timeout, config.connect())

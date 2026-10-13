@@ -128,7 +128,9 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 
 `migrate down` 只能回滚实现了 `MigrationTrait::down` 的迁移，`down` 由应用自己写，通常是删掉 `up` 建的表或列。没有实现 `down` 的迁移让命令以 1 退出，报 `migration <name> has no down()`（`--json` 的 code 是 `migration_no_down`）。回滚中途失败时，PostgreSQL 与 SQLite 把这一次回滚整体撤回；MySQL 与 TiDB 的 DDL 隐式提交，失败之前回滚掉的迁移保持已回滚，命令先列出它们，再报告失败的迁移。失败之后连迁移状态也读不出来时，命令不列表，在错误里写明留下了哪些回滚未知，先运行 `migrate status` 确认再重试；`RollbackError::state_unknown` 是同一件事。
 
-注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出（422，`--json` 的 code 是 `migration_not_registered`）。`database.url` 是 SQLite 内存库时三条命令以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`，`down` 失败时返回 `RollbackError`，其中有失败的迁移名与留在库里的已回滚迁移；不经 plugin 时回滚用 `down_serialized::<Migrator>(&db, lock, steps)`。
+注册了 `SeaOrmPlugin` 但没有调用 `.migrate::<Migrator>(..)` 时，三条命令仍然出现，执行时报错并以 1 退出（422，`--json` 的 code 是 `migration_not_registered`）。`database.url` 是 SQLite 内存库时三条命令以 69 拒绝并报 `the database is process-local`：命令进程连到的是它自己的空库，迁移不会落到服务进程。应用自己读写数据库的命令在开头调用 `DatabaseCapability::require_shared(ctx)?` 得到同一个结论，`ctx.state::<DatabaseCapability>()` 的 `is_process_local()` 给出判定本身。应用自己的启动档命令要用到新表时，先运行 `migrate up`，或先启动一次服务。代码里经 state `SeaOrmMigrations` 调用同样的 `status`、`up`、`down`，`down` 失败时返回 `RollbackError`，其中有失败的迁移名与留在库里的已回滚迁移。
+
+`database.url` 是相对路径的 SQLite 文件（例如 `sqlite://app.sqlite?mode=rwc`）时按进程的工作目录解析。命令进程在另一个目录执行、该文件不存在时，`start` 不连库，以 69 退出并写出解析后的绝对路径，不新建一份空库；回到服务进程的工作目录执行，或把 URL 写成绝对路径。服务进程照常按 `mode=rwc` 建库。
 
 迁移串行执行：一个进程取得锁并迁移，其余进程等锁，拿到锁时迁移已经记录，不再执行。锁名全集群一致，1 到 64 个字符，等待上限默认 60s，用 `MigrationLock::wait` 调整。各后端的取锁方式：
 

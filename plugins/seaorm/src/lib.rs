@@ -20,6 +20,7 @@ mod memory;
 #[cfg(feature = "migration")]
 mod migration;
 mod plugin;
+mod relative;
 mod release;
 
 pub use cause::ErrorCause;

@@ -80,7 +80,7 @@ Task is the only background work model in kxed: immediate, scheduled, delayed, p
 
 Declaring is registering: `#[task]` records the declaration in inventory and everything is registered together at startup, so `App` has no Task registration call. Map and MapReduce go on `impl MapTask` and `impl MapReduceTask`; the types are in `kxed::task`.
 
-Once the first Task declaration exists, `cargo run` creates the Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application with no Task declaration and no durable subscriber, whose `tasks.storage.url` does not point at another SQL database, does not open Task storage.
+The Task storage location is taken in this order: `tasks.storage.url` when it is set; otherwise the business database when the application uses SeaORM and `database.url` names an SQL database (other than in-memory SQLite), so `.within(&txn)` does not need the same URL written twice; with neither, once the first Task declaration exists `cargo run` creates the Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application with no Task declaration and no durable subscriber opens neither the default file nor the inherited business database as Task storage, and creates no Task tables in its business database.
 
 A successful submission means the storage has confirmed admission, not that the handler has finished. Instances sharing a work queue configure the same `tasks.storage.url` and `tasks.storage.namespace`, and a restart recovers unfinished tasks and schedule cursors, see the [Task storage protocol](../../../capabilities/task/STORAGE.md).
 
@@ -121,7 +121,7 @@ use std::time::Duration;
 | `.timeout(d)`, `.deadline(at)` | Total execution time limit; pick one of the two |
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
 | `.max_result(bytes)` | Tightens this submission's result limit below the declaration |
-| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Open the transaction with `db.begin_write().await?` and point `tasks.storage.url` at the database the transaction is on; the causes and fixes of its errors are in [Troubleshooting](troubleshooting.md) and [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等) |
+| `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Open the transaction with `db.begin_write().await?`; the Task storage must be on the database the transaction is on, which is the default when only `database.url` is written; the causes and fixes of its errors are in [Troubleshooting](troubleshooting.md) and [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等) |
 
 For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
 

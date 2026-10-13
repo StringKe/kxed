@@ -80,7 +80,7 @@ Task 是 kxed 唯一的后台工作模型，立即、定时、延时、周期执
 
 声明即注册：`#[task]` 把声明登记进 inventory，启动时统一注册，`App` 上没有 Task 注册调用。Map 与 MapReduce 分别写在 `impl MapTask` 与 `impl MapReduceTask` 上，类型在 `kxed::task`。
 
-加入第一个 Task 声明后，`cargo run` 在工作目录生成 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有 Task 声明与 durable 订阅者、`tasks.storage.url` 也没有指向别的 SQL 库时，应用不打开 Task 存储。
+Task 存储的位置按这个顺序取：写了 `tasks.storage.url` 就用它；没写而应用用 SeaORM 且 `database.url` 指向 SQL 库（内存 SQLite 除外）时用业务库，`.within(&txn)` 因此不用把同一个 URL 写两遍；都没有时，加入第一个 Task 声明后 `cargo run` 在工作目录生成 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有 Task 声明与 durable 订阅者时，Task 存储是缺省文件或沿用的业务库都不打开，不在业务库里建 Task 表。
 
 提交成功表示存储已确认接纳，不表示 handler 已完成。多个实例共享工作队列时配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace`，重启后未完成的任务与计划游标都能恢复，见 [Task 存储协议](../../capabilities/task/STORAGE.md)。
 
@@ -121,7 +121,7 @@ use std::time::Duration;
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧 |
-| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在。事务用 `db.begin_write().await?` 开，要求 `tasks.storage.url` 指向事务所在库；报错的原因与改法见[排查](troubleshooting.md)与 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等) |
+| `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在。事务用 `db.begin_write().await?` 开，要求 Task 存储在事务所在库上，只写 `database.url` 时缺省就是；报错的原因与改法见[排查](troubleshooting.md)与 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等) |
 
 例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
 

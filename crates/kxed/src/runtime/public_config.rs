@@ -51,12 +51,13 @@ impl RuntimeConfig {
         }
         server.serve.static_mounts = repository.config::<StaticFilesSection>()?.mounts()?;
         repository.config::<crate::telemetry::TelemetrySection>()?;
+        let task_storage = tasks.storage(&repository)?;
         Ok(Self {
             inner,
             repository,
             server,
             task: tasks.settings()?,
-            task_storage: tasks.storage()?,
+            task_storage,
             resident: residents.settings()?,
         })
     }

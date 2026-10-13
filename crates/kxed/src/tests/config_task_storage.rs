@@ -157,7 +157,8 @@ fn sql_storage(
     storage: crate::runtime::TaskStorageBackend,
 ) -> kxed_task::storage::SqlTaskStoreConfig {
     match storage {
-        crate::runtime::TaskStorageBackend::Sql(config) => config,
+        crate::runtime::TaskStorageBackend::Sql(config)
+        | crate::runtime::TaskStorageBackend::Business(config) => config,
         #[cfg(feature = "task-redis")]
         crate::runtime::TaskStorageBackend::Redis(_) => panic!("expected SQLite storage"),
     }

@@ -245,18 +245,13 @@ ctx.emit(OrderPlaced { id }).within(&txn).await?;
 txn.commit().await?;
 ```
 
-Open the transaction with `db.begin_write().await?` (brought in by the prelude) and point `tasks.storage.url` at the database the transaction is on. The business database and the Task storage are the same database, so both keys hold the same URL, injected from one secret at deploy time:
-
-```bash
-export KXED__DATABASE__URL='postgres://app:secret@db/app'
-export KXED__TASKS__STORAGE__URL="$KXED__DATABASE__URL"
-```
+Open the transaction with `db.begin_write().await?` (brought in by the prelude); the Task storage must be on the database the transaction is on. When the application has a Task declaration or durable subscriber, writing `database.url` alone does that: when `tasks.storage.url` is not set and `database.url` names an SQL database (other than in-memory SQLite), the Task storage defaults to the business database, and `tasks.storage.url` is only written to keep Tasks in another database. A runnable version is in the [full-backend example](../../../examples/full-backend/README.md).
 
 `.within` writes one durable record per durable subscriber inside the transaction, plus one record that dispatches the default and `every_process` subscribers after the commit, so the subscribers can read the rows this transaction wrote. An event without durable subscribers is handled the same way, and `.key` deduplicates both kinds of record.
 
 `.within` only accepts `&sea_orm::DatabaseTransaction`; passing a pool or a plain connection fails to compile. The causes and fixes of its errors are in [Troubleshooting](troubleshooting.md) and [SPEC section 7.9](../../SPEC.md#79-event).
 
-An application with only default subscribers and no Task declaration just points `tasks.storage.url` at the business database: when it names an SQL database other than the default file and in-memory SQLite, `kxed::App` opens the Task storage anyway. The dispatch after the commit runs as a delivery Task, so a process that crashes after dispatching and before the record is acknowledged dispatches it again; on this path the default and `every_process` subscribers run at least once and must be idempotent.
+An application with only default subscribers and no Task declaration sets `tasks.storage.url` explicitly, to the same value as `database.url`: the inherited business database is opened only when the application has a Task declaration or durable subscriber, so an application that does not use Tasks never creates Task tables in its business database; an explicitly set SQL database other than the default file and in-memory SQLite is opened by `kxed::App` anyway. The dispatch after the commit runs as a delivery Task, so a process that crashes after dispatching and before the record is acknowledged dispatches it again; on this path the default and `every_process` subscribers run at least once and must be idempotent.
 
 ## Renames
 

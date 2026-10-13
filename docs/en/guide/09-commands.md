@@ -192,7 +192,7 @@ Write the command body by these three cases:
 
 The return value, error code and exit code of each call are in [SPEC section 2.1](../../SPEC.md#21-命令进程), and so are the conditions under which the official commands refuse to run on process-local storage. A command of your own that reads or writes the database writes `kxed::plugins::seaorm::DatabaseCapability::require_shared(ctx)?` first (any `seaorm-*` feature), and is then refused like the official commands when the database is an in-memory SQLite.
 
-The default SQLite file is resolved against the working directory, so a command run from another directory creates a new empty database; stderr then carries a warning with the absolute path of the file, and [troubleshooting](troubleshooting.md) has the fix.
+The default Task storage file and a relative `database.url` are resolved against the working directory; when a command runs from another directory and that file does not exist, the command does not create an empty database, exits with 69 and writes the resolved absolute path to stderr, and [troubleshooting](troubleshooting.md) has the fix.
 
 ## Exit codes
 

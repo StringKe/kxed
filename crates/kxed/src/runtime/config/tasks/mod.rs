@@ -94,8 +94,22 @@ struct MapSection {
 }
 
 impl TasksSection {
-    pub(crate) fn storage(&self) -> Result<TaskStorageBackend, ConfigError> {
-        self.storage.backend()
+    /// `tasks.storage.url` 没写而 `database.url` 指向 SQL 库时与业务库同库，其余情况取 `tasks.storage.url` 或缺省文件。
+    pub(crate) fn storage(
+        &self,
+        repository: &kxed_core::ConfigRepository,
+    ) -> Result<TaskStorageBackend, ConfigError> {
+        match storage::business_database(repository)? {
+            Some(url) => {
+                let backend = match self.storage.backend_at(&url)? {
+                    TaskStorageBackend::Sql(config) => TaskStorageBackend::Business(config),
+                    backend => backend,
+                };
+                StorageSection::validate_backend(backend.clone())?;
+                Ok(backend)
+            }
+            None => self.storage.backend(),
+        }
     }
 
     pub(crate) fn execution_enabled(&self) -> bool {

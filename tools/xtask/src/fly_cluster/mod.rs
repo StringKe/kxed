@@ -107,12 +107,17 @@ fn three(cluster: &mut Cluster, password: &str) -> Result<()> {
     Ok(())
 }
 
-/// 进程不配置 `tasks.storage` 也要就绪，且工作目录里不出现默认 Task 存储文件。
+/// 进程不配置 `tasks.storage` 也要就绪，工作目录里不出现默认 Task 存储文件，业务库也不被当成 Task 存储打开。
 fn no_task_storage(cluster: &Cluster, label: &str) -> Result<()> {
     let unexpected = cluster.unexpected_files()?;
     ensure!(
         unexpected.is_empty(),
         "{label}: fly-tenant created files besides its database and logs: {unexpected:?}"
+    );
+    let storage = cluster.task_storage()?;
+    ensure!(
+        storage == "not opened",
+        "{label}: fly-tenant opens Task storage {storage:?} without any Task declaration"
     );
     println!("{label} task_storage=unopened");
     Ok(())

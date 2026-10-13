@@ -245,18 +245,13 @@ ctx.emit(OrderPlaced { id }).within(&txn).await?;
 txn.commit().await?;
 ```
 
-事务用 `db.begin_write().await?` 开（prelude 已引入），要求 `tasks.storage.url` 指向事务所在库。业务库与 Task 存储是同一个库，所以两个键写同一个 URL，部署时从同一个 secret 注入：
-
-```bash
-export KXED__DATABASE__URL='postgres://app:secret@db/app'
-export KXED__TASKS__STORAGE__URL="$KXED__DATABASE__URL"
-```
+事务用 `db.begin_write().await?` 开（prelude 已引入），要求 Task 存储与事务在同一个库上。应用有 Task 声明或 durable 订阅者时只写 `database.url` 就满足：`tasks.storage.url` 没写而 `database.url` 指向 SQL 库（内存 SQLite 除外）时，Task 存储缺省就用业务库，只有要把 Task 放到别的库时才写 `tasks.storage.url`。可运行的写法见 [full-backend 示例](../../examples/full-backend/README.md)。
 
 `.within` 在事务里为每个 durable 订阅者写一条持久记录，另写一条提交后派发缺省与 `every_process` 订阅者的记录，所以订阅者读得到这一事务写入的行。没有 durable 订阅者的事件也这样处理，`.key` 对这两类记录都去重。
 
 `.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。报错的原因与改法见[排查](troubleshooting.md)与 [SPEC 第 7.9 节](../SPEC.md#79-event)。
 
-只有缺省订阅者、没有 Task 声明的应用也只需把 `tasks.storage.url` 指到业务库：它指向缺省文件与内存 SQLite 以外的 SQL 库时，`kxed::App` 照样打开 Task 存储。提交后的派发由投递 Task 执行，进程在派发后、记录确认前崩溃时会再派发一次，所以这条路径上缺省与 `every_process` 订阅者是至少一次，要按幂等写。
+只有缺省订阅者、没有 Task 声明的应用要显式写 `tasks.storage.url`，取值与 `database.url` 相同：沿用的业务库只在应用有 Task 声明或 durable 订阅者时打开，不用 Task 的应用因此不会在业务库里建 Task 表；显式写的、缺省文件与内存 SQLite 以外的 SQL 库，`kxed::App` 照样打开。提交后的派发由投递 Task 执行，进程在派发后、记录确认前崩溃时会再派发一次，所以这条路径上缺省与 `every_process` 订阅者是至少一次，要按幂等写。
 
 ## 改名
 

@@ -12,11 +12,11 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 
 ## facade 配置
 
-`App::new()` 从 typed `tasks.storage` 配置建立存储连接、初始化记录格式并检查健康。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，相对路径以进程工作目录为基准。所有进程使用同一个配置规则，不根据进程数量选择或切换数据源。共享队列的实例必须使用应用配置的同一数据库与 namespace；应用负责选择可共享的持久数据源。
+`App::new()` 从 typed `tasks.storage` 配置建立存储连接、初始化记录格式并检查健康。`tasks.storage.url` 没写时，开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，没有 Task 声明与 durable 订阅者的应用不打开它、不在业务库里建表，否则默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，相对路径以进程工作目录为基准；命令进程遇到此前不存在的相对路径文件时不新建，以 69 退出并写出绝对路径。所有进程使用同一个配置规则，不根据进程数量选择或切换数据源。共享队列的实例必须使用应用配置的同一数据库与 namespace；应用负责选择可共享的持久数据源。
 
 | 配置键 | 环境变量 | 默认值与范围 |
 | --- | --- | --- |
-| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | `sqlite://kxed-tasks.sqlite?mode=rwc`，最多 8192 字节，必须对应已编译驱动 |
+| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时是 SQL 业务库的 `database.url`，没有业务库时是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节，必须对应已编译驱动 |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查、启动时的声明名字普查（`name_census`）与运行期 `TaskService::backlog()` 的整次普查同样使用这个预算（`TaskSettings::storage_startup_deadline`），`backlog()` 超过它返回 `TaskControlError::Timeout` |

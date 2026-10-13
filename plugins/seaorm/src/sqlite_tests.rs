@@ -250,3 +250,33 @@ async fn shutdown_waits_for_a_release_check_behind_a_cancelled_statement() {
         .await
         .expect("close waits for the release check instead of timing out after 300 ms");
 }
+
+/// 命令进程换了工作目录时，相对路径的 `database.url` 指向不存在的文件：不新建空库，启动失败并写出绝对路径。
+#[tokio::test]
+async fn a_command_does_not_create_a_missing_relative_database_file() {
+    let relative = format!("kxed-seaorm-command-{}.sqlite", std::process::id());
+    let absolute = std::env::current_dir().unwrap().join(&relative);
+    let repository = ConfigLoader::testing()
+        .with_override("database.url", format!("sqlite://{relative}?mode=rwc"))
+        .unwrap()
+        .load()
+        .unwrap();
+    let mut command = PluginManager::new();
+    command.provide_framework_state(repository).unwrap();
+    command
+        .provide_framework_state(kxed_core::command::CommandProcess)
+        .unwrap();
+    command.register(SeaOrmPlugin::new()).unwrap();
+    let error = command
+        .boot()
+        .await
+        .expect_err("a command refuses a missing file")
+        .to_string();
+    assert!(error.contains(&absolute.display().to_string()), "{error}");
+    assert!(error.contains("absolute path"), "{error}");
+    assert!(
+        !absolute.exists(),
+        "the command created {}",
+        absolute.display()
+    );
+}

@@ -192,7 +192,7 @@ order  7
 
 逐项的返回值、错误码与退出码见 [SPEC 第 2.1 节](../SPEC.md#21-命令进程)，官方命令在进程内存储上拒绝执行的条件也在那一节。自己读写数据库的命令在开头写 `kxed::plugins::seaorm::DatabaseCapability::require_shared(ctx)?`（任一 `seaorm-*` feature），库是内存 SQLite 时与官方命令一样拒绝。
 
-缺省的 SQLite 文件按工作目录解析，换一个目录执行命令会新建一份空库，这时 stderr 有一条带文件绝对路径的警告，改法见[排查](troubleshooting.md)。
+缺省的 Task 存储文件与相对路径的 `database.url` 按工作目录解析；换一个目录执行命令时，如果该文件不存在，命令不新建空库，以 69 退出并在 stderr 写出解析后的绝对路径，改法见[排查](troubleshooting.md)。
 
 ## 退出码
 

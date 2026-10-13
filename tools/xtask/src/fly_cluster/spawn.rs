@@ -160,6 +160,33 @@ impl Cluster {
         Ok(())
     }
 
+    /// `about` 与默认 assembly 用同一判定：fly-tenant 没有 Task 声明，沿用的业务库也不该打开成 Task 存储。
+    pub fn task_storage(&self) -> Result<String> {
+        let mut command = Command::new(&self.binary);
+        command
+            .current_dir(&self.directory)
+            .env_clear()
+            .env(
+                "KXED__DATABASE__URL",
+                format!("sqlite://{}?mode=rwc", self.database().display()),
+            )
+            .args(["about", "--json"]);
+        for (key, value) in &self.env {
+            command.env(key, value);
+        }
+        let output = command.output()?;
+        ensure!(
+            output.status.success(),
+            "fly-tenant about failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let about: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+        Ok(about["task_storage"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned())
+    }
+
     /// fly-tenant 没有 Task 声明，默认 assembly 不该在工作目录打开 Task 存储：目录里只允许业务库与日志。
     pub fn unexpected_files(&self) -> Result<Vec<String>> {
         let mut unexpected = Vec::new();
