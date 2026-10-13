@@ -188,6 +188,12 @@ impl Socket for SealedSocket {
                     self.counters.rejects.fetch_add(1, Ordering::Relaxed);
                     continue;
                 }
+                Err(Dropped::VersionMismatch) => {
+                    self.counters
+                        .version_mismatches
+                        .fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
                 Err(Dropped::Foreign | Dropped::Forged | Dropped::Replayed) => continue,
             };
             let pending = PendingDecode {

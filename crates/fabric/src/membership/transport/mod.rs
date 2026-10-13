@@ -1,5 +1,5 @@
 //! gossip 的 UDP transport：每个 datagram 都经组密钥 AEAD 封装并过重放窗口（见 seal、replay）。
-//! 集群名相同、密钥不同的 datagram 计入 gossip 认证拒绝。
+//! 集群名相同、密钥不同的 datagram 计入 gossip 认证拒绝，版本不同的计入 Hello 版本不一致。
 
 use async_trait::async_trait;
 use chitchat::transport::{Socket, Transport};
@@ -28,6 +28,7 @@ pub(crate) use seal::{open, Dropped, GossipSealer, OVERHEAD};
 #[derive(Default)]
 pub(crate) struct GossipAuthCounters {
     pub(crate) rejects: AtomicU64,
+    pub(crate) version_mismatches: AtomicU64,
     pub(crate) accepted: [AtomicU64; 2],
 }
 

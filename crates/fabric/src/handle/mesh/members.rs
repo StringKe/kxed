@@ -1,3 +1,4 @@
+use super::backoff::WarnCause;
 use crate::handle::{
     allowed_peers, retire_session, warn_first_peer, FabricHandle, Inner, MembershipProjection,
 };
@@ -25,6 +26,7 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
         .metrics
         .gossip_auth_reject
         .store(observed.auth_rejects, Ordering::Relaxed);
+    gossip_version_mismatch(&handle.inner, observed.version_mismatches);
     handle
         .inner
         .metrics
@@ -143,6 +145,33 @@ pub(in crate::handle) fn update_members(handle: &FabricHandle, observed: &LivePe
 
     for session in retired {
         retire_session(&handle.inner, session);
+    }
+}
+
+/// 版本不同的进程在 gossip 层就互相丢弃，不会进入成员视图，也就走不到握手的版本校验；
+/// 不在这里报出，混版本滚动升级时新进程只会一直不就绪而没有任何原因。
+fn gossip_version_mismatch(inner: &Inner, total: u64) {
+    let seen = inner
+        .metrics
+        .gossip_version_mismatch_seen
+        .swap(total, Ordering::Relaxed);
+    let added = total.saturating_sub(seen);
+    if added == 0 {
+        return;
+    }
+    inner
+        .metrics
+        .hello_version_mismatch
+        .fetch_add(added, Ordering::Relaxed);
+    if let Some(suppressed) = inner
+        .inbound_warnings
+        .permit(WarnCause::Version, std::time::Instant::now())
+    {
+        tracing::warn!(
+            datagrams = added,
+            suppressed,
+            "Fabric gossip from this cluster speaks another Hello version; nodes on different wire versions cannot join each other, replace the whole cluster in one batch"
+        );
     }
 }
 

@@ -135,6 +135,7 @@ impl Membership {
             peers,
             observed_nodes,
             auth_rejects: self.gossip_auth.rejects.load(Ordering::Relaxed),
+            version_mismatches: self.gossip_auth.version_mismatches.load(Ordering::Relaxed),
             gossip_accepted: self
                 .gossip_auth
                 .accepted
@@ -286,6 +287,8 @@ pub struct LivePeerSnapshot {
     pub observed_nodes: usize,
     /// 集群名相同、密钥不同而被丢弃的 gossip datagram 累计数。
     pub auth_rejects: u64,
+    /// 集群名相同、`HELLO_VERSION` 不同而被丢弃的 gossip datagram 累计数。
+    pub version_mismatches: u64,
     /// 本集群 gossip datagram 认证通过的累计数，按 `KeySlot` 下标。
     pub gossip_accepted: [u64; 2],
 }

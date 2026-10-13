@@ -75,13 +75,15 @@ impl GossipKeys {
     }
 }
 
-/// 收到的 datagram 为什么被丢弃。只有 `KeyMismatch` 计入 gossip 认证拒绝。
+/// 收到的 datagram 为什么被丢弃。`KeyMismatch` 计入 gossip 认证拒绝，`VersionMismatch` 计入 Hello 版本不一致。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Dropped {
     /// 不是 kxed gossip，或属于别的集群。
     Foreign,
     /// 同一集群、不同 PSK。
     KeyMismatch,
+    /// 同一集群、不同 `HELLO_VERSION`；header 前 12 字节跨版本不变，所以能认出是本集群。
+    VersionMismatch,
     /// AEAD 未通过：篡改、截断或伪造。
     Forged,
     Replayed,
@@ -156,12 +158,11 @@ pub(crate) fn open(
     buf: &mut [u8],
     len: usize,
 ) -> Result<(usize, KeySlot), Dropped> {
-    if len < OVERHEAD
-        || buf[..3] != MAGIC
-        || buf[3] != HELLO_VERSION
-        || buf[CLUSTER_TAG_AT..KEY_ID_AT] != keys.cluster_tag
-    {
+    if len < OVERHEAD || buf[..3] != MAGIC || buf[CLUSTER_TAG_AT..KEY_ID_AT] != keys.cluster_tag {
         return Err(Dropped::Foreign);
+    }
+    if buf[3] != HELLO_VERSION {
+        return Err(Dropped::VersionMismatch);
     }
     let Some(group) = keys.by_key_id(&buf[KEY_ID_AT..SALT_AT]) else {
         return Err(Dropped::KeyMismatch);

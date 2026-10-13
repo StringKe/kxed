@@ -247,6 +247,31 @@ async fn an_accept_key_admits_datagrams_sealed_with_the_next_key() {
     assert_eq!(rejects(&rotating), 1);
 }
 
+/// 本集群另一 `HELLO_VERSION` 的 datagram 在 AEAD 之前丢弃并单独计数；别的集群换了版本仍静默丢弃。
+#[tokio::test]
+async fn another_hello_version_inside_the_cluster_is_counted() {
+    let receiving = transport(ALPHA);
+    let mut receiver = receiving.open(loopback()).await.unwrap();
+    let target = receiver.local_addr().unwrap();
+    let raw = tokio::net::UdpSocket::bind(loopback()).await.unwrap();
+    let mut peer = transport(ALPHA).open(loopback()).await.unwrap();
+    let mut foreign = transport_in("kxed-staging", ALPHA)
+        .open(loopback())
+        .await
+        .unwrap();
+    for socket in [&mut peer, &mut foreign] {
+        let mut datagram = sealed_datagram(socket).await;
+        datagram[3] = crate::HELLO_VERSION.wrapping_sub(1);
+        raw.send_to(&datagram, target).await.unwrap();
+    }
+    assert_dropped(&mut receiver, "a datagram of another Hello version").await;
+    let mismatches = receiving
+        .counters
+        .version_mismatches
+        .load(Ordering::Relaxed);
+    assert_eq!((mismatches, rejects(&receiving)), (1, 0));
+}
+
 /// 重放窗口按 (key_id, salt) 区分发送方：两把钥碰巧用同一 salt 时互不冒充，也不被判伪造。
 #[test]
 fn the_same_salt_under_two_keys_is_two_senders() {

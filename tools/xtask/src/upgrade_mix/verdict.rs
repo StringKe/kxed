@@ -7,7 +7,7 @@ use anyhow::{bail, Context, Result};
 pub enum Plan {
     /// 新旧进程互通，逐台替换。
     Rolling,
-    /// 新进程被旧进程按 Hello 版本拒绝，整批替换。
+    /// 新旧进程按 Hello 版本互相拒绝，整批替换。
     Batch,
 }
 
@@ -39,7 +39,7 @@ pub struct Observation {
     /// 每个进程都看到全部成员且 placement 不降级。
     pub joined: bool,
     pub head_ready: bool,
-    /// 其余进程的 `kxed_fabric_hello_version_mismatch_total` 合计。
+    /// HEAD 进程自己的 `kxed_fabric_hello_version_mismatch_total`。
     pub mismatches: u64,
 }
 
@@ -61,7 +61,7 @@ pub fn confirm(expected: Plan, observed: Option<Plan>) -> Result<()> {
             "HELLO_VERSION is equal on both revisions, but the HEAD process did not join the base processes without a Hello mismatch: the wire changed without a HELLO_VERSION bump, or mixed membership is broken"
         ),
         (Plan::Batch, _) => bail!(
-            "HELLO_VERSION differs between the revisions, but the base processes did not reject the HEAD process (kxed_fabric_hello_version_mismatch_total stayed 0 or the HEAD /readyz answered 200)"
+            "HELLO_VERSION differs between the revisions, but the HEAD process did not report the rejection (its kxed_fabric_hello_version_mismatch_total stayed 0 or its /readyz answered 200)"
         ),
     }
 }
@@ -113,6 +113,6 @@ mod tests {
             .to_string()
             .contains("without a HELLO_VERSION bump"));
         let unchecked = confirm(Plan::Batch, None).unwrap_err();
-        assert!(unchecked.to_string().contains("did not reject"));
+        assert!(unchecked.to_string().contains("did not report"));
     }
 }

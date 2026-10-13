@@ -103,8 +103,10 @@ pub struct Metrics {
     /// 入站握手成功但接纳条件不成立的次数：本机拒绝对端（不在当前 membership、代数过期、本机停机、重复会话或容量已满），
     /// 或发起方在接纳确认里拒绝了本机。
     pub(crate) accept_peer_reject: AtomicU64,
-    /// 入站或出站握手因对端 Hello 版本不同而失败的次数：滚动升级跨越 wire 变更时的唯一信号。
+    /// 入站或出站握手与本集群 gossip datagram 因对端 Hello 版本不同而被拒的次数：滚动升级跨越 wire 变更时的唯一信号。
     pub(crate) hello_version_mismatch: AtomicU64,
+    /// 已并入 `hello_version_mismatch` 的 gossip 版本不一致累计数，membership 快照按差值累加。
+    pub(crate) gossip_version_mismatch_seen: AtomicU64,
     /// cluster listener accept 失败次数（EMFILE 等），每次失败后退避 1 秒。
     pub(crate) accept_error: AtomicU64,
     /// 长时间收不到放置探针而被主动拆掉的 session 数：静默黑洞的唯一信号。
@@ -170,6 +172,7 @@ impl Default for Metrics {
             accept_handshake_failed: AtomicU64::new(0),
             accept_peer_reject: AtomicU64::new(0),
             hello_version_mismatch: AtomicU64::new(0),
+            gossip_version_mismatch_seen: AtomicU64::new(0),
             accept_error: AtomicU64::new(0),
             silent_session_reaped: AtomicU64::new(0),
             mesh_tick_stall: AtomicU64::new(0),

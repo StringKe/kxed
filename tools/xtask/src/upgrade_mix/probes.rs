@@ -66,17 +66,16 @@ pub fn converged(client: &Client, cluster: &Cluster) -> Result<()> {
     Ok(())
 }
 
-/// `fresh` 是刚换上 HEAD 的容器；mismatch 只数其余容器，它们才是拒绝新进程的一方。
+/// `fresh` 是刚换上 HEAD 的容器；mismatch 只数它自己：两侧在 gossip 层对称互拒，
+/// 基线 revision 可能还没有这项诊断，被测的 HEAD 必须能报出。
 pub fn observe(client: &Client, cluster: &Cluster, fresh: usize) -> Observation {
-    let mut mismatches = 0.0;
-    for node in cluster.serving().filter(|node| node.index != fresh) {
-        if let Ok(text) = client.metrics(node.management) {
-            mismatches += metric_sum(&text, MISMATCH);
-        }
-    }
+    let head = &cluster.nodes[fresh];
+    let mismatches = client
+        .metrics(head.management)
+        .map_or(0.0, |text| metric_sum(&text, MISMATCH));
     Observation {
         joined: cluster.serving().all(|node| joined(client, node)),
-        head_ready: client.ready(cluster.nodes[fresh].management),
+        head_ready: client.ready(head.management),
         mismatches: mismatches as u64,
     }
 }

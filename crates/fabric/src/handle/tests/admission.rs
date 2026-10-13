@@ -130,3 +130,25 @@ async fn an_inbound_hello_from_another_version_is_counted_separately() {
     drop(stream);
     handle.shutdown().await;
 }
+
+/// gossip 层丢弃的其他版本 datagram 按快照差值并入同一指标，同一累计数重复观察不重复计。
+#[tokio::test]
+async fn gossip_from_another_version_is_counted_as_a_hello_mismatch() {
+    let handle = FabricHandle::local_only(CountingHandler::new()).await;
+    for total in [3, 3, 5] {
+        update_members(
+            &handle,
+            &LivePeerSnapshot {
+                peers: Vec::new(),
+                observed_nodes: 1,
+                auth_rejects: 0,
+                version_mismatches: total,
+                gossip_accepted: [0; 2],
+            },
+        );
+    }
+    assert!(handle
+        .render_metrics()
+        .contains("kxed_fabric_hello_version_mismatch_total 5"));
+    handle.shutdown().await;
+}

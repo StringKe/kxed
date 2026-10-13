@@ -21,7 +21,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 14（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 13 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
+  | Hello version 不同 | 当前 Hello version 为 14（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本不同的进程先在 gossip 层互相丢弃对方的 datagram，进不了成员视图，不会发起连接；仍然连到 cluster 端口的，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`（gossip 丢弃与握手被拒都计入），握手出站一侧同时计入 `kxed_fabric_dial_failed_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
@@ -305,7 +305,7 @@ ask 表与 ack 表各有 1024 个进程级槽位，另有按 peer 的份额：�
 | --- | --- | --- |
 | 入站握手 I/O 失败或 2 秒超时 | 握手失败 | `kxed_fabric_accept_handshake_failed_total` |
 | 对端持不同密钥（responder 解不开 Noise 第一条消息） | 握手失败，除 preamble 外不写出任何字节 | 另计 `kxed_fabric_auth_reject_total` |
-| 对端 Hello 版本不同 | 握手失败 | 另计 `kxed_fabric_hello_version_mismatch_total`（入站与出站都计，warn 按上文限频） |
+| 对端 Hello 版本不同 | gossip datagram 在 AEAD 之前丢弃；握手失败 | 另计 `kxed_fabric_hello_version_mismatch_total`（gossip、入站与出站都计，warn 按上文限频） |
 | 握手成功但接纳条件不成立（对端不在当前 membership、generation 过期、本机已开始停机、已有同一对端的未关闭 session 或 session 数已满） | 在接纳确认里明确拒绝 | `kxed_fabric_accept_peer_reject_total`，日志只到 debug |
 | 发起方在接纳确认里拒绝本机（`REFUSED`） | 不安装 session | `kxed_fabric_accept_peer_reject_total`，不计 `kxed_fabric_accept_handshake_failed_total`，日志只到 debug |
 
@@ -384,7 +384,8 @@ gossip：每个 UDP datagram 由 44 字节明文 header、AES-256-GCM 密文和 
 
 发送 key 是 `derive_key("kxed-fabric-gossip-sender-v8", 组密钥 ‖ salt)`。接收端处理规则：
 
-- cluster_tag 不同的 datagram 静默丢弃。
+- magic 或 cluster_tag 不同的 datagram 静默丢弃。
+- magic 与 cluster_tag 相同、版本字节不是本机 `HELLO_VERSION` 的 datagram 在 AEAD 之前丢弃，按 membership 刷新时的差值累加 `kxed_fabric_hello_version_mismatch_total`，并与握手的版本不一致共用限频写 warn。header 前 12 字节（magic、版本、cluster_tag）的布局跨 `HELLO_VERSION` 不变，所以新旧版本的进程能认出对方属于同一集群。版本不同的进程因此进不了彼此的成员视图，也不会发起 TCP 连接，preamble 校验是第二道门。
 - 封装只用 `fabric.psk` 的组密钥。接收端按 header 的 key_id 在 `fabric.psk` 与 `fabric.psk_accept` 中选钥，认证通过后累加 `kxed_fabric_gossip_accepted_total{key="primary|accept"}`；两把都不匹配的 datagram 累加 `kxed_fabric_gossip_auth_reject_total` 后丢弃。
 - 每个发送方 `(key_id, salt)` 维护 1024 位滑动位图（RFC 6479），只有 AEAD 校验通过后才建表项。同一 salt 在两把钥下是两个发送方，伪造的 key_id 借用不到另一把钥已缓存的发送 key。
 - 表上限 4096 个发送方，空闲超过 `dead_node_grace` 加 10 分钟的项被逐出，表满时逐出最久未见的项。强制逐出会重新打开该发送方的重放窗口，要在 `dead_node_grace` 内发生超过 4096 次进程重启才会触及。
