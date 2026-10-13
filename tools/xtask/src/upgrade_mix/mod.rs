@@ -1,0 +1,278 @@
+//! 新旧版本混跑：基线 revision 与 HEAD 各一个 full-backend image，三个容器共用一份 SQLite Task 库与一个 Fabric 集群。
+//! `HELLO_VERSION` 相同时逐台替换，不同时新进程必须被 Hello 拒绝、`/readyz` 503，再整批替换；
+//! 每个稳定状态都核对 Task 全部成功、504 按原键重提只落一个、Cron 每期一次、房间可达，停机的容器以 0 退出。
+
+mod cluster;
+mod image;
+mod probes;
+mod verdict;
+
+use crate::doctor;
+use crate::rooms_cluster::client::Client;
+use crate::rooms_cluster::session_key;
+use crate::support::evidence::Evidence;
+use crate::support::{self, idempotent::Keys, jwt::Signer};
+use anyhow::{bail, ensure, Result};
+use cluster::{Cluster, NODES};
+use probes::Batch;
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+use verdict::Plan;
+
+pub const USAGE: &str = "upgrade-mix build <rev> | upgrade-mix run --base <rev> [--backend sqlite]";
+/// reliability 步骤读这个变量取基线 revision；没有设置时记 UNKNOWN。
+pub const BASE_VARIABLE: &str = "KXED_UPGRADE_MIX_BASE";
+const OBSERVE_WITHIN: Duration = Duration::from_secs(60);
+/// Hello 被拒之后新进程要一直不就绪，不是启动中的短暂 503。
+const REJECTED_HOLD: Duration = Duration::from_secs(5);
+const IN_FLIGHT_MILLIS: u64 = 2_000;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    Build(String),
+    Run(String),
+}
+
+fn parse(args: &[String]) -> Result<Action> {
+    match args {
+        [build, revision] if build == "build" => Ok(Action::Build(revision.clone())),
+        [run, rest @ ..] if run == "run" => {
+            let mut base = None;
+            let mut rest = rest.iter();
+            while let Some(flag) = rest.next() {
+                let Some(value) = rest.next() else {
+                    bail!("{flag} needs a value; usage: {USAGE}");
+                };
+                match flag.as_str() {
+                    "--base" => base = Some(value.clone()),
+                    // 共享 Task 库是 named volume 里的 SQLite 文件；其他后端要容器可达的测试服务，拒绝而不是静默换成 SQLite。
+                    "--backend" if value == "sqlite" => {}
+                    "--backend" => {
+                        bail!("upgrade-mix runs on the sqlite backend only, got {value}")
+                    }
+                    _ => bail!("unknown option {flag}; usage: {USAGE}"),
+                }
+            }
+            match base {
+                Some(base) => Ok(Action::Run(base)),
+                None => bail!("--base <rev> is required; usage: {USAGE}"),
+            }
+        }
+        _ => bail!("usage: {USAGE}"),
+    }
+}
+
+pub fn run(args: Vec<String>) -> Result<()> {
+    match parse(&args)? {
+        Action::Build(revision) => image::build(&image::resolve(&revision)?),
+        Action::Run(base) => {
+            evidence(&base)?.print("upgrade-mix");
+            Ok(())
+        }
+    }
+}
+
+pub fn evidence_from_env() -> Result<Evidence> {
+    match std::env::var(BASE_VARIABLE) {
+        Ok(base) if !base.is_empty() => evidence(&base),
+        _ => Ok(Evidence::Unknown(format!(
+            "{BASE_VARIABLE} is not set to the previous closeout revision"
+        ))),
+    }
+}
+
+/// Docker 不可达或两个 image 没有按各自 revision 构建时记 UNKNOWN，并写出补齐的命令。
+pub fn evidence(base: &str) -> Result<Evidence> {
+    let docker: &[&str] = &["docker", "version", "--format", "{{.Server.Version}}"];
+    if doctor::probe(&[docker]).is_none() {
+        return Ok(Evidence::Unknown(
+            "Docker daemon is not reachable; start Docker Desktop or OrbStack".to_owned(),
+        ));
+    }
+    let (base, head) = (image::resolve(base)?, image::resolve("HEAD")?);
+    ensure!(
+        base != head,
+        "--base resolves to HEAD {head}; give the previous closeout revision"
+    );
+    let missing: Vec<String> = [&base, &head]
+        .into_iter()
+        .filter(|revision| !image::labelled(revision))
+        .map(|revision| format!("cargo xtask upgrade-mix build {}", image::short(revision)))
+        .collect();
+    if !missing.is_empty() {
+        return Ok(Evidence::Unknown(format!(
+            "images are missing; run {}",
+            missing.join(" and ")
+        )));
+    }
+    let plan = verdict::expect(image::hello_version(&base)?, image::hello_version(&head)?);
+    println!(
+        "upgrade-mix base {} -> HEAD {}: {plan:?}",
+        image::short(&base),
+        image::short(&head)
+    );
+    scenario(&image::tag(&base), &image::tag(&head), plan)?;
+    Ok(Evidence::Pass)
+}
+
+struct Run {
+    client: Client,
+    keys: Keys,
+    plan: Plan,
+    /// 替换前提交、可能正在被停机进程执行的 Task，在下一个稳定状态里核对。
+    pending: Batch,
+    fences: BTreeMap<String, u64>,
+}
+
+fn scenario(base: &str, head: &str, plan: Plan) -> Result<()> {
+    let (signer, jwt) = Signer::random()?;
+    let mut cluster = Cluster::create([jwt, session_key()?, support::random_hex(32)?])?;
+    let mut run = Run {
+        client: Client::new(&signer.operator()?),
+        keys: Keys::new("upgrade-mix")?,
+        plan,
+        pending: Batch::default(),
+        fences: BTreeMap::new(),
+    };
+    let result = run.drive(&mut cluster, base, head);
+    if result.is_err() {
+        cluster.print_logs();
+    }
+    cluster.remove();
+    result
+}
+
+impl Run {
+    fn drive(&mut self, cluster: &mut Cluster, base: &str, head: &str) -> Result<()> {
+        for index in 0..NODES {
+            cluster.launch(index, base)?;
+        }
+        probes::converged(&self.client, cluster)?;
+        probes::schedule_cron(&self.client, cluster)?;
+        self.check(cluster, "base")?;
+        self.replace(cluster, 0, head)?;
+        let observed = self.observe(cluster)?;
+        verdict::confirm(self.plan, observed)?;
+        match self.plan {
+            Plan::Rolling => {
+                self.check(cluster, "rolling node=0")?;
+                for index in 1..NODES {
+                    self.replace(cluster, index, head)?;
+                    self.check(cluster, &format!("rolling node={index}"))?;
+                }
+            }
+            Plan::Batch => {
+                let batch =
+                    probes::submit(&self.client, cluster, &self.keys, NODES, IN_FLIGHT_MILLIS)?;
+                self.pending.extend(batch);
+                for index in 1..NODES {
+                    cluster.stop(index)?;
+                }
+                for index in 1..NODES {
+                    cluster.launch(index, head)?;
+                }
+                cluster.include(0);
+                self.check(cluster, "batch")?;
+            }
+        }
+        probes::no_faults(&cluster.logs()?)?;
+        println!("PASS: upgrade-mix {:?}", self.plan);
+        Ok(())
+    }
+
+    /// 停机前先提交一批 2s 的 Task，停机的进程要么排空它们，要么由其余进程接手。
+    fn replace(&mut self, cluster: &mut Cluster, index: usize, image: &str) -> Result<()> {
+        let batch = probes::submit(
+            &self.client,
+            cluster,
+            &self.keys,
+            2 * NODES,
+            IN_FLIGHT_MILLIS,
+        )?;
+        self.pending.extend(batch);
+        cluster.stop(index)?;
+        cluster.launch(index, image)
+    }
+
+    fn observe(&self, cluster: &mut Cluster) -> Result<Option<Plan>> {
+        let deadline = Instant::now() + OBSERVE_WITHIN;
+        loop {
+            let observation = probes::observe(&self.client, cluster, 0);
+            match verdict::observed(observation) {
+                Some(Plan::Batch) => {
+                    std::thread::sleep(REJECTED_HOLD);
+                    if probes::ready(&self.client, &cluster.nodes[0]) {
+                        return Ok(None);
+                    }
+                    cluster.exclude(0);
+                    return Ok(Some(Plan::Batch));
+                }
+                Some(Plan::Rolling) => return Ok(Some(Plan::Rolling)),
+                None if Instant::now() >= deadline => {
+                    println!("upgrade-mix observation at the deadline: {observation:?}");
+                    return Ok(None);
+                }
+                None => std::thread::sleep(Duration::from_millis(500)),
+            }
+        }
+    }
+
+    fn check(&mut self, cluster: &Cluster, phase: &str) -> Result<()> {
+        probes::converged(&self.client, cluster)?;
+        let mut batch = std::mem::take(&mut self.pending);
+        batch.extend(probes::submit(
+            &self.client,
+            cluster,
+            &self.keys,
+            3 * NODES,
+            200,
+        )?);
+        let (succeeded, tally) = probes::settle(&self.client, cluster, batch)?;
+        let ticks = probes::cron_ticks(&self.client, cluster)?;
+        probes::rooms(&self.client, cluster, &mut self.fences)?;
+        if self.plan == Plan::Rolling {
+            probes::no_mismatch(&self.client, cluster)?;
+        }
+        println!(
+            "upgrade-mix {phase}: tasks succeeded={succeeded} {tally}; cron 6s={ticks}; rooms fences={:?}",
+            self.fences
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse, Action};
+
+    fn args(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn build_takes_one_revision_and_run_requires_a_base() {
+        assert_eq!(
+            parse(&args("build 62c0b003")).unwrap(),
+            Action::Build("62c0b003".into())
+        );
+        assert_eq!(
+            parse(&args("run --base 62c0b003 --backend sqlite")).unwrap(),
+            Action::Run("62c0b003".into())
+        );
+        assert_eq!(
+            parse(&args("run --backend sqlite --base v1")).unwrap(),
+            Action::Run("v1".into())
+        );
+        for invalid in [
+            "",
+            "build",
+            "build a b",
+            "run",
+            "run --base",
+            "run --base a --backend pg",
+            "run --base a --only x",
+        ] {
+            assert!(parse(&args(invalid)).is_err(), "{invalid:?}");
+        }
+    }
+}

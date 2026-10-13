@@ -136,13 +136,14 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 | `crates/kxed/tests/integration/task_wire_golden.rs` | Task 远端执行请求（全字段与最小两种）、`TaskOrigin` 四种来源与 `RemoteExecuteReply` 全部变体 |
 | `crates/kxed/tests/integration/dispatch_wire_golden.rs` | `#[dispatch]` 请求帧（8 字节小端键、identity、version、参数与操作者）与 `DispatchReply` 的 `Ok`、`BusinessErr` |
 
-`kxed-task` 不依赖 `kxed-fabric`，crate 内部的帧类型又是 `pub(crate)`，下表三处 golden 在 crate 内钉字节，不读 `HELLO_VERSION`；字节变化同样必须抬升 `HELLO_VERSION`，测试失败信息写明这一步：
+`kxed-task` 不依赖 `kxed-fabric`，crate 内部的帧类型又是 `pub(crate)`，下表四处 golden 在 crate 内钉字节，不读 `HELLO_VERSION`；字节变化同样必须抬升 `HELLO_VERSION`，测试失败信息写明这一步：
 
 | golden | 覆盖 |
 |---|---|
 | `capabilities/task/src/durable/remote/golden.rs` | 带租约 fenced 帧的 kind 0 与帧版本前缀、请求本体与租约布局 |
 | `capabilities/task/src/service/control/golden.rs` | Task 控制帧：`TaskControlRequest`，状态、结果、取消三种应答的全部变体，`TaskStatus` 全部取值 |
 | `capabilities/task/src/cron/golden.rs` | Cron 准入（`CronAdmitRequest` 与 `CronAdmitReply`）、取消（`CronCancelRequest` 与 `CronCancelReply`）与 seen window 交接（`SeenHandoffRequest` 与 `SeenHandoffReply`） |
+| `capabilities/task/src/durable/signals/golden.rs` | `KIND_TASK_SETTLE` 的结算唤醒帧（`Notification`）：只有接纳、接纳加结算、只有结算三种组合，以及缺尾部 lane 位图的帧被拒收 |
 
 Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版本号是 `kxed-plugin-livecell` 的 `LC_VERSION`，与 `HELLO_VERSION` 无关；字节变化必须抬升 `LC_VERSION`：
 
@@ -150,7 +151,7 @@ Livecell 跨节点转发经 `LivecellMesh` SPI 收发自己的头与正文，版
 |---|---|
 | `plugins/livecell/plugin/src/forward/wire/tests.rs` | `LcHeader` 的 Connect 与 Fetch 两种 op，`LcRelayBody` 的 Inline Topic、Inline All、Stream 与 Retire 四种形态 |
 
-每处 golden 都把固定字节经生产解码路径解回原值。`KIND_TASK_SETTLE` 的结算唤醒帧（`capabilities/task/src/durable/signals/mod.rs` 的 `Notification`）只有缺尾字段的兼容用例，没有字节 golden，登记在 [KNOWN-ISSUES](KNOWN-ISSUES.md#缺少验证证据)；它只携带唤醒提示，丢失或解不开时 `storage_poll_interval` 轮询照常发现工作与结果，不改变 Task 结局。
+每处 golden 都把固定字节经生产解码路径解回原值。结算唤醒帧只携带唤醒提示，丢失或解不开时 `storage_poll_interval` 轮询照常发现工作与结果，不改变 Task 结局。durable Event 的投递记录与它的失败结果不是 Fabric 帧，而是存进 Task 存储、由新旧进程互相领取的 CBOR 载荷，字节钉在 `crates/kxed/src/assembly/durable_event/golden_tests.rs`，变化时按 [UPGRADING](UPGRADING.md) 先排空 durable 积压。
 
 ### trace context
 

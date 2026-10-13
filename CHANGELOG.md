@@ -421,7 +421,7 @@
 - `AuthorizationConfig::is_public_path(path)` 与 `AuthorizationService::is_public_path` 同一判定，其他 plugin 的预检不必等 `AuthorizationPlugin` 启动。
 - `LivecellRuntime::handle_encoded` 返回 `EncodedResponse { response: Arc<ServerMessage>, bytes }`：事件、查询与通知命令收尾时只编码一次，同一份字节用于响应限额判定、去重环计长与发送，去重环与返回值共享同一个 `Arc`；`kxed-plugin-livecell` 的 HTTP、WebSocket 与跨节点转发都改用它，`handle()` 行为不变。
 - i18n：`RequestLocale::switch_cookie(tag, secure)` 与 `LocaleCookie` 写 `kxed_locale` cookie，examples/http-features 新增 `POST /locale`；`kxed-i18n` 新增 `cookie_locale`、`locale_set_cookie`、`LOCALE_COOKIE_MAX_AGE`、`check_setup`、`Catalog::empty`、`Catalog::fallback` 与 `I18n::admit`；启用 `i18n` feature 时 `/metrics` 输出 `kxed_i18n_missing_total{locale}`。
-- Event 跨进程信封、Presence 控制帧与 topic 成员查询、Task 远端执行请求与应答（含带租约帧）、dispatch 请求帧与 `DispatchReply` 新增 postcard wire golden 用例，与 `HELLO_VERSION` 绑定，布局一变即失败并要求抬升版本；Task 控制帧、Cron 准入、取消与 seen window 交接帧新增 crate 内字节 golden。Task 结算唤醒帧没有 golden，登记在 [已知问题](docs/KNOWN-ISSUES.md#缺少验证证据)。
+- Event 跨进程信封、Presence 控制帧与 topic 成员查询、Task 远端执行请求与应答（含带租约帧）、dispatch 请求帧与 `DispatchReply` 新增 postcard wire golden 用例，与 `HELLO_VERSION` 绑定，布局一变即失败并要求抬升版本；Task 控制帧、Cron 准入、取消与 seen window 交接帧新增 crate 内字节 golden。
 - `App::plugins_with(|config| async { Ok((P1, P2, ..)) })` 与 `kxed::app::PluginSet`（1 到 8 个 plugin 的元组）：预检不执行闭包，按元组类型认领 section 并执行 `check_type_config`；`start` 在配置校验之后、Fabric 启动之前执行闭包，失败时不启动任何 plugin。连库应用的 `main` 不再需要预检分支与 `declare_plugin` 清单，写法见 [Fly 教程的接线](docs/FLY-GUIDE.md#接线)；`declare_plugin` 保留为底层 API。
 - `#[resident]` 的 `max_call`、`max_reply` 可省，缺省各 16 KiB，与 `#[task]` 一致，最简写法是 `#[resident] impl Resident for T { .. }`。
 - `kxed-livecell` 新增 `DecodedMessage` 与 `LivecellRuntime::decode_command`、`check_command`、`handle_decoded`：命令帧只在解码时校验一次，原始字节长度同时用于请求限额与去重环计长；`kxed-plugin-livecell` 的 HTTP、WebSocket 与跨节点转发都改走这条路径，`handle`、`handle_encoded` 与 `decode_message` 的签名和结论不变。
@@ -468,6 +468,7 @@
 - `kxed::testing::TestApp::submissions::<T>()` 与 `emitted::<E>()` 按顺序返回 `start` 之后本进程准入成功的 Task 提交与发布成功的 Event，被拒的提交与发布不在记录里；`.within(&txn)` 的提交与发布在事务提交、本进程领取执行之后才出现，回滚的不出现；Task 与订阅者照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。`kxed-task` 与 `kxed-event` 的 `testing` feature 提供对应的记录钩子，facade 的 `testing` feature 打开它们。
 - `TestApp::wait_until(what, f)`：以 `EVENT_LIMIT` 为上限等待 `submissions`、`emitted` 等记录满足条件。
 - `kxed::testing`：`TestApp::post_json` 等 JSON 请求返回带断言的 `TestResponse`（`assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`json_redacted`）；`acting_as`、`acting_as_on`、`with_token`、`session_client` 返回带身份的 `TestClient`；`submissions::<T>()` 记录优先级、执行时刻、幂等键、截止与互斥键，配套 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted`；`tasks()` 返回运行中应用的 `TaskService`。
+- 服务进程启动后扫描 `kxed.event.durable` 死信，本 binary 找不回订阅者时按（订阅者, Event）分组告警，新增 gauge `kxed_event_durable_handler_missing`，见 [SPEC 的 durable 投递记录](docs/SPEC.md)。
 
 ### 变更
 
@@ -715,6 +716,8 @@
 - `cargo xtask readme-consumer` 生成工程后直接构建、启动并请求 `GET /`，返回 200 后以 SIGTERM 停止，不再需要手动 `cargo run`；`cargo xtask verify-all` 新增最后一个阶段 `readme-consumer`，`git fetch origin` 后 HEAD 不在 origin 的任何分支上或连不上 origin 时记 UNKNOWN。
 - `cargo xtask reliability` 新增第一步 `freeze-linux`：在 Linux 上以 clippy 与 nextest 编译并运行 `kxed::testing` 与 xtask 的冻结用例，macOS 上记 UNKNOWN；`/proc/<pid>/stat` 的状态解析抽成纯函数并在 macOS 单测。
 - `cargo xtask reliability` 新增最后一步 `shutdown-load`，运行带负载的 SIGTERM 停机与本地滚动替换场景。
+- `cargo xtask upgrade-mix`：上一份收口 revision 与 HEAD 的 full-backend image 共用 SQLite Task 库混跑，`HELLO_VERSION` 相同逐台替换，不同则整批替换；`cargo xtask reliability` 新增 `upgrade-mix` 步骤，读 `KXED_UPGRADE_MIX_BASE`。
+- 测试：补结算唤醒帧（`KIND_TASK_SETTLE`）与 durable 投递记录、失败结果的字节 golden。
 - 测试：renewal 的两个用例以存储确认的续租次数代替 1600ms 与 300ms 的墙钟窗口，`listener_backoff` 以 `kxed_listener_error_total{protocol="tcp"}` 增加作为 accept 失败的见证。
 - 测试：Cron 目录场景在 SQL 与 Redis 上都断言遗留计划会列出并覆盖别名，graph 分批断言改为合同断言，SQL 测试的临时库或 schema 在用例 panic 时也删除；search 的真实库同步用例覆盖 `search dead retry` 的跨批续接、中途存储错误与重放期间新增的死信，TiDB 不支持触发器，跳过触发器场景。
 - 部署：full-stack Compose、Kubernetes `split` 与 EC2 多实例对外 preset 显式写 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 为 `redis`；full-backend 示例的 external overlay 同样显式写 `backend = "redis"`，plugin-stack 的 cache overlay 与 external 启动命令显式写 cache 与 session 的 `redis`。

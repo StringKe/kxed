@@ -36,6 +36,7 @@ cargo xtask help
 | `task-cluster-smoke` | 共享数据库上的 Task 与 Cron 控制、执行者故障接管和计划延续 |
 | `fabric-failure-smoke` | 以 `fabric-failure` feature 构建 `kxed-smoke`，注入一次 Fabric 自有 task 失败，要求进程自行以非零码退出且日志带失败来源与原因 |
 | `shutdown-load` | full-backend 在持续 HTTP、WebSocket 与在途持久 Task 下收到 SIGTERM 的退出，以及 3 副本逐个摘除、SIGTERM、同端口替换的本地滚动发布 |
+| `upgrade-mix build <rev> \| upgrade-mix run --base <rev> [--backend sqlite]` | build 在临时 git worktree 里检出该 revision，按它自己的 `examples/full-backend/Dockerfile` 构建 `kxed-upgrade-mix:<12 位哈希>`（LABEL 相符时跳过）；run 让基线与 HEAD 的三个容器在自建网络 `172.31.97.0/24` 上共用 named volume 里的 SQLite Task 库，`HELLO_VERSION` 相同时逐台替换，不同时要求 HEAD 进程被 Hello 拒绝后整批替换 |
 | `rooms-cluster` | 游戏房间场景：N=1 与 N=3 真实 full-backend 上的 tick、结算 Task 亲和，以及 owner SIGSTOP、SIGCONT、SIGKILL 后不重复入账 |
 | `mixed-cluster` | 全能力混合负载下逐一 SIGSTOP 与 SIGKILL 每个进程，检查 Task、Event、跨进程 push、TCP、UDP 与房间的恢复 |
 | `fly-cluster` | Fly 多租户后台：登录、TOTP、CRUD、行级授权、跨节点转发与 WebSocket 重挂，以及 SIGSTOP、SIGKILL 下的幂等 |

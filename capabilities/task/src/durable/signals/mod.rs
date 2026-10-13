@@ -155,4 +155,6 @@ pub(super) async fn forward(
 }
 
 #[cfg(test)]
+mod golden;
+#[cfg(test)]
 mod tests;

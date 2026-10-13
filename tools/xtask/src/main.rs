@@ -31,6 +31,7 @@ mod shutdown_load;
 mod slow_disk;
 mod support;
 mod task_cluster_smoke;
+mod upgrade_mix;
 mod verify_all;
 
 use anyhow::{bail, Result};
@@ -88,6 +89,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
             kustomize::run(&overlay)
         }
         "k8s-runtime-prepare" => kustomize::fixtures::prepare(&one_argument(&command, args)?),
+        "upgrade-mix" => upgrade_mix::run(args),
         "k8s-rolling" => no_arguments(&command, args, k8s_rolling::run),
         "yaml-parse" => kustomize::parse_files(&args),
         "help" | "--help" | "-h" => {
@@ -152,6 +154,7 @@ fn print_help() {
            kustomize-contract <overlay>\n\
            k8s-runtime-prepare <context>\n\
            k8s-rolling\n\
+           {upgrade_mix}\n\
            yaml-parse <path>...",
         fuzz = fuzz::USAGE,
         perf_smoke = perf_smoke::USAGE,
@@ -159,6 +162,7 @@ fn print_help() {
         config_check = config_check::USAGE,
         verify_all = verify_all::USAGE,
         guide_check = guide_check::USAGE,
-        readme_consumer = readme_consumer::USAGE
+        readme_consumer = readme_consumer::USAGE,
+        upgrade_mix = upgrade_mix::USAGE
     );
 }

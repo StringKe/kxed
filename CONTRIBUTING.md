@@ -366,6 +366,7 @@ cargo xtask reliability
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |
 | `disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster`、`shutdown-load` | 本机多进程 |
+| `upgrade-mix` | docker；`KXED_UPGRADE_MIX_BASE` 设为上一份收口 revision，并先用 `cargo xtask upgrade-mix build <rev>` 分别构建基线与 HEAD 的 image |
 
 | 结果 | 退出 |
 |---|---|

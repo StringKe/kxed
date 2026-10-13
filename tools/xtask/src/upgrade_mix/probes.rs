@@ -1,0 +1,286 @@
+//! 混跑期间对承接请求的容器做的检查：只经 HTTP 与 `/metrics`，与生产的负载均衡看到的一样。
+
+use super::cluster::{Cluster, Node, NODES};
+use super::verdict::Observation;
+use crate::rooms_cluster::client::{series, Client, Scored};
+use crate::support::idempotent::{self, Keys, Submitted, Tally, Unconfirmed};
+use anyhow::{bail, ensure, Context, Result};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+const SETTLE_WITHIN: Duration = Duration::from_secs(60);
+const PAUSE: Duration = Duration::from_millis(200);
+const ROOMS: [&str; 3] = ["upgrade-mix-a", "upgrade-mix-b", "upgrade-mix-c"];
+const MISMATCH: &str = "kxed_fabric_hello_version_mismatch_total";
+const CRON_TICKS: &str = "full_backend_cron_ticks_total";
+
+/// 已接纳的 TaskId 与收到 504 `commit_unknown` 的提交；后者恢复后按原键重提再对账。
+#[derive(Default)]
+pub struct Batch {
+    pub accepted: Vec<String>,
+    pub unconfirmed: Vec<Unconfirmed>,
+}
+
+impl Batch {
+    pub fn extend(&mut self, other: Batch) {
+        self.accepted.extend(other.accepted);
+        self.unconfirmed.extend(other.unconfirmed);
+    }
+}
+
+fn http_ports(cluster: &Cluster) -> Vec<u16> {
+    cluster.serving().map(|node| node.http).collect()
+}
+
+/// 指标可能带 label，按名字把各条序列相加；还没有出现的计数按 0。
+pub fn metric_sum(text: &str, name: &str) -> f64 {
+    text.lines()
+        .filter(|line| {
+            line.strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with(' ') || rest.starts_with('{'))
+        })
+        .filter_map(|line| line.rsplit(' ').next()?.parse::<f64>().ok())
+        .sum()
+}
+
+fn joined(client: &Client, node: &Node) -> bool {
+    client.ready(node.management)
+        && client.metrics(node.management).is_ok_and(|text| {
+            series(&text, "kxed_fabric_live_nodes").ok() == Some(NODES as f64)
+                && series(&text, "kxed_placement_degraded").ok() == Some(0.0)
+        })
+}
+
+pub fn converged(client: &Client, cluster: &Cluster) -> Result<()> {
+    let deadline = Instant::now() + SETTLE_WITHIN;
+    for node in cluster.serving() {
+        while !joined(client, node) {
+            ensure!(
+                Instant::now() < deadline,
+                "node {} did not become ready with {NODES} live nodes",
+                node.index
+            );
+            std::thread::sleep(PAUSE);
+        }
+    }
+    Ok(())
+}
+
+/// `fresh` 是刚换上 HEAD 的容器；mismatch 只数其余容器，它们才是拒绝新进程的一方。
+pub fn observe(client: &Client, cluster: &Cluster, fresh: usize) -> Observation {
+    let mut mismatches = 0.0;
+    for node in cluster.serving().filter(|node| node.index != fresh) {
+        if let Ok(text) = client.metrics(node.management) {
+            mismatches += metric_sum(&text, MISMATCH);
+        }
+    }
+    Observation {
+        joined: cluster.serving().all(|node| joined(client, node)),
+        head_ready: client.ready(cluster.nodes[fresh].management),
+        mismatches: mismatches as u64,
+    }
+}
+
+pub fn ready(client: &Client, node: &Node) -> bool {
+    client.ready(node.management)
+}
+
+/// 版本相同的混跑里任何一次 Hello 拒绝都说明 wire 不兼容。
+pub fn no_mismatch(client: &Client, cluster: &Cluster) -> Result<()> {
+    for node in cluster.serving() {
+        let text = client.metrics(node.management)?;
+        let rejected = metric_sum(&text, MISMATCH);
+        ensure!(
+            rejected == 0.0,
+            "node {} counted {rejected} Hello version mismatches",
+            node.index
+        );
+    }
+    Ok(())
+}
+
+pub fn submit(
+    client: &Client,
+    cluster: &Cluster,
+    keys: &Keys,
+    count: usize,
+    millis: u64,
+) -> Result<Batch> {
+    let ports = http_ports(cluster);
+    ensure!(!ports.is_empty(), "no container is serving");
+    let path = format!("/tasks/sleep?ms={millis}");
+    let mut batch = Batch::default();
+    for turn in 0..count {
+        let key = keys.next();
+        let (status, body) = client.post_keyed(ports[turn % ports.len()], &path, &key);
+        match idempotent::classify(status, &body) {
+            Submitted::Accepted(id) => batch.accepted.push(id),
+            Submitted::CommitUnknown(candidate) => batch.unconfirmed.push(Unconfirmed {
+                key,
+                path: path.clone(),
+                candidate,
+            }),
+            Submitted::Unavailable | Submitted::Unreachable => {
+                let mut next = turn;
+                let id = idempotent::resubmit(&key, &path, SETTLE_WITHIN, |path, key| {
+                    next += 1;
+                    client.post_keyed(ports[next % ports.len()], path, key)
+                })?;
+                batch.accepted.push(id);
+            }
+            Submitted::Other => bail!("POST {path} returned {status:?} {body}"),
+        }
+    }
+    Ok(batch)
+}
+
+/// 504 的提交按原键重提，连同已接纳的一起等到 succeeded，再确认候选 id 没有多落一个 Task。
+pub fn settle(client: &Client, cluster: &Cluster, batch: Batch) -> Result<(usize, Tally)> {
+    let ports = http_ports(cluster);
+    let mut turn = 0;
+    let mut accepted = batch.accepted;
+    let mut resubmitted = Vec::with_capacity(batch.unconfirmed.len());
+    for entry in &batch.unconfirmed {
+        let id = idempotent::resubmit(&entry.key, &entry.path, SETTLE_WITHIN, |path, key| {
+            turn += 1;
+            client.post_keyed(ports[turn % ports.len()], path, key)
+        })?;
+        resubmitted.push(id);
+    }
+    accepted.extend(resubmitted.iter().cloned());
+    tasks_succeeded(client, &ports, &accepted)?;
+    let mut tally = Tally::default();
+    for (entry, id) in batch.unconfirmed.iter().zip(&resubmitted) {
+        let settled = idempotent::resolve(&entry.candidate, id, SETTLE_WITHIN, |candidate| {
+            turn += 1;
+            client.lookup(ports[turn % ports.len()], candidate)
+        })?;
+        tally.record(settled);
+    }
+    Ok((accepted.len(), tally))
+}
+
+/// 新旧任一版本写下、另一版本领取的 Task 都必须终止于 succeeded；lost、failed 等终态或超时都判失败。
+fn tasks_succeeded(client: &Client, ports: &[u16], ids: &[String]) -> Result<()> {
+    let deadline = Instant::now() + SETTLE_WITHIN;
+    for (turn, id) in ids.iter().enumerate() {
+        let mut attempt = turn;
+        loop {
+            let port = ports[attempt % ports.len()];
+            if let Ok(response) = client.request(port, "GET", &format!("/tasks/{id}"), None) {
+                let status: serde_json::Value =
+                    serde_json::from_slice(&response.body).unwrap_or_default();
+                match (response.status, status["status"].as_str()) {
+                    (200, Some("succeeded")) => break,
+                    (200, Some("scheduled" | "queued" | "running")) | (503, _) => {}
+                    (code, state) => bail!("task {id} on {port}: HTTP {code} status {state:?}"),
+                }
+            }
+            ensure!(
+                Instant::now() < deadline,
+                "task {id} did not succeed within {}s",
+                SETTLE_WITHIN.as_secs()
+            );
+            attempt += 1;
+            std::thread::sleep(PAUSE);
+        }
+    }
+    Ok(())
+}
+
+pub fn schedule_cron(client: &Client, cluster: &Cluster) -> Result<()> {
+    let port = http_ports(cluster)[0];
+    crate::protocol::retry("Cron schedule", SETTLE_WITHIN, || {
+        let response = client.request(port, "POST", "/cron/tick", None)?;
+        ensure!(
+            response.status == 200,
+            "cron schedule returned {}",
+            response.status
+        );
+        Ok(())
+    })
+}
+
+/// 每秒一次的 Cron 在全集群只由一个进程触发：6s 内至少 3 次，至多 8 次。
+pub fn cron_ticks(client: &Client, cluster: &Cluster) -> Result<u64> {
+    let total = || -> Result<f64> {
+        let mut sum = 0.0;
+        for node in cluster.serving() {
+            sum += metric_sum(&client.metrics(node.management)?, CRON_TICKS);
+        }
+        Ok(sum)
+    };
+    let before = total()?;
+    std::thread::sleep(Duration::from_secs(6));
+    let ticks = (total()? - before) as u64;
+    ensure!(
+        (3..=8).contains(&ticks),
+        "Cron fired {ticks} times in 6s across the mixed cluster"
+    );
+    Ok(ticks)
+}
+
+/// 房间调用跨新旧进程路由；每个房间计一分直到收下，`fence` 只增不减（换了激活才变大）。
+pub fn rooms(client: &Client, cluster: &Cluster, fences: &mut BTreeMap<String, u64>) -> Result<()> {
+    let ports = http_ports(cluster);
+    for (turn, room) in ROOMS.iter().enumerate() {
+        let port = ports[turn % ports.len()];
+        let deadline = Instant::now() + SETTLE_WITHIN;
+        while client.score(port, room, 1)? == Scored::Retry {
+            ensure!(
+                Instant::now() < deadline,
+                "room {room} kept answering 503 on {port}"
+            );
+            std::thread::sleep(PAUSE);
+        }
+        let snapshot = client
+            .snapshot(port, room)?
+            .with_context(|| format!("room {room} has no snapshot on {port}"))?;
+        let seen = fences.entry((*room).to_owned()).or_insert(snapshot.fence);
+        ensure!(
+            snapshot.fence >= *seen,
+            "room {room} fence went back from {seen} to {}",
+            snapshot.fence
+        );
+        *seen = snapshot.fence;
+    }
+    Ok(())
+}
+
+/// 存储记录解不开（`CorruptRecord`）与 panic 都写进进程日志。
+pub fn no_faults(logs: &[std::path::PathBuf]) -> Result<()> {
+    for log in logs {
+        let text = std::fs::read_to_string(log)?;
+        for fault in [
+            "panicked",
+            "task storage record format is unsupported or corrupt",
+        ] {
+            ensure!(
+                !text.contains(fault),
+                "{} contains {fault:?}",
+                log.display()
+            );
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::metric_sum;
+
+    #[test]
+    fn labelled_and_plain_series_are_summed_by_name() {
+        let text = "# TYPE kxed_fabric_hello_version_mismatch_total counter\n\
+                    kxed_fabric_hello_version_mismatch_total{direction=\"inbound\"} 2\n\
+                    kxed_fabric_hello_version_mismatch_total{direction=\"outbound\"} 1\n\
+                    kxed_fabric_hello_version_mismatch_total_extra 9\n\
+                    full_backend_cron_ticks_total 4\n";
+        assert_eq!(
+            metric_sum(text, "kxed_fabric_hello_version_mismatch_total"),
+            3.0
+        );
+        assert_eq!(metric_sum(text, "full_backend_cron_ticks_total"), 4.0);
+        assert_eq!(metric_sum(text, "kxed_fabric_live_nodes"), 0.0);
+    }
+}

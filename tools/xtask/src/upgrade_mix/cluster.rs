@@ -1,0 +1,293 @@
+//! 三个 full-backend 容器挂在自建网络上，用固定 IP 互为 seeds；Task 库是挂在 `/var/lib/kxed` 的同一个
+//! named volume 里的 SQLite 文件，三个容器在 OrbStack 或 Linux 的同一个内核上，文件锁与 WAL 共享内存照常生效。
+
+use crate::support::config_layer::{FULL_BACKEND_PROCESS_LOCAL, PROCESS_LOCAL_KEY};
+use crate::support::{self, ports::Ports};
+use anyhow::{ensure, Result};
+use std::net::Ipv4Addr;
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+
+pub const NODES: usize = 3;
+const NETWORK: &str = "kxed-upgrade-mix";
+const SUBNET: &str = "172.31.97.0/24";
+const VOLUME: &str = "kxed-upgrade-mix-data";
+const DATA: &str = "/var/lib/kxed";
+const CLUSTER_PORT: u16 = 7900;
+const GOSSIP_PORT: u16 = 7901;
+/// 这几项经 `--env NAME` 从 docker CLI 的环境传入，取值不出现在 argv 里。
+pub const SECRETS: [&str; 3] = [
+    "KXED__AUTH__JWT__SECRET",
+    "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
+    "KXED__FABRIC__PSK",
+];
+
+pub struct Node {
+    pub index: usize,
+    pub http: u16,
+    pub management: u16,
+    running: bool,
+    /// 被 Hello 拒绝的新进程：容器在跑，但不承接请求，探测与提交都绕开它。
+    excluded: bool,
+}
+
+impl Node {
+    pub fn serving(&self) -> bool {
+        self.running && !self.excluded
+    }
+}
+
+pub struct Cluster {
+    pub nodes: Vec<Node>,
+    secrets: Vec<(&'static str, String)>,
+    logs: tempfile::TempDir,
+    saved: usize,
+}
+
+pub fn container(index: usize) -> String {
+    format!("{NETWORK}-{index}")
+}
+
+pub fn ip(index: usize) -> Ipv4Addr {
+    let host = u8::try_from(10 + index).expect("the node index fits the subnet");
+    Ipv4Addr::new(172, 31, 97, host)
+}
+
+fn env(index: usize) -> Vec<(&'static str, String)> {
+    let address = ip(index);
+    let seeds: Vec<String> = (0..NODES)
+        .filter(|other| *other != index)
+        .map(|other| format!("{}:{GOSSIP_PORT}", ip(other)))
+        .collect();
+    vec![
+        (
+            "KXED__TASKS__STORAGE__URL",
+            format!("sqlite://{DATA}/tasks.sqlite?mode=rwc"),
+        ),
+        ("KXED__TASKS__STORAGE__LEASE_DURATION", "3s".to_owned()),
+        ("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms".to_owned()),
+        (
+            "KXED__FABRIC__CLUSTER__BIND",
+            format!("{address}:{CLUSTER_PORT}"),
+        ),
+        (
+            "KXED__FABRIC__GOSSIP__BIND",
+            format!("{address}:{GOSSIP_PORT}"),
+        ),
+        ("KXED__FABRIC__SEEDS", seeds.join(",")),
+        (
+            "KXED__FABRIC__PLACEMENT__QUORUM",
+            (NODES / 2 + 1).to_string(),
+        ),
+        (PROCESS_LOCAL_KEY, FULL_BACKEND_PROCESS_LOCAL.to_owned()),
+        ("KXED__SECURITY__TRUSTED_PROXY__POLICY", "peer".to_owned()),
+        // 全部负载来自 docker 网关一个限流键；本场景验证混跑，不验证按 IP 限流。
+        (
+            "KXED__SECURITY__RATE_LIMIT__REQUESTS_PER_SECOND",
+            "20000".to_owned(),
+        ),
+        ("KXED__SECURITY__RATE_LIMIT__BURST", "40000".to_owned()),
+    ]
+}
+
+pub fn run_args(index: usize, image: &str, http: u16, management: u16) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "run".to_owned(),
+        "--detach".to_owned(),
+        "--name".to_owned(),
+        container(index),
+        "--label".to_owned(),
+        format!("{NETWORK}=1"),
+        "--network".to_owned(),
+        NETWORK.to_owned(),
+        "--ip".to_owned(),
+        ip(index).to_string(),
+        "--publish".to_owned(),
+        format!("127.0.0.1:{http}:8080"),
+        "--publish".to_owned(),
+        format!("127.0.0.1:{management}:9090"),
+        "--volume".to_owned(),
+        format!("{VOLUME}:{DATA}"),
+    ];
+    for (key, value) in env(index) {
+        args.extend(["--env".to_owned(), format!("{key}={value}")]);
+    }
+    for name in SECRETS {
+        args.extend(["--env".to_owned(), name.to_owned()]);
+    }
+    args.push(image.to_owned());
+    args
+}
+
+/// 上一次中断留下的容器、网络与 volume 先删掉，共享库从空开始；不存在时 docker 返回失败，忽略。
+fn clear_leftovers() {
+    let quiet = |args: &[&str]| {
+        let _ = Command::new("docker")
+            .args(args)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    };
+    for index in 0..NODES {
+        quiet(&["rm", "--force", &container(index)]);
+    }
+    quiet(&["network", "rm", NETWORK]);
+    quiet(&["volume", "rm", VOLUME]);
+}
+
+impl Cluster {
+    /// `secrets` 按 `SECRETS` 的顺序给出取值。
+    pub fn create(secrets: [String; 3]) -> Result<Self> {
+        clear_leftovers();
+        support::run(
+            Command::new("docker").args(["network", "create", "--subnet", SUBNET, NETWORK]),
+        )?;
+        support::run(Command::new("docker").args(["volume", "create", VOLUME]))?;
+        let mut ports = Ports::new()?;
+        let nodes = (0..NODES)
+            .map(|index| {
+                Ok(Node {
+                    index,
+                    http: ports.tcp()?,
+                    management: ports.tcp()?,
+                    running: false,
+                    excluded: false,
+                })
+            })
+            .collect::<Result<Vec<_>>>()?;
+        drop(ports);
+        Ok(Self {
+            nodes,
+            secrets: SECRETS.into_iter().zip(secrets).collect(),
+            logs: tempfile::Builder::new()
+                .prefix("kxed-upgrade-mix-logs-")
+                .tempdir()?,
+            saved: 0,
+        })
+    }
+
+    pub fn serving(&self) -> impl Iterator<Item = &Node> {
+        self.nodes.iter().filter(|node| node.serving())
+    }
+
+    pub fn launch(&mut self, index: usize, image: &str) -> Result<()> {
+        let node = &self.nodes[index];
+        ensure!(!node.running, "node {index} is still running");
+        let mut command = Command::new("docker");
+        command.args(run_args(index, image, node.http, node.management));
+        for (name, value) in &self.secrets {
+            command.env(name, value);
+        }
+        support::output(&mut command)?;
+        self.nodes[index].running = true;
+        Ok(())
+    }
+
+    pub fn exclude(&mut self, index: usize) {
+        self.nodes[index].excluded = true;
+    }
+
+    pub fn include(&mut self, index: usize) {
+        self.nodes[index].excluded = false;
+    }
+
+    /// `docker stop` 发 SIGTERM，进程排空在途请求与 Task 后应以 0 退出；非 0 说明混跑下的停机出了错。
+    pub fn stop(&mut self, index: usize) -> Result<()> {
+        let name = container(index);
+        support::run(Command::new("docker").args(["stop", "--time", "40", &name]))?;
+        let inspect = support::output(Command::new("docker").args([
+            "inspect",
+            "--format",
+            "{{.State.ExitCode}}",
+            &name,
+        ]))?;
+        self.save_log(index)?;
+        support::run(Command::new("docker").args(["rm", &name]))?;
+        self.nodes[index].running = false;
+        self.nodes[index].excluded = false;
+        let code = String::from_utf8_lossy(&inspect.stdout).trim().to_owned();
+        ensure!(code == "0", "node {index} exited with {code} after SIGTERM");
+        Ok(())
+    }
+
+    fn save_log(&mut self, index: usize) -> Result<()> {
+        let output = Command::new("docker")
+            .args(["logs", &container(index)])
+            .output()?;
+        self.saved += 1;
+        let path = self
+            .logs
+            .path()
+            .join(format!("{:03}-node-{index}.log", self.saved));
+        let mut text = output.stdout;
+        text.extend(output.stderr);
+        std::fs::write(&path, text)?;
+        Ok(())
+    }
+
+    /// 已停机容器的日志在停机时存下，运行中的这里现取一份。
+    pub fn logs(&mut self) -> Result<Vec<PathBuf>> {
+        let running: Vec<usize> = self
+            .nodes
+            .iter()
+            .filter(|node| node.running)
+            .map(|node| node.index)
+            .collect();
+        for index in running {
+            self.save_log(index)?;
+        }
+        let mut logs: Vec<PathBuf> = std::fs::read_dir(self.logs.path())?
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .collect();
+        logs.sort();
+        Ok(logs)
+    }
+
+    pub fn print_logs(&mut self) {
+        for log in self.logs().unwrap_or_default() {
+            eprintln!(
+                "=== {} ===\n{}",
+                log.display(),
+                support::failure_log_tail(&log)
+            );
+        }
+    }
+
+    pub fn remove(&mut self) {
+        for node in &mut self.nodes {
+            node.running = false;
+        }
+        clear_leftovers();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_node_gets_a_fixed_address_and_the_others_as_seeds() {
+        let args = run_args(1, "kxed-upgrade-mix:abc", 20001, 20002).join(" ");
+        for expected in [
+            "--name kxed-upgrade-mix-1",
+            "--ip 172.31.97.11",
+            "--publish 127.0.0.1:20001:8080",
+            "--publish 127.0.0.1:20002:9090",
+            "--volume kxed-upgrade-mix-data:/var/lib/kxed",
+            "--env KXED__TASKS__STORAGE__URL=sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
+            "--env KXED__FABRIC__CLUSTER__BIND=172.31.97.11:7900",
+            "--env KXED__FABRIC__SEEDS=172.31.97.10:7901,172.31.97.12:7901",
+            "--env KXED__FABRIC__PLACEMENT__QUORUM=2",
+            "--env KXED__FABRIC__PSK kxed-upgrade-mix:abc",
+        ] {
+            assert!(args.contains(expected), "{expected} missing from {args}");
+        }
+        assert!(args.ends_with(" kxed-upgrade-mix:abc"), "{args}");
+        for secret in SECRETS {
+            assert!(
+                !args.contains(&format!("{secret}=")),
+                "{secret} must not carry its value in argv"
+            );
+        }
+    }
+}

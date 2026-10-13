@@ -68,6 +68,10 @@ pub fn steps() -> Vec<Step> {
             name: "shutdown-load",
             run: || passed(shutdown_load::run),
         },
+        Step {
+            name: "upgrade-mix",
+            run: crate::upgrade_mix::evidence_from_env,
+        },
     ]);
     steps
 }

@@ -5,6 +5,8 @@
 mod after_commit_tests;
 mod emit;
 mod error;
+#[cfg(test)]
+mod golden_tests;
 mod key;
 #[cfg(test)]
 mod keyed_tests;
@@ -15,6 +17,9 @@ mod publication;
 mod rename_tests;
 #[cfg(test)]
 mod resend_tests;
+pub(super) mod startup_scan;
+#[cfg(test)]
+mod startup_scan_tests;
 mod task;
 #[cfg(test)]
 mod tests;

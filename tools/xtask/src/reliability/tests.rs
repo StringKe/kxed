@@ -127,6 +127,7 @@ fn steps_are_unique_and_keep_the_declared_order() {
         "rooms-cluster",
         "fly-cluster",
         "shutdown-load",
+        "upgrade-mix",
     ]);
     assert_eq!(names, expected);
 }

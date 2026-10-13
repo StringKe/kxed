@@ -112,6 +112,12 @@ impl Plugin for RuntimeViewPlugin {
             command_process: kxed_core::command::CommandProcess::active(&ctx.app_state()),
         })?;
         if let Some(service) = task_service {
+            if !kxed_core::command::CommandProcess::active(&ctx.app_state()) {
+                ctx.spawn(
+                    "durable-dead-letter-scan",
+                    super::durable_event::startup_scan::run(service.clone(), ctx.stop_token()),
+                )?;
+            }
             let stop = ctx.stop_token();
             ctx.spawn(
                 "queue-depth-sampler",

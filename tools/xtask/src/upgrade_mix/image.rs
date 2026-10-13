@@ -1,0 +1,131 @@
+//! 每个 revision 一个 full-backend image：在临时 git worktree 里检出该提交，照它自己的 `examples/full-backend/Dockerfile` 构建。
+//! 编译产物在 BuildKit 的 cache mount 里，两个 revision 共用，不另建 `CARGO_TARGET_DIR`。
+
+use crate::gate::deploy_template::mirror_args;
+use crate::support;
+use anyhow::{Context, Result};
+use std::path::Path;
+use std::process::{Command, Stdio};
+
+const DOCKERFILE: &str = "examples/full-backend/Dockerfile";
+const REVISION_LABEL: &str = "org.opencontainers.image.revision";
+const HELLO_SOURCE: &str = "crates/fabric/src/session/mod.rs";
+const REPOSITORY: &str = "kxed-upgrade-mix";
+
+fn git() -> Command {
+    let mut command = Command::new("git");
+    command.current_dir(support::workspace_root());
+    command
+}
+
+/// 完整提交哈希；image tag 与 LABEL 都按它核对，分支名移动后不会拿错 image。
+pub fn resolve(revision: &str) -> Result<String> {
+    let commit = format!("{revision}^{{commit}}");
+    let output = support::output(git().args(["rev-parse", "--verify", &commit]))?;
+    Ok(String::from_utf8(output.stdout)?.trim().to_owned())
+}
+
+pub fn tag(revision: &str) -> String {
+    format!("{REPOSITORY}:{}", short(revision))
+}
+
+pub fn short(revision: &str) -> &str {
+    &revision[..revision.len().min(12)]
+}
+
+pub fn build_args(revision: &str, dockerfile: &str, registry: Option<&str>) -> Vec<String> {
+    let mut args: Vec<String> = vec![
+        "build".to_owned(),
+        "-f".to_owned(),
+        DOCKERFILE.to_owned(),
+        "--build-arg".to_owned(),
+        format!("KXED_REVISION={revision}"),
+        "--build-arg".to_owned(),
+        "KXED_VERSION=upgrade-mix".to_owned(),
+    ];
+    args.extend(mirror_args(dockerfile, registry));
+    args.extend(["-t".to_owned(), tag(revision), ".".to_owned()]);
+    args
+}
+
+/// image 已带同一 revision LABEL 时不重建；检出目录用完即删，构建失败也删。
+pub fn build(revision: &str) -> Result<()> {
+    if labelled(revision) {
+        println!("{} already carries revision {revision}", tag(revision));
+        return Ok(());
+    }
+    let checkout = tempfile::Builder::new()
+        .prefix("kxed-upgrade-mix-")
+        .tempdir()?;
+    let source = checkout.path().join("src");
+    support::run(
+        git()
+            .args(["worktree", "add", "--detach"])
+            .arg(&source)
+            .arg(revision),
+    )?;
+    let built = docker_build(revision, &source);
+    let removed = support::run(git().args(["worktree", "remove", "--force"]).arg(&source));
+    built.and(removed)
+}
+
+fn docker_build(revision: &str, source: &Path) -> Result<()> {
+    let dockerfile = std::fs::read_to_string(source.join(DOCKERFILE))
+        .with_context(|| format!("revision {revision} has no {DOCKERFILE}"))?;
+    let registry = support::registry::configured();
+    let mut build = Command::new("docker");
+    build
+        .current_dir(source)
+        .args(build_args(revision, &dockerfile, registry.as_deref()));
+    support::run(&mut build)
+}
+
+/// 本地 image 的 revision LABEL 与要求的提交一致才算可用，旧 image 会把别的提交的结果记到这一对名下。
+pub fn labelled(revision: &str) -> bool {
+    let format = format!("{{{{index .Config.Labels \"{REVISION_LABEL}\"}}}}");
+    Command::new("docker")
+        .args(["image", "inspect", "--format", &format, &tag(revision)])
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|output| {
+            output.status.success() && String::from_utf8_lossy(&output.stdout).trim() == revision
+        })
+}
+
+pub fn hello_version(revision: &str) -> Result<u8> {
+    let object = format!("{revision}:{HELLO_SOURCE}");
+    let output = support::output(git().args(["show", &object]))?;
+    super::verdict::parse_hello(&String::from_utf8(output.stdout)?)
+        .with_context(|| format!("reading HELLO_VERSION of {}", short(revision)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_revision_builds_its_own_tag_from_its_own_checkout() {
+        let revision = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(tag(revision), "kxed-upgrade-mix:0123456789ab");
+        let dockerfile = "# syntax=docker/dockerfile:1\nFROM debian:bookworm-slim\n";
+        let args = build_args(revision, dockerfile, None).join(" ");
+        assert!(
+            args.starts_with("build -f examples/full-backend/Dockerfile"),
+            "{args}"
+        );
+        assert!(
+            args.contains(&format!("--build-arg KXED_REVISION={revision}")),
+            "{args}"
+        );
+        assert!(
+            args.ends_with("-t kxed-upgrade-mix:0123456789ab ."),
+            "{args}"
+        );
+        assert!(!args.contains("--pull"), "{args}");
+        let mirrored = build_args(revision, dockerfile, Some("mirror.example/hub")).join(" ");
+        assert!(
+            mirrored.contains("--build-context debian:bookworm-slim=docker-image://mirror.example/hub/library/debian:bookworm-slim"),
+            "{mirrored}"
+        );
+    }
+}
