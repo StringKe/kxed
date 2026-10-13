@@ -70,6 +70,10 @@ async fn worker_entry() {
     )
     .await
     .unwrap();
+    if std::env::var_os("KXED_TEST_TASK_CRON_WORKER").is_some() {
+        crate::cron_process_scenario::serve(Arc::new(store)).await;
+        return;
+    }
     let mut manager = PluginManager::new();
     manager
         .provide(HostState {

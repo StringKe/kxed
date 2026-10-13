@@ -9,6 +9,7 @@ mod control;
 mod cron;
 mod cron_catalog;
 mod cron_named;
+mod cron_process;
 mod cron_upgrade;
 mod dead_letter_replay;
 mod graph;
@@ -32,6 +33,8 @@ mod cron_catalog_alias;
 mod cron_catalog_scenario;
 #[path = "../storage_sql/cron_model/mod.rs"]
 mod cron_model;
+#[path = "../cron_process_scenario/mod.rs"]
+mod cron_process_scenario;
 #[path = "../storage_sql/dead_letter_round/mod.rs"]
 mod dead_letter_round;
 #[path = "../storage_sql/names/mod.rs"]

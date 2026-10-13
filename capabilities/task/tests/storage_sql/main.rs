@@ -14,6 +14,9 @@ mod cron_catalog_scenario;
 mod cron_model;
 mod cron_named;
 mod cron_policy;
+#[cfg(unix)]
+#[path = "../cron_process_scenario/mod.rs"]
+mod cron_process_scenario;
 mod cron_service;
 mod cron_store;
 mod cron_upgrade;
