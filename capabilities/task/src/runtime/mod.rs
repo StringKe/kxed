@@ -289,6 +289,7 @@ impl RuntimeShared {
 
     pub fn finish(&self, entry: Arc<Entry>, status: TaskStatus, outcome: StoredOutcome) -> bool {
         self.clear_promoting(entry.id);
+        let panicked = matches!(outcome, StoredOutcome::FailedPanic);
         let Some((status, wire)) = ResultLedger::prepare(&entry, status, outcome) else {
             self.metrics.record_ignored(0);
             return false;
@@ -308,6 +309,9 @@ impl RuntimeShared {
             self.metrics.record_ignored(1);
             return false;
         };
+        if panicked {
+            entry.mark_panicked();
+        }
         if let Some(lease) = &entry.durable {
             lease.offer(status, wire);
         }
@@ -326,6 +330,6 @@ impl RuntimeShared {
     pub fn record_settled(&self, entry: &Entry, status: TaskStatus) {
         let elapsed = Instant::now().saturating_duration_since(entry.admitted_at);
         self.metrics.record_settled(entry.mode, status, elapsed);
-        crate::durable::report_settled(entry.identity, status);
+        crate::durable::report_settled(entry.identity, status, entry.panicked());
     }
 }

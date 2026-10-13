@@ -34,6 +34,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
     let in_hand = outcome.is_some();
     if let Some((status, outcome)) = outcome {
         let _phase = root.shared.metrics.graph_phase(GraphPhase::Settle);
+        let panicked = matches!(outcome, StoredOutcome::FailedPanic);
         let (status, wire) = encode(&root, status, outcome);
         let mut finishes = FinishAttempts::default();
         loop {
@@ -58,7 +59,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
                             status,
                             started.elapsed(),
                         );
-                        crate::durable::report_settled(root.target.identity, status);
+                        crate::durable::report_settled(root.target.identity, status, panicked);
                         return Ok(Ran::Settled);
                     }
                     return Ok(Ran::Released);

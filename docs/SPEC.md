@@ -326,7 +326,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `plugins` | 追加一个 `PluginRegistry` collection，供官方或第三方组合包一次注册 |
 | `declare_plugin::<P>()` | 只按类型声明 plugin，供预检判定 `check_type_config` 与认领 section |
 | `logging(Logging)`、`without_logging()` | 替换或关闭 `run`、`supervise` 默认安装的进程日志（第 14 节）；`Logging::layer` 在 stdout 之外追加 tracing Layer，与 stdout 共用过滤器；命令进程沿用这里的过滤器与追加的 Layer，输出改写 stderr |
-| `report_errors(reporter)`、`dont_report(codes)`、`report_sample(rate)` | 把 HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`）与 Event 订阅者 `Err` 交给 `ErrorReporter`（闭包 `Fn(&ErrorEvent)` 也可以），可注册多个；`dont_report` 按 `AppErr` code 过滤；`report_sample` 缺省 1.0，超出 `0..=1` 时 `start` 与 `config check` 同样失败；事件来源与投递见 [`kxed_core::report`](../crates/core/src/report/README.md) |
+| `report_errors(reporter)`、`dont_report(codes)`、`report_sample(rate)` | 把 HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`；panic 结算的 `failed` 只报 panic 那一条）与 Event 订阅者 `Err` 交给 `ErrorReporter`（闭包 `Fn(&ErrorEvent)` 也可以），可注册多个；`dont_report` 按 `AppErr` code 过滤；`report_sample` 缺省 1.0，超出 `0..=1` 时 `start` 与 `config check` 同样失败；事件来源与投递见 [`kxed_core::report`](../crates/core/src/report/README.md) |
 | `check_config()` | 加载并校验全部配置，返回 `ConfigReport`，不启动 plugin、不绑定端口；用 `start` 的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay；release 构建绑回环时也检查最后一项）与 `config.strict` 下未认领的 namespace，两项都计为失败（第 11 节） |
 | `run` | 按命令行分发（第 2 节）；启动服务时等待 SIGINT、SIGTERM 或终局失败，然后完整退出；终局失败时返回错误，进程非零退出，配置错误退出 78（第 13 节） |
 | `supervise` | 先注册 SIGINT 与 SIGTERM 再启动，返回 `Supervised`；启动期收到信号时中止启动并返回 `None` |

@@ -1,10 +1,10 @@
-//! `App::report_errors`：5xx、handler panic、失败结算的 Task 与失败的 Event 订阅者各产生一条事件，
+//! `App::report_errors`：5xx、handler panic、失败结算的 Task、panic 的 Task 与失败的 Event 订阅者各产生一条事件，
 //! `dont_report` 按 code 过滤，`report_sample` 越界时预检与启动给出同一结论。
 
 use crate::transport_limits::{http_get, split_response};
 use kxed::prelude::*;
 use kxed::report::{ErrorEvent, ErrorSource};
-use kxed::task::TaskSpec;
+use kxed::task::{TaskFailure, TaskOutcome, TaskSpec};
 use kxed_core::testing::EVENT_LIMIT;
 use std::net::SocketAddr;
 use tokio::sync::mpsc;
@@ -17,6 +17,16 @@ struct ErrorReportDoomed;
 impl NormalTask for ErrorReportDoomed {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Err("always fails".to_owned())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct ErrorReportPanics;
+
+#[task(max_input = 64, max_result = 64, retry = "none")]
+impl NormalTask for ErrorReportPanics {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
+        panic!("reported task fuse");
     }
 }
 
@@ -144,6 +154,26 @@ async fn a_failed_task_and_a_failing_subscriber_are_reported() {
             status: "failed",
         }
     );
+
+    // panic 结算的 failed 若再报一条 Task，会排在下一个任务的事件之前。
+    let handle = running.submit(ErrorReportPanics).await.expect("submit");
+    let panicked = next(&mut events).await;
+    assert_eq!(panicked.source, ErrorSource::Panic { surface: "task" });
+    let at = panicked.location.as_deref().expect("panic location");
+    assert!(at.contains("error_report.rs"), "{at}");
+    let outcome = tokio::time::timeout(EVENT_LIMIT, handle.outcome())
+        .await
+        .expect("panicked task settles in time");
+    assert!(
+        matches!(
+            outcome.as_deref(),
+            Ok(TaskOutcome::Failed(TaskFailure::Panic))
+        ),
+        "{outcome:?}"
+    );
+    let _handle = running.submit(ErrorReportDoomed).await.expect("submit");
+    let after = next(&mut events).await;
+    assert_eq!(after.source, failed_task.source, "{after:?}");
 
     running
         .emit(ErrorReportFailed { order: 3 })

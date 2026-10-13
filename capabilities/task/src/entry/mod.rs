@@ -57,6 +57,8 @@ pub(crate) struct Entry {
     inflight: Arc<AtomicUsize>,
     idle: Arc<Notify>,
     terminal: AtomicBool,
+    /// 终态由 handler panic 结算；panic 已按 `Panic` 上报，`failed` 结算不再报第二条。
+    panicked: AtomicBool,
     state: Mutex<EntryState>,
 }
 
@@ -128,6 +130,7 @@ impl Entry {
             inflight,
             idle,
             terminal: AtomicBool::new(false),
+            panicked: AtomicBool::new(false),
             state: Mutex::new(EntryState {
                 status: if scheduled {
                     TaskStatus::Scheduled
@@ -163,6 +166,14 @@ impl Entry {
 
     pub fn is_terminal(&self) -> bool {
         self.terminal.load(Ordering::Acquire)
+    }
+
+    pub fn mark_panicked(&self) {
+        self.panicked.store(true, Ordering::Release);
+    }
+
+    pub fn panicked(&self) -> bool {
+        self.panicked.load(Ordering::Acquire)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, EntryState> {

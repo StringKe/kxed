@@ -45,7 +45,7 @@ pub enum ErrorSource {
         route: String,
         status: u16,
     },
-    /// Task 以 `Err` 或 panic 结算为 `failed`，或进入死信为 `dead`。
+    /// Task 以 `Err` 结算为 `failed`、进入死信为 `dead` 或反复接管后放弃为 `lost`；panic 结算的 `failed` 只报 `Panic`。
     Task { name: String, status: &'static str },
     /// Event 订阅者返回 `Err`，含 durable 订阅者的每次失败投递。
     Event { name: String, handler: String },
