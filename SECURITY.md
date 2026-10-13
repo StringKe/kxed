@@ -237,7 +237,8 @@ Auth Plugin 使用 `jsonwebtoken 11`（锁内实际版本以 `cargo tree -i json
 | `fabric.psk` 派生、Task Cron 的标识与指纹、Security 共享限流的 key 摘要 | blake3 |
 | Auth 与 Fly 账户的密码哈希 | RustCrypto `argon2` 0.6 |
 | Auth 可撤销认证记录的 token 摘要 | RustCrypto `sha2` 0.10 |
-| Fly 账户 TOTP 密钥落库（AES-256-GCM）、TOTP 码（HMAC-SHA1）、恢复码摘要（HMAC-SHA256） | RustCrypto `aes-gcm` 0.11、`hmac` 0.13、`sha1` 0.11、`sha2` 0.11 |
+| Fly 账户 TOTP 密钥落库（AES-256-GCM）、TOTP 码（HMAC-SHA1）、恢复码摘要（HMAC-SHA256） | RustCrypto `aes-gcm` 0.10、`hmac` 0.13、`sha1` 0.11、`sha2` 0.11 |
+| `app.key` 的加解密（AES-256-GCM）、签名 URL、签名 token 与 Cookies（子密钥派生与 MAC 用 blake3 keyed hash） | RustCrypto `aes-gcm` 0.10、blake3 |
 | Session cookie 的 `signed`（HMAC-SHA256）与 `private`（AES-256-GCM）保护 | `cookie` 0.18（经 `tower-cookies` 与 `tower-sessions`）带入的 RustCrypto `hmac` 0.12、`aes-gcm` 0.10、`sha2` 0.10 与 `hkdf` 0.12 |
 | WebSocket 握手的 `Sec-WebSocket-Accept`（SHA-1） | `sha1` 0.10（经 axum 与 tungstenite 0.29）、`sha1` 0.11（经 tungstenite 0.30） |
 | sqlx PostgreSQL 的 SCRAM-SHA-256 认证，以及 `PgAdvisoryLock` 的 key 派生（HKDF-SHA256） | `hmac` 0.13、`hkdf` 0.13、`sha2` 0.11（经 sqlx-postgres） |
@@ -245,7 +246,7 @@ Auth Plugin 使用 `jsonwebtoken 11`（锁内实际版本以 `cargo tree -i json
 | sqlx 迁移脚本的校验和（SHA-384） | `sha2` 0.10（经 sqlx-core） |
 | 进程内 TLS 与 Redis TLS | facade feature `tls`、`redis-rustls` 用 rustls 的 aws-lc-rs provider；`tls-ring`、`redis-rustls-ring`、`task-redis-rustls` 用 ring |
 
-`aes-gcm`、`hkdf`、`hmac`、`sha1` 与 `sha2` 各有两个主版本同时在根锁里，下文的 `cargo audit` 审计整张锁，两个版本都在审计范围内。表里的依赖路径会随升级变化，某个版本由谁引用以 `cargo tree --locked --workspace --all-features -e normal -i <crate>@<version>` 为准，例如 `sha2` 0.10 还被 snow 引用；其中 `tools/xtask` 与 `benchmark` 的引用只用于本机工具链，不进入应用 binary。
+`hkdf`、`hmac`、`sha1` 与 `sha2` 各有两个主版本同时在根锁里，下文的 `cargo audit` 审计整张锁，两个版本都在审计范围内。表里的依赖路径会随升级变化，某个版本由谁引用以 `cargo tree --locked --workspace --all-features -e normal -i <crate>@<version>` 为准，例如 `sha2` 0.10 还被 snow 引用；其中 `tools/xtask` 与 `benchmark` 的引用只用于本机工具链，不进入应用 binary。
 
 依赖门禁运行三次 `cargo audit`，都不带 `--ignore`，都带 `--deny warnings`：vulnerability、unmaintained、unsound 与 yanked 一律判 FAIL。
 

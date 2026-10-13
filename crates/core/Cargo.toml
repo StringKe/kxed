@@ -17,7 +17,7 @@ testing = ["dep:http-body"]
 validate = ["dep:garde"]
 
 [dependencies]
-aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
+aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"] }
 axum = { workspace = true, features = ["ws", "json", "form", "query", "original-uri"] }
 base64 = { workspace = true, default-features = true }
 bitflags = "2"

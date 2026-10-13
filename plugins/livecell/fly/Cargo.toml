@@ -17,7 +17,7 @@ seaorm-mysql = ["seaorm", "dep:sqlx-core", "sea-orm/sqlx-mysql", "sea-orm-migrat
 seaorm-sqlite = ["seaorm", "sea-orm/sqlx-sqlite", "sea-orm/sqlite-use-returning-for-3_35", "sea-orm-migration/sqlx-sqlite"]
 
 [dependencies]
-aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"], optional = true }
+aes-gcm = { version = "0.10.3", default-features = false, features = ["aes", "alloc"], optional = true }
 argon2 = { workspace = true, default-features = true, optional = true }
 const-hex = { workspace = true, default-features = true, optional = true }
 data-encoding = "2"

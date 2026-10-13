@@ -1,7 +1,6 @@
 use super::key::{AppKey, Keyring, KEY_ID_BYTES};
 use crate::{AppErr, StatusCode};
-use aes_gcm::aead::{Aead, Nonce, Payload};
-use aes_gcm::Aes256Gcm;
+use aes_gcm::aead::{Aead, Payload};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use serde::de::DeserializeOwned;
@@ -126,7 +125,7 @@ impl Crypto {
         };
         let ciphertext = key
             .cipher()
-            .encrypt(&Nonce::<Aes256Gcm>::from(nonce), payload)
+            .encrypt(&nonce.into(), payload)
             .map_err(|_| CryptoError::Encode("plaintext is too long".to_owned()))?;
         let mut sealed = Vec::with_capacity(HEADER_BYTES + NONCE_BYTES + ciphertext.len());
         sealed.extend_from_slice(&header);
@@ -144,7 +143,7 @@ impl Crypto {
         }
         let (header, rest) = bytes.split_at(HEADER_BYTES);
         let (nonce, ciphertext) = rest.split_at(NONCE_BYTES);
-        let nonce = Nonce::<Aes256Gcm>::try_from(nonce).map_err(|_| CryptoError::Malformed)?;
+        let nonce = <[u8; NONCE_BYTES]>::try_from(nonce).map_err(|_| CryptoError::Malformed)?;
         let aad = associated_data(header, context);
         // 4 字节编号可能撞车，编号相同的密钥逐把尝试。
         self.keys
@@ -153,7 +152,7 @@ impl Crypto {
             .find_map(|key| {
                 key.cipher()
                     .decrypt(
-                        &nonce,
+                        &nonce.into(),
                         Payload {
                             msg: ciphertext,
                             aad: &aad,

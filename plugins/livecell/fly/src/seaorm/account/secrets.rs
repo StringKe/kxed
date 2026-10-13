@@ -2,7 +2,7 @@
 //! 密文被挪到另一个账户的行里也解不开。
 
 use super::random_bytes;
-use aes_gcm::aead::{Aead, KeyInit, Nonce, Payload};
+use aes_gcm::aead::{Aead, KeyInit, Payload};
 use aes_gcm::Aes256Gcm;
 use std::fmt;
 
@@ -44,13 +44,12 @@ impl TotpKey {
     /// 输出 hex(nonce || ciphertext)，nonce 每次随机生成；取不到系统随机数时返回 `None`。
     pub(super) fn seal(&self, user: i64, plaintext: &[u8]) -> Option<String> {
         let nonce_bytes = random_bytes::<NONCE_BYTES>()?;
-        let nonce = Nonce::<Aes256Gcm>::from(nonce_bytes);
         let aad = associated_data(user);
         let payload = Payload {
             msg: plaintext,
             aad: aad.as_bytes(),
         };
-        let ciphertext = self.0.encrypt(&nonce, payload).ok()?;
+        let ciphertext = self.0.encrypt(&nonce_bytes.into(), payload).ok()?;
         let mut sealed = nonce_bytes.to_vec();
         sealed.extend(ciphertext);
         Some(const_hex::encode(sealed))
@@ -63,13 +62,13 @@ impl TotpKey {
             return None;
         }
         let (nonce, ciphertext) = bytes.split_at(NONCE_BYTES);
-        let nonce = Nonce::<Aes256Gcm>::try_from(nonce).ok()?;
+        let nonce = <[u8; NONCE_BYTES]>::try_from(nonce).ok()?;
         let aad = associated_data(user);
         let payload = Payload {
             msg: ciphertext,
             aad: aad.as_bytes(),
         };
-        self.0.decrypt(&nonce, payload).ok()
+        self.0.decrypt(&nonce.into(), payload).ok()
     }
 }
 
