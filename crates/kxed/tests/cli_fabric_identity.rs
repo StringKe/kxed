@@ -88,10 +88,34 @@ fn deployment_from_files(directory: &Path) -> ConfigLoader {
         .unwrap()
 }
 
+/// 同一份部署写在根目录 `.env` 里：容器与 systemd 部署常把 PSK 放进 env 文件，来源同样排在 override 层之前。
+fn deployment_from_dotenv(directory: &Path) -> ConfigLoader {
+    let tasks = directory.join("tasks.sqlite");
+    let root = directory.join("dotenv");
+    std::fs::create_dir_all(&root).unwrap();
+    let dotenv = format!(
+        "KXED__FABRIC__PSK={CLUSTER_PSK}\nKXED__FABRIC__PSK_ACCEPT={PREVIOUS_PSK}\n\
+         KXED__FABRIC__POD_IP=10.0.1.10\nKXED__FABRIC__SEEDS=10.0.1.11:7901\n\
+         KXED__FABRIC__CLUSTER__BIND=0.0.0.0:7900\nKXED__FABRIC__CLUSTER__ADVERTISE={ADVERTISE}\n\
+         KXED__FABRIC__GOSSIP__BIND=0.0.0.0:7901\nKXED__FABRIC__GOSSIP__ADVERTISE=10.0.1.10:7901\n\
+         KXED__FABRIC__PLACEMENT__EXPECTED_NODES=3\n"
+    );
+    std::fs::write(root.join(".env"), dotenv).unwrap();
+    ConfigLoader::testing()
+        .root(root)
+        .read_dotenv(true)
+        .with_override(
+            "tasks.storage.url",
+            format!("sqlite://{}?mode=rwc", tasks.display()),
+        )
+        .and_then(|loader| loader.with_override("server.http.bind", "127.0.0.1:0"))
+        .unwrap()
+}
+
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn a_command_process_drops_the_cluster_key_and_advertise_of_the_deployment() {
     let directory = tempfile::tempdir().unwrap();
-    for deployment in [deployment, deployment_from_files] {
+    for deployment in [deployment, deployment_from_files, deployment_from_dotenv] {
         dropped_by_the_command_process(directory.path(), deployment).await;
     }
 }
