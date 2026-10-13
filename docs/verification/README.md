@@ -10,6 +10,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-13 本机第 49 轮 A 段补集成 aeefa164 完整 gate 与真实库轮次](2026-10-13-aeefa164-r49-wave-a2.md) | `aeefa164`，工作区干净；含 C10 至 F49 共 8 个包与终检修复，msrv 至 test-build 在 `32caea72` 上运行 | `cargo xtask gate` 的 test 步先因 `cron_placement::foreign_records_merge_a_backlog_in_one_scan` 断言未随 F49 更新 FAIL，修正后续跑全部 PASS，nextest 5858 个 PASS；`--affected 6823b9cfd` 选出的 20 个轮次按第一个后端运行全部 PASS；mysql、tidb、valkey 后端，release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机第 49 轮 A 段 33a6d170 完整 gate](2026-10-13-33a6d170-r49-wave-a.md) | `33a6d170`，工作区干净；含 C1（`1c794d75`、`1a1a3e01`）与 C5（`33a6d170`），A 段其余 8 个包未合入 | `cargo xtask gate` 全部步骤 PASS（前 8 步用 `--only` 逐个运行，其余用 `--from clippy`），nextest 5739 个 PASS；因 `Cargo.lock` 变化受影响的 20 个真实库轮次，release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机 bd0b060b 完整 gate 与 task-sql 轮次](2026-10-13-bd0b060b-gate.md) | `bd0b060b`，工作区干净 | `cargo xtask gate` 全部步骤 PASS；pg 与 mysql 的 task-sql 首次因测试服务没有启动 FAIL，启动后 354 个、348 个 PASS；TiDB 与冻结、时钟、回池轮次，release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机第 48 轮收口定向验证](2026-10-13-d38895c5-r48-closeout.md) | `696b6d77` 之后 `73c3b589` 至 `d38895c5` 的 14 个提交，测试在拆分前的工作区运行，拆分后逐提交 docs-check 与改动包的 check PASS | fmt、两组 check、受影响 9 个包 all-features clippy、受影响 8 个包 all-features nextest（2519 个）、macro_ui、xtask（548 个）、code-shape、manifest-check、docs-check（首轮 6 处修正后 PASS）、guide-check、doctest、smoke-build、cluster-smokes、fly-cluster，PostgreSQL 与 MySQL 上的 auth（首轮服务未启动 FAIL，启动后 PASS）与 fly PASS；其余真实库轮次、workspace 全量 nextest、完整 gate、release、verify-all、reliability 未运行，UNKNOWN |
