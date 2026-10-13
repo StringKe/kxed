@@ -3720,7 +3720,7 @@ RUN KXED_CONFIG_CHECK=1 /usr/local/bin/my-app
 RUN /usr/local/bin/my-app config check
 ```
 
-迁移：Dockerfile、systemd 的 `ExecStartPre` 与脚本里的预检改成 `<binary> config check`；`main` 删掉命令行分支，原来的命令体搬进 `impl Command`，只读配置的命令加 `#[command(offline)]`；没有写返回类型的 `#[kxed::main]` 补上 `-> kxed::Result<()>` 并返回 `Ok(())`；采集命令输出的脚本改读 stdout，日志从 stderr 收。测试里执行命令用 `testing` feature 的 `App::call(argv)`。
+迁移：Dockerfile 与脚本里的预检改成 `<binary> config check`；自写的 systemd unit 写 `ExecStart=/bin/sh -c '<binary> config check && exec <binary>'` 并加 `RestartPreventExitStatus=78`，预检写在 `ExecStartPre` 时配置错误会每个 `RestartSec` 重跑一次，见 [EC2 部署的存活探测与自动重启](../deploy/ec2/README.md#存活探测与自动重启)；`main` 删掉命令行分支，原来的命令体搬进 `impl Command`，只读配置的命令加 `#[command(offline)]`；没有写返回类型的 `#[kxed::main]` 补上 `-> kxed::Result<()>` 并返回 `Ok(())`；采集命令输出的脚本改读 stdout，日志从 stderr 收。测试里执行命令用 `testing` feature 的 `App::call(argv)`。
 
 ## method-route
 
@@ -4631,7 +4631,7 @@ done
 
 引入提交：`0571a621`（2026-10-12）
 
-`Search::replay_dead_letters(index)` 改为 `replay_dead_letters(index, after, limit)`，返回 `DeadLetterReplay { replayed, next, error }` 而不是 `Result<u64, SearchError>`。一次调用至多重放 `limit` 条（上限 `MAX_REPLAY_ROWS`，10000），只处理调用开始时已有的死信；`next` 非空表示后面还有，把它传回 `after` 继续。被存储错误打断时 `error` 非空，`replayed` 仍是已经放回 outbox 的条数。
+`Search::replay_dead_letters(index)` 改为 `replay_dead_letters(index, after, limit)`，返回 `DeadLetterReplay { replayed, next, error }` 而不是 `Result<u64, SearchError>`。一次调用至多重放 `limit` 条（上限 `kxed::plugins::search::sync::MAX_REPLAY_ROWS`，10000），只处理调用开始时已有的死信；`next` 非空表示后面还有，把它传回 `after` 继续。被存储错误打断时 `error` 非空，`replayed` 仍是已经放回 outbox 的条数。
 
 `search dead retry <index>` 新增 `--after <id>`，输出新增 `next`。被存储错误打断时先输出已重放的条数，再按那个错误退出，此时 `next` 为空，同一条命令再跑一次即续接；一条都没重放时直接报错。
 
@@ -4655,6 +4655,8 @@ let replayed = search.replay_dead_letters("articles").await?;
 改后：
 
 ```rust
+use kxed::plugins::search::sync::MAX_REPLAY_ROWS;
+
 let replay = search.replay_dead_letters("articles", None, MAX_REPLAY_ROWS).await;
 if let Some(error) = replay.error {
     return Err(error.into());
