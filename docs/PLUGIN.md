@@ -191,6 +191,8 @@ pub trait Plugin: Send + 'static {
 
 `routes` 列出本 plugin 在 `start` 里合入的路由，供离线的 `./app routes` 显示，默认返回空，见第 5 节末尾。`embedded_plugins` 也是不带 `self` 的关联函数，默认返回空：内部承担其他 plugin 职责的组合 plugin（例如 `FlyAccountPlugin::database` 内含 `SessionPlugin` 与 `AuthPlugin`）列出它们的 `PluginId`，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 都按类型取，不参与依赖图判定；应用另外单独注册了其中一个时，重复 capability 的报错写明去掉单独注册的那个，或改用组合入口的 builder。
 
+组合 plugin 在自己的每个 hook 里转发内嵌 plugin 的同名 hook，包括 `check_type_config`、`check_config`、`process_local_surfaces`、`ready`、`begin_drain`、`drain` 与 `shutdown`，不能只转发 `build` 与 `start`。框架只对注册的组合 plugin 调用这些方法，漏转发时内嵌 plugin 的配置判定不执行，N>1 进程内 session 与 auth store 的 fail-closed 也被跳过。写法见 [`FlyDatabaseAccountPlugin`](../plugins/livecell/plugin/src/fly/database.rs) 的 `impl Plugin`。
+
 `PluginRun::phase()` 与 `PluginStop::phase()` 返回当前所在的 `PluginPhase`。`PluginResult<T = ()>` 是 `Result<T, PluginError>`；SeaORM 的 `DbErr` 与 Search 的 `SearchError` 直接 `?`，`DbErr` 转换后只带错误类别与数据库错误码；其他依赖的错误用 `.map_err(|error| PluginError::context("articles migration failed", error))?` 转成带上下文的 `PluginError`。`context` 原样拼接错误文本，不要把 `DbErr` 交给它：`DbErr` 原文可能带连接串与 SQL，会进启动错误与日志。
 
 异步 hook 是 trait 里的 `impl Future`（RPITIT），实现方直接写 `async fn start(&mut self, ctx: PluginRun) -> PluginResult { .. }`；返回的 future 必须是 `Send`，所以 hook 里跨 `.await` 持有的值都要是 `Send`。manager 存放 `dyn` 擦除后的 plugin 由 `kxed-core` 内部承担，不对外公开。全部方法都有默认实现，只写需要的那几个。
