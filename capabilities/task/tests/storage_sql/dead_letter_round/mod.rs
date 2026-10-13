@@ -16,7 +16,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+mod failing;
 mod lagging;
+use failing::FailingRequeue;
 use lagging::Lagging;
 
 #[derive(Default)]
@@ -210,6 +212,46 @@ pub async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round(
     replayed.sort();
     assert_eq!(replayed, replacements, "{again:?}");
     assert_eq!(again.failed.len(), 1);
+    service.shutdown().await.unwrap();
+}
+
+/// 一页处理到中途存储掉线：已重放的对照随结果返回，`interrupted` 给出错误，带 `next` 续跑只重放没处理的那条。
+pub async fn an_interruption_inside_a_page_keeps_the_requeued_pairs(store: Arc<dyn TaskStore>) {
+    let failing = FailingRequeue::after(store.clone(), 2);
+    let (service, cure, _manager) = host(failing.clone()).await;
+    let dead = [
+        doom(&service, &*store, 1).await,
+        doom(&service, &*store, 2).await,
+        doom(&service, &*store, 3).await,
+    ];
+    cure.0.store(true, Ordering::Release);
+    let query = DeadLetterQuery {
+        limit: 3,
+        ..DeadLetterQuery::default()
+    };
+    let page = service.requeue_dead_letters(query.clone()).await.unwrap();
+    let replayed: Vec<TaskId> = page.requeued.iter().map(|(old, _)| *old).collect();
+    assert_eq!(replayed, dead[..2]);
+    assert_eq!(
+        page.interrupted,
+        Some(TaskControlError::Storage(TaskStoreError::Unavailable))
+    );
+    assert!(page.next.is_some(), "{page:?}");
+    failing.heal();
+    let rest = service
+        .requeue_dead_letters(DeadLetterQuery {
+            after: page.next,
+            ..query
+        })
+        .await
+        .unwrap();
+    let replayed: Vec<TaskId> = rest.requeued.iter().map(|(old, _)| *old).collect();
+    assert_eq!(replayed, dead[2..]);
+    assert_eq!(rest.next, None);
+    assert_eq!(rest.interrupted, None);
+    for (_, replacement) in page.requeued.into_iter().chain(rest.requeued) {
+        settle(&service, replacement).await;
+    }
     service.shutdown().await.unwrap();
 }
 

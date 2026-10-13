@@ -211,31 +211,27 @@ A Task whose failures need manual handling declares `dead_letter`; exhausted ret
 
 `--all` handles at most 10000 letters per run; when letters remain the result carries `next`, and `--all --after <next>` continues from it, see [the built-in command table](09-commands.md#built-in-commands).
 
-To do the same from your own routes or commands, the entry points are on `kxed::task::TaskService`:
+To do the same from your own routes, the entry points are on `kxed::task::TaskService`, one page per request:
 
 ```rust
-async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
+async fn replay_dead(
+    ctx: AppCtx,
+    Query(query): Query<kxed::task::DeadLetterQuery>,
+) -> Result<Json<kxed::task::DeadLetterReplay>, AppErr> {
     let service = ctx.require_state::<kxed::task::TaskService>()?;
-    let mut query = kxed::task::DeadLetterQuery::default();
-    let mut replayed = 0;
-    loop {
-        let page = service.requeue_dead_letters(query.clone()).await?;
-        replayed += page.requeued.len();
-        match page.next {
-            Some(next) => query.after = Some(next),
-            None => return Ok(replayed),
-        }
-    }
+    Ok(Json(service.requeue_dead_letters(query).await?))
 }
 ```
 
-`requeue_dead_letters(query)` replays one page of dead letters at a time (`name` takes `T::NAME`, `None` for every declaration) and returns the replayed `(old id, new TaskId)` pairs, the letters whose records do not decode (`failed`; they stay dead letters and do not stop the rest of the page), and `next`, where the following page starts. A storage-wide error such as an unavailable store or a timeout fails the call; letters already replayed are not replayed again, so call again with the same `query`. Each call handles at most `limit` letters within a few `tasks.control_timeout`, so it fits in an HTTP handler. The first page has no `after`, and the framework fixes the round by the storage clock; every later page passes the previous page's `next`, so a replayed Task that fails again is not counted in this round.
+`requeue_dead_letters(query)` replays one page of dead letters at a time (`?name=` takes `T::NAME`, omitted for every declaration, and `limit` defaults to 64) and returns the replayed `(old id, new TaskId)` pairs, the letters whose records do not decode (`failed`; they stay dead letters and do not stop the rest of the page), and `next`, where the following page starts. The caller passes `next` as `?after=` of the following request; `null` means the round is done. The first page has no `after`, and the framework fixes the round by the storage clock, so a replayed Task that fails again is not counted in this round. Each call handles at most `limit` letters within a few `tasks.control_timeout`, so it fits in an HTTP handler.
+
+A storage-wide error such as an unavailable store or a timeout fails the call when it comes before the first letter; when it comes after some letters were replayed, the call returns the replayed part with the error in `interrupted` and `next` at the first letter not handled, and continuing from it replays nothing twice. The handler above returns that page as it is, with status 200: the caller cannot rely on the status alone, and when `interrupted` is not `null` it backs off as for a storage failure and then continues from `next`.
 
 `T::NAME` comes from `kxed::task::TaskSpec`, which is not in the prelude, so a file that uses `NAME` first writes `use kxed::task::TaskSpec;`.
 
-The built-in `task dead retry --all` runs the same loop, but one run stops at 10000 letters and prints `next`, and the following run continues with `--after <next>`; exiting 0 does not mean every letter was replayed. It runs in the command process, which `server.http.handler_timeout` (30s by default) does not bound; an HTTP route handles one page per request and hands `next` to the caller for the following request.
+Replay everything with the built-in `task dead retry --all` instead of looping in an HTTP route: it runs in the command process, which `server.http.handler_timeout` (30s by default) does not bound, one run stops at 10000 letters and prints `next`, and the following run continues with `--after <next>`; exiting 0 does not mean every letter was replayed.
 
-`DeadLetterCursor` is one opaque string in `Query` and `Json`, so a parameter struct with `after: Option<DeadLetterCursor>` round-trips it as is. To replay a single letter use `requeue_dead(id)`; like `lookup_task`, `id` is a `TaskId` or its text, and malformed text returns 400 `task_invalid_id`.
+`DeadLetterCursor` is one opaque string in `Query` and `Json` and round-trips as is. To replay a single letter use `requeue_dead(id)`; like `lookup_task`, `id` is a `TaskId` or its text, and malformed text returns 400 `task_invalid_id`.
 
 To look at the causes before deciding, page through `dead_letters(query)`: each page holds at most `limit` letters (64 by default, at most 256), and while `page.next` is `Some` the next page starts from it; paging stops at the round fixed by the first page as well. The `failure` of each dead letter gives the code and text of the last failure; when reading the page outlasts `tasks.control_timeout`, the letters not yet read have `None`, and reading the page again fills them in. Deliveries of durable subscribers are all named `kxed.event.durable` and their text names the subscriber and the Event, so read it to find and fix the cause before replaying. The alert `KxedTaskDeadLettered` reports records entering the dead letters.
 

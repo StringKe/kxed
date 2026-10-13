@@ -40,20 +40,28 @@ async fn the_dead_census_counts_what_the_pages_list() {
         .await;
 }
 
-/// 存储在页中途不可用时整次调用返回错误，不当成单条失败接着推进；同一个 `query` 重来只重放剩下的死信。
 #[tokio::test]
-async fn a_storage_outage_mid_page_fails_the_call_and_the_retry_resumes() {
+async fn an_interruption_inside_a_page_keeps_the_requeued_pairs() {
+    let fixture = DatabaseFixture::new().await;
+    dead_letter_round::an_interruption_inside_a_page_keeps_the_requeued_pairs(Arc::new(
+        fixture.store.clone(),
+    ))
+    .await;
+}
+
+/// 处理第一条之前存储就不可用时整次调用返回错误，不当成单条失败接着推进；同一个 `query` 重来重放全部死信。
+#[tokio::test]
+async fn a_storage_outage_before_the_first_letter_fails_the_call_and_the_retry_resumes() {
     let fixture = DatabaseFixture::new().await;
     let store = FaultStore::new(fixture.store.clone());
     let (service, cure, _manager) = host(store.clone()).await;
     let dead = [
         doom(&service, &fixture.store, 1).await,
         doom(&service, &fixture.store, 2).await,
-        doom(&service, &fixture.store, 3).await,
     ];
     cure.0.store(true, Ordering::Release);
     let query = DeadLetterQuery::default();
-    store.requeues_before_failure.store(1, Ordering::Release);
+    store.requeues_before_failure.store(0, Ordering::Release);
     assert_eq!(
         service.requeue_dead_letters(query.clone()).await,
         Err(TaskControlError::Storage(TaskStoreError::Unavailable))
@@ -63,7 +71,7 @@ async fn a_storage_outage_mid_page_fails_the_call_and_the_retry_resumes() {
         .store(usize::MAX, Ordering::Release);
     let (replay, _) = replay_round(&service, query).await;
     let replayed: Vec<TaskId> = replay.requeued.iter().map(|(old, _)| *old).collect();
-    assert_eq!(replayed, dead[1..]);
+    assert_eq!(replayed, dead);
     assert!(replay.failed.is_empty());
     service.shutdown().await.unwrap();
 }

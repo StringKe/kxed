@@ -211,31 +211,27 @@ idempotent 档会让 handler 对外部系统的副作用可能执行多次。用
 
 `--all` 一次至多 10000 条，没处理完时结果带 `next`，用 `--all --after <next>` 续接，见[内建命令表](09-commands.md#内建命令)。
 
-要在自己的路由或命令里做同样的事时，入口在 `kxed::task::TaskService` 上：
+要在自己的路由里做同样的事时，入口在 `kxed::task::TaskService` 上，一次请求重放一页：
 
 ```rust
-async fn replay_all(ctx: AppCtx) -> Result<usize, AppErr> {
+async fn replay_dead(
+    ctx: AppCtx,
+    Query(query): Query<kxed::task::DeadLetterQuery>,
+) -> Result<Json<kxed::task::DeadLetterReplay>, AppErr> {
     let service = ctx.require_state::<kxed::task::TaskService>()?;
-    let mut query = kxed::task::DeadLetterQuery::default();
-    let mut replayed = 0;
-    loop {
-        let page = service.requeue_dead_letters(query.clone()).await?;
-        replayed += page.requeued.len();
-        match page.next {
-            Some(next) => query.after = Some(next),
-            None => return Ok(replayed),
-        }
-    }
+    Ok(Json(service.requeue_dead_letters(query).await?))
 }
 ```
 
-`requeue_dead_letters(query)` 一次重放一页死信（`name` 填 `T::NAME`，`None` 为全部），返回已重放的 `(旧 id, 新 TaskId)`、记录解不开而没能重放的条目（`failed`，它们仍是死信，不影响同页其余条目），以及下一页的起点 `next`。存储不可用、超时这类整库错误让这次调用返回错误，已重放的条目不会再被重放，用同一个 `query` 重来即可。每次调用至多处理 `limit` 条，耗时上界为数个 `tasks.control_timeout`，所以能放进 HTTP handler。第一页不带 `after`，由框架按存储时钟定下这一轮，之后每页传上一页的 `next`：重放后再次失败的记录不算进这一轮。
+`requeue_dead_letters(query)` 一次重放一页死信（`?name=` 填 `T::NAME`，省略为全部，`limit` 缺省 64），返回已重放的 `(旧 id, 新 TaskId)`、记录解不开而没能重放的条目（`failed`，它们仍是死信，不影响同页其余条目），以及下一页的起点 `next`。调用方把 `next` 作为下一次请求的 `?after=`，为 `null` 时这一轮已处理完。第一页不带 `after`，由框架按存储时钟定下这一轮：重放后再次失败的记录不算进这一轮。每次调用至多处理 `limit` 条，耗时上界为数个 `tasks.control_timeout`，所以能放进 HTTP handler。
+
+存储不可用、超时这类整库错误发生在第一条之前时这次调用返回错误；重放过部分条目之后才发生时返回已重放的部分，错误放在 `interrupted`，`next` 指向第一条没处理的死信，带它接着请求不会重复重放。上面的 handler 原样返回这一页，这时状态码仍是 200：调用方不能只看状态码，`interrupted` 不为 `null` 时按存储故障退避，再带 `next` 接着请求。
 
 `T::NAME` 来自 `kxed::task::TaskSpec`，它不在 prelude 里，用到 `NAME` 的文件先写 `use kxed::task::TaskSpec;`。
 
-内建的 `task dead retry --all` 跑的是同一个循环，但一次执行在 10000 条处停下并输出 `next`，下一次带 `--after <next>` 接着跑，以 0 退出不代表全部重放完。它在命令进程里执行，不受 `server.http.handler_timeout`（默认 30s）约束；HTTP 路由每次请求只处理一页，把 `next` 交给调用方接着请求。
+全量重放用内建的 `task dead retry --all`，不在 HTTP 路由里循环：它在命令进程里执行，不受 `server.http.handler_timeout`（默认 30s）约束，一次执行在 10000 条处停下并输出 `next`，下一次带 `--after <next>` 接着跑，以 0 退出不代表全部重放完。
 
-`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，参数结构体写 `after: Option<DeadLetterCursor>` 就能原样往返。只重放一条时用 `requeue_dead(id)`，`id` 与 `lookup_task` 一样可以是 `TaskId` 或它的文本，文本不合法返回 400 `task_invalid_id`。
+`DeadLetterCursor` 在 `Query` 与 `Json` 里是一个不透明字符串，原样往返。只重放一条时用 `requeue_dead(id)`，`id` 与 `lookup_task` 一样可以是 `TaskId` 或它的文本，文本不合法返回 400 `task_invalid_id`。
 
 要先看原因再决定时用 `dead_letters(query)` 分页列出：每页至多 `limit` 条（默认 64，最大 256），`page.next` 为 `Some` 时从它接着翻，翻页同样停在第一页定下的这一轮。每条死信的 `failure` 给出最后一次失败的 code 与文本；整页读取超过 `tasks.control_timeout` 时没读完的条目是 `None`，重读这一页即可。durable 订阅的投递名字都是 `kxed.event.durable`，文本里写明订阅者与 Event，先按它判断原因修好了再重放。有记录进入死信时告警 `KxedTaskDeadLettered` 报出。
 

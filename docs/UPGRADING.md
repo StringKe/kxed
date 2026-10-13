@@ -17,7 +17,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[cron-list-paged](#cron-list-paged)、[dead-purge-bounded](#dead-purge-bounded)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[cron-list-paged](#cron-list-paged)、[dead-purge-bounded](#dead-purge-bounded)、[dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
@@ -3207,7 +3207,7 @@ rg -n '\bForm\b' -g '*.rs'
 
 引入提交：`bbba72de`（2026-10-11）、`452186ac`（2026-10-11）
 
-`TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
+`TaskService::requeue_all_dead(name)` 删除，换成按页重放的 `requeue_dead_letters(query)`：一次调用至多重放 `query.limit` 条，重放部分以一个 `tasks.control_timeout` 为预算，返回 `DeadLetterReplay { requeued, failed, next }`。原来的方法先把全部死信 id 收进内存再串行重放，积压大时整次调用没有时长上界，放在 HTTP handler 里会被 `server.http.handler_timeout` 截断，已重放的新 TaskId 随之丢失；一条输入解不开的死信还会中断整批。现在记录解不开的条目记进 `failed`，其余照常重放；存储不可用、超时这类整库错误让调用返回错误，用同一个 `query` 重来不会重复重放。之后整库错误发生在重放过部分条目之后时改为返回已重放的部分并带 `interrupted`，见 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)。一轮的边界由框架定：`after` 为 `None` 的第一页读一次存储时钟，把边界写进返回的游标，后续页沿用，重放后再次失败的记录不算进这一轮，应用主机与数据库之间的时钟偏差不影响结果。
 
 `DeadLetterCursor` 改为不透明类型：字段不再公开，`Display`/`FromStr` 与 serde 都是一段字符串，`Query` 与 `Json` 直接进出，解析失败为 `ParseDeadLetterCursorError`（400 `task_invalid_page`）。原来 HTTP 路由把游标拆成死信时刻与 id 两个参数再拼回，现在一个 `after: Option<DeadLetterCursor>` 参数就够。`DeadLetterQuery` 只有 `name`、`after`、`limit` 三个字段，用结构体字面量构造而没写 `..DeadLetterQuery::default()` 的代码，以及写了 `before` 字段的代码编译失败。自定义 `TaskStore` 的实现方：存储层的翻页位置改名 `kxed::task::storage::DeadLetterPosition`（字段仍是 `dead_unix_millis` 与 `id`），`StoredDeadLetter::cursor()` 改名 `position()`。死信分页的 `limit` 越界与 `purge_dead` 超过 256 个 id 原来返回 500 `task_internal`（日志是 `task storage record is invalid`），现在返回 `TaskControlError::InvalidLimit`，400 `task_invalid_page`；上限常量另从 `kxed::limits::MAX_DEAD_LETTER_PAGE` 导出。
 
@@ -5056,3 +5056,44 @@ let Some(admin) = accounts.admin() else { return Err(missing()) };
 ```rust
 let admin = accounts.require_admin()?;
 ```
+
+## dead-letter-replay-interrupted
+
+引入提交：Unreleased
+
+`DeadLetterReplay` 新增 `interrupted: Option<TaskControlError>`，JSON 多一个 `"interrupted": {"code", "message"}` 或 `null`。`requeue_dead_letters` 处理过任何条目之后遇到存储不可用、超时或停机，原来返回 `Err`，已重放的 `(旧 id, 新 TaskId)` 随之丢失；现在返回 `Ok`，`requeued` 与 `failed` 是已处理的部分，错误放在 `interrupted`，`next` 指向第一条没处理的死信，带它续跑不会重复重放。处理第一条之前就出错时仍返回 `Err`。`task dead retry --all` 输出已重放的对照与 `next` 后按该错误退出。`DeadLetterQuery` 实现 `Deserialize`（省略的字段取缺省值），HTTP 路由直接写 `Query<DeadLetterQuery>`。
+
+```bash
+rg -n 'DeadLetterReplay \{|requeue_dead_letters' -g '*.rs'
+```
+
+改前：
+
+```rust
+loop {
+    let page = service.requeue_dead_letters(query.clone()).await?;
+    replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
+    match page.next {
+        Some(next) => query.after = Some(next),
+        None => break,
+    }
+}
+```
+
+改后：
+
+```rust
+loop {
+    let page = service.requeue_dead_letters(query.clone()).await?;
+    replayed.extend(page.requeued.into_iter().map(|(_, task)| task));
+    if let Some(error) = page.interrupted {
+        return Err(error.into());
+    }
+    match page.next {
+        Some(next) => query.after = Some(next),
+        None => break,
+    }
+}
+```
+
+迁移：结构体字面量构造 `DeadLetterReplay` 的补 `interrupted: None`；自己写的按页循环在 `page.interrupted` 为 `Some` 时停下并上报，下一次带 `page.next` 续跑。

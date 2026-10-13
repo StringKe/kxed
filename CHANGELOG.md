@@ -216,6 +216,7 @@
 - Fly 账户改为一个入口：`FlyAccountPlugin::seaorm(base, home)` 在 start 时用 `SeaOrmPlugin` 的连接与新配置 `fly.accounts.totp_key`、`fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，`.panels(..)` 回调拿到账户句柄与连接池注册 Panel；账户 guard 缺省以当前租户的成员角色作 `GuardAccess`，`FlyAccounts::member_role(&viewer)` 读同一份角色；fly-tenant 示例删除 `MemberRoles` 与建池闭包，TOTP 密钥变量改为 `KXED__FLY__ACCOUNTS__TOTP_KEY`；Fly 入口的 `session.backend` 只能不写或写 `database`。见 [fly-seaorm-entry](docs/UPGRADING.md#fly-seaorm-entry)。
 - Livecell 与对象存储的公开面只留一种写法：`LivecellAppCtx::get`、`require` 与 `account_error_of` 不再公开，页面调用 kxed 只写 `LivecellAppCtx::call`，直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin()..)`；构造函数 `ObjectStorePlugin::with_stores` 改名 `stores`，`LivecellPlugin::with_config` 改名 `limits`。见 [livecell-one-way](docs/UPGRADING.md#livecell-one-way)。
 - 删除 `FlyAccounts::admin()`，管理面只经 `FlyAccounts::require_admin()` 取得。见 [fly-require-admin](docs/UPGRADING.md#fly-require-admin)。
+- `DeadLetterReplay` 新增 `interrupted`：`requeue_dead_letters` 处理过部分条目后遇到存储不可用、超时或停机时返回 `Ok`，带已重放的 `(旧 id, 新 TaskId)`、`interrupted` 与指向第一条未处理死信的 `next`；`task dead retry --all` 照常输出这些对照与 `next` 后按错误退出。见 [dead-letter-replay-interrupted](docs/UPGRADING.md#dead-letter-replay-interrupted)。
 
 ### 新增
 
@@ -247,7 +248,7 @@
 - Session 与认证记录可存进 `SeaOrmPlugin` 连接的共享库：`SessionPlugin::database()`、`AuthPlugin::with_database(validator)`、`AuthGuard::with_database(validator)`，另增 `From<GuardName> for AuthGuard` 与 `DatabaseConfig::is_process_local()`。
 - `Plugin::embedded_plugins()`：内部承担其他 plugin 职责的组合 plugin 按类型列出它们，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 同一口径；`FlyDatabaseAccountPlugin` 列出 `SessionPlugin` 与 `AuthPlugin`，只注册 `FlyAccountPlugin::database` 的应用照常写 `session`、`auth` 段。见 [PLUGIN.md 的 Plugin trait](docs/PLUGIN.md#3-plugin-trait-的完整表面)。
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
-- `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，存储不可用时整次返回错误；第一页按存储时钟定下这一轮并写进游标；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
+- `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，处理过部分条目后遇到存储不可用时返回已重放部分并在 `interrupted` 给出错误；第一页按存储时钟定下这一轮并写进游标；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
 - fuzz：新增 `resident_payload` target（Resident 业务载荷 CBOR 解码、尾随字节拒绝与重编码幂等）；`kxed-resident` 新增内部 `fuzz` feature。
 - `Ws` 新增 `identity_unavailable()`；`require_identity()`、`require_identity_for(guard)` 经 `AppCtxAccess` 在 `Ws` 上可用，与 `AppCtx` 同一判定，WebSocket handler 写 `socket.require_identity().await?`。
 - `SearchPlugin` 启动时为 `with_sync` 登记的实体建索引，不必再写 Plugin 调 `prepare`；引擎不可达只写 warn，其他错误让启动失败。

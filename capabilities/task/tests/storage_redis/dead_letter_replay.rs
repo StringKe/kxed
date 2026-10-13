@@ -26,6 +26,17 @@ async fn a_broken_letter_fails_alone_and_refailures_wait_for_the_next_round() {
 
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn an_interruption_inside_a_page_keeps_the_requeued_pairs() {
+    let fixture = Fixture::new().await;
+    dead_letter_round::an_interruption_inside_a_page_keeps_the_requeued_pairs(Arc::new(
+        fixture.store.clone(),
+    ))
+    .await;
+    fixture.close().await;
+}
+
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn the_dead_census_counts_what_the_pages_list() {
     let fixture = Fixture::new().await;
     dead_letter_round::the_dead_census_counts_what_the_pages_list(Arc::new(fixture.store.clone()))

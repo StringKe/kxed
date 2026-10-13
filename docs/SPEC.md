@@ -1576,7 +1576,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 |---|---|
 | `dead_letters(DeadLetterQuery { name, after, limit })` | 按死信时刻分页，`name` 填声明名字，过滤某一类声明，返回 `DeadLetterPage`，合同见下文 |
 | `requeue_dead(id)` | 原子地删除死信，以同一声明、输入、幂等键与优先级接纳新 `TaskId`；attempt 从 0 开始，不带原截止时刻；旧 id 读作不存在，幂等键改指新记录 |
-| `requeue_dead_letters(query)` | 按与 `dead_letters` 相同的 `query` 读一页死信并逐条 `requeue_dead`，返回 `DeadLetterReplay { requeued, failed, next }`，合同见下文 |
+| `requeue_dead_letters(query)` | 按与 `dead_letters` 相同的 `query` 读一页死信并逐条 `requeue_dead`，返回 `DeadLetterReplay { requeued, failed, next, interrupted }`，合同见下文 |
 | `purge_dead(ids)` | 至多 256 个 id，超出返回 `TaskControlError::InvalidLimit`（400 `task_invalid_page`），让死信立即过期，由终态回收路径删除，返回处理条数 |
 
 `requeue_dead` 与 `purge_dead` 和 `lookup_task` 一样收 `TaskId` 或它的文本（`&str`、`&String`，经 `IntoTaskId`），文本不合法返回 `TaskControlError::InvalidId`（400 `task_invalid_id`）；`purge_dead` 里任一文本不合法时整批不作用。内存模式下列表为空、清理返回 0。
@@ -1588,13 +1588,13 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 - 游标：`DeadLetterPage.next` 是下一页游标 `DeadLetterCursor`，为 `None` 时这一轮已读完；游标的文本形式不透明，`Display`/`FromStr` 与 serde 都用它，解析失败为 `ParseDeadLetterCursorError`（400 `task_invalid_page`），经 `Query` 提取时为 400 `invalid_query`。
 - 失败原因：每条 `DeadLetter` 带 `failure: Option<DeadLetterFailure>`。`code` 取业务错误的 `CallFailure::code`，没有业务错误时取 Task 结局的 code（如 `task_panicked`、`task_lost`），`message` 是最后一次失败的文本（至多 1024 字节）；错误类型没有 `CallFailure` 时 `code` 是 Task 结局的 code，结果读不出来或声明不在本 binary 时为 `None`。
 - 读取预算：每条死信的结果单独读一次，整页至多 16 个并发，SQL 存储上这些读取另受控制面闸门约束（至多连接池的一半）；整页共用一个 `control_deadline`，超过时未读完的条目 `failure` 为 `None`，重读该页即可。
-- JSON 形状：`DeadLetterPage`、`DeadLetter`、`DeadLetterFailure`、`DeadLetterReplay` 与 `TaskBacklog` 实现 `Serialize`。`DeadLetterPage` 是 `{"letters", "next"}`，每条死信是 `{"id", "name", "dead_at_ms", "failure": {"code", "message"} 或 null}`，id 是 32 位十六进制文本，`dead_at_ms` 是 Unix 毫秒；`DeadLetterReplay` 是 `{"requeued": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next"}`；`TaskBacklog` 按字段名输出。
+- JSON 形状：`DeadLetterPage`、`DeadLetter`、`DeadLetterFailure`、`DeadLetterReplay` 与 `TaskBacklog` 实现 `Serialize`。`DeadLetterPage` 是 `{"letters", "next"}`，每条死信是 `{"id", "name", "dead_at_ms", "failure": {"code", "message"} 或 null}`，id 是 32 位十六进制文本，`dead_at_ms` 是 Unix 毫秒；`DeadLetterReplay` 是 `{"requeued": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next", "interrupted": {"code", "message"} 或 null}`；`TaskBacklog` 按字段名输出。
 
 `requeue_dead_letters(query)` 的合同：
 
 - 结果：`requeued` 是 `(旧 id, 新 TaskId)`；`next` 为 `None` 时这一轮已处理完。
 - 单条失败：记录本身解不开（`Storage(CorruptRecord)` 或 `Storage(InvalidRecord)`）的条目记进 `failed` 后继续，这些记录仍是死信；读页之后被别处重放或清理的条目跳过。
-- 整次失败：其余错误（存储 `Unavailable`、`Overloaded`、`CommitUnknown`，`Timeout`，`Closed`）不属于单条记录，整次调用直接返回这个错误；本页已重放的条目不再是死信，用同一个 `query` 重来只处理剩下的。列表读取失败返回错误，没有任何条目被重放。
+- 中途中断：其余错误（存储 `Unavailable`、`Overloaded`、`CommitUnknown`，`Timeout`，`Closed`）不属于单条记录。处理第一条时遇到，整次调用返回这个错误；处理过任何条目之后遇到，返回 `Ok`，`requeued` 与 `failed` 是已处理的部分，错误记进 `interrupted`，`next` 指向第一条没处理的死信，把它传给下一次的 `after` 续跑不会重复重放。列表读取失败返回错误，没有任何条目被重放。
 - 预算：读完一页后重放部分以一个 `control_deadline` 为预算，用完时停在最后处理的条目，`next` 指向它。一次调用因此至多一次列表读取、`limit` 条重放和超出预算的那一条；第一页另加一次存储时钟读取与一轮边界一条所说的等待（以一个 `control_deadline` 为期限）。
 - 一轮的边界：第一页定下边界之后、重放第一条之前，等存储时钟走过边界所在的毫秒，所以重放后再次失败的记录的死信时刻一定晚于边界，不算进这一轮，换下一轮（`after: None`）才会再次读到。存储时钟在 `control_deadline` 内没有走过这一毫秒时返回 `Timeout`。
 - 内存模式返回空结果。

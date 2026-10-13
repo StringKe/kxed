@@ -35,7 +35,9 @@ const FAILURE_READS: usize = 16;
 
 /// 死信列表与批量重放的一页请求；`name` 为 `None` 时取全部声明的死信。第一页不带 `after`，
 /// 由存储时钟定下这一轮：之后才进死信的记录（包括这一轮重放后再次失败的）不在其中，后续页传上一页的 `next`。
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// 运维路由直接用 `Query<DeadLetterQuery>` 取 `?name=..&after=..&limit=..`，省略的字段取缺省值。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
 pub struct DeadLetterQuery {
     pub name: Option<String>,
     pub after: Option<DeadLetterCursor>,

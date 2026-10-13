@@ -1,4 +1,4 @@
-use super::{DeadLetter, DeadLetterFailure, DeadLetterPage, DeadLetterReplay};
+use super::{DeadLetter, DeadLetterFailure, DeadLetterPage, DeadLetterQuery, DeadLetterReplay};
 use crate::{TaskBacklog, TaskControlError, TaskId};
 use kxed_core::CallFailure;
 use serde_json::json;
@@ -36,16 +36,39 @@ fn dead_letter_and_backlog_read_models_serialize_to_the_documented_json() {
         requeued: vec![(id, replaced)],
         failed: vec![(replaced, TaskControlError::NotFound)],
         next: None,
+        interrupted: None,
     };
-    let replay = serde_json::to_value(&replay).unwrap();
+    let finished = serde_json::to_value(&replay).unwrap();
     assert_eq!(
-        replay["requeued"],
+        finished["requeued"],
         json!([{ "id": id.to_string(), "task_id": replaced.to_string() }])
     );
-    assert_eq!(replay["failed"][0]["id"], replaced.to_string());
+    assert_eq!(finished["failed"][0]["id"], replaced.to_string());
     assert_eq!(
-        replay["failed"][0]["code"],
+        finished["failed"][0]["code"],
         TaskControlError::NotFound.code()
+    );
+    assert_eq!(finished["interrupted"], json!(null));
+    let interrupted = DeadLetterReplay {
+        interrupted: Some(TaskControlError::Timeout),
+        ..replay
+    };
+    assert_eq!(
+        serde_json::to_value(&interrupted).unwrap()["interrupted"],
+        json!({
+            "code": TaskControlError::Timeout.code(),
+            "message": TaskControlError::Timeout.to_string(),
+        })
+    );
+
+    let query: DeadLetterQuery = serde_json::from_value(json!({ "name": "mail" })).unwrap();
+    assert_eq!(
+        query,
+        DeadLetterQuery {
+            name: Some("mail".to_owned()),
+            ..DeadLetterQuery::default()
+        },
+        "omitted fields take the defaults"
     );
 
     let backlog = TaskBacklog {

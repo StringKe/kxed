@@ -13,7 +13,7 @@ use std::future::Future;
     name = "task dead retry",
     plugin = TaskPlugin,
     about = "Requeue dead letters by id, or every dead letter with --all (optionally limited by --name)",
-    long_about = "Each dead letter is admitted as a new Task with the same declaration and input. The result lists the old and new ids; rows that could not be requeued carry the error and the command exits 1. With --all the command handles up to 10000 dead letters per run; when more remain, the result carries the next cursor and --all --after <cursor> continues from it. A storage failure part-way prints the rows requeued so far and then the error."
+    long_about = "Each dead letter is admitted as a new Task with the same declaration and input. The result lists the old and new ids; rows that could not be requeued carry the error and the command exits 1. With --all the command handles up to 10000 dead letters per run; when more remain, the result carries the next cursor and --all --after <cursor> continues from it. A storage failure part-way prints the rows requeued so far and the next cursor to continue from, then the error."
 )]
 struct DeadRetry {
     #[arg(required_unless = "all", help = "Ids of the dead letters to requeue")]
@@ -93,6 +93,10 @@ where
                 done.failed
                     .extend(errors.map(|(id, error)| (id, error.to_string())));
                 query.after = page.next;
+                if let Some(error) = page.interrupted {
+                    done.aborted = Some(error);
+                    break;
+                }
             }
             Err(error) => {
                 done.aborted = Some(error);

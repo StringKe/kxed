@@ -7,7 +7,7 @@ use serde::Serializer;
 use std::time::{Duration, Instant};
 
 /// 一次 `requeue_dead_letters` 的结果，条目数不超过请求的 `limit`。
-/// JSON 是 `{"requeued": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next"}`。
+/// JSON 是 `{"requeued": [{"id", "task_id"}], "failed": [{"id", "code", "message"}], "next", "interrupted": {"code", "message"} | null}`。
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct DeadLetterReplay {
     /// 已重放的死信 id 与接纳它的新 TaskId。
@@ -18,6 +18,9 @@ pub struct DeadLetterReplay {
     pub failed: Vec<(TaskId, TaskControlError)>,
     /// 还有没处理的死信时是下一次调用的 `after`；为 `None` 时这一轮已处理完。
     pub next: Option<DeadLetterCursor>,
+    /// 处理过部分条目后遇到的存储、超时或停机错误；`requeued` 仍然有效，`next` 指向第一条没处理的死信。
+    #[serde(serialize_with = "interrupted_json")]
+    pub interrupted: Option<TaskControlError>,
 }
 
 fn requeued_json<S: Serializer>(
@@ -49,9 +52,27 @@ fn failed_json<S: Serializer>(
     }))
 }
 
+fn interrupted_json<S: Serializer>(
+    error: &Option<TaskControlError>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    #[derive(serde::Serialize)]
+    struct Interrupted {
+        code: &'static str,
+        message: String,
+    }
+    serde::Serialize::serialize(
+        &error.as_ref().map(|error| Interrupted {
+            code: error.code(),
+            message: error.to_string(),
+        }),
+        serializer,
+    )
+}
+
 impl TaskService {
-    /// 按 `query` 读一页死信并逐条 `requeue_dead`：记录解不开的进 `failed` 后继续，被别处重放或清理的跳过；
-    /// 存储不可用、超时、停机这类不属于单条的错误直接返回，已重放的条目不再是死信，用同一个 `query` 重来不会重复重放。
+    /// 按 `query` 读一页死信并逐条 `requeue_dead`：记录解不开的进 `failed` 后继续，被别处重放或清理的跳过。
+    /// 存储不可用、超时、停机这类不属于单条的错误在处理第一条前出现时返回 `Err`，之后出现时返回已重放部分并记入 `interrupted`，`next` 指向第一条没处理的死信。
     /// 重放部分以一个 `tasks.control_timeout` 为预算，用完时停在已处理的位置并给出 `next`；逐页重放时把 `next` 传给下一次的 `after`。
     pub async fn requeue_dead_letters(
         &self,
@@ -89,7 +110,12 @@ impl TaskService {
                         TaskStoreError::CorruptRecord | TaskStoreError::InvalidRecord,
                     ),
                 ) => replay.failed.push((letter.id, error)),
-                Err(error) => return Err(error),
+                Err(error) if processed.is_none() => return Err(error),
+                Err(error) => {
+                    replay.next = processed;
+                    replay.interrupted = Some(error);
+                    break;
+                }
             }
             processed = Some(DeadLetterCursor {
                 before_unix_millis,

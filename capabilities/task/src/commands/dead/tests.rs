@@ -76,6 +76,7 @@ fn replay_page(letters: &[DeadLetter], query: &DeadLetterQuery, cap: usize) -> D
             .collect(),
         failed: Vec::new(),
         next: read.next,
+        interrupted: None,
     }
 }
 
@@ -207,6 +208,34 @@ async fn retry_all_stops_at_the_row_bound_and_keeps_requeued_rows_when_storage_f
 
     let nothing = replay_all(first, 10, |_| ready(Err::<DeadLetterReplay, _>(TIMEOUT))).await;
     assert_eq!(retry_outcome(nothing, 10), Err(TIMEOUT.into()));
+}
+
+#[tokio::test]
+async fn retry_all_prints_the_rows_requeued_before_an_in_page_interruption() {
+    let letters = five("Charge");
+    let first = DeadLetterQuery {
+        name: None,
+        after: None,
+        limit: 256,
+    };
+    let interrupted = |query: DeadLetterQuery| {
+        let mut page = replay_page(&letters, &query, 5);
+        page.requeued.truncate(2);
+        page.next = Some(cursor(2));
+        page.interrupted = Some(TIMEOUT);
+        ready(Ok::<_, TaskControlError>(page))
+    };
+    let broken = replay_all(first, 10, interrupted).await;
+    assert_eq!(broken.requeued, [(id(1), id(101)), (id(2), id(102))]);
+    assert_eq!(
+        (broken.next, broken.aborted),
+        (Some(cursor(2)), Some(TIMEOUT))
+    );
+    let output = retry_outcome(broken, 10).unwrap();
+    assert_eq!(output.error(), Some(&TIMEOUT.into()));
+    let document = output.to_json();
+    assert_eq!(document["items"][1]["new_id"], json!(id(102).to_string()));
+    assert_eq!(document["next"], json!(cursor(2).to_string()));
 }
 
 #[test]
