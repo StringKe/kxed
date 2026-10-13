@@ -540,7 +540,7 @@ ConfigLoader::with_default
 
 文件路径形成 namespace：`config/plugins/mail.toml` 是 `plugins.mail`。环境变量用双下划线映射层级：`KXED__PLUGINS__MAIL__TIMEOUT=5s`。时长字段用 `humantime_serde` 读 `500ms`、`5s` 这类文本，键名不带单位后缀；字节数用整数字节，键名以 `_bytes` 结尾。`#[config(default = ..)]` 生成的缺省值位于这条链之下，是所有来源都没给值时的兜底。
 
-一个 namespace 只有一个 schema 类型。另一个类型再用同一个 namespace 会得到 `ConfigError::NamespaceOwner`，因此 Plugin 的 namespace 要带自己的前缀，不要占用 `server`、`tasks`、`residents`、`fabric` 这类框架名字。
+一个 namespace 只有一个 schema 类型。两个登记了 `ConfigSection` 的类型认领同一个 namespace 时，`config check` 与启动都以 `ConfigError::NamespaceConflict` 失败；没有登记的类型用 `config::<T>()` 读一个已被认领的 namespace 会得到 `ConfigError::NamespaceOwner`，因此 Plugin 的 namespace 要带自己的前缀，不要占用 `server`、`tasks`、`residents`、`fabric` 这类框架名字。
 
 ### 错误脱敏
 

@@ -116,6 +116,38 @@ fn an_application_section_without_values_fails_closed_with_the_fix() {
     assert!(empty.unclaimed_namespaces().is_empty());
 }
 
+fn registration<T: ConfigSection>(namespace: &'static str) -> &'static crate::SectionCheck {
+    Box::leak(Box::new(crate::SectionCheck {
+        namespace,
+        type_name: std::any::type_name::<T>,
+        type_id: std::any::TypeId::of::<T>,
+        cluster_consistent: &[],
+        owners: &[],
+        secret_keys: &[],
+        defaults: T::defaults,
+        check: |_| Ok(()),
+    }))
+}
+
+/// 同一类型登记两次不算冲突；两个类型认领同一个 namespace 时点名双方与改法。
+#[test]
+fn two_types_claiming_one_namespace_conflict() {
+    let owned = registration::<Owned>("shared");
+    assert!(super::check::conflicts_in(&[owned, registration::<Owned>("shared")]).is_empty());
+    assert!(super::check::conflicts_in(&[owned, registration::<Required>("other")]).is_empty());
+
+    let errors = super::check::conflicts_in(&[owned, registration::<Required>("shared")]);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    let error = errors[0].to_string();
+    assert!(
+        error.contains("config namespace shared is declared by both")
+            && error.contains("check_tests::Owned")
+            && error.contains("check_tests::Required")
+            && error.contains("#[config(namespace"),
+        "{error}"
+    );
+}
+
 struct Probing(Arc<Mutex<Option<bool>>>);
 
 impl Plugin for Probing {

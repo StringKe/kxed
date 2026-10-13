@@ -233,7 +233,7 @@
 - Livecell 上传交给 `UploadHandler` 的 `UploadRequest::content_type` 改为 host 按内容前 8 KiB 判定的类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），不再是浏览器申报的 `X-Kxed-Upload-Type`；`ObjectStoreUploads` 存下的类型随之变化。见 [livecell-upload-detected-type](docs/UPGRADING.md#livecell-upload-detected-type)。
 - `Sse::from_topic` 改为 async 并按频道规则授权，返回 `AppErr`，没有匹配规则的 topic 返回 403；`AppCtxPush::broadcast` 返回实现 `IntoFuture` 的 `Broadcast<E>`；Presence 控制帧新增 `SyncFrame::Disconnect`，与 `AppErr` 的 violations 同在 Fabric `HELLO_VERSION` 13 里，N>1 整批替换。见 [channel-rules](docs/UPGRADING.md#channel-rules)。
 - `kxed::logging::Logging` 不再实现 `Clone`，新增 `Logging::layer` 在 stdout 之外追加 tracing Layer。见 [logging-layer](docs/UPGRADING.md#logging-layer)。
-- 配置 namespace `app` 由框架认领（`app.key`、`app.previous_keys`、`app.url`），应用自己名为 `AppConfig`、未指定 namespace 的 section 与它冲突，启动失败。见 [app-namespace](docs/UPGRADING.md#app-namespace)。
+- 配置 namespace `app` 由框架认领（`app.key`、`app.previous_keys`、`app.url`），应用自己名为 `AppConfig`、未指定 namespace 的 section 与它冲突，启动与 `config check` 都以 `config namespace app is declared by both ..` 失败。见 [app-namespace](docs/UPGRADING.md#app-namespace)。
 
 ### 新增
 

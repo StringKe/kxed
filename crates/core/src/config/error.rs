@@ -59,6 +59,14 @@ pub enum ConfigError {
         owner: &'static str,
         requested: &'static str,
     },
+    #[error(
+        "config namespace {namespace} is declared by both {first} and {second}; give one of them another namespace with #[config(namespace = \"..\")]"
+    )]
+    NamespaceConflict {
+        namespace: &'static str,
+        first: &'static str,
+        second: &'static str,
+    },
     #[error("config value {path}: {message}")]
     Value { path: String, message: String },
 }

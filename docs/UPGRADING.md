@@ -5415,7 +5415,7 @@ rg -n 'Logging::' -g '*.rs'
 
 引入提交：Unreleased
 
-框架认领配置 namespace `app`，键是 `app.key`、`app.previous_keys` 与 `app.url`（见 [配置键](CONFIGURATION.md#配置键)）。应用自己名为 `AppConfig`、没写 `#[config(namespace = ..)]` 的 section 按名字推导出同一个 namespace，启动与 `config check` 都失败。
+框架认领配置 namespace `app`，键是 `app.key`、`app.previous_keys` 与 `app.url`（见 [配置键](CONFIGURATION.md#配置键)）。应用自己名为 `AppConfig`、没写 `#[config(namespace = ..)]` 的 section 按名字推导出同一个 namespace，启动与 `config check` 都失败，错误是 `config namespace app is declared by both <类型> and <类型>`。任何两个类型认领同一个 namespace 都按这条判定，不再由先读到的一方占住、另一方到运行时才报 `NamespaceOwner`。
 
 ```bash
 rg -n 'struct AppConfig|KXED__APP__|config/app.toml' -g '*.rs' -g '*.toml' -g '*.env'
