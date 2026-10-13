@@ -14,6 +14,7 @@ pub type Entry = fn(&[u8]) -> bool;
 pub const TARGETS: &[(&str, Entry)] = &[
     ("app_err_wire", wire::app_err_wire),
     ("canonical_path", edge::canonical_path),
+    ("channel_request", kxed::fuzz_entry::channel_request),
     ("config_values", text::config_values),
     ("dispatch_envelope", kxed::fuzz_entry::dispatch_envelope),
     ("event_frame", wire::event_frame),

@@ -95,6 +95,14 @@ pub(crate) enum SyncFrame {
         generation: u64,
         revision: u64,
     },
+    /// 按 uid 断开连接的通知，不改路由表：每个进程只关闭自己持有的那几条，所以发给全部存活进程而不是 owner。
+    Disconnect {
+        node: u128,
+        generation: u64,
+        seq: u64,
+        uid: Uid,
+        code: u16,
+    },
 }
 
 #[derive(Clone, Copy)]

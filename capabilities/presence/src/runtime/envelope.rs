@@ -93,6 +93,9 @@ fn sync_identity(frame: &SyncFrame) -> (u128, u64, Option<u64>) {
         }
         | SyncFrame::Empty {
             node, generation, ..
+        }
+        | SyncFrame::Disconnect {
+            node, generation, ..
         } => (*node, *generation, None),
     }
 }

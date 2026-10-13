@@ -2818,6 +2818,7 @@ dependencies = [
  "kxed-resident",
  "kxed-task",
  "libc",
+ "matchit",
  "metrics",
  "metrics-exporter-prometheus",
  "opentelemetry",

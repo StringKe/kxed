@@ -34,4 +34,8 @@ pub use reserved::{catch_route_conflict, claims_reserved_http_path};
 pub use routes::{
     is_reserved_http_path, WsGetFn, WsHandlerFn, WsRoute, WsRoutes, RESERVED_HTTP_PATHS,
 };
-pub use ws::{ReadPumpExit, Ws, WsFrame};
+pub use ws::{
+    authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams,
+    CloseReason, ConnectionControl, ConnectionControlHandle, ConnectionId, ReadPumpExit, Ws,
+    WsFrame,
+};

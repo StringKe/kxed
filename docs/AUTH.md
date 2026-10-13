@@ -222,6 +222,8 @@ HTTP 每次认证刷新活动时间；活动时间精确到秒，同一秒内的
 
 普通 WebSocket 上的 async `require_identity`、`grants` 与 `require_*` 每次调用都经 `record_activity` 复查并记录活动，只用 WebSocket 的客户端因此不会被闲置期限登出；服务端主动发起的检查同样延长闲置期限，不想延长时直接调用 `validate_identity`；只靠 `recv` 收发、不做这些检查的连接与业务协议在操作前自己调用 `validate_identity` 或 `record_activity`。这两个方法对带认证记录的身份复查记录，对没有认证记录的身份只在带到期时间且尚未到期时返回 `true`；Livecell 同样在每次复查时拒绝已到期的 JWT 身份；复查失败时先写一条 `unauthorized` 回执再关闭连接，浏览器据此走 `livecell:unauthorized` 而不是断线重连（见 [Livecell](LIVECELL.md)）。
 
+primary guard 上 `revoke(subject, RevokeScope::All)` 成功后，经 `ConnectionControlHandle` 断开全集群 uid 等于该 subject 的连接，close code 4001，只靠 `recv` 收发、不做检查的连接因此也随之关闭；应用 `bind` 的 uid 要取该 guard 的 subject。断开失败只写 warn，不回滚撤销。按会话、设备或 `Except` 撤销分不出是哪条连接，仍靠上述复查生效；运维命令进程里的 `revoke` 只撤销记录，不断开连接。
+
 cookie 本身的 SessionStore expiry 仍是独立上限。HTTP cookie 认证用本请求已加载的 cookie session 与认证记录的 cookie ID 核对绑定，不额外回读 SessionStore；`validate_identity` 与 `record_activity` 没有请求中的 cookie session，对 cookie 登录的身份回读 SessionStore，确认该 cookie 仍绑定这条认证记录。认证记录的 cookie ID 字段（`cookie_id`）存的是 session id 的 SHA-256 摘要 `SessionKey`，与 SessionStore 的存储键相同：HTTP 认证把请求 cookie 的 id 算成摘要后比较，长连接复查按摘要回读，读到认证存储也拼不出可用的 cookie。
 
 普通 WebSocket 上每次检查的成本按身份类型计。token 身份的 `require_identity` 经 `record_activity` 做两次认证存储读取（validator 前后各一次，同一秒内的重复检查只读不写）并调用一次 validator，与一次 HTTP token 认证相同；cookie 登录的身份再加一次 SessionStore 回读；没有认证记录的 JWT 身份不访问存储。`grants` 与 `require_*` 在此之上调用一次 `GuardAccess`，token 身份为取 abilities 再读一次记录，不再调用 validator 与重读；cookie 与 JWT 身份不再读。合计一次 token 身份的 `require_role` 是三次认证存储读取、一次 validator 与一次 `GuardAccess`。

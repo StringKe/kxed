@@ -1,4 +1,5 @@
 mod decode;
+mod disconnect;
 mod envelope;
 mod frame_retry;
 mod lifecycle;

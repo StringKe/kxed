@@ -51,6 +51,14 @@ enum BorrowedSyncFrame<'a> {
         generation: u64,
         revision: u64,
     },
+    Disconnect {
+        node: u128,
+        generation: u64,
+        seq: u64,
+        #[serde(borrow)]
+        uid: BorrowedUid<'a>,
+        code: u16,
+    },
 }
 
 /// 对端帧整段必须恰好是一个值，尾随字节说明发送方与本机的帧格式不一致。
@@ -126,6 +134,23 @@ pub(crate) fn decode_sync(payload: &Bytes) -> Option<SyncFrame> {
             generation,
             revision,
         },
+        // 未知 close code 说明对端版本与本机不一致，整帧按解码失败拒绝。
+        BorrowedSyncFrame::Disconnect {
+            node,
+            generation,
+            seq,
+            uid,
+            code,
+        } => {
+            kxed_core::CloseReason::from_code(code)?;
+            SyncFrame::Disconnect {
+                node,
+                generation,
+                seq,
+                uid: shared_uid(payload, uid.0)?,
+                code,
+            }
+        }
     })
 }
 

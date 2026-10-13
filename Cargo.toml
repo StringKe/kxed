@@ -168,6 +168,7 @@ inventory = { version = "0.3.24", default-features = false }
 ipnet = { version = "2.12.2", default-features = false }
 jiff = { version = "0.2.38", default-features = false }
 libc = { version = "0.2.190", default-features = false }
+matchit = { version = "0.8.4", default-features = false }
 metrics = { version = "0.24.6", default-features = false }
 metrics-exporter-prometheus = { version = "0.18.3", default-features = false }
 moka = { version = "0.12.16", default-features = false, features = ["future"] }

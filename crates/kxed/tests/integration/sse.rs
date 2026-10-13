@@ -17,6 +17,7 @@ pub struct Headline {
 fn app() -> App {
     App::new()
         .config(crate::ephemeral::config())
+        .channel("news", |_, _| async { Ok(true) })
         .routes(|router| {
             router.get("/events", |ctx: AppCtx| async move {
                 let first = stream::iter([Ok::<_, Infallible>(SseEvent::default().data("hello"))]);
@@ -24,7 +25,7 @@ fn app() -> App {
                     .keep_alive(KeepAlive::new().interval(Duration::from_millis(50)))
             });
             router.get("/news", |ctx: AppCtx| async move {
-                Sse::from_topic(&ctx, "news").map_err(AppErr::from)
+                Sse::from_topic(&ctx, "news").await
             });
         })
 }

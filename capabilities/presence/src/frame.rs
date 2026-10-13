@@ -143,6 +143,12 @@ pub trait FrameSink: Send + Sync {
     /// 远端抢占在 Fabric session reader 上调用它，阻塞会推迟该 session 后续入站帧。
     /// 默认实现只让路由摘除生效，适用于生命周期完全由 sink 引用计数决定的 channel sink。
     fn close(&self) {}
+
+    /// 按 uid 强制断开时调用，WebSocket 实现应把 `reason.code()` 写进 close 帧；默认退回 [`FrameSink::close`]。
+    fn close_with(&self, reason: kxed_core::CloseReason) {
+        let _ = reason;
+        self.close();
+    }
 }
 
 impl FrameSink for mpsc::Sender<ClientFrame> {

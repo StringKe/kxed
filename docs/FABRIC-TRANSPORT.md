@@ -126,7 +126,7 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0c`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0d`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
 
 | golden | 覆盖 |
 |---|---|

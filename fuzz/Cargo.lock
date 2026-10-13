@@ -2267,6 +2267,7 @@ dependencies = [
  "kxed-presence",
  "kxed-resident",
  "kxed-task",
+ "matchit",
  "metrics",
  "metrics-exporter-prometheus",
  "parking_lot",

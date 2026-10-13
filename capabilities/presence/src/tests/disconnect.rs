@@ -1,0 +1,150 @@
+//! 按 uid 强制断开：本进程关闭自己的连接，其余存活进程经 Presence 控制 topic 收到通知后关闭各自的连接。
+
+use crate::frame::{FrameSendError, FrameSink};
+use crate::runtime::decode_sync;
+use kxed_core::CloseReason;
+
+#[derive(Clone, Default)]
+struct Closing(Arc<parking_lot::Mutex<Vec<CloseReason>>>);
+
+impl Closing {
+    fn reasons(&self) -> Vec<CloseReason> {
+        self.0.lock().clone()
+    }
+}
+
+impl FrameSink for Closing {
+    fn try_send(&self, _frame: ClientFrame, _wire_bytes: usize) -> Result<(), FrameSendError> {
+        Ok(())
+    }
+
+    fn is_closed(&self) -> bool {
+        !self.0.lock().is_empty()
+    }
+
+    fn close_with(&self, reason: CloseReason) {
+        self.0.lock().push(reason);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_local_connection_of_the_uid_closes_with_the_reason() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    let uid = Uid(Bytes::from_static(b"revoked"));
+    let other = Uid(Bytes::from_static(b"bystander"));
+    let (phone, laptop, bystander) = (Closing::default(), Closing::default(), Closing::default());
+    for (owner, sink) in [(&uid, &phone), (&uid, &laptop), (&other, &bystander)] {
+        presence
+            .bind_user(owner.clone(), presence.conns.alloc(), sink.clone())
+            .unwrap();
+    }
+
+    let closed = presence
+        .disconnect_user(&uid, CloseReason::Unauthorized)
+        .unwrap();
+
+    assert_eq!(closed, 2);
+    assert_eq!(phone.reasons(), vec![CloseReason::Unauthorized]);
+    assert_eq!(laptop.reasons(), vec![CloseReason::Unauthorized]);
+    assert!(bystander.reasons().is_empty());
+    assert_eq!(
+        presence.disconnect_user(
+            &Uid(Bytes::from_static(b"offline")),
+            CloseReason::PolicyViolation
+        ),
+        Ok(0)
+    );
+    presence.shutdown().await.unwrap();
+    assert_eq!(
+        presence.disconnect_user(&uid, CloseReason::Unauthorized),
+        Err(Reject::Closed)
+    );
+    fabric.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn connections_on_a_non_owner_process_close_on_the_notice() {
+    let (a_fabric, a_presence, _) =
+        boot_network_presence(FabricConfig::with_ephemeral_ports().unwrap()).await;
+    let mut b_config = FabricConfig::with_ephemeral_ports().unwrap();
+    b_config.seeds = vec![a_fabric.gossip_advertise().unwrap().to_string()];
+    b_config.placement_quorum = 2;
+    let (b_fabric, b_presence, _) = boot_network_presence(b_config).await;
+    wait_pair_ready(&a_fabric, &b_fabric).await;
+
+    let uid = Uid(Bytes::from_static(b"two-devices"));
+    let (on_a, on_b) = (Closing::default(), Closing::default());
+    a_presence
+        .bind_user(uid.clone(), a_presence.conns.alloc(), on_a.clone())
+        .unwrap();
+    b_presence
+        .bind_user(uid.clone(), b_presence.conns.alloc(), on_b.clone())
+        .unwrap();
+
+    assert_eq!(
+        b_presence.disconnect_user(&uid, CloseReason::PolicyViolation),
+        Ok(1)
+    );
+    assert_eq!(on_b.reasons(), vec![CloseReason::PolicyViolation]);
+    tokio::time::timeout(EVENT_LIMIT, async {
+        while on_a.reasons().is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the other process never closed its connection");
+    assert_eq!(on_a.reasons(), vec![CloseReason::PolicyViolation]);
+
+    a_presence.shutdown().await.unwrap();
+    b_presence.shutdown().await.unwrap();
+    a_fabric.shutdown().await;
+    b_fabric.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_notice_from_a_departed_generation_closes_nothing() {
+    let fabric = FabricHandle::local_only(CountingHandler::new()).await;
+    let presence = PresenceRuntime::new(fabric.clone()).unwrap();
+    let uid = Uid(Bytes::from_static(b"stale-notice"));
+    let sink = Closing::default();
+    presence
+        .bind_user(uid.clone(), presence.conns.alloc(), sink.clone())
+        .unwrap();
+
+    let stale = SyncFrame::Disconnect {
+        node: 99,
+        generation: 1,
+        seq: 1,
+        uid: uid.clone(),
+        code: CloseReason::Unauthorized.code(),
+    };
+    presence.apply_sync_frame(stale).unwrap();
+
+    assert!(sink.reasons().is_empty());
+    presence.shutdown().await.unwrap();
+    fabric.shutdown().await;
+}
+
+#[test]
+fn a_notice_with_an_unknown_close_code_does_not_decode() {
+    let encode = |code: u16| {
+        Bytes::from(
+            postcard::to_allocvec(&SyncFrame::Disconnect {
+                node: 7,
+                generation: 1,
+                seq: 2,
+                uid: Uid(Bytes::from_static(b"u1")),
+                code,
+            })
+            .unwrap(),
+        )
+    };
+    assert!(matches!(
+        decode_sync(&encode(4001)),
+        Some(SyncFrame::Disconnect { code: 4001, .. })
+    ));
+    assert_eq!(decode_sync(&encode(1000)), None);
+}
+
+use super::*;

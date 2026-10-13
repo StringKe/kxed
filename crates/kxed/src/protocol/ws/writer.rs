@@ -1,13 +1,13 @@
-use crate::connection::validate_binary_frame;
+use crate::connection::{validate_binary_frame, ConnectionTermination};
 use crate::events::{event_json_category, event_websocket_text};
 use crate::outbound::{ClientFrameReceiver, ConnectionFrame};
 use crate::protocol::accept::write_before_deadline;
 use crate::protocol::connection::log_writer_reject;
-use axum::extract::ws::Message;
+use axum::extract::ws::{CloseFrame, Message};
 use futures_util::{Sink, SinkExt};
 use kxed_presence::ClientFrame;
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::watch;
 use tokio::time::MissedTickBehavior;
 
 /// Ping 按固定节奏发出，出站繁忙时也不停：读泵的空闲期限靠对端回的 Pong 重置。
@@ -15,14 +15,15 @@ use tokio::time::MissedTickBehavior;
 pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
     mut sink: S,
     mut receiver: ClientFrameReceiver,
-    mut termination: watch::Receiver<bool>,
+    termination: Arc<ConnectionTermination>,
     ping_every: Duration,
 ) {
+    let mut terminated = termination.subscribe();
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         let queued = tokio::select! {
-            queued = receiver.recv_or_terminate(&mut termination) => match queued {
+            queued = receiver.recv_or_terminate(&mut terminated) => match queued {
                 Some(queued) => queued,
                 None => break,
             },
@@ -72,18 +73,20 @@ pub(super) async fn ws_writer<S: Sink<Message> + Unpin>(
             return;
         }
     }
-    let _ = write_before_deadline(sink.send(Message::Close(None)), "websocket").await;
+    let close = termination.close_reason().map(|reason| CloseFrame {
+        code: reason.code(),
+        reason: reason.reason().into(),
+    });
+    let _ = write_before_deadline(sink.send(Message::Close(close)), "websocket").await;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::connection::ConnectionTermination;
     use crate::outbound::ClientFrameSender;
     use crate::protocol::accept::{IDLE_LIVENESS_CHECK, PEER_UNRESPONSIVE_TIMEOUT};
     use axum::extract::ws::Utf8Bytes;
     use std::pin::Pin;
-    use std::sync::Arc;
     use std::task::{Context, Poll};
 
     struct StalledPeer;
@@ -124,7 +127,7 @@ mod tests {
             ws_writer(
                 StalledPeer,
                 receiver,
-                termination.subscribe(),
+                termination.clone(),
                 IDLE_LIVENESS_CHECK,
             ),
         )
@@ -151,7 +154,7 @@ mod tests {
         let writer = tokio::spawn(ws_writer(
             StalledPeer,
             receiver,
-            termination.subscribe(),
+            termination.clone(),
             IDLE_LIVENESS_CHECK,
         ));
         for _ in 0..16 {
@@ -209,7 +212,7 @@ mod tests {
             ws_writer(
                 DepartedPeer { pings: 0 },
                 receiver,
-                termination.subscribe(),
+                termination.clone(),
                 IDLE_LIVENESS_CHECK,
             ),
         )
@@ -260,7 +263,7 @@ mod tests {
         let writer = tokio::spawn(ws_writer(
             peer.clone(),
             receiver,
-            termination.subscribe(),
+            termination.clone(),
             every,
         ));
         for _ in 0..50 {

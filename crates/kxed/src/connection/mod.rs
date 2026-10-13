@@ -135,6 +135,10 @@ impl ConnInner {
         Ok(())
     }
 
+    pub(crate) fn id(&self) -> ConnId {
+        self.id
+    }
+
     pub(crate) fn uid(&self) -> Option<Uid> {
         self.uid.lock().clone()
     }
@@ -225,6 +229,7 @@ impl ConnInner {
 pub(crate) struct ConnectionTermination {
     requested: AtomicBool,
     signal: watch::Sender<bool>,
+    close: Mutex<Option<kxed_core::CloseReason>>,
 }
 
 impl ConnectionTermination {
@@ -233,7 +238,17 @@ impl ConnectionTermination {
         Arc::new(Self {
             requested: AtomicBool::new(false),
             signal,
+            close: Mutex::new(None),
         })
+    }
+
+    pub(crate) fn request_with(&self, reason: kxed_core::CloseReason) {
+        self.close.lock().get_or_insert(reason);
+        self.request();
+    }
+
+    pub(crate) fn close_reason(&self) -> Option<kxed_core::CloseReason> {
+        *self.close.lock()
     }
 
     pub(crate) fn is_requested(&self) -> bool {

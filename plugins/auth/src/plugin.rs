@@ -226,7 +226,6 @@ impl Plugin for AuthPlugin {
             if let Some(topology) = topology.as_ref().filter(|_| store.is_process_local()) {
                 crate::topology::warn_when_clustered(topology, &name);
             }
-            #[cfg_attr(not(feature = "session"), allow(unused_mut))]
             let mut sessions = AuthSessions::with_shared(
                 name.clone(),
                 store.clone(),
@@ -235,6 +234,9 @@ impl Plugin for AuthPlugin {
                 actor_id,
             )
             .map_err(|error| error.to_string())?;
+            if name == config.default_guard {
+                sessions = sessions.with_connections(ctx.app_state());
+            }
             #[cfg(feature = "session")]
             if guard.sessions {
                 sessions = sessions.with_cookie_store(

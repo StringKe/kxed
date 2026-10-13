@@ -1,7 +1,7 @@
 mod delivery;
 
 pub(crate) use delivery::{offline_command_process, operational, operational_runtime};
-pub use delivery::{AppCtxPresence, AppCtxPush};
+pub use delivery::{AppCtxPresence, AppCtxPush, Broadcast};
 
 use crate::runtime::{HttpRequestAdmission, Runtime, UNMATCHED_ROUTE};
 use bytes::Bytes;

@@ -3,6 +3,7 @@ mod config;
 mod cookie;
 mod issuance;
 mod model;
+mod revoke_hook;
 pub mod store;
 mod token;
 mod unavailable;
@@ -35,6 +36,7 @@ pub struct AuthSessions {
     timeouts: Arc<store::timed::StoreTimeouts>,
     config: StatefulAuthConfig,
     validator: SharedValidator,
+    connections: revoke_hook::RevokeHook,
     #[cfg(feature = "session")]
     cookie: Option<cookie::CookieBinding>,
 }
@@ -73,6 +75,7 @@ impl AuthSessions {
             timeouts,
             config,
             validator,
+            connections: revoke_hook::RevokeHook::default(),
             #[cfg(feature = "session")]
             cookie: None,
         })
@@ -174,7 +177,9 @@ impl AuthSessions {
 
     pub async fn revoke(&self, subject: &str, scope: RevokeScope) -> Result<u64, AuthError> {
         let audit = self.audit(None)?;
-        self.store.revoke(subject, scope, &audit).await
+        let revoked = self.store.revoke(subject, scope.clone(), &audit).await?;
+        self.connections.after_revoke(subject, &scope);
+        Ok(revoked)
     }
 
     pub async fn revoke_current(&self, identity: &Identity) -> Result<bool, AuthError> {

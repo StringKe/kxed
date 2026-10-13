@@ -63,7 +63,7 @@ Cron 分页游标、`Parse*IdError` 与 `MAX_*` 常量这类低频名字在对�
 | `otel` | 经 OTLP/HTTP 导出 traces、两项 HTTP 指标与可选 logs，`telemetry.*`；Event、Resident、Task 跨进程沿用同一个 trace |
 | `testing` | `kxed::testing::{PluginHarness, TestApp, TestWs}` 与 `kxed::testing::reqwest` |
 
-`kxed::http::sse::Sse::new(&ctx, stream)` 返回 SSE 响应，默认 15s keep-alive；停机进入 drain 时先发带 `retry` 的 `event: kxed.drain` 再正常结束。`Sse::from_topic(&ctx, topic)` 把 topic 广播转成事件流，客户端读得慢时丢帧并计 `kxed_http_sse_dropped_total`。
+`kxed::http::sse::Sse::new(&ctx, stream)` 返回 SSE 响应，默认 15s keep-alive；停机进入 drain 时先发带 `retry` 的 `event: kxed.drain` 再正常结束。`Sse::from_topic(&ctx, topic).await` 按 `App::channel` 的频道规则授权（没有规则匹配返回 403）后把 topic 广播转成事件流，客户端读得慢时丢帧并计 `kxed_http_sse_dropped_total`。
 
 `ctx.emit(event).await?` 是唯一的发布入口，按订阅者种类自动投递：每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同一事件的缺省与 `every_process` 订阅者随后普通投递；没有 durable 订阅者时不要求 Task 存储。链上 `.key(k)` 给调用方的稳定 key，同一 key 同一内容重发不重复投递 durable 订阅者；链上 `.within(&txn)` 在 SQL Task 存储的调用方事务里接纳。durable 订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 取本次投递的稳定键。
 

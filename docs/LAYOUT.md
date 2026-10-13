@@ -357,10 +357,10 @@ crates/kxed/src/
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
   testing/                 PluginHarness 再导出与在临时端口启动整个应用、自带 HTTP、WebSocket、TCP 客户端的 TestApp，以及 TestApp 的 Task 提交与 Event 发布记录（record.rs）
   tests/                   facade 行为测试
-  topic/                   connection topic membership 与 fanout snapshot
+  topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表
   api.rs                   framework Result 与 kxed-core AppErr re-export
   events.rs                Event websocket frame、push 与 broadcast 适配
-  fuzz_entry.rs            `fuzz` feature 下转调入站 request id 与 traceparent 解析
+  fuzz_entry.rs            `fuzz` feature 下转调入站 request id、traceparent 与 channels 控制帧等解码
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
   limits.rs                框架硬上限、下限与缺省值常量，经 `kxed::limits` 公开
   log_window.rs            过载类拒绝日志的按窗口限频
@@ -372,6 +372,8 @@ crates/kxed/src/
 ```
 
 HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`、`protocol/ws/`、`protocol/tcp/` 和 `protocol/udp/` 分别拥有协议入口与运行循环，`crates/kxed/src/protocol/connection.rs` 提供 TCP 与 WebSocket 共用的连接接纳和 drain 处理。
+
+`protocol/ws/channels/` 拥有 channels 订阅协议：`App::channel` 登记（`app.rs`）、`kxed::net::channels()` handler 与 `channels_script`（`mod.rs`）、控制帧编解码（`frames.rs`）与浏览器客户端 `client.js`。规则表在 `crates/kxed/src/topic/channels.rs`，判定 SPI `ChannelAuthorizer`、`ChannelGate` 与连接控制 SPI `ConnectionControl` 在 `crates/core/src/transport/ws/`，按 uid 断开的跨进程实现在 `capabilities/presence/src/runtime/disconnect.rs`，撤销后断开的钩子在 `plugins/auth/src/stateful/revoke_hook.rs`。
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
 

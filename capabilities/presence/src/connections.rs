@@ -136,6 +136,19 @@ impl ConnMap {
             .collect()
     }
 
+    /// 强制断开只关闭 sink，不摘登记：连接收尾的 unbind 照常发 Evict，路由不会残留。
+    pub(crate) fn sinks_of(&self, uid: &Uid) -> Vec<Arc<dyn FrameSink>> {
+        self.live_connections(uid).map_or_else(
+            |_| Vec::new(),
+            |connections| {
+                connections
+                    .iter()
+                    .map(|connection| connection.sink.clone())
+                    .collect()
+            },
+        )
+    }
+
     pub fn send_all(&self, uid: &Uid, frame: ClientFrame) -> Result<(), Reject> {
         self.send_all_detailed(uid, frame)
             .map_err(FrameDeliveryError::reject)

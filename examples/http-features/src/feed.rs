@@ -18,7 +18,7 @@ pub(crate) async fn events(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<Sse<TopicStream>, AppErr> {
-    Ok(Sse::from_topic(&ctx, &topic(&room))?)
+    Sse::from_topic(&ctx, &topic(&room)).await
 }
 
 pub(crate) async fn announce(
@@ -39,5 +39,5 @@ pub(crate) async fn announce(
 }
 
 fn topic(room: &str) -> String {
-    format!("room:{room}")
+    format!("rooms.{room}")
 }

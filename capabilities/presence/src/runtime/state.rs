@@ -185,6 +185,7 @@ pub(super) fn sync_frame_sequence(frame: &SyncFrame) -> u64 {
         | SyncFrame::End { revision, .. }
         | SyncFrame::Empty { revision, .. } => *revision,
         SyncFrame::Entry { revision, seq, .. } => (*revision).max(*seq),
+        SyncFrame::Disconnect { seq, .. } => *seq,
     }
 }
 

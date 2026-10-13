@@ -20,6 +20,11 @@ pub fn trace_parent(headers: &HeaderMap) -> Option<([u8; 16], [u8; 8])> {
     crate::protocol::http::trace_parent(headers).map(|trace| (trace.trace_id, trace.parent_id))
 }
 
+/// channels 协议的客户端控制帧（`subscribe`、`unsubscribe`），返回是否解出。
+pub fn channel_request(data: &[u8]) -> bool {
+    crate::protocol::fuzz_channel_request(data)
+}
+
 /// 跨进程 dispatch 帧的拆键与信封解码，返回是否解出。
 pub fn dispatch_envelope(frame: &[u8]) -> bool {
     crate::mailbox::dispatch_envelope(frame)

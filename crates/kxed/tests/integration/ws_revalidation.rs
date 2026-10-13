@@ -218,3 +218,62 @@ async fn a_paced_socket_skips_the_auth_store_until_its_interval_ends() {
         .expect("the revocation takes effect once the interval has passed");
     running.shutdown().await.expect("shutdown");
 }
+
+/// 按认证 subject 绑定 uid 后只回显、从不复查身份：撤销之后只有强制断开能关掉它。
+async fn unchecked(mut socket: Ws) -> Result<(), AppErr> {
+    let subject = socket
+        .identity()
+        .ok_or_else(AppErr::unauthorized)?
+        .subject()
+        .to_owned();
+    socket.bind(subject)?;
+    while let Some(WsFrame::Text(text)) = socket.recv().await? {
+        socket.send_text_wait(text).await?;
+    }
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn revoking_every_record_closes_a_socket_that_never_rechecks() {
+    let auth = AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Active);
+    let running = App::new()
+        .config(crate::ephemeral::config())
+        .plugin(auth)
+        .routes(|router| {
+            router.ws("/socket", unchecked);
+        })
+        .start()
+        .await
+        .expect("start");
+    let guards = running.require_state::<AuthGuards>().unwrap();
+    let sessions = guards.get("user").expect("default guard").clone();
+    let issued = sessions
+        .issue_token(AuthPrincipal::new("11"), LoginOptions::default())
+        .await
+        .unwrap();
+    let mut request = format!("ws://{}/socket", running.http)
+        .into_client_request()
+        .unwrap();
+    let bearer = format!("Bearer {}", issued.token.expose_secret());
+    request
+        .headers_mut()
+        .insert("authorization", bearer.parse().unwrap());
+    let (mut socket, _) = tokio_tungstenite::connect_async(request)
+        .await
+        .expect("WebSocket upgrade with the token");
+    assert_eq!(say(&mut socket, "echo".to_owned()).await, "echo");
+
+    assert_eq!(sessions.revoke("11", RevokeScope::All).await.unwrap(), 1);
+    let closed = tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Close(frame))) => return frame,
+                Some(Ok(_)) => continue,
+                other => panic!("expected a close frame, got {other:?}"),
+            }
+        }
+    });
+    let frame = closed.await.expect("closed in time").expect("close frame");
+    assert_eq!(u16::from(frame.code), 4001);
+    running.shutdown().await.expect("shutdown");
+}

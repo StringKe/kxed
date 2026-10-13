@@ -107,6 +107,7 @@ humantime-serde = { workspace = true, default-features = true }
 hyper = { version = "1", features = ["http1", "server", "client"] }
 hyper-util = { version = "0.1", features = ["service", "tokio", "client-legacy", "http1"] }
 ipnet = { workspace = true, default-features = true }
+matchit = { workspace = true, default-features = true }
 metrics = { workspace = true, default-features = true }
 metrics-exporter-prometheus.workspace = true
 opentelemetry = { version = "0.33", default-features = false, features = ["trace", "metrics", "logs"], optional = true }

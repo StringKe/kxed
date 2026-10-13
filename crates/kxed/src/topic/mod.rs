@@ -9,9 +9,11 @@ use std::hash::BuildHasher;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, LazyLock};
 
+mod channels;
 mod members;
 mod state;
 
+pub(crate) use channels::ChannelRules;
 use state::{TopicPublished, TopicState};
 
 const TOPIC_SHARDS: usize = 64;

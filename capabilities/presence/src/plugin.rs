@@ -2,7 +2,7 @@ use crate::config::{check_single_connection, PresenceConfig};
 use crate::types::SHUTDOWN_LIMIT;
 use crate::PresenceRuntime;
 use kxed_core::plugin::{Plugin, PluginResult, PluginRun, PluginStop};
-use kxed_core::ProcessTopology;
+use kxed_core::{ConnectionControl, ConnectionControlHandle, ProcessTopology};
 use kxed_fabric::{FabricHandle, Uid};
 use std::sync::Arc;
 use std::time::Duration;
@@ -57,9 +57,15 @@ impl Plugin for PresencePlugin {
             runtime.set_single_connection(true);
         }
         self.single_connection_configured = config.single_connection;
-        match ctx.provide(PresenceService {
-            runtime: runtime.clone(),
-        }) {
+        let control: Arc<dyn ConnectionControl> = runtime.clone();
+        let provided = ctx
+            .provide(ConnectionControlHandle::new(control))
+            .and_then(|_| {
+                ctx.provide(PresenceService {
+                    runtime: runtime.clone(),
+                })
+            });
+        match provided {
             Ok(service) => {
                 self.service = Some(service);
                 ctx.spawn("reconcile", async move {

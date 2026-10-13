@@ -131,7 +131,9 @@ joined lobby
 | `send_bytes(Bytes) -> Result<(), Reject>` | 同上，二进制帧 |
 | `send_text_wait(..).await -> Result<(), Reject>` | 唯一的等待型发送，等待窗口 1 秒并受连接终止收口 |
 | `bind(uid)` / `unbind()` | 把连接登记进 Presence，`push(uid, event)` 才找得到它；`uid` 可以是 `&str`、`String` 或 `Uid` |
-| `join(&str)` / `leave(&str)` | 进程内 topic 成员，`broadcast(topic, event)` 的投递面 |
+| `join(&str)` / `leave(&str)` | 进程内 topic 成员，`broadcast(topic, event)` 的投递面；`join` 是服务端直接加入，不经频道规则 |
+| `subscribe(&str).await?` | 按 `App::channel` 的规则判定后加入 topic，见下文 [频道与浏览器客户端](#频道与浏览器客户端) |
+| `conn_id()` | 本进程内的连接标识，传给 `broadcast(..).except(..)` |
 | `close()` | 请求关闭连接 |
 | `send(event)` | 把一个 typed Event 只发给这条连接 |
 | `sink() -> &Arc<dyn ConnectionSink>` | 底层写入面，可 clone 后跨 task 持有 |
@@ -182,7 +184,14 @@ while let Some(frame) = ws.recv().await? {
 
 ## 推送与广播
 
-`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。
+`push(uid, event)` 与 `broadcast(topic, event)` 会跨进程定位目标连接，`send*` 只写当前这条连接。广播会投递给该 topic 上的每一条连接，包括发消息的那一条自己。发送者已经在本地更新界面时写 `.except(socket.conn_id())` 跳过自己的连接：
+
+<!-- 不编译：只示意调用，topic 与 ChatPosted 由应用定义 -->
+```rust,ignore
+socket.broadcast(&topic, ChatPosted { .. }).except(socket.conn_id()).await?;
+```
+
+`conn_id()` 只在本进程有效，不发给客户端；排除只作用于发起广播的进程上的扇出，发送者的连接总在这个进程上。
 
 `broadcast` 与 `push`、`emit` 一样写 `.await?`，`.await` 时投递，不等远端确认，返回 `Result<(), BroadcastError>`，与 `emit` 同一口径：本机任一连接或任一远程进程接纳就返回 `Ok`，本机没有连接、也没有活远程进程时没有投递对象，同样返回 `Ok`。N>1 时 `broadcast` 不看对端有没有成员，向每个活远程进程各发一帧，所以房间里没有人时，对端全部拒收（session 队列满、帧超限、对端断连）也会返回 `Rejected(reject)`，分类、code 与状态码同内层 `Reject`，HTTP handler 里直接 `?` 即可。
 
@@ -200,6 +209,70 @@ ctx.push("alice", ChatPosted { .. }).await?;
 要把离线报给调用方的接口自己看返回值，例如 `if !ctx.push(uid, event).await? { return Err(kxed::error::Reject::NoRoute.into()); }` 返回 404。多进程时已知 uid 所在进程就只把帧交给发往它的有界发送队列，不等确认，`Ok(true)` 不代表客户端已经收到；只有本进程还没有该 uid 路由的收敛期才向候选进程扇出，并最多等 1 秒确认，这期间对同一个离线 uid 1 秒内推送超过 4 次时，没有否定确认的那几次返回 `Rejected(Busy)`（503）。
 
 要确认送达的通知由客户端回执或改用持久的 Task、durable 订阅。`PushError::Unconfirmed` 是收敛期等确认超时或断连，帧可能已经送达，调用方不能原样重发，否则用户可能收到两次；`Rejected` 表示确定没有送达（满载、超限或投递面已关闭）。写库之后的 `push` 遇到 `Busy` 时，`?` 会让客户端按 503 重发已完成的写入，这种位置写 `.await.after_side_effect()?`，见 [返回错误](02-http.md#返回错误)。
+
+## 频道与浏览器客户端
+
+浏览器自己申请订阅 topic，服务端按 `App::channel` 的规则判定是否放行。放行后，`broadcast` 到这个 topic 的 Event 照常送达：
+
+<!-- 不编译：只示意装配，Order 与 db 由应用定义 -->
+```rust,ignore
+App::new()
+    .channel("news", |_, _| async { Ok(true) })
+    .channel("orders.{id}", |ctx: ChannelCtx, params: ChannelParams| async move {
+        let id: i64 = params.get("id")?;
+        Ok(Order::owner(ctx.db()?.as_ref(), id).await? == ctx.require_identity().await?.subject())
+    })
+    .ws("/ws", kxed::net::channels())
+    .routes(|router| {
+        router.route("/kxed/channels.js", get(kxed::net::channels_script));
+    })
+```
+
+- topic 以 `.` 分段。`{name}` 匹配一段，`{*rest}` 匹配其后全部。含 `/` 的 topic 不匹配任何规则。
+- 没有规则匹配的 topic 一律拒绝。公开 topic 也要登记一条返回 `Ok(true)` 的规则。
+- 规则返回 `false` 或 4xx 错误时拒绝（403 `channel_denied`），身份失效时 401，5xx 错误时 503 `channel_unavailable`，都不放行。
+- `Ws::subscribe(topic)` 与 `Sse::from_topic(&ctx, topic)` 走同一张规则表。
+- 规则回调里复查身份，凭据撤销后再订阅返回 401。
+- 每条连接至多加入 256 个 topic，超出时返回 429 `topic_limit`。
+
+`kxed::net::channels()` 的帧都是 JSON。控制帧带 `type` 字段；Event 仍是 `{"kind":"<名字>","body":{..}}` 信封，不带 topic，客户端按 `kind` 分发：
+
+| 方向 | 帧 |
+| --- | --- |
+| 客户端 -> 服务端 | `{"type":"subscribe","topic":"orders.42"}`，重连后加 `"resume":true` |
+| 客户端 -> 服务端 | `{"type":"unsubscribe","topic":"orders.42"}` |
+| 服务端 -> 客户端 | `{"type":"subscribed","topic":"orders.42"}` |
+| 服务端 -> 客户端 | `{"type":"resumed","topic":"orders.42","lagged":true}` |
+| 服务端 -> 客户端 | `{"type":"denied","topic":"orders.7","status":403,"error":"channel_denied"}` |
+| 服务端 -> 客户端 | `{"type":"unsubscribed","topic":"orders.42"}` |
+| 服务端 -> 客户端 | `{"type":"error","error":"bad_frame"}`，连接保持打开 |
+
+topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `resumed` 的 `lagged` 恒为 `true`，客户端收到后重新拉取数据。
+
+浏览器客户端由 `kxed::net::channels_script` 提供，是独立脚本，不属于 Livecell 的 `runtime.js`：
+
+```html
+<script src="/kxed/channels.js"></script>
+<script>
+  const channels = new KxedChannels(`wss://${location.host}/ws`, {
+    onResumed: (topic) => reloadOrders(topic),
+    onDenied: (topic, status, error) => console.warn(topic, status, error),
+    onClosed: (code) => code === 4001 && location.assign("/login"),
+  });
+  channels.subscribe("orders.42");
+  channels.on("OrderShipped", (body) => render(body));
+</script>
+```
+
+- 断线后按 full jitter 重连：等待时间在 0 到 `min(30s, 0.5s × 2^n)` 之间均匀取值。重连后带 `resume: true` 重新订阅，每次都重新授权。
+- close code 4001（凭据失效）与 1008（策略断开）不重连，交给 `onClosed`。
+- 订阅返回 503 时稍后重试同一订阅，其余拒绝交给 `onDenied`。
+
+## 断开用户
+
+`ctx.disconnect_user(uid, CloseReason::Unauthorized)?` 关闭全集群绑定到 `uid` 的连接，客户端收到 close code 4001；封禁、踢下线写 `CloseReason::PolicyViolation`，close code 为 1008。返回值是本进程关闭的条数。有存活进程没收到通知时返回 `Busy`，本进程的连接已经关闭，重试是幂等的。运维命令进程里返回 `Closed`。
+
+认证 plugin 在 primary guard 上执行 `revoke(subject, RevokeScope::All)` 后，自动断开 uid 等于该 subject 的连接（close code 4001），所以连接 `bind` 的 uid 要取该 guard 的 subject。按会话、设备或「除当前外」撤销分不出是哪条连接，仍靠身份复查生效，见 [认证合同](../AUTH.md#撤销与活动)。
 
 ## 业务 TCP 与 UDP
 

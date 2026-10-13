@@ -8,7 +8,7 @@ pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::dispatch::DispatchError;
 pub use crate::error::SideEffectFailure;
 pub use crate::http::{delete, get, head, options, patch, post, put};
-pub use crate::net::{Ws, WsFrame};
+pub use crate::net::{ChannelCtx, ChannelParams, CloseReason, Ws, WsFrame};
 #[cfg(feature = "cache")]
 pub use crate::plugins::cache::AppCtxCache as _;
 #[cfg(feature = "http-client")]

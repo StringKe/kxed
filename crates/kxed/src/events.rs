@@ -134,10 +134,21 @@ pub(crate) fn push_with_runtime<E: Event>(
     }
 }
 
+#[cfg(test)]
 pub(crate) fn broadcast_with_runtime<E: Event>(
     runtime: &Arc<Runtime>,
     topic: &str,
     event: &E,
+) -> std::result::Result<(), BroadcastError> {
+    broadcast_except_with_runtime(runtime, topic, event, None)
+}
+
+/// `except` 只跳过本进程扇出里的这条连接，跨进程 tell 不带它。
+pub(crate) fn broadcast_except_with_runtime<E: Event>(
+    runtime: &Arc<Runtime>,
+    topic: &str,
+    event: &E,
+    except: Option<u64>,
 ) -> std::result::Result<(), BroadcastError> {
     if !runtime.is_operational() {
         return Err(Reject::Closed.into());
@@ -154,7 +165,7 @@ pub(crate) fn broadcast_with_runtime<E: Event>(
     };
     let destination = connections.destination(topic);
     let (local, local_delivered) =
-        fanout_connections(&runtime.topics, topic, connections, frame.clone());
+        fanout_connections(&runtime.topics, topic, connections, frame.clone(), except);
     let ClientFrame::Event { codec, body, .. } = frame else {
         unreachable!();
     };
@@ -206,7 +217,7 @@ pub(crate) fn fanout_local(
     frame: ClientFrame,
 ) -> std::result::Result<(), Reject> {
     let connections = topics.snapshot(topic);
-    fanout_connections(topics, topic, connections, frame).0
+    fanout_connections(topics, topic, connections, frame, None).0
 }
 
 /// 返回本机 fan-out 的结局与 `try_send` 成功的 sink 数：有 sink 接纳时调用方按部分投递返回 `Ok` 并计数。
@@ -215,6 +226,7 @@ fn fanout_connections(
     topic: &str,
     snapshot: TopicSnapshot,
     frame: ClientFrame,
+    except: Option<u64>,
 ) -> (std::result::Result<(), Reject>, usize) {
     let binary_wire_bytes = match validate_binary_frame(&frame) {
         Ok(bytes) => bytes,
@@ -230,6 +242,9 @@ fn fanout_connections(
     let mut frame = Some(frame);
     let mut sinks = snapshot.connections().iter().peekable();
     while let Some((id, sink)) = sinks.next() {
+        if Some(*id) == except {
+            continue;
+        }
         let admitted = match sink.wire {
             ConnectionWire::Binary => Ok(binary_wire_bytes),
             ConnectionWire::WebSocket => websocket_wire_bytes.unwrap_or(Ok(binary_wire_bytes)),

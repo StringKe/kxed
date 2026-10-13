@@ -100,14 +100,22 @@ where
 }
 
 impl Sse<TopicStream> {
-    /// 订阅一个 topic：`broadcast` 到它的 Event 以与 WebSocket 相同的 JSON 作为 `data` 发出。
+    /// 按 `App::channel` 的规则订阅 topic：`broadcast` 到它的 Event 以与 WebSocket 相同的 JSON 作为 `data` 发出。
     /// # Errors
-    /// runtime 已停止服务返回 `Closed`，topic 名过长或成员数达到上限返回 `TooLarge` 与 `Busy`。
-    pub fn from_topic(ctx: &AppCtx, topic: &str) -> Result<Self, Reject> {
+    /// 规则拒绝 403 `channel_denied`、身份失效 401、规则故障 503；runtime 停止服务 503，topic 过长 413，成员数达到上限 429 `topic_limit`。
+    pub async fn from_topic(ctx: &AppCtx, topic: &str) -> Result<Self, AppErr> {
+        kxed_core::authorize_channel(ctx, topic).await?;
         let runtime = operational_runtime(ctx)?;
         let request = ctx.request_context().cloned();
         let (connection, frames) = create_connection(&runtime, ConnectionWire::WebSocket, request);
-        connection.join(topic)?;
+        connection.join(topic).map_err(|reject| match reject {
+            Reject::Busy => AppErr::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "topic membership limit reached",
+            )
+            .with_code("topic_limit"),
+            other => AppErr::from(other),
+        })?;
         let termination = connection.inner.termination.subscribe();
         let (sender, receiver) = mpsc::channel(TOPIC_QUEUE_CAPACITY);
         let pump = tokio::spawn(pump(connection, frames, termination, sender));

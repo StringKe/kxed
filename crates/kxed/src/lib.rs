@@ -138,7 +138,9 @@ pub mod http {
 
 /// WebSocket、业务 TCP 与 UDP 的连接、监听服务与连接身份 `Uid`。
 pub mod net {
+    pub use crate::protocol::{channels, channels_script};
     pub use crate::protocol::{Tcp, TcpService, Udp, UdpService, Ws, WsExt, WsFrame};
+    pub use kxed_core::{ChannelCtx, ChannelParams, CloseReason, ConnectionId};
     pub use kxed_core::{ConnectionSink, WsRoutes};
     pub use kxed_fabric::Uid;
 
@@ -173,7 +175,7 @@ pub mod dispatch {
 
 /// 面向 uid 与 topic 的推送、广播和在线查询。
 pub mod presence {
-    pub use crate::context::{AppCtxPresence, AppCtxPush};
+    pub use crate::context::{AppCtxPresence, AppCtxPush, Broadcast};
     pub use kxed_core::PushError;
     pub use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError};
 }

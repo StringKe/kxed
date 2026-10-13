@@ -282,6 +282,10 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         ("http_headers", http),
         ("canonical_path", b"/a/b%20c".to_vec()),
         ("canonical_path", b"/static/app.js".to_vec()),
+        (
+            "channel_request",
+            br#"{"type":"subscribe","topic":"orders.42","resume":true}"#.to_vec(),
+        ),
         ("forwarded_headers", forwarded),
         (
             "forwarded_headers",

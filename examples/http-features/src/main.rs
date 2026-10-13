@@ -22,6 +22,7 @@ pub(crate) fn app() -> App {
     App::new()
         .plugin(I18nPlugin::new())
         .plugin(TemplatesPlugin::new())
+        .channel("rooms.{room}", |_, _| async { Ok(true) })
         .routes(|router| {
             router
                 .route("/", get(index))

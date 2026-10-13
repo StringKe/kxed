@@ -131,7 +131,9 @@ Without `server.websocket.bind`, WebSocket upgrades on the HTTP port; once it is
 | `send_bytes(Bytes) -> Result<(), Reject>` | Same as above for binary frames |
 | `send_text_wait(..).await -> Result<(), Reject>` | The only waiting send; waits up to 1 second and is cut short when the connection ends |
 | `bind(uid)` / `unbind()` | Registers the connection in Presence so that `push(uid, event)` can find it; `uid` can be `&str`, `String` or `Uid` |
-| `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)` |
+| `join(&str)` / `leave(&str)` | In-process topic membership, the delivery surface of `broadcast(topic, event)`; `join` adds the connection directly on the server side without checking channel rules |
+| `subscribe(&str).await?` | Joins the topic after checking the `App::channel` rules, see [Channels and the browser client](#channels-and-the-browser-client) below |
+| `conn_id()` | The connection's identifier within this process, passed to `broadcast(..).except(..)` |
 | `close()` | Requests that the connection close |
 | `send(event)` | Sends one typed Event to this connection only |
 | `sink() -> &Arc<dyn ConnectionSink>` | The underlying write surface, which can be cloned and held across tasks |
@@ -182,7 +184,14 @@ The framework already enforces first-frame and read-idle deadlines, so handlers 
 
 ## Push and broadcast
 
-`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. A broadcast is delivered to every connection on the topic, including the one that sent the message.
+`push(uid, event)` and `broadcast(topic, event)` locate target connections across processes, while `send*` writes only to the current connection. A broadcast is delivered to every connection on the topic, including the one that sent the message. When the sender has already updated its own UI, write `.except(socket.conn_id())` to skip the sender's connection:
+
+<!-- not compiled: shows the call only; topic and ChatPosted are defined by the application -->
+```rust,ignore
+socket.broadcast(&topic, ChatPosted { .. }).except(socket.conn_id()).await?;
+```
+
+`conn_id()` is valid only within this process and is never sent to clients; the exclusion applies only to the fan-out on the process that starts the broadcast, which is always where the sender's connection lives.
 
 `broadcast` is written `.await?` like `push` and `emit`; it delivers when awaited, does not wait for acknowledgement from remote processes, and returns `Result<(), BroadcastError>` with the same rule as `emit`: it returns `Ok` when any connection on this process or any remote process accepted the frame, and also `Ok` when there is no target at all, meaning no connection on this process and no live remote process. With N>1, `broadcast` does not check whether a peer has members and sends one frame to every live remote process, so even when the room is empty it returns `Rejected(reject)` if every peer rejected the frame (session queue full, frame over the limit, peer disconnected), with the class, code and status of the inner `Reject`. An HTTP handler can use `?` directly.
 
@@ -200,6 +209,70 @@ ctx.push("alice", ChatPosted { .. }).await?;
 An endpoint that must report the user as offline checks the value itself, for example `if !ctx.push(uid, event).await? { return Err(kxed::error::Reject::NoRoute.into()); }` returns 404. With multiple processes, once the process holding the uid is known, `push` only hands the frame to the bounded send queue toward it and does not wait for confirmation, so `Ok(true)` does not mean the client has received it; only during convergence, while this process has no route for the uid yet, does it fan out to the candidate processes and wait at most 1 second for confirmation, and pushing more than 4 times within 1 second to the same offline uid then returns `Rejected(Busy)` (503) for the pushes without a negative confirmation.
 
 Notifications that must be confirmed need a client receipt, or a durable Task or durable subscriber instead. `PushError::Unconfirmed` is a confirmation timeout or disconnect during convergence; the frame may already have been delivered, so the caller must not resend it as is or the user may receive it twice. `Rejected` means it was certainly not delivered (full, too large or the delivery side is closed). When a `push` after a database write gets `Busy`, `?` would make the client resend the completed write on the 503; write `.await.after_side_effect()?` there, see [Returning errors](02-http.md#returning-errors).
+
+## Channels and the browser client
+
+The browser asks to subscribe to a topic itself, and the server decides with the `App::channel` rules whether to let it in. Once admitted, Events `broadcast` to the topic are delivered as usual:
+
+<!-- not compiled: shows the wiring only; Order and db are defined by the application -->
+```rust,ignore
+App::new()
+    .channel("news", |_, _| async { Ok(true) })
+    .channel("orders.{id}", |ctx: ChannelCtx, params: ChannelParams| async move {
+        let id: i64 = params.get("id")?;
+        Ok(Order::owner(ctx.db()?.as_ref(), id).await? == ctx.require_identity().await?.subject())
+    })
+    .ws("/ws", kxed::net::channels())
+    .routes(|router| {
+        router.route("/kxed/channels.js", get(kxed::net::channels_script));
+    })
+```
+
+- Topics are split into segments by `.`. `{name}` matches one segment and `{*rest}` matches everything after it. A topic containing `/` matches no rule.
+- A topic that matches no rule is always denied. Public topics also need a rule that returns `Ok(true)`.
+- A rule that returns `false` or a 4xx error denies the subscription (403 `channel_denied`), an invalid identity gives 401 and a 5xx error gives 503 `channel_unavailable`; none of them admit the connection.
+- `Ws::subscribe(topic)` and `Sse::from_topic(&ctx, topic)` use the same rule table.
+- Rules recheck the identity, so subscribing again after the credential was revoked returns 401.
+- Each connection joins at most 256 topics; beyond that the subscription returns 429 `topic_limit`.
+
+All frames of `kxed::net::channels()` are JSON. Control frames carry a `type` field; Events keep the `{"kind":"<name>","body":{..}}` envelope without a topic, and the client dispatches them by `kind`:
+
+| Direction | Frame |
+| --- | --- |
+| client -> server | `{"type":"subscribe","topic":"orders.42"}`, with `"resume":true` after a reconnect |
+| client -> server | `{"type":"unsubscribe","topic":"orders.42"}` |
+| server -> client | `{"type":"subscribed","topic":"orders.42"}` |
+| server -> client | `{"type":"resumed","topic":"orders.42","lagged":true}` |
+| server -> client | `{"type":"denied","topic":"orders.7","status":403,"error":"channel_denied"}` |
+| server -> client | `{"type":"unsubscribed","topic":"orders.42"}` |
+| server -> client | `{"type":"error","error":"bad_frame"}`, the connection stays open |
+
+Topic broadcasts have no replay buffer and events sent while the client was disconnected are lost, so `lagged` in `resumed` is always `true`; the client reloads its data when it receives it.
+
+`kxed::net::channels_script` serves the browser client. It is a standalone script, not part of Livecell's `runtime.js`:
+
+```html
+<script src="/kxed/channels.js"></script>
+<script>
+  const channels = new KxedChannels(`wss://${location.host}/ws`, {
+    onResumed: (topic) => reloadOrders(topic),
+    onDenied: (topic, status, error) => console.warn(topic, status, error),
+    onClosed: (code) => code === 4001 && location.assign("/login"),
+  });
+  channels.subscribe("orders.42");
+  channels.on("OrderShipped", (body) => render(body));
+</script>
+```
+
+- After a disconnect it reconnects with full jitter: the wait is uniform between 0 and `min(30s, 0.5s × 2^n)`. After reconnecting it subscribes again with `resume: true`, and every subscription is authorized again.
+- Close codes 4001 (credential no longer valid) and 1008 (policy disconnect) do not reconnect and go to `onClosed`.
+- A subscription that gets 503 is retried later; other denials go to `onDenied`.
+
+## Disconnecting a user
+
+`ctx.disconnect_user(uid, CloseReason::Unauthorized)?` closes every connection bound to `uid` across the cluster, and the client receives close code 4001; for bans and kicks write `CloseReason::PolicyViolation`, close code 1008. It returns the number of connections closed on this process. When some live process did not receive the notice it returns `Busy`; the connections on this process are already closed and retrying is idempotent. In an operations command process it returns `Closed`.
+
+After the auth plugin runs `revoke(subject, RevokeScope::All)` on the primary guard, it disconnects the connections whose uid equals that subject (close code 4001), so the uid a connection `bind`s should be that guard's subject. Revoking by session, by device or "all but the current one" cannot tell which connection is affected and still takes effect through identity revalidation, see [the auth contract](../../AUTH.md#撤销与活动).
 
 ## Business TCP and UDP
 

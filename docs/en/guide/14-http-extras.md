@@ -40,7 +40,7 @@ pub(crate) async fn events(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<Sse<TopicStream>, AppErr> {
-    Ok(Sse::from_topic(&ctx, &topic(&room))?)
+    Sse::from_topic(&ctx, &topic(&room)).await
 }
 
 pub(crate) async fn announce(
@@ -61,7 +61,7 @@ pub(crate) async fn announce(
 }
 
 fn topic(room: &str) -> String {
-    format!("room:{room}")
+    format!("rooms.{room}")
 }
 ```
 
@@ -169,6 +169,7 @@ use kxed::prelude::*;
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(I18nPlugin::new())
+        .channel("rooms.{room}", |_, _| async { Ok(true) })
         .routes(|router| {
             router
                 .route("/rooms/{room}/events", get(feed::events))
@@ -245,7 +246,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## SSE
 
-`Sse::from_topic(&ctx, topic)` turns the `broadcast`s on one topic into a `text/event-stream` response, with the same JSON in `data` as WebSocket clients receive. It shares topics with [WebSocket](03-websocket.md): a room that WebSocket connections `join` can also be subscribed through SSE.
+`Sse::from_topic(&ctx, topic).await` turns the `broadcast`s on one topic into a `text/event-stream` response, with the same JSON in `data` as WebSocket clients receive. It shares topics and the channel rule table with [WebSocket](03-websocket.md): the subscription is checked against the `App::channel` rules first and a topic that matches no rule gets 403 `channel_denied`, which is why this example registers `rooms.{room}`; see [Channels and the browser client](03-websocket.md#channels-and-the-browser-client) for how to write rules.
 
 To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stream` yields `Result<kxed::http::sse::Event, E>`. Keep-alive, the buffer limit for slow clients, the shutdown ending and connection slots are in [SPEC's Server-Sent Events](../../SPEC.md#server-sent-events-与长响应); behind a proxy, put the proxy network into `server.connections.exempt_sources`, otherwise every client shares the proxy's single source slot. A stream opened while signed in ends with one `kxed.unauthorized` frame after the identity is revoked, signs out or passes its idle deadline, so the front end sends the user to sign in; pushed events are not user activity and do not extend the idle deadline; the rules are in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动).
 
@@ -253,9 +254,7 @@ To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stre
 
 Write the handler parameter as `kxed::http::extract::Multipart` and read parts one at a time with `form.next_part(&rule)`. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection.
 
-A part whose header carries `filename` is `FormPart::File`; every other part is `FormPart::Text { name, value }`, read whole as UTF-8. A client that strips `filename` from an upload only produces text, so a handler that stores `FormPart::File` never stores it as a file. `FilePart` streams with `chunk()`, and `mime()` is the type judged from the content, so the `Content-Type` the client declares does not count; SVG is never judged as `image/*`.
-
-The status codes and error codes for limits and type rejections are in the [multipart rule table](../../../crates/core/src/handler/multipart/README.md); a type rejection is a 422 in the same shape as `Valid`, with the rule code `file_type` in `violations`.
+A part whose header carries `filename` is `FormPart::File`; every other part is `FormPart::Text { name, value }`, read whole as UTF-8. A client that strips `filename` from an upload only produces text, so a handler that stores `FormPart::File` never stores it as a file. `FilePart` streams with `chunk()`, and `mime()` is the type judged from the content, so the `Content-Type` the client declares does not count; SVG is never judged as `image/*`. The status codes and error codes for limits and type rejections are in the [multipart rule table](../../../crates/core/src/handler/multipart/README.md); a type rejection is a 422 in the same shape as `Valid`, with the rule code `file_type` in `violations`.
 
 To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole file into memory first; with the `object-store` feature, pass the chunks to `ObjectStores::writer` and `abort` it on error. With several processes, write uploads to storage every process can read.
 

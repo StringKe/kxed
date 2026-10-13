@@ -273,6 +273,10 @@ impl kxed_presence::FrameSink for ClientFrameSender {
     fn close(&self) {
         self.termination.request();
     }
+
+    fn close_with(&self, reason: kxed_core::CloseReason) {
+        self.termination.request_with(reason);
+    }
 }
 
 pub(crate) fn frame_send_reject(error: kxed_presence::FrameSendError) -> Reject {

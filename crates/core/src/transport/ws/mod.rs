@@ -1,6 +1,15 @@
+mod channel;
+#[cfg(test)]
+mod channel_tests;
+mod control;
 mod pump;
 #[cfg(test)]
 mod tests;
+
+pub use channel::{
+    authorize_channel, rule_outcome, ChannelAuthorizer, ChannelCtx, ChannelGate, ChannelParams,
+};
+pub use control::{CloseReason, ConnectionControl, ConnectionControlHandle, ConnectionId};
 
 use crate::handler::{AppCtx, AppErr};
 use crate::plugin::AppState;
@@ -26,6 +35,7 @@ pub struct Ws {
     shutdown: watch::Receiver<bool>,
     app: AppCtx,
     protocol: Option<Arc<str>>,
+    conn_id: Option<ConnectionId>,
 }
 
 /// 没有 request scope 的 sink 只会出现在 host 自建的测试连接里，空 state 让依赖查找如实返回 `None`。
@@ -56,6 +66,7 @@ impl Ws {
             sink,
             shutdown,
             protocol: None,
+            conn_id: None,
         }
     }
 
@@ -75,8 +86,20 @@ impl Ws {
             sink,
             shutdown,
             protocol: None,
+            conn_id: None,
         };
         (ws, pump.run())
+    }
+
+    /// host 记下这条连接在本进程 topic 表里的标识，[`Ws::conn_id`] 返回它。
+    pub fn with_conn_id(mut self, id: ConnectionId) -> Self {
+        self.conn_id = Some(id);
+        self
+    }
+
+    /// 本进程内的连接标识，传给 `broadcast(..).except(..)` 排除发送者；host 没有登记时为 `None`。
+    pub fn conn_id(&self) -> Option<ConnectionId> {
+        self.conn_id
     }
 
     /// host 记下握手时回显给客户端的 `Sec-WebSocket-Protocol`。
@@ -162,8 +185,24 @@ impl Ws {
         self.sink.unbind()
     }
 
+    /// 服务端直接把连接加入 topic，不经频道规则；客户端申请的订阅用 [`Ws::subscribe`]。
     pub fn join(&self, topic: &str) -> std::result::Result<(), Reject> {
         self.sink.join(topic)
+    }
+
+    /// 按 `App::channel` 的规则判定后加入 topic，与 `Sse::from_topic` 同一张规则表。
+    /// # Errors
+    /// 规则拒绝 403 `channel_denied`，身份失效 401，规则故障 503 `channel_unavailable`，topic 数超限 429 `topic_limit`。
+    pub async fn subscribe(&self, topic: &str) -> std::result::Result<(), AppErr> {
+        authorize_channel(&self.app, topic).await?;
+        self.sink.join(topic).map_err(|reject| match reject {
+            Reject::Busy => AppErr::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                "this connection has joined too many topics",
+            )
+            .with_code("topic_limit"),
+            other => AppErr::from(other),
+        })
     }
 
     pub fn leave(&self, topic: &str) -> std::result::Result<(), Reject> {

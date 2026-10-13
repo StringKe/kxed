@@ -30,9 +30,10 @@ async fn a_revoked_token_ends_the_topic_stream_with_an_unauthorized_frame() {
     let running = App::new()
         .config(crate::ephemeral::config())
         .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Active))
+        .channel("bulletins", |_, _| async { Ok(true) })
         .routes(|router| {
             router.get("/bulletins", |ctx: AppCtx| async move {
-                Sse::from_topic(&ctx, "bulletins").map_err(AppErr::from)
+                Sse::from_topic(&ctx, "bulletins").await
             });
         })
         .start()
@@ -97,9 +98,10 @@ async fn server_pushed_events_do_not_extend_the_idle_deadline() {
     let running = App::new()
         .config(crate::ephemeral::config())
         .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Active))
+        .channel("bulletins", |_, _| async { Ok(true) })
         .routes(|router| {
             router.get("/bulletins", |ctx: AppCtx| async move {
-                Sse::from_topic(&ctx, "bulletins").map_err(AppErr::from)
+                Sse::from_topic(&ctx, "bulletins").await
             });
         })
         .start()

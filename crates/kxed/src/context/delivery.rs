@@ -1,13 +1,13 @@
 use super::AppCtx;
 use crate::assembly::RuntimeViewState;
-use crate::events::{broadcast_with_runtime, push_with_runtime};
+use crate::events::{broadcast_except_with_runtime, push_with_runtime};
 use crate::runtime::Runtime;
 use kxed_core::command::CommandProcess;
-use kxed_core::PushError;
+use kxed_core::{CloseReason, ConnectionId, PushError};
 use kxed_event::Event;
 use kxed_fabric::{Reject, Uid};
-use kxed_presence::{TopicMembers, TopicMembersError};
-use std::future::Future;
+use kxed_presence::{BroadcastError, TopicMembers, TopicMembersError};
+use std::future::{Future, IntoFuture};
 use std::sync::Arc;
 
 /// 推送依赖 facade 的连接 runtime，进不了 kernel 的 `AppCtx`：facade 用扩展 trait 补回
@@ -22,14 +22,10 @@ pub trait AppCtxPush {
         event: E,
     ) -> impl Future<Output = std::result::Result<bool, PushError>> + Send + 'static;
 
-    /// 投给加入 `topic` 的全部连接，写法与 `push`、`emit` 相同：`ctx.broadcast(topic, event).await?`。`.await` 时才投递，不等客户端确认。
+    /// 投给加入 `topic` 的全部连接：`ctx.broadcast(topic, event).await?`；`.except(ws.conn_id())` 排除发送者自己的连接。
     /// # Errors
     /// 只有没有任何目标接纳时返回 `BroadcastError::Rejected`；部分目标被拒时返回 `Ok`，被拒部分计入指标并写 warn。运维命令的进程里总是 `Rejected(Closed)`。
-    fn broadcast<E: Event>(
-        &self,
-        topic: &str,
-        event: E,
-    ) -> impl Future<Output = std::result::Result<(), kxed_presence::BroadcastError>> + Send + 'static;
+    fn broadcast<E: Event>(&self, topic: &str, event: E) -> Broadcast<E>;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
@@ -41,15 +37,51 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
         push_with_runtime(delivering_runtime(self.as_ref()), uid.into(), &event)
     }
 
-    fn broadcast<E: Event>(
-        &self,
-        topic: &str,
-        event: E,
-    ) -> impl Future<Output = std::result::Result<(), kxed_presence::BroadcastError>> + Send + 'static
-    {
-        let runtime = delivering_runtime(self.as_ref());
-        let topic = topic.to_owned();
-        async move { broadcast_with_runtime(&runtime?, &topic, &event) }
+    fn broadcast<E: Event>(&self, topic: &str, event: E) -> Broadcast<E> {
+        Broadcast {
+            runtime: delivering_runtime(self.as_ref()),
+            topic: topic.to_owned(),
+            event,
+            except: None,
+        }
+    }
+}
+
+/// `ctx.broadcast(..)` 的结果，`.await` 时才投递，不等客户端确认。
+#[must_use = "a broadcast is only delivered when awaited"]
+pub struct Broadcast<E> {
+    runtime: std::result::Result<Arc<Runtime>, Reject>,
+    topic: String,
+    event: E,
+    except: Option<ConnectionId>,
+}
+
+impl<E> Broadcast<E> {
+    /// 跳过这条连接，常用于发送者已在本地更新界面的场景（Laravel 的 `toOthers`）。
+    /// 发送者的连接总在发起广播的进程上，排除只作用于本进程的扇出，其余进程照常投递。
+    pub fn except(mut self, connection: impl Into<Option<ConnectionId>>) -> Self {
+        self.except = connection.into();
+        self
+    }
+}
+
+impl<E: Event> IntoFuture for Broadcast<E> {
+    type Output = std::result::Result<(), BroadcastError>;
+    type IntoFuture = std::future::Ready<Self::Output>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        std::future::ready(
+            self.runtime
+                .map_err(BroadcastError::from)
+                .and_then(|runtime| {
+                    broadcast_except_with_runtime(
+                        &runtime,
+                        &self.topic,
+                        &self.event,
+                        self.except.map(ConnectionId::get),
+                    )
+                }),
+        )
     }
 }
 
@@ -68,6 +100,11 @@ pub trait AppCtxPresence {
         topic: &str,
         limit: usize,
     ) -> impl Future<Output = Result<TopicMembers, TopicMembersError>> + Send;
+
+    /// 关闭全集群绑定到 `uid` 的连接，客户端收到 `reason` 的 close code（4001 或 1008）后不再重连；返回本进程关闭的条数。
+    /// # Errors
+    /// 投递面已停止 `Closed`（运维命令进程同样如此）；有存活进程没收到通知 `Busy`，本进程的连接已关闭，重试是幂等的。
+    fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason) -> Result<usize, Reject>;
 }
 
 /// 在线查询在分发的命令里调用时记下一次，命令结束后写 note；必须在返回 future 之前同步调用。
@@ -112,6 +149,12 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
                 .topic_members(topic, &*runtime, limit, deadline)
                 .await
         }
+    }
+
+    fn disconnect_user(&self, uid: impl Into<Uid>, reason: CloseReason) -> Result<usize, Reject> {
+        delivering_runtime(self.as_ref())?
+            .presence
+            .disconnect_user(&uid.into(), reason)
     }
 }
 

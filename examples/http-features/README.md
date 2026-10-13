@@ -37,7 +37,7 @@ cargo run --locked
 | `POST /locale` | 切换语言：请求体是语言标签，只接受 `i18n.supported` 里的语言，返回 204 并写 `kxed_locale` cookie，其他语言返回 422 | `src/greeting.rs` 的 `switch_locale` |
 | `GET /rooms/{room}` | 多语言错误：不存在的房间返回 404，`error` 固定为 `room_not_found`，`message` 随语言变化 | `src/greeting.rs` 的 `room` |
 | `POST /signup` | 请求校验：`username` 3 到 16 个字符、`age` 不小于 13，失败返回 422，`fields` 文案随语言变化，`violations` 带规则 code 与参数 | `src/signup.rs` |
-| `GET /rooms/{room}/events` | SSE：订阅 topic `room:{room}`，每条 broadcast 发成一帧 `data`；每条流占一个来源名额，同一来源超过 `server.connections.max_per_source` 时返回 429 `source_busy` | `src/feed.rs` 的 `events` |
+| `GET /rooms/{room}/events` | SSE：订阅 topic `rooms.{room}`（`App::channel` 登记了放行规则），每条 broadcast 发成一帧 `data`；每条流占一个来源名额，同一来源超过 `server.connections.max_per_source` 时返回 429 `source_busy` | `src/feed.rs` 的 `events` |
 | `POST /rooms/{room}/announce` | 向 topic 广播一条 `Announcement`，返回 202 | `src/feed.rs` 的 `announce` |
 | `POST /uploads` | multipart：`next_part` 按 `FileRule` 限制大小、个数与按内容判定的类型，文件按块读取，返回每个 part 的名称、文件名、类型与字节数 | `src/uploads.rs` |
 | `GET /assets/...` | 静态文件：带强 ETag 与 `Cache-Control`，支持条件请求 | `config/static_files.toml` |

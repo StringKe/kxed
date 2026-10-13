@@ -9,6 +9,7 @@ mod app_slot;
     feature = "testing"
 ))]
 mod auth_outage;
+mod channels;
 mod codec_rejection;
 #[cfg(feature = "compression")]
 mod compression_responses;

@@ -40,7 +40,7 @@ pub(crate) async fn events(
     ctx: AppCtx,
     Path(room): Path<String>,
 ) -> Result<Sse<TopicStream>, AppErr> {
-    Ok(Sse::from_topic(&ctx, &topic(&room))?)
+    Sse::from_topic(&ctx, &topic(&room)).await
 }
 
 pub(crate) async fn announce(
@@ -61,7 +61,7 @@ pub(crate) async fn announce(
 }
 
 fn topic(room: &str) -> String {
-    format!("room:{room}")
+    format!("rooms.{room}")
 }
 ```
 
@@ -169,6 +169,7 @@ use kxed::prelude::*;
 async fn main() -> kxed::Result<()> {
     App::new()
         .plugin(I18nPlugin::new())
+        .channel("rooms.{room}", |_, _| async { Ok(true) })
         .routes(|router| {
             router
                 .route("/rooms/{room}/events", get(feed::events))
@@ -245,7 +246,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## SSE
 
-`Sse::from_topic(&ctx, topic)` 把一个 topic 上的 `broadcast` 转成 `text/event-stream` 响应，`data` 与 WebSocket 客户端收到的 JSON 相同。它和 [WebSocket](03-websocket.md) 用同一套 topic：WebSocket 连接 `join` 的房间，SSE 也能订阅。
+`Sse::from_topic(&ctx, topic).await` 把一个 topic 上的 `broadcast` 转成 `text/event-stream` 响应，`data` 与 WebSocket 客户端收到的 JSON 相同。它和 [WebSocket](03-websocket.md) 用同一套 topic 与同一张频道规则表：订阅前按 `App::channel` 的规则判定，没有规则匹配的 topic 返回 403 `channel_denied`，所以本例登记了 `rooms.{room}`；规则写法见 [频道与浏览器客户端](03-websocket.md#频道与浏览器客户端)。
 
 要推送自己生成的流时用 `Sse::new(&ctx, stream)`，`stream` 产出 `Result<kxed::http::sse::Event, E>`。keep-alive、慢客户端的缓冲上限、停机收尾和连接名额见 [SPEC 的 Server-Sent Events](../SPEC.md#server-sent-events-与长响应)；经代理接入时把代理网段写进 `server.connections.exempt_sources`，否则所有客户端共用代理的一个来源名额。登录后订阅的流在身份被撤销、登出或闲置到期后以一帧 `kxed.unauthorized` 结束，前端收到它时转去登录；推送本身不算用户活动，不延长闲置期限，规则见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。
 
@@ -253,9 +254,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 handler 参数写 `kxed::http::extract::Multipart`，用 `form.next_part(&rule)` 逐个读取 part。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。
 
-part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { name, value }`，按 UTF-8 整读。客户端去掉 `filename` 的上传只会以文本出现，handler 只把 `FormPart::File` 存成文件就不会被绕过。`FilePart` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数，SVG 判不出 `image/*`。
-
-超限与类型拒绝的状态码与 code 见 [multipart 规则表](../../crates/core/src/handler/multipart/README.md)，类型拒绝的 422 与 `Valid` 同一形状，`violations` 的规则 code 是 `file_type`。
+part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { name, value }`，按 UTF-8 整读。客户端去掉 `filename` 的上传只会以文本出现，handler 只把 `FormPart::File` 存成文件就不会被绕过。`FilePart` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数，SVG 判不出 `image/*`。超限与类型拒绝的状态码与 code 见 [multipart 规则表](../../crates/core/src/handler/multipart/README.md)，类型拒绝的 422 与 `Valid` 同一形状，`violations` 的规则 code 是 `file_type`。
 
 要保存文件时把 `chunk` 写进对象存储或本地目录，不要整段读进内存再写；用 `object-store` feature 时逐块交给 `ObjectStores::writer`，出错时 `abort`。多进程时上传的文件写到全部进程都能读到的存储。
 

@@ -94,11 +94,10 @@ pub(crate) fn mount_ws_routes(
                                 let task = async move {
                                     let _owner = ConnectionOwnerGuard(ctx.inner.clone());
                                     let mut connection_close = ctx.inner.termination.subscribe();
-                                    let writer_close = connection_close.clone();
                                     let writer = ws_writer(
                                         sink,
                                         receiver,
-                                        writer_close,
+                                        ctx.inner.termination.clone(),
                                         ping_interval(read_idle),
                                     );
                                     tokio::pin!(writer);
@@ -109,7 +108,9 @@ pub(crate) fn mount_ws_routes(
                                         shutdown,
                                         Some(read_idle),
                                     );
-                                    let ws = ws.with_protocol(protocol);
+                                    let ws = ws.with_protocol(protocol).with_conn_id(
+                                        kxed_core::ConnectionId::new(ctx.inner.id().0),
+                                    );
                                     // handler 的同步段推迟到首次 poll，才落在 panic 作用域与请求作用域内。
                                     let invocation = async move { handler(ws).await };
                                     let invocation = kxed_core::within_handler_future(

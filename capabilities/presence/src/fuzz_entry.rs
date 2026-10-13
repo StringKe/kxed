@@ -24,7 +24,7 @@ pub fn peer_frame(data: &[u8]) -> bool {
             round_trip(&evict, decode_evict)
         }),
         _ => decode_sync(&payload).is_some_and(|frame| {
-            if let SyncFrame::Entry { uid, .. } = &frame {
+            if let SyncFrame::Entry { uid, .. } | SyncFrame::Disconnect { uid, .. } = &frame {
                 borrowed_uid(&payload, uid);
             }
             round_trip(&frame, decode_sync)
@@ -88,6 +88,13 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             node: 7,
             generation: 1,
             revision: 5,
+        },
+        SyncFrame::Disconnect {
+            node: 7,
+            generation: 1,
+            seq: 6,
+            uid: Uid::from("alice"),
+            code: 4001,
         },
     ];
     let mut seeds = vec![seed(0, &put), seed(1, &evict)];
