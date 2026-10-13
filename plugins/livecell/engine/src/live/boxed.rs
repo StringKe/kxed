@@ -1,6 +1,6 @@
 use super::{
     ComponentEvent, ComponentFuture, EventContext, LiveComponent, MountContext, QueryContext,
-    Viewer,
+    TopicMessage, Viewer,
 };
 use crate::{Html, RenderContext, Script, Style};
 use serde_json::Value;
@@ -14,6 +14,11 @@ trait ErasedLiveComponent: Send + 'static {
     fn event<'a>(
         &'a mut self,
         event: ComponentEvent,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a>;
+    fn info<'a>(
+        &'a mut self,
+        message: &'a TopicMessage,
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a>;
     fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a>;
@@ -52,6 +57,14 @@ impl<C: LiveComponent> ErasedLiveComponent for C {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         Box::pin(LiveComponent::event(self, event, context))
+    }
+
+    fn info<'a>(
+        &'a mut self,
+        message: &'a TopicMessage,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        Box::pin(LiveComponent::info(self, message, context))
     }
 
     fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a> {
@@ -118,6 +131,14 @@ impl ComponentBox {
         context: &'a mut EventContext<'_>,
     ) -> ComponentFuture<'a> {
         ErasedLiveComponent::event(&mut *self.0, event, context)
+    }
+
+    pub fn info<'a>(
+        &'a mut self,
+        message: &'a TopicMessage,
+        context: &'a mut EventContext<'_>,
+    ) -> ComponentFuture<'a> {
+        ErasedLiveComponent::info(&mut *self.0, message, context)
     }
 
     pub fn authorize_query<'a>(&'a mut self, viewer: &'a Viewer) -> ComponentFuture<'a> {

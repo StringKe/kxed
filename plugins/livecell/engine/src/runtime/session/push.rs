@@ -25,10 +25,16 @@ impl Drop for PushCharge {
 pub struct SessionPush {
     pages: HashSet<String>,
     delivery: Option<Arc<EffectDelivery>>,
+    /// publish 整页渲染时的 page revision：送达前有命令推进过它，这份 HTML 已过时，按送达时的状态重渲染。
+    rendered_at: Option<u64>,
     _charge: Option<Arc<PushCharge>>,
 }
 
 impl SessionPush {
+    pub(in crate::runtime) fn rendered_at(&self) -> Option<u64> {
+        self.rendered_at
+    }
+
     pub fn applies_to(&self, page: &str) -> bool {
         self.pages.contains(page)
     }
@@ -91,6 +97,18 @@ impl PushChannel {
         delivery: Arc<EffectDelivery>,
         bytes: usize,
     ) -> bool {
+        self.send_rendered(inner, pages, delivery, bytes, None)
+    }
+
+    /// `rendered_at` 只由 publish 的整页渲染带上，其余推送的内容与 page revision 无关。
+    pub(in crate::runtime) fn send_rendered(
+        &self,
+        inner: &RuntimeInner,
+        pages: HashSet<String>,
+        delivery: Arc<EffectDelivery>,
+        bytes: usize,
+        rendered_at: Option<u64>,
+    ) -> bool {
         let retained = self.retained.load(Ordering::Acquire);
         if retained > 0 && retained.saturating_add(bytes) > inner.config.max_session_push_bytes {
             inner
@@ -100,6 +118,7 @@ impl PushChannel {
             let _ = self.sender.send(SessionPush {
                 pages,
                 delivery: None,
+                rendered_at: None,
                 _charge: None,
             });
             return false;
@@ -112,6 +131,7 @@ impl PushChannel {
         let _ = self.sender.send(SessionPush {
             pages,
             delivery: Some(delivery),
+            rendered_at,
             _charge: Some(Arc::new(charge)),
         });
         true

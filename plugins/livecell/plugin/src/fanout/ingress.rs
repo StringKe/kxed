@@ -71,6 +71,10 @@ pub(super) async fn deliver_relayed(
         metrics.record_relay("retire", "delivered");
         return;
     }
+    if let LcRelayBody::Publish(message) = body {
+        let _ordered = order.lock().await;
+        return crate::forward::deliver_publish(&forward, message);
+    }
     let mut relay = match reassemble_relay(&forward, source, body).await {
         Ok(relay) => relay,
         Err(()) => {
@@ -162,8 +166,8 @@ async fn reassemble_relay(
 ) -> Result<LcRelay, ()> {
     match body {
         LcRelayBody::Inline(relay) => Ok(relay),
-        // 调用方已在前面截走 Retire，它不是扇出载荷。
-        LcRelayBody::Retire { .. } => Err(()),
+        // 调用方已在前面截走 Retire 与 Publish，它们不是 effect 扇出载荷。
+        LcRelayBody::Retire { .. } | LcRelayBody::Publish(_) => Err(()),
         LcRelayBody::Stream { stream, chunks } => {
             let reply = LcReply::Stream {
                 http_status: 200,

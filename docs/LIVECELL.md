@@ -692,7 +692,7 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
 
    浏览器重连握手后按第 10 节派发 `livecell:realtime-lagged`，page 已失效时拿到重挂信号或 `page_gone`。
 3. **上传三段式**：外来节点收到 `POST /_livecell/upload` 时，首先向 owner 节点申请票据（`UploadAuth` 校验 page/CSRF/revision 凭据）；凭据合法后在本机调用 `UploadHandler` 将文件字节写入全集群共享存储；最后向 owner 发起 `UploadCommit` 挂载已上传文件。原始文件字节永不过 mesh，mesh 只传输凭据、票据和摘要。`UploadAuth` 带接入节点生成的 128 位随机 nonce，owner 以它登记票据；票据申请失败或超时（owner 可能已签票而回复未到）、读 body 失败、handler 失败或请求被取消时，接入节点按 nonce 向 owner 发 `UploadRelease` 立即归还票据，owner 回 page 不存在或 4xx 拒绝申请时不发。票据没有到期时刻：慢速 body 与慢 handler 之后的 commit 照常成立；只有 `max_pending_uploads` 或单 page 的 `max_pending_uploads_per_page` 满载时，签发超过 60 s 或所属 page 已回收的票据才被淘汰。淘汰后仍满载是暂时状态，以 Busy 拒绝（HTTP 为带 `Retry-After` 的 503），一个 page 占不满全进程的票据表。
-4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递。跨节点 relay 是尽力而为的 tell，不 ack、不重传。
+4. **集群扇出**：`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点，各节点在本地内存遍历匹配的 page/session 完成渲染投递；`publish` 只扇出消息，由持有 page 的节点执行 `info` 并渲染（见第 10 节）。跨节点 relay 是尽力而为的 tell，不 ack、不重传。
 
    `LcRelay` 携带按 `(NodeId, Topic)` 递增的 `seq`，接收侧按 relay header 的发送进程 epoch 与 `seq` 记录每个来源。丢帧与乱序的处理：
 
@@ -887,13 +887,33 @@ session push channel 的容量是 `notification_channel_capacity` 条且 `max_se
 
 页面一直可见且没有 `online` 时，空闲连接在网络黑洞下半开，要等下一条命令 8 s 未收到确认才回落 POST 并重连。推送不推进 page revision，其 revision 只是投递时的戳：跨节点代理可能把推送排在更新 revision 的命令回程之后写出，浏览器照常应用这类推送而不回退 revision。
 
-`push`、`realtime`、`broadcast` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不获取任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`handle_encoded`、`handle_decoded`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
+`push`、`realtime`、`broadcast`、`publish` 与 `notify` 按 mount 时建立的 topic 索引定位目标，不等待任何 page 锁，component handler 可以直接调用，包括向自己订阅的 topic 推送；`handle`、`handle_encoded`、`handle_decoded`、`drop_page` 与 `shutdown` 会等待 page 锁，不能在 handler 里对自身 page 调用。
 
 topic 消息转换为核心可消费的结果：
 
 - `morph`：`LivecellRuntime::realtime` 接收 `Html` 并更新指定 realtime region，同时交付该 HTML 登记的动态 assets；
 - notification：先以 `kxed_livecell::NotificationRecord`（`kxed_plugin_livecell` 与 `kxed::plugins::livecell` 再导出同一类型）写入 session mailbox，由可替换的 Rust `NotificationRenderer` 以 `&[NotificationRecord]` 生成 `Html`（`NotificationRenderer::localized` 的回调另外收到目标 page 在 mount 时协商出的 locale，`NotificationRenderer::new` 的回调不关心 locale；默认 renderer 的条目根元素写 `data-livecell-click="$notifications.read"`，关闭键写 `data-livecell-click="$notifications.close"`，两者都带 `data-livecell-params='[{"id":"..."}]'`，不用 Alpine 表达式），`LivecellFanout::notify` 返回写入的 `NotificationRecord`；SDUI 的 `Notification` 是另一个类型，是构造富通知的 builder，再把 markup 和动态 assets 作为一次 `morph` delivery 投递；renderer 只在该 session 自己的通知锁内运行，同一 session 的通知按提交顺序投递，慢 renderer 不阻塞其他 session 的 connect、通知与推送；
 - `event`：向 Alpine/browser 派发受限 client event。
+
+`LivecellRuntime::publish(topic, name, payload)` 发的是消息而不是渲染好的 HTML：每个订阅该 topic 的 page 在自己的页锁内、以 mount 时的 viewer 执行 `LiveComponent::info(&TopicMessage, &mut EventContext)`，再按 `EventContext` 的结论整页渲染（默认）、`patch` 局部更新或 `skip_render`，结果只经该 page 的 WebSocket 送达。`TopicMessage` 带 `topic`、`name` 与 JSON `payload`，`is(name)` 判断消息名，`decode::<T>()` 取回发布方的类型。
+
+| 规则 | 行为 |
+| --- | --- |
+| 返回值 | 本进程内排进处理队列的订阅 page 数。`info` 在后台执行，`publish` 不等它完成，handler 与 `info` 里也可以向本页订阅的 topic 发布，本页的处理排在当前命令释放页锁之后 |
+| 顺序 | 同一 page 按 `publish` 的调用顺序处理，与浏览器命令排同一个页锁队列；跨节点不保证顺序 |
+| 排队上限 | 占用 `max_queued_commands_per_page` 与 `max_queued_commands_per_session` 的名额，满载时这条消息对该 page 丢弃，计入 `LivecellStats::command_busy_rejected` |
+| 期限 | 等锁与执行共用 `command_timeout`。拿到锁时余量不足一半则不执行，计入 `command_lock_timeouts`；执行超时或 panic 时摘除 page，与命令相同 |
+| 授权 | 执行前按 mount 路径复查导航授权，明确拒绝时摘除该 page；`info` 返回 `LiveError::forbidden` 同样只摘除该 page，其余订阅者照常收到 |
+| 其他错误 | `info` 返回其余类别的错误时 page 保持原状、不渲染，字段写入作废；公开类别记 debug，依赖故障与内部错误按窗口合并成 warn |
+| revision | 不推进 page revision，浏览器在途命令不因此冲突。整页渲染送达前若有命令推进过 revision，按送达时的状态重新渲染再发出，不会盖掉命令之后的页面 |
+| 输出 | `effect`、`morph`、`patch`、`notify` 与 `write_field` 生效；`navigate`、`dispatch` 与 `invalidate` 只属于命令回执，在 `info` 里被丢弃，换页用 `redirect` |
+| 大小 | `topic`、`name` 与序列化后的 `payload` 合计不超过 `MAX_TOPIC_MESSAGE_BYTES`（32 KiB），超出时返回 `RuntimeError::ResourceLimit`，本机与集群都不投递 |
+| 没有实现 `info` 的页面 | 收到消息时什么也不做，不重渲染 |
+| WebSocket 断开、page 仍在 `resume_ttl` 内 | `info` 照常执行、组件状态已变，渲染与推送一样随断线丢失，`connect` 不补发，浏览器页面到下一条命令的整页渲染或下一次 `publish` 才追上 |
+
+N>1 时 `publish` 在本机分发之后，经 relay tell 把消息本身发给其余存活节点，接收节点调 `LivecellRuntime::publish_relayed` 只在本机分发、不再扇出，渲染始终发生在持有 page 的节点上，同一份按某个 viewer 渲染的 HTML 不会离开本机。发送与投递计入 `kxed_livecell_relay_total{target="topic"}`；tell 尽力而为，丢失的消息不补发；新旧节点混跑时旧节点按畸形帧丢弃这类 relay。
+
+`#[on]` 订阅把业务 Event 变成页面刷新时，经 `ctx.state::<LivecellRuntime>()` 取 runtime 再 `publish`：默认订阅只在一个进程执行，集群扇出把消息带到其余节点。
 
 在 N>1 集群下，`push` 与 `broadcast` 经 Fabric relay tell 扇出到全部存活节点并在各节点本地内存遍历投递；`notify` 按 session token 的 pinned tag 单跳 `ask` 归属节点，不广播，session 判 Gone/Unsettled 时直接返回 `SessionNotFound`。owner 上的失败随回复带回错误种类，调用方得到与本地调用相同的 `RuntimeError` 变体（如 `ResourceLimit` 及其上限）；原始错误串只在 owner 侧日志中：跨节点的 `RemoteFailure::Component` 携带 kind、公开 message 与 field，`Internal` 与 `Unavailable` 不携带原文，`Serialization` 同样不携带原文。ask 超时或被中止时 owner 可能已经执行，调用方得到 `RuntimeError::OutcomeUnknown`（HTTP 409，不带 `Retry-After`），重发会产生重复通知；`notification_action` 已在 owner 提交而回复超过内联上限 `LC_INLINE_BYTES`（60 KiB）时，owner 不暂存，同样回 `OutcomeUnknown`；只有确知没有执行的失败（无路由、对端失联、繁忙、owner 已停止收发，以及 owner 回 Busy 或 Draining）返回可重试的 `Addressing`。
 
@@ -956,7 +976,7 @@ Fly Resource service 里 `?` 把 `call` 的失败按 `resource_error_of(error)`�
 13. 编辑器字段的 vendor 资产只在页面用到对应字段时出现在 `<head>`，Prism 的 core 排在 language component 之前。
 14. 配置了 `livecell.assets.local_dir` 后，页面引用的 hash 按磁盘那一份内容重算，旧 URL 不再出现在新页面里。
 
-多进程场景由 `crates/kxed/tests/integration/livecell_forward`、`livecell_fanout` 与 `cargo xtask livecell-cluster-smoke` 证明。cluster smoke 启动两个真实 OS 进程，等 `kxed_fabric_live_nodes` 收敛后依次断言：非 owner 节点上的事件转发、三段式上传落共享目录、转发指标非零、owner 被 SIGKILL 后 gone 信号携带 `event_id`、带 store 快照与 DOM 脏值的 `ClientKind::Remount` POST 拿回真 morph 并恢复表单值、同 `event_id` 重放返回同一结果、以及新 mount 的 token 仍是 48 hex 且指向存活节点。
+多进程场景由 `crates/kxed/tests/integration/livecell_forward`、`livecell_fanout`、`livecell_publish` 与 `cargo xtask livecell-cluster-smoke` 证明。cluster smoke 启动两个真实 OS 进程，等 `kxed_fabric_live_nodes` 收敛后依次断言：非 owner 节点上的事件转发、三段式上传落共享目录、转发指标非零、owner 被 SIGKILL 后 gone 信号携带 `event_id`、带 store 快照与 DOM 脏值的 `ClientKind::Remount` POST 拿回真 morph 并恢复表单值、同 `event_id` 重放返回同一结果、以及新 mount 的 token 仍是 48 hex 且指向存活节点。
 
 cluster smoke 包含跨进程 push 到目标节点本地 WebSocket 的断言。落在非 owner 节点上的 WebSocket 双向代理另由 `cargo xtask fly-cluster`（[BENCH 第 3.5 节](BENCH.md#35-resident-多进程门禁) C3）在真实多进程下验证：WebSocket 连在节点 2、page 归节点 0，经代理发出的命令得到保存结果；SIGKILL 节点 0 后，同一条代理连接收到 gone 信号。最近的运行记录见 [`d12a3841` Linux reliability](verification/2026-10-08-d12a3841-linux-reliability.md)。owner 产生的 push 经非 owner 代理送达浏览器这一项没有跨进程断言，状态 `UNKNOWN`，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据)。
 

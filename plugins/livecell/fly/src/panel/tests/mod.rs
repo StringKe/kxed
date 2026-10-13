@@ -12,7 +12,7 @@ mod theme;
 use super::{Panel, PanelAccess};
 use kxed_livecell_sdui::{
     ComponentEvent, EventContext, Html, LiveComponent, LiveResult, LivecellRuntime, MountContext,
-    QueryContext, RenderContext, Viewer,
+    QueryContext, RenderContext, TopicMessage, Viewer,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -46,18 +46,26 @@ impl PanelAccess for Flaky {
     }
 }
 
+const WORK_TOPIC: &str = "work";
+
 struct Counter {
     calls: Arc<AtomicUsize>,
     drops: Arc<AtomicUsize>,
 }
 
 impl LiveComponent for Counter {
-    async fn mount(&mut self, _: &mut MountContext<'_>) -> LiveResult {
+    async fn mount(&mut self, context: &mut MountContext<'_>) -> LiveResult {
+        context.subscribe(WORK_TOPIC);
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
     async fn event(&mut self, _: ComponentEvent, _: &mut EventContext<'_>) -> LiveResult {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(())
+    }
+
+    async fn info(&mut self, _: &TopicMessage, _: &mut EventContext<'_>) -> LiveResult {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }

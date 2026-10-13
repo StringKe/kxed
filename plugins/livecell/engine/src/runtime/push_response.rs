@@ -11,7 +11,7 @@ impl LivecellRuntime {
         viewer: &Viewer,
         effect: Effect,
     ) -> Result<ServerMessage, RuntimeError> {
-        self.delivery_response(session, page, viewer, &EffectDelivery::new(effect))
+        self.delivery_response(session, page, viewer, &EffectDelivery::new(effect), None)
             .await
     }
 
@@ -25,7 +25,7 @@ impl LivecellRuntime {
         let Some(delivery) = push.delivery() else {
             return Err(RuntimeError::InvalidResponse("lagged session push"));
         };
-        self.delivery_response(session, page, viewer, delivery)
+        self.delivery_response(session, page, viewer, delivery, push.rendered_at())
             .await
     }
 
@@ -35,6 +35,7 @@ impl LivecellRuntime {
         page: &str,
         viewer: &Viewer,
         delivery: &EffectDelivery,
+        rendered_at: Option<u64>,
     ) -> Result<ServerMessage, RuntimeError> {
         let state = self
             .inner
@@ -44,11 +45,19 @@ impl LivecellRuntime {
             .get(page)
             .cloned()
             .ok_or(RuntimeError::PageNotFound)?;
-        let state = state.lock().await;
+        let mut state = state.lock().await;
         state.ensure_live()?;
         if state.session != session || &state.viewer != viewer {
             return Err(RuntimeError::Unauthorized);
         }
+        let current;
+        let delivery = match rendered_at {
+            Some(revision) if revision != state.revision => {
+                current = self.render_published(page, &mut state);
+                &current
+            }
+            _ => delivery,
+        };
         let response = ServerMessage {
             version: PROTOCOL_VERSION,
             page: page.to_string(),

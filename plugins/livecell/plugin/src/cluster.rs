@@ -137,13 +137,19 @@ impl Activation {
     fn run(self) {
         let forwarder = &self.forwarder;
         self.runtime.addressing(forwarder.addressing());
-        self.runtime.cluster_relay(fanout::relay_closure(
+        let relay = fanout::relay_closure(
             self.mesh.clone(),
             forwarder.stage(),
             forwarder.metrics(),
             forwarder.epoch(),
             forwarder.sequencer(),
-        ));
+        );
+        self.runtime
+            .cluster_relay(relay.with_publish(crate::forward::publish_relay(
+                self.mesh.clone(),
+                forwarder.metrics(),
+                forwarder.epoch(),
+            )));
         if self.recovery {
             self.runtime.recovery(true);
         }

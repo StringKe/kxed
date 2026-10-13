@@ -1,20 +1,40 @@
 use super::delivery::EffectDelivery;
-use super::RuntimeInner;
+use super::{RuntimeInner, TopicMessage};
 use std::sync::Arc;
+
+type PublishRelay = Arc<dyn Fn(&TopicMessage) + Send + Sync>;
 
 /// 服务端主动路径的集群扇出回调。engine 本地投递完成后把载荷交给宿主，
 /// 由宿主经 fabric 向其余 live 节点转发、接收侧再调本地投递；engine 不认识
 /// 节点、mesh 与 wire，寻址与传输全部发生在宿主闭包内部。
 #[derive(Clone)]
-pub struct ClusterRelay(Arc<dyn Fn(RelayFrame) + Send + Sync>);
+pub struct ClusterRelay {
+    deliveries: Arc<dyn Fn(RelayFrame) + Send + Sync>,
+    publish: Option<PublishRelay>,
+}
 
 impl ClusterRelay {
     pub fn new(relay: impl Fn(RelayFrame) + Send + Sync + 'static) -> Self {
-        Self(Arc::new(relay))
+        Self {
+            deliveries: Arc::new(relay),
+            publish: None,
+        }
+    }
+
+    /// `publish` 的扇出：转发的是消息本身，接收节点按各自 page 的 viewer 调 `info` 再渲染。
+    pub fn with_publish(mut self, relay: impl Fn(&TopicMessage) + Send + Sync + 'static) -> Self {
+        self.publish = Some(Arc::new(relay));
+        self
     }
 
     pub(super) fn relay(&self, frame: RelayFrame) {
-        (self.0)(frame)
+        (self.deliveries)(frame)
+    }
+
+    pub(super) fn relay_publish(&self, message: &TopicMessage) {
+        if let Some(publish) = &self.publish {
+            publish(message);
+        }
     }
 }
 
@@ -36,17 +56,25 @@ pub enum RelayTarget {
 impl RuntimeInner {
     /// 注入 ClusterRelay 时把本地投递交给宿主扇出；未注入（N=1）时是零构造 no-op。
     pub(super) fn relay_delivery(&self, target: RelayTarget, delivery: &Arc<EffectDelivery>) {
-        let relay = self
-            .cluster_relay
-            .lock()
-            .expect("Livecell cluster relay")
-            .clone();
-        let Some(relay) = relay else {
+        let Some(relay) = self.installed_relay() else {
             return;
         };
         relay.relay(RelayFrame {
             target,
             delivery: Arc::clone(delivery),
         });
+    }
+
+    pub(super) fn relay_publish(&self, message: &TopicMessage) {
+        if let Some(relay) = self.installed_relay() {
+            relay.relay_publish(message);
+        }
+    }
+
+    fn installed_relay(&self) -> Option<ClusterRelay> {
+        self.cluster_relay
+            .lock()
+            .expect("Livecell cluster relay")
+            .clone()
     }
 }

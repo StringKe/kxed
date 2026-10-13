@@ -515,6 +515,24 @@ N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状
 
 Fly 在每次页面加载、事件和列表查询时检查 `access`。`list`、`records` 与四个数据操作接收可信 `Viewer`，service 必须在每条查询、总数统计与写入中包含租户条件。
 
+### 服务端事件刷新页面
+
+Panel 里的自定义页实现 `LiveComponent::info`，业务数据变化时就能刷新。`mount` 里订阅 topic（例如 `context.subscribe(format!("orders:{tenant}"))`），`info` 按消息重新取数存进组件，返回后页面按当前 viewer 整页重渲染。Panel 把消息转给页面之前会复查权限，没有权限时摘除该页。业务 Event 在 `#[on]` 订阅里转成刷新：
+
+```rust
+#[on(OrderShipped)]
+async fn refresh_orders(ctx: &AppCtx, event: OrderShipped) {
+    if let Some(live) = ctx.state::<LivecellRuntime>() {
+        let topic = format!("orders:{}", event.tenant);
+        if let Err(error) = live.publish(&topic, "order.shipped", &event).await {
+            kxed::tracing::warn!(%error, %topic, "order pages were not refreshed");
+        }
+    }
+}
+```
+
+缺省订阅只在一个进程执行，`publish` 的集群扇出把消息带到其余节点。合同见 [LIVECELL 第 10 节](LIVECELL.md#10-通知和-realtime)。
+
 ## 7. 登录、账户与租户
 
 前面的 `PublicDemoAccess` 让任何人都能进 Panel。真实后台要先登录、按租户隔离数据，再按角色决定能做什么。Fly 把这件事拆给三个部件：

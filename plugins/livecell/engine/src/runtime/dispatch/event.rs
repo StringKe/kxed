@@ -323,7 +323,7 @@ impl LivecellRuntime {
 }
 
 /// `EventContext::write_field` 的写入按 `field:` 更新落地；绑不上的写入整条丢弃，与客户端写入同一规则。
-fn write_fields(
+pub(in crate::runtime) fn write_fields(
     page: &mut PageState,
     writes: Vec<(String, serde_json::Value)>,
     limit: usize,

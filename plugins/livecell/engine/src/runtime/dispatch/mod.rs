@@ -5,6 +5,7 @@ mod query;
 
 use super::{unwind, LivecellLimits, LivecellRuntime, PageState, ProcessedOutcome, RuntimeError};
 use crate::{ClientKind, ClientMessage, DecodedMessage, ServerMessage, Viewer, PROTOCOL_VERSION};
+pub(super) use event::write_fields;
 pub(super) use failure::WrittenFieldFailure;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;

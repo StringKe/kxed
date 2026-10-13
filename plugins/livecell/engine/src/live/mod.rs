@@ -1,3 +1,4 @@
+use crate::runtime::TopicMessage;
 use crate::store::rendered::RenderedCollections;
 use crate::store::FieldView;
 use crate::{Assets, Dispatch, Effect, Html, RenderContext, Script, Style};
@@ -289,6 +290,17 @@ pub trait LiveComponent: Send + 'static {
                 event.target
             )))
         }
+    }
+
+    /// 接收 `LivecellRuntime::publish` 发到本页订阅 topic 的消息，在页锁内按本页 viewer 执行，返回后整页重渲染。
+    /// 不实现它的页面收到消息时什么也不做；返回 `LiveError::forbidden` 时本页被摘除。
+    fn info(
+        &mut self,
+        _message: &TopicMessage,
+        context: &mut EventContext<'_>,
+    ) -> impl Future<Output = LiveResult> + Send {
+        context.skip_render();
+        async { Ok(()) }
     }
 
     /// 授权先于 query 的调用，避免创建查询 future 时就触发未授权的 service 操作。

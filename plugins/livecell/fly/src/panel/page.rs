@@ -4,7 +4,7 @@ use kxed_livecell_sdui::{
     Breadcrumb, ComponentBox, ComponentEvent, ComponentFuture, EventContext, Html, LiveComponent,
     LiveError, LiveResult, LiveResultExt, Locale, MountContext, Navigation, PanelLayout,
     QueryContext, RenderContext, ResolvedNavigation, ResultView, SchemaRender, Script, Style,
-    Viewer,
+    TopicMessage, Viewer,
 };
 use serde_json::Value;
 use std::future::Future;
@@ -39,6 +39,23 @@ impl PanelPage {
 
     fn denied(&self) -> LiveError {
         LiveError::forbidden(crate::i18n::text(&self.locale, ACCESS_DENIED, &[]))
+    }
+
+    /// 只借字段：内层 `ComponentBox` 不是 `Sync`，借整个页面的 future 不能跨线程。
+    fn resolve<'a>(
+        &'a self,
+        viewer: &'a Viewer,
+    ) -> impl Future<Output = LiveResult<Option<ResolvedNavigation>>> + Send + 'a {
+        let allowed = self.tenant_matches(viewer);
+        let (shared, entries, path) = (&self.shared, &self.entries, &self.path);
+        async move {
+            if !allowed {
+                return Ok(None);
+            }
+            navigation::authorize(shared, entries, viewer, path)
+                .await
+                .or_unavailable()
+        }
     }
 
     fn tenant_matches(&self, viewer: &Viewer) -> bool {
@@ -117,14 +134,7 @@ impl LiveComponent for PanelPage {
 
     async fn event(&mut self, event: ComponentEvent, context: &mut EventContext<'_>) -> LiveResult {
         // 权限查询失败只拒绝本次事件并保留内层页面，明确拒绝才清空。
-        let resolved = if self.tenant_matches(context.viewer()) {
-            navigation::authorize(&self.shared, &self.entries, context.viewer(), &self.path)
-                .await
-                .or_unavailable()?
-        } else {
-            None
-        };
-        let Some(resolved) = resolved else {
+        let Some(resolved) = self.resolve(context.viewer()).await? else {
             self.clear().await?;
             context.render_page();
             return Ok(());
@@ -133,6 +143,22 @@ impl LiveComponent for PanelPage {
         match &mut self.inner {
             Some(inner) => inner.event(event, context).await,
             None => Ok(()),
+        }
+    }
+
+    /// 明确拒绝时清空内层并返回 forbidden，runtime 据此摘除本页，不再向它推送渲染。
+    async fn info(&mut self, message: &TopicMessage, context: &mut EventContext<'_>) -> LiveResult {
+        let Some(resolved) = self.resolve(context.viewer()).await? else {
+            self.clear().await?;
+            return Err(self.denied());
+        };
+        self.navigation = resolved;
+        match &mut self.inner {
+            Some(inner) => inner.info(message, context).await,
+            None => {
+                context.skip_render();
+                Ok(())
+            }
         }
     }
 

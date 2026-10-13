@@ -17,12 +17,12 @@ pub use kxed_livecell::{
     LiveErrorKind, LiveResult, LiveResultExt, LivecellLimits, LivecellRuntime, LivecellStats,
     LocalAddressing, MountContext, MountError, MountReason, MountedPage, NotificationRecord,
     NotificationRenderer, PageAddressing, PageChrome, QueryContext, RenderContext, RenderOperation,
-    RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style, TopicAuthorizer,
+    RuntimeError, Script, ScriptOrder, ServerMessage, Slot, Style, TopicAuthorizer, TopicMessage,
     UploadCredentials, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey, UploadedFile,
     Viewer, ViewerProfile, ViewerProfileSource, ViewerTenant, ALPINE_VERSION, ASSET_VERSION,
     FIELD_ADD, FIELD_APPEND, FIELD_DATE, FIELD_DUPLICATE, FIELD_LOAD_MORE, FIELD_NEXT, FIELD_PREV,
-    FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, PROTOCOL_VERSION, REQUIRED_CSP,
-    STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
+    FIELD_REMOVE, FIELD_REORDER, FIELD_SELECT, FIELD_TOGGLE, MAX_TOPIC_MESSAGE_BYTES,
+    PROTOCOL_VERSION, REQUIRED_CSP, STYLE_CSS, THEME_ATTRIBUTE, THEME_STORAGE_KEY,
 };
 pub use kxed_livecell::{
     Catalog, I18nError, Locale, LocaleInputs, MessageArg, Text, LOCALE_COOKIE,

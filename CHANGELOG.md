@@ -236,6 +236,7 @@
 ### 新增
 
 - 实时推送：频道规则 `App::channel`、channels 订阅协议与浏览器客户端（`kxed::net::channels`、`channels_script`）、`Ws::subscribe`、`broadcast(..).except(ws.conn_id())`、`ctx.disconnect_user(uid, CloseReason)`（close code 4001 或 1008，经 Presence 通知全部存活进程）；primary guard 撤销某 subject 的全部认证记录后自动断开其连接。新增 fuzz target `channel_request`。
+- Livecell：`LiveComponent::info(&TopicMessage, &mut EventContext)` 与 `LivecellRuntime::publish(topic, name, payload)`。订阅页在自己的页锁内、以自己的 viewer 处理消息并整页重渲染，结果只发给该页的 WebSocket，不推进 page revision。同一 page 按发布顺序处理，与浏览器命令共用排队上限与 `command_timeout`；`info` 返回 forbidden 时只摘除该页；消息合计上限是 `MAX_TOPIC_MESSAGE_BYTES`（32 KiB）。N>1 时只把消息经 relay 扇出，接收节点调 `publish_relayed` 在本机渲染。`TopicMessage::is` 与 `decode::<T>()` 读消息，`ClusterRelay::with_publish` 是宿主的扇出钩子。Fly `Panel` 先复查面板权限再把 `info` 转给内层页面。见 [LIVECELL 第 10 节](docs/LIVECELL.md#10-通知和-realtime)。
 - 新官方 plugin `kxed-plugin-http-client`（facade feature `http-client`）：`HttpClientPlugin::new()` 按 `http_client.*`（`timeout`、`connect_timeout`、`user_agent`）建共享连接池，handler、Task 与订阅经 `AppCtxHttp::http()` 发出站请求。`OutboundErr` 实现 `CallFailure`：连接失败与上游 503、429、408 为 `NotExecuted`（转 503，429 的 code 是 `outbound_rate_limited` 并带上游 `Retry-After`），超时与其余 5xx 为 `Indeterminate`，其余 4xx 为 `Settled` 并统一转 502 `outbound_rejected`。`.retry(attempts, backoff)` 按分类与方法幂等性重发并遵守上游 `Retry-After`，每次尝试受 `AppCtx::deadline()` 剩余时间约束，请求带上 `x-request-id` 与 `traceparent`。`testing` feature 提供 `HttpFake`、`FakeResponse`、`RecordedRequest`，没有路由匹配的请求缺省失败，`allow_stray()` 才放行。
 - `kxed-core`：`AppCtx::deadline()` 与 `AppCtx::with_deadline`；HTTP 请求的 `RequestContext::deadline()` 是准入时刻加 `server.http.handler_timeout`，Task 与 durable 订阅的上下文带提交时的期限。
 - `kxed-core`、facade：`PageQuery`、`CursorQuery` 分页 extractor 与 `Collection<T>` 响应外壳（`{data, meta, links}`，参数错误 400 `invalid_page`）；`Multipart::next_part(&FileRule)` 按单个 part 字节数、part 个数与按内容判定的类型逐个读取：带 `filename` 的 part 是流式读取的 `FormPart::File(FilePart)`，其余是 `FormPart::Text { name, value }`，去掉 `filename` 的上传只能以文本出现（413 `file_too_large`、413 `too_many_fields`、422 `validation_failed`，`violations` 的规则 code 为 `file_type`，文案经 `ValidationMessages` 按请求语言改写）；`kxed_core::detect_mime` 按内容前 8 KiB 判定类型。
@@ -446,6 +447,7 @@
 
 ### 变更
 
+- Livecell relay 帧新增 `LcRelayBody::Publish` 变体，`LC_VERSION` 不变。新旧节点混跑期间旧节点把这类帧当畸形帧丢弃，旧节点上的订阅页收不到 publish。`kxed_livecell_relay_total{target="topic"}` 同时计 publish 的扇出与投递。
 - `routes --path` 保留可能包含该路径的 mount 行，`routes --json` 新增 `unexpanded_mounts`，文本模式在表后加一行 note 列出没展开的 mount。
 - `stat` 的 Cron 一段整体受 `tasks.storage.startup_timeout` 约束，超时显示为与积压、死信相同的超时提示。
 - `#[derive(ConfigSection)]` 把 secret 字段的 `#[serde(alias)]` 一并登记，`config show` 对按别名写的值显示 `<redacted>`；`#[arg]` 的 `conflicts_with`、`requires` 写错目标字段时，报错点出所写的属性。
