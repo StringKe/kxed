@@ -162,6 +162,8 @@ mod tcp_framer_panic;
 mod tcp_lingering_close;
 #[cfg(all(feature = "auth", feature = "seaorm-sqlite"))]
 mod tenant_scope;
+#[cfg(all(feature = "livecell-fly-seaorm", feature = "seaorm-sqlite"))]
+mod tenant_scope_fly;
 #[cfg(feature = "testing")]
 mod testing_harness;
 #[cfg(feature = "tls")]
