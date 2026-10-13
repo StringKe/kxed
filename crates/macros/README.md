@@ -188,7 +188,7 @@ impl Command for ChargeOrder {
 - 漏写 `#[derive(Deserialize)]` 时首行是 `` #[derive(ConfigSection)] needs `PlainConfig` to implement `Deserialize` ``，其后 `serde::Deserialize<'de>` 与 `DeserializeOwned` 两条。
 - Task 错误类型不能序列化时其后 `Deserialize<'de>` 与 `Serialize` 两条。
 - Resident 错误类型时其后 `Clone`、`Deserialize<'de>` 与 `Serialize` 三条。
-- `handle` 的错误类型不符时首行是 `` `handle` returns `OrderError`, but the Resident's error type is `LedgerError` ``，其后 rustc 的 E0271 一条。
+- `handle` 的返回类型不符（错误类型不同或写了 `kxed::Result<T>`）时首行是 `` `handle` returns `Result<Charged, OrderError>`, the Resident requires `Result<Charged, LedgerError>` ``，其后 rustc 的 E0271 一条。
 
 之后几行是 rustc 自动附加的信息：`required by a bound in ..` 会写出内部 crate 路径，`CallFailure` 报错还会列出依赖图里其他实现了它的类型，这些行可以忽略。
 

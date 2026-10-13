@@ -51,9 +51,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     );
     let private = &resident.private;
     let self_ty = (*input.self_ty).clone();
-    let same_error = handle_error(&input).map(|error| same_error(private, &self_ty, error));
+    let same_return = handle_return(&input)
+        .filter(|_| !mentions_self(quote!(#reply)))
+        .map(|output| same_return(private, &self_ty, &reply, output));
     quote! {
-        #same_error
+        #same_return
 
         #input
 
@@ -97,32 +99,26 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
     .into()
 }
 
-/// `handle` 写字面 `Result<T, E>` 时取出 `E`；单参数别名与其他写法交给 rustc 原生报错。
-fn handle_error(input: &ItemImpl) -> Option<&Type> {
-    let output = input.items.iter().find_map(|item| match item {
-        ImplItem::Fn(function) if function.sig.ident == "handle" => Some(&function.sig.output),
+/// 比较 `async fn handle` 的整个返回类型，`kxed::Result<T>` 与应用自己的别名在类型检查时展开，同样被守卫覆盖。
+fn handle_return(input: &ItemImpl) -> Option<&Type> {
+    let function = input.items.iter().find_map(|item| match item {
+        ImplItem::Fn(function)
+            if function.sig.ident == "handle" && function.sig.asyncness.is_some() =>
+        {
+            Some(function)
+        }
         _ => None,
     })?;
-    let ReturnType::Type(_, output) = output else {
+    let ReturnType::Type(_, output) = &function.sig.output else {
         return None;
     };
-    let Type::Path(path) = output.as_ref() else {
-        return None;
-    };
-    let segment = path.path.segments.last()?;
-    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
-        return None;
-    };
-    match (segment.ident == "Result", arguments.args.len()) {
-        (true, 2) => match arguments.args.last() {
-            Some(GenericArgument::Type(error)) if !mentions_self(quote!(#error)) => Some(error),
-            _ => None,
-        },
+    match &**output {
+        output @ Type::Path(_) if !mentions_self(quote!(#output)) => Some(output),
         _ => None,
     }
 }
 
-/// `Self::Error` 在 impl 块外的 `const` 里写不出来，它也必然与 Resident 错误相同，不需要守卫。
+/// 含 `Self` 的返回类型在 impl 块外的 `const` 里写不出来，交给 rustc 原生报错。
 fn mentions_self(tokens: proc_macro2::TokenStream) -> bool {
     tokens.into_iter().any(|tree| match tree {
         proc_macro2::TokenTree::Ident(ident) => ident == "Self",
@@ -132,28 +128,32 @@ fn mentions_self(tokens: proc_macro2::TokenStream) -> bool {
 }
 
 /// 结构体字段的泛型约束在 wfcheck 阶段失败，先于 rustc 对 RPITIT 投影给出的 E0271，并带上改法。
-fn same_error(
+fn same_return(
     private: &proc_macro2::TokenStream,
     self_ty: &Type,
-    error: &Type,
+    reply: &Type,
+    output: &Type,
 ) -> proc_macro2::TokenStream {
-    quote_spanned! {error.span()=>
+    quote_spanned! {output.span()=>
         const _: () = {
             #[diagnostic::on_unimplemented(
-                message = "`handle` returns `{Self}`, but the Resident's error type is `{Declared}`",
-                label = "change this to `{Declared}`",
-                note = "every `handle` of a Resident returns the error declared by `#[resident]` (`error = ..`, or the `E` of `activate`'s `Result<Self, E>`); convert other errors with `map_err` or a `From` impl and `?`; the following E0271 has the same cause"
+                message = "`handle` returns `{Self}`, the Resident requires `{Declared}`",
+                label = "change the return type to `{Declared}`",
+                note = "every `handle` of a Resident returns `Result<Reply, E>` with the error declared by `#[resident]` (`error = ..`, or the `E` of `activate`'s `Result<Self, E>`); `kxed::Result` is only for `main`; convert other errors with `map_err` or a `From` impl and `?`; the following E0271 has the same cause"
             )]
-            trait HandleErrorIsResidentError<Declared> {}
+            trait HandleReturnIs<Declared> {}
             #[diagnostic::do_not_recommend]
-            impl<E> HandleErrorIsResidentError<E> for E {}
+            impl<T> HandleReturnIs<T> for T {}
             #[allow(dead_code)]
-            struct HandleErrorMustBeResidentError<E: HandleErrorIsResidentError<D>, D>(
-                ::core::marker::PhantomData<(E, D)>,
+            struct HandleMustReturnDeclared<T: HandleReturnIs<D>, D>(
+                ::core::marker::PhantomData<(T, D)>,
             );
             #[allow(dead_code)]
-            struct __KxedHandleErrorGuard(
-                HandleErrorMustBeResidentError<#error, <#self_ty as #private::Resident>::Error>,
+            struct __KxedHandleReturnGuard(
+                HandleMustReturnDeclared<
+                    #output,
+                    ::core::result::Result<#reply, <#self_ty as #private::Resident>::Error>,
+                >,
             );
         };
     }
