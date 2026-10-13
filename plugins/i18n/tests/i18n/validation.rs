@@ -66,9 +66,9 @@ async fn validation_messages_follow_the_negotiated_locale_and_keep_english_witho
             "username 至少 3 个字符",
             "coupon is reserved",
             "Coupon is reserved.",
-            "bad"
+            "contact 不是有效的邮箱地址"
         ],
-        "a key only the default locale has falls back to it; no key keeps the original text"
+        "a key only the default locale has falls back to it; a built-in rule the app leaves out uses the built-in catalog; an English sentence stays"
     );
 
     let mut plural = vec![length_min("1"), length_min("8")];
@@ -85,6 +85,60 @@ async fn validation_messages_follow_the_negotiated_locale_and_keep_english_witho
         i18n.catalog().missing_total().is_empty(),
         "validation keys are optional and never count as missing"
     );
+    running.shutdown().await.unwrap();
+}
+
+/// 应用目录不写任何 `validation-*` 时用内置的 en 与 zh-CN 文案；应用写了同名 key 时以应用为准，只覆盖英文也不会让中文请求拿到英文。
+#[tokio::test]
+async fn built_in_messages_cover_rules_the_application_does_not_translate() {
+    let fixture = Fixture::new(&[
+        (
+            "en",
+            "greeting = Hello\nvalidation-required = { $field } cannot be blank",
+        ),
+        (
+            "zh-CN",
+            "greeting = 你好\nvalidation-length-min = 请至少输入 { $min } 个字符",
+        ),
+    ]);
+    let mut running = fixture
+        .harness()
+        .plugin(I18nPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let messages = running.require_state::<ValidationMessages>().unwrap();
+    let violations = || {
+        vec![
+            length_min("3"),
+            FieldViolation::new("title", "required", Vec::new(), "not set"),
+            FieldViolation::new("coupon", CUSTOM_RULE, Vec::new(), "coupon-unknown"),
+        ]
+    };
+
+    let mut chinese = violations();
+    messages.rewrite(&headers(&[(ACCEPT_LANGUAGE, "zh-CN")]), &mut chinese);
+    let texts: Vec<_> = chinese.iter().map(FieldViolation::message).collect();
+    assert_eq!(
+        texts,
+        ["请至少输入 3 个字符", "title 不能为空", "coupon-unknown"],
+        "the app key wins, the English-only override does not shadow the built-in Chinese, an id without any key stays"
+    );
+
+    let mut english = violations();
+    messages.rewrite(&headers(&[(ACCEPT_LANGUAGE, "en")]), &mut english);
+    let texts: Vec<_> = english.iter().map(FieldViolation::message).collect();
+    assert_eq!(
+        texts,
+        [
+            "username must be at least 3 characters",
+            "title cannot be blank",
+            "coupon-unknown"
+        ]
+    );
+
+    let i18n = running.require_state::<I18n>().unwrap();
+    assert!(i18n.catalog().missing_total().is_empty());
     running.shutdown().await.unwrap();
 }
 

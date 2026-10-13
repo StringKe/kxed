@@ -84,36 +84,13 @@ Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则�
 | `ascii`、`alphanumeric`、`required` | 同名 | `validation-ascii` 等 | 无 |
 | `#[garde(custom(..))]` | `custom` | `validation-` 加校验函数返回的文案，例如返回 `coupon-reserved` 时查 `validation-coupon-reserved` | 只有 `$field` |
 
-查找顺序与 `t_with` 相同：协商出的语言、默认语言、`en`。都查不到时保留 garde 的英文原文，不计入 `kxed_i18n_missing_total`。自定义校验函数返回只含小写字母、数字、`-` 与 `_` 的 id 时才按 key 查找，返回英文句子时原样输出。
+表里的规则内置 `en` 与 `zh-CN` 两份文案，见 [locales/en/validation.ftl](locales/en/validation.ftl) 与 [locales/zh-CN/validation.ftl](locales/zh-CN/validation.ftl)，应用不用复制。要改措辞时在 `locales/<lang>/` 下写同名 key，应用目录的 key 优先于内置文案。自定义校验的 key 由应用自己写：
 
 ```text
-validation-length-min = { $min ->
-    [one] { $field } must be at least { $min } character
-   *[other] { $field } must be at least { $min } characters
-}
-validation-coupon-reserved = { $field } is reserved
+validation-length-min = { $field } 请至少输入 { $min } 个字符
+validation-coupon-reserved = { $field } 已被占用
 ```
 
-中文应用把下面这份覆盖全部内置规则的目录存为 `locales/zh-CN/validation.ftl`，按业务改写措辞即可：
-
-```text
-validation-length-min = { $field } 至少 { $min } 个字符
-validation-length-max = { $field } 最多 { $max } 个字符
-validation-range-min = { $field } 不能小于 { $min }
-validation-range-max = { $field } 不能大于 { $max }
-validation-pattern = { $field } 格式不正确
-validation-contains = { $field } 必须包含 { $pattern }
-validation-prefix = { $field } 必须以 { $pattern } 开头
-validation-suffix = { $field } 必须以 { $pattern } 结尾
-validation-email = { $field } 不是有效的邮箱地址
-validation-url = { $field } 不是有效的网址
-validation-credit-card = { $field } 不是有效的银行卡号
-validation-phone-number = { $field } 不是有效的电话号码
-validation-ip = { $field } 不是有效的 { $kind } 地址
-validation-matches = { $field } 必须与 { $other } 一致
-validation-ascii = { $field } 只能包含 ASCII 字符
-validation-alphanumeric = { $field } 只能包含字母和数字
-validation-required = { $field } 不能为空
-```
+查找按协商出的语言、默认语言、`en` 的顺序逐个语言进行，每种语言先查应用目录再查内置文案，所以只在 `en` 下改写的 key 不会挡住中文请求的内置中文。都查不到时保留 garde 的英文原文，不计入 `kxed_i18n_missing_total`。自定义校验函数返回只含小写字母、数字、`-` 与 `_` 的 id 时才按 key 查找，返回英文句子时原样输出。
 
 完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `GET /greeting`、`POST /locale` 与 `POST /signup`。

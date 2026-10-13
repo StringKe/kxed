@@ -119,6 +119,26 @@ fn lookup_follows_the_fallback_chain_without_counting_missing_keys() {
     assert!(i18n.catalog().missing_total().is_empty());
 }
 
+/// 多层目录按语言交错查找时，上一层的回退语言不能抢在下一层的请求语言之前。
+#[test]
+fn lookup_exact_checks_only_the_requested_locale() {
+    let i18n = sample();
+    let zh = locale("zh-CN");
+    let count = [("count", MessageArg::from(2_i64))];
+    assert_eq!(
+        i18n.catalog().lookup_exact(&zh, "hello", &[]).as_deref(),
+        Some("你好")
+    );
+    assert_eq!(i18n.catalog().lookup_exact(&zh, "items", &count), None);
+    assert_eq!(
+        i18n.catalog()
+            .lookup_exact(&Locale::en(), "items", &count)
+            .as_deref(),
+        Some("2 items")
+    );
+    assert!(i18n.catalog().missing_total().is_empty());
+}
+
 /// 少传的参数渲染成 Fluent 占位符，而不是空串或 panic，漏传在页面上一眼可见。
 #[test]
 fn a_missing_argument_renders_its_placeholder() {

@@ -82,7 +82,7 @@ curl --silent --cookie /tmp/kxed-locale.txt -H 'accept-language: en' http://127.
 curl --silent -H 'accept-language: zh-CN' -H 'content-type: application/json' -d '{"username":"al","age":20}' http://127.0.0.1:8080/signup; echo
 ```
 
-返回 422 与 `{"error":"validation_failed","fields":{"username":["至少 3 个字符"]},"message":"request validation failed","violations":[{"field":"username","message":"至少 3 个字符","params":{"min":"3"},"rule":"length_min"}]}`。客户端按 `violations[].rule` 判断，文案在 `locales/<语言>/main.ftl` 的 `validation-length-min` 等 key 里；目录里没有对应 key 的规则保留 garde 的英文原文。
+返回 422 与 `{"error":"validation_failed","fields":{"username":["至少 3 个字符"]},"message":"request validation failed","violations":[{"field":"username","message":"至少 3 个字符","params":{"min":"3"},"rule":"length_min"}]}`。客户端按 `violations[].rule` 判断，文案在 `locales/<语言>/main.ftl` 的 `validation-length-min` 等 key 里；目录里没有对应 key 的规则取 `kxed-plugin-i18n` 内置的 `en` 或 `zh-CN` 文案，见 [校验文案](../../plugins/i18n/README.md#校验文案)。
 
 上传、静态文件与 h2c：
 

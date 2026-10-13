@@ -564,6 +564,7 @@
 - `TaskService::lookup`、`lookup_schedule` 与 `trigger_cron` 同样收 id 或它的文本（`impl IntoTaskId` / `impl IntoCronScheduleId`），文本不合法返回 `InvalidId`，与 `requeue_dead`、`purge_dead`、`inspect_any` 一致；`DeadLetterQuery` 实现 `Deserialize`，运维路由直接用 `Query<DeadLetterQuery>`。
 - `cron list --task` 与 `cron run <task>/<name>` 接受声明已删除的 Task 存下的名字；`--task <声明名或别名>` 也列出按别名存下的计划，task 列写主名；`cron run` 的裸计划名只在有声明的计划里找；`TaskService::cron_schedules_named` 同样读到别名下的计划。
 - full-backend 公开演示密钥的回环守卫覆盖业务 TCP 与 UDP 的缺省地址和具名监听。
+- `kxed-plugin-i18n` 内置 `en` 与 `zh-CN` 两份 `validation-*` 校验文案：应用目录没有对应 key 时，`Valid<..>` 的字段文案取内置文案，不再保留 garde 的英文原文；应用在 `locales/<lang>/` 写同名 key 覆盖内置文案，查找逐语言先查应用目录再查内置文案。`kxed-i18n` 新增只查一种语言的 `Catalog::lookup_exact`。
 - 命令进程里的在线查询（`is_online`、`online_count`、`topic_members` 等）在命令结束后于 stderr 写一条 note，说明命令进程看不到服务进程的连接；`--json` 下不写。
 - `about`、`routes` 与 `config check` 判定 WebSocket 是否单独绑定时，同样计入 plugin 经 `Plugin::routes` 报出的 WebSocket 路由。
 - `config show` 的键名兜底补齐编码后缀只剩 `key` 的键（如 `key_base64`）、`pass` 与 `secret_key_base` 等常见密钥命名，并遮蔽 URL 查询参数 `key`、`sig`、`signature` 的值。

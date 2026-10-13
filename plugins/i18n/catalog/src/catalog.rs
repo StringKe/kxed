@@ -152,6 +152,16 @@ impl Catalog {
         None
     }
 
+    /// 只查这一种语言，不走回退链、不计入缺 key，供多层目录按语言交错查找。
+    pub fn lookup_exact(
+        &self,
+        locale: &Locale,
+        key: &str,
+        args: &[(&str, MessageArg)],
+    ) -> Option<String> {
+        self.format(locale, key, args)
+    }
+
     fn format(&self, locale: &Locale, key: &str, args: &[(&str, MessageArg)]) -> Option<String> {
         let bundle = self.bundles.get(locale)?;
         let pattern = bundle.get_message(key)?.value()?;

@@ -1,0 +1,17 @@
+validation-length-min = { $field } 至少 { $min } 个字符
+validation-length-max = { $field } 最多 { $max } 个字符
+validation-range-min = { $field } 不能小于 { $min }
+validation-range-max = { $field } 不能大于 { $max }
+validation-pattern = { $field } 格式不正确
+validation-contains = { $field } 必须包含 { $pattern }
+validation-prefix = { $field } 必须以 { $pattern } 开头
+validation-suffix = { $field } 必须以 { $pattern } 结尾
+validation-email = { $field } 不是有效的邮箱地址
+validation-url = { $field } 不是有效的网址
+validation-credit-card = { $field } 不是有效的银行卡号
+validation-phone-number = { $field } 不是有效的电话号码
+validation-ip = { $field } 不是有效的 { $kind } 地址
+validation-matches = { $field } 必须与 { $other } 一致
+validation-ascii = { $field } 只能包含 ASCII 字符
+validation-alphanumeric = { $field } 只能包含字母和数字
+validation-required = { $field } 不能为空

@@ -92,6 +92,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   cache/                   Moka 与 Redis 两种后端的 cache
   i18n/                    普通 HTTP handler 的多语言文案（kxed-plugin-i18n）
     catalog/               不依赖 kxed-core 的 Fluent 目录、语言协商与按目录加载（kxed-i18n）
+    locales/               内置的 en 与 zh-CN 校验文案，应用目录同名 key 覆盖
     src/                   I18nPlugin、i18n 配置段与 handler 参数 RequestLocale
     tests/                 配置、HTTP 协商与 lifecycle 的集成测试
   object-store/            S3 兼容对象存储连接、typed config 与 lifecycle
