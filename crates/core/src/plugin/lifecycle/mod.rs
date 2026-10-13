@@ -144,8 +144,15 @@ impl PluginManager {
                 .map(|position| self.nodes[*position].health.clone())
                 .collect(),
         );
-        // 没有注入 ConfigRepository 的自定义 composition root 没有配置可判，跳过。
-        let probe = ProcessLocalProbe::from_state(&self.app_state).ok();
+        let probe = match ProcessLocalProbe::from_state(&self.app_state) {
+            Ok(probe) => probe,
+            Err(error) => {
+                self.app_state.clear();
+                self.state = ManagerState::Stopped;
+                self.lifecycle.set(LifecyclePhase::Failed);
+                return Err(error);
+            }
+        };
         let topology = self.app_state.get::<crate::ProcessTopology>();
         for position in self.order.clone() {
             let name = self.nodes[position].registration.id.name();
@@ -154,9 +161,7 @@ impl PluginManager {
             // 预检的判定在这里重跑一次：失败落在 build 阶段，serve 与 `config check` 同为配置类。
             let result = catch_sync(|| {
                 let registration = &mut self.nodes[position].registration;
-                if let Some(probe) = &probe {
-                    registration.preflight(probe, topology.as_deref())?;
-                }
+                registration.preflight(&probe, topology.as_deref())?;
                 registration.plugin.build(&mut context)
             });
             hook_finished(name, PluginPhase::Build, &result);

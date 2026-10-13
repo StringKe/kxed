@@ -97,17 +97,39 @@ async fn an_unacknowledged_process_local_surface_fails_the_boot_only_in_a_cluste
     assert!(started);
 }
 
-/// 没有配置仓库的 composition root 没有可判的配置，判定被跳过而不是让启动失败。
+/// 没有注入配置仓库的自建 host 按只有缺省值的配置判定：拒绝缺省值的 `check_config` 让 build 以配置错误失败，接受时照常启动。
 #[tokio::test]
-async fn a_root_without_a_config_repository_skips_the_check() {
-    let started = Arc::new(AtomicBool::new(false));
-    let mut manager = PluginManager::new();
-    let plugin = Checked {
-        verdict: Verdict::Rejects,
-        started: started.clone(),
-    };
-    manager.register(plugin).unwrap();
-    manager.boot().await.unwrap();
-    assert!(started.load(Ordering::SeqCst));
-    manager.shutdown().await.unwrap();
+async fn a_root_without_a_config_repository_checks_the_defaults() {
+    for verdict in [Verdict::Rejects, Verdict::ProcessLocal] {
+        let started = Arc::new(AtomicBool::new(false));
+        let mut manager = PluginManager::new();
+        let plugin = Checked {
+            verdict,
+            started: started.clone(),
+        };
+        manager.register(plugin).unwrap();
+        let booted = manager.boot().await;
+        match verdict {
+            Verdict::Rejects => {
+                let error = booted.unwrap_err();
+                assert!(
+                    matches!(
+                        error,
+                        PluginError::Lifecycle {
+                            phase: PluginPhase::Build,
+                            ..
+                        }
+                    ),
+                    "{error}"
+                );
+                assert!(error.is_configuration(), "{error}");
+                assert!(!started.load(Ordering::SeqCst));
+            }
+            Verdict::ProcessLocal => {
+                booted.unwrap();
+                assert!(started.load(Ordering::SeqCst));
+                manager.shutdown().await.unwrap();
+            }
+        }
+    }
 }

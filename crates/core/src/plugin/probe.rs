@@ -1,5 +1,5 @@
 use super::{AppState, Plugin, PluginError, PluginId, PluginResult};
-use crate::{ConfigRepository, ConfigSection, HttpBodyLimit};
+use crate::{ConfigLoader, ConfigRepository, ConfigSection, HttpBodyLimit};
 use std::sync::Arc;
 
 /// [`Plugin::process_local_surfaces`] 的输入：配置与本 App 注册了哪些 plugin。
@@ -30,8 +30,12 @@ impl ProcessLocalProbe {
         self
     }
 
+    /// 没注入 `ConfigRepository` 的自建 host 按只有缺省值的空仓库判定，`check_config` 拒绝缺省值时 build 照样失败。
     pub(crate) fn from_state(state: &AppState) -> PluginResult<Self> {
-        let config = state.require::<ConfigRepository>()?.as_ref().clone();
+        let config = match state.get::<ConfigRepository>() {
+            Some(config) => config.as_ref().clone(),
+            None => defaults_only()?,
+        };
         let plugins = state
             .get::<RegisteredPlugins>()
             .map_or_else(|| Arc::from([]), |registered| registered.0.clone());
@@ -63,4 +67,14 @@ impl ProcessLocalProbe {
     pub fn configured(&self, path: &str) -> PluginResult<bool> {
         self.config.contains(path).map_err(PluginError::from)
     }
+}
+
+/// 不读文件、dotenv 与进程环境，只有各 section 的缺省值。
+fn defaults_only() -> PluginResult<ConfigRepository> {
+    ConfigLoader::new()
+        .read_files(false)
+        .read_dotenv(false)
+        .read_process_environment(false)
+        .load()
+        .map_err(PluginError::from)
 }
