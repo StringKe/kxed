@@ -23,11 +23,16 @@ pub struct FlyAccountConfig {
 }
 
 #[cfg(not(feature = "fly-database"))]
-kxed_core::config_section!(FlyAccountConfig, plugins = [crate::FlyAccountPlugin]);
+kxed_core::config_section!(
+    FlyAccountConfig,
+    plugins = [crate::FlyAccountPlugin],
+    secret_keys = ["totp_key"]
+);
 #[cfg(feature = "fly-database")]
 kxed_core::config_section!(
     FlyAccountConfig,
-    plugins = [crate::FlyAccountPlugin, crate::FlyDatabaseAccountPlugin]
+    plugins = [crate::FlyAccountPlugin, crate::FlyDatabaseAccountPlugin],
+    secret_keys = ["totp_key"]
 );
 
 impl ConfigSection for FlyAccountConfig {

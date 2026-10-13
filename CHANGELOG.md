@@ -574,6 +574,7 @@
 
 ### 修复
 
+- Fly：`fly.accounts.totp_key` 登记为 secret，`config show` 显示 `<redacted>`，不再明文输出 TOTP 加密主密钥。
 - 依赖 advisory：SDUI 的 HTML 清洗依赖 `ammonia` 升到 4.2.3，修复 RUSTSEC-2021-0157（CSS `style` 属性里 `url("")` 转义不正确）；xtask 的 YAML 解析由 `serde_yaml_ng`（依赖已标为无人维护的 `unsafe-libyaml`，RUSTSEC-2024-0449）换成 API 相同、仍在维护的 `serde_norway`。
 - Task 存储：判断应用是否打开 Task 存储时，缺省存储文件按路径识别，`sqlite://kxed-tasks.sqlite`、`sqlite://./kxed-tasks.sqlite?mode=rwc` 与指向工作目录下这个文件的绝对路径都算缺省文件；原来只认整串 `sqlite://kxed-tasks.sqlite?mode=rwc`，换一种写法时没有 Task 声明与 durable 订阅者的应用也会打开 Task 存储。
 - search：`SearchPlugin` 启动时引擎不可达、没建成的登记索引，原来在没开同步时无人补建，此后写入一直返回 `InvalidRequest`（索引不存在）。`Search` 现在记下这些索引，在首次 `keys`、`search`、`sync`、`remove` 或 `flush` 前补建，补建仍不可达时这次调用返回 `Unavailable`。改字段类型的升级步骤见 [SYNC.md](plugins/search/SYNC.md#改字段类型)。

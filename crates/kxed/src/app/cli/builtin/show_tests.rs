@@ -288,6 +288,20 @@ async fn the_upload_token_key_is_listed_once_and_redacted() {
     }
 }
 
+#[cfg(feature = "livecell-fly")]
+#[tokio::test]
+async fn the_totp_encryption_key_is_redacted() {
+    let key = "5e47ae15e47ae15e47ae15e47ae15e47ae15e47ae15e47ae15e47ae15e47ae10";
+    let overrides = [("fly.accounts.totp_key", json!(key))];
+    for namespace in [None, Some("fly.accounts")] {
+        let rows = shown(&overrides, namespace).await;
+        let text = rows.to_string();
+        assert!(!text.contains(key), "{namespace:?}: {text}");
+        let secret = the_row(&rows, "fly.accounts.totp_key");
+        assert_eq!(secret["value"], "<redacted>", "{namespace:?}: {text}");
+    }
+}
+
 #[tokio::test]
 async fn config_show_lists_defaults_only_with_all_and_filters_by_namespace() {
     assert_eq!(shown(&[], Some("dispatch")).await, json!([]));
