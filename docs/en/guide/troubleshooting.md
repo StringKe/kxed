@@ -4,6 +4,8 @@ When a verification result differs from the expected output, the process does no
 
 Look at the process's own output first: the error returned by `main` is printed on stderr, and warn, error and configuration source logs go to stdout; `run()` installs this logging by default, and an application that called `.without_logging()` installs its own subscriber. A successful start ends with the line `kxed ready`, carrying the version and every address actually listened on. A process that runs an operations command differs: logs and errors all go to stderr at the default level `warn`, and stdout holds only the command's result.
 
+To send production errors to alerting or Sentry, register a reporter on the App and the framework hands it 5xx responses, caught panics, finally failed Tasks and failing Event subscribers: `App::new().report_errors(|event: &ErrorEvent| { /* forward to alerting */ }).dont_report(["conflict"]).report_sample(0.2)`. Events carry the source, code, `request_id` and `trace_id`, never the business message. To send logs somewhere else as well, write `.logging(Logging::from_env()?.layer(sentry_tracing::layer()))`; the added Layer shares the stdout filter. Details are in [the process defaults of the configuration reference](../../CONFIGURATION.md#进程缺省行为).
+
 | Symptom | Look at | Fix |
 |---|---|---|
 | Startup fails with `cannot be bound` | The error names the configuration key and address, for example `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | Find the holder with `lsof -nP -iTCP:8080 -sTCP:LISTEN` and stop it, or change the port as in [Configuration](08-config.md#changing-the-port); when joining a cluster the default Fabric `7901` is UDP, so use `lsof -nP -iUDP:7901` |

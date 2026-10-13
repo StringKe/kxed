@@ -170,6 +170,7 @@ impl Job {
                     shared
                         .metrics
                         .record_settled(mode, status, claimed_at.elapsed());
+                    crate::durable::report_settled(target.identity, status);
                     tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
                     Ok(Ran::Settled)
                 }

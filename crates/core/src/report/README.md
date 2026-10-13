@@ -1,0 +1,31 @@
+# kxed_core::report
+
+错误上报合同。应用用 `App::report_errors` 注册 `ErrorReporter`，框架在下列位置产生 `ErrorEvent` 交给它。
+
+```rust
+App::new()
+    .report_errors(|event: &kxed::report::ErrorEvent| eprintln!("{event:?}"))
+    .dont_report(["conflict"])
+    .report_sample(0.2)
+```
+
+## 事件来源
+
+| `ErrorSource` | 产生位置 | 字段 |
+|---|---|---|
+| `Http { method, route, status }` | handler 返回任何 5xx（含 504 超时） | `code` 为 `AppErr` 的 code，`request_id` 为本请求的 id |
+| `Panic { surface, location }` | `catch_handler_panic` 兜住的 panic（`task`、`event`、`resident`、`plugin`、`command`，同步回调为 `callback`）；HTTP、WebSocket、TCP、UDP、dispatch handler 的 panic（surface 为协议名） | HTTP 请求带 `request_id`；同一请求的 500 不再产生 `Http` 事件 |
+| `Task { name, status }` | Task 终态为 `failed`（`Err` 或 panic）、`dead`（进入死信）或 `lost`（反复接管后放弃） | 持久任务在存储 finish 胜出后才上报，重领不会重复 |
+| `Event { name, handler }` | Event 订阅者返回 `Err`；durable 订阅者每次失败投递各报一次 | 订阅者 panic 走 `Panic { surface: "event" }` |
+
+事件不带 `AppErr` message、panic payload 与请求体，这些由业务填写，可能含用户数据。`trace_id` 只在 `otel` 构建装了 trace 钩子且当前执行点有 trace 时存在。
+
+Task 的 panic 产生两条事件：每次 attempt 的 `Panic { surface: "task" }`，以及最终结算的 `Task`。前者对应一次代码缺陷，后者对应任务的最终结局。
+
+## 投递
+
+- reporter 在名为 `kxed-error-report` 的专用线程上逐条串行调用，不阻塞请求、Task 与 Event。
+- 队列上限 1024 条。写满时丢弃新事件，计入 `kxed_error_report_dropped_total`；注册了 reporter 的进程在启动后以 0 导出这个计数。
+- reporter panic 时跳过这条事件，写一条限频的 error 日志，不再上报成新事件。
+- `dont_report` 按 code 过滤，`report_sample` 按比例抽样，都在入队前判断。`report_sample` 超出 `0..=1` 时 `start` 与 `config check` 同样失败。
+- 进程内同时只运行一个 App，`App::start` 用本 App 的设置替换上一个 App 的设置。没有 reporter 时不构造事件。

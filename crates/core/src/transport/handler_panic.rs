@@ -106,10 +106,16 @@ pub struct CaughtPanic {
 }
 
 impl CaughtPanic {
-    fn take() -> Self {
-        Self {
-            location: take_handler_panic_location(),
-        }
+    /// 兜住的每一次 panic 都上报一次；`surface` 与慢 poll 计数的标签一致。
+    fn take(surface: &'static str) -> Self {
+        let location = take_handler_panic_location();
+        crate::report::report_error(|| {
+            crate::report::ErrorEvent::new(crate::report::ErrorSource::Panic {
+                surface,
+                location: location.clone(),
+            })
+        });
+        Self { location }
     }
 }
 
@@ -121,13 +127,13 @@ pub async fn catch_handler_panic<F: Future>(
     AssertUnwindSafe(within_handler_future(surface, future))
         .catch_unwind()
         .await
-        .map_err(|_| CaughtPanic::take())
+        .map_err(|_| CaughtPanic::take(surface))
 }
 
-/// 同步回调版本的 [`catch_handler_panic`]。
+/// 同步回调版本的 [`catch_handler_panic`]，上报时 surface 为 `callback`。
 pub fn catch_handler_panic_sync<R>(run: impl FnOnce() -> R) -> Result<R, CaughtPanic> {
     std::panic::catch_unwind(AssertUnwindSafe(|| within_handler(run)))
-        .map_err(|_| CaughtPanic::take())
+        .map_err(|_| CaughtPanic::take("callback"))
 }
 
 /// `pending` 是进入前尚未被捕获方取走的位置：panic 之后的析构也在作用域内进行，正常离开时不能把它清掉。

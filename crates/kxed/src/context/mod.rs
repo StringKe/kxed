@@ -32,6 +32,8 @@ pub(crate) struct HttpRequestGuard {
     span: tracing::Span,
     labels: HttpRequestLabels,
     started: std::time::Instant,
+    /// handler panic 已作为 panic 事件上报，随后的 500 不再重复上报。
+    panicked: std::sync::atomic::AtomicBool,
     /// 计入了 OTel `http.server.active_requests`，析构时对称减回。
     #[cfg(feature = "otel")]
     otel_active: bool,
@@ -64,6 +66,7 @@ impl HttpRequestGuard {
             span,
             labels,
             started,
+            panicked: std::sync::atomic::AtomicBool::new(false),
             _admission: admission,
         }
     }
@@ -84,6 +87,8 @@ impl HttpRequestGuard {
     #[inline(never)]
     pub(crate) fn handler_panicked(&self, handler: &'static str) {
         let _entered = self.span.enter();
+        self.panicked
+            .store(true, std::sync::atomic::Ordering::Relaxed);
         self.runtime
             .handler_panicked("http", handler, Some(self.request_id()));
     }
@@ -127,8 +132,17 @@ impl HttpRequestGuard {
         ended: std::time::Instant,
     ) {
         let route = self.labels.route();
+        let _entered = self.span.enter();
+        if !self.panicked.load(std::sync::atomic::Ordering::Relaxed) {
+            crate::protocol::http::error_report::server_error(
+                &self.labels.method,
+                route,
+                status,
+                code,
+                self.request_id(),
+            );
+        }
         if let Some(suppressed) = self.runtime.http_error_log.admit(route, ended) {
-            let _entered = self.span.enter();
             tracing::warn!(
                 category = "http",
                 status = status.as_u16(),

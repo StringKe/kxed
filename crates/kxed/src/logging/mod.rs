@@ -1,10 +1,16 @@
 //! 进程日志的默认安装入口。框架只写 `tracing` 事件，没有 subscriber 时 warn 与 error 全部丢失；
 //! 应用也可以不调用这里，自行安装 subscriber。
 
+mod layers;
+
+pub(crate) use layers::{filtered_layers, install_layers, parse_filter, BoxedLayer};
 use std::str::FromStr;
 use tracing_appender::non_blocking::{ErrorCounter, NonBlockingBuilder, WorkerGuard};
 use tracing_subscriber::filter::ParseError;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::{EnvFilter, Layer, Registry};
+
+/// [`Logging::layer`] 接受 `Layer<Registry>`；自写 Layer 时从这里取 trait 与 `Context`，不必另加依赖。
+pub use tracing_subscriber;
 
 const DEFAULT_FILTER: &str = "info";
 /// stdout 落在慢盘或阻塞的日志驱动上时写入线程跟不上就丢新行，不阻塞 tokio worker；
@@ -39,11 +45,11 @@ impl FromStr for LogFormat {
     }
 }
 
-#[derive(Clone)]
 pub struct Logging {
     filter: String,
     format: LogFormat,
     buffered_lines: usize,
+    layers: Vec<BoxedLayer>,
     #[cfg(feature = "otel")]
     telemetry: Option<crate::telemetry::TelemetrySettings>,
 }
@@ -54,6 +60,7 @@ impl Default for Logging {
             filter: DEFAULT_FILTER.to_owned(),
             format: LogFormat::Text,
             buffered_lines: DEFAULT_BUFFERED_LINES,
+            layers: Vec::new(),
             #[cfg(feature = "otel")]
             telemetry: None,
         }
@@ -66,7 +73,8 @@ impl std::fmt::Debug for Logging {
         debug
             .field("filter", &self.filter)
             .field("format", &self.format)
-            .field("buffered_lines", &self.buffered_lines);
+            .field("buffered_lines", &self.buffered_lines)
+            .field("layers", &self.layers.len());
         #[cfg(feature = "otel")]
         debug.field("otlp", &self.telemetry.is_some());
         debug.finish()
@@ -110,9 +118,7 @@ impl Logging {
 
     /// 只解析不安装，配置预检据此在启动前报出非法的过滤器。
     pub(crate) fn env_filter(&self) -> Result<EnvFilter, LoggingError> {
-        EnvFilter::builder()
-            .parse(&self.filter)
-            .map_err(|source| LoggingError::InvalidFilter { source })
+        parse_filter(&self.filter)
     }
 
     /// 按给定配置的 `telemetry` 段决定是否导出 OTLP traces 与 HTTP 指标。
@@ -144,17 +150,32 @@ impl Logging {
         self
     }
 
+    /// 在 stdout 输出之外追加一层，例如 `sentry_tracing::layer()` 或自写的计数 Layer；可多次调用。
+    /// 追加的 Layer 与 stdout 用同一个过滤器，丢行计数与 OTel 导出照常。
+    pub fn layer<L>(mut self, layer: L) -> Self
+    where
+        L: Layer<Registry> + Send + Sync + 'static,
+    {
+        self.layers.push(Box::new(layer));
+        self
+    }
+
+    pub(crate) fn into_filter_and_layers(self) -> (String, Vec<BoxedLayer>) {
+        (self.filter, self.layers)
+    }
+
     /// 写 stdout，非阻塞，缓冲满时丢新行并计入 [`LogGuard::dropped_lines`]。
     pub fn init(self) -> Result<LogGuard, LoggingError> {
-        let filter = self.env_filter()?;
+        self.env_filter()?;
         let (writer, worker) = NonBlockingBuilder::default()
             .lossy(true)
             .buffered_lines_limit(self.buffered_lines)
             .finish(std::io::stdout());
         let counter = LogDropCounter(writer.error_counter());
+        let layers = filtered_layers(&self.filter, self.format, writer, self.layers)?;
         #[cfg(feature = "otel")]
         if let Some(settings) = &self.telemetry {
-            let telemetry = crate::telemetry::install(settings, &self.filter, self.format, writer)?;
+            let telemetry = crate::telemetry::install(settings, &self.filter, layers)?;
             record_installed(counter.clone());
             return Ok(LogGuard {
                 _telemetry: Some(telemetry),
@@ -162,14 +183,7 @@ impl Logging {
                 counter,
             });
         }
-        let builder = tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_writer(writer);
-        let installed = match self.format {
-            LogFormat::Text => builder.try_init(),
-            LogFormat::Json => builder.json().try_init(),
-        };
-        installed.map_err(|_| LoggingError::AlreadyInstalled)?;
+        install_layers(layers)?;
         record_installed(counter.clone());
         Ok(LogGuard {
             #[cfg(feature = "otel")]
@@ -220,7 +234,6 @@ pub(crate) fn record_installed(counter: LogDropCounter) {
 pub(crate) fn installed_drop_counter() -> Option<LogDropCounter> {
     INSTALLED.read().clone()
 }
-
 #[non_exhaustive]
 #[derive(Debug)]
 pub enum LoggingError {

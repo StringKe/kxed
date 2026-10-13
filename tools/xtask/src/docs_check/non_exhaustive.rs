@@ -18,6 +18,7 @@ pub const EXEMPT: &[&str] = &[
     "ConnectOutcome",
     "Effect",
     "EnvironmentSource",
+    "ErrorSource",
     "LiveErrorKind",
     "LogFormat",
     "MountReason",

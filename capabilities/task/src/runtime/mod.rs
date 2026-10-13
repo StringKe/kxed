@@ -326,5 +326,6 @@ impl RuntimeShared {
     pub fn record_settled(&self, entry: &Entry, status: TaskStatus) {
         let elapsed = Instant::now().saturating_duration_since(entry.admitted_at);
         self.metrics.record_settled(entry.mode, status, elapsed);
+        crate::durable::report_settled(entry.identity, status);
     }
 }

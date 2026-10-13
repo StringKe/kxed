@@ -17,6 +17,11 @@ impl Runtime {
         self.handler_panic.fetch_add(1, Ordering::Relaxed);
         // payload 可能含业务数据，只记源码位置；原文已由 handler panic hook 拦在 stderr 之外。
         let location = kxed_core::take_handler_panic_location();
+        crate::protocol::http::error_report::handler_panicked(
+            protocol,
+            location.as_deref(),
+            request_id,
+        );
         tracing::error!(
             category = "panic",
             status = "failed",

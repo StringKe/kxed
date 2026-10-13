@@ -18,6 +18,22 @@ pub(crate) fn persisted(
     }
 }
 
+/// 终态计数处同时上报：`failed` 是 `Err` 或 panic 结算，`dead` 是进入死信，`lost` 是反复接管后放弃。
+/// 持久任务只在存储 finish 胜出后调用，重领不会重复上报。
+pub(crate) fn report_settled(name: &str, status: TaskStatus) {
+    if matches!(
+        status,
+        TaskStatus::Failed | TaskStatus::Dead | TaskStatus::Lost
+    ) {
+        kxed_core::report::report_error(|| {
+            kxed_core::report::ErrorEvent::new(kxed_core::report::ErrorSource::Task {
+                name: name.to_owned(),
+                status: status.as_str(),
+            })
+        });
+    }
+}
+
 /// 终态提交的重试记录：结果不明的一次可能已经生效，租约随之消耗，之后的重试只会回 false。
 #[derive(Default)]
 pub(super) struct FinishAttempts {

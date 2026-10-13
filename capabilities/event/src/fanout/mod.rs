@@ -1,3 +1,4 @@
+mod report;
 mod runner;
 mod subscriber;
 
@@ -5,6 +6,7 @@ use crate::metrics::EventMetrics;
 use crate::{Bytes, EventOn, OnDelivery};
 use kxed_core::{AppCtx, ExecutionOrigin, TraceContext};
 use parking_lot::Mutex;
+pub(crate) use report::report_failure;
 pub(crate) use runner::SubscriberRunner;
 use std::collections::HashMap;
 use std::hash::BuildHasher;

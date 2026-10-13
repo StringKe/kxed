@@ -43,10 +43,12 @@ pub async fn invoke_durable(
     task: Option<&DeliveryTask>,
 ) -> EventOnOutcome {
     let origin = origin_of(handler.delivery, ExecutionOrigin::Application);
-    within_execution_origin(origin, async move {
+    let outcome = within_execution_origin(origin, async move {
         as_actor(Actor::event(), (handler.call)(payload, &app, task)).await
     })
-    .await
+    .await;
+    crate::fanout::report_failure(handler, &outcome);
+    outcome
 }
 
 pub(crate) async fn invoke_event_on(
@@ -60,7 +62,11 @@ pub(crate) async fn invoke_event_on(
     let invocation = within_execution_origin(origin, async move {
         as_actor(Actor::event(), (handler.call)(payload, &app, None)).await
     });
-    match catch_handler_panic("event", invocation).await {
+    let outcome = catch_handler_panic("event", invocation).await;
+    if let Ok(outcome) = &outcome {
+        crate::fanout::report_failure(handler, outcome);
+    }
+    match outcome {
         Ok(EventOnOutcome::Handled) => {}
         Ok(EventOnOutcome::Failed { message, .. }) => {
             if let Some(suppressed) = metrics.admit_reject_log(handler.event, RejectLog::Failed) {

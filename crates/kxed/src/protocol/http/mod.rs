@@ -4,6 +4,7 @@ mod body_budget;
 pub(crate) mod compression;
 mod deadline;
 mod drive;
+pub(crate) mod error_report;
 #[cfg(feature = "http2")]
 mod executor;
 pub(crate) mod grpc_stream;

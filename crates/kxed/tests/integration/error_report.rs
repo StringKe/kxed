@@ -1,0 +1,165 @@
+//! `App::report_errors`：5xx、handler panic、进入死信的 Task 与失败的 Event 订阅者各产生一条事件，
+//! `dont_report` 按 code 过滤，`report_sample` 越界时预检与启动给出同一结论。
+
+use crate::transport_limits::{http_get, split_response};
+use kxed::prelude::*;
+use kxed::report::{ErrorEvent, ErrorSource};
+use kxed::task::TaskSpec;
+use kxed_core::testing::EVENT_LIMIT;
+use std::net::SocketAddr;
+use tokio::sync::mpsc;
+
+#[derive(Serialize, Deserialize)]
+struct ErrorReportDoomed;
+
+#[task(max_input = 64, max_result = 64, dead_letter, retry = "none")]
+impl NormalTask for ErrorReportDoomed {
+    async fn run(self, _: &TaskCtx) -> Result<(), String> {
+        Err("always fails".to_owned())
+    }
+}
+
+#[event]
+struct ErrorReportFailed {
+    order: u32,
+}
+
+#[on(ErrorReportFailed)]
+async fn reject_order(event: ErrorReportFailed) -> Result<(), AppErr> {
+    Err(AppErr::internal(format!("order {} rejected", event.order)))
+}
+
+fn explode(fuse: bool) -> &'static str {
+    if fuse {
+        panic!("reported handler fuse");
+    }
+    "unreachable"
+}
+
+fn reporting_app(events: mpsc::UnboundedSender<ErrorEvent>) -> App {
+    App::new()
+        .config(crate::ephemeral::config())
+        .report_errors(move |event: &ErrorEvent| {
+            let _ = events.send(event.clone());
+        })
+        .dont_report(["conflict"])
+        .routes(|router| {
+            router.get("/orders/{id}", || async {
+                Err::<&str, _>(
+                    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "database is down")
+                        .with_code("orders_unavailable"),
+                )
+            });
+            router.get("/conflict", || async {
+                Err::<&str, _>(
+                    AppErr::new(StatusCode::INTERNAL_SERVER_ERROR, "expected")
+                        .with_code("conflict"),
+                )
+            });
+            router.get("/explode", || async { explode(true) });
+        })
+}
+
+async fn next(events: &mut mpsc::UnboundedReceiver<ErrorEvent>) -> ErrorEvent {
+    tokio::time::timeout(EVENT_LIMIT, events.recv())
+        .await
+        .expect("error event in time")
+        .expect("reporter channel open")
+}
+
+async fn get(addr: SocketAddr, path: &str, request_id: &str) -> u16 {
+    let headers = format!("x-request-id: {request_id}\r\n");
+    split_response(&http_get(addr, path, &headers).await).0
+}
+
+fn http_route(event: &ErrorEvent) -> Option<&str> {
+    match &event.source {
+        ErrorSource::Http { route, .. } => Some(route),
+        _ => None,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn server_errors_and_handler_panics_are_reported_once_each() {
+    let (sender, mut events) = mpsc::unbounded_channel();
+    let running = reporting_app(sender).start().await.expect("start");
+    let metrics = http_get(running.http, "/metrics", "").await;
+    assert!(
+        metrics.contains("\nkxed_error_report_dropped_total 0\n"),
+        "{metrics}"
+    );
+
+    assert_eq!(get(running.http, "/conflict", "report-conflict").await, 500);
+    assert_eq!(get(running.http, "/orders/7", "report-orders").await, 500);
+    let reported = next(&mut events).await;
+    assert_eq!(
+        reported.source,
+        ErrorSource::Http {
+            method: "GET".to_owned(),
+            route: "/orders/{id}".to_owned(),
+            status: 500,
+        }
+    );
+    assert_eq!(reported.code.as_deref(), Some("orders_unavailable"));
+    assert_eq!(reported.request_id.as_deref(), Some("report-orders"));
+
+    assert_eq!(get(running.http, "/explode", "report-panic").await, 500);
+    let panicked = next(&mut events).await;
+    assert!(
+        matches!(&panicked.source, ErrorSource::Panic { surface: "http", location: Some(at) } if at.contains("error_report.rs")),
+        "{panicked:?}"
+    );
+    assert_eq!(panicked.request_id.as_deref(), Some("report-panic"));
+    // 下一条若是 /explode 的 Http 事件，说明 panic 产生的 500 被重复上报。
+    assert_eq!(get(running.http, "/orders/8", "report-after").await, 500);
+    let after = next(&mut events).await;
+    assert_eq!(http_route(&after), Some("/orders/{id}"), "{after:?}");
+    assert_eq!(after.request_id.as_deref(), Some("report-after"));
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dead_lettered_task_and_a_failing_subscriber_are_reported() {
+    let (sender, mut events) = mpsc::unbounded_channel();
+    let running = reporting_app(sender).start().await.expect("start");
+    let _handle = running.submit(ErrorReportDoomed).await.expect("submit");
+    let dead = next(&mut events).await;
+    assert_eq!(
+        dead.source,
+        ErrorSource::Task {
+            name: <ErrorReportDoomed as TaskSpec>::NAME.to_owned(),
+            status: "dead",
+        }
+    );
+
+    running
+        .emit(ErrorReportFailed { order: 3 })
+        .await
+        .expect("emit");
+    let failed = next(&mut events).await;
+    assert!(
+        matches!(&failed.source, ErrorSource::Event { name, .. } if name == "ErrorReportFailed"),
+        "{failed:?}"
+    );
+    running.shutdown().await.expect("shutdown");
+}
+
+#[tokio::test]
+async fn a_sample_outside_zero_to_one_fails_the_check_and_the_start_alike() {
+    let app = || {
+        App::new()
+            .config(crate::ephemeral::config())
+            .report_sample(1.5)
+    };
+    let report = app().check_config();
+    assert!(!report.is_ok(), "{report}");
+    assert!(
+        report.to_string().contains("App::report_sample"),
+        "{report}"
+    );
+    let error = match app().start().await {
+        Ok(_) => panic!("an out-of-range sample must not start"),
+        Err(error) => error.to_string(),
+    };
+    assert!(error.contains("App::report_sample"), "{error}");
+}

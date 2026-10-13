@@ -186,6 +186,7 @@ crates/core/src/
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
   handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
+  report/                  ErrorReporter 与 ErrorEvent 错误上报合同、有界队列与上报线程
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet 与 hooks
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，以及共享测试期限常量（limits.rs）
   transport/               ConnectionSink 写入面 SPI、Ws/WsFrame handler 句柄与 WsRoutes 路由表
@@ -349,6 +350,7 @@ crates/kxed/src/
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
   context/                 HTTP request guard 与 kxed-core AppCtx re-export（mod.rs），AppCtxPush、在线查询与命令进程里的投递拒绝（delivery.rs）
   grpc/                    `grpc` feature 下把 AppErr 与能力错误转成保留重发语义的 tonic::Status
+  logging/                 kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber、Logging::layer 追加的 Layer；命令进程改写 stderr
   mailbox/                 业务 dispatch registry、handler slot 与 local/remote dispatch
   outbound/                connection frame、UDP datagram 队列、sink 与 byte permits
   plugin/                  kxed-core Plugin SPI re-export
@@ -364,7 +366,6 @@ crates/kxed/src/
   jobs.rs                  Task、Dispatch 与 Resident kind 注册校验
   limits.rs                框架硬上限、下限与缺省值常量，经 `kxed::limits` 公开
   log_window.rs            过载类拒绝日志的按窗口限频
-  logging.rs               kxed::logging：RUST_LOG 与 KXED_LOG_FORMAT 驱动的非阻塞 stdout subscriber；命令进程改写 stderr
   plugins.rs               official plugin package 的 feature-gated re-export
   prelude.rs               普通 backend 常用类型：TaskCtx、AppCtx 扩展 trait、CronSchedule、具名监听服务
   serialization.rs         框架信封的 postcard 与业务载荷的 CBOR 编码 helper

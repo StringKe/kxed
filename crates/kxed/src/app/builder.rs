@@ -61,6 +61,7 @@ pub struct App {
     pub(crate) cron_names: Vec<(&'static str, &'static str)>,
     pub(crate) startup_errors: Vec<String>,
     pub(crate) logging: super::log_setup::LogSetup,
+    pub(crate) reporting: kxed_core::report::ErrorReporting,
     /// 命令行 `serve -v` 的次数，入口安装日志时据此提高级别。
     pub(crate) log_verbosity: u8,
 }
@@ -115,6 +116,7 @@ impl App {
             cron_names: Vec::new(),
             startup_errors: Vec::new(),
             logging: super::log_setup::LogSetup::FromEnv,
+            reporting: kxed_core::report::ErrorReporting::default(),
             log_verbosity: 0,
         }
     }

@@ -85,6 +85,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 | 进程内数据面 | 集群成员选中了没有承认的进程内实现，见 [进程内数据面的集群判定](#进程内数据面的集群判定) |
 | 未认领 namespace | `config.strict` 为 `true` 时存在没有认领的 namespace，见 [section 的归属](#section-的归属) |
 | 进程日志 | `KXED_LOG_FORMAT` 不是 `text` 或 `json`、`RUST_LOG` 或 `App::logging` 给的过滤器无法解析；这一项不在 `start` 里，判定与 `run()`、`supervise()` 安装日志时相同，写了 `App::without_logging()` 或进程已装全局 subscriber 时不判定 |
+| 错误上报 | `App::report_sample` 超出 `0..=1` 或不是有限数；`start` 给出同一结论 |
 
 ### 不在预检范围的项
 
@@ -271,7 +272,11 @@ ConfigLoader::with_default
 | 监听地址 | HTTP 监听 `127.0.0.1:8080`；内部 Fabric 在回环地址上监听内核分配的临时端口，不占固定端口，同机可以同时运行多个 kxed 应用，没有 seeds 也没显式 bind 时用进程内随机 key，同机进程无法入网；配置了 `fabric.seeds` 组网时，Fabric 缺省才是 `127.0.0.1:7900/tcp` 与 `127.0.0.1:7901/udp`。业务 TCP 与业务 UDP 是具名监听，用 `App::tcp(name, TcpService)`、`App::udp(name, UdpService)` 注册后才绑定 | 见 [配置键](#配置键) |
 | panic 策略 | kxed 把每个 handler 的 panic 收成一次 500 或一次连接关闭，这依赖 unwind | 不要在 `[profile.*]` 里设 `panic = "abort"`：abort 下任何一个 handler panic 都会结束整个进程，readiness 与停机合同不再成立。用 abort 构建的 binary 启动时写一条 warn |
 
-`run()` 与 `supervise()` 启动服务前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。执行命令的进程（`./app <command>`）把日志同步写 stderr，stdout 只放命令结果：缺省级别 `warn`，设了 `RUST_LOG` 时以它为准，`-v` 与 `-vv` 提到 info 与 debug 并优先于 `RUST_LOG`；`App::logging(..)` 只沿用其中的过滤器，不导出 OTLP。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
+`run()` 与 `supervise()` 启动服务前安装进程日志：按 `RUST_LOG`（默认 `info`）过滤，按 `KXED_LOG_FORMAT`（`text` 或 `json`，默认 `text`）选择格式，非阻塞写 stdout，缓冲 8192 行，写不过来时丢弃新行并计数，计数由 `/metrics` 的 `kxed_log_dropped_lines_total` 导出。两个变量取值非法时 `run()` 返回错误。执行命令的进程（`./app <command>`）把日志同步写 stderr，stdout 只放命令结果：缺省级别 `warn`，设了 `RUST_LOG` 时以它为准，`-v` 与 `-vv` 提到 info 与 debug 并优先于 `RUST_LOG`；`App::logging(..)` 只沿用其中的过滤器与追加的 Layer，不导出 OTLP。进程已经装了全局 `tracing` subscriber 时沿用它。要换过滤条件或格式时写 `.logging(kxed::logging::Logging::new().filter("info,kxed::config=debug"))`；自己安装 subscriber 时写 `.without_logging()`。应用自己的日志写 `kxed::tracing::info!(..)`，facade 再导出了 tracing，不必另外依赖它。
+
+要在 stdout 之外追加 Layer（如 `sentry_tracing::layer()` 或自写的计数层）时写 `.logging(Logging::from_env()?.layer(my_layer))`。追加的 Layer 与 stdout 用同一个过滤器，丢行计数与 OTLP 导出照常，命令进程同样装上这些 Layer；自写 Layer 从 `kxed::logging::tracing_subscriber` 取 trait。
+
+错误上报：`App::report_errors(reporter)` 注册 `kxed::report::ErrorReporter`（闭包 `Fn(&ErrorEvent)` 直接可用，可注册多个），框架把 HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`）与 Event 订阅者失败交给它。事件只带来源、`AppErr` code、`request_id` 与 `trace_id`，不带业务 message。`dont_report(["conflict"])` 按 code 过滤，`report_sample(rate)` 缺省 `1.0`，超出 `0..=1` 时 `start` 与预检同样失败。reporter 在专用线程上串行调用，队列上限 1024 条，写满时丢弃新事件并计入 `kxed_error_report_dropped_total`；事件来源表见 [`kxed_core::report`](../crates/core/src/report/README.md)。
 
 两种 `spawn_blocking` 停机时表现不同。`PluginTasks::spawn_blocking` 跑在框架自有的有界 worker 上，停机到期后框架不再等它。`tokio::task::spawn_blocking` 与 `tokio::fs` 跑在 Tokio 阻塞线程池，框架的静态文件挂载（`static-files`）与证书热加载（`tls`）也走这个线程池：卡在慢盘或挂起的网络卷上时，Tokio runtime 析构会一直等它们。`#[kxed::main]` 在 `main` 返回后用 `shutdown_timeout` 关闭 runtime，至多再等 2 秒，卡住的阻塞任务不会让进程挂住，这段等待计入部署退出窗口，构成见 [SPEC 第 13 节](SPEC.md#13-生命周期)；启动后还要执行业务步骤的应用在同一个 `main` 里调用 `App::supervise()`，同样受这条保护。
 

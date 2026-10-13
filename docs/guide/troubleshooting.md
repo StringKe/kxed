@@ -4,6 +4,8 @@
 
 先看进程自己的输出：`main` 返回的错误打印在 stderr，warn、error 与配置来源日志写在 stdout，`run()` 默认安装这份日志，调用了 `.without_logging()` 的应用要自己装 subscriber。启动成功时最后一行是 `kxed ready`，带版本与实际监听的全部地址。执行运维命令的进程不同：日志与错误都写 stderr，缺省级别是 `warn`，stdout 只有命令的结果。
 
+线上错误要送到告警或 Sentry 时，在 App 上注册 reporter，框架把 5xx、被兜住的 panic、最终失败的 Task 与失败的 Event 订阅者交给它：`App::new().report_errors(|event: &ErrorEvent| { /* 转发到告警 */ }).dont_report(["conflict"]).report_sample(0.2)`。事件只带来源、code、`request_id` 与 `trace_id`，不带业务 message。要把日志同时送到别处时写 `.logging(Logging::from_env()?.layer(sentry_tracing::layer()))`，追加的 Layer 与 stdout 用同一个过滤器，细节见 [配置参考的进程缺省行为](../CONFIGURATION.md#进程缺省行为)。
+
 | 现象 | 先看什么 | 处理 |
 |---|---|---|
 | 启动失败，错误含 `cannot be bound` | 错误里写出了配置键与地址，例如 `server.http.bind 127.0.0.1:8080 cannot be bound: Address already in use` | 用 `lsof -nP -iTCP:8080 -sTCP:LISTEN` 找占用者，停掉它或按[配置](08-config.md#改端口)改端口；组网时 Fabric 缺省的 `7901` 是 UDP，用 `lsof -nP -iUDP:7901` |

@@ -247,7 +247,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
 | 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `cache`、`http-client`、`i18n`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`） |
-| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`StatusCode`，`Bytes` |
+| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
 
 匿名引入的 trait 只引入方法，trait 名字不进入用户命名空间；同名的 `CallFailure` derive 在宏命名空间里，`#[derive(CallFailure)]` 可以直接写。feature 下取句柄的方法在未注册对应 plugin 时返回 500 `state_missing`。表格由 `docs-check` 按 `crates/kxed/src/prelude.rs` 逐名核对。
 
@@ -324,7 +324,8 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `plugin` | 注册一个静态链接的 custom `Plugin` 实例 |
 | `plugins` | 追加一个 `PluginRegistry` collection，供官方或第三方组合包一次注册 |
 | `declare_plugin::<P>()` | 只按类型声明 plugin，供预检判定 `check_type_config` 与认领 section |
-| `logging(Logging)`、`without_logging()` | 替换或关闭 `run`、`supervise` 默认安装的进程日志（第 14 节）；命令进程沿用这里的过滤器，输出改写 stderr |
+| `logging(Logging)`、`without_logging()` | 替换或关闭 `run`、`supervise` 默认安装的进程日志（第 14 节）；`Logging::layer` 在 stdout 之外追加 tracing Layer，与 stdout 共用过滤器；命令进程沿用这里的过滤器与追加的 Layer，输出改写 stderr |
+| `report_errors(reporter)`、`dont_report(codes)`、`report_sample(rate)` | 把 HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`）与 Event 订阅者 `Err` 交给 `ErrorReporter`（闭包 `Fn(&ErrorEvent)` 也可以），可注册多个；`dont_report` 按 `AppErr` code 过滤；`report_sample` 缺省 1.0，超出 `0..=1` 时 `start` 与 `config check` 同样失败；事件来源与投递见 [`kxed_core::report`](../crates/core/src/report/README.md) |
 | `check_config()` | 加载并校验全部配置，返回 `ConfigReport`，不启动 plugin、不绑定端口；用 `start` 的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay；release 构建绑回环时也检查最后一项）与 `config.strict` 下未认领的 namespace，两项都计为失败（第 11 节） |
 | `run` | 按命令行分发（第 2 节）；启动服务时等待 SIGINT、SIGTERM 或终局失败，然后完整退出；终局失败时返回错误，进程非零退出，配置错误退出 78（第 13 节） |
 | `supervise` | 先注册 SIGINT 与 SIGTERM 再启动，返回 `Supervised`；启动期收到信号时中止启动并返回 `None` |
@@ -349,7 +350,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 注册什么 | 方式 | 校验时机 |
 |---|---|---|
 | Task、Event、Event 订阅、dispatch 函数、Resident 与其消息 | `#[task]`、`#[event]`、`#[on]`、`#[dispatch]`、`#[resident]`、`#[handles]` 经 inventory 登记 | `App::start` 由默认 assembly 统一校验，不需要 builder 调用 |
-| 路由、WebSocket、业务 TCP 与 UDP 监听、Plugin、业务 state、Cron 排程、监听地址、配置来源、Task 存储与并发、指标渲染、版本、日志 | `routes`、`axum_router`、`ws`、`tcp`、`udp`、`plugin`、`plugins`、`plugins_with`、`provide`、`provide_with`、`config_rule`、`uses_config`、`cron`、`cron_named`、`http_bind`、`ws_bind`、`management_bind`、`config`、`task_store`、`task_concurrency`、`udp_idle_timeout`、`metrics_*`、`version`、`logging` | 重复的单值 setter、重复的监听名与重复的 WebSocket 路径在 `start` 失败 |
+| 路由、WebSocket、业务 TCP 与 UDP 监听、Plugin、业务 state、Cron 排程、监听地址、配置来源、Task 存储与并发、指标渲染、版本、日志、错误上报 | `routes`、`axum_router`、`ws`、`tcp`、`udp`、`plugin`、`plugins`、`plugins_with`、`provide`、`provide_with`、`config_rule`、`uses_config`、`cron`、`cron_named`、`http_bind`、`ws_bind`、`management_bind`、`config`、`task_store`、`task_concurrency`、`udp_idle_timeout`、`metrics_*`、`version`、`logging`、`report_errors`、`dont_report`、`report_sample` | 重复的单值 setter、重复的监听名与重复的 WebSocket 路径在 `start` 失败 |
 
 `App::cron` 与 `App::cron_named` 留在 builder，因为它们是一次排程动作，不是类型注册。宏不生成文件，也不创建第二套 runtime。声明的跨进程名字、缺省值与改名规则见第 7.12 节。
 
@@ -584,7 +585,7 @@ client -> proxy or load balancer -> kxed process -> local handler -> response
 - 连接所在进程退出时客户端负责重连，kxed 不热迁移 socket。
 - 没有用 `App::tcp` 或 `App::udp` 注册的名字不绑定 listener，`Running::tcp_addr(name)` 或 `udp_addr(name)` 返回 `None`。
 
-handler panic 的隔离以 unwind 为前提：HTTP 返回 500、计入 `kxed_handler_panic_total`、连接继续服务，WebSocket、TCP、UDP、Event、Task、Resident 与 dispatch 的 panic 边界同样依赖 `catch_unwind`。应用 profile 设 `panic = "abort"` 时任一 handler panic 都会结束整个进程，readiness 与第 13 节的停机合同不再成立，kxed 应用不得使用 abort；这样构建的 binary 启动时写一条 target 为 `kxed::runtime` 的 warn（`the binary is built with panic = "abort": a panic in any handler terminates the whole process instead of failing one request`）。
+handler panic 的隔离以 unwind 为前提：HTTP 返回 500、计入 `kxed_handler_panic_total`、连接继续服务，WebSocket、TCP、UDP、Event、Task、Resident 与 dispatch 的 panic 边界同样依赖 `catch_unwind`。应用 profile 设 `panic = "abort"` 时任一 handler panic 都会结束整个进程，readiness 与第 13 节的停机合同不再成立，kxed 应用不得使用 abort；这样构建的 binary 启动时写一条 target 为 `kxed::runtime` 的 warn（`the binary is built with panic = "abort": a panic in any handler terminates the whole process instead of failing one request`）。被兜住的 panic 以 `ErrorSource::Panic` 交给 `App::report_errors` 注册的 reporter，只带 surface 与源码位置。
 
 N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、Gateway API 或 Ingress 等部署设施提供。外部 LB 是部署选择，不是 N=1 启动前提。
 
@@ -793,7 +794,7 @@ handler 从准入到返回响应头受 `server.http.handler_timeout`（默认 30
 | 条件 | 行为 | 指标与日志 |
 |---|---|---|
 | handler 在期限内没有返回响应头 | 返回 504（`text/plain`，message 为 `HTTP handler did not finish before server.http.handler_timeout`），带 `connection: close`，不再读取残留请求体；经 `kxed_core::DeadlineSetCookie` 登记的 `Set-Cookie`（如登录轮换出的新 session ID）随 504 下发。handler 可能已经执行 | `kxed_http_handler_timeout_total`；warn 每 10 秒至多一条，其余计入下一条的 `suppressed` |
-| handler 返回任何 5xx | 按状态码返回 | `kxed_http_responses_total{class="5xx"}`；warn 每个路由模板每 10 秒至多一条，字段为 `request_id`、`route`、`method`、`status`、`code`（`AppErr` 的 code，没有时为 `none`）与 `suppressed`，不写 message |
+| handler 返回任何 5xx | 按状态码返回 | `kxed_http_responses_total{class="5xx"}`；warn 每个路由模板每 10 秒至多一条，字段为 `request_id`、`route`、`method`、`status`、`code`（`AppErr` 的 code，没有时为 `none`）与 `suppressed`，不写 message；注册了 `ErrorReporter` 时另产生一条 `ErrorSource::Http` 事件（handler panic 的 500 只产生 `Panic` 事件） |
 
 #### 请求体与连接边界
 
@@ -2256,7 +2257,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
 `/metrics` 始终输出核心 Prometheus series：
 
 - Runtime：
-  - 进程：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic}`（值恒为 1，`app_version` 来自 `App::version`，`revision` 来自编译期 `KXED_BUILD_REVISION`，缺省 `unknown`，`panic` 为 `abort` 或 `unwind`，就绪日志 `kxed ready` 带同名字段）、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`（单次 poll 超过 `server.slow_poll_threshold` 的次数）、`kxed_log_dropped_lines_total`（`kxed::logging` 安装的 stdout 写入器因缓冲写满丢弃的行数，应用自装 subscriber 时不导出）、`kxed_dispatch_schema_mismatch_total{reason="decode|name|version"}`。
+  - 进程：`kxed_ready`、`kxed_build_info{kxed_version,app_version,hello_version,revision,panic}`（值恒为 1，`app_version` 来自 `App::version`，`revision` 来自编译期 `KXED_BUILD_REVISION`，缺省 `unknown`，`panic` 为 `abort` 或 `unwind`，就绪日志 `kxed ready` 带同名字段）、`kxed_handler_panic_total`、`kxed_handler_slow_polls_total{surface}`（单次 poll 超过 `server.slow_poll_threshold` 的次数）、`kxed_log_dropped_lines_total`（`kxed::logging` 安装的 stdout 写入器因缓冲写满丢弃的行数，应用自装 subscriber 时不导出）、`kxed_error_report_dropped_total`（错误上报队列写满丢弃的事件数，没有注册 `ErrorReporter` 时不导出）、`kxed_dispatch_schema_mismatch_total{reason="decode|name|version"}`。
   - 长响应：`kxed_http_sse_dropped_total`（`Sse::from_topic` 缓冲满丢弃的帧）、`kxed_http_grpc_stream_drain_cancel_total`（停机时以 CANCELLED 结束的流式 gRPC）。
   - 连接：`kxed_connections`、`kxed_connections_open`、`kxed_connection_limit`、`kxed_connection_admission_reject_total{protocol,reason}`（reason 含 `busy` 与 `source_busy`）、`kxed_connection_read_timeout_total{protocol="tcp|websocket",reason="first_frame|read_idle"}`、`kxed_listener_error_total{protocol}`。
   - HTTP 请求：`kxed_http_requests_in_flight`、`kxed_http_request_limit`、`kxed_http_request_admission_reject_total{reason}`、`kxed_http_responses_total{class}`、`kxed_http_handler_timeout_total`、`kxed_http_requests_abandoned_total{reason}`。

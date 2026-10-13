@@ -94,6 +94,7 @@ impl App {
         }
         self.check_declared()?;
         kxed_core::set_slow_poll_threshold(transport.slow_poll_threshold);
+        self.install_error_reporting()?;
         let custom_plugins = std::mem::take(&mut self.plugins);
         let mut plugins = PluginManager::new();
         plugins.hold_app_guard(app_guard)?;
@@ -143,6 +144,8 @@ impl App {
             Some(Err(error)) => return Err(abandon_with(owner, error.into()).await),
             None => return Ok(Startup::Aborted(owner.abandon().await)),
         }
+        // metrics recorder 在 plugin 启动期才安装，丢弃计数要等它就位再登记。
+        kxed_core::report::register_metrics();
         let (runtime, transport) = match running_parts(&owner) {
             Ok(parts) => parts,
             Err(error) => return Err(abandon_with(owner, error).await),

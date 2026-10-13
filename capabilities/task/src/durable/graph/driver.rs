@@ -58,6 +58,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
                             status,
                             started.elapsed(),
                         );
+                        crate::durable::report_settled(root.target.identity, status);
                         return Ok(Ran::Settled);
                     }
                     return Ok(Ran::Released);

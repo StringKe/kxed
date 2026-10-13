@@ -29,6 +29,7 @@ pub use crate::plugins::search::AppCtxSearch as _;
 pub use crate::plugins::security::AppCtxRateLimiter as _;
 #[cfg(feature = "templates")]
 pub use crate::plugins::templates::AppCtxTemplates as _;
+pub use crate::report::{ErrorEvent, ErrorReporter};
 pub use crate::resident::{Handles, Resident, ResidentCtx};
 pub use crate::task::storage::BeginWrite as _;
 pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCtx};

@@ -1,39 +1,25 @@
 use super::{build, install_hooks, mark_traces_installed, Providers, TelemetrySettings};
-use crate::logging::{LogFormat, LoggingError};
+use crate::logging::{install_layers, parse_filter, BoxedLayer, LoggingError};
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
-use tracing_appender::non_blocking::NonBlocking;
-use tracing_subscriber::filter::{filter_fn, EnvFilter, FilterExt, LevelFilter};
-use tracing_subscriber::layer::SubscriberExt;
-use tracing_subscriber::util::SubscriberInitExt;
-use tracing_subscriber::{Layer, Registry};
+use tracing_subscriber::filter::{filter_fn, FilterExt, LevelFilter};
+use tracing_subscriber::Layer;
 
 /// exporter 自身与 HTTP 客户端栈的 span 和日志不再导出：导出请求会产生新的 span 与日志，形成自激。
 const EXCLUDED_TARGETS: [&str; 5] = ["opentelemetry", "hyper", "h2", "reqwest", "tower"];
 
+/// `layers` 是已挂好过滤器的 stdout 输出与应用追加的 Layer，这里在其后接上 OTel trace 与日志导出。
 pub(crate) fn install(
     settings: &TelemetrySettings,
     filter: &str,
-    format: LogFormat,
-    writer: NonBlocking,
+    mut layers: Vec<BoxedLayer>,
 ) -> Result<Providers, LoggingError> {
-    let env_filter = || {
-        EnvFilter::builder()
-            .parse(filter)
-            .map_err(|source| LoggingError::InvalidFilter { source })
-    };
-    let fmt = tracing_subscriber::fmt::layer().with_writer(writer);
-    let fmt: Box<dyn Layer<Registry> + Send + Sync> = match format {
-        LogFormat::Json => fmt.json().with_filter(env_filter()?).boxed(),
-        _ => fmt.with_filter(env_filter()?).boxed(),
-    };
     let (providers, tracer) = build(settings).map_err(LoggingError::Exporter)?;
-    let mut layers = vec![fmt];
     let traced = tracer.is_some();
     if let Some(tracer) = tracer {
         layers.push(
             tracing_opentelemetry::layer()
                 .with_tracer(tracer)
-                .with_filter(env_filter()?.and(filter_fn(exported)))
+                .with_filter(parse_filter(filter)?.and(filter_fn(exported)))
                 .boxed(),
         );
     }
@@ -44,10 +30,7 @@ pub(crate) fn install(
                 .boxed(),
         );
     }
-    tracing_subscriber::registry()
-        .with(layers)
-        .try_init()
-        .map_err(|_| LoggingError::AlreadyInstalled)?;
+    install_layers(layers)?;
     if traced {
         mark_traces_installed();
         install_hooks();

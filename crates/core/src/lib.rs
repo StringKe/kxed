@@ -15,6 +15,7 @@ mod http_limit;
 mod kind;
 pub mod plugin;
 mod push_error;
+pub mod report;
 mod request;
 #[cfg(any(test, feature = "testing"))]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]

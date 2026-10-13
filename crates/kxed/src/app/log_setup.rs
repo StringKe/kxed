@@ -1,12 +1,13 @@
 use super::App;
-use crate::logging::{LogFormat, LogGuard, Logging, LoggingError};
-use tracing_subscriber::EnvFilter;
+use crate::logging::{filtered_layers, install_layers, parse_filter, LogFormat, LogGuard, Logging};
+use kxed_core::report::ErrorReporter;
 
 const FILTER_VARIABLE: &str = "RUST_LOG";
 const FORMAT_VARIABLE: &str = "KXED_LOG_FORMAT";
 /// `-v` 与 `-vv` 的过滤器，`serve` 与命令进程共用。
 const VERBOSE_FILTER: &str = "info";
 const VERY_VERBOSE_FILTER: &str = "debug";
+const COMMAND_FILTER: &str = "warn";
 
 /// `run` 与 `supervise` 入口在启动前安装的进程日志；`start` 不安装，测试与嵌入场景自行决定。
 pub(crate) enum LogSetup {
@@ -29,37 +30,73 @@ impl App {
         self
     }
 
+    /// 把 HTTP 5xx、Task 失败结算、Event 订阅者失败与被兜住的 panic 交给 `reporter`；可多次调用，每个 reporter 都收到全部事件。
+    pub fn report_errors(mut self, reporter: impl ErrorReporter) -> Self {
+        self.reporting.reporter(reporter);
+        self
+    }
+
+    /// 带这些 `AppErr` code 的事件不上报，例如业务上预期的 `conflict`。
+    pub fn dont_report<I>(mut self, codes: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: AsRef<str>,
+    {
+        self.reporting.dont_report(codes);
+        self
+    }
+
+    /// 按比例抽样上报，默认 `1.0` 全部上报；超出 `0..=1` 时 `start` 与 `config check` 同样失败。
+    pub fn report_sample(mut self, rate: f64) -> Self {
+        if let Err(error) = self.reporting.sample(rate) {
+            self.startup_errors.push(error.to_string());
+        }
+        self
+    }
+
+    /// 启动时替换进程内的上报设置，上一个 App 的 reporter 不会收到本 App 的事件。
+    pub(super) fn install_error_reporting(&self) -> crate::Result<()> {
+        self.reporting.install()?;
+        Ok(())
+    }
+
     /// `serve -v` 为 info、`-vv` 为 debug，与命令进程同一含义，盖过 `RUST_LOG` 与 `App::logging` 给的过滤器。
     pub(super) fn install_logging(&mut self) -> crate::Result<Option<LogGuard>> {
-        let logging = match &self.logging {
+        let logging = match std::mem::replace(&mut self.logging, LogSetup::Disabled) {
             LogSetup::Disabled => None,
             LogSetup::FromEnv if tracing::dispatcher::has_been_set() => None,
             LogSetup::FromEnv => Some(self.env_logging()?),
-            LogSetup::Custom(logging) => Some(logging.clone()),
+            LogSetup::Custom(logging) => Some(logging),
         };
         let logging = logging.map(|logging| match self.log_verbosity {
             0 => logging,
             1 => logging.filter(VERBOSE_FILTER),
             _ => logging.filter(VERY_VERBOSE_FILTER),
         });
-        self.logging = LogSetup::Disabled;
         Ok(logging.map(Logging::init).transpose()?)
     }
 
     /// 命令进程的 stdout 只放结果，日志写 stderr，`--json` 的输出因此能整体交给管道。缺省 `warn`，设了 `RUST_LOG` 时以它为准，
-    /// `-v` 为 info、`-vv` 为 debug；`App::logging` 给的过滤器照常生效，`without_logging` 时不安装。命令进程短命，不导出 OTLP。
+    /// `-v` 为 info、`-vv` 为 debug；`App::logging` 给的过滤器与追加的 Layer 照常生效，`without_logging` 时不安装。命令进程短命，不导出 OTLP。
     pub(crate) fn install_command_logging(&mut self, verbose: u8) -> crate::Result<()> {
-        let setup = std::mem::replace(&mut self.logging, LogSetup::Disabled);
-        if matches!(setup, LogSetup::Disabled) {
-            return Ok(());
-        }
-        let filter = match (&setup, verbose) {
-            (_, 1) => EnvFilter::new(VERBOSE_FILTER),
-            (_, 2..) => EnvFilter::new(VERY_VERBOSE_FILTER),
-            (LogSetup::Custom(logging), _) => logging.env_filter()?,
-            _ if is_set(FILTER_VARIABLE) => Logging::from_variables()?.env_filter()?,
-            _ => EnvFilter::new("warn"),
+        let (custom, layers) = match std::mem::replace(&mut self.logging, LogSetup::Disabled) {
+            LogSetup::Disabled => return Ok(()),
+            LogSetup::Custom(logging) => {
+                let (filter, layers) = logging.into_filter_and_layers();
+                (Some(filter), layers)
+            }
+            LogSetup::FromEnv => (None, Vec::new()),
         };
+        let directives = match (custom, verbose) {
+            (_, 1) => VERBOSE_FILTER.to_owned(),
+            (_, 2..) => VERY_VERBOSE_FILTER.to_owned(),
+            (Some(filter), _) => filter,
+            (None, _) if is_set(FILTER_VARIABLE) => {
+                Logging::from_variables()?.into_filter_and_layers().0
+            }
+            (None, _) => COMMAND_FILTER.to_owned(),
+        };
+        parse_filter(&directives)?;
         if tracing::dispatcher::has_been_set() {
             return Ok(());
         }
@@ -67,14 +104,12 @@ impl App {
             Ok(format) if !format.trim().is_empty() => format.parse()?,
             _ => LogFormat::Text,
         };
-        let builder = tracing_subscriber::fmt()
-            .with_env_filter(filter)
-            .with_writer(std::io::stderr);
-        let installed = match format {
-            LogFormat::Json => builder.json().try_init(),
-            _ => builder.try_init(),
-        };
-        installed.map_err(|_| LoggingError::AlreadyInstalled)?;
+        install_layers(filtered_layers(
+            &directives,
+            format,
+            std::io::stderr,
+            layers,
+        )?)?;
         Ok(())
     }
 
