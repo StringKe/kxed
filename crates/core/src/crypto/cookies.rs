@@ -99,7 +99,8 @@ pub(super) fn verified_value(keys: &Keyring, name: &str, raw: &str) -> Option<St
 }
 
 pub(super) fn sealed_value(keys: &Keyring, name: &str, value: &str) -> Result<String, AppErr> {
-    let sealed = Crypto::from_keyring(keys.clone()).seal(value.as_bytes(), &private_context(name))?;
+    let sealed =
+        Crypto::from_keyring(keys.clone()).seal(value.as_bytes(), &private_context(name))?;
     Ok(sealed)
 }
 

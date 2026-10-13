@@ -65,7 +65,9 @@ fn ciphertext(token: &str) -> bool {
     let Ok(plaintext) = crypto.decrypt(token) else {
         return false;
     };
-    let again = crypto.encrypt(&plaintext).expect("a decrypted payload encrypts again");
+    let again = crypto
+        .encrypt(&plaintext)
+        .expect("a decrypted payload encrypts again");
     assert_eq!(crypto.decrypt(&again).ok(), Some(plaintext));
     true
 }

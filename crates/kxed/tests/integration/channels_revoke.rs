@@ -97,7 +97,10 @@ async fn next_json(socket: &mut Socket) -> Value {
 
 async fn subscribe(socket: &mut Socket, topic: &str) {
     let frame = json!({"type": "subscribe", "topic": topic}).to_string();
-    socket.send(Message::Text(frame.into())).await.expect("send");
+    socket
+        .send(Message::Text(frame.into()))
+        .await
+        .expect("send");
     assert_eq!(
         next_json(socket).await,
         json!({"type": "subscribed", "topic": topic})

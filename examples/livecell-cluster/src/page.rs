@@ -40,7 +40,11 @@ impl LiveComponent for ClusterPage {
     }
 
     /// 消息在持有这个 page 的进程上执行：别的进程 `publish` 时只有消息过 mesh，渲染在本机完成。
-    async fn info(&mut self, message: &TopicMessage, _context: &mut EventContext<'_>) -> LiveResult {
+    async fn info(
+        &mut self,
+        message: &TopicMessage,
+        _context: &mut EventContext<'_>,
+    ) -> LiveResult {
         self.announcement = message.decode()?;
         Ok(())
     }
@@ -82,10 +86,7 @@ impl LiveComponent for ClusterPage {
             .child(HtmlH1::new().child(Html::text("Livecell Cluster Demo")))
             .child(render_cluster_form(context, &self.note, &self.token_key))
             .child(HtmlP::new().child(Html::text(&format!("Note: {}", self.note))))
-            .child(HtmlP::new().child(Html::text(&format!(
-                "Announcement: {}",
-                self.announcement
-            ))))
+            .child(HtmlP::new().child(Html::text(&format!("Announcement: {}", self.announcement))))
             .to_html()
     }
 }

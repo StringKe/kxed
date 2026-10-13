@@ -147,7 +147,10 @@ fn a_sub_second_ttl_rounds_up_instead_of_expiring_at_once() {
     let short = Duration::from_millis(1);
     let before = unix_now();
     let token = signer.sign_token("invite", &7u64, short).unwrap();
-    assert_eq!(signer.verify_token_at::<u64>("invite", &token, before), Ok(7));
+    assert_eq!(
+        signer.verify_token_at::<u64>("invite", &token, before),
+        Ok(7)
+    );
     let url = signer.sign_url("/a", Some(short)).unwrap();
     let (path, query) = split(&url);
     signer.verify_url_at(path, query, before).unwrap();

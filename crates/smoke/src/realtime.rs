@@ -40,7 +40,10 @@ async fn chat(mut socket: Ws) -> Result<(), AppErr> {
             let said = Said {
                 text: text.as_str().to_owned(),
             };
-            socket.broadcast(ROOM, said).except(socket.conn_id()).await?;
+            socket
+                .broadcast(ROOM, said)
+                .except(socket.conn_id())
+                .await?;
         }
     }
     Ok(())
