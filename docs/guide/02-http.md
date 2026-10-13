@@ -379,7 +379,7 @@ async fn main() -> kxed::Result<()> {
 | `acting_as(principal)`、`acting_as_on(guard, principal)`、`with_token(token)`、`session_client()` | 返回 `TestClient`：前两个签发真实 token（`auth` feature），`session_client` 保存 cookie 并补同源 `Origin` |
 | `tasks()` | 本进程的 `TaskService`，见 [Task 的测试](04-tasks.md#测试) |
 | `ws(path)`、`ws_with(path, headers)`、`tcp(name)`、`udp(name)` | WebSocket 握手返回 `TestWs`，被拒时返回 `TestWsError::Rejected`；`tcp`、`udp` 连到具名的业务 TCP、UDP 监听 |
-| `submitted::<T>()` | `start` 之后本进程准入成功的 Task `T` 输入，按提交顺序；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
+| `submissions::<T>()` | `start` 之后本进程准入成功的 Task `T` 提交，按提交顺序，每条带解回的 `input` 与提交选项；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
 | `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
 | `shutdown()` | 走完整停机路径 |
 

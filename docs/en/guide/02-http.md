@@ -377,7 +377,7 @@ Then run `cargo test`. The test lives in the binary's own modules, not under `te
 | `acting_as(principal)`, `acting_as_on(guard, principal)`, `with_token(token)`, `session_client()` | Return a `TestClient`: the first two issue a real token (`auth` feature), `session_client` keeps cookies and sends a same-origin `Origin` |
 | `tasks()` | This process's `TaskService`, see [Task testing](04-tasks.md#testing) |
 | `ws(path)`, `ws_with(path, headers)`, `tcp(name)`, `udp(name)` | WebSocket handshake returning `TestWs`, or `TestWsError::Rejected` when rejected; `tcp` and `udp` connect to the named business TCP or UDP listener |
-| `submitted::<T>()` | The `T` Task inputs this process admitted after `start`, in submission order; a submission with `.within(&txn)` appears once the transaction commits and this process claims it, in claim order, and never after a rollback or with `tasks.execution.enabled` turned off, see [Task testing](04-tasks.md#testing) |
+| `submissions::<T>()` | The `T` Task submissions this process admitted after `start`, in submission order, each with the decoded `input` and the submit options; a submission with `.within(&txn)` appears once the transaction commits and this process claims it, in claim order, and never after a rollback or with `tasks.execution.enabled` turned off, see [Task testing](04-tasks.md#testing) |
 | `emitted::<E>()` | The `E` Events this process published with `emit` after `start`, in publication order; a publication with `.within(&txn)` appears once the transaction commits and this process runs the after-commit dispatch, and never after a rollback or with `tasks.execution.enabled` turned off, see [Event testing](07-events.md#testing) |
 | `shutdown()` | Walks the full shutdown path |
 

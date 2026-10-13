@@ -46,7 +46,7 @@ app.post_json("/orders", &json!({ "name": "lamp" }))
 
 ## Task 提交断言
 
-`app.submissions::<T>()` 返回 `start` 之后本进程准入成功的 `T` 提交，每条是 `Submission<T>`：解回的 `input` 与 `priority`、`run_at`、`key`、`deadline`、`exclusive`。只要输入时用 `app.submitted::<T>()`。
+`app.submissions::<T>()` 返回 `start` 之后本进程准入成功的 `T` 提交，每条是 `Submission<T>`：解回的 `input` 与 `priority`、`run_at`、`key`、`deadline`、`exclusive`。只要输入时写 `app.submissions::<T>().into_iter().map(|submission| submission.input)`。
 
 | 方法 | 作用 |
 | --- | --- |

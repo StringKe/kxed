@@ -1,6 +1,5 @@
 use kxed_event::{Bytes, Event};
 use kxed_task::testing::Submitted;
-use kxed_task::TaskSpec;
 use serde::de::DeserializeOwned;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -23,14 +22,6 @@ impl Record {
 
     pub(super) fn submissions(&self) -> Vec<Submitted> {
         lock(&self.submitted).clone()
-    }
-
-    pub(super) fn submitted<T: TaskSpec>(&self) -> Vec<T> {
-        lock(&self.submitted)
-            .iter()
-            .filter(|submitted| submitted.name == T::NAME)
-            .map(|submitted| decoded(T::NAME, submitted.decode::<T>()))
-            .collect()
     }
 
     pub(super) fn emitted<E: Event + DeserializeOwned>(&self) -> Vec<E> {

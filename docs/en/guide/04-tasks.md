@@ -298,7 +298,7 @@ Tasks and durable subscribers call third-party APIs with `ctx.http()?` too; each
 
 ## Testing
 
-`kxed::testing::TestApp` records the Task inputs this process admitted, and `submitted::<T>()` returns the inputs of one Task type in submission order, so a test asserts what a handler submitted. `TestApp` lives in the kxed `testing` feature and is enabled for tests only.
+`kxed::testing::TestApp` records the Task submissions this process admitted, and `submissions::<T>()` returns the submissions of one Task type in submission order, so a test asserts what a handler submitted. `TestApp` lives in the kxed `testing` feature and is enabled for tests only.
 
 Append to the end of `Cargo.toml`:
 
@@ -354,9 +354,9 @@ Tasks still run. To assert the submission without running the handler, override 
 
 When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`; a `sqlite::memory:` `database.url` is not followed (each pool is its own database, and `.within` returns 500 `task_transaction_wrong_database`), so point the business database at a temporary file to test `.within`. With neither set, Task storage is an in-memory SQLite.
 
-Submissions with `.within` reach the record asynchronously; before asserting, write `app.wait_until("the word count is admitted", |app| app.submitted::<jobs::WordCount>().len() == 1).await;`, bounded by `EVENT_LIMIT`.
+Submissions with `.within` reach the record asynchronously; before asserting, write `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`, bounded by `EVENT_LIMIT`.
 
-`submissions::<T>()` returns each submission with its options as `Submission<T>` (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`). `assert_submitted::<T>(|submission| ..)`, `assert_submitted_times::<T>(n)` and `assert_nothing_submitted()` list the recorded submissions as JSON when they fail.
+Each entry of `submissions::<T>()` is a `Submission<T>` carrying the decoded input and the submit options (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`). `assert_submitted::<T>(|submission| ..)`, `assert_submitted_times::<T>(n)` and `assert_nothing_submitted()` list the recorded submissions as JSON when they fail.
 
 `app.tasks()` returns this process's `TaskService`: trigger a schedule with `app.tasks().trigger_cron(schedule.id()).await?` and wait for the result with `app.app().lookup_task::<T>(id).await?.output().await?`.
 

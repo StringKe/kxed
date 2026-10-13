@@ -23,7 +23,9 @@ pub struct Submission<T> {
 }
 
 impl TestApp {
-    /// 与 [`TestApp::submitted`] 同一批记录，每条带上提交选项。
+    /// `start` 返回之后本进程准入成功的 `T` 提交，按提交顺序；Task 照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。
+    /// 被拒的提交与 `TestCluster` 子进程里的提交不在内。`.within(..)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，
+    /// 带 `.after`/`.at` 的到期领取后才出现；回滚的与关掉 `tasks.execution.enabled` 时都不出现。
     pub fn submissions<T: TaskSpec>(&self) -> Vec<Submission<T>> {
         self.record
             .submissions()

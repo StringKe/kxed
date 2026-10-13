@@ -1,6 +1,11 @@
 use crate::prelude::*;
 use crate::testing::{config, TestApp};
 
+fn inputs<T: kxed_task::TaskSpec>(app: &TestApp) -> Vec<T> {
+    let submissions = app.submissions::<T>().into_iter();
+    submissions.map(|submission| submission.input).collect()
+}
+
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 struct Ship {
     order: u64,
@@ -76,8 +81,8 @@ async fn submissions_and_emits_are_recorded_in_order_by_type() {
     post(&app, "/ship/1").await;
     post(&app, "/ship/2").await;
     post(&app, "/refused").await;
-    let ships = app.submitted::<Ship>();
-    let audits = app.submitted::<Audit>();
+    let ships = inputs::<Ship>(&app);
+    let audits = inputs::<Audit>(&app);
     let shipped = app.emitted::<Shipped>();
     let oversized = app.emitted::<Oversized>();
     app.shutdown().await.unwrap();
@@ -96,7 +101,7 @@ async fn submissions_are_recorded_when_execution_is_disabled() {
         .unwrap();
     let app = TestApp::start(app().config(loader)).await.unwrap();
     post(&app, "/ship/7").await;
-    let ships = app.submitted::<Ship>();
+    let ships = inputs::<Ship>(&app);
     app.shutdown().await.unwrap();
     assert_eq!(ships, [Ship { order: 7 }]);
 }
@@ -147,11 +152,11 @@ impl WithinApp {
     async fn recorded_through(&self, order: u64) -> (Vec<Ship>, Vec<Shipped>) {
         self.app
             .wait_until("the committed submission and event are recorded", |app| {
-                app.submitted::<Ship>().contains(&Ship { order })
+                inputs::<Ship>(app).contains(&Ship { order })
                     && app.emitted::<Shipped>().contains(&Shipped { order })
             })
             .await;
-        (self.app.submitted::<Ship>(), self.app.emitted::<Shipped>())
+        (inputs::<Ship>(&self.app), self.app.emitted::<Shipped>())
     }
 }
 

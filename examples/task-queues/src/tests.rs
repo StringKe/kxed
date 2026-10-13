@@ -260,9 +260,12 @@ async fn a_charge_request_submits_one_charge_card() {
     let storage = Storage::new("charge");
     let app = start_on(&storage.url()).await;
     submitted(&app, "/charges/42").await;
-    let charges = app.submitted::<ChargeCard>();
+    let charges = app.submissions::<ChargeCard>();
     app.shutdown().await.unwrap();
-    let orders: Vec<u64> = charges.into_iter().map(|charge| charge.order).collect();
+    let orders: Vec<u64> = charges
+        .into_iter()
+        .map(|charge| charge.input.order)
+        .collect();
     assert_eq!(orders, [42]);
 }
 
@@ -284,9 +287,12 @@ async fn an_order_commits_its_charge_and_event_together() {
     })
     .await;
     let placed = app.emitted::<OrderPlaced>();
-    let charges = app.submitted::<ChargeCard>();
+    let charges = app.submissions::<ChargeCard>();
     app.shutdown().await.unwrap();
-    let orders: Vec<u64> = charges.into_iter().map(|charge| charge.order).collect();
+    let orders: Vec<u64> = charges
+        .into_iter()
+        .map(|charge| charge.input.order)
+        .collect();
     assert_eq!(orders, [42]);
     let placed: Vec<u64> = placed.into_iter().map(|event| event.order).collect();
     assert_eq!(placed, [42]);

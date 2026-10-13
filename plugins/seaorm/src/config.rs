@@ -16,7 +16,9 @@ const MAX_URL_BYTES: usize = 8_192;
 /// 取出前不逐次 ping；空闲这么久的连接可能已被服务端或中间设备断开，借出前探活一次。
 pub(crate) const IDLE_PING_AFTER: Duration = Duration::from_secs(60);
 
+/// 只经配置加载得到；以后新增配置键不再破坏应用代码。
 #[derive(Deserialize)]
+#[non_exhaustive]
 pub struct DatabaseConfig {
     pub url: SecretString,
     pub max_connections: u32,
