@@ -4979,7 +4979,7 @@ cd /srv/app && ./app task dead list
 
 ## cron-misfire-latest
 
-引入提交：`ee00dda3`（2026-10-13）、Unreleased
+引入提交：`ee00dda3`（2026-10-13）、`ba1f889e`（2026-10-13）
 
 持久 Cron 的缺省 misfire 由 `CronMisfire::CatchUp` 改为 `CronMisfire::Latest`，停机后只补最后一个到期 occurrence，与 Laravel scheduler 相同；账单、结算这类每期都要跑的计划显式写 `.with_misfire(CronMisfire::CatchUp)`。启动 warn 只对显式 `CatchUp` 的高频 `App::cron` 写。持久模板里的 misfire 码改为 0=Latest、1=CatchUp、2=Skip：缺省计划的模板字节与内容 id 不变，已落库且不写策略的计划从此按 `Latest` 处理积压；原来显式写 `Latest` 落库的计划（码 1）读作 `CatchUp`。显式内存模式原来只接受 `CatchUp`、拒绝 `Latest`，现在只接受缺省 `Latest`（与不写相同），拒绝 `CatchUp` 与 `Skip`，错误仍是 `TriggerError::CronPolicyNeedsStorage`。
 
