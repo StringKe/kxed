@@ -307,7 +307,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 全部 dispatch 函数共用一个 wire kind `DISPATCH_KIND`（`KIND_RESERVED + 1`），帧头带 8 字节 little-endian 键，键由函数的 `name` 派生。接收侧按键查注册表，键冲突在 `App::start()` fail closed，补救是给其中一个函数写显式 `name`。`REQUEST_ENVELOPE_OVERHEAD` 首项是 u64 varint 的 10 字节。
 
-宏保留一个本机实现并提交 `DispatchReg`。调用时先比较资格节点 queue depth，再把参数编码成 CBOR payload。目标是远程时，payload 与调用方操作者装进 postcard 请求信封，通过 Fabric ask 发送；目标是本机时不构造信封，只按信封的完整长度判定帧上限，在调用方操作者的作用域内解码 payload 并直接调用本机实现，应答同样编码成 Reply 再解码。两条路径的参数与应答都经编码往返，编码、帧上限、解码失败与操作者因此不随选路变化；本机省掉的是信封编解码、操作者 wire 校验、registry 查表和按帧执行的两次装箱。
+宏保留一个本机实现并提交 `DispatchReg`。调用时先比较资格节点 queue depth，再把参数编码成 CBOR payload。目标是远程时，payload 与调用方操作者装进 postcard 请求信封，通过 Fabric ask 发送；目标是本机时不构造信封，只按信封的完整长度判定帧上限，在调用方操作者的作用域内直接调用本机实现。本机路径何时经编码往返、何时只按精确编码长度判定上限，条件见 [SPEC 第 7.8 节](SPEC.md#78-result-dispatch)；两种做法的编码、帧上限、解码失败与操作者结局都不随选路变化。本机省掉的是信封编解码、操作者 wire 校验、registry 查表和按帧执行的两次装箱。
 
 信封的操作者是固定字段，信封解不开或名字对不上时在 handler 之前拒绝并按原因计入 `kxed_dispatch_schema_mismatch_total{reason}`。调用方期限与接收侧截断都读 `dispatch.timeout`。所有宏拒绝未知 attribute 参数，不静默忽略拼写错误。
 

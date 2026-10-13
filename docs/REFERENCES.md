@@ -69,4 +69,4 @@ kxed 的实体唯一归属、接管与 fence 由 [Resident 合同](RESIDENT.md) 
 
 [Coerce](https://github.com/LeonHartley/Coerce-rs)、[ractor](https://github.com/slawlor/ractor) 与 [Kameo](https://github.com/tqwewe/kameo) 用于比较 actor 实现方式。这份列表不是 Cargo 依赖清单，实际依赖以 workspace manifest 和 Cargo.lock 为准。
 
-官方文档检索使用 Context7，GitHub 实现检索使用 gh_grep。引用链接直接指向原始来源；版本、API 与支持范围需要在采用时重新核对。
+引用链接直接指向原始来源；版本、API 与支持范围需要在采用时重新核对。
