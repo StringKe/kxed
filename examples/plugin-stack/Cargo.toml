@@ -9,7 +9,7 @@ readme = "README.md"
 publish = false
 
 [dependencies]
-kxed.workspace = true
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration"] }
 kxed-plugin-auth.workspace = true
 kxed-plugin-authz.workspace = true
 kxed-plugin-cache.workspace = true

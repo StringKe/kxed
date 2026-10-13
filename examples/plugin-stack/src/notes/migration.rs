@@ -1,6 +1,6 @@
 use super::entity;
+use kxed::plugins::seaorm::async_trait;
 use kxed_plugin_seaorm::sea_orm::{DatabaseConnection, DbErr};
-use kxed_plugin_seaorm::sea_orm_migration::async_trait::async_trait;
 use kxed_plugin_seaorm::sea_orm_migration::{
     MigrationName, MigrationTrait, MigratorTrait, SchemaManager,
 };
