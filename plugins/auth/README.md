@@ -155,7 +155,7 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 ## 运维命令
 
-应用 binary 带三条命令，`--guard <name>` 选 guard，缺省是 `auth.default_guard`：`auth sessions <subject>` 列出仍有效的 token 与 session，`auth revoke <subject>` 撤销全部或用 `--session`、`--device`、`--except` 缩小范围（破坏性命令，非 TTY 下要带 `--force`），`auth prune [--limit <n>]` 清理过期与保留期已过的记录。命令只作用于共享 `AuthStore`（如 `with_database`）；`MemoryAuthStore` 的记录只在服务进程内存里，命令按服务不可用拒绝执行。
+应用 binary 带三条命令，`--guard <name>` 选 guard，缺省是 `auth.default_guard`：`auth sessions <subject>` 列出仍有效的 token 与 session，`auth revoke <subject>` 撤销全部或用 `--session`、`--device`、`--except` 缩小范围（破坏性命令，非 TTY 下要带 `--force`），`auth prune` 清理过期与保留期已过的记录，一次至多 10000 条，输出 `pruned` 与 `more`，`more` 为 true 表示停在上界、可能还有，重跑同一条命令接着清。命令只作用于共享 `AuthStore`（如 `with_database`）；`MemoryAuthStore` 的记录只在服务进程内存里，命令按服务不可用拒绝执行。
 
 ## 默认值的取舍
 

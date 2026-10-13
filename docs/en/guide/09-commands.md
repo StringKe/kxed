@@ -127,7 +127,7 @@ Once the service process has put that charge into the dead letters, `cargo run -
 | `resident list` | Declared Residents, the messages each one handles and its limits |
 | `task list [--name <task>]` | Backlog in the shared storage per declaration; names stored but not declared in the binary are marked `undeclared` |
 | `task show <id>`, `task cancel <id>` | Look up and cancel a Task by id |
-| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | Lists dead letters, 1 to 256 per page; `--all` reads at most 10000 rows at a time, the result carries `next` when more remain, and `--all --after <next>` continues |
+| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | Lists dead letters; `--all` reads at most 10000 rows at a time, the result carries `next` when more remain, and `--all --after <next>` continues |
 | `task dead retry <id>…`, `task dead retry --all [--name <task>] [--after <cursor>]` | Replays dead letters, by ids or with `--all`; prints `old_id`, `new_id` and `error`, and `--json` is `{items, next}`; `--all` handles at most 10000 rows at a time, the result carries `next` when more remain, and `--all --after <next>` continues; when one row cannot be replayed the replayed rows are still listed and the command exits 1; when a storage error interrupts it, the replayed rows are printed first, then the error, and the command exits by that error (69 for unavailable storage) |
 | `task dead purge <id>…`, `task dead purge --all [--name <task>]` | Purges dead letters, by ids or with `--all`; destructive; `--all` purges at most 10000 rows per run and prints `purged` and `more`, and when `more` is `true` running the same command again continues; when a storage error interrupts it, the purged count is printed first, then the error, and the command exits by that error |
 | `cron list [--task <name>] [--limit <n>] [--after <id>]`, `cron run <name>` | List schedules and their next due time page by page in schedule id order; a schedule whose `status` is `undeclared` belongs to a Task this binary no longer declares, and `--json` is `{items, next}`; `--task` takes a declaration name, an alias (schedules stored under the alias are listed too, with the primary name in the task column) or the stored name of a removed declaration. The argument of `cron run` is a schedule id, `<task>/<name>` or a schedule name; it submits once right away without moving the cursor, `<task>` may be a removed declaration's stored name, and a bare schedule name is looked up among declared schedules only |
@@ -144,7 +144,7 @@ Plugins that are compiled in bring their own commands, each shown only when its 
 | `search status` | `SearchPlugin` | Sync backlog, dead letters and latest import of each index |
 | `search dead list`, `search dead retry` | `SearchPlugin` | List the changes of an index that automatic retries gave up on page by page in id order (`--json` is `{items, next}`); `search dead retry <index> [--after <id>]` puts them back into the outbox to sync again, at most 10000 per run, and `--after <next>` continues when the result's `next` is not empty |
 | `search relay run` | `SearchPlugin` | Claims and processes one batch of outbox changes |
-| `auth sessions`, `auth revoke`, `auth prune` | `AuthPlugin` | List the tokens and sessions of a subject that are still valid, revoke them, delete expired records; `auth revoke` is destructive |
+| `auth sessions`, `auth revoke`, `auth prune` | `AuthPlugin` | List the tokens and sessions of a subject that are still valid, revoke them, delete expired records; `auth revoke` is destructive; `auth prune` deletes at most 10000 records per run and prints `pruned` and `more`, and `more` set to `true` means the run stopped at the cap and more may remain, so running the same command again continues |
 | `session stat` | `SessionPlugin` | The session backend and how many unexpired sessions it holds |
 | `fly tenant create`, `fly user create` | `FlyAccountPlugin` | Create a tenant, create an account (the password is prompted for without echo on a terminal, and is the first line of stdin without one; the prompt reads stdin and writes stderr, and needs no controlling terminal) |
 | `fly user show`, `fly user list` | `FlyAccountPlugin` | Show an account by username (the printed `user` is the subject of `auth sessions` and `auth revoke`), list accounts page by page in id order, passing `next` to `--after` when the result carries it |
@@ -160,7 +160,7 @@ The global options apply to every command: `--json` prints the result as one JSO
 
 A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
 
-Every paging command takes `--limit` with a default of 64 and a maximum of 256; pass `next` to `--after` when the result carries it, and a result without `next` is the last page.
+Every list command that pages takes `--limit` with a default of 64 and a maximum of 256; pass `next` to `--after` when the result carries it, and a result without `next` is the last page.
 
 ## Write a command
 

@@ -1,7 +1,7 @@
 //! 认证记录的运维命令：按 subject 查看与撤销 token 和 session，清理过期记录。
 
 use crate::{AuthGuards, AuthPlugin, AuthSessionInfo, AuthSessions, RevokeScope};
-use kxed_core::command::{Cell, Command, Output, Record, Table};
+use kxed_core::command::{Cell, Command, Output, Record, Table, MAX_RUN_ROWS};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -106,11 +106,10 @@ impl Command for AuthRevoke {
 #[command(
     name = "auth prune",
     plugin = AuthPlugin,
-    about = "Delete records that expired or whose revocation retention has passed, at most --limit per run"
+    about = "Delete records that expired or whose revocation retention has passed, at most 10000 per run",
+    long_about = "When the run stops at 10000 records, the result says more, meaning more may remain; running the same command again deletes the next 10000."
 )]
 struct AuthPrune {
-    #[arg(long, default = 1000, range = 1..=10000, help = "Most records to delete in this run")]
-    limit: usize,
     #[arg(long, help = "Guard name; defaults to auth.default_guard")]
     guard: Option<String>,
 }
@@ -118,9 +117,21 @@ struct AuthPrune {
 impl Command for AuthPrune {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let sessions = guard_sessions(ctx, self.guard.as_deref())?;
-        let pruned = sessions.prune(self.limit).await?;
-        Ok(Record::new().field("pruned", pruned).into())
+        let pruned = sessions.prune(MAX_RUN_ROWS).await?;
+        Ok(pruned_outcome(pruned).into())
     }
+}
+
+/// store 的批量删除不报告剩余数，`more` 只表示停在上界、可能还有；刚好清完上界时重跑一次得到 0 条与 false。
+pub(crate) fn pruned_outcome(pruned: u64) -> Record {
+    let more = pruned >= MAX_RUN_ROWS as u64;
+    let record = Record::new().field("pruned", pruned).field("more", more);
+    if more {
+        return record.note(format!(
+            "stopped after {MAX_RUN_ROWS} records and more may remain; run the same command again to prune the rest"
+        ));
+    }
+    record
 }
 
 /// 进程内存里的记录只属于持有它的进程，命令进程读写的是自己那份空存储。

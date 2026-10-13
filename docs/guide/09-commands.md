@@ -127,7 +127,7 @@ order  7
 | `resident list` | 声明的 Resident、各自处理的消息与容量参数 |
 | `task list [--name <task>]` | 按声明汇总共享存储里的积压；存储里有、binary 里没有声明的名字标为 `undeclared` |
 | `task show <id>`、`task cancel <id>` | 按 id 查看与取消 Task |
-| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信，每页 1 到 256 条；`--all` 一次至多读 10000 行，没读完时结果带 `next`，用 `--all --after <next>` 续读 |
+| `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信；`--all` 一次至多读 10000 行，没读完时结果带 `next`，用 `--all --after <next>` 续读 |
 | `task dead retry <id>…`、`task dead retry --all [--name <task>] [--after <cursor>]` | 重放死信，id 与 `--all` 二选一；输出 `old_id`、`new_id`、`error`，`--json` 是 `{items, next}`；`--all` 一次至多处理 10000 条，没处理完时带 `next`，用 `--all --after <next>` 接着跑；有一条没能重放时已重放的照常列出，命令以 1 退出；被存储错误打断时先输出已重放的行，再报错并按该错误退出（存储不可用是 69） |
 | `task dead purge <id>…`、`task dead purge --all [--name <task>]` | 清除死信，id 与 `--all` 二选一；破坏性命令；`--all` 一次至多清 10000 条，输出 `purged` 与 `more`，`more` 为 `true` 时重跑同一条命令接着清；被存储错误打断时先输出已清除的条数，再报错并按该错误退出 |
 | `cron list [--task <name>] [--limit <n>] [--after <id>]`、`cron run <name>` | 按计划 id 分页列出计划与下次触发时刻，`status` 是 `undeclared` 的计划属于本 binary 已经没有声明的 Task，`--json` 是 `{items, next}`；`--task` 接受声明名、别名（按别名存下的计划也列出，task 列写主名）与遗留计划存下的名字；`cron run` 的实参是计划 id、`<task>/<name>` 或计划名，立即提交一次，不推进游标，`<task>` 也可以是遗留名，裸计划名只在有声明的计划里找 |
@@ -144,7 +144,7 @@ order  7
 | `search status` | `SearchPlugin` | 各索引的同步积压、死信与最近一次导入 |
 | `search dead list`、`search dead retry` | `SearchPlugin` | 按 id 分页列出一个索引里自动重试已放弃的变更（`--json` 是 `{items, next}`）；`search dead retry <index> [--after <id>]` 把它们放回 outbox 重新同步，一次至多 10000 条，结果的 `next` 非空时用 `--after <next>` 续接 |
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |
-| `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令 |
+| `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令；`auth prune` 一次至多清 10000 条，输出 `pruned` 与 `more`，`more` 为 `true` 表示停在上界、可能还有，重跑同一条命令接着清 |
 | `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |
 | `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码在终端上不回显地提示输入，没有终端时取 stdin 的第一行；提示读 stdin、写 stderr，不要求控制终端） |
 | `fly user show`、`fly user list` | `FlyAccountPlugin` | 按用户名查看账户（输出的 `user` 是 `auth sessions`、`auth revoke` 的 subject），按 id 分页列出账户，结果带 `next` 时把它传给 `--after` |
@@ -160,7 +160,7 @@ order  7
 
 名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
 
-分页命令的 `--limit` 都是缺省 64、最多 256；结果带 `next` 时把它传给 `--after`，没有 `next` 就是读完了。
+列表类分页命令的 `--limit` 都是缺省 64、最多 256；结果带 `next` 时把它传给 `--after`，没有 `next` 就是读完了。
 
 ## 写一条命令
 

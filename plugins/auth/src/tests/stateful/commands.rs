@@ -2,7 +2,7 @@ use crate::{
     AuthAudit, AuthError, AuthPlugin, AuthPrincipal, AuthSessions, AuthStore, LoginOptions,
     LoginPolicy, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_core::command::{command_decls, Output, ParsedArgs};
+use kxed_core::command::{command_decls, Output, ParsedArgs, MAX_RUN_ROWS};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use serde_json::json;
 
@@ -151,12 +151,44 @@ async fn a_process_local_store_is_refused() {
         .boot()
         .await
         .unwrap();
-    let mut args = ParsedArgs::new();
-    args.push("limit", "1000");
-    let error = run(running.app(), &["auth", "prune"], &args)
+    let error = run(running.app(), &["auth", "prune"], &ParsedArgs::new())
         .await
         .unwrap_err();
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert!(error.to_string().contains("process memory"), "{error}");
     running.shutdown().await.unwrap();
+}
+
+/// 与 `task dead purge --all` 同一约定：没有页长参数，一次至多清 `MAX_RUN_ROWS` 条，清满时 `more` 为 true 并说明重跑同一条命令。
+#[tokio::test]
+async fn prune_reports_more_only_when_a_run_reaches_the_row_bound() {
+    let store = Shared(MemoryAuthStore::new(16).unwrap());
+    let mut running = super::harness()
+        .plugin(AuthPlugin::new().with_store(store, super::accepting()))
+        .boot()
+        .await
+        .unwrap();
+    let nothing = run(running.app(), &["auth", "prune"], &ParsedArgs::new())
+        .await
+        .unwrap();
+    assert_eq!(nothing.to_json(), json!({ "pruned": 0, "more": false }));
+    running.shutdown().await.unwrap();
+
+    let bound = u64::try_from(MAX_RUN_ROWS).unwrap();
+    let below = crate::commands::pruned_outcome(bound - 1);
+    assert!(below.notes().is_empty());
+    assert_eq!(
+        Output::from(below).to_json(),
+        json!({ "pruned": bound - 1, "more": false })
+    );
+    let reached = crate::commands::pruned_outcome(bound);
+    assert!(
+        reached.notes()[0].contains("run the same command again"),
+        "{:?}",
+        reached.notes()
+    );
+    assert_eq!(
+        Output::from(reached).to_json(),
+        json!({ "pruned": bound, "more": true })
+    );
 }

@@ -222,6 +222,7 @@
 - `DeadLetterReplay` 新增 `interrupted`：`requeue_dead_letters` 处理过部分条目后遇到存储不可用、超时或停机时返回 `Ok`，带已重放的 `(旧 id, 新 TaskId)`、`interrupted` 与指向第一条未处理死信的 `next`；`task dead retry --all` 照常输出这些对照与 `next` 后按错误退出。见 [dead-letter-replay-interrupted](docs/UPGRADING.md#dead-letter-replay-interrupted)。
 - `Result` 上的 `.after_side_effect()` 返回 `Result<T, SideEffectFailure>`（`kxed::error`，prelude 导出），经 `?` 转回 `AppErr`；`#[derive(CallFailure)]` 新增 `after_side_effect` 标注，`class = indeterminate` 的变体标上后同样写 `.after_side_effect()?`，不再手写 `map_err`。见 [after-side-effect-failure](docs/UPGRADING.md#after-side-effect-failure)。
 - `CronStore::cron_catalog` 不再有默认实现，返回 `Vec<StoredCronSchedule>`；`CronCatalog` 改为 `{ tasks, after, limit }`，删除 `CronCatalogPage`；`CronSchedulePage` 删除 `undeclared_listed`。Redis/Valkey 的 `cron list` 也列出声明已删除的遗留计划。见 [cron-catalog](docs/UPGRADING.md#cron-catalog)。
+- `auth prune` 删除 `--limit`，一次至多清 10000 条并输出 `pruned` 与 `more`。见 [auth-prune-limit](docs/UPGRADING.md#auth-prune-limit)。
 
 ### 新增
 
