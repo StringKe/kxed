@@ -13,12 +13,12 @@ App::new()
 
 | `ErrorSource` | 产生位置 | 字段 |
 |---|---|---|
-| `Http { method, route, status }` | handler 返回任何 5xx（含 504 超时） | `code` 为 `AppErr` 的 code，`request_id` 为本请求的 id |
-| `Panic { surface, location }` | `catch_handler_panic` 兜住的 panic（`task`、`event`、`resident`、`plugin`、`command`，同步回调为 `callback`）；HTTP、WebSocket、TCP、UDP、dispatch handler 的 panic（surface 为协议名） | HTTP 请求带 `request_id`；同一请求的 500 不再产生 `Http` 事件 |
+| `Http { method, route, status }` | handler 返回任何 5xx（含 504 超时） | `code` 为 `AppErr` 的 code，`request_id` 为本请求的 id；`AppErr::internal` 与 `?` 转来的字符串、io、配置错误带 `location` |
+| `Panic { surface }` | `catch_handler_panic` 兜住的 panic（`task`、`event`、`resident`、`plugin`、`command`，同步回调为 `callback`）；HTTP、WebSocket、TCP、UDP、dispatch handler 的 panic（surface 为协议名） | `location` 是 panic 的位置；HTTP 请求带 `request_id`；同一请求的 500 不再产生 `Http` 事件 |
 | `Task { name, status }` | Task 终态为 `failed`（`Err` 或 panic）、`dead`（进入死信）或 `lost`（反复接管后放弃） | 持久任务在存储 finish 胜出后才上报，重领不会重复 |
 | `Event { name, handler }` | Event 订阅者返回 `Err`；durable 订阅者每次失败投递各报一次 | 订阅者 panic 走 `Panic { surface: "event" }` |
 
-事件不带 `AppErr` message、panic payload 与请求体，这些由业务填写，可能含用户数据。`trace_id` 只在 `otel` 构建装了 trace 钩子且当前执行点有 trace 时存在。
+事件不带 `AppErr` message、panic payload 与请求体，这些由业务填写，可能含用户数据。`location` 是源码位置 `file:line:column`，不含业务数据：没有 code 的 500 在告警系统里按它归并，再用 `request_id` 到日志里找 `handler internal error` 那一行的原文。显式写状态码的 `AppErr::new(..)`、Task 与 Event 的失败没有 `location`，给它们写 `with_code`。`trace_id` 只在 `otel` 构建装了 trace 钩子且当前执行点有 trace 时存在。
 
 Task 的 panic 产生两条事件：每次 attempt 的 `Panic { surface: "task" }`，以及最终结算的 `Task`。前者对应一次代码缺陷，后者对应任务的最终结局。
 

@@ -8,7 +8,7 @@ mod status;
 mod tests;
 mod wire;
 
-pub use command::CommandExit;
+pub use command::{AppErrOrigin, CommandExit};
 pub use response::AppErrCode;
 pub use side_effect::{AfterSideEffect, SideEffectFailure};
 
@@ -290,6 +290,7 @@ static CONFIG_ERRORS: LazyLock<LogGate<Discriminant<crate::ConfigError>>> =
     LazyLock::new(LogGate::new);
 
 impl From<std::io::Error> for AppErr {
+    #[track_caller]
     fn from(value: std::io::Error) -> Self {
         // io 错误文本可能含路径、地址与 os errno，只写日志，不进入响应体。
         if let Some(suppressed) = IO_ERRORS.admit(value.kind(), Instant::now()) {
@@ -300,6 +301,7 @@ impl From<std::io::Error> for AppErr {
 }
 
 impl From<crate::ConfigError> for AppErr {
+    #[track_caller]
     fn from(value: crate::ConfigError) -> Self {
         // 配置诊断带来源文件路径与键名，只写日志，不进入响应体。
         if let Some(suppressed) = CONFIG_ERRORS.admit(discriminant(&value), Instant::now()) {

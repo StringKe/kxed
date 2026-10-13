@@ -26,6 +26,7 @@ impl IntoResponse for AppErr {
             .retry_after_secs
             .or((self.status == StatusCode::SERVICE_UNAVAILABLE).then_some(1));
         let code = self.code.clone().map(AppErrCode);
+        let origin = self.origin();
         let mut response =
             if self.code.is_none() && self.details.is_empty() && self.fields.is_none() {
                 (self.status, self.message).into_response()
@@ -45,6 +46,9 @@ impl IntoResponse for AppErr {
         }
         if let Some(code) = code {
             response.extensions_mut().insert(code);
+        }
+        if let Some(origin) = origin {
+            response.extensions_mut().insert(origin);
         }
         response
     }

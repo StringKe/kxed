@@ -49,11 +49,9 @@ pub enum ErrorSource {
     Task { name: String, status: &'static str },
     /// Event 订阅者返回 `Err`，含 durable 订阅者的每次失败投递。
     Event { name: String, handler: String },
-    /// 被框架兜住的用户代码 panic；`surface` 是 `http`、`ws`、`tcp`、`udp`、`task`、`event`、`resident`、`plugin` 等。
-    Panic {
-        surface: &'static str,
-        location: Option<String>,
-    },
+    /// 被框架兜住的用户代码 panic；`surface` 是协议名（`http`、`websocket`、`tcp`、`udp`、`dispatch`）或
+    /// `task`、`event`、`resident`、`plugin`、`command`，同步回调是 `callback`。
+    Panic { surface: &'static str },
 }
 
 #[non_exhaustive]
@@ -62,6 +60,9 @@ pub struct ErrorEvent {
     pub source: ErrorSource,
     /// `AppErr` 的 code，[`ErrorReporting::dont_report`] 按它过滤。
     pub code: Option<String>,
+    /// 出错的源码位置 `file:line:column`：panic 的位置，或 `AppErr::internal` 与 `?` 把字符串、io、配置错误转成 500 的那一行。
+    /// 没有 code 的 500 靠它归并与定位；显式写状态码的 `AppErr::new`、Task 与 Event 的失败没有位置。
+    pub location: Option<String>,
     pub request_id: Option<String>,
     /// 32 位十六进制 W3C trace id，只在安装了 trace 钩子（`otel`）且当前执行点有 trace 时存在。
     pub trace_id: Option<String>,
@@ -73,6 +74,7 @@ impl ErrorEvent {
         Self {
             source,
             code: None,
+            location: None,
             request_id: None,
             trace_id: crate::trace::current().map(|context| hex(&context.trace_id)),
         }
@@ -80,6 +82,11 @@ impl ErrorEvent {
 
     pub fn code(mut self, code: Option<&str>) -> Self {
         self.code = code.map(str::to_owned);
+        self
+    }
+
+    pub fn location(mut self, location: Option<&str>) -> Self {
+        self.location = location.map(str::to_owned);
         self
     }
 

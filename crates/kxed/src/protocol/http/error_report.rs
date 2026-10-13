@@ -3,21 +3,29 @@
 
 use kxed_core::report::{report_error, ErrorEvent, ErrorSource};
 
+/// 响应头产生时读到的 5xx 事实；`origin` 是 `AppErr::internal` 与 `?` 转换记下的源码位置。
+pub(crate) struct ServerError<'a> {
+    pub(crate) status: axum::http::StatusCode,
+    pub(crate) code: Option<&'a str>,
+    pub(crate) origin: Option<kxed_core::AppErrOrigin>,
+}
+
 /// handler panic 产生的 500 已由 [`handler_panicked`] 上报一次，调用方据此跳过这一条。
 pub(crate) fn server_error(
     method: &axum::http::Method,
     route: &str,
-    status: axum::http::StatusCode,
-    code: Option<&str>,
+    error: &ServerError<'_>,
     request_id: &str,
 ) {
     report_error(|| {
+        let location = error.origin.map(|origin| origin.to_string());
         ErrorEvent::new(ErrorSource::Http {
             method: method.as_str().to_owned(),
             route: route.to_owned(),
-            status: status.as_u16(),
+            status: error.status.as_u16(),
         })
-        .code(code)
+        .code(error.code)
+        .location(location.as_deref())
         .request_id(Some(request_id))
     });
 }
@@ -29,10 +37,8 @@ pub(crate) fn handler_panicked(
     request_id: Option<&str>,
 ) {
     report_error(|| {
-        ErrorEvent::new(ErrorSource::Panic {
-            surface: protocol,
-            location: location.map(str::to_owned),
-        })
-        .request_id(request_id)
+        ErrorEvent::new(ErrorSource::Panic { surface: protocol })
+            .location(location)
+            .request_id(request_id)
     });
 }

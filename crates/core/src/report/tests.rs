@@ -105,7 +105,8 @@ fn the_installed_reporter_receives_caught_panics_until_replaced() {
     let location = caught.location.expect("location");
     let event = std::iter::from_fn(|| received.recv_timeout(EVENT_LIMIT).ok())
         .find(|event| {
-            matches!(&event.source, ErrorSource::Panic { surface: "callback", location: Some(at) } if *at == location)
+            event.source == ErrorSource::Panic { surface: "callback" }
+                && event.location.as_deref() == Some(location.as_str())
         })
         .expect("caught panic is reported");
     assert_eq!(event.code, None);

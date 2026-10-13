@@ -97,10 +97,10 @@ impl HttpRequestGuard {
     /// 5xx 每个路由按窗口抽样写 warn。日志只带 `AppErr` 的 code，不带 message：message 由业务填写，可能含用户数据。
     pub(crate) fn record_response(
         &self,
-        status: axum::http::StatusCode,
-        code: Option<&str>,
+        response: &axum::response::Response,
         ended: std::time::Instant,
     ) {
+        let status = response.status();
         self.runtime.record_http_response(status);
         let route = self.labels.route();
         let elapsed = ended.saturating_duration_since(self.started);
@@ -119,26 +119,30 @@ impl HttpRequestGuard {
             );
         }
         if status.is_server_error() {
-            self.server_error(status, code, ended);
+            self.server_error(response, ended);
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn server_error(
-        &self,
-        status: axum::http::StatusCode,
-        code: Option<&str>,
-        ended: std::time::Instant,
-    ) {
+    fn server_error(&self, response: &axum::response::Response, ended: std::time::Instant) {
+        let status = response.status();
+        let extensions = response.extensions();
+        let code = extensions
+            .get::<kxed_core::AppErrCode>()
+            .map(kxed_core::AppErrCode::as_str);
         let route = self.labels.route();
         let _entered = self.span.enter();
         if !self.panicked.load(std::sync::atomic::Ordering::Relaxed) {
+            let error = crate::protocol::http::error_report::ServerError {
+                status,
+                code,
+                origin: extensions.get::<kxed_core::AppErrOrigin>().copied(),
+            };
             crate::protocol::http::error_report::server_error(
                 &self.labels.method,
                 route,
-                status,
-                code,
+                &error,
                 self.request_id(),
             );
         }

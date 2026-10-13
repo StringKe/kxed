@@ -110,10 +110,8 @@ impl CaughtPanic {
     fn take(surface: &'static str) -> Self {
         let location = take_handler_panic_location();
         crate::report::report_error(|| {
-            crate::report::ErrorEvent::new(crate::report::ErrorSource::Panic {
-                surface,
-                location: location.clone(),
-            })
+            crate::report::ErrorEvent::new(crate::report::ErrorSource::Panic { surface })
+                .location(location.as_deref())
         });
         Self { location }
     }

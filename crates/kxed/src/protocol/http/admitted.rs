@@ -222,12 +222,7 @@ fn attach_request_guard_at(
     guard: HttpRequestGuard,
     ended: std::time::Instant,
 ) -> Response {
-    let code = response.extensions().get::<kxed_core::AppErrCode>();
-    guard.record_response(
-        response.status(),
-        code.map(kxed_core::AppErrCode::as_str),
-        ended,
-    );
+    guard.record_response(&response, ended);
     let request_id = axum::http::HeaderValue::from_str(guard.request_id())
         .expect("framework request IDs are valid HTTP header values");
     response

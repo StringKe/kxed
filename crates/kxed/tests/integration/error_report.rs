@@ -57,6 +57,9 @@ fn reporting_app(events: mpsc::UnboundedSender<ErrorEvent>) -> App {
                         .with_code("conflict"),
                 )
             });
+            router.get("/broken", || async {
+                Err::<&str, _>(AppErr::internal("row 7 of customer 42"))
+            });
             router.get("/explode", || async { explode(true) });
         })
 }
@@ -103,13 +106,22 @@ async fn server_errors_and_handler_panics_are_reported_once_each() {
     );
     assert_eq!(reported.code.as_deref(), Some("orders_unavailable"));
     assert_eq!(reported.request_id.as_deref(), Some("report-orders"));
+    assert_eq!(reported.location, None, "an explicit status has no origin");
+
+    // 没有 code 的 500 靠源码位置定位；`internal` 的原文可能含业务数据，不进事件。
+    assert_eq!(get(running.http, "/broken", "report-broken").await, 500);
+    let broken = next(&mut events).await;
+    assert_eq!(http_route(&broken), Some("/broken"), "{broken:?}");
+    assert_eq!(broken.code, None);
+    let origin = broken.location.as_deref().expect("internal error origin");
+    assert!(origin.contains("error_report.rs:"), "{origin}");
+    assert!(!format!("{broken:?}").contains("customer 42"), "{broken:?}");
 
     assert_eq!(get(running.http, "/explode", "report-panic").await, 500);
     let panicked = next(&mut events).await;
-    assert!(
-        matches!(&panicked.source, ErrorSource::Panic { surface: "http", location: Some(at) } if at.contains("error_report.rs")),
-        "{panicked:?}"
-    );
+    assert_eq!(panicked.source, ErrorSource::Panic { surface: "http" });
+    let at = panicked.location.as_deref().expect("panic location");
+    assert!(at.contains("error_report.rs"), "{at}");
     assert_eq!(panicked.request_id.as_deref(), Some("report-panic"));
     // 下一条若是 /explode 的 Http 事件，说明 panic 产生的 500 被重复上报。
     assert_eq!(get(running.http, "/orders/8", "report-after").await, 500);

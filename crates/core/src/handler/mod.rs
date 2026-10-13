@@ -19,7 +19,7 @@ pub use call_failure::{app_err_of, call_failure_status, CallFailure, FailureClas
 pub use context::{AppCtx, AppCtxAccess};
 #[cfg(feature = "sea-orm")]
 pub use error::database;
-pub use error::{AfterSideEffect, AppErr, AppErrCode, CommandExit, SideEffectFailure};
+pub use error::{AfterSideEffect, AppErr, AppErrCode, AppErrOrigin, CommandExit, SideEffectFailure};
 pub use extract::{Form, Json, Path, Query};
 pub use guard::{Authenticated, Guard};
 pub use idempotency::IdempotencyKeyHeader;

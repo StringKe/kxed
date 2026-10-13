@@ -58,7 +58,7 @@ pub use garde;
 pub use handler::database;
 pub use handler::{
     app_err_of, call_failure_status, validation_message_key, AfterSideEffect, AppCtx, AppCtxAccess,
-    AppErr, AppErrCode, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Form,
+    AppErr, AppErrCode, AppErrOrigin, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Form,
     Guard, IdempotencyKeyHeader, Json, Path, Query, Retried, SideEffectFailure, ValidationMessages,
     CUSTOM_RULE, VALIDATION_FAILED,
 };
