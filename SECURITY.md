@@ -69,6 +69,12 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 `server.public.enabled = false` 的后台进程（split 拓扑的 background 执行面，以及执行启动档运维命令的命令进程）不做上表的检查：`server.http.bind` 仍然绑定，在上面无认证提供 `/healthz`、`/readyz`、`/metrics`，绑到哪里启动都不失败，绑到通配地址（`0.0.0.0`、`[::]`）或公网地址时写一条 warn（target `kxed::runtime`，category `security`，字段 `key` 与 `bind`），绑到回环、私网或链路本地地址时不写。这类进程不绑定 `server.websocket.bind`。这个端口与 management 端口一样只能绑回环或私网，否则 `/metrics` 里的路由、队列与 guard 标签可被匿名读取；参考部署的 background 都把它绑在 `127.0.0.1:8080`，运维面只经私网的 `9090` 进入。
 
+### 应用密钥
+
+`app.key` 是应用级主密钥，用于 `Crypto`、签名 URL、签名 token、signed 与 private cookie，按用途派生加密与签名两把子密钥。`config show` 显示 `<redacted>`，配置错误不回显原值。签名 token 的载荷对持有者可见，需要保密的内容用 `encrypt_json`。
+
+泄露时换新 key，旧 key 不放进 `app.previous_keys`，滚动重启；此后旧 key 签发的全部内容失效。计划内的轮换步骤见 [crypto README](crates/core/src/crypto/README.md#轮换)。
+
 ### 运维命令
 
 运维命令由应用 binary 带子命令启动后自己执行，清单见 [运维命令教程](docs/guide/09-commands.md#内建命令)。这一层没有自己的认证与授权：能以服务的运行用户执行 binary、并读到部署配置与环境文件的人可以执行全部命令，其中启动档命令用服务的凭据连接数据库与 Redis。访问控制因此落在操作系统与编排层，即主机登录与 `sudo`、`docker exec`、`kubectl exec` 的权限，以及配置目录、环境文件与 Secret 的读权限，各环境的进入方式见 [执行运维命令](deploy/README.md#执行运维命令)。这组权限的效力与数据库管理权限相当，按同一级别授予和审计。

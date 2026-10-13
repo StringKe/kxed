@@ -299,6 +299,37 @@ App::new()
 
 `Decision::Deny` returns 403, and `Decision::NotFound` returns 404 so the caller does not learn that the object exists. The rules of `gate_before` run before every Policy and take effect when they return `Some`, which suits a global allow such as a super admin. To decide only whether to show a button, write `ctx.can("update", &post).await?`, which gives `false` on refusal. A type without a registered Policy returns 500 `policy_missing`; the full table of decisions and status codes is in [object-level authorization in the authentication contract](../../AUTH.md#对象级授权).
 
+## Encryption and signing
+
+Data the client keeps, such as unsubscribe links, invitation tokens and cart cookies, has to resist tampering or stay unreadable to the client. Configure `app.key` first: generate it with `openssl rand 64 | base64 | tr -d '\n'`, put it in `KXED__APP__KEY`, and give every process in the cluster the same value.
+
+The prelude imports `AppCtxCrypto` anonymously, so any context encrypts and decrypts through `ctx.crypto()?` and signs URLs and tokens through `ctx.signer()?`; `Cookies` is a handler argument, and what it writes becomes `Set-Cookie` on the response:
+
+<!-- not compiled: snippet -->
+```rust,ignore
+use std::time::Duration;
+
+async fn invite(ctx: AppCtx) -> Result<String, AppErr> {
+    let link = ctx.signer()?.sign_url("/unsubscribe?u=7", Some(Duration::from_secs(86_400)))?;
+    let token = ctx.signer()?.sign_token("invite", &7u64, Duration::from_secs(3_600))?;
+    let secret = ctx.crypto()?.encrypt_json(&serde_json::json!({"card": "4242"}))?;
+    Ok(format!("{link} {token} {secret}"))
+}
+
+async fn unsubscribe() -> &'static str {
+    "unsubscribed"
+}
+
+async fn cart(cookies: Cookies) -> Result<&'static str, AppErr> {
+    cookies.add_private(Cookie::new("cart", "sku-7"))?;
+    Ok("ok")
+}
+
+router.route("/unsubscribe", get(unsubscribe).layer(require_signature()));
+```
+
+An invalid, altered or expired signature returns 403 `invalid_signature`; `require_signature()` sits on the route, so the handler only sees signed requests. `sign_token` signs without encrypting and the holder can read the payload; content that must stay secret goes through `encrypt_json`. `sign_url` returns a site-relative address by default and an absolute one once `app.url` is set. To rotate, write the new key into `app.key` and move the old one into `app.previous_keys`; what the old key signed still verifies during the transition. The format and rotation steps are in the [crypto README](../../../crates/core/src/crypto/README.md).
+
 ## Reference
 
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract

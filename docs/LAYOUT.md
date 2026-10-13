@@ -184,6 +184,7 @@ crates/core/src/
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
   command/                 运维命令合同：Command trait、CommandDecl 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
+  crypto/                  app.key 应用密钥、Crypto 加解密、Signer 签名 URL 与 token、require_signature layer、Cookies 与 CookieLayer
   handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类、PageQuery/CursorQuery 分页 extractor 与 Collection 响应、`multipart` feature 下的 Multipart 与 FileRule，以及 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   report/                  ErrorReporter 与 ErrorEvent 错误上报合同、有界队列与上报线程

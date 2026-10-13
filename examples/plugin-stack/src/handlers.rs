@@ -1,4 +1,4 @@
-use crate::AppConfig;
+use crate::StackConfig;
 use kxed::prelude::*;
 use kxed_plugin_auth::jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use kxed_plugin_auth::AuthConfig;
@@ -54,7 +54,7 @@ pub(crate) struct Profile {
 }
 
 pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
-    let app = ctx.config::<AppConfig>()?;
+    let app = ctx.config::<StackConfig>()?;
     let session_store = ctx.require_state::<SessionStoreScope>()?;
     Ok(Json(BackendInfo {
         name: app.name.clone(),
@@ -68,7 +68,7 @@ pub(crate) async fn index(ctx: AppCtx) -> Result<Json<BackendInfo>, AppErr> {
 }
 
 pub(crate) async fn issue_token(ctx: AppCtx) -> Result<Json<TokenResponse>, AppErr> {
-    let app = ctx.config::<AppConfig>()?;
+    let app = ctx.config::<StackConfig>()?;
     if !app.demo_token_issuer {
         return Err(AppErr::not_found("route not found"));
     }

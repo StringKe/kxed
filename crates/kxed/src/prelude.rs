@@ -5,6 +5,7 @@
 pub use crate::access::{require_permission, require_role, Decision, Grants, Policy};
 pub use crate::command::{usage_error, Command, Output};
 pub use crate::config::{ConfigLoader, ConfigSection};
+pub use crate::crypto::{require_signature, Cookie, Cookies};
 pub use crate::dispatch::DispatchError;
 pub use crate::error::SideEffectFailure;
 pub use crate::http::{delete, get, head, options, patch, post, put};
@@ -33,13 +34,13 @@ pub use crate::report::{ErrorEvent, ErrorReporter};
 pub use crate::resident::{Handles, Resident, ResidentCtx};
 pub use crate::task::storage::BeginWrite as _;
 pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCtx};
-/// 扩展 trait 只引入方法：任何上下文直接调用 `state`、`config`、`submit`、`emit`、`resident`、`push`，连接上 `begin_write`，
+/// 扩展 trait 只引入方法：任何上下文直接调用 `state`、`config`、`submit`、`emit`、`resident`、`push`、`crypto`、`signer`，连接上 `begin_write`，
 /// 错误上 `class()`，`Result` 上 `after_side_effect()`，secret 上 `expose_secret()`，trait 名不进入用户命名空间。
 pub use crate::{
-    app::AppCtxAccess as _, config::ExposeSecret as _, error::AfterSideEffect as _,
-    event::AppCtxEvents as _, net::WsExt as _, presence::AppCtxPresence as _,
-    presence::AppCtxPush as _, resident::AppCtxResidents as _, task::AppCtxTasks as _,
-    CallFailure as _,
+    app::AppCtxAccess as _, config::ExposeSecret as _, crypto::AppCtxCrypto as _,
+    error::AfterSideEffect as _, event::AppCtxEvents as _, net::WsExt as _,
+    presence::AppCtxPresence as _, presence::AppCtxPush as _, resident::AppCtxResidents as _,
+    task::AppCtxTasks as _, CallFailure as _,
 };
 pub use crate::{App, AppCtx, AppErr};
 pub use ::tokio;

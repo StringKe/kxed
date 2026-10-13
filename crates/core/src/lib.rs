@@ -9,6 +9,7 @@ pub mod audit;
 mod capability;
 pub mod command;
 mod config;
+pub mod crypto;
 mod execution;
 mod handler;
 mod http_limit;

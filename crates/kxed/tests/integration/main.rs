@@ -1,5 +1,6 @@
 mod addr_file;
 mod app_cron;
+mod app_crypto;
 mod app_logging;
 mod app_slot;
 #[cfg(all(

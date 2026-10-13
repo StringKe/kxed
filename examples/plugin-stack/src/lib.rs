@@ -13,7 +13,7 @@ use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_security::SecurityPlugin;
 use kxed_plugin_session::SessionPlugin;
 
-pub use settings::AppConfig;
+pub use settings::StackConfig;
 
 pub fn load_app() -> App {
     build_app(ConfigLoader::new().root(env!("CARGO_MANIFEST_DIR")))

@@ -1,7 +1,9 @@
 # 每个 fuzz target 一行，按名字排序；`[[bin]]` 写法每个 target 占 7 行，清单会越过 350 行的形状上限。
 bin = [
     { name = "app_err_wire", path = "fuzz_targets/app_err_wire.rs", test = false, doc = false, bench = false },
+    { name = "app_signed_token", path = "fuzz_targets/app_signed_token.rs", test = false, doc = false, bench = false },
     { name = "canonical_path", path = "fuzz_targets/canonical_path.rs", test = false, doc = false, bench = false },
+    { name = "channel_request", path = "fuzz_targets/channel_request.rs", test = false, doc = false, bench = false },
     { name = "config_values", path = "fuzz_targets/config_values.rs", test = false, doc = false, bench = false },
     { name = "dispatch_envelope", path = "fuzz_targets/dispatch_envelope.rs", test = false, doc = false, bench = false },
     { name = "event_frame", path = "fuzz_targets/event_frame.rs", test = false, doc = false, bench = false },
@@ -74,7 +76,7 @@ tcp_length_prefix = 70000
 [dependencies]
 bytes = "1"
 kxed = { path = "../crates/kxed", features = ["fuzz"] }
-kxed-core = { path = "../crates/core" }
+kxed-core = { path = "../crates/core", features = ["fuzz"] }
 kxed-event = { path = "../capabilities/event" }
 kxed-fabric = { path = "../crates/fabric", features = ["fuzz"] }
 kxed-i18n = { path = "../plugins/i18n/catalog" }

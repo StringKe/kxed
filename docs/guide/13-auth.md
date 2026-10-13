@@ -299,6 +299,37 @@ App::new()
 
 `Decision::Deny` 返回 403，`Decision::NotFound` 返回 404，不让对方知道对象存在。`gate_before` 的规则先于全部 Policy 执行，返回 `Some` 时直接生效，适合超级管理员这类全局放行。只想决定界面上是否显示某个按钮时写 `ctx.can("update", &post).await?`，拒绝时得到 `false`。忘记登记 Policy 的类型返回 500 `policy_missing`，结论与状态码的完整表见 [认证合同的对象级授权](../AUTH.md#对象级授权)。
 
+## 加密与签名
+
+退订链接、邀请 token、购物车 cookie 这类数据交给客户端保存时，要防篡改或不让客户端读到。先配置 `app.key`：用 `openssl rand 64 | base64 | tr -d '\n'` 生成，放进 `KXED__APP__KEY`，集群内每个进程取同一个值。
+
+prelude 匿名引入 `AppCtxCrypto`，任何上下文直接用 `ctx.crypto()?` 加解密、`ctx.signer()?` 签发 URL 与 token；`Cookies` 是 handler 参数，写入在响应时变成 `Set-Cookie`：
+
+<!-- 不编译：片段 -->
+```rust,ignore
+use std::time::Duration;
+
+async fn invite(ctx: AppCtx) -> Result<String, AppErr> {
+    let link = ctx.signer()?.sign_url("/unsubscribe?u=7", Some(Duration::from_secs(86_400)))?;
+    let token = ctx.signer()?.sign_token("invite", &7u64, Duration::from_secs(3_600))?;
+    let secret = ctx.crypto()?.encrypt_json(&serde_json::json!({"card": "4242"}))?;
+    Ok(format!("{link} {token} {secret}"))
+}
+
+async fn unsubscribe() -> &'static str {
+    "unsubscribed"
+}
+
+async fn cart(cookies: Cookies) -> Result<&'static str, AppErr> {
+    cookies.add_private(Cookie::new("cart", "sku-7"))?;
+    Ok("ok")
+}
+
+router.route("/unsubscribe", get(unsubscribe).layer(require_signature()));
+```
+
+签名无效、被改过或过期返回 403 `invalid_signature`；`require_signature()` 挂在路由上，handler 只会收到签过名的请求。`sign_token` 只签不加密，持有者能读到载荷，需要保密的内容用 `encrypt_json`。`sign_url` 默认返回站内地址，配置 `app.url` 后返回绝对地址。轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`，旧 key 签发的内容在过渡期仍能验过。格式与轮换步骤见 [crypto README](../../crates/core/src/crypto/README.md)。
+
 ## 参考
 
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同

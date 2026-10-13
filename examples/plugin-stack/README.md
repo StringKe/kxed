@@ -25,7 +25,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
   cargo run --locked -p kxed-example-plugin-stack
 ```
 
-基础配置里没有 JWT secret，session cookie key 为空，缺少时 `AuthConfig` 与 `SessionConfig` 校验失败，应用拒绝启动。仓库内的演示 key 只放在 `config/environments/local` 与 `config/environments/test`；external 和任何自定义 `KXED_ENV`（例如 `production`、`staging`）都必须通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。显式选择的环境必须有 `config/environments/{KXED_ENV}` 目录或 `.env.{KXED_ENV}` 文件，拼错的名字让启动失败；`config/environments/staging` 只放非 secret 的 `app.toml`。
+基础配置里没有 JWT secret，session cookie key 为空，缺少时 `AuthConfig` 与 `SessionConfig` 校验失败，应用拒绝启动。仓库内的演示 key 只放在 `config/environments/local` 与 `config/environments/test`；external 和任何自定义 `KXED_ENV`（例如 `production`、`staging`）都必须通过 secret-mounted TOML 或 process environment 提供独立高熵 key，不把 secret 写入 image。显式选择的环境必须有 `config/environments/{KXED_ENV}` 目录或 `.env.{KXED_ENV}` 文件，拼错的名字让启动失败；`config/environments/staging` 只放非 secret 的 `stack.toml`。
 
 ### Local resources
 
@@ -67,7 +67,7 @@ curl --fail http://127.0.0.1:18080/cache/alice
 curl --fail http://127.0.0.1:18080/database
 ```
 
-`POST /token` 是匿名的本机演示入口，用 `auth.jwt.secret` 签发固定身份（subject `1001`、tenant `example`、role `admin`，有效期 10 分钟）。`app.demo_token_issuer` 默认关闭，只有 `config/environments/local` 与 `config/environments/test` 打开；其他 `KXED_ENV`（包括 external 与自定义环境）以及不含这两个 overlay 的配置目录对该路径返回 `404`。取得 token 后访问 RBAC 保护的 endpoint：
+`POST /token` 是匿名的本机演示入口，用 `auth.jwt.secret` 签发固定身份（subject `1001`、tenant `example`、role `admin`，有效期 10 分钟）。`stack.demo_token_issuer` 默认关闭，只有 `config/environments/local` 与 `config/environments/test` 打开；其他 `KXED_ENV`（包括 external 与自定义环境）以及不含这两个 overlay 的配置目录对该路径返回 `404`。取得 token 后访问 RBAC 保护的 endpoint：
 
 ```bash
 TOKEN="$(curl --silent --fail -X POST http://127.0.0.1:18080/token \
@@ -115,7 +115,7 @@ cargo run --locked -p kxed-example-plugin-stack -- notes touch 1
 cargo run --locked -p kxed-example-plugin-stack -- --help
 ```
 
-命令进程按同一份配置启动全部 plugin，但不领取 Task、不排程 Cron、不加入集群，`SeaOrmPlugin` 也不自动迁移（notes 表由服务进程启动时迁移，或先运行 `migrate up`；缺省的 `sqlite::memory:` 只在服务进程里，`migrate` 命令在它上面以 69 拒绝，要用命令迁移先把 `KXED__DATABASE__URL` 指向文件或共享库）。提交的 `TouchNote` 写进共享 Task 存储后输出 `note` 与 `task_id` 两行并停机，由服务进程执行。`<id>` 不是整数时退出 64，不启动 plugin。`src/settings.rs` 的 `AppConfig` 用 `#[derive(ConfigSection)]` 声明，编入 binary 就认领 `app` 并在启动前校验，服务进程与命令进程都不用手动读它。命令的写法、内建命令与命令进程的结局见 [运维命令教程](../../docs/guide/09-commands.md)。
+命令进程按同一份配置启动全部 plugin，但不领取 Task、不排程 Cron、不加入集群，`SeaOrmPlugin` 也不自动迁移（notes 表由服务进程启动时迁移，或先运行 `migrate up`；缺省的 `sqlite::memory:` 只在服务进程里，`migrate` 命令在它上面以 69 拒绝，要用命令迁移先把 `KXED__DATABASE__URL` 指向文件或共享库）。提交的 `TouchNote` 写进共享 Task 存储后输出 `note` 与 `task_id` 两行并停机，由服务进程执行。`<id>` 不是整数时退出 64，不启动 plugin。`src/settings.rs` 的 `StackConfig` 用 `#[derive(ConfigSection)]` 声明，编入 binary 就认领 `stack` 并在启动前校验，服务进程与命令进程都不用手动读它。命令的写法、内建命令与命令进程的结局见 [运维命令教程](../../docs/guide/09-commands.md)。
 
 ## 行为验证
 
@@ -128,4 +128,4 @@ KXED_TEST_PLUGIN_STACK_DATABASE_URL=postgres://... \
 
 最后一条需要专用 PostgreSQL 库：它反复删除 `notes` 与 `seaql_migrations` 表并让 8 个连接同时执行 `notes::migrate`，证明多副本首次启动不会因建表竞争失败。
 
-测试使用 `config/environments/test/app.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`、按 `role` claim 判定的 `/private/admin` `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变；同一账户连续导出时前两次 `202`，额度补回之前回 429 `rate_limited` 并带 `Retry-After`，没有 token 时 `401`。`commands` 测试用 `App::call` 在 test 配置上执行 `notes touch 1`，证明命令进程能启动整套 plugin、提交 Task 并停机；非整数 id 与拼错的命令退出 64，后者给出近似名建议。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。
+测试使用 `config/environments/test/stack.toml` 验证 environment overlay，通过 ephemeral HTTP listener 启动真实 App，并发送 wire request 验证 session cookie `1 -> 2`、cache PUT/GET、database ping、无 token `401`、JWT 签发和 RBAC private `200`、按 `role` claim 判定的 `/private/admin` `200`，以及 notes 审计列：创建后 created_* 与 updated_* 是登录用户，touch Task 完成后 updated_* 仍是该用户且 updated_at 前进，created_* 不变；同一账户连续导出时前两次 `202`，额度补回之前回 429 `rate_limited` 并带 `Retry-After`，没有 token 时 `401`。`commands` 测试用 `App::call` 在 test 配置上执行 `notes touch 1`，证明命令进程能启动整套 plugin、提交 Task 并停机；非整数 id 与拼错的命令退出 64，后者给出近似名建议。另一个行为测试检查官方 plugin readiness、zero-copy cache value、RBAC service、Argon2 work boundary 和 shutdown cleanup。测试不检查源代码文本，也不声称覆盖外部 PostgreSQL 或 Redis runtime。

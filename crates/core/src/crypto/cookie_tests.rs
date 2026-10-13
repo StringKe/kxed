@@ -1,0 +1,188 @@
+use super::*;
+use crate::plugin::AppState;
+use crate::{AppErrCode, ConfigLoader, RequestContext, StatusCode};
+use axum::body::Body;
+use axum::http::header::{COOKIE, SET_COOKIE};
+use axum::http::Request;
+use axum::response::Response;
+use axum::routing::get;
+use axum::Router;
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use tower::ServiceExt;
+
+fn state(key: Option<u8>) -> AppState {
+    let mut loader = ConfigLoader::testing();
+    if let Some(byte) = key {
+        loader = loader
+            .with_override("app.key", STANDARD.encode([byte; MIN_APP_KEY_BYTES]))
+            .unwrap();
+    }
+    let state = AppState::default();
+    state.insert("test", loader.load().unwrap()).unwrap();
+    state
+}
+
+async fn write(cookies: Cookies) -> Result<&'static str, AppErr> {
+    cookies.add(Cookie::new("theme", "dark mode"));
+    cookies.add_signed(Cookie::new("uid", "42"))?;
+    cookies.add_private(Cookie::new("cart", "sku-7"))?;
+    Ok("written")
+}
+
+async fn read(cookies: Cookies) -> String {
+    let value = |cookie: Option<Cookie<'static>>| {
+        cookie.map_or("-".to_owned(), |cookie| cookie.value().to_owned())
+    };
+    format!(
+        "{}|{}|{}|{}",
+        value(cookies.get("theme")),
+        value(cookies.get_signed("uid")),
+        value(cookies.get_private("cart")),
+        value(cookies.get_private("uid")),
+    )
+}
+
+async fn forget(cookies: Cookies) -> &'static str {
+    cookies.remove("theme");
+    "forgotten"
+}
+
+fn routes() -> Router {
+    Router::new()
+        .route("/write", get(write))
+        .route("/read", get(read))
+        .route("/forget", get(forget))
+        .layer(CookieLayer)
+}
+
+async fn call(state: &AppState, path: &str, cookie: Option<&str>) -> Response {
+    let mut request = Request::get(path);
+    if let Some(cookie) = cookie {
+        request = request.header(COOKIE, cookie);
+    }
+    let mut request = request.body(Body::empty()).unwrap();
+    request
+        .extensions_mut()
+        .insert(RequestContext::new("request", state.clone()));
+    routes().oneshot(request).await.unwrap()
+}
+
+fn set_cookies(response: &Response) -> Vec<String> {
+    response
+        .headers()
+        .get_all(SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap().to_owned())
+        .collect()
+}
+
+/// 浏览器回送时只带 `name=value`。
+fn echo(set_cookies: &[String]) -> String {
+    set_cookies
+        .iter()
+        .map(|header| header.split(';').next().unwrap())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+async fn body(response: Response) -> String {
+    let bytes = axum::body::to_bytes(response.into_body(), 4_096)
+        .await
+        .unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+#[tokio::test]
+async fn cookies_written_in_a_handler_round_trip_through_the_browser() {
+    let state = state(Some(1));
+    let written = call(&state, "/write", None).await;
+    assert_eq!(written.status(), StatusCode::OK);
+    let headers = set_cookies(&written);
+    assert_eq!(headers.len(), 3, "{headers:?}");
+    for header in &headers {
+        assert!(
+            header.contains("Path=/")
+                && header.contains("HttpOnly")
+                && header.contains("SameSite=Lax"),
+            "{header}"
+        );
+    }
+    assert!(
+        !headers.iter().any(|header| header.contains("sku-7")),
+        "{headers:?}"
+    );
+    let echoed = echo(&headers);
+    assert_eq!(
+        body(call(&state, "/read", Some(&echoed)).await).await,
+        "dark mode|42|sku-7|-"
+    );
+}
+
+#[tokio::test]
+async fn cookies_reject_tampering_moved_values_and_foreign_keys() {
+    let state = state(Some(1));
+    let echoed = echo(&set_cookies(&call(&state, "/write", None).await));
+    let tampered = echoed.replace(".42", ".43");
+    assert_eq!(
+        body(call(&state, "/read", Some(&tampered)).await).await,
+        "dark mode|-|sku-7|-"
+    );
+    let cart = echoed
+        .split("; ")
+        .find(|pair| pair.starts_with("cart="))
+        .unwrap();
+    let moved = format!("uid={}", cart.trim_start_matches("cart="));
+    assert_eq!(
+        body(call(&state, "/read", Some(&moved)).await).await,
+        "-|-|-|-"
+    );
+    let foreign = self::state(Some(2));
+    assert_eq!(
+        body(call(&foreign, "/read", Some(&echoed)).await).await,
+        "dark mode|-|-|-"
+    );
+}
+
+#[tokio::test]
+async fn removing_a_request_cookie_sends_a_removal() {
+    let state = state(Some(1));
+    let removed = set_cookies(&call(&state, "/forget", Some("theme=dark")).await);
+    assert_eq!(removed.len(), 1, "{removed:?}");
+    assert!(
+        removed[0].starts_with("theme=;") && removed[0].contains("Max-Age=0"),
+        "{removed:?}"
+    );
+}
+
+#[tokio::test]
+async fn cookies_without_app_key_or_layer_fail_closed() {
+    let unkeyed = state(None);
+    let response = call(&unkeyed, "/write", None).await;
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        response
+            .extensions()
+            .get::<AppErrCode>()
+            .map(AppErrCode::as_str),
+        Some("app_key_missing")
+    );
+    assert_eq!(
+        body(call(&unkeyed, "/read", Some("uid=x.42")).await).await,
+        "-|-|-|-"
+    );
+
+    let bare = Router::new().route("/read", get(read));
+    let response = bare
+        .oneshot(Request::get("/read").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(
+        response
+            .extensions()
+            .get::<AppErrCode>()
+            .map(AppErrCode::as_str),
+        Some("cookies_unavailable")
+    );
+}

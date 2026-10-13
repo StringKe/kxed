@@ -35,13 +35,15 @@ pub(crate) fn track_http_requests(
         .limits
         .http_max_body_bytes
         .max(runtime.limits.grpc.max_message_bytes);
-    router.layer(HttpAdmissionLayer(Arc::new(Admission {
-        runtime,
-        grpc,
-        isolate_operations: matches!(listener, HttpListener::Business),
-        operations_listener: matches!(listener, HttpListener::Operations),
-        body_limit: DefaultBodyLimit::max(max_body),
-    })))
+    router
+        .layer(kxed_core::crypto::CookieLayer)
+        .layer(HttpAdmissionLayer(Arc::new(Admission {
+            runtime,
+            grpc,
+            isolate_operations: matches!(listener, HttpListener::Business),
+            operations_listener: matches!(listener, HttpListener::Operations),
+            body_limit: DefaultBodyLimit::max(max_body),
+        })))
 }
 
 #[derive(Clone)]

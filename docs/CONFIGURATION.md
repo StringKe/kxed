@@ -172,6 +172,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | 键 | 不一致的后果 |
 |---|---|
 | `fabric.cluster_id` | 进程互不入网 |
+| `app.key`、`app.previous_keys`、`app.url` | 一台进程签发的 token、签名 URL、加密值与 cookie 在另一台验不过、解不开 |
 | `tasks.storage.namespace` | 进程各自看不到对方提交的 Task |
 | `tasks.cron.misfire_grace` | `CronMisfire::Skip` 的计划由哪个进程推进，就按哪个进程的宽限期决定落后的 occurrence 是否触发 |
 | `dispatch.timeout` | 执行侧按本机值截断，调用方的期限语义漂移 |
@@ -186,7 +187,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `livecell.uploads.prefix` | 上传对象的 key 前缀不同，另一台进程找不到 |
 | `livecell.uploads.token_key_base64` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
 
-`session.cookie.protection.key_base64` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。下列要求不在指纹范围内，部署时另行核对：`fabric.psk` 在[密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)期间各进程本来就不同，以各进程互相建立 session、进入 membership 为准；`templates.dir`、`livecell.assets.local_dir` 与 `static_files.mounts[].dir` 指向的目录内容，用同一份 release 产物分发并比对校验和，指纹只覆盖路径文本。几台机器的指纹对比方法见 [扩容](SCALING.md)。
+`app.key`、`app.previous_keys` 与 `session.cookie.protection.key_base64` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。下列要求不在指纹范围内，部署时另行核对：`fabric.psk` 在[密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)期间各进程本来就不同，以各进程互相建立 session、进入 membership 为准；`templates.dir`、`livecell.assets.local_dir` 与 `static_files.mounts[].dir` 指向的目录内容，用同一份 release 产物分发并比对校验和，指纹只覆盖路径文本。几台机器的指纹对比方法见 [扩容](SCALING.md)。
 
 ## 推导默认值与键间约束
 
@@ -303,6 +304,9 @@ ConfigLoader::with_default
 
 | Config key | Environment key | 默认值或合同 |
 |---|---|---|
+| `app.key` | `KXED__APP__KEY` | 未设置；标准 base64，解码后至少 64 字节，可带 `base64:` 前缀，空白忽略；`Crypto`、`Signer`、signed 与 private cookie 的主密钥，未设置时这些入口返回 500 `app_key_missing`；集群内必须一致。`app` namespace 由框架认领，应用自己的 section 不能再用它 |
+| `app.previous_keys` | `KXED__APP__PREVIOUS_KEYS` | `[]`；逗号分隔，只用于解密与验签，轮换时放旧 key；有它就必须有 `app.key` |
+| `app.url` | `KXED__APP__URL` | 未设置；`http` 或 `https` 的绝对地址，`sign_url` 据此拼绝对地址，不读 Host 头；未设置时返回站内地址 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，启动档运维命令的命令进程也按 `false` 启动 |
 | `server.http.bind` | `KXED__SERVER__HTTP__BIND` | `127.0.0.1:8080` |
 | `server.http.max_in_flight` | `KXED__SERVER__HTTP__MAX_IN_FLIGHT` | `4096`，范围 1..=65536；名额覆盖整个 handler，handler 在 Task 准入排队（最长 `tasks.admission_timeout`）或等待 SeaORM 连接池时仍占着名额，下游变慢时先耗尽的是这个上限 |

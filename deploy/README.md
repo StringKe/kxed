@@ -157,6 +157,7 @@ docker run --rm --env-file my-app.env my-app:local task list
 |---|---|---|
 | `auth.jwt.secret` | 标准 base64，解码后至少 32 字节 | `openssl rand -base64 48 \| tr -d '\n'` |
 | `session.cookie.protection.key_base64` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` |
+| `app.key` | 标准 base64，解码后至少 64 字节 | `openssl rand 64 \| base64 \| tr -d '\n'` |
 | `fabric.psk` | 至少 32 字节 | `openssl rand -hex 32` |
 | `fabric.psk_accept` | 只在轮换期间设置，要求同 `fabric.psk` 且与它不同 | `openssl rand -hex 32` |
 

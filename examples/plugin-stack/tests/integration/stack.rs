@@ -32,7 +32,7 @@ async fn stack_behavior() {
 
     assert_eq!(
         running
-            .config::<kxed_example_plugin_stack::AppConfig>()
+            .config::<kxed_example_plugin_stack::StackConfig>()
             .unwrap()
             .name,
         "kxed plugin stack test"
@@ -93,7 +93,7 @@ async fn stack_behavior() {
 fn external_config_fails_closed_without_secrets() {
     let repository = support::repository("external");
     let app = repository
-        .config::<kxed_example_plugin_stack::AppConfig>()
+        .config::<kxed_example_plugin_stack::StackConfig>()
         .unwrap();
     assert!(!app.demo_token_issuer);
     assert!(repository.config::<kxed_plugin_auth::AuthConfig>().is_err());
@@ -129,19 +129,19 @@ fn custom_environments_require_injected_secrets() {
 }
 
 #[test]
-fn misspelled_app_keys_fail_closed() {
+fn misspelled_stack_keys_fail_closed() {
     let repository = ConfigLoader::new()
         .root(env!("CARGO_MANIFEST_DIR"))
         .environment("external")
         .unwrap()
         .read_dotenv(false)
         .read_process_environment(false)
-        .with_override("app.resource", "external")
+        .with_override("stack.resource", "external")
         .unwrap()
         .load()
         .unwrap();
     assert!(repository
-        .config::<kxed_example_plugin_stack::AppConfig>()
+        .config::<kxed_example_plugin_stack::StackConfig>()
         .is_err());
 }
 

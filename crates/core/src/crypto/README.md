@@ -1,0 +1,59 @@
+# crypto
+
+应用级加解密、签名 URL、签名 token 与签名或加密的 cookie。四者共用一组密钥：配置 `app.key` 与 `app.previous_keys`。
+
+## 配置
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `app.key` | 未设置 | 标准 base64，解码后至少 64 字节，可带 `base64:` 前缀；生成：`openssl rand 64 | base64 | tr -d '\n'`。未设置时 `ctx.crypto()`、`ctx.signer()`、`require_signature()` 与 `add_signed`、`add_private` 返回 500、code `app_key_missing` |
+| `app.previous_keys` | `[]` | 轮换前用过的密钥，只用于解密与验签；环境变量写逗号分隔 |
+| `app.url` | 未设置 | 对外绝对地址，例如 `https://app.example.com`；`sign_url` 按它拼出绝对地址，不读请求的 Host 头；未设置时返回站内地址 |
+
+三个键都是集群一致键，`app.key` 与 `app.previous_keys` 在 `config show` 中显示为 `<redacted>`。短 key、非 base64 与只有 `previous_keys` 没有 `key` 在 `config check` 与启动时同样被拒绝，错误不回显输入。
+
+`app` namespace 由框架认领，应用自己的配置 section 不能再用 `app`。
+
+## 密钥派生
+
+每把主密钥用 BLAKE3 `derive_key` 按用途派生三份：AES-256-GCM 加密子密钥、BLAKE3 keyed hash 签名子密钥、4 字节密钥编号。主密钥不保留在内存里；加密与签名用不同子密钥，一种用途的输出不帮助伪造另一种。
+
+## 格式
+
+| 用途 | 输出 | 说明 |
+| --- | --- | --- |
+| `Crypto::encrypt*` | base64url（无填充）的 `版本 1 字节 + 密钥编号 4 字节 + nonce 12 字节 + 密文与 16 字节标签` | 版本与密钥编号进认证数据；nonce 每次随机 |
+| `Signer::sign_token` | `base64url(版本 1 字节 + 过期 unix 秒 8 字节大端 + JSON 载荷) . base64url(MAC)` | 只签不加密，持有者能读到载荷；MAC 覆盖 `purpose` 与整个 body |
+| `Signer::sign_url` | 原地址追加 `expires=<unix 秒>`（有 TTL 时）与 `signature=<base64url(MAC)>` | MAC 覆盖原样 path、按键值排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host |
+| `Cookies::add_signed` | `base64url(MAC).原值` | MAC 覆盖 cookie 名与值 |
+| `Cookies::add_private` | 与 `encrypt` 同格式 | 认证数据追加 cookie 名，密文挪到另一个名字下解不开 |
+
+MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`kxed signed token v1`、`kxed signed url v1`、`kxed signed cookie v1`），一种用途的签名不能拿去当另一种用。比较用常量时间。
+
+## 轮换
+
+签发与加密只用 `app.key`；验签按 `app.key`、`app.previous_keys` 顺序逐把尝试，解密按密文里的密钥编号选密钥。轮换步骤：
+
+1. 新 key 写进 `app.key`，旧 key 移进 `app.previous_keys`，全部进程滚动重启。
+2. 等旧 token、旧签名 URL 与旧 cookie 过期，或把需要长期保存的密文用新 key 重新加密。
+3. 从 `app.previous_keys` 删掉旧 key。删掉之后它签发与加密的内容一律验不过、解不开。
+
+## 失败语义
+
+| 来源 | HTTP | code |
+| --- | --- | --- |
+| 未配置 `app.key` | 500 | `app_key_missing` |
+| 签名无效、过期、用途不符或载荷类型不符（`SignatureError` 转 `AppErr`，`require_signature()`） | 403 | `invalid_signature` |
+| 解密失败（`CryptoError` 的 `Malformed`、`Invalid`、`Decode` 转 `AppErr`） | 400 | `decrypt_failed` |
+| 取系统随机数或序列化失败 | 500 | 无 |
+| 没装 `CookieLayer` 就用 `Cookies` | 500 | `cookies_unavailable` |
+
+`require_signature()` 挂在嵌套路由上时按 `OriginalUri` 校验，签名时写完整路径。
+
+## Cookies
+
+`Cookies` 是 handler 参数，读写都在请求内生效，写入由 `CookieLayer` 在响应时转成 `Set-Cookie`。`add` 系列未设置的属性取缺省 `Path=/`、`HttpOnly`、`SameSite=Lax`；`Secure` 由调用方按部署决定。`remove` 未写 `Path` 时按 `/` 删除。
+
+## fuzz
+
+`fuzz_entry::signed_token`（`fuzz` feature）是 fuzz target `app_signed_token` 的入口：验过的 token 用同一把 key 再签一次必须验回同一个载荷，任意输入都不 panic。`fuzz_entry::seeds` 产出合法 token 与签名 URL 各一个。

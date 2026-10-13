@@ -233,9 +233,11 @@
 - Livecell 上传交给 `UploadHandler` 的 `UploadRequest::content_type` 改为 host 按内容前 8 KiB 判定的类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），不再是浏览器申报的 `X-Kxed-Upload-Type`；`ObjectStoreUploads` 存下的类型随之变化。见 [livecell-upload-detected-type](docs/UPGRADING.md#livecell-upload-detected-type)。
 - `Sse::from_topic` 改为 async 并按频道规则授权，返回 `AppErr`，没有匹配规则的 topic 返回 403；`AppCtxPush::broadcast` 返回实现 `IntoFuture` 的 `Broadcast<E>`；Presence 控制帧新增 `SyncFrame::Disconnect`，与 `AppErr` 的 violations 同在 Fabric `HELLO_VERSION` 13 里，N>1 整批替换。见 [channel-rules](docs/UPGRADING.md#channel-rules)。
 - `kxed::logging::Logging` 不再实现 `Clone`，新增 `Logging::layer` 在 stdout 之外追加 tracing Layer。见 [logging-layer](docs/UPGRADING.md#logging-layer)。
+- 配置 namespace `app` 由框架认领（`app.key`、`app.previous_keys`、`app.url`），应用自己名为 `AppConfig`、未指定 namespace 的 section 与它冲突，启动失败。见 [app-namespace](docs/UPGRADING.md#app-namespace)。
 
 ### 新增
 
+- 应用级加解密与签名：`ctx.crypto()`（AES-256-GCM）、`ctx.signer()`（`sign_url`、`sign_token`、`verify_token`）、路由 layer `require_signature()`、handler 参数 `Cookies`（signed 与 private 变体），密钥来自 `app.key`，轮换用 `app.previous_keys`，绝对地址按 `app.url`；prelude 新增 `Cookie`、`Cookies`、`require_signature`；fuzz target `app_signed_token`。见 [SPEC 加密与签名](docs/SPEC.md#加密与签名)。
 - 错误上报：`App::report_errors`、`dont_report`、`report_sample` 与 `kxed::report::{ErrorReporter, ErrorEvent, ErrorSource}`，HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`）与 Event 订阅者失败经有界队列在专用线程上上报，队列写满时丢弃并计入 `kxed_error_report_dropped_total`；prelude 新增 `ErrorEvent`、`ErrorReporter`。见 [进程缺省行为](docs/CONFIGURATION.md#进程缺省行为)。
 - `RateLimiter` 增加 `peek`（只查不扣）、`hit(quota, key, cost)`（扣 cost 次，放不下时整笔不扣）与 `clear`（立即回到满额）及返回类型 `RateStatus`（`remaining`、`retry_after`、`ensure_remaining`），登录失败可按「先 peek，失败 hit，成功 clear」计数；`RateLimitError::Unavailable` 转成的 503 带 `Retry-After: 1`，与 HTTP 层一致。见 [Security README](plugins/security/README.md#handler-内按主体限流)。
 - 对象级授权：`kxed::access::Policy<R>` 与 `Decision`（`Allow`、`Deny`、`NotFound`、`Unavailable`），`App::policy::<R>(..)` 按资源类型登记、`App::gate_before(..)` 先于全部 Policy 判定，任何上下文用 `ctx.authorize(action, &resource)`（Deny 403、NotFound 404 `not_found`、Unavailable 503）、`ctx.can`、`ctx.inspect`；未登记的类型 500 `policy_missing`，同一类型登记两次 `start` 失败；prelude 新增 `Policy`、`Decision`、`Grants`。见 [对象级授权](docs/AUTH.md#对象级授权)。

@@ -236,6 +236,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::task` | 上下文与声明（`TaskCtx`、`MapCtx`、`ReduceCtx`、`NormalTask`、`MapTask`、`MapReduceTask`、`ChildKey`）、提交（`AppCtxTasks`、`Submit`、`RetryPolicy`、`IdempotencyKey`、`TaskPriority`、`TaskAffinity`、`CancellationToken`）、句柄与服务（`TaskHandle`、`TaskId`、`IntoTaskId`、`TaskStatus`、`TaskOutcome`、`TaskOutputError`、`TaskService`、死信类型与游标 `DeadLetterCursor`）、Cron（`CronSchedule`、`IntoCronSchedule`、`CronHandle` 等）与各自的错误，子模块 `storage` |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
 | `kxed::grpc`（feature） | `ctx`、`status` |
+| `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature` 等，见[加密与签名](#加密与签名) |
 | 其他 | `logging`、`plugin`、`plugins`、`access`、`audit`、`tokio`，`testing`（feature） |
 
 `task`、`event`、`resident`、`dispatch` 既是属性宏也是模块，两者分属宏与类型命名空间，`#[task]` 与 `kxed::task::TaskService` 互不影响。Plugin、capability 标记、settings 与注册 SPI（`TaskPlugin`、`TaskSettings` 等）不在 facade 上，自定义 assembly 直接依赖对应 capability crate。
@@ -246,8 +247,8 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 |---|---|
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
 | 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
-| 匿名引入的 trait | `AppCtxAccess`、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `cache`、`http-client`、`i18n`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`） |
-| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
+| 匿名引入的 trait | `AppCtxAccess`、`AppCtxCrypto`（`ctx.crypto()`、`ctx.signer()`）、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `cache`、`http-client`、`i18n`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`） |
+| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::crypto` 的 `Cookies`、`Cookie` 与 `require_signature`（校验签名 URL 的 layer），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
 
 匿名引入的 trait 只引入方法，trait 名字不进入用户命名空间；同名的 `CallFailure` derive 在宏命名空间里，`#[derive(CallFailure)]` 可以直接写。feature 下取句柄的方法在未注册对应 plugin 时返回 500 `state_missing`。表格由 `docs-check` 按 `crates/kxed/src/prelude.rs` 逐名核对。
 
@@ -841,6 +842,24 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 | multipart `kxed::http::extract::Multipart` | `multipart` | 总量受 `max_body_bytes` 约束，超限 413 并关闭连接；上传节奏受 `body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时 |
 | OpenTelemetry `telemetry.*` | `otel` | 经 OTLP/HTTP 导出 traces、logs 与 `http.server.request.duration`、`http.server.active_requests`；OTLP 只导出这两项指标，`kxed_*` 与应用指标仍走 `/metrics`，由 Collector 的 prometheus receiver 抓取；Event、Resident 与 Task 跨进程传播 trace context，见第 14 节 |
 | 请求体校验 `kxed::http::extract::Valid` | `validate` | 校验失败 422，code `validation_failed`，字段错误在 `fields`，规则 code 与参数在 `violations`，Rejection 是 `ValidationRejection`；应用直接依赖同版本 `garde` |
+
+#### 加密与签名
+
+`ctx.crypto()?` 返回 `Crypto`（AES-256-GCM，`encrypt`、`encrypt_string`、`encrypt_json` 与对应的 `decrypt*`，输出 base64url）。`ctx.signer()?` 返回 `Signer`：
+
+- `sign_url(path_and_query, Option<Duration>)` 签发 URL，`verify_url(path, query)` 校验。
+- `sign_token(purpose, &payload, ttl)` 签发 token，`verify_token::<T>(purpose, token)` 校验。
+
+签名只防篡改不保密。签发与加密只用 `app.key`；验签与解密同时接受 `app.previous_keys`。URL 签名覆盖原样 path、排序后的解码 query 与 `expires`，不覆盖 Host，绝对地址按 `app.url` 拼接。
+
+`require_signature()` 是路由 layer，校验请求的原始 URI。`Cookies` extractor 提供 `add`、`remove`、`get` 及其 signed、private 变体，未写的属性缺省为 `Path=/`、`HttpOnly`、`SameSite=Lax`；写入由框架 HTTP pipeline 的 `CookieLayer` 转成 `Set-Cookie`。格式、密钥派生与轮换见 [crypto README](../crates/core/src/crypto/README.md)。
+
+| 来源 | HTTP 状态 | code |
+|---|---|---|
+| `SignatureError` 的 `Invalid`、`Expired`、`Payload`，以及 `require_signature()` 拒绝；不区分是哪一种 | 403 | `invalid_signature` |
+| `CryptoError` 的 `Malformed`、`Invalid`、`Decode` | 400 | `decrypt_failed` |
+| 未配置 `app.key` 时调用 `ctx.crypto()`、`ctx.signer()`、`add_signed`、`add_private`，或请求经过 `require_signature()` | 500 | `app_key_missing` |
+| `Cookies` 所在的 Router 没有经过 `CookieLayer` | 500 | `cookies_unavailable` |
 
 #### gRPC
 

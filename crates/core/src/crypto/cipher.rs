@@ -1,0 +1,179 @@
+use super::key::{AppKey, Keyring, KEY_ID_BYTES};
+use crate::{AppErr, StatusCode};
+use aes_gcm::aead::{Aead, Nonce, Payload};
+use aes_gcm::Aes256Gcm;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use std::fmt;
+
+const VERSION: u8 = 1;
+const NONCE_BYTES: usize = 12;
+const HEADER_BYTES: usize = 1 + KEY_ID_BYTES;
+const TAG_BYTES: usize = 16;
+
+/// 应用级对称加密：AES-256-GCM，输出 base64url（版本、密钥编号、随机 nonce、密文与认证标签）。
+/// 只用当前 `app.key` 加密；解密按密钥编号在当前与 `app.previous_keys` 中找，轮换期间旧密文仍可读。
+#[derive(Clone, Debug)]
+pub struct Crypto {
+    keys: Keyring,
+}
+
+/// 解密失败不区分密钥不对与内容被改，调用方不能据此试探密钥。
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum CryptoError {
+    /// 不是本框架输出的格式：base64、版本或长度不对。
+    Malformed,
+    /// 没有一把已配置的密钥能通过认证：被篡改、绑定的上下文不同，或加密它的密钥已移出配置。
+    Invalid,
+    /// 认证通过，但明文不能按请求的类型解码。
+    Decode(String),
+    /// 序列化明文失败。
+    Encode(String),
+    /// 取不到系统随机数。
+    Random,
+}
+
+impl fmt::Display for CryptoError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Malformed => formatter.write_str("encrypted payload is malformed"),
+            Self::Invalid => formatter.write_str("encrypted payload failed authentication"),
+            Self::Decode(error) => {
+                write!(formatter, "decrypted payload cannot be decoded: {error}")
+            }
+            Self::Encode(error) => write!(formatter, "payload cannot be encoded: {error}"),
+            Self::Random => formatter.write_str("system random number generator is unavailable"),
+        }
+    }
+}
+
+impl std::error::Error for CryptoError {}
+
+/// 解密的是外部送来的字节，失败是请求错误：400、code `decrypt_failed`；加密侧的失败是服务端故障：500。
+impl From<CryptoError> for AppErr {
+    #[track_caller]
+    fn from(error: CryptoError) -> Self {
+        match error {
+            CryptoError::Malformed | CryptoError::Invalid | CryptoError::Decode(_) => {
+                AppErr::new(StatusCode::BAD_REQUEST, "invalid encrypted payload")
+                    .with_code("decrypt_failed")
+            }
+            CryptoError::Encode(_) | CryptoError::Random => AppErr::internal(error),
+        }
+    }
+}
+
+impl Crypto {
+    pub fn new(key: AppKey) -> Self {
+        Self {
+            keys: Keyring::new(key, None),
+        }
+    }
+
+    /// 追加一把只用于解密的旧密钥，对应配置 `app.previous_keys`。
+    #[must_use]
+    pub fn with_previous(self, key: AppKey) -> Self {
+        Self {
+            keys: self.keys.with_previous(key),
+        }
+    }
+
+    pub(super) fn from_keyring(keys: Keyring) -> Self {
+        Self { keys }
+    }
+
+    pub fn encrypt(&self, plaintext: &[u8]) -> Result<String, CryptoError> {
+        self.seal(plaintext, b"")
+    }
+
+    pub fn decrypt(&self, token: &str) -> Result<Vec<u8>, CryptoError> {
+        self.open(token, b"")
+    }
+
+    pub fn encrypt_string(&self, plaintext: &str) -> Result<String, CryptoError> {
+        self.encrypt(plaintext.as_bytes())
+    }
+
+    pub fn decrypt_string(&self, token: &str) -> Result<String, CryptoError> {
+        String::from_utf8(self.decrypt(token)?)
+            .map_err(|error| CryptoError::Decode(error.to_string()))
+    }
+
+    pub fn encrypt_json<T: Serialize + ?Sized>(&self, value: &T) -> Result<String, CryptoError> {
+        let plaintext =
+            serde_json::to_vec(value).map_err(|error| CryptoError::Encode(error.to_string()))?;
+        self.encrypt(&plaintext)
+    }
+
+    pub fn decrypt_json<T: DeserializeOwned>(&self, token: &str) -> Result<T, CryptoError> {
+        serde_json::from_slice(&self.decrypt(token)?)
+            .map_err(|error| CryptoError::Decode(error.to_string()))
+    }
+
+    /// `context` 进认证数据不进密文：同一明文换一个上下文（例如另一个 cookie 名）就解不开。
+    pub(super) fn seal(&self, plaintext: &[u8], context: &[u8]) -> Result<String, CryptoError> {
+        let key = self.keys.current();
+        let mut nonce = [0; NONCE_BYTES];
+        getrandom::fill(&mut nonce).map_err(|_| CryptoError::Random)?;
+        let header = header(key);
+        let aad = associated_data(&header, context);
+        let payload = Payload {
+            msg: plaintext,
+            aad: &aad,
+        };
+        let ciphertext = key
+            .cipher()
+            .encrypt(&Nonce::<Aes256Gcm>::from(nonce), payload)
+            .map_err(|_| CryptoError::Encode("plaintext is too long".to_owned()))?;
+        let mut sealed = Vec::with_capacity(HEADER_BYTES + NONCE_BYTES + ciphertext.len());
+        sealed.extend_from_slice(&header);
+        sealed.extend_from_slice(&nonce);
+        sealed.extend(ciphertext);
+        Ok(URL_SAFE_NO_PAD.encode(sealed))
+    }
+
+    pub(super) fn open(&self, token: &str, context: &[u8]) -> Result<Vec<u8>, CryptoError> {
+        let bytes = URL_SAFE_NO_PAD
+            .decode(token)
+            .map_err(|_| CryptoError::Malformed)?;
+        if bytes.len() < HEADER_BYTES + NONCE_BYTES + TAG_BYTES || bytes[0] != VERSION {
+            return Err(CryptoError::Malformed);
+        }
+        let (header, rest) = bytes.split_at(HEADER_BYTES);
+        let (nonce, ciphertext) = rest.split_at(NONCE_BYTES);
+        let nonce = Nonce::<Aes256Gcm>::try_from(nonce).map_err(|_| CryptoError::Malformed)?;
+        let aad = associated_data(header, context);
+        // 4 字节编号可能撞车，编号相同的密钥逐把尝试。
+        self.keys
+            .all()
+            .filter(|key| key.id()[..] == header[1..])
+            .find_map(|key| {
+                key.cipher()
+                    .decrypt(
+                        &nonce,
+                        Payload {
+                            msg: ciphertext,
+                            aad: &aad,
+                        },
+                    )
+                    .ok()
+            })
+            .ok_or(CryptoError::Invalid)
+    }
+}
+
+fn header(key: &AppKey) -> [u8; HEADER_BYTES] {
+    let mut header = [VERSION; HEADER_BYTES];
+    header[1..].copy_from_slice(&key.id());
+    header
+}
+
+fn associated_data(header: &[u8], context: &[u8]) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(header.len() + context.len());
+    aad.extend_from_slice(header);
+    aad.extend_from_slice(context);
+    aad
+}

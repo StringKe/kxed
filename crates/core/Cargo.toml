@@ -10,20 +10,26 @@ readme = "README.md"
 
 [features]
 default = []
+fuzz = []
 multipart = ["axum/multipart", "dep:infer"]
 sea-orm = ["dep:sea-orm"]
 testing = ["dep:http-body"]
 validate = ["dep:garde"]
 
 [dependencies]
+aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
 axum = { workspace = true, features = ["ws", "json", "form", "query", "original-uri"] }
 base64 = { workspace = true, default-features = true }
 bitflags = "2"
+blake3 = { workspace = true }
 bytes = { workspace = true, default-features = true, features = ["serde"] }
+cookie = { version = "0.18.2", default-features = false, features = ["percent-encode"] }
 dotenvy = "0.15"
 config = { version = "0.15", default-features = false, features = ["toml"] }
+form_urlencoded = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }
 garde = { workspace = true, default-features = true, optional = true }
+getrandom = "0.4.3"
 humantime = { workspace = true, default-features = true }
 http-body = { workspace = true, default-features = true, optional = true }
 infer = { version = "0.22", default-features = false, optional = true }

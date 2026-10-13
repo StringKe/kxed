@@ -13,6 +13,7 @@ pub type Entry = fn(&[u8]) -> bool;
 
 pub const TARGETS: &[(&str, Entry)] = &[
     ("app_err_wire", wire::app_err_wire),
+    ("app_signed_token", kxed_core::crypto::fuzz_entry::signed_token),
     ("canonical_path", edge::canonical_path),
     ("channel_request", kxed::fuzz_entry::channel_request),
     ("config_values", text::config_values),
@@ -92,5 +93,10 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     seeds.extend(edge::seeds());
     seeds.extend(session::seeds());
     seeds.extend(sdui::seeds());
+    seeds.extend(
+        kxed_core::crypto::fuzz_entry::seeds()
+            .into_iter()
+            .map(|seed| ("app_signed_token", seed)),
+    );
     seeds
 }
