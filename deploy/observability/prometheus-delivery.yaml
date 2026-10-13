@@ -66,3 +66,23 @@ groups:
         annotations:
           summary: kxed moved Tasks to the dead letters
           description: At least one Task exhausted its retries or failed with a settled error in the last ten minutes and was kept as a dead letter; durable Event deliveries are Tasks named kxed.event.durable. List them with TaskService::dead_letters, whose failure field gives the error code and message, naming the subscriber and Event for durable deliveries. Fix the cause, then replay with TaskService::requeue_dead or drop them with purge_dead.
+
+      # 等待从记录可执行的时刻算到 attempt 开始执行，持久任务跨进程领取也计入；按 job 与队列汇总全部进程。
+      - alert: KxedTaskQueueWaitHigh
+        expr: histogram_quantile(0.95, sum by (job, queue, le) (rate(kxed_task_queue_wait_seconds_bucket[5m]))) > 60
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed Tasks wait more than a minute before they start
+          description: For ten minutes the 95th percentile of the time Tasks in this queue waited between becoming runnable and starting to execute was above 60 seconds, so work submitted now runs late. The name label of kxed_task_queue_wait_seconds tells which declarations wait. Check whether the queue is paused (task queue list), raise its concurrency with TaskService::set_queue_concurrency or tasks.queues, add processes that consume the queue, or move slow declarations to their own queue.
+
+      # 本进程已领取或已接纳、等待执行名额的任务；持久存储里尚未领取的积压用 TaskService::backlog 看。
+      - alert: KxedTaskReadyBacklogGrowing
+        expr: min_over_time(kxed_task_ready_items[30m]) > 0 and delta(kxed_task_ready_items[30m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: kxed keeps a growing queue of Tasks waiting to execute
+          description: The ready queue of this process has not been empty for thirty minutes and is longer than it was thirty minutes earlier, continuously for fifteen minutes, so Tasks arrive faster than this process runs them. kxed_task_ready_items counts Tasks admitted or claimed by this process that wait for an execution slot; Tasks still unclaimed in shared storage are counted by TaskService::backlog and the task list command. Compare kxed_task_running with tasks.concurrency, look for slow handlers in kxed_task_duration_seconds, and add processes or concurrency.

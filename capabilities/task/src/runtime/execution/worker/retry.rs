@@ -86,6 +86,7 @@ fn retry(
         return Some(());
     }
     work.attempt += 1;
+    work.trace.retry_at(due);
     if entry.put_retry(work) {
         shared.push_retry(due, entry);
     }

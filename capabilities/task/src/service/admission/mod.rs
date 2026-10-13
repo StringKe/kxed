@@ -68,7 +68,7 @@ impl TaskService {
                         durable: None,
                         attempt: 0,
                         actor,
-                        trace: crate::runtime::RunTrace::submitted(),
+                        trace: crate::runtime::RunTrace::submitted(timing.due),
                     },
                     admission_deadline,
                 )

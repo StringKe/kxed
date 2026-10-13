@@ -83,6 +83,7 @@ impl TaskMetrics {
         }
         self.render_counters(&mut output);
         self.duration.render(&mut output);
+        self.queue_wait.render(&mut output);
         output
     }
 

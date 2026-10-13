@@ -118,7 +118,8 @@ impl Job {
         let admission = record.admission;
         let declaration = admission.task_type;
         let actor = admission.actor;
-        let trace = crate::runtime::RunTrace::claimed(admission.trace, &token);
+        let trace =
+            crate::runtime::RunTrace::claimed(admission.trace, &token, admission.due_unix_millis);
         let Interpreted {
             target,
             mut envelope,
@@ -167,9 +168,10 @@ impl Job {
             return match result {
                 Ok(Ok(true)) => {
                     let mode = envelope.mode;
+                    let elapsed = claimed_at.elapsed();
                     shared
                         .metrics
-                        .record_settled(mode, status, claimed_at.elapsed());
+                        .record_settled(target.identity, mode, status, elapsed);
                     crate::durable::report_settled(target.identity, status, false);
                     tracing::warn!(task_id = %admission.id, attempt = envelope.attempt, "durable Task exhausted its takeovers after repeated owner loss and is settled as Lost");
                     Ok(Ran::Settled)
@@ -184,7 +186,7 @@ impl Job {
             };
         }
         if envelope.mode != TaskMode::Normal {
-            let span = trace.run_span();
+            let span = trace.run_span(target.identity, admission.id, envelope.attempt);
             return super::graph::run(
                 shared,
                 target,

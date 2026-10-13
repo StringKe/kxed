@@ -136,7 +136,7 @@ SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的
 
 ## trace
 
-`storage::TaskAdmission.trace` 记下提交时的 trace 上下文，SQL 存在可空列 `trace_parent`，Redis 存在记录的 `trace` 字段。执行端建 `task.run` span，以提交时的上下文为父节点，并以 follows-from 关联本次领取的 `task.claim` span；远端执行帧带上协调者 `task.run` 的上下文，接收端以它为父节点建同名 span。facade 未安装 trace 导出时只建本地 span，不传播上下文。
+`storage::TaskAdmission.trace` 记下提交时的 trace 上下文，SQL 存在可空列 `trace_parent`，Redis 存在记录的 `trace` 字段。执行端建 `task.run` span，并在其下建带 `task`、`task_id`、`attempt` 字段的 `task.attempt` span，handler 的日志都带这三个字段，以提交时的上下文为父节点，并以 follows-from 关联本次领取的 `task.claim` span；远端执行帧带上协调者 `task.run` 的上下文，接收端以它为父节点建同名 span。facade 未安装 trace 导出时只建本地 span，不传播上下文。
 
 ## 控制期限与轮询间隔
 

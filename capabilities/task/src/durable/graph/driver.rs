@@ -55,6 +55,7 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
                     let limit = settings.control_deadline();
                     if finishes.won(won, store, id, (status, &wire), limit).await {
                         root.shared.metrics.record_settled(
+                            root.target.identity,
                             root.envelope.mode,
                             status,
                             started.elapsed(),

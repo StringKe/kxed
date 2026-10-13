@@ -7,7 +7,7 @@
 | [`prometheus-rules.yaml`](prometheus-rules.yaml) | 三十二条 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event payload 解码拒绝、HTTP session 持续容量淘汰与 session record 超限 |
 | [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十六条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、Fly 登录额度满额、共享限流后端失败、数据库连接池占满、数据库归还检查失败、数据库连接池接近上限、数据库语句变慢、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
 | [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十五条服务质量、版本与进程内数据告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、session store 只在本进程、cache 只在本进程、限流按进程计数、Task 记录不可读被结算、Task 存储时钟跳变和进程日志丢行 |
-| [`prometheus-delivery.yaml`](prometheus-delivery.yaml)（group `kxed-delivery`） | 七条投递缺失告警 | 普通 emit 跳过 durable 订阅者、没有声明认领的未结束 Task 记录、SSE 慢订阅者持续丢帧、停机时流式 gRPC 被取消、启动对账取消了 `App::cron` 计划、`App::cron` 对账失败、Task 或 durable Event 投递进入死信 |
+| [`prometheus-delivery.yaml`](prometheus-delivery.yaml)（group `kxed-delivery`） | 九条投递缺失与投递延迟告警 | 普通 emit 跳过 durable 订阅者、没有声明认领的未结束 Task 记录、SSE 慢订阅者持续丢帧、停机时流式 gRPC 被取消、启动对账取消了 `App::cron` 计划、`App::cron` 对账失败、Task 或 durable Event 投递进入死信、Task 队列等待过长、进程内待执行队列持续增长 |
 
 `tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证。安装前还要使用与生产 Prometheus 相同版本验证并加载：
 
@@ -26,7 +26,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 | [`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) | readiness、Task 存储错误、mesh 认证与 seed、quorum 欠配与 Livecell 转发 |
 | [`prometheus-fabric.test.yaml`](prometheus-fabric.test.yaml) | 成员下降、full-mesh session 不一致、Busy 比与 inbound drop |
 | [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十五条 |
-| [`prometheus-delivery.test.yaml`](prometheus-delivery.test.yaml) | `kxed-delivery` 组的全部七条 |
+| [`prometheus-delivery.test.yaml`](prometheus-delivery.test.yaml) | `kxed-delivery` 组的全部九条 |
 | [`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) | admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝 |
 | [`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) | Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿 |
 | [`prometheus-dependency.test.yaml`](prometheus-dependency.test.yaml) | 数据库归还检查、search 积压统计停滞、Livecell 上传失败与上传存储按进程分裂、共享限流后端、Fly 登录额度满额、Presence admission 与 listener 错误 |
@@ -138,6 +138,8 @@ receivers:
 63. `KxedTaskDeadLettered`：最近 10 分钟有 Task 重试用尽或以结局已定的错误失败，进入死信（`kxed_task_terminal_total{status="dead"}`）。durable Event 的投递是名为 `kxed.event.durable` 的 Task，同样计入。用 `TaskService::dead_letters` 列出死信，每条的 `failure` 给出最后一次失败的 code 与文本，durable 投递的文本写明订阅者与 Event 名；按 code 修好原因（code 含义见 [SPEC 第 7.9 节](../../docs/SPEC.md#79-event) 与第 12.1 节）后用 `requeue_dead` 重放，确认作废的用 `purge_dead` 删除。
 64. `KxedDatabasePoolNearLimit`：业务代码借出的连接连续 10 分钟不低于 `database.max_connections` 的九成（`kxed_database_pool_connections{state="in_use"}` 比 `kxed_database_pool_max_connections`，由健康探测每个周期采样一次）。再往上就是 `KxedDatabasePoolExhausted`。按 `kxed_database_query_duration_seconds` 的 `kind` 与慢语句日志找出长时间占着连接的语句与事务，再在服务端上限内调高连接数或扩容。
 65. `KxedDatabaseSlowQueries`：某一类语句（`kind`）的平均耗时连续 10 分钟超过 1 秒，每秒不到 0.05 条的类别不参与。设置 `database.slow_statement_threshold` 让超过阈值的语句进日志（target `sqlx::query`，不带绑定参数），再查缺失的索引、锁等待与数据库负载。
+66. `KxedTaskQueueWaitHigh`：某个队列的 Task 从可以执行到开始执行的等待，p95 连续 10 分钟超过 60 秒（`kxed_task_queue_wait_seconds`，按 `job` 与 `queue` 汇总全部进程）。等待从记录可执行的时刻算起：立即提交是接纳时刻，延迟提交与重试是到期时刻，持久任务由别的进程领取时按存储记下的时刻计算。`name` 标签指出是哪些声明在等。先用 `task queue list` 看队列是否被暂停，再看 `kxed_task_running` 是否顶到并发上限；用 `TaskService::set_queue_concurrency` 或 `tasks.queues` 调高并发、增加领取这个队列的进程，或把慢的声明移到单独的队列。
+67. `KxedTaskReadyBacklogGrowing`：某个进程的待执行队列 30 分钟内没有清空过、比 30 分钟前更长，并且持续 15 分钟（`kxed_task_ready_items`）。这个 gauge 只数本进程已接纳或已领取、在等执行名额的 Task；共享存储里还没被领取的积压用 `TaskService::backlog()` 或 `task list` 查看，按声明设阈值的写法见 [`examples/task-queues`](../../examples/task-queues/README.md#积压告警)。对照 `kxed_task_running` 与 `tasks.concurrency`，在 `kxed_task_duration_seconds` 里按 `name` 找变慢的声明，再增加进程或并发。
 
 这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
 
@@ -190,6 +192,6 @@ service:
 
 ## Dashboard
 
-[`grafana-kxed.json`](grafana-kxed.json) 是 Grafana dashboard JSON model，按七个分区排列：Build（每个进程的 `kxed_build_info`）、Readiness（`kxed_ready` 与 `kxed_plugin_ready`）、HTTP（按 class 的请求速率、5xx 与放弃比例、admission 拒绝与 handler 超时、在途请求、按 route 的 p50/p95/p99）、Task（存储错误、队列、按 mode 与 status 的 p95 耗时）、Fabric（活节点与 session、按目的地的 Busy 比、inbound drop、HELLO 版本与 wire 形状）、Placement 与 Resident（degraded 原因、放置 readiness、调用重试比）和 Event 与 topic（按 Event 名字的丢弃、topic 部分投递）。告警里的比例面板与对应规则用同一个表达式。
+[`grafana-kxed.json`](grafana-kxed.json) 是 Grafana dashboard JSON model，按七个分区排列：Build（每个进程的 `kxed_build_info`）、Readiness（`kxed_ready` 与 `kxed_plugin_ready`）、HTTP（按 class 的请求速率、5xx 与放弃比例、admission 拒绝与 handler 超时、在途请求、按 route 的 p50/p95/p99）、Task（存储错误、队列、按 mode 与 status 的 p95 耗时、按队列的 p95 等待）、Fabric（活节点与 session、按目的地的 Busy 比、inbound drop、HELLO 版本与 wire 形状）、Placement 与 Resident（degraded 原因、放置 readiness、调用重试比）和 Event 与 topic（按 Event 名字的丢弃、topic 部分投递）。告警里的比例面板与对应规则用同一个表达式。
 
 导入：Grafana 的 Dashboards -> New -> Import 上传该文件，在 `DS_PROMETHEUS` 输入里选抓取 kxed 的 Prometheus 数据源。两个模板变量 `job` 与 `instance` 从 `kxed_ready` 的标签取值，默认全选；抓取配置按上文保留唯一 `instance` 与共享 `job` 时变量才有意义。dashboard 只引用框架的 `kxed_*` 指标，plugin 自己的指标（session、search、livecell 等）按需另建面板。`tests/deploy/container-smoke.sh` 对真实进程抓取 `/metrics`，断言 dashboard 与 `prometheus-service.yaml` 引用的每个框架指标都有 `# TYPE` 行，指标改名时该检查失败。

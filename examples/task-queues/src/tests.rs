@@ -1,8 +1,9 @@
+use super::backlog::{ReportBacklogHigh, WatchReportBacklog};
 use super::jobs::{ChargeCard, ExportReport, DAILY_SALES, MONTHLY_LEDGER};
 use super::orders::OrderPlaced;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::task::{TaskId, TaskSpec, TaskStatus};
+use kxed::task::{TaskId, TaskService, TaskSpec, TaskStatus};
 use kxed::testing::{CommandOutcome, TestApp, EVENT_LIMIT};
 use std::path::PathBuf;
 
@@ -223,6 +224,34 @@ async fn an_urgent_report_runs_in_its_queue() {
         TaskStatus::Succeeded
     );
     app.shutdown().await.unwrap();
+}
+
+/// `reports` 队列暂停时提交两份报表，它们留在共享存储里等待领取；阈值为 1 的积压检查读到 2 条，发布一条 `ReportBacklogHigh`。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn a_report_backlog_over_its_limit_publishes_an_event() {
+    let storage = Storage::new("backlog");
+    let app = start_on(&storage.url()).await;
+    let tasks = app.require_state::<TaskService>().unwrap();
+    tasks.pause_queue("reports").await.unwrap();
+    for name in ["weekly", "quarterly"] {
+        submitted(&app, &format!("/reports/{name}")).await;
+    }
+    let watch = tasks.submit(WatchReportBacklog { limit: 1 }).await.unwrap();
+    assert_eq!(
+        settle::<WatchReportBacklog>(&app, watch.id()).await,
+        TaskStatus::Succeeded
+    );
+    app.wait_until("ReportBacklogHigh is published", |app| {
+        !app.emitted::<ReportBacklogHigh>().is_empty()
+    })
+    .await;
+    let alerts = app.emitted::<ReportBacklogHigh>();
+    app.shutdown().await.unwrap();
+    let alerts: Vec<(u64, u64)> = alerts
+        .into_iter()
+        .map(|alert| (alert.queued, alert.limit))
+        .collect();
+    assert_eq!(alerts, [(2, 1)]);
 }
 
 /// 扣款 handler 提交一条 `ChargeCard`，输入里是路径上的订单号；断言提交本身，不靠副作用。

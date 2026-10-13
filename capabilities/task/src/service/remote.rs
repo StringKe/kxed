@@ -80,7 +80,11 @@ impl TaskService {
         let context = remote_context(&request, token.clone(), shared.app.clone());
         let guard = CancelOnDrop(token);
         let budget = remote_budget(&request, shared.settings.remote_execute_deadline);
-        let span = crate::runtime::RunTrace::remote(request.trace).run_span();
+        let span = crate::runtime::RunTrace::remote(request.trace).run_span(
+            &request.identity,
+            request.task_id,
+            request.attempt,
+        );
         let execution = run_isolated(
             &shared,
             RemoteExecution {

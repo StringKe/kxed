@@ -177,3 +177,59 @@ tests:
       - eval_time: 20m
         alertname: KxedTaskDeadLettered
         exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="1"}'
+        values: '0x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="60"}'
+        values: '0x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="300"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-1",queue="reports",name="ExportReport",le="+Inf"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="1"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="60"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="300"}'
+        values: '0+10x30'
+      - series: 'kxed_task_queue_wait_seconds_bucket{job="kxed",instance="app-2",queue="default",name="ChargeCard",le="+Inf"}'
+        values: '0+10x30'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedTaskQueueWaitHigh
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedTaskQueueWaitHigh
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              queue: reports
+              severity: warning
+            exp_annotations:
+              summary: kxed Tasks wait more than a minute before they start
+              description: For ten minutes the 95th percentile of the time Tasks in this queue waited between becoming runnable and starting to execute was above 60 seconds, so work submitted now runs late. The name label of kxed_task_queue_wait_seconds tells which declarations wait. Check whether the queue is paused (task queue list), raise its concurrency with TaskService::set_queue_concurrency or tasks.queues, add processes that consume the queue, or move slow declarations to their own queue.
+
+  - interval: 1m
+    input_series:
+      - series: 'kxed_task_ready_items{job="kxed",instance="app-1"}'
+        values: '0+2x60'
+      - series: 'kxed_task_ready_items{job="kxed",instance="app-2"}'
+        values: '5x60'
+      - series: 'kxed_task_ready_items{job="kxed",instance="app-3"}'
+        values: '0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0'
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: KxedTaskReadyBacklogGrowing
+        exp_alerts: []
+      - eval_time: 55m
+        alertname: KxedTaskReadyBacklogGrowing
+        exp_alerts:
+          - exp_labels:
+              job: kxed
+              instance: app-1
+              severity: warning
+            exp_annotations:
+              summary: kxed keeps a growing queue of Tasks waiting to execute
+              description: The ready queue of this process has not been empty for thirty minutes and is longer than it was thirty minutes earlier, continuously for fifteen minutes, so Tasks arrive faster than this process runs them. kxed_task_ready_items counts Tasks admitted or claimed by this process that wait for an execution slot; Tasks still unclaimed in shared storage are counted by TaskService::backlog and the task list command. Compare kxed_task_running with tasks.concurrency, look for slow handlers in kxed_task_duration_seconds, and add processes or concurrency.

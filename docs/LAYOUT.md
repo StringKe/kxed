@@ -127,7 +127,7 @@ examples/                  可运行普通 backend
   resident-sql/            Resident 状态存在 SQL，激活 fence 条件写
   result-dispatch/         #[dispatch] 跨进程调用、错误 code 与重发判断
   search/                  Search 建索引、outbox 同步、查询回表与引擎切换
-  task-queues/             Task 优先级、队列隔离、死信运维路由与 .within 下单事务，Task 存储沿用文件 SQLite 业务库
+  task-queues/             Task 优先级、队列隔离、死信运维路由与 .within 下单事务，Task 存储沿用文件 SQLite 业务库，每分钟按积压阈值发布业务事件的命名 Cron
 
 benchmark/                 唯一性能、容量和多进程行为资产
   README.md                release gate、环境和复现命令
@@ -279,7 +279,7 @@ capabilities/task/src/
   host/                    宿主注入的执行路由、跨进程控制与 Cron 放置 SPI
   identity/                TaskId、ChildKey、TaskAffinity 与 kind 派生
   idempotency/             idempotency fingerprint 与 reservation
-  metrics/                 kxed_task_* families、耗时直方图、label 与渲染
+  metrics/                 kxed_task_* families、按标签分组的直方图（耗时与队列等待）、label 与渲染
   options/                 crate 内的提交选项、RetryPolicy 两档、IdempotencyKey 与 Cron 计划身份
   registry/                registration error 与 child graph registry
   runtime/                 engine、queues、deadline、cron owner 与 graph 记账
@@ -470,7 +470,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 - `resident-sql` 证明 Resident 状态落在 SQL 时用激活 fence 拒绝前任 owner 的迟到写入；
 - `result-dispatch` 用网关与 worker 两个真实进程证明 `#[dispatch]` 跨进程执行、业务错误原样返回与框架错误 code；
 - `search` 证明 Search 内存引擎与数据库引擎的建索引、outbox 同步、过滤查询与重启后重新导入；
-- `task-queues` 用文件 SQLite 业务库上的完整应用证明 `.within` 下单事务里的扣款 Task 与事件同成同败，死信经受保护的运维路由列出、重放与清理，以及 `reports` 队列与单次提交优先级；Task 存储沿用业务库。
+- `task-queues` 用文件 SQLite 业务库上的完整应用证明 `.within` 下单事务里的扣款 Task 与事件同成同败，死信经受保护的运维路由列出、重放与清理，以及 `reports` 队列与单次提交优先级、用 `backlog()` 按声明阈值发布 `ReportBacklogHigh` 的命名 Cron；Task 存储沿用业务库。
 
 `livecell-foundation/src/pages/` 归集通用 SDUI 演示页面，`admin/` 组合 Fly Panel，`notes/` 拥有 Resource 与业务 service。benchmark 的每个 binary 使用 `src/bin/<target>/main.rs` 作为入口，相关实现与测试位于同一目录；Cargo target 名称与内部业务模块身份保持独立。
 

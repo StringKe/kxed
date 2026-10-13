@@ -8,6 +8,7 @@
 |---|---|---|
 | `ChargeCard` | `dead_letter`、`priority = "high"`，默认队列 | 扣款。模拟网关下线时返回业务错误，不重试，直接进入 `Dead` |
 | `ExportReport` | `queue = "reports"`、`priority = "low"` | 报表导出。`reports` 队列有自己的并发名额，名额用尽不影响扣款 |
+| `WatchReportBacklog` | 默认队列，按命名 Cron 每分钟执行 | 积压检查。`reports` 队列等待领取的报表超过阈值时发布 `ReportBacklogHigh`，见下文「积压告警」 |
 
 声明里写了 `queue = "reports"`，这个队列就自动存在，不用配置；并发缺省取 `tasks.queues.default_concurrency`，没设时与进程的 Task 并发相同。要给它单独限额，在配置文件 `tasks` 段写 `[queues.reports] concurrency = 2`，或设 `KXED__TASKS__QUEUES__REPORTS__CONCURRENCY=2`。`POST /reports/{name}?urgent=true` 用 `ctx.submit(task).priority(TaskPriority::High)` 只抬升这一次提交，声明上的 `low` 不变。
 
@@ -18,6 +19,14 @@
 ## 下单与业务事务
 
 `POST /orders/{order}` 在 `ctx.db()?.begin_write()` 开的事务里用订单实体的 `ActiveModel` 写一行，再用 `ctx.submit(ChargeCard { order }).within(&txn)` 提交扣款、`ctx.emit(OrderPlaced { order }).within(&txn)` 发布事件，最后提交事务；写法在 [src/orders.rs](src/orders.rs)。事务回滚时扣款 Task 与事件都不存在，提交后扣款才被领取执行，`OrderPlaced` 的订阅者也在提交后才执行。`orders` 表由启动迁移按实体建出。`.within` 的规则见 [教程「事件」](../../docs/guide/07-events.md) 与 [教程「后台任务」](../../docs/guide/04-tasks.md)。
+
+## 积压告警
+
+`App::cron_named("report-backlog", "0 * * * * *", WatchReportBacklog { limit: 100 })` 每分钟执行一次积压检查，写法在 [src/backlog.rs](src/backlog.rs)。handler 用 `ctx.require_state::<TaskService>()?.backlog().await?` 读共享存储里每个声明未结束的记录数，取 `ExportReport` 一行的 `queued`（已到期、等待领取），超过输入里的 `limit` 就 `ctx.emit(ReportBacklogHigh { queued, limit })`。阈值写在计划的输入里，改阈值就是改这一行计划，下次启动按名字替换；通知值班、扩容或暂停上游提交由 `ReportBacklogHigh` 的订阅者决定，本示例只发布不订阅。
+
+多进程部署时 `backlog()` 读的是共享存储，每个进程得到同一结论；命名 Cron 每个 occurrence 只在一个进程上执行，事件每分钟至多一条。框架指标只描述本进程：`kxed_task_ready_items` 是本进程已领取、等执行名额的任务数，`kxed_task_queue_wait_seconds{queue,name}` 是每次 attempt 从可以执行到开始执行的等待，持久任务由别的进程领取时也按存储记下的时刻计算。按队列看等待用 Prometheus 规则 `KxedTaskQueueWaitHigh`，按声明设积压阈值用这里的写法，两者见 [observability](../../deploy/observability/README.md)。
+
+测试先用 `TaskService::pause_queue("reports")` 暂停报表队列，提交两份报表后它们留在存储里；再提交一次 `limit = 1` 的检查，断言发布了一条 `queued = 2` 的 `ReportBacklogHigh`。
 
 ## 运行
 
@@ -52,7 +61,7 @@ cargo run --locked -p kxed-example-task-queues -- cron list
 | `task dead retry <id>...` | 用同一声明、输入、幂等键与优先级接纳新 Task，输出新旧 id；旧 id 之后读作不存在 |
 | `task dead retry --all [--name <task>] [--after <cursor>]` | 逐页重放，一次至多 10000 条，没处理完时带 `next`，用 `--all --after <next>` 续接；第一页由存储时钟定下这一轮，重放后再次失败的记录留到下一轮 |
 | `task dead purge <id>... --force` | 清理死信；非终端下必须带 `--force` |
-| `task list`、`cron list` | 每个声明的积压，以及两份报表计划与下次触发时间 |
+| `task list`、`cron list` | 每个声明的积压，以及两份报表计划、积压检查计划与下次触发时间 |
 
 加 `--json` 时结果是一份 JSON 文档，分页结果是 `{"items": [...], "next": ...}`，时间字段写成 `*_ms`。`next` 在 `task dead list` 里是下一页的起点，在 `task dead retry --all` 里是这一次没处理到的起点：它不为空时命令仍以 0 退出，脚本要判断 `next` 并带 `--after` 再跑，直到它为空。命令清单见 [运维命令教程的命令表](../../docs/guide/09-commands.md#内建命令)，退出码与命令进程的结局见同一篇。需要远程 HTTP 运维接口时，可以在应用里自己写路由调用 `TaskService` 的死信 API，写法见 [后台任务教程的死信小节](../../docs/guide/04-tasks.md#死信优先级与队列)。
 

@@ -2309,7 +2309,7 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - HTTP operation：`kxed_http_operations_in_flight`、`kxed_http_operations_limit`、`kxed_http_operations_admission_reject_total{reason}`。
 - Task：
   - 队列与容量：`kxed_task_ready_items`、`kxed_task_ready_bytes`、`kxed_task_scheduled_items`、`kxed_task_scheduled_bytes`、`kxed_task_running`、`kxed_task_roots`、`kxed_task_children`、`kxed_task_results_items`、`kxed_task_results_bytes`、`kxed_task_result_reserved_bytes`。
-  - 执行与结果：`kxed_task_started_total{mode,trigger}`、`kxed_task_terminal_total{mode,status}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_panic_total{stage}`、`kxed_task_settlement_ignored_total{reason}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_control_rejected_total{reason}`、`kxed_task_duration_seconds{mode,status}`（histogram）、`kxed_task_unexplained_total{outcome="held|settled"}`。
+  - 执行与结果：`kxed_task_started_total{mode,trigger}`、`kxed_task_terminal_total{mode,status}`、`kxed_task_reject_total{scope,reason}`、`kxed_task_attempt_total{outcome}`、`kxed_task_panic_total{stage}`、`kxed_task_settlement_ignored_total{reason}`、`kxed_task_cancel_total{outcome}`、`kxed_task_result_read_total{outcome}`、`kxed_task_control_rejected_total{reason}`、`kxed_task_duration_seconds{mode,status,name}`（histogram）、`kxed_task_queue_wait_seconds{queue,name}`（histogram）、`kxed_task_unexplained_total{outcome="held|settled"}`。
   - 路由与跨进程：`kxed_task_route_total{scope}`、`kxed_task_remote_execute_total{outcome}`、`kxed_task_remote_reject_total{reason}`、`kxed_task_handoff_total{outcome}`。
   - 存储：`kxed_task_storage_errors_total{operation}`、`kxed_task_storage_operations_total{operation}`、`kxed_task_storage_operation_seconds_total{operation}`、`kxed_task_storage_degraded`、`kxed_task_storage_clock_jump_total{direction="forward|backward"}`、`kxed_task_storage_clock_offset_seconds`、`kxed_task_unregistered_name_records`（启动普查时没有声明或别名认领的未结束记录数）。
   - Cron：`kxed_task_cron_schedules`、`kxed_task_cron_occurrences`、`kxed_task_cron_occurrence_total{outcome}`、`kxed_task_cron_migration_total`、`kxed_task_cron_cancel_total{outcome}`、`kxed_task_cron_fence_total{outcome}`、`kxed_task_cron_tombstone_evicted_total{state}`、`kxed_task_cron_corrupt_total`、`kxed_task_cron_reconcile_retired_total`（启动对账取消的 `App::cron` 计划）、`kxed_task_cron_reconcile_failure_total`（重试 3 次仍失败的对账轮次）、`kxed_task_cron_seen_transfer_total{outcome}`、`kxed_task_cron_placement_unavailable_total`。
@@ -2355,7 +2355,7 @@ Task 的计数按执行与终态分开统计，对全部实例求和即为集群
 
 - attempt：Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前的失败。
 - panic：Task panic 按 `stage="normal|map|reduce"` 统计协调者观测到的异常，子任务使用 `normal`；Mapper 和 Reducer 不计为 Normal attempt。远端 panic 在协调者收到结果后计数，存储接管后的新执行独立计数。
-- 耗时：`kxed_task_duration_seconds{mode,status}` 是每个 Task 从接纳到终态的墙钟时间直方图，与 `kxed_task_terminal_total` 同时更新；桶边界为 0.005、0.01、0.025、0.05、0.1、0.25、0.5、1、2.5、5、10、30、60、300、900、3600 秒与 `+Inf`，另有 `_sum` 与 `_count`，只输出 count 大于 0 的组合。
+- 耗时：`kxed_task_duration_seconds{mode,status,name}` 是每个 Task 从接纳到终态的墙钟时间直方图，与 `kxed_task_terminal_total` 同时更新，`name` 是声明名 `T::NAME`；`kxed_task_queue_wait_seconds{queue,name}` 是 Normal 模式 Task 每次 attempt 从可以执行到开始执行的等待，在执行进程上记录。立即提交从接纳时刻算起，`.after`/`.at` 与重试从到期时刻算起；持久任务按存储记下的 `due_unix_millis` 与本机墙钟计算，因此别的进程领取时也计入，两边时钟偏差算出的负值截为零。Map/MapReduce 的 root 与 child 不计等待。两个直方图的桶边界都是 0.005、0.01、0.025、0.05、0.1、0.25、0.5、1、2.5、5、10、30、60、300、900、3600 秒与 `+Inf`，另有 `_sum` 与 `_count`，只输出 count 大于 0 的组合。
 
 `kxed_task_terminal_total` 在协调者提交终态时计一次，Normal 与图任务、内存与持久模式按同一口径可比：
 
@@ -2373,7 +2373,7 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 
 框架生成的 HTTP、WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，TCP 与 WebSocket 的协议错误另记连接的 `request_id`，handler panic 另记 `location`（panic 的源码 `file:line:column`，含 handler 在返回 future 之前的同步段），不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。
 
-Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId、声明名字和 `location`，不包含 panic message、Task payload、result 或 body；远端执行的 panic 由执行进程另记一条带 `location` 的 ERROR，协调者的计数日志没有 `location`。Event handler、Resident `activate`/`handle`/`tick`/`deactivate` 与 `#[dispatch]` handler 的 panic 同样记录 ERROR 与 `location`，不渲染 panic message 或 payload。应用 handler 自己负责业务日志脱敏。
+Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId、声明名字和 `location`，不包含 panic message、Task payload、result 或 body；远端执行的 panic 由执行进程另记一条带 `location` 的 ERROR，协调者的计数日志没有 `location`。Event handler、Resident `activate`/`handle`/`tick`/`deactivate` 与 `#[dispatch]` handler 的 panic 同样记录 ERROR 与 `location`，不渲染 panic message 或 payload。应用 handler 自己负责业务日志脱敏。Task 执行的日志在 `task.run` 下的子 span `task.attempt` 里，字段 `task`（声明名）、`task_id`、`attempt` 不依赖 otel feature。
 
 #### 启动提示与协议错误分级
 

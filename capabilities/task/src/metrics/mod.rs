@@ -5,10 +5,14 @@ mod control;
 mod cron;
 mod duration;
 mod graph;
+mod histogram;
 mod labels;
 mod panics;
+mod queue_wait;
 mod render;
 mod storage;
+#[cfg(test)]
+mod tests;
 pub(crate) use control::ControlRejection;
 pub(crate) use cron::{CronCancelResult, CronControlMetrics, CronFenceOutcome};
 pub(crate) use graph::{GraphPhase, GraphPhaseTimer};
@@ -34,6 +38,7 @@ pub(crate) struct TaskMetrics {
     cron_control: CronControlMetrics,
     graph: graph::GraphMetrics,
     duration: duration::DurationHistogram,
+    queue_wait: queue_wait::QueueWaitHistogram,
     storage: storage::StorageMetrics,
     panics: panics::PanicMetrics,
     control: control::ControlMetrics,
@@ -131,11 +136,27 @@ impl TaskMetrics {
     }
 
     /// 终态次数与耗时直方图同时更新。持久任务只在存储 finish 胜出时调用，存储直接提交的取消只进 `kxed_task_cancel_total`。
-    pub fn record_settled(&self, mode: TaskMode, status: TaskStatus, elapsed: std::time::Duration) {
+    pub fn record_settled(
+        &self,
+        name: &'static str,
+        mode: TaskMode,
+        status: TaskStatus,
+        elapsed: std::time::Duration,
+    ) {
         if let Some(index) = labels::terminal_index(mode, status) {
             self.terminal[index].fetch_add(1, Ordering::Relaxed);
-            self.duration.record(index, elapsed);
+            self.duration.record(index, name, elapsed);
         }
+    }
+
+    /// 每次 attempt 开始执行时记一次，等待从记录可执行的时刻算起：立即提交是接纳时刻，延迟提交与重试是到期时刻。
+    pub fn record_queue_wait(
+        &self,
+        queue: &'static str,
+        name: &'static str,
+        wait: std::time::Duration,
+    ) {
+        self.queue_wait.record(queue, name, wait);
     }
 
     pub fn record_reject(&self, error: &TaskSubmitError) {

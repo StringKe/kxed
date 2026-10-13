@@ -54,6 +54,10 @@ pub(in crate::runtime) fn run_worker(
                 };
             }
         }
+        let waited = work.trace.queue_wait();
+        let waited = waited.unwrap_or_else(|| entry.admitted_at.elapsed());
+        let queue = entry.queue.unwrap_or(crate::DEFAULT_TASK_QUEUE);
+        metrics.record_queue_wait(queue, entry.identity, waited);
         let context = TaskCtx {
             id: entry.id,
             attempt: work.attempt,
@@ -81,7 +85,7 @@ pub(in crate::runtime) fn run_worker(
         );
         let observer = metrics.clone();
         let durable = lease.is_some();
-        let span = work.trace.run_span();
+        let span = work.trace.run_span(entry.identity, entry.id, work.attempt);
         let invocation = async move {
             match super::dispatch::run(Dispatch {
                 adapter,

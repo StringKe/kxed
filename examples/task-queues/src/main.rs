@@ -2,6 +2,7 @@
 //! 队列，两份报表按命名 Cron 定时导出；死信用同一 binary 的内建命令 `task dead list/retry/purge` 处理。
 //! 下单在业务事务里 `.within(&txn)` 提交扣款与发布事件，Task 存储沿用业务库。
 
+mod backlog;
 mod jobs;
 mod orders;
 #[cfg(test)]
@@ -32,6 +33,13 @@ pub(crate) fn app() -> App {
             jobs::MONTHLY_LEDGER,
             "0 0 4 1 * *",
             jobs::ExportReport::named(jobs::MONTHLY_LEDGER),
+        )
+        .cron_named(
+            backlog::PLAN,
+            "0 * * * * *",
+            backlog::WatchReportBacklog {
+                limit: backlog::REPORT_BACKLOG_LIMIT,
+            },
         )
         .routes(|router| {
             router

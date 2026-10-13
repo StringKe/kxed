@@ -58,3 +58,4 @@ mod support;
 mod task_actor;
 mod task_affinity;
 mod task_output;
+mod task_telemetry;
