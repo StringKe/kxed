@@ -338,14 +338,13 @@ TRYBUILD=overwrite cargo test --locked -p kxed-plugin-seaorm --test audit_ui
 
 ### README consumer
 
-README「快速开始」的工程由 `readme-consumer` 在仓库外验证，不进日常 gate。它从 git 拉取依赖，所以 commit 必须已推送：
+README「快速开始」的工程由 `readme-consumer` 在仓库外验证，不进日常 gate，由 verify-all 的 `readme-consumer` 阶段运行。它从 git 拉取依赖，所以 commit 必须已推送：
 
 ```bash
 cargo xtask readme-consumer --rev <已推送的 commit> --out <仓库外目录>
-cd <仓库外目录> && cargo run
 ```
 
-命令取 README「快速开始」的第一个 toml 与 rust 代码块生成工程，给每个指向本仓库的 git 依赖与补丁补上同一个 `rev`；`cargo run` 构建并运行 hello，验证默认组合不带补丁表的用户路径；「快速开始」的代码块带 `[patch.crates-io]` 或 fence 里已经写了 `rev` 时报错。加 `--patch-guard` 时命令给工程加上 `task-postgres` 并直接 `cargo check`：先证明不带补丁表时编译失败且报错指向 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，再追加 README「依赖补丁」的补丁表证明编译通过。发布流程中的位置见 [发布流程](docs/RELEASING.md)。
+命令取 README「快速开始」的第一个 toml 与 rust 代码块生成工程，给每个指向本仓库的 git 依赖与补丁补上同一个 `rev`，再 `cargo build`、把 HTTP 与运维端口绑到回环的空闲端口启动它，`GET /` 返回 200 后以 SIGTERM 停止并要求干净退出，验证默认组合不带补丁表的用户路径；「快速开始」的代码块带 `[patch.crates-io]` 或 fence 里已经写了 `rev` 时报错。加 `--patch-guard` 时命令给工程加上 `task-postgres` 并直接 `cargo check`：先证明不带补丁表时编译失败且报错指向 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，再追加 README「依赖补丁」的补丁表证明编译通过。发布流程中的位置见 [发布流程](docs/RELEASING.md)。
 
 真实库轮次（[本地测试服务](#本地测试服务)）、可靠性场景（[可靠性聚合](#可靠性聚合)）与 fuzz 都不进日常 gate，改动对应范围时在本机运行，结果按 revision 记入 `docs/verification/`；发布前的长时间 fuzz 与 ASan fuzz 见上文 [Fuzz](#fuzz)。
 
@@ -384,7 +383,7 @@ cargo xtask reliability
 cargo xtask verify-all
 ```
 
-它依次运行八个阶段，阶段内部的失败不打断后续阶段：
+它依次运行九个阶段，阶段内部的失败不打断后续阶段：
 
 | 阶段 | 内容 |
 |---|---|
@@ -396,6 +395,7 @@ cargo xtask verify-all
 | `rounds` | `--sql` 与 `--kv` 选中的每个后端都跑一遍它参与的真实库轮次，另跑 `upload-s3`、`search-engines`、`redis-cluster` 与 `redis-sentinel`；`.env` 没有 `KXED_SERVICES_S3_SECRET_KEY` 时 `upload-s3` 记 UNKNOWN，其余照跑；本次运行含 `services-up` 时，轮次结束后 `docker compose stop` 这些共享服务（保留数据卷） |
 | `fuzz` | `cargo xtask fuzz run`，每个 target `--fuzz-seconds` 秒 |
 | `reliability` | `cargo xtask reliability` |
+| `readme-consumer` | `git fetch origin` 后确认 HEAD 已在 origin 的某个分支上，再在仓库外的临时目录运行 `cargo xtask readme-consumer --rev <HEAD>`（见 [README consumer](#readme-consumer)）；连不上 origin 或 HEAD 未推送时记 UNKNOWN |
 
 | 选项 | 作用 |
 |---|---|

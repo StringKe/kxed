@@ -1,7 +1,7 @@
 use super::{Options, Phase};
 use crate::services::{self, Sql, Target, S3};
 use crate::support::{self, evidence::Evidence, evidence::StepRecord};
-use crate::{fuzz, gate, reliability};
+use crate::{fuzz, gate, readme_consumer, reliability};
 use std::process::Command;
 use std::time::Instant;
 
@@ -31,6 +31,7 @@ pub(super) fn run(phase: Phase, options: &Options) -> Vec<StepRecord> {
         }),
         Phase::Fuzz => fuzz::run_recorded(options.fuzz_seconds),
         Phase::Reliability => Ok(reliability::run_recorded()),
+        Phase::ReadmeConsumer => Ok(vec![readme_consumer::recorded()]),
     };
     records.unwrap_or_else(|error| {
         vec![StepRecord::from_outcome(

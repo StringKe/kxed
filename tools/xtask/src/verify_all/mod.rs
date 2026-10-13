@@ -1,4 +1,4 @@
-//! 发布前与定时运行的收尾入口：gate、release、本机 bench、部署 smoke、测试服务、真实库轮次、fuzz 与可靠性场景依次各跑一遍，
+//! 发布前与定时运行的收尾入口：gate、release、本机 bench、部署 smoke、测试服务、真实库轮次、fuzz、可靠性场景与 README consumer 依次各跑一遍，
 //! 不在首个失败处停止，结果按 revision 写进 `docs/verification/` 并登记到索引，每个阶段结束后即更新，
 //! 中断时已完成阶段的结论留在记录里；有 FAIL 或 UNKNOWN 时以非零退出。
 
@@ -28,10 +28,11 @@ pub enum Phase {
     Rounds,
     Fuzz,
     Reliability,
+    ReadmeConsumer,
 }
 
 impl Phase {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Gate,
         Self::Release,
         Self::Bench,
@@ -40,6 +41,7 @@ impl Phase {
         Self::Rounds,
         Self::Fuzz,
         Self::Reliability,
+        Self::ReadmeConsumer,
     ];
 
     pub fn name(self) -> &'static str {
@@ -52,6 +54,7 @@ impl Phase {
             Self::Rounds => "rounds",
             Self::Fuzz => "fuzz",
             Self::Reliability => "reliability",
+            Self::ReadmeConsumer => "readme-consumer",
         }
     }
 

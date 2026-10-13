@@ -12,7 +12,7 @@ cargo xtask help
 |---|---|
 | `gate [--from <step> \| --only <step> \| --list]` | 按固定顺序执行完整门禁，在失败处停止并支持续跑；`examples-and-guides` 与 `cluster-smokes` 两步并发运行各自的子步骤并汇总全部失败，`--list` 缩进列出子步骤，`--only <子步骤>` 单独运行它，`--from <子步骤>` 从所在的并发步开始 |
 | `release [--from <step> \| --only <step> \| --list]` | 发布前检查：package、license、rustdoc、compose、deploy-static、perf-smoke，不进日常 gate |
-| `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 收尾与定时运行入口：gate、release、部署 smoke（deploy）、测试服务、真实库轮次、fuzz 与 reliability 依次各跑一遍，不在首个失败处停止，结果按 revision 写进 `docs/verification/`，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行 |
+| `verify-all [--only <phase>] [--skip <phase>]... [--sql ..] [--kv ..] [--fuzz-seconds <n>] [--allow-dirty]` | 收尾与定时运行入口：gate、release、部署 smoke（deploy）、测试服务、真实库轮次、fuzz、reliability 与 readme-consumer 依次各跑一遍，不在首个失败处停止，结果按 revision 写进 `docs/verification/`，有 FAIL 或 UNKNOWN 时非零退出；工作区不干净时拒绝运行 |
 | `doctor [--for gate\|release\|fuzz\|services]...` | 检查前置工具与 smoke 端口，缺什么一次报全并给出安装命令；工具清单与贡献指南「前置工具」表一致，由 `docs-check` 核对 |
 | `code-shape` | 形状门禁：扫 Git 已跟踪且未忽略的代码文件，单文件超过 350 物理行或连续注释块超过 3 行即失败 |
 | `manifest-check` | 根 `[workspace.dependencies]` 登记了的依赖，成员必须写 `workspace = true` 继承 |
@@ -27,7 +27,7 @@ cargo xtask help
 | `services rounds [--sql pg\|mysql\|tidb] [--kv redis\|valkey] [--s3 rustfs] [--only <round> \| --affected <rev>] [--list]` | 真实库轮次的统一入口，每轮自己生成变量再运行，`--affected` 按改动路径选轮次，轮次表见 [贡献指南](../../CONTRIBUTING.md#本地测试服务) |
 | `bench-compare <baseline.json> <current.json> [--tolerance <0.01..=0.50>]` | 比较两份 benchmark 记录 |
 | `package` | 打包产品 crate，并在仓库外编译和运行 facade、直接 crate、Plugin 与 Fly 消费者 |
-| `readme-consumer --rev <commit> --out <dir> [--patch-guard] [--edition <year>]` | 按根 README「快速开始」在仓库外生成 git 依赖工程；`--patch-guard` 给工程加 `task-postgres`，证明不带「依赖补丁」的补丁表时编译失败、带上后编译通过；`--edition` 把工程 manifest 的 edition 改写为指定年份 |
+| `readme-consumer --rev <commit> --out <dir> [--patch-guard] [--edition <year>]` | 按根 README「快速开始」在仓库外生成 git 依赖工程，构建、启动并确认 `GET /` 返回 200；verify-all 的 `readme-consumer` 阶段以已推送的 HEAD 运行它；`--patch-guard` 给工程加 `task-postgres`，证明不带「依赖补丁」的补丁表时编译失败、带上后编译通过；`--edition` 把工程 manifest 的 edition 改写为指定年份 |
 | `guide-check [--only <guide path>]...` | 把 `docs/guide/NN-*.md` 每一篇、`docs/FLY-GUIDE.md` 与 `docs/LIVECELL-COMPONENT.md` 按固定句式各自重建成独立工程到 `target/guide-check/<name>`，`kxed` 改为本仓库 path 依赖后构建，并运行带 `run`、`exec` 标记的验证命令比对预期输出；分篇编号必须连续，各篇 `[package] name` 不能重复；`--only` 可重复给出，只验所列教程；句式与报错规则见 [贡献指南](../../CONTRIBUTING.md#本地门禁) |
 | `protocol-smoke [options]` | 作为 client 连接已运行的 full-backend 端点（`--http-port`、`--tcp-port`、`--udp-port` 必填），执行 HTTP、WebSocket、业务 TCP、业务 UDP、Task、MapReduce、Cron 与 Event 的 round-trip；不启动被测进程 |
 | `full-backend-token [--jwt-key-file <path>] [--user <subject>]` | 签发 full-backend 示例使用的 JWT；不传 `--user` 时签发 operator token，不传 `--jwt-key-file` 时使用本地示例密钥 |

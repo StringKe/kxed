@@ -62,13 +62,22 @@ fn phases_run_in_the_fixed_order_and_only_or_skip_narrow_them() {
             "services-up",
             "rounds",
             "fuzz",
-            "reliability"
+            "reliability",
+            "readme-consumer"
         ]
     );
     assert_eq!(names(parse(&["--only", "fuzz"]).unwrap()), ["fuzz"]);
     assert_eq!(
         names(parse(&["--skip", "release", "--skip", "reliability"]).unwrap()),
-        ["gate", "bench", "deploy", "services-up", "rounds", "fuzz"]
+        [
+            "gate",
+            "bench",
+            "deploy",
+            "services-up",
+            "rounds",
+            "fuzz",
+            "readme-consumer"
+        ]
     );
     for invalid in [
         &["--only", "gate", "--skip", "fuzz"][..],
@@ -298,7 +307,7 @@ fn a_partial_run_is_named_and_concluded_as_partial_and_never_as_a_full_pass() {
         "2026-10-06-01234567-verify-all-gate.md"
     );
     let rendered = render(&partial);
-    assert!(rendered.contains("| 结论 | 局部运行（只含 gate，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 7 |"), "{rendered}");
+    assert!(rendered.contains("| 结论 | 局部运行（只含 gate，其余阶段 SKIP，不是完整 verify-all）：PASS 1，FAIL 0，UNKNOWN 0，SKIP 8 |"), "{rendered}");
     outcome(&partial).unwrap();
     let readme = "| 日期 | 代码身份 | 覆盖范围 |\n| --- | --- | --- |\n";
     let row = insert_index(readme, &partial).unwrap();
@@ -317,7 +326,7 @@ fn an_interrupted_run_keeps_finished_phases_and_marks_the_rest_unknown_until_the
     let mut interrupted = run(results);
     interrupted.pending = Phase::ALL[1..].to_vec();
     let rendered = render(&interrupted);
-    assert!(rendered.contains("| 结论 | 未完成（release、bench、deploy、services-up、rounds、fuzz、reliability 尚未结束，记为 UNKNOWN）；PASS 1，FAIL 0，UNKNOWN 7，SKIP 0 |"), "{rendered}");
+    assert!(rendered.contains("| 结论 | 未完成（release、bench、deploy、services-up、rounds、fuzz、reliability、readme-consumer 尚未结束，记为 UNKNOWN）；PASS 1，FAIL 0，UNKNOWN 8，SKIP 0 |"), "{rendered}");
     assert!(rendered.contains("| PASS | fmt | 1s |"), "{rendered}");
     assert!(rendered.contains("| UNKNOWN | rounds | 0s | not finished: the phase had not completed when this record was written | `cargo xtask verify-all --only rounds` |"), "{rendered}");
     assert!(outcome(&interrupted).is_err());
@@ -331,7 +340,7 @@ fn an_interrupted_run_keeps_finished_phases_and_marks_the_rest_unknown_until_the
     let updated = insert_index(&first, &finished).unwrap();
     assert_eq!(updated.lines().count(), first.lines().count(), "{updated}");
     assert!(
-        updated.contains("verify-all 完整运行：PASS 8，FAIL 0，UNKNOWN 0，SKIP 0 |"),
+        updated.contains("verify-all 完整运行：PASS 9，FAIL 0，UNKNOWN 0，SKIP 0 |"),
         "{updated}"
     );
     assert!(!updated.contains("未完成"), "{updated}");

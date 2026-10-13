@@ -19,7 +19,7 @@ workspace 里没有 `publish = false` 的 25 个 crate 一起发版，共用根 
 
 ## 步骤
 
-1. 核对 `third_party/` 的删除条件，确认 README「快速开始」与「依赖补丁」里的写法与本次发布一致：`cargo xtask docs-check` 核对「快速开始」不带补丁表、「依赖补丁」覆盖根 `Cargo.toml` 的全部补丁；`cargo xtask readme-consumer --rev <已推送的 commit> --out <dir>` 从「快速开始」生成仓库外工程，在 `<dir>` 里 `cargo run` 验证默认组合的 git 依赖用户路径；再加 `--patch-guard` 验证开网络 SQL feature 时补丁表必需且足够。
+1. 核对 `third_party/` 的删除条件，确认 README「快速开始」与「依赖补丁」里的写法与本次发布一致：`cargo xtask docs-check` 核对「快速开始」不带补丁表、「依赖补丁」覆盖根 `Cargo.toml` 的全部补丁；`cargo xtask readme-consumer --rev <已推送的 commit> --out <dir>` 从「快速开始」生成仓库外工程，构建、启动并请求 `GET /`，验证默认组合的 git 依赖用户路径；再加 `--patch-guard` 验证开网络 SQL feature 时补丁表必需且足够。
 2. 把 `CHANGELOG.md` 的 `## [Unreleased]` 改为 `## [x.y.z] - YYYY-MM-DD`，在它上方新建空的 `## [Unreleased]`。「破坏性变化」的每一条都链接到 [升级指南](UPGRADING.md) 的对应小节，那里写改前改后与定位旧写法的搜索式；`cargo xtask docs-check` 拒绝没有链接的条目。
 3. 改根 `Cargo.toml` 的 `[workspace.package] version`，以及 workspace 内部依赖写的 `version`，运行 `cargo update --workspace` 让 `Cargo.lock` 跟上。
 4. 运行 `cargo xtask gate`，全部 PASS。

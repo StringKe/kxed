@@ -1,5 +1,11 @@
 //! 按 README「快速开始」原样生成仓库外的应用工程：`Cargo.toml` 与 `src/main.rs` 取自该节的代码块，
-//! 每个指向本仓库的 git 依赖与补丁固定到给定 commit。发布前用它在仓库外构建并运行，验证用户照抄 README 的路径。
+//! 每个指向本仓库的 git 依赖与补丁固定到给定 commit，再构建、启动并请求 `/`，验证用户照抄 README 的路径。
+
+#[cfg(test)]
+mod tests;
+mod verify;
+
+pub use verify::recorded;
 
 use crate::support;
 use anyhow::{bail, ensure, Context, Result};
@@ -69,27 +75,42 @@ pub fn run(args: Vec<String>) -> Result<()> {
         patch_guard,
         edition,
     } = parse(&args)?;
+    let out = Path::new(&out);
+    if patch_guard {
+        return guard(&rev, out, edition.as_deref());
+    }
+    generate(&rev, out, edition.as_deref())?;
+    verify::build_and_serve(out)
+}
+
+/// 写好 `src/main.rs`，返回 README 全文与按 edition 改写、尚未固定 rev 的 manifest。
+fn scaffold(out: &Path, edition: Option<&str>) -> Result<(String, String)> {
     let readme = std::fs::read_to_string(support::workspace_root().join("README.md"))
         .context("reading README.md")?;
     let (manifest, main) = quick_start(&readme)?;
     ensure!(!manifest.contains(PATCH_TABLE), "the README {SECTION} Cargo.toml must not carry {PATCH_TABLE}; the default features need no patch");
-    let manifest = match &edition {
+    let manifest = match edition {
         Some(year) => with_edition(&manifest, year)?,
         None => manifest,
     };
-    let rev = rev.as_str();
-    let out = Path::new(&out);
     std::fs::create_dir_all(out.join("src"))?;
     std::fs::write(out.join("src/main.rs"), main)?;
-    if !patch_guard {
-        std::fs::write(out.join("Cargo.toml"), pin(&manifest, rev)?)?;
-        println!(
-            "wrote {} and {}",
-            out.join("Cargo.toml").display(),
-            out.join("src/main.rs").display()
-        );
-        return Ok(());
-    }
+    Ok((readme, manifest))
+}
+
+pub(crate) fn generate(rev: &str, out: &Path, edition: Option<&str>) -> Result<()> {
+    let (_, manifest) = scaffold(out, edition)?;
+    std::fs::write(out.join("Cargo.toml"), pin(&manifest, rev)?)?;
+    println!(
+        "wrote {} and {}",
+        out.join("Cargo.toml").display(),
+        out.join("src/main.rs").display()
+    );
+    Ok(())
+}
+
+fn guard(rev: &str, out: &Path, edition: Option<&str>) -> Result<()> {
+    let (readme, manifest) = scaffold(out, edition)?;
     let guarded = with_feature(&manifest, GUARD_FEATURE)?;
     std::fs::write(out.join("Cargo.toml"), pin(&guarded, rev)?)?;
     check_rejected(out)?;
@@ -251,89 +272,4 @@ pub(crate) fn pin(manifest: &str, rev: &str) -> Result<String> {
         );
     }
     Ok(manifest.replace(REPOSITORY, &format!("{REPOSITORY}, rev = \"{rev}\"")))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        check_command, parse, patch_fence, pin, quick_start, with_edition, with_feature,
-        NETWORK_SQL_FEATURES,
-    };
-    use crate::support::env_of;
-
-    #[test]
-    fn the_consumer_checks_without_incremental_inside_its_own_directory() {
-        let command = check_command(std::path::Path::new("/out"));
-        assert_eq!(env_of(&command, "CARGO_INCREMENTAL"), Some("0".as_ref()));
-        assert_eq!(
-            env_of(&command, "CARGO_TARGET_DIR"),
-            Some("/out/target".as_ref())
-        );
-    }
-
-    const README: &str = "# kxed\n\n## 快速开始\n\n```toml\n[dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n```rust\nfn main() {}\n```\n\n```bash\ncargo run\n```\n\n## 依赖补丁\n\n```toml\n[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n```\n\n## 文档\n\n```toml\nignored = true\n```\n";
-
-    #[test]
-    fn the_quick_start_blocks_become_the_manifest_and_main_with_every_entry_pinned() {
-        let (manifest, main) = quick_start(README).unwrap();
-        assert_eq!(main, "fn main() {}\n");
-        assert!(!manifest.contains("[patch.crates-io]"), "{manifest}");
-        let pinned = pin(&manifest, "abc123").unwrap();
-        assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 1, "{pinned}");
-        assert!(!pinned.contains("ignored"), "{pinned}");
-    }
-
-    #[test]
-    fn the_patch_guard_adds_a_network_sql_feature_and_then_the_patch_section_table() {
-        let (manifest, _) = quick_start(README).unwrap();
-        let guarded = with_feature(&manifest, NETWORK_SQL_FEATURES[0]).unwrap();
-        assert!(guarded.contains("kxed = { git = \"https://github.com/StringKe/kxed.git\", features = [\"task-postgres\"] }"), "{guarded}");
-        let featured = "[dependencies]\nkxed = { git = \"x\", features = [\"auth\"] }\n";
-        assert!(with_feature(featured, "task-postgres")
-            .unwrap()
-            .contains("features = [\"task-postgres\", \"auth\"] }"));
-        assert!(with_feature("[dependencies]\nserde = \"1\"\n", "task-postgres").is_err());
-        let fence = patch_fence(README).unwrap();
-        assert_eq!(
-            fence,
-            "[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n"
-        );
-        let pinned = pin(&format!("{}\n{fence}", guarded.trim_end()), "abc123").unwrap();
-        assert_eq!(pinned.matches(", rev = \"abc123\"").count(), 2, "{pinned}");
-        assert!(patch_fence("## 依赖补丁\n\n```toml\na = 1\n```\n").is_err());
-    }
-
-    #[test]
-    fn the_edition_option_rewrites_the_single_edition_line_and_rejects_other_shapes() {
-        let manifest = "[package]\nname = \"demo\"\nedition = \"2021\"\n\n[dependencies]\n";
-        let rewritten = with_edition(manifest, "2024").unwrap();
-        assert!(rewritten.contains("edition = \"2024\"\n"), "{rewritten}");
-        assert!(!rewritten.contains("2021"), "{rewritten}");
-        assert!(with_edition("[package]\nname = \"demo\"\n", "2024").is_err());
-        let args = |list: &[&str]| list.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
-        let options = parse(&args(&["--rev", "abc", "--out", "o", "--edition", "2024"])).unwrap();
-        assert_eq!(
-            (options.rev.as_str(), options.edition.as_deref()),
-            ("abc", Some("2024"))
-        );
-        assert!(!options.patch_guard);
-        assert!(
-            parse(&args(&["--rev", "abc", "--patch-guard", "--out", "o"]))
-                .unwrap()
-                .patch_guard
-        );
-        assert!(parse(&args(&["--rev", "abc"])).is_err());
-        assert!(parse(&args(&["--rev", "abc", "--out", "o", "--unknown"])).is_err());
-    }
-
-    #[test]
-    fn a_readme_without_the_blocks_or_the_repository_dependency_is_rejected() {
-        assert!(quick_start("## 快速开始\n\n```toml\na = 1\n```\n").is_err());
-        assert!(pin("[dependencies]\nserde = \"1\"\n", "abc").is_err());
-        assert!(pin(
-            "kxed = { git = \"https://github.com/StringKe/kxed.git\", rev = \"x\" }\n",
-            "abc"
-        )
-        .is_err());
-    }
 }
