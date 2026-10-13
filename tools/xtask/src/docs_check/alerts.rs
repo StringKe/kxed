@@ -4,7 +4,7 @@
 use super::markdown::outline;
 use super::{read, Tracked};
 use anyhow::{Context, Result};
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -21,7 +21,7 @@ pub fn check(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
         .filter(|name| name.ends_with(".yaml"))
     {
         let path = format!("{DIR}/{name}");
-        let value: Value = serde_yaml_ng::from_str(&read(root, &path)?)
+        let value: Value = serde_norway::from_str(&read(root, &path)?)
             .with_context(|| format!("{path} is not YAML"))?;
         if name.ends_with(".test.yaml") {
             tests.insert(name, value);

@@ -1,7 +1,7 @@
 use super::super::helpers::{contract, one, sequence, text};
 use super::{rule_ports, same_app, FABRIC_PORTS};
 use anyhow::Result;
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 
 const POLICY: &str = "kxed-egress";
 const DNS_PORT: i64 = 53;

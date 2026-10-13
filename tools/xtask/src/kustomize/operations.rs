@@ -1,6 +1,6 @@
 use super::helpers::{contract, integer, text};
 use anyhow::Result;
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 use std::collections::HashMap;
 
 pub(crate) const MANAGEMENT_BIND: &str = "0.0.0.0:9090";
@@ -177,8 +177,8 @@ mod tests {
 
     #[test]
     fn the_rotation_accept_key_is_only_read_from_a_secret() {
-        let reference = serde_yaml_ng::to_value(json!({"valueFrom": {"secretKeyRef": {"name": "kxed-fabric", "key": "psk_accept", "optional": true}}})).unwrap();
-        let literal = serde_yaml_ng::to_value(json!({"value": "shared"})).unwrap();
+        let reference = serde_norway::to_value(json!({"valueFrom": {"secretKeyRef": {"name": "kxed-fabric", "key": "psk_accept", "optional": true}}})).unwrap();
+        let literal = serde_norway::to_value(json!({"value": "shared"})).unwrap();
         let env = HashMap::from([("KXED__FABRIC__PSK_ACCEPT", &reference)]);
         validate_psk(&env, "kxed-test").unwrap();
         let env = HashMap::from([("KXED__FABRIC__PSK_ACCEPT", &literal)]);
@@ -191,7 +191,7 @@ mod tests {
 
     fn probes(mut startup: Value) -> anyhow::Result<()> {
         startup["httpGet"] = json!({ "path": "/healthz", "port": "http" });
-        let container = serde_yaml_ng::to_value(json!({
+        let container = serde_norway::to_value(json!({
             "startupProbe": startup,
             "readinessProbe": { "httpGet": { "path": "/readyz", "port": "http" } },
             "livenessProbe": { "httpGet": { "path": "/healthz", "port": "http" } },

@@ -1,6 +1,6 @@
 use super::validate;
 use serde_json::{json, Value as JsonValue};
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 
 fn port(number: i64, protocol: &str) -> JsonValue {
     json!({"port": number, "protocol": protocol})
@@ -59,7 +59,7 @@ fn documents(ingress: Vec<JsonValue>, egress: Vec<JsonValue>) -> Vec<Value> {
         }),
     ]
     .into_iter()
-    .map(|document| serde_yaml_ng::to_value(document).unwrap())
+    .map(|document| serde_norway::to_value(document).unwrap())
     .collect()
 }
 
@@ -174,7 +174,7 @@ fn forwarded_headers_policy(rules: Vec<JsonValue>) -> Vec<Value> {
         "metadata": {"name": "kxed-public"},
         "spec": {"template": {"spec": {"containers": [{"name": "app", "env": env}]}}}
     });
-    documents.push(serde_yaml_ng::to_value(deployment).unwrap());
+    documents.push(serde_norway::to_value(deployment).unwrap());
     documents
 }
 

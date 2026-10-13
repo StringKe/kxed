@@ -1,7 +1,7 @@
 use super::helpers::{self, contract, integer, one, sequence, text};
 use super::operations::MANAGEMENT_PORT;
 use anyhow::Result;
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 
 mod egress;
 #[cfg(test)]

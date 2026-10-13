@@ -131,8 +131,8 @@ fn undocumented_and_stale_codes_fail() {
     );
 }
 
-fn yaml(source: &str) -> serde_yaml_ng::Value {
-    serde_yaml_ng::from_str(source).unwrap()
+fn yaml(source: &str) -> serde_norway::Value {
+    serde_norway::from_str(source).unwrap()
 }
 
 const RULES: &str = "groups:\n  - name: kxed\n    rules:\n      - alert: KxedDown\n        expr: up == 0\n      - alert: KxedSlow\n        expr: x > 1\n";

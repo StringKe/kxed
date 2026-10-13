@@ -3,10 +3,10 @@ use super::{
     validate_ingress,
 };
 use serde_json::{json, Value as JsonValue};
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 
 fn document(value: JsonValue) -> Value {
-    serde_yaml_ng::to_value(value).unwrap()
+    serde_norway::to_value(value).unwrap()
 }
 
 /// 探针只在运维端口应答，业务端口对它们返回 404；公网路由发布它们只会让外部探测得到 404。

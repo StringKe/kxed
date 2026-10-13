@@ -3,11 +3,11 @@ use super::{
     Shape,
 };
 use crate::kustomize::operations::SHARED_BACKENDS;
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 use std::collections::HashMap;
 
 fn value(text: &str) -> Value {
-    serde_yaml_ng::to_value(serde_json::json!({ "value": text })).unwrap()
+    serde_norway::to_value(serde_json::json!({ "value": text })).unwrap()
 }
 
 fn bindings(component: &str, http_bind: &str, port_names: &[&str]) -> anyhow::Result<()> {
@@ -213,7 +213,7 @@ fn production_overlay_comes_from_the_resources_secret_without_shadowing_the_base
 fn environment_from_config_maps_or_secrets_is_rejected() {
     let secret_pod = pod(&[("resources", Some("kxed-resources"))]);
     for source in ["configMapRef", "secretRef"] {
-        let overlay = serde_yaml_ng::to_value(serde_json::json!({
+        let overlay = serde_norway::to_value(serde_json::json!({
             "volumeMounts": [{"name": "resources", "mountPath": "/etc/kxed/environments/production", "readOnly": true}],
             "envFrom": [{ (source): {"name": "extra"} }],
         }))
@@ -228,7 +228,7 @@ fn container(mounts: &[(&str, &str)]) -> Value {
         .iter()
         .map(|(name, path)| serde_json::json!({"name": name, "mountPath": path, "readOnly": true}))
         .collect();
-    serde_yaml_ng::to_value(serde_json::json!({ "volumeMounts": mounts })).unwrap()
+    serde_norway::to_value(serde_json::json!({ "volumeMounts": mounts })).unwrap()
 }
 
 /// `None` 表示非 Secret 卷，例如整目录 ConfigMap。
@@ -240,7 +240,7 @@ fn pod(volumes: &[(&str, Option<&str>)]) -> Value {
             None => serde_json::json!({"name": name, "configMap": {"name": "kxed-config"}}),
         })
         .collect();
-    serde_yaml_ng::to_value(serde_json::json!({ "volumes": volumes })).unwrap()
+    serde_norway::to_value(serde_json::json!({ "volumes": volumes })).unwrap()
 }
 
 fn config_layer_error(container: &Value, pod: &Value, env: &HashMap<&str, &Value>) -> String {
@@ -254,7 +254,7 @@ fn app_environment(secure: Option<&str>) -> Vec<(&'static str, Value)> {
         ("KXED_ENV", value("production")),
         (
             "KXED__FABRIC__POD_IP",
-            serde_yaml_ng::to_value(
+            serde_norway::to_value(
                 serde_json::json!({"valueFrom": {"fieldRef": {"fieldPath": "status.podIP"}}}),
             )
             .unwrap(),

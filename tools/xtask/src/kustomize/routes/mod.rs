@@ -3,7 +3,7 @@ mod tests;
 
 use super::helpers::{contract, integer, keyed_by, one, sequence, sequence_or_empty, text};
 use anyhow::Result;
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 use std::collections::HashMap;
 
 /// 每个 workload 都把探针放在不经 Service 暴露的运维端口，业务端口对这两条路径返回 404。

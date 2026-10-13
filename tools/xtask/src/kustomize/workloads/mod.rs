@@ -7,7 +7,7 @@ use crate::support::config_layer::{
     process_local_surfaces, shadows_config_base, PROCESS_LOCAL_KEY, SECRET_DIR,
 };
 use anyhow::Result;
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 use std::collections::HashMap;
 
 const TCP_MAIN: &str = "KXED__SERVER__TCP__LISTENERS__MAIN__BIND";

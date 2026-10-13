@@ -1,6 +1,6 @@
 use super::helpers::{at, contract, display_name, integer, sequence_or_empty, text};
 use anyhow::Result;
-use serde_yaml_ng::{Mapping, Value};
+use serde_norway::{Mapping, Value};
 
 pub(crate) const QUORUM_KEY: &str = "KXED__FABRIC__PLACEMENT__QUORUM";
 pub(crate) const EXPECTED_KEY: &str = "KXED__FABRIC__PLACEMENT__EXPECTED_NODES";

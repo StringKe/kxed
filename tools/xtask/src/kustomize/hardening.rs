@@ -1,6 +1,6 @@
 use super::helpers::{boolean, contract, integer, sequence, text};
 use anyhow::{bail, Result};
-use serde_yaml_ng::Value;
+use serde_norway::Value;
 
 pub(crate) fn validate_image(container: &Value, name: &str) -> Result<()> {
     let image = text(container, &["image"]).unwrap_or_default();
@@ -84,10 +84,10 @@ pub(crate) fn validate_pod_security(pod: &Value, name: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::validate_shutdown_window;
-    use serde_yaml_ng::Value;
+    use serde_norway::Value;
 
     fn yaml(value: serde_json::Value) -> Value {
-        serde_yaml_ng::to_value(value).unwrap()
+        serde_norway::to_value(value).unwrap()
     }
 
     fn window(grace: i64, command: serde_json::Value) -> anyhow::Result<()> {
