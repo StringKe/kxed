@@ -365,7 +365,7 @@ cargo xtask reliability
 | `task-partition` | `KXED_TASK_BENCH_DATABASE_URL` 指向共享数据库，网络切断需要 docker 或 ssh 放置的 netfilter |
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |
-| `disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster` | 本机多进程 |
+| `disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster`、`shutdown-load` | 本机多进程 |
 
 | 结果 | 退出 |
 |---|---|

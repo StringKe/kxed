@@ -122,6 +122,11 @@ fn steps_are_unique_and_keep_the_declared_order() {
     if cfg!(unix) {
         expected.extend(["slow-disk", "disk-full"]);
     }
-    expected.extend(["mixed-cluster", "rooms-cluster", "fly-cluster"]);
+    expected.extend([
+        "mixed-cluster",
+        "rooms-cluster",
+        "fly-cluster",
+        "shutdown-load",
+    ]);
     assert_eq!(names, expected);
 }

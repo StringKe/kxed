@@ -8,7 +8,7 @@ mod task;
 mod tests;
 
 use crate::support::evidence::{Evidence, StepRecord};
-use crate::{db_outage, fly_cluster, mixed_cluster, rooms_cluster};
+use crate::{db_outage, fly_cluster, mixed_cluster, rooms_cluster, shutdown_load};
 use anyhow::{bail, Result};
 use std::time::{Duration, Instant};
 
@@ -63,6 +63,10 @@ pub fn steps() -> Vec<Step> {
         Step {
             name: "fly-cluster",
             run: || passed(fly_cluster::run),
+        },
+        Step {
+            name: "shutdown-load",
+            run: || passed(shutdown_load::run),
         },
     ]);
     steps
