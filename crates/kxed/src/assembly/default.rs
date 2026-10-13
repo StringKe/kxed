@@ -123,6 +123,15 @@ impl DefaultAssembly {
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));
         let control = std::sync::Arc::new(super::FabricTaskControlAdapter::new(fabric.clone()));
         let cron_placement = std::sync::Arc::new(super::FabricCronPlacement::new(fabric));
+        if app.task_store.is_none()
+            && matches!(
+                task_storage,
+                crate::runtime::TaskStorageBackend::Business(_)
+            )
+            && !Self::opens_task_storage(&task_storage)
+        {
+            tracing::info!("tasks: database.url is not opened as Task storage because this binary has no #[task] and no #[on(E, durable)] subscriber; emit(..).within(..) returns event_transaction_unsupported until one exists or tasks.storage.url is set to that database");
+        }
         let task = Self::task_plugin(task, task_storage, app.task_store.take())
             .with_adapter(adapter)
             .with_cron_placement(cron_placement)

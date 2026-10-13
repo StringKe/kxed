@@ -7,6 +7,7 @@ mod transport;
 use super::{build_app, resources};
 use kxed::prelude::*;
 use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+use kxed::testing::reqwest::Method;
 use kxed::testing::TestApp;
 use std::future::Future;
 use std::time::Duration;
@@ -194,28 +195,42 @@ fn room_scores_settle_through_the_keyed_retrying_task() {
     });
 }
 
-const PROTECTED_POSTS: [&str; 8] = [
-    "/push/1001",
-    "/broadcast/lobby",
-    "/compute",
-    "/jobs/1001",
-    "/audit",
-    "/tasks/sleep?ms=0",
-    "/cron/tick",
-    "/rooms/alpha/score",
-];
+const ID: &str = "00000000000000000000000000";
+
+/// operator 组的全部路由：组上的 `require_role` layer 先于 handler 拒绝每个方法与路径。
+fn operator_routes() -> Vec<(Method, String)> {
+    vec![
+        (Method::POST, "/audit".to_owned()),
+        (Method::POST, "/compute".to_owned()),
+        (Method::POST, "/jobs/1001".to_owned()),
+        (Method::POST, "/tasks/sleep?ms=0".to_owned()),
+        (Method::GET, format!("/tasks/{ID}")),
+        (Method::DELETE, format!("/tasks/{ID}")),
+        (Method::GET, format!("/tasks/{ID}/result")),
+        (Method::POST, "/cron/tick".to_owned()),
+        (Method::DELETE, format!("/cron/{ID}")),
+        (Method::GET, "/rooms/alpha".to_owned()),
+        (Method::POST, "/rooms/alpha/score".to_owned()),
+        (Method::POST, "/push/1001".to_owned()),
+        (Method::POST, "/broadcast/lobby".to_owned()),
+    ]
+}
+
+async fn call(app: &TestApp, method: Method, path: &str, token: Option<&str>) -> Response {
+    let request = app
+        .request(method, path)
+        .header(CONTENT_TYPE, "application/json")
+        .body(text_body("x"));
+    send(authorized(request, token)).await
+}
 
 #[test]
 fn side_effect_routes_and_uid_binding_reject_anonymous_callers() {
     run(|running| async move {
         let address = &running;
-        let body = text_body("anonymous");
-        for path in PROTECTED_POSTS {
-            let response = post_json(address, path, &body, None).await;
-            assert_eq!(response.status, 401, "{path}: {}", response.body);
-        }
-        for path in ["/rooms/alpha", "/tasks/00000000000000000000000000"] {
-            assert_eq!(get(address, path, None).await.status, 401, "{path}");
+        for (method, path) in operator_routes() {
+            let response = call(address, method.clone(), &path, None).await;
+            assert_eq!(response.status, 401, "{method} {path}: {}", response.body);
         }
         assert_eq!(upgrade(address, "/ws", None).await.0, 401);
         running.shutdown().await.unwrap();
@@ -227,12 +242,15 @@ fn user_tokens_bind_only_their_subject_and_cannot_operate() {
     run(|running| async move {
         let address = &running;
         let user = token::user("1001");
-        let body = text_body("not an operator");
-        for path in PROTECTED_POSTS {
-            let response = post_json(address, path, &body, Some(&user)).await;
-            assert_eq!(response.status, 403, "{path}: {}", response.body);
+        for (method, path) in operator_routes() {
+            let response = call(address, method.clone(), &path, Some(&user)).await;
+            assert_eq!(response.status, 403, "{method} {path}: {}", response.body);
             let body: kxed::serde_json::Value = kxed::serde_json::from_str(&response.body).unwrap();
-            assert_eq!(body["error"], "forbidden", "{path}");
+            assert_eq!(
+                body["error"], "forbidden",
+                "{method} {path}: {}",
+                response.body
+            );
         }
         let (status, _socket) = upgrade(address, "/ws", Some(&user)).await;
         assert_eq!(status, 101);

@@ -9,7 +9,6 @@ mod tasks_api;
 #[cfg(test)]
 mod tests;
 
-use kxed::access::require_role;
 use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
 use kxed::tracing;

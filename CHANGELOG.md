@@ -201,7 +201,7 @@
 - `Search::dead_letters` 多一个 `after` 参数；`search dead list` 新增 `--after`，`--json` 的形状改为 `{items, next}`。见 [search-dead-list-paged](docs/UPGRADING.md#search-dead-list-paged)。
 - `task dead purge --all` 一次运行至多清 10000 条，结果多一个 `more` 字段。见 [dead-purge-bounded](docs/UPGRADING.md#dead-purge-bounded)。
 - `search dead retry` 与 `Search::replay_dead_letters` 一次至多重放 10000 条：`replay_dead_letters(index, after, limit)` 返回 `DeadLetterReplay { replayed, next, error }`，命令新增 `--after`、输出新增 `next`，被存储错误打断时先输出已重放条数；`search dead list` 的 `--limit` 上限由 1000 改为 256，search 命令缺 `with_sync` 的 422 带 code `search_sync_not_registered`。见 [search-dead-retry-bounded](docs/UPGRADING.md#search-dead-retry-bounded)。
-- `cron list` 新增 `status` 列，存储里有、本 binary 没有声明的计划标为 `undeclared` 一并列出；`CronStore` 新增带默认实现的 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。见 [cron-list-undeclared](docs/UPGRADING.md#cron-list-undeclared)。
+- `cron list` 新增 `status` 列，存储里有、本 binary 没有声明的计划标为 `undeclared` 一并列出；`CronStore` 新增 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。见 [cron-list-undeclared](docs/UPGRADING.md#cron-list-undeclared)。
 - `DeadLetterPage.next` 与 `requeue_dead_letters` 的 `next` 只在确有下一页时给出，恰好读满一页且后面没有时为 `None`；`task dead list` 与 `cron list` 带 `--after` 读到空页的文案是 `No more <things>.`。见 [task-paging-next](docs/UPGRADING.md#task-paging-next)。
 - `migrate status/up/down` 在没有登记 Migrator 时由 500 改为 422 并带 code `migration_not_registered`；`RollbackError` 新增 `state_unknown`。见 [migrate-command-refusals](docs/UPGRADING.md#migrate-command-refusals)。
 - Fly 的 `create_tenant`、`add_member`、`set_role` 校验写进库的名字：租户名与角色按 `valid_account_name`，租户 id 按新增的 `valid_tenant_id`（另不能含 `/`、不能是 `.` 或 `..`），不合规返回 `AccountError::InvalidName`。见 [fly-admin-name-rules](docs/UPGRADING.md#fly-admin-name-rules)。
@@ -274,7 +274,7 @@
 - 任何上下文（`Ws`、`TaskCtx`、`ResidentCtx` 等）都能直接调用 `require_role`、`require_permission`、`grants`：`AppCtxAccess` 新增 `require_identity`、`require_identity_for`、`grants`、`grants_for`、`require_role`、`require_permission`。
 - 授权：`Grants::roles_only(roles)` 与 `Grants::permissions_only(permissions)` 构造只有角色或只有权限的 `Grants`。
 - Session 与认证记录可存进 `SeaOrmPlugin` 连接的共享库：`SessionPlugin::new()` 加 `session.backend = "database"`、`AuthPlugin::with_database(validator)`、`AuthGuard::with_database(validator)`，另增 `From<GuardName> for AuthGuard` 与 `DatabaseConfig::is_process_local()`。
-- `Plugin::embedded_plugins()`：内部承担其他 plugin 职责的组合 plugin 按类型列出它们，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 同一口径；`FlyDatabaseAccountPlugin` 列出 `SessionPlugin` 与 `AuthPlugin`，只注册 `FlyAccountPlugin::database` 的应用照常写 `session`、`auth` 段。见 [PLUGIN.md 的 Plugin trait](docs/PLUGIN.md#3-plugin-trait-的完整表面)。
+- `Plugin::embedded_plugins()`：内部承担其他 plugin 职责的组合 plugin 按类型列出它们，这些 plugin 的配置 section 随它一起算作有读者，预检与 `start` 同一口径；`FlyDatabaseAccountPlugin` 列出 `FlyAccountPlugin`、`SessionPlugin` 与 `AuthPlugin`，只注册 `FlyAccountPlugin::database` 的应用照常写 `session`、`auth` 段。见 [PLUGIN.md 的 Plugin trait](docs/PLUGIN.md#3-plugin-trait-的完整表面)。
 - `kxed::task::storage::BeginWrite`（prelude 匿名引入）给 `DatabaseConnection` 加 `begin_write()`：开要与 Task 存储同提交的业务事务，SQLite 上以 IMMEDIATE 开始，其他数据库等同 `begin()`，取代手写的 `begin_with_options(TransactionOptions { sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate), .. })`。
 - `TaskService::requeue_dead_letters(query)` 一次重放一页死信，返回已重放的 `(旧 id, 新 TaskId)`、记录解不开的条目与下一页游标，解不开的条目不中断整批，处理过部分条目后遇到存储不可用时返回已重放部分并在 `interrupted` 给出错误；第一页按存储时钟定下这一轮并写进游标；`kxed::limits::MAX_DEAD_LETTER_PAGE` 导出死信单页上限。
 - fuzz：新增 `resident_payload` target（Resident 业务载荷 CBOR 解码、尾随字节拒绝与重编码幂等）；`kxed-resident` 新增内部 `fuzz` feature。
@@ -451,6 +451,7 @@
 - `kxed::access::require_role(role)` 与 `require_permission(permission)` 返回 tower layer，写在顶层、路由组或单条路由的 `.layer(..)` 上，判定与 `ctx.require_role` 相同（401、403、503），在解析请求体之前拒绝；prelude 同样导出；full-backend 示例用它替换手写的 `Operator` 提取器。
 - `kxed_core::database::database_identity` 返回连接当前所在库的身份（PostgreSQL 库名、MySQL 与 TiDB 库名、SQLite 主库文件），SeaORM plugin 的池身份校验、Session 与 Auth 的内存库判定共用这一种查询。
 - `kxed::testing::TestApp::submitted::<T>()` 与 `emitted::<E>()` 按顺序返回 `start` 之后本进程准入成功的 Task 输入与发布成功的 Event，被拒的提交与发布不在记录里；`.within(&txn)` 的提交与发布在事务提交、本进程领取执行之后才出现，回滚的不出现；Task 与订阅者照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。`kxed-task` 与 `kxed-event` 的 `testing` feature 提供对应的记录钩子，facade 的 `testing` feature 打开它们。
+- `TestApp::wait_until(what, f)`：以 `EVENT_LIMIT` 为上限等待 `submitted`、`emitted` 等记录满足条件。
 
 ### 变更
 
@@ -464,7 +465,7 @@
 - `auth prune` 按 guard 的 `auth.stateful.cleanup_batch_size` 分块删除，每块一个事务、各自计一次 `operation_timeout`，每次运行仍至多 10000 条。
 - `require_role`、`require_permission` 与 `RequireAccess` 标 `#[must_use]`，handler 里漏写 `ctx.` 时编译给出警告并写明 handler 里的写法。
 - `MethodRoute` 误用的报错改为指向 prelude 的 `get`、`post` 与 `kxed::http::any`、`kxed::http::on`；顶层 `layer` 遇到 WebSocket 路由的启动错误同时点名 `App::ws` 与 `Router::ws`。
-- `FlyDatabaseAccountPlugin` 按 PLUGIN.md 逐个转发内嵌 Session、Auth 与账户路由 plugin 的 `check_type_config`、`ready`、`begin_drain`、`drain` 与进程内数据面登记。
+- `FlyDatabaseAccountPlugin` 按 PLUGIN.md 逐个转发内嵌账户路由与 Auth 的 `check_type_config`，以及三者的 `ready`、`begin_drain`、`drain` 与进程内数据面登记；`SessionPlugin::check_type_config` 判的是按 `session.backend` 选 store 的 `SessionPlugin::new()`，不转发，内嵌数据库 store 的判定由组合 plugin 自己做。
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次，由集成用例 `durable_event::identity_once` 计数核对。
 - Event：不带 `.key` 的 `emit(..).within(&txn)` 的幂等键由新事件 id 派生，接纳前不再在事务内读回同键记录，每条投递记录少一条 SELECT；调用方给出 `.key` 时照旧先读回，同一事务里重复发布仍只接纳一次。各后端的语句数见 [Task 存储的事务内接纳](capabilities/task/STORAGE.md#事务内接纳)。
 - Event：`every_process` 订阅里 emit 有 durable 订阅者的事件或带 `.within` 时，`EmitError::Submit(ForbiddenOrigin)` 的文本与 500 的错误日志改为说明是这次 emit 被拒，并给出改法（由发出原事件的代码 emit，或把该订阅改成缺省或 durable）；code 仍是 `task_forbidden_origin`。
@@ -591,6 +592,9 @@
 
 ### 修复
 
+- `SessionPlugin` 在 `App::plugins_with` 只有类型声明时，预检对内存后端也判定 `session.memory.*` 乘 `session.max_record_bytes` 的 256 MiB 预算，与启动同一结论。
+- Cron 显式内存模式下，非 owner 与关掉调度的进程合并积压时，同一轮的合并与越过只计一次 `kxed_task_cron_occurrence_total{outcome="skipped"}`，与 owner 一致。
+- `emit(..).within(..)` 返回 `event_transaction_unsupported` 时，文案写明 `database.url` 何时被沿用为 Task 存储及改法；业务库因 binary 没有 `#[task]` 与 `#[on(E, durable)]` 而没有打开时，启动写一条 info。集群中沿用业务库的 Task 存储是相对路径或内存 SQLite 时，拒绝启动的文案同时点名 `tasks.storage.url` 与 `database.url`。
 - Fly：`fly.accounts.totp_key` 登记为 secret，`config show` 显示 `<redacted>`，不再明文输出 TOTP 加密主密钥。
 - 依赖 advisory：SDUI 的 HTML 清洗依赖 `ammonia` 升到 4.2.3，修复 RUSTSEC-2021-0157（CSS `style` 属性里 `url("")` 转义不正确）；xtask 的 YAML 解析由 `serde_yaml_ng`（依赖已标为无人维护的 `unsafe-libyaml`，RUSTSEC-2024-0449）换成 API 相同、仍在维护的 `serde_norway`。
 - Task 存储：判断应用是否打开 Task 存储时，缺省存储文件按路径识别，`sqlite://kxed-tasks.sqlite`、`sqlite://./kxed-tasks.sqlite?mode=rwc` 与指向工作目录下这个文件的绝对路径都算缺省文件；原来只认整串 `sqlite://kxed-tasks.sqlite?mode=rwc`，换一种写法时没有 Task 声明与 durable 订阅者的应用也会打开 Task 存储。

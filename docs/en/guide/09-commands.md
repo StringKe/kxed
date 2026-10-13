@@ -196,7 +196,7 @@ The default Task storage file and a relative `database.url` are resolved against
 
 ## Exit codes
 
-A command that succeeds exits 0, and a script tells the result apart by 0 or non-zero. The non-zero values separate usage errors, unavailable storage, configuration errors and a stop by a signal according to the kind of the error; the meaning of each value is kept only in [the exit code table of SPEC section 2](../../SPEC.md#2-应用依赖和入口).
+A command that succeeds exits 0, and a script tells the result apart by 0 or non-zero. The non-zero values separate usage errors, unavailable storage, configuration errors and a stop by a signal according to the kind of the error; the meaning of each value is kept only in [the exit code table in SPEC](../../SPEC.md#命令的两档与退出码).
 
 ## Reference
 

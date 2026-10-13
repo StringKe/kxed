@@ -13,7 +13,7 @@ pub enum EmitError {
     /// 事件有 durable 订阅者，但 `TaskPlugin` 没有配置存储（不经 `kxed::App` 自行注册时）。
     DurableStorageRequired,
     /// `.within(..)` 需要 SQL Task 存储；Redis 存储、显式内存模式与没有打开存储的 TaskPlugin 都不能加入调用方事务。
-    /// 没有 Task 声明与 durable 订阅者、`tasks.storage.url` 没写或是缺省文件与内存库时，`kxed::App` 不打开存储。
+    /// 没有 Task 声明与 durable 订阅者时，`kxed::App` 不打开沿用的业务库，也不打开缺省文件与内存库；显式写的其他 SQL 库照常打开。
     TransactionUnsupported,
     Encode(Reject),
     /// 不带 `.within` 且事件没有 durable 订阅者时，缺省与 `every_process` 订阅者没有一方接纳；code 与分类沿用内层 `Reject`。
@@ -45,7 +45,7 @@ impl std::fmt::Display for EmitError {
                 "this event has #[on(E, durable)] subscribers but the TaskPlugin has no storage; register it with with_sql_storage, with_redis_storage or with_storage, or start through kxed::App, which opens tasks.storage.url",
             ),
             Self::TransactionUnsupported => formatter.write_str(
-                "emit(..).within(..) needs SQL Task storage on the same database as the transaction; drop .within(..), or set tasks.storage.url explicitly to that database (kxed::App opens any explicitly set SQL database other than the default file and in-memory SQLite; the inherited database.url is opened only for applications with a Task declaration or durable subscriber) or inject the store with App::task_store",
+                "emit(..).within(..) needs SQL Task storage on the same database as the transaction, and none is open: kxed::App reuses database.url as Task storage only when the binary has a #[task] or an #[on(E, durable)] subscriber and database.url is not an in-memory SQLite, and Redis storage or the explicit in-memory mode cannot join a transaction; set tasks.storage.url to the same database as database.url (a file or server database, not sqlite::memory:), inject the store with App::task_store, or drop .within(..)",
             ),
             Self::Encode(Reject::TooLarge) => write!(
                 formatter,

@@ -36,17 +36,19 @@ fn config(db: &FsPath) -> ConfigLoader {
         .expect("override")
 }
 
-async fn bill(app: &AppCtx, n: u64, commit: bool) {
+async fn bill(app: &AppCtx, n: u64, commit: bool) -> kxed::task::TaskId {
     let transaction = app
         .db()
         .expect("database")
         .begin_write()
         .await
         .expect("begin");
-    app.submit(Invoice { n })
+    let handle = app
+        .submit(Invoice { n })
         .within(&transaction)
         .await
         .expect("submit inside the transaction");
+    let id = handle.id();
     app.emit(Billed { n })
         .within(&transaction)
         .await
@@ -56,6 +58,7 @@ async fn bill(app: &AppCtx, n: u64, commit: bool) {
     } else {
         transaction.rollback().await.expect("rollback");
     }
+    id
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -70,10 +73,14 @@ async fn database_url_alone_lets_within_join_the_business_transaction() {
         .await
         .expect("start");
 
-    bill(running.app(), 600, false).await;
+    let rolled_back = bill(running.app(), 600, false).await;
+    let missing = running.app().lookup_task::<Invoice>(rolled_back).await;
+    assert!(
+        matches!(missing, Err(kxed::task::TaskLookupError::NotFound)),
+        "the rolled-back Task was admitted"
+    );
     bill(running.app(), 601, true).await;
 
-    // 提交的那次已执行，说明回滚的那次早已轮到却不存在。
     wait_for(&log, "the committed Task and subscriber run", |log| {
         count(log, "invoice", 601) == 1 && count(log, "billed", 601) == 1
     })

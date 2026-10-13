@@ -83,7 +83,7 @@ fn splits(locality: TaskStoreLocality, topology: &ProcessTopology) -> bool {
     per_process(locality) && !topology.allows_process_local(ProcessLocalSurface::TaskStorage)
 }
 
-const SPLIT: &str = "tasks.storage.url points at a relative-path or in-memory SQLite database; every process keeps its own Task queue and results, so a Task submitted on one process is invisible to the others. Either point tasks.storage.url at a shared PostgreSQL, MySQL, TiDB, Redis or Valkey server, or set fabric.allow_process_local = [\"task_storage\"] to record that per-process Tasks are intended";
+const SPLIT: &str = "the Task storage (tasks.storage.url, or database.url when tasks.storage.url is unset and the Task storage follows the business database) is a relative-path or in-memory SQLite database; every process keeps its own Task queue and results, so a Task submitted on one process is invisible to the others. Point it at a shared PostgreSQL, MySQL, TiDB, Redis or Valkey server (when it follows the business database, change database.url, because .within(..) needs the Task storage on the business database), or set fabric.allow_process_local = [\"task_storage\"] to record that per-process Tasks are intended";
 
 /// 会按进程分裂的存储；启动时已在集群中且未承认的由 TaskPlugin build 经 `check_process_local` 拒绝。
 pub(crate) fn process_local_use(locality: TaskStoreLocality) -> Vec<ProcessLocalUse> {

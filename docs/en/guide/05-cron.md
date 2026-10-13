@@ -93,7 +93,7 @@ Running this page in one process needs both switches on, one to create occurrenc
 
 ## Downtime backlog and overlap
 
-The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default runs only the last occurrence that fell due during the stop, as the Laravel scheduler does, so the 5-second heartbeat fires once after a one-day stop. A schedule that must run every period declares a misfire policy on its `CronSchedule`:
+The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default runs only the last occurrence that fell due during the stop, whereas the Laravel scheduler runs none of the missed triggers; so the 5-second heartbeat fires once after a one-day stop. A schedule that must run every period declares a misfire policy on its `CronSchedule`:
 
 | Form | After recovery |
 |---|---|

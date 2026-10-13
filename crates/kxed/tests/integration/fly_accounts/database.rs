@@ -83,6 +83,20 @@ async fn a_configured_session_backend_fails_the_check_and_start_alike() {
             .with_override("session.backend", json!("redis"))
             .unwrap()
     };
+    for (path, app) in both_entries(configured) {
+        let (checked, started) = check_and_start_errors(&app).await;
+        for message in [checked, started] {
+            assert!(
+                message.contains("session.backend must be left unset or set to \"database\""),
+                "{path}: {message}"
+            );
+        }
+    }
+}
+
+type BuildApp = Box<dyn Fn() -> App>;
+
+fn both_entries(configured: fn() -> ConfigLoader) -> [(&'static str, BuildApp); 2] {
     let deferred = move || {
         let accounts = accounts();
         App::new()
@@ -92,20 +106,50 @@ async fn a_configured_session_backend_fails_the_check_and_start_alike() {
                 Ok((SeaOrmPlugin::new(), FlyAccountPlugin::database(accounts)))
             })
     };
-    for (path, app) in [
+    [
         (
             "plugin",
-            Box::new(move || with_config(configured())) as Box<dyn Fn() -> App>,
+            Box::new(move || with_config(configured())) as BuildApp,
         ),
         ("plugins_with", Box::new(deferred)),
-    ] {
+    ]
+}
+
+/// 账户路由自身的类型判定经组合 plugin 转发：`plugins_with` 下预检只跑类型判定，也与 start 同样拦下。
+#[tokio::test]
+async fn the_account_routes_type_check_is_forwarded_to_the_check_and_start() {
+    let configured = || {
+        config()
+            .with_override("session.cookie.http_only", json!(false))
+            .unwrap()
+    };
+    for (path, app) in both_entries(configured) {
         let (checked, started) = check_and_start_errors(&app).await;
         for message in [checked, started] {
             assert!(
-                message.contains("session.backend must be left unset or set to \"database\""),
+                message.contains("HTTP-only session cookie with path=/"),
                 "{path}: {message}"
             );
         }
+    }
+}
+
+/// 内嵌 session 存进数据库，`SessionPlugin::new()` 的内存预算不适用：超出预算的 `session.memory` 不挡预检与启动。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_memory_session_budget_does_not_apply_to_the_database_entry() {
+    let configured = || {
+        config()
+            .with_override("session.max_record_bytes", json!(1_048_576))
+            .unwrap()
+    };
+    for (path, app) in both_entries(configured) {
+        let report = app().check_config();
+        assert!(report.errors.is_empty(), "{path}: {report}");
+        let running = app()
+            .start()
+            .await
+            .unwrap_or_else(|error| panic!("{path}: {error}"));
+        running.shutdown().await.unwrap();
     }
 }
 

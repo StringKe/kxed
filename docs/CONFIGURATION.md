@@ -223,6 +223,8 @@ ConfigLoader::with_default
 -> ConfigLoader::with_override
 ```
 
+测试里还有一层：`testing` feature 下的 `ConfigLoader::with_section_default(path, value)` 替换 `ConfigSection::defaults()` 里的值，位于 section 默认值这一层，任何来源写了同一个键都覆盖它，`ConfigRepository::contains` 看不到它，所以不算写出；`kxed::testing::config()` 用它把 `tasks.storage.url` 的缺省值换成内存 SQLite。
+
 各层之间表逐层合并，数组与标量整值覆盖：高层写出的数组（包括空数组 `[]`）替换低层与 section 默认值里的整个数组，不按下标合并。每层与每个 section 默认值按值树一次载入，加载时间与条目数成线性。
 
 默认 `root` 是当前目录，`config-dir` 是 `config`，`environment` 是 `local`。`KXED_CONFIG_DIR` 和 `KXED_ENV` 选择它们，优先级从高到低是 builder 的 `config_dir`、`environment` 显式值、进程环境变量、`<root>/.env` 里的同名键、默认值。`.env.<environment>` 由 environment 决定，所以它不能再写这两个键，出现时以 `ConfigError::EnvironmentSelector` 拒绝启动。

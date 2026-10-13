@@ -1,6 +1,5 @@
 use crate::prelude::*;
-use crate::testing::{config, TestApp, EVENT_LIMIT};
-use std::time::Duration;
+use crate::testing::{config, TestApp};
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 struct Ship {
@@ -146,19 +145,13 @@ impl WithinApp {
 
     /// 等到 `order` 的提交与发布都进记录，返回此刻的全部记录。
     async fn recorded_through(&self, order: u64) -> (Vec<Ship>, Vec<Shipped>) {
-        tokio::time::timeout(EVENT_LIMIT, async {
-            loop {
-                let ships = self.app.submitted::<Ship>();
-                let shipped = self.app.emitted::<Shipped>();
-                let has = ships.contains(&Ship { order }) && shipped.contains(&Shipped { order });
-                if has {
-                    return (ships, shipped);
-                }
-                tokio::time::sleep(Duration::from_millis(20)).await;
-            }
-        })
-        .await
-        .expect("the committed submission and event are recorded")
+        self.app
+            .wait_until("the committed submission and event are recorded", |app| {
+                app.submitted::<Ship>().contains(&Ship { order })
+                    && app.emitted::<Shipped>().contains(&Shipped { order })
+            })
+            .await;
+        (self.app.submitted::<Ship>(), self.app.emitted::<Shipped>())
     }
 }
 

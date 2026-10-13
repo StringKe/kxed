@@ -1,6 +1,6 @@
 use crate::layer::{build_transform, InstalledStore};
 use crate::SessionBackend;
-use crate::{SessionBackendKind, SessionConfig, SessionStoreLocality, SessionStoreScope};
+use crate::{SessionConfig, SessionStoreLocality, SessionStoreScope};
 use kxed_core::plugin::{
     HttpStage, Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult,
     PluginRun, ProcessLocalProbe,
@@ -130,36 +130,30 @@ impl Plugin for SessionPlugin {
         Ok(())
     }
 
-    /// `plugins_with` 里的 `SessionPlugin` 预检时没有实例，缺 `RedisPlugin` 或 `SeaOrmPlugin` 仍要与 start 同样拦下。
+    /// `plugins_with` 里的 `SessionPlugin` 预检时没有实例，缺 `RedisPlugin` 或 `SeaOrmPlugin`、内存后端超出预算仍要与 start 同样拦下。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        let backend = probe.config::<SessionConfig>()?.backend;
-        if matches!(
-            backend,
-            SessionBackendKind::Redis | SessionBackendKind::Database
-        ) {
-            crate::select::choose(probe, backend)?;
+        let config = probe.config::<SessionConfig>()?;
+        if crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory {
+            config
+                .validate_memory_budget()
+                .map_err(|error| PluginError::message(error.to_string()))?;
         }
         Ok(())
     }
 
     /// 自带 store 的入口不读 `session.backend`，写了别的后端说明配置与代码不一致，按配置错误拒绝。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        let config = probe.config::<SessionConfig>()?;
         match &self.source {
-            StoreSource::Configured => {
-                if crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory {
-                    config
-                        .validate_memory_budget()
-                        .map_err(|error| PluginError::message(error.to_string()))?;
-                }
-                Ok(())
-            }
+            StoreSource::Configured => Self::check_type_config(probe),
             StoreSource::Provided { .. } if !probe.configured("session.backend")? => Ok(()),
             StoreSource::Provided { .. } => Err(PluginError::message(
                 "session.backend only applies to SessionPlugin::new(); SessionPlugin::sql and SessionPlugin::backend bring their own store, so remove session.backend",
             )),
             #[cfg(feature = "storage-sql")]
-            StoreSource::Database => crate::select::check_embedded_database(probe, config.backend),
+            StoreSource::Database => crate::select::check_embedded_database(
+                probe,
+                probe.config::<SessionConfig>()?.backend,
+            ),
         }
     }
 

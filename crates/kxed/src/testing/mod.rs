@@ -30,8 +30,8 @@ use crate::{App, Result};
 use kxed_core::ConfigLoader;
 use std::ops::Deref;
 
-/// `TestApp::start` 缺省使用的测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，不读配置文件与环境变量。
-/// Task 存储与部署同一规则，只把都没写时的缺省文件换成内存 SQLite：只写 `database.url` 时沿用业务库，`.within` 直接可用。
+/// `TestApp::start` 缺省使用的测试配置：Fabric、HTTP、TCP、UDP 绑 `127.0.0.1:0`，不读配置文件与环境变量；Task 存储只把都没写时的缺省文件换成内存 SQLite。
+/// 应用有 Task 声明或 durable 订阅者、`database.url` 指向文件或服务器库时，只写 `database.url` 就沿用业务库，`.within` 可用；`sqlite::memory:` 不沿用。
 /// 测试要覆盖某个键时在它上面接 `with_override`，再交给 `App::config`。
 pub fn config() -> ConfigLoader {
     ephemeral(ConfigLoader::testing())
@@ -77,9 +77,21 @@ impl TestApp {
     }
 
     /// `start` 返回之后本进程经 `ctx.emit(..)` 发布成功的 `E`，按发布顺序；被拒的发布不在内。
-    /// 带 `.within(..)` 的发布在事务提交、本进程执行提交后派发之后才出现，回滚的不出现。
+    /// 带 `.within(..)` 的发布在事务提交、本进程执行提交后派发之后才出现；回滚的与关掉 `tasks.execution.enabled` 时都不出现。
     pub fn emitted<E: kxed_event::Event + serde::de::DeserializeOwned>(&self) -> Vec<E> {
         self.record.emitted::<E>()
+    }
+
+    /// 等到 `done` 返回 true，上限 `EVENT_LIMIT`，超时 panic 并写出 `what`；`.within(..)` 的记录在提交与领取之后才出现，断言前用它等。
+    pub async fn wait_until(&self, what: &str, mut done: impl FnMut(&Self) -> bool) {
+        let waited = tokio::time::timeout(EVENT_LIMIT, async {
+            while !done(self) {
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+        });
+        waited
+            .await
+            .unwrap_or_else(|_| panic!("{what} did not happen within EVENT_LIMIT"));
     }
 
     pub async fn shutdown(self) -> Result<()> {

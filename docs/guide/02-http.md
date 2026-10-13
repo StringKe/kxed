@@ -132,11 +132,11 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 
 | 要做的事 | `kxed::http::Router` 上的写法 |
 |---|---|
-| 注册路由 | `route(path, get(h))`，或简写 `get`、`post`、`put`、`patch`、`delete(path, h)`；`route` 接受 prelude 的 `get`、`post` 等返回的 `MethodRoute`，它记下方法，`./app routes` 据此列出；交给原生 `kxed::axum::Router` 时写 `.into_axum()` |
+| 注册路由 | `route(path, get(h))`，一条路由多个方法写 `get(a).post(b)`；`route` 接受 prelude 的 `get`、`post` 等返回的 `MethodRoute`，它记下方法，`./app routes` 据此列出；交给原生 `kxed::axum::Router` 时写 `.into_axum()`。`get(path, h)`、`post(path, h)` 等是同一登记的简写，教程与示例统一写 `route` |
 | 不限方法的路由，例如第三方回调 | `any(path, h)`；它也接收 GET，读 cookie 且有副作用的 handler 用 `post` 限定方法。几种方法共用一个 handler 写 `route(path, kxed::http::on(filter, h))` |
 | 现成的 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`；直接传给 `route` 编译不过，报错写出这个改法 |
 | WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
-| 一组路由共用前缀与中间件 | `group(prefix, \|group\| { .. })`，组内照常写 `route`、`get`、`post`，`group.layer(..)` 只包这一组，见 [路由分组与局部中间件](#路由分组与局部中间件) |
+| 一组路由共用前缀与中间件 | `group(prefix, \|group\| { .. })`，组内照常写 `route`，`group.layer(..)` 只包这一组，见 [路由分组与局部中间件](#路由分组与局部中间件) |
 | 全部业务路由的 tower 或 axum 中间件 | `layer(..)`，包住全部业务 HTTP 路由，与写在哪一行无关；同一张表里有 WebSocket 路由（含 `App::ws` 登记的）或没有 HTTP 路由时启动失败，改法见 [路由分组与局部中间件](#路由分组与局部中间件) |
 | 改写整张 axum graph | `map_axum(\|routes\| ..)`，闭包拿到的是 `kxed::axum::Router`，`nest`、`merge`、`with_state` 等在它上面调用 |
 | 挂现成的 axum Router | `nest_axum(prefix, axum_router)`，`./app routes` 只列出一行挂载，不展开其下的路由 |
@@ -168,7 +168,7 @@ App::new().routes(|router| {
         .layer(from_fn(no_store))
         .route("/", get(index))
         .group("/admin", |admin| {
-            admin.get("/stats", stats);
+            admin.route("/stats", get(stats));
         });
 });
 ```
@@ -227,8 +227,8 @@ App::new().routes(|router| {
         .group("/admin", |admin| {
             admin
                 .layer(require_role("admin"))
-                .get("/stats", stats)
-                .get("/users", users);
+                .route("/stats", get(stats))
+                .route("/users", get(users));
         });
 });
 ```
@@ -380,10 +380,9 @@ async fn main() -> kxed::Result<()> {
 | `ws(path)`、`ws_with(path, headers)` | WebSocket 握手，返回 `TestWs`；握手被拒时返回 `TestWsError::Rejected` |
 | `tcp(name)`、`udp(name)` | 连到具名的业务 TCP、UDP 监听 |
 | `submitted::<T>()` | `start` 之后本进程准入成功的 Task `T` 输入，按提交顺序；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
-| `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
-| `shutdown()` | 走完整停机路径 |
+| `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) || `shutdown()` | 走完整停机路径 |
 
-测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 时 Task 存储沿用这个业务库，`.within(&txn)` 直接可用。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
+测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 就能测 `.within(&txn)` 的条件见 [Task 的测试](04-tasks.md#测试)，它的记录异步出现，断言前用 `wait_until(what, |app| ..)` 以 `EVENT_LIMIT` 为上限等待。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
 
 `TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。同一测试进程同一时刻只运行一个 `App`，并行测试按顺序排队。注册了 SecurityPlugin 时，带 Cookie 的写请求要显式加 `Origin` 头，否则 CSRF 检查返回 403。
 

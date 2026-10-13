@@ -24,7 +24,7 @@ pub enum Grouped {}
 pub type RouteGroup = Router<Grouped>;
 
 impl<Scope> Router<Scope> {
-    /// 一组路由共用前缀与中间件：`group("/admin", |admin| { admin.get("/users", users).layer(from_fn(audit)); })`。
+    /// 一组路由共用前缀与中间件：`group("/admin", |admin| { admin.layer(from_fn(audit)).route("/users", get(users)); })`。
     /// 路径接在 `prefix` 之后，组里的 `"/"` 就是 `prefix` 本身；只为共用中间件时 `prefix` 写 `""`。组可以嵌套。
     pub fn group(&mut self, prefix: &str, configure: impl FnOnce(&mut RouteGroup)) -> &mut Self {
         if !(prefix.is_empty() || (prefix.starts_with('/') && !prefix.ends_with('/'))) {
@@ -139,8 +139,8 @@ impl<Scope> Router<Scope> {
     /// 顶层的先于组的执行；它不在未匹配的请求、`fallback` 与 plugin 注册的路由上运行，同一张表里登记了 WebSocket 路由或没有 HTTP 路由时启动失败。按角色放行用 [`crate::access::require_role`]，
     /// `from_fn` 中间件的参数里可以直接取 `AppCtx`：
     /// ```
-    /// use kxed::access::require_role;
     /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
+    /// use kxed::prelude::*;
     ///
     /// async fn audit(request: Request, next: Next) -> Response {
     ///     next.run(request).await
@@ -148,7 +148,9 @@ impl<Scope> Router<Scope> {
     ///
     /// let mut router = kxed::http::Router::new();
     /// router.layer(from_fn(audit)).group("/admin", |admin| {
-    ///     admin.layer(require_role("admin")).get("/users", || async { "users" });
+    ///     admin
+    ///         .layer(require_role("admin"))
+    ///         .route("/users", get(|| async { "users" }));
     /// });
     /// ```
     pub fn layer<L>(&mut self, layer: L) -> &mut Self

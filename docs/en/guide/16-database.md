@@ -83,6 +83,8 @@ impl MigrationTrait for CreateNotes {
 }
 ```
 
+`use ..::sea_orm::{self, ..}` brings the name `sea_orm` into the module: `DeriveEntityModel` and the other derives expand to `sea_orm::..` paths, and without a direct sea-orm dependency this line is what resolves them; leaving it out fails because `sea_orm` cannot be resolved. The migration name is written by hand in `MigrationName` as `m<date>_<sequence>_<action>`, so the order follows the name. When `garde` differs from the version kxed uses, compilation fails with a garde trait mismatch; use the version in kxed's root `Cargo.toml`.
+
 Create `src/notes.rs` with five handlers:
 
 ```rust
@@ -236,15 +238,14 @@ async fn main() -> kxed::Result<()> {
         )
         .routes(|router| {
             router
-                .post("/login", auth::login)
-                .get("/notes", notes::index)
-                .get("/notes/{id}", notes::show)
+                .route("/login", post(auth::login))
+                .route("/notes", get(notes::index))
+                .route("/notes/{id}", get(notes::show))
                 .group("/admin", |admin| {
                     admin
                         .layer(require_role("editor"))
-                        .post("/notes", notes::store)
-                        .put("/notes/{id}", notes::update)
-                        .delete("/notes/{id}", notes::destroy);
+                        .route("/notes", post(notes::store))
+                        .route("/notes/{id}", put(notes::update).delete(notes::destroy));
                 });
         })
         .run()

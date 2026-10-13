@@ -82,7 +82,7 @@ Task 是 kxed 唯一的后台工作模型，立即、定时、延时、周期执
 
 Task 存储的位置按这个顺序取：写了 `tasks.storage.url` 就用它；没写而应用用 SeaORM 且 `database.url` 指向 SQL 库（内存 SQLite 除外）时用业务库，`.within(&txn)` 因此不用把同一个 URL 写两遍；都没有时，加入第一个 Task 声明后 `cargo run` 在工作目录生成 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有 Task 声明与 durable 订阅者时，Task 存储是缺省文件或沿用的业务库都不打开，不在业务库里建 Task 表。
 
-沿用 SQLite 业务库而写入密集、又不需要 `.within` 时，用 `tasks.storage.url` 把 Task 存储分到独立文件，两边不再争同一个写锁。
+沿用 SQLite 业务库而写入密集、又不需要 `.within` 时，用 `tasks.storage.url` 把 Task 存储分到独立文件，两边不再争同一个写锁。Task 存储沿用 SQLite 业务库时，先读后写的业务事务用 `db.begin_write().await?` 开，deferred 的 `begin()` 在升级写锁时可能返回 503 `task_storage_unavailable`，见 [排查](troubleshooting.md)。
 
 提交成功表示存储已确认接纳，不表示 handler 已完成。多个实例共享工作队列时配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace`，重启后未完成的任务与计划游标都能恢复，见 [Task 存储协议](../../capabilities/task/STORAGE.md)。
 
@@ -339,7 +339,9 @@ async fn main() -> kxed::Result<()> {
 
 Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::testing::config()` 上覆盖 `tasks.execution.enabled = false` 再交给 `App::config`。被拒的提交（例如输入超过 `max_input`）不在记录里，`TestCluster` 子进程里的提交也不在。`.within(&txn)` 的提交在事务提交、本进程领取执行时才出现在记录里，按领取顺序排在其他提交之后，带 `.after(..)` 或 `.at(..)` 的要到期领取后才出现；事务回滚则不出现，与 Task 本身的去留一致；覆盖了 `tasks.execution.enabled = false` 时它也不出现。
 
-测试配置只覆盖 `database.url` 时 Task 存储沿用这个业务库，与部署同一规则，`.within(&txn)` 不用再写 `tasks.storage.url`；两者都没写时 Task 存储是内存 SQLite。
+测试配置只覆盖 `database.url` 时 Task 存储沿用这个业务库，与部署同一规则，`.within(&txn)` 不用再写 `tasks.storage.url`；`database.url` 是 `sqlite::memory:` 时不沿用（每个连接池各是一个库，`.within` 返回 500 `task_transaction_wrong_database`），要测 `.within` 就把业务库指向临时文件。两者都没写时 Task 存储是内存 SQLite。
+
+`.within` 的提交异步进入记录，断言前写 `app.wait_until("the word count is admitted", |app| app.submitted::<jobs::WordCount>().len() == 1).await;`，上限是 `EVENT_LIMIT`。
 
 ## 参考
 

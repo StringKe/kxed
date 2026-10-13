@@ -83,6 +83,8 @@ impl MigrationTrait for CreateNotes {
 }
 ```
 
+`use ..::sea_orm::{self, ..}` 把 `sea_orm` 这个名字引入当前模块：`DeriveEntityModel` 等派生宏展开成 `sea_orm::..` 路径，应用不直接依赖 sea-orm 时靠这一行解析，漏写时编译报找不到 `sea_orm`。迁移名手写 `MigrationName`，按 `m<日期>_<序号>_<动作>` 命名，顺序与名字一致。`garde` 的版本与 kxed 不一致时编译报 garde 的 trait 不匹配，把版本改成 kxed 根 `Cargo.toml` 里的那一个。
+
 新建 `src/notes.rs`，写五个 handler：
 
 ```rust
@@ -236,15 +238,14 @@ async fn main() -> kxed::Result<()> {
         )
         .routes(|router| {
             router
-                .post("/login", auth::login)
-                .get("/notes", notes::index)
-                .get("/notes/{id}", notes::show)
+                .route("/login", post(auth::login))
+                .route("/notes", get(notes::index))
+                .route("/notes/{id}", get(notes::show))
                 .group("/admin", |admin| {
                     admin
                         .layer(require_role("editor"))
-                        .post("/notes", notes::store)
-                        .put("/notes/{id}", notes::update)
-                        .delete("/notes/{id}", notes::destroy);
+                        .route("/notes", post(notes::store))
+                        .route("/notes/{id}", put(notes::update).delete(notes::destroy));
                 });
         })
         .run()

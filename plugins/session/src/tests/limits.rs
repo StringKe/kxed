@@ -66,3 +66,38 @@ async fn a_memory_store_sized_exactly_to_the_payload_budget_boots() {
         .to_string();
     assert!(error.contains("256 MiB payload budget"), "{error}");
 }
+
+/// `plugins_with` 只有类型声明时预检只跑 `check_type_config`：超出预算的内存后端在这里、实例预检与启动给出同一条错误。
+#[tokio::test]
+async fn an_over_budget_memory_store_fails_the_same_in_the_type_check_and_start() {
+    use kxed_core::plugin::{Plugin, ProcessLocalProbe};
+    let pool = MEMORY_PAYLOAD_BUDGET / MAX_RECORD_BYTES / 2;
+    let overrides = [
+        ("session.max_record_bytes", MAX_RECORD_BYTES),
+        ("session.memory.max_capacity", pool),
+        ("session.memory.anonymous_max_capacity", pool + 1),
+    ];
+    let mut loader = ConfigLoader::testing();
+    let mut harness = PluginHarness::new();
+    for (path, value) in overrides {
+        loader = loader.with_override(path, value).unwrap();
+        harness = harness.config_override(path, value);
+    }
+    let probe = ProcessLocalProbe::new(loader.load().unwrap(), Vec::new());
+    let checked = <SessionPlugin as Plugin>::check_type_config(&probe)
+        .expect_err("the type-declared check must fail")
+        .to_string();
+    assert!(checked.contains("256 MiB payload budget"), "{checked}");
+    let instance = SessionPlugin::new()
+        .check_config(&probe)
+        .expect_err("the instance check must fail");
+    assert_eq!(instance.to_string(), checked);
+    let error = harness
+        .plugin(SessionPlugin::new())
+        .boot()
+        .await
+        .err()
+        .expect("one record over the payload budget must fail");
+    assert!(error.is_configuration(), "{error}");
+    assert!(error.to_string().contains(&checked), "{error}\n{checked}");
+}

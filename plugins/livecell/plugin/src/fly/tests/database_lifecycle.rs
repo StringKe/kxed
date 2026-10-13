@@ -4,10 +4,11 @@
 use super::service::Directory;
 use crate::{FlyAccountPlugin, FlyAccounts, FlyDatabaseAccountPlugin};
 use kxed_core::plugin::{
-    LifecyclePhase, Plugin, PluginDeclaration, PluginManager, PluginResult, PluginRun, PluginStop,
+    LifecyclePhase, Plugin, PluginDeclaration, PluginId, PluginManager, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
 use kxed_core::testing::PluginHarness;
-use kxed_core::{ConfigLoader, ProcessTopology, SecretString, WsRoutes};
+use kxed_core::{ConfigLoader, ProcessLocalSurface, ProcessTopology, SecretString, WsRoutes};
 use kxed_plugin_auth::{AuthGuards, PasswordVerifier, PasswordVerifyError};
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_session::SessionStoreHandle;
@@ -116,6 +117,27 @@ async fn drain_rounds_keep_embedded_state_and_auth_drain_closes_passwords() {
             available("drain", true, true),
             "shutdown:password_closed=true".to_owned(),
         ]
+    );
+}
+
+/// 进程内数据面是内嵌 Session、Auth 与账户路由各自登记的合并：内存 SQLite 上 session 与认证记录都只在本进程。
+#[test]
+fn process_local_surfaces_merge_the_embedded_session_and_auth() {
+    let config = ConfigLoader::testing()
+        .with_override("database.url", "sqlite::memory:")
+        .unwrap()
+        .load()
+        .unwrap();
+    let probe = ProcessLocalProbe::new(config, vec![PluginId::of::<SeaOrmPlugin>()]);
+    let surfaces: Vec<_> = FlyAccountPlugin::database(accounts())
+        .process_local_surfaces(&probe)
+        .unwrap()
+        .into_iter()
+        .map(|used| used.surface)
+        .collect();
+    assert_eq!(
+        surfaces,
+        [ProcessLocalSurface::Session, ProcessLocalSurface::Auth]
     );
 }
 

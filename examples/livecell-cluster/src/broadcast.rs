@@ -9,7 +9,7 @@ use subtle::ConstantTimeEq;
 /// 只供 cluster smoke 证明 push 从非 owner 进程扇出到另一进程的订阅连接；每次调用都触发全集群 relay，
 /// 所以没有设置 token 时回 404，且只接受带 Bearer token 的 POST，跨站 GET 无法触发。
 pub fn install(router: &mut Router) {
-    router.post("/cluster-broadcast", trigger);
+    router.route("/cluster-broadcast", post(trigger));
 }
 
 async fn trigger(ctx: AppCtx, headers: HeaderMap) -> Result<(StatusCode, String), AppErr> {

@@ -51,18 +51,17 @@ impl CronRuntime {
             }
             match ownership {
                 CronOwnership::Owned => {
-                    if record.merge_backlog(now) {
-                        record_skipped(metrics);
-                    }
+                    let merged = record.merge_backlog(now);
                     let Some((scheduled, _occurrence_id, seen)) = record.peek_owned() else {
+                        record_skipped_once(metrics, merged);
                         continue;
                     };
                     if seen {
-                        if record.advance_without_seen(scheduled) {
-                            record_skipped(metrics);
-                        }
+                        let advanced = record.advance_without_seen(scheduled);
+                        record_skipped_once(metrics, merged || advanced);
                         continue;
                     }
+                    record_skipped_once(metrics, merged);
                     if let Some(pending) = record.take_due() {
                         pendings.push(pending);
                     }
@@ -108,20 +107,18 @@ impl CronRuntime {
 /// `Foreign` 与 `scheduling_enabled = false` 共用的推进：先与 owner 一样合并积压，
 /// 再越过合并后的 occurrence，不写 seen；并发下状态已变化则静默跳过。
 fn advance_like_foreign(record: &Arc<CronRecord>, now: Instant, metrics: &TaskMetrics) {
-    if record.merge_backlog(now) {
-        record_skipped(metrics);
-    }
-    let Some((scheduled, _occurrence_id, _seen)) = record.peek_owned() else {
-        return;
-    };
-    if record.advance_without_seen(scheduled) {
-        record_skipped(metrics);
-    }
+    let merged = record.merge_backlog(now);
+    let advanced = record
+        .peek_owned()
+        .is_some_and(|(scheduled, _occurrence_id, _seen)| record.advance_without_seen(scheduled));
+    record_skipped_once(metrics, merged || advanced);
 }
 
-/// 合并的积压与持久模式一样只计一次 `skipped`。
-fn record_skipped(metrics: &TaskMetrics) {
-    metrics.record_occurrence(CronOccurrenceOutcome::Skipped);
+/// 一轮里合并积压与越过合并后的 occurrence 与持久模式一样只计一次 `skipped`。
+fn record_skipped_once(metrics: &TaskMetrics, skipped: bool) {
+    if skipped {
+        metrics.record_occurrence(CronOccurrenceOutcome::Skipped);
+    }
 }
 
 /// 退出交接的归属依据：退出期间成员视图可能已剔除本机或退化为 `Unavailable`，

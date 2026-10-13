@@ -93,7 +93,7 @@ chat_heartbeats_total <n>
 
 ## 停机积压与重叠
 
-计划游标存在 Task 存储里。整个集群停机后恢复时，缺省只补跑停机期间最后一个到期的 occurrence，与 Laravel scheduler 一样，每 5 秒一次的心跳停机一天后只触发一次。每一期都要跑的计划在 `CronSchedule` 上声明 misfire 策略：
+计划游标存在 Task 存储里。整个集群停机后恢复时，缺省只补跑停机期间最后一个到期的 occurrence，Laravel 的 scheduler 不补跑停机期间错过的触发，kxed 缺省把它们合并成最后一次，每 5 秒一次的心跳停机一天后只触发一次。每一期都要跑的计划在 `CronSchedule` 上声明 misfire 策略：
 
 | 写法 | 恢复后 |
 |---|---|

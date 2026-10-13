@@ -250,17 +250,11 @@ async fn an_order_commits_its_charge_and_event_together() {
         settle::<ChargeCard>(&app, charge).await,
         TaskStatus::Succeeded
     );
-    let placed = kxed::tokio::time::timeout(EVENT_LIMIT, async {
-        loop {
-            let placed = app.emitted::<OrderPlaced>();
-            if !placed.is_empty() {
-                return placed;
-            }
-            kxed::tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-        }
+    app.wait_until("OrderPlaced is published after the commit", |app| {
+        !app.emitted::<OrderPlaced>().is_empty()
     })
-    .await
-    .expect("OrderPlaced is published after the commit");
+    .await;
+    let placed = app.emitted::<OrderPlaced>();
     let charges = app.submitted::<ChargeCard>();
     app.shutdown().await.unwrap();
     let orders: Vec<u64> = charges.into_iter().map(|charge| charge.order).collect();

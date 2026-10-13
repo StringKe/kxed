@@ -132,11 +132,11 @@ Expected output:
 
 | Task | How to write it on `kxed::http::Router` |
 |---|---|
-| Register a route | `route(path, get(h))`, or the shorthands `get`, `post`, `put`, `patch` and `delete(path, h)`; `route` takes the `MethodRoute` returned by the prelude's `get`, `post` and so on, which records the methods so `./app routes` can list them; call `.into_axum()` to hand one to a native `kxed::axum::Router` |
+| Register a route | `route(path, get(h))`, with `get(a).post(b)` for several methods on one route; `route` takes the `MethodRoute` returned by the prelude's `get`, `post` and so on, which records the methods so `./app routes` can list them; call `.into_axum()` to hand one to a native `kxed::axum::Router`. `get(path, h)`, `post(path, h)` and the like are shorthands for the same registration; the guides and examples always write `route` |
 | A route for any method, such as a third-party callback | `any(path, h)`; it also accepts GET, so a handler that reads a cookie and has side effects restricts the method with `post`. For one handler shared by several methods write `route(path, kxed::http::on(filter, h))` |
 | An existing axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`; passing it to `route` directly does not compile, and the error names this fix |
 | WebSocket | `ws(path, handler)`, the same as `App::ws` |
-| A group of routes sharing a prefix and middleware | `group(prefix, \|group\| { .. })`; inside the group write `route`, `get` and `post` as usual, and `group.layer(..)` wraps only that group, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware) |
+| A group of routes sharing a prefix and middleware | `group(prefix, \|group\| { .. })`; inside the group write `route` as usual, and `group.layer(..)` wraps only that group, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware) |
 | tower or axum middleware for every business route | `layer(..)`; it wraps every business HTTP route, whichever line it is written on; startup fails when the same table has a WebSocket route (including one registered with `App::ws`) or no HTTP route, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware) for the fix |
 | Rewrite the whole axum graph | `map_axum(\|routes\| ..)`; the closure receives a `kxed::axum::Router`, on which `nest`, `merge`, `with_state` and the like are called |
 | Mount an existing axum Router | `nest_axum(prefix, axum_router)`; `./app routes` lists one mount row and does not expand the routes under it |
@@ -168,7 +168,7 @@ App::new().routes(|router| {
         .layer(from_fn(no_store))
         .route("/", get(index))
         .group("/admin", |admin| {
-            admin.get("/stats", stats);
+            admin.route("/stats", get(stats));
         });
 });
 ```
@@ -225,8 +225,8 @@ App::new().routes(|router| {
         .group("/admin", |admin| {
             admin
                 .layer(require_role("admin"))
-                .get("/stats", stats)
-                .get("/users", users);
+                .route("/stats", get(stats))
+                .route("/users", get(users));
         });
 });
 ```
@@ -378,10 +378,9 @@ Then run `cargo test`. The test lives in the binary's own modules, not under `te
 | `ws(path)`, `ws_with(path, headers)` | WebSocket handshake returning `TestWs`; a rejected handshake returns `TestWsError::Rejected` |
 | `tcp(name)`, `udp(name)` | Connect to the named business TCP or UDP listener |
 | `submitted::<T>()` | The `T` Task inputs this process admitted after `start`, in submission order; a submission with `.within(&txn)` appears once the transaction commits and this process claims it, in claim order, and never after a rollback or with `tasks.execution.enabled` turned off, see [Task testing](04-tasks.md#testing) |
-| `emitted::<E>()` | The `E` Events this process published with `emit` after `start`, in publication order; a publication with `.within(&txn)` appears once the transaction commits and this process runs the after-commit dispatch, and never after a rollback or with `tasks.execution.enabled` turned off, see [Event testing](07-events.md#testing) |
-| `shutdown()` | Walks the full shutdown path |
+| `emitted::<E>()` | The `E` Events this process published with `emit` after `start`, in publication order; a publication with `.within(&txn)` appears once the transaction commits and this process runs the after-commit dispatch, and never after a rollback or with `tasks.execution.enabled` turned off, see [Event testing](07-events.md#testing) || `shutdown()` | Walks the full shutdown path |
 
-When a test needs to set a configuration key, write `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` and pass it to `App::config`; the loopback binds stay in place; when it overrides only `database.url`, Task storage stays in that business database, so `.within(&txn)` works as is. When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, and the listeners still bind loopback ephemeral ports.
+When a test needs to set a configuration key, write `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` and pass it to `App::config`; the loopback binds stay in place; when overriding only `database.url` is enough to test `.within(&txn)` is described in [Task testing](04-tasks.md#testing), and since its records appear asynchronously, wait with `wait_until(what, |app| ..)`, bounded by `EVENT_LIMIT`, before asserting. When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, and the listeners still bind loopback ephemeral ports.
 
 `TestApp` dereferences to `Running`, so `running.require_state::<T>()` and `running.app()` work as usual. One test process runs only one `App` at a time, and parallel tests queue up. With SecurityPlugin registered, write requests carrying a cookie must add an `Origin` header explicitly, or the CSRF check returns 403.
 

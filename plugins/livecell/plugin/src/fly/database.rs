@@ -125,6 +125,8 @@ impl Plugin for FlyDatabaseAccountPlugin {
     }
 
     /// session store 由本 plugin 自带，按类型即可判定；`plugins_with` 下的预检因此与 start 同一结论。
+    /// `SessionPlugin::check_type_config` 判的是按 `session.backend` 选 store 的 `SessionPlugin::new()`（含内存预算），
+    /// 内嵌的库 store 只需要下面 `session.backend` 与 `SeaOrmPlugin` 两条，所以不转发它。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
             return Err(PluginError::message("FlyAccountPlugin::seaorm and FlyAccountPlugin::database require SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs `livecell-fly-seaorm` together with any `seaorm-*` feature, because `livecell-fly-seaorm` alone does not export kxed::plugins::seaorm"));
@@ -135,7 +137,6 @@ impl Plugin for FlyDatabaseAccountPlugin {
         {
             return Err(PluginError::message("Fly accounts store sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\""));
         }
-        SessionPlugin::check_type_config(probe)?;
         AuthPlugin::check_type_config(probe)
     }
 

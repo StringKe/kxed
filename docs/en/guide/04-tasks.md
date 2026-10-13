@@ -82,7 +82,7 @@ Declaring is registering: `#[task]` records the declaration in inventory and eve
 
 The Task storage location is taken in this order: `tasks.storage.url` when it is set; otherwise the business database when the application uses SeaORM and `database.url` names an SQL database (other than in-memory SQLite), so `.within(&txn)` does not need the same URL written twice; with neither, once the first Task declaration exists `cargo run` creates the Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application with no Task declaration and no durable subscriber opens neither the default file nor the inherited business database as Task storage, and creates no Task tables in its business database.
 
-When the Task storage follows an SQLite business database that takes heavy writes and `.within` is not needed, set `tasks.storage.url` to move the Task storage to a separate file so the two no longer contend for one write lock.
+When the Task storage follows an SQLite business database that takes heavy writes and `.within` is not needed, set `tasks.storage.url` to move the Task storage to a separate file so the two no longer contend for one write lock. When the Task storage follows an SQLite business database, open business transactions that read before writing with `db.begin_write().await?`; a deferred `begin()` can fail with 503 `task_storage_unavailable` when it upgrades to the write lock, see [Troubleshooting](troubleshooting.md).
 
 A successful submission means the storage has confirmed admission, not that the handler has finished. Instances sharing a work queue configure the same `tasks.storage.url` and `tasks.storage.namespace`, and a restart recovers unfinished tasks and schedule cursors, see the [Task storage protocol](../../../capabilities/task/STORAGE.md).
 
@@ -339,7 +339,9 @@ Then run `cargo test`. The test lives in the binary's own modules, not under `te
 
 Tasks still run. To assert the submission without running the handler, override `tasks.execution.enabled = false` on `kxed::testing::config()` and pass it to `App::config`. Refused submissions (for example an input over `max_input`) are not recorded, and neither are submissions in `TestCluster` child processes. A submission with `.within(&txn)` appears in the record when the transaction has committed and this process claims it for execution, so it follows claim order after the other submissions, and one with `.after(..)` or `.at(..)` appears only once it is due and claimed; it never appears after a rollback, matching whether the Task itself exists; with `tasks.execution.enabled = false` it does not appear either.
 
-When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`; with neither set, Task storage is an in-memory SQLite.
+When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`; a `sqlite::memory:` `database.url` is not followed (each pool is its own database, and `.within` returns 500 `task_transaction_wrong_database`), so point the business database at a temporary file to test `.within`. With neither set, Task storage is an in-memory SQLite.
+
+Submissions with `.within` reach the record asynchronously; before asserting, write `app.wait_until("the word count is admitted", |app| app.submitted::<jobs::WordCount>().len() == 1).await;`, bounded by `EVENT_LIMIT`.
 
 ## Reference
 

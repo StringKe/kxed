@@ -326,7 +326,9 @@ async fn main() -> kxed::Result<()> {
 
 然后运行 `cargo test`。测试写在 binary 自己的模块里，不放进 `tests/` 目录，原因见 [HTTP 的自动化测试](02-http.md#自动化测试)。
 
-订阅者照常执行。被拒的发布不在记录里。带 `.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现在记录里，事务回滚则不出现，与订阅者是否执行一致；覆盖了 `tasks.execution.enabled = false` 时它也不出现。测试配置只覆盖 `database.url` 时 Task 存储沿用这个业务库，与部署同一规则，`.within(&txn)` 不用再写 `tasks.storage.url`。
+订阅者照常执行。被拒的发布不在记录里。带 `.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现在记录里，事务回滚则不出现，与订阅者是否执行一致；覆盖了 `tasks.execution.enabled = false` 时它也不出现。这类记录异步出现，断言前用 `app.wait_until("OrderPlaced is published", |app| !app.emitted::<OrderPlaced>().is_empty()).await` 等。
+
+应用有 Task 声明或 durable 订阅者、测试配置只覆盖 `database.url`（不是 `sqlite::memory:`）时 Task 存储沿用这个业务库，`.within(&txn)` 不用再写 `tasks.storage.url`；只有缺省订阅者的应用照 [与业务写入同提交](#与业务写入同提交) 显式写 `tasks.storage.url`，否则 `.within` 返回 500 `event_transaction_unsupported`。
 
 ## 参考
 
