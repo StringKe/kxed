@@ -277,37 +277,7 @@ The same outcomes can be written as a Normal Task: declare `#[task(dead_letter, 
 
 ## Calling third-party HTTP APIs
 
-Turn on the facade feature `http-client` and register `HttpClientPlugin::new()`. The prelude brings `http` into scope, so handlers, Tasks and durable subscribers call third-party APIs through `ctx.http()?`:
-
-<!-- not compiled: needs the http-client feature; the complete usage is in the http-client README -->
-```rust,ignore
-use kxed::plugins::http_client::HttpClientPlugin;
-use std::time::Duration;
-
-#[derive(Deserialize, Serialize)]
-struct Rate {
-    usd: f64,
-}
-
-async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
-    let rate: Rate = ctx
-        .http()?
-        .get("https://api.example.com/rate")
-        .timeout(Duration::from_secs(3))
-        .retry(3, Duration::from_millis(200))
-        .json()
-        .await?;
-    Ok(Json(rate))
-}
-
-let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
-    router.route("/rate", get(rate));
-});
-```
-
-A failure converts into `AppErr` through `?`, classified by the rules in [retries and error classes](#retries-and-error-classes): a failed connection or an upstream 503 becomes 503, a timeout becomes 504, other upstream 5xx and undecodable bodies become 502, and an upstream 4xx passes through unchanged. The response body does not carry the upstream address. `retry` resends only outcomes that are safe to resend: connection failures and 503 always; timeouts and other 5xx only for idempotent requests such as GET, PUT and DELETE. Add `.idempotent()` to a POST that carries an idempotency key.
-
-In tests, turn on the `testing` feature and hand `HttpFake::new().route(..).prevent_stray()` to the app through `App::provide` in place of the real upstream. Deadlines, `x-request-id` and `traceparent` propagation, the config keys and the `HttpFake` assertions are in the [http-client README](../../../plugins/http-client/README.md).
+Tasks and durable subscribers call third-party APIs with `ctx.http()?` too; each attempt is bounded by the time left before the Task deadline (`.deadline(..)` or `.timeout(..)` at submission), and failures are classified as in [retries and error classes](#retries-and-error-classes). The usage is in [HTTP extras: outbound calls](14-http-extras.md#calling-third-party-http-apis).
 
 ## Testing
 

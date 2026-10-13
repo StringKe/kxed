@@ -1,6 +1,6 @@
 # kxed-plugin-http-client
 
-`kxed-plugin-http-client` 是官方出站 HTTP 客户端 plugin：start 时按 `http_client.*` 建一个共享连接池放进 AppState，handler、Task 与 durable 订阅里用 `ctx.http()?` 调第三方 API。失败按 `CallFailure` 分类，重试只在可重发的结局上进行，上下文带 deadline 时每次尝试的期限受剩余时间约束，并带上 `x-request-id` 与 `traceparent`。`testing` feature 带 `HttpFake`，测试里不起网络服务也能断言发出的请求。
+`kxed-plugin-http-client` 是官方出站 HTTP 客户端 plugin：start 时按 `http_client.*` 建一个共享连接池放进 AppState，handler、Task 与 durable 订阅里用 `ctx.http()?` 调第三方 API。失败按 `CallFailure` 分类，重试只在可重发的结局上进行，每次尝试的期限受 handler 期限或 Task 期限的剩余时间约束，并带上 `x-request-id` 与 `traceparent`。`testing` feature 带 `HttpFake`，测试里不起网络服务也能断言发出的请求。
 
 ```toml
 [dependencies]
@@ -67,43 +67,43 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 | 结局 | 变体 | 分类 | 状态码 | code |
 | --- | --- | --- | --- | --- |
 | DNS、建连或 TLS 握手失败 | `Connect` | `NotExecuted` | 503 | `outbound_unavailable` |
-| 发出前请求剩余时间已用完 | `DeadlineExceeded` | `NotExecuted` | 503 | `outbound_deadline_exceeded` |
-| 对方回 503 | `Status` | `NotExecuted` | 503 | `outbound_unavailable` |
+| 发出前 `AppCtx::deadline()` 已用完 | `DeadlineExceeded` | `NotExecuted` | 503 | `outbound_deadline_exceeded` |
+| 对方回 503 或 408 | `Status` | `NotExecuted` | 503 | `outbound_unavailable` |
+| 对方回 429 | `Status` | `NotExecuted` | 503，带对方的 `Retry-After` | `outbound_rate_limited` |
 | 发出后超时 | `Timeout` | `Indeterminate` | 504 | `outbound_timeout` |
 | 发出后连接中断或回包读取失败 | `Transfer` | `Indeterminate` | 502 | `outbound_transfer_failed` |
 | 对方回其余 5xx | `Status` | `Indeterminate` | 502 | `outbound_server_error` |
-| 对方回 4xx | `Status` | `Settled` | 原状态码 | `outbound_rejected` |
+| 对方回其余 4xx（含 401、403、404） | `Status` | `Settled` | 502 | `outbound_rejected` |
 | 2xx 回包超过上限 | `TooLarge` | `Settled`，已执行 | 502 | `outbound_response_too_large` |
 | 2xx 回包不是期望的 JSON | `Decode` | `Settled`，已执行 | 502 | `outbound_invalid_response` |
 | URL、header 或请求体不合法 | `InvalidRequest` | `Settled` | 500 | `outbound_invalid_request` |
-| `HttpFake::prevent_stray` 后没有路由匹配 | `Stray` | `Settled` | 500 | `outbound_stray_request` |
+| 测试里 `HttpFake` 没有路由匹配 | `Stray` | `Settled` | 500 | `outbound_stray_request` |
 
-`OutboundErr::response()` 取回 4xx、5xx 的回包，要按上游的错误体分支时在 `?` 之前处理。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
+上游的 4xx 是本服务调用第三方失败，不是调用方的请求有错，所以统一转 502，前端不会把上游的 401 当成自己未登录。`OutboundErr::status()` 与 `response()` 取回上游的状态码与回包，要按上游的错误体分支（例如把 422 转成自己的字段错误）时在 `?` 之前处理。`Decode` 的原因只有错误类别与行列，不带上游字段值。调用放进带死信的 Task 或 durable 订阅时，同一个分类决定是否重试和是否进死信。
 
 ## 重试
 
-缺省只发一次。`.retry(attempts, backoff)` 与 `CallRetry::new(attempts).backoff(backoff)` 是同一规则：`attempts` 含第一次，第 n 次失败后等 `backoff × n` 再发。是否重发只看上表的分类：`NotExecuted` 总是重发，`Indeterminate` 只在请求幂等时重发，`Settled` 不重发。GET、HEAD、OPTIONS、PUT、DELETE 按幂等处理；POST 与 PATCH 带幂等键时调用 `.idempotent()`，超时与 5xx 才会重发。重试用完后 `send()` 返回最后一次的回包或错误。
+缺省只发一次。`.retry(attempts, backoff)` 与 `CallRetry::new(attempts).backoff(backoff)` 是同一规则：`attempts` 含第一次，第 n 次失败后等 `backoff × n` 再发；对方回的 `Retry-After`（秒数或 HTTP 日期，`HttpResponse::retry_after()` 读取）更长时等它，比一次尝试的期限还长时不再重发，留给 Task 级重试。是否重发只看上表的分类：`NotExecuted` 总是重发，`Indeterminate` 只在请求幂等时重发，`Settled` 不重发。GET、HEAD、OPTIONS、PUT、DELETE 按幂等处理；POST 与 PATCH 带幂等键时调用 `.idempotent()`，超时与 5xx 才会重发。重试用完后 `send()` 返回最后一次的回包或错误。
 
 ## 期限与传播
 
-每次尝试的期限是 `.timeout(..)` 或 `http_client.timeout`。上下文的 `RequestContext` 带 deadline（`RequestContext::with_deadline` 构造）时，再与剩余时间取较短者：发出前剩余时间已用完时返回 `DeadlineExceeded`，请求不发出；下一次重试的退避等不完时停止重试。没有 deadline 的上下文（Task、Cron、lifecycle）按配置期限发出。HTTP handler 超过 `server.http.handler_timeout` 时框架丢弃 handler 的 future，进行中的出站请求随之中止。
+每次尝试的期限是 `.timeout(..)` 或 `http_client.timeout`，再与 `AppCtx::deadline()` 的剩余时间取较短者：发出前剩余时间已用完时返回 `DeadlineExceeded`，请求不发出；下一次重试的退避等不完时停止重试，返回最后一次的结果。HTTP handler 的截止时刻是准入时刻加 `server.http.handler_timeout`，Task 与 durable 订阅是提交时的 `.deadline(..)` 或 `.timeout(..)`，没有期限的上下文（Cron 之外未设期限的 Task、lifecycle）按配置期限发出。
 
 请求带上当前请求的 `x-request-id`；启用 telemetry 时带上 W3C `traceparent`，上游的 trace 接到同一条链路。调用方用 `.header(..)` 设置了同名 header 时以调用方为准。
 
 ## 配置
 
-```toml
-# config/http_client.toml
-timeout = "10s"          # 一次尝试从建连到读完回包的上限，10ms 到 300s
-connect_timeout = "3s"   # 建连（含 DNS 与 TLS 握手）的上限，不超过 timeout
-user_agent = "kxed/0.1.0"
-```
+| 键 | 缺省 | 范围与含义 |
+| --- | --- | --- |
+| `http_client.timeout` | `10s` | `10ms` 到 `300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖 |
+| `http_client.connect_timeout` | `3s` | `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
+| `http_client.user_agent` | `kxed/` 加 crate 版本 | 非空的合法 header 文本 |
 
 环境变量写作 `KXED__HTTP_CLIENT__TIMEOUT=5s`。取值越界、键名拼错或 `user_agent` 不是合法 header 文本时，`config check` 与启动给出同一个配置错误。
 
 ## 测试
 
-启用 `testing` feature 后，`HttpFake` 按方法与 URL 模式回固定回包，并记录每一次发出（重试的每一次各一条）。URL 模式与完整 URL（含 query）比较，`*` 匹配任意字符。没有路由匹配的请求照常发到网络，`prevent_stray()` 之后改为返回 `OutboundErr::Stray`。
+启用 `testing` feature 后，`HttpFake` 按方法与 URL 模式回固定回包，并记录每一次发出（重试的每一次各一条）。URL 模式与完整 URL（含 query）比较，`*` 匹配任意字符。没有路由匹配的请求返回 `OutboundErr::Stray`，测试不会碰到真实网络；只替换部分上游、其余要连本机测试服务时调用 `allow_stray()`。
 
 直接接收 `HttpClient` 的 service 用 `HttpClient::fake(&fake)` 构造：
 
@@ -113,15 +113,14 @@ use serde_json::{json, Value};
 
 async fn reads_the_rate_from_the_fake() {
     let fake = HttpFake::new()
-        .route(Method::GET, "https://api.example.com/*", |_| FakeResponse::json(&json!({ "usd": 7.1 })))
-        .prevent_stray();
+        .route(Method::GET, "https://api.example.com/*", |_| FakeResponse::json(&json!({ "usd": 7.1 })));
     let rate: Value = HttpClient::fake(&fake).get("https://api.example.com/rate").json().await.unwrap();
     assert_eq!(rate["usd"], 7.1);
     fake.assert_sent(|sent| sent.is(Method::GET, "https://api.example.com/rate"));
 }
 ```
 
-经 `ctx.http()` 调用的代码把 fake 放进 AppState：`HttpClientPlugin` 在 start 时发现 AppState 里有 `HttpFake` 就让请求先经过它。应用测试写 `App::provide(fake.clone())`，plugin 测试写 `PluginHarness::state(fake.clone())`：
+经 `ctx.http()` 调用的代码把 fake 放进 AppState：`HttpClientPlugin` 在 start 时发现 AppState 里有 `HttpFake` 就让请求先经过它。应用测试写 `App::provide(fake.clone())`，handler 里的 `ctx.http()` 同样经过它（facade 用例 `crates/kxed/tests/integration/http_client_outbound.rs`）；plugin 测试写 `PluginHarness::state(fake.clone())`：
 
 ```rust
 use kxed_core::testing::PluginHarness;
@@ -130,8 +129,7 @@ use kxed_plugin_http_client::{AppCtxHttp, FakeResponse, HttpClientPlugin, HttpFa
 
 async fn the_handler_path_uses_the_fake() {
     let fake = HttpFake::new()
-        .route(Method::POST, "https://sms.example.com/send", |_| FakeResponse::text("queued").with_status(202))
-        .prevent_stray();
+        .route(Method::POST, "https://sms.example.com/send", |_| FakeResponse::text("queued").with_status(202));
     let mut running = PluginHarness::new()
         .state(fake.clone())
         .plugin(HttpClientPlugin::new())

@@ -283,7 +283,7 @@ handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的�
 
 要在服务端渲染 HTML 页面或邮件正文时开 facade feature `templates`，注册 `TemplatesPlugin`，它在启动时从 `templates.dir`（默认 `templates`，相对路径按进程工作目录解析）加载 MiniJinja 模板，目录不存在时预检与启动都失败。
 
-开了 `templates` feature 后 prelude 带上 `render_template`，handler 直接调用，返回的 `Rendered` 直接作响应：
+开了 `templates` feature 后 prelude 匿名引入 `AppCtxTemplates`，handler 直接调用 `ctx.render_template(..)`，返回的 `Rendered` 直接作响应：
 
 <!-- 不编译：TemplatesPlugin 要求 templates 目录存在，完整工程见 http-features 示例 -->
 ```rust,ignore
@@ -345,7 +345,7 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 
 ## 对象存储
 
-开 facade feature `object-store`，注册 `ObjectStorePlugin::new()`。prelude 带上 `object_stores`，handler 直接用 `ctx.object_stores()?` 读写：
+开 facade feature `object-store`，注册 `ObjectStorePlugin::new()`。prelude 匿名引入 `AppCtxObjectStore`，handler 直接用 `ctx.object_stores()?` 读写：
 
 <!-- 不编译：需要 object-store feature 与 S3 配置，完整写法见 object-store README -->
 ```rust,ignore
@@ -363,26 +363,35 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 连接按 `object_store.s3.*` 配置，`bucket` 必填。`get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写；本机开发换成 `ObjectStorePlugin::memory()`。这些写法见 [object-store README](../../plugins/object-store/README.md)。
 
-## 授权
+## 调用第三方 HTTP API
 
-开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按业务对象裁决时，handler 取 `AuthorizationService` 调 `authorize`，拒绝时 `?` 返回 403 `forbidden`：
+开 facade feature `http-client`，注册 `HttpClientPlugin::new()`。prelude 匿名引入 `AppCtxHttp`，handler、Task 与 durable 订阅直接用 `ctx.http()?` 调第三方 API：
 
-<!-- 不编译：需要 auth 与 authz feature 和认证配置，完整写法见 authz README -->
+<!-- 不编译：需要 http-client feature，完整写法见 http-client README -->
 ```rust,ignore
-use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+use kxed::plugins::http_client::HttpClientPlugin;
 
-async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
-    let identity = ctx.require_identity().await?;
-    ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
-    Ok(format!("report {id}"))
+#[derive(Deserialize, Serialize)]
+struct Rate {
+    usd: f64,
 }
 
-let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()).routes(|router| {
-    router.route("/reports/{id}", get(report));
+async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
+    let rate: Rate = ctx
+        .http()?
+        .get("https://api.example.com/rate")
+        .retry(3, std::time::Duration::from_millis(200))
+        .json()
+        .await?;
+    Ok(Json(rate))
+}
+
+let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
+    router.route("/rate", get(rate));
 });
 ```
 
-policy 的写法、deny 覆盖 allow 与受限 token 的裁决见 [authz README](../../plugins/authz/README.md)；只按角色或权限判断时用 `ctx.require_role` 与 `require_permission`，见 [认证教程的角色与权限](13-auth.md#角色与权限)。
+每次尝试的期限不超过 handler 剩余的 `server.http.handler_timeout`，Task 里不超过 Task 的期限。失败经 `?` 转成 `AppErr`，连接失败与上游 503、429 转 503，超时转 504，上游其余 5xx、4xx 转 502；`retry` 按 [重试与错误分类](04-tasks.md#重试与错误分类) 只重发可重发的结局。测试把 `HttpFake::new().route(..)` 经 `App::provide` 交给应用，分类表、`Retry-After`、配置键与断言见 [http-client README](../../plugins/http-client/README.md)。
 
 ## 参考
 

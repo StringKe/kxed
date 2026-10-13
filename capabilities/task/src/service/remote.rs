@@ -207,17 +207,18 @@ fn remote_context(
     token: CancellationToken,
     app: kxed_core::AppCtx,
 ) -> TaskCtx {
+    let deadline = request
+        .context_deadline_unix_millis
+        .and_then(system_time_from_millis);
     TaskCtx {
         id: request.task_id,
         attempt: request.attempt,
         mode: crate::TaskMode::Normal,
         origin: request.origin.clone(),
-        deadline: request
-            .context_deadline_unix_millis
-            .and_then(system_time_from_millis),
+        deadline,
         cancellation: Arc::new(Cancellation::new(Some(token))),
         idempotency_key: request.idempotency_key.clone(),
-        app,
+        app: crate::context::deadline::app_until(&app, deadline),
         actor: request
             .actor
             .clone()

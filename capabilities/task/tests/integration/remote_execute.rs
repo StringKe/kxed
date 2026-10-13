@@ -71,8 +71,32 @@ async fn remote_context_carries_the_coordinator_identity() {
     );
     assert_eq!(observed.idempotency_key.as_deref(), Some(key.as_str()));
     assert!(observed.has_deadline, "context deadline 必须跨 wire 保留");
+    assert!(observed.app_deadline, "远端 AppCtx 同样带 deadline");
     source.shutdown().await.unwrap();
     dest.as_ref().shutdown().await.unwrap();
+}
+
+/// 只依赖 kxed-core 的出站 plugin 经 `AppCtx::deadline()` 读 Task 的期限；没设期限的 Task 没有。
+#[tokio::test]
+async fn the_task_deadline_reaches_its_app_context() {
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    service.register_normal::<support::IdentityTask>().unwrap();
+    let mut seen = Vec::new();
+    for timeout in [Some(Duration::from_secs(30)), None] {
+        let submit = service.submit(support::IdentityTask).max_result(512);
+        let handle = match timeout {
+            Some(timeout) => submit.timeout(timeout).await,
+            None => submit.await,
+        }
+        .unwrap();
+        let TaskOutcome::Succeeded(observed) = handle.outcome().await.unwrap().as_ref().clone()
+        else {
+            panic!("local execution must succeed");
+        };
+        seen.push((observed.has_deadline, observed.app_deadline));
+    }
+    assert_eq!(seen, [(true, true), (false, false)]);
+    service.shutdown().await.unwrap();
 }
 
 /// 与 `EchoTask` 同 kind、同 identity、不同 VERSION：模拟滚动升级期两侧的

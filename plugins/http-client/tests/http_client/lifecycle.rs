@@ -79,9 +79,7 @@ fn seen() -> Seen {
 }
 
 fn ping_fake() -> HttpFake {
-    HttpFake::new()
-        .route(Method::GET, PING, |_| FakeResponse::text("ok"))
-        .prevent_stray()
+    HttpFake::new().route(Method::GET, PING, |_| FakeResponse::text("ok"))
 }
 
 #[tokio::test]

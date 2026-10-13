@@ -1,4 +1,4 @@
-//! 期限受当前请求剩余时间约束：已用完时不发出，剩余比配置短时按剩余计时，退避等不完时停止重发。
+//! 期限受 `AppCtx::deadline()` 剩余时间约束：已用完时不发出，剩余比配置短时按剩余计时，退避等不完时停止重发。
 
 use crate::{serve, Upstream};
 use axum::http::StatusCode;
@@ -110,8 +110,29 @@ async fn retries_continue_while_the_request_has_time_left() {
     running.shutdown().await.unwrap();
 }
 
+/// Task 经 `AppCtx::with_deadline` 带截止时刻，没有 request scope 也按剩余时间约束。
 #[tokio::test]
-async fn a_context_without_a_request_uses_the_configured_timeout() {
+async fn a_deadline_without_a_request_bounds_the_call_too() {
+    let mut running = running().await;
+    let upstream = Upstream::answering(StatusCode::OK, "{}").await;
+    let ctx = AppCtx::new(running.app_state()).with_deadline(Instant::now());
+    let error = ctx
+        .http()
+        .unwrap()
+        .get(&upstream.url("/rate"))
+        .send()
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, OutboundErr::DeadlineExceeded { .. }),
+        "{error}"
+    );
+    assert_eq!(upstream.hits(), 0);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_context_without_a_deadline_uses_the_configured_timeout() {
     let mut running = running().await;
     let upstream = Upstream::answering(StatusCode::OK, r#"{"usd":7.1}"#).await;
     let http = AppCtx::new(running.app_state()).http().unwrap();

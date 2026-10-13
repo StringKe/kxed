@@ -62,7 +62,7 @@ pub(in crate::runtime) fn run_worker(
             deadline: work.context_deadline,
             cancellation: entry.cancellation.clone(),
             idempotency_key: work.idempotency_key.clone(),
-            app,
+            app: crate::context::deadline::app_until(&app, work.context_deadline),
             actor: work.actor.clone(),
         };
         let runner = work.runner.clone();

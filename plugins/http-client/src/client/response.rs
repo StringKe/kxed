@@ -3,6 +3,7 @@ use bytes::{Bytes, BytesMut};
 use reqwest::header::HeaderMap;
 use reqwest::StatusCode;
 use serde::de::DeserializeOwned;
+use std::time::{Duration, SystemTime};
 
 /// 回包整读进内存的上限。更大的下载放到对象存储签名 URL 这类不经本进程的通道。
 pub const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
@@ -87,11 +88,27 @@ impl HttpResponse {
         String::from_utf8_lossy(&self.body).into_owned()
     }
 
+    /// `Retry-After` 给出的等待时长，秒数与 HTTP 日期两种写法都认；没有或写错时为 `None`，日期已过时为零。
+    pub fn retry_after(&self) -> Option<Duration> {
+        let value = self.header("retry-after")?.trim();
+        if let Ok(seconds) = value.parse::<u64>() {
+            return Some(Duration::from_secs(seconds));
+        }
+        let at = httpdate::parse_http_date(value).ok()?;
+        Some(at.duration_since(SystemTime::now()).unwrap_or_default())
+    }
+
     /// 按 JSON 解析回包；结构不符返回 [`OutboundErr::Decode`]，转成 `AppErr` 是 502。
+    /// 原因只记错误类别与行列：serde_json 的原文会带上游字段值，可能是令牌或个人信息。
     pub fn json<T: DeserializeOwned>(&self) -> Result<T, OutboundErr> {
         serde_json::from_slice(&self.body).map_err(|error| OutboundErr::Decode {
             target: self.target.clone(),
-            reason: error.to_string(),
+            reason: format!(
+                "{:?} error at line {} column {}",
+                error.classify(),
+                error.line(),
+                error.column()
+            ),
         })
     }
 

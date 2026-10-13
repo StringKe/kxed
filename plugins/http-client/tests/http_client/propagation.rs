@@ -11,11 +11,9 @@ use std::sync::{Arc, Mutex};
 const RATE: &str = "https://api.example.com/rate";
 
 fn rate_fake() -> HttpFake {
-    HttpFake::new()
-        .route(Method::GET, RATE, |_| {
-            FakeResponse::json(&serde_json::json!({ "usd": 7.1 }))
-        })
-        .prevent_stray()
+    HttpFake::new().route(Method::GET, RATE, |_| {
+        FakeResponse::json(&serde_json::json!({ "usd": 7.1 }))
+    })
 }
 
 #[tokio::test]

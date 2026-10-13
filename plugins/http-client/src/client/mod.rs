@@ -5,17 +5,19 @@ pub use request::HttpRequest;
 pub use response::{HttpResponse, MAX_RESPONSE_BYTES};
 
 use crate::{HttpClientSettings, OutboundErr};
+use kxed_core::plugin::{PluginError, PluginResult};
 use kxed_core::{AppCtx, RequestContext};
 use reqwest::Method;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// 出站 HTTP 客户端。clone 只复制句柄，全部句柄共用一个连接池。从 `ctx.http()` 取得的句柄绑定当前请求：
-/// 发出时带上 `x-request-id`，`RequestContext` 带 deadline 时每次尝试的期限不超过剩余时间。
+/// 出站 HTTP 客户端。clone 只复制句柄，全部句柄共用一个连接池。从 `ctx.http()` 取得的句柄绑定当前上下文：
+/// 发出时带上 `x-request-id`，每次尝试的期限不超过 `AppCtx::deadline()` 的剩余时间。
 #[derive(Clone)]
 pub struct HttpClient {
     shared: Arc<Shared>,
     scope: Option<RequestContext>,
+    deadline: Option<Instant>,
 }
 
 struct Shared {
@@ -26,13 +28,15 @@ struct Shared {
 }
 
 impl HttpClient {
-    /// 按 `settings` 建连接池；`HttpClientPlugin::new()` 在 start 时用 `http_client.*` 调用它。
-    pub fn new(settings: &HttpClientSettings) -> Result<Self, String> {
+    /// 按 `settings` 建连接池；`HttpClientPlugin::new()` 在 start 时用 `http_client.*` 调用它，失败让 start 失败。
+    pub fn new(settings: &HttpClientSettings) -> PluginResult<Self> {
         let client = reqwest::Client::builder()
             .connect_timeout(settings.connect_timeout)
             .user_agent(settings.user_agent.as_str())
             .build()
-            .map_err(|error| format!("http_client could not be built: {error}"))?;
+            .map_err(|error| {
+                PluginError::from(format!("http_client could not be built: {error}"))
+            })?;
         Ok(Self {
             shared: Arc::new(Shared {
                 client,
@@ -41,6 +45,7 @@ impl HttpClient {
                 fake: None,
             }),
             scope: None,
+            deadline: None,
         })
     }
 
@@ -54,7 +59,7 @@ impl HttpClient {
         }
     }
 
-    /// 同一个连接池，请求先交给 `fake`；没有路由匹配且没有 `prevent_stray` 时照常发出。
+    /// 同一个连接池，请求先交给 `fake`；没有路由匹配时按 `fake` 的 `allow_stray` 决定是否发出。
     #[cfg(feature = "testing")]
     pub(crate) fn with_fake(self, fake: crate::HttpFake) -> Self {
         Self {
@@ -64,14 +69,16 @@ impl HttpClient {
                 fake: Some(fake),
             }),
             scope: self.scope,
+            deadline: self.deadline,
         }
     }
 
-    /// 同一个连接池，绑定 `ctx` 的请求；没有 request scope 的上下文（Task、Cron、lifecycle）按配置期限发出。
+    /// 同一个连接池，绑定 `ctx` 的请求与截止时刻；没有截止时刻的上下文（Cron、lifecycle、未设期限的 Task）按配置期限发出。
     pub(crate) fn scoped(&self, ctx: &AppCtx) -> Self {
         Self {
             shared: self.shared.clone(),
             scope: ctx.request_context().cloned(),
+            deadline: ctx.deadline(),
         }
     }
 
@@ -125,7 +132,7 @@ impl HttpClient {
     }
 
     fn deadline(&self) -> Option<Instant> {
-        self.scope.as_ref()?.deadline()
+        self.deadline
     }
 
     fn request_id(&self) -> Option<&str> {
@@ -175,6 +182,7 @@ impl std::fmt::Debug for HttpClient {
         f.debug_struct("HttpClient")
             .field("timeout", &self.shared.timeout)
             .field("request_scoped", &self.scope.is_some())
+            .field("deadline", &self.deadline)
             .finish_non_exhaustive()
     }
 }

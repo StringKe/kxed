@@ -240,7 +240,28 @@ WebSocket handler 写同样的 `socket.require_role("admin").await?`。连接上
 
 durable 订阅的 `&TaskCtx`、Task、Resident 与 `#[dispatch]` 函数里也能调用同一组方法，但它们不带发起方的请求，总是返回 401，授权在发起方的 handler 里做完。
 
-每次 `grants()` 或 `require_*` 都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见 [授权](14-http-extras.md#授权)。各授权入口何时用见 [授权入口对照](../AUTH.md#授权入口对照)。
+每次 `grants()` 或 `require_*` 都会调用一次来源，来源要查库时自己加缓存。权限可以写通配：`*` 覆盖全部权限，`report.*` 覆盖 `report.view`。来源故障时的状态码与名字约束见 [认证合同的角色与权限](../AUTH.md#角色与权限)；按 URL 写策略统一裁决用 authz，见下一节 [授权](#授权)。各授权入口何时用见 [授权入口对照](../AUTH.md#授权入口对照)。
+
+## 授权
+
+开 facade feature `authz`，在 `AuthPlugin` 之后注册 `AuthorizationPlugin::new()`。`authorization` 配置段默认拒绝，按 `policies` 与 `grouping` 在 HTTP 层裁决每个请求，handler 不用写判断。按业务对象裁决时，handler 取 `AuthorizationService` 调 `authorize`，拒绝时 `?` 返回 403 `forbidden`：
+
+<!-- 不编译：需要 auth 与 authz feature 和认证配置，完整写法见 authz README -->
+```rust,ignore
+use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+
+async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
+    Ok(format!("report {id}"))
+}
+
+let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()).routes(|router| {
+    router.route("/reports/{id}", get(report));
+});
+```
+
+policy 的写法、deny 覆盖 allow 与受限 token 的裁决见 [authz README](../../plugins/authz/README.md)；只按角色或权限判断时用上一节的 `ctx.require_role` 与 `require_permission`。
 
 ## 参考
 

@@ -124,6 +124,7 @@ where
             labels.route(),
             request.headers(),
         );
+        let bounds = request_bounds(runtime, request.headers());
         let guard = HttpRequestGuard::new(
             runtime.clone(),
             admission,
@@ -131,13 +132,13 @@ where
             span,
             labels,
             admitted.into_std(),
+            bounds.timeouts.handler,
         );
         if !operations {
             if let Some(response) = shared.reject_admitted(&request) {
                 return AdmittedResponse::finished(attach_request_guard(response, guard));
             }
         }
-        let bounds = request_bounds(runtime, request.headers());
         let source = (!operations).then(|| source_of(&request)).flatten();
         let streaming = match bounds.message_limit {
             None => None,

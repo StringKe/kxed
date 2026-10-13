@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::sync::Notify;
-
+pub(crate) mod deadline;
 #[cfg(test)]
 mod tests;
 

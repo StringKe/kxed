@@ -1,4 +1,4 @@
-//! 重发只看结局与幂等性：503 总是重发，其余 5xx 只在幂等时重发，4xx 不重发，缺省只发一次。
+//! 重发只看结局与幂等性：503、429、408 总是重发，其余 5xx 只在幂等时重发，其余 4xx 不重发，缺省只发一次。
 
 use crate::{client, Upstream};
 use axum::http::StatusCode;
@@ -86,6 +86,46 @@ async fn settled_4xx_are_never_resent() {
     })
     .await;
     assert_eq!((hits, status), (1, StatusCode::CONFLICT));
+}
+
+#[tokio::test]
+async fn a_429_or_408_is_resent_for_every_method() {
+    let http = client(QUICK);
+    for status in [StatusCode::TOO_MANY_REQUESTS, StatusCode::REQUEST_TIMEOUT] {
+        let post = hits_after(status, |url| http.post(url).retry(3, PAUSE)).await;
+        assert_eq!(post, (3, status));
+    }
+}
+
+/// `Retry-After` 比一次尝试的期限还长时不在本次调用里等：返回 429，由 Task 级重试或调用方决定。
+#[tokio::test]
+async fn a_retry_after_longer_than_an_attempt_stops_the_retries() {
+    let fake = HttpFake::new().route(Method::GET, "https://api.example.com/*", |_| {
+        FakeResponse::status(429).header("retry-after", "3600")
+    });
+    let response = HttpClient::fake(&fake)
+        .get("https://api.example.com/rate")
+        .timeout(QUICK)
+        .retry(3, PAUSE)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    fake.assert_sent_count(1);
+}
+
+#[tokio::test]
+async fn a_short_retry_after_is_waited_out_and_resent() {
+    let fake = HttpFake::new().route(Method::GET, "https://api.example.com/*", |_| {
+        FakeResponse::status(429).header("retry-after", "0")
+    });
+    HttpClient::fake(&fake)
+        .get("https://api.example.com/rate")
+        .retry(2, PAUSE)
+        .send()
+        .await
+        .unwrap();
+    fake.assert_sent_count(2);
 }
 
 #[tokio::test]

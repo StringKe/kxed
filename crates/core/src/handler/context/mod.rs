@@ -24,6 +24,7 @@ pub struct AppCtx {
     state: AppState,
     /// 长连接的上下文才有：这条连接上身份复查的节奏与上次复查的结果。
     connection: Option<Arc<ConnectionChecks>>,
+    deadline: Option<Instant>,
 }
 
 impl AppCtx {
@@ -33,6 +34,7 @@ impl AppCtx {
             request: None,
             state,
             connection: None,
+            deadline: None,
         }
     }
 
@@ -43,6 +45,24 @@ impl AppCtx {
             request: Some(request),
             state,
             connection: None,
+            deadline: None,
+        }
+    }
+
+    /// 给没有 request scope 的执行（Task）设截止时刻；与 request 自带的 deadline 同时存在时取较早者。
+    #[must_use]
+    pub fn with_deadline(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    /// 本次执行的截止时刻：HTTP 请求是准入时刻加 `server.http.handler_timeout`，Task 是提交时的 `deadline` 或 `timeout`；
+    /// 都没有时为 `None`。出站调用按它约束每次尝试与重试。
+    pub fn deadline(&self) -> Option<Instant> {
+        let request = self.request.as_ref().and_then(RequestContext::deadline);
+        match (self.deadline, request) {
+            (Some(own), Some(request)) => Some(own.min(request)),
+            (own, request) => own.or(request),
         }
     }
 

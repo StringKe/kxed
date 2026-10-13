@@ -149,7 +149,7 @@ impl GraphRoot {
             deadline: self.context_deadline,
             cancellation: self.entry.cancellation.clone(),
             idempotency_key: self.idempotency_key.clone(),
-            app: self.app.clone(),
+            app: crate::context::deadline::app_until(&self.app, self.context_deadline),
             actor: self.actor.clone(),
         }
     }

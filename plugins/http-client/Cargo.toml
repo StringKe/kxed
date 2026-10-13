@@ -13,6 +13,7 @@ testing = ["dep:parking_lot"]
 
 [dependencies]
 bytes = { workspace = true, default-features = true }
+httpdate = "1.0.3"
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
 parking_lot = { workspace = true, default-features = true, optional = true }

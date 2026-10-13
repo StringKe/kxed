@@ -1,4 +1,4 @@
-//! HttpFake 按注册顺序拦截、记录每一次发出，`prevent_stray` 之后漏网请求失败而不是发到网络。
+//! HttpFake 按注册顺序拦截、记录每一次发出，漏网请求缺省失败而不是发到网络，`allow_stray` 之后才放行。
 
 use crate::Upstream;
 use axum::http::StatusCode;
@@ -53,8 +53,7 @@ async fn the_first_matching_route_wins_and_the_method_must_match() {
         })
         .route(Method::GET, "https://api.example.com/*", |_| {
             FakeResponse::text("any")
-        })
-        .prevent_stray();
+        });
     let http = HttpClient::fake(&fake);
     assert_eq!(
         http.get("https://api.example.com/rate")
@@ -80,7 +79,7 @@ async fn the_first_matching_route_wins_and_the_method_must_match() {
 
 #[tokio::test]
 async fn a_stray_request_fails_settled_with_500_and_is_still_recorded() {
-    let fake = HttpFake::new().prevent_stray();
+    let fake = HttpFake::new();
     let error = HttpClient::fake(&fake)
         .get("https://unlisted.example.com/v1")
         .send()
@@ -99,11 +98,13 @@ async fn a_stray_request_fails_settled_with_500_and_is_still_recorded() {
 }
 
 #[tokio::test]
-async fn without_prevent_stray_an_unmatched_request_reaches_the_network() {
+async fn with_allow_stray_an_unmatched_request_reaches_the_network() {
     let upstream = Upstream::answering(StatusCode::OK, "real").await;
-    let fake = HttpFake::new().route(Method::GET, "https://api.example.com/*", |_| {
-        FakeResponse::text("faked")
-    });
+    let fake = HttpFake::new()
+        .route(Method::GET, "https://api.example.com/*", |_| {
+            FakeResponse::text("faked")
+        })
+        .allow_stray();
     let body = HttpClient::fake(&fake)
         .get(&upstream.url("/ping"))
         .text()
@@ -132,9 +133,10 @@ async fn a_faked_status_is_classified_like_a_real_one() {
         rejected.response().unwrap().json::<Value>().unwrap(),
         json!({ "error": "invalid" })
     );
+    let rejected = AppErr::from(rejected);
     assert_eq!(
-        AppErr::from(rejected).status(),
-        StatusCode::UNPROCESSABLE_ENTITY
+        (rejected.status(), rejected.code()),
+        (StatusCode::BAD_GATEWAY, Some("outbound_rejected"))
     );
     let busy = http
         .get("https://api.example.com/orders/7")

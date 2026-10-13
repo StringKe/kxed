@@ -30,20 +30,21 @@ impl RequestContext {
 
     /// 创建由 custom host 在 request 结束时显式取消的 context。
     pub fn cancellable(request_id: impl Into<Arc<str>>, state: AppState) -> Self {
-        Self::cancellable_since(request_id, state, Instant::now())
+        Self::cancellable_since(request_id, state, Instant::now(), None)
     }
 
-    /// host 已在准入时读过时钟，起点直接沿用，不再单独读一次。
+    /// host 已在准入时读过时钟，起点直接沿用，不再单独读一次；`deadline` 是起点加 handler 期限。
     #[doc(hidden)]
     pub fn cancellable_since(
         request_id: impl Into<Arc<str>>,
         state: AppState,
         started_at: Instant,
+        deadline: Option<Instant>,
     ) -> Self {
         Self(Arc::new(RequestContextInner {
             request_id: request_id.into(),
             started_at,
-            deadline: None,
+            deadline,
             cancellation: Some(Mutex::new(Cancellation {
                 token: None,
                 cancelled: false,

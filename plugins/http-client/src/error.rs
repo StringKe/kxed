@@ -32,10 +32,8 @@ pub enum OutboundErr {
     /// 回包不是期望的 JSON 结构。
     #[error("outbound request {target} returned an unexpected body: {reason}")]
     Decode { target: String, reason: String },
-    /// `HttpFake::prevent_stray` 之后没有路由匹配这次请求。
-    #[error(
-        "outbound request {target} matches no HttpFake route and stray requests are prevented"
-    )]
+    /// `HttpFake` 没有路由匹配这次请求，且没有 `allow_stray`。
+    #[error("outbound request {target} matches no HttpFake route; call allow_stray() to send it")]
     Stray { target: String },
 }
 
@@ -72,13 +70,11 @@ impl OutboundErr {
     }
 
     /// 转成 `AppErr` 时的状态码：`NotExecuted` 由 `app_err_of` 固定为 503，这里给出其余结局的状态。
+    /// 上游的 4xx 是本服务调用失败，不是调用方的请求有错，统一 502，原状态码转出会被前端当成自己未登录或资源不存在。
     fn http_status(&self) -> StatusCode {
         match self {
             Self::InvalidRequest { .. } | Self::Stray { .. } => StatusCode::INTERNAL_SERVER_ERROR,
             Self::Timeout { .. } => StatusCode::GATEWAY_TIMEOUT,
-            Self::Status { response, .. } if response.status().is_client_error() => {
-                response.status()
-            }
             _ => StatusCode::BAD_GATEWAY,
         }
     }
@@ -89,20 +85,28 @@ impl OutboundErr {
                 "upstream service is unavailable"
             }
             Self::Timeout { .. } | Self::Transfer { .. } => "upstream request did not complete",
-            Self::Status { response, .. }
-                if response.status() == StatusCode::SERVICE_UNAVAILABLE =>
-            {
-                "upstream service is unavailable"
-            }
-            Self::Status { response, .. } if response.status().is_server_error() => {
-                "upstream service failed"
-            }
-            Self::Status { .. } => "upstream service rejected the request",
+            Self::Status { response, .. } => match status_class(response.status()) {
+                Some(FailureClass::NotExecuted) => "upstream service is unavailable",
+                Some(_) => "upstream service failed",
+                None => "upstream service rejected the request",
+            },
             Self::TooLarge { .. } | Self::Decode { .. } => {
                 "upstream service returned an invalid response"
             }
             Self::InvalidRequest { .. } | Self::Stray { .. } => "internal error",
         }
+    }
+}
+
+/// 上游状态码的分类，`send` 的重试与 `OutboundErr` 共用：503、429、408 表示请求没有被处理，其余 5xx 结果未知，
+/// 2xx、3xx 与其余 4xx 不重试（返回 `None`）。
+pub(crate) fn status_class(status: StatusCode) -> Option<FailureClass> {
+    match status {
+        StatusCode::SERVICE_UNAVAILABLE
+        | StatusCode::TOO_MANY_REQUESTS
+        | StatusCode::REQUEST_TIMEOUT => Some(FailureClass::NotExecuted),
+        status if status.is_server_error() => Some(FailureClass::of_status(status)),
+        _ => None,
     }
 }
 
@@ -114,15 +118,14 @@ impl CallFailure for OutboundErr {
             Self::DeadlineExceeded { .. } => "outbound_deadline_exceeded",
             Self::Timeout { .. } => "outbound_timeout",
             Self::Transfer { .. } => "outbound_transfer_failed",
-            Self::Status { response, .. }
-                if response.status() == StatusCode::SERVICE_UNAVAILABLE =>
-            {
-                "outbound_unavailable"
-            }
-            Self::Status { response, .. } if response.status().is_server_error() => {
-                "outbound_server_error"
-            }
-            Self::Status { .. } => "outbound_rejected",
+            Self::Status { response, .. } => match response.status() {
+                StatusCode::TOO_MANY_REQUESTS => "outbound_rate_limited",
+                status => match status_class(status) {
+                    Some(FailureClass::NotExecuted) => "outbound_unavailable",
+                    Some(_) => "outbound_server_error",
+                    None => "outbound_rejected",
+                },
+            },
             Self::TooLarge { .. } => "outbound_response_too_large",
             Self::Decode { .. } => "outbound_invalid_response",
             Self::Stray { .. } => "outbound_stray_request",
@@ -133,11 +136,10 @@ impl CallFailure for OutboundErr {
         match self {
             Self::Connect { .. } | Self::DeadlineExceeded { .. } => FailureClass::NotExecuted,
             Self::Timeout { .. } | Self::Transfer { .. } => FailureClass::Indeterminate,
-            Self::Status { response, .. } if response.status().is_server_error() => {
-                FailureClass::of_status(response.status())
+            Self::Status { response, .. } => {
+                status_class(response.status()).unwrap_or(FailureClass::Settled)
             }
             Self::InvalidRequest { .. }
-            | Self::Status { .. }
             | Self::TooLarge { .. }
             | Self::Decode { .. }
             | Self::Stray { .. } => FailureClass::Settled,
@@ -153,13 +155,21 @@ impl CallFailure for OutboundErr {
     }
 }
 
-/// 状态码按 `docs/SPEC.md` 出站 HTTP 一行：未发出与上游 503 转 503，超时转 504，上游其余 5xx 与坏回包转 502，上游 4xx 原样转出。
+/// 状态码按 `docs/SPEC.md` 出站 HTTP 一行：未发出与上游 503、429、408 转 503（带上游的 `Retry-After`），超时转 504，
+/// 上游其余 5xx、4xx 与坏回包转 502。
 impl From<OutboundErr> for AppErr {
     fn from(error: OutboundErr) -> Self {
         tracing::warn!(error = %error, code = error.code(), "outbound HTTP call failed");
         let status = kxed_core::call_failure_status(&error, error.http_status());
-        AppErr::new(status, error.public_message())
+        let retry_after = error.response().and_then(HttpResponse::retry_after);
+        let converted = AppErr::new(status, error.public_message())
             .with_code(error.code())
-            .with_failure(&error)
+            .with_failure(&error);
+        match retry_after {
+            Some(after) if status == StatusCode::SERVICE_UNAVAILABLE => {
+                converted.with_retry_after(after)
+            }
+            _ => converted,
+        }
     }
 }

@@ -45,6 +45,8 @@ mod handler_setup_panic;
 mod http2_protocol;
 mod http_body_budget;
 mod http_body_limit;
+#[cfg(feature = "http-client")]
+mod http_client_outbound;
 mod http_drain_signal;
 mod http_extract_rejections;
 mod http_handler_deadline;

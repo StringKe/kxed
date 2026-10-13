@@ -1,5 +1,5 @@
 //! 为 kxed 提供出站 HTTP 客户端：`http_client.*` 配置期限与 User-Agent，失败按 `CallFailure` 分类，
-//! 重试只在可重发的结局上进行，上下文带 deadline 时期限受剩余时间约束。`testing` feature 带 `HttpFake`。
+//! 重试只在可重发的结局上进行，期限受 `AppCtx::deadline()` 剩余时间约束。`testing` feature 带 `HttpFake`。
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppErr};

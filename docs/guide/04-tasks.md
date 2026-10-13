@@ -277,37 +277,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 
 ## 调用第三方 HTTP API
 
-开 facade feature `http-client`，注册 `HttpClientPlugin::new()`。prelude 带上 `http`，handler、Task 与 durable 订阅直接用 `ctx.http()?` 调第三方 API：
-
-<!-- 不编译：需要 http-client feature，完整写法见 http-client README -->
-```rust,ignore
-use kxed::plugins::http_client::HttpClientPlugin;
-use std::time::Duration;
-
-#[derive(Deserialize, Serialize)]
-struct Rate {
-    usd: f64,
-}
-
-async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
-    let rate: Rate = ctx
-        .http()?
-        .get("https://api.example.com/rate")
-        .timeout(Duration::from_secs(3))
-        .retry(3, Duration::from_millis(200))
-        .json()
-        .await?;
-    Ok(Json(rate))
-}
-
-let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
-    router.route("/rate", get(rate));
-});
-```
-
-失败经 `?` 转成 `AppErr`，分类按 [重试与错误分类](#重试与错误分类) 的规则：连接失败与上游 503 转 503，超时转 504，上游其余 5xx 与解不开的回包转 502，上游 4xx 原样转出，响应体不带上游地址。`retry` 只重发可重发的结局：连接失败与 503 总是重发；超时与其余 5xx 只对 GET、PUT、DELETE 这类幂等请求重发，POST 带幂等键时加 `.idempotent()`。
-
-测试开 `testing` feature，把 `HttpFake::new().route(..).prevent_stray()` 经 `App::provide` 交给应用，替换真实上游。期限、`x-request-id` 与 `traceparent` 传播、配置键和 `HttpFake` 的断言见 [http-client README](../../plugins/http-client/README.md)。
+Task 与 durable 订阅里同样用 `ctx.http()?` 调第三方 API，每次尝试受 Task 期限（提交时的 `.deadline(..)` 或 `.timeout(..)`）的剩余时间约束，失败分类与本篇 [重试与错误分类](#重试与错误分类) 一致。写法见 [HTTP 扩展的出站调用](14-http-extras.md#调用第三方-http-api)。
 
 ## 测试
 

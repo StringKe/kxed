@@ -318,6 +318,7 @@ pub struct ObservedContext {
     pub origin: kxed_task::TaskOrigin,
     pub idempotency_key: Option<String>,
     pub has_deadline: bool,
+    pub app_deadline: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -341,6 +342,9 @@ impl NormalTask for IdentityTask {
             origin: context.origin().clone(),
             idempotency_key: context.idempotency_key().map(|key| key.as_str().to_owned()),
             has_deadline: context.deadline().is_some(),
+            app_deadline: AsRef::<kxed_core::AppCtx>::as_ref(context)
+                .deadline()
+                .is_some(),
         })
     }
 }

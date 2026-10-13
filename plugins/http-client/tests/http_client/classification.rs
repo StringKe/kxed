@@ -94,21 +94,76 @@ async fn other_upstream_5xx_are_indeterminate_and_map_to_502() {
     );
 }
 
+/// 上游的 401、403、404 是本服务调用失败：原样转出会让前端以为自己未登录、无权限或资源不存在。
 #[tokio::test]
-async fn upstream_4xx_are_settled_keep_their_status_and_expose_the_body() {
-    let upstream = Upstream::answering(StatusCode::NOT_FOUND, "no such rate").await;
+async fn upstream_4xx_are_settled_map_to_502_and_expose_the_body() {
+    for status in [
+        StatusCode::UNAUTHORIZED,
+        StatusCode::FORBIDDEN,
+        StatusCode::NOT_FOUND,
+        StatusCode::UNPROCESSABLE_ENTITY,
+    ] {
+        let upstream = Upstream::answering(status, "no such rate").await;
+        let error = client(QUICK)
+            .get(&upstream.url("/rate"))
+            .text()
+            .await
+            .unwrap_err();
+        assert_eq!(error.status(), Some(status));
+        assert_eq!(
+            error.response().map(|response| response.text()),
+            Some("no such rate".to_owned())
+        );
+        assert_eq!(
+            outcome(error),
+            expected(FailureClass::Settled, false, 502, "outbound_rejected")
+        );
+    }
+}
+
+#[tokio::test]
+async fn upstream_429_and_408_were_not_executed_and_map_to_503() {
+    let limited = serve(Router::new().fallback(|| async {
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            [("retry-after", "7")],
+            "slow down",
+        )
+    }))
+    .await;
+    let error = client(QUICK)
+        .get(&format!("{limited}/rate"))
+        .text()
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.response().and_then(|response| response.retry_after()),
+        Some(Duration::from_secs(7))
+    );
+    let app = AppErr::from(error);
+    assert_eq!(app.retry_after(), Some(Duration::from_secs(7)));
+    assert_eq!(
+        (CallFailure::class(&app), app.status().as_u16(), app.code()),
+        (
+            FailureClass::NotExecuted,
+            503,
+            Some("outbound_rate_limited")
+        )
+    );
+    let upstream = Upstream::answering(StatusCode::REQUEST_TIMEOUT, "").await;
     let error = client(QUICK)
         .get(&upstream.url("/rate"))
         .text()
         .await
         .unwrap_err();
     assert_eq!(
-        error.response().map(|response| response.text()),
-        Some("no such rate".to_owned())
-    );
-    assert_eq!(
         outcome(error),
-        expected(FailureClass::Settled, false, 404, "outbound_rejected")
+        expected(
+            FailureClass::NotExecuted,
+            false,
+            503,
+            "outbound_unavailable"
+        )
     );
 }
 
@@ -161,6 +216,27 @@ async fn an_unexpected_body_is_settled_after_execution_and_maps_to_502() {
             502,
             "outbound_invalid_response"
         )
+    );
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct Rate {
+    _usd: f64,
+}
+
+/// serde_json 的原文会带上游字段值，失败原因只保留类别与行列，日志里看不到值。
+#[tokio::test]
+async fn a_decode_failure_does_not_log_upstream_values() {
+    let upstream = Upstream::answering(StatusCode::OK, r#"{"_usd":"tok_secret"}"#).await;
+    let error = client(QUICK)
+        .get(&upstream.url("/rate"))
+        .json::<Rate>()
+        .await
+        .unwrap_err();
+    let logged = error.to_string();
+    assert!(
+        !logged.contains("tok_secret") && logged.contains("line 1"),
+        "{logged}"
     );
 }
 

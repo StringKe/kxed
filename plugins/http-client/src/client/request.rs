@@ -1,7 +1,8 @@
 use super::{HttpClient, HttpResponse};
+use crate::error::status_class;
 use crate::OutboundErr;
 use bytes::Bytes;
-use kxed_core::{CallFailure, FailureClass};
+use kxed_core::CallFailure;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use reqwest::{Method, RequestBuilder};
 use serde::de::DeserializeOwned;
@@ -88,8 +89,8 @@ impl HttpRequest {
         self
     }
 
-    /// 与 `CallRetry::new(attempts).backoff(backoff)` 同一规则：`attempts` 含第一次，第 n 次失败后等 `backoff × n`。
-    /// 连接失败与 503 总是重发，超时与其余 5xx 只在幂等时重发，4xx 不重发；剩余期限不够等下一次时停止。
+    /// 与 `CallRetry::new(attempts).backoff(backoff)` 同一规则：`attempts` 含第一次，第 n 次失败后等 `backoff × n`，上游 `Retry-After` 更长时等它。
+    /// 连接失败与 503、429、408 总是重发，超时与其余 5xx 只在幂等时重发，其余 4xx 不重发；剩余期限不够等下一次时停止。
     pub fn retry(mut self, attempts: u32, backoff: Duration) -> Self {
         self.attempts = attempts.max(1);
         self.backoff = backoff;
@@ -130,15 +131,20 @@ impl HttpRequest {
                     reason: "a streaming body cannot be replayed".to_owned(),
                 })?;
             let outcome = self.client.execute(copy, limit, &target).await;
-            let class = match &outcome {
-                Ok(response) if response.status().is_server_error() => {
-                    FailureClass::of_status(response.status())
-                }
-                Ok(_) => return outcome,
-                Err(error) => error.class(),
+            let (class, asked) = match &outcome {
+                Ok(response) => match status_class(response.status()) {
+                    Some(class) => (class, response.retry_after()),
+                    None => return outcome,
+                },
+                Err(error) => (error.class(), None),
             };
-            let pause = self.backoff.saturating_mul(attempt);
+            // 上游 Retry-After 比退避长时照它等；比一次尝试的期限还长时交给 Task 级重试，不在本次调用里干等。
+            let pause = self
+                .backoff
+                .saturating_mul(attempt)
+                .max(asked.unwrap_or_default());
             if attempt >= self.attempts
+                || asked.is_some_and(|asked| asked > limit)
                 || !class.can_retry(self.idempotent)
                 || !self.client.has_time_for(pause)
             {

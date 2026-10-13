@@ -46,10 +46,16 @@ impl HttpRequestGuard {
         span: tracing::Span,
         labels: HttpRequestLabels,
         started: std::time::Instant,
+        handler_budget: std::time::Duration,
     ) -> Self {
         runtime.connections_added(1);
-        let request =
-            RequestContext::cancellable_since(request_id, runtime.plugin_state.clone(), started);
+        // 等待请求体时 handler 期限暂停，这里不暂停，所以只会比 handler 期限早到，出站调用不会越过它。
+        let request = RequestContext::cancellable_since(
+            request_id,
+            runtime.plugin_state.clone(),
+            started,
+            started.checked_add(handler_budget),
+        );
         Self {
             #[cfg(feature = "otel")]
             otel_active: crate::telemetry::http_metrics::request_started(&labels.method),

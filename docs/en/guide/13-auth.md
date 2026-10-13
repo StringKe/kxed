@@ -240,7 +240,28 @@ A WebSocket handler writes the same `socket.require_role("admin").await?`. By de
 
 The `&TaskCtx` of a durable subscriber, Tasks, Residents and `#[dispatch]` functions can call the same methods, but they carry no request of the caller and always return 401, so authorize in the caller's handler.
 
-Every `grants()` or `require_*` calls the source once; add a cache inside the source when it queries a database. Permissions accept wildcards: `*` covers every permission, and `report.*` covers `report.view`. Status codes on a source failure and the naming rules are in [roles and permissions in the authentication contract](../../AUTH.md#角色与权限); to judge by URL policies in one place use authz, see [Authorization](14-http-extras.md#authorization). Which authorization entry to use when is in [the authorization entry table](../../AUTH.md#授权入口对照).
+Every `grants()` or `require_*` calls the source once; add a cache inside the source when it queries a database. Permissions accept wildcards: `*` covers every permission, and `report.*` covers `report.view`. Status codes on a source failure and the naming rules are in [roles and permissions in the authentication contract](../../AUTH.md#角色与权限); to judge by URL policies in one place use authz, see the next section, [Authorization](#authorization). Which authorization entry to use when is in [the authorization entry table](../../AUTH.md#授权入口对照).
+
+## Authorization
+
+Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` after `AuthPlugin`. The `authorization` section denies by default and judges every request at the HTTP layer from `policies` and `grouping`, so handlers need no checks. To judge a business object, a handler takes `AuthorizationService` and calls `authorize`, whose `?` returns 403 `forbidden` on a denial:
+
+<!-- not compiled: needs the auth and authz features and authentication settings; the complete usage is in the authz README -->
+```rust,ignore
+use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+
+async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
+    Ok(format!("report {id}"))
+}
+
+let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()).routes(|router| {
+    router.route("/reports/{id}", get(report));
+});
+```
+
+Policy syntax, deny overriding allow and the rules for restricted tokens are in the [authz README](../../../plugins/authz/README.md); to check only roles or permissions use `ctx.require_role` and `require_permission` from the previous section.
 
 ## Reference
 

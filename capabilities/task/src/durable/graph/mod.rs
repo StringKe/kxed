@@ -80,7 +80,7 @@ impl GraphExecution {
             deadline: self.envelope.deadline,
             cancellation: self.cancellation.clone(),
             idempotency_key: self.envelope.idempotency_key.clone(),
-            app: self.shared.app.clone(),
+            app: crate::context::deadline::app_until(&self.shared.app, self.envelope.deadline),
             actor: self.actor.clone(),
         }
     }

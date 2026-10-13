@@ -283,7 +283,7 @@ With `validate` also enabled, the field errors of `Valid<..>` are rendered from 
 
 To render HTML pages or mail bodies on the server, enable the facade feature `templates` and register `TemplatesPlugin`, which loads MiniJinja templates from `templates.dir` (default `templates`, relative paths resolved against the process working directory) at startup; a missing directory fails both the config check and startup.
 
-With the `templates` feature on, the prelude brings `render_template` into scope, so a handler calls it directly, and the returned `Rendered` is the response:
+With the `templates` feature on, the prelude imports `AppCtxTemplates` anonymously, so a handler calls `ctx.render_template(..)` directly, and the returned `Rendered` is the response:
 
 <!-- not compiled: TemplatesPlugin needs the templates directory to exist; the complete project is the http-features example -->
 ```rust,ignore
@@ -345,7 +345,7 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 
 ## Object storage
 
-Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()`. The prelude brings `object_stores` into scope, so a handler reads and writes through `ctx.object_stores()?`:
+Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()`. The prelude imports `AppCtxObjectStore` anonymously, so a handler reads and writes through `ctx.object_stores()?`:
 
 <!-- not compiled: needs the object-store feature and S3 settings; the complete usage is in the object-store README -->
 ```rust,ignore
@@ -363,26 +363,35 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 The connection is configured under `object_store.s3.*`, and `bucket` is required. `get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes, and local development swaps in `ObjectStorePlugin::memory()`. These are in the [object-store README](../../../plugins/object-store/README.md).
 
-## Authorization
+## Calling third-party HTTP APIs
 
-Turn on the facade feature `authz` and register `AuthorizationPlugin::new()` after `AuthPlugin`. The `authorization` section denies by default and judges every request at the HTTP layer from `policies` and `grouping`, so handlers need no checks. To judge a business object, a handler takes `AuthorizationService` and calls `authorize`, whose `?` returns 403 `forbidden` on a denial:
+Turn on the facade feature `http-client` and register `HttpClientPlugin::new()`. The prelude imports `AppCtxHttp` anonymously, so handlers, Tasks and durable subscribers call third-party APIs through `ctx.http()?`:
 
-<!-- not compiled: needs the auth and authz features and authentication settings; the complete usage is in the authz README -->
+<!-- not compiled: needs the http-client feature; the complete usage is in the http-client README -->
 ```rust,ignore
-use kxed::plugins::{auth::AuthPlugin, authz::{AuthorizationPlugin, AuthorizationService}};
+use kxed::plugins::http_client::HttpClientPlugin;
 
-async fn report(ctx: AppCtx, Path(id): Path<String>) -> Result<String, AppErr> {
-    let identity = ctx.require_identity().await?;
-    ctx.require_state::<AuthorizationService>()?.authorize(&identity, &format!("/reports/{id}"), "GET").await?;
-    Ok(format!("report {id}"))
+#[derive(Deserialize, Serialize)]
+struct Rate {
+    usd: f64,
 }
 
-let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()).routes(|router| {
-    router.route("/reports/{id}", get(report));
+async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
+    let rate: Rate = ctx
+        .http()?
+        .get("https://api.example.com/rate")
+        .retry(3, std::time::Duration::from_millis(200))
+        .json()
+        .await?;
+    Ok(Json(rate))
+}
+
+let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
+    router.route("/rate", get(rate));
 });
 ```
 
-Policy syntax, deny overriding allow and the rules for restricted tokens are in the [authz README](../../../plugins/authz/README.md); to check only roles or permissions use `ctx.require_role` and `require_permission`, see [Roles and permissions in the authentication guide](13-auth.md#roles-and-permissions).
+Each attempt is bounded by the time the handler has left under `server.http.handler_timeout`, and inside a Task by the Task deadline. A failure converts into `AppErr` through `?`: a failed connection or an upstream 503 or 429 becomes 503, a timeout becomes 504, other upstream 5xx and 4xx become 502; `retry` resends only what [retries and error classes](04-tasks.md#retries-and-error-classes) allows. Tests hand `HttpFake::new().route(..)` to the app through `App::provide`; the classes, `Retry-After`, config keys and assertions are in the [http-client README](../../../plugins/http-client/README.md).
 
 ## Reference
 

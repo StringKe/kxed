@@ -15,7 +15,7 @@ use std::sync::Arc;
 type Respond = dyn Fn(&RecordedRequest) -> FakeResponse + Send + Sync;
 
 /// 交给 `App::provide`、`PluginHarness::state` 或 [`HttpClient::fake`](crate::HttpClient::fake) 后，出站请求先按注册顺序匹配路由。
-/// 没有路由匹配时照常发到网络；调用 [`HttpFake::prevent_stray`] 后改为返回 [`OutboundErr::Stray`]。clone 共用同一份路由与记录。
+/// 没有路由匹配时返回 [`OutboundErr::Stray`]，测试不会碰到真实网络；调用 [`HttpFake::allow_stray`] 后改为照常发出。clone 共用同一份路由与记录。
 #[derive(Clone, Default)]
 pub struct HttpFake {
     inner: Arc<Inner>,
@@ -24,7 +24,7 @@ pub struct HttpFake {
 #[derive(Default)]
 struct Inner {
     routes: Mutex<Vec<Route>>,
-    prevent_stray: AtomicBool,
+    allow_stray: AtomicBool,
     sent: Mutex<Vec<RecordedRequest>>,
 }
 
@@ -52,9 +52,9 @@ impl HttpFake {
         self
     }
 
-    /// 没有路由匹配的请求不再发到网络，返回 [`OutboundErr::Stray`]（500 `outbound_stray_request`）。
-    pub fn prevent_stray(self) -> Self {
-        self.inner.prevent_stray.store(true, Ordering::Release);
+    /// 没有路由匹配的请求照常发到网络，用于只替换部分上游、其余连本机测试服务的用例。
+    pub fn allow_stray(self) -> Self {
+        self.inner.allow_stray.store(true, Ordering::Release);
         self
     }
 
@@ -109,12 +109,10 @@ impl HttpFake {
             .map(|route| route.respond.clone());
         match respond {
             Some(respond) => Some(respond(&recorded).into_outcome(target)),
-            None if self.inner.prevent_stray.load(Ordering::Acquire) => {
-                Some(Err(OutboundErr::Stray {
-                    target: target.to_owned(),
-                }))
-            }
-            None => None,
+            None if self.inner.allow_stray.load(Ordering::Acquire) => None,
+            None => Some(Err(OutboundErr::Stray {
+                target: target.to_owned(),
+            })),
         }
     }
 }

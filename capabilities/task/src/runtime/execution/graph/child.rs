@@ -27,7 +27,7 @@ pub(in crate::runtime) fn run_child(
             deadline: root.context_deadline,
             cancellation: root.entry.cancellation.clone(),
             idempotency_key: root.idempotency_key.clone(),
-            app: root.app.clone(),
+            app: crate::context::deadline::app_until(&root.app, root.context_deadline),
             actor: root.actor.clone(),
         };
         let kind = work.kind;
