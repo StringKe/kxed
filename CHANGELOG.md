@@ -446,6 +446,7 @@
 - `CachePlugin` 的后端选择与 Redis 无界 TTL 判定移进 `check_type_config`，经 `plugins_with` 或 `declare_plugin` 声明时 `config check` 预检与启动给出同一结论。
 - `require_role`、`require_permission` 与 `RequireAccess` 标 `#[must_use]`，handler 里漏写 `ctx.` 时编译给出警告并写明 handler 里的写法。
 - `MethodRoute` 误用的报错改为指向 prelude 的 `get`、`post` 与 `kxed::http::any`、`kxed::http::on`；顶层 `layer` 遇到 WebSocket 路由的启动错误同时点名 `App::ws` 与 `Router::ws`。
+- `FlyDatabaseAccountPlugin` 按 PLUGIN.md 逐个转发内嵌 Session、Auth 与账户路由 plugin 的 `check_type_config`、`ready`、`begin_drain`、`drain` 与进程内数据面登记。
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次，由集成用例 `durable_event::identity_once` 计数核对。
 - Event：不带 `.key` 的 `emit(..).within(&txn)` 的幂等键由新事件 id 派生，接纳前不再在事务内读回同键记录，每条投递记录少一条 SELECT；调用方给出 `.key` 时照旧先读回，同一事务里重复发布仍只接纳一次。各后端的语句数见 [Task 存储的事务内接纳](capabilities/task/STORAGE.md#事务内接纳)。
 - Event：`every_process` 订阅里 emit 有 durable 订阅者的事件或带 `.within` 时，`EmitError::Submit(ForbiddenOrigin)` 的文本与 500 的错误日志改为说明是这次 emit 被拒，并给出改法（由发出原事件的代码 emit，或把该订阅改成缺省或 durable）；code 仍是 `task_forbidden_origin`。

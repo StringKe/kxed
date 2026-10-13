@@ -135,7 +135,8 @@ impl Plugin for FlyDatabaseAccountPlugin {
         {
             return Err(PluginError::message("Fly accounts store sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\""));
         }
-        Ok(())
+        SessionPlugin::check_type_config(probe)?;
+        AuthPlugin::check_type_config(probe)
     }
 
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
@@ -154,6 +155,7 @@ impl Plugin for FlyDatabaseAccountPlugin {
     ) -> PluginResult<Vec<ProcessLocalUse>> {
         let mut surfaces = self.session.process_local_surfaces(probe)?;
         surfaces.extend(self.auth.process_local_surfaces(probe)?);
+        surfaces.extend(self.routes.process_local_surfaces(probe)?);
         Ok(surfaces)
     }
 
@@ -172,19 +174,22 @@ impl Plugin for FlyDatabaseAccountPlugin {
 
     async fn ready(&mut self, context: PluginRun) -> PluginResult {
         self.session.ready(context.clone()).await?;
-        self.auth.ready(context).await
+        self.auth.ready(context.clone()).await?;
+        self.routes.ready(context).await
     }
 
     async fn begin_drain(&mut self, context: PluginStop) -> PluginResult {
+        let routes = self.routes.begin_drain(context.clone()).await;
         let auth = self.auth.begin_drain(context.clone()).await;
         let session = self.session.begin_drain(context).await;
-        auth.and(session)
+        routes.and(auth).and(session)
     }
 
     async fn drain(&mut self, context: PluginStop) -> PluginResult {
+        let routes = self.routes.drain(context.clone()).await;
         let auth = self.auth.drain(context.clone()).await;
         let session = self.session.drain(context).await;
-        auth.and(session)
+        routes.and(auth).and(session)
     }
 
     async fn shutdown(&mut self, context: PluginStop) -> PluginResult {
