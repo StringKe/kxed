@@ -62,7 +62,7 @@ pub fn steps() -> Vec<Step> {
         },
         Step {
             name: "fly-cluster",
-            run: || passed(fly_cluster::run),
+            run: fly_cluster::evidence,
         },
         Step {
             name: "shutdown-load",

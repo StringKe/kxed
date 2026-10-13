@@ -416,7 +416,7 @@ C2 游戏房间由 `cargo xtask rooms-cluster` 运行，对象是真实 full-bac
 - 首个窗口和 SIGCONT 后的稳态窗口里，`kxed_task_remote_execute_total` 除 `executed` 以外的结局都不增加。
 - SIGSTOP 与 SIGKILL 都至少有一个房间换到新激活。
 
-C3 Fly 多租户后台由 `cargo xtask fly-cluster` 运行，对象是真实 `examples/fly-tenant` 进程。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `KXED__FLY_TENANT__SEED_PASSWORD` 传给进程；起集群前先运行 `kxed-fly-tenant migrate up`，再由 `kxed-fly-tenant db seed --force` 写入种子账户，服务进程启动只迁移。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
+C3 Fly 多租户后台的本机段由 `cargo xtask fly-cluster host` 运行，对象是真实 `examples/fly-tenant` 进程；不带参数的 `cargo xtask fly-cluster` 依次运行本机段与下文的分区段。所有进程共用一个 SQLite 文件，其中保存账户、登录限流计数、TOTP 与恢复码、cookie session、认证记录和订单。种子账户密码每轮随机生成，经 `KXED__FLY_TENANT__SEED_PASSWORD` 传给进程；起集群前先运行 `kxed-fly-tenant migrate up`，再由 `kxed-fly-tenant db seed --force` 写入种子账户，服务进程启动只迁移。N=1 与 N=3 先执行同一组流程，账户轮流落在不同进程上：
 
 1. alice、bob、carol 用真实表单登录，每一步都先取 CSRF。
 2. dave 用 TOTP 完成二次验证。
@@ -428,7 +428,8 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 
 1. 在另一进程 GET 同一 session 的页面。
 2. 对 bob 页面所在进程 SIGSTOP（冻结时机同 C2，避开共享 SQLite 文件的写锁），在存活进程重新登录并重提同一订单，然后 SIGCONT。
-3. alice 的 WebSocket 连在进程 2，页面属于进程 0，对进程 0 执行 SIGKILL。
+3. bob 的页面属于进程 1，WebSocket 经进程 2 代理，对进程 1 发 SIGTERM；重挂后经进程 2 保存，然后用同端口重启进程 1，等三个进程都就绪。
+4. alice 的 WebSocket 连在进程 2，页面属于进程 0，对进程 0 执行 SIGKILL。
 
 判定如下：
 
@@ -444,6 +445,17 @@ N=1 在列表检查之后对唯一进程 SIGKILL，并用同端口重启。N=3 �
 - 另一进程上 GET 首屏得到的 page tag 是 session owner 的 tag。
 - 经进程 2 的 WebSocket 向进程 0 的 page 发字段更新成功。SIGKILL 进程 0 之后，alice 在进程 2 上重挂，再经新 WebSocket 保存。
 - SIGSTOP 期间发给被冻结 page 的保存只报告结局。SIGCONT 之后把同一条消息再发一次，SIGSTOP 场景的 reference 在列表里仍然只有一行。
+- SIGTERM 后进程 1 在 20 s 内以退出码 0 结束。同一条代理 WebSocket 上的下一条命令拿到 remount 信号（reason 为 `gone` 或 `unavailable`），连接不能被关掉。重挂得到的 page tag 不是进程 1 的 tag，同一次保存重放两次后 `C3-DRAINED` 只有一行。
+
+C3 分区由 `cargo xtask fly-cluster partition` 运行，需要 `KXED_FLY_CLUSTER_NETFILTER_IMAGE`（取 `kxed-test-netfilter:local`，构建命令 `docker compose --profile tools build netfilter`），未设置时记 UNKNOWN。fly-tenant 先在 Linux 容器里构建（也可用 `cargo xtask fly-cluster linux-build` 单独构建）：`KXED_FLY_CLUSTER_RUST_IMAGE` 默认为 `<KXED_SERVICES_REGISTRY 或 docker.io>/library/rust:1.98.1-bookworm`，产物写入具名卷 `kxed-fly-cluster-target`，不碰本机 `target/`。三个进程各占一个容器，容器在本轮新建的 `172.30.X.0/24` 网络上用固定 IP，HTTP 与 management 端口只发布到宿主 127.0.0.1。三个容器经一个具名卷共用同一个 SQLite 文件。分区规则与第 3.5 节 R10 相同：辅助容器共享实例的网络命名空间，用 `iptables-restore` 只丢 7900/tcp 与 7901/udp 的入站。进程 0 丢来自 1、2 的包，1 与 2 各丢来自 0 的包，HTTP 与业务库都不断。流程与判定：
+
+- alice 在进程 0 登录并打开新建页 P，经进程 1 发字段更新成功。
+- 切断后立即经进程 1 对 P 发保存。结局只能是三种之一：409 不带 `Retry-After`（不是 revision 不符）、503 带 `Retry-After`、200 带 remount 信号。普通的 200 成功判 FAIL。
+- 经进程 1 带表单快照重挂（窗口 60 s），新 page 的 tag 不是进程 0 的。在新 page 上保存成功。
+- 用 P 铸造时的 cookie 直接向进程 0 对 P 重发同一条保存。保存成立，或者回带 `Retry-After` 的 503，或者回 remount 信号，都算通过。`C3-PARTITION` 在列表里只有一行。
+- 清空规则后三个进程都看到 3 个存活成员，经进程 0 与进程 1 查看，`C3-PARTITION` 都只有一行。
+- 之后不再向 P 发命令。进程 0 的 `kxed_livecell_pages` 在 P 最后一条命令之后 `resume_ttl` 300 s 加 `sweep_interval` 30 s 再加 30 s 之内归零，再探一次 P，得到 remount 信号或 404、410。
+- 结束时对每个容器 `docker stop -t 30`，退出码都为 0。
 
 C4 数据源断连与恢复由 `cargo xtask db-outage` 运行，对象是 `KXED_ENV=external` 的真实 full-backend 进程。harness 为每个格子和每个进程数新建专用容器：名字带 `kxed-c4-` 前缀，连接地址由 harness 选定，密码每轮随机，结束或失败时连同匿名卷删除，不操作其他容器。Redis 与 Valkey 使用 AOF `always` 和 `noeviction`。TiDB 使用官方镜像的单进程 unistore 模式，无密码 root 连自带的 `test` 库，数据留在容器文件系统里，stop 后仍在。五个格子如下，每格 N=1 与 N=3 各跑一次：
 
@@ -840,7 +852,7 @@ KXED_BENCH_DOCKER_IMAGE=<本地 Linux 镜像> cargo xtask perf-smoke --one-vcpu
 | kind 滚动发布 | 单节点 kind 集群按 `deploy/k8s/app` 原清单（3 副本、quorum 2、`maxUnavailable: 1`、`maxSurge: 0`、preStop `sleep 5`、宽限 25 s）部署，PostgreSQL Task 存储与 Redis 由 `k8s-runtime-prepare` 提供；宿主经 kind 端口映射与 NodePort（kube-proxy 按连接选 endpoint）持续 2 路每 40 ms 一次 `GET /`，并每 700 ms 提交一个 3 s 持久 Task，执行 `rollout restart` 直到旧 Pod 全部退出：全部请求与提交只见 200，出现其他结局时报告失败数、时间窗及相对 restart 的位置后 FAIL，相邻成功响应间隔不超过 2 s；每个旧 Pod 由 kubelet 记录退出码 0，从删除请求到容器结束不短于 preStop、不长于宽限期，没有 `FailedPreStopHook` 事件；每个旧 Pod 在 EndpointSlice 中失去 ready 的时刻距 watch 看到其删除不超过 preStop；三个 Pod 全部换新，滚动期间提交的持久 Task 在 90 s 内全部 `succeeded` 且结果值正确 | `cargo xtask k8s-rolling` |
 | Fabric task 终局失败的进程退出 | 正式 `kxed-smoke` binary 以 `fabric-failure` feature 构建，ready 后注入一次 Fabric 自有 task 失败：进程不等信号自行停机，以非零码退出，日志含 `plugin failed terminally` 与 `fabric: <原因>` | `cargo xtask fabric-failure-smoke`、`cargo xtask gate --only test` |
 | 游戏房间集群结算 | full-backend `GameRoom` 在 N=1 冻结与重启、N=3 SIGSTOP 与 SIGKILL 下每分只落账一次，每个回合只有一个结算 Task 且亲和转发全部执行成功，判据见第 3.5 节 C2 | `cargo xtask rooms-cluster` |
-| Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行，判据见第 3.5 节 C3 | `cargo xtask fly-cluster` |
+| Fly 多租户后台 | `examples/fly-tenant` 在 N=1 与 N=3 下经真实表单与 CSRF 登录，TOTP 码只能使用一次，同一账户按失败次数限流；订单按租户与行级规则读写，总数只统计本租户；SIGKILL 后 session 仍有效，重挂带回表单快照且重放幂等，WebSocket 可经非 owner 进程代理，SIGSTOP 期间重提同一订单只落一行；SIGTERM 的 owner 以 0 退出，代理 WebSocket 收到 remount 信号，重挂后保存只一行；owner 与其他进程 Fabric 分区时重提同一订单只一行，旧 page 在 `resume_ttl` 内回收，判据见第 3.5 节 C3 | `cargo xtask fly-cluster host`、`cargo xtask fly-cluster partition` |
 | 全能力混合负载故障 | full-backend 在持续的 Task、Event、push、广播、房间计分与 Cron 负载下，N=1 与 N=3 逐个进程 SIGSTOP 与 SIGKILL：负载只见 200、503、连接失败、Task 提交的 504、离线 push 与确认未知的 push，504 按原键重提只落一个 Task，恢复后 WebSocket 跨进程 push、TCP、UDP 可用，Cron 单点触发，接纳的 Task 全部成功，房间不重复入账，判据见第 3.5 节 C6 | `cargo xtask mixed-cluster` |
 | 慢盘 | full-backend 在 N=1 与 N=3 下，SQLite Task 库所在 loop ext4 卷周期 fsfreeze：冻结期间提交在 3s 内以 503 或带 TaskId 的 504 有界失败，`/healthz` 为 200，存活成员数不降；解冻后不重启即恢复，504 按原键重提只落一个 Task，503 的键换内容重提被接纳（放弃的积压不落盘）。只覆盖 Task，Livecell 慢盘路径覆盖不到；仅 Linux root，其余环境 UNKNOWN，判据见 C5；SQL 与 Redis/Valkey 服务器侧慢盘没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask slow-disk` |
 | 磁盘写满 | 单进程 full-backend 的 SQLite Task 库所在卷写满后，提交在 2s 内以 503 或带 TaskId 的 504 立即失败，存储错误计数增加，`/healthz` 与 `/readyz` 保持 200，日志有 `Task storage backend call failed`；释放空间后不重启即恢复，504 按原键重提只落一个 Task，判据见 C5b；PostgreSQL、MySQL、TiDB、Redis 与 Valkey 的数据卷写满没有运行，登记在 [已知问题](KNOWN-ISSUES.md#缺少验证证据) | `cargo xtask disk-full` |

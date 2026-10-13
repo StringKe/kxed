@@ -126,6 +126,15 @@ pub fn has_remount(message: &Value) -> bool {
         .is_some_and(|effects| effects.iter().any(|effect| effect["kind"] == "remount"))
 }
 
+/// remount 信号的 `reason`：owner 已离线为 `gone`，owner 可达但停止服务为 `unavailable`。
+pub fn remount_reason(message: &Value) -> Option<&str> {
+    message["effects"]
+        .as_array()?
+        .iter()
+        .find(|effect| effect["kind"] == "remount")
+        .and_then(|effect| effect["reason"].as_str())
+}
+
 /// 连到任意节点的 WebSocket；非 owner 节点在 mesh 上把帧代理给 owner。
 pub struct Socket {
     inner: WsClient,

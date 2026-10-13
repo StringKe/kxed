@@ -668,6 +668,7 @@
 
 ### 仓库
 
+- `cargo xtask fly-cluster` 新增 owner SIGTERM drain 场景与 `partition`、`host`、`linux-build` 子参数：`partition` 在三个容器上用 netfilter 只切断 page owner 与其他进程之间的 Fabric，判据见 [BENCH 第 3.5 节](docs/BENCH.md) C3；`reliability` 的 `fly-cluster` 步骤缺 `KXED_FLY_CLUSTER_NETFILTER_IMAGE` 时记 UNKNOWN，不再记 PASS。
 - `examples/fly-tenant` 的 `fly_tenant.seed_password` 改为只有 `db seed` 必填，不设时服务进程与其余命令照常运行。
 - 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 是入口脚本 `examples/full-backend/entrypoint.sh`，按 binary 的分发规则判定：没有命令词或命令词是 `serve` 时带着命令行的全局选项预检再启动（`serve --env <name>` 与 `--env <name>` 都按所选环境预检），其余参数直接执行，`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录、环境文件与沙箱属性执行命令，`deploy-static` 核对它与 `kxed.service` 逐项相同；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。container smoke 加运维命令与 `--env` 启动的断言。
 - `deploy/ec2/kxed-command.sh` 改为同时带 `systemd-run` 的 `--pty` 与 `--pipe`：stdio 全是终端时命令在自己的伪终端上运行；有重定向或管道时照旧原样继承。`fly user create`、`fly user password` 与 `fly totp import` 的提示本身不依赖控制终端，`--pty` 是脚本一层另加的。`deploy-static` 核对两个开关都在；已经复制了这个脚本的应用把 `exec systemd-run` 一行同步过去。依据是 `systemd-run` 手册，提示与脚本两层都没有在 systemd 主机上实测，见 [已知问题](docs/KNOWN-ISSUES.md#部署拓扑的运行缺口)。

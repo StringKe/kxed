@@ -77,7 +77,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
         "shutdown-load" => no_arguments(&command, args, shutdown_load::run),
         "rooms-cluster" => no_arguments(&command, args, rooms_cluster::run),
         "mixed-cluster" => no_arguments(&command, args, mixed_cluster::run),
-        "fly-cluster" => no_arguments(&command, args, fly_cluster::run),
+        "fly-cluster" => fly_cluster::run_args(&args),
         "db-outage" => db_outage::run(&args),
         #[cfg(unix)]
         "disk-full" => no_arguments(&command, args, disk_full::run),
@@ -146,7 +146,7 @@ fn print_help() {
            shutdown-load\n\
            rooms-cluster\n\
            mixed-cluster\n\
-           fly-cluster\n\
+           {fly_cluster}\n\
            db-outage [postgres|mysql|tidb|redis|valkey]...\n\
            disk-full\n\
            slow-disk\n\
@@ -163,6 +163,7 @@ fn print_help() {
         verify_all = verify_all::USAGE,
         guide_check = guide_check::USAGE,
         readme_consumer = readme_consumer::USAGE,
-        upgrade_mix = upgrade_mix::USAGE
+        upgrade_mix = upgrade_mix::USAGE,
+        fly_cluster = fly_cluster::USAGE
     );
 }

@@ -72,10 +72,11 @@ TOTP 密钥来自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__T
 ## 门禁
 
 ```bash
-cargo xtask fly-cluster
+cargo xtask fly-cluster host
+KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-cluster partition
 ```
 
-门禁自己构建二进制，并先后以 N=1 与 N=3 拉起真实进程，逐行输出 `C3 N=1 ...` 与 `C3 N=3 ...`，全部通过后输出 `PASS: fly-cluster`。判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C3。门禁只在 POSIX 上运行。
+`host` 自己构建二进制，并先后以 N=1 与 N=3 拉起真实进程，逐行输出 `C3 N=1 ...` 与 `C3 N=3 ...`，全部通过后输出 `PASS: fly-cluster host`。`partition` 在 Linux 容器里构建并以三个容器运行，切断 page owner 与其他进程之间的 Fabric，需要 Docker 与 `docker compose --profile tools build netfilter` 构建的镜像；首次构建较慢时可先单独运行 `cargo xtask fly-cluster linux-build`。不带参数时两段依次运行，没有设置镜像变量时分区段记 UNKNOWN。判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C3。门禁只在 POSIX 上运行。
 
 ## 手动运行
 

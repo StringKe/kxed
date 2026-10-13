@@ -1,21 +1,50 @@
 //! C3 Fly 多租户后台：真实 `kxed-fly-tenant` 进程上的登录、TOTP、订单 CRUD、行级授权、
-//! 租户隔离与跨节点 WebSocket 重挂。判据只看 HTTP 响应、Livecell 回执与列表页内容。
+//! 租户隔离、跨节点 WebSocket 重挂、owner 正常停机与 owner 分区。判据只看 HTTP 响应、Livecell 回执、列表页内容与指标。
 
 mod browser;
+mod drain;
 mod livecell;
+mod partition;
 mod recovery;
 mod spawn;
 mod tenant;
 mod totp;
 
 use crate::protocol::http;
-use crate::support;
+use crate::support::{self, evidence::Evidence};
 use anyhow::{bail, ensure, Result};
 use spawn::Cluster;
 use std::process::Command;
 use std::time::Duration;
 
-pub fn run() -> Result<()> {
+pub const USAGE: &str = "fly-cluster [host|partition|linux-build]";
+
+/// 不带参数跑本机进程与容器分区两段；分区缺 netfilter 镜像时记 UNKNOWN，整体不算 PASS 但不失败，与 db-outage 的黑洞一致。
+pub fn run_args(args: &[String]) -> Result<()> {
+    match args {
+        [] => match evidence()? {
+            Evidence::Pass => println!("PASS: fly-cluster"),
+            Evidence::Unknown(reason) => println!("PASS: fly-cluster host; UNKNOWN: {reason}"),
+        },
+        [part] if part == "host" => host()?,
+        [part] if part == "partition" => match partition::evidence()? {
+            Evidence::Pass => {}
+            Evidence::Unknown(reason) => bail!("fly-cluster partition did not run: {reason}"),
+        },
+        [part] if part == "linux-build" => {
+            partition::linux_build()?;
+        }
+        _ => bail!("usage: cargo xtask {USAGE}"),
+    }
+    Ok(())
+}
+
+pub fn evidence() -> Result<Evidence> {
+    host()?;
+    partition::evidence()
+}
+
+fn host() -> Result<()> {
     if !cfg!(unix) {
         bail!("fly-cluster requires POSIX signals");
     }
@@ -72,7 +101,7 @@ pub fn run() -> Result<()> {
             return Err(error);
         }
     }
-    println!("PASS: fly-cluster");
+    println!("PASS: fly-cluster host");
     Ok(())
 }
 
@@ -100,6 +129,7 @@ fn three(cluster: &mut Cluster, password: &str) -> Result<()> {
     let mut accounts = tenant::run(&ports, password, label)?;
     let forwarded = recovery::forwarded_mount(&ports, &mut accounts, label)?;
     recovery::freeze(cluster, &mut accounts, password, label)?;
+    drain::sigterm_owner(cluster, &mut accounts, label)?;
     recovery::kill_owner(cluster, &mut accounts, &forwarded, label)?;
     tenant::check_totals(&mut accounts, label)?;
     tenant::rate_limit(ports[1], password, label)?;
@@ -159,3 +189,6 @@ fn random_hex<const N: usize>() -> Result<String> {
     getrandom::fill(&mut bytes).map_err(|_| anyhow::anyhow!("system randomness unavailable"))?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
+
+#[cfg(test)]
+mod tests;

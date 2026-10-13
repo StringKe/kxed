@@ -9,10 +9,12 @@ use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-const SAVE: &str = "$resource.save";
+pub(super) const SAVE: &str = "$resource.save";
+/// owner 进程已退出时重挂只等本机判定 owner 离线与 `gone_grace`。
+pub(super) const REMOUNT_WINDOW: Duration = Duration::from_secs(20);
 
 /// owner 死后的第一条事件：WebSocket 或 HTTP 上拿到 remount 信号，或 N=1 重启后直接 404。
-fn await_gone(
+pub(super) fn await_gone(
     browser: &mut Browser,
     page: &Page,
     mut socket: Option<&mut Socket>,
@@ -62,14 +64,15 @@ fn await_gone(
 }
 
 /// 带表单快照重挂两次：拿回新 page、快照原值回到页面，同一 `(page, event_id)` 不铸第二个 page。
-fn remount(
+pub(super) fn remount(
     browser: &mut Browser,
     page: &Page,
     fields: &[(&str, &str)],
     restored: &str,
+    window: Duration,
 ) -> Result<Page> {
     let body = page.remount("c3-remount", fields);
-    let first = crate::protocol::retry("remount", Duration::from_secs(20), || {
+    let first = crate::protocol::retry("remount", window, || {
         let response = browser.livecell(&body)?;
         ensure!(
             response.status == 200,
@@ -101,7 +104,7 @@ fn remount(
     Ok(next)
 }
 
-fn saved(reply: &Value, what: &str) -> Result<()> {
+pub(super) fn saved(reply: &Value, what: &str) -> Result<()> {
     ensure!(
         !failed(reply) && !has_remount(reply),
         "{what} failed: {reply}"
@@ -122,7 +125,13 @@ pub fn restart_single(cluster: &mut Cluster, accounts: &mut Accounts, label: &st
         "session or orders lost across restart"
     );
     let signal = await_gone(&mut accounts.alice, &page, None)?;
-    let next = remount(&mut accounts.alice, &page, &fields, reference)?;
+    let next = remount(
+        &mut accounts.alice,
+        &page,
+        &fields,
+        reference,
+        REMOUNT_WINDOW,
+    )?;
     ensure!(
         next.token.len() == 32,
         "N=1 page token must be 32 hex, got {}",
@@ -134,7 +143,7 @@ pub fn restart_single(cluster: &mut Cluster, accounts: &mut Accounts, label: &st
     Ok(())
 }
 
-fn save_twice_over_http(
+pub(super) fn save_twice_over_http(
     browser: &mut Browser,
     page: &Page,
     fields: &[(&str, &str)],
@@ -241,7 +250,13 @@ pub fn kill_owner(
     );
     cluster.kill(0)?;
     let signal = await_gone(&mut accounts.alice, page, Some(&mut socket))?;
-    let next = remount(&mut accounts.alice, page, &fields, reference)?;
+    let next = remount(
+        &mut accounts.alice,
+        page,
+        &fields,
+        reference,
+        REMOUNT_WINDOW,
+    )?;
     ensure!(
         next.tag() != page.tag(),
         "remounted page still carries the dead owner tag"

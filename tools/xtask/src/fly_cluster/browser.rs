@@ -11,6 +11,7 @@ use std::time::Duration;
 const READ_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_RESPONSE_BYTES: u64 = 4 * 1024 * 1024;
 
+#[derive(Clone)]
 pub struct Browser {
     pub port: u16,
     cookies: BTreeMap<String, String>,

@@ -441,3 +441,5 @@ PostgreSQL、MySQL 与 TiDB 的 `attach` 和 `create` 对父记录使用写锁�
 租户路由使用路径段，例如 `.page("/t/{tenant}/orders", ..)` 加 `MountContext::param("tenant")`。路径里的租户标识与 viewer 的租户必须比对后才能使用。`TenantSwitcher` 只提供切换界面，不建立数据权限。
 
 `MountReason::Initial` 只标识一次页面首次挂载，不能保证业务副作用全局唯一。需要跨页面、重试或进程重建保持唯一的操作，由 service 使用持久幂等键约束。页面重挂不授予新的记录权限。
+
+N>1 下分区或 owner 判死后，同一表单可能在两个进程上各有一个 page，两边都能提交。写入要按业务幂等键去重（[fly-tenant](../examples/fly-tenant/README.md) 里是订单表的 `(tenant, reference)` 唯一约束）：同一个人、同样内容的重提拿回已有记录，内容不同时返回 `Conflict`。不能指望只有一个 page 能写。

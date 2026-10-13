@@ -365,7 +365,8 @@ cargo xtask reliability
 | `task-partition` | `KXED_TASK_BENCH_DATABASE_URL` 指向共享数据库；网络切断需要 docker 或 ssh 放置的 netfilter；数据源分区只在 docker 放置下运行，URL 主机必须是数据源在放置网络上的 IPv4 地址 |
 | `db-outage` | docker；黑洞故障需要 `KXED_DB_OUTAGE_NETFILTER_IMAGE`；覆盖 Fred 的 `TCP_USER_TIMEOUT` 需要 Linux 上以 `KXED_DB_OUTAGE_DOCKER_NETWORK` 直连容器地址，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `slow-disk` | Linux，root 或无密码 sudo；非 root 时挂载、冻结与卸载经 `sudo -n` 执行，挂载后把卷 chown 给当前用户 |
-| `disk-full`、`mixed-cluster`、`rooms-cluster`、`fly-cluster`、`shutdown-load` | 本机多进程 |
+| `disk-full`、`mixed-cluster`、`rooms-cluster`、`shutdown-load` | 本机多进程 |
+| `fly-cluster` | 本机多进程段（`cargo xtask fly-cluster host`）；分区段（`cargo xtask fly-cluster partition`）需要 docker 与 `KXED_FLY_CLUSTER_NETFILTER_IMAGE`（`docker compose --profile tools build netfilter` 构建的 `kxed-test-netfilter:local`），未设置时记 UNKNOWN；分区段先在 `KXED_FLY_CLUSTER_RUST_IMAGE`（默认 `<KXED_SERVICES_REGISTRY 或 docker.io>/library/rust:1.98.1-bookworm`）里构建 fly-tenant，首次构建可先单独运行 `cargo xtask fly-cluster linux-build`；完整用法 `fly-cluster [host\|partition\|linux-build]`，见 [BENCH 第 3.5 节](docs/BENCH.md) |
 | `upgrade-mix` | docker；`KXED_UPGRADE_MIX_BASE` 设为上一份收口 revision，并先用 `cargo xtask upgrade-mix build <rev>` 分别构建基线与 HEAD 的 image |
 
 | 结果 | 退出 |

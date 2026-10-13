@@ -95,6 +95,16 @@ impl Cluster {
         Ok(())
     }
 
+    /// 正常停机：SIGTERM 后在停机窗口内以退出码 0 结束才算通过，回收子进程后同端口可以 relaunch。
+    pub fn terminate(&mut self, index: usize) -> Result<()> {
+        let mut child = self.nodes[index]
+            .child
+            .take()
+            .with_context(|| format!("node {index} is not running"))?;
+        stop_cleanly(&mut child, Duration::from_secs(20))
+            .with_context(|| format!("node {index} did not drain cleanly on SIGTERM"))
+    }
+
     pub fn relaunch(&mut self, index: usize) -> Result<()> {
         ensure!(
             self.nodes[index].child.is_none(),
