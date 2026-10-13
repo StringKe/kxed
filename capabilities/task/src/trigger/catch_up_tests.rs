@@ -1,10 +1,14 @@
 use super::{CronMisfire, CronSchedule};
 
+fn now() -> chrono::DateTime<chrono::Utc> {
+    chrono::DateTime::from_timestamp(1_790_000_000, 0).unwrap()
+}
+
 fn frequent(expression: &str) -> bool {
-    let now = chrono::DateTime::from_timestamp(1_790_000_000, 0).unwrap();
     CronSchedule::parse(expression)
         .unwrap()
-        .catches_up_more_than_once_a_minute_after(now)
+        .with_misfire(CronMisfire::CatchUp)
+        .catches_up_more_than_once_a_minute_after(now())
 }
 
 #[test]
@@ -23,10 +27,10 @@ fn two_firings_clustered_at_the_top_of_each_hour_are_not_flagged() {
 }
 
 #[test]
-fn a_frequent_schedule_with_another_misfire_policy_is_not_flagged() {
-    let now = chrono::DateTime::from_timestamp(1_790_000_000, 0).unwrap();
-    let latest = CronSchedule::parse("*/5 * * * * *")
-        .unwrap()
-        .with_misfire(CronMisfire::Latest);
-    assert!(!latest.catches_up_more_than_once_a_minute_after(now));
+fn a_frequent_schedule_under_the_default_latest_misfire_is_not_flagged() {
+    let heartbeat = CronSchedule::parse("*/5 * * * * *").unwrap();
+    assert_eq!(heartbeat.misfire(), CronMisfire::Latest);
+    assert!(!heartbeat.catches_up_more_than_once_a_minute_after(now()));
+    let skip = heartbeat.with_misfire(CronMisfire::Skip);
+    assert!(!skip.catches_up_more_than_once_a_minute_after(now()));
 }

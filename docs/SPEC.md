@@ -69,7 +69,7 @@ kxed 不是以下产品：
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节）；死信的列表、重放与清理是 `TaskService` 方法，应用 binary 自带 `task dead list/retry/purge` 命令，框架不带运维 HTTP 路由 | 语义见第 7.11 节；命令见 [运维命令教程](guide/09-commands.md)，示例见 [task-queues](../examples/task-queues/README.md)；需要远程 HTTP 运维接口时应用把这些方法包成受保护的路由 |
 | Task 积压统计 | 内置：`TaskService::backlog()` 按声明 `name` 返回共享存储里未结束记录的条数（`TaskBacklog`）：`unfinished` 是总数，`scheduled`（延迟提交与 Cron 触发、尚未领取）、`queued`（立即提交或执行后放回、等待领取）、`running`、`mapping`、`waiting_children`、`reducing` 按状态细分，各进程读到同一结论；SQL 存储是一次 GROUP BY，Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，页间记录仍在流转，细分之和可能与某一时刻的实际总数略有出入；整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，不受 `tasks.control_timeout` 约束，超过时返回 `TaskControlError::Timeout`，积压大到这个期限内扫不完时调大它；内存模式返回空列表。不做：在途记录列表、积压 gauge | 命令行用 `task list` 与 `stat` 查看；运维路由或定时采样调用 `backlog()`，告警阈值由应用按声明设定；`#[task(queue = "..")]` 是声明的属性，队列积压是该队列各声明之和；`kxed_task_*` 指标只反映本进程负载，不代表集群积压。Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child |
 | Cron 本地时区与夏令时 | 内置：表达式前缀 `CRON_TZ=<IANA 名>`，tzdb 随 binary 打包（第 7.5 节） | 拨快跳过的本地时刻当天不触发，拨回重复的时刻只触发一次；必须每天运行的计划避开当地切换时段（通常 01:00-03:00），需要连续固定间隔的计划用 UTC |
-| Cron 错过触发与防重叠 | 内置，持久模式：`.cron(CronSchedule::parse(expr)?.with_misfire(..), task)` 的 `with_misfire` 选 `CronMisfire::CatchUp`（缺省，停机积压逐个补跑）、`Latest`（积压合并成最后一次）或 `Skip`（积压跳过，最后一次落后不超过 `tasks.cron.misfire_grace` 时照常触发）；`with_overlap` 选 `CronOverlap::Allow`（缺省）、`Skip`（上一次 occurrence 未结束时跳过）或 `Queue`（游标停住，结束后再触发）。策略写在计划模板里，共用存储的全部进程按同一份执行（第 7.5 节） | 显式内存模式只接受缺省策略，落后超过 32 个 occurrence 时跳到当前时刻；判定只看这一代次最近一次 occurrence |
+| Cron 错过触发与防重叠 | 内置，持久模式：`.cron(CronSchedule::parse(expr)?.with_misfire(..), task)` 的 `with_misfire` 选 `CronMisfire::Latest`（缺省，停机积压合并成最后一次）、`CatchUp`（积压逐个补跑，每期都要跑的计划用）或 `Skip`（积压跳过，最后一次落后不超过 `tasks.cron.misfire_grace` 时照常触发）；`with_overlap` 选 `CronOverlap::Allow`（缺省）、`Skip`（上一次 occurrence 未结束时跳过）或 `Queue`（游标停住，结束后再触发）。策略写在计划模板里，共用存储的全部进程按同一份执行（第 7.5 节） | 显式内存模式只接受缺省策略，落后超过 32 个 occurrence 时跳到当前时刻；判定只看这一代次最近一次 occurrence |
 | Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同时按普通方式投递其余订阅者；每个 durable 订阅者一条持久 Task、一次存储提交，依次提交，延迟随订阅者数线性增长；handler 的 `Err` 按 `CallFailure::class()` 退避重试或直接进死信（第 7.9 节） | 需要与业务写入同提交时写 `.within(&txn)`，全部订阅者在事务提交后执行，只支持 SQL Task 存储，事务必须开在 `tasks.storage.url` 指向的同一个库上 |
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
@@ -1167,7 +1167,7 @@ handler 对外部系统的副作用仍要幂等，`.within(..)` 只保证「接�
 
 `cron_schedule_page(task, after, limit)` 是 `cron list` 读的那一页，同样不比对声明类型：`task` 为 `None` 时把全部声明的计划合在一页里按 id 升序，SQL 存储再加上存储里有、本 binary 已经没有声明的计划；给出名字或别名时只列那一个声明。返回 `CronSchedulePage { rows, next, undeclared_listed }`，每行 `CronScheduleRow` 带 Task 名、`declared` 与 `CronScheduleInfo`；`next` 只在后面确有计划时给出，`undeclared_listed` 为假表示这一页没有列遗留计划：持久模式下请求只要一个声明，或所用存储只能按声明枚举；显式内存模式的计划都有声明，这个字段恒为真。`limit` 的范围与 `cron_schedules` 相同。
 
-持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按计划的 misfire 策略处理：缺省 `CronMisfire::CatchUp` 按有界批次补跑，每轮每条计划至多 `cron_catch_up_limit`（32）个，不会因进程停止而直接跳过积压，`App::cron` 声明的计划在这一策略下接下来一小时内触发超过 60 次时，启动写一条 warn 提示声明 `Latest`；`Latest` 用一次跳过把游标移到不晚于数据库时钟的最后一个 occurrence 再触发它；`Skip` 同样找到这个 occurrence，它落后数据库时钟超过 `tasks.cron.misfire_grace`（缺省 1 分钟）时连它也跳过，游标移到下一个 occurrence。跳过是带 `admit = false` 的 `advance_cron`：与触发同样以游标比较提交，只移动游标，不写 occurrence 也不接纳 Task，计入 `kxed_task_cron_occurrence_total{outcome="skipped"}`。
+持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按计划的 misfire 策略处理：缺省 `CronMisfire::Latest` 用一次跳过把游标移到不晚于数据库时钟的最后一个 occurrence 再触发它；`CatchUp` 按有界批次补跑，每轮每条计划至多 `cron_catch_up_limit`（32）个，不会因进程停止而直接跳过积压，`App::cron` 声明的计划在这一策略下接下来一小时内触发超过 60 次时，启动写一条 warn 提示去掉 `CatchUp`；`Skip` 同样找到这个 occurrence，它落后数据库时钟超过 `tasks.cron.misfire_grace`（缺省 1 分钟）时连它也跳过，游标移到下一个 occurrence。跳过是带 `admit = false` 的 `advance_cron`：与触发同样以游标比较提交，只移动游标，不写 occurrence 也不接纳 Task，计入 `kxed_task_cron_occurrence_total{outcome="skipped"}`。
 
 `CronOverlap::Skip` 与 `Queue` 在推进前经 `CronStore::latest_cron_occurrence` 读这一代次计划时刻最晚的 occurrence，再经 `settled_among` 判断它的 Task 是否结束；未结束时 `Skip` 把游标跳过全部已到期的 occurrence，`Queue` 不推进并让本机扫描隔一个轮询间隔再看这条计划，避免停住的游标占满扫描页。判定与推进之间没有锁：新的 occurrence 只能经同一游标比较产生，并发进程至多一个推进成功。判定只读当前代次：沿用旧游标的替换（例如给已有计划加上 `with_overlap`）之后，新代次还没有 occurrence，第一次判定看不到上一代次仍在执行的 occurrence，可能与它重叠一次。
 
@@ -1263,7 +1263,7 @@ N=1 与 N>1 使用同一 Task API、TaskId 和状态机。默认持久模式由�
 
 `kxed::task::TaskAffinity` 与边界常量 `kxed::limits::MAX_AFFINITY_NAMESPACE_BYTES`、`MAX_AFFINITY_KEY_BYTES` 由 facade 再导出，只依赖 facade 的应用不需要额外声明 `kxed-task` 依赖。
 
-远端执行的 `KIND_TASK_EXECUTE` 携带声明身份（64 位键与声明名字）与执行上下文（TaskId、attempt、`TaskOrigin`、context deadline、幂等 key、审计操作者、result 上限），帧版本为 4，尾字段带 25 字节 trace context，接收端仍解码版本 1 至 3；`REQUEST_ENVELOPE_OVERHEAD` 含这 26 字节。审计操作者是帧的尾字段，接收侧按本地 `Actor` 构造规则重新校验 type 与 id，不合法时整帧解码失败；不带该字段的旧帧按 `system` 执行，不沿用接收侧调用方的作用域。帧末尾另带本次 attempt 的绝对期限（`RetryPolicy` 声明了 attempt 超时时才有）。接收端的执行时限取 context deadline 与 attempt 期限中较早的一个，两者都没有时才用 `tasks.remote_execute_timeout`；不带 attempt 期限的旧帧按原规则计算，因此声明了 attempt 超时的亲和任务不会被远端默认时限截断。
+远端执行的 `KIND_TASK_EXECUTE` 携带声明的 64 位键与名字，以及执行上下文（TaskId、attempt、`TaskOrigin`、context deadline、幂等 key、审计操作者、result 上限），帧版本为 4，尾字段带 25 字节 trace context，接收端仍解码版本 1 至 3；`REQUEST_ENVELOPE_OVERHEAD` 含这 26 字节。审计操作者是帧的尾字段，接收侧按本地 `Actor` 构造规则重新校验 type 与 id，不合法时整帧解码失败；不带该字段的旧帧按 `system` 执行，不沿用接收侧调用方的作用域。帧末尾另带本次 attempt 的绝对期限（`RetryPolicy` 声明了 attempt 超时时才有）。接收端的执行时限取 context deadline 与 attempt 期限中较早的一个，两者都没有时才用 `tasks.remote_execute_timeout`；不带 attempt 期限的旧帧按原规则计算，因此声明了 attempt 超时的亲和任务不会被远端默认时限截断。
 
 接收侧按自己的注册表 fail-closed 解析 runner，声明不匹配直接 `Rejected`；随后走与本机提交同一组 admission（ready bytes、result bytes、running 并发槽），拿不到额度就在执行 handler 前拒绝。因此远端 `TaskCtx` 的这六项与 N=1 完全一致，`tasks.concurrency` 也真正约束入站远端执行。handler 在独立 task 内运行，源端 ask future 被 drop 时通过 `ctx.cancellation()` 协作取消，配额随 handler 一起释放。
 
@@ -1393,7 +1393,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 
 超时表示调用方停止等待，不证明本机或远端函数没有执行。具有副作用的result dispatch必须幂等。它不创建TaskId，不进入Task queue，不参与Task retry、result TTL或graph settlement。
 
-并行分片与汇总由第 7.3 节的 `MapReduceTask` 提供。root 和 child 共用 Task 的身份、存储、取消、重试与结果合同。
+并行分片与汇总由第 7.3 节的 `MapReduceTask` 提供。root 和 child 共用 Task 的名字、存储、取消、重试与结果合同。
 
 ### 7.9 Event
 

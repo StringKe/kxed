@@ -117,10 +117,10 @@ async fn explicit_memory_mode_rejects_misfire_and_overlap_policies() {
             ))
         )
     };
-    let latest = schedule().with_misfire(kxed_task::CronMisfire::Latest);
+    let catch_up = schedule().with_misfire(kxed_task::CronMisfire::CatchUp);
     let queued = schedule().with_overlap(kxed_task::CronOverlap::Queue);
     assert!(rejected(
-        service.schedule_cron(latest, EchoTask(vec![1])).await
+        service.schedule_cron(catch_up, EchoTask(vec![1])).await
     ));
     assert!(rejected(
         service

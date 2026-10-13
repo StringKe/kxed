@@ -67,7 +67,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 2. 把 Task 存储、业务库与 Search 同步表恢复到同一时间点。Task 与业务数据取自不同时间点时，业务事务与它提交的 Task 可能只恢复了一边。
 3. 用原来的 `tasks.storage.namespace` 启动，namespace 不同的进程看不到恢复的数据。
 
-恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发：持久计划从恢复的游标起按各自的 misfire 策略处理，缺省 `CronMisfire::CatchUp` 逐个补跑全部积压（每轮每条计划至多 `TaskSettings::cron_catch_up_limit`，即 32 个，分多轮补完），`Latest` 只补最后一个，`Skip` 跳过落后超过 `tasks.cron.misfire_grace` 的部分，见 [Cron 教程的停机积压与重叠](../docs/guide/05-cron.md#停机积压与重叠)；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
+恢复后的行为：快照之后已经完成的 Task 回到未完成状态，租约到期后再执行一次，这与至少一次执行的合同一致，业务副作用必须幂等；快照之后触发过的 Cron occurrence 会再触发：持久计划从恢复的游标起按各自的 misfire 策略处理，缺省 `CronMisfire::Latest` 只补最后一个，`CatchUp` 逐个补跑全部积压（每轮每条计划至多 `TaskSettings::cron_catch_up_limit`，即 32 个，分多轮补完），`Skip` 跳过落后超过 `tasks.cron.misfire_grace` 的部分，见 [Cron 教程的停机积压与重叠](../docs/guide/05-cron.md#停机积压与重叠)；Resident 在下一次调用时由 `activate` 从恢复后的业务存储重建，写入是否被接受仍由业务存储按 fence 的条件写判定。
 
 ### 回退到上一版 binary
 

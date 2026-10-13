@@ -41,8 +41,8 @@ mod tests {
             String::from("0/5 * * * * *").into_cron_schedule().unwrap(),
             parsed
         );
-        let latest = parsed.clone().with_misfire(CronMisfire::Latest);
-        assert_eq!(latest.clone().into_cron_schedule().unwrap(), latest);
+        let catch_up = parsed.clone().with_misfire(CronMisfire::CatchUp);
+        assert_eq!(catch_up.clone().into_cron_schedule().unwrap(), catch_up);
         assert_eq!(
             "* *".into_cron_schedule().unwrap_err(),
             CronSchedule::parse("* *").unwrap_err()

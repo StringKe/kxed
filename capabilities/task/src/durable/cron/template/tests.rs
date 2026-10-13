@@ -152,12 +152,13 @@ fn with_policy(misfire: CronMisfire, overlap: CronOverlap) -> Template {
 #[test]
 fn misfire_and_overlap_round_trip_and_default_bytes_stay_unchanged() {
     let plain = template("*/5 * * * *");
-    let default = with_policy(CronMisfire::CatchUp, CronOverlap::Allow);
+    let default = with_policy(CronMisfire::Latest, CronOverlap::Allow);
     assert_eq!(default.encode().unwrap(), plain.encode().unwrap());
     assert_eq!(default.id("t", 1).unwrap(), plain.id("t", 1).unwrap());
+    assert_eq!(plain.misfire(), CronMisfire::Latest);
     for (misfire, overlap) in [
-        (CronMisfire::Latest, CronOverlap::Allow),
-        (CronMisfire::CatchUp, CronOverlap::Queue),
+        (CronMisfire::CatchUp, CronOverlap::Allow),
+        (CronMisfire::Latest, CronOverlap::Queue),
         (CronMisfire::Skip, CronOverlap::Skip),
     ] {
         let chosen = with_policy(misfire, overlap);
@@ -182,7 +183,7 @@ fn misfire_and_overlap_round_trip_and_default_bytes_stay_unchanged() {
         let policy_only = decoded.with_policy_of(&default_named).managed(false);
         assert!(policy_only.same_plan(&default_named));
     }
-    let mut unknown = with_policy(CronMisfire::Latest, CronOverlap::Allow)
+    let mut unknown = with_policy(CronMisfire::CatchUp, CronOverlap::Allow)
         .encode()
         .unwrap()
         .to_vec();

@@ -140,7 +140,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         TaskMode::Normal,
         CronSchedule::parse("*/5 * * * *")
             .expect("seed schedule")
-            .with_misfire(crate::CronMisfire::Latest)
+            .with_misfire(crate::CronMisfire::CatchUp)
             .with_overlap(crate::CronOverlap::Queue),
         Bytes::from_static(b"payload"),
         &options,

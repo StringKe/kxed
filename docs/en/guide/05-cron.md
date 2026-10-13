@@ -93,25 +93,25 @@ Running this page in one process needs both switches on, one to create occurrenc
 
 ## Downtime backlog and overlap
 
-The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default replays every occurrence that fell due during the stop one by one, so the 5-second heartbeat replays about 17280 times after a one-day stop; an `App::cron` that fires more than 60 times in the next hour (more than once a minute on average) under the default policy therefore logs a warn at startup. A schedule that should not replay declares a misfire policy on its `CronSchedule`:
+The schedule cursor lives in Task storage. When the whole cluster comes back after a stop, the default runs only the last occurrence that fell due during the stop, as the Laravel scheduler does, so the 5-second heartbeat fires once after a one-day stop. A schedule that must run every period declares a misfire policy on its `CronSchedule`:
 
 | Form | After recovery |
 |---|---|
-| Default, `CronMisfire::CatchUp` | Replays the whole backlog one by one |
-| `.with_misfire(CronMisfire::Latest)` | Merges the backlog into one run at the last due time |
+| Default, `CronMisfire::Latest` | Merges the backlog into one run at the last due time |
+| `.with_misfire(CronMisfire::CatchUp)` | Replays the whole backlog one by one |
 | `.with_misfire(CronMisfire::Skip)` | Skips the whole backlog; fires as usual when no more than `tasks.cron.misfire_grace` late |
 
-The default is `CatchUp` because it is the only one of the three policies that never drops an occurrence: billing or settlement schedules that must run every period do not lose a period to downtime. Schedules that only care about the latest run, such as heartbeats, cache refreshes or summary reports, write `Latest` explicitly and run once after downtime.
+Schedules that only care about the latest run, such as heartbeats, cache refreshes or summary reports, keep the default. Billing or settlement schedules that must run every period write `CatchUp` explicitly and do not lose a period to downtime; since it replays one by one, an `App::cron` that declares `CatchUp` and fires more than 60 times in the next hour (more than once a minute on average) logs a warn at startup.
 
 When the previous occurrence has not finished and the next one falls due, the default `CronOverlap::Allow` fires anyway. `.with_overlap(CronOverlap::Skip)` skips that due time, and `.with_overlap(CronOverlap::Queue)` holds the cursor and handles the backlog with the misfire policy once the previous one finishes.
 
-An hourly report that replays only the latest hour after a stop and skips a run while the previous one is still going:
+An hourly reconciliation report that must cover every hour and waits for the previous run to finish:
 
 ```rust
 App::new().cron(
     CronSchedule::parse("0 0 * * * *")?
-        .with_misfire(CronMisfire::Latest)
-        .with_overlap(CronOverlap::Skip),
+        .with_misfire(CronMisfire::CatchUp)
+        .with_overlap(CronOverlap::Queue),
     jobs::Report,
 )
 ```

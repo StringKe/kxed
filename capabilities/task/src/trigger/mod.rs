@@ -74,7 +74,7 @@ pub struct CronSchedule {
 
 impl CronSchedule {
     /// 6 与 7 字段的星期只收 `SUN`-`SAT` 名称：数字在 crontab 里 1 是周一，在 6/7 字段 cron 里 1 是周日。
-    /// 缺省 [`CronMisfire::CatchUp`] 在停机恢复后逐个补跑全部积压，高频计划用 `with_misfire(CronMisfire::Latest)` 合并成一次。
+    /// 缺省 [`CronMisfire::Latest`] 在停机恢复后只补最后一次，每期都要跑的计划用 `with_misfire(CronMisfire::CatchUp)` 逐个补跑。
     pub fn parse(expression: impl Into<Arc<str>>) -> Result<Self, TriggerError> {
         Self::parse_with(expression.into(), Weekdays::Named)
     }
@@ -145,7 +145,7 @@ impl CronSchedule {
         })
     }
 
-    /// 持久模式下积压 occurrence 的处理方式；显式内存模式只接受缺省的 [`CronMisfire::CatchUp`]。
+    /// 持久模式下积压 occurrence 的处理方式；显式内存模式只接受缺省的 [`CronMisfire::Latest`]。
     #[must_use]
     pub fn with_misfire(mut self, misfire: CronMisfire) -> Self {
         self.misfire = misfire;
@@ -167,7 +167,7 @@ impl CronSchedule {
         self.overlap
     }
 
-    /// 缺省补跑平均每分钟触发多于一次的计划，停机一夜恢复后会排出成千上万个 occurrence。
+    /// 显式 `CatchUp` 下平均每分钟触发多于一次的计划，停机一夜恢复后会排出成千上万个 occurrence。
     pub(crate) fn catches_up_more_than_once_a_minute(&self) -> bool {
         self.catches_up_more_than_once_a_minute_after(chrono::Utc::now())
     }

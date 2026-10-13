@@ -62,7 +62,7 @@ async fn restarted_service_recovers_missed_occurrences_with_bounded_catch_up() {
     let handle = original
         .service
         .schedule_cron(
-            every_second(),
+            every_second().with_misfire(kxed_task::CronMisfire::CatchUp),
             Probe {
                 wait: false,
                 failures: 0,

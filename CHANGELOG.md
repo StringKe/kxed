@@ -216,6 +216,7 @@
 - Fly 账户改为一个入口：`FlyAccountPlugin::seaorm(base, home)` 在 start 时用 `SeaOrmPlugin` 的连接与新配置 `fly.accounts.totp_key`、`fly.accounts.totp_issuer` 构造 `SeaOrmAccountService`，`.panels(..)` 回调拿到账户句柄与连接池注册 Panel；账户 guard 缺省以当前租户的成员角色作 `GuardAccess`，`FlyAccounts::member_role(&viewer)` 读同一份角色；fly-tenant 示例删除 `MemberRoles` 与建池闭包，TOTP 密钥变量改为 `KXED__FLY__ACCOUNTS__TOTP_KEY`；Fly 入口的 `session.backend` 只能不写或写 `database`。见 [fly-seaorm-entry](docs/UPGRADING.md#fly-seaorm-entry)。
 - Livecell 与对象存储的公开面只留一种写法：`LivecellAppCtx::get`、`require` 与 `account_error_of` 不再公开，页面调用 kxed 只写 `LivecellAppCtx::call`，直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin()..)`；构造函数 `ObjectStorePlugin::with_stores` 改名 `stores`，`LivecellPlugin::with_config` 改名 `limits`。见 [livecell-one-way](docs/UPGRADING.md#livecell-one-way)。
 - 删除 `FlyAccounts::admin()`，管理面只经 `FlyAccounts::require_admin()` 取得。见 [fly-require-admin](docs/UPGRADING.md#fly-require-admin)。
+- 持久 Cron 缺省 misfire 由 `CronMisfire::CatchUp` 改为 `Latest`，停机后只补最后一次；每期都要跑的计划显式写 `.with_misfire(CronMisfire::CatchUp)`。显式内存模式只接受缺省 `Latest`，拒绝 `CatchUp` 与 `Skip`。持久模板的 misfire 码改为 0=Latest、1=CatchUp、2=Skip，缺省计划的字节与 id 不变。见 [cron-misfire-latest](docs/UPGRADING.md#cron-misfire-latest)。
 - `DeadLetterReplay` 新增 `interrupted`：`requeue_dead_letters` 处理过部分条目后遇到存储不可用、超时或停机时返回 `Ok`，带已重放的 `(旧 id, 新 TaskId)`、`interrupted` 与指向第一条未处理死信的 `next`；`task dead retry --all` 照常输出这些对照与 `next` 后按错误退出。见 [dead-letter-replay-interrupted](docs/UPGRADING.md#dead-letter-replay-interrupted)。
 
 ### 新增

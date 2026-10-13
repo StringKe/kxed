@@ -3,11 +3,11 @@
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
 )]
 pub enum CronMisfire {
-    /// 逐个补跑全部积压，每条计划每轮至多推进 `cron_catch_up_limit` 个，直到追上当前时刻。
+    /// 缺省：积压合并成一次，只触发不晚于当前时刻的最后一个 occurrence，更早的跳过。
     #[default]
-    CatchUp,
-    /// 积压合并成一次：只触发不晚于当前时刻的最后一个 occurrence，更早的跳过。
     Latest,
+    /// 逐个补跑全部积压，每条计划每轮至多推进 `cron_catch_up_limit` 个，直到追上当前时刻；账单结算这类每期都要跑的计划用它。
+    CatchUp,
     /// 积压全部跳过：最后一个到期 occurrence 落后不超过 `tasks.cron.misfire_grace` 时照常触发，否则也跳过，等下一个 occurrence。
     Skip,
 }
@@ -27,16 +27,17 @@ pub enum CronOverlap {
 }
 
 impl CronMisfire {
+    /// 缺省策略编码为 0：模板尾字段省略零值，缺省计划的字节与内容派生的 id 因此不随策略字段变化。
     pub(crate) fn wire(self) -> u8 {
         match self {
-            Self::CatchUp => 0,
-            Self::Latest => 1,
+            Self::Latest => 0,
+            Self::CatchUp => 1,
             Self::Skip => 2,
         }
     }
 
     pub(crate) fn from_wire(value: u8) -> Option<Self> {
-        [Self::CatchUp, Self::Latest, Self::Skip]
+        [Self::Latest, Self::CatchUp, Self::Skip]
             .into_iter()
             .find(|policy| policy.wire() == value)
     }

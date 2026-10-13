@@ -6,7 +6,7 @@
 
 应用可以直接依赖本 crate 并注册 `TaskPlugin`，也可以用 `kxed` facade 的默认 assembly，两条路径使用同一个 `TaskPlugin` 合同。
 
-持久执行与显式内存执行各覆盖什么见 [SPEC 第 7 节](../../docs/SPEC.md#7-taskresult-dispatch-和-event)。SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后分批补跑已到期 occurrence，触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。
+持久执行与显式内存执行各覆盖什么见 [SPEC 第 7 节](../../docs/SPEC.md#7-taskresult-dispatch-和-event)。SQL adapter 支持 SQLite、PostgreSQL 和 MySQL，Redis adapter 支持 Redis 和 Valkey。独立 assembly 使用 `TaskPlugin::with_sql_storage`、`TaskPlugin::with_redis_storage`、`TaskPlugin::with_storage` 或 `TaskService::with_storage`。共享同一存储的进程自动领取任务，并保留重试进度、图状态、结果与取消状态。MapReduce 恢复 mapper 完成态并重新读取有序子结果。Cron 计划恢复后按 misfire 策略处理已到期 occurrence（缺省只补最后一次，`CatchUp` 分批逐个补跑），触发事务同时提交任务与游标。`lookup_schedule::<T>(id).await` 在内存与持久模式下使用相同异步入口。连接、幂等、fencing、容量及模式边界见 [Task 存储协议](STORAGE.md)，NoSQL 配置和持久化要求见 [Redis/Valkey Task 存储](REDIS.md)。
 
 ```toml
 kxed-task = { git = "https://github.com/StringKe/kxed.git" }
@@ -156,7 +156,7 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 
 ## 多进程下的 Cron
 
-持久 Cron 由具有 scheduling 资格的进程扫描共享数据库，事务同时提交 occurrence、Task 和游标。计划在重启后继续触发，积压按有界批次补跑。下面的 `CronOwnership`、HRW 和跳过策略只适用于未安装存储的显式内存模式。
+持久 Cron 由具有 scheduling 资格的进程扫描共享数据库，事务同时提交 occurrence、Task 和游标。计划在重启后继续触发，积压按 misfire 策略处理，`CatchUp` 按有界批次补跑。下面的 `CronOwnership`、HRW 和跳过策略只适用于未安装存储的显式内存模式。
 
 `CronOwnership` 有三个取值。`Owned` 表示本进程是这条 schedule 当前应该触发的进程。`Foreign` 表示 owner 是别人，本进程只推进 cursor 不触发。`Unavailable` 表示候选集为空或判定暂时不可得（例如 Fabric 尚未 primed），此时既不触发也不推进 cursor，记录经 `defer_for_placement` 推迟到下一轮重判，不丢弃。`Unavailable` 也不写 `last_ownership`：候选集暂时不可得不代表归属真的变了，下一次确定结果要与上一次确定结果比较，否则会比较出一次假迁移。
 

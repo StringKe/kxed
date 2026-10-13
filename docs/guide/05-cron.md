@@ -93,25 +93,25 @@ chat_heartbeats_total <n>
 
 ## 停机积压与重叠
 
-计划游标存在 Task 存储里。整个集群停机后恢复时，缺省逐个补跑停机期间到期的 occurrence，每 5 秒一次的心跳停机一天会补跑约 17280 次，所以接下来一小时内触发超过 60 次（平均每分钟多于一次）的 `App::cron` 沿用缺省策略时，启动日志写一条 warn。不需要补跑时在 `CronSchedule` 上声明 misfire 策略：
+计划游标存在 Task 存储里。整个集群停机后恢复时，缺省只补跑停机期间最后一个到期的 occurrence，与 Laravel scheduler 一样，每 5 秒一次的心跳停机一天后只触发一次。每一期都要跑的计划在 `CronSchedule` 上声明 misfire 策略：
 
 | 写法 | 恢复后 |
 |---|---|
-| 缺省，`CronMisfire::CatchUp` | 逐个补跑全部积压 |
-| `.with_misfire(CronMisfire::Latest)` | 积压合并成一次，只触发最后一个到期时刻 |
+| 缺省，`CronMisfire::Latest` | 积压合并成一次，只触发最后一个到期时刻 |
+| `.with_misfire(CronMisfire::CatchUp)` | 逐个补跑全部积压 |
 | `.with_misfire(CronMisfire::Skip)` | 积压全部跳过，落后不超过 `tasks.cron.misfire_grace` 时照常触发 |
 
-缺省取 `CatchUp`，因为它是三种策略里唯一不丢 occurrence 的：账单、结算这类每一期都要跑的计划不会因停机少跑一期。心跳、刷新缓存、汇总报表这类只关心最近一次的计划显式写 `Latest`，停机后只补跑一次。
+心跳、刷新缓存、汇总报表这类只关心最近一次的计划用缺省值。账单、结算这类每一期都要跑的计划显式写 `CatchUp`，停机不会少跑一期；它会逐个补跑，所以接下来一小时内触发超过 60 次（平均每分钟多于一次）的 `App::cron` 声明 `CatchUp` 时，启动日志写一条 warn。
 
 上一次 occurrence 还没结束、下一次又到期时，缺省 `CronOverlap::Allow` 照常触发。`.with_overlap(CronOverlap::Skip)` 跳过这次到期，`.with_overlap(CronOverlap::Queue)` 让游标停住，上一次结束后再按 misfire 策略处理积压。
 
-下面是每小时一次、停机后只补最近一次、上一次没跑完就跳过的报表：
+下面是每小时一次、每一期都要出、上一次没跑完就等它结束的对账报表：
 
 ```rust
 App::new().cron(
     CronSchedule::parse("0 0 * * * *")?
-        .with_misfire(CronMisfire::Latest)
-        .with_overlap(CronOverlap::Skip),
+        .with_misfire(CronMisfire::CatchUp)
+        .with_overlap(CronOverlap::Queue),
     jobs::Report,
 )
 ```

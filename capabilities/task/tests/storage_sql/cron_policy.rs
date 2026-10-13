@@ -40,12 +40,12 @@ async fn paused(fixture: &DatabaseFixture) -> Host {
     Host::with_settings(Arc::new(fixture.store.clone()), 1, disabled).await
 }
 
-/// 停机期间错过的两个 occurrence 与恢复时到期的那个合并成一次：最早触发的已是最后一个到期时刻。
+/// 缺省 misfire 是 `Latest`：停机期间错过的两个 occurrence 与恢复时到期的那个合并成一次，最早触发的已是最后一个到期时刻。
 #[tokio::test]
 async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
     let fixture = DatabaseFixture::new().await;
     let original = paused(&fixture).await;
-    let schedule = every_second().with_misfire(CronMisfire::Latest);
+    let schedule = every_second();
     let handle = original
         .service
         .schedule_cron(schedule, probe(false))
@@ -71,7 +71,7 @@ async fn a_latest_misfire_fires_only_the_newest_missed_occurrence() {
     restarted.service.shutdown().await.unwrap();
 }
 
-/// 同一个一次性时刻：缺省 misfire 恢复后补跑，`Skip` 落后超过宽限期就跳过并耗尽，不留 occurrence。
+/// 同一个一次性时刻：`CatchUp` 恢复后补跑，`Skip` 落后超过宽限期就跳过并耗尽，不留 occurrence。
 #[tokio::test]
 async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
     let fixture = DatabaseFixture::new().await;
@@ -84,7 +84,7 @@ async fn a_skip_misfire_drops_an_occurrence_later_than_the_grace() {
         .unwrap();
     let catching_up = original
         .service
-        .schedule_cron(once, probe(false))
+        .schedule_cron(once.with_misfire(CronMisfire::CatchUp), probe(false))
         .await
         .unwrap();
     assert_ne!(skipping.id(), catching_up.id());
@@ -122,7 +122,9 @@ async fn overlap_skip_and_queue_hold_back_occurrences_while_the_previous_one_run
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
     let mut handles = Vec::new();
     for overlap in [CronOverlap::Skip, CronOverlap::Queue, CronOverlap::Allow] {
-        let schedule = every_second().with_overlap(overlap);
+        let schedule = every_second()
+            .with_overlap(overlap)
+            .with_misfire(CronMisfire::CatchUp);
         let handle = host.service.schedule_cron(schedule, probe(true));
         handles.push(handle.await.unwrap());
     }
