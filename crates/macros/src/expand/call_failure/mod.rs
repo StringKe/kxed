@@ -1,6 +1,7 @@
 mod app_err;
 mod display;
 mod parse;
+mod side_effect;
 #[cfg(test)]
 mod tests;
 
@@ -30,12 +31,22 @@ enum Outcome {
         status: Option<u16>,
         explicit_status: bool,
         message: Option<LitStr>,
+        /// `.after_side_effect()?` 落到这个变体：生成 `From<SideEffectFailure>`。
+        after_side_effect: Option<SideEffectShape>,
     },
     Transparent {
         member: Member,
         ty: Box<Type>,
         from: bool,
     },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SideEffectShape {
+    /// 单元变体：原错误记日志后丢弃。
+    Unit,
+    /// 唯一字段是 `SideEffectFailure`，原错误随变体保留。
+    Field,
 }
 
 type Outcomes<'a> = [(&'a Variant, Outcome)];
@@ -116,6 +127,7 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
     );
     let conversion = app_err::generate(input, &outcomes, core, &predicates)?;
     let display = display::generate(input, &outcomes, &predicates)?;
+    let side_effect = side_effect::generate(input, &outcomes, core)?;
     Ok(quote! {
         impl #impl_generics #core::CallFailure for #ident #ty_generics where #(#predicates,)* {
             fn code(&self) -> &'static str {
@@ -134,6 +146,7 @@ fn generate(input: &DeriveInput, core: &TokenStream2) -> syn::Result<TokenStream
         #(#froms)*
         #conversion
         #display
+        #side_effect
     })
 }
 

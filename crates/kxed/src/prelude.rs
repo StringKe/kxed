@@ -5,6 +5,7 @@
 pub use crate::command::{usage_error, Command, Output};
 pub use crate::config::{ConfigLoader, ConfigSection};
 pub use crate::dispatch::DispatchError;
+pub use crate::error::SideEffectFailure;
 pub use crate::http::{delete, get, head, options, patch, post, put};
 pub use crate::net::{Ws, WsFrame};
 #[cfg(feature = "cache")]

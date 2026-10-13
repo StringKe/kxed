@@ -186,7 +186,7 @@ handler 返回的业务错误按它的 `class()` 分类。缺省的 `AppErr` 按
 
 选了普通档或 idempotent 档时，重试的依据是 handler 返回的错误分类，不是 handler 有没有运行过。run 里先写库、再用 `?` 转出 `ctx.emit(..).await` 满载的 `Reject::Busy` 这类框架错误时，它是 503 `NotExecuted`，两档都会把整个 handler 重跑一遍。提交副作用之后的 `?` 写 `.after_side_effect()?`，把这类错误改成结果未知，写法见 [返回错误](02-http.md#返回错误)。
 
-`.after_side_effect()` 产出 `AppErr`，只适用于错误类型是 `AppErr` 的 handler；错误类型是 `#[derive(CallFailure)]` 枚举时，给它加一个 `#[call_failure(code = "..", class = indeterminate)]` 变体，副作用之后的错误用 `.map_err(..)` 转成这个变体。
+错误类型是 `#[derive(CallFailure)]` 枚举时写法相同：给它加一个 `#[call_failure(code = "charge_interrupted", class = indeterminate, after_side_effect)]` 单元变体（如 `Interrupted`），副作用之后同样写 `.after_side_effect()?`，错误落到这个变体，结局是结果未知。要保留原错误时变体写成 `Interrupted(SideEffectFailure)`，它随 Task 结果一起序列化。
 
 声明 `retry = "at_least_once"` 的 Task 要求错误类型实现 `CallFailure`，否则编译失败，首行是 `` `String` does not implement `CallFailure`, so its failure class is unknown ``（`String` 换成你的错误类型），`required by a bound` 一行指向 `RetryNeedsCallFailure`；Map 与 MapReduce 被重试的是 child，这一行是 `RetryNeedsChildCallFailure`，首行里是 child 的错误类型。分类名字的完整对照见 [术语表的失败分类](../GLOSSARY.md#失败分类)。
 

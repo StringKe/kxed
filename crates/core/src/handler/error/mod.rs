@@ -10,7 +10,7 @@ mod wire;
 
 pub use command::CommandExit;
 pub use response::AppErrCode;
-pub use side_effect::AfterSideEffect;
+pub use side_effect::{AfterSideEffect, SideEffectFailure};
 
 use super::log_gate::LogGate;
 use super::{CallFailure, FailureClass};

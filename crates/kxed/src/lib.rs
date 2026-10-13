@@ -156,7 +156,9 @@ pub mod identity {
 
 /// 失败分类与重试：[`CallFailure`](trait@crate::CallFailure) 的实现者按 [`FailureClass`](crate::error::FailureClass) 决定能否重试。
 pub mod error {
-    pub use kxed_core::{app_err_of, AfterSideEffect, CallRetry, FailureClass, Retried};
+    pub use kxed_core::{
+        app_err_of, AfterSideEffect, CallRetry, FailureClass, Retried, SideEffectFailure,
+    };
     pub use kxed_fabric::Reject;
 }
 
@@ -279,7 +281,8 @@ pub mod __private {
     pub use kxed_core::command;
     pub use kxed_core::{config_section, ConfigCheckOutcome, ConfigError, ConfigSection};
     pub use kxed_core::{
-        key_of, AppCtx, AppErr, CallFailure, FailureClass, SectionCheck, WireShape, WireSurface,
+        key_of, AppCtx, AppErr, CallFailure, FailureClass, SectionCheck, SideEffectFailure,
+        WireShape, WireSurface,
     };
     pub use kxed_core::{
         AppCtx as __AppCtx, AppErr as __AppErr, WireShape as __WireShape,

@@ -1,6 +1,6 @@
 use super::display::positional_to_bound;
 use super::parse::parse_variant;
-use super::{generate, Class, Outcome};
+use super::{generate, Class, Outcome, SideEffectShape};
 use quote::quote;
 use syn::{parse_quote, DeriveInput, Variant};
 
@@ -270,6 +270,70 @@ fn a_partial_status_or_message_set_is_rejected() {
         }
     });
     assert!(partial_status.is_err() && partial_message.is_err());
+}
+
+fn side_effect_shape(variant: Variant) -> syn::Result<Option<SideEffectShape>> {
+    parse_variant(&variant).map(|outcome| match outcome {
+        Outcome::Declared {
+            after_side_effect, ..
+        } => after_side_effect,
+        Outcome::Transparent { .. } => None,
+    })
+}
+
+/// `after_side_effect` 只落在 indeterminate 的单元变体或唯一字段是 `SideEffectFailure` 的变体上，每个枚举至多一个。
+#[test]
+fn after_side_effect_marks_one_indeterminate_variant_of_an_accepted_shape() {
+    let unit = side_effect_shape(parse_quote!(
+        #[call_failure(code = "x", class = indeterminate, after_side_effect)]
+        Interrupted
+    ));
+    let field = side_effect_shape(parse_quote!(
+        #[call_failure(code = "x", class = indeterminate, status = 500, after_side_effect)]
+        Interrupted(kxed::error::SideEffectFailure)
+    ));
+    assert_eq!(unit.unwrap(), Some(SideEffectShape::Unit));
+    assert_eq!(field.unwrap(), Some(SideEffectShape::Field));
+    let rejected: [Variant; 5] = [
+        parse_quote!(
+            #[call_failure(code = "x", after_side_effect)]
+            Settled
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", class = not_executed, after_side_effect)]
+            Busy
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", class = indeterminate, after_side_effect)]
+            Other(String)
+        ),
+        parse_quote!(
+            #[call_failure(code = "x", class = indeterminate, after_side_effect)]
+            Named {
+                failure: SideEffectFailure
+            }
+        ),
+        parse_quote!(
+            #[call_failure(transparent, after_side_effect)]
+            Through(SideEffectFailure)
+        ),
+    ];
+    for variant in rejected {
+        let name = variant.ident.to_string();
+        assert!(
+            side_effect_shape(variant).is_err(),
+            "{name} should be rejected"
+        );
+    }
+    let twice = expand(parse_quote! {
+        enum Twice {
+            #[call_failure(code = "x", class = indeterminate, after_side_effect)]
+            First,
+            #[call_failure(code = "y", class = indeterminate, after_side_effect)]
+            Second,
+        }
+    });
+    assert!(twice.is_err());
 }
 
 #[test]

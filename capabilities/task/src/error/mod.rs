@@ -11,6 +11,8 @@ mod http_tests;
 mod input;
 #[cfg(test)]
 mod input_tests;
+#[cfg(test)]
+mod side_effect_tests;
 mod store;
 
 #[non_exhaustive]

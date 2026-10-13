@@ -1,7 +1,7 @@
-use super::{Class, Outcome, ATTR};
+use super::{Class, Outcome, SideEffectShape, ATTR};
 use crate::support::{set_flag_once, set_once};
 use proc_macro2::Span;
-use syn::{Ident, LitInt, LitStr, Member, Variant};
+use syn::{Fields, Ident, LitInt, LitStr, Member, Path, Type, Variant};
 
 pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
     let mut attrs = variant
@@ -27,6 +27,7 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
     let mut message: Option<LitStr> = None;
     let mut transparent = None;
     let mut from = None;
+    let mut after_side_effect = None;
     attr.parse_nested_meta(|meta| {
         if meta.path.is_ident("code") {
             let value: LitStr = meta.value()?.parse()?;
@@ -50,18 +51,20 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
             set_flag_once(ATTR, &mut transparent, meta.path.clone(), &meta)
         } else if meta.path.is_ident("from") {
             set_flag_once(ATTR, &mut from, meta.path.clone(), &meta)
+        } else if meta.path.is_ident("after_side_effect") {
+            set_flag_once(ATTR, &mut after_side_effect, meta.path.clone(), &meta)
         } else {
             Err(meta.error(
-                "unsupported #[call_failure] argument; expected code, class, executed, status, message, transparent or from",
+                "unsupported #[call_failure] argument; expected code, class, executed, status, message, transparent, from or after_side_effect",
             ))
         }
     })?;
     if let Some(path) = transparent {
         let declared = code.is_some() || class.is_some() || executed.is_some();
-        if declared || status.is_some() || message.is_some() {
+        if declared || status.is_some() || message.is_some() || after_side_effect.is_some() {
             return Err(syn::Error::new_spanned(
                 path,
-                "#[call_failure(transparent)] takes code, class, executed, status and message from the field; remove them",
+                "#[call_failure(transparent)] takes code, class, executed, status and message from the field; remove them and after_side_effect",
             ));
         }
         return transparent_outcome(variant, from.is_some());
@@ -79,6 +82,9 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
         ));
     };
     let class = class.unwrap_or(Class::Settled);
+    let after_side_effect = after_side_effect
+        .map(|path| side_effect_shape(variant, class, &path))
+        .transpose()?;
     let executed = match (class, executed) {
         (Class::Settled, Some((value, _))) => value,
         (_, Some((_, span))) => {
@@ -113,7 +119,40 @@ pub(super) fn parse_variant(variant: &Variant) -> syn::Result<Outcome> {
         status,
         explicit_status,
         message,
+        after_side_effect,
     })
+}
+
+/// 副作用之后的失败结果未知，只能落在 `indeterminate` 变体；字段只收 `SideEffectFailure`，`?` 才能直接构造它。
+fn side_effect_shape(variant: &Variant, class: Class, path: &Path) -> syn::Result<SideEffectShape> {
+    if class != Class::Indeterminate {
+        return Err(syn::Error::new_spanned(
+            path,
+            "after_side_effect needs class = indeterminate: a failure after a committed side effect may have run",
+        ));
+    }
+    match &variant.fields {
+        Fields::Unit => Ok(SideEffectShape::Unit),
+        Fields::Unnamed(fields)
+            if fields.unnamed.len() == 1 && names_side_effect_failure(&fields.unnamed[0].ty) =>
+        {
+            Ok(SideEffectShape::Field)
+        }
+        _ => Err(syn::Error::new_spanned(
+            &variant.fields,
+            "after_side_effect takes a unit variant or a variant with one SideEffectFailure field, such as Interrupted(SideEffectFailure)",
+        )),
+    }
+}
+
+fn names_side_effect_failure(ty: &Type) -> bool {
+    let Type::Path(path) = ty else {
+        return false;
+    };
+    path.qself.is_none()
+        && path.path.segments.last().is_some_and(|segment| {
+            segment.ident == "SideEffectFailure" && segment.arguments.is_none()
+        })
 }
 
 const SERVICE_UNAVAILABLE: u16 = 503;

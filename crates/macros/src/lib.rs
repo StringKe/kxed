@@ -62,8 +62,8 @@ pub fn derive_deserialize(item: TokenStream) -> TokenStream {
 }
 
 /// 按变体声明业务错误的 `CallFailure`：`#[call_failure(code = "..", class = settled, status = 422, message = "..")]`；
-/// 写了 `status` 另生成保留分类的 `From<E> for AppErr`，写了 `message` 另生成 `Display` 与 `Error`；
-/// `#[call_failure(transparent, from)]` 委托唯一字段（如 `DispatchError`）并生成 `From`。
+/// `status` 另生成保留分类的 `From<E> for AppErr`，`message` 另生成 `Display` 与 `Error`，`transparent, from` 委托唯一字段并生成 `From`；
+/// `class = indeterminate, after_side_effect` 生成 `From<SideEffectFailure>`，副作用之后写 `.after_side_effect()?`。
 #[proc_macro_derive(CallFailure, attributes(call_failure))]
 pub fn derive_call_failure(item: TokenStream) -> TokenStream {
     expand::call_failure(item)

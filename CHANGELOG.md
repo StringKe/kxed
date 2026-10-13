@@ -218,6 +218,7 @@
 - 删除 `FlyAccounts::admin()`，管理面只经 `FlyAccounts::require_admin()` 取得。见 [fly-require-admin](docs/UPGRADING.md#fly-require-admin)。
 - 持久 Cron 缺省 misfire 由 `CronMisfire::CatchUp` 改为 `Latest`，停机后只补最后一次；每期都要跑的计划显式写 `.with_misfire(CronMisfire::CatchUp)`。显式内存模式只接受缺省 `Latest`，拒绝 `CatchUp` 与 `Skip`。持久模板的 misfire 码改为 0=Latest、1=CatchUp、2=Skip，缺省计划的字节与 id 不变。见 [cron-misfire-latest](docs/UPGRADING.md#cron-misfire-latest)。
 - `DeadLetterReplay` 新增 `interrupted`：`requeue_dead_letters` 处理过部分条目后遇到存储不可用、超时或停机时返回 `Ok`，带已重放的 `(旧 id, 新 TaskId)`、`interrupted` 与指向第一条未处理死信的 `next`；`task dead retry --all` 照常输出这些对照与 `next` 后按错误退出。见 [dead-letter-replay-interrupted](docs/UPGRADING.md#dead-letter-replay-interrupted)。
+- `Result` 上的 `.after_side_effect()` 返回 `Result<T, SideEffectFailure>`（`kxed::error`，prelude 导出），经 `?` 转回 `AppErr`；`#[derive(CallFailure)]` 新增 `after_side_effect` 标注，`class = indeterminate` 的变体标上后同样写 `.after_side_effect()?`，不再手写 `map_err`。见 [after-side-effect-failure](docs/UPGRADING.md#after-side-effect-failure)。
 
 ### 新增
 

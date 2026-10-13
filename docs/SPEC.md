@@ -212,7 +212,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::http` | `Router`、`RouteGroup`、`MethodRoute` 与 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`、`any`、`on`、`MethodFilter`、`StatusCode`、`RequestContext`、`HttpDrainSignal`，只出现在类型里的作用域标记 `Grouped` 与 `TopLevel`，子模块 `sse` 与 `extract`（`Json`、`Path`、`Query`、`Form`，feature 下的 `Multipart`、`Valid`） |
 | `kxed::net` | `Ws`、`WsExt`、`WsFrame`、`WsRoutes`、`ConnectionSink`、`Tcp`、`TcpService`、`Udp`、`UdpService`、`Uid`，子模块 `codec` |
 | `kxed::identity` | `Identity`、`IdentitySet`、`Guard`、`GuardName`、`Authenticated` 与对应错误 |
-| `kxed::error` | `FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of`、`AfterSideEffect` |
+| `kxed::error` | `FailureClass`、`CallRetry`、`Retried`、`Reject`、`app_err_of`、`AfterSideEffect`、`SideEffectFailure` |
 | `kxed::dispatch` | `DispatchError` |
 | `kxed::presence` | `AppCtxPush`、`AppCtxPresence`、`PushError`、`BroadcastError`、`TopicMembers`、`TopicMembersError` |
 | `kxed::event` | `AppCtxEvents`、`Event`、`Emit`、`EmitError`；capability 层的 `EventService` 不经 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
@@ -229,7 +229,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 类别 | 名字 |
 |---|---|
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
-| 类型 | `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`Command`（trait 与 derive）、`Output`、`usage_error` |
+| 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `cache`、`i18n`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxCache`（`ctx.cache()`）、`AppCtxI18n`、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`） |
 | 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`StatusCode`，`Bytes` |
 
@@ -653,7 +653,7 @@ prelude 与 `kxed::http::extract` 的 `Json<T>`、`Form<T>`、`Query<T>`、`Path
 
 业务 `AppErr` 的状态码是 handler 自己的断言，框架原样透传，不改写：Resident 的业务错误、Task 的业务错误与 dispatch 函数返回的业务 `E` 都如此。
 
-handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 `Reject::Busy`，映射为 503）时，调用方会按「确定未执行」重发；这种位置写 `.after_side_effect()?`（prelude 引入的 `AfterSideEffect`，或对 `AppErr` 调用 `AppErr::after_side_effect`），它把 `NotExecuted` 的 503 改成 500 `Indeterminate`、去掉 `Retry-After`，保留文案、code 与 detail，其他分类原样返回。
+handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 `Reject::Busy`，映射为 503）时，调用方会按「确定未执行」重发；这种位置写 `.after_side_effect()?`（prelude 引入的 `AfterSideEffect`，或对 `AppErr` 调用 `AppErr::after_side_effect`），它把 `NotExecuted` 的 503 改成 500 `Indeterminate`、去掉 `Retry-After`，保留文案、code 与 detail，其他分类原样返回。`Result` 上的 `.after_side_effect()` 返回 `Result<T, SideEffectFailure>`：`SideEffectFailure` 包着改写后的 `AppErr`，经 `?` 转回 `AppErr`；错误类型是 `#[derive(CallFailure)]` 枚举时，给一个 `class = indeterminate` 的变体加 `after_side_effect` 标注（第 7.8 节），`?` 同样转成它。
 
 `AppErr` 自身也实现 `CallFailure`，分类的来源有两种：
 
@@ -1076,7 +1076,7 @@ MapReduce 复用 Map 的 mapping、Normal child、admission、routing、retry �
 | handler 返回 `Err(E)` | 错误自己的 `CallFailure::class()`；错误类型没有实现 `CallFailure` 时为 `Indeterminate` | 第一次就不重试时 `Business(E)`；被重试过且次数用尽时 `RetryExhausted { attempts, last }` |
 | 结果编码失败、超出 `max_result` | `Settled`，不重试 | `TaskFailure::Codec`、`ResultTooLarge` |
 
-什么都不写时策略是 `RetryPolicy::none()`，只有一次 attempt，不属于下面任何一档。`fixed` 与 `exponential` 构造的是普通档，加 `.idempotent()` 切到幂等档；两档都按上表的失败分类决定是否重试，不判断 handler 是否运行过。普通档只重试 `NotExecuted`：handler 自己返回的 503（含提交副作用之后经 `?` 转出的 `Reject::Busy`）同样是 `NotExecuted`，这种位置写 `.after_side_effect()?`（第 5.1 节）。`.after_side_effect()` 产出 `AppErr`，只适用于错误类型是 `AppErr` 的 handler；错误类型是 `#[derive(CallFailure)]` 枚举时，声明一个 `#[call_failure(code = "..", class = indeterminate)]` 变体，副作用之后的框架错误用 `.map_err(..)` 转成它。幂等档再重试 `Indeterminate`：
+什么都不写时策略是 `RetryPolicy::none()`，只有一次 attempt，不属于下面任何一档。`fixed` 与 `exponential` 构造的是普通档，加 `.idempotent()` 切到幂等档；两档都按上表的失败分类决定是否重试，不判断 handler 是否运行过。普通档只重试 `NotExecuted`：handler 自己返回的 503（含提交副作用之后经 `?` 转出的 `Reject::Busy`）同样是 `NotExecuted`，这种位置写 `.after_side_effect()?`（第 5.1 节）；错误类型是 `#[derive(CallFailure)]` 枚举时，给一个 `#[call_failure(code = "..", class = indeterminate, after_side_effect)]` 变体，写法相同（第 7.8 节）。幂等档再重试 `Indeterminate`：
 
 | 构造 | 行为 |
 |---|---|
@@ -1382,10 +1382,11 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | `#[call_failure(code = "x", class = not_executed)]` | `x` | `NotExecuted` | 假 |
 | `#[call_failure(code = "x", class = indeterminate)]` | `x` | `Indeterminate` | 真 |
 | `#[call_failure(transparent)]`，可加 `from` | 唯一字段的 | 唯一字段的 | 唯一字段的；`from` 另生成 `From<字段类型>` |
+| `#[call_failure(code = "x", class = indeterminate, after_side_effect)]` | `x` | `Indeterminate` | 真；另生成 `From<SideEffectFailure>`，副作用之后的 `.after_side_effect()?` 落到这个变体。变体是单元变体时原错误按状态码限频写一条 `warn` 后丢弃，唯一字段是 `SideEffectFailure` 时原错误随变体保留（含序列化）；每个枚举至多一个 |
 | 加 `status = 4xx` 或 `5xx` | — | — | —；任一变体写了就生成 `From<E> for AppErr`（经 `app_err_of`，保留 code、`class()` 与 `may_have_executed()`），每个 `settled` 与 `indeterminate` 变体都要写，`not_executed` 固定为 503，其余分类写 503 编译失败；只有 `not_executed` 与 `transparent` 变体的枚举给一个 `not_executed` 变体显式写 `status = 503` 才生成转换 |
 | 加 `message = ".."` | — | — | —；任一变体写了就生成 `Display` 与 `std::error::Error`，`{name}` 取命名字段，`{0}` 取元组字段，`transparent` 变体取字段的文案与 `source()` |
 
-每个变体都要有这个属性；code 不是 `[a-z0-9_]`、`executed` 用在非 `settled` 变体、`transparent` 变体不止一个字段或同时写了 code、`status` 或 `message` 时编译失败。derive 只用于 enum；不写 `message` 时 `Display` 与 `std::error::Error` 由应用实现，不写 `status` 时到 `AppErr` 的转换由应用实现。
+每个变体都要有这个属性；code 不是 `[a-z0-9_]`、`executed` 用在非 `settled` 变体、`transparent` 变体不止一个字段或同时写了 code、`status`、`message` 或 `after_side_effect`，`after_side_effect` 用在非 `indeterminate` 变体、变体形状不是单元或唯一 `SideEffectFailure` 字段、或标在多个变体上时编译失败。derive 只用于 enum；不写 `message` 时 `Display` 与 `std::error::Error` 由应用实现，不写 `status` 时到 `AppErr` 的转换由应用实现。
 
 本机 dispatch 在每次 poll 业务 future 前检查统一 deadline，过期时不开始或恢复业务执行，返回既有 504 timeout 错误。该检查不能抢占已经进入的同步 poll。调用方的统一 deadline 取 `dispatch.timeout`（默认 5s，100ms..=10m）；远端 dispatch 在接收侧按本机同一配置另设上限，不依赖调用方的取消送达：到期丢弃业务 future，调用方得到 504 `dispatch_timeout`，不改投其他进程。集群内各进程的 `dispatch.timeout` 必须一致，执行侧按本机值截断。
 
