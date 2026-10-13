@@ -47,6 +47,29 @@ else
   export KXED_AUTH_JWT_SECRET KXED_SESSION_KEY_BASE64
 fi
 
+# shellcheck source=tests/deploy/docker-hub.sh
+source "$root/tests/deploy/docker-hub.sh"
+
+# 第三方镜像都按 digest 固定，镜像源按 digest 返回同一份内容；本机 Docker Hub 拉取被拒时经 override 改从镜像源取，用户面的 compose.yaml 保持官方名。
+mirrored_services() {
+  local service="" line
+  while IFS= read -r line; do
+    if [[ "$line" =~ ^\ \ ([A-Za-z0-9_.-]+):$ ]]; then
+      service="${BASH_REMATCH[1]}"
+    elif [[ -n "$service" && "$line" =~ ^\ \ \ \ image:\ (.+@sha256:.+)$ ]]; then
+      printf '  %s:\n    image: %s\n' "$service" "$(docker_hub_image "${BASH_REMATCH[1]}")"
+    fi
+  done < <(compose config)
+}
+
+if [[ -n "${KXED_SERVICES_REGISTRY:-}" ]]; then
+  mirrored="$(mirrored_services)"
+  if [[ -n "$mirrored" ]]; then
+    printf 'services:\n%s\n' "$mirrored" >"$key_dir/mirror.yaml"
+    files+=(-f "$key_dir/mirror.yaml")
+  fi
+fi
+
 up_args=(up --detach --wait)
 if [[ -n "${KXED_IMAGE:-}" ]]; then
   up_args+=(--no-build)

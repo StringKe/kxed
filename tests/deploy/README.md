@@ -36,7 +36,7 @@ KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
 KXED_SERVICES_REGISTRY=pkg.example.com/dockerhub KXED_DEPLOY_DOCKER=1 tests/deploy/static.sh
 ```
 
-`ec2-proxy-smoke.sh` 的 Caddy 与 NGINX 同样按这个变量拉取，`cargo xtask verify-all` 运行它时与 `deploy-static` 一样在进程环境没有该变量时读仓库根 `.env`。
+`ec2-proxy-smoke.sh` 的 Caddy 与 NGINX 同样按这个变量拉取；`deploy/compose/smoke.sh` 把拓扑里按 digest 固定的第三方镜像经临时 override 换成镜像源地址，`compose.yaml` 本身保持官方名。`cargo xtask verify-all` 运行这两个脚本时与 `deploy-static` 一样在进程环境没有该变量时读仓库根 `.env`。
 
 `kubeconform` 显式跳过 `GatewayClass`、`Gateway`、`HTTPRoute`、`TCPRoute`、`UDPRoute` 和 Envoy Gateway 的 `ClientTrafficPolicy`、`BackendTrafficPolicy`，严格验证 Deployment、Service、Ingress、NetworkPolicy 等内置资源，不把缺失的第三方 schema 当成 Gateway API 证据。Gateway API 资源另用临时 kind 集群做 server-side dry-run：安装固定的 Gateway API v1.6.1 Standard CRD 与 Envoy Gateway v1.9.0 CRD 后运行 `gateway-api-server-dry-run.sh`，错误的 Route apiVersion 或字段会由 Kubernetes API server 拒绝。真实部署还必须检查 controller 写入的 `Accepted`、`ResolvedRefs`、`Programmed` condition；schema 验证不能替代这些运行时证据。
 

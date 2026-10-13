@@ -32,7 +32,7 @@ cargo xtask release --only compose
 cargo xtask release --only deploy-static
 ```
 
-改动本目录任何资产都要跑这两条，另见 [CONTRIBUTING 的部署和性能验证](../CONTRIBUTING.md#部署和性能验证)。`deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺少、或在 PATH 里却运行失败（例如版本管理器没选版本的 shim）的 promtool、kubeconform、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行，Docker Hub 上的镜像按仓库根 `.env` 的 `KXED_SERVICES_REGISTRY` 走镜像源。改动部署拓扑时另外运行 `cargo xtask verify-all --only deploy --allow-dirty`：它按 HEAD 构建 image、核对 `org.opencontainers.image.revision`，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke，单步命令见 [部署验证](../tests/deploy/README.md)。
+改动本目录任何资产都要跑这两条，另见 [CONTRIBUTING 的部署和性能验证](../CONTRIBUTING.md#部署和性能验证)。`deploy-static` 总是带 `KXED_DEPLOY_DOCKER=1` 运行，本机缺少、或在 PATH 里却运行失败（例如版本管理器没选版本的 shim）的 promtool、kubeconform、systemd-analyze、Caddy 与 NGINX 校验改在按 digest 固定的容器里运行，Docker Hub 上的镜像按仓库根 `.env` 的 `KXED_SERVICES_REGISTRY` 走镜像源。改动部署拓扑时另外运行 `cargo xtask verify-all --only deploy --allow-dirty`：它按 HEAD 构建 image、核对 `org.opencontainers.image.revision`，再跑容器、EC2 proxy 与全部 Compose 拓扑的 smoke，拓扑里的 NGINX、Caddy、PostgreSQL 与 Redis 镜像同样按 `KXED_SERVICES_REGISTRY` 以原 digest 从镜像源拉取，单步命令见 [部署验证](../tests/deploy/README.md)。
 
 image 构建时传入 revision 与版本，`kxed_build_info` 与 image LABEL 都据此标出运行的是哪次提交：
 
