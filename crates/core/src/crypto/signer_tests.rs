@@ -126,6 +126,37 @@ fn signer_urls_without_ttl_never_expire_and_keep_percent_encoded_paths() {
     );
 }
 
+/// 浏览器会把 path 里的空格与非 ASCII 字符编码后再请求，签发的地址必须与那次请求的 path 逐字节相同。
+#[test]
+fn signer_urls_percent_encode_the_path_the_way_a_browser_requests_it() {
+    let signer = Signer::new(key(1));
+    let url = signer
+        .sign_url("/files/报告 v2.pdf?name=报告", None)
+        .unwrap();
+    let (path, query) = split(&url);
+    assert_eq!(path, "/files/%E6%8A%A5%E5%91%8A%20v2.pdf");
+    signer.verify_url(path, query).unwrap();
+    let browser_query = query.unwrap().replace("报告", "%E6%8A%A5%E5%91%8A");
+    signer.verify_url(path, Some(&browser_query)).unwrap();
+}
+
+/// 过期判定按整秒比较，不足一秒的 ttl 向上取整到一秒，签出来不会立即过期。
+#[test]
+fn a_sub_second_ttl_rounds_up_instead_of_expiring_at_once() {
+    let signer = Signer::new(key(1));
+    let short = Duration::from_millis(1);
+    let before = unix_now();
+    let token = signer.sign_token("invite", &7u64, short).unwrap();
+    assert_eq!(signer.verify_token_at::<u64>("invite", &token, before), Ok(7));
+    let url = signer.sign_url("/a", Some(short)).unwrap();
+    let (path, query) = split(&url);
+    signer.verify_url_at(path, query, before).unwrap();
+    assert_eq!(
+        signer.verify_url_at(path, query, before + 3),
+        Err(SignatureError::Expired)
+    );
+}
+
 #[test]
 fn signer_refuses_reserved_parameters_and_non_path_input() {
     let signer = Signer::new(key(1));

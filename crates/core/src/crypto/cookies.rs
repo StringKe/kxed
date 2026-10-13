@@ -52,26 +52,15 @@ impl Cookies {
     pub fn get_signed(&self, name: &str) -> Option<Cookie<'static>> {
         let keys = self.keys.as_ref()?;
         let mut cookie = self.get(name)?;
-        let (mac, value) = cookie.value().split_once('.')?;
-        let mac = URL_SAFE_NO_PAD.decode(mac).ok()?;
-        let value = value.to_owned();
-        keys.all()
-            .any(|key| mac_matches(&cookie_mac(key, name, &value), &mac))
-            .then(|| {
-                cookie.set_value(value);
-                cookie
-            })
+        let value = verified_value(keys, name, cookie.value())?;
+        cookie.set_value(value);
+        Some(cookie)
     }
 
     pub fn add_signed(&self, cookie: impl Into<Cookie<'static>>) -> Result<(), AppErr> {
         let keys = self.keys.as_ref().ok_or_else(super::key_missing)?;
         let mut cookie = cookie.into();
-        let mac = cookie_mac(keys.current(), cookie.name(), cookie.value());
-        let value = format!(
-            "{}.{}",
-            URL_SAFE_NO_PAD.encode(mac.as_bytes()),
-            cookie.value()
-        );
+        let value = signed_value(keys, cookie.name(), cookie.value());
         cookie.set_value(value);
         self.add(cookie);
         Ok(())
@@ -79,21 +68,47 @@ impl Cookies {
 
     /// 值加密后写入，客户端看不到也改不了；密文绑定 cookie 名，挪到另一个名字下解不开。
     pub fn get_private(&self, name: &str) -> Option<Cookie<'static>> {
-        let crypto = Crypto::from_keyring(self.keys.clone()?);
         let mut cookie = self.get(name)?;
-        let plaintext = crypto.open(cookie.value(), &private_context(name)).ok()?;
-        cookie.set_value(String::from_utf8(plaintext).ok()?);
+        let value = opened_value(self.keys.as_ref()?, name, cookie.value())?;
+        cookie.set_value(value);
         Some(cookie)
     }
 
     pub fn add_private(&self, cookie: impl Into<Cookie<'static>>) -> Result<(), AppErr> {
-        let crypto = Crypto::from_keyring(self.keys.clone().ok_or_else(super::key_missing)?);
+        let keys = self.keys.as_ref().ok_or_else(super::key_missing)?;
         let mut cookie = cookie.into();
-        let sealed = crypto.seal(cookie.value().as_bytes(), &private_context(cookie.name()))?;
+        let sealed = sealed_value(keys, cookie.name(), cookie.value())?;
         cookie.set_value(sealed);
         self.add(cookie);
         Ok(())
     }
+}
+
+pub(super) fn signed_value(keys: &Keyring, name: &str, value: &str) -> String {
+    let mac = cookie_mac(keys.current(), name, value);
+    format!("{}.{value}", URL_SAFE_NO_PAD.encode(mac.as_bytes()))
+}
+
+/// `raw` 是客户端带回的 cookie 值；签名对不上任何一把已配置的密钥时返回 `None`。
+pub(super) fn verified_value(keys: &Keyring, name: &str, raw: &str) -> Option<String> {
+    let (mac, value) = raw.split_once('.')?;
+    let mac = URL_SAFE_NO_PAD.decode(mac).ok()?;
+    keys.all()
+        .any(|key| mac_matches(&cookie_mac(key, name, value), &mac))
+        .then(|| value.to_owned())
+}
+
+pub(super) fn sealed_value(keys: &Keyring, name: &str, value: &str) -> Result<String, AppErr> {
+    let sealed = Crypto::from_keyring(keys.clone()).seal(value.as_bytes(), &private_context(name))?;
+    Ok(sealed)
+}
+
+/// `raw` 是客户端带回的 cookie 值；解不开或明文不是 UTF-8 时返回 `None`。
+pub(super) fn opened_value(keys: &Keyring, name: &str, raw: &str) -> Option<String> {
+    let plaintext = Crypto::from_keyring(keys.clone())
+        .open(raw, &private_context(name))
+        .ok()?;
+    String::from_utf8(plaintext).ok()
 }
 
 fn with_defaults(mut cookie: Cookie<'static>) -> Cookie<'static> {

@@ -41,9 +41,9 @@ async fn start(overrides: &[(&str, Value)]) -> Running {
                     "/guarded",
                     get(|| async { "guarded" }).layer(require_signature()),
                 )
-                .get("/link", link)
-                .get("/cart", put_cart)
-                .get("/cart/read", read_cart);
+                .route("/link", get(link))
+                .route("/cart", get(put_cart))
+                .route("/cart/read", get(read_cart));
         })
         .start()
         .await
@@ -111,6 +111,31 @@ async fn a_signed_url_passes_require_signature_and_a_bare_one_is_403() {
     for response in [&tampered, &bare] {
         assert_eq!(split_response(response).0, 403, "{response}");
         assert!(response.contains("invalid_signature"), "{response}");
+    }
+}
+
+/// 同一把过短的 `app.key`，`config check` 预检与 `start` 给出同一结论，错误不回显输入。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_short_app_key_fails_the_preflight_and_start_alike() {
+    let short = "dG9vLXNob3J0LXNlY3JldA==";
+    let overrides = [("app.key", json!(short))];
+    let report = App::new()
+        .config(transport_config(&overrides))
+        .check_config();
+    let started = App::new()
+        .config(transport_config(&overrides))
+        .start()
+        .await
+        .err()
+        .expect("a short app.key must not start");
+
+    assert!(!report.is_ok(), "{report}");
+    for text in [report.to_string(), started.to_string()] {
+        assert!(
+            text.contains("app") && text.contains("at least 64 bytes"),
+            "{text}"
+        );
+        assert!(!text.contains(short), "{text}");
     }
 }
 

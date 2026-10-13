@@ -1,19 +1,30 @@
-//! 签名 URL：MAC 覆盖原样的 path、按键值排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host，
+//! 签名 URL：MAC 覆盖百分号编码后的 path、按键值排序的解码后 query 与 `expires`，不覆盖 scheme 与 Host，
 //! 同一个签名在反向代理前后都成立；`signature` 与 `expires` 是保留参数名。
 
 use super::key::{mac_matches, AppKey, MacInput};
-use super::signer::{unix_now, SignatureError, Signer};
+use super::signer::{expires_after, unix_now, SignatureError, Signer};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
 use std::time::Duration;
 
 const URL_DOMAIN: &str = "kxed signed url v1";
 const SIGNATURE: &str = "signature";
 const EXPIRES: &str = "expires";
 const MAX_SIGNED_URL_BYTES: usize = 16_384;
+/// 浏览器在 path 里会编码的字符（WHATWG path percent-encode set）；`%` 不在其中，已编码的片段原样保留。
+const PATH: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'<')
+    .add(b'>')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}');
 
 impl Signer {
-    /// `path_and_query` 是 `/` 开头的站内地址；`ttl` 为 `None` 时永不过期。配置了 `app.url` 时返回绝对地址，否则返回站内地址。
+    /// `path_and_query` 是 `/` 开头的站内地址；`ttl` 为 `None` 时永不过期，不足一秒的部分向上取整。配置了 `app.url` 时返回绝对地址，否则返回站内地址。
+    /// path 里的空格与非 ASCII 字符按浏览器的规则百分号编码后再签名，返回的地址与浏览器实际请求的 path 一致。
     pub fn sign_url(
         &self,
         path_and_query: &str,
@@ -39,10 +50,17 @@ impl Signer {
                 "query already has a reserved `signature` or `expires` parameter".to_owned(),
             ));
         }
-        let mut signed = path_and_query.trim_end_matches(['?', '&']).to_owned();
-        let mut separator = if signed.contains('?') { '&' } else { '?' };
+        let path = utf8_percent_encode(path, PATH).to_string();
+        let query = query.trim_end_matches(['?', '&']);
+        let mut signed = path.clone();
+        let mut separator = '?';
+        if !query.is_empty() {
+            signed.push('?');
+            signed.push_str(query);
+            separator = '&';
+        }
         if let Some(ttl) = ttl {
-            let expires = unix_now().saturating_add(ttl.as_secs()).to_string();
+            let expires = expires_after(ttl).to_string();
             signed.push(separator);
             signed.push_str(EXPIRES);
             signed.push('=');
@@ -50,7 +68,7 @@ impl Signer {
             separator = '&';
             pairs.push((EXPIRES.to_owned(), expires));
         }
-        let mac = url_mac(self.keys.current(), path, pairs);
+        let mac = url_mac(self.keys.current(), &path, pairs);
         signed.push(separator);
         signed.push_str(SIGNATURE);
         signed.push('=');

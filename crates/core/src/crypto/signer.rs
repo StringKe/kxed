@@ -93,14 +93,14 @@ impl Signer {
         }
     }
 
-    /// 签发 `ttl` 后过期的 token：`purpose` 区分用途，邀请链接的 token 不能拿去重置密码。
+    /// 签发 `ttl` 后过期的 token：`purpose` 区分用途，邀请链接的 token 不能拿去重置密码。过期时间精确到秒，`ttl` 不足一秒的部分向上取整。
     pub fn sign_token<T: Serialize + ?Sized>(
         &self,
         purpose: &str,
         payload: &T,
         ttl: Duration,
     ) -> Result<String, SignatureError> {
-        let expires = unix_now().saturating_add(ttl.as_secs());
+        let expires = expires_after(ttl);
         let json = serde_json::to_vec(payload)
             .map_err(|error| SignatureError::Unsignable(error.to_string()))?;
         let mut body = Vec::with_capacity(TOKEN_HEADER_BYTES + json.len());
@@ -164,6 +164,14 @@ fn token_mac(key: &AppKey, purpose: &str, body: &[u8]) -> blake3::Hash {
         .field(purpose.as_bytes())
         .field(body)
         .finish()
+}
+
+/// 过期判定是 `expires <= now`，按整秒截断会让不足一秒的 ttl 签出来就过期，所以向上取整。
+pub(super) fn expires_after(ttl: Duration) -> u64 {
+    let whole = ttl
+        .as_secs()
+        .saturating_add(u64::from(ttl.subsec_nanos() > 0));
+    unix_now().saturating_add(whole)
 }
 
 pub(super) fn unix_now() -> u64 {
