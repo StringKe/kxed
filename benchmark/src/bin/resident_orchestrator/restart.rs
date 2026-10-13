@@ -14,7 +14,10 @@ pub(super) async fn same_identity(
     ledger: &mut Ledger,
     killed: usize,
 ) -> Result<u32, String> {
-    let node_id = nodes[killed].node_id().to_string();
+    let node_id = nodes[killed]
+        .node_id()
+        .ok_or("R8: the killed node has no explicit fabric.node_id")?
+        .to_string();
     let live = nodes.len();
     let started = Instant::now();
     respawn(settings, nodes, killed)?;

@@ -32,6 +32,7 @@ cargo build --locked --release -p kxed-bench --bins
 KXED_N=10 ./target/release/kxed-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 ./target/release/kxed-resident-orchestrator account
+./target/release/kxed-resident-orchestrator rolling
 ./target/release/kxed-event-orchestrator
 ```
 

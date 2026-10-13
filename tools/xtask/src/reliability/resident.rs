@@ -25,6 +25,12 @@ pub fn evidence() -> Result<Evidence> {
             unknown.get_or_insert(reason);
         }
     }
+    println!("--- resident-orchestrator rolling ---");
+    let (success, output) = run_release("kxed-resident-orchestrator", &["rolling"], &[])?;
+    let verdict = resident_evidence(success, &output).context("resident-orchestrator rolling")?;
+    if let Evidence::Unknown(reason) = verdict {
+        unknown.get_or_insert(reason);
+    }
     Ok(unknown.map_or(Evidence::Pass, Evidence::Unknown))
 }
 

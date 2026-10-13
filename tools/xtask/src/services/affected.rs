@@ -29,6 +29,16 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
     ("task-sql-pause", &[TASK, SQLX]),
     ("task-sql-clock", &[TASK, SQLX]),
     ("task-sql-blackhole", &[TASK, SQLX]),
+    (
+        "resident-sql",
+        &[
+            "examples/resident-sql/",
+            "capabilities/resident/",
+            "crates/kxed/",
+            SEAORM,
+            SQLX,
+        ],
+    ),
     ("seaorm", &[SEAORM, SQLX]),
     ("auth", &["plugins/auth/", SESSION, SEAORM, SQLX]),
     ("auth-sql-pause", &["plugins/auth/", SEAORM, SQLX]),

@@ -52,6 +52,7 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("task-sql-pause", PG_MYSQL, true),
     spec("task-sql-clock", PG_MYSQL, true),
     spec("task-sql-blackhole", PG_MYSQL, true),
+    spec("resident-sql", PG_MYSQL, true),
     spec("seaorm", SQL, true),
     spec("auth", SQL, true),
     spec("auth-sql-pause", PG_MYSQL, true),

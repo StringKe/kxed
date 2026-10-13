@@ -49,7 +49,8 @@ pub(super) struct Node {
     pub http: SocketAddr,
     /// `/readyz` 与 `/metrics` 的地址；业务路由仍走 `http`。
     pub ops: SocketAddr,
-    node_id: String,
+    /// `None` 时不设 `fabric.node_id`，每次拉起都由框架生成新身份。
+    node_id: Option<String>,
     generation: u64,
     ports: Ports,
     seeds: String,
@@ -70,8 +71,8 @@ impl Node {
             .map_err(|error| format!("node {}: {error}", self.index))
     }
 
-    pub fn node_id(&self) -> &str {
-        &self.node_id
+    pub fn node_id(&self) -> Option<&str> {
+        self.node_id.as_deref()
     }
 
     pub fn forget(&mut self) {
@@ -99,6 +100,8 @@ pub(super) struct Settings<'a> {
     pub quorum: usize,
     /// C1 假账号服务的地址；只有 account 场景设置，写进 `KXED_ACCOUNT_UPSTREAM`。
     pub upstream: Option<String>,
+    /// false 时进程不带 `fabric.node_id`，R12 用它模拟每个 Pod 都是新身份的滚动发布。
+    pub explicit_identity: bool,
 }
 
 /// `lease_ttl + claim_grace` 是接管窗口，框架另有 1s 下限（新 owner 的 fence 秒
@@ -143,7 +146,7 @@ pub(super) fn spawn(
         index,
         http: ports.http,
         ops: ports.management,
-        node_id: node_id_of(index),
+        node_id: settings.explicit_identity.then(|| node_id_of(index)),
         generation: kxed_bench::epoch_ms(),
         ports,
         seeds: seeds.to_string(),
@@ -216,9 +219,12 @@ fn start(settings: &Settings<'_>, node: &mut Node) -> Result<(), String> {
             settings.quorum.to_string(),
         )
         .env("KXED__FABRIC__CLUSTER_ID", settings.cluster_id)
-        .env("KXED__FABRIC__NODE_ID", &node.node_id)
-        .env("KXED__FABRIC__GENERATION", node.generation.to_string())
         .stdio(Stdio::null(), Stdio::null(), Stdio::from(log));
+    if let Some(node_id) = &node.node_id {
+        launch = launch
+            .env("KXED__FABRIC__NODE_ID", node_id)
+            .env("KXED__FABRIC__GENERATION", node.generation.to_string());
+    }
     if !settings.launcher.isolated() {
         launch = launch.env("PATH", std::env::var_os("PATH").unwrap_or_default());
     }

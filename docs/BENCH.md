@@ -380,8 +380,9 @@ TCP EOF 后 session teardown 只作为 `INFO` 输出，不能替代 O4 的 membe
 | R8 | 用同一 `fabric.node_id`、`generation + 1` 重启 R4 里被 SIGKILL 的进程 | 30s 内收敛回 3 live 且非 degraded；`kxed_placement_unstable_identity = 0`；HRW 只按 NodeId 打分，该进程重新赢回同一 key；`kxed_placement_claim_total{outcome="released"|"absent"} ≥ 1` 且 `{outcome="skipped"} = 0`；全集群 `kxed_resident_active` 求和在 20s 内收敛为 1，任一运行中进程的 `/metrics` 读不到时该次采样不算收敛；fence 严格递增，计数连续 |
 | R9 | SIGTERM owner 期间持续调用同一 key | 接任者 `claim_total{released|absent}` 增量 ≥ 1 且 `claim_total{lease_wait}` 增量为 0（旧 owner 本身应答交接，不靠等租约）；旧进程 20s 内退出码 0；调用方只看到 200 或 503，`Timeout`/`Interrupted`（504/502）合计 ≤ 4，出现其他错误类型即 FAIL，存活进程连不上、响应超时或应答畸形同样 FAIL |
 | R10 | 丢弃当前 owner 与另两个进程之间的 Fabric 入站包，依次只切 TCP session、只切 UDP gossip、双向切两者、只切 owner 入站、只丢 owner 发出的 UDP gossip，各持续 35s，期间从三个进程持续调用同一 key；每个场景后恢复并等 3 live 非 degraded | 账本不回退、不重复，没有 409（fence CAS 拒绝）；多数派接管之后被隔离进程不再执行调用；除只丢出向外，切断 4s 后两侧不同时非 degraded；窗口结束时被隔离进程 degraded；五个场景多数派都在窗口内接管；只切 session 与只切入站经静默排除接管，接任者第一次成功执行的调用发出时刻不早于切断后 15s，且每个多数派进程的 `kxed_fabric_placement_silent_peers` 与 `kxed_fabric_placement_excluded_peers` 在窗口内达到 1 |
+| R12 | `kxed-resident-orchestrator rolling`：3 个不设 `fabric.node_id` 的进程，6 个 key（`roll-0`..`roll-5`）各一个顺序调用者，持续轮流调用在册进程；依次挑持有 key 最多的原进程，先从在册表摘除，再 SIGTERM，等它退出后在同一槽位以新身份拉起，并等回到 3 live 且非 degraded | 每个进程 `kxed_placement_unstable_identity = 1`；被替换进程 20s 内退出码 0；调用方只见 200、503 与 504/502，504/502 每个 key 不超过 4 × 3 次，在册进程连不上、应答丢失、409 或其他状态码都判 FAIL；逐 key 账本计数连续，换 owner 时 fence 严格上升；每轮替换后 30s 内每个 key 都再有成功应答；每个 key 至少换过一次 owner，最后一次写入由替换进程执行，`/stored/{key}` 的 fence 与 value 等于这次应答；全部替换后各进程 `kxed_fabric_placement_quorum_undersized = 0`；SIGTERM 清退时 20s 内全部退出码 0 |
 
-执行顺序是 R0-R3、R6、R10、R7、R4、R8、R9、R5。全局账本另外断言 fence 单调：同一 key 的每次接管必须给出严格大于前一次的 fence，否则是 FAIL。R0-R10 设置 `KXED__FABRIC__PSK` 运行，并显式给定 `fabric.node_id` 与 `fabric.generation`，因此它同时是 PSK 下 mesh 形成、owner 冻结恢复、SIGKILL 接管与同身份重启的唯一多进程证据。
+执行顺序是 R0-R3、R6、R10、R7、R4、R8、R9、R5。全局账本另外断言 fence 单调：同一 key 的每次接管必须给出严格大于前一次的 fence，否则是 FAIL。R0-R10 设置 `KXED__FABRIC__PSK` 运行，并显式给定 `fabric.node_id` 与 `fabric.generation`，因此它同时是 PSK 下 mesh 形成、owner 冻结恢复、SIGKILL 接管与同身份重启的唯一多进程证据。R12 由 `rolling` 子命令在独立集群上运行，不设显式身份，因此不与 R8 的 `unstable_identity = 0` 共用一次运行。
 
 R3 覆盖恢复进程复用陈旧内存实例这条双 owner 路径；「凭视图没变跳过接管握手」的路径在本 harness 的 1s window 下结构上不可达，由 `capabilities/resident` 的单元测试覆盖。R7 覆盖另一类：旧 owner 恢复后迟到的写入。它是 [`RESIDENT.md`](RESIDENT.md) 第 7 节「存储层的 compare-and-set 加 fence() 是防止旧实例晚到写入的最后一道防线」的唯一多进程证据：node 的 `activate` 在同一把存储锁内先带本次 fence 做只抬 fence 的条件写、再返回存储值，存储按 `fence >= 已记录 fence` 做 CAS，CAS 被拒时调用 `ctx.supersede()`。接任者只激活不写，旧 owner 的迟到写入仍被拒绝并计数，证明防线不依赖接任者先做业务写入。长 handler 在 orchestrator 向恢复后的旧 owner 发 `POST /release/{id}` 之前一直阻塞，上限 60s；放行信号只存在于该进程内存，不经共享目录，因此 ssh 放置下共享目录的文件可见性延迟不影响放行时机。
 
@@ -895,6 +896,7 @@ export MALLOC_ARENA_MAX=2
 ./target/release/kxed-gates
 KXED_N=10 ./target/release/kxed-orchestrator
 KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
+./target/release/kxed-resident-orchestrator rolling
 ./target/release/kxed-event-orchestrator
 ./target/release/kxed-task-orchestrator
 ./target/release/kxed-saturate all
@@ -907,7 +909,7 @@ KXED_RESIDENT_READYZ=1 ./target/release/kxed-resident-orchestrator
 | --- | --- | --- |
 | `kxed-gates` | 第 3.1、3.2 节单进程与 framework 门禁 | `GATES PASS` |
 | `kxed-orchestrator` | 第 3.3、3.4 节容量与多进程 Fabric 门禁 | `ORCH PASS` |
-| `kxed-resident-orchestrator` | 第 3.5 节 R0-R10（R10 只在 docker 放置设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`，或 ssh 放置设置 `KXED_BENCH_SSH_NETFILTER=1` 时运行） | `RESIDENT PASS` |
+| `kxed-resident-orchestrator` | 第 3.5 节 R0-R10（R10 只在 docker 放置设置 `KXED_BENCH_DOCKER_NETFILTER_IMAGE`，或 ssh 放置设置 `KXED_BENCH_SSH_NETFILTER=1` 时运行）；`rolling` 子命令跑 R12 | `RESIDENT PASS` |
 | `kxed-event-orchestrator` | 第 3.7 节 Event 门禁 | `EVENTS PASS` |
 | `kxed-task-orchestrator` | 第 3.6 节持久 Task，PostgreSQL、MySQL、Redis、Valkey 各跑一次 | `DURABLE_TASKS PASS` |
 | `kxed-saturate` | 第 2.1 节有界资源的超限 60s 稳定性 | `SATURATE PASS` |

@@ -10,7 +10,7 @@ name = "kxed-resident-sql"
 path = "src/main.rs"
 
 [dependencies]
-kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-migration"] }
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-postgres", "seaorm-mysql", "seaorm-migration"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

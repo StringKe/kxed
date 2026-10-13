@@ -46,6 +46,7 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
         "task-sql-pause",
         "task-sql-clock",
         "task-sql-blackhole",
+        "resident-sql",
         "session-sql",
         "session",
         "redis",

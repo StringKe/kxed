@@ -1,3 +1,5 @@
+mod outage;
+
 use super::{schema, store};
 use kxed::plugins::seaorm::sea_orm::{Database, DatabaseConnection};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};

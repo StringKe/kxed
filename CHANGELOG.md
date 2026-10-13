@@ -609,6 +609,7 @@
 
 ### 修复
 
+- examples/resident-sql：写入在提交途中被 `call_timeout` 取消后，下一次调用返回 503 `counter_write_interrupted`，并让出本次激活，由更大 fence 的新激活重读，同 fence 的迟到写入不再覆盖新计数；`max_reply` 从 64 放宽到 256，带 code 的业务错误（如 503 `database_unavailable`）不再超限变成 502 `resident_reply_undeliverable`；新增 PostgreSQL 与 MySQL 的停机、冻结、黑洞用例（`resident-sql` 轮次）。kxed-resident-orchestrator 新增 `rolling` 子命令（R12，按新 NodeId 逐个替换）。
 - Fabric：`HELLO_VERSION` 不同的进程在 gossip 层就互相丢弃，进不了成员视图，也走不到握手的版本校验，混版本滚动升级时新进程一直不就绪却没有 warn，`kxed_fabric_hello_version_mismatch_total` 也为 0。现在同一集群、版本字节不同的 gossip datagram 计入该指标并写限频 warn，见 [FABRIC-TRANSPORT](docs/FABRIC-TRANSPORT.md)。由 `cargo xtask upgrade-mix` 的整批替换场景发现。
 - `SessionPlugin` 在 `App::plugins_with` 只有类型声明时，预检对内存后端也判定 `session.memory.*` 乘 `session.max_record_bytes` 的 256 MiB 预算，与启动同一结论。
 - Cron 显式内存模式下，非 owner 与关掉调度的进程合并积压时，同一轮的合并与越过只计一次 `kxed_task_cron_occurrence_total{outcome="skipped"}`，与 owner 一致。

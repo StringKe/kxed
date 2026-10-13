@@ -38,6 +38,7 @@ pub(super) async fn run(
             cluster_id: &cluster_id,
             quorum: count / 2 + 1,
             upstream: Some(addr.to_string()),
+            explicit_identity: true,
         };
         let id = format!("{ACCOUNT}-n{count}");
         let mut nodes = super::launch(&settings, count).await?;

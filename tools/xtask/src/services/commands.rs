@@ -57,6 +57,8 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             step.args.push("binary(storage_sql) & test(/^faults::blackhole_release::/)".into());
             vec![step]
         }
+        // 用例按轮次库容器的镜像自起专用库，再停机、冻结或加 iptables 黑洞，不碰轮次共享库；同一进程同一时刻只跑一个 App。
+        ("resident-sql", _) => vec![cargo("test --locked -p kxed-example-resident-sql -- --ignored --test-threads=1")],
         // 只开所测后端的 feature，不用 --all-features：session 的 SQL store 按 feature 选驱动。
         ("session-sql", Target::Sql(sql)) => {
             let feature = if sql == Sql::Pg { "storage-postgres" } else { "storage-mysql" };
@@ -136,6 +138,7 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
     match (name, target) {
         ("task-kv", _) => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
         ("task-sql-blackhole", _) => &[NETFILTER_IMAGE],
+        ("resident-sql", _) => &[NETFILTER_IMAGE],
         ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("task-sql-clock", Target::Sql(Sql::Pg)) => &[PG_FAKETIME_IMAGE],
         ("task-sql-clock", _) => &[MYSQL_FAKETIME_IMAGE],

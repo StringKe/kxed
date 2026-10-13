@@ -1,6 +1,6 @@
-//! Resident 多进程门禁：三个真实 `kxed-resident-node` 进程，验证同一实体在稳态、
-//! 冻结、quorum 收缩、对称与不可传递分区（R0-R11）、crash、同 NodeId 重启与优雅交接下
-//! 始终只有一个执行者。双 owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
+//! Resident 多进程门禁：三个真实 `kxed-resident-node` 进程，验证同一实体在稳态、冻结、quorum 收缩、对称与
+//! 不可传递分区（R0-R11）、crash、同 NodeId 重启与优雅交接下始终只有一个执行者；`rolling` 子命令跑新 NodeId
+//! 逐个替换的 R12。双 owner、陈旧实例复用与旧 owner 的迟到写入都会被账本或存储 CAS 判失败。
 
 mod account;
 mod fence_cas;
@@ -13,6 +13,7 @@ mod probe;
 mod process;
 mod quorum;
 mod restart;
+mod rolling;
 
 use kxed_bench::launch::Launcher;
 use ledger::Ledger;
@@ -35,14 +36,15 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let account = std::env::args().nth(1).as_deref() == Some("account");
-    let result = if account {
-        account::run(&launcher, &temp).await
-    } else {
-        run(&launcher, &temp).await
+    let mode = std::env::args().nth(1);
+    let result = match mode.as_deref() {
+        None => run(&launcher, &temp).await,
+        Some("account") => account::run(&launcher, &temp).await,
+        Some("rolling") => rolling::run(&launcher, &temp).await,
+        Some(other) => Err(format!("unknown mode {other}; choose account or rolling")),
     };
     match result {
-        Ok(()) if account => println!("ACCOUNT PASS"),
+        Ok(()) if mode.as_deref() == Some("account") => println!("ACCOUNT PASS"),
         Ok(()) => println!("RESIDENT PASS"),
         Err(error) => {
             // 失败时保留工作目录：node-*.log 是唯一的进程侧证据。
@@ -114,6 +116,7 @@ async fn run(launcher: &Launcher, temp: &process::TempWorkspace) -> Result<(), S
         cluster_id: &cluster_id,
         quorum: NODES / 2 + 1,
         upstream: None,
+        explicit_identity: true,
     };
     let mut nodes = launch(&settings, NODES).await?;
     let mut ledger = Ledger::new();
