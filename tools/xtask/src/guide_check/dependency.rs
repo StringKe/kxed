@@ -47,37 +47,19 @@ pub(super) fn check_against(
         .and_then(|dependencies| dependencies.get("kxed"))
         .and_then(|kxed| kxed.get("git"));
     let mut network_sql = Vec::new();
-    match guide
-        .get("dependencies")
-        .and_then(|dependencies| dependencies.get("kxed"))
-    {
-        Some(Value::Table(kxed)) => {
-            if kxed.get("git") != git {
-                failures.push(format!(
-                    "kxed must be a git dependency on {}",
-                    git.map_or("the README repository".to_owned(), ToString::to_string)
-                ));
-            }
-            for key in kxed
-                .keys()
-                .filter(|key| !ALLOWED_KEYS.contains(&key.as_str()))
-            {
-                failures.push(format!(
-                    "the kxed dependency must not set `{key}`; copy the README quick start form"
-                ));
-            }
-            let features = kxed
-                .get("features")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str);
-            network_sql.extend(features.filter(|feature| NETWORK_SQL_FEATURES.contains(feature)));
-        }
-        Some(other) => failures.push(format!(
-            "kxed = {other} must be the git dependency from the README quick start"
-        )),
+    let kxed_in = |section: &str| guide.get(section).and_then(|table| table.get("kxed"));
+    match kxed_in("dependencies") {
+        Some(kxed) => check_kxed(kxed, git, "", &mut failures, &mut network_sql),
         None => failures.push("the guide Cargo.toml has no kxed under [dependencies]".to_owned()),
+    }
+    if let Some(kxed) = kxed_in("dev-dependencies") {
+        check_kxed(
+            kxed,
+            git,
+            "[dev-dependencies] ",
+            &mut failures,
+            &mut network_sql,
+        );
     }
     let patches = |table: &Table| {
         table
@@ -106,4 +88,45 @@ pub(super) fn check_against(
         _ => {}
     }
     failures
+}
+
+/// `[dev-dependencies]` 里的 kxed 只为测试多开 features，来源与允许的键同 `[dependencies]`。
+fn check_kxed(
+    kxed: &Value,
+    git: Option<&Value>,
+    section: &str,
+    failures: &mut Vec<String>,
+    network_sql: &mut Vec<String>,
+) {
+    let Value::Table(kxed) = kxed else {
+        failures.push(format!(
+            "{section}kxed = {kxed} must be the git dependency from the README quick start"
+        ));
+        return;
+    };
+    if kxed.get("git") != git {
+        failures.push(format!(
+            "{section}kxed must be a git dependency on {}",
+            git.map_or("the README repository".to_owned(), ToString::to_string)
+        ));
+    }
+    for key in kxed
+        .keys()
+        .filter(|key| !ALLOWED_KEYS.contains(&key.as_str()))
+    {
+        failures.push(format!(
+            "the {section}kxed dependency must not set `{key}`; copy the README quick start form"
+        ));
+    }
+    let features = kxed
+        .get("features")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str);
+    network_sql.extend(
+        features
+            .filter(|feature| NETWORK_SQL_FEATURES.contains(feature))
+            .map(str::to_owned),
+    );
 }

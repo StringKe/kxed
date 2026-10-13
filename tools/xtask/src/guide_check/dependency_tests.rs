@@ -70,6 +70,17 @@ fn another_repository_or_a_pinned_rev_fails() {
 }
 
 #[test]
+fn a_testing_dev_dependency_follows_the_same_git_form() {
+    let testing = "\n[dev-dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\", features = [\"testing\"] }\n";
+    assert_eq!(check(&guide(KXED, testing)), Vec::<String>::new());
+    let pinned = "\n[dev-dependencies]\nkxed = { git = \"https://github.com/StringKe/kxed.git\", branch = \"main\", features = [\"testing\"] }\n";
+    assert_eq!(
+        check(&guide(KXED, pinned)),
+        vec!["the [dev-dependencies] kxed dependency must not set `branch`; copy the README quick start form"]
+    );
+}
+
+#[test]
 fn a_network_sql_feature_requires_exactly_the_readme_patch_table() {
     assert_eq!(check(&guide(KXED_POSTGRES, PATCHES)), Vec::<String>::new());
     let missing = check(&guide(KXED_POSTGRES, ""));

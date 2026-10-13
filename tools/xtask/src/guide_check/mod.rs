@@ -103,10 +103,10 @@ pub fn run_cli(args: Vec<String>) -> Result<()> {
 }
 
 /// 复制来的根 lock 必然要增删条目（新增本工程、去掉其他 workspace 成员），`--locked` 会拒绝；
-/// `--offline` 让 cargo 沿用 lock 中已有的版本且无法取到 lock 之外的新包。
+/// `--offline` 让 cargo 沿用 lock 中已有的版本且无法取到 lock 之外的新包；`--all-targets` 连同教程的 `#[cfg(test)]` 测试一起编译。
 fn stage_command(project: &Path, cargo_target: &Path, verb: &str) -> Command {
     let mut command = support::standalone_cargo(project, cargo_target);
-    command.args([verb, "--offline"]);
+    command.args([verb, "--offline", "--all-targets"]);
     command
 }
 

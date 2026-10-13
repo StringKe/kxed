@@ -209,7 +209,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 教程代码由 `guide-check` 步编译验证：`tools/xtask/src/guide_check/catalog.rs` 按文件名发现 [`docs/guide/`](docs/guide/README.md) 下的每篇 `NN-<主题>.md`（编号必须从 01 连续），再加上 [`docs/FLY-GUIDE.md`](docs/FLY-GUIDE.md) 与 [`docs/LIVECELL-COMPONENT.md`](docs/LIVECELL-COMPONENT.md) 两份单文件教程，每份按固定句式重建成一个独立工程，写到 `target/guide-check/<name>`（分篇的 `<name>` 是 `guide-<文件名>`，如 `guide-04-tasks`；每次先清空）。`cargo xtask guide-check` 不带参数时跑全部教程，改一篇时用 `cargo xtask guide-check --only docs/guide/04-tasks.md` 只验这一篇，`--only` 可重复给出。各工程的 package 名不能重复。
 
-重建时把 `kxed` 依赖改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline`，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。
+重建时把 `[dependencies]` 与 `[dev-dependencies]` 里的 `kxed` 改成指向 `crates/kxed` 的 path 依赖并带上根 manifest 的 `[patch]` 与 `[profile]`，复制根 `Cargo.lock` 后执行 `cargo check --offline --all-targets`（带验证节的工程用 `cargo build --offline --all-targets`），教程的 `#[cfg(test)]` 测试模块一并编译，构建目录是共用的 `target/guide-check/cargo-target`。复制来的 lock 必然要增删条目，`--locked` 会拒绝，`--offline` 保证只用 lock 里已有的版本。
 
 识别的句式是：
 

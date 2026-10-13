@@ -137,7 +137,7 @@ Expected output:
 | An existing axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`; passing it to `route` directly does not compile, and the error names this fix |
 | WebSocket | `ws(path, handler)`, the same as `App::ws` |
 | A group of routes sharing a prefix and middleware | `group(prefix, \|group\| { .. })`; inside the group write `route`, `get` and `post` as usual, and `group.layer(..)` wraps only that group, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware) |
-| tower or axum middleware for every business route | `layer(..)`; it wraps every business HTTP route, whichever line it is written on |
+| tower or axum middleware for every business route | `layer(..)`; it wraps every business HTTP route, whichever line it is written on; startup fails when the same table has a WebSocket route (including one registered with `App::ws`) or no HTTP route, see [Route groups and scoped middleware](#route-groups-and-scoped-middleware) for the fix |
 | Rewrite the whole axum graph | `map_axum(\|routes\| ..)`; the closure receives a `kxed::axum::Router`, on which `nest`, `merge`, `with_state` and the like are called |
 | Mount an existing axum Router | `nest_axum(prefix, axum_router)`; `./app routes` lists one mount row and does not expand the routes under it |
 | Merge an existing axum router | `merge_axum(axum_router)`, or `axum_router(axum_router)` on `App` |
@@ -212,11 +212,10 @@ garde's derive expands to `::garde`, so an application that enables this feature
 
 ## Route groups and scoped middleware
 
-Write `group` for routes that share a prefix and middleware. The closure receives a `kxed::http::RouteGroup`, which registers routes with the same methods as `Router`; paths follow the prefix, and `layer` wraps only that group. To admit by role or permission write `kxed::access::require_role(role)` or `require_permission(permission)`; the decision is the same as `ctx.require_role(..).await?` in a handler: 401 without a sign-in, 403 `forbidden` without the role or permission, refused before the request body is parsed. Other middleware takes `AppCtx` the way a handler does:
+Write `group` for routes that share a prefix and middleware. The closure receives a `kxed::http::RouteGroup`, which registers routes with the same methods as `Router`; paths follow the prefix, and `layer` wraps only that group. To admit by role or permission write `require_role(role)` or `require_permission(permission)` (both in the prelude); the decision is the same as `ctx.require_role(..).await?` in a handler: 401 without a sign-in, 403 `forbidden` without the role or permission, refused before the request body is parsed. Other middleware takes `AppCtx` the way a handler does:
 
 <!-- not compiled: a fragment; index, stats, users, export and no_store are defined by the application -->
 ```rust,ignore
-use kxed::access::require_role;
 use kxed::axum::middleware::from_fn;
 
 App::new().routes(|router| {
@@ -309,39 +308,27 @@ The runnable version is `POST /tasks/sleep` in the [full-backend example](../../
 
 ## Relational database
 
-For a relational database use the official `SeaOrmPlugin`: turn on the facade feature `seaorm-sqlite` (`seaorm-postgres` or `seaorm-mysql` for PostgreSQL or MySQL), add `seaorm-migration` when tables are created by migrations, and write `url` in `config/database.toml`. A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` works with `?` directly.
+For a relational database use the official `SeaOrmPlugin`: turn on the facade feature `seaorm-sqlite` (`seaorm-postgres` or `seaorm-mysql` for PostgreSQL or MySQL), add `seaorm-migration` when tables are created by migrations, and write `url` in `config/database.toml`. A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` works with `?` directly. `SeaOrmPlugin::new().migrate::<Migrator>(lock)` runs the migrations before the connection is published, and when several processes start together only the one holding the migration lock runs them.
 
-Creating a row and reading it by id:
-
-<!-- not compiled: a fragment; the note entity, NewNote and Migrator are defined by the application, the complete project is in the Search guide and the plugin-stack example -->
-```rust,ignore
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
-use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
-
-async fn create_note(ctx: AppCtx, Json(input): Json<NewNote>) -> Result<(StatusCode, Json<note::Model>), AppErr> {
-    let model = note::ActiveModel { title: Set(input.title), ..Default::default() };
-    Ok((StatusCode::CREATED, Json(model.insert(&*ctx.db()?).await?)))
-}
-
-async fn show_note(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<note::Model>, AppErr> {
-    let note = note::Entity::find_by_id(id).one(&*ctx.db()?).await?;
-    Ok(Json(note.ok_or_else(|| AppErr::not_found("note not found"))?))
-}
-
-App::new()
-    .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("notes.migrations")))
-    .routes(|router| {
-        router.post("/notes", create_note).get("/notes/{id}", show_note);
-    });
-```
-
-`SeaOrmPlugin::migrate` runs the migrations before the connection is published, and when several processes start together only the one holding the migration lock runs them. The complete entity and migration code is `src/archive.rs` in the [Search](12-search.md) guide; the connection pool, health probe and business table migrations are in the [SeaORM plugin](../../../plugins/seaorm/README.md#state-与-lifecycle), and CRUD with audit columns and tests is in the [plugin-stack example](../../../examples/plugin-stack/README.md).
+A complete project with entities, migrations, pagination, CRUD and role-protected writes is in [Relational database](16-database.md); the connection pool and health probe are in the [SeaORM plugin](../../../plugins/seaorm/README.md#state-与-lifecycle).
 
 ## Automated tests
 
-The curl commands above are manual checks. For automated tests write `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }` under `[dev-dependencies]` and start the whole `App` on a temporary loopback port with `kxed::testing::TestApp`:
+The curl commands above are manual checks. Automated tests start the whole `App` on a temporary loopback port with `kxed::testing::TestApp`, which lives in the kxed `testing` feature and is enabled for tests only.
+
+Append to the end of `Cargo.toml`:
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+Create `src/tests.rs`:
 
 ```rust
+use crate::web;
+use kxed::prelude::*;
+
 #[kxed::tokio::test]
 async fn echo_counts_bytes() {
     let app = App::new().routes(|router| {
@@ -359,26 +346,42 @@ async fn echo_counts_bytes() {
 }
 ```
 
-This test lives in the binary's own modules: put it in `src/tests.rs`, start the file with `use crate::web;` and `use kxed::prelude::*;`, add the line `#[cfg(test)] mod tests;` to `src/main.rs`, and run `cargo test`. Do not put it under `tests/`: integration tests there cannot reach the `pub(crate)` `web::echo` of a binary crate.
+`src/main.rs` declares the test module; at this point the complete content of `src/main.rs` is:
+
+```rust
+#[cfg(test)]
+mod tests;
+mod web;
+
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .routes(|router| {
+            router
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo));
+        })
+        .run()
+        .await
+}
+```
+
+Then run `cargo test`. The test lives in the binary's own modules, not under `tests/`: integration tests there cannot reach the `pub(crate)` `web::echo` of a binary crate.
 
 | `TestApp` method | Effect |
 |---|---|
-| `start(app)` | When `App::config` was not called it uses `kxed::testing::config()`: every listener binds `127.0.0.1:0`, Task storage is an in-memory SQLite, and configuration files and environment variables of the working directory are not read; when it was called, the given loader is used as is |
+| `start(app)` | When `App::config` was not called it uses `kxed::testing::config()`: every listener binds `127.0.0.1:0`, configuration files and environment variables of the working directory are not read, and Task storage is an in-memory SQLite when neither `tasks.storage.url` nor a business database is set; when it was called, the given loader is used as is |
 | `url(path)` | The full URL |
 | `get(path)`, `post(path)`, `request(method, path)` | Return a `reqwest::RequestBuilder`; `kxed::testing::reqwest` is the same crate |
 | `ws(path)`, `ws_with(path, headers)` | WebSocket handshake returning `TestWs`; a rejected handshake returns `TestWsError::Rejected` |
 | `tcp(name)`, `udp(name)` | Connect to the named business TCP or UDP listener |
+| `submitted::<T>()` | The `T` Task inputs this process admitted after `start`, in submission order; a submission with `.within(&txn)` appears once the transaction commits and this process claims it, in claim order, and never after a rollback or with `tasks.execution.enabled` turned off, see [Task testing](04-tasks.md#testing) |
+| `emitted::<E>()` | The `E` Events this process published with `emit` after `start`, in publication order; a publication with `.within(&txn)` appears once the transaction commits and this process runs the after-commit dispatch, and never after a rollback or with `tasks.execution.enabled` turned off, see [Event testing](07-events.md#testing) |
 | `shutdown()` | Walks the full shutdown path |
 
-When a test needs to set a configuration key, override it on `kxed::testing::config()`; the loopback binds and the in-memory storage stay in place:
-
-<!-- not compiled: a fragment; app and SECRET are defined by the test -->
-```rust,ignore
-let loader = kxed::testing::config().with_override("auth.jwt.secret", SECRET)?;
-let running = kxed::testing::TestApp::start(app.config(loader)).await?;
-```
-
-When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, the listeners still bind loopback ephemeral ports, and Task storage becomes an in-memory SQLite.
+When a test needs to set a configuration key, write `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` and pass it to `App::config`; the loopback binds stay in place; when it overrides only `database.url`, Task storage stays in that business database, so `.within(&txn)` works as is. When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, and the listeners still bind loopback ephemeral ports.
 
 `TestApp` dereferences to `Running`, so `running.require_state::<T>()` and `running.app()` work as usual. One test process runs only one `App` at a time, and parallel tests queue up. With SecurityPlugin registered, write requests carrying a cookie must add an `Origin` header explicitly, or the CSRF check returns 403.
 
@@ -393,4 +396,3 @@ Multi-process behaviour uses `kxed::testing::TestCluster` (Unix only): `TestClus
 - [SPEC section 12](../../SPEC.md#12-有界接纳和错误语义): status codes of framework errors
 - [`PLUGIN.md`](../../PLUGIN.md): state and resources provided by Plugins
 - [examples/http-features](../../../examples/http-features/README.md): request body validation and localized messages
-- [Relational database](16-database.md): a complete project with migrations, pagination, CRUD and role-protected writes

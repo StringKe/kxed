@@ -245,7 +245,6 @@ mod auth;
 mod note;
 mod notes;
 
-use kxed::access::require_role;
 use kxed::plugins::auth::{AuthPlugin, MemoryAuthStore};
 use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
 use kxed::prelude::*;

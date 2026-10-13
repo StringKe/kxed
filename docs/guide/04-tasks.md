@@ -82,6 +82,8 @@ Task 是 kxed 唯一的后台工作模型，立即、定时、延时、周期执
 
 Task 存储的位置按这个顺序取：写了 `tasks.storage.url` 就用它；没写而应用用 SeaORM 且 `database.url` 指向 SQL 库（内存 SQLite 除外）时用业务库，`.within(&txn)` 因此不用把同一个 URL 写两遍；都没有时，加入第一个 Task 声明后 `cargo run` 在工作目录生成 Task 存储文件 `kxed-tasks.sqlite` 及其 `-wal`、`-shm` 文件，把 `kxed-tasks.sqlite*` 加进 `.gitignore`。没有 Task 声明与 durable 订阅者时，Task 存储是缺省文件或沿用的业务库都不打开，不在业务库里建 Task 表。
 
+沿用 SQLite 业务库而写入密集、又不需要 `.within` 时，用 `tasks.storage.url` 把 Task 存储分到独立文件，两边不再争同一个写锁。
+
 提交成功表示存储已确认接纳，不表示 handler 已完成。多个实例共享工作队列时配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace`，重启后未完成的任务与计划游标都能恢复，见 [Task 存储协议](../../capabilities/task/STORAGE.md)。
 
 ## 验证
@@ -275,9 +277,20 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 
 ## 测试
 
-`kxed::testing::TestApp` 记下本进程准入成功的 Task 输入，`submitted::<T>()` 按提交顺序取出某个 Task 类型的输入，测试据此断言 handler 提交了什么：
+`kxed::testing::TestApp` 记下本进程准入成功的 Task 输入，`submitted::<T>()` 按提交顺序取出某个 Task 类型的输入，测试据此断言 handler 提交了什么。`TestApp` 在 kxed 的 `testing` feature 里，只给测试打开。
+
+在 `Cargo.toml` 末尾追加：
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+新建 `src/tests.rs`：
 
 ```rust
+use crate::jobs;
+use kxed::prelude::*;
 use kxed::testing::TestApp;
 
 #[kxed::tokio::test(flavor = "multi_thread")]
@@ -298,7 +311,31 @@ async fn digest_submits_one_word_count() {
 }
 ```
 
-Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::testing::config()` 上覆盖 `tasks.execution.enabled = false` 再交给 `App::config`。被拒的提交（例如输入超过 `max_input`）不在记录里，`TestCluster` 子进程里的提交也不在。
+`src/main.rs` 挂上测试模块，到这一步 `src/main.rs` 的完整内容是：
+
+```rust
+mod jobs;
+#[cfg(test)]
+mod tests;
+
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .routes(|router| {
+            router.route("/digest", post(jobs::digest));
+        })
+        .run()
+        .await
+}
+```
+
+然后运行 `cargo test`。测试写在 binary 自己的模块里，不放进 `tests/` 目录，原因见 [HTTP 的自动化测试](02-http.md#自动化测试)。
+
+Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::testing::config()` 上覆盖 `tasks.execution.enabled = false` 再交给 `App::config`。被拒的提交（例如输入超过 `max_input`）不在记录里，`TestCluster` 子进程里的提交也不在。`.within(&txn)` 的提交在事务提交、本进程领取执行时才出现在记录里，按领取顺序排在其他提交之后，带 `.after(..)` 或 `.at(..)` 的要到期领取后才出现；事务回滚则不出现，与 Task 本身的去留一致；覆盖了 `tasks.execution.enabled = false` 时它也不出现。
+
+测试配置只覆盖 `database.url` 时 Task 存储沿用这个业务库，与部署同一规则，`.within(&txn)` 不用再写 `tasks.storage.url`；两者都没写时 Task 存储是内存 SQLite。
 
 ## 参考
 

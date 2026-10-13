@@ -212,13 +212,13 @@ ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 
 `ctx.delivery_key()` 对同一事件、同一订阅者的每次重试都相同，用作下游服务的幂等键或去重表主键。
 
-发布写法与其他事件相同。`emit` 先为每个 durable 订阅者接纳一条持久 Task，再把同一事件投给缺省订阅和 `every_process` 订阅；接纳 durable 投递需要 Task 存储，经 `kxed::App` 启动时有 durable 订阅者就按 `tasks.storage.url` 打开。
+发布写法与其他事件相同。`emit` 先为每个 durable 订阅者接纳一条持久 Task，再把同一事件投给缺省订阅和 `every_process` 订阅；接纳 durable 投递需要 Task 存储，经 `kxed::App` 启动时有 durable 订阅者就打开它：按 `tasks.storage.url` 打开，没写时沿用 SQL 业务库，规则见 [CONFIGURATION](../CONFIGURATION.md)。
 
 给已上线的事件新增 durable 订阅者后，发布写法不用改，下面几种发布的结果会变：
 
 | 条件 | 新增 durable 订阅者之前 | 之后 |
 |---|---|---|
-| Task 存储 | 不需要 | 按 `tasks.storage.url` 打开，多进程部署要指向共享库 |
+| Task 存储 | 不需要 | 按 `tasks.storage.url` 打开，没写时沿用 SQL 业务库（规则见 CONFIGURATION）；多进程部署要指向共享库 |
 | 载荷上限 | Event 帧上限 | 每条投递记录要装进 Task 输入上限，装不下返回 413 |
 | 缺省与 `every_process` 订阅者全部满载 | 503 `busy` | 持久记录已接纳，返回 `Ok`，只计指标 |
 
@@ -234,15 +234,29 @@ ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 
 规则只有一条：不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行。
 
-<!-- 不编译：只示意写法，建表、写入与订阅者读行的完整写法见 crates/kxed/tests/integration/durable_event/after_commit.rs -->
+下单 handler 的完整写法：
+
+<!-- 不编译：本篇工程没有打开 seaorm-sqlite，也没有 orders 实体；同一流程在 examples/task-queues/src/orders.rs 编译并由示例测试运行 -->
 ```rust,ignore
-let txn = db.begin_write().await?;
-orders::ActiveModel { id: Set(id), .. }.insert(&txn).await?;
-ctx.emit(OrderPlaced { id }).within(&txn).await?;
-txn.commit().await?;
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set};
+
+#[event]
+pub(crate) struct OrderPlaced {
+    id: i64,
+}
+
+pub(crate) async fn place_order(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
+    let txn = ctx.db()?.begin_write().await?;
+    order::ActiveModel { id: Set(id) }.insert(&txn).await?;
+    ctx.emit(OrderPlaced { id }).within(&txn).await?;
+    txn.commit().await?;
+    Ok(StatusCode::CREATED)
+}
 ```
 
-事务用 `db.begin_write().await?` 开（prelude 已引入），要求 Task 存储与事务在同一个库上。应用有 Task 声明或 durable 订阅者时只写 `database.url` 就满足：`tasks.storage.url` 没写而 `database.url` 指向 SQL 库（内存 SQLite 除外）时，Task 存储缺省就用业务库，只有要把 Task 放到别的库时才写 `tasks.storage.url`。可运行的写法见 [full-backend 示例](../../examples/full-backend/README.md)。
+应用打开 `seaorm-sqlite` feature，注册 `SeaOrmPlugin`，在 `config/database.toml` 写 `url`；`order` 是 `orders` 表的实体，表由迁移建好，实体与迁移的写法见 [关系数据库](16-database.md)。事务用 `begin_write().await?` 开（prelude 已引入），要求 Task 存储与事务在同一个库上。应用有 Task 声明或 durable 订阅者时只写 `database.url` 就满足：`tasks.storage.url` 没写而 `database.url` 指向 SQL 库（内存 SQLite 除外）时，Task 存储缺省就用业务库，只有要把 Task 放到别的库时才写 `tasks.storage.url`。
+
+可运行的完整应用见 [task-queues 示例的下单与业务事务](../../examples/task-queues/README.md#下单与业务事务)，它在同一个事务里还用 `.within` 提交了扣款 Task。
 
 `.within` 在事务里为每个 durable 订阅者写一条持久记录，另写一条提交后派发缺省与 `every_process` 订阅者的记录，所以订阅者读得到这一事务写入的行。没有 durable 订阅者的事件也这样处理，`.key` 对这两类记录都去重。
 
@@ -264,9 +278,20 @@ async fn send_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> { .
 
 ## 测试
 
-`kxed::testing::TestApp` 记下本进程发布成功的事件，`emitted::<E>()` 按发布顺序取出某个 Event 类型，测试据此断言发了什么：
+`kxed::testing::TestApp` 记下本进程发布成功的事件，`emitted::<E>()` 按发布顺序取出某个 Event 类型，测试据此断言发了什么。`TestApp` 在 kxed 的 `testing` feature 里，只给测试打开。
+
+在 `Cargo.toml` 末尾追加：
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+新建 `src/tests.rs`：
 
 ```rust
+use crate::ws;
+use kxed::prelude::*;
 use kxed::testing::TestApp;
 
 #[kxed::tokio::test(flavor = "multi_thread")]
@@ -283,7 +308,25 @@ async fn a_message_is_emitted_as_chat_posted() {
 }
 ```
 
-订阅者照常执行。被拒的发布不在记录里；带 `.within(&txn)` 的发布在事务提交、投递 Task 执行之后才出现在记录里。
+`src/main.rs` 挂上测试模块，到这一步 `src/main.rs` 的完整内容是：
+
+```rust
+mod rooms;
+#[cfg(test)]
+mod tests;
+mod ws;
+
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new().ws("/ws", ws::chat).run().await
+}
+```
+
+然后运行 `cargo test`。测试写在 binary 自己的模块里，不放进 `tests/` 目录，原因见 [HTTP 的自动化测试](02-http.md#自动化测试)。
+
+订阅者照常执行。被拒的发布不在记录里。带 `.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现在记录里，事务回滚则不出现，与订阅者是否执行一致；覆盖了 `tasks.execution.enabled = false` 时它也不出现。测试配置只覆盖 `database.url` 时 Task 存储沿用这个业务库，与部署同一规则，`.within(&txn)` 不用再写 `tasks.storage.url`。
 
 ## 参考
 

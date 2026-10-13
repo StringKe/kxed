@@ -212,13 +212,13 @@ ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 
 `ctx.delivery_key()` is the same on every retry of one event for one subscriber; use it as the idempotency key of a downstream service or the primary key of a dedup table.
 
-Publishing looks the same as for any other event. `emit` first admits one durable Task per durable subscriber, then delivers the same event to the default and `every_process` subscribers; admitting durable deliveries needs Task storage, which `kxed::App` opens from `tasks.storage.url` whenever a durable subscriber exists.
+Publishing looks the same as for any other event. `emit` first admits one durable Task per durable subscriber, then delivers the same event to the default and `every_process` subscribers; admitting durable deliveries needs Task storage, which `kxed::App` opens whenever a durable subscriber exists: from `tasks.storage.url`, or the SQL business database when it is not set, by the rule in [CONFIGURATION](../../CONFIGURATION.md).
 
 After a durable subscriber is added to an event already in production, the publishing code stays the same, but these publishes end differently:
 
 | Condition | Before the durable subscriber | After |
 |---|---|---|
-| Task storage | not needed | opened from `tasks.storage.url`; a multi-process deployment must point it at a shared database |
+| Task storage | not needed | opened from `tasks.storage.url`, or the SQL business database when it is not set (rule in CONFIGURATION); a multi-process deployment must point it at a shared database |
 | Payload limit | the Event frame | every delivery record must fit the Task input limit, otherwise 413 |
 | Default and `every_process` subscribers all full | 503 `busy` | the durable records were accepted, so `Ok`, counted in metrics only |
 
@@ -234,15 +234,29 @@ Each delivery record is a Task input, so the payload limit is smaller than the E
 
 There is one rule: without `.within` the event is dispatched at once; with `.within(&txn)` every subscriber runs only after the transaction commits, and none runs after a rollback.
 
-<!-- not compiled: shows the shape only; creating the table, writing the row and the subscriber reading it are in crates/kxed/tests/integration/durable_event/after_commit.rs -->
+The complete order handler:
+
+<!-- not compiled: this guide's project does not enable seaorm-sqlite and has no orders entity; the same flow compiles in examples/task-queues/src/orders.rs and runs in the example's tests -->
 ```rust,ignore
-let txn = db.begin_write().await?;
-orders::ActiveModel { id: Set(id), .. }.insert(&txn).await?;
-ctx.emit(OrderPlaced { id }).within(&txn).await?;
-txn.commit().await?;
+use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set};
+
+#[event]
+pub(crate) struct OrderPlaced {
+    id: i64,
+}
+
+pub(crate) async fn place_order(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCode, AppErr> {
+    let txn = ctx.db()?.begin_write().await?;
+    order::ActiveModel { id: Set(id) }.insert(&txn).await?;
+    ctx.emit(OrderPlaced { id }).within(&txn).await?;
+    txn.commit().await?;
+    Ok(StatusCode::CREATED)
+}
 ```
 
-Open the transaction with `db.begin_write().await?` (brought in by the prelude); the Task storage must be on the database the transaction is on. When the application has a Task declaration or durable subscriber, writing `database.url` alone does that: when `tasks.storage.url` is not set and `database.url` names an SQL database (other than in-memory SQLite), the Task storage defaults to the business database, and `tasks.storage.url` is only written to keep Tasks in another database. A runnable version is in the [full-backend example](../../../examples/full-backend/README.md).
+The application enables the `seaorm-sqlite` feature, registers `SeaOrmPlugin`, and writes `url` in `config/database.toml`; `order` is the entity of the `orders` table, which a migration creates, with the entity and migration written as in [Relational database](16-database.md). Open the transaction with `begin_write().await?` (brought in by the prelude); the Task storage must be on the database the transaction is on. When the application has a Task declaration or durable subscriber, writing `database.url` alone does that: when `tasks.storage.url` is not set and `database.url` names an SQL database (other than in-memory SQLite), the Task storage defaults to the business database, and `tasks.storage.url` is only written to keep Tasks in another database.
+
+A complete runnable application is in [the order transaction of the task-queues example](../../../examples/task-queues/README.md#下单与业务事务), which also submits the charge Task with `.within` in the same transaction.
 
 `.within` writes one durable record per durable subscriber inside the transaction, plus one record that dispatches the default and `every_process` subscribers after the commit, so the subscribers can read the rows this transaction wrote. An event without durable subscribers is handled the same way, and `.key` deduplicates both kinds of record.
 
@@ -264,9 +278,20 @@ The default names and the matching order are in [SPEC's cross-process names and 
 
 ## Testing
 
-`kxed::testing::TestApp` records the events this process published, and `emitted::<E>()` returns one Event type in publication order, so a test asserts what was emitted:
+`kxed::testing::TestApp` records the events this process published, and `emitted::<E>()` returns one Event type in publication order, so a test asserts what was emitted. `TestApp` lives in the kxed `testing` feature and is enabled for tests only.
+
+Append to the end of `Cargo.toml`:
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+Create `src/tests.rs`:
 
 ```rust
+use crate::ws;
+use kxed::prelude::*;
 use kxed::testing::TestApp;
 
 #[kxed::tokio::test(flavor = "multi_thread")]
@@ -283,7 +308,25 @@ async fn a_message_is_emitted_as_chat_posted() {
 }
 ```
 
-Subscribers still run. Refused publications are not recorded; a publication with `.within(&txn)` appears only after the transaction commits and its delivery Task runs.
+`src/main.rs` declares the test module; at this point the complete content of `src/main.rs` is:
+
+```rust
+mod rooms;
+#[cfg(test)]
+mod tests;
+mod ws;
+
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new().ws("/ws", ws::chat).run().await
+}
+```
+
+Then run `cargo test`. The test lives in the binary's own modules, not under `tests/`; the reason is in [HTTP automated tests](02-http.md#automated-tests).
+
+Subscribers still run. Refused publications are not recorded. A publication with `.within(&txn)` appears in the record when the transaction has committed and this process runs the post-commit dispatch, and never after a rollback, matching whether the subscribers run; with `tasks.execution.enabled = false` it does not appear either. When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`.
 
 ## Reference
 

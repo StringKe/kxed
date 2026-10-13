@@ -137,7 +137,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 | 现成的 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`；直接传给 `route` 编译不过，报错写出这个改法 |
 | WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
 | 一组路由共用前缀与中间件 | `group(prefix, \|group\| { .. })`，组内照常写 `route`、`get`、`post`，`group.layer(..)` 只包这一组，见 [路由分组与局部中间件](#路由分组与局部中间件) |
-| 全部业务路由的 tower 或 axum 中间件 | `layer(..)`，包住全部业务 HTTP 路由，与写在哪一行无关 |
+| 全部业务路由的 tower 或 axum 中间件 | `layer(..)`，包住全部业务 HTTP 路由，与写在哪一行无关；同一张表里有 WebSocket 路由（含 `App::ws` 登记的）或没有 HTTP 路由时启动失败，改法见 [路由分组与局部中间件](#路由分组与局部中间件) |
 | 改写整张 axum graph | `map_axum(\|routes\| ..)`，闭包拿到的是 `kxed::axum::Router`，`nest`、`merge`、`with_state` 等在它上面调用 |
 | 挂现成的 axum Router | `nest_axum(prefix, axum_router)`，`./app routes` 只列出一行挂载，不展开其下的路由 |
 | 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
@@ -214,11 +214,10 @@ garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另�
 
 ## 路由分组与局部中间件
 
-一组路由共用前缀与中间件时写 `group`。闭包拿到 `kxed::http::RouteGroup`，登记路由的方法与 `Router` 相同，路径接在前缀之后，`layer` 只包这一组。按角色或权限放行写 `kxed::access::require_role(role)` 或 `require_permission(permission)`，判定与 handler 里的 `ctx.require_role(..).await?` 相同：没有登录 401，缺少角色或权限 403 `forbidden`，请求体解析之前就拒绝。其余中间件照 handler 的写法取 `AppCtx`：
+一组路由共用前缀与中间件时写 `group`。闭包拿到 `kxed::http::RouteGroup`，登记路由的方法与 `Router` 相同，路径接在前缀之后，`layer` 只包这一组。按角色或权限放行写 `require_role(role)` 或 `require_permission(permission)`（prelude 已引入），判定与 handler 里的 `ctx.require_role(..).await?` 相同：没有登录 401，缺少角色或权限 403 `forbidden`，请求体解析之前就拒绝。其余中间件照 handler 的写法取 `AppCtx`：
 
 <!-- 不编译：片段，index、stats、users、export 与 no_store 由应用自己定义 -->
 ```rust,ignore
-use kxed::access::require_role;
 use kxed::axum::middleware::from_fn;
 
 App::new().routes(|router| {
@@ -311,39 +310,27 @@ async fn place_order(
 
 ## 关系数据库
 
-关系数据库用官方的 `SeaOrmPlugin`：打开 facade feature `seaorm-sqlite`（PostgreSQL、MySQL 分别是 `seaorm-postgres`、`seaorm-mysql`），建表要迁移时再加 `seaorm-migration`，在 `config/database.toml` 写 `url`。handler 用 `ctx.db()?` 取连接，SeaORM 的 `DbErr` 直接 `?`。
+关系数据库用官方的 `SeaOrmPlugin`：打开 facade feature `seaorm-sqlite`（PostgreSQL、MySQL 分别是 `seaorm-postgres`、`seaorm-mysql`），建表要迁移时再加 `seaorm-migration`，在 `config/database.toml` 写 `url`。handler 用 `ctx.db()?` 取连接，SeaORM 的 `DbErr` 直接 `?`。`SeaOrmPlugin::new().migrate::<Migrator>(lock)` 在发布连接之前执行迁移，多个进程同时启动时只有取得迁移锁的进程执行。
 
-新增与按 id 查询的写法：
-
-<!-- 不编译：片段，note 实体、NewNote 与 Migrator 由应用自己定义，完整工程见 Search 一篇与 plugin-stack 示例 -->
-```rust,ignore
-use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
-use kxed::plugins::seaorm::{MigrationLock, SeaOrmPlugin};
-
-async fn create_note(ctx: AppCtx, Json(input): Json<NewNote>) -> Result<(StatusCode, Json<note::Model>), AppErr> {
-    let model = note::ActiveModel { title: Set(input.title), ..Default::default() };
-    Ok((StatusCode::CREATED, Json(model.insert(&*ctx.db()?).await?)))
-}
-
-async fn show_note(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<note::Model>, AppErr> {
-    let note = note::Entity::find_by_id(id).one(&*ctx.db()?).await?;
-    Ok(Json(note.ok_or_else(|| AppErr::not_found("note not found"))?))
-}
-
-App::new()
-    .plugin(SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("notes.migrations")))
-    .routes(|router| {
-        router.post("/notes", create_note).get("/notes/{id}", show_note);
-    });
-```
-
-`SeaOrmPlugin::migrate` 在发布连接之前执行迁移，多个进程同时启动时只有取得迁移锁的进程执行。实体与迁移的完整写法是 [Search](12-search.md) 一篇的 `src/archive.rs`，连接池、健康探测与业务表迁移见 [SeaORM plugin](../../plugins/seaorm/README.md#state-与-lifecycle)，带审计列与测试的 CRUD 见 [plugin-stack 示例](../../examples/plugin-stack/README.md)。
+实体、迁移、分页、增删改查与按角色保护写操作的完整工程见 [关系数据库](16-database.md)，连接池与健康探测见 [SeaORM plugin](../../plugins/seaorm/README.md#state-与-lifecycle)。
 
 ## 自动化测试
 
-上面的 curl 是手工验证。自动化测试在 `[dev-dependencies]` 里写 `kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }`，用 `kxed::testing::TestApp` 在回环临时端口上启动整个 `App`：
+上面的 curl 是手工验证。自动化测试用 `kxed::testing::TestApp` 在回环临时端口上启动整个 `App`，它在 kxed 的 `testing` feature 里，只给测试打开。
+
+在 `Cargo.toml` 末尾追加：
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+新建 `src/tests.rs`：
 
 ```rust
+use crate::web;
+use kxed::prelude::*;
+
 #[kxed::tokio::test]
 async fn echo_counts_bytes() {
     let app = App::new().routes(|router| {
@@ -361,26 +348,42 @@ async fn echo_counts_bytes() {
 }
 ```
 
-这段测试放在 binary 自己的模块里：写进 `src/tests.rs`，文件开头写 `use crate::web;` 与 `use kxed::prelude::*;`，再在 `src/main.rs` 加一行 `#[cfg(test)] mod tests;`，然后运行 `cargo test`。不要放进 `tests/` 目录，那里的集成测试引用不到 binary crate 里 `pub(crate)` 的 `web::echo`。
+`src/main.rs` 挂上测试模块，到这一步 `src/main.rs` 的完整内容是：
+
+```rust
+#[cfg(test)]
+mod tests;
+mod web;
+
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .routes(|router| {
+            router
+                .route("/config", get(web::show_config))
+                .route("/echo", post(web::echo));
+        })
+        .run()
+        .await
+}
+```
+
+然后运行 `cargo test`。测试写在 binary 自己的模块里，不放进 `tests/` 目录：那里的集成测试引用不到 binary crate 里 `pub(crate)` 的 `web::echo`。
 
 | `TestApp` 方法 | 作用 |
 |---|---|
-| `start(app)` | 没有调用 `App::config` 时使用 `kxed::testing::config()`：全部 listener 绑 `127.0.0.1:0`，Task 存储为内存 SQLite，不读工作目录的配置文件与环境变量；调用过时按传入的 loader 原样启动 |
+| `start(app)` | 没有调用 `App::config` 时使用 `kxed::testing::config()`：全部 listener 绑 `127.0.0.1:0`，不读工作目录的配置文件与环境变量，Task 存储在 `tasks.storage.url` 与业务库都没写时是内存 SQLite；调用过时按传入的 loader 原样启动 |
 | `url(path)` | 完整 URL |
 | `get(path)`、`post(path)`、`request(method, path)` | 返回 `reqwest::RequestBuilder`，`kxed::testing::reqwest` 是同一个 crate |
 | `ws(path)`、`ws_with(path, headers)` | WebSocket 握手，返回 `TestWs`；握手被拒时返回 `TestWsError::Rejected` |
 | `tcp(name)`、`udp(name)` | 连到具名的业务 TCP、UDP 监听 |
+| `submitted::<T>()` | `start` 之后本进程准入成功的 Task `T` 输入，按提交顺序；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
+| `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
 | `shutdown()` | 走完整停机路径 |
 
-测试要给某个配置键赋值时，在 `kxed::testing::config()` 上覆盖，回环绑定与内存存储照样保留：
-
-<!-- 不编译：片段，app 与 SECRET 由测试自己定义 -->
-```rust,ignore
-let loader = kxed::testing::config().with_override("auth.jwt.secret", SECRET)?;
-let running = kxed::testing::TestApp::start(app.config(loader)).await?;
-```
-
-测试要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口，Task 存储换成内存 SQLite。
+测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 时 Task 存储沿用这个业务库，`.within(&txn)` 直接可用。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
 
 `TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。同一测试进程同一时刻只运行一个 `App`，并行测试按顺序排队。注册了 SecurityPlugin 时，带 Cookie 的写请求要显式加 `Origin` 头，否则 CSRF 检查返回 403。
 
@@ -395,4 +398,3 @@ Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 
 - [SPEC 第 12 节](../SPEC.md#12-有界接纳和错误语义)：框架错误的状态码
 - [`PLUGIN.md`](../PLUGIN.md)：Plugin 提供的 state 与资源
 - [examples/http-features](../../examples/http-features/README.md)：请求体校验与多语言文案
-- [关系数据库](16-database.md)：迁移、分页、增删改查与按角色保护写操作的完整工程

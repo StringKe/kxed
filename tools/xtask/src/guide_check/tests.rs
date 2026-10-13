@@ -17,7 +17,7 @@ fn guide_projects_build_offline_without_incremental_in_the_shared_guide_target()
         super::stage_command(Path::new("/g/hello"), Path::new("/g/cargo-target"), "build");
     assert_eq!(
         command.get_args().collect::<Vec<_>>(),
-        ["build", "--offline"]
+        ["build", "--offline", "--all-targets"]
     );
     assert_eq!(command.get_current_dir(), Some(Path::new("/g/hello")));
     let env = |name| crate::support::env_of(&command, name);
@@ -221,6 +221,23 @@ fn the_kxed_dependency_becomes_a_path_dependency_that_keeps_its_features() {
         "{featured}"
     );
     assert!(manifest::rewrite("[dependencies]\nserde = \"1\"\n", &kxed, "", root).is_err());
+}
+
+#[test]
+fn a_test_module_with_testing_dev_dependency_joins_the_project() {
+    let markdown = guide("在 `Cargo.toml` 末尾追加：\n\n```toml\n[dev-dependencies]\nkxed = { version = \"0.1\", features = [\"testing\"] }\n```\n\n新建 `src/tests.rs`：\n\n```rust\nuse kxed::testing::TestApp;\n```\n\n在 `src/main.rs` 末尾追加：\n\n```rust\n#[cfg(test)]\nmod tests;\n```\n");
+    let files = parse(&markdown).unwrap();
+    assert_eq!(files["src/tests.rs"], "use kxed::testing::TestApp;\n");
+    let root = Path::new("/repo");
+    let rewritten =
+        manifest::rewrite(&files["Cargo.toml"], &root.join("crates/kxed"), "", root).unwrap();
+    assert!(
+        rewritten.contains("[dev-dependencies]\nkxed = { path = \"/repo/crates/kxed\", features = [\"testing\"] }\n"),
+        "{rewritten}"
+    );
+    let twice =
+        "[dependencies]\nkxed = \"0.1\"\n[dev-dependencies]\nkxed = \"0.1\"\nkxed = \"0.1\"\n";
+    assert!(manifest::rewrite(twice, &root.join("crates/kxed"), "", root).is_err());
 }
 
 #[test]

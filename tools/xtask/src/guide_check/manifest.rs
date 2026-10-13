@@ -6,7 +6,7 @@ use std::path::Path;
 
 const PATCH_TABLE: &str = "[patch.crates-io]";
 
-/// `kxed` 改为 path 依赖并保留 features，去掉教程自带的补丁表，再补空 `[workspace]` 与根 manifest 的 patch、profile 段。
+/// `[dependencies]` 与 `[dev-dependencies]` 里的 `kxed` 改为 path 依赖并保留 features，去掉教程自带的补丁表，再补空 `[workspace]` 与根 manifest 的 patch、profile 段。
 pub(super) fn rewrite(
     manifest: &str,
     kxed: &Path,
@@ -16,6 +16,7 @@ pub(super) fn rewrite(
     let kxed = slash(kxed);
     let mut section = String::new();
     let mut replaced = 0;
+    let mut dev_replaced = 0;
     let mut output = String::new();
     for line in manifest.lines() {
         let trimmed = line.trim();
@@ -31,16 +32,25 @@ pub(super) fn rewrite(
         if section == PATCH_TABLE {
             continue;
         }
-        if section == "[dependencies]" && is_kxed(trimmed) {
-            output.push_str(&path_dependency(trimmed, &kxed)?);
-            replaced += 1;
-        } else {
-            output.push_str(line);
+        let counter = match section.as_str() {
+            "[dependencies]" => Some(&mut replaced),
+            "[dev-dependencies]" => Some(&mut dev_replaced),
+            _ => None,
+        };
+        match counter {
+            Some(count) if is_kxed(trimmed) => {
+                output.push_str(&path_dependency(trimmed, &kxed)?);
+                *count += 1;
+            }
+            _ => output.push_str(line),
         }
         output.push('\n');
     }
     if replaced != 1 {
         bail!("the guide manifest must declare `kxed` exactly once under [dependencies], found {replaced}");
+    }
+    if dev_replaced > 1 {
+        bail!("the guide manifest declares `kxed` {dev_replaced} times under [dev-dependencies]");
     }
     output.push_str("\n[workspace]\n");
     output.push_str(&inherited(root_manifest, root));

@@ -82,6 +82,8 @@ Declaring is registering: `#[task]` records the declaration in inventory and eve
 
 The Task storage location is taken in this order: `tasks.storage.url` when it is set; otherwise the business database when the application uses SeaORM and `database.url` names an SQL database (other than in-memory SQLite), so `.within(&txn)` does not need the same URL written twice; with neither, once the first Task declaration exists `cargo run` creates the Task storage file `kxed-tasks.sqlite` and its `-wal` and `-shm` files in the working directory; add `kxed-tasks.sqlite*` to `.gitignore`. An application with no Task declaration and no durable subscriber opens neither the default file nor the inherited business database as Task storage, and creates no Task tables in its business database.
 
+When the Task storage follows an SQLite business database that takes heavy writes and `.within` is not needed, set `tasks.storage.url` to move the Task storage to a separate file so the two no longer contend for one write lock.
+
 A successful submission means the storage has confirmed admission, not that the handler has finished. Instances sharing a work queue configure the same `tasks.storage.url` and `tasks.storage.namespace`, and a restart recovers unfinished tasks and schedule cursors, see the [Task storage protocol](../../../capabilities/task/STORAGE.md).
 
 ## Verification
@@ -275,9 +277,20 @@ The same outcomes can be written as a Normal Task: declare `#[task(dead_letter, 
 
 ## Testing
 
-`kxed::testing::TestApp` records the Task inputs this process admitted, and `submitted::<T>()` returns the inputs of one Task type in submission order, so a test asserts what a handler submitted:
+`kxed::testing::TestApp` records the Task inputs this process admitted, and `submitted::<T>()` returns the inputs of one Task type in submission order, so a test asserts what a handler submitted. `TestApp` lives in the kxed `testing` feature and is enabled for tests only.
+
+Append to the end of `Cargo.toml`:
+
+```toml
+[dev-dependencies]
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["testing"] }
+```
+
+Create `src/tests.rs`:
 
 ```rust
+use crate::jobs;
+use kxed::prelude::*;
 use kxed::testing::TestApp;
 
 #[kxed::tokio::test(flavor = "multi_thread")]
@@ -298,7 +311,31 @@ async fn digest_submits_one_word_count() {
 }
 ```
 
-Tasks still run. To assert the submission without running the handler, override `tasks.execution.enabled = false` on `kxed::testing::config()` and pass it to `App::config`. Refused submissions (for example an input over `max_input`) are not recorded, and neither are submissions in `TestCluster` child processes.
+`src/main.rs` declares the test module; at this point the complete content of `src/main.rs` is:
+
+```rust
+mod jobs;
+#[cfg(test)]
+mod tests;
+
+use kxed::prelude::*;
+
+#[kxed::main]
+async fn main() -> kxed::Result<()> {
+    App::new()
+        .routes(|router| {
+            router.route("/digest", post(jobs::digest));
+        })
+        .run()
+        .await
+}
+```
+
+Then run `cargo test`. The test lives in the binary's own modules, not under `tests/`; the reason is in [HTTP automated tests](02-http.md#automated-tests).
+
+Tasks still run. To assert the submission without running the handler, override `tasks.execution.enabled = false` on `kxed::testing::config()` and pass it to `App::config`. Refused submissions (for example an input over `max_input`) are not recorded, and neither are submissions in `TestCluster` child processes. A submission with `.within(&txn)` appears in the record when the transaction has committed and this process claims it for execution, so it follows claim order after the other submissions, and one with `.after(..)` or `.at(..)` appears only once it is due and claimed; it never appears after a rollback, matching whether the Task itself exists; with `tasks.execution.enabled = false` it does not appear either.
+
+When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`; with neither set, Task storage is an in-memory SQLite.
 
 ## Reference
 
