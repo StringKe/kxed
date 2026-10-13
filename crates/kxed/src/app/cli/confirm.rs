@@ -14,7 +14,7 @@ pub(super) async fn confirm(
     require_terminal(console, name)?;
     let environment = environment()?;
     console.prompt(&format!(
-        "Run \"{line}\" in environment \"{environment}\"? [y/N] "
+        "Run \"{line}\" in environment \"{environment}\"? [y/N] (input is not shown) "
     ));
     let answer = console.answer().await.map_err(exit::failure)?;
     if matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes") {
@@ -60,7 +60,7 @@ mod tests {
             assert!(outcome.is_ok(), "{typed:?}");
             assert_eq!(
                 prompt,
-                "Run \"task dead purge --all\" in environment \"production\"? [y/N] "
+                "Run \"task dead purge --all\" in environment \"production\"? [y/N] (input is not shown) "
             );
         }
         for typed in ["n\n", "no\n", "\n", "", "yep\n", "y es\n"] {

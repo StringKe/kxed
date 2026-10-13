@@ -1,8 +1,8 @@
 //! 密码与 TOTP 密钥的读取。stdin 与 stderr 都是终端时关掉回显、提示写 stderr，stdin 是管道或重定向时读它的第一行：两条路径都不经过 argv，
-//! 用的是破坏性命令确认提示的同一对 fd 与同一判定，不要求进程有控制终端。确认提示在命令体之前已经读完自己那一行，与这里不冲突。
+//! 用的是破坏性命令确认提示的同一对 fd 与同一判定，不要求进程有控制终端。确认提示在命令体之前已经读完自己那一行，
+//! 其后已到达的输入在关回显时丢弃，操作者在提示出现之后输入。
 
-use super::echo::EchoOff;
-use kxed_core::command::usage_error;
+use kxed_core::command::{usage_error, EchoOff};
 use kxed_core::{AppErr, ExposeSecret, SecretString};
 use std::io::{BufRead, IsTerminal, Write};
 use std::os::fd::AsFd;

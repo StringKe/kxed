@@ -157,7 +157,7 @@ async fn main() -> kxed::Result<()> {
 - `Output::Value` 在文本模式下同样清理：键与字符串值里的控制字符与双向控制符换成 U+FFFD；`--json` 的文档不清理，由 JSON 的转义保证不含裸控制字符。
 - 框架自己的帮助、提示与错误都是英文；应用命令的帮助取自它的 rustdoc 或 `about`、`help` 属性，语言由应用决定。
 
-破坏性命令（`task dead purge`、`migrate down`、`auth revoke`、`fly user password`、`fly user disable`、`fly member remove`、`fly totp import`、`fly totp reset`）在终端上确认一次，提示带环境名与完整命令行（`Run "task dead purge --all" in environment "production"? [y/N]`），答否时输出 `Cancelled.` 并以 1 退出；非终端必须带 `--force`，否则以 64 退出。`fly user password` 在终端上先确认再不回显地提示新密码，没有终端时新密码从 stdin 读并要带 `--force`；`fly totp import` 的密钥同样从 stdin 读。括号里的清单由 `docs-check` 按 `#[command(destructive)]` 标记逐条核对，全部命令见 [运维命令教程的命令表](guide/09-commands.md#内建命令)。
+破坏性命令（`task dead purge`、`migrate down`、`auth revoke`、`fly user password`、`fly user disable`、`fly member remove`、`fly totp import`、`fly totp reset`）在终端上确认一次，提示带环境名与完整命令行（`Run "task dead purge --all" in environment "production"? [y/N] (input is not shown)`），等待回答时终端不回显，提示之前预先键入的输入被丢弃，答否时输出 `Cancelled.` 并以 1 退出；非终端必须带 `--force`，否则以 64 退出。`fly user password` 在终端上先确认再不回显地提示新密码，没有终端时新密码从 stdin 读并要带 `--force`；`fly totp import` 的密钥同样从 stdin 读。括号里的清单由 `docs-check` 按 `#[command(destructive)]` 标记逐条核对，全部命令见 [运维命令教程的命令表](guide/09-commands.md#内建命令)。
 
 `task dead retry` 的结果列固定为 `old_id`、`new_id`、`error`：有任何一条没能重投时，已重投的行照常输出，没能重投的行 `new_id` 为空并带 `error`，命令以 1 退出（`Output::failed`）；`--json` 是 `{items, next}`，`--all` 一次至多处理 10000 条，没处理完时带 `next`，由 `--all --after <next>` 续接。
 

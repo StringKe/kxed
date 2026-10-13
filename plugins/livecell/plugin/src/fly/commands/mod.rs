@@ -1,7 +1,6 @@
 //! Fly 账户的运维命令：开户、查询、停用、重置密码、建租户、管理成员与 TOTP 的迁入和清除。写入经 `AccountService::admin`，
 //! 与后台开户走同一套密码哈希与密钥加密；密码和密钥不出现在 argv 与进程列表里，读法见 `input`。
 
-mod echo;
 mod input;
 mod member;
 mod tenant;

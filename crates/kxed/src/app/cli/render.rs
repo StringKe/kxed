@@ -133,7 +133,8 @@ impl Console {
         !matches!(self.input, Input::Absent)
     }
 
-    /// 读操作者对确认提示的回答，EOF 得到空串。返回的 future 不借用 console，等待输入时它仍是 `Send`。
+    /// 读操作者对确认提示的回答，EOF 得到空串；终端上等待期间不回显，提示之前预先键入的输入被丢弃。
+    /// 返回的 future 不借用 console，等待输入时它仍是 `Send`。
     pub(super) fn answer(&self) -> impl Future<Output = std::io::Result<String>> + Send + 'static {
         let known = match &self.input {
             Input::Terminal => None,
@@ -145,6 +146,8 @@ impl Console {
             if let Some(line) = known {
                 return Ok(line);
             }
+            #[cfg(unix)]
+            let _hidden = kxed_core::command::EchoOff::stdin()?;
             let read = tokio::task::spawn_blocking(|| {
                 let mut line = String::new();
                 std::io::stdin().read_line(&mut line).map(|_| line)

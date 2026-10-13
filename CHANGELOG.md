@@ -235,6 +235,7 @@
 
 - `kxed::http::Router::group(prefix, |group| ..)` 与组级 `RouteGroup::layer`：一组路由共用前缀与中间件，逐条出现在 `./app routes`；组级中间件可以直接取 `AppCtx`。
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
+- `kxed_core::command::EchoOff`：命令读密码或确认回答时关掉终端回显，并丢弃提示之前已到达的输入，plugin 的命令与内建确认共用。
 - `ProcessLocalProbe::configured(path)`：预检里区分配置键没写与写了缺省值。
 - `Ws::revalidate_every(interval)` 与 `AppCtx::revalidate_every(interval)`：长连接上给身份复查定间隔，间隔内只查本地到期并复用上次读到的角色与权限。
 - `/stat?cluster=1` 的成员应答 1 秒内复用同一份快照。
@@ -616,6 +617,7 @@
 - `fly totp import` 的写密钥、清恢复码与换安全戳改在同一事务内，删恢复码失败时新密钥不再单独生效。
 - 命令进程不再带部署配置里的 `fabric.psk`、`fabric.psk_accept`、`fabric.cluster.advertise`、`fabric.gossip.advertise` 与 `fabric.pod_ip`：配了集群 PSK 的部署里，命令进程的 Fabric 同样只在回环上用进程内随机 key。
 - 文本模式下 `Output::Value` 的键与字符串值清理控制字符与双向控制符，`--json` 的文档不变。
+- Fly 密码与 TOTP 密钥提示在关回显时丢弃提示前已到达的输入，预先键入或粘贴的内容不会被当成密码读走，交互期间一直不回显。
 
 ### 仓库
 

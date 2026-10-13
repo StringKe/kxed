@@ -51,6 +51,10 @@ walkdir = "2"
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true, default-features = true }
+nix = { workspace = true, features = ["term"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+nix = { workspace = true, features = ["fs", "term"] }
 
 [dev-dependencies]
 http-body = { workspace = true, default-features = true }

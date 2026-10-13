@@ -4,6 +4,8 @@
 mod args;
 mod cell;
 mod decl;
+#[cfg(unix)]
+mod echo;
 mod output;
 mod page;
 mod process;
@@ -23,6 +25,8 @@ pub use decl::{
     CommandGroup, CommandTier, COLOR_OPTION, ENV_OPTION, FORCE_OPTION, GLOBAL_OPTIONS, JSON_OPTION,
     RESERVED_ROOTS, RESERVED_SHORTS, VERBOSE_OPTION, VERBOSE_SHORT,
 };
+#[cfg(unix)]
+pub use echo::EchoOff;
 /// trait 与 derive 同名：`#[derive(Command)]` 生成参数声明与登记，`impl Command` 写命令体。
 pub use kxed_macros::Command;
 pub use output::{Output, Record, Table};
