@@ -71,6 +71,44 @@ pub trait AppCtxAccess {
     ) -> impl Future<Output = Result<(), AppErr>> + Send {
         self.app().require_permission(permission)
     }
+
+    /// 按 `App::policy` 登记的 Policy 判定：`Deny` 403，`NotFound` 404，`Unavailable` 503，未登记 500 `policy_missing`；没有请求的上下文 401。
+    #[track_caller]
+    fn authorize<'a, R>(
+        &'a self,
+        action: &'a str,
+        resource: &'a R,
+    ) -> impl Future<Output = Result<(), AppErr>> + Send + 'a
+    where
+        R: Send + Sync + 'static,
+    {
+        self.app().authorize(action, resource)
+    }
+
+    /// `Allow` 为 true，`Deny`、`NotFound` 与没有身份为 false；依赖故障与未登记仍是错误。
+    #[track_caller]
+    fn can<'a, R>(
+        &'a self,
+        action: &'a str,
+        resource: &'a R,
+    ) -> impl Future<Output = Result<bool, AppErr>> + Send + 'a
+    where
+        R: Send + Sync + 'static,
+    {
+        self.app().can(action, resource)
+    }
+
+    #[track_caller]
+    fn inspect<'a, R>(
+        &'a self,
+        action: &'a str,
+        resource: &'a R,
+    ) -> impl Future<Output = Result<crate::access::Decision, AppErr>> + Send + 'a
+    where
+        R: Send + Sync + 'static,
+    {
+        self.app().inspect(action, resource)
+    }
 }
 
 impl<C> AppCtxAccess for C

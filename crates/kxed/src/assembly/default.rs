@@ -114,6 +114,7 @@ impl DefaultAssembly {
             resident,
             fabric,
         } = settings;
+        app.provide_policies();
         for provide in std::mem::take(&mut app.provided) {
             provide(plugins)?;
         }

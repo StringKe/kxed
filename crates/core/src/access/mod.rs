@@ -3,12 +3,14 @@
 mod layer;
 #[cfg(test)]
 mod layer_tests;
+mod policy;
 mod registry;
 mod revalidation;
 #[cfg(test)]
 mod tests;
 
 pub use layer::{require_permission, require_role, RequireAccess, RequireAccessService};
+pub use policy::{Decision, Policy, PolicyRegistry};
 pub use registry::{
     AccessError, AccessFailure, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
 };

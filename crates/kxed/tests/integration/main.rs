@@ -108,6 +108,8 @@ mod otel_export;
 #[cfg(all(feature = "authz", feature = "security", feature = "session"))]
 mod plugin_metrics;
 mod plugin_registry;
+#[cfg(feature = "auth")]
+mod policy;
 mod presence_plugin;
 mod presence_queries;
 #[cfg(all(feature = "cache", feature = "session"))]

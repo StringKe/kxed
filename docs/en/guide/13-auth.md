@@ -263,6 +263,40 @@ let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()
 
 Policy syntax, deny overriding allow and the rules for restricted tokens are in the [authz README](../../../plugins/authz/README.md); to check only roles or permissions use `ctx.require_role` and `require_permission` from the previous section.
 
+## Object-level authorization
+
+"Only the author may edit this post" depends on the post itself, which roles and permissions cannot express. Write a Policy for the resource type, register it on `App`, and in the handler load the object first and then authorize:
+
+<!-- not compiled: Post and find_post are business code, and it needs the auth feature and authentication settings -->
+```rust,ignore
+use kxed::identity::Identity;
+use kxed::prelude::*;
+
+struct PostPolicy;
+
+impl Policy<Post> for PostPolicy {
+    async fn check(&self, who: &Identity, grants: &Grants, action: &str, post: &Post) -> Decision {
+        match action {
+            "view" => Decision::Allow,
+            "update" => (grants.has_permission("posts.update") && post.author_id == who.subject()).into(),
+            _ => Decision::Deny,
+        }
+    }
+}
+
+async fn update(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppErr> {
+    let post = find_post(&ctx, id).await?;
+    ctx.authorize("update", &post).await?;
+    Ok("updated")
+}
+
+App::new()
+    .policy::<Post>(PostPolicy)
+    .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow));
+```
+
+`Decision::Deny` returns 403, and `Decision::NotFound` returns 404 so the caller does not learn that the object exists. The rules of `gate_before` run before every Policy and take effect when they return `Some`, which suits a global allow such as a super admin. To decide only whether to show a button, write `ctx.can("update", &post).await?`, which gives `false` on refusal. A type without a registered Policy returns 500 `policy_missing`; the full table of decisions and status codes is in [object-level authorization in the authentication contract](../../AUTH.md#对象级授权).
+
 ## Reference
 
 - [`AUTH.md`](../../AUTH.md): browser cookie login, the boundary between JWT and stateful tokens, and the revocation contract

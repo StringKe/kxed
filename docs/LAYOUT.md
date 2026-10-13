@@ -180,7 +180,7 @@ docs/                      产品规格、设计、模型、benchmark 和布局�
 
 ```text layout
 crates/core/src/
-  access/                  按 guard 的角色与权限：Grants、GuardAccess 与注册表
+  access/                  按 guard 的角色与权限：Grants、GuardAccess 与注册表；对象级授权 Policy、Decision 与 PolicyRegistry
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
   command/                 运维命令合同：Command trait、CommandDecl 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
@@ -344,7 +344,7 @@ facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 
 
 ```text layout
 crates/kxed/src/
-  app/                     App builder、配置与 provide_with、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
+  app/                     App builder、配置与 provide_with、Policy 登记、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
   context/                 HTTP request guard 与 kxed-core AppCtx re-export（mod.rs），AppCtxPush、在线查询与命令进程里的投递拒绝（delivery.rs）

@@ -131,6 +131,34 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 
 每次检查都调用 `GuardAccess`，授权 middleware 与 handler 在同一请求内会分别调用；授权 middleware 只在该 guard 有 role 或 permission policy 时调用。来源查询数据库时由实现自己缓存，并在角色或权限变更时失效。`AuthorizationPlugin` 的 role 与 permission policy 也使用这些 grants，见 [authz README](../plugins/authz/README.md#多用户体系)。
 
+### 对象级授权
+
+角色与权限只看身份，对象级授权再看具体对象，例如这篇文章是不是当前用户写的。应用为资源类型实现 `kxed::access::Policy<R>`，写 `async fn check(&self, who, grants, action, resource) -> Decision`，在 `App::policy::<R>(policy)` 登记；`grants` 是同一身份经 `GuardAccess` 取得、并按 token abilities 收窄后的角色与权限，受限 token 因此在 Policy 里同样受限。
+
+<!-- 不编译：Post 与 PostPolicy 是业务代码 -->
+```rust,ignore
+impl Policy<Post> for PostPolicy {
+    async fn check(&self, who: &Identity, grants: &Grants, action: &str, post: &Post) -> Decision {
+        match action {
+            "view" if post.hidden => Decision::NotFound,
+            "view" => Decision::Allow,
+            "update" => (grants.has_permission("posts.update") && post.author_id == who.subject()).into(),
+            _ => Decision::Deny,
+        }
+    }
+}
+
+App::new()
+    .policy::<Post>(PostPolicy)
+    .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow));
+```
+
+`ctx.authorize(action, &resource).await?` 的结局：`Allow` 放行；`Deny` 403 `forbidden`；`NotFound` 404 `not_found`，用于不让调用方知道对象存在；`Unavailable` 503 `authorization_unavailable`，用于判定要读的依赖故障；没有身份 401，认证存储不可用 503 `authentication_unavailable`，取 grants 失败同角色与权限一节。布尔值经 `into()` 转成 `Allow` 或 `Deny`。`ctx.can` 把 `Allow` 映射为 `Ok(true)`，`Deny`、`NotFound` 与没有身份映射为 `Ok(false)`，`Unavailable` 与未登记仍返回错误；`ctx.inspect` 返回 `Decision` 本身。
+
+`App::gate_before(rule)` 的规则在任何 Policy 之前按登记顺序执行，第一个返回 `Some(decision)` 的结论直接生效，全部返回 `None` 才交给 Policy。没有登记 Policy 的资源类型调用这三个方法一律返回 500 `policy_missing`，before 规则也不能放行它，漏写在开发期就会暴露；同一资源类型登记两次时 `start` 失败。
+
+判定在 `AppCtxAccess` 上，`AppCtx`、`Ws`、`TaskCtx` 与 `ResidentCtx` 写法相同：WebSocket 连接上每次判定都按认证记录复查身份，撤销之后返回 401；Task 与 Resident 不带发起方的请求，`authorize` 返回 401，`can` 返回 false，授权在发起方的 handler 里做完。Policy 只判定已经取出的对象，列表与总数的租户和行级条件仍写在查询里。
+
 ### 授权入口对照
 
 同一请求要判多项时先 `let grants = ctx.grants().await?;` 再逐项判定，来源只调用一次。
@@ -140,6 +168,8 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 | `ctx.require_identity().await`、`require_identity_for(guard).await` | 是否已登录 | handler 只要求登录 | 认证 plugin 写入的身份 |
 | `ctx.require_role(role)`、`ctx.require_permission(permission)` | primary guard 身份的角色或权限 | handler 只判一项，缺少时 403 | guard 注册的 `GuardAccess` |
 | `ctx.grants()`、`ctx.grants_for(guard)` | 同上，一次取回 `Grants` | 同一请求判多项或按结果分支 | 同上 |
+| `ctx.authorize(action, &resource)` | 当前身份能否对这个对象做这个动作 | 行级与对象级授权，Deny 403、NotFound 404 | `App::policy` 登记的 `Policy` 与 `App::gate_before` |
+| `ctx.can(action, &resource)`、`ctx.inspect(action, &resource)` | 同上 | 按结果分支或决定是否显示操作，拒绝为 `Ok(false)` 或返回 `Decision` | 同上 |
 | `kxed::access::require_role(role)`、`require_permission(permission)` layer | 同 `ctx.require_role`，结局相同 | 顶层、路由组或单条路由上 `.layer(..)`，解析请求体之前拒绝，未匹配的路径不经过它 | 同上 |
 | `AuthorizationService::authorize(identity, object, action)` | URL path 加大写 HTTP method 的策略 | handler 按业务对象授权，拒绝时 `?` 得到 403 | `AuthorizationPlugin` |
 | `AuthorizationService::allows(identity, object, action)` | 同上 | 按结果分支，拒绝为 `Ok(false)` | 同上 |

@@ -17,6 +17,7 @@ mod listeners;
 mod log_setup;
 #[cfg(test)]
 mod plugin_config_tests;
+mod policy;
 mod provide;
 #[cfg(test)]
 mod provide_tests;

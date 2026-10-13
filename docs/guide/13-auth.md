@@ -263,6 +263,40 @@ let app = App::new().plugin(AuthPlugin::new()).plugin(AuthorizationPlugin::new()
 
 policy 的写法、deny 覆盖 allow 与受限 token 的裁决见 [authz README](../../plugins/authz/README.md)；只按角色或权限判断时用上一节的 `ctx.require_role` 与 `require_permission`。
 
+## 对象级授权
+
+「只有作者能改这篇文章」要看具体对象，角色与权限判断不了。为资源类型写一个 Policy，在 `App` 上登记，handler 里先取出对象再判定：
+
+<!-- 不编译：Post 与 find_post 是业务代码，需要 auth feature 与认证配置 -->
+```rust,ignore
+use kxed::identity::Identity;
+use kxed::prelude::*;
+
+struct PostPolicy;
+
+impl Policy<Post> for PostPolicy {
+    async fn check(&self, who: &Identity, grants: &Grants, action: &str, post: &Post) -> Decision {
+        match action {
+            "view" => Decision::Allow,
+            "update" => (grants.has_permission("posts.update") && post.author_id == who.subject()).into(),
+            _ => Decision::Deny,
+        }
+    }
+}
+
+async fn update(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppErr> {
+    let post = find_post(&ctx, id).await?;
+    ctx.authorize("update", &post).await?;
+    Ok("updated")
+}
+
+App::new()
+    .policy::<Post>(PostPolicy)
+    .gate_before(|_, grants| grants.has_role("super-admin").then_some(Decision::Allow));
+```
+
+`Decision::Deny` 返回 403，`Decision::NotFound` 返回 404，不让对方知道对象存在。`gate_before` 的规则先于全部 Policy 执行，返回 `Some` 时直接生效，适合超级管理员这类全局放行。只想决定界面上是否显示某个按钮时写 `ctx.can("update", &post).await?`，拒绝时得到 `false`。忘记登记 Policy 的类型返回 500 `policy_missing`，结论与状态码的完整表见 [认证合同的对象级授权](../AUTH.md#对象级授权)。
+
 ## 参考
 
 - [`AUTH.md`](../AUTH.md)：浏览器 cookie 登录、JWT 与有状态 token 的边界、撤销合同
