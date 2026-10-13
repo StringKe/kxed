@@ -10,6 +10,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-13 本机 bd0b060b 完整 gate 与 task-sql 轮次](2026-10-13-bd0b060b-gate.md) | `bd0b060b`，工作区干净 | `cargo xtask gate` 全部步骤 PASS；pg 与 mysql 的 task-sql 首次因测试服务没有启动 FAIL，启动后 354 个、348 个 PASS；TiDB 与冻结、时钟、回池轮次，release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机第 48 轮收口定向验证](2026-10-13-d38895c5-r48-closeout.md) | `696b6d77` 之后 `73c3b589` 至 `d38895c5` 的 14 个提交，测试在拆分前的工作区运行，拆分后逐提交 docs-check 与改动包的 check PASS | fmt、两组 check、受影响 9 个包 all-features clippy、受影响 8 个包 all-features nextest（2519 个）、macro_ui、xtask（548 个）、code-shape、manifest-check、docs-check（首轮 6 处修正后 PASS）、guide-check、doctest、smoke-build、cluster-smokes、fly-cluster，PostgreSQL 与 MySQL 上的 auth（首轮服务未启动 FAIL，启动后 PASS）与 fly PASS；其余真实库轮次、workspace 全量 nextest、完整 gate、release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机 906f337c 完整 gate](2026-10-13-906f337c-gate.md) | `906f337c`，工作区干净；`advisory` 之前的步骤先在 `13ee9978` 上运行，再在 `906f337c` 上复跑 | `cargo xtask gate` 全部步骤 PASS；`13ee9978` 上 advisory 因新公告 RUSTSEC-2021-0157（`ammonia`）与 RUSTSEC-2024-0449（`unsafe-libyaml`）FAIL，升级依赖后 PASS；release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机第 47 轮第二波文档收口定向验证](2026-10-13-27796875-r47-docs.md) | `2cd8a6e8` 之后 `7228897d` 至 `27796875` 的 10 个提交，测试在拆分前的工作区运行，拆分后逐提交 docs-check 与改动包的 check PASS | fmt、xtask、code-shape、manifest-check、docs-check、search 示例 nextest、doctest、guide-check（含新增第 16 篇与 FLY-GUIDE 的迁移回滚）PASS；真实库轮次（含 TiDB seaorm）、完整 gate、verify-all、reliability 未运行，UNKNOWN |
