@@ -8,6 +8,7 @@ mod tests;
 mod variant;
 
 use crate::support;
+use crate::support::registry::mirrored;
 use anyhow::{Context, Result};
 use std::path::Path;
 use std::process::Command;
@@ -141,14 +142,4 @@ fn base_images(dockerfile: &str) -> Vec<&str> {
         .filter_map(|line| line.strip_prefix("FROM "))
         .filter_map(|rest| rest.split_whitespace().next())
         .collect()
-}
-
-/// 与 `tests/deploy/docker-hub.sh` 相同：官方镜像在 registry 里位于 `library/` 下。
-fn mirrored(registry: &str, reference: &str) -> String {
-    let name = reference.split([':', '@']).next().unwrap_or(reference);
-    if name.contains('/') {
-        format!("{registry}/{reference}")
-    } else {
-        format!("{registry}/library/{reference}")
-    }
 }

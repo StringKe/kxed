@@ -110,7 +110,7 @@ Task 提交错误按类别映射：参数或触发器非法 400，超出声明�
 - `/tasks/sleep`、`/jobs/{uid}` 与 `/compute` 都接受可选的 `Idempotency-Key` 请求头（可见 ASCII，按 Task 声明分域，`IdempotencyKeyHeader` 按调用方加作用域前缀，格式与长度上限见 [教程的幂等键请求头](../../docs/guide/02-http.md#幂等键请求头)，非法时 400）；不带它的提交在 504 后只能查询，盲目重发可能执行两次。
 - Cron 的 `CronCommitUnknown` 同样回 504，schedule id 由内容派生，原样重提是幂等的。
 
-每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron("* * * * * *", CronTick)` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试在提交点用 `.retry(RetryPolicy::..)` 设置，业务副作用使用稳定幂等键（`.key(..)`）处理恢复和重试。`AuditEvent` 的订阅者把 `full_backend_audit_events_total` 加一，这个 counter 在本进程首次计数后出现在 `/metrics`。
+每 30 秒的心跳 Cron 用 `App::cron` 登记，启动时排程，排程失败则启动失败；`/cron/tick` 在运行中用 `ctx.schedule_cron("* * * * * *", CronTick)` 排程并返回 schedule id。两者都持久接纳，重启后从已提交游标继续。Task 重试在提交点用 `.retry(RetryPolicy::..)` 设置，业务副作用使用稳定幂等键（`.key(..)`）处理恢复和重试。`AuditEvent` 的订阅者把 `full_backend_audit_events_total` 加一，这个 counter 在本进程首次计数后出现在 `/metrics`。另有 `ledger` 与 `archive` 两个 durable 订阅者按投递键各写一行 `full_backend_audit_deliveries`；`POST /audit` 接受 `Idempotency-Key`，503 或 504 之后按原 key 重发不会重复投递。`CronTick` 每次触发按 TaskId 写一行 `full_backend_cron_runs`。两张表在首次读写时建。
 
 `run()` 按默认设置安装进程日志：默认输出 info 及以上，`RUST_LOG` 可覆盖，`KXED_LOG_FORMAT=json` 改为 JSON 行，两者取值非法时进程拒绝启动；日志经非阻塞写入器写 stdout，缓冲 8192 行，写满时丢弃新行而不阻塞请求线程，丢弃行数是 `/metrics` 的 `kxed_log_dropped_lines_total`。启动时 target `kxed::config` 的 info「configuration loaded」列出所选环境、配置目录与读到的文件。取舍见 [`DESIGN.md`](../../docs/DESIGN.md) 的 Logging 一节。
 
@@ -129,7 +129,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 | `/plugins`、`/openapi.json`、`/healthz`、`/readyz`、`/metrics` | 允许 | 允许 | 允许 |
 | `/` | 401 | 允许 | 允许 |
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
-| `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
+| `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/audit/*`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
 
 WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 没有 HTTP 认证层，`access::verified_subject` 用同一把部署密钥校验第一帧或数据报里的 JWT，验过才 `bind`。UDP 上的 JWT 只证明发包人持有 token，不证明来源地址归属，示例没有做 [`SECURITY.md`](../../SECURITY.md#连接与-udp) 所说的 nonce 质询应答，公网部署要先补上；它们的 uid 落在 `tcp:`、`udp:` 前缀下，与 WebSocket 的数字 uid 分开。TCP 连接不加入 `lobby`，收不到只面向 WebSocket 用户的 topic 广播。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
 
@@ -187,6 +187,8 @@ curl --fail -H "$auth" -X DELETE http://127.0.0.1:8080/cron/<schedule-id>
 | `DELETE /tasks/{id}` | `200 {"cancel":"cancelled"}` 或 `{"cancel":"too_late","status":"..."}` | id 非法 400；查无记录或 id 属于其他 Task 类型 404 `task_not_found`；结果过期 410；存储不可用、执行进程不可达或控制面已关闭 503；控制超时或取消写入确认丢失 504 |
 | `POST /cron/tick` | `200 {"id":"<CronScheduleId>"}` | 表达式或 options 非法 400；存储不可用、无执行进程或接纳超时 503；写入确认丢失 504（原样重提幂等）；声明被拒 500 |
 | `DELETE /cron/{id}` | `200 {"cancel":"cancelled"}`、`already_cancelled` 或 `superseded`（旧代次已被同 id 新代次取代，计划仍在触发） | id 非法 400；查无计划或 id 属于其他 Task 类型 404 `task_not_found`；存储或控制面不可用 503 |
+| `GET /cron/{id}/runs` | `200 {"runs":[{"occurrence":"..","task_id":".."}]}` | 业务库不可用 503 |
+| `GET /audit/{action}` | `200 {"ledger":n,"archive":n}` | 业务库不可用 503 |
 
 `GET /tasks/{id}/result` 会长轮询到终态，调用方要么先用 `GET /tasks/{id}` 确认状态，要么只对短任务直接取结果，否则先撞上 `server.http.handler_timeout`（默认 30s，到期返回 504）。停机时仍在长轮询的请求（包括等待 MapReduce 结果的 `POST /compute`）在 HTTP drain 切片（总窗口的 10%）到期后被取消，按 [SPEC](../../docs/SPEC.md) 第 13 节计为退出错误，进程以非零状态退出；滚动发布前先让客户端停止发起长轮询，或接受这次非零退出。`SleepTask` 的 `run` 只是一个 sleep。取消写入存储后，runtime 在下一次状态轮询终止业务 future，handler 无需重复实现取消轮询。
 

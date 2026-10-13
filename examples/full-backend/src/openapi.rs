@@ -15,6 +15,7 @@ const BEARER: &str = "operator_jwt";
     paths(
         super::index,
         super::emit_audit,
+        super::ledger::audit_deliveries,
         super::push_to_user,
         super::broadcast_to_topic,
         super::compute::compute_report,
@@ -25,6 +26,7 @@ const BEARER: &str = "operator_jwt";
         super::tasks_api::cancel_task,
         super::cron_api::create_tick_schedule,
         super::cron_api::cancel_schedule,
+        super::ledger::cron_runs,
         super::rooms::snapshot,
         super::rooms::score,
         super::resources::status,

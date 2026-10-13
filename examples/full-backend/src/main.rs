@@ -2,6 +2,7 @@ mod access;
 mod compute;
 mod cron_api;
 mod jobs;
+mod ledger;
 mod openapi;
 mod resources;
 mod rooms;
@@ -9,6 +10,7 @@ mod tasks_api;
 #[cfg(test)]
 mod tests;
 
+use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
 use kxed::tracing;
@@ -64,6 +66,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                 operator
                     .layer(require_role(access::OPERATOR_ROLE))
                     .route("/audit", post(emit_audit))
+                    .route("/audit/{action}", get(ledger::audit_deliveries))
                     .route("/compute", post(compute::compute_report))
                     .route("/jobs/{uid}", post(jobs::dispatch_report))
                     .route("/tasks/sleep", post(tasks_api::submit_sleep))
@@ -74,6 +77,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
                     .route("/tasks/{id}/result", get(tasks_api::task_result))
                     .route("/cron/tick", post(cron_api::create_tick_schedule))
                     .route("/cron/{id}", delete(cron_api::cancel_schedule))
+                    .route("/cron/{id}/runs", get(ledger::cron_runs))
                     .route("/rooms/{room}", get(rooms::snapshot))
                     .route("/rooms/{room}/score", post(rooms::score))
                     .route("/push/{uid}", post(push_to_user))
@@ -95,15 +99,22 @@ async fn index() -> &'static str {
 
 #[utoipa::path(
     post, path = "/audit", tag = "events", request_body = ClientMessage,
-    responses((status = 200, description = "Event accepted for local subscribers", body = String)),
+    params(("idempotency-key" = Option<String>, Header, description = "Client idempotency key of the event")),
+    responses(
+        (status = 200, description = "Event accepted for every durable and local subscriber", body = String),
+        (status = 503, description = "Task storage is temporarily unavailable; nothing was admitted"),
+        (status = 504, description = "Admission is unconfirmed or partial; resend with the same key"),
+    ),
 )]
 async fn emit_audit(
+    key: Option<IdempotencyKeyHeader>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> Result<&'static str, AppErr> {
     ctx.emit(AuditEvent {
         action: message.text,
     })
+    .maybe_key(key)
     .await?;
     Ok("accepted\n")
 }

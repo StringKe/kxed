@@ -80,6 +80,7 @@ impl Container {
         let password = format!("MYSQL_PWD={}", self.password);
         let network = format!("container:{}", self.name);
         let name = self.name.as_str();
+        let client = Kind::Mysql.image();
         let args: Vec<&str> = match self.kind {
             Kind::Postgres => vec![
                 "exec", name, "psql", "-U", "postgres", "-d", "kxed", "-c", &sql,
@@ -103,7 +104,7 @@ impl Container {
                 "never",
                 "--network",
                 &network,
-                Kind::Mysql.image(),
+                &client,
                 "mysql",
                 "-h127.0.0.1",
                 "-P4000",

@@ -1,4 +1,5 @@
 use super::bounds;
+use super::wire::post_json_within;
 use crate::protocol::http::{request_within, Response};
 use crate::rooms_cluster::client::series;
 use crate::support::rate_limit::retry_rate_limited;
@@ -67,6 +68,7 @@ impl Client {
         method: &str,
         path: &str,
         key: Option<&str>,
+        body: Option<&[u8]>,
     ) -> (Result<Response>, Duration) {
         let mut headers = vec![("Authorization", self.authorization.as_str())];
         if let Some(cookie) = &self.cookie {
@@ -79,7 +81,12 @@ impl Client {
         let mut started = Instant::now();
         let response = retry_rate_limited(|| {
             started = Instant::now();
-            request_within(port, method, path, &headers, bounds::client_timeout())
+            match body {
+                Some(body) => {
+                    post_json_within(port, path, &headers, body, bounds::client_timeout())
+                }
+                None => request_within(port, method, path, &headers, bounds::client_timeout()),
+            }
         });
         (response, started.elapsed())
     }
@@ -95,7 +102,18 @@ impl Client {
         path: &str,
         key: Option<&str>,
     ) -> (Probe, Option<Response>) {
-        let (response, elapsed) = self.send(port, method, path, key);
+        self.probe_body(port, method, path, key, None)
+    }
+
+    fn probe_body(
+        &self,
+        port: u16,
+        method: &str,
+        path: &str,
+        key: Option<&str>,
+        body: Option<&[u8]>,
+    ) -> (Probe, Option<Response>) {
+        let (response, elapsed) = self.send(port, method, path, key, body);
         match response {
             Ok(response) => {
                 let body = serde_json::from_slice(&response.body).unwrap_or_else(|_| {
@@ -148,6 +166,21 @@ impl Client {
     pub fn post_keyed(&self, port: u16, path: &str, key: &str) -> (Option<u16>, Value) {
         let probe = self.probe_keyed(port, "POST", path, Some(key)).0;
         (probe.status, probe.body)
+    }
+
+    /// 发布带 key 的 audit Event；动作文本与 key 相同，账本按它查每个 durable 订阅者写了几行。
+    pub fn emit_audit(&self, port: u16, key: &str) -> Probe {
+        let body = serde_json::json!({ "text": key }).to_string();
+        self.probe_body(port, "POST", "/audit", Some(key), Some(body.as_bytes()))
+            .0
+    }
+
+    pub fn get(&self, port: u16, path: &str) -> Probe {
+        self.probe(port, "GET", path).0
+    }
+
+    pub fn post(&self, port: u16, path: &str) -> Probe {
+        self.probe(port, "POST", path).0
     }
 
     pub fn lookup(&self, port: u16, id: &str) -> Option<u16> {

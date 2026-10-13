@@ -66,6 +66,7 @@ impl Run<'_> {
         let scene = format!("C4 {} {}-{}", self.label, fault.name(), store.kind.name());
         let before = self.started()?;
         let mut tasks = self.submit_batch()?;
+        let cron = self.emit_before()?;
         fault.inject(store)?;
         let injected = Instant::now();
         let mut worst = Duration::ZERO;
@@ -99,6 +100,7 @@ impl Run<'_> {
         }
         let readiness = bounds::readiness(store.kind);
         let flipped = self.wait_readiness(503, injected, readiness)?;
+        self.emit_during(&scene)?;
         self.ensure_alive()?;
         println!(
             "{scene} down max_latency={}ms bound={}ms readyz=503 after={}ms bound={}ms",
@@ -111,6 +113,7 @@ impl Run<'_> {
         let backlog = fault.retransmit_backlog(injected.elapsed());
         fault.clear(store)?;
         let restored = Instant::now();
+        let cron = self.mark_restored(cron)?;
         let recovery = bounds::recovery(store.kind) + backlog;
         self.recover(restored, recovery, &mut tasks)?;
         let recovered = restored.elapsed();
@@ -126,6 +129,12 @@ impl Run<'_> {
             return Err(error.context(format!("{}\n  {observed}", store.diagnose(&ids, &scene))));
         }
         let tally = self.resolve_candidates(&unconfirmed, &resubmitted, recovery)?;
+        let cron = self
+            .cron_recovered(&cron)
+            .map_err(|error| error.context(scene.clone()))?;
+        let audit = self
+            .audit_settled(recovery, settle)
+            .map_err(|error| error.context(scene.clone()))?;
         self.ensure_alive()?;
         let executions = self.started()? - before;
         ensure!(
@@ -139,7 +148,7 @@ impl Run<'_> {
             "{scene}: Redis replies were handed to the wrong call: {observed}"
         );
         println!(
-            "{scene} PASS recovered={}ms bound={}ms tasks={} settled={}ms bound={}ms executions={executions} session_skipped={} {tally} {observed}",
+            "{scene} PASS recovered={}ms bound={}ms tasks={} settled={}ms bound={}ms executions={executions} session_skipped={} {tally} {cron} {audit} {observed}",
             recovered.as_millis(),
             recovery.as_millis(),
             tasks.len(),

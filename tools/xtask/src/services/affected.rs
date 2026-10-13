@@ -31,6 +31,8 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
     ("task-sql-blackhole", &[TASK, SQLX]),
     ("seaorm", &[SEAORM, SQLX]),
     ("auth", &["plugins/auth/", SESSION, SEAORM, SQLX]),
+    ("auth-sql-pause", &["plugins/auth/", SEAORM, SQLX]),
+    ("auth-sql-blackhole", &["plugins/auth/", SEAORM, SQLX]),
     (
         "fly",
         &[

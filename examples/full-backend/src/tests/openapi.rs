@@ -5,13 +5,15 @@ use kxed::serde_json::Value;
 use std::collections::BTreeSet;
 use utoipa::OpenApi;
 
-const DOCUMENTED: [(&str, &str); 15] = [
+const DOCUMENTED: [(&str, &str); 17] = [
     ("/", "get"),
     ("/audit", "post"),
+    ("/audit/{action}", "get"),
     ("/broadcast/{topic}", "post"),
     ("/compute", "post"),
     ("/cron/tick", "post"),
     ("/cron/{id}", "delete"),
+    ("/cron/{id}/runs", "get"),
     ("/jobs/{uid}", "post"),
     ("/plugins", "get"),
     ("/push/{uid}", "post"),
@@ -73,6 +75,7 @@ fn every_documented_operation_is_routed() {
         for (path, method) in DOCUMENTED {
             let concrete = path
                 .replace("{topic}", "lobby")
+                .replace("{action}", "probe")
                 .replace("{id}", "x")
                 .replace("{uid}", "1001")
                 .replace("{room}", "alpha");

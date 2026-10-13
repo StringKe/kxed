@@ -75,6 +75,8 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             let features = if sql == Sql::Pg { "--features postgres,migration,testing" } else { "--no-default-features --features mysql,migration,testing" };
             vec![cargo(&format!("test --locked -p kxed-plugin-seaorm {features} --lib --test audit --test tenant -- --ignored"))]
         }
+        ("auth-sql-pause", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql paused_ -- --ignored")],
+        ("auth-sql-blackhole", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --test outage_sql blackholed_ -- --ignored")],
         ("auth", _) => vec![cargo("test --locked -p kxed-plugin-auth --all-features --lib -- --ignored")],
         ("fly", _) => vec![cargo("test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored")],
         ("search-db", Target::Sql(sql)) => {
@@ -134,6 +136,7 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
     match (name, target) {
         ("task-kv", _) => &[NETFILTER_IMAGE, FAKETIME_IMAGE],
         ("task-sql-blackhole", _) => &[NETFILTER_IMAGE],
+        ("auth-sql-blackhole", _) => &[NETFILTER_IMAGE],
         ("task-sql-clock", Target::Sql(Sql::Pg)) => &[PG_FAKETIME_IMAGE],
         ("task-sql-clock", _) => &[MYSQL_FAKETIME_IMAGE],
         _ => &[],

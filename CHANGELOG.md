@@ -668,6 +668,8 @@
 
 ### 仓库
 
+- full-backend 示例的 `POST /audit` 接受 `Idempotency-Key`，`AuditEvent` 增加 `ledger` 与 `archive` 两个 durable 订阅者，新增 `GET /audit/{action}` 与 `GET /cron/{id}/runs` 读业务账本；`cargo xtask db-outage` 增加 Cron 恢复与 durable 发布判据，见 [BENCH 第 3.5 节](docs/BENCH.md) C4，数据源镜像按 `KXED_SERVICES_REGISTRY` 走镜像源。
+- `kxed-plugin-auth` 新增认证 SQL 存储冻结与黑洞的真实库用例，对应 `auth-sql-pause`、`auth-sql-blackhole` 轮次。
 - `cargo xtask fly-cluster` 新增 owner SIGTERM drain 场景与 `partition`、`host`、`linux-build` 子参数：`partition` 在三个容器上用 netfilter 只切断 page owner 与其他进程之间的 Fabric，判据见 [BENCH 第 3.5 节](docs/BENCH.md) C3；`reliability` 的 `fly-cluster` 步骤缺 `KXED_FLY_CLUSTER_NETFILTER_IMAGE` 时记 UNKNOWN，不再记 PASS。
 - `examples/fly-tenant` 的 `fly_tenant.seed_password` 改为只有 `db seed` 必填，不设时服务进程与其余命令照常运行。
 - 部署下的运维命令：full-backend image 的 `ENTRYPOINT` 是入口脚本 `examples/full-backend/entrypoint.sh`，按 binary 的分发规则判定：没有命令词或命令词是 `serve` 时带着命令行的全局选项预检再启动（`serve --env <name>` 与 `--env <name>` 都按所选环境预检），其余参数直接执行，`docker run <image> task dead list --json` 的 stdout 只有结果，配置有误时 `config show`、`about` 与 `--help` 照样能用。新增 `deploy/ec2/kxed-command.sh`，用 `systemd-run` 带上 unit 的运行用户、工作目录、环境文件与沙箱属性执行命令，`deploy-static` 核对它与 `kxed.service` 逐项相同；部署指南与 Compose、Kubernetes、EC2 三份 README 各加「执行运维命令」一节。container smoke 加运维命令与 `--env` 启动的断言。

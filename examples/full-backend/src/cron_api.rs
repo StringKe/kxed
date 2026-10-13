@@ -24,9 +24,9 @@ pub(super) struct CronTick;
 
 #[task(max_input = 64, max_result = 64)]
 impl NormalTask for CronTick {
-    async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         kxed::metrics::counter!("full_backend_cron_ticks_total").increment(1);
-        Ok(())
+        super::ledger::record_cron_run(ctx).await
     }
 }
 

@@ -38,14 +38,14 @@ impl Kind {
         matches!(self, Self::Postgres | Self::Mysql | Self::Tidb)
     }
 
-    fn image(self) -> &'static str {
-        match self {
+    fn image(self) -> String {
+        support::registry::hub_image(match self {
             Self::Postgres => "postgres:18.6-alpine",
             Self::Mysql => "mysql:8.4.11",
             Self::Tidb => "pingcap/tidb:v8.5.8",
             Self::Redis => "redis:8.10.1-alpine",
             Self::Valkey => "valkey/valkey:8.1.10-alpine",
-        }
+        })
     }
 
     fn container_port(self) -> u16 {
@@ -89,7 +89,8 @@ impl Container {
             Kind::Mysql => args.extend(["-e", credential.as_str(), "-e", "MYSQL_DATABASE=kxed"]),
             Kind::Tidb | Kind::Redis | Kind::Valkey => {}
         }
-        args.push(kind.image());
+        let image = kind.image();
+        args.push(image.as_str());
         if !kind.is_sql() {
             let server = match kind {
                 Kind::Valkey => "valkey-server",
@@ -102,7 +103,7 @@ impl Container {
         println!(
             "+ docker run -d --name {name} {} {}",
             placed.args.join(" "),
-            kind.image()
+            image
         );
         container.docker_quiet(&args)?;
         container.wait_ready()?;

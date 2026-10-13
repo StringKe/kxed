@@ -32,6 +32,24 @@ pub fn resolve(inherited: Option<&str>, dotenv: Option<&str>) -> Option<String> 
         .and_then(|(_, value)| non_blank(value))
 }
 
+/// 配了镜像源时把 Docker Hub 引用改写到镜像源，没配时原样返回。
+pub fn hub_image(reference: &str) -> String {
+    match configured() {
+        Some(registry) => mirrored(&registry, reference),
+        None => reference.to_owned(),
+    }
+}
+
+/// 与 `tests/deploy/docker-hub.sh` 相同：官方镜像在 registry 里位于 `library/` 下。
+pub fn mirrored(registry: &str, reference: &str) -> String {
+    let name = reference.split([':', '@']).next().unwrap_or(reference);
+    if name.contains('/') {
+        format!("{registry}/{reference}")
+    } else {
+        format!("{registry}/library/{reference}")
+    }
+}
+
 fn non_blank(value: &str) -> Option<String> {
     let value = value.trim();
     (!value.is_empty()).then(|| value.to_owned())

@@ -465,7 +465,7 @@ cargo xtask services rounds --affected <rev> --list
 cargo xtask services rounds --list
 ```
 
-`services rounds` 开跑前用 `docker image inspect` 核对本轮所需的本地镜像：`task-kv` 需要 `kxed-test-netfilter:local` 与 `kxed-test-valkey-faketime:local`，`task-sql-blackhole` 需要 `kxed-test-netfilter:local`，`task-sql-clock` 按后端需要 `kxed-test-postgres-faketime:local` 或 `kxed-test-mysql-faketime:local`；缺的镜像用 `docker compose --profile tools build <服务>` 自动构建。
+`services rounds` 开跑前用 `docker image inspect` 核对本轮所需的本地镜像：`task-kv` 需要 `kxed-test-netfilter:local` 与 `kxed-test-valkey-faketime:local`，`task-sql-blackhole` 与 `auth-sql-blackhole` 需要 `kxed-test-netfilter:local`，`task-sql-clock` 按后端需要 `kxed-test-postgres-faketime:local` 或 `kxed-test-mysql-faketime:local`；缺的镜像用 `docker compose --profile tools build <服务>` 自动构建。
 
 随后为每个镜像建一个停止状态的占位容器 `kxed-test-image-hold-<服务>`（`docker create --name kxed-test-image-hold-<服务> <镜像> true`），已有占位指向同一镜像 ID 时保留，镜像重建过就换新占位。用例只用 `docker run --rm` 临时引用这些镜像，没有占位容器时本机任何 `docker image prune -a` 都会在轮次中途删掉它们；占位容器不运行、不占端口，不再需要时用 `docker rm kxed-test-image-hold-netfilter kxed-test-image-hold-valkey-faketime kxed-test-image-hold-postgres-faketime kxed-test-image-hold-mysql-faketime` 清理，或一次删掉全部：`docker ps -aq --filter name=kxed-test-image-hold- | xargs docker rm`。
 
@@ -485,6 +485,8 @@ cargo xtask services rounds --list
 | `task-sql-blackhole` | pg、mysql | 同上的 nextest 命令，筛选 `binary(storage_sql) & test(/^faults::blackhole_release::/)`；用例按轮次库容器的镜像自起专用库再加 iptables 黑洞，证明连接回池时探测失败的连接被丢弃，以及空闲连接回收与关池的优雅关闭不等服务端回包；后两条在 MySQL 上断言连接走 TLS，是 sqlx-core TLS 补丁的回归用例（见 [third_party](third_party/README.md#sqlx-core-090)） |
 | `seaorm` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-seaorm --features postgres,migration,testing --lib --test audit --test tenant -- --ignored`；mysql 与 tidb 为 `cargo test --locked -p kxed-plugin-seaorm --no-default-features --features mysql,migration,testing --lib --test audit --test tenant -- --ignored`，关掉默认的 `postgres` feature，否则 PostgreSQL 专属用例会拿 MySQL URL 运行；含语句期限用例、FencedTable 的 claim、commit 计数用例与 `migrate_serialized` 的并发迁移用例、`TestDatabase` 的隔离与删除、独立库上的 keyset 翻页与 `migrate fresh`、`#[tenant]` 实体的租户作用域（重建 `kxed_tenant_*` 三张表）；URL 的用户要有建库权限 |
 | `auth` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
+| `auth-sql-pause` | pg、mysql | `cargo test --locked -p kxed-plugin-auth --all-features --test outage_sql paused_ -- --ignored`；用例按轮次库容器的镜像自起专用库，`docker pause` 期间认证、签发、撤销与健康检查在 `operation_timeout`（1s）封顶内以 `Unavailable` 失败，已撤销的 token 不放行，unpause 后不重开连接池即恢复 |
+| `auth-sql-blackhole` | pg、mysql | 同上命令，筛选 `blackholed_`；在专用库容器的网络命名空间里用 iptables DROP 服务端口，判据同 `auth-sql-pause` |
 | `fly` | pg、mysql、tidb | `cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
 | `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `cargo test --locked -p kxed-plugin-search --all-features --lib <用例> -- --ignored --exact` |
 | `search-sync` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored`，tidb 另加 `--skip shared_database_sync_triggers`（不支持触发器）；`sync_processes` 的 kill_stop 与 partition 场景分别自建并删除 `kxed_search_proc` 与 `kxed_search_part` schema 或库，outage 场景另起一个专用数据库容器并在结束时删除，可与其他轮次并发，测试账户需要建 schema 或建库的权限 |

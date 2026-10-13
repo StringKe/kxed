@@ -1,5 +1,6 @@
 use super::bounds;
 use super::client::{task_id, Client, Visits};
+use super::ledger::Ledger;
 use crate::rooms_cluster::spawn::Cluster;
 use crate::support::idempotent::Keys;
 use anyhow::{bail, ensure, Result};
@@ -18,6 +19,7 @@ pub struct Run<'a> {
     pub client: Client,
     pub keys: Keys,
     pub visits: Visits,
+    pub ledger: Ledger,
     pub cluster: &'a mut Cluster,
 }
 

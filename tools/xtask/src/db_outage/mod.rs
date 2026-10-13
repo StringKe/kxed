@@ -1,15 +1,17 @@
-//! C4 数据源断连与恢复：真实 full-backend 进程以 `KXED_ENV=external` 连接本轮专用的数据源容器，
-//! 在 stop、pause 与黑洞三种故障下判定请求有界失败、readiness 按合同翻转、进程存活，
-//! 数据源回来后无需重启即恢复，故障前提交的持久 Task 各自恰好成功一次，session 计数不丢不重。
+//! C4 数据源断连与恢复：真实 full-backend 进程以 `KXED_ENV=external` 连接本轮专用的数据源容器，在 stop、pause 与黑洞下
+//! 判定请求有界失败、readiness 按合同翻转、进程存活；数据源回来后不重启即恢复，持久 Task 各自恰好成功一次，session 计数不丢不重，
+//! Cron 继续接纳且每个 occurrence 只有一个 Task，带 key 的 durable 发布按原 key 重发后每个订阅者恰好一行业务写入。
 
 mod bounds;
 mod client;
 mod docker;
+mod ledger;
 mod observe;
 mod outage;
 mod reconcile;
 mod recovery;
 mod run;
+mod wire;
 
 use crate::rooms_cluster::{session_key, spawn::Cluster};
 use crate::support::evidence::Evidence;
@@ -17,6 +19,7 @@ use crate::support::{self, idempotent::Keys, jwt::Signer, process::stop_cleanly}
 use anyhow::{anyhow, bail, Result};
 use client::{Client, Visits};
 use docker::{Container, Kind, Placement};
+use ledger::Ledger;
 use outage::Fault;
 use run::Run;
 use std::path::Path;
@@ -235,10 +238,12 @@ fn scenario(
         client: Client::new(&signer.operator()?),
         keys: Keys::new("db-outage")?,
         visits: Visits::default(),
+        ledger: Ledger::default(),
         cluster,
     };
     run.wait_readiness(200, Instant::now(), STARTUP)?;
     run.baseline()?;
+    run.start_ticks(STARTUP)?;
     let primary = if cell.tasks_on_sql {
         stores.sql
     } else {

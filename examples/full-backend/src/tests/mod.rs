@@ -1,4 +1,5 @@
 mod frame;
+mod ledger;
 mod local_keys;
 mod openapi;
 mod token;
@@ -201,6 +202,7 @@ const ID: &str = "00000000000000000000000000";
 fn operator_routes() -> Vec<(Method, String)> {
     vec![
         (Method::POST, "/audit".to_owned()),
+        (Method::GET, "/audit/probe".to_owned()),
         (Method::POST, "/compute".to_owned()),
         (Method::POST, "/jobs/1001".to_owned()),
         (Method::POST, "/tasks/sleep?ms=0".to_owned()),
@@ -209,6 +211,7 @@ fn operator_routes() -> Vec<(Method, String)> {
         (Method::GET, format!("/tasks/{ID}/result")),
         (Method::POST, "/cron/tick".to_owned()),
         (Method::DELETE, format!("/cron/{ID}")),
+        (Method::GET, format!("/cron/{ID}/runs")),
         (Method::GET, "/rooms/alpha".to_owned()),
         (Method::POST, "/rooms/alpha/score".to_owned()),
         (Method::POST, "/push/1001".to_owned()),
