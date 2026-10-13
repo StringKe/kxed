@@ -22,7 +22,9 @@ pub fn run_assertions(nodes: &mut ClusterNodes, shared_dir: &Path) -> Result<()>
     assert_forwarded_event(http_b(), &page_a)?;
     assert_forwarded_upload(http_b(), &page_a, shared_dir, 1)?;
     assert_forward_metrics(http_b())?;
-    assert_cluster_push_fanout(&page_b)?;
+    let mut socket_b = assert_cluster_push_fanout(&page_b)?;
+    super::publish::assert_cluster_publish(&mut socket_b)?;
+    drop(socket_b);
 
     process::send_sigkill(&nodes.process_a)?;
     let _ = nodes.process_a.wait();
@@ -200,7 +202,7 @@ fn assert_forward_metrics(port: u16) -> Result<()> {
 /// 证明 push 是真实跨进程扇出，而不是同进程投递或指标计数的间接证据：Node B 的
 /// page 在 mount 时订阅了 `cluster:broadcast`，Node A 上触发的 push 必须经 Fabric
 /// relay 到达 Node B 并投递到一条落在 Node B 上的真实 WebSocket 连接。
-fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
+fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<ws::WsClient> {
     let mut socket = ws::WsClient::connect(http_b(), "/_livecell")
         .context("connecting cluster smoke WebSocket to node B")?;
     let connect_message = format!(
@@ -244,7 +246,7 @@ fn assert_cluster_push_fanout(page_b: &MountedPage) -> Result<()> {
         pushed.contains("cluster-fanout-smoke"),
         "node B WebSocket frame did not carry the push marker: {pushed}"
     );
-    Ok(())
+    Ok(socket)
 }
 
 /// 扇出触发会让全集群 relay，匿名请求与跨站 GET 都不能触发它。

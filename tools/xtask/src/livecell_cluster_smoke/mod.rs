@@ -1,4 +1,5 @@
 mod assert;
+mod publish;
 mod remount;
 mod reply;
 mod spawn;
