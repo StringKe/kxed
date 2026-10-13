@@ -1,5 +1,5 @@
-use super::rounds::Target;
-use super::{Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE};
+use super::rounds::{Spec, Target};
+use super::{Kv, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE};
 
 /// 冻结、墙钟跳变与黑洞回池用例各自起停或暂停数据库容器，单独成轮；lib 里只有这几组用例读真实库变量。
 const TASK_SQL_FILTER: &str = "(binary(storage_sql) & !test(/pause_consistency/) & !test(/^server_clock::/) & !test(/^faults::blackhole_release::/) & !test(=process::worker::worker_entry)) | (kind(lib) & test(/^storage::sql::transaction::(tests|cancel_tests|settlement_tests|admission_tests)::/))";
@@ -17,6 +17,10 @@ const TASK_KV_TEST: &str = "test --locked -p kxed-task --features storage-redis 
 const REDIS_CLUSTER_NODES: &str = "redis-cluster-net redis-cluster-1 redis-cluster-2 redis-cluster-3 redis-cluster-4 redis-cluster-5 redis-cluster-6";
 const REDIS_SENTINEL_NODES: &str = "redis-sentinel-net redis-sentinel-master redis-sentinel-replica redis-sentinel-1 redis-sentinel-2 redis-sentinel-3";
 const REDIS_TOPOLOGY_TEST: &str = "test --locked -p kxed-plugin-redis --all-features --test topology -- --ignored --test-threads=1 --nocapture";
+/// `use_log` 是每进程只能设置一次的 `OnceLock`，这组用例必须一进程一用例，所以用 nextest 而不是 `cargo test`。
+const EVENT_DURABLE_NEXTEST: &str =
+    "nextest run --locked -p kxed --all-features --run-ignored only --test integration -E";
+const TASK_KV_UP: &str = "compose --profile task up --detach --wait task-redis task-valkey";
 
 #[derive(Debug, PartialEq)]
 pub(super) struct Step {
@@ -33,6 +37,12 @@ fn step(program: &'static str, args: &str) -> Step {
 
 fn cargo(args: &str) -> Step {
     step("cargo", args)
+}
+
+fn event_durable(filter: &str) -> Step {
+    let mut step = cargo(EVENT_DURABLE_NEXTEST);
+    step.args.push(filter.to_owned());
+    step
 }
 
 /// 命令与各 crate README、`CONTRIBUTING.md` 的轮次说明一致；ignored 用例只在这里被跑到。
@@ -99,6 +109,19 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test notify shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1")],
+        // 轮次同时设置 SQL 与 Redis 变量，按用例名选族；中断用例停掉轮次存储容器，单独一步串行跑，TiDB 没有容器变量不跑。
+        ("event-durable", Target::Sql(sql)) => {
+            let mut steps = vec![event_durable("test(/^durable_event::backends::sql::/) & !test(/::outage_/)")];
+            if sql != Sql::Tidb {
+                steps.push(event_durable("test(/^durable_event::backends::sql::outage_/)"));
+            }
+            steps
+        }
+        ("event-durable", Target::Kv(_)) => vec![
+            step("docker", TASK_KV_UP),
+            event_durable("test(/^durable_event::backends::redis::/) & !test(/::outage_/)"),
+            event_durable("test(/^durable_event::backends::redis::outage_/)"),
+        ],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features redis -- --ignored")],
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored")],
         ("security-shared", _) => vec![cargo("test --locked -p kxed-plugin-security --features redis --lib -- --ignored shared processes_share_one_handler_counter_in_redis")],
@@ -119,16 +142,25 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
 }
 
 /// 轮次自己拉起的拓扑容器在轮次结束后停掉，无论成败；共享服务由 verify-all 统一停。
-pub(super) fn teardown(name: &str) -> Vec<Step> {
-    match name {
-        "redis-cluster" => vec![step(
+pub(super) fn teardown(name: &str, target: Target) -> Vec<Step> {
+    match (name, target) {
+        ("redis-cluster", _) => vec![step(
             "docker",
             &format!("compose --profile redis-cluster stop {REDIS_CLUSTER_NODES}"),
         )],
-        "redis-sentinel" => vec![step(
+        ("redis-sentinel", _) => vec![step(
             "docker",
             &format!("compose --profile redis-sentinel stop {REDIS_SENTINEL_NODES}"),
         )],
+        // 中断用例被 nextest 超时杀掉时 Drop 不执行，容器会停在 stopped；对运行中的容器 docker start 没有副作用。
+        ("event-durable", Target::Sql(Sql::Pg)) => vec![step("docker", "start kxed-test-pg")],
+        ("event-durable", Target::Sql(Sql::Mysql)) => vec![step("docker", "start kxed-test-mysql")],
+        ("event-durable", Target::Kv(Kv::Redis)) => {
+            vec![step("docker", "start kxed-task-test-redis")]
+        }
+        ("event-durable", Target::Kv(Kv::Valkey)) => {
+            vec![step("docker", "start kxed-task-test-valkey")]
+        }
         _ => Vec::new(),
     }
 }
@@ -144,6 +176,20 @@ pub(super) fn required_images(name: &str, target: Target) -> &'static [&'static 
         ("task-sql-clock", _) => &[MYSQL_FAKETIME_IMAGE],
         _ => &[],
     }
+}
+
+/// 计划内全部轮次所需的本地镜像，按首次出现的顺序去重。
+pub(super) fn planned_images(plan: &[(&'static Spec, Target)]) -> Vec<&'static str> {
+    let mut images = Vec::new();
+    for image in plan
+        .iter()
+        .flat_map(|(spec, target)| required_images(spec.name, *target))
+    {
+        if !images.contains(image) {
+            images.push(*image);
+        }
+    }
+    images
 }
 
 /// 文档里抄写的轮次命令片段，键是识别副本的标志串：含标志串的文档代码必须包含对应的完整片段。

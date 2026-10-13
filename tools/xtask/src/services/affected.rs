@@ -79,6 +79,16 @@ pub(super) const TRIGGERS: &[(&str, &[&str])] = &[
     ("task-kv", &[TASK, FRED]),
     ("cache", &["plugins/cache/", REDIS, FRED]),
     (
+        "event-durable",
+        &[
+            "crates/kxed/src/assembly/durable_event/",
+            "crates/kxed/tests/integration/durable_event/",
+            TASK,
+            SQLX,
+            FRED,
+        ],
+    ),
+    (
         "upload-s3",
         &["plugins/object-store/", "plugins/livecell/plugin/", ENGINE],
     ),

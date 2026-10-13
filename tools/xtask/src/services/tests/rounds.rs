@@ -1,5 +1,5 @@
-use super::super::commands::steps;
-use super::super::rounds::{environment, planned_images, recorded_plan, Selection, Target};
+use super::super::commands::{planned_images, steps};
+use super::super::rounds::{environment, recorded_plan, Selection, Target};
 use super::super::{
     Secrets, Sql, FAKETIME_IMAGE, MYSQL_FAKETIME_IMAGE, NETFILTER_IMAGE, PG_FAKETIME_IMAGE, S3,
 };
@@ -32,7 +32,8 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
             "session-sql",
             "search-db",
             "search-sync",
-            "notify"
+            "notify",
+            "event-durable"
         ]
     );
     assert!(tidb.iter().all(|(_, backend)| *backend == "tidb"));
@@ -52,6 +53,7 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
         "redis",
         "security-shared",
         "plugin-stack",
+        "event-durable",
     ] {
         assert!(pg.contains(&name), "{name} must follow --sql pg: {pg:?}");
     }
@@ -92,10 +94,14 @@ fn verify_all_appends_the_profile_rounds_whatever_backends_are_chosen() {
 }
 
 #[test]
-fn a_kv_backend_selects_the_task_kv_and_cache_rounds() {
+fn a_kv_backend_selects_the_kv_rounds() {
     assert_eq!(
         planned(&["--kv", "valkey"]).unwrap(),
-        [("task-kv", "valkey"), ("cache", "valkey")]
+        [
+            ("task-kv", "valkey"),
+            ("cache", "valkey"),
+            ("event-durable", "valkey")
+        ]
     );
 }
 

@@ -59,7 +59,8 @@ fn markdown_selects_nothing_and_shared_paths_select_every_round() {
             "search-db",
             "search-sync",
             "notify",
-            "plugin-stack"
+            "plugin-stack",
+            "event-durable"
         ]
     );
 }
@@ -79,7 +80,8 @@ fn affected_rounds_follow_the_chosen_backends_or_their_first_one() {
             ("task-sql-pause", "pg"),
             ("task-sql-clock", "pg"),
             ("task-sql-blackhole", "pg"),
-            ("task-kv", "redis")
+            ("task-kv", "redis"),
+            ("event-durable", "pg")
         ]
     );
     assert!(unselected.is_empty());
@@ -89,7 +91,15 @@ fn affected_rounds_follow_the_chosen_backends_or_their_first_one() {
         .iter()
         .map(|(spec, target)| (spec.name, target.label()))
         .collect();
-    assert_eq!(labels, [("task-sql", "tidb"), ("task-kv", "valkey")]);
+    assert_eq!(
+        labels,
+        [
+            ("task-sql", "tidb"),
+            ("task-kv", "valkey"),
+            ("event-durable", "tidb"),
+            ("event-durable", "valkey")
+        ]
+    );
     let skipped: Vec<_> = unselected.iter().map(|spec| spec.name).collect();
     assert_eq!(
         skipped,

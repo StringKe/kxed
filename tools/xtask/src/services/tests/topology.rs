@@ -38,7 +38,7 @@ fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
             .skip_while(|arg| *arg != "--renew-anon-volumes")
             .skip(1)
             .collect();
-        let stop = teardown(name);
+        let stop = teardown(name, Target::Sql(Sql::Pg));
         assert_eq!(stop.len(), 1, "{name}");
         assert_eq!(
             &stop[0].args[..4],
@@ -52,7 +52,7 @@ fn topology_rounds_rebuild_their_profile_before_running_only_their_cases() {
         );
     }
     assert!(
-        teardown("task-sql").is_empty(),
+        teardown("task-sql", Target::Sql(Sql::Pg)).is_empty(),
         "shared services are stopped by verify-all"
     );
 }

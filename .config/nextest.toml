@@ -25,6 +25,11 @@ priority = 100
 filter = '(package(kxed) & binary(macro_ui)) | (package(kxed-plugin-seaorm) & binary(audit_ui))'
 slow-timeout = { period = "60s", terminate-after = 3 }
 
+# event-durable 的中断用例要等存储容器重启，MySQL 冷启动可达 20s。
+[[profile.default.overrides]]
+filter = 'package(kxed) & binary(integration) & test(/^durable_event::backends::/)'
+slow-timeout = { period = "30s", terminate-after = 3 }
+
 # 连真实 SQL 服务器的轮次用 `--profile sql`：nextest 每个用例一个进程，同库并发由 task-sql 组限制。
 # gate 的 SQLite 运行每个用例一个临时文件，不限并发。
 [profile.sql]

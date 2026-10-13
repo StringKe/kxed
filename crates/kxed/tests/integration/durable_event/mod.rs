@@ -1,6 +1,6 @@
 //! `#[on(E, durable)]` 经持久 Task 投递：事务回滚不留记录，未执行的 `Err` 按退避重试、`Settled` 直接进死信，
 //! 订阅者可以派生 Task，没有存储的 TaskPlugin 与不能加入事务的存储返回明确错误。多进程场景见 `processes`，
-//! 带 `.within` 的提交后派发见 `after_commit`。
+//! 带 `.within` 的提交后派发见 `after_commit`，同一组场景在真实库轮次的 Task 存储上见 `backends`。
 
 use kxed::prelude::*;
 use std::io::Write as _;
@@ -10,6 +10,7 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 mod after_commit;
+mod backends;
 #[cfg(feature = "seaorm-sqlite")]
 mod business_database;
 mod derived;
@@ -106,19 +107,44 @@ pub(super) fn sqlite_url(db: &FsPath) -> String {
     format!("sqlite://{}?mode=rwc", db.display())
 }
 
+/// Task 存储：缺省是临时 SQLite 文件；真实库轮次给出 URL，namespace 隔开共用同一个库的用例。
+#[derive(Clone, Debug)]
+pub(super) struct Storage {
+    pub(super) url: String,
+    pub(super) namespace: Option<String>,
+}
+
+impl Storage {
+    pub(super) fn sqlite(db: &FsPath) -> Self {
+        Self {
+            url: sqlite_url(db),
+            namespace: None,
+        }
+    }
+}
+
 pub(super) fn config(db: &FsPath, addr_file: Option<&FsPath>) -> ConfigLoader {
+    config_at(&Storage::sqlite(db), addr_file)
+}
+
+pub(super) fn config_at(storage: &Storage, addr_file: Option<&FsPath>) -> ConfigLoader {
     let mut loader = ConfigLoader::testing();
-    let url = sqlite_url(db);
+    let url = storage.url.as_str();
     for (path, value) in [
         ("server.http.bind", "127.0.0.1:0"),
         ("server.tcp.bind", "127.0.0.1:0"),
         ("server.udp.bind", "127.0.0.1:0"),
         ("fabric.cluster.bind", "127.0.0.1:0"),
         ("fabric.gossip.bind", "127.0.0.1:0"),
-        ("tasks.storage.url", url.as_str()),
+        ("tasks.storage.url", url),
         ("tasks.storage.lease_duration", "3s"),
     ] {
         loader = loader.with_override(path, value).expect("override");
+    }
+    if let Some(namespace) = &storage.namespace {
+        loader = loader
+            .with_override("tasks.storage.namespace", namespace.as_str())
+            .expect("namespace override");
     }
     if let Some(addr_file) = addr_file {
         let addr_file = addr_file.display().to_string();

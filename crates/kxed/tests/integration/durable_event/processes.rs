@@ -1,9 +1,10 @@
-//! 真实进程共享同一个 SQLite Task 存储：两个进程同时领取时每个订阅者只执行一次，
+//! 真实进程共享同一个 Task 存储（缺省 SQLite，`backends` 换成真实库）：两个进程同时领取时每个订阅者只执行一次，
 //! 执行中途被 SIGKILL 的投递在租期到期后由重启的进程完成，`.within` 提交后 `every_process` 订阅者在两个进程各执行一次。
 //! 子进程是本测试 binary 的 `node` 用例。
 
 use super::after_commit::{create_shipments, ship_routes, use_database};
-use super::{app_with, config, count, lines, park_ledger, use_log, wait_for, EVENT_LIMIT};
+use super::{app_with, config_at, count, lines, park_ledger, sqlite_url, use_log, wait_for};
+use super::{Storage, EVENT_LIMIT};
 use kxed::app::AddrFile;
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
@@ -12,6 +13,8 @@ use std::process::{Child, Command, Stdio};
 use std::time::Duration;
 
 const DB_ENV: &str = "KXED_TEST_DURABLE_DB";
+const STORAGE_ENV: &str = "KXED_TEST_DURABLE_STORAGE_URL";
+const NAMESPACE_ENV: &str = "KXED_TEST_DURABLE_NAMESPACE";
 const LOG_ENV: &str = "KXED_TEST_DURABLE_LOG";
 const ADDR_ENV: &str = "KXED_TEST_DURABLE_ADDR";
 const PARK_ENV: &str = "KXED_TEST_DURABLE_PARK";
@@ -27,9 +30,15 @@ async fn node() {
         park_ledger();
     }
     let db = PathBuf::from(env(DB_ENV));
-    use_database(&db);
+    use_database(&sqlite_url(&db), "shipments");
+    let storage = Storage {
+        url: env(STORAGE_ENV)
+            .into_string()
+            .expect("storage URL is UTF-8"),
+        namespace: std::env::var(NAMESPACE_ENV).ok(),
+    };
     let addr_file = PathBuf::from(env(ADDR_ENV));
-    let mut loader = config(&db, Some(&addr_file));
+    let mut loader = config_at(&storage, Some(&addr_file));
     if let Some(seed) = std::env::var_os(SEEDS_ENV) {
         let seed = seed.into_string().expect("seed address is UTF-8");
         loader = loader
@@ -60,16 +69,31 @@ impl Drop for Node {
     }
 }
 
-struct Shared {
+pub(super) struct Shared {
     directory: tempfile::TempDir,
     log: PathBuf,
+    storage: Storage,
 }
 
 impl Shared {
     fn new() -> Self {
         let directory = tempfile::tempdir().expect("tempdir");
+        let storage = Storage::sqlite(&directory.path().join("tasks.sqlite"));
+        Self::with(directory, storage)
+    }
+
+    /// 子进程共用 `storage`；SQLite 文件仍在临时目录里，只承载 `/ship` 的业务表。
+    pub(super) fn on(storage: Storage) -> Self {
+        Self::with(tempfile::tempdir().expect("tempdir"), storage)
+    }
+
+    fn with(directory: tempfile::TempDir, storage: Storage) -> Self {
         let log = directory.path().join("durable.log");
-        Self { directory, log }
+        Self {
+            directory,
+            log,
+            storage,
+        }
     }
 
     fn db(&self) -> PathBuf {
@@ -84,6 +108,7 @@ impl Shared {
         command
             .args(["--exact", NODE, "--ignored", "--nocapture"])
             .env(DB_ENV, self.db())
+            .env(STORAGE_ENV, &self.storage.url)
             .env(LOG_ENV, &self.log)
             .env(ADDR_ENV, &addr_file)
             .env(PARK_ENV, if park { "1" } else { "0" })
@@ -92,6 +117,9 @@ impl Shared {
             .stderr(output);
         if let Some(seed) = seed {
             command.env(SEEDS_ENV, seed.to_string());
+        }
+        if let Some(namespace) = &self.storage.namespace {
+            command.env(NAMESPACE_ENV, namespace);
         }
         let mut child = command.spawn().expect("spawn node");
         let addrs = tokio::time::timeout(EVENT_LIMIT, async {
@@ -138,7 +166,10 @@ async fn emit(node: &Node, from: u64, count: u64) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_processes_sharing_storage_run_each_durable_subscriber_once() {
-    let shared = Shared::new();
+    each_subscriber_runs_once(&Shared::new()).await;
+}
+
+pub(super) async fn each_subscriber_runs_once(shared: &Shared) {
     let first = shared.spawn("first", false, None).await;
     let second = shared.spawn("second", false, None).await;
     emit(&first, 0, 20).await;
@@ -160,7 +191,10 @@ async fn two_processes_sharing_storage_run_each_durable_subscriber_once() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_delivery_interrupted_by_a_crash_runs_after_restart() {
-    let shared = Shared::new();
+    crashed_delivery_runs_after_restart(&Shared::new()).await;
+}
+
+pub(super) async fn crashed_delivery_runs_after_restart(shared: &Shared) {
     let crashed = shared.spawn("crashed", true, None).await;
     emit(&crashed, 0, 1).await;
     wait_for(&shared.log, "the ledger starts and parks", |log| {
@@ -196,7 +230,7 @@ fn runners(log: &Path, kind: &str, n: u64) -> Vec<u32> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn every_process_subscribers_run_in_both_processes_after_a_within_commit() {
     let shared = Shared::new();
-    drop(create_shipments(&shared.db()).await);
+    drop(create_shipments(&sqlite_url(&shared.db()), "shipments").await);
     let first = shared.spawn("first", false, None).await;
     let second = shared.spawn("second", false, first.gossip).await;
     let both = BTreeSet::from([first.child.id(), second.child.id()]);

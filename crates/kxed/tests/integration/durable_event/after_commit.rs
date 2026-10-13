@@ -4,13 +4,19 @@
 use super::lossy_store::LossyStore;
 use super::{app, count, record, sqlite_url, use_log, wait_for, EVENT_LIMIT};
 use kxed::prelude::*;
-use sea_orm::{ConnectionTrait, DbBackend, Statement, Value};
-use std::path::{Path as FsPath, PathBuf};
+use sea_orm::{ConnectionTrait, Statement};
+use std::path::Path as FsPath;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-static DATABASE: OnceLock<PathBuf> = OnceLock::new();
+/// 业务表所在的库与表名；真实库轮次里多个用例共用一个库，表名各带自己的后缀。
+struct Business {
+    url: String,
+    table: String,
+}
+
+static DATABASE: OnceLock<Business> = OnceLock::new();
 
 #[event]
 pub struct Shipped {
@@ -37,48 +43,56 @@ async fn shipped_everywhere(event: Shipped) {
     record(seen, event.n);
 }
 
-/// 订阅者另开连接读业务行：读得到说明它在事务提交之后执行。
+fn business() -> &'static Business {
+    DATABASE.get().expect("business database is configured")
+}
+
+/// 订阅者另开连接读业务行：读得到说明它在事务提交之后执行。`n` 是整数，直接写进语句，不必区分各库的占位符。
 async fn visible(n: u64) -> bool {
-    connect()
+    let connection = connect().await;
+    let backend = connection.get_database_backend();
+    let sql = format!("SELECT n FROM {} WHERE n = {n}", business().table);
+    let row = connection
+        .query_one_raw(Statement::from_string(backend, sql))
         .await
-        .query_one_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "SELECT n FROM shipments WHERE n = ?",
-            [Value::from(n as i64)],
-        ))
-        .await
-        .expect("query")
-        .is_some()
+        .expect("query");
+    row.is_some()
 }
 
 async fn connect() -> sea_orm::DatabaseConnection {
-    let db = DATABASE.get().expect("database path is configured");
-    sea_orm::Database::connect(sqlite_url(db))
+    sea_orm::Database::connect(business().url.as_str())
         .await
         .expect("connect")
 }
 
-/// 订阅者与 `/ship` 读写 `db` 里的业务表；多进程场景里表由父进程建好，子进程只登记路径。
-pub(super) fn use_database(db: &FsPath) {
-    DATABASE
-        .set(db.to_path_buf())
-        .expect("database path is set once");
+/// 订阅者与 `/ship` 读写 `url` 库里的 `table`；多进程场景里表由父进程建好，子进程只登记。
+pub(super) fn use_database(url: &str, table: &str) {
+    let business = Business {
+        url: url.to_owned(),
+        table: table.to_owned(),
+    };
+    if DATABASE.set(business).is_err() {
+        panic!("business database is set once");
+    }
 }
 
-pub(super) async fn create_shipments(db: &FsPath) -> sea_orm::DatabaseConnection {
-    let connection = sea_orm::Database::connect(sqlite_url(db))
-        .await
-        .expect("connect");
+pub(super) async fn create_shipments(url: &str, table: &str) -> sea_orm::DatabaseConnection {
+    let connection = sea_orm::Database::connect(url).await.expect("connect");
     connection
-        .execute_unprepared("CREATE TABLE shipments (n INTEGER PRIMARY KEY)")
+        .execute_unprepared(&format!("CREATE TABLE {table} (n BIGINT PRIMARY KEY)"))
         .await
         .expect("create table");
     connection
 }
 
+/// 登记并建表，返回开事务用的连接。
+pub(super) async fn shipments_at(url: &str, table: &str) -> sea_orm::DatabaseConnection {
+    use_database(url, table);
+    create_shipments(url, table).await
+}
+
 async fn shipments(db: &FsPath) -> sea_orm::DatabaseConnection {
-    use_database(db);
-    create_shipments(db).await
+    shipments_at(&sqlite_url(db), "shipments").await
 }
 
 /// `POST /ship/{n}` 在一个事务里写业务行并 `.within` 发出 `Shipped`；`POST /ship-now/{n}` 不带事务立即发出。
@@ -101,15 +115,9 @@ async fn ship_now(ctx: AppCtx, Path(n): Path<u64>) -> std::result::Result<&'stat
     Ok("shipped")
 }
 
-async fn insert(transaction: &sea_orm::DatabaseTransaction, n: u64) {
-    transaction
-        .execute_raw(Statement::from_sql_and_values(
-            DbBackend::Sqlite,
-            "INSERT INTO shipments (n) VALUES (?)",
-            [Value::from(n as i64)],
-        ))
-        .await
-        .expect("insert");
+pub(super) async fn insert(transaction: &sea_orm::DatabaseTransaction, n: u64) {
+    let sql = format!("INSERT INTO {} (n) VALUES ({n})", business().table);
+    transaction.execute_unprepared(&sql).await.expect("insert");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -120,12 +128,19 @@ async fn within_runs_every_subscriber_after_commit_and_never_after_rollback() {
     let db = directory.path().join("tasks.sqlite");
     let running = app(&db, None).start().await.expect("start");
     let connection = shipments(&db).await;
+    within_runs_after_commit_only(running.app(), &connection, &log).await;
+    running.shutdown().await.expect("shutdown");
+}
 
+/// 300 在回滚的事务里发布，301 在提交的事务里发布；`connection` 开在 Task 存储所在的库上。
+pub(super) async fn within_runs_after_commit_only(
+    app: &AppCtx,
+    connection: &sea_orm::DatabaseConnection,
+    log: &FsPath,
+) {
     let rolled_back = connection.begin_write().await.expect("begin");
     insert(&rolled_back, 300).await;
-    running
-        .app()
-        .emit(Shipped { n: 300 })
+    app.emit(Shipped { n: 300 })
         .within(&rolled_back)
         .await
         .expect("emit inside the transaction");
@@ -133,25 +148,19 @@ async fn within_runs_every_subscriber_after_commit_and_never_after_rollback() {
 
     let committed = connection.begin_write().await.expect("begin");
     insert(&committed, 301).await;
-    running
-        .app()
-        .emit(Shipped { n: 301 })
+    app.emit(Shipped { n: 301 })
         .within(&committed)
         .await
         .expect("emit inside the transaction");
     committed.commit().await.expect("commit");
 
     // 提交的那次已执行，说明回滚的那次早已轮到却不存在。
-    wait_for(&log, "both subscribers run after the commit", |log| {
+    wait_for(log, "both subscribers run after the commit", |log| {
         count(log, "visible", 301) == 1 && count(log, "everywhere-visible", 301) == 1
     })
     .await;
     for kind in ["missing", "everywhere-missing"] {
-        assert_eq!(
-            count(&log, kind, 301),
-            0,
-            "{kind}: it ran before the commit"
-        );
+        assert_eq!(count(log, kind, 301), 0, "{kind}: it ran before the commit");
     }
     for kind in [
         "visible",
@@ -159,9 +168,8 @@ async fn within_runs_every_subscriber_after_commit_and_never_after_rollback() {
         "everywhere-visible",
         "everywhere-missing",
     ] {
-        assert_eq!(count(&log, kind, 300), 0, "{kind}: it ran after a rollback");
+        assert_eq!(count(log, kind, 300), 0, "{kind}: it ran after a rollback");
     }
-    running.shutdown().await.expect("shutdown");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

@@ -1,4 +1,4 @@
-use super::commands::{required_images, steps, teardown};
+use super::commands::{planned_images, steps, teardown};
 use super::{affected, images, load_secrets, variables, Kv, Round, Secrets, Sql, S3};
 use crate::support::{self, evidence::StepRecord, evidence::Verdict};
 use anyhow::{bail, Result};
@@ -15,6 +15,13 @@ const SQL: &[Target] = &[
 const PG_MYSQL: &[Target] = &[Target::Sql(Sql::Pg), Target::Sql(Sql::Mysql)];
 const PG: &[Target] = &[Target::Sql(Sql::Pg)];
 const KV: &[Target] = &[Target::Kv(Kv::Redis), Target::Kv(Kv::Valkey)];
+const SQL_KV: &[Target] = &[
+    Target::Sql(Sql::Pg),
+    Target::Sql(Sql::Mysql),
+    Target::Sql(Sql::Tidb),
+    Target::Kv(Kv::Redis),
+    Target::Kv(Kv::Valkey),
+];
 const OBJECT_STORE: &[Target] = &[Target::S3(S3::Rustfs)];
 pub(crate) const IMAGE_BUILD: &str =
     "docker compose --profile tools build netfilter valkey-faketime postgres-faketime mysql-faketime";
@@ -68,6 +75,7 @@ pub(super) const ROUNDS: &[Spec] = &[
     spec("plugin-stack", PG, true),
     spec("task-kv", KV, true),
     spec("cache", KV, true),
+    spec("event-durable", SQL_KV, true),
     spec("upload-s3", OBJECT_STORE, true),
     spec("search-engines", PG, false),
     spec("redis-cluster", PG, false),
@@ -188,20 +196,6 @@ pub(super) fn environment(target: Target, secrets: &Secrets) -> Vec<(&'static st
     variables(&round, secrets)
 }
 
-/// 计划内全部轮次所需的本地镜像，按首次出现的顺序去重。
-pub(super) fn planned_images(plan: &[(&'static Spec, Target)]) -> Vec<&'static str> {
-    let mut images = Vec::new();
-    for image in plan
-        .iter()
-        .flat_map(|(spec, target)| required_images(spec.name, *target))
-    {
-        if !images.contains(image) {
-            images.push(*image);
-        }
-    }
-    images
-}
-
 pub(super) fn run(args: Vec<String>) -> Result<()> {
     let selection = Selection::parse(args)?;
     if let Some(rev) = &selection.affected {
@@ -299,7 +293,7 @@ fn execute(plan: &[(&'static Spec, Target)]) -> Result<Vec<StepRecord>> {
                 break;
             }
         }
-        for step in teardown(spec.name) {
+        for step in teardown(spec.name, *target) {
             let stopped = support::run(
                 Command::new(step.program)
                     .current_dir(&root)
