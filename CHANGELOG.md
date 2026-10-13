@@ -443,6 +443,7 @@
 - `#[derive(ConfigSection)]` 把 secret 字段的 `#[serde(alias)]` 一并登记，`config show` 对按别名写的值显示 `<redacted>`；`#[arg]` 的 `conflicts_with`、`requires` 写错目标字段时，报错点出所写的属性。
 - fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `kxed-fly-tenant seed` 写入，服务进程启动不再写账户。
 - `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
+- `CachePlugin` 的后端选择与 Redis 无界 TTL 判定移进 `check_type_config`，经 `plugins_with` 或 `declare_plugin` 声明时 `config check` 预检与启动给出同一结论。
 - `require_role`、`require_permission` 与 `RequireAccess` 标 `#[must_use]`，handler 里漏写 `ctx.` 时编译给出警告并写明 handler 里的写法。
 - `MethodRoute` 误用的报错改为指向 prelude 的 `get`、`post` 与 `kxed::http::any`、`kxed::http::on`；顶层 `layer` 遇到 WebSocket 路由的启动错误同时点名 `App::ws` 与 `Router::ws`。
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次，由集成用例 `durable_event::identity_once` 计数核对。

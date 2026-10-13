@@ -78,8 +78,8 @@ impl Plugin for CachePlugin {
         Ok(crate::topology::process_local_use(choice.locality()))
     }
 
-    /// 共享 Redis 上不允许无界数据；缺连接池的报错也经这里，预检与启动同一结论。
-    fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
+    /// 共享 Redis 上不允许无界数据；缺连接池的报错也经这里。判定只读配置，按类型声明时预检也执行，与启动同一结论。
+    fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<CacheConfig>()?;
         let choice = choose(probe, config.backend)?;
         let unbounded = config.time_to_live.is_none() && config.time_to_idle.is_none();
@@ -164,7 +164,7 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
 
-/// 期限已由 [`Plugin::check_config`] 保证至少有一个。
+/// 期限已由 [`Plugin::check_type_config`] 保证至少有一个。
 #[cfg(feature = "redis")]
 fn redis_backend(
     pool: kxed_plugin_redis::RedisPool,

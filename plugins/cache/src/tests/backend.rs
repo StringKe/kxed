@@ -68,7 +68,7 @@ async fn the_default_memory_backend_fails_closed_in_an_unacknowledged_cluster() 
     );
 }
 
-/// 显式 `redis` 缺连接池时，`config check` 预检与启动给出同一条错误。
+/// 显式 `redis` 缺连接池时，按类型声明与注册实例的 `config check` 预检、启动三处给出同一条错误。
 #[tokio::test]
 async fn an_explicit_redis_backend_without_a_pool_fails_the_same_in_check_and_start() {
     let config = ConfigLoader::testing()
@@ -76,14 +76,18 @@ async fn an_explicit_redis_backend_without_a_pool_fails_the_same_in_check_and_st
         .unwrap()
         .load()
         .unwrap();
-    let checked = CachePlugin::new()
-        .check_config(&ProcessLocalProbe::new(config, Vec::new()))
-        .expect_err("the check must fail")
+    let probe = ProcessLocalProbe::new(config, Vec::new());
+    let checked = <CachePlugin as Plugin>::check_type_config(&probe)
+        .expect_err("the type-declared check must fail")
         .to_string();
     assert!(
         checked.contains("cache.backend = \"redis\" requires"),
         "{checked}"
     );
+    let instance = CachePlugin::new()
+        .check_config(&probe)
+        .expect_err("the instance check must fail");
+    assert_eq!(instance.to_string(), checked);
     let harness = PluginHarness::new()
         .config_override("cache.backend", "redis")
         .plugin(CachePlugin::new());
@@ -141,6 +145,39 @@ mod redis {
                 "{error}"
             );
         }
+    }
+
+    /// 共享 Redis 上的无界条目在按类型声明的预检里就被拒绝，启动给出同一条错误，不连接 Redis。
+    #[tokio::test]
+    async fn unbounded_redis_entries_fail_the_same_in_the_type_check_and_start() {
+        use kxed_core::plugin::{Plugin, PluginId, ProcessLocalProbe};
+        let url = "redis://127.0.0.1:1";
+        let config = kxed_core::ConfigLoader::testing()
+            .with_override("cache.backend", "redis")
+            .unwrap()
+            .with_override("redis.url", url)
+            .unwrap()
+            .with_override("cache.time_to_live", serde_json::Value::Null)
+            .unwrap()
+            .load()
+            .unwrap();
+        let probe = ProcessLocalProbe::new(config, vec![PluginId::of::<RedisPlugin>()]);
+        let checked = <CachePlugin as Plugin>::check_type_config(&probe)
+            .expect_err("unbounded entries must be rejected")
+            .to_string();
+        assert!(checked.contains("cache.time_to_live"), "{checked}");
+        let error = PluginHarness::new()
+            .config_override("redis.url", url)
+            .config_override("cache.backend", "redis")
+            .config_override("cache.time_to_live", serde_json::Value::Null)
+            .plugin(RedisPlugin::new())
+            .plugin(CachePlugin::new())
+            .boot()
+            .await
+            .err()
+            .expect("must fail closed");
+        assert!(error.is_configuration(), "{error}");
+        assert!(error.to_string().contains(&checked), "{error}\n{checked}");
     }
 
     /// 有连接池时只有显式 `redis` 选中共享 cache，缺省仍在进程内。
