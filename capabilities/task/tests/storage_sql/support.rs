@@ -3,7 +3,7 @@ use kxed_core::audit::{Actor, ActorIdKind};
 use kxed_task::storage::{SqlTaskStore, StoredTaskType, TaskAdmission, TaskClaim};
 use kxed_task::TaskId;
 use sea_orm::sqlx::sqlite::{SqliteJournalMode, SqliteSynchronous};
-use sea_orm::{ConnectOptions, Database, DatabaseConnection};
+use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend};
 use std::time::Duration;
 
 static MIGRATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -91,6 +91,117 @@ pub async fn connect(url: &str) -> DatabaseConnection {
                 .synchronous(SqliteSynchronous::Full)
         });
     Database::connect(options).await.unwrap()
+}
+
+/// 同一服务器上的临时库或 PostgreSQL schema，用例中途 panic 也会删掉它；Drop 不能 await，所以另起线程与 runtime 执行 DROP。
+pub struct TemporaryDatabase {
+    pub name: String,
+    pub url: String,
+    admin: String,
+    schema: bool,
+}
+
+impl TemporaryDatabase {
+    /// 新建一个库，`url` 是把库名换成它的连接地址。
+    pub async fn database(admin: &DatabaseConnection, admin_url: &str, prefix: &str) -> Self {
+        Self::create(admin, admin_url, prefix, false).await
+    }
+
+    /// 新建一个 PostgreSQL schema，用 [`TemporaryDatabase::connect`] 连接，search_path 指向它。
+    pub async fn schema(admin: &DatabaseConnection, admin_url: &str, prefix: &str) -> Self {
+        Self::create(admin, admin_url, prefix, true).await
+    }
+
+    async fn create(
+        admin: &DatabaseConnection,
+        admin_url: &str,
+        prefix: &str,
+        schema: bool,
+    ) -> Self {
+        let name = format!("{prefix}_{}", uuid::Uuid::new_v4().simple());
+        let kind = if schema { "SCHEMA" } else { "DATABASE" };
+        admin
+            .execute_unprepared(&format!("CREATE {kind} {name}"))
+            .await
+            .unwrap();
+        Self {
+            url: if schema {
+                admin_url.to_owned()
+            } else {
+                database_url(admin_url, &name)
+            },
+            admin: admin_url.to_owned(),
+            name,
+            schema,
+        }
+    }
+
+    pub async fn connect(&self) -> DatabaseConnection {
+        if !self.schema {
+            return connect(&self.url).await;
+        }
+        let mut options = ConnectOptions::new(self.url.clone());
+        options
+            .max_connections(4)
+            .sqlx_logging(false)
+            .set_schema_search_path(self.name.clone());
+        Database::connect(options).await.unwrap()
+    }
+}
+
+fn drop_statement(name: &str, schema: bool, backend: DbBackend) -> String {
+    match (schema, backend) {
+        (true, _) => format!("DROP SCHEMA IF EXISTS {name} CASCADE"),
+        // PostgreSQL 的后端进程在连接池关闭后才退出，`FORCE` 免得 DROP 撞上尚未退出的会话。
+        (false, DbBackend::Postgres) => format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"),
+        (false, _) => format!("DROP DATABASE IF EXISTS {name}"),
+    }
+}
+
+impl Drop for TemporaryDatabase {
+    fn drop(&mut self) {
+        let (admin, name, schema) = (self.admin.clone(), self.name.clone(), self.schema);
+        let dropped = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let drop_database = async {
+                let database = connect(&admin).await;
+                let statement = drop_statement(&name, schema, database.get_database_backend());
+                let dropped = database.execute_unprepared(&statement).await.is_ok();
+                database.close().await.is_ok() && dropped
+            };
+            let settle = kxed_core::testing::STORAGE_SETTLE;
+            runtime.block_on(async {
+                tokio::time::timeout(settle, drop_database)
+                    .await
+                    .unwrap_or(false)
+            })
+        })
+        .join();
+        let dropped = matches!(dropped, Ok(true));
+        if std::thread::panicking() {
+            if !dropped {
+                eprintln!("could not drop the temporary database {}", self.name);
+            }
+        } else {
+            assert!(dropped, "drop the temporary database {}", self.name);
+        }
+    }
+}
+
+/// 把 URL 的库名换成同一服务器上的另一个库，凭据、主机与查询参数不变。
+fn database_url(url: &str, name: &str) -> String {
+    let (base, query) = match url.split_once('?') {
+        Some((base, query)) => (base, format!("?{query}")),
+        None => (url, String::new()),
+    };
+    let authority = base.find("://").map_or(0, |index| index + 3);
+    let path = base[authority..]
+        .find('/')
+        .map_or(base.len(), |index| authority + index);
+    format!("{}/{name}{query}", &base[..path])
 }
 
 pub fn declaration() -> StoredTaskType {

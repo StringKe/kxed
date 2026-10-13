@@ -1,5 +1,5 @@
 use super::service_support::{settings, settled, Probe, ProbeState};
-use super::support::{connect, row_lock_fixture, DatabaseFixture};
+use super::support::{connect, row_lock_fixture, DatabaseFixture, TemporaryDatabase};
 use kxed_core::audit::ActorIdKind;
 use kxed_core::plugin::PluginManager;
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
@@ -7,7 +7,7 @@ use kxed_task::storage::{BeginWrite, SqlTaskStore, TaskStore, TaskStoreError};
 use kxed_task::{
     CancellationToken, TaskOptionsError, TaskOutcome, TaskService, TaskSettings, TaskSubmitError,
 };
-use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend};
+use sea_orm::{ConnectionTrait, DatabaseConnection};
 use std::sync::Arc;
 
 struct Outbox {
@@ -141,79 +141,13 @@ async fn a_second_pool_on_the_task_storage_database_joins_the_transaction() {
     host.service.shutdown().await.unwrap();
 }
 
-/// 同一服务器上的临时库；用例中途 panic 也会删掉它，Drop 不能 await，所以另起线程与 runtime 执行 DROP。
-struct SiblingDatabase {
-    name: String,
-    url: String,
-    admin: String,
-}
-
-impl SiblingDatabase {
-    async fn create(fixture: &DatabaseFixture) -> Self {
-        let name = format!("kxed_task_wrong_db_{}", uuid::Uuid::new_v4().simple());
-        fixture
-            .database
-            .execute_unprepared(&format!("CREATE DATABASE {name}"))
-            .await
-            .unwrap();
-        Self {
-            url: sibling_url(&fixture.url, &name),
-            admin: fixture.url.clone(),
-            name,
-        }
-    }
-}
-
-impl Drop for SiblingDatabase {
-    fn drop(&mut self) {
-        let (admin, name) = (self.admin.clone(), self.name.clone());
-        let dropped = std::thread::spawn(move || {
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .unwrap();
-            let drop_database = async {
-                let database = connect(&admin).await;
-                // PostgreSQL 的后端进程在连接池关闭后才退出，`FORCE` 免得 DROP 撞上尚未退出的会话。
-                let force = match database.get_database_backend() {
-                    DbBackend::Postgres => " WITH (FORCE)",
-                    _ => "",
-                };
-                let sql = format!("DROP DATABASE IF EXISTS {name}{force}");
-                database.execute_unprepared(&sql).await.is_ok()
-            };
-            runtime.block_on(async {
-                tokio::time::timeout(kxed_core::testing::STORAGE_SETTLE, drop_database)
-                    .await
-                    .unwrap_or(false)
-            })
-        })
-        .join();
-        let dropped = matches!(dropped, Ok(true));
-        if std::thread::panicking() {
-            if !dropped {
-                eprintln!("could not drop the temporary database {}", self.name);
-            }
-        } else {
-            assert!(dropped, "drop the temporary database {}", self.name);
-        }
-    }
-}
-
-/// 把 URL 的库名换成同一服务器上的另一个库，凭据、主机与查询参数不变。
-fn sibling_url(url: &str, database: &str) -> String {
-    let authority = url.find("://").unwrap() + 3;
-    let start = authority + url[authority..].find('/').unwrap() + 1;
-    let end = url[start..].find('?').map_or(url.len(), |end| start + end);
-    format!("{}{database}{}", &url[..start], &url[end..])
-}
-
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_DATABASE_URL (PostgreSQL, MySQL or TiDB)"]
 async fn a_transaction_on_another_database_of_the_same_server_is_a_settled_wrong_database_error() {
     let fixture = row_lock_fixture().await;
-    let sibling = SiblingDatabase::create(&fixture).await;
-    let business = connect(&sibling.url).await;
+    let sibling =
+        TemporaryDatabase::database(&fixture.database, &fixture.url, "kxed_task_wrong_db").await;
+    let business = sibling.connect().await;
     let host = outbox(&fixture).await;
     let missing = submit_within(&host, &business).await;
     // 另一个库里也有 Task 表时插入本会成功，只能靠库身份比较拦下。

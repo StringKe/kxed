@@ -1,8 +1,10 @@
-use super::support::{admission, claim, connect, DatabaseFixture, DATABASE_SLOTS};
+use super::support::{
+    admission, claim, connect, DatabaseFixture, TemporaryDatabase, DATABASE_SLOTS,
+};
 use kxed_core::audit::Actor;
 use kxed_task::storage::{TaskClaim, TaskStore};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
-use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, DbBackend};
+use sea_orm::{ConnectionTrait, DatabaseConnection, DbBackend};
 use std::time::Duration;
 
 mod cron;
@@ -113,10 +115,10 @@ async fn probe(fixture: &DatabaseFixture, table: &'static str, key: &'static str
     );
 }
 
-/// 改动表结构的用例使用独立的库或 schema，不影响共享测试库上的并发用例。
+/// 改动表结构的用例使用独立的库或 schema，不影响共享测试库上的并发用例；用例中途 panic 时由 `TemporaryDatabase` 删掉它。
 struct Isolated {
     database: DatabaseConnection,
-    cleanup: Option<(DatabaseConnection, String)>,
+    _temporary: Option<TemporaryDatabase>,
     _directory: tempfile::TempDir,
     _slot: tokio::sync::SemaphorePermit<'static>,
 }
@@ -131,66 +133,30 @@ impl Isolated {
         );
         let url = std::env::var("KXED_TEST_TASK_DATABASE_URL").unwrap_or_else(|_| sqlite.clone());
         let admin = connect(&url).await;
-        let name = format!("kxed_audit_{}", uuid::Uuid::new_v4().simple());
-        let (database, cleanup) = match admin.get_database_backend() {
+        let temporary = match admin.get_database_backend() {
             DbBackend::Postgres => {
-                admin
-                    .execute_unprepared(&format!("CREATE SCHEMA {name}"))
-                    .await
-                    .unwrap();
-                let mut options = ConnectOptions::new(url);
-                options
-                    .max_connections(4)
-                    .sqlx_logging(false)
-                    .set_schema_search_path(name.clone());
-                let database = Database::connect(options).await.unwrap();
-                (database, format!("DROP SCHEMA {name} CASCADE"))
+                Some(TemporaryDatabase::schema(&admin, &url, "kxed_audit").await)
             }
-            DbBackend::MySql => {
-                admin
-                    .execute_unprepared(&format!("CREATE DATABASE {name}"))
-                    .await
-                    .unwrap();
-                let database = connect(&with_database(&url, &name)).await;
-                (database, format!("DROP DATABASE {name}"))
-            }
-            _ => {
-                admin.close().await.unwrap();
-                return Self {
-                    database: connect(&sqlite).await,
-                    cleanup: None,
-                    _directory: directory,
-                    _slot: slot,
-                };
-            }
+            DbBackend::MySql => Some(TemporaryDatabase::database(&admin, &url, "kxed_audit").await),
+            _ => None,
+        };
+        admin.close().await.unwrap();
+        let database = match &temporary {
+            Some(temporary) => temporary.connect().await,
+            None => connect(&sqlite).await,
         };
         Self {
             database,
-            cleanup: Some((admin, cleanup)),
+            _temporary: temporary,
             _directory: directory,
             _slot: slot,
         }
     }
 
+    /// 先关掉连接池再删库，DROP 不必等用例的会话退出。
     async fn close(self) {
         self.database.close().await.unwrap();
-        if let Some((admin, statement)) = self.cleanup {
-            admin.execute_unprepared(&statement).await.unwrap();
-            admin.close().await.unwrap();
-        }
     }
-}
-
-fn with_database(url: &str, name: &str) -> String {
-    let (base, query) = match url.split_once('?') {
-        Some((base, query)) => (base, format!("?{query}")),
-        None => (url, String::new()),
-    };
-    let authority = base.find("://").map_or(0, |index| index + 3);
-    let path = base[authority..]
-        .find('/')
-        .map_or(base.len(), |index| authority + index);
-    format!("{}/{name}{query}", &base[..path])
 }
 
 #[tokio::test]
