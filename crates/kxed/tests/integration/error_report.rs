@@ -1,4 +1,4 @@
-//! `App::report_errors`：5xx、handler panic、进入死信的 Task 与失败的 Event 订阅者各产生一条事件，
+//! `App::report_errors`：5xx、handler panic、失败结算的 Task 与失败的 Event 订阅者各产生一条事件，
 //! `dont_report` 按 code 过滤，`report_sample` 越界时预检与启动给出同一结论。
 
 use crate::transport_limits::{http_get, split_response};
@@ -12,7 +12,8 @@ use tokio::sync::mpsc;
 #[derive(Serialize, Deserialize)]
 struct ErrorReportDoomed;
 
-#[task(max_input = 64, max_result = 64, dead_letter, retry = "none")]
+// 不声明 dead_letter：同一测试 binary 里用进程内 Task 存储的 harness 会安装全部声明，死信要求持久存储。
+#[task(max_input = 64, max_result = 64, retry = "none")]
 impl NormalTask for ErrorReportDoomed {
     async fn run(self, _: &TaskCtx) -> Result<(), String> {
         Err("always fails".to_owned())
@@ -119,16 +120,16 @@ async fn server_errors_and_handler_panics_are_reported_once_each() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_dead_lettered_task_and_a_failing_subscriber_are_reported() {
+async fn a_failed_task_and_a_failing_subscriber_are_reported() {
     let (sender, mut events) = mpsc::unbounded_channel();
     let running = reporting_app(sender).start().await.expect("start");
     let _handle = running.submit(ErrorReportDoomed).await.expect("submit");
-    let dead = next(&mut events).await;
+    let failed_task = next(&mut events).await;
     assert_eq!(
-        dead.source,
+        failed_task.source,
         ErrorSource::Task {
             name: <ErrorReportDoomed as TaskSpec>::NAME.to_owned(),
-            status: "dead",
+            status: "failed",
         }
     );
 
