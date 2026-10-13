@@ -227,7 +227,7 @@ impl Router {
         if self.layers.is_empty() {
             None
         } else if !self.ws.is_empty() {
-            Some("Router::layer is written on the top level and WebSocket routes are registered there, and a layer never runs on a WebSocket route; move the HTTP routes and the layer into router.group(\"\", ..) and check access in the WebSocket handler".to_owned())
+            Some("Router::layer is written on the top level and WebSocket routes are registered there with App::ws or Router::ws, and a layer never runs on a WebSocket route; move the HTTP routes and the layer into router.group(\"\", ..) and check access in the WebSocket handler".to_owned())
         } else if !self.inner.has_routes() {
             Some("Router::layer is written on the top level but no HTTP routes are registered; add routes or remove the layer".to_owned())
         } else {

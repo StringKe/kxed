@@ -24,7 +24,7 @@ pub struct MethodRoute {
 /// [`Router::route`](crate::http::Router::route) 的路由参数，只有 [`MethodRoute`] 实现它；把 axum 的 `MethodRouter` 传进来时，编译报错直接写出改法。
 #[diagnostic::on_unimplemented(
     message = "`Router::route` takes a kxed `MethodRoute`, not `{Self}`",
-    label = "build this route with `get`, `post`, `any` or `on` from `kxed::prelude`",
+    label = "build this route with `get` or `post` from `kxed::prelude`, or `kxed::http::any` or `kxed::http::on`",
     note = "`kxed::axum::routing::get` builds an axum `MethodRouter`; use `kxed::prelude::get` instead, or wrap an existing axum route as `kxed::http::MethodRoute::from_axum(route)`"
 )]
 pub trait IntoMethodRoute {

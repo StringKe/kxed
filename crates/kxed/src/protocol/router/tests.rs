@@ -117,7 +117,7 @@ fn a_top_level_layer_refuses_websocket_routes_and_an_empty_table() {
         .get("/plain", || async { "plain" })
         .layer(from_fn(deny));
     let error = router.top_level_layer_error().expect("WebSocket route");
-    assert!(error.contains("WebSocket"), "{error}");
+    assert!(error.contains("App::ws or Router::ws"), "{error}");
 
     let mut grouped = Router::new();
     grouped

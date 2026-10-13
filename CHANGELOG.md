@@ -443,6 +443,8 @@
 - `#[derive(ConfigSection)]` 把 secret 字段的 `#[serde(alias)]` 一并登记，`config show` 对按别名写的值显示 `<redacted>`；`#[arg]` 的 `conflicts_with`、`requires` 写错目标字段时，报错点出所写的属性。
 - fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `kxed-fly-tenant seed` 写入，服务进程启动不再写账户。
 - `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
+- `require_role`、`require_permission` 与 `RequireAccess` 标 `#[must_use]`，handler 里漏写 `ctx.` 时编译给出警告并写明 handler 里的写法。
+- `MethodRoute` 误用的报错改为指向 prelude 的 `get`、`post` 与 `kxed::http::any`、`kxed::http::on`；顶层 `layer` 遇到 WebSocket 路由的启动错误同时点名 `App::ws` 与 `Router::ws`。
 - Event：同一次 `emit(..).within(&txn)` 的全部投递记录只在第一条之前比较一次库身份，有 N 个 durable 订阅者时调用方事务里的身份查询由 N + 1 次降为 1 次，由集成用例 `durable_event::identity_once` 计数核对。
 - Event：不带 `.key` 的 `emit(..).within(&txn)` 的幂等键由新事件 id 派生，接纳前不再在事务内读回同键记录，每条投递记录少一条 SELECT；调用方给出 `.key` 时照旧先读回，同一事务里重复发布仍只接纳一次。各后端的语句数见 [Task 存储的事务内接纳](capabilities/task/STORAGE.md#事务内接纳)。
 - Event：`every_process` 订阅里 emit 有 durable 订阅者的事件或带 `.within` 时，`EmitError::Submit(ForbiddenOrigin)` 的文本与 500 的错误日志改为说明是这次 emit 被拒，并给出改法（由发出原事件的代码 emit，或把该订阅改成缺省或 durable）；code 仍是 `task_forbidden_origin`。

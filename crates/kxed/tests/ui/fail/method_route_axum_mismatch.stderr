@@ -2,7 +2,7 @@ error[E0277]: `Router::route` takes a kxed `MethodRoute`, not `MethodRouter<_>`
   --> tests/ui/fail/method_route_axum_mismatch.rs:11:28
    |
 11 |     router.route("/notes", get(list));
-   |            -----           ^^^^^^^^^ build this route with `get`, `post`, `any` or `on` from `kxed::prelude`
+   |            -----           ^^^^^^^^^ build this route with `get` or `post` from `kxed::prelude`, or `kxed::http::any` or `kxed::http::on`
    |            |
    |            required by a bound introduced by this call
    |

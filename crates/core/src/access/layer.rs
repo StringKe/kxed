@@ -19,16 +19,19 @@ use tower::{Layer, Service};
 ///     .route("/users", axum::routing::get(|| async { "users" }))
 ///     .route_layer(require_role("admin"));
 /// ```
+#[must_use = "a route layer does nothing until passed to `.layer(..)`; inside a handler write `ctx.require_role(..).await?`"]
 pub fn require_role(role: impl Into<Arc<str>>) -> RequireAccess {
     RequireAccess(Arc::new(Requirement::Role(role.into())))
 }
 
 /// 要求当前身份带有 `permission`（按 [`Grants::has_permission`](super::Grants::has_permission) 匹配通配），失败的响应同 [`require_role`]。
+#[must_use = "a route layer does nothing until passed to `.layer(..)`; inside a handler write `ctx.require_permission(..).await?`"]
 pub fn require_permission(permission: impl Into<Arc<str>>) -> RequireAccess {
     RequireAccess(Arc::new(Requirement::Permission(permission.into())))
 }
 
 /// [`require_role`] 与 [`require_permission`] 返回的 layer。
+#[must_use = "a route layer does nothing until passed to `.layer(..)`"]
 #[derive(Clone, Debug)]
 pub struct RequireAccess(Arc<Requirement>);
 
