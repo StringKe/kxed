@@ -10,6 +10,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-13 本机第 49 轮 B 段 071d8120 完整 gate 与真实库轮次](2026-10-13-071d8120-r49-wave-b.md) | `071d8120`，工作区干净；含 C7、C2、C3、C4、C17、C6、C8、C9 共 8 个包 | `cargo xtask gate` 全部步骤 PASS（逐步 `--only` 运行），nextest 6035 个 PASS；`--affected c8478d41d` 选出的 21 个轮次按第一个后端运行全部 PASS，task-sql 系列四轮、seaorm、notify 另在 mysql 上 PASS；tidb、valkey 后端，release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机第 49 轮 A 段补集成 aeefa164 完整 gate 与真实库轮次](2026-10-13-aeefa164-r49-wave-a2.md) | `aeefa164`，工作区干净；含 C10 至 F49 共 8 个包与终检修复，msrv 至 test-build 在 `32caea72` 上运行 | `cargo xtask gate` 的 test 步先因 `cron_placement::foreign_records_merge_a_backlog_in_one_scan` 断言未随 F49 更新 FAIL，修正后续跑全部 PASS，nextest 5858 个 PASS；`--affected 6823b9cfd` 选出的 20 个轮次按第一个后端运行全部 PASS；mysql、tidb、valkey 后端，release、verify-all、reliability 未运行，UNKNOWN；复核 16 项的修正在 `6df422e6` 上重跑 clippy 与 `gate --from test`，nextest 5870 个 PASS，`auth` 与 `task-sql` 的 pg 轮次 PASS |
 | [2026-10-13 本机第 49 轮 A 段 33a6d170 完整 gate](2026-10-13-33a6d170-r49-wave-a.md) | `33a6d170`，工作区干净；含 C1（`1c794d75`、`1a1a3e01`）与 C5（`33a6d170`），A 段其余 8 个包未合入 | `cargo xtask gate` 全部步骤 PASS（前 8 步用 `--only` 逐个运行，其余用 `--from clippy`），nextest 5739 个 PASS；因 `Cargo.lock` 变化受影响的 20 个真实库轮次，release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机 bd0b060b 完整 gate 与 task-sql 轮次](2026-10-13-bd0b060b-gate.md) | `bd0b060b`，工作区干净 | `cargo xtask gate` 全部步骤 PASS；pg 与 mysql 的 task-sql 首次因测试服务没有启动 FAIL，启动后 354 个、348 个 PASS；TiDB 与冻结、时钟、回池轮次，release、verify-all、reliability 未运行，UNKNOWN |
