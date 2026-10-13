@@ -267,7 +267,7 @@ App::new().routes(|router| {
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
-身份与权限方法在任何上下文都是 async，写 `.await?`。HTTP 请求上 `require_identity` 直接返回准入时认证的身份，不访问认证存储，`grants` 与 `require_*` 对 token 身份每次读一次认证记录以取作用域，不再调用账户 validator；WebSocket 连接上每次调用复查身份，登出或撤销后返回 401，见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。收 `&AppCtx` 的业务辅助函数在两种上下文里得到同样的判定：
+身份与权限方法在任何上下文都是 async，写 `.await?`。HTTP 请求上 `require_identity` 直接返回准入时认证的身份，不访问认证存储，`grants` 与 `require_*` 对 token 身份每次读一次认证记录以取作用域，不再调用账户 validator；WebSocket 连接上的身份与权限方法会复查认证记录，登出或撤销后返回 401，见 [认证合同的撤销与活动](../AUTH.md#撤销与活动)。收 `&AppCtx` 的业务辅助函数在两种上下文里得到同样的判定：
 
 ```rust
 async fn me(ctx: &AppCtx) -> Result<String, AppErr> {
@@ -303,9 +303,7 @@ async fn place_order(
 
 它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值为空或不是可见 ASCII 时返回 400，加上作用域后超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。
 
-Task 与 Event 的键以 `(声明名字, key)` 为作用域，在全部调用者之间共享：同一个键的重发复用首个提交者的 Task 或事件，内容不同时返回 `IdempotencyConflict`。所以 `IdempotencyKeyHeader` 给客户端键加上调用方作用域，两个已登录用户发出相同的键得到两条记录；键按用户隔离，不按租户隔离。
-
-全部匿名请求共享同一个作用域，两个匿名客户端发出相同的键会命中同一条记录，所以匿名接口的客户端键要用随机 UUID 这类猜不到的值，需要隔离时先让调用方登录。键的格式、长度上限与认证存储故障时的 503 见 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等)。
+`IdempotencyKeyHeader` 给客户端键加上调用方作用域：已登录用户之间按用户隔离，全部匿名请求共享一个作用域，所以匿名接口的客户端键要用随机 UUID 这类猜不到的值，作用域格式与错误见 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等)。
 
 自己在 handler 里拼键交给 `.key(..)` 时，用同一个作用域：`.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`。
 

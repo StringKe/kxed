@@ -265,7 +265,7 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 
 `identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity, and the identity and permission methods above return 401 on them; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
-The identity and permission methods are async on every context, so write `.await?`. On an HTTP request `require_identity` returns the identity authenticated at admission without touching the authentication store, while `grants` and `require_*` read the authentication record once per call for a token identity to get its scope, without calling the account validator again; on a WebSocket connection every call checks the identity again and returns 401 after a sign-out or revocation, see [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动). A business helper that takes `&AppCtx` gets the same decision in both contexts:
+The identity and permission methods are async on every context, so write `.await?`. On an HTTP request `require_identity` returns the identity authenticated at admission without touching the authentication store, while `grants` and `require_*` read the authentication record once per call for a token identity to get its scope, without calling the account validator again; on a WebSocket connection the identity and permission methods check the authentication record again and return 401 after a sign-out or revocation, see [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动). A business helper that takes `&AppCtx` gets the same decision in both contexts:
 
 ```rust
 async fn me(ctx: &AppCtx) -> Result<String, AppErr> {
@@ -301,9 +301,7 @@ async fn place_order(
 
 It reads the `Idempotency-Key` request header: without the header it is `None`, which sets no key; an empty value or one that is not visible ASCII returns 400, a key longer than `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` after scoping returns 400 at `.await`, and both carry the code `task_invalid_idempotency_key`. An endpoint that requires a key declares the parameter as `IdempotencyKeyHeader`, and a missing header returns the same 400.
 
-Task and Event keys are scoped by `(declared name, key)` and shared by every caller: a resend with the same key reuses the first submitter's Task or event, and different content returns `IdempotencyConflict`. So `IdempotencyKeyHeader` puts the client key into a caller scope, and two signed-in users sending the same key get two records; keys are scoped per user, not per tenant.
-
-Every anonymous request shares one scope, so two anonymous clients sending the same key hit the same record; clients of an anonymous endpoint should send a value nobody can guess, such as a random UUID, and an endpoint that needs isolation signs the caller in first. The key format, the length bound and the 503 when the authentication store fails are in [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等).
+`IdempotencyKeyHeader` puts the client key into a caller scope: signed-in users are isolated per user and every anonymous request shares one scope, so clients of an anonymous endpoint should send a value nobody can guess, such as a random UUID; the scope format and errors are in [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等).
 
 When a handler builds its own key for `.key(..)`, use the same scope: `.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`.
 
