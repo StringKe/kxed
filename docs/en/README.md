@@ -77,7 +77,7 @@ Operations commands: the same binary runs one command and exits when given a sub
 | Fly | The standalone `kxed-livecell-fly` crate combining Resource, CRUD, relations, actions and accounts | [Application layer](../../plugins/livecell/fly/README.md) |
 | Plugin | Lifecycle, configuration, resource management and the HTTP pipeline | [Plugin guide](../PLUGIN.md) |
 
-Official integrations include Security, Session, Auth, Authz, Cache, Redis, SeaORM, Search, Object Store, Templates and I18n (localized messages for plain HTTP handlers). Optional features are off by default; once selected, the application registers the plugins it needs. Feature names and configuration entry points are listed in [Official plugins](../../plugins/README.md). Features go on the git dependency from the quick start; selecting a PostgreSQL or MySQL feature adds the patch table from [Dependency patches](#dependency-patches):
+Official integrations include Security, Session, Auth, Authz, Cache, Redis, SeaORM, Search, Notify (inbox and online push), Object Store, Templates and I18n (localized messages for plain HTTP handlers). Optional features are off by default; once selected, the application registers the plugins it needs. Feature names and configuration entry points are listed in [Official plugins](../../plugins/README.md). Features go on the git dependency from the quick start; selecting a PostgreSQL or MySQL feature adds the patch table from [Dependency patches](#dependency-patches):
 
 ```toml
 [dependencies]

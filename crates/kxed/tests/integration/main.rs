@@ -106,6 +106,13 @@ mod metrics_catalog;
 mod metrics_upkeep;
 #[cfg(feature = "multipart")]
 mod multipart_uploads;
+#[cfg(all(
+    feature = "notify",
+    feature = "seaorm-sqlite",
+    feature = "seaorm-migration",
+    feature = "testing"
+))]
+mod notify_push;
 #[cfg(all(feature = "multipart", feature = "object-store"))]
 mod object_store_uploads;
 mod official_plugins;

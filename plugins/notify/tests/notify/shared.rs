@@ -1,0 +1,97 @@
+//! 同一条主线在真实的 PostgreSQL、MySQL 或 TiDB 上：迁移往返、发送与分页、死信与重放、两个 relay 分工。
+//! `KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的测试库，开头会回滚并重建通知的三张表。
+
+use crate::support::{manual, outbox_rows, serving, until_async, FakePush, Paid, Reply};
+use kxed_core::{CursorQuery, Reject};
+use kxed_plugin_notify::{AppCtxNotify, NotifyRelay, NotifyStore, Recipient, MAX_REPLAY_ROWS};
+use kxed_plugin_seaorm::SeaOrmMigrations;
+use std::collections::HashSet;
+
+fn url() -> String {
+    std::env::var("KXED_TEST_NOTIFY_DATABASE_URL").expect(
+        "set KXED_TEST_NOTIFY_DATABASE_URL to a disposable PostgreSQL, MySQL or TiDB database",
+    )
+}
+
+/// 回滚再执行一次迁移：证明 `down` 可用，并让每次运行从空表开始。
+async fn reset(url: &str) {
+    let mut running = manual(url, &FakePush::new()).await;
+    let migrations = running.require_state::<SeaOrmMigrations>().unwrap();
+    assert_eq!(migrations.down(1).await.unwrap().len(), 1);
+    assert_eq!(migrations.up(None).await.unwrap().len(), 1);
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs KXED_TEST_NOTIFY_DATABASE_URL pointing at a disposable shared database"]
+async fn shared_database_contract() {
+    let url = url();
+    reset(&url).await;
+    let (alice, bob) = (Recipient::user("alice"), Recipient::user("bob"));
+
+    // 手动推进：站内信立即可读，推送的拒绝进死信，重放后送达。
+    let push = FakePush::new();
+    push.then(Reply::Reject(Reject::Encode));
+    let mut running = manual(&url, &push).await;
+    let ctx = running.app().clone();
+    let store = running.require_state::<NotifyStore>().unwrap();
+    let relay = running.require_state::<NotifyRelay>().unwrap();
+    let mut sent = Vec::new();
+    for invoice in 1..=3 {
+        sent.push(ctx.notify(&alice, Paid::both(invoice)).await.unwrap().id);
+    }
+    ctx.notify(&bob, Paid::database(9)).await.unwrap();
+
+    let query = |uri: &str| CursorQuery::from_uri(&uri.parse().unwrap()).unwrap();
+    let inbox = ctx.notifications(&alice);
+    let first = inbox.page(&query("/inbox?limit=2")).await.unwrap();
+    let ids: Vec<&str> = first.data.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(ids, [sent[2].as_str(), sent[1].as_str()]);
+    let rest = inbox
+        .page(&query(first.links.next.as_deref().unwrap()))
+        .await
+        .unwrap();
+    assert_eq!(rest.data.len(), 1);
+    assert!(rest.links.next.is_none());
+    assert!(inbox.mark_read(&sent[0]).await.unwrap());
+    assert_eq!(inbox.unread_count().await.unwrap(), 2);
+    assert_eq!(inbox.mark_all_read().await.unwrap(), 2);
+    assert_eq!(ctx.notifications(&bob).unread_count().await.unwrap(), 1);
+
+    let round = relay.run_once(&running.app_state()).await.unwrap();
+    assert_eq!(
+        (round.claimed, round.dead_lettered, round.delivered),
+        (3, 1, 2)
+    );
+    let status = store.status().await.unwrap();
+    assert_eq!((status[0].pending, status[0].dead_letters), (0, 1));
+    let replay = store.replay_dead_letters(None, MAX_REPLAY_ROWS).await;
+    assert_eq!((replay.replayed, replay.error), (1, None));
+    let again = relay.run_once(&running.app_state()).await.unwrap();
+    assert_eq!((again.claimed, again.delivered), (1, 1));
+    assert!(outbox_rows(&url).await.is_empty());
+    drop((store, relay));
+    running.shutdown().await.unwrap();
+
+    // 两个服务进程的后台 relay 共用这个库：每条只推一次。
+    const ROWS: u64 = 40;
+    let shared = FakePush::new();
+    let mut one = serving(&url, &shared).boot().await.unwrap();
+    let mut two = serving(&url, &shared).boot().await.unwrap();
+    let store = one.require_state::<NotifyStore>().unwrap();
+    let mut expected = HashSet::new();
+    for invoice in 0..ROWS {
+        expected.insert(store.notify(&bob, Paid::push(invoice)).await.unwrap().id);
+    }
+    until_async("both relays to drain the outbox", async || {
+        shared.seen().len() as u64 >= ROWS && outbox_rows(&url).await.is_empty()
+    })
+    .await;
+    let seen = shared.seen();
+    assert_eq!(seen.len() as u64, ROWS, "no row is pushed twice");
+    let ids: HashSet<String> = seen.into_iter().map(|(_, notice)| notice.id).collect();
+    assert_eq!(ids, expected);
+    drop(store);
+    one.shutdown().await.unwrap();
+    two.shutdown().await.unwrap();
+}

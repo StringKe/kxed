@@ -38,6 +38,7 @@ capability crates + kxed-core <- kxed
 kxed-core <- official and third-party plugins
 kxed-plugin-seaorm-macros <- kxed-plugin-seaorm
 kxed-core + kxed-plugin-seaorm <- kxed-plugin-search
+kxed-core + kxed-plugin-seaorm <- kxed-plugin-notify
 kxed-core + kxed-i18n <- kxed-plugin-i18n
 kxed-i18n <- kxed-livecell
 kxed-livecell <- kxed-livecell-sdui
@@ -96,6 +97,7 @@ plugins/                   optional facade feature 选入的官方 integration p
     locales/               内置的 en 与 zh-CN 校验文案，应用目录同名 key 覆盖
     src/                   I18nPlugin、i18n 配置段与 handler 参数 RequestLocale
     tests/                 配置、HTTP 协商与 lifecycle 的集成测试
+  notify/                  站内信、在线推送的 outbox relay、死信与运维命令
   object-store/            S3 兼容对象存储连接、typed config 与 lifecycle
   redis/                   Fred Redis/Valkey client
   seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列，以及迁移命令、JSON 列表分页、Seeder 与测试数据工具；macros/ 是 `#[audit]` 实体属性宏
@@ -196,6 +198,7 @@ crates/core/src/
   http_limit.rs            HttpBodyLimit：facade 注入的核心 HTTP 请求体上限，供 plugin 做启动期校验
   kind.rs                  跨 crate kind 识别 helper
   push_error.rs            PushError：AppCtxPush::push 的失败分类
+  push_spi/                按 uid 在线推送的 SPI：UserPush、UserNotice 与注入位 InstalledUserPush，host 实现在 facade 的 assembly/notify_push/
   topology.rs              ProcessTopology：本进程是否处于集群，只升不降，供进程内状态做 N>1 自诊断
   trace.rs                 TraceContext 跨进程 trace 上下文与 facade 注入的 current/instrument hook
   wire.rs                  Uid 与 Reject 投递基元
@@ -396,6 +399,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |
 | `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`OutboundErr` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、`i18n` typed config、handler 参数 `RequestLocale`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
+| `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入 |
 | `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL、分段读写与上传文件写入（`FilePartStore`，feature `multipart`） |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]` 与 `#[tenant]` |
@@ -412,7 +416,9 @@ facade feature `livecell` 选择 host adapter 与 runtime，`livecell-sdui` 隐�
 
 `engine/src/runtime/` 按 mount、dispatch、session 和输出渲染组织组件生命周期，`publish/` 拥有服务端消息到订阅页 `info` 的排队与渲染。`plugin/src/forward/` 中 `wire/` 拥有转发编码，`stream/` 拥有流式响应，`socket/` 拥有 WebSocket 转发与消息序列；`plugin/src/fly/` 拥有账户 HTTP、session 与身份接线。SDUI 的 `schema/theme/fields/` 和 `schema/theme/table/` 分别归集字段与表格主题，`account/` 只包含呈现组件。Fly 的 `panel/` 负责应用注册与入口权限，`account/` 定义 service 契约，`assets/` 拥有后台主题；`resource/pages/` 拥有 CRUD 页面，`plugins/livecell/fly/src/resource/contract.rs` 拥有 Resource 与 service 合同，`seaorm/` 提供可选数据服务适配，`seaorm/account/` 是 `AccountService` 的参考实现。
 
-运维命令放在各 owner crate 里，用 `#[derive(Command)]` 加 `#[command(plugin = P)]` 登记：`plugins/seaorm/src/commands.rs`（`migrate status/up/down/reset/refresh/fresh`，迁移锁、擦除层与 `fresh` 的删表在 `plugins/seaorm/src/migration/`）、`plugins/seaorm/src/seed/command.rs`（`db seed`）、`plugins/search/src/commands.rs`、`plugins/auth/src/commands.rs`、`plugins/session/src/commands.rs`、`capabilities/resident/src/commands.rs` 与 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放公共判定，`AccountError` 到 `AppErr` 的映射在 `plugins/livecell/plugin/src/fly/admin.rs`，对外经 `FlyAdmin`；`input.rs` 读密码与密钥，`tenant.rs`、`user.rs`、`member.rs`、`totp.rs` 各放一组命令）；Fly 账户管理合同在 `plugins/livecell/fly/src/account/admin.rs`，账户查询与停用的 SeaORM 实现在 `plugins/livecell/fly/src/seaorm/account/roster.rs`。derive 的展开在 `crates/macros/src/expand/command/`。
+运维命令放在各 owner crate 里，用 `#[derive(Command)]` 加 `#[command(plugin = P)]` 登记：`plugins/seaorm/src/commands.rs`（`migrate status/up/down/reset/refresh/fresh`，迁移锁、擦除层与 `fresh` 的删表在 `plugins/seaorm/src/migration/`）、`plugins/seaorm/src/seed/command.rs`（`db seed`）、`plugins/search/src/commands.rs`、`plugins/notify/src/commands.rs`、`plugins/auth/src/commands.rs`、`plugins/session/src/commands.rs`、`capabilities/resident/src/commands.rs` 与 `plugins/livecell/plugin/src/fly/commands/`。derive 的展开在 `crates/macros/src/expand/command/`。
+
+Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放公共判定，`AccountError` 到 `AppErr` 的映射在 `plugins/livecell/plugin/src/fly/admin.rs`，对外经 `FlyAdmin`；`input.rs` 读密码与密钥，`tenant.rs`、`user.rs`、`member.rs`、`totp.rs` 各放一组命令）；Fly 账户管理合同在 `plugins/livecell/fly/src/account/admin.rs`，账户查询与停用的 SeaORM 实现在 `plugins/livecell/fly/src/seaorm/account/roster.rs`。
 
 `plugins/seaorm/src/audit/` 拥有业务实体审计：`stamp.rs` 盖章与删除拒绝，`batch.rs` 批量写入、软删除与可见性查询，`schema.rs` 建表列，`registry.rs` 启动时的 id 类型族检查；`plugins/seaorm/macros/` 只做字段注入与 trait 生成。开启任一 `seaorm-*` feature 时 facade 的 `kxed::audit` 指向该模块与宏，否则指向 `kxed_core::audit`。
 

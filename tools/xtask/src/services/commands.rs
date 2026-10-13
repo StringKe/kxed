@@ -92,6 +92,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
         // TiDB 不支持触发器，跳过靠触发器制造存储错误的场景；pg 与 mysql 按子串匹配连带运行它。
         ("search-sync", Target::Sql(Sql::Tidb)) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored --skip shared_database_sync_triggers")],
         ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored")],
+        ("notify", _) => vec![cargo("test --locked -p kxed-plugin-notify --test notify shared_database_contract -- --ignored")],
         // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1")],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features redis -- --ignored")],

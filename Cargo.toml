@@ -24,6 +24,7 @@ members = [
     "plugins/redis",
     "plugins/seaorm",
     "plugins/seaorm/macros",
+    "plugins/notify",
     "plugins/search",
     "plugins/session",
     "plugins/security",
@@ -72,6 +73,7 @@ default-members = [
     "plugins/redis",
     "plugins/seaorm",
     "plugins/seaorm/macros",
+    "plugins/notify",
     "plugins/search",
     "plugins/session",
     "plugins/security",
@@ -129,6 +131,7 @@ kxed-plugin-cache = { version = "0.1.0", path = "plugins/cache" }
 kxed-plugin-http-client = { version = "0.1.0", path = "plugins/http-client" }
 kxed-plugin-i18n = { version = "0.1.0", path = "plugins/i18n" }
 kxed-plugin-livecell = { version = "0.1.0", path = "plugins/livecell/plugin" }
+kxed-plugin-notify = { version = "0.1.0", path = "plugins/notify" }
 kxed-plugin-object-store = { version = "0.1.0", path = "plugins/object-store" }
 kxed-plugin-redis = { version = "0.1.0", path = "plugins/redis" }
 kxed-plugin-seaorm = { version = "0.1.0", path = "plugins/seaorm", default-features = false }

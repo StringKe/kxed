@@ -1,0 +1,122 @@
+//! `notify.*`：outbox relay 的批量、租约、轮询与重试参数。站内信的读写没有可调项。
+
+use kxed_core::{ConfigError, ConfigSection};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::time::Duration;
+
+pub const MAX_BATCH_SIZE: u32 = 1_000;
+const MAX_WAIT: Duration = Duration::from_secs(3_600);
+
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotifyConfig {
+    /// 一轮至多领取的待投递行数。
+    pub batch_size: u32,
+    /// 领取后独占的时长；超过它未结算的行由其他进程的 relay 接手。
+    #[serde(with = "humantime_serde")]
+    pub lease: Duration,
+    /// 空闲时的轮询间隔，也是重试退避的起点。
+    #[serde(with = "humantime_serde")]
+    pub poll_interval: Duration,
+    #[serde(with = "humantime_serde")]
+    pub max_backoff: Duration,
+    /// 同一行的尝试次数上限，超过后移入死信。
+    pub max_attempts: u32,
+}
+
+kxed_core::config_section!(NotifyConfig, plugins = [crate::NotifyPlugin]);
+
+impl ConfigSection for NotifyConfig {
+    const NAMESPACE: &'static str = "notify";
+
+    fn defaults() -> Value {
+        json!({
+            "batch_size": 100,
+            "lease": "30s",
+            "poll_interval": "500ms",
+            "max_backoff": "1m",
+            "max_attempts": 10,
+        })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        let namespace = Self::NAMESPACE;
+        let (batch, attempts) = (u64::from(self.batch_size), u64::from(self.max_attempts));
+        ConfigError::ensure_range(namespace, "batch_size", batch, 1, u64::from(MAX_BATCH_SIZE))?;
+        ConfigError::ensure_range(namespace, "max_attempts", attempts, 1, 1_000)?;
+        let durations = [
+            ("lease", self.lease, Duration::from_secs(1), MAX_WAIT),
+            (
+                "poll_interval",
+                self.poll_interval,
+                Duration::from_millis(10),
+                Duration::from_secs(60),
+            ),
+            (
+                "max_backoff",
+                self.max_backoff,
+                self.poll_interval,
+                MAX_WAIT,
+            ),
+        ];
+        for (name, value, min, max) in durations {
+            ConfigError::ensure_duration_range(namespace, name, value, min, max)?;
+        }
+        if self.poll_interval >= self.lease {
+            return Err(ConfigError::Section {
+                namespace,
+                message: "poll_interval must be shorter than lease".to_owned(),
+            });
+        }
+        Ok(())
+    }
+}
+
+/// 与 `ConfigSection::defaults` 同一组取值。
+impl Default for NotifyConfig {
+    fn default() -> Self {
+        Self {
+            batch_size: 100,
+            lease: Duration::from_secs(30),
+            poll_interval: Duration::from_millis(500),
+            max_backoff: Duration::from_secs(60),
+            max_attempts: 10,
+        }
+    }
+}
+
+impl NotifyConfig {
+    /// 第 `attempts` 次失败后的等待：从轮询间隔起指数翻倍，封顶 `max_backoff`。
+    pub fn backoff(&self, attempts: u32) -> Duration {
+        let exponent = attempts.saturating_sub(1).min(20);
+        self.poll_interval
+            .saturating_mul(1_u32 << exponent)
+            .min(self.max_backoff)
+    }
+
+    /// 一轮领取可以用来投递的时长：四分之三租约，余下四分之一留作与接手者之间的间隔。
+    pub(crate) fn round_budget(&self) -> Duration {
+        self.lease - self.lease / 4
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::NotifyConfig;
+    use kxed_core::ConfigLoader;
+    use std::time::Duration;
+
+    #[test]
+    fn loaded_defaults_equal_the_default_value_and_backoff_is_capped() {
+        let loaded = ConfigLoader::testing()
+            .load()
+            .unwrap()
+            .config::<NotifyConfig>()
+            .unwrap();
+        assert_eq!(*loaded, NotifyConfig::default());
+        assert_eq!(loaded.backoff(1), Duration::from_millis(500));
+        assert_eq!(loaded.backoff(3), Duration::from_secs(2));
+        assert_eq!(loaded.backoff(40), Duration::from_secs(60));
+    }
+}

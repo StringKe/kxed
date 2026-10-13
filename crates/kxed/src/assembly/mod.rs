@@ -5,6 +5,8 @@ mod durable_event;
 mod livecell_mesh;
 mod mailbox;
 mod node_stat;
+#[cfg(feature = "notify")]
+mod notify_push;
 mod state;
 mod task_adapter;
 mod task_control;
@@ -24,6 +26,8 @@ pub(crate) use livecell_mesh::installed_livecell_mesh;
 #[cfg(test)]
 pub(crate) use mailbox::build_mailbox_router;
 pub(crate) use mailbox::MailboxPlugin;
+#[cfg(feature = "notify")]
+pub(crate) use notify_push::installed_user_push;
 pub(crate) use state::RuntimeViewState;
 pub(crate) use task_adapter::FabricTaskAdapter;
 pub(crate) use task_control::FabricTaskControlAdapter;

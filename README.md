@@ -77,7 +77,7 @@ cargo run --locked -p kxed-example-hello
 | Fly | 独立 `kxed-livecell-fly` crate，组合 Resource、CRUD、关联、动作与账户 | [应用层](plugins/livecell/fly/README.md) |
 | Plugin | 生命周期、配置、资源管理和 HTTP pipeline | [Plugin 指南](docs/PLUGIN.md) |
 
-官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM、Search、Object Store、Templates 与 I18n（普通 HTTP 接口的多语言文案）。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上；选了 PostgreSQL 或 MySQL 的 feature 时加上[依赖补丁](#依赖补丁)的补丁表：
+官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM、Search、Notify（站内信与在线推送）、Object Store、Templates 与 I18n（普通 HTTP 接口的多语言文案）。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上；选了 PostgreSQL 或 MySQL 的 feature 时加上[依赖补丁](#依赖补丁)的补丁表：
 
 ```toml
 [dependencies]

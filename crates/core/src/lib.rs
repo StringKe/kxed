@@ -16,6 +16,7 @@ mod http_limit;
 mod kind;
 pub mod plugin;
 mod push_error;
+pub mod push_spi;
 pub mod report;
 mod request;
 #[cfg(any(test, feature = "testing"))]

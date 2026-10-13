@@ -229,6 +229,11 @@ impl App {
         owner
             .plugins_mut()
             .provide_framework_state(crate::assembly::installed_livecell_mesh(fabric.clone()))?;
+        // notify plugin 在 start 里读在线推送的注入位，注入必须早于任何 plugin 注册。
+        #[cfg(feature = "notify")]
+        owner
+            .plugins_mut()
+            .provide_framework_state(crate::assembly::installed_user_push())?;
         crate::assembly::DefaultAssembly::install(
             self,
             owner.plugins_mut(),

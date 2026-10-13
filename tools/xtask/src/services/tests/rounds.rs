@@ -31,7 +31,8 @@ fn a_sql_backend_selects_every_round_that_runs_on_it() {
             "fly",
             "session-sql",
             "search-db",
-            "search-sync"
+            "search-sync",
+            "notify"
         ]
     );
     assert!(tidb.iter().all(|(_, backend)| *backend == "tidb"));

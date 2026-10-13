@@ -2728,6 +2728,7 @@ dependencies = [
  "kxed-plugin-http-client",
  "kxed-plugin-i18n",
  "kxed-plugin-livecell",
+ "kxed-plugin-notify",
  "kxed-plugin-object-store",
  "kxed-plugin-redis",
  "kxed-plugin-seaorm",
@@ -3286,6 +3287,23 @@ dependencies = [
  "tokio",
  "tower",
  "tower-http 0.7.1",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "kxed-plugin-notify"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "humantime-serde",
+ "kxed-core",
+ "kxed-plugin-seaorm",
+ "metrics",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
  "tracing",
  "uuid",
 ]

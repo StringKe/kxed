@@ -148,6 +148,8 @@ order  7
 | `search status` | `SearchPlugin` | 各索引的同步积压、死信与最近一次导入 |
 | `search dead list`、`search dead retry` | `SearchPlugin` | 按 id 分页列出一个索引里自动重试已放弃的变更（`--json` 是 `{items, next}`）；`search dead retry <index> [--after <id>]` 把它们放回 outbox 重新同步，一次至多 10000 条，结果的 `next` 非空时用 `--after <next>` 续接 |
 | `search relay run` | `SearchPlugin` | 领取并处理一批 outbox 变更 |
+| `notify status` | `NotifyPlugin` | 各通道的待推送行数、最早一条的等待秒数与死信数 |
+| `notify dead list`、`notify dead retry` | `NotifyPlugin` | 按 id 分页列出放弃自动重试的推送（`--channel`、`--limit`、`--after`）；`notify dead retry [--after <id>]` 把它们放回 outbox 重新投递，通知 id 不变，一次至多 10000 条，结果带 `next` 时用 `--after <next>` 续接 |
 | `auth sessions`、`auth revoke`、`auth prune` | `AuthPlugin` | 列出一个主体仍有效的 token 与 session，撤销它们，删除过期记录；`auth revoke` 是破坏性命令；`auth prune` 一次至多清 10000 条，输出 `pruned` 与 `more`，`more` 为 `true` 表示停在上界、可能还有，重跑同一条命令接着清 |
 | `session stat` | `SessionPlugin` | session 后端与未过期的 session 数 |
 | `fly tenant create`、`fly user create` | `FlyAccountPlugin` | 建租户，建账户（密码在终端上不回显地提示输入，没有终端时取 stdin 的第一行；提示读 stdin、写 stderr，不要求控制终端） |

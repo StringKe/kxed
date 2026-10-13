@@ -16,6 +16,8 @@ pub use crate::plugins::cache::AppCtxCache as _;
 pub use crate::plugins::http_client::AppCtxHttp as _;
 #[cfg(feature = "i18n")]
 pub use crate::plugins::i18n::AppCtxI18n as _;
+#[cfg(feature = "notify")]
+pub use crate::plugins::notify::AppCtxNotify as _;
 #[cfg(feature = "object-store")]
 pub use crate::plugins::object_store::AppCtxObjectStore as _;
 #[cfg(all(feature = "object-store", feature = "multipart"))]

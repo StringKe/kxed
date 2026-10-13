@@ -474,8 +474,13 @@ ConfigLoader::with_default
 | `http_client.timeout` | `KXED__HTTP_CLIENT__TIMEOUT` | `10s`，范围 `10ms`..=`300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖；再与 `AppCtx::deadline()`（HTTP 请求的 `server.http.handler_timeout`、Task 的期限）的剩余时间取较短者；需要 facade feature `http-client` |
 | `http_client.connect_timeout` | `KXED__HTTP_CLIENT__CONNECT_TIMEOUT` | `3s`，范围 `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `KXED__HTTP_CLIENT__USER_AGENT` | 缺省为 `kxed/` 后接 crate 版本；必须是非空的合法 header 文本，否则预检与启动都失败 |
+| `notify.batch_size` | `KXED__NOTIFY__BATCH_SIZE` | `100`，范围 `1..=1000`；一轮至多领取的待推送行数；需要 facade feature `notify` |
+| `notify.lease` | `KXED__NOTIFY__LEASE` | `30s`，范围 `1s`..=`1h`；进程崩溃或冻结超过它后行由其他进程接手 |
+| `notify.poll_interval` | `KXED__NOTIFY__POLL_INTERVAL` | `500ms`，范围 `10ms`..=`60s` 且短于 `notify.lease` |
+| `notify.max_backoff` | `KXED__NOTIFY__MAX_BACKOFF` | `1m`，范围 `notify.poll_interval`..=`1h` |
+| `notify.max_attempts` | `KXED__NOTIFY__MAX_ATTEMPTS` | `10`，范围 `1..=1000`，超过后进死信 |
 
-表中 `cache`、`session`、`security`、`redis`、`auth`、`http_client` 与 `object_store` 的行是索引，完整取值与校验以 [官方插件](#官方插件) 一节所说的 plugin README 键表为准，`auth.stateful.*` 以 [认证配置](AUTH.md#配置) 为准。`object_store.s3.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。`http_client.*` 由 [http-client plugin](../plugins/http-client/README.md) 拥有。
+表中 `cache`、`session`、`security`、`redis`、`auth`、`http_client`、`notify` 与 `object_store` 的行是索引，完整取值与校验以 [官方插件](#官方插件) 一节所说的 plugin README 键表为准，`auth.stateful.*` 以 [认证配置](AUTH.md#配置) 为准。`object_store.s3.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。`http_client.*` 由 [http-client plugin](../plugins/http-client/README.md) 拥有，`notify.*` 由 [Notify plugin](../plugins/notify/README.md) 拥有。
 
 ## 可选 feature 的配置
 

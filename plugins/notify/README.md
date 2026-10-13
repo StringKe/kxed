@@ -1,0 +1,236 @@
+# kxed-plugin-notify
+
+`kxed-plugin-notify` 是官方通知 plugin。一种通知声明自己走哪些通道，handler、Task、durable 订阅与命令里用 `ctx.notify(&to, n)` 发送，用 `ctx.notifications(&to)` 读站内信。站内信与业务写入在同一个事务里落库；在线推送先写进 outbox，提交后由后台 relay 按租约投递，失败有退避、死信和运维命令。
+
+```toml
+[dependencies]
+kxed-core = { git = "https://github.com/StringKe/kxed.git" }
+kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", features = ["postgres", "migration"] }
+kxed-plugin-notify = { git = "https://github.com/StringKe/kxed.git" }
+```
+
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
+
+应用可以直接把 `NotifyPlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `notify` feature 后使用 `kxed::plugins::notify`，`AppCtxNotify` 随 `kxed::prelude` 引入。`NotifyPlugin` 依赖 `SeaOrmPlugin`，数据库驱动由 `seaorm-*` feature 选择。
+
+## 定义与发送
+
+通知是一个实现 `Notification` 的类型：`NAME` 是落库与下发给客户端的稳定名字，`via` 返回这条通知发给某个收件人时走的通道，`to_database` 返回站内信正文。在线推送的正文缺省与站内信相同，要不同时覆写 `to_push`。
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_notify::{AppCtxNotify, Channels, Notification, Recipient};
+use kxed_plugin_seaorm::sea_orm::TransactionTrait;
+use kxed_plugin_seaorm::AppCtxDatabase;
+use serde_json::{json, Value};
+
+struct InvoicePaid {
+    invoice: u64,
+}
+
+impl Notification for InvoicePaid {
+    const NAME: &'static str = "invoice_paid";
+
+    fn via(&self, _to: &Recipient) -> Channels {
+        Channels::new().database().push()
+    }
+
+    fn to_database(&self) -> Value {
+        json!({ "invoice": self.invoice })
+    }
+}
+
+async fn pay(ctx: AppCtx, user_id: &str, invoice: u64) -> Result<(), AppErr> {
+    let to = Recipient::user(user_id);
+    let transaction = ctx.db()?.begin().await?;
+    // 业务写入用同一个 `transaction`。
+    ctx.notify(&to, InvoicePaid { invoice })
+        .within(&transaction)
+        .await?;
+    transaction.commit().await?;
+    Ok(())
+}
+```
+
+`ctx.notify(&to, n).await?` 不带 `.within` 时自行开事务并提交。带 `.within(&txn)` 时通知随业务事务提交或回滚：回滚后没有站内信，也不会推送。事务要开在 `SeaOrmPlugin` 的库上。
+
+返回值 `Sent` 带通知 id（32 位十六进制的 UUIDv7）与这次实际走的通道。`via` 返回 `Channels::new()` 时不写任何东西，适合「收件人关闭了这类通知」的场景。
+
+`Recipient::user(id)` 是登录用户，`id` 与连接绑定的 uid、`Identity::subject()` 是同一个字符串。`Recipient::of("team", id)` 表示用户之外的实体，它们没有在线连接，只能收站内信：对它选 `push` 通道时 `notify` 返回 `InvalidRequest`。
+
+| 通道 | 写法 | 何时可见 | 保证 |
+| --- | --- | --- | --- |
+| 站内信 | `Channels::new().database()` | 发送所在的事务提交后立即可读 | 与业务写入同一事务，要么都有要么都没有 |
+| 在线推送 | `Channels::new().push()` | 提交后由 relay 推给收件人此刻在线的全部连接 | 尽力而为：离线不补发，见「投递」 |
+
+站内信是事实来源，在线推送只是让在线用户马上看到的提示。需要「一定看到」的通知两个通道都选。
+
+## 站内信
+
+`ctx.notifications(&to)` 返回这个收件人的站内信句柄，每个操作都带收件人条件。`to` 取自可信身份，不取自请求参数。
+
+```rust
+use kxed_core::{AppCtx, AppErr, Collection, CursorQuery};
+use kxed_plugin_notify::{AppCtxNotify, DatabaseNotification, Recipient};
+
+async fn inbox(
+    ctx: AppCtx,
+    query: CursorQuery,
+) -> Result<Collection<DatabaseNotification>, AppErr> {
+    let me = Recipient::user(ctx.require_identity().await?.subject());
+    Ok(ctx.notifications(&me).unread().page(&query).await?)
+}
+
+async fn mark_read(ctx: AppCtx, id: String) -> Result<(), AppErr> {
+    let me = Recipient::user(ctx.require_identity().await?.subject());
+    ctx.notifications(&me).mark_read(&id).await?;
+    Ok(())
+}
+```
+
+| 方法 | 结果 |
+| --- | --- |
+| `.page(&query)` | 新的在前的一页，`query` 是 handler 参数 `CursorQuery`（`?after=<token>&limit=20`），返回的 `Collection` 可直接作为响应 |
+| `.unread()` | 让 `page` 只返回未读 |
+| `.unread_count()` | 未读条数 |
+| `.mark_read(id)` | 标为已读；不属于这个收件人、不存在或已读过时返回 `false` |
+| `.mark_all_read()` | 把全部未读标为已读，返回条数 |
+| `.delete(id)` | 删除一条；不属于这个收件人或不存在时返回 `false` |
+
+`DatabaseNotification` 的字段是 `id`、`name`、`body`、`read_at` 与 `created_at`，时间序列化为 RFC 3339。站内信不自动清理，保留期由应用用自己的 Cron 按 `created_at` 删除 `kxed_notifications` 的行。
+
+## 客户端收到的帧
+
+在线推送以事件 `kxed.notification` 下发，WebSocket 客户端收到的 JSON 是：
+
+```json
+{"kind":"kxed.notification","body":{"id":"0199c2f0a1b27c3e9d4f5a6b7c8d9e0f","name":"invoice_paid","body":{"invoice":7}}}
+```
+
+`body.id` 是通知 id，与站内信的 `id` 相同：客户端用它去重，也用它调用标记已读的接口。`body.name` 是 `Notification::NAME`，`body.body` 是 `to_push` 的返回值。
+
+## 迁移
+
+三张表由应用的 Migrator 建立。把 `NotifyStore::migrations()` 放在自己的迁移前面，与业务表在同一把迁移锁下执行：
+
+```rust
+use kxed_plugin_notify::NotifyStore;
+use kxed_plugin_seaorm::sea_orm_migration::async_trait::async_trait;
+use kxed_plugin_seaorm::sea_orm_migration::{MigrationTrait, MigratorTrait};
+use kxed_plugin_seaorm::{MigrationLock, SeaOrmPlugin};
+
+struct Migrator;
+
+#[async_trait]
+impl MigratorTrait for Migrator {
+    fn migrations() -> Vec<Box<dyn MigrationTrait>> {
+        NotifyStore::migrations()
+            .into_iter()
+            .chain(business_migrations())
+            .collect()
+    }
+}
+
+fn business_migrations() -> Vec<Box<dyn MigrationTrait>> {
+    Vec::new()
+}
+
+fn database() -> SeaOrmPlugin {
+    SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))
+}
+```
+
+| 表 | 内容 |
+| --- | --- |
+| `kxed_notifications` | 站内信，主键是通知 id，按收件人建索引 |
+| `kxed_notify_outbox` | 待投递的行，一条通知在一个需要投递的通道上一行，带租约列 |
+| `kxed_notify_dead_letter` | 放弃自动重试的投递 |
+
+服务进程启动时探测三张表，缺表或缺列则启动失败并指出要并入的迁移。命令进程不探测，`migrate up` 因此可以在空库上运行。迁移实现了 `down`：回滚会删除三张表连同其中的通知。
+
+## 投递
+
+`push` 通道的行在业务事务里写进 `kxed_notify_outbox`。每个服务进程的 `NotifyPlugin` 托管一个 relay：用条件 UPDATE 按租约领取一批，逐条交给通道，再按结局统一结算。同一进程里不带 `.within` 的发送会在提交后叫醒 relay；带 `.within` 的发送和其他进程写入的行由轮询领取，最迟 `notify.poll_interval` 后开始投递。
+
+| 推送结局 | 去向 |
+| --- | --- |
+| 已交给连接 | 删除，计 `delivered` |
+| 收件人不在线 | 删除，计 `offline`，不补发 |
+| 路由收敛期内没有等到确认，帧可能已送达 | 删除，计 `unconfirmed`，不重发：重发会让用户看到两条提示 |
+| 连接发送队列满、目标进程不可用 | 计一次尝试，按 `backoff` 退避后重试，到 `notify.max_attempts` 进死信 |
+| 本进程投递面未运行（启动早期、停机中） | 退避后重试，不计尝试次数 |
+| 帧超过大小上限、正文无法编码 | 直接进死信 |
+| 行里的通道名本进程不认识 | 退避后重试，不计尝试次数；滚动升级时留给认识它的新版本进程 |
+
+`backoff(n)` 从 `notify.poll_interval` 起每次翻倍，封顶 `notify.max_backoff`。投递至少一次：进程在推送之后、结算之前崩溃时，租约到期后由其他进程重新推送，客户端按 `body.id` 去重。同一收件人的通知按发送顺序逐条投递，重试与多进程之间不保证顺序。
+
+数据库错误不是通知的失败：一轮遇到数据库错误或超过租约时，交还本轮的行并退还这次尝试。停机时 `drain` 给进行中的一轮留退出窗口的四分之一（至少 500 ms），到期后放弃并交还它的行，再留十分之一（至少 250 ms）完成交还。
+
+## N>1
+
+| 状态 | 所在位置 | 多进程下的行为 |
+| --- | --- | --- |
+| 站内信、outbox、死信 | `SeaOrmPlugin` 的库 | 全部进程共享；任何进程写入，任何进程读到 |
+| relay | 每个服务进程一个 | 靠 outbox 的租约分工，一行同一时刻只属于一个 relay；进程崩溃或被冻结超过 `notify.lease` 后，它持有的行由其他进程接手 |
+| 在线连接 | 持有连接的进程内存 | relay 所在进程不需要持有收件人的连接：推送经框架按 uid 路由到持有连接的进程 |
+| 叫醒 relay 的信号 | 进程内 | 只叫醒本进程的 relay，其他进程靠轮询 |
+
+租约比较用各进程的应用时钟，进程间时钟偏差要远小于 `notify.lease`。`database.url` 是 SQLite 内存库时三张表只在本进程，`SeaOrmPlugin` 按进程内数据面处理，本 plugin 的命令以 69 拒绝。
+
+命令进程（`./app <command>`）不运行 relay，也没有连接：在命令里 `ctx.notify(..)` 照常写入站内信与 outbox，推送由服务进程的 relay 完成。
+
+## 配置
+
+| key | default | contract |
+| --- | ---: | --- |
+| `notify.batch_size` | `100` | `1..=1000`，一轮至多领取的行数 |
+| `notify.lease` | `30s` | `1s`..=`1h`，领取后独占的时长 |
+| `notify.poll_interval` | `500ms` | `10ms`..=`60s`，且短于 `notify.lease`；空闲时的轮询间隔，也是退避的起点 |
+| `notify.max_backoff` | `1m` | `notify.poll_interval`..=`1h` |
+| `notify.max_attempts` | `10` | `1..=1000`，超过后进死信 |
+
+时长取 humantime 文本。未知键、整数时长与越界取值在启动前报错，`config check` 预检与启动给出同一结论。通知名至多 128 字节的可见 ASCII，一条通道正文序列化后至多 16384 字节，收件人种类至多 64 字节的 `[a-z0-9_.-]`，收件人 id 至多 255 字节；超限在 `notify` 时返回 `InvalidRequest`。
+
+## 命令
+
+| 命令 | 作用 |
+| --- | --- |
+| `notify status` | 各通道的待投递行数、最早一条的等待秒数与死信数 |
+| `notify dead list [--channel <name>] [--limit <n>] [--after <id>]` | 按 id 分页列出死信，`--limit` 缺省 64、最大 256；还有下一页时结果带 `next` |
+| `notify dead retry [--after <id>]` | 把死信放回 outbox，尝试次数从零开始；一次至多 10000 条，还有剩余时结果带 `next` |
+
+重放的死信按新的 outbox 行重新投递，通知 id 不变。`notify dead retry` 被存储错误打断时先输出已重放的条数，再按那个错误退出。
+
+## 指标
+
+| 指标 | 含义 |
+| --- | --- |
+| `kxed_notify_deliveries_total{channel,outcome}` | 通道投递结局：`delivered`、`offline`、`unconfirmed`、`retried`、`unavailable`、`failed` |
+| `kxed_notify_dead_letters_total{channel}` | 写入死信的条数 |
+| `kxed_notify_outbox_pending{channel}` | 待投递行数，relay 每 5 秒至多刷新一次 |
+| `kxed_notify_outbox_oldest_age_seconds{channel}` | 最早一条待投递行的等待秒数 |
+| `kxed_notify_relay_round_failures_total` | 因数据库错误或超过租约而失败的轮数 |
+| `kxed_notify_relay_last_success_timestamp_seconds` | 最近一轮成功的 Unix 时间 |
+
+数据库故障期间积压 gauge 停在旧值，停滞由轮次失败计数与最近成功时间发现。
+
+## 错误
+
+`NotifyError` 有四类，消息由本 crate 构造，不携带连接串、SQL 或通知正文。
+
+| 变体 | HTTP | code | 含义 |
+| --- | --- | --- | --- |
+| `InvalidRequest` | 400 | `notify_invalid_request` | 通知名、收件人、通道或正文不符合约束 |
+| `Unavailable` | 503 | `notify_unavailable` | 数据库连接层故障或暂时性错误，重发是安全的 |
+| `Storage` | 500 | `notify_failed` | 其余数据库错误，原文只写日志 |
+| `NotRegistered` | 500 | `state_missing` | 应用没有注册 `NotifyPlugin` |
+
+## Lifecycle
+
+`NotifyPlugin` 声明对 `SeaOrmPlugin` 的依赖并提供 `NotifyCapability`，在自己的 start 或 drain 里发通知的 plugin 用 `require_capability::<NotifyCapability>()` 排在它之后。start 发布 `NotifyStore` 与 `NotifyRelay`，服务进程再探测表并启动 relay。在线推送经 `kxed_core::push_spi::InstalledUserPush`：facade 的 `notify` feature 已经装好，自行装配 `kxed-core` lifecycle 的 host 要在注册 plugin 之前提供自己的实现，否则 start 失败。两轮 drain 期间 `NotifyStore` 仍可写入，relay 在 drain 中停止；数据库连接由 `SeaOrmPlugin` 关闭。
+
+## 测试
+
+`cargo nextest run --locked -p kxed-plugin-notify --all-features` 在 SQLite 文件库上运行配置、lifecycle、发送、站内信、relay 结算与命令的合同。在线推送由测试注入的 `InstalledUserPush` 记录并按脚本回应。`processes::relays_survive_kill_and_stop` 是真实多进程用例：三个服务子进程的 relay 共用一个 SQLite 文件库，父进程持续发送期间 SIGKILL 一个、SIGSTOP 另一个超过三倍租约再恢复，排空后每条通知至少推送一次、没有死信。
+
+`shared_database_contract` 标为 ignored，把同一条主线放到真实库上：`KXED_TEST_NOTIFY_DATABASE_URL` 指向可丢弃的 PostgreSQL、MySQL 或 TiDB 测试库，开头回滚并重建三张表。运行方式是 `cargo test --locked -p kxed-plugin-notify --test notify shared_database_contract -- --ignored`，或经 `cargo xtask services rounds --sql <pg|mysql|tidb> --only notify`。

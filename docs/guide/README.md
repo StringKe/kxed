@@ -20,7 +20,8 @@
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与授权
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
 16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验与按角色保护写操作
-17. [排查](troubleshooting.md)：按现象查原因
+17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
+18. [排查](troubleshooting.md)：按现象查原因
 
 ## 怎么读
 

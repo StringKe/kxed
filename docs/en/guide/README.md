@@ -20,7 +20,8 @@ The guide is split into pages by topic; each page is a standalone project that g
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and authorization
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
 16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation and role-protected writes
-17. [Troubleshooting](troubleshooting.md): from symptom to cause
+17. [Notifications](17-notifications.md): an inbox written in the business transaction, online push, read state and dead-letter replay
+18. [Troubleshooting](troubleshooting.md): from symptom to cause
 
 ## How to read
 

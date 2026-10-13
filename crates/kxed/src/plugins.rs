@@ -123,6 +123,18 @@ pub mod livecell {
     pub use kxed_plugin_livecell::{ObjectStoreUploadSettings, ObjectStoreUploads};
 }
 
+#[cfg(feature = "notify")]
+#[cfg_attr(docsrs, doc(cfg(feature = "notify")))]
+pub mod notify {
+    pub use kxed_plugin_notify::{
+        AppCtxNotify, ChannelStatus, Channels, DatabaseNotification, DeadLetter, DeadLetterReplay,
+        Notification, Notifications, Notify, NotifyCapability, NotifyConfig, NotifyError,
+        NotifyPlugin, NotifyRelay, NotifyStore, Recipient, RelayReport, Sent, DEAD_LETTER_TABLE,
+        MAX_BATCH_SIZE, MAX_BODY_BYTES, MAX_NAME_BYTES, MAX_RECIPIENT_ID_BYTES,
+        MAX_RECIPIENT_KIND_BYTES, MAX_REPLAY_ROWS, NOTIFICATIONS_TABLE, OUTBOX_TABLE,
+    };
+}
+
 #[cfg(feature = "object-store")]
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub mod object_store {
