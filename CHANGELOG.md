@@ -671,6 +671,7 @@
 - `cargo xtask services rounds --affected <rev>` 按 `<rev>` 以来改动的路径（含未提交与未跟踪文件）选出受影响的轮次再运行，加 `--list` 只打印；收口记录的「未运行」表逐轮列出，受影响而没跑的记 UNKNOWN。
 - `cargo xtask docs-check` 的 `config_defaults` 同时核对键表缺省值与代码 `defaults()` 里 `json!` 字面量的缺省值。
 - `cargo xtask code-shape` 的测试期限守卫新增拦截：测试文件里实参含秒级字面量的 `connect_timeout(`，以及 `set_read_timeout(Some(..))`、`set_write_timeout(Some(..))`；kxed-smoke 进程用例、result-dispatch 集群用例与 auth 的 SQL 测试连接改用 `EVENT_LIMIT`。
+- `cargo xtask release --only deploy-template` 与 verify-all deploy 阶段的 `template` 步在默认写法之外构建注册了 `SecurityPlugin` 的变体：先确认未改的模板在构建期预检报 `security.trusted_proxy.policy is unset`，再把预检前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 构建、运行并检查 `9090/readyz`。
 - `cargo xtask reliability` 新增第一步 `freeze-linux`：在 Linux 上以 clippy 与 nextest 编译并运行 `kxed::testing` 与 xtask 的冻结用例，macOS 上记 UNKNOWN；`/proc/<pid>/stat` 的状态解析抽成纯函数并在 macOS 单测。
 - 测试：Cron 目录场景在 SQL 与 Redis 上都断言遗留计划会列出并覆盖别名，graph 分批断言改为合同断言，SQL 测试的临时库或 schema 在用例 panic 时也删除；search 的真实库同步用例覆盖 `search dead retry` 的跨批续接、中途存储错误与重放期间新增的死信，TiDB 不支持触发器，跳过触发器场景。
 - 部署：full-stack Compose、Kubernetes `split` 与 EC2 多实例对外 preset 显式写 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 为 `redis`；full-backend 示例的 external overlay 同样显式写 `backend = "redis"`，plugin-stack 的 cache overlay 与 external 启动命令显式写 cache 与 session 的 `redis`。

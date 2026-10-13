@@ -248,7 +248,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 - 放行后进程不做 `SecurityPlugin` 的 WebSocket Origin 校验、无状态 CSRF、CORS、security headers 与限流（见 [SECURITY.md](../SECURITY.md)），本目录的参考网关也不做 CSRF 与 Origin 校验，所以放行只适合不带 cookie 会话、已有其他 CSRF 措施的应用；用 cookie 会话的应用注册 `SecurityPlugin`，或在每个写路由上校验 `SessionPlugin` 的同步器令牌（见 [AUTH.md](../docs/AUTH.md#应用责任)）。
 - 注册了 `SecurityPlugin` 的应用（如 full-backend）把预检行的前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer`；不换时构建期预检报 `security.trusted_proxy.policy is unset`。反过来，没编入 `security` 的应用写了这个前缀，预检报 `have no ConfigSection`，编入了但不注册的报 `this App does not register`。
 - 两份通用模板不带 `security` 的任何键，放行键在模板里是注释掉的一行，由应用自己的 override 或 overlay 写；EC2 preset 的写法见改造清单下的 EC2 一项。
-- `cargo xtask release --only deploy-template` 按默认组合的最短路径把 `examples/hello` 复制成 `my-app` 工程，用模板构建，以 `docker run -e KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 运行并检查 `9090` 上的 `/readyz`。
+- `cargo xtask release --only deploy-template` 按上面两条最短路径各构建一次 `my-app` 工程并检查 `9090` 上的 `/readyz`：默认组合复制 `examples/hello`，以 `docker run -e KXED__SERVER__HTTP__ALLOW_WITHOUT_SECURITY=true` 运行；注册了 `SecurityPlugin` 的变体开 facade feature `security`，先确认不换前缀时构建期预检报 `security.trusted_proxy.policy is unset`，再把前缀换成 `KXED__SECURITY__TRUSTED_PROXY__POLICY=peer` 构建，以同一项 `docker run -e` 运行。
 
 ### 构建参数、数据目录与依赖锁
 
