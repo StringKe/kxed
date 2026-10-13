@@ -273,6 +273,33 @@ The publisher writes `ctx.emit(OrderPaid { .. }).key(format!("order:{customer}:{
 
 The same outcomes can be written as a Normal Task: declare `#[task(dead_letter, retry = "at_least_once")]` and have `run` call the same `send_receipt`; the submission needs no extra arguments. The complete code and tests of the four SMTP outcomes are in the [mailer example](../../../examples/mailer/README.md).
 
+## Testing
+
+`kxed::testing::TestApp` records the Task inputs this process admitted, and `submitted::<T>()` returns the inputs of one Task type in submission order, so a test asserts what a handler submitted:
+
+```rust
+use kxed::testing::TestApp;
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn digest_submits_one_word_count() {
+    let app = App::new().routes(|router| {
+        router.route("/digest", post(jobs::digest));
+    });
+    let app = TestApp::start(app).await.unwrap();
+    let response = app
+        .post("/digest")
+        .json(&kxed::serde_json::json!({ "text": "one two three" }))
+        .send()
+        .await
+        .unwrap();
+    assert!(response.status().is_success());
+    assert_eq!(app.submitted::<jobs::WordCount>().len(), 1);
+    app.shutdown().await.unwrap();
+}
+```
+
+Tasks still run. To assert the submission without running the handler, override `tasks.execution.enabled = false` on `kxed::testing::config()` and pass it to `App::config`. Refused submissions (for example an input over `max_input`) are not recorded, and neither are submissions in `TestCluster` child processes.
+
 ## Reference
 
 - [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明): `#[task]` parameters and limits

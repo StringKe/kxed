@@ -439,6 +439,7 @@
 - Session：`SessionKey`（cookie 里 session id 的 SHA-256 摘要，64 位小写十六进制）与 `ParseSessionKeyError`，facade `kxed::plugins::session` 同名再导出。
 - `kxed::access::require_role(role)` 与 `require_permission(permission)` 返回 tower layer，写在顶层、路由组或单条路由的 `.layer(..)` 上，判定与 `ctx.require_role` 相同（401、403、503），在解析请求体之前拒绝；prelude 同样导出；full-backend 示例用它替换手写的 `Operator` 提取器。
 - `kxed_core::database::database_identity` 返回连接当前所在库的身份（PostgreSQL 库名、MySQL 与 TiDB 库名、SQLite 主库文件），SeaORM plugin 的池身份校验、Session 与 Auth 的内存库判定共用这一种查询。
+- `kxed::testing::TestApp::submitted::<T>()` 与 `emitted::<E>()` 按顺序返回 `start` 之后本进程准入成功的 Task 输入与发布成功的 Event，被拒的提交与发布不在记录里；Task 与订阅者照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。`kxed-task` 与 `kxed-event` 的 `testing` feature 提供对应的记录钩子，facade 的 `testing` feature 打开它们。
 
 ### 变更
 

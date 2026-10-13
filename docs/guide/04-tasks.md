@@ -273,6 +273,33 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 
 同样的结局也能写成 Normal Task：声明 `#[task(dead_letter, retry = "at_least_once")]`，`run` 调用同一个 `send_receipt`，提交点不需要额外参数。完整代码与四种 SMTP 结局的测试在 [mailer 示例](../../examples/mailer/README.md)。
 
+## 测试
+
+`kxed::testing::TestApp` 记下本进程准入成功的 Task 输入，`submitted::<T>()` 按提交顺序取出某个 Task 类型的输入，测试据此断言 handler 提交了什么：
+
+```rust
+use kxed::testing::TestApp;
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn digest_submits_one_word_count() {
+    let app = App::new().routes(|router| {
+        router.route("/digest", post(jobs::digest));
+    });
+    let app = TestApp::start(app).await.unwrap();
+    let response = app
+        .post("/digest")
+        .json(&kxed::serde_json::json!({ "text": "one two three" }))
+        .send()
+        .await
+        .unwrap();
+    assert!(response.status().is_success());
+    assert_eq!(app.submitted::<jobs::WordCount>().len(), 1);
+    app.shutdown().await.unwrap();
+}
+```
+
+Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::testing::config()` 上覆盖 `tasks.execution.enabled = false` 再交给 `App::config`。被拒的提交（例如输入超过 `max_input`）不在记录里，`TestCluster` 子进程里的提交也不在。
+
 ## 参考
 
 - [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)：`#[task]` 参数与上限

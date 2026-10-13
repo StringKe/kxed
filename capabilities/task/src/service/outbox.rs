@@ -42,6 +42,8 @@ impl TaskService {
         } = self
             .prepare(&task, trigger, options)
             .map_err(|error| self.fail(error))?;
+        #[cfg(feature = "testing")]
+        let recorded = payload.clone();
         let actor = kxed_core::audit::current_actor();
         let admission = self
             .stored_admission::<T>(payload, &timing, &options, actor)
@@ -58,6 +60,8 @@ impl TaskService {
             })?;
         // 调用方提交前领取读不到这条记录；提前唤醒只多一次空领取，提交后的到期仍由轮询兜底。
         durable.signals.admitted_due(T::MODE, due);
+        #[cfg(feature = "testing")]
+        crate::testing::submitted(T::NAME, &recorded);
         Ok(self.stored_handle(id))
     }
 }

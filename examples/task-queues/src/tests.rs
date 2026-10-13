@@ -221,3 +221,14 @@ async fn an_urgent_report_runs_in_its_queue() {
     );
     app.shutdown().await.unwrap();
 }
+
+/// 扣款 handler 提交一条 `ChargeCard`，输入里是路径上的订单号；断言提交本身，不靠副作用。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn a_charge_request_submits_one_charge_card() {
+    let app = start_on("sqlite::memory:").await;
+    submitted(&app, "/charges/42").await;
+    let charges = app.submitted::<ChargeCard>();
+    app.shutdown().await.unwrap();
+    let orders: Vec<u64> = charges.into_iter().map(|charge| charge.order).collect();
+    assert_eq!(orders, [42]);
+}

@@ -39,39 +39,47 @@ impl TaskService {
             timing,
             payload,
         } = prepared;
-        if let Some(durable) = self.inner.durable.get() {
-            return self
-                .submit_stored::<T>(durable, payload, timing, options, actor)
-                .await;
-        }
-        let admission_deadline =
-            crate::runtime::deadline_after(self.inner.settings.admission_deadline);
-        let admitted = admit_encoded_root(
-            &self.inner.runtime,
-            EncodedRoot {
-                fixed_id: None,
-                kind: T::KEY,
-                identity: T::NAME,
-                version: T::VERSION,
-                type_id: TypeId::of::<T>(),
-                payload,
-                runner,
-                origin: TaskOrigin::Instance(timing.trigger),
-                scheduled: timing.scheduled,
-                due: timing.due,
-                deadline: timing.deadline,
-                context_deadline: timing.context_deadline,
-                options,
-                durable: None,
-                attempt: 0,
-                actor,
-                trace: crate::runtime::RunTrace::submitted(),
-            },
-            admission_deadline,
-        )
-        .await
-        .map_err(|error| self.fail(error))?;
-        Ok(self.make_handle(admitted.entry))
+        #[cfg(feature = "testing")]
+        let recorded = payload.clone();
+        let handle = match self.inner.durable.get() {
+            Some(durable) => {
+                self.submit_stored::<T>(durable, payload, timing, options, actor)
+                    .await?
+            }
+            None => {
+                let admission_deadline =
+                    crate::runtime::deadline_after(self.inner.settings.admission_deadline);
+                let admitted = admit_encoded_root(
+                    &self.inner.runtime,
+                    EncodedRoot {
+                        fixed_id: None,
+                        kind: T::KEY,
+                        identity: T::NAME,
+                        version: T::VERSION,
+                        type_id: TypeId::of::<T>(),
+                        payload,
+                        runner,
+                        origin: TaskOrigin::Instance(timing.trigger),
+                        scheduled: timing.scheduled,
+                        due: timing.due,
+                        deadline: timing.deadline,
+                        context_deadline: timing.context_deadline,
+                        options,
+                        durable: None,
+                        attempt: 0,
+                        actor,
+                        trace: crate::runtime::RunTrace::submitted(),
+                    },
+                    admission_deadline,
+                )
+                .await
+                .map_err(|error| self.fail(error))?;
+                self.make_handle(admitted.entry)
+            }
+        };
+        #[cfg(feature = "testing")]
+        crate::testing::submitted(T::NAME, &recorded);
+        Ok(handle)
     }
 
     /// 普通提交与事务内提交共用的声明、trigger、options 校验与有界编码，必须在 TaskId 分配之前做完。

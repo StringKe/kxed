@@ -88,6 +88,20 @@ impl EventService {
         payload: Bytes,
         durable_published: bool,
     ) -> Result<(), Reject> {
+        #[cfg(feature = "testing")]
+        let recorded = payload.clone();
+        let outcome = self.deliver(name, payload, durable_published);
+        #[cfg(feature = "testing")]
+        crate::testing::emitted(name, &recorded, &outcome);
+        outcome
+    }
+
+    fn deliver(
+        &self,
+        name: &'static str,
+        payload: Bytes,
+        durable_published: bool,
+    ) -> Result<(), Reject> {
         validate_payload(name, &payload)?;
         self.require_accepting()?;
         // 空 payload 也可能被 name 信封挤出 frame，帧长判定必须先于任何本机投递。

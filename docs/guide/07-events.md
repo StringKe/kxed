@@ -262,6 +262,29 @@ async fn send_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> { .
 
 名字的缺省值与匹配顺序见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
+## 测试
+
+`kxed::testing::TestApp` 记下本进程发布成功的事件，`emitted::<E>()` 按发布顺序取出某个 Event 类型，测试据此断言发了什么：
+
+```rust
+use kxed::testing::TestApp;
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn a_message_is_emitted_as_chat_posted() {
+    let app = TestApp::start(App::new().ws("/ws", ws::chat)).await.unwrap();
+    let mut socket = app.ws("/ws").await.unwrap();
+    socket.send_text(r#"{"room":"lobby","user":"alice"}"#).await.unwrap();
+    socket.recv_text().await.unwrap();
+    socket.send_text(r#"{"text":"hello"}"#).await.unwrap();
+    socket.recv_text().await.unwrap();
+    assert_eq!(app.emitted::<ws::ChatPosted>().len(), 1);
+    socket.close().await.unwrap();
+    app.shutdown().await.unwrap();
+}
+```
+
+订阅者照常执行。被拒的发布不在记录里；带 `.within(&txn)` 的发布在事务提交、投递 Task 执行之后才出现在记录里。
+
 ## 参考
 
 - [SPEC 第 7.9 节](../SPEC.md#79-event)：Event 与订阅合同

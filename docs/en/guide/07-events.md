@@ -262,6 +262,29 @@ async fn send_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> { .
 
 The default names and the matching order are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
+## Testing
+
+`kxed::testing::TestApp` records the events this process published, and `emitted::<E>()` returns one Event type in publication order, so a test asserts what was emitted:
+
+```rust
+use kxed::testing::TestApp;
+
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn a_message_is_emitted_as_chat_posted() {
+    let app = TestApp::start(App::new().ws("/ws", ws::chat)).await.unwrap();
+    let mut socket = app.ws("/ws").await.unwrap();
+    socket.send_text(r#"{"room":"lobby","user":"alice"}"#).await.unwrap();
+    socket.recv_text().await.unwrap();
+    socket.send_text(r#"{"text":"hello"}"#).await.unwrap();
+    socket.recv_text().await.unwrap();
+    assert_eq!(app.emitted::<ws::ChatPosted>().len(), 1);
+    socket.close().await.unwrap();
+    app.shutdown().await.unwrap();
+}
+```
+
+Subscribers still run. Refused publications are not recorded; a publication with `.within(&txn)` appears only after the transaction commits and its delivery Task runs.
+
 ## Reference
 
 - [SPEC section 7.9](../../SPEC.md#79-event): the Event and subscription contract

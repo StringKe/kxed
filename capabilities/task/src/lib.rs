@@ -33,6 +33,9 @@ mod status;
 pub mod storage;
 mod submit;
 mod task_plugin;
+#[cfg(feature = "testing")]
+#[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
+pub mod testing;
 mod trigger;
 
 pub use app_ext::{AppCtxTasks, IntoCronScheduleId, IntoTaskId};

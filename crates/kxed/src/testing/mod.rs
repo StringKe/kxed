@@ -12,6 +12,9 @@ mod freeze;
 #[cfg(all(test, unix))]
 mod freeze_tests;
 mod http;
+mod record;
+#[cfg(test)]
+mod record_tests;
 mod socket;
 mod ws;
 
@@ -42,6 +45,8 @@ pub fn ephemeral(loader: ConfigLoader) -> ConfigLoader {
 /// 同一进程同一时刻只运行一个 App：`App::start` 由进程级的槽串行化，并行测试排队到前一个停机或被丢弃；
 /// 需要多个进程协作的场景用独立进程。
 pub struct TestApp {
+    // 先于 `running` 卸下：`running` 释放进程槽后，下一个 TestApp 装上的记录器不能被这里清掉。
+    record: record::Record,
     running: Running,
     client: reqwest::Client,
 }
@@ -55,13 +60,28 @@ impl TestApp {
             app.config(config())
         };
         let client = http::client()?;
+        let running = app.start().await?;
         Ok(Self {
-            running: app.start().await?,
+            record: record::Record::install(),
+            running,
             client,
         })
     }
 
+    /// `start` 返回之后本进程准入成功的 `T` 输入，按提交顺序；Task 照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。
+    /// 被拒的提交（例如超过 `max_input`）与 `TestCluster` 子进程里的提交不在内；`.within(..)` 的提交写入事务时即记录，回滚不撤销。
+    pub fn submitted<T: kxed_task::TaskSpec>(&self) -> Vec<T> {
+        self.record.submitted::<T>()
+    }
+
+    /// `start` 返回之后本进程经 `ctx.emit(..)` 发布成功的 `E`，按发布顺序；被拒的发布不在内。
+    /// 带 `.within(..)` 的发布在事务提交、投递 Task 执行之后才出现。
+    pub fn emitted<E: kxed_event::Event + serde::de::DeserializeOwned>(&self) -> Vec<E> {
+        self.record.emitted::<E>()
+    }
+
     pub async fn shutdown(self) -> Result<()> {
+        drop(self.record);
         self.running.shutdown().await
     }
 }
