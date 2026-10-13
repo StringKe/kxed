@@ -253,7 +253,7 @@ pass show app/alice | ./app fly user create alice
 | `AccountAdminRef` | 同一个实现方 | `AccountService::admin` 返回 `Some(AccountAdminRef::new(self))`，框架经它调用实现 |
 | `FlyAdmin` | 写自己的账户命令的应用 | 用 `FlyAccounts::require_admin()` 取得，方法直接返回 `AppErr` |
 
-应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`PasswordRejected`、`InvalidName` 与 `RateLimited` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin().ok_or(..)?)`，密码被拒时报错同样写出最短长度。目标账户是否存在这类校验写在 `Command::check` 里，`fly user password`、`fly user disable`、`fly totp import` 与 `fly totp reset` 因此先报账户不存在，再要求确认；`fly member remove` 的 `check` 先报账户不存在或不是成员。`fly totp import` 在脚本里写 `./app fly totp import alice --force < secret.txt`。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
+应用自己的账户命令在命令体里逐步写 `?`：`accounts.require_admin()?.create_user(account).await?`。`FlyAdmin` 返回的 `AppErr` 与这组命令用同一份映射，退出码因此相同：`Unavailable` 退出 69，`Denied`、`Conflict`、`UsernameTaken`、`PasswordRejected`、`InvalidName` 与 `RateLimited` 退出 1，需要区分原因时读 `--json` 的 code；同一批错误在 HTTP handler 里的状态码是 `Denied` 404，`Conflict` 与 `UsernameTaken` 409，`PasswordRejected` 与 `InvalidName` 422，`RateLimited` 429，`Unavailable` 503。直接持有 `AccountService` 的调用方写 `FlyAdmin::from(service.admin().ok_or(..)?)`，密码被拒时报错同样写出最短长度。目标账户是否存在这类校验写在 `Command::check` 里，`fly user password`、`fly user disable`、`fly totp import` 与 `fly totp reset` 因此先报账户不存在，再要求确认；`fly member remove` 的 `check` 先报账户不存在或不是成员。`fly totp import` 在脚本里写 `./app fly totp import alice --force < secret.txt`。命令进程不自动迁移：新库先运行 `./app migrate up`，或先启动一次服务，再开户。
 
 ## Resource 与页面
 

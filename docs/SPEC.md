@@ -45,7 +45,7 @@ kxed 不是以下产品：
 |---|---|---|
 | TLS 终止 | 可选 feature 内置：facade feature `tls`（aws-lc-rs）或 `tls-ring`（ring），两者同开时固定 aws-lc-rs；`server.tls.*` 默认关闭，证书按内容轮询热加载（第 5.1 节）。不做 ACME、UDP 的 DTLS 与客户端证书 | 打开 feature 并配置证书路径；在反向代理或负载均衡终止 TLS 仍是可选部署方式，见 [`deploy/`](../deploy/README.md)，示例见 [http-features](../examples/http-features/README.md) |
 | HTTP/2 | 可选 feature 内置：facade feature `http2`，`server.http.h2.*` 默认关闭；TLS 下按 ALPN 协商，明文需 `h2c = true` 且只支持 prior knowledge（第 5.1 节） | 打开 feature 与 `server.http.h2.enabled`，示例见 [http-features](../examples/http-features/README.md) |
-| gRPC | 可选 feature 内置（部分）：facade feature `grpc` 隐含 `http2`，提供 `kxed::grpc::ctx` 与 `kxed::grpc::status`，框架负责流式限额与停机收尾；service 定义与 tonic 路由由应用接入 | 打开 `http2`（TLS 或 h2c）后，handler 调用 tonic 0.14 `server::Grpc` 的 `unary`、`client_streaming`、`server_streaming` 或 `streaming`，路由放进 `kxed::axum::Router` 或由 tonic `Routes::into_axum_router()` 生成后经 `App::axum_router` 挂入，或写在 `routes` 里，与业务路由共用同一端口。用 `.proto` 生成的 service 经 `Routes::into_axum_router()` 挂入，方法里写 `let ctx = kxed::grpc::ctx(&request)?;` 取得与 HTTP handler 相同的 `AppCtx`，错误经 `kxed::grpc::status` 转成 `tonic::Status`：可重发（`NotExecuted`）为 `UNAVAILABLE`，结果未知（`Indeterminate`，含 `AppErr::internal`）为 `UNKNOWN`，其余按 HTTP 状态映射，code、`Retry-After` 与 detail 写进元数据，映射表见 [gRPC 教程](guide/15-tls-grpc.md#grpc)；可运行示例见 [grpc](../examples/grpc/README.md)（protox 加 `tonic-prost-build`，构建不需要 protoc），三种流式调用与限额的写法见 [`grpc_calls.rs`](../crates/kxed/tests/integration/grpc_calls.rs)。默认 `server.http.grpc.streaming = false`：整个 gRPC 请求体不超过 `server.http.grpc.max_message_bytes`，超限回 HTTP 413，响应不带 `grpc-status`，`handler_timeout` 照常计时。`server.http.grpc.streaming = true`（要求 `server.http.h2.enabled`）时流式 gRPC 不计累计 `max_body_bytes` 与 `handler_timeout`，只保留 `body_idle_timeout`，按 5 字节帧头逐条检查单条消息不超过 `server.http.grpc.max_message_bytes`（默认 4 MiB），超限回 `grpc-status: 8`（RESOURCE_EXHAUSTED）；一个流仍占一个 `max_in_flight` 名额，停机收尾见第 13 节。压缩不作用于 `application/grpc` |
+| gRPC | 可选 feature 内置（部分）：facade feature `grpc` 隐含 `http2`，提供 `kxed::grpc::ctx` 与 `kxed::grpc::status`，框架负责流式限额与停机收尾；service 定义与 tonic 路由由应用接入 | 打开 `http2`（TLS 或 h2c）后经 tonic 0.14 挂入，与业务路由共用同一端口；接入、错误映射与消息上限见第 5.1 节的 [gRPC](#grpc) |
 | OpenAPI | 由应用接入，有可运行示例 | [full-backend](../examples/full-backend/README.md) 用 utoipa 6 为全部路由生成 `/openapi.json`，经 `App::axum_router` 匿名挂载，bearer JWT 为默认安全要求；Swagger UI 的静态资源可用 `static_files.mounts` 提供 |
 | GraphQL | 不做。框架没有 GraphQL feature、集成与示例，仓库不验证任何 GraphQL 库与 kxed 的组合 | 普通 axum `Router` 都能经 `App::axum_router` 挂入同一端口，与 `routes` 共用 Security、Auth 层与 `max_body_bytes`；`App::ws_with_protocols` 只负责协商 `Sec-WebSocket-Protocol`，子协议的消息循环由 handler 自己实现。库自带的 `WebSocketUpgrade` 经 `axum_router` 挂载时不进入框架连接表，见第 5.2 节 |
 | 在线状态与房间成员 | 只读查询，Presence 内置 | `PresenceRuntime` 与 `PresenceService` 的 `is_online(uid)`、`is_online_local`、`online_count`、`local_online_count` 读本进程的 Fabric presence 表副本：本进程强一致，集群最终一致（增量广播，漏投由 5 秒全量快照补齐，membership 移出的 owner 立即不计）；handler 经 `AppCtxPresence` 调用 `is_online`、`is_online_local`、`online_count`、`local_topic_member_count(topic)` 与 `topic_members(topic, limit)`；`local_topic_member_count` 只有本进程视图，按连接计数，同一 uid 的两条连接计 2；`topic_members` 返回集群级成员 uid 列表（去重、按字节序），本进程部分强一致，远端是各 live 成员应答那一刻的视图，`limit` 至多 1024，单进程应答至多 64 KiB，2 秒内未应答的成员计入 `unreachable`，topic 名或 `limit` 越界返回 `TopicMembersError`（`Settled`，转为 400、code `presence_invalid_topic` 或 `presence_invalid_limit`）；每进程全部在途查询发往对端的 ask 合计至多 64 个（`MAX_CONCURRENT_TOPIC_MEMBER_QUERIES`），剩余名额少于 min(对端数, 8) 时返回 `Busy`（`NotExecuted`，转为 503、code `presence_topic_members_busy`，查询没有发出，可重试），没有对端的查询只读本机、不占名额、不会 `Busy`，语义见 [`capabilities/presence/README.md`](../capabilities/presence/README.md#topic-成员查询)；查询结果不能替代推送结局，见第 8 节 |
@@ -145,6 +145,8 @@ async fn main() -> kxed::Result<()> {
 
 `#[kxed::main]` 自建多线程 Tokio runtime 运行 `async fn main`，`run()` 返回后 runtime 至多再等 2 秒阻塞任务，卡住的 `spawn_blocking` 不会让进程挂住（第 13 节）。不启动 App 的进程（工具、测试）写 `#[kxed::tokio::main]` 或 `#[kxed::tokio::test]`：`kxed::tokio` 原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，应用不必自己依赖 tokio。`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。
 
+### 命令行分发与输出
+
 `#[kxed::main]` 只接受 `async fn main() -> kxed::Result<()>`，并记下命令行。`run()` 与 `supervise()` 据此分发：没有参数、只有全局选项或第一个参数是 `serve` 时启动服务；否则按命令树（clap builder，内建命令加上 inventory 里本 App 可见的 `#[derive(Command)]`）解析并执行一条命令，`supervise()` 此时成功返回 `None`、失败返回 `kxed::app::Exit`。不经 `#[kxed::main]` 的进程（测试里直接调 `run()`）不分发命令：命令行首词不是本 App 的命令时启动服务，是命令时不启动服务，在 stderr 说明要写 `#[kxed::main]` 并以 64 退出；测试里执行命令用 `testing` feature 的 `App::call(argv)`，得到退出码、stdout 与 stderr。
 
 全局选项是 `--json`（结果输出一份 JSON 文档，出错时 stderr 写 `{"error":{"code","message","exit"}}`）、`--color <auto|always|never>`、`--env <name>`（等于 `ConfigLoader::environment`）、`-v`/`-vv`（日志提到 info、debug，对 `serve` 同样生效并盖过 `RUST_LOG`）与 `-h`、`-V`。`--json` 与显式的 `--color` 只作用于命令结果，用在 `serve`（含不带命令词的启动）上以 64 退出。
@@ -174,7 +176,19 @@ async fn main() -> kxed::Result<()> {
 
 `stat --remote` 的 `--json` 固定为 `{nodes: [{node, stat, error}], total}`，形状不随节点数变化：取到快照的节点 `error` 为 null、`stat` 是完整的 `/stat` 文档，取不到的相反；`total` 含 `nodes`、`reachable`、求和的 `http_in_flight`、`conn_open`、`online_local`、`residents`、`mailbox`、`task_queue`，以及各节点取值去重后的数组 `versions`、`online_cluster`、`fabric_live`（多于一个值即集群视图不一致）。文本模式每节点一行，多于一个节点时末行 TOTAL，取不到的节点在 NODE 之后写 `ERROR: <原因>`。
 
-命令分两档。离线档只读编进 binary 的声明与配置，不启动 plugin、不绑端口、不连外部服务：`about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`help`，以及 `stat --remote`。启动档按[第 2.1 节](#21-命令进程)的改写启动全部 plugin，再执行命令体，收到 SIGINT 或 SIGTERM 时停机并以 130 退出；启动期收到信号时回滚并以 130 退出，命令体不执行；停机卡住时第二个信号以 1 强制结束；命令体成功而停机失败时先输出结果再以 1 退出。owner 是 plugin `P` 的命令（`#[command(plugin = P)]`）只在 `P` 已注册、按类型声明或被内嵌时出现，与 section 认领用同一份 plugin 清单；某个组下没有可见命令时整组不出现；执行一条编进 binary、但 owner 没注册的命令时，用法错误之后另有一行 `note: "migrate up" belongs to SeaOrmPlugin, which this app does not register`。组在 `--help` 里的说明由 `kxed::command_group!("orders", "..")` 登记，官方组的说明在各自的 crate 里。两条命令路径相同，或一条路径既是命令又是组，属于命令冲突：分发以 70 结束并列出两边的来源，`config check` 把每条冲突列为一条 `error:`。
+### 命令的两档与退出码
+
+命令分两档：
+
+- 离线档只读编进 binary 的声明与配置，不启动 plugin、不绑端口、不连外部服务：`about`、`routes`、`config check`、`config show`、`event list`、`resident list`、`help`，以及 `stat --remote`。
+- 启动档按[第 2.1 节](#21-命令进程)的改写启动全部 plugin，再执行命令体。收到 SIGINT 或 SIGTERM 时停机并以 130 退出；启动期收到信号时回滚并以 130 退出，命令体不执行；停机卡住时第二个信号以 1 强制结束；命令体成功而停机失败时先输出结果再以 1 退出。
+
+命令的可见性与冲突：
+
+- owner 是 plugin `P` 的命令（`#[command(plugin = P)]`）只在 `P` 已注册、按类型声明或被内嵌时出现，与 section 认领用同一份 plugin 清单；某个组下没有可见命令时整组不出现。
+- 执行一条编进 binary、但 owner 没注册的命令时，用法错误之后另有一行 `note: "migrate up" belongs to SeaOrmPlugin, which this app does not register`。
+- 组在 `--help` 里的说明由 `kxed::command_group!("orders", "..")` 登记，官方组的说明在各自的 crate 里。
+- 两条命令路径相同，或一条路径既是命令又是组，属于命令冲突：分发以 70 结束并列出两边的来源，`config check` 把每条冲突列为一条 `error:`。
 
 | 退出码 | 含义 |
 |---|---|
@@ -193,6 +207,8 @@ async fn main() -> kxed::Result<()> {
 `routes --json` 是 `{items, unlisted_plugins, unexpanded_mounts}`：`items` 是路由行，`unlisted_plugins` 是只按类型声明、没有实例（`App::plugins_with` 构造）因而给不出路由的 plugin 类型名，`unexpanded_mounts` 是 kind 为 `mount` 的行的路径（axum Router 或静态目录，其下路由不展开；`*` 来自 `map_axum`、`merge_axum`、`fallback` 或 `App::axum_router`），文本模式把两者各写成表后的一行 note。`--path <prefix>` 保留路径以它开头的行，以及可能包含它的 mount 行（mount 路径是它的前缀，或为 `*`）。`about` 的 `ws` 只在 WebSocket 单独绑定时是地址，否则为 null。
 
 `about` 的 `task_storage` 是 Task 存储的 scheme，应用经 `App::task_store` 注入时是 `custom`，存储不会打开时是 `not opened`。本机 `stat` 有一段读取失败时，文本模式在 stderr 写 `note:` 行，`--json` 的文档带 `errors` 数组（没有失败时为空数组）。
+
+### 公开名字与 prelude
 
 每个公开名字只有一条规范路径，另外最多出现在 prelude 里。根路径 `kxed::` 只有下面这些名字：
 
@@ -236,6 +252,8 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 匿名引入的 trait 只引入方法，trait 名字不进入用户命名空间；同名的 `CallFailure` derive 在宏命名空间里，`#[derive(CallFailure)]` 可以直接写。feature 下取句柄的方法在未注册对应 plugin 时返回 500 `state_missing`。表格由 `docs-check` 按 `crates/kxed/src/prelude.rs` 逐名核对。
 
 `kxed::prelude::tokio` 是 tokio crate 本身。prelude 与 facade 都不提供 Fabric 节点 API。
+
+### 示例与多进程验证
 
 可运行应用的清单、用途和运行命令以 [`examples/README.md`](../examples/README.md) 的表格为准，本规格不重复列举；Livecell 与 Fly 示例的行为合同见 [`LIVECELL.md`](LIVECELL.md) 与 [`FLY.md`](FLY.md)。其中三个示例同时是多进程验证的被测应用，前两个属于 gate 的 `cluster-smokes`，`fly-cluster` 属于 `cargo xtask reliability`：
 
@@ -349,7 +367,11 @@ Fabric 是 PluginManager 下方的 framework substrate，不是 plugin。`App::s
 
 应用扩展实现 `kxed::plugin::Plugin` 并调用 `App::plugin(value)`，或通过 `App::plugins(registry)` 追加 `PluginRegistry` collection。Plugin concrete type 是 identity，一个 App 内重复 concrete type 会在启动前失败；多个同实现实例必须使用不同 newtype。Plugin 不由 inventory 自动发现，不加载动态库，不生成源码，也不引入另一种 binary 或进程写法。
 
-不使用默认 facade assembly 时，应用可以直接依赖 `kxed-core`。`PluginRegistry::extend` 组合多个 collection；`PluginManager::provide` 在 build 前以同一 `Arc` 注入 host state；`register_all`、`build`、`start`、`ready`、`boot`、`app_state` 和 `shutdown` 管理完整 graph。自定义 HTTP host 使用公开的 `PublicHttpGraphs::new/into_parts`、`PluginRun::seal_http_pipeline`（只在 ready 阶段可用）和 `SealedHttpPipeline::apply` 一次构建 HTTP/WebSocket Router。WebSocket handler 从 framework state 的 `WsRoutes` 注册，签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`；plugin 只能在 `build` 或 `start` 注册，host 在全部 `start` 之后、第一个 `ready` 之前 `seal` 一次路由表，并为每条连接提供 `ConnectionSink` 实现。这些是正式 public SPI，不是隐藏测试入口，也不要求依赖 `kxed`。
+不使用默认 facade assembly 时，应用可以直接依赖 `kxed-core`。下列是正式 public SPI，不是隐藏测试入口，也不要求依赖 `kxed`：
+
+- plugin graph：`PluginRegistry::extend` 组合多个 collection；`PluginManager::provide` 在 build 前以同一 `Arc` 注入 host state；`register_all`、`build`、`start`、`ready`、`boot`、`app_state` 和 `shutdown` 管理完整 graph。
+- HTTP host：自定义 HTTP host 使用公开的 `PublicHttpGraphs::new/into_parts`、`PluginRun::seal_http_pipeline`（只在 ready 阶段可用）和 `SealedHttpPipeline::apply` 一次构建 HTTP/WebSocket Router。
+- WebSocket：handler 从 framework state 的 `WsRoutes` 注册，签名是 `Fn(Ws) -> Future<Output = Result<(), AppErr>>`；plugin 只能在 `build` 或 `start` 注册，host 在全部 `start` 之后、第一个 `ready` 之前 `seal` 一次路由表，并为每条连接提供 `ConnectionSink` 实现。
 
 `Plugin` 有 7 个 lifecycle hook，共用 3 种上下文，异步 hook 写 `async fn`；另有三个只读配置的判定方法：
 
@@ -368,6 +390,8 @@ Fabric 是 PluginManager 下方的 framework substrate，不是 plugin。`App::s
 
 `PluginRun::provide` 与 `seal_http_pipeline` 在不允许的阶段调用时返回 `PluginError::WrongPhase`。三种上下文都有 `require_state::<T>()`，返回 `PluginResult<Arc<T>>`，缺失时是带类型名的错误。
 
+#### 六阶段退出
+
 退出是六阶段：`build -> start -> ready -> begin_drain -> drain -> shutdown`。`begin_drain` 与 `drain` 是两轮独立的逆拓扑遍历：全部 plugin 的 `begin_drain` 都返回之后，才执行第一个 `drain`。`begin_drain` 的语义是「停止接纳，但已接纳的工作继续」：它只关闭本 plugin 的入口，不等待、不释放资源，收尾留给 `drain`。单轮 drain 做不到这件事：逆拓扑下每个 plugin 的「停止接纳」和「收尾」绑在一起，一个 plugin 还在服务已接纳工作时，它依赖的下游可能已经关掉了入口。
 
 两轮共享同一个 shutdown deadline。`begin_drain` 只占其中一段：本轮总预算是剩余时间的 25%，按本轮 plugin 数均分成单体上限，并被总 deadline 夹住，因此一个卡死的 `begin_drain` 吃不掉 `drain` 的窗口。`begin_drain` 收到的 `PluginStop::deadline()` 与 `remaining()` 就是这个单体上限，`drain` 收到的才是总 deadline。停止阶段超时先取消 `stop_token()`，再给 min(250ms, 预算的 10%) 宽限，仍未完成才丢弃 future，被丢弃的阶段经 `shutdown` 的 `PluginStop::abandoned()` 报告。`begin_drain` 失败不跳过其余 hook，错误进入该 plugin 的 health 并汇总到退出错误。
@@ -378,9 +402,16 @@ Fabric 是 PluginManager 下方的 framework substrate，不是 plugin。`App::s
 
 `PluginBuild`、`PluginRun` 和 `PluginStop` 读取 per-App typed state。`PluginBuild::provide<T>()` 与 `start` 阶段的 `PluginRun::provide<T>()` 发布的值由 `Arc<T>` 共享；三种 Plugin 上下文用 `require_state::<T>()` 读取，缺失时返回 `PluginResult` 错误，没有 `state::<T>()`；业务 handler 与嵌入代码在任何业务上下文与 `Running` 上用 `state::<T>()`（`Option`）或 `require_state::<T>()` 读取（第 5.1 节）。state 不跨 App 生命周期，不进入 global registry，shutdown 完成后不可再取得。每个 hook context 只在该次 hook future 活跃期间有效；保存或 clone context 不能在 hook 返回、失败、panic 或 cancel 后继续 provide 或注册 task。
 
+#### service task 与 work task
+
 `PluginRun::spawn(name, future)` 在 `start` 与 `ready` 里注册长期 service task。task 先进入 staged；全部 active plugin 的 ready hook 成功后，manager 打开 service activation，并让每个 service future 完成一次受控 poll。首次 poll 已返回、panic 或 `Err` 会在 admission 打开前触发 rollback；返回 Pending 的 future 暂停到 Active。全部 service 都确认 armed 并通过全局 health recheck 后，manager 先发布 Active，再打开 admission。因此 custom consumer 与内建 Task、Event 使用同一个启动屏障，不存在 admission 已开放而 service 尚未被 poll 的窗口。service task 在 Active 期间 panic、返回 `Err` 或在 drain 前正常退出都会把所属 `PluginHealth` 置为 failed，使 `/readyz` 和 `kxed_ready` 同步失败，并在 shutdown 返回聚合错误。
 
-`PluginRun::tasks()` 返回可保存的 `PluginTasks` scope，用于同一 plugin 在 admission active 期间登记有限 work task。每个 plugin 的 managed service 加 work 总计最多同时持有 1024 个 task，task name 最多 256 bytes；达到上限同步返回 `PluginError`。work 的接纳点要求 global activation 仍为 Active 且 plugin health 仍通过；接纳成功后进入 owned registry 并参与 drain，不因随后关闭 admission 而静默遗失，deadline 到期时仍可按合同取消。Staged、Services、Closed 或 failed health 阶段明确返回错误。`PluginTasks::spawn` 和 lifecycle `spawn` 的每个 async future 只创建一个 Tokio task，TaskGroup 直接拥有其 `JoinHandle`；future 每次 poll 必须有界且不得执行 blocking I/O。finish 超时先 abort 仍 pending 的 async handle，再逐一 join 后才继续 dependency cleanup，不留下未受管的 async task。
+`PluginRun::tasks()` 返回可保存的 `PluginTasks` scope，用于同一 plugin 在 admission active 期间登记有限 work task。
+
+- 上限：每个 plugin 的 managed service 加 work 总计最多同时持有 1024 个 task，task name 最多 256 bytes；达到上限同步返回 `PluginError`。
+- 接纳：work 的接纳点要求 global activation 仍为 Active 且 plugin health 仍通过；接纳成功后进入 owned registry 并参与 drain，不因随后关闭 admission 而静默遗失，deadline 到期时仍可按合同取消。Staged、Services、Closed 或 failed health 阶段明确返回错误。
+- 执行：`PluginTasks::spawn` 和 lifecycle `spawn` 的每个 async future 只创建一个 Tokio task，TaskGroup 直接拥有其 `JoinHandle`；future 每次 poll 必须有界且不得执行 blocking I/O。
+- 收尾：finish 超时先 abort 仍 pending 的 async handle，再逐一 join 后才继续 dependency cleanup，不留下未受管的 async task。
 
 同一约束适用于全部业务 handler：HTTP、WebSocket、业务 TCP、业务 UDP、Task、Event、Resident 的 handler 与 `metrics_renderer` 和 Fabric 共用同一批 Tokio worker，future 每次 poll 必须有界，不得执行 blocking I/O、同步查库或长时间持锁。deadline、cancel 与 shutdown 只能在 `.await` 处生效，无法抢占没有让出的 poll；阻塞工作交给 `PluginTasks::spawn_blocking`、`tokio::task::spawn_blocking`（`tokio::fs` 也建在它上面）或异步驱动。这两种 `spawn_blocking` 的停机边界不同：前者跑在框架自有的有界 worker 上，停机到期后不再等待已运行的 closure，不拦进程退出；后者跑在 Tokio 阻塞线程池，`App::run()` 返回后 runtime 析构会一直等它们结束，采用者要按第 13 节在 `run()` 之后有界收尾。
 
@@ -390,7 +421,21 @@ Fabric 是 PluginManager 下方的 framework substrate，不是 plugin。`App::s
 
 `PluginTasks::detachable` 登记一个由调用方 task 执行的 work，准入与配额同 `spawn`，返回的 `PluginDetachable` 被 await 到结束时不创建额外 Tokio task。调用方在完成前丢弃它时，剩余 future 转进本组新建的 async task 执行到结束，从此与 `spawn` 的 task 同一合同：drain 等待、finish 超时 abort 并 join、panic 记为 task 失败。自己的 poll 中途 panic 的 future 不再续跑，panic 沿调用方的栈传播；同一 task 其他分支 panic 时它照常转交。finish 超时后仍由调用方执行的部分在下一次 poll 被中止：未完成的 future 被丢弃，`PluginDetachable` 返回 `Err(PluginTaskAborted)`；无法抢占正在进行的同步 poll，finish 不再等待它。
 
-`PluginTasks::spawn_blocking` 是显式的同步工作边界。它使用 process-scoped 有界 worker pool，worker 数为可用并行度且限制在 1..=32，global queue 容量为 1024；提交满载同步返回 `PluginError`，并继续占用所属 plugin 的 managed task 配额。丢弃返回的 `PluginBlockingTask` 不取消已提交的作业：请求路径上客户端断开、handler future 被丢弃后，作业仍排队执行并占用 worker 与队列名额；需要随请求限流的调用方把 permit 移进 closure，让名额在作业结束时才释放。Rust 不能抢占已经开始的 `FnOnce`：operation 必须自行限制输入、计算量和最长耗时，且不能依赖 App、Fabric 或 plugin shutdown hook 才能结束。shutdown 在共享 deadline 内等待；deadline 到达后标记仍排队的 operation 为取消，停止等待已经运行的 closure，记录 timeout 并继续逆拓扑 cleanup，因此 shutdown 有界返回。已经运行的 closure 可以在 App 和 Fabric 停止后继续占用 process worker，捕获的 owned value 也保留到 closure 自行返回；这是 blocking API 的公开边界，不属于 async task 的 abort/join 保证。
+#### PluginTasks::spawn_blocking
+
+`PluginTasks::spawn_blocking` 是显式的同步工作边界。它使用 process-scoped 有界 worker pool：
+
+| 项 | 上限 | 满载时 |
+|---|---|---|
+| worker 数 | 可用并行度，限制在 1..=32 | 无 |
+| global queue | 1024 | 提交同步返回 `PluginError`，并继续占用所属 plugin 的 managed task 配额 |
+
+- 丢弃句柄：丢弃返回的 `PluginBlockingTask` 不取消已提交的作业。请求路径上客户端断开、handler future 被丢弃后，作业仍排队执行并占用 worker 与队列名额；需要随请求限流的调用方把 permit 移进 closure，让名额在作业结束时才释放。
+- 不可抢占：Rust 不能抢占已经开始的 `FnOnce`，operation 必须自行限制输入、计算量和最长耗时，且不能依赖 App、Fabric 或 plugin shutdown hook 才能结束。
+- 停机：shutdown 在共享 deadline 内等待；deadline 到达后标记仍排队的 operation 为取消，停止等待已经运行的 closure，记录 timeout 并继续逆拓扑 cleanup，因此 shutdown 有界返回。
+- 停机之后：已经运行的 closure 可以在 App 和 Fabric 停止后继续占用 process worker，捕获的 owned value 也保留到 closure 自行返回；这是 blocking API 的公开边界，不属于 async task 的 abort/join 保证。
+
+#### task 失败记录与停机预算
 
 work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是 failure；每条保留的 task/health failure 在 UTF-8 边界截断到 1024 bytes。health history、TaskGroup completed history、owner JoinError history 和 shutdown 返回的最终 task error list 各最多 64 条；shutdown timeout 必须占用最终 list 的一个保留槽，不能被较早失败挤掉。所有 task failure 仍由 `PluginHealth` 的独立饱和 counter 累计，不以截断后的 history 长度冒充总数。scope 在该 plugin 进入 drain 前原子关闭，不能产生晚到 task。`PluginStopToken` 是 service task 的退出信号。
 
@@ -405,6 +450,8 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | PluginManager lifecycle 完成 | `FabricKernel` 使用独立 3 秒 deadline 收口 session、ask/ack、membership 与 owned task |
 
 取消是在当前 await 点直接丢弃该 hook future，plugin 收不到任何取消回调或第二次 poll 机会，未完成的清理不会重试；因此 hook 实现必须在自己内部用 `deadline()`/`remaining()` 主动收口，不能依赖框架事后通知；除上表注册了 `CleanupBarrier` 的 plugin 外，其余 plugin 一律可能被硬取消。
+
+#### activation、admission 与 operational
 
 框架分别维护三个状态，不用一个 bool 混合语义：activation 表示全图 ready 后 service task 可以执行，admission 表示本节点可以接纳新 HTTP/WS/TCP/UDP/Fabric 工作，operational 表示依赖资源仍可供已接纳工作和 drain hook 使用。Task 另有 external root 与 internal child 两个 admission gate。shutdown 先关闭全局 admission 和 Task external gate，但 operational 与 Task internal gate继续服务已接纳 graph，直到 graph terminal 或统一 deadline 到期。因此在途 handler 可以完成远端清理、Task timer/Seen 迁移和已有工作的下游调用，同时所有新入站都 fail closed。
 
@@ -543,7 +590,10 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 
 ### 5.1 HTTP
 
-HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`any`、`group`、`layer`、`ws`、`ws_with_protocols`（WebSocket 路由，见第 5.2 节）、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。`group(prefix, |group| ..)` 的闭包拿到 `RouteGroup`（`Router<Grouped>`，顶层是缺省的 `Router<TopLevel>`），路径接在前缀之后，组内路由逐条进 `routes` 命令的路由表。
+HTTP 表面直接复用 axum。
+
+- `Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`any`、`group`、`layer`、`ws`、`ws_with_protocols`（WebSocket 路由，见第 5.2 节）、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。
+- `group(prefix, |group| ..)` 的闭包拿到 `RouteGroup`（`Router<Grouped>`，顶层是缺省的 `Router<TopLevel>`），路径接在前缀之后，组内路由逐条进 `routes` 命令的路由表。
 
 中间件在顶层、组与单条路由上都写 `layer`，规则只有一条：包住所在的整个范围，与书写位置无关，同一范围的多个 `layer` 按书写顺序执行，外层范围先执行；都以 `route_layer` 语义套上，未匹配的请求与 `fallback` 不经过它，中间件可以直接取 `AppCtx`。组的 `layer` 在闭包返回后套在整组的 HTTP 路由上；顶层的 `layer` 在运行时组装（与 `into_axum`）时套在全部业务 HTTP 路由上，含 `map_axum`、`merge_axum`、`nest_axum` 合入的路由，不含静态目录、WebSocket 路由与 plugin 路由。
 
@@ -551,13 +601,20 @@ HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`�
 
 `MethodRoute::layer` 与组的 `layer` 同一语义：包住这条路由的全部方法，与写在链上的位置无关，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`；多个 `layer` 按书写顺序执行；未登记的方法不经过它，405 不变。`any(..)` 与 `MethodRoute::from_axum(..)` 的路由没有方法表，中间件包住整条路由。
 
-prelude 重导出 `Path`、`Query`、`Json`、`Form`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（`Option<..>` 时缺头为 `None`，值为空或不是可见 ASCII 时返回 400 `task_invalid_idempotency_key`，按调用方加作用域前缀（格式见 `TaskCtx` 的幂等键说明），认证存储不可用返回 503 `authentication_unavailable`），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。
+prelude 重导出 `Path`、`Query`、`Json`、`Form`、`StatusCode` 及常用 method routing function，`kxed::http::extract` 再导出同一组 extractor 与读 `Idempotency-Key` 请求头的 `IdempotencyKeyHeader`（按调用方加作用域前缀，见第 7.4 节），解析失败的响应见下文的拒绝表；直接写 `kxed::axum::Json` 等 axum 原生 extractor 时得到 axum 的 text/plain 拒绝；打开 `multipart` feature 时另有 `Multipart` 与 `MultipartError`。
 
 `App::routes` 的路由表不带 axum state，两处都不导出 axum 的 `State`：业务依赖用 `App::provide` 放入，handler 用 `ctx.state::<T>()` 或 `ctx.require_state::<T>()?` 读取；自带 `with_state` 的 axum Router 经 `merge_axum` 挂进来时，在自己的模块里写 `kxed::axum::extract::State`。
 
 HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 body extractor 必须最后出现，`AppCtx` 应放在 `Json` 等 body extractor 之前。WebSocket handler 收到 `Ws`，业务 TCP handler 收到 `Tcp`，业务 UDP handler 收到 `Udp`（见第 6 节）。
 
-下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：读依赖与配置用 `app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`、`environment()?`，按身份放行用 `require_identity()`、`require_identity_for(guard)`、`grants()`、`grants_for(guard)`、`require_role(role)`、`require_permission(permission)`（都来自匿名引入的 `kxed::app::AppCtxAccess`，`Ws`、`TaskCtx`、`ResidentCtx` 上同样可调用，没有请求的上下文返回 401；身份与权限方法在全部上下文都是 async，写 `.await?`，HTTP 请求上直接用准入时认证的身份，`Ws` 上缺省每次调用复查身份，`Ws::revalidate_every(interval)` 把复查改成至多每 `interval` 一次，间隔内只查本地到期并复用上次读到的角色与权限，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)），出站调用直接写 `submit`、`emit`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立；经 `ws.app()` 传入的 `&AppCtx` 是同一个连接上下文，身份检查同样复查。
+#### 业务上下文
+
+下面全部上下文都实现 `AsRef<AppCtx>`，`use kxed::prelude::*` 之后写法相同：
+
+- 读依赖与配置：`app()`、`state::<T>()`、`require_state::<T>()?`、`config::<C>()?`、`environment()?`。
+- 按身份放行：`require_identity()`、`require_identity_for(guard)`、`grants()`、`grants_for(guard)`、`require_role(role)`、`require_permission(permission)`，都来自匿名引入的 `kxed::app::AppCtxAccess`，`Ws`、`TaskCtx`、`ResidentCtx` 上同样可调用，没有请求的上下文返回 401。身份与权限方法在全部上下文都是 async，写 `.await?`；HTTP 请求上直接用准入时认证的身份，`Ws` 连接上的身份与权限方法会复查认证记录，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。
+- 出站调用：直接写 `submit`、`emit`、`resident`、`push`、`broadcast` 与 `#[dispatch]` 函数（第 12.1 节）。
+- 辅助函数：只收 `&AppCtx` 的业务辅助函数一律传 `ctx.app()`，对任何上下文都成立；经 `ws.app()` 传入的 `&AppCtx` 是同一个连接上下文，身份检查同样复查。
 
 | 上下文 | 传入方式 | 请求身份 |
 |---|---|---|
@@ -568,9 +625,18 @@ HTTP handler 需要运行时通知能力时提取 `AppCtx`；因为 axum 的 bod
 | `TaskCtx`、`MapCtx`、`ReduceCtx` | Task handler 的引用参数，`#[on(E, durable)]` 订阅者可以写 `&TaskCtx` 首参 | 无，审计操作者随任务传递 |
 | `Running` | `App::start()` 的返回值 | 无 |
 
-`require_state::<T>()` 返回 `Result<Arc<T>, AppErr>`，直接 `?`：缺失是装配错误，返回 500、code `state_missing`、响应体固定 `internal error`，日志写出类型名、业务调用行与改法（`App::new().provide(value)` 或在 Plugin 里 `PluginRun::provide`）。`state::<T>()` 返回 `Option<Arc<T>>`，用于可选依赖。`AppCtx` 自己的 `state`、`require_state` 与 `config` 是固有方法，只依赖 `kxed-core` 的 plugin 不 import trait 也能调用。上下文不实现 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有请求，`identity()` 这类请求方法在它们上面不存在，不会静默返回空。Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的取法见 [`LIVECELL.md`](LIVECELL.md#页面动作调用-kxed-能力) 与第 3.1 节；Livecell 页面动作用 `LivecellAppCtx::call` 调用 kxed 能力，结果在页面 `event` 里直接 `?` 成 `LiveError`，在 Fly Resource service 里直接 `?` 成 `ResourceError`。
+读取 state 的两种写法：
+
+- `require_state::<T>()` 返回 `Result<Arc<T>, AppErr>`，直接 `?`：缺失是装配错误，返回 500、code `state_missing`、响应体固定 `internal error`，日志写出类型名、业务调用行与改法（`App::new().provide(value)` 或在 Plugin 里 `PluginRun::provide`）。
+- `state::<T>()` 返回 `Option<Arc<T>>`，用于可选依赖。
+
+`AppCtx` 自己的 `state`、`require_state` 与 `config` 是固有方法，只依赖 `kxed-core` 的 plugin 不 import trait 也能调用。上下文不实现 `Deref<Target = AppCtx>`：Task 与 Resident 上下文没有请求，`identity()` 这类请求方法在它们上面不存在，不会静默返回空。
+
+Livecell 页面上下文与 Plugin 生命周期上下文不在此列，各自的取法见 [`LIVECELL.md`](LIVECELL.md#页面动作调用-kxed-能力) 与第 3.1 节；Livecell 页面动作用 `LivecellAppCtx::call` 调用 kxed 能力，结果在页面 `event` 里直接 `?` 成 `LiveError`，在 Fly Resource service 里直接 `?` 成 `ResourceError`。
 
 `MapCtx` 的固有方法 `emit_child(key, child)` 与 `emit_children` 产出 child，`emit` 始终是发布 Event。没有升级请求的 `Ws` 的 `app()` 是空 state。
+
+#### AppErr 与错误响应
 
 `AppErr` 实现 `IntoResponse`、`Display` 与 `std::error::Error`，wire 上是 `(status, message, code, retry_after_secs, details, fields, failure)` 七元组，`fields` 是字段级错误，`failure` 是转换时记下的 `(FailureClass, may_have_executed)`。公开面：
 
@@ -624,6 +690,8 @@ prelude 与 `kxed::http::extract` 的 `Json<T>`、`Form<T>`、`Query<T>`、`Path
 | 读请求体的其他失败，如客户端中途断连（含 `MultipartError` 经 `?`） | 400 | `invalid_body` |
 | 解析成功但 `garde` 规则不通过，每条失败写进 `fields`，同一批错误另在 `violations` 里带规则 code 与参数 | 422 | `validation_failed` |
 
+#### 框架错误到 AppErr 的映射
+
 `AppErr::from(Reject)` 的映射为：
 
 | Reject | HTTP 状态 | code | message |
@@ -670,6 +738,8 @@ handler 提交副作用之后再用 `?` 转出可重试的框架错误（例如 
 
 HTTP handler 或其 pipeline middleware panic 时返回 500，同一连接继续服务；handler 返回的流式响应体在响应头发出之后 panic 时，body 以错误结束并断开该连接。两者都增加 `kxed_handler_panic_total` 并写一条带 panic 源码位置的 `protocol="http"` error 日志，panic payload 不写 stderr（见第 14 节的错误分级表）。
 
+#### HTTP 请求准入
+
 每个 HTTP request 在进入 route graph 时获得内部短期 `ConnId`，response、错误或 future cancel 时由 request guard 释放。该活动期计入 `conn_count` 和 `kxed_connections`。`AppCtx` extractor 绑定 request 自己的 Runtime，不会在进程内下一次 App 启动后串到另一生命周期。
 
 HTTP 请求按三个 semaphore 准入，都在最外层同步 `try_acquire`，满载时固定返回 503，不创建等待 future、queue、per-request task 或 monitor：
@@ -682,11 +752,24 @@ HTTP 请求按三个 semaphore 准入，都在最外层同步 `try_acquire`，�
 
 request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（三个 semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成，body drop 同步归还 permit。
 
-配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有 `server.management.bind` 时启动失败，这一条没有承认键；注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时启动失败，要显式写 `peer` 或 `forwarded_headers`。没设 `KXED_ENV`、缺省环境读到了 overlay（`environments/<环境>` 目录或 `.env.<环境>`）时启动失败，要设 `KXED_ENV`；release 构建的公开连接进程绑在回环（同机反向代理对外）时同样检查这一条，debug 构建不检查。错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。
+#### 运维端口与公网暴露检查
+
+配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。
+
+公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查以下各条，任一不满足即启动失败，错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)：
+
+- 注册了 `SecurityPlugin`，或设了 `server.http.allow_without_security = true`。
+- 设了 `server.management.bind`，这一条没有承认键。
+- 注册了 `SecurityPlugin` 时 `security.trusted_proxy.policy` 不是 `unset`，要显式写 `peer` 或 `forwarded_headers`。
+- 没设 `KXED_ENV` 时缺省环境没有读到 overlay（`environments/<环境>` 目录或 `.env.<环境>`），否则要设 `KXED_ENV`；release 构建的公开连接进程绑在回环（同机反向代理对外）时同样检查这一条，debug 构建不检查。
+
+#### 停机与 handler 内部等待
 
 shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在第 13 节第 3 步的 HTTP drain 切片内等待已接纳 response 写完；切片到期时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。
 
 request permit 覆盖 handler 内部的全部等待：Task 提交在 ready 或 scheduled 队列满时等待 `tasks.admission_timeout`、SeaORM 从连接池取连接最多等待 `database.acquire_timeout`、Resident 调用按 `residents.call_retry.*` 退避，这些等待期间请求一直占着 permit。依赖变慢时 permit 被这类等待占满，新请求在最外层直接得到 503，而不是在内部排起无界的队。等待的上界由 `server.http.handler_timeout` 收口；需要更快失败的路由应把内部等待调得比它短，否则请求先撞上 504。
+
+#### request id 与 handler 期限
 
 每个请求有一个 request id，取得 permit 后写进 `RequestContext`、响应头 `x-request-id` 与 `http_request` tracing span：
 
@@ -703,6 +786,8 @@ handler 从准入到返回响应头受 `server.http.handler_timeout`（默认 30
 |---|---|---|
 | handler 在期限内没有返回响应头 | 返回 504（`text/plain`，message 为 `HTTP handler did not finish before server.http.handler_timeout`），带 `connection: close`，不再读取残留请求体；经 `kxed_core::DeadlineSetCookie` 登记的 `Set-Cookie`（如登录轮换出的新 session ID）随 504 下发。handler 可能已经执行 | `kxed_http_handler_timeout_total`；warn 每 10 秒至多一条，其余计入下一条的 `suppressed` |
 | handler 返回任何 5xx | 按状态码返回 | `kxed_http_responses_total{class="5xx"}`；warn 每个路由模板每 10 秒至多一条，字段为 `request_id`、`route`、`method`、`status`、`code`（`AppErr` 的 code，没有时为 `none`）与 `suppressed`，不写 message |
+
+#### 请求体与连接边界
 
 请求体字节上限是 `server.http.max_body_bytes`（默认 2097152，即 2MiB，范围 1..=`kxed::limits::MAX_HTTP_BODY_LIMIT`），对全部 HTTP 路由生效，包括直接读 `Body` 流的 handler 与 plugin 路由。注册 `SecurityPlugin` 后 `security.body_limit_bytes`（第 3.2 节）在内层再约束一次，生效上限取两者较小值。Livecell 等需要更大请求体的路由要求运维同时调大这两个值。`App::start()` 把校验后的值以 framework state `kxed_core::HttpBodyLimit` 注入 plugin state，plugin 经 `ProcessLocalProbe::http_body_limit` 读取它，预检由 `App::check_config` 注入同一值；Livecell 的 `max_upload_bytes` 大于它时 build 失败，注册了 `LivecellPlugin` 实例时预检同样拒绝（见 [`LIVECELL.md`](LIVECELL.md)）。
 
@@ -731,7 +816,12 @@ request permit 在请求头解析完成后才获取，连接本身另有几道�
 
 进程内 TLS（feature `tls` 用 aws-lc-rs，`tls-ring` 用 ring，两者同开时固定 aws-lc-rs，不依赖进程默认 provider）由 `server.tls.*` 打开，`server.tls.listeners` 选择 HTTP、独立 WebSocket 与业务 TCP 端口，management 端口始终明文，`server.public.enabled = false` 的进程不加载证书。证书在 Transport start 绑定监听的同一阶段加载：读不到、不是 PEM、私钥与证书不匹配时启动失败，错误只含键名与路径。运行期按 `reload_interval` 轮询两个文件的内容，变化且有效时只有新连接使用新证书，无效时继续用旧证书并写 warn。握手在连接 task 内完成，占用已准入的连接槽；业务 TCP 的握手超时取 `min(handshake_timeout, server.tcp.first_frame_timeout)`，握手成功后才构建用户 decoder。不做 ACME、UDP 的 DTLS 与客户端证书。
 
-HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公网 HTTP 端口；独立 WebSocket 端口与 management 保持 HTTP/1，WebSocket 不启用 extended CONNECT，仍走 HTTP/1 upgrade，探针预留连接强制 HTTP/1。TLS 下按 ALPN 协商 h2；明文下 `h2c = true` 时只支持 prior knowledge（客户端先发 HTTP/2 前言），不支持 `Upgrade: h2c`，前言等待受 30s 读头时限约束。hyper 另行 spawn 的 h2 stream 进入同一个连接 tracker 并监听连接取消，drain 截止时与 HTTP/1 在途请求一起取消，并计入停机错误 `HTTP connection drain slice elapsed; cancelled N open connection(s)`。在途 stream 归零并持续 `idle_timeout` 后发 GOAWAY。`max_pending_accept_reset_streams = 20` 与 `max_local_error_reset_streams = 64` 是固定值，用于防御 CVE-2023-44487 与 CVE-2025-8671。`max_body_bytes`、`handler_timeout` 与准入在请求层对 h2 同样生效。
+HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公网 HTTP 端口。`max_body_bytes`、`handler_timeout` 与准入在请求层对 h2 同样生效。
+
+- 端口与协议：独立 WebSocket 端口与 management 保持 HTTP/1，WebSocket 不启用 extended CONNECT，仍走 HTTP/1 upgrade，探针预留连接强制 HTTP/1。
+- 协商：TLS 下按 ALPN 协商 h2；明文下 `h2c = true` 时只支持 prior knowledge（客户端先发 HTTP/2 前言），不支持 `Upgrade: h2c`，前言等待受 30s 读头时限约束。
+- 停机：hyper 另行 spawn 的 h2 stream 进入同一个连接 tracker 并监听连接取消，drain 截止时与 HTTP/1 在途请求一起取消，并计入停机错误 `HTTP connection drain slice elapsed; cancelled N open connection(s)`。在途 stream 归零并持续 `idle_timeout` 后发 GOAWAY。
+- 固定防护：`max_pending_accept_reset_streams = 20` 与 `max_local_error_reset_streams = 64` 是固定值，用于防御 CVE-2023-44487 与 CVE-2025-8671。
 
 普通 HTTP 请求不按来源计数，HTTP/1 与 HTTP/2 相同：HTTP/1 下一个来源可以开多条连接，HTTP/2 下单条连接可以并发 `max_concurrent_streams` 个请求，并发由 `server.http.max_in_flight` 与 SecurityPlugin 限流约束，handler、请求体与响应写出各有期限。长期占用 request permit 的 SSE 与流式 gRPC 另按来源计数，见下文「Server-Sent Events 与长响应」。
 
@@ -742,6 +832,22 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 | multipart `kxed::http::extract::Multipart` | `multipart` | 总量受 `max_body_bytes` 约束，超限 413 并关闭连接；上传节奏受 `body_idle_timeout` 与 `body_timeout` 约束，等待请求体期间 `handler_timeout` 暂停计时 |
 | OpenTelemetry `telemetry.*` | `otel` | 经 OTLP/HTTP 导出 traces、logs 与 `http.server.request.duration`、`http.server.active_requests`；OTLP 只导出这两项指标，`kxed_*` 与应用指标仍走 `/metrics`，由 Collector 的 prometheus receiver 抓取；Event、Resident 与 Task 跨进程传播 trace context，见第 14 节 |
 | 请求体校验 `kxed::http::extract::Valid` | `validate` | 校验失败 422，code `validation_failed`，字段错误在 `fields`，规则 code 与参数在 `violations`，Rejection 是 `ValidationRejection`；应用直接依赖同版本 `garde` |
+
+#### gRPC
+
+facade feature `grpc` 隐含 `http2`，提供 `kxed::grpc::ctx` 与 `kxed::grpc::status`，框架负责流式限额与停机收尾；service 定义与 tonic 路由由应用接入。可运行示例见 [grpc](../examples/grpc/README.md)（protox 加 `tonic-prost-build`，构建不需要 protoc），三种流式调用与限额的写法见 [`grpc_calls.rs`](../crates/kxed/tests/integration/grpc_calls.rs)。
+
+- 挂入：打开 `http2`（TLS 或 h2c）后，handler 调用 tonic 0.14 `server::Grpc` 的 `unary`、`client_streaming`、`server_streaming` 或 `streaming`，路由放进 `kxed::axum::Router` 或由 tonic `Routes::into_axum_router()` 生成后经 `App::axum_router` 挂入，或写在 `routes` 里，与业务路由共用同一端口。用 `.proto` 生成的 service 经 `Routes::into_axum_router()` 挂入。
+- 上下文：方法里写 `let ctx = kxed::grpc::ctx(&request)?;` 取得与 HTTP handler 相同的 `AppCtx`。
+- 错误：经 `kxed::grpc::status` 转成 `tonic::Status`，可重发（`NotExecuted`）为 `UNAVAILABLE`，结果未知（`Indeterminate`，含 `AppErr::internal`）为 `UNKNOWN`，其余按 HTTP 状态映射，code、`Retry-After` 与 detail 写进元数据，映射表见 [gRPC 教程](guide/15-tls-grpc.md#grpc)。
+- 压缩：压缩不作用于 `application/grpc`。
+
+请求体上限与期限由 `server.http.grpc.streaming` 决定，一个流仍占一个 `max_in_flight` 名额，停机收尾见第 13 节：
+
+| `server.http.grpc.streaming` | 上限与期限 | 超限 |
+|---|---|---|
+| `false`（默认） | 整个 gRPC 请求体不超过 `server.http.grpc.max_message_bytes`，`handler_timeout` 照常计时 | HTTP 413，响应不带 `grpc-status` |
+| `true`（要求 `server.http.h2.enabled`） | 不计累计 `max_body_bytes` 与 `handler_timeout`，只保留 `body_idle_timeout`；按 5 字节帧头逐条检查单条消息不超过 `server.http.grpc.max_message_bytes`（默认 4 MiB） | `grpc-status: 8`（RESOURCE_EXHAUSTED） |
 
 #### Server-Sent Events 与长响应
 
@@ -780,7 +886,7 @@ handler 签名是 `async fn(Ws) -> Result<(), AppErr>`，facade 的 `App::ws` �
 - `join(topic)`、`leave(topic)`：维护本机 topic membership。
 - `close()`：幂等请求关闭；不占 outbound data queue 槽，uid 与 topic 在有界物理 drain 结束后清理。
 - `sink()`：可 clone、可跨 task 持有的 `ConnectionSink` 写入面。
-- `identity()`、`identity_for(guard)`、`request_context()`：upgrade 请求上的身份与上下文，`identity()` 在连接上不复查。`require_identity().await`、`require_identity_for(guard).await`、`grants()`、`require_role`、`require_permission` 来自 `AppCtxAccess`，与其他上下文同一判定，连接上缺省每次调用复查升级请求的身份，`Ws::revalidate_every(interval)` 把复查改成至多每 `interval` 一次，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。`identity_unavailable()` 是 `Ws` 的固有方法。`Ws` 实现 `AsRef<AppCtx>`，`app()`、`state()`、`config()` 与 `push`、`broadcast`、`emit`、`submit` 直接在它上面调用（第 5.1 节）。
+- `identity()`、`identity_for(guard)`、`request_context()`：upgrade 请求上的身份与上下文，`identity()` 在连接上不复查。`require_identity().await`、`require_identity_for(guard).await`、`grants()`、`require_role`、`require_permission` 来自 `AppCtxAccess`，与其他上下文同一判定，连接上的身份与权限方法会复查认证记录，复查间隔由 `Ws::revalidate_every(interval)` 设置，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。`identity_unavailable()` 是 `Ws` 的固有方法。`Ws` 实现 `AsRef<AppCtx>`，`app()`、`state()`、`config()` 与 `push`、`broadcast`、`emit`、`submit` 直接在它上面调用（第 5.1 节）。
 
 框架在连接 owner 里读 socket，与 handler 是否停在 `recv` 无关：读到的 Ping 得到 Pong，close 帧得到 close 回复，只推送、从不 `recv` 的 handler 同样如此。前提是没有未取走的预读数据帧：读泵最多预读 1 条数据帧交给 `recv`，该帧占住预读位期间框架停止读 socket，由 TCP 窗口把背压传回客户端，排在它后面的 Ping 与 close 要等 handler 用 `recv` 取走该帧后才被读到并应答。收到数据帧后从不 `recv` 的 handler 因此不会应答其后的 Ping，客户端的心跳超时会先断开连接；需要持续应答的 handler 必须 `recv` 并丢弃不关心的帧。帧与 message 上限、错误状态码和终止语义与直接读 socket 相同。读侧结束（close 握手完成或对端离开）本身不终止连接，预读的帧与离开信号仍留给 `recv`；只推送的 handler 由 writer 下一次推送或 Ping 写失败结束连接。
 
@@ -876,7 +982,17 @@ typed Event 在 WebSocket 上编码为 JSON text，`kind` 是 Event 的 `name`�
 u32 little-endian payload length | payload
 ```
 
-payload 上限为 65536 bytes，空 frame 有效。超长入站 frame 关闭该业务连接，超长出站返回 `Reject::TooLarge`。`Tcp::recv()` 返回一帧 `Bytes`。对端离开（FIN、RST，以及读侧报 `TimedOut`、`HostUnreachable`、`NetworkUnreachable`、`NetworkDown`、`NotConnected`、`ConnectionAborted`、`BrokenPipe`、`UnexpectedEof`）且缓冲区没有残留半帧时返回 `None`；缓冲区残留半帧时不论哪种离开都返回 400 的不完整帧 `Err`；其余本端读错误返回 500 的 `Err`。`recv` 读到 FIN 即终止连接，不支持半关闭后再回复；`send(event)` 发送 CBOR 编码的 Event payload；`send_bytes` 原样成帧。默认 writer 以 4-byte header 加原始 `Bytes` 分段发送，不复制 payload；最多 32 帧组成一次固定大小 vectored-write batch，并正确延续跨 header、payload 和 frame 的 partial write。bind、topic、每连接 256 items 加 1MiB queued wire bytes 和 close 语义与 WebSocket 相同。
+payload 上限为 65536 bytes，空 frame 有效。超长入站 frame 关闭该业务连接，超长出站返回 `Reject::TooLarge`。bind、topic、每连接 256 items 加 1MiB queued wire bytes 和 close 语义与 WebSocket 相同。
+
+`Tcp::recv()` 返回一帧 `Bytes`，`recv` 读到 FIN 即终止连接，不支持半关闭后再回复：
+
+| 条件 | `recv` 返回 |
+|---|---|
+| 对端离开（FIN、RST，以及读侧报 `TimedOut`、`HostUnreachable`、`NetworkUnreachable`、`NetworkDown`、`NotConnected`、`ConnectionAborted`、`BrokenPipe`、`UnexpectedEof`）且缓冲区没有残留半帧 | `None` |
+| 缓冲区残留半帧，不论哪种离开 | 400 的不完整帧 `Err` |
+| 其余本端读错误 | 500 的 `Err` |
+
+`send(event)` 发送 CBOR 编码的 Event payload；`send_bytes` 原样成帧。默认 writer 以 4-byte header 加原始 `Bytes` 分段发送，不复制 payload；最多 32 帧组成一次固定大小 vectored-write batch，并正确延续跨 header、payload 和 frame 的 partial write。
 
 应用可用 `TcpService::codec(factory)` 换成 tokio-util 编解码器，名字从 `kxed::net::codec` 引入（`LengthDelimitedCodec`、`LinesCodec`、`AnyDelimiterCodec`、`BytesCodec`，以及 `Decoder`、`Encoder` trait）。`factory` 在每条连接通过 connection admission 之后调用两次，读写各持一个实例（被准入拒绝的连接不执行它）；factory panic 时只关闭这条连接并计入 `kxed_handler_panic_total`，accept 循环继续接纳新连接。
 
@@ -903,7 +1019,19 @@ partial read、一次 read 中的多个 frame、codec error、超长 payload、w
 | 来源尚未 `bind`，本数据报的 `reply` 与 `reply_bytes` 累计字节超过入站数据报的 3 倍 | 超出的那次回复返回 `Reject::TooLarge`，不发送 | `kxed_udp_reply_reject_total{reason="amplification"}` |
 | 来源已经 `bind(uid)` | 视为已认证，不受 3 倍预算约束 | 无 |
 
-UDP outbound writer queue 容量为 256。Runtime 的 datagram sender 使用 `ArcSwapOption` 发布；direct reply 与 Presence push 每次只取得 O(1) `Arc` snapshot，不取得全局 sender mutex。shutdown 在 binding cleanup 前原子 swap 为 `None`，之后的新 snapshot 同步返回 `Reject::Closed`；swap 前已取得的 snapshot 仍服从相同 queue 和 byte admission。direct reply path 有 1MiB byte budget，每个 Presence 地址绑定也各有独立 1MiB byte budget，并共同计入 Runtime 64MiB process outbound budget；byte permit 从 queue 跨 dequeue 持有到 `send_to` 完成或 datagram drop。Presence push 直接进入同一个 datagram queue，不创建每地址中间 channel 或 writer task。框架发送 payload 上限为 65507 bytes，即 IPv4 UDP 的可移植 payload 上限。65507 bytes 可接纳，65508 bytes 同步返回 `Reject::TooLarge`。UDP 不保证交付、顺序或不重复；需要确认和重试的业务在 payload 层定义协议与幂等键。
+UDP 不保证交付、顺序或不重复；需要确认和重试的业务在 payload 层定义协议与幂等键。出站的边界：
+
+| 项 | 上限 |
+|---|---|
+| outbound writer queue | 256 |
+| direct reply path | 1MiB byte budget |
+| 每个 Presence 地址绑定 | 独立 1MiB byte budget |
+| Runtime process outbound budget | 64MiB，direct reply 与地址绑定共同计入 |
+| 框架发送 payload | 65507 bytes，即 IPv4 UDP 的可移植 payload 上限；65507 bytes 可接纳，65508 bytes 同步返回 `Reject::TooLarge` |
+
+- sender 发布：Runtime 的 datagram sender 使用 `ArcSwapOption` 发布；direct reply 与 Presence push 每次只取得 O(1) `Arc` snapshot，不取得全局 sender mutex。
+- 停机：shutdown 在 binding cleanup 前原子 swap 为 `None`，之后的新 snapshot 同步返回 `Reject::Closed`；swap 前已取得的 snapshot 仍服从相同 queue 和 byte admission。
+- permit：byte permit 从 queue 跨 dequeue 持有到 `send_to` 完成或 datagram drop。Presence push 直接进入同一个 datagram queue，不创建每地址中间 channel 或 writer task。
 
 每个 Runtime 保留的 UDP 地址绑定数由 `server.udp.max_bindings`（默认 4096，1..=262144）决定，`kxed_udp_bindings` 输出当前数量，`kxed_udp_binding_limit` 输出上限，按 64 个 shard 存储；新地址容量用尽时 `bind` 返回 `Reject::Busy`，不会创建 Presence entry 或 per-address byte budget；被拒的 bind 按 `reason="capacity|closed|too_large"` 计入 `kxed_udp_binding_admission_reject_total`。同一地址 rebind 不额外占用容量：uid 不变且映射未被单登录抢占时只刷新活动时间，不分配新 `ConnId`，也不广播 Presence Put；uid 变化或旧映射已被抢占时用新 `ConnId` 替换旧映射。被单登录抢占的映射在该地址下一个入站数据报到达时解除，不再续期。地址默认 30 秒无新入站数据报后解除绑定。反向代理或 Load Balancer 的 UDP association timeout 必须覆盖该活动期，否则 server push 无法回到客户端。
 
@@ -926,7 +1054,14 @@ pub enum InstanceTrigger { Now, At(SystemTime), After(Duration) }
 pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */ }
 ```
 
-`#[task]` 写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 块上，`T` 自己写 `#[derive(Serialize, Deserialize)]`。mode 取自 trait 名，output 与 error 取自 `run`、`map` 或 `reduce` 返回的 `Result<O, E>`，Map 与 MapReduce 的 child 取自 `type Child`；在属性里写 `mode`、`output`、`error` 或 `child` 编译失败，报错写明它们来自 impl 块。handler 的上下文按引用传入：`NormalTask::run(self, &TaskCtx)`、`MapTask::map(self, &MapCtx<Self::Child>)`、`MapReduceTask::map(&mut self, &MapCtx<Self::Child>)` 与 `MapReduceTask::reduce(self, &ReduceCtx<..>)`，都是 `async fn`。MapReduce 的 `map` 取 `&mut self`，因为 map 改过的 root 值在 seal 后作为检查点持久化，恢复后的 `reduce` 从它重建。声明参数都可以省略：
+#### Task 声明的写法
+
+`#[task]` 写在 `impl NormalTask for T`、`impl MapTask for T` 或 `impl MapReduceTask for T` 块上，`T` 自己写 `#[derive(Serialize, Deserialize)]`。
+
+- 类型来源：mode 取自 trait 名，output 与 error 取自 `run`、`map` 或 `reduce` 返回的 `Result<O, E>`，Map 与 MapReduce 的 child 取自 `type Child`；在属性里写 `mode`、`output`、`error` 或 `child` 编译失败，报错写明它们来自 impl 块。
+- handler 签名：上下文按引用传入，`NormalTask::run(self, &TaskCtx)`、`MapTask::map(self, &MapCtx<Self::Child>)`、`MapReduceTask::map(&mut self, &MapCtx<Self::Child>)` 与 `MapReduceTask::reduce(self, &ReduceCtx<..>)`，都是 `async fn`。MapReduce 的 `map` 取 `&mut self`，因为 map 改过的 root 值在 seal 后作为检查点持久化，恢复后的 `reduce` 从它重建。
+
+声明参数都可以省略：
 
 | 参数 | 约束 | 缺省 |
 |---|---|---|
@@ -940,7 +1075,13 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 
 `TaskPlugin` 启动时普查一次存储（`TaskStore::name_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
 
-Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型按 cardinality 分开。`#[task]` 把可序列化输入、静态名字、mode、handler bridge 和结果上限注册到进程级 `Tasks` declaration set；`TaskPlugin` 和 direct `TaskService` 创建时校验并安装同一集合。Cron 不作为类型级 declaration，因为带字段 Task 必须由调用方提供具体实例；调用方以同一个 Task 类型和实例调用 `schedule_cron`。`ctx.submit(task)` 每次接纳一个 Task instance 并返回 `TaskHandle<T>`；`schedule_cron(schedule, task)` 接受表达式字符串或 `CronSchedule`（`IntoCronSchedule`），注册一个 schedule 并返回 `CronHandle<T>`。同内容重复注册复用已有计划；`declare_cron` 按名字对账，同名计划内容变化时替换旧计划（第 7.5 节）。`CronHandle<T>` 本身没有 Task result，每个 accepted occurrence 才创建一个独立 `TaskId` 和 `TaskHandle<T>`。不存在同时表示一次 Task 和无限 occurrence schedule 的 public `Trigger` enum。
+#### 提交与计划注册
+
+Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型按 cardinality 分开。不存在同时表示一次 Task 和无限 occurrence schedule 的 public `Trigger` enum。
+
+- 声明集合：`#[task]` 把可序列化输入、静态名字、mode、handler bridge 和结果上限注册到进程级 `Tasks` declaration set；`TaskPlugin` 和 direct `TaskService` 创建时校验并安装同一集合。Cron 不作为类型级 declaration，因为带字段 Task 必须由调用方提供具体实例；调用方以同一个 Task 类型和实例调用 `schedule_cron`。
+- 一次 Task：`ctx.submit(task)` 每次接纳一个 Task instance 并返回 `TaskHandle<T>`。
+- 计划：`schedule_cron(schedule, task)` 接受表达式字符串或 `CronSchedule`（`IntoCronSchedule`），注册一个 schedule 并返回 `CronHandle<T>`。同内容重复注册复用已有计划；`declare_cron` 按名字对账，同名计划内容变化时替换旧计划（第 7.5 节）。`CronHandle<T>` 本身没有 Task result，每个 accepted occurrence 才创建一个独立 `TaskId` 和 `TaskHandle<T>`。
 
 `ctx.submit(task)` 返回 `Submit<'_, T>`，`.await` 时才接纳，返回 `Result<TaskHandle<T>, TaskSubmitError>`。`T: TaskSpec` 约束写在 `submit` 上，缺 `#[task]` 时报错落在提交处，不附带去掉 `.await` 的误导建议。链式方法都可省略，取值在 admission 时冻结：
 
@@ -960,15 +1101,31 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 
 持久模式由提交进程的 runtime 持有关联，提交 future 或句柄被丢弃不影响已登记的 token。取消写入共享存储并对其他执行进程生效；提交进程退出后 token 不再被观察，持久任务本身仍可恢复。每进程关联数受 `result_items` 限制，待提交输入受 `ready_bytes` 限制，容量等待受 `admission_deadline` 限制。关闭前需要确认取消时使用 `TaskHandle::cancel().await`。
 
-声明的 `MAX_ENCODED_INPUT_BYTES` 上限为 `MAX_TASK_INPUT_BYTES`（`MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`，63,001 bytes），下限为 1；`MAX_ENCODED_RESULT_BYTES` 上限为 `MAX_TASK_RESULT_BYTES`（`MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD`，64,504 bytes），下限为 `MIN_ENCODED_RESULT_BYTES`（64 bytes）；三个常量经 `kxed::limits` 导出。`MAX_REMOTE_ENCODED_BYTES` 是 64KiB 减去 1KiB wire 头预留，请求还需容纳声明名字、上下文、亲和 key、审计操作者、attempt 期限与完整持久租约，应答需容纳结果 envelope。声明参数缺省就取这两个上限，更大的数据写进对象存储或数据库，Task 只传引用。结果下限保证容量错误和 `Lost` 也能发布为终态。同一声明在 N=1 与 N>1 下使用相同边界。远端执行请求帧的 kind 0 只属于带租约（fenced）的帧，规范编码首字节是 0；无租约而 kind 为 0 的帧一律按 `Serialization` 拒收。
+#### 输入与结果上限
+
+声明的输入与结果编码上限如下，三个常量经 `kxed::limits` 导出，同一声明在 N=1 与 N>1 下使用相同边界：
+
+| 声明常量 | 上限 | 下限 |
+|---|---|---|
+| `MAX_ENCODED_INPUT_BYTES` | `MAX_TASK_INPUT_BYTES`（`MAX_REMOTE_ENCODED_BYTES - REQUEST_ENVELOPE_OVERHEAD`，63,001 bytes） | 1 |
+| `MAX_ENCODED_RESULT_BYTES` | `MAX_TASK_RESULT_BYTES`（`MAX_REMOTE_ENCODED_BYTES - REPLY_ENVELOPE_OVERHEAD`，64,504 bytes） | `MIN_ENCODED_RESULT_BYTES`（64 bytes） |
+
+- 帧预留：`MAX_REMOTE_ENCODED_BYTES` 是 64KiB 减去 1KiB wire 头预留，请求还需容纳声明名字、上下文、亲和 key、审计操作者、attempt 期限与完整持久租约，应答需容纳结果 envelope。
+- 缺省与大数据：声明参数缺省就取这两个上限，更大的数据写进对象存储或数据库，Task 只传引用。
+- 结果下限：保证容量错误和 `Lost` 也能发布为终态。
+- 帧 kind 0：远端执行请求帧的 kind 0 只属于带租约（fenced）的帧，规范编码首字节是 0；无租约而 kind 为 0 的帧一律按 `Serialization` 拒收。
 
 入站远端执行在取得容量和调用 handler 前，按接收端的 Task 声明验证 payload 不超过 `MAX_ENCODED_INPUT_BYTES`，result 上限落在 `MIN_ENCODED_RESULT_BYTES..=MAX_ENCODED_RESULT_BYTES`。不符时返回内部 `RemoteRejection::SchemaMismatch`，该次执行不会进入 handler。
+
+#### TaskPlugin 与执行上下文
 
 `TaskPlugin` 是唯一 provider。facade 私有 assembly 自动注册它；直接 package assembly 可以注册 `kxed_task::TaskPlugin` 并提供同一 `kxed-core` capability。两条入口公开相同 `TaskService`、`TaskHandle`、状态机和错误类型，不创建 wrapper 或第二份运行时状态。
 
 `TaskCtx`、`MapCtx` 与 `ReduceCtx` 的 `app()`、`state()`、`config()` 读实际执行进程的 `AppCtx`（第 5.1 节）。Normal handler、Cron occurrence、Map mapper、Normal child 和 MapReduce reducer 都这样读取该进程的 typed state 与 config。状态来自同一 App 的 plugin graph，包括在 TaskPlugin 之后启动的业务 plugin。远端执行只传输任务声明、输入和执行元数据，接收端注入自己的 AppState；数据库连接、service 实例、request scope 和 HTTP identity 不跨进程传输。
 
 执行元数据包含审计操作者 `TaskCtx::actor()`：`submit` 在接纳时取提交方的 `current_actor()`，没有作用域时为 `system`；Cron occurrence 一律为 `cron`，不沿用注册者；Map child 与 reducer 继承 root 的操作者。handler、mapper 与 reducer 在该操作者的 `as_actor` 作用域内运行，N=1、跨进程执行与持久领取后看到同一个操作者；审计操作者只用于记录谁发起了写入，不是授权凭据。需要用户或租户身份的任务必须在输入中显式携带经过授权的业务标识，并在执行时按业务策略校验。standalone `TaskService::with_app_state` 接受调用方的 AppState；其他 standalone constructor 使用空 AppState。
+
+#### TaskSettings 与 scheduler 存活
 
 `TaskSettings` 的全部 duration 必须非零，且在创建服务时能转换为当前平台可表示的 `Instant` deadline；超出范围返回 `TaskSettingsError`，其中 `field` 是违规的 `TaskSettings` 字段，`rule` 是 `TaskSettingRule`（自身范围，或不超过、不低于、不超过另一字段三分之一），不启动 scheduler。`validate` 只检查运行期自洽；`validate_durable` 再要求 `control_deadline` 不超过 `storage_lease_duration` 的三分之一，带持久存储的构造路径都用它。facade 的 typed config 继续执行其公开上限，并把两者的错误映射为 `tasks.*` 配置键。显式 `drain_for` 和 `shutdown_for` 的调用窗口沿用 Tokio duration timer 的溢出处理，无法表示的远期时刻使用 Tokio 的未来 deadline，不因时间加法 panic 而跳过准入关闭或任务清理。
 
@@ -1002,7 +1159,10 @@ TaskService 在 spawn scheduler 前建立退出 guard。scheduler 正常返回�
 
 ### 7.2 TaskId、handle、状态和结果
 
-`TaskId` 是 opaque、可复制、可序列化的 16 字节逻辑 identity。文本形式是 32 位小写十六进制（`Display`/`FromStr`）；serde 在人读格式（`is_human_readable()` 为真：JSON、`Path`、`Query`、`Form`）下用同一段文本，在二进制格式（postcard 帧与持久信封、CBOR）下保持 16 字节的 derive 形态，wire 与已落库的字节不随之变化。`CronScheduleId` 与 `CronOccurrenceId`（文本 `<schedule id>:<到期毫秒>:<序号>`）同样如此。runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
+`TaskId` 是 opaque、可复制、可序列化的 16 字节逻辑 identity。所有 wire frame、cancel、settlement 和 result lookup 都携带完整 identity、coordinator generation 与 attempt，旧 generation、旧 attempt 和 duplicate settlement 不能命中当前执行。
+
+- 文本与序列化：文本形式是 32 位小写十六进制（`Display`/`FromStr`）；serde 在人读格式（`is_human_readable()` 为真：JSON、`Path`、`Query`、`Form`）下用同一段文本，在二进制格式（postcard 帧与持久信封、CBOR）下保持 16 字节的 derive 形态，wire 与已落库的字节不随之变化。`CronScheduleId` 与 `CronOccurrenceId`（文本 `<schedule id>:<到期毫秒>:<序号>`）同样如此。
+- 生成：runtime 用 UUID v4 生成一次性 root id，不把进程身份或本机时钟编码进 id。Cron occurrence 使用 schedule identity 与 `CronOccurrenceId` 稳定派生 TaskId。Map child 使用稳定内部键 `MapChildKey { root_id, ordinal }`；attempt 是独立且单调递增的 execution generation。
 
 handler 里回查写 `ctx.lookup_task::<T>(id).await?`，`id` 是 `TaskId`（例如 `Path<TaskId>` 取出的值）或它的文本（`&str`、`&String`，经 `IntoTaskId`），文本不合法返回 `TaskLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup::<T>(id)`，收同样的 id。两者返回 `Result<TaskHandle<T>, TaskLookupError>`，在所有进程上写法相同；没有安装 `TaskPlugin` 时 `lookup_task` 返回 `OwnerUnavailable`（503 `task_owner_unavailable`）。
 
@@ -1037,7 +1197,18 @@ Cron 在 handler 里同样写 `ctx.lookup_schedule::<T>(id).await?`，`id` 是 `
 
 持久 admission 在返回 handle 前确认数据库提交；Normal 记录在领取后预留本机 input/result 配额，图协调器在领取前预留图内存。完成提交后释放本机结果配额，数据库继续按 TTL 保留结果。子结果至少保留到 root 不再需要，reducer 重放不会缺少已经读取的输入。显式内存 admission 在返回 handle 前预留 input、coordinator、幂等与最大 result 配额，完成时缩减为实际编码大小，TTL 到期归还。超过结果声明上限产生 `TaskFailure::ResultTooLarge`。
 
-同一次 admission 的幂等等待和各项配额预留共享一个绝对准入期限。root、Cron template 与 child 在每次恢复 poll 前检查该期限；配额在期限后变为可用不能使过期请求获得接纳。发布新记录前再次检查期限，失败时释放本次已取得的所有配额和未发布的幂等 reservation。ready 或 scheduled 队列满时提交等到 `tasks.admission_timeout`，仍没有空位返回 `AdmissionTimeout`（`Task admission timed out waiting for queue capacity`）；结果保留区只在 retention 到期时腾出，占满时不等待，立即返回 `ResultsFull`，文案指向 `tasks.results.items`、`tasks.results.bytes` 与 `tasks.results.ttl`，计入 `kxed_task_reject_total{reason="results_full"}`。Cron occurrence 遇到 `ResultsFull` 按容量类推迟。远端执行的准入不等待，额度不足时立即返回 `Busy`；child 的 root execution deadline 更早到期时返回 `DeadlineExceeded`。这些检查不抢占已经进入的同步 poll。
+#### admission 期限
+
+同一次 admission 的幂等等待和各项配额预留共享一个绝对准入期限。root、Cron template 与 child 在每次恢复 poll 前检查该期限；配额在期限后变为可用不能使过期请求获得接纳。发布新记录前再次检查期限，失败时释放本次已取得的所有配额和未发布的幂等 reservation。这些检查不抢占已经进入的同步 poll。容量不足时的结局：
+
+| 条件 | 结局 |
+|---|---|
+| ready 或 scheduled 队列满 | 提交等到 `tasks.admission_timeout`，仍没有空位返回 `AdmissionTimeout`（`Task admission timed out waiting for queue capacity`） |
+| 结果保留区占满（只在 retention 到期时腾出） | 不等待，立即返回 `ResultsFull`，文案指向 `tasks.results.items`、`tasks.results.bytes` 与 `tasks.results.ttl`，计入 `kxed_task_reject_total{reason="results_full"}`；Cron occurrence 遇到 `ResultsFull` 按容量类推迟 |
+| 远端执行额度不足 | 准入不等待，立即返回 `Busy` |
+| child 的 root execution deadline 更早到期 | 返回 `DeadlineExceeded` |
+
+#### Task 状态机
 
 状态机固定为：
 
@@ -1139,9 +1310,17 @@ handler 对外部系统的副作用仍要幂等，`.within(..)` 只保证「接�
 
 持久 Now 保存为可领取记录，At 和 After 保存绝对到期时间，到期后由合格执行者领取。过去或等于当前时刻的 At 等价于 Now，`After(Duration::ZERO)` 在 encode 和 TaskId 分配前拒绝，超过 horizon 或声明字节上限也拒绝。数据库排队总量受数据源配额约束。显式内存模式使用 scheduled/ready item 与 byte 配额，到期时转移原 `Bytes` 及 ownership，不重新编码。
 
+#### Cron 表达式、时区与 day-of-week
+
 `CronSchedule::parse` 接受 5、6 或 7 field expression：5 field 前置 seconds `0` 并追加 year `*`，6 field 追加 year `*`，7 field 原样规范化。默认按 UTC 解释；首个 token 写 `CRON_TZ=<IANA 名>` 时按该时区的本地墙钟解释，名称不区分大小写并规范化为 tzdb 规范名，`CronSchedule::time_zone()` 返回它；未知名称与 `TZ=` 写法拒绝。夏令时拨快跳过的本地时刻当天不触发，拨回重复的本地时刻只在较早的一次触发。occurrence 按 UTC 毫秒存储与派生 id。
 
-5 field 按标准 crontab 解释 day-of-week：数字取 0-7，0 与 7 都是 Sunday，1 是 Monday，列表、区间和步长按这套编号展开后换算为引擎编号，`SUN`-`SAT` 名称不变。crontab 在 day-of-month 与 day-of-week 都受限时取 OR，引擎取 AND，所以两个字段都不以 `*` 或 `?` 开头的 5 field expression 以 `CronSyntax` 拒绝；需要 OR 时拆成两个计划。6 与 7 field 的 day-of-week 只收 `SUN`-`SAT` 名称、`*`、`?` 与以 `*` 起始的步长，`/` 之前含数字的项以 `CronSyntax` 拒绝：crontab 的 1 是 Monday，6/7 field cron 的 1 是 Sunday，同一串数字随字段数换义。day-of-month 与 day-of-week 同时受限时取 AND。`normalized()` 返回换算后的 7 field 形式，其中数字 day-of-week 按引擎编号（1 是 Sunday，7 是 Saturday），由 `CronSchedule::parse_normalized` 读回，`parse` 不接受；持久模板与跨进程 admission 同样按引擎编号读取，已落库计划的触发含义不变。
+day-of-week 的数字编号随字段数不同，crontab 的 1 是 Monday，6/7 field cron 的 1 是 Sunday：
+
+- 5 field 按标准 crontab 解释 day-of-week：数字取 0-7，0 与 7 都是 Sunday，1 是 Monday，列表、区间和步长按这套编号展开后换算为引擎编号，`SUN`-`SAT` 名称不变。crontab 在 day-of-month 与 day-of-week 都受限时取 OR，引擎取 AND，所以两个字段都不以 `*` 或 `?` 开头的 5 field expression 以 `CronSyntax` 拒绝；需要 OR 时拆成两个计划。
+- 6 与 7 field 的 day-of-week 只收 `SUN`-`SAT` 名称、`*`、`?` 与以 `*` 起始的步长，`/` 之前含数字的项以 `CronSyntax` 拒绝，因为同一串数字随字段数换义。day-of-month 与 day-of-week 同时受限时取 AND。
+- `normalized()` 返回换算后的 7 field 形式，其中数字 day-of-week 按引擎编号（1 是 Sunday，7 是 Saturday），由 `CronSchedule::parse_normalized` 读回，`parse` 不接受；持久模板与跨进程 admission 同样按引擎编号读取，已落库计划的触发含义不变。
+
+#### 计划句柄与命名计划
 
 `schedule_cron` 返回 opaque `CronScheduleId` 和 `CronHandle<T>`，每个 accepted occurrence 对应一个 root TaskId，遵循相同的 deadline、retry、幂等和结果合同。取消计划阻止后续 occurrence，不取消已经接纳的 Task。
 
@@ -1155,33 +1334,80 @@ handler 对外部系统的副作用仍要幂等，`.within(..)` 只保证「接�
 
 显式内存模式的命名计划同样是替换而不是并存。宣告与重宣告按 id 判定同一份内容，id 因此由内容 id 与名字共同派生：同名同内容重复声明复用同一条，同内容不同名是两条计划，改内容得到新 id。名字与声明时刻（Unix 毫秒）随模板写进 `KIND_TASK_CRON_ADMIT` 的尾字段 `label`；声明方的声明时刻至少比本机已知同名计划大 1，新计划发布之后以完整取消协议取消本机已知的同名旧计划。接收侧落地一条命名计划后，同名计划只保留 `(声明时刻, id)` 最大的一条，其余在本机停下并留 pending tombstone，由后台取消轮次扇出到全集群；滚动发布中旧进程仍在重宣告的旧内容由此被新进程的声明取代。替换前的 handle 取消时返回 `AlreadyCancelled`。不认识 `label` 的旧版本把它当内容计划落地，与新版本混跑期间同名的新旧计划可能并存，全部升级后由重新声明收敛。
 
+#### App::cron 的对账与代次
+
 `App::cron` 声明完成后由 `TaskService::retire_undeclared_app_crons(declared, generation)` 对账：遍历本进程注册的每个 Task 声明，按 id 逐页读计划、逐页取消，取消带 App 标记、`(声明名字, 计划名)` 不在本次声明集合里、且 `App::cron` 代次不高于 `generation` 的命名计划，返回取消的 id，由启动写一条 warn。运行期 `declare_cron` 与 `schedule_cron` 建的计划不带 App 标记，不受影响；运行期 `declare_cron` 用到 App 声明过的名字时替换那条计划并去掉标记。对账只在具备 scheduling 资格的持久模式进程上执行，命令进程关掉了 scheduling，不对账；多进程各自对账是幂等的。
 
-代次是新版本取代旧版本的依据：滚动发布中旧代次的进程重启时，不改写、也不取消更高代次声明的计划，新版本加的 `App::cron` 因此不会被旧进程撤掉；同代次之间以最后启动的进程为准。代次缺省是构建时刻：`#[kxed::main]` 在应用 crate 编译时记下 unix 秒，新构建总比旧构建大，业务代码与部署配置都不用写，启动时 info 日志写出生效的代次。设了 `SOURCE_DATE_EPOCH` 的可复现构建取它，所以它必须随发布递增（取提交时间，如 `git log -1 --format=%ct`）；早于 2026-01-01 的值（例如 Nix 缺省的 315532800）不可能是提交时间，改取编译时刻。固定成同一个较新常量的构建，新旧版本代次相同，按同代次规则以最后启动的进程为准，回退保护不成立，这类构建要给每次发布配递增的 `tasks.cron.generation`。同一构建的全部进程代次相同，声明也相同。部署配置 `tasks.cron.generation`（`KXED__TASKS__CRON__GENERATION`，u64，缺省 0）非零时取代构建时刻，只在回退时使用；覆盖值与构建时刻同一口径，要高于任何已部署构建的 unix 秒才能胜出。不经 `#[kxed::main]` 启动的进程（测试里直接 `App::start`）没有构建时刻，代次为 0。
+代次是新版本取代旧版本的依据：滚动发布中旧代次的进程重启时，不改写、也不取消更高代次声明的计划，新版本加的 `App::cron` 因此不会被旧进程撤掉；同代次之间以最后启动的进程为准。同一构建的全部进程代次相同，声明也相同。代次的来源：
+
+- 构建时刻（缺省）：`#[kxed::main]` 在应用 crate 编译时记下 unix 秒，新构建总比旧构建大，业务代码与部署配置都不用写，启动时 info 日志写出生效的代次。
+- `SOURCE_DATE_EPOCH`：设了它的可复现构建取它，所以它必须随发布递增（取提交时间，如 `git log -1 --format=%ct`）；早于 2026-01-01 的值（例如 Nix 缺省的 315532800）不可能是提交时间，改取编译时刻。固定成同一个较新常量的构建，新旧版本代次相同，按同代次规则以最后启动的进程为准，回退保护不成立，这类构建要给每次发布配递增的 `tasks.cron.generation`。
+- `tasks.cron.generation`：部署配置（`KXED__TASKS__CRON__GENERATION`，u64，缺省 0）非零时取代构建时刻，只在回退时使用；覆盖值与构建时刻同一口径，要高于任何已部署构建的 unix 秒才能胜出。
+- 不经 `#[kxed::main]` 启动的进程（测试里直接 `App::start`）没有构建时刻，代次为 0。
 
 回退到上一版产物时有两种结局：不设覆盖值，旧构建的代次更低，旧进程不改写、不取消新构建的计划，新版本加的与改过的计划保持新版本的内容继续触发；给回退的进程配一个高于新构建时刻的 `tasks.cron.generation`，旧声明重新生效，新版本改过的计划换回旧内容，新版本加的计划由对账取消，同一份旧产物不必重新构建。覆盖值取回退时刻的 `date +%s`，不要填更大的值：这些计划的代次随之升到覆盖值，之后只有代次高于它的进程才能改写、取消它们，代次更低的构建对 `App::cron` 的增删改都不生效，也不报错。因此再次发布前删掉覆盖值，发布在回退之后构建的产物；要重新上线回退前的那份产物，给它配一个比上次覆盖值更高的 `tasks.cron.generation`。
 
-持久计划数没有上限，对账的总代价与全部声明的 Active 计划总数成正比，每页的存储代价见 [STORAGE.md](../capabilities/task/STORAGE.md)。对账以本进程的声明集合为全集，所以共用同一个 Task 存储 namespace 的进程必须登记同一组 `App::cron`：两个不同的 binary 共用存储且都编入了同一 Task 类型时，各自启动会取消对方声明的计划，这种部署给它们分配不同的 `tasks.storage.namespace`。`retire_undeclared_app_crons` 失败时返回 `CronReconcileError`，带回出错前已经取消的计划。启动对账对瞬时存储错误（存储不可用、过载、提交确认丢失；取消幂等，重发不会多取消）按 `tasks.storage.poll_interval` 与 `tasks.control_timeout` 取小为起点、逐次加倍的退避共试 3 次，已取消的计划每次都写 warn 列出；3 次仍失败时 `kxed_task_cron_reconcile_failure_total` 加一并写 warn，不回滚启动，之后在后台每隔 `tasks.storage.lease_duration` 再对账一轮（同样先试 3 次，失败再计一次），直到成功或进程开始 drain。非瞬时错误只计一次失败并写 warn，剩余计划下次启动再对账。
+持久计划数没有上限，对账的总代价与全部声明的 Active 计划总数成正比，每页的存储代价见 [STORAGE.md](../capabilities/task/STORAGE.md)。对账以本进程的声明集合为全集，所以共用同一个 Task 存储 namespace 的进程必须登记同一组 `App::cron`：两个不同的 binary 共用存储且都编入了同一 Task 类型时，各自启动会取消对方声明的计划，这种部署给它们分配不同的 `tasks.storage.namespace`。
+
+对账失败的处理：
+
+- `retire_undeclared_app_crons` 失败时返回 `CronReconcileError`，带回出错前已经取消的计划。
+- 瞬时存储错误（存储不可用、过载、提交确认丢失；取消幂等，重发不会多取消）：启动对账按 `tasks.storage.poll_interval` 与 `tasks.control_timeout` 取小为起点、逐次加倍的退避共试 3 次，已取消的计划每次都写 warn 列出。
+- 3 次仍失败：`kxed_task_cron_reconcile_failure_total` 加一并写 warn，不回滚启动，之后在后台每隔 `tasks.storage.lease_duration` 再对账一轮（同样先试 3 次，失败再计一次），直到成功或进程开始 drain。
+- 非瞬时错误：只计一次失败并写 warn，剩余计划下次启动再对账。
 
 显式内存模式不对账：N=1 时删掉的 `App::cron` 随进程重启消失；N>1 时持有计划的进程按周期重宣告，滚动发布中仍在运行的旧进程把删掉的计划宣告给新进程，新进程落地后接着重宣告，计划继续触发。`CronLabel` 只带名字与声明时刻，没有 App 标记，新进程分不出这条计划来自 `App::cron`。这种部署删掉 `App::cron` 后，要在全部进程都停掉之后再启动，或在服务进程内用 `cron_schedules` 列出后经 `lookup_schedule` 逐个 `cancel`；命令进程不加入集群，`cron list` 看不到这些计划。
 
-`TaskService::cron_schedules::<T>(after, limit)` 按 id 升序列出 `T` 的声明名字下仍会触发（未取消、未耗尽）的计划，`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 是上一页最后一条的 id，越界返回 `CronReadError::InvalidLimit`。每行 `CronScheduleInfo` 带 `id`、`name`（命名计划才有）、`expression` 与 `next_due`。持久模式经 `CronStore::list_cron` 读共享存储；Redis 后端按该声明的字典序 id 索引分页，每页代价 O(log M + limit)，M 是该声明的活跃计划数。显式内存模式列本进程持有的计划（宣告让每个 scheduling 成员各持一份），命名计划带 `name`，`next_due` 恒为 `None`。`AppCtxTasks` 的 `declare_cron`、`cron_schedules` 与 `lookup_schedule` 委托 `TaskService` 的同名方法（`lookup_schedule` 收 `CronScheduleId` 或它的文本，文本先解析为 `CronScheduleId`），没有安装 `TaskPlugin` 时分别返回 `CronScheduleError::Closed`、`CronReadError::Closed` 与 `CronLookupError::Closed`。
+#### 列出计划
 
-命令行只有名字与 id 文本，没有 `T`，下面四个方法不比对声明类型。`TaskService::inspect_any(id)` 与 `cancel_any(id)` 按 id 读与取消任意声明的 Task，返回 `TaskInfo`（id、名字、版本、状态与终态失败的 code 和文本）与 `CancelOutcome`；对已取消的 Task 再次取消仍返回 `Cancelled`，显式内存模式只看本进程。`cron_schedules_named(name, after, limit)` 按 Task 名或别名分页列这个声明在主名与各别名下存下的计划，名字未在本 service 注册时返回 `CronReadError::UnknownTask`（404 `task_not_found`）。`trigger_cron(id)` 读出计划，按模板立即接纳一条 `TaskOrigin::Instance(Now)` 普通 Task：不推进游标，不算一次 occurrence，不受 `CronOverlap` 约束，不带计划的幂等键，走普通提交的准入；`Lookup` 与 `Submit` 两个变体沿用内层错误的 code、分类与状态，显式内存模式返回 `ProcessLocal`。`dead_census()` 按名字统计仍在保留期内的死信，SQL 用一条 `GROUP BY`，Redis 按名次分页读 `:dead`，与 `backlog` 同受 `tasks.storage.startup_timeout` 约束，显式内存模式返回空列表。
+`TaskService::cron_schedules::<T>(after, limit)` 按 id 升序列出 `T` 的声明名字下仍会触发（未取消、未耗尽）的计划。
 
-`cron_schedule_page(task, after, limit)` 是 `cron list` 读的那一页，同样不比对声明类型：`task` 为 `None` 时把全部计划合在一页里按 id 升序，含存储里有、本 binary 已经没有声明的遗留计划，SQL 与 Redis/Valkey 存储相同，只是 Redis/Valkey 上早于 `:cron-catalog` 索引写入、声明已删除的计划不在索引里，列不出来（见 `capabilities/task/REDIS.md`）；给出声明名或别名时列这个声明在主名与各别名下存下的计划；给出其他名字时按存储里的名字列遗留计划，第一页为空时返回 `CronReadError::UnknownTask`。返回 `CronSchedulePage { rows, next }`，每行 `CronScheduleRow` 带 Task 名、`declared` 与 `CronScheduleInfo`，有声明的行 Task 名写主名，遗留行写存储里的名字；`next` 只在后面确有计划时给出。显式内存模式只列本进程持有的计划，都有声明，未注册的名字返回 `UnknownTask`。存储侧是 `CronStore::cron_catalog`，没有按声明归并的默认实现。`limit` 的范围与 `cron_schedules` 相同。
+- 分页：`limit` 取 1..=256（`MAX_CRON_SCHEDULE_PAGE`），`after` 是上一页最后一条的 id，越界返回 `CronReadError::InvalidLimit`。每行 `CronScheduleInfo` 带 `id`、`name`（命名计划才有）、`expression` 与 `next_due`。
+- 持久模式：经 `CronStore::list_cron` 读共享存储；Redis 后端按该声明的字典序 id 索引分页，每页代价 O(log M + limit)，M 是该声明的活跃计划数。
+- 显式内存模式：列本进程持有的计划（宣告让每个 scheduling 成员各持一份），命名计划带 `name`，`next_due` 恒为 `None`。
+- 经上下文调用：`AppCtxTasks` 的 `declare_cron`、`cron_schedules` 与 `lookup_schedule` 委托 `TaskService` 的同名方法（`lookup_schedule` 收的 id 见第 7.2 节），没有安装 `TaskPlugin` 时分别返回 `CronScheduleError::Closed`、`CronReadError::Closed` 与 `CronLookupError::Closed`。
 
-持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按计划的 misfire 策略处理：缺省 `CronMisfire::Latest` 用一次跳过把游标移到不晚于数据库时钟的最后一个 occurrence 再触发它；`CatchUp` 按有界批次补跑，每轮每条计划至多 `cron_catch_up_limit`（32）个，不会因进程停止而直接跳过积压，`App::cron` 声明的计划在这一策略下接下来一小时内触发超过 60 次时，启动写一条 warn 提示去掉 `CatchUp`；`Skip` 同样找到这个 occurrence，它落后数据库时钟超过 `tasks.cron.misfire_grace`（缺省 1 分钟）时连它也跳过，游标移到下一个 occurrence。跳过是带 `admit = false` 的 `advance_cron`：与触发同样以游标比较提交，只移动游标，不写 occurrence 也不接纳 Task，计入 `kxed_task_cron_occurrence_total{outcome="skipped"}`。
+#### 不比对声明类型的运维方法
+
+命令行只有名字与 id 文本，没有 `T`，下面四个方法不比对声明类型：
+
+- `TaskService::inspect_any(id)` 与 `cancel_any(id)`：按 id 读与取消任意声明的 Task，返回 `TaskInfo`（id、名字、版本、状态与终态失败的 code 和文本）与 `CancelOutcome`；对已取消的 Task 再次取消仍返回 `Cancelled`，显式内存模式只看本进程。
+- `cron_schedules_named(name, after, limit)`：按 Task 名或别名分页列这个声明在主名与各别名下存下的计划，名字未在本 service 注册时返回 `CronReadError::UnknownTask`（404 `task_not_found`）。
+- `trigger_cron(id)`：读出计划，按模板立即接纳一条 `TaskOrigin::Instance(Now)` 普通 Task：不推进游标，不算一次 occurrence，不受 `CronOverlap` 约束，不带计划的幂等键，走普通提交的准入；`Lookup` 与 `Submit` 两个变体沿用内层错误的 code、分类与状态，显式内存模式返回 `ProcessLocal`。
+- `dead_census()`：按名字统计仍在保留期内的死信，SQL 用一条 `GROUP BY`，Redis 按名次分页读 `:dead`，与 `backlog` 同受 `tasks.storage.startup_timeout` 约束，显式内存模式返回空列表。
+
+`cron_schedule_page(task, after, limit)` 是 `cron list` 读的那一页，同样不比对声明类型，`limit` 的范围与 `cron_schedules` 相同。存储侧是 `CronStore::cron_catalog`，没有按声明归并的默认实现。按 `task` 取值列出的计划：
+
+- `None`：把全部计划合在一页里按 id 升序，含存储里有、本 binary 已经没有声明的遗留计划，SQL 与 Redis/Valkey 存储相同，只是 Redis/Valkey 上早于 `:cron-catalog` 索引写入、声明已删除的计划不在索引里，列不出来（见 `capabilities/task/REDIS.md`）。
+- 声明名或别名：列这个声明在主名与各别名下存下的计划。
+- 其他名字：按存储里的名字列遗留计划，第一页为空时返回 `CronReadError::UnknownTask`。
+- 显式内存模式：只列本进程持有的计划，都有声明，未注册的名字返回 `UnknownTask`。
+
+返回 `CronSchedulePage { rows, next }`，每行 `CronScheduleRow` 带 Task 名、`declared` 与 `CronScheduleInfo`，有声明的行 Task 名写主名，遗留行写存储里的名字；`next` 只在后面确有计划时给出。
+
+#### 持久 Cron 的扫描、错过触发与防重叠
+
+持久 Cron 使用数据库时间扫描到期计划。接纳 Task、保存 occurrence 和推进游标在同一个事务中完成，多个扫描者竞争时只提交一个 occurrence。重启不需要重新注册计划，落后的游标按计划的 misfire 策略处理：
+
+- `CronMisfire::Latest`（缺省）：用一次跳过把游标移到不晚于数据库时钟的最后一个 occurrence 再触发它。
+- `CatchUp`：按有界批次补跑，每轮每条计划至多 `cron_catch_up_limit`（32）个，不会因进程停止而直接跳过积压；`App::cron` 声明的计划在这一策略下接下来一小时内触发超过 60 次时，启动写一条 warn 提示去掉 `CatchUp`。
+- `Skip`：同样找到这个 occurrence，它落后数据库时钟超过 `tasks.cron.misfire_grace`（缺省 1 分钟）时连它也跳过，游标移到下一个 occurrence。
+
+跳过是带 `admit = false` 的 `advance_cron`：与触发同样以游标比较提交，只移动游标，不写 occurrence 也不接纳 Task，计入 `kxed_task_cron_occurrence_total{outcome="skipped"}`。
 
 `CronOverlap::Skip` 与 `Queue` 在推进前经 `CronStore::latest_cron_occurrence` 读这一代次计划时刻最晚的 occurrence，再经 `settled_among` 判断它的 Task 是否结束；未结束时 `Skip` 把游标跳过全部已到期的 occurrence，`Queue` 不推进并让本机扫描隔一个轮询间隔再看这条计划，避免停住的游标占满扫描页。判定与推进之间没有锁：新的 occurrence 只能经同一游标比较产生，并发进程至多一个推进成功。判定只读当前代次：沿用旧游标的替换（例如给已有计划加上 `with_overlap`）之后，新代次还没有 occurrence，第一次判定看不到上一代次仍在执行的 occurrence，可能与它重叠一次。
 
 策略写在模板里，内容计划的 id 在策略非缺省时再混入策略，缺省策略的 id 与之前相同；不认识这两个尾字段的旧版本按缺省策略执行，滚动升级期间可能补跑或重叠一次。显式内存模式的宣告协议只带表达式，`schedule_cron` 与 `declare_cron` 收到非缺省策略时返回 `CronScheduleError::InvalidSchedule(TriggerError::CronPolicyNeedsStorage)`。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
+
+#### 持久计划 id 与 day-of-week 换算
 
 持久 `CronScheduleId` 按 5 field 的字面展开（前置 `0`、追加 `*`，不换算 day-of-week）派生，数字 day-of-week 换算不改变已落库计划的 id。5 field 与其字面 7 field 展开因此共享 id。两者按各字段展开后的取值集合比较，而不是按字面：`*/2` 与 `1,3,5,7` 这类写法不同但触发时刻相同的两种调用是同一计划，写入相同模板；语义不同时后注册者得到 `IdempotencyConflict`，先注册者保持生效；两种调用各自写入可区分的模板格式。这里的 7 field 调用指以 `CronSchedule::parse_normalized` 构造的计划或旧版本节点的 admission，`parse` 不接受数字 day-of-week 的 7 field 写法。
 
 换算之前的版本对两种调用写入相同模板，升级后同 id 的首个 5 field 或 7 field 调用认领这条旧记录：在同一 id 上把旧代次原子替换为按自身语义的新代次，不留下第二条计划，也没有已取消的中间状态，此后另一种调用得到 `IdempotencyConflict`。7 field 调用与旧记录触发集合相同，新代次沿用旧记录的游标，停机期间积压的 occurrence 照常补跑；5 field 调用改为 crontab 语义，新代次从认领时刻之后的首个触发点起算，按旧语义积压的 occurrence 不再补跑。未被认领的旧记录继续按引擎编号触发。
 
 认领前取得的旧 handle 绑定旧代次，取消时返回 `Superseded`：本次没有停止任何记录，同 id 的计划仍以新代次触发，要停止它需重新 `lookup_schedule`。旧记录先被取消、再以同 id 重建时，旧 handle 同样返回 `Superseded`。
+
+#### 两套 Cron 协调协议
 
 两套 Cron 协调协议按是否安装 TaskStore 二选一，不能在同一个 App 里混用。取舍如下：
 
@@ -1195,6 +1421,8 @@ handler 对外部系统的副作用仍要幂等，`.within(..)` 只保证「接�
 | 依赖与代价 | 需要共享数据库或 Redis，每次扫描与触发是一次存储往返 | 不需要外部存储，只适合开发、测试与可以丢失或重复 occurrence 的周期工作 |
 
 生产部署用持久模式。
+
+#### 显式内存模式的 Cron HRW
 
 以下 Cron HRW、Seen window、模板宣告和取消传播规则只适用于未安装 TaskStore 的显式内存模式。
 
@@ -1281,7 +1509,13 @@ Task 的集群接线只依赖 `kxed-core` SPI，facade 私有 assembly 注入 Fa
 
 默认持久模式的任务、延时、Cron 游标、图状态与结果保存在应用选择的数据源中。进程失效后由其他进程按租约接管，旧租约不能提交终态。退出停止领取新任务，未提交终态的任务保留，被打断的 attempt 写回未开始并回到 `Queued`，不把尚未到期的 timer 写成取消。数据库确认丢失返回带 TaskId 的 `CommitUnknown`，调用方查询或按原幂等 key 重提。写入确定没有开始时返回 `Overloaded`（控制面取消在并发闸门排队时到期）或 `Closed`（退出时仍未取出的关联取消接纳），调用方可以直接重试；取消闸门排队到期与结果轮询名额用尽计入 `kxed_task_control_rejected_total{reason="storage_gate|result_polls"}`。执行至少一次，业务副作用不保证只执行一次。
 
-持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。`TaskStore` trait 的必需方法包括 `hold_unexplained(lease)`（在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`）、`clock()`（存储时钟，unix 毫秒）与 `name_census()`（本 namespace 内未结束记录按（键, 名字, 记录格式版本）的计数 `NameCount { key, name, version, pending }`，SQL 是一条带 `state < 6` 的 `GROUP BY`，Redis 按声明累加 ready 集合，被 wake 挪进 `:parked` 的图 child 不计入）；`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
+持久存储的检查点按 attempt 与写序号做条件写：同一租约内 attempt 或写序号倒退的检查点被拒绝，SQL 与 Redis 后端一致。已领到租约却无法解释的记录（例如更新版本写入的格式）在第 5 次领取时以 `Failed(Unreadable)` 结算，计入 `kxed_task_unexplained_total{outcome="held|settled"}`。SQL 表结构、启动补列与后端最低版本见 [`capabilities/task/STORAGE.md`](../capabilities/task/STORAGE.md)。
+
+`TaskStore` trait 的必需方法包括：
+
+- `hold_unexplained(lease)`：在仍有效的租约下把无法解释计数加一并返回新值，租约已失效时为 `None`。
+- `clock()`：存储时钟，unix 毫秒。`kxed_task_storage_clock_offset_seconds` 输出存储时钟减本机墙钟，存储时钟跳变计入 `kxed_task_storage_clock_jump_total{direction="forward|backward"}`。
+- `name_census()`：本 namespace 内未结束记录按（键, 名字, 记录格式版本）的计数 `NameCount { key, name, version, pending }`，SQL 是一条带 `state < 6` 的 `GROUP BY`，Redis 按声明累加 ready 集合，被 wake 挪进 `:parked` 的图 child 不计入。
 
 Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError`、`TaskLookupError`、Cron 的五个错误枚举与 `TaskStoreError` 等）是 `#[non_exhaustive]`，`TaskOutcome` 的五个终态保持可穷尽。每个错误都实现 `CallFailure`，`class()` 是唯一的判定，`may_have_executed()` 由它推出。`class()` 的取值：
 
@@ -1387,8 +1621,8 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | `#[call_failure(code = "x", class = indeterminate)]` | `x` | `Indeterminate` | 真 |
 | `#[call_failure(transparent)]`，可加 `from` | 唯一字段的 | 唯一字段的 | 唯一字段的；`from` 另生成 `From<字段类型>` |
 | `#[call_failure(code = "x", class = indeterminate, after_side_effect)]` | `x` | `Indeterminate` | 真；另生成 `From<SideEffectFailure>`，副作用之后的 `.after_side_effect()?` 落到这个变体。变体是单元变体时原错误按状态码限频写一条 `warn` 后丢弃，唯一字段是 `SideEffectFailure` 时原错误随变体保留（含序列化）；每个枚举至多一个 |
-| 加 `status = 4xx` 或 `5xx` | — | — | —；任一变体写了就生成 `From<E> for AppErr`（经 `app_err_of`，保留 code、`class()` 与 `may_have_executed()`），每个 `settled` 与 `indeterminate` 变体都要写，`not_executed` 固定为 503，其余分类写 503 编译失败；只有 `not_executed` 与 `transparent` 变体的枚举给一个 `not_executed` 变体显式写 `status = 503` 才生成转换 |
-| 加 `message = ".."` | — | — | —；任一变体写了就生成 `Display` 与 `std::error::Error`，`{name}` 取命名字段，`{0}` 取元组字段，`transparent` 变体取字段的文案与 `source()` |
+| 加 `status = 4xx` 或 `5xx` | 不影响 | 不影响 | 不影响；任一变体写了就生成 `From<E> for AppErr`（经 `app_err_of`，保留 code、`class()` 与 `may_have_executed()`），每个 `settled` 与 `indeterminate` 变体都要写，`not_executed` 固定为 503，其余分类写 503 编译失败；只有 `not_executed` 与 `transparent` 变体的枚举给一个 `not_executed` 变体显式写 `status = 503` 才生成转换 |
+| 加 `message = ".."` | 不影响 | 不影响 | 不影响；任一变体写了就生成 `Display` 与 `std::error::Error`，`{name}` 取命名字段，`{0}` 取元组字段，`transparent` 变体取字段的文案与 `source()` |
 
 每个变体都要有这个属性；code 不是 `[a-z0-9_]`、`executed` 用在非 `settled` 变体、`transparent` 变体不止一个字段或同时写了 code、`status`、`message` 或 `after_side_effect`，`after_side_effect` 用在非 `indeterminate` 变体、变体形状不是单元或唯一 `SideEffectFailure` 字段、或标在多个变体上时编译失败。derive 只用于 enum；不写 `message` 时 `Display` 与 `std::error::Error` 由应用实现，不写 `status` 时到 `AppErr` 的转换由应用实现。
 
@@ -1487,7 +1721,11 @@ Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 se
 
 成本按订阅者计：一次 `emit` 为每个 durable 订阅者各提交一条持久 Task，依次 await，延迟约为订阅者数乘单次存储提交；依次提交是为了让 `PartiallyAdmitted` 能准确列出已接纳的订阅者。`.within(..)` 的各条提交（每个 durable 订阅者一条，加一条 `after commit`）在调用方同一事务里，随事务一次落盘，缺省与 `every_process` 订阅者的执行因此多一次 Task 领取的延迟；事务内各后端的语句数见 [Task 存储的事务内接纳](../capabilities/task/STORAGE.md#事务内接纳)。这条路径没有性能面，吞吐与 p99 记为 UNKNOWN，见 [BENCH 第 2.1 节](BENCH.md#21-有界资源)。
 
-`EmitError` 实现到 `AppErr` 的转换。`.within(..)` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。写 `.within(..)` 的业务事务用 `db.begin_write().await?` 开（`kxed::task::storage::BeginWrite`，prelude 已引入）：SQLite 上它以 IMMEDIATE 开始，其他数据库等同 `begin()`。SQLite 的 deferred 事务先读后写时，若 Task 存储在两者之间提交过，升级写锁会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`，503 `task_storage_unavailable`；`.within` 的接纳自己就先读库身份，所以 deferred 事务在 SQLite 上总有这个风险。任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储，所以只用缺省订阅者的应用把 `tasks.storage.url` 指到业务库就能写 `.within(..)`。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。
+`EmitError` 实现到 `AppErr` 的转换。持久订阅的执行与恢复语义同第 7.7 节的持久 Task，Event 的历史与离线补收仍不做。`.within(..)` 的事务约定：
+
+- 错误与回滚：`.within(..)` 的全部记录在同一事务里，后续订阅者失败时不报 `PartiallyAdmitted`，错误保留单条 `Submit` 的分类；调用方收到错误必须回滚事务（`?` 丢弃事务即回滚），这样分类为 `NotExecuted` 的错误才确实没有投递。
+- 开事务：写 `.within(..)` 的业务事务用 `db.begin_write().await?` 开（`kxed::task::storage::BeginWrite`，prelude 已引入）：SQLite 上它以 IMMEDIATE 开始，其他数据库等同 `begin()`。SQLite 的 deferred 事务先读后写时，若 Task 存储在两者之间提交过，升级写锁会立即返回 BUSY，Task 存储得到 `Storage(Unavailable)`，503 `task_storage_unavailable`；`.within` 的接纳自己就先读库身份，所以 deferred 事务在 SQLite 上总有这个风险。
+- 存储何时打开：任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明；存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储，所以只用缺省订阅者的应用把 `tasks.storage.url` 指到业务库就能写 `.within(..)`。
 
 每个 subscriber queue 同时受 256 items 和 1MiB payload budget 约束，全部 subscriber 共享 64MiB process payload budget。一次 emit 的 process permit 只随唯一 payload allocation 保留一次，所有 subscriber 通过 `Bytes` 和共享 lease 做 O(1) fan-out；每个 queue item 另持有自己的 subscriber permit，直到 handler 完成。subscriber registry 按 Event 名字分为 64 个 shard，发送前只取得不可变 `Arc` snapshot，实际 fan-out 不持 registry lock；一个大 Event fan-out 不阻塞无关的 Event。
 
@@ -1643,7 +1881,13 @@ Presence 是连接位置索引，不是用户数据库、鉴权系统或离线�
 
 每个 Runtime 的 canonical Presence table 同时受 262144 条 route 和 64MiB uid 原始字节约束。新 route 在修改 route shard 或 owner index 前一次性取得两份 RAII permit，permit 随 route 持有到 Evict、成员死亡清理或 table drop；已有 uid 的 LWW 更新不重复计费。table 与 owner index 共用 uid 的一份独立副本，不引用调用方或来帧的缓冲，uid 预算对应实际保存的字节。任一预算不足返回 `Busy`，增加 `kxed_presence_admission_reject_total`，当前 `kxed_presence_uid_bytes` 作为 gauge 输出。
 
-同一 uid 可以绑定在一个进程的多条 WebSocket/TCP/UDP 通道，本机 `ConnMap` 以 copy-on-write `Arc<[ConnEntry]>` 保留该 uid 的全部连接。投递热路径只 O(1) clone 不可变 snapshot 并在 shard lock 外校验和 enqueue；只有 bind、unbind 与单登录抢占重建该 uid 的有界列表。投递不摘除已进入 termination 的连接：该 uid 的连接全部处于 termination 窗口时 push 返回 `Closed`，route 与 canonical owner 保留到连接收尾的 unbind（见 5.2 节），只要还有一条连接接纳就按接纳结果返回。rebind 先接纳并提交新 uid，失败时旧 uid 保持可投递，成功后才移除旧 uid；同 uid 重复 bind 是 no-op。同步 bind/unbind 的结果表示本机 mutation 是否提交，提交后的 Put/Evict 广播失败不伪装成未绑定，而是记录稳定 warn，由下一个 reconcile tick 的权威快照修复；任一 live 对端没有入队即算该对端失败，即使其余对端已接纳，此时只有没入队的对端提前收到快照，其余对端仍按增量与 5 秒周期同步；全部对端都没入队或 publish 整体被拒时提升 recovery revision，向全部对端重发。跨进程 Presence 对每个 uid 只保存一个 canonical owner：
+同一 uid 可以绑定在一个进程的多条 WebSocket/TCP/UDP 通道，本机 `ConnMap` 以 copy-on-write `Arc<[ConnEntry]>` 保留该 uid 的全部连接。
+
+- 投递：热路径只 O(1) clone 不可变 snapshot 并在 shard lock 外校验和 enqueue；只有 bind、unbind 与单登录抢占重建该 uid 的有界列表。投递不摘除已进入 termination 的连接：该 uid 的连接全部处于 termination 窗口时 push 返回 `Closed`，route 与 canonical owner 保留到连接收尾的 unbind（见 5.2 节），只要还有一条连接接纳就按接纳结果返回。
+- rebind：先接纳并提交新 uid，失败时旧 uid 保持可投递，成功后才移除旧 uid；同 uid 重复 bind 是 no-op。
+- 广播失败：同步 bind/unbind 的结果表示本机 mutation 是否提交，提交后的 Put/Evict 广播失败不伪装成未绑定，而是记录稳定 warn，由下一个 reconcile tick 的权威快照修复。任一 live 对端没有入队即算该对端失败，即使其余对端已接纳，此时只有没入队的对端提前收到快照，其余对端仍按增量与 5 秒周期同步；全部对端都没入队或 publish 整体被拒时提升 recovery revision，向全部对端重发。
+
+跨进程 Presence 对每个 uid 只保存一个 canonical owner：
 
 ```text
 uid -> { canonical owner process, latest sequence }
@@ -1734,7 +1978,12 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAME, ResidentId)
 
 `error` 省略时从 `activate` 的签名推断 `E`，规则与 `#[task]` 相同，见 [`RESIDENT.md` 第 2 节](RESIDENT.md#2-声明)。每种消息在 wire 上按消息名识别，消息名缺省取消息类型名的最后一段，可用 `#[handles(name = "..")]` 固定（第 7.12 节）；对端没有这个消息名时调用返回 `ResidentCallError::NotRegistered`。旧的 `messages`、`call`、`reply` 参数编译失败；`impl Handles<M>` 漏写 `#[handles]` 时编译失败，首个报错是 E0277 `` `impl Handles<M> for T` is missing `#[kxed::handles]` ``。
 
-`ResidentRef::call(message)`、`call_until` 与 `notify` 按消息类型泛型，`call` 直接返回该消息的 reply，没有需要匹配的其他 reply 分支。`Resident::NAME` 是实体类别的唯一身份，取自 `#[resident(name = "..")]`，缺省为类型名，wire 键由它派生。`otel` 构建下 `call` 与 `notify` 的帧携带 25 字节 trace context，owner 在 `resident.handle` span 里执行。`idle` 参数可以省略，省略时该声明改用进程级 `residents.idle_timeout`。`ResidentRef::call` 有截止时间并按 `residents.placement.max_redirects` 重定向，`call_until(message, deadline)` 的 `deadline` 是从调用时起算的相对时长（`Duration`），不是绝对时刻；`Timeout` 与 `Interrupted` 是终局，框架不重发；远端 owner 的实例、mailbox 或 id 字节预算耗尽时返回 `Busy` 而不是 `Unavailable`。`notify` 是 at-most-once，接收方视图切换时转发恰好一跳；它与 `call` 共用有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`。`ResidentCtx` 与 `ResidentRef` 只暴露 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型。
+`ResidentRef::call(message)`、`call_until` 与 `notify` 按消息类型泛型，`call` 直接返回该消息的 reply，没有需要匹配的其他 reply 分支。`ResidentCtx` 与 `ResidentRef` 只暴露 `ResidentId`、`&str`、`u64`、`bool`、`Arc<T>` 与业务类型。
+
+- 身份：`Resident::NAME` 是实体类别的唯一身份，取自 `#[resident(name = "..")]`，缺省为类型名，wire 键由它派生。`otel` 构建下 `call` 与 `notify` 的帧携带 25 字节 trace context，owner 在 `resident.handle` span 里执行。
+- 空闲：`idle` 参数可以省略，省略时该声明改用进程级 `residents.idle_timeout`。
+- `call` 与 `call_until`：`ResidentRef::call` 有截止时间并按 `residents.placement.max_redirects` 重定向，`call_until(message, deadline)` 的 `deadline` 是从调用时起算的相对时长（`Duration`），不是绝对时刻；`Timeout` 与 `Interrupted` 是终局，框架不重发；远端 owner 的实例、mailbox 或 id 字节预算耗尽时返回 `Busy` 而不是 `Unavailable`。
+- `notify`：at-most-once，接收方视图切换时转发恰好一跳；它与 `call` 共用有界重试，只重试确定没投递出去的 `Unavailable` 与 `Busy`。
 
 `Resident::TICK_INTERVAL` 非零时框架在 owner 进程上按该间隔调用 `Resident::tick(&mut self, &ctx)`，声明写法是 `#[resident(tick = "5s")]`，省略即不需要周期回调。tick 与 `handle` 在同一个 actor loop 里被同一个 `select!` 选中，任何时刻只有其中一个持有 `&mut self`，因此不需要业务再加锁。tick 不重置空闲计时：只有真正的调用才推进 `IDLE_TIMEOUT`，带 tick 的实体照样会被空闲回收，需要常驻的实体必须显式声明 `idle = "0s"`。tick 返回 `Err` 只让 `kxed_resident_tick_error_total` 加一并写 warn，不停用实体；tick 里 panic 被独立 unwind boundary 兜住，同样只计数。失去归属或进入 `deactivate` 后 tick 立刻不再触发。ticker 使用 `MissedTickBehavior::Delay`，进程被节流或被一次长调用卡住之后不补跑积压的 tick，恢复后从当前时刻重新起算一个间隔。
 
@@ -1783,7 +2032,11 @@ Resident 是进程集合上的有状态长期实体：每个 `(NAME, ResidentId)
 
 ### 10.2 N>1
 
-配置私网 bind、advertise 和 seeds 后，多进程通过成员网络互相发现。每个活进程通过 chitchat gossip 发布内部 capability mask、Fabric 地址、Task admission gates、`resident_hosting`、放置视图指纹 `placement_view`、Task queue depth 和 `conn_count`，并与其他活进程维持最多一条双向 Fabric TCP session。queue depth 和 connection count 每 100ms 采样；它们只用于负载与观测，不触发 Cron owner 重算。采样直接借用 chitchat 已维护的有序 live-node watch snapshot，流式计算完整 logical node count，同时只保留最小 32 个 candidate；不会再构造随错误节点数增长的第二份 HashMap 或 Vec。随后一次构建有界 `MembershipProjection`，同时保存 remote peer map 和预排序的 Task execution/Cron scheduling eligible inline slice，并通过 `ArcSwap` 发布；mesh、路由和资格读取使用 lock-free snapshot guard。seed 只是加入入口，不是协调器或固定节点名单。
+配置私网 bind、advertise 和 seeds 后，多进程通过成员网络互相发现。seed 只是加入入口，不是协调器或固定节点名单。
+
+- 发布内容：每个活进程通过 chitchat gossip 发布内部 capability mask、Fabric 地址、Task admission gates、`resident_hosting`、放置视图指纹 `placement_view`、Task queue depth 和 `conn_count`，并与其他活进程维持最多一条双向 Fabric TCP session。
+- 采样：queue depth 和 connection count 每 100ms 采样；它们只用于负载与观测，不触发 Cron owner 重算。采样直接借用 chitchat 已维护的有序 live-node watch snapshot，流式计算完整 logical node count，同时只保留最小 32 个 candidate；不会再构造随错误节点数增长的第二份 HashMap 或 Vec。
+- 成员投影：随后一次构建有界 `MembershipProjection`，同时保存 remote peer map 和预排序的 Task execution/Cron scheduling eligible inline slice，并通过 `ArcSwap` 发布；mesh、路由和资格读取使用 lock-free snapshot guard。
 
 显式内存模式的 Task 放置每次调用读取 members 快照，短暂持有 sessions 锁，扫描至多 31 个远端成员，从已连接、当前 generation、external accepting、work intake 打开且具备 Task execution 资格的进程中取 `(queue_depth, NodeId)`，连同本机 queue depth 组成固定容量的负载快照。选路取最小 queue depth，按 NodeId 稳定打破同深度平局。默认持久 Normal 由数据库租约分配，不经这条负载路由。快照不持有 Session；尚未建立 Session 的成员不会替代可立即执行的本机或其他远端。实际发送只短暂读取当前 session map，并由 Session 内的 admission gate 原子镜像及不可变 capability mask 防御成员变化。成员离开、换 generation 或关闭 external admission 时先关闭镜像再退休 Session，因此过期选择返回 `Busy` 或 `PeerDead`，不会向已退休 generation 新增入队。
 
@@ -1860,7 +2113,12 @@ kxed 不使用无界 queue 隐藏压力。Fabric 本机 mailbox 同时受 4096 �
 
 `PushError::Unconfirmed` 落在第 1 与第 2 层之间：候选没有在期限内确认，帧可能已经被接纳。它与 dispatch 的 `Timeout` 一样归 `Indeterminate`，调用方不能当作未执行原样重发。
 
-Fabric 内部还提供 opt-in mailbox ack，用于明确需要 mailbox acceptance 的 fan-out 和验证。Task handoff 使用 acknowledged admission，并校验目标 accepted identity，不把 tell enqueue 当成接纳成功。ack 只在 exact route 存在、receive-side item 与精确 byte admission 成功且 frame 进入有界 inbound queue 后发送，不等待普通 route consumer、Event subscriber、Task handler 或其它异步业务副作用。保留的 Presence control route 会在 admission 中完成身份、容量和 snapshot 状态接纳，queued handler 只消费已标记 frame；其它 route 的业务处理仍发生在 Ack 后。Busy、Closed、NoRoute 和 TooLarge 使用结构化 wire reject，分别还原为 `AckErr` 或 `AskErr`，不会伪装成成功 Ack 或 `AskErr::Handler`；接收侧 admission 返回本机专用的 `PeerDead` 或 `Encode` 时按 Closed 上报。超时或连接中断仍无法证明副作用没有发生。
+Fabric 内部还提供 opt-in mailbox ack，用于明确需要 mailbox acceptance 的 fan-out 和验证。Task handoff 使用 acknowledged admission，并校验目标 accepted identity，不把 tell enqueue 当成接纳成功。ack 的含义：
+
+- 发送时机：ack 只在 exact route 存在、receive-side item 与精确 byte admission 成功且 frame 进入有界 inbound queue 后发送，不等待普通 route consumer、Event subscriber、Task handler 或其它异步业务副作用。
+- Presence control route：保留的 Presence control route 会在 admission 中完成身份、容量和 snapshot 状态接纳，queued handler 只消费已标记 frame；其它 route 的业务处理仍发生在 Ack 后。
+- 拒绝：Busy、Closed、NoRoute 和 TooLarge 使用结构化 wire reject，分别还原为 `AckErr` 或 `AskErr`，不会伪装成成功 Ack 或 `AskErr::Handler`；接收侧 admission 返回本机专用的 `PeerDead` 或 `Encode` 时按 Closed 上报。
+- 不能证明的：超时或连接中断仍无法证明副作用没有发生。
 
 Fabric reader 只在完整读取 length-prefix 和 frame body，并通过 codec 校验后才接纳 Envelope。EOF 留下半截 length-prefix、半截 frame 或收到非法 frame 时拆除该 session，该 Envelope 不送达；进程内 queue 的丢失单位也是一条完整 Envelope。这是帧中断边界，不改变发送路径 Ok、mailbox ack 或 crash durability 的含义。
 
@@ -1997,9 +2255,11 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
   - i18n：`kxed_livecell_i18n_missing_total{locale}`，文案回退到 key 本身时计数，回退到默认语言或 `en` 不计。
   - 三个 `*_seconds_total` 单位为秒（6 位小数）。
   - 接公开连接且 `livecell.forward.enabled` 不是 `false` 的进程（含 N=1 下的 `auto`）输出全部 forward family 与三个 `kxed_livecell_stream_*`；`livecell.forward.enabled = false` 或不接公开连接的进程不输出 `kxed_livecell_stream_*`。
-- 官方 HTTP plugin（分别在启用 `security`、任一 session feature、`auth` 与 `authz` feature 时输出，plugin 未注册也以零值或 `# TYPE` 行占位）：`kxed_security_reject_total{reason}`、`kxed_session_evicted_total`、`kxed_session_anonymous_evicted_total`、`kxed_session_record_reject_total{op}`、`kxed_session_backend_errors_total{op}`、`kxed_session_sweep_failures_total`、`kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{cause}`、`kxed_auth_store_timeouts_total{guard,path}`、`kxed_auth_store_pool_exhausted_total`、`kxed_auth_renew_failures_total` 和 `kxed_authz_decisions_total{guard,outcome}`，标签取值见 [DESIGN 18.2](DESIGN.md#182-metrics)。启用 `i18n` feature 时输出 `kxed_i18n_missing_total{locale}`：HTTP 文案回退到 key 本身时按请求语言计数，回退到默认语言或 `en` 不计。
-
-  `kxed_security_reject_total` 的 reason 只有 `body_limit`、`rate_limit`、`forwarded_header`、`websocket_origin`、`csrf`、`rate_backend` 六个。`kxed_security_forwarded_header_ignored_total` 统计 `trusted_proxy.policy` 为 `unset` 或 `peer` 时带转发头的请求。
+- 官方 HTTP plugin（分别在启用 `security`、任一 session feature、`auth` 与 `authz` feature 时输出，plugin 未注册也以零值或 `# TYPE` 行占位），标签取值见 [DESIGN 18.2](DESIGN.md#182-metrics)：
+  - security：`kxed_security_reject_total{reason}`，reason 只有 `body_limit`、`rate_limit`、`forwarded_header`、`websocket_origin`、`csrf`、`rate_backend` 六个；`kxed_security_forwarded_header_ignored_total` 统计 `trusted_proxy.policy` 为 `unset` 或 `peer` 时带转发头的请求。
+  - session：`kxed_session_evicted_total`、`kxed_session_anonymous_evicted_total`、`kxed_session_record_reject_total{op}`、`kxed_session_backend_errors_total{op}`、`kxed_session_sweep_failures_total`。
+  - auth 与 authz：`kxed_auth_decisions_total{guard,outcome}`、`kxed_auth_unavailable_total{cause}`、`kxed_auth_store_timeouts_total{guard,path}`、`kxed_auth_store_pool_exhausted_total`、`kxed_auth_renew_failures_total` 和 `kxed_authz_decisions_total{guard,outcome}`。
+  - i18n：启用 `i18n` feature 时输出 `kxed_i18n_missing_total{locale}`，HTTP 文案回退到 key 本身时按请求语言计数，回退到默认语言或 `en` 不计。
 - 按进程分裂的存储：三个 0 或 1 的 gauge 标出按进程分裂的存储：`kxed_security_rate_limit_process_local_clustered`（启用 `security` 时始终输出）、`kxed_session_store_degraded`（任一 session feature）与 `kxed_cache_degraded`（`cache`），判据见第 3.2 节。
 - TLS（只在编入 `tls` 或 `tls-ring` 时输出）：`kxed_tls_certificate_not_after_seconds`（叶子证书过期的 Unix 秒，未加载时为 0）、`kxed_tls_reload_total{result="ok|error|unchanged"}`、`kxed_tls_handshake_failures_total{listener="http|websocket|tcp"}`（握手失败与超时都计入）。
 
@@ -2007,9 +2267,23 @@ standalone `PresenceRuntime::new` 的 shutdown 等待自有 reconcile task。调
 
 `metrics_renderer` 或 `metrics_text` 的输出追加到核心文本，不替换核心指标。`metrics_renderer` 是每次抓取时在 async worker 上同步调用的 `Fn`，请求超时抢占不了它：它必须廉价，只读内存计数，不得做阻塞 I/O、查库或长时间持锁，否则抓取占住的 worker 同时服务 Fabric 与业务 handler。facade 在 runtime 组装时安装进程级 Prometheus recorder，应用用 facade 重导出的 `metrics` 宏打的点无需配置就出现在 `/metrics`，位于核心文本之后、`metrics_renderer` 输出之前。应用在此之前自行安装了 global recorder 时 facade 不抢占，记一条 warn，这些埋点由应用自己的 exporter 渲染。`kxed_*` family 不经 recorder 输出，官方 plugin 的计数同样由固定 renderer 读取 plugin 发布的计数句柄。
 
-Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前的失败。Task panic 按 `stage="normal|map|reduce"` 统计协调者观测到的异常，子任务使用 `normal`；Mapper 和 Reducer 不计为 Normal attempt。远端 panic 在协调者收到结果后计数，存储接管后的新执行独立计数。`kxed_task_duration_seconds{mode,status}` 是每个 Task 从接纳到终态的墙钟时间直方图，与 `kxed_task_terminal_total` 同时更新；桶边界为 0.005、0.01、0.025、0.05、0.1、0.25、0.5、1、2.5、5、10、30、60、300、900、3600 秒与 `+Inf`，另有 `_sum` 与 `_count`，只输出 count 大于 0 的组合。`kxed_task_terminal_total` 在协调者提交终态时计一次：显式内存模式以本机结果 ledger 为准，包括尚未运行就被取消的任务；持久模式只在存储 finish 胜出时计数，确认丢失的 finish 已生效、重试因租约已消耗被拒时，读回的终态与结果都等于本机提交的内容也计一次，租约丢失、停机与本机取消都不计，由存储直接提交的取消只计入 `kxed_task_cancel_total`。对全部实例求和即为集群的终态数，Normal 与图任务、内存与持久模式按同一口径可比。
+#### Task 指标的计数口径
+
+Task 的计数按执行与终态分开统计，对全部实例求和即为集群的数量：
+
+- attempt：Task attempt 计数覆盖 Normal 和子任务的每次执行，包括重试前的失败。
+- panic：Task panic 按 `stage="normal|map|reduce"` 统计协调者观测到的异常，子任务使用 `normal`；Mapper 和 Reducer 不计为 Normal attempt。远端 panic 在协调者收到结果后计数，存储接管后的新执行独立计数。
+- 耗时：`kxed_task_duration_seconds{mode,status}` 是每个 Task 从接纳到终态的墙钟时间直方图，与 `kxed_task_terminal_total` 同时更新；桶边界为 0.005、0.01、0.025、0.05、0.1、0.25、0.5、1、2.5、5、10、30、60、300、900、3600 秒与 `+Inf`，另有 `_sum` 与 `_count`，只输出 count 大于 0 的组合。
+
+`kxed_task_terminal_total` 在协调者提交终态时计一次，Normal 与图任务、内存与持久模式按同一口径可比：
+
+- 显式内存模式以本机结果 ledger 为准，包括尚未运行就被取消的任务。
+- 持久模式只在存储 finish 胜出时计数。确认丢失的 finish 已生效、重试因租约已消耗被拒时，读回的终态与结果都等于本机提交的内容也计一次。
+- 租约丢失、停机与本机取消都不计，由存储直接提交的取消只计入 `kxed_task_cancel_total`。
 
 持久图使用 `kxed_task_graph_phase_seconds_total{phase}` 与 `kxed_task_graph_phase_observations_total{phase}` 记录各阶段累计墙钟时间与次数。固定标签 `prepare|map|children|reduce|settle` 分别表示恢复和容量检查、Mapper 与持久接纳及检查点、子任务终态等待、Map 汇总或 Reducer、根结果持久提交。计数在阶段退出时更新，包含失败和取消，也包含阶段内的容量等待与存储往返。并行图的阶段时间可以重叠，不能用其总和代替整批耗时或 CPU 时间。
+
+#### Plugin 健康与运行时日志
 
 Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和 `kxed_plugin_failure_total{plugin}`。Redis、SeaORM 的依赖探测连续失败达到 `redis.health_failure_threshold` 或 `database.health_failure_threshold`（默认 3）次后，对应 plugin health 以 `not_ready_soft` 降级：`/readyz` 返回 503、`kxed_plugin_ready` 为 0，进程 admission 不关闭，已接纳与新请求照常处理；单次失败不改变 readiness。恢复探测可以重新置 ready，但 shutdown 期间不会重新开放 admission。
 
@@ -2018,6 +2292,8 @@ Plugin kernel 另输出 `kxed_lifecycle_phase`、`kxed_plugin_ready{plugin}` 和
 框架生成的 HTTP、WebSocket、TCP 和 UDP handler、writer、framer 与 child-task 事件只记录稳定的 `category`、`status`、`handler`、`protocol` 和 `lifecycle` 字段，TCP 与 WebSocket 的协议错误另记连接的 `request_id`，handler panic 另记 `location`（panic 的源码 `file:line:column`，含 handler 在返回 future 之前的同步段），不渲染 `AppErr` message、panic message、payload、body 或 uid 原值。
 
 Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、numeric kind、TaskId、声明名字和 `location`，不包含 panic message、Task payload、result 或 body；远端执行的 panic 由执行进程另记一条带 `location` 的 ERROR，协调者的计数日志没有 `location`。Event handler、Resident `activate`/`handle`/`tick`/`deactivate` 与 `#[dispatch]` handler 的 panic 同样记录 ERROR 与 `location`，不渲染 panic message 或 payload。应用 handler 自己负责业务日志脱敏。
+
+#### 启动提示与协议错误分级
 
 启动期另有几条配置提示，target 都是 `kxed::runtime`，每次启动至多一条：
 
@@ -2053,7 +2329,22 @@ Task handler、mapper 或 reducer panic 记录 ERROR，并包含 stage、mode、
 | HTTP（含 WebSocket）、TCP listener 的 accept 或 UDP socket 的 receive 遇到本端错误（EMFILE、ENFILE、ENOBUFS 一类；连接被拒、中止或重置不算） | 无 | ERROR，计入 `kxed_listener_error_total{protocol}`，退避 1 秒后重试，listener 不退出 | `category="io"`、`status="retrying"`、`handler="listener"`、`lifecycle="accept"` 或 `"receive"` |
 | WebSocket writer 丢弃未通过出站校验的一帧 | `Reject` 的状态码 | 4xx 为 WARN，5xx 为 ERROR | `category="validation"`、`handler="writer"`、`lifecycle="encode"` |
 
-`App::start` 与 `App::run` 在启动时安装一次进程级 panic hook。handler 作用域内（HTTP handler 调用与每次 poll、响应体 poll、响应体的析构、WebSocket/TCP/UDP handler 的每次 poll、handler future 的析构（含客户端断开或停机取消时在 await 点被丢弃的用户状态的 `Drop`，HTTP 与 WebSocket/TCP 的析构 panic 同样计入 `kxed_handler_panic_total`）、TCP codec 的工厂、`decode` 与 `encode`、`#[dispatch]` handler 的每次 poll 与 dispatch handler future 的析构（调用方取消、执行期限到期与停机时在 await 点被丢弃）、Event handler、Task 的 Normal handler 与 mapper、reducer 及其状态快照与恢复、Resident 的 `activate`、`handle`、`tick` 与 `deactivate`）发生的 panic 不再交给之前安装的 hook，payload 因此不会被默认 hook 原文写到 stderr，也不会到达应用自己安装的 hook；框架只把源码位置写进对应的 ERROR 日志。Task 的作用域覆盖一次 attempt 的完整执行，包括本机选路与远端等待。作用域外的 panic（包括 handler 内 `tokio::spawn` 出去的 task）照常交给之前的 hook。
+#### panic hook 的作用域
+
+`App::start` 与 `App::run` 在启动时安装一次进程级 panic hook。handler 作用域内发生的 panic 不再交给之前安装的 hook，payload 因此不会被默认 hook 原文写到 stderr，也不会到达应用自己安装的 hook；框架只把源码位置写进对应的 ERROR 日志。handler 作用域包括：
+
+- HTTP handler 调用与每次 poll、响应体 poll、响应体的析构。
+- WebSocket/TCP/UDP handler 的每次 poll。
+- handler future 的析构，含客户端断开或停机取消时在 await 点被丢弃的用户状态的 `Drop`；HTTP 与 WebSocket/TCP 的析构 panic 同样计入 `kxed_handler_panic_total`。
+- TCP codec 的工厂、`decode` 与 `encode`。
+- `#[dispatch]` handler 的每次 poll 与 dispatch handler future 的析构（调用方取消、执行期限到期与停机时在 await 点被丢弃）。
+- Event handler。
+- Task 的 Normal handler 与 mapper、reducer 及其状态快照与恢复。Task 的作用域覆盖一次 attempt 的完整执行，包括本机选路与远端等待。
+- Resident 的 `activate`、`handle`、`tick` 与 `deactivate`。
+
+作用域外的 panic（包括 handler 内 `tokio::spawn` 出去的 task）照常交给之前的 hook。
+
+#### 告警规则与抓取边界
 
 告警规则分四个文件，必须一起加载；每个文件的告警数与覆盖面只在 [`deploy/observability/README.md`](../deploy/observability/README.md) 维护，由 docs-check 与规则文件逐个核对。Grafana dashboard 在 [`deploy/observability/grafana-kxed.json`](../deploy/observability/grafana-kxed.json)。
 
