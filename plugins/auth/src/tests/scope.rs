@@ -75,21 +75,29 @@ async fn token_abilities_cap_the_registered_grants() {
         ])
     );
 
+    // 缺省 LoginOptions 与显式 `*` 一样带账户的全部角色与权限。
+    for options in [LoginOptions::default(), abilities(&["*"])] {
+        let full = sessions
+            .issue_token(AuthPrincipal::new("7"), options)
+            .await
+            .unwrap();
+        let full = identity_of(full.token.expose_secret()).await;
+        let grants = registry.grants(&full).await.unwrap();
+        assert!(grants.has_role("staff"));
+        assert_eq!(permissions(&grants).len(), 3);
+        assert_eq!(
+            guards.token_scope(&full).await.unwrap(),
+            TokenScope::Account
+        );
+    }
     let full = sessions
-        .issue_token(AuthPrincipal::new("7"), abilities(&["*"]))
+        .issue_token(AuthPrincipal::new("7"), LoginOptions::default())
         .await
         .unwrap();
     let full = identity_of(full.token.expose_secret()).await;
-    let grants = registry.grants(&full).await.unwrap();
-    assert!(grants.has_role("staff"));
-    assert_eq!(permissions(&grants).len(), 3);
-    assert_eq!(
-        guards.token_scope(&full).await.unwrap(),
-        TokenScope::Account
-    );
 
     let empty = sessions
-        .issue_token(AuthPrincipal::new("7"), LoginOptions::default())
+        .issue_token(AuthPrincipal::new("7"), abilities(&[]))
         .await
         .unwrap();
     let empty = identity_of(empty.token.expose_secret()).await;

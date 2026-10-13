@@ -99,12 +99,8 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
     };
-    let options = LoginOptions {
-        abilities: vec!["*".to_owned()],
-        ..LoginOptions::default()
-    };
     let issued = sessions(&ctx)?
-        .issue_token(AuthPrincipal::new(account.id), options)
+        .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
         .await?;
     Ok(issued.token.expose_secret().to_owned())
 }
@@ -234,7 +230,7 @@ A check such as "this route needs the admin role" takes two steps: the applicati
 
 `Roles` in this chapter's `src/auth.rs` is the source of roles and permissions: it implements `kxed::access::GuardAccess` and returns `Grants` for an identity, that is, two lists of names for roles and permissions; here alice is `admin` and both have `report.view`. `main.rs` registers it with `with_access` on `AuthPlugin`. Without it no identity has any role or permission, every check returns 403, and the log carries one `guard has no GuardAccess source` warning.
 
-The login writes `["*"]` into the `abilities` of `LoginOptions`, so the token carries every role and permission of the account. `abilities` is the upper bound of what the token may use: a token that lists only some permissions works only within them and has no roles, and an empty list grants nothing, so `/me/reports` answers it with 403 and the log has one `token has no abilities` warn (once per guard).
+The `abilities` of `LoginOptions::default()` is `["*"]`, so the token the login issues carries every role and permission of the account. `abilities` is the upper bound of what the token may use: a token that lists only some permissions works only within them and has no roles, and an explicitly empty list grants nothing, so `/me/reports` answers it with 403.
 
 To check one item in a handler write `ctx.require_role("admin").await?`. To check several, take `grants()` once as `reports` does and check each item locally, so the source is called once. A missing one returns 403 `forbidden`, and a request without a sign-in returns 401. To refuse by role before the request body is parsed, put this check into an extractor placed first among the parameters, as the [`Operator` of full-backend](../../../examples/full-backend/src/access.rs) does.
 

@@ -6,7 +6,6 @@ use kxed_core::access::{
 };
 use kxed_core::{GuardName, Identity};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 /// 一个身份在授权时的有效范围。session、JWT 与 `abilities` 含 `*` 的 token 是 `Account`；
@@ -73,29 +72,11 @@ fn scope_of(info: Option<AuthSessionInfo>, identity: &Identity) -> TokenScope {
 pub(crate) struct ScopedAccess {
     inner: SharedGuardAccess,
     sessions: Arc<AuthSessions>,
-    empty_abilities_logged: AtomicBool,
 }
 
 impl ScopedAccess {
     pub(crate) fn new(inner: SharedGuardAccess, sessions: Arc<AuthSessions>) -> Self {
-        Self {
-            inner,
-            sessions,
-            empty_abilities_logged: AtomicBool::new(false),
-        }
-    }
-
-    /// 缺省的 `LoginOptions` 签出没有 abilities 的 token：账户的角色与权限全被收掉，403 本身不说原因。
-    /// 与缺 `GuardAccess` 来源的那条一样，每个 guard 只写一条 warn。
-    fn log_empty_abilities(&self, identity: &Identity, grants: &Grants) {
-        let account_has_grants = *grants != Grants::default();
-        if !account_has_grants || self.empty_abilities_logged.swap(true, Ordering::Relaxed) {
-            return;
-        }
-        tracing::warn!(
-            guard = %identity.guard(),
-            "token has no abilities, so none of the account's roles and permissions apply and every require_role or require_permission is denied; issue it with LoginOptions {{ abilities: vec![\"*\".to_owned()], .. }} to carry the whole account, or list the permissions it may use"
-        );
+        Self { inner, sessions }
     }
 }
 
@@ -115,11 +96,7 @@ impl GuardAccess for ScopedAccess {
         match scope {
             TokenScope::Account => self.inner.grants(identity).await,
             TokenScope::Abilities(abilities) => {
-                let grants = self.inner.grants(identity).await?;
-                if abilities.is_empty() {
-                    self.log_empty_abilities(identity, &grants);
-                }
-                Ok(narrow(&grants, &abilities))
+                Ok(narrow(&self.inner.grants(identity).await?, &abilities))
             }
             TokenScope::Revoked => Ok(Grants::default()),
         }

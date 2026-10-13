@@ -24,7 +24,7 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
@@ -5264,3 +5264,31 @@ rg -n 'auth prune' -g '*.sh' -g '*.yaml' -g '*.yml' -g '*.toml' -g 'Makefile' -g
 ```bash
 while ./app --json auth prune | jq -e '.more' >/dev/null; do :; done
 ```
+
+## auth-token-default-abilities
+
+引入提交：Unreleased
+
+`LoginOptions::default()` 的 `abilities` 由空表改为 `["*"]`：缺省签出的 token 带账户的全部角色与权限，与 Laravel Sanctum 的 `createToken` 相同。原来缺省 token 不带任何角色与权限，`require_role`、`require_permission` 一律 403，并按 guard 写一条 `token has no abilities` 的 warn；这条 warn 已删除。显式写空表的 token 仍什么都不放行，`AuthSessions::allows` 对按缺省选项签出的 token 与 session 返回 true。
+
+```bash
+rg -n 'LoginOptions::default\(\)|\.\.LoginOptions::default\(\)|token has no abilities' -g '*.rs' -g '*.yaml' -g '*.yml'
+```
+
+改前，依赖缺省空表签出最小权限的 token：
+
+```rust
+let issued = sessions.issue_token(principal, LoginOptions::default()).await?;
+```
+
+改后：
+
+```rust
+let options = LoginOptions {
+    abilities: vec![],
+    ..LoginOptions::default()
+};
+let issued = sessions.issue_token(principal, options).await?;
+```
+
+迁移：要最小权限 token 的调用方显式写 `abilities: vec![]` 或列出权限；为带上整个账户写的 `abilities: vec!["*".to_owned()]` 可以删掉；按 `token has no abilities` 配的日志告警删除。

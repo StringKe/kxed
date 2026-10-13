@@ -147,7 +147,7 @@ jsonwebtoken 的后端是进程级设置，第一次签名或验签时确定，�
 
 `LoginOptions::abilities` 是有状态 token 的权限上限。`AuthGuards::token_scope(identity)` 给出 `TokenScope`：session、JWT 与 abilities 含 `*` 的 token 为 `Account`，其余 token 为 `Abilities(..)`，认证记录不存在、与身份的 guard、subject、tenant 不符或账户被 validator 判为失效为 `Revoked`。`AuthPlugin` 为带认证记录存储的 guard 注册到 `GuardAccessRegistry` 的来源按这个范围收窄：受限 token 只得到 `GuardAccess` 权限与 abilities 的交集（两侧各取被对方覆盖的更窄模式），没有角色；`Revoked` 得到空 grants。`AppCtx::require_role`、`require_permission` 与 `AuthorizationPlugin` 因此都按 token 上限裁决，`AuthorizationPlugin` 的完整规则见其 README。`AuthSessions::allows(identity, ability)` 仍可在 handler 里检查单个 ability。
 
-`LoginOptions::default()` 的 abilities 为空：这样签出的 token 不带账户的任何角色与权限，`require_role` 与 `require_permission` 一律 403。账户确有角色或权限却被空 abilities 收掉时，每个 guard 写一条 warn（`token has no abilities ..`），指向 `LoginOptions::abilities`；登录后要拥有账户全部权限的 token 写 `abilities: vec!["*".to_owned()]`。
+`LoginOptions::default()` 的 abilities 是 `["*"]`：这样签出的 token 带账户的全部角色与权限。要收窄时显式列出可用的权限；写空表的 token 不带账户的任何角色与权限，`require_role` 与 `require_permission` 一律 403。
 
 `AuthGuards::requires_identity(path)` 按 `auth.required_paths`、`auth.anonymous_paths`、经 `AnonymousPaths` 登记的前缀与精确路径以及 `auth.default_policy` 判定原始路径是否要求身份，与 HTTP layer 一样先 `canonical_path`，无法唯一解码时返回 `None`。不经过 HTTP router 的路径（Livecell 站内导航、重挂与页面命令）据此与首屏使用同一策略。`AuthConfig::requires_identity(path, registered)` 是同一判定，`registered` 是 `&[AnonymousRule]`（`Prefix` 或 `Exact`），供其他 plugin 的预检使用。
 

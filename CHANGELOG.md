@@ -223,6 +223,7 @@
 - `Result` 上的 `.after_side_effect()` 返回 `Result<T, SideEffectFailure>`（`kxed::error`，prelude 导出），经 `?` 转回 `AppErr`；`#[derive(CallFailure)]` 新增 `after_side_effect` 标注，`class = indeterminate` 的变体标上后同样写 `.after_side_effect()?`，不再手写 `map_err`。见 [after-side-effect-failure](docs/UPGRADING.md#after-side-effect-failure)。
 - `CronStore::cron_catalog` 不再有默认实现，返回 `Vec<StoredCronSchedule>`；`CronCatalog` 改为 `{ tasks, after, limit }`，删除 `CronCatalogPage`；`CronSchedulePage` 删除 `undeclared_listed`。Redis/Valkey 的 `cron list` 也列出声明已删除的遗留计划。见 [cron-catalog](docs/UPGRADING.md#cron-catalog)。
 - `auth prune` 删除 `--limit`，一次至多清 10000 条并输出 `pruned` 与 `more`。见 [auth-prune-limit](docs/UPGRADING.md#auth-prune-limit)。
+- `LoginOptions::default()` 的 abilities 由空表改为 `["*"]`，缺省签出的 token 带账户的全部角色与权限，与 Sanctum 的 `createToken` 相同；要最小权限的 token 显式写 `abilities: vec![]` 或列出权限；空 abilities 的 warn 随之删除。见 [auth-token-default-abilities](docs/UPGRADING.md#auth-token-default-abilities)。
 
 ### 新增
 
@@ -426,7 +427,6 @@
 - `DeadLetterPage`、`DeadLetter`、`DeadLetterFailure`、`DeadLetterReplay` 与 `TaskBacklog` 实现 `Serialize`，运维路由直接返回 `Json(page)`。
 - `kxed::plugins::seaorm::async_trait`（`seaorm-migration`）：实现 SeaORM 的 `MigrationTrait`、`MigratorTrait` 用的短路径。
 - `kxed_session_sweep_failures_total` 与 `SessionMetrics::sweep_failures()`：进程内 `SqlSessionStore` 过期行清理失败的累计次数，含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的 store。
-- 空 abilities 的 token 把账户的角色与权限全部收掉时，每个 guard 写一条 warn `token has no abilities ..`，指向 `LoginOptions::abilities`。
 - 示例 fly-tenant、plugin-stack、search 与 resident-sql 的迁移实现了 `down`，`migrate down` 在这些示例上可用。
 - Session：`SessionKey`（cookie 里 session id 的 SHA-256 摘要，64 位小写十六进制）与 `ParseSessionKeyError`，facade `kxed::plugins::session` 同名再导出。
 

@@ -142,13 +142,26 @@ pub enum LoginPolicy {
     ReplaceAll,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct LoginOptions {
     pub device: String,
+    /// 缺省 `["*"]`，token 带账户的全部角色与权限；要收窄时列出可用的权限，写空表则什么都不放行。
     pub abilities: Vec<String>,
     pub lifetime_seconds: Option<u64>,
     pub idle_seconds: Option<u64>,
     pub policy: LoginPolicy,
+}
+
+impl Default for LoginOptions {
+    fn default() -> Self {
+        Self {
+            device: String::new(),
+            abilities: vec!["*".to_owned()],
+            lifetime_seconds: None,
+            idle_seconds: None,
+            policy: LoginPolicy::default(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

@@ -84,16 +84,6 @@ impl Capture {
             })
             .collect()
     }
-
-    /// message 含 `needle` 的日志。
-    fn containing(&self, needle: &str) -> Vec<Fields> {
-        let events = self.logs.0.lock().unwrap();
-        let matches = |fields: &&Fields| {
-            let message = fields.get("message");
-            message.is_some_and(|message| message.contains(needle))
-        };
-        events.iter().filter(matches).cloned().collect()
-    }
 }
 
 struct HangingValidator;
@@ -196,19 +186,17 @@ impl GuardAccess for Staff {
     }
 }
 
-/// 缺省 `LoginOptions` 的 token 没有 abilities：账户的角色与权限全被收掉，403 不说原因，
-/// 所以每个 guard 写一条指向 abilities 的 warn；`*` 的 token 取到整个账户，不写。
+/// 缺省 `LoginOptions` 的 token 带整个账户，与 Sanctum 的 `createToken` 相同；显式写空 abilities 才什么都不放行。
 #[tokio::test]
-async fn a_token_without_abilities_gets_no_grants_and_the_reason_is_logged_once() {
-    let capture = capture();
+async fn a_default_token_carries_the_account_and_only_explicitly_empty_abilities_grant_nothing() {
     let store = MemoryAuthStore::new(16).unwrap();
     let auth = super::sessions(store, crate::StatefulAuthConfig::default());
-    let whole = LoginOptions {
-        abilities: vec!["*".to_owned()],
+    let empty = LoginOptions {
+        abilities: Vec::new(),
         ..LoginOptions::default()
     };
     let mut identities = Vec::new();
-    for options in [LoginOptions::default(), whole] {
+    for options in [LoginOptions::default(), empty] {
         let issued = auth
             .issue_token(AuthPrincipal::new("alice"), options)
             .await
@@ -218,22 +206,13 @@ async fn a_token_without_abilities_gets_no_grants_and_the_reason_is_logged_once(
     }
     let access = crate::scope::ScopedAccess::new(SharedGuardAccess::new(Staff), Arc::new(auth));
 
-    for _ in 0..3 {
-        let grants = access.grants(&identities[0]).await.unwrap();
-        assert_eq!(grants, Grants::default());
-    }
-    assert!(access
-        .grants(&identities[1])
-        .await
-        .unwrap()
-        .has_role("admin"));
-    let logged = capture.containing("token has no abilities");
-    let [event] = logged.as_slice() else {
-        panic!("expected one log for three checks: {logged:?}");
-    };
-    assert_eq!(event["level"], "WARN");
-    assert_eq!(event["guard"], "user");
-    assert!(event["message"].contains("LoginOptions"), "{event:?}");
+    let whole = access.grants(&identities[0]).await.unwrap();
+    assert!(whole.has_role("admin"));
+    assert!(whole.has_permission("report.view"));
+    assert_eq!(
+        access.grants(&identities[1]).await.unwrap(),
+        Grants::default()
+    );
 }
 
 /// 签发时已校验主体，存储交回的记录组不成身份只能是记录损坏。
