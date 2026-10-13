@@ -61,7 +61,7 @@ To continue with WebSocket, background tasks and stateful entities, see the [get
 - Entry point: `main` is always written as `#[kxed::main] async fn main() -> kxed::Result<()>`, and the return type is required. It builds its own Tokio runtime and, after shutdown, waits at most 2 more seconds for stuck blocking tasks (`spawn_blocking`, `tokio::fs`, static file and certificate reads) before exiting.
 - Panic isolation: the application profile must not set `panic = "abort"`, because isolating handler panics relies on unwinding.
 
-Operations commands: the same binary runs one command and exits when given a subcommand. `cargo run -- --help` lists every command, `cargo run -- routes` lists the routes, and `cargo run -- about` shows the versions, registered plugins and listen addresses; an application declares its own commands with `#[derive(Command)]`, see the [operations commands guide](guide/09-commands.md).
+Operations commands: the same binary runs one command and exits when given a subcommand. `cargo run -- --help` lists every command, `cargo run -- routes` lists the routes, `cargo run -- about` shows the versions, registered plugins and listen addresses, and `./app down` puts every process into maintenance mode until `./app up`; an application declares its own commands with `#[derive(Command)]`, see the [operations commands guide](guide/09-commands.md).
 
 ## Features
 

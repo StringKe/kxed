@@ -6,6 +6,7 @@ mod config;
 mod events;
 #[cfg(test)]
 mod group_tests;
+mod maintenance;
 mod redact;
 mod routes;
 #[cfg(test)]

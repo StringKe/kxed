@@ -244,6 +244,8 @@ fn merge_public_routes(
     if !public_enabled {
         return Ok((health, None));
     }
+    let (user_router, separate) =
+        crate::protocol::http::maintenance::guard(&runtime.plugin_state, user_router, separate);
     // 压缩只套在业务 graph 上，合并进来的 operations 端点不压缩。
     let user_router = compression::layer(user_router, compression);
     catch_route_conflict(|| (health.merge(user_router), separate)).map_err(graph_panicked)

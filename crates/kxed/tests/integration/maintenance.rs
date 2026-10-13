@@ -1,0 +1,230 @@
+//! 维护模式经真实端口：`down` 与 `up` 命令写共享 Task 存储，另一个 App 实例据此回 503；
+//! 运维端点、已建立的 WebSocket 连接与带放行 cookie 的浏览器不受影响。
+
+use kxed::app::AppCtxAccess as _;
+use kxed::prelude::*;
+use kxed::task::{Maintenance, TaskService};
+use kxed::testing::{TestApp, EVENT_LIMIT};
+use kxed_core::ConfigLoader;
+use std::path::Path;
+use std::time::Duration;
+
+const SECRET: &str = "let-me-in-0123456789";
+
+fn app(config: ConfigLoader) -> App {
+    App::new()
+        .config(config)
+        .routes(|router| {
+            router.get("/hello", || async { "hello" });
+        })
+        .ws("/echo", |mut socket: Ws| async move {
+            while let Some(frame) = socket.recv().await? {
+                if let WsFrame::Text(text) = frame {
+                    socket.send_text(text)?;
+                }
+            }
+            Ok(())
+        })
+}
+
+/// 命令进程与服务进程共用的文件 SQLite Task 存储。
+fn shared(directory: &Path) -> ConfigLoader {
+    let tasks = directory.join("tasks.sqlite");
+    kxed::testing::config()
+        .with_override(
+            "tasks.storage.url",
+            format!("sqlite://{}?mode=rwc", tasks.display()),
+        )
+        .unwrap()
+}
+
+async fn call(config: ConfigLoader, argv: &[&str]) -> kxed::testing::CommandOutcome {
+    App::new()
+        .without_logging()
+        .config(config)
+        .call(argv.iter().copied())
+        .await
+}
+
+/// 服务进程每秒读一次维护状态，写入之后在 `EVENT_LIMIT` 内跟上。
+async fn until_status(running: &TestApp, path: &str, expected: u16) {
+    let settled = tokio::time::timeout(EVENT_LIMIT, async {
+        while running.get(path).send().await.unwrap().status() != expected {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    });
+    settled
+        .await
+        .unwrap_or_else(|_| panic!("{path} did not answer {expected} within EVENT_LIMIT"));
+}
+
+async fn assert_operations_answer(running: &TestApp) {
+    for path in ["/healthz", "/readyz", "/metrics"] {
+        let status = running.get(path).send().await.unwrap().status();
+        assert_eq!(status, 200, "{path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn down_and_up_switch_another_app_sharing_the_task_storage() {
+    let directory = tempfile::tempdir().unwrap();
+    let config = || shared(directory.path());
+    let unconfirmed = call(config(), &["down"]).await;
+    assert_eq!(unconfirmed.code, 64, "{}", unconfirmed.stderr);
+    let weak = call(config(), &["down", "--force", "--secret", "short"]).await;
+    assert_eq!(weak.code, 64, "{}", weak.stderr);
+    assert!(weak.stderr.contains("--secret"), "{}", weak.stderr);
+    let argv = [
+        "down",
+        "--force",
+        "--retry",
+        "30",
+        "--secret",
+        SECRET,
+        "--message",
+        "Back at noon",
+        "--json",
+    ];
+    let down = call(config(), &argv).await;
+    assert_eq!(down.code, 0, "{}\n{}", down.stdout, down.stderr);
+    let shown: serde_json::Value = serde_json::from_str(&down.stdout).unwrap();
+    assert_eq!(shown["maintenance"], true, "{shown}");
+    assert_eq!(
+        shown["bypass"],
+        format!("/_kxed/maintenance/{SECRET}"),
+        "{shown}"
+    );
+
+    let running = TestApp::start(app(config())).await.unwrap();
+    let refused = running.get("/hello").send().await.unwrap();
+    assert_eq!(refused.status(), 503);
+    assert_eq!(refused.headers()["retry-after"], "30");
+    let refused: serde_json::Value = refused.json().await.unwrap();
+    assert_eq!(refused["error"], "maintenance");
+    assert_eq!(refused["message"], "Back at noon");
+    let upgrade = running.ws("/echo").await.err().unwrap();
+    assert_eq!(
+        upgrade.status().map(|status| status.as_u16()),
+        Some(503),
+        "{upgrade}"
+    );
+    assert_operations_answer(&running).await;
+    running.shutdown().await.unwrap();
+
+    let up = call(config(), &["up"]).await;
+    assert_eq!(up.code, 0, "{}\n{}", up.stdout, up.stderr);
+    let running = TestApp::start(app(config())).await.unwrap();
+    let served = running.get("/hello").send().await.unwrap();
+    assert_eq!(served.status(), 200);
+    assert_eq!(served.text().await.unwrap(), "hello");
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_running_app_follows_the_state_and_keeps_established_sockets() {
+    let running = TestApp::start(app(kxed::testing::config())).await.unwrap();
+    let mut established = running.ws("/echo").await.unwrap();
+    let service = running.state::<TaskService>().unwrap();
+    let maintenance = Maintenance {
+        retry_after_secs: None,
+        secret: Some(SECRET.to_owned()),
+        message: None,
+    };
+    service.set_maintenance(Some(maintenance)).await.unwrap();
+    until_status(&running, "/hello", 503).await;
+    assert_eq!(
+        running.get("/hello").send().await.unwrap().headers()["retry-after"],
+        "60"
+    );
+    assert_operations_answer(&running).await;
+    established.send_text("still here").await.unwrap();
+    assert_eq!(established.recv_text().await.unwrap(), "still here");
+
+    let browser = reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    let wrong = browser
+        .get(running.url("/_kxed/maintenance/not-the-secret-0123"))
+        .send();
+    assert_eq!(wrong.await.unwrap().status(), 503);
+    let granted = browser
+        .get(running.url(&format!("/_kxed/maintenance/{SECRET}")))
+        .send();
+    let granted = granted.await.unwrap();
+    assert_eq!(granted.status(), 302);
+    assert_eq!(granted.headers()["location"], "/");
+    let set_cookie = granted.headers()["set-cookie"].to_str().unwrap();
+    let cookie = set_cookie.split(';').next().unwrap().to_owned();
+    let admitted = browser
+        .get(running.url("/hello"))
+        .header("cookie", &cookie)
+        .send();
+    let admitted = admitted.await.unwrap();
+    assert_eq!(admitted.status(), 200);
+    assert_eq!(admitted.text().await.unwrap(), "hello");
+    let forged = format!("kxed_maintenance={}", "0".repeat(64));
+    let forged = browser
+        .get(running.url("/hello"))
+        .header("cookie", forged)
+        .send();
+    assert_eq!(forged.await.unwrap().status(), 503);
+
+    service.set_maintenance(None).await.unwrap();
+    until_status(&running, "/hello", 200).await;
+    established.close().await.unwrap();
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_separate_websocket_listener_refuses_upgrades_during_maintenance() {
+    let separate = app(kxed::testing::config()).ws_bind("127.0.0.1:0".parse().unwrap());
+    let running = TestApp::start(separate).await.unwrap();
+    let service = running.state::<TaskService>().unwrap();
+    let maintenance = Maintenance {
+        retry_after_secs: None,
+        secret: None,
+        message: None,
+    };
+    service.set_maintenance(Some(maintenance)).await.unwrap();
+    until_status(&running, "/hello", 503).await;
+    let upgrade = running.ws("/echo").await.err().unwrap();
+    assert_eq!(
+        upgrade.status().map(|status| status.as_u16()),
+        Some(503),
+        "{upgrade}"
+    );
+    service.set_maintenance(None).await.unwrap();
+    until_status(&running, "/hello", 200).await;
+    let mut socket = running.ws("/echo").await.unwrap();
+    socket.send_text("back").await.unwrap();
+    assert_eq!(socket.recv_text().await.unwrap(), "back");
+    socket.close().await.unwrap();
+    running.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_maintenance_page_renders_the_message_with_503() {
+    let page = |message: Option<&str>| {
+        kxed::axum::response::Html(format!("<p>{}</p>", message.unwrap_or("Down")))
+    };
+    let running = TestApp::start(app(kxed::testing::config()).maintenance_page(page))
+        .await
+        .unwrap();
+    let service = running.state::<TaskService>().unwrap();
+    let maintenance = Maintenance {
+        retry_after_secs: Some(90),
+        secret: None,
+        message: Some("Upgrading".to_owned()),
+    };
+    service.set_maintenance(Some(maintenance)).await.unwrap();
+    until_status(&running, "/hello", 503).await;
+    let page = running.get("/hello").send().await.unwrap();
+    assert_eq!(page.headers()["retry-after"], "90");
+    let content_type = page.headers()["content-type"].to_str().unwrap().to_owned();
+    assert!(content_type.starts_with("text/html"), "{content_type}");
+    assert_eq!(page.text().await.unwrap(), "<p>Upgrading</p>");
+    service.set_maintenance(None).await.unwrap();
+    running.shutdown().await.unwrap();
+}

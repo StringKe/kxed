@@ -100,6 +100,8 @@ mod log_redaction;
 mod logging_init;
 mod logging_layer;
 mod long_response_quota;
+#[cfg(feature = "testing")]
+mod maintenance;
 mod map_reduce_panic;
 mod method_route_layer;
 mod metrics_catalog;

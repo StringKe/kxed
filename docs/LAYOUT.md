@@ -380,7 +380,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `protocol/ws/channels/` 拥有 channels 订阅协议：`App::channel` 登记（`app.rs`）、`kxed::net::channels()` handler 与 `channels_script`（`mod.rs`）、控制帧编解码（`frames.rs`）与浏览器客户端 `client.js`。规则表在 `crates/kxed/src/topic/channels.rs`，判定 SPI `ChannelAuthorizer`、`ChannelGate` 与连接控制 SPI `ConnectionControl` 在 `crates/core/src/transport/ws/`，按 uid 断开的跨进程实现在 `capabilities/presence/src/runtime/disconnect.rs`，撤销后断开的钩子在 `plugins/auth/src/stateful/revoke_hook.rs`。
 
-`protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
+`protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点，`maintenance/` 是维护模式的 HTTP stage 与放行 cookie。
 
 `assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure/` 负责公网暴露检查与启动期暴露日志，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp`、它的 HTTP 请求与响应断言、身份客户端、WebSocket 客户端与提交、发布记录。
 

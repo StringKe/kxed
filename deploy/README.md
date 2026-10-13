@@ -147,6 +147,16 @@ sudo /opt/kxed/bin/kxed-command.sh task dead list
 docker run --rm --env-file my-app.env my-app:local task list
 ```
 
+发布前执行 `down` 让全部进程进入维护模式，完成后执行 `up`。维护状态写在共享 Task 存储里，只需在任一容器、Pod 或 EC2 主机执行一次；`/readyz` 维护期间保持 200，负载均衡与 Kubernetes 不会摘除实例。
+
+```bash
+docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend down --force --retry 60 --secret "$MAINTENANCE_SECRET"
+kubectl -n kxed exec "$pod_name" -- /usr/local/bin/kxed-full-backend down --force --retry 60 --secret "$MAINTENANCE_SECRET"
+sudo /opt/kxed/bin/kxed-command.sh down --force --retry 60 --secret "$MAINTENANCE_SECRET"
+# 发布完成后
+sudo /opt/kxed/bin/kxed-command.sh up
+```
+
 `docker compose exec` 与 `kubectl exec` 不经 image 的 `ENTRYPOINT`。`docker run` 经过它：full-backend image 的入口脚本与 binary 用同一判定：跳过全局选项后没有命令词，或命令词是 `serve` 时启动服务，启动前带着同一组全局选项预检，`serve --env staging` 与 `--env staging` 都按 staging 预检再启动；启动服务的参数里带 `--json` 或 `--color` 时入口脚本与 binary 一样以 64 退出，不预检。其后有命令词时执行命令，例如 `--env staging task list`，不预检，命令的 stdout 只有结果，`--json` 可以直接接 `jq`。启动档命令会启动全部 plugin 并连接存储，但不领取 Task、不加入集群，服务运行期间可以执行。没有终端时（不带 `-it` 的 `exec`、CI）破坏性命令要带 `--force`。各环境的步骤见 [Compose](compose/README.md#执行运维命令)、[Kubernetes](k8s/README.md#执行运维命令) 与 [EC2](ec2/README.md#执行运维命令)。
 
 ## 密钥生成

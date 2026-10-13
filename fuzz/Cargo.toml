@@ -26,6 +26,7 @@ bin = [
     { name = "livecell_relay_markup", path = "fuzz_targets/livecell_relay_markup.rs", test = false, doc = false, bench = false },
     { name = "livecell_upload_headers", path = "fuzz_targets/livecell_upload_headers.rs", test = false, doc = false, bench = false },
     { name = "livecell_upload_token", path = "fuzz_targets/livecell_upload_token.rs", test = false, doc = false, bench = false },
+    { name = "maintenance_bypass", path = "fuzz_targets/maintenance_bypass.rs", test = false, doc = false, bench = false },
     { name = "node_stat", path = "fuzz_targets/node_stat.rs", test = false, doc = false, bench = false },
     { name = "presence_client_frame", path = "fuzz_targets/presence_client_frame.rs", test = false, doc = false, bench = false },
     { name = "presence_peer_frame", path = "fuzz_targets/presence_peer_frame.rs", test = false, doc = false, bench = false },

@@ -239,6 +239,7 @@
 
 ### 新增
 
+- 维护模式：命令 `down [--retry] [--secret] [--message]` 与 `up` 写 Task 共享控制行，共用存储的全部进程约 1 秒内对业务路由与 WebSocket upgrade 回 503 `maintenance`（带 `Retry-After`）；运维端点、已建立的 WebSocket、Task 与 Cron 不受影响；`/_kxed/maintenance/<secret>` 签发放行 cookie；`App::maintenance_page` 自定义维护页。
 - Task 可观测性：`kxed_task_queue_wait_seconds{queue,name}` 记录每次 attempt 从可执行到开始执行的等待，持久任务跨进程领取同样计入；执行日志带 `task`、`task_id`、`attempt` 字段（`task.attempt` span）；`prometheus-delivery.yaml` 新增 `KxedTaskQueueWaitHigh` 与 `KxedTaskReadyBacklogGrowing`，dashboard 加队列等待面板；task-queues 示例加积压检查 Cron。
 - 新 plugin `kxed-plugin-notify`（facade feature `notify`）：实现 `Notification` 的通知经 `ctx.notify(&to, n)` 发送，`.within(&txn)` 随业务事务提交或回滚；站内信用 `ctx.notifications(&to)` 分页、计未读、标记已读与删除，每条语句都带收件人条件；在线推送写进 outbox，由各服务进程的 relay 按租约投递，以事件 `kxed.notification` 下发，离线不补发，失败退避后进死信，有 `notify status`、`notify dead list`、`notify dead retry` 命令；三张表由 `NotifyStore::migrations()` 建立。kxed-core 新增 `push_spi`，官方 plugin 不依赖 facade 即可按 uid 在线推送。见 [Notify README](plugins/notify/README.md) 与教程 [通知](docs/guide/17-notifications.md)。
 - `kxed-plugin-object-store`：新 feature `multipart`（facade 同时开 `object-store` 与 `multipart` 时自动带上）给 `FilePart` 加 `store(&stores, &path)`，把上传的文件边读边写进对象存储并返回 `StoredFile`（`path`、`size`、按内容判定的 `mime`、`e_tag`、`version`）：不足 8 MiB 一次 PUT，更大的走分片上传；超出 `FileRule::max_bytes`、请求体读取出错、存储失败或请求被取消时 abort 已上传的分片，对象不会出现。prelude 匿名引入 `FilePartStore`。见 [object-store README](plugins/object-store/README.md#保存上传的文件)。

@@ -1,0 +1,127 @@
+//! `down` 与 `up`：写共享 Task 存储里的维护状态行，共用这份存储的全部服务进程在约 1 秒内跟上，命令只需执行一次。
+
+use crate::protocol::http::maintenance::{check_secret, BYPASS_PREFIX, DEFAULT_RETRY_SECS};
+use kxed_core::command::{usage_error, Cell, Command, Output, Record};
+use kxed_core::{AppCtx, AppErr};
+use kxed_task::{command_service, Maintenance, QueueControlError, TaskPlugin};
+
+#[derive(Command)]
+#[command(
+    name = "down",
+    plugin = TaskPlugin,
+    destructive,
+    about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage",
+    long_about = "Processes pick the change up within about a second. /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance."
+)]
+pub(crate) struct Down {
+    #[arg(
+        long,
+        value_name = "SECS",
+        range = 1..,
+        help = "Retry-After seconds in the 503 response; 60 when omitted"
+    )]
+    retry: Option<u32>,
+    #[arg(
+        long,
+        value_name = "SECRET",
+        help = "Let browsers that open /_kxed/maintenance/<SECRET> through; 16 to 128 characters of A-Z, a-z, 0-9, - and _"
+    )]
+    secret: Option<String>,
+    #[arg(long, value_name = "TEXT", help = "Message in the 503 response")]
+    message: Option<String>,
+}
+
+impl Command for Down {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        if let Some(secret) = &self.secret {
+            check_secret(secret).map_err(usage_error)?;
+        }
+        command_service(ctx).map(drop)
+    }
+
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let maintenance = Maintenance {
+            retry_after_secs: self.retry,
+            secret: self.secret,
+            message: self.message,
+        };
+        command_service(ctx)?
+            .set_maintenance(Some(maintenance.clone()))
+            .await
+            .map_err(refused)?;
+        Ok(shown(maintenance).into())
+    }
+}
+
+#[derive(Command)]
+#[command(
+    name = "up",
+    plugin = TaskPlugin,
+    about = "End maintenance in every process that shares the Task storage; an app that is not in maintenance stays as it is"
+)]
+pub(crate) struct Up {}
+
+impl Command for Up {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        command_service(ctx)?
+            .set_maintenance(None)
+            .await
+            .map_err(refused)?;
+        Ok(Record::new().field("maintenance", false).into())
+    }
+}
+
+/// 文案与 secret 放不进控制行是用法错误（退出 64），其余沿用控制面的错误映射。
+fn refused(error: QueueControlError) -> AppErr {
+    match error {
+        QueueControlError::MaintenanceTooLarge => usage_error(error.to_string()),
+        error => error.into(),
+    }
+}
+
+fn shown(maintenance: Maintenance) -> Record {
+    let retry_after = maintenance.retry_after_secs.unwrap_or(DEFAULT_RETRY_SECS);
+    let bypass = maintenance
+        .secret
+        .map(|secret| format!("{BYPASS_PREFIX}{secret}"));
+    Record::new()
+        .field("maintenance", true)
+        .field("retry_after_secs", retry_after)
+        .field("message", Cell::opt(maintenance.message))
+        .field("bypass", Cell::opt(bypass))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kxed_core::command::USAGE_CODE;
+
+    #[test]
+    fn an_oversized_message_is_a_usage_error_and_other_failures_keep_their_mapping() {
+        let too_large = refused(QueueControlError::MaintenanceTooLarge);
+        assert_eq!(too_large.code(), Some(USAGE_CODE));
+        let timeout = refused(QueueControlError::Timeout);
+        assert_eq!(timeout, AppErr::from(QueueControlError::Timeout));
+    }
+
+    #[test]
+    fn the_result_names_the_bypass_path_and_the_effective_retry() {
+        let record = shown(Maintenance {
+            retry_after_secs: None,
+            secret: Some("s3cret-s3cret-s3cret".to_owned()),
+            message: None,
+        });
+        let text = |key: &str| {
+            let (_, cell) = record
+                .fields()
+                .iter()
+                .find(|(name, _)| *name == key)
+                .unwrap();
+            cell.text()
+        };
+        assert_eq!(text("maintenance"), "true");
+        assert_eq!(text("retry_after_secs"), DEFAULT_RETRY_SECS.to_string());
+        assert_eq!(text("bypass"), "/_kxed/maintenance/s3cret-s3cret-s3cret");
+        assert_eq!(text("message"), "-");
+    }
+}

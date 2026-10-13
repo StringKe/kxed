@@ -291,5 +291,9 @@ pub(crate) fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             "forwarded_headers",
             b"\x02for=192.0.2.1;proto=https\n".to_vec(),
         ),
+        (
+            "maintenance_bypass",
+            b"/_kxed/maintenance/fuzz-maintenance-secret".to_vec(),
+        ),
     ]
 }

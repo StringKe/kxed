@@ -35,6 +35,11 @@ pub fn node_stat(body: &[u8]) -> bool {
     crate::app::cli::stat::decode_and_aggregate(body)
 }
 
+/// 维护放行：字节当作 Cookie 头与请求路径，返回是否放行。
+pub fn maintenance_bypass(data: &[u8]) -> bool {
+    crate::protocol::http::maintenance::fuzz_bypass(data)
+}
+
 /// 流式 gRPC 请求方向的单条消息上限：按 chunks 依次喂入，返回整条流是否放行。
 pub fn grpc_message_limit<'a>(limit: usize, chunks: impl IntoIterator<Item = &'a [u8]>) -> bool {
     crate::protocol::http::grpc_stream::admits_chunks(limit, chunks)
