@@ -10,6 +10,7 @@ binary 同时承载命令层的真实进程验证所需的声明，`tests/cli/` 
 |---|---|---|
 | 带 `dead_letter` 的 Task `Settle` 与 `Refund`（`POST /smoke/refund/{order}` 提交）；`POST /smoke/ledger/{open\|closed}` 开关，关闭时两者直接进死信；`GET /smoke/ledger` 返回 `Settle` 的执行计数 | `src/ledger.rs` | `task dead list/retry/purge` 的闭环，命令重放的 Task 由服务进程执行；`purge --all --name` 只清一个声明 |
 | `POST /smoke/settle/{order}` 提交，`/smoke/settle/{order}/later` 延后 1 小时提交 | `src/ledger.rs` | `task list`、`task show`、`task cancel` |
+| `reminders` 队列里带重试、不带死信的 Task `Remind`（`POST /smoke/remind/{order}` 提交），`GET /smoke/ledger` 的 `reminded` 是它的执行计数 | `src/ledger.rs` | 两个服务进程共用一份存储时，`down`、`up` 与 `task queue pause/resume` 在一处执行、两个进程都生效；「重试缺死信」告警在 `config check` 与 `serve` 下一致 |
 | `App::cron_named("smoke-new-year", "0 0 0 1 1 *", ..)` | `src/main.rs` | `cron list`、`cron run` |
 | Event `Settled` 与 `once`、`every_process`、`durable` 三个订阅，`POST /smoke/events/{order}` 发布；WebSocket 路由 `/smoke/ws` | `src/ledger.rs` | `event list`、`routes` |
 | 应用命令 `smoke greet <name> [--times <n>] [--shout]`（离线）、`smoke settle <order>`、`smoke hold`（停在执行中等待信号） | `src/commands.rs` | 离线与启动档、参数校验、`--env`、130 退出码 |

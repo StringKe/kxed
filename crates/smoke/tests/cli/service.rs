@@ -6,6 +6,7 @@ use kxed::serde_json::{self, Value};
 use kxed::testing::EVENT_LIMIT;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -19,19 +20,27 @@ pub struct Service {
 
 impl Service {
     pub fn start(work: &Workdir, args: &[&str], env: &[(&str, &str)]) -> Self {
-        match std::fs::remove_file(work.addr_file()) {
+        Self::start_at(work, &work.addr_file(), args, env)
+    }
+
+    /// 同一工作目录里的第二个服务进程：共用 Task 存储，地址文件另放一处。
+    pub fn start_at(work: &Workdir, addr_file: &Path, args: &[&str], env: &[(&str, &str)]) -> Self {
+        match std::fs::remove_file(addr_file) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
                 panic!("remove stale address file: {error}")
             }
             _ => {}
         }
-        let mut process = Running::spawn(work, args, env);
+        let addr_env = addr_file.display().to_string();
+        let mut env = env.to_vec();
+        env.push(("KXED__SERVER__ADDR_FILE", addr_env.as_str()));
+        let mut process = Running::spawn(work, args, &env);
         let deadline = Instant::now() + EVENT_LIMIT;
         let addrs = loop {
             if let Some(status) = process.child.try_wait().expect("poll kxed-smoke") {
                 panic!("kxed-smoke exited before readiness with {status}");
             }
-            if let Ok(addrs) = AddrFile::read(&work.addr_file()) {
+            if let Ok(addrs) = AddrFile::read(addr_file) {
                 break addrs;
             }
             assert!(
@@ -76,12 +85,30 @@ impl Service {
         self.post(&format!("/smoke/ledger/{state}"), 204);
     }
 
-    pub fn settled(&self) -> u64 {
+    /// 立即提交一次 `reminders` 队列里的 `Remind`，返回 Task id。
+    pub fn remind(&self, order: u64) -> String {
+        Self::task_id(&self.post(&format!("/smoke/remind/{order}"), 202))
+    }
+
+    fn ledger(&self, field: &str) -> u64 {
         let (status, body) =
             request(self.addrs.http, "GET", "/smoke/ledger").expect("GET /smoke/ledger");
         assert_eq!(status, 200, "{body}");
         let ledger: Value = serde_json::from_str(&body).expect("ledger is JSON");
-        ledger["settled"].as_u64().expect("settled count")
+        ledger[field].as_u64().expect("ledger count")
+    }
+
+    pub fn settled(&self) -> u64 {
+        self.ledger("settled")
+    }
+
+    pub fn reminded(&self) -> u64 {
+        self.ledger("reminded")
+    }
+
+    /// 业务路由的状态码。
+    pub fn status(&self, path: &str) -> u16 {
+        request(self.addrs.http, "GET", path).expect(path).0
     }
 
     /// 等到服务进程执行过 `expected` 次 `Settle`。

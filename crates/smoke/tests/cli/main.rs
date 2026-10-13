@@ -3,6 +3,7 @@
 
 mod catalog;
 mod config;
+mod control;
 mod cron;
 mod dead_letters;
 mod entry;

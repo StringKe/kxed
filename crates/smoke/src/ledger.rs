@@ -16,6 +16,7 @@ const LATER: Duration = Duration::from_secs(3600);
 pub(crate) struct Ledger {
     open: AtomicBool,
     settled: AtomicU64,
+    reminded: AtomicU64,
     events: AtomicU64,
 }
 
@@ -24,6 +25,7 @@ impl Default for Ledger {
         Self {
             open: AtomicBool::new(true),
             settled: AtomicU64::new(0),
+            reminded: AtomicU64::new(0),
             events: AtomicU64::new(0),
         }
     }
@@ -53,6 +55,21 @@ pub(crate) struct Refund {
 impl NormalTask for Refund {
     async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
         open_ledger(ctx, self.order).map(drop)
+    }
+}
+
+/// `reminders` 队列里带重试、不带死信的声明：暂停 `default` 队列时它照常执行，也是「重试缺死信」告警的对象。
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Remind {
+    pub(crate) order: u64,
+}
+
+#[task(queue = "reminders", retry = "at_least_once")]
+impl NormalTask for Remind {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let ledger = ctx.require_state::<Ledger>()?;
+        ledger.reminded.fetch_add(1, Ordering::AcqRel);
+        Ok(())
     }
 }
 
@@ -94,6 +111,7 @@ pub(crate) fn routes(router: &mut Router) {
             .route("/settle/{order}", post(settle))
             .route("/settle/{order}/later", post(settle_later))
             .route("/refund/{order}", post(refund))
+            .route("/remind/{order}", post(remind))
             .route("/ledger", get(ledger))
             .route("/ledger/{state}", post(set_ledger))
             .route("/events/{order}", post(emit))
@@ -115,6 +133,11 @@ async fn refund(ctx: AppCtx, Path(order): Path<u64>) -> Result<(StatusCode, Json
     Ok(accepted(handle.id()))
 }
 
+async fn remind(ctx: AppCtx, Path(order): Path<u64>) -> Result<(StatusCode, Json<Value>), AppErr> {
+    let handle = ctx.submit(Remind { order }).await?;
+    Ok(accepted(handle.id()))
+}
+
 async fn settle_later(
     ctx: AppCtx,
     Path(order): Path<u64>,
@@ -128,6 +151,7 @@ async fn ledger(ctx: AppCtx) -> Result<Json<Value>, AppErr> {
     Ok(Json(json!({
         "open": ledger.open.load(Ordering::Acquire),
         "settled": ledger.settled.load(Ordering::Acquire),
+        "reminded": ledger.reminded.load(Ordering::Acquire),
         "events": ledger.events.load(Ordering::Acquire),
     })))
 }
