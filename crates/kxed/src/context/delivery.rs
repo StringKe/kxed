@@ -70,23 +70,28 @@ pub trait AppCtxPresence {
     ) -> impl Future<Output = Result<TopicMembers, TopicMembersError>> + Send;
 }
 
+/// 在线查询在分发的命令里调用时记下一次，命令结束后写 note；必须在返回 future 之前同步调用。
+fn presence_runtime(ctx: &AppCtx) -> std::result::Result<Arc<Runtime>, Reject> {
+    crate::app::cli::note_presence_query();
+    operational_runtime(ctx)
+}
+
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
     fn is_online(&self, uid: impl Into<Uid>) -> bool {
-        operational_runtime(self.as_ref())
-            .is_ok_and(|runtime| runtime.presence.is_online(&uid.into()))
+        presence_runtime(self.as_ref()).is_ok_and(|runtime| runtime.presence.is_online(&uid.into()))
     }
 
     fn is_online_local(&self, uid: impl Into<Uid>) -> bool {
-        operational_runtime(self.as_ref())
+        presence_runtime(self.as_ref())
             .is_ok_and(|runtime| runtime.presence.is_online_local(&uid.into()))
     }
 
     fn online_count(&self) -> usize {
-        operational_runtime(self.as_ref()).map_or(0, |runtime| runtime.presence.online_count())
+        presence_runtime(self.as_ref()).map_or(0, |runtime| runtime.presence.online_count())
     }
 
     fn local_topic_member_count(&self, topic: &str) -> usize {
-        operational_runtime(self.as_ref()).map_or(0, |runtime| {
+        presence_runtime(self.as_ref()).map_or(0, |runtime| {
             runtime.topics.snapshot(topic).connections().len()
         })
     }
@@ -96,7 +101,7 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPresence for C {
         topic: &str,
         limit: usize,
     ) -> impl Future<Output = Result<TopicMembers, TopicMembersError>> + Send {
-        let runtime = operational_runtime(self.as_ref()).ok();
+        let runtime = presence_runtime(self.as_ref()).ok();
         async move {
             let Some(runtime) = runtime else {
                 return Ok(TopicMembers::default());

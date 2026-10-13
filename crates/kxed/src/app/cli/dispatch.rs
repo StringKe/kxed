@@ -8,6 +8,7 @@ use crate::runtime::metrics::build_info::{KXED_VERSION, UNKNOWN_VERSION};
 use crate::{App, AppCtx, AppErr};
 use clap::error::ErrorKind;
 use kxed_core::command::{offline_state, usage_error, CommandTier, ParsedArgs, JSON_OPTION};
+use std::cell::Cell;
 use std::ffi::OsString;
 use std::future::Future;
 use std::path::Path;
@@ -88,20 +89,49 @@ pub(crate) async fn dispatch(app: App, argv: Vec<OsString>, console: &mut Consol
         force: entry.destructive() && leaf.get_flag(FORCE),
         line: line(&argv),
     };
-    match run(app, invocation, console).await {
+    let running = &mut *console;
+    let (result, queried) = PRESENCE_QUERIED
+        .scope(Cell::new(false), async move {
+            let result = run(app, invocation, running).await;
+            (result, PRESENCE_QUERIED.with(Cell::get))
+        })
+        .await;
+    let presence = queried.then(|| presence_note(entry));
+    match result {
         // 结果先写出；停机收尾失败的说明跟在后面，退出码按它给。
         Ok(outcome) => {
             console.output(&outcome.output);
+            if let Some(note) = &presence {
+                console.note(note);
+            }
             Dispatched::Exit(match &outcome.after {
                 Some(error) => console.error(error),
                 None => outcome.code,
             })
         }
         Err(error) => {
-            let note = process_note(entry, &error);
+            let note = process_note(entry, &error).or(presence);
             Dispatched::Exit(console.error_with_note(&error, note.as_deref()))
         }
     }
+}
+
+tokio::task_local! {
+    /// 本次分发的命令体是否调用过在线查询；命令体与分发在同一个 task 里执行。
+    static PRESENCE_QUERIED: Cell<bool>;
+}
+
+/// `AppCtxPresence` 的查询调用它：在分发的命令里记下一次，命令结束后写一行 note；服务进程与测试 harness 里什么都不做。
+pub(crate) fn note_presence_query() {
+    let _ = PRESENCE_QUERIED.try_with(|queried| queried.set(true));
+}
+
+/// 在线查询不报错，只是看不到任何连接：返回值照常，note 说明原因与改法。
+fn presence_note(entry: Entry) -> String {
+    format!(
+        "\"{}\" ran online queries in a command process, which has no client connections: is_online, online_count and topic_members see only this process and report nobody online; read presence in a serving process, for example in the run of a Task",
+        entry.name()
+    )
 }
 
 /// 命令进程里 `push`、`broadcast`、要在本机执行订阅者的 `emit`、Resident 调用与 `#[dispatch]` 被拒绝时各自的 code。

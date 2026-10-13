@@ -187,7 +187,7 @@ order  7
 命令体里按下面三类写：
 
 - 写共享存储的调用照常用：`ctx.submit(task)`、`TaskService` 的死信与 Cron 管理、`ctx.emit(event)` 给 durable 订阅者的投递，都由服务进程接着执行。
-- 要通知在线用户或改服务进程里的状态时，提交一个 Task，在它的 `run` 里做。`ctx.push`、`ctx.broadcast`、Resident 的 `call` 与 `notify`、`#[dispatch]` 函数在命令进程里被拒绝，在线查询为空。`ctx.emit(event)` 的缺省与 `every_process` 订阅者在命令进程里不执行：事件只有这两类订阅者时 `emit` 被拒绝；要让全部订阅者执行，发布带 `.within(&txn)`、把订阅改成 `durable`，或提交 Task。
+- 要通知在线用户或改服务进程里的状态时，提交一个 Task，在它的 `run` 里做。`ctx.push`、`ctx.broadcast`、Resident 的 `call` 与 `notify`、`#[dispatch]` 函数在命令进程里被拒绝；在线查询返回无人在线，stderr 另写一行 note 说明原因。`ctx.emit(event)` 的缺省与 `every_process` 订阅者在命令进程里不执行：事件只有这两类订阅者时 `emit` 被拒绝；要让全部订阅者执行，发布带 `.within(&txn)`、把订阅改成 `durable`，或提交 Task。
 - 进程内的 Cache、限流计数与内存对象存储只有命令进程自己的一份，写进去的值服务进程读不到；要让服务进程看到的数据写进数据库或 Redis 后端。
 
 逐项的返回值、错误码与退出码见 [SPEC 第 2.1 节](../SPEC.md#21-命令进程)，官方命令在进程内存储上拒绝执行的条件也在那一节。自己读写数据库的命令在开头写 `kxed::plugins::seaorm::DatabaseCapability::require_shared(ctx)?`（任一 `seaorm-*` feature），库是内存 SQLite 时与官方命令一样拒绝。

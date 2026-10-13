@@ -141,6 +141,22 @@ impl Command for IsolationProbe {
     }
 }
 
+/// 连着做三次在线查询，报告看到的在线人数。
+#[derive(Command)]
+#[command(name = "isolation online")]
+struct IsolationOnline {}
+
+impl Command for IsolationOnline {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let someone = ctx.is_online("someone");
+        let again = ctx.is_online("someone-else");
+        Ok(Output::text(format!(
+            "{} {someone} {again}",
+            ctx.online_count()
+        )))
+    }
+}
+
 fn addr_file(directory: &Path) -> PathBuf {
     directory.join("addr.json")
 }
@@ -281,4 +297,24 @@ async fn a_boot_command_refuses_calls_that_need_connections_or_the_cluster() {
             "{kind}: {message}"
         );
     }
+}
+
+/// 在线查询在命令进程里照常返回无人在线，stderr 只写一行 note 说明它只看到命令进程自己。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn online_queries_in_a_boot_command_return_nobody_and_say_why_once() {
+    let directory = tempfile::tempdir().unwrap();
+    let outcome = App::new()
+        .without_logging()
+        .config(deployment(directory.path(), true))
+        .call(["isolation", "online"])
+        .await;
+    assert_eq!(outcome.code, 0, "{}", outcome.stderr);
+    assert_eq!(outcome.stdout.trim(), "0 false false");
+    let note = "online queries in a command process, which has no client connections";
+    assert_eq!(
+        outcome.stderr.matches(note).count(),
+        1,
+        "{}",
+        outcome.stderr
+    );
 }

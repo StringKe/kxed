@@ -265,12 +265,12 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `ctx.broadcast(topic, event)` | 拒绝：`Rejected(Reject::Closed)`，同上 |
 | `ctx.resident::<R>(id)` 的 `call` 与 `notify` | 拒绝：立即返回 `ResidentCallError::Closed`（code `resident_closed`，69），不等重试；命令进程不承载 Resident 也不在集群里 |
 | `#[dispatch]` 函数 | 拒绝：`DispatchError::NoExecutor`（code `dispatch_no_executor`，69），不在命令进程自己的状态上执行函数体 |
-| `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表 |
+| `is_online`、`online_count`、`topic_members` | 空视图：`false`、0 与空列表；命令结束后 stderr 写一行 note（`--json` 下不写） |
 | `Cache` 句柄在进程内 Moka 后端上的读写 | 只作用于命令进程自己的副本，命令退出即丢，服务进程读不到；Redis 后端上读写的是共享数据 |
 | `RateLimiter` 在进程内后端上的计数 | 同上：配额只在命令进程里累计，不与服务进程的计数合并 |
 | `ObjectStorePlugin::memory()` 上的对象 | 同上：对象只在命令进程的内存里 |
 
-`push`、`broadcast`、只有缺省或 `every_process` 订阅者的 `emit`、Resident 调用与 `#[dispatch]` 这五种调用被拒时，stderr 另有一行 note 说明是命令进程拒绝了它们。Cache、限流计数与内存对象存储没有这项判定，调用照常返回成功。要通知在线用户或改服务进程里的状态时提交 Task，在它的 `run` 里做，由服务进程执行。
+`push`、`broadcast`、只有缺省或 `every_process` 订阅者的 `emit`、Resident 调用与 `#[dispatch]` 这五种调用被拒时，stderr 另有一行 note 说明是命令进程拒绝了它们。在线查询不拒绝，命令照常结束，命令体调用过任一在线查询时 stderr 写一行 note（每条命令只写一次），说明命令进程没有连接、查询只看到它自己。Cache、限流计数与内存对象存储没有这项判定，调用照常返回成功。要通知在线用户或改服务进程里的状态时提交 Task，在它的 `run` 里做，由服务进程执行。
 
 读写进程内存储的官方命令以 69 拒绝，读命令也不输出空结果：
 
