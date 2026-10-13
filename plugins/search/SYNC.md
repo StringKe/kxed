@@ -287,4 +287,14 @@ PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔�
 
 `tests/search/reindex_engines.rs` 在 Elasticsearch、OpenSearch、ClickHouse、Meilisearch 与 Typesense 的真实服务上各跑一遍完整链路：outbox 投递、并发写入与隐藏行下的第一次重建、从别名状态出发的第二次重建，结束时索引与业务表逐行一致且没有 dead letter。环境变量与各引擎测试相同，见 README「测试」。
 
-`--features elasticsearch --test search sync_processes:: -- --ignored` 用真实进程验证租约接管：三个 relay 子进程共享业务库与 Elasticsearch，父进程持续提交变更，期间 SIGKILL 一个子进程、SIGSTOP 另一个超过三倍租约再恢复。排空后没有 dead letter，索引文档数等于可见行数，每个可见行按 (id, rev) 精确命中当前版本。需要同时设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`，本机由根 `compose.yaml` 的默认服务与 `search` profile 提供，变量由 `cargo xtask services env` 生成。用例在 `kxed_search_proc` schema（PostgreSQL）或同名库（MySQL、TiDB）里建 outbox、dead letter、进度表与业务表，开始时删除重建，结束时删除；它因此不与在测试库默认 schema 上删表重建的 `shared_database_sync` 场景冲突，两者可在同一 `--test search -- --ignored` 进程内并发运行。测试账户需要建 schema 或库的权限，根 `compose.yaml` 的 PostgreSQL `kxed` 与 MySQL `root` 账户满足。网络分区下的行为未验证，记为 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)。
+`--features elasticsearch --test search sync_processes:: -- --ignored --skip sync_processes::child_relay` 用真实进程验证故障下的接管与恢复。relay 是同一测试二进制以 `sync_processes::child_relay` 重新执行的子进程，以托管循环运行，引擎写入期限 1 秒（短于四分之三租约），每 100ms 把自己的指标写到父进程指定的文件。父进程持续提交变更，三个场景结束时都要求排空、没有 dead letter、索引文档数等于可见行数，且每个可见行按 (id, rev) 精确命中当前版本：
+
+| 场景 | 故障 | 另外断言 |
+|---|---|---|
+| `kill_stop::relays_survive_kill_and_stop` | 三个 relay 中 SIGKILL 一个，SIGSTOP 另一个超过三倍租约再恢复 | - |
+| `partition::relays_survive_partitions_from_the_database_and_the_engine` | 三个 relay 中的一个先与业务库分区四个租约以上，恢复后再与 Elasticsearch 分区三个租约以上，其余 relay 与父进程不受影响 | 分区期间其余 relay 排空积压；与业务库分区时被隔离者没有新的成功写入、`kxed_search_sync_relay_round_failures_total` 增长，恢复后不重启即再次完成成功轮次；与引擎分区时被隔离者的 `kxed_search_sync_ops_total{outcome="unavailable"}` 或 `abandoned` 增长 |
+| `outage::relays_recover_from_a_stopped_and_a_paused_database` | 两个 relay 共用一个专用数据库容器，在积压未排空时先 `docker stop`、再 `docker pause`，各保持三个租约以上 | 每次中断期间每个 relay 的轮次失败计数增长，恢复后每个 relay 不重启即再次完成成功轮次，积压排空 |
+
+分区由测试进程内的 TCP 转发注入，被隔离的 relay 经它连接业务库与引擎：切断期间新连接被本地接受但不连上游，已有连接两个方向都不再搬运字节，也不传递关闭，两端看到的是链路无响应而不是拒绝或断开；恢复后积压的字节按原顺序送达，等同分区短于 TCP 重传上限的链路。宿主机上的 relay 进程对容器而言是同一个源地址，容器内的 iptables 无法只隔离其中一个，所以不用 netfilter 镜像。业务库中断场景按 `KXED_TEST_TASK_DATABASE_CONTAINER` 所指轮次库容器的镜像另起一个容器，固定发布到本机的一个空闲端口，`docker start` 后地址不变；轮次共享的库容器不受影响，结束时连同数据卷删除。父进程在中断期间不访问数据库，冻结的库上没有客户端期限的语句会一直等待。
+
+需要设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；本机服务由根 `compose.yaml` 的默认服务与 `search` profile 提供，变量由 `cargo xtask services env` 生成，`search-engines` 轮次运行这三个场景。前两个场景分别在 `kxed_search_proc` 与 `kxed_search_part` schema（PostgreSQL）或同名库（MySQL、TiDB）里建 outbox、dead letter、进度表与业务表，开始时删除重建，结束时删除；它们因此不与在测试库默认 schema 上删表重建的 `shared_database_sync` 场景冲突，可在同一 `--test search -- --ignored` 进程内并发运行。测试账户需要建 schema 或库的权限，根 `compose.yaml` 的 PostgreSQL `kxed` 与 MySQL `root` 账户满足。

@@ -717,6 +717,7 @@
 - `cargo xtask readme-consumer` 生成工程后直接构建、启动并请求 `GET /`，返回 200 后以 SIGTERM 停止，不再需要手动 `cargo run`；`cargo xtask verify-all` 新增最后一个阶段 `readme-consumer`，`git fetch origin` 后 HEAD 不在 origin 的任何分支上或连不上 origin 时记 UNKNOWN。
 - `cargo xtask reliability` 新增第一步 `freeze-linux`：在 Linux 上以 clippy 与 nextest 编译并运行 `kxed::testing` 与 xtask 的冻结用例，macOS 上记 UNKNOWN；`/proc/<pid>/stat` 的状态解析抽成纯函数并在 macOS 单测。
 - `cargo xtask reliability` 新增最后一步 `shutdown-load`，运行带负载的 SIGTERM 停机与本地滚动替换场景。
+- Search 同步：`sync_processes` 新增真实多进程场景，覆盖一个 relay 与业务库、与 Elasticsearch 的网络分区，以及业务库 docker stop 与 pause；子进程 relay 改用托管循环，并导出指标供断言，由 `search-engines` 轮次运行。
 - `cargo xtask upgrade-mix`：上一份收口 revision 与 HEAD 的 full-backend image 共用 SQLite Task 库混跑，`HELLO_VERSION` 相同逐台替换，不同则整批替换；`cargo xtask reliability` 新增 `upgrade-mix` 步骤，读 `KXED_UPGRADE_MIX_BASE`。
 - 测试：补结算唤醒帧（`KIND_TASK_SETTLE`）与 durable 投递记录、失败结果的字节 golden。
 - 测试：renewal 的两个用例以存储确认的续租次数代替 1600ms 与 300ms 的墙钟窗口，`listener_backoff` 以 `kxed_listener_error_total{protocol="tcp"}` 增加作为 accept 失败的见证。
