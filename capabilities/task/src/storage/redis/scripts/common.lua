@@ -156,15 +156,18 @@ local function exclusive_holder(record)
     return nil
 end
 
+-- `:exclusive:until` 按占用到期时刻索引，持有者崩溃后没人再领同一个键时，读控制行的脚本据此删掉到期条目。
 local function exclusive_hold(record)
     if not record.exclusive then return end
     redis.call('HSET', base .. ':exclusive', record.exclusive,
         cjson.encode({id = record.id, lease_until = record.lease_until}))
+    redis.call('ZADD', base .. ':exclusive:until', record.lease_until, record.exclusive)
 end
 
 local function exclusive_release(record)
     if exclusive_holder(record) == record.id then
         redis.call('HDEL', base .. ':exclusive', record.exclusive)
+        redis.call('ZREM', base .. ':exclusive:until', record.exclusive)
     end
 end
 

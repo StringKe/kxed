@@ -73,8 +73,7 @@ impl TaskStore for SqlTaskStore {
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
         Box::pin(async move {
             let renewed = self.renew_lease(lease, duration).await?;
-            self.renew_exclusive(lease, renewed, duration).await?;
-            Ok(renewed)
+            self.renew_exclusive(lease, renewed, duration).await
         })
     }
 

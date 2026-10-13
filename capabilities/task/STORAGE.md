@@ -583,7 +583,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 | SQL | `kxed_task_control` 里 kind 4、name 为键的一行，`payload` 是持有者 TaskId，`state` 是它的租约 generation，`until_unix_millis` 随租约续期 | 领取条件排除键被别的记录占用的候选；领到租约后逐条用一条条件 UPDATE（或首次 INSERT 后读回）取占用，没取到的 `Queue` 记录立即交还租约，`Skip` 记录放进 `ClaimedTasks::skipped` |
 | Redis/Valkey | `:exclusive` Hash，field 是键，值记持有者与它的租约到期时刻 | 领取脚本在同一次执行里判定并写入占用，被占用的 `Queue` 候选留在 ready 集合里，`Skip` 候选写租约后放进 `skipped` |
 
-占用随结算与交还删除，随续租延长；持有者崩溃或停止续租时占用在它的租约到期后让出。`claim` 不带 `skipped`，被跳过的记录在那里交还租约；dispatcher 用 `claim_rounds`，持 `skipped` 的租约把它们结算为 `Cancelled`，handler 不运行。SQL 的 `exclusive_key` 列没有索引：领取条件按控制表主键查占用，不按记录表的键查找。
+占用随结算与交还删除，随续租延长；持有者崩溃或停止续租时占用在它的租约到期后让出，到期的占用 SQL 随终态记录的清理删除，Redis/Valkey 在读取控制行时删除。续租时占用已归别的记录（上一次续占用失败、占用先于租约到期后被同键记录取走）的，`renew` 返回 `false`，执行方按租约失效撤销。`claim` 不带 `skipped`，被跳过的记录在那里交还租约；dispatcher 用 `claim_rounds`，持 `skipped` 的租约把它们结算为 `Cancelled`，handler 不运行。SQL 的 `exclusive_key` 列没有索引：领取条件按控制表主键查占用，不按记录表的键查找。
 
 ## GraphStore 协议
 

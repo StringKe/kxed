@@ -5451,7 +5451,7 @@ struct AppConfig {
 
 引入提交：Unreleased
 
-存储：启动迁移在 `kxed_task_records` 上追加 `exclusive_mode BIGINT NOT NULL DEFAULT 0` 与可空的 `exclusive_key VARCHAR(128)`，并新建 `kxed_task_control`；只追加列与表，不改已有数据。Redis/Valkey 新增 `:exclusive`、`:control`、`:control:until` 三个键，旧记录没有 `exclusive` 字段时按无互斥处理。
+存储：启动迁移在 `kxed_task_records` 上追加 `exclusive_mode BIGINT NOT NULL DEFAULT 0` 与可空的 `exclusive_key VARCHAR(128)`，并新建 `kxed_task_control`；只追加列与表，不改已有数据。Redis/Valkey 新增 `:exclusive`、`:exclusive:until`、`:control`、`:control:until` 四个键，旧记录没有 `exclusive` 字段时按无互斥处理。
 
 混跑：滚动升级期间旧进程照常领取带互斥键的记录，不查也不取占用，同键的 Task 可能在旧进程与新进程上并行执行；队列暂停与并发覆盖也只在新进程上生效。依赖互斥与暂停的代码等全部进程升级后再用。回退时旧 binary 不认识这两列与控制表，记录照常领取。
 

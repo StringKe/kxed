@@ -37,8 +37,12 @@ pub enum QueueControlError {
     InvalidConcurrency { limit: usize },
     #[error("a pause must last between 1ms and 366 days; pause without a duration to hold until resumed")]
     InvalidDuration,
-    #[error("the maintenance message and secret do not fit the control row; shorten them")]
+    #[error("the maintenance message does not fit the control row; shorten it")]
     MaintenanceTooLarge,
+    #[error(
+        "the maintenance bypass secret must be 16 to 128 characters of A-Z, a-z, 0-9, - and _"
+    )]
+    InvalidBypassSecret,
     #[error("Task control operation timed out")]
     Timeout,
     #[error("{0}")]

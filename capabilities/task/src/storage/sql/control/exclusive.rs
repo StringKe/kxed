@@ -205,29 +205,51 @@ impl SqlTaskStore {
         Ok(holder == id && held == generation)
     }
 
-    /// 续租成功后把占用续到同一期限；记录的租约已失效时让出占用，不再替它续。
+    /// 续租成功后把占用续到同一期限，返回占用是否仍归这条记录；记录的租约已失效时让出占用，不再替它续。
+    /// 上一次续占用失败而占用先于租约到期、被同键记录取走时返回 false，调用方按租约失效撤销执行，同键不会有两条在跑。
     pub(in crate::storage::sql) async fn renew_exclusive(
         &self,
         lease: TaskLease,
         renewed: bool,
         lease_for: Duration,
-    ) -> Result<(), TaskStoreError> {
+    ) -> Result<bool, TaskStoreError> {
         if !renewed {
             self.release_exclusive(lease).await;
-            return Ok(());
+            return Ok(false);
         }
         let Some((key, generation)) = self.exclusive.renewed(lease, lease_for) else {
-            return Ok(());
+            return Ok(true);
         };
         let millis = lease_millis(lease_for)?;
+        let held = self.held_row(&key, lease, generation);
         let renew = Query::update()
             .table(CONTROL)
             .value("until_unix_millis", self.now().add(millis))
-            .cond_where(self.held_row(&key, lease, generation))
+            .cond_where(held.clone())
             .to_owned();
-        self.execute_write(&renew)
+        let updated = self
+            .execute_write(&renew)
             .await
-            .map(drop)
+            .map_err(|error| self.acquire_or_unavailable(error))?
+            .rows_affected();
+        if updated == 1 || self.still_held(held).await? {
+            return Ok(true);
+        }
+        self.exclusive.forget(lease);
+        Ok(false)
+    }
+
+    /// MySQL 的 rows_affected 只计值真正改变的行，同一毫秒内的两次续期读回才知道占用是否还在。
+    async fn still_held(&self, held: Cond) -> Result<bool, TaskStoreError> {
+        let query = Query::select()
+            .expr(Expr::val(1_i64))
+            .from(CONTROL)
+            .cond_where(held)
+            .to_owned();
+        self.database
+            .query_one(&query)
+            .await
+            .map(|row| row.is_some())
             .map_err(|error| self.acquire_or_unavailable(error))
     }
 

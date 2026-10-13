@@ -10,14 +10,66 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::time::Instant;
 
+/// 放行口令的长度范围；放行入口在 Security 限流之外，口令要长到无法枚举。
+const MIN_BYPASS_SECRET_BYTES: usize = 16;
+const MAX_BYPASS_SECRET_BYTES: usize = 128;
+const BYPASS_CONTEXT: &str = "kxed 2026-10 maintenance bypass cookie";
+
 /// 应用的维护状态。facade 的 HTTP 维护 stage 读它决定是否回 503；Task、Cron 与队列领取不受它影响。
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Maintenance {
-    /// 维护响应的 `Retry-After` 秒数。
-    pub retry_after_secs: Option<u32>,
-    /// 放行口令：持有它的请求在维护期间照常进入应用。
-    pub secret: Option<String>,
-    pub message: Option<String>,
+    retry_after_secs: Option<u32>,
+    message: Option<String>,
+    bypass: Option<[u8; 32]>,
+}
+
+impl Maintenance {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// 维护响应的 `Retry-After` 秒数，不设时由读取方取缺省值。
+    pub fn with_retry_after(mut self, secs: u32) -> Self {
+        self.retry_after_secs = Some(secs);
+        self
+    }
+
+    pub fn with_message(mut self, message: impl Into<String>) -> Self {
+        self.message = Some(message.into());
+        self
+    }
+
+    /// 放行口令：16 到 128 个 A-Z、a-z、0-9、`-`、`_` 字符。共享控制行只存 [`bypass_token`](Self::bypass_token) 的 hash，
+    /// 读到控制行的一方得不到口令，也算不出放行 cookie。
+    pub fn with_bypass_secret(mut self, secret: &str) -> Result<Self, QueueControlError> {
+        let allowed = secret
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+        let length = MIN_BYPASS_SECRET_BYTES..=MAX_BYPASS_SECRET_BYTES;
+        if !allowed || !length.contains(&secret.len()) {
+            return Err(QueueControlError::InvalidBypassSecret);
+        }
+        self.bypass = Some(*blake3::hash(&Self::bypass_token(secret)).as_bytes());
+        Ok(self)
+    }
+
+    /// 由口令派生的放行 cookie 值。
+    pub fn bypass_token(secret: &str) -> [u8; 32] {
+        blake3::derive_key(BYPASS_CONTEXT, secret.as_bytes())
+    }
+
+    pub fn retry_after_secs(&self) -> Option<u32> {
+        self.retry_after_secs
+    }
+
+    pub fn message(&self) -> Option<&str> {
+        self.message.as_deref()
+    }
+
+    /// 放行 cookie 值的 blake3 hash；没有设口令时为 `None`。
+    pub fn bypass_digest(&self) -> Option<[u8; 32]> {
+        self.bypass
+    }
 }
 
 /// 显式内存模式的控制行：只在本进程生效，带期限的行按本机时钟到期。

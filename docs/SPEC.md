@@ -1926,7 +1926,7 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 
 失败留存预检：设了重试（`max_attempts > 1`）的 Normal Task，有持久存储却没写 `dead_letter` 时，或重试策略不是 `idempotent()` 档时，`config check` 与启动各写一条 warn 列出声明名；缺省值不变。
 
-维护状态：`TaskService::maintenance()` 与 `set_maintenance(Some(Maintenance { retry_after_secs, secret, message }) | None)` 读写共享控制行，供 HTTP 维护入口读取，不影响 Task、Cron 与队列领取；参数编码后超过控制行上限时返回 `QueueControlError::MaintenanceTooLarge`。
+维护状态：`TaskService::maintenance()` 与 `set_maintenance(Some(Maintenance::new().with_retry_after(..).with_message(..).with_bypass_secret(..)?) | None)` 读写共享控制行，供 HTTP 维护入口读取，不影响 Task、Cron 与队列领取。控制行只存放行 cookie 值的 blake3 hash，不存口令；口令不是 16 到 128 个 `A-Z`、`a-z`、`0-9`、`-`、`_` 字符时 `with_bypass_secret` 返回 `QueueControlError::InvalidBypassSecret`，文案编码后超过控制行上限时 `set_maintenance` 返回 `QueueControlError::MaintenanceTooLarge`。
 
 ### 7.12 跨进程名字与改名
 

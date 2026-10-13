@@ -53,6 +53,30 @@ async fn a_settled_holder_leaves_no_exclusive_entry_behind() {
     fixture.close().await;
 }
 
+/// 持有者不再续租（等同崩溃）且之后没有同键记录被领取时，占用条目在读控制行时随到期删除，不随键的基数累积。
+#[tokio::test]
+#[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
+async fn an_abandoned_exclusive_entry_is_removed_once_it_expires() {
+    let fixture = Fixture::new().await;
+    let store = &fixture.store;
+    let holds = || format!("{}:exclusive", fixture.base());
+    let index = || format!("{}:exclusive:until", fixture.base());
+    store.admit(keyed(ExclusiveMode::Queue)).await.unwrap();
+    let holder = store.claim_rounds(claim(1)).await.unwrap();
+    assert_eq!(holder.tasks.len(), 1);
+    assert_eq!(size(&fixture, "HLEN", holds()).await, 1);
+    assert_eq!(size(&fixture, "ZCARD", index()).await, 1);
+    let lease = holder.tasks[0].lease.unwrap();
+    assert!(store.renew(lease, Duration::from_millis(1)).await.unwrap());
+    until_async(async || {
+        store.control_rows().await.unwrap();
+        size(&fixture, "HLEN", holds()).await == 0
+    })
+    .await;
+    assert_eq!(size(&fixture, "ZCARD", index()).await, 0);
+    fixture.close().await;
+}
+
 #[tokio::test]
 #[ignore = "requires KXED_TEST_TASK_REDIS_URL"]
 async fn expired_control_rows_are_removed_when_read() {

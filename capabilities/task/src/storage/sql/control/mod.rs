@@ -1,6 +1,8 @@
 //! 共享控制表 `kxed_task_control`：队列暂停、并发覆盖、维护状态与互斥键占用，各进程经它看到同一份状态。
 
 pub(super) mod exclusive;
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod exclusive_tests;
 pub(super) mod schema;
 
 use super::{SqlTaskStore, TaskStoreError};

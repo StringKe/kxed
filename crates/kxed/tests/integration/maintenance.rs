@@ -120,17 +120,48 @@ async fn down_and_up_switch_another_app_sharing_the_task_storage() {
     running.shutdown().await.unwrap();
 }
 
+fn with_secret() -> Maintenance {
+    Maintenance::new().with_bypass_secret(SECRET).unwrap()
+}
+
+/// 放行 cookie 缺省带 `Secure`；`app.url` 写明 `http://` 时不带，本地 http 开发的浏览器才收得下。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_bypass_cookie_is_secure_unless_the_app_url_is_plain_http() {
+    for (url, secure) in [(None, true), (Some("http://localhost:8080"), false)] {
+        let mut config = kxed::testing::config();
+        if let Some(url) = url {
+            config = config.with_override("app.url", url).unwrap();
+        }
+        let running = TestApp::start(app(config)).await.unwrap();
+        let service = running.state::<TaskService>().unwrap();
+        service.set_maintenance(Some(with_secret())).await.unwrap();
+        until_status(&running, "/hello", 503).await;
+        let browser = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let granted = browser
+            .get(running.url(&format!("/_kxed/maintenance/{SECRET}")))
+            .send();
+        let granted = granted.await.unwrap();
+        let set_cookie = granted.headers()["set-cookie"].to_str().unwrap();
+        assert_eq!(
+            set_cookie.ends_with("; Secure"),
+            secure,
+            "{url:?}: {set_cookie}"
+        );
+        service.set_maintenance(None).await.unwrap();
+        running.shutdown().await.unwrap();
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_running_app_follows_the_state_and_keeps_established_sockets() {
     let running = TestApp::start(app(kxed::testing::config())).await.unwrap();
     let mut established = running.ws("/echo").await.unwrap();
     let service = running.state::<TaskService>().unwrap();
-    let maintenance = Maintenance {
-        retry_after_secs: None,
-        secret: Some(SECRET.to_owned()),
-        message: None,
-    };
-    service.set_maintenance(Some(maintenance)).await.unwrap();
+    service.set_maintenance(Some(with_secret())).await.unwrap();
     until_status(&running, "/hello", 503).await;
     assert_eq!(
         running.get("/hello").send().await.unwrap().headers()["retry-after"],
@@ -182,12 +213,10 @@ async fn a_separate_websocket_listener_refuses_upgrades_during_maintenance() {
     let separate = app(kxed::testing::config()).ws_bind("127.0.0.1:0".parse().unwrap());
     let running = TestApp::start(separate).await.unwrap();
     let service = running.state::<TaskService>().unwrap();
-    let maintenance = Maintenance {
-        retry_after_secs: None,
-        secret: None,
-        message: None,
-    };
-    service.set_maintenance(Some(maintenance)).await.unwrap();
+    service
+        .set_maintenance(Some(Maintenance::new()))
+        .await
+        .unwrap();
     until_status(&running, "/hello", 503).await;
     let upgrade = running.ws("/echo").await.err().unwrap();
     assert_eq!(
@@ -213,11 +242,9 @@ async fn a_maintenance_page_renders_the_message_with_503() {
         .await
         .unwrap();
     let service = running.state::<TaskService>().unwrap();
-    let maintenance = Maintenance {
-        retry_after_secs: Some(90),
-        secret: None,
-        message: Some("Upgrading".to_owned()),
-    };
+    let maintenance = Maintenance::new()
+        .with_retry_after(90)
+        .with_message("Upgrading");
     service.set_maintenance(Some(maintenance)).await.unwrap();
     until_status(&running, "/hello", 503).await;
     let page = running.get("/hello").send().await.unwrap();

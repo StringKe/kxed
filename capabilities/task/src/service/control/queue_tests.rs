@@ -156,17 +156,22 @@ async fn unknown_queues_and_invalid_durations_are_refused() {
 async fn maintenance_state_round_trips_and_does_not_pause_queues() {
     let service = service();
     assert_eq!(service.maintenance().await, Ok(None));
-    let down = Maintenance {
-        retry_after_secs: Some(60),
-        secret: Some("let-me-in".to_owned()),
-        message: Some("back at 10:00".to_owned()),
-    };
+    let secret = "let-me-in-0123456789";
+    let down = Maintenance::new()
+        .with_retry_after(60)
+        .with_message("back at 10:00")
+        .with_bypass_secret(secret)
+        .unwrap();
     service.set_maintenance(Some(down.clone())).await.unwrap();
-    assert_eq!(service.maintenance().await, Ok(Some(down)));
-    let oversized = Maintenance {
-        message: Some("x".repeat(2048)),
-        ..Maintenance::default()
-    };
+    let stored = service.maintenance().await.unwrap().unwrap();
+    assert_eq!(stored, down);
+    let token = Maintenance::bypass_token(secret);
+    assert_eq!(
+        stored.bypass_digest(),
+        Some(*blake3::hash(&token).as_bytes())
+    );
+    assert!(!format!("{stored:?}").contains(secret));
+    let oversized = Maintenance::new().with_message("x".repeat(2048));
     assert_eq!(
         service.set_maintenance(Some(oversized)).await,
         Err(QueueControlError::MaintenanceTooLarge)
@@ -176,6 +181,27 @@ async fn maintenance_state_round_trips_and_does_not_pause_queues() {
     service.set_maintenance(None).await.unwrap();
     assert_eq!(service.maintenance().await, Ok(None));
     service.shutdown().await.unwrap();
+}
+
+/// 放行入口在限流之外，口令只能是够长、不需要 URL 编码的词；不合规的口令写不进维护状态。
+#[test]
+fn bypass_secrets_must_be_long_url_safe_words() {
+    let accepted = |secret: &str| Maintenance::new().with_bypass_secret(secret).is_ok();
+    assert!(accepted("open-sesame_0123456789"));
+    assert!(accepted(&"a".repeat(128)));
+    for refused in [
+        "a".repeat(15),
+        "a".repeat(129),
+        "open sesame 0123456789".to_owned(),
+        "open/sesame/0123456789".to_owned(),
+        "ÖffneDichSesam0123456".to_owned(),
+    ] {
+        assert_eq!(
+            Maintenance::new().with_bypass_secret(&refused),
+            Err(QueueControlError::InvalidBypassSecret),
+            "{refused}"
+        );
+    }
 }
 
 /// 两个 service 各有自己的连接，只共用存储：一边写下的暂停与维护状态，另一边靠自己的后台循环读到并应用。
@@ -204,10 +230,7 @@ async fn control_state_written_by_one_process_reaches_the_others_through_the_sto
         .pause_queue_for(DEFAULT_TASK_QUEUE, UNTESTED_LEASE)
         .await
         .unwrap();
-    let down = Maintenance {
-        retry_after_secs: Some(30),
-        ..Maintenance::default()
-    };
+    let down = Maintenance::new().with_retry_after(30);
     writer.set_maintenance(Some(down.clone())).await.unwrap();
     settled(|| slots.available(DEFAULT_TASK_QUEUE) == 0).await;
     let paused = queue(&reader, DEFAULT_TASK_QUEUE).await;

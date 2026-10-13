@@ -41,35 +41,49 @@ async fn until_status(router: &mut AxumRouter, path: &str, expected: StatusCode)
 /// gate 只持有 service 的弱引用，与 Transport 读 App state 时一样，由调用方保持 service 存活。
 fn guarded(service: &Arc<TaskService>, page: Option<MaintenancePage>) -> AxumRouter {
     let router = AxumRouter::new().route("/hello", get(|| async { "hello" }));
-    let gate = MaintenanceGate::spawn(Some(service.clone()), page.map(Arc::new));
+    let gate = MaintenanceGate::spawn(Some(service.clone()), page.map(Arc::new), true);
     layer(router, gate.expect("a TaskService gives a gate"))
 }
 
 fn down(retry_after_secs: Option<u32>, message: Option<&str>) -> Maintenance {
-    Maintenance {
-        retry_after_secs,
-        secret: Some(SECRET.to_owned()),
-        message: message.map(str::to_owned),
+    let mut maintenance = Maintenance::new().with_bypass_secret(SECRET).unwrap();
+    if let Some(secs) = retry_after_secs {
+        maintenance = maintenance.with_retry_after(secs);
     }
+    if let Some(message) = message {
+        maintenance = maintenance.with_message(message);
+    }
+    maintenance
+}
+
+fn bypass(secret: &str, secure: bool) -> Bypass {
+    let digest = Maintenance::new()
+        .with_bypass_secret(secret)
+        .unwrap()
+        .bypass_digest()
+        .unwrap();
+    Bypass::new(digest, secure)
 }
 
 #[test]
 fn only_the_secret_path_opens_and_only_its_cookie_admits() {
-    let bypass = Bypass::new(SECRET);
-    assert!(bypass.opens(&format!("{BYPASS_PREFIX}{SECRET}")));
+    let bypass = bypass(SECRET, true);
+    let token = bypass.opens(&format!("{BYPASS_PREFIX}{SECRET}"));
+    let token = token.expect("the secret path opens");
     for path in [
         BYPASS_PREFIX.to_owned(),
         format!("{BYPASS_PREFIX}{SECRET}x"),
         format!("{BYPASS_PREFIX}{SECRET}/"),
         format!("/{SECRET}"),
     ] {
-        assert!(!bypass.opens(&path), "{path}");
+        assert!(bypass.opens(&path).is_none(), "{path}");
     }
-    let granted = bypass.grant();
+    let granted = bypass.grant(token);
     assert_eq!(granted.status(), StatusCode::FOUND);
     assert_eq!(granted.headers()[LOCATION], "/");
     let set_cookie = granted.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     assert!(set_cookie.contains("HttpOnly"), "{set_cookie}");
+    assert!(set_cookie.ends_with("; Secure"), "{set_cookie}");
     assert!(!set_cookie.contains(SECRET), "{set_cookie}");
     let pair = set_cookie.split(';').next().unwrap();
     let headers = |value: &str| {
@@ -79,13 +93,17 @@ fn only_the_secret_path_opens_and_only_its_cookie_admits() {
     };
     assert!(bypass.admits(&headers(pair)));
     assert!(bypass.admits(&headers(&format!("theme=dark; {pair}; lang=en"))));
-    let other = Bypass::new("another-secret-0123456789");
+    let other = bypass_for_other_secret();
     assert!(!other.admits(&headers(pair)));
+    // 控制行里的 digest 本身当 cookie 用不了：cookie 要的是它的原像。
+    let digest = blake3::hash(&token).to_hex();
+    let stolen = format!("{BYPASS_COOKIE}={digest}");
     for forged in [
         "",
         "kxed_maintenance=",
         "kxed_maintenance=zz",
         "kxed_maintenance",
+        stolen.as_str(),
     ] {
         assert!(!bypass.admits(&headers(forged)), "{forged}");
     }
@@ -93,22 +111,18 @@ fn only_the_secret_path_opens_and_only_its_cookie_admits() {
     assert!(!bypass.admits(&headers(&renamed)));
 }
 
+fn bypass_for_other_secret() -> Bypass {
+    bypass("another-secret-0123456789", true)
+}
+
+/// `app.url` 写明 `http://` 的本地开发不加 `Secure`，否则浏览器在 http 上收不下 cookie。
 #[test]
-fn secrets_must_be_long_url_safe_words() {
-    assert_eq!(check_secret(SECRET), Ok(()));
-    assert_eq!(check_secret(&"a".repeat(bypass::MAX_SECRET_BYTES)), Ok(()));
-    let short = "a".repeat(bypass::MIN_SECRET_BYTES - 1);
-    let long = "a".repeat(bypass::MAX_SECRET_BYTES + 1);
-    for refused in [
-        short.as_str(),
-        long.as_str(),
-        "open sesame 0123456789",
-        "open/sesame/0123456789",
-        "ÖffneDichSesam0123456",
-    ] {
-        let error = check_secret(refused).unwrap_err();
-        assert!(error.contains("--secret"), "{refused}: {error}");
-    }
+fn the_cookie_drops_secure_only_for_a_plain_http_app_url() {
+    let plain = bypass(SECRET, false);
+    let token = plain.opens(&format!("{BYPASS_PREFIX}{SECRET}")).unwrap();
+    let granted = plain.grant(token);
+    let set_cookie = granted.headers()[SET_COOKIE].to_str().unwrap();
+    assert!(!set_cookie.contains("Secure"), "{set_cookie}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

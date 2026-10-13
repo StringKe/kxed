@@ -7,7 +7,7 @@ mod tests;
 
 #[cfg(feature = "fuzz")]
 pub(crate) use bypass::fuzz_bypass;
-pub(crate) use bypass::{check_secret, BYPASS_PREFIX};
+pub(crate) use bypass::BYPASS_PREFIX;
 
 use crate::plugin::AppState;
 use crate::{App, AppErr};
@@ -18,6 +18,8 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::Router as AxumRouter;
 use bypass::Bypass;
+use kxed_core::crypto::AppConfig;
+use kxed_core::ConfigRepository;
 use kxed_task::{Maintenance, TaskService};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -57,17 +59,16 @@ struct Active {
 }
 
 impl Active {
-    fn new(maintenance: Maintenance) -> Self {
+    fn new(maintenance: &Maintenance, secure: bool) -> Self {
         Self {
             retry_after_secs: maintenance
-                .retry_after_secs
+                .retry_after_secs()
                 .unwrap_or(DEFAULT_RETRY_SECS)
                 .max(1),
             bypass: maintenance
-                .secret
-                .filter(|secret| !secret.is_empty())
-                .map(|secret| Bypass::new(&secret)),
-            message: maintenance.message,
+                .bypass_digest()
+                .map(|digest| Bypass::new(digest, secure)),
+            message: maintenance.message().map(str::to_owned),
         }
     }
 }
@@ -104,10 +105,11 @@ impl MaintenanceGate {
     fn spawn(
         service: Option<Arc<TaskService>>,
         page: Option<Arc<MaintenancePage>>,
+        secure: bool,
     ) -> Option<Self> {
         let service = service?;
         let (sender, state) = watch::channel(Snapshot::Unloaded);
-        tokio::spawn(refresh(Arc::downgrade(&service), sender));
+        tokio::spawn(refresh(Arc::downgrade(&service), sender, secure));
         Some(Self { state, page })
     }
 
@@ -143,7 +145,11 @@ pub(crate) fn guard(
     separate: Option<AxumRouter>,
 ) -> (AxumRouter, Option<AxumRouter>) {
     let page = state.get::<MaintenancePage>();
-    let Some(gate) = MaintenanceGate::spawn(state.get::<TaskService>(), page) else {
+    let plain_http = state
+        .get::<ConfigRepository>()
+        .and_then(|repository| repository.config::<AppConfig>().ok())
+        .is_some_and(|app| app.url().is_some_and(|url| url.starts_with("http://")));
+    let Some(gate) = MaintenanceGate::spawn(state.get::<TaskService>(), page, !plain_http) else {
         return (router, separate);
     };
     let separate = separate.map(|separate| layer(separate, gate.clone()));
@@ -161,8 +167,8 @@ async fn admit(State(gate): State<MaintenanceGate>, request: Request, next: Next
         return next.run(request).await;
     };
     if let Some(bypass) = &active.bypass {
-        if bypass.opens(request.uri().path()) {
-            return bypass.grant();
+        if let Some(token) = bypass.opens(request.uri().path()) {
+            return bypass.grant(token);
         }
         if bypass.admits(request.headers()) {
             return next.run(request).await;
@@ -172,7 +178,7 @@ async fn admit(State(gate): State<MaintenanceGate>, request: Request, next: Next
 }
 
 /// 读取失败时保留上一次的结论，与队列暂停的刷新同一取舍；第一次就失败时按未维护放行，存储故障不让整个站点下线。
-async fn refresh(service: Weak<TaskService>, state: watch::Sender<Snapshot>) {
+async fn refresh(service: Weak<TaskService>, state: watch::Sender<Snapshot>, secure: bool) {
     let mut ticks = tokio::time::interval(REFRESH);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut failing = false;
@@ -189,7 +195,8 @@ async fn refresh(service: Weak<TaskService>, state: watch::Sender<Snapshot>) {
         match read {
             Ok(maintenance) => {
                 failing = false;
-                let active = maintenance.map(|maintenance| Arc::new(Active::new(maintenance)));
+                let active =
+                    maintenance.map(|maintenance| Arc::new(Active::new(&maintenance, secure)));
                 state.send_replace(Snapshot::Loaded(active));
             }
             Err(error) => {

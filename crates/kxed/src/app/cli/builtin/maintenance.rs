@@ -1,6 +1,6 @@
 //! `down` 与 `up`：写共享 Task 存储里的维护状态行，共用这份存储的全部服务进程在约 1 秒内跟上，命令只需执行一次。
 
-use crate::protocol::http::maintenance::{check_secret, BYPASS_PREFIX, DEFAULT_RETRY_SECS};
+use crate::protocol::http::maintenance::{BYPASS_PREFIX, DEFAULT_RETRY_SECS};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record};
 use kxed_core::{AppCtx, AppErr};
 use kxed_task::{command_service, Maintenance, QueueControlError, TaskPlugin};
@@ -31,25 +31,36 @@ pub(crate) struct Down {
     message: Option<String>,
 }
 
+impl Down {
+    fn maintenance(&self) -> Result<Maintenance, AppErr> {
+        let mut maintenance = Maintenance::new();
+        if let Some(retry) = self.retry {
+            maintenance = maintenance.with_retry_after(retry);
+        }
+        if let Some(message) = &self.message {
+            maintenance = maintenance.with_message(message.clone());
+        }
+        match &self.secret {
+            Some(secret) => maintenance
+                .with_bypass_secret(secret)
+                .map_err(|error| usage_error(format!("--secret: {error}"))),
+            None => Ok(maintenance),
+        }
+    }
+}
+
 impl Command for Down {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
-        if let Some(secret) = &self.secret {
-            check_secret(secret).map_err(usage_error)?;
-        }
+        self.maintenance()?;
         command_service(ctx).map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let maintenance = Maintenance {
-            retry_after_secs: self.retry,
-            secret: self.secret,
-            message: self.message,
-        };
         command_service(ctx)?
-            .set_maintenance(Some(maintenance.clone()))
+            .set_maintenance(Some(self.maintenance()?))
             .await
             .map_err(refused)?;
-        Ok(shown(maintenance).into())
+        Ok(shown(self.retry, self.secret, self.message).into())
     }
 }
 
@@ -74,20 +85,20 @@ impl Command for Up {
 /// 文案与 secret 放不进控制行是用法错误（退出 64），其余沿用控制面的错误映射。
 fn refused(error: QueueControlError) -> AppErr {
     match error {
-        QueueControlError::MaintenanceTooLarge => usage_error(error.to_string()),
+        QueueControlError::MaintenanceTooLarge | QueueControlError::InvalidBypassSecret => {
+            usage_error(error.to_string())
+        }
         error => error.into(),
     }
 }
 
-fn shown(maintenance: Maintenance) -> Record {
-    let retry_after = maintenance.retry_after_secs.unwrap_or(DEFAULT_RETRY_SECS);
-    let bypass = maintenance
-        .secret
-        .map(|secret| format!("{BYPASS_PREFIX}{secret}"));
+/// 放行路径只在执行 `down` 的终端上出现一次，存储里没有可以读回它的地方。
+fn shown(retry: Option<u32>, secret: Option<String>, message: Option<String>) -> Record {
+    let bypass = secret.map(|secret| format!("{BYPASS_PREFIX}{secret}"));
     Record::new()
         .field("maintenance", true)
-        .field("retry_after_secs", retry_after)
-        .field("message", Cell::opt(maintenance.message))
+        .field("retry_after_secs", retry.unwrap_or(DEFAULT_RETRY_SECS))
+        .field("message", Cell::opt(message))
         .field("bypass", Cell::opt(bypass))
 }
 
@@ -106,11 +117,7 @@ mod tests {
 
     #[test]
     fn the_result_names_the_bypass_path_and_the_effective_retry() {
-        let record = shown(Maintenance {
-            retry_after_secs: None,
-            secret: Some("s3cret-s3cret-s3cret".to_owned()),
-            message: None,
-        });
+        let record = shown(None, Some("s3cret-s3cret-s3cret".to_owned()), None);
         let text = |key: &str| {
             let (_, cell) = record
                 .fields()

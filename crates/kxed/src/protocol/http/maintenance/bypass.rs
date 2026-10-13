@@ -1,37 +1,40 @@
 //! 维护放行：`/_kxed/maintenance/<secret>` 签发 cookie，带 cookie 的请求照常进入应用。
-//! cookie 值是由 secret 派生的 keyed hash，不含 secret 本身；换 secret 后旧 cookie 自然失效。
+//! cookie 值是由 secret 派生的 token，控制行只存 token 的 hash；换 secret 后旧 cookie 自然失效。
 
 use axum::http::header::{COOKIE, LOCATION, SET_COOKIE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use kxed_task::Maintenance;
 
 /// 放行路径的固定前缀，后接 `./app down --secret` 的值。
 pub(crate) const BYPASS_PREFIX: &str = "/_kxed/maintenance/";
 pub(crate) const BYPASS_COOKIE: &str = "kxed_maintenance";
-pub(crate) const MIN_SECRET_BYTES: usize = 16;
-pub(crate) const MAX_SECRET_BYTES: usize = 128;
-const COOKIE_CONTEXT: &str = "kxed 2026-10 maintenance bypass cookie";
 
-/// 一次维护的放行凭据，在读到维护状态时算好，请求路径只做比较。
+/// 一次维护的放行凭据，请求路径只做 hash 比较；`blake3::Hash` 的比较是常量时间。
 #[derive(Debug)]
 pub(crate) struct Bypass {
-    secret: blake3::Hash,
-    cookie: blake3::Hash,
+    digest: blake3::Hash,
+    secure: bool,
 }
 
 impl Bypass {
-    pub(crate) fn new(secret: &str) -> Self {
-        let key = blake3::derive_key(COOKIE_CONTEXT, secret.as_bytes());
+    /// `secure` 为 false 只在 `app.url` 写明 `http://` 时出现，本地 http 开发的浏览器才收得下 cookie。
+    pub(crate) fn new(digest: [u8; 32], secure: bool) -> Self {
         Self {
-            secret: blake3::hash(secret.as_bytes()),
-            cookie: blake3::keyed_hash(&key, b"bypass"),
+            digest: blake3::Hash::from_bytes(digest),
+            secure,
         }
     }
 
-    /// 路径是不是带着正确 secret 的放行入口；`blake3::Hash` 的比较是常量时间。
-    pub(crate) fn opens(&self, path: &str) -> bool {
-        path.strip_prefix(BYPASS_PREFIX)
-            .is_some_and(|secret| blake3::hash(secret.as_bytes()) == self.secret)
+    fn admits_token(&self, token: &[u8; 32]) -> bool {
+        blake3::hash(token) == self.digest
+    }
+
+    /// 路径是带着正确 secret 的放行入口时返回要写进 cookie 的 token。
+    pub(crate) fn opens(&self, path: &str) -> Option<[u8; 32]> {
+        let secret = path.strip_prefix(BYPASS_PREFIX)?;
+        let token = Maintenance::bypass_token(secret);
+        self.admits_token(&token).then_some(token)
     }
 
     pub(crate) fn admits(&self, headers: &HeaderMap) -> bool {
@@ -43,14 +46,15 @@ impl Bypass {
             .filter_map(|pair| pair.trim().split_once('='))
             .filter(|(name, _)| *name == BYPASS_COOKIE)
             .filter_map(|(_, value)| blake3::Hash::from_hex(value).ok())
-            .any(|value| value == self.cookie)
+            .any(|value| self.admits_token(value.as_bytes()))
     }
 
     /// 302 回到首页并写入 cookie；cookie 不设过期，`./app up` 之后它不再有意义，换 secret 即作废。
-    pub(crate) fn grant(&self) -> Response {
+    pub(crate) fn grant(&self, token: [u8; 32]) -> Response {
+        let secure = if self.secure { "; Secure" } else { "" };
         let cookie = format!(
-            "{BYPASS_COOKIE}={}; Path=/; HttpOnly; SameSite=Lax",
-            self.cookie.to_hex()
+            "{BYPASS_COOKIE}={}; Path=/; HttpOnly; SameSite=Lax{secure}",
+            blake3::Hash::from_bytes(token).to_hex()
         );
         let mut response = StatusCode::FOUND.into_response();
         let headers = response.headers_mut();
@@ -62,27 +66,15 @@ impl Bypass {
     }
 }
 
-/// `./app down --secret` 的取值规则：放行入口在 Security 限流之外，secret 要足够长，且不需要 URL 编码。
-pub(crate) fn check_secret(secret: &str) -> Result<(), String> {
-    let allowed = secret
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
-    if (MIN_SECRET_BYTES..=MAX_SECRET_BYTES).contains(&secret.len()) && allowed {
-        return Ok(());
-    }
-    Err(format!(
-        "--secret must be {MIN_SECRET_BYTES} to {MAX_SECRET_BYTES} characters of A-Z, a-z, 0-9, - and _"
-    ))
-}
-
 /// fuzz 入口：任意字节当作 Cookie 头与请求路径，返回是否被放行。
 #[cfg(feature = "fuzz")]
 pub(crate) fn fuzz_bypass(data: &[u8]) -> bool {
-    let bypass = Bypass::new("fuzz-maintenance-secret");
+    let token = Maintenance::bypass_token("fuzz-maintenance-secret");
+    let bypass = Bypass::new(*blake3::hash(&token).as_bytes(), true);
     let mut headers = HeaderMap::new();
     if let Ok(value) = HeaderValue::from_bytes(data) {
         headers.insert(COOKIE, value);
     }
     let path = String::from_utf8_lossy(data);
-    bypass.admits(&headers) || bypass.opens(&path)
+    bypass.admits(&headers) || bypass.opens(&path).is_some()
 }
