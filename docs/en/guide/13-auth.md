@@ -181,7 +181,9 @@ The account table and password hashes belong to the application: the plugin only
 
 `me` and `logout` take the identity with `ctx.require_identity().await?`: without an identity it returns 401 `unauthorized` with `WWW-Authenticate`, and when the authentication store is temporarily unavailable it returns 503 `authentication_unavailable` with `Retry-After`, so a client does not drop its sign-in because of a store outage. `rejected()` is only for failed logins.
 
-The user name in a login form comes from an unauthenticated request, so do not use it as a `RateLimiter` key; an attacker could fill the counter table by rotating names, as explained in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流). Per-source tiers and cluster-wide counting are covered in [source keys and rate limits](../../../plugins/security/README.md#来源-key-与限流). Fly account login counts failures per (user name, source), per source and per account, a complete approach to follow; see [`SECURITY.md`](../../../SECURITY.md).
+The user name in a login form comes from an unauthenticated request, so do not use it alone as a `RateLimiter` key; an attacker could fill the counter table by rotating names, as explained in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流). Per-source tiers and cluster-wide counting are covered in [source keys and rate limits](../../../plugins/security/README.md#来源-key-与限流). Fly account login counts failures per (user name, source), per source and per account, a complete approach to follow; see [`SECURITY.md`](../../../SECURITY.md).
+
+To lock out repeated login failures, use `peek`, `hit` and `clear` on `RateLimiter`: first `peek(..).await?.ensure_remaining()?`, which turns an exhausted quota into 429; on a wrong password call `hit(&quota, &key, 1)`; on success call `clear(&quota, &key)` to reset the count. Build the key from the user name and the source IP, and give the login path a per-source tier in `security.rate_limit.routes`. The full example is in [per-subject limits inside handlers](../../../plugins/security/README.md#handler-内按主体限流).
 
 ## Verification
 

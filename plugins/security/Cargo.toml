@@ -34,7 +34,7 @@ url = { workspace = true, default-features = true }
 axum = { workspace = true, default-features = true, features = ["ws"] }
 kxed-core = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
-tokio = { workspace = true, default-features = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-tungstenite = { workspace = true, default-features = true }
 tower = { workspace = true, default-features = true, features = ["util"] }
 

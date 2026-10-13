@@ -185,6 +185,7 @@ fn limited_maps_to_429_with_retry_after_and_unavailable_to_503() {
     let error = AppErr::from(unavailable);
     assert_eq!(error.status(), StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(error.code(), Some("rate_limit_unavailable"));
+    assert_eq!(error.retry_after(), Some(Duration::from_secs(1)));
 }
 
 /// plugin 发布的限流器与 HTTP 层同一后端；没有 Redis 时在进程内计数。

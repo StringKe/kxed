@@ -84,17 +84,61 @@ Redis 后端不作这项判定，gauge 保持 0。
 
 Security 层在认证之前运行，只能按来源或 `rate_limit_key` 计数。认证之后按账户、租户或操作限流（导出、发短信这类昂贵接口）用 plugin 发布到 `AppState` 的 `RateLimiter`：handler 用 `AppCtxRateLimiter` 的 `ctx.rate_limiter()?` 取得（facade prelude 在 `security` feature 下引入），按限额的周期构造配额：`RateQuota::new(name, requests_per_second, burst)`、`RateQuota::per_minute(name, count, burst)`、`RateQuota::per_hour(name, count, burst)`，或 `RateQuota::per(name, count, period, burst)`，例如每个登录账户每分钟导出 1 次写 `static EXPORT: RateQuota = RateQuota::per_minute("export", 1, 1);`，再调用 `limiter.check(&EXPORT, identity.subject()).await?`。登录前按手机号发验证码这类 key 由未认证请求决定的接口，要同时在 `security.rate_limit.routes` 给该路径加按来源的分档，原因见下表「进程内容量」一行。可运行、带测试的写法见 plugin-stack 示例的 [`examples/plugin-stack/src/notes/export.rs`](../../examples/plugin-stack/src/notes/export.rs)：配额是 `static`，key 取登录身份的 subject。
 
+`check` 是「扣一次，超限就拒绝」。只在失败时计数的场景（登录失败、验证码输错）用另外三个方法：
+
+| 方法 | 作用 |
+|---|---|
+| `peek(&quota, key)` | 只查不扣，返回 `RateStatus`：`remaining()` 是现在还能扣的次数，`retry_after()` 是下一次能扣到前要等的时间；`ensure_remaining()` 在额度用完时转成 `Limited`，`?` 之后即 429 |
+| `hit(&quota, key, cost)` | 扣 `cost` 次并返回扣后的 `RateStatus`；放不下时整笔不扣，返回 `Limited`。`cost` 为 0 等同 `peek`，大于 `burst` 时直接返回 `Limited` |
+| `clear(&quota, key)` | 删掉这个 key 的计数，之后立即回到满额：Redis 后端执行 `DEL`，进程内后端移除表项 |
+
+登录按「先 peek，失败 hit，成功 clear」写，失败满 5 次后每 12 秒补回一次机会，成功一次即清零：
+
+```rust
+use axum::extract::{ConnectInfo, Form};
+use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_plugin_security::{AppCtxRateLimiter, RateQuota};
+use std::net::SocketAddr;
+
+static LOGIN_FAILURES: RateQuota = RateQuota::per_minute("login-failures", 5, 5);
+
+#[derive(serde::Deserialize)]
+struct LoginForm {
+    username: String,
+    password: String,
+}
+
+# async fn password_matches(_: &LoginForm) -> bool { true }
+async fn login(
+    ctx: AppCtx,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Form(form): Form<LoginForm>,
+) -> Result<&'static str, AppErr> {
+    let key = format!("{}|{}", form.username, peer.ip());
+    let limiter = ctx.rate_limiter()?;
+    limiter.peek(&LOGIN_FAILURES, &key).await?.ensure_remaining()?;
+    if !password_matches(&form).await {
+        limiter.hit(&LOGIN_FAILURES, &key, 1).await?;
+        return Err(AppErr::new(StatusCode::UNAUTHORIZED, "wrong user name or password"));
+    }
+    limiter.clear(&LOGIN_FAILURES, &key).await?;
+    Ok("welcome")
+}
+```
+
+key 由用户名与来源组成，攻击者换用户名时仍受来源维度约束；同时要在 `security.rate_limit.routes` 给登录路径加按来源的分档，原因见下表「进程内容量」一行。并发请求可能同时通过 `peek`，每个失败的请求随后都会 `hit`，所以同一窗口内的尝试次数至多多出同时在途的请求数，之后照常锁定。
+
 | 项目 | 行为 |
 |---|---|
 | 计数器 | `name`、速率（次数与周期）与 `burst` 共同确定一个计数器，同名不同数值各自计数；`key` 在计数器内区分主体，应取自已认证的身份或服务端确定的值 |
 | 校验 | `name` 1..=128 bytes、不含空白与控制字符，次数与 `burst` 为 `1..=1000000`，周期为 1 秒到 24 小时且每次至少 1 微秒。`new`、`per_minute`、`per_hour`、`per` 是 `const fn`，名字收 `&'static str`，写成 `static` 时不合规直接编译失败、运行期调用时 panic；名字或数值来自运行期时用 `RateQuota::try_per(name, count, period, burst)`，不合规返回 `InvalidRateQuota` |
 | 后端 | 与 HTTP 层相同：HTTP 层选中 Redis 时所有进程扣同一个计数，key 为 `kxed:security:rate:{key:<key 摘要>}:op:<name>:<次数>/<周期纳秒>ns:<burst>`（例如每分钟 1 次写成 `...:op:sms:1/60000000000ns:1`），`op:` 段与 HTTP 层的档位分开，计数器的划分与进程内后端一致；否则在进程内计数，N 个进程的整体上限是配置值的 N 倍，承认方式同上 |
-| 算法 | GCRA，与 HTTP 层同一个 Lua 脚本或 governor |
-| 进程内容量 | 与 HTTP 分档限流同一套计数表：key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
+| 算法 | GCRA，计数器只存理论到达时刻，按微秒计时。Redis 后端用一个 Lua 脚本完成读、判定与写回，存储格式与 HTTP 层相同；进程内后端用同一套换算自己存理论到达时刻，因为 governor 不提供只读查询与按 key 删除 |
+| 进程内容量 | 容量规则与 HTTP 分档限流相同：key 按 64 位 hash 计数，不并入 `rate_key_buckets` 个 bucket，不同账户不共用额度；每个计数器最多跟踪 65536 个 key；满表时已在表中的 key 照常计数，新 key 触发一次回收已回满的 key，回收后仍满则新 key 返回 `Unavailable`，两次回收至少间隔 1 秒，间隔内满表直接拒绝新 key 而不扫表。`key` 若由未认证请求决定（例如登录表单里的用户名），攻击者在额度回满前用大量不同取值填满计数表后，所有新主体都会收到 `Unavailable`，这类入口应按来源限流或改用认证后的身份作 key；不同计数器最多 64 个，超出同样返回 `Unavailable`，计数器定义应是代码里的常量 |
 | 超限 | `RateLimitError::Limited { retry_after }`，转成 `AppErr` 时为 429、code `rate_limited`，`Retry-After` 按整秒向上取整 |
-| 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`；拒绝而不是放行，与 HTTP 层同一原则 |
+| 后端不可用 | Redis 出错或超过 `redis_timeout`、进程内容量用尽：`check`、`peek`、`hit`、`clear` 都返回 `RateLimitError::Unavailable`，转成 `AppErr` 时为 503、code `rate_limit_unavailable`、`Retry-After: 1`；拒绝而不是放行，与 HTTP 层同一原则。超时的 `hit` 可能在 Redis 恢复后才执行，计数只会偏多，不会少扣；Redis 恢复后不需要重启进程 |
 
-`RateLimiter::check` 只计数，不记 `kxed_security_reject_total`：这组 metric 统计的是 Security 层拒绝的请求，handler 的结局由 handler 自己的响应与业务 metric 表达。没有注册 `SecurityPlugin` 的自建 host 可以用 `RateLimiter::process_local()` 得到一个进程内计数器。
+`RateLimiter` 的方法只计数，不记 `kxed_security_reject_total`：这组 metric 统计的是 Security 层拒绝的请求，handler 的结局由 handler 自己的响应与业务 metric 表达。没有注册 `SecurityPlugin` 的自建 host 可以用 `RateLimiter::process_local()` 得到一个进程内计数器。
 
 ## 集群共享限流
 

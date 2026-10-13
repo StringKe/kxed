@@ -1,0 +1,22 @@
+-- handler 内单个计数器的 GCRA，存储格式与 gcra.lua 相同：KEYS[1] 存理论到达时刻（微秒）。
+-- ARGV 依次是发放间隔（微秒）、burst 与扣减次数 cost；cost 为 0 只读，放不下时不扣。
+-- 返回 {需要等待的微秒数, 理论到达时刻领先 now 的微秒数}，等待为 0 表示放行。
+local time = redis.call('TIME')
+local now = tonumber(time[1]) * 1000000 + tonumber(time[2])
+local emission = tonumber(ARGV[1])
+local tolerance = emission * tonumber(ARGV[2])
+local cost = tonumber(ARGV[3])
+local arrival = tonumber(redis.call('GET', KEYS[1]) or now)
+if arrival < now then
+  arrival = now
+end
+if cost > 0 then
+  local excess = arrival + emission * cost - now - tolerance
+  if excess > 0 then
+    return {math.ceil(excess), arrival - now}
+  end
+  arrival = arrival + emission * cost
+  local ttl = math.ceil((arrival - now) / 1000) + 1
+  redis.call('SET', KEYS[1], string.format('%d', arrival), 'PX', ttl)
+end
+return {0, arrival - now}

@@ -181,7 +181,9 @@ async fn main() -> kxed::Result<()> {
 
 `me` 与 `logout` 用 `ctx.require_identity().await?` 取身份：没有身份时返回 401 `unauthorized` 并带 `WWW-Authenticate`，认证存储暂时不可用时返回带 `Retry-After` 的 503 `authentication_unavailable`，客户端不会因为存储故障清掉登录态。`rejected()` 只给登录失败用。
 
-登录表单里的用户名由未认证的请求决定，不要拿它作 `RateLimiter` 的 key，攻击者换着用户名就能填满计数表，原因见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)；按来源计数的分档与集群共享计数见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流)。Fly 账户的登录按（用户名, 来源）、来源与账户三个维度计数失败次数，可作完整做法的参考，见 [`SECURITY.md`](../../SECURITY.md)。
+登录表单里的用户名由未认证的请求决定，不要单独拿它作 `RateLimiter` 的 key，攻击者换着用户名就能填满计数表，原因见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)；按来源计数的分档与集群共享计数见 [来源 key 与限流](../../plugins/security/README.md#来源-key-与限流)。Fly 账户的登录按（用户名, 来源）、来源与账户三个维度计数失败次数，可作完整做法的参考，见 [`SECURITY.md`](../../SECURITY.md)。
+
+登录失败按次数锁定用 `RateLimiter` 的 `peek`、`hit`、`clear`：先 `peek(..).await?.ensure_remaining()?`，额度用完时转成 429；密码错误时 `hit(&quota, &key, 1)`；登录成功时 `clear(&quota, &key)` 清零。key 由用户名与来源 IP 组成，登录路径另配按来源的 `security.rate_limit.routes` 分档。完整示例见 [handler 内按主体限流](../../plugins/security/README.md#handler-内按主体限流)。
 
 ## 验证
 

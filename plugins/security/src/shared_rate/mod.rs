@@ -1,6 +1,7 @@
 //! 集群共享的限流计数：全局一档与按路径前缀的分档都存在 Redis，所有进程扣同一个计数。
 
 use crate::rate::{Client, ClientKey};
+use crate::rate_limiter::emission_micros;
 use crate::reject::{rate_backend_unavailable, too_many_requests_response};
 use crate::route_rate::longest_tier;
 use crate::{RateLimitConfig, SecurityMetrics, SecurityReject};
@@ -33,12 +34,6 @@ impl Tier {
             burst,
         }
     }
-}
-
-/// Lua 脚本按微秒计时；向上取整保证不比进程内后端多放行。
-pub(crate) fn emission_micros(emission: Duration) -> u64 {
-    let micros = emission.as_nanos().div_ceil(1_000);
-    u64::try_from(micros).unwrap_or(u64::MAX)
 }
 
 pub(crate) struct SharedLimits {

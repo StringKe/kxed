@@ -29,7 +29,7 @@ pub use config::{
 };
 pub use ctx::AppCtxRateLimiter;
 pub use plugin::{SecurityCapability, SecurityPlugin};
-pub use rate_limiter::{InvalidRateQuota, RateLimitError, RateLimiter, RateQuota};
+pub use rate_limiter::{InvalidRateQuota, RateLimitError, RateLimiter, RateQuota, RateStatus};
 pub use reject::{SecurityMetrics, SecurityReject};
 
 #[cfg(test)]

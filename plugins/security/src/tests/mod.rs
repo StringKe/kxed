@@ -6,6 +6,7 @@ mod forwarded;
 mod http;
 mod limits;
 mod preflight;
+mod rate_backend;
 mod rate_key;
 mod rejections;
 mod route_rate;

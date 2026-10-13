@@ -192,7 +192,7 @@ pub mod search {
 pub mod security {
     pub use kxed_plugin_security::{
         AppCtxRateLimiter, CorsConfig, CsrfConfig, InvalidRateQuota, RateLimitBackendKind,
-        RateLimitConfig, RateLimitError, RateLimiter, RateQuota, RouteRateLimitConfig,
+        RateLimitConfig, RateLimitError, RateLimiter, RateQuota, RateStatus, RouteRateLimitConfig,
         SecurityCapability, SecurityConfig, SecurityHeadersConfig, SecurityMetrics, SecurityPlugin,
         SecurityReject, TrustedProxyConfig, TrustedProxyPolicy,
     };

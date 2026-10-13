@@ -208,7 +208,7 @@ Security、Auth 和 Authorization transform 同时覆盖 HTTP 与 WebSocket upgr
 
 - 来源 key 由 `trusted_proxy.policy` 决定：
   - `unset`（默认）或 `peer` 时取连接对端 IP（host 注入的 `ConnectInfo`）。
-  - 计数：进程内全局限流把来源 hash 到 `rate_key_buckets` 个 bucket，分档限流与 handler 内 `RateLimiter` 共用 `keyed_counter`，按 64 位 hash 计数，每张表最多 65536 个 key；分档限流的主表满后新来源按 IPv6 /48 或 IPv4 /24 进同额度的溢出表，让持有一个 /48 的来源填满主表后只共用一份网段额度，溢出表也满或 key 来自 `rate_limit_key`（没有网段可聚合）时 fail closed，handler 内 `RateLimiter` 的 key 是任意字符串，满表直接 fail closed。
+  - 计数：进程内全局限流把来源 hash 到 `rate_key_buckets` 个 bucket，分档限流用 `keyed_counter`（governor），handler 内 `RateLimiter` 用 `plugins/security/src/rate_limiter/process.rs` 自存理论到达时刻的表（governor 不提供只读查询与按 key 删除，`peek`、`clear` 依赖这两项），两者都按 64 位 hash 计数，每张表最多 65536 个 key，满表回收规则相同；分档限流的主表满后新来源按 IPv6 /48 或 IPv4 /24 进同额度的溢出表，让持有一个 /48 的来源填满主表后只共用一份网段额度，溢出表也满或 key 来自 `rate_limit_key`（没有网段可聚合）时 fail closed，handler 内 `RateLimiter` 的 key 是任意字符串，满表直接 fail closed。
   - `forwarded_headers` 只信单层可信代理，由 `kxed_core::forwarded_client` 取 `X-Forwarded-For` 最右一项，没有时依次取 `X-Real-IP` 与 `Forwarded` 的 `for=`，左侧各项客户端可以伪造；Security 不再自带解析实现，与 Livecell、Fly 共用这一份。
   - 取到的地址经 `kxed_core::source_prefix` 归一（IPv4 单个地址、IPv6 /64、IPv4-mapped 按 IPv4），Security 限流与 Livecell 转发准入共用它；Fly 不依赖 `kxed-core`，按同一口径自带实现。取不到来源时 fail closed 返回 503，不回落到连接对端。
   - 默认值 `unset` 与 `peer` 行为相同，区别只在部署是否表态：业务端口绑在回环之外时，Transport 在启动检查里要求注册了 SecurityPlugin 的进程显式选 `peer` 或 `forwarded_headers`。原因是两种错配都静默：代理后选 `peer` 会让全部请求共用代理 IP 一个 key，直连选 `forwarded_headers` 会让客户端伪造来源；`unset` 下带转发头的请求计入 `kxed_security_forwarded_header_ignored_total`，运维能看到入口其实是代理。

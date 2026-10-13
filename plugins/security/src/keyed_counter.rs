@@ -1,4 +1,4 @@
-//! 进程内按 64 位 key hash 计数的 GCRA 表：HTTP 分档限流与 handler 内 `RateLimiter` 共用，不同主体不共用额度。
+//! 进程内按 64 位 key hash 计数的 GCRA 表，供 HTTP 分档限流使用，不同主体不共用额度。
 
 use governor::clock::{Clock, DefaultClock};
 use governor::nanos::Nanos;

@@ -3,8 +3,13 @@
 mod process;
 #[cfg(feature = "redis")]
 mod shared;
+mod status;
 #[cfg(test)]
 mod tests;
+
+#[cfg(feature = "redis")]
+pub(crate) use status::emission_micros;
+pub use status::RateStatus;
 
 use crate::layer::RateStage;
 use crate::SecurityConfig;
@@ -19,6 +24,8 @@ const MAX_RATE: u32 = 1_000_000;
 const MAX_NAME_BYTES: usize = 128;
 const MIN_PERIOD_NANOS: u128 = 1_000_000_000;
 const MAX_PERIOD_NANOS: u128 = 86_400 * MIN_PERIOD_NANOS;
+/// 与 HTTP 层计数后端不可用时的 503 给同一个 `Retry-After`。
+const UNAVAILABLE_RETRY: Duration = Duration::from_secs(1);
 
 /// 一个计数器的定义：`name` 加速率与 burst 共同确定计数器，同名不同数值是两个计数器。
 /// 速率是 `period` 内补回 `count` 次，`burst` 是最多攒下的次数；`per_minute("sms", 1, 1)` 即每分钟 1 次。
@@ -176,7 +183,8 @@ impl From<RateLimitError> for AppErr {
             RateLimitError::Limited { retry_after } => {
                 app_err_of(&value, StatusCode::TOO_MANY_REQUESTS).with_retry_after(retry_after)
             }
-            RateLimitError::Unavailable => app_err_of(&value, StatusCode::SERVICE_UNAVAILABLE),
+            RateLimitError::Unavailable => app_err_of(&value, StatusCode::SERVICE_UNAVAILABLE)
+                .with_retry_after(UNAVAILABLE_RETRY),
         }
     }
 }
@@ -225,10 +233,48 @@ impl RateLimiter {
 
     /// 按 `quota` 为 `key` 扣一次额度；`key` 应取自已认证的主体或服务端确定的值。
     pub async fn check(&self, quota: &RateQuota, key: &str) -> Result<(), RateLimitError> {
+        self.hit(quota, key, 1).await.map(drop)
+    }
+
+    /// 只查不扣：返回 `key` 现在的剩余次数与下一次能扣到的等待时间，只在后端不可用时出错。
+    pub async fn peek(&self, quota: &RateQuota, key: &str) -> Result<RateStatus, RateLimitError> {
         match self.backend.as_ref() {
-            Backend::Process(limiters) => limiters.check(quota, key),
+            Backend::Process(limiters) => limiters.peek(quota, key),
             #[cfg(feature = "redis")]
-            Backend::Shared(counter) => counter.check(quota, key).await,
+            Backend::Shared(counter) => counter.hit(quota, key, 0).await,
+        }
+    }
+
+    /// 扣 `cost` 次并返回扣后的额度；放不下时整笔不扣，返回 `Limited`。`cost` 为 0 等同 `peek`，
+    /// 大于 `burst` 时额度回满也放不下，直接返回 `Limited`，不访问后端。
+    pub async fn hit(
+        &self,
+        quota: &RateQuota,
+        key: &str,
+        cost: u32,
+    ) -> Result<RateStatus, RateLimitError> {
+        if cost == 0 {
+            return self.peek(quota, key).await;
+        }
+        if let Err(retry_after) = status::admit(quota, 0, cost) {
+            return Err(RateLimitError::Limited { retry_after });
+        }
+        match self.backend.as_ref() {
+            Backend::Process(limiters) => limiters.hit(quota, key, cost),
+            #[cfg(feature = "redis")]
+            Backend::Shared(counter) => counter.hit(quota, key, cost).await,
+        }
+    }
+
+    /// 清掉 `key` 在 `quota` 下的计数，之后立即回到满额，例如登录成功后清掉失败次数。
+    pub async fn clear(&self, quota: &RateQuota, key: &str) -> Result<(), RateLimitError> {
+        match self.backend.as_ref() {
+            Backend::Process(limiters) => {
+                limiters.clear(quota, key);
+                Ok(())
+            }
+            #[cfg(feature = "redis")]
+            Backend::Shared(counter) => counter.clear(quota, key).await,
         }
     }
 }
