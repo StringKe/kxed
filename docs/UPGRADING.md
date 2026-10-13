@@ -1115,7 +1115,7 @@ backend_timeout = "500ms"
 | 预检新增的错误 | 处理 |
 |---|---|
 | 公开连接进程的业务端口离开回环时，缺 `SecurityPlugin`、`server.management.bind`，或注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 为 `unset` | 注册 `SecurityPlugin`（经 `App::plugin`、`App::plugins` 注册或由 `App::plugins_with` 的闭包返回都计入）、配置 management 端口、写 `peer` 或 `forwarded_headers`，见 [trusted-proxy](#trusted-proxy) |
-| 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 或 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`、共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
+| 配置了 `fabric.seeds` 时，`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth` 或 `object_store` 选中进程内实现而没有列进 `fabric.allow_process_local` | 换成共享后端（注册 `RedisPlugin` 并设 `redis.url`，再把对应的 `session.backend`、`cache.backend`、`security.rate_limit.backend` 写成 `redis`；或共享数据库），或在 `fabric.allow_process_local` 列出这个名字 |
 | `config.strict` 为 `true`（默认）时没有 schema 认领的 namespace | 改正拼错的键；应用自己的 section 用 `#[derive(ConfigSection)]` 声明 |
 | 配了 section 却没注册读取它的 plugin，应用也没声明自用（`ConfigError::UnregisteredOwners`，报错以 `config sections are read by plugins this App does not register: <namespace> (<plugin>)` 开头，判定见 [section 的归属](CONFIGURATION.md#section-的归属)） | 用 `App::plugin` 注册这个 plugin，要连库才能构造时用 `App::plugins_with`；应用自己连库、直接用这段配置时写 `App::uses_config::<S>()`，见 [uses-config](#uses-config)；或删掉这段配置。不要为此关 `config.strict`，那样这段配置会被静默忽略 |
 | `App::task_concurrency`、`App::udp_idle_timeout` 的取值越出 `tasks.concurrency`、`server.udp.idle_timeout` 的范围 | 改正传给 setter 的值 |
@@ -1424,7 +1424,7 @@ expr: rate(kxed_livecell_forward_seconds_total[5m])
 | 改动 | 迁移 |
 |---|---|
 | 运维端点 `/healthz`、`/readyz`、`/metrics` 只在 `server.management.bind`（镜像默认 `0.0.0.0:9090`）上应答，业务端口对它们返回 404 | 探针、抓取与 target group 健康检查改打 9090 或代理的 `/readyz` |
-| 示例的 `resources.mode`、`resources.toml` 与 `KXED__RESOURCES__MODE` 删除，`RedisPlugin` 总是注册 | 部署去掉该变量与挂载；要用 Redis 时只设 `redis.url` |
+| 示例的 `resources.mode`、`resources.toml` 与 `KXED__RESOURCES__MODE` 删除，`RedisPlugin` 总是注册 | 部署去掉该变量与挂载；要用 Redis 时设 `redis.url`，并把用到的 `session.backend`、`cache.backend`、`security.rate_limit.backend` 写成 `redis` |
 | full-backend 的业务监听名为 `main`，部署清单改用 `KXED__SERVER__TCP__LISTENERS__MAIN__BIND` 与 `KXED__SERVER__UDP__LISTENERS__MAIN__BIND` | 自建清单同步改键 |
 | 清单显式写 `KXED__SECURITY__TRUSTED_PROXY__POLICY`：直连拓扑 `peer`，代理拓扑与 k8s ingress、gateway-api overlay `forwarded_headers` | 见 [trusted-proxy](#trusted-proxy) |
 | 多进程清单写单个 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` | 见 [process-local](#process-local) |
@@ -4948,6 +4948,8 @@ export KXED__TASKS__STORAGE__URL="$KXED__DATABASE__URL"
 ```bash
 export KXED__DATABASE__URL='postgres://app:secret@db/app'
 ```
+
+业务库是 SQLite 文件且应用有 Task 声明时，Task 存储成了同一个文件上的又一个写者：业务里先读后写的 deferred 事务在 Task 存储于两者之间提交过时，升级写锁会立即返回 BUSY，这类事务改用 `db.begin_write()` 开（SQLite 上以 IMMEDIATE 开始）；写入密集且不需要 `.within` 时，用 `tasks.storage.url` 把 Task 存储分到独立文件。
 
 迁移：要继续用文件存储时显式写 `tasks.storage.url = "sqlite://kxed-tasks.sqlite?mode=rwc"`；改用业务库前，先用旧 binary 排空 `kxed-tasks.sqlite` 里未完成的 Task 与死信；有 Task 声明或 durable 订阅者的应用，为 `.within` 写的 `KXED__TASKS__STORAGE__URL="$KXED__DATABASE__URL"` 删掉；两者都没有、只为 `emit(..).within(&txn)` 写这一项的应用保留它。
 

@@ -337,7 +337,7 @@ Event、Presence 和 Resident 都有独立 package API 与 lifecycle owner。它
 
 默认 assembly 是 `kxed` 内部 composition，不是需要应用构造、安装或命名的 plugin collection。`App::new()` 始终建立 Fabric、Task、Event、Presence、运维端点和 framework transport lifecycle；typed capability config 只决定对应 subservice 是否打开 admission。
 
-facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 feature。`tasks.storage.url` 的默认值是 `sqlite://kxed-tasks.sqlite?mode=rwc`，N=1 零配置的持久 Task 依赖它；做成可选 feature 后，不开这个 feature 又声明了 Task 的应用会在启动时得到 `TaskStoreError::FeatureDisabled`，零配置不再成立。依赖代价按 `cargo tree --locked -p kxed-task --no-default-features -e normal,build` 测得：只开 `storage-sql` 时 180 个 package，开 `storage-sqlite` 时 214 个，多出的 34 个里 sqlx、sqlx-core、rustls 等是任何 SQL 后端都要的公共部分，SQLite 独有的是 `sqlx-sqlite`、`libsqlite3-sys`（`bundled`，构建时用 cc 编译 SQLite C 源码）、`flume`、`atoi`、`pkg-config` 与 `vcpkg`。应用没有任何 Task 声明时默认 assembly 不打开 Task 存储，这些依赖只增加编译时间和 binary 体积，不产生运行期连接或文件。因此保留为默认依赖。
+facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 feature。没有 SQL 业务库可沿用时，Task 存储落到 `sqlite://kxed-tasks.sqlite?mode=rwc`（规则见 [配置参考](CONFIGURATION.md) 的 `tasks.storage.url` 行），N=1 零配置的持久 Task 依赖它；做成可选 feature 后，不开这个 feature 又声明了 Task 的应用会在启动时得到 `TaskStoreError::FeatureDisabled`，零配置不再成立。依赖代价按 `cargo tree --locked -p kxed-task --no-default-features -e normal,build` 测得：只开 `storage-sql` 时 180 个 package，开 `storage-sqlite` 时 214 个，多出的 34 个里 sqlx、sqlx-core、rustls 等是任何 SQL 后端都要的公共部分，SQLite 独有的是 `sqlx-sqlite`、`libsqlite3-sys`（`bundled`，构建时用 cc 编译 SQLite C 源码）、`flume`、`atoi`、`pkg-config` 与 `vcpkg`。应用没有任何 Task 声明时默认 assembly 不打开 Task 存储，这些依赖只增加编译时间和 binary 体积，不产生运行期连接或文件。因此保留为默认依赖。
 
 `crates/kxed/src/` 按产品职责组织：
 

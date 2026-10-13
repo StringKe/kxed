@@ -16,7 +16,7 @@ facade 的默认 assembly 为 `Normal`、`Map`、`MapReduce` 安装持久执行�
 
 | 配置键 | 环境变量 | 默认值与范围 |
 | --- | --- | --- |
-| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时是 SQL 业务库的 `database.url`，没有业务库时是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节，必须对应已编译驱动 |
+| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时，开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，否则是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节，必须对应已编译驱动 |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-` |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s，覆盖连接、schema 和健康检查；PostgreSQL 已有大表补建索引超过它时启动返回 `Unavailable`，补建会话关掉了客户端断开检查，服务端仍把索引建完，后续启动不从头重建（见[连接与 schema](#连接与-schema)）；注入存储在 start 时的健康检查、启动时的声明名字普查（`name_census`）与运行期 `TaskService::backlog()` 的整次普查同样使用这个预算（`TaskSettings::storage_startup_deadline`），`backlog()` 超过它返回 `TaskControlError::Timeout` |

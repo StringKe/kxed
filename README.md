@@ -98,7 +98,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 
 默认配置使用 loopback，适合直接运行单个进程。多实例部署配置可达的私网地址和 seeds，运行相同 binary。成员与路由属于内部 Fabric，业务 handler 不接收节点身份。Fabric 端点离开回环时必须配置 `fabric.psk`，节点间流量经 Noise 握手后加密，集群端口仍建议留在私有网络里，见 [Fabric 传输](docs/FABRIC-TRANSPORT.md#安全与可观测性)。
 
-默认 Task assembly 持久化任务、Cron 和图执行状态。数据源由 `tasks.storage` 或 `App::task_store` 指定，共享数据库与 namespace 的实例自动分担工作。框架不按进程数量切换数据库；业务副作用由 handler 使用业务键保证幂等。配置见 [配置参考](docs/CONFIGURATION.md)，恢复语义见 [Task 存储协议](capabilities/task/STORAGE.md)。
+默认 Task assembly 持久化任务、Cron 和图执行状态。数据源由 `tasks.storage` 或 `App::task_store` 指定；没写 `tasks.storage.url`、开了 `seaorm-*` 且 `database.url` 指向 SQL 库（内存 SQLite 除外）时用业务库。共享数据库与 namespace 的实例自动分担工作。框架不按进程数量切换数据库；业务副作用由 handler 使用业务键保证幂等。配置见 [配置参考](docs/CONFIGURATION.md)，恢复语义见 [Task 存储协议](capabilities/task/STORAGE.md)。
 
 从一个进程扩到跨主机的多个进程，除了 Fabric 地址还要换掉进程内的数据。Task 存储、Session、Cache、限流、认证记录、Search 与对象存储的进程内实现在集群里每个进程一份，配置了 `fabric.seeds` 的进程没有在 `fabric.allow_process_local` 列出它们时启动失败；每项的判据与后果见 [扩容指南](docs/SCALING.md#进程内数据的判定)：
 

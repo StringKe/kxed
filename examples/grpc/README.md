@@ -19,7 +19,7 @@ grpcurl -plaintext -import-path examples/grpc/proto -proto greeter.proto \
   -d '{"name":"Ada"}' 127.0.0.1:8080 kxed.example.greeter.Greeter/Archive
 ```
 
-`SayHello` 回问候语、本进程累计应答数 `greeted` 与本次请求的 `request_id`；`Countdown` 是服务端流，依次回 3、2、1；`Archive` 提交一个 Task 并回 `task_id`，Task 存储默认是工作目录下的 `kxed-tasks.sqlite`。
+`SayHello` 回问候语、本进程累计应答数 `greeted` 与本次请求的 `request_id`；`Countdown` 是服务端流，依次回 3、2、1；`Archive` 提交一个 Task 并回 `task_id`，示例没有打开 `seaorm-*`，Task 存储没写 `tasks.storage.url` 时是工作目录下的 `kxed-tasks.sqlite`（规则见 [CONFIGURATION](../../docs/CONFIGURATION.md) 的 `tasks.storage.url` 行）。
 
 ## 分步说明
 

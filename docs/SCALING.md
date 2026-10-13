@@ -11,7 +11,7 @@
 | Fabric 地址 | 缺省回环加内核分配的临时端口，不需要配置 | `fabric.cluster.bind` 写私网地址，`fabric.seeds` 写至少一个其他进程的 gossip 地址；bind 写具体 IP 时宣告地址取 bind，bind 是 `0.0.0.0` 或经过 NAT 时再设 `fabric.cluster.advertise` 与 `fabric.gossip.advertise` |
 | Fabric 密钥 | 回环上不需要 | 端点离开回环时必须配置 `fabric.psk`（至少 32 字节），全集群同一份 |
 | 集群规模 | 不需要 | `fabric.placement.expected_nodes` 写稳态进程数，quorum 由它推出多数派 |
-| Task 存储 | 缺省 SQLite 文件 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，全部进程同一个 `tasks.storage.url` 与 `tasks.storage.namespace` |
+| Task 存储 | 没写 `tasks.storage.url` 时，开了 `seaorm-*` 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，否则用 SQLite 文件 `kxed-tasks.sqlite`，规则见 [配置参考](CONFIGURATION.md) 的 `tasks.storage.url` 行 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，全部进程同一个 Task 存储与 `tasks.storage.namespace`；`database.url` 已经是共享 SQL 库时不必另写 `tasks.storage.url`，否则全部进程写同一个 `tasks.storage.url` |
 | Session、Cache、限流 | 进程内实现 | 编入 facade feature `cluster-backends`（或逐项的 `session-redis`、`cache-redis`、`security-redis`，只开 `redis` 不够），注册 `RedisPlugin` 并设 `redis.url`，再把三者的 `backend` 写成 `redis`（缺省 `memory` 不随注册的 plugin 改变）；session 也可以存进共享数据库：编入 facade feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，并设 `session.backend = "database"` |
 | 认证记录 | 任意 `AuthStore` | 注册连共享数据库的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`，start 时建表；自管连接时把 `SqlAuthStore` 交给 `with_store`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
@@ -78,7 +78,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | `session` | `SessionPlugin::new()` 的 Moka store | 用户落到另一个进程就读不到会话，等于掉线 | 编入 `session-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`session.backend = "redis"`，或 `session.backend = "database"`（feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，存进 `SeaOrmPlugin` 连接的共享库；Fly 应用用 `FlyAccountPlugin::seaorm(base, home)` 同时覆盖账户、认证记录与 session） |
 | `cache` | `CachePlugin::new()` 的 Moka cache | 命中率按进程数摊薄，一个进程上的失效到不了其他进程 | 编入 `cache-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`cache.backend = "redis"` |
 | `rate_limit` | SecurityPlugin 的进程内令牌桶 | 一个客户端分散到 N 个进程时拿到 N 倍额度 | 编入 `security-redis`（或 `cluster-backends`）、注册 `RedisPlugin` 并设 `redis.url`，`security.rate_limit.backend = "redis"` |
-| `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库 |
+| `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库，或不写它而让 `database.url` 指向共享的 SQL 业务库 |
 | `search` | `MemoryEngine` | 每个进程一份索引，写入只在本进程可见 | `search.engine = "database"` 或外部引擎 |
 | `auth` | `MemoryAuthStore`，或连到内存 SQLite 的 `SqlAuthStore` | 一个进程签发的 token 到其他进程认不出来，撤销只在本进程生效 | 编入 `auth` 加 `seaorm-postgres`（它同时打开 PostgreSQL 认证存储，MySQL 与 TiDB 换成 `seaorm-mysql`），注册连共享 PostgreSQL、MySQL 或 TiDB 的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`（Fly 应用用 `FlyAccountPlugin::seaorm(base, home)` 同时覆盖账户、认证记录与 session）；自管连接时把 `SqlAuthStore` 交给 `with_store` |
 | `object_store` | `ObjectStorePlugin::memory()` 的进程内存存储 | 对象只在写入它的进程可读，随进程退出消失，`signed_url` 返回 `ObjectStoreError::Unsigned` | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储，见 [对象存储](../plugins/object-store/README.md) |
@@ -126,8 +126,8 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 ## 扩容步骤
 
 1. 给每个进程配置 Fabric 地址、seeds、`fabric.psk` 与 `fabric.placement.expected_nodes`。
-2. 把 Task 存储换成共享数据源，构建时打开对应的 `task-postgres`、`task-mysql` 或 `task-redis` feature。
-3. 注册 `RedisPlugin` 并设 `redis.url`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
+2. 把 Task 存储换成共享数据源，构建时打开对应的 `task-postgres`、`task-mysql` 或 `task-redis` feature；业务库已是共享的 PostgreSQL 或 MySQL 且没写 `tasks.storage.url` 时，Task 存储已经沿用它，`seaorm-postgres`、`seaorm-mysql` 也已打开同名 Task 存储。
+3. 注册 `RedisPlugin` 并设 `redis.url`，再把 `session.backend`、`cache.backend`、`security.rate_limit.backend` 写成 `redis`（facade feature `cluster-backends` 一次编入 Session、Cache、限流与 Task 的 Redis 后端），或按上表逐项换成共享做法；确实要按进程分裂的项写进 `fabric.allow_process_local`。
 4. Livecell 应用另按 [Livecell 多进程](../deploy/README.md#livecell-多进程) 核对上传与资产。
 5. 按 [代码要核对的两处](#代码要核对的两处) 检查每个 `every_process` 订阅者的副作用，以及调用方对跨进程结局的处理。
 6. 对每个进程用部署注入后的同一份环境跑 `config check` 预检，报告的 `cluster_consistent:` 行是要求全集群一致的键与取值指纹，键清单与指纹不覆盖的项见 [集群一致键](CONFIGURATION.md#集群一致键)。把各进程的这些行存成文件逐个 `diff`，有输出即有漂移：

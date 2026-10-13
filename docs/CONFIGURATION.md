@@ -24,14 +24,14 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 
 ## 最少配置
 
-单进程开发不需要任何配置文件：HTTP 监听 `127.0.0.1:8080`，Fabric 在回环上，Task 存储是工作目录下的 SQLite 文件。部署时按拓扑只需要下面这些键，其余取默认值：
+单进程开发不需要任何配置文件：HTTP 监听 `127.0.0.1:8080`，Fabric 在回环上，Task 存储是工作目录下的 SQLite 文件（用 SeaORM 且 `database.url` 指向 SQL 库时改为业务库，见 `tasks.storage.url` 行）。部署时按拓扑只需要下面这些键，其余取默认值：
 
 | 拓扑 | 必须给出的键 | 原因 |
 |---|---|---|
 | 单进程，绑定公网地址 | `server.http.bind`、`server.management.bind`，启用 `security` feature，注册 `SecurityPlugin` 并设 `security.trusted_proxy.policy`，部署环境设 `KXED_ENV`（例如 `production`）；不带 cookie 会话、已有其他 CSRF 措施的应用才改设 `server.http.allow_without_security = true`，参考网关不做 CSRF 与 Origin 校验，见 [运维端口](../deploy/README.md#运维端口) | 公网绑定缺 SecurityPlugin、management 端口或 `trusted_proxy.policy` 时启动失败；没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay 时，release 构建的公开连接进程即使绑回环（同机反向代理对外）也启动失败，`cargo run` 的 debug 构建只在离开回环时失败 |
-| 多进程，同一台机器 | 每个进程不同的 `server.http.bind` 与 `fabric.cluster.bind`，`fabric.seeds`、`fabric.placement.expected_nodes`，共享的 `tasks.storage.url`（绝对路径或数据库） | 缺 `expected_nodes` 时 quorum 无法推出；相对路径 SQLite 在集群里每个进程一份，启动失败 |
+| 多进程，同一台机器 | 每个进程不同的 `server.http.bind` 与 `fabric.cluster.bind`，`fabric.seeds`、`fabric.placement.expected_nodes`，共享的 Task 存储：`tasks.storage.url`（绝对路径或数据库），或者不写它而让 `database.url` 指向共享的 SQL 业务库 | 缺 `expected_nodes` 时 quorum 无法推出；相对路径 SQLite 在集群里每个进程一份，启动失败 |
 | 多进程，跨主机 | 上一行加 `fabric.psk`（至少 32 字节），bind 用通配地址时再给 `fabric.cluster.advertise` 与 `fabric.gossip.advertise` | Fabric 离开回环必须加密 |
-| 用了 Session、Cache 或限流的多进程 | 启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，或在 `fabric.allow_process_local` 里列出接受按进程分裂的名字 | 进程内实现在集群里每个进程一份，未承认时启动失败 |
+| 用了 Session、Cache 或限流的多进程 | 启用 `cluster-backends` feature（逐项是 `session-redis`、`cache-redis`、`security-redis`），注册 `RedisPlugin` 并设 `redis.url`，再把用到的 `session.backend`、`cache.backend`、`security.rate_limit.backend` 写成 `redis`（缺省都是 `memory`），或在 `fabric.allow_process_local` 里列出接受按进程分裂的名字 | 进程内实现在集群里每个进程一份，未承认时启动失败 |
 
 ## 配置预检
 
@@ -360,7 +360,7 @@ ConfigLoader::with_default
 | `tasks.admission_timeout` | `KXED__TASKS__ADMISSION_TIMEOUT` | `1s`，大于 0 且不超过 `kxed::limits::MAX_TASK_ADMISSION_TIMEOUT_LIMIT`（60s） |
 | `tasks.control_timeout` | `KXED__TASKS__CONTROL_TIMEOUT` | 未设置时取 min(`1s`, `tasks.storage.lease_duration` / 3)；显式值大于 0、能转换为当前平台可表示的 `Instant` deadline 且不超过 `tasks.storage.lease_duration` 的三分之一；就是 [Task 存储合同](../capabilities/task/STORAGE.md) 里的 `control_deadline`：持久 Task 的单次后台存储调用（续租、领取、开始与重试检查点、终态提交、Cron 扫描与推进、图协调写入、关联取消、结果批量读取与停机 release）以它为期限，超时按 `Unavailable` 重试，慢盘下是最先撞到的期限；同时约束无参的 `TaskService::drain`/`shutdown`、跨进程 status/result/cancel 的单次 ask 期限，以及退出时远端 tracker join 的下限；`TaskService::requeue_dead_letters` 第一页等存储时钟走过这一轮边界以它为期限，一页的重放部分以它为预算；不约束 `TaskService::backlog()`；不截断 lifecycle 给的退出窗口 |
 | `tasks.remote_execute_timeout` | `KXED__TASKS__REMOTE_EXECUTE_TIMEOUT` | `5s`，大于 0 且不超过 `kxed::limits::MAX_TASK_REMOTE_EXECUTE_TIMEOUT_LIMIT`（24h）；只在任务既没有 deadline 也没有声明 attempt 超时时使用：协调端等待远端应答的时限先取 attempt 超时，其次取 deadline 的剩余时间；接收端执行 handler 的时限取 context deadline 与请求携带的 attempt 期限中较早的一个 |
-| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，否则是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md)。scheme 受支持但本次构建没开对应 feature 时启动报 `TaskStoreError::FeatureDisabled`，错误写出 kxed-task feature 与 facade feature 名（如 `task-postgres`、`task-mysql`、`task-redis-rustls`）；不认识的 scheme 报 `UnsupportedBackend`。默认 assembly 在应用有 Task 声明或 durable 订阅者时打开 Task 存储；两者都没有时，只在它指向缺省文件与内存 SQLite 以外的 SQL 库时打开，供 `.within(&txn)` 加入业务事务 |
+| `tasks.storage.url` | `KXED__TASKS__STORAGE__URL` | 没写时开了 `seaorm-*` feature 且 `database.url` 指向 SQL 库（内存 SQLite 除外）就用业务库，否则是 `sqlite://kxed-tasks.sqlite?mode=rwc`；最多 8192 字节；SQL 对应驱动或 `task-redis` 支持 `redis://`、`valkey://`，TLS 追加 `task-redis-rustls`；见 [存储运行要求](../capabilities/task/REDIS.md)。scheme 受支持但本次构建没开对应 feature 时启动报 `TaskStoreError::FeatureDisabled`，错误写出 kxed-task feature 与 facade feature 名（如 `task-postgres`、`task-mysql`、`task-redis-rustls`）；不认识的 scheme 报 `UnsupportedBackend`。默认 assembly 在应用有 Task 声明或 durable 订阅者时打开 Task 存储；两者都没有时，只有显式写出的 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时才打开，供 `.within(&txn)` 加入业务事务，沿用的 `database.url` 不打开，也不在业务库里建 Task 表。沿用 SQLite 业务库而写入密集、不需要 `.within` 时，用 `tasks.storage.url` 把 Task 存储分到独立文件，见 [已知问题](KNOWN-ISSUES.md) |
 | `tasks.storage.namespace` | `KXED__TASKS__STORAGE__NAMESPACE` | `kxed`，1..=128 个 ASCII 字母、数字或 `._-`；共用一个 Task 库的不同应用必须使用不同的 namespace，否则会扫描、领取对方的记录 |
 | `tasks.storage.max_connections` | `KXED__TASKS__STORAGE__MAX_CONNECTIONS` | `4`，范围 1..=256 |
 | `tasks.storage.startup_timeout` | `KXED__TASKS__STORAGE__STARTUP_TIMEOUT` | `10s`，大于 0 且不超过 300s；覆盖自建连接的初始化与健康检查，也是注入存储在 start 时健康检查的预算；同时约束启动时的声明名字普查（`name_census`）与 `TaskService::backlog()` 整次普查，超过返回 `Timeout` |

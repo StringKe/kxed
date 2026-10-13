@@ -167,7 +167,7 @@ tick 对超过 30 次 tick 仍无回执的回合按同一幂等键重交，每�
 
 ## 跨进程 Task 与 Cron 控制面
 
-`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx.submit`、`ctx.lookup_task`、`ctx.schedule_cron` 与 `ctx.lookup_schedule`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。默认 URL 为 `sqlite://kxed-tasks.sqlite?mode=rwc`，文件位于进程工作目录；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
+`src/tasks_api.rs` 与 `src/cron_api.rs` 使用同一套 Task API（`ctx.submit`、`ctx.lookup_task`、`ctx.schedule_cron` 与 `ctx.lookup_schedule`）提交、查询和取消任务。所有实例配置相同的 `tasks.storage.url` 与 `tasks.storage.namespace` 后，共享任务、Cron、状态和结果。本示例的 `database.url` 是内存 SQLite，Task 存储不沿用业务库，没写 `tasks.storage.url` 时落到进程工作目录下的 `sqlite://kxed-tasks.sqlite?mode=rwc`（选择规则见 [配置参考](../../docs/CONFIGURATION.md) 的 `tasks.storage.url` 行）；跨主机部署需显式配置共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。
 
 ```bash
 auth="authorization: Bearer $(cargo xtask full-backend-token)"
