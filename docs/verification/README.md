@@ -10,6 +10,7 @@
 
 | 日期 | 代码身份 | 覆盖范围 |
 | --- | --- | --- |
+| [2026-10-13 本机第 49 轮 W1-R3 Search 同步 relay 故障场景 41876327](2026-10-13-41876327-r49-r3.md) | `41876327`，运行时为 `47563393` 加本包未提交改动，源码与该提交一致 | `cargo xtask services rounds --sql pg --only search-engines` PASS（52.9s），含 relay 与业务库、与 Elasticsearch 的分区和业务库 docker stop、pause 三个新场景及原 SIGKILL、SIGSTOP 场景，没有发现框架缺陷；search-sync、search-db（pg）PASS；clippy 因 `explicit_auto_deref` FAIL -> PASS；完整 gate、release、verify-all、reliability 未运行，UNKNOWN |
 | [2026-10-13 本机第 49 轮 W1-R2 Task 数据源分区 f81f68ee](2026-10-13-f81f68ee-r49-r2.md) | `f81f68ee`，运行时为 `b60d3a8b` 加本包未提交改动，源码与该提交一致 | OrbStack 特权控制容器里 docker 放置运行 `cargo xtask reliability --only task-partition`，Fabric 分区与数据源分区在 PostgreSQL、MySQL、TiDB、Redis、Valkey 上 5/5 PASS，没有发现框架缺陷；docs-check 因 BENCH 段落超长 FAIL -> PASS；多机 ssh 放置、完整 gate、release、verify-all 未运行，UNKNOWN |
 | [2026-10-13 本机第 49 轮 W1-R1 新旧版本混跑 88f4c97a](2026-10-13-88f4c97a-r49-r1.md) | `88f4c97a`，工作区干净；W1-R1 的 `c5cca496` 加 Fabric 修复 | `upgrade-mix` 逐台替换（基线 `62c0b003`）PASS；整批替换（基线 `18a5e40cc^`）首跑 FAIL，暴露 gossip 层静默丢弃其他 `HELLO_VERSION` 的缺陷，修复后 PASS；kxed 全量 nextest 因 DESIGN 指标目录缺新 gauge FAIL，补上后 PASS；kxed-fabric、xtask、plugin-stack（pg）PASS；Session、Auth、Livecell 与 durable Event 混跑，完整 gate、release、verify-all 未运行，UNKNOWN |
 | [2026-10-13 本机第 49 轮 R 段 62c0b003 完整 gate](2026-10-13-62c0b003-r49-wave-r.md) | `62c0b003`，工作区干净；W1-R1 到 W1-R10 均未合入 | `cargo xtask gate` 全部步骤 PASS（逐步 `--only` 运行），nextest 6042 个 PASS；`--affected 900e6e553` 没有选中轮次；R 段故障场景与 release、verify-all、reliability 未运行，UNKNOWN |
