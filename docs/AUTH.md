@@ -115,7 +115,7 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 
 `Ws` 的上下文由 host 以 `AppCtx::on_connection` 构造，缺省每次检查先复查升级请求的身份，`Ws::revalidate_every` 设了间隔后间隔内不复查：本地到期时刻已过返回 401，带认证记录的身份经 `AuthPlugin` 发布的 `IdentityRevalidation` 以 `Initiator::Client` 调用 `record_activity`，记录已撤销、已登出或与身份不符返回 401，认证存储不可用返回 503 `authentication_unavailable`；经 `ws.app()` 交给辅助函数的 `&AppCtx` 是同一个连接上下文，判定相同。
 
-`require_role(role)` 与 `require_permission(permission)` 的结局：
+`require_role(role)` 与 `require_permission(permission)` 的结局如下，路由上的 `kxed::access::require_role` 与 `require_permission` layer 以同一判定回响应：
 
 - 缺少时返回 403 `forbidden`。
 - 没有身份时返回 401 `unauthorized`。
@@ -140,6 +140,7 @@ handler 在任何上下文上检查 primary guard 的身份：`AppCtx`、WebSock
 | `ctx.require_identity().await`、`require_identity_for(guard).await` | 是否已登录 | handler 只要求登录 | 认证 plugin 写入的身份 |
 | `ctx.require_role(role)`、`ctx.require_permission(permission)` | primary guard 身份的角色或权限 | handler 只判一项，缺少时 403 | guard 注册的 `GuardAccess` |
 | `ctx.grants()`、`ctx.grants_for(guard)` | 同上，一次取回 `Grants` | 同一请求判多项或按结果分支 | 同上 |
+| `kxed::access::require_role(role)`、`require_permission(permission)` layer | 同 `ctx.require_role`，结局相同 | 顶层、路由组或单条路由上 `.layer(..)`，解析请求体之前拒绝，未匹配的路径不经过它 | 同上 |
 | `AuthorizationService::authorize(identity, object, action)` | URL path 加大写 HTTP method 的策略 | handler 按业务对象授权，拒绝时 `?` 得到 403 | `AuthorizationPlugin` |
 | `AuthorizationService::allows(identity, object, action)` | 同上 | 按结果分支，拒绝为 `Ok(false)` | 同上 |
 | `AuthorizationPlugin` 中间件 | 同上，作用于每个非 public 请求 | 按路径统一保护，不写代码 | 同上 |

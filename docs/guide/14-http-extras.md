@@ -55,7 +55,8 @@ pub(crate) async fn announce(
             room,
             text: request.text,
         },
-    )?;
+    )
+    .await?;
     Ok(StatusCode::ACCEPTED)
 }
 

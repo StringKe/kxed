@@ -22,13 +22,14 @@ pub trait AppCtxPush {
         event: E,
     ) -> impl Future<Output = std::result::Result<bool, PushError>> + Send + 'static;
 
+    /// 投给加入 `topic` 的全部连接，写法与 `push`、`emit` 相同：`ctx.broadcast(topic, event).await?`。`.await` 时才投递，不等客户端确认。
     /// # Errors
     /// 只有没有任何目标接纳时返回 `BroadcastError::Rejected`；部分目标被拒时返回 `Ok`，被拒部分计入指标并写 warn。运维命令的进程里总是 `Rejected(Closed)`。
     fn broadcast<E: Event>(
         &self,
         topic: &str,
         event: E,
-    ) -> std::result::Result<(), kxed_presence::BroadcastError>;
+    ) -> impl Future<Output = std::result::Result<(), kxed_presence::BroadcastError>> + Send + 'static;
 }
 
 impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
@@ -44,8 +45,11 @@ impl<C: AsRef<AppCtx> + ?Sized> AppCtxPush for C {
         &self,
         topic: &str,
         event: E,
-    ) -> std::result::Result<(), kxed_presence::BroadcastError> {
-        broadcast_with_runtime(&delivering_runtime(self.as_ref())?, topic, &event)
+    ) -> impl Future<Output = std::result::Result<(), kxed_presence::BroadcastError>> + Send + 'static
+    {
+        let runtime = delivering_runtime(self.as_ref());
+        let topic = topic.to_owned();
+        async move { broadcast_with_runtime(&runtime?, &topic, &event) }
     }
 }
 

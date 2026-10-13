@@ -2,6 +2,7 @@ use super::error::{submit_error, EmitError};
 use super::key::{idempotency_key, keyed_event_id, next_event_id};
 use super::task::{input_limit, DurableEventDelivery, AFTER_COMMIT};
 use crate::AppCtx;
+use kxed_core::{execution_origin, ExecutionOrigin};
 use kxed_event::{durable_subscribers, encode_event, Bytes, Event, EventService};
 use kxed_fabric::Reject;
 use kxed_task::storage::{TaskStoreLocality, TaskStoreScope};
@@ -29,12 +30,16 @@ pub(super) fn prepare<E: Event>(
 
 /// 带 `.within` 时另加一条 `AFTER_COMMIT` 记录，缺省与 `every_process` 订阅者随事务提交后才派发；
 /// 不带 `.within` 且没有 durable 订阅者时不要求 Task 存储，也不碰 `TaskService`。
+/// `every_process` 订阅里一律拒绝发布，与事件有没有 durable 订阅者无关：否则别的模块加一个订阅者就让这里从正常变成失败。
 pub(super) fn publication<E: Event>(
     app: &AppCtx,
     event: &E,
     key: Option<&IdempotencyKey>,
     within: bool,
 ) -> Result<Publication, EmitError> {
+    if execution_origin() == ExecutionOrigin::EventHandler {
+        return Err(EmitError::Submit(TaskSubmitError::ForbiddenOrigin));
+    }
     let payload = encode_event(event, kxed_fabric::MAX_PAYLOAD).map_err(EmitError::Encode)?;
     let subscribers = durable_subscribers(E::NAME);
     if subscribers.is_empty() && !within {

@@ -3,7 +3,6 @@
 
 mod ledger;
 
-use super::access::Operator;
 use super::{ServerMessage, ServerMessageType};
 use kxed::prelude::*;
 use kxed::resident::ResidentRef;
@@ -155,7 +154,7 @@ impl NormalTask for SettleRoom {
             message_type: ServerMessageType::RoomSettled,
             text: format!("{} round {} +{}", self.room, self.round, self.amount),
         };
-        if let Err(error) = ctx.broadcast("lobby", event) {
+        if let Err(error) = ctx.broadcast("lobby", event).await {
             tracing::warn!(%error, room = %self.room, "settlement broadcast was rejected by every target");
         }
         Ok(())
@@ -167,7 +166,6 @@ impl NormalTask for SettleRoom {
     responses((status = 200, description = "Score accepted by the room Resident", body = String), (status = 400, description = "Invalid room id")),
 )]
 pub(super) async fn score(
-    _operator: Operator,
     ctx: AppCtx,
     Path(room): Path<String>,
     Json(request): Json<ScoreRequest>,
@@ -180,11 +178,7 @@ pub(super) async fn score(
     get, path = "/rooms/{room}", tag = "residents", params(("room" = String, Path, description = "Room Resident id")),
     responses((status = 200, description = "`round=<n> pending=<n> settled=<n> fence=<n>`", body = String), (status = 400, description = "Invalid room id")),
 )]
-pub(super) async fn snapshot(
-    _operator: Operator,
-    ctx: AppCtx,
-    Path(room): Path<String>,
-) -> Result<String, AppErr> {
+pub(super) async fn snapshot(ctx: AppCtx, Path(room): Path<String>) -> Result<String, AppErr> {
     let RoomSnapshot {
         round,
         pending,

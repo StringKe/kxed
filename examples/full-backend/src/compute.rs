@@ -1,4 +1,3 @@
-use super::access::Operator;
 use super::ClientMessage;
 use kxed::axum::http::{HeaderMap, HeaderName, HeaderValue};
 use kxed::http::extract::IdempotencyKeyHeader;
@@ -117,7 +116,6 @@ impl MapReduceTask for ComputeJob {
     ),
 )]
 pub(super) async fn compute_report(
-    _operator: Operator,
     key: Option<IdempotencyKeyHeader>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,

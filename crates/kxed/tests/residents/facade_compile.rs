@@ -98,7 +98,7 @@ async fn calculate(_ctx: &kxed::AppCtx, value: u32) -> Result<u32, AppErr> {
 async fn observe(_event: Notice) {}
 
 async fn index(ctx: AppCtx) -> Result<Json<&'static str>, AppErr> {
-    ctx.broadcast("compile", Notice { value: 1 })?;
+    ctx.broadcast("compile", Notice { value: 1 }).await?;
     Ok(Json("ok"))
 }
 
@@ -108,7 +108,7 @@ async fn socket(mut socket: Ws) -> Result<(), AppErr> {
     socket.send(Notice { value: 1 })?;
     socket.send_bytes(Bytes::new())?;
     if socket.recv().await?.is_some() {
-        socket.broadcast("compile", Notice { value: 2 })?;
+        socket.broadcast("compile", Notice { value: 2 }).await?;
     }
     socket.leave("compile")?;
     socket.unbind()?;

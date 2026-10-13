@@ -1,7 +1,6 @@
 //! Cron 控制面的 HTTP 表面。schedule id 由内容派生，因此同一份计划在任意进程上
 //! 创建都得到同一个 id；取消也可以由非创建者发起。
 
-use crate::access::Operator;
 use kxed::prelude::*;
 use kxed::task::{CronCancelOutcome, CronScheduleId};
 
@@ -32,10 +31,7 @@ impl NormalTask for CronTick {
 }
 
 #[utoipa::path(post, path = "/cron/tick", tag = "cron", responses((status = 200, body = ScheduleIdResponse)))]
-pub(super) async fn create_tick_schedule(
-    _operator: Operator,
-    ctx: AppCtx,
-) -> Result<Json<ScheduleIdResponse>, AppErr> {
+pub(super) async fn create_tick_schedule(ctx: AppCtx) -> Result<Json<ScheduleIdResponse>, AppErr> {
     let handle = ctx.schedule_cron(TICK_EXPRESSION, CronTick).await?;
     Ok(Json(ScheduleIdResponse { id: handle.id() }))
 }
@@ -46,7 +42,6 @@ pub(super) async fn create_tick_schedule(
     responses((status = 200, body = CronCancelResponse), (status = 400, description = "Malformed schedule id")),
 )]
 pub(super) async fn cancel_schedule(
-    _operator: Operator,
     Path(id): Path<CronScheduleId>,
     ctx: AppCtx,
 ) -> Result<Json<CronCancelResponse>, AppErr> {

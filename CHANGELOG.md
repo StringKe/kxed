@@ -224,6 +224,8 @@
 - `CronStore::cron_catalog` 不再有默认实现，返回 `Vec<StoredCronSchedule>`；`CronCatalog` 改为 `{ tasks, after, limit }`，删除 `CronCatalogPage`；`CronSchedulePage` 删除 `undeclared_listed`。Redis/Valkey 的 `cron list` 也列出声明已删除的遗留计划。见 [cron-catalog](docs/UPGRADING.md#cron-catalog)。
 - `auth prune` 删除 `--limit`，一次至多清 10000 条并输出 `pruned` 与 `more`。见 [auth-prune-limit](docs/UPGRADING.md#auth-prune-limit)。
 - `LoginOptions::default()` 的 abilities 由空表改为 `["*"]`，缺省签出的 token 带账户的全部角色与权限，与 Sanctum 的 `createToken` 相同；要最小权限的 token 显式写 `abilities: vec![]` 或列出权限；空 abilities 的 warn 随之删除。见 [auth-token-default-abilities](docs/UPGRADING.md#auth-token-default-abilities)。
+- `kxed::http::Router` 顶层新增 `layer(..)`，与组和单条路由同一规则：包住所在的整个范围，与书写位置无关，多个按书写顺序执行；写了顶层 `layer` 的路由表里登记 WebSocket 路由或没有 HTTP 路由时启动失败，与组相同；加全局中间件不再用 `map_axum`。`Router::route` 的第二个参数改为 `impl IntoMethodRoute`，传入 axum `MethodRouter` 时报 E0277 并写出改法。见 [router-layer](docs/UPGRADING.md#router-layer)。
+- `broadcast(topic, event)` 在全部上下文上改为返回 future，与 `emit`、`push` 一样写 `.await?`；`#[on(E, every_process)]` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(ForbiddenOrigin)`（500 `task_forbidden_origin`），不再取决于事件有没有 durable 订阅者。见 [event-publishing](docs/UPGRADING.md#event-publishing)。
 
 ### 新增
 
@@ -429,6 +431,7 @@
 - `kxed_session_sweep_failures_total` 与 `SessionMetrics::sweep_failures()`：进程内 `SqlSessionStore` 过期行清理失败的累计次数，含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的 store。
 - 示例 fly-tenant、plugin-stack、search 与 resident-sql 的迁移实现了 `down`，`migrate down` 在这些示例上可用。
 - Session：`SessionKey`（cookie 里 session id 的 SHA-256 摘要，64 位小写十六进制）与 `ParseSessionKeyError`，facade `kxed::plugins::session` 同名再导出。
+- `kxed::access::require_role(role)` 与 `require_permission(permission)` 返回 tower layer，写在顶层、路由组或单条路由的 `.layer(..)` 上，判定与 `ctx.require_role` 相同（401、403、503），在解析请求体之前拒绝；prelude 同样导出；full-backend 示例用它替换手写的 `Operator` 提取器。
 
 ### 变更
 
@@ -555,6 +558,7 @@
 - 带 `layer` 但没有路由的组报 `route group <prefix> has a layer but no routes; add routes to the group or remove the layer`，不再借用 axum 的原话。
 - `TaskService::lookup`、`lookup_schedule` 与 `trigger_cron` 同样收 id 或它的文本（`impl IntoTaskId` / `impl IntoCronScheduleId`），文本不合法返回 `InvalidId`，与 `requeue_dead`、`purge_dead`、`inspect_any` 一致；`DeadLetterQuery` 实现 `Deserialize`，运维路由直接用 `Query<DeadLetterQuery>`。
 - `cron list --task` 与 `cron run <task>/<name>` 接受声明已删除的 Task 存下的名字；`--task <声明名或别名>` 也列出按别名存下的计划，task 列写主名；`cron run` 的裸计划名只在有声明的计划里找；`TaskService::cron_schedules_named` 同样读到别名下的计划。
+- full-backend 公开演示密钥的回环守卫覆盖业务 TCP 与 UDP 的缺省地址和具名监听。
 
 ### 修复
 

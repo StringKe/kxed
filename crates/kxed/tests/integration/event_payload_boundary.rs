@@ -117,13 +117,15 @@ async fn event_body_boundaries_are_enforced_before_fanout_for_emit_push_and_broa
     );
     assert_no_frame(&mut stream).await;
 
-    app.broadcast(TOPIC, exact).expect("64KiB Event broadcast");
+    app.broadcast(TOPIC, exact)
+        .await
+        .expect("64KiB Event broadcast");
     assert_eq!(
         read_frame(&mut stream).await.len(),
         kxed::limits::MAX_TCP_PAYLOAD
     );
     assert_eq!(
-        app.broadcast(TOPIC, oversized),
+        app.broadcast(TOPIC, oversized).await,
         Err(BroadcastError::Rejected(Reject::TooLarge))
     );
     assert_no_frame(&mut stream).await;

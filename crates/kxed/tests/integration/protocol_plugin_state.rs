@@ -58,7 +58,7 @@ async fn udp(packet: Udp) -> Result<(), AppErr> {
             .push(Uid(Bytes::from_static(TCP_PEER)), relayed)
             .await?;
     } else if packet.bytes() == &Bytes::from_static(b"broadcast") {
-        packet.broadcast(TOPIC, relayed)?;
+        packet.broadcast(TOPIC, relayed).await?;
     }
     // 回复比入站数据报长，超出未绑定来源的反放大预算，先 bind 让来源成为已认证。
     packet.bind(Uid(Bytes::from_static(b"udp-client")))?;
@@ -142,7 +142,7 @@ async fn tcp_and_udp_handlers_read_plugin_state() {
     running.shutdown().await.expect("shutdown");
     let stale = UDP_CTX.get().expect("the UDP handler ran").clone();
     assert_eq!(
-        stale.broadcast(TOPIC, expected),
+        stale.broadcast(TOPIC, expected).await,
         Err(BroadcastError::Rejected(Reject::Closed))
     );
 }

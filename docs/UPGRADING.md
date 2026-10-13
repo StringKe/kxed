@@ -14,11 +14,11 @@
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[migrate-command-refusals](#migrate-command-refusals)、[fly-admin-name-rules](#fly-admin-name-rules)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report) |
-| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
+| HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods)、[router-layer](#router-layer) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[cron-list-paged](#cron-list-paged)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[dead-letter-replay-interrupted](#dead-letter-replay-interrupted)、[cron-catalog](#cron-catalog)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
-| Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit) |
+| Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)、[event-publishing](#event-publishing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
 | Presence | [topic-members-busy](#topic-members-busy) |
@@ -738,7 +738,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 
 引入提交：`71c66df6`（2026-10-06）、`da6d8008`（2026-10-07）、`e5eee870`（2026-10-08）、`977d90d9`（2026-10-09）、`afec546e`（2026-10-09）、`8dcb6060`（2026-10-09）、`e02bd4b7`（2026-10-10）、`48868307`（2026-10-10）、`2e64f699`（2026-10-10）
 
-本节是 Event 发布的全部变化，按现行写法给出改法，不必逐个提交迁移。现行合同：发布只有一个入口 `ctx.emit(event)`，返回实现 `Future` 的 `Emit<'_, E>`，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条名为 `kxed.event.durable` 的持久 Task，缺省与 `every_process` 订阅者普通投递。不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行，没有 durable 订阅者的事件也一样，并总要求 SQL Task 存储。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化见 [Event 教程](guide/07-events.md#durable-订阅)。
+本节是上列提交里 Event 发布的变化，按当时的写法给出改法，不必逐个提交迁移；之后 `broadcast` 改为 future、`every_process` 订阅里的 emit 一律拒绝，见 [event-publishing](#event-publishing)。发布只有一个入口 `ctx.emit(event)`，返回实现 `Future` 的 `Emit<'_, E>`，可链式 `.key(k)`、`.maybe_key(..)`、`.within(&txn)`，`.await` 后按订阅者种类投递：每个 `#[on(E, durable)]` 订阅者各接纳一条名为 `kxed.event.durable` 的持久 Task，缺省与 `every_process` 订阅者普通投递。不带 `.within` 立即派发；带 `.within(&txn)` 时全部订阅者在事务提交后才执行，回滚则一个都不执行，没有 durable 订阅者的事件也一样，并总要求 SQL Task 存储。不带 `.within` 且没有 durable 订阅者时不要求 Task 存储。给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化见 [Event 教程](guide/07-events.md#durable-订阅)。
 
 旧 rev 上的写法与改法：
 
@@ -755,7 +755,7 @@ let schedule = CronSchedule::parse("0 0 9 * * MON-FRI *")?;
 | 带 `.within` 时缺省与 `every_process` 订阅者在 `.await` 时就派发，事务回滚后也已执行；没有 durable 订阅者时 `.within` 不起作用 | 全部订阅者在提交后执行；`.within` 总要求 SQL Task 存储，Redis、显式内存模式或没有打开的存储返回 500 `event_transaction_unsupported` |
 | `use kxed::event::EventService`、`EventMetricsSnapshot` | facade 不再导出；读 Event 指标走 `/metrics`，自定义 assembly 直接依赖 `kxed-event` |
 
-`.within` 的事务里除每个 durable 订阅者一条记录外，另写一条提交后派发缺省与 `every_process` 订阅者的 `kxed.event.durable` 记录；它没有一方接纳时以 `event_committed_not_accepted`（`NotExecuted`）退避重试，用尽后进死信。旧版本进程也会领取这条记录，按 `HandlerMissing` 失败并消耗重试次数，新旧版本混跑期间带 `.within` 的发布因此可能进死信、缺省与 `every_process` 订阅者不执行：升级完成后用 `TaskService::requeue_dead` 重新入队，或在升级窗口内先不写 `.within`。事务内某条记录接纳失败时错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已写的记录一起撤销。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。key 的合法性在 `.await` 时判定，非法时返回 `EmitError::Submit(..)`。durable 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。`every_process` 订阅与由它 emit 触发的订阅里，发布有 durable 订阅者的事件或写 `.within` 返回 `EmitError::Submit(ForbiddenOrigin)`。同一事件既调用旧的普通 emit 又调用 `emit_durable` 的发布方只留一个 `ctx.emit`，否则缺省订阅者执行两次。fanout 不为 durable 订阅者建队列，`kxed_event::EventService` 新增 `accept_traced`；任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明，存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储（见 [task-storage-open](#task-storage-open)）。
+`.within` 的事务里除每个 durable 订阅者一条记录外，另写一条提交后派发缺省与 `every_process` 订阅者的 `kxed.event.durable` 记录；它没有一方接纳时以 `event_committed_not_accepted`（`NotExecuted`）退避重试，用尽后进死信。旧版本进程也会领取这条记录，按 `HandlerMissing` 失败并消耗重试次数，新旧版本混跑期间带 `.within` 的发布因此可能进死信、缺省与 `every_process` 订阅者不执行：升级完成后用 `TaskService::requeue_dead` 重新入队，或在升级窗口内先不写 `.within`。事务内某条记录接纳失败时错误保留单条 `Submit` 的分类，不报 `PartiallyAdmitted`，调用方回滚事务后已写的记录一起撤销。`.within` 只收 `&sea_orm::DatabaseTransaction`，传连接池或普通连接编译失败。key 的合法性在 `.await` 时判定，非法时返回 `EmitError::Submit(..)`。durable 订阅的首参可以是 `&AppCtx` 或 `&TaskCtx`，只有 durable 订阅能写 `&TaskCtx`。`every_process` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(ForbiddenOrigin)`，事件没有 durable 订阅者、不带 `.within` 时也一样（见 [event-publishing](#event-publishing)）。同一事件既调用旧的普通 emit 又调用 `emit_durable` 的发布方只留一个 `ctx.emit`，否则缺省订阅者执行两次。fanout 不为 durable 订阅者建队列，`kxed_event::EventService` 新增 `accept_traced`；任何链接 facade 的 binary 都带上 `kxed.event.durable` 这条 Task 声明，存在 durable 订阅者或其他 Task 声明，或 `tasks.storage.url` 指向缺省文件与内存 SQLite 以外的 SQL 库时，默认 assembly 打开 Task 存储（见 [task-storage-open](#task-storage-open)）。
 
 ```bash
 rg -n 'emit_durable|EmitDurable|AppCtxDurableEvents|durable_delivery_key|kxed::event::Event(Service|MetricsSnapshot)|\.emit\(|Err\(Reject::|Submit\(TooLarge\)' -g '*.rs'
@@ -4283,7 +4283,7 @@ impl Command for DisableUser {
 
 引入提交：`e6d4728c`（2026-10-12）
 
-`Router` 带作用域类型参数：顶层是 `Router`（即 `Router<TopLevel>`），`group` 的闭包拿到 `kxed::http::RouteGroup`（即 `Router<Grouped>`）。`layer` 只在 `RouteGroup` 上，`map_axum`、`merge_axum`、`fallback` 只在顶层；写错位置由启动错误变为编译错误。路径缺前导 `/` 的启动错误统一为 `path "users" must start with '/'`，组内带 `route group <prefix>:` 前缀，不再以 `conflicting HTTP route` 开头。
+`Router` 带作用域类型参数：顶层是 `Router`（即 `Router<TopLevel>`），`group` 的闭包拿到 `kxed::http::RouteGroup`（即 `Router<Grouped>`）。`layer` 只在 `RouteGroup` 上，`map_axum`、`merge_axum`、`fallback` 只在顶层；写错位置由启动错误变为编译错误。之后顶层也有了 `layer`，见 [router-layer](#router-layer)。路径缺前导 `/` 的启动错误统一为 `path "users" must start with '/'`，组内带 `route group <prefix>:` 前缀，不再以 `conflicting HTTP route` 开头。
 
 ```bash
 rg -n '\.layer\(|&mut Router' -g '*.rs'
@@ -5292,3 +5292,82 @@ let issued = sessions.issue_token(principal, options).await?;
 ```
 
 迁移：要最小权限 token 的调用方显式写 `abilities: vec![]` 或列出权限；为带上整个账户写的 `abilities: vec!["*".to_owned()]` 可以删掉；按 `token has no abilities` 配的日志告警删除。
+
+## router-layer
+
+引入提交：Unreleased
+
+顶层 `Router` 新增 `layer(..)`。中间件在顶层、组与单条路由上都写 `layer`：包住所在的整个范围，与写在哪一行无关，同一范围的多个 `layer` 按书写顺序执行，外层范围先执行；未匹配的请求、`fallback`、plugin 路由与 WebSocket 路由不经过它。与组相同，写了顶层 `layer` 的路由表里不能再登记 WebSocket 路由（含 `App::ws`），也不能没有 HTTP 路由，两者都是启动错误；同时要 WebSocket 与全局中间件时把 HTTP 路由和 `layer` 放进 `group("", ..)`。原来的 `map_axum(|routes| routes.layer(..))` 只包住调用时已登记的路由，换成顶层 `layer` 后写在任何位置都包住全部业务 HTTP 路由。`Router::route` 的第二个参数由 `MethodRoute` 改为 `impl IntoMethodRoute`（只有 `MethodRoute` 实现），传入 axum `MethodRouter` 的编译错误由 E0308 变为 E0277，note 写出改法。手写的按角色放行中间件换成 `kxed::access::require_role(..)` 或 `require_permission(..)`。
+
+```bash
+rg -n 'map_axum|from_fn\(|FromRequestParts'
+```
+
+改前：
+
+```rust
+async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
+    ctx.require_role("admin").await?;
+    Ok(next.run(request).await)
+}
+
+App::new().routes(|router| {
+    router
+        .route("/", get(index))
+        .group("/admin", |admin| {
+            admin.layer(from_fn(admins_only)).get("/users", users);
+        })
+        .map_axum(|routes| routes.layer(from_fn(no_store)));
+});
+```
+
+改后：
+
+```rust
+use kxed::access::require_role;
+
+App::new().routes(|router| {
+    router
+        .layer(from_fn(no_store))
+        .route("/", get(index))
+        .group("/admin", |admin| {
+            admin.layer(require_role("admin")).get("/users", users);
+        });
+});
+```
+
+## event-publishing
+
+引入提交：Unreleased
+
+`broadcast(topic, event)` 在 `AppCtx`、`Ws`、`Tcp`、`Udp`、`TaskCtx`、`ResidentCtx` 等全部上下文上改为返回 future，与 `emit`、`push` 同一写法 `.await?`，`.await` 时才投递，不等远端确认，结果仍是 `Result<(), BroadcastError>`。`ctx.broadcast(..)?;` 编译失败；`let _ = ctx.broadcast(..);` 能编译但不再投递（clippy 的 `let_underscore_future` 会指出），改成 `let _ = ctx.broadcast(..).await;`。
+
+`#[on(E, every_process)]` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(TaskSubmitError::ForbiddenOrigin)`（500 `task_forbidden_origin`），事件没有 durable 订阅者、不带 `.within` 时也一样。改法：由发出原事件的代码一并 emit；只为通知连接改用 `ctx.broadcast(..).await`；需要只执行一次时把订阅改成 `#[on(E)]` 或 `#[on(E, durable)]`。
+
+```bash
+rg -n '\.broadcast\(' -g '*.rs'
+rg -n 'every_process' -g '*.rs'
+```
+
+改前：
+
+```rust
+ctx.broadcast(&topic, event)?;
+
+#[on(CacheInvalidated, every_process)]
+async fn refresh(ctx: &AppCtx, event: CacheInvalidated) -> Result<(), AppErr> {
+    ctx.emit(Refreshed { key: event.key }).await?;
+    Ok(())
+}
+```
+
+改后：
+
+```rust
+ctx.broadcast(&topic, event).await?;
+
+#[on(CacheInvalidated, every_process)]
+async fn refresh(_event: CacheInvalidated) {
+    // 只做本进程内的事；需要通知其他订阅者时由发出 CacheInvalidated 的代码一并 emit Refreshed。
+}
+```

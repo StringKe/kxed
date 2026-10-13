@@ -54,6 +54,37 @@ fn local_demo_keys_refuse_a_non_loopback_websocket_bind() {
     assert!(error.to_string().contains("public demo keys"), "{error}");
 }
 
+/// 业务 TCP 与 UDP 也用这把公开密钥验签再 bind：协议缺省地址或具名监听绑到回环之外同样拒绝。
+#[test]
+fn local_demo_keys_refuse_non_loopback_tcp_and_udp_listeners() {
+    for (path, bind) in [
+        ("server.tcp.bind", "0.0.0.0:9443"),
+        ("server.udp.bind", "0.0.0.0:9444"),
+        ("server.tcp.listeners.main.bind", "0.0.0.0:9443"),
+        ("server.udp.listeners.main.bind", "[::]:9444"),
+    ] {
+        let repository = loader("local", "127.0.0.1:8080")
+            .unwrap()
+            .with_override(path, bind)
+            .unwrap()
+            .load()
+            .unwrap();
+        let error = access::local_keys_on_loopback(&repository)
+            .expect_err("a non-loopback business listener is refused");
+        assert!(
+            error.to_string().contains("public demo keys"),
+            "{path}: {error}"
+        );
+    }
+    let repository = loader("local", "127.0.0.1:8080")
+        .unwrap()
+        .with_override("server.tcp.listeners.main.bind", "127.0.0.1:9443")
+        .unwrap()
+        .load()
+        .unwrap();
+    assert!(access::local_keys_on_loopback(&repository).is_ok());
+}
+
 /// production 不带演示密钥，公网绑定照常放行，密钥是否注入由各 section 自己校验。
 #[test]
 fn other_environments_may_bind_beyond_loopback() {

@@ -231,7 +231,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
 | 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `cache`、`i18n`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxCache`（`ctx.cache()`）、`AppCtxI18n`、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`） |
-| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`StatusCode`，`Bytes` |
+| 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer），`StatusCode`，`Bytes` |
 
 匿名引入的 trait 只引入方法，trait 名字不进入用户命名空间；同名的 `CallFailure` derive 在宏命名空间里，`#[derive(CallFailure)]` 可以直接写。feature 下取句柄的方法在未注册对应 plugin 时返回 500 `state_missing`。表格由 `docs-check` 按 `crates/kxed/src/prelude.rs` 逐名核对。
 
@@ -318,7 +318,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 
 - `route` 与 `get`、`post` 等按路径登记的写法为 `conflicting HTTP route <path>: <axum 原因>`。
 - `map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 为 `conflicting axum router: <axum 原因>`。
-- `Router::group` 的登记错误为 `route group prefix <prefix> must be empty or start with '/' and not end with '/'`、`conflicting route group <prefix>: <axum 原因>`、`route group <prefix> panicked: <panic 原文>`、`route group <prefix> has a layer and WebSocket routes` 与 `route group <prefix> has a layer but no routes`。
+- `Router::group` 的登记错误为 `route group prefix <prefix> must be empty or start with '/' and not end with '/'`、`conflicting route group <prefix>: <axum 原因>`、`route group <prefix> panicked: <panic 原文>`、`route group <prefix> has a layer and WebSocket routes` 与 `route group <prefix> has a layer but no routes`；顶层对应的两条以 `Router::layer is written on the top level and WebSocket routes are registered there` 与 `Router::layer is written on the top level but no HTTP routes are registered` 开头。
 - 路径漏写前导 `/` 在顶层与组内都是 `path <path> must start with '/'`（组内前面带 `route group <prefix>:`）。
 - `App::routes` 闭包内其余 panic 返回 `App::routes panicked: <panic 原文>`。
 
@@ -543,7 +543,11 @@ N>1 的外部入口由 NGINX、Caddy、AWS Load Balancer、Kubernetes Service、
 
 ### 5.1 HTTP
 
-HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`any`、`group`、`layer`、`ws`、`ws_with_protocols`（WebSocket 路由，见第 5.2 节）、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。`group(prefix, |group| ..)` 的闭包拿到 `RouteGroup`（`Router<Grouped>`，顶层是缺省的 `Router<TopLevel>`），路径接在前缀之后，组内路由逐条进 `routes` 命令的路由表；`layer` 只在 `RouteGroup` 上，闭包返回后以 `route_layer` 套在整组的 HTTP 路由上，多个 `layer` 按书写顺序执行，中间件可以直接取 `AppCtx`；`map_axum`、`merge_axum`、`fallback` 只在顶层，两类写错位置都是编译错误；带 `layer` 的组里不能登记 WebSocket 路由。中间件通过 axum/tower 方式组合。
+HTTP 表面直接复用 axum。`Router` 支持 `route`、`get`、`post`、`put`、`patch`、`delete`、`any`、`group`、`layer`、`ws`、`ws_with_protocols`（WebSocket 路由，见第 5.2 节）、`fallback`、`from_axum`、`into_axum`、`map_axum`、`merge_axum` 和 `nest_axum`；`Router::into_axum` 返回 `Result<kxed::axum::Router, String>`。`group(prefix, |group| ..)` 的闭包拿到 `RouteGroup`（`Router<Grouped>`，顶层是缺省的 `Router<TopLevel>`），路径接在前缀之后，组内路由逐条进 `routes` 命令的路由表。
+
+中间件在顶层、组与单条路由上都写 `layer`，规则只有一条：包住所在的整个范围，与书写位置无关，同一范围的多个 `layer` 按书写顺序执行，外层范围先执行；都以 `route_layer` 语义套上，未匹配的请求与 `fallback` 不经过它，中间件可以直接取 `AppCtx`。组的 `layer` 在闭包返回后套在整组的 HTTP 路由上；顶层的 `layer` 在运行时组装（与 `into_axum`）时套在全部业务 HTTP 路由上，含 `map_axum`、`merge_axum`、`nest_axum` 合入的路由，不含静态目录、WebSocket 路由与 plugin 路由。
+
+`map_axum`、`merge_axum`、`fallback` 改写整张 axum graph，只在顶层，写进组里是编译错误；写了 `layer` 的范围里不能登记 WebSocket 路由，没有 HTTP 路由的范围不能写 `layer`，顶层与组同一条规则，都是启动错误；同时要 WebSocket 与全局中间件时把 HTTP 路由和 `layer` 放进 `group("", ..)`。`route` 的第二个参数是 `impl IntoMethodRoute`，只有 `MethodRoute` 实现它，传入 axum `MethodRouter` 时编译报错写出改法。按角色或权限保护路由用 `kxed::access::require_role(role)` 与 `require_permission(permission)` 这两个 layer，判定与 `ctx.require_role` 相同。
 
 `MethodRoute::layer` 与组的 `layer` 同一语义：包住这条路由的全部方法，与写在链上的位置无关，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x`；多个 `layer` 按书写顺序执行；未登记的方法不经过它，405 不变。`any(..)` 与 `MethodRoute::from_axum(..)` 的路由没有方法表，中间件包住整条路由。
 
@@ -1313,7 +1317,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 记录从未存在、已回收或类型不符 | 404 | `task_not_found` |
 | 结果已过保留期，记录仍在宽限期内 | 410 | `task_result_expired` |
 | 存储内部错误、代码里写死的配置违规 | 500，响应体固定 `internal error`，原文只写日志 | `task_internal` |
-| `#[on(E, every_process)]` 订阅里提交 Task 或建 Cron 计划（`ForbiddenOrigin`，第 7.9 节） | 500，文案指向 `#[on(E, durable)]` 与发出 Event 的一侧 | `task_forbidden_origin` |
+| `#[on(E, every_process)]` 订阅里提交 Task、建 Cron 计划或 `ctx.emit`（`ForbiddenOrigin`，第 7.9 节） | 500，文案指向 `#[on(E, durable)]` 与发出 Event 的一侧 | `task_forbidden_origin` |
 | `.within(&txn)` 遇到 Redis 存储或显式内存模式（`TransactionUnsupported`，第 7.4 节） | 500，文案写出去掉 `.within(..)` 或把 `tasks.storage.url` 指到事务所在的库 | `task_transaction_unsupported` |
 | `.within(&txn)` 的事务不在 Task 存储所在的库上（`TransactionWrongDatabase`，第 7.4 节） | 500，文案写明事务所在库不是 `tasks.storage.url` 指向的库 | `task_transaction_wrong_database` |
 | Map 图已关闭，追加可能已提交（child 按键与序号幂等，map 重放得到同一批记录） | 504 | `task_map_closed` |
@@ -1416,7 +1420,7 @@ Event payload 用 CBOR 编码，`#[serde(flatten)]`、`serde_json::Value` 等 se
 | `#[on(E, every_process)]` | `EveryProcess` | 每个活进程各一次，N 个进程执行 N 次，at-most-once；带 `.within` 时同上 | 进本机 queue，并经 `KIND_EVENT` 发给每个活进程 |
 | `#[on(E, durable)]` | `Durable` | 每个订阅者至少一次，经持久 Task 执行 | 每个订阅者接纳一条持久 Task（见「持久订阅」） |
 
-一次 `ctx.emit` 让每类订阅者各按自己的方式收到；给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化（`every_process` 订阅里发布返回 `ForbiddenOrigin`、要求 Task 存储、载荷上限收紧到 Task 输入上限、其余订阅者满载不再返回 `Busy`）见 [Event 教程的 durable 订阅](guide/07-events.md#durable-订阅)。不带 `.within` 且没有 durable 订阅者的发布不要求 Task 存储，也不碰 `TaskService`。facade 只导出 `ctx.emit` 这一个入口；直接依赖 `kxed-event` 的 capability 层 `EventService::emit` 与 `kxed_event::AppCtxEvents::emit` 只投递前两类，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total{name}` 并按事件限频写 warn；应用经 `kxed::prelude` 发布不会走到这条路径。
+一次 `ctx.emit` 让每类订阅者各按自己的方式收到；给已上线的事件新增 durable 订阅者时发布写法不用改，发布结果的变化（要求 Task 存储、载荷上限收紧到 Task 输入上限、其余订阅者满载不再返回 `Busy`）见 [Event 教程的 durable 订阅](guide/07-events.md#durable-订阅)。不带 `.within` 且没有 durable 订阅者的发布不要求 Task 存储，也不碰 `TaskService`。facade 只导出 `ctx.emit` 这一个入口；直接依赖 `kxed-event` 的 capability 层 `EventService::emit` 与 `kxed_event::AppCtxEvents::emit` 只投递前两类，跳过 durable 订阅者时计 `kxed_event_durable_skipped_total{name}` 并按事件限频写 warn；应用经 `kxed::prelude` 发布不会走到这条路径。
 
 缺省订阅不接收跨进程帧，N=1 与 N>1 的副作用次数相同；某事件只有缺省订阅时 emit 不发跨进程帧。它同样是 at-most-once：emit 进程在派发前崩溃或订阅者队列满时这次执行丢失。它不用接收端 HRW 选进程，因为成员变化期间会出现 0 次或 2 次执行；也不经 Resident 路由，因为那样会引入 quorum 依赖。`every_process` 用于刷新各进程的本机 cache 与索引。旧关键字 `once` 编译失败并提示删掉它；`every_process` 与 `durable` 互斥；`name` 与 `aliases` 只能写在 durable 订阅上。
 
@@ -1529,11 +1533,11 @@ payload 的有界编码区分容量耗尽和无法编码：只有输出超过 bu
 
 `#[on(E, every_process)]` 订阅的 handler future 自身的 task-local scope 内禁止通过 `TaskService::submit` 或 `AppCtxTasks` 接纳 Task（包括 `schedule_cron`）；这些入口在该 scope 中同步返回 `TaskSubmitError::ForbiddenOrigin`（Cron 为 `CronScheduleError::ForbiddenOrigin`，code 都是 `task_forbidden_origin`，500、`Settled`），不编码 payload、不选择节点、不修改 queue。原因是 `every_process` 订阅在 N 个进程各执行一次，从里面提交会把一次 emit 放大成 N 条 Task。
 
-缺省订阅只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身就是一条持久 Task，两者不在这道闸门内，可以提交 Task、`schedule_cron` 和发布有 durable 订阅者的事件，例如 outbox 写法里的 durable 订阅者派生后续 Task；闸门内 `emit` 有 durable 订阅者的事件或带 `.within` 的发布返回 `EmitError::Submit(ForbiddenOrigin)`，其余订阅者也不执行。缺省订阅沿用发布方的来源：`every_process` 订阅里 `emit` 的事件已经在 N 个进程各发一次，它的缺省订阅也在闸门内执行，同样返回 `ForbiddenOrigin`。
+同一 scope 内 facade 的 `ctx.emit(..)` 一律在首次 poll 时返回 `EmitError::Submit(ForbiddenOrigin)`（500 `task_forbidden_origin`），不编码、不接纳任何投递记录、不投递任何订阅者，与事件有没有 durable 订阅者、带不带 `.within` 无关：判定若取决于别的模块是否声明了 durable 订阅者，新增一个订阅者就会让这里在运行时从正常变成失败。缺省订阅只在 emit 所在进程执行一次，`#[on(E, durable)]` 本身就是一条持久 Task，两者不在这道闸门内，可以提交 Task、`schedule_cron` 和发布事件，例如 outbox 写法里的 durable 订阅者派生后续 Task。capability 层 `kxed_event::AppCtxEvents::emit` 触发的缺省订阅沿用发布方的来源，在 `every_process` 订阅里发出时同样在闸门内。
 
 `every_process` 订阅内用 `tokio::spawn` 另起的 task 离开该 scope，框架不再拦截；需要从 Event 派生一次性全局 Task 时，去掉 `every_process` 或改用 `durable`，或由发出 Event 的业务路径直接 submit。
 
-这道闸门只覆盖 Task：`every_process` 订阅里调用 `ResidentRef::call`/`call_until`/`notify`、`AppCtxPush::push`/`broadcast` 或直接写库同样会被放大 N 次，框架不拦截，由业务保证幂等或改用缺省订阅、`durable`；`call_until`/`notify` 在 `every_process` 订阅（`ExecutionOrigin::EventHandler`）下会让 `kxed_resident_call_from_event_total` 加一，只用于让放大在指标上可见，不改变调用结果。
+这道闸门只覆盖 Task 与 `emit`：`every_process` 订阅里调用 `ResidentRef::call`/`call_until`/`notify`、`AppCtxPush::push`/`broadcast` 或直接写库同样会被放大 N 次，框架不拦截，由业务保证幂等或改用缺省订阅、`durable`；`call_until`/`notify` 在 `every_process` 订阅（`ExecutionOrigin::EventHandler`）下会让 `kxed_resident_call_from_event_total` 加一，只用于让放大在指标上可见，不改变调用结果。
 
 ### 7.10 载荷编码与兼容
 
@@ -1710,7 +1714,7 @@ Put 和 Evict 是增量传播。新 peer、新 generation 或对该 peer 的明�
 
 每个 topic 的连接 map 是 copy-on-write `Arc<HashMap<...>>`，broadcast 只 O(1) clone snapshot，不预扫描或复制 sink map；实际 enqueue 发现 Closed 后才在独立清理步骤通过 `Arc::make_mut` 更新。join 和 leave 使用相同 mutation 路径。
 
-`broadcast(topic, event)` 在本机 fan-out，并向每个活远程进程发送一帧，由目标进程对本机 topic 连接 fan-out。返回 `Result<(), kxed::presence::BroadcastError>`，判定与 `emit` 相同，只看投递对象有没有被拒：topic 在本机没有连接、也没有活远程进程时没有投递对象，返回 `Ok`；有投递对象而且全部被拒时返回 `Rejected(reject)`，分类、code 与状态码同内层 `Reject`，所以 `Rejected` 不表示房间没人，判断有没有成员用 `topic_members` 或 `is_online`；本机任一连接或任一远程进程已接纳时返回 `Ok`，其余路径被拒（本机连接队列满、wire 无法表示、远程 session 队列满或断连）不回滚、不报错，在源进程增加一次 `kxed_topic_partial_busy_total`，并按全进程每 10 秒一条写 warn（带 topic、被拒原因的 code 与已接纳数）。所以 HTTP handler 对 `broadcast` 直接写 `?`，一条慢连接不会让发布方失败。
+`broadcast(topic, event)` 在本机 fan-out，并向每个活远程进程发送一帧，由目标进程对本机 topic 连接 fan-out。它与 `push`、`emit` 一样返回 future，`.await` 时才投递，不等远端确认，结果是 `Result<(), kxed::presence::BroadcastError>`，判定与 `emit` 相同，只看投递对象有没有被拒：topic 在本机没有连接、也没有活远程进程时没有投递对象，返回 `Ok`；有投递对象而且全部被拒时返回 `Rejected(reject)`，分类、code 与状态码同内层 `Reject`，所以 `Rejected` 不表示房间没人，判断有没有成员用 `topic_members` 或 `is_online`；本机任一连接或任一远程进程已接纳时返回 `Ok`，其余路径被拒（本机连接队列满、wire 无法表示、远程 session 队列满或断连）不回滚、不报错，在源进程增加一次 `kxed_topic_partial_busy_total`，并按全进程每 10 秒一条写 warn（带 topic、被拒原因的 code 与已接纳数）。所以 HTTP handler 对 `broadcast` 直接写 `.await?`，一条慢连接不会让发布方失败。
 
 远程进程只要求有界发送路径接纳，它对本机连接的 fan-out 结果不回传源进程（见下文）。`broadcast` 一律使用 `KIND_BROADCAST_EVENT`；`KIND_BROADCAST` 只保留 facade 的 topic fan-out route，产品代码没有生产者。远程 AppMailbox 对这两个 kind 的 frame decode 和本机 fan-out 产生任意 Reject 时，都在该目标进程增加一次 `kxed_topic_partial_busy_total` 并写稳定 warn，不只统计 Busy。
 

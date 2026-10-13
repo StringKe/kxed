@@ -134,17 +134,18 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 |---|---|
 | 注册路由 | `route(path, get(h))`，或简写 `get`、`post`、`put`、`patch`、`delete(path, h)`；`route` 接受 prelude 的 `get`、`post` 等返回的 `MethodRoute`，它记下方法，`./app routes` 据此列出；交给原生 `kxed::axum::Router` 时写 `.into_axum()` |
 | 不限方法的路由，例如第三方回调 | `any(path, h)`；它也接收 GET，读 cookie 且有副作用的 handler 用 `post` 限定方法。几种方法共用一个 handler 写 `route(path, kxed::http::on(filter, h))` |
-| 现成的 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`；直接传给 `route` 是类型不符的编译错误，见 [排查表](troubleshooting.md) |
+| 现成的 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`；直接传给 `route` 编译不过，报错写出这个改法 |
 | WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
 | 一组路由共用前缀与中间件 | `group(prefix, \|group\| { .. })`，组内照常写 `route`、`get`、`post`，`group.layer(..)` 只包这一组，见 [路由分组与局部中间件](#路由分组与局部中间件) |
-| 全部业务路由的 tower 或 axum 中间件 | `map_axum(\|routes\| routes.layer(..))`，闭包拿到的是 `kxed::axum::Router`，`layer`、`route_layer`、`fallback` 都在它上面调用 |
+| 全部业务路由的 tower 或 axum 中间件 | `layer(..)`，包住全部业务 HTTP 路由，与写在哪一行无关 |
+| 改写整张 axum graph | `map_axum(\|routes\| ..)`，闭包拿到的是 `kxed::axum::Router`，`nest`、`merge`、`with_state` 等在它上面调用 |
 | 挂现成的 axum Router | `nest_axum(prefix, axum_router)`，`./app routes` 只列出一行挂载，不展开其下的路由 |
 | 合并现成的 axum 路由 | `merge_axum(axum_router)`，或在 `App` 上调用 `axum_router(axum_router)` |
 | 未匹配时的响应 | `fallback(handler)` |
 
 同一路径同一方法登记两次、同形路径的参数名不同（`/notes/{id}` 与 `/notes/{note}`）这类 axum 会 panic 的组合，不论用哪种写法都成为启动错误：`route`、`get`、`post` 等按路径登记的写法报 `conflicting HTTP route <path>: ..`，`map_axum`、`merge_axum`、`nest_axum`、`fallback` 与 `App::axum_router` 报 `conflicting axum router: ..`。`config check` 预检同样列出，检查项见 [配置手册](../CONFIGURATION.md#检查项)。
 
-axum 的 `layer` 只包住调用时已经注册的路由，所以 `map_axum` 写在路由之后；中间件只给一条或一组路由用时，写法见 [路由分组与局部中间件](#路由分组与局部中间件)。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)。
+中间件在全局、分组与单条路由上都写 `layer`，规则见 [路由分组与局部中间件](#路由分组与局部中间件)。`kxed::tower_http` 默认带 `trace`、`timeout`、`limit` 三组 layer。SSE、上传与静态文件见 [HTTP 扩展](14-http-extras.md)，TLS 与 HTTP/2 见 [TLS 与 gRPC](15-tls-grpc.md)。
 
 下面的写法把一组路由放到 `/admin` 下，并给全部业务路由的响应加 `Cache-Control: no-store`：
 
@@ -164,11 +165,11 @@ async fn no_store(request: Request, next: Next) -> Response {
 
 App::new().routes(|router| {
     router
+        .layer(from_fn(no_store))
         .route("/", get(index))
         .group("/admin", |admin| {
             admin.get("/stats", stats);
-        })
-        .map_axum(|routes| routes.layer(from_fn(no_store)));
+        });
 });
 ```
 
@@ -213,18 +214,12 @@ garde 的 derive 展开引用 `::garde`，打开这个 feature 的应用要另�
 
 ## 路由分组与局部中间件
 
-一组路由共用前缀与中间件时写 `group`。闭包拿到 `kxed::http::RouteGroup`，登记路由的方法与 `Router` 相同，路径接在前缀之后，`layer` 只包这一组。中间件照 handler 的写法取 `AppCtx`：
+一组路由共用前缀与中间件时写 `group`。闭包拿到 `kxed::http::RouteGroup`，登记路由的方法与 `Router` 相同，路径接在前缀之后，`layer` 只包这一组。按角色或权限放行写 `kxed::access::require_role(role)` 或 `require_permission(permission)`，判定与 handler 里的 `ctx.require_role(..).await?` 相同：没有登录 401，缺少角色或权限 403 `forbidden`，请求体解析之前就拒绝。其余中间件照 handler 的写法取 `AppCtx`：
 
 <!-- 不编译：片段，index、stats、users、export 与 no_store 由应用自己定义 -->
 ```rust,ignore
-use kxed::axum::extract::Request;
-use kxed::axum::middleware::{from_fn, Next};
-use kxed::axum::response::Response;
-
-async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
-    ctx.require_role("admin").await?;
-    Ok(next.run(request).await)
-}
+use kxed::access::require_role;
+use kxed::axum::middleware::from_fn;
 
 App::new().routes(|router| {
     router
@@ -232,24 +227,28 @@ App::new().routes(|router| {
         .route("/export", get(export).layer(from_fn(no_store)))
         .group("/admin", |admin| {
             admin
-                .layer(from_fn(admins_only))
+                .layer(require_role("admin"))
                 .get("/stats", stats)
                 .get("/users", users);
         });
 });
 ```
 
-`layer` 只在 `RouteGroup` 上，顶层的 `Router` 没有这个方法；`map_axum`、`merge_axum`、`fallback` 只在顶层。写错位置编译不过，rustc 的报错不带改法，首行与改法见[排查表](troubleshooting.md)。中间件按范围选写法，三种范围的顺序规则各不相同：
+中间件在三种范围上都写 `layer`，规则只有一条：`layer` 包住它所在的整个范围，与写在哪一行无关，同一范围的多个 `layer` 按书写顺序执行，外层范围的先执行。
 
-| 范围 | 写法 | 顺序规则 |
-|---|---|---|
-| 单条路由 | 中间件加在 `MethodRoute` 上：`get(h).layer(..)`，包住这条路由的全部方法，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x` | 多个 `layer` 按书写顺序执行 |
-| 一组路由 | `group(prefix, \|group\| { .. })` 里调用 `group.layer(..)`；只为共用中间件时前缀写 `""` | 与写在组内的位置无关，整组都经过；多个 `layer` 按书写顺序执行 |
-| 全部业务路由 | `map_axum(\|routes\| routes.layer(..))`，见 [路由与错误写法](#路由与错误写法) | 只包住调用时已经登记的路由，所以写在全部 `route` 之后；写在它后面的路由不经过这层，启动时没有提示 |
+| 范围 | 写法 |
+|---|---|
+| 全部业务路由 | 顶层 `router.layer(..)` |
+| 一组路由 | `group(prefix, \|group\| { .. })` 里调用 `group.layer(..)`；只为共用中间件时前缀写 `""` |
+| 单条路由 | 加在 `MethodRoute` 上：`get(h).layer(..)`，包住这条路由的全部方法，`get(a).layer(x).post(b)` 的 GET 与 POST 都经过 `x` |
+
+`map_axum`、`merge_axum`、`fallback` 改写整张 axum graph，只在顶层，写进组里编译不过。
 
 组内的路由按完整路径登记，`./app routes` 逐条列出方法与路径，组里的路径以 `/` 开头，`"/"` 就是前缀本身。组可以嵌套，外层的中间件也包住内层，多个 `layer` 按书写顺序执行。中间件拿到的 `request.uri()` 是完整路径；它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。
 
-组内的路由同样经过 Security 与 Auth 层，handler 照常写 `AppCtx`。中间件到不了 WebSocket 路由，所以带 `layer` 的组里不能写 `ws`，放行写在 WebSocket handler 里。现成的 axum Router 用 `nest_axum(prefix, ..)` 挂上，它在 `./app routes` 里只有一行挂载。写错的分组与路径冲突都是启动错误，清单见 [配置手册](../CONFIGURATION.md#检查项)。
+中间件到不了 WebSocket 路由、`fallback` 与 plugin 注册的路由：写了 `layer` 的范围里再登记 `ws` 是启动错误，顶层与组都一样；要同时有 WebSocket 与全局中间件时，把 HTTP 路由和 `layer` 放进 `group("", ..)`，`ws` 留在顶层，WebSocket 的放行写在 handler 里。写了 `layer` 却没有 HTTP 路由的范围也是启动错误。
+
+组内的路由同样经过 Security 与 Auth 层，handler 照常写 `AppCtx`。现成的 axum Router 用 `nest_axum(prefix, ..)` 挂上，它在 `./app routes` 里只有一行挂载。写错的分组与路径冲突都是启动错误，清单见 [配置手册](../CONFIGURATION.md#检查项)。
 
 ## 上下文的方法
 

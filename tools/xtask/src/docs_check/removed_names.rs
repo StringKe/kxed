@@ -108,7 +108,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ("command::erased_run", "kxed_core::command::erased_entry"),
     (
         "Router::layer wraps the routes",
-        "RouteGroup::layer; a top-level call does not compile",
+        "Router::layer wraps every route in its scope, wherever it is written",
     ),
     (
         "NavigationDecisionFuture",

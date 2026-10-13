@@ -128,8 +128,10 @@ async fn same_type_names_with_an_explicit_name_keep_distinct_names_and_wire_kind
     );
 
     app.broadcast(TOPIC, first::Same { first: 31 })
+        .await
         .expect("broadcast first");
     app.broadcast(TOPIC, second::Same { second: 32 })
+        .await
         .expect("broadcast second");
     assert_wire(next_json(&mut socket).await, "Same", json!({ "first": 31 }));
     assert_wire(

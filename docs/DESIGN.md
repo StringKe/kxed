@@ -78,7 +78,8 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 
 - `route`、`get`、`post` 直接映射 axum routing。
 - `from_axum` 与 `into_axum` 允许完整接入已有 Router。
-- `map_axum` 支持 layer 等任意 `axum::Router -> axum::Router` 变换。
+- `map_axum` 支持任意 `axum::Router -> axum::Router` 变换。
+- `layer` 在顶层、组与单条路由上同一语义：先记下，到范围封口时（组的闭包返回、顶层在运行时组装）再以 `route_layer` 套上，所以与书写位置无关。axum 的 `layer` 只包住调用时已登记的路由，直接暴露它会让写早了的鉴权中间件静默漏掉后来的路由。
 - `group(prefix, |router| ..)` 是一组路由共用前缀与中间件的原生写法：子路由带完整路径进路由表，`routes` 命令逐条列出；`nest_axum` 保留给现成的 axum Router，只登记一行 mount。
 - `merge_axum`、`nest_axum` 和 `fallback` 保留 axum 组合能力。
 - `ws` 保存路径和 typed handler，在启动时挂到共享或独立 listener。
@@ -286,7 +287,7 @@ wire 与存储按声明的 `name` 派生的 64 位键（`kxed_core::key_of`）�
 
 订阅者的名字与 `aliases` 在 binary 内必须唯一，因为它们是持久记录认领 handler 的依据；宏另登记一条 `DurableOnName`，让补 `name`、改名前写下的记录都能接回，规则见 [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名)。找不到订阅者的记录按投递的退避重试，滚动升级期另一个版本的进程还可能认领它；次数用完才进死信，补上别名后用 `requeue_dead` 接回。
 
-`every_process` 订阅的 subscriber bridge 完整 future 在 Tokio task-local Event handler scope 中 poll；`durable` 订阅只执行一次，在 `Application` 来源下执行，不进这个 scope；缺省订阅沿用 emit 方的来源，随投递一起排队，所以 `every_process` 订阅里 emit 触发的缺省订阅仍在 scope 内，其余在 `Application` 下执行。`TaskService::submit` 在读取 Runtime、编码 payload 或选择节点前检查该 scope；命中时，`AppCtxTasks` 的提交方法也经同一入口同步返回 `TaskSubmitError::ForbiddenOrigin`。这样只拦住会按进程数放大的提交，outbox 写法的 durable 订阅者仍可派生 Task，同时不在正常 Task 热路径分配额外 payload。
+`every_process` 订阅的 subscriber bridge 完整 future 在 Tokio task-local Event handler scope 中 poll；`durable` 订阅只执行一次，在 `Application` 来源下执行，不进这个 scope；缺省订阅沿用 emit 方的来源，随投递一起排队，所以 `every_process` 订阅里 emit 触发的缺省订阅仍在 scope 内，其余在 `Application` 下执行。`TaskService::submit` 在读取 Runtime、编码 payload 或选择节点前检查该 scope；命中时，`AppCtxTasks` 的提交方法也经同一入口同步返回 `TaskSubmitError::ForbiddenOrigin`。这样只拦住会按进程数放大的提交，outbox 写法的 durable 订阅者仍可派生 Task，同时不在正常 Task 热路径分配额外 payload。facade 的 `ctx.emit` 在同一 scope 内首次 poll 即返回 `ForbiddenOrigin`，不看事件有没有 durable 订阅者：若按订阅者判定，别的模块新增一个 durable 订阅者就会让原本正常的发布在运行时变成 500。
 
 同一 Event 的客户端编码与服务端 emit 共享类型，但生命周期分开：
 

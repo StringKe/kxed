@@ -59,12 +59,15 @@ async fn a_revoked_token_ends_the_topic_stream_with_an_unauthorized_frame() {
     let text = tokio::time::timeout(EVENT_LIMIT, async {
         let mut text = String::new();
         loop {
-            let _ = running.app().broadcast(
-                "bulletins",
-                Bulletin {
-                    title: "news".into(),
-                },
-            );
+            let _ = running
+                .app()
+                .broadcast(
+                    "bulletins",
+                    Bulletin {
+                        title: "news".into(),
+                    },
+                )
+                .await;
             if let Ok(chunk) = tokio::time::timeout(READ_SLICE, response.chunk()).await {
                 match chunk.expect("read chunk") {
                     Some(chunk) => text.push_str(&String::from_utf8_lossy(&chunk)),
@@ -126,12 +129,15 @@ async fn server_pushed_events_do_not_extend_the_idle_deadline() {
     let text = tokio::time::timeout(EVENT_LIMIT, async {
         let mut text = String::new();
         loop {
-            let _ = running.app().broadcast(
-                "bulletins",
-                Bulletin {
-                    title: "news".into(),
-                },
-            );
+            let _ = running
+                .app()
+                .broadcast(
+                    "bulletins",
+                    Bulletin {
+                        title: "news".into(),
+                    },
+                )
+                .await;
             if let Ok(chunk) = tokio::time::timeout(READ_SLICE, response.chunk()).await {
                 match chunk.expect("read chunk") {
                     Some(chunk) => text.push_str(&String::from_utf8_lossy(&chunk)),

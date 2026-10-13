@@ -26,6 +26,9 @@ pub(super) fn check_routes_and_listeners(
     if router.is_some_and(|router| kxed_core::claims_reserved_http_path(&router.inner)) {
         return Err("route conflict: /healthz, /readyz, and /metrics are reserved by kxed".into());
     }
+    if let Some(error) = router.and_then(Router::top_level_layer_error) {
+        return Err(error.into());
+    }
     tcp.check("tcp")?;
     udp.check("udp")?;
     // 每连接的读缓冲与 codec scratch 都按 max_frame_len 增长，且不占 outbound 字节预算；

@@ -101,7 +101,7 @@ impl Command for IsolationCall {
             "push" => {
                 ctx.push("someone", Notice).await?;
             }
-            "broadcast" => ctx.broadcast("site", Notice)?,
+            "broadcast" => ctx.broadcast("site", Notice).await?,
             "resident" => {
                 ctx.resident::<Room>("lobby").call(Enter).await?;
             }

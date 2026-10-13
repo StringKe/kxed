@@ -2,19 +2,19 @@
 //! 其余校验规则写成最高优先级 override：只挂载部分文件的配置目录也无法关闭保护。
 
 use kxed::access::{AccessError, Grants, GuardAccess};
-use kxed::axum::extract::FromRequestParts;
-use kxed::axum::http::request::Parts;
 use kxed::config::{ConfigError, ConfigRepository};
 use kxed::identity::Identity;
 use kxed::plugins::auth::jsonwebtoken::{decode, Algorithm, DecodingKey, Validation};
 use kxed::plugins::auth::AuthPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
 pub(super) const ISSUER: &str = "kxed-full-backend";
 pub(super) const AUDIENCE: &str = "kxed-full-backend";
 pub(super) const ROLE_CLAIM: &str = "role";
+/// 推送、广播、Task 与 Resident 入口由 `main.rs` 的路由组 `require_role(OPERATOR_ROLE)` 保护，请求体解析之前就拒绝；普通用户 token 只能绑定自己的 uid。
 pub(super) const OPERATOR_ROLE: &str = "operator";
 /// 未列出的路由按 `auth.default_policy = "required"` 要求 JWT，新增路由默认受保护。
 const PUBLIC_PATHS: [&str; 2] = ["/plugins", super::openapi::PATH];
@@ -38,7 +38,8 @@ pub(super) fn require_auth(mut loader: ConfigLoader) -> Result<ConfigLoader, Con
     Ok(loader)
 }
 
-/// local overlay 的 JWT 与 cookie 密钥公开在仓库里，任何人都能用它们伪造身份，HTTP 与独立的 WebSocket 监听都只允许绑在回环地址上。
+/// local overlay 的 JWT 与 cookie 密钥公开在仓库里，任何人都能用它们伪造身份；HTTP、WebSocket 与业务 TCP、UDP 都认这把 JWT 密钥，
+/// 所以全部对外监听都只允许绑在回环地址上。
 pub(super) fn local_keys_on_loopback(repository: &ConfigRepository) -> Result<(), ConfigError> {
     if repository.environment() != "local" {
         return Ok(());
@@ -47,13 +48,29 @@ pub(super) fn local_keys_on_loopback(repository: &ConfigRepository) -> Result<()
     if repository.contains("server.websocket.bind")? {
         binds.extend(repository.get::<Option<String>>("server.websocket.bind")?);
     }
+    for protocol in ["tcp", "udp"] {
+        let default = format!("server.{protocol}.bind");
+        if repository.contains(&default)? {
+            binds.push(repository.get(&default)?);
+        }
+        let named = format!("server.{protocol}.listeners");
+        if repository.contains(&named)? {
+            let listeners: BTreeMap<String, NamedBind> = repository.get(&named)?;
+            binds.extend(listeners.into_values().map(|listener| listener.bind));
+        }
+    }
     if binds.iter().map(String::as_str).all(loopback) {
         return Ok(());
     }
     Err(ConfigError::section(
         "auth",
-        "the local environment carries the repository's public demo keys; bind server.http.bind and server.websocket.bind to loopback or select KXED_ENV=production with injected keys",
+        "the local environment carries the repository's public demo keys; bind every listener (server.http.bind, server.websocket.bind, server.tcp.bind, server.udp.bind, server.tcp.listeners.<name>.bind and server.udp.listeners.<name>.bind) to loopback or select KXED_ENV=production with injected keys",
     ))
+}
+
+#[derive(Deserialize)]
+struct NamedBind {
+    bind: String,
 }
 
 fn loopback(bind: &str) -> bool {
@@ -90,18 +107,4 @@ pub(super) fn verified_subject(ctx: &impl AsRef<AppCtx>, token: &[u8]) -> Option
     validation.set_audience(&[AUDIENCE]);
     let claims = decode::<Claims>(token, &key, &validation).ok()?.claims;
     Some(claims.sub)
-}
-
-/// 推送、广播和 Task 入口要求 `operator` 角色，缺少时 403 `forbidden`；普通用户 token 只能绑定自己的 uid。
-/// 写成提取器放在参数首位，请求体解析之前就拒绝。
-pub(super) struct Operator;
-
-impl<S: Send + Sync> FromRequestParts<S> for Operator {
-    type Rejection = AppErr;
-
-    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
-        let ctx = AppCtx::from_request_parts(parts, state).await?;
-        ctx.require_role(OPERATOR_ROLE).await?;
-        Ok(Self)
-    }
 }

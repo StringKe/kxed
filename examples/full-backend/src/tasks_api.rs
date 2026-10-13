@@ -1,4 +1,3 @@
-use crate::access::Operator;
 use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::prelude::*;
 use kxed::task::{CancelOutcome, TaskId, TaskOutcome};
@@ -58,7 +57,6 @@ impl NormalTask for SleepTask {
     responses((status = 200, body = TaskIdResponse), (status = 400, description = "ms above 60000")),
 )]
 pub(super) async fn submit_sleep(
-    _operator: Operator,
     Query(query): Query<SleepQuery>,
     key: Option<IdempotencyKeyHeader>,
     ctx: AppCtx,
@@ -81,7 +79,6 @@ pub(super) async fn submit_sleep(
     responses((status = 200, body = StatusResponse), (status = 404, description = "Unknown task id")),
 )]
 pub(super) async fn task_status(
-    _operator: Operator,
     Path(id): Path<TaskId>,
     ctx: AppCtx,
 ) -> Result<Json<StatusResponse>, AppErr> {
@@ -100,7 +97,6 @@ pub(super) async fn task_status(
     responses((status = 200, body = OutcomeResponse), (status = 404, description = "Unknown task id")),
 )]
 pub(super) async fn task_result(
-    _operator: Operator,
     Path(id): Path<TaskId>,
     ctx: AppCtx,
 ) -> Result<Json<OutcomeResponse>, AppErr> {
@@ -124,7 +120,6 @@ pub(super) async fn task_result(
     responses((status = 200, body = CancelResponse), (status = 404, description = "Unknown task id")),
 )]
 pub(super) async fn cancel_task(
-    _operator: Operator,
     Path(id): Path<TaskId>,
     ctx: AppCtx,
 ) -> Result<Json<CancelResponse>, AppErr> {

@@ -106,8 +106,9 @@ fn emit_errors_classify_and_map_with_their_code() {
     let forbidden = EmitError::Submit(TaskSubmitError::ForbiddenOrigin);
     let message = forbidden.to_string();
     for fix in [
-        "emitted inside an #[on(E, every_process)]",
+        "inside an #[on(E, every_process)] subscriber, whatever subscribers the event has",
         "#[on(E)] or #[on(E, durable)]",
+        "ctx.broadcast(..)",
     ] {
         assert!(message.contains(fix), "{message}");
     }
@@ -115,6 +116,39 @@ fn emit_errors_classify_and_map_with_their_code() {
     let error = AppErr::from(forbidden);
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(error.code(), Some("task_forbidden_origin"));
+}
+
+#[crate::event]
+struct NoDurableSubscriber {
+    n: u64,
+}
+
+/// `every_process` 订阅里的发布一律拒绝，事件没有 durable 订阅者、也没有 Task 与 Event 服务时同样如此；订阅之外照常走发布路径。
+#[tokio::test]
+async fn an_emit_inside_every_process_is_refused_without_durable_subscribers() {
+    use super::AppCtxEvents;
+    use kxed_core::{within_execution_origin, ExecutionOrigin};
+
+    let app = kxed_core::AppCtx::new(kxed_core::plugin::AppState::default());
+    let refused = within_execution_origin(ExecutionOrigin::EventHandler, async {
+        app.emit(NoDurableSubscriber { n: 1 }).await
+    })
+    .await
+    .expect_err("every_process subscribers cannot emit");
+    assert!(
+        matches!(refused, EmitError::Submit(TaskSubmitError::ForbiddenOrigin)),
+        "{refused:?}"
+    );
+    assert_eq!(AppErr::from(refused).code(), Some("task_forbidden_origin"));
+
+    let outside = app
+        .emit(NoDurableSubscriber { n: 2 })
+        .await
+        .expect_err("no EventService is installed");
+    assert!(
+        matches!(outside, EmitError::Emit(Reject::Closed)),
+        "{outside:?}"
+    );
 }
 
 fn two_subscribers() -> Prepared {

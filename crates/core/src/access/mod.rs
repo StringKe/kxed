@@ -1,10 +1,14 @@
 //! 按 guard 取得身份的角色与权限，对应 sa-token 的 `StpInterface`。
 
+mod layer;
+#[cfg(test)]
+mod layer_tests;
 mod registry;
 mod revalidation;
 #[cfg(test)]
 mod tests;
 
+pub use layer::{require_permission, require_role, RequireAccess, RequireAccessService};
 pub use registry::{
     AccessError, AccessFailure, GuardAccess, GuardAccessRegistry, SharedGuardAccess,
 };

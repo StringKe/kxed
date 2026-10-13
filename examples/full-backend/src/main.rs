@@ -9,7 +9,7 @@ mod tasks_api;
 #[cfg(test)]
 mod tests;
 
-use access::Operator;
+use kxed::access::require_role;
 use kxed::net::{Tcp, TcpService, Udp, UdpService};
 use kxed::prelude::*;
 use kxed::tracing;
@@ -61,23 +61,25 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .version(env!("CARGO_PKG_VERSION"))
         .config(access::require_auth(loader)?)
         .routes(|router| {
-            router
-                .route("/", get(index))
-                .route("/audit", post(emit_audit))
-                .route("/compute", post(compute::compute_report))
-                .route("/jobs/{uid}", post(jobs::dispatch_report))
-                .route("/tasks/sleep", post(tasks_api::submit_sleep))
-                .route(
-                    "/tasks/{id}",
-                    get(tasks_api::task_status).delete(tasks_api::cancel_task),
-                )
-                .route("/tasks/{id}/result", get(tasks_api::task_result))
-                .route("/cron/tick", post(cron_api::create_tick_schedule))
-                .route("/cron/{id}", delete(cron_api::cancel_schedule))
-                .route("/rooms/{room}", get(rooms::snapshot))
-                .route("/rooms/{room}/score", post(rooms::score))
-                .route("/push/{uid}", post(push_to_user))
-                .route("/broadcast/{topic}", post(broadcast_to_topic));
+            router.route("/", get(index)).group("", |operator| {
+                operator
+                    .layer(require_role(access::OPERATOR_ROLE))
+                    .route("/audit", post(emit_audit))
+                    .route("/compute", post(compute::compute_report))
+                    .route("/jobs/{uid}", post(jobs::dispatch_report))
+                    .route("/tasks/sleep", post(tasks_api::submit_sleep))
+                    .route(
+                        "/tasks/{id}",
+                        get(tasks_api::task_status).delete(tasks_api::cancel_task),
+                    )
+                    .route("/tasks/{id}/result", get(tasks_api::task_result))
+                    .route("/cron/tick", post(cron_api::create_tick_schedule))
+                    .route("/cron/{id}", delete(cron_api::cancel_schedule))
+                    .route("/rooms/{room}", get(rooms::snapshot))
+                    .route("/rooms/{room}/score", post(rooms::score))
+                    .route("/push/{uid}", post(push_to_user))
+                    .route("/broadcast/{topic}", post(broadcast_to_topic));
+            });
         })
         .axum_router(openapi::router())
         .cron("0/30 * * * * *", jobs::CronHeartbeat)
@@ -97,7 +99,6 @@ async fn index() -> &'static str {
     responses((status = 200, description = "Event accepted for local subscribers", body = String)),
 )]
 async fn emit_audit(
-    _operator: Operator,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
 ) -> Result<&'static str, AppErr> {
@@ -117,7 +118,6 @@ async fn emit_audit(
     ),
 )]
 async fn push_to_user(
-    _operator: Operator,
     Path(user): Path<String>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
@@ -143,7 +143,6 @@ async fn push_to_user(
     responses((status = 200, description = "Broadcast accepted", body = String)),
 )]
 async fn broadcast_to_topic(
-    _operator: Operator,
     Path(topic): Path<String>,
     ctx: AppCtx,
     Json(message): Json<ClientMessage>,
@@ -152,7 +151,7 @@ async fn broadcast_to_topic(
         message_type: ServerMessageType::HttpBroadcast,
         text: message.text,
     };
-    ctx.broadcast(&topic, event)?;
+    ctx.broadcast(&topic, event).await?;
     Ok("accepted\n")
 }
 
@@ -169,7 +168,7 @@ async fn websocket(mut socket: Ws) -> Result<(), AppErr> {
             message_type: ServerMessageType::ChatPosted,
             text: message.text,
         };
-        if let Err(error) = socket.broadcast("lobby", event) {
+        if let Err(error) = socket.broadcast("lobby", event).await {
             tracing::warn!(%error, "lobby broadcast was rejected by every target");
         }
     }

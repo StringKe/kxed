@@ -36,7 +36,7 @@ KXED__AUTH__JWT__SECRET="${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}" \
   cargo run --locked -p kxed-example-full-backend
 ```
 
-这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，构建时经 `.dockerignore` 排除 local overlay，因此两把密钥都必须由部署注入。选中 `local` 环境而 `server.http.bind` 不是回环地址时，`access.rs` 经 `App::config_rule` 登记的判定让进程以配置错误拒绝启动（[预检](../../docs/CONFIGURATION.md#配置预检)执行同一判定），公开的演示密钥不会出现在对外端口上。
+这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，构建时经 `.dockerignore` 排除 local overlay，因此两把密钥都必须由部署注入。选中 `local` 环境而任一对外监听（`server.http.bind`、`server.websocket.bind`、业务 TCP 与 UDP 的 `server.tcp.bind`、`server.udp.bind`、`server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind`）不是回环地址时，`access.rs` 经 `App::config_rule` 登记的判定让进程以配置错误拒绝启动（[预检](../../docs/CONFIGURATION.md#配置预检)执行同一判定），公开的演示密钥不会出现在对外端口上。
 
 `cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
 
@@ -122,7 +122,7 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 
 ## 安全边界
 
-`access.rs` 安装 `AuthPlugin`，只接受用 `auth.jwt.secret` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。`with_access(ClaimRoles)` 把 `role` claim 作为角色，operator 入口的 `Operator` 提取器调用 `ctx.require_role("operator").await?`，缺少角色时返回 403 `forbidden`，写法与 [认证教程的角色与权限](../../docs/guide/13-auth.md#角色与权限) 相同。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 与 `/openapi.json` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
+`access.rs` 安装 `AuthPlugin`，只接受用 `auth.jwt.secret` 签名的 HS256 JWT：`iss` 与 `aud` 都是 `kxed-full-backend`，`exp` 必填，`sub` 是十进制正整数（默认 `audit.actor_id_type = bigint`），可选 claim `role`。`with_access(ClaimRoles)` 把 `role` claim 作为角色，`main.rs` 把 operator 入口放进一个路由组并写 `.layer(require_role("operator"))`，缺少角色时在解析请求体之前返回 403 `forbidden`，写法与 [认证教程的角色与权限](../../docs/guide/13-auth.md#角色与权限) 相同。JWT 校验参数与路径策略（`auth.default_policy = "required"`，只把 `/plugins` 与 `/openapi.json` 列为公开）以最高优先级的 override 写入，任何配置文件或环境变量都不能关闭它们；配置目录只挂载部分文件时同样生效。
 
 | 入口 | 无凭据 | 普通用户 token | `role=operator` token |
 | --- | --- | --- | --- |

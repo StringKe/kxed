@@ -44,7 +44,7 @@ impl Handles<RoomCall> for Room {
         match call {
             RoomCall::Tick => {
                 self.turn += 1;
-                let broadcast_ok = ctx.broadcast("kxed.tests.room", RoomTick).is_ok();
+                let broadcast_ok = ctx.broadcast("kxed.tests.room", RoomTick).await.is_ok();
                 Ok(RoomReply::Turn(self.turn, broadcast_ok))
             }
         }

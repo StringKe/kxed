@@ -118,7 +118,7 @@ async fn publish_kxed(mut ws: Ws) -> Result<(), AppErr> {
             sequence,
             payload: bytes.slice(12..),
         };
-        let status = match ws.broadcast(&topic(group), event) {
+        let status = match ws.broadcast(&topic(group), event).await {
             Ok(()) => 0_u8,
             Err(BroadcastError::Rejected(Reject::Busy)) => 1_u8,
             Err(other) => return Err(other.into()),

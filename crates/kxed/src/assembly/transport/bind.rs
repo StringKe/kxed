@@ -31,6 +31,7 @@ impl TransportPlugin {
             .router
             .take()
             .ok_or_else(|| PluginError::message("transport routes were already consumed"))?;
+        router.finish();
         // 静态挂载在 pipeline 之前进入应用 graph，与普通路由经过同一组 Security、Auth 层。
         router.inner = static_files::mount(router.inner, &self.serve.static_mounts)
             .map_err(PluginError::config)?;

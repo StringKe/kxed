@@ -19,7 +19,7 @@ pub enum TopLevel {}
 /// 组内路由表的标记，见 [`RouteGroup`]。
 pub enum Grouped {}
 
-/// [`Router::group`] 的闭包拿到的路由表。登记路由的方法与顶层相同，另有只属于组的 [`RouteGroup::layer`]；
+/// [`Router::group`] 的闭包拿到的路由表。登记路由与 [`Router::layer`] 的写法与顶层相同；
 /// `map_axum`、`merge_axum` 与 `fallback` 作用于整张路由表，只在顶层的 [`Router`] 上。
 pub type RouteGroup = Router<Grouped>;
 
@@ -73,7 +73,8 @@ impl<Scope> Router<Scope> {
         }
     }
 
-    /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带鉴权中间件的组因此拒绝登记 WebSocket。
+    /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带 layer 的组因此拒绝登记 WebSocket。
+    /// 顶层同一条规则，见 [`Router::top_level_layer_error`]。
     fn absorb(&mut self, group: RouteGroup) -> &mut Self {
         let label = group.label();
         let Router {
@@ -133,25 +134,12 @@ impl<Scope> Router<Scope> {
     }
 }
 
-impl Router<Grouped> {
-    /// 中间件套在这一组的全部 HTTP 路由上（含嵌套的组），与写在组内的位置无关，多个 `layer` 按书写顺序执行。
-    /// 它不在未匹配的请求上运行，鉴权类中间件不会把 404 改成 401。`from_fn` 中间件的参数里可以直接取 `AppCtx`：
+impl<Scope> Router<Scope> {
+    /// 中间件包住整个范围：组里是这一组的全部 HTTP 路由（含嵌套的组），顶层是全部业务 HTTP 路由，与写在哪一行无关，多个 `layer` 按书写顺序执行。
+    /// 顶层的先于组的执行；它不在未匹配的请求、`fallback` 与 plugin 注册的路由上运行，同一张表里登记了 WebSocket 路由或没有 HTTP 路由时启动失败。按角色放行用 [`crate::access::require_role`]，
+    /// `from_fn` 中间件的参数里可以直接取 `AppCtx`：
     /// ```
-    /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
-    /// use kxed::{AppCtx, AppErr};
-    ///
-    /// async fn admins_only(ctx: AppCtx, request: Request, next: Next) -> Result<Response, AppErr> {
-    ///     ctx.require_identity().await?;
-    ///     Ok(next.run(request).await)
-    /// }
-    ///
-    /// let mut router = kxed::http::Router::new();
-    /// router.group("/admin", |admin| {
-    ///     admin.layer(from_fn(admins_only)).get("/users", || async { "users" });
-    /// });
-    /// ```
-    /// 顶层的 [`Router`] 没有这个方法，包住全部路由用 `map_axum(|routes| routes.layer(..))`：
-    /// ```compile_fail
+    /// use kxed::access::require_role;
     /// use kxed::axum::{extract::Request, middleware::{from_fn, Next}, response::Response};
     ///
     /// async fn audit(request: Request, next: Next) -> Response {
@@ -159,7 +147,9 @@ impl Router<Grouped> {
     /// }
     ///
     /// let mut router = kxed::http::Router::new();
-    /// router.layer(from_fn(audit));
+    /// router.layer(from_fn(audit)).group("/admin", |admin| {
+    ///     admin.layer(require_role("admin")).get("/users", || async { "users" });
+    /// });
     /// ```
     pub fn layer<L>(&mut self, layer: L) -> &mut Self
     where

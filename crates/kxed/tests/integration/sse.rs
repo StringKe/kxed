@@ -97,6 +97,7 @@ async fn a_topic_stream_forwards_broadcasts() {
                 title: "durable events ship".into(),
             },
         )
+        .await
         .expect("broadcast");
     let text = read_until(&mut response, Some("durable events ship")).await;
     assert!(text.contains("data: {"), "{text}");
@@ -133,12 +134,15 @@ async fn a_slow_topic_reader_drops_frames_and_counts_them() {
     tokio::time::timeout(LIMIT, async {
         loop {
             for _ in 0..256 {
-                let _ = running.app().broadcast(
-                    "news",
-                    Headline {
-                        title: title.clone(),
-                    },
-                );
+                let _ = running
+                    .app()
+                    .broadcast(
+                        "news",
+                        Headline {
+                            title: title.clone(),
+                        },
+                    )
+                    .await;
             }
             let metrics = client()
                 .get(&metrics_url)

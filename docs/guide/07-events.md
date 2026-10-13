@@ -101,7 +101,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
-    if let Err(error) = ctx.broadcast(&topic, event) {
+    if let Err(error) = ctx.broadcast(&topic, event).await {
         kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every target");
     }
 }
@@ -176,23 +176,21 @@ Event 的名字同时是跨进程身份和 WebSocket 信封里的 `kind`，本�
 
 ## 订阅里能做什么
 
-`every_process` 订阅里只做本进程内的事，例如清本机缓存。缺省订阅和 durable 订阅里可以提交 Task、登记 Cron、调用 Resident 和发布有 durable 订阅者的事件。
+`every_process` 订阅里只做本进程内的事，例如清本机缓存。缺省订阅和 durable 订阅里可以提交 Task、登记 Cron、调用 Resident 和发布事件。
 
-`every_process` 订阅在每个进程各执行一次，在里面提交 Task 会让一次 emit 变成 N 个 Task，所以运行时返回 500 `task_forbidden_origin`；由它 emit 触发的订阅同样受限，在里面 emit 有 durable 订阅者的事件或写 `.within` 也返回这个错误。改法是去掉 `every_process`，或改用 `durable`。
+`every_process` 订阅在每个进程各执行一次，在里面提交 Task 或发布事件会让一次 emit 放大成 N 份，所以 `ctx.submit` 与 `ctx.emit` 在这里都返回 500 `task_forbidden_origin`，与事件有哪些订阅者无关，第一次运行就能看到。需要通知其他订阅者时由发出原事件的代码一并 emit；需要只执行一次时去掉 `every_process`，或改用 `durable`。
 
-一个事件能不能在 `every_process` 订阅里 emit，取决于别的模块有没有给它声明 durable 订阅者：订阅者 emit 哪些事件写在函数体里，编译期与预检都看不到这种组合，只在运行时报错，日志里的错误文本写明改法。所以 `every_process` 订阅里不 emit 业务事件，需要通知其他订阅者时由发出原事件的代码一并 emit。
-
-`resident`、`push`、`broadcast` 与不带 `.within` 地 emit 没有 durable 订阅者的事件在 `every_process` 订阅里不受限，但同样每个进程各执行一次。只该执行一次的副作用写在缺省订阅或 durable 订阅里。
+`resident`、`push`、`broadcast` 在 `every_process` 订阅里不受限，但同样每个进程各执行一次。只该执行一次的副作用写在缺省订阅或 durable 订阅里。
 
 ## emit、push 与 broadcast
 
-三个入口都发 `#[event]` 类型，投递对象和返回值不同：
+三个入口都发 `#[event]` 类型，写法相同，都是 `.await?`，`.await` 时才投递；投递对象和返回值不同：
 
-| 入口 | 投给谁 | 是否 `.await` | 返回 |
-|---|---|---|---|
-| `ctx.emit(event)` | 服务端的 `#[on]` 订阅者，不写连接 | 要 | `Result<(), EmitError>` |
-| `ctx.push(uid, event)` | 这个 uid 绑定的全部 WebSocket 连接 | 要 | `Result<bool, PushError>`，`Ok(false)` 是对方此刻离线 |
-| `ctx.broadcast(topic, event)` | 加入这个 topic 的全部 WebSocket 连接 | 不要，立即返回 | `Result<(), BroadcastError>` |
+| 入口 | 投给谁 | 返回 |
+|---|---|---|
+| `ctx.emit(event)` | 服务端的 `#[on]` 订阅者，不写连接 | `Result<(), EmitError>` |
+| `ctx.push(uid, event)` | 这个 uid 绑定的全部 WebSocket 连接 | `Result<bool, PushError>`，`Ok(false)` 是对方此刻离线 |
+| `ctx.broadcast(topic, event)` | 加入这个 topic 的全部 WebSocket 连接，不等确认 | `Result<(), BroadcastError>` |
 
 三者的错误经 `?` 都转成 `AppErr`。Livecell 页面的 `runtime.push(topic, effect)` 按 topic 投给页面，对应这里的 `broadcast`，不是按 uid 的 `push`。push 与 broadcast 的结局见 [WebSocket](03-websocket.md)。
 
@@ -220,7 +218,6 @@ ctx.emit(OrderPaid { order_id, .. }).key(format!("order:{order_id}")).await?;
 
 | 条件 | 新增 durable 订阅者之前 | 之后 |
 |---|---|---|
-| 在 `every_process` 订阅里 emit 它 | 正常投递 | 500 `task_forbidden_origin` |
 | Task 存储 | 不需要 | 按 `tasks.storage.url` 打开，多进程部署要指向共享库 |
 | 载荷上限 | Event 帧上限 | 每条投递记录要装进 Task 输入上限，装不下返回 413 |
 | 缺省与 `every_process` 订阅者全部满载 | 503 `busy` | 持久记录已接纳，返回 `Ok`，只计指标 |

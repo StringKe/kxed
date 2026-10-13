@@ -101,7 +101,7 @@ pub(crate) async fn chat(mut socket: Ws) -> Result<(), AppErr> {
 async fn fan_out(ctx: &AppCtx, event: ChatPosted) {
     kxed::metrics::counter!("chat_posts_fanned_out_total").increment(1);
     let topic = format!("room:{}", event.room);
-    if let Err(error) = ctx.broadcast(&topic, event) {
+    if let Err(error) = ctx.broadcast(&topic, event).await {
         kxed::tracing::warn!(%error, %topic, "room broadcast was rejected by every target");
     }
 }
@@ -176,23 +176,21 @@ An Event's name is both its cross-process identity and the `kind` in the WebSock
 
 ## What a subscriber may do
 
-An `every_process` subscriber only does work local to its process, such as clearing a local cache. Default and durable subscribers may submit Tasks, register Crons, call Residents and publish events that have durable subscribers.
+An `every_process` subscriber only does work local to its process, such as clearing a local cache. Default and durable subscribers may submit Tasks, register Crons, call Residents and publish events.
 
-An `every_process` subscriber runs once on every process, so submitting a Task inside it would turn one emit into N Tasks; at run time it returns 500 `task_forbidden_origin`, subscribers triggered by its emits are restricted the same way, and emitting an event that has durable subscribers, or writing `.within`, inside it returns the same error. The fix is to drop `every_process` or switch to `durable`.
+An `every_process` subscriber runs once on every process, so submitting a Task or publishing an event inside it would multiply one emit by N; `ctx.submit` and `ctx.emit` both return 500 `task_forbidden_origin` there, whatever subscribers the event has, so the first run shows it. When other subscribers must be told, the code that emitted the original event emits that one too; when the work must run once, drop `every_process` or switch to `durable`.
 
-Whether an `every_process` subscriber may emit an event depends on whether another module declares a durable subscriber for it: which events a subscriber emits is written in its body, so neither compilation nor the config check sees the combination, the error appears only at run time, and the error text in the log names the fix. So an `every_process` subscriber does not emit business events; when other subscribers must be told, the code that emitted the original event emits that one too.
-
-`resident`, `push`, `broadcast` and emitting events without durable subscribers and without `.within` are not restricted in an `every_process` subscriber, but they also run once on every process. Side effects that must happen once go into a default or durable subscriber.
+`resident`, `push` and `broadcast` are not restricted in an `every_process` subscriber, but they also run once on every process. Side effects that must happen once go into a default or durable subscriber.
 
 ## emit, push and broadcast
 
-All three send an `#[event]` type; they differ in whom they deliver to and what they return:
+All three send an `#[event]` type and are written the same way, `.await?`, delivering when awaited; they differ in whom they deliver to and what they return:
 
-| Entry | Delivers to | `.await` | Returns |
-|---|---|---|---|
-| `ctx.emit(event)` | the server-side `#[on]` subscribers, never a connection | yes | `Result<(), EmitError>` |
-| `ctx.push(uid, event)` | every WebSocket connection bound to the uid | yes | `Result<bool, PushError>`; `Ok(false)` means the user is offline right now |
-| `ctx.broadcast(topic, event)` | every WebSocket connection that joined the topic | no, returns at once | `Result<(), BroadcastError>` |
+| Entry | Delivers to | Returns |
+|---|---|---|
+| `ctx.emit(event)` | the server-side `#[on]` subscribers, never a connection | `Result<(), EmitError>` |
+| `ctx.push(uid, event)` | every WebSocket connection bound to the uid | `Result<bool, PushError>`; `Ok(false)` means the user is offline right now |
+| `ctx.broadcast(topic, event)` | every WebSocket connection that joined the topic, without waiting for acknowledgement | `Result<(), BroadcastError>` |
 
 All three errors become `AppErr` through `?`. A Livecell page's `runtime.push(topic, effect)` delivers to pages by topic, which matches `broadcast` here, not the per-uid `push`. The outcomes of push and broadcast are in [WebSocket](03-websocket.md).
 
@@ -220,7 +218,6 @@ After a durable subscriber is added to an event already in production, the publi
 
 | Condition | Before the durable subscriber | After |
 |---|---|---|
-| Emitting it inside an `every_process` subscriber | delivered normally | 500 `task_forbidden_origin` |
 | Task storage | not needed | opened from `tasks.storage.url`; a multi-process deployment must point it at a shared database |
 | Payload limit | the Event frame | every delivery record must fit the Task input limit, otherwise 413 |
 | Default and `every_process` subscribers all full | 503 `busy` | the durable records were accepted, so `Ok`, counted in metrics only |

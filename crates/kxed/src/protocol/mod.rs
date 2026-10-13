@@ -13,7 +13,9 @@ mod udp;
 mod write_timeout;
 mod ws;
 
-pub use methods::{any, delete, get, head, on, options, patch, post, put, MethodRoute};
+pub use methods::{
+    any, delete, get, head, on, options, patch, post, put, IntoMethodRoute, MethodRoute,
+};
 pub use router::{Grouped, RouteGroup, Router, TopLevel};
 pub use tcp::{Tcp, TcpService, MAX_TCP_PAYLOAD};
 pub use udp::{Udp, UdpService, MAX_UDP_PAYLOAD};
