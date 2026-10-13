@@ -11,6 +11,8 @@ mod app_slot;
 ))]
 mod auth_outage;
 mod channels;
+#[cfg(feature = "auth")]
+mod channels_revoke;
 mod codec_rejection;
 #[cfg(feature = "compression")]
 mod compression_responses;

@@ -1,4 +1,4 @@
-//! channels 协议的控制帧。控制帧带 `type` 字段，广播来的 Event 仍是 `{"kind","body"}` 信封，客户端按有无 `type` 区分。
+//! channels 协议的控制帧。控制帧带 `type` 字段，广播来的 Event 是 `{"kind","body","topic"}` 信封，客户端按有无 `type` 区分。
 
 use kxed_core::WsFrame;
 use serde::{Deserialize, Serialize};

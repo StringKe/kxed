@@ -235,7 +235,7 @@ App::new()
 - Rules recheck the identity, so subscribing again after the credential was revoked returns 401.
 - Each connection joins at most 256 topics; beyond that the subscription returns 429 `topic_limit`.
 
-All frames of `kxed::net::channels()` are JSON. Control frames carry a `type` field; Events keep the `{"kind":"<name>","body":{..}}` envelope without a topic, and the client dispatches them by `kind`:
+All frames of `kxed::net::channels()` are JSON. Control frames carry a `type` field; Events broadcast to a topic arrive in the `{"kind":"<name>","body":{..},"topic":"<topic>"}` envelope; the client dispatches them by `kind`, and the second argument of a listener carries the `topic`:
 
 | Direction | Frame |
 | --- | --- |
@@ -259,14 +259,18 @@ Topic broadcasts have no replay buffer and events sent while the client was disc
     onDenied: (topic, status, error) => console.warn(topic, status, error),
     onClosed: (code) => code === 4001 && location.assign("/login"),
   });
-  channels.subscribe("orders.42");
-  channels.on("OrderShipped", (body) => render(body));
+  channels.subscribe("orders.42").subscribe("orders.43");
+  channels.on("OrderShipped", (body, { topic }) => render(topic, body));
 </script>
 ```
 
 - After a disconnect it reconnects with full jitter: the wait is uniform between 0 and `min(30s, 0.5s × 2^n)`. After reconnecting it subscribes again with `resume: true`, and every subscription is authorized again.
 - Close codes 4001 (credential no longer valid) and 1008 (policy disconnect) do not reconnect and go to `onClosed`.
-- A subscription that gets 503 is retried later; other denials go to `onDenied`.
+- A subscription that gets 503 is retried with the same backoff, counted per topic and reset once the subscription succeeds; other denials go to `onDenied`.
+
+A channels connection that carries a login identity is registered by the framework under the primary guard's subject as its uid, so you do not `bind` it yourself: `ctx.push(uid, ..)` reaches it, and revoking all of that user's credentials or calling `disconnect_user` closes it at once, with `onClosed` receiving 4001. A stream from `Sse::from_topic` is registered the same way and ends with a `kxed.unauthorized` frame when revoked.
+
+Browsers attach cookies to a WebSocket handshake automatically, so channels authenticated by cookie need protection against cross-site connections: register `SecurityPlugin` and keep the default of `security.cors.enforce_websocket_origin`, which rejects upgrade requests started by a cross-site page. Without `SecurityPlugin`, check `Origin` yourself in addition to the channel rules, or authenticate with the `Authorization` header.
 
 ## Disconnecting a user
 
@@ -284,7 +288,7 @@ A business protocol authenticates before calling `bind`, after which this budget
 
 ## Event envelope and names
 
-An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the Event's `name`: the type name when none is written, `ChatPosted` here, or the value given in `#[event(name = "chat.posted")]`.
+An Event sent to a WebSocket client arrives in a fixed envelope: `{"kind":"<name>","body":{<fields>}}`. `kind` is the Event's `name`: the type name when none is written, `ChatPosted` here, or the value given in `#[event(name = "chat.posted")]`. An envelope delivered by `broadcast` ends with an extra `"topic":"<topic>"`; those from `send` and `push` do not have it.
 
 The same `name` is also the Event's identity when it is delivered across processes. When renaming the type of an Event that is already in production, write `name` to pin the old value; the rules are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 

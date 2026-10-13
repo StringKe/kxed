@@ -164,7 +164,7 @@ async fn subscriptions_follow_the_channel_rules() {
     let delivered = next_json(&mut socket).await;
     assert_eq!(
         delivered,
-        json!({"kind": "ChatLine", "body": {"text": "orders.42"}})
+        json!({"kind": "ChatLine", "body": {"text": "orders.42"}, "topic": "orders.42"})
     );
     running.shutdown().await.expect("shutdown");
 }
@@ -193,7 +193,7 @@ async fn a_broadcast_except_the_sender_reaches_only_the_others() {
         assert_eq!(next_text(&mut socket).await, "joined");
         sockets.push(socket);
     }
-    let said = |text: &str| json!({"kind": "ChatLine", "body": {"text": text}});
+    let said = |text: &str| json!({"kind": "ChatLine", "body": {"text": text}, "topic": "room"});
 
     say(&mut sockets[0], "first").await;
     for socket in &mut sockets[1..] {

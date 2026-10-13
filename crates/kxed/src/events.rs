@@ -220,6 +220,22 @@ pub(crate) fn fanout_local(
     fanout_connections(topics, topic, connections, frame, None).0
 }
 
+/// topic 广播给 WebSocket 成员的信封在末尾多带 `"topic"`，订阅了多个频道的客户端据此分辨来源。
+/// JSON 取不到时原帧照旧进入后面的 wire 校验，由它给出拒绝原因。
+fn with_topic(topic: &str, frame: ClientFrame) -> ClientFrame {
+    let ClientFrame::Event { codec, body, .. } = &frame else {
+        return frame;
+    };
+    let Ok(json) = event_json_bytes(&frame) else {
+        return frame;
+    };
+    let (Some(open), Ok(name)) = (json.strip_suffix(b"}"), serde_json::to_vec(topic)) else {
+        return frame;
+    };
+    let tagged = [open, b",\"topic\":", &name, b"}"].concat();
+    ClientFrame::event_with_websocket(*codec, body.clone(), tagged.into())
+}
+
 /// 返回本机 fan-out 的结局与 `try_send` 成功的 sink 数：有 sink 接纳时调用方按部分投递返回 `Ok` 并计数。
 fn fanout_connections(
     topics: &TopicFanout,
@@ -231,6 +247,11 @@ fn fanout_connections(
     let binary_wire_bytes = match validate_binary_frame(&frame) {
         Ok(bytes) => bytes,
         Err(reject) => return (Err(reject), 0),
+    };
+    let frame = if snapshot.has_websocket() {
+        with_topic(topic, frame)
+    } else {
+        frame
     };
     let websocket_wire_bytes = snapshot
         .has_websocket()

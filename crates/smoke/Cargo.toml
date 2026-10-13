@@ -18,7 +18,9 @@ kxed = { workspace = true, features = ["security"] }
 kxed-fabric = { workspace = true, features = ["testing"], optional = true }
 
 [dev-dependencies]
+futures-util = { workspace = true, default-features = true }
 kxed = { workspace = true, features = ["testing"] }
+tokio-tungstenite = { workspace = true, default-features = true }
 tempfile = { workspace = true, default-features = true }
 
 [lints]

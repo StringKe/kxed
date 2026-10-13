@@ -13,6 +13,7 @@
       this.options = options;
       this.topics = new Map();
       this.listeners = new Map();
+      this.retries = new Map();
       this.socket = null;
       this.attempt = 0;
       this.timer = null;
@@ -31,11 +32,13 @@
 
     unsubscribe(topic) {
       if (this.topics.delete(topic)) {
+        this.retries.delete(topic);
         this.send({ type: "unsubscribe", topic });
       }
       return this;
     }
 
+    // listener(body, envelope)：envelope.topic 是这条 Event 广播到的 topic。
     on(kind, listener) {
       if (!this.listeners.has(kind)) {
         this.listeners.set(kind, new Set());
@@ -90,6 +93,7 @@
     control(message) {
       const { type, topic } = message;
       if (type === "subscribed" || type === "resumed") {
+        this.retries.delete(topic);
         if (this.topics.has(topic)) {
           this.topics.set(topic, "subscribed");
         }
@@ -103,19 +107,23 @@
       }
     }
 
-    // 503 是规则暂时不可用，稍后重试同一订阅；其余拒绝是确定结论，交给应用处理。
+    // 503 是规则暂时不可用，按这个 topic 自己的次数退避后重试；其余拒绝是确定结论，交给应用处理。
+    // 连上之后 this.attempt 已归零，沿用它会让连续的 503 一直在 500ms 内重试。
     denied(topic, status, error) {
       if (!this.topics.has(topic)) {
         return;
       }
       if (status === 503) {
+        const attempt = this.retries.get(topic) ?? 0;
+        this.retries.set(topic, attempt + 1);
         setTimeout(() => {
           if (this.topics.get(topic) === "pending") {
             this.send({ type: "subscribe", topic, resume: this.reconnecting });
           }
-        }, this.delay());
+        }, this.delay(attempt));
         return;
       }
+      this.retries.delete(topic);
       this.topics.delete(topic);
       this.options.onDenied?.(topic, status, error);
     }
@@ -138,8 +146,8 @@
     }
 
     // full jitter：在 [0, 上限) 里均匀取值，同一时刻断开的大量客户端不会同时重连。
-    delay() {
-      const ceiling = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** this.attempt);
+    delay(attempt = this.attempt) {
+      const ceiling = Math.min(MAX_DELAY_MS, BASE_DELAY_MS * 2 ** attempt);
       return Math.floor(Math.random() * ceiling);
     }
 

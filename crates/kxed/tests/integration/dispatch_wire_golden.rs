@@ -46,6 +46,8 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (12, CBOR_REPLIES),
     // 13 的 AppErr 在 fields 之后多一个 violations 数组。
     (13, VIOLATIONS_REPLIES),
+    // 14 只加了 Presence 的 Disconnect 帧，dispatch 帧的字节不变。
+    (14, VIOLATIONS_REPLIES),
 ];
 
 const VIOLATIONS_REPLIES: &[(&str, &str)] = &[

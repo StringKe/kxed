@@ -3570,9 +3570,11 @@ dependencies = [
 name = "kxed-smoke"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
  "kxed",
  "kxed-fabric",
  "tempfile",
+ "tokio-tungstenite 0.30.0",
 ]
 
 [[package]]

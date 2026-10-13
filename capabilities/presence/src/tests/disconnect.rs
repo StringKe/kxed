@@ -82,6 +82,17 @@ async fn connections_on_a_non_owner_process_close_on_the_notice() {
         .bind_user(uid.clone(), b_presence.conns.alloc(), on_b.clone())
         .unwrap();
 
+    // B 的另一代发来的通知不执行：那一代的决定由它自己负责。
+    let stale = SyncFrame::Disconnect {
+        node: b_fabric.local_id().0,
+        generation: b_fabric.local_generation() + 1,
+        seq: 1,
+        uid: uid.clone(),
+        code: CloseReason::Unauthorized.code(),
+    };
+    a_presence.apply_sync_frame(stale).unwrap();
+    assert!(on_a.reasons().is_empty());
+
     assert_eq!(
         b_presence.disconnect_user(&uid, CloseReason::PolicyViolation),
         Ok(1)
@@ -102,26 +113,27 @@ async fn connections_on_a_non_owner_process_close_on_the_notice() {
     b_fabric.shutdown().await;
 }
 
+/// 刚入网的进程立刻撤销时，接收方可能还没观察到它；这条通知照常执行，发送方拿到的 `Ok` 才是真的。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_notice_from_a_departed_generation_closes_nothing() {
+async fn a_notice_from_a_process_not_yet_observed_still_closes() {
     let fabric = FabricHandle::local_only(CountingHandler::new()).await;
     let presence = PresenceRuntime::new(fabric.clone()).unwrap();
-    let uid = Uid(Bytes::from_static(b"stale-notice"));
+    let uid = Uid(Bytes::from_static(b"early-notice"));
     let sink = Closing::default();
     presence
         .bind_user(uid.clone(), presence.conns.alloc(), sink.clone())
         .unwrap();
 
-    let stale = SyncFrame::Disconnect {
+    let early = SyncFrame::Disconnect {
         node: 99,
         generation: 1,
         seq: 1,
         uid: uid.clone(),
         code: CloseReason::Unauthorized.code(),
     };
-    presence.apply_sync_frame(stale).unwrap();
+    presence.apply_sync_frame(early).unwrap();
 
-    assert!(sink.reasons().is_empty());
+    assert_eq!(sink.reasons(), vec![CloseReason::Unauthorized]);
     presence.shutdown().await.unwrap();
     fabric.shutdown().await;
 }

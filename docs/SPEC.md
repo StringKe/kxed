@@ -976,7 +976,13 @@ typed Event 在 WebSocket 上编码为 JSON text，`kind` 是 Event 的 `name`�
 {"kind":"TypeName","body":{}}
 ```
 
-最终 JSON text 必须不超过 65536 bytes，JSON escaping 和 envelope 字段都计入。
+经 topic 广播送达 WebSocket 与 `Sse::from_topic` 成员的信封在末尾多一个 `topic` 字段，`send` 与 `push` 的信封没有它：
+
+```json
+{"kind":"TypeName","body":{},"topic":"orders.42"}
+```
+
+最终 JSON text 必须不超过 65536 bytes，JSON escaping 和 envelope 字段（含 `topic`）都计入。
 
 当前 WebSocket 的 direct `send` 已知唯一 wire，只执行一次 bounded JSON serialization 和 UTF-8 validation，并把已验证的 `Utf8Bytes` 放入只供本机 writer 使用的 `LocalWebSocketText` frame；该路径不生成 CBOR body。`push`、跨节点投递和 mixed topic fan-out 保留 portable `ClientFrame` 的 CBOR body，共享的 JSON cache 最多计算一次；本机 topic 已持有原始 Event 时直接预填 cache，远程收到 CBOR body 后才 lazy decode。portable frame 还共享成功的 `Utf8Bytes` 或确定性 validation error，同一 frame 的 N 个 WebSocket sink 只执行一次 UTF-8 validation 和 `Utf8Bytes` conversion，writer 只做 O(1) clone。
 
@@ -1010,7 +1016,9 @@ typed Event 在 WebSocket 上编码为 JSON text，`kind` 是 Event 的 `name`�
 | 客户端 -> 服务端 | `{"type":"subscribe","topic":..}`，重连后加 `"resume":true`；`{"type":"unsubscribe","topic":..}` |
 | 服务端 -> 客户端 | `subscribed`、`unsubscribed`（带 `topic`）；`resumed`（带 `topic` 与 `lagged`）；`denied`（带 `topic`、`status`、`error`） |
 | 服务端 -> 客户端 | 解析失败回 `{"type":"error","error":"bad_frame"}`，连接保持打开 |
-| 服务端 -> 客户端 | 已订阅 topic 上的 Event 仍是上文的 `{"kind","body"}` 信封，不带 topic |
+| 服务端 -> 客户端 | 已订阅 topic 上的 Event 是上文带 `topic` 的 `{"kind","body","topic"}` 信封 |
+
+连接带 primary guard 身份时，handler 在读第一帧之前按 subject `bind`，登记失败（uid 表满或 subject 超长）就结束连接：这个 handler 不做身份检查，撤销全部凭据与 `disconnect_user` 靠 uid 才能关掉它。`Sse::from_topic` 的连接同样按 subject 登记，因 `Unauthorized` 被断开时先发 `kxed.unauthorized` 再结束流。
 
 topic 广播没有回放缓冲，`resumed` 的 `lagged` 恒为 `true`。应答排不进出站队列（`send_text_wait` 返回 `Busy`）时 handler 以错误结束连接，客户端重连后重新订阅。客户端控制帧的解码登记为 fuzz target `channel_request`。
 
@@ -2021,7 +2029,7 @@ push 返回 `Ok` 与 broadcast 成功表示源进程的有界发送路径以及�
 
 `ctx.broadcast(topic, event)` 返回 `kxed::presence::Broadcast<E>`，实现 `IntoFuture`。`.except(ws.conn_id())` 只在发起广播的进程的本机 fan-out 里跳过这条连接，发往远程进程的帧不带它，也没有 wire 改动；发送者的连接总在发起进程上，所以效果是不发给发送者自己。
 
-`ctx.disconnect_user(uid, CloseReason)` 是同步调用：先关闭本进程绑定到 `uid` 的全部连接，再经 Presence 控制 topic 向全部活远程进程发 `SyncFrame::Disconnect { uid, code }`，各进程只关闭自己持有的连接，不摘路由，route 由连接收尾的 unbind 清理。连接写给客户端的 close frame 带 `CloseReason` 的 code 与原因：`Unauthorized` 是 4001 `unauthorized`，`PolicyViolation` 是 1008 `policy_violation`。返回值是本进程关闭的条数；有活远程进程没有入队这一帧时返回 `Busy`，本进程的连接已经关闭，重试是幂等的；投递面已关闭与运维命令进程返回 `Closed`。`HELLO_VERSION` 12 及更早的进程解不开 `Disconnect` 变体，按 Sync 解码失败丢帧，Hello 握手不让两者同在一个集群。认证 plugin 在 primary guard 上撤销某 subject 的全部认证记录后经 `ConnectionControlHandle` 调用它，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。
+`ctx.disconnect_user(uid, CloseReason)` 是同步调用：先关闭本进程绑定到 `uid` 的全部连接，再经 Presence 控制 topic 向全部活远程进程发 `SyncFrame::Disconnect { uid, code }`，各进程只关闭自己持有的连接，不摘路由，route 由连接收尾的 unbind 清理。连接写给客户端的 close frame 带 `CloseReason` 的 code 与原因：`Unauthorized` 是 4001 `unauthorized`，`PolicyViolation` 是 1008 `policy_violation`。返回值是本进程关闭的条数；有活远程进程没有入队这一帧时返回 `Busy`，本进程的连接已经关闭，重试是幂等的；投递面已关闭与运维命令进程返回 `Closed`。`HELLO_VERSION` 13 及更早的进程解不开 `Disconnect` 变体，按 Sync 解码失败丢帧，Hello 握手不让两者同在一个集群。认证 plugin 在 primary guard 上撤销某 subject 的全部认证记录后经 `ConnectionControlHandle` 调用它，见 [AUTH 撤销与活动](AUTH.md#撤销与活动)。
 
 push 与 broadcast 是无序、无 fence、无补偿的尽力投递。Resident 归属迁移期间旧 owner 的 `deactivate` 与新 owner 的 `activate` 可以各自 push，两批帧经不同 mesh session 到达持有连接的进程，顺序不确定。需要顺序或去重的业务必须在 payload 内自带单调序号，框架不提供。
 

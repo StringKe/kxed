@@ -235,7 +235,7 @@ App::new()
 - 规则回调里复查身份，凭据撤销后再订阅返回 401。
 - 每条连接至多加入 256 个 topic，超出时返回 429 `topic_limit`。
 
-`kxed::net::channels()` 的帧都是 JSON。控制帧带 `type` 字段；Event 仍是 `{"kind":"<名字>","body":{..}}` 信封，不带 topic，客户端按 `kind` 分发：
+`kxed::net::channels()` 的帧都是 JSON。控制帧带 `type` 字段；经 topic 广播来的 Event 是 `{"kind":"<名字>","body":{..},"topic":"<topic>"}` 信封，客户端按 `kind` 分发，监听函数的第二个参数带 `topic`：
 
 | 方向 | 帧 |
 | --- | --- |
@@ -259,14 +259,18 @@ topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `res
     onDenied: (topic, status, error) => console.warn(topic, status, error),
     onClosed: (code) => code === 4001 && location.assign("/login"),
   });
-  channels.subscribe("orders.42");
-  channels.on("OrderShipped", (body) => render(body));
+  channels.subscribe("orders.42").subscribe("orders.43");
+  channels.on("OrderShipped", (body, { topic }) => render(topic, body));
 </script>
 ```
 
 - 断线后按 full jitter 重连：等待时间在 0 到 `min(30s, 0.5s × 2^n)` 之间均匀取值。重连后带 `resume: true` 重新订阅，每次都重新授权。
 - close code 4001（凭据失效）与 1008（策略断开）不重连，交给 `onClosed`。
-- 订阅返回 503 时稍后重试同一订阅，其余拒绝交给 `onDenied`。
+- 订阅返回 503 时按同一退避重试这个订阅，每个 topic 各自计次，订阅成功后归零；其余拒绝交给 `onDenied`。
+
+带登录身份的 channels 连接由框架按 primary guard 的 subject 登记为 uid，不用自己 `bind`：`ctx.push(uid, ..)` 能送达它，撤销该用户的全部凭据或 `disconnect_user` 会立即关闭它，`onClosed` 收到 4001。`Sse::from_topic` 的流同样登记，被撤销时最后一帧是 `kxed.unauthorized`。
+
+浏览器建立 WebSocket 时会自动带上 cookie，按 cookie 认证的频道要防跨站连接：注册 `SecurityPlugin` 并保持 `security.cors.enforce_websocket_origin` 的缺省值，跨站页面发起的升级请求会被拒绝。不注册 `SecurityPlugin` 时，在频道规则之外自己检查 `Origin`，或改用 `Authorization` 头认证。
 
 ## 断开用户
 
@@ -284,7 +288,7 @@ topic 广播没有回放缓冲，断线期间的事件已经丢失，所以 `res
 
 ## Event 的信封与名字
 
-Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","body":{<字段>}}`。`kind` 就是 Event 的 `name`：没写时取类型名，本例是 `ChatPosted`；写 `#[event(name = "chat.posted")]` 时取写的值。
+Event 发到 WebSocket 客户端时是一层固定信封：`{"kind":"<名字>","body":{<字段>}}`。`kind` 就是 Event 的 `name`：没写时取类型名，本例是 `ChatPosted`；写 `#[event(name = "chat.posted")]` 时取写的值。经 `broadcast` 送达的信封在末尾多一个 `"topic":"<topic>"`，`send` 与 `push` 的没有。
 
 同一个 `name` 也是 Event 跨进程投递的身份。给已上线的 Event 改类型名时写 `name` 固定旧值，规则见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 

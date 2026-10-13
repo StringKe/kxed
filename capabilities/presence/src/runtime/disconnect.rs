@@ -25,22 +25,26 @@ impl PresenceRuntime {
         let payload = postcard::to_allocvec(&frame).map_err(|_| Reject::TooLarge)?;
         let closed = self.close_local(uid, reason);
         let topic = TopicId(Bytes::from_static(PRESENCE_TOPIC));
-        let missed =
-            self.fabric
-                .tell_topic_missed(topic, KIND_PRESENCE_SYNC, Bytes::from(payload))?;
-        if missed.is_empty() {
-            Ok(closed)
-        } else {
-            tracing::warn!(
-                ?missed,
-                closed,
-                "disconnect notice did not reach every live process"
-            );
-            Err(Reject::Busy)
+        let told = self
+            .fabric
+            .tell_topic_missed(topic, KIND_PRESENCE_SYNC, Bytes::from(payload));
+        // 全部对端都没入队时 Fabric 返回具体原因（`PeerDead` 等）；对调用方都是同一件事：本机已关闭，重试即可。
+        match told {
+            Ok(missed) if missed.is_empty() => Ok(closed),
+            Err(Reject::Closed) => Err(Reject::Closed),
+            missed => {
+                tracing::warn!(
+                    ?missed,
+                    closed,
+                    "disconnect notice did not reach every live process"
+                );
+                Err(Reject::Busy)
+            }
         }
     }
 
-    /// 已换代或已离开的进程发来的通知不再执行：它代表的撤销决定已由新一代自己负责。
+    /// 只有本机已经看到发送方换了代时才不执行：旧一代的决定由新一代自己负责。
+    /// 本机还没观察到发送方（刚入网的进程立刻撤销）时照常关闭，发送方拿到的 `Ok` 才对应真实结果；多关一次只让客户端重连。
     pub(super) fn apply_disconnect(
         &self,
         node: NodeId,
@@ -49,7 +53,10 @@ impl PresenceRuntime {
         code: u16,
     ) -> Result<(), Reject> {
         let reason = CloseReason::from_code(code).ok_or(Reject::NoRoute)?;
-        if self.live_generation(node) != Some(generation) {
+        if self
+            .live_generation(node)
+            .is_some_and(|live| live != generation)
+        {
             return Ok(());
         }
         let closed = self.close_local(uid, reason);

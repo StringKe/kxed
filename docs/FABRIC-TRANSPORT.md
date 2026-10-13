@@ -21,7 +21,7 @@ kxed 的 Fabric 复用通用基础库，自持有业务语义和协议。产品�
   | 对端已宣告 Departing 的同一代 | 不再重拨，直到 membership 把它移出视图或它以新 generation 重新加入 | - |
   | 确认写出之后、安装之前（响应方一次写，发起方一次往返）本机才开始停机 | 安装仍会拒绝，对端只读到 EOF，这个窗口内发出的 ask 按 `Interrupted` 结算 | - |
   | preamble magic 不是 `KXEN` | 按 `InvalidData` 断开 | 计入握手失败 |
-  | Hello version 不同 | 当前 Hello version 为 13（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 12 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
+  | Hello version 不同 | 当前 Hello version 为 14（crate 根导出 `kxed_fabric::HELLO_VERSION`），版本 13 的进程在 preamble 阶段被拒，读到明文 preamble 就校验版本，不进入 Noise 握手；版本不同 fail closed | 两侧都写 warn 并累加 `kxed_fabric_hello_version_mismatch_total`，出站一侧同时计入 `kxed_fabric_dial_failed_total` |
   | 版本不同与密钥不一致（不会随重拨自愈） | 日志按原因限频：出站侧按对端在首次失败和失败原因变化时写 warn，入站侧无可信对端身份，按原因全进程共用窗口 | 同一窗口内每 30 秒至多一条 warn，其余降为 debug 并计入下一条 warn 的 `suppressed`，计数照常累加 |
 
   跨越 Hello version 的升级是不兼容的 wire 变更，新旧 binary 之间建不成 session，滚动升级必须整批替换，Kubernetes 的做法见 [deploy/k8s](../deploy/k8s/README.md) 的滚动策略一节。
@@ -126,7 +126,7 @@ id 分两段：`KIND_RESERVED < id <= u16::MAX` 是 Fabric kind（即 `#[dispatc
 
 ### wire golden
 
-`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0d`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
+`crates/fabric/src/tests/wire_golden.rs` 把明文 preamble、Noise 参数、Hello、全部 Frame（含带 trace 的 Tell 与 Ask）、放置探针 payload、gossip header、gossip kv 键名与值、kind/flag/dest 常量逐段钉成字节 golden，再把整组字节的 blake3 指纹钉在 `HELLO_VERSION` 上。任何一段 wire 变化都会让这个测试失败；改 wire 必须同时抬升 `HELLO_VERSION`，并在 `PINNED` 末尾追加新版本的指纹，已有项只追加不修改；当前版本的指纹以 `PINNED` 末项为准，gossip header 的版本字节同步为 `0x0e`。框架信封与 Fabric 控制帧仍用 postcard，业务载荷是信封尾部的 CBOR 字节；框架内部 serde 类型不进 wire 形状表，下表五处 golden 把其中列出的类型的 postcard 字节钉在同一个 `HELLO_VERSION` 上，任何一处字节变化同样必须抬升版本并追加 `PINNED` 项：
 
 | golden | 覆盖 |
 |---|---|

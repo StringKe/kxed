@@ -1009,7 +1009,7 @@ match ctx.broadcast("room", event).await {
 
 引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）、`9d8d7479`（2026-10-08）
 
-Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 13，见 [app-err-violations](#app-err-violations) 与 [channel-rules](#channel-rules)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
+Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 14，见 [app-err-violations](#app-err-violations) 与 [channel-rules](#channel-rules)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
 
 | 改动 | 迁移 |
 |---|---|
@@ -5384,7 +5384,9 @@ rg -n 'content_type' -g '*.rs'
 
 引入提交：Unreleased
 
-topic 订阅改为按 `App::channel` 的频道规则授权，没有规则匹配的 topic 拒绝。Presence 控制帧新增 `Disconnect` 变体，与 [app-err-violations](#app-err-violations) 的 `AppErr` 变化同在 `HELLO_VERSION` 13 里，版本 12 与 13 的进程建不成 Fabric session，N>1 必须整批替换 binary。
+topic 订阅改为按 `App::channel` 的频道规则授权，没有规则匹配的 topic 拒绝。Presence 控制帧新增 `Disconnect` 变体，Fabric `HELLO_VERSION` 由 13 升到 14，版本 13 与 14 的进程建不成 Fabric session，N>1 必须整批替换 binary。`472ddc52` 到抬升版本之前的 binary 已经带 `Disconnect` 却仍自称 13，与更早的 13 互相握手成功但旧进程解不开这一帧，这两段 rev 之间同样只能整批替换。
+
+topic 广播给 WebSocket 与 SSE 成员的 Event 信封在 `kind`、`body` 之后多一个 `topic` 字段；`kxed::net::channels()` 与 `Sse::from_topic` 的连接带身份时按 primary guard 的 subject 登记为 uid，`ctx.push(uid, ..)`、`is_online` 与 `disconnect_user` 因此也作用于它们。
 
 ```bash
 rg -n 'Sse::from_topic|\.broadcast\(' -g '*.rs'
@@ -5395,7 +5397,9 @@ rg -n 'Sse::from_topic|\.broadcast\(' -g '*.rs'
 | `Sse::from_topic(&ctx, topic)` 变为 async，错误类型由 `Reject` 变为 `AppErr` | 写 `Sse::from_topic(&ctx, topic).await?`，原来的 `.map_err(AppErr::from)` 删掉 |
 | 没有匹配规则的 topic 上 `Sse::from_topic` 返回 403 `channel_denied` | 公开 topic 登记一条放行规则：`App::new().channel("news", \|_, _\| async { Ok(true) })`；按身份授权的 topic 在规则里检查，写法见 [WebSocket 教程](guide/03-websocket.md#频道与浏览器客户端) |
 | `AppCtxPush::broadcast` 返回 `kxed::presence::Broadcast<E>`，实现 `IntoFuture` 而不是 `Future` | `.await` 写法不变；直接交给 `tokio::spawn`、`join_all` 这类只接受 `Future` 的 API 时改成 `async move { ctx.broadcast(..).await }` |
-| `HELLO_VERSION` 13 | N>1 部署整批替换，不能滚动 |
+| `HELLO_VERSION` 14 | N>1 部署整批替换，不能滚动 |
+| topic 广播的 WebSocket、SSE 信封多一个 `topic` 字段 | 按 `kind`、`body` 取值的客户端不用改；逐字节比较整帧的断言补上 `"topic"` |
+| 带身份的 channels 与 `Sse::from_topic` 连接按 subject 登记 uid | 用 `is_online(uid)` 表示「打开了聊天连接」的应用，改用自己的 topic 成员查询区分连接种类 |
 
 规则只按 `.` 分段，`room:lobby` 这类用其他分隔符的名字整段算一段，按房间放行要把 topic 改成 `rooms.lobby` 再登记 `rooms.{room}`；含 `/` 的 topic 不匹配任何规则。
 

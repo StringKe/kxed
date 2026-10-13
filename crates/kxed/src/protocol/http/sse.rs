@@ -108,6 +108,10 @@ impl Sse<TopicStream> {
         let runtime = operational_runtime(ctx)?;
         let request = ctx.request_context().cloned();
         let (connection, frames) = create_connection(&runtime, ConnectionWire::WebSocket, request);
+        // 按 subject 登记后，`disconnect_user` 与撤销全部凭据能立刻结束这条流，不必等下一次事件的身份复查。
+        if let Some(identity) = ctx.identity() {
+            connection.bind(identity.subject().into())?;
+        }
         connection.join(topic).map_err(|reject| match reject {
             Reject::Busy => AppErr::new(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -156,7 +160,6 @@ async fn pump(
     mut termination: watch::Receiver<bool>,
     sender: mpsc::Sender<Event>,
 ) {
-    let _owner = connection;
     while let Some(queued) = frames.recv_or_terminate(&mut termination).await {
         let (frame, _permits) = queued.into_parts();
         let Some(data) = frame_text(frame) else {
@@ -170,6 +173,16 @@ async fn pump(
             Err(mpsc::error::TrySendError::Closed(_)) => return,
         }
     }
+    // 因凭据失效被强制断开时与身份复查一样先发 `kxed.unauthorized`，客户端转去登录而不是重连。
+    if connection.inner.termination.close_reason() == Some(kxed_core::CloseReason::Unauthorized) {
+        let _ = sender.try_send(unauthorized_farewell());
+    }
+}
+
+fn unauthorized_farewell() -> Event {
+    Event::default()
+        .event(UNAUTHORIZED_EVENT)
+        .data("unauthorized")
 }
 
 fn frame_text(frame: ConnectionFrame) -> Option<String> {
@@ -252,10 +265,7 @@ fn revalidated(
             Ok(()) => Some((item, state)),
             Err(error) if error.status() == StatusCode::UNAUTHORIZED => {
                 state.ended = true;
-                let farewell = Event::default()
-                    .event(UNAUTHORIZED_EVENT)
-                    .data("unauthorized");
-                Some((Ok(farewell), state))
+                Some((Ok(unauthorized_farewell()), state))
             }
             Err(_) => None,
         }

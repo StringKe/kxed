@@ -1,6 +1,7 @@
 mod commands;
 mod ledger;
 mod probe;
+mod realtime;
 mod settings;
 
 use kxed::plugin::{Plugin, PluginError, PluginResult, PluginRun, PluginStop, ProcessLocalProbe};
@@ -85,7 +86,7 @@ mod fabric_failure {
 
 #[kxed::main]
 async fn main() -> kxed::Result<()> {
-    let mut app = App::new()
+    let mut app = realtime::install(App::new())
         .provide(ledger::Ledger::default())
         .cron_named(
             ledger::CRON_NAME,

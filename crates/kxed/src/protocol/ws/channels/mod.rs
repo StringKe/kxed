@@ -1,5 +1,5 @@
 //! 客户端订阅协议：浏览器发 `subscribe`、`unsubscribe` 控制帧，服务端按 `App::channel` 的规则判定后加入 topic，
-//! 之后 `broadcast` 到这个 topic 的 Event 照常以 `{"kind","body"}` 送达。帧格式与 JS 客户端见同目录 README。
+//! 之后 `broadcast` 到这个 topic 的 Event 以 `{"kind","body","topic"}` 送达。帧格式与 JS 客户端见同目录 README。
 
 mod app;
 mod frames;
@@ -35,6 +35,11 @@ pub async fn channels_script() -> impl IntoResponse {
 }
 
 async fn serve(mut ws: Ws) -> Result<(), AppErr> {
+    // 这个 handler 只收控制帧、不做身份检查，撤销只能靠 `disconnect_user` 关掉它，所以带身份的连接按 subject 登记；
+    // 登记不上就不提供服务，不留一条撤销够不着的连接。
+    if let Some(identity) = ws.identity() {
+        ws.bind(identity.subject())?;
+    }
     while let Some(frame) = ws.recv().await? {
         let reply = match Request::parse(&frame) {
             Some(request) => handle(&ws, request).await,

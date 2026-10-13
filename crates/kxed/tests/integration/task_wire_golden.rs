@@ -12,12 +12,13 @@ use serde::Serialize;
 use std::time::{Duration, UNIX_EPOCH};
 
 /// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-/// 11 只改了业务载荷的编码，12 只提升了 KIND_RESERVED，这里的信封字节与 10 相同。
+/// 11 只改了业务载荷的编码，12 只提升了 KIND_RESERVED，14 只加了 Presence 的 Disconnect 帧，这里的信封字节与 10 相同。
 const PINNED: &[(u8, &[(&str, &str)])] = &[
     (10, ENVELOPES),
     (11, ENVELOPES),
     (12, ENVELOPES),
     (13, ENVELOPES),
+    (14, ENVELOPES),
 ];
 
 const ENVELOPES: &[(&str, &str)] = &[
