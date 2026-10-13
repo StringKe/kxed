@@ -21,3 +21,4 @@ validation-matches = { $field } must match { $other }
 validation-ascii = { $field } may only contain ASCII characters
 validation-alphanumeric = { $field } may only contain letters and digits
 validation-required = { $field } is required
+validation-file-type = { $field } has file type { $mime }, allowed types are { $allowed }

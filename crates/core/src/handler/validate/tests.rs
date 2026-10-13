@@ -1,7 +1,9 @@
 use super::*;
-use crate::handler::CUSTOM_RULE;
+use crate::handler::{ValidationMessages, CUSTOM_RULE, VALIDATION_FAILED};
 use axum::body::{to_bytes, Body};
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use std::sync::Arc;
 
 #[derive(Debug, serde::Deserialize, garde::Validate)]
 struct Signup {
@@ -120,6 +122,34 @@ async fn violations_carry_rule_codes_params_and_english_messages() {
     assert_eq!(prefix.param("pattern"), Some("ORD-"));
     let error = AppErr::from(rejection);
     assert_eq!(error.field_errors().len(), 3);
+    assert_eq!(error.violations().len(), 3);
+}
+
+#[tokio::test]
+async fn a_question_mark_into_app_err_keeps_the_violations_in_the_response() {
+    let rejection = json(Some("application/json"), r#"{"username":"al"}"#)
+        .await
+        .unwrap_err();
+    let response = AppErr::from(rejection).into_response();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["violations"][0]["rule"], "length_min", "{body}");
+    assert_eq!(
+        body["fields"]["username"][0], "length is lower than 3",
+        "{body}"
+    );
+}
+
+#[test]
+fn validation_error_of_a_plain_garde_report_has_custom_violations() {
+    let report = garde::Validate::validate(&Signup {
+        username: "al".to_owned(),
+    })
+    .unwrap_err();
+    let error = validation_error(&report);
+    assert_eq!(error.code(), Some(VALIDATION_FAILED));
+    assert_eq!(error.violations()[0].field(), "username");
+    assert_eq!(error.violations()[0].rule(), CUSTOM_RULE);
 }
 
 #[test]
@@ -156,10 +186,7 @@ fn installed_messages_rewrite_every_violation_once_per_request() {
     });
     let mut headers = HeaderMap::new();
     headers.insert("accept-language", "zh-CN".parse().unwrap());
-    let localizer = Localizer {
-        messages: Arc::new(messages),
-        headers,
-    };
+    let localizer = Localizer::new(Arc::new(messages), &headers);
     let signup = Signup {
         username: "al".to_owned(),
     };

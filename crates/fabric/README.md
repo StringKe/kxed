@@ -44,7 +44,7 @@ Fabric 不是 N>1 专用模式，也不是 Plugin。N=1 的本机操作走 bound
 
 ## wire 版本与形状表
 
-`HELLO_VERSION`（当前为 12）覆盖明文 preamble、Noise 参数、Hello、全部帧、放置探针 payload、gossip header 与 kv、kind/flag 编号。`src/tests/wire_golden.rs` 把这些字节逐段钉成 golden，并把它们的 blake3 指纹钉在 `HELLO_VERSION` 上；改动任何一段都必须抬升版本并追加新的指纹项。版本不同的进程建不成 session，只能整批替换。
+`HELLO_VERSION`（当前为 13）覆盖明文 preamble、Noise 参数、Hello、全部帧、放置探针 payload、gossip header 与 kv、kind/flag 编号。`src/tests/wire_golden.rs` 把这些字节逐段钉成 golden，并把它们的 blake3 指纹钉在 `HELLO_VERSION` 上；改动任何一段都必须抬升版本并追加新的指纹项。版本不同的进程建不成 session，只能整批替换。
 
 宿主用 `FabricHandle::boot_gated_with_wire_shapes` 声明至多 `MAX_WIRE_SHAPES`（4096）条 `WireShape { id, shape }`，随 Hello 交换。形状表只做诊断：业务载荷按字段名编码，形状不同的两端照常收发，不参与选 peer 与拒绝。两端都声明且形状不同的 id 写一条 warn，存在不符项的 session 数是 gauge `kxed_fabric_wire_shape_mismatch_peers`。只有一端声明的 id 不算不符。
 

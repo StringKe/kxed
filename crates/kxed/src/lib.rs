@@ -132,7 +132,7 @@ pub mod http {
         pub use kxed_core::{FieldViolation, Valid, ValidationRejection};
         #[cfg(feature = "multipart")]
         #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
-        pub use kxed_core::{FileRule, Multipart, UploadedFile};
+        pub use kxed_core::{FilePart, FileRule, FormPart, Multipart};
     }
 }
 

@@ -182,6 +182,11 @@ async fn written(
         admission,
     } = body;
     let (bytes, reservation) = receive(runtime, request, declared, admission).await?;
+    // 浏览器申报的类型不可信：UploadHandler 拿到的是按内容判定的类型，与 `Multipart::next_part` 同一判定。
+    let credentials = UploadCredentials {
+        content_type: kxed_core::detect_mime(&bytes).to_owned(),
+        ..credentials
+    };
     let run = HandlerRun {
         credentials,
         bytes,

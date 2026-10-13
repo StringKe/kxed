@@ -25,7 +25,7 @@ pub use guard::{Authenticated, Guard};
 pub use idempotency::IdempotencyKeyHeader;
 #[cfg(feature = "multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
-pub use multipart::{FileRule, Multipart, UploadedFile};
+pub use multipart::{detect_mime, FilePart, FileRule, FormPart, Multipart};
 pub use pagination::{
     Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery, DEFAULT_PER_PAGE,
     INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,
@@ -33,5 +33,7 @@ pub use pagination::{
 pub use retry::{CallRetry, Retried};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
-pub use validate::{validation_error, Valid, ValidationRejection, VALIDATION_FAILED};
-pub use violation::{validation_message_key, FieldViolation, ValidationMessages, CUSTOM_RULE};
+pub use validate::{validation_error, Valid, ValidationRejection};
+pub use violation::{
+    validation_message_key, FieldViolation, ValidationMessages, CUSTOM_RULE, VALIDATION_FAILED,
+};

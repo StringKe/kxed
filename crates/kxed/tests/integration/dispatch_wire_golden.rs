@@ -44,6 +44,27 @@ const PINNED: &[(u8, &[(&str, &str)])] = &[
     (11, CBOR_REPLIES),
     // 12 只把 KIND_RESERVED 提到 32，dispatch 帧本身的字节不变。
     (12, CBOR_REPLIES),
+    // 13 的 AppErr 在 fields 之后多一个 violations 数组。
+    (13, VIOLATIONS_REPLIES),
+];
+
+const VIOLATIONS_REPLIES: &[(&str, &str)] = &[
+    REQUEST,
+    ("DispatchReply::Ok", concat!("a1", "624f6b", "182a")),
+    (
+        "DispatchReply::BusinessErr",
+        concat!(
+            "a1",
+            "6b427573696e657373457272",
+            "88",
+            "190199",
+            "676d697373696e67",
+            "f6f6808080",
+            "82",
+            "67736574746c6564",
+            "f4"
+        ),
+    ),
 ];
 
 const CBOR_REPLIES: &[(&str, &str)] = &[

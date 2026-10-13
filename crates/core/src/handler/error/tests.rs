@@ -103,7 +103,7 @@ fn app_errors_classify_by_their_status() {
     let conflict = AppErr::new(StatusCode::CONFLICT, "order is already paid");
     assert_eq!(conflict.class(), FailureClass::Settled);
     assert_eq!(CallFailure::code(&conflict), "app_error");
-    let wire = serde_json::json!([409, "x", "order_paid", null, [], [], null]);
+    let wire = serde_json::json!([409, "x", "order_paid", null, [], [], [], null]);
     let decoded: AppErr = serde_json::from_value(wire).unwrap();
     assert_eq!(decoded.code(), Some("order_paid"));
     assert_eq!(CallFailure::code(&decoded), "app_error");
@@ -176,16 +176,16 @@ fn converted_failures_keep_their_class_and_execution_on_a_500() {
 #[test]
 fn a_failure_that_contradicts_the_status_is_rejected_on_decode() {
     for wire in [
-        serde_json::json!([500, "x", null, null, [], [], ["not_executed", false]]),
-        serde_json::json!([503, "x", null, null, [], [], ["settled", true]]),
-        serde_json::json!([503, "x", null, null, [], [], ["not_executed", true]]),
+        serde_json::json!([500, "x", null, null, [], [], [], ["not_executed", false]]),
+        serde_json::json!([503, "x", null, null, [], [], [], ["settled", true]]),
+        serde_json::json!([503, "x", null, null, [], [], [], ["not_executed", true]]),
     ] {
         assert!(
             serde_json::from_value::<AppErr>(wire.clone()).is_err(),
             "{wire}"
         );
     }
-    let accepted = serde_json::json!([503, "x", null, null, [], [], ["not_executed", false]]);
+    let accepted = serde_json::json!([503, "x", null, null, [], [], [], ["not_executed", false]]);
     assert!(serde_json::from_value::<AppErr>(accepted).is_ok());
 }
 

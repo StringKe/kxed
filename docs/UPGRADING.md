@@ -15,7 +15,7 @@
 | 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[migrate-command-refusals](#migrate-command-refusals)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit)；已并入 command-paging-convention 的 [cron-list-paged](#cron-list-paged)、[search-dead-list-paged](#search-dead-list-paged)、[task-paging-next](#task-paging-next)；已并入 plugin-preflight-before-build 的 [preflight-without-config-repository](#preflight-without-config-repository) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[declared-names-report](#declared-names-report)、[seaorm-from-connection-identity](#seaorm-from-connection-identity)；已并入 deploy-template-security 的 [deploy-template-allow-without-security](#deploy-template-allow-without-security)；已并入 implicit-environment-overlay 的 [implicit-environment-release](#implicit-environment-release) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
-| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure) |
+| 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
 | Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -1009,7 +1009,7 @@ match ctx.broadcast("room", event).await {
 
 引入提交：`5e8be394`（2026-10-03）、`c37450f1`（2026-10-04）、`05399df0`（2026-10-04）、`a2a0321f`（2026-10-05）、`205a0f40`（2026-10-06）、`9d8d7479`（2026-10-08）
 
-Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 12，见 [node-stat-kind](#node-stat-kind)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
+Fabric wire 不兼容旧版本，N>1 必须整批替换 binary。本节引入时 `HELLO_VERSION` 为 10（当前为 13，见 [app-err-violations](#app-err-violations)），旧版本进程在 preamble 阶段被拒并触发 `KxedFabricHelloVersionMismatch` 告警。版本 10 对应 `effb70f4` 把 `AppErr` 的 wire 布局从 6 元组改为 7 元组：那之后到版本 10 之前的 binary 仍自称 9，与 `effb70f4` 之前的 9 互相握手成功却解不开对方的 `AppErr`，这两段 rev 之间同样只能整批替换。TCP 先交换 5 字节明文 preamble，再做 `Noise_NNpsk0_25519_AESGCM_SHA256` 握手，gossip 每个 datagram 用 AES-256-GCM 封装加重放窗口；Tell 与 Ask 帧可带 25 字节 trace context，`kxed_fabric::Envelope` 新增 `trace: Option<[u8; 25]>`。
 
 | 改动 | 迁移 |
 |---|---|
@@ -5331,10 +5331,51 @@ Ok((SeaOrmPlugin::from_connection(database),))
 
 引入提交：Unreleased
 
-`kxed::http::extract::Multipart`（`kxed_core::Multipart`）不再是公开字段的元组结构，内部记录已读 part 个数供 `next_file(&FileRule)` 检查 `max_fields`。经 extractor 取得、经 `Deref` 调 `next_field`、`chunk` 的写法不变；用 `Multipart(inner)` 构造或 `let Multipart(inner) = form` 解构的代码不再编译。
+`kxed::http::extract::Multipart`（`kxed_core::Multipart`）不再是公开字段的元组结构，内部记录已读 part 个数供 `next_part(&FileRule)` 检查 `max_fields`。经 extractor 取得、经 `Deref` 调 `next_field`、`chunk` 的写法不变；用 `Multipart(inner)` 构造或 `let Multipart(inner) = form` 解构的代码不再编译。
 
 ```bash
 rg -n 'Multipart\(' -g '*.rs'
 ```
 
-迁移：解构取 axum `Multipart` 的地方改为直接对 `form` 调 `next_field`（`Deref` 到 axum 类型）；按大小、个数、类型自写的检查改用 `form.next_file(&FileRule::new().max_bytes(..).max_fields(..).mime(&[..]))`。
+迁移：解构取 axum `Multipart` 的地方改为直接对 `form` 调 `next_field`（`Deref` 到 axum 类型）；按大小、个数、类型自写的检查改用 `form.next_part(&FileRule::new().max_bytes(..).max_fields(..).mime(&[..]))`，它返回 `FormPart::File` 或 `FormPart::Text`。
+
+## app-err-violations
+
+引入提交：Unreleased
+
+`AppErr` 新增 `with_violation(FieldViolation)` 与 `violations()`，带规则 code 的字段错误随 `AppErr` 一起走：`Valid<..>` 的 `ValidationRejection` 经 `?` 转成 `AppErr` 后响应体仍有 `violations`，`validation_error(report)` 与 multipart 类型拒绝也带 `violations`，422 `validation_failed` 只有一种响应体。
+
+| 改动 | 迁移 |
+|---|---|
+| `AppErr` 的 wire 形状由 7 元组变为 8 元组，`fields` 之后多一个 `violations`；Fabric `HELLO_VERSION` 由 12 升到 13 | N>1 滚动升级时整批替换 binary，版本 12 与 13 的进程建不成 Fabric session |
+| `FieldViolation::rule()` 返回 `&str`（原 `&'static str`），`params()` 返回 `(&str, &str)` 迭代器（原 `&[(&'static str, String)]`） | 与 `&'static str` 比较的代码不用改；把 `params()` 当切片用的改成迭代，单个参数用 `param(name)` |
+| `VALIDATION_FAILED` 不再要求 `validate` feature | 无需改动 |
+| JSON 错误响应的 `with_detail` 键不能叫 `violations` | 改用别的键名 |
+
+```bash
+rg -n 'FieldViolation|\.params\(\)|HELLO_VERSION' -g '*.rs'
+```
+
+改前，`?` 把 `ValidationRejection` 转成 `AppErr` 时丢掉 `violations`：
+
+```json
+{"error":"validation_failed","message":"request validation failed","fields":{"username":["length is lower than 3"]}}
+```
+
+改后：
+
+```json
+{"error":"validation_failed","message":"request validation failed","fields":{"username":["length is lower than 3"]},"violations":[{"field":"username","rule":"length_min","params":{"min":"3"},"message":"length is lower than 3"}]}
+```
+
+## livecell-upload-detected-type
+
+引入提交：Unreleased
+
+`kxed-plugin-livecell` 读完上传字节后按内容前 8 KiB 判定类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），交给 `UploadHandler` 的 `UploadRequest::content_type` 是判定值，不再是浏览器申报的 `X-Kxed-Upload-Type`。CSV、JSON、SVG 判为 `text/plain`，HTML 判为 `text/html`，认不出的二进制判为 `application/octet-stream`。`ObjectStoreUploads` 存下的类型与上传响应里的 `UploadedFile.content_type` 随之变化。
+
+```bash
+rg -n 'content_type' -g '*.rs'
+```
+
+迁移：`UploadHandler` 里按申报类型放行的白名单改按判定值写，例如 CSV 白名单写 `text/plain`；需要区分文本格式时再按文件名后缀检查。

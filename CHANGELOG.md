@@ -229,11 +229,13 @@
 - 直接使用 `PluginManager` 又不注入 `ConfigRepository` 的自建 host，build 前照样执行 `check_config`，按只有缺省值的配置判定。见 [preflight-without-config-repository](docs/UPGRADING.md#preflight-without-config-repository)。
 - `SeaOrmPlugin::from_connection` 交进来的池与 `database.url` 不是同一个库时，ready 以配置错误失败（退出码 78），健康探测、`require_writable` 与 SQLite 内存库判定不再落在另一个库上。见 [seaorm-from-connection-identity](docs/UPGRADING.md#seaorm-from-connection-identity)。
 - `Multipart` 由元组结构 `Multipart(pub axum::extract::Multipart)` 改为私有字段，`Multipart(inner)` 构造与解构不再可用，`next_field` 等经 `Deref` 的用法不变。见 [multipart-next-file](docs/UPGRADING.md#multipart-next-file)。
+- `AppErr` 携带 `violations`：`ValidationRejection` 经 `?` 转成 `AppErr` 后响应体保留 `violations`，`validation_error` 与 multipart 类型拒绝同样带它；`AppErr` 的 wire 改为 8 元组，Fabric `HELLO_VERSION` 升到 13，N>1 整批替换；`FieldViolation::rule()` 返回 `&str`，`params()` 返回迭代器。见 [app-err-violations](docs/UPGRADING.md#app-err-violations)。
+- Livecell 上传交给 `UploadHandler` 的 `UploadRequest::content_type` 改为 host 按内容前 8 KiB 判定的类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），不再是浏览器申报的 `X-Kxed-Upload-Type`；`ObjectStoreUploads` 存下的类型随之变化。见 [livecell-upload-detected-type](docs/UPGRADING.md#livecell-upload-detected-type)。
 
 ### 新增
 
 - 新官方 plugin `kxed-plugin-http-client`（facade feature `http-client`）：`HttpClientPlugin::new()` 按 `http_client.*`（`timeout`、`connect_timeout`、`user_agent`）建共享连接池，handler、Task 与订阅经 `AppCtxHttp::http()` 发出站请求。`OutboundErr` 实现 `CallFailure`：连接失败与上游 503 为 `NotExecuted`，超时与其余 5xx 为 `Indeterminate`，4xx 为 `Settled`。`.retry(attempts, backoff)` 按分类与方法幂等性重发，上下文带 deadline 时期限受剩余时间约束，请求带上 `x-request-id` 与 `traceparent`。`testing` feature 提供 `HttpFake`、`FakeResponse`、`RecordedRequest` 与 `prevent_stray`。
-- `kxed-core`、facade：`PageQuery`、`CursorQuery` 分页 extractor 与 `Collection<T>` 响应外壳（`{data, meta, links}`，参数错误 400 `invalid_page`）；`Multipart::next_file(&FileRule)` 按单文件字节数、part 个数与按内容判定的类型读取上传文件，返回流式读取的 `UploadedFile`（413 `file_too_large`、413 `too_many_fields`、422 `validation_failed`）。
+- `kxed-core`、facade：`PageQuery`、`CursorQuery` 分页 extractor 与 `Collection<T>` 响应外壳（`{data, meta, links}`，参数错误 400 `invalid_page`）；`Multipart::next_part(&FileRule)` 按单个 part 字节数、part 个数与按内容判定的类型逐个读取：带 `filename` 的 part 是流式读取的 `FormPart::File(FilePart)`，其余是 `FormPart::Text { name, value }`，去掉 `filename` 的上传只能以文本出现（413 `file_too_large`、413 `too_many_fields`、422 `validation_failed`，`violations` 的规则 code 为 `file_type`，文案经 `ValidationMessages` 按请求语言改写）；`kxed_core::detect_mime` 按内容前 8 KiB 判定类型。
 - `kxed::http::Router::group(prefix, |group| ..)`：一组路由共用前缀与中间件（组上写 `layer(..)`），逐条出现在 `./app routes`；组级中间件可以直接取 `AppCtx`。
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
 - `kxed_core::command::EchoOff`：命令读密码或确认回答时关掉终端回显，并丢弃提示之前已到达的输入，plugin 的命令与内建确认共用。

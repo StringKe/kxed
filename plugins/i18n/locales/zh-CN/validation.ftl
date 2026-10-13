@@ -15,3 +15,4 @@ validation-matches = { $field } 必须与 { $other } 一致
 validation-ascii = { $field } 只能包含 ASCII 字符
 validation-alphanumeric = { $field } 只能包含字母和数字
 validation-required = { $field } 不能为空
+validation-file-type = { $field } 的文件类型 { $mime } 不在允许范围内（{ $allowed }）

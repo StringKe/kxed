@@ -39,7 +39,7 @@ cargo run --locked
 | `POST /signup` | 请求校验：`username` 3 到 16 个字符、`age` 不小于 13，失败返回 422，`fields` 文案随语言变化，`violations` 带规则 code 与参数 | `src/signup.rs` |
 | `GET /rooms/{room}/events` | SSE：订阅 topic `room:{room}`，每条 broadcast 发成一帧 `data`；每条流占一个来源名额，同一来源超过 `server.connections.max_per_source` 时返回 429 `source_busy` | `src/feed.rs` 的 `events` |
 | `POST /rooms/{room}/announce` | 向 topic 广播一条 `Announcement`，返回 202 | `src/feed.rs` 的 `announce` |
-| `POST /uploads` | multipart：逐字段按块读取，返回每个字段的名称、文件名与字节数 | `src/uploads.rs` |
+| `POST /uploads` | multipart：`next_part` 按 `FileRule` 限制大小、个数与按内容判定的类型，文件按块读取，返回每个 part 的名称、文件名、类型与字节数 | `src/uploads.rs` |
 | `GET /assets/...` | 静态文件：带强 ETag 与 `Cache-Control`，支持条件请求 | `config/static_files.toml` |
 | `GET /welcome?name=..` | 服务端模板：渲染 `templates/welcome.html`，`.html` 模板自动 HTML 转义，响应 `text/html; charset=utf-8`；缺 `name` 时是 `guest` | `src/welcome.rs` |
 
@@ -87,7 +87,8 @@ curl --silent -H 'accept-language: zh-CN' -H 'content-type: application/json' -d
 上传、静态文件与 h2c：
 
 ```bash
-curl --fail -F title=report -F file=@public/index.html http://127.0.0.1:8080/uploads; echo
+curl --fail -F title=report -F file=@README.md http://127.0.0.1:8080/uploads; echo
+curl --silent -F file=@public/index.html http://127.0.0.1:8080/uploads; echo
 curl --fail --head http://127.0.0.1:8080/assets/index.html
 curl --silent --http2-prior-knowledge --output /dev/null --write-out '%{http_version}\n' http://127.0.0.1:8080/
 ```
@@ -100,7 +101,7 @@ curl --silent 'http://127.0.0.1:8080/welcome?name=%3Cb%3EAda%3C%2Fb%3E'
 
 返回的 HTML 里是 `Welcome, &lt;b&gt;Ada&lt;&#x2f;b&gt;` 与 `2 rooms are open: lobby, kitchen`，查询参数里的标签被转义，不会变成页面结构。
 
-单个字段超过 64 KiB 或字段超过 8 个时，`/uploads` 返回 413，code 分别是 `upload_field_too_large` 与 `upload_too_many_fields`。整个请求体超过 `server.http.max_body_bytes`（默认 2 MiB）时，框架返回 413 并关闭连接。
+`/uploads` 用 `Multipart::next_part` 按 `FileRule` 读取：文件类型按内容判定，上传 `index.html` 判为 `text/html`，不在白名单（PNG、JPEG、PDF、纯文本），返回 422 `validation_failed`，`violations[0].rule` 是 `file_type`。单个 part 超过 64 KiB 或 part 超过 8 个时返回 413，code 分别是 `file_too_large` 与 `too_many_fields`。整个请求体超过 `server.http.max_body_bytes`（默认 2 MiB）时，框架返回 413 并关闭连接。
 
 ## TLS
 

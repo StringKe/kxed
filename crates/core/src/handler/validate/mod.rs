@@ -5,17 +5,13 @@ mod rules;
 #[cfg(test)]
 mod tests;
 
-use crate::handler::{AppErr, FieldViolation, Form, Json, Query, ValidationMessages};
-use crate::RequestContext;
-use axum::body::Body;
+use crate::handler::violation::{validation_failed, Localizer};
+use crate::handler::{AppErr, FieldViolation, Form, Json, Query};
 use axum::extract::{FromRequest, FromRequestParts, Request};
-use axum::http::header::{ACCEPT_LANGUAGE, COOKIE};
 use axum::http::request::Parts;
-use axum::http::{Extensions, HeaderMap, StatusCode};
+use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::de::DeserializeOwned;
-use serde_json::{Map, Value};
-use std::sync::Arc;
 
 /// 解析并校验通过的请求数据。
 /// ```
@@ -35,40 +31,27 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Valid<E>(pub E);
 
-/// 校验失败时的状态码与 `error` 码。
-pub const VALIDATION_FAILED: &str = "validation_failed";
-
-const VALIDATION_MESSAGE: &str = "request validation failed";
-
-/// garde 报告转成 422 `AppErr`，字段文案是 garde 的英文原文；`Valid` 之外自己调用 garde 时使用。
+/// garde 报告转成 422 `AppErr`，字段文案是 garde 的英文原文，`violations` 的规则 code 是 `custom`；`Valid` 之外自己调用 garde 时使用。
 pub fn validation_error(report: &garde::Report) -> AppErr {
-    let mut error = AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, VALIDATION_MESSAGE)
-        .with_code(VALIDATION_FAILED);
-    for (path, failure) in report.iter() {
-        error = error.with_field_error(path.to_string(), failure.message());
-    }
-    error
+    let violations = report
+        .iter()
+        .map(|(path, failure)| rules::decode(path.to_string(), failure.message()))
+        .collect();
+    validation_failed(violations)
 }
 
 /// `Valid<..>` 的拒绝：解析失败只带 [`AppErr`]；校验失败另带逐条 [`FieldViolation`]，响应体多一个 `violations` 数组。
-/// `?` 经 `From` 转成 `AppErr` 时只保留 `fields`。
+/// `?` 经 `From` 转成 `AppErr` 时两者都保留。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationRejection {
     error: Box<AppErr>,
-    violations: Vec<FieldViolation>,
 }
 
 impl ValidationRejection {
     /// 应用自己校验得到的字段错误也用它返回，响应形状与 `Valid` 相同。
     pub fn new(violations: Vec<FieldViolation>) -> Self {
-        let mut error = AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, VALIDATION_MESSAGE)
-            .with_code(VALIDATION_FAILED);
-        for violation in &violations {
-            error = error.with_field_error(violation.field(), violation.message());
-        }
         Self {
-            error: Box::new(error),
-            violations,
+            error: Box::new(validation_failed(violations)),
         }
     }
 
@@ -85,7 +68,7 @@ impl ValidationRejection {
     }
 
     pub fn violations(&self) -> &[FieldViolation] {
-        &self.violations
+        self.error.violations()
     }
 }
 
@@ -93,7 +76,6 @@ impl From<AppErr> for ValidationRejection {
     fn from(error: AppErr) -> Self {
         Self {
             error: Box::new(error),
-            violations: Vec::new(),
         }
     }
 }
@@ -114,63 +96,8 @@ impl std::error::Error for ValidationRejection {}
 
 impl IntoResponse for ValidationRejection {
     fn into_response(self) -> Response {
-        if self.violations.is_empty() {
-            return (*self.error).into_response();
-        }
-        let mut body = Map::new();
-        if let Some(code) = self.error.code() {
-            body.insert("error".to_owned(), Value::String(code.to_owned()));
-        }
-        body.insert("message".to_owned(), Value::String(self.error.to_string()));
-        let mut fields = Map::new();
-        for violation in &self.violations {
-            if let Value::Array(messages) = fields
-                .entry(violation.field().to_owned())
-                .or_insert_with(|| Value::Array(Vec::new()))
-            {
-                messages.push(Value::String(violation.message().to_owned()));
-            }
-        }
-        body.insert("fields".to_owned(), Value::Object(fields));
-        let violations = self
-            .violations
-            .iter()
-            .map(FieldViolation::to_json)
-            .collect();
-        body.insert("violations".to_owned(), Value::Array(violations));
-        // 状态码、Content-Type 与 `AppErrCode` extension 沿用 AppErr 的响应，只换掉响应体。
-        let (parts, _) = (*self.error).into_response().into_parts();
-        Response::from_parts(parts, Body::from(Value::Object(body).to_string()))
+        (*self.error).into_response()
     }
-}
-
-/// 应用装了 [`ValidationMessages`] 时，按本次请求的头改写文案；裸 axum 路由没有 `RequestContext`，保持英文。
-struct Localizer {
-    messages: Arc<ValidationMessages>,
-    headers: HeaderMap,
-}
-
-impl Localizer {
-    fn of(extensions: &Extensions, headers: &HeaderMap) -> Option<Self> {
-        let messages = extensions
-            .get::<RequestContext>()?
-            .state::<ValidationMessages>()?;
-        Some(Self {
-            messages,
-            headers: negotiation_headers(headers),
-        })
-    }
-}
-
-/// 请求体解析会消费整条请求；只留语言协商要读的两个头，校验通过的请求不必复制整份 HeaderMap。
-fn negotiation_headers(headers: &HeaderMap) -> HeaderMap {
-    let mut kept = HeaderMap::new();
-    for name in [ACCEPT_LANGUAGE, COOKIE] {
-        for value in headers.get_all(&name) {
-            kept.append(name.clone(), value.clone());
-        }
-    }
-    kept
 }
 
 fn check<T>(value: &T, localizer: Option<Localizer>) -> Result<(), ValidationRejection>
@@ -180,9 +107,7 @@ where
 {
     rules::violations(value, &T::Context::default()).map_err(|mut violations| {
         if let Some(localizer) = localizer {
-            localizer
-                .messages
-                .rewrite(&localizer.headers, &mut violations);
+            localizer.rewrite(&mut violations);
         }
         ValidationRejection::new(violations)
     })

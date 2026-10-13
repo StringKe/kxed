@@ -68,17 +68,14 @@ fn topic(room: &str) -> String {
 Create `src/uploads.rs`:
 
 ```rust
-use kxed::http::extract::Multipart;
+use kxed::http::extract::{FileRule, FormPart, Multipart};
 use kxed::prelude::*;
-
-/// The whole request is bounded by `server.http.max_body_bytes`; the handler counts the size of each field and the number of fields in its read loop.
-pub(crate) const MAX_FIELD_BYTES: usize = 64 * 1024;
-pub(crate) const MAX_FIELDS: usize = 8;
 
 #[derive(Serialize)]
 pub(crate) struct ReceivedField {
     name: String,
     file_name: Option<String>,
+    mime: Option<&'static str>,
     bytes: usize,
 }
 
@@ -87,40 +84,36 @@ pub(crate) struct Received {
     fields: Vec<ReceivedField>,
 }
 
-/// Reads each field in chunks and returns 413 as soon as a limit is exceeded, never loading a whole field into memory.
-/// Through `?`, a malformed body is 400 `invalid_multipart` and a body over `max_body_bytes` is 413 `invalid_body`.
+/// Files are read in chunks, never whole. A limit exceeded is 413, a type outside the allow list is 422, a malformed body is 400 `invalid_multipart` through `?`.
 pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppErr> {
+    let rule = FileRule::new()
+        .max_bytes(64 * 1024)
+        .max_fields(8)
+        .mime(&["image/png", "image/jpeg", "application/pdf", "text/plain"]);
     let mut fields = Vec::new();
-    while let Some(mut field) = form.next_field().await? {
-        if fields.len() == MAX_FIELDS {
-            return Err(too_large(
-                "upload_too_many_fields",
-                format!("at most {MAX_FIELDS} fields"),
-            ));
-        }
-        let name = field.name().unwrap_or_default().to_owned();
-        let file_name = field.file_name().map(str::to_owned);
-        let mut bytes = 0;
-        while let Some(chunk) = field.chunk().await? {
-            bytes += chunk.len();
-            if bytes > MAX_FIELD_BYTES {
-                return Err(too_large(
-                    "upload_field_too_large",
-                    format!("field {name} exceeds {MAX_FIELD_BYTES} bytes"),
-                ));
+    while let Some(part) = form.next_part(&rule).await? {
+        fields.push(match part {
+            FormPart::Text { name, value } => ReceivedField {
+                name,
+                file_name: None,
+                mime: None,
+                bytes: value.len(),
+            },
+            FormPart::File(mut file) => {
+                let mut bytes = 0;
+                while let Some(chunk) = file.chunk().await? {
+                    bytes += chunk.len();
+                }
+                ReceivedField {
+                    name: file.name().to_owned(),
+                    file_name: Some(file.file_name().to_owned()),
+                    mime: Some(file.mime()),
+                    bytes,
+                }
             }
-        }
-        fields.push(ReceivedField {
-            name,
-            file_name,
-            bytes,
         });
     }
     Ok(Json(Received { fields }))
-}
-
-fn too_large(code: &'static str, message: String) -> AppErr {
-    AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, message).with_code(code)
 }
 ```
 
@@ -217,7 +210,7 @@ Expected output:
 
 ```text output
 body { margin: 0; }
-{"fields":[{"name":"title","file_name":null,"bytes":6},{"name":"file","file_name":"app.css","bytes":20}]}
+{"fields":[{"name":"title","file_name":null,"mime":null,"bytes":6},{"name":"file","file_name":"app.css","mime":"text/plain","bytes":20}]}
 ```
 
 Greet in the language of the request header, then pick English with the `kxed_locale` cookie, which wins over the header:
@@ -258,13 +251,15 @@ To push a stream you generate yourself use `Sse::new(&ctx, stream)`, where `stre
 
 ## File uploads
 
-Write the handler parameter as `kxed::http::extract::Multipart` and read fields one at a time. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection. When reading with `next_field` directly, the handler counts the size of each field and the number of fields itself.
+Write the handler parameter as `kxed::http::extract::Multipart` and read parts one at a time with `form.next_part(&rule)`. The whole request body is bounded by `server.http.max_body_bytes` (default 2 MiB); beyond it the framework returns 413 and closes the connection.
 
-To read files under rules write `form.next_file(&FileRule::new().max_bytes(5 << 20).max_fields(4).mime(&["image/png"]))`; the returned `UploadedFile` streams with `chunk()`, and `mime()` is the type judged from the content, so the `Content-Type` the client declares does not count. A file over `max_bytes` is 413 `file_too_large`, more parts than `max_fields` is 413 `too_many_fields`, and a type outside the allow list is 422 `validation_failed`; SVG is judged as `text/plain`, so `image/*` never admits it.
+A part whose header carries `filename` is `FormPart::File`; every other part is `FormPart::Text { name, value }`, read whole as UTF-8. A client that strips `filename` from an upload only produces text, so a handler that stores `FormPart::File` never stores it as a file. `FilePart` streams with `chunk()`, and `mime()` is the type judged from the content, so the `Content-Type` the client declares does not count; SVG is never judged as `image/*`.
 
-To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole field into memory first. With several processes, write uploads to storage every process can read, for example the S3-compatible storage of the `object-store` feature.
+The status codes and error codes for limits and type rejections are in the [multipart rule table](../../../crates/core/src/handler/multipart/README.md); a type rejection is a 422 in the same shape as `Valid`, with the rule code `file_type` in `violations`.
 
-`file_name()` and `content_type()` are filled in by the client, and the file name may contain `../` or an absolute path: store the file under a key the server generates and keep the original name only as display metadata. When you serve uploaded files to browsers from the application's own origin, send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and set `Content-Type` to a type the server determined instead of replaying the uploaded `content_type`; otherwise an uploaded HTML or SVG file runs in the application's origin. The rules are in [`SECURITY.md`](../../../SECURITY.md).
+To keep a file, write each `chunk` to object storage or a local directory instead of reading the whole file into memory first; with the `object-store` feature, pass the chunks to `ObjectStores::writer` and `abort` it on error. With several processes, write uploads to storage every process can read.
+
+`file_name()` and `declared_content_type()` are filled in by the client, and the file name may contain `../` or an absolute path: store the file under a key the server generates and keep the original name only as display metadata. When you serve uploaded files to browsers from the application's own origin, send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and set `Content-Type` to a type the server determined instead of replaying the uploaded `content_type`; otherwise an uploaded HTML or SVG file runs in the application's origin. The rules are in [`SECURITY.md`](../../../SECURITY.md).
 
 ## Static files
 

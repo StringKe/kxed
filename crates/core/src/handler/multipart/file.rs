@@ -1,4 +1,5 @@
 use super::rule::FileRule;
+use crate::handler::violation::Localizer;
 use crate::handler::AppErr;
 use axum::body::Bytes;
 use axum::extract::multipart::Field;
@@ -8,10 +9,17 @@ use bytes::BytesMut;
 /// 判定类型时预读的字节数；infer 的匹配器只看文件开头，Office 这类 zip 容器也在这个范围内。
 const SNIFF_BYTES: usize = 8192;
 
-/// [`super::Multipart::next_file`] 返回的一个 part：已按规则判定类型，内容经 [`UploadedFile::chunk`] 流式读取，
-/// 读取中累计字节数，超过 `max_bytes` 时返回 413 `file_too_large`。
+/// [`super::Multipart::next_part`] 返回的一个 part。part 头带 `filename` 的是文件，已按 [`FileRule`] 判定类型；
+/// 其余是文本字段，整读成字符串。客户端去掉 `filename` 的上传因此只会以文本出现，不会绕过类型规则成为文件。
 #[derive(Debug)]
-pub struct UploadedFile<'a> {
+pub enum FormPart<'a> {
+    Text { name: String, value: String },
+    File(Box<FilePart<'a>>),
+}
+
+/// 一个已判定类型的上传文件，内容经 [`FilePart::chunk`] 流式读取；读取中累计字节数，超过 `max_bytes` 时返回 413 `file_too_large`。
+#[derive(Debug)]
+pub struct FilePart<'a> {
     field: Field<'a>,
     label: String,
     head: Option<Bytes>,
@@ -20,9 +28,28 @@ pub struct UploadedFile<'a> {
     limit: Option<u64>,
 }
 
-impl<'a> UploadedFile<'a> {
-    pub(super) async fn sniff(mut field: Field<'a>, rule: &FileRule) -> Result<Self, AppErr> {
-        let label = field.name().unwrap_or("file").to_owned();
+impl<'a> FormPart<'a> {
+    pub(super) async fn read(
+        mut field: Field<'a>,
+        rule: &FileRule,
+        localizer: Option<&Localizer>,
+    ) -> Result<Self, AppErr> {
+        let label = field.name().unwrap_or_default().to_owned();
+        if field.file_name().is_none() {
+            let mut value = BytesMut::new();
+            while let Some(chunk) = field.chunk().await? {
+                value.extend_from_slice(&chunk);
+                FileRule::check_size(rule.limit(), &label, value.len() as u64)?;
+            }
+            let value = String::from_utf8(value.to_vec()).map_err(|_| {
+                AppErr::new(
+                    StatusCode::BAD_REQUEST,
+                    format!("field {label} is not valid UTF-8"),
+                )
+                .with_code("invalid_multipart")
+            })?;
+            return Ok(Self::Text { name: label, value });
+        }
         let mut head = BytesMut::new();
         while head.len() < SNIFF_BYTES {
             let Some(chunk) = field.chunk().await? else {
@@ -32,28 +59,28 @@ impl<'a> UploadedFile<'a> {
             FileRule::check_size(rule.limit(), &label, head.len() as u64)?;
         }
         let head = head.freeze();
-        let mime = detect(&head[..head.len().min(SNIFF_BYTES)]);
-        if field.file_name().is_some() {
-            rule.check_type(&label, mime)?;
-        }
-        Ok(Self {
+        let mime = detect_mime(&head);
+        rule.check_type(&label, mime, localizer)?;
+        Ok(Self::File(Box::new(FilePart {
             field,
             label,
             read: head.len() as u64,
             head: (!head.is_empty()).then_some(head),
             mime,
             limit: rule.limit(),
-        })
+        })))
     }
+}
 
+impl FilePart<'_> {
     /// 表单里的字段名。
-    pub fn name(&self) -> Option<&str> {
-        self.field.name()
+    pub fn name(&self) -> &str {
+        &self.label
     }
 
-    /// 客户端给的文件名，只用于显示；存储路径不要直接用它。文本字段没有文件名。
-    pub fn file_name(&self) -> Option<&str> {
-        self.field.file_name()
+    /// 客户端给的文件名，只用于显示；存储路径不要直接用它。
+    pub fn file_name(&self) -> &str {
+        self.field.file_name().unwrap_or_default()
     }
 
     /// 按内容判定的类型，存储与响应的 `Content-Type` 用它。
@@ -87,22 +114,12 @@ impl<'a> UploadedFile<'a> {
         }
         Ok(all.freeze())
     }
-
-    /// 文本字段的值；不是 UTF-8 时是 400 `invalid_multipart`。
-    pub async fn text(self) -> Result<String, AppErr> {
-        let label = self.label.clone();
-        String::from_utf8(self.bytes().await?.into()).map_err(|_| {
-            AppErr::new(
-                StatusCode::BAD_REQUEST,
-                format!("field {label} is not valid UTF-8"),
-            )
-            .with_code("invalid_multipart")
-        })
-    }
 }
 
-/// 认不出的内容里，UTF-8 文本（含 CSV、JSON、SVG）判为 `text/plain`，其余是 `application/octet-stream`。
-pub(super) fn detect(head: &[u8]) -> &'static str {
+/// 按内容前 8 KiB 判定类型。HTML、XML 判为 `text/html`、`text/xml`；其余认不出的 UTF-8 文本（含 CSV、JSON、SVG）判为 `text/plain`，非文本是 `application/octet-stream`。
+/// Livecell 上传通道用同一个判定改写浏览器申报的类型。
+pub fn detect_mime(content: &[u8]) -> &'static str {
+    let head = &content[..content.len().min(SNIFF_BYTES)];
     if let Some(kind) = infer::get(head) {
         return kind.mime_type();
     }

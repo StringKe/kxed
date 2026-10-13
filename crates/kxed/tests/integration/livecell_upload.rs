@@ -68,6 +68,11 @@ async fn raw_upload_route_authenticates_and_decodes_metadata() {
     .await;
     assert_eq!(upload.status, 200, "{}", upload.body);
     assert!(upload.body.contains("\"token\":\"blob:avatar\""));
+    assert!(
+        upload.body.contains("\"content_type\":\"text/plain\""),
+        "申报 image/png 的文本内容交给 handler 时按内容判定: {}",
+        upload.body
+    );
     assert_eq!(
         *received.lock().unwrap(),
         Some((

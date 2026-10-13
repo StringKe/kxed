@@ -3,7 +3,7 @@
 //! 抬升 `HELLO_VERSION`，让 Hello 握手拒绝混版本对端并触发 `KxedFabricHelloVersionMismatch` 告警。
 
 use bytes::Bytes;
-use kxed_core::{AppErr, Reject, StatusCode, Uid};
+use kxed_core::{AppErr, FieldViolation, Reject, StatusCode, Uid};
 use kxed_resident::{
     encode_bounded, ResidentCallFrame, ResidentCallReply, ResidentId, ResidentReleaseFrame,
     ResidentReleaseOutcome, ResidentReleaseReply, WIRE_MAX_PAYLOAD,
@@ -11,11 +11,16 @@ use kxed_resident::{
 use serde::Serialize;
 use std::time::Duration;
 
-/// 每个 Hello 版本记录当时的字节，新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
-/// 12 只提升了 KIND_RESERVED，这些类型的字节与 11 相同。
-const PINNED: &[(u8, &[(&str, &str)])] = &[(11, SINCE_11), (12, SINCE_11)];
+/// 每个 Hello 版本记录当时的字节（AppErr 与其余类型两段），新版本追加在末尾；最后一项必须是当前的 `HELLO_VERSION`。
+/// 12 只提升了 KIND_RESERVED；13 在 AppErr 的 fields 之后加了 violations，其余类型的字节未变。
+type Pinned = &'static [(&'static str, &'static str)];
+const PINNED: &[(u8, Pinned, Pinned)] = &[
+    (11, APP_ERR_11, OTHERS_11),
+    (12, APP_ERR_11, OTHERS_11),
+    (13, APP_ERR_13, OTHERS_11),
+];
 
-const SINCE_11: &[(&str, &str)] = &[
+const APP_ERR_11: Pinned = &[
     (
         "AppErr with every element",
         concat!(
@@ -32,6 +37,38 @@ const SINCE_11: &[(&str, &str)] = &[
         "AppErr settled",
         concat!("9903", "076d697373696e67", "00", "00", "00", "00", "010200"),
     ),
+];
+
+const APP_ERR_13: Pinned = &[
+    (
+        "AppErr with every element",
+        concat!(
+            "f703",
+            "0462757379",
+            "010462757379",
+            "0102",
+            "01056f72646572036f2d31",
+            "02046e616d650574616b656e046e616d650573686f7274",
+            "01046e616d650a6c656e6774685f6d696e01036d696e01330573686f7274",
+            "010000"
+        ),
+    ),
+    (
+        "AppErr settled",
+        concat!(
+            "9903",
+            "076d697373696e67",
+            "00",
+            "00",
+            "00",
+            "00",
+            "00",
+            "010200"
+        ),
+    ),
+];
+
+const OTHERS_11: Pinned = &[
     ("Uid", "027531"),
     (
         "ResidentCallFrame",
@@ -68,6 +105,12 @@ fn samples() -> Vec<(String, String)> {
         .with_retry_after(Duration::from_secs(2))
         .with_detail("order", "o-1")
         .with_field_error("name", "taken")
+        .with_violation(FieldViolation::new(
+            "name",
+            "length_min",
+            vec![("min", "3".to_owned())],
+            "short",
+        ))
         .with_failure(&Reject::Busy);
     let settled = AppErr::new(StatusCode::CONFLICT, "missing").with_failure(&Reject::NoRoute);
     let call = ResidentCallFrame {
@@ -133,7 +176,7 @@ fn samples() -> Vec<(String, String)> {
 
 #[test]
 fn framework_wire_bytes_are_pinned_to_hello_version() {
-    let (latest, pinned) = *PINNED.last().expect("at least one pinned version");
+    let (latest, app_err, others) = *PINNED.last().expect("at least one pinned version");
     assert!(
         PINNED.windows(2).all(|pair| pair[0].0 < pair[1].0),
         "PINNED versions must ascend"
@@ -150,8 +193,9 @@ fn framework_wire_bytes_are_pinned_to_hello_version() {
             .map(|(name, _)| name.clone())
             .collect::<Vec<_>>()
     };
-    let expected: Vec<(String, String)> = pinned
+    let expected: Vec<(String, String)> = app_err
         .iter()
+        .chain(others)
         .map(|(name, bytes)| ((*name).to_owned(), (*bytes).to_owned()))
         .collect();
     assert_eq!(

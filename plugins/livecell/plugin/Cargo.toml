@@ -26,7 +26,7 @@ bytes = { workspace = true, default-features = true }
 const-hex = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }
 humantime-serde = { workspace = true, default-features = true }
-kxed-core.workspace = true
+kxed-core = { workspace = true, features = ["multipart"] }
 kxed-livecell.workspace = true
 kxed-livecell-sdui = { workspace = true, optional = true }
 kxed-livecell-fly = { workspace = true, optional = true }

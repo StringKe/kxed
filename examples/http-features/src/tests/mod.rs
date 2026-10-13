@@ -1,6 +1,6 @@
 mod pages;
 
-use super::uploads::MAX_FIELD_BYTES;
+use super::uploads::MAX_PART_BYTES;
 use kxed::app::Running;
 use kxed::serde_json::{json, Value};
 use kxed::testing::EVENT_LIMIT;
@@ -215,47 +215,66 @@ async fn validation_errors_carry_rule_codes_and_messages_in_the_accepted_languag
     );
 }
 
-#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn uploads_report_each_field_and_reject_an_oversized_one() {
-    let running = start(&[]).await;
-    let url = format!("http://{}/uploads", running.http_addr());
-    let form = reqwest::multipart::Form::new()
-        .text("title", "report")
-        .part(
-            "file",
-            reqwest::multipart::Part::bytes(vec![7_u8; 2048]).file_name("a.bin"),
-        );
-    let accepted = client()
-        .post(&url)
+fn png(len: usize) -> Vec<u8> {
+    let mut content = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    content.resize(len, 0);
+    content
+}
+
+async fn upload(url: &str, form: reqwest::multipart::Form) -> (u16, Value) {
+    let response = client()
+        .post(url)
         .multipart(form)
         .send()
         .await
         .expect("upload");
-    let accepted_status = accepted.status();
-    let received: Value = accepted.json().await.expect("upload reply");
-    let oversized = reqwest::multipart::Form::new().part(
-        "file",
-        reqwest::multipart::Part::bytes(vec![0_u8; MAX_FIELD_BYTES + 1]).file_name("big.bin"),
-    );
-    let rejected = client()
-        .post(&url)
-        .multipart(oversized)
-        .send()
-        .await
-        .expect("oversized upload");
-    let rejected_status = rejected.status();
-    let rejection: Value = rejected.json().await.expect("rejection body");
+    let status = response.status().as_u16();
+    (status, response.json().await.expect("upload reply"))
+}
+
+#[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn uploads_report_each_part_and_reject_oversized_or_forged_files() {
+    let running = start(&[]).await;
+    let url = format!("http://{}/uploads", running.http_addr());
+    let file = |content: Vec<u8>, name: &str| {
+        reqwest::multipart::Part::bytes(content)
+            .file_name(name.to_owned())
+            .mime_str("image/png")
+            .expect("mime")
+    };
+    let accepted = upload(
+        &url,
+        reqwest::multipart::Form::new()
+            .text("title", "report")
+            .part("file", file(png(2048), "a.png")),
+    )
+    .await;
+    let oversized_len = usize::try_from(MAX_PART_BYTES).expect("fits") + 1;
+    let oversized = upload(
+        &url,
+        reqwest::multipart::Form::new().part("file", file(png(oversized_len), "big.png")),
+    )
+    .await;
+    let html = b"<!DOCTYPE html><script>alert(1)</script>".to_vec();
+    let forged = upload(
+        &url,
+        reqwest::multipart::Form::new().part("file", file(html, "a.png")),
+    )
+    .await;
     running.shutdown().await.expect("shutdown");
-    assert_eq!(accepted_status, 200, "{received}");
+    assert_eq!(accepted.0, 200, "{}", accepted.1);
     assert_eq!(
-        received,
+        accepted.1,
         json!({ "fields": [
-            { "name": "title", "file_name": null, "bytes": 6 },
-            { "name": "file", "file_name": "a.bin", "bytes": 2048 }
+            { "name": "title", "file_name": null, "mime": null, "bytes": 6 },
+            { "name": "file", "file_name": "a.png", "mime": "image/png", "bytes": 2048 }
         ] })
     );
-    assert_eq!(rejected_status, 413);
-    assert_eq!(rejection["error"], "upload_field_too_large");
+    assert_eq!(oversized.0, 413);
+    assert_eq!(oversized.1["error"], "file_too_large");
+    assert_eq!(forged.0, 422);
+    assert_eq!(forged.1["error"], "validation_failed");
+    assert_eq!(forged.1["violations"][0]["rule"], "file_type");
 }
 
 #[kxed::tokio::test(flavor = "multi_thread", worker_threads = 2)]

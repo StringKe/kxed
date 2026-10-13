@@ -13,7 +13,7 @@ pub use response::AppErrCode;
 pub use side_effect::{AfterSideEffect, SideEffectFailure};
 
 use super::log_gate::LogGate;
-use super::{CallFailure, FailureClass};
+use super::{CallFailure, FailureClass, FieldViolation};
 use crate::Reject;
 use axum::http::StatusCode;
 use std::borrow::Cow;
@@ -44,9 +44,16 @@ pub struct AppErr {
     code: Option<Cow<'static, str>>,
     retry_after_secs: Option<u32>,
     details: Vec<(Cow<'static, str>, String)>,
-    fields: Vec<(String, String)>,
+    fields: Option<Box<FieldErrors>>,
     failure: Option<Failure>,
     command: command::CommandFacts,
+}
+
+/// 只有校验失败带字段错误；装箱让 `AppErr` 留在 clippy `result_large_err` 的 128 字节以内。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct FieldErrors {
+    fields: Vec<(String, String)>,
+    violations: Vec<FieldViolation>,
 }
 
 /// 从 `CallFailure` 转来时记下的重发语义：500 本身分不出 panic 与确定性错误。
@@ -72,7 +79,7 @@ impl AppErr {
             code: None,
             retry_after_secs: None,
             details: Vec::new(),
-            fields: Vec::new(),
+            fields: None,
             failure: None,
             command: command::CommandFacts::default(),
         }
@@ -102,13 +109,33 @@ impl AppErr {
         field: impl Into<String>,
         message: impl Into<String>,
     ) -> Self {
-        self.fields.push((field.into(), message.into()));
+        self.fields
+            .get_or_insert_default()
+            .fields
+            .push((field.into(), message.into()));
         self
     }
 
     /// 按添加顺序返回 `(field, message)`。
     pub fn field_errors(&self) -> &[(String, String)] {
-        &self.fields
+        self.fields.as_deref().map_or(&[], |errors| &errors.fields)
+    }
+
+    /// 带规则 code 与参数的字段错误：文案同时进 `fields`，整条进响应体的 `violations` 数组。
+    #[must_use]
+    pub fn with_violation(mut self, violation: FieldViolation) -> Self {
+        let errors = self.fields.get_or_insert_default();
+        errors
+            .fields
+            .push((violation.field().to_owned(), violation.message().to_owned()));
+        errors.violations.push(violation);
+        self
+    }
+
+    pub fn violations(&self) -> &[FieldViolation] {
+        self.fields
+            .as_deref()
+            .map_or(&[], |errors| &errors.violations)
     }
 
     /// 500，响应体固定为 `internal error`；`detail` 只写 `error` 级日志（按调用点限频），命令进程经 [`Self::internal_cause`] 显示它。
@@ -201,7 +228,7 @@ fn is_code(code: &str) -> bool {
 }
 
 fn is_reserved_key(key: &str) -> bool {
-    key == "error" || key == "message" || key == "fields"
+    matches!(key, "error" | "message" | "fields" | "violations")
 }
 
 impl std::fmt::Display for AppErr {

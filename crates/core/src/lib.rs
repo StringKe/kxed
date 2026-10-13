@@ -58,18 +58,18 @@ pub use handler::{
     app_err_of, call_failure_status, validation_message_key, AfterSideEffect, AppCtx, AppCtxAccess,
     AppErr, AppErrCode, Authenticated, CallFailure, CallRetry, FailureClass, FieldViolation, Form,
     Guard, IdempotencyKeyHeader, Json, Path, Query, Retried, SideEffectFailure, ValidationMessages,
-    CUSTOM_RULE,
+    CUSTOM_RULE, VALIDATION_FAILED,
 };
+#[cfg(feature = "multipart")]
+#[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
+pub use handler::{detect_mime, FilePart, FileRule, FormPart, Multipart};
 #[cfg(feature = "validate")]
 #[cfg_attr(docsrs, doc(cfg(feature = "validate")))]
-pub use handler::{validation_error, Valid, ValidationRejection, VALIDATION_FAILED};
+pub use handler::{validation_error, Valid, ValidationRejection};
 pub use handler::{
     Collection, Cursor, CursorQuery, PageLinks, PageMeta, PageQuery, DEFAULT_PER_PAGE,
     INVALID_PAGE, MAX_CURSOR_BYTES, MAX_PER_PAGE,
 };
-#[cfg(feature = "multipart")]
-#[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
-pub use handler::{FileRule, Multipart, UploadedFile};
 #[doc(hidden)]
 pub use inventory as __inventory;
 #[doc(hidden)]

@@ -1,7 +1,7 @@
 use axum::body::to_bytes;
 use axum::http::header::{CONTENT_TYPE, RETRY_AFTER};
 use axum::response::{IntoResponse, Response};
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{AppErr, FieldViolation, StatusCode};
 use std::time::Duration;
 
 async fn body(response: Response) -> Vec<u8> {
@@ -89,7 +89,13 @@ fn every_field_survives_a_wire_round_trip() {
     let error = AppErr::new(StatusCode::CONFLICT, "version moved")
         .with_code("stale_version")
         .with_retry_after(Duration::from_secs(5))
-        .with_detail("expected", "7");
+        .with_detail("expected", "7")
+        .with_violation(FieldViolation::new(
+            "title",
+            "length_max",
+            vec![("max", "200".to_owned())],
+            "too long",
+        ));
     let encoded = serde_json::to_vec(&error).unwrap();
     let decoded: AppErr = serde_json::from_slice(&encoded).unwrap();
     assert_eq!(decoded.status(), StatusCode::CONFLICT);
@@ -97,12 +103,36 @@ fn every_field_survives_a_wire_round_trip() {
     assert_eq!(decoded.code(), Some("stale_version"));
     assert_eq!(decoded.retry_after(), Some(Duration::from_secs(5)));
     assert_eq!(decoded.detail("expected"), Some("7"));
+    assert_eq!(decoded.field_errors(), error.field_errors());
+    assert_eq!(decoded.violations(), error.violations());
+}
+
+#[tokio::test]
+async fn violations_are_written_beside_fields() {
+    let error = AppErr::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "request validation failed",
+    )
+    .with_code("validation_failed")
+    .with_violation(FieldViolation::new(
+        "title",
+        "length_max",
+        vec![("max", "200".to_owned())],
+        "too long",
+    ));
+    let body: serde_json::Value =
+        serde_json::from_slice(&body(error.into_response()).await).unwrap();
+    assert_eq!(body["fields"]["title"][0], "too long");
+    assert_eq!(
+        body["violations"][0],
+        serde_json::json!({"field": "title", "rule": "length_max", "params": {"max": "200"}, "message": "too long"})
+    );
 }
 
 #[test]
 fn a_reserved_detail_key_or_invalid_status_is_rejected_on_decode() {
-    let reserved = serde_json::json!([409, "x", null, null, [["message", "y"]]]);
+    let reserved = serde_json::json!([409, "x", null, null, [["violations", "y"]], [], [], null]);
     assert!(serde_json::from_value::<AppErr>(reserved).is_err());
-    let status = serde_json::json!([42, "x", null, null, []]);
+    let status = serde_json::json!([42, "x", null, null, [], [], [], null]);
     assert!(serde_json::from_value::<AppErr>(status).is_err());
 }

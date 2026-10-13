@@ -1,4 +1,5 @@
 use super::{is_reserved_key, AppErr};
+use crate::handler::FieldViolation;
 use axum::body::Body;
 use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
@@ -26,7 +27,7 @@ impl IntoResponse for AppErr {
             .or((self.status == StatusCode::SERVICE_UNAVAILABLE).then_some(1));
         let code = self.code.clone().map(AppErrCode);
         let mut response =
-            if self.code.is_none() && self.details.is_empty() && self.fields.is_empty() {
+            if self.code.is_none() && self.details.is_empty() && self.fields.is_none() {
                 (self.status, self.message).into_response()
             } else {
                 json_response(self)
@@ -60,9 +61,9 @@ fn json_response(error: AppErr) -> Response {
             body.insert(key.into_owned(), Value::String(value));
         }
     }
-    if !error.fields.is_empty() {
+    if let Some(errors) = error.fields {
         let mut fields = Map::new();
-        for (field, message) in error.fields {
+        for (field, message) in errors.fields {
             if let Value::Array(messages) = fields
                 .entry(field)
                 .or_insert_with(|| Value::Array(Vec::new()))
@@ -71,6 +72,14 @@ fn json_response(error: AppErr) -> Response {
             }
         }
         body.insert("fields".to_owned(), Value::Object(fields));
+        if !errors.violations.is_empty() {
+            let violations = errors
+                .violations
+                .iter()
+                .map(FieldViolation::to_json)
+                .collect();
+            body.insert("violations".to_owned(), Value::Array(violations));
+        }
     }
     let mut response = Response::new(Body::from(Value::Object(body).to_string()));
     *response.status_mut() = error.status;

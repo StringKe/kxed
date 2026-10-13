@@ -69,11 +69,11 @@ room-not-found = 房间 { $room } 不存在
 
 ## 校验文案
 
-同时打开 facade feature `validate` 时，`I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`，`Valid<Json<T>>`、`Valid<Form<T>>` 与 `Valid<Query<T>>` 返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLocale` 相同。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
+`I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`：`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>`（facade feature `validate`）与 `Multipart::next_part` 的文件类型拒绝（feature `multipart`）返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLocale` 相同。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
 
 Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则参数按同名 Fluent 参数传入，纯数字参数按数字传入，可以参与复数选择；另有 `$field` 是字段路径，例如 `items[0].name`。
 
-| garde 规则 | 规则 code | Fluent key | 参数 |
+| 规则 | 规则 code | Fluent key | 参数 |
 | --- | --- | --- | --- |
 | `length` 下限、上限 | `length_min`、`length_max` | `validation-length-min`、`validation-length-max` | `$min`、`$max` |
 | `range` 下限、上限 | `range_min`、`range_max` | `validation-range-min`、`validation-range-max` | `$min`、`$max` |
@@ -82,6 +82,7 @@ Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则�
 | `ip` | `ip` | `validation-ip` | `$kind`：`IP`、`IPv4` 或 `IPv6` |
 | `matches` | `matches` | `validation-matches` | `$other`，另一个字段名 |
 | `ascii`、`alphanumeric`、`required` | 同名 | `validation-ascii` 等 | 无 |
+| `FileRule::mime` 白名单 | `file_type` | `validation-file-type` | `$mime` 判定出的类型，`$allowed` 逗号分隔的白名单 |
 | `#[garde(custom(..))]` | `custom` | `validation-` 加校验函数返回的文案，例如返回 `coupon-reserved` 时查 `validation-coupon-reserved` | 只有 `$field` |
 
 表里的规则内置 `en` 与 `zh-CN` 两份文案，见 [locales/en/validation.ftl](locales/en/validation.ftl) 与 [locales/zh-CN/validation.ftl](locales/zh-CN/validation.ftl)，应用不用复制。要改措辞时在 `locales/<lang>/` 下写同名 key，应用目录的 key 优先于内置文案。自定义校验的 key 由应用自己写：

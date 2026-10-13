@@ -47,8 +47,7 @@ fn localized(locale: &RequestLocale, violation: &FieldViolation) -> Option<Strin
     };
     let mut args: Vec<(&str, MessageArg)> = violation
         .params()
-        .iter()
-        .map(|(name, value)| (*name, argument(value)))
+        .map(|(name, value)| (name, argument(value)))
         .collect();
     args.push(("field", MessageArg::from(violation.field())));
     let i18n = locale.i18n();

@@ -1,22 +1,29 @@
 # multipart
 
-`Multipart` extractor（feature `multipart`）与按规则逐个读取上传文件的 `next_file`。写入对象存储见 `kxed-plugin-object-store` 的 `UploadedFile::store`。
+`Multipart` extractor（feature `multipart`）与按规则逐个读取 part 的 `next_part`。
 
 ```rust
 let rule = FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]).max_fields(4);
-while let Some(mut file) = form.next_file(&rule).await? {
-    while let Some(chunk) = file.chunk().await? {
-        // 写出 chunk
+while let Some(part) = form.next_part(&rule).await? {
+    match part {
+        FormPart::Text { name, value } => { /* 表单文本字段 */ }
+        FormPart::File(mut file) => {
+            while let Some(chunk) = file.chunk().await? {
+                // 写出 chunk
+            }
+        }
     }
 }
 ```
 
 | 规则 | 不设时 | 超出时 |
 |---|---|---|
-| `max_bytes(n)` 单个 part 字节数 | 只受请求体总量 `server.http.max_body_bytes` 约束 | 读到超出的那一块时 413 `file_too_large`，带 `field`、`max_bytes` |
+| `max_bytes(n)` 单个 part 字节数，文件与文本字段都算 | 只受请求体总量 `server.http.max_body_bytes` 约束 | 读到超出的那一块时 413 `file_too_large`，带 `field`、`max_bytes` |
 | `max_fields(n)` part 个数，文本字段也计入 | 不限 | 413 `too_many_fields`，带 `max_fields` |
-| `mime(&[..])` 允许的类型，精确值或 `image/*` | 不查类型 | 422 `validation_failed`，`fields` 里是该字段的说明 |
+| `mime(&[..])` 文件允许的类型，精确值或 `image/*` | 不查类型 | 422 `validation_failed`，`fields` 是该字段的文案，`violations` 的规则 code 是 `file_type`，参数 `mime`、`allowed` |
 
-类型按内容前 8 KiB 用 `infer` 判定，part 头里自报的 `Content-Type` 只经 `declared_content_type()` 给出。认不出的 UTF-8 文本判为 `text/plain`，其余判为 `application/octet-stream`；SVG 与 CSV 都判为 `text/plain`，所以 `image/*` 不会放行 SVG。
+part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text`。客户端去掉 `filename` 的上传只会以文本出现，handler 按 `FormPart::File` 取文件就不会把它当文件存下。文本字段整读成字符串，不是 UTF-8 时是 400 `invalid_multipart`。
 
-没有 `filename` 的文本字段照样由 `next_file` 返回，`file_name()` 为 `None`，不查类型，用 `text()` 取值。中途断连时 `chunk()` 返回 400 `invalid_body`，调用方丢弃已写出的部分。
+文件类型由 `detect_mime` 按内容前 8 KiB 用 `infer` 判定，part 头里自报的 `Content-Type` 只经 `declared_content_type()` 给出。HTML、XML 判为 `text/html`、`text/xml`；其余认不出的 UTF-8 文本（含 SVG、CSV）判为 `text/plain`，非文本判为 `application/octet-stream`，所以 `image/*` 不会放行 SVG。装了 `I18nPlugin` 时，类型拒绝的文案按 `validation-file-type` 改写，与 `Valid` 同一套协商。
+
+写入对象存储时，用 `kxed-plugin-object-store` 的 `ObjectStores::writer` 逐块写 `chunk()`，出错时 abort 已写部分。中途断连时 `chunk()` 返回 400 `invalid_body`，调用方丢弃已写出的部分。

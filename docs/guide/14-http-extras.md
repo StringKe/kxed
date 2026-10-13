@@ -68,17 +68,14 @@ fn topic(room: &str) -> String {
 新建 `src/uploads.rs`：
 
 ```rust
-use kxed::http::extract::Multipart;
+use kxed::http::extract::{FileRule, FormPart, Multipart};
 use kxed::prelude::*;
-
-/// 请求总量由 `server.http.max_body_bytes` 约束，单个字段的大小与字段数由 handler 在读取循环里自己累计。
-pub(crate) const MAX_FIELD_BYTES: usize = 64 * 1024;
-pub(crate) const MAX_FIELDS: usize = 8;
 
 #[derive(Serialize)]
 pub(crate) struct ReceivedField {
     name: String,
     file_name: Option<String>,
+    mime: Option<&'static str>,
     bytes: usize,
 }
 
@@ -87,40 +84,36 @@ pub(crate) struct Received {
     fields: Vec<ReceivedField>,
 }
 
-/// 按块读取每个字段，超过上限时立即返回 413，不把整个字段读进内存。格式错误经 `?` 是 400 `invalid_multipart`，
-/// 请求体超出 `max_body_bytes` 是 413 `invalid_body`。
+/// 文件按块读取，不整段读进内存。超过上限是 413，类型不在白名单是 422，格式错误经 `?` 是 400 `invalid_multipart`。
 pub(crate) async fn receive(mut form: Multipart) -> Result<Json<Received>, AppErr> {
+    let rule = FileRule::new()
+        .max_bytes(64 * 1024)
+        .max_fields(8)
+        .mime(&["image/png", "image/jpeg", "application/pdf", "text/plain"]);
     let mut fields = Vec::new();
-    while let Some(mut field) = form.next_field().await? {
-        if fields.len() == MAX_FIELDS {
-            return Err(too_large(
-                "upload_too_many_fields",
-                format!("at most {MAX_FIELDS} fields"),
-            ));
-        }
-        let name = field.name().unwrap_or_default().to_owned();
-        let file_name = field.file_name().map(str::to_owned);
-        let mut bytes = 0;
-        while let Some(chunk) = field.chunk().await? {
-            bytes += chunk.len();
-            if bytes > MAX_FIELD_BYTES {
-                return Err(too_large(
-                    "upload_field_too_large",
-                    format!("field {name} exceeds {MAX_FIELD_BYTES} bytes"),
-                ));
+    while let Some(part) = form.next_part(&rule).await? {
+        fields.push(match part {
+            FormPart::Text { name, value } => ReceivedField {
+                name,
+                file_name: None,
+                mime: None,
+                bytes: value.len(),
+            },
+            FormPart::File(mut file) => {
+                let mut bytes = 0;
+                while let Some(chunk) = file.chunk().await? {
+                    bytes += chunk.len();
+                }
+                ReceivedField {
+                    name: file.name().to_owned(),
+                    file_name: Some(file.file_name().to_owned()),
+                    mime: Some(file.mime()),
+                    bytes,
+                }
             }
-        }
-        fields.push(ReceivedField {
-            name,
-            file_name,
-            bytes,
         });
     }
     Ok(Json(Received { fields }))
-}
-
-fn too_large(code: &'static str, message: String) -> AppErr {
-    AppErr::new(StatusCode::PAYLOAD_TOO_LARGE, message).with_code(code)
 }
 ```
 
@@ -217,7 +210,7 @@ curl --fail -F title=report -F file=@public/app.css http://127.0.0.1:8080/upload
 
 ```text output
 body { margin: 0; }
-{"fields":[{"name":"title","file_name":null,"bytes":6},{"name":"file","file_name":"app.css","bytes":20}]}
+{"fields":[{"name":"title","file_name":null,"mime":null,"bytes":6},{"name":"file","file_name":"app.css","mime":"text/plain","bytes":20}]}
 ```
 
 按请求头的语言问候，再用 `kxed_locale` cookie 指定英文，cookie 优先于请求头：
@@ -258,13 +251,15 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## 文件上传
 
-handler 参数写 `kxed::http::extract::Multipart`，逐个字段读取。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。直接用 `next_field` 读取时，单个字段的大小与字段数由 handler 自己累计。
+handler 参数写 `kxed::http::extract::Multipart`，用 `form.next_part(&rule)` 逐个读取 part。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。
 
-按规则读文件写 `form.next_file(&FileRule::new().max_bytes(5 << 20).max_fields(4).mime(&["image/png"]))`，返回的 `UploadedFile` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数。单个文件超过 `max_bytes` 是 413 `file_too_large`，part 个数超过 `max_fields` 是 413 `too_many_fields`，类型不在白名单是 422 `validation_failed`；SVG 判为 `text/plain`，`image/*` 不放行。
+part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { name, value }`，按 UTF-8 整读。客户端去掉 `filename` 的上传只会以文本出现，handler 只把 `FormPart::File` 存成文件就不会被绕过。`FilePart` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数，SVG 判不出 `image/*`。
 
-要保存文件时把 `chunk` 写进对象存储或本地目录，不要整段读进内存再写。多进程时上传的文件写到全部进程都能读到的存储，例如 `object-store` feature 的 S3 兼容存储。
+超限与类型拒绝的状态码与 code 见 [multipart 规则表](../../crates/core/src/handler/multipart/README.md)，类型拒绝的 422 与 `Valid` 同一形状，`violations` 的规则 code 是 `file_type`。
 
-`file_name()` 与 `content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。
+要保存文件时把 `chunk` 写进对象存储或本地目录，不要整段读进内存再写；用 `object-store` feature 时逐块交给 `ObjectStores::writer`，出错时 `abort`。多进程时上传的文件写到全部进程都能读到的存储。
+
+`file_name()` 与 `declared_content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。
 
 ## 静态文件
 
