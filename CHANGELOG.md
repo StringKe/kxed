@@ -238,6 +238,8 @@
 
 ### 新增
 
+- 多租户作用域：`kxed-core` 新增 `CurrentTenant` extractor、`tenant_route("tenant")` route layer、`TenantId`（只经身份或 `TenantId::trusted` 构造）与 `TenantSource`，失败码 `tenant_required`、`tenant_mismatch`、`invalid_tenant_route`；`kxed-plugin-seaorm` 新增 `#[tenant(column = "..")]` 实体宏与 `tenant` 模块（`Entity::scoped`、`tenant_condition`、`insert_in`、`update_in`、`delete_in`、`update_many_in`），写入时盖租户章并回读校验；facade 经 `kxed::tenant` 与 `#[kxed::tenant]` 导出。见 [SeaORM plugin](plugins/seaorm/README.md#多租户作用域)。
+- `kxed-plugin-seaorm`：配置键 `database.slow_statement_threshold`（缺省 `0s` 关闭）与 `database.slow_statement_level`（缺省 `warn`）开启慢语句日志；`DatabaseConfig::connect()` 建出的连接记 `kxed_database_query_duration_seconds{kind,outcome}`，健康探测导出 `kxed_database_pool_connections{state}` 与 `kxed_database_pool_max_connections`。`DatabaseConfig` 因此多两个公开字段。告警规则新增 `KxedDatabasePoolNearLimit` 与 `KxedDatabaseSlowQueries`。
 - `kxed-plugin-seaorm`：`PaginateJson` 给 `Entity::find()` 链加 `paginate_json`、`cursor_json`、`cursor_json_desc`，直接返回 `Collection`；游标的列数或列值类型与排序列不符是 400 `invalid_page`；fuzz target `seaorm_keyset_cursor`。见 [SeaORM plugin 的分页](plugins/seaorm/README.md#分页)。
 - `kxed-plugin-seaorm`：新增 `Seeder` 与 `SeaOrmPlugin::seed`，命令 `db seed [--class <NAME>]`；一次运行里的 seeder 共用一个写事务，任一失败全部回滚，服务进程启动不执行。见 [Seeder](plugins/seaorm/README.md#seeder)。
 - `kxed-plugin-seaorm`：新增 `migrate reset`、`migrate refresh [--seed]`、`migrate fresh [--seed]` 与 `SeaOrmMigrations::reset`、`fresh`；`fresh` 在迁移锁下删除不带 `kxed_` 前缀的表、视图与 PostgreSQL enum 类型后重跑迁移，框架表不受影响。

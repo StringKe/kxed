@@ -93,6 +93,14 @@ let plugin = AuthPlugin::new()
 
 请求路径最多带一个尾斜杠，`/x/` 与 `/x` 由同一组规则裁决：prefix 规则 `/x` 覆盖 `/x/`，authz 中 `object_match = "exact"` 的 policy `/x` 同样覆盖 `/x/`，因此只写 exact deny 也不能靠尾斜杠绕过。规则文本不能含 `%XX`、`?` 或 `#`，所以解码后仍含这些字符的路径（例如原始 `/files/100%2541.txt` 解码为 `/files/100%41.txt`）不能单独写规则，只能由父前缀覆盖；含编码的 `/`、点段、中间空段、残缺转义或非 UTF-8 的路径无法唯一解释，返回 400（认证层 code `ambiguous_request_path`，授权层 `invalid_request_path`）。
 
+### 租户
+
+`Identity::tenant()` 是认证方写进身份的租户。handler 参数写 `CurrentTenant` 取 primary guard 身份的租户：没有身份 401 `unauthorized`，认证存储不可用 503，身份没有租户 403 `tenant_required`。`TenantSource` 是同一判定的 trait，`AppCtx`、`CurrentTenant` 与 `TenantId` 都实现它。
+
+路径里带租户的路由组加 `tenant_route("tenant")`：`group("/tenants/{tenant}", |tenant| { tenant.layer(tenant_route("tenant")) .. })`。路径参数解码后与身份的租户按字节比较，不一致时 403 `tenant_mismatch`，在 handler 与请求体解析之前拒绝；模板里没有这个参数时回 500 `invalid_tenant_route`，不放行。它与 `require_role` 一样是 route layer，未匹配的请求不经过它。
+
+`TenantId` 没有 `From<&str>`，路径、查询串与请求体里的值不能直接当作租户。Task、Cron 与运维命令没有请求身份，用 `TenantId::trusted(value)?` 显式构造，`value` 取服务端保存的数据。按租户读写数据库的写法见 [SeaORM plugin](../plugins/seaorm/README.md#多租户作用域)。
+
 ## 角色与权限
 
 应用为 guard 实现 `kxed::access::GuardAccess`，写 `async fn grants`，按身份返回 `Grants`，即该身份的角色与权限列表，对应 sa-token 的 `StpInterface`。`AuthPlugin::with_access(source)` 为默认 guard 注册来源，`AuthGuard::with_access(source)` 为其他 guard 注册；参数是实现了 `GuardAccess` 的值，同一个来源要注册到多个 guard 时传它的 `Arc`。AuthPlugin 把各 guard 的来源装箱成 `SharedGuardAccess`，发布为 `GuardAccessRegistry`，每个来源登记该 guard 的 `operation_timeout` 作为单次调用期限；自行发布注册表的认证实现在 `register` 时给出期限。没有注册来源的 guard 没有任何角色与权限，每个这样的 guard 第一次被检查时写一条 `guard has no GuardAccess source` 的 warn。`GuardAccessRegistry::grants` 失败时只返回 `AccessError`；`grants_detailed` 失败时返回 `AccessFailure`，另带是否超过期限的 `timed_out` 与耗时 `elapsed`，供日志区分慢依赖与故障依赖。

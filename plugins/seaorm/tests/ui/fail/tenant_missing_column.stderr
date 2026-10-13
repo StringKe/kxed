@@ -1,0 +1,7 @@
+error: #[tenant] requires `column = "<model field>"`
+ --> tests/ui/fail/tenant_missing_column.rs:1:1
+  |
+1 | #[kxed_plugin_seaorm::tenant]
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `kxed_plugin_seaorm::tenant` (in Nightly builds, run with -Z macro-backtrace for more info)

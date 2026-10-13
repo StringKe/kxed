@@ -22,19 +22,22 @@ mod memory;
 mod migration;
 mod paginate;
 mod plugin;
+mod query_metrics;
 mod relative;
 mod release;
 mod seed;
+pub mod tenant;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
 
 pub use cause::ErrorCause;
-pub use config::{DatabaseConfig, SqliteJournalMode};
+pub use config::{DatabaseConfig, SlowStatementLevel, SqliteJournalMode};
 pub use ctx::AppCtxDatabase;
 pub use dialect::dialect;
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
+pub use kxed_plugin_seaorm_macros::tenant;
 #[cfg(feature = "migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
 pub use migration::{
@@ -76,7 +79,11 @@ mod log_tests;
 #[cfg(all(test, feature = "sqlite", feature = "migration"))]
 mod migration_tests;
 #[cfg(all(test, feature = "sqlite"))]
+mod query_metrics_tests;
+#[cfg(all(test, feature = "sqlite"))]
 mod release_tests;
+#[cfg(all(test, feature = "sqlite"))]
+mod slow_statement_tests;
 #[cfg(all(test, feature = "sqlite"))]
 mod sqlite_tests;
 #[cfg(all(test, any(feature = "postgres", feature = "mysql", feature = "sqlite")))]

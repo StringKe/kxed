@@ -6,8 +6,8 @@ use syn::Ident;
 const PLUGIN_PACKAGE: &str = "kxed-plugin-seaorm";
 const FACADE_PACKAGE: &str = "kxed";
 
-/// 先找直接依赖的 plugin，再回退到 facade；开启 seaorm feature 时 `kxed::audit` 就是同一个模块。
-pub(crate) fn root() -> syn::Result<TokenStream> {
+/// 先找直接依赖的 plugin，再回退到 facade；开启 seaorm feature 时 `kxed::audit` 与 `kxed::tenant` 就是同一组模块。
+pub(crate) fn root(name: &str) -> syn::Result<TokenStream> {
     let plugin_error = match crate_name(PLUGIN_PACKAGE) {
         Ok(found) => return Ok(found_path(PLUGIN_PACKAGE, found)),
         Err(error) => error,
@@ -16,7 +16,9 @@ pub(crate) fn root() -> syn::Result<TokenStream> {
         Ok(found) => Ok(found_path(FACADE_PACKAGE, found)),
         Err(facade_error) => Err(syn::Error::new(
             Span::call_site(),
-            format!("#[audit] requires kxed-plugin-seaorm or kxed: {plugin_error}; {facade_error}"),
+            format!(
+                "#[{name}] requires kxed-plugin-seaorm or kxed: {plugin_error}; {facade_error}"
+            ),
         )),
     }
 }

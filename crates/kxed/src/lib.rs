@@ -82,6 +82,32 @@ pub use kxed_core::{access, crypto, report, AppCtx, CallFailure};
     )))
 )]
 pub use kxed_plugin_seaorm::audit;
+/// 可信租户：`CurrentTenant` extractor、`tenant_route` layer 与 `TenantId`。
+#[cfg(not(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+)))]
+pub mod tenant {
+    pub use kxed_core::{
+        tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
+        TENANT_MISMATCH, TENANT_REQUIRED,
+    };
+}
+#[cfg(any(
+    feature = "seaorm-postgres",
+    feature = "seaorm-mysql",
+    feature = "seaorm-sqlite"
+))]
+#[cfg_attr(
+    docsrs,
+    doc(cfg(any(
+        feature = "seaorm-postgres",
+        feature = "seaorm-mysql",
+        feature = "seaorm-sqlite"
+    )))
+)]
+pub use kxed_plugin_seaorm::tenant;
 
 /// `config/**/*.toml`（文件路径即 namespace）、`config/environments/<KXED_ENV>/`、`.env` 与 `KXED__*` 环境变量合成的配置，以及 `./app config check` 的预检报告。
 pub mod config {

@@ -38,7 +38,7 @@ pub(crate) fn audit(attr: TokenStream, item: TokenStream) -> syn::Result<TokenSt
     let arguments = arguments(attr)?;
     let mut model: ItemStruct = syn::parse2(item)?;
     let table = entity::table_name(&model)?;
-    let root = path::root()?;
+    let root = path::root("audit")?;
     let audit = quote!(#root::audit);
     entity::inject(&mut model, arguments.id, &audit)?;
     let id = arguments.id.variant(&audit);

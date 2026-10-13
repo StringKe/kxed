@@ -8,6 +8,7 @@ const BUSY_RETRY: Duration = Duration::from_millis(20);
 impl DatabaseConfig {
     /// 按本配置建连接池。多个进程同时首次把同一 SQLite 文件切到 WAL 时，锁升级直接返回 BUSY/LOCKED，
     /// 不经过 busy handler；这两类错误在 `startup_timeout` 内重试，其余错误立即返回。
+    /// 返回的连接带语句耗时指标 `kxed_database_query_duration_seconds`；绕过本方法自建的池没有这项指标。
     pub async fn connect(&self) -> Result<DatabaseConnection, DbErr> {
         let deadline = Instant::now() + self.startup_timeout;
         let sqlite = self.url.expose_secret().starts_with("sqlite:");
@@ -16,7 +17,11 @@ impl DatabaseConfig {
                 Err(error) if sqlite && busy(&error) && Instant::now() + BUSY_RETRY < deadline => {
                     tokio::time::sleep(BUSY_RETRY).await;
                 }
-                connected => return connected,
+                Ok(mut connection) => {
+                    crate::query_metrics::install(&mut connection);
+                    return Ok(connection);
+                }
+                Err(error) => return Err(error),
             }
         }
     }

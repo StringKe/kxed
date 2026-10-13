@@ -149,6 +149,8 @@ mod task_submit;
 mod task_wire_golden;
 mod tcp_framer_panic;
 mod tcp_lingering_close;
+#[cfg(all(feature = "auth", feature = "seaorm-sqlite"))]
+mod tenant_scope;
 #[cfg(feature = "testing")]
 mod testing_harness;
 #[cfg(feature = "tls")]

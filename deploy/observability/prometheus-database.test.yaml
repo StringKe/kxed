@@ -1,0 +1,100 @@
+rule_files:
+  - prometheus-overload.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # app-1 持续占用九成以上；app-2 占一半，app-3 只在前 6 分钟接近上限，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_database_pool_connections{job="kxed",instance="app-1",state="in_use"}'
+        values: '19x40'
+      - series: 'kxed_database_pool_connections{job="kxed",instance="app-1",state="idle"}'
+        values: '1x40'
+      - series: 'kxed_database_pool_max_connections{job="kxed",instance="app-1"}'
+        values: '20x40'
+      - series: 'kxed_database_pool_connections{job="kxed",instance="app-2",state="in_use"}'
+        values: '10x40'
+      - series: 'kxed_database_pool_connections{job="kxed",instance="app-2",state="idle"}'
+        values: '10x40'
+      - series: 'kxed_database_pool_max_connections{job="kxed",instance="app-2"}'
+        values: '20x40'
+      - series: 'kxed_database_pool_connections{job="kxed",instance="app-3",state="in_use"}'
+        values: '20x6 2x40'
+      - series: 'kxed_database_pool_connections{job="kxed",instance="app-3",state="idle"}'
+        values: '0x6 18x40'
+      - series: 'kxed_database_pool_max_connections{job="kxed",instance="app-3"}'
+        values: '20x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedDatabasePoolNearLimit
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: KxedDatabasePoolNearLimit
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              severity: warning
+            exp_annotations:
+              summary: kxed database business pool is close to database.max_connections
+              description: At least 90 percent of database.max_connections were held by business code at every health probe for ten minutes. The next step is KxedDatabasePoolExhausted, where requests queue on the pool until database.acquire_timeout. Read kxed_database_query_duration_seconds by kind and the slow statement log (database.slow_statement_threshold) to find statements and transactions that hold connections, then raise database.max_connections within the server limit or scale out.
+
+  # app-1 的 select 平均 2 秒；app-2 平均 0.1 秒，app-3 平均 5 秒但每秒不到 0.05 条，app-1 的 insert 平均 0.2 秒，都必须静默。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_database_query_duration_seconds_count{job="kxed",instance="app-1",kind="select",outcome="ok"}'
+        values: '0+60x40'
+      - series: 'kxed_database_query_duration_seconds_sum{job="kxed",instance="app-1",kind="select",outcome="ok"}'
+        values: '0+120x40'
+      - series: 'kxed_database_query_duration_seconds_count{job="kxed",instance="app-1",kind="insert",outcome="ok"}'
+        values: '0+60x40'
+      - series: 'kxed_database_query_duration_seconds_sum{job="kxed",instance="app-1",kind="insert",outcome="ok"}'
+        values: '0+12x40'
+      - series: 'kxed_database_query_duration_seconds_count{job="kxed",instance="app-2",kind="select",outcome="ok"}'
+        values: '0+600x40'
+      - series: 'kxed_database_query_duration_seconds_sum{job="kxed",instance="app-2",kind="select",outcome="ok"}'
+        values: '0+60x40'
+      - series: 'kxed_database_query_duration_seconds_count{job="kxed",instance="app-3",kind="select",outcome="ok"}'
+        values: '0+1x40'
+      - series: 'kxed_database_query_duration_seconds_sum{job="kxed",instance="app-3",kind="select",outcome="ok"}'
+        values: '0+5x40'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: KxedDatabaseSlowQueries
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: KxedDatabaseSlowQueries
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              kind: select
+              severity: warning
+            exp_annotations:
+              summary: kxed database statements are slow (select)
+              description: The average wall time of statements of this kind has stayed above one second for ten minutes on this process. Set database.slow_statement_threshold to log the statements that exceed it (SQL text without bound parameters, target sqlx::query), then inspect missing indexes, lock waits and database load. Slow statements hold pooled connections, so KxedDatabasePoolNearLimit and KxedDatabasePoolExhausted usually follow.
+
+  # 成功语句很快、失败语句都跑到超时：两种 outcome 合计后平均值越过阈值，告警只按类别给出一条。
+  - interval: 1m
+    input_series:
+      - series: 'kxed_database_query_duration_seconds_count{job="kxed",instance="app-1",kind="update",outcome="ok"}'
+        values: '0+30x40'
+      - series: 'kxed_database_query_duration_seconds_sum{job="kxed",instance="app-1",kind="update",outcome="ok"}'
+        values: '0+3x40'
+      - series: 'kxed_database_query_duration_seconds_count{job="kxed",instance="app-1",kind="update",outcome="error"}'
+        values: '0+30x40'
+      - series: 'kxed_database_query_duration_seconds_sum{job="kxed",instance="app-1",kind="update",outcome="error"}'
+        values: '0+900x40'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: KxedDatabaseSlowQueries
+        exp_alerts:
+          - exp_labels:
+              instance: app-1
+              job: kxed
+              kind: update
+              severity: warning
+            exp_annotations:
+              summary: kxed database statements are slow (update)
+              description: The average wall time of statements of this kind has stayed above one second for ten minutes on this process. Set database.slow_statement_threshold to log the statements that exceed it (SQL text without bound parameters, target sqlx::query), then inspect missing indexes, lock waits and database load. Slow statements hold pooled connections, so KxedDatabasePoolNearLimit and KxedDatabasePoolExhausted usually follow.

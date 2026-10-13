@@ -11,6 +11,7 @@ const MAX_HEALTH_INTERVAL: Duration = Duration::from_secs(86_400);
 const MAX_HEALTH_FAILURE_THRESHOLD: u64 = 100;
 const MAX_RETENTION: Duration = Duration::from_secs(31_557_600);
 const MAX_STATEMENT_TIMEOUT: Duration = Duration::from_secs(86_400);
+const MAX_SLOW_STATEMENT_THRESHOLD: Duration = Duration::from_secs(60);
 const MAX_URL_BYTES: usize = 8_192;
 /// 取出前不逐次 ping；空闲这么久的连接可能已被服务端或中间设备断开，借出前探活一次。
 pub(crate) const IDLE_PING_AFTER: Duration = Duration::from_secs(60);
@@ -42,7 +43,46 @@ pub struct DatabaseConfig {
     /// URL 可能本来就指向只读副本，所以默认不检查；开启后连到只读节点算探测失败，归还的连接被关闭。
     pub require_writable: bool,
     pub sqlx_logging: bool,
+    /// 执行不短于这个时长的语句写一条慢语句日志，只带 SQL 文本与耗时，不带绑定参数；`0s` 关闭。
+    #[serde(with = "humantime_serde")]
+    pub slow_statement_threshold: Duration,
+    pub slow_statement_level: SlowStatementLevel,
     pub sqlite_journal_mode: Option<SqliteJournalMode>,
+}
+
+/// 慢语句日志的级别，日志 target 是 `sqlx::query`。
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SlowStatementLevel {
+    Trace,
+    Debug,
+    Info,
+    Warn,
+    Error,
+}
+
+impl SlowStatementLevel {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Trace => "trace",
+            Self::Debug => "debug",
+            Self::Info => "info",
+            Self::Warn => "warn",
+            Self::Error => "error",
+        }
+    }
+}
+
+impl From<SlowStatementLevel> for log::LevelFilter {
+    fn from(level: SlowStatementLevel) -> Self {
+        match level {
+            SlowStatementLevel::Trace => Self::Trace,
+            SlowStatementLevel::Debug => Self::Debug,
+            SlowStatementLevel::Info => Self::Info,
+            SlowStatementLevel::Warn => Self::Warn,
+            SlowStatementLevel::Error => Self::Error,
+        }
+    }
 }
 
 /// 默认的 rollback journal 下，一个停在读事务里的进程会让共用同一文件的其他进程写入持续 BUSY；
@@ -83,6 +123,8 @@ impl ConfigSection for DatabaseConfig {
             "release_ping_timeout": null,
             "require_writable": false,
             "sqlx_logging": false,
+            "slow_statement_threshold": "0s",
+            "slow_statement_level": "warn",
             "sqlite_journal_mode": null
         })
     }
@@ -161,6 +203,12 @@ impl ConfigSection for DatabaseConfig {
                 validate_duration(name, value, min, max)?;
             }
         }
+        let slow = self.slow_statement_threshold;
+        if !slow.is_zero() && !(MIN_TIMEOUT..=MAX_SLOW_STATEMENT_THRESHOLD).contains(&slow) {
+            return Err(section_error(
+                "slow_statement_threshold must be 0s (off) or between 1ms and 1m",
+            ));
+        }
         Ok(())
     }
 }
@@ -214,6 +262,7 @@ impl DatabaseConfig {
             .test_before_acquire_if_idle_for(IDLE_PING_AFTER);
         options.idle_timeout(self.idle_timeout);
         options.max_lifetime(self.max_lifetime);
+        self.log_slow_statements(&mut options);
         #[cfg(feature = "sqlite")]
         if let Some(mode) = self.sqlite_journal_mode {
             options.map_sqlx_sqlite_opts(move |sqlite| sqlite.journal_mode(mode.into()));
@@ -225,6 +274,22 @@ impl DatabaseConfig {
             self.statement_timeout,
         );
         options
+    }
+
+    /// 只开慢语句时普通语句的级别设为 off，日志里只有超过阈值的语句；`sqlx_logging = true` 时普通语句照旧按 info 打印。
+    fn log_slow_statements(&self, options: &mut ConnectOptions) {
+        if self.slow_statement_threshold.is_zero() {
+            return;
+        }
+        if !self.sqlx_logging {
+            options
+                .sqlx_logging(true)
+                .sqlx_logging_level(log::LevelFilter::Off);
+        }
+        options.sqlx_slow_statements_logging_settings(
+            self.slow_statement_level.into(),
+            self.slow_statement_threshold,
+        );
     }
 
     pub(crate) fn probe_connect_options(&self) -> ConnectOptions {

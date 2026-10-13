@@ -1,0 +1,113 @@
+use super::{tenant_value, TenantScoped};
+use kxed_core::{AppErr, TenantSource};
+use sea_orm::{
+    ActiveModelBehavior, ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityName,
+    EntityTrait, IdenStatic, IntoActiveModel, ModelTrait, QueryFilter, QueryTrait, UpdateMany,
+    Value,
+};
+
+type ModelOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Model;
+
+/// 新建一行并把租户列写成当前租户，调用方给租户列的赋值被覆盖。
+/// 租户在 `before_save` 之后盖章，应用自己的 hook 改不了它；`ActiveModelBehavior` 的其余行为与 `ActiveModel::insert` 相同。
+pub async fn insert_in<A, C>(
+    tenant: &impl TenantSource,
+    db: &C,
+    model: A,
+) -> Result<ModelOf<A>, AppErr>
+where
+    A: ActiveModelTrait + ActiveModelBehavior + Send,
+    A::Entity: TenantScoped,
+    ModelOf<A>: IntoActiveModel<A>,
+    C: ConnectionTrait,
+{
+    let value = tenant_value::<A::Entity>(tenant)?;
+    let mut model = ActiveModelBehavior::before_save(model, db, true).await?;
+    model.try_set(<A::Entity as TenantScoped>::TENANT, value.clone())?;
+    let inserted = <A::Entity as EntityTrait>::insert(model)
+        .exec_with_returning(db)
+        .await?;
+    let inserted = A::after_save(inserted, db, true).await?;
+    verified::<A::Entity>(inserted, &value)
+}
+
+/// 按主键更新当前租户的一行：语句的 WHERE 带租户条件，SET 把租户列写回当前租户，所以行不会被移到别的租户。
+/// 主键不在当前租户内与主键不存在是同一个结果：404 `database_not_found`。
+pub async fn update_in<A, C>(
+    tenant: &impl TenantSource,
+    db: &C,
+    model: A,
+) -> Result<ModelOf<A>, AppErr>
+where
+    A: ActiveModelTrait + ActiveModelBehavior + Send,
+    A::Entity: TenantScoped,
+    ModelOf<A>: IntoActiveModel<A>,
+    C: ConnectionTrait,
+{
+    let column = <A::Entity as TenantScoped>::TENANT;
+    let value = tenant_value::<A::Entity>(tenant)?;
+    let mut model = ActiveModelBehavior::before_save(model, db, false).await?;
+    model.try_set(column, value.clone())?;
+    let updated = <A::Entity as EntityTrait>::update(model)
+        .validate()?
+        .filter(column.eq(value.clone()))
+        .exec(db)
+        .await?;
+    let updated = A::after_save(updated, db, false).await?;
+    verified::<A::Entity>(updated, &value)
+}
+
+/// 按主键物理删除当前租户的一行，不在当前租户内时 404 `database_not_found`。
+/// `#[audit]` 实体的 `before_delete` 拒绝物理删除，软删除写 `audit::soft_delete(db, Entity::tenant_condition(&ctx)?.add(..))`。
+pub async fn delete_in<A, C>(tenant: &impl TenantSource, db: &C, model: A) -> Result<(), AppErr>
+where
+    A: ActiveModelTrait + ActiveModelBehavior + Send,
+    A::Entity: TenantScoped,
+    C: ConnectionTrait,
+{
+    let column = <A::Entity as TenantScoped>::TENANT;
+    let value = tenant_value::<A::Entity>(tenant)?;
+    let model = ActiveModelBehavior::before_delete(model, db).await?;
+    let deleted = <A::Entity as EntityTrait>::delete(model.clone())
+        .validate()?
+        .filter(column.eq(value))
+        .exec(db)
+        .await?;
+    if deleted.rows_affected == 0 {
+        return Err(DbErr::RecordNotFound(A::Entity::default().table_name().to_owned()).into());
+    }
+    ActiveModelBehavior::after_delete(model, db).await?;
+    Ok(())
+}
+
+/// 给调用方构造的 `update_many` 加上租户条件，在全部 `col_expr` 之后调用。
+/// 语句已给租户列赋值时回 500：SeaORM 无法从 `UpdateMany` 删除赋值，放行会把整批行移到别的租户。
+pub fn update_many_in<E: TenantScoped>(
+    tenant: &impl TenantSource,
+    update: UpdateMany<E>,
+) -> Result<UpdateMany<E>, AppErr> {
+    let name = E::TENANT.as_str();
+    let assigned = update
+        .as_query()
+        .get_values()
+        .iter()
+        .any(|(assigned, _)| assigned.inner() == name);
+    if assigned {
+        return Err(AppErr::internal(format!(
+            "update_many_in on {} does not accept an assignment to tenant column {name}",
+            E::default().table_name()
+        )));
+    }
+    Ok(update.filter(E::tenant_condition(tenant)?))
+}
+
+/// 触发器、生成列或列默认值可以在语句之外改写租户列，写入后的行不在当前租户里时不能当作成功返回。
+fn verified<E: TenantScoped>(model: E::Model, expected: &Value) -> Result<E::Model, AppErr> {
+    if model.get(E::TENANT) == *expected {
+        return Ok(model);
+    }
+    Err(AppErr::internal(format!(
+        "a row written to {} left the tenant it was written for",
+        E::default().table_name()
+    )))
+}

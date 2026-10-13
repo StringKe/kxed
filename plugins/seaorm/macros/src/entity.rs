@@ -18,13 +18,19 @@ pub(crate) const FIELDS: [(&str, &str); 9] = [
     ("deleted_by_type", "DeletedByType"),
 ];
 
-pub(crate) fn table_name(model: &ItemStruct) -> syn::Result<LitStr> {
-    if !model.attrs.iter().any(derives_entity_model) {
-        return Err(syn::Error::new(
-            model.ident.span(),
-            "#[audit] must be placed above #[derive(DeriveEntityModel)]",
-        ));
+/// 属性宏排在 derive 之后时拿不到 `Entity` 与 `Column`，报错会落在生成代码里，所以先在这里拒绝。
+pub(crate) fn require_entity_model(model: &ItemStruct, name: &str) -> syn::Result<()> {
+    if model.attrs.iter().any(derives_entity_model) {
+        return Ok(());
     }
+    Err(syn::Error::new(
+        model.ident.span(),
+        format!("#[{name}] must be placed above #[derive(DeriveEntityModel)]"),
+    ))
+}
+
+pub(crate) fn table_name(model: &ItemStruct) -> syn::Result<LitStr> {
+    require_entity_model(model, "audit")?;
     model.attrs.iter().find_map(table_name_in).ok_or_else(|| {
         syn::Error::new(
             model.ident.span(),

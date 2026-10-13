@@ -6,6 +6,7 @@ mod identity;
 mod identity_set;
 mod path;
 mod pipeline;
+mod tenant;
 
 pub use context::RequestContext;
 pub use deadline::DeadlineSetCookie;
@@ -20,6 +21,10 @@ pub use identity_set::{IdentitySet, IdentitySetError, MAX_REQUEST_GUARDS};
 pub use path::{canonical_path, is_path_rule, PathPrefixTable, MAX_PATH_RULE_BYTES};
 pub(crate) use pipeline::HttpPipelineRegistry;
 pub use pipeline::{HttpStage, PublicHttpGraphs, SealedHttpPipeline};
+pub use tenant::{
+    tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
+    TENANT_MISMATCH, TENANT_REQUIRED,
+};
 
 #[cfg(test)]
 mod tests;

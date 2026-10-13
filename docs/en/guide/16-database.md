@@ -332,6 +332,7 @@ Expected output:
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
+| A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant(column = "tenant_id")]` on the entity, read with `Entity::scoped(&ctx)?`, write with `insert_in`, `update_in`, `delete_in` |
 
 ## Entity and migration
 
@@ -362,6 +363,12 @@ Query string and path parameter parse failures are 400 `invalid_query` and `inva
 `require_role("editor")` is a plain tower layer with the same decision as `ctx.require_role("editor").await?` in a handler: no identity is 401, a missing role is 403 `forbidden`, and the request is rejected before its body is parsed. To allow by permission, write `require_permission("note.write")`.
 
 The roles come from `Roles` in `src/auth.rs`: it implements `GuardAccess`, returns `Grants` for an identity, and is registered with `with_access` on `AuthPlugin`. Login, revocation, rate limiting and storing tokens in a shared database are in [Authentication](13-auth.md); `MemoryAuthStore` only suits a single process.
+
+## Isolating data by tenant
+
+When several tenants share the `notes` table, put `#[kxed::tenant(column = "tenant_id")]` on the entity, start queries from `Entity::scoped(&ctx)?`, and create, update and delete with `insert_in(&ctx, &*db, model)`, `update_in` and `delete_in`. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten, and rows of another tenant are 404 for `update_in` and `delete_in`.
+
+A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("tenant")`: a tenant in the path that differs from the identity is 403 `tenant_mismatch`. The list of calls that carry no tenant condition, and the usage inside a Task, are in the [SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域).
 
 ## Demo data and test data
 

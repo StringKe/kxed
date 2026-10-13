@@ -1,0 +1,36 @@
+//! 每条经 SeaORM 执行的语句记一次耗时直方图。慢语句日志由 SQLx 按 `database.slow_statement_threshold` 写，这里不再写一条。
+
+use sea_orm::metric::Info;
+use sea_orm::DatabaseConnection;
+
+pub(crate) const QUERY_DURATION: &str = "kxed_database_query_duration_seconds";
+
+const KINDS: [&str; 4] = ["select", "insert", "update", "delete"];
+
+/// 连接的每个 clone 复制安装当时的回调，所以在建连后、交出连接前安装。
+pub(crate) fn install(connection: &mut DatabaseConnection) {
+    connection.set_metric_callback(record);
+}
+
+fn record(info: &Info<'_>) {
+    let outcome = if info.failed { "error" } else { "ok" };
+    metrics::histogram!(
+        QUERY_DURATION,
+        "kind" => kind(&info.statement.sql),
+        "outcome" => outcome
+    )
+    .record(info.elapsed.as_secs_f64());
+}
+
+/// label 只取语句的首个关键字并归到固定集合：SQL 文本与绑定参数不进指标，序列数不随业务语句增长。
+pub(crate) fn kind(sql: &str) -> &'static str {
+    let keyword = sql
+        .trim_start()
+        .split(|letter: char| !letter.is_ascii_alphabetic())
+        .next()
+        .unwrap_or_default();
+    KINDS
+        .into_iter()
+        .find(|kind| keyword.eq_ignore_ascii_case(kind))
+        .unwrap_or("other")
+}

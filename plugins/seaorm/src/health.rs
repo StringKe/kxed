@@ -6,6 +6,8 @@ use tokio::time::timeout;
 
 pub(crate) const MYSQL_READ_ONLY: &str = "SELECT CAST(@@global.read_only AS SIGNED)";
 const POSTGRES_READ_ONLY: &str = "SELECT pg_is_in_recovery()";
+pub(crate) const POOL_CONNECTIONS: &str = "kxed_database_pool_connections";
+pub(crate) const POOL_MAX_CONNECTIONS: &str = "kxed_database_pool_max_connections";
 
 pub(crate) enum ProbeError {
     TimedOut,
@@ -57,6 +59,7 @@ pub(crate) async fn probe(
     duration: Duration,
     writable: bool,
 ) -> Result<PoolState, ProbeError> {
+    export_pool(connection);
     match timeout(duration, check(connection, writable)).await {
         Ok(Err(ProbeError::Failed(DbErr::ConnectionAcquire(ConnAcquireErr::Timeout)))) | Err(_) => {
         }
@@ -82,6 +85,42 @@ pub(crate) async fn probe(
         "database business pool gave no responsive connection; the probe pool answered"
     );
     Ok(PoolState::Exhausted)
+}
+
+/// 在探测自己取连接之前读数，读到的是业务代码的占用；每个探测周期更新一次，是采样值不是峰值。
+fn export_pool(connection: &DatabaseConnection) {
+    let Some((size, idle, max)) = pool_counts(connection) else {
+        return;
+    };
+    let idle = idle.min(size);
+    metrics::gauge!(POOL_CONNECTIONS, "state" => "idle").set(f64::from(idle));
+    metrics::gauge!(POOL_CONNECTIONS, "state" => "in_use").set(f64::from(size - idle));
+    metrics::gauge!(POOL_MAX_CONNECTIONS).set(f64::from(max));
+}
+
+/// mock 与 proxy 连接没有池，不导出。
+fn pool_counts(connection: &DatabaseConnection) -> Option<(u32, u32, u32)> {
+    match &connection.inner {
+        #[cfg(feature = "postgres")]
+        sea_orm::DatabaseConnectionType::SqlxPostgresPoolConnection(_) => {
+            Some(counts(connection.get_postgres_connection_pool()))
+        }
+        #[cfg(feature = "mysql")]
+        sea_orm::DatabaseConnectionType::SqlxMySqlPoolConnection(_) => {
+            Some(counts(connection.get_mysql_connection_pool()))
+        }
+        #[cfg(feature = "sqlite")]
+        sea_orm::DatabaseConnectionType::SqlxSqlitePoolConnection(_) => {
+            Some(counts(connection.get_sqlite_connection_pool()))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+fn counts<DB: sea_orm::sqlx::Database>(pool: &sea_orm::sqlx::Pool<DB>) -> (u32, u32, u32) {
+    let idle = u32::try_from(pool.num_idle()).unwrap_or(u32::MAX);
+    (pool.size(), idle, pool.options().get_max_connections())
 }
 
 /// 池已关闭或占满不是单条连接的问题，复查池仍会应答，不能拿它掩盖。

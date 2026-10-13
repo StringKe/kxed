@@ -3331,6 +3331,7 @@ dependencies = [
  "inventory",
  "kxed-core",
  "kxed-plugin-seaorm-macros",
+ "log",
  "metrics",
  "sea-orm",
  "sea-orm-migration",

@@ -1,0 +1,5 @@
+error: #[tenant] column must be i64, Uuid or String
+ --> tests/ui/fail/tenant_column_type.rs:6:20
+  |
+6 |     pub tenant_id: i32,
+  |                    ^^^

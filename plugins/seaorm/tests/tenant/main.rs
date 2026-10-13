@@ -1,0 +1,55 @@
+//! `#[tenant]` 实体的租户作用域合同。SQLite 内存库默认运行；PostgreSQL、MySQL 与 TiDB 在
+//! `KXED_SEAORM_TEST_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
+#![cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
+
+mod entities;
+mod scope;
+mod writes;
+
+#[cfg(any(feature = "postgres", feature = "mysql"))]
+type Scenario = for<'a> fn(
+    &'a sea_orm::DatabaseConnection,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>>;
+
+macro_rules! scenarios {
+    ($($module:ident::$name:ident),+ $(,)?) => {
+        $(
+            #[cfg(feature = "sqlite")]
+            #[tokio::test]
+            async fn $name() {
+                $module::$name(&entities::sqlite().await).await;
+            }
+        )+
+
+        #[cfg(any(feature = "postgres", feature = "mysql"))]
+        #[tokio::test]
+        #[ignore = "requires KXED_SEAORM_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
+        async fn shared_database_tenant_contract() {
+            // 逐个装箱后在同一个 await 点执行：内联全部场景时 debug 构建的 poll 帧累加每个场景 future，测试线程栈溢出。
+            let scenarios: Vec<Scenario> = vec![$(|db| Box::pin($module::$name(db))),+];
+            let db = entities::shared().await;
+            for scenario in scenarios {
+                entities::create(&db).await;
+                scenario(&db).await;
+            }
+            entities::drop_tables(&db).await;
+            db.close().await.unwrap();
+        }
+    };
+}
+
+scenarios!(
+    scope::tenants_do_not_see_each_other,
+    scope::the_request_identity_scopes_like_a_trusted_tenant,
+    scope::requests_without_a_tenant_are_refused_before_any_statement,
+    scope::integer_tenant_columns_accept_only_the_canonical_form,
+    scope::tenant_conditions_compose_with_audit_queries,
+    writes::insert_in_stamps_the_tenant_over_the_caller_value,
+    writes::update_in_cannot_reach_rows_of_another_tenant,
+    writes::update_in_cannot_move_a_row_out_of_its_tenant,
+    writes::delete_in_removes_only_rows_of_the_tenant,
+    writes::bulk_updates_and_deletes_stay_inside_the_tenant,
+    writes::bulk_updates_reject_tenant_column_assignments,
+    writes::delete_in_keeps_the_audit_refusal,
+    writes::update_in_keeps_the_audit_stamp_rules,
+);

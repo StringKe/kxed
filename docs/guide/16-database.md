@@ -332,6 +332,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
+| 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant(column = "tenant_id")]`，读 `Entity::scoped(&ctx)?`，写 `insert_in`、`update_in`、`delete_in` |
 
 ## 实体与迁移
 
@@ -362,6 +363,12 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 `require_role("editor")` 是普通 tower layer，判定与 handler 里写 `ctx.require_role("editor").await?` 相同：没有身份 401，缺少角色 403 `forbidden`，在解析请求体之前就拒绝。按权限放行写 `require_permission("note.write")`。
 
 角色从 `src/auth.rs` 的 `Roles` 来：它实现 `GuardAccess`，按身份返回 `Grants`，在 `AuthPlugin` 上用 `with_access` 注册。登录、撤销、限流与把 token 存进共享数据库的写法见 [认证](13-auth.md)，`MemoryAuthStore` 只适合单进程。
+
+## 按租户隔离数据
+
+多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant(column = "tenant_id")]`，查询从 `Entity::scoped(&ctx)?` 开始，新建、修改、删除分别写 `insert_in(&ctx, &*db, model)`、`update_in` 与 `delete_in`。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行对 `update_in` 与 `delete_in` 是 404。
+
+路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
 
 ## 演示数据与测试数据
 

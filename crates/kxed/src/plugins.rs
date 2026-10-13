@@ -265,9 +265,10 @@ pub mod seaorm {
     #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
     pub use kxed_plugin_seaorm::testing;
     pub use kxed_plugin_seaorm::{
-        audit, bound_release, close_budget, dialect, fence, sea_orm, AppCtxDatabase,
+        audit, bound_release, close_budget, dialect, fence, sea_orm, tenant, AppCtxDatabase,
         DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause,
-        PaginateJson, SeaOrmPlugin, Seed, Seeder, Seeders, SqlDialect, SqliteJournalMode,
+        PaginateJson, SeaOrmPlugin, Seed, Seeder, Seeders, SlowStatementLevel, SqlDialect,
+        SqliteJournalMode,
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]
