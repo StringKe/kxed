@@ -332,6 +332,8 @@ PodDisruptionBudget 约束 node drain 这类自愿驱逐，滚动更新不受它
 
 滚动更新只适用于 wire 兼容的 release。跨越 Fabric Hello version（见 [Fabric 传输](../../docs/FABRIC-TRANSPORT.md)）或其他不兼容 wire 变更时，新旧 Pod 之间建不成 session：第一个新 Pod 连不上任何旧 Pod，冷启动时放置面从未收敛，`/readyz` 一直返回 503，rollout 停在第一个 Pod 直到 `progressDeadlineSeconds`。这类 release 必须整批替换：在停服窗口内先把 overlay 内全部 Deployment 缩到 0，等旧 Pod 全部退出，再 apply 新 overlay，由它恢复副本数。版本不一致时两侧都写 warn 日志并累加 `kxed_fabric_hello_version_mismatch_total`，rollout 卡住时先查这个计数。
 
+新旧版本混跑由 `cargo xtask upgrade-mix` 在本机 docker 上验证：上一份收口 revision 与 HEAD 的 full-backend image 共用一份 SQLite Task 库，`HELLO_VERSION` 相同时逐台替换，不同时确认新进程报出版本不一致且一直不就绪后整批替换，判据与代表范围见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 4 节。
+
 ```bash
 kubectl -n kxed scale deployment -l app.kubernetes.io/name=kxed-full-backend --replicas=0
 kubectl -n kxed wait --for=delete pod -l app.kubernetes.io/name=kxed-full-backend --timeout=60s
