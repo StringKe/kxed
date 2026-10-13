@@ -25,6 +25,8 @@ mod retention;
 mod store;
 mod support;
 
+#[path = "../storage_sql/cron_catalog_alias.rs"]
+mod cron_catalog_alias;
 #[path = "../storage_sql/cron_catalog_scenario.rs"]
 mod cron_catalog_scenario;
 #[path = "../storage_sql/cron_model/mod.rs"]

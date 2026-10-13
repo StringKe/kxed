@@ -1,11 +1,11 @@
 use super::LossyStore;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan, CronStore,
-    DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission, GraphChildBatch,
-    GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress, GraphStore,
-    StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter, StoredGraph, StoredGraphChild,
-    TaskAdmission, TaskLease, TaskStoreError,
+    CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan,
+    CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
+    GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
+    GraphStore, StoredCronOccurrence, StoredCronSchedule, StoredDeadLetter, StoredGraph,
+    StoredGraphChild, TaskAdmission, TaskLease, TaskStoreError,
 };
 use kxed_task::{CronScheduleId, TaskFuture, TaskId};
 use std::time::Duration;
@@ -61,6 +61,12 @@ impl CronStore for LossyStore {
         request: CronList,
     ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
         self.inner.list_cron(request)
+    }
+    fn cron_catalog(
+        &self,
+        request: CronCatalog,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
+        self.inner.cron_catalog(request)
     }
     fn latest_cron_occurrence(
         &self,

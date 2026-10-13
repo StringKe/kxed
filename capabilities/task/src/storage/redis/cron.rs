@@ -1,7 +1,7 @@
 use super::{cron_record, record, retention, scripts, RedisTaskStore};
 use crate::storage::{
-    CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan, CronStore,
-    StoredCronOccurrence, StoredCronSchedule, TaskStoreError,
+    CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan,
+    CronStore, StoredCronOccurrence, StoredCronSchedule, TaskStoreError,
 };
 use crate::{CronOccurrenceId, CronScheduleId, TaskFuture};
 use bytes::Bytes;
@@ -199,6 +199,33 @@ impl CronStore for RedisTaskStore {
                     return records.into_iter().map(cron_record::decode).collect();
                 }
             }
+        })
+    }
+
+    fn cron_catalog(
+        &self,
+        request: CronCatalog,
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
+        Box::pin(async move {
+            request.validate()?;
+            let tasks = request.tasks.map_or(json!(false), |tasks| json!(tasks));
+            let mut after = request.after.map(|after| after.to_string());
+            let mut schedules = Vec::with_capacity(request.limit);
+            // 按名字筛选时一次脚本只看有限个成员，没凑满一页就从脚本停下的位置重发。
+            while schedules.len() < request.limit {
+                let body = json!({"tasks": tasks, "after": after.as_ref().map_or(json!(false), |after| json!(after)), "limit": request.limit - schedules.len()});
+                let value = self.eval(&scripts::CRON, "catalog", body, &[]).await?;
+                let (records, last, done): (Vec<Value>, Option<String>, bool) =
+                    value.convert().map_err(record::corrupt)?;
+                for record in records {
+                    schedules.push(cron_record::decode(record)?);
+                }
+                if done {
+                    break;
+                }
+                after = last;
+            }
+            Ok(schedules)
         })
     }
 

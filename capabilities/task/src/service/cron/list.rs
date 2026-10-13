@@ -21,23 +21,24 @@ impl TaskService {
             name: T::NAME.to_owned(),
             version: T::VERSION,
         };
-        self.schedules_of(task_type, after, limit).await
+        self.schedules_of(vec![task_type], after, limit).await
     }
 
     /// 与 `cron_schedules` 相同，只是按声明名字（`#[task]` 的名字或它的别名）查找，供拿不到 Task 类型的运维命令使用。
-    /// 别名解析到当前声明，列出的是当前声明下的计划；名字没有注册到本 service 时返回 [`CronReadError::UnknownTask`]。
+    /// 列出这个声明在主名与各别名下存下的计划；名字没有注册到本 service 时返回 [`CronReadError::UnknownTask`]。
     pub async fn cron_schedules_named(
         &self,
         task: &str,
         after: Option<CronScheduleId>,
         limit: usize,
     ) -> Result<Vec<CronScheduleInfo>, CronReadError> {
-        let task_type = self.declared_type(task)?;
-        self.schedules_of(task_type, after, limit).await
+        let types = self.declared_types(task)?;
+        self.schedules_of(types, after, limit).await
     }
 
-    /// 运维列表的一页，按 id 升序。`task` 为 `None` 时列全部声明的计划，加上存储里已经没有声明的遗留计划；
-    /// 给出名字或别名时只列那一个声明。`next` 只在后面还有时给出：读满一页后再探一条，不会指向空页。
+    /// 运维列表的一页，按 id 升序；`next` 只在后面还有时给出：读满一页后再探一条，不会指向空页。
+    /// `task` 为 `None` 时列全部计划，含本 binary 已经没有声明的遗留计划；给出声明名或别名时列这个声明在主名与各别名下的计划；
+    /// 给出其他名字时按存储里的名字列遗留计划，存储里也没有这个名字的计划时返回 [`CronReadError::UnknownTask`]。
     pub async fn cron_schedule_page(
         &self,
         task: Option<&str>,
@@ -47,18 +48,20 @@ impl TaskService {
         if !(1..=MAX_CRON_SCHEDULE_PAGE).contains(&limit) {
             return Err(CronReadError::InvalidLimit);
         }
-        let declared = match task {
-            Some(task) => vec![self.declared_type(task)?],
-            None => self.inner.registry.stored_declarations(None),
-        };
         let Some(durable) = self.inner.durable.get() else {
-            return Ok(self.held_page(&declared, after, limit));
+            return self.held_page(task, after, limit);
         };
+        let declared = task.map(|task| self.inner.registry.declared_types(task));
+        let tasks = task
+            .zip(declared.as_ref())
+            .map(|(task, types)| match types.as_slice() {
+                [] => vec![task.to_owned()],
+                types => types.iter().map(|stored| stored.name.clone()).collect(),
+            });
         let deadline = self.inner.settings.control_deadline();
         let catalog = |after, limit| {
             let read = durable.store.cron_catalog(CronCatalog {
-                declared: declared.clone(),
-                only_declared: task.is_some(),
+                tasks: tasks.clone(),
                 after,
                 limit,
             });
@@ -70,41 +73,57 @@ impl TaskService {
             }
         };
         let page = catalog(after, limit).await?;
-        let last = page.schedules.last().map(|record| record.admission.id);
-        let full = page.schedules.len() == limit;
-        let more = full && !catalog(last, 1).await?.schedules.is_empty();
+        let undeclared = declared.as_ref().is_some_and(Vec::is_empty);
+        if let Some(task) = task.filter(|_| undeclared && after.is_none() && page.is_empty()) {
+            return Err(CronReadError::UnknownTask(task.to_owned()));
+        }
+        let last = page.last().map(|record| record.admission.id);
+        let more = page.len() == limit && !catalog(last, 1).await?.is_empty();
         let rows = page
-            .schedules
             .into_iter()
-            .map(|record| {
-                Ok(CronScheduleRow {
-                    task: record.admission.task_type.name.clone(),
-                    declared: declared.contains(&record.admission.task_type),
-                    info: info_of(record)?,
-                })
-            })
+            .map(|record| self.row_of(record))
             .collect::<Result<Vec<_>, CronReadError>>()?;
         Ok(CronSchedulePage {
             rows,
             next: last.filter(|_| more),
-            undeclared_listed: task.is_none() && page.covers_undeclared,
         })
     }
 
-    fn declared_type(&self, task: &str) -> Result<StoredTaskType, CronReadError> {
-        self.inner
-            .registry
-            .declared(task)
-            .ok_or_else(|| CronReadError::UnknownTask(task.to_owned()))
+    fn declared_types(&self, task: &str) -> Result<Vec<StoredTaskType>, CronReadError> {
+        let types = self.inner.registry.declared_types(task);
+        if types.is_empty() {
+            return Err(CronReadError::UnknownTask(task.to_owned()));
+        }
+        Ok(types)
     }
 
-    /// 显式内存模式：本进程持有的计划都有声明，没有遗留，`undeclared_listed` 恒为真。
+    /// task 列写主名：按别名存下的计划与主名下的同属一个声明。
+    fn row_of(&self, record: StoredCronSchedule) -> Result<CronScheduleRow, CronReadError> {
+        let stored = &record.admission.task_type;
+        let primary = self
+            .inner
+            .registry
+            .cron_target(stored.kind, &stored.name, stored.version)
+            .map(|target| target.identity);
+        let task = primary.map_or_else(|| stored.name.clone(), str::to_owned);
+        Ok(CronScheduleRow {
+            task,
+            declared: primary.is_some(),
+            info: info_of(record)?,
+        })
+    }
+
+    /// 显式内存模式：本进程持有的计划都记在本进程注册的声明下，没有遗留计划。
     fn held_page(
         &self,
-        declared: &[StoredTaskType],
+        task: Option<&str>,
         after: Option<CronScheduleId>,
         limit: usize,
-    ) -> CronSchedulePage {
+    ) -> Result<CronSchedulePage, CronReadError> {
+        let declared = match task {
+            Some(task) => self.declared_types(task)?,
+            None => self.inner.registry.stored_declarations(None),
+        };
         let mut rows: Vec<CronScheduleRow> = declared
             .iter()
             .flat_map(|task_type| {
@@ -119,11 +138,7 @@ impl TaskService {
         rows.sort_by_key(|row| row.info.id);
         let (rows, more) = page_of(rows, limit);
         let next = rows.last().filter(|_| more).map(|row| row.info.id);
-        CronSchedulePage {
-            rows,
-            next,
-            undeclared_listed: true,
-        }
+        Ok(CronSchedulePage { rows, next })
     }
 
     fn held(
@@ -147,7 +162,7 @@ impl TaskService {
 
     async fn schedules_of(
         &self,
-        task_type: StoredTaskType,
+        types: Vec<StoredTaskType>,
         after: Option<CronScheduleId>,
         limit: usize,
     ) -> Result<Vec<CronScheduleInfo>, CronReadError> {
@@ -155,20 +170,30 @@ impl TaskService {
             return Err(CronReadError::InvalidLimit);
         }
         let Some(durable) = self.inner.durable.get() else {
-            return Ok(self.held(&task_type, after).take(limit).collect());
+            let mut held: Vec<_> = types
+                .iter()
+                .flat_map(|task_type| self.held(task_type, after))
+                .collect();
+            held.sort_by_key(|info| info.id);
+            held.truncate(limit);
+            return Ok(held);
         };
-        let request = CronList {
-            task_type,
-            after,
-            limit,
-        };
-        let records = tokio::time::timeout(
-            self.inner.settings.control_deadline(),
-            durable.store.list_cron(request),
-        )
-        .await
-        .map_err(|_| CronReadError::Storage(TaskStoreError::Unavailable))?
-        .map_err(CronReadError::Storage)?;
+        let deadline = self.inner.settings.control_deadline();
+        let mut records = Vec::new();
+        for task_type in types {
+            let request = CronList {
+                task_type,
+                after,
+                limit,
+            };
+            let read = tokio::time::timeout(deadline, durable.store.list_cron(request))
+                .await
+                .map_err(|_| CronReadError::Storage(TaskStoreError::Unavailable))?
+                .map_err(CronReadError::Storage)?;
+            records.extend(read);
+        }
+        records.sort_by_key(|record| record.admission.id);
+        records.truncate(limit);
         records.into_iter().map(info_of).collect()
     }
 }

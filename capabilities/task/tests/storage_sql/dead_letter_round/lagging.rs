@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{
-    ClaimedTasks, CronAdmission, CronAdvance, CronDue, CronList, CronOccurrenceQuery, CronScan,
-    CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
+    ClaimedTasks, CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery,
+    CronScan, CronStore, DeadLetterScan, DeadLetterStore, GraphAppendOutcome, GraphChildAdmission,
     GraphChildBatch, GraphChildrenQuery, GraphDefinition, GraphMapCheckpoint, GraphProgress,
     GraphStore, Inspection, NameCount, StatusCount, StoredCronOccurrence, StoredCronSchedule,
     StoredDeadLetter, StoredGraph, StoredGraphChild, StoredTask, TaskAdmission, TaskCheckpoint,
@@ -76,6 +76,7 @@ impl CronStore for Lagging {
     forward!(replace_cron(schedule: CronAdmission, incarnation: [u8; 16], next_due_unix_millis: Option<i64>) -> Option<StoredCronSchedule>);
     forward!(cron_occurrences(query: CronOccurrenceQuery) -> Vec<StoredCronOccurrence>);
     forward!(list_cron(request: CronList) -> Vec<StoredCronSchedule>);
+    forward!(cron_catalog(request: CronCatalog) -> Vec<StoredCronSchedule>);
 }
 
 impl GraphStore for Lagging {

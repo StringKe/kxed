@@ -1,6 +1,6 @@
 use super::{
-    record, CronCatalog, CronCatalogPage, CronDue, CronList, CronOccurrenceQuery, CronScan,
-    SqlTaskStore, StoredCronOccurrence, StoredCronSchedule, TaskStoreError, FORMAT, OCCURRENCES,
+    record, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan, SqlTaskStore,
+    StoredCronOccurrence, StoredCronSchedule, TaskStoreError, FORMAT, OCCURRENCES,
 };
 use crate::storage::sql::condition::{declared, excluded_rows};
 use crate::{CronOccurrenceId, CronScheduleId};
@@ -98,37 +98,26 @@ impl SqlTaskStore {
     pub(super) async fn read_cron_catalog(
         &self,
         request: CronCatalog,
-    ) -> Result<CronCatalogPage, TaskStoreError> {
+    ) -> Result<Vec<StoredCronSchedule>, TaskStoreError> {
         request.validate()?;
-        if request.only_declared && request.declared.is_empty() {
-            return Ok(CronCatalogPage {
-                schedules: Vec::new(),
-                covers_undeclared: true,
-            });
-        }
         let mut query = self
             .select_cron()
             .and_where(Expr::col("state").eq(0_i64))
             .order_by("id", Order::Asc)
             .to_owned();
-        if request.only_declared {
-            query.cond_where(declared(request.declared));
+        if let Some(tasks) = request.tasks {
+            query.and_where(Expr::col("identity").is_in(tasks));
         }
         if let Some(after) = request.after {
             query.and_where(Expr::col("id").gt(after.to_string()));
         }
-        let schedules = self
-            .database
+        self.database
             .query_all_raw(self.limited(&query, request.limit as u64))
             .await
             .map_err(|error| self.acquire_or_unavailable(error))?
             .into_iter()
             .map(|row| record::decode(row, self.audit))
-            .collect::<Result<_, _>>()?;
-        Ok(CronCatalogPage {
-            schedules,
-            covers_undeclared: true,
-        })
+            .collect()
     }
 
     pub(super) fn retained_cron_task(&self) -> SelectStatement {

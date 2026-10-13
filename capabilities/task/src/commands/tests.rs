@@ -1,4 +1,4 @@
-use super::cron::{listed, pick, scope};
+use super::cron::{listed, named_as, no_task_named, pick, scope};
 use super::task::backlog_table;
 use super::{command_service, dead_name_known, process_local, NOT_OPEN};
 use crate::{
@@ -133,59 +133,81 @@ fn id(byte: u8) -> CronScheduleId {
     CronScheduleId::from_bytes([byte; 16])
 }
 
-/// `<task>/<name>` 只翻那一个声明（别名解析到声明），裸名字翻全部；斜杠前不是声明时整段是计划名。
+fn row(byte: u8, task: &str, declared: bool) -> CronScheduleRow {
+    named_row(byte, task, declared, None)
+}
+
+fn named_row(byte: u8, task: &str, declared: bool, name: Option<&str>) -> CronScheduleRow {
+    CronScheduleRow {
+        task: task.to_owned(),
+        declared,
+        info: schedule(byte, name),
+    }
+}
+
+/// `<task>/<name>` 的 task 是声明名或别名时只翻那一个声明；否则翻全部计划。
 #[test]
 fn cron_run_scopes_a_qualified_name_to_its_declaration() {
     let declared = [&CHARGE, &REPORT];
-    assert_eq!(
-        scope("Charge/nightly", &declared),
-        (vec!["Charge"], "nightly")
-    );
-    assert_eq!(
-        scope("ChargeCard/nightly", &declared),
-        (vec!["Charge"], "nightly")
-    );
-    let every = vec!["Charge", "Report"];
-    assert_eq!(scope("nightly", &declared), (every.clone(), "nightly"));
-    assert_eq!(scope("eu/nightly", &declared), (every, "eu/nightly"));
+    assert_eq!(scope("Charge/nightly", &declared), Some("Charge"));
+    assert_eq!(scope("ChargeCard/nightly", &declared), Some("Charge"));
+    assert_eq!(scope("nightly", &declared), None);
+    assert_eq!(scope("Removed/nightly", &declared), None);
+}
+
+/// 裸名字只认有声明的计划；`<task>/<name>` 的 task 可以是别名（行里写主名）或遗留计划存下的名字；含斜杠的计划名照样按整段认。
+#[test]
+fn cron_run_matches_bare_names_on_declared_rows_and_qualified_names_on_the_task_column() {
+    let charge = named_row(1, "Charge", true, Some("nightly"));
+    let removed = named_row(2, "Removed", false, Some("nightly"));
+    let slashed = named_row(3, "Report", true, Some("eu/nightly"));
+    assert!(named_as(&charge, "nightly", None));
+    assert!(!named_as(&removed, "nightly", None));
+    assert!(named_as(&charge, "ChargeCard/nightly", Some("Charge")));
+    assert!(!named_as(&removed, "Charge/nightly", Some("Charge")));
+    assert!(named_as(&removed, "Removed/nightly", None));
+    assert!(!named_as(&charge, "Removed/nightly", None));
+    assert!(named_as(&slashed, "eu/nightly", None));
 }
 
 #[test]
 fn cron_run_picks_one_schedule_and_asks_for_the_task_when_names_collide() {
-    assert_eq!(
-        pick(&[("Report", id(3))], "weekly", "weekly").unwrap(),
-        id(3)
-    );
-    let found = [("Charge", id(1)), ("Report", id(2))];
-    let ambiguous = pick(&found, "nightly", "nightly").unwrap_err();
+    let weekly = named_row(3, "Report", true, Some("weekly"));
+    assert_eq!(pick(&[weekly], "weekly").unwrap(), id(3));
+    let found = [
+        named_row(1, "Charge", true, Some("nightly")),
+        named_row(2, "Report", true, Some("nightly")),
+    ];
+    let ambiguous = pick(&found, "nightly").unwrap_err();
     assert_eq!(ambiguous.code(), Some(USAGE_CODE));
     let message = ambiguous.to_string();
     assert!(
         message.contains("Charge/nightly, Report/nightly"),
         "{message}"
     );
-    let missing = pick(&[], "Report/hourly", "hourly").unwrap_err();
+    let missing = pick(&[], "Report/hourly").unwrap_err();
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
     assert!(missing.to_string().contains("Report/hourly"), "{missing}");
 }
 
-fn row(byte: u8, task: &str, declared: bool) -> CronScheduleRow {
-    CronScheduleRow {
-        task: task.to_owned(),
-        declared,
-        info: schedule(byte, None),
-    }
+/// `cron list --task` 收到既不是声明、存储里也没有计划的名字时是用法错误，并列出声明。
+#[test]
+fn cron_list_rejects_a_name_without_declaration_or_schedules_as_a_usage_error() {
+    let error = no_task_named("Chrage");
+    assert_eq!(error.code(), Some(USAGE_CODE));
+    let message = error.to_string();
+    assert!(message.contains("Chrage"), "{message}");
+    assert!(message.contains("no Cron schedule"), "{message}");
 }
 
-/// 遗留计划与有声明的计划同表列出并标成 undeclared；后端不能枚举遗留计划时表后说明；空页与空表的文案不同。
+/// 遗留计划与有声明的计划同表列出并标成 undeclared；空页与空表的文案不同。
 #[test]
 fn cron_list_marks_undeclared_schedules_and_tells_an_empty_page_from_an_empty_table() {
     let page = CronSchedulePage {
         rows: vec![row(1, "Charge", true), row(2, "Removed", false)],
         next: Some(id(2)),
-        undeclared_listed: true,
     };
-    let table = listed(page, true, false);
+    let table = listed(page, false);
     assert_eq!(table.next(), Some(id(2).to_string().as_str()));
     let statuses: Vec<String> = table.rows().iter().map(|row| row[3].text()).collect();
     assert_eq!(statuses, ["declared", "undeclared"]);
@@ -193,17 +215,14 @@ fn cron_list_marks_undeclared_schedules_and_tells_an_empty_page_from_an_empty_ta
     assert_eq!(table.notes().len(), 1, "{:?}", table.notes());
     assert!(table.notes()[0].contains("undeclared"));
 
-    let empty = |undeclared_listed| CronSchedulePage {
+    let empty = || CronSchedulePage {
         rows: Vec::new(),
         next: None,
-        undeclared_listed,
     };
-    let by_declaration = listed(empty(false), true, false);
-    assert_eq!(by_declaration.empty_message(), "No Cron schedules.");
-    assert!(by_declaration.notes()[0].contains("by declaration only"));
-    // 只要一个声明时本来就不列遗留计划，不需要这条说明。
-    assert!(listed(empty(false), false, false).notes().is_empty());
-    let past_the_end = listed(empty(true), true, true);
+    let nothing = listed(empty(), false);
+    assert_eq!(nothing.empty_message(), "No Cron schedules.");
+    assert!(nothing.notes().is_empty());
+    let past_the_end = listed(empty(), true);
     assert_eq!(past_the_end.empty_message(), "No more Cron schedules.");
     assert!(past_the_end.notes().is_empty());
 }

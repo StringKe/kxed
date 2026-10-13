@@ -221,6 +221,7 @@
 - 持久 Cron 缺省 misfire 由 `CronMisfire::CatchUp` 改为 `Latest`，停机后只补最后一次；每期都要跑的计划显式写 `.with_misfire(CronMisfire::CatchUp)`。显式内存模式只接受缺省 `Latest`，拒绝 `CatchUp` 与 `Skip`。持久模板的 misfire 码改为 0=Latest、1=CatchUp、2=Skip，缺省计划的字节与 id 不变。见 [cron-misfire-latest](docs/UPGRADING.md#cron-misfire-latest)。
 - `DeadLetterReplay` 新增 `interrupted`：`requeue_dead_letters` 处理过部分条目后遇到存储不可用、超时或停机时返回 `Ok`，带已重放的 `(旧 id, 新 TaskId)`、`interrupted` 与指向第一条未处理死信的 `next`；`task dead retry --all` 照常输出这些对照与 `next` 后按错误退出。见 [dead-letter-replay-interrupted](docs/UPGRADING.md#dead-letter-replay-interrupted)。
 - `Result` 上的 `.after_side_effect()` 返回 `Result<T, SideEffectFailure>`（`kxed::error`，prelude 导出），经 `?` 转回 `AppErr`；`#[derive(CallFailure)]` 新增 `after_side_effect` 标注，`class = indeterminate` 的变体标上后同样写 `.after_side_effect()?`，不再手写 `map_err`。见 [after-side-effect-failure](docs/UPGRADING.md#after-side-effect-failure)。
+- `CronStore::cron_catalog` 不再有默认实现，返回 `Vec<StoredCronSchedule>`；`CronCatalog` 改为 `{ tasks, after, limit }`，删除 `CronCatalogPage`；`CronSchedulePage` 删除 `undeclared_listed`。Redis/Valkey 的 `cron list` 也列出声明已删除的遗留计划。见 [cron-catalog](docs/UPGRADING.md#cron-catalog)。
 
 ### 新增
 
@@ -552,6 +553,7 @@
 - 缺 `GuardAccess` 的 warn 补上 `FlyAccountPlugin::database(..).with_access` 的改法。
 - 带 `layer` 但没有路由的组报 `route group <prefix> has a layer but no routes; add routes to the group or remove the layer`，不再借用 axum 的原话。
 - `TaskService::lookup`、`lookup_schedule` 与 `trigger_cron` 同样收 id 或它的文本（`impl IntoTaskId` / `impl IntoCronScheduleId`），文本不合法返回 `InvalidId`，与 `requeue_dead`、`purge_dead`、`inspect_any` 一致；`DeadLetterQuery` 实现 `Deserialize`，运维路由直接用 `Query<DeadLetterQuery>`。
+- `cron list --task` 与 `cron run <task>/<name>` 接受声明已删除的 Task 存下的名字；`--task <声明名或别名>` 也列出按别名存下的计划，task 列写主名；`cron run` 的裸计划名只在有声明的计划里找；`TaskService::cron_schedules_named` 同样读到别名下的计划。
 
 ### 修复
 

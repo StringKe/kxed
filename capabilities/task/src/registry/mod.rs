@@ -258,17 +258,23 @@ impl Registry {
             .then(|| entry.runner.clone())
     }
 
-    /// 名字或别名对应的当前声明；别名解析到主名字，新读写都用主名字。
-    pub fn declared(&self, name: &str) -> Option<crate::storage::StoredTaskType> {
+    /// 名字或别名所属声明的全部存储类型，主名在前、别名随后；改名前按别名写下的记录要靠后者读到。名字未注册时为空。
+    pub fn declared_types(&self, name: &str) -> Vec<crate::storage::StoredTaskType> {
         let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
-        entries
-            .values()
-            .find(|entry| entry.identity == name)
-            .map(|entry| crate::storage::StoredTaskType {
-                kind: entry.primary_key,
-                name: entry.primary.to_owned(),
+        let Some(primary) = entries.values().find(|entry| entry.identity == name) else {
+            return Vec::new();
+        };
+        let mut types: Vec<_> = entries
+            .iter()
+            .filter(|(_, entry)| entry.primary_key == primary.primary_key)
+            .map(|(kind, entry)| crate::storage::StoredTaskType {
+                kind: *kind,
+                name: entry.identity.to_owned(),
                 version: entry.version,
             })
+            .collect();
+        types.sort_by_key(|stored| stored.kind != primary.primary_key);
+        types
     }
 
     pub fn business_failure(&self, kind: u64, error: &[u8]) -> Option<(&'static str, String)> {

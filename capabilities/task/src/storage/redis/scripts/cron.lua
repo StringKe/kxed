@@ -7,15 +7,19 @@ local function cron_reply(record)
     return {cjson.encode(record), fields[1], fields[2]}
 end
 
+-- cron-catalog 是跨声明的 id 索引，声明删除后计划仍在其中，`cron list` 靠它列出遗留计划。
 local function cron_queue(record)
     local key = base .. ':cron-ready:' .. record.type_hash
     local index = base .. ':cron-index:' .. record.type_hash
+    local catalog = base .. ':cron-catalog'
     if record.state == 0 then
         redis.call('ZADD', key, tonumber(record.next_due), record.id)
         redis.call('ZADD', index, 0, record.id)
+        redis.call('ZADD', catalog, 0, record.id)
     else
         redis.call('ZREM', key, record.id)
         redis.call('ZREM', index, record.id)
+        redis.call('ZREM', catalog, record.id)
     end
 end
 
@@ -57,6 +61,8 @@ if op == 'register' then
         if old.state ~= 1 then
             if old.fingerprint ~= record.fingerprint
                 or redis.call('HGET', cron_key(old.id), 'i') ~= ARGV[3] then fail('CONFLICT') end
+            -- 每次启动的重复声明都走到这里，顺带把早于 cron-catalog 写入的计划补进索引。
+            cron_queue(old)
             return cron_reply(old)
         end
         local restored = updated(cron_key(old.id), request.by)
@@ -148,6 +154,31 @@ if op == 'list' then
         if #ids < wanted then break end
     end
     return {1, records}
+end
+
+if op == 'catalog' then
+    -- 与 list 同一字典序游标；按名字筛选时一次至多看 512 个成员，返回看到的位置让调用方重发，单次脚本的阻塞时间有上界。
+    local index = base .. ':cron-catalog'
+    local wanted = {}
+    for _, name in ipairs(request.tasks or {}) do wanted[name] = true end
+    local minimum = request.after and '(' .. request.after or '-'
+    local records, scanned, last, done = {}, 0, request.after, false
+    while #records < request.limit and scanned < 512 do
+        local count = math.min(64, 512 - scanned)
+        local ids = redis.call('ZRANGEBYLEX', index, minimum, '+', 'LIMIT', 0, count)
+        for _, id in ipairs(ids) do
+            local record = load(cron_key(id))
+            if record and record.state == 0 then
+                if not request.tasks or wanted[record.identity] then table.insert(records, cron_reply(record)) end
+            else
+                redis.call('ZREM', index, id)
+            end
+            last, scanned, minimum = id, scanned + 1, '(' .. id
+            if #records >= request.limit then break end
+        end
+        if #ids < count and #records < request.limit then done = true; break end
+    end
+    return {records, last, done and 1 or 0}
 end
 
 local record = load(cron_key(request.id))

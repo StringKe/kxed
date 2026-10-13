@@ -152,7 +152,7 @@ async fn cancel_stale_heartbeats(ctx: AppCtx) -> Result<(), AppErr> {
 }
 ```
 
-不写代码也能查看与触发计划：`./app cron list` 列出共享存储里的计划与下次触发时刻，`--task <name>` 只看一个 Task；`./app cron run <name>` 立即提交一条同样输入的 Task，由服务进程执行，不推进游标、不算一次 occurrence，也不受重叠策略约束。不同 Task 下有同名计划时写成 `<task>/<name>`，也可以直接给计划 id。两条命令属于 binary 自带的[运维命令](09-commands.md)。
+不写代码也能查看与触发计划：`./app cron list` 列出共享存储里的计划与下次触发时刻，声明已删除的 Task 留下的计划标为 `undeclared`，`--task <name>` 只看一个 Task，名字可以是声明名、别名或遗留计划存下的名字；`./app cron run <name>` 立即提交一条同样输入的 Task，由服务进程执行，不推进游标、不算一次 occurrence，也不受重叠策略约束。不同 Task 下有同名计划时写成 `<task>/<name>`，也可以直接给计划 id。两条命令属于 binary 自带的[运维命令](09-commands.md)。
 
 ## 参考
 

@@ -1,7 +1,7 @@
-use super::{command_service as service, unknown_task};
+use super::command_service as service;
 use crate::{
-    CronScheduleId, CronSchedulePage, TaskDeclaration, TaskPlugin, TaskService,
-    MAX_CRON_SCHEDULE_PAGE,
+    CronReadError, CronScheduleId, CronSchedulePage, CronScheduleRow, TaskDeclaration, TaskPlugin,
+    TaskService, MAX_CRON_SCHEDULE_PAGE,
 };
 use kxed_core::command::{
     assert_page_limits, empty_page, usage_error, Cell, Command, Output, Record, Table,
@@ -15,19 +15,18 @@ const _: () = assert!(MAX_CRON_SCHEDULE_PAGE == MAX_PAGE_LIMIT);
 const _: () = assert_page_limits(64, 256);
 
 const UNDECLARED_NOTE: &str = "schedules with status undeclared belong to a Task this binary no longer declares; they do not fire here";
-const BY_DECLARATION_NOTE: &str = "this Task storage lists Cron schedules by declaration only; schedules of removed declarations are not shown";
 
 #[derive(Command)]
 #[command(
     name = "cron list",
     plugin = TaskPlugin,
     about = "List the Cron schedules that still fire and when each fires next, by id, one page at a time",
-    long_about = "Schedules of every Task declaration are listed together in id order. A schedule whose Task this binary no longer declares is listed with status undeclared. When the result ends with `next`, pass it as --after to read the following page."
+    long_about = "Schedules of every Task declaration are listed together in id order. A schedule whose Task this binary no longer declares is listed with status undeclared; --task accepts that stored name too. When the result ends with `next`, pass it as --after to read the following page."
 )]
 struct CronList {
     #[arg(
         long,
-        help = "Only list schedules of this Task declaration (name or alias)"
+        help = "Only list schedules of this Task: a declaration name, an alias, or the name of a removed declaration"
     )]
     task: Option<String>,
     #[arg(long, default = 64, range = 1..=256, help = "Rows per page")]
@@ -43,25 +42,32 @@ struct CronList {
 impl Command for CronList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
         let service = service(ctx)?;
-        let registry = registry();
-        let task = match self.task.as_deref() {
-            Some(name) => Some(
-                owner_of(name, &registry)
-                    .ok_or_else(|| unknown_task(name, identities(&registry)))?,
-            ),
-            None => None,
-        };
         let read = async {
-            let page = service.cron_schedule_page(task, self.after, self.limit);
-            page.await.map_err(AppErr::from)
+            match service
+                .cron_schedule_page(self.task.as_deref(), self.after, self.limit)
+                .await
+            {
+                Err(CronReadError::UnknownTask(name)) => Err(no_task_named(&name)),
+                page => page.map_err(AppErr::from),
+            }
         };
         let page = within_deadline(&service, read).await?;
-        Ok(listed(page, task.is_none(), self.after.is_some()).into())
+        Ok(listed(page, self.after.is_some()).into())
     }
 }
 
-/// 遗留计划与有声明的计划在同一张表里按 id 排列，`status` 把它们分开；存储不能枚举遗留计划时在表后说明，不让空缺读成没有。
-pub(super) fn listed(page: CronSchedulePage, every_task: bool, continued: bool) -> Table {
+/// 写错的名字是用法错误并列出声明，与 `task list --name` 同一口径。
+pub(super) fn no_task_named(name: &str) -> AppErr {
+    let mut known: Vec<&str> = identities(&registry()).collect();
+    known.sort_unstable();
+    usage_error(format!(
+        "no Task is named {name} and Task storage has no Cron schedule under that name; declared: {}",
+        known.join(", ")
+    ))
+}
+
+/// 遗留计划与有声明的计划在同一张表里按 id 排列，`status` 把它们分开。
+pub(super) fn listed(page: CronSchedulePage, continued: bool) -> Table {
     let mut table = Table::new(["id", "name", "task", "status", "expression", "next_due"])
         .paged(page.next.map(|id| id.to_string()))
         .empty(empty_page("Cron schedules", continued));
@@ -85,9 +91,6 @@ pub(super) fn listed(page: CronSchedulePage, every_task: bool, continued: bool) 
     if undeclared {
         table = table.note(UNDECLARED_NOTE);
     }
-    if every_task && !page.undeclared_listed {
-        table = table.note(BY_DECLARATION_NOTE);
-    }
     table
 }
 
@@ -96,7 +99,7 @@ pub(super) fn listed(page: CronSchedulePage, every_task: bool, continued: bool) 
     name = "cron run",
     plugin = TaskPlugin,
     about = "Submit one run of a schedule now without moving its next fire time",
-    long_about = "The argument is a schedule id, <task>/<name> or a schedule name. An id reads that one schedule; <task>/<name> looks through the schedules of that Task only; a bare name looks through the schedules of every Task, so write <task>/<name> when schedules of different Tasks share a name."
+    long_about = "The argument is a schedule id, <task>/<name> or a schedule name. An id reads that one schedule; <task>/<name> looks through the schedules of that Task only, and <task> may be the stored name of a removed declaration; a bare name looks through the schedules of every declared Task, so write <task>/<name> when schedules of different Tasks share a name."
 )]
 struct CronRun {
     #[arg(help = "Schedule id, <task>/<name> or schedule name")]
@@ -110,9 +113,9 @@ impl Command for CronRun {
         let id = match self.name.parse::<CronScheduleId>() {
             Ok(id) => id,
             Err(_) => {
-                let (declared, name) = scope(&self.name, &registry());
-                let found = within_deadline(&service, named(&service, &declared, name)).await?;
-                pick(&found, &self.name, name)?
+                let owner = scope(&self.name, &registry());
+                let found = within_deadline(&service, named(&service, owner, &self.name)).await?;
+                pick(&found, &self.name)?
             }
         };
         let task = service.trigger_cron(id).await?;
@@ -144,7 +147,7 @@ fn owner_of(name: &str, registry: &[&'static TaskDeclaration]) -> Option<&'stati
 }
 
 /// 跨声明读取的整体期限，与 `stat` 的 Cron 一段相同（`tasks.storage.startup_timeout`）：
-/// 单页各有自己的期限，声明数乘页数没有上界。
+/// 单页各有自己的期限，翻全部计划的页数没有上界。
 async fn within_deadline<T>(
     service: &TaskService,
     read: impl Future<Output = Result<T, AppErr>>,
@@ -159,54 +162,46 @@ async fn within_deadline<T>(
     }
 }
 
-/// `<task>/<name>` 里的 task 是声明名或别名时只翻那一个声明；否则整段是计划名，翻全部声明。
-pub(super) fn scope<'a>(
-    wanted: &'a str,
-    registry: &[&'static TaskDeclaration],
-) -> (Vec<&'static str>, &'a str) {
-    if let Some((task, name)) = wanted.split_once('/') {
-        if let Some(owner) = owner_of(task, registry) {
-            return (vec![owner], name);
-        }
-    }
-    (identities(registry).collect(), wanted)
+/// `<task>/<name>` 里的 task 是声明名或别名时只翻那一个声明，返回它的主名；否则翻全部计划。
+pub(super) fn scope(wanted: &str, registry: &[&'static TaskDeclaration]) -> Option<&'static str> {
+    let (task, _) = wanted.split_once('/')?;
+    owner_of(task, registry)
 }
 
-/// 逐页翻 `declared` 里各声明的计划，只留下名字相符的那些。
+/// 裸名字只认有声明的计划，遗留计划在这里不会触发；`<task>/<name>` 按 task 列认，task 也可以是遗留计划存下的名字。
+pub(super) fn named_as(row: &CronScheduleRow, wanted: &str, owner: Option<&str>) -> bool {
+    let name = row.info.name.as_deref();
+    let qualified = wanted
+        .split_once('/')
+        .is_some_and(|(task, rest)| row.task == owner.unwrap_or(task) && name == Some(rest));
+    qualified || (owner.is_none() && row.declared && name == Some(wanted))
+}
+
+/// 逐页翻 `owner` 的计划，`None` 时翻全部，只留下名字相符的那些。
 async fn named(
     service: &TaskService,
-    declared: &[&'static str],
-    name: &str,
-) -> Result<Vec<(&'static str, CronScheduleId)>, AppErr> {
+    owner: Option<&'static str>,
+    wanted: &str,
+) -> Result<Vec<CronScheduleRow>, AppErr> {
     let mut found = Vec::new();
-    for task in declared {
-        let mut after = None;
-        loop {
-            let page = service
-                .cron_schedules_named(task, after, MAX_CRON_SCHEDULE_PAGE)
-                .await?;
-            let full = page.len() == MAX_CRON_SCHEDULE_PAGE;
-            after = page.last().map(|info| info.id);
-            let matching = page
-                .into_iter()
-                .filter(|info| info.name.as_deref() == Some(name));
-            found.extend(matching.map(|info| (*task, info.id)));
-            if !full {
-                break;
-            }
+    let mut after = None;
+    loop {
+        let page = service
+            .cron_schedule_page(owner, after, MAX_CRON_SCHEDULE_PAGE)
+            .await?;
+        let matching = page.rows.into_iter();
+        found.extend(matching.filter(|row| named_as(row, wanted, owner)));
+        after = page.next;
+        if after.is_none() {
+            return Ok(found);
         }
     }
-    Ok(found)
 }
 
 /// 同名计划分属多个 Task 时要求写成 `<task>/<name>`。
-pub(super) fn pick(
-    found: &[(&'static str, CronScheduleId)],
-    wanted: &str,
-    name: &str,
-) -> Result<CronScheduleId, AppErr> {
+pub(super) fn pick(found: &[CronScheduleRow], wanted: &str) -> Result<CronScheduleId, AppErr> {
     match found {
-        [(_, id)] => Ok(*id),
+        [row] => Ok(row.info.id),
         [] => Err(AppErr::not_found(format!(
             "no Cron schedule is named {wanted}; run `cron list` to see the schedules"
         ))
@@ -214,7 +209,13 @@ pub(super) fn pick(
         several => {
             let choices: Vec<String> = several
                 .iter()
-                .map(|(task, _)| format!("{task}/{name}"))
+                .map(|row| {
+                    format!(
+                        "{}/{}",
+                        row.task,
+                        row.info.name.as_deref().unwrap_or_default()
+                    )
+                })
                 .collect();
             Err(usage_error(format!(
                 "Cron schedule name {wanted} is ambiguous; use one of: {}",

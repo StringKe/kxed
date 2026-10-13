@@ -17,7 +17,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[cron-list-paged](#cron-list-paged)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-transaction-identity](#task-transaction-identity)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[cron-list-paged](#cron-list-paged)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[dead-letter-replay-interrupted](#dead-letter-replay-interrupted)、[cron-catalog](#cron-catalog)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias) |
@@ -4668,7 +4668,7 @@ let replayed = replay.replayed;
 
 引入提交：`8f76fc8b`（2026-10-12）
 
-`cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`。SQL 存储不带 `--task` 时一条查询取跨声明的一页并列出遗留计划；Redis 与 Valkey 存储按声明归并，不列遗留计划，表后有一行 note 说明。
+`cron list` 的每行多一个 `status`：`declared`，或存储里有、本 binary 已经没有声明的 `undeclared`。SQL 存储不带 `--task` 时一条查询取跨声明的一页并列出遗留计划；Redis 与 Valkey 存储按声明归并，不列遗留计划，表后有一行 note 说明。现行合同是全部后端都列遗留计划、没有这行 note，`cron_catalog` 没有默认实现，见 [cron-catalog](#cron-catalog)。
 
 `CronStore` 新增带默认实现的 `cron_catalog`，`TaskService` 新增 `cron_schedule_page`。
 
@@ -4689,7 +4689,7 @@ rg -n 'impl CronStore for' -g '*.rs'
 ./app cron list --json | jq -r '.items[] | select(.status == "declared") | .id'
 ```
 
-迁移：按列位置解析文本表的脚本跟着多出的一列改；把列出的计划都当作会触发的脚本按 `status` 过滤。自己实现 `CronStore` 的存储不必改；能跨声明查询的后端可以覆写 `cron_catalog` 并返回 `covers_undeclared: true`。
+迁移：按列位置解析文本表的脚本跟着多出的一列改；把列出的计划都当作会触发的脚本按 `status` 过滤。自己实现 `CronStore` 的存储必须实现 `cron_catalog`，见 [cron-catalog](#cron-catalog)。
 
 ## task-paging-next
 
@@ -5212,3 +5212,33 @@ ctx.emit(Charged { id }).await.after_side_effect()?;
 ```
 
 迁移：错误类型是 `CallFailure` 枚举、原来写 `.map_err(|_| MyErr::Interrupted)` 的，给该变体加 `after_side_effect` 标注，改成 `.after_side_effect()?`；不经 `?` 而直接把返回值当 `Result<T, AppErr>` 用的，补 `.map_err(AppErr::from)`。
+
+## cron-catalog
+
+引入提交：Unreleased
+
+`cron list` 在全部存储后端都列出声明已删除的遗留计划，存储接口随之收窄。`CronStore::cron_catalog` 不再有默认实现，自定义存储必须实现它，返回 `Vec<StoredCronSchedule>`。请求 `CronCatalog { declared, only_declared, after, limit }` 改为 `CronCatalog { tasks, after, limit }`：`tasks` 为 `None` 时按 id 列全部 Active 计划；给出名字表时只列存储名字在其中的计划，不比对键与版本。`CronCatalogPage` 与它的 `covers_undeclared` 删除。`CronSchedulePage` 删除 `undeclared_listed`，遗留计划总在列表里，`cron list` 不再输出「按声明枚举」的 note。`TaskService::cron_schedule_page` 与 `cron_schedules_named` 给出声明名或别名时也列出按别名存下的计划，行的 task 列写主名；`cron_schedule_page` 收到未注册的名字时按存储名列遗留计划，存储里也没有时才返回 `CronReadError::UnknownTask`。
+
+Redis/Valkey 新增跨声明索引 `:cron-catalog`，不回填：仍有声明的计划在进程启动重复声明时补进索引；升级前写入、声明已经删除的计划不会出现在 `cron list` 里，要列出它们就清掉该 namespace 的 Cron 数据后重新声明。
+
+```bash
+rg -n 'cron_catalog|CronCatalog|CronCatalogPage|covers_undeclared|undeclared_listed|only_declared' -g '*.rs'
+```
+
+改前：
+
+```rust
+fn cron_catalog(&self, request: CronCatalog) -> TaskFuture<'_, Result<CronCatalogPage, TaskStoreError>> {
+    // 按 request.declared 逐个读
+}
+```
+
+改后：
+
+```rust
+fn cron_catalog(&self, request: CronCatalog) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
+    // request.tasks 为 None 时按 id 列全部 Active 计划，Some(names) 时只列存储名字在其中的计划
+}
+```
+
+迁移：读 `page.undeclared_listed` 的代码删掉这个判断，`CronSchedulePage` 只有 `rows` 与 `next`。

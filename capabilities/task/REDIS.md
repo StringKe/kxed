@@ -61,6 +61,8 @@ TaskPlugin 持有全部连接驱动。启动失败关闭已创建连接；drain 
 
 Cron 的游标、occurrence 和 Task 在同一次脚本内写入。脚本在第一次写入前校验代次、预期游标、任务冲突及容量。每个声明有两个 ZSET：就绪集合 `:cron-ready:<声明摘要>` 以下一次触发时刻为分数，供扫描取到期计划；字典序索引 `:cron-index:<声明摘要>` 分数全为 0，供 `list_cron` 按 id 用 `ZRANGEBYLEX` 分页。两者的成员都是 Active 计划的 id，注册、替换、推进与取消在同一次脚本里同步增删。
 
+namespace 另有一个跨声明的字典序索引 `:cron-catalog`，分数全为 0，成员是全部 Active 计划的 id，与上面两个 ZSET 在同一次脚本里增删；声明删除后计划仍在其中，`cron_catalog`（`cron list`）靠它按 id 分页列出含遗留计划在内的全部计划。按名字筛选时脚本逐个读计划记录比对 `identity`，一次至多看 512 个成员，没凑满一页就返回看到的位置，Rust 侧从那里重发，读到已不是 Active 的成员时移出索引。早于这个索引写入的计划不回填：仍有声明的计划在进程启动重复声明时补进索引，声明已删除的旧计划要重建 Cron 计划数据才会列出。
+
 升级前的 namespace 只有就绪集合，`list_cron` 发现索引成员较少时从就绪集合补齐：每次脚本至多 `ZADD` 512 个成员，进度按就绪集合的名次记在 `:cron-backfill:<声明摘要>`，脚本返回未完成后 Rust 侧重发，补齐后删掉进度键。M 个待补成员的总代价是 ⌈M / 512⌉ 次脚本，每次阻塞 Redis 的时间与 512 次 `ZADD` 相当，其他命令可以在两次脚本之间执行；回填期间就绪集合变化导致名次错位时，扫到末尾仍不齐就从头再扫一遍，`ZADD` 幂等，见 [STORAGE.md](STORAGE.md)。
 
 跳过积压的 `advance` 只改写计划记录与两个 ZSET，不写 Task 与 occurrence；`latest` 对 `:occurrences:<id>:<incarnation>` 做一次 `ZREVRANGEBYLEX ... LIMIT 0 1`。补齐只比较成员数：新旧 binary 混跑时，旧 binary 取消一条计划只移出就绪集合，在索引里留下失效成员，随后旧 binary 新注册的计划只进就绪集合，两边数量相等就不会补齐，这条新计划不出现在 `list_cron` 与启动对账里。新 binary 推进这条计划时把它写进索引；`list_cron` 读到失效成员时把它移出索引，数量出现差额后的下一次 `list_cron` 也会补齐。

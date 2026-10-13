@@ -9,6 +9,7 @@ mod concurrent_index;
 mod connection;
 mod contract;
 mod cron_catalog;
+mod cron_catalog_alias;
 mod cron_catalog_scenario;
 mod cron_model;
 mod cron_named;

@@ -14,7 +14,7 @@ pub use scope::{TaskStoreLocality, TaskStoreScope};
 
 mod cron;
 pub use cron::{
-    retention_millis, CronAdmission, CronAdvance, CronCatalog, CronCatalogPage, CronDue, CronList,
+    retention_millis, CronAdmission, CronAdvance, CronCatalog, CronDue, CronList,
     CronOccurrenceQuery, CronScan, CronStore, StoredCronOccurrence, StoredCronSchedule,
     MAX_CRON_SCAN_EXCLUDED,
 };
@@ -71,16 +71,17 @@ pub struct StoredTaskType {
 
 impl StoredTaskType {
     fn is_valid(&self) -> bool {
-        self.kind > 31
-            && self.version > 0
-            && !self.name.is_empty()
-            && self.name.len() <= 256
-            && self.name.is_ascii()
-            && !self
-                .name
-                .bytes()
-                .any(|byte| byte == 0 || byte.is_ascii_whitespace())
+        self.kind > 31 && self.version > 0 && valid_name(&self.name)
     }
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 256
+        && name.is_ascii()
+        && !name
+            .bytes()
+            .any(|byte| byte == 0 || byte.is_ascii_whitespace())
 }
 
 #[derive(Clone)]

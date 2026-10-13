@@ -1,7 +1,7 @@
 use super::{SqlTaskStore, TaskStoreError, FORMAT};
 use crate::storage::{
-    CronAdmission, CronAdvance, CronCatalog, CronCatalogPage, CronDue, CronList,
-    CronOccurrenceQuery, CronScan, CronStore, StoredCronOccurrence, StoredCronSchedule,
+    CronAdmission, CronAdvance, CronCatalog, CronDue, CronList, CronOccurrenceQuery, CronScan,
+    CronStore, StoredCronOccurrence, StoredCronSchedule,
 };
 use crate::{CronScheduleId, TaskFuture};
 use kxed_core::audit::Actor;
@@ -145,7 +145,7 @@ impl CronStore for SqlTaskStore {
     fn cron_catalog(
         &self,
         request: CronCatalog,
-    ) -> TaskFuture<'_, Result<CronCatalogPage, TaskStoreError>> {
+    ) -> TaskFuture<'_, Result<Vec<StoredCronSchedule>, TaskStoreError>> {
         self.background(move |store| async move { store.read_cron_catalog(request).await })
     }
 

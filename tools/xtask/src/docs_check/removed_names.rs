@@ -230,6 +230,13 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "KXED__FLY_TENANT__TOTP_KEY",
         "KXED__FLY__ACCOUNTS__TOTP_KEY",
     ),
+    ("undeclared_listed", "CronSchedulePage { rows, next }"),
+    (
+        "covers_undeclared",
+        "CronStore::cron_catalog -> Vec<StoredCronSchedule>",
+    ),
+    ("CronCatalogPage", "Vec<StoredCronSchedule>"),
+    ("only_declared", "CronCatalog { tasks, after, limit }"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
