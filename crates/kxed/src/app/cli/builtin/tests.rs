@@ -174,6 +174,39 @@ async fn about_shows_a_ws_address_only_when_it_is_bound_separately() {
     assert_eq!(about["ws"], Value::Null, "{about}");
 }
 
+/// 只在 `start` 里经 `WsRoutes` 登记 WebSocket 路由的 plugin（Livecell 这类），`Plugin::routes` 报出它。
+struct Socket;
+
+impl crate::plugin::Plugin for Socket {
+    fn routes(
+        &self,
+        _: &kxed_core::ConfigRepository,
+    ) -> crate::plugin::PluginResult<Vec<kxed_core::command::RouteInfo>> {
+        Ok(vec![kxed_core::command::RouteInfo::ws("/socket")])
+    }
+}
+
+/// plugin 的 WebSocket 路由与应用自己的一样决定是否单独绑定：配了 `server.websocket.bind` 时在 ws 监听上，否则在 http 上。
+#[tokio::test]
+async fn a_plugin_websocket_route_is_bound_like_an_app_route() {
+    let separate = || {
+        App::new()
+            .config(runtime_with(&[(
+                "server.websocket.bind",
+                json!("127.0.0.1:0"),
+            )]))
+            .plugin(Socket)
+    };
+    let about = json_of(&ABOUT, separate(), ParsedArgs::new()).await;
+    assert_eq!(about["ws"], "127.0.0.1:0", "{about}");
+    let table = json_of(&ROUTES, separate(), ParsedArgs::new()).await;
+    assert_eq!(rows_at(&table, "/socket")[0]["listener"], "ws", "{table}");
+
+    let shared = App::new().config(runtime_with(&[])).plugin(Socket);
+    let table = json_of(&ROUTES, shared, ParsedArgs::new()).await;
+    assert_eq!(rows_at(&table, "/socket")[0]["listener"], "http", "{table}");
+}
+
 async fn no_store(request: Request, next: Next) -> Response {
     next.run(request).await
 }

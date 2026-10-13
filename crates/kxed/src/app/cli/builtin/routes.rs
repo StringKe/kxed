@@ -52,7 +52,7 @@ fn routes(app: &App, args: &ParsedArgs) -> Result<Output, AppErr> {
         .fabric
         .capabilities
         .contains(ProcessCapabilities::PUBLIC_CONNECTIONS);
-    let separate_ws = separate_ws(app, parts.server.websocket, public).is_some();
+    let separate_ws = separate_ws(app, &repository, parts.server.websocket, public).is_some();
     let ws_listener = if separate_ws { "ws" } else { "http" };
     let management = app.management_addr.or(parts.server.management).is_some();
     let listener_of = |kind: RouteKind| match kind {

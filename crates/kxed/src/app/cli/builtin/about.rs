@@ -31,7 +31,7 @@ fn about(app: &App) -> Result<Record, AppErr> {
         .map(|file| file.display().to_string())
         .collect();
     let environment = repository.environment().to_owned();
-    let parts = RuntimeConfig::from_repository(repository)
+    let parts = RuntimeConfig::from_repository(repository.clone())
         .map_err(config_error)?
         .into_parts();
     let mut plugins = DefaultAssembly::registered_ids(app.plugins.ids());
@@ -79,7 +79,12 @@ fn about(app: &App) -> Result<Record, AppErr> {
         )
         .field(
             "ws",
-            address(separate_ws(app, parts.server.websocket, public)),
+            address(separate_ws(
+                app,
+                &repository,
+                parts.server.websocket,
+                public,
+            )),
         )
         .field(
             "management",

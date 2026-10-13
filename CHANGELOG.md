@@ -560,6 +560,7 @@
 - `TaskService::lookup`、`lookup_schedule` 与 `trigger_cron` 同样收 id 或它的文本（`impl IntoTaskId` / `impl IntoCronScheduleId`），文本不合法返回 `InvalidId`，与 `requeue_dead`、`purge_dead`、`inspect_any` 一致；`DeadLetterQuery` 实现 `Deserialize`，运维路由直接用 `Query<DeadLetterQuery>`。
 - `cron list --task` 与 `cron run <task>/<name>` 接受声明已删除的 Task 存下的名字；`--task <声明名或别名>` 也列出按别名存下的计划，task 列写主名；`cron run` 的裸计划名只在有声明的计划里找；`TaskService::cron_schedules_named` 同样读到别名下的计划。
 - full-backend 公开演示密钥的回环守卫覆盖业务 TCP 与 UDP 的缺省地址和具名监听。
+- `about`、`routes` 与 `config check` 判定 WebSocket 是否单独绑定时，同样计入 plugin 经 `Plugin::routes` 报出的 WebSocket 路由。
 
 ### 修复
 

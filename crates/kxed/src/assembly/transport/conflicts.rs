@@ -3,6 +3,7 @@
 
 use super::bind::listener_setting;
 use super::{public_enabled, TransportPlugin};
+use crate::app::cli::builtin::separate_ws;
 use crate::app::Listeners;
 use crate::plugin::{PluginError, PluginResult};
 use crate::protocol::{TcpService, UdpService};
@@ -11,17 +12,16 @@ use crate::App;
 use std::net::SocketAddr;
 
 impl TransportPlugin {
-    /// `App::check_config` 的监听地址去重，与 `start` 绑定前是同一判定；plugin 在 `start` 里才登记的 WebSocket 路由看不到。
+    /// `App::check_config` 的监听地址去重，与 `start` 绑定前是同一判定；WebSocket 是否单独绑定与 `about`、`routes` 同一判定。
     pub(crate) fn check_configured_listeners(
         app: &App,
         config: &RuntimeConfigParts,
     ) -> PluginResult {
         let server = &config.server;
         let public = public_enabled(config);
-        let separate_ws = public && !app.router.ws.is_empty();
         ListenerPlan {
             http: app.http_addr.unwrap_or(server.http),
-            websocket: app.ws_addr.or(server.websocket).filter(|_| separate_ws),
+            websocket: separate_ws(app, &config.repository, server.websocket, public),
             management: app.management_addr.or(server.management),
             tcp: public.then_some((&app.tcp, &server.tcp)),
             udp: public.then_some((&app.udp, &server.udp)),

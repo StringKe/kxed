@@ -17,7 +17,7 @@ pub(crate) use super::exit::config_failure as config_error;
 
 use crate::{App, AppErr};
 use futures_util::future::BoxFuture;
-use kxed_core::command::{ArgKind, ArgSpec, CommandTier, Output, ParsedArgs};
+use kxed_core::command::{ArgKind, ArgSpec, CommandTier, Output, ParsedArgs, RouteKind};
 use kxed_core::ConfigRepository;
 use std::net::SocketAddr;
 
@@ -90,16 +90,28 @@ pub(crate) fn load(app: &App) -> Result<ConfigRepository, AppErr> {
     app.loader().load().map_err(config_error)
 }
 
-/// WebSocket 单独绑定的地址：开着公开连接、应用有 WebSocket 路由且配了地址时才有，否则与 HTTP 同端口。
-/// 与启动时的监听规划同一判定，`about` 与 `routes` 都用它。
+/// WebSocket 单独绑定的地址：开着公开连接、有 WebSocket 路由且配了地址时才有，否则与 HTTP 同端口。应用的路由与
+/// plugin 经 `Plugin::routes` 报出的 WebSocket 路由（start 时并入同一张表）都算；`about`、`routes` 与 `config check` 共用这一判定。
 pub(crate) fn separate_ws(
     app: &App,
+    repository: &ConfigRepository,
     configured: Option<SocketAddr>,
     public: bool,
 ) -> Option<SocketAddr> {
+    let has_ws_routes = || {
+        !app.router.ws.is_empty()
+            || app
+                .plugins
+                .routes(repository)
+                .into_iter()
+                .any(|(_, routes)| {
+                    routes
+                        .is_ok_and(|routes| routes.iter().any(|route| route.kind == RouteKind::Ws))
+                })
+    };
     app.ws_addr
         .or(configured)
-        .filter(|_| public && !app.router.ws.is_empty())
+        .filter(|_| public && has_ws_routes())
 }
 
 pub(crate) const fn optional(
