@@ -2,6 +2,9 @@
 //! 的 pinned tag 单跳转发到 owner，owner 产出的最终帧原样写回浏览器。
 
 mod peek;
+mod signal;
+#[cfg(test)]
+mod tests;
 
 use super::absence::OwnerAbsence;
 use super::access::{activity, authorize};
@@ -18,6 +21,7 @@ use bytes::Bytes;
 use kxed_core::{AppErr, Ws};
 use kxed_livecell::{command_ack_requested, ClientMessage, LivecellRuntime, Viewer};
 use peek::{frame_event_id, reply_probe};
+use signal::{owner_gone, owner_vacated};
 use std::sync::Arc;
 use tokio::time::Instant;
 
@@ -177,6 +181,7 @@ async fn proxy_session(deps: ProxyDeps) {
     absence.observe(forward.owner_live(owner), Instant::now());
     let mut keepalive = tokio::time::interval(ttl / 3);
     keepalive.tick().await;
+    let mut vacated = false;
     loop {
         tokio::select! {
             frame = socket.recv() => match frame {
@@ -196,6 +201,10 @@ async fn proxy_session(deps: ProxyDeps) {
                             break;
                         }
                         tracked.event_id = event_id;
+                    }
+                    if vacated {
+                        owner_vacated(&socket, &runtime, &viewer, &tracked, true).await;
+                        break;
                     }
                     // 帧级拒绝必须是背压而不是断连：等到令牌可用再转发，等不到才收尾。
                     let Ok(admission) = forward.admit_session_wait(lease.channel()).await
@@ -266,34 +275,23 @@ async fn proxy_session(deps: ProxyDeps) {
                 owner_gone(&socket, &runtime, &forward, &viewer, &tracked).await;
                 break;
             }
-            _ = keepalive.tick() => {
+            _ = keepalive.tick(), if !vacated => {
                 if authorize(&socket, &runtime, &viewer, tracked.echo()).await.is_err() {
                     break;
                 }
                 let sent = forward.tell_socket(owner, LcOp::Message, lease.channel(), Bytes::new());
                 absence.observe_delivery(sent.is_ok(), Instant::now());
             }
-            // owner 已摘除 attachment（离开保持期满、ttl 耗尽或 drain）：关闭连接让浏览器重连，
-            // 重连握手要么重新附着并派发 livecell:realtime-lagged，要么拿到 page 失效的重挂信号。
-            _ = pushes.vacated.notified() => break,
+            // owner 已摘除 attachment（离开保持期满、ttl 耗尽或 drain）：recovery 开启时推一条 unavailable 重挂信号并保持连接，
+            // 之后的帧不再转发、同样回 unavailable（docs/LIVECELL.md 第 8.3 节）；关闭时断开，由浏览器重连。
+            _ = pushes.vacated.notified(), if !vacated => {
+                if !forward.recovery_enabled() {
+                    break;
+                }
+                vacated = true;
+                owner_vacated(&socket, &runtime, &viewer, &tracked, false).await;
+            }
         }
-    }
-}
-
-async fn owner_gone(
-    socket: &Ws,
-    runtime: &Arc<LivecellRuntime>,
-    forward: &Arc<LivecellForward>,
-    viewer: &Viewer,
-    tracked: &TrackedPage,
-) {
-    if forward.recovery_enabled()
-        && authorize(socket, runtime, viewer, tracked.echo())
-            .await
-            .is_ok()
-    {
-        let body = gone_response_body(&tracked.page, tracked.revision, Some(&tracked.event_id));
-        let _ = send_body(socket, runtime.as_ref(), &body).await;
     }
 }
 

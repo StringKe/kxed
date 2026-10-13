@@ -91,7 +91,7 @@ struct PendingMessage {
 
 /// 回推通道的接收端：帧流本身有界，lagged 标志是丢弃整条消息后必须补给
 /// 浏览器的信号，由会话循环在下一次写机会时发出。vacated 表示 owner 已摘除
-/// 这条代理连接的 attachment，会话必须关闭让浏览器重连，否则推送静默中断。
+/// 这条代理连接的 attachment，会话必须告知浏览器重挂或重连，否则推送静默中断。
 pub(crate) struct ChannelReceiver {
     pub(crate) frames: mpsc::Receiver<QueuedMessage>,
     pub(crate) vacated: Arc<Notify>,

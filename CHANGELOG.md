@@ -664,6 +664,7 @@
 - 文本模式下 `Output::Value` 的键与字符串值清理控制字符与双向控制符，`--json` 的文档不变。
 - Fly 密码与 TOTP 密钥提示在关回显时丢弃提示前已到达的输入，预先键入或粘贴的内容不会被当成密码读走，交互期间一直不回显。
 - 宏诊断：`#[handles]` 比较 `handle` 的整个返回类型，`kxed::Result<T>` 与应用自己的别名同样报出声明不符，首条错误写出 Resident 要求的完整返回类型。
+- Livecell：owner 在 drain 中回收远端 attachment 后，经非 owner 代理的 WebSocket 在 recovery 开启时不再直接断开，而是推一条 `unavailable` remount 信号并保持连接，之后的帧不再转发、回显 `event_id` 的 `unavailable` 信号，与 [LIVECELL 第 8.3 节](docs/LIVECELL.md) 的优雅下线合同一致；recovery 关闭时仍断开。由 `cargo xtask fly-cluster` 的 owner SIGTERM 场景发现。
 
 ### 仓库
 

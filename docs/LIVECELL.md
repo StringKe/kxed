@@ -685,7 +685,7 @@ pinned tag 是固定 context 的 blake3 派生值，不具有完整性认证。�
    | owner 侧：来源节点连续缺席 live 集合满一个保持期（`connection_ttl / 3`，至少 1 s），且缺席期间没有收到该连接的任何帧 | owner 摘除 attachment |
    | owner 侧：keepalive 停止超过 `connection_ttl` | owner 摘除 attachment |
    | owner 侧：plugin drain | owner 摘除 attachment |
-   | owner 摘除之后 | owner 以接入节点自己的 epoch 回告一条 `Detach` tell，接入节点收到后关闭该浏览器连接；回告丢失时，下一次 keepalive 命中未知 attachment 会再触发一次回告 |
+   | owner 摘除之后 | owner 以接入节点自己的 epoch 回告一条 `Detach` tell；回告丢失时，下一次 keepalive 命中未知 attachment 会再触发一次回告。接入节点收到回告后，recovery 开启时向浏览器推一条 `unavailable` 重挂信号并保持连接，之后的帧不再转发，同样回显该帧 `event_id` 的 `unavailable` 信号后关闭；recovery 关闭时直接关闭该浏览器连接 |
    | 接入侧：owner 离开 live 集合 | 同样等满保持期，期间 owner 回到集合就继续代理，满期仍缺席才向浏览器发 `page_gone` 并关闭连接；握手完成时按当时的 live 集合起算一次，握手期间已离开的 owner 不必等下一次成员变化 |
    | 接入侧：keepalive tell 连续被拒满 `connection_ttl` | 同样按 owner 离开处理：此时 owner 已按 keepalive 停止摘除 attachment，成员视图却可能仍显示它存活 |
    | mesh 单向半开（tell 被接受却送不到） | 不在此判据内 |
@@ -794,7 +794,7 @@ session 之上没有按来源的在途上限，各模式只多出上文的准入
 | --- | --- |
 | `begin_drain` 起 | 本机不再建新 page：本地与经 mesh 转发的首屏和重挂得到 Draining（本机 HTTP 为可重试的 503），经 mesh 代理的新 WebSocket 握手同样得到 Draining，已有 page 与已附着的连接照常处理命令和推送。已有 page 的 navigate 命令与事件内导航不再在本机挂载目标页，改回 `Redirect` 整页加载，由负载均衡送到存活节点；事件已提交的写入照常推进 revision 并记入去重，重发同一 `event_id` 只拿回同一个 `Redirect` |
 | Mailbox drain 之后 | owner 不再接收转发命令，mesh ask 回 `Closed`，表示请求没有到达 handler：经 mesh 转发的首屏与 Draining 同样回落本机全新 mount；命令在 recovery 开启时由接入节点与 Draining 同样合成 `unavailable` 重挂信号（HTTP 与 WebSocket 代理一致），关闭时 HTTP 回可重试的 503、WebSocket 代理断开连接；owner 回 `Busy` 时 HTTP 仍是可重试的 503 |
-| plugin drain | 回收全部远端 attachment，此后代理帧同样得到 Draining：recovery 开启时接入节点按 `unavailable` 合成 remount 信号，关闭时断开连接由浏览器重连 |
+| plugin drain | 回收全部远端 attachment，此后代理帧同样得到 Draining：recovery 开启时接入节点先主动推一条 `unavailable` remount 信号，连接保持，之后的帧按 `unavailable` 合成 remount 信号；关闭时断开连接由浏览器重连 |
 
 shutdown 清空 topic 与 session 索引，并发调用各 page 与待释放队列中过期 component 的 `drop_component`，并等待重挂后在命令结束时才开始摘除的旧页释放完毕，每次调用以 `drop_timeout` 为期限，超时计入 `LivecellStats::drop_timeouts`。
 

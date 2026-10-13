@@ -1,7 +1,7 @@
-//! 单元测试用的脚本化 mesh：存活集合由用例改写，tell 与 ask 逐条记下，ask 挂起直到被丢弃。
+//! 单元测试用的脚本化 mesh：存活集合由用例改写，tell 与 ask 逐条记下，ask 挂起到用例 `answer` 或被丢弃。
 //! 用例据此观察 owner 回告与接入节点 Detach 这类只经 tell 离开进程的信号。
 
-use super::{LivecellMesh, MeshAskFuture, OwnerId, PinnedTag};
+use super::{LivecellMesh, MeshAskError, MeshAskFuture, MeshReply, OwnerId, PinnedTag};
 use crate::forward::LivecellForward;
 use bytes::Bytes;
 use kxed_core::Reject;
@@ -9,9 +9,10 @@ use kxed_livecell::{
     ComponentEvent, EventContext, Html, Layout, LiveComponent, LivecellRuntime, MountedPage,
     RenderContext,
 };
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use tokio::sync::{watch, Notify};
+use tokio::sync::{oneshot, watch, Notify};
 
 /// (目标, 路由头, 载荷)
 pub(crate) type Sent = (OwnerId, Bytes, Bytes);
@@ -21,6 +22,7 @@ pub(crate) struct ScriptedMesh {
     live: Mutex<Vec<OwnerId>>,
     tells: Mutex<Vec<Sent>>,
     asks: Mutex<Vec<Sent>>,
+    pending: Mutex<VecDeque<oneshot::Sender<Result<MeshReply, MeshAskError>>>>,
     membership: watch::Sender<u64>,
     pub(crate) asked: Notify,
 }
@@ -32,6 +34,7 @@ impl ScriptedMesh {
             live: Mutex::new(live),
             tells: Mutex::new(Vec::new()),
             asks: Mutex::new(Vec::new()),
+            pending: Mutex::new(VecDeque::new()),
             membership: watch::channel(1).0,
             asked: Notify::new(),
         })
@@ -47,6 +50,12 @@ impl ScriptedMesh {
 
     pub(crate) fn take_asks(&self) -> Vec<Sent> {
         std::mem::take(&mut *self.asks.lock().unwrap())
+    }
+
+    /// 按发出顺序给最早一个未应答的 ask 回话；从不应答的 ask 一直挂起。
+    pub(crate) fn answer(&self, reply: Result<MeshReply, MeshAskError>) {
+        let sender = self.pending.lock().unwrap().pop_front();
+        let _ = sender.expect("an ask is waiting").send(reply);
     }
 }
 
@@ -96,8 +105,15 @@ impl LivecellMesh for ScriptedMesh {
         _timeout: Duration,
     ) -> MeshAskFuture {
         self.asks.lock().unwrap().push((target, header, payload));
+        let (sender, receiver) = oneshot::channel();
+        self.pending.lock().unwrap().push_back(sender);
         self.asked.notify_one();
-        Box::pin(std::future::pending())
+        Box::pin(async move {
+            match receiver.await {
+                Ok(reply) => reply,
+                Err(_) => std::future::pending().await,
+            }
+        })
     }
 }
 
