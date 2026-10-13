@@ -57,6 +57,7 @@ async fn queue(service: &TaskService, name: &str) -> QueueState {
     states.into_iter().find(|state| state.name == name).unwrap()
 }
 
+#[cfg(feature = "storage-sqlite")]
 async fn settled(mut ready: impl FnMut() -> bool) {
     let wait = async {
         while !ready() {
