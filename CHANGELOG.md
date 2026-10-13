@@ -561,6 +561,7 @@
 - `cron list --task` 与 `cron run <task>/<name>` 接受声明已删除的 Task 存下的名字；`--task <声明名或别名>` 也列出按别名存下的计划，task 列写主名；`cron run` 的裸计划名只在有声明的计划里找；`TaskService::cron_schedules_named` 同样读到别名下的计划。
 - full-backend 公开演示密钥的回环守卫覆盖业务 TCP 与 UDP 的缺省地址和具名监听。
 - `about`、`routes` 与 `config check` 判定 WebSocket 是否单独绑定时，同样计入 plugin 经 `Plugin::routes` 报出的 WebSocket 路由。
+- `config show` 的键名兜底补齐编码后缀只剩 `key` 的键（如 `key_base64`）、`pass` 与 `secret_key_base` 等常见密钥命名，并遮蔽 URL 查询参数 `key`、`sig`、`signature` 的值。
 
 ### 修复
 

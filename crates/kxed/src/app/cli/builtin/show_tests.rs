@@ -47,7 +47,16 @@ fn credentials_inside_values_are_removed_and_everything_else_is_kept() {
         ),
         (
             "https://sentry.example.com/1?key=sentinel&dsn=sentinel",
-            "https://sentry.example.com/1?key=sentinel&dsn=<redacted>",
+            "https://sentry.example.com/1?key=<redacted>&dsn=<redacted>",
+        ),
+        // 查询参数里的签名与密钥：作配置键名时 `key` 不算，作 URL 参数时算。
+        (
+            "https://bucket.example.com/a?sig=sentinel&se=2026",
+            "https://bucket.example.com/a?sig=<redacted>&se=2026",
+        ),
+        (
+            "https://api.example.com/v1?Signature=sentinel&token=sentinel",
+            "https://api.example.com/v1?Signature=<redacted>&token=<redacted>",
         ),
         ("sqlite::memory:", "sqlite::memory:"),
         ("127.0.0.1:8080", "127.0.0.1:8080"),
@@ -100,6 +109,21 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "passwords",
         "psks",
         "private_keys_pem",
+        // 编码过的 key 只能是密钥材料，kxed 自己的 `session.cookie.protection.key_base64` 即是。
+        "key_base64",
+        "token_key_base64",
+        "app_key",
+        "master_key",
+        "hmac_key",
+        "session_key",
+        "cookie_key",
+        "client_key",
+        "auth_key",
+        "smtp_pass",
+        "secret_key_base",
+        "secretkey",
+        "privkey",
+        "accesskey",
     ] {
         assert!(is_sensitive_name(name), "{name}");
     }
@@ -107,6 +131,8 @@ fn unregistered_keys_with_sensitive_names_are_secret() {
         "token_ttl",
         "cache_key",
         "cache_keys",
+        "sort_key",
+        "partition_key",
         "keys",
         "status",
         "address",

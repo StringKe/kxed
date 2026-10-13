@@ -4,10 +4,11 @@ use serde_json::Value;
 pub(super) const REDACTED: &str = "<redacted>";
 
 /// 键名以这些词结尾时按 secret 处理，不论 section 有没有登记它：漏登记的代价是泄露，多遮的代价只是少看一个值。
-const SENSITIVE_WORDS: [&str; 9] = [
+const SENSITIVE_WORDS: [&str; 10] = [
     "password",
     "passwd",
     "pwd",
+    "pass",
     "secret",
     "psk",
     "passphrase",
@@ -17,15 +18,33 @@ const SENSITIVE_WORDS: [&str; 9] = [
 ];
 /// 只说明编码的结尾词，判定时先去掉：`jwt_secret_base64`、`private_key_pem` 按 `jwt_secret`、`private_key` 看。
 const ENCODING_WORDS: [&str; 4] = ["base64", "b64", "pem", "hex"];
-const SENSITIVE_PAIRS: [(&str, &str); 6] = [
+/// 末两词的组合；`(key, base)` 对应 Rails 一类框架的主密钥命名 `secret_key_base`。
+const SENSITIVE_PAIRS: [(&str, &str); 14] = [
     ("api", "key"),
     ("private", "key"),
     ("secret", "key"),
     ("access", "key"),
     ("signing", "key"),
     ("encryption", "key"),
+    ("app", "key"),
+    ("master", "key"),
+    ("hmac", "key"),
+    ("session", "key"),
+    ("cookie", "key"),
+    ("client", "key"),
+    ("auth", "key"),
+    ("key", "base"),
 ];
-const SENSITIVE_SUFFIXES: [&str; 3] = ["token", "credential", "apikey"];
+const SENSITIVE_SUFFIXES: [&str; 6] = [
+    "token",
+    "credential",
+    "apikey",
+    "secretkey",
+    "privkey",
+    "accesskey",
+];
+/// 连接串查询参数里这些名字是签名或密钥（`?sig=`、`?key=`）；作配置键名时 `key` 更常是排序键，不在键名兜底里。
+const SENSITIVE_QUERY_NAMES: [&str; 3] = ["key", "sig", "signature"];
 
 /// 一个叶子值：`key` 是展示用的完整路径（数组下标写成 `[0]`），`field` 是去掉下标的字段路径，用来匹配 secret。
 pub(super) struct Leaf {
@@ -86,16 +105,18 @@ pub(super) fn looks_secret(leaf: &Leaf) -> bool {
 }
 
 /// 按 `_`、`-` 分词后看结尾：`refresh_token`、`api_key`、`api_keys` 是，`token_ttl`、`cache_key` 不是。
-/// 单独一个 `key` 或 `keys` 不算：它更常是排序键、分区键这类普通值，真是密钥时要登记成 secret。
+/// 单独一个 `key` 或 `keys` 不算，它更常是排序键、分区键；带编码后缀的 `key_base64` 只能是密钥材料，算。
 pub(super) fn is_sensitive_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     let mut words: Vec<&str> = lower.split(['_', '-']).collect();
+    let mut encoded = false;
     while words.len() > 1
         && words
             .last()
             .is_some_and(|last| ENCODING_WORDS.contains(last))
     {
         words.pop();
+        encoded = true;
     }
     let Some(last) = words.last().copied() else {
         return false;
@@ -106,6 +127,7 @@ pub(super) fn is_sensitive_name(name: &str) -> bool {
     let sensitive = |last: &str| {
         SENSITIVE_WORDS.contains(&last)
             || SENSITIVE_SUFFIXES.contains(&last)
+            || (encoded && last == "key")
             || previous.is_some_and(|previous| SENSITIVE_PAIRS.contains(&(previous, last)))
     };
     sensitive(last) || sensitive(singular)
@@ -175,7 +197,7 @@ fn strip_userinfo(piece: &str, after_scheme: bool) -> String {
     piece.to_owned()
 }
 
-/// `?password=p&user=u` 与 `password=p;host=h` 里键名敏感的值。
+/// `?password=p&user=u` 与 `password=p;host=h` 里键名敏感的值，以及 `?sig=`、`?key=` 这类签名与密钥参数。
 fn strip_pairs(word: &str) -> String {
     const SEPARATORS: [char; 4] = ['&', ';', '?', '#'];
     let mut stripped = String::with_capacity(word.len());
@@ -191,7 +213,9 @@ fn strip_pairs(word: &str) -> String {
             .rsplit('.')
             .next()
             .unwrap_or_default();
-        if is_sensitive_name(name) && value_end > 0 {
+        let credential = is_sensitive_name(name)
+            || SENSITIVE_QUERY_NAMES.contains(&name.to_ascii_lowercase().as_str());
+        if credential && value_end > 0 {
             stripped.push_str(REDACTED);
         } else {
             stripped.push_str(&value[..value_end]);
