@@ -30,8 +30,7 @@ pub struct TaskSettings {
     pub cron_occurrences: usize,
     /// `take_due_owned` 单轮最多检查的 due schedule 数，上限 32。
     pub cron_scan_limit: usize,
-    /// owner 侧落后超过这个 instant 数就直接跳到 `next_after(now)`，不再逐个
-    /// 补跑，给隐式 catch-up replay 加上边界；上限 32。
+    /// 持久模式每条计划每轮最多推进的 occurrence 数，`CronMisfire::CatchUp` 的积压按这个批次补跑；上限 32。
     pub cron_catch_up_limit: usize,
     /// `Owned -> Foreign` 翻转时，单轮最多向新 owner 发送 seen window handoff
     /// 的 schedule 数；上限 32，与 `cron_scan_limit` 共用同一个安全边界。

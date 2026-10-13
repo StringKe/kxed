@@ -231,8 +231,7 @@ pub fn every_second() -> CronSchedule {
     CronSchedule::parse("* * * * * * *").unwrap()
 }
 
-/// 需要把虚拟时钟推过一个重宣告周期的用例用它：每秒触发会在这 30 秒里堆出
-/// 三十个 instant 的补进，把断言淹没在 catch-up 里。
+/// 需要把虚拟时钟推过一个重宣告周期的用例用它：每秒触发会在这 30 秒里持续产生 occurrence，干扰断言。
 pub fn every_minute() -> CronSchedule {
     CronSchedule::parse("0 * * * * * *").unwrap()
 }

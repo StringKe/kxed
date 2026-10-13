@@ -118,13 +118,11 @@ async fn foreign_ownership_never_triggers_but_advances_and_counts_skipped() {
     service.shutdown().await.unwrap();
 }
 
-/// `Foreign` 分支同样受 `cron_catch_up_limit` 约束：积压超限时一次跳到
-/// `next_after(now)`，而不是逐个 instant 空转追赶。
+/// `Foreign` 与 owner 一样合并积压：一次扫描先合并成最后一个 occurrence，再越过它，
+/// 不逐个 instant 空转追赶。
 #[tokio::test(start_paused = true)]
-async fn foreign_records_jump_past_a_backlog_in_one_scan() {
-    let mut limited = settings();
-    limited.cron_catch_up_limit = 2;
-    let service = service_with(limited, CronOwnership::Foreign);
+async fn foreign_records_merge_a_backlog_in_one_scan() {
+    let service = service_with(settings(), CronOwnership::Foreign);
     service.register_normal::<EchoTask>().unwrap();
     let before = occurrence_total(&service.render_metrics(), "skipped");
     let cron = service
@@ -137,8 +135,8 @@ async fn foreign_records_jump_past_a_backlog_in_one_scan() {
 
     assert_eq!(
         occurrence_total(&service.render_metrics(), "skipped"),
-        before + 3,
-        "积压超过 limit 时只记一次封顶在 limit + 1 的批量跳过，不是逐个补跑"
+        before + 2,
+        "合并的积压计一次，越过合并后的那个 occurrence 再计一次"
     );
     assert!(cron
         .occurrences(CronOccurrenceCursor::Start, 32)
@@ -175,59 +173,41 @@ async fn unavailable_ownership_neither_triggers_nor_advances() {
     service.shutdown().await.unwrap();
 }
 
-/// owner 侧落后超过 `cron_catch_up_limit` 个 instant：直接跳到 `next_after(now)`
-/// 而不是逐个补跑，第一次真正触发的 occurrence 必须锚定在跳跃之后，而不是
-/// 积压开始的那个最早 instant。
+/// owner 落后 2 到 32 个以上 instant 都与 `CronMisfire::Latest` 一样只触发一次：
+/// 触发的是不晚于当前时刻的最后一个 occurrence，更早的积压计一次 skipped。
 #[tokio::test(start_paused = true)]
-async fn owner_catch_up_jumps_instead_of_replaying_every_backlogged_instant() {
-    let mut limited = settings();
-    limited.cron_catch_up_limit = 2;
-    let service = service_with(limited, CronOwnership::Owned);
-    service.register_normal::<EchoTask>().unwrap();
-    let before = occurrence_total(&service.render_metrics(), "skipped");
-    // `scheduled_unix_millis` 是绝对 Unix epoch 毫秒；用注册时刻的真实
-    // `SystemTime` 作参照，判断第一次真正触发是不是落在跳跃之后而不是积压开
-    // 头（后者会非常接近 `registered_at`，前者应该在 4 秒之后）。
-    let registered_at = std::time::SystemTime::now();
-    let cron = service
-        .schedule_cron(every_second(), EchoTask(vec![1]))
-        .await
-        .unwrap();
+async fn owner_merges_a_backlog_into_the_latest_occurrence() {
+    for backlog in [3, 40] {
+        let service = service_with(settings(), CronOwnership::Owned);
+        service.register_normal::<EchoTask>().unwrap();
+        let before = occurrence_total(&service.render_metrics(), "skipped");
+        // occurrence id 里是绝对 Unix 毫秒，用注册时的真实时钟判断触发的是积压末尾而不是开头。
+        let registered_at = std::time::SystemTime::now();
+        let cron = service
+            .schedule_cron(every_second(), EchoTask(vec![1]))
+            .await
+            .unwrap();
 
-    // 一次跳到 5s 之后：调度器从未运行过，第一次评估就已经落后 ~5 个 instant，
-    // 远超 `cron_catch_up_limit = 2`，必须触发跳跃分支而不是逐个补跑。
-    tokio::time::advance(Duration::from_secs(5)).await;
-    settle().await;
+        tokio::time::advance(Duration::from_secs(backlog)).await;
+        settle().await;
 
-    // 跳跃只计一次「批量跳过」，数量被封顶在 `limit + 1 = 3`，不是逐个补跑
-    // 会产生的更大数字。
-    assert_eq!(
-        occurrence_total(&service.render_metrics(), "skipped"),
-        before + 3
-    );
-    assert!(cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap()
-        .is_empty());
-
-    // 只再推进 1 秒（而不是 2 秒）：跳跃后的下一个真实 occurrence 与它间隔恰好
-    // 1 秒，多推 2 秒在边界情况下会把两个都算作 due，让断言变得不确定。
-    tokio::time::advance(Duration::from_secs(1)).await;
-    settle().await;
-
-    let occurrences = cron
-        .occurrences(CronOccurrenceCursor::Start, 32)
-        .await
-        .unwrap();
-    assert_eq!(occurrences.len(), 1, "must not replay the skipped backlog");
-    let scheduled = std::time::UNIX_EPOCH
-        + Duration::from_millis(occurrences[0].occurrence_id().scheduled_unix_millis() as u64);
-    assert!(
-        scheduled >= registered_at + Duration::from_secs(4),
-        "the first real trigger must be anchored after the jump, not the original backlog start"
-    );
-    service.shutdown().await.unwrap();
+        assert_eq!(
+            occurrence_total(&service.render_metrics(), "skipped"),
+            before + 1
+        );
+        let occurrences = cron
+            .occurrences(CronOccurrenceCursor::Start, 32)
+            .await
+            .unwrap();
+        assert_eq!(occurrences.len(), 1, "落后 {backlog} 秒只触发一次");
+        let scheduled = std::time::UNIX_EPOCH
+            + Duration::from_millis(occurrences[0].occurrence_id().scheduled_unix_millis() as u64);
+        assert!(
+            scheduled >= registered_at + Duration::from_secs(backlog - 1),
+            "触发的必须是积压里最后一个 occurrence"
+        );
+        service.shutdown().await.unwrap();
+    }
 }
 
 /// 同一个 schedule id 在两个进程各自的 `CronPlacement` 下（一 `Owned` 一

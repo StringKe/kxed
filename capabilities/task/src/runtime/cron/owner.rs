@@ -35,7 +35,7 @@ impl CronRuntime {
             // record 仍然按 `Foreign` 的方式推进，避免哪天重新启用时背上
             // 无界积压。
             for record in candidates {
-                advance_like_foreign(&record, settings.cron_catch_up_limit, now, metrics);
+                advance_like_foreign(&record, now, metrics);
             }
             return pendings;
         }
@@ -51,16 +51,15 @@ impl CronRuntime {
             }
             match ownership {
                 CronOwnership::Owned => {
-                    if let Some(skipped) = record.catch_up_skip(settings.cron_catch_up_limit, now) {
-                        record_skipped(metrics, skipped);
-                        continue;
+                    if record.merge_backlog(now) {
+                        record_skipped(metrics);
                     }
                     let Some((scheduled, _occurrence_id, seen)) = record.peek_owned() else {
                         continue;
                     };
                     if seen {
                         if record.advance_without_seen(scheduled) {
-                            record_skipped(metrics, 1);
+                            record_skipped(metrics);
                         }
                         continue;
                     }
@@ -78,7 +77,7 @@ impl CronRuntime {
                             transfer_budget -= 1;
                         }
                     }
-                    advance_like_foreign(&record, settings.cron_catch_up_limit, now, metrics);
+                    advance_like_foreign(&record, now, metrics);
                 }
                 CronOwnership::Unavailable => {
                     record.defer_for_placement(now);
@@ -106,31 +105,23 @@ impl CronRuntime {
     }
 }
 
-/// `Foreign` 与 `scheduling_enabled = false` 共用的推进：就地推进 cursor 不写 seen，
-/// 并发下状态已变化则静默跳过。非触发分支同样受 `cron_catch_up_limit` 约束，
-/// 积压超限时直接跳到 `next_after(now)`，否则恢复期要逐个 instant 空转追赶。
-fn advance_like_foreign(
-    record: &Arc<CronRecord>,
-    catch_up_limit: usize,
-    now: Instant,
-    metrics: &TaskMetrics,
-) {
-    if let Some(skipped) = record.catch_up_skip(catch_up_limit, now) {
-        record_skipped(metrics, skipped);
-        return;
+/// `Foreign` 与 `scheduling_enabled = false` 共用的推进：先与 owner 一样合并积压，
+/// 再越过合并后的 occurrence，不写 seen；并发下状态已变化则静默跳过。
+fn advance_like_foreign(record: &Arc<CronRecord>, now: Instant, metrics: &TaskMetrics) {
+    if record.merge_backlog(now) {
+        record_skipped(metrics);
     }
     let Some((scheduled, _occurrence_id, _seen)) = record.peek_owned() else {
         return;
     };
     if record.advance_without_seen(scheduled) {
-        record_skipped(metrics, 1);
+        record_skipped(metrics);
     }
 }
 
-fn record_skipped(metrics: &TaskMetrics, count: usize) {
-    for _ in 0..count {
-        metrics.record_occurrence(CronOccurrenceOutcome::Skipped);
-    }
+/// 合并的积压与持久模式一样只计一次 `skipped`。
+fn record_skipped(metrics: &TaskMetrics) {
+    metrics.record_occurrence(CronOccurrenceOutcome::Skipped);
 }
 
 /// 退出交接的归属依据：退出期间成员视图可能已剔除本机或退化为 `Unavailable`，

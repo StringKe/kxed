@@ -69,7 +69,7 @@ kxed 不是以下产品：
 | Task 死信、优先级与队列分组 | 内置：`#[task(dead_letter)]`、`#[task(priority = "..")]`、`#[task(queue = "..")]`（第 7.1 节）；死信的列表、重放与清理是 `TaskService` 方法，应用 binary 自带 `task dead list/retry/purge` 命令，框架不带运维 HTTP 路由 | 语义见第 7.11 节；命令见 [运维命令教程](guide/09-commands.md)，示例见 [task-queues](../examples/task-queues/README.md)；需要远程 HTTP 运维接口时应用把这些方法包成受保护的路由 |
 | Task 积压统计 | 内置：`TaskService::backlog()` 按声明 `name` 返回共享存储里未结束记录的条数（`TaskBacklog`）：`unfinished` 是总数，`scheduled`（延迟提交与 Cron 触发、尚未领取）、`queued`（立即提交或执行后放回、等待领取）、`running`、`mapping`、`waiting_children`、`reducing` 按状态细分，各进程读到同一结论；SQL 存储是一次 GROUP BY，Redis 存储按每页 512 条逐条读记录状态，耗时随积压线性增长，页间记录仍在流转，细分之和可能与某一时刻的实际总数略有出入；整次普查以 `tasks.storage.startup_timeout`（缺省 10s，上限 300s）为期限，不受 `tasks.control_timeout` 约束，超过时返回 `TaskControlError::Timeout`，积压大到这个期限内扫不完时调大它；内存模式返回空列表。不做：在途记录列表、积压 gauge | 命令行用 `task list` 与 `stat` 查看；运维路由或定时采样调用 `backlog()`，告警阈值由应用按声明设定；`#[task(queue = "..")]` 是声明的属性，队列积压是该队列各声明之和；`kxed_task_*` 指标只反映本进程负载，不代表集群积压。Redis 存储不计入被 Map 并发上限挡住、暂未入队的 child |
 | Cron 本地时区与夏令时 | 内置：表达式前缀 `CRON_TZ=<IANA 名>`，tzdb 随 binary 打包（第 7.5 节） | 拨快跳过的本地时刻当天不触发，拨回重复的时刻只触发一次；必须每天运行的计划避开当地切换时段（通常 01:00-03:00），需要连续固定间隔的计划用 UTC |
-| Cron 错过触发与防重叠 | 内置，持久模式：`.cron(CronSchedule::parse(expr)?.with_misfire(..), task)` 的 `with_misfire` 选 `CronMisfire::Latest`（缺省，停机积压合并成最后一次）、`CatchUp`（积压逐个补跑，每期都要跑的计划用）或 `Skip`（积压跳过，最后一次落后不超过 `tasks.cron.misfire_grace` 时照常触发）；`with_overlap` 选 `CronOverlap::Allow`（缺省）、`Skip`（上一次 occurrence 未结束时跳过）或 `Queue`（游标停住，结束后再触发）。策略写在计划模板里，共用存储的全部进程按同一份执行（第 7.5 节） | 显式内存模式只接受缺省策略，落后超过 32 个 occurrence 时跳到当前时刻；判定只看这一代次最近一次 occurrence |
+| Cron 错过触发与防重叠 | 内置，持久模式：`.cron(CronSchedule::parse(expr)?.with_misfire(..), task)` 的 `with_misfire` 选 `CronMisfire::Latest`（缺省，停机积压合并成最后一次）、`CatchUp`（积压逐个补跑，每期都要跑的计划用）或 `Skip`（积压跳过，最后一次落后不超过 `tasks.cron.misfire_grace` 时照常触发）；`with_overlap` 选 `CronOverlap::Allow`（缺省）、`Skip`（上一次 occurrence 未结束时跳过）或 `Queue`（游标停住，结束后再触发）。策略写在计划模板里，共用存储的全部进程按同一份执行（第 7.5 节） | 显式内存模式只接受缺省策略，落后时同样合并成不晚于当前时刻的最后一次，合并计一次 `skipped`；判定只看这一代次最近一次 occurrence |
 | Event 至少一次送达 | 内置：`ctx.emit(event).await` 为每个 `#[on(E, durable)]` 订阅者接纳一条持久 Task，同时按普通方式投递其余订阅者；每个 durable 订阅者一条持久 Task、一次存储提交，依次提交，延迟随订阅者数线性增长；handler 的 `Err` 按 `CallFailure::class()` 退避重试或直接进死信（第 7.9 节） | 需要与业务写入同提交时写 `.within(&txn)`，全部订阅者在事务提交后执行，只支持 SQL Task 存储，事务必须开在 `tasks.storage.url` 指向的同一个库上 |
 | Event 历史与离线补收 | 不做。普通 Event 是进程内有界 best-effort 扇出，加历史就要引入持久日志、消费位点与重放，kxed 不是持久消息系统 | 需要可靠处理的订阅用 `durable`；需要回放历史时用自有消息系统 |
 | push 与 broadcast 的顺序与补偿 | 不做。跨进程的 push 与 broadcast 不保证到达顺序，丢失不补发（第 8 节） | 需要顺序或补收的业务在消息里带序号，客户端缺号时回源拉取 |
@@ -1397,7 +1397,7 @@ day-of-week 的数字编号随字段数不同，crontab 的 1 是 Monday，6/7 f
 
 `CronOverlap::Skip` 与 `Queue` 在推进前经 `CronStore::latest_cron_occurrence` 读这一代次计划时刻最晚的 occurrence，再经 `settled_among` 判断它的 Task 是否结束；未结束时 `Skip` 把游标跳过全部已到期的 occurrence，`Queue` 不推进并让本机扫描隔一个轮询间隔再看这条计划，避免停住的游标占满扫描页。判定与推进之间没有锁：新的 occurrence 只能经同一游标比较产生，并发进程至多一个推进成功。判定只读当前代次：沿用旧游标的替换（例如给已有计划加上 `with_overlap`）之后，新代次还没有 occurrence，第一次判定看不到上一代次仍在执行的 occurrence，可能与它重叠一次。
 
-策略写在模板里，内容计划的 id 在策略非缺省时再混入策略，缺省策略的 id 与之前相同；不认识这两个尾字段的旧版本按缺省策略执行，滚动升级期间可能补跑或重叠一次。显式内存模式的宣告协议只带表达式，`schedule_cron` 与 `declare_cron` 收到非缺省策略时返回 `CronScheduleError::InvalidSchedule(TriggerError::CronPolicyNeedsStorage)`。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
+策略写在模板里，内容计划的 id 在策略非缺省时再混入策略，缺省策略的 id 与之前相同；不认识这两个尾字段的旧版本按缺省策略执行，滚动升级期间可能补跑或重叠一次。显式内存模式的宣告协议只带表达式，`schedule_cron` 与 `declare_cron` 收到非缺省策略时返回 `CronScheduleError::InvalidSchedule(TriggerError::CronPolicyNeedsStorage)`；它的 owner 落后不止一个 occurrence 时与 `Latest` 一样合并成不晚于当前时刻的最后一个，合并计一次 `skipped`。计划重建使用新的 incarnation，旧 handle、迟到取消和旧扫描结果不能影响新代次。取消和查询直接访问共享存储，不依赖原提交进程。
 
 #### 持久计划 id 与 day-of-week 换算
 
@@ -1415,7 +1415,7 @@ day-of-week 的数字编号随字段数不同，crontab 的 1 是 Monday，6/7 f
 |---|---|---|
 | 谁触发 occurrence | 任一具备 scheduling 资格的进程扫描共享存储，事务竞争只提交一个 | HRW 选出的单个 owner，无全局 leader |
 | 进程停机或重启 | 计划与游标在存储里，积压按计划的 misfire 策略补跑、合并或跳过 | 计划随进程消失，停机期间不补跑 |
-| owner 变化或分区 | 不依赖放置视图，quorum 与放置面 degraded 不影响触发 | 放置视图 quorum 不成立时不触发；接管时最多重复 `TaskSettings::cron_catch_up_limit` 个 occurrence，超出部分跳过 |
+| owner 变化或分区 | 不依赖放置视图，quorum 与放置面 degraded 不影响触发 | 放置视图 quorum 不成立时不触发；接管时至多重复最后一个 occurrence，更早的积压合并跳过 |
 | 去重 | occurrence 与 Task 在同一事务提交，跨进程不重复 | 默认幂等 key 只在进程内去重，跨进程接管时不去重 |
 | 取消 | 写共享存储，所有进程立即可见 | 向全部 scheduling 成员扇出并重试，有三种丢失条件（下文 L1-L3） |
 | 依赖与代价 | 需要共享数据库或 Redis，每次扫描与触发是一次存储往返 | 不需要外部存储，只适合开发、测试与可以丢失或重复 occurrence 的周期工作 |
@@ -1432,11 +1432,11 @@ day-of-week 的数字编号随字段数不同，crontab 的 1 是 Monday，6/7 f
 |---|---|---|
 | N>1 且与本机视图指纹一致的成员数低于 `fabric.placement.quorum` | owner 判定无效，进程既不创建 occurrence 也不发起 handoff，主循环以 250ms 退避等待而不是热自旋 | 归属判定返回 `Unavailable`（quorum 不成立或候选集为空）的次数计入 `kxed_task_cron_placement_unavailable_total` |
 | 成员或 generation 变化 | 旧 owner 停止创建 occurrence，并以 acknowledged handoff 传递容量 8 的 Seen window；pending snapshot 使用单调 revision，旧 target 的 late Ack 不能删除更新 snapshot | `kxed_task_cron_seen_transfer_total`，按 outcome 分类（见表后） |
-| owner 存活时 capacity 满 | cursor 停在最后一个 accepted 或 Seen occurrence | 无 |
-| 进程停机 | 停机期间没有持久 catch-up 或 replay | 无 |
-| 接管发生时接任者 cursor 落后于已触发位置 | 最多重复 `TaskSettings::cron_catch_up_limit`（默认 32、上限 32，没有配置键）个 occurrence，超出部分由 catch-up 直接跳过 | 无 |
+| owner 存活时 capacity 满 | cursor 不越过未接纳的 occurrence；容量恢复后按 Latest 触发不晚于当前时刻的最后一个，被合并的更早 occurrence 计一次 `skipped` | `kxed_task_cron_occurrence_total{outcome="deferred"}` |
+| 进程停机 | 停机期间没有持久补跑或 replay | 无 |
+| 落后不止一个 occurrence（暂停、退避或接管） | 合并成不晚于当前时刻的最后一个再触发，更早的积压只计一次 `skipped`；接任者 cursor 落后于已触发位置时至多重复这一个 | `kxed_task_cron_occurrence_total{outcome="skipped"}` |
 
-Seen window 交接按 `outcome="applied|stale|unknown|failed"` 计入 `kxed_task_cron_seen_transfer_total`。单轮 scan、catch-up 和 transfer 各最多 32 项，同时 accepted occurrence 最多 1024 项。
+Seen window 交接按 `outcome="applied|stale|unknown|failed"` 计入 `kxed_task_cron_seen_transfer_total`。单轮 scan 和 transfer 各最多 32 项，同时 accepted occurrence 最多 1024 项。
 
 crash、时钟变化和 owner 收敛仍可能丢失或重复 occurrence，重复的上界与去重的边界见 [DESIGN 10.5](DESIGN.md#105-triggercron-occurrence-和-routing)；需要跨进程幂等的副作用由业务用同一个 occurrence id 做 durable 条件写。
 

@@ -160,7 +160,7 @@ scheduler 每轮只扫描可能到期的对象：ready 队列缓存排队项最�
 
 `CronOwnership` 有三个取值。`Owned` 表示本进程是这条 schedule 当前应该触发的进程。`Foreign` 表示 owner 是别人，本进程只推进 cursor 不触发。`Unavailable` 表示候选集为空或判定暂时不可得（例如 Fabric 尚未 primed），此时既不触发也不推进 cursor，记录经 `defer_for_placement` 推迟到下一轮重判，不丢弃。`Unavailable` 也不写 `last_ownership`：候选集暂时不可得不代表归属真的变了，下一次确定结果要与上一次确定结果比较，否则会比较出一次假迁移。
 
-落后太多时由 `cron_catch_up_limit` 截断，超出限额的 occurrence 计入 skip 而不是逐个补触发。
+cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并：只触发不晚于当前时刻的最后一个 occurrence，更早的积压计一次 skip。`Foreign` 进程用同样的合并推进 cursor，只是不触发。
 
 `N=1` 走 `LocalCronPlacement`，恒为 `Owned`。
 

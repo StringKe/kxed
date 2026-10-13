@@ -140,8 +140,8 @@ async fn permanent_admission_failure_deactivates_schedule() {
     service.shutdown().await.unwrap();
 }
 
-/// occurrence 槽位耗尽时保住 cursor 退避重试：既不能在槽位上挂起（会冻住所有
-/// schedule 的触发与归属翻转检测），也不能推进 cursor 丢掉这次 occurrence。
+/// occurrence 槽位耗尽时退避重试：既不能在槽位上挂起（会冻住所有 schedule 的触发与归属翻转检测），
+/// 也不能丢掉这次触发；槽位释放后按 `CronMisfire::Latest` 触发不早于被 hold 那一次的最后一个 occurrence。
 #[tokio::test(start_paused = true)]
 async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
     let mut limits = settings();
@@ -184,11 +184,6 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
         occurrence_total(&service.render_metrics(), "deferred") >= before + 2,
         "槽位被占满时必须退避重试，而不是挂在槽位上"
     );
-    assert_eq!(
-        occurrence_total(&service.render_metrics(), "skipped"),
-        0,
-        "槽位争用不得让 cursor 越过这次 occurrence"
-    );
     let echo = service
         .submit(EchoTask(vec![5]))
         .max_result(128)
@@ -201,8 +196,7 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
         "cron 侧的槽位争用不得阻塞调度器主循环"
     );
 
-    // occurrence 槽位随结果 TTL 一起释放，所以要先放行 handler 再把虚拟时钟推过
-    // result_ttl；被 hold 的那一秒必须原样被接纳，而不是被 cursor 跳过。
+    // occurrence 槽位随结果 TTL 一起释放，所以要先放行 handler 再把虚拟时钟推过 result_ttl。
     gate(9_300).open();
     let mut resumed = None;
     for _ in 0..12 {
@@ -213,19 +207,14 @@ async fn a_saturated_occurrence_slot_defers_instead_of_dropping_or_freezing() {
             .await
             .unwrap()
             .into_iter()
-            .find(|occurrence| occurrence.occurrence_id().scheduled_unix_millis() == held_millis);
+            .find(|occurrence| occurrence.occurrence_id().scheduled_unix_millis() >= held_millis);
         if resumed.is_some() {
             break;
         }
     }
     assert!(
         resumed.is_some(),
-        "被 hold 的 occurrence 必须在槽位释放后按原定 instant 真正跑起来"
-    );
-    assert_eq!(
-        occurrence_total(&service.render_metrics(), "skipped"),
-        0,
-        "整个退避过程不得产生任何 skipped occurrence"
+        "槽位释放后必须触发被 hold 的那一次或合并它的更晚 occurrence"
     );
 
     service.shutdown().await.unwrap();

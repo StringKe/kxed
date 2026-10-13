@@ -4977,9 +4977,11 @@ cd /srv/app && ./app task dead list
 
 ## cron-misfire-latest
 
-引入提交：`ee00dda3`（2026-10-13）
+引入提交：`ee00dda3`（2026-10-13）、Unreleased
 
-持久 Cron 的缺省 misfire 由 `CronMisfire::CatchUp` 改为 `CronMisfire::Latest`，停机后只补最后一个到期 occurrence，与 Laravel scheduler 相同；账单、结算这类每期都要跑的计划显式写 `.with_misfire(CronMisfire::CatchUp)`。显式内存模式原来只接受 `CatchUp`、拒绝 `Latest`，现在只接受缺省 `Latest`（与不写相同），拒绝 `CatchUp` 与 `Skip`，错误仍是 `TriggerError::CronPolicyNeedsStorage`。启动 warn 只对显式 `CatchUp` 的高频 `App::cron` 写。持久模板里的 misfire 码改为 0=Latest、1=CatchUp、2=Skip：缺省计划的模板字节与内容 id 不变，已落库且不写策略的计划从此按 `Latest` 处理积压；原来显式写 `Latest` 落库的计划（码 1）读作 `CatchUp`。
+持久 Cron 的缺省 misfire 由 `CronMisfire::CatchUp` 改为 `CronMisfire::Latest`，停机后只补最后一个到期 occurrence，与 Laravel scheduler 相同；账单、结算这类每期都要跑的计划显式写 `.with_misfire(CronMisfire::CatchUp)`。启动 warn 只对显式 `CatchUp` 的高频 `App::cron` 写。持久模板里的 misfire 码改为 0=Latest、1=CatchUp、2=Skip：缺省计划的模板字节与内容 id 不变，已落库且不写策略的计划从此按 `Latest` 处理积压；原来显式写 `Latest` 落库的计划（码 1）读作 `CatchUp`。显式内存模式原来只接受 `CatchUp`、拒绝 `Latest`，现在只接受缺省 `Latest`（与不写相同），拒绝 `CatchUp` 与 `Skip`，错误仍是 `TriggerError::CronPolicyNeedsStorage`。
+
+显式内存模式的运行也按 `Latest`：owner 落后不止一个 occurrence（进程暂停、容量满后重试或接管）时合并成不晚于当前时刻的最后一个再触发，更早的积压只计一次 `kxed_task_cron_occurrence_total{outcome="skipped"}`，不再逐个补跑至多 `TaskSettings::cron_catch_up_limit` 个，也不再按每个跳过的 instant 各计一次；不持有计划的进程同样按合并推进。容量满时 cursor 仍不越过未接纳的 occurrence，但恢复后如果已有更晚的 occurrence 到期，只触发最后一个。接管时至多重复一个 occurrence。`cron_catch_up_limit` 只约束持久模式每轮的推进量。
 
 ```bash
 rg -n 'with_misfire|CronMisfire' -g '*.rs'
@@ -5001,7 +5003,7 @@ App::new()
     .cron(CronSchedule::parse("0 0 2 * * *")?.with_misfire(CronMisfire::CatchUp), jobs::Settle)
 ```
 
-迁移：需要逐期补跑的计划补 `.with_misfire(CronMisfire::CatchUp)`；原来写 `.with_misfire(CronMisfire::Latest)` 的删掉这一句，命名计划与 `App::cron` 下次声明时按新码替换模板，未命名的 `schedule_cron` 计划先 cancel 再重新登记；显式内存模式下写了 `CatchUp` 的改为不写。
+迁移：需要逐期补跑的计划补 `.with_misfire(CronMisfire::CatchUp)`；原来写 `.with_misfire(CronMisfire::Latest)` 的删掉这一句，命名计划与 `App::cron` 下次声明时按新码替换模板，未命名的 `schedule_cron` 计划先 cancel 再重新登记；显式内存模式下写了 `CatchUp` 的改为不写。依赖显式内存模式逐期补跑的计划改用持久存储并写 `.with_misfire(CronMisfire::CatchUp)`；按每个 instant 计 `skipped` 设的告警阈值调低。
 
 ## dead-letter-replay-interrupted
 

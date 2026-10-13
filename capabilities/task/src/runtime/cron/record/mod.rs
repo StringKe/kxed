@@ -2,7 +2,7 @@ use super::epoch::Tracked;
 use super::{CronPending, CronRecord, OccurrenceRef, SEEN_LIMIT};
 use crate::cron::CronOccurrenceId;
 use crate::TaskId;
-use schedule::{advance_cursor, backlog_count, next_after};
+use schedule::{advance_cursor, latest_due};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -42,9 +42,8 @@ impl CronRecord {
         state.retry_after = now.checked_add(RETRY_BACKOFF);
     }
 
-    /// 容量类瞬时失败（occurrence 槽满、admission 超时）：放开 `admitting` 门并
-    /// 退避重试，但**不推进 cursor**。SPEC 7.5 要求容量满时 cursor 停在最后一个
-    /// accepted 或 Seen occurrence，静默跳过等于丢一次执行。
+    /// 容量类瞬时失败（occurrence 槽满、admission 超时）：放开 `admitting` 门并退避重试，**不推进 cursor**，
+    /// 否则这次触发就丢了；重试时若已有更晚的 occurrence 到期，由 `merge_backlog` 合并成最后一个。
     pub(super) fn hold_for_capacity(&self, scheduled: SystemTime, now: Instant) {
         let mut state = self.lock();
         if !state.admitting || state.next_system != Some(scheduled) {
@@ -168,31 +167,19 @@ impl CronRecord {
         ))
     }
 
-    /// owner 侧落后超过 `limit` 个 instant 时直接跳到 `next_after(now)`，不再
-    /// 逐个补跑；返回跳过数，`None` 表示未超限。`now` 借 `next_system`/
-    /// `next_due` 换算成 `SystemTime`，不直接读可能被测试暂停的时钟。
-    pub(super) fn catch_up_skip(&self, limit: usize, now: Instant) -> Option<usize> {
+    /// 落后不止一个 instant 时把 cursor 合并到不晚于 `now` 的最后一个 occurrence，
+    /// 与持久模式的 `CronMisfire::Latest` 同义；返回是否发生合并。
+    pub(super) fn merge_backlog(&self, now: Instant) -> bool {
         let mut state = self.lock();
         if !state.active || state.admitting {
-            return None;
+            return false;
         }
-        let next_system = state.next_system?;
-        let next_due = state.next_due?;
-        if next_due > now {
-            return None;
-        }
-        let elapsed = now.checked_duration_since(next_due).unwrap_or_default();
-        let now_as_system_time = next_system.checked_add(elapsed)?;
-        let backlog = backlog_count(&state.schedule, next_system, now_as_system_time, limit);
-        if backlog <= limit {
-            return None;
-        }
-        let jumped_system = next_after(&state.schedule, now_as_system_time)?;
-        let delay = jumped_system.duration_since(now_as_system_time).ok()?;
-        let jumped_due = now.checked_add(delay)?;
-        state.next_system = Some(jumped_system);
-        state.next_due = Some(jumped_due);
-        Some(backlog)
+        let Some((latest, due)) = latest_due(&state, now) else {
+            return false;
+        };
+        state.next_system = Some(latest);
+        state.next_due = Some(due);
+        true
     }
 
     /// 取消决定：在 `cancel` 的状态迁移之上额外置 `revoked`，让 `dead_high_water`

@@ -731,9 +731,9 @@ resume fence 由主循环 1 秒心跳驱动，检测排在本轮触发之前。�
 
 全部 `Unknown` 表示每个对端都查过 tombstone 且没有这一代的取消，常见于对端在本机冻结期间重启；此时停掉本机这份会让 schedule 在全集群消失，因此确认并由重宣告补回。fence 从不自行停掉 record，只落地对端给出的取消结论；tombstone 被逐出后已取消的代次可能借此复活，属于 SPEC 的 L2 丢失条件，由 `kxed_task_cron_tombstone_evicted_total` 观测。
 
-每条 schedule 的 Seen window 固定最多 8 项，catch-up、pending transfer 和每轮 scan 各最多 32 项，同时 accepted occurrence 最多 1024 项。owner 迁移使用单调 revision 和 acknowledged handoff；旧 target 的 late Ack 不能删除新 snapshot。capacity 满时 cursor 停在最后一个 accepted/Seen occurrence，不静默跳过。归属判定返回 `Unavailable` 时主循环以 250ms 退避等待而不是热自旋，occurrence 槽位改用非阻塞获取，一个满载的 occurrence 预算不会冻住整个 cron 循环。
+每条 schedule 的 Seen window 固定最多 8 项，pending transfer 和每轮 scan 各最多 32 项，同时 accepted occurrence 最多 1024 项。owner 迁移使用单调 revision 和 acknowledged handoff；旧 target 的 late Ack 不能删除新 snapshot。capacity 满时 cursor 不越过未接纳的 occurrence，不静默丢掉这次触发；容量恢复后按 Latest 触发不晚于当前时刻的最后一个，被合并的更早 occurrence 计一次 `skipped`。归属判定返回 `Unavailable` 时主循环以 250ms 退避等待而不是热自旋，occurrence 槽位改用非阻塞获取，一个满载的 occurrence 预算不会冻住整个 cron 循环。
 
-crash、wall-clock 变化和 owner 收敛仍可能重复或丢失 occurrence：接管发生时若接任者 cursor 落后于已触发位置，最多重复 `TaskSettings::cron_catch_up_limit`（默认 32、上限 32，没有配置键）个 occurrence，超出部分由 catch-up 直接跳过；默认 occurrence idempotency key 由 schedule identity 与 occurrence id 组成，但 ledger 是进程内内存态，跨进程接管时不去重，需要跨进程幂等的副作用必须由业务用同一个 occurrence id 做 durable 条件写。
+crash、wall-clock 变化和 owner 收敛仍可能重复或丢失 occurrence：接管发生时若接任者 cursor 落后于已触发位置，至多重复最后一个 occurrence，更早的积压合并跳过；默认 occurrence idempotency key 由 schedule identity 与 occurrence id 组成，但 ledger 是进程内内存态，跨进程接管时不去重，需要跨进程幂等的副作用必须由业务用同一个 occurrence id 做 durable 条件写。
 
 只断 session 的 scheduler 被静默排除后，它名下的 schedule 由接任者从自己按 Foreign 推进过的 cursor 起触发：被隔离进程失去 agreement（至少早于排除生效 12 秒）后既不触发也不推进，从那时到排除生效之间的 occurrence 被跳过，不会重复；接管侧不需要 Resident 那样的前任等待，occurrence 是时间点事件，没有需要隔离的实例状态。
 

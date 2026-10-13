@@ -97,7 +97,7 @@ fn abandon_reopens_the_admitting_gate_and_makes_the_record_due_again() {
     assert_eq!(record.due(), Some(now));
 }
 
-/// `peek_owned` / `advance_without_seen` / `catch_up_skip` 都要求 `!admitting`
+/// `peek_owned` / `advance_without_seen` / `merge_backlog` 都要求 `!admitting`
 /// （它们服务 owner 判定路径，不消耗 `take_due` 的 admission 语义），单独给它们
 /// 一个 idle（未在 admitting 中）的构造。
 fn idle_record(
@@ -160,37 +160,41 @@ fn advance_without_seen_moves_cursor_and_leaves_seen_untouched() {
 }
 
 #[test]
-fn catch_up_skip_is_a_no_op_within_the_limit() {
+fn merge_backlog_is_a_no_op_without_a_backlog() {
     let scheduled = SystemTime::now();
     let due = Instant::now();
     let record = idle_record(scheduled, due, &[]);
 
-    // `due` 就是「现在」，还没有任何积压，必须走正常的逐个处理路径。
-    assert!(record.catch_up_skip(32, due).is_none());
+    // `due` 就是「现在」，只有一个到期 occurrence，没有可合并的积压。
+    assert!(!record.merge_backlog(due));
     let state = record.state.lock().unwrap();
     assert_eq!(state.next_system, Some(scheduled));
     assert_eq!(state.next_due, Some(due));
 }
 
 #[test]
-fn catch_up_skip_jumps_past_the_backlog_when_it_exceeds_the_limit() {
+fn merge_backlog_moves_the_cursor_to_the_latest_due_occurrence() {
     let scheduled = SystemTime::now();
     let due = Instant::now();
     let record = idle_record(scheduled, due, &[]);
-    // schedule 是每秒触发一次；5 秒的积压远超 `limit = 2`。
-    let now = due + std::time::Duration::from_secs(5);
+    // schedule 每秒触发一次，5 秒的积压合并成不晚于 `now` 的最后一个。
+    let backlog = std::time::Duration::from_secs(5);
+    let now = due + backlog;
 
-    let skipped = record
-        .catch_up_skip(2, now)
-        .expect("backlog exceeds the limit");
+    assert!(record.merge_backlog(now));
 
-    assert!(skipped > 2, "must report more than the limit was skipped");
     let state = record.state.lock().unwrap();
+    let latest = state.next_system.unwrap();
+    assert!(latest > scheduled + std::time::Duration::from_secs(3));
     assert!(
-        state.next_system.unwrap() > scheduled + std::time::Duration::from_secs(3),
-        "must jump close to `now`, not replay the original backlog start"
+        latest <= scheduled + backlog,
+        "合并后的 occurrence 不能晚于当前时刻"
     );
-    assert!(state.next_due.unwrap() > due);
+    let next_due = state.next_due.unwrap();
+    assert!(
+        next_due > due && next_due <= now,
+        "合并后的 occurrence 必须立即到期"
+    );
 }
 
 /// 容量类瞬时失败必须保住 cursor：SPEC 7.5 要求容量满时 cursor 停在最后一个

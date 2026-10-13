@@ -557,7 +557,7 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 
 ## 校验与错误
 
-显式内存执行的 Cron 单轮 scan、catch-up 和 transfer 的上限 32 是代码常量，内部按 `1..=32` 校验，不提供配置项。
+显式内存执行的 Cron 单轮 scan 和 transfer，以及持久 Cron 每条计划每轮推进的 occurrence 数（`TaskSettings::cron_catch_up_limit`），上限 32 是代码常量，内部按 `1..=32` 校验，不提供配置项。
 
 `tasks.*` 的范围与字段间关系（包括持久存储要求的 `control_timeout` 不超过 `storage.lease_duration` 的三分之一）在配置加载时一次校验，错误指名公开配置键，例如 `map.per_root_in_flight must not exceed concurrency`。`App::task_concurrency` 覆盖 `tasks.concurrency` 后，`App::start()` 在注册任何 plugin 前按同一规则重新校验。
 

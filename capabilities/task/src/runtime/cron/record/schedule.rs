@@ -15,28 +15,28 @@ pub(super) fn advance_cursor(state: &mut super::super::CronRecordState, schedule
     state.next_system = next;
 }
 
-pub(super) fn next_after(schedule: &CompiledCron, after: SystemTime) -> Option<SystemTime> {
+fn next_after(schedule: &CompiledCron, after: SystemTime) -> Option<SystemTime> {
     schedule.next_after(after)
 }
 
-/// 从 `next_system`（含）到 `now` 之间被跳过的 occurrence 数，最多数到
-/// `limit + 1` 就提前退出，避免高频 schedule 长时间暂停后把这次判断本身
-/// 变成一次无界扫描。
-pub(super) fn backlog_count(
-    schedule: &CompiledCron,
-    next_system: SystemTime,
-    now: SystemTime,
-    limit: usize,
-) -> usize {
-    if next_system > now {
-        return 0;
-    }
-    let after: DateTime<Utc> = next_system.into();
-    1 + schedule
-        .after(&after)
-        .take(limit)
-        .take_while(|occurrence| SystemTime::from(*occurrence) <= now)
-        .count()
+/// 不晚于 `now` 的最后一个 occurrence 及其 due instant，cursor 没有落后超过一个时为 `None`。
+/// `now` 借 cursor 换算成 `SystemTime`，不直接读可能被测试暂停的时钟。
+pub(super) fn latest_due(
+    state: &super::super::CronRecordState,
+    now: Instant,
+) -> Option<(SystemTime, Instant)> {
+    let next_system = state.next_system?;
+    let next_due = state.next_due?;
+    let now_system = next_system.checked_add(now.checked_duration_since(next_due)?)?;
+    let latest: DateTime<Utc> = state
+        .schedule
+        .latest_until(next_system.into(), now_system.into());
+    let latest = SystemTime::from(latest);
+    let gap = latest
+        .duration_since(next_system)
+        .ok()
+        .filter(|gap| !gap.is_zero())?;
+    Some((latest, next_due.checked_add(gap)?))
 }
 
 pub(crate) fn initial_occurrence(schedule: &CompiledCron) -> Option<(SystemTime, Instant)> {
