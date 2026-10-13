@@ -1,6 +1,7 @@
 //! `DbErr` 直接 `?` 成 `AppErr`：按连接、锁、约束与记录缺失分类，原文只进日志。
 
 mod cause;
+mod identity;
 #[cfg(test)]
 mod tests;
 
@@ -8,6 +9,7 @@ pub use cause::{
     connection_number, connection_sqlstate, transient_number, transient_sqlite, transient_sqlstate,
     ErrorCause,
 };
+pub use identity::database_identity;
 
 use crate::{app_err_of, AppErr, CallFailure, FailureClass, StatusCode};
 use sea_orm::sqlx::error::{DatabaseError, ErrorKind};

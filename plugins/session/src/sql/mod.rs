@@ -86,19 +86,12 @@ impl SqlSessionStore {
     }
 }
 
-/// `pragma_database_list` 里内存库的 `file` 为空串；URL 写法有 `:memory:`、`mode=memory` 等多种，不按字符串判断。
+/// 内存库没有主库文件；URL 写法有 `:memory:`、`mode=memory` 等多种，不按字符串判断。
 async fn in_memory(database: &DatabaseConnection) -> session_store::Result<bool> {
-    let statement = Statement::from_string(
-        DbBackend::Sqlite,
-        "SELECT file FROM pragma_database_list WHERE name = 'main'",
-    );
-    let row = database
-        .query_one_raw(statement)
+    let identity = kxed_core::database::database_identity(database)
         .await
-        .map_err(unavailable)?
-        .ok_or_else(|| Error::Backend("session store unavailable".to_owned()))?;
-    let file: String = row.try_get("", "file").map_err(unavailable)?;
-    Ok(file.is_empty())
+        .map_err(unavailable)?;
+    Ok(identity.is_none())
 }
 
 fn now() -> i64 {

@@ -1,6 +1,7 @@
 use crate::audit::check_entities;
 use crate::dialect::dialect;
 use crate::health::probe;
+use crate::identity::require_same_database;
 use crate::memory::{self, Keepalive};
 use crate::DatabaseConfig;
 use kxed_core::audit::{AuditConfig, SqlDialect};
@@ -88,7 +89,7 @@ impl SeaOrmPlugin {
 
     /// service 要拿着连接才能构造、所以在注册 plugin 之前连库时，把应用已经建好的池交给它：`start` 不再连库，
     /// 其余 lifecycle（方言检测、提供 state、复查池探测与 `require_writable`、停机关池）与 `new()` 相同。
-    /// 池必须由同一份 `database` 配置经 `DatabaseConfig::connect` 建出：探测连接、SQLite 内存库判定与超时都按这份配置的 `url` 执行。
+    /// 探测连接与 SQLite 内存库判定按 `database.url` 执行，所以池必须连着同一个库：ready 时比对两边的库名（SQLite 为主库文件），不一致以配置错误启动失败。
     pub fn from_connection(connection: DatabaseConnection) -> Self {
         Self {
             supplied: Some(connection),
@@ -233,6 +234,8 @@ impl Plugin for SeaOrmPlugin {
                 database_error("database probe pool setup failed")
             })?;
         self.probe = Some(fallback.clone());
+        let limit = config.health_check_timeout;
+        require_same_database(&connection, &fallback, limit).await?;
         let writable = config.require_writable;
         if let Err(error) = probe(
             &connection,

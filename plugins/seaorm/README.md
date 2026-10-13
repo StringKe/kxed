@@ -74,7 +74,7 @@ SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一
 
 多个进程共用一个 SQLite 文件时设置 `wal`：默认的 rollback journal 下，一个停在读事务里的进程（例如被冻结）会让其他进程的写入持续 BUSY，直到超过 SQLx 的 busy timeout 报错。`wal` 不适合网络文件系统，SQLite 要求 WAL 的所有进程在同一主机上。几个进程同时首次把同一文件切到 WAL 时，锁升级直接返回 `SQLITE_BUSY` 或 `SQLITE_LOCKED`，不经过 busy handler；`DatabaseConfig::connect()` 在 `database.startup_timeout` 内重试这两类错误，`SeaOrmPlugin` 建池走同一入口。
 
-需要在 plugin 启动之前拿到连接的应用（例如先建账户 service 再组装 `App`）读 typed section 后调用 `connect()`：`repository.config::<DatabaseConfig>()?.connect().await?`，得到的连接池与 `SeaOrmPlugin` 按同一配置建出，含归还检查与语句期限。把它交给 `SeaOrmPlugin::from_connection(connection)` 注册：`start` 不再连库，直接用这个池检测方言并提供 `DatabaseConnection` state，健康探测（含复查池与 `require_writable`）和停机关池与 `SeaOrmPlugin::new()` 相同；后面照常接 `.migrate::<Migrator>(lock)`，迁移时机与 `migrate` 命令同[业务表迁移](#业务表迁移)。不注册时这个池没有健康探测与 graceful close，由应用自己持有和关闭。
+需要在 plugin 启动之前拿到连接的应用（例如先建账户 service 再组装 `App`）读 typed section 后调用 `connect()`：`repository.config::<DatabaseConfig>()?.connect().await?`，得到的连接池与 `SeaOrmPlugin` 按同一配置建出，含归还检查与语句期限。把它交给 `SeaOrmPlugin::from_connection(connection)` 注册：`start` 不再连库，直接用这个池检测方言并提供 `DatabaseConnection` state，健康探测（含复查池与 `require_writable`）和停机关池与 `SeaOrmPlugin::new()` 相同；后面照常接 `.migrate::<Migrator>(lock)`，迁移时机与 `migrate` 命令同[业务表迁移](#业务表迁移)。复查池与 SQLite 内存库判定按 `database.url` 建出，所以交进来的池必须连着同一个库：ready 时比对两边的库名（PostgreSQL 为 `current_database()`，MySQL 与 TiDB 为 `DATABASE()`，SQLite 为主库文件路径），不一致时以配置错误启动失败，错误文本不带 URL 与凭据；两个内存 SQLite 没有可比的库名，不做这项比对。不注册时这个池没有健康探测与 graceful close，由应用自己持有和关闭。
 
 ## State 与 lifecycle
 
@@ -116,7 +116,7 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 
 开启本 package 的 `migration` feature（facade 为 `seaorm-migration`，需同时开启某个 `seaorm-*` 数据库 feature）后，`kxed_plugin_seaorm::sea_orm_migration` 再导出与 `sea_orm` 同版本的 `sea-orm-migration`，不带它的 CLI。应用用 `MigratorTrait` 列出 `MigrationTrait` 实现，在启动时对连接或事务执行 `Migrator::up(&db, None)`；已执行的迁移记在 `seaql_migrations` 表里，重复启动不重做。
 
-建业务表的写法是在注册时登记迁移：`SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`。服务进程的 `start` 连库、检测方言之后、发布 `DatabaseConnection` 之前串行执行迁移，迁移失败即启动失败并关池，应用代码不会拿到缺表的连接。不经 plugin 时（测试或独立工具）对一个连接池调用 `migrate_serialized::<Migrator>(&db, lock)`，效果相同。
+建业务表的写法是在注册时登记迁移：`SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new("app.migrations"))`。服务进程的 `start` 连库、检测方言之后、发布 `DatabaseConnection` 之前串行执行迁移，迁移失败即启动失败并关池，应用代码不会拿到缺表的连接。
 
 应用 binary 的命令进程（`./app <command>`）启动 plugin 时不自动迁移，迁移交给三条命令，它们与服务进程的自动迁移用同一把锁：
 
@@ -142,7 +142,11 @@ shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.r
 
 service 要拿着连接才能构造、所以在 `App::plugins_with` 的闭包里先用 `DatabaseConfig::connect` 建池的应用，把池交给 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)`：迁移仍由 plugin 的 `start` 执行，服务进程自动迁移、命令进程不迁移，三条 `migrate` 命令照常可用。闭包在服务进程与每条启动档命令里都执行，里面不要调用 `migrate_serialized`，也不要写初始数据，否则 `./app stat` 这样的只读命令也会改表结构；初始数据写成迁移，或写成运维命令（Fly 账户用 [`fly` 命令](../../docs/FLY.md#账户运维命令)）。其他 package 提供的表（例如 `SeaOrmAccountService::migrations()` 返回的 Fly 账户表）并进应用自己的 `Migrator::migrations()`，与业务表在同一把锁下执行。
 
-进阶写法：迁移之前要在同一事务里执行不属于任何迁移的步骤时用两段式写法：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。PostgreSQL 与 SQLite 上前置步骤与迁移原子提交；MySQL 与 TiDB 的 DDL 隐式提交，两段只在同一把锁下串行，失败后已执行的 DDL 不回滚，前置步骤与迁移都要写成可以重跑（例如 `IF NOT EXISTS`）。迁移失败与 `abort()` 都在返回前释放锁，下一个进程不必等 `lock.wait` 到期。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。
+登记迁移的示例见 `examples/resident-sql/src/main.rs`。
+
+### 不经 plugin
+
+测试或独立工具不注册 `SeaOrmPlugin` 时，对一个连接池调用 `migrate_serialized::<Migrator>(&db, lock)` 迁移，`down_serialized::<Migrator>(&db, lock, steps)` 回滚，取锁方式与上表相同。迁移之前要在同一事务里执行不属于任何迁移的步骤时用两段式写法：`SerializedMigration::begin(&db, lock)` 取锁，在 `transaction()` 上执行前置步骤，再 `up::<Migrator>()` 迁移、提交并释放锁。PostgreSQL 与 SQLite 上前置步骤与迁移原子提交；MySQL 与 TiDB 的 DDL 隐式提交，两段只在同一把锁下串行，失败后已执行的 DDL 不回滚，前置步骤与迁移都要写成可以重跑（例如 `IF NOT EXISTS`）。迁移失败与 `abort()` 都在返回前释放锁，下一个进程不必等 `lock.wait` 到期。前置步骤失败时调用 `abort()` 回滚并释放锁；直接丢弃时事务回滚，但 MySQL 与 TiDB 的锁留在归还连接池的那条连接上，直到连接关闭。
 
 <!-- 不编译：Migrator 与 prepare 由应用定义 -->
 ```rust,ignore
@@ -158,8 +162,6 @@ async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
     migration.up::<Migrator>().await
 }
 ```
-
-登记迁移的示例见 `examples/resident-sql/src/main.rs`，先建池再迁移的写法见 `examples/fly-tenant/src/db/mod.rs`。
 
 ## 审计实体
 

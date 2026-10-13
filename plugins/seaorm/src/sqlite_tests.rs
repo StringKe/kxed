@@ -216,6 +216,51 @@ async fn rollback_close_failure_keeps_the_start_error_as_primary() {
     assert!(errors[0].to_string().contains("database close timed out"));
 }
 
+/// `from_connection` 交进来的池连着另一个 SQLite 文件时，探测与内存库判定会落在错误的库上，启动以配置错误失败且不回显路径；同一个文件照常启动。
+#[tokio::test]
+async fn a_supplied_pool_on_another_database_fails_ready() {
+    let directory = tempfile::tempdir().unwrap();
+    let url = |name: &str| {
+        let file = directory.path().join(name);
+        format!("sqlite://{}?mode=rwc", file.display())
+    };
+    let boot = |supplied: DatabaseConnection| {
+        let repository = ConfigLoader::testing()
+            .with_override("database.url", url("configured.sqlite").as_str())
+            .unwrap()
+            .load()
+            .unwrap();
+        async move {
+            let mut manager = PluginManager::new();
+            manager.provide_framework_state(repository).unwrap();
+            manager
+                .register(SeaOrmPlugin::from_connection(supplied))
+                .unwrap();
+            let booted = manager.boot().await;
+            (manager, booted)
+        }
+    };
+
+    let other = Database::connect(url("other.sqlite")).await.unwrap();
+    let (_, booted) = boot(other.clone()).await;
+    let error = booted.expect_err("a pool on another database must not reach ready");
+    let shown = error.to_string();
+    assert!(error.is_configuration(), "{shown}");
+    assert!(shown.contains(crate::identity::MISMATCH), "{shown}");
+    let path = directory.path().to_str().unwrap();
+    assert!(!shown.contains(path), "{shown}");
+    assert!(
+        other.ping().await.is_err(),
+        "rollback closes the supplied pool"
+    );
+
+    let same = Database::connect(url("configured.sqlite")).await.unwrap();
+    let (mut manager, booted) = boot(same).await;
+    booted.expect("the same file passes the identity check");
+    assert!(manager.readiness().is_ready());
+    manager.shutdown().await.unwrap();
+}
+
 /// 被取消语句的归还检查要等它剩余的结果，名额最迟在归还检查期限处让出；关池等到这时，比十分之一窗口更长也不报超时。
 #[tokio::test]
 async fn shutdown_waits_for_a_release_check_behind_a_cancelled_statement() {

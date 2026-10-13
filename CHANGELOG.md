@@ -230,6 +230,7 @@
 - `auth sessions`、`auth revoke`、`auth prune` 的 `--guard` 写了没声明的 guard 时，退出码由 1 改为 64，消息列出已声明的 guard；`auth`、`session stat`、`fly` 命令缺登记时的 422 带稳定 code。见 [command-registration-codes](docs/UPGRADING.md#command-registration-codes)。
 - release 构建的公开连接进程没设 `KXED_ENV` 而读到缺省环境的 overlay 时，业务端口绑在回环也启动失败。见 [implicit-environment-release](docs/UPGRADING.md#implicit-environment-release)。
 - 直接使用 `PluginManager` 又不注入 `ConfigRepository` 的自建 host，build 前照样执行 `check_config`，按只有缺省值的配置判定。见 [preflight-without-config-repository](docs/UPGRADING.md#preflight-without-config-repository)。
+- `SeaOrmPlugin::from_connection` 交进来的池与 `database.url` 不是同一个库时，ready 以配置错误失败（退出码 78），健康探测、`require_writable` 与 SQLite 内存库判定不再落在另一个库上。见 [seaorm-from-connection-identity](docs/UPGRADING.md#seaorm-from-connection-identity)。
 
 ### 新增
 
@@ -437,6 +438,7 @@
 - 示例 fly-tenant、plugin-stack、search 与 resident-sql 的迁移实现了 `down`，`migrate down` 在这些示例上可用。
 - Session：`SessionKey`（cookie 里 session id 的 SHA-256 摘要，64 位小写十六进制）与 `ParseSessionKeyError`，facade `kxed::plugins::session` 同名再导出。
 - `kxed::access::require_role(role)` 与 `require_permission(permission)` 返回 tower layer，写在顶层、路由组或单条路由的 `.layer(..)` 上，判定与 `ctx.require_role` 相同（401、403、503），在解析请求体之前拒绝；prelude 同样导出；full-backend 示例用它替换手写的 `Operator` 提取器。
+- `kxed_core::database::database_identity` 返回连接当前所在库的身份（PostgreSQL 库名、MySQL 与 TiDB 库名、SQLite 主库文件），SeaORM plugin 的池身份校验、Session 与 Auth 的内存库判定共用这一种查询。
 
 ### 变更
 

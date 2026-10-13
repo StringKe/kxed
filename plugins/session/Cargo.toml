@@ -11,7 +11,7 @@ readme = "README.md"
 [features]
 default = []
 redis = ["dep:kxed-plugin-redis", "dep:futures-util"]
-storage-sql = ["dep:sea-orm", "dep:kxed-plugin-seaorm"]
+storage-sql = ["dep:sea-orm", "dep:kxed-plugin-seaorm", "kxed-core/sea-orm"]
 storage-sqlite = ["storage-sql", "sea-orm/sqlx-sqlite", "kxed-plugin-seaorm/sqlite"]
 storage-postgres = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-postgres", "kxed-plugin-seaorm/postgres"]
 storage-mysql = ["storage-sql", "dep:sqlx-core", "sea-orm/sqlx-mysql", "kxed-plugin-seaorm/mysql"]

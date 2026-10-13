@@ -3,6 +3,7 @@
 
 mod app_err;
 mod fence;
+mod identity;
 #[cfg(feature = "migration")]
 mod migration;
 #[cfg(feature = "migration")]

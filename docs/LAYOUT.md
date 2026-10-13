@@ -183,7 +183,7 @@ crates/core/src/
   audit/                   审计 Actor、actor id 类型配置、操作者作用域与审计列 DDL
   command/                 运维命令合同：Command trait、CommandDecl 登记、ArgSpec 与 ParsedArgs、Output 表格与记录、CommandProcess 标记、RouteInfo 与 /stat 的 StatSections
   config/                  ConfigSection schema、source precedence、repository、secret 与 validation
-  handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类与 `sea-orm` feature 下的数据库错误分类
+  handler/                 AppCtx 与全部上下文共用的 AppCtxAccess、Authenticated<G> guard extractor、AppErr HTTP 错误域、CallFailure 失败分类与 `sea-orm` feature 下的数据库错误分类与库身份查询（`database_identity`）
   plugin/                  Plugin SPI、dependency/capability graph、manager、lifecycle、health、rollback、state 与 managed task group
   request/                 sealed pipeline、RequestContext、GuardName、Identity、IdentitySet 与 hooks
   testing/                 feature-gated Plugin、request 与 WebSocket 路由 harness，以及共享测试期限常量（limits.rs）

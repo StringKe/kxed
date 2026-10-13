@@ -16,6 +16,7 @@ mod ctx;
 mod dialect;
 pub mod fence;
 mod health;
+mod identity;
 mod memory;
 #[cfg(feature = "migration")]
 mod migration;
