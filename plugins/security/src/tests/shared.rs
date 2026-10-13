@@ -1,4 +1,4 @@
-//! `security.rate_limit.backend = "auto"` 在有连接池时选中 Redis：两个独立启动的 plugin 实例代表两个进程，扣同一个 Redis 计数。
+//! `security.rate_limit.backend = "redis"`：两个独立启动的 plugin 实例代表两个进程，扣同一个 Redis 计数。
 
 use super::support::from_peer;
 use crate::{SecurityMetrics, SecurityPlugin, SecurityReject};
@@ -19,6 +19,7 @@ async fn process(url: &str) -> RunningPluginHarness {
         .route("/login", get(|| async { "login" }));
     PluginHarness::new()
         .config_override("redis.url", url)
+        .config_override("security.rate_limit.backend", "redis")
         .config_override("security.rate_limit.requests_per_second", 1)
         .config_override("security.rate_limit.burst", 3)
         .config_override(

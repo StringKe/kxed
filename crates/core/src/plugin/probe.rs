@@ -3,7 +3,7 @@ use crate::{ConfigRepository, ConfigSection, HttpBodyLimit};
 use std::sync::Arc;
 
 /// [`Plugin::process_local_surfaces`] 的输入：配置与本 App 注册了哪些 plugin。
-/// `auto` 后端是否落在共享实现取决于 `RedisPlugin` 是否注册，只看配置判断不了。
+/// 选 `redis` 或 `database` 后端的配置是否成立取决于 `RedisPlugin`、`SeaOrmPlugin` 是否注册，只看配置判断不了。
 #[derive(Clone)]
 pub struct ProcessLocalProbe {
     config: ConfigRepository,
@@ -57,5 +57,10 @@ impl ProcessLocalProbe {
 
     pub fn registered<P: Plugin>(&self) -> bool {
         self.plugins.contains(&PluginId::of::<P>())
+    }
+
+    /// 配置来源里显式写了 `path`；section 缺省值不算，plugin 据此区分「没写」与「写了缺省值」。
+    pub fn configured(&self, path: &str) -> PluginResult<bool> {
+        self.config.contains(path).map_err(PluginError::from)
     }
 }

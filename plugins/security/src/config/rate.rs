@@ -22,11 +22,10 @@ pub struct RateLimitConfig {
     pub redis_timeout: Duration,
 }
 
-/// `auto` 在 `RedisPlugin` 提供了连接池（`redis.url` 非空）时用集群共享计数，否则在进程内计数。
+/// `memory`（缺省）在进程内计数；`redis` 用 `RedisPlugin` 的连接池（`redis.url` 非空）做集群共享计数，缺时预检与启动同样失败。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum RateLimitBackendKind {
-    Auto,
     Memory,
     Redis,
 }

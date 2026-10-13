@@ -1,6 +1,7 @@
 use super::support::request;
 use crate::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionMetrics, SessionPlugin, StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionMetrics, SessionPlugin,
+    StoredRecord,
 };
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
@@ -10,7 +11,6 @@ use kxed_core::testing::PluginHarness;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tower::ServiceExt;
-use tower_sessions::session::Id;
 use tower_sessions::session_store::{self, Error};
 
 #[derive(Debug)]
@@ -39,27 +39,27 @@ impl FlakyBackend {
 }
 
 impl SessionBackend for FlakyBackend {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
         self.check()?;
-        self.inner.create(id, record).await
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
         self.check()?;
         if self.save_down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted save outage".to_owned()));
         }
-        self.inner.save(id, record).await
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
         self.check()?;
-        self.inner.load(id, max_bytes).await
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
         self.check()?;
-        self.inner.delete(id).await
+        self.inner.delete(key).await
     }
 }
 

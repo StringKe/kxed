@@ -89,8 +89,8 @@ async fn metrics(app: &Running) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_process_that_starts_clustered_refuses_process_local_stores() {
     for (acknowledged, expected) in [
-        (["task_storage", "session"], "cache.backend = \"auto\""),
-        (["task_storage", "cache"], "session.backend = \"auto\""),
+        (["task_storage", "session"], "Set cache.backend = \"redis\""),
+        (["task_storage", "cache"], "Set session.backend = \"redis\""),
     ] {
         let loader = ConfigLoader::testing()
             .with_override("tasks.storage.url", "sqlite::memory:")

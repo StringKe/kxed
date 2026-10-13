@@ -42,7 +42,7 @@ impl ConfigSection for SecurityConfig {
         json!({
             "body_limit_bytes": 2_097_152,
             "rate_limit": {
-                "backend": "auto",
+                "backend": "memory",
                 "requests_per_second": 100,
                 "burst": 200,
                 "routes": [],

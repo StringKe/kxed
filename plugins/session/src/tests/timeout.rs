@@ -1,7 +1,7 @@
 use super::support::request;
 use crate::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionConfig, SessionMetrics, SessionPlugin,
-    SessionStoreHandle, StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionConfig, SessionKey, SessionMetrics,
+    SessionPlugin, SessionStoreHandle, StoredRecord,
 };
 use axum::http::header::SET_COOKIE;
 use axum::http::StatusCode;
@@ -31,24 +31,24 @@ impl HangingBackend {
 }
 
 impl SessionBackend for HangingBackend {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
         self.gate().await;
-        self.inner.create(id, record).await
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
         self.gate().await;
-        self.inner.save(id, record).await
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
         self.gate().await;
-        self.inner.load(id, max_bytes).await
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
         self.gate().await;
-        self.inner.delete(id).await
+        self.inner.delete(key).await
     }
 }
 
@@ -80,7 +80,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
     assert_eq!(first.status(), StatusCode::OK);
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
-    let id = cookie.split_once('=').unwrap().1.to_owned();
+    let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
 
     hung.store(true, Ordering::SeqCst);
     // 快侧是 100ms 的 backend_timeout，慢侧是卡住的 backend 一直不返回，由 EVENT_LIMIT 兜底。
@@ -98,7 +98,7 @@ async fn a_hung_backend_answers_503_within_the_backend_timeout() {
         assert!(elapsed < bound, "{op}: {elapsed:?}");
         assert_eq!(metrics.backend_errors(op), 1, "{op}");
     }
-    let read = tokio::time::timeout(EVENT_LIMIT, handle.read(&id, "seen"))
+    let read = tokio::time::timeout(EVENT_LIMIT, handle.read(SessionKey::of(&id), "seen"))
         .await
         .expect("a hung backend must not hold a store handle read past its timeout");
     assert!(read.is_err());
@@ -120,28 +120,28 @@ struct StuckOversized {
 }
 
 impl SessionBackend for StuckOversized {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.inner.create(id, record).await
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
-        self.inner.save(id, record).await
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
         self.loads.fetch_add(1, Ordering::SeqCst);
         if self.oversized.load(Ordering::SeqCst) {
             return Ok(LoadedRecord::Oversized);
         }
-        self.inner.load(id, max_bytes).await
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
         self.deletes.fetch_add(1, Ordering::SeqCst);
         if self.oversized.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
         }
-        self.inner.delete(id).await
+        self.inner.delete(key).await
     }
 }
 

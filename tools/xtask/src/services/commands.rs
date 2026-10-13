@@ -90,7 +90,7 @@ pub(super) fn steps(name: &str, target: Target) -> Vec<Step> {
             steps
         }
         ("search-sync", _) => vec![cargo("test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored")],
-        // lib 里有读同一变量的 ignored 用例（已有 Redis pool 时自动选共享后端），与 integration binary 一起跑。
+        // lib 里有读同一变量的 ignored 用例（显式 backend = redis 时用共享后端），与 integration binary 一起跑。
         ("cache", _) => vec![cargo("test --locked -p kxed-plugin-cache --features redis --lib --test redis -- --include-ignored --test-threads=1")],
         ("session", _) => vec![cargo("test --locked -p kxed-plugin-session --features redis -- --ignored")],
         ("redis", _) => vec![cargo("test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored")],

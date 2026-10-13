@@ -7,10 +7,9 @@ use kxed::plugins::auth::{
     AuthError, AuthGuard, AuthGuards, AuthPlugin, AuthPrincipal, AuthSessionValidator,
     LoginOptions, MemoryAuthStore, StoredAuthSession,
 };
-use kxed::plugins::session::tower_sessions::session::Id;
 use kxed::plugins::session::tower_sessions::session_store;
 use kxed::plugins::session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
 };
 use kxed::serde_json::json;
 use kxed::App;
@@ -35,23 +34,23 @@ struct SlowSave {
 }
 
 impl SessionBackend for SlowSave {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.inner.create(id, record).await
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
         if self.slow.load(Ordering::SeqCst) {
             std::future::pending::<()>().await;
         }
-        self.inner.save(id, record).await
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
-        self.inner.load(id, max_bytes).await
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        self.inner.delete(id).await
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
+        self.inner.delete(key).await
     }
 }
 

@@ -253,6 +253,7 @@ fn the_config_check_rejects_an_unbounded_redis_cache() {
     let check = |time_to_live: serde_json::Value| {
         let overrides = [
             ("redis.url", json!("redis://127.0.0.1:9")),
+            ("cache.backend", json!("redis")),
             ("cache.time_to_live", time_to_live),
         ];
         App::new()

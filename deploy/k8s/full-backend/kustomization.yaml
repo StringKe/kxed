@@ -1,4 +1,4 @@
-# full-backend 在通用基座之上追加的项：具名 TCP、UDP 监听与它们的入站规则，SessionPlugin 的 cookie 与 SecurityPlugin 的来源策略。
+# full-backend 在通用基座之上追加的项：具名 TCP、UDP 监听与它们的入站规则，SessionPlugin 的 cookie、SecurityPlugin 的来源策略，以及 session、cache 与限流的 redis backend。
 # 只追加不删除；自有应用不引用它，按同样写法另建自己的 component。
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
@@ -23,6 +23,13 @@ patches:
                   # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。
                   - name: KXED__SESSION__COOKIE__SECURE
                     value: "true"
+                  # 3 副本带 seeds，进程内 session 与限流过不了预检：三项 backend 写 redis，kxed-resources 里必须配置 redis.url。
+                  - name: KXED__SESSION__BACKEND
+                    value: redis
+                  - name: KXED__CACHE__BACKEND
+                    value: redis
+                  - name: KXED__SECURITY__RATE_LIMIT__BACKEND
+                    value: redis
                   # 业务 TCP 经 LoadBalancer 直达 Pod，SNAT 让大量客户端共用少数节点地址，按来源计的连接上限放到与总上限相同。
                   - name: KXED__SERVER__CONNECTIONS__MAX_PER_SOURCE
                     value: "4096"

@@ -10,7 +10,7 @@ use kxed_core::{ProcessLocalUse, ProcessTopology};
 type StoreInstaller = Box<dyn FnOnce(&SessionConfig) -> PluginResult<InstalledStore> + Send>;
 
 enum StoreSource {
-    /// `session.backend` 在 start 时决定，要等 `RedisPlugin` 提供连接池后才知道 `auto` 落在哪个后端。
+    /// `session.backend` 选出的 store 要等 `RedisPlugin` 或 `SeaOrmPlugin` start 后才能建出。
     Configured,
     Provided {
         installer: Option<StoreInstaller>,
@@ -31,8 +31,8 @@ pub struct SessionPlugin {
 }
 
 impl SessionPlugin {
-    /// 按 `session.backend` 选择 store：`auto`（默认）在 `RedisPlugin` 提供连接池时用 Redis，否则用进程内 memory；
-    /// `database` 存进 `SeaOrmPlugin` 连接的库。
+    /// 按 `session.backend` 选择 store：`memory`（缺省）在进程内，`redis` 用 `RedisPlugin` 的连接池，
+    /// `database` 存进 `SeaOrmPlugin` 连接的库；选中的后端缺依赖时预检与启动同样失败。
     pub fn new() -> Self {
         Self {
             source: StoreSource::Configured,
@@ -48,10 +48,11 @@ impl SessionPlugin {
         )
     }
 
-    /// 记录存进 `SeaOrmPlugin` 连接的库，start 时建表；多个进程连同一个库即共享 session，SQLite 内存库按进程内 store 判定。
+    /// 只给内嵌 session 的组合 plugin（如 `FlyAccountPlugin::seaorm`）用：固定存进 `SeaOrmPlugin` 连接的库，
+    /// `session.backend` 只能不写或写 `database`。应用写 `new()` 加 `session.backend = "database"`。
+    #[doc(hidden)]
     #[cfg(feature = "storage-sql")]
-    #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
-    pub fn database() -> Self {
+    pub fn embedded_database() -> Self {
         Self {
             source: StoreSource::Database,
             scope: None,
@@ -141,41 +142,25 @@ impl Plugin for SessionPlugin {
         Ok(())
     }
 
+    /// 自带 store 的入口不读 `session.backend`，写了别的后端说明配置与代码不一致，按配置错误拒绝。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
-        Self::check_type_config(probe)?;
         let config = probe.config::<SessionConfig>()?;
-        let memory = match &self.source {
+        match &self.source {
             StoreSource::Configured => {
-                crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory
+                if crate::select::choose(probe, config.backend)? == crate::select::Choice::Memory {
+                    config
+                        .validate_memory_budget()
+                        .map_err(|error| PluginError::message(error.to_string()))?;
+                }
+                Ok(())
             }
+            StoreSource::Provided { .. } if !probe.configured("session.backend")? => Ok(()),
+            StoreSource::Provided { .. } => Err(PluginError::message(
+                "session.backend only applies to SessionPlugin::new(); SessionPlugin::sql and SessionPlugin::backend bring their own store, so remove session.backend",
+            )),
             #[cfg(feature = "storage-sql")]
-            StoreSource::Database if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() => {
-                return Err(PluginError::message(
-                    "SessionPlugin::database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `session-sqlite`, `session-postgres` and `session-mysql` alone do not export kxed::plugins::seaorm",
-                ));
-            }
-            #[cfg(feature = "storage-sql")]
-            StoreSource::Database
-                if matches!(
-                    config.backend,
-                    SessionBackendKind::Auto | SessionBackendKind::Database
-                ) =>
-            {
-                false
-            }
-            _ if config.backend != SessionBackendKind::Auto => {
-                return Err(PluginError::message(
-                    "session.backend only applies to SessionPlugin::new(); SessionPlugin::database stores sessions in the SeaOrmPlugin database and accepts \"auto\" or \"database\", SessionPlugin::sql and SessionPlugin::backend bring their own store and need \"auto\"",
-                ));
-            }
-            _ => false,
-        };
-        if memory {
-            config
-                .validate_memory_budget()
-                .map_err(|error| PluginError::message(error.to_string()))?;
+            StoreSource::Database => crate::select::check_embedded_database(probe, config.backend),
         }
-        Ok(())
     }
 
     fn process_local_surfaces(

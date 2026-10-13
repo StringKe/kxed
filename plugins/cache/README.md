@@ -16,11 +16,10 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 | `cache.backend` | 行为 |
 |---|---|
-| `auto`（默认） | 编入 `redis` feature（facade 为 `cache-redis` 或 `cluster-backends`）且 `AppState` 里有 `RedisPlugin` 提供的 `RedisPool` 时用 Redis 后端，否则用进程内 Moka 后端；没编入 feature 时注册了 `RedisPlugin` 也用 Moka |
-| `memory` | 固定进程内 Moka 后端 |
-| `redis` | 固定 Redis 后端；没有连接池时启动失败，报 `cache.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`，没编入 `redis` feature 时报出 facade feature `cache-redis` |
+| `memory`（缺省） | 进程内 Moka 后端；注册了 `RedisPlugin` 也不改变 |
+| `redis` | Redis 后端，需要编入 `redis` feature（facade 为 `cache-redis` 或 `cluster-backends`）并注册提供连接池的 `RedisPlugin`；没有连接池时预检与启动报 `cache.backend = "redis" requires redis.url: register RedisPlugin and set redis.url`，没编入 `redis` feature 时报出 facade feature `cache-redis` |
 
-在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`redis.url` 为空串时 `RedisPlugin` 不提供连接池，`auto` 落到进程内后端。选中的后端由 `CacheBackendKind` 表示，后端对照见 [扩容指南](../../docs/SCALING.md#cache-后端对照)。
+在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边（`after::<RedisPlugin>()`），不要求 `RedisCapability`；`redis.url` 为空串时 `RedisPlugin` 不提供连接池。选中的后端由 `CacheBackendKind` 表示，后端对照见 [扩容指南](../../docs/SCALING.md#cache-后端对照)。
 
 ## `Cache` 句柄
 
@@ -96,7 +95,7 @@ handler 里可以直接用 `?` 返回 `CacheError`，状态码按上表；同样
 
 | key | default | contract |
 |---|---:|---|
-| `cache.backend` | `auto` | `auto`、`memory` 或 `redis`，见上文 |
+| `cache.backend` | `memory` | `memory` 或 `redis`，见上文 |
 | `cache.max_capacity_bytes` | `67108864` | `1..=1073741824`，进程内后端按 key 与 value payload bytes 加权 |
 | `cache.max_entries` | `65536` | `1..=1048576`，进程内后端限制低 payload 条目的数量 |
 | `cache.time_to_live` | `5m` | `null` 或 humantime 时长，范围 `1s`..=`31536000000s` |
@@ -133,7 +132,7 @@ Plugin start 同时发布 `CacheScope`，`locality()` 为 `ProcessLocal`（进�
 
 | 时机 | 行为 |
 | --- | --- |
-| start 时 `ProcessTopology` 已 clustered（`fabric.seeds` 非空） | start 失败，错误指向 `redis.url` 与 `fabric.allow_process_local` |
+| start 时 `ProcessTopology` 已 clustered（`fabric.seeds` 非空） | start 失败，错误指向 `cache.backend = "redis"` 与 `fabric.allow_process_local` |
 | start 后才被远端成员加入 | 进程继续运行，readiness 不变；写一条 `tracing::warn`，`is_degraded()` 变为 `true`，`kxed_cache_degraded` 变为 1 |
 
 运行期不摘 readiness：集群刚组成时全部进程会同时 unready。facade 的固定 renderer 把 `kxed_cache_degraded` 写进 `/metrics`。

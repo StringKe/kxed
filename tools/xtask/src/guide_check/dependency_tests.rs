@@ -5,7 +5,7 @@ const README: &str = "[dependencies]\nkxed = { git = \"https://github.com/String
 const PATCHES: &str =
     "\n[patch.crates-io]\nsqlx-core = { git = \"https://github.com/StringKe/kxed.git\" }\n";
 const KXED: &str = "kxed = { git = \"https://github.com/StringKe/kxed.git\" }";
-const KXED_POSTGRES: &str = "kxed = { git = \"https://github.com/StringKe/kxed.git\", features = [\"auth\", \"session-postgres\"] }";
+const KXED_POSTGRES: &str = "kxed = { git = \"https://github.com/StringKe/kxed.git\", features = [\"auth\", \"auth-postgres\"] }";
 
 fn guide(kxed: &str, patches: &str) -> String {
     format!("[package]\nname = \"demo\"\nedition = \"2021\"\n\n[dependencies]\n{kxed}\nserde = \"1\"\n{patches}")
@@ -75,7 +75,7 @@ fn a_network_sql_feature_requires_exactly_the_readme_patch_table() {
     let missing = check(&guide(KXED_POSTGRES, ""));
     assert_eq!(missing.len(), 1, "{missing:#?}");
     assert!(
-        missing[0].contains("enables session-postgres and needs [patch.crates-io]"),
+        missing[0].contains("enables auth-postgres and needs [patch.crates-io]"),
         "{missing:#?}"
     );
     let stale = format!("{PATCHES}fred = {{ git = \"https://github.com/StringKe/kxed.git\" }}\n");

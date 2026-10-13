@@ -1,4 +1,4 @@
-use crate::{Session, SessionMetrics, SessionPlugin, SessionStoreHandle};
+use crate::{Session, SessionKey, SessionMetrics, SessionPlugin, SessionStoreHandle};
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::header::{COOKIE, SET_COOKIE};
@@ -71,9 +71,10 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
         .unwrap();
     assert_eq!(body(second).await, "1");
 
-    let (_, id) = cookie.split_once('=').unwrap();
+    let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
+    let key = SessionKey::of(&id);
     let reader = running.state::<SessionStoreHandle>().unwrap();
-    assert_eq!(reader.read(id, "counter").await.unwrap(), Some(json!(2)));
+    assert_eq!(reader.read(key, "counter").await.unwrap(), Some(json!(2)));
 
     let rejected = http
         .oneshot(request("/oversized", Some(&cookie)))
@@ -81,11 +82,16 @@ async fn redis_sessions_round_trip_through_the_shared_pool() {
         .unwrap();
     assert_eq!(rejected.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert!(rejected.headers().get(SET_COOKIE).is_none());
-    assert_eq!(reader.read(id, "counter").await.unwrap(), Some(json!(2)));
+    assert_eq!(reader.read(key, "counter").await.unwrap(), Some(json!(2)));
 
+    // 键名只带摘要：按 cookie 原值拼的键不存在，按摘要拼的键带匿名期限。
     let pool = running.state::<RedisPool>().unwrap();
-    let ttl: i64 = pool.ttl(format!("kxed:session:{id}")).await.unwrap();
+    let raw: i64 = pool.exists(format!("kxed:session:{id}")).await.unwrap();
+    assert_eq!(raw, 0);
+    let ttl: i64 = pool.ttl(format!("kxed:session:{key}")).await.unwrap();
     assert!((1..=60).contains(&ttl), "anonymous ttl {ttl}");
+    let stored: Vec<u8> = pool.get(format!("kxed:session:{key}")).await.unwrap();
+    assert!(!String::from_utf8_lossy(&stored).contains(&id.to_string()));
     running.shutdown().await.unwrap();
 }
 
@@ -107,7 +113,7 @@ async fn oversized_redis_values_are_rejected_by_raw_length() {
     let pool = running.state::<RedisPool>().unwrap();
     let metrics = running.state::<SessionMetrics>().unwrap();
     let id = Id::default();
-    let key = format!("kxed:session:{id}");
+    let key = format!("kxed:session:{}", SessionKey::of(&id));
     let _: () = pool
         .set(
             key.as_str(),
@@ -149,7 +155,7 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
             let _: () = slot
                 .get()
                 .unwrap()
-                .del(format!("kxed:session:{id}"))
+                .del(format!("kxed:session:{}", SessionKey::of(&id)))
                 .await
                 .unwrap();
             session.insert("counter", value + 1).await.unwrap();
@@ -176,8 +182,8 @@ async fn redis_save_after_concurrent_delete_does_not_restore_the_session() {
     let first = http.clone().oneshot(request("/", None)).await.unwrap();
     let set_cookie = first.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
-    let (_, id) = cookie.split_once('=').unwrap();
-    let key = format!("kxed:session:{id}");
+    let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
+    let key = format!("kxed:session:{}", SessionKey::of(&id));
 
     let raced = http
         .oneshot(request("/logout-race", Some(&cookie)))

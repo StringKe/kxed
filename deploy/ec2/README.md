@@ -132,7 +132,7 @@ systemctl cat kxed | grep '^ExecStartPre=/usr/bin/sha256sum --check /etc/kxed/kx
 
 N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` 的含义，见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)。
 
-EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`：session 与限流必须落在共享 Redis，session、cache 与限流的 `backend = "auto"` 在 `redis.url` 非空时都选中它，限流计数全集群共用。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时进程内 session store 未被承认，带 seeds 启动即失败：
+EC2 的 `EnvironmentFile` 只接受严格的 `KEY=value`，不能写注释，因此这些取值的含义只在本文件里说明。多实例对外服务 HTTP 的 `kxed-nginx.env`、`kxed-caddy.env`、`kxed-public-nginx.env` 与 `kxed-public-caddy.env` 只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`：session 与限流必须落在共享 Redis，这些文件把 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND` 与 `KXED__SECURITY__RATE_LIMIT__BACKEND` 都写成 `redis`，限流计数全集群共用。这些 preset 因此要求 production overlay 另有 `redis.toml`，缺 `url` 时预检与启动都失败：
 
 ```bash
 printf 'url = "%s"\n' "$KXED_REDIS_URL" \

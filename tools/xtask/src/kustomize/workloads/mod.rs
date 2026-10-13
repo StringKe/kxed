@@ -213,6 +213,7 @@ fn validate_environment(
             format!("Deployment/{name} in the template must not set {SESSION_SECURE} or {TRUSTED_PROXY_KEY}; applications without SessionPlugin or SecurityPlugin would fail the config check"),
         )?,
     }
+    operations::validate_shared_backends(env, name, shape == Shape::FullBackend)?;
     contract(
         env_text(
             "KXED__FABRIC__POD_IP",

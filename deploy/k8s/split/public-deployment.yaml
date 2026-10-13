@@ -134,8 +134,14 @@ spec:
             # 被替换 session 的 drain 上界只约束运行期，不参与关停。
             - name: KXED__FABRIC__SESSION__RETIRE_DEADLINE
               value: 3s
-            # N>1 下进程内 cache 与 session store 在每个进程各存一份，必须显式声明这是不是预期语义。
-            # 多个副本同时对外服务 HTTP，进程内 session 不成立：接真实流量前必须在 kxed-resources 里配置 redis.url。
+            # 多个副本同时对外服务 HTTP，进程内 session 不成立：下面三项 backend 写 redis，kxed-resources 里必须配置 redis.url。
+            - name: KXED__SESSION__BACKEND
+              value: redis
+            - name: KXED__CACHE__BACKEND
+              value: redis
+            - name: KXED__SECURITY__RATE_LIMIT__BACKEND
+              value: redis
+            # N>1 下进程内 cache 在每个进程各存一份，必须显式声明这是不是预期语义。
             - name: KXED__FABRIC__ALLOW_PROCESS_LOCAL
               value: cache
             # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。

@@ -86,8 +86,8 @@ pub(crate) fn process_local_use(locality: CacheLocality) -> Vec<ProcessLocalUse>
     )]
 }
 
-const REMEDY: &str ="Register RedisPlugin with redis.url (kxed feature `cache-redis`) so cache.backend = \"auto\" \
-     selects the cluster-wide Redis cache, or set `fabric.allow_process_local = [\"cache\"]` to record that a \
+const REMEDY: &str ="Set cache.backend = \"redis\" with RedisPlugin and redis.url (kxed feature `cache-redis`) \
+     to use the cluster-wide Redis cache, or set `fabric.allow_process_local = [\"cache\"]` to record that a \
      per-process cache is intended.";
 
 fn warn_degraded() {

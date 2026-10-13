@@ -7,10 +7,9 @@ use axum::routing::get;
 use axum::Router;
 use kxed_core::testing::RunningPluginHarness;
 use kxed_core::RequestContext;
-use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::tower_sessions::session_store::{self, Error};
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -42,7 +41,7 @@ impl Scripted {
 }
 
 impl SessionBackend for Scripted {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
         let once = self
             .failing_creates
             .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1))
@@ -50,27 +49,27 @@ impl SessionBackend for Scripted {
         if once || self.create_down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted create outage".to_owned()));
         }
-        let created = self.inner.create(id, record).await?;
+        let created = self.inner.create(key, record).await?;
         if created {
             self.created.fetch_add(1, Ordering::SeqCst);
         }
         Ok(created)
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
-        self.inner.save(id, record).await
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
         self.loads.fetch_add(1, Ordering::SeqCst);
         if self.slow_load.load(Ordering::SeqCst) {
             tokio::time::sleep(Duration::from_secs(30)).await;
         }
-        self.inner.load(id, max_bytes).await
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        self.inner.delete(id).await
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
+        self.inner.delete(key).await
     }
 }
 

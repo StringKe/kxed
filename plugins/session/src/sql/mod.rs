@@ -1,4 +1,4 @@
-use crate::{LoadedRecord, SessionBackend, StoredRecord};
+use crate::{LoadedRecord, SessionBackend, SessionKey, StoredRecord};
 use sea_orm::sea_query::{Expr, ExprTrait, Func, OnConflict, Query};
 use sea_orm::{
     ConnectionTrait, DatabaseConnection, DatabaseConnectionType, DbBackend, DbErr, Statement,
@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 use time::OffsetDateTime;
-use tower_sessions::session::Id;
 use tower_sessions::session_store::{self, Error};
 
 mod schema;
@@ -142,14 +141,15 @@ fn sweep_failed() {
     SUPPRESSED.fetch_add(1, Ordering::AcqRel);
 }
 
+/// `id` 列存 [`SessionKey`] 的十六进制摘要，表里没有 cookie 原值。
 impl SessionBackend for SqlSessionStore {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
         // 清理只是顺带的维护，锁等待或语句失败不能让登录与新访客跟着失败。
         if self.sweep(now()).await.is_err() {
             sweep_failed();
         }
         let values = [
-            id.to_string().into(),
+            key.to_string().into(),
             record.bytes.clone().into(),
             record.expiry.unix_timestamp().into(),
         ];
@@ -173,12 +173,12 @@ impl SessionBackend for SqlSessionStore {
     }
 
     /// 只改写仍未过期的行：logout 删除或过期后，并发请求晚到的保存不能恢复 session。
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
         let update = Query::update()
             .table(TABLE)
             .value("bytes", record.bytes.clone())
             .value("expires_at", record.expiry.unix_timestamp())
-            .and_where(Expr::col("id").eq(id.to_string()))
+            .and_where(Expr::col("id").eq(key.to_string()))
             .and_where(Expr::col("expires_at").gt(now()))
             .to_owned();
         self.database.execute(&update).await.map_err(unavailable)?;
@@ -186,7 +186,7 @@ impl SessionBackend for SqlSessionStore {
     }
 
     /// 超限 record 只按字节长度判定，内容不出数据库。
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
         let length = match self.backend() {
             DbBackend::Postgres => "octet_length",
             _ => "length",
@@ -200,7 +200,7 @@ impl SessionBackend for SqlSessionStore {
         let select = Query::select()
             .expr_as(bounded, "bytes")
             .from(TABLE)
-            .and_where(Expr::col("id").eq(id.to_string()))
+            .and_where(Expr::col("id").eq(key.to_string()))
             .and_where(Expr::col("expires_at").gt(now()))
             .to_owned();
         let Some(row) = self
@@ -222,10 +222,10 @@ impl SessionBackend for SqlSessionStore {
         )
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
         let delete = Query::delete()
             .from_table(TABLE)
-            .and_where(Expr::col("id").eq(id.to_string()))
+            .and_where(Expr::col("id").eq(key.to_string()))
             .to_owned();
         self.database.execute(&delete).await.map_err(unavailable)?;
         Ok(())

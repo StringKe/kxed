@@ -3,7 +3,7 @@ use crate::config::{
     lifetime, DEFAULT_ANONYMOUS_TTL, DEFAULT_BACKEND_TIMEOUT, DEFAULT_MAX_RECORD_BYTES,
 };
 use crate::failure::BackendOp;
-use crate::{LoadedRecord, SessionBackend, SessionClass, SessionMetrics, StoredRecord};
+use crate::{LoadedRecord, SessionBackend, SessionClass, SessionKey, SessionMetrics, StoredRecord};
 use serde::Serialize;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -68,7 +68,7 @@ impl SessionRecords {
                 .min(OffsetDateTime::now_utc().saturating_add(self.limits.anonymous_ttl)),
         };
         let view = RecordView {
-            id: &record.id,
+            id: &UNSTORED_ID,
             data: &record.data,
             expiry_date: expiry,
         };
@@ -114,8 +114,40 @@ impl SessionRecords {
 
     /// 不受推迟删除影响：`cycle_id` 读取旧记录时清掉的超限或损坏记录不能留在存储里。
     pub(crate) async fn remove(&self, session_id: &Id) -> session_store::Result<()> {
-        let deleted = ErasedBackend::delete(&*self.backend, session_id);
+        self.remove_key(SessionKey::of(session_id)).await
+    }
+
+    async fn remove_key(&self, key: SessionKey) -> session_store::Result<()> {
+        let deleted = ErasedBackend::delete(&*self.backend, key);
         self.call(BackendOp::Delete, deleted).await
+    }
+
+    /// 按键读出并解码；超限或无法解码的记录删除后按不存在处理。返回的 record 不带 id，由调用方填写。
+    pub(crate) async fn load_key(&self, key: SessionKey) -> session_store::Result<Option<Record>> {
+        let max_bytes = self.limits.max_record_bytes;
+        let loaded = ErasedBackend::load(&*self.backend, key, max_bytes);
+        let bytes = match self.call(BackendOp::Load, loaded).await? {
+            LoadedRecord::Missing => return Ok(None),
+            LoadedRecord::Encoded(bytes) if bytes.len() <= max_bytes => bytes,
+            LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
+                self.metrics.record_reject(true);
+                // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
+                return self.remove_key(key).await.map(|()| None);
+            }
+        };
+        match serde_json::from_slice(&bytes) {
+            Ok(record) => Ok(Some(record)),
+            Err(error) => {
+                // 与超限记录同理：解码失败是数据问题而非存储不可用，返回 Err 会让该 cookie 一直 503。日志只带错误类别与位置，不含记录内容。
+                tracing::warn!(
+                    line = error.line(),
+                    column = error.column(),
+                    class = ?error.classify(),
+                    "session record cannot be decoded, treating it as absent"
+                );
+                self.remove_key(key).await.map(|()| None)
+            }
+        }
     }
 
     /// 计数不受 `session.backend_timeout` 约束：Redis 的 SCAN 随键数增长，运维命令要能数完。
@@ -126,15 +158,6 @@ impl SessionRecords {
     pub(crate) fn backend_kind(&self) -> &'static str {
         self.backend.kind()
     }
-
-    /// 删除失败同样算作本次请求里该 id 的 load 失败，其余 guard 不再重读重删。
-    async fn discard(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
-        if let Err(error) = self.remove(session_id).await {
-            crate::failure::note_load_failure(session_id);
-            return Err(error);
-        }
-        Ok(None)
-    }
 }
 
 #[async_trait::async_trait]
@@ -142,7 +165,8 @@ impl SessionStore for SessionRecords {
     async fn create(&self, record: &mut Record) -> session_store::Result<()> {
         loop {
             let stored = self.encode(record)?;
-            let created = ErasedBackend::create(&*self.backend, &record.id, &stored);
+            let created =
+                ErasedBackend::create(&*self.backend, SessionKey::of(&record.id), &stored);
             if self.call(BackendOp::Create, created).await? {
                 return Ok(());
             }
@@ -152,46 +176,25 @@ impl SessionStore for SessionRecords {
 
     async fn save(&self, record: &Record) -> session_store::Result<()> {
         let stored = self.encode(record)?;
-        let saved = ErasedBackend::save(&*self.backend, &record.id, &stored);
+        let saved = ErasedBackend::save(&*self.backend, SessionKey::of(&record.id), &stored);
         self.call(BackendOp::Save, saved).await
     }
 
+    /// 读取或清理失败都记为本次请求里该 id 的 load 失败，其余 guard 不再重读重删。
     async fn load(&self, session_id: &Id) -> session_store::Result<Option<Record>> {
         if crate::failure::load_failed_before(session_id) {
             return Err(Error::Backend(
                 "session backend load already failed in this request".to_owned(),
             ));
         }
-        let max_bytes = self.limits.max_record_bytes;
-        let loaded = ErasedBackend::load(&*self.backend, session_id, max_bytes);
-        let loaded = self.call(BackendOp::Load, loaded).await;
+        let loaded = self.load_key(SessionKey::of(session_id)).await;
         if loaded.is_err() {
             crate::failure::note_load_failure(session_id);
         }
-        let bytes = match loaded? {
-            LoadedRecord::Missing => return Ok(None),
-            LoadedRecord::Encoded(bytes) if bytes.len() <= max_bytes => bytes,
-            LoadedRecord::Oversized | LoadedRecord::Encoded(_) => {
-                self.metrics.record_reject(true);
-                // 返回 Err 会让该 cookie 在 record 到期前每次读写都失败且无法重新登录；删除后按不存在处理，由 tower-sessions 换发新 id。
-                return self.discard(session_id).await;
-            }
-        };
-        let mut record: Record = match serde_json::from_slice(&bytes) {
-            Ok(record) => record,
-            Err(error) => {
-                // 与超限记录同理：解码失败是数据问题而非存储不可用，返回 Err 会让该 cookie 一直 503。日志只带错误类别与位置，不含记录内容。
-                tracing::warn!(
-                    line = error.line(),
-                    column = error.column(),
-                    class = ?error.classify(),
-                    "session record cannot be decoded, treating it as absent"
-                );
-                return self.discard(session_id).await;
-            }
-        };
-        record.id = *session_id;
-        Ok(Some(record))
+        Ok(loaded?.map(|mut record| {
+            record.id = *session_id;
+            record
+        }))
     }
 
     async fn delete(&self, session_id: &Id) -> session_store::Result<()> {
@@ -201,6 +204,9 @@ impl SessionStore for SessionRecords {
         self.remove(session_id).await
     }
 }
+
+/// 存储字节里的 `id` 固定为 0：cookie 原值不落库，读出时由调用方填回。
+const UNSTORED_ID: Id = Id(0);
 
 /// 字段名与类型和 `Record` 一致，存储字节可以直接解码回 `Record`；匿名记录的到期时间在这里收紧。
 #[derive(Serialize)]

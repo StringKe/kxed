@@ -4,7 +4,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_plugin_redis::fred::prelude::KeysInterface;
 use kxed_plugin_redis::{RedisPlugin, RedisPool};
 use kxed_plugin_session::tower_sessions::session::Id;
-use kxed_plugin_session::{RedisStore, SessionBackend, SessionClass, StoredRecord};
+use kxed_plugin_session::{RedisStore, SessionBackend, SessionClass, SessionKey, StoredRecord};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -83,7 +83,7 @@ async fn a_create_whose_connection_drops_is_sent_once_and_fails() {
         .unwrap();
     let pool = running.require_state::<RedisPool>().unwrap();
     let store = RedisStore::new(pool.as_ref().clone());
-    let id = Id::default();
+    let id = SessionKey::of(&Id::default());
     let record = StoredRecord {
         bytes: b"{}".to_vec(),
         expiry: OffsetDateTime::now_utc() + time::Duration::minutes(5),
@@ -91,7 +91,7 @@ async fn a_create_whose_connection_drops_is_sent_once_and_fails() {
     };
 
     proxy.swallow.store(true, Ordering::SeqCst);
-    let created = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, store.create(&id, &record))
+    let created = tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, store.create(id, &record))
         .await
         .expect("a dropped connection must end the create");
     assert!(created.is_err(), "{created:?}");

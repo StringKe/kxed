@@ -35,7 +35,7 @@ async fn maintain(cache: Arc<LocalCache>, stop: PluginStopToken) -> PluginResult
     }
 }
 
-/// `cache.backend` 与 `RedisPlugin` 是否提供连接池选出的后端。
+/// `cache.backend` 选出的后端。
 #[derive(Clone, Copy)]
 enum Choice {
     Memory,
@@ -57,7 +57,7 @@ pub struct CachePlugin {
 }
 
 impl CachePlugin {
-    /// 按 `cache.backend` 选择后端：`auto`（默认）在 `RedisPlugin` 提供连接池时用全集群共享的 Redis，否则用进程内 Moka。
+    /// 按 `cache.backend` 选择后端：`memory`（缺省）用进程内 Moka，`redis` 用 `RedisPlugin` 连接池上全集群共享的 Redis。
     pub fn new() -> Self {
         Self::default()
     }
@@ -78,11 +78,12 @@ impl Plugin for CachePlugin {
         Ok(crate::topology::process_local_use(choice.locality()))
     }
 
-    /// `auto` 选中 Redis 时同样要求期限：不能因为部署多配了 `redis.url` 就悄悄在共享 Redis 上写无界数据。
+    /// 共享 Redis 上不允许无界数据；缺连接池的报错也经这里，预检与启动同一结论。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         let config = probe.config::<CacheConfig>()?;
+        let choice = choose(probe, config.backend)?;
         let unbounded = config.time_to_live.is_none() && config.time_to_idle.is_none();
-        if unbounded && matches!(choose(probe, config.backend)?, Choice::Redis) {
+        if unbounded && matches!(choice, Choice::Redis) {
             return Err(PluginError::message(
                 "cache: the Redis backend needs cache.time_to_live or cache.time_to_idle; \
                  unbounded entries are not allowed on a shared Redis",
@@ -140,8 +141,6 @@ impl Plugin for CachePlugin {
 fn choose(probe: &ProcessLocalProbe, kind: CacheBackendKind) -> PluginResult<Choice> {
     match kind {
         CacheBackendKind::Memory => Ok(Choice::Memory),
-        CacheBackendKind::Auto if pool_provided(probe)? => Ok(Choice::Redis),
-        CacheBackendKind::Auto => Ok(Choice::Memory),
         CacheBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
         CacheBackendKind::Redis => Err(redis_missing()),
     }

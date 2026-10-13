@@ -14,9 +14,9 @@ pub struct SecurityCapability;
 
 impl PluginCapability for SecurityCapability {}
 
-/// 限流计数后端由 `security.rate_limit.backend` 决定：`auto`（默认）在 `RedisPlugin` 提供连接池时集群内所有进程共用
-/// 一个计数，否则在进程内计数，N 个进程的整体上限是配置值的 N 倍；启动时已在集群中的进程须在
-/// `fabric.allow_process_local` 列出 `rate_limit` 承认这一点，否则 start 失败。
+/// 限流计数后端由 `security.rate_limit.backend` 决定：`memory`（缺省）在进程内计数，N 个进程的整体上限是配置值的 N 倍，
+/// 启动时已在集群中的进程须在 `fabric.allow_process_local` 列出 `rate_limit` 承认，否则 start 失败；
+/// `redis` 让集群内所有进程共用 `RedisPlugin` 连接池上的一个计数。
 #[derive(Clone, Default)]
 pub struct SecurityPlugin {
     rate_key: Option<Arc<RateKeyFn>>,
@@ -77,11 +77,10 @@ fn rate_stage(
     Ok(RateStage::Process(key))
 }
 
-/// 只读配置与注册清单：`auto` 有连接池就共享计数，`redis` 缺连接池时失败，`memory` 不看连接池。
+/// 只读配置与注册清单：`redis` 缺连接池时失败，`memory` 不看连接池；预检与 start 都经这里。
 fn shared_counter(probe: &ProcessLocalProbe, kind: RateLimitBackendKind) -> PluginResult<bool> {
     match kind {
         RateLimitBackendKind::Memory => Ok(false),
-        RateLimitBackendKind::Auto => pool_provided(probe),
         RateLimitBackendKind::Redis if pool_provided(probe)? => Ok(true),
         RateLimitBackendKind::Redis => Err(PluginError::message(if cfg!(feature = "redis") {
             "security.rate_limit.backend = \"redis\" requires redis.url: register RedisPlugin and set redis.url"
@@ -101,7 +100,7 @@ fn pool_provided(_: &ProcessLocalProbe) -> PluginResult<bool> {
     Ok(false)
 }
 
-const PROCESS_LOCAL: &str = "security rate limits are counted per process, so the effective limit is the configured value times the number of processes; register RedisPlugin with redis.url (facade feature security-redis) so security.rate_limit.backend = \"auto\" shares one counter, or set fabric.allow_process_local = [\"rate_limit\"]";
+const PROCESS_LOCAL: &str = "security rate limits are counted per process, so the effective limit is the configured value times the number of processes; set security.rate_limit.backend = \"redis\" with RedisPlugin and redis.url (facade feature security-redis) to share one counter, or set fabric.allow_process_local = [\"rate_limit\"]";
 
 impl Plugin for SecurityPlugin {
     fn declare(&self, dependencies: &mut PluginDeclaration) {
@@ -125,9 +124,11 @@ impl Plugin for SecurityPlugin {
         })
     }
 
-    /// 与 start 的 `build_transform` 共用 `prepare`：响应头、CORS 与 CSRF 来源在预检阶段给出同一结论。
+    /// 与 start 共用 `prepare` 与 `shared_counter`：加固策略与限流后端缺依赖在预检阶段给出同一结论。
     fn check_type_config(probe: &ProcessLocalProbe) -> PluginResult {
-        crate::layer::prepare(&*probe.config::<SecurityConfig>()?).map(drop)
+        let config = probe.config::<SecurityConfig>()?;
+        shared_counter(probe, config.rate_limit.backend)?;
+        crate::layer::prepare(&config).map(drop)
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
@@ -153,6 +154,6 @@ impl Plugin for SecurityPlugin {
 
 fn warn_process_local() {
     tracing::warn!(
-        "security: this process is part of a cluster but rate limits are counted per process, so the effective limit is the configured value times the number of processes; register RedisPlugin with redis.url (facade feature security-redis) so security.rate_limit.backend = \"auto\" shares one counter"
+        "security: this process is part of a cluster but rate limits are counted per process, so the effective limit is the configured value times the number of processes; set security.rate_limit.backend = \"redis\" with RedisPlugin and redis.url (facade feature security-redis) to share one counter"
     );
 }

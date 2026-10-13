@@ -8,7 +8,7 @@
 
 - 启用 PostgreSQL 或 MySQL feature 的应用，根 `[patch.crates-io]` 必须照抄 README「依赖补丁」的 `sqlx-core` 一项，漏掉时编译失败；`chitchat`、`fred` 改为 path 依赖，补丁表删掉这两项；tower-http 升到 0.7，tower-sessions 升到 0.15。见 [dependency-patches](docs/UPGRADING.md#dependency-patches)。
 - facade feature `session-memory` 改名 `session`，`kxed-plugin-session` 删除 `memory-store` feature。见 [feature-names](docs/UPGRADING.md#feature-names)。
-- 删除 `SessionPlugin::redis()`、`CachePlugin::redis()`、`SecurityPlugin::redis()`，后端改由 `session.backend`、`cache.backend`、`security.rate_limit.backend`（`auto`、`memory`、`redis`）选择；`CachePlugin` 发布 `Cache` 句柄，操作返回 `Result`。见 [plugin-backends](docs/UPGRADING.md#plugin-backends)。
+- 删除 `SessionPlugin::redis()`、`CachePlugin::redis()`、`SecurityPlugin::redis()`，后端改由 `session.backend`、`cache.backend`、`security.rate_limit.backend` 选择（缺省 `memory`，共享时显式写 `redis`，session 另可写 `database`）；`CachePlugin` 发布 `Cache` 句柄，操作返回 `Result`。见 [plugin-backends](docs/UPGRADING.md#plugin-backends)。
 - 各 plugin 的 `allow_process_local_in_cluster` 与 `security.rate_limit.per_process_in_cluster` 删除，统一为 `fabric.allow_process_local`；集群里未承认的进程内实现启动失败。见 [process-local](docs/UPGRADING.md#process-local)。
 - `MemoryAuthStore` 与内存 SQLite 的 `SqlAuthStore` 进入进程内数据门：带 `fabric.seeds` 启动且 `fabric.allow_process_local` 未列出 `auth` 时 `AuthPlugin` start 失败；`ProcessLocalSurface` 新增 `Auth`。见 [auth-process-local](docs/UPGRADING.md#auth-process-local)。
 - `security.trusted_proxy.policy` 取值改为 `unset`、`peer`、`forwarded_headers`，`disabled` 改名 `peer`，公网绑定未声明时启动失败；Livecell 与 Fly 的同名键改为 `inherit`、`peer`、`forwarded_headers`。见 [trusted-proxy](docs/UPGRADING.md#trusted-proxy)。
@@ -210,11 +210,15 @@
 - Fly 的 `create_tenant`、`add_member`、`set_role` 校验写进库的名字：租户名与角色按 `valid_account_name`，租户 id 按新增的 `valid_tenant_id`（另不能含 `/`、不能是 `.` 或 `..`），不合规返回 `AccountError::InvalidName`。见 [fly-admin-name-rules](docs/UPGRADING.md#fly-admin-name-rules)。
 - `fly user list` 的 `--limit` 缺省由 100 改为 64、上限由 1000 改为 256，带 `--after` 读到空页的文案是 `No more accounts.`；分页类运维命令至此共用缺省 64、上限 256 与同一组空页文案。见 [command-paging-convention](docs/UPGRADING.md#command-paging-convention)。
 - 启动时框架在每个 plugin 的 `build` 之前调用 `Plugin::check_config` 与 `Plugin::process_local_surfaces`，这类失败的阶段从 start 变成 build；TLS 证书、静态挂载、监听地址相撞与官方 plugin 在 `start` 里只读配置的判定同样以 78 退出。见 [plugin-preflight-before-build](docs/UPGRADING.md#plugin-preflight-before-build)。
+- Session、Cache 与限流：`session.backend`、`cache.backend`、`security.rate_limit.backend` 删除取值 `auto`，缺省改为 `memory`；注册 `RedisPlugin` 不再让后端自动改用 Redis，要共享时显式写 `redis`（session 另可写 `database`），缺连接池或 `SeaOrmPlugin` 时 `config check` 预检与启动报同一条错误；删除 `SessionBackendKind::Auto`、`CacheBackendKind::Auto`、`RateLimitBackendKind::Auto`。见 [backend-explicit](docs/UPGRADING.md#backend-explicit)。
+- Session：删除 facade feature `session-sqlite`、`session-postgres`、`session-mysql`，`SqlSessionStore` 与 `session.backend = "database"` 由 `session` 加任一 `seaorm-*` 打开；删除公开构造 `SessionPlugin::database()`，数据库 session 只写 `SessionPlugin::new()` 加 `session.backend = "database"`。见 [session-database-one-way](docs/UPGRADING.md#session-database-one-way)。
+- Session 与 Auth：session store（SQL `kxed_session_records.id`、Redis `kxed:session:<key>`）与认证记录的 `cookie_id` 只存 session id 的 SHA-256 摘要 `SessionKey`，record 字节不再带 id；`SessionBackend` 的 `create`/`save`/`load`/`delete` 与 `SessionStoreHandle::read` 改收 `SessionKey`。升级后现有 session 与 cookie 登录全部失效，用户需重新登录。见 [session-key-digest](docs/UPGRADING.md#session-key-digest)。
 
 ### 新增
 
 - `kxed::http::Router::group(prefix, |group| ..)` 与组级 `RouteGroup::layer`：一组路由共用前缀与中间件，逐条出现在 `./app routes`；组级中间件可以直接取 `AppCtx`。
 - `Output::interrupted(error)` 与 `Output::error()`：命令做到一半被打断时输出已完成部分再按错误退出。
+- `ProcessLocalProbe::configured(path)`：预检里区分配置键没写与写了缺省值。
 - `Ws::revalidate_every(interval)` 与 `AppCtx::revalidate_every(interval)`：长连接上给身份复查定间隔，间隔内只查本地到期并复用上次读到的角色与权限。
 - `/stat?cluster=1` 的成员应答 1 秒内复用同一份快照。
 - `kxed::plugins::livecell::account_error_of` 把 `AccountError` 转成带状态码的 `AppErr`，`FlyAccounts::require_admin()` 取管理面 `FlyAdmin`。
@@ -414,6 +418,7 @@
 - `kxed_session_sweep_failures_total` 与 `SessionMetrics::sweep_failures()`：进程内 `SqlSessionStore` 过期行清理失败的累计次数，含 `session.backend = "database"` 与 `FlyAccountPlugin::database` 内部构造的 store。
 - 空 abilities 的 token 把账户的角色与权限全部收掉时，每个 guard 写一条 warn `token has no abilities ..`，指向 `LoginOptions::abilities`。
 - 示例 fly-tenant、plugin-stack、search 与 resident-sql 的迁移实现了 `down`，`migrate down` 在这些示例上可用。
+- Session：`SessionKey`（cookie 里 session id 的 SHA-256 摘要，64 位小写十六进制）与 `ParseSessionKeyError`，facade `kxed::plugins::session` 同名再导出。
 
 ### 变更
 
@@ -635,3 +640,4 @@
 - full-backend 示例的业务 TCP 首帧与 UDP 数据报改为携带与 HTTP 相同的 JWT，验过才 bind 到 `tcp:<sub>`、`udp:<sub>`；本地演示密钥的回环守卫同时检查 `server.websocket.bind`；部署协议 smoke 随之发送 JWT。
 - `cargo xtask services rounds --affected <rev>` 按 `<rev>` 以来改动的路径（含未提交与未跟踪文件）选出受影响的轮次再运行，加 `--list` 只打印；收口记录的「未运行」表逐轮列出，受影响而没跑的记 UNKNOWN。
 - `cargo xtask docs-check` 的 `config_defaults` 同时核对键表缺省值与代码 `defaults()` 里 `json!` 字面量的缺省值。
+- 部署：full-stack Compose、Kubernetes `split` 与 EC2 多实例对外 preset 显式写 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 为 `redis`；full-backend 示例的 external overlay 同样显式写 `backend = "redis"`，plugin-stack 的 cache overlay 与 external 启动命令显式写 cache 与 session 的 `redis`。

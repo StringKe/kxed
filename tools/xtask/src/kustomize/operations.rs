@@ -45,6 +45,28 @@ pub(crate) fn validate(
     validate_psk(env, name)
 }
 
+pub(crate) const SHARED_BACKENDS: [&str; 3] = [
+    "KXED__SESSION__BACKEND",
+    "KXED__CACHE__BACKEND",
+    "KXED__SECURITY__RATE_LIMIT__BACKEND",
+];
+
+/// full-backend 是 3 副本带 seeds，进程内 session 与限流过不了预检，三项都要写 redis；模板不带 Redis，一项都不写。
+pub(crate) fn validate_shared_backends(
+    env: &HashMap<&str, &Value>,
+    name: &str,
+    full_backend: bool,
+) -> Result<()> {
+    let expected = full_backend.then_some("redis");
+    for key in SHARED_BACKENDS {
+        contract(
+            env.get(key).and_then(|entry| text(entry, &["value"])) == expected,
+            format!("Deployment/{name} must set {key} to {expected:?}; seeded full-backend replicas share session, cache and rate limit through redis.toml, and the template has no Redis"),
+        )?;
+    }
+    Ok(())
+}
+
 fn validate_task_storage(env: &HashMap<&str, &Value>, name: &str) -> Result<()> {
     let key = "KXED__TASKS__STORAGE__URL";
     let entry = env.get(key).copied().unwrap_or(&Value::Null);

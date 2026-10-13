@@ -23,8 +23,6 @@ pub(crate) const NETWORK_SQL_FEATURES: &[&str] = &[
     "seaorm-mysql",
     "auth-postgres",
     "auth-mysql",
-    "session-postgres",
-    "session-mysql",
 ];
 /// `--patch-guard` 选这一项作代表：它只开 Task 的 PostgreSQL 存储，编译量最小。
 const GUARD_FEATURE: &str = "task-postgres";

@@ -7,10 +7,9 @@ use axum::http::{header, Request, StatusCode};
 use axum::routing::get;
 use axum::Router;
 use kxed_core::RequestContext;
-use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::tower_sessions::session_store::{self, Error};
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, StoredRecord,
 };
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -209,23 +208,23 @@ struct SaveOutage {
 }
 
 impl SessionBackend for SaveOutage {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.inner.create(id, record).await
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
         if self.down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted save outage".to_owned()));
         }
-        self.inner.save(id, record).await
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
-        self.inner.load(id, max_bytes).await
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        self.inner.delete(id).await
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
+        self.inner.delete(key).await
     }
 }
 

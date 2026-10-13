@@ -11,8 +11,8 @@ use kxed_core::ProcessTopology;
 use kxed_plugin_seaorm::SeaOrmPlugin;
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::{
-    LoadedRecord, Session, SessionBackend, SessionClass, SessionPlugin, SessionStoreLocality,
-    SessionStoreScope, SqlSessionStore, StoredRecord,
+    LoadedRecord, Session, SessionBackend, SessionClass, SessionKey, SessionPlugin,
+    SessionStoreLocality, SessionStoreScope, SqlSessionStore, StoredRecord,
 };
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection};
@@ -27,7 +27,11 @@ fn record(bytes: &[u8], expiry: OffsetDateTime) -> StoredRecord {
     }
 }
 
-async fn exists(database: &DatabaseConnection, id: &Id) -> bool {
+fn fresh() -> SessionKey {
+    SessionKey::of(&Id::default())
+}
+
+async fn exists(database: &DatabaseConnection, id: impl ToString) -> bool {
     let query = Query::select()
         .column("id")
         .from("kxed_session_records")
@@ -55,35 +59,35 @@ async fn shared_database_session_contract() {
     assert!(!one.is_process_local());
     let later = OffsetDateTime::now_utc() + Duration::hours(1);
 
-    let id = Id::default();
-    assert!(one.create(&id, &record(b"shared", later)).await.unwrap());
-    assert!(!two.create(&id, &record(b"other", later)).await.unwrap());
+    let id = fresh();
+    assert!(one.create(id, &record(b"shared", later)).await.unwrap());
+    assert!(!two.create(id, &record(b"other", later)).await.unwrap());
     assert_eq!(
-        two.load(&id, 1024).await.unwrap(),
+        two.load(id, 1024).await.unwrap(),
         LoadedRecord::Encoded(b"shared".to_vec())
     );
-    two.save(&id, &record(&[9; 600], later)).await.unwrap();
-    assert_eq!(one.load(&id, 599).await.unwrap(), LoadedRecord::Oversized);
+    two.save(id, &record(&[9; 600], later)).await.unwrap();
+    assert_eq!(one.load(id, 599).await.unwrap(), LoadedRecord::Oversized);
     assert_eq!(
-        one.load(&id, 600).await.unwrap(),
+        one.load(id, 600).await.unwrap(),
         LoadedRecord::Encoded(vec![9; 600])
     );
-    one.delete(&id).await.unwrap();
-    two.save(&id, &record(b"late", later)).await.unwrap();
-    assert_eq!(one.load(&id, 1024).await.unwrap(), LoadedRecord::Missing);
-    assert!(!exists(&first, &id).await);
+    one.delete(id).await.unwrap();
+    two.save(id, &record(b"late", later)).await.unwrap();
+    assert_eq!(one.load(id, 1024).await.unwrap(), LoadedRecord::Missing);
+    assert!(!exists(&first, id).await);
 
-    let expired = Id::default();
+    let expired = fresh();
     let past = OffsetDateTime::now_utc() - Duration::minutes(1);
-    assert!(one.create(&expired, &record(b"old", past)).await.unwrap());
+    assert!(one.create(expired, &record(b"old", past)).await.unwrap());
     assert_eq!(
-        two.load(&expired, 1024).await.unwrap(),
+        two.load(expired, 1024).await.unwrap(),
         LoadedRecord::Missing
     );
-    let fresh = Id::default();
-    assert!(two.create(&fresh, &record(b"new", later)).await.unwrap());
-    assert!(!exists(&first, &expired).await);
-    one.delete(&fresh).await.unwrap();
+    let created = fresh();
+    assert!(two.create(created, &record(b"new", later)).await.unwrap());
+    assert!(!exists(&first, expired).await);
+    one.delete(created).await.unwrap();
     first.close().await.unwrap();
     second.close().await.unwrap();
 }
@@ -131,7 +135,7 @@ async fn visit(node: &RunningPluginHarness, cookie: Option<&str>) -> (String, Op
 }
 
 /// 只改配置的入口：两个集群进程经 `SessionPlugin::new()` 与 `session.backend = "database"` 连同一个库，
-/// 判为共享 store 且不降级，一个进程写入的 session 在另一个进程读到。
+/// 判为共享 store 且不降级，一个进程写入的 session 在另一个进程读到；库里只有 cookie id 的摘要。
 #[tokio::test]
 #[ignore = "requires KXED_SESSION_TEST_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
 async fn the_configured_database_backend_shares_sessions_across_cluster_processes() {
@@ -149,6 +153,11 @@ async fn the_configured_database_backend_shares_sessions_across_cluster_processe
     let cookie = cookie.expect("the first visit issues a session cookie");
     let (second, _) = visit(&two, Some(&cookie)).await;
     assert_eq!(second, "1");
+    let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
+    let database = Database::connect(&url).await.unwrap();
+    assert!(!exists(&database, id).await);
+    assert!(exists(&database, SessionKey::of(&id)).await);
+    database.close().await.unwrap();
     one.shutdown().await.unwrap();
     two.shutdown().await.unwrap();
 }

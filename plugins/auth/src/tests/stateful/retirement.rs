@@ -1,7 +1,7 @@
 use super::rebind_fixtures::two_guards;
 use crate::stateful::RETRY_LIMIT;
 use crate::{AuthError, AuthMetrics, AuthStore, UnavailableCause};
-use kxed_plugin_session::{SessionRecords, SessionStore};
+use kxed_plugin_session::{SessionKey, SessionRecords, SessionStore};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
@@ -51,7 +51,10 @@ async fn shutdown_waits_for_a_rebind_whose_caller_was_dropped() {
         .unwrap()
         .as_secs() as i64;
     let stored = fixture.user_store.load(&record, now, false).await.unwrap();
-    assert_eq!(stored.unwrap().cookie_id, Some(current.to_string()));
+    // 认证记录只存 cookie id 的摘要，读到存储也拼不出 cookie。
+    let cookie_id = stored.unwrap().cookie_id.unwrap();
+    assert_eq!(cookie_id, SessionKey::of(&current).to_string());
+    assert_ne!(cookie_id, current.to_string());
 }
 
 /// plugin 停机后改绑登记失败：轮换按 `cookie_store` 回 503，旧 ID 不被删除。
@@ -145,7 +148,7 @@ async fn a_retirement_retry_against_a_hung_delete_gives_up_within_the_window() {
 async fn a_retirement_retry_leaves_a_record_already_rebound_to_another_cookie_id() {
     let mut fixture = two_guards(super::harness()).await;
     let (gate, store) = (fixture.user_gate.clone(), fixture.user_store.clone());
-    let old = fixture.session.id().unwrap().to_string();
+    let old = SessionKey::of(&fixture.session.id().unwrap()).to_string();
     let record = fixture
         .session
         .get::<String>("kxed.auth.user")

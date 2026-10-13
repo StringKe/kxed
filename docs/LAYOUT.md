@@ -383,7 +383,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | 目录 | facade feature | facade module | 主要实现 |
 |---|---|---|---|
 | `plugins/security` | `security`、`security-redis` | `kxed::plugins::security` | tower-http、tower-governor；Redis 共享限流 |
-| `plugins/session` | `session`、`session-redis`、`session-sqlite`、`session-postgres`、`session-mysql` | `kxed::plugins::session` | Tower Sessions；`SqlSessionStore` |
+| `plugins/session` | `session`、`session-redis`；`seaorm-*` 打开 SQL 存储 | `kxed::plugins::session` | Tower Sessions；`SqlSessionStore` |
 | `plugins/auth` | `auth`、`auth-session`、`auth-sqlite`、`auth-postgres`、`auth-mysql` | `kxed::plugins::auth` | jsonwebtoken、Argon2 |
 | `plugins/authz` | `authz` | `kxed::plugins::authz` | 自带按 guard 的 principal 与 object 索引 |
 | `plugins/cache` | `cache`、`cache-redis` | `kxed::plugins::cache` | Moka；可选 `kxed-plugin-redis` |

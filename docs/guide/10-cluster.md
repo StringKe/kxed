@@ -284,7 +284,7 @@ Session、Cache、限流、认证存储、Search 与对象存储落到进程内�
 
 ## Redis 后端与跨机部署
 
-Session、Cache 与限流要共享时，在 `Cargo.toml` 的 kxed features 里加 `cluster-backends`，注册 `RedisPlugin` 并设 `redis.url`，三者的 `backend` 缺省值 `auto` 会自动选 Redis。
+Session、Cache 与限流要共享时，在 `Cargo.toml` 的 kxed features 里加 `cluster-backends`，注册 `RedisPlugin` 并设 `redis.url`，再把 `session.backend`、`cache.backend` 与 `security.rate_limit.backend` 写成 `redis`；缺省值 `memory` 是进程内实现，不随注册的 plugin 改变。
 
 跨机部署时每个进程配置同一个至少 32 字节的 `KXED__FABRIC__PSK`，Fabric 端点离开回环而缺 PSK 时启动失败。bind 是 `0.0.0.0` 或经过 NAT 时再设 cluster 与 gossip 的 advertise 地址。集群端口限制在私网里，边界见 [`SECURITY.md`](../../SECURITY.md)。
 

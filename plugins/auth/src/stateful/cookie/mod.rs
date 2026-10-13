@@ -6,13 +6,15 @@ use super::{
 use kxed_core::plugin::PluginTasks;
 use kxed_core::Identity;
 use kxed_plugin_session::{
-    clear_authenticated, cycle_id_keep_old, mark_authenticated, Session, SessionStoreHandle,
+    clear_authenticated, cycle_id_keep_old, mark_authenticated, Session, SessionKey,
+    SessionStoreHandle,
 };
 use std::sync::{Arc, OnceLock};
 
 mod rebind;
 mod retire;
 
+use rebind::cookie_key;
 pub(crate) use retire::RetrySlots;
 #[cfg(test)]
 pub(crate) use retire::RETRY_LIMIT;
@@ -143,11 +145,11 @@ impl AuthSessions {
             .await
             .map_err(cookie_store_failed)?;
         session.save().await.map_err(cookie_store_failed)?;
-        record.cookie_id = session.id().map(|id| id.to_string());
-        let Some(current) = record.cookie_id.clone() else {
+        let Some(current) = session.id() else {
             return Err(cookie_store_broken("saved session has no id"));
         };
-        self.retire_previous(session, previous, &current, false)
+        record.cookie_id = Some(cookie_key(current));
+        self.retire_previous(session, previous, current, false)
             .await
     }
 
@@ -195,8 +197,7 @@ impl AuthSessions {
         let Some(record) = self.reread(record, true).await? else {
             return Ok(None);
         };
-        if record.info.kind != AuthKind::Session
-            || record.cookie_id != session.id().map(|id| id.to_string())
+        if record.info.kind != AuthKind::Session || record.cookie_id != session.id().map(cookie_key)
         {
             return Ok(None);
         }
@@ -219,7 +220,7 @@ impl AuthSessions {
         {
             if let Some(record) = self.store.load(&id, now()?, false).await? {
                 if record.info.kind == AuthKind::Session
-                    && record.cookie_id == session.id().map(|id| id.to_string())
+                    && record.cookie_id == session.id().map(cookie_key)
                 {
                     self.revoke(&record.principal.subject, RevokeScope::Session(id))
                         .await?;
@@ -312,12 +313,17 @@ impl AuthSessions {
         result
     }
 
+    /// 长连接没有 cookie 原值，按认证记录里的摘要回读 SessionStore，确认 session 仍指向这条记录。
     pub(super) async fn cookie_valid(&self, record: &StoredAuthSession) -> Result<bool, AuthError> {
         let binding = self.binding()?;
-        let Some(cookie) = &record.cookie_id else {
+        let Some(cookie) = record
+            .cookie_id
+            .as_deref()
+            .and_then(|cookie| cookie.parse::<SessionKey>().ok())
+        else {
             return Err(AuthError::unavailable_by(
                 UnavailableCause::StoreCorrupt,
-                "session record has no cookie id",
+                "session record has no valid cookie key",
             ));
         };
         let value = tokio::time::timeout(

@@ -105,7 +105,7 @@ kxed = { git = "https://github.com/StringKe/kxed.git", features = ["security", "
 | 数据 | 跨主机时的要求 |
 |---|---|
 | Task 存储 | 共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey，构建时打开 `task-postgres`、`task-mysql` 或 `task-redis` feature |
-| Session、Cache 与限流 | 注册 `RedisPlugin` 并设 `redis.url`，`session.backend`、`cache.backend`、`security.rate_limit.backend` 的缺省值 `auto` 自动选 Redis（feature `cluster-backends` 一次编入）；session 也可以存进共享数据库：注册 `SeaOrmPlugin` 并设 `session.backend = "database"`（feature `session` 加 `seaorm-postgres`，它同时打开 PostgreSQL session 存储；MySQL 与 TiDB 换成 `seaorm-mysql`） |
+| Session、Cache 与限流 | 注册 `RedisPlugin` 并设 `redis.url`，再把 `session.backend`、`cache.backend`、`security.rate_limit.backend` 写成 `redis`（缺省 `memory` 是进程内实现；feature `cluster-backends` 一次编入三者的 Redis 后端）；session 也可以存进共享数据库：注册 `SeaOrmPlugin` 并设 `session.backend = "database"`（feature `session` 加 `seaorm-postgres`，它同时打开 PostgreSQL session 存储；MySQL 与 TiDB 换成 `seaorm-mysql`） |
 | 认证记录 | 注册连共享 PostgreSQL、MySQL 或 TiDB 的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`（feature `auth` 加 `seaorm-postgres`，它同时打开 PostgreSQL 认证存储；MySQL 与 TiDB 换成 `seaorm-mysql`），start 时建表；Fly 后台用 `FlyAccountPlugin::database(accounts)` 一并接好认证记录与 session。自管连接时把 `SqlAuthStore` 交给 `with_store`，见 [认证合同](docs/AUTH.md) |
 | Search | `search.engine` 选 `database` 或外部引擎，不用 `memory` |
 | 对象存储 | `ObjectStorePlugin::new()` 加 `object_store.s3.*`，不用 `ObjectStorePlugin::memory()` |
@@ -126,7 +126,7 @@ kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `s
 | `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点；形似 pubsub 帧的数组回复不再被吞掉；`ExclusiveConnection::request_response` 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，不再返回 Null | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连；一条回复被吞后同一连接的回复全部错位；握手期间被端口代理或重启节点关闭的连接被 `fail_fast` 直接报成 `Protocol Error: Expected string.`，无密码时的 PING 握手还会在已关闭的连接上静默通过 |
 | `sqlx-core` 0.9.0 | 连接回池时池已关闭、超龄与探测判否三种情况直接丢弃连接，探测通过后不再追加 ping；TLS 连接 flush 与 shutdown 不再等服务端回包；连接池硬关闭损坏的连接时不再等写缓冲写出 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
 
-Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表。启用 `task-postgres`、`task-mysql`、`seaorm-postgres`、`seaorm-mysql`、`auth-postgres`、`auth-mysql`、`session-postgres` 或 `session-mysql` 的应用，以及不经 facade、直接依赖 `kxed-livecell-fly` 并选 `seaorm-postgres` 或 `seaorm-mysql` 的应用，要在自己的根 `Cargo.toml` 写上这张补丁表；默认组合与 SQLite 不编译 sqlx-core 的网络驱动，不需要它：
+Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表。启用 `task-postgres`、`task-mysql`、`seaorm-postgres`、`seaorm-mysql`、`auth-postgres` 或 `auth-mysql` 的应用，以及不经 facade、直接依赖 `kxed-livecell-fly` 并选 `seaorm-postgres` 或 `seaorm-mysql` 的应用，要在自己的根 `Cargo.toml` 写上这张补丁表；默认组合与 SQLite 不编译 sqlx-core 的网络驱动，不需要它：
 
 ```toml
 [patch.crates-io]

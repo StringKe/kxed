@@ -15,7 +15,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | package feature | facade feature | 可选后端 |
 |---|---|---|
 | 无 | `security` | 进程内计数 |
-| `redis` | `security-redis` | 另有 Redis 后端，计数存在 `RedisPlugin` 的 Redis 里，见 [集群共享限流](#集群共享限流)；`auto` 在有 `RedisPool` 时选它 |
+| `redis` | `security-redis` | 另有 Redis 后端，计数存在 `RedisPlugin` 的 Redis 里，见 [集群共享限流](#集群共享限流)；设 `security.rate_limit.backend = "redis"` 选它 |
 
 在 `redis` feature 下，plugin 对 `RedisPlugin` 只声明排序软边，不要求 `RedisCapability`。
 
@@ -27,7 +27,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `security.rate_limit.requests_per_second` | `100` | `1..=1000000`，每个来源 key 的全局速率 |
 | `security.rate_limit.burst` | `200` | `1..=1000000` |
 | `security.rate_limit.routes` | `[]` | 最多 32 档；每档 `path_prefix`（以 `/` 开头，最多 256 bytes，不含 `?`、`#`、`%XX` 百分号转义、空白与控制字符，不重复）、速率与 `burst`；速率在 `requests_per_second`、`requests_per_minute`、`requests_per_hour` 中恰好写一个，例如登录每分钟 5 次写 `{ path_prefix = "/login", requests_per_minute = 5, burst = 5 }`；速率与 `burst` 均为 `1..=1000000` |
-| `security.rate_limit.backend` | `auto` | `auto`、`memory` 或 `redis`；`auto` 在编入 `redis` feature（facade 为 `security-redis` 或 `cluster-backends`）且 `RedisPlugin` 提供连接池时用 Redis，否则进程内计数，没编入 feature 时注册了 `RedisPlugin` 也是进程内计数；`redis` 缺连接池时启动失败，报 `security.rate_limit.backend = "redis" requires redis.url` |
+| `security.rate_limit.backend` | `memory` | `memory` 或 `redis`；`memory` 在进程内计数，注册了 `RedisPlugin` 也不改变；`redis` 用 `RedisPlugin` 连接池上的集群共享计数，需要编入 `redis` feature（facade 为 `security-redis` 或 `cluster-backends`），缺连接池时预检与启动报 `security.rate_limit.backend = "redis" requires redis.url` |
 | `security.rate_limit.redis_timeout` | `"100ms"` | `1ms..=5s`；Redis 后端每次限流判定等待 Redis 的上限 |
 | `security.cors.allow_origins` | `[]` | 最多 128 个 WHATWG URL 序列化形式的 HTTP origin（小写 `scheme://host[:port]`，省略默认端口，没有尾部 `/`、path、query 与 fragment；IPv4 写完整点分十进制，IPv6 写压缩形式，IDN 写 punycode，host 不含百分号编码），每个最多 2048 bytes；不符合时启动失败并在错误中给出应写的形式 |
 | `security.cors.allow_credentials` | `false` | 不能与 wildcard origin 组合 |
@@ -70,11 +70,11 @@ let security = SecurityPlugin::new().rate_limit_key(|headers| {
 });
 ```
 
-全局限流对每个请求先扣一次。`security.rate_limit.routes` 再按路径前缀叠加一档：`/login` 覆盖 `/login` 与 `/login/totp`，不覆盖 `/loginx`；以 `/` 结尾的前缀覆盖其下全部路径；多档都匹配时只取最长前缀的一档。匹配用的是与 auth、authz 相同的解码后路径（`kxed_core::canonical_path`），参数路由 `/api/{section}` 收到的 `/api/%61dmin` 与 `/api/admin` 扣同一档；编码了 `/`、含点段等无法唯一解码的路径按原始路径匹配。分档与全局共用同一个来源 key。进程内后端在进程内计数，N 个副本时整个部署的实际上限是配置值的 N 倍。集群中注册 `RedisPlugin` 并设 `redis.url` 让 `backend = "auto"` 选 Redis，或在 `fabric.allow_process_local` 列出 `rate_limit` 显式承认按进程计数：
+全局限流对每个请求先扣一次。`security.rate_limit.routes` 再按路径前缀叠加一档：`/login` 覆盖 `/login` 与 `/login/totp`，不覆盖 `/loginx`；以 `/` 结尾的前缀覆盖其下全部路径；多档都匹配时只取最长前缀的一档。匹配用的是与 auth、authz 相同的解码后路径（`kxed_core::canonical_path`），参数路由 `/api/{section}` 收到的 `/api/%61dmin` 与 `/api/admin` 扣同一档；编码了 `/`、含点段等无法唯一解码的路径按原始路径匹配。分档与全局共用同一个来源 key。进程内后端在进程内计数，N 个副本时整个部署的实际上限是配置值的 N 倍。集群中设 `security.rate_limit.backend = "redis"` 并注册带 `redis.url` 的 `RedisPlugin`，或在 `fabric.allow_process_local` 列出 `rate_limit` 显式承认按进程计数：
 
 | 情况 | 行为 |
 |---|---|
-| 启动时进程已在集群中（配置了 Fabric seeds），进程内后端，未承认 | start 失败，错误写出 `redis.url` 与 `fabric.allow_process_local` 两条出路 |
+| 启动时进程已在集群中（配置了 Fabric seeds），进程内后端，未承认 | start 失败，错误写出 `security.rate_limit.backend = "redis"` 与 `fabric.allow_process_local` 两条出路 |
 | 启动时进程已在集群中，进程内后端，已承认 | 正常启动，写一条 warn，`kxed_security_rate_limit_process_local_clustered` 为 1 |
 | 启动时单进程，运行期才被其他节点加入 | 进程已在服务，不再失败；写一条 warn，gauge 置 1，告警规则据此提示 |
 

@@ -343,7 +343,7 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 });
 ```
 
-`cache.backend` defaults to `auto`: with the `cache-redis` (or `cluster-backends`) feature built in, `RedisPlugin` registered and `redis.url` set, the cache is shared by the whole cluster, otherwise it is in-process; the `redis` feature alone is not enough. Counters, conditional writes and the error classes are in the [cache README](../../../plugins/cache/README.md#cache-句柄).
+`cache.backend` defaults to `memory`, an in-process cache; set it to `redis`, build in the `cache-redis` (or `cluster-backends`) feature and register `RedisPlugin` with `redis.url` to share the cache across the cluster; a missing piece fails the preflight check and startup. Counters, conditional writes and the error classes are in the [cache README](../../../plugins/cache/README.md#cache-句柄).
 
 ## Object storage
 

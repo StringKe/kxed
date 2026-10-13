@@ -193,9 +193,6 @@ pub mod session {
     #[cfg_attr(docsrs, doc(cfg(feature = "session-redis")))]
     pub use kxed_plugin_session::RedisStore;
     #[cfg(any(
-        feature = "session-sqlite",
-        feature = "session-postgres",
-        feature = "session-mysql",
         feature = "seaorm-sqlite",
         feature = "seaorm-postgres",
         feature = "seaorm-mysql"
@@ -203,9 +200,6 @@ pub mod session {
     #[cfg_attr(
         docsrs,
         doc(cfg(any(
-            feature = "session-sqlite",
-            feature = "session-postgres",
-            feature = "session-mysql",
             feature = "seaorm-sqlite",
             feature = "seaorm-postgres",
             feature = "seaorm-mysql"
@@ -215,11 +209,12 @@ pub mod session {
     pub use kxed_plugin_session::{
         clear_authenticated, csrf_token, cycle_id_keep_old, is_authenticated, mark_authenticated,
         tower_sessions, verify_csrf, CookieProtection, CsrfError, CsrfToken, Expiry, LoadedRecord,
-        MokaStore, RequireCsrfHeader, SameSiteConfig, Session, SessionAnonymousConfig,
-        SessionBackend, SessionBackendKind, SessionCapability, SessionClass, SessionConfig,
-        SessionCookieConfig, SessionError, SessionExpiry, SessionMemoryConfig, SessionMetrics,
-        SessionPlugin, SessionRecords, SessionStore, SessionStoreHandle, SessionStoreLocality,
-        SessionStoreScope, StoredRecord, AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY,
+        MokaStore, ParseSessionKeyError, RequireCsrfHeader, SameSiteConfig, Session,
+        SessionAnonymousConfig, SessionBackend, SessionBackendKind, SessionCapability,
+        SessionClass, SessionConfig, SessionCookieConfig, SessionError, SessionExpiry, SessionKey,
+        SessionMemoryConfig, SessionMetrics, SessionPlugin, SessionRecords, SessionStore,
+        SessionStoreHandle, SessionStoreLocality, SessionStoreScope, StoredRecord,
+        AUTHENTICATED_KEY, CSRF_HEADER, CSRF_SESSION_KEY,
     };
 }
 

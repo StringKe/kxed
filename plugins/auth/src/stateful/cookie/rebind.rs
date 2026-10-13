@@ -2,7 +2,12 @@ use super::retire::Stranded;
 use super::{cookie_store_broken, cookie_store_failed};
 use crate::stateful::{now, AuthError, AuthSessions, AuthStore};
 use kxed_plugin_session::tower_sessions::session::Id;
-use kxed_plugin_session::{clear_authenticated, cycle_id_keep_old, Session};
+use kxed_plugin_session::{clear_authenticated, cycle_id_keep_old, Session, SessionKey};
+
+/// 认证记录的 `cookie_id` 存 session id 的摘要，与 SessionStore 的存储键一致；库里拼不出 cookie。
+pub(super) fn cookie_key(id: Id) -> String {
+    SessionKey::of(&id).to_string()
+}
 
 impl AuthSessions {
     /// 不签发新记录时轮换 cookie ID（例如进入二次验证前）；各 guard 已有的登录改绑到新 ID。
@@ -12,11 +17,10 @@ impl AuthSessions {
             .await
             .map_err(cookie_store_failed)?;
         session.save().await.map_err(cookie_store_failed)?;
-        let Some(current) = session.id().map(|id| id.to_string()) else {
+        let Some(current) = session.id() else {
             return Err(cookie_store_broken("saved session has no id"));
         };
-        self.retire_previous(session, previous, &current, true)
-            .await
+        self.retire_previous(session, previous, current, true).await
     }
 
     /// 新 ID 已 create 成功后才改绑并删除旧 ID：create 失败时旧 ID 与其他 guard 的登录原样保留。
@@ -26,24 +30,23 @@ impl AuthSessions {
         &self,
         session: &Session,
         previous: Option<Id>,
-        current: &str,
+        current: Id,
         include_self: bool,
     ) -> Result<(), AuthError> {
         let binding = self.binding()?;
-        let Some(previous) = previous.filter(|previous| previous.to_string() != current) else {
+        let Some(previous) = previous.filter(|previous| *previous != current) else {
             return Ok(());
         };
         let sessions = self.clone();
         let session = session.clone();
-        let current = current.to_owned();
         let store = binding.store.clone();
         let retiring = async move {
             let mut stranded = Vec::new();
             let rebound = sessions
                 .rebind_peers(
                     &session,
-                    &previous.to_string(),
-                    &current,
+                    &cookie_key(previous),
+                    &cookie_key(current),
                     include_self,
                     &mut stranded,
                 )

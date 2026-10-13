@@ -343,7 +343,7 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 });
 ```
 
-`cache.backend` 缺省为 `auto`：编入 `cache-redis`（或 `cluster-backends`）feature、注册了 `RedisPlugin` 并配了 `redis.url` 时全集群共享，否则是进程内 cache，只开 `redis` feature 不够。计数、条件写与错误分类见 [cache README](../../plugins/cache/README.md#cache-句柄)。
+`cache.backend` 缺省为 `memory`，是进程内 cache；写成 `redis` 并编入 `cache-redis`（或 `cluster-backends`）feature、注册配了 `redis.url` 的 `RedisPlugin` 后全集群共享，缺任何一项时预检与启动失败。计数、条件写与错误分类见 [cache README](../../plugins/cache/README.md#cache-句柄)。
 
 ## 对象存储
 

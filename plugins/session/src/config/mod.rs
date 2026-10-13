@@ -23,7 +23,7 @@ const MAX_BACKEND_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Deserialize)]
 pub struct SessionConfig {
-    /// `new()` 按此项选后端；`database()` 只接受 `auto` 或 `database`，`sql` 与 `backend` 只接受 `auto`。
+    /// 只有 `new()` 按此项选后端；`sql` 与 `backend` 自带 store，写了任何值（含 `memory`）都启动失败。
     pub backend: SessionBackendKind,
     pub cookie: SessionCookieConfig,
     pub expiry: SessionExpiry,
@@ -36,12 +36,11 @@ pub struct SessionConfig {
     pub always_save: bool,
 }
 
-/// `auto` 在 `RedisPlugin` 提供了连接池（`redis.url` 非空）时选 Redis，否则选进程内 memory；
-/// `database` 存进 `SeaOrmPlugin` 连接的库，经 facade 需开任一 `seaorm-*` feature。
+/// `memory`（缺省）只在本进程内；`redis` 要求 `RedisPlugin` 提供连接池（`redis.url` 非空）；
+/// `database` 存进 `SeaOrmPlugin` 连接的库，经 facade 需开 `session` 加任一 `seaorm-*` feature。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SessionBackendKind {
-    Auto,
     Memory,
     Redis,
     Database,
@@ -77,7 +76,7 @@ impl ConfigSection for SessionConfig {
 
     fn defaults() -> Value {
         json!({
-            "backend": "auto",
+            "backend": "memory",
             "cookie": {
                 "name": "id",
                 "domain": null,

@@ -24,14 +24,14 @@
 | Presence | [topic-members-busy](#topic-members-busy) |
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
-| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator) |
+| Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[session-backend-database](#session-backend-database)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[ws-identity-revalidation](#ws-identity-revalidation)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[identity-revalidation-initiator](#identity-revalidation-initiator)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest) |
 | Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes) |
 
 ## dependency-patches
 
 引入提交：`a866bd46`（2026-10-03）、`4d5d30a2`（2026-10-06）、`19f3aa6c`（2026-10-06）
 
-kxed 还没有发布到 crates.io，应用从 git 依赖它。`chitchat` 与 `fred` 的补丁副本改为 path 依赖 `kxed-chitchat`、`kxed-fred`，补丁表删掉这两项。启用 `task-postgres`、`task-mysql`、`seaorm-postgres`、`seaorm-mysql`、`auth-postgres`、`auth-mysql`、`session-postgres` 或 `session-mysql` 的应用，根 `Cargo.toml` 必须照抄 README「依赖补丁」的 `sqlx-core` 一项；sqlx-core 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，漏掉时编译直接失败，不会静默用上游原版。默认组合与 SQLite 不需要补丁表。
+kxed 还没有发布到 crates.io，应用从 git 依赖它。`chitchat` 与 `fred` 的补丁副本改为 path 依赖 `kxed-chitchat`、`kxed-fred`，补丁表删掉这两项。启用 `task-postgres`、`task-mysql`、`seaorm-postgres`、`seaorm-mysql`、`auth-postgres`、`auth-mysql`、`session-postgres` 或 `session-mysql` 的应用，根 `Cargo.toml` 必须照抄 README「依赖补丁」的 `sqlx-core` 一项；sqlx-core 副本导出编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML`，漏掉时编译直接失败，不会静默用上游原版。默认组合与 SQLite 不需要补丁表。session 的单独 feature 已删除，现行写法见 [session-database-one-way](#session-database-one-way)。
 
 ```bash
 rg -n 'patch.crates-io' -g 'Cargo.toml'
@@ -111,7 +111,7 @@ App::new()
     .plugin(SecurityPlugin::new());
 ```
 
-集群部署确认 `redis.url` 非空。要在没有 Redis 时启动失败而不是落到进程内实现，写 `backend = "redis"`。数据库里的 session 与各构造器接受的 `session.backend` 取值以 [session-backend-database](#session-backend-database) 为准。
+集群部署确认 `redis.url` 非空，并按 [backend-explicit](#backend-explicit) 把三项 backend 写成 `redis`；数据库 session 的写法以 [session-database-one-way](#session-database-one-way) 为准。
 
 ## process-local
 
@@ -3335,7 +3335,7 @@ migrate_serialized::<Migrator>(&db, MigrationLock::new("app.migrations")).await?
 Ok((SeaOrmPlugin::from_connection(database), FlyAccountPlugin::database(accounts)))
 ```
 
-迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`，保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`：`seaorm-sqlite` 已打开认证与 session 的 SQLite 存储。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。原来挂在 `AuthPlugin` 上的 `with_access` 改写到 `FlyAccountPlugin::database(accounts).with_access(source)`，额外的 guard（包括 `auth.jwt.guard` 指向的 API guard）改写成 `.guard(AuthGuard::new("api")?)`。不能再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 报 `plugin capability .. is provided by both ..`，报错写明改法。这两个 builder 只在 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 上，写在 `FlyAccountPlugin::new` 上编译失败。
+迁移：按上面改写；Cargo feature 可去掉 `auth-sqlite` 与 `session-sqlite`（后者已删除，见 [session-database-one-way](#session-database-one-way)），保留 `livecell-fly-seaorm`、`seaorm-sqlite`、`seaorm-migration`：`seaorm-sqlite` 已打开认证与 session 的 SQLite 存储。认证存储或 session 后端要另选时继续用 `FlyAccountPlugin::new` 加自行注册的 `SessionPlugin` 与 `AuthPlugin::with_store`。原来挂在 `AuthPlugin` 上的 `with_access` 改写到 `FlyAccountPlugin::database(accounts).with_access(source)`，额外的 guard（包括 `auth.jwt.guard` 指向的 API guard）改写成 `.guard(AuthGuard::new("api")?)`。不能再单独注册 `SessionPlugin` 或 `AuthPlugin`，同时注册时预检与 start 报 `plugin capability .. is provided by both ..`，报错写明改法。这两个 builder 只在 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin` 上，写在 `FlyAccountPlugin::new` 上编译失败。
 
 ## declared-names-report
 
@@ -3448,7 +3448,7 @@ rg -n 'with_store\(Arc::new|with_access\(Arc::new' -g '*.rs'
 rg -n 'SessionPlugin::database\(\)|SessionBackendKind::' -g '*.rs'
 ```
 
-迁移：穷举 match `SessionBackendKind` 的代码补 `Database` 分支。原来为数据库 session 注册 `SessionPlugin::database()` 的应用，可以改为 `SessionPlugin::new()` 加配置 `session.backend = "database"`，两者等价；`SessionPlugin::database()` 保留给内嵌 session 的组合 plugin 使用。
+迁移：穷举 match `SessionBackendKind` 的代码补 `Database` 分支。原来为数据库 session 注册 `SessionPlugin::database()` 的应用，可以改为 `SessionPlugin::new()` 加配置 `session.backend = "database"`，两者等价；`SessionPlugin::database()` 保留给内嵌 session 的组合 plugin 使用。现行写法见 [session-database-one-way](#session-database-one-way)：`SessionPlugin::database()` 已删除，`auto` 已删除，见 [backend-explicit](#backend-explicit)。
 
 ## seaorm-feature-auth-storage
 
@@ -4854,3 +4854,104 @@ async fn start(&mut self, ctx: PluginRun) -> PluginResult {
 ```
 
 迁移：删掉 plugin 里手工的 `check_config` 与 `check_process_local` 调用。按 `PluginPhase::Start` 匹配这类错误的代码改成 `PluginPhase::Build`，或改用 `PluginError::is_configuration()`。只能在 `start` 里下结论的配置判定写 `PluginError::config("..")`。
+
+## backend-explicit
+
+引入提交：Unreleased
+
+`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 删除取值 `auto`，缺省改为 `memory`。注册了 `RedisPlugin` 并设了 `redis.url` 不再让三者自动改用 Redis，要共享时显式写 `redis`（session 另可写 `database`）。缺连接池或缺 `SeaOrmPlugin` 时 `config check` 预检与启动报同一条错误；配置里仍写 `auto` 的在解析期报错，报错列出合法取值。三个枚举的 `Auto` 变体删除：`SessionBackendKind::Auto`、`CacheBackendKind::Auto`、`RateLimitBackendKind::Auto`。
+
+```bash
+rg -n '"auto"|BackendKind::Auto|BACKEND=auto|BACKEND: auto' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+改前：
+
+```toml
+# config/redis.toml
+url = "redis://redis:6379/0"
+```
+
+改后：
+
+```toml
+# config/redis.toml
+url = "redis://redis:6379/0"
+
+# config/session.toml
+backend = "redis"
+
+# config/cache.toml
+backend = "redis"
+
+# config/security.toml
+[rate_limit]
+backend = "redis"
+```
+
+环境变量写法是 `KXED__SESSION__BACKEND=redis`、`KXED__CACHE__BACKEND=redis`、`KXED__SECURITY__RATE_LIMIT__BACKEND=redis`。
+
+迁移：原来靠 `auto` 在有 `redis.url` 时选 Redis 的部署，按上面把三项写成 `redis`；写了 `auto` 却没有 Redis 的，删掉这一行；穷举 match 这三个枚举的代码删掉 `Auto` 分支；`SessionPlugin::sql` 与 `SessionPlugin::backend` 原来要求 `auto`，现在要求缺省 `memory`，删掉配置里的 `session.backend`。
+
+## session-database-one-way
+
+引入提交：Unreleased
+
+删除 facade feature `session-sqlite`、`session-postgres`、`session-mysql`，`SqlSessionStore` 与 `session.backend = "database"` 由 `session` 加任一 `seaorm-*` 打开。删除公开构造 `SessionPlugin::database()`，数据库 session 只剩 `SessionPlugin::new()` 加 `session.backend = "database"` 一种写法；组合 plugin 内嵌的数据库 store 改为隐藏入口 `SessionPlugin::embedded_database()`，只给 `FlyAccountPlugin::seaorm` 这类组合 plugin 使用。
+
+```bash
+rg -n 'session-sqlite|session-postgres|session-mysql|SessionPlugin::database\(\)' -g '*.rs' -g 'Cargo.toml'
+```
+
+改前，`Cargo.toml` 的 kxed 依赖开 `session-postgres`，代码是：
+
+```rust
+App::new().plugin(SeaOrmPlugin::new()).plugin(SessionPlugin::database());
+```
+
+改后：
+
+```toml
+kxed = { git = "https://github.com/StringKe/kxed.git", features = ["session", "seaorm-postgres"] }
+
+# config/session.toml
+backend = "database"
+```
+
+```rust
+App::new().plugin(SeaOrmPlugin::new()).plugin(SessionPlugin::new());
+```
+
+迁移：`session-sqlite` 改为 `session` 加 `seaorm-sqlite`，`session-postgres`、`session-mysql` 同理；不经 `SeaOrmPlugin`、自管连接的应用直接依赖 `kxed-plugin-session` 的 `storage-*` feature，用 `SessionPlugin::sql(store)`。
+
+## session-key-digest
+
+引入提交：Unreleased
+
+session store 与 Auth 认证记录只存 session id 的 SHA-256 摘要 `SessionKey`：SQL 的 `kxed_session_records.id`、Redis 的 `kxed:session:<SessionKey>` 与认证记录的 `cookie_id` 都是 64 位小写十六进制，record 字节里的 id 固定为 0，读库或备份外流时拼不出 cookie。`SessionBackend` 的 `create`、`save`、`load`、`delete` 第一个参数从 `&Id` 改为 `SessionKey`（`Copy`），`SessionStoreHandle::read` 第一个参数从 `&str` 改为 `SessionKey`。升级后现有 session 与 cookie 登录的认证记录全部失效，用户需重新登录；SQL 旧行由 create 时的过期清理分批删除，Redis 旧键按原到期时间过期；token 登录不受影响。
+
+```bash
+rg -n 'impl SessionBackend for|SessionStoreHandle' -g '*.rs'
+```
+
+改前：
+
+```rust
+impl SessionBackend for MyStore {
+    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.get(&id.to_string(), max_bytes).await
+    }
+}
+```
+
+改后：
+
+```rust
+impl SessionBackend for MyStore {
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.get(&key.to_string(), max_bytes).await
+    }
+}
+```
+
+`create`、`save`、`delete` 同样改收 `key: SessionKey`。迁移：自定义 backend 用 `key.to_string()`（64 位小写十六进制）作存储键；直接调 `SessionStoreHandle::read` 的代码改为 `handle.read(SessionKey::of(&id), name)`。

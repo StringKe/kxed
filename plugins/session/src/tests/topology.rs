@@ -63,7 +63,7 @@ async fn an_unacknowledged_process_local_store_refuses_to_start_in_a_cluster() {
     assert!(!acknowledged.is_degraded());
 }
 
-/// 预检与 start 同一判据：`auto` 没有提供连接池的 `RedisPlugin` 时报 session 面，自带 store 的不报。
+/// 预检与 start 同一判据：缺省 `memory` 报 session 面，注册了提供连接池的 `RedisPlugin` 也一样；自带 store 的不报。
 #[test]
 fn the_reported_surface_follows_the_session_backend() {
     use kxed_core::plugin::{Plugin, ProcessLocalProbe};
@@ -76,7 +76,7 @@ fn the_reported_surface_follows_the_session_backend() {
             .load()
             .unwrap()
     };
-    let probe = ProcessLocalProbe::new(config("auto"), Vec::new());
+    let probe = ProcessLocalProbe::new(config("memory"), Vec::new());
     let uses = SessionPlugin::new().process_local_surfaces(&probe).unwrap();
     assert_eq!(uses.len(), 1);
     assert_eq!(uses[0].surface, ProcessLocalSurface::Session);
@@ -91,7 +91,15 @@ fn the_reported_surface_follows_the_session_backend() {
         let registered = vec![kxed_core::plugin::PluginId::of::<
             kxed_plugin_redis::RedisPlugin,
         >()];
-        let shared = ProcessLocalProbe::new(config("auto"), registered);
+        let pooled = ProcessLocalProbe::new(config("memory"), registered.clone());
+        assert_eq!(
+            SessionPlugin::new()
+                .process_local_surfaces(&pooled)
+                .unwrap()
+                .len(),
+            1
+        );
+        let shared = ProcessLocalProbe::new(config("redis"), registered);
         assert!(SessionPlugin::new()
             .process_local_surfaces(&shared)
             .unwrap()

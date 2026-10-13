@@ -24,7 +24,7 @@ pub fn build_app(loader: ConfigLoader) -> App {
 }
 
 /// 服务进程与命令进程共用的路由与 plugin 组合；`app` section 由 derive 登记，两种进程都在启动前校验它。
-/// RedisPlugin 总是注册：`redis.url` 为空时它不提供连接池，Cache 与 Session 的 `backend = "auto"` 落到进程内实现。
+/// RedisPlugin 总是注册：`redis.url` 为空时它不提供连接池；external 环境显式把 Cache 与 Session 的 backend 写成 `redis`。
 pub fn compose() -> App {
     App::new()
         .routes(|router| {

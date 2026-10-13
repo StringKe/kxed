@@ -10,7 +10,7 @@
 - `RedisPlugin` 总是注册，`redis.url` 非空时管理 Redis pool、reconnect、health probe 和 shutdown，为空时不提供连接池。
 - `SeaOrmPlugin` 管理 SQLite 或 PostgreSQL connection pool、health probe 和 shutdown。
 
-应用从 `kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-security` 和 `kxed-plugin-session` 导入类型。`kxed::plugins` 提供相同类型的便利 re-export，但不是组合这些 plugin 的前置条件。插件组合在所有环境里相同，后端由配置决定：`session.backend` 与 `cache.backend` 缺省 `auto`，`redis.url` 非空时用 Redis，否则用进程内实现，HTTP 业务 API 不分叉。`app` section 拒绝未知键，拼错的键在启动时报错。
+应用从 `kxed-plugin-auth`、`kxed-plugin-authz`、`kxed-plugin-cache`、`kxed-plugin-redis`、`kxed-plugin-seaorm`、`kxed-plugin-security` 和 `kxed-plugin-session` 导入类型。`kxed::plugins` 提供相同类型的便利 re-export，但不是组合这些 plugin 的前置条件；迁移实现上的 `#[async_trait]` 与其他示例和教程一样从 `kxed::plugins::seaorm::async_trait` 导入，所以 `kxed` 依赖打开了 `seaorm-sqlite` 与 `seaorm-migration`。插件组合在所有环境里相同，后端由配置决定：`session.backend` 与 `cache.backend` 缺省 `memory` 用进程内实现，external 环境显式写 `redis` 选 Redis（见下文 External resources），HTTP 业务 API 不分叉。`app` section 拒绝未知键，拼错的键在启动时报错。
 
 该 example 是根 workspace member，依赖根 `Cargo.lock`，没有 nested workspace 或第二份 lockfile。
 
@@ -36,7 +36,7 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:28080 \
 `KXED_ENV=external` 加载 `config/environments/external`：
 
 - `database.toml` 定义 PostgreSQL pool、timeout 和 health boundary，空 URL 让启动失败。
-- `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary；注入 `redis.url` 后 session 与 cache 的 `backend = "auto"` 选中 Redis。
+- `redis.toml` 定义 Redis pool、command queue、reconnect 和 health boundary；注入 `redis.url`；`cache.toml` 把 cache 的 backend 写成 `redis`，session 的 backend 由下面的启动命令以 `KXED__SESSION__BACKEND=redis` 写入（external 目录下的 `session.toml` 按 secret 文件忽略，不进版本库）。
 
 database、session cookie 和 JWT secret 是启动必需配置，Redis 地址决定 session 与 cache 是否共享。全部可直接使用 environment 注入：
 
@@ -44,6 +44,7 @@ database、session cookie 和 JWT secret 是启动必需配置，Redis 地址决
 KXED_ENV=external \
 KXED__DATABASE__URL="${DATABASE_URL:?DATABASE_URL is required}" \
 KXED__REDIS__URL="${REDIS_URL:?REDIS_URL is required}" \
+KXED__SESSION__BACKEND=redis \
 KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY_BASE64 is required}" \
 KXED__AUTH__JWT__SECRET="${JWT_SECRET_BASE64:?JWT_SECRET_BASE64 is required}" \
   cargo run --locked -p kxed-example-plugin-stack

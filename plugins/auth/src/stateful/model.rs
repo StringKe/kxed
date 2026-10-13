@@ -171,6 +171,7 @@ pub struct StoredAuthSession {
     pub info: AuthSessionInfo,
     pub principal: AuthPrincipal,
     pub token_hash: Option<String>,
+    /// cookie 登录绑定的 session，存 `SessionKey` 摘要而不是 cookie 原值，与 `token_hash` 同一口径。
     pub cookie_id: Option<String>,
 }
 

@@ -8,7 +8,7 @@ const DEGRADED_GAUGE: &str = "kxed_session_store_degraded";
 pub enum SessionStoreLocality {
     /// memory 后端的 MokaStore 与内存 SQLite 只在本进程内存里。
     ProcessLocal,
-    /// Redis 后端与数据库后端（`session.backend = "database"`、`SessionPlugin::database`、`SessionPlugin::sql`）的共享库全集群可读。
+    /// Redis 后端与数据库后端（`session.backend = "database"`、`SessionPlugin::sql`）的共享库全集群可读。
     Shared,
     /// `SessionPlugin::backend()` 的作用域由调用方决定，框架不做判定。
     CallerDefined,
@@ -90,8 +90,8 @@ pub(crate) fn process_local_use(locality: SessionStoreLocality) -> Vec<ProcessLo
     )]
 }
 
-const REMEDY: &str ="Register RedisPlugin with redis.url (kxed feature `session-redis`) so session.backend = \"auto\" \
-     selects Redis, set session.backend = \"database\" with SeaOrmPlugin on a shared database, or set \
+const REMEDY: &str ="Set session.backend = \"redis\" with RedisPlugin and redis.url (kxed feature `session-redis`), \
+     set session.backend = \"database\" with SeaOrmPlugin on a shared database, or set \
      `fabric.allow_process_local = [\"session\"]` to record that per-process sessions are intended.";
 
 fn warn_degraded() {

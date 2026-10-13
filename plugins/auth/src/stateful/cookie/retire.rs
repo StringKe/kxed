@@ -85,7 +85,7 @@ impl AuthSessions {
         previous: Id,
         mut stranded: Vec<Stranded>,
     ) -> bool {
-        let bound = previous.to_string();
+        let bound = super::cookie_key(previous);
         let mut delay = FIRST_DELAY;
         for _ in 0..ATTEMPTS {
             tokio::time::sleep(delay).await;

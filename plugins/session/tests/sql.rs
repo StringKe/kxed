@@ -10,7 +10,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::ProcessTopology;
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::{
-    LoadedRecord, Session, SessionBackend, SessionClass, SessionMetrics, SessionPlugin,
+    LoadedRecord, Session, SessionBackend, SessionClass, SessionKey, SessionMetrics, SessionPlugin,
     SessionStoreLocality, SessionStoreScope, SqlSessionStore, StoredRecord,
 };
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
@@ -44,7 +44,11 @@ fn live(bytes: &[u8]) -> StoredRecord {
     record(bytes, OffsetDateTime::now_utc() + Duration::hours(1))
 }
 
-async fn rows(database: &DatabaseConnection, id: &Id) -> i64 {
+fn fresh() -> SessionKey {
+    SessionKey::of(&Id::default())
+}
+
+async fn rows(database: &DatabaseConnection, id: impl ToString) -> i64 {
     let statement = Statement::from_sql_and_values(
         DbBackend::Sqlite,
         "SELECT COUNT(*) AS n FROM kxed_session_records WHERE id = ?",
@@ -59,11 +63,11 @@ async fn a_second_create_of_the_same_id_reports_a_conflict() {
     let directory = tempfile::tempdir().unwrap();
     let (_, store) = migrated(&directory).await;
     assert!(!store.is_process_local());
-    let id = Id::default();
-    assert!(store.create(&id, &live(b"first")).await.unwrap());
-    assert!(!store.create(&id, &live(b"second")).await.unwrap());
+    let id = fresh();
+    assert!(store.create(id, &live(b"first")).await.unwrap());
+    assert!(!store.create(id, &live(b"second")).await.unwrap());
     assert_eq!(
-        store.load(&id, 1024).await.unwrap(),
+        store.load(id, 1024).await.unwrap(),
         LoadedRecord::Encoded(b"first".to_vec())
     );
 }
@@ -73,28 +77,28 @@ async fn a_second_create_of_the_same_id_reports_a_conflict() {
 async fn a_save_after_delete_does_not_restore_the_record() {
     let directory = tempfile::tempdir().unwrap();
     let (database, store) = migrated(&directory).await;
-    let id = Id::default();
-    assert!(store.create(&id, &live(b"before")).await.unwrap());
-    store.save(&id, &live(b"updated")).await.unwrap();
+    let id = fresh();
+    assert!(store.create(id, &live(b"before")).await.unwrap());
+    store.save(id, &live(b"updated")).await.unwrap();
     assert_eq!(
-        store.load(&id, 1024).await.unwrap(),
+        store.load(id, 1024).await.unwrap(),
         LoadedRecord::Encoded(b"updated".to_vec())
     );
-    store.delete(&id).await.unwrap();
-    store.save(&id, &live(b"late")).await.unwrap();
-    assert_eq!(store.load(&id, 1024).await.unwrap(), LoadedRecord::Missing);
-    assert_eq!(rows(&database, &id).await, 0);
+    store.delete(id).await.unwrap();
+    store.save(id, &live(b"late")).await.unwrap();
+    assert_eq!(store.load(id, 1024).await.unwrap(), LoadedRecord::Missing);
+    assert_eq!(rows(&database, id).await, 0);
 }
 
 #[tokio::test]
 async fn a_record_longer_than_the_limit_is_reported_without_its_bytes() {
     let directory = tempfile::tempdir().unwrap();
     let (_, store) = migrated(&directory).await;
-    let id = Id::default();
-    assert!(store.create(&id, &live(&[7; 300])).await.unwrap());
-    assert_eq!(store.load(&id, 299).await.unwrap(), LoadedRecord::Oversized);
+    let id = fresh();
+    assert!(store.create(id, &live(&[7; 300])).await.unwrap());
+    assert_eq!(store.load(id, 299).await.unwrap(), LoadedRecord::Oversized);
     assert_eq!(
-        store.load(&id, 300).await.unwrap(),
+        store.load(id, 300).await.unwrap(),
         LoadedRecord::Encoded(vec![7; 300])
     );
 }
@@ -104,22 +108,22 @@ async fn a_record_longer_than_the_limit_is_reported_without_its_bytes() {
 async fn an_expired_record_reads_as_missing_and_the_next_create_removes_it() {
     let directory = tempfile::tempdir().unwrap();
     let (database, store) = migrated(&directory).await;
-    let expired = Id::default();
+    let expired = fresh();
     let past = OffsetDateTime::now_utc() - Duration::minutes(1);
-    assert!(store.create(&expired, &record(b"old", past)).await.unwrap());
+    assert!(store.create(expired, &record(b"old", past)).await.unwrap());
     assert_eq!(
-        store.load(&expired, 1024).await.unwrap(),
+        store.load(expired, 1024).await.unwrap(),
         LoadedRecord::Missing
     );
-    store.save(&expired, &live(b"revived")).await.unwrap();
+    store.save(expired, &live(b"revived")).await.unwrap();
     assert_eq!(
-        store.load(&expired, 1024).await.unwrap(),
+        store.load(expired, 1024).await.unwrap(),
         LoadedRecord::Missing
     );
-    assert_eq!(rows(&database, &expired).await, 1);
+    assert_eq!(rows(&database, expired).await, 1);
 
-    assert!(store.create(&Id::default(), &live(b"new")).await.unwrap());
-    assert_eq!(rows(&database, &expired).await, 0);
+    assert!(store.create(fresh(), &live(b"new")).await.unwrap());
+    assert_eq!(rows(&database, expired).await, 0);
 }
 
 /// 清理过期行的语句失败时，新建照常写入，失败计入 `/metrics` 的 `kxed_session_sweep_failures_total`。
@@ -127,9 +131,9 @@ async fn an_expired_record_reads_as_missing_and_the_next_create_removes_it() {
 async fn a_failed_expired_sweep_does_not_block_the_create() {
     let directory = tempfile::tempdir().unwrap();
     let (database, store) = migrated(&directory).await;
-    let expired = Id::default();
+    let expired = fresh();
     let past = OffsetDateTime::now_utc() - Duration::minutes(1);
-    assert!(store.create(&expired, &record(b"old", past)).await.unwrap());
+    assert!(store.create(expired, &record(b"old", past)).await.unwrap());
     let before = SessionMetrics::sweep_failures();
     database
         .execute_unprepared(
@@ -137,14 +141,14 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
         )
         .await
         .unwrap();
-    let id = Id::default();
-    assert!(store.create(&id, &live(b"new")).await.unwrap());
+    let id = fresh();
+    assert!(store.create(id, &live(b"new")).await.unwrap());
     let after = SessionMetrics::sweep_failures();
     assert!(after > before);
     assert!(SessionMetrics::idle_metrics()
         .contains(&format!("kxed_session_sweep_failures_total {after}\n")));
-    assert_eq!(rows(&database, &id).await, 1);
-    assert_eq!(rows(&database, &expired).await, 1);
+    assert_eq!(rows(&database, id).await, 1);
+    assert_eq!(rows(&database, expired).await, 1);
 }
 
 /// `session stat` 的计数按记录期限排除已过期但尚未清理的行。
@@ -152,12 +156,12 @@ async fn a_failed_expired_sweep_does_not_block_the_create() {
 async fn the_count_excludes_expired_rows_that_are_not_swept_yet() {
     let directory = tempfile::tempdir().unwrap();
     let (database, store) = migrated(&directory).await;
-    assert!(store.create(&Id::default(), &live(b"one")).await.unwrap());
-    assert!(store.create(&Id::default(), &live(b"two")).await.unwrap());
-    let expired = Id::default();
+    assert!(store.create(fresh(), &live(b"one")).await.unwrap());
+    assert!(store.create(fresh(), &live(b"two")).await.unwrap());
+    let expired = fresh();
     let past = OffsetDateTime::now_utc() - Duration::minutes(1);
-    assert!(store.create(&expired, &record(b"old", past)).await.unwrap());
-    assert_eq!(rows(&database, &expired).await, 1);
+    assert!(store.create(expired, &record(b"old", past)).await.unwrap());
+    assert_eq!(rows(&database, expired).await, 1);
     assert_eq!(store.count().await.unwrap(), Some(2));
 }
 
@@ -168,14 +172,14 @@ async fn two_connections_to_one_database_see_the_same_record() {
     let second = SqlSessionStore::new(file_database(&directory).await)
         .await
         .unwrap();
-    let id = Id::default();
-    assert!(first.create(&id, &live(b"shared")).await.unwrap());
+    let id = fresh();
+    assert!(first.create(id, &live(b"shared")).await.unwrap());
     assert_eq!(
-        second.load(&id, 1024).await.unwrap(),
+        second.load(id, 1024).await.unwrap(),
         LoadedRecord::Encoded(b"shared".to_vec())
     );
-    second.delete(&id).await.unwrap();
-    assert_eq!(first.load(&id, 1024).await.unwrap(), LoadedRecord::Missing);
+    second.delete(id).await.unwrap();
+    assert_eq!(first.load(id, 1024).await.unwrap(), LoadedRecord::Missing);
 }
 
 #[tokio::test]
@@ -236,11 +240,24 @@ async fn text(response: axum::response::Response) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
+/// 表里只有 cookie id 的摘要：读库拼不出 cookie，按 cookie 原值经公开 API 照常读写。
+async fn assert_digest_at_rest(database: &DatabaseConnection, cookie: &str) {
+    let id: Id = cookie.split_once('=').unwrap().1.parse().unwrap();
+    assert_eq!(rows(database, id).await, 0);
+    assert_eq!(rows(database, SessionKey::of(&id)).await, 1);
+    let statement =
+        Statement::from_string(DbBackend::Sqlite, "SELECT bytes FROM kxed_session_records");
+    for row in database.query_all_raw(statement).await.unwrap() {
+        let bytes: Vec<u8> = row.try_get("", "bytes").unwrap();
+        assert!(!String::from_utf8_lossy(&bytes).contains(&id.to_string()));
+    }
+}
+
 /// 文件库是共享 store：集群中启动、就绪、经 HTTP 往返，关闭后另一个进程照样读到同一条 session。
 #[tokio::test]
 async fn a_file_database_serves_a_cluster_through_the_plugin_lifecycle() {
     let directory = tempfile::tempdir().unwrap();
-    let (_, store) = migrated(&directory).await;
+    let (database, store) = migrated(&directory).await;
     let router = Router::new().route("/", get(counter));
     let mut running = PluginHarness::new()
         .topology(ProcessTopology::cluster())
@@ -257,6 +274,7 @@ async fn a_file_database_serves_a_cluster_through_the_plugin_lifecycle() {
     let cookie = first.headers()[SET_COOKIE].to_str().unwrap().to_owned();
     let cookie = cookie.split(';').next().unwrap().to_owned();
     assert_eq!(text(first).await, "0");
+    assert_digest_at_rest(&database, &cookie).await;
     running.shutdown().await.unwrap();
     assert!(running.is_shutdown());
 

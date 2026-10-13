@@ -26,7 +26,7 @@ impl FlyDatabaseAccountPlugin {
     pub(super) fn new(routes: FlyAccountPlugin) -> Self {
         let mut plugin = Self {
             routes,
-            session: SessionPlugin::database(),
+            session: SessionPlugin::embedded_database(),
             access: None,
             guards: Vec::new(),
             auth: AuthPlugin::new(),
@@ -114,11 +114,10 @@ impl Plugin for FlyDatabaseAccountPlugin {
             return Err(PluginError::message("FlyAccountPlugin::database requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs `livecell-fly-seaorm` together with any `seaorm-*` feature, because `livecell-fly-seaorm` alone does not export kxed::plugins::seaorm"));
         }
         FlyAccountPlugin::check_type_config(probe)?;
-        if !matches!(
-            probe.config::<SessionConfig>()?.backend,
-            SessionBackendKind::Auto | SessionBackendKind::Database
-        ) {
-            return Err(PluginError::message("FlyAccountPlugin::database stores sessions in the SeaOrmPlugin database, so session.backend must be \"auto\" or \"database\""));
+        if probe.configured("session.backend")?
+            && probe.config::<SessionConfig>()?.backend != SessionBackendKind::Database
+        {
+            return Err(PluginError::message("Fly accounts store sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\""));
         }
         Ok(())
     }

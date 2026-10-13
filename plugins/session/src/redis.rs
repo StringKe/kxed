@@ -1,10 +1,9 @@
-use crate::{LoadedRecord, SessionBackend, StoredRecord};
+use crate::{LoadedRecord, SessionBackend, SessionKey, StoredRecord};
 use futures_util::stream::{BoxStream, StreamExt};
 use kxed_plugin_redis::fred::prelude::{ClientLike, Expiration, KeysInterface, SetOptions};
 use kxed_plugin_redis::fred::types::config::Options;
 use kxed_plugin_redis::fred::types::scan::Scanner;
 use kxed_plugin_redis::RedisPool;
-use tower_sessions::session::Id;
 use tower_sessions::session_store::{self, Error};
 
 const KEY_PREFIX: &str = "kxed:session:";
@@ -26,14 +25,14 @@ impl RedisStore {
 
 async fn set(
     client: &(impl KeysInterface + Sync),
-    id: &Id,
+    session: SessionKey,
     record: &StoredRecord,
     options: SetOptions,
 ) -> session_store::Result<bool> {
     let expire = Expiration::EXAT(record.expiry.unix_timestamp());
     let reply = client
         .set::<Option<String>, _, _>(
-            key(id),
+            key(session),
             record.bytes.as_slice(),
             Some(expire),
             Some(options),
@@ -44,8 +43,9 @@ async fn set(
     Ok(reply.is_some())
 }
 
-fn key(id: &Id) -> String {
-    format!("{KEY_PREFIX}{id}")
+/// 键名带的是 [`SessionKey`] 摘要，`KEYS`/`SCAN` 或 RDB 备份里拼不出 cookie。
+fn key(session: SessionKey) -> String {
+    format!("{KEY_PREFIX}{session}")
 }
 
 fn backend_error(error: impl std::fmt::Display) -> Error {
@@ -55,25 +55,39 @@ fn backend_error(error: impl std::fmt::Display) -> Error {
 impl SessionBackend for RedisStore {
     /// 已写入但回复丢失的 NX 被 fred 重发会得到 nil，调用方按 id 冲突换 id 重写，前一条成为无人引用的记录；
     /// 只发一次，断连按不可用返回。
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
+    async fn create(
+        &self,
+        session: SessionKey,
+        record: &StoredRecord,
+    ) -> session_store::Result<bool> {
         let once = Options {
             max_attempts: Some(1),
             ..Options::default()
         };
-        set(&self.pool.with_options(&once), id, record, SetOptions::NX).await
+        set(
+            &self.pool.with_options(&once),
+            session,
+            record,
+            SetOptions::NX,
+        )
+        .await
     }
 
     /// 只覆盖仍存在的 key：logout 删除后，并发请求晚到的保存不能恢复 session。
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
-        set(&self.pool, id, record, SetOptions::XX)
+    async fn save(&self, session: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
+        set(&self.pool, session, record, SetOptions::XX)
             .await
             .map(|_| ())
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+    async fn load(
+        &self,
+        session: SessionKey,
+        max_bytes: usize,
+    ) -> session_store::Result<LoadedRecord> {
         let bytes = self
             .pool
-            .getrange::<Option<Vec<u8>>, _>(key(id), 0, max_bytes)
+            .getrange::<Option<Vec<u8>>, _>(key(session), 0, max_bytes)
             .await
             .map_err(backend_error)?;
         Ok(match bytes {
@@ -84,8 +98,11 @@ impl SessionBackend for RedisStore {
         })
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        self.pool.del::<(), _>(key(id)).await.map_err(backend_error)
+    async fn delete(&self, session: SessionKey) -> session_store::Result<()> {
+        self.pool
+            .del::<(), _>(key(session))
+            .await
+            .map_err(backend_error)
     }
 
     /// 用 `SCAN` 遍历全部 `kxed:session:*` 键：轮数与库里的键总数成正比，大库上要跑很久并占用服务端 CPU，

@@ -2,6 +2,7 @@ use super::{
     validate_config_layer, validate_environment, validate_ingress_trust, validate_public_bindings,
     Shape,
 };
+use crate::kustomize::operations::SHARED_BACKENDS;
 use serde_yaml_ng::Value;
 use std::collections::HashMap;
 
@@ -272,8 +273,31 @@ fn app_environment(secure: Option<&str>) -> Vec<(&'static str, Value)> {
     env
 }
 
+fn full_backend_environment(secure: Option<&str>) -> Vec<(&'static str, Value)> {
+    let mut env = app_environment(secure);
+    env.extend(SHARED_BACKENDS.map(|key| (key, value("redis"))));
+    env
+}
+
 fn environment_check(secure: Option<&str>) -> anyhow::Result<()> {
-    check_entries(&app_environment(secure))
+    check_entries(&full_backend_environment(secure))
+}
+
+/// 3 副本带 seeds 时进程内 session 与限流过不了预检；模板不带 Redis，写了 redis 会让自有应用启动失败。
+#[test]
+fn full_backend_workloads_select_redis_for_every_shared_backend() {
+    for key in SHARED_BACKENDS {
+        let mut entries = full_backend_environment(Some("true"));
+        entries.retain(|(name, _)| *name != key);
+        let error = check_entries(&entries).unwrap_err().to_string();
+        assert!(error.contains(key), "{error}");
+        let mut template = app_environment(None);
+        template.push((key, value("redis")));
+        let error = check_shape(&template, Shape::Template)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(key), "{error}");
+    }
 }
 
 fn check_entries(entries: &[(&str, Value)]) -> anyhow::Result<()> {
@@ -288,7 +312,7 @@ fn check_shape(entries: &[(&str, Value)], shape: Shape) -> anyhow::Result<()> {
 /// seeds 非空时 quorum 由 expected_nodes 推出；两者都缺时框架拒绝启动，门禁提前拦住。
 #[test]
 fn a_seeded_workload_derives_its_quorum_from_expected_nodes() {
-    let mut entries = app_environment(Some("true"));
+    let mut entries = full_backend_environment(Some("true"));
     check_entries(&entries).unwrap();
     entries.retain(|(key, _)| *key != "KXED__FABRIC__PLACEMENT__EXPECTED_NODES");
     let error = check_entries(&entries).unwrap_err().to_string();

@@ -5,7 +5,8 @@ use kxed_plugin_session::tower_sessions::cookie::time::{Duration, OffsetDateTime
 use kxed_plugin_session::tower_sessions::session::{Id, Record};
 use kxed_plugin_session::tower_sessions::session_store::Result;
 use kxed_plugin_session::{
-    LoadedRecord, SessionBackend, SessionRecords, SessionStore, StoredRecord, AUTHENTICATED_KEY,
+    LoadedRecord, SessionBackend, SessionKey, SessionRecords, SessionStore, StoredRecord,
+    AUTHENTICATED_KEY,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
@@ -30,7 +31,7 @@ impl Slot {
 }
 
 impl SessionBackend for Slot {
-    async fn create(&self, _id: &Id, record: &StoredRecord) -> Result<bool> {
+    async fn create(&self, _key: SessionKey, record: &StoredRecord) -> Result<bool> {
         let mut bytes = self.bytes();
         if bytes.is_some() {
             return Ok(false);
@@ -39,12 +40,12 @@ impl SessionBackend for Slot {
         Ok(true)
     }
 
-    async fn save(&self, _id: &Id, record: &StoredRecord) -> Result<()> {
+    async fn save(&self, _key: SessionKey, record: &StoredRecord) -> Result<()> {
         *self.bytes() = Some(record.bytes.clone());
         Ok(())
     }
 
-    async fn load(&self, _id: &Id, max_bytes: usize) -> Result<LoadedRecord> {
+    async fn load(&self, _key: SessionKey, max_bytes: usize) -> Result<LoadedRecord> {
         Ok(match self.bytes().clone() {
             None => LoadedRecord::Missing,
             Some(bytes) if bytes.len() > max_bytes => LoadedRecord::Oversized,
@@ -52,7 +53,7 @@ impl SessionBackend for Slot {
         })
     }
 
-    async fn delete(&self, _id: &Id) -> Result<()> {
+    async fn delete(&self, _key: SessionKey) -> Result<()> {
         *self.bytes() = None;
         Ok(())
     }

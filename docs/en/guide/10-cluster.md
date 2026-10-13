@@ -284,7 +284,7 @@ When Session, Cache, rate limiting, authentication storage, Search or object sto
 
 ## Redis backends and cross-machine deployment
 
-To share Session, Cache and rate limiting, add `cluster-backends` to the kxed features in `Cargo.toml`, register `RedisPlugin` and set `redis.url`; the default `auto` of the three `backend` keys then selects Redis.
+To share Session, Cache and rate limiting, add `cluster-backends` to the kxed features in `Cargo.toml`, register `RedisPlugin`, set `redis.url`, and set `session.backend`, `cache.backend` and `security.rate_limit.backend` to `redis`; the default `memory` is in-process and does not change with the registered plugins.
 
 Across machines, give every process the same `KXED__FABRIC__PSK` of at least 32 bytes; a Fabric endpoint that leaves loopback without a PSK fails startup. When the bind is `0.0.0.0` or behind NAT, also set the cluster and gossip advertise addresses. Restrict cluster ports to a private network; the boundaries are in [`SECURITY.md`](../../../SECURITY.md).
 

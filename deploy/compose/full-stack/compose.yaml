@@ -37,6 +37,9 @@ services:
       KXED__FABRIC__CLUSTER__BIND: 127.0.0.1:7900
       KXED__FABRIC__GOSSIP__BIND: 127.0.0.1:7901
       KXED__FABRIC__SEEDS: ""
+      KXED__SESSION__BACKEND: redis
+      KXED__CACHE__BACKEND: redis
+      KXED__SECURITY__RATE_LIMIT__BACKEND: redis
     secrets:
       - source: database_config
         target: /etc/kxed/environments/production/database.toml

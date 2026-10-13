@@ -146,6 +146,14 @@ pub(super) const CURRENT_SECTIONS: &[(&str, &str)] = &[
         "kxed_event_handler_inflight{identity",
         "declared-names-report",
     ),
+    ("SessionPlugin::database()", "session-database-one-way"),
+    ("session-sqlite", "session-database-one-way"),
+    ("session-postgres", "session-database-one-way"),
+    ("session-mysql", "session-database-one-way"),
+    ("SessionBackendKind::Auto", "backend-explicit"),
+    ("CacheBackendKind::Auto", "backend-explicit"),
+    ("RateLimitBackendKind::Auto", "backend-explicit"),
+    ("backend = \"auto\"", "backend-explicit"),
 ];
 
 /// 散文或表格（代码块以外）提到名单里的名字时，所在小节要么就是登记的现行小节，要么链接到它。

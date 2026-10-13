@@ -2,10 +2,10 @@ use crate::{
     AuthError, AuthPlugin, AuthPrincipal, AuthSessionValidator, AuthSessions, AuthStore,
     LoginOptions, MemoryAuthStore, RevokeScope, StoredAuthSession,
 };
-use kxed_plugin_session::tower_sessions::{session::Id, session_store};
+use kxed_plugin_session::tower_sessions::session_store;
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, SessionRecords, SessionStore,
-    StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, SessionRecords,
+    SessionStore, StoredRecord,
 };
 use std::sync::{atomic::Ordering, Arc};
 
@@ -45,6 +45,7 @@ async fn logout_does_not_allow_an_in_flight_session_save_to_restore_authenticati
     assert_ne!(info.id, id.to_string());
     let stale = Session::new(Some(id), cookie_store.clone(), None);
     assert!(auth.authenticate_session(&stale).await.unwrap().is_some());
+    assert!(auth.validate_identity(&identity).await.unwrap());
     auth.logout(&session).await.unwrap();
     stale.insert("draft", "late response").await.unwrap();
     stale.save().await.unwrap();
@@ -214,25 +215,25 @@ impl SlowCookieStore {
 }
 
 impl SessionBackend for SlowCookieStore {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.inner.create(id, record).await
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
-        self.inner.save(id, record).await
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
         self.loads.fetch_add(1, Ordering::SeqCst);
         if self.stalled.load(Ordering::SeqCst) {
             std::future::pending().await
         } else {
-            self.inner.load(id, max_bytes).await
+            self.inner.load(key, max_bytes).await
         }
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        self.inner.delete(id).await
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
+        self.inner.delete(key).await
     }
 }
 

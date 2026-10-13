@@ -24,7 +24,7 @@ Task 的 Redis 存储只接受 standalone 实例，见 [Redis/Valkey Task 存储
 
 | key | default | contract |
 |---|---:|---|
-| `redis.url` | `""` | 空串表示不使用 Redis：start 与 ready 直接返回，不连接也不提供 `RedisPool`，Session、Cache 与限流的 `backend = "auto"` 据此落到进程内实现（`RedisConfig::is_configured()` 读这个判断）。非空时必须是 Fred 支持且不超过 8192 bytes 的 URL；错误按原因区分长度与字符、未知 scheme、缺 feature 与解析失败，只回显 scheme |
+| `redis.url` | `""` | 空串表示不使用 Redis：start 与 ready 直接返回，不连接也不提供 `RedisPool`（`RedisConfig::is_configured()` 读这个判断），此时显式写了 `backend = "redis"` 的 Session、Cache 与限流在预检与启动时失败。非空时必须是 Fred 支持且不超过 8192 bytes 的 URL；错误按原因区分长度与字符、未知 scheme、缺 feature 与解析失败，只回显 scheme |
 | `redis.pool_size` | `8` | `1..=256` |
 | `redis.startup_timeout` | `10s` | `1ms`..=`5m`，覆盖 TLS 根证书加载、connect 与握手 |
 | `redis.connection_timeout` | `5s` | `1ms`..=`5m` |

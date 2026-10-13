@@ -206,6 +206,17 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
         "kxed_event_handler_inflight{identity",
         "kxed_event_handler_inflight{name}",
     ),
+    (
+        "SessionPlugin::database()",
+        "SessionPlugin::new() with session.backend = database",
+    ),
+    ("session-sqlite", "session plus seaorm-sqlite"),
+    ("session-postgres", "session plus seaorm-postgres"),
+    ("session-mysql", "session plus seaorm-mysql"),
+    ("SessionBackendKind::Auto", "SessionBackendKind::Memory"),
+    ("CacheBackendKind::Auto", "CacheBackendKind::Memory"),
+    ("RateLimitBackendKind::Auto", "RateLimitBackendKind::Memory"),
+    ("backend = \"auto\"", "backend = \"redis\""),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

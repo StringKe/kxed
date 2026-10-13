@@ -6,7 +6,8 @@ use kxed_core::testing::{PluginHarness, RunningPluginHarness};
 use kxed_plugin_session::tower_sessions::session::Id;
 use kxed_plugin_session::tower_sessions::session_store::{self, Error};
 use kxed_plugin_session::{
-    LoadedRecord, MokaStore, Session, SessionBackend, SessionPlugin, SessionRecords, StoredRecord,
+    LoadedRecord, MokaStore, Session, SessionBackend, SessionKey, SessionPlugin, SessionRecords,
+    StoredRecord,
 };
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -119,26 +120,26 @@ pub(super) struct FailingDelete {
 }
 
 impl SessionBackend for FailingDelete {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.inner.create(id, record).await
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
-        self.inner.save(id, record).await
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
-        self.inner.load(id, max_bytes).await
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
         if self.down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted delete outage".to_owned()));
         }
         if self.held.load(Ordering::SeqCst) {
             return std::future::pending().await;
         }
-        self.inner.delete(id).await
+        self.inner.delete(key).await
     }
 }
 
@@ -150,23 +151,23 @@ pub(super) struct FailingSave {
 }
 
 impl SessionBackend for FailingSave {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.inner.create(id, record).await
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        self.inner.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
         if self.down.load(Ordering::SeqCst) {
             return Err(Error::Backend("scripted save outage".to_owned()));
         }
-        self.inner.save(id, record).await
+        self.inner.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
-        self.inner.load(id, max_bytes).await
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.inner.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        self.inner.delete(id).await
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
+        self.inner.delete(key).await
     }
 }
 

@@ -2,7 +2,7 @@
 
 所有目录运行 `examples/full-backend` 生成的同一个 image。`app` 是普通 backend，每个 Pod 默认同时提供公网协议、Task 和 Cron；`split` 使用配置开关把公网连接与后台执行分到 `public`、`background` Pod。业务代码、二进制、API 和 facade 完全相同。
 
-`template` 是只带 HTTP、运维端口、Task 存储与 Fabric、不带任何 plugin 取值的通用单应用基座；`full-backend` component 在它上面追加 full-backend 的具名 TCP、UDP 监听、它们的入站规则、session cookie 设置与 `security.trusted_proxy.policy`，`app` 就是 `template` 加这个 component 再加业务 TCP、UDP Service，`split` 与 `rollback/stage-app` 同样引入它。
+`template` 是只带 HTTP、运维端口、Task 存储与 Fabric、不带任何 plugin 取值的通用单应用基座；`full-backend` component 在它上面追加 full-backend 的具名 TCP、UDP 监听、它们的入站规则、session cookie 设置、`security.trusted_proxy.policy` 与三项 redis backend，`app` 就是 `template` 加这个 component 再加业务 TCP、UDP Service，`split` 与 `rollback/stage-app` 同样引入它。
 
 自有应用引用 `template`，按 [改造清单](../README.md#改造清单) 逐行改：除 image 与名字外，`template` 是 3 副本带 seeds，注册了 `SecurityPlugin` 或 `SessionPlugin` 的应用要么配好共享 Redis，要么扩充 `KXED__FABRIC__ALLOW_PROCESS_LOCAL`，否则 Pod 启动失败；注册了 `SecurityPlugin` 的应用还要在自己的 component 里写 `security.trusted_proxy.policy`，直连写 `peer`，接入自有 Ingress 或 Gateway 时写 `forwarded_headers`，`template` 与 image 都不给缺省值，漏写时 Pod 同样启动失败。
 
@@ -61,7 +61,7 @@ Secret 引用不是 optional，缺失时 Pod 不能启动；配置错误时 imag
 - Deployment 不设置 `KXED_CONFIG_DIR`，不用 `envFrom` 从 ConfigMap 或 Secret 批量引入环境变量（其中的键绕过环境变量合同），也不把卷挂到 `/etc/kxed`、`/etc/kxed/environments` 或用 subPath 挂到 production overlay 之外的 `/etc/kxed/<name>.toml`，否则基础层被整体或逐文件替换。`cargo xtask kustomize-contract` 拒绝这些写法，并要求该挂载点只来自 `kxed-resources` Secret。
 - kind runtime smoke 在 Pod 内请求 `/plugins`，断言 Set-Cookie 名是基础层的 `kxed_full_backend`。
 - 基础层的 `database.toml` 按单连接 SQLite 设置连接池，Secret 里的 `database.toml` 必须同时写出连接池字段，external 示例已经包含。
-- Secret 的 `database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥；`redis.toml` 的 `url` 非空时，session、cache 与限流的 `backend = "auto"` 都选中这个 Redis。`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）提供全集群一致的 HS256 JWT 签名密钥。
+- Secret 的 `database.toml`、`redis.toml` 与 `session.toml` 分别提供业务数据库、共享 Redis 和全集群一致的 Session cookie 密钥；`full-backend` component 与 `split` 的两个 Deployment 在 env 里把 session、cache 与限流的 backend 显式写成 `redis`，三者都用 `redis.toml` 的 `url` 指向的 Redis。`auth.toml` 的 `[jwt] secret`（即 `auth.jwt.secret`）提供全集群一致的 HS256 JWT 签名密钥。
 - Ingress 与 Route 照常发布 `/ws`、`/push`、`/broadcast`、`/jobs`、`/compute` 等路径，应用对它们要求 JWT，匿名请求得到 401，访问规则见 [full-backend 安全边界](../../examples/full-backend/README.md#安全边界)；缺少签名密钥时 Pod 拒绝启动。
 
 配置结构见 [external 示例](../../examples/full-backend/config/environments/external)；实际 URL、cookie 密钥和签名密钥由部署方提供：
@@ -235,7 +235,9 @@ KXED_RUNTIME_CONTEXT=kind-kxed-ingress-runtime \
 
 N>1 preset 显式写出的判死与接管旋钮，以及 `KXED__FABRIC__ALLOW_PROCESS_LOCAL` 的含义，见 [N>1 preset 的共同取值](../README.md#n1-preset-的共同取值)。
 
-`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`，`kxed-resources` 的 `redis.toml` 必须给出 `url`：session、cache 与限流的 `backend = "auto"` 都选中这个 Redis，session、cache 与限流计数都在共享 Redis 里，`cache` 的承认只在换成进程内 cache 的自定义镜像上生效，代价是命中率。`split` 的 background workload 挂同一个 `kxed-resources` Secret，session 与限流同样落在这个 Redis 里，因此也只写 `cache`；这个取值依赖 Secret 里的 `redis.toml`，搬到没有 Redis 的环境时与 Compose `split`、EC2 `kxed-background.env` 一样写 `cache,session,rate_limit`。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
+`app` 与 `split` 的 public workload 都是多副本同时对外服务 HTTP，进程内 session 在那里不成立，两份 manifest 因此只写 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=cache`，`kxed-resources` 的 `redis.toml` 必须给出 `url`。`full-backend` component（`app` 与 `rollback/stage-app` 经它引入）与 `split` 的两个 Deployment 把 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND` 与 `KXED__SECURITY__RATE_LIMIT__BACKEND` 写成 `redis`，session、cache 与限流计数都在共享 Redis 里；`kustomize-contract` 要求 full-backend 的每个 Deployment 都写出这三项、`template` 一项都不写。`cache` 的承认只在换成进程内 cache 的自定义镜像上生效，代价是命中率。
+
+`split` 的 background workload 挂同一个 `kxed-resources` Secret，session 与限流同样落在这个 Redis 里，因此也只写 `cache`；这个取值依赖 Secret 里的 `redis.toml`，搬到没有 Redis 的环境时删掉三项 backend，与 Compose `split`、EC2 `kxed-background.env` 一样写 `cache,session,rate_limit`。cache 的键形如 `kxed:cache:default:<generation>:*` 并带 `PX` 过期，与 session 共用该 Redis 的 `maxmemory`：`noeviction` 下写满后两者的写入都报错，`volatile-*` 策略会连同会话一起淘汰，按业务能接受的一种设置。
 
 `template` 同样是 3 副本、只写 `cache`，但它不带 full-backend 的 `redis.toml` 约定：自有应用注册了 `SecurityPlugin` 或 `SessionPlugin` 时，二选一的改法见 [改造清单](../README.md#改造清单) 的「进程内数据面」一行。
 

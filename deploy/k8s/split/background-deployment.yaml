@@ -133,8 +133,14 @@ spec:
             # 再平衡让大量实体同时冷激活并各自向全部前任扇出 release 探测，并发必须有上界。
             - name: KXED__RESIDENTS__PLACEMENT__CLAIM_CONCURRENCY
               value: "4"
-            # 与 public 同挂 kxed-resources 的 redis.toml，session 与限流的 backend = "auto" 都选中 Redis；
-            # 只有换成进程内 cache 的自定义镜像才用到这项承认。没有 Redis 的拓扑写 cache,session,rate_limit。
+            # 与 public 同挂 kxed-resources 的 redis.toml，session、cache 与限流显式写 backend = redis；
+            # 没有 Redis 的拓扑删掉这三项并写 cache,session,rate_limit。
+            - name: KXED__SESSION__BACKEND
+              value: redis
+            - name: KXED__CACHE__BACKEND
+              value: redis
+            - name: KXED__SECURITY__RATE_LIMIT__BACKEND
+              value: redis
             - name: KXED__FABRIC__ALLOW_PROCESS_LOCAL
               value: cache
             # kxed-resources Secret 整卷挂在 production 目录上，遮住了 image 里的 production/session.toml。

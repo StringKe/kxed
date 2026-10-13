@@ -23,7 +23,7 @@
 
 `auth.jwt.secret` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__AUTH__JWT__SECRET`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `auth.toml`（`[jwt] secret = ".."`）、`session.toml` 提供。
 
-`RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由 `redis.url` 决定：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 都取缺省的 `auto`，`redis.url` 为空时落到进程内实现，非空时三者都用同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`trusted_proxy.policy = "peer"` 只写在 `config/environments/local/security.toml`，本机按直连取连接对端作限流来源；local overlay 不进 image，每个部署清单按拓扑写这个键。
+`RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由配置显式选择：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 缺省是进程内实现 `memory`，external 环境 overlay 把三者都写成 `redis`，共用 `redis.url` 指向的同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`trusted_proxy.policy = "peer"` 只写在 `config/environments/local/security.toml`，本机按直连取连接对端作限流来源；local overlay 不进 image，每个部署清单按拓扑写这个键。
 
 `KXED_ENV=external` 切换到 Redis session 和外部 PostgreSQL 或 MySQL database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
 

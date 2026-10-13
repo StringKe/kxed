@@ -217,6 +217,7 @@ async fn processes_share_one_handler_counter_in_redis() {
     let boot = || {
         PluginHarness::new()
             .config_override("redis.url", url.as_str())
+            .config_override("security.rate_limit.backend", "redis")
             .config_override("security.rate_limit.redis_timeout", "2s")
             .plugin(RedisPlugin::new())
             .plugin(SecurityPlugin::new())

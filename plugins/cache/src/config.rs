@@ -26,11 +26,10 @@ pub struct CacheConfig {
     pub redis: CacheRedisConfig,
 }
 
-/// `auto` 在 `RedisPlugin` 提供了连接池（`redis.url` 非空）时选 Redis，否则选进程内 Moka。
+/// `memory`（缺省）是进程内 Moka；`redis` 要求 `RedisPlugin` 提供连接池（`redis.url` 非空），缺时预检与启动同样失败。
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CacheBackendKind {
-    Auto,
     Memory,
     Redis,
 }
@@ -56,7 +55,7 @@ impl ConfigSection for CacheConfig {
 
     fn defaults() -> Value {
         json!({
-            "backend": "auto",
+            "backend": "memory",
             "max_capacity_bytes": 67_108_864,
             "max_entries": 65_536,
             "time_to_live": "5m",

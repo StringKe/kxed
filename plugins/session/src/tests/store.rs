@@ -1,7 +1,7 @@
 use super::support::{counter, oversized_record, record, request};
 use crate::{
-    LoadedRecord, MokaStore, SessionBackend, SessionClass, SessionPlugin, SessionRecords,
-    SessionStoreHandle, StoredRecord,
+    LoadedRecord, MokaStore, SessionBackend, SessionClass, SessionKey, SessionPlugin,
+    SessionRecords, SessionStoreHandle, StoredRecord,
 };
 use axum::http::StatusCode;
 use axum::routing::get;
@@ -66,28 +66,26 @@ async fn installed_reader_observes_store_changes_expiry_and_record_limits() {
         .data
         .insert("account".to_string(), json!({"subject": "alice"}));
     store.create(&mut current).await.unwrap();
-    let id = current.id.to_string();
+    let key = SessionKey::of(&current.id);
     assert_eq!(
-        reader.read(&id, "account").await.unwrap(),
+        reader.read(key, "account").await.unwrap(),
         Some(json!({"subject": "alice"}))
     );
-    assert_eq!(reader.read(&id, "missing").await.unwrap(), None);
-    assert_eq!(
-        reader.read("not-a-session-id", "account").await.unwrap(),
-        None
-    );
+    assert_eq!(reader.read(key, "missing").await.unwrap(), None);
+    let other = SessionKey::of(&Id::default());
+    assert_eq!(reader.read(other, "account").await.unwrap(), None);
     store.delete(&current.id).await.unwrap();
-    assert_eq!(reader.read(&id, "account").await.unwrap(), None);
+    assert_eq!(reader.read(key, "account").await.unwrap(), None);
 
     current.expiry_date = OffsetDateTime::now_utc() - time::Duration::seconds(1);
     store.save(&current).await.unwrap();
-    assert_eq!(reader.read(&id, "account").await.unwrap(), None);
+    assert_eq!(reader.read(key, "account").await.unwrap(), None);
     current.expiry_date = OffsetDateTime::now_utc() + time::Duration::minutes(1);
     current
         .data
         .insert("oversized".to_string(), json!("x".repeat(512)));
     store.save(&current).await.unwrap();
-    assert_eq!(reader.read(&id, "account").await.unwrap(), None);
+    assert_eq!(reader.read(key, "account").await.unwrap(), None);
     assert!(store.load(&current.id).await.unwrap().is_none());
     running.shutdown().await.unwrap();
 }
@@ -98,7 +96,7 @@ async fn plant_undecodable(backend: &MokaStore, id: &Id) {
         expiry: OffsetDateTime::now_utc() + time::Duration::minutes(1),
         class: SessionClass::Anonymous,
     };
-    backend.save(id, &stored).await.unwrap();
+    backend.save(SessionKey::of(id), &stored).await.unwrap();
 }
 
 #[tokio::test]
@@ -109,7 +107,7 @@ async fn an_undecodable_record_is_deleted_and_loads_as_absent() {
     plant_undecodable(&backend, &id).await;
     assert!(store.load(&id).await.unwrap().is_none());
     assert!(matches!(
-        backend.load(&id, 16_384).await.unwrap(),
+        backend.load(SessionKey::of(&id), 16_384).await.unwrap(),
         LoadedRecord::Missing
     ));
 }
@@ -147,20 +145,20 @@ async fn a_cookie_pointing_at_an_undecodable_record_is_replaced_instead_of_faili
 struct NonCloneBackend(MokaStore);
 
 impl SessionBackend for NonCloneBackend {
-    async fn create(&self, id: &Id, record: &StoredRecord) -> session_store::Result<bool> {
-        self.0.create(id, record).await
+    async fn create(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<bool> {
+        self.0.create(key, record).await
     }
 
-    async fn save(&self, id: &Id, record: &StoredRecord) -> session_store::Result<()> {
-        self.0.save(id, record).await
+    async fn save(&self, key: SessionKey, record: &StoredRecord) -> session_store::Result<()> {
+        self.0.save(key, record).await
     }
 
-    async fn load(&self, id: &Id, max_bytes: usize) -> session_store::Result<LoadedRecord> {
-        self.0.load(id, max_bytes).await
+    async fn load(&self, key: SessionKey, max_bytes: usize) -> session_store::Result<LoadedRecord> {
+        self.0.load(key, max_bytes).await
     }
 
-    async fn delete(&self, id: &Id) -> session_store::Result<()> {
-        self.0.delete(id).await
+    async fn delete(&self, key: SessionKey) -> session_store::Result<()> {
+        self.0.delete(key).await
     }
 }
 

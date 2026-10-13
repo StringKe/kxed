@@ -4,6 +4,8 @@ mod bounded;
 mod config;
 mod cookie;
 mod csrf;
+#[cfg(feature = "storage-sqlite")]
+mod database;
 mod http;
 mod limits;
 mod metrics;

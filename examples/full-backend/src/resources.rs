@@ -18,7 +18,7 @@ pub(super) struct ResourceStatus {
     redis: &'static str,
 }
 
-/// RedisPlugin 总是注册：`redis.url` 为空时不提供连接池，Cache、Session 与限流的 `backend = "auto"` 落到进程内实现。
+/// RedisPlugin 总是注册：`redis.url` 为空时不提供连接池；Cache、Session 与限流在 external 环境 overlay 里显式写 `backend = "redis"`，其余环境用缺省的进程内实现。
 pub(super) fn install(app: App) -> App {
     app.routes(|router| {
         router.route("/plugins", get(status));

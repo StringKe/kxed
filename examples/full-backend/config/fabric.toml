@@ -1,6 +1,6 @@
 cluster_id = "kxed-full-backend"
 seeds = []
-# 未配置 redis.url 时限流按进程计数，示例在集群中承认这一点，整体上限是配置值乘以进程数。
+# 缺省的限流按进程计数，示例在集群中承认这一点，整体上限是配置值乘以进程数。
 allow_process_local = ["rate_limit"]
 
 [cluster]

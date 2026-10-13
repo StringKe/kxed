@@ -13,6 +13,7 @@ mod csrf;
 mod error;
 mod failure;
 mod handle;
+mod key;
 mod layer;
 mod memory;
 mod metrics;
@@ -38,6 +39,7 @@ pub use csrf::{
 };
 pub use error::SessionError;
 pub use handle::Session;
+pub use key::{ParseSessionKeyError, SessionKey};
 pub use memory::MokaStore;
 pub use metrics::SessionMetrics;
 pub use plugin::{SessionCapability, SessionPlugin};

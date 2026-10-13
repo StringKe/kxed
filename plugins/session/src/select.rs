@@ -2,7 +2,7 @@ use crate::layer::{build_transform, InstalledStore};
 use crate::{SessionBackendKind, SessionConfig, SessionStoreLocality};
 use kxed_core::plugin::{PluginError, PluginResult, PluginRun, ProcessLocalProbe};
 
-/// `SessionPlugin::new()` 按 `session.backend` 与已注册的 `RedisPlugin`、`SeaOrmPlugin` 选出的后端。
+/// `SessionPlugin::new()` 按 `session.backend` 选出的后端；作用域在选中后按依赖的配置判定。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Choice {
     Memory,
@@ -25,8 +25,6 @@ impl Choice {
 pub(crate) fn choose(probe: &ProcessLocalProbe, kind: SessionBackendKind) -> PluginResult<Choice> {
     match kind {
         SessionBackendKind::Memory => Ok(Choice::Memory),
-        SessionBackendKind::Auto if pool_provided(probe)? => Ok(Choice::Redis),
-        SessionBackendKind::Auto => Ok(Choice::Memory),
         SessionBackendKind::Redis if pool_provided(probe)? => Ok(Choice::Redis),
         SessionBackendKind::Redis => Err(redis_missing()),
         SessionBackendKind::Database => database_locality(probe).map(Choice::Database),
@@ -59,6 +57,25 @@ pub(crate) fn database_locality(probe: &ProcessLocalProbe) -> PluginResult<Sessi
 #[cfg(not(feature = "storage-sql"))]
 fn database_locality(_: &ProcessLocalProbe) -> PluginResult<SessionStoreLocality> {
     Err(database_missing())
+}
+
+/// 组合 plugin 内嵌的数据库 store 固定存进 `SeaOrmPlugin` 的库，`session.backend` 只能不写或写 `database`。
+#[cfg(feature = "storage-sql")]
+pub(crate) fn check_embedded_database(
+    probe: &ProcessLocalProbe,
+    kind: SessionBackendKind,
+) -> PluginResult {
+    if probe.configured("session.backend")? && kind != SessionBackendKind::Database {
+        return Err(PluginError::message(
+            "this plugin keeps sessions in the SeaOrmPlugin database, so session.backend must be left unset or set to \"database\"",
+        ));
+    }
+    if !probe.registered::<kxed_plugin_seaorm::SeaOrmPlugin>() {
+        return Err(PluginError::message(
+            "the embedded database session store requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url",
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) async fn install(
@@ -115,9 +132,9 @@ fn redis_missing() -> PluginError {
 
 fn database_missing() -> PluginError {
     PluginError::message(if cfg!(feature = "storage-sql") {
-        "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin and set database.url; through kxed this needs any `seaorm-*` feature, because `session-sqlite`, `session-postgres` and `session-mysql` alone do not export kxed::plugins::seaorm"
+        "session.backend = \"database\" requires SeaOrmPlugin: register SeaOrmPlugin (kxed::plugins::seaorm) and set database.url"
     } else {
-        "session.backend = \"database\" requires SeaOrmPlugin: enable any kxed `seaorm-*` feature (kxed-plugin-session feature `storage-sqlite`, `storage-postgres` or `storage-mysql`) and register SeaOrmPlugin"
+        "session.backend = \"database\" requires the kxed feature `session` together with any `seaorm-*` feature (kxed-plugin-session feature `storage-sqlite`, `storage-postgres` or `storage-mysql`) and a registered SeaOrmPlugin"
     })
 }
 
