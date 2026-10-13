@@ -22,7 +22,7 @@ fn builtin() -> &'static Catalog {
     })
 }
 
-/// `Valid<..>` 的字段文案按请求协商出的语言查 `validation-<rule>`；应用目录与内置目录都没有这个 key 时保留 garde 的英文原文。
+/// `Valid<..>` 的字段文案按请求协商出的语言查 `validation-<rule>--<field>` 与 `validation-<rule>`；都没有时保留 garde 的英文原文。
 pub(crate) fn validation_messages(i18n: Arc<I18n>) -> ValidationMessages {
     builtin();
     ValidationMessages::new(move |headers, violations| {
@@ -45,27 +45,70 @@ fn localized(locale: &RequestLocale, violation: &FieldViolation) -> Option<Strin
     } else {
         validation_message_key(violation.rule())
     };
+    let field = field_key(violation.field());
+    let field_specific = (!field.is_empty()).then(|| format!("{key}--{field}"));
     let mut args: Vec<(&str, MessageArg)> = violation
         .params()
-        .map(|(name, value)| (name, argument(value)))
+        .map(|(name, value)| match name {
+            "other" => (name, display_name(locale, value)),
+            _ => (name, argument(value)),
+        })
         .collect();
-    args.push(("field", MessageArg::from(violation.field())));
+    args.push(("field", display_name(locale, violation.field())));
     let i18n = locale.i18n();
     let english = Locale::en();
     let mut tried: Vec<&Locale> = Vec::with_capacity(3);
-    // 逐语言先查应用再查内置：应用只覆盖了英文时，中文请求仍得到内置中文而不是应用的英文。
+    // 逐语言依次查应用的字段级、应用的规则级、内置的规则级：应用只覆盖了英文时，中文请求仍得到内置中文。
     for candidate in [locale.locale(), i18n.default_locale(), &english] {
         if tried.contains(&candidate) {
             continue;
         }
         tried.push(candidate);
-        for catalog in [i18n.catalog(), builtin()] {
-            if let Some(text) = catalog.lookup_exact(candidate, &key, &args) {
+        let lookups = field_specific
+            .iter()
+            .map(|specific| (i18n.catalog(), specific))
+            .chain([(i18n.catalog(), &key), (builtin(), &key)]);
+        for (catalog, key) in lookups {
+            if let Some(text) = catalog.lookup_exact(candidate, key, &args) {
                 return Some(text);
             }
         }
     }
     None
+}
+
+/// 应用目录的 `field-<field>` 是字段显示名，没有时用原始字段路径。
+fn display_name(locale: &RequestLocale, field: &str) -> MessageArg {
+    let name = field_key(field);
+    if name.is_empty() {
+        return MessageArg::from(field);
+    }
+    let label = locale
+        .i18n()
+        .lookup(locale.locale(), &format!("field-{name}"), &[]);
+    MessageArg::from(label.unwrap_or_else(|| field.to_owned()))
+}
+
+/// 字段路径规整成 Fluent key 片段：`.` 换成 `-`，`[0]`、`[key]` 这类元素下标去掉，同一列表的所有元素共用一个 key，例如 `items[0].name` -> `items-name`。
+fn field_key(path: &str) -> String {
+    let mut names = String::with_capacity(path.len());
+    let mut in_index = false;
+    for symbol in path.chars() {
+        match symbol {
+            '[' => {
+                in_index = true;
+                names.push('.');
+            }
+            ']' => in_index = false,
+            _ if in_index => {}
+            other => names.push(other),
+        }
+    }
+    names
+        .split('.')
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>()
+        .join("-")
 }
 
 /// 自定义校验返回 `coupon-reserved` 这类小写 id 时才当作 key 查目录，英文句子原样保留。

@@ -276,7 +276,7 @@ A missing key falls back to the default language and then to `en`; when none has
 
 When the user switches languages in the interface, write the `kxed_locale` cookie with `RequestLocale::switch_cookie`; the complete example is `POST /locale` in [examples/http-features](../../../examples/http-features/README.md), and the configuration keys are in [`plugins/i18n/README.md`](../../../plugins/i18n/README.md).
 
-With `validate` also enabled, the field errors of `Valid<..>` are rendered from `validation-<rule>` in the negotiated language (the underscores of the rule code become hyphens, for example `validation-length-min`), see [HTTP routes](02-http.md#routes-and-errors) and [validation messages](../../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../../LIVECELL.md#界面语言).
+With `validate` also enabled, the field errors of `Valid<..>` are rendered in the negotiated language: the field-specific `validation-<rule>--<field>` is tried first, then `validation-<rule>` (the underscores of the rule code become hyphens, for example `validation-length-min`); `$field` first looks up the display name `field-<field>`, for example `field-email = Email`. See [HTTP routes](02-http.md#routes-and-errors) and [validation messages](../../../plugins/i18n/README.md#校验文案). Livecell pages use the same negotiation and fallback rules, see [`LIVECELL.md`](../../LIVECELL.md#界面语言).
 
 ## Server-side templates
 

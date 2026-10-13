@@ -92,7 +92,7 @@ kxed 不是以下产品：
 i18n 一行里错误响应与校验文案的本地化：
 
 - 错误响应按顶层 `error` code（`validation_failed`、`invalid_json` 等稳定机器码）在客户端或 handler 里映射成本地化文案，不按 message 原文翻译。
-- 选入 `validate` 时 `Valid<..>` 的字段文案按同一协商查 Fluent key `validation-<rule>`（规则 code 的下划线换成连字符，例如 `validation-length-min`），约定见 [plugins/i18n 的校验文案](../plugins/i18n/README.md#校验文案)。
+- 选入 `validate` 时 `Valid<..>` 的字段文案按同一协商逐语言依次查 Fluent key `validation-<rule>--<field>` 与 `validation-<rule>`（规则 code 的下划线换成连字符，例如 `validation-length-min`；字段路径的 `.` 换成 `-`、下标去掉，例如 `items[0].name` -> `items-name`），`$field` 与 `$other` 先查 `field-<field>` 显示名，约定见 [plugins/i18n 的校验文案](../plugins/i18n/README.md#校验文案)。
 
 下列事项也不在当前范围：
 

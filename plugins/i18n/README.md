@@ -71,7 +71,7 @@ room-not-found = 房间 { $room } 不存在
 
 `I18nPlugin` 在 start 时还提供 `kxed_core::ValidationMessages`：`Valid<Json<T>>`、`Valid<Form<T>>`、`Valid<Query<T>>`（facade feature `validate`）与 `Multipart::next_part` 的文件类型拒绝（feature `multipart`）返回 422 前按本次请求协商出的语言改写每条字段错误的文案，协商规则与 `RequestLocale` 相同。响应体的 `error`、`violations[].rule` 与 `violations[].params` 不随语言变化，客户端按它们判断；`fields` 与 `violations[].message` 是本地化文案。
 
-Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则参数按同名 Fluent 参数传入，纯数字参数按数字传入，可以参与复数选择；另有 `$field` 是字段路径，例如 `items[0].name`。
+Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则参数按同名 Fluent 参数传入，纯数字参数按数字传入，可以参与复数选择；另有 `$field` 是字段显示名，见下文「字段显示名与字段级文案」。
 
 | 规则 | 规则 code | Fluent key | 参数 |
 | --- | --- | --- | --- |
@@ -80,7 +80,7 @@ Fluent key 是 `validation-` 加规则 code，下划线换成连字符；规则�
 | `pattern`、`contains`、`prefix`、`suffix` | 同名 | `validation-pattern` 等 | `$pattern` |
 | `email`、`url`、`credit_card`、`phone_number` | 同名 | `validation-email`、`validation-url`、`validation-credit-card`、`validation-phone-number` | `$reason`，garde 失败原因的 snake_case，例如 `missing_at` |
 | `ip` | `ip` | `validation-ip` | `$kind`：`IP`、`IPv4` 或 `IPv6` |
-| `matches` | `matches` | `validation-matches` | `$other`，另一个字段名 |
+| `matches` | `matches` | `validation-matches` | `$other`，另一个字段的显示名 |
 | `ascii`、`alphanumeric`、`required` | 同名 | `validation-ascii` 等 | 无 |
 | `FileRule::mime` 白名单 | `file_type` | `validation-file-type` | `$mime` 判定出的类型，`$allowed` 逗号分隔的白名单 |
 | `#[garde(custom(..))]` | `custom` | `validation-` 加校验函数返回的文案，例如返回 `coupon-reserved` 时查 `validation-coupon-reserved` | 只有 `$field` |
@@ -92,6 +92,21 @@ validation-length-min = { $field } 请至少输入 { $min } 个字符
 validation-coupon-reserved = { $field } 已被占用
 ```
 
-查找按协商出的语言、默认语言、`en` 的顺序逐个语言进行，每种语言先查应用目录再查内置文案，所以只在 `en` 下改写的 key 不会挡住中文请求的内置中文。都查不到时保留 garde 的英文原文，不计入 `kxed_i18n_missing_total`。自定义校验函数返回只含小写字母、数字、`-` 与 `_` 的 id 时才按 key 查找，返回英文句子时原样输出。
+### 字段显示名与字段级文案
+
+`$field` 与 `matches` 的 `$other` 先查应用目录的 `field-<字段>`，查到就用它作显示名，查不到用原始字段路径。只想改某一个字段的整句文案时写 `validation-<规则>--<字段>`，它优先于同一语言的 `validation-<规则>`；自定义校验同样适用，例如 `validation-coupon-reserved--coupon`。
+
+key 里的字段由字段路径规整得到：`.` 换成 `-`，`[0]`、`[key]` 这类元素下标去掉，下划线与大小写保持原样。同一列表的所有元素共用一个 key，例如 `items[0].name` 与 `items[12].name` 都查 `field-items-name`；路径为空的整体校验失败不查字段级 key。响应体的 `violations[].field` 与 `violations[].params` 仍是原始路径与原始字段名。
+
+```text
+field-email = 邮箱
+field-password_confirmation = 确认密码
+field-items-name = 商品名称
+validation-required--items-name = 每个商品都要填写{ $field }
+```
+
+### 查找顺序
+
+查找按协商出的语言、默认语言、`en` 的顺序逐个语言进行，每种语言依次查应用目录的 `validation-<规则>--<字段>`、应用目录的 `validation-<规则>`、内置文案的 `validation-<规则>`，所以只在 `en` 下改写的 key 不会挡住中文请求的内置中文。显示名 `field-<字段>` 只在应用目录里按同一语言顺序查。都查不到时保留 garde 的英文原文，不计入 `kxed_i18n_missing_total`。自定义校验函数返回只含小写字母、数字、`-` 与 `_` 的 id 时才按 key 查找，返回英文句子时原样输出。
 
 完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `GET /greeting`、`POST /locale` 与 `POST /signup`。

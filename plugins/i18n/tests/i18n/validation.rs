@@ -142,6 +142,105 @@ async fn built_in_messages_cover_rules_the_application_does_not_translate() {
     running.shutdown().await.unwrap();
 }
 
+const LABELED_EN: &str = "greeting = Hello
+validation-length-min--username = Pick a username of at least { $min } characters
+";
+
+const LABELED_ZH: &str = "greeting = 你好
+field-username = 用户名
+field-contact = 联系邮箱
+field-password = 密码
+field-password_confirmation = 确认密码
+field-items-name = 商品名称
+validation-email = { $field } 格式不对
+validation-email--contact = 请填写工作邮箱
+validation-required--items-name = 每个商品都要填写{ $field }
+";
+
+/// `field-<field>` 替换 `$field` 与 `$other`，`validation-<rule>--<field>` 优先于规则级 key，字段路径里的 `.` 换成 `-`、下标去掉。
+#[tokio::test]
+async fn field_labels_and_field_specific_messages_follow_the_negotiated_locale() {
+    let fixture = Fixture::new(&[("en", LABELED_EN), ("zh-CN", LABELED_ZH)]);
+    let mut running = fixture
+        .harness()
+        .plugin(I18nPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let messages = running.require_state::<ValidationMessages>().unwrap();
+    let email = |field: &str| {
+        FieldViolation::new(field, "email", vec![("reason", "missing_at".into())], "bad")
+    };
+    let required = |field: &str| FieldViolation::new(field, "required", Vec::new(), "not set");
+    let violations = || {
+        vec![
+            length_min("3"),
+            email("contact"),
+            email("backup_email"),
+            FieldViolation::new(
+                "password_confirmation",
+                "matches",
+                vec![("other", "password".into())],
+                "does not match",
+            ),
+            required("items[0].name"),
+            required("items[12].name"),
+            required("title"),
+        ]
+    };
+
+    let mut chinese = violations();
+    messages.rewrite(&headers(&[(ACCEPT_LANGUAGE, "zh-CN")]), &mut chinese);
+    let texts: Vec<_> = chinese.iter().map(FieldViolation::message).collect();
+    assert_eq!(
+        texts,
+        [
+            "用户名 至少 3 个字符",
+            "请填写工作邮箱",
+            "backup_email 格式不对",
+            "确认密码 必须与 密码 一致",
+            "每个商品都要填写商品名称",
+            "每个商品都要填写商品名称",
+            "title 不能为空",
+        ],
+        "an English-only field override leaves the built-in Chinese; the field key beats the rule key; labels replace $field and $other; every list element shares one key"
+    );
+    assert_eq!(
+        chinese[3].to_json()["params"]["other"],
+        "password",
+        "params keep the raw field name"
+    );
+    assert_eq!(
+        chinese[4].field(),
+        "items[0].name",
+        "the reported path stays raw"
+    );
+
+    let mut english = violations();
+    messages.rewrite(&headers(&[(ACCEPT_LANGUAGE, "en")]), &mut english);
+    let texts: Vec<_> = english.iter().map(FieldViolation::message).collect();
+    assert_eq!(
+        texts,
+        [
+            "Pick a username of at least 3 characters",
+            "contact is not a valid email address",
+            "backup_email is not a valid email address",
+            "password_confirmation must match password",
+            "items[0].name is required",
+            "items[12].name is required",
+            "title is required",
+        ],
+        "a locale without labels keeps the raw field path"
+    );
+
+    let i18n = running.require_state::<I18n>().unwrap();
+    assert!(
+        i18n.catalog().missing_total().is_empty(),
+        "labels are optional keys and never count as missing"
+    );
+    running.shutdown().await.unwrap();
+}
+
 /// 没装 `I18nPlugin` 时 AppState 里没有改写器，`Valid<..>` 保持 garde 的英文原文。
 #[tokio::test]
 async fn without_the_plugin_no_validation_messages_are_installed() {

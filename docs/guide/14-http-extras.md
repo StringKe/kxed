@@ -276,7 +276,7 @@ handler 参数 `RequestLocale` 按 `kxed_locale` cookie、`Accept-Language` 的�
 
 用户在界面上切换语言时用 `RequestLocale::switch_cookie` 写 `kxed_locale` cookie，完整示例见 [examples/http-features](../../examples/http-features/README.md) 的 `POST /locale`，配置键见 [`plugins/i18n/README.md`](../../plugins/i18n/README.md)。
 
-同时打开 `validate` 时，`Valid<..>` 的字段错误也按协商出的语言查 `validation-<rule>` 渲染（规则 code 的下划线换成连字符，例如 `validation-length-min`），见 [HTTP 路由](02-http.md#路由与错误写法)与 [校验文案](../../plugins/i18n/README.md#校验文案)。Livecell 页面用同一套协商与回退规则，见 [`LIVECELL.md`](../LIVECELL.md#界面语言)。
+同时打开 `validate` 时，`Valid<..>` 的字段错误也按协商出的语言渲染：先查字段级 `validation-<rule>--<field>`，再查 `validation-<rule>`（规则 code 的下划线换成连字符，例如 `validation-length-min`）；`$field` 先查 `field-<field>` 显示名，例如 `field-email = 邮箱`。见 [HTTP 路由](02-http.md#路由与错误写法)与 [校验文案](../../plugins/i18n/README.md#校验文案)。Livecell 页面用同一套协商与回退规则，见 [`LIVECELL.md`](../LIVECELL.md#界面语言)。
 
 ## 服务端模板
 

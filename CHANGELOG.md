@@ -237,6 +237,7 @@
 
 ### 新增
 
+- 校验文案按字段覆盖与字段显示名：`I18nPlugin` 改写 `Valid<..>` 的字段文案时，每种候选语言依次查应用目录的 `validation-<rule>--<field>`、应用目录的 `validation-<rule>`、内置的 `validation-<rule>`；`$field` 与 `matches` 的 `$other` 先查应用目录的 `field-<field>` 显示名，查不到用原始字段路径。字段路径规整为 key 时 `.` 换成 `-`、`[0]`、`[key]` 下标去掉（`items[0].name` -> `items-name`）。响应体的 `violations[].field` 与 `params` 不变。见 [校验文案](plugins/i18n/README.md#校验文案)。
 - 应用级加解密与签名：`ctx.crypto()`（AES-256-GCM）、`ctx.signer()`（`sign_url`、`sign_token`、`verify_token`）、路由 layer `require_signature()`、handler 参数 `Cookies`（signed 与 private 变体），密钥来自 `app.key`，轮换用 `app.previous_keys`，绝对地址按 `app.url`；prelude 新增 `Cookie`、`Cookies`、`require_signature`；fuzz target `app_signed_token`。见 [SPEC 加密与签名](docs/SPEC.md#加密与签名)。
 - 错误上报：`App::report_errors`、`dont_report`、`report_sample` 与 `kxed::report::{ErrorReporter, ErrorEvent, ErrorSource}`，HTTP 5xx、被兜住的 panic、Task 失败结算（`failed`、`dead`、`lost`）与 Event 订阅者失败经有界队列在专用线程上上报，队列写满时丢弃并计入 `kxed_error_report_dropped_total`；prelude 新增 `ErrorEvent`、`ErrorReporter`。见 [进程缺省行为](docs/CONFIGURATION.md#进程缺省行为)。
 - `RateLimiter` 增加 `peek`（只查不扣）、`hit(quota, key, cost)`（扣 cost 次，放不下时整笔不扣）与 `clear`（立即回到满额）及返回类型 `RateStatus`（`remaining`、`retry_after`、`ensure_remaining`），登录失败可按「先 peek，失败 hit，成功 clear」计数；`RateLimitError::Unavailable` 转成的 503 带 `Retry-After: 1`，与 HTTP 层一致。见 [Security README](plugins/security/README.md#handler-内按主体限流)。
