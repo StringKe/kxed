@@ -1,5 +1,6 @@
 use crate::prelude::*;
-use crate::testing::{config, TestApp};
+use crate::testing::{config, TestApp, EVENT_LIMIT};
+use std::time::Duration;
 
 #[derive(Serialize, Deserialize, Debug, PartialEq)]
 struct Ship {
@@ -99,4 +100,91 @@ async fn submissions_are_recorded_when_execution_is_disabled() {
     let ships = app.submitted::<Ship>();
     app.shutdown().await.unwrap();
     assert_eq!(ships, [Ship { order: 7 }]);
+}
+
+/// 这里不注册 `SeaOrmPlugin`，没有业务库可沿用，Task 存储显式指向测试直接开事务的同一个文件。
+struct WithinApp {
+    app: TestApp,
+    connection: sea_orm::DatabaseConnection,
+    _directory: tempfile::TempDir,
+}
+
+impl WithinApp {
+    async fn start() -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("tasks.sqlite");
+        let url = format!("sqlite://{}?mode=rwc", file.display());
+        let loader = config()
+            .with_override("tasks.storage.url", url.as_str())
+            .unwrap();
+        let app = TestApp::start(app().config(loader)).await.unwrap();
+        let connection = sea_orm::Database::connect(url.as_str()).await.unwrap();
+        Self {
+            app,
+            connection,
+            _directory: directory,
+        }
+    }
+
+    async fn ship(&self, order: u64, commit: bool) {
+        let transaction = self.connection.begin_write().await.unwrap();
+        let ctx = self.app.app();
+        ctx.submit(Ship { order })
+            .within(&transaction)
+            .await
+            .unwrap();
+        ctx.emit(Shipped { order })
+            .within(&transaction)
+            .await
+            .unwrap();
+        if commit {
+            transaction.commit().await.unwrap();
+        } else {
+            transaction.rollback().await.unwrap();
+        }
+    }
+
+    /// 等到 `order` 的提交与发布都进记录，返回此刻的全部记录。
+    async fn recorded_through(&self, order: u64) -> (Vec<Ship>, Vec<Shipped>) {
+        tokio::time::timeout(EVENT_LIMIT, async {
+            loop {
+                let ships = self.app.submitted::<Ship>();
+                let shipped = self.app.emitted::<Shipped>();
+                let has = ships.contains(&Ship { order }) && shipped.contains(&Shipped { order });
+                if has {
+                    return (ships, shipped);
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("the committed submission and event are recorded")
+    }
+}
+
+/// `.within(..)` 的提交与发布在事务提交、本进程领取之后进记录，各一条。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_committed_within_is_recorded_once() {
+    let within = WithinApp::start().await;
+    within.ship(3, true).await;
+    let recorded = within.recorded_through(3).await;
+    within.app.shutdown().await.unwrap();
+    assert_eq!(
+        recorded,
+        (vec![Ship { order: 3 }], vec![Shipped { order: 3 }])
+    );
+}
+
+/// 回滚的 `.within(..)` 不进记录：之后提交的那次已经出现，说明回滚的那次早已轮到却不存在。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_rolled_back_within_is_never_recorded() {
+    let within = WithinApp::start().await;
+    within.ship(4, false).await;
+    within.ship(5, true).await;
+    let recorded = within.recorded_through(5).await;
+    within.app.shutdown().await.unwrap();
+    assert_eq!(
+        recorded,
+        (vec![Ship { order: 5 }], vec![Shipped { order: 5 }])
+    );
 }

@@ -69,13 +69,14 @@ impl TestApp {
     }
 
     /// `start` 返回之后本进程准入成功的 `T` 输入，按提交顺序；Task 照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。
-    /// 被拒的提交（例如超过 `max_input`）与 `TestCluster` 子进程里的提交不在内；`.within(..)` 的提交写入事务时即记录，回滚不撤销。
+    /// 被拒的提交（例如超过 `max_input`）与 `TestCluster` 子进程里的提交不在内。`.within(..)` 的提交在事务提交、本进程领取时才出现，
+    /// 按领取顺序排，带 `.after`/`.at` 的到期领取后才出现；回滚的与关掉 `tasks.execution.enabled` 时都不出现。
     pub fn submitted<T: kxed_task::TaskSpec>(&self) -> Vec<T> {
         self.record.submitted::<T>()
     }
 
     /// `start` 返回之后本进程经 `ctx.emit(..)` 发布成功的 `E`，按发布顺序；被拒的发布不在内。
-    /// 带 `.within(..)` 的发布在事务提交、投递 Task 执行之后才出现。
+    /// 带 `.within(..)` 的发布在事务提交、本进程执行提交后派发之后才出现，回滚的不出现。
     pub fn emitted<E: kxed_event::Event + serde::de::DeserializeOwned>(&self) -> Vec<E> {
         self.record.emitted::<E>()
     }

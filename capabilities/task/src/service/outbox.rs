@@ -61,7 +61,7 @@ impl TaskService {
         // 调用方提交前领取读不到这条记录；提前唤醒只多一次空领取，提交后的到期仍由轮询兜底。
         durable.signals.admitted_due(T::MODE, due);
         #[cfg(feature = "testing")]
-        crate::testing::submitted(T::NAME, &recorded);
+        crate::testing::submitted_within(id, T::NAME, &recorded);
         Ok(self.stored_handle(id))
     }
 }

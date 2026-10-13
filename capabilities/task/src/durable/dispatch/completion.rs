@@ -71,6 +71,8 @@ impl Dispatcher {
         }
         for record in records {
             let (id, lease) = (record.admission.id, record.lease);
+            #[cfg(feature = "testing")]
+            crate::testing::claimed(id);
             self.held.hold(lease);
             let task = job::run(
                 self.shared.clone(),
