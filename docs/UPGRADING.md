@@ -5329,7 +5329,7 @@ Ok((SeaOrmPlugin::from_connection(database),))
 
 ## multipart-next-file
 
-引入提交：Unreleased
+引入提交：`1c794d75`（2026-10-13）
 
 `kxed::http::extract::Multipart`（`kxed_core::Multipart`）不再是公开字段的元组结构，内部记录已读 part 个数供 `next_part(&FileRule)` 检查 `max_fields`。经 extractor 取得、经 `Deref` 调 `next_field`、`chunk` 的写法不变；用 `Multipart(inner)` 构造或 `let Multipart(inner) = form` 解构的代码不再编译。
 
@@ -5341,7 +5341,7 @@ rg -n 'Multipart\(' -g '*.rs'
 
 ## app-err-violations
 
-引入提交：Unreleased
+引入提交：`8f534737`（2026-10-13）
 
 `AppErr` 新增 `with_violation(FieldViolation)` 与 `violations()`，带规则 code 的字段错误随 `AppErr` 一起走：`Valid<..>` 的 `ValidationRejection` 经 `?` 转成 `AppErr` 后响应体仍有 `violations`，`validation_error(report)` 与 multipart 类型拒绝也带 `violations`，422 `validation_failed` 只有一种响应体。
 
@@ -5370,7 +5370,7 @@ rg -n 'FieldViolation|\.params\(\)|HELLO_VERSION' -g '*.rs'
 
 ## livecell-upload-detected-type
 
-引入提交：Unreleased
+引入提交：`8f534737`（2026-10-13）
 
 `kxed-plugin-livecell` 读完上传字节后按内容前 8 KiB 判定类型（`kxed_core::detect_mime`，与 `Multipart::next_part` 同一判定），交给 `UploadHandler` 的 `UploadRequest::content_type` 是判定值，不再是浏览器申报的 `X-Kxed-Upload-Type`。CSV、JSON、SVG 判为 `text/plain`，HTML 判为 `text/html`，认不出的二进制判为 `application/octet-stream`。`ObjectStoreUploads` 存下的类型与上传响应里的 `UploadedFile.content_type` 随之变化。
 
@@ -5382,7 +5382,7 @@ rg -n 'content_type' -g '*.rs'
 
 ## channel-rules
 
-引入提交：Unreleased
+引入提交：`472ddc52`（2026-10-13）、`18a5e40c`（2026-10-13）、`63684065`（2026-10-13）
 
 topic 订阅改为按 `App::channel` 的频道规则授权，没有规则匹配的 topic 拒绝。Presence 控制帧新增 `Disconnect` 变体，Fabric `HELLO_VERSION` 由 13 升到 14，版本 13 与 14 的进程建不成 Fabric session，N>1 必须整批替换 binary。`472ddc52` 到抬升版本之前的 binary 已经带 `Disconnect` 却仍自称 13，与更早的 13 互相握手成功但旧进程解不开这一帧，这两段 rev 之间同样只能整批替换。
 
@@ -5406,7 +5406,7 @@ rg -n 'Sse::from_topic|\.broadcast\(' -g '*.rs'
 
 ## logging-layer
 
-引入提交：Unreleased
+引入提交：`5bc8e572`（2026-10-13）
 
 `kxed::logging::Logging` 持有应用经 `Logging::layer` 追加的 tracing Layer，Layer 不能复制，`Logging` 因此不再实现 `Clone`。`App::logging(..)` 的写法不变。
 
@@ -5418,7 +5418,7 @@ rg -n 'Logging::' -g '*.rs'
 
 ## app-namespace
 
-引入提交：Unreleased
+引入提交：`c62bb314`（2026-10-13）、`14efd99a`（2026-10-13）
 
 框架认领配置 namespace `app`，键是 `app.key`、`app.previous_keys` 与 `app.url`（见 [配置键](CONFIGURATION.md#配置键)）。应用自己名为 `AppConfig`、没写 `#[config(namespace = ..)]` 的 section 按名字推导出同一个 namespace，启动与 `config check` 都失败，错误是 `config namespace app is declared by both <类型> and <类型>`。任何两个类型认领同一个 namespace 都按这条判定，不再由先读到的一方占住、另一方到运行时才报 `NamespaceOwner`。
 
