@@ -143,7 +143,7 @@ Two lines are expected back; `seq` is the message count of the room after the wr
 
 ```text output
 joined lobby
-{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello","seq":1}}
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello","seq":1},"topic":"room:lobby"}
 ```
 
 ```bash exec

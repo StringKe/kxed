@@ -116,7 +116,7 @@ websocat ws://127.0.0.1:8080/ws
 
 ```text output
 joined lobby
-{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"}}
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"},"topic":"room:lobby"}
 ```
 
 ## Ws 的方法

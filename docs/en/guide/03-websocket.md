@@ -116,7 +116,7 @@ Two lines are expected back:
 
 ```text output
 joined lobby
-{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"}}
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello"},"topic":"room:lobby"}
 ```
 
 ## Ws methods

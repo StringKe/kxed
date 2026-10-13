@@ -18,6 +18,7 @@ const PINNED: &[(u8, Pinned, Pinned)] = &[
     (11, APP_ERR_11, OTHERS_11),
     (12, APP_ERR_11, OTHERS_11),
     (13, APP_ERR_13, OTHERS_11),
+    (14, APP_ERR_13, OTHERS_11),
 ];
 
 const APP_ERR_11: Pinned = &[

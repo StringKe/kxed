@@ -103,7 +103,7 @@ async fn announcements_reach_the_room_event_stream() {
     running.shutdown().await.expect("shutdown");
     assert!(
         text.contains(
-            r#"data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}"#
+            r#"data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"},"topic":"rooms.lobby"}"#
         ),
         "{text}"
     );

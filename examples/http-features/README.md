@@ -55,7 +55,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"maintenance at noon
 订阅端收到一帧，`data` 与 WebSocket 客户端收到的 JSON 相同：
 
 ```text
-data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}
+data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"},"topic":"rooms.lobby"}
 ```
 
 多语言文案与错误：

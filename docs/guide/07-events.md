@@ -143,7 +143,7 @@ websocat ws://127.0.0.1:8080/ws
 
 ```text output
 joined lobby
-{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello","seq":1}}
+{"kind":"ChatPosted","body":{"room":"lobby","user":"alice","text":"hello","seq":1},"topic":"room:lobby"}
 ```
 
 ```bash exec

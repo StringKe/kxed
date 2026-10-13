@@ -241,7 +241,7 @@ grep '^data:' events.txt
 预期输出：
 
 ```text output
-data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"}}
+data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"},"topic":"rooms.lobby"}
 ```
 
 ## SSE
