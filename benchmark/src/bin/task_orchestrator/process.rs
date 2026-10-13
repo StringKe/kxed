@@ -1,3 +1,5 @@
+use super::datasource::events::Event;
+use super::datasource::handler::Settled;
 use super::resources::Sample;
 use super::sustained::run::WindowSample;
 use super::sustained::{Sustained, Window};
@@ -16,6 +18,7 @@ pub struct Spec<'a> {
     pub gossip: &'a str,
     pub seed: &'a str,
     pub scheduling_enabled: bool,
+    pub ledger: bool,
 }
 
 pub struct Node {
@@ -48,6 +51,7 @@ impl Node {
                 super::worker::poll_interval_millis()?.to_string(),
             )
             .env("KXED_TASK_BENCH_EMIT", super::worker::emit_mode()?)
+            .env(super::datasource::LEDGER_ENV, spec.ledger.to_string())
             .env(HOST_ENV, launcher.host(index)?.to_string())
             .stdio(Stdio::piped(), Stdio::piped(), Stdio::inherit())
             .spawn()?;
@@ -136,6 +140,43 @@ impl Node {
         {
             Reply::Sustained(measurement) => Ok(measurement),
             _ => Err("worker omitted sustained Task measurements".into()),
+        }
+    }
+
+    pub async fn ledger_submit(&mut self, count: u64, hold_ms: u64) -> Result<Vec<String>, String> {
+        let command = format!("ledger_submit {count} {hold_ms}");
+        match self.exchange(&command, Duration::from_secs(30)).await? {
+            Reply::LedgerSubmitted(ids) if ids.len() as u64 == count => Ok(ids),
+            _ => Err("worker omitted submitted ledger Task ids".into()),
+        }
+    }
+
+    pub async fn ledger_events(&mut self) -> Result<Vec<Event>, String> {
+        match self
+            .exchange("ledger_events", Duration::from_secs(5))
+            .await?
+        {
+            Reply::LedgerEvents(events) => Ok(events),
+            _ => Err("worker omitted its ledger handler events".into()),
+        }
+    }
+
+    /// 结果等待包含接管：租期到期、接管方重跑整段 handler 再提交终态。
+    pub async fn ledger_outcomes(&mut self, ids: &[String]) -> Result<Vec<Settled>, String> {
+        let command = format!("ledger_outcomes {}", ids.join(" "));
+        match self.exchange(&command, Duration::from_secs(120)).await? {
+            Reply::LedgerOutcomes(settled) if settled.len() == ids.len() => Ok(settled),
+            _ => Err("worker omitted ledger Task outcomes".into()),
+        }
+    }
+
+    pub async fn storage_errors(&mut self) -> Result<Vec<(String, u64)>, String> {
+        match self
+            .exchange("storage_errors", Duration::from_secs(5))
+            .await?
+        {
+            Reply::StorageErrors(errors) => Ok(errors),
+            _ => Err("worker omitted its storage error counters".into()),
         }
     }
 

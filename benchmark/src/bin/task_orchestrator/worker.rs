@@ -1,3 +1,6 @@
+use super::datasource::events::{self, Event};
+use super::datasource::handler::{self, Settled};
+use super::datasource::{ledger, LEASE_MS, LEDGER_ENV};
 use super::sustained::run::WindowSample;
 use super::sustained::{self, Sustained, Window};
 use super::{resources, workload};
@@ -32,6 +35,10 @@ pub enum Reply {
         after: WindowSample,
     },
     Sustained(Sustained),
+    LedgerSubmitted(Vec<String>),
+    LedgerEvents(Vec<Event>),
+    LedgerOutcomes(Vec<Settled>),
+    StorageErrors(Vec<(String, u64)>),
     Stopped,
 }
 
@@ -50,6 +57,10 @@ pub async fn run() -> Result<(), String> {
         .map_err(|_| "invalid worker count")?;
     let seed = std::env::var("KXED_TASK_BENCH_SEED").unwrap_or_default();
     let ephemeral = format!("{}:0", kxed_bench::launch::bind_host()?);
+    let ledgered = required(LEDGER_ENV)? == "true";
+    if ledgered {
+        ledger::install(&url, &namespace).await?;
+    }
     let loader = ConfigLoader::testing()
         .with_override("fabric.cluster.bind", ephemeral.as_str())
         .and_then(|loader| loader.with_override("fabric.gossip.bind", gossip))
@@ -78,6 +89,13 @@ pub async fn run() -> Result<(), String> {
             )
         })
         .map_err(|error| error.to_string())?;
+    let loader = if ledgered {
+        loader
+            .with_override("tasks.storage.lease_duration", format!("{LEASE_MS}ms"))
+            .map_err(|error| error.to_string())?
+    } else {
+        loader
+    };
     let running = App::new()
         .config(loader)
         .start()
@@ -152,6 +170,15 @@ async fn serve(ctx: &AppCtx, service: &TaskService, fabric: &FabricHandle) -> Re
             ["map_reduce_sustained", window @ ..] => {
                 Reply::Sustained(sustained::run::map_reduce(ctx, Window::decode(window)?).await?)
             }
+            ["ledger_submit", count, hold_ms] => {
+                let parse = |value: &str| value.parse().map_err(|_| "invalid ledger submission");
+                Reply::LedgerSubmitted(handler::submit(ctx, parse(count)?, parse(hold_ms)?).await?)
+            }
+            ["ledger_events"] => Reply::LedgerEvents(events::snapshot()),
+            ["ledger_outcomes", ids @ ..] => {
+                Reply::LedgerOutcomes(handler::outcomes(ctx, ids).await?)
+            }
+            ["storage_errors"] => Reply::StorageErrors(handler::storage_errors(service)),
             ["stop"] => return Ok(()),
             _ => return Err("unknown Task benchmark command".into()),
         };

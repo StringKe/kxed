@@ -1,3 +1,4 @@
+mod datasource;
 mod exercise;
 mod fixture;
 mod partition;
@@ -25,14 +26,16 @@ async fn main() {
     let label = match args.first().map(String::as_str) {
         Some("--distribution-control") => "TASK_DISTRIBUTION",
         Some("--partition") => "TASK_PARTITION",
+        Some("--datasource-partition") => datasource::LABEL,
         _ => "DURABLE_TASKS",
     };
     let result = match args.as_slice() {
         [] => run(false).await,
         [mode] if mode == "--distribution-control" => run(true).await,
         [mode] if mode == "--partition" => run_partition().await,
+        [mode] if mode == "--datasource-partition" => run_datasource_partition().await,
         [mode] if mode == "--worker" => worker::run().await,
-        _ => Err("usage: kxed-task-orchestrator [--distribution-control | --partition]".into()),
+        _ => Err("usage: kxed-task-orchestrator [--distribution-control | --partition | --datasource-partition]".into()),
     };
     if let Err(error) = result {
         eprintln!("{label} FAIL: {error}");
@@ -103,6 +106,7 @@ async fn run(distribution: bool) -> Result<(), String> {
             checksum,
             warmup_checksum,
             sustained_ms,
+            ledger: false,
         };
         let summary = run_case(&launcher, &url, case, baseline.as_ref(), &mut expected).await?;
         metrics.extend(summary.metrics(count));
@@ -169,12 +173,49 @@ async fn run_partition() -> Result<(), String> {
         checksum: workload::expected_checksum(workload::PARTITIONS),
         warmup_checksum: workload::expected_checksum(worker::WARMUP),
         sustained_ms: sustained::window_ms()?,
+        ledger: false,
     };
     let fixture = Fixture::new(&url).await?;
     let mut nodes = Vec::with_capacity(case.nodes);
     let result = partition::run(&launcher, &url, &fixture, &mut nodes, case).await;
     settle(&fixture, &mut nodes, case.nodes, result).await?;
     println!("TASK_PARTITION PASS");
+    Ok(())
+}
+
+async fn run_datasource_partition() -> Result<(), String> {
+    let url = database_url()?;
+    let launcher = Launcher::from_env()?;
+    if let Some(reason) = datasource::unsupported(&launcher) {
+        println!("{}=SKIP reason={reason:?}", datasource::LABEL);
+        return Ok(());
+    }
+    let endpoint = datasource::endpoint(&url)?;
+    let case = Case {
+        nodes: datasource::NODES,
+        repetitions: 1,
+        scheduler: None,
+        checksum: workload::expected_checksum(workload::PARTITIONS),
+        warmup_checksum: workload::expected_checksum(worker::WARMUP),
+        sustained_ms: sustained::window_ms()?,
+        ledger: true,
+    };
+    let fixture = Fixture::new(&url).await?;
+    let ledger = datasource::ledger::Store::prepare(&url, &fixture.namespace).await?;
+    let mut nodes = Vec::with_capacity(case.nodes);
+    let scenario = datasource::Scenario {
+        launcher: &launcher,
+        url: &url,
+        endpoint,
+        fixture: &fixture,
+        ledger: &ledger,
+    };
+    let result = scenario.run(&mut nodes, case).await;
+    let result = settle(&fixture, &mut nodes, case.nodes, result).await;
+    let cleaned = ledger.cleanup().await;
+    result?;
+    cleaned?;
+    println!("{} PASS", datasource::LABEL);
     Ok(())
 }
 

@@ -15,6 +15,8 @@ pub struct Case {
     pub checksum: u64,
     pub warmup_checksum: u64,
     pub sustained_ms: u64,
+    /// 数据源分区场景：缩短租期并给 handler 接上外部账本。
+    pub ledger: bool,
 }
 
 struct Proof<'a> {
@@ -71,6 +73,7 @@ pub async fn launch(
             gossip: &addresses[index],
             seed,
             scheduling_enabled: case.scheduler.is_none_or(|scheduler| scheduler == index),
+            ledger: case.ledger,
         };
         nodes.push(Node::spawn(launcher, index, &spec)?);
     }

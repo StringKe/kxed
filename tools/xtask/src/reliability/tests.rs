@@ -32,14 +32,28 @@ fn a_task_partition_run_needs_its_pass_line_and_a_skip_is_unknown() {
     use super::task::task_evidence;
     let passed =
         "TASK_PARTITION {\"mode\":\"normal\"}\nTASK_PARTITION healed=true\nTASK_PARTITION PASS\n";
-    assert_eq!(task_evidence(true, passed).unwrap(), Evidence::Pass);
+    assert_eq!(
+        task_evidence("TASK_PARTITION", true, passed).unwrap(),
+        Evidence::Pass
+    );
     let skipped = "TASK_PARTITION=SKIP reason=\"local instances share one network namespace\"\n";
     assert!(matches!(
-        task_evidence(true, skipped).unwrap(),
+        task_evidence("TASK_PARTITION", true, skipped).unwrap(),
         Evidence::Unknown(_)
     ));
-    assert!(task_evidence(false, passed).is_err());
-    assert!(task_evidence(true, "TASK_CLUSTER {}\n").is_err());
+    assert!(task_evidence("TASK_PARTITION", false, passed).is_err());
+    assert!(task_evidence("TASK_PARTITION", true, "TASK_CLUSTER {}\n").is_err());
+    let datasource = "TASK_DATASOURCE_PARTITION {}\nTASK_DATASOURCE_PARTITION healed=true\nTASK_DATASOURCE_PARTITION PASS\n";
+    assert_eq!(
+        task_evidence("TASK_DATASOURCE_PARTITION", true, datasource).unwrap(),
+        Evidence::Pass
+    );
+    assert!(task_evidence("TASK_DATASOURCE_PARTITION", true, passed).is_err());
+    let skipped = "TASK_DATASOURCE_PARTITION=SKIP reason=\"needs the docker launcher\"\n";
+    assert!(matches!(
+        task_evidence("TASK_DATASOURCE_PARTITION", true, skipped).unwrap(),
+        Evidence::Unknown(_)
+    ));
 }
 
 #[test]
