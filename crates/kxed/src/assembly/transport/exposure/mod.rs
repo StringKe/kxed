@@ -13,35 +13,43 @@ pub(super) struct ExposurePolicy {
     pub(super) trusted_proxy_unset: bool,
     /// 未设 `KXED_ENV` 却读到了环境 overlay 时的环境名。
     pub(super) implicit_environment: Option<String>,
+    /// `!cfg!(debug_assertions)`，由构造处填入，单测据此覆盖两种构建。
+    pub(super) release_build: bool,
 }
 
-/// 默认 assembly 不带 SecurityPlugin：业务端口离开 loopback 时没有安全头、限流与 CORS，没有 management 端口时 `/metrics`、`/readyz` 也在业务端口上无认证公开，两者都在启动期拒绝。
-/// 公网端口前是否有反向代理决定限流 key 取对端还是转发头，未声明时全站可能落进同一个桶，同样拒绝；local overlay 常带 `secure = false` 与 `policy = "peer"`，
-/// 漏设 `KXED_ENV` 时会让上一条静默放行，所以缺省环境读到 overlay 也拒绝。缺的几项合成一条错误一次列全。
+/// 默认 assembly 不带 SecurityPlugin：业务端口离开 loopback 时缺它、缺 management 端口或缺 `trusted_proxy.policy` 都在启动期拒绝，缺的几项合成一条错误一次列全。
+/// local overlay 常带 `secure = false` 与 `policy = "peer"`，漏设 `KXED_ENV` 会让上面几条静默放行；回环绑定也可能由同机反向代理对外，
+/// 所以 release 构建的公开连接进程读到缺省环境的 overlay 一律拒绝，`cargo run` 的 debug 构建只在离开回环时拒绝。
 pub(super) fn check_exposure(policy: &ExposurePolicy) -> PluginResult {
-    let Some(Listener { key, addr }) = exposed_bind(policy) else {
-        return Ok(());
-    };
+    let exposed = exposed_bind(policy);
     let mut missing = Vec::new();
-    if !policy.security_registered && !policy.allow_without_security {
-        missing.push(format!(
-            "{key} {addr} is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true"
-        ));
-    }
-    if policy.management.is_none() {
-        missing.push(format!(
-            "server.management.bind is required when {key} is not loopback; /metrics, /healthz and /readyz are only served on the management listener"
-        ));
-    }
-    if policy.security_registered && policy.trusted_proxy_unset {
-        missing.push(format!(
-            "{key} {addr} is reachable beyond loopback while security.trusted_proxy.policy is unset; set it to \"peer\" when clients connect directly, or \"forwarded_headers\" when a trusted reverse proxy sits in front and sets X-Forwarded-For"
-        ));
+    if let Some(Listener { key, addr }) = exposed {
+        if !policy.security_registered && !policy.allow_without_security {
+            missing.push(format!(
+                "{key} {addr} is reachable beyond loopback without SecurityPlugin; register SecurityPlugin (facade feature security) or set server.http.allow_without_security = true"
+            ));
+        }
+        if policy.management.is_none() {
+            missing.push(format!(
+                "server.management.bind is required when {key} is not loopback; /metrics, /healthz and /readyz are only served on the management listener"
+            ));
+        }
+        if policy.security_registered && policy.trusted_proxy_unset {
+            missing.push(format!(
+                "{key} {addr} is reachable beyond loopback while security.trusted_proxy.policy is unset; set it to \"peer\" when clients connect directly, or \"forwarded_headers\" when a trusted reverse proxy sits in front and sets X-Forwarded-For"
+            ));
+        }
     }
     if let Some(environment) = &policy.implicit_environment {
-        missing.push(format!(
-            "{key} {addr} is reachable beyond loopback while KXED_ENV is unset, so the default environment \"{environment}\" and its overlay were loaded; set KXED_ENV to the deployment environment, for example production"
-        ));
+        match exposed {
+            Some(Listener { key, addr }) => missing.push(format!(
+                "{key} {addr} is reachable beyond loopback while KXED_ENV is unset, so the default environment \"{environment}\" and its overlay were loaded; set KXED_ENV to the deployment environment, for example production"
+            )),
+            None if policy.public_enabled && policy.release_build => missing.push(format!(
+                "this release build serves public connections while KXED_ENV is unset, so the default environment \"{environment}\" and its overlay were loaded; a reverse proxy on this host may serve the loopback listener publicly, so a release build must set KXED_ENV to the deployment environment, for example production"
+            )),
+            None => {}
+        }
     }
     if missing.is_empty() {
         Ok(())

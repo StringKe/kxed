@@ -307,7 +307,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `plugins` | 追加一个 `PluginRegistry` collection，供官方或第三方组合包一次注册 |
 | `declare_plugin::<P>()` | 只按类型声明 plugin，供预检判定 `check_type_config` 与认领 section |
 | `logging(Logging)`、`without_logging()` | 替换或关闭 `run`、`supervise` 默认安装的进程日志（第 14 节）；命令进程沿用这里的过滤器，输出改写 stderr |
-| `check_config()` | 加载并校验全部配置，返回 `ConfigReport`，不启动 plugin、不绑定端口；用 `start` 的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay）与 `config.strict` 下未认领的 namespace，两项都计为失败（第 11 节） |
+| `check_config()` | 加载并校验全部配置，返回 `ConfigReport`，不启动 plugin、不绑定端口；用 `start` 的同一判定检查公网暴露（业务端口离开回环时缺 `SecurityPlugin`、`server.management.bind` 或 `security.trusted_proxy.policy`，或没设 `KXED_ENV` 而读到缺省环境 `local` 的 overlay；release 构建绑回环时也检查最后一项）与 `config.strict` 下未认领的 namespace，两项都计为失败（第 11 节） |
 | `run` | 按命令行分发（第 2 节）；启动服务时等待 SIGINT、SIGTERM 或终局失败，然后完整退出；终局失败时返回错误，进程非零退出，配置错误退出 78（第 13 节） |
 | `supervise` | 先注册 SIGINT 与 SIGTERM 再启动，返回 `Supervised`；启动期收到信号时中止启动并返回 `None` |
 | `start` | 启动并返回 `Running`，供测试、嵌入和显式退出使用；不安装日志 |
@@ -682,7 +682,7 @@ HTTP 请求按三个 semaphore 准入，都在最外层同步 `try_acquire`，�
 
 request id 在取得 permit 之后才随 request context 分配，所以取得 permit 前的拒绝（三个 semaphore 满载，以及下文探针预留连接上的非探针路径）返回的 503 不带 `x-request-id`，这些请求也没有可关联的请求日志；取得 permit 后因 readiness false 返回的 503 带 `x-request-id`。permit 移入 request guard，再随最终 response body 持有到完整 body、streaming body 或 upgrade response drop；handler 返回不等于 request 完成，body drop 同步归还 permit。
 
-配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有 `server.management.bind` 时启动失败，这一条没有承认键；注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时启动失败，要显式写 `peer` 或 `forwarded_headers`。没设 `KXED_ENV`、缺省环境读到了 overlay（`environments/<环境>` 目录或 `.env.<环境>`）时启动失败，要设 `KXED_ENV`。错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。
+配置 `server.management.bind` 后三个运维路径在独立运维端口提供；`server.public.enabled = true` 时同时从业务端口移除，`false` 时业务 listener 本身就是运维面，两个端口都提供。公开连接进程的 `server.http.bind` 或 `server.websocket.bind` 不是回环地址（`0.0.0.0`、`[::]` 同样算非回环）时，绑定前检查：没有注册 `SecurityPlugin` 且未设 `server.http.allow_without_security = true` 时启动失败；没有 `server.management.bind` 时启动失败，这一条没有承认键；注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时启动失败，要显式写 `peer` 或 `forwarded_headers`。没设 `KXED_ENV`、缺省环境读到了 overlay（`environments/<环境>` 目录或 `.env.<环境>`）时启动失败，要设 `KXED_ENV`；release 构建的公开连接进程绑在回环（同机反向代理对外）时同样检查这一条，debug 构建不检查。错误原文与部署要求见 [`SECURITY.md`](../SECURITY.md)。运维端口的请求仍然建立 request context、带 `x-request-id`、计入 `kxed_connections` 并持有同一个 operations permit，不绕过计量。
 
 shutdown 先关闭业务 semaphore，再停止 accept 并释放 listener，然后在第 13 节第 3 步的 HTTP drain 切片内等待已接纳 response 写完；切片到期时取消连接 owner，socket、handler、streaming body 与 permit 一起释放，shutdown 返回前这些 future 与 socket 一定已经不存在。operations semaphore 在连接 drain 结束后关闭，不因 readiness false 提前关闭。
 

@@ -10,24 +10,46 @@ fn policy(http: &str, management: bool, security: bool, allow: bool) -> Exposure
         public_enabled: true,
         trusted_proxy_unset: false,
         implicit_environment: None,
+        release_build: false,
     }
 }
 
 #[test]
 fn a_public_bind_on_an_implicit_environment_overlay_is_rejected() {
-    let mut implicit = policy("0.0.0.0:8080", true, true, false);
-    implicit.implicit_environment = Some("local".to_owned());
-    let error = rejection(&implicit).unwrap();
-    for expected in ["KXED_ENV is unset", "\"local\"", "production"] {
-        assert!(error.contains(expected), "{error}");
+    for release_build in [false, true] {
+        let mut implicit = policy("0.0.0.0:8080", true, true, false);
+        implicit.implicit_environment = Some("local".to_owned());
+        implicit.release_build = release_build;
+        let error = rejection(&implicit).unwrap();
+        for expected in ["KXED_ENV is unset", "\"local\"", "production"] {
+            assert!(error.contains(expected), "{error}");
+        }
+        let mut background = policy("0.0.0.0:8080", false, false, false);
+        background.public_enabled = false;
+        background.implicit_environment = Some("local".to_owned());
+        background.release_build = release_build;
+        assert_eq!(rejection(&background), None);
     }
+}
+
+/// 应用绑回环、同机反向代理对外时业务端口不离开回环：release 构建照样拒绝隐式 overlay，`cargo run` 的 debug 构建放行。
+#[test]
+fn a_release_build_rejects_an_implicit_environment_overlay_on_loopback() {
     let mut loopback = policy("127.0.0.1:8080", false, true, false);
     loopback.implicit_environment = Some("local".to_owned());
     assert_eq!(rejection(&loopback), None);
-    let mut background = policy("0.0.0.0:8080", false, false, false);
-    background.public_enabled = false;
-    background.implicit_environment = Some("local".to_owned());
-    assert_eq!(rejection(&background), None);
+    loopback.release_build = true;
+    let error = rejection(&loopback).unwrap();
+    for expected in [
+        "release build",
+        "KXED_ENV is unset",
+        "\"local\"",
+        "production",
+    ] {
+        assert!(error.contains(expected), "{error}");
+    }
+    loopback.implicit_environment = None;
+    assert_eq!(rejection(&loopback), None);
 }
 
 #[test]

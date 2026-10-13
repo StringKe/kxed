@@ -55,6 +55,8 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 `<key>` 是第一个离开回环的监听所在的配置键，`server.http.bind` 先于 `server.websocket.bind`；`<addr>` 是它的配置地址。不满足多项时合成一条错误，各项按上表顺序用 `; also` 连接，一次列全。
 
+最后一项在 release 构建（`cargo build --release`）里不看绑定地址：公开连接进程绑在回环、由同机反向代理对外时，没设 `KXED_ENV` 却读到缺省环境的 overlay 同样启动失败，错误以 `this release build serves public connections while KXED_ENV is unset` 开头。`cargo run` 的 debug 构建只在业务端口离开回环时检查这一项，本机开发照常读 local overlay。
+
 `server.http.allow_without_security` 只适合不带 cookie 会话、已有其他 CSRF 措施的应用。带 cookie 会话的写路由需要 CSRF 判定，cookie 认证的 WebSocket 需要 Origin 校验，这两项由 `SecurityPlugin` 或应用自己承担（每个写路由校验 `SessionPlugin` 的同步器令牌，见 [认证合同](docs/AUTH.md#应用责任)）；仓库自带的参考网关（`deploy/` 下的 NGINX、Caddy 与 Kubernetes Gateway）不做 CSRF 与 Origin 校验。Dockerfile 模板不在镜像里写这个键，由部署清单显式写，见 [打包自有应用](deploy/README.md#打包自有应用)。
 
 公开连接进程没有注册 `SecurityPlugin`、全部 HTTP 与 WebSocket 监听都在回环地址时正常启动，并写一条 info（target `kxed::runtime`，category `security`）：本进程内没有 CSRF 校验、WebSocket Origin 校验、CORS、security headers 与限流，同机反向代理对外提供服务时要注册 `SecurityPlugin`（facade feature `security`）。全部监听都在回环地址、注册了 `SecurityPlugin` 而 `security.trusted_proxy.policy` 仍为 `unset` 时，启动写一条 warn（target `kxed::runtime`，category `security`）：同机反向代理下全部客户端共用代理 IP 的一个限流桶，要设为 `forwarded_headers`（代理覆盖写入转发头）或 `peer`（客户端直连）。

@@ -146,6 +146,10 @@ const IMPLICIT_ENVIRONMENT: &str = "is reachable beyond loopback while KXED_ENV 
 
 /// 工作目录里有 local overlay、没选环境的公网进程：其余三项都满足，只剩缺省环境这一项。
 fn local_overlay_app(root: &std::path::Path, environment: Option<&str>) -> App {
+    overlay_app_on(root, environment, "0.0.0.0:0")
+}
+
+fn overlay_app_on(root: &std::path::Path, environment: Option<&str>, http_bind: &str) -> App {
     let overlay = root.join("config/environments/local");
     std::fs::create_dir_all(&overlay).expect("overlay directory");
     let bind = "[http]\nbind = \"0.0.0.0:0\"\n";
@@ -158,6 +162,7 @@ fn local_overlay_app(root: &std::path::Path, environment: Option<&str>) -> App {
         loader = loader.environment(environment).expect("environment");
     }
     let overrides = [
+        ("server.http.bind", http_bind),
         ("server.management.bind", "127.0.0.1:0"),
         ("security.trusted_proxy.policy", "peer"),
     ];
@@ -191,6 +196,32 @@ async fn an_implicit_local_overlay_fails_the_check_and_start_alike() {
         .await
         .expect("an explicit environment starts");
     running.shutdown().await.expect("shutdown");
+}
+
+const RELEASE_IMPLICIT_ENVIRONMENT: &str =
+    "this release build serves public connections while KXED_ENV is unset";
+
+/// 回环绑定加隐式 overlay：`cargo run` 的 debug 构建照常启动，release 构建在预检与 start 里同样拒绝。
+#[tokio::test]
+async fn an_implicit_overlay_on_loopback_is_refused_only_by_a_release_build() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let report = overlay_app_on(root.path(), None, "127.0.0.1:0").check_config();
+    let checked = report.errors.join("\n");
+    let started = overlay_app_on(root.path(), None, "127.0.0.1:0")
+        .start()
+        .await;
+    if cfg!(debug_assertions) {
+        assert!(!checked.contains(RELEASE_IMPLICIT_ENVIRONMENT), "{report}");
+        let running = started.expect("a debug build starts on loopback");
+        running.shutdown().await.expect("shutdown");
+    } else {
+        assert!(checked.contains(RELEASE_IMPLICIT_ENVIRONMENT), "{report}");
+        let error = started
+            .err()
+            .expect("a release build must refuse")
+            .to_string();
+        assert!(error.contains(RELEASE_IMPLICIT_ENVIRONMENT), "{error}");
+    }
 }
 
 async fn get_hello(port: u16) -> String {

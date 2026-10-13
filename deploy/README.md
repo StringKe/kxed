@@ -269,7 +269,7 @@ PSK 的轮换分三阶段滚动重启，流程见 [Fabric 密钥轮换](../docs/
 - `KXED_ENV=production` 要求配置目录里有 `environments/production/` 目录，或工作目录（镜像里是 `WORKDIR /var/lib/kxed`）里有 `.env.production` 文件，加载规则见 [CONFIGURATION](../docs/CONFIGURATION.md)；两者都没有时加载配置报 `config environment "production" selected but ... does not exist`，构建期预检失败。`.dockerignore` 排除全部 `.env.*`，镜像不带这个文件。
 - git 不跟踪空目录，模板因此在 `COPY config` 之后用 `install -d` 建出 `environments/production/`；仓库里已有 `config/environments/production/` 的应用这一行不改变任何内容。
 - 应用没有 `config/` 目录时先建一个（可以只放 `.gitkeep`），否则 `COPY config` 失败。
-- 不用模板、把 binary 与 `config/` 直接拷到主机上用 systemd 运行时同样要设 `KXED_ENV`：缺省环境是 `local`，读到 local overlay 的进程业务端口绑在回环之外时，预检与启动都失败。
+- 不用模板、把 binary 与 `config/` 直接拷到主机上用 systemd 运行时同样要设 `KXED_ENV`：缺省环境是 `local`，读到 local overlay 的公开连接进程在业务端口绑在回环之外时，预检与启动都失败；release 构建即使绑在回环、由同机反向代理对外，也同样失败。
 
 ### 构建期预检与启动时预检
 

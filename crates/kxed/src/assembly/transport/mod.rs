@@ -105,6 +105,7 @@ impl TransportPlugin {
             public_enabled: self.public_enabled,
             trusted_proxy_unset: self.trusted_proxy_unset,
             implicit_environment: self.implicit_environment.clone(),
+            release_build: !cfg!(debug_assertions),
         }
     }
 
@@ -132,6 +133,7 @@ impl TransportPlugin {
                 .contains(kxed_core::ProcessCapabilities::PUBLIC_CONNECTIONS),
             trusted_proxy_unset,
             implicit_environment: implicit_environment(&config.repository),
+            release_build: !cfg!(debug_assertions),
         })
     }
 
