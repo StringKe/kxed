@@ -5399,6 +5399,7 @@ rg -n 'Sse::from_topic|\.broadcast\(' -g '*.rs'
 | `AppCtxPush::broadcast` 返回 `kxed::presence::Broadcast<E>`，实现 `IntoFuture` 而不是 `Future` | `.await` 写法不变；直接交给 `tokio::spawn`、`join_all` 这类只接受 `Future` 的 API 时改成 `async move { ctx.broadcast(..).await }` |
 | `HELLO_VERSION` 14 | N>1 部署整批替换，不能滚动 |
 | topic 广播的 WebSocket、SSE 信封多一个 `topic` 字段 | 按 `kind`、`body` 取值的客户端不用改；逐字节比较整帧的断言补上 `"topic"` |
+| `presence.single_connection` 顶掉的 WebSocket 收到 close code 1008（原为不带 code 的关闭） | 把 1008 当成「在别处登录」处理，不自动重连 |
 | 带身份的 channels 与 `Sse::from_topic` 连接按 subject 登记 uid | 用 `is_online(uid)` 表示「打开了聊天连接」的应用，改用自己的 topic 成员查询区分连接种类 |
 
 规则只按 `.` 分段，`room:lobby` 这类用其他分隔符的名字整段算一段，按房间放行要把 topic 改成 `rooms.lobby` 再登记 `rooms.{room}`；含 `/` 的 topic 不匹配任何规则。

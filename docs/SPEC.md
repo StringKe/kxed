@@ -1967,7 +1967,7 @@ sequence 是混合逻辑时钟，新 bind 抢占旧 canonical owner 只要求新
 
 拒绝领先帧使单个对端不能把集群时钟推到 u64 上限、让此后的 Put 与 Evict 都被按节点的 revision 闸门丢弃；墙钟仍领先其他进程超过 24 小时的进程，其 Presence 帧会一直被拒绝。墙钟拨回后超出领先量的 sequence 不可能被时钟正常的对端接纳，重新编号因此不需要等墙钟追平或重启进程。
 
-单登录关闭（默认）时，抢占只改变 canonical route，不迁移或关闭旧进程的本机连接；单登录由旧连接所在进程执行，用配置键 `presence.single_connection`（默认 `false`）在全部进程统一打开：每个进程的 `PresencePlugin` 在 start 时按它开启，同一 uid 的新 bind 关闭其余连接，同一份配置保证各进程一致。只用 `PresenceRuntime::set_single_connection` 在代码里打开而没有设这个键时，进程处于集群（启动时已在，或运行期被加入）会写一条 warn；部分进程生效的差异见 [`capabilities/presence/README.md`](../capabilities/presence/README.md)。
+单登录关闭（默认）时，抢占只改变 canonical route，不迁移或关闭旧进程的本机连接；单登录由旧连接所在进程执行，用配置键 `presence.single_connection`（默认 `false`）在全部进程统一打开：每个进程的 `PresencePlugin` 在 start 时按它开启，同一 uid 的新 bind 关闭其余连接，同一份配置保证各进程一致。被顶掉的 WebSocket 收到 close code 1008 `policy_violation`，与 `disconnect_user(.., PolicyViolation)` 相同：自动重连的客户端若把它当成普通断线，会反过来顶掉新连接。只用 `PresenceRuntime::set_single_connection` 在代码里打开而没有设这个键时，进程处于集群（启动时已在，或运行期被加入）会写一条 warn；部分进程生效的差异见 [`capabilities/presence/README.md`](../capabilities/presence/README.md)。
 
 抢占者在线期间，旧连接收不到其他进程发来的推送。抢占者的连接全部离开或抢占者进程死亡、canonical route 被删除后，旧进程在下一次 reconcile（250ms 周期）为仍有活连接的 uid 重新发布本机 route，与 N=1 下同一 uid 只要还有连接就可达一致。
 

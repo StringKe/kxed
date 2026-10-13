@@ -31,8 +31,12 @@ impl AuthSessionValidator for Active {
 }
 
 async fn start() -> Running {
+    start_with(crate::ephemeral::config()).await
+}
+
+async fn start_with(config: ConfigLoader) -> Running {
     App::new()
-        .config(crate::ephemeral::config())
+        .config(config)
         .plugin(AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Active))
         .channel("orders.{id}", |_, _| async { Ok(true) })
         .ws("/ws", channels())
@@ -135,6 +139,33 @@ async fn revoking_every_credential_closes_the_channels_connection_with_4001() {
         next(&mut member).await.is_none(),
         "the revoked connection must not receive the broadcast"
     );
+    running.shutdown().await.expect("shutdown");
+}
+
+/// 单登录下 channels 连接也按 subject 绑定：同一用户的新连接顶掉旧连接，旧连接收到 1008，遵守 close code 的客户端不会重连回来再顶掉新连接。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn single_connection_closes_the_superseded_channels_connection_with_1008() {
+    let config = crate::ephemeral::config()
+        .with_override("presence.single_connection", true)
+        .expect("override");
+    let running = start_with(config).await;
+    let bearer = token(&running, "7").await;
+    let mut first = connect(&running, &bearer).await;
+    subscribe(&mut first, "orders.42").await;
+
+    let mut second = connect(&running, &bearer).await;
+    subscribe(&mut second, "orders.42").await;
+
+    match next(&mut first).await {
+        Some(Message::Close(Some(frame))) => assert_eq!(u16::from(frame.code), 1008),
+        other => panic!("expected a 1008 close frame, got {other:?}"),
+    }
+    running
+        .app()
+        .broadcast("orders.42", OrderShipped { order: 42 })
+        .await
+        .expect("broadcast");
+    assert_eq!(next_json(&mut second).await["topic"], "orders.42");
     running.shutdown().await.expect("shutdown");
 }
 
