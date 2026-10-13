@@ -3438,7 +3438,7 @@ rg -n 'identity_census|IdentityCount|DuplicateIdentity|InvalidIdentity|expected_
 
 引入提交：`ad317500`（2026-10-11）
 
-`SessionPlugin::with_backend` 改名为 `SessionPlugin::backend`，参数与行为不变。Session 的四个入口 `new()`、`database()`、`sql(store)`、`backend(backend)` 都是构造函数，`with_` 前缀只用于 `AuthPlugin::with_store` 这类接在 `new()` 之后的 builder。
+`SessionPlugin::with_backend` 改名为 `SessionPlugin::backend`，参数与行为不变。Session 的三个入口 `new()`、`sql(store)`、`backend(backend)` 都是构造函数，`with_` 前缀只用于 `AuthPlugin::with_store` 这类接在 `new()` 之后的 builder；数据库 session 写 `new()` 加 `session.backend = "database"`，见 [session-database-one-way](#session-database-one-way)。
 
 ```bash
 rg -n 'SessionPlugin::with_backend' -g '*.rs'
@@ -3464,7 +3464,7 @@ rg -n 'DuplicateCapability \{' -g '*.rs'
 
 本节提到的预检现在是 `./app config check`，见 [commands](#commands)。
 
-`FlyAccountPlugin::database(accounts)` 改为返回组合 plugin `FlyDatabaseAccountPlugin`（facade 路径 `kxed::plugins::livecell::FlyDatabaseAccountPlugin`，feature `livecell-fly-seaorm`）。`with_access(source)` 与 `guard(AuthGuard)` 只在这个类型上，`FlyAccountPlugin::new(accounts)` 返回的类型只承担账户路由，原来在它上面调用这两个 builder 要到 start 才失败，现在编译失败。它自带数据库 session store，`session.backend` 只接受 `auto` 或 `database`，这条判定改为按类型做，`App::plugins_with` 闭包里构造时 `KXED_CONFIG_CHECK` 预检与 start 给出同一结论。
+`FlyAccountPlugin::database(accounts)` 改为返回组合 plugin `FlyDatabaseAccountPlugin`（facade 路径 `kxed::plugins::livecell::FlyDatabaseAccountPlugin`，feature `livecell-fly-seaorm`）。`with_access(source)` 与 `guard(AuthGuard)` 只在这个类型上，`FlyAccountPlugin::new(accounts)` 返回的类型只承担账户路由，原来在它上面调用这两个 builder 要到 start 才失败，现在编译失败。它自带数据库 session store，`session.backend` 只能不写或写 `database`（取值见 [backend-explicit](#backend-explicit)），这条判定改为按类型做，`App::plugins_with` 闭包里构造时预检与 start 给出同一结论。
 
 ```bash
 rg -n 'FlyAccountPlugin\)>|FlyAccountPlugin::new\(.*\)\.(with_access|guard)' -g '*.rs'
