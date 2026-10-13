@@ -93,6 +93,80 @@ impl Driver for Locked {
     }
 }
 
+/// 前两次补建索引像 TiDB 那样报重复而目录里还没有，之后对方作业取消，自己的语句才建成。
+struct Racing {
+    inner: Arc<dyn Driver>,
+    rejected: std::sync::atomic::AtomicUsize,
+}
+
+impl Driver for Racing {
+    fn dialect(&self) -> &'static Dialect {
+        self.inner.dialect()
+    }
+
+    fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {
+        self.inner.limited(query, limit)
+    }
+
+    fn catalog(&self, tables: &str, indexes: &str) -> String {
+        self.inner.catalog(tables, indexes)
+    }
+
+    fn columns(&self, tables: &[&str], columns: &[&str]) -> String {
+        self.inner.columns(tables, columns)
+    }
+
+    fn add_index(&self, table: &str, index: &driver::Index) -> String {
+        if self
+            .rejected
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            < 2
+        {
+            return "CREATE INDEX kxed_racing ON kxed_no_such_table (id)".to_owned();
+        }
+        self.inner.add_index(table, index)
+    }
+
+    fn duplicate_object(&self, _error: &sea_orm::DbErr) -> bool {
+        true
+    }
+
+    fn candidates<'a>(
+        &'a self,
+        store: &'a SqlTaskStore,
+        transaction: &'a DatabaseTransaction,
+        eligible: Cond,
+        keys: &'a [WindowKey],
+        limit: usize,
+    ) -> TaskFuture<'a, Result<Vec<ClaimCandidate>, TaskStoreError>> {
+        self.inner
+            .candidates(store, transaction, eligible, keys, limit)
+    }
+}
+
+#[tokio::test]
+async fn a_duplicate_index_not_yet_in_the_catalog_is_retried_until_it_is_built() {
+    let legacy = Legacy::new().await;
+    legacy
+        .database
+        .execute_unprepared(&format!("DROP INDEX {}", DEAD_INDEX.name))
+        .await
+        .unwrap();
+    let racing = Racing {
+        inner: legacy.driver.clone(),
+        rejected: Default::default(),
+    };
+    assert_eq!(
+        super::add_index(&legacy.database, &racing, KIND, TABLE, &DEAD_INDEX).await,
+        Ok(())
+    );
+    assert_eq!(racing.rejected.into_inner(), 3);
+    let catalog = catalog::inspect(&legacy.database, legacy.driver.as_ref(), KIND)
+        .await
+        .unwrap();
+    assert!(!catalog.lacks(&DEAD_INDEX));
+}
+
 #[test]
 fn the_format_index_predicate_excludes_exactly_the_current_format() {
     assert_eq!(

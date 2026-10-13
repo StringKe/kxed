@@ -232,14 +232,42 @@ async fn add_index(
     table: &str,
     index: &Index,
 ) -> Result<(), TaskStoreError> {
-    let statement = driver.add_index(table, index);
-    if let Err(error) = database.execute_unprepared(&statement).await {
-        // 没有迁移锁的数据库上另一个进程可能刚建了同一索引，复查到索引已存在即视为成功。
-        if driver.migration_lock().is_some()
-            || catalog::inspect(database, driver, kind).await?.lacks(index)
-        {
+    added(
+        database,
+        driver,
+        kind,
+        || driver.add_index(table, index),
+        |catalog| catalog.lacks(index),
+    )
+    .await
+}
+
+/// 另一进程同名 DDL 尚未在目录可见时重发的间隔。
+const DUPLICATE_RETRY: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// 在已有表上补建列或索引。没有迁移锁的数据库上另一进程可能先建了同一对象：复查到已存在即成功；
+/// TiDB 的 DDL 由后台作业推进，同名作业未完成时报重复却在目录里看不到，等一会儿重发，直到可见或对方作业取消后自己建成。
+/// 等待与迁移解除的锁等待上限一样不设期限，`connect` 由 `startup_timeout` 截止。
+async fn added(
+    database: &impl ConnectionTrait,
+    driver: &dyn Driver,
+    kind: ActorIdKind,
+    statement: impl Fn() -> String,
+    missing: impl Fn(&catalog::Catalog) -> bool,
+) -> Result<(), TaskStoreError> {
+    loop {
+        let Err(error) = database.execute_unprepared(&statement()).await else {
+            return Ok(());
+        };
+        if driver.migration_lock().is_some() {
             return Err(crate::storage::backend::unavailable(error));
         }
+        if !missing(&catalog::inspect(database, driver, kind).await?) {
+            return Ok(());
+        }
+        if !driver.duplicate_object(&error) {
+            return Err(crate::storage::backend::unavailable(error));
+        }
+        tokio::time::sleep(DUPLICATE_RETRY).await;
     }
-    Ok(())
 }

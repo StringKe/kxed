@@ -104,6 +104,10 @@ impl Driver for TiDb {
         MySql::PLAIN.add_index(table, index)
     }
 
+    fn duplicate_object(&self, error: &sea_orm::DbErr) -> bool {
+        super::mysql::duplicate_object(error)
+    }
+
     fn catalog(&self, tables: &str, indexes: &str) -> String {
         MySql::PLAIN.catalog(tables, indexes)
     }

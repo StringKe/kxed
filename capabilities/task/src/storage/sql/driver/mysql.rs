@@ -21,6 +21,21 @@ const UNBOUNDED_DDL: UnboundedDdl = UnboundedDdl {
     leave: Some(SESSION_LIMITS),
 };
 
+/// 1060 是重复列名，1061 是重复索引名；TiDB 在另一会话的同名作业仍在后台推进时就报它们。
+#[cfg_attr(not(feature = "storage-mysql"), allow(unused_variables))]
+pub(super) fn duplicate_object(error: &sea_orm::DbErr) -> bool {
+    #[cfg(feature = "storage-mysql")]
+    if let sea_orm::DbErr::Exec(sea_orm::RuntimeErr::SqlxError(error))
+    | sea_orm::DbErr::Query(sea_orm::RuntimeErr::SqlxError(error)) = error
+    {
+        return error
+            .as_database_error()
+            .and_then(|error| error.try_downcast_ref::<sea_orm::sqlx::mysql::MySqlDatabaseError>())
+            .is_some_and(|error| matches!(error.number(), 1060 | 1061));
+    }
+    false
+}
+
 /// 自建连接池在每条连接建立时设置一次会话上限，事务开始不再为它多一次往返；
 /// `wait_timeout` 会断开空闲连接，所以只对空闲过的连接在取出前探活，不再每次取出都 ping。
 /// 回池时的 ROLLBACK 结束被取消的 BEGIN 在服务器上留下、sqlx 未计深度的事务，事务外执行是空操作。
@@ -107,6 +122,10 @@ impl Driver for MySql {
 
     fn unbounded_ddl(&self) -> Option<UnboundedDdl> {
         Some(UNBOUNDED_DDL)
+    }
+
+    fn duplicate_object(&self, error: &sea_orm::DbErr) -> bool {
+        duplicate_object(error)
     }
 
     fn limited(&self, query: &SelectStatement, limit: u64) -> Statement {

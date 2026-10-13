@@ -372,7 +372,7 @@ PostgreSQL 补建计入 `startup_timeout`：大表上到期时启动返回 `Unav
 
 大表可以在升级前手工执行同样的语句预先建好（会话的 `client_connection_check_interval` 非 0 时，执行语句的客户端断开会中止构建）。手工预建先在同一会话执行 `SELECT pg_advisory_lock(1803052388, 1952543595)` 取迁移锁（会话结束时释放），或只在没有进程启动时执行：启动进程的角色不是 superuser 也没有 `pg_read_all_stats` 时，在 `pg_stat_progress_create_index` 里只看得到同一角色的构建，看不到的构建会被当作中断残留删掉。迁移复查到有效索引就不做 DDL：`CREATE INDEX CONCURRENTLY IF NOT EXISTS kxed_task_lease ON kxed_task_records (namespace, state, lease_until, id) WHERE lease_until > 0` 与 `CREATE INDEX CONCURRENTLY IF NOT EXISTS kxed_task_other_format ON kxed_task_records (namespace) WHERE format_version <> 1`。
 
-MySQL 与 TiDB 没有迁移锁，另一个进程先建好同一索引会让本进程的 `CREATE INDEX` 失败，复查目录到索引已存在即视为成功，仍缺失时返回 `Unavailable`。
+MySQL 与 TiDB 没有迁移锁，另一个进程先建好同一索引会让本进程的 `CREATE INDEX` 失败，复查目录到索引已存在即视为成功。TiDB 的 DDL 由后台作业推进，另一个进程的同名作业还没完成时本进程已收到 1061（重复索引名），目录里却还没有这个索引；目录仍缺失而错误码是 1061（补列时是 1060 重复列名）时，每 100ms 重发一次，直到目录可见，或对方作业取消后自己建成。这段等待与迁移解除的锁等待上限一样不设期限，`connect` 由 `startup_timeout` 截止。其他错误在目录仍缺失时返回 `Unavailable`。
 
 表级唯一约束 `(namespace, idempotency)` 加 `(namespace, state, lease_until, id)`、`(namespace, state, expires, id)` 两个完整索引的表也视为 schema 完整。迁移不在这类已有表上增删索引，因为大表上的索引 DDL 会长时间阻塞运行中的写入。这类表的 due 索引收录全部记录且以 namespace 开头，格式扫描同样只读本 namespace，不需要格式索引。查询在这类表上照常可用，但每次接纳仍修改 6 棵 B-tree。
 
@@ -485,7 +485,7 @@ Task 记录不软删除，取消只改写更新者。Cron 计划的取消是软�
 `migrate` 与 `connect` 先读目录，按审计列区分三种状态：
 
 - 表、索引与审计列都齐全：只读目录，不执行 DDL。
-- 已有表缺少审计列：逐列执行 `ALTER TABLE ... ADD COLUMN`。存量行的 `created_at` 与 `updated_at` 回填为迁移时刻，`*_by_id` 为零值，`*_by_type` 为空串，`deleted_*` 为 NULL。PostgreSQL 的时刻默认值是 `CURRENT_TIMESTAMP`，补列在 advisory lock 事务内执行，锁内的 ALTER 失败直接返回 `Unavailable`。MySQL 与 SQLite 的 ADD COLUMN 只接受常量默认值，时刻写成由数据库时钟换算的字面量；两者没有迁移锁，另一个进程先加上同一列会让本进程的 ALTER 失败，复查到该列已存在即视为成功并继续补其余列，复查到该列仍缺失时返回 `Unavailable`。
+- 已有表缺少审计列：逐列执行 `ALTER TABLE ... ADD COLUMN`。存量行的 `created_at` 与 `updated_at` 回填为迁移时刻，`*_by_id` 为零值，`*_by_type` 为空串，`deleted_*` 为 NULL。PostgreSQL 的时刻默认值是 `CURRENT_TIMESTAMP`，补列在 advisory lock 事务内执行，锁内的 ALTER 失败直接返回 `Unavailable`。MySQL 与 SQLite 的 ADD COLUMN 只接受常量默认值，时刻写成由数据库时钟换算的字面量；两者没有迁移锁，另一个进程先加上同一列会让本进程的 ALTER 失败，复查到该列已存在即视为成功并继续补其余列；复查到该列仍缺失时，MySQL 与 TiDB 的 1060 按补建索引的方式重发，其余返回 `Unavailable`。
 - 已有审计列的类型与 `actor_id` 不符：写一条带表名、列名、实际类型和期望类型的 error 日志，返回 `SchemaMismatch`，不执行任何 DDL。
 
 类型比较忽略大小写。PostgreSQL 按 `format_type` 报告的规范名比较，MySQL 按 `DATA_TYPE` 加长度或精度比较，SQLite 按声明类型比较。

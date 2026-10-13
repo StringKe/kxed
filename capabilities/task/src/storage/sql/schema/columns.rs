@@ -38,17 +38,14 @@ pub(super) async fn add(
             definition.push_str(" NOT NULL DEFAULT ''");
         }
         let statement = format!("ALTER TABLE {table} ADD COLUMN {definition}");
-        if let Err(error) = database.execute_unprepared(&statement).await {
-            // 没有迁移锁的数据库上另一个进程可能刚加了同一列，复查到列已存在即视为成功。
-            if driver.migration_lock().is_some()
-                || catalog::inspect(database, driver, kind)
-                    .await?
-                    .missing
-                    .contains(&(table, column))
-            {
-                return Err(crate::storage::backend::unavailable(error));
-            }
-        }
+        super::added(
+            database,
+            driver,
+            kind,
+            || statement.clone(),
+            |catalog| catalog.missing.contains(&(table, column)),
+        )
+        .await?;
     }
     Ok(())
 }

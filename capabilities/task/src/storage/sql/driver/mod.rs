@@ -148,6 +148,11 @@ pub(in crate::storage::sql) trait Driver: Send + Sync {
         None
     }
 
+    /// 补建列或索引时的「同名对象已存在」错误；没有迁移锁时它可能来自另一进程尚未在目录可见的同名 DDL。
+    fn duplicate_object(&self, _error: &sea_orm::DbErr) -> bool {
+        false
+    }
+
     fn group(&self) -> Option<&Arc<GroupCommit>> {
         None
     }
