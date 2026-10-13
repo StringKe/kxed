@@ -12,7 +12,7 @@
 |---|---|
 | 依赖与 feature | [dependency-patches](#dependency-patches)、[fly-sqlx-patch-marker](#fly-sqlx-patch-marker)、[feature-names](#feature-names)、[seaorm-feature-auth-storage](#seaorm-feature-auth-storage) |
 | 本次结构重构（先读） | [facade-paths](#facade-paths)、[context-access](#context-access)、[failure-classes](#failure-classes)、[payload-codec](#payload-codec)、[declaration-names](#declaration-names)、[dev-storage-rebuild](#dev-storage-rebuild)、[app-entry](#app-entry)、[config-section-derive](#config-section-derive) |
-| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[migrate-command-refusals](#migrate-command-refusals)、[fly-admin-name-rules](#fly-admin-name-rules)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[preflight-without-config-repository](#preflight-without-config-repository)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit) |
+| 运维命令 | [commands](#commands)、[seaorm-command-process](#seaorm-command-process)、[method-route](#method-route)、[command-output](#command-output)、[command-exit](#command-exit)、[task-commands-storage](#task-commands-storage)、[command-non-exhaustive](#command-non-exhaustive)、[dead-letter-commands-bounded](#dead-letter-commands-bounded)、[command-process-refusals](#command-process-refusals)、[command-process-local-database](#command-process-local-database)、[command-check](#command-check)、[serve-global-options](#serve-global-options)、[command-run-context-by-reference](#command-run-context-by-reference)、[plugin-configuration-exit-78](#plugin-configuration-exit-78)、[migrate-down-rollback-error](#migrate-down-rollback-error)、[search-dead-list-paged](#search-dead-list-paged)、[search-dead-retry-bounded](#search-dead-retry-bounded)、[cron-list-undeclared](#cron-list-undeclared)、[task-paging-next](#task-paging-next)、[migrate-command-refusals](#migrate-command-refusals)、[fly-admin-name-rules](#fly-admin-name-rules)、[command-paging-convention](#command-paging-convention)、[plugin-preflight-before-build](#plugin-preflight-before-build)、[undispatched-command-exit](#undispatched-command-exit)、[command-registration-codes](#command-registration-codes)、[preflight-without-config-repository](#preflight-without-config-repository)、[command-relative-sqlite](#command-relative-sqlite)、[auth-prune-limit](#auth-prune-limit) |
 | 配置、进程内实现与部署 | [auth-jwt-secret](#auth-jwt-secret)、[task-queues-default](#task-queues-default)、[config-format](#config-format)、[config-check](#config-check)、[config-check-required-sections](#config-check-required-sections)、[config-check-plugin-graph](#config-check-plugin-graph)、[config-check-identities](#config-check-identities)、[config-check-value](#config-check-value)、[durable-identity](#durable-identity)、[plugin-backends](#plugin-backends)、[process-local](#process-local)、[auth-process-local](#auth-process-local)、[object-store-process-local](#object-store-process-local)、[trusted-proxy](#trusted-proxy)、[rate-limit-source-prefix](#rate-limit-source-prefix)、[logging](#logging)、[metrics](#metrics)、[deploy](#deploy)、[k8s-http-ingress-label](#k8s-http-ingress-label)、[proxy-exempt-sources](#proxy-exempt-sources)、[full-backend-local-loopback](#full-backend-local-loopback)、[runtime-shutdown-grace](#runtime-shutdown-grace)、[uses-config](#uses-config)、[deploy-template](#deploy-template)、[deploy-template-security](#deploy-template-security)、[deploy-template-allow-without-security](#deploy-template-allow-without-security)、[implicit-environment-overlay](#implicit-environment-overlay)、[implicit-environment-release](#implicit-environment-release)、[declared-names-report](#declared-names-report) |
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[csp-form-action](#csp-form-action)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)、[route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods)、[router-layer](#router-layer) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure) |
@@ -5401,6 +5401,33 @@ async fn main() -> kxed::Result<()> {
 ```
 
 在测试进程里直接调 `run()` 或 `supervise()` 时，如果 `cargo test <过滤词>` 的过滤词恰好是命令名（`task`、`stat`、`config` 等），同样以 64 结束。测试里执行命令改用 `testing` feature 的 `App::call(argv)`，启动服务用 `App::start()`。
+
+## command-registration-codes
+
+引入提交：Unreleased
+
+`auth sessions`、`auth revoke`、`auth prune` 的 `--guard` 写了没声明的 guard 时，按名字写错处理，与 `task`、`search` 一致：以前是 422、没有 code、退出 1，现在是用法错误、退出 64，`--json` 的 code 是 `usage`，消息列出已声明的 guard。命令需要的登记缺失时仍是 422、退出 1，现在带稳定 code：缺 `AuthPlugin` 发布的 guard 表是 `auth_guards_not_registered`，guard 已声明但没有 AuthStore 是 `auth_store_not_registered`，`session stat` 缺 `SessionPlugin` 的存储是 `session_store_not_registered`，`fly` 命令缺 `FlyAccounts` 是 `fly_accounts_not_registered`。
+
+```bash
+rg -n 'auth (sessions|revoke|prune)' -g '*.sh' -g '*.yaml' -g '*.service'
+```
+
+改前：
+
+```bash
+./app auth revoke alice --guard admin --force
+[ $? -eq 1 ] && echo "guard admin is missing"
+```
+
+改后：
+
+```bash
+./app auth revoke alice --guard admin --force
+case $? in
+  64) echo "guard admin is not declared" ;;
+  1) echo "a registration is missing or the command failed" ;;
+esac
+```
 
 ## implicit-environment-release
 

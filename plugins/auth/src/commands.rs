@@ -1,7 +1,7 @@
 //! 认证记录的运维命令：按 subject 查看与撤销 token 和 session，清理过期记录。
 
 use crate::{AuthGuards, AuthPlugin, AuthSessionInfo, AuthSessions, RevokeScope};
-use kxed_core::command::{Cell, Command, Output, Record, Table, MAX_RUN_ROWS};
+use kxed_core::command::{usage_error, Cell, Command, Output, Record, Table, MAX_RUN_ROWS};
 use kxed_core::{AppCtx, AppErr, StatusCode};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -135,18 +135,27 @@ pub(crate) fn pruned_outcome(pruned: u64) -> Record {
 }
 
 /// 进程内存里的记录只属于持有它的进程，命令进程读写的是自己那份空存储。
+const GUARDS_NOT_REGISTERED: &str = "auth_guards_not_registered";
+const STORE_NOT_REGISTERED: &str = "auth_store_not_registered";
+
 fn guard_sessions(ctx: &AppCtx, guard: Option<&str>) -> Result<Arc<AuthSessions>, AppErr> {
-    let guards = ctx
-        .state::<AuthGuards>()
-        .ok_or_else(|| AppErr::unprocessable("AuthPlugin has not published AuthGuards"))?;
+    let guards = ctx.state::<AuthGuards>().ok_or_else(|| {
+        AppErr::unprocessable("AuthPlugin has not published AuthGuards")
+            .with_code(GUARDS_NOT_REGISTERED)
+    })?;
     let name = guard.unwrap_or_else(|| guards.default_guard().as_str());
+    if !guards.is_declared(name) {
+        let declared: Vec<&str> = guards
+            .declared()
+            .map(|declared| declared.as_str())
+            .collect();
+        return Err(usage_error(format!(
+            "authentication guard {name} is not declared; declared: {}",
+            declared.join(", ")
+        )));
+    }
     let Some(sessions) = guards.get(name) else {
-        let message = if guards.is_declared(name) {
-            format!("authentication guard {name} has no AuthStore; declare it with with_store(..) or with_database(..)")
-        } else {
-            format!("authentication guard {name} is not declared")
-        };
-        return Err(AppErr::unprocessable(message));
+        return Err(AppErr::unprocessable(format!("authentication guard {name} has no AuthStore; declare it with with_store(..) or with_database(..)")).with_code(STORE_NOT_REGISTERED));
     };
     if sessions.is_process_local() {
         return Err(AppErr::new(

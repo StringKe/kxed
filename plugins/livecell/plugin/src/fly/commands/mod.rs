@@ -23,8 +23,10 @@ kxed_core::command_group!("fly totp", "Manage TOTP secrets");
 fn accounts(ctx: &AppCtx) -> Result<Arc<FlyAccounts>, AppErr> {
     #[cfg(feature = "fly-database")]
     kxed_plugin_seaorm::DatabaseCapability::require_shared(ctx)?;
-    ctx.state::<FlyAccounts>()
-        .ok_or_else(|| AppErr::unprocessable("FlyAccountPlugin has not published FlyAccounts"))
+    ctx.state::<FlyAccounts>().ok_or_else(|| {
+        AppErr::unprocessable("FlyAccountPlugin has not published FlyAccounts")
+            .with_code("fly_accounts_not_registered")
+    })
 }
 
 /// 破坏性命令的 `check`：目标账户不存在时在确认提示之前以 404 结束。

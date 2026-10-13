@@ -227,6 +227,7 @@
 - `kxed::http::Router` 顶层新增 `layer(..)`，与组和单条路由同一规则：包住所在的整个范围，与书写位置无关，多个按书写顺序执行；写了顶层 `layer` 的路由表里登记 WebSocket 路由或没有 HTTP 路由时启动失败，与组相同；加全局中间件不再用 `map_axum`。`Router::route` 的第二个参数改为 `impl IntoMethodRoute`，传入 axum `MethodRouter` 时报 E0277 并写出改法。见 [router-layer](docs/UPGRADING.md#router-layer)。
 - `broadcast(topic, event)` 在全部上下文上改为返回 future，与 `emit`、`push` 一样写 `.await?`；`#[on(E, every_process)]` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(ForbiddenOrigin)`（500 `task_forbidden_origin`），不再取决于事件有没有 durable 订阅者。见 [event-publishing](docs/UPGRADING.md#event-publishing)。
 - 不经 `#[kxed::main]` 的 binary 带着本 App 的命令运行时不再启动服务，以 64 退出，并在 stderr 说明要写 `#[kxed::main]`。见 [undispatched-command-exit](docs/UPGRADING.md#undispatched-command-exit)。
+- `auth sessions`、`auth revoke`、`auth prune` 的 `--guard` 写了没声明的 guard 时，退出码由 1 改为 64，消息列出已声明的 guard；`auth`、`session stat`、`fly` 命令缺登记时的 422 带稳定 code。见 [command-registration-codes](docs/UPGRADING.md#command-registration-codes)。
 - release 构建的公开连接进程没设 `KXED_ENV` 而读到缺省环境的 overlay 时，业务端口绑在回环也启动失败。见 [implicit-environment-release](docs/UPGRADING.md#implicit-environment-release)。
 - 直接使用 `PluginManager` 又不注入 `ConfigRepository` 的自建 host，build 前照样执行 `check_config`，按只有缺省值的配置判定。见 [preflight-without-config-repository](docs/UPGRADING.md#preflight-without-config-repository)。
 

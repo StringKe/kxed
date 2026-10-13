@@ -170,7 +170,7 @@ async fn main() -> kxed::Result<()> {
 - `next` 只在确有下一页时给出，把它传给 `--after`。
 - 带 `--after` 读到的空页写 `No more <things>.`，从头读到的空表写 `No <things>.`。
 
-命令需要的登记缺失时以 422 拒绝并以 1 退出：`migrate status/up/down` 没有登记 Migrator 的 code 是 `migration_not_registered`，`search` 命令缺 `with_sync` 的 code 是 `search_sync_not_registered`。
+命令需要的登记缺失时以 422 拒绝并以 1 退出，每种缺失有稳定 code：`migrate status/up/down` 没有登记 Migrator 是 `migration_not_registered`，`search` 命令缺 `with_sync` 是 `search_sync_not_registered`，`auth` 命令缺 `AuthPlugin` 发布的 guard 表是 `auth_guards_not_registered`、所选 guard 已声明但没有 AuthStore 是 `auth_store_not_registered`，`session stat` 缺 `SessionPlugin` 的存储是 `session_store_not_registered`，`fly` 命令缺 `FlyAccounts` 是 `fly_accounts_not_registered`。名字写错不属于缺登记：`task`、`cron`、`search` 的名字过滤条件与 `auth sessions/revoke/prune --guard` 写了没声明的名字时以 64 退出并列出可选名字。
 
 `stat --remote` 的 `--json` 固定为 `{nodes: [{node, stat, error}], total}`，形状不随节点数变化：取到快照的节点 `error` 为 null、`stat` 是完整的 `/stat` 文档，取不到的相反；`total` 含 `nodes`、`reachable`、求和的 `http_in_flight`、`conn_open`、`online_local`、`residents`、`mailbox`、`task_queue`，以及各节点取值去重后的数组 `versions`、`online_cluster`、`fabric_live`（多于一个值即集群视图不一致）。文本模式每节点一行，多于一个节点时末行 TOTAL，取不到的节点在 NODE 之后写 `ERROR: <原因>`。
 

@@ -158,7 +158,7 @@ order  7
 
 `--env`、`-v` 与 `-vv` 对 `serve` 同样生效，`-v` 盖过 `RUST_LOG`；`--json` 与 `--color` 只作用于命令的结果，用在 `serve` 上以 64 退出。
 
-名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`）以 64 退出并列出可选名字，不输出空表。
+名字写错的过滤条件（`task list --name`、`task dead list/retry/purge --name`、`cron list --task`、`config show`、`auth sessions/revoke/prune --guard`）以 64 退出并列出可选名字，不输出空表；存储里确有记录的遗留名不算写错。
 
 列表类分页命令的 `--limit` 都是缺省 64、最多 256；结果带 `next` 时把它传给 `--after`，没有 `next` 就是读完了。
 

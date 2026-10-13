@@ -17,7 +17,10 @@ struct SessionStat {}
 
 impl Command for SessionStat {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let missing = || AppErr::unprocessable("SessionPlugin has not published its store");
+        let missing = || {
+            AppErr::unprocessable("SessionPlugin has not published its store")
+                .with_code("session_store_not_registered")
+        };
         let scope = ctx.state::<SessionStoreScope>().ok_or_else(missing)?;
         if scope.locality() == SessionStoreLocality::ProcessLocal {
             return Err(AppErr::new(

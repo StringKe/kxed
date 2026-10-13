@@ -73,3 +73,12 @@ async fn session_stat_reports_the_backend_of_a_caller_defined_store() {
     );
     running.shutdown().await.unwrap();
 }
+
+/// 没有 SessionPlugin 的上下文以 422 加稳定 code 拒绝（退出 1）。
+#[tokio::test]
+async fn session_stat_without_the_plugin_has_a_stable_code() {
+    let ctx = AppCtx::new(kxed_core::plugin::AppState::default());
+    let error = session_stat(&ctx).await.expect_err("no store is published");
+    assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error.code(), Some("session_store_not_registered"));
+}

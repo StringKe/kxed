@@ -131,11 +131,12 @@ async fn sessions_and_revoke_act_on_one_subject_in_a_shared_store() {
     let error = check(&ctx, &["auth", "revoke"], &mistyped)
         .await
         .unwrap_err();
-    assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error.code(), Some(kxed_core::command::USAGE_CODE));
     assert!(
         error.to_string().contains("amdin is not declared"),
         "{error}"
     );
+    assert!(error.to_string().contains("declared: "), "{error}");
     let bob = run(&ctx, &["auth", "sessions"], &subject("bob"))
         .await
         .unwrap();
@@ -191,4 +192,26 @@ async fn prune_reports_more_only_when_a_run_reaches_the_row_bound() {
         Output::from(reached).to_json(),
         json!({ "pruned": bound, "more": true })
     );
+}
+
+/// 缺登记是 422 加稳定 code（退出 1），与名字写错的 64 分开。
+#[tokio::test]
+async fn missing_registrations_have_stable_codes() {
+    let bare = AppCtx::new(kxed_core::plugin::AppState::default());
+    let error = run(&bare, &["auth", "sessions"], &subject("alice"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error.code(), Some("auth_guards_not_registered"));
+    let mut running = super::harness()
+        .plugin(AuthPlugin::new())
+        .boot()
+        .await
+        .unwrap();
+    let error = run(running.app(), &["auth", "sessions"], &subject("alice"))
+        .await
+        .unwrap_err();
+    assert_eq!(error.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(error.code(), Some("auth_store_not_registered"));
+    running.shutdown().await.unwrap();
 }

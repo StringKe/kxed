@@ -158,7 +158,7 @@ The global options apply to every command: `--json` prints the result as one JSO
 
 `--env`, `-v` and `-vv` apply to `serve` as well, and `-v` overrides `RUST_LOG`; `--json` and `--color` apply only to a command's result, and `serve` exits 64 when given either.
 
-A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`) exits 64 and lists the available names instead of printing an empty table.
+A mistyped filter (`task list --name`, `task dead list/retry/purge --name`, `cron list --task`, `config show`, `auth sessions/revoke/prune --guard`) exits 64 and lists the available names instead of printing an empty table; a removed declaration's name that still has records in storage is not a typo.
 
 Every list command that pages takes `--limit` with a default of 64 and a maximum of 256; pass `next` to `--after` when the result carries it, and a result without `next` is the last page.
 
