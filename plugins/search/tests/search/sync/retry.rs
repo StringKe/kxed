@@ -1,3 +1,4 @@
+use crate::support::until_async;
 use crate::sync::engine::{BatchFault, KeyFault};
 use crate::sync::fixture::{settings, Fixture, Item};
 use kxed_plugin_search::sync::{RelayReport, SyncRelay, SyncSettings, MAX_REPLAY_ROWS};
@@ -44,12 +45,14 @@ pub async fn retryable_outcomes_back_off_then_apply(fixture: &Fixture) {
         1
     );
 
-    tokio::time::sleep(Duration::from_millis(350)).await;
-    let second = relay.run_once().await.unwrap();
-    assert_eq!(second.retried, 1);
-    tokio::time::sleep(Duration::from_millis(650)).await;
-    let third = relay.run_once().await.unwrap();
-    assert_eq!(third.applied, 1);
+    until_async("the backed-off row to be retried again", async || {
+        relay.run_once().await.unwrap().retried == 1
+    })
+    .await;
+    until_async("the row to apply after its second backoff", async || {
+        relay.run_once().await.unwrap().applied == 1
+    })
+    .await;
     assert_eq!(fixture.keys().await, ["1"]);
     assert_eq!(
         fixture

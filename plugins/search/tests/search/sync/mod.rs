@@ -1,5 +1,5 @@
 //! outbox、relay、导入与重建的同步合同。SQLite 默认运行；PostgreSQL、MySQL 与 TiDB
-//! 在 `KXED_TEST_SEARCH_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景。
+//! 在 `KXED_TEST_SEARCH_DATABASE_URL` 指向的隔离测试库上依次运行同一组场景，要用触发器的一组不在 TiDB 上运行。
 
 mod abandoned;
 mod changes;
@@ -18,6 +18,7 @@ mod poison;
 mod rebuild;
 mod receipt;
 mod relay;
+mod replay;
 mod retry;
 mod schema;
 mod stop;
@@ -28,9 +29,23 @@ type Scenario = for<'a> fn(
     &'a fixture::Fixture,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + 'a>>;
 
+/// 两组共享库用例重建同一批表，同一测试进程里并行会互相删表，所以串行执行。
+static SHARED_DATABASE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// 逐个装箱后在同一个 await 点执行：内联全部场景时 debug 构建的 poll 帧累加每个场景 future，测试线程栈溢出。
+async fn run_shared(scenarios: Vec<Scenario>) {
+    let _exclusive = SHARED_DATABASE.lock().await;
+    for scenario in scenarios {
+        let fixture = fixture::shared().await;
+        scenario(&fixture).await;
+        fixture::drop_tables(&fixture.db).await;
+        fixture.db.close_by_ref().await.unwrap();
+    }
+}
+
 macro_rules! scenarios {
-    ($($module:ident::$name:ident),+ $(,)?) => {
-        mod sqlite {
+    ($local:ident, $shared:ident, $requires:literal; $($module:ident::$name:ident),+ $(,)?) => {
+        mod $local {
             $(
                 #[tokio::test]
                 async fn $name() {
@@ -40,21 +55,27 @@ macro_rules! scenarios {
         }
 
         #[tokio::test]
-        #[ignore = "requires KXED_TEST_SEARCH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database"]
-        async fn shared_database_sync() {
-            // 逐个装箱后在同一个 await 点执行：内联全部场景时 debug 构建的 poll 帧累加每个场景 future，测试线程栈溢出。
+        #[ignore = $requires]
+        async fn $shared() {
             let scenarios: Vec<Scenario> = vec![$(|fixture| Box::pin($module::$name(fixture))),+];
-            for scenario in scenarios {
-                let fixture = fixture::shared().await;
-                scenario(&fixture).await;
-                fixture::drop_tables(&fixture.db).await;
-                fixture.db.close_by_ref().await.unwrap();
-            }
+            run_shared(scenarios).await;
         }
     };
 }
 
+// TiDB 不支持触发器：这组场景在 SQLite、PostgreSQL 与 MySQL 上运行，TiDB 轮次跳过 `shared_database_sync_triggers`。
 scenarios!(
+    sqlite_triggers,
+    shared_database_sync_triggers,
+    "requires KXED_TEST_SEARCH_DATABASE_URL pointing to an isolated PostgreSQL or MySQL test database";
+    replay::a_replay_interrupted_by_a_storage_error_resumes,
+    replay::a_dead_letter_written_during_a_replay_waits_for_the_next_call,
+);
+
+scenarios!(
+    sqlite,
+    shared_database_sync,
+    "requires KXED_TEST_SEARCH_DATABASE_URL pointing to an isolated PostgreSQL, MySQL or TiDB test database";
     changes::rollback_leaves_no_outbox_rows,
     changes::changes_to_one_key_merge_into_one_write,
     changes::removed_and_hidden_rows_sync_as_deletes,
@@ -68,6 +89,7 @@ scenarios!(
     retry::unavailable_engine_does_not_consume_attempts,
     retry::an_oversized_document_goes_to_dead_letter,
     retry::batches_follow_engine_limits,
+    replay::a_truncated_replay_resumes_from_next,
     overload::overloaded_items_do_not_consume_attempts,
     overload::an_unreachable_batch_holds_back_the_rest_of_its_index,
     overload::an_unreachable_index_backs_off_on_its_own_count,

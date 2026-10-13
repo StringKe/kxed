@@ -7,6 +7,7 @@ use kxed_plugin_seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectOptions, ConnectionTrait, Database,
     DatabaseConnection, EntityTrait, Select, Statement, TransactionTrait,
 };
+use kxed_plugin_seaorm::SqlDialect;
 use kxed_plugin_search::sync::{self, SyncRegistry, SyncRelay, SyncSettings};
 use kxed_plugin_search::{IndexSchema, Search, Searchable};
 use serde_json::{json, Value};
@@ -247,6 +248,68 @@ async fn build(db: Arc<DatabaseConnection>, dir: Option<TempDir>) -> Fixture {
         registry,
         dir,
     }
+}
+
+const SQLITE_TRIGGER: &str = "CREATE TRIGGER {trigger} AFTER INSERT ON {outbox} WHEN NEW.item_key = '{on}' BEGIN {action}; END";
+const POSTGRES_FUNCTION: &str = "CREATE OR REPLACE FUNCTION {trigger}() RETURNS trigger AS $$ BEGIN IF NEW.item_key = '{on}' THEN {action}; END IF; RETURN NEW; END $$ LANGUAGE plpgsql";
+const POSTGRES_TRIGGER: &str =
+    "CREATE TRIGGER {trigger} AFTER INSERT ON {outbox} FOR EACH ROW EXECUTE FUNCTION {trigger}()";
+const MYSQL_TRIGGER: &str = "CREATE TRIGGER {trigger} AFTER INSERT ON {outbox} FOR EACH ROW BEGIN IF NEW.item_key = '{on}' THEN {action}; END IF; END";
+const PLANT: &str = "INSERT INTO {dead} (index_name, item_key, seq, reason, attempts, failed_at) VALUES (NEW.index_name, '{planted}', 0, 'planted during a replay', 1, 0)";
+
+/// outbox 插入触发器的动作：插入 key `on` 时让语句失败，或在同一事务里往 dead letter 表追加一条 key 为 `planted` 的死信。
+pub enum OutboxFault<'a> {
+    Reject { on: &'a str },
+    Plant { on: &'a str, planted: &'a str },
+}
+
+/// 在库里制造重放途中的存储错误与并发写入。TiDB 不支持触发器，用到它的场景只在 SQLite、PostgreSQL 与 MySQL 上运行。
+pub async fn install_outbox_trigger(db: &DatabaseConnection, fault: OutboxFault<'_>) {
+    let dialect = kxed_plugin_seaorm::dialect(db).await.unwrap();
+    let (on, action) = match fault {
+        OutboxFault::Reject { on } => (on, reject(dialect).to_owned()),
+        OutboxFault::Plant { on, planted } => (on, PLANT.replace("{planted}", planted)),
+    };
+    let templates: &[&str] = match dialect {
+        SqlDialect::Sqlite => &[SQLITE_TRIGGER],
+        SqlDialect::Postgres => &[POSTGRES_FUNCTION, POSTGRES_TRIGGER],
+        SqlDialect::MySql => &[MYSQL_TRIGGER],
+        other => panic!(
+            "{other:?} has no triggers; run shared_database_sync_triggers on PostgreSQL or MySQL"
+        ),
+    };
+    for template in templates {
+        let statement = template.replace("{on}", on).replace("{action}", &action);
+        db.execute_unprepared(&tables(&statement)).await.unwrap();
+    }
+}
+
+pub async fn drop_outbox_trigger(db: &DatabaseConnection) {
+    let statements: &[&str] = match kxed_plugin_seaorm::dialect(db).await.unwrap() {
+        SqlDialect::Postgres => &[
+            "DROP TRIGGER IF EXISTS {trigger} ON {outbox}",
+            "DROP FUNCTION IF EXISTS {trigger}()",
+        ],
+        _ => &["DROP TRIGGER IF EXISTS {trigger}"],
+    };
+    for statement in statements {
+        db.execute_unprepared(&tables(statement)).await.unwrap();
+    }
+}
+
+fn reject(dialect: SqlDialect) -> &'static str {
+    match dialect {
+        SqlDialect::Sqlite => "SELECT RAISE(ABORT, 'scripted outbox fault')",
+        SqlDialect::Postgres => "RAISE EXCEPTION 'scripted outbox fault'",
+        _ => "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'scripted outbox fault'",
+    }
+}
+
+fn tables(template: &str) -> String {
+    template
+        .replace("{trigger}", "kxed_test_outbox_fault")
+        .replace("{outbox}", sync::OUTBOX_TABLE)
+        .replace("{dead}", sync::DEAD_LETTER_TABLE)
 }
 
 pub async fn drop_tables(db: &DatabaseConnection) {

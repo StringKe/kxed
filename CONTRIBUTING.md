@@ -481,7 +481,7 @@ cargo xtask services rounds --list
 | `auth` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-auth --all-features --lib -- --ignored` |
 | `fly` | pg、mysql、tidb | `cargo test --locked -p kxed-livecell-fly --all-features --lib seaorm::tests:: -- --ignored` |
 | `search-db` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_contract -- --ignored`；mysql 另跑 `database::tidb_fts::tests::full_text_hits_rank_and_bind_through_fts_match_word`，tidb 另跑 `database::tidb_fts::tests::tidb_without_full_text_falls_back_to_like`，均为 `cargo test --locked -p kxed-plugin-search --all-features --lib <用例> -- --ignored --exact` |
-| `search-sync` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored`；`sync_processes` 自建并删除 `kxed_search_proc` schema 或库，可与其他轮次并发，测试账户需要建 schema 或建库的权限 |
+| `search-sync` | pg、mysql、tidb | `cargo test --locked -p kxed-plugin-search --test search shared_database_sync -- --ignored`，tidb 另加 `--skip shared_database_sync_triggers`（不支持触发器）；`sync_processes` 自建并删除 `kxed_search_proc` schema 或库，可与其他轮次并发，测试账户需要建 schema 或建库的权限 |
 | `session-sql` | pg、mysql、tidb | pg 为 `cargo test --locked -p kxed-plugin-session --features storage-postgres --test sql_shared -- --ignored`，mysql 与 tidb 换成 `--features storage-mysql`；只开所测后端的 feature，变量 `KXED_SESSION_TEST_DATABASE_URL`，两个独立的 store 实例共用一张表；同一命令还跑 `SessionPlugin::new()` 加 `session.backend = "database"` 的两个集群节点经 cookie 共享 session 的用例 |
 | `session` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-session --features redis -- --ignored` |
 | `redis` | 跟随 `--sql pg` | `cargo test --locked -p kxed-plugin-redis --all-features --test real_server -- --ignored`，变量 `KXED_TEST_REDIS_URL` |
