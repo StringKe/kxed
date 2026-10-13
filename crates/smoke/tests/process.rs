@@ -254,8 +254,8 @@ fn wait_for_exit(child: &mut Child, limit: Duration) -> ExitStatus {
 }
 
 fn get(addr: SocketAddr, path: &str) -> std::io::Result<(u16, Vec<u8>)> {
-    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(1))?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let mut stream = TcpStream::connect_timeout(&addr, EVENT_LIMIT)?;
+    stream.set_read_timeout(Some(EVENT_LIMIT))?;
     write!(
         stream,
         "GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"

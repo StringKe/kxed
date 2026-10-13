@@ -22,6 +22,28 @@ fn literal_elapsed_upper_bounds_are_rejected_outside_loop_windows() {
 }
 
 #[test]
+fn literal_socket_timeouts_are_rejected_in_test_files() {
+    let lines = [
+        "    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_secs(1))?;",
+        "    stream.set_read_timeout(Some(Duration::from_secs(5)))?;",
+        "        .connect_timeout(Duration::from_secs(5))",
+        "    stream.set_write_timeout(Some(std::time::Duration::from_millis(2_000)))?;",
+        "    let stream = TcpStream::connect_timeout(",
+        "        &addr, Duration::from_secs(3))?;",
+        "    let mut stream = TcpStream::connect_timeout(&addr, EVENT_LIMIT)?;",
+        "    stream.set_read_timeout(Some(EVENT_LIMIT))?;",
+        "        .connect_timeout(EVENT_LIMIT)",
+        "    socket.set_read_timeout(Some(Duration::from_millis(200)))?;",
+        "    stream.set_read_timeout(None)?;",
+    ];
+    assert_eq!(
+        flagged("plugins/x/src/tests/stateful/sql.rs", &lines),
+        ["1", "2", "3", "4", "5"]
+    );
+    assert!(waits::failures(Path::new("tools/x/src/protocol/sockets.rs"), &lines).is_empty());
+}
+
+#[test]
 fn upper_bounds_on_a_measured_binding_are_rejected() {
     let lines = [
         "    let elapsed = started.elapsed();",

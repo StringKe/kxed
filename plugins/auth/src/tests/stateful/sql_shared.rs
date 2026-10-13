@@ -6,12 +6,13 @@ use crate::{
     StatefulAuthConfig, TokenScope, UnavailableCause,
 };
 use kxed_core::access::{AccessError, Grants, GuardAccess, GuardAccessRegistry};
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::{ExposeSecret, Identity};
 use sea_orm::sea_query::{Expr, ExprTrait, Query};
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) async fn connect() -> DatabaseConnection {
     let url =
@@ -24,7 +25,7 @@ pub(super) async fn connect() -> DatabaseConnection {
     let mut options = ConnectOptions::new(url);
     options
         .max_connections(4)
-        .connect_timeout(Duration::from_secs(5))
+        .connect_timeout(EVENT_LIMIT)
         .sqlx_logging(false);
     let database = Database::connect(options).await.unwrap();
     SqlAuthStore::migrate(&database, super::TEXT_IDS)

@@ -1,19 +1,20 @@
 use super::sql_audit::{audit_defaults, cleanup, soft_deletion};
 use super::sql_writes::{concurrent_writers, same_second_activity};
 use crate::{AuthPrincipal, AuthStore, LoginOptions, SqlAuthStore, StatefulAuthConfig};
+use kxed_core::testing::EVENT_LIMIT;
 use kxed_core::ExposeSecret;
 use sea_orm::{ConnectOptions, Database};
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 
 fn options(url: &str) -> ConnectOptions {
     let mut options = ConnectOptions::new(url);
     options
         .max_connections(8)
-        .connect_timeout(Duration::from_secs(5))
-        .acquire_timeout(Duration::from_secs(5))
+        .connect_timeout(EVENT_LIMIT)
+        .acquire_timeout(EVENT_LIMIT)
         .sqlx_logging(false);
     #[cfg(feature = "storage-sqlite")]
-    options.map_sqlx_sqlite_opts(|value| value.busy_timeout(Duration::from_secs(5)));
+    options.map_sqlx_sqlite_opts(|value| value.busy_timeout(EVENT_LIMIT));
     options
 }
 

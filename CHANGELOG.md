@@ -670,5 +670,6 @@
 - full-backend 示例的业务 TCP 首帧与 UDP 数据报改为携带与 HTTP 相同的 JWT，验过才 bind 到 `tcp:<sub>`、`udp:<sub>`；本地演示密钥的回环守卫同时检查 `server.websocket.bind`；部署协议 smoke 随之发送 JWT。
 - `cargo xtask services rounds --affected <rev>` 按 `<rev>` 以来改动的路径（含未提交与未跟踪文件）选出受影响的轮次再运行，加 `--list` 只打印；收口记录的「未运行」表逐轮列出，受影响而没跑的记 UNKNOWN。
 - `cargo xtask docs-check` 的 `config_defaults` 同时核对键表缺省值与代码 `defaults()` 里 `json!` 字面量的缺省值。
+- `cargo xtask code-shape` 的测试期限守卫新增拦截：测试文件里实参含秒级字面量的 `connect_timeout(`，以及 `set_read_timeout(Some(..))`、`set_write_timeout(Some(..))`；kxed-smoke 进程用例、result-dispatch 集群用例与 auth 的 SQL 测试连接改用 `EVENT_LIMIT`。
 - 测试：Cron 目录场景在 SQL 与 Redis 上都断言遗留计划会列出并覆盖别名，graph 分批断言改为合同断言，SQL 测试的临时库或 schema 在用例 panic 时也删除；search 的真实库同步用例覆盖 `search dead retry` 的跨批续接、中途存储错误与重放期间新增的死信，TiDB 不支持触发器，跳过触发器场景。
 - 部署：full-stack Compose、Kubernetes `split` 与 EC2 多实例对外 preset 显式写 `KXED__SESSION__BACKEND`、`KXED__CACHE__BACKEND`、`KXED__SECURITY__RATE_LIMIT__BACKEND` 为 `redis`；full-backend 示例的 external overlay 同样显式写 `backend = "redis"`，plugin-stack 的 cache overlay 与 external 启动命令显式写 cache 与 session 的 `redis`。

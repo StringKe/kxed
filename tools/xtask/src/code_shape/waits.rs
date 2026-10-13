@@ -24,8 +24,10 @@ pub fn failures(path: &Path, lines: &[&str]) -> Vec<String> {
         .iter()
         .enumerate()
         .filter(|(index, line)| {
+            let next = lines.get(index + 1).copied();
             polling_deadline(line)
-                || literal_timeout(line, lines.get(index + 1).copied())
+                || literal_timeout(line, next)
+                || literal_socket_timeout(line, next)
                 || literal_upper_bound(line, &measured)
         })
         .map(|(index, _)| {
@@ -113,6 +115,28 @@ fn literal_timeout(line: &str, next: Option<&str>) -> bool {
         };
         bare && literal_duration(argument)
     })
+}
+
+/// 连接与读写超时同样是等待对端的上限；`connect_timeout` 的期限可能是第二个实参，所以检查整个实参表。
+fn literal_socket_timeout(line: &str, next: Option<&str>) -> bool {
+    let connect = line
+        .match_indices("connect_timeout(")
+        .any(|(start, matched)| {
+            let arguments = match line[start + matched.len()..].trim() {
+                "" => next.map(str::trim_start).unwrap_or_default(),
+                arguments => arguments,
+            };
+            arguments
+                .match_indices("Duration::from_")
+                .any(|(at, _)| literal_duration(&arguments[at..]))
+        });
+    connect
+        || ["set_read_timeout(Some(", "set_write_timeout(Some("]
+            .iter()
+            .any(|call| {
+                line.match_indices(call)
+                    .any(|(start, _)| literal_duration(&line[start + call.len()..]))
+            })
 }
 
 /// 轮询期限与 `timeout` 只拦秒级值：亚秒的 `timeout` 多是断言「此刻还没发生」的静默窗口。
