@@ -5449,7 +5449,7 @@ struct AppConfig {
 
 ## task-control-plane
 
-引入提交：Unreleased
+引入提交：`bf807c0c`（2026-10-13）、`bb162085`（2026-10-13）
 
 存储：启动迁移在 `kxed_task_records` 上追加 `exclusive_mode BIGINT NOT NULL DEFAULT 0` 与可空的 `exclusive_key VARCHAR(128)`，并新建 `kxed_task_control`；只追加列与表，不改已有数据。Redis/Valkey 新增 `:exclusive`、`:exclusive:until`、`:control`、`:control:until` 四个键，旧记录没有 `exclusive` 字段时按无互斥处理。
 
@@ -5468,7 +5468,7 @@ rg -n 'TaskDeclaration \{|TaskAdmission \{|ClaimedTasks \{|record_submissions|im
 
 ## task-observability
 
-引入提交：Unreleased
+引入提交：`ba427f3b`（2026-10-13）
 
 `kxed_task_duration_seconds` 每个 (mode, status) 组合按声明名拆成多条 series，新增标签 `name`。没有对 `name` 聚合的查询会返回多条 series，按 `{mode="normal",status="succeeded"}` 精确匹配一条 series 的看板与断言要改写。
 
@@ -5484,7 +5484,7 @@ rg -n 'kxed_task_duration_seconds' -g '*.yaml' -g '*.json' -g '*.rs'
 
 ## database-config-non-exhaustive
 
-引入提交：Unreleased
+引入提交：`86329b79`（2026-10-13）、`33a46712`（2026-10-13）
 
 `kxed_plugin_seaorm::DatabaseConfig` 新增 `slow_statement_threshold` 与 `slow_statement_level` 两个公开字段，并加上 `#[non_exhaustive]`：其他 crate 里的结构体字面量（含 `..` 补齐写法）不再编译，以后新增配置键也不会再破坏应用代码。读字段的代码不受影响。
 
@@ -5496,7 +5496,7 @@ rg -n 'DatabaseConfig \{' -g '*.rs'
 
 ## testing-submissions
 
-引入提交：Unreleased
+引入提交：`33a46712`（2026-10-13）
 
 `kxed::testing::TestApp::submitted::<T>()` 删除。它与 `submissions::<T>()` 返回同一批记录，后者每条另带提交选项，一个概念只留一种读法。
 
