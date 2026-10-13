@@ -1,4 +1,7 @@
+use crate::migration::Migrator;
 use kxed::app::Running;
+use kxed::plugins::seaorm::sea_orm::Database;
+use kxed::plugins::seaorm::sea_orm_migration::{MigratorTrait, SchemaManager};
 use kxed::serde_json::{json, Value};
 use kxed::tokio::io::{AsyncReadExt, AsyncWriteExt};
 use kxed::tokio::net::TcpStream;
@@ -58,11 +61,15 @@ async fn search_until(address: SocketAddr, path: &str, expected: &[&str]) -> Val
     }
 }
 
-async fn start(directory: &Path, engine: &str) -> Running {
-    let url = format!(
+fn database_url(directory: &Path) -> String {
+    format!(
         "sqlite://{}?mode=rwc",
         directory.join("articles.sqlite").display()
-    );
+    )
+}
+
+async fn start(directory: &Path, engine: &str) -> Running {
+    let url = database_url(directory);
     let mut loader = kxed::testing::config();
     for (path, value) in [
         ("database.url", url.as_str()),
@@ -139,4 +146,37 @@ async fn the_memory_engine_syncs_changes_and_rebuilds_from_the_table_on_start() 
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn switching_to_the_database_engine_needs_only_configuration() {
     index_sync_and_query("database").await;
+}
+
+/// `down` 之前写入的文章是见证：`up` 之后它不在了，新文章照常写入并能检索，说明表被删掉后重建成同一结构。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn the_migration_rolls_back_and_applies_again() {
+    let directory = tempfile::tempdir().unwrap();
+    let running = start(directory.path(), "database").await;
+    post(running.http_addr(), "Rust before rollback", "news").await;
+    running.shutdown().await.unwrap();
+
+    let db = Database::connect(database_url(directory.path()))
+        .await
+        .unwrap();
+    let manager = SchemaManager::new(&db);
+    Migrator::down(&db, None).await.unwrap();
+    assert!(!manager.has_table("articles").await.unwrap());
+    assert_eq!(
+        Migrator::get_pending_migrations(&db).await.unwrap().len(),
+        1
+    );
+    Migrator::up(&db, None).await.unwrap();
+    assert!(manager.has_table("articles").await.unwrap());
+    assert!(Migrator::get_pending_migrations(&db)
+        .await
+        .unwrap()
+        .is_empty());
+    db.close().await.unwrap();
+
+    let restarted = start(directory.path(), "database").await;
+    let address = restarted.http_addr();
+    post(address, "Rust after rollback", "news").await;
+    search_until(address, "/articles/search?q=rust", &["Rust after rollback"]).await;
+    restarted.shutdown().await.unwrap();
 }

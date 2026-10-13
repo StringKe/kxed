@@ -284,7 +284,7 @@ curl --fail 'http://127.0.0.1:8080/archive/search?q=rust&room=lobby'; echo
 - `entity` 是 SeaORM 实体 `messages`。
 - `Searchable` 声明 `text` 可全文检索、`room` 可过滤。字段名同时是文档 JSON 的键和业务表的列名。`document()` 返回写进引擎的文档，返回 `None` 时这一行从索引删除。
 - `Migrator` 是 SeaORM 迁移框架的迁移清单。每个迁移有唯一名字，已执行的记在 `seaql_migrations` 表里，重复启动不重做；以后改表结构时追加新迁移，不改已发布的迁移。
-- 建业务表只写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`，不需要为迁移另写 Plugin。多个进程同时启动时，只有取得迁移锁的进程执行迁移，其余进程拿到锁时看到迁移已记录；SQLite 上的锁是 IMMEDIATE 事务的写锁，换成 PostgreSQL、MySQL 或 TiDB 时同一行代码改用数据库锁。每条迁移照着 `up` 写出 `down`，`./app migrate down` 只回滚实现了 `down` 的迁移，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+- 建业务表只写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`，不需要为迁移另写 Plugin。多个进程同时启动时，只有取得迁移锁的进程执行迁移，其余进程拿到锁时看到迁移已记录；SQLite 上的锁是 IMMEDIATE 事务的写锁，换成 PostgreSQL、MySQL 或 TiDB 时同一行代码改用数据库锁。每条迁移照着 `up` 写出 `down`，`./app migrate down` 只回滚实现了 `down` 的迁移，见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)；[search 示例的用例](../../examples/search/src/tests.rs) 在 SQLite 上先回滚再重新执行同样写法的迁移，核对表按原结构重建。
 - 建索引不需要写代码：`with_sync` 登记过的实体由 `SearchPlugin` 在启动时建好；外部引擎暂时不可达时启动照常完成，`Search` 在首次检索或写入前补建。没有登记的实体在首次使用前调用 `Search::prepare::<M>()`。改已上线字段的类型时按 [改字段类型](../../plugins/search/SYNC.md#改字段类型) 换索引名再导入。
 - `archive` 在一个事务里插入消息并调用 `record` 写 outbox，SeaORM 返回的 `DbErr` 直接用 `?` 转成 `AppErr`；`find` 组装 `SearchRequest` 并回表取行。
 

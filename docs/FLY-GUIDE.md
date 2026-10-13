@@ -915,6 +915,46 @@ cargo run -- fly member add alice acme admin
 
 开完户删掉 `password.txt`。三条命令在部署后照样运行（`./newsroom fly ..`），新库上先运行 `./newsroom migrate up` 或先启动一次服务，命令进程不自动迁移。用户忘记密码时在终端里运行 `./newsroom fly user password alice`，确认后输入新密码，她原有的会话随之失效；丢了验证器用 `./newsroom fly totp reset alice`，停用账户用 `./newsroom fly user disable alice`，改角色用 `./newsroom fly member role alice acme member`，`./newsroom fly user list` 列出账户。密码提示读 stdin、写 stderr，不依赖控制终端；经 EC2 的 `kxed-command.sh` 执行时的表现没有在 systemd 主机上实测，见 [已知问题](KNOWN-ISSUES.md#部署拓扑的运行缺口)。全部命令、脚本里的写法与报错见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
+两条文章迁移的 `down` 也在这里跑一遍：回滚最近执行的两条，看状态，再执行回去，演示文章随 `SeedArticles` 重新写入。`migrate down` 是破坏性命令，终端里运行时确认一次，脚本里带 `--force`：
+
+```bash exec
+cargo run -- migrate down --steps 2 --force
+```
+
+预期输出，最近执行的在前：
+
+```text output
+MIGRATION
+m20261006_000002_seed_articles
+m20261006_000001_create_articles
+```
+
+```bash exec
+cargo run -- migrate status
+```
+
+预期输出，账户的两条仍是 `applied`：
+
+```text output
+MIGRATION                            STATUS
+m20261011_000001_fly_account_tables  applied
+m20261012_000001_fly_users_disabled  applied
+m20261006_000001_create_articles     pending
+m20261006_000002_seed_articles       pending
+```
+
+```bash exec
+cargo run -- migrate up
+```
+
+预期输出：
+
+```text output
+MIGRATION
+m20261006_000001_create_articles
+m20261006_000002_seed_articles
+```
+
 未登录时打开文章列表被拒绝；用 `alice` 登录、选租户 `acme` 后再打开同一个地址。登录表单与租户表单都带 CSRF 字段，命令先取表单页里的 `csrf` 再提交，带 cookie 的写请求还要发同源 `Origin`，cookie 存在 `cookies.txt`：
 
 ```bash exec
