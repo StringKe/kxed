@@ -10,6 +10,8 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 mod after_commit;
+#[cfg(feature = "seaorm-sqlite")]
+mod business_database;
 mod derived;
 mod identity_once;
 mod in_process;

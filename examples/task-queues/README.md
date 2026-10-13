@@ -1,6 +1,6 @@
 # Task queues
 
-这个应用演示 Task 的优先级、队列隔离与死信运维。声明与配置语义见 [教程「死信、优先级与队列」](../../docs/guide/04-tasks.md#死信优先级与队列)，`TaskService` 的死信 API 见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)。
+这个应用演示 Task 的优先级、队列隔离、死信运维，以及在业务事务里提交 Task 与发布事件。声明与配置语义见 [教程「死信、优先级与队列」](../../docs/guide/04-tasks.md#死信优先级与队列)，`TaskService` 的死信 API 见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)。
 
 ## 声明
 
@@ -13,7 +13,11 @@
 
 `ExportReport` 另有两份定时计划，用 `App::cron_named(name, "0 0 2 * * *", task)` 按名字登记：`daily-sales` 每天 02:00:00、`monthly-ledger` 每月 1 日 04:00:00（这里用带秒的 6 段写法）。同一 Task 类型的多份计划只能靠名字区分；计划按名字对账，改表达式或 payload 时替换同名计划，删掉其中一行后下次启动取消它。
 
-死信需要持久存储，默认的 `tasks.storage.url` 是工作目录里的 SQLite 文件；多进程共享时按 [CONFIGURATION](../../docs/CONFIGURATION.md) 换成共享数据源。
+业务库缺省是工作目录里的 `task-queues.sqlite`（`main` 用 `with_default` 写入 `database.url`，配置文件或 `KXED__DATABASE__URL` 可以覆盖）。没写 `tasks.storage.url`，所以 Task 存储与死信沿用这个业务库。示例只打开 `seaorm-sqlite`；多进程共享时在 `Cargo.toml` 换成 `seaorm-postgres` 或 `seaorm-mysql`，再把 `database.url` 换成对应的共享库，订单实体与迁移按库方言生成，代码不用改，见 [关系数据库](../../docs/guide/16-database.md) 与 [CONFIGURATION](../../docs/CONFIGURATION.md)。
+
+## 下单与业务事务
+
+`POST /orders/{order}` 在 `ctx.db()?.begin_write()` 开的事务里用订单实体的 `ActiveModel` 写一行，再用 `ctx.submit(ChargeCard { order }).within(&txn)` 提交扣款、`ctx.emit(OrderPlaced { order }).within(&txn)` 发布事件，最后提交事务；写法在 [src/orders.rs](src/orders.rs)。事务回滚时扣款 Task 与事件都不存在，提交后扣款才被领取执行，`OrderPlaced` 的订阅者也在提交后才执行。`orders` 表由启动迁移按实体建出。`.within` 的规则见 [教程「事件」](../../docs/guide/07-events.md) 与 [教程「后台任务」](../../docs/guide/04-tasks.md)。
 
 ## 运行
 
@@ -59,4 +63,4 @@ cargo test --locked -p kxed-example-task-queues
 cargo xtask code-shape
 ```
 
-测试让服务进程在一个 SQLite 文件上产生三条扣款死信后停机，再用 `App::call` 执行与命令行相同的分发：`task dead list --json` 列出这三条且按名字过滤生效，非法 id 退出 64，`task dead retry <id>` 返回新 id，`purge` 不带 `--force` 时退出 64、带上后清理一条，`retry --all --name ChargeCard` 重放剩下的一条，列表随后为空；服务进程重启后两条新 Task 成功，旧 id 读作不存在。另有两个用例：`cron list` 列出两份按名字登记的报表计划及其下次触发时间；`reports` 队列里的报表在单次提升优先级后完成。
+测试让服务进程在一个 SQLite 文件上产生三条扣款死信后停机，再用 `App::call` 执行与命令行相同的分发：`task dead list --json` 列出这三条且按名字过滤生效，非法 id 退出 64，`task dead retry <id>` 返回新 id，`purge` 不带 `--force` 时退出 64、带上后清理一条，`retry --all --name ChargeCard` 重放剩下的一条，列表随后为空；服务进程重启后两条新 Task 成功，旧 id 读作不存在。另有三个用例：`cron list` 列出两份按名字登记的报表计划及其下次触发时间；`reports` 队列里的报表在单次提升优先级后完成；`POST /orders/42` 返回的扣款 Task 在提交后成功，`OrderPlaced` 随后发布，`TestApp` 记录里各有一条。测试的业务库与 Task 存储是同一个临时 SQLite 文件。

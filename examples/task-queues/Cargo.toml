@@ -10,7 +10,7 @@ name = "kxed-task-queues"
 path = "src/main.rs"
 
 [dependencies]
-kxed.workspace = true
+kxed = { workspace = true, features = ["seaorm-sqlite", "seaorm-migration"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

@@ -1,4 +1,5 @@
 use super::jobs::{ChargeCard, ExportReport, DAILY_SALES, MONTHLY_LEDGER};
+use super::orders::OrderPlaced;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::task::{TaskId, TaskSpec, TaskStatus};
@@ -36,9 +37,10 @@ impl Drop for Storage {
     }
 }
 
+/// 与部署一样只写 `database.url`，Task 存储沿用这个业务库文件。
 fn loader(storage_url: &str) -> ConfigLoader {
     kxed::testing::config()
-        .with_override("tasks.storage.url", storage_url)
+        .with_override("database.url", storage_url)
         .unwrap()
 }
 
@@ -213,7 +215,8 @@ async fn both_report_schedules_are_listed_by_name() {
 /// 报表走 `reports` 队列，单次提交可以抬升优先级，声明上的 `low` 不变。
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn an_urgent_report_runs_in_its_queue() {
-    let app = start_on("sqlite::memory:").await;
+    let storage = Storage::new("report");
+    let app = start_on(&storage.url()).await;
     let report = submitted(&app, "/reports/monthly?urgent=true").await;
     assert_eq!(
         settle::<ExportReport>(&app, report).await,
@@ -225,10 +228,43 @@ async fn an_urgent_report_runs_in_its_queue() {
 /// 扣款 handler 提交一条 `ChargeCard`，输入里是路径上的订单号；断言提交本身，不靠副作用。
 #[kxed::tokio::test(flavor = "multi_thread")]
 async fn a_charge_request_submits_one_charge_card() {
-    let app = start_on("sqlite::memory:").await;
+    let storage = Storage::new("charge");
+    let app = start_on(&storage.url()).await;
     submitted(&app, "/charges/42").await;
     let charges = app.submitted::<ChargeCard>();
     app.shutdown().await.unwrap();
     let orders: Vec<u64> = charges.into_iter().map(|charge| charge.order).collect();
     assert_eq!(orders, [42]);
+}
+
+/// 下单在一个事务里写订单行、`.within` 提交扣款并发布 `OrderPlaced`；提交后扣款执行，事件随后发布。
+#[kxed::tokio::test(flavor = "multi_thread")]
+async fn an_order_commits_its_charge_and_event_together() {
+    let storage = Storage::new("orders");
+    let app = start_on(&storage.url()).await;
+    let response = app.post("/orders/42").send().await.unwrap();
+    assert_eq!(response.status().as_u16(), 201);
+    let body: Value = kxed::serde_json::from_str(&response.text().await.unwrap()).unwrap();
+    let charge = task_id(&body["task_id"]);
+    assert_eq!(
+        settle::<ChargeCard>(&app, charge).await,
+        TaskStatus::Succeeded
+    );
+    let placed = kxed::tokio::time::timeout(EVENT_LIMIT, async {
+        loop {
+            let placed = app.emitted::<OrderPlaced>();
+            if !placed.is_empty() {
+                return placed;
+            }
+            kxed::tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("OrderPlaced is published after the commit");
+    let charges = app.submitted::<ChargeCard>();
+    app.shutdown().await.unwrap();
+    let orders: Vec<u64> = charges.into_iter().map(|charge| charge.order).collect();
+    assert_eq!(orders, [42]);
+    let placed: Vec<u64> = placed.into_iter().map(|event| event.order).collect();
+    assert_eq!(placed, [42]);
 }

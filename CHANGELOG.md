@@ -352,7 +352,7 @@
 - `AppCtx::require_state::<T>() -> Result<Arc<T>, AppErr>`：缺失时 500、code `state_missing`、响应体 `internal error`，替代 `state::<T>().ok_or_else(..)?` 的样板。
 - `CacheError`、`SearchError`、`AuthError`、`PasswordVerifyError`、`AuthorizationError` 实现 `CallFailure` 与到 `AppErr` 的转换，handler 直接 `?`；`CsrfError` 补 `CallFailure`。状态码与 code 见 [SPEC 第 3.2 节](docs/SPEC.md)；`SearchError::Unsupported` 为 501 `search_unsupported`。
 - facade 按能力分组的模块 `kxed::task`、`kxed::event`、`kxed::resident`，模块文档写明各方法返回哪种错误。
-- `examples/task-queues`：Task 优先级、队列隔离与受 token 保护的死信列出、重放、清理路由。
+- `examples/task-queues`：Task 优先级、队列隔离与受 token 保护的死信列出、重放、清理路由；`POST /orders/{order}` 在 `begin_write` 业务事务里写订单行，`.within(&txn)` 提交扣款 Task 并发布 `OrderPlaced`，业务库缺省是 `task-queues.sqlite`，Task 存储沿用它。
 - fuzz：新增 `sdui_rich_text` target，覆盖 `sanitize_html` 的标签与链接白名单。
 - xtask：`verify-all` 在 release 与 deploy 之间新增 bench 阶段（完整 `kxed-gates`、N=10 `kxed-orchestrator`、N=1 的 10 个性能面、3 次 `kxed-saturate L17 L49-search`），判定写进记录的「bench 明细」；`perf-smoke` 新增 F1 / F1d 比值（上限 76.9），每个比值、预算与 gates 结局写进记录的「perf-smoke 明细」；`docs-check` 新增 Rust 示例接线与 `third_party` 副本许可证正文两条检查；`default-process-smoke` 对 fly-tenant 运行一次 `config check` 预检。
 - `Plugin::check_config(&self, &ProcessLocalProbe)`（默认 `Ok`）报出只凭配置与构造参数就能判定的错误；`config check` 预检对每个注册实例调用它，plugin 在自己的 build 或 start 开头调用同一函数。Session 内存预算与 backend 取值、Auth 的 session cookie 与 AuthStore、Redis Cache 的期限、`search.sync.enabled` 缺 `with_sync`、Task 设置与 Livecell 的 endpoint、CSP、i18n、转发限额与上传 body 上限由此在预检报出。
