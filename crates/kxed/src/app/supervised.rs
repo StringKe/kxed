@@ -44,9 +44,9 @@ impl Deref for Supervised {
 }
 
 impl App {
-    /// 按 `#[kxed::main]` 记下的命令行分发：没有参数或第一个参数是 `serve` 时启动服务，等待 SIGINT 或 SIGTERM 后走逆序退出路径（启动期收到信号时回滚后成功返回）；带子命令时执行这条命令后返回。
+    /// 按 `#[kxed::main]` 记下的命令行分发：没有参数或第一个参数是 `serve` 时启动服务，等待 SIGINT 或 SIGTERM 后走逆序退出路径（启动期收到信号时回滚后成功返回）；带子命令时执行这条命令后返回；没经过 `#[kxed::main]` 的进程带着本 App 的命令运行时不启动服务，以 64 结束。
     /// # Errors
-    /// 停机信号注册失败、[`Self::start`] 的任一启动失败或停机收尾失败时返回错误；命令失败返回 [`Exit`](crate::app::Exit)。
+    /// 停机信号注册失败、[`Self::start`] 的任一启动失败或停机收尾失败时返回错误；命令失败与未经 `#[kxed::main]` 的命令返回 [`Exit`](crate::app::Exit)。
     pub async fn run(self) -> Result<()> {
         match self.supervise().await? {
             Some(supervised) => supervised.wait().await,
@@ -59,6 +59,9 @@ impl App {
     /// 停机信号注册失败或 [`Self::start`] 的任一启动失败时返回错误；命令失败返回 [`Exit`](crate::app::Exit)。
     pub async fn supervise(self) -> Result<Option<Supervised>> {
         let Some(argv) = super::cli::recorded_argv() else {
+            if let Some(code) = super::cli::refuse_undispatched(&self) {
+                return Err(super::cli::Exit { code }.into());
+            }
             return self.serve().await;
         };
         let mut console = super::cli::Console::stdio();
@@ -71,13 +74,6 @@ impl App {
 
     async fn serve(mut self) -> Result<Option<Supervised>> {
         let logs = self.install_logging()?;
-        if let Some(word) = super::cli::undispatched_command(&self) {
-            tracing::warn!(
-                target: "kxed::plugin",
-                argument = %word,
-                "command-line arguments are ignored and the server starts: commands are dispatched only when main is declared with #[kxed::main]"
-            );
-        }
         // 必须早于启动注册：否则启动期的 SIGTERM 要么直接杀掉进程跳过回滚，要么被吞掉。
         let mut signals = ShutdownSignals::register()?;
         let (abort, aborted) = oneshot::channel();

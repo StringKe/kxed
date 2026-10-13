@@ -145,7 +145,7 @@ async fn main() -> kxed::Result<()> {
 
 `#[kxed::main]` 自建多线程 Tokio runtime 运行 `async fn main`，`run()` 返回后 runtime 至多再等 2 秒阻塞任务，卡住的 `spawn_blocking` 不会让进程挂住（第 13 节）。不启动 App 的进程（工具、测试）写 `#[kxed::tokio::main]` 或 `#[kxed::tokio::test]`：`kxed::tokio` 原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，应用不必自己依赖 tokio。`kxed::Result<T>` 用于 binary 入口，不进入 prelude，避免覆盖普通 `Result<T, E>`。
 
-`#[kxed::main]` 只接受 `async fn main() -> kxed::Result<()>`，并记下命令行。`run()` 与 `supervise()` 据此分发：没有参数、只有全局选项或第一个参数是 `serve` 时启动服务；否则按命令树（clap builder，内建命令加上 inventory 里本 App 可见的 `#[derive(Command)]`）解析并执行一条命令，`supervise()` 此时成功返回 `None`、失败返回 `kxed::app::Exit`。不经 `#[kxed::main]` 的进程（测试里直接调 `run()`）总是启动服务；测试里执行命令用 `testing` feature 的 `App::call(argv)`，得到退出码、stdout 与 stderr。
+`#[kxed::main]` 只接受 `async fn main() -> kxed::Result<()>`，并记下命令行。`run()` 与 `supervise()` 据此分发：没有参数、只有全局选项或第一个参数是 `serve` 时启动服务；否则按命令树（clap builder，内建命令加上 inventory 里本 App 可见的 `#[derive(Command)]`）解析并执行一条命令，`supervise()` 此时成功返回 `None`、失败返回 `kxed::app::Exit`。不经 `#[kxed::main]` 的进程（测试里直接调 `run()`）不分发命令：命令行首词不是本 App 的命令时启动服务，是命令时不启动服务，在 stderr 说明要写 `#[kxed::main]` 并以 64 退出；测试里执行命令用 `testing` feature 的 `App::call(argv)`，得到退出码、stdout 与 stderr。
 
 全局选项是 `--json`（结果输出一份 JSON 文档，出错时 stderr 写 `{"error":{"code","message","exit"}}`）、`--color <auto|always|never>`、`--env <name>`（等于 `ConfigLoader::environment`）、`-v`/`-vv`（日志提到 info、debug，对 `serve` 同样生效并盖过 `RUST_LOG`）与 `-h`、`-V`。`--json` 与显式的 `--color` 只作用于命令结果，用在 `serve`（含不带命令词的启动）上以 64 退出。
 

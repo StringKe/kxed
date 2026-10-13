@@ -149,6 +149,7 @@ mod topic_members;
 mod transport_begin_drain;
 mod transport_limits;
 mod transport_read_timeouts;
+mod undispatched_command;
 #[cfg(feature = "validate")]
 mod validate;
 #[cfg(feature = "auth")]

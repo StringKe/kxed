@@ -78,7 +78,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`main` has no command-line branch: `#[kxed::main]` records the command line and `run()` decides between starting the service and running a command. `#[derive(Command)]` registers through inventory, so compiling it into the binary is enough for it to appear in `./app --help`.
+`main` has no command-line branch: `#[kxed::main]` records the command line and `run()` decides between starting the service and running a command. When `main` is written another way (for example `#[tokio::main]`), commands are not dispatched: `./app task list` does not start the service, says on stderr that `#[kxed::main]` is required and exits 64. `#[derive(Command)]` registers through inventory, so compiling it into the binary is enough for it to appear in `./app --help`.
 
 ## Verification
 

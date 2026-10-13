@@ -78,7 +78,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`main` 里没有命令行分支：`#[kxed::main]` 记下命令行，`run()` 决定启动服务还是执行命令。`#[derive(Command)]` 经 inventory 登记，编进 binary 就出现在 `./app --help` 里。
+`main` 里没有命令行分支：`#[kxed::main]` 记下命令行，`run()` 决定启动服务还是执行命令。`main` 换成别的写法（例如 `#[tokio::main]`）时命令不会分发，`./app task list` 不启动服务，在 stderr 说明要写 `#[kxed::main]` 并以 64 退出。`#[derive(Command)]` 经 inventory 登记，编进 binary 就出现在 `./app --help` 里。
 
 ## 验证
 

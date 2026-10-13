@@ -226,6 +226,7 @@
 - `LoginOptions::default()` 的 abilities 由空表改为 `["*"]`，缺省签出的 token 带账户的全部角色与权限，与 Sanctum 的 `createToken` 相同；要最小权限的 token 显式写 `abilities: vec![]` 或列出权限；空 abilities 的 warn 随之删除。见 [auth-token-default-abilities](docs/UPGRADING.md#auth-token-default-abilities)。
 - `kxed::http::Router` 顶层新增 `layer(..)`，与组和单条路由同一规则：包住所在的整个范围，与书写位置无关，多个按书写顺序执行；写了顶层 `layer` 的路由表里登记 WebSocket 路由或没有 HTTP 路由时启动失败，与组相同；加全局中间件不再用 `map_axum`。`Router::route` 的第二个参数改为 `impl IntoMethodRoute`，传入 axum `MethodRouter` 时报 E0277 并写出改法。见 [router-layer](docs/UPGRADING.md#router-layer)。
 - `broadcast(topic, event)` 在全部上下文上改为返回 future，与 `emit`、`push` 一样写 `.await?`；`#[on(E, every_process)]` 订阅里的 `ctx.emit(..)` 一律返回 `EmitError::Submit(ForbiddenOrigin)`（500 `task_forbidden_origin`），不再取决于事件有没有 durable 订阅者。见 [event-publishing](docs/UPGRADING.md#event-publishing)。
+- 不经 `#[kxed::main]` 的 binary 带着本 App 的命令运行时不再启动服务，以 64 退出，并在 stderr 说明要写 `#[kxed::main]`。见 [undispatched-command-exit](docs/UPGRADING.md#undispatched-command-exit)。
 
 ### 新增
 
