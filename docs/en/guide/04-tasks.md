@@ -320,14 +320,10 @@ async fn digest_submits_one_word_count() {
         router.route("/digest", post(jobs::digest));
     });
     let app = TestApp::start(app).await.unwrap();
-    let response = app
-        .post("/digest")
-        .json(&kxed::serde_json::json!({ "text": "one two three" }))
-        .send()
+    app.post_json("/digest", &kxed::serde_json::json!({ "text": "one two three" }))
         .await
-        .unwrap();
-    assert!(response.status().is_success());
-    assert_eq!(app.submitted::<jobs::WordCount>().len(), 1);
+        .assert_status(200);
+    app.assert_submitted_times::<jobs::WordCount>(1);
     app.shutdown().await.unwrap();
 }
 ```
@@ -359,6 +355,10 @@ Tasks still run. To assert the submission without running the handler, override 
 When the test configuration overrides only `database.url`, Task storage stays in that business database by the same rule as a deployment, so `.within(&txn)` needs no `tasks.storage.url`; a `sqlite::memory:` `database.url` is not followed (each pool is its own database, and `.within` returns 500 `task_transaction_wrong_database`), so point the business database at a temporary file to test `.within`. With neither set, Task storage is an in-memory SQLite.
 
 Submissions with `.within` reach the record asynchronously; before asserting, write `app.wait_until("the word count is admitted", |app| app.submitted::<jobs::WordCount>().len() == 1).await;`, bounded by `EVENT_LIMIT`.
+
+`submissions::<T>()` returns each submission with its options as `Submission<T>` (`input`, `priority`, `run_at`, `key`, `deadline`, `exclusive`). `assert_submitted::<T>(|submission| ..)`, `assert_submitted_times::<T>(n)` and `assert_nothing_submitted()` list the recorded submissions as JSON when they fail.
+
+`app.tasks()` returns this process's `TaskService`: trigger a schedule with `app.tasks().trigger_cron(schedule.id()).await?` and wait for the result with `app.app().lookup_task::<T>(id).await?.output().await?`.
 
 ## Reference
 

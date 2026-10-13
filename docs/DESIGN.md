@@ -41,7 +41,7 @@ facade 是便利面。根路径只放 `App`、`AppCtx`、`AppErr`、`Result`、`
 - `kxed::limits`：`MAX_TCP_PAYLOAD`、`MAX_UDP_PAYLOAD` 与框架其余上限、下限和缺省常量；根命名空间不平铺这些常量。
 - `axum`、`bytes`、`serde`、`serde_json`、`tower_http`、`metrics`、`tracing` 的 facade re-export。`kxed::tokio` 是模块：原样再导出 tokio，其中 `main` 与 `test` 换成自动补 `crate = "kxed::tokio"` 的包装，只写 `#[kxed::tokio::main]` 不需要 `tokio` 在作用域。`kxed::prelude::tokio` 仍是 tokio crate 本身。prelude 的 `Serialize`、`Deserialize` 在 trait 命名空间是 serde 的 trait，在 derive 命名空间是 `kxed-macros` 的 derive：serde derive 生成 `extern crate serde`，只依赖 `kxed` 的应用解析不到；derive 又不能改写原类型补 `#[serde(crate)]`，所以 kxed 的 derive 生成字段与 `#[serde(..)]` 属性相同的影子类型，经 serde 的 `remote` derive 生成实现，再为原类型写转发 impl。`Deserialize` 不支持泛型类型，这类类型改用 `kxed::serde::Deserialize` 并显式写 `#[serde(crate = "kxed::serde")]`。
 - `kxed::logging`：日志设置，`run()` 默认按它安装，见第 18.3 节。
-- `kxed::testing`（feature `testing`）：`PluginHarness`、`TestApp`、`TestApp` 缺省使用的测试配置 `config()` 与 Unix 上的多进程 `TestCluster`。
+- `kxed::testing`（feature `testing`）：`PluginHarness`、`TestApp`、它的 `TestClient`、`TestRequest`、`TestResponse` 与 `Submission`、`TestApp` 缺省使用的测试配置 `config()` 与 Unix 上的多进程 `TestCluster`。
 
 公开错误类型统一是 `#[non_exhaustive]`，跨 crate 的 `match` 必须带通配臂。带属性的类型按所属列出：
 

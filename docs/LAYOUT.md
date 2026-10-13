@@ -361,7 +361,7 @@ crates/kxed/src/
   protocol/                HTTP、WebSocket、TCP、UDP codec 与 connection runtime
   runtime/                 crate 内部的 RuntimeConfig、runtime kernel、连接配额、request id、HTTP 指标、admission 与 lifecycle owner
   telemetry/               `telemetry` 配置段与 `otel` feature 下的 OTLP traces、HTTP semconv 指标导出
-  testing/                 PluginHarness 再导出与在临时端口启动整个应用、自带 HTTP、WebSocket、TCP 客户端的 TestApp，以及 TestApp 的 Task 提交与 Event 发布记录（record.rs）
+  testing/                 PluginHarness 再导出与在临时端口启动整个应用的 TestApp：HTTP（client.rs 的 TestClient 与 TestRequest、response.rs 的 TestResponse 断言、auth.rs 的 acting_as）、WebSocket、TCP 客户端，Task 提交与 Event 发布记录（record.rs）与提交断言、tasks()（tasks.rs）
   tests/                   facade 行为测试
   topic/                   connection topic membership 与 fanout snapshot；`channels.rs` 是 `App::channel` 的频道规则表
   api.rs                   framework Result 与 kxed-core AppErr re-export
@@ -382,7 +382,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 
 `protocol/tls/` 负责进程内 TLS：`mod.rs` 是 listener 级握手入口与指标，`reload.rs` 是证书加载与按内容热加载，`tcp_io.rs` 是业务 TCP 的明文与 TLS 读写半边。`protocol/http/` 下 `drive.rs` 驱动 HTTP/1 与 HTTP/2 连接，`negotiate.rs` 做 h2c 前言探测与 h2 builder，`executor.rs` 是 h2 stream 的 tracker executor 与空闲判定，`compression.rs` 与 `static_files.rs` 是响应压缩与静态挂载的接入点。
 
-`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure/` 负责公网暴露检查与启动期暴露日志，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp`、它的 HTTP、WebSocket 客户端与提交、发布记录。
+`assembly/transport/` 负责启动与监督，其中 `bind.rs` 负责监听绑定与 TLS 加载，`exposure/` 负责公网暴露检查与启动期暴露日志，`conflicts.rs` 是预检与 start 共用的监听地址去重，`registrations.rs` 是两者共用的路由与监听登记检查；`runtime/config/server/` 按 `mod`、`http`、`tls`、`h2`、`compression` 拆分 server 配置段；`runtime/lifecycle/` 负责停机，`runtime/udp/` 负责 UDP binding 生命周期。`telemetry/` 是 `otel` feature 的 OTLP 导出与 `telemetry` 配置段，`testing/` 是 `TestApp`、它的 HTTP 请求与响应断言、身份客户端、WebSocket 客户端与提交、发布记录。
 
 根路径只有 `App`、`AppCtx`、`AppErr`、`Result`、`CallFailure` 与宏，其余名字按主题收在 `kxed::app`、`kxed::config`、`kxed::http`、`kxed::net`、`kxed::error`、`kxed::task`、`kxed::event`、`kxed::resident` 等模块，每个名字只有一条路径；完整模块表见 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口)。`kxed::prelude` 导出日常写法用到的 `App`、`AppCtx`、`AppErr`、`ConfigLoader`、`ConfigSection`（trait 与 derive）、`DispatchError`、`TaskCtx`、`NormalTask`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`，并匿名引入上下文与错误的扩展 trait，清单只在 [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) 维护；不暴露 Fabric identity、membership、session、route、steal、tell 或 ask。需要 low-level substrate 的 direct assembly 显式依赖 `kxed-fabric`，避免把内部控制面混入普通应用 API。
 

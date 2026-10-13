@@ -462,6 +462,7 @@
 - `kxed_core::database::database_identity` 返回连接当前所在库的身份（PostgreSQL 库名、MySQL 与 TiDB 库名、SQLite 主库文件），SeaORM plugin 的池身份校验、Session 与 Auth 的内存库判定共用这一种查询。
 - `kxed::testing::TestApp::submitted::<T>()` 与 `emitted::<E>()` 按顺序返回 `start` 之后本进程准入成功的 Task 输入与发布成功的 Event，被拒的提交与发布不在记录里；`.within(&txn)` 的提交与发布在事务提交、本进程领取执行之后才出现，回滚的不出现；Task 与订阅者照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。`kxed-task` 与 `kxed-event` 的 `testing` feature 提供对应的记录钩子，facade 的 `testing` feature 打开它们。
 - `TestApp::wait_until(what, f)`：以 `EVENT_LIMIT` 为上限等待 `submitted`、`emitted` 等记录满足条件。
+- `kxed::testing`：`TestApp::post_json` 等 JSON 请求返回带断言的 `TestResponse`（`assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`json_redacted`）；`acting_as`、`acting_as_on`、`with_token`、`session_client` 返回带身份的 `TestClient`；`submissions::<T>()` 记录优先级、执行时刻、幂等键、截止与互斥键，配套 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted`；`tasks()` 返回运行中应用的 `TaskService`。
 
 ### 变更
 

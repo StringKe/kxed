@@ -335,13 +335,11 @@ async fn echo_counts_bytes() {
         router.route("/echo", post(web::echo));
     });
     let running = kxed::testing::TestApp::start(app).await.unwrap();
-    let response = running
-        .post("/echo")
-        .json(&kxed::serde_json::json!({ "text": "one two" }))
-        .send()
+    running
+        .post_json("/echo", &kxed::serde_json::json!({ "text": "one two" }))
         .await
-        .unwrap();
-    assert_eq!(response.status(), 200);
+        .assert_status(200)
+        .assert_json_path("/bytes", 7);
     running.shutdown().await.unwrap();
 }
 ```
@@ -368,22 +366,24 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-Then run `cargo test`. The test lives in the binary's own modules, not under `tests/`: integration tests there cannot reach the `pub(crate)` `web::echo` of a binary crate.
+Then run `cargo test`. The test lives in the binary's own modules, not under `tests/`: integration tests there cannot reach the `pub(crate)` `web::echo` of a binary crate. Details of the methods below are in [`crates/kxed/src/testing/README.md`](../../../crates/kxed/src/testing/README.md).
 
 | `TestApp` method | Effect |
 |---|---|
 | `start(app)` | When `App::config` was not called it uses `kxed::testing::config()`: every listener binds `127.0.0.1:0`, configuration files and environment variables of the working directory are not read, and Task storage is an in-memory SQLite when neither `tasks.storage.url` nor a business database is set; when it was called, the given loader is used as is |
 | `url(path)` | The full URL |
 | `get(path)`, `post(path)`, `request(method, path)` | Return a `reqwest::RequestBuilder`; `kxed::testing::reqwest` is the same crate |
-| `ws(path)`, `ws_with(path, headers)` | WebSocket handshake returning `TestWs`; a rejected handshake returns `TestWsError::Rejected` |
-| `tcp(name)`, `udp(name)` | Connect to the named business TCP or UDP listener |
+| `get_json(path)`, `post_json(path, &body)`, `put_json`, `patch_json`, `delete_json` | Return a `TestRequest` that resolves to a `TestResponse`; the assertions `assert_status`, `assert_json` (subset), `assert_json_path` (JSON Pointer), `assert_error_code` and `assert_header` report the status and body on failure |
+| `acting_as(principal)`, `acting_as_on(guard, principal)`, `with_token(token)`, `session_client()` | Return a `TestClient`: the first two issue a real token (`auth` feature), `session_client` keeps cookies and sends a same-origin `Origin` |
+| `tasks()` | This process's `TaskService`, see [Task testing](04-tasks.md#testing) |
+| `ws(path)`, `ws_with(path, headers)`, `tcp(name)`, `udp(name)` | WebSocket handshake returning `TestWs`, or `TestWsError::Rejected` when rejected; `tcp` and `udp` connect to the named business TCP or UDP listener |
 | `submitted::<T>()` | The `T` Task inputs this process admitted after `start`, in submission order; a submission with `.within(&txn)` appears once the transaction commits and this process claims it, in claim order, and never after a rollback or with `tasks.execution.enabled` turned off, see [Task testing](04-tasks.md#testing) |
 | `emitted::<E>()` | The `E` Events this process published with `emit` after `start`, in publication order; a publication with `.within(&txn)` appears once the transaction commits and this process runs the after-commit dispatch, and never after a rollback or with `tasks.execution.enabled` turned off, see [Event testing](07-events.md#testing) |
 | `shutdown()` | Walks the full shutdown path |
 
 When a test needs to set a configuration key, write `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` and pass it to `App::config`; the loopback binds stay in place; when overriding only `database.url` is enough to test `.within(&txn)` is described in [Task testing](04-tasks.md#testing), and since its records appear asynchronously, wait with `wait_until(what, |app| ..)`, bounded by `EVENT_LIMIT`, before asserting. When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, and the listeners still bind loopback ephemeral ports.
 
-`TestApp` dereferences to `Running`, so `running.require_state::<T>()` and `running.app()` work as usual. One test process runs only one `App` at a time, and parallel tests queue up. With SecurityPlugin registered, write requests carrying a cookie must add an `Origin` header explicitly, or the CSRF check returns 403.
+`TestApp` dereferences to `Running`, so `running.require_state::<T>()` and `running.app()` work as usual. With SecurityPlugin registered, cookie-carrying writes need a same-origin `Origin`; `session_client()` adds it. `cargo test` runs the tests of one binary in one process, so their `TestApp`s queue in start order; `cargo nextest run` runs each test in its own process and they do not queue, so use it when there are many tests.
 
 Tasks and Events really run in tests, so asserting on them needs no fakes: when the handler returns `handle.id()`, the test waits for the result with `running.app().lookup_task::<T>(&id).await?.output().await?`; for an Event, assert the business state its subscriber wrote, polling with `kxed::testing::EVENT_LIMIT` as the upper bound.
 

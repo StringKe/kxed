@@ -1,0 +1,185 @@
+use reqwest::header::HeaderMap;
+use serde::de::DeserializeOwned;
+use serde::Serialize;
+use serde_json::Value;
+
+/// 断言失败消息里响应体最多带这么多字节，整页 HTML 不淹没失败原因。
+const BODY_EXCERPT: usize = 2048;
+const REDACTED: &str = "[redacted]";
+
+/// 已读完响应体的 HTTP 响应：断言是同步方法，失败时 panic 并带上状态码与截断的响应体，位置指向测试里的调用行。
+pub struct TestResponse {
+    status: u16,
+    headers: HeaderMap,
+    body: Vec<u8>,
+}
+
+impl TestResponse {
+    /// 读完 `reqwest` 响应的响应体，`app.get(..).send()` 的结果由此进入同一组断言。
+    pub async fn read(response: reqwest::Response) -> Self {
+        let status = response.status().as_u16();
+        let headers = response.headers().clone();
+        let body = response
+            .bytes()
+            .await
+            .unwrap_or_else(|error| panic!("reading the {status} response body failed: {error}"));
+        Self {
+            status,
+            headers,
+            body: body.to_vec(),
+        }
+    }
+
+    pub fn status(&self) -> u16 {
+        self.status
+    }
+
+    pub fn headers(&self) -> &HeaderMap {
+        &self.headers
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        &self.body
+    }
+
+    /// 响应体按 UTF-8 解码，非法字节替换成 U+FFFD。
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    #[track_caller]
+    pub fn json<T: DeserializeOwned>(&self) -> T {
+        match serde_json::from_slice(&self.body) {
+            Ok(value) => value,
+            Err(error) => self.fail(&format!("the body is not the expected JSON: {error}")),
+        }
+    }
+
+    /// 把每个 JSON Pointer 处的值换成 `"[redacted]"`，id、时间戳这类每次不同的字段因此能进快照。
+    #[track_caller]
+    pub fn json_redacted(&self, pointers: &[&str]) -> Value {
+        let mut value: Value = self.json();
+        for pointer in pointers {
+            match value.pointer_mut(pointer) {
+                Some(field) => *field = Value::String(REDACTED.to_owned()),
+                None => self.fail(&format!("JSON pointer {pointer} is absent")),
+            }
+        }
+        value
+    }
+
+    #[track_caller]
+    pub fn assert_status(&self, status: u16) -> &Self {
+        if self.status != status {
+            self.fail(&format!("expected status {status}"));
+        }
+        self
+    }
+
+    /// 响应体包含 `expected`：对象只比 `expected` 写出的键，数组按位置逐个比且长度相同，其余值相等。
+    #[track_caller]
+    pub fn assert_json(&self, expected: impl Serialize) -> &Self {
+        let expected = to_value(expected);
+        let actual: Value = self.json();
+        if let Some(path) = mismatch(&actual, &expected, String::new()) {
+            self.fail(&format!(
+                "the JSON differs from {expected} at {}",
+                display(&path)
+            ));
+        }
+        self
+    }
+
+    /// `pointer` 是 RFC 6901 JSON Pointer，例如 `/data/0/id`；不存在与值不等都失败。
+    #[track_caller]
+    pub fn assert_json_path(&self, pointer: &str, expected: impl Serialize) -> &Self {
+        let expected = to_value(expected);
+        let actual: Value = self.json();
+        match actual.pointer(pointer) {
+            Some(found) if *found == expected => self,
+            Some(found) => self.fail(&format!("expected {expected} at {pointer}, found {found}")),
+            None => self.fail(&format!(
+                "expected {expected} at {pointer}, which is absent"
+            )),
+        }
+    }
+
+    /// `AppErr::with_code` 写进响应体 `error` 字段的错误码。
+    #[track_caller]
+    pub fn assert_error_code(&self, code: &str) -> &Self {
+        let actual: Option<Value> = serde_json::from_slice(&self.body).ok();
+        let found = actual
+            .as_ref()
+            .and_then(|body| body.get("error"))
+            .and_then(Value::as_str);
+        if found != Some(code) {
+            self.fail(&format!("expected error code {code}, found {found:?}"));
+        }
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_header(&self, name: &str, value: &str) -> &Self {
+        let found = self
+            .headers
+            .get(name)
+            .map(|found| found.to_str().unwrap_or("<non-ASCII>"));
+        if found != Some(value) {
+            self.fail(&format!("expected header {name}: {value}, found {found:?}"));
+        }
+        self
+    }
+
+    #[track_caller]
+    fn fail(&self, what: &str) -> ! {
+        let text = self.text();
+        let mut end = text.len().min(BODY_EXCERPT);
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        let more = if end < text.len() { " ..." } else { "" };
+        panic!(
+            "{what}; the response was {} with body: {}{more}",
+            self.status,
+            &text[..end]
+        )
+    }
+}
+
+#[track_caller]
+fn to_value(expected: impl Serialize) -> Value {
+    match serde_json::to_value(expected) {
+        Ok(value) => value,
+        Err(error) => panic!("the expected value is not JSON: {error}"),
+    }
+}
+
+/// 第一个不符的位置，按 JSON Pointer 写；完全包含时为 `None`。
+fn mismatch(actual: &Value, expected: &Value, at: String) -> Option<String> {
+    match (actual, expected) {
+        (Value::Object(actual), Value::Object(expected)) => {
+            expected.iter().find_map(|(key, value)| {
+                let at = format!("{at}/{}", key.replace('~', "~0").replace('/', "~1"));
+                match actual.get(key) {
+                    Some(found) => mismatch(found, value, at),
+                    None => Some(at),
+                }
+            })
+        }
+        (Value::Array(actual), Value::Array(expected)) if actual.len() == expected.len() => actual
+            .iter()
+            .zip(expected)
+            .enumerate()
+            .find_map(|(index, (found, value))| mismatch(found, value, format!("{at}/{index}"))),
+        _ if actual == expected => None,
+        _ => Some(at),
+    }
+}
+
+fn display(path: &str) -> &str {
+    if path.is_empty() {
+        "the root"
+    } else {
+        path
+    }
+}

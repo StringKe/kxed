@@ -1,6 +1,27 @@
+#[cfg(feature = "auth")]
+mod auth;
+mod response;
+#[cfg(all(feature = "auth-session", feature = "security"))]
+mod session;
+
 use kxed::app::AppCtxAccess as _;
 use kxed::plugin::{Plugin, PluginBuild, PluginResult};
 use kxed::testing::PluginHarness;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+
+/// 断言 panic 时取出它的消息，用来核对失败消息里带了什么。
+pub(crate) fn panic_message(assertion: impl FnOnce()) -> String {
+    let payload = catch_unwind(AssertUnwindSafe(assertion)).expect_err("the assertion should fail");
+    payload
+        .downcast_ref::<String>()
+        .cloned()
+        .or_else(|| {
+            payload
+                .downcast_ref::<&str>()
+                .map(|text| (*text).to_owned())
+        })
+        .unwrap_or_default()
+}
 
 struct FacadeProbe;
 

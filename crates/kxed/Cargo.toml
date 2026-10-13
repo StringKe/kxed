@@ -118,7 +118,7 @@ opentelemetry_sdk = { version = "0.33", default-features = false, features = ["t
 opentelemetry-otlp = { version = "0.33", default-features = false, features = ["http-proto", "http-json", "reqwest-blocking-client", "trace", "metrics", "logs"], optional = true }
 parking_lot = { workspace = true, default-features = true }
 postcard.workspace = true
-reqwest = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true, features = ["cookies"] }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
 sea-orm.workspace = true
 serde = { workspace = true, default-features = true, features = ["derive"] }

@@ -337,13 +337,11 @@ async fn echo_counts_bytes() {
         router.route("/echo", post(web::echo));
     });
     let running = kxed::testing::TestApp::start(app).await.unwrap();
-    let response = running
-        .post("/echo")
-        .json(&kxed::serde_json::json!({ "text": "one two" }))
-        .send()
+    running
+        .post_json("/echo", &kxed::serde_json::json!({ "text": "one two" }))
         .await
-        .unwrap();
-    assert_eq!(response.status(), 200);
+        .assert_status(200)
+        .assert_json_path("/bytes", 7);
     running.shutdown().await.unwrap();
 }
 ```
@@ -370,22 +368,24 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-然后运行 `cargo test`。测试写在 binary 自己的模块里，不放进 `tests/` 目录：那里的集成测试引用不到 binary crate 里 `pub(crate)` 的 `web::echo`。
+然后运行 `cargo test`。测试写在 binary 自己的模块里，不放进 `tests/` 目录：那里的集成测试引用不到 binary crate 里 `pub(crate)` 的 `web::echo`。下表各方法的细节见 [`crates/kxed/src/testing/README.md`](../../crates/kxed/src/testing/README.md)。
 
 | `TestApp` 方法 | 作用 |
 |---|---|
 | `start(app)` | 没有调用 `App::config` 时使用 `kxed::testing::config()`：全部 listener 绑 `127.0.0.1:0`，不读工作目录的配置文件与环境变量，Task 存储在 `tasks.storage.url` 与业务库都没写时是内存 SQLite；调用过时按传入的 loader 原样启动 |
 | `url(path)` | 完整 URL |
 | `get(path)`、`post(path)`、`request(method, path)` | 返回 `reqwest::RequestBuilder`，`kxed::testing::reqwest` 是同一个 crate |
-| `ws(path)`、`ws_with(path, headers)` | WebSocket 握手，返回 `TestWs`；握手被拒时返回 `TestWsError::Rejected` |
-| `tcp(name)`、`udp(name)` | 连到具名的业务 TCP、UDP 监听 |
+| `get_json(path)`、`post_json(path, &body)`、`put_json`、`patch_json`、`delete_json` | 返回 `TestRequest`，`.await` 后得到 `TestResponse`；断言 `assert_status`、`assert_json`（子集）、`assert_json_path`（JSON Pointer）、`assert_error_code`、`assert_header`，失败消息带状态码与响应体 |
+| `acting_as(principal)`、`acting_as_on(guard, principal)`、`with_token(token)`、`session_client()` | 返回 `TestClient`：前两个签发真实 token（`auth` feature），`session_client` 保存 cookie 并补同源 `Origin` |
+| `tasks()` | 本进程的 `TaskService`，见 [Task 的测试](04-tasks.md#测试) |
+| `ws(path)`、`ws_with(path, headers)`、`tcp(name)`、`udp(name)` | WebSocket 握手返回 `TestWs`，被拒时返回 `TestWsError::Rejected`；`tcp`、`udp` 连到具名的业务 TCP、UDP 监听 |
 | `submitted::<T>()` | `start` 之后本进程准入成功的 Task `T` 输入，按提交顺序；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
 | `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
 | `shutdown()` | 走完整停机路径 |
 
 测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 就能测 `.within(&txn)` 的条件见 [Task 的测试](04-tasks.md#测试)，它的记录异步出现，断言前用 `wait_until(what, |app| ..)` 以 `EVENT_LIMIT` 为上限等待。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
 
-`TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。同一测试进程同一时刻只运行一个 `App`，并行测试按顺序排队。注册了 SecurityPlugin 时，带 Cookie 的写请求要显式加 `Origin` 头，否则 CSRF 检查返回 403。
+`TestApp` 解引用到 `Running`，`running.require_state::<T>()` 与 `running.app()` 照常可用。注册了 SecurityPlugin 时，带 Cookie 的写请求要带同源 `Origin`，`session_client()` 会自动补上。`cargo test` 把同一 binary 的测试跑在一个进程里，各测试的 `TestApp` 按启动顺序排队；`cargo nextest run` 每个测试一个进程，互不排队，测试多时用它。
 
 Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 返回 `handle.id()` 时，测试用 `running.app().lookup_task::<T>(&id).await?.output().await?` 等到结果；Event 订阅者执行完后断言它写下的业务状态，轮询等待的上限用 `kxed::testing::EVENT_LIMIT`。
 

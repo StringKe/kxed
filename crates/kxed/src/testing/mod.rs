@@ -4,6 +4,9 @@
 pub use kxed_core::testing::*;
 pub use reqwest;
 
+#[cfg(feature = "auth")]
+mod auth;
+mod client;
 #[cfg(unix)]
 mod cluster;
 mod command;
@@ -15,13 +18,20 @@ mod http;
 mod record;
 #[cfg(test)]
 mod record_tests;
+mod response;
 mod socket;
+mod tasks;
+#[cfg(test)]
+mod tasks_tests;
 mod ws;
 
+pub use client::{TestClient, TestRequest};
 #[cfg(unix)]
 pub use cluster::{TestCluster, TestClusterBuilder};
 pub use command::CommandOutcome;
+pub use response::TestResponse;
 pub use socket::{TestTcp, TestUdp};
+pub use tasks::Submission;
 pub use ws::{TestWs, TestWsError};
 
 use crate::app::Running;
@@ -69,7 +79,7 @@ impl TestApp {
         })
     }
 
-    /// `start` 返回之后本进程准入成功的 `T` 输入，按提交顺序；Task 照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。
+    /// `start` 返回之后本进程准入成功的 `T` 输入，按提交顺序，连同提交选项见 [`TestApp::submissions`]；Task 照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。
     /// 被拒的提交（例如超过 `max_input`）与 `TestCluster` 子进程里的提交不在内。`.within(..)` 的提交在事务提交、本进程领取时才出现，
     /// 按领取顺序排，带 `.after`/`.at` 的到期领取后才出现；回滚的与关掉 `tasks.execution.enabled` 时都不出现。
     pub fn submitted<T: kxed_task::TaskSpec>(&self) -> Vec<T> {

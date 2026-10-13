@@ -1,0 +1,114 @@
+use super::record::decoded;
+use super::TestApp;
+use crate::AppCtx;
+use kxed_task::testing::{decode_input, Submitted};
+use kxed_task::{Exclusive, TaskPriority, TaskService, TaskSpec};
+use std::fmt::Write as _;
+use std::sync::Arc;
+use std::time::SystemTime;
+
+/// [`TestApp::submissions`] 的一行：解回的输入与提交选项。队列是类型级常量 `TaskSpec::QUEUE`，不在这里。
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Submission<T> {
+    pub input: T,
+    /// 提交未写 `.priority(..)` 时是声明的优先级。
+    pub priority: TaskPriority,
+    /// `.at(..)` 或 `.after(..)` 定下的执行时刻；立即执行的提交为 `None`。
+    pub run_at: Option<SystemTime>,
+    pub key: Option<String>,
+    /// `.deadline(..)` 的绝对截止时刻；`.timeout(..)` 是相对时限，不记在这里。
+    pub deadline: Option<SystemTime>,
+    pub exclusive: Option<Exclusive>,
+}
+
+impl TestApp {
+    /// 与 [`TestApp::submitted`] 同一批记录，每条带上提交选项。
+    pub fn submissions<T: TaskSpec>(&self) -> Vec<Submission<T>> {
+        self.record
+            .submissions()
+            .into_iter()
+            .filter(|submitted| submitted.name == T::NAME)
+            .map(|submitted| Submission {
+                input: decoded(T::NAME, submitted.decode::<T>()),
+                priority: submitted.priority,
+                run_at: submitted.run_at,
+                key: submitted.key,
+                deadline: submitted.deadline,
+                exclusive: submitted.exclusive,
+            })
+            .collect()
+    }
+
+    /// 至少一条 `T` 的提交满足 `matches`，否则 panic 并列出全部 `T` 的提交。
+    #[track_caller]
+    pub fn assert_submitted<T: TaskSpec>(&self, matches: impl Fn(&Submission<T>) -> bool) {
+        if !self.submissions::<T>().iter().any(matches) {
+            panic!(
+                "no {} submission matched; recorded: {}",
+                T::NAME,
+                self.describe(Some(T::NAME))
+            );
+        }
+    }
+
+    #[track_caller]
+    pub fn assert_submitted_times<T: TaskSpec>(&self, times: usize) {
+        let found = self.submissions::<T>().len();
+        if found != times {
+            panic!(
+                "expected {times} {} submissions, found {found}: {}",
+                T::NAME,
+                self.describe(Some(T::NAME))
+            );
+        }
+    }
+
+    /// 任何类型的 Task 都没有提交。
+    #[track_caller]
+    pub fn assert_nothing_submitted(&self) {
+        if !self.record.submissions().is_empty() {
+            panic!("expected no submissions, recorded: {}", self.describe(None));
+        }
+    }
+
+    /// 本进程的 `TaskService`：测试里直接 `trigger_cron`、`backlog`、暂停队列，再用 `lookup_task` 等结果。
+    pub fn tasks(&self) -> Arc<TaskService> {
+        AsRef::<AppCtx>::as_ref(&self.running)
+            .state::<TaskService>()
+            .expect("the default assembly installs TaskService")
+    }
+
+    /// 输入按 JSON 写出，`T` 不必实现 `Debug`。
+    fn describe(&self, name: Option<&str>) -> String {
+        let mut lines = String::new();
+        let recorded = self.record.submissions();
+        for submitted in recorded
+            .iter()
+            .filter(|submitted| name.is_none_or(|name| submitted.name == name))
+        {
+            let _ = write!(lines, "\n  {} {}", submitted.name, input_json(submitted));
+            let _ = write!(
+                lines,
+                " priority={:?} run_at={:?} key={:?}",
+                submitted.priority, submitted.run_at, submitted.key
+            );
+            let _ = write!(
+                lines,
+                " deadline={:?} exclusive={:?}",
+                submitted.deadline, submitted.exclusive
+            );
+        }
+        if lines.is_empty() {
+            lines.push_str("none");
+        }
+        lines
+    }
+}
+
+fn input_json(submitted: &Submitted) -> String {
+    decode_input::<serde_json::Value>(&submitted.input).map_or_else(
+        || format!("<{} bytes>", submitted.input.len()),
+        |value| value.to_string(),
+    )
+}
