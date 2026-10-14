@@ -26,13 +26,13 @@ impl std::fmt::Debug for EventFrameState {
 #[derive(Clone)]
 #[doc(hidden)]
 pub struct FrameRetentionLease {
-    _permit: Arc<tokio::sync::OwnedSemaphorePermit>,
+    _permit: Arc<dyn std::any::Any + Send + Sync>,
 }
 
 impl FrameRetentionLease {
-    fn new(permit: tokio::sync::OwnedSemaphorePermit) -> Self {
+    fn new(permit: Box<dyn std::any::Any + Send + Sync>) -> Self {
         Self {
-            _permit: Arc::new(permit),
+            _permit: Arc::from(permit),
         }
     }
 }
@@ -231,10 +231,14 @@ impl ClientFrame {
         }
     }
 
+    /// `reserve` 返回的许可由全部持有这帧的连接共用，最后一个持有者放下时才释放；宿主可以包一层在释放时做通知。
     #[doc(hidden)]
     pub fn retain_shared_bytes(
         &self,
-        reserve: impl FnOnce(usize) -> Result<Option<tokio::sync::OwnedSemaphorePermit>, FrameSendError>,
+        reserve: impl FnOnce(
+            usize,
+        )
+            -> Result<Option<Box<dyn std::any::Any + Send + Sync>>, FrameSendError>,
     ) -> Result<Option<FrameRetentionLease>, FrameSendError> {
         let Self::Event { websocket, .. } = self else {
             return Ok(None);

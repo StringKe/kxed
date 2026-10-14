@@ -466,7 +466,7 @@ outbound 的 count permit 随 queue entry 持有到 dequeue；connection byte pe
 
 公平份额只限制瞬时占用，持续占用由慢读驱逐回收：writer 每次取帧时若队列非空且保留量不低于 256KiB，开始计时，持续 120 秒即驱逐；取帧时队列已空或保留量回落即重新计时，读得跟上生产的连接不会被误判。驱逐时接收端 close 后同步 `try_recv` 丢弃剩余帧，permit 与共享 lease 立即归还，writer 之后向对端写 close 最长仍可花掉写期限，但不再占预算。轻连接数量本身由 connection slot 上限约束，不属于出站预算的职责。
 
-`Ws::send_text_wait` 不受公平份额限制，它已有 1 秒等待上限。它对 connection budget 排队等待，对 process budget 只按 5ms 间隔 `try_acquire` 整帧：Tokio semaphore 的排队 acquire 会把陆续释放的许可先划给队首等待者，计数归零期间其他连接的 `try_send` 全部 Busy，等待者就排到了同步发送前面。
+`Ws::send_text_wait` 不受公平份额限制，它已有 1 秒等待上限。它对 connection budget 排队等待，对 process budget 只 `try_acquire` 整帧，拿不到就等下一次释放：Tokio semaphore 的排队 acquire 会把陆续释放的许可先划给队首等待者，计数归零期间其他连接的 `try_send` 全部 Busy，等待者就排到了同步发送前面。每次释放 process budget 只唤醒一个等待者，过载时唤醒次数不随等待者数量放大；被唤醒的一方可能仍放不下而别的等待者放得下，所以等待者另每 100ms 复查一次。
 
 termination 不进入 queue；writer 观察信号后关闭 receiver admission，在 1 秒 deadline 内写已接纳 frame 并 shutdown write half，timeout drop write half。
 

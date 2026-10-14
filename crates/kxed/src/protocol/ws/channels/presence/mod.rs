@@ -3,6 +3,8 @@
 
 mod resync;
 #[cfg(test)]
+mod resync_tests;
+#[cfg(test)]
 mod tests;
 mod text;
 

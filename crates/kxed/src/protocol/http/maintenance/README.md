@@ -59,7 +59,7 @@ App::new().maintenance_page(|message: Option<&str>| {
 
 没有打开 Task 存储时（应用没有 Task 声明与 durable 订阅，`tasks.storage.url` 也没有显式指向非缺省的 SQL 库或 Redis、Valkey），`database.url` 是 SQL 业务库（内存 SQLite 除外）就把维护状态写进它的共享控制表 `kxed_task_control`：启动时只建这一张表，不建 Task 表，全部进程照常共享；连不上业务库时启动失败。也没有业务库时，维护状态存在工作目录下的 `kxed-maintenance` 文件里，内容与控制行相同，文件不存在就是没有维护；刷新循环按同一间隔读这个文件。
 
-- 维护 stage 订阅 `TaskService::maintenance_updates()`；队列控制的刷新循环每个 `tasks.storage.poll_interval`（缺省 100ms）读一次控制行并一并发布维护状态，`down` 或 `up` 之后在这个间隔内全部进程跟上，维护 stage 自己不读控制表。
+- 维护 stage 订阅 `TaskService::maintenance_updates()`；队列控制的刷新循环每个 `tasks.storage.poll_interval`（缺省 100ms）读一次控制行并一并发布维护状态，`down` 或 `up` 之后在这个间隔内全部进程跟上，维护 stage 自己不读控制表。没有打开 Task 存储、维护状态在业务库 `database.url` 的控制表里时，刷新循环每秒读一次，不随 `tasks.storage.poll_interval`，全部进程在 1s 内跟上。
 - N>1 部署只在任一处执行一次 `down`，所有共用这份 Task 存储或业务库的进程都会进入维护；命令输出的 `scope` 为 `shared`。两者都没有时只覆盖同一台机器、同一工作目录的进程，输出 `scope` 为 `local` 并写出文件路径；部署配置按多进程写（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1）时 `down` 与 `up` 以 503（退出 69）拒绝执行，要给每个进程写同一个共享的 `database.url`（PostgreSQL、MySQL、TiDB）或 `tasks.storage.url`（另可用 Redis、Valkey）。命令进程启动前会清掉这些集群键，所以判定在清掉之前按部署配置做。
 - 进程启动后第一次读取完成前，请求等待这次读取，刚执行过 `down` 的应用不会在重启后先放行一批请求。
 - 读取失败时保持上一次的结论，第一次就失败时按未维护处理，存储故障不会让站点整体下线。

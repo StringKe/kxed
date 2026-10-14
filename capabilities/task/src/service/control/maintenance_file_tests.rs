@@ -62,6 +62,7 @@ async fn processes_without_task_storage_share_maintenance_through_the_local_file
 #[cfg(feature = "storage-sqlite")]
 #[tokio::test]
 async fn processes_without_task_storage_share_maintenance_through_a_control_only_database() {
+    use super::rows::SHARED_CONTROL_REFRESH;
     use crate::storage::{SqlTaskStore, SqlTaskStoreConfig};
     let directory = tempfile::tempdir().unwrap();
     let database = directory.path().join("app.sqlite");
@@ -73,17 +74,27 @@ async fn processes_without_task_storage_share_maintenance_through_a_control_only
     let file = directory.path().join("kxed-maintenance");
     let command = TaskService::new(TaskSettings::default()).unwrap();
     let serving = TaskService::new(TaskSettings::default()).unwrap();
+    let poll_interval = TaskSettings::default().storage_poll_interval();
+    assert_eq!(serving.control_refresh_interval(), poll_interval);
     for service in [&command, &serving] {
         service.attach_maintenance_file(file.clone());
         let store = SqlTaskStore::connect_control(&config).await.unwrap();
         service.attach_maintenance_store(std::sync::Arc::new(store));
     }
+    assert_eq!(serving.control_refresh_interval(), SHARED_CONTROL_REFRESH);
     assert!(command.maintenance_shared());
     assert_eq!(command.local_maintenance_file(), None);
     let down = Maintenance::new().with_message("upgrading");
+    let mut updates = serving.maintenance_updates();
     command.set_maintenance(Some(down.clone())).await.unwrap();
     assert!(!file.exists());
-    assert_eq!(serving.maintenance().await, Ok(Some(down)));
+    assert_eq!(serving.maintenance().await, Ok(Some(down.clone())));
+    let followed =
+        updates.wait_for(|snapshot| *snapshot == MaintenanceSnapshot::Loaded(Some(down.clone())));
+    tokio::time::timeout(EVENT_LIMIT, followed)
+        .await
+        .expect("the refresh loop of the serving process picks the state up from the database")
+        .unwrap();
     command.set_maintenance(None).await.unwrap();
     assert_eq!(serving.maintenance().await, Ok(None));
     command.shutdown().await.unwrap();

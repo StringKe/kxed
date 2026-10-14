@@ -234,7 +234,6 @@ impl TaskService {
     /// 也不会让维护中的站点恢复放行。
     pub(in crate::service) fn spawn_queue_control(&self) {
         let inner = Arc::downgrade(&self.inner);
-        let interval = self.inner.settings.storage_poll_interval();
         let stopped = self.inner.runtime.lease_stop.clone();
         tokio::spawn(async move {
             let mut failing = false;
@@ -242,7 +241,10 @@ impl TaskService {
                 let Some(inner) = inner.upgrade().filter(running) else {
                     return;
                 };
-                let refreshed = TaskService { inner }.refresh_queue_control().await;
+                let service = TaskService { inner };
+                let refreshed = service.refresh_queue_control().await;
+                let interval = service.control_refresh_interval();
+                drop(service);
                 if let (Err(error), false) = (&refreshed, failing) {
                     tracing::warn!(?error, "reading the Task control rows failed; queue control and maintenance keep the last known state");
                 }

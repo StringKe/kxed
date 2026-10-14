@@ -211,7 +211,7 @@ impl TaskService {
         file.filter(|_| !shared).cloned()
     }
 
-    /// 本进程的维护快照。刷新循环每个 `tasks.storage.poll_interval` 读一次控制行，内容变化时才通知；
+    /// 本进程的维护快照。刷新循环每个 `tasks.storage.poll_interval` 读一次控制行（只存控制行的共享库每秒一次），内容变化时才通知；
     /// 读取失败时保持上一次的结论。service 被丢弃后 `changed()` 返回错误。
     pub fn maintenance_updates(&self) -> watch::Receiver<MaintenanceSnapshot> {
         self.inner.queue_control.maintenance.subscribe()

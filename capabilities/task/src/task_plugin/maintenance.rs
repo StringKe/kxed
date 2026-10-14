@@ -27,7 +27,7 @@ impl TaskPlugin {
     }
 
     /// 没有打开 Task 存储时，维护状态写进这个 SQL 库的共享控制表 `kxed_task_control`：只建这一张表，不建 Task 表、不领取 Task，
-    /// 连接池只用 1 条连接。默认 assembly 用它把业务库 `database.url` 当作维护状态的共享存储。
+    /// 连接池只用 1 条连接，服务进程每秒读一次这张表、不随 `tasks.storage.poll_interval`。默认 assembly 用它把业务库 `database.url` 当作维护状态的共享存储。
     #[cfg(feature = "storage-sql")]
     #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
     pub fn with_maintenance_storage(

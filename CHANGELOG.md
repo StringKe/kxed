@@ -545,6 +545,8 @@
 
 ### 变更
 
+- 没有打开 Task 存储、维护状态放在业务库 `database.url` 时，服务进程每秒读一次控制表，不再每个 `tasks.storage.poll_interval` 读一次；`down`、`up` 在 1s 内到达全部进程。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
+- presence 重同步：收不下 diff 的连接只起一个等待任务，按全量的实际长度预占出站预算，进程预算有许可释放时即被唤醒，成员表的读取与序列化不再持有全局等待锁。
 - `ctx.transaction` 与 `kxed_plugin_seaorm::transaction` 的重放退避在 10ms 到 160ms 的基数上随机取 50% 到 100%；`ctx.transaction` 在退避会越过 `ctx.deadline()` 时不再重放，返回这次的 `database_busy`。见 [事务与冲突重试](plugins/seaorm/README.md#事务与冲突重试)。
 - SQL Task 存储：带 `rate` 或 `global_concurrency` 的声明先确认有候选再读名额行与计数行，空闲轮询不再随限额数增加读次数；`prune` 只在终态记录清完积压的一轮清理唯一键行，每轮沿主键顺序至多看 `limit` 行。见 [Task 存储协议](capabilities/task/STORAGE.md#限速与全局并发)。
 - `kxed::report` 的 `ErrorReporting`、`report_error`、`register_metrics`、`DROPPED_METRIC` 与 `kxed::access::PolicyRegistry` 改为 `#[doc(hidden)]`，注册上报器只有 `App::report_errors` 一种写法。

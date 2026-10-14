@@ -1,7 +1,9 @@
+mod budget;
 pub(crate) mod datagram;
 mod receiver;
 mod stall;
 
+pub(crate) use budget::BytePermits;
 pub(crate) use receiver::ClientFrameReceiver;
 pub(crate) use stall::render_outbound_metrics;
 #[cfg(test)]
@@ -12,7 +14,7 @@ use crate::AppErr;
 use axum::extract::ws::Utf8Bytes;
 use bytes::Bytes;
 use kxed_fabric::Reject;
-use kxed_presence::{ClientFrame, FrameRetentionLease, CONNECTION_OUTBOUND_CAPACITY};
+use kxed_presence::{ClientFrame, CONNECTION_OUTBOUND_CAPACITY};
 use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
@@ -22,102 +24,6 @@ pub(crate) const PROCESS_OUTBOUND_BYTE_CAPACITY: usize = 64 * 1024 * 1024;
 /// 进程预算余量低于保留区即进入紧张状态；推导见 docs/DESIGN.md 的出站公平份额一节。
 pub(crate) const PROCESS_OUTBOUND_RESERVE: usize = PROCESS_OUTBOUND_BYTE_CAPACITY / 4;
 pub(crate) const CONNECTION_OUTBOUND_FAIR_SHARE: usize = 256 * 1024;
-const PROCESS_BUDGET_RETRY: std::time::Duration = std::time::Duration::from_millis(5);
-
-pub(crate) struct BytePermits {
-    _connection: Option<tokio::sync::OwnedSemaphorePermit>,
-    _process: Option<tokio::sync::OwnedSemaphorePermit>,
-    _shared_process: Option<FrameRetentionLease>,
-}
-
-impl BytePermits {
-    pub(crate) fn reserve(
-        connection: &Arc<tokio::sync::Semaphore>,
-        process: &Arc<tokio::sync::Semaphore>,
-        bytes: usize,
-    ) -> std::result::Result<Self, kxed_presence::FrameSendError> {
-        let connection = Self::reserve_from(connection, bytes)?;
-        let process = Self::reserve_from(process, bytes)?;
-        Ok(Self {
-            _connection: connection,
-            _process: process,
-            _shared_process: None,
-        })
-    }
-
-    pub(crate) fn reserve_frame(
-        connection: &Arc<tokio::sync::Semaphore>,
-        process: &Arc<tokio::sync::Semaphore>,
-        frame: &ClientFrame,
-        wire_bytes: usize,
-    ) -> std::result::Result<Self, kxed_presence::FrameSendError> {
-        if matches!(frame, ClientFrame::Bytes(_)) {
-            return Self::reserve(connection, process, wire_bytes);
-        }
-        let retained_bytes = frame.retained_bytes();
-        let connection = Self::reserve_from(connection, retained_bytes)?;
-        let shared_process =
-            frame.retain_shared_bytes(|bytes| Self::reserve_from(process, bytes))?;
-        Ok(Self {
-            _connection: connection,
-            _process: None,
-            _shared_process: shared_process,
-        })
-    }
-
-    async fn reserve_wait(
-        connection: &Arc<tokio::sync::Semaphore>,
-        process: &Arc<tokio::sync::Semaphore>,
-        bytes: usize,
-    ) -> std::result::Result<Self, kxed_presence::FrameSendError> {
-        if bytes == 0 {
-            return Ok(Self {
-                _connection: None,
-                _process: None,
-                _shared_process: None,
-            });
-        }
-        let bytes = u32::try_from(bytes).map_err(|_| kxed_presence::FrameSendError::Full)?;
-        let connection = connection
-            .clone()
-            .acquire_many_owned(bytes)
-            .await
-            .map_err(|_| kxed_presence::FrameSendError::Closed)?;
-        // 进程预算不排队：排队的 acquire 会把其他连接陆续释放的许可先划给自己，期间所有 try_send 都拿不到。
-        let process = loop {
-            match process.clone().try_acquire_many_owned(bytes) {
-                Ok(permit) => break permit,
-                Err(tokio::sync::TryAcquireError::Closed) => {
-                    return Err(kxed_presence::FrameSendError::Closed)
-                }
-                Err(tokio::sync::TryAcquireError::NoPermits) => {
-                    tokio::time::sleep(PROCESS_BUDGET_RETRY).await
-                }
-            }
-        };
-        Ok(Self {
-            _connection: Some(connection),
-            _process: Some(process),
-            _shared_process: None,
-        })
-    }
-
-    fn reserve_from(
-        budget: &Arc<tokio::sync::Semaphore>,
-        bytes: usize,
-    ) -> std::result::Result<Option<tokio::sync::OwnedSemaphorePermit>, kxed_presence::FrameSendError>
-    {
-        if bytes == 0 {
-            return Ok(None);
-        }
-        let bytes = u32::try_from(bytes).map_err(|_| kxed_presence::FrameSendError::Full)?;
-        budget
-            .clone()
-            .try_acquire_many_owned(bytes)
-            .map(Some)
-            .map_err(|_| kxed_presence::FrameSendError::Full)
-    }
-}
 
 pub(crate) enum ConnectionFrame {
     Shared(ClientFrame),

@@ -10,6 +10,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+/// 没有打开 Task 存储、维护状态放在只存控制行的共享库时，服务进程读控制行的间隔。
+pub(super) const SHARED_CONTROL_REFRESH: Duration = Duration::from_secs(1);
+
 /// 控制行读写的失败；队列控制与维护各自转成自己的错误类型。
 #[derive(Debug)]
 pub(in crate::service) enum ControlFault {
@@ -74,6 +77,18 @@ impl TaskService {
         match self.inner.durable.get() {
             Some(durable) => Some(&durable.store),
             None => self.inner.queue_control.shared.get(),
+        }
+    }
+
+    /// 刷新循环两次读控制行的间隔。只存控制行的共享库是业务库，没有在跑的 Task 要跟随，只有维护状态，
+    /// 按秒读足够，不占业务库每 `storage_poll_interval` 一次的读。
+    pub(super) fn control_refresh_interval(&self) -> Duration {
+        match (
+            self.inner.durable.get(),
+            self.inner.queue_control.shared.get(),
+        ) {
+            (None, Some(_)) => SHARED_CONTROL_REFRESH,
+            _ => self.inner.settings.storage_poll_interval(),
         }
     }
 

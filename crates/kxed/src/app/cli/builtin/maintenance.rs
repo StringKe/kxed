@@ -1,4 +1,4 @@
-//! `down` 与 `up`：写共享 Task 存储或业务库里的维护状态行，共用它的服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上；
+//! `down` 与 `up`：写共享 Task 存储或业务库里的维护状态行，共用它的服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms，业务库是 1s）内跟上；
 //! 两者都没有时写工作目录下的 `kxed-maintenance` 文件，只有本机同一工作目录的进程读得到，
 //! 所以部署配置按多进程写时拒绝执行。
 
@@ -18,7 +18,7 @@ const CLUSTERED_LOCAL_FILE: &str = "the configuration runs several processes (fa
     plugin = TaskPlugin,
     destructive,
     about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage or the business database; without either only processes on this machine in the same working directory follow, and a multi-process configuration is refused",
-    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default). /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage, or the business database when no Task storage is open) or local (the file named in the file field)."
+    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default), or within 1s when the state lives in the business database. /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage, or the business database when no Task storage is open) or local (the file named in the file field)."
 )]
 pub(crate) struct Down {
     #[arg(
