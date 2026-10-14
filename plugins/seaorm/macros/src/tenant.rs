@@ -1,17 +1,35 @@
-use crate::{entity, path};
+use crate::{column, entity, path};
 use proc_macro2::TokenStream;
-use quote::{quote, ToTokens};
-use syn::parse::Parser;
-use syn::{Fields, Ident, ItemStruct, LitStr, Type};
+use quote::quote;
+use syn::punctuated::Punctuated;
+use syn::{Attribute, ItemStruct, Meta, Token};
 
 pub(crate) fn tenant(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
-    let column = column(attr)?;
+    let column = column::argument(attr, "tenant", None)?;
     let model: ItemStruct = syn::parse2(item)?;
     entity::require_entity_model(&model, "tenant")?;
+    if let Some(attr) = model.attrs.iter().find(|attr| model_ex(attr)) {
+        return Err(syn::Error::new_spanned(
+            attr,
+            "#[tenant] does not support `model_ex` entities: their generated loaders query across tenants",
+        ));
+    }
     let root = path::root("tenant")?;
     let tenant = quote!(#root::tenant);
-    let key = key(&model, &column, &tenant)?;
-    let variant = Ident::new(&upper_camel(&column.value()), column.span());
+    let field = column::field(&model, &column, "tenant")?;
+    let key = match column::type_name(field).as_deref() {
+        Some("i64") => quote!(#tenant::TenantKey::BigInt),
+        Some("Uuid") => quote!(#tenant::TenantKey::Uuid),
+        Some("String") => quote!(#tenant::TenantKey::Text),
+        _ => {
+            return Err(syn::Error::new_spanned(
+                &field.ty,
+                "#[tenant] column must be i64, Uuid or String",
+            ))
+        }
+    };
+    let variant = column::variant(&column);
+    let shadows = shadows(&tenant);
     Ok(quote! {
         #model
 
@@ -19,80 +37,91 @@ pub(crate) fn tenant(attr: TokenStream, item: TokenStream) -> syn::Result<TokenS
             const TENANT: Column = Column::#variant;
             const KEY: #tenant::TenantKey = #key;
         }
+
+        #shadows
     })
 }
 
-fn column(attr: TokenStream) -> syn::Result<LitStr> {
-    let mut column = None;
-    let parser = syn::meta::parser(|meta| {
-        if !meta.path.is_ident("column") {
-            let name = meta.path.to_token_stream().to_string().replace(' ', "");
-            return Err(meta.error(format!(
-                "unsupported #[tenant] argument `{name}`; expected column"
-            )));
+/// 与 `EntityTrait`、`ActiveModelTrait`、`ModelTrait` 同名的固有方法，第一个参数是租户来源：固有方法优先于 trait 方法解析，
+/// 所以不带租户的 `Entity::find()`、`model.insert(db)` 编译失败。跨租户的读写显式写 `<Entity as EntityTrait>::find()`。
+fn shadows(tenant: &TokenStream) -> TokenStream {
+    let p = quote!(#tenant::__private);
+    let source = quote!(&impl #tenant::TenantSource);
+    let id =
+        quote!(impl ::core::convert::Into<<PrimaryKey as #p::sea_orm::PrimaryKeyTrait>::ValueType>);
+    let result = |ty: TokenStream| quote!(::core::result::Result<#ty, #p::AppErr>);
+    let select = result(quote!(#p::sea_orm::Select<Entity>));
+    let update_many = quote!(#p::sea_orm::UpdateMany<Entity>);
+    let delete_many = result(quote!(#p::sea_orm::DeleteMany<Entity>));
+    let delete_one = result(quote!(#p::sea_orm::ValidatedDeleteOne<Entity>));
+    let insert = result(quote!(#p::sea_orm::Insert<ActiveModel>));
+    let insert_many = result(quote!(#p::sea_orm::InsertMany<ActiveModel>));
+    let update = result(quote!(#p::sea_orm::ValidatedUpdateOne<ActiveModel>));
+    let updated_many = result(update_many.clone());
+    let model = result(quote!(Model));
+    let active = result(quote!(ActiveModel));
+    let unit = result(quote!(()));
+    let db = quote!(&C);
+    let conn = quote!(C: #p::sea_orm::ConnectionTrait);
+    quote! {
+        impl Entity {
+            pub fn find(tenant: #source) -> #select {
+                #p::find::<Entity>(tenant)
+            }
+            pub fn find_by_id(tenant: #source, id: #id) -> #select {
+                #p::find_by_id::<Entity>(tenant, id.into())
+            }
+            pub fn update_many(tenant: #source, build: impl ::core::ops::FnOnce(#update_many) -> #update_many) -> #updated_many {
+                #tenant::update_many_in(tenant, build(<Entity as #p::sea_orm::EntityTrait>::update_many()))
+            }
+            pub fn delete_many(tenant: #source) -> #delete_many {
+                #p::delete_many::<Entity>(tenant)
+            }
+            pub fn delete_by_id(tenant: #source, id: #id) -> #delete_one {
+                #p::delete_by_id::<Entity>(tenant, id.into())
+            }
+            pub fn insert(tenant: #source, model: ActiveModel) -> #insert {
+                #p::insert::<ActiveModel>(tenant, model)
+            }
+            pub fn insert_many(tenant: #source, models: impl ::core::iter::IntoIterator<Item = ActiveModel>) -> #insert_many {
+                #p::insert_many::<ActiveModel>(tenant, models)
+            }
+            pub fn update(tenant: #source, model: ActiveModel) -> #update {
+                #p::update::<ActiveModel>(tenant, model)
+            }
+            pub fn delete(tenant: #source, model: ActiveModel) -> #delete_one {
+                #p::delete::<ActiveModel>(tenant, model)
+            }
         }
-        if column.is_some() {
-            return Err(
-                meta.error("duplicate #[tenant] argument `column`; keep a single `column = ..`")
-            );
-        }
-        column = Some(meta.value()?.parse::<LitStr>()?);
-        Ok(())
-    });
-    parser.parse2(attr)?;
-    column.ok_or_else(|| {
-        syn::Error::new(
-            proc_macro2::Span::call_site(),
-            "#[tenant] requires `column = \"<model field>\"`",
-        )
-    })
-}
 
-/// 身份里的租户是字符串，按字段类型决定它怎样变成列值；字段类型写成字面 `i64`、`Uuid` 或 `String`。
-fn key(model: &ItemStruct, column: &LitStr, tenant: &TokenStream) -> syn::Result<TokenStream> {
-    let Fields::Named(fields) = &model.fields else {
-        return Err(syn::Error::new(
-            model.ident.span(),
-            "#[tenant] requires a struct with named fields",
-        ));
-    };
-    let name = column.value();
-    let field = fields
-        .named
-        .iter()
-        .find(|field| field.ident.as_ref().is_some_and(|ident| ident == &name))
-        .ok_or_else(|| {
-            syn::Error::new(
-                column.span(),
-                format!("#[tenant] column `{name}` is not a field of this model"),
-            )
-        })?;
-    let last = match &field.ty {
-        Type::Path(ty) if ty.qself.is_none() => ty.path.segments.last(),
-        _ => None,
-    };
-    match last.map(|segment| segment.ident.to_string()).as_deref() {
-        Some("i64") => Ok(quote!(#tenant::TenantKey::BigInt)),
-        Some("Uuid") => Ok(quote!(#tenant::TenantKey::Uuid)),
-        Some("String") => Ok(quote!(#tenant::TenantKey::Text)),
-        _ => Err(syn::Error::new_spanned(
-            &field.ty,
-            "#[tenant] column must be i64, Uuid or String",
-        )),
+        impl ActiveModel {
+            pub async fn insert<C>(self, tenant: #source, db: #db) -> #model where #conn {
+                #tenant::insert_in(tenant, db, self).await
+            }
+            pub async fn update<C>(self, tenant: #source, db: #db) -> #model where #conn {
+                #tenant::update_in(tenant, db, self).await
+            }
+            pub async fn save<C>(self, tenant: #source, db: #db) -> #active where #conn {
+                #tenant::save_in(tenant, db, self).await
+            }
+            pub async fn delete<C>(self, tenant: #source, db: #db) -> #unit where #conn {
+                #tenant::delete_in(tenant, db, self).await
+            }
+        }
+
+        impl Model {
+            pub async fn delete<C>(self, tenant: #source, db: #db) -> #unit where #conn {
+                let model = <Model as #p::sea_orm::IntoActiveModel<ActiveModel>>::into_active_model(self);
+                #tenant::delete_in(tenant, db, model).await
+            }
+        }
     }
 }
 
-/// 与 `DeriveEntityModel` 给 `Column` 变体取名的规则一致：按 `_` 分段，每段首字母大写。
-fn upper_camel(field: &str) -> String {
-    field
-        .split('_')
-        .filter(|part| !part.is_empty())
-        .map(|part| {
-            let mut letters = part.chars();
-            letters
-                .next()
-                .map(|first| first.to_uppercase().chain(letters).collect::<String>())
-                .unwrap_or_default()
-        })
-        .collect()
+/// `#[sea_orm(model_ex)]` 生成的 loader 直接调用 `Entity::find()`，与上面的固有方法冲突，而且不带租户条件。
+fn model_ex(attr: &Attribute) -> bool {
+    attr.path().is_ident("sea_orm")
+        && attr
+            .parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+            .is_ok_and(|metas| metas.iter().any(|meta| meta.path().is_ident("model_ex")))
 }

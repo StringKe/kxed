@@ -129,7 +129,10 @@ fn stale(error: &DbErr) -> bool {
     cause.connection && !matches!(cause.kind, "pool_timeout" | "pool_closed")
 }
 
-async fn check(connection: &DatabaseConnection, writable: bool) -> Result<(), ProbeError> {
+pub(crate) async fn check(
+    connection: &DatabaseConnection,
+    writable: bool,
+) -> Result<(), ProbeError> {
     if !writable {
         return connection.ping().await.map_err(ProbeError::Failed);
     }

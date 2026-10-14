@@ -1,0 +1,186 @@
+//! `database.connections.<name>` 的具名连接池：随 `SeaOrmPlugin` 建池、启动前检查与停机关池，handler 经 `ctx.db_of(name)` 取用。
+
+use crate::health::{check, ProbeError};
+use crate::memory::{self, Keepalive};
+use crate::plugin::close_connection;
+use crate::{DatabaseConfig, ErrorCause};
+use kxed_core::plugin::{PluginError, PluginResult};
+use kxed_core::AppErr;
+use sea_orm::{DatabaseConnection, DbErr};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::time::timeout;
+
+/// `ctx.db_of(name)` 的名字不在 `database.connections` 里：500，名字拼错是部署或代码错误，不是客户端的。
+pub const DATABASE_CONNECTION_UNKNOWN: &str = "database_connection_unknown";
+
+/// 已建好的具名连接池，没有配置具名连接时为空；经 `ctx.db_of(name)` 或 `ctx.require_state::<NamedConnections>()` 读取。
+pub struct NamedConnections(BTreeMap<String, Arc<DatabaseConnection>>);
+
+impl NamedConnections {
+    pub fn get(&self, name: &str) -> Result<Arc<DatabaseConnection>, AppErr> {
+        self.0.get(name).cloned().ok_or_else(|| {
+            AppErr::internal(format!(
+                "database connection `{name}` is not configured under database.connections"
+            ))
+            .with_code(DATABASE_CONNECTION_UNKNOWN)
+        })
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+}
+
+struct Pool {
+    name: String,
+    connection: DatabaseConnection,
+    writable: bool,
+    keepalive: Option<Keepalive>,
+}
+
+/// plugin 持有的具名连接池；每建好一个就登记，`start` 中途失败或被取消时回滚与 shutdown 都能关掉它。
+#[derive(Default)]
+pub(crate) struct Named {
+    pools: Vec<Pool>,
+}
+
+impl Named {
+    pub(crate) async fn open(
+        &mut self,
+        config: &DatabaseConfig,
+        deadline: Instant,
+    ) -> PluginResult {
+        for name in config.connections.keys() {
+            let Some(named) = config.connection(name) else {
+                continue;
+            };
+            let left = deadline.saturating_duration_since(Instant::now());
+            let connection = match timeout(left, named.connect()).await {
+                Ok(Ok(connection)) => connection,
+                Ok(Err(error)) => {
+                    warn(name, "named database connection failed", &error);
+                    return Err(failed(name, "connection failed"));
+                }
+                Err(_) => {
+                    tracing::warn!(
+                        connection = name.as_str(),
+                        kind = "timeout",
+                        "named database startup timed out"
+                    );
+                    return Err(failed(name, "startup timed out"));
+                }
+            };
+            self.pools.push(Pool {
+                name: name.clone(),
+                connection,
+                writable: named.require_writable,
+                keepalive: None,
+            });
+            if named.is_process_local() {
+                let left = deadline.saturating_duration_since(Instant::now());
+                let pool = self.pools.last_mut().expect("the pool was just registered");
+                pool.keepalive = Some(memory::hold(&pool.connection, left).await?);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn state(&self) -> NamedConnections {
+        let pools = self.pools.iter();
+        NamedConnections(
+            pools
+                .map(|pool| (pool.name.clone(), Arc::new(pool.connection.clone())))
+                .collect(),
+        )
+    }
+
+    /// ready 之前每个具名连接都要应答一次：配错的库在启动时暴露，不留到第一个请求。
+    pub(crate) async fn ready(&self, limit: Duration) -> PluginResult {
+        for pool in &self.pools {
+            let result = timeout(limit, check(&pool.connection, pool.writable)).await;
+            if let Err(error) = result.unwrap_or(Err(ProbeError::TimedOut)) {
+                log(
+                    &pool.name,
+                    &error,
+                    "named database health check failed before ready",
+                );
+                return Err(failed(&pool.name, "health check failed"));
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn watch(&self) -> Watch {
+        let pools = self.pools.iter();
+        Watch(
+            pools
+                .map(|pool| {
+                    (
+                        pool.name.clone(),
+                        pool.connection.clone(),
+                        pool.writable,
+                        false,
+                    )
+                })
+                .collect(),
+        )
+    }
+
+    /// 逐个关池，全部关完再报第一个失败；保活连接在池关闭之后才释放。
+    pub(crate) async fn close(&mut self, left: impl Fn() -> Duration) -> PluginResult {
+        let mut first = Ok(());
+        for pool in self.pools.drain(..) {
+            let closed = close_connection(&pool.connection, "named", left()).await;
+            if first.is_ok() {
+                first = closed;
+            }
+            drop(pool.keepalive);
+        }
+        first
+    }
+}
+
+/// 周期探测具名连接。具名连接不参与 readiness：报表库这类从属库不可用时摘掉全部实例会让主业务一起停摆，所以只写日志。
+pub(crate) struct Watch(Vec<(String, DatabaseConnection, bool, bool)>);
+
+impl Watch {
+    pub(crate) async fn probe(&mut self, limit: Duration) {
+        for (name, connection, writable, failing) in &mut self.0 {
+            let result = timeout(limit, check(connection, *writable)).await;
+            match (result.unwrap_or(Err(ProbeError::TimedOut)), *failing) {
+                (Ok(()), true) => {
+                    tracing::info!(
+                        connection = name.as_str(),
+                        "named database health check recovered"
+                    );
+                    *failing = false;
+                }
+                (Err(error), false) => {
+                    log(name, &error, "named database health check failed");
+                    *failing = true;
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+fn failed(name: &str, what: &str) -> PluginError {
+    PluginError::message(format!("named database `{name}` {what}"))
+}
+
+fn warn(name: &str, message: &'static str, error: &DbErr) {
+    let cause = ErrorCause::of(error);
+    let (kind, code, detail) = (cause.kind, cause.code.as_deref(), cause.detail.as_deref());
+    tracing::warn!(connection = name, kind, code, detail, "{message}");
+}
+
+fn log(name: &str, error: &ProbeError, message: &'static str) {
+    match error {
+        ProbeError::TimedOut => tracing::warn!(connection = name, kind = "timeout", "{message}"),
+        ProbeError::Failed(error) => warn(name, message, error),
+        ProbeError::ReadOnly => tracing::warn!(connection = name, kind = "read_only", "{message}"),
+    }
+}

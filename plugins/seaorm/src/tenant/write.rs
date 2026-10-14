@@ -1,9 +1,10 @@
 use super::{tenant_value, TenantScoped};
+use crate::lock_version::LockVersion;
 use kxed_core::{AppErr, TenantSource};
 use sea_orm::{
     ActiveModelBehavior, ActiveModelTrait, ColumnTrait, ConnectionTrait, DbErr, EntityName,
-    EntityTrait, IdenStatic, IntoActiveModel, ModelTrait, QueryFilter, QueryTrait, UpdateMany,
-    Value,
+    EntityTrait, IdenStatic, IntoActiveModel, Iterable, ModelTrait, PrimaryKeyToColumn,
+    QueryFilter, QueryTrait, UpdateMany, Value,
 };
 
 type ModelOf<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::Model;
@@ -54,6 +55,42 @@ where
         .exec(db)
         .await?;
     let updated = A::after_save(updated, db, false).await?;
+    verified::<A::Entity>(updated, &value)
+}
+
+/// 主键有未赋值的列时按 [`insert_in`] 新建，否则按 [`update_in`] 更新，返回写入后的 `ActiveModel`，与 `ActiveModel::save` 的判定相同。
+pub async fn save_in<A, C>(tenant: &impl TenantSource, db: &C, model: A) -> Result<A, AppErr>
+where
+    A: ActiveModelTrait + ActiveModelBehavior + Send,
+    A::Entity: TenantScoped,
+    ModelOf<A>: IntoActiveModel<A>,
+    C: ConnectionTrait,
+{
+    let mut keys = <<A::Entity as EntityTrait>::PrimaryKey as Iterable>::iter();
+    let saved = if keys.any(|key| model.is_not_set(key.into_column())) {
+        insert_in(tenant, db, model).await?
+    } else {
+        update_in(tenant, db, model).await?
+    };
+    Ok(saved.into_active_model())
+}
+
+/// [`crate::lock_version::update_checked`] 的租户版本：WHERE 同时带租户与版本条件，SET 把租户列写回当前租户。
+/// 行不在当前租户内与版本冲突是同一个结果：409 `stale_record`。
+pub async fn update_checked_in<A, C>(
+    tenant: &impl TenantSource,
+    db: &C,
+    model: A,
+) -> Result<ModelOf<A>, AppErr>
+where
+    A: ActiveModelTrait + ActiveModelBehavior + Send,
+    A::Entity: TenantScoped + LockVersion,
+    ModelOf<A>: IntoActiveModel<A>,
+    C: ConnectionTrait,
+{
+    let column = <A::Entity as TenantScoped>::TENANT;
+    let value = tenant_value::<A::Entity>(tenant)?;
+    let updated = crate::lock_version::checked(db, model, Some((column, value.clone()))).await?;
     verified::<A::Entity>(updated, &value)
 }
 

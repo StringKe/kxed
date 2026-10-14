@@ -3,15 +3,15 @@ use crate::dialect::dialect;
 use crate::health::probe;
 use crate::identity::require_same_database;
 use crate::memory::{self, Keepalive};
-use crate::DatabaseConfig;
-use kxed_core::audit::{AuditConfig, SqlDialect};
+use crate::named::Named;
+use crate::{DatabaseCapability, DatabaseConfig};
+use kxed_core::audit::AuditConfig;
 use kxed_core::command::CommandProcess;
 use kxed_core::plugin::{
-    HealthGate, HealthVerdict, Plugin, PluginCapability, PluginDeclaration, PluginError,
-    PluginResult, PluginRun, PluginStop, ProcessLocalProbe,
+    HealthGate, HealthVerdict, Plugin, PluginDeclaration, PluginError, PluginResult, PluginRun,
+    PluginStop, ProcessLocalProbe,
 };
 use kxed_core::ExposeSecret as _;
-use kxed_core::{AppCtx, AppErr, StatusCode};
 use sea_orm::{Database, DatabaseConnection};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -19,7 +19,6 @@ use tokio::time::{sleep, timeout};
 
 const CLOSE_FRACTION: f32 = 0.1;
 const CLOSE_FLOOR: Duration = Duration::from_millis(250);
-const PROCESS_LOCAL: &str = "the database is process-local (an in-memory SQLite database); a command process cannot see the serving process's data";
 
 /// 关池要等在途的归还检查让出名额，它们最迟在 `release` 后被硬关闭；泄漏的连接只让关池等到这个上界，
 /// 剩余期限留给其后 plugin 的 shutdown。
@@ -29,42 +28,13 @@ pub fn close_budget(ctx: &PluginStop, release: Duration) -> Duration {
         .min(ctx.remaining())
 }
 
-/// 启动时从连接与配置得出的数据库事实，经 `ctx.state::<DatabaseCapability>()` 读取。
-pub struct DatabaseCapability {
-    dialect: SqlDialect,
-    process_local: bool,
-}
-
-impl DatabaseCapability {
-    pub fn dialect(&self) -> SqlDialect {
-        self.dialect
-    }
-
-    /// SQLite 内存库只在本进程内：另一个进程按同一个 `database.url` 连到的是它自己的空库。
-    pub fn is_process_local(&self) -> bool {
-        self.process_local
-    }
-
-    /// 运维命令在读写数据库之前调用：库只在进程内时命令进程看不到服务进程的数据，以 503（退出码 69）拒绝，不在空库上报成功。
-    /// 没有注册 `SeaOrmPlugin` 时无从判定，返回 `Ok`。
-    pub fn require_shared(ctx: &AppCtx) -> Result<(), AppErr> {
-        match ctx.state::<Self>() {
-            Some(database) if database.process_local => {
-                Err(AppErr::new(StatusCode::SERVICE_UNAVAILABLE, PROCESS_LOCAL))
-            }
-            _ => Ok(()),
-        }
-    }
-}
-
-impl PluginCapability for DatabaseCapability {}
-
 #[derive(Default)]
 pub struct SeaOrmPlugin {
     supplied: Option<DatabaseConnection>,
     connection: Option<Arc<DatabaseConnection>>,
     probe: Option<DatabaseConnection>,
     keepalive: Option<Keepalive>,
+    named: Named,
     #[cfg(feature = "migration")]
     migration: Option<(crate::MigrationLock, crate::migration::MigrationOps)>,
     pub(crate) seeders: Vec<crate::seed::Registered>,
@@ -112,6 +82,27 @@ impl SeaOrmPlugin {
         ctx.provide(seeders)?;
         Ok(connection)
     }
+
+    /// start 失败时关掉已建的具名池与主池，关闭失败并入 `PluginError::Rollback`，`primary` 保留启动失败本身。
+    async fn abandon(
+        &mut self,
+        connection: &DatabaseConnection,
+        budget: Duration,
+        primary: PluginError,
+    ) -> PluginError {
+        self.keepalive = None;
+        self.connection = None;
+        let deadline = Instant::now() + budget;
+        let left = || deadline.saturating_duration_since(Instant::now());
+        let primary = match self.named.close(left).await {
+            Ok(()) => primary,
+            Err(error) => PluginError::Rollback {
+                primary: Box::new(primary),
+                errors: vec![error],
+            },
+        };
+        abandon_start(connection, left(), primary).await
+    }
 }
 
 impl Plugin for SeaOrmPlugin {
@@ -135,13 +126,14 @@ impl Plugin for SeaOrmPlugin {
                 .saturating_sub(started.elapsed())
                 .max(config.release_ping_timeout())
         };
-        if self.supplied.is_none() && CommandProcess::active(&ctx.app_state()) {
+        if CommandProcess::active(&ctx.app_state()) {
             let working_dir = std::env::current_dir()
                 .map_err(|error| PluginError::context("working directory", error))?;
-            crate::relative::refuse_missing_relative_file(
-                config.url.expose_secret(),
-                &working_dir,
-            )?;
+            let named = config.connections.values().map(|named| &named.url);
+            let supplied = self.supplied.is_some();
+            for url in (!supplied).then_some(&config.url).into_iter().chain(named) {
+                crate::relative::refuse_missing_relative_file(url.expose_secret(), &working_dir)?;
+            }
         }
         let connection = match self.supplied.take() {
             Some(connection) => connection,
@@ -163,10 +155,7 @@ impl Plugin for SeaOrmPlugin {
             let remaining = startup_timeout.saturating_sub(started.elapsed());
             match memory::hold(&connection, remaining).await {
                 Ok(keepalive) => self.keepalive = Some(keepalive),
-                Err(error) => {
-                    self.connection = None;
-                    return Err(abandon_start(&connection, rollback(), error).await);
-                }
+                Err(error) => return Err(self.abandon(&connection, rollback(), error).await),
             }
         }
         let remaining = startup_timeout.saturating_sub(started.elapsed());
@@ -183,9 +172,7 @@ impl Plugin for SeaOrmPlugin {
                         database_error("database startup timed out")
                     }
                 };
-                self.keepalive = None;
-                self.connection = None;
-                return Err(abandon_start(&connection, rollback(), error).await);
+                return Err(self.abandon(&connection, rollback(), error).await);
             }
         };
         #[cfg(feature = "migration")]
@@ -194,26 +181,24 @@ impl Plugin for SeaOrmPlugin {
                 if let Err(error) = (ops.up)(&connection, lock, None).await {
                     crate::cause::warn("database migration failed", &error);
                     let error = PluginError::message(format!("database migration failed: {error}"));
-                    self.keepalive = None;
-                    self.connection = None;
-                    return Err(abandon_start(&connection, rollback(), error).await);
+                    return Err(self.abandon(&connection, rollback(), error).await);
                 }
             }
+        }
+        if let Err(error) = self.named.open(&config, started + startup_timeout).await {
+            return Err(self.abandon(&connection, rollback(), error).await);
         }
         let provided = ctx
             .provide(DatabaseCapability {
                 dialect: detected,
                 process_local,
             })
+            .and_then(|_| ctx.provide(self.named.state()))
             .and_then(|_| ctx.provide(connection.clone()))
             .and_then(|connection| self.provide_registered(&ctx, connection));
         let connection = match provided {
             Ok(connection) => connection,
-            Err(error) => {
-                self.keepalive = None;
-                self.connection = None;
-                return Err(abandon_start(&connection, rollback(), error).await);
-            }
+            Err(error) => return Err(self.abandon(&connection, rollback(), error).await),
         };
         self.connection = Some(connection);
         Ok(())
@@ -243,6 +228,8 @@ impl Plugin for SeaOrmPlugin {
             error.log("database health check failed before ready");
             return Err(error.into());
         }
+        self.named.ready(limit).await?;
+        let mut named = self.named.watch();
         let health = ctx.health();
         let stop = ctx.stop_token();
         let interval = config.health_check_interval;
@@ -273,6 +260,10 @@ impl Plugin for SeaOrmPlugin {
                 }
                 tokio::select! {
                     _ = stop.cancelled() => return Ok(()),
+                    _ = named.probe(probe_timeout) => {}
+                }
+                tokio::select! {
+                    _ = stop.cancelled() => return Ok(()),
                     _ = sleep(interval) => {}
                 }
             }
@@ -289,16 +280,17 @@ impl Plugin for SeaOrmPlugin {
         let release = ctx.config::<DatabaseConfig>()?.release_ping_timeout();
         let deadline = Instant::now() + close_budget(&ctx, release);
         let left = || deadline.saturating_duration_since(Instant::now());
+        let named = self.named.close(left).await;
         let probe = match self.probe.take() {
             Some(probe) => close_connection(&probe, "probe", left()).await,
             None => Ok(()),
         };
         let Some(connection) = self.connection.take() else {
-            return probe;
+            return probe.and(named);
         };
         let closed = close_connection(&connection, "business", left()).await;
         self.keepalive = None;
-        closed.and(probe)
+        closed.and(probe).and(named)
     }
 }
 
@@ -316,7 +308,7 @@ pub(crate) async fn abandon_start(
     }
 }
 
-async fn close_connection(
+pub(crate) async fn close_connection(
     connection: &DatabaseConnection,
     pool: &'static str,
     duration: std::time::Duration,

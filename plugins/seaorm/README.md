@@ -1,6 +1,6 @@
 # kxed-plugin-seaorm
 
-`kxed-plugin-seaorm` 是官方 SeaORM connection pool plugin，管理 startup、health probe 与 graceful close，通过 `#[audit]` 为业务实体提供审计列与软删除，通过 `#[tenant]` 提供[多租户作用域](#多租户作用域)，另导出[慢语句日志、SQL 指标与连接池 gauge](#慢语句与数据库指标)。日常开发用到的数据工具也在这里：迁移命令、[JSON 列表分页](#分页)、[Seeder](#seeder) 与[测试数据](#测试数据)。
+`kxed-plugin-seaorm` 是官方 SeaORM connection pool plugin，管理 startup、health probe 与 graceful close，也管理 `database.connections.<name>` 的[具名连接](#具名连接)；提供冲突时整段重放的[事务](#事务与冲突重试)，通过 `#[audit]` 为业务实体提供审计列与软删除，通过 `#[tenant]` 提供[多租户作用域](#多租户作用域)，通过 `#[lock_version]` 提供[乐观锁](#乐观锁)，另导出[慢语句日志、SQL 指标与连接池 gauge](#慢语句与数据库指标)。日常开发用到的数据工具也在这里：迁移命令、[JSON 列表分页](#分页)、[Seeder](#seeder) 与[测试数据](#测试数据)。
 
 ```toml
 [dependencies]
@@ -67,8 +67,13 @@ handler 里对 SeaORM 的结果直接写 `?`，例如 `txn.commit().await?`：�
 | `database.slow_statement_threshold` | `0s` | `0s`（关闭）或 `1ms`..=`1m`；执行不短于它的语句写一条慢语句日志，见[慢语句与数据库指标](#慢语句与数据库指标) |
 | `database.slow_statement_level` | `warn` | `trace`、`debug`、`info`、`warn`、`error`；慢语句日志的级别，阈值为 `0s` 时不生效 |
 | `database.sqlite_journal_mode` | `null` | `null` 或 `delete`、`truncate`、`persist`、`memory`、`wal`、`off`；只接受 `sqlite:` URL，`null` 沿用 SQLite 默认与文件已有的模式 |
+| `database.connections.<name>.url` | 无 | 每个具名连接必填，规则同 `database.url`；`<name>` 是 1 到 64 个小写字母、数字或下划线，见[具名连接](#具名连接) |
+| `database.connections.<name>.max_connections` | 沿用 `database.max_connections` | 规则同 `database.max_connections` |
+| `database.connections.<name>.min_connections` | 沿用 `database.min_connections` | 规则同 `database.min_connections`；不写时取 `database.min_connections` 与本连接上限中较小者 |
+| `database.connections.<name>.require_writable` | `false` | 规则同 `database.require_writable`，按本连接的 URL 判定，不沿用主连接的值 |
+| `database.connections.<name>.sqlite_journal_mode` | `null` | 规则同 `database.sqlite_journal_mode`，按本连接的 URL 判定，不沿用主连接的值 |
 
-时长取 humantime 文本，例如 `500ms`、`30s`、`10m`；`1year` 按 365.25 天计。整数或带 `_ms`、`_secs` 后缀的旧键在启动前报错。`database` 下表外的 key 按 [配置合同](../../docs/CONFIGURATION.md) 的 typed section unknown-field 规则在启动前拒绝。
+时长取 humantime 文本，例如 `500ms`、`30s`、`10m`；`1year` 按 365.25 天计。整数或带 `_ms`、`_secs` 后缀的旧键在启动前报错。`database` 下表外的 key 按 [配置合同](../../docs/CONFIGURATION.md) 的 typed section unknown-field 规则在启动前拒绝。`config show` 隐藏 `database.url` 与整个 `database.connections` 子树。
 
 SQLite 内存库（`sqlite::memory:` 或带 `mode=memory` 的 URL）在最后一条连接关闭时销毁，而池按 `idle_timeout` 与 `max_lifetime` 回收连接时不考虑 `min_connections`。使用内存库时 plugin 在池外另持一条连接，库和数据保留到 plugin shutdown，池的回收设置照常生效。内存库只存在于本进程，不适合多进程共享数据。
 
@@ -104,7 +109,7 @@ request acquire 不逐次 ping，只对空闲满 60 秒的池内连接在借出�
 
 请求被取消时（例如 `server.http.handler_timeout` 到期或客户端断开），`db.begin()` 可能在 `BEGIN` 已发出、回复未到时被丢弃：SQLx 收到回复后才把事务计入深度，`Drop` 因此不排 ROLLBACK，服务端却已开了事务。这样的连接原样回池后，之后的 autocommit 写入会落进这个事务，连接关闭时一并回滚丢失，期间取得的行锁也不释放。归还检查按 backend 结束或丢弃这类连接：MySQL 与 TiDB 执行 `ROLLBACK`，事务外是空操作；PostgreSQL 执行 `SELECT now() = statement_timestamp(), pg_is_in_recovery()`，simple query 协议下事务外两个时刻相同，不同即关闭连接，不用 ROLLBACK 是因为它在事务外会产生 WARNING；SQLite 的 worker 自己回滚未确认的 `BEGIN`，只做 ping。开启 `database.require_writable` 时，归还检查同时发现只读节点并关闭连接。
 
-应用或其他 plugin 自建 SeaORM 连接池时用 `kxed_plugin_seaorm::bound_release(&mut options, limit, statement_timeout)` 装上同样的归还检查（不含只读判定）与语句期限（`None` 不设期限）；SeaORM 每个 backend 只保留一个 `map_sqlx_*_pool_opts` 回调，之后再调用会替换它。
+第二个数据库写成 [具名连接](#具名连接)。plugin 之外的组件自建 SeaORM 连接池时用 `kxed_plugin_seaorm::bound_release(&mut options, limit, statement_timeout)` 装上同样的归还检查（不含只读判定）与语句期限（`None` 不设期限）；SeaORM 每个 backend 只保留一个 `map_sqlx_*_pool_opts` 回调，之后再调用会替换它。
 
 SQLx 0.9 在 `after_release` 通过后仍执行一次自带的归还 ping，它没有期限，`PoolOptions` 也没有关闭它的选项（`test_before_acquire` 只作用于 acquire），每次归还因此多一次数据库往返；归还在后台任务里完成，不阻塞请求。剩余窗口在归还检查与这次 ping 之间：检查刚得到应答、连接随即变成半开或数据库在这一刻停止应答时，SQLx 的 ping 会占住这个池名额，直到操作系统判定 TCP 断开。请求取消了执行中的语句时，归还检查要先读完该语句剩余的结果，所以慢库上归还检查的耗时接近被取消语句的剩余执行时间；期限默认取健康探测与 acquire 期限中较大者，不跟随更短的健康探测期限。
 
@@ -112,7 +117,119 @@ SQLx 0.9 在 `after_release` 通过后仍执行一次自带的归还 ping，它�
 
 readiness 按连续失败 `database.health_failure_threshold` 次转红、一次成功恢复，降级的作用范围与 [kxed-plugin-redis](../redis/README.md) 的健康检查相同：只摘 LB 流量，不关闭 admission，也不触发 Resident 冷迁移。
 
-shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余 deadline。连接池关闭要等全部借出的连接归还：被取消语句的连接在归还检查读完剩余结果之前一直占着名额，最迟在归还检查期限处被硬关闭，所以关池等到这个期限之后；借出未还的连接会让它一直等下去，到期后记 `database close timed out`（字段 `pool` 是 `business` 或 `probe`，`in_use` 是此刻仍借出的连接数），其后 plugin 的 shutdown 共用剩下的期限。`kxed_plugin_seaorm::close_budget(&ctx, limit)` 给出同样的等待时长，自建连接池时传入 `bound_release` 用的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query、transaction 和 entity API 继续由 SeaORM 提供。
+shutdown 调用 SeaORM close，等待 lifecycle 总窗口的 10% 与 `database.release_ping_timeout` 加 250 ms 中较长者，不超过剩余 deadline。连接池关闭要等全部借出的连接归还：被取消语句的连接在归还检查读完剩余结果之前一直占着名额，最迟在归还检查期限处被硬关闭，所以关池等到这个期限之后；借出未还的连接会让它一直等下去，到期后记 `database close timed out`（字段 `pool` 是 `business` 或 `probe`，`in_use` 是此刻仍借出的连接数），其后 plugin 的 shutdown 共用剩下的期限。`kxed_plugin_seaorm::close_budget(&ctx, limit)` 给出同样的等待时长，自建连接池时传入 `bound_release` 用的期限。直接 package consumer 从 `AppState` 取得 `DatabaseConnection` 或等价别名 `DatabasePool`，ORM query 和 entity API 继续由 SeaORM 提供。
+
+## 具名连接
+
+报表库、旧系统库这类第二个数据库写在 `database.connections.<name>` 下，由同一个 `SeaOrmPlugin` 管理，handler 用 `ctx.db_of("analytics")?` 取连接池：
+
+```toml
+[database]
+url = "postgres://app@db/app"
+
+[database.connections.analytics]
+url = "postgres://report@warehouse/analytics"
+max_connections = 5
+```
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_seaorm::AppCtxDatabase;
+
+async fn refresh_report(ctx: AppCtx) -> Result<&'static str, AppErr> {
+    let analytics = ctx.db_of("analytics")?;
+    analytics.execute_unprepared("REFRESH MATERIALIZED VIEW daily_orders").await?;
+    Ok("refreshed")
+}
+# fn main() {}
+```
+
+- 环境变量写法是 `KXED__DATABASE__CONNECTIONS__ANALYTICS__URL`。具名连接的 url 同样是 `SecretString`，校验、启动与健康检查的错误只带连接名，不带连接串。
+- 只有 `url` 必填。`max_connections` 与 `min_connections` 不写时沿用 `database.*`；`startup_timeout`、`acquire_timeout`、`idle_timeout`、`max_lifetime`、`statement_timeout`、健康探测、归还检查与慢语句设置一律沿用 `database.*`；`require_writable` 与 `sqlite_journal_mode` 按本连接的 URL 判定，缺省关闭。
+- `start` 在主连接之后、发布 state 之前逐个建池，共用 `database.startup_timeout`。任一具名连接建不起来时启动失败，已建的具名池与主池都被关闭，错误是 `named database \`<name>\` connection failed`。SQLite 内存库同样在池外保活一条连接。
+- `ready` 之前每个具名连接都要应答一次，失败时启动失败。之后每个 `database.health_check_interval` 探测一次，失败写一条 `warn`（字段 `connection` 是连接名），恢复写 `info`，**不影响 readiness**：报表库这类从属库不可用时摘掉全部实例会让主业务一起停摆，用到它的请求自己得到 503 `database_unavailable`。
+- shutdown 在同一个关池期限内关闭全部具名池，超时记 `database close timed out`（字段 `pool` 是 `named`）。
+- `ctx.db_of(name)` 的名字不在配置里时是 500 `database_connection_unknown`（`kxed_plugin_seaorm::DATABASE_CONNECTION_UNKNOWN`）；没有注册 `SeaOrmPlugin` 时是 500 `state_missing`。`ctx.require_state::<NamedConnections>()?` 拿到全部具名连接，`names()` 列出名字。
+- 每个具名连接每进程占 `max_connections` 个连接，不另建探测池；总连接数估算把它们加进上节的公式。语句耗时直方图 `kxed_database_query_duration_seconds` 同样装在具名连接上，与主连接共用序列；连接池 gauge 只导出主连接。
+- 迁移、Seeder 与 `migrate` 命令只作用于主连接。具名连接的表结构由那个库的所有者维护。
+
+具名连接与主连接一样没有进程内状态，N 个进程各自建池，连接数按进程数相乘。
+
+## 事务与冲突重试
+
+`ctx.transaction(attempts, work)` 在 `ctx.db()` 上开一个事务执行 `work` 并提交。`work` 或提交得到 503 `database_busy` 时回滚并整段重放，最多执行 `attempts` 次，用尽时返回最后一次的错误；其余错误回滚后原样返回，不重放。具名连接用同一个函数 `kxed_plugin_seaorm::transaction(&*ctx.db_of("analytics")?, attempts, work)`。
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_seaorm::sea_orm::ConnectionTrait;
+use kxed_plugin_seaorm::AppCtxDatabase;
+
+async fn transfer(ctx: AppCtx) -> Result<&'static str, AppErr> {
+    ctx.transaction(3, |txn| async move {
+        txn.execute_unprepared("UPDATE accounts SET balance = balance - 10 WHERE id = 1").await?;
+        txn.execute_unprepared("UPDATE accounts SET balance = balance + 10 WHERE id = 2").await?;
+        Ok(())
+    })
+    .await?;
+    Ok("transferred")
+}
+# fn main() {}
+```
+
+- 闭包收到 `Arc<DatabaseTransaction>`，语句写在 `&*txn` 上，`?` 照常把 `DbErr` 转成 `AppErr`。闭包每次重放都从头执行，事务之外的副作用（发消息、调外部接口、提交 Task）放到 `transaction` 返回之后；需要与事务同提交的 Task 用 `.within(&txn)`。闭包返回后事务句柄不能还被别处持有，否则 500。
+- 重放的判据是 503 `database_busy`，即 [Config](#config) 里 `transient` 为真的错误：死锁、序列化冲突、锁等待超时与 SQLite BUSY/LOCKED，也包括语句超时与数据库资源耗尽。后两类重放多半同样失败，所以 `attempts` 取小值，通常是 3。连接类错误（503 `database_unavailable`）与执行期断连（504）不重放。
+- 第 n 次重放前等 10ms×2^(n-1)，最多 160ms。`attempts` 为 0 时按 1 次算。SQLite 上事务以 `BEGIN IMMEDIATE` 开始，读后写的事务不会因为升级写锁得到 BUSY。
+
+## 乐观锁
+
+并发编辑同一条记录时，`#[lock_version]` 加 `lock_version::update_checked` 让后提交的人得到 409，而不是静默覆盖先提交的人：
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_seaorm::lock_version::update_checked;
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+use kxed_plugin_seaorm::AppCtxDatabase;
+
+#[kxed_plugin_seaorm::lock_version]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "articles")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub title: String,
+    pub lock_version: i64,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+/// `version` 是编辑表单读出记录时带下来的版本。
+async fn rename(ctx: AppCtx, id: i64, version: i64, title: String) -> Result<Model, AppErr> {
+    let db = ctx.db()?;
+    let change = ActiveModel {
+        id: Set(id),
+        title: Set(title),
+        lock_version: Set(version),
+    };
+    update_checked(&*db, change).await
+}
+# fn main() {}
+```
+
+| 参数 | 默认 | 含义 |
+|---|---|---|
+| `column = "lock_version"` | `"lock_version"` | 版本列的字段名，字段类型写成字面 `i64`；建表时给它 `NOT NULL DEFAULT 0` |
+
+- `update_checked(db, model)` 按主键更新：WHERE 带「版本等于 `model` 里的版本」，SET 把版本加一。版本不符或行已删除时是 409 `stale_record`（`lock_version::STALE_RECORD`），不写入，客户端重新读取再提交。
+- `model` 的版本列要带读到的值：`Model::into_active_model()` 带出，或表单回传后 `Set`。版本列没有值时是 500，它是调用方的错误。
+- `ActiveModelBehavior` 的 hook 照常调用，`#[audit]` 实体照常盖 updated_*；版本在 `before_save` 之后写入，hook 改不了它。
+- 只有经 `update_checked` 的更新检查版本。`ActiveModel::update`、`update_many` 与原生 SQL 不检查也不加版本，要让它们参与并发检测就把版本加一写进同一条语句。
+- `#[tenant]` 实体用 `tenant::update_checked_in(&ctx, db, model)`：WHERE 同时带租户条件，行不在当前租户内与版本冲突是同一个结果，409 `stale_record`。
+
+版本只存在数据库里，N 个进程读写同一行时的检测结果与一个进程相同。
 
 ## 业务表迁移
 
@@ -222,7 +339,7 @@ async fn feed(query: CursorQuery, ctx: AppCtx) -> Result<Collection<Model>, AppE
 | `cursor_json_desc(db, &query, by)` | 同上，按 `by` 降序，例如最新的在前 |
 
 - `paginate_json` 不替调用方排序：查询要自带 `order_by`，否则页与页之间的顺序不稳定。
-- `by` 是列的数组，组合必须唯一且各列非空，通常是排序列加主键，例如 `[Column::CreatedAt, Column::Id]`。查询自带的 `order_by` 被它替换。
+- `by` 是 1 到 8 列的数组（`SortColumns`），组合必须唯一且各列非空，通常是排序列加主键，例如 `[Column::CreatedAt, Column::Id]`。空数组与 `Vec` 在编译期被拒绝，没有排序列的游标分页写不出来。查询自带的 `order_by` 被它替换。
 - 响应里的行是实体的 `Model`。要换成视图类型时接 `.map(NoteView::from)`，分页信息不变。
 - 游标来自客户端。`after` 的列数与 `by` 不同，或某个列值不是该列的字段类型（例如给 `i64` 主键传字符串、给时间列传不是 RFC 3339 的文本、传 `null`）时是 400 `invalid_page`，值不会进 SQL。`DateTime<Local>`、`Decimal` 与 JSON 字段不能做排序列，用它们时每个带 `after` 的请求都是 400。
 - 游标只是编码，不防篡改：换一个合法的游标只会从别的位置开始读同一条查询，能读到什么仍由 `find()` 链上的条件决定。
@@ -388,12 +505,11 @@ pub enum Relation {}
 
 ## 多租户作用域
 
-多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant(column = "tenant_id")]` 声明租户列，读写经 `tenant` 模块按当前租户加条件。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant(..)]`。
+多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant(column = "tenant_id")]` 声明租户列。实体上与 SeaORM 同名的默认写法从此都要先给租户：`Entity::find(&ctx)?`、`draft.insert(&ctx, db)`，不带租户的 `Entity::find()` 编译失败。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant(..)]`。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set, IntoActiveModel};
-use kxed_plugin_seaorm::tenant::{delete_in, insert_in, update_in, TenantScoped};
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
 use kxed_plugin_seaorm::AppCtxDatabase;
 
 #[kxed_plugin_seaorm::tenant(column = "tenant_id")]
@@ -413,9 +529,14 @@ impl ActiveModelBehavior for ActiveModel {}
 
 async fn titles(ctx: AppCtx) -> Result<String, AppErr> {
     let db = ctx.db()?;
-    let orders = Entity::scoped(&ctx)?.all(&*db).await?;
+    let orders = Entity::find(&ctx)?.all(&*db).await?;
     let titles: Vec<String> = orders.into_iter().map(|order| order.title).collect();
     Ok(titles.join("\n"))
+}
+
+async fn show(ctx: AppCtx, id: i64) -> Result<Option<Model>, AppErr> {
+    let db = ctx.db()?;
+    Ok(Entity::find_by_id(&ctx, id)?.one(&*db).await?)
 }
 
 async fn create(ctx: AppCtx) -> Result<String, AppErr> {
@@ -424,7 +545,7 @@ async fn create(ctx: AppCtx) -> Result<String, AppErr> {
         title: Set("first".to_owned()),
         ..Default::default()
     };
-    let order = insert_in(&ctx, &*db, draft).await?;
+    let order = draft.insert(&ctx, &*db).await?;
     Ok(order.id.to_string())
 }
 
@@ -435,21 +556,48 @@ async fn rename(ctx: AppCtx, id: i64) -> Result<(), AppErr> {
         title: Set("renamed".to_owned()),
         ..Default::default()
     };
-    let order = update_in(&ctx, &*db, change).await?;
-    delete_in(&ctx, &*db, order.into_active_model()).await
+    let order = change.update(&ctx, &*db).await?;
+    order.delete(&ctx, &*db).await
 }
 # fn main() {}
 ```
+
+不带租户的默认写法编译失败，`find` 与 `insert` 都要求租户参数：
+
+```rust,compile_fail,E0061
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, DatabaseConnection};
+
+#[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+#[sea_orm(table_name = "orders")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub tenant_id: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
+    Entity::find().all(db).await
+}
+# fn main() {}
+```
+
+真要跨租户读写时（运维命令、全表统计、测试断言）显式写 trait 路径，例如 `<Entity as EntityTrait>::find()`、`ActiveModelTrait::insert(model, db)`。泛型代码（`E: EntityTrait`）本来就走 trait 方法，同样不带租户条件。
 
 | 参数 | 含义 |
 |---|---|
 | `column = "tenant_id"` | `Model` 里租户字段的名字，必填；字段类型写成字面 `i64`、`Uuid` 或 `String`，不接受 `Option` |
 
-宏放在 `#[derive(DeriveEntityModel)]` 之前，生成 `tenant::TenantScoped` 实现，不注入字段也不生成 `ActiveModelBehavior`。它可以与 `#[audit]` 叠加，先后不限。
+宏放在 `#[derive(DeriveEntityModel)]` 之前，生成 `tenant::TenantScoped` 实现与下表的同名固有方法，不注入字段也不生成 `ActiveModelBehavior`。它可以与 `#[audit]`、`#[lock_version]` 叠加，先后不限。`#[sea_orm(model_ex)]` 实体编译失败：它生成的 loader 直接调用 `Entity::find()`，不带租户条件。
 
 ### 租户从哪里来
 
-每个函数的第一个参数是 `&impl TenantSource`，租户只从可信来源取，路径、查询串与请求体里的值不能直接当作租户：
+每个方法与函数的第一个租户参数是 `&impl TenantSource`，租户只从可信来源取，路径、查询串与请求体里的值不能直接当作租户：
 
 | 传入 | 租户 | 场合 |
 |---|---|---|
@@ -463,27 +611,31 @@ async fn rename(ctx: AppCtx, id: i64) -> Result<(), AppErr> {
 
 ### 读写规则
 
-| API | 行为 |
+| 写法 | 行为 |
 |---|---|
-| `Entity::scoped(&ctx)?` | `Entity::find()` 加租户条件的 `Select`；后续 `filter`、`count`、分页都与它取交集 |
-| `Entity::tenant_condition(&ctx)?` | 带表名的租户条件 `Condition`，用于 `delete_many`、join 查询与 `audit` 模块接受条件的函数 |
-| `insert_in(&ctx, db, model)` | 把租户列写成当前租户后插入，调用方给租户列的赋值被覆盖 |
-| `update_in(&ctx, db, model)` | 按主键更新，WHERE 带租户条件，SET 把租户列写回当前租户；行不在当前租户内时 404 `not_found`，与主键不存在是同一个结果 |
-| `delete_in(&ctx, db, model)` | 按主键物理删除，WHERE 带租户条件；删不到时 404 `not_found` |
-| `update_many_in(&ctx, update)?` | 给调用方构造的 `update_many` 加租户条件，在全部 `col_expr` 之后调用；语句给租户列赋值时回 500，不发出语句 |
+| `Entity::find(&ctx)?` | 加租户条件的 `Select`；后续 `filter`、`count`、分页都与它取交集。泛型代码写 `E::scoped(&ctx)?`，是同一个查询 |
+| `Entity::find_by_id(&ctx, id)?` | 按主键查当前租户的行，别的租户的主键读到 `None` |
+| `model.insert(&ctx, db)` | 把租户列写成当前租户后插入，调用方给租户列的赋值被覆盖 |
+| `model.update(&ctx, db)` | 按主键更新，WHERE 带租户条件，SET 把租户列写回当前租户；行不在当前租户内时 404 `not_found`，与主键不存在是同一个结果 |
+| `model.save(&ctx, db)` | 主键有未赋值的列时按 `insert` 新建，否则按 `update` 更新，返回写入后的 `ActiveModel` |
+| `model.delete(&ctx, db)` | `ActiveModel` 与 `Model` 上都有；按主键物理删除，WHERE 带租户条件，删不到时 404 `not_found` |
+| `Entity::update_many(&ctx, \|update\| update.col_expr(..))?` | 闭包里写 `col_expr` 与 `filter`，返回的语句带租户条件；给租户列赋值时回 500，不发出语句 |
+| `Entity::delete_many(&ctx)?`、`Entity::delete_by_id(&ctx, id)?` | 带租户条件的批量与按主键删除 |
+| `Entity::insert(&ctx, model)?`、`insert_many(&ctx, models)?`、`update(&ctx, model)?`、`delete(&ctx, model)?` | SeaORM 同名 builder，写入的把租户列写成当前租户，更新与删除带租户条件；与 SeaORM builder 一样不调用 `ActiveModelBehavior` |
+| `Entity::tenant_condition(&ctx)?` | 带表名的租户条件 `Condition`，用于 join 查询与 `audit` 模块接受条件的函数 |
+| `tenant::update_checked_in(&ctx, db, model)` | `#[lock_version]` 实体的租户版本乐观锁，见[乐观锁](#乐观锁) |
 
-- `insert_in`、`update_in` 与 `delete_in` 照常调用 `ActiveModelBehavior` 的 hook。租户在 `before_save` 之后盖章，应用自己的 hook 改不了租户列。
-- 写入后回读校验：`insert_in` 与 `update_in` 拿到数据库返回的行后比对租户列，被触发器、生成列或列默认值改到别的租户时回 500 并写 `error` 日志。语句此时已经执行，要让这一步可回滚就在事务里调用。
-- `#[audit]` 实体的物理删除被 `before_delete` 拒绝，`delete_in` 不绕过它。软删除写 `audit::soft_delete::<Entity>(db, Entity::tenant_condition(&ctx)?.add(Column::Id.eq(id)))`，读未删除的行写 `audit::find_visible::<Entity>().filter(Entity::tenant_condition(&ctx)?)`。
-- 批量删除写 `Entity::delete_many().filter(Entity::tenant_condition(&ctx)?)`。
+- `model.insert`、`update`、`save`、`delete` 照常调用 `ActiveModelBehavior` 的 hook。租户在 `before_save` 之后盖章，应用自己的 hook 改不了租户列。它们由 `tenant::insert_in`、`update_in`、`save_in`、`delete_in` 实现，泛型代码直接调用这几个函数，`update_many_in(&ctx, update)?` 是 `update_many` 的泛型版本。
+- 写入后回读校验：`insert` 与 `update` 拿到数据库返回的行后比对租户列，被触发器、生成列或列默认值改到别的租户时回 500 并写 `error` 日志。语句此时已经执行，要让这一步可回滚就在事务里调用。
+- `#[audit]` 实体的物理删除被 `before_delete` 拒绝，`model.delete(&ctx, db)` 不绕过它。软删除写 `audit::soft_delete::<Entity>(db, Entity::tenant_condition(&ctx)?.add(Column::Id.eq(id)))`，读未删除的行写 `audit::find_visible::<Entity>().filter(Entity::tenant_condition(&ctx)?)`。
 
-这一层是查询构造时加的条件，不是数据库的行级安全。下面这些写法不带租户条件，要自己加 `tenant_condition` 或改用上表的函数：`Entity::find()`、`find_by_id`、`find_related` 与 loader 加载的关联实体、`insert_many`、不经 `update_many_in` 的 `update_many`、`Statement` 原生 SQL。MySQL 与 TiDB 的默认排序规则不区分大小写，字符串租户列在那里要建成 `utf8mb4_bin` 这类区分大小写的排序规则，或改用 `i64`、`Uuid` 租户列，否则 `Acme` 与 `acme` 命中同一批行。
+这一层是查询构造时加的条件，不是数据库的行级安全。下面这些写法不带租户条件，要自己加 `tenant_condition`：显式的 trait 路径（`<Entity as EntityTrait>::find()` 等）与泛型代码、`find_related` 与 loader 加载的关联实体、`audit` 模块的泛型函数、`Statement` 原生 SQL。MySQL 与 TiDB 的默认排序规则不区分大小写，字符串租户列在那里要建成 `utf8mb4_bin` 这类区分大小写的排序规则，或改用 `i64`、`Uuid` 租户列，否则 `Acme` 与 `acme` 命中同一批行。
 
 租户作用域没有进程内状态：条件在每次调用时由身份现算，N 个进程的行为相同，隔离依据只有数据库里的租户列。
 
 Fly 的 `DataScope::tenant(column, value)` 是同一条规则在 Panel Resource 上的实现，`kxed-livecell-fly` 不依赖本 package，两者各自生效。
 
-本地验证：`cargo test --locked -p kxed-plugin-seaorm --features sqlite --test tenant` 在 SQLite 上运行；PostgreSQL、MySQL 与 TiDB 把上一节 ignored 命令里的 `--test audit` 换成 `--test tenant`，测试会删除并重建 `kxed_tenant_orders`、`kxed_tenant_invoices` 与 `kxed_tenant_ledgers`。
+本地验证：`cargo test --locked -p kxed-plugin-seaorm --features sqlite --test tenant` 在 SQLite 上运行；PostgreSQL、MySQL 与 TiDB 把上一节 ignored 命令里的 `--test audit` 换成 `--test tenant`，测试会删除并重建 `kxed_tenant_orders`、`kxed_tenant_invoices`、`kxed_tenant_ledgers` 与 `kxed_tenant_documents`。具名连接、事务重放与乐观锁的 SQLite 用例是 `--test named_connections`、`--test transaction` 与 `--test lock_version`。
 
 ## 慢语句与数据库指标
 

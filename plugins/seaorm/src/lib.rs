@@ -7,6 +7,7 @@
 const _: () = sqlx_core::REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML; // 上游 sqlx-core 没有这个常量：漏配 [patch.crates-io] 时在这里编译失败。
 
 pub mod audit;
+mod capability;
 mod cause;
 #[cfg(feature = "migration")]
 mod commands;
@@ -17,9 +18,11 @@ mod dialect;
 pub mod fence;
 mod health;
 mod identity;
+pub mod lock_version;
 mod memory;
 #[cfg(feature = "migration")]
 mod migration;
+mod named;
 mod paginate;
 mod plugin;
 mod query_metrics;
@@ -30,13 +33,16 @@ pub mod tenant;
 #[cfg(feature = "testing")]
 #[cfg_attr(docsrs, doc(cfg(feature = "testing")))]
 pub mod testing;
+mod transaction;
 
+pub use capability::DatabaseCapability;
 pub use cause::ErrorCause;
-pub use config::{DatabaseConfig, SlowStatementLevel, SqliteJournalMode};
+pub use config::{DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode};
 pub use ctx::AppCtxDatabase;
 pub use dialect::dialect;
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
+pub use kxed_plugin_seaorm_macros::lock_version;
 pub use kxed_plugin_seaorm_macros::tenant;
 #[cfg(feature = "migration")]
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
@@ -44,11 +50,12 @@ pub use migration::{
     down_serialized, migrate_serialized, MigrationLock, MigrationState, RollbackError,
     SeaOrmMigrations, SerializedMigration,
 };
+pub use named::{NamedConnections, DATABASE_CONNECTION_UNKNOWN};
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub use paginate::fuzz_entry;
-pub use paginate::PaginateJson;
-pub use plugin::{close_budget, DatabaseCapability, SeaOrmPlugin};
+pub use paginate::{PaginateJson, SortColumns};
+pub use plugin::{close_budget, SeaOrmPlugin};
 pub use release::bound_release;
 pub use sea_orm;
 pub use sea_orm::DatabaseConnection;
@@ -57,6 +64,7 @@ pub use sea_orm::DatabaseConnection;
 #[cfg_attr(docsrs, doc(cfg(feature = "migration")))]
 pub use sea_orm_migration;
 pub use seed::{Seed, Seeder, Seeders};
+pub use transaction::transaction;
 
 pub type DatabasePool = DatabaseConnection;
 

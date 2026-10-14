@@ -153,20 +153,20 @@ async fn a_cursor_that_does_not_fit_the_sort_columns_is_a_bad_request() {
     let by_id = [note::Column::Id];
     let by_time = [note::Column::WrittenAt, note::Column::Id];
     let cases = [
-        (Cursor::new(vec![json!("abc")]), &by_id[..]),
-        (Cursor::new(vec![json!(null)]), &by_id[..]),
-        (Cursor::new(vec![json!(1), json!(2)]), &by_id[..]),
-        (Cursor::new(vec![json!(1)]), &by_time[..]),
-        (
-            Cursor::new(vec![json!("yesterday"), json!(1)]),
-            &by_time[..],
-        ),
-        (Cursor::new(vec![json!(1.5)]), &by_id[..]),
+        (Cursor::new(vec![json!("abc")]), false),
+        (Cursor::new(vec![json!(null)]), false),
+        (Cursor::new(vec![json!(1), json!(2)]), false),
+        (Cursor::new(vec![json!(1)]), true),
+        (Cursor::new(vec![json!("yesterday"), json!(1)]), true),
+        (Cursor::new(vec![json!(1.5)]), false),
     ];
-    for (after, order) in cases {
+    for (after, timed) in cases {
         let query = cursor(&format!("/notes?after={}", after.token()));
-        let order = order.iter().copied();
-        let refused = note::Entity::find().cursor_json(&db, &query, order).await;
+        let refused = if timed {
+            note::Entity::find().cursor_json(&db, &query, by_time).await
+        } else {
+            note::Entity::find().cursor_json(&db, &query, by_id).await
+        };
         let error = refused.expect_err("the cursor does not match");
         assert_eq!(error.status(), StatusCode::BAD_REQUEST, "{after:?}");
         assert_eq!(error.code(), Some("invalid_page"), "{after:?}");
@@ -179,12 +179,4 @@ async fn a_cursor_that_does_not_fit_the_sort_columns_is_a_bad_request() {
     ));
     let rest = note::Entity::find().cursor_json(&db, &query, by_id).await;
     assert_eq!(ids(&rest.unwrap()), [2, 3]);
-
-    // 没有排序列是调用方的错误，不是客户端的。
-    let first = cursor("/notes");
-    let none = note::Entity::find().cursor_json(&db, &first, []).await;
-    assert_eq!(
-        none.unwrap_err().status(),
-        StatusCode::INTERNAL_SERVER_ERROR
-    );
 }

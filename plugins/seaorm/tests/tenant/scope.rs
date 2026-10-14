@@ -17,7 +17,7 @@ async fn seed(db: &DatabaseConnection) {
 }
 
 async fn visible(db: &DatabaseConnection, source: &impl TenantSource) -> Vec<i64> {
-    let rows = order::Entity::scoped(source)
+    let rows = order::Entity::find(source)
         .unwrap()
         .order_by_asc(order::Column::Id)
         .all(db)
@@ -45,7 +45,16 @@ pub async fn tenants_do_not_see_each_other(db: &DatabaseConnection) {
         .await
         .unwrap();
     assert_eq!(foreign, None, "a later filter narrows, it never widens");
-    let unscoped = order::Entity::find_by_id(3_i64).one(db).await.unwrap();
+    let by_key = order::Entity::find_by_id(&tenant("acme"), 3_i64)
+        .unwrap()
+        .one(db)
+        .await
+        .unwrap();
+    assert_eq!(by_key, None, "a key of another tenant reads as missing");
+    let unscoped = <order::Entity as EntityTrait>::find_by_id(3_i64)
+        .one(db)
+        .await
+        .unwrap();
     assert_eq!(unscoped.map(|row| row.tenant_id), Some("globex".to_owned()));
 }
 
@@ -78,7 +87,10 @@ pub async fn requests_without_a_tenant_are_refused_before_any_statement(db: &Dat
         .await
         .unwrap_err();
     assert_eq!(refusal(&error), TENANT_REQUIRED);
-    let stored = order::Entity::find_by_id(9_i64).one(db).await.unwrap();
+    let stored = <order::Entity as EntityTrait>::find_by_id(9_i64)
+        .one(db)
+        .await
+        .unwrap();
     assert_eq!(stored, None, "a refused write sends no statement");
 }
 
@@ -106,7 +118,8 @@ pub async fn integer_tenant_columns_accept_only_the_canonical_form(db: &Database
             .unwrap_err();
         assert_eq!(refusal(&error), TENANT_REQUIRED, "{alias:?}");
     }
-    assert_eq!(invoice::Entity::find().count(db).await.unwrap(), 2);
+    let all = <invoice::Entity as EntityTrait>::find().count(db).await;
+    assert_eq!(all.unwrap(), 2);
 }
 
 /// 审计实体的软删除与可见性查询接受同一个租户条件，另一个租户用同一主键删不到。

@@ -89,10 +89,42 @@ pub mod ledger {
     }
 }
 
-const TABLES: [&str; 3] = [
+/// `#[tenant]` 与 `#[lock_version]` 叠加：版本冲突与跨租户都不写入。
+pub mod document {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
+
+    #[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+    #[kxed_plugin_seaorm::lock_version]
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "kxed_tenant_documents")]
+    pub struct Model {
+        #[sea_orm(primary_key, auto_increment = false)]
+        pub id: i64,
+        pub tenant_id: String,
+        pub title: String,
+        pub lock_version: i64,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+
+    pub fn draft(id: i64) -> ActiveModel {
+        ActiveModel {
+            id: Set(id),
+            title: Set("draft".to_owned()),
+            lock_version: Set(0),
+            ..Default::default()
+        }
+    }
+}
+
+const TABLES: [&str; 4] = [
     "kxed_tenant_orders",
     "kxed_tenant_invoices",
     "kxed_tenant_ledgers",
+    "kxed_tenant_documents",
 ];
 
 pub fn tenant(name: &str) -> TenantId {
@@ -160,6 +192,9 @@ pub async fn create(db: &DatabaseConnection) {
             for column in audit::columns(dialect, ActorIdKind::BigInt) {
                 statement.col(column);
             }
+        }
+        if table == "kxed_tenant_documents" {
+            statement.col(ColumnDef::new("lock_version").big_integer().not_null());
         }
         db.execute(&statement).await.unwrap();
     }

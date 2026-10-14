@@ -1,12 +1,20 @@
 //! 多租户作用域：`#[tenant]` 声明租户列，本模块按可信租户给查询加条件，写入时盖章并回读校验。
 
+mod builders;
 mod write;
 
 pub use kxed_core::{
     tenant_route, CurrentTenant, TenantId, TenantRoute, TenantRouteService, TenantSource,
     TENANT_MISMATCH, TENANT_REQUIRED,
 };
-pub use write::{delete_in, insert_in, update_in, update_many_in};
+pub use write::{delete_in, insert_in, save_in, update_checked_in, update_in, update_many_in};
+
+#[doc(hidden)]
+pub mod __private {
+    pub use super::builders::*;
+    pub use kxed_core::AppErr;
+    pub use sea_orm;
+}
 
 use kxed_core::{AppErr, StatusCode};
 use sea_orm::prelude::Uuid;
@@ -46,7 +54,7 @@ pub trait TenantScoped: EntityTrait {
     const TENANT: Self::Column;
     const KEY: TenantKey;
 
-    /// 只含当前租户行的查询，等于 `Entity::find()` 加租户条件；后续 `filter` 都与它取交集。
+    /// 只含当前租户行的查询，`#[tenant]` 实体上的 `Entity::find(&ctx)` 就是它，泛型代码用这个名字。
     fn scoped(tenant: &impl TenantSource) -> Result<Select<Self>, AppErr> {
         Ok(Self::find().filter(Self::tenant_condition(tenant)?))
     }

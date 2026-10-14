@@ -100,7 +100,7 @@ plugins/                   optional facade feature 选入的官方 integration p
   notify/                  站内信、在线推送的 outbox relay、死信与运维命令
   object-store/            S3 兼容对象存储连接、typed config 与 lifecycle
   redis/                   Fred Redis/Valkey client
-  seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池与业务实体审计列，以及迁移命令、JSON 列表分页、Seeder 与测试数据工具；macros/ 是 `#[audit]` 实体属性宏
+  seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池、具名连接、冲突重放事务、乐观锁与业务实体审计列，以及迁移命令、JSON 列表分页、Seeder 与测试数据工具；macros/ 是 `#[audit]`、`#[tenant]` 与 `#[lock_version]` 实体属性宏
   search/                  SeaORM 业务数据的检索、分析与索引写入同步；数据库、内存、Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 与只读 TiDB Cloud Lake 引擎
   security/                headers、CORS、CSRF、WebSocket Origin、body limit、全局与按路径分档的 rate limit
   session/                 Tower Sessions memory、Redis 或 SQL store
@@ -403,7 +403,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入 |
 | `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL、分段读写与上传文件写入（`FilePartStore`，feature `multipart`） |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
-| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]` 与 `#[tenant]` |
+| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant`、`kxed::lock_version` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]`、`#[tenant]` 与 `#[lock_version]` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |
 | `plugins/templates` | `templates`、`templates-autoreload` | `kxed::plugins::templates` | MiniJinja 服务端模板 |
 | `plugins/livecell/plugin` | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、语言协商、`mesh` 跨进程 SPI 与重挂；`fly` feature 提供 `FlyAccountPlugin` 账户路由，`fly-database` feature（facade `livecell-fly-seaorm` 选入）提供 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database`（都返回组合 plugin `FlyDatabaseAccountPlugin`）；可选 `ObjectStoreUploads` |
@@ -425,7 +425,9 @@ Fly 账户命令在 `plugins/livecell/plugin/src/fly/commands/`（`mod.rs` 放�
 
 `plugins/seaorm/src/audit/` 拥有业务实体审计：`stamp.rs` 盖章与删除拒绝，`batch.rs` 批量写入、软删除与可见性查询，`schema.rs` 建表列，`registry.rs` 启动时的 id 类型族检查；`plugins/seaorm/macros/` 只做字段注入与 trait 生成。开启任一 `seaorm-*` feature 时 facade 的 `kxed::audit` 指向该模块与宏，否则指向 `kxed_core::audit`。
 
-`plugins/seaorm/src/tenant/` 拥有 `TenantScoped` 与按租户的读写：`mod.rs` 把可信租户转成租户列的值并给出查询条件，`write.rs` 是 `insert_in`、`update_in`、`delete_in`、`update_many_in` 的盖章与回读校验。`kxed::tenant` 在开启任一 `seaorm-*` feature 时指向该模块与宏，否则只再导出 `kxed_core` 的 `TenantId`、`CurrentTenant` 与 `tenant_route`。`query_metrics.rs` 拥有 `kxed_database_query_duration_seconds`，池 gauge 在 `health.rs` 的健康探测里导出。
+`plugins/seaorm/src/tenant/` 拥有 `TenantScoped` 与按租户的读写：`mod.rs` 把可信租户转成租户列的值并给出查询条件，`write.rs` 是 `insert_in`、`update_in`、`save_in`、`delete_in`、`update_many_in`、`update_checked_in` 的盖章与回读校验，`builders.rs` 是 `#[tenant]` 生成的同名固有方法背后的带租户 builder。`kxed::tenant` 在开启任一 `seaorm-*` feature 时指向该模块与宏，否则只再导出 `kxed_core` 的 `TenantId`、`CurrentTenant` 与 `tenant_route`。`query_metrics.rs` 拥有 `kxed_database_query_duration_seconds`，池 gauge 在 `health.rs` 的健康探测里导出。
+
+`plugins/seaorm/src/config/` 拥有 `DatabaseConfig` 与 `database.connections.<name>`，其中 `named.rs` 负责具名连接的配置继承与校验；`plugins/seaorm/src/named.rs` 拥有具名连接池的建池、ready 检查、周期探测与关池，以及 `NamedConnections` state；`transaction.rs` 拥有冲突重放事务；`lock_version.rs` 拥有 `LockVersion` 与 `update_checked`；`capability.rs` 拥有 `DatabaseCapability`。`plugins/seaorm/macros/src/column.rs` 是 `#[tenant]` 与 `#[lock_version]` 共用的列参数解析，`lock.rs` 是 `#[lock_version]` 的展开。
 
 `plugins/seaorm/src/paginate/` 拥有 `PaginateJson`：`keyset.rs` 把游标列值按字段类型转成 SQL 值，`fuzz_entry.rs` 只在 `fuzz` feature 下编译；`seed/` 拥有 `Seeder`、`Seeders` 与 `db seed`；`testing/` 只在 `testing` feature 下编译，拥有 `Factory` 与 `TestDatabase`。
 

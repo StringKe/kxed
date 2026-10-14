@@ -9,7 +9,6 @@ use kxed::plugins::seaorm::sea_orm::sea_query::{ColumnDef, Table};
 use kxed::plugins::seaorm::sea_orm::{ActiveValue::Set, ConnectionTrait, EntityTrait, QueryOrder};
 use kxed::plugins::seaorm::{DatabaseConnection, SeaOrmPlugin};
 use kxed::prelude::*;
-use kxed::tenant::{delete_in, insert_in};
 
 mod note {
     use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
@@ -47,7 +46,7 @@ struct NoteInput {
 
 async fn index(ctx: AppCtx) -> Result<String, AppErr> {
     let db = ctx.db()?;
-    let notes = note::Entity::scoped(&ctx)?
+    let notes = note::Entity::find(&ctx)?
         .order_by_asc(note::Column::Id)
         .all(&*db)
         .await?;
@@ -65,7 +64,7 @@ async fn store(ctx: AppCtx, Json(input): Json<NoteInput>) -> Result<String, AppE
         title: Set(input.title),
         tenant_id: Set(input.tenant_id),
     };
-    Ok(insert_in(&ctx, &*db, model).await?.tenant_id)
+    Ok(model.insert(&ctx, &*db).await?.tenant_id)
 }
 
 async fn destroy(ctx: AppCtx, Path((_, id)): Path<(String, i64)>) -> Result<StatusCode, AppErr> {
@@ -74,7 +73,7 @@ async fn destroy(ctx: AppCtx, Path((_, id)): Path<(String, i64)>) -> Result<Stat
         id: Set(id),
         ..Default::default()
     };
-    delete_in(&ctx, &*db, model).await?;
+    model.delete(&ctx, &*db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -213,7 +212,7 @@ async fn tenant_routes_and_scoped_entities_keep_tenants_apart() {
         send("DELETE", "/tenants/acme/notes/1", acme, None).await.0,
         204
     );
-    let rows = note::Entity::find()
+    let rows = <note::Entity as EntityTrait>::find()
         .order_by_asc(note::Column::Id)
         .all(&*db)
         .await

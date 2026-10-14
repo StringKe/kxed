@@ -3,9 +3,9 @@ use kxed_core::StatusCode;
 use kxed_plugin_seaorm::sea_orm::sea_query::Expr;
 use kxed_plugin_seaorm::sea_orm::{
     ActiveValue::Set, ColumnTrait, DatabaseConnection, EntityTrait, IntoActiveModel, QueryFilter,
-    QueryOrder,
+    QueryOrder, UpdateMany,
 };
-use kxed_plugin_seaorm::tenant::{delete_in, insert_in, update_in, update_many_in, TenantScoped};
+use kxed_plugin_seaorm::tenant::{delete_in, insert_in, update_in, update_many_in};
 
 async fn seed(db: &DatabaseConnection) {
     for (id, owner) in [(1, "acme"), (2, "acme"), (3, "globex")] {
@@ -15,8 +15,9 @@ async fn seed(db: &DatabaseConnection) {
     }
 }
 
+/// 断言要看全部租户的行，按逃生口显式写 `EntityTrait::find`。
 async fn stored(db: &DatabaseConnection) -> Vec<(i64, String, String)> {
-    let rows = order::Entity::find()
+    let rows = <order::Entity as EntityTrait>::find()
         .order_by_asc(order::Column::Id)
         .all(db)
         .await
@@ -42,7 +43,7 @@ pub async fn insert_in_stamps_the_tenant_over_the_caller_value(db: &DatabaseConn
 pub async fn update_in_cannot_reach_rows_of_another_tenant(db: &DatabaseConnection) {
     seed(db).await;
     let before = stored(db).await;
-    let foreign = order::Entity::find_by_id(3_i64)
+    let foreign = <order::Entity as EntityTrait>::find_by_id(3_i64)
         .one(db)
         .await
         .unwrap()
@@ -66,7 +67,8 @@ pub async fn update_in_cannot_reach_rows_of_another_tenant(db: &DatabaseConnecti
 /// 把租户列改成别的租户的更新照常生效，但租户列写回当前租户，行留在原处。
 pub async fn update_in_cannot_move_a_row_out_of_its_tenant(db: &DatabaseConnection) {
     seed(db).await;
-    let own = order::Entity::find_by_id(1_i64)
+    let own = order::Entity::find_by_id(&tenant("acme"), 1_i64)
+        .unwrap()
         .one(db)
         .await
         .unwrap()
@@ -113,8 +115,10 @@ pub async fn delete_in_removes_only_rows_of_the_tenant(db: &DatabaseConnection) 
 pub async fn bulk_updates_and_deletes_stay_inside_the_tenant(db: &DatabaseConnection) {
     seed(db).await;
     let acme = tenant("acme");
-    let rename = order::Entity::update_many().col_expr(order::Column::Title, Expr::value("bulk"));
-    let renamed = update_many_in(&acme, rename)
+    let rename = |update: UpdateMany<order::Entity>| {
+        update.col_expr(order::Column::Title, Expr::value("bulk"))
+    };
+    let renamed = order::Entity::update_many(&acme, rename)
         .unwrap()
         .exec(db)
         .await
@@ -129,7 +133,8 @@ pub async fn bulk_updates_and_deletes_stay_inside_the_tenant(db: &DatabaseConnec
         ]
     );
 
-    let narrowed = order::Entity::update_many()
+    // 泛型代码从 `EntityTrait::update_many` 起步，经 `update_many_in` 得到同样的条件。
+    let narrowed = <order::Entity as EntityTrait>::update_many()
         .col_expr(order::Column::Title, Expr::value("one"))
         .filter(order::Column::Id.is_in([2_i64, 3]));
     let one = update_many_in(&acme, narrowed)
@@ -139,8 +144,8 @@ pub async fn bulk_updates_and_deletes_stay_inside_the_tenant(db: &DatabaseConnec
         .unwrap();
     assert_eq!(one.rows_affected, 1, "the caller filter is intersected");
 
-    let removed = order::Entity::delete_many()
-        .filter(order::Entity::tenant_condition(&acme).unwrap())
+    let removed = order::Entity::delete_many(&acme)
+        .unwrap()
         .exec(db)
         .await
         .unwrap();
@@ -152,10 +157,12 @@ pub async fn bulk_updates_and_deletes_stay_inside_the_tenant(db: &DatabaseConnec
 pub async fn bulk_updates_reject_tenant_column_assignments(db: &DatabaseConnection) {
     seed(db).await;
     let before = stored(db).await;
-    let moving = order::Entity::update_many()
-        .col_expr(order::Column::Title, Expr::value("moved"))
-        .col_expr(order::Column::TenantId, Expr::value("globex"));
-    let error = update_many_in(&tenant("acme"), moving).unwrap_err();
+    let moving = |update: UpdateMany<order::Entity>| {
+        update
+            .col_expr(order::Column::Title, Expr::value("moved"))
+            .col_expr(order::Column::TenantId, Expr::value("globex"))
+    };
+    let error = order::Entity::update_many(&tenant("acme"), moving).unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(stored(db).await, before);
 }
@@ -166,7 +173,11 @@ pub async fn delete_in_keeps_the_audit_refusal(db: &DatabaseConnection) {
     insert_in(&acme, db, ledger::draft(1)).await.unwrap();
     let error = delete_in(&acme, db, ledger::draft(1)).await.unwrap_err();
     assert_eq!(error.status(), StatusCode::INTERNAL_SERVER_ERROR);
-    let kept = ledger::Entity::find_by_id(1_i64).one(db).await.unwrap();
+    let kept = ledger::Entity::find_by_id(&acme, 1_i64)
+        .unwrap()
+        .one(db)
+        .await
+        .unwrap();
     assert_eq!(kept.map(|row| row.tenant_id), Some("acme".to_owned()));
 }
 

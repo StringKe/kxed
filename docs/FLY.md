@@ -356,7 +356,7 @@ service 仍须显式接受字段，在写入时检查租户、归属和业务条
 
 异步 `scope_resolver(Viewer)` 在每次操作与每次列表取数时执行。`DataScope::tenant(column, trusted_value)` 将归属条件加入查询、总数、更新和删除，并强制新建记录使用该归属值。`bind` 增加其他固定归属列，`restrict` 增加业务条件；不需要隔离的共享数据显式使用 `DataScope::global()`。scope resolver 必须验证当前成员关系，不能从表单取租户值。新建与更新都在事务中执行，写后按 scope 回读，插入结果或更新后的新值不符合 scope 时返回 `Denied` 并回滚，更新不能把记录移出当前 viewer 的范围。
 
-不经 Fly 的 handler 用 `kxed-plugin-seaorm` 的 `#[tenant]` 实体与 `Entity::scoped`、`insert_in` 得到同样的隔离，见 [SeaORM plugin](../plugins/seaorm/README.md#多租户作用域)。
+不经 Fly 的 handler 用 `kxed-plugin-seaorm` 的 `#[tenant]` 实体与 `Entity::find(&ctx)`、`model.insert(&ctx, db)` 得到同样的隔离，见 [SeaORM plugin](../plugins/seaorm/README.md#多租户作用域)。
 
 两套写法并存是设计决定：Fly 是不依赖 `kxed-core` 的独立 SDUI framework，`#[tenant]` 的租户来源 `TenantSource` 与 `TenantId` 属于 `kxed-core`，Fly 若调用它就要反向依赖 `kxed-core` 与 `kxed-plugin-seaorm`，违反 livecell 的依赖边界。所以 Panel Resource 的隔离由 `DataScope` 实现，租户值来自 scope resolver 里经过成员关系验证的 `Viewer::tenant()`；handler 与 Task 的隔离由 `#[tenant]` 实现，租户值来自可信身份。两者对同一张表、同一个租户给出同一批行，`crates/kxed/tests/integration/tenant_scope_fly.rs` 用同一份数据对照两边的读取结论。整数或 UUID 租户列上，`#[tenant]` 只接受规范写法（`7` 而不是 `007`），scope resolver 传给 `DataScope::tenant` 的值要按同一规则解析。
 

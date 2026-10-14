@@ -4,6 +4,7 @@
 
 mod entities;
 mod scope;
+mod shadows;
 mod writes;
 
 #[cfg(any(feature = "postgres", feature = "mysql"))]
@@ -52,4 +53,7 @@ scenarios!(
     writes::bulk_updates_reject_tenant_column_assignments,
     writes::delete_in_keeps_the_audit_refusal,
     writes::update_in_keeps_the_audit_stamp_rules,
+    shadows::active_model_writes_take_the_tenant,
+    shadows::entity_builders_take_the_tenant,
+    shadows::stale_lock_versions_are_refused,
 );

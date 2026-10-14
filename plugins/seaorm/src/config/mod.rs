@@ -1,7 +1,12 @@
+mod named;
+
+pub use named::NamedConnection;
+
 use kxed_core::{ConfigError, ConfigSection, ExposeSecret, SecretString};
 use sea_orm::ConnectOptions;
 use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 const MAX_CONNECTIONS: u32 = 256;
@@ -50,6 +55,9 @@ pub struct DatabaseConfig {
     pub slow_statement_threshold: Duration,
     pub slow_statement_level: SlowStatementLevel,
     pub sqlite_journal_mode: Option<SqliteJournalMode>,
+    /// `database.connections.<name>`：随 plugin 一起建池、检查与关池的其他数据库，`ctx.db_of(name)` 取用。
+    #[serde(default)]
+    pub connections: BTreeMap<String, NamedConnection>,
 }
 
 /// 慢语句日志的级别，日志 target 是 `sqlx::query`。
@@ -103,7 +111,7 @@ pub enum SqliteJournalMode {
 kxed_core::config_section!(
     DatabaseConfig,
     plugins = [crate::SeaOrmPlugin],
-    secret_keys = ["url"]
+    secret_keys = ["url", "connections"]
 );
 
 impl ConfigSection for DatabaseConfig {
@@ -127,7 +135,8 @@ impl ConfigSection for DatabaseConfig {
             "sqlx_logging": false,
             "slow_statement_threshold": "0s",
             "slow_statement_level": "warn",
-            "sqlite_journal_mode": null
+            "sqlite_journal_mode": null,
+            "connections": {}
         })
     }
 
@@ -211,7 +220,7 @@ impl ConfigSection for DatabaseConfig {
                 "slow_statement_threshold must be 0s (off) or between 1ms and 1m",
             ));
         }
-        Ok(())
+        named::validate(self)
     }
 }
 

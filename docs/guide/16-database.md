@@ -332,7 +332,9 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
-| 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant(column = "tenant_id")]`，读 `Entity::scoped(&ctx)?`，写 `insert_in`、`update_in`、`delete_in` |
+| 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant(column = "tenant_id")]`，读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &*db)`、`update`、`delete`；漏写租户编译不过 |
+| `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })` |
+| `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 
 ## 实体与迁移
 
@@ -366,7 +368,7 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 ## 按租户隔离数据
 
-多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant(column = "tenant_id")]`，查询从 `Entity::scoped(&ctx)?` 开始，新建、修改、删除分别写 `insert_in(&ctx, &*db, model)`、`update_in` 与 `delete_in`。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行对 `update_in` 与 `delete_in` 是 404。
+多个租户共用 `notes` 表时，在实体上写 `#[kxed::tenant(column = "tenant_id")]`。这个实体的查询和写入从此都先传租户：`note::Entity::find(&ctx)?`、`note::Entity::find_by_id(&ctx, id)?`、`model.insert(&ctx, &*db)`、`model.update(&ctx, &*db)`、`model.delete(&ctx, &*db)`，忘了传就编译不过。租户取登录身份的 `Identity::tenant()`，请求体里的 `tenant_id` 会被覆盖；别的租户的行查不到，改和删都是 404。
 
 路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
 

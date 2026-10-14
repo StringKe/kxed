@@ -1,4 +1,4 @@
-//! 同一张表、同一个可信租户：`#[kxed::tenant]` 的 `Entity::scoped` 与 Fly `DataScope::tenant` 读到同一批行。
+//! 同一张表、同一个可信租户：`#[kxed::tenant]` 的 `Entity::find(&tenant)` 与 Fly `DataScope::tenant` 读到同一批行。
 //! Fly 不依赖 kxed-core，`DataScope` 是它自己的实现，这里对照两边的隔离结论。
 
 use kxed::plugins::livecell::fly::seaorm::{DataScope, SeaOrmStore};
@@ -6,7 +6,7 @@ use kxed::plugins::livecell::Viewer;
 use kxed::plugins::seaorm::sea_orm::{
     ActiveModelTrait, ActiveValue::Set, ConnectionTrait, Database, QueryOrder, Schema,
 };
-use kxed::tenant::{TenantId, TenantScoped};
+use kxed::tenant::TenantId;
 
 mod note {
     use kxed::plugins::seaorm::sea_orm::{self, entity::prelude::*};
@@ -39,7 +39,7 @@ async fn fly_data_scope_and_tenant_scoped_entities_agree_on_every_tenant() {
             tenant_id: Set(tenant.to_owned()),
             title: Set(format!("note {id}")),
         };
-        row.insert(&db).await.unwrap();
+        ActiveModelTrait::insert(row, &db).await.unwrap();
     }
     let store = SeaOrmStore::<note::Entity>::new(
         db.clone(),
@@ -54,7 +54,7 @@ async fn fly_data_scope_and_tenant_scoped_entities_agree_on_every_tenant() {
 
     for tenant in ["acme", "globex", "Acme", "initech"] {
         let trusted = TenantId::trusted(tenant).unwrap();
-        let scoped: Vec<i64> = note::Entity::scoped(&trusted)
+        let scoped: Vec<i64> = note::Entity::find(&trusted)
             .unwrap()
             .order_by_asc(note::Column::Id)
             .all(&db)

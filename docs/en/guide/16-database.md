@@ -332,7 +332,9 @@ Expected output:
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
-| A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant(column = "tenant_id")]` on the entity, read with `Entity::scoped(&ctx)?`, write with `insert_in`, `update_in`, `delete_in` |
+| A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant(column = "tenant_id")]` on the entity; read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &*db)`, `update`, `delete`; leaving out the tenant does not compile |
+| `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })` |
+| `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
 
 ## Entity and migration
 
@@ -366,7 +368,7 @@ The roles come from `Roles` in `src/auth.rs`: it implements `GuardAccess`, retur
 
 ## Isolating data by tenant
 
-When several tenants share the `notes` table, put `#[kxed::tenant(column = "tenant_id")]` on the entity, start queries from `Entity::scoped(&ctx)?`, and create, update and delete with `insert_in(&ctx, &*db, model)`, `update_in` and `delete_in`. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten, and rows of another tenant are 404 for `update_in` and `delete_in`.
+When several tenants share the `notes` table, put `#[kxed::tenant(column = "tenant_id")]` on the entity. From then on every query and write on it takes the tenant first: `note::Entity::find(&ctx)?`, `note::Entity::find_by_id(&ctx, id)?`, `model.insert(&ctx, &*db)`, `model.update(&ctx, &*db)`, `model.delete(&ctx, &*db)`; forgetting it does not compile. The tenant comes from `Identity::tenant()` of the signed-in identity, so a `tenant_id` in the request body is overwritten; rows of another tenant are not found, and updating or deleting them is 404.
 
 A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("tenant")`: a tenant in the path that differs from the identity is 403 `tenant_mismatch`. The list of calls that carry no tenant condition, and the usage inside a Task, are in the [SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域).
 

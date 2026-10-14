@@ -45,13 +45,13 @@ pub trait PaginateJson<E: EntityTrait>: Sized {
         page: &PageQuery,
     ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
 
-    /// 游标分页，按 `by` 升序。`by` 的组合必须唯一且各列非空，通常是排序列加主键；查询自带的 `order_by` 被它替换。
+    /// 游标分页，按 `by` 升序。`by` 是 1 到 8 列的数组，组合必须唯一且各列非空，通常是排序列加主键；查询自带的 `order_by` 被它替换。
     /// `after` 的列数或列值与 `by` 的字段类型不符时是 400 `invalid_page`。
     fn cursor_json<C: ConnectionTrait>(
         self,
         db: &C,
         query: &CursorQuery,
-        by: impl IntoIterator<Item = E::Column> + Send,
+        by: impl SortColumns<E::Column>,
     ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
 
     /// 与 [`Self::cursor_json`] 相同，按 `by` 降序，例如最新的在前。
@@ -59,9 +59,30 @@ pub trait PaginateJson<E: EntityTrait>: Sized {
         self,
         db: &C,
         query: &CursorQuery,
-        by: impl IntoIterator<Item = E::Column> + Send,
+        by: impl SortColumns<E::Column>,
     ) -> impl Future<Output = Result<Collection<E::Model>, AppErr>> + Send;
 }
+
+/// 游标分页的排序列：1 到 8 列的数组。没有排序列就没有翻页位置，空数组在编译期被拒绝。
+#[diagnostic::on_unimplemented(
+    message = "cursor pagination takes an array of 1 to 8 sort columns, got `{Self}`",
+    label = "pass the sort columns as an array such as `[Column::CreatedAt, Column::Id]`"
+)]
+pub trait SortColumns<C>: Send {
+    fn into_columns(self) -> Vec<C>;
+}
+
+macro_rules! sort_columns {
+    ($($n:literal)+) => {$(
+        impl<C: Send> SortColumns<C> for [C; $n] {
+            fn into_columns(self) -> Vec<C> {
+                self.into()
+            }
+        }
+    )+};
+}
+
+sort_columns!(1 2 3 4 5 6 7 8);
 
 impl<E> PaginateJson<E> for Select<E>
 where
@@ -89,18 +110,18 @@ where
         self,
         db: &C,
         query: &CursorQuery,
-        by: impl IntoIterator<Item = E::Column> + Send,
+        by: impl SortColumns<E::Column>,
     ) -> Result<Collection<E::Model>, AppErr> {
-        keyset_page(self, db, query, by.into_iter().collect(), false).await
+        keyset_page(self, db, query, by.into_columns(), false).await
     }
 
     async fn cursor_json_desc<C: ConnectionTrait>(
         self,
         db: &C,
         query: &CursorQuery,
-        by: impl IntoIterator<Item = E::Column> + Send,
+        by: impl SortColumns<E::Column>,
     ) -> Result<Collection<E::Model>, AppErr> {
-        keyset_page(self, db, query, by.into_iter().collect(), true).await
+        keyset_page(self, db, query, by.into_columns(), true).await
     }
 }
 
@@ -116,11 +137,7 @@ where
     E::Model: Sync + 'static,
     C: ConnectionTrait,
 {
-    let Some(order) = identity(&columns) else {
-        return Err(AppErr::internal(
-            "cursor pagination needs at least one sort column",
-        ));
-    };
+    let order = identity(&columns);
     let after = query
         .after()
         .map(|cursor| keyset::boundary::<E>(cursor, &columns))
@@ -144,14 +161,13 @@ where
     Ok(Collection::cursored(rows, next, query))
 }
 
-/// SeaORM 的 `Cursor` 要求列与边界值是同一形状：一、二、三列各有专用变体，其余用 `Many`。
-fn identity<C: IdenStatic>(columns: &[C]) -> Option<Identity> {
+/// SeaORM 的 `Cursor` 要求列与边界值是同一形状：一、二、三列各有专用变体，其余用 `Many`；`SortColumns` 保证至少一列。
+fn identity<C: IdenStatic>(columns: &[C]) -> Identity {
     let iden = |column: &C| SeaRc::new(*column);
-    Some(match columns {
-        [] => return None,
+    match columns {
         [one] => Identity::Unary(iden(one)),
         [one, two] => Identity::Binary(iden(one), iden(two)),
         [one, two, three] => Identity::Ternary(iden(one), iden(two), iden(three)),
         many => Identity::Many(many.iter().map(iden).collect()),
-    })
+    }
 }

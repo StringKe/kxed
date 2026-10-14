@@ -1,0 +1,80 @@
+//! `transaction(db, attempts, work)`：`database_busy` 回滚后整段重放，其余错误回滚后原样返回，用尽时返回最后一次的错误。
+#![cfg(feature = "sqlite")]
+
+use kxed_core::{AppErr, StatusCode};
+use kxed_plugin_seaorm::sea_orm::{
+    ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement,
+};
+use kxed_plugin_seaorm::transaction;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+async fn database() -> DatabaseConnection {
+    let db = Database::connect("sqlite::memory:").await.unwrap();
+    db.execute_unprepared("CREATE TABLE notes (body TEXT NOT NULL)")
+        .await
+        .unwrap();
+    db
+}
+
+async fn rows(db: &DatabaseConnection) -> i64 {
+    let sql = Statement::from_string(DbBackend::Sqlite, "SELECT COUNT(*) AS n FROM notes");
+    let row = db.query_one_raw(sql).await.unwrap().unwrap();
+    row.try_get("", "n").unwrap()
+}
+
+fn busy() -> AppErr {
+    AppErr::new(StatusCode::SERVICE_UNAVAILABLE, "database is busy").with_code("database_busy")
+}
+
+/// 每次执行先写一行；前两次以 `database_busy` 失败，它们的写入随回滚消失，只留下第三次的一行。
+#[tokio::test]
+async fn a_conflicted_transaction_is_replayed_from_the_start() {
+    let db = database().await;
+    let runs = AtomicU32::new(0);
+    let written = transaction(&db, 3, |txn| {
+        let run = runs.fetch_add(1, Ordering::SeqCst) + 1;
+        async move {
+            txn.execute_unprepared("INSERT INTO notes (body) VALUES ('kept')")
+                .await?;
+            if run < 3 {
+                return Err(busy());
+            }
+            Ok(run)
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(written, 3);
+    assert_eq!(rows(&db).await, 1);
+}
+
+#[tokio::test]
+async fn other_errors_roll_back_without_a_replay() {
+    let db = database().await;
+    let runs = AtomicU32::new(0);
+    let refused: Result<(), AppErr> = transaction(&db, 3, |txn| {
+        runs.fetch_add(1, Ordering::SeqCst);
+        async move {
+            txn.execute_unprepared("INSERT INTO notes (body) VALUES ('lost')")
+                .await?;
+            Err(AppErr::conflict("the order is already paid"))
+        }
+    })
+    .await;
+    assert_eq!(refused.unwrap_err().status(), StatusCode::CONFLICT);
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    assert_eq!(rows(&db).await, 0);
+}
+
+#[tokio::test]
+async fn the_last_conflict_is_returned_when_attempts_run_out() {
+    let db = database().await;
+    let runs = AtomicU32::new(0);
+    let exhausted: Result<(), AppErr> = transaction(&db, 2, |_txn| {
+        runs.fetch_add(1, Ordering::SeqCst);
+        async { Err(busy()) }
+    })
+    .await;
+    assert_eq!(exhausted.unwrap_err().code(), Some("database_busy"));
+    assert_eq!(runs.load(Ordering::SeqCst), 2);
+}
