@@ -256,6 +256,7 @@ end
 local function insert_task(record, input)
     redis.call('HSETNX', base .. ':types', record.type_hash,
         cjson.encode({kind = record.kind, identity = record.identity, version = record.version}))
+    record.input_format = string.byte(input, 1)
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', input, 'a', created(record.cb))
     if record.idempotency ~= '' then
         redis.call('HSET', base .. ':idempotency', record.idempotency, record.id)

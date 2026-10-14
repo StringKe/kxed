@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use crate::task::{TaskOutcome, TaskPriority};
+use crate::task::{TaskOutcome, TaskPriority, UniquePolicy};
 use crate::testing::{config, TestApp, EVENT_LIMIT};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::time::{Duration, SystemTime};
@@ -34,6 +34,7 @@ async fn ship(ctx: AppCtx, Path(order): Path<u64>) -> Result<StatusCode, AppErr>
         .priority(TaskPriority::High)
         .after(LATER)
         .key(format!("ship-{order}"))
+        .unique_until_started(format!("parcel-{order}"))
         .await?;
     ctx.submit(Parcel { order: order + 100 }).await?;
     Ok(StatusCode::NO_CONTENT)
@@ -62,7 +63,7 @@ fn panic_message(assertion: impl FnOnce()) -> String {
         .unwrap_or_default()
 }
 
-/// 优先级、`.after` 定下的执行时刻与幂等键按提交如实记录；没写的选项取声明值或为空。
+/// 优先级、`.after` 定下的执行时刻、幂等键与唯一键按提交如实记录；没写的选项取声明值或为空。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn submissions_record_the_submit_options() {
     let app = started().await;
@@ -78,13 +79,17 @@ async fn submissions_record_the_submit_options() {
     assert_eq!(delayed.key.as_deref(), Some("ship-1"));
     let run_at = delayed.run_at.expect("`.after` sets the run time");
     assert!(run_at >= before + LATER, "{run_at:?}");
+    assert_eq!(
+        delayed.unique,
+        Some(("parcel-1".to_owned(), UniquePolicy::UntilStarted))
+    );
     assert_eq!(plain.input, Parcel { order: 101 });
     assert_eq!(plain.priority, TaskPriority::default());
     assert_eq!(
         (plain.run_at, plain.key.as_deref(), plain.deadline),
         (None, None, None)
     );
-    assert!(plain.exclusive.is_none());
+    assert!(plain.exclusive.is_none() && plain.unique.is_none());
 }
 
 /// 断言通过时不 panic；失败时消息列出实际记录的输入与选项。
@@ -105,6 +110,10 @@ async fn submission_assertions_list_what_was_recorded_when_they_fail() {
         assert!(message.contains(r#"{"order":2}"#), "{message}");
         assert!(message.contains(r#"{"order":102}"#), "{message}");
         assert!(message.contains(r#"key=Some("ship-2")"#), "{message}");
+        assert!(
+            message.contains(r#"unique=Some(("parcel-2", UntilStarted))"#),
+            "{message}"
+        );
     }
     assert!(counted.contains("expected 1"), "{counted}");
 }

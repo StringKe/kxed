@@ -376,7 +376,9 @@ Task 照常执行。只想断言提交、不想执行 handler 时，在 `kxed::t
 
 `.within` 的提交异步进入记录，断言前写 `app.wait_until("the word count is admitted", |app| app.submissions::<jobs::WordCount>().len() == 1).await;`，上限是 `EVENT_LIMIT`。
 
-`submissions::<T>()` 的每条是 `Submission<T>`，解回的输入在 `input`，提交选项一起返回，字段为 `input`、`priority`、`run_at`、`key`、`deadline`、`exclusive`。`assert_submitted::<T>(|submission| ..)` 要求至少一条满足条件，`assert_submitted_times::<T>(n)` 核对次数，`assert_nothing_submitted()` 要求什么都没提交。断言失败时按 JSON 列出实际记录。
+`submissions::<T>()` 的每条是 `Submission<T>`，解回的输入在 `input`，提交选项一起返回，字段为 `input`、`priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique`；`unique` 是唯一键与 `UniquePolicy` 的二元组，例如 `submission.unique == Some(("order:7".into(), UniquePolicy::UntilStarted))`。
+
+`assert_submitted::<T>(|submission| ..)` 要求至少一条满足条件，`assert_submitted_times::<T>(n)` 核对次数，`assert_nothing_submitted()` 要求什么都没提交。断言失败时按 JSON 列出实际记录。
 
 `app.tasks()?` 与 `ctx.tasks()?` 同一个方法：`let id = app.tasks()?.trigger_cron(schedule.id()).await?;` 立即触发计划，再用 `app.app().lookup_task::<T>(id).await?.output().await?` 等结果。`app.drain_tasks().await` 等积压里排队与执行中的 Task 跑完，上限 `EVENT_LIMIT`，不等未到期的延迟提交与 Cron；`app.perform(task).await` 提交一个 Task 并返回结局。
 

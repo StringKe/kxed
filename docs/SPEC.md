@@ -622,7 +622,7 @@ CSRF 有两层：SecurityPlugin 的无状态判定（上表）覆盖全部非安
 - `with_token(token)`：带给定 bearer。
 - `session_client()`：保存 cookie，并给每个请求补同源 `Origin`。
 
-`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()?` 返回本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。`clock()` 返回 `TestClock`。
+`submissions::<T>()` 返回带 `priority`、`run_at`、`key`、`deadline`、`exclusive`、`unique` 的 `Submission<T>`，其中 `run_at` 按应用时间记录。`assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted` 失败时按 JSON 列出实际记录。`tasks()?` 返回本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法。`drain_tasks()` 等到积压里没有排队与执行中的记录；`perform(task)` 提交一个 Task 并返回结局，两者上限都是 `EVENT_LIMIT`。`clock()` 返回 `TestClock`。
 
 `TestClock` 控制 `kxed_core::clock::now()`（handler 里是 `ctx.now()`）：
 

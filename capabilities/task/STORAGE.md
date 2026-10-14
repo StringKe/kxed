@@ -563,7 +563,7 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 `TaskStore::dead_census()` 与 `list_dead` 同一范围按 `(key, name, version)` 计数，返回 `DeadCount`，只含条数大于 0 的组。缺省实现逐页翻完 `list_dead`；SQL 用一条走死信部分索引的 `GROUP BY`；Redis/Valkey 按名次分页读 `:dead` 集合，每次脚本至多读 512 条，代价与死信总数成正比，页与页之间死信仍在流转，计数是近似快照。包装存储转发给内层存储，才能用上后端的聚合。`TaskService::dead_census` 把它按名字合并，供 `task` 运维命令与 `stat` 使用。
 
-`TaskStore::foreign_format_records(readable, limit)` 返回本 namespace 内未结束、输入非空且首字节不在 `readable` 里的记录（`ForeignFormatRecord`：id、声明、状态与格式号），至多 `limit` 条，runtime 不调用它。SQL 用 `SUBSTR(input, 1, 1)` 按字节比较并按 id 排序；Redis/Valkey 与状态普查一样按 ready 集合分页逐条读输入首字节，凑满即停。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::foreign_format_records` 以本 binary 读得懂的格式调用它，供 `task list --foreign-format` 与 `task cancel --foreign-format` 使用；批量取消逐页重取，取消后的记录不再列出。
+`TaskStore::foreign_format_records(readable, limit)` 返回本 namespace 内未结束、输入非空且首字节不在 `readable` 里的记录（`ForeignFormatRecord`：id、声明、状态与格式号），至多 `limit` 条，runtime 不调用它。SQL 用 `SUBSTR(input, 1, 1)` 按字节比较并按 id 排序；Redis/Valkey 与状态普查一样按 ready 集合分页，逐条读记录元数据里写入输入时记下的格式号，凑满即停，见 [REDIS.md](REDIS.md#原子操作与恢复)。缺省实现返回 `UnsupportedBackend`，包装存储要转发给内层。`TaskService::foreign_format_records` 以本 binary 读得懂的格式调用它，供 `task list --foreign-format` 与 `task cancel --foreign-format` 使用；批量取消逐页重取，取消后的记录不再列出。
 
 `TaskService::requeue_dead` 先读死信，新记录沿用声明、输入、幂等键、指纹与优先级，attempt 从 0 开始，不带原截止时刻，审计创建者是调用方的当前操作者；旧 TaskId 此后读作 `Absent`。SQL 的死信行写入 `dead_unix_millis` 并由死信索引列出，Redis/Valkey 的键见 [REDIS.md](REDIS.md)。
 

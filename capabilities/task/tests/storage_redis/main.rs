@@ -12,6 +12,7 @@ mod cron_named;
 mod cron_process;
 mod cron_upgrade;
 mod dead_letter_replay;
+mod foreign_format;
 mod graph;
 mod graph_service;
 mod integrity;

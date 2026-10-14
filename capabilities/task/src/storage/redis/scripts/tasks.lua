@@ -91,6 +91,7 @@ if op == 'census_states' then
 end
 
 -- 与 census_states 同样按排名分页，列出输入首字节不在 readable 里的未结束记录：{id, 状态码, 格式号}。
+-- 首字节取写入输入时记下的 input_format；不写它的旧 binary 接纳的记录没有这个字段，才读整个输入。
 if op == 'foreign_formats' then
     local readable, found = {}, {}
     for _, format in ipairs(request.readable) do readable[format] = true end
@@ -98,9 +99,11 @@ if op == 'foreign_formats' then
     local ids = redis.call('ZRANGE', key, request.start, request.start + request.count - 1)
     for _, id in ipairs(ids) do
         local record = load(task_key(id))
-        local input = record and record.state < 6 and redis.call('HGET', task_key(id), 'i')
-        local format = input and string.byte(input, 1)
-        if format and not readable[format] then table.insert(found, {id, record.state, format}) end
+        if record and record.state < 6 then
+            local format = record.input_format
+                or string.byte(redis.call('HGET', task_key(id), 'i') or '', 1)
+            if format and not readable[format] then table.insert(found, {id, record.state, format}) end
+        end
     end
     return {found, #ids}
 end
@@ -132,6 +135,7 @@ if op == 'checkpoint' then
     local audit = stamp(task_key(record.id), record.cb)
     record.due, record.state = request.due, request.state
     record.cp_generation, record.cp_attempt, record.cp_sequence = record.generation, request.attempt, sequence
+    record.input_format = string.byte(ARGV[3], 1)
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'i', ARGV[3], 'a', audit)
     queued(record)
     return true

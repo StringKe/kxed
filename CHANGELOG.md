@@ -558,7 +558,7 @@
 - `kxed_core::database::database_identity` 返回连接当前所在库的身份（PostgreSQL 库名、MySQL 与 TiDB 库名、SQLite 主库文件），SeaORM plugin 的池身份校验、Session 与 Auth 的内存库判定共用这一种查询。
 - `kxed::testing::TestApp::submissions::<T>()` 与 `emitted::<E>()` 按顺序返回 `start` 之后本进程准入成功的 Task 提交与发布成功的 Event，被拒的提交与发布不在记录里；`.within(&txn)` 的提交与发布在事务提交、本进程领取执行之后才出现，回滚的不出现；Task 与订阅者照常执行，只断言提交时覆盖 `tasks.execution.enabled = false`。`kxed-task` 与 `kxed-event` 的 `testing` feature 提供对应的记录钩子，facade 的 `testing` feature 打开它们。
 - `TestApp::wait_until(what, f)`：以 `EVENT_LIMIT` 为上限等待 `submissions`、`emitted` 等记录满足条件。
-- `kxed::testing`：`TestApp::post_json` 等 JSON 请求返回带断言的 `TestResponse`（`assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`json_redacted`）；`acting_as`、`acting_as_on`、`with_token`、`session_client` 返回带身份的 `TestClient`；`submissions::<T>()` 记录优先级、执行时刻、幂等键、截止与互斥键，配套 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted`；`tasks()` 返回运行中应用的 `TaskService`。
+- `kxed::testing`：`TestApp::post_json` 等 JSON 请求返回带断言的 `TestResponse`（`assert_status`、`assert_json`、`assert_json_path`、`assert_error_code`、`assert_header`、`json_redacted`）；`acting_as`、`acting_as_on`、`with_token`、`session_client` 返回带身份的 `TestClient`；`submissions::<T>()` 记录优先级、执行时刻、幂等键、截止、互斥键与唯一键，配套 `assert_submitted`、`assert_submitted_times`、`assert_nothing_submitted`；`tasks()` 返回运行中应用的 `TaskService`。
 - 服务进程启动后扫描 `kxed.event.durable` 死信，本 binary 找不回订阅者时按（订阅者, Event）分组告警，新增 gauge `kxed_event_durable_handler_missing`，见 [SPEC 的 durable 投递记录](docs/SPEC.md)。
 - `ctx.tasks()?`（`AppCtxTasks`）、`ctx.livecell()?`（`AppCtxLivecell`）与 `ctx.authorization()?`（`AppCtxAuthorization`）访问器，取代 `ctx.require_state::<TaskService | LivecellRuntime | AuthorizationService>()`；`TaskService::maintenance_updates()`。
 - notify 死信保留期 `notify.dead_letter_retention`（缺省 7d，`1m..=365d`），服务进程的 relay 每分钟分批删除到期死信；破坏性命令 `notify dead purge <id>... | --all [--channel]`；`NotifyStore::{purge_dead_letters, prune_dead_letters}` 与 `MAX_PURGE_IDS`。见 [Notify README](plugins/notify/README.md#命令)。
@@ -716,6 +716,7 @@
 - notify 三张表补索引：`kxed_notifications(created_at)`、`kxed_notify_outbox(channel, created_at)`、`kxed_notify_dead_letter(channel, id)` 与 `(failed_at)`，迁移 `m20261013_000001_kxed_notify_tables` 原地修改，已跑过该迁移的开发库用 `migrate reset` 重建；relay 刷新积压 gauge 只聚合 outbox，死信计数只在 `notify status` 里按需查询。
 - durable 死信启动扫描按死信列表里的失败 code 预筛，只回读 `event_durable_handler_missing` 与 `event_durable_event_mismatch` 以及读不出 code 的条目，并发至多 4。
 - 进程内限流表满表回收后保留已分配容量（去掉 `shrink_to_fit`）。
+- Redis/Valkey Task 记录在接纳与检查点时把信封格式号记进元数据 `input_format`，`task list --foreign-format` 与 `task cancel --foreign-format` 不再为每条记录读整个输入；没有这个字段的旧记录照旧读输入首字节。
 
 ### 修复
 
