@@ -237,6 +237,7 @@ pub(super) const REMOVED: &[(&str, &str)] = &[
     ),
     ("CronCatalogPage", "Vec<StoredCronSchedule>"),
     ("only_declared", "CronCatalog { tasks, after, limit }"),
+    ("plugins::openapi::RouteDocs", "Router::api"),
 ];
 
 pub(super) fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {

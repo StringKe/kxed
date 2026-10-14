@@ -23,6 +23,14 @@ Prism 1.30.0，来源 `https://cdn.jsdelivr.net/npm/prismjs@1.30.0/`：
 
 `prism.min.js` 是 core 加 markup、css、clike、javascript 四种默认语言，其余语言各是一份 component。
 
+## 许可证
+
+| 文件 | 上游 | 许可证 | 版权人 | 正文来源 |
+| --- | --- | --- | --- | --- |
+| `LICENSE-prism` | Prism，`prism*.min.js` | MIT | Lea Verou（2012） | npm 包 `prismjs@1.30.0` 的 `LICENSE` |
+| `LICENSE-trix` | Trix，`trix.umd.min.js` | MIT | 37signals, LLC | npm 包 `trix@2.1.19` 的 `LICENSE` |
+| `LICENSE-dompurify` | DOMPurify 3.4.2，打包在 `trix.umd.min.js` 里 | Apache-2.0 或 MPL-2.0 | Dr.-Ing. Mario Heiderich, Cure53 | `https://github.com/cure53/DOMPurify/blob/3.4.2/LICENSE` |
+
 ## 落库前的处理
 
 `prism.min.js` 与 `trix.umd.min.js` 各带两个跨行的 license 块注释，超过 `cargo xtask code-shape` 的连续注释 3 行上限。落库前把每个跨行块注释压成单个物理行：逐行去掉首尾空白后用单个空格连接，注释文本逐字保留，JS 语义不变。两份文件因此各是 2 个物理行。其余文件没有块注释，原样落库。
@@ -31,4 +39,4 @@ Prism 的第二个块是上游自己的 license banner，不在文件开头，�
 
 必须用官方 minified 产物。code-shape 的 350 物理行上限对 vendor 文件没有豁免，未压缩的 `prism.js` 是 1946 行。
 
-升级时替换官方产物、重做上面的注释压行、更新本文件的版本与校验值，不要用 bundler 再打包。
+升级时替换官方产物、重做上面的注释压行、更新本文件的版本与校验值，不要用 bundler 再打包。许可证文件换成新版本的上游正文，Trix 打包的 DOMPurify 版本以 `trix.umd.min.js` 里的 banner 为准。

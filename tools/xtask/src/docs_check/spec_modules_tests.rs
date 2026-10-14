@@ -6,6 +6,7 @@ pub mod app;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
+pub mod plugins;
 pub use api::{AppErr, Result};
 /// 文档注释里的 `{` 不改变模块层级。
 pub mod identity {
@@ -32,7 +33,20 @@ pub mod __private {
 mod contract_examples {}
 "#;
 
-const TABLES: &str = "### 公开名字与 prelude\n\n| 类别 | 名字 |\n|---|---|\n| 类型 | `AppErr`、`Result` |\n\n| 模块 | 内容 |\n|---|---|\n| `kxed::app` | 运行句柄 |\n| `kxed::identity` | `Identity`、`TaskIdentity`，子模块 `nested`（`Renamed`） |\n| 其他 | `tokio` |\n";
+const PLUGINS: &str = r#"//! 官方集成。
+#[cfg(feature = "object-store")]
+#[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
+pub mod object_store {
+    pub use kxed_plugin_object_store::{LocalSettings, ObjectStores};
+    #[cfg(any(
+        feature = "multipart",
+        feature = "testing"
+    ))]
+    pub use kxed_plugin_object_store::StoredFile;
+}
+"#;
+
+const TABLES: &str = "### 公开名字与 prelude\n\n| 类别 | 名字 |\n|---|---|\n| 类型 | `AppErr`、`Result` |\n\n| 模块 | 内容 |\n|---|---|\n| `kxed::app` | 运行句柄 |\n| `kxed::identity` | `Identity`、`TaskIdentity`，子模块 `nested`（`Renamed`） |\n| `kxed::plugins::object_store` | `ObjectStores`、`LocalSettings`、`StoredFile` |\n| 其他 | `plugins`、`tokio` |\n";
 
 fn set(names: &[&str]) -> BTreeSet<String> {
     names.iter().map(|name| (*name).to_owned()).collect()
@@ -43,7 +57,7 @@ fn exports_follow_public_inline_modules_and_skip_hidden_items() {
     let found = exports(LIB);
     assert_eq!(
         found.root,
-        set(&["app", "AppErr", "Result", "identity", "tokio"])
+        set(&["app", "plugins", "AppErr", "Result", "identity", "tokio"])
     );
     assert_eq!(
         found.modules.get("identity"),
@@ -52,17 +66,18 @@ fn exports_follow_public_inline_modules_and_skip_hidden_items() {
     assert_eq!(found.modules.get("tokio"), Some(&BTreeSet::new()));
     assert!(!found.modules.contains_key("__private"), "{found:?}");
     assert!(!found.modules.contains_key("app"), "{found:?}");
+    assert!(!found.modules.contains_key("plugins"), "{found:?}");
 }
 
 #[test]
 fn tables_listing_every_export_pass() {
-    assert_eq!(check(TABLES, LIB), Vec::<String>::new());
+    assert_eq!(check(TABLES, LIB, PLUGINS), Vec::<String>::new());
 }
 
 #[test]
 fn a_module_name_missing_from_its_row_fails() {
     let spec = TABLES.replace("、`TaskIdentity`", "");
-    let failures = check(&spec, LIB);
+    let failures = check(&spec, LIB, PLUGINS);
     assert_eq!(failures.len(), 1, "{failures:#?}");
     assert!(
         failures[0].contains("`kxed::identity::TaskIdentity`"),
@@ -73,7 +88,7 @@ fn a_module_name_missing_from_its_row_fails() {
 #[test]
 fn a_module_without_a_row_and_a_stale_row_both_fail() {
     let spec = TABLES.replace("`kxed::identity`", "`kxed::gone`");
-    let failures = check(&spec, LIB);
+    let failures = check(&spec, LIB, PLUGINS);
     assert_eq!(failures.len(), 2, "{failures:#?}");
     assert!(
         failures[0].contains("has no `kxed::identity` row"),
@@ -85,14 +100,52 @@ fn a_module_without_a_row_and_a_stale_row_both_fail() {
 #[test]
 fn a_root_name_listed_nowhere_fails() {
     let spec = TABLES.replace("、`Result`", "");
-    let failures = check(&spec, LIB);
+    let failures = check(&spec, LIB, PLUGINS);
+    assert_eq!(failures.len(), 1, "{failures:#?}");
+    assert!(failures[0].contains("`kxed::Result`"), "{failures:#?}");
+}
+
+#[test]
+fn a_facade_plugin_name_missing_from_its_row_fails() {
+    let spec = TABLES.replace("、`LocalSettings`", "");
+    let failures = check(&spec, LIB, PLUGINS);
+    assert_eq!(failures.len(), 1, "{failures:#?}");
+    assert!(
+        failures[0].contains(
+            "crates/kxed/src/plugins.rs exports `kxed::plugins::object_store::LocalSettings`"
+        ),
+        "{failures:#?}"
+    );
+}
+
+#[test]
+fn a_facade_plugin_module_without_a_row_and_a_stale_plugin_row_both_fail() {
+    let spec = TABLES.replace("`kxed::plugins::object_store`", "`kxed::plugins::gone`");
+    let failures = check(&spec, LIB, PLUGINS);
+    assert_eq!(failures.len(), 2, "{failures:#?}");
+    assert!(
+        failures[0].contains("has no `kxed::plugins::object_store` row"),
+        "{failures:#?}"
+    );
+    assert!(
+        failures[1].contains("`kxed::plugins::gone` row"),
+        "{failures:#?}"
+    );
+}
+
+#[test]
+fn names_in_a_plugin_row_do_not_count_as_root_names() {
+    let spec = TABLES
+        .replace("| 类型 | `AppErr`、`Result` |", "| 类型 | `AppErr` |")
+        .replace("`StoredFile` |", "`StoredFile`、`Result` |");
+    let failures = check(&spec, LIB, PLUGINS);
     assert_eq!(failures.len(), 1, "{failures:#?}");
     assert!(failures[0].contains("`kxed::Result`"), "{failures:#?}");
 }
 
 #[test]
 fn a_spec_without_the_tables_fails() {
-    let failures = check("### 公开名字与 prelude\n\n正文\n", LIB);
+    let failures = check("### 公开名字与 prelude\n\n正文\n", LIB, PLUGINS);
     assert_eq!(failures.len(), 1, "{failures:#?}");
     assert!(
         failures[0].contains("needs the root-path table"),

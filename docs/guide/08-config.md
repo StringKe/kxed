@@ -191,18 +191,21 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run
 
 ## 就绪检查
 
-应用自己的依赖（支付网关、内部服务）不可用时也要让负载均衡摘掉本进程，用 `App::health_check` 登记一项检查，不必写 Plugin：
+应用自己的依赖（支付网关、内部服务）不可用时也要让负载均衡摘掉本进程，用 `App::health_check` 登记一项检查，不必写 Plugin。下面用 `ctx.http()?` 探测支付网关，出站错误直接 `?`：
 
-<!-- 不编译：本篇工程没有打开 seaorm feature；App::health_check 的写法由 crates/kxed/tests/integration/health_check.rs 编译并运行 -->
+<!-- 不编译：本篇工程没有打开 http-client feature；App::health_check 的写法由 crates/kxed/tests/integration/health_check.rs 编译并运行 -->
 ```rust,ignore
 App::new()
-    .plugin(SeaOrmPlugin::new())
-    .health_check("database", |ctx| async move {
-        ctx.db()?.ping().await.map_err(AppErr::internal)
+    .plugin(HttpClientPlugin::new())
+    .health_check("payments", |ctx| async move {
+        ctx.http()?.get("https://payments.internal/health").send().await?.error_for_status()?;
+        Ok(())
     })
 ```
 
-全部 plugin 启动后每隔 `health_checks.interval`（缺省 `10s`）调用一次，单次超过 `health_checks.timeout`（缺省 `5s`）、返回 `Err` 或 panic 都算失败。连续失败 `health_checks.failure_threshold`（缺省 3）次后 `/readyz` 返回 503，正文列出 `reason: health check database`，一次成功即恢复。它只摘流量，已建连接、Task 与 Resident 照常运行；错误原文只写进日志。
+全部 plugin 启动后每隔 `health_checks.interval`（缺省 `10s`）调用一次，单次超过 `health_checks.timeout`（缺省 `5s`）、返回 `Err` 或 panic 都算失败。连续失败 `health_checks.failure_threshold`（缺省 3）次后 `/readyz` 返回 503，正文列出 `reason: health check payments`，一次成功即恢复。它只摘流量，已建连接、Task 与 Resident 照常运行；错误原文只写进日志。
+
+`SeaOrmPlugin` 的数据库、`RedisPlugin` 的连接这类官方 plugin 管理的依赖已有内置探测，不用再登记。
 
 ## 参考
 

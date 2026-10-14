@@ -19,11 +19,12 @@
 13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权与代发起人授权的 `TaskIdentity`
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存与对象存储
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
-16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库、乐观锁、演示数据与测试数据
+16. [关系数据库](16-database.md)：分页列表、增删改查、路由模型绑定、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库与乐观锁
 17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
 18. [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key`、签名链接、加密 cookie、入站 webhook 验签与重放去重
 19. [JSON API](19-api.md)：分页列表、`router.api` 生成 OpenAPI 文档与调用第三方 HTTP API
-20. [排查](troubleshooting.md)：按现象查原因
+20. [迁移与演示数据](20-migrations.md)：写迁移、`migrate` 命令回滚与重做、Seeder、Factory 与测试库
+21. [排查](troubleshooting.md)：按现象查原因
 
 ## 怎么读
 
@@ -38,7 +39,7 @@
 | 接下来要做的事 | 读这一份 |
 |---|---|
 | 给应用加现成或能从配置同步构造的业务 state（Mailer、HTTP client） | `App::provide` 或 `App::provide_with`，见 [HTTP 路由的上下文方法](02-http.md#上下文的方法) |
-| 连关系数据库、建业务表与启动迁移 | 完整的增删改查工程见 [关系数据库](16-database.md)，feature、`database.url` 与 `ctx.db()?` 的接入步骤在它的第一节；[SeaORM plugin](../../plugins/seaorm/README.md)：`SeaOrmPlugin` 提供连接池、健康探测与关闭，handler 取连接与查询见 [State 与 lifecycle](../../plugins/seaorm/README.md#state-与-lifecycle)，[业务表迁移](../../plugins/seaorm/README.md#业务表迁移) 写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`，Fly 账户表的迁移并进同一个 `Migrator`，见 [Fly 教程的表与迁移](../FLY-GUIDE.md#表与迁移)；业务表上的全文检索见 [检索](12-search.md) |
+| 连关系数据库、建业务表与启动迁移 | 完整的增删改查工程见 [关系数据库](16-database.md)，feature、`database.url` 与 `ctx.db()?` 的接入步骤在它的第一节；迁移命令、Seeder 与测试数据见 [迁移与演示数据](20-migrations.md)；[SeaORM plugin](../../plugins/seaorm/README.md)：`SeaOrmPlugin` 提供连接池、健康探测与关闭，handler 取连接与查询见 [State 与 lifecycle](../../plugins/seaorm/README.md#state-与-lifecycle)，[业务表迁移](../../plugins/seaorm/README.md#业务表迁移) 写 `SeaOrmPlugin::new().migrate::<Migrator>(MigrationLock::new(..))`，Fly 账户表的迁移并进同一个 `Migrator`，见 [Fly 教程的表与迁移](../FLY-GUIDE.md#表与迁移)；业务表上的全文检索见 [检索](12-search.md) |
 | 给应用加后台常驻 service、健康检查、停机收尾或自己的 HTTP 中间件 | [`PLUGIN.md`](../PLUGIN.md)，第 1 节五分钟能跑通一个 Plugin |
 | 选用 SeaORM、Security、Session、Cache、Redis、Object Store、Templates 等官方插件 | [官方插件总表](../../plugins/README.md)，列出每个插件的 facade feature 与配置入口 |
 | 查任一配置键的默认值、环境变量写法与预检范围 | [配置参考](../CONFIGURATION.md) |
@@ -82,4 +83,4 @@
 | 升级 kxed 后按破坏性变化逐项迁移 | [升级指南](../UPGRADING.md) |
 | 查会影响应用的未修复缺陷与缺少验证证据的行为 | [已知问题](../KNOWN-ISSUES.md) 的「影响应用的已知问题」 |
 
-[`examples/full-backend`](../../examples/full-backend/README.md) 在一个 binary 里组合第 2 到 10 篇的能力（自定义命令除外）、分页列表、对象级授权与出站 HTTP，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth、HTTP client 官方插件。自定义命令、Result dispatch、检索、第 14 篇的 HTTP 扩展、通知与第 16 篇的租户、Seeder、Factory 不在其中，各篇本身是可运行的工程，对应示例见上表与 full-backend README。
+[`examples/full-backend`](../../examples/full-backend/README.md) 在一个 binary 里组合第 2 到 10 篇的能力（自定义命令除外）、分页列表、对象级授权与出站 HTTP，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth、HTTP client 官方插件。自定义命令、Result dispatch、检索、第 14 篇的 HTTP 扩展、通知、第 16 篇的租户与第 20 篇的 Seeder、Factory 不在其中，各篇本身是可运行的工程，对应示例见上表与 full-backend README。

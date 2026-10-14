@@ -318,14 +318,8 @@ Expected output:
 
 | Laravel | kxed |
 |---|---|
-| `php artisan make:migration`, `up` and `down` | a struct implementing `MigrationTrait`, listed in `Migrator::migrations()` |
-| `php artisan migrate`, `migrate:status`, `migrate:rollback` | runs automatically at startup; by hand `cargo run -- migrate up`, `migrate status`, `migrate down` |
-| `migrate:reset`, `migrate:refresh`, `migrate:fresh`, optionally with `--seed` | `cargo run -- migrate reset`, `migrate refresh`, `migrate fresh`, also with `--seed`; `fresh` leaves the framework tables prefixed `kxed_` alone |
 | Eloquent model | a `DeriveEntityModel` entity, written through `ActiveModel` |
 | `Note::paginate(10)`, `cursorPaginate(10)` | take a `PageQuery` or `CursorQuery` parameter and end the `find()` chain with `.paginate_json(&*db, &page)` or `.cursor_json(&*db, &query, [..])` to get a `Collection` |
-| Seeders and `php artisan db:seed` | implement `Seeder`, register it with `SeaOrmPlugin::new().seed::<DemoSeeder>()`, run `cargo run -- db seed` |
-| Model factories | `Factory` and `factory::<UserFactory>().count(50).create(&db)` behind the `testing` feature |
-| `RefreshDatabase` | an in-memory SQLite database is new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test |
 | Route model binding `fn show(Note $note)` | write the handler parameter `Found(note): Found<note::Entity>` and `impl RouteBinding for Entity {}` on the entity; `withTrashed()` is `FoundWithTrashed<E>`, and nested routes do not constrain the parent the way `scopeBindings()` does, so check it in the handler |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found()` on `None` (404 `not_found`, the same response as an object a Policy hides) |
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
@@ -340,7 +334,7 @@ Expected output:
 
 `Model` in `src/note.rs` is one note row. `DeriveEntityModel` generates `Entity`, `Column`, `ActiveModel` and the other types from it, and the create-table statement is derived from it as well. The primary key `id` is an auto-increment integer.
 
-`Migrator` lists every migration. Each migration has a unique name, applied ones are recorded in the `seaql_migrations` table, and a restart does not run them again. Change the schema by appending a new migration rather than editing a released one; write a `down` next to every `up`, since `migrate down` only rolls back migrations that implement `down`. When several processes start at the same time, only the process holding the migration lock `notes.migrations` runs migrations; how each database takes the lock is in [Business table migrations of the SeaORM plugin](../../../plugins/seaorm/README.md#业务表迁移).
+`Migrator` lists every migration, and the serving process runs them at startup under the migration lock `notes.migrations`. How to write migrations, the `migrate` commands, demo data and test data are in [Migrations and demo data](20-migrations.md).
 
 To switch to PostgreSQL or MySQL, replace the feature `seaorm-sqlite` with `seaorm-postgres` or `seaorm-mysql` and `database.url` with the matching connection string; the code stays the same. Those two features need the README [dependency patches](../../../README.md#依赖补丁) copied into `Cargo.toml`, or the build fails; for a multi-process deployment every process connects to the same database, see the [scaling guide](../../SCALING.md).
 
@@ -382,16 +376,8 @@ For concurrent edits of one record, add `#[kxed::lock_version]` and a `lock_vers
 
 The plugin-stack example depends on each plugin crate directly, so it writes `#[kxed_plugin_seaorm::lock_version]` and `kxed_plugin_seaorm::AppCtxDatabase`; an application that depends only on the facade writes `#[kxed::lock_version]` and `kxed::plugins::seaorm::AppCtxDatabase`, the same implementation.
 
-## Demo data and test data
-
-Write demo and development data as a `Seeder`: implement `async fn run(seed: &Seed<'_>)`, take the write transaction of the run with `seed.db().await?`, and register it with `SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>()`. `cargo run -- db seed` runs the seeders in registration order, and when one fails everything written in that run is rolled back; `cargo run -- migrate fresh --seed` drops the application tables, applies the migrations again and seeds, which suits a development database whose migrations were edited. A serving process never runs seeders.
-
-Tests use the `testing` feature of `kxed`: `factory::<NoteFactory>().count(20).create(&db)` builds rows from `Factory::definition(n)`, where `n` is a sequence number that does not repeat within the process. An in-memory SQLite database is already new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test, you pass `database.url()` to the app under test as `database.url`, and dropping the value drops the database. Details are in [Seeder](../../../plugins/seaorm/README.md#seeder) and [test data](../../../plugins/seaorm/README.md#测试数据) of the SeaORM plugin.
-
-With only `kxed` as a dependency, these items are at `kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder}` and `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}`.
-
 ## Reference
 
+- [Migrations and demo data](20-migrations.md): the `migrate` commands, seeders and test data
 - [SeaORM plugin](../../../plugins/seaorm/README.md): connection pool, health probe and business table migrations
-- [Operations commands](09-commands.md): the `migrate` commands and `db seed`
 - [plugin-stack example](../../../examples/plugin-stack/README.md): CRUD with audit columns and tests

@@ -14,6 +14,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | --- | --- | --- |
 | acting_as | `TestApp::acting_as(principal).await`（`auth` feature）：在默认 guard 上签发真实 token，返回带这个 token 的 `TestClient`，签发被拒时 panic；`acting_as_on(guard, principal)` 指定 guard。撤销、停用与过期对它照常生效 | [testing README](../crates/kxed/src/testing/README.md#以用户身份发请求) |
 | aliases | `#[task(aliases = ["OldName"])]` 与 `#[on(E, durable, aliases = [".."])]`：改名后的声明按旧名字接回已落库的记录与在途投递 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
+| App::health_check | 应用自己的就绪检查：`App::health_check(name, check)` 登记一个探测支付网关、内部服务这类外部依赖的异步闭包，全图 Active 后按 `health_checks.interval` 周期运行，连续失败 `health_checks.failure_threshold` 次后 `/readyz` 返回 503 并列出 `health check <name>`，一次成功即恢复；只摘流量，不关闭 admission。官方 plugin 的连接（如 `SeaOrmPlugin` 的数据库）已有内置探测，不用再登记 | [配置教程的就绪检查](guide/08-config.md#就绪检查)，合同见 [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | AuthSessions、PasswordVerifier | `auth` feature 的两个句柄：`ctx.auth_sessions()?` 取默认 guard 的 `AuthSessions`，签发与撤销 token、cookie 登录（`issue_token`、`login`、`revoke`），对应 Laravel 的 `Auth::login`；`ctx.passwords()?` 取 `PasswordVerifier`，生成与校验 Argon2id 密码哈希（`hash`、`verify`、`verify_or_placeholder`），对应 Laravel 的 `Hash` | [认证教程的生成密码哈希](guide/13-auth.md#生成密码哈希)，合同见 [AUTH 签发与使用](AUTH.md#签发与使用) |
 | BatchProgress | Map 与 MapReduce 一批子任务的进度：`handle.progress().await?` 返回 `Option<BatchProgress>`，带 `total`、`sealed`、`succeeded`、`failed`、`cancelled`，派生 `pending()`、`finished()`、`percent()`；Normal Task 与显式内存模式是 `None`。对应 Laravel `Bus::batch` 的进度，整批结束的回调写 root 上的 `.then` 与 `.catch` | [SPEC 第 7.3 节](SPEC.md#73-normalmap-和-mapreduce) |
@@ -69,7 +70,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | RouteGroup | `kxed::http::RouteGroup`：`router.group(prefix, \|group\| ..)` 的闭包拿到的路由表，登记路由的写法与顶层 `Router` 相同，路径接在前缀之后，`layer` 只包这一组；`map_axum`、`merge_axum` 与 `fallback` 只在顶层 | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
-| Seeder | 演示与开发数据：实现 `Seeder::run(seed)`，用 `seed.db().await?` 取本次运行的写事务，注册时写 `SeaOrmPlugin::new().seed::<DemoSeeder>()`；`./app db seed` 按登记顺序执行，任一失败整体回滚。服务进程启动时不执行 | [SeaORM plugin 的 Seeder](../plugins/seaorm/README.md#seeder) |
+| Seeder | 演示与开发数据：实现 `Seeder::run(seed)`，用 `seed.db().await?` 取本次运行的写事务，注册时写 `SeaOrmPlugin::new().seed::<DemoSeeder>()`；`./app db seed` 按登记顺序执行，任一失败整体回滚。服务进程启动时不执行 | [迁移与演示数据教程的演示数据](guide/20-migrations.md#演示数据)，规则见 [SeaORM plugin 的 Seeder](../plugins/seaorm/README.md#seeder) |
 | Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_invalid_id`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
 | TaskIdentity | `kxed::identity::TaskIdentity`：handler 用 `identity.for_task()` 得到的发起人身份，去掉认证会话与到期时刻，可以序列化，作为字段放进 Task 与 Resident 的 payload，执行时写 `ctx.authorize_as(&self.who, ..)` 代发起人判定；判定不复查登出与撤销。对应 Laravel 队列任务里序列化的 `$user` 加 `Gate::forUser($user)` | [认证教程的对象级授权](guide/13-auth.md#对象级授权) |
 | TestApp | `kxed::testing::TestApp`（`testing` feature）：在回环临时端口上启动整个 `App`，带 HTTP、WebSocket 与业务 TCP、UDP 客户端；`submissions::<T>()` 与 `emitted::<E>()` 断言本进程准入的 Task 与发布的 Event，`.within(&txn)` 的记录在事务提交、本进程领取之后才出现 | [上手教程的自动化测试](guide/02-http.md#自动化测试) |
@@ -85,6 +86,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 持久模式 | Task 安装了共享 TaskStore 的模式：任务、计划、图与结果存在存储里，进程失效后由其他进程按租约接管 | [Task 存储协议](../capabilities/task/STORAGE.md) |
 | 持久订阅 | `#[on(E, durable)]` 的订阅者：`ctx.emit(event)` 为每个持久订阅者提交一个持久 Task，至少执行一次，再投递同一事件的其余订阅者，发布写法不用区分订阅者的种类。订阅者首参写 `&TaskCtx` 时用 `ctx.delivery_key()` 对副作用去重，发布方写 `.key(k)` 让重发不重复投递。投递记录按订阅者的 `name` 找回它 | [SPEC 第 7.9 节](SPEC.md#79-event) |
 | 投递键（delivery key） | `TaskCtx::delivery_key()`：同一条 Task 记录每次 attempt 都相同的 `IdempotencyKey`，提交时带了幂等键就取它，否则由 TaskId 派生；handler 用它对外部副作用去重 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
+| 对象存储本机目录 | `object-store` feature 的本机目录后端，对应 Laravel 的 `local` disk：配置写了 `object_store.local.root` 时 `ObjectStorePlugin::new()` 把对象存进这个目录（不存在时 start 创建），不读 `object_store.s3`，两段同时配置时预检与启动都失败；handler 照样经 `ctx.object_stores()?` 读写，换成 S3 只改配置。它是进程内数据面 `object_store`，多进程只有在目录是全部进程共享的挂载时才能用，并要列进 `fabric.allow_process_local` | [object-store README 的本机目录与内存存储](../plugins/object-store/README.md#本机目录与内存存储)，扩容见 [SCALING](SCALING.md#扩容前后对照) |
 | 队列分组（queue） | `#[task(queue = "..")]` 把一类 Normal Task 的本进程并发限制在该队列的并发之内，名额用尽时其他队列照常执行；声明即存在，不需要配置 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | 具名监听 | `App::tcp(name, ..)` 与 `App::udp(name, ..)` 注册的业务 TCP、UDP listener，地址取 `server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind` | [SPEC 第 3 节](SPEC.md#3-app-组合根) |
 | 角色与权限 | `Grants` 的两类名字：角色精确匹配；权限 `*` 覆盖全部，以 `.*` 结尾的覆盖该前缀下的权限。handler 用 `require_role`、`require_permission` 判定，缺少时 403 `forbidden`；按 URL 路径与 HTTP method 的策略由 `AuthorizationPlugin` 裁决 | [AUTH 角色与权限](AUTH.md#角色与权限) |
@@ -139,7 +141,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置。集群只有组 PSK，没有单节点身份 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
 | psk_accept | `fabric.psk_accept`，只用于接收的第二把钥。PSK 按三阶段滚动轮换时用它让新旧两组进程互通，发送一律用 `fabric.psk` | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#密钥轮换) |
 | quorum | 放置视图生效所需的指纹一致成员数（含本机），缺省由 `expected_nodes / 2 + 1` 推出，也可用 `fabric.placement.quorum` 显式给出。必须是活节点数的多数派 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
-| readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 通过、放置面没有持续 degraded；承载 Resident 的进程还要求接管门控至少放行过一次，之后锁存 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
+| readiness | `/readyz` 的判定：listener 与运行时可接流量、plugin health 与应用的 [`App::health_check`](#后端能力) 通过、放置面没有持续 degraded；承载 Resident 的进程还要求接管门控至少放行过一次，之后锁存 | [SPEC 第 3.2 节](SPEC.md#32-官方插件和请求-pipeline) |
 | seeds | `fabric.seeds`：其他进程的 gossip 地址列表，gossip 端口缺省是 cluster 端口加 1。非空时进程按集群成员启动，要求给出 `expected_nodes`，并对进程内数据面做集群判定 | [上手教程的跑多进程](guide/10-cluster.md) |
 | takeover settled | 接管门控已放行，`kxed_placement_takeover_settled` 为 1。承载 Resident 的进程在它第一次为 1 之前 `/readyz` 返回 503（`resident takeover pending`），之后锁存 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | tasks.cron.generation | `App::cron` 声明代次的覆盖值（`KXED__TASKS__CRON__GENERATION`，缺省 0 表示取构建时刻）。日常发布不用设：代次缺省是 `#[kxed::main]` 记下的构建时刻，旧构建不改写、不取消新构建的计划；只在回退后要让旧声明重新生效时配成回退时刻的 unix 秒，再次发布前删掉。它与 Fabric 的 generation 同词不同义，见[多义词](#generation-与代次) | [上手教程的更换或取消计划](guide/05-cron.md#更换或取消计划) |

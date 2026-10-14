@@ -164,3 +164,64 @@ async fn handlers_of_two_paths_in_one_routes_call_fail_startup() {
     assert!(message.contains("more than one path"), "{message}");
     assert!(message.contains("/notes, /notes/{id}"), "{message}");
 }
+
+/// `Router::api` 与 `route` 同走一张路由表，同一路径同一方法登记两次是启动错误。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_same_api_route_registered_twice_fails_startup() {
+    let app = App::new()
+        .routes(|router| {
+            router.api(routes!(list)).api(routes!(list));
+        })
+        .plugin(OpenApiPlugin::new());
+    let error = TestApp::start(app).await.err().expect("startup fails");
+    let message = error.to_string();
+    assert!(
+        message.contains("conflicting HTTP route /notes"),
+        "{message}"
+    );
+}
+
+/// 文档与参考页挂在 plugin 的路由上，同样受 `auth.default_policy` 约束：写进 `auth.anonymous_paths` 才公开。
+#[cfg(feature = "auth")]
+mod behind_auth {
+    use super::*;
+    use kxed::plugins::auth::{
+        AuthError, AuthPlugin, AuthSessionValidator, MemoryAuthStore, StoredAuthSession,
+    };
+
+    struct Anyone;
+
+    impl AuthSessionValidator for Anyone {
+        async fn valid(&self, _: &StoredAuthSession) -> Result<bool, AuthError> {
+            Ok(true)
+        }
+    }
+
+    async fn start(anonymous: Value) -> TestApp {
+        let config = kxed::testing::config()
+            .with_override("auth.anonymous_paths", anonymous)
+            .unwrap()
+            .with_override("openapi.docs_path", "/docs")
+            .unwrap();
+        let auth = AuthPlugin::new().with_store(MemoryAuthStore::new(16).unwrap(), Anyone);
+        let app = App::new()
+            .config(config)
+            .plugin(auth)
+            .plugin(OpenApiPlugin::new());
+        TestApp::start(app).await.unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_document_answers_401_until_its_paths_are_anonymous() {
+        let app = start(json!([])).await;
+        app.get("/openapi.json").await.assert_status(401);
+        app.get("/docs").await.assert_status(401);
+        app.shutdown().await.unwrap();
+
+        let app = start(json!(["/openapi.json", "/docs"])).await;
+        app.get("/openapi.json").await.assert_status(200);
+        app.get("/docs").await.assert_status(200);
+        app.get("/docs/init.js").await.assert_status(200);
+        app.shutdown().await.unwrap();
+    }
+}

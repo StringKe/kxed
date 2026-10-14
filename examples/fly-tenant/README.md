@@ -30,9 +30,30 @@ dave 的 TOTP 种子写在 `src/seed.rs` 中，只用于演示和门禁。其他
 
 `db seed` 是破坏性命令，终端上要确认，脚本里带 `--force`。它不迁移，新库上先运行 `migrate up`。它可以重复执行：已存在的账户不会被重新哈希，运行期改过的安全戳与 TOTP 状态也不会被覆盖。服务进程启动时只迁移、不写数据，没有运行过 `db seed` 的库里没有任何账户。命令的规则见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder)。
 
+## 手动运行
+
+`app.key` 只在第一次运行前生成一次，写进文件，之后每次启动都读同一个文件：
+
+```bash
+test -f /tmp/kxed-fly-tenant.app-key || openssl rand 64 | base64 | tr -d '\n' > /tmp/kxed-fly-tenant.app-key
+```
+
+本机用明文 HTTP 访问，`config/environments/local/session.toml` 因此关掉 session cookie 的 `Secure` 标记。部署时设 `KXED_ENV`（例如 `production`），进程就不读 local 目录，保持默认值 `true`；没设 `KXED_ENV` 时缺省环境就是 `local`，读到这个目录的进程绑在回环之外时拒绝启动：
+
+```bash
+cargo build --locked -p kxed-example-fly-tenant
+export KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc'
+export KXED__APP__KEY="$(cat /tmp/kxed-fly-tenant.app-key)"
+target/debug/kxed-fly-tenant migrate up
+KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-fly-tenant db seed
+target/debug/kxed-fly-tenant
+```
+
+`migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只给 `db seed`；最后一条启动服务。配置的来源与多进程写法见下文 [配置](#配置)。
+
 ## 运维命令
 
-注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。`fly tenant create` 遇到已存在且名字相同的租户时输出 `changed: false`；名字不同以 1 退出，不改名：
+注册了 `FlyAccountPlugin`，binary 就带 `fly` 命令，真实后台用它们开户，不需要自己写 seeder。下面的命令在另一个终端运行，先照上一节构建 binary 并 `export` 同样的 `KXED__DATABASE__URL` 与 `KXED__APP__KEY`。`fly tenant create` 遇到已存在且名字相同的租户时输出 `changed: false`；名字不同以 1 退出，不改名：
 
 ```bash
 target/debug/kxed-fly-tenant fly tenant create initech "Initech"
@@ -45,7 +66,7 @@ target/debug/kxed-fly-tenant fly totp reset dave
 target/debug/kxed-fly-tenant fly user disable bob
 ```
 
-密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与下文的启动命令读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
+密码与 TOTP 密钥在终端上不回显地提示输入；脚本里从 stdin 传入（`fly user create erin < password.txt`），破坏性命令另带 `--force`。`fly user list` 的结果带 `next` 时把它传给 `--after` 取下一页。全部命令、输入约定与报错见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)。`migrate status`、`migrate up` 与 `migrate down` 管迁移，命令进程不自动迁移，规则见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。这些命令与服务进程读同一组 `KXED__` 变量。`tests/commands/` 用真实进程覆盖它们。
 
 ## 规则
 
@@ -80,26 +101,7 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 
 `Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__APP__KEY`（或显式的 `KXED__FLY__ACCOUNTS__TOTP_KEY`）与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。`cargo xtask upgrade-mix` 用它为基线与 HEAD 各构建一个 image，做 cookie 登录与 Livecell 转发的新旧版本混跑，判据见 BENCH 的「新旧版本混跑」。
 
-## 手动运行
-
-`app.key` 只在第一次运行前生成一次，写进文件，之后每次启动都读同一个文件：
-
-```bash
-test -f /tmp/kxed-fly-tenant.app-key || openssl rand 64 | base64 | tr -d '\n' > /tmp/kxed-fly-tenant.app-key
-```
-
-本机用明文 HTTP 访问，`config/environments/local/session.toml` 因此关掉 session cookie 的 `Secure` 标记。部署时设 `KXED_ENV`（例如 `production`），进程就不读 local 目录，保持默认值 `true`；没设 `KXED_ENV` 时缺省环境就是 `local`，读到这个目录的进程绑在回环之外时拒绝启动：
-
-```bash
-cargo build --locked -p kxed-example-fly-tenant
-export KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc'
-export KXED__APP__KEY="$(cat /tmp/kxed-fly-tenant.app-key)"
-target/debug/kxed-fly-tenant migrate up
-KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-fly-tenant db seed
-target/debug/kxed-fly-tenant
-```
-
-`migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只给 `db seed`；最后一条启动服务。
+## 配置
 
 配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。已保存的 TOTP 密钥按当前 key 加密，换 `app.key` 时把旧 key 移进 `app.previous_keys`（显式的 `totp_key` 移进 `fly.accounts.totp_previous_keys`），删旧 key 之前运行一次 `target/debug/kxed-fly-tenant fly totp rekey`，步骤见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)；直接换掉而不保留旧 key 时，相关账户的二次验证返回服务不可用。
 

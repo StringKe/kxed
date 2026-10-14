@@ -80,7 +80,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | --- | --- |
 | 目录树与 LAYOUT 一致 | `layout.rs` |
 | 链接、锚点、仓库路径与 feature 名 | `links.rs`、`slug.rs`、`code_paths.rs`、`features.rs` |
-| 补丁表、补丁退役与编译期标记使用方、副本许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
+| 补丁表、补丁退役与编译期标记使用方、副本与 vendor 浏览器构建的许可证 | `patches.rs`、`patch_retirement.rs`、`patch_markers.rs`、`licenses.rs` |
 | 已删除 API 名、升级指南到现行小节的链接 | `removed_names.rs`、`upgrading_links.rs` |
 | 运维命令名、教程命令表与破坏性命令清单 | `command_names.rs` |
 | Rust 代码块接入 doctest | `snippets.rs` |
@@ -94,7 +94,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | repo fixture 清单 | `fixtures.rs` |
 | 官方 plugin 索引 | `plugin_index.rs` |
 | `non_exhaustive` 清单 | `non_exhaustive.rs` |
-| SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表、SPEC 的根路径表与模块表 | `enum_tables.rs`、`prelude.rs`、`spec_modules.rs` |
+| SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表、SPEC 的根路径表与模块表、CHANGELOG 新增名字的出处 | `enum_tables.rs`、`prelude.rs`、`spec_modules.rs`、`changelog_names.rs` |
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |
 | 故障矩阵的证据格、验收记录里没有结论的行到已知问题的链接、已知问题的行锚点 | `fault_matrix.rs`、`verification_unknowns.rs`、`known_issues.rs` |
 | 本表、贡献指南的规则模块表、打印的规则清单与规则模块一一对应 | `rule_tables.rs` |

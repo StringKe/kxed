@@ -191,18 +191,21 @@ KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run
 
 ## Readiness checks
 
-When a dependency of the application itself (a payment gateway, an internal service) is unavailable, the load balancer should also take this process out. Register a check with `App::health_check`; no Plugin is needed:
+When a dependency of the application itself (a payment gateway, an internal service) is unavailable, the load balancer should also take this process out. Register a check with `App::health_check`; no Plugin is needed. The check below probes the payment gateway with `ctx.http()?`, and the outbound errors go straight through `?`:
 
-<!-- not compiled: this tutorial project does not enable a seaorm feature; App::health_check usage is compiled and run by crates/kxed/tests/integration/health_check.rs -->
+<!-- not compiled: this tutorial project does not enable the http-client feature; App::health_check usage is compiled and run by crates/kxed/tests/integration/health_check.rs -->
 ```rust,ignore
 App::new()
-    .plugin(SeaOrmPlugin::new())
-    .health_check("database", |ctx| async move {
-        ctx.db()?.ping().await.map_err(AppErr::internal)
+    .plugin(HttpClientPlugin::new())
+    .health_check("payments", |ctx| async move {
+        ctx.http()?.get("https://payments.internal/health").send().await?.error_for_status()?;
+        Ok(())
     })
 ```
 
-After every plugin has started, the check runs every `health_checks.interval` (default `10s`); taking longer than `health_checks.timeout` (default `5s`), returning `Err` or panicking counts as a failure. After `health_checks.failure_threshold` (default 3) failures in a row `/readyz` returns 503 with `reason: health check database` in the body, and one success restores it. It only takes traffic away: established connections, Tasks and Residents keep running, and the error text goes only to the log.
+After every plugin has started, the check runs every `health_checks.interval` (default `10s`); taking longer than `health_checks.timeout` (default `5s`), returning `Err` or panicking counts as a failure. After `health_checks.failure_threshold` (default 3) failures in a row `/readyz` returns 503 with `reason: health check payments` in the body, and one success restores it. It only takes traffic away: established connections, Tasks and Residents keep running, and the error text goes only to the log.
+
+Dependencies an official plugin manages, such as the `SeaOrmPlugin` database or the `RedisPlugin` connection, already have a built-in probe and need no check here.
 
 ## Reference
 

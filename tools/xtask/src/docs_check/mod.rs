@@ -1,5 +1,8 @@
 mod alerts;
 mod changelog;
+mod changelog_names;
+#[cfg(test)]
+mod changelog_names_tests;
 mod cluster_keys;
 #[cfg(test)]
 mod cluster_keys_tests;
@@ -200,12 +203,17 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
             &read(root, prelude::PRELUDE)?,
         ));
     }
-    if tracked.is_file(spec_modules::SPEC) && tracked.is_file(spec_modules::LIB) {
+    if tracked.is_file(spec_modules::SPEC)
+        && tracked.is_file(spec_modules::LIB)
+        && tracked.is_file(spec_modules::PLUGINS)
+    {
         failures.extend(spec_modules::check(
             &read(root, spec_modules::SPEC)?,
             &read(root, spec_modules::LIB)?,
+            &read(root, spec_modules::PLUGINS)?,
         ));
     }
+    failures.extend(changelog_names::run(root, tracked)?);
     failures.extend(config_keys::run(root, tracked)?);
     failures.extend(config_defaults::run(root, tracked)?);
     failures.extend(non_exhaustive::run(root, tracked)?);

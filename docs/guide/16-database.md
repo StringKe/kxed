@@ -318,14 +318,8 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 
 | Laravel | kxed |
 |---|---|
-| `php artisan make:migration`，`up` 与 `down` | 实现 `MigrationTrait` 的 struct，登记进 `Migrator::migrations()` |
-| `php artisan migrate`、`migrate:status`、`migrate:rollback` | 启动时自动执行；手动运行 `cargo run -- migrate up`、`migrate status`、`migrate down` |
-| `migrate:reset`、`migrate:refresh`、`migrate:fresh`，可带 `--seed` | `cargo run -- migrate reset`、`migrate refresh`、`migrate fresh`，同样可带 `--seed`；`fresh` 不动 `kxed_` 前缀的框架表 |
 | Eloquent model | `DeriveEntityModel` 实体，读写经 `ActiveModel` |
 | `Note::paginate(10)`、`cursorPaginate(10)` | 参数写 `PageQuery` 或 `CursorQuery`，`find()` 链以 `.paginate_json(&*db, &page)` 或 `.cursor_json(&*db, &query, [..])` 收尾，得到 `Collection` |
-| Seeder 与 `php artisan db:seed` | 实现 `Seeder`，注册时 `SeaOrmPlugin::new().seed::<DemoSeeder>()`，运行 `cargo run -- db seed` |
-| Model Factory | `testing` feature 下的 `Factory` 与 `factory::<UserFactory>().count(50).create(&db)` |
-| `RefreshDatabase` | SQLite 内存库每个测试一个新库；PostgreSQL 与 MySQL 用 `TestDatabase::create(&admin_url)` 每个测试建一个库 |
 | 路由模型绑定 `fn show(Note $note)` | handler 参数写 `Found(note): Found<note::Entity>`，实体上写 `impl RouteBinding for Entity {}`；`withTrashed()` 对应 `FoundWithTrashed<E>`，嵌套路由不像 `scopeBindings()` 约束父资源，要在 handler 里核对 |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found()`（404 `not_found`，与 Policy 隐藏对象的响应相同） |
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
@@ -340,7 +334,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 
 `src/note.rs` 的 `Model` 是一行笔记，`DeriveEntityModel` 由它生成 `Entity`、`Column`、`ActiveModel` 等类型，建表语句也从它推出。主键 `id` 是自增整数。
 
-`Migrator` 列出全部迁移，每条迁移有唯一名字，已执行的记在 `seaql_migrations` 表里，重复启动不重做。改表结构时追加新迁移，不改已发布的迁移；每条 `up` 都照着写出 `down`，`migrate down` 只回滚实现了 `down` 的迁移。多个进程同时启动时，只有取得迁移锁 `notes.migrations` 的进程执行迁移，各数据库的取锁方式见 [SeaORM plugin 的业务表迁移](../../plugins/seaorm/README.md#业务表迁移)。
+`Migrator` 列出全部迁移，服务进程启动时在迁移锁 `notes.migrations` 下执行。迁移的写法、`migrate` 命令、演示数据与测试数据见 [迁移与演示数据](20-migrations.md)。
 
 换 PostgreSQL 或 MySQL 时，feature `seaorm-sqlite` 换成 `seaorm-postgres` 或 `seaorm-mysql`，`database.url` 换成对应的连接串，代码不用改。这两个 feature 要在 `Cargo.toml` 里照抄 README 的 [依赖补丁](../../README.md#依赖补丁)，漏掉时编译失败；多进程部署时各进程连同一个库，见 [扩容指南](../SCALING.md)。
 
@@ -382,16 +376,8 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 plugin-stack 示例直接依赖各个 plugin crate，写的是 `#[kxed_plugin_seaorm::lock_version]` 与 `kxed_plugin_seaorm::AppCtxDatabase`；只依赖 facade 的应用对应写 `#[kxed::lock_version]` 与 `kxed::plugins::seaorm::AppCtxDatabase`，两者是同一个实现。
 
-## 演示数据与测试数据
-
-演示与开发数据写成 `Seeder`：实现 `async fn run(seed: &Seed<'_>)`，用 `seed.db().await?` 取这次运行的写事务，注册时写 `SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>()`。`cargo run -- db seed` 按登记顺序执行，任一 seeder 失败时这次运行写的数据全部回滚；`cargo run -- migrate fresh --seed` 删掉业务表、重跑迁移再播种，适合改过迁移的开发库。服务进程启动时不执行 seeder。
-
-测试里用 `kxed` 的 `testing` feature：`factory::<NoteFactory>().count(20).create(&db)` 按 `Factory::definition(n)` 造数据，`n` 是进程内不重复的序号。SQLite 内存库下每个测试本来就是一个新库；PostgreSQL 与 MySQL 上用 `TestDatabase::create(&admin_url)` 给每个测试建一个库，把 `database.url()` 作为 `database.url` 交给被测应用，值被丢弃时删库。细节见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder) 与 [测试数据](../../plugins/seaorm/README.md#测试数据)。
-
-只依赖 `kxed` 时这几项的路径是 `kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder}` 与 `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}`。
-
 ## 参考
 
+- [迁移与演示数据](20-migrations.md)：`migrate` 各命令、Seeder 与测试数据
 - [SeaORM plugin](../../plugins/seaorm/README.md)：连接池、健康探测与业务表迁移
-- [运维命令](09-commands.md)：`migrate` 各命令与 `db seed`
 - [plugin-stack 示例](../../examples/plugin-stack/README.md)：带审计列的 CRUD 与测试

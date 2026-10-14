@@ -5,4 +5,10 @@
 - `alpine-morph.min.js`: `https://cdn.jsdelivr.net/npm/@alpinejs/morph@3.17.4/dist/cdn.min.js`, SHA-256 `40741b6d946e9c7e01787d8fefead1c1537a20cf7203726be648cda9d2c9f375`
 - `alpine-csp.min.js`: `https://cdn.jsdelivr.net/npm/@alpinejs/csp@3.17.4/dist/cdn.min.js`, SHA-256 `0d18d7f8d7910e2e0212f0f056b12f50bebc3abb7d88d2f7c7cb4c336fe4519a`
 
-升级时替换两份官方 `cdn.min.js`、更新 `ALPINE_VERSION` 和本文件校验值，不要用 bundler 再打包 Alpine。Morph 与 CSP 构建必须同版本。
+两份构建来自同一个上游仓库，许可证正文在 `LICENSE-alpine`：
+
+| 文件 | 上游 | 许可证 | 版权人 | 正文来源 |
+| --- | --- | --- | --- | --- |
+| `LICENSE-alpine` | Alpine.js（`@alpinejs/csp`、`@alpinejs/morph`） | MIT | Caleb Porzio and contributors（2019-2025） | `https://github.com/alpinejs/alpine/blob/v3.17.4/LICENSE.md`，npm 包不带许可证文件 |
+
+升级时替换两份官方 `cdn.min.js`、更新 `ALPINE_VERSION` 和本文件校验值，不要用 bundler 再打包 Alpine。Morph 与 CSP 构建必须同版本。`LICENSE-alpine` 换成新版本 tag 下的 `LICENSE.md`。

@@ -50,7 +50,7 @@
 - 能力明确不做：在 SPEC 第 1.1 节能力边界表或该 plugin 的 README 写一行结论与替代写法。
 - 教程一篇接近 400 行：按主题拆出新的编号篇，同步 `docs/guide/README.md` 的分篇列表、英文版与指向旧锚点的链接，不靠压缩段落腾行数。
 - 新增 docs-check 规则：在 `tools/xtask/src/docs_check/registry.rs`、下面的规则表与 `docs/README.md` 的定位表各登记一次。
-- 应用从旧 rev 升级：在本仓库的克隆里运行 `cargo xtask upgrading --since <应用固定的 rev>`，按文件顺序列出引入提交不全在该 rev 里的 UPGRADING 小节（含还写着 `Unreleased` 的），只读，不改文件。
+- 应用从旧 rev 升级：在本仓库的克隆里运行 `cargo xtask upgrading --since <应用固定的 rev>`，按文件顺序列出引入提交不全在该 rev 里的 UPGRADING 小节（含还写着 `Unreleased` 的），主题表里标为「已并入 X」的小节缩进列在 X 之下，X 不需要处理时单独列出并注明并入了哪一节；只读，不改文件。
 
 `cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/` 下各副本目录、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过，`third_party/README.md` 照常检查。入口是 `tools/xtask/src/docs_check/mod.rs`，「规则模块」列是同目录下实现该约定的文件，同名加 `_tests` 的文件或 `tests.rs`、`references_tests.rs` 是它的用例；失败信息以 `FAIL: <文件>:<行>:` 开头，按模块名找规则：
 
@@ -65,7 +65,7 @@
 | Rust 示例 | `snippets.rs` | `docs/` 下的直接子 Markdown（`FLY-GUIDE.md`、`UPGRADING.md` 除外，`docs/guide/` 分篇不是直接子文件）与 `crates/`、`capabilities/`、`plugins/` 下和 `Cargo.toml` 同级的 Markdown，含会编译的 `rust` 代码块的文档要被该 crate 的 `src/lib.rs` 以 `#[cfg(doctest)] #[doc = include_str!(..)]`（或 `#[cfg_attr(feature = "..", doc = include_str!(..))]`）引入，由 gate 的 `doctest` 步编译运行；`docs/guide/` 分篇与 `FLY-GUIDE.md` 由 guide-check 重建，`UPGRADING.md` 的改前块是已删除的 API 不编译；不能单独编译的块写 `rust,ignore`，紧挨 fence 的上一行写 `<!-- 不编译：理由 -->`；没有语言的 fence 与 rustdoc 不认识的属性判为失败 |
 | 发布顺序 | `releasing.rs` | `docs/RELEASING.md` 的补传顺序表按各 crate 的 workspace 依赖（normal、optional、dev、build，含 target 段）重算，每个可发布 crate 排在它全部依赖所在行的下一行，表里缺项、多项或行号不符都失败；「没有 `publish = false` 的 N 个 crate」一句的 N 必须等于 `crates/`、`capabilities/`、`plugins/` 下没有 `publish = false` 的 manifest 数，缺这句也失败 |
 | 报错原文 | `diagnostics.rs` | `docs/verification/` 以外的 Markdown 在「首行是」「报」之后用行内代码引用的报错文本，必须能由 `tests/ui` 下 `.stderr` 快照或 Rust 源码的某一行产生：源码里的 `\"` 按 `"` 比对，`{..}` 格式参数可对应任意具体值但引文至少一半字符要逐字对上，`<path>` 这类尖括号占位符与 `...` 把引文切成几段分别核对；外部工具的输出与由多个参数拼成的报错不用这两个引导词 |
-| 副本许可证 | `licenses.rs` | `third_party/` 下每个副本至少有一个超过 200 字节的 `LICENSE*` 文件 |
+| 副本许可证 | `licenses.rs` | `third_party/` 下每个副本、每个 `*/assets/vendor/` 目录至少有一个超过 200 字节的 `LICENSE*` 文件；vendor 目录放每个上游项目的许可证正文，同目录 README 登记许可证与版权人 |
 | 示例 curl | `curl.rs` | full-backend 示例里请求受保护路径的 curl 带 `authorization` 头 |
 | 英文版 | `translations.rs` | `docs/en/` 的 README、MODEL 与 `docs/en/guide/` 下每篇和中文版的同名文件成对，`docs/guide/` 与 `docs/en/guide/` 任一侧多出的文件都失败；成对的文档标题层级与编号相同，代码块去掉整行注释后逐字节一致；改中文版的代码时同步英文版 |
 | CHANGELOG 与升级指南 | `changelog.rs`、`upgrading.rs` | 「破坏性变化」的每一条链接到 `docs/UPGRADING.md` 的对应小节；UPGRADING 每个二级小节的第一段以「引入提交：」开头，列出 `` `<8 位短哈希>`（YYYY-MM-DD） ``，多项用「、」分隔；还没有回填哈希的提交写 `Unreleased`，只有 `CHANGELOG.md` 的 `## [Unreleased]` 下「破坏性变化」条目链接到的小节可以这样写，其他小节写 `Unreleased` 判为失败；每个二级小节都要以 `](#小节)` 链接登记在第一个小节之前的主题表里 |
@@ -76,7 +76,8 @@
 | non_exhaustive 清单 | `non_exhaustive.rs` | `docs/DESIGN.md` 以「公开错误类型统一是 `#[non_exhaustive]`」开头的一行与紧随其后的列表，列出的类型与生产代码里带 `#[non_exhaustive]` 的 `pub enum` 和名字以 `Error` 或 `Err` 结尾的 `pub struct` 逐项相同；列表之后的下一段与它的列表列为不加属性的类型，不能带这个属性，名字以 `Error` 或 `Err` 结尾、没带属性的 `pub enum` 与 `pub struct` 必须列在这一段；带属性但不是错误的公开枚举登记在该模块的 `EXEMPT`，豁免的名字必须真实存在且不在清单里 |
 | 枚举复述 | `enum_tables.rs` | `docs/SPEC.md` 表头为 `错误 \| 变体 \| HTTP 状态 \| code` 的表里，每个错误类型各行变体列合起来（第一个全角冒号之后的说明与全角括号里的限定语不算）与生产代码里同名 `pub enum` 的变体逐个相同；`docs/DESIGN.md` 插件表 `SessionPlugin` 行在「`session.backend` 的」之后用「、」连接的取值与 `SessionBackendKind` 变体的 snake_case 形式逐个相同 |
 | prelude 表 | `prelude.rs` | `docs/SPEC.md` 以「prelude 只放」开头的段落后的表与 `crates/kxed/src/prelude.rs` 的导出逐名相同：`kxed_macros` 的导出在「宏」行，`as _` 的导出在「匿名引入的 trait」行，带 `#[cfg(feature ..)]` 的匿名导出在该行「打开 … feature 时另有」之后，其余导出的末段名在「类型」或「其他」行，与宏同名的 serde trait 随宏列出；全角括号里的说明不算列出的名字，缺少或多出都失败 |
-| 根路径表与模块表 | `spec_modules.rs` | `docs/SPEC.md`「公开名字与 prelude」一节首列为「类别」的根路径表与首列为「模块」的模块表，与 `crates/kxed/src/lib.rs` 的公开导出逐名核对：根路径上 `pub use` 与 `pub mod` 的名字（`prelude` 除外）要在两张表的某个行内代码里出现；每个内联 `pub mod` 都要有标签格为 `kxed::<模块>` 的行，这一行其余单元格的行内代码要列出该模块（含嵌套子模块）`pub use` 的每个名字，带路径的写法取末段，`#[doc(hidden)]` 的项不算；整体再导出外部 crate 的 `kxed::tokio` 只在「其他」行写模块名；标签指向 lib.rs 不导出的模块也失败 |
+| 根路径表与模块表 | `spec_modules.rs` | `docs/SPEC.md`「公开名字与 prelude」一节首列为「类别」的根路径表与首列为「模块」的模块表，与 `crates/kxed/src/lib.rs` 的公开导出逐名核对：根路径上 `pub use` 与 `pub mod` 的名字（`prelude` 除外）要在两张表的某个行内代码里出现；每个内联 `pub mod` 都要有标签格为 `kxed::<模块>` 的行，这一行其余单元格的行内代码要列出该模块（含嵌套子模块）`pub use` 的每个名字，带路径的写法取末段，`#[doc(hidden)]` 的项不算；`crates/kxed/src/plugins.rs` 的每个 `pub mod <name>` 同样要有标签格为 `kxed::plugins::<name>` 的行，按同一规则列出全部再导出，这些行里的名字不算根路径名字；整体再导出外部 crate 的 `kxed::tokio` 只在「其他」行写模块名；标签指向两个文件都不导出的模块也失败 |
+| 新增名字的出处 | `changelog_names.rs` | `CHANGELOG.md` 每个「### 新增」节里，行内代码以 `App::<方法>` 开头的，`docs/GLOSSARY.md` 表格首列的术语、两份文档的行内代码或 SPEC 第 3 节 `App` 方法表的首列要写到这个方法；行内代码整体是 facade（`lib.rs` 与 `plugins.rs`）导出的类型或 trait 名（可带 `<..>` 或 `(..)`）的，同样要在术语表首列或两份文档的行内代码里出现；常量与外部类型不检查 |
 | 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
 | 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 官方 plugin 索引 | `plugin_index.rs` | `plugins/README.md`「Integration Plugin」与「Livecell 分层」两节表格行里 `](<目录>/README.md)` 链接的目录，与 `plugins/` 下带 `Cargo.toml` 的 package 目录双向一致：新增 package 没登记、或链接指向已不是 package 的目录都失败 |

@@ -131,6 +131,7 @@ Expected output:
 | Task | How to write it on `kxed::http::Router` |
 |---|---|
 | Register a route | `route(path, get(h))`, with `get(a).post(b)` for several methods on one route; `route` takes the `MethodRoute` returned by the prelude's `get`, `post` and so on, which records the methods so `./app routes` can list them; call `.into_axum()` to hand one to a native `kxed::axum::Router`. `get(path, h)`, `post(path, h)` and the like are shorthands for the same registration; the guides and examples always write `route` |
+| Register a route and its OpenAPI document together (facade feature `openapi`) | `api(routes!(h))`, with `#[utoipa::path]` on the handler; one `routes!` holds only handlers on the same path, see [OpenAPI documents in JSON API](19-api.md#openapi-documents) |
 | A route for any method, such as a third-party callback | `any(path, h)`; it also accepts GET, so a handler that reads a cookie and has side effects restricts the method with `post`. For one handler shared by several methods write `route(path, kxed::http::on(filter, h))` |
 | An existing axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`; passing it to `route` directly does not compile, and the error names this fix |
 | WebSocket | `ws(path, handler)`, the same as `App::ws` |

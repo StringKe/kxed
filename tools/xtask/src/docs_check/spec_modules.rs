@@ -1,12 +1,14 @@
 //! SPEC「公开名字与 prelude」的根路径表与模块表是读者查「这个名字从哪里引入」的入口，按 `crates/kxed/src/lib.rs`
-//! 的导出逐名核对：新增导出漏登记时读者在表里查不到它的路径，删掉模块后残留的行指向不存在的路径。
+//! 与 `plugins.rs` 的导出逐名核对：新增导出漏登记时读者在表里查不到它的路径，删掉模块后残留的行指向不存在的路径。
 
-use super::markdown::{outline, Cell};
+use super::markdown::{outline, Cell, Row};
 use super::prelude::leaves;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const SPEC: &str = "docs/SPEC.md";
 pub const LIB: &str = "crates/kxed/src/lib.rs";
+pub const PLUGINS: &str = "crates/kxed/src/plugins.rs";
+const PLUGINS_MODULE: &str = "plugins";
 const SECTION: &str = "公开名字与 prelude";
 const ROOT_HEAD: &str = "类别";
 const MODULE_HEAD: &str = "模块";
@@ -151,7 +153,26 @@ fn code_names<'a>(cells: impl IntoIterator<Item = &'a Cell>) -> BTreeSet<String>
         .collect()
 }
 
-pub fn check(spec: &str, lib: &str) -> Vec<String> {
+/// `plugins.rs` 的每个 `pub mod <name>` 对应模块表里标签为 `kxed::plugins::<name>` 的一行。
+fn expected_modules(
+    lib: &Exports,
+    plugins: &str,
+) -> BTreeMap<String, (&'static str, BTreeSet<String>)> {
+    let own = |name: &String| OWN_TABLE.contains(&name.as_str()) || WHOLE.contains(&name.as_str());
+    let mut modules: BTreeMap<String, (&'static str, BTreeSet<String>)> = lib
+        .modules
+        .iter()
+        .filter(|(module, _)| !own(*module))
+        .map(|(module, names)| (module.clone(), (LIB, names.clone())))
+        .collect();
+    let facade = exports(plugins).modules.into_iter();
+    modules.extend(
+        facade.map(|(module, names)| (format!("{PLUGINS_MODULE}::{module}"), (PLUGINS, names))),
+    );
+    modules
+}
+
+pub fn check(spec: &str, lib: &str, plugins: &str) -> Vec<String> {
     let outline = outline(spec);
     let in_section = |head: &str| {
         outline.tables.iter().find(|table| {
@@ -175,11 +196,22 @@ pub fn check(spec: &str, lib: &str) -> Vec<String> {
             rows.insert(module.to_owned(), (row.line, written));
         }
     }
+    let plugin_row = |row: &&Row| {
+        let label = row.cells.first().map_or(&[][..], |cell| &cell.code[..]);
+        label
+            .iter()
+            .any(|code| code.starts_with(&format!("{PATH}{PLUGINS_MODULE}::")))
+    };
     let mut listed = code_names(root_table.rows.iter().flat_map(|row| row.cells.iter()));
     listed.extend(code_names(
-        module_table.rows.iter().flat_map(|row| row.cells.iter()),
+        module_table
+            .rows
+            .iter()
+            .filter(|row| !plugin_row(row))
+            .flat_map(|row| row.cells.iter()),
     ));
     let expected = exports(lib);
+    let modules = expected_modules(&expected, plugins);
     let mut failures = Vec::new();
     let own = |name: &String| OWN_TABLE.contains(&name.as_str());
     let has_row =
@@ -191,23 +223,20 @@ pub fn check(spec: &str, lib: &str) -> Vec<String> {
     {
         failures.push(format!("{SPEC}:{line}: {LIB} exports `{PATH}{name}` but neither the root-path table nor the module table lists it"));
     }
-    for (module, names) in &expected.modules {
-        if own(module) || WHOLE.contains(&module.as_str()) {
-            continue;
-        }
+    for (module, (source, names)) in &modules {
         let Some((row, written)) = rows.get(module) else {
-            failures.push(format!("{SPEC}:{line}: {LIB} declares the public module `{PATH}{module}` but the module table has no `{PATH}{module}` row"));
+            failures.push(format!("{SPEC}:{line}: {source} declares the public module `{PATH}{module}` but the module table has no `{PATH}{module}` row"));
             continue;
         };
         for name in names.difference(written) {
-            failures.push(format!("{SPEC}:{row}: {LIB} exports `{PATH}{module}::{name}` but the `{PATH}{module}` row of the module table does not list it"));
+            failures.push(format!("{SPEC}:{row}: {source} exports `{PATH}{module}::{name}` but the `{PATH}{module}` row of the module table does not list it"));
         }
     }
     for (module, (row, _)) in rows
         .iter()
-        .filter(|(module, _)| !expected.root.contains(*module))
+        .filter(|(module, _)| !modules.contains_key(*module) && !expected.root.contains(*module))
     {
-        failures.push(format!("{SPEC}:{row}: the module table has a `{PATH}{module}` row, but {LIB} exports no such module"));
+        failures.push(format!("{SPEC}:{row}: the module table has a `{PATH}{module}` row, but neither {LIB} nor {PLUGINS} exports such a module"));
     }
     failures
 }

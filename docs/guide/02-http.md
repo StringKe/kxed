@@ -131,6 +131,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' \
 | 要做的事 | `kxed::http::Router` 上的写法 |
 |---|---|
 | 注册路由 | `route(path, get(h))`，一条路由多个方法写 `get(a).post(b)`；`route` 接受 prelude 的 `get`、`post` 等返回的 `MethodRoute`，它记下方法，`./app routes` 据此列出；交给原生 `kxed::axum::Router` 时写 `.into_axum()`。`get(path, h)`、`post(path, h)` 等是同一登记的简写，教程与示例统一写 `route` |
+| 同时登记路由与 OpenAPI 文档（facade feature `openapi`） | `api(routes!(h))`，handler 上写 `#[utoipa::path]`；一次 `routes!` 只放同一路径上的 handler，见 [JSON API 的 OpenAPI 文档](19-api.md#openapi-文档) |
 | 不限方法的路由，例如第三方回调 | `any(path, h)`；它也接收 GET，读 cookie 且有副作用的 handler 用 `post` 限定方法。几种方法共用一个 handler 写 `route(path, kxed::http::on(filter, h))` |
 | 现成的 axum `MethodRouter` | `route(path, kxed::http::MethodRoute::from_axum(r))`；直接传给 `route` 编译不过，报错写出这个改法 |
 | WebSocket | `ws(path, handler)`，与 `App::ws` 相同 |
