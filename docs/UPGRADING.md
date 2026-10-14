@@ -6216,7 +6216,7 @@ rg -n 'api\(routes!' -g '*.rs'
 
 ## webhook-scheme-registration
 
-引入提交：Unreleased
+引入提交：`a2f723ad`（2026-10-15）
 
 webhook 的签名格式在代码 `WebhookSource::SCHEME` 与配置 `webhooks.<name>.scheme` 两处声明，不一致要到第一条回调才报 500，只在代码里声明的第三方来源缺 `secret` 也要到请求时才发现。现在格式只由 `SCHEME` 声明，`App::webhook::<S>()` 把来源送进预检。`Cache::once` 原来在处理前就按 `replay_window()` 占键，进程在处理途中崩溃时 GitHub 格式的重投 72 小时内都被当成重放丢掉；现在先写短期的处理中标记，成功后才延长。
 
@@ -6233,7 +6233,7 @@ rg -n 'webhooks\.[a-z_]+\.scheme|WEBHOOKS__.*__SCHEME|webhook_scheme_mismatch|im
 
 ## pending-login-verify
 
-引入提交：Unreleased
+引入提交：`5e44e0f2`（2026-10-15）
 
 `PendingLogin::verify` 改为 `verify(self, accounts, code) -> Result<AuthPrincipal, AppErr>`，验过才交出要签发的 principal（带 challenge 里签过的安全戳与租户），公开的 `into_principal()` 删除。原来两个独立调用只靠先后顺序保证「先验后签」，漏写或吞掉 `verify` 的错误时照样能签出跳过第二因素的 token。
 
@@ -6248,7 +6248,7 @@ rg -n 'into_principal\(\)|\.verify\(&' -g '*.rs'
 
 ## second-factor-process-local
 
-引入提交：Unreleased
+引入提交：`5e44e0f2`（2026-10-15）
 
 没注册 `SecurityPlugin` 而缺省 guard 有认证存储的 `AuthPlugin` 报出进程内数据面 `rate_limit`：JSON 两步登录的每账户失败计数这时只在本进程，N 个进程时同一账户每个窗口能猜 N 倍次数。启动时已在集群里（配置了 `fabric.seeds`）而 `fabric.allow_process_local` 没有列出 `rate_limit` 时，`config check` 与 start 都失败；运行期才被加入集群只写 warn。这份进程内计数改为 `AuthPlugin` 在 start 发布到本 App，不再是进程级全局，同一进程里的多个 App 不再共用。
 
@@ -6263,7 +6263,7 @@ rg -n 'allow_process_local|seeds' -g '*.toml' -g '*.yaml' -g '*.env'
 
 ## real-ip-inside-cidrs
 
-引入提交：Unreleased
+引入提交：`5e44e0f2`（2026-10-15）
 
 `security.trusted_proxy.policy = "forwarded_headers"` 且 `cidrs` 非空时，请求只带 `X-Real-IP`、它的值又落在 `cidrs` 内，按取不到来源处理（503），`kxed_core::forwarded_client_through` 返回 `None`。原来这个值原样成为 `ClientIp`：只写 `X-Real-IP` 的内层代理把上一层代理的地址写进去时，全部客户端共用这个代理地址的限流桶与登录来源。`cidrs` 为空与入口代理写 `X-Forwarded-For` 或 `Forwarded` 的部署结果不变。
 
@@ -6277,7 +6277,7 @@ rg -n -i 'x-real-ip|real_ip' -g '*.conf' -g '*.yaml' -g 'Caddyfile' -g '*.cfg'
 
 ## found-binding
 
-引入提交：Unreleased
+引入提交：`1e9d1991`（2026-10-15）
 
 `Found<E>` 不再固定取路径最后一个参数，`#[audit]` 实体的绑定排除软删除行。原来 `/teams/{team}/notes/{note}` 上的 `Found<team::Entity>` 与 `Found<note::Entity>` 都按 `{note}` 查库，前者静默拿到另一个团队；`#[tenant]` 加 `#[audit]` 的实体把已软删除的行交给 handler，也无法改。
 
@@ -6332,7 +6332,7 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<note::Entity>
 
 ## task-exclusive-method
 
-引入提交：Unreleased
+引入提交：`6588845b`（2026-10-15）
 
 提交处的互斥键与唯一键同形：`.exclusive(key)` 让后到的排队，对应 Laravel 的 `WithoutOverlapping`；`.exclusive_or_skip(key)` 让后到的在轮到执行时以 `Cancelled` 结束，对应加 `dontRelease()`。双参数的 `.exclusive(key, ExclusiveMode)` 删除。声明处新增 `exclusive_mode = "skip"`，写在 `exclusive = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `Queue` 的常量 `EXCLUSIVE_MODE`，手写 `TaskSpec` 无需改动。存储与 wire 不变。
 
@@ -6360,7 +6360,7 @@ ctx.submit(SyncLedger { account_id }).exclusive_or_skip(format!("account:{accoun
 
 ## task-envelope-previous-format
 
-引入提交：Unreleased
+引入提交：`6588845b`（2026-10-15）
 
 执行信封按首字节的格式号分派解码：新 binary 直接读前一个格式（格式 4，比格式 5 少提交方 request id），缺的字段取缺省值，下一次检查点或结算写回格式 5。升级前提交、升级后才到期的延迟 Task 照常执行，`N=1` 的应用不必先等它们跑完。其他格式号的记录照旧不执行、不结算；`N=1` 时没有进程会接手它们，改由命令列出与批量取消，不再翻日志逐条处理。旧 binary 仍读不懂格式 5，混跑与回退照旧整批替换。
 
@@ -6377,7 +6377,7 @@ rg -n 'impl .*TaskStore for' -g '*.rs'
 
 ## object-store-list-download
 
-引入提交：Unreleased
+引入提交：`b1638ba0`（2026-10-15）
 
 `ObjectStores::list` 改为按 key 字典序分页，`download` 读请求头应答单段 `Range`，本机目录与 S3 的构造函数返回 `ConfigError`。原来的 `list(prefix, limit)` 截取前 `limit` 个，本机目录上截到的是任意子集，取不到其余对象；`download` 总是整段 200，视频拖动与断点续传都会重新拉整个对象。
 
