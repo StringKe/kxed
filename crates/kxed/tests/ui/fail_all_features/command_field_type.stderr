@@ -1,11 +1,11 @@
-error[E0277]: `Duration` cannot be a command argument
+error[E0277]: `std::time::Duration` cannot be a command argument
  --> tests/ui/fail_all_features/command_field_type.rs:8:9
   |
 8 |     by: std::time::Duration,
   |         ^^^^^^^^^^^^^^^^^^^ this field type cannot be parsed from command-line text
   |
-  = help: the trait `FromStr` is not implemented for `Duration`
-  = note: implement `std::str::FromStr` for `Duration` with an `Err` that implements `Display`, or declare the field as `String` or a number and convert it in `run`
+  = help: the trait `FromStr` is not implemented for `std::time::Duration`
+  = note: implement `std::str::FromStr` for `std::time::Duration` with an `Err` that implements `Display`, or declare the field as `String` or a number and convert it in `run`
   = help: the following other types implement trait `FromStr`:
             AmazonS3ConfigKey
             AssociatedData
@@ -16,4 +16,4 @@ error[E0277]: `Duration` cannot be a command argument
             ClientConfigKey
             CronOccurrenceId
           and $N others
-  = note: required for `Duration` to implement `CommandArg`
+  = note: required for `std::time::Duration` to implement `CommandArg`
