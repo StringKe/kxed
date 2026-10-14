@@ -5518,7 +5518,7 @@ rg -n 'DeactivateReason::|unsettled|write_interrupted' -g '*.rs'
 
 迁移：
 
-- 对 `DeactivateReason` 做穷尽 `match` 的代码补 `Interrupted` 分支。字段在 `await` 前后分步修改的类型，在这个原因下不要把内存状态写回存储，以存储为准由新激活重读。
+- 对 `DeactivateReason` 做穷尽 `match` 的代码补 `Interrupted` 分支。
+- `handle` 跨 `await` 分步修改字段、又在 `deactivate` 里写回内存状态的类型，在 `reason` 为 `Interrupted` 时跳过写回，以存储为准由新激活重读。只在同步代码里一次性改完字段的类型（如 Resident 教程的 `ChatRoom`）不会被撕裂，照常写回。
 - 为了挡迟到写入而自己维护「写入未决」标记、下一次调用再 `ctx.supersede()` 的代码可以删掉，框架已经换了激活。
-- 依赖「超时或 panic 之后同一实例继续服务」的代码（例如把只在内存里的计数跨一次超时保留下来）改为在每次调用里把需要保留的状态写进存储。
 - `kxed_resident_deactivate_total` 多了 `reason="interrupted"`，按 `reason` 精确列举的查询与告警补上它。
