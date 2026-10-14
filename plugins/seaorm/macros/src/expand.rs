@@ -1,8 +1,9 @@
+use crate::binding::Part;
 use crate::{entity, path};
 use proc_macro2::{Span, TokenStream};
 use quote::{quote, ToTokens};
 use syn::parse::Parser;
-use syn::{Ident, ItemStruct, LitBool, Path};
+use syn::{Ident, ItemStruct, LitBool, LitStr, Path};
 
 #[derive(Clone, Copy)]
 pub(crate) enum IdType {
@@ -32,15 +33,16 @@ impl IdType {
 struct Arguments {
     id: IdType,
     behavior: bool,
+    param: Option<LitStr>,
 }
 
-pub(crate) fn audit(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
+/// 注入审计字段并生成 `Audited`；`model` 由调用方输出。
+pub(crate) fn audit(attr: TokenStream, model: &mut ItemStruct) -> syn::Result<Part> {
     let arguments = arguments(attr)?;
-    let mut model: ItemStruct = syn::parse2(item)?;
-    let table = entity::table_name(&model)?;
+    let table = entity::table_name(model)?;
     let root = path::root("audit")?;
     let audit = quote!(#root::audit);
-    entity::inject(&mut model, arguments.id, &audit)?;
+    entity::inject(model, arguments.id, &audit)?;
     let id = arguments.id.variant(&audit);
     let columns = entity::FIELDS.iter().map(|(field, variant)| {
         let field = Ident::new(field, Span::call_site());
@@ -48,9 +50,7 @@ pub(crate) fn audit(attr: TokenStream, item: TokenStream) -> syn::Result<TokenSt
         quote!(#field: Column::#variant)
     });
     let behavior = arguments.behavior.then(|| behavior_impl(&audit));
-    Ok(quote! {
-        #model
-
+    let tokens = quote! {
         impl #audit::Audited for Entity {
             const ID: #audit::AuditIdType = #id;
             const COLUMNS: #audit::AuditColumns<Column> = #audit::AuditColumns {
@@ -63,12 +63,17 @@ pub(crate) fn audit(attr: TokenStream, item: TokenStream) -> syn::Result<TokenSt
         }
 
         #behavior
+    };
+    Ok(Part {
+        tokens,
+        param: arguments.param,
     })
 }
 
 fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
     let mut id = None;
     let mut behavior = None;
+    let mut param = None;
     let parser = syn::meta::parser(|meta| {
         if meta.path.is_ident("id") {
             if id.is_some() {
@@ -84,10 +89,18 @@ fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
             }
             behavior = Some(meta.value()?.parse::<LitBool>()?.value);
             Ok(())
+        } else if meta.path.is_ident("param") {
+            if param.is_some() {
+                return Err(
+                    meta.error("duplicate #[audit] argument `param`; keep a single `param = ..`")
+                );
+            }
+            param = Some(meta.value()?.parse::<LitStr>()?);
+            Ok(())
         } else {
             let name = meta.path.to_token_stream().to_string().replace(' ', "");
             Err(meta.error(format!(
-                "unsupported #[audit] argument `{name}`; expected id or behavior"
+                "unsupported #[audit] argument `{name}`; expected id, behavior or param"
             )))
         }
     });
@@ -95,6 +108,7 @@ fn arguments(attr: TokenStream) -> syn::Result<Arguments> {
     Ok(Arguments {
         id: id.unwrap_or(IdType::BigInt),
         behavior: behavior.unwrap_or(true),
+        param,
     })
 }
 

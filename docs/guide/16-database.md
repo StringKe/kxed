@@ -326,7 +326,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | Seeder 与 `php artisan db:seed` | 实现 `Seeder`，注册时 `SeaOrmPlugin::new().seed::<DemoSeeder>()`，运行 `cargo run -- db seed` |
 | Model Factory | `testing` feature 下的 `Factory` 与 `factory::<UserFactory>().count(50).create(&db)` |
 | `RefreshDatabase` | SQLite 内存库每个测试一个新库；PostgreSQL 与 MySQL 用 `TestDatabase::create(&admin_url)` 每个测试建一个库 |
-| 路由模型绑定 `fn show(Note $note)` | handler 参数写 `Found(note): Found<note::Entity>`，实体上写 `impl RouteBinding for Entity {}` |
+| 路由模型绑定 `fn show(Note $note)` | handler 参数写 `Found(note): Found<note::Entity>`，实体上写 `impl RouteBinding for Entity {}`；`withTrashed()` 对应 `FoundWithTrashed<E>`，嵌套路由不像 `scopeBindings()` 约束父资源，要在 handler 里核对 |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found()`（404 `not_found`，与 Policy 隐藏对象的响应相同） |
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
@@ -348,7 +348,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 
 handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转成 `AppErr`：拿不到连接时是 503，库错误原文只进日志。
 
-- show 与 update 的参数 `Found<note::Entity>` 按路径里的 `{id}` 取一行，没有就 404 `not_found`，`id` 不是整数时 400 `invalid_path`；实体上的 `impl RouteBinding for Entity {}` 允许这样绑定，`#[kxed::tenant]` 实体不写这一行，宏自带只取当前租户的版本。路由有多个参数时取最后一个，软删除的行照样取到。update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
+- show 与 update 的参数 `Found<note::Entity>` 按路径里的 `{id}` 取一行，没有就 404 `not_found`，`id` 不是整数时 400 `invalid_path`；实体上的 `impl RouteBinding for Entity {}` 允许这样绑定，`#[kxed::tenant]` 与 `#[kxed::audit]` 实体不写这一行，宏自带只取当前租户、排除软删除行的版本。路由有多个参数时要指明主键在哪个参数（`const PARAM: Option<&'static str> = Some("note");`，宏实体写 `#[kxed::tenant(param = "note")]`），没指明是 500 `invalid_path`。绑定不做授权，`/teams/{team}/notes/{note}` 取到的 note 不一定属于 team，要在 handler 里核对父键或 `ctx.authorize`，见 [路由模型绑定](../../plugins/seaorm/README.md#路由模型绑定)。update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
 - `destroy` 按受影响的行数判断这一行是否存在，删第二次得到 404。
 - `index` 的参数 `PageQuery` 读 `?page=&per_page=`，`per_page` 缺省 15、上限 100，越界是 400 `invalid_page`；`paginate_json` 先数同一条件下的总数，再取本页，返回 `{data, meta, links}` 的 `Collection`，`map` 把实体转成 `NoteView`。查询要自带 `order_by`。
 

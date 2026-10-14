@@ -299,7 +299,7 @@ async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
 
 ## 路由模型绑定
 
-handler 参数写 `Found(note): Found<Entity>`，按路径参数取一行，与 Laravel 的隐式路由模型绑定对应。实体要先写一行 `impl RouteBinding for Entity {}` 允许绑定；`#[tenant]` 实体不写，宏生成的实现只取当前租户的行，手写会与它冲突、编译不过。
+handler 参数写 `Found(note): Found<Entity>`，按路径参数取一行，与 Laravel 的隐式路由模型绑定对应。普通实体要先写一行 `impl RouteBinding for Entity {}` 允许绑定；`#[tenant]` 与 `#[audit]` 实体不写，宏生成的实现只取当前租户的行、排除软删除行，手写会与它冲突、编译不过。
 
 ```rust
 use kxed_core::Json;
@@ -330,14 +330,70 @@ async fn show(Found(note): Found<Entity>) -> Json<Model> {
 | 情况 | 结果 |
 |---|---|
 | 行存在（租户实体还要属于当前租户） | handler 拿到 `Model` |
-| 行不存在，或属于别的租户 | 404 `not_found`，两者响应相同 |
+| 行不存在、属于别的租户，或是审计实体的软删除行 | 404 `not_found`，响应相同 |
 | 路径参数不能解析成主键类型 | 400 `invalid_path` |
+| 路由有多个参数而实体没有指明取哪一个，或指明的参数不在路由里 | 500 `invalid_path`，原因写进 `error` 日志 |
 | 租户实体而身份不属于任何租户 | 403 `tenant_required` |
 | 没有安装 `SeaOrmPlugin` | 500 `state_missing` |
 | 数据库不可用 | 按 `DbErr` 分类，连接失败与超时是 503 |
 
-- 主键取路由里最后一个参数，`/teams/{team}/notes/{note}` 取 `note`；主键类型要实现 `FromStr`（`i64`、`i32`、`Uuid`、`String` 都可以），复合主键不支持。
-- 软删除的行照样取到，与 `find_by_id` 相同。审计实体要把软删除当 404 时覆写 `RouteBinding::binding_query`，在 `find_by_id` 上加 `deleted_at` 为空的条件；`#[tenant]` 与 `#[audit]` 叠加的实体不能覆写，handler 取到后自己判断 `deleted_at`。
+- 路由只有一个参数时取它。多参数路由要指明主键所在的参数，否则 500，不猜：普通实体在 impl 里写 `const PARAM: Option<&'static str> = Some("note");`，宏实体写 `#[tenant(param = "note")]` 或 `#[audit(param = "note")]`，两个宏叠加时只写在其中一个上。同一 handler 可以有多个 `Found`，各取自己的参数。
+- 主键类型要实现 `FromStr`（`i64`、`i32`、`Uuid`、`String` 都可以），复合主键不支持。
+- `#[audit]` 实体的 `Found` 排除软删除行，与 `audit::find_visible` 一致。恢复或查看已删除记录的 handler 写 `FoundWithTrashed(post): FoundWithTrashed<Entity>`，它只接受审计实体，租户实体照样只取当前租户的行。
+- `Found` 只按主键（与租户）取行，不做授权，也不按父资源约束：`/teams/{team}/notes/{note}` 取到的 note 不一定属于 team。嵌套路由在 handler 里核对父键，不符时返回 `AppErr::not_found()`，或取到后调用 `ctx.authorize("view", &note)`。普通实体可以覆写 `RouteBinding::binding_query`，用 `ctx` 里的条件（例如只取当前用户的行）收窄查询；它拿不到其他路径参数。
+
+```rust
+use kxed_core::{AppErr, Json};
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+use kxed_plugin_seaorm::{Found, RouteBinding};
+
+pub mod team {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "teams")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+
+    impl ActiveModelBehavior for ActiveModel {}
+
+    impl kxed_plugin_seaorm::RouteBinding for Entity {
+        const PARAM: Option<&'static str> = Some("team");
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
+#[sea_orm(table_name = "team_notes")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub team_id: i64,
+    pub title: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+impl RouteBinding for Entity {
+    const PARAM: Option<&'static str> = Some("note");
+}
+
+/// `GET /teams/{team}/notes/{note}`
+async fn show(Found(team): Found<team::Entity>, Found(note): Found<Entity>) -> Result<Json<Model>, AppErr> {
+    if note.team_id != team.id {
+        return Err(AppErr::not_found());
+    }
+    Ok(Json(note))
+}
+# fn main() {}
+```
 
 ## 分页
 
@@ -507,6 +563,9 @@ pub enum Relation {}
 |---|---|---|
 | `id = i64`、`id = Uuid`、`id = String` | `i64` | `*_by_id` 字段类型，必须与 `audit.actor_id_type` 的 `bigint`、`uuid`、`varchar` 同族 |
 | `behavior = false` | `true` | 不生成 `ActiveModelBehavior`，由应用自己的实现在 `before_save` 返回 `audit::before_save(self, insert)`，在 `before_delete` 返回 `audit::before_delete(self)` |
+| `param = "post"` | 不写 | 多参数路由里 `Found` 取主键的路径参数名，见[路由模型绑定](#路由模型绑定) |
+
+宏同时实现 `RouteBinding`：`Found<Entity>` 排除软删除行，`FoundWithTrashed<Entity>` 连软删除行一起取，实体上不再手写 `impl RouteBinding`。
 
 注入的字段是 `created_at`、`updated_at`（`DateTimeUtc`），`created_by_id`、`updated_by_id`（id 类型），`created_by_type`、`updated_by_type`（`String`），以及可空的 `deleted_at`、`deleted_by_id`、`deleted_by_type`。列名固定为这九个 snake_case 名称，不受 `rename_all` 影响。`Model` 已声明其中任一字段时编译失败。默认生成的 `ActiveModelBehavior` 与手写实现（包括空 impl）冲突，需要其他 hook 逻辑时使用 `behavior = false`。
 
@@ -635,9 +694,10 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 
 | 参数 | 含义 |
 |---|---|
-| `column = "tenant_id"` | `Model` 里租户字段的名字，必填；字段类型写成字面 `i64`、`Uuid` 或 `String`，不接受 `Option` |
+| `column = "team_id"` | `Model` 里租户字段的名字，可省略，缺省 `tenant_id`；字段类型写成字面 `i64`、`Uuid` 或 `String`，不接受 `Option` |
+| `param = "order"` | 多参数路由里 `Found` 取主键的路径参数名，可省略，见[路由模型绑定](#路由模型绑定) |
 
-宏放在 `#[derive(DeriveEntityModel)]` 之前，生成 `tenant::TenantScoped` 实现与下表的同名固有方法，不注入字段也不生成 `ActiveModelBehavior`。它可以与 `#[audit]`、`#[lock_version]` 叠加，先后不限。`#[sea_orm(model_ex)]` 实体编译失败：它生成的 loader 直接调用 `Entity::find()`，不带租户条件。
+宏放在 `#[derive(DeriveEntityModel)]` 之前，生成 `tenant::TenantScoped` 实现、只取当前租户行的 `RouteBinding` 与下表的同名固有方法，不注入字段也不生成 `ActiveModelBehavior`。它可以与 `#[audit]`、`#[lock_version]` 叠加，先后不限。`#[sea_orm(model_ex)]` 实体编译失败：它生成的 loader 直接调用 `Entity::find()`，不带租户条件。
 
 ### 租户从哪里来
 
@@ -645,9 +705,12 @@ async fn every_tenant(db: &DatabaseConnection) -> Result<Vec<Model>, DbErr> {
 
 | 传入 | 租户 | 场合 |
 |---|---|---|
-| `&ctx`（`AppCtx`） | 路由 primary guard 身份的 `Identity::tenant()` | HTTP 与 WebSocket handler |
+| `&ctx`（`AppCtx`） | 路由 primary guard 身份的 `Identity::tenant()` | HTTP handler |
 | `&tenant`（`CurrentTenant` extractor） | 同上，在提取阶段就失败 | handler 参数 |
-| `&TenantId::trusted(value)?` | 调用方给出的值 | Task、Cron、运维命令这类没有请求身份的代码，`value` 必须来自服务端自己保存的数据 |
+| `&ws`（`Ws`） | 升级时认证出的身份（与 `ws.identity()` 相同）的租户，不复查登出与撤销 | WebSocket handler |
+| `&ctx`（`ChannelCtx`） | 申请订阅的连接或请求的身份的租户 | `App::channel` 的频道规则 |
+| `&self.who`（`TaskIdentity`） | Task payload 里发起方身份的租户 | 由 handler 用 `identity.for_task()` 交来身份的 Task |
+| `&TenantId::trusted(value)?` | 调用方给出的值 | Cron、运维命令这类没有任何身份的代码，`value` 必须来自服务端自己保存的数据 |
 
 取不到租户时在发出任何语句之前失败：没有身份 401 `unauthorized`，认证存储不可用 503 `authentication_unavailable`，身份不属于任何租户 403 `tenant_required`。身份的租户是字符串，按租户列类型转换，并且只认规范写法：`i64` 列接受 `7`，不接受 `007` 与 `+7`；`Uuid` 列只接受小写带连字符的写法；其余写法同样是 403 `tenant_required` 并写一条 `warn`。authz 与 Search 按字符串隔离租户，`007` 与 `7` 在那里是两个租户，这里不能把它们合并到同一个列值上。
 

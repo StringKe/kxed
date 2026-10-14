@@ -1,19 +1,7 @@
-use crate::{column, entity, path, tenant};
+use crate::{column, entity, path};
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::ItemStruct;
-
-pub(crate) fn lock_version(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
-    let mut model: ItemStruct = syn::parse2(item)?;
-    let scoped = entity::take_sibling(&mut model, "tenant")?;
-    let tenant = scoped.map(|args| tenant::impls(args, &model)).transpose()?;
-    let lock = impls(attr, &model, tenant.is_some())?;
-    Ok(quote! {
-        #model
-        #tenant
-        #lock
-    })
-}
 
 /// `update_checked` 是固有方法：`#[tenant]` 实体上它的第一个参数是租户来源，漏传时与 `insert`、`update` 一样编译失败。
 pub(crate) fn impls(

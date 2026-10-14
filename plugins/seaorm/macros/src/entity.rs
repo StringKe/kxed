@@ -29,7 +29,7 @@ pub(crate) fn require_entity_model(model: &ItemStruct, name: &str) -> syn::Resul
     ))
 }
 
-/// `#[tenant]` 与 `#[lock_version]` 先展开的一个取走另一个一起展开：后展开的看不到前者，无法决定 `update_checked` 带不带租户参数。
+/// 取走同一实体上的 `#[name(..)]` 并返回它的参数，见 `stack::expand`。
 pub(crate) fn take_sibling(model: &mut ItemStruct, name: &str) -> syn::Result<Option<TokenStream>> {
     let named = |attr: &Attribute| {
         attr.path()
@@ -45,7 +45,7 @@ pub(crate) fn take_sibling(model: &mut ItemStruct, name: &str) -> syn::Result<Op
         Meta::List(list) => Ok(Some(list.tokens)),
         Meta::NameValue(pair) => Err(syn::Error::new_spanned(
             pair,
-            format!("#[{name}] takes `(column = \"..\")` arguments"),
+            format!("#[{name}] takes its arguments in parentheses: #[{name}(..)]"),
         )),
     }
 }

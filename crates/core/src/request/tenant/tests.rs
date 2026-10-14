@@ -119,6 +119,16 @@ fn every_tenant_source_agrees_with_the_extractor() {
     );
     let trusted = TenantId::trusted("batch").unwrap();
     assert_eq!(trusted.tenant_id().unwrap(), trusted);
+    let channel = ChannelCtx::new(AppCtx::with_request(signed_in(Some("acme"))), "orders.1");
+    assert_eq!(channel.tenant_id().unwrap().as_str(), "acme");
+    let user = Identity::new(GuardName::new("user").unwrap(), "7", "test").unwrap();
+    let who = user.clone().with_tenant("acme").unwrap().for_task();
+    assert_eq!(who.tenant_id().unwrap().as_str(), "acme");
+    let error = user.for_task().tenant_id().unwrap_err();
+    assert_eq!(
+        outcome(&error),
+        (StatusCode::FORBIDDEN, Some(TENANT_REQUIRED))
+    );
 }
 
 fn app() -> Router {

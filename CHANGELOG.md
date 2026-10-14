@@ -280,13 +280,14 @@
 - Task 提交处的唯一键改为 `.unique(key)`（挡到结束）与 `.unique_until_started(key)`（挡到开始执行），双参数的 `.unique(key, UniquePolicy)` 删除；声明处新增 `#[task(unique = "..", unique_until = "started")]`，`TaskSpec` 新增带缺省值的常量 `UNIQUE_POLICY`。见 [task-unique-method](docs/UPGRADING.md#task-unique-method)。
 - `Router::api` 收到跨路径的 `routes!`（一次 `routes!` 里的 handler 写在不同路径上）时启动报错，原来把全部 handler 挂到每条路径上，多出未文档化的方法。见 [openapi-routes-one-path](docs/UPGRADING.md#openapi-routes-one-path)。
 - webhook 签名格式只由 `WebhookSource::SCHEME` 声明：配置键 `webhooks.<name>.scheme` 删除，写了时以未知字段失败，500 `webhook_scheme_mismatch` 随之删除；新增 `App::webhook::<S>()`，登记的来源缺 `secret`、解不开或 `kxed` 格式没有 `app.key` 时 `config check` 与启动报同一条错误；`WebhookScheme` 进 prelude，`Webhook::configured::<S>(&config)` 与 `WebhookConfigError` 公开。`Cache::once` 改为先写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记、成功后才保留 `replay_window()`，处理途中进程崩溃后重投不再被当成重放丢掉整个 `replay_window()`。见 [webhook-scheme-registration](docs/UPGRADING.md#webhook-scheme-registration)。
+- `Found<E>` 在多参数路由上按 `RouteBinding::PARAM`（宏实体写 `#[tenant(param = "..")]` 或 `#[audit(param = "..")]`）取参数，没有指明时 500 `invalid_path`，原来固定取最后一个参数；`#[audit]` 实体由宏实现 `RouteBinding`，`Found` 对软删除行 404，取软删除行改用新增的 `FoundWithTrashed<E>`，手写的 `impl RouteBinding` 与宏冲突。见 [found-binding](docs/UPGRADING.md#found-binding)。
 
 ### 新增
 
 - kxed-plugin-auth 新增 `PasswordVerifier::verify_and_upgrade`：登录时密码正确而存储哈希的 m、t、p 与 `auth.password.hash_*` 不同，返回 `PasswordCheck::Rehashed(new_hash)` 供应用以旧哈希为条件写回。见 [登录时升级哈希](plugins/auth/README.md#登录时升级哈希)。
 - kxed-plugin-auth 新增密码确认：`ctx.recent_auth()?.confirm(&identity)` 签发绑定当前登录的确认 token，路由 layer `require_recent_auth(max_age)` 要求请求头 `x-password-confirmation` 带着 `max_age` 内的确认，否则 403 `reauthentication_required`。见 [确认密码](plugins/auth/README.md#确认密码)。
 - kxed-plugin-auth 新增 JSON 应用的 TOTP 管理：`ctx.totp_setup()?` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes`，待确认密钥放在签名的 setup token 里，确认与登录第二步共用每账户的 `SECOND_FACTOR_QUOTA` 计数；持久化由应用实现 `TotpAccounts`。见 [JSON 应用的 TOTP 管理](plugins/auth/README.md#json-应用的-totp-管理)。
-- kxed-plugin-seaorm 新增路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路由最后一个路径参数作主键取一行，查不到 404 `not_found`，解析失败 400 `invalid_path`；普通实体写 `impl RouteBinding for Entity {}` 开启，`#[tenant]` 实体由宏实现并只取当前租户的行。见 [SeaORM plugin 的路由模型绑定](plugins/seaorm/README.md#路由模型绑定)。
+- kxed-plugin-seaorm 新增路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行（多参数路由按 `RouteBinding::PARAM` 取），查不到 404 `not_found`，解析失败 400 `invalid_path`；普通实体写 `impl RouteBinding for Entity {}` 开启，`#[tenant]` 实体由宏实现并只取当前租户的行，`#[audit]` 实体由宏实现并排除软删除行，`FoundWithTrashed<E>` 连软删除行一起取。见 [SeaORM plugin 的路由模型绑定](plugins/seaorm/README.md#路由模型绑定)。
 - `App::health_check(name, check)` 把应用自己的依赖探测接进 `/readyz`：全图 Active 后按 `health_checks.interval`（缺省 10s）运行，单次受 `health_checks.timeout`（缺省 5s）约束，`Err`、超时与 panic 都算失败，连续 `health_checks.failure_threshold`（缺省 3）次后 `/readyz` 503 并列出 `reason: health check <name>`，一次成功恢复；只摘流量，不关闭 admission。见 [就绪检查](docs/guide/08-config.md#就绪检查)。
 - kxed-plugin-object-store 新增本机目录后端：写了 `object_store.local.root` 时 `ObjectStorePlugin::new()` 把对象存到这个目录（不存在时创建，写入 fsync），不读 `object_store.s3`，两段同时配置时预检与启动都失败；它是进程内数据面 `object_store`，集群里要经 `fabric.allow_process_local` 承认。`ObjectStores` 新增 `exists`、`list(prefix, limit)` 与 `download(path, filename)`，后者分段流式下发并带 `Content-Disposition: attachment`、`nosniff` 与 `application/octet-stream`。见 [object-store README](plugins/object-store/README.md#本机目录与内存存储)。
 - `Identity::for_task()` 返回可序列化的 `TaskIdentity`，作为 Task 字段由发起方传进 Task，再交给 `ctx.authorize_as`；序列化只带 guard、subject、tenant、scheme 与 metadata，认证会话与到期时刻不写出，反序列化按身份的长度与数量上限校验。
@@ -552,6 +553,7 @@
 - notify 死信保留期 `notify.dead_letter_retention`（缺省 7d，`1m..=365d`），服务进程的 relay 每分钟分批删除到期死信；破坏性命令 `notify dead purge <id>... | --all [--channel]`；`NotifyStore::{purge_dead_letters, prune_dead_letters}` 与 `MAX_PURGE_IDS`。见 [Notify README](plugins/notify/README.md#命令)。
 - `#[tenant]` 不写 `column` 时取 `tenant_id` 列，`#[kxed::tenant]` 即可声明常见的租户列。
 - `kxed::testing::TestRequest` 新增 `with_basic_auth`、`query`、`form`，与出站 `HttpRequest` 同名同参。
+- `Ws`、`ChannelCtx` 与 `TaskIdentity` 实现 `TenantSource`，WebSocket handler、频道规则与带发起方身份的 Task 直接把自己传给 `#[tenant]` 实体的读写；`TenantSource` 缺失时的编译错误改为 `` `X` is not a tenant source ``，并提示先传租户。见 [SeaORM plugin 的租户从哪里来](plugins/seaorm/README.md#租户从哪里来)。
 
 ### 变更
 

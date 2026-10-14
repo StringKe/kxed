@@ -503,7 +503,7 @@ work task 正常完成不是 health failure，panic 或 infrastructure `Err` 是
 | `openapi` | `OpenApiPlugin::new()` | `openapi` | 把经 `Router::api(routes!(..))` 登记的路由生成 OpenAPI 3.1 文档挂在 `openapi.path`，`openapi.docs_path` 设了才挂 API 参考页；`with_document` 并入 `#[derive(utoipa::OpenApi)]` 的安全方案、标签与其余路径；`AppErr` 总在 components 里，见 [openapi README](../plugins/openapi/README.md) |
 | `notify` | `NotifyPlugin::new()` | `notify` | 依赖 `SeaOrmPlugin`：`Notification` 类型按 `via` 选站内信、在线推送或两者，`ctx.notify(&to, n)` 发送，`.within(&txn)` 随业务事务落库；站内信经 `ctx.notifications(&to)` 分页、计未读、标已读；在线推送经 outbox relay 按租约投递，失败退避后进死信，另有 `notify status` 与 `notify dead` 命令，见 [notify README](../plugins/notify/README.md) |
 | `i18n` | `I18nPlugin::new()` | `i18n` | 加载 `i18n.dir` 下的 Fluent 目录，handler 参数 `RequestLocale` 按 `kxed_locale` cookie 与 `Accept-Language` 协商语言并取文案，账户偏好经 `prefer` 加入，`switch_cookie` 写语言 cookie；`i18n.dir`、`i18n.default_locale`、`i18n.supported` 集群内必须一致，见 [i18n README](../plugins/i18n/README.md) |
-| `seaorm-postgres/mysql/sqlite`、`seaorm-migration` | `SeaOrmPlugin` | `database` | 有界 URL、SeaORM connection pool、startup/periodic health probe、timeout 和 close；`DatabaseConfig::connect()` 让应用在注册 plugin 前按同一配置建池；`seaorm-migration` 再导出 `sea_orm_migration`，并提供 `SeaOrmPlugin::migrate::<Migrator>(lock)` 在发布连接前串行迁移；handler 参数 `Found<E>` 按路由最后一个路径参数取一行，查不到 404，实体须实现 `RouteBinding`（`#[tenant]` 实体由宏实现并带租户条件） |
+| `seaorm-postgres/mysql/sqlite`、`seaorm-migration` | `SeaOrmPlugin` | `database` | 有界 URL、SeaORM connection pool、startup/periodic health probe、timeout 和 close；`DatabaseConfig::connect()` 让应用在注册 plugin 前按同一配置建池；`seaorm-migration` 再导出 `sea_orm_migration`，并提供 `SeaOrmPlugin::migrate::<Migrator>(lock)` 在发布连接前串行迁移；handler 参数 `Found<E>` 按路径参数取一行，查不到 404，多参数路由按 `RouteBinding::PARAM` 取参数、没有指明时 500 `invalid_path`；实体须实现 `RouteBinding`（`#[tenant]` 实体由宏实现并带租户条件，`#[audit]` 实体由宏实现并排除软删除行，`FoundWithTrashed<E>` 连软删除行一起取）；绑定不做授权，也不按父资源约束 |
 | `search` | `SearchPlugin` | `search` | 依赖 `SeaOrmPlugin`，提供 `Search` 句柄：必填 scope 的检索与回表、分组聚合与 UTC 时间分桶、只读原生 SQL、带版本的索引写入；外部引擎与分析库不可达不影响 readiness |
 
 handler 会直接 `?` 的官方 plugin 错误都实现 `CallFailure` 与到 `AppErr` 的转换，规则与第 12 节一致：可重试的一律 503（`NotExecuted`，`CallRetry` 会重发），确定结论用固定状态码（`Settled`）。
@@ -747,8 +747,8 @@ prelude 与 `kxed::http::extract` 的 `Json<T>`、`Form<T>`、`Query<T>`、`Path
 | JSON 语法错误或与 `T` 的字段不符 | 400 | `invalid_json` |
 | 表单无法反序列化为 `T` | 400 | `invalid_form` |
 | 查询串无法反序列化为 `T` | 400 | `invalid_query` |
-| 路径参数无法反序列化为 `T` | 400 | `invalid_path` |
-| 路由模板与 `Path<T>` 的参数个数不符，或 `T` 不是可按路径解析的类型 | 500，响应体与其余 500 一样固定为 `internal error`，axum 原文只写 error 日志 | `invalid_path` |
+| 路径参数无法反序列化为 `T`，或 `Found<E>` 的参数不能解析成主键类型 | 400 | `invalid_path` |
+| 路由模板与 `Path<T>` 的参数个数不符，`T` 不是可按路径解析的类型，或 `Found<E>` 在多参数路由上没有用 `RouteBinding::PARAM` 指明参数、指明的参数不在模板里 | 500，响应体与其余 500 一样固定为 `internal error`，axum 原文只写 error 日志 | `invalid_path` |
 | `Multipart`（feature `multipart`）缺 boundary、`Content-Type` 不是 `multipart/form-data`，或 `next_field`、`chunk` 读到格式错误（`MultipartError` 经 `?`） | 400 | `invalid_multipart` |
 | 读请求体失败：超过请求体上限（含 `MultipartError` 经 `?`） | 413 | `invalid_body` |
 | 读请求体的其他失败，如客户端中途断连（含 `MultipartError` 经 `?`） | 400 | `invalid_body` |

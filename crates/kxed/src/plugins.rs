@@ -295,8 +295,8 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, tenant, AppCtxDatabase,
         DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause, Found,
-        PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders, SlowStatementLevel,
-        SqlDialect, SqliteJournalMode,
+        FoundWithTrashed, PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders,
+        SlowStatementLevel, SqlDialect, SqliteJournalMode,
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

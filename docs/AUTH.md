@@ -95,11 +95,11 @@ let plugin = AuthPlugin::new()
 
 ### 租户
 
-`Identity::tenant()` 是认证方写进身份的租户。handler 参数写 `CurrentTenant` 取 primary guard 身份的租户：没有身份 401 `unauthorized`，认证存储不可用 503，身份没有租户 403 `tenant_required`。`TenantSource` 是同一判定的 trait，`AppCtx`、`CurrentTenant` 与 `TenantId` 都实现它。
+`Identity::tenant()` 是认证方写进身份的租户。handler 参数写 `CurrentTenant` 取 primary guard 身份的租户：没有身份 401 `unauthorized`，认证存储不可用 503，身份没有租户 403 `tenant_required`。`TenantSource` 是同一判定的 trait，`AppCtx`、`CurrentTenant`、`RequestContext`、`ChannelCtx` 与 `TenantId` 都实现它；`Ws` 取升级时认证出的身份（与 `ws.identity()` 相同，不复查登出与撤销），`TaskIdentity` 取 payload 里发起方身份的租户，身份没有租户时同样 403 `tenant_required`。
 
 路径里带租户的路由组加 `tenant_route("tenant")`：`group("/tenants/{tenant}", |tenant| { tenant.layer(tenant_route("tenant")) .. })`。路径参数解码后与身份的租户按字节比较，不一致时 403 `tenant_mismatch`，在 handler 与请求体解析之前拒绝；模板里没有这个参数时回 500 `invalid_tenant_route`，不放行。它与 `require_role` 一样是 route layer，未匹配的请求不经过它。
 
-`TenantId` 没有 `From<&str>`，路径、查询串与请求体里的值不能直接当作租户。Task、Cron 与运维命令没有请求身份，用 `TenantId::trusted(value)?` 显式构造，`value` 取服务端保存的数据。按租户读写数据库的写法见 [SeaORM plugin](../plugins/seaorm/README.md#多租户作用域)。
+`TenantId` 没有 `From<&str>`，路径、查询串与请求体里的值不能直接当作租户。Task 没有请求身份：payload 带 `TaskIdentity` 字段时直接传 `&self.who`；Cron 与运维命令没有任何身份，用 `TenantId::trusted(value)?` 显式构造，`value` 取服务端保存的数据。按租户读写数据库的写法见 [SeaORM plugin](../plugins/seaorm/README.md#多租户作用域)。
 
 ## 角色与权限
 

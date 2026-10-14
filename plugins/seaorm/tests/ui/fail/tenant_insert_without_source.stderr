@@ -1,0 +1,40 @@
+error[E0277]: `DatabaseConnection` is not a tenant source
+  --> tests/ui/fail/tenant_insert_without_source.rs:18:26
+   |
+18 |     let _ = model.insert(db);
+   |                   ------ ^^ pass the tenant first, e.g. `&ctx`
+   |                   |
+   |                   required by a bound introduced by this call
+   |
+   = help: the trait `TenantSource` is not implemented for `DatabaseConnection`
+   = note: entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &*db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)?`
+   = help: the following other types implement trait `TenantSource`:
+             CurrentTenant
+             TenantId
+             kxed_core::request::context::RequestContext
+             kxed_core::request::identity::wire::TaskIdentity
+             kxed_core::transport::ws::Ws
+             kxed_core::transport::ws::channel::ChannelCtx
+note: required by a bound in `ActiveModel::insert`
+  --> tests/ui/fail/tenant_insert_without_source.rs:3:1
+   |
+ 3 | #[kxed_plugin_seaorm::tenant]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `ActiveModel::insert`
+   = note: this error originates in the attribute macro `kxed_plugin_seaorm::tenant` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0061]: this method takes 2 arguments but 1 argument was supplied
+  --> tests/ui/fail/tenant_insert_without_source.rs:18:19
+   |
+18 |     let _ = model.insert(db);
+   |                   ^^^^^^---- argument #2 of type `&_` is missing
+   |
+note: method defined here
+  --> tests/ui/fail/tenant_insert_without_source.rs:3:1
+   |
+ 3 | #[kxed_plugin_seaorm::tenant]
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = note: this error originates in the attribute macro `kxed_plugin_seaorm::tenant` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: provide the argument
+   |
+18 |     let _ = model.insert(db, /* db */);
+   |                            ++++++++++

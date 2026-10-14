@@ -58,5 +58,7 @@ scenarios!(
     shadows::entity_builders_take_the_tenant,
     shadows::stale_lock_versions_are_refused,
     found::found_binds_only_rows_of_the_current_tenant,
-    found::found_binds_plain_entities_by_the_last_path_parameter,
+    found::found_refuses_to_guess_among_several_path_parameters,
+    found::found_binds_each_entity_by_its_declared_parameter,
+    found::found_skips_soft_deleted_rows_of_audited_entities,
 );

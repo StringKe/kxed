@@ -1,22 +1,20 @@
-error[E0277]: the trait bound `DatabaseConnection: TenantSource` is not satisfied
+error[E0277]: `DatabaseConnection` is not a tenant source
   --> tests/ui/fail/tenant_update_checked_without_source.rs:20:34
    |
 20 |     let _ = model.update_checked(db);
-   |                   -------------- ^^ the trait `TenantSource` is not implemented for `DatabaseConnection`
+   |                   -------------- ^^ pass the tenant first, e.g. `&ctx`
    |                   |
    |                   required by a bound introduced by this call
    |
-help: the following other types implement trait `TenantSource`
-  --> $WORKSPACE/crates/core/src/request/tenant/mod.rs
-   |
-   | impl TenantSource for TenantId {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `TenantId`
-...
-   | impl TenantSource for CurrentTenant {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `CurrentTenant`
-...
-   | impl TenantSource for RequestContext {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `kxed_core::request::context::RequestContext`
+   = help: the trait `TenantSource` is not implemented for `DatabaseConnection`
+   = note: entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &*db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)?`
+   = help: the following other types implement trait `TenantSource`:
+             CurrentTenant
+             TenantId
+             kxed_core::request::context::RequestContext
+             kxed_core::request::identity::wire::TaskIdentity
+             kxed_core::transport::ws::Ws
+             kxed_core::transport::ws::channel::ChannelCtx
 note: required by a bound in `ActiveModel::update_checked`
   --> tests/ui/fail/tenant_update_checked_without_source.rs:3:1
    |

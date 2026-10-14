@@ -1,25 +1,13 @@
-use crate::{column, entity, lock, path};
-use proc_macro2::TokenStream;
+use crate::binding::Part;
+use crate::{column, entity, path};
+use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::punctuated::Punctuated;
-use syn::{Attribute, ItemStruct, Meta, Token};
+use syn::{Attribute, ItemStruct, LitStr, Meta, Token};
 
-pub(crate) fn tenant(attr: TokenStream, item: TokenStream) -> syn::Result<TokenStream> {
-    let mut model: ItemStruct = syn::parse2(item)?;
-    let versioned = entity::take_sibling(&mut model, "lock_version")?;
-    let tenant = impls(attr, &model)?;
-    let lock = versioned
-        .map(|args| lock::impls(args, &model, true))
-        .transpose()?;
-    Ok(quote! {
-        #model
-        #tenant
-        #lock
-    })
-}
-
-pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<TokenStream> {
-    let column = column::argument(attr, "tenant", "tenant_id")?;
+pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<Part> {
+    let [column, param] = column::strings(attr, "tenant", ["column", "param"])?;
+    let column = column.unwrap_or_else(|| LitStr::new("tenant_id", Span::call_site()));
     entity::require_entity_model(model, "tenant")?;
     if let Some(attr) = model.attrs.iter().find(|attr| model_ex(attr)) {
         return Err(syn::Error::new_spanned(
@@ -43,25 +31,15 @@ pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<TokenS
     };
     let variant = column::variant(&column);
     let shadows = shadows(&tenant);
-    let p = quote!(#tenant::__private);
-    Ok(quote! {
+    let tokens = quote! {
         impl #tenant::TenantScoped for Entity {
             const TENANT: Column = Column::#variant;
             const KEY: #tenant::TenantKey = #key;
         }
 
-        /// `Found<Entity>` 只取当前租户的行；手写这个 impl 与本实现冲突，编译不过。
-        impl #p::RouteBinding for Entity {
-            fn binding_query(
-                ctx: &#p::AppCtx,
-                id: <PrimaryKey as #p::sea_orm::PrimaryKeyTrait>::ValueType,
-            ) -> ::core::result::Result<#p::sea_orm::Select<Entity>, #p::AppErr> {
-                #p::find_by_id::<Entity>(ctx, id)
-            }
-        }
-
         #shadows
-    })
+    };
+    Ok(Part { tokens, param })
 }
 
 /// 与 `EntityTrait`、`ActiveModelTrait`、`ModelTrait` 同名的固有方法，第一个参数是租户来源：固有方法优先于 trait 方法解析，

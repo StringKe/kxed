@@ -5,24 +5,36 @@ use syn::{Field, Fields, Ident, ItemStruct, LitStr, Type};
 
 /// 解析 `#[name(column = "..")]`，不写时取 `default`。
 pub(crate) fn argument(attr: TokenStream, name: &str, default: &str) -> syn::Result<LitStr> {
-    let mut column = None;
+    let [column] = strings(attr, name, ["column"])?;
+    Ok(column.unwrap_or_else(|| LitStr::new(default, Span::call_site())))
+}
+
+/// 解析只含字符串值的 `#[name(key = "..")]`，结果与 `keys` 同序。
+pub(crate) fn strings<const N: usize>(
+    attr: TokenStream,
+    name: &str,
+    keys: [&str; N],
+) -> syn::Result<[Option<LitStr>; N]> {
+    let mut values: [Option<LitStr>; N] = std::array::from_fn(|_| None);
     let parser = syn::meta::parser(|meta| {
-        if !meta.path.is_ident("column") {
+        let Some(index) = keys.iter().position(|key| meta.path.is_ident(key)) else {
             let argument = meta.path.to_token_stream().to_string().replace(' ', "");
             return Err(meta.error(format!(
-                "unsupported #[{name}] argument `{argument}`; expected column"
+                "unsupported #[{name}] argument `{argument}`; expected {}",
+                keys.join(" or ")
             )));
-        }
-        if column.is_some() {
+        };
+        let key = keys[index];
+        if values[index].is_some() {
             return Err(meta.error(format!(
-                "duplicate #[{name}] argument `column`; keep a single `column = ..`"
+                "duplicate #[{name}] argument `{key}`; keep a single `{key} = ..`"
             )));
         }
-        column = Some(meta.value()?.parse::<LitStr>()?);
+        values[index] = Some(meta.value()?.parse::<LitStr>()?);
         Ok(())
     });
     parser.parse2(attr)?;
-    Ok(column.unwrap_or_else(|| LitStr::new(default, Span::call_site())))
+    Ok(values)
 }
 
 pub(crate) fn field<'a>(

@@ -1,4 +1,5 @@
 use kxed_plugin_seaorm::audit::{DateTimeUtc, Uuid};
+use kxed_plugin_seaorm::RouteBinding;
 
 mod account {
     use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
@@ -86,6 +87,26 @@ mod revision {
     }
 }
 
+/// 三个宏叠加、`#[audit]` 写在最上面：仍只生成一份 `RouteBinding`，`param` 写在 `#[tenant]` 上。
+mod entry {
+    use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+
+    #[kxed_plugin_seaorm::audit]
+    #[kxed_plugin_seaorm::lock_version]
+    #[kxed_plugin_seaorm::tenant(param = "entry")]
+    #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
+    #[sea_orm(table_name = "entries")]
+    pub struct Model {
+        #[sea_orm(primary_key)]
+        pub id: i64,
+        pub tenant_id: String,
+        pub lock_version: i64,
+    }
+
+    #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+    pub enum Relation {}
+}
+
 macro_rules! audit_fields {
     ($name:ident, $model:ty, $id:ty) => {
         fn $name(
@@ -113,4 +134,6 @@ audit_fields!(note_fields, note::Model, String);
 #[test]
 fn compiles_and_runs() {
     let _ = (account_fields, ticket_fields, note_fields);
+    assert_eq!(<entry::Entity as RouteBinding>::PARAM, Some("entry"));
+    assert_eq!(<account::Entity as RouteBinding>::PARAM, None);
 }

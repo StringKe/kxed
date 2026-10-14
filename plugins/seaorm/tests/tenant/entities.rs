@@ -62,11 +62,11 @@ pub mod invoice {
     }
 }
 
-/// `#[tenant]` 与 `#[audit]` 叠加：写入同时盖租户与审计章，删除走软删除。
+/// `#[tenant]` 与 `#[audit]` 叠加：写入同时盖租户与审计章，删除走软删除，`Found` 取 `{ledger}` 参数。
 pub mod ledger {
     use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*, ActiveValue::Set};
 
-    #[kxed_plugin_seaorm::tenant(column = "tenant_id")]
+    #[kxed_plugin_seaorm::tenant(column = "tenant_id", param = "ledger")]
     #[kxed_plugin_seaorm::audit]
     #[derive(Clone, Debug, PartialEq, DeriveEntityModel)]
     #[sea_orm(table_name = "kxed_tenant_ledgers")]

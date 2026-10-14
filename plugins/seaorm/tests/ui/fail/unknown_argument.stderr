@@ -1,4 +1,4 @@
-error: unsupported #[audit] argument `soft_delete`; expected id or behavior
+error: unsupported #[audit] argument `soft_delete`; expected id, behavior or param
  --> tests/ui/fail/unknown_argument.rs:1:29
   |
 1 | #[kxed_plugin_seaorm::audit(soft_delete = false)]

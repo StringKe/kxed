@@ -1,27 +1,45 @@
-//! 路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径里最后一个参数作主键取一行，查不到 404。
+//! 路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行，查不到 404。
 
+use crate::audit::Audited;
 use crate::AppCtxDatabase;
 use axum::extract::{FromRequestParts, RawPathParams};
 use axum::http::request::Parts;
 use kxed_core::{AppCtx, AppErr, StatusCode};
-use sea_orm::{EntityTrait, PrimaryKeyTrait, Select};
+use sea_orm::{ColumnTrait, EntityTrait, PrimaryKeyTrait, QueryFilter, Select};
+use std::any::type_name;
 use std::str::FromStr;
 
 type Key<E> = <<E as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::ValueType;
+type BindingQuery<E> = fn(&AppCtx, Key<E>) -> Result<Select<E>, AppErr>;
 
-/// 允许经 [`Found`] 按主键绑定的实体。普通实体写 `impl RouteBinding for Entity {}` 开启；`#[tenant]` 实体由宏实现，
-/// 查询带当前租户条件，别的租户的主键与不存在一样是 404；手写会与宏的实现冲突，编译不过，绕不开租户条件。
-/// 软删除的行照样取到，与 `find_by_id` 相同；要按 404 处理时覆写 [`RouteBinding::binding_query`] 加上过滤条件。
+/// 允许经 [`Found`] 按主键绑定的实体。普通实体写 `impl RouteBinding for Entity {}` 开启；`#[tenant]` 与 `#[audit]` 实体由宏实现，
+/// 手写会冲突、编译不过：租户实体只取当前租户的行，审计实体排除软删除行，要取到软删除行改用 [`FoundWithTrashed`]。
+/// 绑定不做授权，也不按父资源约束：`/teams/{team}/notes/{note}` 要在 [`RouteBinding::binding_query`] 加父键条件，或取到后 `ctx.authorize`。
 pub trait RouteBinding: EntityTrait {
-    fn binding_query(_ctx: &AppCtx, id: Key<Self>) -> Result<Select<Self>, AppErr> {
+    /// 主键所在的路径参数名。只有一个参数的路由不必声明；多个参数而没有声明时 500 `invalid_path`，不猜取哪一个。
+    /// 宏实现的实体写 `#[tenant(param = "note")]` 或 `#[audit(param = "note")]`。
+    const PARAM: Option<&'static str> = None;
+
+    /// [`Found`] 的查询。
+    fn binding_query(ctx: &AppCtx, id: Key<Self>) -> Result<Select<Self>, AppErr> {
+        Self::binding_query_with_trashed(ctx, id)
+    }
+
+    /// [`FoundWithTrashed`] 的查询，含软删除行。
+    fn binding_query_with_trashed(_ctx: &AppCtx, id: Key<Self>) -> Result<Select<Self>, AppErr> {
         Ok(<Self as EntityTrait>::find_by_id(id))
     }
 }
 
-/// 按路径参数绑定的实体行；路由有多个参数时取最后一个，例如 `/teams/{team}/notes/{note}` 里的 `note`。
-/// 主键解析失败 400 `invalid_path`，行不存在 404 `not_found`，没有安装 `SeaOrmPlugin` 500 `state_missing`，库不可用按 `DbErr` 的分类返回 503。
+/// 按路径参数绑定的实体行，参数的选取见 [`RouteBinding::PARAM`]。
+/// 主键解析失败 400 `invalid_path`，路由与 `PARAM` 对不上 500 `invalid_path`，行不存在 404 `not_found`，
+/// 没有安装 `SeaOrmPlugin` 500 `state_missing`，库不可用按 `DbErr` 的分类返回 503。
 #[derive(Debug)]
 pub struct Found<E: EntityTrait>(pub E::Model);
+
+/// 与 [`Found`] 相同，但 `#[audit]` 实体的软删除行也能取到，用于恢复与查看已删除记录。
+#[derive(Debug)]
+pub struct FoundWithTrashed<E: EntityTrait>(pub E::Model);
 
 impl<S, E> FromRequestParts<S> for Found<E>
 where
@@ -32,35 +50,89 @@ where
     type Rejection = AppErr;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
-        let id = route_key::<E, S>(parts, state).await?;
-        let ctx = AppCtx::from_extensions(&parts.extensions)?;
-        let db = ctx.db()?;
-        let query = E::binding_query(&ctx, id)?;
-        query
-            .one(&*db)
-            .await?
-            .map(Self)
-            .ok_or_else(AppErr::not_found)
+        bind::<E, S>(parts, state, E::binding_query).await.map(Self)
     }
+}
+
+impl<S, E> FromRequestParts<S> for FoundWithTrashed<E>
+where
+    S: Send + Sync,
+    E: RouteBinding + Audited,
+    Key<E>: FromStr + Send,
+{
+    type Rejection = AppErr;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, AppErr> {
+        bind::<E, S>(parts, state, E::binding_query_with_trashed)
+            .await
+            .map(Self)
+    }
+}
+
+/// 宏生成的审计实体 `binding_query` 用它排除软删除行。
+#[doc(hidden)]
+pub fn without_trashed<E: Audited>(query: Select<E>) -> Select<E> {
+    query.filter(E::COLUMNS.deleted_at.is_null())
+}
+
+async fn bind<E, S>(
+    parts: &mut Parts,
+    state: &S,
+    query: BindingQuery<E>,
+) -> Result<E::Model, AppErr>
+where
+    E: RouteBinding,
+    S: Send + Sync,
+    Key<E>: FromStr + Send,
+{
+    let id = route_key::<E, S>(parts, state).await?;
+    let ctx = AppCtx::from_extensions(&parts.extensions)?;
+    let db = ctx.db()?;
+    query(&ctx, id)?
+        .one(&*db)
+        .await?
+        .ok_or_else(AppErr::not_found)
 }
 
 async fn route_key<E, S>(parts: &mut Parts, state: &S) -> Result<Key<E>, AppErr>
 where
-    E: EntityTrait,
+    E: RouteBinding,
     S: Send + Sync,
     Key<E>: FromStr,
 {
     let params = RawPathParams::from_request_parts(parts, state)
         .await
         .map_err(|rejection| path_error(rejection.status(), rejection.body_text()))?;
-    let raw = params
-        .iter()
-        .last()
-        .map(|(_, value)| value)
-        .ok_or_else(|| {
-            AppErr::internal("Found<E> is used on a route without path parameters")
-                .with_code("invalid_path")
-        })?;
+    let raw = match E::PARAM {
+        Some(name) => params
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, value)| value)
+            .ok_or_else(|| {
+                route_error(format!(
+                    "RouteBinding::PARAM of {} names `{name}`, which is not a parameter of this route",
+                    type_name::<E>()
+                ))
+            })?,
+        None => {
+            let mut values = params.iter().map(|(_, value)| value);
+            match (values.next(), values.next()) {
+                (Some(value), None) => value,
+                (None, _) => {
+                    return Err(route_error(format!(
+                        "{} is bound on a route without path parameters",
+                        type_name::<E>()
+                    )))
+                }
+                (Some(_), Some(_)) => {
+                    return Err(route_error(format!(
+                        "{} is bound on a route with several path parameters; name one with `const PARAM` on its RouteBinding, or `param = \"..\"` on #[tenant] or #[audit]",
+                        type_name::<E>()
+                    )))
+                }
+            }
+        }
+    };
     raw.parse().map_err(|_| {
         AppErr::new(
             StatusCode::BAD_REQUEST,
@@ -70,9 +142,14 @@ where
     })
 }
 
+#[track_caller]
+fn route_error(message: String) -> AppErr {
+    AppErr::internal(message).with_code("invalid_path")
+}
+
 fn path_error(status: StatusCode, message: String) -> AppErr {
     if status.is_server_error() {
-        AppErr::internal(message).with_code("invalid_path")
+        route_error(message)
     } else {
         AppErr::new(status, message).with_code("invalid_path")
     }

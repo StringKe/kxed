@@ -4,8 +4,8 @@ mod route;
 
 pub use route::{tenant_route, TenantRoute, TenantRouteService};
 
-use super::{Identity, IdentityError, RequestContext};
-use crate::{AppCtx, AppErr};
+use super::{Identity, IdentityError, RequestContext, TaskIdentity};
+use crate::{AppCtx, AppErr, ChannelCtx, Ws};
 use axum::extract::FromRequestParts;
 use axum::http::{request::Parts, StatusCode};
 use std::fmt::{Debug, Display, Formatter};
@@ -24,7 +24,7 @@ const MAX_TENANT_BYTES: usize = 256;
 pub struct TenantId(Arc<str>);
 
 impl TenantId {
-    /// Task、Cron 与运维命令没有请求身份时使用：`tenant` 必须来自服务端自己保存的数据，例如任务参数里由 handler 写入的租户。
+    /// Cron、运维命令这类没有身份的代码使用（带 [`TaskIdentity`] 的 Task 直接传它）：`tenant` 必须来自服务端自己保存的数据。
     /// 长度规则与 `Identity::with_tenant` 相同。
     pub fn trusted(tenant: impl Into<Arc<str>>) -> Result<Self, IdentityError> {
         let tenant = tenant.into();
@@ -63,6 +63,11 @@ impl Debug for TenantId {
 }
 
 /// 能给出可信租户的上下文；按租户读写数据的 API 都以它为参数，handler 里传 `&ctx` 或 `&tenant`。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a tenant source",
+    label = "pass the tenant first, e.g. `&ctx`",
+    note = "entities with #[tenant] take the tenant before the connection: `Entity::find(&ctx)?`, `model.insert(&ctx, &*db)`; Task code passes its `TaskIdentity` or `&TenantId::trusted(..)?`"
+)]
 pub trait TenantSource {
     /// 没有身份 401 `unauthorized`，认证存储不可用 503，身份不属于任何租户 403 `tenant_required`。
     fn tenant_id(&self) -> Result<TenantId, AppErr>;
@@ -86,10 +91,30 @@ impl TenantSource for RequestContext {
     }
 }
 
-/// 取路由 primary guard 身份的租户；Task、Cron 等没有请求的上下文回 401，改用 [`TenantId::trusted`]。
+/// 取路由 primary guard 身份的租户；Task、Cron 等没有请求的上下文回 401，改用 [`TaskIdentity`] 或 [`TenantId::trusted`]。
 impl TenantSource for AppCtx {
     fn tenant_id(&self) -> Result<TenantId, AppErr> {
         resolve(self.identity(), self.identity_unavailable())
+    }
+}
+
+/// 取升级时认证出的身份（与 `Ws::identity` 相同）的租户，不复查登出与撤销。
+impl TenantSource for Ws {
+    fn tenant_id(&self) -> Result<TenantId, AppErr> {
+        resolve(self.identity(), self.identity_unavailable())
+    }
+}
+
+impl TenantSource for ChannelCtx {
+    fn tenant_id(&self) -> Result<TenantId, AppErr> {
+        AsRef::<AppCtx>::as_ref(self).tenant_id()
+    }
+}
+
+/// Task payload 里发起方身份的租户：身份不属于任何租户时 403 `tenant_required`。
+impl TenantSource for TaskIdentity {
+    fn tenant_id(&self) -> Result<TenantId, AppErr> {
+        TenantId::from_identity(self).ok_or_else(tenant_required)
     }
 }
 

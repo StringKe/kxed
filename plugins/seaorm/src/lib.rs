@@ -41,7 +41,7 @@ pub use cause::ErrorCause;
 pub use config::{DatabaseConfig, NamedConnection, SlowStatementLevel, SqliteJournalMode};
 pub use ctx::AppCtxDatabase;
 pub use dialect::dialect;
-pub use found::{Found, RouteBinding};
+pub use found::{Found, FoundWithTrashed, RouteBinding};
 pub use kxed_core::audit::SqlDialect;
 pub use kxed_plugin_seaorm_macros::audit;
 pub use kxed_plugin_seaorm_macros::lock_version;
