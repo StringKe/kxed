@@ -1,4 +1,5 @@
-//! 建表与管理面的写入：建租户与建账户；成员管理在 `members`，账户查询与停用在 `roster`，TOTP 的迁入与清除在 `enroll`。
+//! 建表与管理面的写入：建租户与建账户；成员管理在 `members`，账户查询与停用在 `roster`，TOTP 的迁入与清除在 `enroll`，
+//! 换密钥后的重新加密在 `rekey`。
 //! 登录页之外的账户来源（初始化、从旧系统迁移、后台开户）都经管理面写入，密码哈希与密钥加密和登录路径用同一套实现。
 
 use super::password::MIN_PASSWORD_CHARS;
@@ -6,7 +7,7 @@ use super::tables::{login_limit, membership, recovery_code, tenant, user};
 use super::{new_stamp, unavailable, SeaOrmAccountService};
 use crate::account::{
     valid_account_name, valid_tenant_id, AccountAdmin, AccountError, AccountRecord, AccountTenant,
-    NewAccount,
+    NewAccount, TotpRekey,
 };
 use sea_orm::sea_query::Table;
 use sea_orm::{
@@ -187,5 +188,9 @@ impl AccountAdmin for SeaOrmAccountService {
 
     async fn reset_totp(&self, user: i64) -> Result<(), AccountError> {
         Self::reset_totp(self, user).await
+    }
+
+    async fn rekey_totp(&self) -> Result<TotpRekey, AccountError> {
+        Self::rekey_totp(self).await
     }
 }

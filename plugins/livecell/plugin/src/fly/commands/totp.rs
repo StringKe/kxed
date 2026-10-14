@@ -68,3 +68,24 @@ impl Command for TotpReset {
             .into())
     }
 }
+
+/// 只改写密文、不改变任何账户能否登录，可重复执行，所以不是 `destructive`。
+#[derive(Command)]
+#[command(
+    name = "fly totp rekey",
+    plugin = FlyAccountPlugin,
+    about = "Re-encrypt stored TOTP secrets under the current key after a key rotation",
+    long_about = "Run it after every process has restarted with the new app.key (or fly.accounts.totp_key) and still has the old key in app.previous_keys (or fly.accounts.totp_previous_keys). Secrets only an old key could open are re-encrypted under the current key; running it again changes nothing. Once it reports unreadable 0, no stored secret depends on the old key and the old key can be removed. Accounts counted as unreadable could not be opened by any configured key; reset them with fly totp reset."
+)]
+struct TotpRekey;
+
+impl Command for TotpRekey {
+    async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        let accounts = accounts(ctx)?;
+        let report = accounts.require_admin()?.rekey_totp().await?;
+        Ok(Record::new()
+            .field("resealed", report.resealed)
+            .field("unreadable", report.unreadable)
+            .into())
+    }
+}

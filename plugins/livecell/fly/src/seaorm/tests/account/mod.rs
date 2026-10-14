@@ -3,6 +3,7 @@
 
 mod admin;
 mod limits;
+mod rekey;
 mod roster;
 mod totp;
 mod upgrade;
@@ -44,6 +45,7 @@ pub(super) async fn run(db: &DatabaseConnection) {
     roster::a_disabled_account_cannot_sign_in(db).await;
     roster::an_administrator_clears_a_lost_second_factor(db).await;
     roster::a_failed_import_keeps_the_previous_second_factor(db).await;
+    rekey::rekey_moves_old_secrets_to_the_new_key(db).await;
     upgrade::an_older_users_table_gains_the_disabled_column(db).await;
     upgrade::migrations_roll_back_in_reverse_and_apply_again(db).await;
     drop_tables(db).await;

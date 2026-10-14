@@ -4,7 +4,7 @@
 use kxed_core::{AppErr, StatusCode};
 use kxed_livecell_fly::account::{
     valid_account_name, valid_tenant_id, AccountAdminRef, AccountError, AccountRecord,
-    AccountTenant, NewAccount, MAX_ACCOUNT_NAME_CHARS,
+    AccountTenant, NewAccount, TotpRekey, MAX_ACCOUNT_NAME_CHARS,
 };
 
 /// 用户名已被占用时 `AppErr` 的 code，并发开户的调用方据此改为取已有账户。
@@ -131,6 +131,12 @@ impl FlyAdmin<'_> {
     pub async fn reset_totp(&self, user: i64) -> Result<(), AppErr> {
         let reset = self.0.reset_totp(user).await;
         reset.map_err(|error| self.failure(error))
+    }
+
+    /// 轮换 TOTP 加密密钥后把旧密文按当前密钥重新加密，见 `AccountAdmin::rekey_totp`。
+    pub async fn rekey_totp(&self) -> Result<TotpRekey, AppErr> {
+        let rekeyed = self.0.rekey_totp().await;
+        rekeyed.map_err(|error| self.failure(error))
     }
 }
 

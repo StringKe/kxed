@@ -1,4 +1,4 @@
-use super::{AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount};
+use super::{AccountAdmin, AccountError, AccountRecord, AccountTenant, NewAccount, TotpRekey};
 use kxed_livecell_sdui::ComponentFuture;
 
 type AdminFuture<'a, T> = ComponentFuture<'a, Result<T, AccountError>>;
@@ -20,6 +20,7 @@ trait ErasedAccountAdmin: Send + Sync {
     fn role<'a>(&'a self, user: i64, tenant: &'a str) -> AdminFuture<'a, Option<String>>;
     fn import_totp<'a>(&'a self, user: i64, secret: &'a [u8]) -> AdminFuture<'a, ()>;
     fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()>;
+    fn rekey_totp(&self) -> AdminFuture<'_, TotpRekey>;
 }
 
 impl<A: AccountAdmin> ErasedAccountAdmin for A {
@@ -81,6 +82,10 @@ impl<A: AccountAdmin> ErasedAccountAdmin for A {
 
     fn reset_totp(&self, user: i64) -> AdminFuture<'_, ()> {
         Box::pin(AccountAdmin::reset_totp(self, user))
+    }
+
+    fn rekey_totp(&self) -> AdminFuture<'_, TotpRekey> {
+        Box::pin(AccountAdmin::rekey_totp(self))
     }
 }
 
@@ -161,5 +166,9 @@ impl<'a> AccountAdminRef<'a> {
 
     pub async fn reset_totp(&self, user: i64) -> Result<(), AccountError> {
         self.0.reset_totp(user).await
+    }
+
+    pub async fn rekey_totp(&self) -> Result<TotpRekey, AccountError> {
+        self.0.rekey_totp().await
     }
 }

@@ -23,6 +23,15 @@ pub struct AccountRecord {
     pub totp_enabled: bool,
 }
 
+/// [`AccountAdmin::rekey_totp`] 的结果：`unreadable` 为 0 时，库里已没有只靠旧密钥才解得开的密文。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TotpRekey {
+    /// 这次按当前密钥重新加密写回的密钥数。
+    pub resealed: u64,
+    /// 当前与旧密钥都解不开的密钥数，这些账户只能由运维 `fly totp reset` 后重新绑定。
+    pub unreadable: u64,
+}
+
 /// 登录页之外的账户来源（初始化、迁移、后台开户与运维命令）经它写入，实现方把方法写成 `async fn`；
 /// 宿主经 [`super::AccountService::admin`] 取得，不必知道具体 service 类型。
 pub trait AccountAdmin: Send + Sync + 'static {
@@ -121,6 +130,9 @@ pub trait AccountAdmin: Send + Sync + 'static {
     /// 用户丢了验证器与恢复码时由管理员清除第二因素：密钥、待启用状态与恢复码一并清掉并换安全戳，之后只凭密码登录。
     /// 账户不存在返回 `Denied`。
     fn reset_totp(&self, user: i64) -> impl Future<Output = Result<(), AccountError>> + Send;
+
+    /// 轮换 TOTP 加密密钥后，把只有旧密钥解得开的已存密钥按当前密钥重新加密；幂等，可重复执行。
+    fn rekey_totp(&self) -> impl Future<Output = Result<TotpRekey, AccountError>> + Send;
 }
 
 /// 用户名、显示名、租户 id、租户名与成员角色的共同规则：非空、首尾没有空白、不超过 [`MAX_ACCOUNT_NAME_CHARS`] 个字符，不含控制字符与双向控制符。

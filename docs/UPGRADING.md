@@ -25,7 +25,7 @@
 | i18n | [i18n-shared-catalog](#i18n-shared-catalog) |
 | Fabric | [fabric-wire](#fabric-wire)、[fabric-cluster-bind](#fabric-cluster-bind)、[fabric-standalone-key](#fabric-standalone-key)、[node-stat-kind](#node-stat-kind) |
 | Security、认证与对象存储 | [security-auth](#security-auth)、[security-plugin](#security-plugin)、[auth-json-rejections](#auth-json-rejections)、[object-store-errors](#object-store-errors)、[cache-indeterminate-writes](#cache-indeterminate-writes)、[rate-quota-period](#rate-quota-period)、[session-backend-constructor](#session-backend-constructor)、[auth-builder-impl-trait](#auth-builder-impl-trait)、[authz-authorize-result](#authz-authorize-result)、[guard-access-async](#guard-access-async)、[require-identity-async](#require-identity-async)、[auth-store-async](#auth-store-async)、[session-backend-async](#session-backend-async)、[backend-explicit](#backend-explicit)、[session-database-one-way](#session-database-one-way)、[session-key-digest](#session-key-digest)、[auth-token-default-abilities](#auth-token-default-abilities)、[authz-path-methods](#authz-path-methods)、[session-cookie-app-key](#session-cookie-app-key)、[auth-remember-hash](#auth-remember-hash)；已并入 require-identity-async 的 [ws-identity-revalidation](#ws-identity-revalidation)、[identity-revalidation-initiator](#identity-revalidation-initiator)；已并入 session-database-one-way 的 [session-backend-database](#session-backend-database) |
-| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
+| Livecell、SDUI 与 Fly | [fly-resource-async](#fly-resource-async)、[livecell](#livecell)、[sdui-fly](#sdui-fly)、[fly-i18n-config](#fly-i18n-config)、[fly-account-public-paths](#fly-account-public-paths)、[livecell-upload-token](#livecell-upload-token)、[livecell-upload-detected-type](#livecell-upload-detected-type)、[livecell-command-deadline](#livecell-command-deadline)、[fly-livecell-wiring](#fly-livecell-wiring)、[mount-error-non-exhaustive](#mount-error-non-exhaustive)、[notification-renderer-locale](#notification-renderer-locale)、[markdown-footnote-ids](#markdown-footnote-ids)、[panel-access-async](#panel-access-async)、[livecell-page-call](#livecell-page-call)、[fly-account-database](#fly-account-database)、[fly-database-plugin-type](#fly-database-plugin-type)、[async-app-traits](#async-app-traits)、[livecell-navigation-async](#livecell-navigation-async)、[fly-new-account-path](#fly-new-account-path)、[fly-terminal-prompt](#fly-terminal-prompt)、[livecell-forward-command-process](#livecell-forward-command-process)、[account-admin-async](#account-admin-async)、[fly-admin](#fly-admin)、[account-error-variants](#account-error-variants)、[fly-seaorm-entry](#fly-seaorm-entry)、[livecell-one-way](#livecell-one-way)、[fly-totp-app-key](#fly-totp-app-key)、[livecell-upload-token-app-key](#livecell-upload-token-app-key)、[account-admin-rekey-totp](#account-admin-rekey-totp)；已并入 account-admin-async 的 [account-admin-set-password](#account-admin-set-password)、[account-admin-roster](#account-admin-roster)；已并入 fly-admin 的 [fly-member-role](#fly-member-role)、[fly-admin-outcomes](#fly-admin-outcomes)、[fly-admin-name-rules](#fly-admin-name-rules)、[fly-require-admin](#fly-require-admin) |
 
 ## dependency-patches
 
@@ -5746,6 +5746,30 @@ rg -n 'totp_key|TOTP_KEY|TotpKey' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
 ```
 
 已有部署保留 `totp_key` 不变：删掉它会改用派生 key，已保存的 TOTP 密钥解不开。`totp_previous_keys` 要求同时有显式 `totp_key`，所以从显式值切到派生 key 没有无缝路径；确实要切换时，切换后由运维对已绑定 TOTP 的账户执行 `fly totp reset`，用户再登录后重新绑定。新部署只配 `app.key` 即可。
+
+## livecell-upload-token-app-key
+
+引入提交：Unreleased
+
+`livecell.uploads.token_key_base64` 改为可选：不写时从 `app.key` 按用途 `livecell upload token` 派生，随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进新键 `livecell.uploads.previous_token_keys_base64`（只用于校验）。`ObjectStoreUploadSettings` 的 `token_key_base64` 字段类型改为 `Option<SecretString>`，新增 `previous_token_keys_base64: Vec<SecretString>`；`ObjectStoreUploadSettings::token_key()` 改为 `token_key(&AppConfig)`，返回的 `UploadTokenKey` 已带上旧 key。`UploadTokenKey` 新增 `with_previous(&UploadTokenKey)`，`open` 依次尝试当前与旧 key。`token_key_base64` 与 `app.key` 都没配时预检与启动给出同一条错误。
+
+```bash
+rg -n 'token_key_base64|TOKEN_KEY_BASE64|ObjectStoreUploadSettings|\.token_key\(\)' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
+```
+
+已配 `token_key_base64` 的部署不用改：删掉它会改用派生 key，业务记录里已存的上传 token 全部按 404 处理。自己读设置的代码把 `settings.token_key()?` 改为 `settings.token_key(&*repository.config::<kxed::crypto::AppConfig>()?)?`；按字段读 `token_key_base64` 的代码按 `Option` 处理。
+
+## account-admin-rekey-totp
+
+引入提交：Unreleased
+
+`AccountAdmin` 新增必填方法 `rekey_totp() -> Result<TotpRekey, AccountError>`：轮换 TOTP 加密密钥后，把只有旧 key 解得开的已存密钥按当前 key 重新加密，`TotpRekey` 给出 `resealed` 与 `unreadable` 两个计数。`AccountAdminRef` 与 `FlyAdmin` 新增同名方法，运维命令 `fly totp rekey` 调用它。`SeaOrmAccountService` 已实现。
+
+```bash
+rg -n 'impl\s+AccountAdmin\s+for' -g '*.rs'
+```
+
+自己实现 `AccountAdmin` 的 service 补上 `async fn rekey_totp(&self) -> Result<TotpRekey, AccountError>`；密钥不在本地加密存储时返回 `Ok(TotpRekey::default())`。轮换 TOTP 加密密钥的部署在删掉旧 key 之前运行一次 `fly totp rekey`，输出 `unreadable 0` 后再删，步骤见 [Fly 账户运维命令](FLY.md#账户运维命令)。
 
 ## testing-requests
 

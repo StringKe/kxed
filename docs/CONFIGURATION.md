@@ -97,7 +97,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - 在 `App::plugins_with` 闭包里构造的 `FlyAccountPlugin` 或 `FlyAccountPlugin::database` 返回的 `FlyDatabaseAccountPlugin`：账户路由与 `auth.required_paths` 同名、注册了 `AuthorizationPlugin` 时账户路由没写进 `authorization.public_paths`，这两项要用 `FlyAccounts` 实例的账户前缀判定，预检不执行闭包，所以由 start 判定，报错列出冲突或缺的路径。直接注册的 `FlyAccountPlugin::seaorm` 有实例，预检同样判定。
 - `App::declare_plugin::<P>()` 声明了却没有 `App::plugin` 或 `App::plugins_with` 给出实例：预检分支可能有意不构造实例，预检不报；`start` 在启动任何 plugin 之前失败（`App::declare_plugin declared ... but the App does not register it`）。
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
-- 没有任何取值的 plugin section 框架不校验，由读取它的 plugin 判定；应用自己的 section 不在此列，总是校验。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）、`object_store.s3`（`ObjectStorePlugin::new()` 实例）与 `livecell.uploads`（开了 `object_store_uploads()` 的 `LivecellPlugin` 实例），整段漏配时预检与启动同样失败；只按类型声明的后两者由启动判定。
+- 没有任何取值的 plugin section 框架不校验，由读取它的 plugin 判定；应用自己的 section 不在此列，总是校验。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）与 `object_store.s3`（`ObjectStorePlugin::new()` 实例）整段漏配时预检与启动同样失败；开了 `object_store_uploads()` 的 `LivecellPlugin` 实例同样读取 `livecell.uploads` 与 `app`，`app.key` 与 `token_key_base64` 都没配时预检与启动同样失败；只按类型声明的 `ObjectStorePlugin` 与 `LivecellPlugin` 由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
@@ -132,7 +132,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
 - `ObjectStorePlugin::new()` 读取 `object_store.s3`，`bucket` 整段没配也失败；`stores` 不读这个 section。
-- `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads`，`token_key_base64` 缺失或不合格时失败。
+- `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads` 与 `app`：`token_key_base64` 与 `app.key` 都没配，或显式密钥不合格时失败。
 - `FlyAccountPlugin` 挂载的账户路由由它在 build 期按精确路径逐条登记为匿名路径（前缀下与账户路由之下应用自己的路由不在其中）；`auth.required_paths` 含某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
 - `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
 - Task 校验设置与声明。
@@ -185,9 +185,9 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `i18n.dir`、`i18n.default_locale`、`i18n.supported` | 同一请求在不同进程得到不同语言或文案 |
 | `object_store.s3.bucket`、`object_store.s3.region`、`object_store.s3.endpoint` | 一台进程写入的对象另一台读不到 |
 | `livecell.uploads.prefix` | 上传对象的 key 前缀不同，另一台进程找不到 |
-| `livecell.uploads.token_key_base64` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
+| `livecell.uploads.token_key_base64`、`livecell.uploads.previous_token_keys_base64` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
 
-`app.key`、`app.previous_keys` 与 `session.cookie.protection.key_base64` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。下列要求不在指纹范围内，部署时另行核对：`fabric.psk` 在[密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)期间各进程本来就不同，以各进程互相建立 session、进入 membership 为准；`templates.dir`、`livecell.assets.local_dir` 与 `static_files.mounts[].dir` 指向的目录内容，用同一份 release 产物分发并比对校验和，指纹只覆盖路径文本。几台机器的指纹对比方法见 [扩容](SCALING.md)。
+`app.key`、`app.previous_keys` 与 `session.cookie.protection.key_base64` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 与 `livecell.uploads.previous_token_keys_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。下列要求不在指纹范围内，部署时另行核对：`fabric.psk` 在[密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)期间各进程本来就不同，以各进程互相建立 session、进入 membership 为准；`templates.dir`、`livecell.assets.local_dir` 与 `static_files.mounts[].dir` 指向的目录内容，用同一份 release 产物分发并比对校验和，指纹只覆盖路径文本。几台机器的指纹对比方法见 [扩容](SCALING.md)。
 
 ## 推导默认值与键间约束
 
@@ -439,7 +439,7 @@ ConfigLoader::with_default
 | `auth.stateful.remember_lifetime` | `KXED__AUTH__STATEFUL__REMEMBER_LIFETIME` | `30d`；「记住我」登录的 cookie 认证记录有效期，范围 `session_lifetime`..=`365d`，整秒，期间不按 `session_idle` 闲置过期 |
 | `auth.password.hash_memory_kib`、`auth.password.hash_iterations`、`auth.password.hash_parallelism` | `KXED__AUTH__PASSWORD__HASH_MEMORY_KIB` 等 | `19456`、`2`、`1`；`PasswordVerifier::hash` 生成哈希的 Argon2id 参数，必须不超过对应的 `auth.password.max_*`，memory 至少 8 × parallelism |
 | `fly.accounts.totp_key` | `KXED__FLY__ACCOUNTS__TOTP_KEY` | 可选；`FlyAccountPlugin::seaorm` 加密 TOTP 密钥用的 32 字节密钥，64 个十六进制字符；不写时从 `app.key` 按用途 `fly totp` 派生并随 `app.previous_keys` 轮换，两者都没有或格式不对时 `config check` 预检与启动都失败，报错不回显取值；全部进程与前后各次启动取同一个值；`database` 入口与 `new` 入口不读 |
-| `fly.accounts.totp_previous_keys` | `KXED__FLY__ACCOUNTS__TOTP_PREVIOUS_KEYS` | `[]`；显式 `totp_key` 轮换前的旧值（64 位十六进制），只用于解开旧密文，第二因素通过时按当前 key 重新加密写回；没有 `totp_key` 时写它被拒绝；secret |
+| `fly.accounts.totp_previous_keys` | `KXED__FLY__ACCOUNTS__TOTP_PREVIOUS_KEYS` | `[]`；显式 `totp_key` 轮换前的旧值（64 位十六进制），只用于解开旧密文，第二因素通过时按当前 key 重新加密写回；没有 `totp_key` 时写它被拒绝；secret。删掉旧 key（这里或 `app.previous_keys` 里的）之前，等全部进程换上新 key 后运行 `fly totp rekey`，输出 `unreadable 0` 时已存密钥不再依赖旧 key，见 [Fly 账户运维命令](FLY.md#账户运维命令) |
 | `fly.accounts.totp_issuer` | `KXED__FLY__ACCOUNTS__TOTP_ISSUER` | `kxed`；验证器 App 里显示的服务名，不能为空、不含控制字符 |
 | `fly.accounts.challenge_ttl` | `KXED__FLY__ACCOUNTS__CHALLENGE_TTL` | `5m`；第二因素挑战有效期，范围 `30s`..=`15m` |
 | `fly.accounts.max_form_bytes` | `KXED__FLY__ACCOUNTS__MAX_FORM_BYTES` | `16384`；原生账户 POST body 上限，范围 1024..=65536 bytes |
@@ -468,7 +468,8 @@ ConfigLoader::with_default
 | `livecell.forward.trusted_proxy` | `KXED__LIVECELL__FORWARD__TRUSTED_PROXY` | `inherit`，可选 `peer`、`forwarded_headers`；`inherit` 的解析同 `fly.accounts.trusted_proxy`，`forwarded_headers` 取不到来源时回落到 viewer 身份或连接对端；写 `disabled` 启动失败。设了 `security.trusted_proxy.policy` 的部署不必再写这个键 |
 | `livecell.uploads.prefix` | `KXED__LIVECELL__UPLOADS__PREFIX` | `uploads`，不含 `.` 或 `..` 段，集群内必须一致；对象 key 为 `<prefix>/<page>/<uuid>-<清洗后的文件名>`，返回给浏览器的 token 是 `<对象 key>/<64 位 hex MAC>`；只在 `LivecellPlugin::object_store_uploads()` 读取，需要 facade feature `livecell-object-store` 并注册 `ObjectStorePlugin`；没编入 feature 却写了 `livecell.uploads.*` 时启动失败 |
 | `livecell.uploads.timeout` | `KXED__LIVECELL__UPLOADS__TIMEOUT` | `10s`，范围 `1s`..=`300s`；超时与存储 5xx 让 host 回 503 加 `Retry-After` |
-| `livecell.uploads.token_key_base64` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64` | 无默认值，开启 `LivecellPlugin::object_store_uploads()` 时必填；base64 解码后至少 32 字节；签发与校验上传 token 的 MAC 密钥，集群内必须一致且跨重启不变，更换会让已存 token 全部失效；缺失或过短时预检（注册了实例时）与启动都失败，错误不回显取值 |
+| `livecell.uploads.token_key_base64` | `KXED__LIVECELL__UPLOADS__TOKEN_KEY_BASE64` | 可选；签发与校验上传 token 的 MAC 密钥，base64 解码后至少 32 字节；不写时从 `app.key` 按用途 `livecell upload token` 派生，随 `app.previous_keys` 轮换，旧 key 签发的 token 在它留在 `app.previous_keys` 期间仍然有效；两者都没有或过短时预检（注册了开启 `object_store_uploads()` 的实例时）与启动都失败，错误不回显取值；集群内必须一致且跨重启不变；secret |
+| `livecell.uploads.previous_token_keys_base64` | `KXED__LIVECELL__UPLOADS__PREVIOUS_TOKEN_KEYS_BASE64` | `[]`；显式 `token_key_base64` 轮换前的旧值，只用于校验旧 token，签发只用当前值；从这里删掉的 key 签发的 token 一律按 404 处理；没有 `token_key_base64` 时写它被拒绝；集群内必须一致；secret |
 | `object_store.s3.bucket` | `KXED__OBJECT_STORE__S3__BUCKET` | 必填；注册 `ObjectStorePlugin::new()` 后缺失则预检与启动都失败，需要 facade feature `object-store`（`livecell-object-store` 隐含它）；集群内必须一致 |
 | `object_store.s3.region` | `KXED__OBJECT_STORE__S3__REGION` | `us-east-1`；集群内必须一致 |
 | `object_store.s3.endpoint` | `KXED__OBJECT_STORE__S3__ENDPOINT` | 空串表示 AWS；S3 兼容存储写完整 URL；集群内必须一致；以 `http://` 开头而 `allow_http` 为 `false` 时 section 校验失败，报错提示设 `allow_http = true` 或改用 `https://` |

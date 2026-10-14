@@ -28,7 +28,7 @@ async fn livecell(config: ConfigRepository) -> kxed::Result<(LivecellPlugin,)> {
 type Uploads = (LivecellPlugin, UploadTokenKey);
 
 /// 对象存储全集群可读，桶与凭据取自 `object_store.s3`；应用自己读 `livecell.uploads` 的密钥，
-/// `uses_config` 让整段漏配时预检同样失败。
+/// `uses_config` 让预检校验它的取值，`app.key` 与 `token_key_base64` 都没配由 start 判定。
 #[cfg(feature = "object-store")]
 fn upload_store(app: App) -> App {
     use kxed::plugins::livecell::ObjectStoreUploadSettings;
@@ -39,10 +39,11 @@ fn upload_store(app: App) -> App {
 
 #[cfg(feature = "object-store")]
 fn uploads(plugin: LivecellPlugin, repository: &ConfigRepository) -> kxed::Result<Uploads> {
+    use kxed::crypto::AppConfig;
     use kxed::plugins::livecell::ObjectStoreUploadSettings;
     let token_key = repository
         .config::<ObjectStoreUploadSettings>()?
-        .token_key()?;
+        .token_key(&*repository.config::<AppConfig>()?)?;
     Ok((plugin.object_store_uploads(), token_key))
 }
 

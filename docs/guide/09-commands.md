@@ -161,6 +161,7 @@ order  7
 | `fly user password`、`fly user disable`、`fly user enable` | `FlyAccountPlugin` | 不校验当前密码重置密码，停用账户，重新启用；前两条是破坏性命令 |
 | `fly member add`、`fly member role`、`fly member remove`、`fly member show` | `FlyAccountPlugin` | 把账户加入已存在的租户、改成员角色、移出租户、查看角色；`fly member remove` 是破坏性命令 |
 | `fly totp import`、`fly totp reset` | `FlyAccountPlugin` | 导入旧系统已绑定的 TOTP 密钥（base32），清除丢失的第二因素；两条都是破坏性命令 |
+| `fly totp rekey` | `FlyAccountPlugin` | 换 TOTP 加密密钥后，把旧 key 加密的已存密钥按当前 key 重新加密，输出 `unreadable 0` 后可以删旧 key |
 
 两张表由 `docs-check` 按代码里的命令声明逐条核对。
 

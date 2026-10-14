@@ -10,6 +10,7 @@ mod members;
 mod migration;
 mod password;
 mod profile;
+mod rekey;
 mod roster;
 mod secrets;
 pub mod tables;

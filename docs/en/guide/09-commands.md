@@ -161,6 +161,7 @@ Plugins that are compiled in bring their own commands, each shown only when its 
 | `fly user password`, `fly user disable`, `fly user enable` | `FlyAccountPlugin` | Reset a password without the current one, disable an account, enable it again; the first two are destructive |
 | `fly member add`, `fly member role`, `fly member remove`, `fly member show` | `FlyAccountPlugin` | Add an account to an existing tenant, change a member's role, remove it, show its role; `fly member remove` is destructive |
 | `fly totp import`, `fly totp reset` | `FlyAccountPlugin` | Import a TOTP secret an older system already bound (base32), clear a lost second factor; both are destructive |
+| `fly totp rekey` | `FlyAccountPlugin` | After a TOTP key rotation, re-encrypt stored secrets that only an old key opens under the current key; once it reports `unreadable 0` the old key can be removed |
 
 `docs-check` compares both tables with the command declarations in the code, entry by entry.
 

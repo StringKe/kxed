@@ -9,6 +9,7 @@ mod tests;
 pub use config::ObjectStoreUploadSettings;
 
 use bytes::Bytes;
+use kxed_core::crypto::AppConfig;
 use kxed_core::plugin::{PluginResult, PluginRun, ProcessLocalProbe};
 use kxed_livecell::{
     LiveError, LiveResult, UploadHandler, UploadLocality, UploadRequest, UploadTokenKey,
@@ -44,17 +45,18 @@ impl std::fmt::Debug for ObjectStoreUploads {
     }
 }
 
-/// 预检与 build 共用：只读 `livecell.uploads`，整段漏配时预检也要失败，不等到连接存储。
+/// 预检与 build 共用：只读 `livecell.uploads` 与 `app`，漏配或没有可用密钥时预检也要失败，不等到连接存储。
 pub(crate) fn check(probe: &ProcessLocalProbe) -> PluginResult {
-    probe.config::<ObjectStoreUploadSettings>()?;
+    let settings = probe.config::<ObjectStoreUploadSettings>()?;
+    settings.token_key(&*probe.config::<AppConfig>()?)?;
     Ok(())
 }
 
 /// `ObjectStores` 由 `ObjectStorePlugin` 在 start 时提供，声明的 capability 依赖保证它先 start。
 pub(crate) fn install(ctx: &PluginRun, runtime: &kxed_livecell::LivecellRuntime) -> PluginResult {
     let settings = ctx.config::<ObjectStoreUploadSettings>()?;
+    let key = settings.token_key(&*ctx.config::<AppConfig>()?)?;
     let stores = ctx.require_state::<kxed_plugin_object_store::ObjectStores>()?;
-    let key = settings.token_key().map_err(|error| error.to_string())?;
     let mut uploads = ObjectStoreUploads::new(stores.store().clone(), &settings.prefix, key)?
         .with_timeout(settings.timeout);
     if let Some(signer) = stores.signer() {
@@ -75,7 +77,7 @@ pub(crate) fn prefix_path(prefix: &str) -> Result<Path, String> {
 
 impl ObjectStoreUploads {
     /// 任意 `ObjectStore`。没有签名能力的存储调用 `signed_url` 时返回 internal 错误。
-    /// `key` 签发与校验 token，多个进程或重启前后必须用同一份 secret 构造。
+    /// `key` 签发与校验 token，多个进程或重启前后必须用同一份 secret 构造；轮换时用 `UploadTokenKey::with_previous` 带上旧 key。
     pub fn new(
         store: Arc<dyn ObjectStore>,
         prefix: &str,

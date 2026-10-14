@@ -24,6 +24,7 @@
 | --- | --- | --- | --- |
 | `session cookie` | 64 字节 | session cookie 的 `signed` 与 `private` 保护 | `session.cookie.protection.key_base64` |
 | `fly totp` | 32 字节 | Fly 账户 TOTP 密钥的落库加密 | `fly.accounts.totp_key` |
+| `livecell upload token` | 32 字节 | Livecell 对象存储上传 token 的 MAC | `livecell.uploads.token_key_base64` |
 
 显式覆盖的键写了值时只用它，不再从 `app.key` 派生；不写时随 `app.key` 一起轮换。
 
@@ -47,7 +48,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 2. 等旧 token、旧签名 URL 与旧 cookie 过期，或把需要长期保存的密文用新 key 重新加密。
 3. 从 `app.previous_keys` 删掉旧 key。删掉之后它签发与加密的内容一律验不过、解不开。
 
-从 `app.key` 派生子密钥的组件随同一组键轮换：session cookie 用旧 key 验过后在同一响应里按新 key 重签下发，登录态不中断；Fly 账户的 TOTP 密钥在本人下一次通过第二因素时按新 key 重新加密写回，第 3 步删掉旧 key 后，期间没有登录过的账户由运维 `fly totp reset` 后让用户重新绑定。
+从 `app.key` 派生子密钥的组件随同一组键轮换：session cookie 用旧 key 验过后在同一响应里按新 key 重签下发，登录态不中断；Fly 账户的 TOTP 密钥在本人下一次通过第二因素时按新 key 重新加密写回，第 3 步之前由运维运行 `fly totp rekey` 把其余账户一并重新加密，输出 `unreadable 0` 后再删旧 key；Livecell 上传 token 存在业务记录里，旧 key 签发的 token 在旧 key 删掉后按 404 处理，还有记录引用它们时保留旧 key。
 
 ## 失败语义
 
