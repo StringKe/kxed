@@ -138,11 +138,11 @@ impl PasswordVerifier {
         if !self.inner.accepting.load(Ordering::Acquire) {
             return Err(PasswordVerifyError::Unavailable);
         }
-        let active = ActiveVerification::new(self.inner.clone());
+        let inner = self.inner.clone();
         self.inner
             .tasks
             .spawn_blocking(name, move || {
-                let active = active;
+                let active = ActiveVerification::new(inner);
                 let _permit = permit;
                 work(&active.0)
             })
