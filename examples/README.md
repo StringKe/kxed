@@ -7,7 +7,7 @@
 | 示例 | 用途 | 启动命令 |
 | --- | --- | --- |
 | [hello](hello/README.md) | 最小 HTTP 应用 | `cargo run --locked -p kxed-example-hello` |
-| [full-backend](full-backend/README.md) | 全部网络协议、持久 Task/Cron/MapReduce、Event、Presence 与 Resident | `cargo run --locked -p kxed-example-full-backend` |
+| [full-backend](full-backend/README.md) | 全部网络协议、持久 Task/Cron/MapReduce、Event、Presence 与 Resident，分页列表、对象级授权与出站 HTTP | `cargo run --locked -p kxed-example-full-backend` |
 | [custom-tcp-framer](custom-tcp-framer/README.md) | 自定义有界 TCP framing | `cargo run --locked -p kxed-example-custom-tcp-framer` |
 | [plugin-lifecycle](plugin-lifecycle/README.md) | Plugin 依赖、资源、managed task 与退出 | `cargo run --locked -p kxed-example-plugin-lifecycle` |
 | [plugin-stack](plugin-stack/README.md) | 配置与官方 Plugin 组合，`#[derive(Command)]` 声明的 `notes touch <id>` 命令提交 Task 后退出 | `cargo run --locked -p kxed-example-plugin-stack` |

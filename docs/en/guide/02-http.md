@@ -104,9 +104,7 @@ Handlers are plain axum handlers and return anything that implements `IntoRespon
 
 `#[derive(ConfigSection)]` registers this struct as one section of the configuration. The namespace is the snake_case type name without the `Config` suffix, `chat` here; to change it write `#[config(namespace = "..")]`.
 
-A field with `#[config(default = ..)]` has a default value, checked at compile time against the field type; a field without a default is required, and a missing one fails startup with an error that names the key and its environment variable. The `check` function runs once in the `config check` command and once at startup, and the text it returns goes into the same configuration error.
-
-`main` does not need to read configuration first: every section compiled into the binary is read and validated before startup. Value sources and precedence are in [Configuration](08-config.md).
+A field with `#[config(default = ..)]` has a default value, checked at compile time against the field type; a field without a default is required, and a missing one fails startup with an error that names the key and its environment variable. The `check` function runs once in the `config check` command and once at startup, and the text it returns goes into the same configuration error. `main` does not need to read configuration first: every section compiled into the binary is read and validated before startup. Value sources and precedence are in [Configuration](08-config.md).
 
 ## Verification
 
@@ -259,6 +257,10 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 | `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | Requires a signed-in user: 401 without an identity, 503 when the authentication store is temporarily unavailable |
 | `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | Roles and permissions of the current identity; failures are decided like `require_identity` |
 | `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 403 `forbidden` when the role or permission is missing, 401 without an identity |
+| `authorize(action, &resource).await` / `can(action, &resource).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | Decides on this object with the Policy registered by `App::policy`, see [Object-level authorization](13-auth.md#object-level-authorization) |
+| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | Encrypts and decrypts, and issues signed URLs and tokens with `app.key`, see [Encryption and signing](13-auth.md#encryption-and-signing) |
+| `push(uid, event).await` / `broadcast(topic, event).await` / `disconnect_user(uid, reason)` | See [WebSocket](03-websocket.md#push-and-broadcast) | Pushes to a user, broadcasts to a topic, closes a user's connections across the cluster; `submit`, `emit` and `resident` are on pages 4, 6 and 7 |
+| Plugin-provided methods | The plugin's handle | Available once the matching feature is enabled and the plugin registered, 500 `state_missing` otherwise: `db()` ([Relational database](16-database.md)), `cache()`, `object_stores()`, `rate_limiter()`, `render_template(..)`, `i18n()`, `http()` (sections of [HTTP extras](14-http-extras.md)), `search()` ([Search](12-search.md)), `notify(&to, n)` and `notifications(&to)` ([Notifications](17-notifications.md)) |
 
 `identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity, and the identity and permission methods above return 401 on them; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
@@ -304,7 +306,7 @@ It reads the `Idempotency-Key` request header: without the header it is `None`, 
 
 A list endpoint takes `PageQuery` (`?page=2&per_page=20`) and returns `Collection::paged(rows, total, &page)`; the query offset is `page.offset()`. `per_page` defaults to 15 with a maximum of 100; out-of-range or non-integer values are 400 `invalid_page`, with the response field `parameter` naming the parameter. A page past the last one returns empty `data`.
 
-The response is `{data, meta, links}`, and the page links keep the other query parameters of the request. For large tables or infinite scroll use `CursorQuery` (`?after=<cursor>&limit=20`) with `Collection::cursored`. Fields and the cursor format are in [JSON list pagination in the SPEC scope](../../SPEC.md#11-能力边界); the complete handler that queries one page (`count` plus `offset` and `limit`) is `index` in [Relational database](16-database.md#crud-and-pagination), which that guide runs step by step.
+The response is `{data, meta, links}`, and the page links keep the other query parameters of the request. For large tables or infinite scroll use `CursorQuery` (`?after=<cursor>&limit=20`) with `Collection::cursored`. Fields and the cursor format are in [JSON list pagination in the SPEC scope](../../SPEC.md#11-能力边界); querying one page from a database is `index` in [Relational database](16-database.md#crud-and-pagination), which ends with `.paginate_json(&*db, &page)` to count the total and then fetch the page; when the data is not in SQL, write `Collection::paged` by hand, as `GET /reports` in [full-backend](../../../examples/full-backend/README.md#分页列表对象级授权与出站-http) does.
 
 ## Relational database
 
@@ -370,8 +372,7 @@ Then run `cargo test`. The test lives in the binary's own modules, not under `te
 
 | `TestApp` method | Effect |
 |---|---|
-| `start(app)` | When `App::config` was not called it uses `kxed::testing::config()`: every listener binds `127.0.0.1:0`, configuration files and environment variables of the working directory are not read, and Task storage is an in-memory SQLite when neither `tasks.storage.url` nor a business database is set; when it was called, the given loader is used as is |
-| `url(path)` | The full URL |
+| `start(app)`, `shutdown()`, `url(path)` | When `App::config` was not called it uses `kxed::testing::config()`: every listener binds `127.0.0.1:0`, configuration files and environment variables of the working directory are not read, and Task storage is an in-memory SQLite when neither `tasks.storage.url` nor a business database is set; when it was called, the given loader is used as is. `shutdown()` walks the full shutdown path, and `url` returns the full URL |
 | `get(path)`, `post`, `put`, `patch`, `delete`, `request(method, path)`, `get_json(path)`, `post_json(path, &body)`, `put_json`, `patch_json`, `delete_json` | Return a `TestRequest` that resolves to a `TestResponse`; the assertions `assert_status`, `assert_json` (subset), `assert_json_path` (JSON Pointer), `assert_error_code` and `assert_header` report the status and body on failure. `*_json` sends `Accept: application/json`; `send()` returns the raw `reqwest::Response` for streaming responses |
 | `client()`, `acting_as(principal).await`, `acting_as_on(guard, principal).await`, `with_token(token)`, `session_client()` | Return a `TestClient` with the same request methods as `TestApp`: `client()` is anonymous, the two `acting_as` methods issue a real token (`auth` feature) and panic when it is refused, `session_client` keeps cookies and sends a same-origin `Origin` |
 | `tasks()`, `drain_tasks()`, `perform(task)` | This process's `TaskService`; wait until the submitted Tasks have run; submit one Task and return its outcome. See [Task testing](04-tasks.md#testing) |
@@ -379,7 +380,6 @@ Then run `cargo test`. The test lives in the binary's own modules, not under `te
 | `ws(path)`, `ws_with(path, headers)`, `tcp(name)`, `udp(name)` | WebSocket handshake returning `TestWs`, or `TestWsError::Rejected` when rejected; `tcp` and `udp` connect to the named business TCP or UDP listener; `TestWs` has `send_json`, `recv_json::<T>()`, `assert_receive_json(value)` and `assert_no_frame()` |
 | `submissions::<T>()` | The `T` Task submissions this process admitted after `start`, in submission order, each with the decoded `input` and the submit options; a submission with `.within(&txn)` appears once the transaction commits and this process claims it, in claim order, and never after a rollback or with `tasks.execution.enabled` turned off, see [Task testing](04-tasks.md#testing) |
 | `emitted::<E>()` | The `E` Events this process published with `emit` after `start`, in publication order; a publication with `.within(&txn)` appears once the transaction commits and this process runs the after-commit dispatch, and never after a rollback or with `tasks.execution.enabled` turned off, see [Event testing](07-events.md#testing) |
-| `shutdown()` | Walks the full shutdown path |
 
 When a test needs to set a configuration key, write `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` and pass it to `App::config`; the loopback binds stay in place; when overriding only `database.url` is enough to test `.within(&txn)` is described in [Task testing](04-tasks.md#testing), and since its records appear asynchronously, wait with `wait_until(what, |app| ..)`, bounded by `EVENT_LIMIT`, before asserting. When a test reads the application's own configuration directory, pass that loader to `kxed::testing::ephemeral(loader)`: the keys from the directory stay, and the listeners still bind loopback ephemeral ports.
 

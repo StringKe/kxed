@@ -77,7 +77,7 @@ cargo run --locked -p kxed-example-hello
 | Fly | 独立 `kxed-livecell-fly` crate，组合 Resource、CRUD、关联、动作与账户 | [应用层](plugins/livecell/fly/README.md) |
 | Plugin | 生命周期、配置、资源管理和 HTTP pipeline | [Plugin 指南](docs/PLUGIN.md) |
 
-官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM、Search、Notify（站内信与在线推送）、Object Store、Templates 与 I18n（普通 HTTP 接口的多语言文案）。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上；选了 PostgreSQL 或 MySQL 的 feature 时加上[依赖补丁](#依赖补丁)的补丁表：
+官方集成包含 Security、Session、Auth、Authz、Cache、Redis、SeaORM、Search、Notify（站内信与在线推送）、HTTP Client（调用第三方 API，失败分类与重试，测试替身 `HttpFake`）、Object Store、Templates 与 I18n（普通 HTTP 接口的多语言文案）。默认不启用可选 feature；选入后由应用注册所需 plugin。feature 与配置入口见 [官方插件](plugins/README.md)。feature 写在快速开始的 git 依赖上；选了 PostgreSQL 或 MySQL 的 feature 时加上[依赖补丁](#依赖补丁)的补丁表：
 
 ```toml
 [dependencies]
@@ -124,7 +124,7 @@ kxed 依赖的 `chitchat`（Fabric gossip）、`fred`（Redis 客户端）与 `s
 |---|---|---|
 | `chitchat` 0.13.0 | 以多字节 UTF-8 字符开头的 gossip key 不再越界 panic | 持有集群 PSK 的成员写入这样的 key，会让接收方的 chitchat task panic |
 | `fred` 10.1.0 | 调用方已放弃的命令在断线重连后不再写出；command channel 满时不再泄漏排队计数；cluster 的 `ASK` 重定向发往目标节点；形似 pubsub 帧的数组回复不再被吞掉；`ExclusiveConnection::request_response` 读到 EOF 时返回 IO 错误 `Connection closed before reply.`，不再返回 Null | 已按失败返回的 Task 接纳、取消或检查点可能在 Redis 恢复后迟到落地；低流量连接上的命令一直等到 command timeout；slot 迁移期间写新 key 失败并让整个 cluster client 停止重连；一条回复被吞后同一连接的回复全部错位；握手期间被端口代理或重启节点关闭的连接被 `fail_fast` 直接报成 `Protocol Error: Expected string.`，无密码时的 PING 握手还会在已关闭的连接上静默通过 |
-| `sqlx-core` 0.9.0 | 连接回池时池已关闭、超龄与探测判否三种情况直接丢弃连接，探测通过后不再追加 ping；TLS 连接 flush 与 shutdown 不再等服务端回包；连接池硬关闭损坏的连接时不再等写缓冲写出 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传 |
+| `sqlx-core` 0.9.0 | 连接回池时池已关闭、超龄与探测判否三种情况直接丢弃连接，探测通过后不再追加 ping；TLS 连接 flush 与 shutdown 不再等服务端回包；连接池硬关闭损坏的连接时不再等写缓冲写出；关池时立即放弃 `min_connections` 维护的建连与退避 | 数据库黑洞时池名额被占住，直到内核放弃 TCP 重传；数据库停机又恢复后，关池要等维护的退避与下一次建连结束，进程停机以 `database close timed out` 失败 |
 
 Cargo 只读取根 workspace 的 `[patch.crates-io]`，依赖 kxed 的应用拿不到 kxed 仓库里的补丁表。启用 `task-postgres`、`task-mysql`、`seaorm-postgres`、`seaorm-mysql`、`auth-postgres` 或 `auth-mysql` 的应用，以及不经 facade、直接依赖 `kxed-livecell-fly` 并选 `seaorm-postgres` 或 `seaorm-mysql` 的应用，要在自己的根 `Cargo.toml` 写上这张补丁表；默认组合与 SQLite 不编译 sqlx-core 的网络驱动，不需要它：
 

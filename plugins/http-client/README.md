@@ -13,7 +13,7 @@ kxed-plugin-http-client = { git = "https://github.com/StringKe/kxed.git", featur
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。
 
-应用可以直接把 `HttpClientPlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `http-client` feature 后使用 `kxed::plugins::http_client`，`AppCtxHttp` 随 `kxed::prelude` 引入。
+应用可以直接把 `HttpClientPlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `http-client` feature 后使用 `kxed::plugins::http_client`，`AppCtxHttp` 随 `kxed::prelude` 引入。本文代码按直接依赖写；只依赖 `kxed` 时写 `use kxed::plugins::http_client::HttpClientPlugin;`，测试里写 `use kxed::plugins::http_client::{FakeResponse, HttpFake, Method};` 并在 `[dev-dependencies]` 的 `kxed` 上开 `testing`，换算规则见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)。可运行的应用与测试是 [full-backend 示例](../../examples/full-backend/README.md#分页列表对象级授权与出站-http) 的 `GET /rates/usd`。
 
 ## 用法
 

@@ -1,6 +1,6 @@
 # Full backend
 
-一个二进制覆盖 kxed 的完整产品表面：
+一个二进制组合 kxed 的主要产品表面：
 
 - HTTP 路由和 JSON extractor
 - WebSocket bind、join、push、broadcast
@@ -12,8 +12,13 @@
 - `#[resident(tick = "1s")]` 的游戏房间实体、周期结算与放置亲和结算 Task
 - 跨进程 Task lookup、status、result、cancel 与 Cron 计划的创建、取消和同内容重建
 - `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和 Redis plugin
+- `PageQuery` 与 `Collection` 的分页列表，`Policy` 与 `ctx.authorize`、`ctx.can` 的对象级授权
+- `HttpClientPlugin` 与 `ctx.http()` 的出站 HTTP，测试用 `HttpFake` 替换上游
 - 由 handler 注解生成的 `/openapi.json`
 - 应用指标追加到核心 `/metrics`
+- `TestApp` 加 `TestResponse` 断言的测试写法（`src/tests/`）
+
+不在这个 binary 里的能力各有可运行的出处：自定义运维命令见 [运维命令教程](../../docs/guide/09-commands.md) 与 [mailer 示例](../mailer/README.md)，Result dispatch 见 [result-dispatch 示例](../result-dispatch/README.md)，站内信与在线通知见 [通知教程](../../docs/guide/17-notifications.md)，全文检索见 [Search 教程](../../docs/guide/12-search.md) 与 [search 示例](../search/README.md)，SSE、上传、静态文件、多语言文案与模板见 [http-features 示例](../http-features/README.md)，加密签名、对象存储与按账户限流见 [认证教程](../../docs/guide/13-auth.md#加密与签名)、[HTTP 扩展教程](../../docs/guide/14-http-extras.md) 与 [plugin-stack 示例](../plugin-stack/README.md)，带租户的 CRUD 见 [关系数据库教程](../../docs/guide/16-database.md) 与 [fly-tenant 示例](../fly-tenant/README.md)。
 
 这个普通示例除生成 OpenAPI 文档的 `utoipa` 外只依赖便利 facade crate `kxed`；tokio、axum、serde、tracing、metrics 与 `kxed::task::{TaskAffinity, RetryPolicy}` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
 
@@ -128,10 +133,30 @@ HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和
 | --- | --- | --- | --- |
 | `/plugins`、`/openapi.json`、`/healthz`、`/readyz`、`/metrics` | 允许 | 允许 | 允许 |
 | `/` | 401 | 允许 | 允许 |
+| `/reports`、`/reports/*` | 401 | 只看自己名下的报表 | 全部报表 |
+| `/rates/usd` | 401 | 允许 | 允许 |
 | `/ws` | 握手 401 | bind 到自己的 `sub` | bind 到自己的 `sub` |
 | `/push/*`、`/broadcast/*`、`/jobs/*`、`/compute`、`/audit`、`/audit/*`、`/tasks/*`、`/cron/*`、`/rooms/*` | 401 | 403 | 允许 |
 
 WebSocket 的 uid 只来自 JWT subject，客户端无法在帧里声称别人的 uid。推送、广播和重型 Task 入口只接受 operator token，普通用户拿到自己的 token 也不能向其他 uid 推送或提交 Task 图。业务 TCP、UDP 没有 HTTP 认证层，`access::verified_subject` 用同一把部署密钥校验第一帧或数据报里的 JWT，验过才 `bind`。UDP 上的 JWT 只证明发包人持有 token，不证明来源地址归属，示例没有做 [`SECURITY.md`](../../SECURITY.md#连接与-udp) 所说的 nonce 质询应答，公网部署要先补上；它们的 uid 落在 `tcp:`、`udp:` 前缀下，与 WebSocket 的数字 uid 分开。TCP 连接不加入 `lobby`，收不到只面向 WebSocket 用户的 topic 广播。签名密钥是对称密钥，持有者能签发任意身份，只能由签发 token 的服务与本应用持有。示例不做按身份限流，公网部署仍需在入口或业务层限制 operator 调用频率。
+
+## 分页列表、对象级授权与出站 HTTP
+
+`src/reports.rs` 是一份写死在进程内的报表目录，演示列表分页与按对象授权；真实应用把目录换成数据库查询，分页写法见 [关系数据库教程](../../docs/guide/16-database.md#增删改查与分页)。
+
+```bash
+user="$(cargo xtask full-backend-token --user 1001)"
+curl --fail -H "authorization: Bearer $user" 'http://127.0.0.1:8080/reports?per_page=2'
+curl --fail -H "authorization: Bearer $user" http://127.0.0.1:8080/reports/1
+curl -H "authorization: Bearer $user" http://127.0.0.1:8080/reports/2
+```
+
+- `GET /reports` 的参数是 `PageQuery`（`?page=&per_page=`），返回 `Collection::paged(rows, total, &page)` 即 `{data, meta, links}`；`per_page` 越界返回 400 `invalid_page`。列表逐条用 `ctx.can("view", &report)` 过滤，只含 Policy 放行的报表，`total` 也只数这些。
+- `GET /reports/{id}` 先取出报表再 `ctx.authorize("view", &report).await?`。`ReportPolicy` 让 operator 看全部报表、其他人只看自己名下的；别人的报表返回 `Decision::NotFound`，与不存在的 id 同为 404 `not_found`，调用方无法据此探测 id。Policy 在 `App::policy::<Report>(ReportPolicy)` 登记，写法见 [认证教程的对象级授权](../../docs/guide/13-auth.md#对象级授权)。
+
+`src/rates.rs` 注册 `HttpClientPlugin`，`GET /rates/usd` 用 `ctx.http()?.get(..).retry(3, 200ms).receive_json()` 读第三方汇率。上游地址 `rates.example.com` 只是演示值，部署时换成真实服务。上游不可达、503 或 429 转 503（重试用完之后），超时转 504，其余 4xx、5xx 与回包格式不对转 502，分类表见 [http-client README](../../plugins/http-client/README.md#失败分类与状态码)。`src/tests/rates.rs` 把 `HttpFake` 经 `App::provide` 交给应用，断言回包、重发次数与状态码，测试不碰真实网络。
+
+两个模块都没有进程内状态：N>1 时每个进程独立回答，Policy 判定只依赖身份与报表本身，出站连接池各进程一份。
 
 ## 游戏房间：Resident tick 与放置亲和
 

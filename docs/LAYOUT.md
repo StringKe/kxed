@@ -113,7 +113,7 @@ plugins/                   optional facade feature 选入的官方 integration p
 
 examples/                  可运行普通 backend
   hello/                   最小 HTTP application
-  full-backend/            全协议、Task 三种 mode、四种 trigger、Event、Presence
+  full-backend/            全协议、Task 三种 mode、四种 trigger、Event、Presence、分页、Policy 与出站 HTTP
   http-features/           SSE、multipart、静态文件、TLS、HTTP/2、多语言、请求校验与服务端模板
   grpc/                    .proto 生成的 tonic service 与业务路由共用公网端口，service 方法从请求扩展取 AppCtx、提交 Task，错误经 kxed::grpc::status 转成 gRPC 状态
   custom-tcp-framer/       partial read、连续 frame 和自定义 framing
@@ -465,7 +465,7 @@ feature 只选择依赖和 re-export，不绕过 lifecycle，不隐式创建外�
 `examples/` 是普通 consumer，不使用 crate-private API：
 
 - `hello` 证明最小 facade backend；
-- `full-backend` 证明全部协议、Task mode/trigger、Event 和 Presence；
+- `full-backend` 证明全部协议、Task mode/trigger、Event、Presence，以及分页列表、对象级授权与出站 HTTP；
 - `http-features` 用真实进程证明静态文件经 h2c 以 HTTP/2 返回并带 ETag、公告经 `Sse::from_topic` 送达订阅端、multipart 超限字段返回 413、TLS 经 ALPN 协商出 HTTP/2；
 - `custom-tcp-framer` 证明业务 codec 的 partial/multiple-frame 行为；
 - `plugin-lifecycle` 证明第三方 Plugin、testing harness 和退出顺序；

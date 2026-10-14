@@ -6,8 +6,8 @@
 
 1. [起点](01-start.md)：一个 binary，一条 HTTP 路由
 2. [HTTP 路由](02-http.md)：handler、`#[derive(ConfigSection)]`、路由分组中间件、上下文的方法、`AppErr`、幂等键请求头、关系数据库的最短写法与自动化测试
-3. [WebSocket](03-websocket.md)：连接、topic 广播、推送与连接存活
-4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、死信、队列与调用第三方 HTTP API
+3. [WebSocket](03-websocket.md)：连接、topic 广播、推送、浏览器频道订阅、断开用户与连接存活
+4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、死信、优先级、队列与暂停、互斥键
 5. [Cron](05-cron.md)：周期计划、自定义指标、补跑与重叠、更换与取消
 6. [Resident](06-resident.md)：有状态房间、重建与调用错误
 7. [Event 订阅](07-events.md)：`emit`、三种 `#[on]` 订阅与 durable 去重
@@ -16,16 +16,16 @@
 10. [跑多进程](10-cluster.md)：两个进程组成集群，放置与 quorum
 11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
 12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`SeaOrmPlugin::migrate` 建业务表，再做归档与全文检索
-13. [认证](13-auth.md)：登录、受保护路由与撤销
-14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与授权
+13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权与加密签名
+14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与调用第三方 HTTP API
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
-16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验与按角色保护写操作
+16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验、按角色保护写操作、按租户隔离、演示数据与测试数据
 17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
 18. [排查](troubleshooting.md)：按现象查原因
 
 ## 怎么读
 
-每篇从空目录开始，按「写代码」一节建出 `Cargo.toml` 与 `src/main.rs` 等文件即可运行，可以从任意一篇读起。把全部能力放进一个 binary 的参考实现是 [`examples/full-backend`](../../examples/full-backend/README.md)。
+每篇从空目录开始，按「写代码」一节建出 `Cargo.toml` 与 `src/main.rs` 等文件即可运行，可以从任意一篇读起。把多数后端能力组合进一个 binary 的参考实现是 [`examples/full-backend`](../../examples/full-backend/README.md)，它的 README 列出覆盖了哪些能力，没覆盖的指向各自可运行的出处。
 
 各篇的验证命令假设进程在另一个终端里用 `cargo run` 运行，`127.0.0.1:8080/tcp` 没有被别的程序占用。改完代码要重启进程再验证。预期输出里的 `<n>` 代表一个正整数，例如随运行时长增长的计数或进程 pid。验证结果与预期不一致时看[排查](troubleshooting.md)。
 
@@ -43,6 +43,13 @@
 | 公网暴露、来源地址采信与集群信任边界 | [`SECURITY.md`](../../SECURITY.md) |
 | 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](../RESIDENT.md) |
 | 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](../AUTH.md) |
+| 按具体对象授权，例如只有作者能改文章 | [认证的对象级授权](13-auth.md#对象级授权)，结论与状态码见 [认证合同的对象级授权](../AUTH.md#对象级授权)；可运行的版本是 full-backend 的 `GET /reports/{id}` |
+| 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [HTTP 扩展的调用第三方 HTTP API](14-http-extras.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
+| 多个租户共用一张表，按登录身份的租户隔离读写 | [关系数据库的按租户隔离数据](16-database.md#按租户隔离数据) 与 [SeaORM plugin 的多租户作用域](../../plugins/seaorm/README.md#多租户作用域) |
+| 浏览器按 topic 自己订阅，服务端按规则放行 | [WebSocket 的频道与浏览器客户端](03-websocket.md#频道与浏览器客户端) |
+| 给用户发站内信与在线通知，分清 push、broadcast 与 notify | [通知](17-notifications.md)，三者的区别见 [术语表的 push、broadcast 与 notify](../GLOSSARY.md#pushbroadcast-与-notify) |
+| 发布或迁移时让业务路由回 503，自己的浏览器照常访问 | [内建命令](09-commands.md#内建命令) 的 `down` 与 `up`，范围与多进程行为见 [维护模式](../../crates/kxed/src/protocol/http/maintenance/README.md) |
+| 把 5xx、panic、最终失败的 Task 送到告警或 Sentry | [排查](troubleshooting.md) 开头的错误上报一段，事件来源与投递见 [错误上报合同](../../crates/core/src/report/README.md) |
 | 网关与 worker 分开部署，按错误 code 重发 dispatch 调用 | [result-dispatch 示例](../../examples/result-dispatch/README.md) |
 | SSE、上传、静态文件、进程内 TLS 与 HTTP/2 的独立应用与测试 | [http-features 示例](../../examples/http-features/README.md) |
 | 发事务邮件，按 SMTP 结果重试或进死信 | [mailer 示例](../../examples/mailer/README.md) |
@@ -68,4 +75,4 @@
 | 升级 kxed 后按破坏性变化逐项迁移 | [升级指南](../UPGRADING.md) |
 | 查会影响应用的未修复缺陷与缺少验证证据的行为 | [已知问题](../KNOWN-ISSUES.md) 的「影响应用的已知问题」 |
 
-[`examples/full-backend`](../../examples/full-backend/README.md) 在一个 binary 里覆盖各篇的全部能力，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth 官方插件；WebSocket uid 取自 JWT subject，推送、广播与重型 Task 入口要求 operator JWT。
+[`examples/full-backend`](../../examples/full-backend/README.md) 在一个 binary 里组合第 2 到 10 篇的能力（自定义命令除外）、分页列表、对象级授权与出站 HTTP，另加业务 TCP、业务 UDP、Map 与 MapReduce、放置亲和的结算 Task，以及 Security、Session、Cache、SeaORM、Auth、HTTP client 官方插件。自定义命令、Result dispatch、检索、第 14 篇的 HTTP 扩展、通知与第 16 篇的租户、Seeder、Factory 不在其中，各篇本身是可运行的工程，对应示例见上表与 full-backend README。

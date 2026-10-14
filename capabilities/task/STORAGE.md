@@ -434,7 +434,7 @@ sqlx 不提供 TCP keepalive 或 `TCP_USER_TIMEOUT` 设置，已经发出的请�
 
 上文 `third_party/fred` 的重连队列丢弃随 kxed 一起生效：副本改名为 `kxed-fred`，是根 `[workspace.dependencies]` 里的 path 依赖，应用经 git 依赖使用 kxed 或 kxed-task 时一并解析到副本，不需要任何配置，也不会解析到上游 fred。
 
-`third_party/sqlx-core` 的回池硬关闭与 TLS flush 修复经根 `Cargo.toml` 的 `[patch.crates-io]` 生效。sqlx-core 是 sea-orm 的传递依赖，Cargo 只读取根 workspace 的补丁表，所以启用 PostgreSQL 或 MySQL 存储的应用要在自己的根 `Cargo.toml` 按[仓库 README](../../README.md#依赖补丁) 照抄这一项；默认组合与 SQLite 不需要。漏抄时依赖副本的 crate 引用的编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 在上游 sqlx-core 里不存在，编译直接失败，不会静默拿到上游行为。
+SQL 存储依赖仓库内 `third_party/sqlx-core` 的补丁副本：回池时硬关闭、TLS flush 与 shutdown 不等服务端回包、关池时放弃 `min_connections` 维护的建连与退避，逐项缺陷、回归测试与删除条件见 [third_party/README.md](../../third_party/README.md)。补丁经根 `Cargo.toml` 的 `[patch.crates-io]` 生效。sqlx-core 是 sea-orm 的传递依赖，Cargo 只读取根 workspace 的补丁表，所以启用 PostgreSQL 或 MySQL 存储的应用要在自己的根 `Cargo.toml` 按[仓库 README](../../README.md#依赖补丁) 照抄这一项；默认组合与 SQLite 不需要。漏抄时依赖副本的 crate 引用的编译期标记 `REQUIRES_KXED_PATCH_CRATES_IO_IN_ROOT_CARGO_TOML` 在上游 sqlx-core 里不存在，编译直接失败，不会静默拿到上游行为。
 
 主从切换后旧主会进入只读，DNS 改指新主之前建立的连接仍连着旧主。sqlx 默认的连接寿命是 30 分钟，这段时间里写入会一直得到只读错误，并被折叠为 `Unavailable`。为此，SQL 存储在遇到只读错误时记下时刻：MySQL 认 1290 与 1836，PostgreSQL 认 SQLSTATE 25006。`connect` 创建的 PostgreSQL 与 MySQL 连接池在回池时直接关闭早于这一时刻建立的连接，下一次取连接会重新解析地址。因此旧连接最晚在下一次回池时重建，不需要缩短连接寿命。这个时刻由进程内的所有连接池共用，其他池因此多出的代价只是一次重连。DNS 仍指向只读节点期间，每次写入失败后，回池的连接都会被关闭并重建。注入的连接池不安装回池探测，需要应用自行设置连接寿命。
 

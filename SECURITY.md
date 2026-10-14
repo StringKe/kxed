@@ -20,7 +20,7 @@ GitHub 私密报告流程见 [Privately reporting a security vulnerability](http
 - 路由级 `require_role(role)` 与 `require_permission(permission)` layer（`kxed::access`，prelude 同样导出）：写在顶层、路由组或单条路由的 `.layer(..)` 上，判定与 `ctx.require_role` 相同，在解析请求体之前返回 401、403 或 503。它只作用于所在范围里已匹配的应用 HTTP 路由，不覆盖未匹配的请求、`fallback`、静态目录、plugin 注册的路由与 WebSocket；这些入口用 `AuthorizationPlugin` 的路径规则保护，或在 handler 里调用 `ctx.require_role(..)`。
 - `FlyAccountPlugin`：账户表单的 CSRF、登录、TOTP 和租户流程，复用 AuthPlugin 管理登录态；账户凭据、限流和成员关系由 `AccountService` 提供。`FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database` 两个入口都内含 Session 与 Auth，在 `SeaOrmPlugin` 连接的库上建认证记录表（`kxed_auth_subjects`、`kxed_auth_records`）与 session 表（`kxed_session_records`），并缺省把 `FlyAccounts` 作为账户 guard 的 `GuardAccess`，`ctx.require_role(..)` 判的是当前租户的成员角色，`with_access` 只在自定义角色或权限时覆盖。`seaorm` 在 start 时用同一个连接构造 `SeaOrmAccountService`，TOTP 加密密钥读 `fly.accounts.totp_key`，未写时从 `app.key` 派生（两者都没有或格式不对时预检与启动都失败）；`database` 接收应用自己构造的 `AccountService`，密钥由应用传入。
 
-这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、邮件（密码重置、邮箱验证、邮件 MFA）、secret manager、tenant data isolation 或集群级 edge abuse control；认证范围是用户名加密码加可选 TOTP。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权、secret rotation、持久数据权限和业务审计。
+这些 Plugin 不提供 OIDC redirect/callback/PKCE/state/JWKS discovery、邮件（密码重置、邮箱验证、邮件 MFA）、secret manager、数据库层的行级安全或集群级 edge abuse control；认证范围是用户名加密码加可选 TOTP。租户隔离是查询层的作用域，见下文「对象级授权与租户作用域」。TLS 终止由 facade feature `tls`（或 `tls-ring`）在进程内可选提供，见下文「进程内 TLS」；不做 ACME、UDP 的 DTLS 与客户端证书，业务 UDP 的加密与对端身份由业务协议或部署入口负责。应用仍必须完成输入校验、对象级授权规则（`Policy` 的内容与 `ctx.authorize` 的调用）、secret rotation、持久数据权限和业务审计。
 
 ### HTTP 与 WebSocket 默认防线
 
@@ -76,6 +76,22 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 泄露时换新 key，旧 key 不放进 `app.previous_keys`，滚动重启；此后旧 key 签发的全部内容失效。计划内的轮换步骤见 [crypto README](crates/core/src/crypto/README.md#轮换)。
 
+签名 URL 的签名不覆盖 scheme 与 Host，同一组 `app.key` 的任一部署都认同一条链接；不同环境（测试、生产）要用不同的 `app.key`。签名 URL 带 `expires` 时只在期限内有效，不带时永久有效，退订、邀请这类链接都应给出 TTL。
+
+### 对象级授权与租户作用域
+
+`App::policy` 与 `ctx.authorize` 只判定 handler 已经取出的对象：没有调用 `authorize` 的 handler 不受 Policy 约束，列表、总数与批量写入的行级条件仍写在查询里。`Decision::NotFound` 让别人的对象与不存在的对象同为 404，id 可以枚举的资源用它，不用 `Deny`。没有登记 Policy 的资源类型返回 500 `policy_missing`，不会默认放行。合同见 [AUTH 的对象级授权](docs/AUTH.md#对象级授权)。
+
+`#[tenant]` 是查询构造时加的条件，不是数据库的行级安全：实体上的默认写法 `Entity::find(&ctx)?`、`model.insert(&ctx, db)` 这类都带当前租户的条件，不带租户的 `Entity::find()` 编译失败；显式的 trait 路径与泛型代码、关联加载、`audit` 模块的泛型函数与原生 SQL 不带，要自己加 `tenant_condition`，清单见 [SeaORM plugin 的多租户作用域](plugins/seaorm/README.md#多租户作用域)。租户只取自可信身份，路径、查询串与请求体里的值不能当作租户；`tenant_route` 把路径参数与身份的租户比对，不一致时 403。要在数据库层强制隔离时，由应用启用数据库的行级安全或按租户分库。
+
+### 频道订阅
+
+`App::channel` 的规则在每次订阅（含重连后的重新订阅）时判定，订阅建立之后不再按规则复查；连接的身份每秒复查一次，登出、撤销或闲置到期后最迟一秒退出全部 topic 并关闭，撤销用户全部凭据或调用 `disconnect_user` 时连接立即关闭。规则依据的业务数据变化（例如用户被移出某个订单的协作者）不会让已有订阅失效，要立即生效时对该用户调用 `disconnect_user`，客户端重连后按新数据重新授权。浏览器建立 WebSocket 时自动带 cookie，按 cookie 认证的频道依赖 `SecurityPlugin` 的 WebSocket Origin 检查，见 [WebSocket 教程的频道与浏览器客户端](docs/guide/03-websocket.md#频道与浏览器客户端)。
+
+### 维护模式
+
+维护 stage 套在 Security、Session、Authentication 与 Authorization 这些固定 pipeline stage 的外侧：维护响应不经过认证，放行入口 `/_kxed/maintenance/<secret>` 也不受 SecurityPlugin 限流约束，口令可以被反复猜测。口令出现在 URL 路径里，会进入入口代理与 CDN 的访问日志和浏览器历史，所以口令用 `openssl rand -hex 32` 这类随机值，入口代理不记录这个前缀下的路径，每次维护换一个口令。共享控制行只存 cookie 值的 hash，能读 Task 存储的人得不到放行路径。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。
+
 ### 运维命令
 
 运维命令由应用 binary 带子命令启动后自己执行，清单见 [运维命令教程](docs/guide/09-commands.md#内建命令)。这一层没有自己的认证与授权：能以服务的运行用户执行 binary、并读到部署配置与环境文件的人可以执行全部命令，其中启动档命令用服务的凭据连接数据库与 Redis。访问控制因此落在操作系统与编排层，即主机登录与 `sudo`、`docker exec`、`kubectl exec` 的权限，以及配置目录、环境文件与 Secret 的读权限，各环境的进入方式见 [执行运维命令](deploy/README.md#执行运维命令)。这组权限的效力与数据库管理权限相当，按同一级别授予和审计。
@@ -91,7 +107,7 @@ Security 的键取 `unset`（默认）、`peer` 或 `forwarded_headers`；Livece
 
 ### 出站请求
 
-`kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。框架不检查目标地址本身：URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用在发出前按白名单比较 host，或先解析地址、拒绝回环、私网、链路本地、ULA 与 IPv4 映射地址后再用解析结果发出。本进程在途出站请求受 `http_client.max_in_flight` 约束，回包缓冲至多它乘以 16 MiB。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
+`kxed-plugin-http-client` 只在同一 origin 内跟随重定向（另放行同 host 从 http 升到 https 默认端口），跨 origin 的 3xx 原样返回给调用方，上游不能经 302 把请求转到内网。框架不检查目标地址本身：URL 来自用户输入时（webhook 回调、头像或链接预览抓取），应用在发出前按白名单比较 host，或先解析地址、拒绝回环、私网、链路本地、ULA 与 IPv4 映射地址后再用解析结果发出。本进程在途出站请求受 `http_client.max_in_flight` 约束，回包缓冲至多它乘以 16 MiB。请求带上当前请求的 `x-request-id` 与 `traceparent`，第三方能看到这两个值。做法见 [http-client README](plugins/http-client/README.md#重定向与-ssrf)。
 
 ### 进程内 TLS、压缩与静态文件
 

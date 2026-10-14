@@ -156,9 +156,7 @@ Task handler 用 `ctx.require_state::<T>()?` 与 `ctx.config::<C>()?` 读依赖�
 | `outcome().await` | 等到终态，返回 `Result<Arc<TaskOutcome>, ResultReadError>`，`Ok` 里是完整的 `TaskOutcome`，需要区分每种结局时用 |
 | `cancel().await` | 请求取消；drop 一个 handle 不取消 Task |
 
-`output()` 的业务错误原样转回 `AppErr`，取消、截止与丢失各有固定的状态码与 code，见 [SPEC 第 7.2 节](../SPEC.md#72-taskidhandle状态和结果)。
-
-`TaskStatus` 的非终态是 `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`，终态是 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`、`Dead`。它序列化与 `Display` 都是 snake_case，可以直接放进 JSON 响应。
+`output()` 的业务错误原样转回 `AppErr`，取消、截止与丢失各有固定的状态码与 code，见 [SPEC 第 7.2 节](../SPEC.md#72-taskidhandle状态和结果)。`TaskStatus` 的非终态是 `Scheduled`、`Queued`、`Running`、`Mapping`、`WaitingChildren`、`Reducing`，终态是 `Succeeded`、`Failed`、`Cancelled`、`DeadlineExceeded`、`Lost`、`Dead`。它序列化与 `Display` 都是 snake_case，可以直接放进 JSON 响应。
 
 要让 HTTP 请求立即返回、调用方稍后再查时，返回 `handle.id()`，查询的路由直接用 `Path<TaskId>` 取 id，再用 `ctx.lookup_task::<WordCount>(id).await?` 取回 handle：
 
@@ -287,11 +285,13 @@ impl NormalTask for ExportReport {
 
 声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`。要单独限制某个队列时在 `config/tasks.toml` 写 `[queues.reports]` 与 `concurrency = 2`。配置了却没有任何声明的队列名会让启动失败，用来拦住拼写错误，键的写法见[配置参考](../CONFIGURATION.md)。
 
-队列可以在运行中暂停：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue list` 查看状态。代码里写 `ctx.tasks()?.pause_queue("reports").await?`、`resume_queue`、`set_queue_concurrency("reports", Some(2))`。暂停在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。
+队列可以在运行中暂停：`./app task queue pause reports --for 10m` 暂停 reports 队列十分钟，`./app task queue resume reports` 提前恢复，`./app task queue list` 查看状态。代码里写 `ctx.tasks()?.pause_queue("reports").await?`、`pause_queue_for`（对应 `--for`）、`resume_queue`、`set_queue_concurrency("reports", Some(2))`。暂停在一个轮询间隔内对共用 Task 存储的全部进程生效，正在执行的照常完成。
 
-同一个账户的扣款不能并行时，给 Task 声明互斥键：
+同一个账户的扣款不能并行时，给 Task 声明互斥键，模板里的 `{account_id}` 取 Task 自己的字段：
 
 ```rust
+#[derive(Serialize, Deserialize)]
+struct Charge { account_id: u64, cents: u64 }
 #[task(exclusive = "account:{account_id}")]
 impl NormalTask for Charge {
     async fn run(self, _: &TaskCtx) -> Result<(), AppErr> {
@@ -300,7 +300,7 @@ impl NormalTask for Charge {
 }
 ```
 
-同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束。只想丢掉重复的那一条时在提交处写 `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)`，它在轮到执行时以 `Cancelled` 结束，handler 不运行。互斥需要持久 Task 存储。
+同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束。只想丢掉重复的那一条时在提交处写 `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)`，它在轮到执行时以 `Cancelled` 结束，handler 不运行。互斥需要持久 Task 存储。Map 与 MapReduce 的子任务不继承 root 的互斥键。
 
 声明了重试却没写 `dead_letter` 的 Task，最后一次失败只在 `tasks.results.ttl` 内可查；重试策略不是 `idempotent()` 档的，结局不明的失败不再重试。这两种声明在 `config check` 与启动时各写一条 warn 列出名字。
 

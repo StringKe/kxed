@@ -127,7 +127,7 @@
 
 **补丁。** `connect` 的每次建连与每次退避都和关池事件竞争，关池后立即以 `PoolClosed` 放弃，归还占用的 size。
 
-**回归测试。** `plugins/seaorm/tests/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS。
+**回归测试。** `plugins/seaorm/tests/pool_close.rs` 的 `closing_a_pool_abandons_the_min_connections_retry_against_a_refused_server`（进 gate）：`min_connections = 1` 的懒连接池连向拒绝连接的端口，等维护占住 size 后关池，必须在 `EVENT_LIMIT` 内返回。去掉补丁的原版在 2026-10-14 本机运行为 FAIL（等满 `EVENT_LIMIT` 55 s 超时），加上补丁 PASS，见 [2026-10-14 d74d980b 第 49 轮 R 段记录](../docs/verification/2026-10-14-d74d980b-r49-wave-r.md)。
 
 **删除条件。** 退场时机与逐处核对的规则同 fred 一节。sqlx-core 是根 `Cargo.toml` 唯一的 `[patch.crates-io]` 条目，删除时还要按下一节改 xtask。
 

@@ -10,7 +10,7 @@ kxed-plugin-seaorm = { git = "https://github.com/StringKe/kxed.git", default-fea
 
 kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。`postgres` 与 `mysql` driver feature 在编译期引用 `sqlx-core` 补丁副本的标记，开它们时要照抄[依赖补丁](../../README.md#依赖补丁)的 `[patch.crates-io]`，漏掉时编译失败；`sqlite` 不需要补丁表；不带任何 driver feature 时同样编译失败。
 
-数据库 features 为 `postgres`、`mysql` 和 `sqlite`。连接串使用未编译的 backend 时在建立 pool 前失败。re-export 的 `sea_orm` 固定带 `with-chrono`、`with-json` 与 `with-uuid`；实体需要 `rust_decimal::Decimal` 或 `time` crate 的日期时间类型时，开启本 package 的 `with-rust_decimal` 或 `with-time`，facade 对应 `seaorm-rust_decimal` 与 `seaorm-time`，它们只在同时开启某个 `seaorm-*` 数据库 feature 时生效。应用可直接注册 `SeaOrmPlugin`，或通过 `kxed::plugins::seaorm` 便利 re-export 使用。
+数据库 features 为 `postgres`、`mysql` 和 `sqlite`。连接串使用未编译的 backend 时在建立 pool 前失败。re-export 的 `sea_orm` 固定带 `with-chrono`、`with-json` 与 `with-uuid`；实体需要 `rust_decimal::Decimal` 或 `time` crate 的日期时间类型时，开启本 package 的 `with-rust_decimal` 或 `with-time`，facade 对应 `seaorm-rust_decimal` 与 `seaorm-time`，它们只在同时开启某个 `seaorm-*` 数据库 feature 时生效。应用可直接注册 `SeaOrmPlugin`，或通过 `kxed::plugins::seaorm` 便利 re-export 使用。本文代码按直接依赖写成 `kxed_plugin_seaorm::..`；只依赖 `kxed` 时 `kxed_plugin_seaorm::X` 写成 `kxed::plugins::seaorm::X`，`tenant` 与 `audit` 另有短路径 `kxed::tenant`、`kxed::audit`，`kxed_core` 的名字与 `AppCtxDatabase`、`PaginateJson`、`TenantScoped` 随 `kxed::prelude::*` 引入，完整换算见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)。
 
 ## 后端
 
@@ -372,6 +372,8 @@ fn plugin() -> SeaOrmPlugin {
 # fn main() {}
 ```
 
+只依赖 `kxed` 时 `use` 写成 `use kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder};`，`AppErr` 来自 `kxed::prelude::*`。
+
 | 命令 | 作用 |
 |---|---|
 | `db seed [--class <NAME>]` | 按登记顺序执行全部 seeder，列出执行过的 seeder；`--class` 只执行类型名（不含模块路径）为 `NAME` 的那个。破坏性命令，非交互环境要带 `--force` |
@@ -387,7 +389,7 @@ seeder 没有进程内状态，N 个进程与一个进程的写法相同：它�
 
 ## 测试数据
 
-`testing` feature（facade 的 `testing` feature 在开启 `seaorm-*` 时带上它）提供 `kxed_plugin_seaorm::testing`，只用于测试代码。
+`testing` feature（facade 的 `testing` feature 在开启 `seaorm-*` 时带上它）提供 `kxed_plugin_seaorm::testing`，只用于测试代码。只依赖 `kxed` 时在 `[dev-dependencies]` 的 `kxed` 上开 `testing`，写 `use kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase};`。
 
 `Factory` 给一个实体定义缺省数据，`factory::<F>()` 按它造数据：
 
@@ -505,7 +507,7 @@ pub enum Relation {}
 
 ## 多租户作用域
 
-多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant(column = "tenant_id")]` 声明租户列。实体上与 SeaORM 同名的默认写法从此都要先给租户：`Entity::find(&ctx)?`、`draft.insert(&ctx, db)`，不带租户的 `Entity::find()` 编译失败。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant(..)]`。
+多个租户共用一张表、靠租户列区分时，用 `#[kxed_plugin_seaorm::tenant(column = "tenant_id")]` 声明租户列。实体上与 SeaORM 同名的默认写法从此都要先给租户：`Entity::find(&ctx)?`、`draft.insert(&ctx, db)`，不带租户的 `Entity::find()` 编译失败。开启任一 `seaorm-*` facade feature 时也可以写 `#[kxed::tenant(..)]`，泛型代码用的 `insert_in`、`update_in`、`delete_in` 写 `use kxed::tenant::{delete_in, insert_in, update_in};`，`E::scoped` 所在的 `TenantScoped` 随 `kxed::prelude::*` 引入。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};

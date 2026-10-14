@@ -1,11 +1,11 @@
-use super::{get, run};
+use super::run;
 use crate::openapi::{ApiDoc, PATH};
 use kxed::axum::http::Method;
 use kxed::serde_json::Value;
 use std::collections::BTreeSet;
 use utoipa::OpenApi;
 
-const DOCUMENTED: [(&str, &str); 17] = [
+const DOCUMENTED: [(&str, &str); 20] = [
     ("/", "get"),
     ("/audit", "post"),
     ("/audit/{action}", "get"),
@@ -17,6 +17,9 @@ const DOCUMENTED: [(&str, &str); 17] = [
     ("/jobs/{uid}", "post"),
     ("/plugins", "get"),
     ("/push/{uid}", "post"),
+    ("/rates/usd", "get"),
+    ("/reports", "get"),
+    ("/reports/{id}", "get"),
     ("/rooms/{room}", "get"),
     ("/rooms/{room}/score", "post"),
     ("/tasks/sleep", "post"),
@@ -28,13 +31,13 @@ const DOCUMENTED: [(&str, &str); 17] = [
 #[test]
 fn the_openapi_document_is_served_anonymously_and_covers_every_http_route() {
     run(|running| async move {
-        let response = get(&running, PATH, None).await;
-        assert_eq!(response.status, 200, "{}", response.body);
+        let response = running.get_json(PATH).await;
+        response.assert_status(200);
         assert!(
-            response.body.is_ascii(),
+            response.text().is_ascii(),
             "handler rustdoc leaked into the document"
         );
-        let served: Value = kxed::serde_json::from_str(&response.body).unwrap();
+        let served: Value = response.json();
         assert_eq!(
             served,
             kxed::serde_json::to_value(ApiDoc::openapi()).unwrap()

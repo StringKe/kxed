@@ -4,6 +4,8 @@ mod cron_api;
 mod jobs;
 mod ledger;
 mod openapi;
+mod rates;
+mod reports;
 mod resources;
 mod rooms;
 mod tasks_api;
@@ -89,6 +91,7 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .ws("/ws", websocket)
         .tcp("main", TcpService::new(tcp))
         .udp("main", UdpService::new(udp));
+    let app = reports::install(rates::install(app));
     Ok(access::install(resources::install(app)))
 }
 

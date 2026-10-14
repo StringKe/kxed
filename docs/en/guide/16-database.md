@@ -378,6 +378,17 @@ Write demo and development data as a `Seeder`: implement `async fn run(seed: &Se
 
 Tests use the `testing` feature of `kxed`: `factory::<NoteFactory>().count(20).create(&db)` builds rows from `Factory::definition(n)`, where `n` is a sequence number that does not repeat within the process. An in-memory SQLite database is already new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test, you pass `database.url()` to the app under test as `database.url`, and dropping the value drops the database. Details are in [Seeder](../../../plugins/seaorm/README.md#seeder) and [test data](../../../plugins/seaorm/README.md#测试数据) of the SeaORM plugin.
 
+With only `kxed` as a dependency, these items have the following paths:
+
+<!-- not compiled: snippet; DemoSeeder and NoteFactory are implemented as in the SeaORM plugin README, and the path mapping is 经 facade 使用 in plugins/README.md -->
+```rust,ignore
+use kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder};
+use kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase};
+let plugin = SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>();
+let notes = factory::<NoteFactory>().count(20).create(&db).await?;
+let database = TestDatabase::create(&admin_url).await?;
+```
+
 ## Reference
 
 - [SeaORM plugin](../../../plugins/seaorm/README.md): connection pool, health probe and business table migrations

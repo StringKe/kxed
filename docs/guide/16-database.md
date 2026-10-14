@@ -378,6 +378,17 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 测试里用 `kxed` 的 `testing` feature：`factory::<NoteFactory>().count(20).create(&db)` 按 `Factory::definition(n)` 造数据，`n` 是进程内不重复的序号。SQLite 内存库下每个测试本来就是一个新库；PostgreSQL 与 MySQL 上用 `TestDatabase::create(&admin_url)` 给每个测试建一个库，把 `database.url()` 作为 `database.url` 交给被测应用，值被丢弃时删库。细节见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder) 与 [测试数据](../../plugins/seaorm/README.md#测试数据)。
 
+只依赖 `kxed` 时这几项的路径如下：
+
+<!-- 不编译：片段，DemoSeeder 与 NoteFactory 的实现见 SeaORM plugin README，路径换算见 plugins/README.md 的经 facade 使用 -->
+```rust,ignore
+use kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder};
+use kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase};
+let plugin = SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>();
+let notes = factory::<NoteFactory>().count(20).create(&db).await?;
+let database = TestDatabase::create(&admin_url).await?;
+```
+
 ## 参考
 
 - [SeaORM plugin](../../plugins/seaorm/README.md)：连接池、健康探测与业务表迁移

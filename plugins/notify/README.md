@@ -13,6 +13,8 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 应用可以直接把 `NotifyPlugin::new()` 注册到 `kxed-core` lifecycle，也可以启用 `kxed` 的 `notify` feature 后使用 `kxed::plugins::notify`，`AppCtxNotify` 随 `kxed::prelude` 引入。`NotifyPlugin` 依赖 `SeaOrmPlugin`，数据库驱动由 `seaorm-*` feature 选择。
 
+本文代码按直接依赖写。只依赖 `kxed` 时写 `use kxed::plugins::notify::{Channels, Notification, NotifyPlugin, Recipient};` 与 `use kxed::plugins::seaorm::sea_orm::TransactionTrait;`，`AppCtx`、`AppErr`、`ctx.notify`、`ctx.notifications` 与 `ctx.db()` 随 `use kxed::prelude::*;` 引入，换算规则见[官方插件总表的经 facade 使用](../README.md#经-facade-使用)，完整工程见[通知教程](../../docs/guide/17-notifications.md)。
+
 ## 定义与发送
 
 通知是一个实现 `Notification` 的类型：`NAME` 是落库与下发给客户端的稳定名字，`via` 返回这条通知发给某个收件人时走的通道，`to_database` 返回站内信正文。在线推送的正文缺省与站内信相同，要不同时覆写 `to_push`。

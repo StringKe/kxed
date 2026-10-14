@@ -104,9 +104,7 @@ handler 是普通的 axum handler，返回任何 `IntoResponse`；prelude 的 `J
 
 `#[derive(ConfigSection)]` 把这个 struct 登记成配置的一段。namespace 取类型名去掉 `Config` 后缀的 snake_case，本例是 `chat`，要改时写 `#[config(namespace = "..")]`。
 
-带 `#[config(default = ..)]` 的字段有缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺了启动失败，报错写出键名和对应的环境变量。`check` 函数在 `config check` 预检与启动时各执行一次，返回的文本进入同一条配置错误。
-
-`main` 不需要先读配置：编入 binary 的 section 在启动前都会读取并校验。取值来源与优先级见[配置](08-config.md)。
+带 `#[config(default = ..)]` 的字段有缺省值，缺省值按字段类型在编译期检查；没写 default 的字段必填，缺了启动失败，报错写出键名和对应的环境变量。`check` 函数在 `config check` 预检与启动时各执行一次，返回的文本进入同一条配置错误。`main` 不需要先读配置：编入 binary 的 section 在启动前都会读取并校验。取值来源与优先级见[配置](08-config.md)。
 
 ## 验证
 
@@ -261,6 +259,10 @@ App::new().routes(|router| {
 | `require_identity().await` / `require_identity_for(guard).await` | `Result<Arc<Identity>, AppErr>` | 必须已登录：没有身份 401，认证存储暂时不可用 503 |
 | `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | 当前身份的角色与权限，失败时与 `require_identity` 同一判定 |
 | `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 缺少角色或权限 403 `forbidden`，没有身份 401 |
+| `authorize(action, &resource).await` / `can(action, &resource).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 按 `App::policy` 登记的 Policy 判定这个对象，见 [对象级授权](13-auth.md#对象级授权) |
+| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 用 `app.key` 加解密、签发签名 URL 与 token，见 [加密与签名](13-auth.md#加密与签名) |
+| `push(uid, event).await` / `broadcast(topic, event).await` / `disconnect_user(uid, reason)` | 见 [WebSocket](03-websocket.md#推送与广播) | 推送给用户、广播给 topic、关闭用户在全集群的连接；`submit`、`emit`、`resident` 见第 4、6、7 篇 |
+| plugin 提供的方法 | 各 plugin 的句柄 | 开对应 feature 并注册 plugin 后可用，没注册时 500 `state_missing`：`db()`（[关系数据库](16-database.md)）、`cache()`、`object_stores()`、`rate_limiter()`、`render_template(..)`、`i18n()`、`http()`（见 [HTTP 扩展](14-http-extras.md) 各节）、`search()`（[Search](12-search.md)）、`notify(&to, n)` 与 `notifications(&to)`（[通知](17-notifications.md)） |
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
@@ -306,7 +308,7 @@ async fn place_order(
 
 列表接口的参数写 `PageQuery`（`?page=2&per_page=20`），返回 `Collection::paged(rows, total, &page)`，查询的偏移取 `page.offset()`。`per_page` 缺省 15、上限 100，越界或不是整数是 400 `invalid_page`，响应的 `parameter` 指出哪个参数；超过最后一页返回空 `data`。
 
-响应是 `{data, meta, links}`，翻页链接保留请求里的其余查询参数。大表或无限滚动用 `CursorQuery`（`?after=<游标>&limit=20`）与 `Collection::cursored`。字段与游标格式见 [SPEC 能力边界的 JSON 列表分页](../SPEC.md#11-能力边界)；查库取一页的完整 handler（`count` 加 `offset`、`limit`）是 [关系数据库](16-database.md#增删改查与分页) 的 `index`，教程逐步运行它。
+响应是 `{data, meta, links}`，翻页链接保留请求里的其余查询参数。大表或无限滚动用 `CursorQuery`（`?after=<游标>&limit=20`）与 `Collection::cursored`。字段与游标格式见 [SPEC 能力边界的 JSON 列表分页](../SPEC.md#11-能力边界)；查库取一页见 [关系数据库](16-database.md#增删改查与分页) 的 `index`，以 `.paginate_json(&*db, &page)` 收尾，先数总数再取本页；数据不在 SQL 里时手写 `Collection::paged`，见 [full-backend](../../examples/full-backend/README.md#分页列表对象级授权与出站-http) 的 `GET /reports`。
 
 ## 关系数据库
 
@@ -372,8 +374,7 @@ async fn main() -> kxed::Result<()> {
 
 | `TestApp` 方法 | 作用 |
 |---|---|
-| `start(app)` | 没有调用 `App::config` 时使用 `kxed::testing::config()`：全部 listener 绑 `127.0.0.1:0`，不读工作目录的配置文件与环境变量，Task 存储在 `tasks.storage.url` 与业务库都没写时是内存 SQLite；调用过时按传入的 loader 原样启动 |
-| `url(path)` | 完整 URL |
+| `start(app)`、`shutdown()`、`url(path)` | 没有调用 `App::config` 时使用 `kxed::testing::config()`：全部 listener 绑 `127.0.0.1:0`，不读工作目录的配置文件与环境变量，Task 存储在 `tasks.storage.url` 与业务库都没写时是内存 SQLite；调用过时按传入的 loader 原样启动。`shutdown()` 走完整停机路径，`url` 返回完整 URL |
 | `get(path)`、`post`、`put`、`patch`、`delete`、`request(method, path)`、`get_json(path)`、`post_json(path, &body)`、`put_json`、`patch_json`、`delete_json` | 返回 `TestRequest`，`.await` 后得到 `TestResponse`。断言有 `assert_status`、`assert_json`（子集）、`assert_json_path`（JSON Pointer）、`assert_error_code`、`assert_header`，失败消息带状态码与响应体。`*_json` 带 `Accept: application/json`；流式响应用 `send()` 拿 `reqwest::Response` |
 | `client()`、`acting_as(principal).await`、`acting_as_on(guard, principal).await`、`with_token(token)`、`session_client()` | 返回 `TestClient`，请求写法与 `TestApp` 相同。`client()` 是匿名客户端；`acting_as` 两个签发真实 token（`auth` feature），被拒时 panic；`session_client` 保存 cookie 并补同源 `Origin` |
 | `tasks()`、`drain_tasks()`、`perform(task)` | 本进程的 `TaskService`；等积压里的 Task 执行完；提交一个 Task 并返回结局。见 [Task 的测试](04-tasks.md#测试) |
@@ -381,7 +382,6 @@ async fn main() -> kxed::Result<()> {
 | `ws(path)`、`ws_with(path, headers)`、`tcp(name)`、`udp(name)` | WebSocket 握手返回 `TestWs`，被拒时返回 `TestWsError::Rejected`；`tcp`、`udp` 连到具名的业务 TCP、UDP 监听。`TestWs` 有 `send_json`、`recv_json::<T>()`、`assert_receive_json(value)` 与 `assert_no_frame()` |
 | `submissions::<T>()` | `start` 之后本进程准入成功的 Task `T` 提交，按提交顺序，每条带解回的 `input` 与提交选项；`.within(&txn)` 的提交在事务提交、本进程领取时才出现，按领取顺序排，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Task 的测试](04-tasks.md#测试) |
 | `emitted::<E>()` | `start` 之后本进程经 `emit` 发布成功的 Event `E`，按发布顺序；`.within(&txn)` 的发布在事务提交、本进程执行提交后派发时才出现，回滚或关掉 `tasks.execution.enabled` 时不出现，见 [Event 的测试](07-events.md#测试) |
-| `shutdown()` | 走完整停机路径 |
 
 测试要给某个配置键赋值时，写 `kxed::testing::config().with_override("auth.jwt.secret", SECRET)?` 再交给 `App::config`，回环绑定照样保留；只覆盖 `database.url` 就能测 `.within(&txn)` 的条件见 [Task 的测试](04-tasks.md#测试)，它的记录异步出现，断言前用 `wait_until(what, |app| ..)` 以 `EVENT_LIMIT` 为上限等待。要读应用自己的配置目录时，把读目录的 loader 交给 `kxed::testing::ephemeral(loader)`：目录里的键保留，监听同样改绑回环临时端口。
 

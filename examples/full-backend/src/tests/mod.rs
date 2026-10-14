@@ -2,60 +2,35 @@ mod frame;
 mod ledger;
 mod local_keys;
 mod openapi;
+mod rates;
+mod reports;
 mod token;
 mod transport;
 
 use super::{build_app, resources};
 use kxed::prelude::*;
-use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
+use kxed::serde_json::{json, Value};
+use kxed::testing::reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use kxed::testing::reqwest::Method;
-use kxed::testing::{TestApp, TestRequest};
+use kxed::testing::{TestApp, TestResponse, EVENT_LIMIT};
+use kxed::tokio::time::{sleep, Instant};
 use std::future::Future;
 use std::time::Duration;
 
 fn run<F: Future<Output = ()>>(scenario: impl FnOnce(TestApp) -> F) {
+    run_app(|| build_app(local_loader()).unwrap(), scenario);
+}
+
+/// `app` 在测试 runtime 里构造，测试据此在 `build_app` 的结果上追加 `provide(..)` 这类替身。
+fn run_app<F: Future<Output = ()>>(app: impl FnOnce() -> App, scenario: impl FnOnce(TestApp) -> F) {
     kxed::tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(async move {
-            let running = TestApp::start(build_app(local_loader()).unwrap())
-                .await
-                .unwrap();
+            let running = TestApp::start(app()).await.unwrap();
             scenario(running).await;
         });
-}
-
-struct Response {
-    status: u16,
-    body: String,
-}
-
-async fn post_json(app: &TestApp, path: &str, body: &str, token: Option<&str>) -> Response {
-    let request = app
-        .post(path)
-        .header(CONTENT_TYPE, "application/json")
-        .body(body.to_owned());
-    send(authorized(request, token)).await
-}
-
-async fn get(app: &TestApp, path: &str, token: Option<&str>) -> Response {
-    send(authorized(app.get(path), token)).await
-}
-
-fn authorized(request: TestRequest, token: Option<&str>) -> TestRequest {
-    match token {
-        Some(token) => request.bearer_auth(token),
-        None => request,
-    }
-}
-
-async fn send(request: TestRequest) -> Response {
-    let response = request.await;
-    Response {
-        status: response.status(),
-        body: response.text(),
-    }
 }
 
 /// 握手成功返回 101 并交回连接：升级后的连接要保持打开，推送才有接收方。
@@ -91,16 +66,16 @@ fn loader(environment: &str) -> ConfigLoader {
         .read_process_environment(false)
 }
 
-fn text_body(text: &str) -> String {
-    kxed::serde_json::json!({ "text": text }).to_string()
+fn message(text: &str) -> Value {
+    json!({ "text": text })
 }
 
 fn assert_compute_serves(input: String, expected: String) {
     run(|running| async move {
-        let operator = token::operator();
-        let response = post_json(&running, "/compute", &text_body(&input), Some(&operator)).await;
-        assert_eq!(response.status, 200, "{}", response.body);
-        assert_eq!(response.body, format!("{expected}\n"));
+        let operator = running.with_token(token::operator());
+        let response = operator.post_json("/compute", &message(&input)).await;
+        response.assert_status(200);
+        assert_eq!(response.text(), format!("{expected}\n"));
         running.shutdown().await.unwrap();
     });
 }
@@ -131,12 +106,12 @@ fn compute_trims_padding_before_uppercasing_eszett() {
 #[test]
 fn compute_rejects_input_over_the_documented_budget_with_413() {
     run(|running| async move {
-        let address = &running;
-        let operator = token::operator();
+        let operator = running.with_token(token::operator());
         for input in ["a".repeat(1025), "汉".repeat(3000), "a".repeat(5000)] {
-            let response =
-                post_json(address, "/compute", &text_body(&input), Some(&operator)).await;
-            assert_eq!(response.status, 413, "{}", response.body);
+            operator
+                .post_json("/compute", &message(&input))
+                .await
+                .assert_status(413);
         }
         running.shutdown().await.unwrap();
     });
@@ -145,23 +120,19 @@ fn compute_rejects_input_over_the_documented_budget_with_413() {
 #[test]
 fn jobs_map_permanent_client_errors_to_4xx() {
     run(|running| async move {
-        let address = &running;
-        let operator = token::operator();
-        let report = text_body("report");
-        let queued = post_json(address, "/jobs/alice?delay_ms=1", &report, Some(&operator)).await;
-        assert_eq!(queued.status, 200, "{}", queued.body);
+        let operator = running.with_token(token::operator());
+        let report = message("report");
+        operator
+            .post_json("/jobs/alice?delay_ms=1", &report)
+            .await
+            .assert_status(200);
         for path in ["/jobs/alice?delay_ms=0", "/jobs/alice?delay_ms=60001"] {
-            let response = post_json(address, path, &report, Some(&operator)).await;
-            assert_eq!(response.status, 400, "{path}: {}", response.body);
+            operator.post_json(path, &report).await.assert_status(400);
         }
-        let oversized = post_json(
-            address,
-            "/jobs/alice",
-            &text_body(&"r".repeat(5000)),
-            Some(&operator),
-        )
-        .await;
-        assert_eq!(oversized.status, 413, "{}", oversized.body);
+        operator
+            .post_json("/jobs/alice", &message(&"r".repeat(5000)))
+            .await
+            .assert_status(413);
         running.shutdown().await.unwrap();
     });
 }
@@ -169,24 +140,20 @@ fn jobs_map_permanent_client_errors_to_4xx() {
 #[test]
 fn room_scores_settle_through_the_keyed_retrying_task() {
     run(|running| async move {
-        let address = &running;
-        let operator = token::operator();
+        let operator = running.with_token(token::operator());
         for (points, sealed) in [(7, "round=1 "), (5, "round=2 pending=0 settled=12 fence=")] {
-            let body = format!(r#"{{"points":{points}}}"#);
-            let accepted = post_json(address, "/rooms/alpha/score", &body, Some(&operator)).await;
-            assert_eq!(accepted.status, 200, "{}", accepted.body);
-            let deadline = kxed::tokio::time::Instant::now() + kxed::testing::EVENT_LIMIT;
+            operator
+                .post_json("/rooms/alpha/score", &json!({ "points": points }))
+                .await
+                .assert_status(200);
+            let deadline = Instant::now() + EVENT_LIMIT;
             loop {
-                let snapshot = get(address, "/rooms/alpha", Some(&operator)).await;
-                if snapshot.body.starts_with(sealed) {
+                let snapshot = operator.get("/rooms/alpha").await.text();
+                if snapshot.starts_with(sealed) {
                     break;
                 }
-                assert!(
-                    kxed::tokio::time::Instant::now() < deadline,
-                    "{}",
-                    snapshot.body
-                );
-                kxed::tokio::time::sleep(Duration::from_millis(100)).await;
+                assert!(Instant::now() < deadline, "{snapshot}");
+                sleep(Duration::from_millis(100)).await;
             }
         }
         running.shutdown().await.unwrap();
@@ -216,23 +183,17 @@ fn operator_routes() -> Vec<(Method, String)> {
     ]
 }
 
-async fn call(app: &TestApp, method: Method, path: &str, token: Option<&str>) -> Response {
-    let request = app
-        .request(method, path)
-        .header(CONTENT_TYPE, "application/json")
-        .body(text_body("x"));
-    send(authorized(request, token)).await
+async fn anonymous(app: &TestApp, method: Method, path: &str) -> TestResponse {
+    app.request(method, path).json(&message("x")).await
 }
 
 #[test]
 fn side_effect_routes_and_uid_binding_reject_anonymous_callers() {
     run(|running| async move {
-        let address = &running;
         for (method, path) in operator_routes() {
-            let response = call(address, method.clone(), &path, None).await;
-            assert_eq!(response.status, 401, "{method} {path}: {}", response.body);
+            anonymous(&running, method, &path).await.assert_status(401);
         }
-        assert_eq!(upgrade(address, "/ws", None).await.0, 401);
+        assert_eq!(upgrade(&running, "/ws", None).await.0, 401);
         running.shutdown().await.unwrap();
     });
 }
@@ -240,38 +201,36 @@ fn side_effect_routes_and_uid_binding_reject_anonymous_callers() {
 #[test]
 fn user_tokens_bind_only_their_subject_and_cannot_operate() {
     run(|running| async move {
-        let address = &running;
-        let user = token::user("1001");
+        let user_token = token::user("1001");
+        let user = running.with_token(user_token.as_str());
         for (method, path) in operator_routes() {
-            let response = call(address, method.clone(), &path, Some(&user)).await;
-            assert_eq!(response.status, 403, "{method} {path}: {}", response.body);
-            let body: kxed::serde_json::Value = kxed::serde_json::from_str(&response.body).unwrap();
-            assert_eq!(
-                body["error"], "forbidden",
-                "{method} {path}: {}",
-                response.body
-            );
+            user.request(method, &path)
+                .json(&message("x"))
+                .await
+                .assert_status(403)
+                .assert_error_code("forbidden");
         }
-        let (status, _socket) = upgrade(address, "/ws", Some(&user)).await;
+        let (status, _socket) = upgrade(&running, "/ws", Some(&user_token)).await;
         assert_eq!(status, 101);
-        let operator = token::operator();
-        let deadline = kxed::tokio::time::Instant::now() + kxed::testing::EVENT_LIMIT;
+        let operator = running.with_token(token::operator());
+        let deadline = Instant::now() + EVENT_LIMIT;
         loop {
-            let pushed =
-                post_json(address, "/push/1001", &text_body("hello"), Some(&operator)).await;
-            if pushed.status == 200 {
+            let pushed = operator.post_json("/push/1001", &message("hello")).await;
+            if pushed.status() == 200 {
                 break;
             }
             assert!(
-                kxed::tokio::time::Instant::now() < deadline,
+                Instant::now() < deadline,
                 "{}: {}",
-                pushed.status,
-                pushed.body
+                pushed.status(),
+                pushed.text()
             );
-            kxed::tokio::time::sleep(Duration::from_millis(50)).await;
+            sleep(Duration::from_millis(50)).await;
         }
-        let unbound = post_json(address, "/push/1002", &text_body("hello"), Some(&operator)).await;
-        assert_eq!(unbound.status, 404, "{}", unbound.body);
+        operator
+            .post_json("/push/1002", &message("hello"))
+            .await
+            .assert_status(404);
         running.shutdown().await.unwrap();
     });
 }
@@ -303,16 +262,15 @@ fn startup_fails_closed_without_the_signing_key() {
 fn concurrent_plugin_probes_all_succeed() {
     run(|running| async move {
         let probes = (0..64).map(|_| {
-            let request = running.get("/plugins");
-            kxed::tokio::spawn(async move { send(request).await })
+            let request = running.get_json("/plugins");
+            kxed::tokio::spawn(async move { request.await })
         });
         for probe in probes.collect::<Vec<_>>() {
-            let response = probe.await.unwrap();
-            assert_eq!(response.status, 200, "{}", response.body);
-            let status: kxed::serde_json::Value =
-                kxed::serde_json::from_str(&response.body).unwrap();
-            assert_eq!(status["backend"], "process_local", "{}", response.body);
-            assert_eq!(status["redis"], "not_configured", "{}", response.body);
+            probe
+                .await
+                .unwrap()
+                .assert_status(200)
+                .assert_json(json!({ "backend": "process_local", "redis": "not_configured" }));
         }
         running.shutdown().await.unwrap();
     });

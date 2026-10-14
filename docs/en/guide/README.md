@@ -6,8 +6,8 @@ The guide is split into pages by topic; each page is a standalone project that g
 
 1. [Starting point](01-start.md): one binary, one HTTP route
 2. [HTTP routes](02-http.md): handlers, `#[derive(ConfigSection)]`, route group middleware, context methods, `AppErr`, the Idempotency-Key header, the shortest relational database version and automated tests
-3. [WebSocket](03-websocket.md): connections, topic broadcast, push and connection liveness
-4. [Background tasks](04-tasks.md): `#[task]`, the submit builder and `output()`, retries, dead letters, queues and calling third-party HTTP APIs
+3. [WebSocket](03-websocket.md): connections, topic broadcast, push, browser channel subscriptions, disconnecting a user and connection liveness
+4. [Background tasks](04-tasks.md): `#[task]`, the submit builder and `output()`, retries, dead letters, priorities, queues and pausing them, exclusive keys
 5. [Cron](05-cron.md): periodic schedules, custom metrics, catch-up and overlap, changing and cancelling
 6. [Resident](06-resident.md): stateful rooms, rebuild and call errors
 7. [Event subscriptions](07-events.md): `emit`, the three kinds of `#[on]` and durable deduplication
@@ -16,16 +16,16 @@ The guide is split into pages by topic; each page is a standalone project that g
 10. [Running several processes](10-cluster.md): two processes as one cluster, placement and quorum
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
 12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search
-13. [Authentication](13-auth.md): login, protected routes and revocation
-14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and authorization
+13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization, encryption and signing
+14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and calling third-party HTTP APIs
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
-16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation and role-protected writes
+16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation, role-protected writes, tenant isolation, demo data and test data
 17. [Notifications](17-notifications.md): an inbox written in the business transaction, online push, read state and dead-letter replay
 18. [Troubleshooting](troubleshooting.md): from symptom to cause
 
 ## How to read
 
-Every page starts from an empty directory: create `Cargo.toml`, `src/main.rs` and the other files from its "Write the code" section and it runs, so you can start from any page. The reference implementation that puts every capability into one binary is [`examples/full-backend`](../../../examples/full-backend/README.md).
+Every page starts from an empty directory: create `Cargo.toml`, `src/main.rs` and the other files from its "Write the code" section and it runs, so you can start from any page. The reference implementation that combines most backend capabilities in one binary is [`examples/full-backend`](../../../examples/full-backend/README.md); its README lists what it covers and points the rest to their own runnable sources.
 
 The verification commands assume the process runs with `cargo run` in another terminal, and that `127.0.0.1:8080/tcp` is not taken by another program. Restart the process after changing code before verifying. `<n>` in the expected output stands for a positive integer, such as a counter that grows with uptime or a process pid. When the result differs from the expectation, see [Troubleshooting](troubleshooting.md).
 
@@ -43,6 +43,13 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Public exposure, trusting source addresses and the cluster trust boundary | [`SECURITY.md`](../../../SECURITY.md) |
 | Put entities such as rooms and accounts on real storage and understand the takeover gate, fences and fault-tolerance boundaries | [`RESIDENT.md`](../../RESIDENT.md) |
 | Browser cookie login, the boundary between JWT, revocable tokens and sessions, and shared authentication storage across processes | [`AUTH.md`](../../AUTH.md) |
+| Authorize against a specific object, for example only the author may edit a post | [Object-level authorization in Authentication](13-auth.md#object-level-authorization); decisions and status codes are in [对象级授权 in the authentication contract](../../AUTH.md#对象级授权); the runnable version is `GET /reports/{id}` in full-backend |
+| Call a third-party HTTP API, retry by the upstream outcome and replace the upstream in tests | [Calling third-party HTTP APIs in HTTP extras](14-http-extras.md#calling-third-party-http-apis); failure classes and `HttpFake` are in the [http-client README](../../../plugins/http-client/README.md); the runnable version is `GET /rates/usd` in full-backend |
+| Several tenants share one table and reads and writes are isolated by the tenant of the logged-in identity | [Isolating data by tenant in Relational database](16-database.md#isolating-data-by-tenant) and [多租户作用域 in the SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域) |
+| Browsers subscribe to topics themselves and the server admits them by rule | [Channels and the browser client in WebSocket](03-websocket.md#channels-and-the-browser-client) |
+| Send inbox messages and online notifications, and tell push, broadcast and notify apart | [Notifications](17-notifications.md); the difference between the three is in [push、broadcast 与 notify in the glossary](../../GLOSSARY.md#pushbroadcast-与-notify) |
+| Answer 503 on business routes during a release or migration while your own browser still gets through | `down` and `up` in [Built-in commands](09-commands.md#built-in-commands); scope and multi-process behaviour are in [maintenance mode](../../../crates/kxed/src/protocol/http/maintenance/README.md) |
+| Send 5xx responses, panics and finally failed Tasks to alerting or Sentry | The error reporting paragraph at the top of [Troubleshooting](troubleshooting.md); event sources and delivery are in the [error reporting contract](../../../crates/core/src/report/README.md) |
 | Deploy gateways and workers separately and resend dispatch calls by error code | The [result-dispatch example](../../../examples/result-dispatch/README.md) |
 | A standalone application with tests for SSE, uploads, static files, in-process TLS and HTTP/2 | The [http-features example](../../../examples/http-features/README.md) |
 | Send transactional mail, retrying or dead-lettering by the SMTP result | The [mailer example](../../../examples/mailer/README.md) |
@@ -68,4 +75,4 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Migrate breaking changes one by one after upgrading kxed | The [upgrade guide](../../UPGRADING.md) |
 | Look up unfixed defects that affect applications and behaviour without verification evidence | "Known issues that affect applications" in [known issues](../../KNOWN-ISSUES.md) |
 
-[`examples/full-backend`](../../../examples/full-backend/README.md) covers every capability of the pages in one binary, adding business TCP, business UDP, Map and MapReduce, a settlement Task with placement affinity, and the Security, Session, Cache, SeaORM and Auth official plugins; the WebSocket uid comes from the JWT subject, and the push, broadcast and heavy Task entry points require an operator JWT.
+[`examples/full-backend`](../../../examples/full-backend/README.md) combines the capabilities of pages 2 to 10 (except custom commands), a paginated list, object-level authorization and outbound HTTP in one binary, adding business TCP, business UDP, Map and MapReduce, a settlement Task with placement affinity, and the Security, Session, Cache, SeaORM, Auth and HTTP client official plugins. Custom commands, Result dispatch, search, the HTTP extras of page 14, notifications and the tenants, Seeder and Factory of page 16 are not in it; each page is a runnable project itself, and the matching examples are in the table above and the full-backend README.

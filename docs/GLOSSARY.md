@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`generation`、`kind` 与 `key` 各有几个含义，文末的[多义词](#多义词)逐条分开。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`generation`、`kind`、`key`、`notify`、`Notification`、`policy` 与 `tenant` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -12,19 +12,31 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
+| acting_as | `TestApp::acting_as(principal).await`（`auth` feature）：在默认 guard 上签发真实 token，返回带这个 token 的 `TestClient`，签发被拒时 panic；`acting_as_on(guard, principal)` 指定 guard。撤销、停用与过期对它照常生效 | [testing README](../crates/kxed/src/testing/README.md#以用户身份发请求) |
 | aliases | `#[task(aliases = ["OldName"])]` 与 `#[on(E, durable, aliases = [".."])]`：改名后的声明按旧名字接回已落库的记录与在途投递 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | attempt | Task 的一次执行尝试，在重试与接管之间单调递增；旧 attempt 的结算不能覆盖当前执行 | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | begin_drain、drain | 停机的两轮逆拓扑遍历。`begin_drain` 只停止接纳新工作，全部返回后才执行 `drain` 等已接纳工作收尾 | [SPEC 第 3.1 节](SPEC.md#31-plugin-系统) |
 | CallFailure | 跨能力出站调用错误共用的分类 trait：`class()`、`may_have_executed()`、`code()`，分工见下方 [失败分类](#失败分类) | [SPEC 第 12.1 节](SPEC.md#121-跨能力调用一览) |
 | CallRetry | 按 `class()` 重发一次调用的工具，`CallRetry::new(n).idempotent()` 声明调用幂等，`run` 返回成功的值或最后一次的错误，`run_counted` 另带调用次数，判定见 [失败分类](#失败分类) | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
+| channel（频道） | `App::channel(pattern, rule)` 登记的 topic 订阅规则：浏览器经 `kxed::net::channels()` 自己申请订阅 topic，规则回调收 `ChannelCtx` 与 `ChannelParams`（模板 `{id}` 的取值），返回 `true` 才放行；没有规则匹配的 topic 一律拒绝。规则只在订阅时判定，连接的身份每秒复查一次，失效时退出全部 topic 并关闭 | [WebSocket 的频道与浏览器客户端](guide/03-websocket.md#频道与浏览器客户端) |
+| Collection、PageQuery、CursorQuery | JSON 列表分页：参数写 `PageQuery`（`?page=&per_page=`）或 `CursorQuery`（`?after=&limit=`），返回 `Collection` 即 `{data, meta, links}`；越界是 400 `invalid_page`。SeaORM 查询以 `.paginate_json(..)` 或 `.cursor_json(..)` 收尾直接得到它 | [HTTP 路由的列表分页](guide/02-http.md#列表分页)，字段见 [SPEC 第 1.1 节](SPEC.md#11-能力边界) |
 | CommitUnknown | Task 提交时存储确认丢失，写入可能已生效。错误带 TaskId，HTTP 映射为 504，应查询或用原幂等键重提 | [SPEC 第 7.7 节](SPEC.md#77-n1n1fabric-adapter-和-durability) |
+| Cookies | handler 参数：读请求 cookie，`add`、`add_signed`、`add_private` 写入，响应时变成 `Set-Cookie`；signed 与 private 用 `app.key` 签名或加密 | [crypto README](../crates/core/src/crypto/README.md) |
 | Cron schedule、occurrence | schedule 是一条 Cron 计划，分两种：`App::cron`、`App::cron_named` 与 `declare_cron` 建的命名计划按名字对账，改内容是替换，持久模式下删掉 `App::cron` 或 `App::cron_named` 那一行后下次启动取消，存储暂时不可用时在后台重试（显式内存模式不对账，取消步骤见 SPEC 第 7.5 节）；`schedule_cron` 建的内容计划由内容派生 `CronScheduleId`，改内容就是另一条计划。occurrence 是计划在某个时刻的一次触发，每次创建一个独立 Task | [SPEC 第 7.5 节](SPEC.md#75-trigger-和-cron-occurrence) |
+| crypto、signer | `ctx.crypto()?` 加解密（`encrypt_json`、`decrypt_json`），`ctx.signer()?` 签发与校验签名 URL 和签名 token；路由上的 `require_signature()` 拒绝签名无效或过期的请求，403 `invalid_signature`。都用 `app.key`，没配置时 500 `app_key_missing` | [认证的加密与签名](guide/13-auth.md#加密与签名)，格式与轮换见 [crypto README](../crates/core/src/crypto/README.md) |
+| CurrentTenant、tenant_route | 可信租户：handler 参数 `CurrentTenant` 取 primary guard 身份的 `Identity::tenant()`，身份没有租户时 403 `tenant_required`；路由组上的 `tenant_route("tenant")` layer 要求路径参数与身份的租户一致，否则 403 `tenant_mismatch`。Task 与命令里用 `TenantId::trusted(value)?` | [AUTH 的租户](AUTH.md#租户)，按租户读写数据库见 [`#[tenant]`](#tenant) |
+| Decision | `Policy::check` 的结论：`Allow` 放行，`Deny` 403 `forbidden`，`NotFound` 404 `not_found`（不让调用方知道对象存在），`Unavailable` 503 `authorization_unavailable`；布尔值经 `into()` 转成 `Allow` 或 `Deny` | [AUTH 的对象级授权](AUTH.md#对象级授权) |
+| ErrorReporter、ErrorEvent | `App::report_errors(reporter)` 注册的错误上报：5xx、被兜住的 panic、最终失败的 Task 与失败的 Event 订阅者各产生一条 `ErrorEvent`，只带来源、code、源码位置、`request_id` 与 `trace_id`，不带业务 message；业务自己处理掉的失败用 `ctx.report(&error)` 上报（对应 Laravel 的 `report()`，来源 `ErrorSource::Reported`）；`dont_report` 按 code 过滤，`report_sample` 抽样 | [错误上报合同](../crates/core/src/report/README.md) |
+| exclusive（互斥键）、ExclusiveMode | `#[task(exclusive = "account:{account_id}")]` 或提交处 `.exclusive(key, mode)`：同键的 Task 在全部进程上同一时刻至多执行一条。`ExclusiveMode::Queue` 的后来者排队，`Skip` 的后来者以 `Cancelled` 结束、handler 不运行；需要持久 Task 存储 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组)，写法见 [后台任务的死信、优先级与队列](guide/04-tasks.md#死信优先级与队列) |
 | Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
+| Factory、TestDatabase | `testing` feature 下的测试数据工具，facade 路径 `kxed::plugins::seaorm::testing`：`Factory` 给一个实体定义缺省数据，`factory::<F>().count(n).create(&db)` 批量写入；`TestDatabase::create(&admin_url)` 在 PostgreSQL、MySQL 或 TiDB 上给每个测试建一个独立的库，值被丢弃时删库 | [SeaORM plugin 的测试数据](../plugins/seaorm/README.md#测试数据) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
+| FormPart、FilePart | `Multipart` extractor（`multipart` feature）逐个读出的表单 part：带 `filename` 的是 `FormPart::File(FilePart)`，按块读或经 `FilePartStore::store` 写进对象存储；其余是 `FormPart::Text`。大小、个数与类型由 `FileRule` 约束 | [multipart README](../crates/core/src/handler/multipart/README.md) |
 | Grants | 一个身份的角色与权限列表，由 `GuardAccess` 按身份返回，`ctx.grants()` 取 primary guard 的一份，再用 `require_role`、`require_permission`、`has_role`、`has_permission` 判定 | [AUTH 角色与权限](AUTH.md#角色与权限) |
 | guard | 一套独立的用户体系，例如前台 `user` 与后台 `admin`，对应 Laravel 的 guard：各有自己的 AuthStore、validator、认证配置与角色来源，`Identity` 的唯一性由 `(guard, subject)` 决定；`AuthGuard::new(name)` 声明，`auth.default_guard` 命名默认 guard，`auth.guard_paths` 按路径选 primary guard | [AUTH 多用户体系](AUTH.md#多用户体系) |
 | GuardAccess | 应用为 guard 实现的角色与权限来源 trait，按身份返回 `Grants`，对应 sa-token 的 `StpInterface`；`AuthPlugin::with_access` 与 `AuthGuard::with_access` 注册，没有注册来源的 guard 没有任何角色与权限 | [AUTH 角色与权限](AUTH.md#角色与权限) |
+| HttpClient、HttpFake | `http-client` feature 的出站 HTTP：handler、Task 与 durable 订阅里 `ctx.http()?` 取 `HttpClient`，失败按 `CallFailure` 分类转成 503、504 或 502，每次尝试受 handler 或 Task 剩余期限约束。测试把 `HttpFake` 经 `App::provide` 交给应用，按方法与 URL 回固定回包并记录发出的请求 | [HTTP 扩展的调用第三方 HTTP API](guide/14-http-extras.md#调用第三方-http-api)，分类表见 [http-client README](../plugins/http-client/README.md#失败分类与状态码) |
 | idempotency key | Task 提交时的幂等键。同一声明、同一 key、同一内容在保留期内复用已有 Task，内容不同返回 `IdempotencyConflict` | [SPEC 第 7.4 节](SPEC.md#74-deadlineretry-和幂等) |
 | Identity（认证身份） | `kxed::identity::Identity`：认证 plugin 在一次请求或 WebSocket upgrade 上认证出的身份，含 guard、subject、可选 tenant 与 metadata。必须登录时用 `ctx.require_identity().await?`：没有身份返回 401，WebSocket 连接上的身份与权限方法会复查认证记录（见 [AUTH 撤销与活动](AUTH.md#撤销与活动)）；`ctx.identity()` 只读准入或升级时的快照，连接上不复查，没有认证 plugin 时为 `None`。与声明的跨进程名字 `name` 无关 | [上手教程的上下文的方法](guide/02-http.md#上下文的方法)，认证见 [AUTH](AUTH.md) |
 | Indeterminate | 结果未知：请求已交出，对端可能已经执行，例如 `commit_unknown`、`*_timeout`、`*_interrupted`、`push_unconfirmed`、没有记录分类的 500。只在调用幂等时重发 | [失败分类](#失败分类) |
@@ -33,18 +45,22 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | kind（wire 与 Task 存储） | 除 Event 的 `kind` 外还有两种：Fabric 帧头的 wire kind，`0..=32` 是框架保留段，全部 `#[dispatch]` 共用 33；Task 存储记录的 `kind` 列，存的是声明的 64 位 wire 键（见第三节「wire 键」），必须大于 31。两者都不由业务填写 | [Fabric 传输](FABRIC-TRANSPORT.md#哪些流量跨执行面)、[Task 存储协议](../capabilities/task/STORAGE.md) |
 | layer（中间件） | `Router::layer(..)` 挂上的 tower 或 axum 中间件，包住所在的整个范围，与写在哪一行无关。范围有三种：顶层包住全部业务 HTTP 路由，`group` 里包住这一组（含嵌套组），`get(h).layer(..)` 只包这一条路由；都不经过未匹配的请求、`fallback`、plugin 注册的路由与 WebSocket。`require_role(role)` 与 `require_permission(permission)` 是按角色、权限放行的 layer | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
 | Lost | Task 终态之一：执行者消失且无法恢复，或接管次数超过上限 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
+| Maintenance（维护模式） | `./app down` 写进 Task 存储共享控制行的状态：共用这份存储的全部服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内对业务路由与 WebSocket upgrade 回 503 `maintenance`，运维端点、Task 与 Cron 照常；没有打开 Task 存储时状态写在工作目录的 `kxed-maintenance` 文件里。`--secret` 给出浏览器放行口令，`./app up` 结束。代码里写 `ctx.tasks()?.set_maintenance(Maintenance::new()..)`，类型在 `kxed::maintenance` | [维护模式](../crates/kxed/src/protocol/http/maintenance/README.md)，命令见 [内建命令](guide/09-commands.md#内建命令) |
 | name（跨进程名字） | `#[task]`、`#[event]`、`#[dispatch]`、`#[resident]`、`#[handles]` 与 `#[on(E, durable)]` 共用的参数，进程之间与存储里按它认出声明；缺省值、重名与改名规则只在主文档维护 | [SPEC 第 7.12 节](SPEC.md#712-跨进程名字与改名) |
 | NotExecuted | 确定没有执行：目标拒绝、容量满、停机或未送达，HTTP 一律 503，可以退避重发 | [失败分类](#失败分类) |
+| notify（通知 plugin） | `notify` feature 的通知：实现 `Notification` trait 的类型声明自己走站内信、在线推送或两者，`ctx.notify(&Recipient, n)` 发送，带 `.within(&txn)` 时随业务事务提交或回滚；站内信用 `ctx.notifications(&to)` 分页读、标已读。在线推送先进 outbox，由后台 relay 按租约投递，失败进死信。与 Resident 的 `notify` 同名不同义，见[多义词](#notify) | [通知教程](guide/17-notifications.md)，合同见 [notify README](../plugins/notify/README.md) |
 | Plugin | 实现 `kxed_core::plugin::Plugin` 的组件：注册期 `declare`，再经 `build`、`start`、`ready`、`begin_drain`、`drain`、`shutdown` 进入统一生命周期，共用三种上下文 `PluginBuild`、`PluginRun`、`PluginStop` | [PLUGIN 第 3 节](PLUGIN.md#3-plugin-trait-的完整表面) |
-| Policy | 一种资源类型的对象级授权规则，对应 Laravel 的 Policy：`App::policy::<Post>(PostPolicy)` 登记，handler 写 `ctx.authorize("update", &post)`，Task 与 Resident 代发起方写 `ctx.authorize_as(&identity, ..)`（对应 `Gate::forUser`），Livecell 页面与 Fly 写 `app.authorize(viewer, ..)` 与 `app.record_access(viewer, &record)` | [AUTH 对象级授权](AUTH.md#对象级授权) |
+| Policy（对象级授权） | `kxed::access::Policy<R>`：一种资源类型的授权规则，对应 Laravel 的 Policy，`check(who, grants, action, resource)` 返回 `Decision`，在 `App::policy::<R>(policy)` 登记；handler 先取出对象再 `ctx.authorize(action, &resource).await?`，只问能不能时用 `ctx.can`，Task 与 Resident 代发起方写 `ctx.authorize_as(&identity, ..)`，Livecell 页面写 `app.authorize(viewer, ..)`。没有登记的类型 500 `policy_missing`。与 authz 按路径配置的 policy 同名不同义，见[多义词](#policy) | [认证的对象级授权](guide/13-auth.md#对象级授权)，合同见 [AUTH](AUTH.md#对象级授权) |
 | Presence | uid 到 WebSocket 连接位置的跨进程登记：`Ws::bind(uid)` 登记、`unbind()` 撤销，`push(uid, event)` 据此找到 uid 所在进程上的全部连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
+| RateLimiter、RateQuota | `SecurityPlugin` 发布的 handler 内限流：配额写成 `static` 的 `RateQuota::per_minute(name, 次数, burst)` 这类常量，`ctx.rate_limiter()?.check(&quota, key).await?` 按 key（通常是已认证的 subject）计数，超限 429 `rate_limited` 并带 `Retry-After`；计数后端与 `security.rate_limit.backend` 相同 | [HTTP 扩展的按账户限流](guide/14-http-extras.md#按账户限流)，规则见 [Security README](../plugins/security/README.md#handler-内按主体限流) |
 | Reject | 一次投递没有被接纳的原因，目标 handler 未执行。`Ws::send_text` 直接返回它，`EmitError::Emit`、`PushError::Rejected` 与 `BroadcastError::Rejected` 内层带它；`push` 遇到离线用户返回 `Ok(false)`，不是 `NoRoute`。`Busy`、`Closed`、`PeerDead` 可以重发，转成 503；`NoRoute` 404、`TooLarge` 413、`Encode` 500 不可重发；类型在 `kxed::error::Reject` | [上手教程的路由与错误写法](guide/02-http.md#路由与错误写法)，语义见 [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
-| report（错误上报） | `App::report_errors` 注册的 `ErrorReporter` 接收框架事件；业务自己处理掉的失败用 `ctx.report(&error)` 上报，对应 Laravel 的 `report()`，事件来源 `ErrorSource::Reported` | [kxed_core::report](../crates/core/src/report/README.md) |
 | Resident | 进程集合上的有状态长期实体：每个 `(NAME, ResidentId)` 至多在一个进程上激活，调用严格串行；每种消息写一个带 `#[handles]` 的 `impl Handles<M>` | [RESIDENT](RESIDENT.md) |
 | Result dispatch | `#[dispatch]` 标注的一次请求响应函数，在具备执行资格的进程上执行并等待结果，不创建 TaskId | [SPEC 第 7.8 节](SPEC.md#78-result-dispatch) |
 | RouteGroup | `kxed::http::RouteGroup`：`router.group(prefix, \|group\| ..)` 的闭包拿到的路由表，登记路由的写法与顶层 `Router` 相同，路径接在前缀之后，`layer` 只包这一组；`map_axum`、`merge_axum` 与 `fallback` 只在顶层 | [上手教程的路由分组与局部中间件](guide/02-http.md#路由分组与局部中间件) |
+| Seeder | 演示与开发数据：实现 `Seeder::run(seed)`，用 `seed.db().await?` 取本次运行的写事务，注册时写 `SeaOrmPlugin::new().seed::<DemoSeeder>()`；`./app db seed` 按登记顺序执行，任一失败整体回滚。服务进程启动时不执行 | [SeaORM plugin 的 Seeder](../plugins/seaorm/README.md#seeder) |
 | Settled | 结局已定，原样重发得到同样结果，例如 4xx 业务拒绝、`resident_invalid_id`、结果编解码失败。任何重试都不重发 | [失败分类](#失败分类) |
 | TestApp | `kxed::testing::TestApp`（`testing` feature）：在回环临时端口上启动整个 `App`，带 HTTP、WebSocket 与业务 TCP、UDP 客户端；`submissions::<T>()` 与 `emitted::<E>()` 断言本进程准入的 Task 与发布的 Event，`.within(&txn)` 的记录在事务提交、本进程领取之后才出现 | [上手教程的自动化测试](guide/02-http.md#自动化测试) |
+| TestResponse、TestClient | `TestApp` 的 `get_json`、`post_json` 等方法 `.await` 后得到读完响应体的 `TestResponse`，断言写 `assert_status`、`assert_json`（子集）、`assert_json_path`、`assert_error_code`、`assert_header`，可以连写；`TestClient` 是带身份的客户端，由 `acting_as`、`with_token` 或 `session_client` 构造 | [testing README](../crates/kxed/src/testing/README.md#http-请求与断言) |
 | TokenScope | 有状态 token 的授权范围：`Account`、`Abilities` 或 `Revoked`，受限 token 的权限是账户权限与 abilities 的交集 | [AUTH](AUTH.md#签发与使用) |
 | topic | `Ws::join(topic)` 加入的命名连接组，成员只登记在连接所在进程；`broadcast(topic, event)` 投递到全部进程上加入了该 topic 的连接，尽力投递、不保证顺序 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
 | Uid | `kxed::net::Uid(Bytes)`：业务自定的用户标识，`Ws::bind` 绑定、`push` 寻址，`&str` 与 `String` 可直接传入；同一 uid 可以同时绑定多条连接 | [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast) |
@@ -93,6 +109,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 术语 | 定义 | 主文档 |
 | --- | --- | --- |
 | admission | 接纳：在有界容量内决定是否收下一个请求、连接、Task 或帧，收不下时同步拒绝而不排进无界队列 | [SPEC 第 12 节](SPEC.md#12-有界接纳和错误语义) |
+| app.key、app.previous_keys | 加密、签名 URL、签名 token 与 signed、private cookie 共用的应用密钥，标准 base64、解码后至少 64 字节；轮换时新 key 写进 `app.key`、旧 key 放进 `app.previous_keys`。集群内每个进程必须取同一组值，否则一台签发的内容在另一台验不过 | [crypto README](../crates/core/src/crypto/README.md)，集群一致键见 [CONFIGURATION](CONFIGURATION.md#集群一致键) |
 | backend | `session.backend`、`cache.backend`、`security.rate_limit.backend`：缺省 `memory`，即进程内实现，注册了 `RedisPlugin` 也不改变；要共享就显式写 `redis`，这时要编入对应的 Redis 后端 feature（`session-redis`、`cache-redis`、`security-redis`，或一次编入三者的 `cluster-backends`）并给出 `redis.url`；`session.backend` 另可写 `database`，存进 `SeaOrmPlugin` 连接的库 | [SCALING](SCALING.md#扩容前后对照) |
 | bootstrapping | 进程第一次成功刷新放置租约之前的状态。这期间调用方等待首次视图就绪，不立即失败 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | capability preset | 用 `server.public.enabled`、`tasks.execution.enabled`、`tasks.scheduling.enabled` 三个开关组合出的进程角色，例如 public 或 background。不是 API 或枚举 | [SPEC 第 10.3 节](SPEC.md#103-配置派生能力) |
@@ -151,7 +168,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ## 多义词
 
-`generation`、`kind` 与 `key` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`generation`、`kind`、`key`、`notify`、`Notification`、`policy` 与 `tenant` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
 
 ### generation 与代次
 
@@ -178,3 +195,44 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - 投递键：`TaskCtx::delivery_key()`，同一条 Task 记录每次 attempt 都相同，handler 用它对外部副作用去重。条目是「投递键（delivery key）」。
 - 子任务键与亲和 key：`MapCtx` 提交 child 时的 `ChildKey` 与提交时的亲和 key，都是调用方的字符串，越界时各有自己的错误。条目是「key（Task）」。
 - wire 键：`TaskSpec::KEY` 这类 64 位键，跨进程帧与 Task 存储用它区分声明，宏不接受手写。条目是「wire 键」。
+
+### notify
+
+两者都在 `ctx` 上，按调用的对象区分：前者在 Resident 句柄上，后者直接在上下文上。
+
+- Resident 的 `notify`：`ctx.resident::<R>(id).notify(message)`，给一个 Resident 单向投递消息、不等 reply，至多一次，`Ok` 只表示已交给 owner，handler 是否执行成功调用方不知道。见 [Resident 教程](guide/06-resident.md)。
+- 通知 plugin 的 `notify`：`ctx.notify(&to, notification)`，给一个收件人发一条持久通知，落库后经站内信或在线推送送达。条目是「notify（通知 plugin）」。
+
+### Notification
+
+两个类型分属不同 crate，同时 glob 导入时按路径区分。
+
+- `kxed::plugins::notify::Notification`：通知 plugin 的 trait，一种业务通知实现它，声明通道与正文。条目是「notify（通知 plugin）」。
+- SDUI 的 `Notification`：Livecell 页面右上角的轻提示 builder，`Notification::success(..)` 在 event 里 `send` 给当前页面，不落库。见 [SDUI 的反馈](SDUI.md#反馈)。
+
+### policy
+
+前者按 URL 裁决，后者按业务对象裁决，两者可以同时使用。
+
+- authz 的 policy：`authorization.policies` 里按路径、HTTP method 与角色写的规则，`AuthorizationPlugin` 在 handler 之前统一裁决，默认拒绝。见 [authz README](../plugins/authz/README.md)。
+- 对象级 `Policy<R>`：应用为资源类型写的 trait 实现，handler 取出对象后 `ctx.authorize(..)` 调用它。条目是「Policy（对象级授权）」，入口对照见 [AUTH 的授权入口对照](AUTH.md#授权入口对照)。
+
+### tenant
+
+前两种是租户从哪里来，第三种是数据库里的作用域。
+
+- 身份的租户：`Identity::tenant()`，认证方写进身份，JWT 由 `auth.jwt.tenant_claim` 指定从哪个 claim 取。条目是「Identity（认证身份）」。
+- `CurrentTenant` 与 `tenant_route`：从身份取出租户并核对路径参数。条目是「CurrentTenant、tenant_route」。
+- `#[tenant(column = "tenant_id")]`：SeaORM 实体上的租户列声明，此后 `Entity::find(&ctx)?`、`model.insert(&ctx, &*db)` 这类读写都先传租户，自动加当前租户的条件，不带租户的 `Entity::find()` 编译失败。它是查询构造时加的条件，不是数据库的行级安全。见 [SeaORM plugin 的多租户作用域](../plugins/seaorm/README.md#多租户作用域)。
+
+### push、broadcast 与 notify
+
+三者都能把消息送到用户的连接上，按「送给谁」与「离线时要不要保留」选。
+
+| 写法 | 送给谁 | 离线时 | 用于 |
+| --- | --- | --- | --- |
+| `ctx.push(uid, event)` | 绑定到这个 uid 的全部连接 | 返回 `Ok(false)`，消息不保留 | 即时的定向提示，例如「你的导出好了」 |
+| `ctx.broadcast(topic, event)` | 加入这个 topic 的全部连接，尽力投递、不保证顺序 | 不保留 | 房间、看板这类群发 |
+| `ctx.notify(&to, notification)` | 一个收件人，按 `Notification::via` 走站内信、在线推送或两者 | 站内信落库保留，在线推送经 outbox 重试 | 用户回来后还要能看到的通知，例如订单状态变化 |
+
+push 与 broadcast 的合同见 [SPEC 第 8 节](SPEC.md#8-presencepush-和-broadcast)，notify 见 [通知教程](guide/17-notifications.md)。

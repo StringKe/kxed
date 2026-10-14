@@ -9,11 +9,12 @@
 | [kxed-plugin-auth](auth/README.md) | `auth`、`auth-session`、`auth-sqlite/postgres/mysql` | 可撤销 token 与 session、可选 JWT 和有界 Argon2 |
 | [kxed-plugin-authz](authz/README.md) | `authz` | 按 guard 索引的 domain RBAC、default deny 与 deny override |
 | [kxed-plugin-cache](cache/README.md) | `cache`、`cache-redis` | `Cache` 句柄；`cache.backend` 选择 Moka 有界本地 cache 或经 Redis 全集群共享 |
+| [kxed-plugin-http-client](http-client/README.md) | `http-client` | 出站 HTTP 客户端：start 时建共享连接池，handler、Task 与 durable 订阅经 `AppCtxHttp` 用 `ctx.http()?` 调第三方 API；`OutboundErr` 按失败分类转状态码，只重发可重发的结局，每次尝试受 handler 或 Task 剩余期限约束；`testing` feature 带测试替身 `HttpFake` |
 | [kxed-plugin-i18n](i18n/README.md) | `i18n` | 普通 HTTP/JSON handler 的多语言文案：`I18nPlugin` 加载 `i18n.dir` 下的 Fluent 目录，handler 参数 `RequestLocale` 协商语言并取文案；目录与协商在不依赖 kxed runtime 的 [kxed-i18n](i18n/catalog/README.md)，Livecell 共用它 |
 | [kxed-plugin-notify](notify/README.md) | `notify`，驱动由 `seaorm-*` 选择 | 通知：站内信随业务事务落库，在线推送经 outbox relay 按租约投递，带死信与运维命令 |
 | [kxed-plugin-object-store](object-store/README.md)（`object-store/`） | `object-store` | S3 兼容对象存储：`object_store.s3.*` 配置连接，start 时把 `ObjectStores` 放进 AppState，handler 经 `AppCtxObjectStore` 取用，大对象走签名 URL 或分段读写；`livecell-object-store` 以它承载上传 |
 | [kxed-plugin-redis](redis/README.md) | `redis`、`redis-rustls`、`redis-rustls-ring`、`redis-sentinel`、`redis-replicas`、`redis-unix-sockets`、`cluster-backends` | Fred 连接池、超时、重连与健康检查；`redis.url` 为空时不连接；Session、Cache 与限流要显式写 `backend = "redis"` 才用它；`redis-rustls` 与 `redis-rustls-ring` 打开 TLS，`redis-sentinel` 打开 Sentinel 的独立凭据，`redis-replicas` 打开只读副本，`redis-unix-sockets` 打开 Unix socket 连接 |
-| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-rust_decimal` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration 并提供多进程串行迁移入口 `migrate_serialized`，`seaorm-time` 与 `seaorm-rust_decimal` 打开 sea-orm 对应的列类型 |
+| [kxed-plugin-seaorm](seaorm/README.md) | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`、`seaorm-migration`、`seaorm-time`、`seaorm-rust_decimal` | SeaORM 连接池与生命周期、`DatabaseConfig::connect()`；`seaorm-migration` 再导出 sea-orm-migration 并提供多进程串行迁移入口 `migrate_serialized`，`seaorm-time` 与 `seaorm-rust_decimal` 打开 sea-orm 对应的列类型；`#[audit]`、`#[tenant]` 与 `#[lock_version]` 由子 crate [kxed-plugin-seaorm-macros](seaorm/macros/README.md) 提供 |
 | [kxed-plugin-search](search/README.md) | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-lake`、`search-meilisearch`、`search-typesense` | SeaORM 业务数据的检索、分析与索引写入同步 |
 | [kxed-plugin-security](security/README.md) | `security`、`security-redis` | 请求限制、CORS、安全 header 与 rate limit；`security.rate_limit.backend` 选择进程内或 Redis 计数 |
 | [kxed-plugin-session](session/README.md) | `session`、`session-redis`；数据库存储由 `seaorm-*` 选择 | Tower Sessions 与 cookie；`session.backend` 选择进程内（缺省）、Redis 或 `SeaOrmPlugin` 连接的库（`database`，需要任一 `seaorm-*`）；存储里只有 session id 的摘要 |
@@ -46,6 +47,21 @@ Redis plugin 建立 TLS 配置时显式传入所选 provider，不安装、也�
 依赖方向为 `kxed-livecell <- kxed-livecell-sdui <- kxed-livecell-fly`。三层都不依赖 `kxed-core`、facade 或 Fabric。host adapter `kxed-plugin-livecell` 依赖 core 与 runtime，`sdui` 与 `fly` feature 分别可选依赖 SDUI 与 Fly；`fly` 提供 `FlyAccountPlugin` 账户路由，Fly 本身不依赖 adapter。
 
 facade 的 `livecell` 同时选入 runtime 与 host adapter，`livecell-sdui` 隐含 `livecell`，`livecell-fly` 隐含 `livecell-sdui`。只需要 HTML 的应用可以直接依赖 runtime；写 CRUD 应用可从 [Fly 教程](../docs/FLY-GUIDE.md) 开始。
+
+## 经 facade 使用
+
+各 package README 的代码按直接依赖写（`kxed_core::..`、`kxed_plugin_<name>::..`），因为这些代码块由 package 自己的 doctest 编译。只依赖 `kxed` 的应用按下表换路径，换出来的是同一个类型：
+
+| package README 里的写法 | 只依赖 `kxed` 时 |
+| --- | --- |
+| `kxed_plugin_<name>::X`，`<name>` 是本目录下的子目录名 | `kxed::plugins::<name>::X`，连字符换成下划线：`kxed::plugins::http_client::HttpClientPlugin`、`kxed::plugins::object_store::ObjectStorePlugin`、`kxed::plugins::notify::Notification` |
+| `kxed_plugin_seaorm::tenant`、`kxed_plugin_seaorm::audit`（模块与同名属性宏） | `kxed::tenant`、`kxed::audit`，例如 `#[kxed::tenant(column = "tenant_id")]` 与泛型代码的 `use kxed::tenant::{insert_in, update_in, delete_in};`；也可写 `kxed::plugins::seaorm::tenant` |
+| `kxed_plugin_seaorm::sea_orm` | `kxed::plugins::seaorm::sea_orm`；派生宏展开要用 `sea_orm` 这个名字，写 `use kxed::plugins::seaorm::sea_orm::{self, ..};` |
+| `AppCtxDatabase`、`AppCtxHttp`、`AppCtxNotify`、`AppCtxCache`、`PaginateJson`、`TenantScoped` 这类给 `ctx` 或查询加方法的 trait | `use kxed::prelude::*;` 已匿名引入，不单独 use |
+| `kxed_core::{AppCtx, AppErr, Collection, CursorQuery, PageQuery, ConfigLoader}` | `use kxed::prelude::*;` |
+| `kxed_plugin_seaorm::testing::{factory, Factory, TestDatabase}`、`kxed_plugin_http_client::{FakeResponse, HttpFake}` | `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}`、`kxed::plugins::http_client::{FakeResponse, HttpFake}`；只在测试里用，`[dev-dependencies]` 的 `kxed` 开 `testing` feature |
+
+facade 只再导出 [`crates/kxed/src/plugins.rs`](../crates/kxed/src/plugins.rs) 逐项登记的名字。README 里用到而 facade 没有登记的名字，应用直接依赖对应 package。
 
 ## 扩展与验证
 
