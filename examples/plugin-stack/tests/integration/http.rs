@@ -1,8 +1,7 @@
 use crate::support;
-use crate::support::http_client::request;
-use kxed::serde_json::Value;
+use kxed::serde_json::{json, Value};
+use kxed::testing::{TestApp, TestClient};
 use kxed_plugin_seaorm::audit::DateTimeUtc;
-use std::net::SocketAddr;
 
 #[test]
 fn public_http_pipeline_exercises_the_complete_local_stack() {
@@ -14,104 +13,78 @@ fn public_http_pipeline_exercises_the_complete_local_stack() {
 }
 
 async fn http_behavior() {
-    let running = kxed_example_plugin_stack::build_app(support::ephemeral("test"))
-        .start()
+    let app = kxed_example_plugin_stack::build_app(support::ephemeral("test"));
+    let app = TestApp::start(app).await.unwrap();
+
+    app.get_json("/")
         .await
-        .unwrap();
-    let address = running.http_addr();
+        .assert_status(200)
+        .assert_json(json!({
+            "name": "kxed plugin stack test",
+            "environment": "test",
+            "session_store": "process_local",
+        }));
 
-    let response = request(address, "GET", "/", "", &[]).await;
-    assert_eq!(response.status, 200);
-    assert_eq!(response.json()["name"], "kxed plugin stack test");
-    assert_eq!(response.json()["environment"], "test");
-    assert_eq!(response.json()["session_store"], "process_local");
+    let browser = app.session_client();
+    for visits in [1, 2] {
+        browser
+            .get_json("/session")
+            .await
+            .assert_status(200)
+            .assert_json_path("/visits", visits);
+    }
 
-    let first = request(address, "GET", "/session", "", &[]).await;
-    assert_eq!(first.status, 200);
-    assert_eq!(first.json()["visits"], 1);
-    let cookie = first.cookie();
-    let second = request(
-        address,
-        "GET",
-        "/session",
-        "",
-        &[("Cookie", cookie.as_str())],
-    )
-    .await;
-    assert_eq!(second.status, 200);
-    assert_eq!(second.json()["visits"], 2);
+    app.put_json("/cache/alice", &json!({ "value": "cached profile" }))
+        .await
+        .assert_status(200)
+        .assert_json_path("/value", "cached profile");
+    app.get_json("/cache/alice")
+        .await
+        .assert_status(200)
+        .assert_json_path("/value", "cached profile");
 
-    let stored = request(
-        address,
-        "PUT",
-        "/cache/alice",
-        r#"{"value":"cached profile"}"#,
-        &[("Content-Type", "application/json")],
-    )
-    .await;
-    assert_eq!(stored.status, 200);
-    assert_eq!(stored.json()["value"], "cached profile");
-    let loaded = request(address, "GET", "/cache/alice", "", &[]).await;
-    assert_eq!(loaded.status, 200);
-    assert_eq!(loaded.json()["value"], "cached profile");
+    let database = app.get_json("/database").await;
+    database.assert_status(200);
+    assert_eq!(database.text(), "database ready\n");
 
-    let database = request(address, "GET", "/database", "", &[]).await;
-    assert_eq!(database.status, 200);
-    assert_eq!(database.body, "database ready\n");
+    app.get_json("/private").await.assert_status(401);
+    let issued: Value = app
+        .post_json("/token", &json!({}))
+        .await
+        .assert_status(200)
+        .json();
+    let user = app.with_token(issued["access_token"].as_str().unwrap());
+    user.get_json("/private")
+        .await
+        .assert_status(200)
+        .assert_json(json!({ "subject": "1001", "tenant": "example" }));
+    let admin = user.get("/private/admin").await;
+    admin.assert_status(200);
+    assert_eq!(admin.text(), "admin\n");
 
-    let denied = request(address, "GET", "/private", "", &[]).await;
-    assert_eq!(denied.status, 401);
-    let issued = request(address, "POST", "/token", "", &[]).await;
-    assert_eq!(issued.status, 200);
-    let token = issued.json()["access_token"].as_str().unwrap().to_owned();
-    let bearer = format!("Bearer {token}");
-    let allowed = request(
-        address,
-        "GET",
-        "/private",
-        "",
-        &[("Authorization", bearer.as_str())],
-    )
-    .await;
-    assert_eq!(allowed.status, 200);
-    assert_eq!(allowed.json()["subject"], "1001");
-    assert_eq!(allowed.json()["tenant"], "example");
-    let admin = request(
-        address,
-        "GET",
-        "/private/admin",
-        "",
-        &[("Authorization", bearer.as_str())],
-    )
-    .await;
-    assert_eq!(admin.status, 200);
-    assert_eq!(admin.body, "admin\n");
+    audited_notes_record_the_requesting_user(&user).await;
+    exports_are_limited_per_account(&app, &user).await;
 
-    audited_notes_record_the_requesting_user(address, &bearer).await;
-    exports_are_limited_per_account(address, &bearer).await;
-
-    running.shutdown().await.unwrap();
+    app.shutdown().await.unwrap();
 }
 
 /// 配额每分钟补 1 次、burst 2：前两次放行，第三次回 429，`Retry-After` 是分钟量级。
-async fn exports_are_limited_per_account(address: SocketAddr, bearer: &str) {
-    let headers = [("Authorization", bearer)];
-    let export = || request(address, "POST", "/private/notes/export", "", &headers);
+async fn exports_are_limited_per_account(app: &TestApp, user: &TestClient) {
     for _ in 0..2 {
-        let accepted = export().await;
-        assert_eq!(accepted.status, 202, "{}", accepted.body);
+        user.post("/private/notes/export").await.assert_status(202);
     }
-    let limited = export().await;
-    assert_eq!(limited.status, 429, "{}", limited.body);
-    assert_eq!(limited.json()["error"], "rate_limited");
+    let limited = user.post("/private/notes/export").await;
+    limited.assert_status(429).assert_error_code("rate_limited");
     let retry_after: u64 = limited
-        .headers
+        .headers()
         .get("retry-after")
+        .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse().ok())
         .expect("a 429 carries Retry-After in seconds");
     assert!(retry_after > 30, "{retry_after}");
-    let anonymous = request(address, "POST", "/private/notes/export", "", &[]).await;
-    assert_eq!(anonymous.status, 401);
+    app.post_json("/private/notes/export", &json!({}))
+        .await
+        .assert_status(401);
 }
 
 #[test]
@@ -122,45 +95,36 @@ fn demo_token_issuer_stays_closed_outside_local_and_test() {
         .unwrap()
         .block_on(async {
             let loader = support::injected_secrets("staging");
-            let running = kxed_example_plugin_stack::build_app(loader)
-                .start()
-                .await
-                .unwrap();
-            let issued = request(running.http_addr(), "POST", "/token", "", &[]).await;
-            assert_eq!(issued.status, 404, "{}", issued.body);
-            running.shutdown().await.unwrap();
+            let app = kxed_example_plugin_stack::build_app(loader);
+            let app = TestApp::start(app).await.unwrap();
+            app.post_json("/token", &json!({})).await.assert_status(404);
+            app.shutdown().await.unwrap();
         });
 }
 
 /// JWT 身份属于默认 guard `user`，subject `1001`；touch 的写入发生在 Task handler 里。
-async fn audited_notes_record_the_requesting_user(address: SocketAddr, bearer: &str) {
+async fn audited_notes_record_the_requesting_user(user: &TestClient) {
     let demo_user = ("user".to_owned(), 1001);
-    let created = request(
-        address,
-        "POST",
-        "/private/notes",
-        r#"{"title":"release plan"}"#,
-        &[
-            ("Authorization", bearer),
-            ("Content-Type", "application/json"),
-        ],
-    )
-    .await;
-    assert_eq!(created.status, 201, "{}", created.body);
-    let created = created.json();
+    let created: Value = user
+        .post_json("/private/notes", &json!({ "title": "release plan" }))
+        .await
+        .assert_status(201)
+        .json();
     assert_eq!(stamp(&created, "created"), demo_user);
     assert_eq!(stamp(&created, "updated"), demo_user);
     assert_eq!(created["created_at"], created["updated_at"]);
 
     let path = format!("/private/notes/{}", created["id"].as_i64().unwrap());
-    let stored = request(address, "GET", &path, "", &[("Authorization", bearer)]).await;
-    assert_eq!(stored.status, 200);
-    assert_eq!(stored.json(), created);
+    user.get_json(&path)
+        .await
+        .assert_status(200)
+        .assert_json(&created);
 
-    let touch = format!("{path}/touch");
-    let touched = request(address, "POST", &touch, "", &[("Authorization", bearer)]).await;
-    assert_eq!(touched.status, 200, "{}", touched.body);
-    let touched = touched.json();
+    let touched: Value = user
+        .post(&format!("{path}/touch"))
+        .await
+        .assert_status(200)
+        .json();
     assert_eq!(stamp(&touched, "updated"), demo_user);
     assert!(timestamp(&touched["updated_at"]) > timestamp(&created["updated_at"]));
     assert_eq!(stamp(&touched, "created"), demo_user);
