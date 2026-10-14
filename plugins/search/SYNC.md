@@ -295,6 +295,10 @@ PostgreSQL、MySQL 与 TiDB 需要把 `KXED_TEST_SEARCH_DATABASE_URL` 指向隔�
 | `partition::relays_survive_partitions_from_the_database_and_the_engine` | 三个 relay 中的一个先与业务库分区四个租约以上，恢复后再与 Elasticsearch 分区三个租约以上，其余 relay 与父进程不受影响 | 分区期间其余 relay 排空积压；与业务库分区时被隔离者没有新的成功写入、`kxed_search_sync_relay_round_failures_total` 增长，恢复后不重启即再次完成成功轮次；与引擎分区时被隔离者的 `kxed_search_sync_ops_total{outcome="unavailable"}` 或 `abandoned` 增长 |
 | `outage::relays_recover_from_a_stopped_and_a_paused_database` | 两个 relay 共用一个专用数据库容器，在积压未排空时先 `docker stop`、再 `docker pause`，各保持三个租约以上 | 每次中断期间每个 relay 的轮次失败计数增长，恢复后每个 relay 不重启即再次完成成功轮次，积压排空 |
 
-分区由测试进程内的 TCP 转发注入，被隔离的 relay 经它连接业务库与引擎：切断期间新连接被本地接受但不连上游，已有连接两个方向都不再搬运字节，也不传递关闭，两端看到的是链路无响应而不是拒绝或断开；恢复后积压的字节按原顺序送达，等同分区短于 TCP 重传上限的链路。宿主机上的 relay 进程对容器而言是同一个源地址，容器内的 iptables 无法只隔离其中一个，所以不用 netfilter 镜像。业务库中断场景按 `KXED_TEST_TASK_DATABASE_CONTAINER` 所指轮次库容器的镜像另起一个容器，固定发布到本机的一个空闲端口，`docker start` 后地址不变；轮次共享的库容器不受影响，结束时连同数据卷删除。父进程在中断期间不访问数据库，冻结的库上没有客户端期限的语句会一直等待。
+分区由测试进程内的 TCP 转发注入，被隔离的 relay 经它连接业务库与引擎：切断期间新连接被本地接受但不连上游，已有连接两个方向都不再搬运字节，也不传递关闭，两端看到的是链路无响应而不是拒绝或断开；恢复后积压的字节按原顺序送达，等同分区短于 TCP 重传上限的链路。宿主机上的 relay 进程对容器而言是同一个源地址，容器内的 iptables 无法只隔离其中一个，所以不用 netfilter 镜像。
+
+用户态转发与真实分区有一处不同：真实分区丢弃 SYN，切断期间新建的连接卡在 TCP 握手上，由客户端的建连期限封顶；这里新连接在本地立即完成 TCP 握手，挂起发生在其后的数据库或 HTTP 协议握手与读写上。两者都由客户端的连接期限封顶，但「TCP 握手阶段挂起」这条路径不在本场景覆盖范围内。
+
+业务库中断场景按 `KXED_TEST_TASK_DATABASE_CONTAINER` 所指轮次库容器的镜像另起一个容器，固定发布到本机的一个空闲端口，`docker start` 后地址不变；轮次共享的库容器不受影响，结束时连同数据卷删除。父进程在中断期间不访问数据库，冻结的库上没有客户端期限的语句会一直等待。
 
 需要设置 `KXED_TEST_SEARCH_DATABASE_URL` 与 `KXED_TEST_SEARCH_ELASTICSEARCH_URL`，业务库中断场景另需 `KXED_TEST_TASK_DATABASE_CONTAINER` 与本机 docker；本机服务由根 `compose.yaml` 的默认服务与 `search` profile 提供，变量由 `cargo xtask services env` 生成，`search-engines` 轮次运行这三个场景。前两个场景分别在 `kxed_search_proc` 与 `kxed_search_part` schema（PostgreSQL）或同名库（MySQL、TiDB）里建 outbox、dead letter、进度表与业务表，开始时删除重建，结束时删除；它们因此不与在测试库默认 schema 上删表重建的 `shared_database_sync` 场景冲突，可在同一 `--test search -- --ignored` 进程内并发运行。测试账户需要建 schema 或库的权限，根 `compose.yaml` 的 PostgreSQL `kxed` 与 MySQL `root` 账户满足。
