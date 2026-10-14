@@ -574,6 +574,15 @@ OpenTelemetry（facade feature `otel`），namespace `telemetry`：
 | `templates.dir` | `templates`；相对路径按进程工作目录解析，start 时规范化；空串让配置检查失败，目录不存在或不是目录时 start 失败；集群内必须一致，框架不同步模板文件 |
 | `templates.autoreload` | `false`；`true` 要求 crate feature `autoreload`（facade `templates-autoreload`），否则 start 失败；只用于开发，渲染串行 |
 
+OpenAPI 文档（facade feature `openapi`），namespace `openapi`，由 `OpenApiPlugin` 读取。写法见 [`plugins/openapi/README.md`](../plugins/openapi/README.md)：
+
+| Config key | 默认值或合同 |
+|---|---|
+| `openapi.path` | `/openapi.json`；以 `/` 开头、不以 `/` 结尾，只含字母、数字与 `/._~-`，不能是保留路径；错误在预检与 start 报同一条 |
+| `openapi.docs_path` | 不设时不挂 API 参考页；设了另占 `<docs_path>/init.js`，写法要求同 `path` 且不能等于它 |
+| `openapi.title` | `API`；文档 `info.title`，不能为空 |
+| `openapi.version` | `1.0.0`；文档 `info.version`，是接口版本，不能为空 |
+
 普通 HTTP 接口的多语言文案（facade feature `i18n`），namespace `i18n`，由 `I18nPlugin` 读取。这一段只在编入 `i18n` 时登记，三个键都是集群一致键。写法见 [`plugins/i18n/README.md`](../plugins/i18n/README.md)：
 
 | Config key | 默认值或合同 |

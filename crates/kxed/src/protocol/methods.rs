@@ -141,6 +141,17 @@ impl MethodRoute {
         }
     }
 
+    /// 方法表来自路由自带的描述（OpenAPI 的 path item），不经 `MethodFilter` 推断。
+    #[cfg(feature = "openapi")]
+    pub(crate) fn documented(route: MethodRouter, methods: Vec<Method>) -> Self {
+        Self {
+            inner: route,
+            methods,
+            any: false,
+            layers: Vec::new(),
+        }
+    }
+
     /// 链式追加几种方法共用的 handler，见 [`on`]。
     #[must_use]
     pub fn on<H, T>(mut self, filter: MethodFilter, handler: H) -> Self

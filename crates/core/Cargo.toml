@@ -12,6 +12,7 @@ readme = "README.md"
 default = []
 fuzz = []
 multipart = ["axum/multipart", "dep:infer"]
+openapi = ["dep:utoipa"]
 sea-orm = ["dep:sea-orm"]
 testing = ["dep:http-body"]
 validate = ["dep:garde"]
@@ -57,6 +58,7 @@ tower = { workspace = true, default-features = true, features = ["util"] }
 tracing = { workspace = true, default-features = true }
 # 必须与 axum 内部 tokio-tungstenite 用的 tungstenite 同版本，否则 transport/ws 对 axum::Error source 的 downcast 落空。
 tungstenite = { version = "0.29", default-features = false }
+utoipa = { workspace = true, optional = true, features = ["macros"] }
 uuid = { workspace = true, default-features = true }
 walkdir = "2"
 

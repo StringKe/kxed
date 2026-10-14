@@ -3,6 +3,8 @@
 
 mod collection;
 mod cursor;
+#[cfg(feature = "openapi")]
+mod openapi;
 #[cfg(test)]
 mod tests;
 

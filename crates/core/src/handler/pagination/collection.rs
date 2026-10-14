@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// 列表响应 `{data, meta, links}`，200 JSON。单条资源直接返回 serde 结构体，不套这层。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Collection<T> {
     pub data: Vec<T>,
     pub meta: PageMeta,
@@ -12,6 +13,7 @@ pub struct Collection<T> {
 
 /// 页码分页给总数与最后一页；游标分页不数总数，只给下一页游标与是否还有。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(untagged)]
 pub enum PageMeta {
     Offset {
@@ -29,6 +31,7 @@ pub enum PageMeta {
 
 /// 翻页链接是带查询参数的绝对路径（不含协议与主机），没有对应页时是 `null`。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct PageLinks {
     pub first: Option<String>,
     pub last: Option<String>,

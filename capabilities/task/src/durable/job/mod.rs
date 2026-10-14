@@ -128,8 +128,6 @@ impl Job {
         let admission = record.admission;
         let declaration = admission.task_type;
         let actor = admission.actor;
-        let trace =
-            crate::runtime::RunTrace::claimed(admission.trace, &token, admission.due_unix_millis);
         let Interpreted {
             target,
             mut envelope,
@@ -137,6 +135,9 @@ impl Job {
             due,
             deadline,
         } = interpreted;
+        let trace =
+            crate::runtime::RunTrace::claimed(admission.trace, &token, admission.due_unix_millis)
+                .with_request_id(envelope.request_id.clone());
         // 上一个 owner 开始了用户代码却没结算（进程崩溃或租约丢失）：接管重跑记为新 attempt。
         // 本地信封记成未开始的新 attempt，本机没有运行就交还时存储仍保留 started，由下一个 owner 计这次接管。
         let takeover = envelope.started;

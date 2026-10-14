@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 kxed = { workspace = true, features = ["auth", "cache-redis", "http-client", "redis", "seaorm-mysql", "seaorm-postgres", "seaorm-sqlite", "security-redis", "session-redis", "task-redis"] }
-utoipa = { version = "6.0.0", features = ["macros"] }
+utoipa = { workspace = true, features = ["macros"] }
 
 [dev-dependencies]
 kxed = { workspace = true, features = ["testing"] }

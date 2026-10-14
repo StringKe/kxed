@@ -75,8 +75,10 @@ impl<Scope> Router<Scope> {
 
     /// 组的中间件只包 axum 路由；WebSocket 路由另由 runtime 挂载，中间件到不了它，带 layer 的组因此拒绝登记 WebSocket。
     /// 顶层同一条规则，见 [`Router::top_level_layer_error`]。
-    fn absorb(&mut self, group: RouteGroup) -> &mut Self {
+    fn absorb(&mut self, #[allow(unused_mut)] mut group: RouteGroup) -> &mut Self {
         let label = group.label();
+        #[cfg(feature = "openapi")]
+        let api_docs = std::mem::take(&mut group.api_docs);
         let Router {
             inner,
             ws,
@@ -125,6 +127,8 @@ impl<Scope> Router<Scope> {
             Ok(router) => {
                 self.inner = router;
                 self.table.extend(table);
+                #[cfg(feature = "openapi")]
+                self.api_docs.merge(api_docs);
             }
             Err(reason) => self
                 .startup_errors

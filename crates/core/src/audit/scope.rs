@@ -26,6 +26,17 @@ pub fn current_actor() -> Actor {
         .unwrap_or_else(|_| Actor::system())
 }
 
+/// 当前请求的 request id；不在请求作用域或在 `as_actor` 改写的作用域里时为 `None`。Task 提交据此把发起请求记进记录。
+pub fn current_request_id() -> Option<String> {
+    ACTOR
+        .try_with(|scope| match scope {
+            ActorScope::Request(context) => Some(context.request_id().to_owned()),
+            ActorScope::Fixed(_) => None,
+        })
+        .ok()
+        .flatten()
+}
+
 /// 直接返回作用域 future，不再包一层 async 状态机：外层会把 `future` 在参数与等待点各存一份。
 pub fn as_actor<F: Future>(actor: Actor, future: F) -> impl Future<Output = F::Output> {
     ACTOR.scope(ActorScope::Fixed(actor), future)
@@ -59,7 +70,9 @@ mod tests {
     async fn request_scope_sees_identity_set_after_entry_and_spawn_needs_explicit_carry() {
         assert_eq!(current_actor(), Actor::system());
         let context = RequestContext::new("request", AppState::default());
+        assert_eq!(current_request_id(), None);
         within_request(context.clone(), async {
+            assert_eq!(current_request_id().as_deref(), Some("request"));
             assert_eq!(current_actor(), Actor::system());
             let guard = GuardName::new("admin").unwrap();
             let identity = Identity::new(guard, "42", "test").unwrap();

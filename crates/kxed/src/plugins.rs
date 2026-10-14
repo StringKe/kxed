@@ -149,6 +149,14 @@ pub mod object_store {
     pub use kxed_plugin_object_store::{FilePartStore, StoredFile};
 }
 
+#[cfg(feature = "openapi")]
+#[cfg_attr(docsrs, doc(cfg(feature = "openapi")))]
+pub mod openapi {
+    pub use kxed_plugin_openapi::{
+        routes, utoipa, OpenApiConfig, OpenApiPlugin, RouteDocs, Routes,
+    };
+}
+
 #[cfg(feature = "redis")]
 #[cfg_attr(docsrs, doc(cfg(feature = "redis")))]
 pub mod redis {

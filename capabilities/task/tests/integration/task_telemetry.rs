@@ -5,6 +5,7 @@ use crate::support::{EchoTask, FlakyTask};
 use kxed_task::{NormalTask, RetryPolicy, TaskCtx, TaskMode, TaskService, TaskSettings, TaskSpec};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
+use std::future::IntoFuture;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tracing::field::{Field, Visit};
@@ -83,6 +84,55 @@ async fn handler_logs_carry_the_task_name_id_and_attempt() {
     assert_eq!(fields["task"], LoggingTask::NAME);
     assert_eq!(fields["task_id"], handle.id().to_string());
     assert_eq!(fields["attempt"], "0");
+}
+
+/// 请求里提交的 Task 在执行时的日志带那次请求的 request id，请求外提交的不带。
+#[tokio::test]
+async fn handler_logs_carry_the_submitting_request_id() {
+    let spans = Spans::default();
+    let _scope = tracing::subscriber::set_default(spans.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let service = service();
+    service.register_normal::<LoggingTask>().unwrap();
+    let request = kxed_core::RequestContext::new("req-42", Default::default());
+    let submit = service.submit(LoggingTask).into_future();
+    let handle = kxed_core::audit::within_request(request, submit)
+        .await
+        .unwrap();
+    handle.output().await.unwrap();
+    let outside = service.submit(LoggingTask).await.unwrap();
+    outside.output().await.unwrap();
+    service.shutdown().await.unwrap();
+    let captured = spans.captured();
+    let [inside, outside] = captured.as_slice() else {
+        panic!("expected two handler log lines, got {captured:?}");
+    };
+    assert_eq!(inside["request_id"], "req-42");
+    assert!(!outside.contains_key("request_id"), "{outside:?}");
+}
+
+/// 持久记录把 request id 存在信封里，领取执行时日志同样带上。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn a_claimed_record_logs_the_submitting_request_id() {
+    let spans = Spans::default();
+    let _scope = tracing::subscriber::set_default(spans.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let durable = crate::support::durable::durable().await;
+    let service = &durable.service;
+    service.register_normal::<LoggingTask>().unwrap();
+    let request = kxed_core::RequestContext::new("req-durable", Default::default());
+    let submit = service.submit(LoggingTask).max_result(64).into_future();
+    let handle = kxed_core::audit::within_request(request, submit)
+        .await
+        .unwrap();
+    crate::support::durable::settled(&handle).await.unwrap();
+    service.shutdown().await.unwrap();
+    let captured = spans.captured();
+    let [fields] = captured.as_slice() else {
+        panic!("expected one handler log line, got {captured:?}");
+    };
+    assert_eq!(fields["request_id"], "req-durable");
 }
 
 #[tokio::test]

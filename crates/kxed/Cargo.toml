@@ -43,6 +43,7 @@ livecell-fly-seaorm = ["livecell-fly", "kxed-livecell-fly/seaorm", "kxed-plugin-
 livecell-object-store = ["livecell", "object-store", "kxed-plugin-livecell/upload-object-store"]
 notify = ["dep:kxed-plugin-notify"]
 object-store = ["dep:kxed-plugin-object-store"]
+openapi = ["dep:kxed-plugin-openapi", "kxed-core/openapi"]
 redis = ["dep:kxed-plugin-redis"]
 redis-rustls = ["redis", "kxed-plugin-redis/rustls"]
 redis-rustls-ring = ["redis", "kxed-plugin-redis/rustls-ring"]
@@ -97,6 +98,7 @@ kxed-plugin-livecell = { workspace = true, optional = true }
 kxed-livecell-fly = { workspace = true, optional = true }
 kxed-plugin-notify = { workspace = true, optional = true }
 kxed-plugin-object-store = { workspace = true, optional = true }
+kxed-plugin-openapi = { workspace = true, optional = true }
 kxed-plugin-redis = { workspace = true, optional = true }
 kxed-plugin-security = { workspace = true, optional = true }
 kxed-plugin-seaorm = { workspace = true, optional = true }

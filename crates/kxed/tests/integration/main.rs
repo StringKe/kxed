@@ -122,6 +122,8 @@ mod notify_push;
 #[cfg(all(feature = "multipart", feature = "object-store"))]
 mod object_store_uploads;
 mod official_plugins;
+#[cfg(all(feature = "openapi", feature = "testing"))]
+mod openapi_routes;
 mod operations_isolation;
 #[cfg(feature = "otel")]
 mod otel_export;

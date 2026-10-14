@@ -11,6 +11,7 @@ pub(crate) struct RunTrace {
     parent: Option<TraceContext>,
     claim: Option<tracing::Span>,
     ready: Option<Ready>,
+    request_id: Option<String>,
 }
 
 /// 持久记录可能由别的进程接纳，本机 `Instant` 无从换算，只能用存储写下的墙钟毫秒。
@@ -26,7 +27,14 @@ impl RunTrace {
             parent: kxed_core::trace::current(),
             claim: None,
             ready: Some(Ready::Local(due)),
+            request_id: kxed_core::audit::current_request_id(),
         }
+    }
+
+    /// 持久记录的 request id 在信封里，领取后由执行方补上。
+    pub(crate) fn with_request_id(mut self, request_id: Option<String>) -> Self {
+        self.request_id = request_id;
+        self
     }
 
     pub(crate) fn claimed(
@@ -45,6 +53,7 @@ impl RunTrace {
             ready: Some(Ready::Stored {
                 unix_millis: due_unix_millis,
             }),
+            request_id: None,
         }
     }
 
@@ -53,6 +62,7 @@ impl RunTrace {
             parent: parent.map(|bytes| TraceContext::from_bytes(&bytes)),
             claim: None,
             ready: None,
+            request_id: None,
         }
     }
 
@@ -87,7 +97,18 @@ impl RunTrace {
         if let Some(claim) = &self.claim {
             run.follows_from(claim);
         }
-        tracing::info_span!(parent: &run, "task.attempt", task, task_id = %task_id, attempt)
+        let attempt_span = tracing::info_span!(
+            parent: &run,
+            "task.attempt",
+            task,
+            task_id = %task_id,
+            attempt,
+            request_id = tracing::field::Empty
+        );
+        if let Some(request_id) = &self.request_id {
+            attempt_span.record("request_id", request_id.as_str());
+        }
+        attempt_span
     }
 }
 

@@ -204,7 +204,7 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 
 ## trace
 
-`storage::TaskAdmission.trace` 记下提交时的 trace 上下文，SQL 存在可空列 `trace_parent`，Redis 存在记录的 `trace` 字段。执行端建 `task.run` span，并在其下建带 `task`、`task_id`、`attempt` 字段的 `task.attempt` span，handler 的日志都带这三个字段，以提交时的上下文为父节点，并以 follows-from 关联本次领取的 `task.claim` span；远端执行帧带上协调者 `task.run` 的上下文，接收端以它为父节点建同名 span。facade 未安装 trace 导出时只建本地 span，不传播上下文。
+`storage::TaskAdmission.trace` 记下提交时的 trace 上下文，SQL 存在可空列 `trace_parent`，Redis 存在记录的 `trace` 字段。执行端建 `task.run` span，并在其下建带 `task`、`task_id`、`attempt` 字段的 `task.attempt` span，handler 的日志都带这三个字段；在请求作用域里提交的 Task 另带 `request_id`（本机执行与持久记录领取后执行都带，持久记录把它存在执行信封里），以提交时的上下文为父节点，并以 follows-from 关联本次领取的 `task.claim` span；远端执行帧带上协调者 `task.run` 的上下文，接收端以它为父节点建同名 span。facade 未安装 trace 导出时只建本地 span，不传播上下文。
 
 ## 控制期限与轮询间隔
 

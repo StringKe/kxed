@@ -99,6 +99,7 @@ plugins/                   optional facade feature 选入的官方 integration p
     tests/                 配置、HTTP 协商与 lifecycle 的集成测试
   notify/                  站内信、在线推送的 outbox relay、死信与运维命令
   object-store/            S3 兼容对象存储连接、typed config 与 lifecycle
+  openapi/                 utoipa OpenAPI 文档生成、`routes!` 登记、文档 JSON 与 API 参考页
   redis/                   Fred Redis/Valkey client
   seaorm/                  SeaORM PostgreSQL、MySQL、TiDB、SQLite 连接池、具名连接、冲突重放事务、乐观锁与业务实体审计列，以及迁移命令、JSON 列表分页、Seeder 与测试数据工具；macros/ 是 `#[audit]`、`#[tenant]` 与 `#[lock_version]` 实体属性宏
   search/                  SeaORM 业务数据的检索、分析与索引写入同步；数据库、内存、Elasticsearch、OpenSearch、ClickHouse、Meilisearch、Typesense 与只读 TiDB Cloud Lake 引擎
@@ -403,6 +404,7 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、`i18n` typed config、handler 参数 `RequestLocale`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
 | `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入 |
 | `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL、分段读写与上传文件写入（`FilePartStore`，feature `multipart`） |
+| `plugins/openapi` | `openapi` | `kxed::plugins::openapi` | `kxed-plugin-openapi`：utoipa 6 与 utoipa-axum，`OpenApiPlugin`、`routes!`、`RouteDocs`；facade `Router::api` 把登记的路由文档交给它，`kxed-core` 的 `openapi` feature 给分页类型与 `AppErr` 提供 schema |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
 | `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant`、`kxed::lock_version` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]`、`#[tenant]` 与 `#[lock_version]` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |

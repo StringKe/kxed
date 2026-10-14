@@ -1,3 +1,5 @@
+#[cfg(feature = "openapi")]
+mod api;
 mod group;
 #[cfg(test)]
 mod tests;
@@ -28,6 +30,8 @@ pub struct Router<Scope = TopLevel> {
     prefix: String,
     /// 组的在组的闭包返回后套上，顶层的在 [`Router::finish`] 套上，所以与书写位置无关。
     layers: Vec<GroupLayer>,
+    #[cfg(feature = "openapi")]
+    pub(crate) api_docs: kxed_plugin_openapi::RouteDocs,
     scope: PhantomData<fn() -> Scope>,
 }
 
@@ -40,6 +44,8 @@ impl<Scope> Router<Scope> {
             table: Vec::new(),
             prefix,
             layers: Vec::new(),
+            #[cfg(feature = "openapi")]
+            api_docs: Default::default(),
             scope: PhantomData,
         }
     }

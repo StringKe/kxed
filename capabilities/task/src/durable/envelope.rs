@@ -9,7 +9,11 @@ use tokio::time::Instant;
 pub(crate) const MAX_ENVELOPE_OVERHEAD: usize = 128
     + crate::MAX_AFFINITY_NAMESPACE_BYTES
     + crate::MAX_AFFINITY_KEY_BYTES
-    + crate::MAX_IDEMPOTENCY_KEY_BYTES;
+    + crate::MAX_IDEMPOTENCY_KEY_BYTES
+    + MAX_REQUEST_ID_BYTES;
+
+/// 记进信封的提交方 request id 上限，与 HTTP 入站 `x-request-id` 的上限一致；更长的不记。
+pub(crate) const MAX_REQUEST_ID_BYTES: usize = 128;
 
 /// 已开始的 attempt 因 owner 消失被接管时，允许在 `max_attempts` 之外再执行的次数。
 pub(crate) const MAX_TAKEOVERS: u32 = 2;
@@ -36,10 +40,12 @@ pub(crate) struct Envelope {
     pub started: bool,
     pub handoffs: u8,
     pub followers: super::followers::Followers,
+    /// 在请求里提交时那次请求的 request id，执行 span 带上它，Task 日志据此关联到发起请求。
+    pub request_id: Option<String>,
 }
 
-/// 信封带上 `.then` 与 `.catch` 的后继后记录格式升到 4；更早格式的记录按损坏处理，开发库删除重建。
-const ENVELOPE_FORMAT: u8 = 4;
+/// 信封带上提交方 request id 后记录格式升到 5；更早格式的记录按损坏处理，开发库删除重建。
+const ENVELOPE_FORMAT: u8 = 5;
 
 impl Envelope {
     pub fn new(
@@ -63,6 +69,8 @@ impl Envelope {
             started: false,
             handoffs: 0,
             followers: options.followers().clone(),
+            request_id: kxed_core::audit::current_request_id()
+                .filter(|id| id.len() <= MAX_REQUEST_ID_BYTES),
         }
     }
 
@@ -96,6 +104,10 @@ impl Envelope {
         // 此时 retry 还没经过 validate，损坏记录里的 max_attempts 可能接近 u32::MAX。
         if envelope.format != ENVELOPE_FORMAT
             || envelope.attempt >= envelope.retry.max_attempts().saturating_add(MAX_TAKEOVERS)
+            || envelope
+                .request_id
+                .as_ref()
+                .is_some_and(|id| id.len() > MAX_REQUEST_ID_BYTES)
         {
             return Err(TaskStoreError::CorruptRecord);
         }
@@ -167,6 +179,29 @@ mod tests {
         let mut older = current.to_vec();
         older[0] = ENVELOPE_FORMAT - 1;
         assert!(Envelope::decode(&older).is_err());
+    }
+
+    /// 请求里提交的信封带上 request id 并随记录读回；请求外与超长的 id 不记。
+    #[tokio::test]
+    async fn the_submitting_request_id_survives_the_stored_envelope() {
+        let build = || {
+            let options = TaskOptions::default().with_max_result(1024);
+            let origin = TaskOrigin::Instance(crate::InstanceTrigger::Now);
+            let envelope = Envelope::new(TaskMode::Normal, Bytes::new(), origin, None, &options);
+            Envelope::decode(&envelope.encode().unwrap())
+                .unwrap()
+                .request_id
+        };
+        let state = kxed_core::plugin::AppState::default;
+        let request = kxed_core::RequestContext::new("req-42", state());
+        let inside = kxed_core::audit::within_request(request, async { build() }).await;
+        assert_eq!(inside.as_deref(), Some("req-42"));
+        assert_eq!(build(), None);
+        let long = kxed_core::RequestContext::new("r".repeat(MAX_REQUEST_ID_BYTES + 1), state());
+        assert_eq!(
+            kxed_core::audit::within_request(long, async { build() }).await,
+            None
+        );
     }
 
     /// 后继随信封持久化：检查点与重领后读回的信封仍带着同一条链，编码上限按后继字节放宽。

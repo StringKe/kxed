@@ -1,6 +1,8 @@
 mod command;
 #[cfg(feature = "sea-orm")]
 pub mod database;
+#[cfg(feature = "openapi")]
+mod openapi;
 mod response;
 mod side_effect;
 mod status;

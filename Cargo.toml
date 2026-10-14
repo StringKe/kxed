@@ -25,6 +25,7 @@ members = [
     "plugins/seaorm",
     "plugins/seaorm/macros",
     "plugins/notify",
+    "plugins/openapi",
     "plugins/search",
     "plugins/session",
     "plugins/security",
@@ -74,6 +75,7 @@ default-members = [
     "plugins/seaorm",
     "plugins/seaorm/macros",
     "plugins/notify",
+    "plugins/openapi",
     "plugins/search",
     "plugins/session",
     "plugins/security",
@@ -133,6 +135,7 @@ kxed-plugin-i18n = { version = "0.1.0", path = "plugins/i18n" }
 kxed-plugin-livecell = { version = "0.1.0", path = "plugins/livecell/plugin" }
 kxed-plugin-notify = { version = "0.1.0", path = "plugins/notify" }
 kxed-plugin-object-store = { version = "0.1.0", path = "plugins/object-store" }
+kxed-plugin-openapi = { version = "0.1.0", path = "plugins/openapi" }
 kxed-plugin-redis = { version = "0.1.0", path = "plugins/redis" }
 kxed-plugin-seaorm = { version = "0.1.0", path = "plugins/seaorm", default-features = false }
 kxed-plugin-seaorm-macros = { version = "0.1.0", path = "plugins/seaorm/macros" }
@@ -211,6 +214,8 @@ tracing = { version = "0.1.44", default-features = false }
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["env-filter", "fmt", "std"] }
 trybuild = { version = "1.0.121", default-features = false }
 url = { version = "2.5.8", default-features = false }
+utoipa = { version = "6.0.0", default-features = false }
+utoipa-axum = { version = "0.3.0", default-features = false }
 uuid = { version = "1.27.0", default-features = false }
 zeroize = { version = "1.9.0", default-features = false }
 

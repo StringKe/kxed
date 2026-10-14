@@ -123,6 +123,10 @@ impl DefaultAssembly {
         for provide in std::mem::take(&mut app.provided) {
             provide(plugins)?;
         }
+        #[cfg(feature = "openapi")]
+        plugins
+            .provide(std::mem::take(&mut app.router.api_docs))
+            .map(drop)?;
         let readiness = plugins.readiness();
         let lifecycle = plugins.lifecycle();
         let adapter = std::sync::Arc::new(super::FabricTaskAdapter::new(fabric.clone()));

@@ -546,7 +546,7 @@ PostgreSQL 与 TiDB 的代价是每次带期限的接纳多出 BEGIN 与 COMMIT 
 
 保留期限从终态提交的数据库时间开始。普通任务到期后 `get` 返回 `None`，`inspect` 在宽限期内返回 `Expired`，物理回收后返回 `Absent`，幂等键可以重新使用。图内子任务还受 root 保留期保护：root 非终态或仍在保留期内时，子任务结果不会提前消失。`prune` 的一次预算由过期 Task、occurrence 关联、过期计划、图关联与图状态共同使用，一次最多回收 64 个逻辑记录或关联；Redis/Valkey 的索引键随所属记录一起清理。图关联回收后才能删除对应子任务记录，旧 incarnation 不会关联到复用 TaskId 的新记录。持久 TaskService 自动分批回收，直接使用存储协议的调用方自行定期运行 `prune`。
 
-schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责：runtime 的执行信封是格式 4，带着 `.then` 与 `.catch` 的后继，更早格式的记录在领取时按无法解释处理。
+schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责：runtime 的执行信封是格式 5，带着 `.then` 与 `.catch` 的后继和提交方的 request id，更早格式的记录在领取时按无法解释处理。
 
 ## 死信
 
