@@ -137,6 +137,129 @@ challenge 带上 `principal` 签发时的安全戳。`verify` 先用 `security_s
 
 两个入口都放在 `/login` 前缀下，另按来源的 `security.rate_limit.routes` 一并限速，口径见 [AUTH.md](../../docs/AUTH.md#应用责任)。账户在 Fly 的 `SeaOrmAccountService` 里时不必自己实现 `SecondFactorAccounts`：`FlyAccountPlugin::seaorm` 发布 `FlySecondFactors`，第二步写 `pending.verify(&*ctx.require_state::<FlySecondFactors>()?, code)`，密码一步与租户的取法见 [Fly 的账户与会话](../../docs/FLY.md#账户与会话)。
 
+### 登录时升级哈希
+
+调高或调低 `auth.password.hash_*` 之后，旧账户的哈希在下一次登录时升级，对应 Laravel 的 rehash_on_login。登录用 `verify_and_upgrade` 代替 `verify_or_placeholder`，账户不存在同样传 `None`，判定、名额与报错与它相同：
+
+```rust
+use kxed_core::SecretString;
+use kxed_plugin_auth::{PasswordCheck, PasswordVerifier, PasswordVerifyError};
+
+/// 返回密码是否正确，以及要写回账户行的新哈希。
+async fn check_password(
+    passwords: &PasswordVerifier,
+    password: SecretString,
+    stored: Option<String>,
+) -> Result<(bool, Option<String>), PasswordVerifyError> {
+    Ok(match passwords.verify_and_upgrade(password, stored).await? {
+        PasswordCheck::Invalid => (false, None),
+        PasswordCheck::Valid => (true, None),
+        PasswordCheck::Rehashed(hash) => (true, Some(hash)),
+    })
+}
+```
+
+存储哈希的 m、t、p 任一与当前配置不同就返回 `Rehashed`。写回时以旧哈希为条件：`UPDATE users SET password_hash = :new WHERE id = :id AND password_hash = :old`，登录期间用户改过密码时这条更新不生效，不会覆盖新密码。生成新哈希时名额已满或正在停机，结论退回 `Valid`，这次登录照常成立，下次登录再升级。
+
+### 确认密码
+
+改密、停用两步验证、删除账户这类操作，要求用户在最近一段时间内重新输入过密码，对应 Laravel 的 `password.confirm`。确认入口重新验密码后用 `ctx.recent_auth()?.confirm(&identity)` 签发确认 token，受保护的路由挂 `require_recent_auth(max_age)`：
+
+```rust
+use kxed_core::{AppCtx, AppErr, SecretString, StatusCode};
+use kxed_plugin_auth::{require_recent_auth, AppCtxAuth};
+use std::time::Duration;
+
+/// `POST /account/confirm-password`；`stored` 是当前账户行的密码哈希。
+async fn confirm_password(ctx: &AppCtx, password: SecretString, stored: String) -> Result<String, AppErr> {
+    let identity = ctx.require_identity().await?;
+    if !ctx.passwords()?.verify(password, stored).await? {
+        return Err(AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "wrong password").with_code("password_invalid"));
+    }
+    ctx.recent_auth()?.confirm(&identity)
+}
+
+fn sensitive_routes() -> axum::Router {
+    axum::Router::new().route(
+        "/account/password",
+        axum::routing::put(|| async { "changed" }).layer(require_recent_auth(Duration::from_secs(900))),
+    )
+}
+```
+
+客户端把确认 token 放进请求头 `x-password-confirmation`（`RECENT_AUTH_HEADER`）。token 绑定 guard、subject 与认证记录：同一账户的另一次登录、别的账户与别的 guard 都用不了它。layer 在确认时刻距今不到 `max_age` 时放行，token 自身最长 3 小时（`RECENT_AUTH_TTL`，与 Laravel 缺省的 `password_timeout` 相同）。没有身份 401，确认缺失、被改或过期 403 `reauthentication_required`，客户端据此弹出密码确认。token 由 `app.key` 签名，不写认证存储，多进程配同一把 `app.key` 即可；登出或撤销后身份本身失效，token 随之没用。确认入口与登录一样按来源在 `security.rate_limit.routes` 限速。
+
+### JSON 应用的 TOTP 管理
+
+不用 Fly 的应用用 `ctx.totp_setup()?` 让用户自己启用、停用 TOTP 与重新生成恢复码，对应 Fortify 的两步验证端点。持久化在 `SecondFactorAccounts` 之外再实现 `TotpAccounts` 的三个写入方法，路由由应用挂载：
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_auth::{AppCtxAuth, AuthError, SecondFactorAccounts, StoredTotp, TotpAccounts, TotpEnrollment, TotpSecret};
+
+struct Accounts;
+
+impl SecondFactorAccounts for Accounts {
+    async fn security_stamp(&self, _subject: &str) -> Result<Option<String>, AuthError> {
+        Ok(None)
+    }
+
+    async fn totp(&self, _subject: &str) -> Result<Option<StoredTotp>, AuthError> {
+        Ok(None)
+    }
+
+    async fn advance_totp(&self, _subject: &str, _step: i64) -> Result<bool, AuthError> {
+        Ok(false)
+    }
+
+    async fn consume_recovery_code(&self, _subject: &str, _code: &str) -> Result<bool, AuthError> {
+        Ok(false)
+    }
+}
+
+impl TotpAccounts for Accounts {
+    async fn enable_totp(&self, _subject: &str, _secret: &TotpSecret, _step: i64, _recovery_hashes: Vec<String>) -> Result<bool, AuthError> {
+        // 事务内：UPDATE users SET totp_secret = :加密后的密钥, totp_last_step = :step WHERE id = :subject AND totp_secret IS NULL，
+        // 更新到一行时再整组写入恢复码摘要并返回 true。
+        Ok(false)
+    }
+
+    async fn disable_totp(&self, _subject: &str) -> Result<(), AuthError> {
+        Ok(())
+    }
+
+    async fn replace_recovery_codes(&self, _subject: &str, _recovery_hashes: Vec<String>) -> Result<bool, AuthError> {
+        Ok(false)
+    }
+}
+
+/// `POST /account/two-factor`：返回 `{setup, secret, uri}`，`uri` 生成二维码。
+async fn begin(ctx: &AppCtx, username: &str) -> Result<TotpEnrollment, AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.totp_setup()?.begin(&Accounts, &identity, "Acme", username).await
+}
+
+/// `POST /account/two-factor/confirm`，body 是 `{"setup": "..", "code": ".."}`；返回恢复码明文，只给这一次。
+async fn confirm(ctx: &AppCtx, setup: &str, code: &str) -> Result<Vec<String>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.totp_setup()?.confirm(&Accounts, &identity, setup, code).await
+}
+
+/// `DELETE /account/two-factor`。
+async fn disable(ctx: &AppCtx) -> Result<(), AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.totp_setup()?.disable(&Accounts, &identity).await
+}
+
+/// `POST /account/two-factor/recovery-codes`。
+async fn regenerate(ctx: &AppCtx) -> Result<Vec<String>, AppErr> {
+    let identity = ctx.require_identity().await?;
+    ctx.totp_setup()?.regenerate_recovery_codes(&Accounts, &identity).await
+}
+```
+
+`begin` 生成新密钥，不写账户行：待确认的密钥放在 `app.key` 签名的 `setup` token 里，10 分钟（`TOTP_SETUP_TTL`）内有效；已启用的账户返回 409 `two_factor_enabled`，要换密钥先停用。`confirm` 用验证器 App 给出的第一个码确认，通过后经 `enable_totp` 写入密钥、命中的 step 与 8 条（`RECOVERY_CODE_COUNT`）恢复码摘要，这个码在登录第二步不能再用。setup token 被改、过期或属于别的账户返回 422 `totp_setup_invalid`，码不符 422 `second_factor_invalid`，与登录第二步共用同一份每账户 `SECOND_FACTOR_QUOTA` 计数（300 秒 5 次），满额 429 `rate_limited`，确认成功清零。`regenerate_recovery_codes` 让旧恢复码全部作废，没启用时 409 `two_factor_not_enabled`。别的 guard 的身份一律 401。四个入口都应挂在 `require_recent_auth` 之后。
+
 ## HTTP authentication
 
 middleware 接受可撤销 bearer token、已登录 cookie session 和显式开启的 JWT。JWT 使用固定 issuer、audience、algorithm 与 verification key 校验，再将 claims 编译为 `Identity`。JWT 保持无状态，`logout` 不撤销 JWT。HTTP 与 WebSocket upgrade 使用同一 path policy。最长匹配规则获胜，`/api` 只匹配 `/api` 与 `/api/...`，不匹配 `/apix`。

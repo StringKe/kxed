@@ -431,4 +431,6 @@ cookie 登录要求 `HttpOnly` 和 path `/`，生产环境启用 `Secure`。使�
 
 challenge 带签发时的安全戳，`verify` 先与账户当前的戳比对，改过密码、停用或删除的账户返回 401 `login_challenge_invalid`，验过返回的 principal 带回这个戳；随后按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）计数，满额 429 `rate_limited`，验过清零，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没注册它时按进程计数，集群里按进程内数据面 `rate_limit` 判定，见 [SCALING](SCALING.md#进程内数据的判定)。应用实现的 `SecondFactorAccounts` 负责读当前安全戳、按条件推进 step、原子删除恢复码与读出解密后的密钥；账户在 Fly 的 `SeaOrmAccountService` 里时用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`；它的计数与网页挑战码的库内计数是两份，上一段「同一份每账户失败计数」的要求在这里不成立，两个入口都开放时每个窗口合计最多 10 次，见 [Fly 的账户与会话](FLY.md#账户与会话)。
 
+非 Fly 应用的 TOTP 启用确认经 `ctx.totp_setup()?.confirm`，与登录第二步按同一个 guard 加 subject 计 `SECOND_FACTOR_QUOTA`，满足上面「同一份每账户失败计数」。改密、停用两步验证与重新生成恢复码要先确认密码：路由挂 `require_recent_auth(max_age)`，确认 token 绑定 guard、subject 与认证记录，由 `app.key` 签名、不进认证存储；撤销认证记录后身份先失效，token 随之没用。登录用 `PasswordVerifier::verify_and_upgrade` 时，应用以旧哈希为条件写回新哈希，写法见 [auth README](../plugins/auth/README.md#登录时升级哈希)。
+
 设计参考：[Sa-Token 会话模型](https://github.com/dromara/sa-token/blob/dev/sa-token-doc/fun/session-model.md)、[Laravel authentication](https://laravel.com/docs/13.x/authentication)、[Sanctum](https://laravel.com/docs/13.x/sanctum)。采用服务端会话管理、明确失效和摘要 token 的机制，不承诺其他框架 API 兼容。

@@ -15,6 +15,11 @@ pub mod auth {
         TokenScope, TotpError, TotpSecret, TwoFactorLogin, UnavailableCause, LOGIN_CHALLENGE_TTL,
         SECOND_FACTOR_QUOTA, TOTP_STEP_SECONDS,
     };
+    pub use kxed_plugin_auth::{
+        require_recent_auth, PasswordCheck, RecentAuth, RequireRecentAuth,
+        RequireRecentAuthService, TotpAccounts, TotpEnrollment, TotpSetup, RECENT_AUTH_HEADER,
+        RECENT_AUTH_TTL, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
+    };
     #[cfg(any(
         feature = "auth-sqlite",
         feature = "auth-postgres",

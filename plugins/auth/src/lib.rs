@@ -18,11 +18,14 @@ mod jwt;
 mod layer;
 mod metrics;
 mod password;
+mod password_upgrade;
 mod plugin;
+mod recent_auth;
 mod scope;
 mod stateful;
 mod topology;
 mod totp;
+mod totp_setup;
 mod two_factor;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
@@ -33,7 +36,12 @@ pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};
 pub use metrics::{AuthMetrics, AuthOutcome};
 pub use password::{PasswordVerifier, PasswordVerifyError};
+pub use password_upgrade::PasswordCheck;
 pub use plugin::{AuthCapability, AuthPlugin};
+pub use recent_auth::{
+    require_recent_auth, RecentAuth, RequireRecentAuth, RequireRecentAuthService,
+    RECENT_AUTH_HEADER, RECENT_AUTH_TTL,
+};
 pub use scope::TokenScope;
 #[cfg(feature = "storage-sql")]
 #[cfg_attr(docsrs, doc(cfg(feature = "storage-sql")))]
@@ -46,6 +54,9 @@ pub use stateful::{
 pub use totp::{
     hash_recovery_code, recovery_codes, verify_recovery_code, TotpError, TotpSecret,
     TOTP_STEP_SECONDS,
+};
+pub use totp_setup::{
+    TotpAccounts, TotpEnrollment, TotpSetup, RECOVERY_CODE_COUNT, TOTP_SETUP_TTL,
 };
 pub use two_factor::{
     PendingLogin, SecondFactorAccounts, StoredTotp, TwoFactorLogin, LOGIN_CHALLENGE_TTL,

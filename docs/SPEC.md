@@ -96,6 +96,12 @@ kxed 不是以下产品：
 | Task 中间件 | 不做。Task 的重试、互斥、限速与失败钩子由声明表达 | 多个 Task 共用的前置逻辑写成普通函数，在各自 `run` 开头调用 |
 | API 版本 | 由应用接入 | 用路由分组区分版本：`router.group("/v1", ..)` 与 `router.group("/v2", ..)` |
 | 模拟登录（以其他账户身份操作） | 不做 | 需要时由应用自建受 `require_role` 保护的管理路由，并自行记录审计 |
+| 密码确认（sudo mode，对应 Laravel `password.confirm`） | 内置：`ctx.recent_auth()?.confirm(&identity)` 在 handler 重新验过密码后签发确认 token，路由上的 `require_recent_auth(max_age)` 要求请求头 `x-password-confirmation` 带着属于当前登录、`max_age` 内签发的 token，否则 403 `reauthentication_required` | 改密、停用两步验证、删除账户这类路由挂 `require_recent_auth`，客户端收到 `reauthentication_required` 时弹出密码确认；token 用 `app.key` 签名，不写认证存储，见 [auth README 的确认密码](../plugins/auth/README.md#确认密码) |
+| 登录时升级密码哈希与 JSON 应用的 TOTP 管理 | 内置：`PasswordVerifier::verify_and_upgrade` 在密码正确而存储哈希的参数与 `auth.password.hash_*` 不同时返回新哈希；`ctx.totp_setup()?` 提供 TOTP 开始启用、确认、停用与重新生成恢复码，持久化由应用实现 `TotpAccounts`；已启用时再开始 409 `two_factor_enabled`，没启用时重新生成恢复码 409 `two_factor_not_enabled`，setup token 无效 422 `totp_setup_invalid`，确认码不符 422 `second_factor_invalid` | 新哈希以旧哈希为条件写回账户行；TOTP 管理路由由应用挂载并放在 `require_recent_auth` 之后，见 [auth README](../plugins/auth/README.md#登录时升级哈希) |
+| 命名路由与 URL 生成（Laravel `route('orders.show', $id)`） | 不做。路由没有名字，框架不反查路径 | 路径写成常量，生成链接时 `format!("{ORDERS}/{id}")`；要签名的链接用 `ctx.signer()?.sign_url(..)` |
+| 认证事件（登录、登出、失败的监听） | 不做。认证 plugin 只输出 `kxed_auth_*` 计数，不发布事件 | 在登录、登出 handler 里 `ctx.emit(LoggedIn { .. }).await?`，要可靠落审计表时用 `#[on(E, durable)]` 订阅 |
+| Livecell 大列表差量与异步加载（LiveView `stream`、`assign_async`） | 不做。page 状态整份在持有进程内存里，没有按行差量的列表与 assign 级异步加载 | 列表变化经 `publish` 送到页面的 `info`，在 `info` 里用 `EventContext::patch(target, html)` 只重画列表区域；慢数据在 `mount` 里先渲染占位，后台取完后 `publish`，由 `info` 写入并 patch，见 [Livecell 的通知和 realtime](LIVECELL.md#10-通知和-realtime) |
+| 日志文件滚动 | 不做。日志写 stdout，不落文件 | 由 journald、容器日志驱动或 logrotate 负责保存与滚动 |
 | 单节点身份 | 不做。Fabric 只有组 PSK，支持 `fabric.psk_accept` 滚动轮换 | 理由见 [`SECURITY.md`](../SECURITY.md) 的 `fabric.psk` 安全属性 |
 | 超过 32 个活进程 | 不支持。32 是 Fabric 活进程上限，全网状 session 与放置探针是 O(N²)；超过时 Resident 与显式内存 Cron 拒绝新激活，其余协议面照常服务（第 10.2 节） | N>32 没有验证证据，记 UNKNOWN，见 [扩容指南](SCALING.md#32-个活进程上限) |
 | Windows | 不支持。产品 crate 有非 Unix 的编译分支，但没有构建与测试证据 | 在 Linux 上部署，macOS 用于开发 |

@@ -1,0 +1,209 @@
+//! 不用 Fly 的 JSON 应用自助管理 TOTP：开始启用、用第一个码确认、停用与重新生成恢复码，对应 Fortify 的两步验证端点。
+//! 待确认的密钥放进 `app.key` 签名的 setup token 交给客户端，确认之前不写账户行。
+
+use crate::totp::{hash_recovery_code, recovery_codes, TotpSecret};
+use crate::{AuthError, SecondFactorAccounts, UnavailableCause, SECOND_FACTOR_QUOTA};
+use kxed_core::crypto::Signer;
+use kxed_core::{AppErr, GuardName, Identity, StatusCode};
+use kxed_plugin_security::RateLimiter;
+use serde::{Deserialize, Serialize};
+use std::future::Future;
+use std::time::{Duration, UNIX_EPOCH};
+
+/// 从开始启用到提交第一个码之间允许的时长，过期后重新开始。
+pub const TOTP_SETUP_TTL: Duration = Duration::from_secs(600);
+
+/// 确认与重新生成时一次给出的恢复码条数，与 Fortify 相同。
+pub const RECOVERY_CODE_COUNT: usize = 8;
+
+/// 启用、停用与恢复码的持久化；读当前状态沿用 [`SecondFactorAccounts::totp`]，subject 都来自已认证的身份。
+pub trait TotpAccounts: SecondFactorAccounts {
+    /// 账户还没启用 TOTP 时在一个事务里写入密钥（应用加密后落库）、`last_step = step` 与恢复码摘要并返回 `true`；
+    /// 已经启用时不写、返回 `false`，并发确认只有一个成功。
+    fn enable_totp(
+        &self,
+        subject: &str,
+        secret: &TotpSecret,
+        step: i64,
+        recovery_hashes: Vec<String>,
+    ) -> impl Future<Output = Result<bool, AuthError>> + Send;
+
+    /// 清除密钥、step 与全部恢复码；没启用时什么都不做。
+    fn disable_totp(&self, subject: &str) -> impl Future<Output = Result<(), AuthError>> + Send;
+
+    /// 已启用时整组替换恢复码摘要并返回 `true`，没启用时返回 `false`。
+    fn replace_recovery_codes(
+        &self,
+        subject: &str,
+        recovery_hashes: Vec<String>,
+    ) -> impl Future<Output = Result<bool, AuthError>> + Send;
+}
+
+/// [`TotpSetup::begin`] 的结果，整体作为 JSON 返回给客户端：`uri` 生成二维码，`secret` 供手动输入。
+#[derive(Serialize)]
+pub struct TotpEnrollment {
+    pub setup: String,
+    pub secret: String,
+    pub uri: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Setup {
+    subject: String,
+    secret: String,
+}
+
+/// `ctx.totp_setup()?` 返回的入口，按缺省 guard 区分 setup token 用途与失败计数。
+#[derive(Clone)]
+pub struct TotpSetup {
+    signer: Signer,
+    guard: String,
+    purpose: String,
+    limiter: RateLimiter,
+}
+
+impl TotpSetup {
+    pub fn new(signer: Signer, guard: &GuardName, limiter: RateLimiter) -> Self {
+        Self {
+            signer,
+            guard: guard.as_str().to_owned(),
+            purpose: format!("auth totp setup {}", guard.as_str()),
+            limiter,
+        }
+    }
+
+    /// 生成新密钥；已启用的账户返回 409 `two_factor_enabled`，要换密钥先停用。`account` 是验证器 App 里显示的账户名。
+    pub async fn begin(
+        &self,
+        accounts: &impl TotpAccounts,
+        identity: &Identity,
+        issuer: &str,
+        account: &str,
+    ) -> Result<TotpEnrollment, AppErr> {
+        let subject = self.subject(identity)?;
+        if accounts.totp(subject).await?.is_some() {
+            return Err(already_enabled());
+        }
+        let secret = TotpSecret::generate()?;
+        let setup = Setup {
+            subject: subject.to_owned(),
+            secret: secret.base32(),
+        };
+        Ok(TotpEnrollment {
+            setup: self
+                .signer
+                .sign_token(&self.purpose, &setup, TOTP_SETUP_TTL)?,
+            uri: secret.provisioning_uri(issuer, account),
+            secret: setup.secret,
+        })
+    }
+
+    /// 用验证器 App 给出的第一个码确认，成功后写入账户并返回恢复码明文，只在这一次返回。
+    /// setup token 被改、过期或属于别的账户 422 `totp_setup_invalid`；码不符 422 `second_factor_invalid`，
+    /// 与登录第二步共用 [`SECOND_FACTOR_QUOTA`] 的每账户计数，满额 429 `rate_limited`；已被并发确认启用时 409 `two_factor_enabled`。
+    pub async fn confirm(
+        &self,
+        accounts: &impl TotpAccounts,
+        identity: &Identity,
+        setup: &str,
+        code: &str,
+    ) -> Result<Vec<String>, AppErr> {
+        let subject = self.subject(identity)?;
+        let setup: Setup = self
+            .signer
+            .verify_token(&self.purpose, setup)
+            .map_err(|_| setup_invalid())?;
+        if setup.subject != subject {
+            return Err(setup_invalid());
+        }
+        let secret = TotpSecret::from_base32(&setup.secret)?;
+        let limit_key = format!("{}:{subject}", self.guard);
+        self.limiter.check(&SECOND_FACTOR_QUOTA, &limit_key).await?;
+        let Some(step) = secret.verify(code, unix_seconds()?, None) else {
+            return Err(code_invalid());
+        };
+        let (codes, hashes) = fresh_recovery_codes()?;
+        if !accounts.enable_totp(subject, &secret, step, hashes).await? {
+            return Err(already_enabled());
+        }
+        if let Err(error) = self.limiter.clear(&SECOND_FACTOR_QUOTA, &limit_key).await {
+            tracing::warn!(%error, "totp setup failure count was not cleared");
+        }
+        Ok(codes)
+    }
+
+    pub async fn disable(
+        &self,
+        accounts: &impl TotpAccounts,
+        identity: &Identity,
+    ) -> Result<(), AppErr> {
+        Ok(accounts.disable_totp(self.subject(identity)?).await?)
+    }
+
+    /// 旧恢复码全部作废，返回新的一组明文；账户没启用 TOTP 时 409 `two_factor_not_enabled`。
+    pub async fn regenerate_recovery_codes(
+        &self,
+        accounts: &impl TotpAccounts,
+        identity: &Identity,
+    ) -> Result<Vec<String>, AppErr> {
+        let subject = self.subject(identity)?;
+        let (codes, hashes) = fresh_recovery_codes()?;
+        if !accounts.replace_recovery_codes(subject, hashes).await? {
+            return Err(AppErr::new(
+                StatusCode::CONFLICT,
+                "two-factor authentication is not enabled",
+            )
+            .with_code("two_factor_not_enabled"));
+        }
+        Ok(codes)
+    }
+
+    /// 别的 guard 的身份按未登录处理，不能改这个 guard 的账户。
+    fn subject<'a>(&self, identity: &'a Identity) -> Result<&'a str, AppErr> {
+        if identity.guard().as_str() != self.guard {
+            return Err(AppErr::unauthorized());
+        }
+        Ok(identity.subject())
+    }
+}
+
+fn fresh_recovery_codes() -> Result<(Vec<String>, Vec<String>), AppErr> {
+    let codes = recovery_codes(RECOVERY_CODE_COUNT)?;
+    let hashes = codes
+        .iter()
+        .map(|code| {
+            hash_recovery_code(code)?
+                .ok_or_else(|| AppErr::internal("generated recovery code is malformed"))
+        })
+        .collect::<Result<Vec<_>, AppErr>>()?;
+    Ok((codes, hashes))
+}
+
+fn already_enabled() -> AppErr {
+    AppErr::new(
+        StatusCode::CONFLICT,
+        "two-factor authentication is already enabled",
+    )
+    .with_code("two_factor_enabled")
+}
+
+fn setup_invalid() -> AppErr {
+    AppErr::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "totp setup is invalid or expired",
+    )
+    .with_code("totp_setup_invalid")
+}
+
+fn code_invalid() -> AppErr {
+    AppErr::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid second factor")
+        .with_code("second_factor_invalid")
+}
+
+fn unix_seconds() -> Result<i64, AuthError> {
+    kxed_core::clock::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|time| i64::try_from(time.as_secs()).ok())
+        .ok_or_else(|| AuthError::unavailable(UnavailableCause::Clock))
+}

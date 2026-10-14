@@ -211,6 +211,16 @@ reports
 
 On sign-up and password change, generate the password hash with `PasswordVerifier::hash`: `ctx.passwords()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters, computed on a managed blocking task. With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
 
+After changing `auth.password.hash_*`, log in with `ctx.passwords()?.verify_and_upgrade(password, stored).await?`: when the password is right but the stored hash uses outdated parameters it returns `PasswordCheck::Rehashed(new_hash)`. Write it back to the account row on the condition that the old hash is still stored, and old accounts move to the new parameters at their next login.
+
+## Password confirmation and two-factor setup
+
+Put `.layer(require_recent_auth(Duration::from_secs(900)))` (from `kxed::plugins::auth`) on sensitive routes such as changing the password or turning off two-factor authentication. The confirmation endpoint verifies the password again and returns `ctx.recent_auth()?.confirm(&identity)?`; the client sends it in the `x-password-confirmation` header.
+
+Only a confirmation from the last 15 minutes passes, otherwise the answer is 403 `reauthentication_required` and the client asks for the password; full code is in [password confirmation in the auth README](../../../plugins/auth/README.md#确认密码).
+
+Apps without Fly manage TOTP with `begin`, `confirm`, `disable` and `regenerate_recovery_codes` on `ctx.totp_setup()?`, and implement `TotpAccounts` for storage; see [TOTP management for JSON apps](../../../plugins/auth/README.md#json-应用的-totp-管理).
+
 ## Account ids and token storage
 
 Account ids are numeric text such as `"1"`: the token subject is also the actor id in audit columns, and `audit.actor_id_type` defaults to `bigint`. `MemoryAuthStore` keeps token records in process memory; at N>1 every process keeps its own copy, and a token issued on A is unknown on B, so the records have to live in a shared database: replace `with_store(..)` with `with_database(auth::Accounts)` (add the feature `seaorm-postgres`, which also turns on the PostgreSQL authentication store; MySQL and TiDB use `seaorm-mysql`) and also register a `SeaOrmPlugin` connected to that database; `AuthPlugin` creates the tables at start.

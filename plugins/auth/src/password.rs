@@ -154,6 +154,10 @@ impl PasswordVerifier {
             .map_err(|_| PasswordVerifyError::Unavailable)?
     }
 
+    pub(crate) fn hash_params(&self) -> &Params {
+        &self.inner.hash_params
+    }
+
     pub(crate) fn close(&self) {
         self.inner.accepting.store(false, Ordering::Release);
         self.inner.semaphore.close();

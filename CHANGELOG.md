@@ -283,6 +283,9 @@
 
 ### 新增
 
+- kxed-plugin-auth 新增 `PasswordVerifier::verify_and_upgrade`：登录时密码正确而存储哈希的 m、t、p 与 `auth.password.hash_*` 不同，返回 `PasswordCheck::Rehashed(new_hash)` 供应用以旧哈希为条件写回。见 [登录时升级哈希](plugins/auth/README.md#登录时升级哈希)。
+- kxed-plugin-auth 新增密码确认：`ctx.recent_auth()?.confirm(&identity)` 签发绑定当前登录的确认 token，路由 layer `require_recent_auth(max_age)` 要求请求头 `x-password-confirmation` 带着 `max_age` 内的确认，否则 403 `reauthentication_required`。见 [确认密码](plugins/auth/README.md#确认密码)。
+- kxed-plugin-auth 新增 JSON 应用的 TOTP 管理：`ctx.totp_setup()?` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes`，待确认密钥放在签名的 setup token 里，确认与登录第二步共用每账户的 `SECOND_FACTOR_QUOTA` 计数；持久化由应用实现 `TotpAccounts`。见 [JSON 应用的 TOTP 管理](plugins/auth/README.md#json-应用的-totp-管理)。
 - kxed-plugin-seaorm 新增路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路由最后一个路径参数作主键取一行，查不到 404 `not_found`，解析失败 400 `invalid_path`；普通实体写 `impl RouteBinding for Entity {}` 开启，`#[tenant]` 实体由宏实现并只取当前租户的行。见 [SeaORM plugin 的路由模型绑定](plugins/seaorm/README.md#路由模型绑定)。
 - `App::health_check(name, check)` 把应用自己的依赖探测接进 `/readyz`：全图 Active 后按 `health_checks.interval`（缺省 10s）运行，单次受 `health_checks.timeout`（缺省 5s）约束，`Err`、超时与 panic 都算失败，连续 `health_checks.failure_threshold`（缺省 3）次后 `/readyz` 503 并列出 `reason: health check <name>`，一次成功恢复；只摘流量，不关闭 admission。见 [就绪检查](docs/guide/08-config.md#就绪检查)。
 - kxed-plugin-object-store 新增本机目录后端：写了 `object_store.local.root` 时 `ObjectStorePlugin::new()` 把对象存到这个目录（不存在时创建，写入 fsync），不读 `object_store.s3`，两段同时配置时预检与启动都失败；它是进程内数据面 `object_store`，集群里要经 `fabric.allow_process_local` 承认。`ObjectStores` 新增 `exists`、`list(prefix, limit)` 与 `download(path, filename)`，后者分段流式下发并带 `Content-Disposition: attachment`、`nosniff` 与 `application/octet-stream`。见 [object-store README](plugins/object-store/README.md#本机目录与内存存储)。

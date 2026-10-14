@@ -211,6 +211,16 @@ reports
 
 注册与改密时用 `PasswordVerifier::hash` 生成密码哈希：`ctx.passwords()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`，运算在受管阻塞 task 里进行。改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
 
+改过 `auth.password.hash_*` 之后，登录改用 `ctx.passwords()?.verify_and_upgrade(password, stored).await?`：密码正确而存储哈希的参数过时时返回 `PasswordCheck::Rehashed(new_hash)`，以旧哈希为条件写回账户行，旧账户在下一次登录时升级到新参数。
+
+## 确认密码与两步验证设置
+
+改密、停用两步验证这类敏感路由挂 `.layer(require_recent_auth(Duration::from_secs(900)))`（`kxed::plugins::auth`）。确认入口重新验过密码后返回 `ctx.recent_auth()?.confirm(&identity)?`，客户端把它放进请求头 `x-password-confirmation`。
+
+15 分钟内的确认才放行，否则返回 403 `reauthentication_required`，客户端据此弹出密码确认，完整写法见 [auth README 的确认密码](../../plugins/auth/README.md#确认密码)。
+
+不用 Fly 的应用用 `ctx.totp_setup()?` 的 `begin`、`confirm`、`disable` 与 `regenerate_recovery_codes` 管理 TOTP，持久化实现 `TotpAccounts`，见 [JSON 应用的 TOTP 管理](../../plugins/auth/README.md#json-应用的-totp-管理)。
+
 ## 账户 id 与 token 存储
 
 账户 id 是 `"1"` 这样的数字文本：token 的 subject 也是审计列里的操作者 id，`audit.actor_id_type` 默认 `bigint`。`MemoryAuthStore` 把 token 记录存在进程内存里；N>1 时每个进程各存一份，A 签发的 token 到 B 上认不出，记录要存进共享库：把 `with_store(..)` 换成 `with_database(auth::Accounts)`（加 feature `seaorm-postgres`，它也打开 PostgreSQL 的认证存储；MySQL 与 TiDB 换成 `seaorm-mysql`），并注册连到这个库的 `SeaOrmPlugin`，`AuthPlugin` 在 start 时建表。
