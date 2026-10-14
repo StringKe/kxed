@@ -169,6 +169,17 @@ impl Sentinel {
         address[1].parse().unwrap()
     }
 
+    /// 没有主导故障转移的 sentinel 要等下一轮 hello 广播才更新主节点，业务恢复时它可能还报旧端口。
+    pub async fn promoted(&self, old: u16) -> u16 {
+        until("sentinel reporting the promoted replica", || async {
+            match self.master_port().await {
+                port if port != old => Ok(port),
+                port => Err(format!("sentinel still reports 127.0.0.1:{port}")),
+            }
+        })
+        .await
+    }
+
     /// 只有看到副本和全部三个 sentinel 后，客观下线投票与故障转移才可能发生。
     pub async fn settled(&self) {
         until("sentinel discovering the replica and its peers", || async {

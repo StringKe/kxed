@@ -40,6 +40,17 @@ impl Sentinel {
         address[1].parse().unwrap()
     }
 
+    /// 没有主导故障转移的 sentinel 要等下一轮 hello 广播才更新主节点，业务恢复时它可能还报旧端口。
+    async fn promoted(&self, old: u16) -> u16 {
+        until("sentinel reporting the promoted replica", || async {
+            match self.master_port().await {
+                port if port != old => Ok(port),
+                port => Err(format!("sentinel still reports 127.0.0.1:{port}")),
+            }
+        })
+        .await
+    }
+
     /// 只有看到副本和全部三个 sentinel 后，客观下线投票与故障转移才可能发生。
     async fn settled(&self) {
         until("sentinel discovering the replica and its peers", || async {
@@ -126,11 +137,7 @@ async fn a_master_failover_recovers_pool_reads_and_writes() {
     .await;
     let recovered = recover_writes(&pool, &key, started).await;
     println!("redis-sentinel master 127.0.0.1:{master} killed; pool read the replicated key after {read_back:?}, writes recovered after {recovered:?}");
-    let promoted = sentinel.master_port().await;
-    assert_ne!(
-        promoted, master,
-        "sentinel must report the promoted replica"
-    );
+    sentinel.promoted(master).await;
     ready_again(&manager).await;
 
     docker(&["start", &container]);

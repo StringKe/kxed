@@ -41,11 +41,7 @@ async fn a_master_failover_fails_closed_then_recovers() {
     let container = format!("{}{master}", env(CONTAINER_PREFIX));
     docker(&["kill", &container]);
     rides_out_failover(&first, &second, peer).await;
-    assert_ne!(
-        sentinel.master_port().await,
-        master,
-        "sentinel must report the promoted replica"
-    );
+    sentinel.promoted(master).await;
     sentinel.rejoin(&container, master).await;
     sentinel.close().await;
     first.shutdown().await.unwrap();
