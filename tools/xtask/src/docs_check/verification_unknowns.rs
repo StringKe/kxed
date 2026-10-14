@@ -23,7 +23,6 @@ const EXEMPT: &[&str] = &[
     "2026-10-14-8e613650-r49-r9.md",
     "2026-10-14-d74d980b-r49-wave-r.md",
     "2026-10-14-a4da2aa8-r50-g8-reliability.md",
-    "2026-10-14-34fad653-tidb-cron-drain.md",
 ];
 
 /// `name` 是 `docs/verification/` 下的文件名。

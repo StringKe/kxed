@@ -109,7 +109,7 @@
 
 | 项 | 状态 | 原因 |
 | --- | --- | --- |
-| `cargo xtask gate` | UNKNOWN | 只改了 kxed-task 的测试，按改动范围运行了 kxed-task 的 nextest、clippy、fmt 与 xtask 的检查 |
+| `cargo xtask gate` | UNKNOWN -> PASS | 本次只按改动范围运行了 kxed-task 的 nextest、clippy、fmt 与 xtask 的检查；完整 gate 在包含本提交的 `9b5d6968` 上 PASS，见 [第 51 轮记录](2026-10-14-9b5d6968-r51.md) |
 | task-sql-pause、task-sql-clock、task-sql-blackhole | SKIP | 没有改存储或冻结、时钟、回池路径 |
-| TiDB 编译耗时 0.5s 以上的触发条件 | UNKNOWN | 本机 DDL 压测没有复现，只有失败时段的慢日志 |
+| TiDB 编译耗时 0.5s 以上的触发条件 | UNKNOWN | 本机 DDL 压测没有复现，只有失败时段的慢日志，登记在 [KNOWN-ISSUES](../KNOWN-ISSUES.md#tidb-renewal-compile-latency) |
 | 其他真实库轮次、release、verify-all、reliability | SKIP | 不受本次改动影响 |
