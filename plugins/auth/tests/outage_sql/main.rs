@@ -2,6 +2,7 @@
 //! `operation_timeout` 附近以 `Unavailable` 失败，已撤销的 token 不会因存储不可达而放行；故障解除后不重开连接池即恢复。
 #![cfg(feature = "storage-sql")]
 
+mod partition;
 mod server;
 
 use kxed_core::audit::ActorIdKind;

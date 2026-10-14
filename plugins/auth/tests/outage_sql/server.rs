@@ -1,7 +1,10 @@
 use kxed_core::testing::EVENT_LIMIT;
 use kxed_plugin_auth::sea_orm::{ConnectOptions, Database, DatabaseConnection};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+static NEXT: AtomicU64 = AtomicU64::new(0);
 
 /// 故障期间每次取连接与建连都在这个期限内失败，认证调用才由 `operation_timeout` 封顶而不是挂到外层守护上限。
 pub const CONNECT_LIMIT: Duration = Duration::from_secs(1);
@@ -56,8 +59,10 @@ impl Engine {
 pub struct Server {
     name: String,
     engine: Engine,
-    address: String,
+    pub address: String,
     paused: bool,
+    /// 第二个 docker 网络与容器在其上的地址：经它连接的客户端可以单独被黑洞。
+    second: Option<(String, String)>,
 }
 
 impl Server {
@@ -69,7 +74,9 @@ impl Server {
             .duration_since(UNIX_EPOCH)
             .expect("the host clock is after the Unix epoch")
             .as_nanos();
-        let name = format!("kxed-auth-outage-{}-{stamp}", std::process::id());
+        // 同一进程里的用例并发启动时时刻可能相同，序号让容器名不冲突。
+        let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("kxed-auth-outage-{}-{stamp}-{sequence}", std::process::id());
         let mut run = vec!["run", "--detach", "--rm", "--name", name.as_str()];
         run.extend(engine.environment());
         run.push(image.as_str());
@@ -85,12 +92,28 @@ impl Server {
             engine,
             address,
             paused: false,
+            second: None,
         }
     }
 
-    /// 库容器刚启动时拒绝连接，在 `EVENT_LIMIT` 内重试到第一次建连成功。
+    /// 把容器再接到一个本用例专用的网络上，返回它在那里的地址；两个地址之间只有目的地址不同。
+    pub fn second_address(&mut self) -> String {
+        let network = format!("{}-net", self.name);
+        docker(&["network", "create", &network]);
+        docker(&["network", "connect", &network, &self.name]);
+        let format = format!("{{{{(index .NetworkSettings.Networks \"{network}\").IPAddress}}}}");
+        let address = docker(&["inspect", "--format", &format, &self.name]);
+        self.second = Some((network, address.clone()));
+        address
+    }
+
     pub async fn connect(&self) -> DatabaseConnection {
-        let mut options = ConnectOptions::new(self.engine.url(&self.address));
+        self.connect_to(&self.address).await
+    }
+
+    /// 库容器刚启动时拒绝连接，在 `EVENT_LIMIT` 内重试到第一次建连成功。
+    pub async fn connect_to(&self, address: &str) -> DatabaseConnection {
+        let mut options = ConnectOptions::new(self.engine.url(address));
         options
             .max_connections(4)
             .min_connections(0)
@@ -122,14 +145,23 @@ impl Server {
 
     /// 库容器网络命名空间里 DROP 服务端口的入站包：不确认、不复位，等同单向网络分区。
     pub fn blackhole(&self) {
-        self.netfilter("-I");
+        self.netfilter("-I", None);
     }
 
     pub fn unblackhole(&self) {
-        self.netfilter("-D");
+        self.netfilter("-D", None);
     }
 
-    fn netfilter(&self, action: &str) {
+    /// 只丢发往 `address` 的报文：经这个地址连接的实例与库分区，经另一个地址连接的实例照常读写。
+    pub fn cut(&self, address: &str) {
+        self.netfilter("-I", Some(address));
+    }
+
+    pub fn heal(&self, address: &str) {
+        self.netfilter("-D", Some(address));
+    }
+
+    fn netfilter(&self, action: &str, destination: Option<&str>) {
         let image = std::env::var("KXED_TEST_NETFILTER_IMAGE")
             .expect("KXED_TEST_NETFILTER_IMAGE must name an image with iptables");
         let port = self.engine.port().to_string();
@@ -137,6 +169,9 @@ impl Server {
         let mut run = vec!["run", "--rm", "--pull", "never", "--cap-add", "NET_ADMIN"];
         run.extend(["--network", network.as_str(), image.as_str()]);
         run.extend(["iptables", action, "INPUT", "!", "-i", "lo", "-p", "tcp"]);
+        if let Some(destination) = destination {
+            run.extend(["-d", destination]);
+        }
         run.extend(["--dport", port.as_str(), "-j", "DROP"]);
         docker(&run);
     }
@@ -152,6 +187,11 @@ impl Drop for Server {
         let _ = Command::new("docker")
             .args(["rm", "--force", &self.name])
             .output();
+        if let Some((network, _)) = &self.second {
+            let _ = Command::new("docker")
+                .args(["network", "rm", network])
+                .output();
+        }
     }
 }
 
