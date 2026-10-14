@@ -191,7 +191,8 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 - 钩子记录与后继在提交时编码好，随前一环的信封持久化，前一环结算时与终态在同一次存储写入里接纳：内置 SQL 存储在同一个事务里，Redis/Valkey 在同一个脚本里。结算没有赢下（租约已失效）时一条也不写，因此每次最终失败只接纳一条钩子记录，后继不会重复也不会丢；接纳之后的执行是至少一次，handler 的外部副作用用 `TaskCtx::delivery_key()` 去重。
 - `N>1` 时钩子记录与后继是共享存储里的普通记录，由任一有执行资格的进程领取，与提交方、前一环在哪个进程执行无关；结算方崩溃时前一环由下一个 owner 接管重跑，后继随那一次结算接纳。
 - 需要持久 Task 存储：显式内存模式下注册写了 `failed` 的类型返回 `TaskRegistrationError::FailedHookRequiresDurable`，带 `.then` 或 `.catch` 的提交返回 `TaskOptionsError::ChainNeedsStorage`。后继类型要在执行进程上注册，提交时按声明校验输入上限与互斥键；自定义 `TaskStore` 要覆盖 `finish_with` 才有同一写入的保证，缺省实现先结算再逐条接纳。
-- 同一业务只保留一条待执行用幂等键 `.key(k)`：同键重提在未结束与保留期内拿回同一个 Task；同一时刻只执行一条用 `#[task(exclusive = "..")]`，`ExclusiveMode::Skip` 丢掉执行时撞上的重复。
+- 同一件事只保留一条待执行用唯一键 `.unique(key, UniquePolicy::UntilFinished)` 或 `#[task(unique = "..")]`：同键那一条结束前（`UntilStarted` 是开始执行前）再提交拿回它；客户端重发同一请求用幂等键 `.key(k)`，同键在保留期内一直拿回第一次的 Task；同一时刻只执行一条用 `#[task(exclusive = "..")]`，`ExclusiveMode::Skip` 丢掉执行时撞上的重复。
+- Map 与 MapReduce root 的 `TaskHandle::progress()` 按 root id 读批次进度 `BatchProgress`（总数、是否已 seal、成功、失败、取消），任一进程读到同一份。
 
 ## 多进程下的存储位置
 
@@ -223,13 +224,17 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 
 `ctx.submit(task).exclusive("account:42", ExclusiveMode::Queue)` 让同键的 Task 同一时刻至多执行一条，后到的等前一条结束；`ExclusiveMode::Skip` 让后到的那一条在轮到执行时直接以 `Cancelled` 结束，handler 不运行。声明处 `#[task(exclusive = "account:{account_id}")]` 用 Task 自己的字段拼出键，提交处的 `.exclusive(..)` 覆盖它；Cron occurrence 不带互斥键。互斥要靠持久存储看到其他进程在执行什么，显式内存模式的提交带互斥键时返回 `TaskOptionsError::ExclusiveNeedsStorage`。
 
+`#[task(rate = "60/1m", global_concurrency = 2)]` 是全集群的限额：每个窗口合计至多开始 60 条，同时至多 2 条在执行。dispatcher 把声明的 `ClaimLimit` 放进 `TaskClaim::limits`，存储在领取时判定，超限的记录留在队列里，不计 attempt；显式内存模式注册时返回 `TaskRegistrationError::LimitRequiresDurable`。合同见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)。
+
 | 状态 | 位置 | `N>1` 的语义 |
 | --- | --- | --- |
 | 队列暂停、并发覆盖、维护状态 | 共享控制行（SQL `kxed_task_control`、Redis `:control`） | 每个进程按 `storage_poll_interval` 读回并应用，写入方立即生效，其余进程至多晚一个轮询间隔；带期限的暂停按存储时钟到期 |
 | 并发覆盖的数值 | 同上 | 是每个进程各自的上限，不是全集群合计 |
 | 互斥键占用 | SQL 控制表里的占用行、Redis `:exclusive` | 全集群同键至多一条持有租约在执行；持有者崩溃后在租约到期时让出 |
+| 全局并发名额与限速窗口 | SQL 控制表的名额行与计数行、Redis `:slots:<声明>` 与 `:rate:<声明>` | 全集群合计；名额随租约续期，持有者崩溃后在租约到期时让出；窗口按存储时钟 |
+| 唯一键 | SQL 控制表的唯一键行、Redis `:unique` | 全集群同键至多一条处在挡住新提交的阶段；判定看持有者记录此刻的状态 |
 | `consume`、`running`、`configured` | 进程内 | `queue_states` 与 `task queue list` 描述执行这条命令的进程 |
-| 显式内存模式的控制行 | 进程内 | 只对本进程生效；互斥键不可用 |
+| 显式内存模式的控制行 | 进程内 | 只对本进程生效；互斥键、唯一键与限额不可用 |
 | 没有打开 Task 存储时的维护状态 | 工作目录下的 `kxed-maintenance` 文件（`TaskPlugin::with_local_maintenance`，默认 assembly 打开） | 同一台机器、同一工作目录的进程每个 `tasks.storage.poll_interval`（缺省 100ms）读一次；跨机器的 `N>1` 部署读不到别处的文件，要让 `down` 覆盖全部进程，把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL 或 TiDB；没有 Task 声明与 durable 订阅时，Redis 地址与缺省 SQLite 文件都不打开存储 |
 
 存储协议见 [STORAGE.md](STORAGE.md) 的「队列控制与互斥键」，Redis 的键布局见 [REDIS.md](REDIS.md)。

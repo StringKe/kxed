@@ -32,6 +32,51 @@ local function available(record)
     return state.active < state.max and record.ordinal < state.first + state.window
 end
 
+-- 声明级限额按 `group` 共用：主名与别名一份计数；`rooms` 是本次脚本里还能领几条，首次用到时按存储读数算出。
+local limits, rooms = request.limits or {}, {}
+
+local function room(declaration)
+    local limit = limits[declaration]
+    if not limit then return 1 end
+    if rooms[limit.group] then return rooms[limit.group] end
+    local left = math.huge
+    if limit.slots then
+        local key = base .. ':slots:' .. limit.group
+        redis.call('ZREMRANGEBYSCORE', key, '-inf', now)
+        left = math.min(left, limit.slots - redis.call('ZCARD', key))
+    end
+    if limit.rate then
+        local window = redis.call('HMGET', base .. ':rate:' .. limit.group, 'until', 'count')
+        local used = 0
+        if tonumber(window[1]) and tonumber(window[1]) > now then used = tonumber(window[2]) or 0 end
+        left = math.min(left, limit.rate - used)
+    end
+    rooms[limit.group] = left
+    return left
+end
+
+-- 写在领取分支里、保存记录之前：名额集合记租约到期时刻，限速窗口到期后整个计数键随之过期。
+local function take(declaration, record)
+    local limit = limits[declaration]
+    if not limit then return end
+    rooms[limit.group] = room(declaration) - 1
+    if limit.slots then
+        record.slots = limit.group
+        redis.call('ZADD', base .. ':slots:' .. limit.group, record.lease_until, record.id)
+    end
+    if limit.rate then
+        local key = base .. ':rate:' .. limit.group
+        local ends = tonumber(redis.call('HGET', key, 'until'))
+        if ends and ends > now then
+            redis.call('HINCRBY', key, 'count', 1)
+        else
+            ends = now + limit.window
+            redis.call('HSET', key, 'until', string.format('%.0f', ends), 'count', 1)
+        end
+        redis.call('PEXPIREAT', key, string.format('%.0f', ends))
+    end
+end
+
 -- 只读判定放在 pcall 内：判定中的任何错误都只归于这条候选并将其隔离，已写入的租约不会因后续记录损坏而丢失回复。
 local function inspect(declaration, id)
     local record = load(task_key(id))
@@ -56,11 +101,14 @@ while level <= #levels and scanned < 128 and #claimed < request.limit do
     local declaration = request.declarations[index]
     local queue = base .. ':ready:' .. declaration .. ':' .. tostring(levels[level])
     local page_size = math.min(64, 128 - scanned)
-    local ids = redis.call('ZRANGEBYSCORE', queue, '-inf', now, 'LIMIT', offset, page_size)
+    -- 限额已满的声明这一轮不翻它的队列，记录留在原位等名额或下一个窗口，不计 attempt。
+    local exhausted = room(declaration) <= 0
+    local ids = {}
+    if not exhausted then ids = redis.call('ZRANGEBYSCORE', queue, '-inf', now, 'LIMIT', offset, page_size) end
     scanned = scanned + 1
     local examined = 0
     for _, id in ipairs(ids) do
-        if scanned >= 128 or #claimed >= request.limit then break end
+        if scanned >= 128 or #claimed >= request.limit or room(declaration) <= 0 then break end
         scanned, examined = scanned + 1, examined + 1
         local ok, record, action, audit, generation = pcall(inspect, declaration, id)
         if not ok then
@@ -79,6 +127,7 @@ while level <= #levels and scanned < 128 and #claimed < request.limit do
             record.generation = generation
             record.owner, record.lease_until = request.owner, now + request.duration
             if record.state < 2 then record.state = 2 end
+            if action == 'claim' then take(declaration, record) end
             save_stamped(task_key(id), record, audit)
             queued(record)
             if record.parent then
@@ -92,7 +141,7 @@ while level <= #levels and scanned < 128 and #claimed < request.limit do
             offset = offset + 1
         end
     end
-    if examined == #ids and #ids < page_size then
+    if exhausted or (examined == #ids and #ids < page_size) then
         index, offset = index + 1, 0
         if index > #request.declarations then level, index = level + 1, 1 end
     end

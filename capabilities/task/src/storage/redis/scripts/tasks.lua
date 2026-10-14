@@ -34,7 +34,10 @@ if op == 'admit' then
         if not same_admission(existing, record) then fail('CONFLICT') end
         return existing.id
     end
+    local holder = unique_holder(record)
+    if holder then return holder end
     if by_id then delete_task(by_id) end
+    if record.unique then redis.call('HSET', base .. ':unique', record.unique, record.id) end
     -- 同键重提只把幂等键改指新记录；旧记录留到 prune 的宽限期结束，读方在此之前看到 expired 而不是 absent。
     -- 领取按服务器时钟判断到期；立即任务的 due 不晚于服务器时钟，接纳后的唤醒领取才读得到它。
     if not record.scheduled and less(now_text, record.due) then record.due = now_text end
@@ -98,6 +101,7 @@ if op == 'renew' then
     local holds = exclusive_holder(record) == record.id
     record.lease_until = now + request.duration
     if holds then exclusive_hold(record) end
+    if record.slots then redis.call('ZADD', base .. ':slots:' .. record.slots, record.lease_until, record.id) end
     save(task_key(record.id), record)
     queued(record)
     if record.parent then redis.call('ZADD', graph_key(record.parent) .. ':active', record.lease_until, record.id) end
@@ -127,6 +131,7 @@ end
 if op == 'release' then
     local audit = stamp(task_key(record.id), request.by)
     exclusive_release(record)
+    slot_release(record)
     if record.state ~= 0 then record.state = 1 end
     record.owner, record.lease_until = '', 0
     save_stamped(task_key(record.id), record, audit)

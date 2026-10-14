@@ -103,6 +103,7 @@ async fn bury_corrupt(store: &dyn TaskStore) -> TaskId {
             priority: TaskPriority::Normal,
             trace: None,
             exclusive: None,
+            unique: None,
         })
         .await
         .unwrap();
@@ -112,6 +113,7 @@ async fn bury_corrupt(store: &dyn TaskStore) -> TaskId {
             declarations: vec![task_type],
             limit: 1,
             lease_for: UNTESTED_LEASE,
+            limits: Vec::new(),
         })
         .await
         .unwrap();

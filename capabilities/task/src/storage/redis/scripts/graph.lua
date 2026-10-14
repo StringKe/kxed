@@ -1,3 +1,15 @@
+-- 按 root id 读批次进度，不要求租约：返回 emitted、是否已 seal、未结束数，以及结算时累加的成功与失败数。
+if op == 'batch' then
+    local owner = load(task_key(request.id))
+    if not owner or not owner.graph then return false end
+    local batch_key = graph_key(owner.graph)
+    local batch = load(batch_key)
+    if not batch then return false end
+    local counts = redis.call('HMGET', batch_key, 'succeeded', 'failed')
+    return {batch.emitted, batch.sealed and 1 or 0, redis.call('ZCARD', batch_key .. ':pending'),
+        tonumber(counts[1]) or 0, tonumber(counts[2]) or 0}
+end
+
 local root = leased(request.lease)
 if not root then return false end
 local id = root.id .. ':' .. root.incarnation

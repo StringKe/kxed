@@ -41,6 +41,16 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     /// impl 块写了 `async fn failed` 时 `#[task]` 置为 true，最终失败才接纳钩子记录；手写 `TaskSpec` 时自己设置。
     #[doc(hidden)]
     const FAILED_HOOK: bool = false;
+    /// 只对持久存储下的 Normal Task 生效：共用存储的全部进程每个窗口合计至多开始执行这么多条，`#[task(rate = "60/1m")]` 设置它。
+    const RATE: Option<crate::TaskRate> = None;
+    /// 只对持久存储下的 Normal Task 生效：共用存储的全部进程合计至多同时执行这么多条，`#[task(global_concurrency = 2)]` 设置它。
+    const GLOBAL_CONCURRENCY: Option<u32> = None;
+
+    /// 这个实例的唯一键：同名 Task 同键的记录还没结束时再次提交不入队，`.await` 返回那一条的 handle。
+    /// `#[task(unique = "order:{order_id}")]` 生成它，提交处的 `.unique(..)` 覆盖它并可改为 `UniquePolicy::UntilStarted`；需要持久 Task 存储。
+    fn unique_key(&self) -> Option<String> {
+        None
+    }
 
     /// 这个实例的互斥键：同键的 Task 同一时刻至多执行一条，后到的排队等待。`#[task(exclusive = "account:{account_id}")]` 生成它，
     /// 提交处的 `.exclusive(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。

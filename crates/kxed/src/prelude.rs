@@ -49,6 +49,7 @@ pub use crate::resident::{Handles, Resident, ResidentCtx};
 pub use crate::task::storage::BeginWrite as _;
 pub use crate::task::{
     CronMisfire, CronOverlap, CronSchedule, ExclusiveMode, NormalTask, TaskCtx, TaskFailure,
+    UniquePolicy,
 };
 #[cfg(any(
     feature = "seaorm-postgres",

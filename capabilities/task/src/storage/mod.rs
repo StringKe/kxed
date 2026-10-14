@@ -19,6 +19,15 @@ mod exclusive;
 pub use exclusive::{Exclusive, ExclusiveMode, MAX_EXCLUSIVE_KEY_BYTES};
 mod followers;
 
+mod claim;
+pub use claim::{lease_millis, ClaimedTasks, TaskClaim};
+mod limits;
+pub use limits::{ClaimLimit, TaskRate, MAX_GLOBAL_CONCURRENCY};
+mod unique;
+pub use unique::{UniqueKey, UniquePolicy, MAX_UNIQUE_KEY_BYTES};
+mod progress;
+pub use progress::BatchProgress;
+
 mod snapshot;
 pub use snapshot::{Inspection, TaskCheckpoint, TaskLeaseSnapshot};
 
@@ -114,6 +123,8 @@ pub struct TaskAdmission {
     pub trace: Option<kxed_core::TraceContext>,
     /// 互斥键：同键的记录同一时刻至多一条持有租约在执行，见 `ClaimedTasks::skipped`。
     pub exclusive: Option<Exclusive>,
+    /// 唯一键：同键记录仍在挡住新提交的阶段时，接纳返回那一条的 id 而不写入；只在接纳时生效，读回的记录不带它。
+    pub unique: Option<UniqueKey>,
 }
 
 impl TaskAdmission {
@@ -141,57 +152,12 @@ pub struct StoredTask {
     pub lease: Option<TaskLease>,
 }
 
-/// 一次领取可能由多轮各自提交的存储操作组成，前几轮写入的租约必须交给调用方执行。
-#[derive(Clone, Default)]
-pub struct ClaimedTasks {
-    pub tasks: Vec<StoredTask>,
-    /// 已领到部分租约后打断后续轮次的错误；领取照常返回已领到的部分，调用方据此计数。
-    pub interrupted: Option<TaskStoreError>,
-    /// 有仍可推进的任务因其他事务持锁被跳过而没有领到；调用方按存储退避重领，不等下一次轮询。
-    pub contended: bool,
-    /// `ExclusiveMode::Skip` 的记录领到租约时同键已有记录在执行：不在 `tasks` 里，调用方持其租约结算为 `Cancelled`。
-    pub skipped: Vec<StoredTask>,
-}
-
 #[derive(Clone)]
 pub struct TaskSnapshot {
     pub task_type: StoredTaskType,
     pub status: TaskStatus,
     pub result: Option<Bytes>,
     pub lease: Option<TaskLease>,
-}
-
-#[derive(Clone)]
-pub struct TaskClaim {
-    pub owner: [u8; 16],
-    pub declarations: Vec<StoredTaskType>,
-    pub limit: usize,
-    pub lease_for: Duration,
-}
-
-impl TaskClaim {
-    pub fn validate(&self) -> Result<(), TaskStoreError> {
-        if !(1..=MAX_STORE_CLAIM_BATCH).contains(&self.limit)
-            || self.declarations.is_empty()
-            || self.declarations.len() > MAX_STORE_DECLARATIONS
-            || self
-                .declarations
-                .iter()
-                .any(|declaration| !declaration.is_valid())
-        {
-            return Err(TaskStoreError::InvalidRecord);
-        }
-        lease_millis(self.lease_for).map(drop)
-    }
-}
-
-/// `claim` 与 `renew` 的租期规则：1ms..=24h，按毫秒取整；自定义 `TaskStore` 用它保持与内置后端一致。
-pub fn lease_millis(duration: Duration) -> Result<i64, TaskStoreError> {
-    let millis = i64::try_from(duration.as_millis()).map_err(|_| TaskStoreError::InvalidRecord)?;
-    if !(1..=86_400_000).contains(&millis) {
-        return Err(TaskStoreError::InvalidRecord);
-    }
-    Ok(millis)
 }
 
 /// 实现方必须在存储端原子比较租约，失效 owner 不得延长租约或提交结果。

@@ -35,6 +35,7 @@ pub(super) fn admission(input: &'static [u8]) -> TaskAdmission {
         priority: crate::TaskPriority::Normal,
         trace: None,
         exclusive: None,
+        unique: None,
     }
 }
 
@@ -206,6 +207,7 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
             priority: crate::TaskPriority::Normal,
             trace: None,
             exclusive: None,
+            unique: None,
         })
         .await
         .unwrap();

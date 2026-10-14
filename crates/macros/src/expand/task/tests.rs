@@ -1,4 +1,4 @@
-use super::args::{parse_exclusive, Exclusive, EXCLUSIVE_FORM};
+use super::args::{parse_exclusive, parse_template, Exclusive, EXCLUSIVE_FORM, UNIQUE_FORM};
 use super::signature::inspect;
 use proc_macro2::Span;
 use syn::{parse_quote, ItemImpl, LitStr};
@@ -41,6 +41,17 @@ fn malformed_exclusive_templates_are_rejected_with_the_form_hint() {
             Err(error) => assert_eq!(error.to_string(), EXCLUSIVE_FORM, "{template:?}"),
         }
     }
+}
+
+#[test]
+fn unique_templates_share_the_key_rules_and_name_their_own_form() {
+    let template = |text: &str| parse_template(LitStr::new(text, Span::call_site()), UNIQUE_FORM);
+    let order = template("order:{order_id}").unwrap();
+    assert_eq!(fields(&order), ["order_id"]);
+    assert_eq!(order.key.value(), "order:");
+    let error = template("order: {order_id}").err().unwrap().to_string();
+    assert_eq!(error, UNIQUE_FORM);
+    assert!(error.contains("unique = \"order:{order_id}\""));
 }
 
 #[test]

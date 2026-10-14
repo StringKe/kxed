@@ -17,7 +17,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted) |
@@ -5764,3 +5764,38 @@ rg -n '\.(get|post|request)\([^;]*\)\s*\.send\(\)|acting_as(_on)?\(' -g '*.rs'
 - 签名为 `reqwest::RequestBuilder` 的测试辅助函数改为接收和返回 `kxed::testing::TestRequest`。
 - `TestResponse::read(app.get(path).send().await.unwrap()).await` 改为 `app.get(path).await`。
 - `app.acting_as(principal).await?` 与 `.await.unwrap()` 改为 `app.acting_as(principal).await`。要断言签发被拒，直接调用 `AuthSessions::issue_token(principal, LoginOptions::default())`，取 `.err()`。
+
+## task-unique-limits
+
+引入提交：Unreleased
+
+Task 新增唯一任务、时间窗限速、全局并发与批次进度，存储 SPI 与存储布局随之变化。只追加控制行与键，不改已有记录。
+
+| 改动 | 迁移 |
+|---|---|
+| `TaskAdmission` 新增 `unique: Option<UniqueKey>` | 手写的 `TaskAdmission` 字面量补上 `unique: None` |
+| `TaskClaim` 新增 `limits: Vec<ClaimLimit>`，存储在领取时按它限速与限并发 | 手写的 `TaskClaim` 字面量补上 `limits: Vec::new()`；自定义 `TaskStore` 要执行 `limits` 才能让 `rate` 与 `global_concurrency` 生效，包装存储原样转发 |
+| `GraphStore` 新增带缺省实现的 `batch_progress(root)`，缺省返回 `UnsupportedBackend` | 包装存储转发给内层，否则 `TaskHandle::progress()` 读不到进度 |
+| SQL `kxed_task_control` 新增 kind 5（唯一键）、6（全局并发名额）、7（限速计数）三种行；Redis/Valkey 新增 `:unique`、`:slots:<声明>`、`:rate:<声明>` 键，图的 Hash 新增 `succeeded`、`failed` 计数 | 混跑期间旧进程不判唯一键也不执行限额，同键可能重复入队、限额可能被旧进程突破；依赖它们的声明等全部进程升级后再上线。升级前已在执行的子任务不计入 Redis 的成功与失败数 |
+| `TaskSpec` 新增常量 `RATE`、`GLOBAL_CONCURRENCY` 与方法 `unique_key`，都有缺省值；显式内存模式注册带限额的声明返回 `TaskRegistrationError::LimitRequiresDurable`，带唯一键的提交返回 `TaskOptionsError::UniqueNeedsStorage` | 手写 `TaskSpec` 无需改动；内存模式下去掉这些声明或配置 `tasks.storage.url` |
+
+```bash
+rg -n 'TaskAdmission \{|TaskClaim \{|impl (TaskStore|GraphStore) for' -g '*.rs'
+```
+
+改前，用幂等键加 handler 里的查询去重，限速靠失败后重试：
+
+```rust
+ctx.submit(SyncInventory { sku: sku.clone() }).key(format!("sync:{sku}")).await?;
+```
+
+改后：
+
+```rust
+#[task(unique = "sync:{sku}", rate = "60/1m", global_concurrency = 2)]
+impl NormalTask for SyncInventory {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+```

@@ -2,7 +2,7 @@ use crate::contract::TaskFuture;
 use crate::storage::{Exclusive, ExclusiveMode};
 use crate::{
     CancellationToken, IdempotencyKey, InstanceTrigger, RetryPolicy, TaskAffinity, TaskHandle,
-    TaskOptions, TaskPriority, TaskService, TaskSpec, TaskSubmitError,
+    TaskOptions, TaskPriority, TaskService, TaskSpec, TaskSubmitError, UniquePolicy,
 };
 use std::future::Future;
 use std::pin::Pin;
@@ -19,6 +19,11 @@ use chain::Chain;
 pub use cron::IntoCronSchedule;
 
 type Submitted<'a, T> = TaskFuture<'a, Result<TaskHandle<T>, TaskSubmitError>>;
+type Keys = (
+    Option<String>,
+    Option<(String, ExclusiveMode)>,
+    Option<(String, UniquePolicy)>,
+);
 type Admit<'a, T> = Box<dyn FnOnce(Arc<TaskService>, Admission<T>) -> Submitted<'a, T> + Send + 'a>;
 
 struct Admission<T> {
@@ -43,6 +48,7 @@ pub struct Submit<'a, T> {
     pending: Pending<T>,
     key: Option<String>,
     exclusive: Option<(String, ExclusiveMode)>,
+    unique: Option<(String, UniquePolicy)>,
     chain: Chain,
     admit: Option<Admit<'a, T>>,
     running: Option<Submitted<'a, T>>,
@@ -68,9 +74,11 @@ impl<T> Drop for Pending<T> {
 impl<'a, T: TaskSpec> Submit<'a, T> {
     pub(crate) fn new(service: Option<Arc<TaskService>>, task: T) -> Self {
         let exclusive = task.exclusive_key();
+        let unique = task.unique_key();
         Self {
             service,
             exclusive: exclusive.map(|key| (key, ExclusiveMode::Queue)),
+            unique: unique.map(|key| (key, UniquePolicy::UntilFinished)),
             pending: Pending {
                 task: T::NAME,
                 admission: Some(Admission {
@@ -100,6 +108,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
             pending: self.pending,
             key: self.key,
             exclusive: self.exclusive,
+            unique: self.unique,
             chain: self.chain,
             admit: Some(Box::new(
                 move |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'c, T> {
@@ -164,6 +173,13 @@ impl<T> Submit<'_, T> {
     /// `Queue` 让后到的这一条等同键的那一条结束，`Skip` 让它在轮到执行时直接以 `Cancelled` 结束。需要持久 Task 存储。
     pub fn exclusive(mut self, key: impl Into<String>, mode: ExclusiveMode) -> Self {
         self.exclusive = Some((key.into(), mode));
+        self
+    }
+
+    /// 同名 Task 同键的记录还挡着时不再入队，`.await` 返回那一条的 handle；覆盖 `#[task(unique = ..)]` 声明的键。需要持久 Task 存储。
+    /// `UntilFinished` 挡到那一条结束，`UntilStarted` 只挡到它开始执行。与 `.key` 无关：幂等键认同一请求的重发，唯一键认同一件事。
+    pub fn unique(mut self, key: impl Into<String>, policy: UniquePolicy) -> Self {
+        self.unique = Some((key.into(), policy));
         self
     }
 
@@ -242,7 +258,7 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
                 else {
                     unreachable!("Submit keeps its admission until the first poll starts it")
                 };
-                let keys = (this.key.take(), this.exclusive.take());
+                let keys = (this.key.take(), this.exclusive.take(), this.unique.take());
                 let chain = std::mem::take(&mut this.chain);
                 this.running
                     .insert(start(this.service.take(), keys, chain, admission, admit))
@@ -254,7 +270,7 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
 
 fn start<'a, T>(
     service: Option<Arc<TaskService>>,
-    (key, exclusive): (Option<String>, Option<(String, ExclusiveMode)>),
+    (key, exclusive, unique): Keys,
     chain: Chain,
     mut admission: Admission<T>,
     admit: Admit<'a, T>,
@@ -279,6 +295,7 @@ where
     };
     let mut options = std::mem::take(&mut admission.options)
         .with_exclusive(exclusive)
+        .with_unique(unique)
         .with_followers(followers);
     if let Some(key) = key {
         options = options.with_idempotency_key(key);

@@ -19,6 +19,7 @@ pub(super) fn options_code(error: &TaskOptionsError) -> &'static str {
         }
         E::DeadlineNotFuture | E::DeadlineBeforeTrigger => "task_invalid_deadline",
         E::InvalidExclusiveKey => "task_invalid_exclusive_key",
+        E::InvalidUniqueKey => "task_invalid_unique_key",
         _ => INTERNAL,
     }
 }

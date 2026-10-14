@@ -100,7 +100,7 @@ Expected output:
 
 ## Declaration parameters and renames
 
-Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, `exclusive`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
+Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, `exclusive`, `unique`, `rate`, `global_concurrency`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
 
 Durable records find their handler by the declared `name`, which defaults to the type name. When renaming the type of a Task already in production, write `#[task(name = "WordCount")]` to pin the old name; or keep the new name and put the old one in `aliases`. The rules and the check report are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
@@ -232,9 +232,9 @@ ctx.submit(ImportOrders { batch })
     .await?;
 ```
 
-Several `.then` calls run in order; when one fails the rest are not submitted, and `.catch` takes the failure of any Task in the chain. Map and MapReduce accept the same calls, so `.then` is the completion callback of a whole batch of children. A follower is stored in the same storage write as the terminal state of the Task before it, so a crash neither loses it nor adds a second one. The follower itself runs at least once, so deduplicate external side effects with `ctx.delivery_key()`. Failed hooks and chains both need durable Task storage.
+Several `.then` calls run in order; when one fails the rest are not submitted, and `.catch` takes the failure of any Task in the chain. Map and MapReduce accept the same calls, so `.then` is the completion callback of a whole batch of children; read the progress with `handle.progress().await?`. A follower is stored in the same storage write as the terminal state of the Task before it, so a crash neither loses it nor adds a second one. The follower itself runs at least once, so deduplicate external side effects with `ctx.delivery_key()`. Failed hooks and chains both need durable Task storage.
 
-To keep a single pending Task for one piece of work, use `.key(k)`: resubmitting with the same key returns the same Task. To drop a Task that meets another one with the same key at run time, write `.exclusive(key, ExclusiveMode::Skip)` at the submit site; see the exclusive keys in the next section.
+To keep a single pending Task for one piece of work, use `.unique(key, UniquePolicy::UntilFinished)` or declare `#[task(unique = "order:{order_id}")]`: until that Task finishes, submitting the same key returns it instead of queueing another. `.key(k)` is an idempotency key and only recognizes a client resending the same request. To drop a Task that meets another one with the same key at run time, write `.exclusive(key, ExclusiveMode::Skip)` at the submit site; see the exclusive keys in the next section.
 
 ## Dead letters, priorities and queues
 
@@ -300,7 +300,7 @@ impl NormalTask for Charge {
 }
 ```
 
-Tasks with the same key run one at a time across all processes; a later one waits until the earlier one finishes. To drop the duplicate instead, write `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)` at the submit site; it ends as `Cancelled` when its turn comes and the handler does not run. Exclusive keys need durable Task storage. The children of Map and MapReduce do not inherit the root's exclusive key.
+Tasks with the same key run one at a time across all processes; a later one waits until the earlier one finishes. To drop the duplicate instead, write `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)` at the submit site; it ends as `Cancelled` when its turn comes and the handler does not run. Exclusive keys need durable Task storage. The children of Map and MapReduce do not inherit the root's exclusive key. A Task that calls a third-party API can also declare `rate = "60/1m"` and `global_concurrency = 2`: across all processes at most 60 start per minute and at most 2 run at once, and the excess stays in the queue without using up retries.
 
 A Task that declares retries without `dead_letter` keeps its last failure only for `tasks.results.ttl`; one whose retry policy is not `idempotent()` stops at a failure with an unknown outcome instead of retrying. `config check` and startup each write a warn naming such declarations.
 

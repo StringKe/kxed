@@ -234,4 +234,11 @@ pub trait GraphStore: Send + Sync + 'static {
         &self,
         query: GraphChildrenQuery,
     ) -> TaskFuture<'_, Result<Option<Vec<StoredGraphChild>>, TaskStoreError>>;
+    /// 按 root id 读一批 child 的进度，不需要 root 租约；记录不存在或不是图 root 时返回 `None`。缺省实现不支持。
+    fn batch_progress(
+        &self,
+        _root: crate::TaskId,
+    ) -> TaskFuture<'_, Result<Option<super::BatchProgress>, TaskStoreError>> {
+        Box::pin(std::future::ready(Err(TaskStoreError::UnsupportedBackend)))
+    }
 }

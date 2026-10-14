@@ -253,9 +253,11 @@
 - `LoginOptions` 新增 `remember`，`StatefulAuthConfig` 新增 `remember_lifetime`（缺省 30d，须不小于 `session_lifetime`），`PasswordConfig` 新增 `hash_memory_kib`、`hash_iterations`、`hash_parallelism`（须不超过对应 `max_*`）；不带 `..Default` 的结构体字面量要补字段，`max_memory_kib` 低于 19456 的配置要同时调低 `hash_memory_kib`。见 [auth-remember-hash](docs/UPGRADING.md#auth-remember-hash)。
 - Fly：`fly.accounts.totp_key` 改为可选，缺省从 `app.key` 派生，新增 `fly.accounts.totp_previous_keys`；`TotpKey` 新增 `with_previous`；登录表单接受 `remember` 字段。见 [fly-totp-app-key](docs/UPGRADING.md#fly-totp-app-key)。
 - `kxed::testing`：`TestApp` 的 `get`、`post`、`request` 与新增的 `put`、`patch`、`delete` 都返回带断言的 `TestRequest`，与 `TestClient` 同一写法；要逐块读流式响应时用 `TestRequest::send()`，它返回 `reqwest::Response`。`acting_as`、`acting_as_on` 直接返回 `TestClient`，签发失败时 panic。见 [testing-requests](docs/UPGRADING.md#testing-requests)。
+- Task 存储 SPI：`TaskAdmission` 新增 `unique`，`TaskClaim` 新增 `limits`，`GraphStore` 新增带缺省实现的 `batch_progress`；SQL 控制表新增唯一键、全局并发名额与限速计数三种行，Redis 新增 `:unique`、`:slots:<声明>`、`:rate:<声明>` 键，混跑期间旧进程不执行唯一键与限额。见 [task-unique-limits](docs/UPGRADING.md#task-unique-limits)。
 
 ### 新增
 
+- Task 唯一任务 `Submit::unique(key, UniquePolicy)` 与 `#[task(unique = "order:{order_id}")]`（`UniquePolicy` 进入 prelude）：同名 Task 同键的记录结束前（`UntilStarted` 是开始执行前）再提交不入队，`.await` 返回那一条的 handle；时间窗限速 `#[task(rate = "60/1m")]` 与全局并发 `#[task(global_concurrency = 2)]`，经 Task 存储对全部进程合计，超限的记录留在队列里不计重试；Map 与 MapReduce root 的批次进度 `TaskHandle::progress()` 返回 `BatchProgress`。见 [SPEC 死信、优先级与队列分组](docs/SPEC.md#711-死信优先级与队列分组)。
 - `kxed_core::clock::now()`、`clock::instant()` 与 `ctx.now()`：应用读到的当前时间。签名 token 与签名 URL 的过期、认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接）、进程内限流（handler 的 `RateLimiter` 与分档限流）都按它判断；Task 提交的 `.at(..)`、`.deadline(..)` 也按它换算成相对时长。
 - `kxed::testing::TestClock` 与 `TestApp::clock()` 提供 `freeze`、`travel`、`travel_to`、`travel_back`、`now`。时钟是进程级的，`TestApp` 停机或 `TestClock` 被丢弃时回到系统时钟。Task 存储的到期判断、Cron occurrence、Redis 限流、全局限流、JWT `exp` 与 `SessionPlugin` 会话过期仍按各自的时钟。
 - `TestApp::drain_tasks()` 等积压里排队与执行中的 Task 全部执行完；`TestApp::perform(task)` 提交并返回结局；`TestApp::client()` 是公开的匿名客户端；`TestWs` 新增 `send_json`、`recv_json`、`assert_receive_json`、`assert_no_frame`。

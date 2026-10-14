@@ -122,6 +122,16 @@ impl TaskService {
             })
             .transpose()
             .map_err(|_| TaskSubmitError::Serialization)?;
+        let unique = options
+            .unique()
+            .map(|(key, policy)| {
+                postcard::to_stdvec(&(T::NAME, key)).map(|bytes| crate::storage::UniqueKey {
+                    digest: blake3::derive_key("kxed.task.storage.unique.v1", &bytes),
+                    policy: *policy,
+                })
+            })
+            .transpose()
+            .map_err(|_| TaskSubmitError::Serialization)?;
         let envelope = Envelope::new(T::MODE, payload, origin, timing.context_deadline, options);
         Ok(TaskAdmission {
             id,
@@ -139,6 +149,7 @@ impl TaskService {
             priority: options.priority().unwrap_or(T::PRIORITY),
             trace: kxed_core::trace::current(),
             exclusive: options.exclusive().cloned(),
+            unique,
         })
     }
 

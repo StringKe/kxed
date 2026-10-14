@@ -104,6 +104,7 @@ impl TaskStore for RedisTaskStore {
             declarations.rotate_left(turn);
             let by = self.by(&Actor::scheduler())?;
             let duration = lease_millis(request.lease_for)?;
+            let limits = super::claim::limits(&request.limits);
             let mut rounds = ClaimRounds::new(request.limit);
             while let Some((level, index, offset, limit)) = rounds.next() {
                 let claimed = self
@@ -113,7 +114,7 @@ impl TaskStore for RedisTaskStore {
                         json!({
                             "declarations": declarations, "level": level, "index": index, "offset": offset,
                             "limit": limit, "owner": const_hex::encode(request.owner),
-                            "duration": duration, "by": by,
+                            "duration": duration, "by": by, "limits": limits,
                         }),
                         &[],
                     )

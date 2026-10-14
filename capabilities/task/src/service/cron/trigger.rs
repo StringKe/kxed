@@ -109,6 +109,7 @@ impl TaskService {
             priority: target.runner.priority(),
             trace: kxed_core::trace::current(),
             exclusive: None,
+            unique: None,
         };
         let inflight = {
             let _admission = self

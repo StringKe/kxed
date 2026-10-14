@@ -101,6 +101,17 @@ impl<T: TaskSpec> TaskControl<T> for StoredControl<T> {
             Ok(result)
         })
     }
+
+    fn progress(&self) -> TaskFuture<'_, Result<Option<crate::BatchProgress>, TaskStatusError>> {
+        Box::pin(async move {
+            let durable = self.owner.durable.get().expect("stored handle has storage");
+            let read = crate::storage::GraphStore::batch_progress(&*durable.store, self.id);
+            tokio::time::timeout(self.owner.settings.control_deadline(), read)
+                .await
+                .map_err(|_| TaskStatusError::Storage(TaskStoreError::Unavailable))?
+                .map_err(TaskStatusError::Storage)
+        })
+    }
 }
 
 impl<T: TaskSpec> StoredControl<T> {

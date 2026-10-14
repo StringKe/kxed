@@ -1,9 +1,11 @@
-//! 共享控制表 `kxed_task_control`：队列暂停、并发覆盖、维护状态与互斥键占用，各进程经它看到同一份状态。
+//! 共享控制表 `kxed_task_control`：队列暂停、并发覆盖、维护状态、互斥键与全局并发占用、限速窗口和唯一键，各进程经它看到同一份状态。
 
 pub(super) mod exclusive;
 #[cfg(all(test, feature = "storage-sqlite"))]
 mod exclusive_tests;
+pub(super) mod limits;
 pub(super) mod schema;
+pub(super) mod unique;
 
 use super::{SqlTaskStore, TaskStoreError};
 use crate::storage::{expiry_millis, ControlKind, ControlRow};
@@ -136,5 +138,6 @@ impl SqlTaskStore {
         if let Err(error) = self.execute_write(&delete).await {
             let _ = self.acquire_or_unavailable(error);
         }
+        self.prune_unique().await;
     }
 }

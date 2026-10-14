@@ -92,6 +92,7 @@ impl Follower {
             priority: self.priority,
             trace,
             exclusive,
+            unique: None,
         })
     }
 }
@@ -150,6 +151,7 @@ impl Hook {
             priority: self.priority,
             trace,
             exclusive: None,
+            unique: None,
         })
     }
 }

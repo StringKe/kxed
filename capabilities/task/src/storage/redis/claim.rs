@@ -1,5 +1,5 @@
 use super::record;
-use crate::storage::{ClaimedTasks, StoredTask, TaskStoreError, RESUME_BUDGET};
+use crate::storage::{ClaimLimit, ClaimedTasks, StoredTask, TaskStoreError, RESUME_BUDGET};
 use fred::types::Value;
 
 /// 一次领取最多执行的脚本轮数；每轮至多检查 128 条，剩余积压留给下一次领取。
@@ -115,6 +115,32 @@ fn page(value: Value) -> Result<ClaimPage, TaskStoreError> {
     Ok((records, level, index, offset, isolated, skipped))
 }
 
+/// 领取脚本按声明的 `type_hash` 查限额；同一声明的主名与别名指向同一个 `group`，没有限额的字段省略，脚本里不出现 `cjson.null`。
+pub(super) fn limits(limits: &[ClaimLimit]) -> serde_json::Value {
+    let mut map = serde_json::Map::new();
+    for limit in limits {
+        let mut entry = serde_json::Map::new();
+        entry.insert("group".into(), limit.name().into());
+        if let Some((rate, window)) = limit
+            .rate
+            .and_then(|rate| rate.window_millis().map(|window| (rate.limit(), window)))
+        {
+            entry.insert("rate".into(), rate.into());
+            entry.insert("window".into(), window.into());
+        }
+        if let Some(slots) = limit.global_concurrency {
+            entry.insert("slots".into(), slots.into());
+        }
+        for declaration in &limit.declarations {
+            map.insert(
+                record::declaration(declaration),
+                serde_json::Value::Object(entry.clone()),
+            );
+        }
+    }
+    serde_json::Value::Object(map)
+}
+
 /// 脚本已把这些记录移入 `:quarantine`，错误值不带 TaskId，只有这条日志能指出是哪条记录。
 pub(super) fn quarantined(task_ids: &[String]) {
     for task_id in task_ids {
@@ -149,6 +175,7 @@ mod tests {
             priority: crate::TaskPriority::Normal,
             trace: None,
             exclusive: None,
+            unique: None,
         };
         let record = record::Record::new(&admission, ActorIdKind::BigInt).unwrap();
         let metadata = serde_json::to_string(&record).unwrap();

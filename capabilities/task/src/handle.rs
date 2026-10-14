@@ -1,7 +1,7 @@
 use crate::contract::{TaskFuture, TaskSpec};
 use crate::{
-    CancelOutcome, ResultReadError, TaskControlError, TaskId, TaskOutcome, TaskOutputError,
-    TaskStatus, TaskStatusError,
+    BatchProgress, CancelOutcome, ResultReadError, TaskControlError, TaskId, TaskOutcome,
+    TaskOutputError, TaskStatus, TaskStatusError,
 };
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
@@ -42,6 +42,15 @@ impl<T: TaskSpec> TaskHandle<T> {
     pub async fn cancel(&self) -> Result<CancelOutcome, TaskControlError> {
         self.control.cancel().await
     }
+
+    /// Map 与 MapReduce root 的批次进度：已 emit 的 child 数与成功、失败、取消的计数，任一进程读到同一份。
+    /// 不是图 root、root 还没开始 map 或记录已清理时为 `None`；需要持久 Task 存储，内存模式总是 `None`。
+    pub async fn progress(&self) -> Result<Option<BatchProgress>, TaskStatusError> {
+        if T::MODE == crate::TaskMode::Normal {
+            return Ok(None);
+        }
+        self.control.progress().await
+    }
 }
 
 /// 结果在 ledger 里按 `Arc` 缓存共享，拿不到唯一所有权时用业务载荷编码复制一份，不要求 `Output: Clone`。
@@ -81,4 +90,7 @@ pub(crate) trait TaskControl<T>: Send + Sync + 'static {
     where
         T: TaskSpec;
     fn cancel(&self) -> TaskFuture<'_, Result<CancelOutcome, TaskControlError>>;
+    fn progress(&self) -> TaskFuture<'_, Result<Option<BatchProgress>, TaskStatusError>> {
+        Box::pin(std::future::ready(Ok(None)))
+    }
 }

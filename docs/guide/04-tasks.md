@@ -100,7 +100,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 声明参数与改名
 
-`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
+`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`unique`、`rate`、`global_concurrency`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
 
 持久记录按声明的 `name` 找回 handler，缺省是类型名。改已上线 Task 的类型名时写 `#[task(name = "WordCount")]` 固定旧名；也可以保留新名，把旧名写进 `aliases`。规则与预检报告见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
@@ -232,9 +232,9 @@ ctx.submit(ImportOrders { batch })
     .await?;
 ```
 
-多次 `.then` 依次执行，前一条失败时后面的不再提交，`.catch` 接住链上任一条的失败。Map 与 MapReduce 也能这样写，`.then` 就是整批子任务完成后的回调。后继与前一条的终态在同一次存储写入里落库，进程崩溃不会丢，也不会多出一条。后继本身按至少一次执行，外部副作用用 `ctx.delivery_key()` 去重。钩子与任务链都需要持久 Task 存储。
+多次 `.then` 依次执行，前一条失败时后面的不再提交，`.catch` 接住链上任一条的失败。Map 与 MapReduce 也能这样写，`.then` 就是整批子任务完成后的回调，进度用 `handle.progress().await?` 读。后继与前一条的终态在同一次存储写入里落库，进程崩溃不会丢，也不会多出一条。后继本身按至少一次执行，外部副作用用 `ctx.delivery_key()` 去重。钩子与任务链都需要持久 Task 存储。
 
-同一业务只保留一条待执行时用 `.key(k)`：同键重提拿回同一个 Task。执行时撞上同键的另一条就丢掉时，提交处写 `.exclusive(key, ExclusiveMode::Skip)`，见下一节的互斥键。
+同一件事只保留一条待执行时用 `.unique(key, UniquePolicy::UntilFinished)` 或声明 `#[task(unique = "order:{order_id}")]`：同键那一条结束前再提交拿回它，不重复入队。`.key(k)` 是幂等键，只认客户端重发的同一请求。执行时撞上同键的另一条就丢掉时写 `.exclusive(key, ExclusiveMode::Skip)`，见下一节的互斥键。
 
 ## 死信、优先级与队列
 
@@ -300,7 +300,7 @@ impl NormalTask for Charge {
 }
 ```
 
-同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束。只想丢掉重复的那一条时在提交处写 `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)`，它在轮到执行时以 `Cancelled` 结束，handler 不运行。互斥需要持久 Task 存储。Map 与 MapReduce 的子任务不继承 root 的互斥键。
+同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束。只想丢掉重复的那一条时在提交处写 `ctx.submit(task).exclusive("report:daily", ExclusiveMode::Skip)`，它在轮到执行时以 `Cancelled` 结束，handler 不运行。互斥需要持久 Task 存储。Map 与 MapReduce 的子任务不继承 root 的互斥键。调第三方接口的 Task 再写 `rate = "60/1m"` 与 `global_concurrency = 2`：全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。
 
 声明了重试却没写 `dead_letter` 的 Task，最后一次失败只在 `tasks.results.ttl` 内可查；重试策略不是 `idempotent()` 档的，结局不明的失败不再重试。这两种声明在 `config check` 与启动时各写一条 warn 列出名字。
 

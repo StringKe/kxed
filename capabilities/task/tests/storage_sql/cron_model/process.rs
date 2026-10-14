@@ -138,6 +138,7 @@ impl Process {
                 priority: kxed_task::TaskPriority::Normal,
                 trace: None,
                 exclusive: None,
+                unique: None,
             },
             retention: Duration::from_secs(60),
             admit: true,

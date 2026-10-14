@@ -109,6 +109,7 @@ impl Dispatcher {
             let limit = available.min(MAX_STORE_CLAIM_BATCH);
             let request = TaskClaim {
                 owner: self.owner,
+                limits: self.registry.claim_limits(&declarations),
                 declarations,
                 limit,
                 lease_for: shared.settings.storage_lease_duration,

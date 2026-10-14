@@ -15,9 +15,12 @@ impl SqlTaskStore {
         task.validate()?;
         // MySQL 路径插入前会先清理过期记录，操作者必须在任何写入前校验。
         let by = self.audit.stamp(&task.actor)?;
+        // 唯一键行与记录必须同成同败，带唯一键的接纳总在自己的事务里写，不进 group commit 批次。
+        let unique = task.unique.is_some();
         match self.driver.group() {
-            Some(group) => self.grouped_admit(group, task, by, deadline).await,
-            None => match deadline {
+            Some(group) if !unique => self.grouped_admit(group, task, by, deadline).await,
+            _ => match deadline {
+                None if unique => self.admit_alone(&task, &by).await,
                 None => self.admit_on(&self.database, &task, &by, On::Store).await,
                 Some(deadline) => self.admit_before(&task, &by, deadline).await,
             },
@@ -85,6 +88,11 @@ impl SqlTaskStore {
         by: &Stamp,
         on: On,
     ) -> Result<TaskId, TaskStoreError> {
+        if let Some(unique) = &task.unique {
+            if let Some(holder) = self.take_unique(connection, unique, task.id, on).await? {
+                return Ok(holder);
+            }
+        }
         let counted = !self.driver.ignored_insert_counts();
         // 先直接插入；只有与已有 id 或幂等键冲突时，才清理过期记录并比对，常见路径少一条语句。
         if counted && self.insert_new(connection, task, by, on).await? {

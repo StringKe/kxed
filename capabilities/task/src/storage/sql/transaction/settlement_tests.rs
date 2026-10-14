@@ -34,6 +34,7 @@ async fn an_abandoned_finish_frees_its_connection_after_one_continuation_and_one
         declarations: vec![blocked.task_type.clone()],
         limit: 1,
         lease_for: Duration::from_secs(60),
+        limits: Vec::new(),
     };
     let claimed = store.claim(claim).await.unwrap();
     let lease = claimed[0].lease.unwrap();

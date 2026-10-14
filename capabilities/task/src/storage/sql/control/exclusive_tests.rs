@@ -33,6 +33,7 @@ fn keyed(key: &str) -> TaskAdmission {
         priority: crate::TaskPriority::Normal,
         trace: None,
         exclusive: Some(Exclusive::new(key, ExclusiveMode::Queue).unwrap()),
+        unique: None,
     }
 }
 
@@ -65,6 +66,7 @@ async fn renewing_a_lease_whose_exclusive_key_was_taken_reports_the_lease_lost()
         declarations: vec![task_type()],
         limit: 1,
         lease_for: LEASE,
+        limits: Vec::new(),
     };
     let claimed = store.claim_rounds(claim).await.unwrap();
     let lease = claimed.tasks[0].lease.unwrap();

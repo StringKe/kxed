@@ -239,6 +239,9 @@ impl TaskService {
         if T::FAILED_HOOK && !self.inner.durable_storage {
             return Err(TaskRegistrationError::FailedHookRequiresDurable { key: T::KEY });
         }
+        if (T::RATE.is_some() || T::GLOBAL_CONCURRENCY.is_some()) && !self.inner.durable_storage {
+            return Err(TaskRegistrationError::LimitRequiresDurable { key: T::KEY });
+        }
         self.inner.registry.register_normal::<T>()?;
         if T::QUEUE != crate::DEFAULT_TASK_QUEUE {
             let concurrency = self.inner.settings.queue_concurrency(T::QUEUE);

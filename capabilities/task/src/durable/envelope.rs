@@ -198,6 +198,7 @@ mod tests {
             priority: crate::TaskPriority::High,
             trace: None,
             exclusive: None,
+            unique: None,
         };
         let followers = Followers {
             then: vec![Follower::new(TaskMode::Normal, admission.clone())],

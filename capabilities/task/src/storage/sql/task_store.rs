@@ -49,7 +49,7 @@ impl TaskStore for SqlTaskStore {
 
     /// 这个入口不带 `skipped`，被跳过的记录无处结算：交还它们的租约，留给 `claim_rounds` 的调用方领出结算。
     fn claim(&self, request: TaskClaim) -> TaskFuture<'_, Result<Vec<StoredTask>, TaskStoreError>> {
-        let claim = self.claim_records(request);
+        let claim = self.claim_limited(request);
         Box::pin(async move {
             let claimed = claim.await?;
             for lease in claimed.skipped.iter().filter_map(|record| record.lease) {
@@ -63,7 +63,7 @@ impl TaskStore for SqlTaskStore {
         &self,
         request: TaskClaim,
     ) -> TaskFuture<'_, Result<crate::storage::ClaimedTasks, TaskStoreError>> {
-        Box::pin(self.claim_records(request))
+        Box::pin(self.claim_limited(request))
     }
 
     fn renew(

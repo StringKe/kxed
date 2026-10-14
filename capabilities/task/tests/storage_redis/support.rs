@@ -91,6 +91,7 @@ pub fn admission() -> TaskAdmission {
         priority: kxed_task::TaskPriority::Normal,
         trace: None,
         exclusive: None,
+        unique: None,
     }
 }
 
@@ -100,6 +101,7 @@ pub fn claim(owner: u8) -> TaskClaim {
         declarations: vec![declaration()],
         limit: 64,
         lease_for: Duration::from_secs(10),
+        limits: Vec::new(),
     }
 }
 

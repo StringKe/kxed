@@ -46,5 +46,12 @@ pub(super) fn validate_spec<T: TaskSpec>() -> Result<(), TaskRegistrationError> 
     if T::QUEUE != crate::DEFAULT_TASK_QUEUE && T::MODE != TaskMode::Normal {
         return Err(TaskRegistrationError::QueueNotNormal { key });
     }
+    let limited = T::RATE.is_some() || T::GLOBAL_CONCURRENCY.is_some();
+    let rate = T::RATE.is_none_or(|rate| rate.is_valid());
+    let slots = T::GLOBAL_CONCURRENCY
+        .is_none_or(|slots| (1..=crate::MAX_GLOBAL_CONCURRENCY).contains(&slots));
+    if !rate || !slots || (limited && T::MODE != TaskMode::Normal) {
+        return Err(TaskRegistrationError::InvalidLimit { key });
+    }
     Ok(())
 }

@@ -587,11 +587,35 @@ schema 的记录格式为 `format_version = 1`。未知版本、非法声明、�
 
 占用随结算与交还删除，随续租延长；持有者崩溃或停止续租时占用在它的租约到期后让出，到期的占用 SQL 随终态记录的清理删除，Redis/Valkey 在读取控制行时删除。续租时占用已归别的记录（上一次续占用失败、占用先于租约到期后被同键记录取走）的，`renew` 返回 `false`，执行方按租约失效撤销。`claim` 不带 `skipped`，被跳过的记录在那里交还租约；dispatcher 用 `claim_rounds`，持 `skipped` 的租约把它们结算为 `Cancelled`，handler 不运行。SQL 的 `exclusive_key` 列没有索引：领取条件按控制表主键查占用，不按记录表的键查找。
 
+## 唯一键
+
+`TaskAdmission::unique` 是 `UniqueKey { digest, policy }`，`digest` 由 Task 名字与业务键派生，只在接纳时生效，读回的记录不带它。同一 namespace 内同键已有记录的状态码不大于 `UniqueKey::last_blocking_code()`（`UntilStarted` 为 1，`UntilFinished` 为 5）时，`admit` 返回那一条的 TaskId 而不写入；否则写入新记录并把键改指它。判定只看持有者记录此刻的状态，结算、取消、死信与清理都不回头改键。
+
+| 后端 | 落点 | 判定 |
+| --- | --- | --- |
+| SQL | `kxed_task_control` 里 kind 5、name 为摘要十六进制的一行，`payload` 是最近接纳的持有者，`until_unix_millis` 为 0 | 带唯一键的接纳总在自己的事务里、不进 group commit：先 `INSERT .. ON CONFLICT DO NOTHING`，读回持有者，持有者仍挡住时返回它；否则以 `payload = 旧持有者` 为条件改指自己，再写记录，至多 4 轮。并发接纳在主键上排队，后到者读到先到者提交的持有者。持有者已结束或已回收的行随 `prune` 删除 |
+| Redis/Valkey | `:unique` Hash，field 是摘要，值是持有者 TaskId | `admit` 脚本在同一次执行里读持有者记录并判定，写入新记录时改指它；`delete_task` 删除仍指向被回收记录的条目 |
+
+`TaskService` 拿到与这次 `TaskAdmission::id` 不同的 TaskId 时就是同键的已有记录，`.await` 返回它的 handle。
+
+## 限速与全局并发
+
+`TaskClaim::limits` 是这次领取里声明了 `rate` 或 `global_concurrency` 的 `ClaimLimit { group, declarations, rate, global_concurrency }`，`group` 是声明主名的键，主名与别名记录共用一份限额，存储里以 `group` 的 16 位十六进制命名。领到租约才算开始执行：名额随租约续期，结算与交还时让出，持有者崩溃后在租约到期时让出；限速是固定窗口，窗口从这一窗第一次领取时按存储时钟算起。超限的记录不领取，保持 `Queued`、不改 due、不计 attempt。
+
+| 后端 | 落点 | 判定 |
+| --- | --- | --- |
+| SQL | `kxed_task_control` 里 kind 6、name 为 `<group>#<序号>` 的名额行（与互斥占用同一套续期与交还），kind 7、name 为 `<group>` 的计数行（`state` 是本窗口已开始的条数，`until_unix_millis` 是窗口结束时刻） | 领取前读余量（空闲名额与本窗口剩余次数的较小者），余量为 0 的声明这一轮不领，其余声明按各自余量单独领取；领到后逐条取名额，再以一条条件 UPDATE 计数，没取到的交还租约与已取的名额。到期的名额行与计数行随 `prune` 删除 |
+| Redis/Valkey | `:slots:<group>` ZSET 以租约到期时刻为分数记持有者，`:rate:<group>` Hash 记 `until` 与 `count` 并随窗口结束过期 | 领取脚本扫一个声明的 ready 集合前先删掉到期名额、算出余量，余量为 0 时跳过这个声明；领到的记录在同一次脚本里登记名额与计数，记录的 `slots` 字段指回名额集合，续租时更新分数，结算与交还时删除 |
+
+自定义存储不处理 `limits` 时限额不生效；包装存储转发 `TaskClaim` 原样即可。
+
 ## GraphStore 协议
 
 `GraphStore` 保存 TaskService 图协调器的状态。`open_graph` 在有效 root 租约内冻结 mode、子任务声明、结果容量、图容量、并发上限和重排窗口。后续执行者读取原容量；mode、子任务声明或结果编码合同改变时返回 `IdempotencyConflict`。图归属同时包含 root TaskId 和 incarnation。
 
 `append_graph_children` 在一次存储操作中原子写入一批普通 Task 记录、ordinal/key 关联和容量计数，`append_graph_child` 等同只含一个子任务的批次。一批最多 `GRAPH_APPEND_BATCH`（64）个子任务，输入与 key 合计不超过 `GRAPH_APPEND_BATCH_BYTES`（1 MiB），ordinal 在批内连续递增，key 与 TaskId 在批内互不相同；空批或违反这些条件返回 `InvalidRecord`。ordinal 从 0 连续递增；与已有记录相交的子任务必须与同 ordinal 的记录在 key、TaskId 与初始输入上完全相同，全部相同时返回 `Existing`，不再创建任务。新子任务只能是批次的连续后缀，且从图当前的已接纳数开始，写入后返回 `Inserted`。key 按 UTF-8 字节比较，大小写、尾部空格与 NUL 不会因数据库 collation 合并。不同输入、顺序或 key 返回冲突；`Fenced`、`Capacity`、`Sealed` 与冲突都拒绝整批，不留下本批任何 Task，也不消耗 ordinal。SQL 在一个事务内锁定 root、批量查询已有关联、用多行 INSERT 写入任务与关联并一次更新计数；Redis/Valkey 用一次 Lua 调用先校验整批再写入，因为脚本错误不会回滚已经执行的写命令。
+
+`batch_progress(root)` 按 root TaskId 读批次进度，不要求租约：返回 `BatchProgress`（已接纳总数、是否封口、成功、失败与取消的子任务数），记录不存在或不是图 root 时返回 `None`。SQL 按子任务关联与记录状态分组计数；Redis/Valkey 在子任务结算时累加成功与失败数，取消数由已结束总数推出。缺省实现返回 `UnsupportedBackend`，包装存储要转发它。
 
 `seal_graph` 校验已接纳总数并禁止新的子任务，封口之后仍允许相同子任务重放。`checkpoint_graph_map` 要求已经封口并匹配总数，将阶段推进为 `Waiting`；MapReduce 同时保存不超过 131072 字节的 mapper 完成态，Map 不保存 reducer 状态。重复检查点必须一致，不能把 `Reducing` 降回 `Waiting`。保存的是可重建的业务值，不是 Rust future 栈。
 

@@ -148,6 +148,34 @@ impl GraphStore for RedisTaskStore {
         })
     }
 
+    fn batch_progress(
+        &self,
+        root: crate::TaskId,
+    ) -> TaskFuture<'_, Result<Option<crate::storage::BatchProgress>, TaskStoreError>> {
+        Box::pin(async move {
+            let request = json!({"id": root.to_string()});
+            let value = self.eval(&scripts::GRAPH, "batch", request, &[]).await?;
+            if value.is_null() {
+                return Ok(None);
+            }
+            let (total, sealed, pending, succeeded, failed): (u32, u8, u32, u32, u32) =
+                value.convert().map_err(record::corrupt)?;
+            let finished = total
+                .checked_sub(pending)
+                .ok_or(TaskStoreError::CorruptRecord)?;
+            let cancelled = finished
+                .checked_sub(succeeded.saturating_add(failed))
+                .ok_or(TaskStoreError::CorruptRecord)?;
+            Ok(Some(crate::storage::BatchProgress {
+                total,
+                sealed: sealed == 1,
+                succeeded,
+                failed,
+                cancelled,
+            }))
+        })
+    }
+
     fn graph_children(
         &self,
         query: GraphChildrenQuery,

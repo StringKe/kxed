@@ -71,6 +71,15 @@ pub(super) struct Record {
     /// `ExclusiveMode::Skip`：同键已有记录在执行时领出交给调用方结算，而不是留在队列里等。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub exclusive_skip: bool,
+    /// 唯一键摘要的十六进制；接纳脚本据此在 `:unique` 里找同键持有者，清理记录时删掉仍指向它的条目。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unique: Option<String>,
+    /// `UniquePolicy::UntilStarted`：持有者开始执行后不再挡住新提交。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unique_started: bool,
+    /// 持有全局并发名额时是名额集合的声明名，由领取脚本写入，结算与交还时据此让出。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub slots: Option<String>,
 }
 
 impl Record {
@@ -112,6 +121,13 @@ impl Record {
                 .as_ref()
                 .map(|exclusive| exclusive.key().to_owned()),
             exclusive_skip: admission.exclusive.as_ref().is_some_and(Exclusive::skips),
+            unique: admission
+                .unique
+                .map(|unique| const_hex::encode(unique.digest)),
+            unique_started: admission
+                .unique
+                .is_some_and(|unique| unique.policy == crate::UniquePolicy::UntilStarted),
+            slots: None,
         })
     }
 
@@ -204,6 +220,7 @@ fn decode_parts(
             Some(key) => Some(Exclusive::new(key.clone(), mode(record)).map_err(corrupt)?),
             None => None,
         },
+        unique: None,
     };
     admission.validate().map_err(corrupt)?;
     Ok(StoredTask {

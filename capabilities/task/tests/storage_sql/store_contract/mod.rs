@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub mod admission;
+pub mod batch;
 pub mod checkpoint;
 pub mod control;
 pub mod cron;
@@ -18,8 +19,10 @@ pub mod dead_letter;
 pub mod exclusive;
 pub mod followers;
 pub mod graph;
+pub mod limits;
 pub mod priority;
 pub mod retention;
+pub mod unique;
 
 /// 同一命名空间的两个独立连接；第二个连接证明状态经存储可见，而不是停留在某个连接的进程内状态。
 pub type Store = Arc<dyn TaskStore>;
@@ -81,6 +84,14 @@ macro_rules! contract_cases {
             control::control_rows_are_shared_overwritten_and_deleted,
             control::an_expiring_control_row_ends_on_the_store_clock,
             control::invalid_control_rows_are_rejected,
+            unique::a_unique_key_admits_one_unfinished_task,
+            unique::an_until_started_key_frees_once_the_holder_runs,
+            unique::concurrent_duplicates_converge_on_one_record,
+            limits::global_concurrency_caps_running_tasks_across_connections,
+            limits::a_global_slot_follows_the_lease_of_its_holder,
+            limits::a_rate_window_caps_starts_across_connections,
+            limits::a_rate_window_moves_on_with_the_store_clock,
+            batch::batch_progress_counts_children_by_outcome,
         );
     };
 }
@@ -107,6 +118,7 @@ pub fn admission() -> TaskAdmission {
         priority: kxed_task::TaskPriority::Normal,
         trace: None,
         exclusive: None,
+        unique: None,
     }
 }
 
@@ -117,6 +129,7 @@ pub fn claim(owner: u8) -> TaskClaim {
         declarations: vec![declaration()],
         limit: 64,
         lease_for: Duration::from_secs(300),
+        limits: Vec::new(),
     }
 }
 

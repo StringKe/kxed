@@ -171,6 +171,25 @@ local function exclusive_release(record)
     end
 end
 
+-- 全局并发名额：`:slots:<声明>` 按租约到期时刻记持有者，领取时先删掉到期条目，崩溃的持有者因此按租期让出。
+local function slot_release(record)
+    if record.slots then
+        redis.call('ZREM', base .. ':slots:' .. record.slots, record.id)
+        record.slots = nil
+    end
+end
+
+-- 唯一键：`:unique` 的 field 是摘要，值是最近接纳的持有者；挡不挡新提交只看持有者此刻的状态。
+local function unique_holder(record)
+    if not record.unique then return nil end
+    local id = redis.call('HGET', base .. ':unique', record.unique)
+    local holder = id and load(task_key(id))
+    if not holder or not visible(holder) then return nil end
+    effective(holder)
+    if holder.state <= (record.unique_started and 1 or 5) then return holder.id end
+    return nil
+end
+
 local function unlink_child(record)
     if not record.parent then return end
     local key = graph_key(record.parent)
@@ -218,6 +237,9 @@ local function delete_task(record)
     if record.idempotency ~= '' and redis.call('HGET', base .. ':idempotency', record.idempotency) == record.id then
         redis.call('HDEL', base .. ':idempotency', record.idempotency)
     end
+    if record.unique and redis.call('HGET', base .. ':unique', record.unique) == record.id then
+        redis.call('HDEL', base .. ':unique', record.unique)
+    end
     if record.cron then
         redis.call('ZREM', base .. ':occurrences:' .. record.cron, record.occurrence .. ':' .. record.id)
     end
@@ -243,6 +265,7 @@ end
 
 local function settle(record, status, result, expires, audit)
     exclusive_release(record)
+    slot_release(record)
     record.state, record.owner, record.lease_until, record.expires = status, '', 0, expires
     redis.call('HSET', task_key(record.id), 'm', cjson.encode(record), 'r', result, 'a', audit)
     queued(record)
@@ -257,6 +280,12 @@ local function settle(record, status, result, expires, audit)
         redis.call('ZREM', key .. ':pending', record.id)
         redis.call('ZREM', key .. ':active', record.id)
         redis.call('ZREM', key .. ':parked', record.id)
+        -- 批次进度的计数；取消数由已结束总数减去这两项得到。
+        if status == 6 then
+            redis.call('HINCRBY', key, 'succeeded', 1)
+        elseif status ~= 8 then
+            redis.call('HINCRBY', key, 'failed', 1)
+        end
         wake(record.parent)
     end
 end

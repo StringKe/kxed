@@ -207,6 +207,36 @@ fn wrapped_app_errors_keep_their_class() {
     assert_eq!(SendError::Rejected.class(), FailureClass::Settled);
 }
 
+#[derive(Serialize, Deserialize)]
+struct Throttled {
+    order_id: u64,
+}
+
+#[task(rate = "60/1m", global_concurrency = 2, unique = "order:{order_id}")]
+impl NormalTask for Throttled {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+/// 限速与全局并发写成声明常量，唯一键模板按字段展开；三者都是执行策略，不进入形状指纹。
+#[test]
+fn limit_and_unique_arguments_set_declaration_constants() {
+    use kxed::task::TaskRate;
+    use std::time::Duration;
+    let minute = Some(TaskRate::new(60, Duration::from_secs(60)));
+    assert_eq!(<Throttled as TaskSpec>::RATE, minute);
+    assert_eq!(<Throttled as TaskSpec>::GLOBAL_CONCURRENCY, Some(2));
+    let order = Throttled { order_id: 7 }.unique_key();
+    assert_eq!(order.as_deref(), Some("order:7"));
+    assert_eq!(<Ordinary as TaskSpec>::RATE, None);
+    assert_eq!(Ordinary.unique_key(), None);
+    assert_eq!(
+        Throttled::__KXED_TASK_SHAPE,
+        DefaultError::__KXED_TASK_SHAPE
+    );
+}
+
 /// 死信、优先级、队列与重试只改执行策略，不进入形状指纹。
 #[test]
 fn strategy_arguments_set_declaration_constants() {

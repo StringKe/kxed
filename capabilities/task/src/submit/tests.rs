@@ -171,6 +171,64 @@ async fn chains_and_failed_hooks_need_task_storage() {
     service.shutdown().await.unwrap();
 }
 
+/// 唯一键、限速与全局并发都经共用的 Task 存储判定，显式内存模式在提交与注册时拒绝；键不合规或同时带取消令牌在提交时报错，限额越界在注册时报错。
+#[tokio::test]
+async fn unique_keys_and_limits_need_task_storage() {
+    use crate::{CancellationToken, TaskOptionsError, TaskRate, TaskRegistrationError};
+    use crate::{TaskService, TaskSettings, UniquePolicy};
+    use std::time::Duration;
+
+    #[derive(Serialize, Deserialize)]
+    struct Limited;
+
+    impl TaskSpec for Limited {
+        type Output = ();
+        type Error = ();
+        const KEY: u64 = 60_103;
+        const NAME: &'static str = "test.submit.limited";
+        const MODE: TaskMode = TaskMode::Normal;
+        const MAX_ENCODED_INPUT_BYTES: usize = 64;
+        const MAX_ENCODED_RESULT_BYTES: usize = 64;
+        const RATE: Option<TaskRate> = Some(TaskRate::new(0, Duration::from_secs(1)));
+        const GLOBAL_CONCURRENCY: Option<u32> = Some(2);
+    }
+
+    impl NormalTask for Limited {
+        async fn run(self, _context: &TaskCtx) -> Result<(), ()> {
+            Ok(())
+        }
+    }
+
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    let refused = TaskRegistrationError::LimitRequiresDurable { key: Limited::KEY };
+    assert_eq!(service.register_normal::<Limited>(), Err(refused));
+    let invalid = TaskRegistrationError::InvalidLimit { key: Limited::KEY };
+    let registry = crate::registry::Registry::default();
+    assert_eq!(registry.register_normal::<Limited>(), Err(invalid));
+    service.register_normal::<Unawaited>().unwrap();
+    let options = |outcome: Result<_, TaskSubmitError>| match outcome {
+        Err(TaskSubmitError::InvalidOptions(error)) => Some(error),
+        _ => None,
+    };
+    let unique = |key: &str| {
+        service
+            .submit(Unawaited)
+            .unique(key, UniquePolicy::UntilStarted)
+    };
+    let needs_storage = Some(TaskOptionsError::UniqueNeedsStorage);
+    assert_eq!(options(unique("order:1").await), needs_storage);
+    let empty = Some(TaskOptionsError::InvalidUniqueKey);
+    assert_eq!(options(unique("").await), empty);
+    let linked = unique("order:1")
+        .cancellation(CancellationToken::new())
+        .await;
+    assert_eq!(
+        options(linked),
+        Some(TaskOptionsError::UniqueLinkedCancellation)
+    );
+    service.shutdown().await.unwrap();
+}
+
 /// 记录器拿到的是提交时生效的选项：优先级、定时时刻与幂等键如实记录，没写的选项取声明的缺省。
 #[cfg(feature = "testing")]
 #[tokio::test]

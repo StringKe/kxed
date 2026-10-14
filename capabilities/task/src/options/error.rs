@@ -45,4 +45,10 @@ pub enum TaskOptionsError {
     ExclusiveNeedsStorage,
     #[error("Task .then(..) and .catch(..) need Task storage: the follower is admitted together with the settlement of the previous Task; remove them or configure tasks.storage.url")]
     ChainNeedsStorage,
+    #[error("Task unique key must be 1..=256 bytes")]
+    InvalidUniqueKey,
+    #[error("Task unique keys need Task storage: the explicit in-memory mode cannot see Tasks admitted by other processes; remove .unique(..) and #[task(unique = ..)] or configure tasks.storage.url")]
+    UniqueNeedsStorage,
+    #[error("Task .unique(..) cannot be combined with .cancellation(..): a duplicate submission returns the existing Task, which the token must not cancel; remove one of them")]
+    UniqueLinkedCancellation,
 }

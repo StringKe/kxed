@@ -79,6 +79,7 @@ fn admission() -> TaskAdmission {
         priority: crate::TaskPriority::Normal,
         trace: None,
         exclusive: None,
+        unique: None,
     }
 }
 
@@ -88,6 +89,7 @@ fn claim(limit: usize) -> TaskClaim {
         declarations: vec![task_type()],
         limit,
         lease_for: Duration::from_secs(30),
+        limits: Vec::new(),
     }
 }
 

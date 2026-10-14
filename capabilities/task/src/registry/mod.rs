@@ -107,6 +107,8 @@ struct Registration {
     max_result_bytes: usize,
     dead_letter: bool,
     failed_hook: bool,
+    rate: Option<crate::TaskRate>,
+    global_concurrency: Option<u32>,
     runner: Arc<dyn ErasedRunner>,
 }
 
@@ -238,6 +240,8 @@ impl Registry {
             max_result_bytes: T::MAX_ENCODED_RESULT_BYTES,
             dead_letter: T::DEAD_LETTER,
             failed_hook: T::FAILED_HOOK,
+            rate: T::RATE,
+            global_concurrency: T::GLOBAL_CONCURRENCY,
             runner,
         };
         for (name_key, identity) in names {

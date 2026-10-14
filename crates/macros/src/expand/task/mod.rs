@@ -1,4 +1,5 @@
 mod args;
+mod limits;
 mod signature;
 #[cfg(test)]
 mod tests;
@@ -114,7 +115,20 @@ fn render(
         let constructor = syn::Ident::new(retry.constructor(), proc_macro2::Span::call_site());
         quote!(const RETRY: #private::RetryPolicy = #private::RetryPolicy::#constructor();)
     });
-    let exclusive = arguments.exclusive.as_ref().map(exclusive_key);
+    let exclusive = arguments
+        .exclusive
+        .as_ref()
+        .map(|template| key_method(template, quote!(exclusive_key)));
+    let unique = arguments
+        .unique
+        .as_ref()
+        .map(|template| key_method(template, quote!(unique_key)));
+    let rate = arguments.rate.as_ref().map(|args::Rate { limit, window_millis }| {
+        quote!(const RATE: ::core::option::Option<#private::TaskRate> = ::core::option::Option::Some(#private::TaskRate::new(#limit, ::core::time::Duration::from_millis(#window_millis)));)
+    });
+    let global_concurrency = arguments.global_concurrency.map(|slots| {
+        quote!(const GLOBAL_CONCURRENCY: ::core::option::Option<u32> = ::core::option::Option::Some(#slots);)
+    });
     let failed_hook = shape.failed_hook.then(|| {
         quote!(
             const FAILED_HOOK: bool = true;
@@ -167,6 +181,9 @@ fn render(
             #queue
             #retry
             #exclusive
+            #unique
+            #rate
+            #global_concurrency
             #failed_hook
             #call_failure
         }
@@ -206,7 +223,10 @@ fn render(
 }
 
 /// 引用了字段的模板交给 `format!`，字段以具名参数显式传入，不依赖隐式捕获的卫生规则；没有引用字段时键是常量。
-fn exclusive_key(exclusive: &args::Exclusive) -> proc_macro2::TokenStream {
+fn key_method(
+    exclusive: &args::Exclusive,
+    method: proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
     let args::Exclusive {
         template,
         fields,
@@ -221,7 +241,7 @@ fn exclusive_key(exclusive: &args::Exclusive) -> proc_macro2::TokenStream {
         })
     };
     quote! {
-        fn exclusive_key(&self) -> ::core::option::Option<::std::string::String> {
+        fn #method(&self) -> ::core::option::Option<::std::string::String> {
             ::core::option::Option::Some(#value)
         }
     }

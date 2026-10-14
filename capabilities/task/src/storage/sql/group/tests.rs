@@ -44,6 +44,7 @@ fn admission(bytes: usize) -> TaskAdmission {
         priority: crate::TaskPriority::Normal,
         trace: None,
         exclusive: None,
+        unique: None,
     }
 }
 

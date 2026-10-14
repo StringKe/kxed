@@ -1,6 +1,6 @@
 use super::Registry;
 use crate::durable::graph::capacity::{accepts, reservation};
-use crate::storage::StoredTaskType;
+use crate::storage::{ClaimLimit, StoredTaskType};
 use crate::{TaskMode, TaskSettings};
 
 impl Registry {
@@ -57,5 +57,34 @@ impl Registry {
                 version: entry.version,
             })
             .collect()
+    }
+
+    /// `declarations` 里声明了限速或全局并发的那些，按主名分组：别名记录与主名共用一份限额。
+    pub(crate) fn claim_limits(&self, declarations: &[StoredTaskType]) -> Vec<ClaimLimit> {
+        let entries = self.0.read().unwrap_or_else(|error| error.into_inner());
+        let mut limits: Vec<ClaimLimit> = Vec::new();
+        for declaration in declarations {
+            let Some(entry) = entries.get(&declaration.kind) else {
+                continue;
+            };
+            if entry.mode != TaskMode::Normal
+                || (entry.rate.is_none() && entry.global_concurrency.is_none())
+            {
+                continue;
+            }
+            match limits
+                .iter_mut()
+                .find(|limit| limit.group == entry.primary_key)
+            {
+                Some(limit) => limit.declarations.push(declaration.clone()),
+                None => limits.push(ClaimLimit {
+                    group: entry.primary_key,
+                    declarations: vec![declaration.clone()],
+                    rate: entry.rate,
+                    global_concurrency: entry.global_concurrency,
+                }),
+            }
+        }
+        limits
     }
 }

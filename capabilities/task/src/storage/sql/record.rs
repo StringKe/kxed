@@ -101,6 +101,7 @@ fn decode_row(row: &QueryResult, audit: Audit) -> Result<StoredTask, TaskStoreEr
             .ok_or(TaskStoreError::CorruptRecord)?,
         trace: trace(row)?,
         exclusive: exclusive(row)?,
+        unique: None,
     };
     admission
         .validate()

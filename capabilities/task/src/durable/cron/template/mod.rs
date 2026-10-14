@@ -280,6 +280,7 @@ impl Template {
             priority,
             trace: None,
             exclusive: None,
+            unique: None,
         })
     }
 

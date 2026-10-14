@@ -89,6 +89,8 @@ fn registration_beyond_the_store_declaration_limit_is_rejected() {
                     max_result_bytes: 64,
                     dead_letter: false,
                     failed_hook: false,
+                    rate: None,
+                    global_concurrency: None,
                     runner: Arc::new(NormalRunner::<Last>(PhantomData)),
                 },
             );

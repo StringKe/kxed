@@ -76,6 +76,13 @@ impl GraphStore for SqlTaskStore {
         Box::pin(self.read_graph_progress(root))
     }
 
+    fn batch_progress(
+        &self,
+        root: crate::TaskId,
+    ) -> TaskFuture<'_, Result<Option<crate::storage::BatchProgress>, TaskStoreError>> {
+        Box::pin(self.read_batch_progress(root))
+    }
+
     fn graph_children(
         &self,
         query: GraphChildrenQuery,

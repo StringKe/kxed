@@ -240,7 +240,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::presence` | `AppCtxPush`、`AppCtxPresence`、`Broadcast`、`PushError`、`BroadcastError`、`TopicMembers`、`TopicMembersError` |
 | `kxed::event` | `AppCtxEvents`、`Event`、`Emit`、`EmitError`；capability 层的 `EventService` 不经 facade 导出，自定义 assembly 直接依赖 `kxed-event` |
 | `kxed::resident` | `AppCtxResidents`、`Resident`、`ResidentCtx`、`Handles`、`ResidentRef`、`ResidentId`、`ResidentCallError`、`ResidentError`、`ResidentService` 等 |
-| `kxed::task` | 上下文与声明（`TaskCtx`、`MapCtx`、`ReduceCtx`、`NormalTask`、`MapTask`、`MapReduceTask`、`ChildKey`）、提交（`AppCtxTasks`、`Submit`、`RetryPolicy`、`IdempotencyKey`、`TaskPriority`、`TaskAffinity`、`CancellationToken`）、句柄与服务（`TaskHandle`、`TaskId`、`IntoTaskId`、`TaskStatus`、`TaskOutcome`、`TaskOutputError`、`TaskService`、死信类型与游标 `DeadLetterCursor`）、队列控制与互斥（`QueueState`、`QueueControlError`、`Exclusive`、`ExclusiveMode`）、Cron（`CronSchedule`、`IntoCronSchedule`、`CronHandle` 等）与各自的错误，子模块 `storage` |
+| `kxed::task` | 上下文与声明（`TaskCtx`、`MapCtx`、`ReduceCtx`、`NormalTask`、`MapTask`、`MapReduceTask`、`ChildKey`）、提交（`AppCtxTasks`、`Submit`、`RetryPolicy`、`IdempotencyKey`、`TaskPriority`、`TaskAffinity`、`CancellationToken`）、句柄与服务（`TaskHandle`、`TaskId`、`IntoTaskId`、`TaskStatus`、`TaskOutcome`、`TaskOutputError`、`TaskService`、死信类型与游标 `DeadLetterCursor`）、队列控制、互斥、唯一键与限额（`QueueState`、`QueueControlError`、`Exclusive`、`ExclusiveMode`、`UniquePolicy`、`TaskRate`）、批次进度（`BatchProgress`）、Cron（`CronSchedule`、`IntoCronSchedule`、`CronHandle` 等）与各自的错误，子模块 `storage` |
 | `kxed::maintenance` | 维护模式：`Maintenance`、`MaintenanceError`、`MaintenanceSnapshot`，读写经 `ctx.tasks()?` 的 `maintenance()` 与 `set_maintenance(..)`，见第 7.11 节 |
 | `kxed::limits` | 框架的上限、下限与缺省常量 |
 | `kxed::grpc`（feature） | `ctx`、`status` |
@@ -256,7 +256,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 类别 | 名字 |
 |---|---|
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
-| 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`TaskFailure`、`ExclusiveMode`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
+| 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`TaskFailure`、`ExclusiveMode`、`UniquePolicy`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxCrypto`（`ctx.crypto()`、`ctx.signer()`）、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `authz`、`cache`、`http-client`、`i18n`、`livecell`、`notify`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxAuthorization`（`ctx.authorization()`）、`AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxLivecell`（`ctx.livecell()`）、`AppCtxNotify`（`ctx.notify(..)`、`ctx.notifications(..)`）、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`、`ctx.db_of(name)`、`ctx.transaction(attempts, work)`）、`PaginateJson`（`find()` 链上的 `paginate_json`、`cursor_json`、`cursor_json_desc`）、`TenantScoped`（泛型代码的 `E::scoped(&ctx)`）、`FilePartStore`（再开 `multipart` 时的 `file.store(&stores, &path)`） |
 | 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::tenant` 的 `tenant_route`、`CurrentTenant`（路径租户比对 layer 与当前租户 extractor），`kxed::crypto` 的 `Cookies`、`Cookie` 与 `require_signature`（校验签名 URL 的 layer），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
 
@@ -1176,6 +1176,9 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
 | `exclusive = "account:{account_id}"` | 互斥键模板：非空可见 ASCII、不含空白，`{field}` 取 Task 自己的字段，`{{`、`}}` 是字面括号；模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报错；提交处 `.exclusive(..)` 覆盖它，需要持久存储，语义见第 7.11 节 | 无 |
+| `unique = "order:{order_id}"` | 唯一键模板，写法与 `exclusive` 相同，生成 `TaskSpec::unique_key`，策略为 `UniquePolicy::UntilFinished`；提交处 `.unique(..)` 覆盖它，需要持久存储，语义见第 7.11 节 | 无 |
+| `rate = "60/1m"` | 只接受 normal；`条数/窗口`，条数至少 1，窗口 1ms..=24h 的整毫秒，只写单位时按 1 个单位（`"10/s"`）；写错时编译失败并给出改法；设置 `TaskSpec::RATE`，需要持久存储，语义见第 7.11 节 | 不限速 |
+| `global_concurrency = 2` | 只接受 normal；1..=1024（`MAX_GLOBAL_CONCURRENCY`），设置 `TaskSpec::GLOBAL_CONCURRENCY`，需要持久存储，语义见第 7.11 节 | 只受本进程并发约束 |
 
 `TaskPlugin` 启动时普查一次存储（`TaskStore::name_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
 
@@ -1193,6 +1196,7 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 |---|---|
 | `.at(SystemTime)`、`.after(Duration)` | 延迟触发，缺省立即（Now） |
 | `.key(impl Into<String>)` | 幂等键，合法性在 `.await` 时判定（第 7.4 节） |
+| `.unique(key, UniquePolicy)` | 唯一键：同名 Task 同键的记录还挡着时不入队，`.await` 返回那一条的 handle（第 7.11 节） |
 | `.retry(RetryPolicy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭 |
 | `.timeout(Duration)`、`.deadline(SystemTime)` | 相对执行时限或绝对 deadline，二选一；相对时限与单 attempt 期限的上限都是 24h |
 | `.priority(TaskPriority)` | 覆盖声明的优先级，不进入幂等指纹 |
@@ -1276,7 +1280,7 @@ handler 里回查写 `ctx.lookup_task::<T>(id).await?`，`id` 是 `TaskId`（例
 
 Cron 在 handler 里同样写 `ctx.lookup_schedule::<T>(id).await?`，`id` 是 `CronScheduleId` 或它的文本（经 `IntoCronScheduleId`），文本不合法返回 `CronLookupError::InvalidId`（400 `task_invalid_id`）；不经上下文时用 `TaskService::lookup_schedule::<T>(id)`，收同样的 id，`trigger_cron(id)` 也一样。`occurrences(CronOccurrenceCursor, limit)` 返回 retained window 内的 typed occurrence，`limit` 只能为 1..=32。
 
-`TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()`、`output().await` 与 `outcome().await`。常见写法是 `ctx.submit(task).await?.output().await?`：`output()` 等到终态，成功时返回 `T::Output`，否则返回 `TaskOutputError<T::Error>`，转成 `AppErr` 的规则如下：
+`TaskHandle<T>` 可 clone，提供 `id()`、`status()`、`cancel()`、`progress()`、`output().await` 与 `outcome().await`；`progress()` 是 Map 与 MapReduce root 的批次进度，见第 7.3 节。常见写法是 `ctx.submit(task).await?.output().await?`：`output()` 等到终态，成功时返回 `T::Output`，否则返回 `TaskOutputError<T::Error>`，转成 `AppErr` 的规则如下：
 
 | `TaskOutputError` | 含义 | 转成的 `AppErr` |
 |---|---|---|
@@ -1339,6 +1343,8 @@ Normal 执行一个 handler 并产生 bounded encoded result。Map mapper 通过
 mapper 必须显式 seal，成功检查点提交前不能进入 `WaitingChildren`。每个已接纳 child 都必须有一个终态。
 
 Map 不向业务返回 child result，也不执行 reduce。mapper seal 且全部 accepted child terminal 后形成固定大小 `MapReport`，其中五个 terminal 计数之和等于 accepted，并区分业务与传输失败及 attempts。全部 child 成功时返回 `Succeeded(report)`，否则返回 `Failed(TaskFailure::Children { report })`。mapper failure、root cancel、root deadline 或 root Lost 产生各自 outcome。持久存储保留 child 编码结果用于恢复计数，报告本身不包含 child list、key、result 或 error。
+
+批次进度：`TaskHandle::progress().await` 返回 `Result<Option<BatchProgress>, TaskStatusError>`，按 root id 读共享存储，任一进程读到同一份。`BatchProgress` 带 `total`（已接纳的 child 数）、`sealed`（mapper 已 seal，总数不再变化）与 `succeeded`、`failed`（`Failed`、`DeadlineExceeded`、`Lost`）、`cancelled` 三个计数，派生 `pending()`、`finished()`（已 seal 且全部 child 已结束）与 `percent()`。Normal Task、root 还没开始 map、记录已回收或显式内存模式时为 `None`；读取以 `control_deadline` 为期限。计数是只读快照，不锁 root。整批结束后的回调用 root 上的 `.then(next)` 与 `.catch(fallback)`：root 结算时与终态同一次写入接纳；后继在提交时就已编好，拿不到 root 的 TaskId，需要定位这一批时把业务批次号写进后继自己的字段。
 
 MapReduce 复用 Map 的 mapping、Normal child、admission、routing、retry 和 settlement。mapper seal 且全部 child terminal 后进入 reduce，混合成功与失败的 child 不会跳过 reducer。reducer 按 ordinal 流式读取 `MapChildOutcome<T>`，每次只解码一条结果。持久模式保存 mapper 完成后的 Task 值；在 reducer 被中断后，接管者从该值及完整 child 序列重新执行 reduce，因此业务副作用必须幂等。root 取消、超时、Lost 或 mapper 失败时不进入 reduce，只有一个终态提交能够生效。
 
@@ -1656,7 +1662,7 @@ Task 的公开错误（`TaskSubmitError`、`TaskControlError`、`ResultReadError
 | 存储确认丢失（`CommitUnknown`），detail 带 `task_id` 或 `schedule_id` | 504 | `commit_unknown` |
 | 控制超时，操作可能已生效 | 504 | `task_timeout` |
 | 输入或结果超出声明上限 | 413 | `task_too_large` |
-| 请求给出的 trigger、分页参数、key、幂等键、亲和 key、互斥键、截止时刻或 id 文本非法 | 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_exclusive_key`、`task_invalid_deadline`、`task_invalid_id` |
+| 请求给出的 trigger、分页参数、key、幂等键、亲和 key、互斥键、截止时刻或 id 文本非法 | 400 | `task_invalid_trigger`、`task_invalid_page`、`task_invalid_key`、`task_invalid_idempotency_key`、`task_invalid_affinity_key`、`task_invalid_exclusive_key`、`task_invalid_unique_key`、`task_invalid_deadline`、`task_invalid_id` |
 | 队列控制的队列名、并发或暂停时长不合规（第 7.11 节） | 400 | `task_invalid_queue_control` |
 | 维护口令不合规或维护文案放不进控制行（第 7.11 节） | 400 | `maintenance_invalid` |
 | 没有打开 Task 存储时维护文件读写失败（第 7.11 节） | 503 | `task_storage_unavailable` |
@@ -1962,6 +1968,10 @@ dispatch 参数与 Resident 消息解不开是例外：handler 没有运行，�
 运行期队列控制：`ctx.tasks()?` 返回的 `TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 写共享控制行，共用 Task 存储的每个进程按 `tasks.storage.poll_interval` 读回并应用，写入方立即生效。暂停的队列不再领取、不再开始执行，在执行的照常完成；带期限的暂停按存储时钟到期；并发覆盖是每个进程各自的上限，范围 1..=`tasks.concurrency`。`queue_states()` 返回每个队列的 `QueueState`。名字不属于任何声明或配置的队列时返回 `QueueControlError::UnknownQueue`，取值越界时返回 `InvalidConcurrency` 或 `InvalidDuration`，HTTP 均为 400 `task_invalid_queue_control`。显式内存模式的控制只在本进程生效。
 
 按键互斥：`ctx.submit(t).exclusive(key, ExclusiveMode::Queue | ExclusiveMode::Skip)`，或在声明处写 `#[task(exclusive = "account:{account_id}")]` 生成 `TaskSpec::exclusive_key`（模板只引用 Task 自己的字段，`{{`、`}}` 是字面括号），提交处的 `.exclusive(..)` 覆盖声明。同一 namespace 内同键的 Task 同一时刻至多一条持有租约在执行；`Queue` 的后来者等前一条结束，`Skip` 的后来者在轮到执行时以 `TaskStatus::Cancelled` 结束，handler 不运行。持有者崩溃后占用随租约到期让出。键是 1..=128 字节（`MAX_EXCLUSIVE_KEY_BYTES`）的可见 ASCII，不合规返回 `TaskOptionsError::InvalidExclusiveKey`（400 `task_invalid_exclusive_key`）；显式内存模式看不到其他进程在执行什么，返回 `TaskOptionsError::ExclusiveNeedsStorage`（500 `task_internal`）。Cron occurrence 不带互斥键，键不进入幂等指纹。
+
+唯一任务：`ctx.submit(t).unique(key, UniquePolicy::UntilFinished | UniquePolicy::UntilStarted)`，或在声明处写 `#[task(unique = "order:{order_id}")]` 生成 `TaskSpec::unique_key`（策略 `UntilFinished`），提交处的 `.unique(..)` 覆盖声明。同一 namespace 内同名 Task 同键已有记录处在挡住新提交的阶段时，这次提交不写入，`.await` 返回那一条的 `TaskHandle`；`UntilFinished` 挡到它进入终态，`UntilStarted` 只挡 `Scheduled` 与 `Queued`（含等待重试），它开始执行后可以再入队一条。判定看那一条此刻的状态，结算、取消与清理不需要另外解锁；并发的同键提交在存储里收敛到同一条，SQL 与唯一键行在同一个事务里写入，Redis/Valkey 在同一个接纳脚本里判定。唯一键与幂等键 `.key(..)` 互不影响：幂等键认同一请求的重发，同键在保留期内一直返回第一次的记录；唯一键认同一件事，那一条结束后同键再提交会入队新的一条。键是 1..=256 字节（`MAX_UNIQUE_KEY_BYTES`），存储只保存它与 Task 名字派生的摘要，不合规返回 `TaskOptionsError::InvalidUniqueKey`（400 `task_invalid_unique_key`）；显式内存模式返回 `UniqueNeedsStorage`，同时写 `.cancellation(..)` 返回 `UniqueLinkedCancellation`（都是 500 `task_internal`），因为重复提交拿回的那一条不能被这个令牌取消。`.then` 的后继、失败钩子与 Cron occurrence 不带唯一键，键不进入幂等指纹。
+
+时间窗限速与全局并发：`#[task(rate = "60/1m")]` 让共用 Task 存储的全部进程每个窗口合计至多开始执行 60 条，窗口从这一窗第一次开始执行时按存储时钟算起（固定窗口，相邻两窗的交界处至多连续开始两窗的条数）；`#[task(global_concurrency = 2)]` 让全部进程合计至多 2 条同时执行，名额随执行者的租约续期，持有者崩溃后随租约到期让出。两者可以同时写，只接受 Normal Task（Map 与 MapReduce 的 child 是 Normal Task，写在 child 上），对普通提交、Cron occurrence、后继与 child 都生效；别名记录与主名共用一份限额。超限的记录留在队列里保持 `Queued`，不领取、不计 attempt、不消耗重试次数，名额空出或下一窗口开始后按领取顺序继续；同一次领取里限额声明按各自余量单独领取，余量是领取前的读数，并发领取者抢先时交还多领的租约。需要持久存储，显式内存模式注册时返回 `TaskRegistrationError::LimitRequiresDurable`，限额越界或写在 Map 与 MapReduce root 上返回 `InvalidLimit`；它们与本进程的 `tasks.concurrency`、队列并发同时生效，取最紧的一个。
 
 失败留存预检：设了重试（`max_attempts > 1`）的 Normal Task，有持久存储却没写 `dead_letter` 时，或重试策略不是 `idempotent()` 档时，`config check` 与启动各写一条 warn 列出声明名；缺省值不变。
 

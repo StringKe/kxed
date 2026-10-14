@@ -42,6 +42,7 @@ async fn a_request_still_queued_at_shutdown_is_answered_as_closed() {
         priority: crate::TaskPriority::Normal,
         trace: None,
         exclusive: None,
+        unique: None,
     };
     let token = CancellationToken::new();
     let deadline = deadline_after(Duration::from_secs(5));

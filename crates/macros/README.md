@@ -27,7 +27,7 @@
 | 宏 | 参数，都可省 |
 |---|---|
 | `#[kxed::main]` | 不接受参数 |
-| `#[task]` | `name`、`aliases`、`max_input`、`max_result`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive` |
+| `#[task]` | `name`、`aliases`、`max_input`、`max_result`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`unique`、`rate`、`global_concurrency` |
 | `#[event]` | `name` |
 | `#[on]` | 事件类型路径必填；`every_process` 或 `durable`；`durable` 另可写 `name`、`aliases` |
 | `#[dispatch]` | `name` |
@@ -57,7 +57,7 @@ impl NormalTask for WordCount {
 | error | `run`、`map` 或 `reduce` 返回的 `Result<O, E>` 的 `E`；写 `Result<O>` 这类单参数别名（如应用自己的 `type Result<T> = std::result::Result<T, MyError>`）时取别名里的错误类型；错误类型要能序列化，`kxed::Result` 的 `Box<dyn Error>` 不能作 Task 错误；错误类型不能序列化时首条报错是宏生成的 ``cannot be a Task error: Task errors are stored with the task record and must be Serialize + Deserialize``，标签写出改法，其后的 `serde::Deserialize`、`serde::Serialize` 约束报错是同一个原因，改成 `Result<O, AppErr>` 或给错误类型 derive `Serialize` 与 `Deserialize` |
 | child | impl 块里的 `type Child = ..;` |
 
-impl 块里写了 `async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<E>)` 的 `NormalTask` 生成 `TaskSpec::FAILED_HOOK = true`，最终失败时运行这个钩子，见 [SPEC 第 7.1 节](../../docs/SPEC.md#71-封闭类型和声明)。`exclusive` 模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报 E0026。
+impl 块里写了 `async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<E>)` 的 `NormalTask` 生成 `TaskSpec::FAILED_HOOK = true`，最终失败时运行这个钩子，见 [SPEC 第 7.1 节](../../docs/SPEC.md#71-封闭类型和声明)。`exclusive` 与 `unique` 模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报 E0026；`unique` 生成 `TaskSpec::unique_key`。`rate = "60/1m"` 生成 `TaskSpec::RATE`（`TaskRate`，窗口展开成毫秒常量），`global_concurrency = 2` 生成 `TaskSpec::GLOBAL_CONCURRENCY`，两者写错或写在 Map 与 MapReduce 上时编译失败。
 
 struct 自己 derive `Serialize` 与 `Deserialize`。在 struct 上写 `#[task]`，或在属性里写 `mode`、`output`、`error`、`child`，编译失败并说明这些项取自 impl 块。
 

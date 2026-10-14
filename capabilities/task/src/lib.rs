@@ -101,6 +101,9 @@ pub use settings::{
     MAX_TASK_QUEUES, MAX_TASK_QUEUE_NAME_BYTES,
 };
 pub use status::TaskStatus;
+pub use storage::{
+    BatchProgress, TaskRate, UniquePolicy, MAX_GLOBAL_CONCURRENCY, MAX_UNIQUE_KEY_BYTES,
+};
 pub use storage::{Exclusive, ExclusiveMode, MAX_DEAD_LETTER_PAGE, MAX_EXCLUSIVE_KEY_BYTES};
 pub use submit::{IntoCronSchedule, Submit};
 pub use task_plugin::TaskPlugin;

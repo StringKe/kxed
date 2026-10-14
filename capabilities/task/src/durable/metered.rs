@@ -142,4 +142,5 @@ impl GraphStore for MeteredStore {
     metered!(Graph, begin_graph_reduce(root: TaskLease) -> bool);
     metered!(Graph, graph_progress(root: TaskLease) -> Option<GraphProgress>);
     metered!(Graph, graph_children(query: GraphChildrenQuery) -> Option<Vec<StoredGraphChild>>);
+    metered!(Graph, batch_progress(root: TaskId) -> Option<crate::storage::BatchProgress>);
 }

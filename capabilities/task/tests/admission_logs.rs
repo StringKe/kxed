@@ -73,6 +73,7 @@ fn admission() -> TaskAdmission {
         priority: kxed_task::TaskPriority::Normal,
         trace: None,
         exclusive: None,
+        unique: None,
     }
 }
 
