@@ -5842,7 +5842,7 @@ rg -n '(TaskSettingsError|ArgError|CommandError) \{|Parse(TaskId|CronScheduleId|
 
 ## webhook-schemes
 
-引入提交：Unreleased
+引入提交：`f26e69d7`（2026-10-14）
 
 `VerifiedWebhook<S>` 按 `webhooks.<name>.scheme` 选签名格式（`kxed` 缺省、`stripe`、`github`、`standard_webhooks`），可改头名的配置删除：
 
@@ -5875,7 +5875,7 @@ scheme = "stripe"
 
 ## maintenance-scope
 
-引入提交：Unreleased
+引入提交：`e2aaafa8`（2026-10-14）
 
 没有 Task 声明与 durable 订阅、也没有显式写 `tasks.storage.url` 的应用不打开 Task 存储，`down` 与 `up` 把维护状态写进工作目录下的 `kxed-maintenance` 文件，只有本机同一工作目录的进程读得到。以前多进程部署在一处执行 `down` 照常成功，其余进程继续放行业务请求。现在部署配置按多进程写（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1）时，这两条命令以 69 拒绝执行、不写文件，stderr 写出改法。没有 Task 声明时，显式写成 Redis 或 Valkey 的 `tasks.storage.url` 现在也打开存储，维护状态写进共享控制行。`down` 与 `up` 的输出新增 `scope`（`shared` 或 `local`）与 `file`（`local` 时是文件的绝对路径），解析 `--json` 输出的脚本要接受这两个字段。维护文件读写失败的响应 code 由 `task_storage_unavailable` 改为 `maintenance_unavailable`（仍是 503），`MaintenanceError` 实现 `CallFailure`。
 
@@ -5890,7 +5890,7 @@ rg -n '\b(down|up)\b.*(--force|--json)|kxed-maintenance|task_storage_unavailable
 
 ## presence-diff
 
-引入提交：Unreleased
+引入提交：`d46f83bd`（2026-10-14）
 
 presence channel 的增量帧 `presence_joined` 与 `presence_left` 合并为 `presence_diff`，对应 Phoenix 的 `presence_diff`：`{"type":"presence_diff","topic":..,"joins":[..],"leaves":[..]}`。一次操作（进程离开、对端快照、连接关闭）的变化在每个 topic 合成一帧，同一 uid 先离开后加入时两边各有一项，接收方先应用 `leaves` 再应用 `joins`；超过 64KiB 时切成多帧，`leaves` 全部在 `joins` 之前。发送队列满、收不下 diff 的连接被关闭（不带 close code），客户端重连后由 `presence_state` 纠正成员表，原来这类连接静默丢帧并留下已离开的成员。关闭范围是这个 topic 的全部 WebSocket 连接，包括自定义 `Ws` handler 经 `join` 或 `join_with` 加入 `presence.` 开头 topic 的连接；进程出站字节紧张时，积压达到公平份额的连接同样按收不下处理。
 
@@ -5904,7 +5904,7 @@ rg -n 'presence_joined|presence_left|PresenceChange|presence_changed' -g '*.rs' 
 
 ## compose-app-key
 
-引入提交：Unreleased
+引入提交：`bd53280e`（2026-10-14）
 
 full-backend image 的配置不再带 `session.cookie.protection.key_base64` 的空串占位，session cookie 密钥从 `app.key` 派生。`deploy/compose` 的 `n1`、`nginx`、`caddy` 改从 host 变量 `KXED_APP_KEY` 注入 `KXED__APP__KEY`，不再读 `KXED_SESSION_KEY_BASE64`；`split` 与 `full-stack` 的 `prepare-secrets.sh` 新生成 `secrets/app_key` 与 `secrets/app.toml`，作为 Compose secret `app_config` 挂到 production overlay，`secrets/session.toml` 不再带 key。`cargo xtask compose-contract` 要求每个应用服务都收到 `app.key`。
 
