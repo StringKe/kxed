@@ -246,7 +246,7 @@ async fn main() -> kxed::Result<()> {
 | `kxed::grpc`（feature） | `ctx`、`status` |
 | `kxed::crypto` | `Crypto`、`CryptoError`、`Signer`、`SignatureError`、`AppKey`、`AppConfig`、`AppCtxCrypto`、`Cookies`、`Cookie`、`SameSite`、`CookieLayer`、`require_signature`、`VerifiedWebhook`、`Webhook`、`WebhookSource`、`WebhooksConfig`、`WEBHOOK_TOLERANCE` 等，见[加密与签名](#加密与签名) |
 | `kxed::tenant` | `CurrentTenant`、`tenant_route`、`TenantId`、`TenantSource`、`TenantRoute`、`TenantRouteService` 与错误码常量 `TENANT_MISMATCH`、`TENANT_REQUIRED`；开任一 `seaorm-*` feature 时是 SeaORM plugin 的 `tenant` 模块，另有 `TenantScoped`、`insert_in`、`update_in`、`update_many_in`、`delete_in`，同名属性宏 `#[kxed::tenant]` 声明租户列 |
-| `kxed::report` | `ErrorReporter`、`ErrorEvent`、`ErrorSource` 与上报管线的 `ErrorReporting`、`ReportingError`，见 [错误上报合同](../crates/core/src/report/README.md) |
+| `kxed::report` | `ErrorReporter`、`ErrorEvent`、`ErrorSource` 与上报设置不合法时的 `ReportingError`；reporter 只经 `App::report_errors` 注册，见 [错误上报合同](../crates/core/src/report/README.md) |
 | 其他 | `logging`、`plugin`、`plugins`、`access`、`audit`、`tokio`，`testing`（feature） |
 
 `task`、`event`、`resident`、`dispatch` 既是属性宏也是模块，两者分属宏与类型命名空间，`#[task]` 与 `kxed::task::TaskService` 互不影响。Plugin、capability 标记、settings 与注册 SPI（`TaskPlugin`、`TaskSettings` 等）不在 facade 上，自定义 assembly 直接依赖对应 capability crate。

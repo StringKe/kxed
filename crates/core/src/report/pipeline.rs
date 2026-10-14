@@ -70,7 +70,9 @@ impl ErrorReporting {
         Ok(())
     }
 
-    /// 替换本进程的上报设置；没有 reporter 时只清除上一个 App 留下的设置。
+    /// 只由 facade 的 `App::start` 调用：它替换本进程的上报设置，应用自己调用的结果会在启动时被覆盖。
+    /// 没有 reporter 时只清除上一个 App 留下的设置。
+    #[doc(hidden)]
     pub fn install(&self) -> Result<(), ReportingError> {
         let pipeline = if self.reporters.is_empty() {
             None

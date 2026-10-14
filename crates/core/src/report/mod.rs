@@ -63,7 +63,7 @@ pub enum ErrorSource {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ErrorEvent {
     pub source: ErrorSource,
-    /// `AppErr` 的 code，[`ErrorReporting::dont_report`] 按它过滤。
+    /// `AppErr` 的 code，`App::dont_report` 按它过滤。
     pub code: Option<String>,
     /// 出错的源码位置 `file:line:column`：panic 的位置，或 `AppErr::internal` 与 `?` 把字符串、io、配置错误转成 500 的那一行。
     /// 没有 code 的 500 靠它归并与定位；显式写状态码的 `AppErr::new`、Task 与 Event 的失败没有位置。
