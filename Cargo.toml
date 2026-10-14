@@ -218,6 +218,7 @@ url = { version = "2.5.8", default-features = false }
 utoipa = { version = "6.0.0", default-features = false }
 utoipa-axum = { version = "0.3.0", default-features = false }
 uuid = { version = "1.27.0", default-features = false }
+walkdir = { version = "2.5.0", default-features = false }
 zeroize = { version = "1.9.0", default-features = false }
 
 # unsafe 只允许出现在带 `#[allow(unsafe_code)]` 与 SAFETY 说明的 FFI 调用点；rustdoc 断链在 release 的 rustdoc 步失败。

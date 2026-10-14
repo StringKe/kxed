@@ -28,6 +28,7 @@ serde_json = { workspace = true, default-features = true }
 thiserror = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["rt", "time"] }
 tracing = { workspace = true, default-features = true }
+walkdir.workspace = true
 
 [dev-dependencies]
 async-trait = { workspace = true, default-features = true }

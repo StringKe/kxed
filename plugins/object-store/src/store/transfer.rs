@@ -1,5 +1,5 @@
 //! 大对象的分段读写。S3 客户端的 `timeout` 覆盖一次请求从连接到读完 body，整对象读写的大小因此受它限制；
-//! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读按一段 8 MiB；写至多 4 片在途加 1 片缓冲，约 40 MiB。
+//! 拆成多次请求后每段单独计时，对象大小不再受单次请求上限约束。读从 256 KiB 起逐段翻倍到 8 MiB；写至多 4 片在途加 1 片缓冲，约 40 MiB。
 
 use super::{ObjectStoreError, ObjectStores};
 use bytes::Bytes;
@@ -8,6 +8,8 @@ use object_store::{
 };
 
 const READ_CHUNK: u64 = 8 * 1024 * 1024;
+/// 首段小，下载的首字节不用等一整段读完；之后翻倍，大对象的请求数仍与固定 8 MiB 同一量级。
+const FIRST_READ_CHUNK: u64 = 256 * 1024;
 /// S3 要求除最后一片外每片至少 5 MiB。
 const PART_SIZE: usize = 8 * 1024 * 1024;
 const PARTS_IN_FLIGHT: usize = 4;
@@ -19,6 +21,7 @@ pub struct ObjectReader {
     offset: u64,
     end: u64,
     chunk: u64,
+    step: u64,
 }
 
 impl ObjectReader {
@@ -29,6 +32,7 @@ impl ObjectReader {
             end: meta.size,
             meta,
             chunk: READ_CHUNK,
+            step: FIRST_READ_CHUNK,
         }
     }
 
@@ -39,7 +43,7 @@ impl ObjectReader {
         self
     }
 
-    /// 每段字节数，默认 8 MiB，最小 1。
+    /// 每段字节数上限，默认 8 MiB，最小 1；段从 256 KiB（上限更小时取上限）起逐段翻倍，到上限后保持。
     #[must_use]
     pub fn with_chunk_size(mut self, bytes: u64) -> Self {
         self.chunk = bytes.max(1);
@@ -56,7 +60,8 @@ impl ObjectReader {
         if self.offset >= self.end {
             return Ok(None);
         }
-        let end = self.end.min(self.offset.saturating_add(self.chunk));
+        let size = self.step.min(self.chunk);
+        let end = self.end.min(self.offset.saturating_add(size));
         let options = GetOptions::new()
             .with_range(Some(self.offset..end))
             .with_if_match(self.meta.e_tag.clone());
@@ -67,6 +72,7 @@ impl ObjectReader {
             .await?;
         let bytes = self.stores.bounded(result.bytes()).await?;
         self.offset = end;
+        self.step = size.saturating_mul(2);
         Ok(Some(bytes))
     }
 }

@@ -53,11 +53,11 @@ async fn report_keys(stores: &ObjectStores) -> Result<Vec<String>, ObjectStoreEr
 }
 ```
 
-S3 与内存存储按 key 顺序列举，读够一页即停。本机目录与 `ObjectStores::new` 接入的存储不保证列举顺序，每页都要列完整个前缀再取最小的 `limit` 个，内存以一页为上限，耗时随前缀下的对象数增长。
+S3、内存存储与本机目录都按 key 顺序列举，读够一页即停。本机目录按整串 key 的字典序深度优先遍历：每进入一个目录读一次它的全部条目并排序，整个排在 `after` 之前的子目录不进入，只对本页的对象取元数据；一页的耗时随所经目录的条目数增长，与前缀下的对象总数无关，单个目录放几十万个文件时每页都要读一遍这个目录，按日期或 id 前缀分层的 key 不受影响。`ObjectStores::new` 接入的存储不保证列举顺序，每页都要列完整个前缀再取最小的 `limit` 个，内存以一页为上限，耗时随前缀下的对象数增长，对象多到一页列不完时每页都以 `TimedOut` 失败。
 
 ### 下载与内联显示
 
-`download(path, filename, &headers)` 返回可以直接作为 handler 返回值的响应，`headers` 是请求头（handler 参数写 `headers: HeaderMap`）：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Accept-Ranges: bytes`、`ETag`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出，每段单独受 `timeout` 约束，内存以一段为上限。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
+`download(path, filename, &headers)` 返回可以直接作为 handler 返回值的响应，`headers` 是请求头（handler 参数写 `headers: HeaderMap`）：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Accept-Ranges: bytes`、`ETag`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出并逐段写出，首段 256 KiB，客户端不用等一整段读完就收到首字节；每段单独受 `timeout` 约束，一个响应驻留的内存至多一段（8 MiB），进程合计约为 8 MiB × 同时进行的下载数。下载持续期间一直占用一个 `server.http.max_in_flight` 名额，这个名额与普通 API 请求共用，大文件与多人同时观看的音视频优先用 [`signed_url`](#签名-url) 让浏览器直连存储。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
 
 | 请求头 | 响应 |
 | --- | --- |
@@ -106,7 +106,7 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 
 ### 分段读写
 
-`reader(path)` 先取元数据，之后每次 `next_chunk()` 发一个 range 请求，默认每段 8 MiB，可用 `with_chunk_size` 调整。每段单独受 `timeout` 约束，内存占用以段为上限。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
+`reader(path)` 先取元数据，之后每次 `next_chunk()` 发一个 range 请求，首段 256 KiB，之后逐段翻倍到 8 MiB 并保持；`with_chunk_size` 调整这个上限，上限小于 256 KiB 时每段都是上限。每段单独受 `timeout` 约束，内存占用以段为上限。每段请求都带打开时的 ETag，对象在读的途中被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
 
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 

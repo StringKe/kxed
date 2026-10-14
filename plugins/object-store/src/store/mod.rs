@@ -3,6 +3,7 @@
 
 mod download;
 mod error;
+mod local_list;
 mod range;
 mod transfer;
 
@@ -26,6 +27,7 @@ use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt, PutPayload, PutResul
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::ops::Range;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -42,6 +44,8 @@ pub struct ObjectStores {
     process_local: bool,
     /// 后端按 key 字典序列举时 `list` 读够一页即停；否则每页都要列完整个前缀。
     sorted_listing: bool,
+    /// 本机目录的绝对根目录：`list` 自己按 key 字典序遍历它，`LocalFileSystem` 的列举无序。
+    local_root: Option<PathBuf>,
 }
 
 /// [`ObjectStores::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，
@@ -72,6 +76,7 @@ impl ObjectStores {
             timeout: DEFAULT_TIMEOUT,
             process_local: false,
             sorted_listing: false,
+            local_root: None,
         }
     }
 
@@ -90,8 +95,13 @@ impl ObjectStores {
     pub fn local(root: impl AsRef<std::path::Path>) -> Result<Self, ConfigError> {
         let root = root.as_ref();
         let opened = std::fs::create_dir_all(root)
-            .and_then(|()| LocalFileSystem::new_with_prefix(root).map_err(std::io::Error::other));
-        let local = opened.map_err(|error| {
+            .and_then(|()| std::fs::canonicalize(root))
+            .and_then(|absolute| {
+                let local =
+                    LocalFileSystem::new_with_prefix(&absolute).map_err(std::io::Error::other)?;
+                Ok((local, absolute))
+            });
+        let (local, absolute) = opened.map_err(|error| {
             ConfigError::section(
                 LocalSettings::NAMESPACE,
                 format!(
@@ -102,6 +112,7 @@ impl ObjectStores {
         })?;
         Ok(Self {
             process_local: true,
+            local_root: Some(absolute),
             ..Self::new(Arc::new(local.with_fsync(true)))
         })
     }
@@ -140,6 +151,7 @@ impl ObjectStores {
             timeout: settings.timeout,
             process_local: false,
             sorted_listing: true,
+            local_root: None,
         })
     }
 
@@ -214,8 +226,8 @@ impl ObjectStores {
     }
 
     /// 递归列出 `prefix`（按路径段匹配，`None` 为全部）下 key 排在 `after` 之后的对象，按 key 字典序取一页，
-    /// `limit` 截到 `1..=MAX_LIST_PAGE`，整页受一次 `timeout` 约束。S3 与内存存储读够一页即停；
-    /// 本机目录与 `new` 接入的存储不保证列举顺序，每页都列完整个前缀再取最小的 `limit` 个，内存以一页为上限。
+    /// `limit` 截到 `1..=MAX_LIST_PAGE`，整页受一次 `timeout` 约束。S3、内存存储与本机目录读够一页即停；
+    /// `new` 接入的存储不保证列举顺序，每页都列完整个前缀再取最小的 `limit` 个，内存以一页为上限。
     pub async fn list(
         &self,
         prefix: Option<&Path>,
@@ -223,6 +235,9 @@ impl ObjectStores {
         limit: usize,
     ) -> Result<ObjectPage, ObjectStoreError> {
         let limit = limit.clamp(1, MAX_LIST_PAGE);
+        if let Some(root) = &self.local_root {
+            return self.list_local(root.clone(), prefix, after, limit).await;
+        }
         let mut listing = match after {
             Some(after) => self.store.list_with_offset(prefix, after),
             None => self.store.list(prefix),

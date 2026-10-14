@@ -1,4 +1,4 @@
-//! `download` 与 `inline` 经 handler 下发：整段、单段 `Range`、`If-Range`、越界 416 与内联白名单，内存存储与本机目录同一结论。
+//! `download` 与 `inline` 经 handler 下发：分块流式、整段、单段 `Range`、`If-Range`、越界 416 与内联白名单，内存存储与本机目录同一结论。
 
 use axum::body::Body;
 use axum::extract::Path as Key;
@@ -56,7 +56,7 @@ async fn send(http: &Router, uri: &str, headers: &[(&str, &str)]) -> (Response, 
     (Response::from_parts(parts, Body::empty()), bytes)
 }
 
-/// 9 MiB 跨过一段 8 MiB 的边界，`Range` 的区间也跨过它。
+/// 9 MiB 跨过逐段翻倍的分段边界，`Range` 的区间也跨过 8 MiB 处；整段下发的第一帧只有首段 256 KiB。
 async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
     let http = Router::new()
         .route("/files/{key}", get(download))
@@ -89,6 +89,26 @@ async fn ranges_and_inline_types(plugin: ObjectStorePlugin) {
     assert!(body == content, "the whole body differs from the object");
     let e_tag = headers["etag"].to_str().unwrap().to_owned();
     assert!(e_tag.starts_with('"') && e_tag.ends_with('"'), "{e_tag}");
+
+    let request = Request::builder().uri("/files/report").body(Body::empty());
+    let mut streaming = http
+        .clone()
+        .oneshot(request.unwrap())
+        .await
+        .unwrap()
+        .into_body();
+    let first = streaming
+        .frame()
+        .await
+        .unwrap()
+        .unwrap()
+        .into_data()
+        .unwrap();
+    assert_eq!(
+        first.len(),
+        256 * 1024,
+        "the first frame is one small chunk"
+    );
 
     let boundary = 8 * MIB - 8;
     let span = format!("bytes={boundary}-{}", boundary + 15);

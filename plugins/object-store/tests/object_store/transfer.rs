@@ -31,6 +31,39 @@ async fn a_reader_returns_the_object_in_chunks_of_the_chosen_size() {
     assert_eq!(stores.head(&path).await.unwrap().size, 10);
 }
 
+/// 首段 256 KiB，之后逐段翻倍，到上限后保持；拼起来就是整个对象。
+#[tokio::test]
+async fn a_reader_starts_small_and_doubles_up_to_the_chunk_size() {
+    const KIB: usize = 1024;
+    let stores = stores();
+    let path = Path::from("exports/video.mp4");
+    let content: Vec<u8> = (0..20 * 1024 * KIB)
+        .map(|index| (index % 251) as u8)
+        .collect();
+    stores.put(&path, content.clone()).await.unwrap();
+
+    let mut reader = stores.reader(&path).await.unwrap();
+    let (mut sizes, mut joined) = (Vec::new(), Vec::new());
+    while let Some(chunk) = reader.next_chunk().await.unwrap() {
+        sizes.push(chunk.len() / KIB);
+        joined.extend_from_slice(&chunk);
+    }
+    assert_eq!(sizes, [256, 512, 1024, 2048, 4096, 8192, 4352]);
+    assert!(joined == content, "the chunks do not add up to the object");
+
+    let mut capped = stores
+        .reader(&path)
+        .await
+        .unwrap()
+        .with_chunk_size(1024 * KIB as u64);
+    let mut sizes = Vec::new();
+    while let Some(chunk) = capped.next_chunk().await.unwrap() {
+        sizes.push(chunk.len() / KIB);
+    }
+    assert_eq!(&sizes[..4], [256, 512, 1024, 1024]);
+    assert_eq!(sizes.iter().sum::<usize>(), 20 * 1024);
+}
+
 #[tokio::test]
 async fn a_reader_refuses_to_mix_two_versions_of_the_object() {
     let stores = stores();

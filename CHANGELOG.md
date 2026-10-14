@@ -569,6 +569,7 @@
 ### 变更
 
 - `kxed-plugin-object-store` 的 S3 客户端放进默认开启的 `s3` feature；关掉默认 feature 后没写 `object_store.local.*` 的 `ObjectStorePlugin::new()` 在 `config check` 预检与 build 里按配置错误失败。见 [对象存储 plugin](plugins/object-store/README.md)。
+- `ObjectReader` 的分段从 256 KiB 起逐段翻倍到 8 MiB，`with_chunk_size` 改为设定上限；`download` 与 `inline` 的首字节不再等一整段 8 MiB 读完。本机目录的 `list` 按整串 key 的字典序遍历，读够一页即停，不再每页列完整个前缀。见 [对象存储 plugin 的列举](plugins/object-store/README.md#列举)。
 - Task 与 Resident payload 解码用的 `decode_framework_payload` 从 `kxed_core` 根路径移到 `#[doc(hidden)] kxed_core::__private`，应用代码不会照着 codec 把请求体解码包进这个 scope、让请求体自报 `TaskIdentity`。
 - Fly 账户的 JSON 登录在 `FlySecondFactors` 的 rustdoc 给出由 doctest 编译的完整写法：密码一步按 `AccountLogin` 的 `Authenticated` 与 `Challenge` 两支签发或给出 challenge，租户经 `with_tenant` 进 token 并在签发时核对成员资格。见 [Fly 的账户与会话](docs/FLY.md#账户与会话)。
 - 没有打开 Task 存储、维护状态放在业务库 `database.url` 时，服务进程每秒读一次控制表，不再每个 `tasks.storage.poll_interval` 读一次；`down`、`up` 在 1s 内到达全部进程。见 [维护模式](crates/kxed/src/protocol/http/maintenance/README.md)。

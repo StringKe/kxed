@@ -1,4 +1,4 @@
-//! `list` 翻页、`copy` 与 `rename` 在内存存储与本机目录上给出同一结果；本机目录列举无序，翻页靠每页排序保证不漏不重。
+//! `list` 翻页、`copy` 与 `rename` 在内存存储与本机目录上给出同一结果；本机目录按整串 key 的字典序遍历，读够一页即停。
 
 use kxed_plugin_object_store::{ObjectPath, ObjectStores, MAX_LIST_PAGE};
 
@@ -53,6 +53,49 @@ async fn pages_cover_the_prefix_once_in_key_order(stores: &ObjectStores) {
     assert_eq!(everything.objects.len(), 8);
 }
 
+async fn keys_of(stores: &ObjectStores, after: Option<&str>, limit: usize) -> Vec<String> {
+    let prefix = ObjectPath::from("docs");
+    let after = after.map(ObjectPath::from);
+    let page = stores
+        .list(Some(&prefix), after.as_ref(), limit)
+        .await
+        .unwrap();
+    page.objects
+        .iter()
+        .map(|meta| meta.location.to_string())
+        .collect()
+}
+
+/// `.` 与 `-` 排在 `/` 之前：`a.txt` 在目录 `a` 的内容之前，`a0` 在它之后。
+async fn names_sort_as_whole_keys(stores: &ObjectStores) {
+    let keys = [
+        "docs/a-b",
+        "docs/a.txt",
+        "docs/a/x",
+        "docs/a/y/z",
+        "docs/a0",
+        "docs/b/c",
+    ];
+    for key in keys.iter().rev() {
+        stores.put(&ObjectPath::from(*key), "x").await.unwrap();
+    }
+    let mut seen = Vec::new();
+    let mut after: Option<ObjectPath> = None;
+    loop {
+        let prefix = ObjectPath::from("docs");
+        let page = stores.list(Some(&prefix), after.as_ref(), 2).await.unwrap();
+        seen.extend(page.objects.iter().map(|meta| meta.location.to_string()));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(seen, keys);
+    assert_eq!(keys_of(stores, Some("docs/a/x"), 10).await, keys[3..]);
+    assert_eq!(keys_of(stores, Some("docs/a/y"), 1).await, ["docs/a/y/z"]);
+    assert_eq!(keys_of(stores, Some("docs/a/zz"), 10).await, keys[4..]);
+}
+
 async fn copy_and_rename_move_the_content(stores: &ObjectStores) {
     let draft = ObjectPath::from("drafts/a.txt");
     let archived = ObjectPath::from("archive/a.txt");
@@ -82,6 +125,7 @@ async fn copy_and_rename_move_the_content(stores: &ObjectStores) {
 #[tokio::test]
 async fn memory_pages_and_moves_objects() {
     pages_cover_the_prefix_once_in_key_order(&ObjectStores::memory()).await;
+    names_sort_as_whole_keys(&ObjectStores::memory()).await;
     copy_and_rename_move_the_content(&ObjectStores::memory()).await;
 }
 
@@ -90,7 +134,40 @@ async fn a_local_directory_pages_and_moves_objects_like_memory() {
     let directory = tempfile::tempdir().unwrap();
     pages_cover_the_prefix_once_in_key_order(&local(&directory)).await;
     let directory = tempfile::tempdir().unwrap();
+    names_sort_as_whole_keys(&local(&directory)).await;
+    let directory = tempfile::tempdir().unwrap();
     copy_and_rename_move_the_content(&local(&directory)).await;
+}
+
+/// 读不了的目录排在第一页之后：第一页照常返回，证明列举没有走到它；翻到它时才报错。
+#[cfg(unix)]
+#[tokio::test]
+async fn a_local_directory_stops_reading_once_the_page_is_full() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let stores = local(&directory);
+    for key in ["logs/a/1", "logs/a/2", "logs/z/1"] {
+        stores.put(&ObjectPath::from(key), "x").await.unwrap();
+    }
+    let sealed = directory.path().join("objects/logs/z");
+    let mode = std::fs::Permissions::from_mode;
+    std::fs::set_permissions(&sealed, mode(0o000)).unwrap();
+    let enforced = std::fs::read_dir(&sealed).is_err();
+    let prefix = ObjectPath::from("logs");
+    let first = stores.list(Some(&prefix), None, 1).await;
+    let after = ObjectPath::from("logs/a/2");
+    let beyond = stores.list(Some(&prefix), Some(&after), 1).await;
+    std::fs::set_permissions(&sealed, mode(0o755)).unwrap();
+
+    let first = first.unwrap();
+    assert_eq!(first.objects[0].location.to_string(), "logs/a/1");
+    assert_eq!(
+        first.next.map(|next| next.to_string()).as_deref(),
+        Some("logs/a/1")
+    );
+    if enforced {
+        assert!(beyond.is_err(), "{beyond:?}");
+    }
 }
 
 /// `new` 接入的存储按无序处理，翻页结果与内存存储相同。
