@@ -11,6 +11,7 @@ mod migration_release;
 #[cfg(feature = "migration")]
 mod migration_steps;
 mod proxy;
+mod replay;
 #[cfg(feature = "mysql")]
 mod start_cancel;
 mod timeout;

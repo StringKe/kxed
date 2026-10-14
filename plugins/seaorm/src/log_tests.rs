@@ -1,9 +1,15 @@
 use super::*;
 use kxed_core::plugin::PluginManager;
-use kxed_core::ConfigLoader;
+use kxed_core::testing::EVENT_LIMIT;
+use kxed_core::{AppErr, ConfigLoader};
+use sea_orm::{
+    ConnectOptions, ConnectionTrait, Database, DbBackend, SqliteTransactionMode, Statement,
+    TransactionOptions, TransactionTrait,
+};
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Level, Metadata, Subscriber};
@@ -135,4 +141,113 @@ async fn degraded_probes_log_the_cause_once() {
     tokio::time::sleep(Duration::from_millis(1_200)).await;
     assert_eq!(logs.count(message), 1);
     manager.shutdown().await.unwrap();
+}
+
+async fn logged(logs: &Logs, message: &str) -> Entry {
+    let deadline = Instant::now() + EVENT_LIMIT;
+    loop {
+        if let Some(entry) = logs.find(message) {
+            return entry;
+        }
+        assert!(Instant::now() < deadline, "`{message}` was not logged");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// 具名库文件在运行期被删：池内连接到 `max_lifetime` 后重开失败，周期探测告警一次；文件重建后写恢复日志。
+#[tokio::test]
+async fn named_probes_warn_when_the_file_goes_away_and_log_the_recovery() {
+    let logs = Logs::default();
+    let _guard = tracing::subscriber::set_default(logs.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let root = tempfile::tempdir().unwrap();
+    let analytics = root.path().join("analytics.sqlite");
+    std::fs::File::create(&analytics).unwrap();
+    let url =
+        |path: &std::path::Path, mode: &str| format!("sqlite://{}?mode={mode}", path.display());
+    let mut manager = manager(
+        ConfigLoader::testing()
+            .with_override("database.url", url(&root.path().join("main.sqlite"), "rwc"))
+            .unwrap()
+            .with_override("database.max_lifetime", "1s")
+            .unwrap()
+            .with_override("database.health_check_interval", "2s")
+            .unwrap()
+            .with_override("database.connections.analytics.url", url(&analytics, "rw"))
+            .unwrap()
+            .with_override("database.connections.analytics.max_connections", 1)
+            .unwrap()
+            .with_override("database.connections.analytics.min_connections", 0)
+            .unwrap(),
+    );
+    manager.boot().await.unwrap();
+
+    std::fs::remove_file(&analytics).unwrap();
+    let failed = "named database health check failed";
+    let (level, fields) = logged(&logs, failed).await;
+    assert_eq!(level, Level::WARN);
+    assert_eq!(fields["connection"], "analytics");
+    assert!(fields.contains_key("kind"), "{fields:?}");
+    assert!(fields
+        .values()
+        .all(|value| !value.contains("analytics.sqlite")));
+
+    std::fs::File::create(&analytics).unwrap();
+    let (level, fields) = logged(&logs, "named database health check recovered").await;
+    assert_eq!(level, Level::INFO);
+    assert_eq!(fields["connection"], "analytics");
+    assert_eq!(logs.count(failed), 1, "a failing connection warns once");
+    manager.shutdown().await.unwrap();
+}
+
+/// 另一连接持有写锁时 `BEGIN IMMEDIATE` 真实得到 `SQLITE_BUSY`：`transaction` 重放到锁释放，`work` 只执行并提交一次。
+#[tokio::test]
+async fn a_real_sqlite_busy_is_replayed_until_the_lock_is_released() {
+    let logs = Logs::default();
+    let _guard = tracing::subscriber::set_default(logs.clone());
+    kxed_core::testing::pin_callsite_interest();
+    let root = tempfile::tempdir().unwrap();
+    let url = format!(
+        "sqlite://{}?mode=rwc",
+        root.path().join("busy.sqlite").display()
+    );
+    let holder = Database::connect(&url).await.unwrap();
+    holder
+        .execute_unprepared("CREATE TABLE notes (body TEXT NOT NULL)")
+        .await
+        .unwrap();
+    let mut options = ConnectOptions::new(url);
+    options.map_sqlx_sqlite_opts(|sqlite| sqlite.busy_timeout(Duration::ZERO));
+    let worker = Database::connect(options).await.unwrap();
+    let immediate = TransactionOptions {
+        sqlite_transaction_mode: Some(SqliteTransactionMode::Immediate),
+        ..TransactionOptions::default()
+    };
+    let held = holder.begin_with_options(immediate).await.unwrap();
+    held.execute_unprepared("INSERT INTO notes (body) VALUES ('held')")
+        .await
+        .unwrap();
+
+    let replaying = "database transaction conflicted; replaying";
+    let watch = logs.clone();
+    let release = async move {
+        logged(&watch, replaying).await;
+        held.commit().await.unwrap();
+    };
+    let runs = AtomicU32::new(0);
+    let work = transaction(&worker, 100, |txn| {
+        runs.fetch_add(1, Ordering::SeqCst);
+        async move {
+            txn.execute_unprepared("INSERT INTO notes (body) VALUES ('replayed')")
+                .await?;
+            Ok::<_, AppErr>(())
+        }
+    });
+    let ((), written) = tokio::join!(release, work);
+    written.unwrap();
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    assert_eq!(logs.matching(replaying)[0].0, Level::DEBUG);
+    let count = Statement::from_string(DbBackend::Sqlite, "SELECT COUNT(*) AS n FROM notes");
+    let row = holder.query_one_raw(count).await.unwrap().unwrap();
+    assert_eq!(row.try_get::<i64>("", "n").unwrap(), 2);
 }

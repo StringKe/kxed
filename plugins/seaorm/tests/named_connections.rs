@@ -1,11 +1,15 @@
-//! `database.connections.<name>`：随 plugin 建池与关池，`ctx.db_of(name)` 取用，两库互不可见；
+//! `database.connections.<name>`：随 plugin 建池与关池，`ctx.db_of(name)` 取用，两库互不可见；环境变量覆盖文件值；
 //! 配错时 `config check` 与启动给出同一结论且不带连接串，任一具名连接建不起来时启动失败并关掉已建的池。
 #![cfg(feature = "sqlite")]
 
 use kxed_core::plugin::{Plugin, PluginError, PluginManager, PluginPhase, ProcessLocalProbe};
-use kxed_core::{AppCtx, ConfigLoader, ConfigRepository, StatusCode};
+use kxed_core::{AppCtx, ConfigLoader, ConfigRepository, ExposeSecret, StatusCode};
 use kxed_plugin_seaorm::sea_orm::{ConnectionTrait, DbBackend, Statement};
-use kxed_plugin_seaorm::{AppCtxDatabase, SeaOrmPlugin, DATABASE_CONNECTION_UNKNOWN};
+use kxed_plugin_seaorm::{
+    AppCtxDatabase, DatabaseConfig, SeaOrmPlugin, DATABASE_CONNECTION_UNKNOWN,
+};
+use std::path::Path;
+use std::process::Command;
 
 fn repository(analytics: &str) -> ConfigRepository {
     ConfigLoader::testing()
@@ -104,4 +108,76 @@ async fn a_named_connection_that_cannot_connect_fails_startup() {
     let started = error.to_string();
     assert!(started.contains("named database `analytics`"), "{started}");
     assert!(!started.contains("rollback also failed"), "{started}");
+}
+
+const CHILD_ROOT: &str = "KXED_SEAORM_NAMED_PRECEDENCE_CHILD_ROOT";
+const ANALYTICS_URL: &str = "KXED__DATABASE__CONNECTIONS__ANALYTICS__URL";
+
+/// 子进程里加载：环境变量覆盖文件里同名连接的 url，文件里的其余键照常生效，建池落在环境变量指向的库上。
+async fn load_with_environment(root: &Path) {
+    let repository = ConfigLoader::new()
+        .root(root)
+        .config_dir(root.join("config"))
+        .read_dotenv(false)
+        .load()
+        .unwrap();
+    let config = repository.config::<DatabaseConfig>().unwrap();
+    let analytics = &config.connections["analytics"];
+    let expected = std::env::var(ANALYTICS_URL).unwrap();
+    assert_eq!(analytics.url.expose_secret(), expected);
+    assert_eq!(
+        analytics.max_connections,
+        Some(2),
+        "the file keys still apply"
+    );
+    let shown = format!("{:?}", analytics.url);
+    assert!(!shown.contains("from-env"), "{shown}");
+
+    let mut manager = boot(repository).await.unwrap();
+    let ctx = AppCtx::new(manager.app_state());
+    let analytics = ctx.db_of("analytics").unwrap();
+    analytics
+        .execute_unprepared("CREATE TABLE visits (path TEXT NOT NULL)")
+        .await
+        .unwrap();
+    manager.shutdown().await.unwrap();
+    assert!(root.join("from-env.sqlite").exists());
+    assert!(!root.join("from-file.sqlite").exists());
+}
+
+#[tokio::test]
+async fn the_environment_overrides_a_named_connection_from_the_file() {
+    if let Some(root) = std::env::var_os(CHILD_ROOT) {
+        return load_with_environment(Path::new(&root)).await;
+    }
+    let check = kxed_core::section_checks()
+        .into_iter()
+        .find(|check| check.namespace == "database")
+        .expect("the database section is registered");
+    assert!(
+        check.secret_keys.contains(&"connections"),
+        "config show hides every named connection"
+    );
+
+    let root = tempfile::tempdir().unwrap();
+    let url = |name: &str| format!("sqlite://{}?mode=rwc", root.path().join(name).display());
+    let config = root.path().join("config");
+    std::fs::create_dir(&config).unwrap();
+    let file = format!(
+        "url = \"sqlite::memory:\"\n\n[connections.analytics]\nurl = \"{}\"\nmax_connections = 2\n",
+        url("from-file.sqlite")
+    );
+    std::fs::write(config.join("database.toml"), file).unwrap();
+    let status = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "the_environment_overrides_a_named_connection_from_the_file",
+            "--exact",
+            "--nocapture",
+        ])
+        .env(CHILD_ROOT, root.path())
+        .env(ANALYTICS_URL, url("from-env.sqlite"))
+        .env_remove("KXED_ENV")
+        .status()
+        .unwrap();
+    assert!(status.success());
 }
