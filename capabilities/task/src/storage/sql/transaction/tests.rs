@@ -189,28 +189,9 @@ async fn database_releases_idle_transaction_locks_without_client_cleanup() {
     )
     .await
     .unwrap();
-    let id = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
-    store
-        .admit(TaskAdmission {
-            id,
-            task_type: StoredTaskType {
-                kind: 100,
-                name: "idle_transaction_test".into(),
-                version: 1,
-            },
-            input: Bytes::from_static(b"original"),
-            due_unix_millis: 0,
-            scheduled: false,
-            idempotency: None,
-            fingerprint: *blake3::hash(b"original").as_bytes(),
-            actor: Actor::system(),
-            priority: crate::TaskPriority::Normal,
-            trace: None,
-            exclusive: None,
-            unique: None,
-        })
-        .await
-        .unwrap();
+    let original = admission(b"original");
+    let id = original.id;
+    store.admit(original).await.unwrap();
     let transaction = store.begin_transaction().await.unwrap();
     let statement = Query::update()
         .table(super::super::TABLE)
