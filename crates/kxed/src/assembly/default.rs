@@ -124,6 +124,8 @@ impl DefaultAssembly {
             provide(plugins)?;
         }
         #[cfg(feature = "openapi")]
+        let documented = !app.router.api_docs.is_empty();
+        #[cfg(feature = "openapi")]
         plugins
             .provide(std::mem::take(&mut app.router.api_docs))
             .map(drop)?;
@@ -163,6 +165,12 @@ impl DefaultAssembly {
         plugins.register_all_after(custom, framework_plugins)?;
 
         let mailbox_after = plugins.registered_ids()?;
+        #[cfg(feature = "openapi")]
+        if documented
+            && !mailbox_after.contains(&PluginId::of::<crate::plugins::openapi::OpenApiPlugin>())
+        {
+            tracing::warn!("routes are registered with Router::api but OpenApiPlugin is not registered, so no OpenAPI document is served; add .plugin(OpenApiPlugin::new()) or register the routes with Router::route");
+        }
         plugins.register(MailboxPlugin::new(mailbox_after))?;
         let transport_after = plugins.registered_ids()?;
         let security_registered = super::transport::security_registered(&transport_after);

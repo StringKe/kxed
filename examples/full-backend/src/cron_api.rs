@@ -1,6 +1,7 @@
 //! Cron 控制面的 HTTP 表面。schedule id 由内容派生，因此同一份计划在任意进程上
 //! 创建都得到同一个 id；取消也可以由非创建者发起。
 
+use kxed::plugins::openapi::utoipa;
 use kxed::prelude::*;
 use kxed::task::{CronCancelOutcome, CronScheduleId};
 

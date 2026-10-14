@@ -1,9 +1,8 @@
 use super::run;
-use crate::openapi::{ApiDoc, PATH};
+use crate::openapi::PATH;
 use kxed::axum::http::Method;
 use kxed::serde_json::Value;
 use std::collections::BTreeSet;
-use utoipa::OpenApi;
 
 const DOCUMENTED: [(&str, &str); 20] = [
     ("/", "get"),
@@ -38,9 +37,15 @@ fn the_openapi_document_is_served_anonymously_and_covers_every_http_route() {
             "handler rustdoc leaked into the document"
         );
         let served: Value = response.json();
+        assert_eq!(served["info"]["title"], "kxed full backend");
         assert_eq!(
-            served,
-            kxed::serde_json::to_value(ApiDoc::openapi()).unwrap()
+            served["security"],
+            kxed::serde_json::json!([{ "operator_jwt": [] }])
+        );
+        let tags = served["tags"].as_array().unwrap();
+        assert!(
+            tags.iter().any(|tag| tag["name"] == "residents"),
+            "{tags:?}"
         );
 
         let operations: BTreeSet<(String, String)> = served["paths"]

@@ -4,6 +4,7 @@
 mod ledger;
 
 use super::{ServerMessage, ServerMessageType};
+use kxed::plugins::openapi::utoipa;
 use kxed::prelude::*;
 use kxed::resident::ResidentRef;
 use kxed::task::{RetryPolicy, TaskAffinity};

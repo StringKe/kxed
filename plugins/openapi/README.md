@@ -5,10 +5,9 @@
 ```toml
 [dependencies]
 kxed = { git = "https://github.com/StringKE/kxed.git", features = ["openapi"] }
-utoipa = "6"
 ```
 
-kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。`#[utoipa::path]` 与 `#[derive(ToSchema)]` 展开的代码引用 `utoipa`，应用要直接依赖它，大版本与 kxed 一致。
+kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 README 快速开始](../../README.md#快速开始)。应用不必直接依赖 `utoipa`：`#[utoipa::path]`、`#[derive(utoipa::ToSchema)]` 与 `#[derive(utoipa::OpenApi)]` 展开的代码只引用 `utoipa::` 路径，所在模块写一行 `use kxed::plugins::openapi::utoipa;` 即可。
 
 ## 用法
 
@@ -16,10 +15,10 @@ handler 上写 `#[utoipa::path]`，路径与方法只写在这里；路由表用
 
 <!-- 不编译：写的是 facade 路径，plugin crate 不依赖 facade；同一用法由 crates/kxed/tests/integration/openapi_routes.rs 编译 -->
 ```rust,ignore
-use kxed::plugins::openapi::{routes, OpenApiPlugin};
+use kxed::plugins::openapi::{routes, utoipa, OpenApiPlugin};
 use kxed::prelude::*;
 
-#[derive(serde::Serialize, utoipa::ToSchema)]
+#[derive(Serialize, utoipa::ToSchema)]
 struct Note {
     id: u64,
     title: String,
@@ -49,16 +48,16 @@ App::new()
 | `CursorQuery` | `params(CursorQuery)` | 查询参数 `after`（上一页的 `meta.next_cursor`）与 `limit` |
 | `AppErr` | `body = AppErr` | `#/components/schemas/AppErr`：`error`、`message`、`fields` 与 `violations`；没有 code、detail 与字段错误的响应是纯文本 message |
 
-`routes!` 收集同一路径上的 handler，例如 `routes!(show, update, destroy)`；不同路径分开写，一次 `routes!` 里的 handler 会挂到其中每条路径上。安全方案、标签与不经 `Router::api` 的路径写在 `#[derive(utoipa::OpenApi)]` 的文档里，用 `OpenApiPlugin::new().with_document(ApiDoc::openapi())` 并入，`info` 仍取配置。
+`routes!` 收集同一路径上的 handler，例如 `routes!(show, update, destroy)`，不同路径分开写：`router.api(routes!(index, show))` 里两个 handler 的路径不同时启动报错，因为 utoipa-axum 把一次 `routes!` 的 handler 合成同一个方法路由。单条路由要加中间件时把它放进 `router.group(..)`，`layer` 写在组上。安全方案、标签与不经 `Router::api` 的路径写在 `#[derive(utoipa::OpenApi)]` 的文档里，用 `OpenApiPlugin::new().with_document(ApiDoc::openapi())` 并入，`info` 仍取配置。写了 `router.api` 却没注册 `OpenApiPlugin` 时，启动写一条 warn，路由照常响应，只是不生成文档。
 
-WebSocket、业务 TCP 与 UDP 不在 OpenAPI 描述范围内。参考页从 `https://cdn.jsdelivr.net` 加载 Scalar，页面响应自带 CSP，SecurityPlugin 只给没有 CSP 的响应补默认值；不能访问外网的部署不设 `openapi.docs_path`，用自己的工具读 `openapi.path`。文档在 start 时生成一次。`auth.default_policy` 缺省要求身份，文档要公开时把 `openapi.path` 与参考页路径写进 `auth.anonymous_paths`，注册了 `AuthorizationPlugin` 时同样写进 `authorization.public_paths`。
+WebSocket、业务 TCP 与 UDP 不在 OpenAPI 描述范围内。参考页使用仓库内 vendor 的 Scalar 构建，版本与校验值见 [assets/vendor/README.md](assets/vendor/README.md)，脚本与初始化都同源提供，不访问外网；页面响应自带只放行 `script-src 'self'` 的 CSP，SecurityPlugin 只给没有 CSP 的响应补默认值。文档在 start 时生成一次。`auth.default_policy` 缺省要求身份，文档要公开时把 `openapi.path` 与参考页路径写进 `auth.anonymous_paths`，注册了 `AuthorizationPlugin` 时同样写进 `authorization.public_paths`。
 
 ## Config
 
 | key | default | contract |
 | --- | --- | --- |
 | `openapi.path` | `/openapi.json` | 以 `/` 开头、不以 `/` 结尾，只含字母、数字与 `/._~-`；不能是 `/healthz`、`/readyz`、`/metrics` |
-| `openapi.docs_path` | 不设 | 设了才挂 API 参考页，另占 `<docs_path>/init.js`；写法要求同 `path`，且不能等于 `path` |
+| `openapi.docs_path` | 不设 | 设了才挂 API 参考页，另占 `<docs_path>/init.js` 与 `<docs_path>/scalar.js`；写法要求同 `path`，且不能等于 `path` |
 | `openapi.title` | `API` | 文档 `info.title`，不能为空 |
 | `openapi.version` | `1.0.0` | 文档 `info.version`，是接口版本，不能为空 |
 

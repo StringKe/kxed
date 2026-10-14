@@ -6,7 +6,7 @@ use kxed_core::testing::PluginHarness;
 use kxed_core::{ConfigLoader, ProcessTopology};
 use kxed_plugin_openapi::OpenApiPlugin;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use tokio::sync::Notify;
 
 type Seen = Arc<Mutex<Vec<&'static str>>>;
 
@@ -14,6 +14,7 @@ type Seen = Arc<Mutex<Vec<&'static str>>>;
 struct Later {
     seen: Seen,
     outcome: Outcome,
+    entered: Arc<Notify>,
 }
 
 #[derive(Clone, Copy)]
@@ -33,7 +34,10 @@ impl Plugin for Later {
         match self.outcome {
             Outcome::Succeed => Ok(()),
             Outcome::Fail => Err(PluginError::message("later startup failed")),
-            Outcome::Hang => std::future::pending().await,
+            Outcome::Hang => {
+                self.entered.notify_one();
+                std::future::pending().await
+            }
         }
     }
 
@@ -53,6 +57,7 @@ fn later(outcome: Outcome) -> (Seen, Later) {
     let plugin = Later {
         seen: seen.clone(),
         outcome,
+        entered: Arc::new(Notify::new()),
     };
     (seen, plugin)
 }
@@ -93,6 +98,7 @@ async fn a_later_start_failure_rolls_back_the_started_plugin() {
 #[tokio::test]
 async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
     let (seen, plugin) = later(Outcome::Hang);
+    let entered = plugin.entered.clone();
     let mut manager = PluginManager::new();
     let config = ConfigLoader::testing().load().unwrap();
     manager.provide_framework_state(config).unwrap();
@@ -101,9 +107,22 @@ async fn a_cancelled_boot_rolls_back_through_the_shared_exit_path() {
         .unwrap();
     manager.register(OpenApiPlugin::new()).unwrap();
     manager.register(plugin).unwrap();
-    let boot = tokio::time::timeout(Duration::from_millis(200), manager.boot()).await;
-    assert!(boot.is_err(), "the hanging plugin never finishes start");
+    {
+        // OpenApiPlugin 已启动、后一个 plugin 挂在 start 里时丢弃 boot，等同进程在启动中途被取消。
+        let mut boot = Box::pin(manager.boot());
+        tokio::select! {
+            _ = &mut boot => panic!("the hanging plugin never finishes start"),
+            () = entered.notified() => {}
+        }
+    }
     manager.shutdown().await.unwrap();
     assert_eq!(manager.lifecycle().phase(), LifecyclePhase::Stopped);
-    assert_eq!(seen.lock().unwrap()[0], "start");
+    assert!(!manager.readiness().is_ready());
+    let statuses = manager.readiness().statuses();
+    let openapi = statuses
+        .iter()
+        .find(|status| status.plugin.ends_with("OpenApiPlugin"))
+        .expect("OpenApiPlugin has a health entry");
+    assert!(!openapi.ready && openapi.failure_count == 0, "{openapi:?}");
+    assert_eq!(*seen.lock().unwrap(), ["start", "begin_drain", "drain"]);
 }

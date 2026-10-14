@@ -14,13 +14,13 @@
 - `ConfigRepository`、Auth（HS256 JWT）、Security、Session、Cache、SeaORM 和 Redis plugin
 - `PageQuery` 与 `Collection` 的分页列表，`Policy` 与 `ctx.authorize`、`ctx.can` 的对象级授权
 - `HttpClientPlugin` 与 `ctx.http()` 的出站 HTTP，测试用 `HttpFake` 替换上游
-- 由 handler 注解生成的 `/openapi.json`
+- `router.api(routes!(..))` 一处登记路由与 OpenAPI 文档，`OpenApiPlugin` 生成 `/openapi.json`
 - 应用指标追加到核心 `/metrics`
 - `TestApp` 加 `TestResponse` 断言的测试写法（`src/tests/`）
 
 不在这个 binary 里的能力各有可运行的出处：自定义运维命令见 [运维命令教程](../../docs/guide/09-commands.md) 与 [mailer 示例](../mailer/README.md)，Result dispatch 见 [result-dispatch 示例](../result-dispatch/README.md)，站内信与在线通知见 [通知教程](../../docs/guide/17-notifications.md)，全文检索见 [Search 教程](../../docs/guide/12-search.md) 与 [search 示例](../search/README.md)，SSE、上传、静态文件、多语言文案与模板见 [http-features 示例](../http-features/README.md)，加密签名、对象存储与按账户限流见 [认证教程](../../docs/guide/13-auth.md#加密与签名)、[HTTP 扩展教程](../../docs/guide/14-http-extras.md) 与 [plugin-stack 示例](../plugin-stack/README.md)，带租户的 CRUD 见 [关系数据库教程](../../docs/guide/16-database.md) 与 [fly-tenant 示例](../fly-tenant/README.md)。
 
-这个普通示例除生成 OpenAPI 文档的 `utoipa` 外只依赖便利 facade crate `kxed`；tokio、axum、serde、tracing、metrics 与 `kxed::task::{TaskAffinity, RetryPolicy}` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
+这个普通示例只依赖便利 facade crate `kxed`；tokio、axum、serde、tracing、metrics、utoipa 与 `kxed::task::{TaskAffinity, RetryPolicy}` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
 
 ## 配置
 
@@ -121,7 +121,7 @@ Task 提交错误按类别映射：参数或触发器非法 400，超出声明�
 
 HTTP handler 把 `Reject` 转成 `AppErr`，因此过载、关闭、无路由和 payload 超限使用框架定义的 503、404 或 413，而不是返回伪成功的 200 文本。
 
-`/plugins` 读写 session 计数、做一次 cache 写读并 ping 数据库，返回 `{"visits":N,"backend":"process_local"|"shared","cache":"ready","database":"ready","redis":"ready"|"not_configured"}`：`backend` 是 cache 的实际后端，`redis` 表示是否配置了 `redis.url`。`/openapi.json` 是 `utoipa` 从 handler 注解生成的 OpenAPI 文档，经 `App::axum_router` 挂载；WebSocket、业务 TCP 与 UDP 不在其中。数据库 ping 失败、session backend 故障或超时返回带 `Retry-After: 1` 的 503，与 Task 接口的暂时不可用同口径；session 记录编解码失败与缓存自检失败返回 500。
+`/plugins` 读写 session 计数、做一次 cache 写读并 ping 数据库，返回 `{"visits":N,"backend":"process_local"|"shared","cache":"ready","database":"ready","redis":"ready"|"not_configured"}`：`backend` 是 cache 的实际后端，`redis` 表示是否配置了 `redis.url`。`/openapi.json` 由 `OpenApiPlugin` 从 handler 上的 `#[utoipa::path]` 生成：HTTP 路由都用 `router.api(routes!(..))` 登记，路径与方法只写在注解里，路由表与文档不会各自漏项；`src/openapi.rs` 的 `ApiDoc` 只补 bearer 安全方案与标签说明，标题取 `config/openapi.toml`。WebSocket、业务 TCP 与 UDP 不在其中。数据库 ping 失败、session backend 故障或超时返回带 `Retry-After: 1` 的 503，与 Task 接口的暂时不可用同口径；session 记录编解码失败与缓存自检失败返回 500。
 
 业务 TCP 与 UDP 各注册一个名为 `main` 的监听（`App::tcp("main", ..)`、`App::udp("main", ..)`）。业务 TCP 默认监听 `127.0.0.1:9443`。每帧为 `u32le length + payload`，第一帧 payload 是与 HTTP 相同的 JWT，验过签名、`iss`、`aud` 与 `exp` 后连接 bind 到 uid `tcp:<sub>`，不加入任何 topic，后续帧原样 echo；验不过的连接照常 echo，但不 bind。业务 UDP 默认监听 `127.0.0.1:9444`，数据报 payload 是 JWT；验过后 handler 把来源地址绑定到 uid `udp:<sub>` 再原样 reply，因此 `/push/udp%3A<sub>` 能写回该活动 UDP mapping；验不过的数据报只在 3 倍回复预算内 reply，不 bind。
 

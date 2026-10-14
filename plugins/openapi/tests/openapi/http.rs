@@ -90,14 +90,27 @@ async fn the_reference_page_loads_its_own_script_under_its_own_policy() {
     let (status, headers, page) = fetch(&http, "/api/docs").await;
     assert_eq!(status, StatusCode::OK);
     let policy = headers[CONTENT_SECURITY_POLICY].to_str().unwrap();
-    assert!(
-        !policy.contains("script-src 'self' 'unsafe-inline'"),
-        "{policy}"
-    );
-    assert!(page.contains("src=\"/api/docs/init.js\""), "{page}");
+    assert!(policy.contains("script-src 'self';"), "{policy}");
+    assert!(!policy.contains("https://"), "{policy}");
+    let sources: Vec<&str> = page
+        .split("src=\"")
+        .skip(1)
+        .map(|rest| &rest[..rest.find('"').unwrap()])
+        .collect();
+    assert_eq!(sources.len(), 2, "{page}");
+    assert!(sources[0].starts_with("/api/docs/scalar.js?v="), "{page}");
+    assert_eq!(sources[1], "/api/docs/init.js");
+    let (status, headers, scalar) = fetch(&http, "/api/docs/scalar.js").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(headers[CONTENT_TYPE]
+        .to_str()
+        .unwrap()
+        .starts_with("text/javascript"));
+    assert!(scalar.contains("createApiReference"));
     let (status, _, script) = fetch(&http, "/api/docs/init.js").await;
     assert_eq!(status, StatusCode::OK);
     assert!(script.contains("\"/api/openapi.json\""), "{script}");
+    assert!(script.contains("withDefaultFonts: false"), "{script}");
     let (status, _, document) = fetch(&http, "/api/openapi.json").await;
     assert_eq!(status, StatusCode::OK);
     let document: Value = serde_json::from_str(&document).unwrap();

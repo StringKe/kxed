@@ -38,8 +38,8 @@ pub mod __private {
     pub use utoipa_axum;
 }
 
-/// 收集同一路径上写了 `#[utoipa::path]` 的 handler：`routes!(list, create)`。不同路径分开写，
-/// 一次 `routes!` 里的 handler 会挂到其中每条路径上。应用不必自己依赖 `axum` 与 `utoipa-axum`。
+/// 收集同一路径上写了 `#[utoipa::path]` 的 handler：`routes!(list, create)`。handler 合成同一个方法路由，
+/// 所以不同路径分开写，`Router::api` 收到多条路径时报启动错误。应用不必自己依赖 `axum` 与 `utoipa-axum`。
 #[macro_export]
 macro_rules! routes {
     ($($handler:tt)*) => {{

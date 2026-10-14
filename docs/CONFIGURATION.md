@@ -579,7 +579,7 @@ OpenAPI 文档（facade feature `openapi`），namespace `openapi`，由 `OpenAp
 | Config key | 默认值或合同 |
 |---|---|
 | `openapi.path` | `/openapi.json`；以 `/` 开头、不以 `/` 结尾，只含字母、数字与 `/._~-`，不能是保留路径；错误在预检与 start 报同一条 |
-| `openapi.docs_path` | 不设时不挂 API 参考页；设了另占 `<docs_path>/init.js`，写法要求同 `path` 且不能等于它 |
+| `openapi.docs_path` | 不设时不挂 API 参考页；设了另占 `<docs_path>/init.js` 与 `<docs_path>/scalar.js`，写法要求同 `path` 且不能等于它 |
 | `openapi.title` | `API`；文档 `info.title`，不能为空 |
 | `openapi.version` | `1.0.0`；文档 `info.version`，是接口版本，不能为空 |
 

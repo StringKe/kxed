@@ -45,6 +45,7 @@
 | 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](../AUTH.md) |
 | 按具体对象授权，例如只有作者能改文章 | [认证的对象级授权](13-auth.md#对象级授权)，结论与状态码见 [认证合同的对象级授权](../AUTH.md#对象级授权)；可运行的版本是 full-backend 的 `GET /reports/{id}` |
 | 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [HTTP 扩展的调用第三方 HTTP API](14-http-extras.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
+| 给 HTTP 接口生成 OpenAPI 文档与 API 参考页，路由与文档只维护一份 | [HTTP 路由的列表分页](02-http.md#列表分页) 末段与 [openapi README](../../plugins/openapi/README.md)；可运行的版本是 full-backend 的 `/openapi.json` |
 | 接收 Stripe、GitHub、Standard Webhooks 等第三方的 webhook 回调并验签 | [认证的接收 webhook](13-auth.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
 | 多个租户共用一张表，按登录身份的租户隔离读写 | [关系数据库的按租户隔离数据](16-database.md#按租户隔离数据) 与 [SeaORM plugin 的多租户作用域](../../plugins/seaorm/README.md#多租户作用域) |
 | 两个人同时编辑同一条记录时后提交的不覆盖先提交的，连第二个数据库，死锁与序列化冲突时自动重放整个事务 | [关系数据库的事务、第二个数据库与乐观锁](16-database.md#事务第二个数据库与乐观锁) |

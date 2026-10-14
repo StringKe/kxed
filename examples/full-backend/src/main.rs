@@ -14,6 +14,7 @@ mod tests;
 
 use kxed::http::extract::IdempotencyKeyHeader;
 use kxed::net::{Tcp, TcpService, Udp, UdpService};
+use kxed::plugins::openapi::{routes, utoipa};
 use kxed::prelude::*;
 use kxed::tracing;
 
@@ -64,29 +65,26 @@ fn build_app(loader: ConfigLoader) -> kxed::Result<App> {
         .version(env!("CARGO_PKG_VERSION"))
         .config(access::require_auth(loader)?)
         .routes(|router| {
-            router.route("/", get(index)).group("", |operator| {
+            router.api(routes!(index)).group("", |operator| {
                 operator
                     .layer(require_role(access::OPERATOR_ROLE))
-                    .route("/audit", post(emit_audit))
-                    .route("/audit/{action}", get(ledger::audit_deliveries))
-                    .route("/compute", post(compute::compute_report))
-                    .route("/jobs/{uid}", post(jobs::dispatch_report))
-                    .route("/tasks/sleep", post(tasks_api::submit_sleep))
-                    .route(
-                        "/tasks/{id}",
-                        get(tasks_api::task_status).delete(tasks_api::cancel_task),
-                    )
-                    .route("/tasks/{id}/result", get(tasks_api::task_result))
-                    .route("/cron/tick", post(cron_api::create_tick_schedule))
-                    .route("/cron/{id}", delete(cron_api::cancel_schedule))
-                    .route("/cron/{id}/runs", get(ledger::cron_runs))
-                    .route("/rooms/{room}", get(rooms::snapshot))
-                    .route("/rooms/{room}/score", post(rooms::score))
-                    .route("/push/{uid}", post(push_to_user))
-                    .route("/broadcast/{topic}", post(broadcast_to_topic));
+                    .api(routes!(emit_audit))
+                    .api(routes!(ledger::audit_deliveries))
+                    .api(routes!(compute::compute_report))
+                    .api(routes!(jobs::dispatch_report))
+                    .api(routes!(tasks_api::submit_sleep))
+                    .api(routes!(tasks_api::task_status, tasks_api::cancel_task))
+                    .api(routes!(tasks_api::task_result))
+                    .api(routes!(cron_api::create_tick_schedule))
+                    .api(routes!(cron_api::cancel_schedule))
+                    .api(routes!(ledger::cron_runs))
+                    .api(routes!(rooms::snapshot))
+                    .api(routes!(rooms::score))
+                    .api(routes!(push_to_user))
+                    .api(routes!(broadcast_to_topic));
             });
         })
-        .axum_router(openapi::router())
+        .plugin(openapi::plugin())
         .cron("0/30 * * * * *", jobs::CronHeartbeat)
         .ws("/ws", websocket)
         .tcp("main", TcpService::new(tcp))

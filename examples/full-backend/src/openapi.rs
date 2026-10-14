@@ -1,43 +1,30 @@
-//! `/openapi.json` 由 handler 上的 `#[utoipa::path]` 生成，经 `App::axum_router` 挂载；WebSocket、业务 TCP 与 UDP 不属于 OpenAPI 描述范围。
+//! 路由经 `router.api(routes!(..))` 登记，`OpenApiPlugin` 由 handler 上的 `#[utoipa::path]` 生成 `/openapi.json`，标题取 `config/openapi.toml`；
+//! 这里只补 bearer 安全方案、全局安全要求与标签说明。WebSocket、业务 TCP 与 UDP 不属于 OpenAPI 描述范围。
 
-use kxed::axum::routing::get;
-use kxed::axum::Router;
-use kxed::prelude::Json;
-use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
-use utoipa::{Modify, OpenApi};
+use kxed::plugins::openapi::utoipa::openapi::security::{
+    HttpAuthScheme, HttpBuilder, SecurityScheme,
+};
+use kxed::plugins::openapi::utoipa::{self, Modify, OpenApi};
+use kxed::plugins::openapi::OpenApiPlugin;
 
 pub(super) const PATH: &str = "/openapi.json";
 const BEARER: &str = "operator_jwt";
 
 #[derive(OpenApi)]
 #[openapi(
-    info(title = "kxed full backend", description = "HTTP surface of the kxed full-backend example"),
-    paths(
-        super::index,
-        super::emit_audit,
-        super::ledger::audit_deliveries,
-        super::push_to_user,
-        super::broadcast_to_topic,
-        super::compute::compute_report,
-        super::jobs::dispatch_report,
-        super::tasks_api::submit_sleep,
-        super::tasks_api::task_status,
-        super::tasks_api::task_result,
-        super::tasks_api::cancel_task,
-        super::cron_api::create_tick_schedule,
-        super::cron_api::cancel_schedule,
-        super::ledger::cron_runs,
-        super::rooms::snapshot,
-        super::rooms::score,
-        super::resources::status,
-        super::reports::list,
-        super::reports::show,
-        super::rates::usd_rate,
-    ),
     modifiers(&OperatorJwt),
     security(("operator_jwt" = [])),
+    tags(
+        (name = "service", description = "Banner and data source status"),
+        (name = "events", description = "Events, push and broadcast"),
+        (name = "tasks", description = "Task submission, status, results and cancellation"),
+        (name = "cron", description = "Cron schedules and their runs"),
+        (name = "residents", description = "Resident room state"),
+        (name = "reports", description = "Paged reports with object-level authorization"),
+        (name = "outbound", description = "Outbound HTTP to a third-party API"),
+    ),
 )]
-pub(super) struct ApiDoc;
+struct ApiDoc;
 
 struct OperatorJwt;
 
@@ -55,7 +42,6 @@ impl Modify for OperatorJwt {
     }
 }
 
-pub(super) fn router() -> Router {
-    let document = ApiDoc::openapi();
-    Router::new().route(PATH, get(move || async move { Json(document) }))
+pub(super) fn plugin() -> OpenApiPlugin {
+    OpenApiPlugin::new().with_document(ApiDoc::openapi())
 }

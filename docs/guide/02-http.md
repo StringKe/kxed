@@ -311,6 +311,8 @@ async fn place_order(
 
 响应是 `{data, meta, links}`，翻页链接保留请求里的其余查询参数。大表或无限滚动用 `CursorQuery`（`?after=<游标>&limit=20`）与 `Collection::cursored`。字段与游标格式见 [SPEC 能力边界的 JSON 列表分页](../SPEC.md#11-能力边界)；查库取一页见 [关系数据库](16-database.md#增删改查与分页) 的 `index`，以 `.paginate_json(&*db, &page)` 收尾，先数总数再取本页；数据不在 SQL 里时手写 `Collection::paged`，见 [full-backend](../../examples/full-backend/README.md#分页列表对象级授权与出站-http) 的 `GET /reports`。
 
+要给接口生成 OpenAPI 文档时，打开 `openapi` feature，在 handler 上写 `#[utoipa::path]`，路由改用 `router.api(routes!(..))` 登记：路径与方法只写在注解里，一条登记同时挂路由、进文档。`PageQuery`、`Collection<T>` 与 `AppErr` 自带 schema，注册 `OpenApiPlugin` 后文档在 `/openapi.json`。写法见 [openapi README](../../plugins/openapi/README.md)，可运行的版本是 full-backend 的全部 HTTP 路由。
+
 ## 自动化测试
 
 上面的 curl 是手工验证。自动化测试用 `kxed::testing::TestApp` 在回环临时端口上启动整个 `App`，它在 kxed 的 `testing` feature 里，只给测试打开。

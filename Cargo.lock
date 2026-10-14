@@ -2932,7 +2932,6 @@ name = "kxed-example-full-backend"
 version = "0.1.0"
 dependencies = [
  "kxed",
- "utoipa",
 ]
 
 [[package]]

@@ -1,4 +1,5 @@
 use kxed::http::extract::IdempotencyKeyHeader;
+use kxed::plugins::openapi::utoipa;
 use kxed::prelude::*;
 use kxed::task::{CancelOutcome, TaskId, TaskOutcome};
 use std::time::Duration;

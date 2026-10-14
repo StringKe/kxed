@@ -1,6 +1,7 @@
 //! 出站 HTTP：`ctx.http()?` 调第三方汇率 API，上游失败按分类转成 503、504 或 502；测试用 `HttpFake` 替换上游。
 
 use kxed::plugins::http_client::HttpClientPlugin;
+use kxed::plugins::openapi::{routes, utoipa};
 use kxed::prelude::*;
 use std::time::Duration;
 
@@ -15,7 +16,7 @@ pub(super) struct Rate {
 
 pub(super) fn install(app: App) -> App {
     app.routes(|router| {
-        router.route("/rates/usd", get(usd_rate));
+        router.api(routes!(usd_rate));
     })
     .plugin(HttpClientPlugin::new())
 }

@@ -1,5 +1,6 @@
 use super::{AuditEvent, ClientMessage, ServerMessage, ServerMessageType};
 use kxed::http::extract::IdempotencyKeyHeader;
+use kxed::plugins::openapi::utoipa;
 use kxed::prelude::*;
 use std::time::{Duration, SystemTime};
 

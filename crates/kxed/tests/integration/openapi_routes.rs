@@ -1,9 +1,24 @@
-//! `Router::api` 一条登记同时挂路由与进文档：组前缀进文档路径，写错的路径成为启动错误且不进文档。
+//! `Router::api` 一条登记同时挂路由与进文档：组前缀进文档路径，组 layer 照常作用，写错的路径与跨路径的 `routes!` 成为启动错误且不进文档。
+//! schema derive 只经 `kxed::plugins::openapi::utoipa` 引入，应用不直接依赖 utoipa。
 
+use kxed::axum::extract::Request;
+use kxed::axum::middleware::{from_fn, Next};
+use kxed::axum::response::Response;
 use kxed::plugins::openapi::{routes, utoipa, OpenApiPlugin};
 use kxed::prelude::*;
 use kxed::testing::TestApp;
-use serde_json::Value;
+use serde_json::{json, Value};
+
+#[derive(Serialize, utoipa::ToSchema)]
+struct Note {
+    id: i64,
+    title: String,
+}
+
+#[derive(Deserialize, utoipa::ToSchema)]
+struct NoteTitle {
+    title: String,
+}
 
 #[utoipa::path(get, path = "/notes", params(PageQuery), responses(
     (status = 200, body = Collection<String>),
@@ -18,9 +33,38 @@ async fn create() -> StatusCode {
     StatusCode::CREATED
 }
 
+#[utoipa::path(
+    put, path = "/notes/{id}", request_body = NoteTitle,
+    params(("id" = i64, Path, description = "Note id")),
+    responses((status = 200, body = Note), (status = 422, body = AppErr)),
+)]
+async fn rename(
+    _ctx: AppCtx,
+    Path(id): Path<i64>,
+    Json(input): Json<NoteTitle>,
+) -> Result<Json<Note>, AppErr> {
+    Ok(Json(Note {
+        id,
+        title: input.title,
+    }))
+}
+
+#[utoipa::path(delete, path = "/notes/{id}", responses((status = 204, description = "Deleted")))]
+async fn destroy() -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
 #[utoipa::path(get, path = "metrics", responses((status = 200, description = "Never mounted")))]
 async fn misspelled() -> &'static str {
     "never mounted"
+}
+
+async fn staff_only(request: Request, next: Next) -> Result<Response, AppErr> {
+    if request.headers().contains_key("x-staff") {
+        Ok(next.run(request).await)
+    } else {
+        Err(AppErr::forbidden())
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -49,6 +93,54 @@ async fn grouped_api_routes_serve_and_appear_with_their_prefix() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_handler_with_app_ctx_path_and_json_body_serves_and_documents_its_request_body() {
+    let app = App::new()
+        .routes(|router| {
+            router.api(routes!(rename));
+        })
+        .plugin(OpenApiPlugin::new());
+    let app = TestApp::start(app).await.unwrap();
+    app.put_json("/notes/7", &json!({"title": "renamed"}))
+        .await
+        .assert_status(200)
+        .assert_json(json!({"id": 7, "title": "renamed"}));
+    let document: Value = app.get("/openapi.json").await.assert_status(200).json();
+    let operation = &document["paths"]["/notes/{id}"]["put"];
+    let body = &operation["requestBody"]["content"]["application/json"]["schema"]["$ref"];
+    assert_eq!(body, "#/components/schemas/NoteTitle", "{operation}");
+    assert_eq!(operation["parameters"][0]["in"], "path", "{operation}");
+    let schemas = &document["components"]["schemas"];
+    assert!(
+        schemas["NoteTitle"]["properties"]["title"].is_object(),
+        "{schemas}"
+    );
+    app.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_group_layer_guards_api_routes_that_stay_in_the_document() {
+    let app = App::new()
+        .routes(|router| {
+            router.group("/staff", |staff| {
+                staff.layer(from_fn(staff_only)).api(routes!(destroy));
+            });
+        })
+        .plugin(OpenApiPlugin::new());
+    let app = TestApp::start(app).await.unwrap();
+    app.delete("/staff/notes/7").await.assert_status(403);
+    app.delete("/staff/notes/7")
+        .header("x-staff", "1")
+        .await
+        .assert_status(204);
+    let document: Value = app.get("/openapi.json").await.assert_status(200).json();
+    assert!(
+        document["paths"]["/staff/notes/{id}"]["delete"].is_object(),
+        "{document}"
+    );
+    app.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_path_without_a_leading_slash_fails_startup() {
     let app = App::new()
         .routes(|router| {
@@ -57,4 +149,18 @@ async fn a_path_without_a_leading_slash_fails_startup() {
         .plugin(OpenApiPlugin::new());
     let error = TestApp::start(app).await.err().expect("startup fails");
     assert!(error.to_string().contains("must start with '/'"), "{error}");
+}
+
+/// 一次 `routes!` 的 handler 合成同一个方法路由，跨路径时挂到每条路径上会多出未文档化的方法，所以整条登记拒绝。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn handlers_of_two_paths_in_one_routes_call_fail_startup() {
+    let app = App::new()
+        .routes(|router| {
+            router.api(routes!(list, destroy));
+        })
+        .plugin(OpenApiPlugin::new());
+    let error = TestApp::start(app).await.err().expect("startup fails");
+    let message = error.to_string();
+    assert!(message.contains("more than one path"), "{message}");
+    assert!(message.contains("/notes, /notes/{id}"), "{message}");
 }

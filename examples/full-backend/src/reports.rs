@@ -2,6 +2,7 @@
 
 use super::access::OPERATOR_ROLE;
 use kxed::identity::Identity;
+use kxed::plugins::openapi::{routes, utoipa};
 use kxed::prelude::*;
 
 static CATALOG: [(u64, &str, &str); 5] = [
@@ -50,9 +51,7 @@ impl Policy<Report> for ReportPolicy {
 
 pub(super) fn install(app: App) -> App {
     app.routes(|router| {
-        router
-            .route("/reports", get(list))
-            .route("/reports/{id}", get(show));
+        router.api(routes!(list)).api(routes!(show));
     })
     .policy::<Report>(ReportPolicy)
 }

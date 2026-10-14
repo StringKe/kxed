@@ -2,6 +2,7 @@
 //! `cargo xtask db-outage` 读它判定数据源中断后每个订阅者至少投递一次、业务写入只有一行、每个 occurrence 只有一个 Task。
 
 use super::AuditEvent;
+use kxed::plugins::openapi::utoipa;
 use kxed::plugins::seaorm::sea_orm::sea_query::{
     ColumnDef, Expr, ExprTrait, InsertStatement, Query, Table, TableCreateStatement,
 };

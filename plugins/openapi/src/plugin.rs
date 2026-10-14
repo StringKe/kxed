@@ -1,5 +1,5 @@
 use crate::document::{build, RouteDocs};
-use crate::page::{init_script_path, router};
+use crate::page::{init_script_path, router, scalar_script_path};
 use crate::OpenApiConfig;
 use axum::body::Bytes;
 use axum::http::Method;
@@ -44,6 +44,7 @@ impl Plugin for OpenApiPlugin {
         if let Some(docs) = &config.docs_path {
             routes.push(RouteInfo::http([Method::GET], docs.as_str()));
             routes.push(RouteInfo::http([Method::GET], init_script_path(docs)));
+            routes.push(RouteInfo::http([Method::GET], scalar_script_path(docs)));
         }
         Ok(routes)
     }

@@ -1,4 +1,5 @@
 use kxed::plugins::cache::{CacheLocality, CachePlugin, CacheScope};
+use kxed::plugins::openapi::{routes, utoipa};
 use kxed::plugins::redis::{RedisPlugin, RedisPool};
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::plugins::security::SecurityPlugin;
@@ -21,7 +22,7 @@ pub(super) struct ResourceStatus {
 /// RedisPlugin 总是注册：`redis.url` 为空时不提供连接池；Cache、Session 与限流在 external 环境 overlay 里显式写 `backend = "redis"`，其余环境用缺省的进程内实现。
 pub(super) fn install(app: App) -> App {
     app.routes(|router| {
-        router.route("/plugins", get(status));
+        router.api(routes!(status));
     })
     .plugin(RedisPlugin::new())
     .plugin(SeaOrmPlugin::new())
