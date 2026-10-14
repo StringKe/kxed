@@ -3,14 +3,16 @@ use super::failure::{record_error, release};
 use super::finish::persisted;
 use super::ExecutionLease;
 use crate::codec::encode_bounded;
+use crate::durable::followers::{Hook, Successors};
 use crate::entry::{StoredOutcome, StoredResult};
 use crate::metrics::StorageOperation;
 use crate::registry::Registry;
 use crate::runtime::{
     admit_encoded_root, deadline_after, EncodedRoot, InflightGuard, RuntimeShared,
 };
+use crate::storage::StoredTaskType;
 use crate::storage::{StoredTask, TaskLease, TaskStore, TaskStoreError};
-use crate::{TaskFuture, TaskMode, TaskStatus, TaskSubmitError};
+use crate::{TaskFuture, TaskMode, TaskOrigin, TaskStatus, TaskSubmitError};
 use settle::{settle, OwnedEntry};
 use std::sync::Arc;
 use tokio::time::Instant;
@@ -18,6 +20,9 @@ use tracing::Instrument;
 
 mod settle;
 mod unexplained;
+
+/// 钩子载荷里 CBOR 映射与两个字节串的头部开销上限。
+const HOOK_OVERHEAD: usize = 64;
 
 /// 只有本机确认提交了终态才返回 `Settled`；另两种不发完成提示。
 pub(super) enum Ran {
@@ -77,8 +82,13 @@ fn interpret(registry: &Registry, record: &StoredTask) -> Result<Interpreted, Ta
         .cron_target(declaration.kind, &declaration.name, declaration.version)
         .ok_or(TaskStoreError::CorruptRecord)?;
     let envelope = Envelope::decode(&admission.input)?;
+    // failed 钩子的载荷是父记录的输入加上它的失败结果。
+    let input_limit = match envelope.origin {
+        TaskOrigin::Failed(_) => target.max_input_bytes + target.max_result_bytes + HOOK_OVERHEAD,
+        _ => target.max_input_bytes,
+    };
     if target.runner.mode() != envelope.mode
-        || envelope.payload.len() > target.max_input_bytes
+        || envelope.payload.len() > input_limit
         || envelope.result_limit > target.max_result_bytes
     {
         return Err(TaskStoreError::CorruptRecord);
@@ -201,6 +211,19 @@ impl Job {
         }
         let attempt = envelope.attempt;
         let dead_letter = target.dead_letter;
+        let hooked = target.failed_hook && !matches!(envelope.origin, TaskOrigin::Failed(_));
+        let hook = hooked.then(|| Hook {
+            parent: admission.id,
+            task_type: StoredTaskType {
+                kind: target.kind,
+                name: target.identity.to_owned(),
+                version: declaration.version,
+            },
+            payload: envelope.payload.clone(),
+            priority: admission.priority,
+        });
+        let followers = std::mem::take(&mut envelope.followers);
+        let successors = Successors::new(followers, hook, actor.clone(), admission.trace);
         let root = EncodedRoot {
             fixed_id: Some(admission.id),
             kind: declaration.kind,
@@ -234,6 +257,7 @@ impl Job {
             entry: admitted.entry,
             lease,
             dead_letter,
+            successors,
         };
         settle(&owned, &signals).await
     }

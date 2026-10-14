@@ -128,6 +128,49 @@ async fn exclusive_submissions_need_task_storage_and_a_valid_key() {
     service.shutdown().await.unwrap();
 }
 
+/// `.then`、`.catch` 与 failed 钩子随前一条的终态一起写进存储，显式内存模式没有这一步：提交与注册时直接拒绝。
+#[tokio::test]
+async fn chains_and_failed_hooks_need_task_storage() {
+    use crate::{TaskFailure, TaskOptionsError, TaskRegistrationError, TaskService, TaskSettings};
+
+    #[derive(Serialize, Deserialize)]
+    struct Hooked;
+
+    impl TaskSpec for Hooked {
+        type Output = ();
+        type Error = ();
+        const KEY: u64 = 60_102;
+        const NAME: &'static str = "test.submit.hooked";
+        const MODE: TaskMode = TaskMode::Normal;
+        const MAX_ENCODED_INPUT_BYTES: usize = 64;
+        const MAX_ENCODED_RESULT_BYTES: usize = 64;
+        const FAILED_HOOK: bool = true;
+    }
+
+    impl NormalTask for Hooked {
+        async fn run(self, _context: &TaskCtx) -> Result<(), ()> {
+            Ok(())
+        }
+
+        async fn failed(self, _context: &TaskCtx, _failure: TaskFailure<()>) {}
+    }
+
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    let refused = TaskRegistrationError::FailedHookRequiresDurable { key: Hooked::KEY };
+    assert_eq!(service.register_normal::<Hooked>(), Err(refused));
+    service.register_normal::<Unawaited>().unwrap();
+    let needs_storage = TaskOptionsError::ChainNeedsStorage;
+    let chained = service.submit(Unawaited).then(Unawaited).await;
+    assert!(
+        matches!(chained, Err(TaskSubmitError::InvalidOptions(error)) if error == needs_storage)
+    );
+    let caught = service.submit(Unawaited).catch(Unawaited).await;
+    assert!(
+        matches!(caught, Err(TaskSubmitError::InvalidOptions(error)) if error == needs_storage)
+    );
+    service.shutdown().await.unwrap();
+}
+
 /// 记录器拿到的是提交时生效的选项：优先级、定时时刻与幂等键如实记录，没写的选项取声明的缺省。
 #[cfg(feature = "testing")]
 #[tokio::test]

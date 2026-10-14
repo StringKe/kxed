@@ -1,4 +1,5 @@
 use super::*;
+use crate::InstanceTrigger;
 use kxed_core::plugin::{AppState, PluginManager};
 use kxed_core::{AppCtx, AppCtxAccess as _, ConfigLoader, ConfigSection};
 

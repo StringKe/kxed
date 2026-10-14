@@ -100,7 +100,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 声明参数与改名
 
-`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
+`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
 
 持久记录按声明的 `name` 找回 handler，缺省是类型名。改已上线 Task 的类型名时写 `#[task(name = "WordCount")]` 固定旧名；也可以保留新名，把旧名写进 `aliases`。规则与预检报告见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
@@ -124,6 +124,7 @@ use std::time::Duration;
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧 |
 | `.within(&txn)` | 在调用方的 sea-orm 事务里接纳，事务回滚则 Task 不存在。事务用 `db.begin_write().await?` 开，要求 Task 存储在事务所在库上，只写 `database.url` 时缺省就是；报错的原因与改法见[排查](troubleshooting.md)与 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等) |
+| `.then(next)`、`.catch(fallback)` | 成功后接着提交 `next`，链上任一条失败时提交 `fallback`，见下文[失败钩子与任务链](#失败钩子与任务链) |
 
 例如 `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`。键的合法性在 `.await` 时判定，非法时返回 400 `task_invalid_idempotency_key`。
 
@@ -206,6 +207,36 @@ idempotent 档会让 handler 对外部系统的副作用可能执行多次。用
 | 500 | 内部错误，响应体固定为 `internal error` |
 
 客户端要能安全重发提交时，从请求里取一个稳定的幂等键放进 `.key(..)`；键来自 `Idempotency-Key` 请求头时 handler 参数写 `Option<kxed::http::extract::IdempotencyKeyHeader>` 交给 `.maybe_key(..)`，见 [幂等键请求头](02-http.md#幂等键请求头)。全部 code 见 [SPEC 的跨能力调用一览](../SPEC.md#121-跨能力调用一览)。
+
+## 失败钩子与任务链
+
+Task 最终失败时要通知运维或回滚业务状态，在 impl 块里写 `failed`：
+
+```rust
+#[task]
+impl NormalTask for ImportOrders {
+    async fn run(self, _: &TaskCtx) -> Result<u64, AppErr> {
+        import_orders(self.batch).await
+    }
+
+    async fn failed(self, _: &TaskCtx, failure: TaskFailure<AppErr>) {
+        kxed::tracing::warn!(batch = self.batch, %failure, "order import failed");
+    }
+}
+```
+
+`failed` 在这条 Task 结算为 `Failed` 或进入死信后运行一次，参数是原来的 Task 值和最终的失败；取消、超过期限与丢失不触发。A 成功后再跑 B、任一步失败时报警，在提交处串起来：
+
+```rust
+ctx.submit(ImportOrders { batch })
+    .then(RebuildReport { batch })
+    .catch(NotifyOperator { batch })
+    .await?;
+```
+
+多次 `.then` 依次执行，前一条失败时后面的不再提交，`.catch` 接住链上任一条的失败。Map 与 MapReduce 也能这样写，`.then` 就是整批子任务完成后的回调。后继与前一条的终态在同一次存储写入里落库，进程崩溃不会丢，也不会多出一条。后继本身按至少一次执行，外部副作用用 `ctx.delivery_key()` 去重。钩子与任务链都需要持久 Task 存储。
+
+同一业务只保留一条待执行时用 `.key(k)`：同键重提拿回同一个 Task。执行时撞上同键的另一条就丢掉时，提交处写 `.exclusive(key, ExclusiveMode::Skip)`，见下一节的互斥键。
 
 ## 死信、优先级与队列
 

@@ -157,7 +157,8 @@ pub(super) fn mode_index(mode: TaskMode) -> usize {
 
 fn origin_index(origin: &TaskOrigin) -> usize {
     match origin {
-        TaskOrigin::Instance(crate::InstanceTrigger::Now) => 0,
+        // failed 钩子在父记录结算时立即接纳，按立即提交计，不另开 trigger 标签。
+        TaskOrigin::Instance(crate::InstanceTrigger::Now) | TaskOrigin::Failed(_) => 0,
         TaskOrigin::Instance(crate::InstanceTrigger::At(_)) => 1,
         TaskOrigin::Instance(crate::InstanceTrigger::After(_)) => 2,
         TaskOrigin::Cron(_) => 3,

@@ -170,6 +170,17 @@ impl TaskStore for RedisTaskStore {
         })
     }
 
+    fn finish_with(
+        &self,
+        token: TaskLease,
+        status: TaskStatus,
+        result: Bytes,
+        duration: Duration,
+        followers: Vec<TaskAdmission>,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        Box::pin(self.finish_following(token, status, result, duration, followers))
+    }
+
     fn cancel(
         &self,
         id: TaskId,
@@ -326,21 +337,5 @@ impl RedisTaskStore {
             Some(value) => value.convert().map_err(record::corrupt),
             None => Ok(false),
         }
-    }
-
-    /// finish 与 release 额外带回唤醒时隔离的 parked child。
-    async fn settle_flag(
-        &self,
-        operation: &str,
-        token: TaskLease,
-        request: serde_json::Value,
-        bytes: &[Bytes],
-    ) -> Result<bool, TaskStoreError> {
-        let Some(value) = self.leased_eval(operation, token, request, bytes).await? else {
-            return Ok(false);
-        };
-        let (settled, woken): (bool, Vec<String>) = value.convert().map_err(record::corrupt)?;
-        quarantined(&woken);
-        Ok(settled)
     }
 }

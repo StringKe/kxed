@@ -25,6 +25,7 @@ mod dead_letter_failure;
 mod dead_letter_replay;
 mod dead_letter_round;
 mod faults;
+mod followers;
 mod graph_service;
 mod graph_store;
 mod group_commit;

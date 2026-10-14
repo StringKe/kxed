@@ -29,6 +29,8 @@ pub(super) struct TaskImpl {
     pub(super) error: Option<Type>,
     pub(super) result: Type,
     pub(super) child: Option<Type>,
+    /// NormalTask 的 impl 块写了 `failed`：稳定版探测不到默认方法是否被覆盖，只能在这里看。
+    pub(super) failed_hook: bool,
 }
 
 const USAGE: &str = "#[task] goes on `impl NormalTask for T`, `impl MapTask for T` or `impl MapReduceTask for T`; derive Serialize and Deserialize on the struct itself";
@@ -76,6 +78,11 @@ pub(super) fn inspect(input: &ItemImpl) -> syn::Result<TaskImpl> {
             ),
         ));
     }
+    let failed_hook = mode == Mode::Normal
+        && input
+            .items
+            .iter()
+            .any(|item| matches!(item, ImplItem::Fn(function) if function.sig.ident == "failed"));
     Ok(TaskImpl {
         self_ty: (*input.self_ty).clone(),
         ident,
@@ -84,6 +91,7 @@ pub(super) fn inspect(input: &ItemImpl) -> syn::Result<TaskImpl> {
         error,
         result,
         child,
+        failed_hook,
     })
 }
 

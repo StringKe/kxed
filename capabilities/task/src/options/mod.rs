@@ -45,9 +45,23 @@ pub(crate) struct TaskOptions {
     priority: Option<TaskPriority>,
     /// 不进入幂等指纹，同键重提沿用第一次接纳的互斥键。
     exclusive: Option<crate::storage::Exclusive>,
+    /// `.then` 与 `.catch` 编好的后继，不进入幂等指纹。
+    followers: crate::durable::followers::Followers,
 }
 
 impl TaskOptions {
+    pub(crate) fn with_followers(
+        mut self,
+        followers: crate::durable::followers::Followers,
+    ) -> Self {
+        self.followers = followers;
+        self
+    }
+
+    pub(crate) fn followers(&self) -> &crate::durable::followers::Followers {
+        &self.followers
+    }
+
     pub(crate) fn with_exclusive(mut self, exclusive: Option<crate::storage::Exclusive>) -> Self {
         self.exclusive = exclusive;
         self

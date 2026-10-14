@@ -1,6 +1,7 @@
 use super::GraphExecution;
 use crate::durable::envelope::system_instant;
 use crate::durable::finish::FinishAttempts;
+use crate::durable::followers::Successors;
 use crate::durable::job::Ran;
 use crate::durable::Renewal;
 use crate::entry::StoredOutcome;
@@ -36,6 +37,8 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
         let _phase = root.shared.metrics.graph_phase(GraphPhase::Settle);
         let panicked = matches!(outcome, StoredOutcome::FailedPanic);
         let (status, wire) = encode(&root, status, outcome);
+        let followers = root.envelope.followers.clone();
+        let successors = Successors::new(followers, None, root.actor.clone(), None);
         let mut finishes = FinishAttempts::default();
         loop {
             // 停机时结果已在手仍提交一次：写回未开始会让下一个 owner 重跑整张图的 reduce。
@@ -43,17 +46,20 @@ pub(super) async fn run(root: Arc<GraphExecution>) -> Result<Ran, TaskStoreError
             if last && !root.shared.stopping.load(Ordering::Acquire) {
                 break;
             }
-            let finish = root.lease.store.finish(
+            let followed = successors.admissions(root.lease.token.id, status, &wire);
+            let finish = root.lease.store.finish_with(
                 root.lease.token,
                 status,
                 wire.clone(),
                 settings.result_ttl,
+                followed.admissions.clone(),
             );
             match tokio::time::timeout(settings.control_deadline(), finish).await {
                 Ok(Ok(won)) => {
                     let (store, id) = (&*root.lease.store, root.lease.token.id);
                     let limit = settings.control_deadline();
                     if finishes.won(won, store, id, (status, &wire), limit).await {
+                        followed.wake(&root.signals);
                         root.shared.metrics.record_settled(
                             root.target.identity,
                             root.envelope.mode,

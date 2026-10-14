@@ -35,10 +35,11 @@ pub(crate) struct Envelope {
     pub attempt: u32,
     pub started: bool,
     pub handoffs: u8,
+    pub followers: super::followers::Followers,
 }
 
-/// `RetryPolicy` 改为两档后记录格式升到 3；更早格式的记录按损坏处理，开发库删除重建。
-const ENVELOPE_FORMAT: u8 = 3;
+/// 信封带上 `.then` 与 `.catch` 的后继后记录格式升到 4；更早格式的记录按损坏处理，开发库删除重建。
+const ENVELOPE_FORMAT: u8 = 4;
 
 impl Envelope {
     pub fn new(
@@ -61,15 +62,14 @@ impl Envelope {
             attempt: 0,
             started: false,
             handoffs: 0,
+            followers: options.followers().clone(),
         }
     }
 
     pub fn encode(&self) -> Result<Bytes, TaskStoreError> {
-        crate::codec::encode_bounded(
-            self,
-            MAX_STORED_TASK_BYTES.min(self.payload.len() + MAX_ENVELOPE_OVERHEAD),
-        )
-        .map_err(|_| TaskStoreError::InvalidRecord)
+        let bytes = self.payload.len() + self.followers.bytes() + MAX_ENVELOPE_OVERHEAD;
+        crate::codec::encode_bounded(self, MAX_STORED_TASK_BYTES.min(bytes))
+            .map_err(|_| TaskStoreError::InvalidRecord)
     }
 
     pub fn checkpoint(
@@ -167,6 +167,51 @@ mod tests {
         let mut older = current.to_vec();
         older[0] = ENVELOPE_FORMAT - 1;
         assert!(Envelope::decode(&older).is_err());
+    }
+
+    /// 后继随信封持久化：检查点与重领后读回的信封仍带着同一条链，编码上限按后继字节放宽。
+    #[test]
+    fn followers_survive_the_stored_envelope() {
+        use super::super::followers::{Follower, Followers};
+        let origin = || TaskOrigin::Instance(crate::InstanceTrigger::Now);
+        let options = TaskOptions::default().with_max_result(1024);
+        let next = Envelope::new(
+            TaskMode::Normal,
+            Bytes::from(vec![7; 4096]),
+            origin(),
+            None,
+            &options,
+        );
+        let admission = crate::storage::TaskAdmission {
+            id: crate::service::next_id(),
+            task_type: crate::storage::StoredTaskType {
+                kind: 4_096,
+                name: "envelope.next".into(),
+                version: 1,
+            },
+            input: next.encode().unwrap(),
+            due_unix_millis: 0,
+            scheduled: false,
+            idempotency: None,
+            fingerprint: [3; 32],
+            actor: kxed_core::audit::Actor::system(),
+            priority: crate::TaskPriority::High,
+            trace: None,
+            exclusive: None,
+        };
+        let followers = Followers {
+            then: vec![Follower::new(TaskMode::Normal, admission.clone())],
+            catch: vec![Follower::new(TaskMode::Map, admission)],
+        };
+        let parent = Envelope::new(
+            TaskMode::Normal,
+            Bytes::from_static(b"payload"),
+            origin(),
+            None,
+            &options.with_followers(followers.clone()),
+        );
+        let decoded = Envelope::decode(&parent.encode().unwrap()).unwrap();
+        assert_eq!(decoded.followers, followers);
     }
 
     #[test]

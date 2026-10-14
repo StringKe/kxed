@@ -143,6 +143,11 @@ if op == 'finish' then
     local graph, graph_audit = graph_closure(record, request.state, expires, record.cb)
     settle(record, request.state, ARGV[3], expires, stamp(task_key(record.id), record.cb))
     close_graph(record, graph, graph_audit)
+    -- .then、.catch 与 failed 钩子的后继和终态同一脚本写入；它们是新 id、不带幂等键，按立即任务入队。
+    for index, follower in ipairs(request.followers or {}) do
+        if less(now_text, follower.due) then follower.due = now_text end
+        insert_task(follower, ARGV[3 + index])
+    end
     return {true, woken_corrupt}
 end
 

@@ -10,10 +10,12 @@ use std::sync::Arc;
 use std::task::{Context, Poll};
 use std::time::{Duration, SystemTime};
 
+mod chain;
 mod cron;
 #[cfg(test)]
 mod tests;
 
+use chain::Chain;
 pub use cron::IntoCronSchedule;
 
 type Submitted<'a, T> = TaskFuture<'a, Result<TaskHandle<T>, TaskSubmitError>>;
@@ -41,6 +43,7 @@ pub struct Submit<'a, T> {
     pending: Pending<T>,
     key: Option<String>,
     exclusive: Option<(String, ExclusiveMode)>,
+    chain: Chain,
     admit: Option<Admit<'a, T>>,
     running: Option<Submitted<'a, T>>,
 }
@@ -77,6 +80,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
                 }),
             },
             key: None,
+            chain: Chain::default(),
             admit: Some(Box::new(
                 |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'a, T> {
                     Box::pin(admit(service, admission))
@@ -96,6 +100,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
             pending: self.pending,
             key: self.key,
             exclusive: self.exclusive,
+            chain: self.chain,
             admit: Some(Box::new(
                 move |service: Arc<TaskService>, admission: Admission<T>| -> Submitted<'c, T> {
                     Box::pin(async move {
@@ -159,6 +164,18 @@ impl<T> Submit<'_, T> {
     /// `Queue` 让后到的这一条等同键的那一条结束，`Skip` 让它在轮到执行时直接以 `Cancelled` 结束。需要持久 Task 存储。
     pub fn exclusive(mut self, key: impl Into<String>, mode: ExclusiveMode) -> Self {
         self.exclusive = Some((key.into(), mode));
+        self
+    }
+
+    /// 这一条 `Succeeded` 后提交 `next`；多次 `.then` 依次串成一条链，每一环与前一环的终态在同一次存储写入里接纳。需要持久 Task 存储。
+    pub fn then<U: TaskSpec>(mut self, next: U) -> Self {
+        self.chain.then(next);
+        self
+    }
+
+    /// 链上任一环结算为 `Failed`（含进入死信）时提交 `fallback`；取消、超过期限与丢失不触发。需要持久 Task 存储。
+    pub fn catch<U: TaskSpec>(mut self, fallback: U) -> Self {
+        self.chain.catch(fallback);
         self
     }
 
@@ -226,8 +243,9 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
                     unreachable!("Submit keeps its admission until the first poll starts it")
                 };
                 let keys = (this.key.take(), this.exclusive.take());
+                let chain = std::mem::take(&mut this.chain);
                 this.running
-                    .insert(start(this.service.take(), keys, admission, admit))
+                    .insert(start(this.service.take(), keys, chain, admission, admit))
             }
         };
         running.as_mut().poll(cx)
@@ -237,6 +255,7 @@ impl<'a, T: 'static> Future for Submit<'a, T> {
 fn start<'a, T>(
     service: Option<Arc<TaskService>>,
     (key, exclusive): (Option<String>, Option<(String, ExclusiveMode)>),
+    chain: Chain,
     mut admission: Admission<T>,
     admit: Admit<'a, T>,
 ) -> Submitted<'a, T>
@@ -254,7 +273,13 @@ where
         Ok(keys) => keys,
         Err(error) => return Box::pin(std::future::ready(Err(error.into()))),
     };
-    let mut options = std::mem::take(&mut admission.options).with_exclusive(exclusive);
+    let followers = match chain.build(&service) {
+        Ok(followers) => followers,
+        Err(error) => return Box::pin(std::future::ready(Err(service.fail(error)))),
+    };
+    let mut options = std::mem::take(&mut admission.options)
+        .with_exclusive(exclusive)
+        .with_followers(followers);
     if let Some(key) = key {
         options = options.with_idempotency_key(key);
     }

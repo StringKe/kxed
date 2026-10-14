@@ -1,8 +1,5 @@
 use crate::contract::TaskFuture;
-use crate::{
-    ChildKey, CronOccurrenceId, IdempotencyKey, InstanceTrigger, MapEmitError, TaskControlError,
-    TaskId, TaskMode,
-};
+use crate::{ChildKey, IdempotencyKey, MapEmitError, TaskControlError, TaskId, TaskMode};
 use std::collections::HashSet;
 use std::fmt::{Debug, Formatter};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -10,8 +7,11 @@ use std::sync::Arc;
 use std::time::SystemTime;
 use tokio::sync::Notify;
 pub(crate) mod deadline;
+mod origin;
 #[cfg(test)]
 mod tests;
+
+pub use origin::TaskOrigin;
 
 #[derive(Default)]
 struct CancellationSignal {
@@ -223,12 +223,6 @@ impl Debug for TaskCtx {
             .field("cancelled", &self.is_cancelled())
             .finish()
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum TaskOrigin {
-    Instance(InstanceTrigger),
-    Cron(CronOccurrenceId),
 }
 
 pub struct MapCtx<C> {

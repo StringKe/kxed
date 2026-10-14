@@ -100,7 +100,7 @@ Expected output:
 
 ## Declaration parameters and renames
 
-Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
+Every parameter of `#[task]` (`name`, `aliases`, `dead_letter`, `priority`, `queue`, `retry`, `exclusive`, the limits) can be omitted; values and defaults are in [SPEC's closed types and declarations](../../SPEC.md#71-封闭类型和声明). The input and result limits default to the protocol limits, so write them only to tighten them.
 
 Durable records find their handler by the declared `name`, which defaults to the type name. When renaming the type of a Task already in production, write `#[task(name = "WordCount")]` to pin the old name; or keep the new name and put the old one in `aliases`. The rules and the check report are in [SPEC's cross-process names and renames](../../SPEC.md#712-跨进程名字与改名).
 
@@ -124,6 +124,7 @@ use std::time::Duration;
 | `.priority(p)`, `.affinity(a)`, `.cancellation(token)` | Priority, placement affinity and cancellation token of this submission |
 | `.max_result(bytes)` | Tightens this submission's result limit below the declaration |
 | `.within(&txn)` | Admitted inside the caller's sea-orm transaction; if the transaction rolls back, the Task does not exist. Open the transaction with `db.begin_write().await?`; the Task storage must be on the database the transaction is on, which is the default when only `database.url` is written; the causes and fixes of its errors are in [Troubleshooting](troubleshooting.md) and [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等) |
+| `.then(next)`, `.catch(fallback)` | Submit `next` after this one succeeds, or `fallback` when any Task of the chain fails; see [Failed hooks and chains](#failed-hooks-and-chains) |
 
 For example `ctx.submit(task).after(Duration::from_secs(5)).key(order_key).await?`. The key is validated at `.await`, and an invalid one returns 400 `task_invalid_idempotency_key`.
 
@@ -206,6 +207,36 @@ The errors of submission, `status()`, `output()`, `cancel()` and `lookup_task` a
 | 500 | Internal error; the body is fixed to `internal error` |
 
 To let clients resend submissions safely, take a stable idempotency key from the request and put it into `.key(..)`; when it comes from the `Idempotency-Key` header, take `Option<kxed::http::extract::IdempotencyKeyHeader>` as a handler parameter and pass it to `.maybe_key(..)`, see [Idempotency-Key header](02-http.md#idempotency-key-header). Every code is in [SPEC's cross-capability calls at a glance](../../SPEC.md#121-跨能力调用一览).
+
+## Failed hooks and chains
+
+To notify operators or undo business state when a Task finally fails, write `failed` in the impl block:
+
+```rust
+#[task]
+impl NormalTask for ImportOrders {
+    async fn run(self, _: &TaskCtx) -> Result<u64, AppErr> {
+        import_orders(self.batch).await
+    }
+
+    async fn failed(self, _: &TaskCtx, failure: TaskFailure<AppErr>) {
+        kxed::tracing::warn!(batch = self.batch, %failure, "order import failed");
+    }
+}
+```
+
+`failed` runs once after the Task settles as `Failed` or enters the dead letters, with the original Task value and the final failure; cancellation, an exceeded deadline and loss do not trigger it. To run B after A succeeds and alert when any step fails, chain them at the submit site:
+
+```rust
+ctx.submit(ImportOrders { batch })
+    .then(RebuildReport { batch })
+    .catch(NotifyOperator { batch })
+    .await?;
+```
+
+Several `.then` calls run in order; when one fails the rest are not submitted, and `.catch` takes the failure of any Task in the chain. Map and MapReduce accept the same calls, so `.then` is the completion callback of a whole batch of children. A follower is stored in the same storage write as the terminal state of the Task before it, so a crash neither loses it nor adds a second one. The follower itself runs at least once, so deduplicate external side effects with `ctx.delivery_key()`. Failed hooks and chains both need durable Task storage.
+
+To keep a single pending Task for one piece of work, use `.key(k)`: resubmitting with the same key returns the same Task. To drop a Task that meets another one with the same key at run time, write `.exclusive(key, ExclusiveMode::Skip)` at the submit site; see the exclusive keys in the next section.
 
 ## Dead letters, priorities and queues
 

@@ -104,6 +104,7 @@ impl TaskStore for MeteredStore {
     metered!(Renew, renew(lease: TaskLease, duration: Duration) -> bool);
     metered!(Checkpoint, checkpoint(lease: TaskLease, checkpoint: TaskCheckpoint) -> bool);
     metered!(Finish, finish(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration) -> bool);
+    metered!(Finish, finish_with(lease: TaskLease, status: TaskStatus, result: Bytes, retention: Duration, followers: Vec<TaskAdmission>) -> bool);
     metered!(Cancel, cancel(id: TaskId, result: Bytes, retention: Duration, actor: Actor) -> Option<TaskStatus>);
     metered!(Cancel, cancel_within(id: TaskId, result: Bytes, retention: Duration, actor: Actor, deadline: tokio::time::Instant) -> Option<TaskStatus>);
     metered!(Release, release(lease: TaskLease) -> bool);

@@ -94,6 +94,28 @@ impl TaskStore for SqlTaskStore {
         })
     }
 
+    fn finish_with(
+        &self,
+        lease: TaskLease,
+        status: TaskStatus,
+        result: Bytes,
+        retention: Duration,
+        followers: Vec<TaskAdmission>,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        if followers.is_empty() {
+            return self.finish(lease, status, result, retention);
+        }
+        Box::pin(async move {
+            let finished = self
+                .finish_following(lease, status, result, retention, followers)
+                .await;
+            if finished.is_ok() {
+                self.release_exclusive(lease).await;
+            }
+            finished
+        })
+    }
+
     fn checkpoint(
         &self,
         lease: TaskLease,

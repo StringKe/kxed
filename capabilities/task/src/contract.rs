@@ -1,4 +1,4 @@
-use crate::{MapChildOutcome, MapCtx, MapReport, ReduceCtx, TaskCtx, TaskMode};
+use crate::{MapChildOutcome, MapCtx, MapReport, ReduceCtx, TaskCtx, TaskFailure, TaskMode};
 use kxed_core::{CallFailure, FailureClass};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -38,6 +38,9 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const QUEUE: &'static str = crate::DEFAULT_TASK_QUEUE;
     /// 提交未写 `.retry(..)` 时的重试策略，`#[task(retry = "at_least_once")]` 设置它；Cron occurrence 同样适用。
     const RETRY: crate::RetryPolicy = crate::RetryPolicy::none();
+    /// impl 块写了 `async fn failed` 时 `#[task]` 置为 true，最终失败才接纳钩子记录；手写 `TaskSpec` 时自己设置。
+    #[doc(hidden)]
+    const FAILED_HOOK: bool = false;
 
     /// 这个实例的互斥键：同键的 Task 同一时刻至多执行一条，后到的排队等待。`#[task(exclusive = "account:{account_id}")]` 生成它，
     /// 提交处的 `.exclusive(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
@@ -84,6 +87,17 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
 /// ```
 pub trait NormalTask: TaskSpec {
     fn run(self, ctx: &TaskCtx) -> impl Future<Output = Result<Self::Output, Self::Error>> + Send;
+
+    /// 结算为 `Failed`（含进入死信）后至少运行一次：钩子记录与失败终态在同一次存储写入里接纳，`ctx.origin()` 是 `TaskOrigin::Failed(原 id)`。
+    /// 取消、超过期限与丢失不触发；需要持久 Task 存储，显式内存模式在注册时拒绝。
+    fn failed(
+        self,
+        ctx: &TaskCtx,
+        failure: TaskFailure<Self::Error>,
+    ) -> impl Future<Output = ()> + Send {
+        let _ = (ctx, failure);
+        async {}
+    }
 }
 
 pub trait MapTask: TaskSpec<Output = MapReport> {

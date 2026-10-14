@@ -2,7 +2,7 @@
 
 `kxed_task::storage::TaskStore` 拥有持久任务记录的接纳、幂等、租约、终态和回收协议，并继承 `CronStore` 的计划协议与 `GraphStore` 的 Map/MapReduce 图协议。三者使用同一个原子存储。`SqlTaskStore` 使用 SeaORM，支持 SQLite、PostgreSQL、MySQL 和 TiDB（自建；TiDB Cloud 已实现，真实环境验证 UNKNOWN，见 [已知问题](../../docs/KNOWN-ISSUES.md#缺少验证证据)）；`RedisTaskStore` 使用 Fred，支持 Redis 和 Valkey。数据源选择与进程数量无关；共享工作的进程连接同一个数据库并使用同一个 namespace。
 
-自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的接纳、检查点、无法解释计数、保留期、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在 `store_contract/` 中，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_sql/dead_letter_round/` 中，SQL 与 Redis 后端共用。
+自定义实现使用与内置后端相同的公开构件：`CronScheduleId::from_bytes` 与 `CronOccurrenceId::new` 还原存储的 id，请求类型的 `validate` 校验输入，`storage::lease_millis`（`claim`、`renew`，1ms..=24h）与 `storage::retention_millis`（`finish`、`cancel`、Cron 保留期，至少 1ms）换算时长，越界返回 `InvalidRecord`。框架不对外发布一致性测试套件；SQLite、PostgreSQL、MySQL 与 Redis 后端共用 `tests/storage_sql/store_contract/` 中的接纳、检查点、无法解释计数、保留期、结算时接纳后继、Cron 与 Graph 合同用例，它们是自定义实现的行为参照。自定义实现还要提供 `hold_unexplained`（在有效租约下递增并返回计数，租约失效返回 `None`）、`clock`（存储时钟，unix 毫秒）与 `DeadLetterStore`（见[死信](#死信)），并按[优先级与队列](#优先级与队列)的顺序返回领取结果；死信与优先级的合同用例同样在 `store_contract/` 中，死信按页重放的一轮边界（满页、坏记录、存储时钟落后应用主机）在 `tests/storage_sql/dead_letter_round/` 中，SQL 与 Redis 后端共用。
 
 逻辑过期与物理删除分开。`inspect` 返回三种结论：`Inspection::Found`、`Inspection::Expired { expired_at_unix_millis }`（终态记录已过 `expires`、尚未删除）和 `Inspection::Absent`（从未存在或已被回收）；`get` 只对可见记录返回 `Some`。`prune(limit, grace)` 只删除 `expires + grace` 已到的终态记录，持久 runtime 传入 `result_ttl`，所以终态记录在过期后仍以 `Expired` 读出一个 `result_ttl`，物理留存最长约为 2×`result_ttl`。服务层把 `Expired` 报成 `TaskLookupError::Expired`、`TaskStatusError::Expired` 与 `ResultReadError::ResultExpired`，HTTP 映射为 410 `task_result_expired`，结果读取计入 `kxed_task_result_read_total{outcome="expired"}`；已过期记录没有可比对的快照，`lookup` 不做类型校验。取消遇到已过期记录返回 `TaskControlError::NotFound`。404 `task_not_found` 只表示记录不存在或类型不符，宽限期内出现的 404 因此说明记录从未写入或存储丢失了它。
 
@@ -540,11 +540,13 @@ PostgreSQL 与 TiDB 的代价是每次带期限的接纳多出 BEGIN 与 COMMIT 
 
 `finish` 只接受终态和编码结果。结果、状态、租约释放与保留期限在同一事务中提交。完成与取消并发时只有一个终态生效，后续写入不能覆盖它。图根任务结束时，同一事务关闭尚未结束的子任务，使用 `GraphDefinition::cancelled_child_result` 保存的子任务结果编码。
 
+`finish_with(lease, status, result, retention, followers)` 与 `finish` 相同，另外在赢得结算时接纳 `followers`：`.then` 与 `.catch` 的后继和 `NormalTask::failed` 的钩子记录。它们是新 TaskId、不带幂等键的立即任务，接纳规则与 `admit` 相同。`SqlTaskStore` 把终态更新与全部后继的插入放在同一个事务里，`RedisTaskStore` 在同一个 `finish` 脚本里写入，租约已失效时终态与后继都不写；提交结果未知时整笔按 `CommitUnknown` 交给调用方，调用方用同一租约重试只会得到 `false`，再按读回的终态判定是否是自己那一次。自定义存储的缺省实现先 `finish` 再逐条 `admit`，两步之间崩溃会丢后继，要保证至少一次时覆盖它；包装存储要转发这个方法。
+
 `cancel` 对仍在执行或排队的记录提交 `Cancelled`，使租约失效。调用方据此停止 handler；存储不持有业务 future。对已有终态再次取消只返回当前状态，保留原结果。
 
 保留期限从终态提交的数据库时间开始。普通任务到期后 `get` 返回 `None`，`inspect` 在宽限期内返回 `Expired`，物理回收后返回 `Absent`，幂等键可以重新使用。图内子任务还受 root 保留期保护：root 非终态或仍在保留期内时，子任务结果不会提前消失。`prune` 的一次预算由过期 Task、occurrence 关联、过期计划、图关联与图状态共同使用，一次最多回收 64 个逻辑记录或关联；Redis/Valkey 的索引键随所属记录一起清理。图关联回收后才能删除对应子任务记录，旧 incarnation 不会关联到复用 TaskId 的新记录。持久 TaskService 自动分批回收，直接使用存储协议的调用方自行定期运行 `prune`。
 
-schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责。
+schema 的记录格式为 `format_version = 1`。未知版本、非法声明、非法状态或租约关系返回 `CorruptRecord`，不按当前格式猜测解释。输入和结果是调用方拥有的编码信封，其版本验证也由调用方负责：runtime 的执行信封是格式 4，带着 `.then` 与 `.catch` 的后继，更早格式的记录在领取时按无法解释处理。
 
 ## 死信
 

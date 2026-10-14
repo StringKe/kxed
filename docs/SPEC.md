@@ -248,7 +248,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | 类别 | 名字 |
 |---|---|
 | 宏 | `dispatch`、`event`、`handles`、`on`、`resident`、`task`，`Serialize`、`Deserialize`、`CallFailure` 与 `ConfigSection` derive |
-| 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`ExclusiveMode`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
+| 类型 | `App`、`AppCtx`、`AppErr`、`SideEffectFailure`、`ConfigLoader`、`ConfigSection`、`DispatchError`、`TaskCtx`、`NormalTask`、`TaskFailure`、`ExclusiveMode`、`CronSchedule`、`CronMisfire`、`CronOverlap`、`Resident`、`Handles`、`ResidentCtx`、`Ws`、`WsFrame`、`ChannelCtx`、`ChannelParams`、`CloseReason`、`Command`（trait 与 derive）、`Output`、`usage_error` |
 | 匿名引入的 trait | `AppCtxAccess`、`AppCtxCrypto`（`ctx.crypto()`、`ctx.signer()`）、`AppCtxTasks`、`AppCtxEvents`、`AppCtxResidents`、`AppCtxPush`、`AppCtxPresence`、`AfterSideEffect`、`BeginWrite`（sea-orm 连接上的 `db.begin_write()`，`.within(&txn)` 的事务用它开）、`CallFailure`、`ExposeSecret`、`WsExt`，打开 `authz`、`cache`、`http-client`、`i18n`、`livecell`、`notify`、`object-store`、`search`、`security`、`templates`、`seaorm-*` feature 时另有 `AppCtxAuthorization`（`ctx.authorization()`）、`AppCtxCache`（`ctx.cache()`）、`AppCtxHttp`（`ctx.http()`）、`AppCtxI18n`、`AppCtxLivecell`（`ctx.livecell()`）、`AppCtxNotify`（`ctx.notify(..)`、`ctx.notifications(..)`）、`AppCtxObjectStore`、`AppCtxSearch`（`ctx.search()`）、`AppCtxRateLimiter`（`ctx.rate_limiter()`）、`AppCtxTemplates`、`AppCtxDatabase`（`ctx.db()`）、`PaginateJson`（`find()` 链上的 `paginate_json`、`cursor_json`、`cursor_json_desc`）、`TenantScoped`（`Entity::scoped(&ctx)`）、`FilePartStore`（再开 `multipart` 时的 `file.store(&stores, &path)`） |
 | 其他 | `tokio`、`Json`、`Form`、`Path`、`Query`（解析失败返回带 code 的 JSON，见[第 5.1 节](#51-http)的拒绝表），分页参数 `PageQuery`、`CursorQuery` 与列表响应 `Collection`，`kxed::http` 的 `get`、`post`、`put`、`patch`、`delete`、`head`、`options`（返回记下方法的 `MethodRoute`，原生 axum `Router` 用 `kxed::axum::routing::*` 或 `.into_axum()`），`kxed::access` 的 `require_role`、`require_permission`（按角色或权限保护路由的 layer）与对象级授权的 `Policy`、`Decision`、`Grants`，`kxed::tenant` 的 `tenant_route`、`CurrentTenant`（路径租户比对 layer 与当前租户 extractor），`kxed::crypto` 的 `Cookies`、`Cookie` 与 `require_signature`（校验签名 URL 的 layer），`kxed::report` 的 `ErrorEvent`、`ErrorReporter`（`App::report_errors` 的错误上报），`StatusCode`，`Bytes` |
 
@@ -1139,6 +1139,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 
 - 类型来源：mode 取自 trait 名，output 与 error 取自 `run`、`map` 或 `reduce` 返回的 `Result<O, E>`，Map 与 MapReduce 的 child 取自 `type Child`；在属性里写 `mode`、`output`、`error` 或 `child` 编译失败，报错写明它们来自 impl 块。
 - handler 签名：上下文按引用传入，`NormalTask::run(self, &TaskCtx)`、`MapTask::map(self, &MapCtx<Self::Child>)`、`MapReduceTask::map(&mut self, &MapCtx<Self::Child>)` 与 `MapReduceTask::reduce(self, &ReduceCtx<..>)`，都是 `async fn`。MapReduce 的 `map` 取 `&mut self`，因为 map 改过的 root 值在 seal 后作为检查点持久化，恢复后的 `reduce` 从它重建。
+- 失败钩子：`impl NormalTask` 块里写 `async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<E>)` 时 `#[task]` 登记钩子（生成 `TaskSpec::FAILED_HOOK = true`，手写 `TaskSpec` 自己设置）。Task 结算为 `Failed`（含进入死信）时，钩子记录与终态在同一次存储写入里接纳，之后至少执行一次，`ctx.origin()` 是 `TaskOrigin::Failed(原 TaskId)`；`Cancelled`、`DeadlineExceeded`、`Lost` 不触发，钩子记录不重试，它自己失败时不再触发钩子。需要持久存储，显式内存模式注册时返回 `TaskRegistrationError::FailedHookRequiresDurable`。
 
 声明参数都可以省略：
 
@@ -1151,6 +1152,7 @@ pub struct CronSchedule { /* validated expression, UTC or CRON_TZ=<IANA name> */
 | `priority = "high" \| "normal" \| "low"` | 任何模式 | `normal` |
 | `queue = "name"` | 只接受 normal（`QueueNotNormal`）；名字为 1..=64 字节的 ASCII 字母、数字、`-`、`_` 或 `.`；声明过的队列自动存在，并发取 `tasks.queues.default_concurrency`，`default` 队列除外（第 7.11 节） | `default` |
 | `retry = "at_least_once" \| "none"` | 设置 `TaskSpec::RETRY`，其他策略在提交点写 `.retry(RetryPolicy::..)`；`at_least_once` 要求错误类型实现 `CallFailure`（第 7.4 节） | `none` |
+| `exclusive = "account:{account_id}"` | 互斥键模板：非空可见 ASCII、不含空白，`{field}` 取 Task 自己的字段，`{{`、`}}` 是字面括号；模板写错时编译失败并给出改法，引用不存在的字段由 rustc 报错；提交处 `.exclusive(..)` 覆盖它，需要持久存储，语义见第 7.11 节 | 无 |
 
 `TaskPlugin` 启动时普查一次存储（`TaskStore::name_census()`），没有声明或别名认领的未结束记录按（键, 名字）逐组写 warn，条数写入 `kxed_task_unregistered_name_records`；普查失败或超过 `storage_startup_deadline` 只写 warn，不拒绝启动。
 
@@ -1175,6 +1177,8 @@ Task trigger family 恰好包含 Now、At、After 和 Cron，但 public 类型�
 | `.cancellation(CancellationToken)` | 显式 cancellation linkage |
 | `.max_result(bytes)` | 把这次的结果上限收得比声明更紧，不能放宽 |
 | `.within(&txn)` | 在调用方的 sea-orm `DatabaseTransaction` 里接纳，非事务连接编译不过；事务用 `db.begin_write()` 开（第 7.4 节） |
+| `.then(next)` | 这一条 `Succeeded` 后提交 `next`，多次 `.then` 依次串成链；每一环与前一环的终态在同一次存储写入里接纳 |
+| `.catch(fallback)` | 链上任一环结算为 `Failed`（含死信）时提交 `fallback`，后面的环不再提交；`Cancelled`、`DeadlineExceeded`、`Lost` 不触发。`.then` 与 `.catch` 需要持久存储，显式内存模式返回 `TaskOptionsError::ChainNeedsStorage`；Map 与 MapReduce root 同样接受，作为整批子任务的完成回调 |
 
 选项违规在 `.await` 时以 `TaskSubmitError::InvalidOptions(TaskOptionsError)` 返回。默认一次 attempt。handle Drop 不取消 Task。调用方只有显式 `cancel()` 或 `.cancellation(token)` 才传播取消；token 在 admission 前已经 cancelled 时同步拒绝且不创建 TaskId。Map/MapReduce child 总是链接 root cancellation，不能覆盖为 detached。Cron occurrence 没有单次选项：重试与优先级取声明值，每个 occurrence 被接纳时才得到自己的 deadline。
 
@@ -1315,6 +1319,10 @@ Map 不向业务返回 child result，也不执行 reduce。mapper seal 且全�
 
 MapReduce 复用 Map 的 mapping、Normal child、admission、routing、retry 和 settlement。mapper seal 且全部 child terminal 后进入 reduce，混合成功与失败的 child 不会跳过 reducer。reducer 按 ordinal 流式读取 `MapChildOutcome<T>`，每次只解码一条结果。持久模式保存 mapper 完成后的 Task 值；在 reducer 被中断后，接管者从该值及完整 child 序列重新执行 reduce，因此业务副作用必须幂等。root 取消、超时、Lost 或 mapper 失败时不进入 reduce，只有一个终态提交能够生效。
 
+#### 后继与失败钩子的持久化
+
+`.then`、`.catch` 的后继在提交时按各自声明校验并编码，随前一环的执行信封（格式 4）持久化；失败钩子记录在结算时由本条的输入与失败结果编出。runtime 以 `TaskStore::finish_with(lease, status, result, retention, followers)` 提交终态，内置 SQL 存储在同一个事务、Redis/Valkey 在同一个 `finish` 脚本里写入终态与全部后继，结算没赢下时一条也不写，因此每次结算至多接纳一次后继、不会丢；后继本身按至少一次执行。自定义存储的缺省实现先 `finish` 再逐条 `admit`，两步之间崩溃会丢后继。N>1 时后继是共享存储里的普通记录，由任一有执行资格的进程领取。
+
 ### 7.4 Deadline、retry 和幂等
 
 每个 root 在 admission 时把 absolute deadline 或 relative timeout 冻结为一个绝对 execution deadline。At 和 After 的等待时间由 schedule horizon 约束；Cron occurrence 不带执行时限，只受声明重试策略的单 attempt 期限约束。deadline 的起点取提交方的本机时钟，执行端按本机时钟换算成单调时刻，因此各进程之间仍需时钟同步。root deadline 覆盖排队、mapping、child admission、全部 attempt、result settlement 和 reduce，不为每个阶段重新获得完整 timeout。deadline 到期原子关闭 graph，停止新 child 和 retry，传播取消，等待已接纳 settlement 或在 lifecycle deadline 到达时丢弃观察，最终只提交 `DeadlineExceeded`。
@@ -1366,7 +1374,7 @@ TaskId 和 child key 在 retry 间稳定，attempt 严格递增；每次重试�
 
 经 `IdempotencyKeyHeader` 提取的键按调用方加作用域：primary guard 已认证的请求为 `<guard>:<subject 字节数>:<subject>:<客户端键>`，匿名请求（含只在其他 guard 上登录的请求）为 `-:<客户端键>`；guard 名以小写字母开头，两类键不相交，匿名请求拼不出任何用户的键。键按用户隔离、不按租户隔离。全部匿名请求共享 `-:` 作用域：两个匿名客户端发出相同的键命中同一条记录，内容相同时拿回对方的 handle，内容不同时得到 `IdempotencyConflict`，所以匿名接口的客户端键要用 UUID v4 这类不可猜的随机值，需要隔离时先建立身份。handler 自己拼键时用 `IdempotencyKeyHeader::scope(ctx.request_context(), key)?`，与 extractor 同一格式。空值在提取时返回 400 `task_invalid_idempotency_key`，加前缀后的总长受 `MAX_IDEMPOTENCY_KEY_BYTES` 约束；primary guard 的认证存储不可用时提取与 `scope` 都返回 503 `authentication_unavailable`，不退化成匿名作用域。
 
-`TaskOrigin::Instance(InstanceTrigger)` 与 `TaskOrigin::Cron(CronOccurrenceId)` 保留调度来源，但不暴露 owner、NodeId 或 Fabric route。`.key(..)` 只在客户端会重发同一请求时需要；非空 key 以 `(声明名字, key)` 为 scope，长度上限 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES`，非法时 `.await` 返回 400 `task_invalid_idempotency_key`；retention内相同key、相同payload digest和等价frozen options返回已有typed handle，不创建第二个Task，内容不同返回`IdempotencyConflict`。fingerprint 对 cancellation 只区分 linked 或 detached，不包含 token identity；fresh admission 的首个 linked token 是 canonical linkage，重复提交不替换或合并 token。已经 cancelled 的 token 在payload encode和dedupe lookup前同步拒绝。
+`TaskOrigin::Instance(InstanceTrigger)`、`TaskOrigin::Cron(CronOccurrenceId)` 以及失败钩子的 `TaskOrigin::Failed(TaskId)` 保留调度来源，但不暴露 owner、NodeId 或 Fabric route。`.key(..)` 只在客户端会重发同一请求时需要；非空 key 以 `(声明名字, key)` 为 scope，长度上限 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES`，非法时 `.await` 返回 400 `task_invalid_idempotency_key`；retention内相同key、相同payload digest和等价frozen options返回已有typed handle，不创建第二个Task，内容不同返回`IdempotencyConflict`。fingerprint 对 cancellation 只区分 linked 或 detached，不包含 token identity；fresh admission 的首个 linked token 是 canonical linkage，重复提交不替换或合并 token。已经 cancelled 的 token 在payload encode和dedupe lookup前同步拒绝。
 
 持久模式在同一数据库和 namespace 中共享幂等记录，跨进程或重启提交同一声明与 key 时复用尚在保留期内的 Task。显式内存模式仅在提交进程及 result TTL 内去重。两者都不能使数据库、HTTP 或其他外部副作用 exactly-once；handler 在业务存储中使用稳定 key 做条件写。
 

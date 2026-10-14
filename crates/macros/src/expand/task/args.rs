@@ -156,10 +156,10 @@ fn parse_queue(value: LitStr) -> syn::Result<LitStr> {
     ))
 }
 
-const EXCLUSIVE_FORM: &str = "task exclusive must be a key of visible ASCII without whitespace, where `{field}` names a field of the task and `{{`, `}}` are literal braces; write exclusive = \"account:{account_id}\" and build other keys at the submit site with .exclusive(..)";
+pub(super) const EXCLUSIVE_FORM: &str = "task exclusive must be a key of visible ASCII without whitespace, where `{field}` names a field of the task and `{{`, `}}` are literal braces; write exclusive = \"account:{account_id}\" and build other keys at the submit site with .exclusive(..)";
 
 /// 模板里的 `{field}` 取 Task 自己的字段；格式说明与表达式不在声明里写，留给提交处的 `.exclusive(..)`。
-fn parse_exclusive(template: LitStr) -> syn::Result<Exclusive> {
+pub(super) fn parse_exclusive(template: LitStr) -> syn::Result<Exclusive> {
     let text = template.value();
     let invalid = || syn::Error::new_spanned(&template, EXCLUSIVE_FORM);
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_graphic()) {

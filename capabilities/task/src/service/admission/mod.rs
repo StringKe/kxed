@@ -104,6 +104,9 @@ impl TaskService {
         if !durable && options.exclusive().is_some() {
             return Err(crate::TaskOptionsError::ExclusiveNeedsStorage.into());
         }
+        if !durable && !options.followers().is_empty() {
+            return Err(crate::TaskOptionsError::ChainNeedsStorage.into());
+        }
         if durable
             && T::MODE == crate::TaskMode::Normal
             && !self

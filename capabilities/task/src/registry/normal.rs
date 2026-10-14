@@ -1,7 +1,7 @@
 use super::ErasedRunner;
 use crate::codec::{decode_payload, encode_payload, PayloadError};
 use crate::runtime::Execution;
-use crate::{NormalTask, TaskCtx, TaskFuture, TaskMode, TaskSpec};
+use crate::{NormalTask, TaskCtx, TaskFuture, TaskMode, TaskOrigin, TaskSpec};
 use bytes::Bytes;
 use kxed_core::audit::as_actor;
 use kxed_core::FailureClass;
@@ -49,6 +49,9 @@ impl<T: NormalTask> ErasedRunner for NormalRunner<T> {
         result_limit: usize,
     ) -> TaskFuture<'static, Execution> {
         Box::pin(async move {
+            if matches!(context.origin(), TaskOrigin::Failed(_)) {
+                return super::hook::run_failed::<T>(payload, context, result_limit).await;
+            }
             let Ok(task) = decode_payload::<T>(&payload) else {
                 return Execution::InputUnreadable;
             };

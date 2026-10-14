@@ -1,0 +1,17 @@
+error: task exclusive must be a key of visible ASCII without whitespace, where `{field}` names a field of the task and `{{`, `}}` are literal braces; write exclusive = "account:{account_id}" and build other keys at the submit site with .exclusive(..)
+ --> tests/ui/fail/task_exclusive.rs:8:20
+  |
+8 | #[task(exclusive = "account: {account_id}")]
+  |                    ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: task exclusive must be a key of visible ASCII without whitespace, where `{field}` names a field of the task and `{{`, `}}` are literal braces; write exclusive = "account:{account_id}" and build other keys at the submit site with .exclusive(..)
+  --> tests/ui/fail/task_exclusive.rs:20:20
+   |
+20 | #[task(exclusive = "account:{account_id")]
+   |                    ^^^^^^^^^^^^^^^^^^^^^
+
+error[E0026]: struct `UnknownField` does not have a field named `tenant_id`
+  --> tests/ui/fail/task_exclusive.rs:32:20
+   |
+32 | #[task(exclusive = "account:{tenant_id}")]
+   |                    ^^^^^^^^^^^^^^^^^^^^^ struct `UnknownField` does not have this field

@@ -16,6 +16,7 @@ use tokio::task::JoinHandle;
 mod admission;
 mod backlog;
 mod census;
+mod chain;
 mod control;
 mod cron;
 mod dead;
@@ -28,6 +29,7 @@ mod remote;
 #[cfg(test)]
 mod supervise_tests;
 pub use backlog::TaskBacklog;
+pub(crate) use control::decode_typed;
 pub use control::maintenance::{Maintenance, MaintenanceError, MaintenanceSnapshot};
 pub use control::queues::{QueueControlError, QueueState};
 use control::LocalControl;
@@ -233,6 +235,9 @@ impl TaskService {
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
         if T::DEAD_LETTER && !self.inner.durable_storage {
             return Err(TaskRegistrationError::DeadLetterRequiresDurable { key: T::KEY });
+        }
+        if T::FAILED_HOOK && !self.inner.durable_storage {
+            return Err(TaskRegistrationError::FailedHookRequiresDurable { key: T::KEY });
         }
         self.inner.registry.register_normal::<T>()?;
         if T::QUEUE != crate::DEFAULT_TASK_QUEUE {

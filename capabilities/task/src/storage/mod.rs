@@ -17,6 +17,7 @@ pub use control::{
 
 mod exclusive;
 pub use exclusive::{Exclusive, ExclusiveMode, MAX_EXCLUSIVE_KEY_BYTES};
+mod followers;
 
 mod snapshot;
 pub use snapshot::{Inspection, TaskCheckpoint, TaskLeaseSnapshot};
@@ -268,6 +269,18 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
         result: Bytes,
         retention: Duration,
     ) -> TaskFuture<'_, Result<bool, TaskStoreError>>;
+    /// 与 `finish` 相同，赢得结算时同时接纳 `.then`、`.catch` 与 `failed` 的后继；内置 SQL 与 Redis 存储原子写入，缺省实现先结算再逐条接纳，两步之间崩溃会丢后继。
+    fn finish_with(
+        &self,
+        lease: TaskLease,
+        status: TaskStatus,
+        result: Bytes,
+        retention: Duration,
+        followers: Vec<TaskAdmission>,
+    ) -> TaskFuture<'_, Result<bool, TaskStoreError>> {
+        let settle = followers::finish_then_admit;
+        Box::pin(settle(self, lease, status, result, retention, followers))
+    }
     fn cancel(
         &self,
         id: TaskId,

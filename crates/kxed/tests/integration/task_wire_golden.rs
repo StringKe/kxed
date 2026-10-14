@@ -84,6 +84,10 @@ const ENVELOPES: &[(&str, &str)] = &[
             "00"
         ),
     ),
+    (
+        "TaskOrigin::Failed",
+        concat!("02", "07070707", "07070707", "07070707", "07070707"),
+    ),
     ("RemoteExecuteReply::Success", "00026f6b"),
     ("RemoteExecuteReply::Business", "010165"),
     ("RemoteExecuteReply::Reduce", "020172"),
@@ -183,6 +187,7 @@ fn samples() -> Vec<(String, String)> {
             TaskOrigin::Instance(InstanceTrigger::after(Duration::from_secs(5)).unwrap()),
         ),
         ("Cron", TaskOrigin::Cron(occurrence)),
+        ("Failed", TaskOrigin::Failed(TaskId::from_bytes([7; 16]))),
     ];
     let mut samples = vec![
         (

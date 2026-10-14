@@ -49,7 +49,7 @@ async fn sum(ctx: &AppCtx) -> Result<u64, AppErr> {
 # fn main() {}
 ```
 
-提交从任何带 `AppCtx` 的上下文发起：`ctx.submit(task)` 返回 builder `Submit`，`.await` 时才接纳。缺省立即入队，`.at(time)` 在绝对时刻触发，`.after(delay)` 在相对延迟后触发；`.key`、`.retry`、`.timeout`、`.deadline`、`.priority`、`.affinity`、`.cancellation` 与 `.max_result` 都可省略，省略时取 `#[task]` 声明。SQL 存储下 `.within(&txn)` 把接纳写进调用方事务，见[事务内提交](#事务内提交)。`AppState` 里没有 `TaskService` 或 service 已停机时返回 `TaskSubmitError::Closed`（Cron 为 `CronScheduleError::Closed`）。
+提交从任何带 `AppCtx` 的上下文发起：`ctx.submit(task)` 返回 builder `Submit`，`.await` 时才接纳。缺省立即入队，`.at(time)` 在绝对时刻触发，`.after(delay)` 在相对延迟后触发；`.key`、`.retry`、`.timeout`、`.deadline`、`.priority`、`.affinity`、`.cancellation` 与 `.max_result` 都可省略，省略时取 `#[task]` 声明。SQL 存储下 `.within(&txn)` 把接纳写进调用方事务，见[事务内提交](#事务内提交)；`.then` 与 `.catch` 串起成功后与失败后的后继，见[失败钩子与任务链](#失败钩子与任务链)。`AppState` 里没有 `TaskService` 或 service 已停机时返回 `TaskSubmitError::Closed`（Cron 为 `CronScheduleError::Closed`）。
 
 `handle.output().await?` 等到终态并取出 `T::Output`，其余结局进 `TaskOutputError`，`?` 转成 `AppErr`：handler 自己返回的错误（含 Map、Reduce 阶段与重试用尽）原样转换，`Cancelled` 为 409 `task_cancelled`，`DeadlineExceeded` 为 504 `task_deadline_exceeded`，`Lost` 为 502 `task_lost`，框架失败与结果读取错误沿用各自的分类。需要区分每一种结局时用 `handle.outcome()` 拿完整的 `TaskOutcome`。回查用 `ctx.lookup_task::<T>(id)`，收 `TaskId` 或它的文本，文本不合法为 400 `task_invalid_id`。`TaskId` 在 JSON、`Path` 与 `Query` 里是 32 位十六进制字符串，可以直接放进请求与响应。`TaskStatus` 的 serde 与 `Display` 都是 snake_case（如 `waiting_children`），可以直接写进响应。
 
@@ -126,6 +126,73 @@ SQL 存储下 `ctx.submit(task).within(&txn).await?` 把接纳写进调用方的
 - handler 对外部系统的副作用仍要幂等。
 - 包装 `SqlTaskStore` 的自定义存储转发 `TaskStore::sql_store()` 才能加入事务。
 
+## 失败钩子与任务链
+
+`NormalTask::failed` 对应 Laravel 的 `Job::failed`，`.then` 与 `.catch` 对应 `Bus::chain(..)->catch(..)`：
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_task::{AppCtxTasks, NormalTask, TaskCtx, TaskFailure};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+struct ImportOrders {
+    batch: u64,
+}
+
+#[kxed_task::task]
+impl NormalTask for ImportOrders {
+    async fn run(self, _ctx: &TaskCtx) -> Result<u64, AppErr> {
+        Ok(self.batch)
+    }
+
+    async fn failed(self, ctx: &TaskCtx, failure: TaskFailure<AppErr>) {
+        tracing::warn!(batch = self.batch, origin = ?ctx.origin(), %failure, "order import failed");
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct RebuildReport {
+    batch: u64,
+}
+
+#[kxed_task::task]
+impl NormalTask for RebuildReport {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct NotifyOperator {
+    batch: u64,
+}
+
+#[kxed_task::task]
+impl NormalTask for NotifyOperator {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
+    ctx.submit(ImportOrders { batch })
+        .then(RebuildReport { batch })
+        .catch(NotifyOperator { batch })
+        .await?;
+    Ok(())
+}
+# fn main() {}
+```
+
+- `failed` 在 Task 结算为 `Failed`（含进入死信）后运行，参数是原 Task 的值与最终的 `TaskFailure`，`ctx.origin()` 是 `TaskOrigin::Failed(原 TaskId)`。impl 块里写了 `async fn failed` 时 `#[task]` 才登记钩子，手写 `TaskSpec` 要同时设 `FAILED_HOOK = true`。钩子不重试，钩子自己失败不再触发钩子；图的子任务失败同样运行子任务类型的 `failed`。
+- `.then(next)` 在这一条 `Succeeded` 后提交 `next`，多次 `.then` 依次串成一条链；`.catch(fallback)` 在链上任一环结算为 `Failed` 或进入死信时提交，链上后面的环不再提交。Map 与 MapReduce 的 root 也接受 `.then` 与 `.catch`，图的整体结局就是这一批子任务的完成回调。
+- `Cancelled`、`DeadlineExceeded` 与 `Lost` 不触发 `failed`、`.then` 或 `.catch`。
+- 钩子记录与后继在提交时编码好，随前一环的信封持久化，前一环结算时与终态在同一次存储写入里接纳：内置 SQL 存储在同一个事务里，Redis/Valkey 在同一个脚本里。结算没有赢下（租约已失效）时一条也不写，因此每次最终失败只接纳一条钩子记录，后继不会重复也不会丢；接纳之后的执行是至少一次，handler 的外部副作用用 `TaskCtx::delivery_key()` 去重。
+- `N>1` 时钩子记录与后继是共享存储里的普通记录，由任一有执行资格的进程领取，与提交方、前一环在哪个进程执行无关；结算方崩溃时前一环由下一个 owner 接管重跑，后继随那一次结算接纳。
+- 需要持久 Task 存储：显式内存模式下注册写了 `failed` 的类型返回 `TaskRegistrationError::FailedHookRequiresDurable`，带 `.then` 或 `.catch` 的提交返回 `TaskOptionsError::ChainNeedsStorage`。后继类型要在执行进程上注册，提交时按声明校验输入上限与互斥键；自定义 `TaskStore` 要覆盖 `finish_with` 才有同一写入的保证，缺省实现先结算再逐条接纳。
+- 同一业务只保留一条待执行用幂等键 `.key(k)`：同键重提在未结束与保留期内拿回同一个 Task；同一时刻只执行一条用 `#[task(exclusive = "..")]`，`ExclusiveMode::Skip` 丢掉执行时撞上的重复。
+
 ## 多进程下的存储位置
 
 `TaskPlugin` 按存储配置与进程拓扑提供 `storage::TaskStoreScope`：相对路径或内存 SQLite 在集群里每个进程各有一份队列与结果。启动时已在集群中（配置了 `fabric.seeds`）的进程在 build 阶段拒绝启动，此时尚未连接存储；单进程启动后才被加入集群的进程写一条 warn 并把 `kxed_task_storage_degraded` 置 1，不摘 readiness。显式内存模式经 Fabric 路由与 owner 查询，结果跨进程可见，不受这条约束。共享 PostgreSQL、MySQL、TiDB、Redis 或 Valkey 与绝对路径的 SQLite 文件不判分裂；确实需要按进程分裂时设 `fabric.allow_process_local = ["task_storage"]`。facade 默认 assembly 只在应用有 Task 声明时打开 Task 存储。
@@ -194,6 +261,7 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 | `admission/` | 即时、定时与延时提交的接纳与共用的提交前校验 |
 | `persistence.rs` | `with_storage`、持久接纳记录构造与持久提交 |
 | `outbox.rs` | `with_sql_storage` 与 `.within(&txn)` 的事务内接纳 |
+| `chain.rs` | `.then` 与 `.catch` 的一环按声明校验并编码，留到前一环结算时接纳 |
 | `control/` | handle 的 `status`、结果读取、`cancel` 与远端控制；`queues.rs` 的队列暂停与并发调整，`rows.rs` 的控制行读写与维护状态 |
 | `inspect.rs` | 只凭 id 读与取消的 `inspect_any`、`cancel_any` |
 | `dead/` | 死信列表、重投、清理与按声明计数的 `dead_census` |
@@ -205,6 +273,6 @@ cursor 落后不止一个 instant 时按缺省的 `CronMisfire::Latest` 合并�
 
 `cron list` 按计划 id 分页（`--limit` 缺省 64、最大 256），全部声明的计划合在一页里，后面确有计划时结果才带 `next`，用 `--after <next>` 接着读。存储里有、本 binary 已经没有声明的计划（声明被删除或改了版本）同表列出，`status` 列是 `undeclared`，其余是 `declared`；它们在这里不会触发，`cron run` 对它们报 `SchemaMismatch`。SQL 后端一条查询取全局前 `limit` 条，Redis/Valkey 读跨声明的 id 索引，两者都列遗留计划；Redis/Valkey 上早于这个索引写入、声明已删除的计划不在索引里，列不出来，见 [REDIS.md](REDIS.md)。`--task` 收声明名、别名或遗留计划存下的名字：声明名与别名列这个声明在主名与各别名下存下的计划，task 列写主名；遗留名列存储里这个名字的计划。代码里同一页由 `TaskService::cron_schedule_page(task, after, limit)` 返回。`cron run` 的实参是计划 id 时只读那一条计划；写 `<task>/<name>` 时只翻该 Task 的计划，`<task>` 也可以是遗留名；裸名字翻全部计划，只认有声明的那些。跨声明的读取受 `tasks.storage.startup_timeout` 约束，与 `stat` 的 Cron 一段相同。
 
-执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
+执行面在 `src/runtime/`（内存队列、worker、图协调）与 `src/durable/`（存储领取、租约、结算、时钟观测，结算时接纳的钩子与后继在 `followers.rs`）；存储协议与后端在 `src/storage/`；错误类型与分类在 `src/error/`；重试策略在 `src/options/retry.rs`。
 
 完整合同见仓库 `docs/SPEC.md` 的 Task 章节。API 文档在本地用 `cargo doc --locked -p kxed-task --open` 生成。

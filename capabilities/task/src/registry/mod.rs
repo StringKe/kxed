@@ -14,6 +14,7 @@ use std::sync::{Arc, RwLock};
 
 mod error;
 mod graph;
+mod hook;
 mod normal;
 mod scope;
 mod stored;
@@ -105,6 +106,7 @@ struct Registration {
     max_input_bytes: usize,
     max_result_bytes: usize,
     dead_letter: bool,
+    failed_hook: bool,
     runner: Arc<dyn ErasedRunner>,
 }
 
@@ -118,6 +120,7 @@ pub(crate) struct CronTarget {
     pub max_input_bytes: usize,
     pub max_result_bytes: usize,
     pub dead_letter: bool,
+    pub failed_hook: bool,
 }
 
 #[derive(Default)]
@@ -234,6 +237,7 @@ impl Registry {
             max_input_bytes: T::MAX_ENCODED_INPUT_BYTES,
             max_result_bytes: T::MAX_ENCODED_RESULT_BYTES,
             dead_letter: T::DEAD_LETTER,
+            failed_hook: T::FAILED_HOOK,
             runner,
         };
         for (name_key, identity) in names {
@@ -294,6 +298,7 @@ impl Registry {
             max_input_bytes: entry.max_input_bytes,
             max_result_bytes: entry.max_result_bytes,
             dead_letter: entry.dead_letter,
+            failed_hook: entry.failed_hook,
         })
     }
 

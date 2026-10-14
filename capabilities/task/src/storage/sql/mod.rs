@@ -21,6 +21,7 @@ mod control;
 mod cron;
 mod dead;
 mod driver;
+mod followers;
 mod gate;
 mod graph;
 mod group;

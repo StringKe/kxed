@@ -1,6 +1,7 @@
 use super::Ran;
 use crate::durable::failure::{record_error, release};
 use crate::durable::finish::{persisted, FinishAttempts};
+use crate::durable::followers::Successors;
 use crate::durable::{ExecutionLease, Renewal};
 use crate::entry::{Entry, ResultSnapshot};
 use crate::metrics::StorageOperation;
@@ -16,6 +17,7 @@ pub(super) struct OwnedEntry {
     pub entry: Arc<Entry>,
     pub lease: Arc<ExecutionLease>,
     pub dead_letter: bool,
+    pub successors: Successors,
 }
 
 impl Drop for OwnedEntry {
@@ -67,12 +69,15 @@ pub(super) async fn settle(
             if matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
                 break;
             }
+            let followed = owned.successors.admissions(owned.entry.id, *status, wire);
             let (status, retention) = persisted(*status, owned.dead_letter, settings);
-            let finish =
-                owned
-                    .lease
-                    .store
-                    .finish(owned.lease.token, status, wire.clone(), retention);
+            let finish = owned.lease.store.finish_with(
+                owned.lease.token,
+                status,
+                wire.clone(),
+                retention,
+                followed.admissions.clone(),
+            );
             match tokio::time::timeout(settings.control_deadline(), finish).await {
                 Ok(Ok(won)) => {
                     let store = &*owned.lease.store;
@@ -82,6 +87,7 @@ pub(super) async fn settle(
                         .won(won, store, owned.entry.id, committed, limit)
                         .await
                     {
+                        followed.wake(signals);
                         owned.shared.record_settled(&owned.entry, status);
                         return Ok(Ran::Settled);
                     }
@@ -128,12 +134,21 @@ pub(super) async fn settle(
             if !matches!(status, TaskStatus::Cancelled | TaskStatus::Lost) {
                 in_hand = true;
                 let store = &*owned.lease.store;
+                let followed = owned.successors.admissions(owned.entry.id, status, &wire);
                 let (status, retention) = persisted(status, owned.dead_letter, settings);
-                let finish = store.finish(owned.lease.token, status, wire.clone(), retention);
+                let admissions = followed.admissions.clone();
+                let finish = store.finish_with(
+                    owned.lease.token,
+                    status,
+                    wire.clone(),
+                    retention,
+                    admissions,
+                );
                 match tokio::time::timeout(settings.control_deadline(), finish).await {
                     Ok(Ok(won)) => {
                         let (id, limit) = (owned.entry.id, settings.control_deadline());
                         if finishes.won(won, store, id, (status, &wire), limit).await {
+                            followed.wake(signals);
                             owned.shared.record_settled(&owned.entry, status);
                             return Ok(Ran::Settled);
                         }

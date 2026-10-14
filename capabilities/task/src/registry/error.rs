@@ -47,4 +47,6 @@ pub enum TaskRegistrationError {
     DeadLetterNotNormal { key: u64 },
     #[error("Task key {key} declares a queue, which only applies to normal Tasks")]
     QueueNotNormal { key: u64 },
+    #[error("Task key {key} implements NormalTask::failed, which requires durable Task storage; configure tasks.storage.url or remove the failed hook")]
+    FailedHookRequiresDurable { key: u64 },
 }

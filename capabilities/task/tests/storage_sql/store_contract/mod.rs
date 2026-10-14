@@ -16,6 +16,7 @@ pub mod cron;
 pub mod cron_policy;
 pub mod dead_letter;
 pub mod exclusive;
+pub mod followers;
 pub mod graph;
 pub mod priority;
 pub mod retention;
@@ -75,6 +76,8 @@ macro_rules! contract_cases {
             exclusive::releasing_the_holder_frees_its_exclusive_key,
             exclusive::a_skip_task_is_handed_back_while_its_key_is_held,
             exclusive::an_exclusive_key_follows_the_lease_of_its_holder,
+            followers::followers_are_admitted_with_the_winning_settlement,
+            followers::a_lost_settlement_admits_no_followers,
             control::control_rows_are_shared_overwritten_and_deleted,
             control::an_expiring_control_row_ends_on_the_store_clock,
             control::invalid_control_rows_are_rejected,

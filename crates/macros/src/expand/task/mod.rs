@@ -1,5 +1,7 @@
 mod args;
 mod signature;
+#[cfg(test)]
+mod tests;
 
 use crate::support::shape::{fingerprint, type_text};
 use crate::support::task_path;
@@ -113,6 +115,11 @@ fn render(
         quote!(const RETRY: #private::RetryPolicy = #private::RetryPolicy::#constructor();)
     });
     let exclusive = arguments.exclusive.as_ref().map(exclusive_key);
+    let failed_hook = shape.failed_hook.then(|| {
+        quote!(
+            const FAILED_HOOK: bool = true;
+        )
+    });
     let (retried_error, guard) = match &shape.child {
         Some(child) => (
             quote_spanned!(child.span()=> <#child as #private::TaskSpec>::Error),
@@ -160,6 +167,7 @@ fn render(
             #queue
             #retry
             #exclusive
+            #failed_hook
             #call_failure
         }
 

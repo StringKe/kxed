@@ -143,7 +143,7 @@ pub(super) async fn cancel_local(
 
 /// `LocalControl` 把解码结果缓存在 `OnceCell` 里跨 handle 复用，`RemoteControl`
 /// 每次拿到的是一份新的 wire；两处共用同一条解码、catch_unwind 与 downcast 规则。
-pub(super) fn decode_typed<T: TaskSpec>(wire: &[u8]) -> TaskResult<T> {
+pub(crate) fn decode_typed<T: TaskSpec>(wire: &[u8]) -> TaskResult<T> {
     let decoded = std::panic::catch_unwind(AssertUnwindSafe(|| decode::<T>(wire)))
         .map_err(|_| ResultReadError::Codec)??;
     decoded

@@ -15,6 +15,7 @@ mod control;
 mod cron;
 mod cron_record;
 mod dead;
+mod followers;
 mod graph;
 mod graph_record;
 mod inspection;

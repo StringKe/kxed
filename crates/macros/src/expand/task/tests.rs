@@ -1,0 +1,65 @@
+use super::args::{parse_exclusive, Exclusive, EXCLUSIVE_FORM};
+use super::signature::inspect;
+use proc_macro2::Span;
+use syn::{parse_quote, ItemImpl, LitStr};
+
+fn exclusive(template: &str) -> syn::Result<Exclusive> {
+    parse_exclusive(LitStr::new(template, Span::call_site()))
+}
+
+fn fields(exclusive: &Exclusive) -> Vec<String> {
+    exclusive.fields.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn exclusive_templates_name_each_field_once_and_keep_escaped_braces() {
+    let account = exclusive("account:{account_id}:{region}:{account_id}").unwrap();
+    assert_eq!(fields(&account), ["account_id", "region"]);
+    let escaped = exclusive("{{batch}}:{id}").unwrap();
+    assert_eq!(fields(&escaped), ["id"]);
+    assert_eq!(escaped.key.value(), "{batch}:");
+    let constant = exclusive("nightly-report").unwrap();
+    assert!(constant.fields.is_empty());
+    assert_eq!(constant.key.value(), "nightly-report");
+    assert_eq!(constant.template.value(), "nightly-report");
+}
+
+#[test]
+fn malformed_exclusive_templates_are_rejected_with_the_form_hint() {
+    for template in [
+        "",
+        "account: {id}",
+        "账户:{id}",
+        "account:{id",
+        "account}:{id}",
+        "account:{}",
+        "account:{1st}",
+        "account:{a-b}",
+    ] {
+        match exclusive(template) {
+            Ok(_) => panic!("{template:?} is accepted"),
+            Err(error) => assert_eq!(error.to_string(), EXCLUSIVE_FORM, "{template:?}"),
+        }
+    }
+}
+
+#[test]
+fn only_a_normal_impl_that_writes_failed_declares_the_hook() {
+    let hooked: ItemImpl = parse_quote! {
+        impl NormalTask for Notify {
+            async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+                Ok(())
+            }
+            async fn failed(self, _ctx: &TaskCtx, _failure: TaskFailure<AppErr>) {}
+        }
+    };
+    assert!(inspect(&hooked).unwrap().failed_hook);
+    let plain: ItemImpl = parse_quote! {
+        impl NormalTask for Notify {
+            async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+                Ok(())
+            }
+        }
+    };
+    assert!(!inspect(&plain).unwrap().failed_hook);
+}

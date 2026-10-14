@@ -17,6 +17,7 @@ mod dispatch;
 pub(crate) mod envelope;
 mod failure;
 mod finish;
+pub(crate) mod followers;
 pub(crate) mod graph;
 mod held;
 mod job;
