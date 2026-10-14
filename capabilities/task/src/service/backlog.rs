@@ -1,5 +1,5 @@
 use super::TaskService;
-use crate::storage::StatusCount;
+use crate::storage::{ForeignFormatRecord, StatusCount, MAX_FOREIGN_FORMAT_PAGE};
 use crate::{TaskControlError, TaskStatus};
 use std::collections::BTreeMap;
 
@@ -52,6 +52,27 @@ impl TaskService {
         .map_err(|_| TaskControlError::Timeout)?
         .map_err(TaskControlError::Storage)?;
         Ok(aggregate(counts))
+    }
+
+    /// 共享存储里本版本读不懂信封格式的未结束记录，至多 `limit` 条（上限 `MAX_FOREIGN_FORMAT_PAGE`）。
+    /// 写入它们的 binary 已被替换时没有进程会执行它们，运维据此逐条或批量取消。内存模式返回空列表；
+    /// 受 `storage_startup_deadline` 约束，存储不支持这项查询时返回 [`TaskControlError::Storage`]。
+    pub async fn foreign_format_records(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<ForeignFormatRecord>, TaskControlError> {
+        let Some(durable) = self.inner.durable.get() else {
+            return Ok(Vec::new());
+        };
+        let readable = crate::durable::envelope::READABLE_ENVELOPE_FORMATS;
+        let limit = limit.min(MAX_FOREIGN_FORMAT_PAGE);
+        tokio::time::timeout(
+            self.inner.settings.storage_startup_deadline,
+            durable.store.foreign_format_records(readable, limit),
+        )
+        .await
+        .map_err(|_| TaskControlError::Timeout)?
+        .map_err(TaskControlError::Storage)
     }
 }
 

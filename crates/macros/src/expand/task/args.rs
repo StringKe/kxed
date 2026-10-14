@@ -16,6 +16,7 @@ pub(super) struct Arguments {
     pub queue: Option<LitStr>,
     pub retry: Option<Retry>,
     pub exclusive: Option<Exclusive>,
+    pub exclusive_mode: Option<ExclusiveMode>,
     pub unique: Option<Exclusive>,
     pub unique_until: Option<UniqueUntil>,
     pub rate: Option<Rate>,
@@ -61,6 +62,21 @@ impl UniqueUntil {
         match self {
             Self::Started => "UntilStarted",
             Self::Finished => "UntilFinished",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum ExclusiveMode {
+    Queue,
+    Skip,
+}
+
+impl ExclusiveMode {
+    pub(super) fn variant(self) -> &'static str {
+        match self {
+            Self::Queue => "Queue",
+            Self::Skip => "Skip",
         }
     }
 }
@@ -114,6 +130,9 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if meta.path.is_ident("exclusive") {
             let value = parse_exclusive(meta.value()?.parse()?)?;
             set_once("task", &mut arguments.exclusive, value, &meta)
+        } else if meta.path.is_ident("exclusive_mode") {
+            let value = parse_exclusive_mode(meta.value()?.parse()?)?;
+            set_once("task", &mut arguments.exclusive_mode, value, &meta)
         } else if meta.path.is_ident("unique") {
             let value = parse_template(meta.value()?.parse()?, UNIQUE_FORM)?;
             set_once("task", &mut arguments.unique, value, &meta)
@@ -139,10 +158,16 @@ pub(super) fn parse_arguments(attr: TokenStream) -> syn::Result<Arguments> {
         } else if is_removed_argument(&meta) {
             Err(removed_argument("task", &meta))
         } else {
-            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, unique, unique_until, rate or global_concurrency"))
+            Err(meta.error("unsupported #[task] argument; expected name, aliases, max_input, max_result, dead_letter, priority, queue, retry, exclusive, exclusive_mode, unique, unique_until, rate or global_concurrency"))
         }
     });
     syn::parse::Parser::parse(parser, attr)?;
+    if arguments.exclusive_mode.is_some() && arguments.exclusive.is_none() {
+        return Err(syn::Error::new(
+            proc_macro2::Span::call_site(),
+            "#[task] exclusive_mode applies to the declared exclusive key; write exclusive = \"account:{account_id}\", exclusive_mode = \"skip\", or use .exclusive_or_skip(..) at the submit site",
+        ));
+    }
     if arguments.unique_until.is_some() && arguments.unique.is_none() {
         return Err(syn::Error::new(
             proc_macro2::Span::call_site(),
@@ -160,6 +185,18 @@ pub(super) fn parse_unique_until(value: LitStr) -> syn::Result<UniqueUntil> {
         _ => Err(syn::Error::new_spanned(
             value,
             "task unique_until must be started or finished; write unique_until = \"started\"",
+        )),
+    }
+}
+
+/// 缺省 `queue` 对应 Laravel 的 `WithoutOverlapping`，`skip` 对应加 `dontRelease()`。
+pub(super) fn parse_exclusive_mode(value: LitStr) -> syn::Result<ExclusiveMode> {
+    match value.value().as_str() {
+        "queue" => Ok(ExclusiveMode::Queue),
+        "skip" => Ok(ExclusiveMode::Skip),
+        _ => Err(syn::Error::new_spanned(
+            value,
+            "task exclusive_mode must be queue or skip; write exclusive_mode = \"skip\"",
         )),
     }
 }

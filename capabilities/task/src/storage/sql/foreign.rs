@@ -1,0 +1,56 @@
+use super::{record, schema, SqlTaskStore, TaskStoreError, TABLE};
+use crate::storage::{ForeignFormatRecord, StoredTaskType};
+use sea_orm::sea_query::{Expr, ExprTrait, Order, Query, SelectStatement};
+use sea_orm::{ConnectionTrait, QueryResult};
+
+/// 四种方言都把 `SUBSTR` 作用在二进制列上时按字节截取，比较按字节进行。
+const FIRST_BYTE: &str = "SUBSTR(input, 1, 1)";
+
+impl SqlTaskStore {
+    pub(super) async fn foreign_records(
+        &self,
+        readable: &[u8],
+        limit: usize,
+    ) -> Result<Vec<ForeignFormatRecord>, TaskStoreError> {
+        let mut query: SelectStatement = Query::select()
+            .columns(["id", "kind", "identity", "version", "state"])
+            .expr_as(Expr::cust(FIRST_BYTE), "format")
+            .from(TABLE)
+            .cond_where(self.scope())
+            .and_where(Expr::cust(schema::PENDING))
+            .and_where(Expr::cust("LENGTH(input) > 0"))
+            .order_by("id", Order::Asc)
+            .to_owned();
+        if !readable.is_empty() {
+            let readable = readable.iter().map(|format| vec![*format]);
+            query.and_where(Expr::cust(FIRST_BYTE).is_not_in(readable));
+        }
+        self.database
+            .query_all_raw(self.limited(&query, limit as u64))
+            .await
+            .map_err(|error| self.acquire_or_unavailable(error))?
+            .iter()
+            .map(foreign)
+            .collect()
+    }
+}
+
+fn corrupt<E>(_: E) -> TaskStoreError {
+    TaskStoreError::CorruptRecord
+}
+
+fn foreign(row: &QueryResult) -> Result<ForeignFormatRecord, TaskStoreError> {
+    let kind = row.try_get::<i64>("", "kind").map_err(corrupt)?;
+    let version = row.try_get::<i64>("", "version").map_err(corrupt)?;
+    let format = row.try_get::<Vec<u8>>("", "format").map_err(corrupt)?;
+    Ok(ForeignFormatRecord {
+        id: record::task_id(row)?,
+        task_type: StoredTaskType {
+            kind: super::condition::key_from_column(kind),
+            name: row.try_get("", "identity").map_err(corrupt)?,
+            version: u32::try_from(version).map_err(corrupt)?,
+        },
+        status: record::status(row.try_get::<i64>("", "state").map_err(corrupt)?)?,
+        format: *format.first().ok_or(TaskStoreError::CorruptRecord)?,
+    })
+}

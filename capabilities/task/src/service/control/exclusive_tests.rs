@@ -45,6 +45,7 @@ impl TaskSpec for Declared {
     const MODE: TaskMode = TaskMode::Normal;
     const MAX_ENCODED_INPUT_BYTES: usize = 64;
     const MAX_ENCODED_RESULT_BYTES: usize = 128;
+    const EXCLUSIVE_MODE: ExclusiveMode = ExclusiveMode::Skip;
 
     fn exclusive_key(&self) -> Option<String> {
         Some(format!("account:{}", self.account))
@@ -86,11 +87,14 @@ async fn tasks_sharing_an_exclusive_key_run_one_at_a_time() {
     let directory = tempfile::tempdir().unwrap();
     let (service, store) = open(&directory).await;
     service.register_normal::<Gated>().unwrap();
-    let submit = |mode| service.submit(Gated).exclusive("ledger", mode);
-    let first = submit(ExclusiveMode::Queue).await.unwrap();
-    let second = submit(ExclusiveMode::Queue).await.unwrap();
+    let first = service.submit(Gated).exclusive("ledger").await.unwrap();
+    let second = service.submit(Gated).exclusive("ledger").await.unwrap();
     started(1).await;
-    let skipped = submit(ExclusiveMode::Skip).await.unwrap();
+    let skipped = service
+        .submit(Gated)
+        .exclusive_or_skip("ledger")
+        .await
+        .unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, skipped.outcome())
         .await
         .unwrap();
@@ -110,6 +114,7 @@ async fn tasks_sharing_an_exclusive_key_run_one_at_a_time() {
     store.close().await.unwrap();
 }
 
+/// 声明的键与处置随记录落库；提交处的两个方法连同处置一起覆盖声明。
 #[tokio::test]
 async fn a_declared_exclusive_key_is_stored_and_the_submit_site_overrides_it() {
     let directory = tempfile::tempdir().unwrap();
@@ -121,19 +126,24 @@ async fn a_declared_exclusive_key_is_stored_and_the_submit_site_overrides_it() {
             .after(UNTESTED_LEASE)
     };
     let declared = task().await.unwrap();
-    let overridden = task()
-        .exclusive("batch", ExclusiveMode::Skip)
-        .await
-        .unwrap();
-    let declared = store.get(declared.id()).await.unwrap().unwrap();
+    let queued = task().exclusive("batch").await.unwrap();
+    let skipped = task().exclusive_or_skip("batch").await.unwrap();
+    let stored = async |handle: crate::TaskHandle<Declared>| {
+        let record = store.get(handle.id()).await.unwrap();
+        record.unwrap().admission.exclusive
+    };
+    let exclusive = |key: &str, mode| Some(Exclusive::new(key, mode).unwrap());
     assert_eq!(
-        declared.admission.exclusive,
-        Some(Exclusive::new("account:7", ExclusiveMode::Queue).unwrap())
+        stored(declared).await,
+        exclusive("account:7", ExclusiveMode::Skip)
     );
-    let overridden = store.get(overridden.id()).await.unwrap().unwrap();
     assert_eq!(
-        overridden.admission.exclusive,
-        Some(Exclusive::new("batch", ExclusiveMode::Skip).unwrap())
+        stored(queued).await,
+        exclusive("batch", ExclusiveMode::Queue)
+    );
+    assert_eq!(
+        stored(skipped).await,
+        exclusive("batch", ExclusiveMode::Skip)
     );
     service.shutdown().await.unwrap();
     store.close().await.unwrap();

@@ -75,7 +75,7 @@ Fabric 是 plugin 系统下方的执行底座，不是 plugin。这里直接测�
 「命令进程判定与 WebSocket 身份复查之后的调用路径」一行的说明：
 
 - session 摘要：`0b7150fe` 让 session store 与认证记录只存 session id 的摘要，`SessionKey::of`（`plugins/session/src/key.rs`）在每次 session 读写时多一次 id 字符串化与一次 SHA-256，落在 S4 鉴权链的每请求路径上；`518e3ffb` 之后改到每请求路径的其余提交只改了报错文案与命令。
-- 第 52 轮的热路径：`c8e83c69` 给每个 Task 信封加提交方 `request_id`（至多 128 字节，信封格式升到 5，`capabilities/task/src/durable/envelope.rs`），落在 F1 与 F3 的提交与领取路径上；`10536025` 让 WebSocket 准入改读 `ClientIp`（`crates/kxed/src/protocol/ws/runtime.rs`）；`2cdfb3c2` 给每个出站回包加一次字节预算 acquire（`plugins/http-client/src/client/response.rs`）。
+- 第 52 轮的热路径：`c8e83c69` 给每个 Task 信封加提交方 `request_id`（至多 128 字节，信封格式升到 5，`capabilities/task/src/durable/envelope/mod.rs`），落在 F1 与 F3 的提交与领取路径上；`10536025` 让 WebSocket 准入改读 `ClientIp`（`crates/kxed/src/protocol/ws/runtime.rs`）；`2cdfb3c2` 给每个出站回包加一次字节预算 acquire（`plugins/http-client/src/client/response.rs`）。
 - 数字：相对 [`6be24bc7` 记录](verification/2026-10-11-6be24bc7-perf-s4-plain-and-smoke.md)，`518e3ffb` 的 S9 从 1.6992 升到 2.0457（高 20.4%），S10 从 1.2055 升到 1.4597（高 21.1%），S16 每操作 CPU 从 57.40µs 升到 66.87µs（高 16.5%，预算 72.6µs）。运行前 1 分钟 load average 是 6.25 对 5.13。
 - 不能归给负载的信号：同一次运行里 S13 从 0.3348 降到 0.3190，S15 从 3.2195 降到 3.1409。S9 与 S13 按同一次运行的 B0 归一而方向相反，S9 的升高不能只用 B0 漂移解释；升高的三项是这四个提交改到的路径。
 - 不能归给代码的信号：S16 的 66.87µs 落在锚点 `0c223554` 校准 3 次的 62.99 至 69.27µs 之内，S9、S10 低于第 3.10 节登记的单次样本最大值 2.3673 与 1.5966。
@@ -896,7 +896,7 @@ KXED_BENCH_DOCKER_IMAGE=<本地 Linux 镜像> cargo xtask perf-smoke --one-vcpu
 
 `k8s-rolling` 补上真实 Kubernetes 的一段：Deployment controller 的替换顺序、kubelet 执行 preStop 后再发 SIGTERM、宽限期计时、readiness 探针把新 Pod 加入 EndpointSlice、kube-proxy 按 EndpointSlice 更新 NodePort 转发，以及新 Pod 换了 Pod IP 后经 DNS seed 重新组成 quorum。它只代表单节点 kind 上的 NodePort 路径：没有 Ingress、Gateway 或云负载均衡器的摘除传播，没有跨节点调度、镜像拉取与节点故障，负载强度低于限流上限，image 是本机构建而不是 digest 固定的 release。云集群的入口传播仍以该环境自己的滚动发布观测为准。
 
-`upgrade-mix` 的每个稳定状态都要满足：替换前提交的 2 s Task 与新提交的 Task 全部 `succeeded`；504 `commit_unknown` 按原键重提只落一个；业务账本里 Cron 每个 occurrence 只有一个 TaskId，occurrence 数逐阶段增长（6 s 内触发 3 到 8 次只作辅助）；替换前与稳定状态发出的带 key `POST /audit` 按原 key 重发后，`ledger` 与 `archive` 两个 durable 订阅者各恰好一行；三个房间计分收下且 fence 不回退；停机容器退出码 0；所有日志没有 `panicked`，也没有 `task storage record format is unsupported or corrupt`；信封格式相同时还不能有 `durable Task record uses another envelope format`。信封格式不同的整批替换里，停机前一刻 Cron 刚写下、还没执行的基线格式记录会被 HEAD 认出并留着，这条日志不判 FAIL。
+`upgrade-mix` 的每个稳定状态都要满足：替换前提交的 2 s Task 与新提交的 Task 全部 `succeeded`；504 `commit_unknown` 按原键重提只落一个；业务账本里 Cron 每个 occurrence 只有一个 TaskId，occurrence 数逐阶段增长（6 s 内触发 3 到 8 次只作辅助）；替换前与稳定状态发出的带 key `POST /audit` 按原 key 重发后，`ledger` 与 `archive` 两个 durable 订阅者各恰好一行；三个房间计分收下且 fence 不回退；停机容器退出码 0；所有日志没有 `panicked`，也没有 `task storage record format is unsupported or corrupt`；信封格式相同时还不能有 `durable Task record uses another envelope format`。信封格式不同的整批替换里，停机前一刻 Cron 刚写下、还没执行的基线格式记录，HEAD 读得懂（基线是前一个格式）时照常执行，读不懂时认出并留着，这条日志不判 FAIL。
 
 `upgrade-mix` 只覆盖 SQLite 后端。基线 revision 早于 `6968fd8d`、没有业务账本路由时，Cron occurrence 与 durable 投递两项只在全部承接进程都是 HEAD 的阶段核对。
 

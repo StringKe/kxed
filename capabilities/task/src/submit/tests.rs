@@ -110,18 +110,19 @@ async fn an_awaited_submit_does_not_warn() {
 /// 显式内存模式看不到其他进程在执行什么，互斥键在那里不接受而不是静默失效；键不合规在提交时报错。
 #[tokio::test]
 async fn exclusive_submissions_need_task_storage_and_a_valid_key() {
-    use crate::storage::ExclusiveMode;
     use crate::{TaskOptionsError, TaskService, TaskSettings};
 
     let service = TaskService::new(TaskSettings::default()).unwrap();
     service.register_normal::<Unawaited>().unwrap();
-    let submit = |key: &str, mode| service.submit(Unawaited).exclusive(key, mode);
-    let refused = submit("account:1", ExclusiveMode::Queue).await;
+    let refused = service.submit(Unawaited).exclusive("account:1").await;
     let needs_storage = TaskOptionsError::ExclusiveNeedsStorage;
     assert!(
         matches!(refused, Err(TaskSubmitError::InvalidOptions(error)) if error == needs_storage)
     );
-    let invalid = submit("two words", ExclusiveMode::Skip).await;
+    let invalid = service
+        .submit(Unawaited)
+        .exclusive_or_skip("two words")
+        .await;
     let invalid_key = TaskOptionsError::InvalidExclusiveKey;
     assert!(matches!(invalid, Err(TaskSubmitError::InvalidOptions(error)) if error == invalid_key));
     assert!(service.submit(Unawaited).await.is_ok());

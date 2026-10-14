@@ -119,6 +119,10 @@ fn render(
         let method = key_method(template, quote!(exclusive_key));
         quote!(const EXCLUSIVE: bool = true; #method)
     });
+    let exclusive_mode = arguments.exclusive_mode.map(|mode| {
+        let variant = syn::Ident::new(mode.variant(), proc_macro2::Span::call_site());
+        quote!(const EXCLUSIVE_MODE: #private::ExclusiveMode = #private::ExclusiveMode::#variant;)
+    });
     let unique = arguments.unique.as_ref().map(|template| {
         let method = key_method(template, quote!(unique_key));
         quote!(const UNIQUE: bool = true; #method)
@@ -185,6 +189,7 @@ fn render(
             #queue
             #retry
             #exclusive
+            #exclusive_mode
             #unique
             #unique_policy
             #rate

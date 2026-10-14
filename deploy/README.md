@@ -15,7 +15,7 @@
 
 两类升级不能滚动，必须先停掉全部实例再启动新 binary：
 - 跨越不兼容 wire 变更（如 Fabric Hello version，见 [Fabric 传输](../docs/FABRIC-TRANSPORT.md)）：新旧 binary 之间建不成 session。
-- Task 执行信封格式（`kxed_task::storage::ENVELOPE_FORMAT`）变化：新旧 binary 能组成集群、`/readyz` 照常就绪，但互相读不懂对方写下的 Task 记录，领到后不执行，租约到期再交给其他进程，在途 Task 在混跑期间一直等待。升级前先让待执行与重试中的 Task 跑完，见 [UPGRADING 的 task-followers](../docs/UPGRADING.md#task-followers) 与 [task-envelope-request-id](../docs/UPGRADING.md#task-envelope-request-id)。
+- Task 执行信封格式（`kxed_task::storage::ENVELOPE_FORMAT`）变化：新旧 binary 能组成集群、`/readyz` 照常就绪，但旧 binary 读不懂新格式的 Task 记录，领到后不执行，租约到期再交给其他进程，混跑期间这些 Task 一直等待。新 binary 照常读前一个格式，升级前提交的延迟 Task 在升级后照常执行；隔了不止一个格式或回退时，读不懂的记录用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束。见 [UPGRADING 的 task-followers](../docs/UPGRADING.md#task-followers) 与 [task-envelope-request-id](../docs/UPGRADING.md#task-envelope-request-id)。
 
 Kubernetes 的做法见 [Kubernetes](k8s/README.md) 的滚动策略一节。新旧版本混跑由 `cargo xtask upgrade-mix` 在本机 docker 上验证，它按两个 revision 的 `HELLO_VERSION` 与 `ENVELOPE_FORMAT` 选择逐台或整批替换。
 
@@ -83,7 +83,7 @@ Task 存储的表结构、索引与格式标记见 [Task 存储合同](../capabi
 | Task SQL 表结构新增列或新终态 | 以 [Task 存储合同](../capabilities/task/STORAGE.md) 的降级与回退一节为准 | 按该节处理 |
 | Durable 帧版本升级 | 新 binary 能读旧版本的帧（v3 仍能读 v2 与 v1），旧 binary 读不懂新版本写出的帧 | 同 `format_version` 变化 |
 | Fabric Hello version 变化 | 新旧进程之间建不成 session | 整批替换：全部停掉再启动旧 binary，不能滚动 |
-| Task 执行信封格式（`ENVELOPE_FORMAT`）变化 | 能组成集群、`/readyz` 照常就绪，但读不懂新格式的 Task 记录：本版本起的 binary 领到后不执行、不结算，租约到期再交给其他进程，计入 `kxed_task_unexplained_total{outcome="foreign_format"}` 并写 error 日志；更早的 binary 累计 5 次领取后把它结算为 `Failed` | 整批替换，不能滚动；回退前先让新 binary 把待执行与重试中的 Task 跑完，或 `task cancel` 不再需要的记录，见 [Task 存储合同](../capabilities/task/STORAGE.md) 的 TaskService 接入一节 |
+| Task 执行信封格式（`ENVELOPE_FORMAT`）变化 | 能组成集群、`/readyz` 照常就绪，但读不懂新格式的 Task 记录：本版本起的 binary 领到后不执行、不结算，租约到期再交给其他进程，计入 `kxed_task_unexplained_total{outcome="foreign_format"}` 并写 error 日志；更早的 binary 累计 5 次领取后把它结算为 `Failed`。新 binary 读得懂前一个格式 | 整批替换，不能滚动；回退前先让新 binary 把待执行与重试中的 Task 跑完，回退后仍有读不懂的记录时用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束，见 [Task 存储合同](../capabilities/task/STORAGE.md) 的 TaskService 接入一节 |
 | dispatch、Task、Event 或 Resident 的业务类型改了字段类型或加了枚举变体 | 业务载荷按字段名编码，这类变化在对端解码时明确失败，不错位执行；`KxedFabricWireShapeMismatch` 只做诊断。只加带 `#[serde(default)]` 的字段或删字段时新旧互通 | 整批替换，或只回退没有改这些业务类型的 release；兼容规则见 [SPEC 第 7.10 节](../docs/SPEC.md#710-载荷编码与兼容) |
 | 框架信封布局变化（如 `AppErr` 增减元素） | 旧 -> 新为 502 `dispatch_reply_undecodable`，新 -> 旧静默丢掉多出的字段 | 整批替换。`AppErr`、`Uid`、Resident 帧、Event 信封、Presence 控制帧与成员查询、Task 远端执行请求与应答、Task 控制帧（owner 查询、读结果与取消）、Cron 准入、取消与交接帧、dispatch 请求与应答都有 wire golden（清单见 [FABRIC-TRANSPORT.md](../docs/FABRIC-TRANSPORT.md#wire-golden)），这些类型的布局变化必须抬升 `HELLO_VERSION`，此后表现同「Fabric Hello version 变化」一行；Task 结算唤醒帧同样有 golden，它只是唤醒提示，解不开时由存储轮询兜底，结局不变 |
 | 新版本增删或改了 `App::cron` | 代次缺省是构建时刻（构建环境设了 `SOURCE_DATE_EPOCH` 时取它，这个值必须随发布递增，例如取提交时间；固定为常量的可复现构建每次发布都显式设 `KXED__TASKS__CRON__GENERATION`，否则新旧代次相同，下面的保证不成立），旧 binary 的代次更低，不改写、不取消新版本声明的计划：新版本加的计划只要旧 binary 也注册了它的 Task 类型就继续触发，改过的计划停在新内容 | 需要保留新计划时直接回退；要让旧声明重新生效，回退时把 `KXED__TASKS__CRON__GENERATION` 设成回退时刻的 `date +%s`（大于新版本构建时刻），同一份旧产物不必重新构建；再次发布前删掉这个变量，发布回退之后重新构建的产物，否则新版本对 `App::cron` 的改动不生效，见 [SPEC 第 7.5 节](../docs/SPEC.md#75-trigger-和-cron-occurrence)。旧 binary 不认识的 Task 类型的计划不被扫描也不被对账，再升级时按其 misfire 策略处理积压 |

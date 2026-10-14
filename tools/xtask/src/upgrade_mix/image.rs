@@ -11,7 +11,11 @@ use std::process::{Command, Stdio};
 const DOCKERFILE: &str = "examples/full-backend/Dockerfile";
 const REVISION_LABEL: &str = "org.opencontainers.image.revision";
 const HELLO_SOURCE: &str = "crates/fabric/src/session/mod.rs";
-const ENVELOPE_SOURCE: &str = "capabilities/task/src/durable/envelope.rs";
+/// 基线 revision 可能早于信封的目录模块，那时常量写在单文件里。
+const ENVELOPE_SOURCES: [&str; 2] = [
+    "capabilities/task/src/durable/envelope/mod.rs",
+    "capabilities/task/src/durable/envelope.rs",
+];
 const REPOSITORY: &str = "kxed-upgrade-mix";
 
 fn git() -> Command {
@@ -113,9 +117,13 @@ pub fn has_path(revision: &str, path: &str) -> bool {
 }
 
 pub fn versions(revision: &str) -> Result<Versions> {
+    let envelope = ENVELOPE_SOURCES
+        .into_iter()
+        .find(|path| has_path(revision, path))
+        .unwrap_or(ENVELOPE_SOURCES[0]);
     Ok(Versions {
         hello: constant(revision, HELLO_SOURCE, "HELLO_VERSION")?,
-        envelope: constant(revision, ENVELOPE_SOURCE, "ENVELOPE_FORMAT")?,
+        envelope: constant(revision, envelope, "ENVELOPE_FORMAT")?,
     })
 }
 

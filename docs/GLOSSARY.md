@@ -31,7 +31,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | db_of、ctx.transaction | `seaorm-*` feature 的两个数据库入口：`ctx.db_of("analytics")?` 取 `database.connections.<name>` 配置的第二个数据库，名字没配置时 500 `database_connection_unknown`，对应 Laravel 的 `DB::connection(..)`；`ctx.transaction(attempts, work)` 在业务库上开事务，遇到死锁、序列化冲突这类 503 `database_busy` 时整段重放，对应 `DB::transaction(fn, attempts)` | [关系数据库的事务、第二个数据库与乐观锁](guide/16-database.md#事务第二个数据库与乐观锁) |
 | Decision | `Policy::check` 的结论：`Allow` 放行，`Deny` 403 `forbidden`，`NotFound` 404 `not_found`（不让调用方知道对象存在），`Unavailable` 503 `authorization_unavailable`；布尔值经 `into()` 转成 `Allow` 或 `Deny` | [AUTH 的对象级授权](AUTH.md#对象级授权) |
 | ErrorReporter、ErrorEvent | `App::report_errors(reporter)` 注册的错误上报：5xx、被兜住的 panic、最终失败的 Task 与失败的 Event 订阅者各产生一条 `ErrorEvent`，只带来源、code、源码位置、`request_id` 与 `trace_id`，不带业务 message；业务自己处理掉的失败用 `ctx.report(&error)` 上报（对应 Laravel 的 `report()`，来源 `ErrorSource::Reported`）；`dont_report` 按 code 过滤，`report_sample` 抽样 | [错误上报合同](../crates/core/src/report/README.md) |
-| exclusive（互斥键）、ExclusiveMode | `#[task(exclusive = "account:{account_id}")]` 或提交处 `.exclusive(key, mode)`：同键的 Task 在全部进程上同一时刻至多执行一条，对应 Laravel 的 `WithoutOverlapping`。`ExclusiveMode::Queue` 的后来者排队，`Skip` 的后来者以 `Cancelled` 结束、handler 不运行；需要持久 Task 存储 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组)，写法见 [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制) |
+| exclusive（互斥键）、ExclusiveMode | `#[task(exclusive = "account:{account_id}")]` 或提交处 `.exclusive(key)`：同键的 Task 在全部进程上同一时刻至多执行一条，后来者排队，对应 Laravel 的 `WithoutOverlapping`。声明加 `exclusive_mode = "skip"` 或提交处写 `.exclusive_or_skip(key)` 时后来者以 `Cancelled` 结束、handler 不运行，对应加 `dontRelease()`；两档即 `ExclusiveMode::Queue` 与 `Skip`。需要持久 Task 存储 | [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组)，写法见 [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制) |
 | Expired | 持久 Task 终态记录过了 `tasks.results.ttl`、仍在宽限期内的状态。读成 410 `task_result_expired`，与从未存在或已回收的 404 区分 | [SPEC 第 7.2 节](SPEC.md#72-taskidhandle状态和结果) |
 | facade | crate `kxed`：默认 assembly 与便利再导出，不复制能力实现 | [SPEC 第 2 节](SPEC.md#2-应用依赖和入口) |
 | Factory、TestDatabase | `testing` feature 下的测试数据工具，facade 路径 `kxed::plugins::seaorm::testing`：`Factory` 给一个实体定义缺省数据，`factory::<F>().count(n).create(&db)` 批量写入；`TestDatabase::create(&admin_url)` 在 PostgreSQL、MySQL 或 TiDB 上给每个测试建一个独立的库，值被丢弃时删库 | [SeaORM plugin 的测试数据](../plugins/seaorm/README.md#测试数据) |
@@ -211,7 +211,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 - 幂等键：提交 Task 或发布 Event 时写的 `.key(k)`，同键重提拿回同一个 Task，只认客户端重发的同一请求。条目是 `idempotency key`。
 - 唯一键：`#[task(unique = "..")]` 或 `.unique(k)`，同键那一条结束（或开始执行）前再提交拿回它，不重复入队。条目是「unique（唯一键）」。
-- 互斥键：`#[task(exclusive = "..")]` 或 `.exclusive(k, mode)`，同键同一时刻只执行一条，不挡提交。条目是「exclusive（互斥键）」。
+- 互斥键：`#[task(exclusive = "..")]` 或 `.exclusive(k)`、`.exclusive_or_skip(k)`，同键同一时刻只执行一条，不挡提交。条目是「exclusive（互斥键）」。
 - 子任务键与亲和 key：`MapCtx` 提交 child 时的 `ChildKey` 与提交时的亲和 key，都是调用方的字符串，越界时各有自己的错误。条目是「key（Task）」。
 - 投递键：`TaskCtx::delivery_key()`，同一条 Task 记录每次 attempt 都相同，handler 用它对外部副作用去重。条目是「投递键（delivery key）」。
 - wire 键：`TaskSpec::KEY` 这类 64 位键，跨进程帧与 Task 存储用它区分声明，宏不接受手写。条目是「wire 键」。

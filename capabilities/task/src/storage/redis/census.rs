@@ -1,6 +1,8 @@
 use super::record::{corrupt, key_text};
 use super::{scripts, RedisTaskStore};
-use crate::storage::{DeadCount, NameCount, StatusCount, TaskStoreError};
+use crate::storage::{
+    DeadCount, ForeignFormatRecord, NameCount, StatusCount, StoredTaskType, TaskStoreError,
+};
 use crate::TaskStatus;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -123,6 +125,49 @@ impl RedisTaskStore {
                 dead,
             })
             .collect())
+    }
+
+    /// 与 `census_by_status` 同样逐页读 ready 集合，凑满 `limit` 条即停；页与页之间记录仍在流转，结果是近似快照。
+    pub(super) async fn foreign_records(
+        &self,
+        readable: &[u8],
+        limit: usize,
+    ) -> Result<Vec<ForeignFormatRecord>, TaskStoreError> {
+        let mut found = Vec::new();
+        for (declared, _, hash) in self.declarations().await? {
+            for priority in PRIORITIES {
+                let mut start = 0;
+                while found.len() < limit {
+                    let request = serde_json::json!({ "declaration": hash, "priority": priority, "start": start, "count": STATUS_PAGE, "readable": readable });
+                    let (page, read): (Vec<(String, u64, u64)>, u64) = self
+                        .eval(&scripts::TASKS, "foreign_formats", request, &[])
+                        .await?
+                        .convert()
+                        .map_err(corrupt)?;
+                    for (id, state, format) in page {
+                        found.push(ForeignFormatRecord {
+                            id: id.parse().map_err(corrupt)?,
+                            task_type: StoredTaskType {
+                                kind: declared.kind,
+                                name: declared.identity.clone(),
+                                version: declared.version,
+                            },
+                            status: *usize::try_from(state)
+                                .ok()
+                                .and_then(|state| UNFINISHED.get(state))
+                                .ok_or(TaskStoreError::CorruptRecord)?,
+                            format: u8::try_from(format).map_err(corrupt)?,
+                        });
+                    }
+                    if read < STATUS_PAGE {
+                        break;
+                    }
+                    start += STATUS_PAGE;
+                }
+            }
+        }
+        found.truncate(limit);
+        Ok(found)
     }
 
     /// 有未结束记录的声明：声明本身、ready 集合的总条数与 ready 键用的声明哈希。

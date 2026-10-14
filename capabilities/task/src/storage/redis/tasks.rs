@@ -278,6 +278,14 @@ impl TaskStore for RedisTaskStore {
         Box::pin(self.census_dead())
     }
 
+    fn foreign_format_records(
+        &self,
+        readable: &'static [u8],
+        limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::ForeignFormatRecord>, TaskStoreError>> {
+        Box::pin(self.foreign_records(readable, limit))
+    }
+
     fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
         Box::pin(self.read_control())
     }
@@ -300,19 +308,6 @@ impl TaskStore for RedisTaskStore {
 }
 
 impl RedisTaskStore {
-    /// 租约已由本次领取写入，记录却无法按本版本解释：移出 ready 索引，避免每个租期被重新领取并让整次领取失败。
-    /// 隔离失败时记录保持租约，到期后下一次领取会再次尝试隔离。
-    async fn quarantine(&self, task_id: String) {
-        let task_id = task_id.as_str();
-        let request = json!({"id": task_id});
-        match self.eval(&scripts::CLAIM, "quarantine", request, &[]).await {
-            Ok(_) => tracing::error!(task_id, "corrupt Task record moved to the quarantine set"),
-            Err(error) => {
-                tracing::error!(task_id, %error, "corrupt Task record could not be quarantined");
-            }
-        }
-    }
-
     pub(super) async fn leased_eval(
         &self,
         operation: &str,

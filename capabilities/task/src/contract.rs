@@ -52,6 +52,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const UNIQUE_POLICY: crate::UniquePolicy = crate::UniquePolicy::UntilFinished;
     #[doc(hidden)]
     const EXCLUSIVE: bool = false;
+    /// 声明的互斥键被占用时后到的怎么处置，`#[task(exclusive = "..", exclusive_mode = "skip")]` 改为 `Skip`。
+    const EXCLUSIVE_MODE: crate::ExclusiveMode = crate::ExclusiveMode::Queue;
 
     /// 需要持久 Task 存储的声明：显式内存模式的注册与 `config check` 预检按它给出同一个错误。
     #[doc(hidden)]
@@ -79,8 +81,8 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
         None
     }
 
-    /// 这个实例的互斥键：同键的 Task 同一时刻至多执行一条，后到的排队等待。`#[task(exclusive = "account:{account_id}")]` 生成它，
-    /// 提交处的 `.exclusive(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
+    /// 这个实例的互斥键：同键的 Task 同一时刻至多执行一条，后到的按 `EXCLUSIVE_MODE` 处置。`#[task(exclusive = "account:{account_id}")]` 生成它，
+    /// 提交处的 `.exclusive(..)` 与 `.exclusive_or_skip(..)` 覆盖它；只对经 `submit` 的提交生效，需要持久 Task 存储。
     fn exclusive_key(&self) -> Option<String> {
         None
     }

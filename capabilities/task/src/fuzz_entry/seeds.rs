@@ -126,6 +126,8 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
     };
     let mut envelope_seed = vec![0];
     envelope_seed.extend_from_slice(&envelope.encode().expect("seed envelope"));
+    let mut previous_seed = vec![0];
+    previous_seed.extend_from_slice(&envelope.encode_previous());
     let mut template_seed = vec![1];
     template_seed.extend_from_slice(&template.encode().expect("seed template"));
     let zoned = Template::new(
@@ -195,6 +197,7 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
             encoded(11, &RemoteExecuteReply::Success(Bytes::from_static(b"ok"))),
         ),
         ("task_stored_record", envelope_seed),
+        ("task_stored_record", previous_seed),
         ("task_stored_record", template_seed),
         ("task_stored_record", zoned_seed),
         ("task_stored_record", policy_seed),

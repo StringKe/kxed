@@ -77,7 +77,7 @@ impl<'a, T: TaskSpec> Submit<'a, T> {
         let unique = task.unique_key();
         Self {
             service,
-            exclusive: exclusive.map(|key| (key, ExclusiveMode::Queue)),
+            exclusive: exclusive.map(|key| (key, T::EXCLUSIVE_MODE)),
             unique: unique.map(|key| (key, T::UNIQUE_POLICY)),
             pending: Pending {
                 task: T::NAME,
@@ -169,10 +169,16 @@ impl<T> Submit<'_, T> {
         self
     }
 
-    /// 同键的 Task 同一时刻至多执行一条，对共用 Task 存储的全部进程生效；覆盖 `#[task(exclusive = ..)]` 声明的键。
-    /// `Queue` 让后到的这一条等同键的那一条结束，`Skip` 让它在轮到执行时直接以 `Cancelled` 结束。需要持久 Task 存储。
-    pub fn exclusive(mut self, key: impl Into<String>, mode: ExclusiveMode) -> Self {
-        self.exclusive = Some((key.into(), mode));
+    /// 同键的 Task 同一时刻至多执行一条，后到的这一条等同键的那一条结束，对应 Laravel 的 `WithoutOverlapping`；
+    /// 对共用 Task 存储的全部进程生效，覆盖 `#[task(exclusive = ..)]` 声明的键与处置。需要持久 Task 存储。
+    pub fn exclusive(mut self, key: impl Into<String>) -> Self {
+        self.exclusive = Some((key.into(), ExclusiveMode::Queue));
+        self
+    }
+
+    /// 与 `.exclusive` 相同，但同键已有一条在执行时，这一条轮到执行时直接以 `Cancelled` 结束，对应 `dontRelease()`。
+    pub fn exclusive_or_skip(mut self, key: impl Into<String>) -> Self {
+        self.exclusive = Some((key.into(), ExclusiveMode::Skip));
         self
     }
 

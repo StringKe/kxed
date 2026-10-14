@@ -3,7 +3,7 @@ use super::support::DatabaseFixture;
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_task::storage::{StoredTaskType, TaskAdmission, TaskStore, ENVELOPE_FORMAT};
-use kxed_task::{TaskFailure, TaskId, TaskOutcome, TaskSpec, TaskStatus};
+use kxed_task::{CancelOutcome, TaskFailure, TaskId, TaskOutcome, TaskSpec, TaskStatus};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,8 +16,12 @@ fn counter(metrics: &str, series: &str) -> u64 {
         .unwrap()
 }
 
+fn input(format: u8) -> Bytes {
+    Bytes::from([&[format][..], b"not-an-envelope"].concat())
+}
+
 async fn admit(fixture: &DatabaseFixture, format: u8) -> TaskId {
-    let input = Bytes::from([&[format][..], b"not-an-envelope"].concat());
+    let input = input(format);
     let id = TaskId::from_bytes(*uuid::Uuid::new_v4().as_bytes());
     fixture
         .store
@@ -44,8 +48,22 @@ async fn admit(fixture: &DatabaseFixture, format: u8) -> TaskId {
     id
 }
 
+async fn until(condition: impl AsyncFn() -> bool, what: &str) {
+    let wait = async {
+        while !condition().await {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, wait)
+        .await
+        .expect(what);
+}
+
+const FOREIGN: &str = "kxed_task_unexplained_total{outcome=\"foreign_format\"}";
+
 /// 本格式而信封解不开的记录：前四次领取保留租约到期，第五次结算为失败并进入保留期回收。
-/// 另一信封格式的记录（更新或更旧的 binary 写入）在同样多的租期里不计次、不结算，留给读得懂它的版本。
+/// 读不懂格式的记录（更新的 binary，或比前一个格式更旧的 binary 写入）在同样多的租期里不执行、不计次、不结算，
+/// 可以列出并取消；取消后保持 `Cancelled`，之后的领取轮次不再碰它。
 #[tokio::test]
 async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_alone() {
     let fixture = DatabaseFixture::new().await;
@@ -54,16 +72,17 @@ async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_
     config.storage_lease_duration = Duration::from_millis(1_500);
     config.control_deadline = Some(Duration::from_millis(500));
     let host = Host::with_settings(Arc::new(fixture.store.clone()), 1, config).await;
-    let newer = admit(&fixture, ENVELOPE_FORMAT + 1).await;
-    let older = admit(&fixture, ENVELOPE_FORMAT - 1).await;
+    let (newer_format, oldest_format) = (ENVELOPE_FORMAT + 1, ENVELOPE_FORMAT - 2);
+    let newer = admit(&fixture, newer_format).await;
+    let oldest = admit(&fixture, oldest_format).await;
     let id = admit(&fixture, ENVELOPE_FORMAT).await;
-    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        while fixture.store.get(id).await.unwrap().unwrap().status != TaskStatus::Failed {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-        }
-    })
-    .await
-    .expect("the unreadable record must settle after the claim limit");
+    let store = &fixture.store;
+    let status = move |id| async move { store.get(id).await.unwrap().unwrap().status };
+    until(
+        async || status(id).await == TaskStatus::Failed,
+        "the unreadable record must settle after the claim limit",
+    )
+    .await;
     let handle = host.service.lookup::<Probe>(id).await.unwrap();
     assert_eq!(
         handle.outcome().await.unwrap().as_ref(),
@@ -71,28 +90,53 @@ async fn an_unreadable_record_is_settled_as_failed_and_a_foreign_format_is_left_
     );
     // 计数在结算提交之后才加，读到 Failed 时可能还没加上。
     let settled = "kxed_task_unexplained_total{outcome=\"settled\"}";
-    tokio::time::timeout(kxed_core::testing::EVENT_LIMIT, async {
-        while counter(&host.service.render_metrics(), settled) == 0 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("the settlement must be counted");
-    for foreign in [newer, older] {
-        let status = fixture.store.get(foreign).await.unwrap().unwrap().status;
-        assert_ne!(
-            status,
-            TaskStatus::Failed,
-            "a foreign envelope format must not settle"
+    let metric = |series| counter(&host.service.render_metrics(), series);
+    until(
+        async || metric(settled) > 0,
+        "the settlement must be counted",
+    )
+    .await;
+    for (foreign, format) in [(newer, newer_format), (oldest, oldest_format)] {
+        let record = fixture.store.get(foreign).await.unwrap().unwrap();
+        assert!(
+            !record.status.is_terminal(),
+            "a foreign format must not settle"
         );
+        // attempt 与检查点都在信封里：输入原样未动，说明没有开始执行、attempt 仍为 0。
+        assert_eq!(record.admission.input, input(format));
     }
-    let metrics = host.service.render_metrics();
+    // held 的四次全来自本格式那一条：异格式记录不调用 hold_unexplained。
+    let held = "kxed_task_unexplained_total{outcome=\"held\"}";
+    assert_eq!(metric(held), 4);
+    assert_eq!(metric(settled), 1);
+    assert!(metric(FOREIGN) >= 2);
+    let listed = host.service.foreign_format_records(16).await.unwrap();
+    let mut formats: Vec<(TaskId, u8)> = listed
+        .iter()
+        .map(|record| (record.id, record.format))
+        .collect();
+    formats.sort_by_key(|(_, format)| *format);
+    assert_eq!(formats, [(oldest, oldest_format), (newer, newer_format)]);
+    assert!(listed
+        .iter()
+        .all(|record| record.task_type.name == Probe::NAME));
+    let outcome = host.service.cancel_any(oldest).await.unwrap();
+    assert_eq!(outcome, CancelOutcome::Cancelled);
+    // 仍未取消的那一条再被领取两次，说明之后的领取轮次已经跑过；取消的那一条在这期间保持原样。
+    let seen = metric(FOREIGN);
+    until(
+        async || metric(FOREIGN) >= seen + 2,
+        "the remaining foreign record must keep being claimed",
+    )
+    .await;
+    let cancelled = fixture.store.get(oldest).await.unwrap().unwrap();
+    assert_eq!(cancelled.status, TaskStatus::Cancelled);
+    assert_eq!(cancelled.admission.input, input(oldest_format));
+    let listed = host.service.foreign_format_records(16).await.unwrap();
     assert_eq!(
-        counter(&metrics, "kxed_task_unexplained_total{outcome=\"held\"}"),
-        4
+        listed.iter().map(|record| record.id).collect::<Vec<_>>(),
+        [newer]
     );
-    assert_eq!(counter(&metrics, settled), 1);
-    let foreign = "kxed_task_unexplained_total{outcome=\"foreign_format\"}";
-    assert!(counter(&metrics, foreign) >= 2, "{metrics}");
+    assert_eq!(metric(held), 4);
     host.service.shutdown().await.unwrap();
 }

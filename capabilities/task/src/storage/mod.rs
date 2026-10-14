@@ -19,6 +19,8 @@ pub use control::{
 mod exclusive;
 pub use exclusive::{Exclusive, ExclusiveMode, MAX_EXCLUSIVE_KEY_BYTES};
 mod followers;
+mod foreign;
+pub use foreign::{ForeignFormatRecord, MAX_FOREIGN_FORMAT_PAGE};
 
 mod claim;
 pub use claim::{lease_millis, ClaimedTasks, TaskClaim};
@@ -289,6 +291,15 @@ pub trait TaskStore: CronStore + GraphStore + DeadLetterStore {
     /// 与 `list_dead` 同一范围按声明计数，供运维查询；缺省实现逐页翻 `list_dead`，后端可以改为一次聚合。
     fn dead_census(&self) -> TaskFuture<'_, Result<Vec<DeadCount>, TaskStoreError>> {
         Box::pin(dead::count_pages(self))
+    }
+    /// 本 namespace 内未结束、输入非空且首字节不在 `readable` 里的记录，至多 `limit` 条；供运维列出与批量取消，
+    /// 运行时不调用它。缺省实现返回 `UnsupportedBackend`。
+    fn foreign_format_records(
+        &self,
+        _readable: &'static [u8],
+        _limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<ForeignFormatRecord>, TaskStoreError>> {
+        control::unsupported()
     }
     /// 队列暂停、并发覆盖与维护状态的共享控制行，只返回未到期的；缺省实现没有共享控制面，返回空。
     fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {

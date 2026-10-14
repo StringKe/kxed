@@ -2,7 +2,9 @@ use super::{admission, claim, declaration, Store};
 use bytes::Bytes;
 use kxed_core::audit::Actor;
 use kxed_core::TraceContext;
-use kxed_task::storage::{NameCount, StatusCount, StoredTaskType, TaskAdmission, TaskClaim};
+use kxed_task::storage::{
+    ForeignFormatRecord, NameCount, StatusCount, StoredTaskType, TaskAdmission, TaskClaim,
+};
 use kxed_task::TaskStatus;
 use std::time::Duration;
 
@@ -121,6 +123,35 @@ pub async fn status_census_counts_unfinished_records_per_status(store: Store, ot
         records: 1,
     });
     assert_eq!(counts, expected);
+}
+
+/// 运维列出读不懂信封格式的记录：只看未结束记录输入的首字节，读得懂的格式与终态记录都不列出。
+pub async fn foreign_format_records_list_unfinished_records_by_first_byte(
+    store: Store,
+    other: Store,
+) {
+    let with = |input: &'static [u8]| TaskAdmission {
+        input: Bytes::from_static(input),
+        ..admission()
+    };
+    let (readable, foreign, cancelled) = (with(&[5, 1]), with(&[9, 1]), with(&[7, 1]));
+    for record in [&readable, &foreign, &cancelled] {
+        store.admit(record.clone()).await.unwrap();
+    }
+    let result = Bytes::from_static(b"x");
+    let retention = Duration::from_secs(60);
+    let cancel = store.cancel(cancelled.id, result, retention, Actor::system());
+    assert_eq!(cancel.await.unwrap(), Some(TaskStatus::Cancelled));
+    let listed = other.foreign_format_records(&[4, 5], 16).await.unwrap();
+    let expected = ForeignFormatRecord {
+        id: foreign.id,
+        task_type: declaration(),
+        status: TaskStatus::Queued,
+        format: 9,
+    };
+    assert_eq!(listed, [expected]);
+    let none = other.foreign_format_records(&[4, 5], 0).await.unwrap();
+    assert!(none.is_empty());
 }
 
 /// 以 due 相对存储时钟的偏移模拟两台机器的时钟差：接纳方本机时钟领先时，立即任务在唤醒的那次领取中就可领取。

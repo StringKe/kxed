@@ -1,4 +1,4 @@
-use super::record;
+use super::{record, scripts, RedisTaskStore};
 use crate::storage::{ClaimLimit, ClaimedTasks, StoredTask, TaskStoreError, RESUME_BUDGET};
 use fred::types::Value;
 
@@ -146,6 +146,21 @@ pub(super) fn quarantined(task_ids: &[String]) {
     for task_id in task_ids {
         let task_id = task_id.as_str();
         tracing::error!(task_id, "corrupt Task record moved to the quarantine set");
+    }
+}
+
+impl RedisTaskStore {
+    /// 租约已由本次领取写入，记录却无法按本版本解释：移出 ready 索引，避免每个租期被重新领取并让整次领取失败。
+    /// 隔离失败时记录保持租约，到期后下一次领取会再次尝试隔离。
+    pub(super) async fn quarantine(&self, task_id: String) {
+        let task_id = task_id.as_str();
+        let request = serde_json::json!({"id": task_id});
+        match self.eval(&scripts::CLAIM, "quarantine", request, &[]).await {
+            Ok(_) => tracing::error!(task_id, "corrupt Task record moved to the quarantine set"),
+            Err(error) => {
+                tracing::error!(task_id, %error, "corrupt Task record could not be quarantined");
+            }
+        }
     }
 }
 

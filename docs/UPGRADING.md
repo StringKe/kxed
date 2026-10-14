@@ -17,7 +17,7 @@
 | HTTP、WebSocket 与监听 | [listeners](#listeners)、[http](#http)、[long-response-quota](#long-response-quota)、[http-body-budget](#http-body-budget)、[csp](#csp)、[html](#html)、[templates-rendered](#templates-rendered)、[valid-rejection](#valid-rejection)、[state-extractor](#state-extractor)、[http-route-conflict](#http-route-conflict)、[http-extractors](#http-extractors)、[multipart-extractor](#multipart-extractor)、[multipart-next-file](#multipart-next-file)、[idempotency-key-scope](#idempotency-key-scope)、[prelude-form](#prelude-form)、[router-layer](#router-layer)、[outbound-receive-redirect](#outbound-receive-redirect)、[app-cookie-expiry](#app-cookie-expiry)、[channels-revalidation](#channels-revalidation)、[openapi-routes-one-path](#openapi-routes-one-path)；已并入 csp 的 [csp-form-action](#csp-form-action)；已并入 idempotency-key-scope 的 [idempotency-key-anonymous-scope](#idempotency-key-anonymous-scope)；已并入 router-layer 的 [route-group-layer](#route-group-layer)、[method-route-layer-all-methods](#method-route-layer-all-methods) |
 | 上下文、错误与改名 | [database-errors](#database-errors)、[session-handle](#session-handle)、[context-calls](#context-calls)、[errors](#errors)、[app-err-failure-class](#app-err-failure-class)、[app-err-violations](#app-err-violations)、[business-failure-class](#business-failure-class)、[config-repository-config](#config-repository-config)、[non-exhaustive-plugin-errors](#non-exhaustive-plugin-errors)、[non-exhaustive-error-structs](#non-exhaustive-error-structs)、[renames](#renames)、[database-log-kinds](#database-log-kinds)、[after-side-effect-failure](#after-side-effect-failure)、[testing-submissions](#testing-submissions)、[testing-requests](#testing-requests)、[app-err-not-found](#app-err-not-found)、[same-names](#same-names) |
 | 宏与 Plugin API | [task-impl-block](#task-impl-block)、[macros](#macros)、[plugin-api](#plugin-api)、[async-handlers](#async-handlers)、[duplicate-capability-composite](#duplicate-capability-composite)、[seaorm-tenant-defaults](#seaorm-tenant-defaults)、[seaorm-cursor-columns](#seaorm-cursor-columns)、[found-binding](#found-binding) |
-| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
+| Task 与 Cron | [task-submit](#task-submit)、[task-output](#task-output)、[retry-idempotency](#retry-idempotency)、[payload-limits-default](#payload-limits-default)、[task-storage](#task-storage)、[task-input-errors](#task-input-errors)、[task-error-inherent-methods](#task-error-inherent-methods)、[task-forbidden-origin](#task-forbidden-origin)、[cron-time-zone](#cron-time-zone)、[cron-numeric-weekday](#cron-numeric-weekday)、[cron-named](#cron-named)、[cron-preflight](#cron-preflight)、[cron-reconcile](#cron-reconcile)、[cron-generation](#cron-generation)、[cron-list-index](#cron-list-index)、[cron-policy-store](#cron-policy-store)、[task-backlog-status](#task-backlog-status)、[task-name-fields](#task-name-fields)、[task-retry-call-failure](#task-retry-call-failure)、[task-limit-errors](#task-limit-errors)、[task-retry-child-error](#task-retry-child-error)、[dead-letter-failure](#dead-letter-failure)、[cron-reconcile-error](#cron-reconcile-error)、[task-transaction-unsupported](#task-transaction-unsupported)、[task-transaction-wrong-database](#task-transaction-wrong-database)、[task-storage-open](#task-storage-open)、[dead-letter-replay](#dead-letter-replay)、[task-id-text](#task-id-text)、[task-spec-name](#task-spec-name)、[cron-read-error-not-copy](#cron-read-error-not-copy)、[dead-purge-bounded](#dead-purge-bounded)、[task-storage-database-default](#task-storage-database-default)、[cron-misfire-latest](#cron-misfire-latest)、[cron-catalog](#cron-catalog)、[task-control-plane](#task-control-plane)、[task-observability](#task-observability)、[maintenance-error](#maintenance-error)、[task-followers](#task-followers)、[task-unique-limits](#task-unique-limits)、[task-storage-declarations](#task-storage-declarations)、[task-envelope-request-id](#task-envelope-request-id)、[task-envelope-foreign-format](#task-envelope-foreign-format)、[task-unique-method](#task-unique-method)、[task-exclusive-method](#task-exclusive-method)、[task-envelope-previous-format](#task-envelope-previous-format)；已并入 task-id-text 的 [lookup-schedule-str](#lookup-schedule-str)；已并入 task-transaction-wrong-database 的 [task-transaction-identity](#task-transaction-identity)；已并入 dead-letter-replay 的 [dead-letter-replay-interrupted](#dead-letter-replay-interrupted)；已并入 cron-catalog 的 [cron-list-undeclared](#cron-list-undeclared) |
 | Event | [events](#events)、[event-on-default](#event-on-default)、[emit-local-busy](#emit-local-busy)、[durable-handler-missing](#durable-handler-missing)；已并入 events 的 [durable-emit](#durable-emit)、[durable-payload-limit](#durable-payload-limit)、[emit-durable-fanout](#emit-durable-fanout)、[emit-unified](#emit-unified)、[command-process-emit](#command-process-emit)；分别并入 events 与 broadcast-error 的 [event-publishing](#event-publishing) |
 | dispatch、push 与 broadcast | [dispatch-no-executor](#dispatch-no-executor)、[call-retry-run](#call-retry-run)、[push](#push)、[broadcast-error](#broadcast-error)；已并入 push 的 [push-offline](#push-offline) |
 | Resident | [resident-ref](#resident-ref)、[resident-call-future](#resident-call-future)、[resident-not-registered](#resident-not-registered)、[resident-activate-class](#resident-activate-class)、[resident-error-inherent-methods](#resident-error-inherent-methods)、[resident-not-declared](#resident-not-declared)、[resident-deactivate-ctx](#resident-deactivate-ctx)、[resident-result-alias](#resident-result-alias)、[resident-interrupted](#resident-interrupted) |
@@ -6102,8 +6102,8 @@ rg -n 'request_id|task\.attempt' -g '*.rs' -g '*.yaml'
 | 改动 | 迁移 |
 |---|---|
 | 执行信封格式变化的 release 混跑时，双方的在途 Task 都停在领取上，不再丢成 `Failed` | 照旧整批替换，不做逐台滚动，升级与回退前都先让待执行与重试中的 Task 跑完；部署文档的不能滚动条件与回退表已列入这一项，见 [deploy 的回退表](../deploy/README.md#回退到上一版-binary) |
-| 全部换成新格式后，残留的旧格式记录不会再被执行，每个租期写一次 error 日志 | 按日志里的 `task_id` 用 `./app task cancel <id>` 结束，需要时重新提交 |
-| `kxed_task_unexplained_total` 多一个 `outcome="foreign_format"` 取值 | 按 outcome 求和的看板与告警排除它，或单独告警「信封格式不同的版本正在混跑」 |
+| 全部换成新格式后，本 binary 读不懂的残留记录不会再被执行，每个租期写一次 error 日志 | 用 `./app task list --foreign-format` 列出、`./app task cancel --foreign-format` 结束，需要时重新提交；前一个格式自 [task-envelope-previous-format](#task-envelope-previous-format) 起直接读出 |
+| `kxed_task_unexplained_total` 多一个 `outcome="foreign_format"` 取值 | 按 outcome 求和的看板与告警排除它；单独告警用 `deploy/observability/prometheus-service.yaml` 的 `KxedTaskForeignEnvelopeFormat` |
 | `cargo xtask upgrade-mix` 按两个 revision 的 `HELLO_VERSION` 与 `ENVELOPE_FORMAT` 选择逐台或整批替换；只有信封格式不同时先让在途 Task 跑完再整批替换 | 无 |
 
 ```bash
@@ -6328,4 +6328,49 @@ async fn show(Found(team): Found<team::Entity>, Found(note): Found<note::Entity>
     }
     Ok(Json(note))
 }
+```
+
+## task-exclusive-method
+
+引入提交：Unreleased
+
+提交处的互斥键与唯一键同形：`.exclusive(key)` 让后到的排队，对应 Laravel 的 `WithoutOverlapping`；`.exclusive_or_skip(key)` 让后到的在轮到执行时以 `Cancelled` 结束，对应加 `dontRelease()`。双参数的 `.exclusive(key, ExclusiveMode)` 删除。声明处新增 `exclusive_mode = "skip"`，写在 `exclusive = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `Queue` 的常量 `EXCLUSIVE_MODE`，手写 `TaskSpec` 无需改动。存储与 wire 不变。
+
+| 改动 | 迁移 |
+|---|---|
+| `.exclusive(key, ExclusiveMode::Queue)` 与 `.exclusive(key, ExclusiveMode::Skip)` 删除 | 分别改为 `.exclusive(key)` 与 `.exclusive_or_skip(key)` |
+| 只能在提交处选 `Skip` | 每个提交点都写 `Skip` 的 Task 改在声明里写 `exclusive_mode = "skip"`，提交处不再重复 |
+| `ExclusiveMode` 与 `UniquePolicy` 移出 `kxed::prelude`，提交处已没有接收它们的方法 | 手写 `TaskSpec` 常量或读 `Exclusive::mode` 时改为 `use kxed::task::{ExclusiveMode, UniquePolicy};` |
+
+```bash
+rg -n '\.exclusive\(|ExclusiveMode|UniquePolicy' -g '*.rs'
+```
+
+改前：
+
+```rust
+ctx.submit(SyncLedger { account_id }).exclusive(format!("account:{account_id}"), ExclusiveMode::Skip).await?;
+```
+
+改后：
+
+```rust
+ctx.submit(SyncLedger { account_id }).exclusive_or_skip(format!("account:{account_id}")).await?;
+```
+
+## task-envelope-previous-format
+
+引入提交：Unreleased
+
+执行信封按首字节的格式号分派解码：新 binary 直接读前一个格式（格式 4，比格式 5 少提交方 request id），缺的字段取缺省值，下一次检查点或结算写回格式 5。升级前提交、升级后才到期的延迟 Task 照常执行，`N=1` 的应用不必先等它们跑完。其他格式号的记录照旧不执行、不结算；`N=1` 时没有进程会接手它们，改由命令列出与批量取消，不再翻日志逐条处理。旧 binary 仍读不懂格式 5，混跑与回退照旧整批替换。
+
+| 改动 | 迁移 |
+|---|---|
+| 格式 4 的记录在格式 5 的 binary 上执行，原来按 `foreign_format` 留着 | 无；原来按日志逐条 `task cancel` 的残留格式 4 记录不再出现 |
+| 新命令 `./app task list --foreign-format` 与 `./app task cancel --foreign-format`；`task cancel` 的 id 变为可选，两者必须给一个 | 脚本里的 `task cancel <id>` 不变 |
+| `TaskStore` 新增 `foreign_format_records(readable, limit)`，缺省实现返回 `UnsupportedBackend`；`TaskService::foreign_format_records(limit)` 与 `ForeignFormatRecord`、`MAX_FOREIGN_FORMAT_PAGE` 公开 | 包装内置存储的自定义 `TaskStore` 把它转发给内层存储，否则这两条命令返回存储错误 |
+| 新告警 `KxedTaskForeignEnvelopeFormat`（`deploy/observability/prometheus-service.yaml`） | 复制规则文件的部署重新同步四个 rule file |
+
+```bash
+rg -n 'impl .*TaskStore for' -g '*.rs'
 ```

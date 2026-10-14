@@ -46,6 +46,7 @@ macro_rules! contract_cases {
             admission::the_trace_context_survives_admission_and_claim,
             admission::name_census_counts_unfinished_records_per_declaration,
             admission::status_census_counts_unfinished_records_per_status,
+            admission::foreign_format_records_list_unfinished_records_by_first_byte,
             checkpoint::a_late_checkpoint_cannot_roll_back_the_attempt_within_its_lease,
             checkpoint::a_late_begin_cannot_overwrite_an_interrupt_of_the_same_attempt,
             checkpoint::unexplained_claims_count_only_under_a_live_lease,

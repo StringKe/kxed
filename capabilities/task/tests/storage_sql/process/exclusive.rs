@@ -2,7 +2,7 @@ use super::worker::{ProcessTask, Worker};
 use crate::service_support::{settings, settled};
 use crate::support::DatabaseFixture;
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_task::{ExclusiveMode, TaskOutcome, TaskService};
+use kxed_task::{TaskOutcome, TaskService};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -34,7 +34,7 @@ async fn three_processes_run_one_task_per_exclusive_key_and_a_killed_holder_rele
         let task = producer
             .submit(ProcessTask { delay_millis: 600 })
             .max_result(128)
-            .exclusive("ledger", ExclusiveMode::Queue)
+            .exclusive("ledger")
             .after(Duration::from_millis(300))
             .await
             .unwrap();

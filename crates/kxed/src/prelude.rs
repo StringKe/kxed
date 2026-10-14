@@ -51,10 +51,7 @@ pub use crate::plugins::templates::AppCtxTemplates as _;
 pub use crate::report::{ErrorEvent, ErrorReporter};
 pub use crate::resident::{Handles, Resident, ResidentCtx};
 pub use crate::task::storage::BeginWrite as _;
-pub use crate::task::{
-    CronMisfire, CronOverlap, CronSchedule, ExclusiveMode, NormalTask, TaskCtx, TaskFailure,
-    UniquePolicy,
-};
+pub use crate::task::{CronMisfire, CronOverlap, CronSchedule, NormalTask, TaskCtx, TaskFailure};
 #[cfg(any(
     feature = "seaorm-postgres",
     feature = "seaorm-mysql",

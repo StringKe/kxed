@@ -100,7 +100,7 @@ curl --fail -H 'content-type: application/json' -d '{"text":"one two three"}' ht
 
 ## 声明参数与改名
 
-`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`unique`、`unique_until`、`rate`、`global_concurrency`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
+`#[task]` 的参数（`name`、`aliases`、`dead_letter`、`priority`、`queue`、`retry`、`exclusive`、`exclusive_mode`、`unique`、`unique_until`、`rate`、`global_concurrency`、上限）全部可以省略，取值与缺省见 [SPEC 的封闭类型和声明](../SPEC.md#71-封闭类型和声明)。输入与结果上限缺省取协议上限，只在要收紧时才写。
 
 持久记录按声明的 `name` 找回 handler，缺省是类型名。改已上线 Task 的类型名时写 `#[task(name = "WordCount")]` 固定旧名；也可以保留新名，把旧名写进 `aliases`。规则与预检报告见 [SPEC 的跨进程名字与改名](../SPEC.md#712-跨进程名字与改名)。
 
@@ -120,7 +120,7 @@ use std::time::Duration;
 | `.at(when)`、`.after(delay)` | 在绝对时刻或一段延时后执行 |
 | `.key(k)`、`.maybe_key(option)` | 幂等键：同键重提拿回同一个 Task，客户端会重发请求时才需要；键来自可选的请求头时用 `maybe_key`，`None` 等于不设键 |
 | `.unique(k)`、`.unique_until_started(k)` | 唯一键：同一个 Task 同键的那一条结束前（`unique_until_started` 是开始执行前）再提交拿回它、不重复入队。覆盖声明里的 `unique` 与 `unique_until`，见下文[去重与并发限制](#去重与并发限制) |
-| `.exclusive(k, mode)` | 互斥键：同键同一时刻只执行一条，`ExclusiveMode::Queue` 的后来者排队，`Skip` 的后来者以 `Cancelled` 结束；覆盖声明里的 `exclusive` |
+| `.exclusive(k)`、`.exclusive_or_skip(k)` | 互斥键：同键同一时刻只执行一条，`exclusive` 的后来者排队，`exclusive_or_skip` 的后来者以 `Cancelled` 结束；覆盖声明里的 `exclusive` 与 `exclusive_mode` |
 | `.retry(policy)` | 覆盖声明的重试策略，`RetryPolicy::none()` 关闭重试 |
 | `.timeout(d)`、`.deadline(at)` | 总执行时限，两者二选一 |
 | `.priority(p)`、`.affinity(a)`、`.cancellation(token)` | 本次提交的优先级、放置亲和与取消令牌 |
@@ -245,8 +245,8 @@ ctx.submit(ImportOrders { batch })
 | 客户端重发同一个请求时不重复提交 | `.key(k)` 幂等键，同键同内容拿回同一个 Task | 无内置对应 |
 | 同一件事只保留一条待执行，结束前再提交拿回它 | 声明 `#[task(unique = "order:{order_id}")]` 或提交处 `.unique(k)` | `ShouldBeUnique` |
 | 同上，但开始执行后就允许再排一条 | 声明再加 `unique_until = "started"`，或提交处 `.unique_until_started(k)` | `ShouldBeUniqueUntilProcessing` |
-| 同键不并发执行，后到的排队 | 声明 `#[task(exclusive = "account:{account_id}")]`，提交处 `.exclusive(k, ExclusiveMode::Queue)` | `WithoutOverlapping` |
-| 同键不并发执行，后到的直接丢掉 | `.exclusive(k, ExclusiveMode::Skip)` | `WithoutOverlapping` 加 `dontRelease()` |
+| 同键不并发执行，后到的排队 | 声明 `#[task(exclusive = "account:{account_id}")]`，或提交处 `.exclusive(k)` | `WithoutOverlapping` |
+| 同键不并发执行，后到的直接丢掉 | 声明再加 `exclusive_mode = "skip"`，或提交处 `.exclusive_or_skip(k)` | `WithoutOverlapping` 加 `dontRelease()` |
 | 全部进程合计限速、限同时执行数 | 声明 `rate = "60/1m"`、`global_concurrency = 2` | `RateLimited`、`Redis::funnel` |
 | 本进程一类 Task 的并发 | `#[task(queue = "reports")]` 加 `tasks.queues.<name>.concurrency`，运行中用 `set_queue_concurrency` 改 | 队列 worker 数 |
 | 本进程全部 Task 的并发 | `tasks.concurrency` | worker 进程数 |
@@ -264,7 +264,7 @@ impl NormalTask for Charge {
 }
 ```
 
-同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束；`Skip` 的那一条在轮到执行时以 `Cancelled` 结束，handler 不运行。Map 与 MapReduce 的子任务不继承 root 的互斥键。调第三方接口的 Task 写 `rate = "60/1m"` 与 `global_concurrency = 2` 时，全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。几项限制同时写时各自生效，取最紧的一个。唯一键、互斥键与两项全局限额都需要持久 Task 存储，合同见 [SPEC 第 7.11 节](../SPEC.md#711-死信优先级与队列分组)。
+同键的 Task 在所有进程上同一时刻只执行一条，后到的排队等前一条结束；声明 `exclusive_mode = "skip"` 或用 `.exclusive_or_skip(k)` 提交的那一条在轮到执行时以 `Cancelled` 结束，handler 不运行。Map 与 MapReduce 的子任务不继承 root 的互斥键。调第三方接口的 Task 写 `rate = "60/1m"` 与 `global_concurrency = 2` 时，全部进程合计每分钟至多开始 60 条、同时至多 2 条，超限的留在队列里，不计重试。几项限制同时写时各自生效，取最紧的一个。唯一键、互斥键与两项全局限额都需要持久 Task 存储，合同见 [SPEC 第 7.11 节](../SPEC.md#711-死信优先级与队列分组)。
 
 ## 死信、优先级与队列
 

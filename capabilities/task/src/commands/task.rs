@@ -1,5 +1,9 @@
 use super::{command_service as service, unknown_task};
-use crate::{CancelOutcome, TaskBacklog, TaskDeclaration, TaskId, TaskMode, TaskPlugin};
+use crate::storage::MAX_FOREIGN_FORMAT_PAGE;
+use crate::{
+    CancelOutcome, TaskBacklog, TaskControlError, TaskDeclaration, TaskId, TaskMode, TaskPlugin,
+    TaskService,
+};
 use kxed_core::command::{Cell, Command, Output, Record, Table};
 use kxed_core::{AppCtx, AppErr};
 
@@ -8,15 +12,23 @@ use kxed_core::{AppCtx, AppErr};
     name = "task list",
     plugin = TaskPlugin,
     about = "Summarize the unfinished Tasks in the shared storage by declaration",
-    long_about = "A name with stored records that no declaration or alias claims is listed with mode undeclared; those records are never claimed again."
+    long_about = "A name with stored records that no declaration or alias claims is listed with mode undeclared; those records are never claimed again. With --foreign-format the command instead lists up to 512 unfinished records whose envelope format this binary cannot read: no process of this version runs them, and task cancel --foreign-format ends them."
 )]
 struct TaskList {
     #[arg(long, help = "Only list this declaration (name or alias)")]
     name: Option<String>,
+    #[arg(
+        conflicts_with = "name",
+        help = "List the unfinished records in an envelope format this binary cannot read"
+    )]
+    foreign_format: bool,
 }
 
 impl Command for TaskList {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
+        if self.foreign_format {
+            return Ok(foreign_table(service(ctx)?.as_ref()).await?.into());
+        }
         let backlog = service(ctx)?.backlog().await?;
         let declared: Vec<&'static TaskDeclaration> = crate::validate_registry()
             .map(|tasks| tasks.iter().collect())
@@ -139,27 +151,76 @@ impl Command for TaskShow {
     }
 }
 
+pub(super) async fn foreign_table(service: &TaskService) -> Result<Table, TaskControlError> {
+    let records = service
+        .foreign_format_records(MAX_FOREIGN_FORMAT_PAGE)
+        .await?;
+    let mut table = Table::new(["id", "name", "version", "status", "format"])
+        .empty("No unfinished records in a foreign envelope format.");
+    for record in records {
+        table.push((
+            record.id,
+            record.task_type.name,
+            record.task_type.version,
+            record.status.as_str(),
+            record.format,
+        ));
+    }
+    Ok(table)
+}
+
 #[derive(Command)]
 #[command(
     name = "task cancel",
     plugin = TaskPlugin,
-    about = "Cancel one unfinished Task; a Task already in a terminal state reports that status instead"
+    about = "Cancel one unfinished Task, or with --foreign-format every unfinished record in an envelope format this binary cannot read; a Task already in a terminal state reports that status instead",
+    long_about = "Records in a foreign envelope format were written by another version of the binary. Cancel them only after every process that reads that format is gone; while such a process still runs, it would have executed them."
 )]
 struct TaskCancel {
-    #[arg(help = "Task id")]
-    id: TaskId,
+    #[arg(required_unless = "foreign_format", help = "Task id")]
+    id: Option<TaskId>,
+    #[arg(
+        conflicts_with = "id",
+        help = "Cancel every unfinished record in an envelope format this binary cannot read"
+    )]
+    foreign_format: bool,
 }
 
 impl Command for TaskCancel {
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        let (cancelled, status) = match service(ctx)?.cancel_any(self.id).await? {
+        let service = service(ctx)?;
+        let (Some(id), false) = (self.id, self.foreign_format) else {
+            let cancelled = cancel_foreign(&service).await?;
+            return Ok(Record::new().field("cancelled", cancelled).into());
+        };
+        let (cancelled, status) = match service.cancel_any(id).await? {
             CancelOutcome::Cancelled => (true, "cancelled".to_owned()),
             CancelOutcome::TooLate { status } => (false, status.to_string()),
         };
         Ok(Record::new()
-            .field("id", self.id)
+            .field("id", id)
             .field("cancelled", cancelled)
             .field("status", status)
             .into())
+    }
+}
+
+/// 一页一页取消，取消后的记录不再列出；某一页一条也没取消成（都已进入终态）就停，不在同一页上反复。
+pub(super) async fn cancel_foreign(service: &TaskService) -> Result<u64, TaskControlError> {
+    let mut cancelled = 0;
+    loop {
+        let mut progressed = false;
+        for record in service
+            .foreign_format_records(MAX_FOREIGN_FORMAT_PAGE)
+            .await?
+        {
+            if service.cancel_any(record.id).await? == CancelOutcome::Cancelled {
+                cancelled += 1;
+                progressed = true;
+            }
+        }
+        if !progressed {
+            return Ok(cancelled);
+        }
     }
 }

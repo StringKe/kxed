@@ -127,6 +127,7 @@ order  7
 | `resident list` | 声明的 Resident、各自处理的消息与容量参数 |
 | `task list [--name <task>]` | 按声明汇总共享存储里的积压；存储里有、binary 里没有声明的名字标为 `undeclared` |
 | `task show <id>`、`task cancel <id>` | 按 id 查看与取消 Task |
+| `task list --foreign-format`、`task cancel --foreign-format` | 列出与批量取消本 binary 读不懂信封格式的未结束记录，没有本版本的进程会执行它们，见 [SPEC 第 7.7 节](../SPEC.md#77-n1n1fabric-adapter-和-durability) |
 | `task dead list [--name <task>] [--limit <n>] [--after <cursor>] [--all]` | 列出死信；`--all` 一次至多读 10000 行，没读完时结果带 `next`，用 `--all --after <next>` 续读 |
 | `task dead retry <id>…`、`task dead retry --all [--name <task>] [--after <cursor>]` | 重放死信，id 与 `--all` 二选一；输出 `old_id`、`new_id`、`error`，`--json` 是 `{items, next}`；`--all` 一次至多处理 10000 条，没处理完时带 `next`，用 `--all --after <next>` 接着跑；有一条没能重放时已重放的照常列出，命令以 1 退出；被存储错误打断时先输出已重放的行，再报错并按该错误退出（存储不可用是 69） |
 | `task dead purge <id>…`、`task dead purge --all [--name <task>]` | 清除死信，id 与 `--all` 二选一；破坏性命令；`--all` 一次至多清 10000 条，输出 `purged` 与 `more`，`more` 为 `true` 时重跑同一条命令接着清；被存储错误打断时先输出已清除的条数，再报错并按该错误退出 |

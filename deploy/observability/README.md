@@ -6,7 +6,7 @@
 |---|---|---|
 | [`prometheus-rules.yaml`](prometheus-rules.yaml) | 三十二条 | scrape target 丢失、target 全部消失、Watchdog 心跳、readiness、Task 存储错误、Task 存储变慢、成员下降、full-mesh session 不一致、节点上限超限、放置探针静默、静默 session 被回收、mesh dial 失败、seed 解析失败、Busy 比、inbound drop、user convergence 扇出、业务 task panic、Livecell 转发失败率、foreign settle、gossip 认证拒绝、Fabric 握手认证拒绝、quorum 欠配、放置面不可用、放置面 degraded、放置面从未 primed、fence 时钟回拨、Resident 调用重试比、接管握手背压比、Resident tick 失败比、Event payload 解码拒绝、HTTP session 持续容量淘汰与 session record 超限 |
 | [`prometheus-overload.yaml`](prometheus-overload.yaml) | 二十六条持续限载、饱和、回调超时与卡住、依赖存储故障告警 | admission 拒绝、UDP handler 满、Presence admission 拒绝、listener 本端错误、Resident 邮箱拒绝、Resident deactivate 被强制取消、Resident 回调超时比、Resident tick 卡住、Event handler 卡住、runtime tick 停顿、限流拒绝、Fly 登录额度满额、共享限流后端失败、数据库连接池占满、数据库归还检查失败、数据库连接池接近上限、数据库语句变慢、search 同步滞后、search 同步 relay 停滞、search 积压统计停滞、search dead letter、认证与 session 存储持续失败、Livecell 有界资源拒绝、Livecell 上传失败比、Livecell 上传删除失败和 Livecell 上传存储按进程分裂 |
-| [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十五条服务质量、版本与进程内数据告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、session store 只在本进程、cache 只在本进程、限流按进程计数、Task 记录不可读被结算、Task 存储时钟跳变和进程日志丢行 |
+| [`prometheus-service.yaml`](prometheus-service.yaml)（group `kxed-service`） | 十六条服务质量、版本与进程内数据告警 | HTTP 5xx 比例两档、客户端放弃请求比例、plugin 未就绪、Fabric HELLO 版本不符、topic 部分投递、同一 job 多 revision 并存、wire 形状不符、Task 存储只在本进程、session store 只在本进程、cache 只在本进程、限流按进程计数、Task 记录不可读被结算、Task 记录的信封格式读不懂、Task 存储时钟跳变和进程日志丢行 |
 | [`prometheus-delivery.yaml`](prometheus-delivery.yaml)（group `kxed-delivery`） | 九条投递缺失与投递延迟告警 | 普通 emit 跳过 durable 订阅者、没有声明认领的未结束 Task 记录、SSE 慢订阅者持续丢帧、停机时流式 gRPC 被取消、启动对账取消了 `App::cron` 计划、`App::cron` 对账失败、Task 或 durable Event 投递进入死信、Task 队列等待过长、进程内待执行队列持续增长 |
 
 `tests/deploy/static.sh` 使用本机 `promtool` 或 `KXED_DEPLOY_DOCKER=1` 下固定 digest 的 Prometheus 3.14.0 `promtool` 验证。安装前还要使用与生产 Prometheus 相同版本验证并加载：
@@ -25,7 +25,7 @@ promtool test rules deploy/observability/prometheus-*.test.yaml
 |---|---|
 | [`prometheus-rules.test.yaml`](prometheus-rules.test.yaml) | readiness、Task 存储错误、mesh 认证与 seed、quorum 欠配与 Livecell 转发 |
 | [`prometheus-fabric.test.yaml`](prometheus-fabric.test.yaml) | 成员下降、full-mesh session 不一致、Busy 比与 inbound drop |
-| [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十五条 |
+| [`prometheus-service.test.yaml`](prometheus-service.test.yaml) | `kxed-service` 组的全部十六条 |
 | [`prometheus-delivery.test.yaml`](prometheus-delivery.test.yaml) | `kxed-delivery` 组的全部九条 |
 | [`prometheus-overload.test.yaml`](prometheus-overload.test.yaml) | admission、UDP、Resident 邮箱、限流、连接池、search 同步滞后与 relay 停滞、dead letter、认证与 session 存储和 Livecell 有界资源拒绝 |
 | [`prometheus-handler.test.yaml`](prometheus-handler.test.yaml) | Resident deactivate 强制取消、Resident 回调超时比、tick 与 Event handler 卡住和 runtime tick 停顿 |
@@ -119,7 +119,7 @@ receivers:
 44. `KxedBuildSkew`：同一 job 的 `kxed_build_info` 出现多个 `revision` 超过 30 分钟，比一次滚动更新应有的时长更久。卡住的 rollout 或被遗忘的主机仍在用旧代码服务。到 dashboard 的 Build 表找出旧 revision 所在的实例，完成或回滚发布。
 45. `KxedFabricWireShapeMismatch`（warning，`for: 30m`）：至少一个已连接的对端对同一个 dispatch、Task、Event 或 Resident 声明了不同的形状指纹（`kxed_fabric_wire_shape_mismatch_peers`），并持续 30 分钟。形状表只做诊断，调用照常收发，兼容与否由 payload 的 serde 规则决定：改了字段类型或加了枚举变体时对端解码失败而不错位执行，Event 由第 17 条覆盖，规则见 [SPEC 第 7.10 节](../../docs/SPEC.md#710-载荷编码与兼容)。滚动更新期间的不符是正常现象；更新结束后仍成立说明有主机停在旧构建，完成或回滚发布。
 46. `KxedTaskStorageProcessLocal`：进程处在多节点 mesh 里，Task 存储却是内存库或相对路径 SQLite（`kxed_task_storage_degraded == 1`），任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失。把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL、TiDB 或 Redis；确属预期时把 `task_storage` 列进 `fabric.allow_process_local`。
-47. `KxedTaskResultUnreadable`：最近一小时有 Task 记录在每次领取时都无法解码，达到上限后按失败结算、结果为不可读（`kxed_task_unexplained_total{outcome="settled"}`）。信封格式相同而声明或内容对不上，多半是任务类型的声明在版本之间改了，或有人手改了数据行。按 error 日志里的任务类型对照已部署的 revision，仍需要时重新提交。另一信封格式的记录不结算、不触发这条告警，计入 `outcome="foreign_format"`，说明信封格式不同的版本正在混跑，按 [回退到上一版 binary](../README.md#回退到上一版-binary) 整批替换。
+47. `KxedTaskResultUnreadable`：最近一小时有 Task 记录在每次领取时都无法解码，达到上限后按失败结算、结果为不可读（`kxed_task_unexplained_total{outcome="settled"}`）。信封格式相同而声明或内容对不上，多半是任务类型的声明在版本之间改了，或有人手改了数据行。按 error 日志里的任务类型对照已部署的 revision，仍需要时重新提交。本版本读不懂信封格式的记录不结算、不触发这条告警，由第 68 条覆盖。
 48. `KxedTaskStorageClockJump`：两次采样之间 Task 存储时钟相对本进程单调时钟的漂移超过 1 秒加两次往返（`kxed_task_storage_clock_jump_total{direction}`）。租约、到期时间与 Cron occurrence 都用这个时钟，跳变会让租约提前过期或计划延后触发。查数据库主机的 NTP，以及是否发生了切到另一台时钟不同的服务器的故障转移。
 49. `KxedSecurityRateBackendFailing`（critical）：限流后端 Redis 在连续 5 分钟的每个 5 分钟窗口里都出错或超过 `security.rate_limit.redis_timeout`，或进程内分档计数表已满（大量来源填满 `/login` 这类低频档）（`kxed_security_reject_total{reason="rate_backend"}`）。限流不放行，受限流的公开路由全部返回带 `Retry-After: 1` 的 503。Redis 只是变慢时 `kxed_plugin_ready{plugin="redis"}` 仍为 1、readiness 为绿，这条是唯一信号。查 Redis 的可达性、凭据、延迟与连接数，以及 `redis_timeout` 是否留足一次往返的余量。Redis 恢复后计数停止增长，告警在 5 分钟内熄灭。
 50. `KxedPresenceAdmissionSaturated`：Presence 连续 10 分钟因 route 名额或 uid 字节预算用尽拒绝新 route（`kxed_presence_admission_reject_total`），这些 bind 返回 `Busy`，发给对应用户的推送找不到 route。每个进程的 Presence table 上限是 262144 条 route 与 64MiB uid 字节，对照 `kxed_presence_uids` 与 `kxed_presence_uid_bytes`，查异常长的 uid 与连接结束后没有释放的 bind。
@@ -140,6 +140,7 @@ receivers:
 65. `KxedDatabaseSlowQueries`：某一类语句（`kind`）的平均耗时连续 10 分钟超过 1 秒，每秒不到 0.05 条的类别不参与。设置 `database.slow_statement_threshold` 让超过阈值的语句进日志（target `sqlx::query`，不带绑定参数），再查缺失的索引、锁等待与数据库负载。
 66. `KxedTaskQueueWaitHigh`：某个队列的 Task 从可以执行到开始执行的等待，p95 连续 10 分钟超过 60 秒（`kxed_task_queue_wait_seconds`，按 `job` 与 `queue` 汇总全部进程）。等待从记录可执行的时刻算起：立即提交是接纳时刻，延迟提交与重试是到期时刻，持久任务由别的进程领取时按存储记下的时刻计算。`name` 标签指出是哪些声明在等。先用 `task queue list` 看队列是否被暂停，再看 `kxed_task_running` 是否顶到并发上限；用 `TaskService::set_queue_concurrency` 或 `tasks.queues` 调高并发、增加领取这个队列的进程，或把慢的声明移到单独的队列。
 67. `KxedTaskReadyBacklogGrowing`：某个进程的待执行队列 30 分钟内没有清空过、比 30 分钟前更长，并且持续 15 分钟（`kxed_task_ready_items`）。这个 gauge 只数本进程已接纳或已领取、在等执行名额的 Task；共享存储里还没被领取的积压用 `TaskService::backlog()` 或 `task list` 查看，按声明设阈值的写法见 [`examples/task-queues`](../../examples/task-queues/README.md#积压告警)。对照 `kxed_task_running` 与 `tasks.concurrency`，在 `kxed_task_duration_seconds` 里按 `name` 找变慢的声明，再增加进程或并发。
+68. `KxedTaskForeignEnvelopeFormat`：最近 15 分钟本进程领到了读不懂信封格式的 Task 记录（`kxed_task_unexplained_total{outcome="foreign_format"}`），它们由更新的 binary 或比前一个格式更旧的 binary 写入。本进程不执行、不结算，每个租期释放一次，记录一直不结束。按 [回退到上一版 binary](../README.md#回退到上一版-binary) 整批替换的过程中出现是预期的，旧进程退出后停止；之后仍成立说明没有进程能执行它们（`N=1` 时总是如此）。用 `./app task list --foreign-format` 列出，确认读得懂这种格式的进程都已退出后用 `./app task cancel --foreign-format` 取消，仍需要的工作重新提交。
 
 这一组告警的持续时间按规则逐条如下，短促的尖峰都不会触发：
 

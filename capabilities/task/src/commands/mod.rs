@@ -2,6 +2,8 @@
 
 mod cron;
 mod dead;
+#[cfg(all(test, feature = "storage-sqlite"))]
+mod foreign_tests;
 mod queue;
 mod task;
 #[cfg(test)]

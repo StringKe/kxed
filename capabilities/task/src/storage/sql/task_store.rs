@@ -197,6 +197,14 @@ impl TaskStore for SqlTaskStore {
         self.background(|store| async move { store.dead_counts().await })
     }
 
+    fn foreign_format_records(
+        &self,
+        readable: &'static [u8],
+        limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::ForeignFormatRecord>, TaskStoreError>> {
+        self.background(move |store| async move { store.foreign_records(readable, limit).await })
+    }
+
     fn control_rows(&self) -> TaskFuture<'_, Result<Vec<ControlRow>, TaskStoreError>> {
         self.background(|store| async move { store.read_control().await })
     }

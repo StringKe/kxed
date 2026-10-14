@@ -1,6 +1,6 @@
 use kxed::error::FailureClass;
 use kxed::prelude::*;
-use kxed::task::{RetryPolicy, TaskPriority, TaskSpec};
+use kxed::task::{ExclusiveMode, RetryPolicy, TaskPriority, TaskSpec, UniquePolicy};
 
 #[derive(Serialize, Deserialize)]
 struct Urgent;
@@ -222,6 +222,28 @@ impl NormalTask for Throttled {
     async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
         Ok(())
     }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Nightly {
+    account_id: u64,
+}
+
+#[task(exclusive = "account:{account_id}", exclusive_mode = "skip")]
+impl NormalTask for Nightly {
+    async fn run(self, _ctx: &TaskCtx) -> Result<(), AppErr> {
+        Ok(())
+    }
+}
+
+/// 互斥键模板按字段展开，`exclusive_mode` 缺省排队；处置方式是执行策略，不进入形状指纹。
+#[test]
+fn exclusive_mode_sets_the_declared_disposition() {
+    let key = Nightly { account_id: 9 }.exclusive_key();
+    assert_eq!(key.as_deref(), Some("account:9"));
+    assert_eq!(<Nightly as TaskSpec>::EXCLUSIVE_MODE, ExclusiveMode::Skip);
+    assert_eq!(<Ordinary as TaskSpec>::EXCLUSIVE_MODE, ExclusiveMode::Queue);
+    assert_eq!(Nightly::__KXED_TASK_SHAPE, DefaultError::__KXED_TASK_SHAPE);
 }
 
 /// 限速与全局并发写成声明常量，唯一键模板按字段展开，`unique_until` 缺省挡到结束；它们都是执行策略，不进入形状指纹。

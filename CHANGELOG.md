@@ -281,6 +281,8 @@
 - `Router::api` 收到跨路径的 `routes!`（一次 `routes!` 里的 handler 写在不同路径上）时启动报错，原来把全部 handler 挂到每条路径上，多出未文档化的方法。见 [openapi-routes-one-path](docs/UPGRADING.md#openapi-routes-one-path)。
 - webhook 签名格式只由 `WebhookSource::SCHEME` 声明：配置键 `webhooks.<name>.scheme` 删除，写了时以未知字段失败，500 `webhook_scheme_mismatch` 随之删除；新增 `App::webhook::<S>()`，登记的来源缺 `secret`、解不开或 `kxed` 格式没有 `app.key` 时 `config check` 与启动报同一条错误；`WebhookScheme` 进 prelude，`Webhook::configured::<S>(&config)` 与 `WebhookConfigError` 公开。`Cache::once` 改为先写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记、成功后才保留 `replay_window()`，处理途中进程崩溃后重投不再被当成重放丢掉整个 `replay_window()`。见 [webhook-scheme-registration](docs/UPGRADING.md#webhook-scheme-registration)。
 - `Found<E>` 在多参数路由上按 `RouteBinding::PARAM`（宏实体写 `#[tenant(param = "..")]` 或 `#[audit(param = "..")]`）取参数，没有指明时 500 `invalid_path`，原来固定取最后一个参数；`#[audit]` 实体由宏实现 `RouteBinding`，`Found` 对软删除行 404，取软删除行改用新增的 `FoundWithTrashed<E>`，手写的 `impl RouteBinding` 与宏冲突。见 [found-binding](docs/UPGRADING.md#found-binding)。
+- Task 提交处的互斥键改为 `.exclusive(key)`（后到的排队）与 `.exclusive_or_skip(key)`（后到的以 `Cancelled` 结束），双参数的 `.exclusive(key, ExclusiveMode)` 删除；声明处新增 `#[task(exclusive = "..", exclusive_mode = "skip")]`，`TaskSpec` 新增带缺省值的常量 `EXCLUSIVE_MODE`；`ExclusiveMode` 与 `UniquePolicy` 移出 prelude，留在 `kxed::task`。见 [task-exclusive-method](docs/UPGRADING.md#task-exclusive-method)。
+- Task 执行信封按格式号分派解码，新 binary 直接读前一个格式（格式 4），升级前提交、升级后到期的记录照常执行；读不懂的格式由 `task list --foreign-format` 列出、`task cancel --foreign-format` 批量取消，新增 `TaskService::foreign_format_records`、`TaskStore::foreign_format_records`（缺省实现返回 `UnsupportedBackend`，包装存储要转发）与告警 `KxedTaskForeignEnvelopeFormat`。见 [task-envelope-previous-format](docs/UPGRADING.md#task-envelope-previous-format)。
 
 ### 新增
 

@@ -76,6 +76,13 @@ impl TaskStore for MeteredStore {
     fn dead_census(&self) -> TaskFuture<'_, Result<Vec<DeadCount>, TaskStoreError>> {
         self.inner.dead_census()
     }
+    fn foreign_format_records(
+        &self,
+        readable: &'static [u8],
+        limit: usize,
+    ) -> TaskFuture<'_, Result<Vec<crate::storage::ForeignFormatRecord>, TaskStoreError>> {
+        self.inner.foreign_format_records(readable, limit)
+    }
     fn control_rows(
         &self,
     ) -> TaskFuture<'_, Result<Vec<crate::storage::ControlRow>, TaskStoreError>> {
