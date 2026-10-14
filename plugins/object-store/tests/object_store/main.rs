@@ -1,7 +1,9 @@
 mod config;
+mod download;
 mod handler;
 mod lifecycle;
 mod local_dir;
+mod paging;
 mod topology;
 mod transfer;
 #[cfg(feature = "multipart")]

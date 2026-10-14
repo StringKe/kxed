@@ -260,7 +260,7 @@ To keep a file, do not read it into memory first. With both the `object-store` a
 
 `file_name()` and `declared_content_type()` are filled in by the client, and the file name may contain `../` or an absolute path: store the file under a key the server generates and keep the original name only as display metadata. When you serve uploaded files to browsers from the application's own origin, send `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`, and set `Content-Type` to a type the server determined instead of replaying the uploaded `content_type`; otherwise an uploaded HTML or SVG file runs in the application's origin. The rules are in [`SECURITY.md`](../../../SECURITY.md).
 
-For files kept in object storage, `ctx.object_stores()?.download(&key, &file_name).await?` sends them with these headers already set.
+For files kept in object storage, `ctx.object_stores()?.download(&key, &file_name, &headers).await?` sends them with these headers already set; `headers` are the request headers, used to answer a single `Range`.
 
 ## Static files
 
@@ -350,11 +350,13 @@ Turn on the facade feature `object-store` and register `ObjectStorePlugin::new()
 
 <!-- not compiled: needs the object-store feature and S3 settings; the complete usage is in the object-store README -->
 ```rust,ignore
-use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, ObjectStorePlugin};
+use kxed::axum::http::HeaderMap;
+use kxed::axum::response::Response;
+use kxed::plugins::object_store::{ObjectPath, ObjectStorePlugin};
 
-async fn avatar(ctx: AppCtx, Path(user): Path<String>) -> Result<Vec<u8>, AppErr> {
-    let bytes = ctx.object_stores()?.get(&ObjectPath::from(format!("avatars/{user}.png"))).await?;
-    Ok(bytes.to_vec())
+async fn avatar(ctx: AppCtx, Path(user): Path<String>, headers: HeaderMap) -> Result<Response, AppErr> {
+    let path = ObjectPath::from(format!("avatars/{user}.png"));
+    Ok(ctx.object_stores()?.inline(&path, "image/png", &headers).await?)
 }
 
 let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
@@ -362,7 +364,9 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 });
 ```
 
-The connection is configured under `object_store.s3.*`, and `bucket` is required; for local development set only `object_store.local.root = "storage/app"` and objects go to that directory with the handlers unchanged, while tests swap in `ObjectStorePlugin::memory()`. `get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes. `exists`, `list` and the attachment download `download` are in the [object-store README](../../../plugins/object-store/README.md).
+The connection is configured under `object_store.s3.*`, and `bucket` is required; for local development set only `object_store.local.root = "storage/app"` and objects go to that directory with the handlers unchanged, while tests swap in `ObjectStorePlugin::memory()`. `inline` displays only allow-listed types such as images, PDF, audio and video in the page and turns every other type into an attachment; `download(&path, filename, &headers)` is always an attachment. Both honour a single `Range` (206, 416 when out of bounds), so seeking in a video or resuming a download does not refetch the whole object.
+
+`get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes. `list(prefix, after, limit)` returns one page `ObjectPage { objects, next }` in key order, and `next` becomes the `after` of the next page; `copy` and `rename` overwrite an existing target. Public and private objects are told apart by key prefix: authorize before serving a private object, or hand out a `signed_url`. The complete usage is in the [object-store README](../../../plugins/object-store/README.md).
 
 ## Reference
 

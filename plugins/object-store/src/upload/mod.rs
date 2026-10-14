@@ -39,15 +39,14 @@ pub trait FilePartStore {
     /// 存储的错误按 [`ObjectStoreError`] 转换（暂不可用是 503 `object_store_unavailable`）；出错时对象不会出现。
     /// ```
     /// use kxed_core::{AppCtx, AppErr, FileRule, FormPart, Multipart};
-    /// use kxed_plugin_object_store::object_store::path::Path;
-    /// use kxed_plugin_object_store::{AppCtxObjectStore, FilePartStore};
+    /// use kxed_plugin_object_store::{AppCtxObjectStore, FilePartStore, ObjectPath};
     ///
     /// async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
     ///     let rule = FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]).max_fields(1);
     ///     let stores = ctx.object_stores()?;
     ///     while let Some(part) = form.next_part(&rule).await? {
     ///         if let FormPart::File(file) = part {
-    ///             let stored = file.store(&stores, &Path::from("avatars/42")).await?;
+    ///             let stored = file.store(&stores, &ObjectPath::from("avatars/42")).await?;
     ///             return Ok(format!("{} {}", stored.mime, stored.size));
     ///         }
     ///     }

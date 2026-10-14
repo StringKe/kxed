@@ -3,19 +3,23 @@
 
 mod download;
 mod error;
+mod range;
 mod transfer;
 
 pub use error::ObjectStoreError;
+#[cfg(feature = "fuzz")]
+pub use range::fuzz_entry;
 pub use transfer::{ObjectReader, ObjectWriter};
 
-use crate::S3Settings;
+use crate::{LocalSettings, S3Settings};
 use bytes::Bytes;
-use futures_util::{StreamExt, TryStreamExt};
-use kxed_core::ExposeSecret;
+use futures_util::TryStreamExt;
+use kxed_core::{ConfigError, ConfigSection, ExposeSecret};
 use object_store::local::LocalFileSystem;
 use object_store::path::Path;
 use object_store::signer::{Method, Signer, Url};
 use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt, PutPayload, PutResult};
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::ops::Range;
 use std::sync::Arc;
@@ -23,12 +27,25 @@ use std::time::Duration;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// [`ObjectStores::list`] 一页的上限，与 S3 单次列举的上限相同。
+pub const MAX_LIST_PAGE: usize = 1000;
+
 #[derive(Clone)]
 pub struct ObjectStores {
     store: Arc<dyn ObjectStore>,
     signer: Option<Arc<dyn Signer>>,
     timeout: Duration,
     process_local: bool,
+    /// 后端按 key 字典序列举时 `list` 读够一页即停；否则每页都要列完整个前缀。
+    sorted_listing: bool,
+}
+
+/// [`ObjectStores::list`] 的一页，与 Task 死信分页同形：`objects` 按 key 字典序，
+/// `next` 原样作为下一次 `list` 的 `after`，为 `None` 时已列完。
+#[derive(Clone, Debug)]
+pub struct ObjectPage {
+    pub objects: Vec<ObjectMeta>,
+    pub next: Option<Path>,
 }
 
 impl std::fmt::Debug for ObjectStores {
@@ -50,6 +67,7 @@ impl ObjectStores {
             signer: None,
             timeout: DEFAULT_TIMEOUT,
             process_local: false,
+            sorted_listing: false,
         }
     }
 
@@ -58,20 +76,24 @@ impl ObjectStores {
     pub fn memory() -> Self {
         Self {
             process_local: true,
+            sorted_listing: true,
             ..Self::new(Arc::new(object_store::memory::InMemory::new()))
         }
     }
 
-    /// 本机目录 `root` 下的存储，`object_store.local.root` 走这里：目录不存在时创建，每次写入 fsync 后才返回。
+    /// 本机目录 `root` 下的存储，`object_store.local.root` 走这里：目录不存在时创建，每次写入 fsync 后才返回；建不成目录是配置错误。
     /// 对象只在这台机器上，不能签名 URL；集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
-    pub fn local(root: impl AsRef<std::path::Path>) -> Result<Self, String> {
+    pub fn local(root: impl AsRef<std::path::Path>) -> Result<Self, ConfigError> {
         let root = root.as_ref();
         let opened = std::fs::create_dir_all(root)
             .and_then(|()| LocalFileSystem::new_with_prefix(root).map_err(std::io::Error::other));
         let local = opened.map_err(|error| {
-            format!(
-                "object_store.local.root {} cannot be used as the object directory: {error}",
-                root.display()
+            ConfigError::section(
+                LocalSettings::NAMESPACE,
+                format!(
+                    "root {} cannot be used as the object directory: {error}",
+                    root.display()
+                ),
             )
         })?;
         Ok(Self {
@@ -81,8 +103,8 @@ impl ObjectStores {
     }
 
     /// 按 `object_store.s3.*` 建 S3 客户端，同一个客户端兼作 URL 签名器。
-    pub fn s3(settings: &S3Settings) -> Result<Self, String> {
-        kxed_core::ConfigSection::validate(settings).map_err(|error| error.to_string())?;
+    pub fn s3(settings: &S3Settings) -> Result<Self, ConfigError> {
+        settings.validate()?;
         // with_client_options 整体替换客户端选项，allow_http 也存在其中，必须排在它之后设置。
         let mut builder = object_store::aws::AmazonS3Builder::new()
             .with_client_options(object_store::ClientOptions::new().with_timeout(settings.timeout))
@@ -102,14 +124,17 @@ impl ObjectStores {
         }
         // 构建错误可能带上配置值，只报类别，不回显凭据。
         let s3 = Arc::new(builder.build().map_err(|_| {
-            "object_store.s3 could not build an S3 client: check bucket, region and endpoint"
-                .to_string()
+            ConfigError::section(
+                S3Settings::NAMESPACE,
+                "could not build an S3 client: check bucket, region and endpoint",
+            )
         })?);
         Ok(Self {
             store: s3.clone(),
             signer: Some(s3),
             timeout: settings.timeout,
             process_local: false,
+            sorted_listing: true,
         })
     }
 
@@ -183,15 +208,53 @@ impl ObjectStores {
         }
     }
 
-    /// 递归列出 `prefix`（按路径段匹配，`None` 为全部）下的对象，至多 `limit` 个，整次列举受一次 `timeout` 约束。
-    /// 顺序由后端决定：S3 按 key 字典序，本机目录不保证顺序。
+    /// 递归列出 `prefix`（按路径段匹配，`None` 为全部）下 key 排在 `after` 之后的对象，按 key 字典序取一页，
+    /// `limit` 截到 `1..=MAX_LIST_PAGE`，整页受一次 `timeout` 约束。S3 与内存存储读够一页即停；
+    /// 本机目录与 `new` 接入的存储不保证列举顺序，每页都列完整个前缀再取最小的 `limit` 个，内存以一页为上限。
     pub async fn list(
         &self,
         prefix: Option<&Path>,
+        after: Option<&Path>,
         limit: usize,
-    ) -> Result<Vec<ObjectMeta>, ObjectStoreError> {
-        self.bounded(self.store.list(prefix).take(limit).try_collect())
-            .await
+    ) -> Result<ObjectPage, ObjectStoreError> {
+        let limit = limit.clamp(1, MAX_LIST_PAGE);
+        let mut listing = match after {
+            Some(after) => self.store.list_with_offset(prefix, after),
+            None => self.store.list(prefix),
+        };
+        let sorted = self.sorted_listing;
+        self.bounded(async move {
+            let mut page = BTreeMap::new();
+            let mut more = false;
+            while let Some(meta) = listing.try_next().await? {
+                page.insert(meta.location.clone(), meta);
+                if page.len() > limit {
+                    page.pop_last();
+                    more = true;
+                    if sorted {
+                        break;
+                    }
+                }
+            }
+            let objects: Vec<ObjectMeta> = page.into_values().collect();
+            let next = objects
+                .last()
+                .filter(|_| more)
+                .map(|meta| meta.location.clone());
+            Ok::<_, object_store::Error>(ObjectPage { objects, next })
+        })
+        .await
+    }
+
+    /// 复制到 `to`，已有的 `to` 被覆盖；源不存在时返回 `is_not_found` 的错误。S3 单次复制的对象上限是 5 GiB。
+    pub async fn copy(&self, from: &Path, to: &Path) -> Result<(), ObjectStoreError> {
+        self.bounded(self.store.copy(from, to)).await
+    }
+
+    /// 移到 `to`，已有的 `to` 被覆盖。本机目录是一次原子改名；S3 与内存存储先复制再删源，
+    /// 中途失败或超时后源与目标可能都在。
+    pub async fn rename(&self, from: &Path, to: &Path) -> Result<(), ObjectStoreError> {
+        self.bounded(self.store.rename(from, to)).await
     }
 
     /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束，内存以段为上限。

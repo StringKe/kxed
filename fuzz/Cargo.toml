@@ -30,6 +30,7 @@ bin = [
     { name = "livecell_upload_token", path = "fuzz_targets/livecell_upload_token.rs", test = false, doc = false, bench = false },
     { name = "maintenance_bypass", path = "fuzz_targets/maintenance_bypass.rs", test = false, doc = false, bench = false },
     { name = "node_stat", path = "fuzz_targets/node_stat.rs", test = false, doc = false, bench = false },
+    { name = "object_range_header", path = "fuzz_targets/object_range_header.rs", test = false, doc = false, bench = false },
     { name = "presence_client_frame", path = "fuzz_targets/presence_client_frame.rs", test = false, doc = false, bench = false },
     { name = "presence_peer_frame", path = "fuzz_targets/presence_peer_frame.rs", test = false, doc = false, bench = false },
     { name = "presence_topic_members", path = "fuzz_targets/presence_topic_members.rs", test = false, doc = false, bench = false },
@@ -94,6 +95,7 @@ kxed-livecell-fly = { path = "../plugins/livecell/fly", features = ["fuzz"] }
 kxed-livecell-sdui = { path = "../plugins/livecell/sdui", features = ["fuzz"] }
 kxed-plugin-auth = { path = "../plugins/auth", features = ["fuzz"] }
 kxed-plugin-livecell = { path = "../plugins/livecell/plugin", features = ["fuzz", "fly"] }
+kxed-plugin-object-store = { path = "../plugins/object-store", features = ["fuzz"] }
 kxed-plugin-seaorm = { path = "../plugins/seaorm", default-features = false, features = ["fuzz", "sqlite"] }
 kxed-plugin-security = { path = "../plugins/security", features = ["fuzz"] }
 kxed-plugin-session = { path = "../plugins/session", features = ["fuzz"] }

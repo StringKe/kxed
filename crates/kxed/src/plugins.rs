@@ -146,8 +146,9 @@ pub mod notify {
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub mod object_store {
     pub use kxed_plugin_object_store::{
-        object_store, AppCtxObjectStore, LocalSettings, ObjectReader, ObjectStoreCapability,
-        ObjectStoreError, ObjectStorePlugin, ObjectStores, ObjectWriter, S3Settings,
+        object_store, AppCtxObjectStore, LocalSettings, ObjectPage, ObjectPath, ObjectReader,
+        ObjectStoreCapability, ObjectStoreError, ObjectStorePlugin, ObjectStores, ObjectWriter,
+        S3Settings, MAX_LIST_PAGE,
     };
     #[cfg(feature = "multipart")]
     #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]

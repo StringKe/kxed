@@ -3,11 +3,10 @@
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppErr};
-//! use kxed_plugin_object_store::object_store::path::Path;
-//! use kxed_plugin_object_store::AppCtxObjectStore;
+//! use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
 //!
 //! async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
-//!     let bytes = ctx.object_stores()?.get(&Path::from("avatars/ada.png")).await?;
+//!     let bytes = ctx.object_stores()?.get(&ObjectPath::from("avatars/ada.png")).await?;
 //!     Ok(bytes.to_vec())
 //! }
 //! ```
@@ -26,8 +25,15 @@ pub use config::S3Settings;
 pub use ctx::AppCtxObjectStore;
 pub use local::LocalSettings;
 pub use object_store;
+/// 对象 key：`ObjectPath::from("avatars/42")` 按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
+pub use object_store::path::Path as ObjectPath;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};
-pub use store::{ObjectReader, ObjectStoreError, ObjectStores, ObjectWriter};
+#[cfg(feature = "fuzz")]
+#[doc(hidden)]
+pub use store::fuzz_entry;
+pub use store::{
+    ObjectPage, ObjectReader, ObjectStoreError, ObjectStores, ObjectWriter, MAX_LIST_PAGE,
+};
 #[cfg(feature = "multipart")]
 #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
 pub use upload::{FilePartStore, StoredFile};

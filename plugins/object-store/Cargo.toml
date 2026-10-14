@@ -10,12 +10,14 @@ readme = "README.md"
 
 [features]
 default = []
+fuzz = []
 multipart = ["kxed-core/multipart"]
 
 [dependencies]
 axum.workspace = true
 bytes = { workspace = true, default-features = true }
 futures-util = { workspace = true, default-features = true }
+http-range-header.workspace = true
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
 object_store = { workspace = true, features = ["aws", "fs"] }

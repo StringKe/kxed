@@ -99,7 +99,7 @@ fn credentials_never_reach_debug_output_or_errors() {
         virtual_hosted_style: false,
         timeout: Duration::from_secs(10),
     };
-    let error = ObjectStores::s3(&unvalidated).unwrap_err();
+    let error = ObjectStores::s3(&unvalidated).unwrap_err().to_string();
     assert!(
         error.contains("bucket is required") && !error.contains(SECRET),
         "{error}"

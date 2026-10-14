@@ -4,7 +4,7 @@
 
 - 节点之间：Fabric 帧与握手、gossip 报文、Task 与 Resident 的跨节点 wire、跨进程 dispatch 的帧头键与信封（`dispatch_envelope`）、业务载荷的 CBOR 解码（Task 的 `task_payload` 与 Resident 的 `resident_payload`）、随 reply 回传的业务错误（`app_err_wire`）、`stat` 命令读回的远端节点快照（`node_stat`）。
 - 存储读回：存储记录、session backend 读回的记录字节（`session_record`）。
-- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、URL 文本、客户端带回的签名 token、签名 URL、`decrypt` 的密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）。
+- 客户端连接：SeaORM keyset 分页回传的 `after` 游标（`seaorm_keyset_cursor`）、业务 TCP 切帧、流式 gRPC 请求的单条消息上限（`grpc_message_limit`）、HTTP 请求头、请求路径规范化（`canonical_path`）、可信代理来源头（`forwarded_headers`）与多层可信代理链（`forwarded_chain`）、维护放行 cookie 与放行路径（`maintenance_bypass`）、对象下载的 `Range` 请求头（`object_range_header`）、URL 文本、客户端带回的签名 token、签名 URL、`decrypt` 的密文与 signed、private cookie（`app_signed_token`）、入站 webhook 四种签名格式的签名头、时间戳头、消息 id 与原始 body（`webhook_signature`）、浏览器 channels 订阅的控制帧（`channel_request`）、客户端提交的 Cron 表达式、Task 与 Cron id 文本和死信翻页游标（`task_cron_and_ids`）。
 - Livecell 与 Fly：Livecell 浏览器消息与跨节点转发、组成员送来的 morph 标记检查（`livecell_relay_markup`）、Fly 账户表单的 POST 体（`fly_account_form`）、Fly 记录路由的主键段（`fly_record_key`）、用户写的 Markdown（`sdui_markdown`）、浏览器提交的富文本 HTML（`sdui_rich_text`）、通知通道里的富通知载荷（`sdui_notification_payload`）、浏览器回传的表格游标（`sdui_table_cursor`、`fly_table_cursor`）。
 
 本目录是独立的 nightly workspace，工具链日期写在 `rust-toolchain.toml`，`Cargo.lock` 由 `cargo xtask fuzz lock` 从根锁派生，不单独升级。
@@ -24,7 +24,7 @@
 ## 结构
 
 - `src/lib.rs` 的 `TARGETS` 登记全部 target，`fuzz_targets/<name>.rs` 是对应的 libFuzzer 入口。
-- 只经 crate 私有路径可达的解码入口放在各 crate 的 `fuzz` feature 下（`kxed_fabric::fuzz_entry`、`kxed_task::fuzz_entry`、`kxed_presence::fuzz_entry`、`kxed::fuzz_entry`、`kxed_plugin_auth::fuzz_entry`、`kxed_plugin_security::fuzz_entry`、`kxed_plugin_livecell::fuzz_entry`、`kxed_livecell_sdui::fuzz_entry`、`kxed_livecell_fly::seaorm::fuzz_entry`、`kxed_plugin_seaorm::fuzz_entry`）；其余 target 在 `src/` 下直接调用公开 API。
+- 只经 crate 私有路径可达的解码入口放在各 crate 的 `fuzz` feature 下（`kxed_fabric::fuzz_entry`、`kxed_task::fuzz_entry`、`kxed_presence::fuzz_entry`、`kxed::fuzz_entry`、`kxed_plugin_auth::fuzz_entry`、`kxed_plugin_security::fuzz_entry`、`kxed_plugin_livecell::fuzz_entry`、`kxed_livecell_sdui::fuzz_entry`、`kxed_livecell_fly::seaorm::fuzz_entry`、`kxed_plugin_seaorm::fuzz_entry`、`kxed_plugin_object_store::fuzz_entry`）；其余 target 在 `src/` 下直接调用公开 API。
 - 每个入口返回输入是否解码成功。`tests/seeds.rs` 确认每个 target 至少有一个被接受的种子，并在设置 `KXED_FUZZ_SEED_DIR` 时把种子写成初始语料。
 - `dict/<target>.dict` 是 libFuzzer 字典，存在时自动传入。
 - 新 target 的 `-max_len` 写在 `Cargo.toml` 的 `[package.metadata.kxed-fuzz.max-len]`，默认 4096。
@@ -53,6 +53,7 @@
 - `task_cron_and_ids` 断言接受的 Cron 表达式的规范化形式与持久形式再解析后触发时刻不变，取下一次 occurrence 不 panic 且严格晚于起点；接受的 `TaskId`、`CronScheduleId`、`CronOccurrenceId` 与 `DeadLetterCursor` 文本按 Display 写回再解析得到同值，`DeadLetterCursor` 经 serde 字符串解码的结论与 `FromStr` 相同。
 - `sdui_table_cursor` 用 `MemoryRecords` 解码任意 token，只能得到一页或错误，得到的一页给出的上一页与下一页游标必须被接受。
 - `fly_table_cursor` 走 Fly SeaORM 数据源与 `cursor_rows` 相同的组装：`CursorPlan::new` 解码 token，边界值按整数、可空文本、时间与主键列转换类型后写进 SQL 条件，并按 PostgreSQL、MySQL、SQLite 生成语句，不连接数据库；任意 token 只能得到计划或错误，计划按原边界签发的游标必须再被接受。
+- `object_range_header` 的前 8 字节是对象大小，其余字节是 `Range` 请求头，走 `download` 与 `inline` 判定区间的同一条路径：得到 206 时区间非空且落在对象之内。
 - `seaorm_keyset_cursor` 走 `PaginateJson::cursor_json` 解 `after` 的同一条路径：首字节选排序列组合（整数、文本、uuid、时间与四列组合），其余字节当作游标文本，列数或列值类型不符只能得到 400，被接受的边界值重新签发后能解开的都解回同一组值，不连接数据库。
 
 ## 崩溃处理

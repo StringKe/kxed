@@ -62,6 +62,10 @@ pub const TARGETS: &[(&str, Entry)] = &[
     ("livecell_upload_token", text::livecell_upload_token),
     ("maintenance_bypass", kxed::fuzz_entry::maintenance_bypass),
     ("node_stat", kxed::fuzz_entry::node_stat),
+    (
+        "object_range_header",
+        kxed_plugin_object_store::fuzz_entry::range_header,
+    ),
     ("presence_client_frame", wire::presence_client_frame),
     ("presence_peer_frame", kxed_presence::fuzz_entry::peer_frame),
     ("presence_topic_members", wire::presence_topic_members),
@@ -125,6 +129,11 @@ pub fn seeds() -> Vec<(&'static str, Vec<u8>)> {
         kxed_plugin_session::fuzz_entry::seeds()
             .into_iter()
             .map(|seed| ("session_cookie_reissue", seed)),
+    );
+    seeds.extend(
+        kxed_plugin_object_store::fuzz_entry::seeds()
+            .into_iter()
+            .map(|seed| ("object_range_header", seed)),
     );
     seeds
 }

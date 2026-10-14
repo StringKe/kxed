@@ -260,7 +260,7 @@ part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { nam
 
 `file_name()` 与 `declared_content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。
 
-存在对象存储里的文件用 `ctx.object_stores()?.download(&key, &file_name).await?` 下发，这几个响应头已经带上。
+存在对象存储里的文件用 `ctx.object_stores()?.download(&key, &file_name, &headers).await?` 下发，这几个响应头已经带上，`headers` 是请求头，用来应答单段 `Range`。
 
 ## 静态文件
 
@@ -350,11 +350,13 @@ let app = App::new().plugin(CachePlugin::new()).routes(|router| {
 
 <!-- 不编译：需要 object-store feature 与 S3 配置，完整写法见 object-store README -->
 ```rust,ignore
-use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, ObjectStorePlugin};
+use kxed::axum::http::HeaderMap;
+use kxed::axum::response::Response;
+use kxed::plugins::object_store::{ObjectPath, ObjectStorePlugin};
 
-async fn avatar(ctx: AppCtx, Path(user): Path<String>) -> Result<Vec<u8>, AppErr> {
-    let bytes = ctx.object_stores()?.get(&ObjectPath::from(format!("avatars/{user}.png"))).await?;
-    Ok(bytes.to_vec())
+async fn avatar(ctx: AppCtx, Path(user): Path<String>, headers: HeaderMap) -> Result<Response, AppErr> {
+    let path = ObjectPath::from(format!("avatars/{user}.png"));
+    Ok(ctx.object_stores()?.inline(&path, "image/png", &headers).await?)
 }
 
 let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
@@ -362,7 +364,9 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 });
 ```
 
-连接按 `object_store.s3.*` 配置，`bucket` 必填；本机开发只写 `object_store.local.root = "storage/app"`，对象存到这个目录，handler 不变，测试换成 `ObjectStorePlugin::memory()`。`get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写；`exists`、`list` 与附件下载 `download` 见 [object-store README](../../plugins/object-store/README.md)。
+连接按 `object_store.s3.*` 配置，`bucket` 必填；本机开发只写 `object_store.local.root = "storage/app"`，对象存到这个目录，handler 不变，测试换成 `ObjectStorePlugin::memory()`。`inline` 只对图片、PDF、音视频这类白名单类型内联显示，其余类型改成附件；`download(&path, filename, &headers)` 总是附件。两者都认单段 `Range`（206，越界 416），视频拖动与断点续传不必重新拉整个对象。
+
+`get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写。`list(prefix, after, limit)` 按 key 字典序返回一页 `ObjectPage { objects, next }`，`next` 作为下一页的 `after`；`copy`、`rename` 覆盖已有目标。公开与私有对象用 key 前缀区分，私有对象先授权再下发或用 `signed_url`。完整写法见 [object-store README](../../plugins/object-store/README.md)。
 
 ## 参考
 

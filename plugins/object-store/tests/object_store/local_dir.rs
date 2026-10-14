@@ -108,7 +108,7 @@ async fn conflicting_or_empty_local_settings_fail_the_config_check_and_the_build
     }
 }
 
-/// `root` 是已有的普通文件时预检看不出来（预检不碰文件系统），start 失败并回滚，不留下 `ObjectStores`。
+/// `root` 是已有的普通文件时预检看不出来（预检不碰文件系统），start 以配置错误失败并回滚，不留下 `ObjectStores`。
 #[tokio::test]
 async fn a_root_that_is_a_file_fails_the_start_and_rolls_back() {
     let directory = tempfile::tempdir().unwrap();
@@ -121,6 +121,14 @@ async fn a_root_that_is_a_file_fails_the_start_and_rolls_back() {
             .to_string()
             .contains("cannot be used as the object directory"),
         "{error}"
+    );
+    assert!(error.is_configuration(), "{error}");
+    let direct = ObjectStores::local(&file).unwrap_err();
+    assert!(
+        direct
+            .to_string()
+            .starts_with("config section object_store.local: root "),
+        "{direct}"
     );
 }
 

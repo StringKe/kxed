@@ -2,7 +2,7 @@
 
 use crate::transport_limits::transport_config;
 use kxed::http::extract::{FileRule, FormPart, Multipart};
-use kxed::plugins::object_store::{object_store::path::Path as ObjectPath, ObjectStorePlugin};
+use kxed::plugins::object_store::{ObjectPath, ObjectStorePlugin};
 use kxed::prelude::*;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01";

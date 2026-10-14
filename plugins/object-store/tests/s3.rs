@@ -1,11 +1,13 @@
-//! 真实 S3 兼容存储上的 `ObjectStorePlugin`：readiness 探测、读写删除、存在判断、列举、附件下载、分段读写与签名 URL。
+//! 真实 S3 兼容存储上的 `ObjectStorePlugin`：readiness 探测、读写删除、存在判断、翻页列举、复制与改名、附件下载与 Range、分段读写与签名 URL。
 //! 需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、`KXED_TEST_S3_ACCESS_KEY_ID` 与
 //! `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
 
+use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use kxed_core::testing::PluginHarness;
-use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::object_store::signer::{Method, Url};
-use kxed_plugin_object_store::{ObjectStorePlugin, ObjectStores};
+use kxed_plugin_object_store::{
+    ObjectPath as Path, ObjectStorePlugin, ObjectStores, MAX_LIST_PAGE,
+};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -80,12 +82,18 @@ async fn the_plugin_probes_the_bucket_and_round_trips_objects() {
     assert_eq!(stores.get(&path).await.unwrap().as_ref(), b"kxed");
     assert!(stores.exists(&path).await.unwrap());
     let prefix = Path::from("kxed-test/object-store");
-    let listed = stores.list(Some(&prefix), 1000).await.unwrap();
+    let listed = stores
+        .list(Some(&prefix), None, MAX_LIST_PAGE)
+        .await
+        .unwrap();
     assert!(
-        listed.iter().any(|meta| meta.location == path),
+        listed.objects.iter().any(|meta| meta.location == path),
         "{listed:?}"
     );
-    let response = stores.download(&path, "round-trip.txt").await.unwrap();
+    let response = stores
+        .download(&path, "round-trip.txt", &HeaderMap::new())
+        .await
+        .unwrap();
     assert_eq!(response.headers()["content-length"], "4");
     let body = http_body_util::BodyExt::collect(response.into_body())
         .await
@@ -148,6 +156,86 @@ async fn multipart_writes_ranged_reads_and_signed_urls_work_against_s3() {
     );
 
     stores.delete(&path).await.unwrap();
+    running.shutdown().await.unwrap();
+}
+
+/// 与 `tests/object_store/paging.rs`、`download.rs` 的内存与本机目录用例同一结论：S3 按 key 序翻页，复制、改名与单段 Range。
+#[tokio::test]
+#[ignore = "needs an S3-compatible endpoint: set KXED_TEST_S3_ENDPOINT and its credentials"]
+async fn pages_copies_renames_and_ranges_agree_with_the_local_backends() {
+    let mut running = harness(required("KXED_TEST_S3_BUCKET"))
+        .boot()
+        .await
+        .expect("the readiness probe reaches the bucket");
+    let stores = running.state::<ObjectStores>().unwrap();
+    let prefix = Path::from("kxed-test/object-store/paging");
+    let stale = stores
+        .list(Some(&prefix), None, MAX_LIST_PAGE)
+        .await
+        .unwrap();
+    for meta in stale.objects {
+        stores.delete(&meta.location).await.unwrap();
+    }
+    let keys: Vec<String> = (0..5)
+        .map(|index| format!("kxed-test/object-store/paging/r{index}.csv"))
+        .collect();
+    for key in keys.iter().rev() {
+        stores
+            .put(&Path::from(key.as_str()), "0123456789")
+            .await
+            .unwrap();
+    }
+    let mut seen = Vec::new();
+    let mut after: Option<Path> = None;
+    loop {
+        let page = stores.list(Some(&prefix), after.as_ref(), 2).await.unwrap();
+        assert!(page.objects.len() <= 2, "{page:?}");
+        seen.extend(page.objects.iter().map(|meta| meta.location.to_string()));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => break,
+        }
+    }
+    assert_eq!(seen, keys);
+
+    let first = Path::from(keys[0].as_str());
+    let copied = Path::from("kxed-test/object-store/paging/copied.csv");
+    let moved = Path::from("kxed-test/object-store/paging/moved.csv");
+    stores.copy(&first, &copied).await.unwrap();
+    stores.rename(&copied, &moved).await.unwrap();
+    assert!(!stores.exists(&copied).await.unwrap());
+    assert_eq!(stores.get(&moved).await.unwrap().as_ref(), b"0123456789");
+    let absent = Path::from("kxed-test/object-store/paging/absent.csv");
+    assert!(stores
+        .copy(&absent, &copied)
+        .await
+        .unwrap_err()
+        .is_not_found());
+
+    let mut request = HeaderMap::new();
+    request.insert(header::RANGE, HeaderValue::from_static("bytes=2-5"));
+    let part = stores
+        .download(&moved, "moved.csv", &request)
+        .await
+        .unwrap();
+    assert_eq!(part.status(), StatusCode::PARTIAL_CONTENT);
+    assert_eq!(part.headers()["content-range"], "bytes 2-5/10");
+    let body = http_body_util::BodyExt::collect(part.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert_eq!(body.as_ref(), b"2345");
+    request.insert(header::RANGE, HeaderValue::from_static("bytes=10-"));
+    let refused = stores
+        .download(&moved, "moved.csv", &request)
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+
+    for key in &keys {
+        stores.delete(&Path::from(key.as_str())).await.unwrap();
+    }
+    stores.delete(&moved).await.unwrap();
     running.shutdown().await.unwrap();
 }
 

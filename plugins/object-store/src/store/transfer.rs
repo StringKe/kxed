@@ -17,6 +17,7 @@ pub struct ObjectReader {
     stores: ObjectStores,
     meta: ObjectMeta,
     offset: u64,
+    end: u64,
     chunk: u64,
 }
 
@@ -24,10 +25,18 @@ impl ObjectReader {
     pub(super) fn new(stores: ObjectStores, meta: ObjectMeta) -> Self {
         Self {
             stores,
-            meta,
             offset: 0,
+            end: meta.size,
+            meta,
             chunk: READ_CHUNK,
         }
+    }
+
+    /// 只读 `range` 这一段，供 `download` 与 `inline` 应答 `Range` 请求。
+    pub(super) fn within(mut self, range: std::ops::Range<u64>) -> Self {
+        self.offset = range.start;
+        self.end = range.end.min(self.meta.size);
+        self
     }
 
     /// 每段字节数，默认 8 MiB，最小 1。
@@ -44,10 +53,10 @@ impl ObjectReader {
 
     /// 下一段内容，读完返回 `None`。读的途中对象被改写时返回 `Precondition` 错误，不会拼出新旧混合的内容。
     pub async fn next_chunk(&mut self) -> Result<Option<Bytes>, ObjectStoreError> {
-        if self.offset >= self.meta.size {
+        if self.offset >= self.end {
             return Ok(None);
         }
-        let end = self.meta.size.min(self.offset.saturating_add(self.chunk));
+        let end = self.end.min(self.offset.saturating_add(self.chunk));
         let options = GetOptions::new()
             .with_range(Some(self.offset..end))
             .with_if_match(self.meta.e_tag.clone());

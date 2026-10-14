@@ -2,7 +2,6 @@ use crate::{in_memory, stalled_reads};
 use axum::body::{Body, Bytes};
 use axum::extract::Path as Key;
 use axum::http::{Request, StatusCode};
-use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
 use http_body_util::BodyExt;
@@ -140,53 +139,6 @@ async fn the_memory_store_boots_without_s3_settings_and_cannot_sign_urls() {
     running.shutdown().await.unwrap();
 }
 
-async fn download(ctx: AppCtx, Key(key): Key<String>) -> Result<Response, AppErr> {
-    let stores = ctx.object_stores()?;
-    Ok(stores.download(&Path::from(key), "季度报表.csv").await?)
-}
-
-#[tokio::test]
-async fn download_streams_the_object_as_an_attachment_and_answers_404_when_missing() {
-    let http = Router::new().route("/files/{key}", get(download));
-    let mut running = PluginHarness::new()
-        .plugin(in_memory())
-        .boot_http(http, None)
-        .await
-        .unwrap();
-    let stores = running.state::<ObjectStores>().unwrap();
-    let content = "a".repeat(9 * 1024 * 1024);
-    stores
-        .put(&Path::from("report"), content.clone())
-        .await
-        .unwrap();
-    let request = |uri: &'static str| Request::builder().uri(uri).body(Body::empty()).unwrap();
-    let http = running.http().unwrap();
-    let response = http
-        .clone()
-        .oneshot(request("/files/report"))
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    let headers = response.headers().clone();
-    assert_eq!(headers["content-type"], "application/octet-stream");
-    assert_eq!(headers["x-content-type-options"], "nosniff");
-    assert_eq!(
-        headers["content-length"],
-        content.len().to_string().as_str()
-    );
-    assert_eq!(
-        headers["content-disposition"],
-        "attachment; filename=\"____.csv\"; filename*=UTF-8''%E5%AD%A3%E5%BA%A6%E6%8A%A5%E8%A1%A8%2Ecsv"
-    );
-    let body = response.into_body().collect().await.unwrap().to_bytes();
-    assert_eq!(body.len(), content.len());
-    assert!(body.iter().all(|byte| *byte == b'a'));
-
-    let missing = http.oneshot(request("/files/absent")).await.unwrap();
-    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
-    running.shutdown().await.unwrap();
-}
-
 #[tokio::test]
 async fn exists_and_list_see_only_objects_under_the_prefix() {
     let stores = ObjectStores::memory();
@@ -203,17 +155,16 @@ async fn exists_and_list_see_only_objects_under_the_prefix() {
         .unwrap());
 
     let prefix = Path::from("reports");
-    let mut listed: Vec<String> = stores
-        .list(Some(&prefix), 10)
+    let listed: Vec<String> = stores
+        .list(Some(&prefix), None, 10)
         .await
         .unwrap()
+        .objects
         .into_iter()
         .map(|meta| meta.location.to_string())
         .collect();
-    listed.sort();
     assert_eq!(listed, ["reports/2026/a.csv", "reports/2026/b.csv"]);
-    assert_eq!(stores.list(Some(&prefix), 1).await.unwrap().len(), 1);
-    assert_eq!(stores.list(None, 10).await.unwrap().len(), 3);
+    assert_eq!(stores.list(None, None, 10).await.unwrap().objects.len(), 3);
 }
 
 #[tokio::test]

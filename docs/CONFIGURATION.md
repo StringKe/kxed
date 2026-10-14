@@ -99,7 +99,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
 - 没有任何取值的 plugin section 框架不校验，由读取它的 plugin 判定；应用自己的 section 不在此列，总是校验。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）与 `object_store.s3`（`ObjectStorePlugin::new()` 实例）整段漏配时预检与启动同样失败；开了 `object_store_uploads()` 的 `LivecellPlugin` 实例同样读取 `livecell.uploads` 与 `app`，`app.key` 与 `token_key_base64` 都没配时预检与启动同样失败；只按类型声明的 `ObjectStorePlugin` 与 `LivecellPlugin` 由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
-- `object_store.local.root` 能否创建为目录只在 start 判定：预检不碰文件系统，同名普通文件或没有写权限时 start 失败并回滚。
+- `object_store.local.root` 能否创建为目录只在 start 判定：预检不碰文件系统，同名普通文件或没有写权限时 start 以配置错误失败并回滚，进程以 78 退出。
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
 - `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。Cron 表达式解析、计划名长度与同一 Task 类型下的重名在登记时判定，属于预检范围。

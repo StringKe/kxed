@@ -3352,6 +3352,7 @@ dependencies = [
  "bytes",
  "futures-util",
  "http-body-util",
+ "http-range-header",
  "humantime-serde",
  "kxed-core",
  "object_store",

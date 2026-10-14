@@ -14,39 +14,75 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 列出前缀下的对象；未注册 plugin 时返回 500，code `state_missing`。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 按页列出前缀下的对象，`copy`、`rename` 复制与移动对象；未注册 plugin 时返回 500，code `state_missing`。对象 key 写成 `ObjectPath::from("avatars/42")`，按 `/` 分段，`.` 与 `..` 段被编码成普通名字。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_object_store::object_store::path::Path;
-use kxed_plugin_object_store::AppCtxObjectStore;
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
 
 async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
-    let bytes = ctx.object_stores()?.get(&Path::from("avatars/ada.png")).await?;
+    let bytes = ctx.object_stores()?.get(&ObjectPath::from("avatars/ada.png")).await?;
     Ok(bytes.to_vec())
 }
 ```
 
 `get` 与 `put` 把整个对象放在内存里，一次请求要在 `object_store.s3.timeout` 内传完，适合头像、附件这类小对象。S3 客户端的超时覆盖一次请求从连接到读完 body，所以大对象按下面的方式处理。
 
-`exists(path)` 对不存在的对象返回 `Ok(false)`，超时与存储错误仍返回 `Err`，不当作不存在。`list(prefix, limit)` 递归列出 `prefix` 下的对象元数据，至多 `limit` 个，前缀按路径段匹配（`reports` 不匹配 `reportsx/a.csv`），整次列举受一次 `timeout` 约束；S3 按 key 字典序返回，本机目录不保证顺序。
+`exists(path)` 对不存在的对象返回 `Ok(false)`，超时与存储错误仍返回 `Err`，不当作不存在。`copy(from, to)` 与 `rename(from, to)` 覆盖已有的 `to`，源不存在时返回 404 `object_store_not_found`，各受一次 `timeout` 约束。本机目录的 `rename` 是一次原子改名；S3 与内存存储先复制再删源，中途失败或超时后源与目标可能都在。S3 单次复制的对象上限是 5 GiB。
 
-### 下载
+### 列举
 
-`download(path, filename)` 返回可以直接作为 handler 返回值的响应：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Content-Length`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出，每段单独受 `timeout` 约束，内存以一段为上限。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
+`list(prefix, after, limit)` 递归列出 `prefix`（`None` 为全部）下 key 排在 `after` 之后的对象，按 key 字典序返回一页 `ObjectPage { objects, next }`，与 Task 死信分页同形：第一页 `after` 传 `None`，后续页传上一页的 `next`，`next` 为 `None` 时已列完。前缀按路径段匹配（`reports` 不匹配 `reportsx/a.csv`）。`limit` 截到 `1..=MAX_LIST_PAGE`（1000），整页受一次 `timeout` 约束。
 
 ```rust
-use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_object_store::object_store::path::Path;
-use kxed_plugin_object_store::AppCtxObjectStore;
+use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStores};
 
-async fn invoice(ctx: AppCtx) -> Result<axum::response::Response, AppErr> {
-    let stores = ctx.object_stores()?;
-    Ok(stores.download(&Path::from("invoices/2026-10.pdf"), "发票 2026-10.pdf").await?)
+async fn report_keys(stores: &ObjectStores) -> Result<Vec<String>, ObjectStoreError> {
+    let prefix = ObjectPath::from("reports");
+    let (mut keys, mut after) = (Vec::new(), None);
+    loop {
+        let page = stores.list(Some(&prefix), after.as_ref(), 100).await?;
+        keys.extend(page.objects.iter().map(|meta| meta.location.to_string()));
+        match page.next {
+            Some(next) => after = Some(next),
+            None => return Ok(keys),
+        }
+    }
 }
 ```
 
-文件名只用于展示，对象 key 由服务端生成。需要浏览器内联预览时用下面的签名 URL，从独立的存储域名读取。
+S3 与内存存储按 key 顺序列举，读够一页即停。本机目录与 `ObjectStores::new` 接入的存储不保证列举顺序，每页都要列完整个前缀再取最小的 `limit` 个，内存以一页为上限，耗时随前缀下的对象数增长。
+
+### 下载与内联显示
+
+`download(path, filename, &headers)` 返回可以直接作为 handler 返回值的响应，`headers` 是请求头（handler 参数写 `headers: HeaderMap`）：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Accept-Ranges: bytes`、`ETag`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出，每段单独受 `timeout` 约束，内存以一段为上限。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
+
+| 请求头 | 响应 |
+| --- | --- |
+| 没有 `Range` | 200，整个对象 |
+| 单段 `Range: bytes=a-b`、`bytes=a-` 或 `bytes=-n` | 206，`Content-Range: bytes a-b/size`，区间截到对象末尾，`-n` 超过对象大小时给整个对象 |
+| 起点不小于对象大小 | 416，`Content-Range: bytes */size`，空 body |
+| 多段、语法不合法（含末位小于起点），或 `If-Range` 与本次 ETag 不同 | 忽略 `Range`，200 整个对象 |
+
+```rust
+use axum::http::HeaderMap;
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
+
+async fn invoice(ctx: AppCtx, headers: HeaderMap) -> Result<axum::response::Response, AppErr> {
+    let stores = ctx.object_stores()?;
+    let path = ObjectPath::from("invoices/2026-10.pdf");
+    Ok(stores.download(&path, "发票 2026-10.pdf", &headers).await?)
+}
+```
+
+文件名只用于展示，对象 key 由服务端生成。
+
+`inline(path, content_type, &headers)` 让浏览器在页面里直接显示：`content_type` 是 `image/png`、`image/jpeg`、`image/gif`、`image/webp`、`image/avif`、`application/pdf`、`audio/mpeg`、`audio/ogg`、`audio/wav`、`audio/x-wav`、`audio/webm`、`video/mp4`、`video/webm`、`video/ogg` 之一时（比较时忽略 `;` 之后的参数与大小写）按它下发并带 `Content-Disposition: inline`；其余类型（含 `text/html`、SVG 与 `text/plain`，按内容判定时 SVG 是 `text/plain`）退回 `application/octet-stream` 加 `attachment`。`content_type` 用上传时按内容判定、随 key 落库的 `StoredFile::mime`，不用浏览器声明的值。`nosniff`、`Range` 与错误同 `download`，视频拖动进度条与断点续传都走单段 `Range`。
+
+### 公开与私有对象
+
+一个应用只有一份 `ObjectStores`，不分具名 disk。公开与私有对象用 key 前缀区分，例如 `public/avatars/42` 与 `private/invoices/2026-10.pdf`：公开对象由不检查身份的路由经 `inline` 或 `download` 下发；私有对象的路由先做授权，再 `download`，或用下面的 `signed_url` 签一个短时 URL 让浏览器直连存储。需要独立 bucket 时，另建 `ObjectStores` 放进自己的 AppState 类型。
 
 ### 签名 URL
 
@@ -54,13 +90,12 @@ async fn invoice(ctx: AppCtx) -> Result<axum::response::Response, AppErr> {
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
-use kxed_plugin_object_store::object_store::path::Path;
 use kxed_plugin_object_store::object_store::signer::Method;
-use kxed_plugin_object_store::AppCtxObjectStore;
+use kxed_plugin_object_store::{AppCtxObjectStore, ObjectPath};
 use std::time::Duration;
 
 async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
-    let path = Path::from("exports/2026-10.csv");
+    let path = ObjectPath::from("exports/2026-10.csv");
     let stores = ctx.object_stores()?;
     let url = stores.signed_url(Method::GET, &path, Duration::from_secs(600)).await?;
     Ok(url.to_string())
@@ -74,10 +109,9 @@ async fn export_link(ctx: AppCtx) -> Result<String, AppErr> {
 `writer(path)` 开始一次分片上传，`write` 按 8 MiB 一片上传，最多 4 片同时在途，`finish` 合并后对象才可见。中途出错时调用 `abort` 清理已上传的分片。`finish` 超时或进程退出会在存储里留下未完成的分片，bucket 应配置 `AbortIncompleteMultipartUpload` 生命周期规则回收。
 
 ```rust
-use kxed_plugin_object_store::object_store::path::Path;
-use kxed_plugin_object_store::{ObjectStoreError, ObjectStores};
+use kxed_plugin_object_store::{ObjectPath, ObjectStoreError, ObjectStores};
 
-async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), ObjectStoreError> {
+async fn archive(stores: &ObjectStores, from: &ObjectPath, to: &ObjectPath) -> Result<(), ObjectStoreError> {
     let mut reader = stores.reader(from).await?;
     let mut writer = stores.writer(to).await?;
     loop {
@@ -96,7 +130,7 @@ async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), Ob
 }
 ```
 
-其他操作（复制、改名、条件写、分页列举）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
+其他操作（条件写、按目录一层列举）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
 
 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::stores(stores)` 使用调用方构造的存储，不读 `object_store.s3.*`。
 
@@ -107,15 +141,14 @@ async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), Ob
 <!-- 不编译：README 的 doctest 用默认 feature，没有 Multipart；同一示例在 FilePartStore::store 的 rustdoc 上编译 -->
 ```rust,ignore
 use kxed_core::{AppCtx, AppErr, FileRule, FormPart, Multipart};
-use kxed_plugin_object_store::object_store::path::Path;
-use kxed_plugin_object_store::{AppCtxObjectStore, FilePartStore};
+use kxed_plugin_object_store::{AppCtxObjectStore, FilePartStore, ObjectPath};
 
 async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
     let rule = FileRule::new().max_bytes(5 << 20).mime(&["image/png", "image/jpeg"]).max_fields(1);
     let stores = ctx.object_stores()?;
     while let Some(part) = form.next_part(&rule).await? {
         if let FormPart::File(file) = part {
-            let stored = file.store(&stores, &Path::from("avatars/42")).await?;
+            let stored = file.store(&stores, &ObjectPath::from("avatars/42")).await?;
             return Ok(format!("{} {}", stored.mime, stored.size));
         }
     }
@@ -152,7 +185,7 @@ abort 自身失败只写一条 warn，不改变返回给客户端的错误。一
 root = "storage/app"
 ```
 
-`root` 的相对路径按进程工作目录解析，start 时不存在就创建；创建失败（例如同名普通文件已存在）时 start 失败并回滚，`config check` 预检不碰文件系统，看不出这一项。对象 key 映射到 `root` 下的文件，`..` 与 `.` 段被编码成普通文件名，写不到 `root` 之外。每次写入 fsync 后才返回。本机目录没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`，浏览器下载用 `download`。
+`root` 的相对路径按进程工作目录解析，start 时不存在就创建；创建失败（例如同名普通文件已存在）时 start 以配置错误失败并回滚，进程以 78 退出；`config check` 预检不碰文件系统，看不出这一项。对象 key 映射到 `root` 下的文件，`..` 与 `.` 段被编码成普通文件名，写不到 `root` 之外。每次写入 fsync 后才返回。本机目录没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`，浏览器下载用 `download`。
 
 `ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读任何配置，集成测试不必起 MinIO 或 RustFS 容器，也不留下文件。对象随进程退出消失，`signed_url` 同样返回 `Unsigned`。
 

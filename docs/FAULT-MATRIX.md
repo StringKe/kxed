@@ -42,11 +42,13 @@ SQLite 是本机文件，没有连接可停、可冻结或可断，停机、冻�
 
 ## 对象存储上传
 
-| 故障 | 进程内替身存储 | RustFS（S3 协议） |
-| --- | --- | --- |
-| 请求体中途出错、请求被丢弃、存储停滞 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（gate 的 test 步，`plugins/object-store/tests/object_store/upload/mod.rs`） | 不适用 |
-| 正常路径的单次写入与分片上传 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（gate 的 test 步） | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#结果)（`upload-s3`） |
-| S3 端点在分片上传中途停机或冻结 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-multipart-outage) |
+| 故障 | 进程内替身存储 | RustFS（S3 协议） | 本机目录（`object_store.local.root`） |
+| --- | --- | --- | --- |
+| 请求体中途出错、请求被丢弃、存储停滞 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（gate 的 test 步，`plugins/object-store/tests/object_store/upload/mod.rs`） | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-local-faults) |
+| 正常路径的单次写入与分片上传 | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#复跑结果)（gate 的 test 步） | [PASS](verification/2026-10-14-d74d980b-r49-wave-r.md#结果)（`upload-s3`） | [PASS](verification/2026-10-15-ece18af8-r53.md#结果)（gate 的 test 步，`plugins/object-store/tests/object_store/local_dir.rs`） |
+| S3 端点在分片上传中途停机或冻结 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-multipart-outage) | 不适用 |
+| 目录所在卷写满 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-local-faults) |
+| 目录失去写权限 | 不适用 | 不适用 | [UNKNOWN](KNOWN-ISSUES.md#object-store-local-faults) |
 
 ## 进程与集群
 
