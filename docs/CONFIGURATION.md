@@ -187,7 +187,13 @@ plugin 配置错误按能否脱离实例判定分三处：
 | `livecell.uploads.prefix` | 上传对象的 key 前缀不同，另一台进程找不到 |
 | `livecell.uploads.token_key_base64`、`livecell.uploads.previous_token_keys_base64` | 一台进程签发的上传 token 在另一台验不过，读取与签名下载返回 404 |
 
-`app.key`、`app.previous_keys` 与 `session.cookie.protection.key_base64` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 与 `livecell.uploads.previous_token_keys_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。下列要求不在指纹范围内，部署时另行核对：`fabric.psk` 在[密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)期间各进程本来就不同，以各进程互相建立 session、进入 membership 为准；`templates.dir`、`livecell.assets.local_dir` 与 `static_files.mounts[].dir` 指向的目录内容，用同一份 release 产物分发并比对校验和，指纹只覆盖路径文本。几台机器的指纹对比方法见 [扩容](SCALING.md)。
+`app.key`、`app.previous_keys` 与 `session.cookie.protection.key_base64` 解码后至少 64 字节，`livecell.uploads.token_key_base64` 与 `livecell.uploads.previous_token_keys_base64` 至少 32 字节，64 位截断指纹不足以反推密钥。几台机器的指纹对比方法见 [扩容](SCALING.md)。
+
+下列要求不在指纹范围内，部署时另行核对：
+
+- `fabric.psk` 在[密钥轮换](FABRIC-TRANSPORT.md#密钥轮换)期间各进程本来就不同，以各进程互相建立 session、进入 membership 为准。
+- `templates.dir`、`livecell.assets.local_dir` 与 `static_files.mounts[].dir` 指向的目录内容，用同一份 release 产物分发并比对校验和，指纹只覆盖路径文本。
+- `webhooks.<name>.secret` 按来源名在运行期才确定，没有登记成集群一致键；各进程用同一份配置分发，未设置时由 `app.key` 派生，随 `app.key` 一致。
 
 ## 推导默认值与键间约束
 
@@ -309,7 +315,7 @@ ConfigLoader::with_default
 | `app.key` | `KXED__APP__KEY` | 未设置；标准 base64，解码后至少 64 字节，可带 `base64:` 前缀，空白忽略；`Crypto`、`Signer`、signed 与 private cookie 的主密钥，未设置时这些入口返回 500 `app_key_missing`；session cookie 保护与 Fly TOTP 加密密钥缺省从它派生，见 [密钥派生](../crates/core/src/crypto/README.md#密钥派生)；集群内必须一致。`app` namespace 由框架认领，应用自己的 section 不能再用它 |
 | `app.previous_keys` | `KXED__APP__PREVIOUS_KEYS` | `[]`；逗号分隔，只用于解密与验签，轮换时放旧 key；有它就必须有 `app.key` |
 | `app.url` | `KXED__APP__URL` | 未设置；`http` 或 `https` 的绝对地址，`sign_url` 据此拼绝对地址，不读 Host 头；未设置时返回站内地址 |
-| `webhooks.<name>.secret` | `KXED__WEBHOOKS__<NAME>__SECRET` | 未设置；`VerifiedWebhook<S>` 与 `ctx.webhook::<S>()` 的共享密钥，`<name>` 是 `S::NAME`，按原文字节作 HMAC 密钥；空字符串等于未设置，未设置时从 `app.key` 按用途 `webhook <name>` 派生并随 `app.previous_keys` 轮换，两者都没有时返回 500 `app_key_missing`；集群内必须一致，见 [加密与签名](SPEC.md#加密与签名) |
+| `webhooks.<name>.secret` | `KXED__WEBHOOKS__<NAME>__SECRET` | 未设置；`VerifiedWebhook<S>` 与 `ctx.webhook::<S>()` 的共享密钥，`<name>` 是 `S::NAME`，按原文字节作 HMAC 密钥；空字符串等于未设置，未设置时从 `app.key` 按用途 `webhook <name>` 派生并随 `app.previous_keys` 轮换，两者都没有时返回 500 `app_key_missing`；各进程要配同一个值，来源名在运行期才确定，不在 `config check` 指纹范围内，见 [集群一致键](#集群一致键)与 [加密与签名](SPEC.md#加密与签名) |
 | `webhooks.<name>.signature_header` | `KXED__WEBHOOKS__<NAME>__SIGNATURE_HEADER` | `Webhook-Signature`；签名头名，必须是合法的 HTTP 头名 |
 | `webhooks.<name>.timestamp_header` | `KXED__WEBHOOKS__<NAME>__TIMESTAMP_HEADER` | `Webhook-Timestamp`；时间戳头名，必须是合法的 HTTP 头名且与签名头不同 |
 | `server.public.enabled` | `KXED__SERVER__PUBLIC__ENABLED` | `true`。`false` 时进程不接公开连接：`server.http.bind` 仍然绑定，但只提供 `/healthz`、`/readyz`、`/metrics` 三个运维端点，不挂应用路由、不协商 HTTP/2；不绑定独立 WebSocket 与业务 TCP、UDP 监听，不加载 TLS 证书，跳过公网暴露检查。用于 split 拓扑里只执行 Task、Cron 与 Resident 的后台进程，启动档运维命令的命令进程也按 `false` 启动 |
