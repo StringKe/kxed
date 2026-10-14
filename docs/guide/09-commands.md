@@ -133,7 +133,7 @@ order  7
 | `task queue pause <name> [--for <duration>]` | 暂停一个队列，各进程在一个轮询间隔内停止领取与开始执行它的 Task，在执行的照常完成；`--for` 写 `90s`、`10m`、`2h30m`，到期自动恢复 |
 | `task queue resume <name>` | 恢复一个暂停的队列 |
 | `task queue list` | 列出队列的暂停状态、到期时刻与并发；`configured`、`consume`、`running` 描述执行命令的进程 |
-| `down [--retry <secs>] [--secret <secret>] [--message <text>]` | 进入维护：共用 Task 存储（没有打开 Task 存储时是同一工作目录）的全部服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内对业务路由与 WebSocket upgrade 回 503（code `maintenance`，`Retry-After` 缺省 60）；运维端点照常，`/readyz` 保持 200，已建立的 WebSocket 不断开，Task 与 Cron 照常；`--secret` 为 16 到 128 个 `A-Z a-z 0-9 - _` 字符，浏览器打开 `/_kxed/maintenance/<secret>` 后带 cookie 放行；破坏性命令 |
+| `down [--retry <secs>] [--secret <secret>] [--message <text>]` | 进入维护：共用 Task 存储（没有打开 Task 存储时是本机同一工作目录，多进程配置下拒绝执行）的全部服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内对业务路由与 WebSocket upgrade 回 503（code `maintenance`，`Retry-After` 缺省 60）；运维端点照常，`/readyz` 保持 200，已建立的 WebSocket 不断开，Task 与 Cron 照常；`--secret` 为 16 到 128 个 `A-Z a-z 0-9 - _` 字符，浏览器打开 `/_kxed/maintenance/<secret>` 后带 cookie 放行；破坏性命令 |
 | `up` | 结束维护 |
 | `cron list [--task <name>] [--limit <n>] [--after <id>]`、`cron run <name>` | 按计划 id 分页列出计划与下次触发时刻，`status` 是 `undeclared` 的计划属于本 binary 已经没有声明的 Task，`--json` 是 `{items, next}`；`--task` 接受声明名、别名（按别名存下的计划也列出，task 列写主名）与遗留计划存下的名字；`cron run` 的实参是计划 id、`<task>/<name>` 或计划名，立即提交一次，不推进游标，`<task>` 也可以是遗留名，裸计划名只在有声明的计划里找 |
 | `stat` | Task 存储的统计：积压、死信与 Cron 三段各自读取，某一段失败时其余段照常输出，命令以 1 退出，原因在 stderr 的 `note:` 行，`--json` 下在 `errors` 数组。Redis 存储下积压与死信的普查逐条读记录，耗时随记录数增长，受 `tasks.storage.startup_timeout`（缺省 10s）约束 |
@@ -141,7 +141,9 @@ order  7
 | `stat --remote <host:port> --cluster` | 由这一个节点经集群收集全部成员的快照；`--cluster` 必须与 `--remote` 一起用，且 `--remote` 只能解析出一个地址 |
 | `help [<command>]` | 帮助 |
 
-没有 Task 声明与 durable 订阅的应用不打开 Task 存储，`down` 把维护状态写进工作目录下的 `kxed-maintenance` 文件，删掉这个文件等同 `up`。同一台机器、同一工作目录的进程都读到它；跨机器的多进程部署要把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL 或 TiDB，否则 `down` 只作用于执行它的那台机器。`tasks.storage.url` 显式写成内存 SQLite 时维护状态只在本进程，`down` 与 `up` 拒绝执行。
+`down` 与 `up` 的输出带 `scope`：`shared` 表示写进了共享 Task 存储，共用它的全部进程跟随；`local` 表示写进了 `file` 字段给出的本机文件，文本模式另在 stderr 写一行 `note:` 说明只作用于本机。
+
+没有 Task 声明与 durable 订阅的应用不打开沿用的业务库与缺省 SQLite 文件，`down` 把维护状态写进工作目录下的 `kxed-maintenance` 文件，删掉这个文件等同 `up`，只有同一台机器、同一工作目录的进程读到它。所以配置按多进程写时（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1），`down` 与 `up` 以 69 拒绝执行、不写文件，stderr 给出改法：每个进程把 `tasks.storage.url` 显式写成共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey（可以与 `database.url` 相同），维护状态就写进共享控制行。`tasks.storage.url` 显式写成内存 SQLite 时维护状态只在本进程，`down` 与 `up` 同样拒绝执行。
 
 选入的 plugin 各自带命令，只在对应 plugin 注册时出现；执行一条 plugin 没注册的命令时，错误会指出它属于哪个 plugin。参数与选项看 `./app help <command>`：
 

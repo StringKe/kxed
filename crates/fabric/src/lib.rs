@@ -25,8 +25,8 @@ mod wire_shape;
 
 /// 与 `kxed_core::ConfigError` 区分：这里只覆盖 Fabric 自己的 PSK、seed 与 wire shape 校验。
 pub use config::{
-    allowed_process_local, ConfigError as FabricConfigError, FabricConfig, FabricDetector,
-    FabricPsk, MIN_PSK_BYTES,
+    allowed_process_local, configures_cluster, ConfigError as FabricConfigError, FabricConfig,
+    FabricDetector, FabricPsk, MIN_PSK_BYTES,
 };
 pub use handle::FabricHandle;
 pub use handle::PLACEMENT_PROBE_TTL;

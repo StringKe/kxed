@@ -34,8 +34,8 @@ impl DefaultAssembly {
         ids
     }
 
-    /// 没有 Task 声明与 durable 订阅者时只有 `.within` 用得到存储：缺省 SQLite 文件和沿用的业务库都不打开，
-    /// 显式 `tasks.storage.url` 指向别的 SQL 库时才打开。`about` 用同一判定显示存储，与命令实际看到的一致。
+    /// 没有 Task 声明与 durable 订阅者时只有 `.within` 与维护状态用得到存储：缺省 SQLite 文件和沿用的业务库都不打开，
+    /// 显式 `tasks.storage.url` 指向别的 SQL 库或 Redis、Valkey 时打开。`about` 用同一判定显示存储，与命令实际看到的一致。
     pub(crate) fn opens_task_storage(task_storage: &crate::runtime::TaskStorageBackend) -> bool {
         let declared =
             kxed_task::validate_registry().is_ok_and(super::durable_event::needs_task_storage);
@@ -43,7 +43,7 @@ impl DefaultAssembly {
             crate::runtime::TaskStorageBackend::Sql(config) => !config.is_default_or_memory(),
             crate::runtime::TaskStorageBackend::Business(_) => false,
             #[cfg(feature = "task-redis")]
-            crate::runtime::TaskStorageBackend::Redis(_) => false,
+            crate::runtime::TaskStorageBackend::Redis(_) => true,
         };
         declared || joinable
     }

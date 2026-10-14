@@ -242,7 +242,7 @@ When every route of a group needs the same role or permission, write `.layer(req
 
 A WebSocket handler writes the same `socket.require_role("admin").await?`. By default every check on the connection checks the identity again and records activity, so after a sign-out or revocation following the upgrade the next check returns 401; a connection with dense messages sets the interval with `socket.revalidate_every(..)`, written as in [the WebSocket guide](03-websocket.md#ws-methods), and the cost is in [revocation and activity in the authentication contract](../../AUTH.md#撤销与活动).
 
-The `&TaskCtx` of a durable subscriber, Tasks, Residents and `#[dispatch]` functions can call the same methods, but they carry no request of the caller, so `require_*` and `authorize` always return 401; to check object-level permission there, the caller puts the identity into the payload and the Task writes `ctx.authorize_as(&identity, "update", &post).await?`, see [Object-level authorization](#object-level-authorization) below.
+The `&TaskCtx` of a durable subscriber, Tasks, Residents and `#[dispatch]` functions can call the same methods, but they carry no request of the caller, so `require_*` and `authorize` always return 401; to check object-level permission there, the caller puts an `Identity` field into the payload and the Task writes `ctx.authorize_as(&self.who, "update", &post).await?`; the full snippet is in [Object-level authorization](#object-level-authorization) below.
 
 Every `grants()` or `require_*` calls the source once; add a cache inside the source when it queries a database. Permissions accept wildcards: `*` covers every permission, and `report.*` covers `report.view`. Status codes on a source failure and the naming rules are in [roles and permissions in the authentication contract](../../AUTH.md#角色与权限); to judge by URL policies in one place use authz, see the next section, [Authorization](#authorization). Which authorization entry to use when is in [the authorization entry table](../../AUTH.md#授权入口对照).
 
@@ -301,7 +301,38 @@ App::new()
 
 `Decision::Deny` returns 403, and `Decision::NotFound` returns 404 so the caller does not learn that the object exists. The rules of `gate_before` run before every Policy and take effect when they return `Some`, which suits a global allow such as a super admin. To decide only whether to show a button, write `ctx.can("update", &post).await?`, which gives `false` on refusal. A type without a registered Policy returns 500 `policy_missing`; the full table of decisions and status codes is in [object-level authorization in the authentication contract](../../AUTH.md#对象级授权).
 
-Tasks and Residents have no request identity and write `ctx.authorize_as(&identity, "update", &post).await?`; a Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and a Fly Resource's `access` returns `self.app.record_access(viewer, &post).await` once the record is loaded, so the same Policy is not written twice.
+Tasks and Residents have no request identity. `Identity` is serializable: the handler puts the current identity into the Task as a field, and the Task decides on its behalf (Laravel's `Gate::forUser($user)`):
+
+<!-- not compiled: Post and find_post are business code, and it needs the auth feature and authentication settings -->
+```rust,ignore
+use kxed::identity::Identity;
+use kxed::prelude::*;
+
+#[derive(Serialize, Deserialize)]
+struct PublishPost {
+    who: Identity,
+    post_id: u64,
+}
+
+#[task]
+impl NormalTask for PublishPost {
+    async fn run(self, ctx: &TaskCtx) -> Result<(), AppErr> {
+        let post = find_post(ctx, self.post_id).await?;
+        ctx.authorize_as(&self.who, "update", &post).await?;
+        Ok(())
+    }
+}
+
+async fn publish(ctx: AppCtx, Path(id): Path<u64>) -> Result<&'static str, AppErr> {
+    let who = ctx.require_identity().await?;
+    ctx.submit(PublishPost { who: Identity::clone(&who), post_id: id }).await?;
+    Ok("queued")
+}
+```
+
+The payload carries the guard, subject, tenant, scheme and metadata; the authentication session is not written, and the Task's decision does not recheck logout or revocation. When the account state at execution time must count, the Task looks the account up again by `who.subject()`. Read an `Identity` back only from a payload the framework wrote; never deserialize it from a request body, where it is an identity the client claims for itself.
+
+A Livecell page writes `self.app.authorize(viewer, "update", &post).await?`, and a Fly Resource's `access` returns `self.app.record_access(viewer, &post).await` once the record is loaded, so the same Policy is not written twice.
 
 Return `AppErr::not_found()` from a handler's not-found branch so a hidden object and a missing one answer identically.
 

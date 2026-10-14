@@ -165,7 +165,7 @@ App::new()
 
 `App::gate_before(rule)` 的规则在任何 Policy 之前按登记顺序执行，第一个返回 `Some(decision)` 的结论直接生效，全部返回 `None` 才交给 Policy。没有登记 Policy 的资源类型调用这三个方法一律返回 500 `policy_missing`，before 规则也不能放行它，漏写在开发期就会暴露；同一资源类型登记两次时 `start` 失败。
 
-判定在 `AppCtxAccess` 上，`AppCtx`、`Ws`、`TaskCtx` 与 `ResidentCtx` 写法相同：WebSocket 连接上每次判定都按认证记录复查身份，撤销之后返回 401。Task 与 Resident 不带发起方的请求，`authorize` 返回 401、`can` 返回 false；要在后台判定时，发起方把 `Identity` 放进 payload，Task 里写 `ctx.authorize_as(&identity, action, &resource)`、`can_as`、`inspect_as`（对应 Laravel 的 `Gate::forUser`），角色与权限向该身份所属 guard 的 `GuardAccess` 读取，不复查登出与撤销。Livecell 页面与 Fly 用 `LivecellAppCtx::authorize(viewer, action, &resource)`、`can` 与 `record_access(viewer, &record)`，viewer 换回身份后走同一个 Policy。Policy 只判定已经取出的对象，列表与总数的租户和行级条件仍写在查询里。
+判定在 `AppCtxAccess` 上，`AppCtx`、`Ws`、`TaskCtx` 与 `ResidentCtx` 写法相同：WebSocket 连接上每次判定都按认证记录复查身份，撤销之后返回 401。Task 与 Resident 不带发起方的请求，`authorize` 返回 401、`can` 返回 false；要在后台判定时，发起方把 `Identity` 作为字段放进 Task payload，Task 里写 `ctx.authorize_as(&self.who, action, &resource)`、`can_as`、`inspect_as`（对应 Laravel 的 `Gate::forUser`），角色与权限向该身份所属 guard 的 `GuardAccess` 读取，不复查登出与撤销。`Identity` 实现 `Serialize` 与 `Deserialize`：序列化 guard、subject、tenant、scheme 与 metadata，认证会话是凭据、到期时刻只用于长连接复查，两者都不写进 payload；反序列化按构造时的长度与数量上限校验，超限或带未知字段时失败。它只从框架写下的 payload 读回，请求体里的 `Identity` 是客户端自报的身份，不能拿来判定。完整片段见 [对象级授权教程](guide/13-auth.md#对象级授权)。Livecell 页面与 Fly 用 `LivecellAppCtx::authorize(viewer, action, &resource)`、`can` 与 `record_access(viewer, &record)`，viewer 换回身份后走同一个 Policy。Policy 只判定已经取出的对象，列表与总数的租户和行级条件仍写在查询里。
 
 ### 授权入口对照
 

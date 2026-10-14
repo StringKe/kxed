@@ -18,7 +18,7 @@ pub use detector::FabricDetector;
 use detector::{detector, validate_detector};
 use endpoint::{cluster_bind, gossip_bind, resolve_advertise, Endpoint};
 use placement::placement_quorum;
-pub use process_local::allowed_process_local;
+pub use process_local::{allowed_process_local, configures_cluster};
 use psk::{require_psk_off_loopback, standalone_default};
 pub use psk::{FabricPsk, MIN_PSK_BYTES};
 use section::FabricSection;

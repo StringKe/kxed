@@ -7,7 +7,7 @@ use super::rows::ControlFault;
 use crate::storage::{
     ControlKind, ControlRow, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
 };
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::path::PathBuf;
 use tokio::sync::watch;
 
@@ -91,6 +91,27 @@ pub enum MaintenanceError {
     File { path: String, reason: String },
 }
 
+/// 存储与超时沿用 Task 控制面；维护文件读写失败时文件没有改动，原样重试可能成功。
+impl CallFailure for MaintenanceError {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Storage(error) => crate::TaskControlError::Storage(error.clone()).code(),
+            Self::Timeout => crate::TaskControlError::Timeout.code(),
+            Self::File { .. } => "maintenance_unavailable",
+            Self::InvalidBypassSecret | Self::MessageTooLarge => "maintenance_invalid",
+        }
+    }
+
+    fn class(&self) -> FailureClass {
+        match self {
+            Self::Storage(error) => error.class(),
+            Self::Timeout => crate::TaskControlError::Timeout.class(),
+            Self::File { .. } => FailureClass::NotExecuted,
+            Self::InvalidBypassSecret | Self::MessageTooLarge => FailureClass::Settled,
+        }
+    }
+}
+
 /// 口令与文案不合规是调用方的问题，回 400；存储错误沿用 Task 控制面的映射。
 impl From<MaintenanceError> for AppErr {
     fn from(error: MaintenanceError) -> Self {
@@ -99,10 +120,12 @@ impl From<MaintenanceError> for AppErr {
             MaintenanceError::Timeout => crate::TaskControlError::Timeout.into(),
             file @ MaintenanceError::File { .. } => {
                 AppErr::new(StatusCode::SERVICE_UNAVAILABLE, file.to_string())
-                    .with_code("task_storage_unavailable")
+                    .with_code(file.code())
+                    .with_failure(&file)
             }
             invalid => AppErr::new(StatusCode::BAD_REQUEST, invalid.to_string())
-                .with_code("maintenance_invalid"),
+                .with_code(invalid.code())
+                .with_failure(&invalid),
         }
     }
 }
@@ -168,7 +191,9 @@ impl TaskService {
         self.inner.durable.get().is_some() || self.local_maintenance_file().is_some()
     }
 
-    fn local_maintenance_file(&self) -> Option<PathBuf> {
+    /// 维护状态所在的本地文件：没有打开持久存储、宿主给了维护文件时为 `Some`，此时只有读同一文件的进程跟随；
+    /// `None` 表示维护状态在共享控制行里。
+    pub fn local_maintenance_file(&self) -> Option<PathBuf> {
         let file = self.inner.queue_control.maintenance_file.get();
         file.filter(|_| self.inner.durable.get().is_none()).cloned()
     }

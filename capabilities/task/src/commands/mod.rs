@@ -34,8 +34,8 @@ kxed_core::command_group!("cron", "List Cron schedules and trigger one now");
 /// 与 `CronTriggerError::ProcessLocal` 同一个 code：都是命令进程与服务进程不共享 Task 存储。
 const PROCESS_LOCAL_CODE: &str = "task_process_local";
 
-/// 没有声明时只有非缺省的 SQL URL 会打开存储，Redis URL 也不打开；另一种成因是 TaskPlugin 的显式内存模式。
-pub(super) const NOT_OPEN: &str = "Task storage is not open in this process: the app declares no Task and no durable Event subscriber, so Task storage is opened only when tasks.storage.url names a non-default SQL database, or TaskPlugin runs in its in-memory mode. This command would only see its own empty memory, so it is refused; declare a Task so that the storage is opened";
+/// 没有声明时只有显式写出的非缺省 SQL URL 或 Redis URL 会打开存储；另一种成因是 TaskPlugin 的显式内存模式。
+pub(super) const NOT_OPEN: &str = "Task storage is not open in this process: the app declares no Task and no durable Event subscriber, so Task storage is opened only when tasks.storage.url names a non-default SQL database or a Redis or Valkey server, or TaskPlugin runs in its in-memory mode. This command would only see its own empty memory, so it is refused; declare a Task so that the storage is opened";
 
 pub(super) const IN_MEMORY_SQLITE: &str = "Task storage is an in-memory SQLite database: tasks.storage.url gives every process its own copy, so this command would only see its own empty database and is refused; point tasks.storage.url at the database the serving processes use";
 

@@ -64,6 +64,27 @@ async fn a_context_without_a_request_decides_for_the_given_identity() {
     );
 }
 
+/// 发起方把身份写进 Task payload，Task 读回的身份得到与请求内相同的判定。
+#[tokio::test]
+async fn an_identity_read_back_from_a_task_payload_gets_the_same_decisions() {
+    let ctx = task(posts());
+    let requester = initiator("7")
+        .with_metadata([("plan", "pro")])
+        .unwrap()
+        .with_auth_session("session-token")
+        .unwrap();
+    let payload = serde_json::to_vec(&requester).unwrap();
+    let restored: Identity = serde_json::from_slice(&payload).unwrap();
+    assert_eq!(restored.metadata("plan"), Some("pro"));
+    for (action, resource) in [("update", &OWN), ("update", &OTHERS), ("view", &HIDDEN)] {
+        assert_eq!(
+            ctx.inspect_as(&restored, action, resource).await.unwrap(),
+            ctx.inspect_as(&requester, action, resource).await.unwrap(),
+            "{action}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn deciding_for_an_identity_keeps_before_gates_outages_and_missing_policies() {
     let mut registry = posts();

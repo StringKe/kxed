@@ -1,18 +1,24 @@
-//! `down` 与 `up`：写共享 Task 存储里的维护状态行，没有打开 Task 存储时写工作目录下的 `kxed-maintenance` 文件；
-//! 共用存储或同一工作目录的服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上，命令只需执行一次。
+//! `down` 与 `up`：写共享 Task 存储里的维护状态行，共用存储的服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上；
+//! 没有打开 Task 存储时写工作目录下的 `kxed-maintenance` 文件，只有本机同一工作目录的进程读得到，
+//! 所以部署配置按多进程写时拒绝执行。
 
+use crate::app::command::ClusteredDeployment;
 use crate::protocol::http::maintenance::{BYPASS_PREFIX, DEFAULT_RETRY_SECS};
 use kxed_core::command::{usage_error, Cell, Command, Output, Record};
-use kxed_core::{AppCtx, AppErr};
-use kxed_task::{maintenance_service, Maintenance, MaintenanceError, TaskPlugin};
+use kxed_core::{AppCtx, AppErr, StatusCode};
+use kxed_task::{maintenance_service, Maintenance, MaintenanceError, TaskPlugin, TaskService};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+const CLUSTERED_LOCAL_FILE: &str = "the configuration runs several processes (fabric.seeds, or fabric.placement.expected_nodes or quorum above 1), but no Task storage is open, so maintenance would only be written to the kxed-maintenance file in this working directory, which the other processes never read; the command is refused. Set tasks.storage.url to the shared PostgreSQL, MySQL, TiDB, Redis or Valkey server (it may be the same URL as database.url) on every process, then run the command again";
 
 #[derive(Command)]
 #[command(
     name = "down",
     plugin = TaskPlugin,
     destructive,
-    about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage, or the working directory when no Task storage is open",
-    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default). /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance."
+    about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage; without Task storage only processes on this machine in the same working directory follow, and a multi-process configuration is refused",
+    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default). /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage) or local (the file named in the file field)."
 )]
 pub(crate) struct Down {
     #[arg(
@@ -53,15 +59,16 @@ impl Down {
 impl Command for Down {
     async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
         self.maintenance()?;
-        maintenance_service(ctx).map(drop)
+        target(ctx).map(drop)
     }
 
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        maintenance_service(ctx)?
+        let (service, file) = target(ctx)?;
+        service
             .set_maintenance(Some(self.maintenance()?))
             .await
             .map_err(refused)?;
-        Ok(shown(self.retry, self.secret, self.message).into())
+        Ok(scoped(shown(self.retry, self.secret, self.message), file).into())
     }
 }
 
@@ -69,17 +76,51 @@ impl Command for Down {
 #[command(
     name = "up",
     plugin = TaskPlugin,
-    about = "End maintenance in every process that shares the Task storage, or the working directory when no Task storage is open; an app that is not in maintenance stays as it is"
+    about = "End maintenance in every process that shares the Task storage; without Task storage only processes on this machine in the same working directory follow, and a multi-process configuration is refused; an app that is not in maintenance stays as it is"
 )]
 pub(crate) struct Up {}
 
 impl Command for Up {
+    async fn check(&self, ctx: &AppCtx) -> Result<(), AppErr> {
+        target(ctx).map(drop)
+    }
+
     async fn run(self, ctx: &AppCtx) -> Result<Output, AppErr> {
-        maintenance_service(ctx)?
-            .set_maintenance(None)
-            .await
-            .map_err(refused)?;
-        Ok(Record::new().field("maintenance", false).into())
+        let (service, file) = target(ctx)?;
+        service.set_maintenance(None).await.map_err(refused)?;
+        Ok(scoped(Record::new().field("maintenance", false), file).into())
+    }
+}
+
+/// 维护状态写到哪里：`None` 是共享控制行，`Some` 是只有本机同一工作目录的进程读得到的文件（绝对路径）。
+fn target(ctx: &AppCtx) -> Result<(Arc<TaskService>, Option<PathBuf>), AppErr> {
+    let service = maintenance_service(ctx)?;
+    let Some(file) = service.local_maintenance_file() else {
+        return Ok((service, None));
+    };
+    if ctx.state::<ClusteredDeployment>().is_some() {
+        return Err(
+            AppErr::new(StatusCode::SERVICE_UNAVAILABLE, CLUSTERED_LOCAL_FILE)
+                .with_code("task_process_local"),
+        );
+    }
+    let file = std::path::absolute(&file).unwrap_or(file);
+    Ok((service, Some(file)))
+}
+
+fn scoped(record: Record, file: Option<PathBuf>) -> Record {
+    match file {
+        None => record
+            .field("scope", "shared")
+            .field("file", Cell::opt(None::<String>)),
+        Some(file) => {
+            let file = file.display().to_string();
+            let note = format!("maintenance is written to {file} and applies only to serving processes on this machine that run in the same working directory");
+            record
+                .field("scope", "local")
+                .field("file", file)
+                .note(note)
+        }
     }
 }
 
@@ -116,20 +157,41 @@ mod tests {
         assert_eq!(timeout, AppErr::from(MaintenanceError::Timeout));
     }
 
+    fn text(record: &Record, key: &str) -> String {
+        let (_, cell) = record
+            .fields()
+            .iter()
+            .find(|(name, _)| *name == key)
+            .unwrap();
+        cell.text()
+    }
+
     #[test]
     fn the_result_names_the_bypass_path_and_the_effective_retry() {
         let record = shown(None, Some("s3cret-s3cret-s3cret".to_owned()), None);
-        let text = |key: &str| {
-            let (_, cell) = record
-                .fields()
-                .iter()
-                .find(|(name, _)| *name == key)
-                .unwrap();
-            cell.text()
-        };
-        assert_eq!(text("maintenance"), "true");
-        assert_eq!(text("retry_after_secs"), DEFAULT_RETRY_SECS.to_string());
-        assert_eq!(text("bypass"), "/_kxed/maintenance/s3cret-s3cret-s3cret");
-        assert_eq!(text("message"), "-");
+        assert_eq!(text(&record, "maintenance"), "true");
+        assert_eq!(
+            text(&record, "retry_after_secs"),
+            DEFAULT_RETRY_SECS.to_string()
+        );
+        assert_eq!(
+            text(&record, "bypass"),
+            "/_kxed/maintenance/s3cret-s3cret-s3cret"
+        );
+        assert_eq!(text(&record, "message"), "-");
+    }
+
+    #[test]
+    fn a_local_file_result_says_it_only_reaches_this_machine() {
+        let shared = scoped(Record::new(), None);
+        assert_eq!(text(&shared, "scope"), "shared");
+        assert!(shared.notes().is_empty());
+        let local = scoped(
+            Record::new(),
+            Some(PathBuf::from("/srv/app/kxed-maintenance")),
+        );
+        assert_eq!(text(&local, "scope"), "local");
+        assert_eq!(text(&local, "file"), "/srv/app/kxed-maintenance");
+        assert!(local.notes()[0].contains("only to serving processes on this machine"));
     }
 }

@@ -57,10 +57,10 @@ App::new().maintenance_page(|message: Option<&str>| {
 
 维护状态存在 Task 存储的共享控制行里，读写接口是 `ctx.tasks()?.maintenance()` 与 `set_maintenance(..)`，类型在 `kxed::maintenance`。代码里进入维护写成 `Maintenance::new().with_retry_after(60).with_message("..").with_bypass_secret(secret)?`，口令不合规时返回 `MaintenanceError::InvalidBypassSecret`，与 `down --secret` 同一条规则。类型放在独立命名空间而状态借用 Task 存储，是因为 Task 存储是框架里唯一已有的跨进程共享控制面。
 
-没有打开 Task 存储时（应用没有 Task 声明与 durable 订阅，`tasks.storage.url` 也没有指向非缺省的 SQL 库），维护状态存在工作目录下的 `kxed-maintenance` 文件里，内容与控制行相同，文件不存在就是没有维护；刷新循环按同一间隔读这个文件。
+没有打开 Task 存储时（应用没有 Task 声明与 durable 订阅，`tasks.storage.url` 也没有显式指向非缺省的 SQL 库或 Redis、Valkey），维护状态存在工作目录下的 `kxed-maintenance` 文件里，内容与控制行相同，文件不存在就是没有维护；刷新循环按同一间隔读这个文件。
 
 - 维护 stage 订阅 `TaskService::maintenance_updates()`；队列控制的刷新循环每个 `tasks.storage.poll_interval`（缺省 100ms）读一次控制行并一并发布维护状态，`down` 或 `up` 之后在这个间隔内全部进程跟上，维护 stage 自己不读控制表。
-- N>1 部署只在任一处执行一次 `down`，所有共用这份 Task 存储的进程都会进入维护；没有打开 Task 存储时只覆盖同一台机器、同一工作目录的进程，跨机器部署要把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL 或 TiDB。
+- N>1 部署只在任一处执行一次 `down`，所有共用这份 Task 存储的进程都会进入维护；命令输出的 `scope` 为 `shared`。没有打开 Task 存储时只覆盖同一台机器、同一工作目录的进程，输出 `scope` 为 `local` 并写出文件路径；部署配置按多进程写（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1）时 `down` 与 `up` 以 503（退出 69）拒绝执行，要把每个进程的 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey。命令进程启动前会清掉这些集群键，所以判定在清掉之前按部署配置做。
 - 进程启动后第一次读取完成前，请求等待这次读取，刚执行过 `down` 的应用不会在重启后先放行一批请求。
 - 读取失败时保持上一次的结论，第一次就失败时按未维护处理，存储故障不会让站点整体下线。
-- Task 存储只在本进程内（显式内存模式或内存 SQLite）时，`down` 与 `up` 以 503（退出 69）拒绝执行，因为命令进程写不到服务进程读的那份存储；维护文件读写失败时同样回 503 `task_storage_unavailable`。
+- Task 存储只在本进程内（显式内存模式或内存 SQLite）时，`down` 与 `up` 以 503（退出 69）拒绝执行，因为命令进程写不到服务进程读的那份存储；维护文件读写失败时回 503 `maintenance_unavailable`。

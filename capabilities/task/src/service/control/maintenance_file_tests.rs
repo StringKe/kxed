@@ -2,7 +2,7 @@ use crate::service::{Maintenance, MaintenanceError, MaintenanceSnapshot};
 use crate::storage::TaskStoreError;
 use crate::{TaskService, TaskSettings};
 use kxed_core::testing::EVENT_LIMIT;
-use kxed_core::{AppErr, StatusCode};
+use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 
 /// 一个是执行 `down` 的命令进程，一个是服务进程：两者没有打开 Task 存储，只共用工作目录。
 #[tokio::test]
@@ -68,8 +68,10 @@ async fn an_unwritable_maintenance_file_is_a_bounded_unavailable_error() {
         .await
         .unwrap_err();
     assert!(matches!(error, MaintenanceError::File { .. }), "{error:?}");
+    assert_eq!(error.class(), FailureClass::NotExecuted);
     let response = AppErr::from(error);
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
-    assert_eq!(response.code(), Some("task_storage_unavailable"));
+    assert_eq!(response.code(), Some("maintenance_unavailable"));
+    assert_eq!(response.class(), FailureClass::NotExecuted);
     service.shutdown().await.unwrap();
 }
