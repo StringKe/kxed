@@ -83,7 +83,7 @@ printf '[jwt]\nsecret = "%s"\n' "$key" \
   | sudo install -o root -g kxed -m 0640 /dev/stdin /etc/kxed/config/environments/production/auth.toml
 ```
 
-`app.toml` 的 `key`（即 `app.key`）是应用主密钥，标准 base64，解码后至少 64 字节；session cookie 的签名密钥按用途从它派生，不另外配置，显式写 `session.cookie.protection.key_base64` 时 session 只用它。两者都没有时预检报缺 `app.key`，服务不启动；unit 不单独检查 `app.toml`。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败，换 key 按 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 进行。基础层复制过来的 `environments/production/session.toml` 只有 `[cookie] secure = true`，保持不动；浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS：
+`app.toml` 的 `key`（即 `app.key`）是应用主密钥，格式与 session cookie 密钥的派生见 [配置参考](../../docs/CONFIGURATION.md) 的 `app.key` 一行；显式写 `session.cookie.protection.key_base64` 时 session 只用它。两者都没有时预检报缺 `app.key`，服务不启动；unit 不单独检查 `app.toml`。同一 target group 后的全部实例必须写入同一把密钥，否则请求换到另一台实例时 cookie 验签失败，换 key 按 [crypto 轮换](../../crates/core/src/crypto/README.md#轮换) 进行。基础层复制过来的 `environments/production/session.toml` 只有 `[cookie] secure = true`，保持不动；浏览器只在 HTTPS 上回传 `Secure` cookie，入口必须终止 TLS：
 
 ```bash
 app_key="$(openssl rand 64 | base64 | tr -d '\n')"

@@ -14,7 +14,8 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 handler 上写 `#[utoipa::path]`，路径与方法只写在这里；路由表用 `router.api(routes!(..))` 登记，同一条登记同时挂路由、进文档，`routes` 命令照常列出方法与路径。在 `router.group("/v1", ..)` 里登记时，文档路径同样带上组前缀。
 
-```rust
+<!-- 不编译：写的是 facade 路径，plugin crate 不依赖 facade；同一用法由 crates/kxed/tests/integration/openapi_routes.rs 编译 -->
+```rust,ignore
 use kxed::plugins::openapi::{routes, OpenApiPlugin};
 use kxed::prelude::*;
 
