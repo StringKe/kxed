@@ -92,6 +92,7 @@ kxed 由单人维护。接手维护或做较大改动前，按下表取得上下
 | 轮次命令副本 | `round_commands.rs` |
 | 引用的报错原文 | `diagnostics.rs` |
 | repo fixture 清单 | `fixtures.rs` |
+| 官方 plugin 索引 | `plugin_index.rs` |
 | `non_exhaustive` 清单 | `non_exhaustive.rs` |
 | SPEC 错误类型表与 DESIGN session 后端取值对照枚举、SPEC 的 prelude 表 | `enum_tables.rs`、`prelude.rs` |
 | 段落重复、细节归属、段落上限、教程页结构 | `repetition.rs`、`ownership.rs`、`paragraph_length.rs`、`guide_pages.rs` |

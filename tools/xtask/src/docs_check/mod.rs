@@ -50,6 +50,9 @@ mod patch_markers;
 mod patch_markers_tests;
 mod patch_retirement;
 mod patches;
+mod plugin_index;
+#[cfg(test)]
+mod plugin_index_tests;
 mod prelude;
 #[cfg(test)]
 mod prelude_tests;
@@ -125,6 +128,7 @@ const RULES: &[&str] = &[
     "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",
     "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
     "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
+    "the package tables in plugins/README.md link exactly the packages under plugins",
     "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types",
     "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
     "no two prose paragraphs share 50 or more consecutive characters",
@@ -222,6 +226,9 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
     if tracked.is_file(fixtures::README) {
         let present = tracked.child_dirs(fixtures::FIXTURES);
         failures.extend(fixtures::check(&read(root, fixtures::README)?, &present));
+    }
+    if tracked.is_file(plugin_index::README) {
+        failures.extend(plugin_index::run(root, tracked)?);
     }
     failures.extend(repetition::run(root, tracked)?);
     if tracked.is_file(ownership::README) {
