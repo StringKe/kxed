@@ -4,6 +4,7 @@
 mod app_err;
 mod fence;
 mod identity;
+mod lock_version;
 #[cfg(feature = "migration")]
 mod migration;
 #[cfg(feature = "migration")]
