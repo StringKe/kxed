@@ -5965,7 +5965,7 @@ cidrs = ["10.0.0.0/8"]
 
 ## forwarded-header-order
 
-引入提交：Unreleased
+引入提交：`45b59738`（2026-10-14）
 
 `security.trusted_proxy.policy = "forwarded_headers"` 读转发头的顺序由 `X-Forwarded-For`、`X-Real-IP`、`Forwarded` 改为 `X-Forwarded-For`、`Forwarded`、`X-Real-IP`，`kxed_core::forwarded_client` 与 `forwarded_client_through` 同样改变。`X-Real-IP` 只有一项、没法按 `cidrs` 跳过可信代理，原来只写 `Forwarded` 的入口代理透传客户端带来的 `X-Real-IP` 时，伪造值会成为 `ClientIp`。入口代理写 `X-Forwarded-For` 的部署（包括仓库 `deploy/` 下的 nginx、Caddy 与 Kubernetes Ingress）结果不变。
 
@@ -6095,7 +6095,7 @@ rg -n 'request_id|task\.attempt' -g '*.rs' -g '*.yaml'
 
 ## task-envelope-foreign-format
 
-引入提交：Unreleased
+引入提交：`c65002a3`（2026-10-14）
 
 已领到租约的 Task 记录，执行信封的格式号（记录输入的第一个字节，公开为 `kxed_task::storage::ENVELOPE_FORMAT`）与本 binary 不同时，不再按无法解释累计领取次数、到第 5 次结算为 `Failed`：本 binary 不执行、不计 attempt、不调 `hold_unexplained`、不结算，保留租约到期后交给其他进程，计入 `kxed_task_unexplained_total{outcome="foreign_format"}`，error 日志带 `record_format` 与 `binary_format`。格式号相同而解不开或与声明不符的记录照旧在第 5 次领取时结算。保护只在新旧两侧都带这一版时成立：更早的 binary 读到更新格式的记录仍按 5 次后 `Failed` 处理。
 
@@ -6112,7 +6112,7 @@ rg -n 'kxed_task_unexplained_total' -g '*.yaml' -g '*.yml' -g '*.json'
 
 ## webhook-once
 
-引入提交：Unreleased
+引入提交：`95598a21`（2026-10-14）
 
 `first_delivery` 先记下去重键再处理，处理失败的分支要手动 `invalidate`，`?` 提前返回的路径漏掉这一步时，Standard Webhooks 与 GitHub 用同一个键的重投被当成重放吞掉。`Cache::once` 只在处理成功后保留键。签名格式改由来源类型声明，只经环境变量注入 `secret` 的部署不再回落成 `kxed` 格式。
 
@@ -6128,7 +6128,7 @@ rg -n 'first_delivery|impl WebhookSource|webhooks\.[a-z_]+\.scheme|WEBHOOKS__.*_
 
 ## task-identity-payload-only
 
-引入提交：Unreleased
+引入提交：`a4a7d1d7`（2026-10-14）
 
 `TaskIdentity` 只在框架解 Task 输入、Resident 消息与 Resident 调用的 payload 时能反序列化。以前它公开实现 `Deserialize`，Task 结构体兼作 `Json<..>` 请求体时客户端能在请求里自报 guard、subject 与 tenant，再经 `ctx.authorize_as(&self.who, ..)` 按伪造的身份判定。现在请求体、Event payload 与应用自己的 `serde_json::from_*` 里出现它都解码失败，请求返回 4xx；Task 里的写法与已写进 Task 存储的记录不变。
 
@@ -6162,7 +6162,7 @@ async fn publish(ctx: AppCtx, Json(body): Json<PublishRequest>) -> Result<&'stat
 
 ## second-factor-security-stamp
 
-引入提交：Unreleased
+引入提交：`a4a7d1d7`（2026-10-14）
 
 JSON 两步登录的 challenge 带上签发时 principal 的安全戳，`PendingLogin::verify` 先与账户当前的戳比对，不一致返回 401 `login_challenge_invalid`；`into_principal()` 带回这个戳，不再是 `None`。第二步失败按 `SECOND_FACTOR_QUOTA`（每账户 300 秒 5 次）自动计数，满额 429 `rate_limited`，计数用 `SecurityPlugin` 发布的 `RateLimiter`，没装时按进程计数。账户在 Fly 的 `SeaOrmAccountService` 里时改用 `FlyAccountPlugin::seaorm` 发布的 `FlySecondFactors`。
 
@@ -6178,7 +6178,7 @@ rg -n 'SecondFactorAccounts|TwoFactorLogin::new|into_principal\(\)' -g '*.rs'
 
 ## task-unique-method
 
-引入提交：Unreleased
+引入提交：`cd5c8688`（2026-10-14）
 
 提交处的唯一键按阶段分成两个方法：`.unique(key)` 挡到同键的那一条结束，`.unique_until_started(key)` 只挡到它开始执行，双参数的 `.unique(key, UniquePolicy)` 删除。声明处新增 `unique_until = "started"`，写在 `unique = ".."` 旁边，`TaskSpec` 随之新增带缺省值 `UntilFinished` 的常量 `UNIQUE_POLICY`，手写 `TaskSpec` 无需改动。存储与 wire 不变。
 
@@ -6202,7 +6202,7 @@ ctx.submit(SyncOrder { order_id }).unique_until_started(format!("order:{order_id
 
 ## openapi-routes-one-path
 
-引入提交：Unreleased
+引入提交：`8d896a57`（2026-10-14）
 
 `Router::api` 收到一次 `routes!` 里路径不同的 handler 时，整条登记成为启动错误 `Router::api got handlers of more than one path (..)`。原来这些 handler 合成的同一个方法路由挂到每条路径上，例如 `routes!(index, destroy)` 让 `/notes` 多出 DELETE、`/notes/{id}` 多出 GET，`routes` 命令列出它们而文档里没有。同一路径的多个方法照旧写在一次 `routes!` 里。
 
