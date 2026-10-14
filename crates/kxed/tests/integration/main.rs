@@ -130,6 +130,7 @@ mod plugin_metrics;
 mod plugin_registry;
 #[cfg(feature = "auth")]
 mod policy;
+mod presence_crash;
 mod presence_plugin;
 mod presence_queries;
 #[cfg(all(feature = "cache", feature = "session"))]
