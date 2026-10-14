@@ -162,7 +162,7 @@ fn expected_modules(
     let mut modules: BTreeMap<String, (&'static str, BTreeSet<String>)> = lib
         .modules
         .iter()
-        .filter(|(module, _)| !own(*module))
+        .filter(|(module, _)| !own(module))
         .map(|(module, names)| (module.clone(), (LIB, names.clone())))
         .collect();
     let facade = exports(plugins).modules.into_iter();
