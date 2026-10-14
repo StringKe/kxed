@@ -5749,7 +5749,7 @@ rg -n 'totp_key|TOTP_KEY|TotpKey' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
 
 ## livecell-upload-token-app-key
 
-引入提交：Unreleased
+引入提交：`b1503bd7`（2026-10-14）
 
 `livecell.uploads.token_key_base64` 改为可选：不写时从 `app.key` 按用途 `livecell upload token` 派生，随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进新键 `livecell.uploads.previous_token_keys_base64`（只用于校验）。`ObjectStoreUploadSettings` 的 `token_key_base64` 字段类型改为 `Option<SecretString>`，新增 `previous_token_keys_base64: Vec<SecretString>`；`ObjectStoreUploadSettings::token_key()` 改为 `token_key(&AppConfig)`，返回的 `UploadTokenKey` 已带上旧 key。`UploadTokenKey` 新增 `with_previous(&UploadTokenKey)`，`open` 依次尝试当前与旧 key。`token_key_base64` 与 `app.key` 都没配时预检与启动给出同一条错误。
 
@@ -5761,7 +5761,7 @@ rg -n 'token_key_base64|TOKEN_KEY_BASE64|ObjectStoreUploadSettings|\.token_key\(
 
 ## account-admin-rekey-totp
 
-引入提交：Unreleased
+引入提交：`b1503bd7`（2026-10-14）
 
 `AccountAdmin` 新增必填方法 `rekey_totp() -> Result<TotpRekey, AccountError>`：轮换 TOTP 加密密钥后，把只有旧 key 解得开的已存密钥按当前 key 重新加密，`TotpRekey` 给出 `resealed` 与 `unreadable` 两个计数。`AccountAdminRef` 与 `FlyAdmin` 新增同名方法，运维命令 `fly totp rekey` 调用它。`SeaOrmAccountService` 已实现。
 
@@ -5791,7 +5791,7 @@ rg -n '\.(get|post|request)\([^;]*\)\s*\.send\(\)|acting_as(_on)?\(' -g '*.rs'
 
 ## task-unique-limits
 
-引入提交：Unreleased
+引入提交：`13f034e0`（2026-10-14）
 
 Task 新增唯一任务、时间窗限速、全局并发与批次进度，存储 SPI 与存储布局随之变化。只追加控制行与键，不改已有记录。
 
@@ -5826,7 +5826,7 @@ impl NormalTask for SyncInventory {
 
 ## non-exhaustive-error-structs
 
-引入提交：Unreleased
+引入提交：`f66390d3`（2026-10-14）
 
 名字以 `Error` 或 `Err` 结尾的公开错误 struct 与错误枚举一样加 `#[non_exhaustive]`，以后增加字段不再是破坏性变化：core 的 `AppErr`、`ArgError`、`AppKeyError`，Task 的 `TaskSettingsError`、`ParseTaskIdError`、`ParseCronScheduleIdError`、`ParseCronOccurrenceIdError`、`ParseDeadLetterCursorError`，session 的 `SessionError`、`ParseSessionKeyError`，Livecell 的 `LiveError`、`CommandError`、`AttributeNameError`、`PageCallError`，SDUI 的 `RecordError`、`TreeError`、`GlobalSearchError` 与 Fly 的 `ResourceError`。字段私有的那些本来就只能经构造函数创建，不受影响；受影响的是在应用里写字段全公开的 `TaskSettingsError`、`ArgError`、`CommandError` 的结构体字面量，以及把单元 struct（`ParseTaskIdError` 等）当值构造或当模式匹配的代码。
 
