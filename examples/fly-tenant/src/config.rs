@@ -1,5 +1,5 @@
 //! 应用自己的配置只有演示账户的密码：源码里的种子密码就是真实凭据，所以没有默认值。只有 `db seed` 用它，
-//! 服务进程与其他命令不必给。TOTP 密钥归 Fly 账户入口，是 `fly.accounts.totp_key`。
+//! 服务进程与其他命令不必给。TOTP 加密密钥归 Fly 账户入口，缺省从 `app.key` 派生。
 
 use kxed::config::SecretString;
 use kxed::plugins::livecell::fly::seaorm::account::MIN_PASSWORD_CHARS;

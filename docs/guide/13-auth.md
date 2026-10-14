@@ -44,11 +44,9 @@ use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::SecretString;
 use kxed::identity::Identity;
 use kxed::plugins::auth::{
-    AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
-    PasswordVerifier, StoredAuthSession,
+    AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession,
 };
 use kxed::prelude::*;
-use std::sync::Arc;
 
 struct Account {
     id: &'static str,
@@ -93,13 +91,14 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
     let hash = account.map(|account| account.password_hash.to_owned());
     let matched = ctx
-        .require_state::<PasswordVerifier>()?
+        .passwords()?
         .verify_or_placeholder(SecretString::from(login.password), hash)
         .await?;
     let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
     };
-    let issued = sessions(&ctx)?
+    let issued = ctx
+        .auth_sessions()?
         .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
         .await?;
     Ok(issued.token.expose_secret().to_owned())
@@ -129,12 +128,8 @@ pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
 
 pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.require_identity().await?;
-    sessions(&ctx)?.revoke_current(&identity).await?;
+    ctx.auth_sessions()?.revoke_current(&identity).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-fn sessions(ctx: &AppCtx) -> Result<Arc<AuthSessions>, AppErr> {
-    ctx.require_state::<AuthSessions>()
 }
 
 /// 用户名不存在与密码错误给同一个答复，不暴露哪些用户名存在。
@@ -173,7 +168,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。
+`AuthPlugin` 负责三件事：从 `Authorization: Bearer` 头里认出 token 并把身份放进请求，按路径策略拒绝没有身份的请求，以及发布签发与撤销 token 的 `AuthSessions`。handler 里用 `ctx.auth_sessions()?` 取它，用 `ctx.passwords()?` 取 `PasswordVerifier`。
 
 账户表与密码哈希属于应用：插件提供 `PasswordVerifier` 生成与校验 Argon2id 哈希，并在每次认证时调用应用实现的 `AuthSessionValidator` 确认账户仍然有效，删掉账户后它的 token 立即失效。
 
@@ -214,7 +209,7 @@ reports
 
 ## 生成密码哈希
 
-代码里的密码哈希是事先生成的。注册与改密时用 `PasswordVerifier::hash` 生成：`ctx.require_state::<PasswordVerifier>()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`（缺省 `m=19456,t=2,p=1`），每次随机 salt，运算在受管阻塞 task 里进行，不占 async worker。
+代码里的密码哈希是事先生成的。注册与改密时用 `PasswordVerifier::hash` 生成：`ctx.passwords()?.hash(SecretString::from(password)).await?` 返回 PHC 字符串，参数取 `auth.password.hash_*`（缺省 `m=19456,t=2,p=1`），每次随机 salt，运算在受管阻塞 task 里进行，不占 async worker。
 
 改用 cookie 登录（`AuthSessions::login`）时，登录表单的「记住我」勾选传给 `LoginOptions { remember, ..LoginOptions::default() }`，认证记录与 cookie 的期限改取 `auth.stateful.remember_lifetime`；token 签发不接受它。
 

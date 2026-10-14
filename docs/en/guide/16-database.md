@@ -165,7 +165,7 @@ Create `src/auth.rs` with the login and the role source:
 use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::SecretString;
 use kxed::identity::Identity;
-use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions, PasswordVerifier, StoredAuthSession};
+use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession};
 use kxed::prelude::*;
 
 /// Both demo accounts use the password `correct horse battery`. A real application keeps accounts, Argon2id hashes and roles in the database.
@@ -200,14 +200,14 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let account = ACCOUNTS.iter().find(|(_, name)| *name == login.name);
     let hash = account.map(|_| PASSWORD_HASH.to_owned());
     let matched = ctx
-        .require_state::<PasswordVerifier>()?
+        .passwords()?
         .verify_or_placeholder(SecretString::from(login.password), hash)
         .await?;
     let Some((id, _)) = account.filter(|_| matched) else {
         return Err(AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials").with_code("invalid_credentials"));
     };
     let issued = ctx
-        .require_state::<AuthSessions>()?
+        .auth_sessions()?
         .issue_token(AuthPrincipal::new(*id), LoginOptions::default())
         .await?;
     Ok(issued.token.expose_secret().to_owned())
@@ -333,8 +333,9 @@ Expected output:
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
 | A global scope on `tenant_id` (such as a `BelongsToTenant` trait) | `#[kxed::tenant(column = "tenant_id")]` on the entity; read with `Entity::find(&ctx)?`, write with `model.insert(&ctx, &*db)`, `update`, `delete`; leaving out the tenant does not compile |
-| `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })` |
+| `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`, replayed as a whole on conflict |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
+| Optimistic locking (a version column, so concurrent edits do not overwrite each other) | `#[kxed::lock_version]` on the entity and `update_checked` for the update; a stale version returns 409 `stale_record`; these three rows are in [Transactions, a second database and optimistic locking](#transactions-a-second-database-and-optimistic-locking) |
 
 ## Entity and migration
 
@@ -372,22 +373,21 @@ When several tenants share the `notes` table, put `#[kxed::tenant(column = "tena
 
 A route group shaped like `/tenants/{tenant}/notes` also takes `tenant_route("tenant")`: a tenant in the path that differs from the identity is 403 `tenant_mismatch`. The list of calls that carry no tenant condition, and the usage inside a Task, are in the [SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域).
 
+## Transactions, a second database and optimistic locking
+
+`ctx.transaction(3, |txn| async move { .. })` rolls back on a deadlock, a serialization conflict, a lock wait timeout or SQLite BUSY (503 `database_busy`) and replays the whole closure from the start, at most 3 times. The closure is `FnMut`, so clone captured values inside it before moving them into the `async` block: `|txn| { let title = title.clone(); async move { .. } }`. Send messages and call external services after it returns; see [事务与冲突重试](../../../plugins/seaorm/README.md#事务与冲突重试).
+
+A second database, such as a reporting database, goes under `database.connections.<name>`; a handler takes its pool with `ctx.db_of("analytics")?`, and a name that is not configured is 500 `database_connection_unknown`. A replayed transaction on it is `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`; see [具名连接](../../../plugins/seaorm/README.md#具名连接).
+
+For concurrent edits of one record, add `#[kxed::lock_version]` and a `lock_version: i64` column to the entity, send the read version along with the form, and update with `kxed::plugins::seaorm::lock_version::update_checked(&*db, model)` on submit: a stale version returns 409 `stale_record` and writes nothing, and the client reads the record again and resubmits; see [乐观锁](../../../plugins/seaorm/README.md#乐观锁).
+
 ## Demo data and test data
 
 Write demo and development data as a `Seeder`: implement `async fn run(seed: &Seed<'_>)`, take the write transaction of the run with `seed.db().await?`, and register it with `SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>()`. `cargo run -- db seed` runs the seeders in registration order, and when one fails everything written in that run is rolled back; `cargo run -- migrate fresh --seed` drops the application tables, applies the migrations again and seeds, which suits a development database whose migrations were edited. A serving process never runs seeders.
 
 Tests use the `testing` feature of `kxed`: `factory::<NoteFactory>().count(20).create(&db)` builds rows from `Factory::definition(n)`, where `n` is a sequence number that does not repeat within the process. An in-memory SQLite database is already new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test, you pass `database.url()` to the app under test as `database.url`, and dropping the value drops the database. Details are in [Seeder](../../../plugins/seaorm/README.md#seeder) and [test data](../../../plugins/seaorm/README.md#测试数据) of the SeaORM plugin.
 
-With only `kxed` as a dependency, these items have the following paths:
-
-<!-- not compiled: snippet; DemoSeeder and NoteFactory are implemented as in the SeaORM plugin README, and the path mapping is 经 facade 使用 in plugins/README.md -->
-```rust,ignore
-use kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder};
-use kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase};
-let plugin = SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>();
-let notes = factory::<NoteFactory>().count(20).create(&db).await?;
-let database = TestDatabase::create(&admin_url).await?;
-```
+With only `kxed` as a dependency, these items are at `kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder}` and `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}`.
 
 ## Reference
 

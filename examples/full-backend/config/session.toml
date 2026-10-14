@@ -14,7 +14,7 @@ path = "/"
 same_site = "lax"
 secure = false
 http_only = true
-protection = { mode = "signed", key_base64 = "" }
+protection = { mode = "signed" }
 
 [expiry]
 kind = "on_inactivity"

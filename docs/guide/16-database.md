@@ -165,7 +165,7 @@ async fn find(ctx: &AppCtx, id: i64) -> Result<note::Model, AppErr> {
 use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::SecretString;
 use kxed::identity::Identity;
-use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions, PasswordVerifier, StoredAuthSession};
+use kxed::plugins::auth::{AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession};
 use kxed::prelude::*;
 
 /// 两个演示账户的密码都是 `correct horse battery`。真实应用把账户、Argon2id 哈希与角色存在数据库里。
@@ -200,14 +200,14 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let account = ACCOUNTS.iter().find(|(_, name)| *name == login.name);
     let hash = account.map(|_| PASSWORD_HASH.to_owned());
     let matched = ctx
-        .require_state::<PasswordVerifier>()?
+        .passwords()?
         .verify_or_placeholder(SecretString::from(login.password), hash)
         .await?;
     let Some((id, _)) = account.filter(|_| matched) else {
         return Err(AppErr::new(StatusCode::UNAUTHORIZED, "invalid credentials").with_code("invalid_credentials"));
     };
     let issued = ctx
-        .require_state::<AuthSessions>()?
+        .auth_sessions()?
         .issue_token(AuthPrincipal::new(*id), LoginOptions::default())
         .await?;
     Ok(issued.token.expose_secret().to_owned())
@@ -333,8 +333,9 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
 | `Route::prefix('admin')->middleware(..)->group(..)` | `group("/admin", \|admin\| { admin.layer(require_role("editor")) .. })` |
 | 全局 scope 加 `tenant_id`（如 `BelongsToTenant` trait） | 实体写 `#[kxed::tenant(column = "tenant_id")]`，读 `Entity::find(&ctx)?`，写 `model.insert(&ctx, &*db)`、`update`、`delete`；漏写租户编译不过 |
-| `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })` |
+| `DB::transaction(fn, 3)` | `ctx.transaction(3, \|txn\| async move { .. })`，冲突时整段重放 |
 | `DB::connection('analytics')` | `ctx.db_of("analytics")?` |
+| 乐观锁（版本列，并发编辑不互相覆盖） | 实体写 `#[kxed::lock_version]`，更新用 `update_checked`，版本不符返回 409 `stale_record`；这三行见 [事务、第二个数据库与乐观锁](#事务第二个数据库与乐观锁) |
 
 ## 实体与迁移
 
@@ -372,22 +373,21 @@ handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转�
 
 路径形如 `/tenants/{tenant}/notes` 的路由组再加 `tenant_route("tenant")`，路径里的租户与身份不符时 403 `tenant_mismatch`。不带租户条件的写法清单与 Task 里的用法见 [SeaORM plugin](../../plugins/seaorm/README.md#多租户作用域)。
 
+## 事务、第二个数据库与乐观锁
+
+`ctx.transaction(3, |txn| async move { .. })` 遇到死锁、序列化冲突、锁等待超时或 SQLite BUSY（503 `database_busy`）时回滚，把整个闭包从头重放，最多 3 次。闭包是 `FnMut`，捕获的值先在闭包里 clone 再 move 进 `async` 块：`|txn| { let title = title.clone(); async move { .. } }`。发消息、调外部接口放到它返回之后，见 [事务与冲突重试](../../plugins/seaorm/README.md#事务与冲突重试)。
+
+报表库这类第二个数据库写在 `database.connections.<name>` 下，handler 用 `ctx.db_of("analytics")?` 取连接池，名字没配置时是 500 `database_connection_unknown`。在它上面开重放事务写 `kxed::plugins::seaorm::transaction(&*ctx.db_of("analytics")?, 3, work)`，见 [具名连接](../../plugins/seaorm/README.md#具名连接)。
+
+并发编辑同一条记录时，实体加 `#[kxed::lock_version]` 与 `lock_version: i64` 列，表单带上读出的版本，提交时用 `kxed::plugins::seaorm::lock_version::update_checked(&*db, model)`：版本不符返回 409 `stale_record`，不写入，客户端重新读取后再提交，见 [乐观锁](../../plugins/seaorm/README.md#乐观锁)。
+
 ## 演示数据与测试数据
 
 演示与开发数据写成 `Seeder`：实现 `async fn run(seed: &Seed<'_>)`，用 `seed.db().await?` 取这次运行的写事务，注册时写 `SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>()`。`cargo run -- db seed` 按登记顺序执行，任一 seeder 失败时这次运行写的数据全部回滚；`cargo run -- migrate fresh --seed` 删掉业务表、重跑迁移再播种，适合改过迁移的开发库。服务进程启动时不执行 seeder。
 
 测试里用 `kxed` 的 `testing` feature：`factory::<NoteFactory>().count(20).create(&db)` 按 `Factory::definition(n)` 造数据，`n` 是进程内不重复的序号。SQLite 内存库下每个测试本来就是一个新库；PostgreSQL 与 MySQL 上用 `TestDatabase::create(&admin_url)` 给每个测试建一个库，把 `database.url()` 作为 `database.url` 交给被测应用，值被丢弃时删库。细节见 [SeaORM plugin 的 Seeder](../../plugins/seaorm/README.md#seeder) 与 [测试数据](../../plugins/seaorm/README.md#测试数据)。
 
-只依赖 `kxed` 时这几项的路径如下：
-
-<!-- 不编译：片段，DemoSeeder 与 NoteFactory 的实现见 SeaORM plugin README，路径换算见 plugins/README.md 的经 facade 使用 -->
-```rust,ignore
-use kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder};
-use kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase};
-let plugin = SeaOrmPlugin::new().migrate::<Migrator>(lock).seed::<DemoSeeder>();
-let notes = factory::<NoteFactory>().count(20).create(&db).await?;
-let database = TestDatabase::create(&admin_url).await?;
-```
+只依赖 `kxed` 时这几项的路径是 `kxed::plugins::seaorm::{SeaOrmPlugin, Seed, Seeder}` 与 `kxed::plugins::seaorm::testing::{factory, Factory, TestDatabase}`。
 
 ## 参考
 

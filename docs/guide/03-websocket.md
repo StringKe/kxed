@@ -315,6 +315,13 @@ App::new()
 - handler 里读成员表用 `ctx.topic_presence(topic, limit)?`，它读本进程持有的全集群副本，不发网络请求；只需要加入了 topic 的 uid 时用 `topic_members`。
 - 自己写的 `Ws` handler 用 `socket.join_with(&topic, &json!({ "name": name }))?` 登记成员，要先 `bind`。
 
+handler 里有两种读成员的写法：
+
+| 写法 | 覆盖哪些成员 | 一致性与失败 |
+| --- | --- | --- |
+| `ctx.topic_presence(topic, limit)?` | 经 presence channel 或 `join_with` 登记的成员，带 `info` | 同步读本进程的副本，不发网络请求；远端变化最终一致，进程崩溃后它名下的成员要等集群判定离开才消失 |
+| `ctx.topic_members(topic, limit).await?` | 全部 `join` 了这个 topic 且绑定了 uid 的连接，只有 uid | 当场询问各进程；2 秒内没应答的进程记进 `unreachable`，并发查询过多时返回 503 `presence_topic_members_busy`，可重试 |
+
 多进程下成员变化通常毫秒级可见；进程崩溃后它名下的成员在集群判定它离开之后（默认数秒）才产生离开，语义见 [kxed-presence 的成员跟踪](../../capabilities/presence/README.md#成员跟踪)。
 
 ## 断开用户

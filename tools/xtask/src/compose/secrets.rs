@@ -76,6 +76,7 @@ mod tests {
             "postgres_password",
             "redis.toml",
             "session.toml",
+            "app.toml",
         ] {
             assert_eq!(mode(&directory.join(name)), 0o644, "{name}");
         }

@@ -51,14 +51,14 @@ hex_secret() {
   chmod 0644 "$path"
 }
 
-# full-backend 的 HS256 签名密钥（auth.jwt.secret）：标准 base64，解码后至少 32 字节；原文件留给 smoke 签发 token。
-jwt_secret() {
-  path=$dir/jwt_secret
-  create_new "$path" openssl rand -base64 48
+# 已有文件必须是单行标准 base64，解码后至少 $3 字节；不存在时用 $2 字节随机数生成，-A 让输出不折行。
+base64_secret() {
+  path=$dir/$1
+  create_new "$path" sh -c "openssl rand $2 | openssl base64 -A"
   read_single_line "$path" && [ -n "$value" ] && [ $((${#value} % 4)) -eq 0 ] \
     && [ -z "$(printf '%s' "$value" | tr -d 'A-Za-z0-9+/=')" ] \
-    && [ "$(($(printf '%s' "$value" | openssl base64 -d -A 2>/dev/null | wc -c)))" -ge 32 ] \
-    || fail "jwt_secret must contain a standard base64 key of at least 32 bytes; existing secret was preserved"
+    && [ "$(($(printf '%s' "$value" | openssl base64 -d -A 2>/dev/null | wc -c)))" -ge "$3" ] \
+    || fail "$1 must contain a standard base64 key of at least $3 bytes; existing secret was preserved"
   chmod 0644 "$path"
 }
 
@@ -76,20 +76,22 @@ url="postgres://kxed:$password@postgres:5432/kxed"
 write_config tasks.toml "[storage]
 url = \"$url\"
 "
-hex_secret session_key 64
-session=$value
 # 这些文件叠加在 image 基础层之上，基础层的连接池是按单连接 SQLite 设的。
 write_config database.toml "url = \"$url\"
 max_connections = 20
 min_connections = 2
 "
+# app.key：session cookie 的密钥由它派生，不再单独生成。
+base64_secret app_key 64 64
+write_config app.toml "key = \"$value\"
+"
 write_config session.toml "[cookie]
 secure = false
 [cookie.protection]
 mode = \"private\"
-key_base64 = \"$session\"
 "
-jwt_secret
+# full-backend 的 HS256 签名密钥（auth.jwt.secret）；原文件留给 smoke 签发 token。
+base64_secret jwt_secret 48 32
 write_config auth.toml "[jwt]
 secret = \"$value\"
 "

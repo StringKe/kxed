@@ -194,7 +194,7 @@ fn validate_application(
     Ok(())
 }
 
-/// JWT 与 cookie 签名密钥：image 配置不带可用值，配置目录拓扑挂载 secret 文件，其余拓扑从运行者环境注入，缺失时进程拒绝启动。
+/// JWT 签名密钥与 `app.key`（session cookie 密钥由它派生）：image 配置不带可用值，配置目录拓扑挂载 secret 文件，其余拓扑从运行者环境注入，缺失时进程拒绝启动。
 fn validate_access_key(
     topology: &str,
     name: &str,
@@ -208,12 +208,7 @@ fn validate_access_key(
             "KXED__AUTH__JWT__SECRET",
             "auth.jwt.secret",
         ),
-        (
-            "session_config",
-            "session.toml",
-            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64",
-            "session.cookie.protection.key_base64",
-        ),
+        ("app_config", "app.toml", "KXED__APP__KEY", "app.key"),
     ] {
         let target = format!("{SECRET_DIR}/{file}");
         let mounted = service

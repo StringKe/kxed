@@ -252,7 +252,7 @@ data: {"kind":"Announcement","body":{"room":"lobby","text":"maintenance at noon"
 
 ## 文件上传
 
-handler 参数写 `kxed::http::extract::Multipart`，用 `form.next_part(&rule)` 逐个读取 part。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。同一表单各字段要不同的类型和大小时，用 `FileRule::field(name, rule)` 按字段名覆盖，没有列出的字段用外层规则，写法见 [multipart README](../../crates/core/src/handler/multipart/README.md)。
+handler 参数写 `kxed::http::extract::Multipart`，用 `form.next_part(&rule)` 逐个读取 part。整个请求体受 `server.http.max_body_bytes`（默认 2 MiB）约束，超限时框架返回 413 并关闭连接。同一表单各字段要不同的类型和大小时，在外层规则上写 `.field(name, rule)` 按字段名覆盖（如 `FileRule::new().max_bytes(..).field("avatar", avatar_rule)`），没有列出的字段用外层规则，写法见 [multipart README](../../crates/core/src/handler/multipart/README.md)。
 
 part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { name, value }`，按 UTF-8 整读。客户端去掉 `filename` 的上传只会以文本出现，handler 只把 `FormPart::File` 存成文件就不会被绕过。`FilePart` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数，SVG 判不出 `image/*`。超限与类型拒绝的状态码与 code 见 [multipart 规则表](../../crates/core/src/handler/multipart/README.md)，类型拒绝的 422 与 `Valid` 同一形状，`violations` 的规则 code 是 `file_type`。
 

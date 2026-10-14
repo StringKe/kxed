@@ -9,6 +9,7 @@ mod anonymous;
 mod cleanup;
 mod commands;
 mod config;
+mod ctx;
 #[cfg(feature = "fuzz")]
 #[doc(hidden)]
 pub mod fuzz_entry;
@@ -25,6 +26,7 @@ mod totp;
 
 pub use anonymous::{AnonymousPaths, AnonymousRule};
 pub use config::{AuthConfig, AuthGuardConfig, AuthPolicy, GuardPathConfig, PasswordConfig};
+pub use ctx::AppCtxAuth;
 pub use guards::{AuthGuard, AuthGuards};
 pub use jwt::crypto::{install_crypto_provider, jsonwebtoken, RING_PROVIDER};
 pub use jwt::{IdentityClaimConfig, JwtAlgorithm, JwtConfig, JwtKeyConfig, JwtKeyMaterial};

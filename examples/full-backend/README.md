@@ -24,24 +24,24 @@
 
 ## 配置
 
-`ConfigLoader` 统一加载 `config/**/*.toml`（文件路径即 namespace）、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以编译期的自身目录（`CARGO_MANIFEST_DIR`）作为配置根，所以可从 workspace 任意目录启动；这是仓库内示例专用的写法，image 用 `KXED_CONFIG_DIR=/etc/kxed` 指定配置目录，自己的应用不调用 `App::config`，缺省按工作目录读取。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/` 下 `session.toml` 的演示 cookie key 与 `auth.toml` 的演示 JWT 签名密钥，不需要外部服务。
+`ConfigLoader` 统一加载 `config/**/*.toml`（文件路径即 namespace）、`config/environments/{KXED_ENV}`、`.env`、`.env.{KXED_ENV}` 和 `KXED__...` process environment。示例以编译期的自身目录（`CARGO_MANIFEST_DIR`）作为配置根，所以可从 workspace 任意目录启动；这是仓库内示例专用的写法，image 用 `KXED_CONFIG_DIR=/etc/kxed` 指定配置目录，自己的应用不调用 `App::config`，缺省按工作目录读取。未设置 `KXED_ENV` 时使用 `local` 环境：signed cookie、容量受限的 memory session、SQLite memory database，以及 `config/environments/local/` 下 `app.toml` 的演示 `app.key` 与 `auth.toml` 的演示 JWT 签名密钥，不需要外部服务。
 
-`auth.jwt.secret` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。`session.cookie.protection.key_base64` 是 session cookie 的签名密钥，标准 base64，解码后至少 64 字节。两者只有 `local` 环境带演示值，基础配置留空；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__AUTH__JWT__SECRET`、`KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64` 注入，或由配置目录里的 `auth.toml`（`[jwt] secret = ".."`）、`session.toml` 提供。
+`app.key` 是应用主密钥，标准 base64，解码后至少 64 字节；session cookie 的签名密钥按用途从它派生，不另外配置。`auth.jwt.secret` 是受保护路由的 HS256 签名密钥，标准 base64，解码后至少 32 字节。两者只有 `local` 环境带演示值，基础配置不带；其他环境缺少或为空时进程拒绝启动。它们分别由 `KXED__APP__KEY`、`KXED__AUTH__JWT__SECRET` 注入，或由配置目录里的 `app.toml`（`key = ".."`）、`auth.toml`（`[jwt] secret = ".."`）提供；显式写 `session.cookie.protection.key_base64` 时 session 只用它。
 
 `RedisPlugin`、`SessionPlugin::new()`、`CachePlugin::new()` 与 `SecurityPlugin::new()` 总是注册，后端由配置显式选择：`session.backend`、`cache.backend` 与 `security.rate_limit.backend` 缺省是进程内实现 `memory`，external 环境 overlay 把三者都写成 `redis`，共用 `redis.url` 指向的同一个 Redis。cache key 形如 `kxed:cache:default:<gen>:*`，带 PX 过期，部署时要核对该 Redis 的 maxmemory 与淘汰策略。`config/fabric.toml` 设了 `allow_process_local = ["rate_limit"]`：没有 Redis 的集群里整体限流上限是配置值乘以进程数，示例承认这一点；session 与 cache 没有列入，集群里没有 Redis 时启动失败。`trusted_proxy.policy = "peer"` 只写在 `config/environments/local/security.toml`，本机按直连取连接对端作限流来源；local overlay 不进 image，每个部署清单按拓扑写这个键。
 
-`KXED_ENV=external` 切换到 Redis session 和外部 PostgreSQL 或 MySQL database。external overlay 将 database URL、Redis URL 和 signed-cookie key 留空，缺少 secret 时启动失败。调用方必须注入以下配置：
+`KXED_ENV=external` 切换到 Redis session 和外部 PostgreSQL 或 MySQL database。external overlay 将 database URL 与 Redis URL 留空，也不带 `app.key`，缺少 secret 时启动失败。调用方必须注入以下配置：
 
 ```bash
 KXED_ENV=external \
 KXED__DATABASE__URL="${DATABASE_URL:?DATABASE_URL is required}" \
 KXED__REDIS__URL="${REDIS_URL:?REDIS_URL is required}" \
-KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="${SESSION_KEY_BASE64:?SESSION_KEY_BASE64 is required}" \
+KXED__APP__KEY="${APP_KEY:?APP_KEY is required}" \
 KXED__AUTH__JWT__SECRET="${AUTH_JWT_SECRET:?AUTH_JWT_SECRET is required}" \
   cargo run --locked -p kxed-example-full-backend
 ```
 
-这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 cookie key 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，构建时经 `.dockerignore` 排除 local overlay，因此两把密钥都必须由部署注入。选中 `local` 环境而任一对外监听（`server.http.bind`、`server.websocket.bind`、业务 TCP 与 UDP 的 `server.tcp.bind`、`server.udp.bind`、`server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind`）不是回环地址时，`access.rs` 经 `App::config_rule` 登记的判定让进程以配置错误拒绝启动（[预检](../../docs/CONFIGURATION.md#配置预检)执行同一判定），公开的演示密钥不会出现在对外端口上。
+这些值由 secret 管理设施提供。`config/environments/local/` 中的固定 `app.key` 与 JWT 签名密钥只用于本机示例，不是部署 secret；image 默认 `KXED_ENV=production`，构建时经 `.dockerignore` 排除 local overlay，因此两把密钥都必须由部署注入。选中 `local` 环境而任一对外监听（`server.http.bind`、`server.websocket.bind`、业务 TCP 与 UDP 的 `server.tcp.bind`、`server.udp.bind`、`server.tcp.listeners.<name>.bind` 与 `server.udp.listeners.<name>.bind`）不是回环地址时，`access.rs` 经 `App::config_rule` 登记的判定让进程以配置错误拒绝启动（[预检](../../docs/CONFIGURATION.md#配置预检)执行同一判定），公开的演示密钥不会出现在对外端口上。
 
 `cargo xtask db-outage` 以 external 模式连接自建的专用 PostgreSQL、MySQL、TiDB、Redis 与 Valkey 容器，在 N=1 与 N=3 下注入数据源停止、暂停与黑洞（iptables 丢包，需 `KXED_DB_OUTAGE_NETFILTER_IMAGE`），验证请求有界失败、readiness 翻转与无重启恢复，判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C4。
 
@@ -230,10 +230,10 @@ build context 必须是仓库根目录，以便 Cargo workspace path dependency 
 ```bash
 docker build -f examples/full-backend/Dockerfile -t kxed-full-backend:local .
 export KXED__AUTH__JWT__SECRET="$(head -c 48 /dev/urandom | base64)"
-export KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+export KXED__APP__KEY="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
 docker run --rm \
   --env KXED__AUTH__JWT__SECRET \
-  --env KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64 \
+  --env KXED__APP__KEY \
   --env KXED__SECURITY__TRUSTED_PROXY__POLICY=peer \
   --mount type=volume,source=kxed-example-tasks,target=/var/lib/kxed \
   -p 8080:8080 \
@@ -243,7 +243,7 @@ docker run --rm \
   kxed-full-backend:local
 ```
 
-image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `auth.jwt.secret` 或 `session.cookie.protection.key_base64` 时拒绝启动；`security.trusted_proxy.policy` 同样不在 image 里，直连运行写 `peer`，放在改写 `X-Forwarded-For` 的代理后面写 `forwarded_headers`，不写时 HTTP 绑在 `0.0.0.0` 的进程拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。容器里 HTTP 绑定 `0.0.0.0`，运维端点 `/healthz`、`/readyz` 与 `/metrics` 只在 management 端口 9090 上应答，8080 上没有它们，所以本机探测走 `http://127.0.0.1:9090/healthz`。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍按 `config/fabric.toml` 绑定回环 `127.0.0.1:7900` 与 `127.0.0.1:7901`（`seeds` 为空，框架自身的缺省是内核分配的回环端口），因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
+image 默认 `KXED_ENV=production`，不加载 local 演示密钥，未注入 `auth.jwt.secret` 或 `app.key` 时拒绝启动；`security.trusted_proxy.policy` 同样不在 image 里，直连运行写 `peer`，放在改写 `X-Forwarded-For` 的代理后面写 `forwarded_headers`，不写时 HTTP 绑在 `0.0.0.0` 的进程拒绝启动；对这个容器签发 token 用 `cargo xtask full-backend-token --jwt-key-file <保存同一密钥的文件>`。image 的工作目录是 `/var/lib/kxed`，上面的 volume 保存默认 Task 数据库。容器里 HTTP 绑定 `0.0.0.0`，运维端点 `/healthz`、`/readyz` 与 `/metrics` 只在 management 端口 9090 上应答，8080 上没有它们，所以本机探测走 `http://127.0.0.1:9090/healthz`。image 默认只把公网协议绑定到 `0.0.0.0`，Fabric 仍按 `config/fabric.toml` 绑定回环 `127.0.0.1:7900` 与 `127.0.0.1:7901`（`seeds` 为空，框架自身的缺省是内核分配的回环端口），因此单容器可直接作为 N=1 backend。多实例部署必须按 [`deploy/ec2`](../../deploy/ec2/README.md) 或 [`deploy/k8s`](../../deploy/k8s/README.md) 设置共享 Task 数据源、私网 Fabric bind、advertise 和 seed。
 
 image 的 `ENTRYPOINT` 是 [`entrypoint.sh`](entrypoint.sh)。参数里没有命令词（什么都不带，或只有 `--env staging`、`-v` 这类全局选项）或命令词是 `serve` 时，它先用这组全局选项运行 `config check`，通过后再启动服务：`serve --env staging` 与 `--env staging` 预检的都是 staging。`--json` 与 `--color` 只作用于命令结果，`serve` 不接受：启动服务的参数里带了它们时入口脚本不预检，直接以 64 退出。带其他命令词时直接执行这条运维命令，不预检，stdout 只有命令的结果，例如在上面的 `docker run` 末尾加 `task dead list --json` 或 `--env staging task list`；`--help` 与 `--version` 同样不预检。在运行中的容器里执行命令的写法见 [执行运维命令](../../deploy/README.md#执行运维命令)。
 

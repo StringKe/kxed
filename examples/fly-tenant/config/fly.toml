@@ -1,3 +1,3 @@
-# 验证器 App 里显示的服务名。totp_key 没有默认值，由 KXED__FLY__ACCOUNTS__TOTP_KEY 给出，全部进程取同一个值。
+# 验证器 App 里显示的服务名。TOTP 加密密钥缺省从 app.key（KXED__APP__KEY）派生，全部进程取同一个值。
 [accounts]
 totp_issuer = "kxed-fly-tenant"

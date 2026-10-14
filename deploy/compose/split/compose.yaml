@@ -64,6 +64,8 @@ services:
         target: /etc/kxed/environments/production/session.toml
       - source: auth_config
         target: /etc/kxed/environments/production/auth.toml
+      - source: app_config
+        target: /etc/kxed/environments/production/app.toml
     depends_on:
       postgres:
         condition: service_healthy
@@ -147,6 +149,8 @@ services:
         target: /etc/kxed/environments/production/session.toml
       - source: auth_config
         target: /etc/kxed/environments/production/auth.toml
+      - source: app_config
+        target: /etc/kxed/environments/production/app.toml
     depends_on:
       postgres:
         condition: service_healthy
@@ -213,6 +217,8 @@ secrets:
     file: ./secrets/session.toml
   auth_config:
     file: ./secrets/auth.toml
+  app_config:
+    file: ./secrets/app.toml
   postgres_password:
     file: ./secrets/postgres_password
 

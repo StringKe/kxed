@@ -223,7 +223,7 @@ impl NormalTask for ImportOrders {
 }
 ```
 
-`failed` 在这条 Task 结算为 `Failed` 或进入死信后运行一次，参数是原来的 Task 值和最终的失败；取消、超过期限与丢失不触发。A 成功后再跑 B、任一步失败时报警，在提交处串起来：
+`failed` 在这条 Task 结算为 `Failed` 或进入死信后至少运行一次，参数是原来的 Task 值和最终的失败；取消、超过期限与丢失不触发。执行到一半的进程崩溃时钩子会再跑一次，所以发告警、回滚这类外部副作用要幂等，用 `ctx.delivery_key()` 去重。钩子自己失败时不重试，也不再触发钩子。A 成功后再跑 B、任一步失败时报警，在提交处串起来：
 
 ```rust
 ctx.submit(ImportOrders { batch })

@@ -7,7 +7,7 @@ fn split_member(public: bool) -> Value {
     let environment = service["environment"].as_object_mut().expect("object");
     environment.remove("KXED__TASKS__STORAGE__URL");
     environment.remove("KXED__AUTH__JWT__SECRET");
-    environment.remove("KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64");
+    environment.remove("KXED__APP__KEY");
     environment.insert(
         "KXED__SERVER__PUBLIC__ENABLED".into(),
         json!(public.to_string()),
@@ -28,7 +28,8 @@ fn split_member(public: bool) -> Value {
         {"source": "fabric_config", "target": "/etc/kxed/environments/production/fabric.toml"},
         {"source": "tasks_config", "target": "/etc/kxed/environments/production/tasks.toml"},
         {"source": "auth_config", "target": "/etc/kxed/environments/production/auth.toml"},
-        {"source": "session_config", "target": "/etc/kxed/environments/production/session.toml"}
+        {"source": "session_config", "target": "/etc/kxed/environments/production/session.toml"},
+        {"source": "app_config", "target": "/etc/kxed/environments/production/app.toml"}
     ]);
     service["depends_on"] = json!({"postgres": {"condition": "service_healthy"}});
     service

@@ -44,11 +44,9 @@ use kxed::access::{AccessError, Grants, GuardAccess};
 use kxed::config::SecretString;
 use kxed::identity::Identity;
 use kxed::plugins::auth::{
-    AuthError, AuthPrincipal, AuthSessionValidator, AuthSessions, LoginOptions,
-    PasswordVerifier, StoredAuthSession,
+    AuthError, AuthPrincipal, AuthSessionValidator, LoginOptions, StoredAuthSession,
 };
 use kxed::prelude::*;
-use std::sync::Arc;
 
 struct Account {
     id: &'static str,
@@ -93,13 +91,14 @@ pub(crate) async fn login(ctx: AppCtx, Json(login): Json<Login>) -> Result<Strin
     let account = ACCOUNTS.iter().find(|account| account.name == login.name);
     let hash = account.map(|account| account.password_hash.to_owned());
     let matched = ctx
-        .require_state::<PasswordVerifier>()?
+        .passwords()?
         .verify_or_placeholder(SecretString::from(login.password), hash)
         .await?;
     let Some(account) = account.filter(|_| matched) else {
         return Err(rejected());
     };
-    let issued = sessions(&ctx)?
+    let issued = ctx
+        .auth_sessions()?
         .issue_token(AuthPrincipal::new(account.id), LoginOptions::default())
         .await?;
     Ok(issued.token.expose_secret().to_owned())
@@ -129,12 +128,8 @@ pub(crate) async fn me(ctx: AppCtx) -> Result<String, AppErr> {
 
 pub(crate) async fn logout(ctx: AppCtx) -> Result<StatusCode, AppErr> {
     let identity = ctx.require_identity().await?;
-    sessions(&ctx)?.revoke_current(&identity).await?;
+    ctx.auth_sessions()?.revoke_current(&identity).await?;
     Ok(StatusCode::NO_CONTENT)
-}
-
-fn sessions(ctx: &AppCtx) -> Result<Arc<AuthSessions>, AppErr> {
-    ctx.require_state::<AuthSessions>()
 }
 
 /// An unknown user name and a wrong password get the same answer, so the response does not reveal which names exist.
@@ -173,7 +168,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`AuthPlugin` does three things: it recognizes the token in the `Authorization: Bearer` header and puts the identity into the request, rejects requests without an identity according to the path policy, and publishes `AuthSessions`, which issues and revokes tokens.
+`AuthPlugin` does three things: it recognizes the token in the `Authorization: Bearer` header and puts the identity into the request, rejects requests without an identity according to the path policy, and publishes `AuthSessions`, which issues and revokes tokens. A handler takes it with `ctx.auth_sessions()?` and the `PasswordVerifier` with `ctx.passwords()?`.
 
 The account table and password hashes belong to the application: the plugin provides `PasswordVerifier` to hash and check Argon2id passwords, and on every authentication calls the `AuthSessionValidator` the application implements to confirm the account is still valid, so deleting an account invalidates its tokens immediately.
 
@@ -214,7 +209,7 @@ reports
 
 ## Generating password hashes
 
-The password hash in the code was generated beforehand. On sign-up and password change, generate it with `PasswordVerifier::hash`: `ctx.require_state::<PasswordVerifier>()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters (`m=19456,t=2,p=1` by default) and a new random salt, computed on a managed blocking task instead of an async worker.
+The password hash in the code was generated beforehand. On sign-up and password change, generate it with `PasswordVerifier::hash`: `ctx.passwords()?.hash(SecretString::from(password)).await?` returns the PHC string with the `auth.password.hash_*` parameters (`m=19456,t=2,p=1` by default) and a new random salt, computed on a managed blocking task instead of an async worker.
 
 With cookie login (`AuthSessions::login`), pass the login form's "remember me" checkbox as `LoginOptions { remember, ..LoginOptions::default() }`; the auth record and the cookie then last `auth.stateful.remember_lifetime`. Token issuance does not accept it.
 

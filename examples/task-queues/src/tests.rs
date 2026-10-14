@@ -3,7 +3,7 @@ use super::jobs::{ChargeCard, ExportReport, DAILY_SALES, MONTHLY_LEDGER};
 use super::orders::OrderPlaced;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
-use kxed::task::{TaskId, TaskService, TaskSpec, TaskStatus};
+use kxed::task::{TaskId, TaskSpec, TaskStatus};
 use kxed::testing::{CommandOutcome, TestApp, EVENT_LIMIT};
 use std::path::PathBuf;
 
@@ -224,7 +224,7 @@ async fn an_urgent_report_runs_in_its_queue() {
 async fn a_report_backlog_over_its_limit_publishes_an_event() {
     let storage = Storage::new("backlog");
     let app = start_on(&storage.url()).await;
-    let tasks = app.require_state::<TaskService>().unwrap();
+    let tasks = app.tasks();
     tasks.pause_queue("reports").await.unwrap();
     for name in ["weekly", "quarterly"] {
         submitted(&app, &format!("/reports/{name}")).await;

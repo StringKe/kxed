@@ -524,7 +524,7 @@ Back to Articles
 
 `MountReason::Initial` 表示业务首次进入。`Navigate` 是 SPA 换页，`Remount` 是换进程重建，两者都会再执行 `mount`。在 `ResourceContract::mount_form(viewer, reason, form)` 中，首次进入的副作用应只在 `reason == MountReason::Initial` 时执行。该条件不能保证业务操作全局唯一；重挂期间旧 page 与新 page 可能同时存活，service 仍需通过持久幂等键或条件写防止重复副作用。需要串行实体状态时使用 Resident，并遵守其存储 fence 合同。
 
-N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；文件字段的 token 由浏览器写回，要按 [租户权限与数据条件](FLY.md#租户权限与数据条件) 挂 `verify_token`；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)：共享目录模式用 `livecell_cluster.upload_token_secret` 派生的 `UploadTokenKey` 签发 token，`object-store` feature 用 `livecell.uploads.token_key_base64`，两种模式的文件字段都挂 `verify_token`。部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
+N>1 部署下 `UploadHandler` 必须写全集群可读的共享存储。page 状态在持有它的进程内存里，上传票据却可能由任意接入节点发起，写进程本地目录会静默成功而另一个节点读不到。S3 兼容对象存储可以直接用 facade feature `livecell-object-store` 的 `ObjectStoreUploads`，共享卷或其他集中存储也可以，本地相对路径不行；文件字段的 token 由浏览器写回，要按 [租户权限与数据条件](FLY.md#租户权限与数据条件) 挂 `verify_token`；`livecell.assets.local_dir` 指向的本地覆盖目录内容同样必须全集群一致，否则同一个资产 URL 会在不同进程返回不同内容。可运行样例是 [livecell-cluster](../examples/livecell-cluster/README.md)：共享目录模式用 `livecell_cluster.upload_token_secret` 派生的 `UploadTokenKey` 签发 token，`object-store` feature 的 token 密钥缺省从 `app.key` 派生，也可以显式写 `livecell.uploads.token_key_base64`，两种模式的文件字段都挂 `verify_token`。部署时要逐项核对的清单见 [Livecell 多进程](../deploy/README.md#livecell-多进程)。
 
 组件树不执行 SQL。`RecordSource::load(&TableQuery)` 提供表格数据；`ResourceContract` 的 `find`、`create`、`update`、`delete` 调用应用 service。框架不从模型元数据推断表单与表格。带审计列的实体用 SeaORM 数据服务 `SeaOrmStore` 时必须启用审计，删除变为软删除，见 [审计与软删除](FLY.md#审计与软删除)。
 
@@ -623,7 +623,7 @@ max_connections = 8
 sqlite_journal_mode = "wal"
 ```
 
-账户入口读 `fly.accounts` 段。`totp_key` 是加密 TOTP 密钥用的 32 字节密钥（64 个十六进制字符），全部进程用同一把，同一个数据库要一直用同一个值，否则已保存的 TOTP 密钥解不开，生成方式见 [密钥生成](../deploy/README.md#密钥生成)。它没有默认值，缺失或格式不对时预检与启动都报错，进程不启动，报错不回显取值。`totp_issuer` 是验证器 App 里显示的服务名，缺省 `kxed`。
+账户入口读 `fly.accounts` 段。`totp_issuer` 是验证器 App 里显示的服务名，缺省 `kxed`。加密已保存 TOTP 密钥用的密钥不必单独配置：只配应用主密钥 `app.key`，账户入口从它派生，并随 `app.previous_keys` 轮换。`app.key` 与可选的显式 `fly.accounts.totp_key` 都没配，或取值格式不对时，预检与启动都报错，进程不启动，报错不回显取值。全部进程用同一个 `app.key`，生成方式见 [密钥生成](../deploy/README.md#密钥生成)；轮换时新 key 写进 `app.key`、旧 key 移进 `app.previous_keys`，删旧 key 之前运行一次 `fly totp rekey`，步骤见 [Fly 合同的账户运维命令](FLY.md#账户运维命令)。
 
 新建 `config/fly.toml`：
 
@@ -632,13 +632,12 @@ sqlite_journal_mode = "wal"
 totp_issuer = "newsroom"
 ```
 
-本机开发用一把写在 local 环境目录里的固定密钥，服务进程与运维命令读到同一个值。这把密钥是公开的示例值，只能用于本机；部署时设了 `KXED_ENV`，进程不读这个目录，由 `KXED__FLY__ACCOUNTS__TOTP_KEY` 给出各环境自己生成的密钥。
+本机开发用一把写在 local 环境目录里的固定 `app.key`，服务进程与运维命令读到同一个值。这把密钥是公开的示例值，只能用于本机；部署时设了 `KXED_ENV`，进程不读这个目录，由 `KXED__APP__KEY` 给出各环境自己生成的密钥。
 
-新建 `config/environments/local/fly.toml`：
+新建 `config/environments/local/app.toml`：
 
 ```toml
-[accounts]
-totp_key = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+key = "ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTBmZWRjYmE5ODc2NTQzMjEwZmVkY2JhOTg3NjU0MzIxMA=="
 ```
 
 ### 表与迁移
@@ -868,7 +867,7 @@ impl Store {
 
 `Panel` 用 `FlyAccounts` 代替 `PublicDemoAccess`，挂到 `/t/{tenant}` 下。`FlyAccountPlugin::seaorm(base, home)` 一个入口接好账户：`base` 是账户路由前缀，`home` 是选好租户后进入的页面。它把认证记录与 session 存进账户表所在的库，多个进程打开同一个库就共享登录态。多进程部署时限流等进程内数据怎么共用，见 [扩容指南的扩容前后对照](SCALING.md#扩容前后对照)。
 
-账户 service 与文章的 `Store` 要连上库才能构造。`SeaOrmPlugin::new()` 在 start 时按 `database` 段建池并发布连接，账户入口在它之后启动，用这个连接和 `fly.accounts.totp_key` 构造账户 service，再调 `panels` 的回调：回调拿到账户句柄与连接池，构造 `Store` 与 `Panel`，用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册页面，这个句柄与已注册的 plugin 共用同一张页面表。
+账户 service 与文章的 `Store` 要连上库才能构造。`SeaOrmPlugin::new()` 在 start 时按 `database` 段建池并发布连接，账户入口在它之后启动，用这个连接和从 `app.key` 派生的 TOTP 加密密钥构造账户 service，再调 `panels` 的回调：回调拿到账户句柄与连接池，构造 `Store` 与 `Panel`，用 `livecell.runtime()` 取得的 `LivecellRuntime` 注册页面，这个句柄与已注册的 plugin 共用同一张页面表。
 
 `src/main.rs` 的完整内容是：
 
@@ -918,7 +917,7 @@ async fn main() -> kxed::Result<()> {
 
 另有面向 API 的 JWT guard 时再加 `.guard(AuthGuard::new("api")?)` 并设 `auth.jwt.guard = "api"`，两个 builder 与 `AuthPlugin` 的同名方法一致，只在 `seaorm` 返回的类型上存在。要自己构造账户 service，或自己选认证存储与 session 后端时，见 [Fly 合同的账户与会话](FLY.md#账户与会话)。
 
-`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `fly.accounts.totp_key` 合法、session cookie 是 HTTP-only 且 `path=/`。
+`config check` 预检不连库也不迁移，全部 plugin 都有实例，实例级判定都在预检里：`server.http.max_body_bytes` 与 `security.body_limit_bytes` 不小于上传上限，`livecell.i18n.supported` 的每种语言都在目录里，CSP 与转发限额合法，`SeaOrmPlugin` 读取校验 `database` 与审计实体（缺 `database.url` 时报错），账户入口要求 `app.key` 或显式的 `fly.accounts.totp_key` 至少配了一项且格式合法、session cookie 是 HTTP-only 且 `path=/`。
 
 `Articles` 与 `Panel` 在回调里构造，那时还没有 `AppCtx`。页面动作要提交 Task、发布 Event 或调用 Resident 时，在 `main` 里与 `runtime()` 一起取 `livecell.app_ctx()` 交给回调，再把这个 `LivecellAppCtx` 交给 service，`run_action` 里写 `self.app.call(|app| async move { app.submit(task).await }).await?`：闭包里调用 `submit`、`emit`，失败按 kxed 的失败分类转成 `ResourceError`，日志只记错误码与失败分类，库错误原文里的连接串与 SQL 不进日志。账户 service 的 `AccountError` 同样能用 `?` 转成 `ResourceError`。写法与失败分类见 [Livecell 页面动作调用 kxed 能力](LIVECELL.md#页面动作调用-kxed-能力)。
 
@@ -1016,7 +1015,7 @@ Ship the admin panel
 
 浏览器里未登录打开 Panel 地址时，页面带你去 `/account/login`；登录后在账户页选租户进入文章列表。
 
-起第二个进程时让它读到同一个 `database.url` 与同一把 `totp_key`（同机同目录下配置文件已经一致，跨机器用 `KXED__DATABASE__URL` 指向共享库并设 `KXED__FLY__ACCOUNTS__TOTP_KEY`）；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[扩容前后对照](SCALING.md#扩容前后对照)编入 `security-redis` feature、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis` 共用计数，缺省的 `memory` 不随注册的 plugin 改变），否则启动失败。session 已由 `FlyAccountPlugin::seaorm` 存进共享库，`session.backend` 不改成 `redis`。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
+起第二个进程时让它读到同一个 `database.url` 与同一个 `app.key`（同机同目录下配置文件已经一致，跨机器用 `KXED__DATABASE__URL` 指向共享库并设同一个 `KXED__APP__KEY`）；`SecurityPlugin` 的限流默认按进程计数，集群里每个进程都要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`（或按[扩容前后对照](SCALING.md#扩容前后对照)编入 `security-redis` feature、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis` 共用计数，缺省的 `memory` 不随注册的 plugin 改变），否则启动失败。session 已由 `FlyAccountPlugin::seaorm` 存进共享库，`session.backend` 不改成 `redis`。再按[跑多进程](guide/10-cluster.md)配 Fabric 地址与 `expected_nodes`：在 A 上登录得到的 cookie 到 B 上同样有效，页面固定在 owner 进程，其他进程透明转发。可运行的多租户、多角色版本是 [fly-tenant](../examples/fly-tenant/README.md)，由 `cargo xtask fly-cluster` 用多个真实进程覆盖。
 
 ### 部署到反向代理之后
 
@@ -1041,6 +1040,7 @@ policy = "forwarded_headers"
 | Resource、Panel、账户 service 的完整合同 | [`FLY.md`](FLY.md) |
 | N>1 时页面归址、转发与重挂 | [`LIVECELL.md`](LIVECELL.md) 第 8.2 节 |
 | 字段、表格、动作与面板组件 | [`SDUI.md`](SDUI.md) |
+| 不开浏览器给页面写测试：挂载组件、触发事件、断言渲染与跳转 | [`LIVECELL.md` 的组件测试驱动](LIVECELL.md#组件测试驱动)（`LiveTest`） |
 | 自定义页面的布局、加载、空态、错误与权限拒绝的设计规范 | [`FLY-DESIGN.md`](FLY-DESIGN.md) |
 | 多进程部署要核对的共享存储与代理设置 | [Livecell 多进程](../deploy/README.md#livecell-多进程) |
 | 多租户、多角色的可运行后台，由真实多进程覆盖 | [fly-tenant 示例](../examples/fly-tenant/README.md) |

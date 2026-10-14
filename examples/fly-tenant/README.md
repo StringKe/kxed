@@ -67,7 +67,7 @@ target/debug/kxed-fly-tenant fly user disable bob
 
 认证记录与 cookie session 由 `FlyAccountPlugin::seaorm` 存进同一个数据库，它在 start 时建 `kxed_auth_*` 与 `kxed_session_records` 表，表结构与过期清理见 [Session](../../plugins/session/README.md) 与 [认证合同](../../docs/AUTH.md#存储与生命周期)。
 
-TOTP 密钥来自 `fly.accounts.totp_key`（环境变量 `KXED__FLY__ACCOUNTS__TOTP_KEY`）；它不是必填项，配了 `app.key` 而不写它时从 `app.key` 派生，本示例没有配 `app.key`，所以显式写它。验证器 App 里显示的服务名由 `config/fly.toml` 的 `totp_issuer` 设为 `kxed-fly-tenant`。
+加密 TOTP 密钥用的密钥从应用主密钥 `app.key`（环境变量 `KXED__APP__KEY`）按用途派生，手动运行只设这一个变量；也可以显式写 `fly.accounts.totp_key`（`KXED__FLY__ACCOUNTS__TOTP_KEY`，64 个十六进制字符），`cargo xtask fly-cluster` 等门禁走这条路径。验证器 App 里显示的服务名由 `config/fly.toml` 的 `totp_issuer` 设为 `kxed-fly-tenant`。
 
 ## 门禁
 
@@ -78,14 +78,14 @@ KXED_FLY_CLUSTER_NETFILTER_IMAGE=kxed-test-netfilter:local cargo xtask fly-clust
 
 `host` 自己构建二进制，并先后以 N=1 与 N=3 拉起真实进程，逐行输出 `C3 N=1 ...` 与 `C3 N=3 ...`，全部通过后输出 `PASS: fly-cluster host`。`partition` 在 Linux 容器里构建并以三个容器运行，切断 page owner 与其他进程之间的 Fabric，需要 Docker 与 `docker compose --profile tools build netfilter` 构建的镜像；首次构建较慢时可先单独运行 `cargo xtask fly-cluster linux-build`。不带参数时两段依次运行，没有设置镜像变量时分区段记 UNKNOWN。判据见 [`docs/BENCH.md`](../../docs/BENCH.md) 第 3.5 节 C3。门禁只在 POSIX 上运行。
 
-`Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__FLY__ACCOUNTS__TOTP_KEY` 与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。`cargo xtask upgrade-mix` 用它为基线与 HEAD 各构建一个 image，做 cookie 登录与 Livecell 转发的新旧版本混跑，判据见 BENCH 的「新旧版本混跑」。
+`Dockerfile` 构建以 `KXED_ENV=production` 启动的 image，业务 HTTP 在 8080，`/readyz` 与 `/metrics` 在 9090；`KXED__DATABASE__URL`、`KXED__APP__KEY`（或显式的 `KXED__FLY__ACCOUNTS__TOTP_KEY`）与 `KXED__SECURITY__TRUSTED_PROXY__POLICY` 由部署注入，种子密码只在运行 `db seed` 的那次注入。`cargo xtask upgrade-mix` 用它为基线与 HEAD 各构建一个 image，做 cookie 登录与 Livecell 转发的新旧版本混跑，判据见 BENCH 的「新旧版本混跑」。
 
 ## 手动运行
 
-TOTP 密钥只在第一次运行前生成一次，写进文件，之后每次启动都读同一个文件：
+`app.key` 只在第一次运行前生成一次，写进文件，之后每次启动都读同一个文件：
 
 ```bash
-test -f /tmp/kxed-fly-tenant.totp-key || openssl rand -hex 32 > /tmp/kxed-fly-tenant.totp-key
+test -f /tmp/kxed-fly-tenant.app-key || openssl rand 64 | base64 | tr -d '\n' > /tmp/kxed-fly-tenant.app-key
 ```
 
 本机用明文 HTTP 访问，`config/environments/local/session.toml` 因此关掉 session cookie 的 `Secure` 标记。部署时设 `KXED_ENV`（例如 `production`），进程就不读 local 目录，保持默认值 `true`；没设 `KXED_ENV` 时缺省环境就是 `local`，读到这个目录的进程绑在回环之外时拒绝启动：
@@ -93,7 +93,7 @@ test -f /tmp/kxed-fly-tenant.totp-key || openssl rand -hex 32 > /tmp/kxed-fly-te
 ```bash
 cargo build --locked -p kxed-example-fly-tenant
 export KXED__DATABASE__URL='sqlite:///tmp/kxed-fly-tenant.sqlite?mode=rwc'
-export KXED__FLY__ACCOUNTS__TOTP_KEY="$(cat /tmp/kxed-fly-tenant.totp-key)"
+export KXED__APP__KEY="$(cat /tmp/kxed-fly-tenant.app-key)"
 target/debug/kxed-fly-tenant migrate up
 KXED__FLY_TENANT__SEED_PASSWORD='<至少 12 个字符的本地密码>' target/debug/kxed-fly-tenant db seed
 target/debug/kxed-fly-tenant
@@ -101,7 +101,7 @@ target/debug/kxed-fly-tenant
 
 `migrate up` 建表，`db seed` 确认后写入种子账户，两条只在新库上需要运行一次，种子密码只给 `db seed`；最后一条启动服务。
 
-配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。`KXED__FLY__ACCOUNTS__TOTP_KEY` 是 64 个十六进制字符。同一个数据库文件要一直用同一个值，否则已保存的 TOTP 密钥解不开，相关账户的二次验证返回服务不可用；换一个数据库文件时才可以换密钥。
+配置全部经 `ConfigLoader` 的 typed section 读取：`database` 是 `kxed-plugin-seaorm` 的 `DatabaseConfig`，`config/database.toml` 写了连接池大小，`sqlite_journal_mode = "wal"` 只接受 `sqlite:` 地址，写在 `config/environments/local/database.toml`；`fly.accounts` 是 Fly 账户入口的配置；`fly_tenant` 是本示例的 `FlyTenantConfig`（`src/config.rs`），只有种子密码。已保存的 TOTP 密钥按当前 key 加密，换 `app.key` 时把旧 key 移进 `app.previous_keys`（显式的 `totp_key` 移进 `fly.accounts.totp_previous_keys`），删旧 key 之前运行一次 `target/debug/kxed-fly-tenant fly totp rekey`，步骤见 [Fly 合同的账户运维命令](../../docs/FLY.md#账户运维命令)；直接换掉而不保留旧 key 时，相关账户的二次验证返回服务不可用。
 
 `security` 是 `SecurityPlugin` 的配置，只有 local 环境的 `config/environments/local/security.toml` 把 `trusted_proxy.policy` 设为 `peer`，部署环境由清单按拓扑写这个键；`body_limit_bytes` 的默认值与 Livecell 上传上限同为 2 MiB，不用写。登录限流的来源默认跟随这个策略（`fly.accounts.trusted_proxy = "inherit"`）。`peer` 适合客户端直连本进程。前面放同机 Caddy 或 NGINX 时，所有连接的对端都是代理 IP，任何人连续输错密码都会让全部用户一起被拒绝登录；这时把策略改成 `forwarded_headers`（`KXED__SECURITY__TRUSTED_PROXY__POLICY=forwarded_headers`），并让代理改写 `X-Forwarded-For`，见 [Fly 教程的部署到反向代理之后](../../docs/FLY-GUIDE.md#部署到反向代理之后)。
 
@@ -111,9 +111,9 @@ target/debug/kxed-fly-tenant
 
 浏览器打开 `http://127.0.0.1:8080/account/login` 登录，选择租户后进入 `/t/<tenant>/orders`。
 
-多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__FLY__ACCOUNTS__TOTP_KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis`（缺省 `memory` 不随注册的 plugin 改变）。session 由 `FlyAccountPlugin::seaorm` 存在共享库里，示例没有注册 `CachePlugin`，这两项不用改。
+多进程运行时，每个进程的 `SERVER` 与 `FABRIC` 绑定、`KXED__FABRIC__SEEDS` 与 `KXED__FABRIC__PLACEMENT__EXPECTED_NODES` 的写法与 [`examples/livecell-cluster`](../livecell-cluster/README.md) 相同，`KXED__DATABASE__URL` 指向同一个文件，`KXED__APP__KEY` 取同一个值。示例注册了 `SecurityPlugin`，限流按进程计数，所以每个进程还要设 `KXED__FABRIC__ALLOW_PROCESS_LOCAL=rate_limit`，否则集群里启动失败；要让各进程共用一个计数，改为启用 `security-redis`、注册 `RedisPlugin`，设 `KXED__REDIS__URL` 并设 `KXED__SECURITY__RATE_LIMIT__BACKEND=redis`（缺省 `memory` 不随注册的 plugin 改变）。session 由 `FlyAccountPlugin::seaorm` 存在共享库里，示例没有注册 `CachePlugin`，这两项不用改。
 
-`database.url` 没有默认值，`fly.accounts.totp_key` 在没有 `app.key` 可派生时同样必填，缺失或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。缺省值留空的原因：
+`database.url` 没有默认值，`app.key` 与显式的 `fly.accounts.totp_key` 至少要配一项，都缺或格式不对时进程直接退出，`config check` 预检同样报出，报错不回显配置值。`fly_tenant.seed_password` 也没有默认值，但只有 `db seed` 要它：不设时服务进程与其余命令照常运行，设了而不足 12 个字符时同样拒绝启动。`fly_tenant` 由 `#[derive(ConfigSection)]` 登记，预检总是读它；`database` 归 `SeaOrmPlugin`，`fly.accounts` 归 `FlyAccountPlugin::seaorm`，两者都直接注册，预检执行它们的判定。缺省值留空的原因：
 
 - 如果各进程各开一个默认文件，登录态、限流计数和订单会按进程分裂，而且不会报错。
 - 如果给种子密码设默认值，就等于在源码里写了真实凭据；把它做成每个进程的必填项，又会让服务进程一直带着一个用不到的凭据。
@@ -123,7 +123,7 @@ SQLite 只适合同一台机器上的多个进程。跨机器部署时把 `seaor
 
 ## 关键代码
 
-- `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、`totp_key`）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
+- `src/main.rs`：Panel 文案目录、插件组装与 Panel 注册。全部 plugin 直接注册，`config check` 预检判定它们的实例级配置（上传上限、语言清单、CSP、TOTP 加密密钥）。`FlyAccountPlugin::seaorm` 同时承担 Session、Auth 与成员角色授权，审计 id 类型取 `audit.actor_id_type`；订单 Resource 要连上库才能构造，所以写在它的 `panels` 回调里，回调在 start 时拿到账户句柄与连接池，经 `LivecellRuntime` 句柄注册 Panel。`routes` 这类离线命令不执行 start，所以列出 `/account/*` 账户路由而不列出 Panel 页面。`auth.default_policy` 保持默认的要求登录，`/account` 下的账户路由由 `FlyAccountPlugin` 逐条登记为匿名路径，Panel 与新增路由（包括挂在 `/account` 下的）都要求登录。应用新增的 handler 里写 `ctx.require_role("admin").await?`，判的就是当前租户的成员角色。
 - `src/db/`：`Migrator` 与迁移锁，账户表在订单表之前。
 - `src/seed.rs`：`DemoSeeder`，写入种子租户、账户与成员关系；`FlyAccounts::require_admin()` 取得 `FlyAdmin`，它的方法直接返回带状态码的 `AppErr`，应用自己的账户命令照这个写法逐步 `?`。
 - `tests/commands/`：`migrate`（含 `migrate down`）、`db seed` 与 `fly` 命令的进程级用例，包括内存库上的拒绝、没有种子密码与没带 `--force` 时的 `db seed`。

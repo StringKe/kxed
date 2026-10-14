@@ -43,8 +43,8 @@ else
   jwt_key_file="$key_dir/jwt_secret"
   head -c 48 /dev/urandom | base64 | tr -d '\n' >"$jwt_key_file"
   KXED_AUTH_JWT_SECRET="$(cat "$jwt_key_file")"
-  KXED_SESSION_KEY_BASE64="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
-  export KXED_AUTH_JWT_SECRET KXED_SESSION_KEY_BASE64
+  KXED_APP_KEY="$(head -c 64 /dev/urandom | base64 | tr -d '\n')"
+  export KXED_AUTH_JWT_SECRET KXED_APP_KEY
 fi
 
 # shellcheck source=tests/deploy/docker-hub.sh
@@ -94,7 +94,7 @@ fi
 
 if [[ "$topology" == "full-stack" ]]; then
   compose exec --no-TTY --user 10001:10001 "$app_service" /bin/sh -s <<'SCRIPT'
-    for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/auth.toml; do
+    for file in /etc/kxed/environments/production/database.toml /etc/kxed/environments/production/tasks.toml /etc/kxed/environments/production/redis.toml /etc/kxed/environments/production/session.toml /etc/kxed/environments/production/auth.toml /etc/kxed/environments/production/app.toml; do
       test -r "$file"
     done
 SCRIPT

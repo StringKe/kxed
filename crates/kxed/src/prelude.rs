@@ -10,6 +10,8 @@ pub use crate::dispatch::DispatchError;
 pub use crate::error::SideEffectFailure;
 pub use crate::http::{delete, get, head, options, patch, post, put};
 pub use crate::net::{ChannelCtx, ChannelParams, CloseReason, Ws, WsFrame};
+#[cfg(feature = "auth")]
+pub use crate::plugins::auth::AppCtxAuth as _;
 #[cfg(feature = "authz")]
 pub use crate::plugins::authz::AppCtxAuthorization as _;
 #[cfg(feature = "cache")]

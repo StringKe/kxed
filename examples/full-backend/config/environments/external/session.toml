@@ -3,4 +3,4 @@ backend = "redis"
 [cookie]
 name = "__Host-kxed_full_backend"
 secure = true
-protection = { mode = "signed", key_base64 = "" }
+protection = { mode = "signed" }

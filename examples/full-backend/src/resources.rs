@@ -82,9 +82,30 @@ pub(super) fn config_loader() -> ConfigLoader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kxed::crypto::AppConfig;
     use kxed::plugins::redis::RedisConfig;
     use kxed::plugins::seaorm::DatabaseConfig;
     use kxed::plugins::session::{CookieProtection, SessionConfig};
+
+    /// session cookie 密钥只从 `app.key` 派生，配置里不能另带一把显式 key。
+    fn derives_the_cookie_key(session: &SessionConfig) -> bool {
+        matches!(
+            session.cookie.protection,
+            CookieProtection::Signed {
+                key_base64: None,
+                ..
+            }
+        )
+    }
+
+    fn has_app_key(repository: &kxed::config::ConfigRepository) -> bool {
+        repository
+            .config::<AppConfig>()
+            .unwrap()
+            .keys()
+            .next()
+            .is_some()
+    }
 
     #[test]
     fn local_configuration_is_self_contained_and_cookie_safe() {
@@ -96,30 +117,33 @@ mod tests {
         );
         let session = repository.config::<SessionConfig>().unwrap();
         assert!(!session.cookie.secure);
-        assert!(matches!(
-            session.cookie.protection,
-            CookieProtection::Signed { .. }
-        ));
+        assert!(derives_the_cookie_key(&session));
+        assert!(has_app_key(&repository));
     }
 
     #[test]
     fn external_configuration_fails_closed_without_secrets() {
         let external = repository("external").load().unwrap();
         assert!(external.config::<DatabaseConfig>().is_err());
-        assert!(external.config::<SessionConfig>().is_err());
+        assert!(derives_the_cookie_key(
+            &external.config::<SessionConfig>().unwrap()
+        ));
+        assert!(!has_app_key(&external));
     }
 
     #[test]
-    fn production_configuration_requires_an_injected_cookie_key() {
+    fn production_configuration_requires_an_injected_app_key() {
         let production = repository("production").load().unwrap();
-        assert!(production.config::<SessionConfig>().is_err());
+        assert!(!has_app_key(&production));
         let injected = repository("production")
-            .with_override("session.cookie.protection.key_base64", "c2Vzc2lvbi1rZXktaW5qZWN0ZWQtYnktdGhlLWRlcGxveW1lbnQtc2VjcmV0LW1hbmFnZXItNjQtYnl0ZXMhIQ==")
+            .with_override("app.key", "c2Vzc2lvbi1rZXktaW5qZWN0ZWQtYnktdGhlLWRlcGxveW1lbnQtc2VjcmV0LW1hbmFnZXItNjQtYnl0ZXMhIQ==")
             .unwrap()
             .load()
             .unwrap();
+        assert!(has_app_key(&injected));
         let session = injected.config::<SessionConfig>().unwrap();
         assert!(session.cookie.secure);
+        assert!(derives_the_cookie_key(&session));
         assert_eq!(session.cookie.name, "kxed_full_backend");
     }
 

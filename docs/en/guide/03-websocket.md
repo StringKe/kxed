@@ -315,6 +315,13 @@ App::new()
 - In a handler, read the member list with `ctx.topic_presence(topic, limit)?`; it reads the cluster-wide copy held by this process and sends no network request. Use `topic_members` when you only need the uids that joined a topic.
 - In your own `Ws` handler, track a member with `socket.join_with(&topic, &json!({ "name": name }))?` after `bind`.
 
+A handler reads members in one of two ways:
+
+| Call | Which members | Consistency and failures |
+| --- | --- | --- |
+| `ctx.topic_presence(topic, limit)?` | Members tracked through a presence channel or `join_with`, with their `info` | Reads this process's replica synchronously without a network request; remote changes are eventually consistent, and the members of a crashed process disappear only after the cluster decides it left |
+| `ctx.topic_members(topic, limit).await?` | Every connection that joined the topic with a bound uid, uids only | Asks every process on the spot; a process that does not answer within 2 seconds is listed in `unreachable`, and too many concurrent queries return 503 `presence_topic_members_busy`, which can be retried |
+
 With several processes, member changes are usually visible within milliseconds; members of a crashed process leave only after the cluster decides it is gone (a few seconds by default). See [member tracking in kxed-presence](../../../capabilities/presence/README.md#成员跟踪).
 
 ## Disconnecting a user

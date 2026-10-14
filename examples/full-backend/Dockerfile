@@ -38,7 +38,7 @@ COPY examples/full-backend/config /etc/kxed
 
 WORKDIR /var/lib/kxed
 
-# .dockerignore 排除了带演示密钥的 local overlay，未注入 auth.jwt.secret 或 session.cookie.protection.key_base64 时拒绝启动。
+# .dockerignore 排除了带演示密钥的 local overlay，未注入 auth.jwt.secret 或 app.key（session cookie 密钥由它派生）时拒绝启动。
 # glibc 各 arena 保留已释放块会让 RSS 远超框架预算，原因与取值见 deploy/README.md「内存分配器」。
 ENV MALLOC_ARENA_MAX=2 \
     KXED_ENV=production \

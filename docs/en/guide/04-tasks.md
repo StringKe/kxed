@@ -223,7 +223,7 @@ impl NormalTask for ImportOrders {
 }
 ```
 
-`failed` runs once after the Task settles as `Failed` or enters the dead letters, with the original Task value and the final failure; cancellation, an exceeded deadline and loss do not trigger it. To run B after A succeeds and alert when any step fails, chain them at the submit site:
+`failed` runs at least once after the Task settles as `Failed` or enters the dead letters, with the original Task value and the final failure; cancellation, an exceeded deadline and loss do not trigger it. When a process crashes halfway through the hook, the hook runs again, so external side effects such as alerts or rollbacks must be idempotent; deduplicate them with `ctx.delivery_key()`. A hook that fails itself is not retried and does not trigger another hook. To run B after A succeeds and alert when any step fails, chain them at the submit site:
 
 ```rust
 ctx.submit(ImportOrders { batch })

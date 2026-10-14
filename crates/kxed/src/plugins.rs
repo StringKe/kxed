@@ -5,13 +5,14 @@
 pub mod auth {
     pub use kxed_plugin_auth::{
         argon2, hash_recovery_code, install_crypto_provider, jsonwebtoken, recovery_codes,
-        verify_recovery_code, AnonymousPaths, AnonymousRule, AuthAudit, AuthCapability, AuthConfig,
-        AuthError, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics, AuthOutcome,
-        AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator, AuthSessions,
-        AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm, JwtConfig,
-        JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore, PasswordConfig,
-        PasswordVerifier, PasswordVerifyError, RevokeScope, SharedAuthStore, StatefulAuthConfig,
-        StoredAuthSession, TokenScope, TotpError, TotpSecret, UnavailableCause, TOTP_STEP_SECONDS,
+        verify_recovery_code, AnonymousPaths, AnonymousRule, AppCtxAuth, AuthAudit, AuthCapability,
+        AuthConfig, AuthError, AuthGuard, AuthGuardConfig, AuthGuards, AuthKind, AuthMetrics,
+        AuthOutcome, AuthPlugin, AuthPolicy, AuthPrincipal, AuthSessionInfo, AuthSessionValidator,
+        AuthSessions, AuthStore, GuardPathConfig, IdentityClaimConfig, IssuedToken, JwtAlgorithm,
+        JwtConfig, JwtKeyConfig, JwtKeyMaterial, LoginOptions, LoginPolicy, MemoryAuthStore,
+        PasswordConfig, PasswordVerifier, PasswordVerifyError, RevokeScope, SharedAuthStore,
+        StatefulAuthConfig, StoredAuthSession, TokenScope, TotpError, TotpSecret, UnavailableCause,
+        TOTP_STEP_SECONDS,
     };
     #[cfg(any(
         feature = "auth-sqlite",
@@ -291,5 +292,8 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::{
         down_serialized, migrate_serialized, MigrationLock, MigrationState, RollbackError,
         SeaOrmMigrations, SerializedMigration,
+    };
+    pub use kxed_plugin_seaorm::{
+        lock_version, transaction, NamedConnections, DATABASE_CONNECTION_UNKNOWN,
     };
 }

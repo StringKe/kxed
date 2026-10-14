@@ -6,8 +6,8 @@
 
 1. [起点](01-start.md)：一个 binary，一条 HTTP 路由
 2. [HTTP 路由](02-http.md)：handler、`#[derive(ConfigSection)]`、路由分组中间件、上下文的方法、`AppErr`、幂等键请求头、关系数据库的最短写法与自动化测试
-3. [WebSocket](03-websocket.md)：连接、topic 广播、推送、浏览器频道订阅、断开用户与连接存活
-4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、死信、优先级、队列与暂停、互斥键
+3. [WebSocket](03-websocket.md)：连接、topic 广播、推送、浏览器频道订阅、presence channel 成员表、断开用户与连接存活
+4. [后台任务](04-tasks.md)：`#[task]`、提交 builder 与 `output()`、重试、失败钩子、任务链 `.then` 与 `.catch`、唯一任务、批次进度、死信、优先级、队列与暂停、互斥键、限速与全局并发
 5. [Cron](05-cron.md)：周期计划、自定义指标、补跑与重叠、更换与取消
 6. [Resident](06-resident.md)：有状态房间、重建与调用错误
 7. [Event 订阅](07-events.md)：`emit`、三种 `#[on]` 订阅与 durable 去重
@@ -19,7 +19,7 @@
 13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权、加密签名与 webhook 验签
 14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与调用第三方 HTTP API
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS 与 gRPC
-16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验、按角色保护写操作、按租户隔离、演示数据与测试数据
+16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库、乐观锁、演示数据与测试数据
 17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
 18. [排查](troubleshooting.md)：按现象查原因
 
@@ -47,7 +47,10 @@
 | 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [HTTP 扩展的调用第三方 HTTP API](14-http-extras.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
 | 接收 Stripe、GitHub、Standard Webhooks 等第三方的 webhook 回调并验签 | [认证的接收 webhook](13-auth.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
 | 多个租户共用一张表，按登录身份的租户隔离读写 | [关系数据库的按租户隔离数据](16-database.md#按租户隔离数据) 与 [SeaORM plugin 的多租户作用域](../../plugins/seaorm/README.md#多租户作用域) |
+| 两个人同时编辑同一条记录时后提交的不覆盖先提交的，连第二个数据库，死锁与序列化冲突时自动重放整个事务 | [关系数据库的事务、第二个数据库与乐观锁](16-database.md#事务第二个数据库与乐观锁) |
 | 浏览器按 topic 自己订阅，服务端按规则放行 | [WebSocket 的频道与浏览器客户端](03-websocket.md#频道与浏览器客户端) |
+| 显示房间里有谁在线，进出时通知其他成员 | [WebSocket 的 presence channel](03-websocket.md#presence-channel) |
+| 不开端口写接口、WebSocket 与 Task 的测试，冻结或拨动时钟 | [HTTP 路由的自动化测试](02-http.md#自动化测试)（`TestApp`、`TestClock`）与 [testing README](../../crates/kxed/src/testing/README.md)；Livecell 与 Fly 页面的测试见 [Livecell 的组件测试驱动](../LIVECELL.md#组件测试驱动)（`LiveTest`） |
 | 给用户发站内信与在线通知，分清 push、broadcast 与 notify | [通知](17-notifications.md)，三者的区别见 [术语表的 push、broadcast 与 notify](../GLOSSARY.md#pushbroadcast-与-notify) |
 | 发布或迁移时让业务路由回 503，自己的浏览器照常访问 | [内建命令](09-commands.md#内建命令) 的 `down` 与 `up`，范围与多进程行为见 [维护模式](../../crates/kxed/src/protocol/http/maintenance/README.md) |
 | 把 5xx、panic、最终失败的 Task 送到告警或 Sentry | [排查](troubleshooting.md) 开头的错误上报一段，事件来源与投递见 [错误上报合同](../../crates/core/src/report/README.md) |

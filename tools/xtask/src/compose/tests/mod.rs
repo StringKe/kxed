@@ -23,7 +23,7 @@ pub(in crate::compose) fn hardened(image: &str) -> Value {
             "KXED__TASKS__STORAGE__URL": "sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
             "KXED__TASKS__SCHEDULING__ENABLED": "true",
             "KXED__AUTH__JWT__SECRET": "",
-            "KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64": "",
+            "KXED__APP__KEY": "",
             "KXED__SECURITY__TRUSTED_PROXY__POLICY": "peer"
         },
         "healthcheck": {
@@ -54,33 +54,23 @@ fn rejects_an_application_without_the_jwt_signing_key() {
 }
 
 #[test]
-fn rejects_an_application_without_an_injected_cookie_key() {
+fn rejects_an_application_without_an_injected_app_key() {
     let mut app = hardened("application:test");
     app["environment"]
         .as_object_mut()
         .unwrap()
-        .remove("KXED__SESSION__COOKIE__PROTECTION__KEY_BASE64");
+        .remove("KXED__APP__KEY");
     let model = json!({"services": {"app": app}});
     let error = validate_model("n1", &model, "application:test").unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("session.cookie.protection.key_base64"),
-        "{error}"
-    );
+    assert!(error.to_string().contains("app.key"), "{error}");
 
     let mut model = split_model();
     model["services"]["background"]["secrets"]
         .as_array_mut()
         .unwrap()
-        .retain(|secret| secret["source"] != "session_config");
+        .retain(|secret| secret["source"] != "app_config");
     let error = validate_model("split", &model, "application:test").unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("session.cookie.protection.key_base64"),
-        "{error}"
-    );
+    assert!(error.to_string().contains("app.key"), "{error}");
 }
 
 /// N=1 拓扑没有第二个进程，进程内语义不需要声明，不能被这条判据误伤。

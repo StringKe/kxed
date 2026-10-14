@@ -6,8 +6,8 @@ The guide is split into pages by topic; each page is a standalone project that g
 
 1. [Starting point](01-start.md): one binary, one HTTP route
 2. [HTTP routes](02-http.md): handlers, `#[derive(ConfigSection)]`, route group middleware, context methods, `AppErr`, the Idempotency-Key header, the shortest relational database version and automated tests
-3. [WebSocket](03-websocket.md): connections, topic broadcast, push, browser channel subscriptions, disconnecting a user and connection liveness
-4. [Background tasks](04-tasks.md): `#[task]`, the submit builder and `output()`, retries, dead letters, priorities, queues and pausing them, exclusive keys
+3. [WebSocket](03-websocket.md): connections, topic broadcast, push, browser channel subscriptions, presence channel member lists, disconnecting a user and connection liveness
+4. [Background tasks](04-tasks.md): `#[task]`, the submit builder and `output()`, retries, failed hooks, chains with `.then` and `.catch`, unique Tasks, batch progress, dead letters, priorities, queues and pausing them, exclusive keys, rate limits and global concurrency
 5. [Cron](05-cron.md): periodic schedules, custom metrics, catch-up and overlap, changing and cancelling
 6. [Resident](06-resident.md): stateful rooms, rebuild and call errors
 7. [Event subscriptions](07-events.md): `emit`, the three kinds of `#[on]` and durable deduplication
@@ -19,7 +19,7 @@ The guide is split into pages by topic; each page is a standalone project that g
 13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization, encryption and signing, webhook verification
 14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and calling third-party HTTP APIs
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS and gRPC
-16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation, role-protected writes, tenant isolation, demo data and test data
+16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation, role-protected writes, tenant isolation, transactions replayed on conflict, a second database, optimistic locking, demo data and test data
 17. [Notifications](17-notifications.md): an inbox written in the business transaction, online push, read state and dead-letter replay
 18. [Troubleshooting](troubleshooting.md): from symptom to cause
 
@@ -47,7 +47,10 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Call a third-party HTTP API, retry by the upstream outcome and replace the upstream in tests | [Calling third-party HTTP APIs in HTTP extras](14-http-extras.md#calling-third-party-http-apis); failure classes and `HttpFake` are in the [http-client README](../../../plugins/http-client/README.md); the runnable version is `GET /rates/usd` in full-backend |
 | Receive and verify webhook callbacks from third parties such as Stripe, GitHub or Standard Webhooks senders | [Receiving webhooks in Authentication](13-auth.md#receiving-webhooks); the signature format and time window are in [加密与签名 in SPEC](../../SPEC.md#加密与签名) |
 | Several tenants share one table and reads and writes are isolated by the tenant of the logged-in identity | [Isolating data by tenant in Relational database](16-database.md#isolating-data-by-tenant) and [多租户作用域 in the SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域) |
+| Keep a later submit from overwriting an earlier edit of the same record, connect a second database, or replay a whole transaction automatically on deadlocks and serialization conflicts | [Transactions, a second database and optimistic locking in Relational database](16-database.md#transactions-a-second-database-and-optimistic-locking) |
 | Browsers subscribe to topics themselves and the server admits them by rule | [Channels and the browser client in WebSocket](03-websocket.md#channels-and-the-browser-client) |
+| Show who is online in a room and tell the other members when someone joins or leaves | [presence channel in WebSocket](03-websocket.md#presence-channel) |
+| Test routes, WebSocket and Tasks without opening a port, and freeze or move the clock | [Automated tests in HTTP routes](02-http.md#automated-tests) (`TestApp`, `TestClock`) and the [testing README](../../../crates/kxed/src/testing/README.md); tests of Livecell and Fly pages are in [组件测试驱动 in Livecell](../../LIVECELL.md#组件测试驱动) (`LiveTest`) |
 | Send inbox messages and online notifications, and tell push, broadcast and notify apart | [Notifications](17-notifications.md); the difference between the three is in [push、broadcast 与 notify in the glossary](../../GLOSSARY.md#pushbroadcast-与-notify) |
 | Answer 503 on business routes during a release or migration while your own browser still gets through | `down` and `up` in [Built-in commands](09-commands.md#built-in-commands); scope and multi-process behaviour are in [maintenance mode](../../../crates/kxed/src/protocol/http/maintenance/README.md) |
 | Send 5xx responses, panics and finally failed Tasks to alerting or Sentry | The error reporting paragraph at the top of [Troubleshooting](troubleshooting.md); event sources and delivery are in the [error reporting contract](../../../crates/core/src/report/README.md) |
