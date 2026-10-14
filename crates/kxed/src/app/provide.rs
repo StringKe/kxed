@@ -1,7 +1,7 @@
 use super::builder::{set_once, StateProvider};
 use super::App;
 use crate::plugin::{PluginError, PluginManager};
-use kxed_core::crypto::{Webhook, WebhookSource};
+use kxed_core::crypto::{Webhook, WebhookSource, WebhookSources, WebhooksConfig};
 use kxed_core::{ConfigLoader, ConfigRepository, ConfigSection};
 use std::any::{type_name, TypeId};
 use std::panic::Location;
@@ -95,9 +95,11 @@ impl App {
 
     /// 登记 webhook 来源 `S`：预检与 `start` 各按 `S::SCHEME` 检查一次 `webhooks.<name>` 的密钥，
     /// 第三方格式缺 `secret` 或解不开、`kxed` 格式既没有 `secret` 也没有 `app.key` 时两边报同一条错误，不等第一条回调才 500。
+    /// 没登记的来源仍可在 handler 里使用，第一次用到时每进程 warn 一次。
     #[track_caller]
     pub fn webhook<S: WebhookSource>(mut self) -> Self {
         let caller = Location::caller();
+        self.webhook_sources.push(S::NAME);
         self.configured.push(Box::new(move |config| {
             Webhook::configured::<S>(config).map_err(|error| {
                 format!(
@@ -114,6 +116,22 @@ impl App {
 
     pub(super) fn loader(&self) -> ConfigLoader {
         self.config_loader.clone().unwrap_or_default()
+    }
+
+    /// 已登记来源之外的 `webhooks.<name>` 多半是来源名拼错；没登记的来源也能在请求时使用，所以只告警。
+    pub(super) fn warn_unregistered_webhooks(&self, config: &ConfigRepository) {
+        let Ok(webhooks) = config.config::<WebhooksConfig>() else {
+            return;
+        };
+        for name in webhooks.names() {
+            if !self.webhook_sources.iter().any(|source| *source == name) {
+                tracing::warn!(
+                    target: "kxed::config",
+                    source = name,
+                    "webhooks.{name} is not a source registered with App::webhook; check the name against WebhookSource::NAME, or register the source so config check verifies its secret"
+                );
+            }
+        }
     }
 
     /// 预检只要错误，构造出的值随即丢弃。
@@ -164,12 +182,13 @@ fn provided_type<T: 'static>() -> ProvidedType {
 }
 
 /// 与 `start` 里 `provide_framework_state` 注入的、应用能写出类型的 state 保持一致。
-fn framework_states() -> [ProvidedType; 6] {
+fn framework_states() -> [ProvidedType; 7] {
     [
         provided_type::<ConfigRepository>(),
         provided_type::<kxed_core::WsRoutes>(),
         provided_type::<kxed_core::command::StatSections>(),
         provided_type::<kxed_core::HttpDrainSignal>(),
+        provided_type::<WebhookSources>(),
         provided_type::<kxed_core::HttpBodyLimit>(),
         provided_type::<kxed_core::ProcessTopology>(),
     ]

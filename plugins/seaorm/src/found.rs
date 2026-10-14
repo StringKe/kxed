@@ -14,13 +14,13 @@ type BindingQuery<E> = fn(&AppCtx, Key<E>) -> Result<Select<E>, AppErr>;
 
 /// 允许经 [`Found`] 按主键绑定的实体。普通实体写 `impl RouteBinding for Entity {}` 开启；`#[tenant]` 与 `#[audit]` 实体由宏实现，
 /// 手写会冲突、编译不过：租户实体只取当前租户的行，审计实体排除软删除行，要取到软删除行改用 [`FoundWithTrashed`]。
-/// 绑定不做授权，也不按父资源约束：`/teams/{team}/notes/{note}` 要在 [`RouteBinding::binding_query`] 加父键条件，或取到后 `ctx.authorize`。
+/// 绑定不做授权，也不按父资源约束：`/teams/{team}/notes/{note}` 在 handler 里核对父键，不符返回 `AppErr::not_found()`，或取到后 `ctx.authorize`。
 pub trait RouteBinding: EntityTrait {
-    /// 主键所在的路径参数名。只有一个参数的路由不必声明；多个参数而没有声明时 500 `invalid_path`，不猜取哪一个。
+    /// 主键所在的路径参数名。路由里有这个参数就取它；否则路由只有一个参数时取唯一参数，多个参数时 500 `invalid_path`，不猜取哪一个。
     /// 宏实现的实体写 `#[tenant(param = "note")]` 或 `#[audit(param = "note")]`。
     const PARAM: Option<&'static str> = None;
 
-    /// [`Found`] 的查询。
+    /// [`Found`] 的查询。只拿到 ctx 与主键，用于按当前用户或租户收窄，拿不到其他路径参数。
     fn binding_query(ctx: &AppCtx, id: Key<Self>) -> Result<Select<Self>, AppErr> {
         Self::binding_query_with_trashed(ctx, id)
     }
@@ -103,28 +103,31 @@ where
     let params = RawPathParams::from_request_parts(parts, state)
         .await
         .map_err(|rejection| path_error(rejection.status(), rejection.body_text()))?;
-    let raw = match E::PARAM {
-        Some(name) => params
+    let named = E::PARAM.and_then(|name| {
+        params
             .iter()
             .find(|(key, _)| *key == name)
             .map(|(_, value)| value)
-            .ok_or_else(|| {
-                route_error(format!(
-                    "RouteBinding::PARAM of {} names `{name}`, which is not a parameter of this route",
-                    type_name::<E>()
-                ))
-            })?,
+    });
+    let raw = match named {
+        Some(value) => value,
         None => {
             let mut values = params.iter().map(|(_, value)| value);
-            match (values.next(), values.next()) {
-                (Some(value), None) => value,
-                (None, _) => {
+            match (values.next(), values.next(), E::PARAM) {
+                (Some(value), None, _) => value,
+                (None, _, _) => {
                     return Err(route_error(format!(
                         "{} is bound on a route without path parameters",
                         type_name::<E>()
                     )))
                 }
-                (Some(_), Some(_)) => {
+                (Some(_), Some(_), Some(name)) => {
+                    return Err(route_error(format!(
+                        "RouteBinding::PARAM of {} names `{name}`, which is not a parameter of this route",
+                        type_name::<E>()
+                    )))
+                }
+                (Some(_), Some(_), None) => {
                     return Err(route_error(format!(
                         "{} is bound on a route with several path parameters; name one with `const PARAM` on its RouteBinding, or `param = \"..\"` on #[tenant] or #[audit]",
                         type_name::<E>()

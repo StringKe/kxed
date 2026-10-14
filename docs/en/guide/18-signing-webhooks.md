@@ -77,7 +77,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`.webhook::<Billing>()` registers the source with the config check: when `webhooks.billing` misses its secret or the secret cannot be decoded, `config check` and startup fail at once instead of waiting for the first callback. Signed URLs and encryption use the application key `app.key`; the first verification command generates it.
+`.webhook::<Billing>()` registers the source with the config check. `Billing` here uses the default `kxed` scheme, whose key is derived from `app.key` when no `secret` is written, so `config check` and startup fail only when both are missing; a third-party scheme fails them when `secret` is missing or cannot be decoded, instead of waiting for the first callback. The check also warns about source names under `webhooks` that no registered source uses, which are usually typos. Signed URLs and encryption use the application key `app.key`; the first verification command generates it.
 
 ## Verification
 
@@ -167,7 +167,7 @@ Callbacks from third parties such as payment providers or code hosts must first 
 | Standard Webhooks (Svix, Clerk, Resend and others) | `StandardWebhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature`, also the `svix-` prefix | base64 starting with `whsec_` |
 | Another service you write, or a kxed application | `Kxed` (default) | `Kxed-Signature`, `Kxed-Timestamp` | a random string both sides agree on |
 
-When the sender is Stripe, add `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` to `impl WebhookSource for Billing`; `WebhookScheme` is in the prelude too. The format is declared only here, and the configuration only holds secrets. Every format other than `kxed` requires `secret`: with `.webhook::<Billing>()` registered, a missing or undecodable secret fails `config check` and startup; without the registration, requests return 500 `webhook_secret_invalid` only when they arrive.
+When the sender is Stripe, add `const SCHEME: WebhookScheme = WebhookScheme::Stripe;` to `impl WebhookSource for Billing`; `WebhookScheme` is in the prelude too. The format is declared only here, and the configuration only holds secrets. Every format other than `kxed` requires `secret`: with `.webhook::<Billing>()` registered, a missing or undecodable secret fails `config check` and startup; without the registration, requests return 500 `webhook_secret_invalid` only when they arrive, and the first use of the source logs a warn asking for `.webhook::<Billing>()`.
 
 When the sender rotates its secret, write the new value into `secret` and move the old one into `webhooks.<name>.previous_secrets`, so callbacks signed by either verify during the transition. The signature covers the raw body, and `json()` decodes only after it verifies. A mismatched signature, a missing header, or a timestamp more than 5 minutes away from the local clock returns 403 `invalid_signature`. GitHub signatures carry no timestamp and have no time window.
 

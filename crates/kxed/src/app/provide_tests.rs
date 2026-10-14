@@ -78,7 +78,7 @@ async fn provide_with_runs_in_the_check_and_in_start() {
 /// 同一类型提供两次、或与框架自带的 state 同类型时，预检报出 `start` 注入时的同一条错误。
 #[tokio::test]
 async fn duplicate_state_types_fail_the_check_like_start() {
-    let cases: [(fn() -> App, String); 2] = [
+    let cases: [(fn() -> App, String); 3] = [
         (
             || {
                 App::new()
@@ -100,6 +100,17 @@ async fn duplicate_state_types_fail_the_check_like_start() {
             format!(
                 "plugin state {} is provided by both kxed and assembly",
                 std::any::type_name::<kxed_core::HttpDrainSignal>()
+            ),
+        ),
+        (
+            || {
+                App::new()
+                    .config(runtime_with(&[]))
+                    .provide(kxed_core::crypto::WebhookSources::default())
+            },
+            format!(
+                "plugin state {} is provided by both kxed and assembly",
+                std::any::type_name::<kxed_core::crypto::WebhookSources>()
             ),
         ),
     ];
@@ -219,4 +230,29 @@ async fn webhook_sources_are_checked_by_their_scheme_in_the_check_and_in_start()
     start_outcome(app(&valid))
         .await
         .expect("configured sources start");
+}
+
+/// 已登记来源之外的 `webhooks.<name>` 段（来源名拼错）在预检里告警而不失败，登记过的来源不告警。
+#[tokio::test]
+async fn config_check_warns_about_webhook_sections_no_registered_source_reads() {
+    let (capture, events) = crate::protocol::test_support::Capture::new();
+    let report = tracing::subscriber::with_default(capture, || {
+        kxed_core::testing::pin_callsite_interest();
+        App::new()
+            .config(runtime_with(&[
+                ("webhooks.peer.secret", json!("peer secret")),
+                ("webhooks.peeer.secret", json!("typo secret")),
+            ]))
+            .webhook::<Peer>()
+            .check_config()
+    });
+    assert!(report.is_ok(), "{report}");
+    let events = events.lock();
+    let warned: Vec<_> = events
+        .iter()
+        .filter(|event| event.level == tracing::Level::WARN)
+        .filter_map(|event| event.fields.get("source"))
+        .collect();
+    assert_eq!(warned, ["peeer"], "{events:?}");
+    assert!(!format!("{events:?}").contains("typo secret"), "{events:?}");
 }

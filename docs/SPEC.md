@@ -351,7 +351,7 @@ prelude 只放写 handler、Task、Resident 与监听服务时常用的名字：
 | `provide(value)` | 不写 Plugin 注入业务 state，handler 与 plugin 按类型读到同一个实例；同一类型提供两次或与框架 state 同类型时预检与 `start` 报同一条 `plugin state .. is provided by both ..` |
 | `provide_with(\|config\| ..)` | 与 `provide` 相同，值由已加载的 `ConfigRepository` 构造；闭包同步执行、不做 I/O，预检同样执行它并报出同一条错误 |
 | `config_rule(\|config\| ..)` | 应用级配置判定，返回 `kxed::Result<()>`；闭包同步执行、不做 I/O，预检与 `start` 各执行一次，失败时报同一条带调用位置的错误 |
-| `webhook::<S>()` | 登记 webhook 来源 `S`：预检与 `start` 各按 `S::SCHEME` 检查一次 `webhooks.<name>`（`<name>` 是 `S::NAME`）的密钥，缺失、解不开或 `kxed` 格式没有 `app.key` 时报同一条带调用位置的错误 |
+| `webhook::<S>()` | 登记 webhook 来源 `S`：预检与 `start` 各按 `S::SCHEME` 检查一次 `webhooks.<name>`（`<name>` 是 `S::NAME`）的密钥，缺失、解不开或 `kxed` 格式没有 `app.key` 时报同一条带调用位置的错误；没登记的来源照常可用，首次用到时写一条 warn，见 [加密与签名](#加密与签名) |
 | `uses_config::<S>()` | 声明应用自己使用某个 plugin 认领的 section（例如在 `plugins_with` 闭包里用 `DatabaseConfig` 自己连库、不注册 `SeaOrmPlugin`）；预检与 `start` 各读取校验一次，缺键时报同一条带调用位置的错误，这段配置算应用自用 |
 | `plugins_with(\|config\| async { .. })` | service 要拿着连接与配置才能构造的 plugin；预检与离线命令不执行闭包，按返回的元组类型认领 section 与判定 `check_type_config`；服务进程与启动档命令都执行它，闭包里只连库与构造，不迁移、不写数据 |
 | `version` | 写入 `kxed_build_info{app_version}` 与就绪日志 `kxed ready` |
@@ -763,7 +763,7 @@ prelude 与 `kxed::http::extract` 的 `Json<T>`、`Form<T>`、`Query<T>`、`Path
 | 表单无法反序列化为 `T` | 400 | `invalid_form` |
 | 查询串无法反序列化为 `T` | 400 | `invalid_query` |
 | 路径参数无法反序列化为 `T`，或 `Found<E>` 的参数不能解析成主键类型 | 400 | `invalid_path` |
-| 路由模板与 `Path<T>` 的参数个数不符，`T` 不是可按路径解析的类型，或 `Found<E>` 在多参数路由上没有用 `RouteBinding::PARAM` 指明参数、指明的参数不在模板里 | 500，响应体与其余 500 一样固定为 `internal error`，axum 原文只写 error 日志 | `invalid_path` |
+| 路由模板与 `Path<T>` 的参数个数不符，`T` 不是可按路径解析的类型，或 `Found<E>` 在多参数路由上没有用 `RouteBinding::PARAM` 指明参数、指明的参数不在其中（单参数路由取唯一参数） | 500，响应体与其余 500 一样固定为 `internal error`，axum 原文只写 error 日志 | `invalid_path` |
 | `Multipart`（feature `multipart`）缺 boundary、`Content-Type` 不是 `multipart/form-data`，或 `next_field`、`chunk` 读到格式错误（`MultipartError` 经 `?`） | 400 | `invalid_multipart` |
 | 读请求体失败：超过请求体上限（含 `MultipartError` 经 `?`） | 413 | `invalid_body` |
 | 读请求体的其他失败，如客户端中途断连（含 `MultipartError` 经 `?`） | 400 | `invalid_body` |
@@ -941,6 +941,7 @@ HTTP/2（feature `http2`）由 `server.http.h2.enabled` 打开，只作用于公
 - 去重：`replay_key()` 是 `webhook:<NAME>:` 加 SHA-256 十六进制，`standard_webhooks` 摘要已签的 `webhook-id`，其余格式摘要 MAC 输入（签名前缀与 body），未签名的头不参与；`replay_window()` 是它要保留的时长，带时间戳的格式 600 秒，`github` 为 `UNTIMED_REPLAY_RETENTION`（72 小时）。kxed-plugin-cache 的 `Cache::once(&hook, future)` 首次见到时运行 `future`，成功返回 `Ok(Some(..))` 并保留键；重放返回 `Ok(None)`，处理中到达的同一份投递也按重放返回。`standard_webhooks` 与 `github` 的重投与首次投递是同一个键，`kxed` 与 `stripe` 重投时带新时间戳，键随之变化。N>1 要用 Redis 后端的 cache 才是全集群去重；Redis 主节点故障切换期间写入的键可能丢失，业务仍按事件 id 幂等。
 - 处理中标记：`Cache::once` 先写 `WEBHOOK_PROCESSING_TTL`（60 秒）的处理中标记再运行 `future`，成功后把键改为保留 `replay_window()`。`future` 返回 `Err`、panic 或请求被取消时撤销标记，对方原样重投会再处理；进程在处理途中崩溃时标记留到 `WEBHOOK_PROCESSING_TTL` 结束，这段时间内的重投按重放返回，之后再处理。处理超过 `WEBHOOK_PROCESSING_TTL` 时，之后到达的重投会再处理一次。
 - 密钥：`webhooks.<name>.secret` 签发，它与 `previous_secrets` 都用来验证。`kxed` 以外的格式必须写 `secret`，`standard_webhooks` 的密钥必须能解码：`App::webhook::<S>()` 登记过的来源在 `config check` 与启动时按 `S::SCHEME` 检查，缺 `secret`、解不开或 `kxed` 格式两种密钥都没有时报同一条以 `App::webhook at <位置> failed: webhooks.<name> uses scheme` 开头的错误；没登记的来源到请求时才返回 500 `webhook_secret_invalid` 或 `app_key_missing`，错误都不含密钥原文。`kxed` 格式没写时从 `app.key` 按用途 `webhook <name>` 派生，`app.previous_keys` 的派生结果也接受；派生只用于同一应用的进程之间，跨应用配显式 `secret`，不共用 `app.key`。
+- 登记：`start` 把 `App::webhook::<S>()` 登记的来源名作为框架 state `WebhookSources` 注入。`VerifiedWebhook<S>` 或 `ctx.webhook::<S>()` 用到没登记的来源时照常工作，每个来源每进程写一条 target 为 `kxed::webhook` 的 warn，提示补上 `.webhook::<S>()`；没有这份 state 的上下文（`PluginHarness`）不提示。`config check` 对 `webhooks` 下没有对应登记来源的名字写一条 target 为 `kxed::config` 的 warn，多半是来源名拼错，不让预检失败。
 - 取用：验过之后用 `body()`、`into_body()` 或 `json::<T>()` 取内容，`json` 解码失败是 400 `invalid_json`。`ctx.webhook::<S>()?` 返回同一份 `Webhook`，`sign(body)` 按本格式为出站请求生成签名头（`standard_webhooks` 另生成随机 `webhook-id`），`verify(headers, body)` 与 extractor 是同一个校验；`Webhook::new(scheme, secret)` 在测试里模拟对方投递，密钥为空或解不开时返回 `InvalidWebhookSecret`，`?` 把它转成 500 `webhook_secret_invalid`；`Webhook::configured::<S>(&config)` 按已加载的配置建句柄，失败是 `WebhookConfigError`（`Config`、`Secret`、`AppKeyMissing`），`?` 转成 500 与同一组 code。`WebhookScheme` 是 `#[non_exhaustive]`，与 `VerifiedWebhook`、`WebhookSource` 一起在 prelude 里。
 
 | 来源 | HTTP 状态 | code |

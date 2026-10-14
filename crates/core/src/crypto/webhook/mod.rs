@@ -3,8 +3,11 @@
 
 mod config;
 mod extract;
+mod registry;
 mod scheme;
 
+#[cfg(test)]
+mod registry_tests;
 #[cfg(test)]
 mod replay_tests;
 #[cfg(test)]
@@ -14,6 +17,7 @@ mod tests;
 
 pub use config::WebhooksConfig;
 pub use extract::VerifiedWebhook;
+pub use registry::WebhookSources;
 pub use scheme::WebhookScheme;
 
 use super::signer::{unix_now, SignatureError};
@@ -209,6 +213,7 @@ impl Webhook {
 }
 
 pub(super) fn resolve<S: WebhookSource>(ctx: &AppCtx) -> Result<Webhook, AppErr> {
+    registry::warn_unregistered::<S>(ctx);
     let webhooks = ctx.config::<WebhooksConfig>().map_err(AppErr::internal)?;
     Ok(from_config::<S>(&webhooks, || ctx.config::<AppConfig>())?)
 }

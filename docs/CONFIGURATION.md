@@ -105,6 +105,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。Cron 表达式解析、计划名长度与同一 Task 类型下的重名在登记时判定，属于预检范围。
 - Task 存储连不上、存储文件或目录对运行用户不可写：预检不打开存储，由 `start` 判定。
 - `server.addr_file` 指向的路径能否写入：全部 plugin ready 之后才写，写不进去时启动失败并回滚，预检不尝试写。
+- 下面两项 `start` 也不判定，到第一个请求才 500：没经 `App::webhook::<S>()` 登记的 webhook 来源缺密钥（首次用到时写一条 warn，登记后预检与启动都检查），以及 `Found<E>` 用在多参数路由上而 `RouteBinding::PARAM` 没指明其中的参数（extractor 类型对路由表不可见，见 [路由模型绑定](../plugins/seaorm/README.md#路由模型绑定)）。
 
 ### plugin 配置错误
 
@@ -162,7 +163,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 
 只做判定、不产生 state 的应用规则用 `App::config_rule(|config| { .. Ok(()) })`，例如拒绝 local 环境的演示密钥绑到回环之外：闭包同样同步执行、预检与 start 各执行一次，报错带 `App::config_rule` 的调用位置；它与运行预检的 `App::check_config()` 不是一回事。
 
-入站 webhook 的来源用 `App::webhook::<S>()` 登记：预检与 start 各按 `S::SCHEME` 检查一次 `webhooks.<name>`（`<name>` 是 `S::NAME`）的密钥，报错带 `App::webhook` 的调用位置，见 [签名与 webhook 教程](guide/18-signing-webhooks.md#接收-webhook)。
+入站 webhook 的来源用 `App::webhook::<S>()` 登记：预检与 start 各按 `S::SCHEME` 检查一次 `webhooks.<name>`（`<name>` 是 `S::NAME`）的密钥，报错带 `App::webhook` 的调用位置，见 [签名与 webhook 教程](guide/18-signing-webhooks.md#接收-webhook)。没登记的来源在请求时第一次用到才写一条 warn；`webhooks` 下没有登记来源的名字在预检里告警，不让预检失败。
 
 应用在 `plugins_with` 闭包里自己使用某个 plugin 认领的 section（例如自己用 `DatabaseConfig` 连库、不注册 `SeaOrmPlugin`）时写 `App::uses_config::<DatabaseConfig>()`：预检不执行那个闭包，这一行让预检与 start 各读取校验一次，这段配置算应用自用。
 

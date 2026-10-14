@@ -77,7 +77,7 @@ async fn main() -> kxed::Result<()> {
 }
 ```
 
-`.webhook::<Billing>()` 把来源登记进预检：`webhooks.billing` 缺密钥或解不开时，`config check` 与启动直接失败，不用等第一条回调。签名 URL 与加密用应用密钥 `app.key`，验证的第一条命令生成它。
+`.webhook::<Billing>()` 把来源登记进预检。本篇的 `Billing` 用缺省的 `kxed` 格式，没写 `secret` 时由 `app.key` 派生，两者都没有时 `config check` 与启动直接失败；第三方格式缺 `secret` 或解不开时同样失败，不用等第一条回调。预检还对 `webhooks` 下没登记的来源名告警，多半是名字拼错。签名 URL 与加密用应用密钥 `app.key`，验证的第一条命令生成它。
 
 ## 验证
 
@@ -167,7 +167,7 @@ router.route("/unsubscribe", get(|| async { "unsubscribed" }).layer(require_sign
 | Standard Webhooks（Svix、Clerk、Resend 等） | `StandardWebhooks` | `webhook-id`、`webhook-timestamp`、`webhook-signature`，也认 `svix-` 前缀 | `whsec_` 开头的 base64 |
 | 另一个自己写的服务或 kxed 应用 | `Kxed`（缺省） | `Kxed-Signature`、`Kxed-Timestamp` | 双方约定的随机串 |
 
-对方是 Stripe 时，在 `impl WebhookSource for Billing` 里加一行 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;`，`WebhookScheme` 也在 prelude 里。格式只在这里声明，配置只给密钥。`kxed` 以外的格式必须配置 `secret`：登记过 `.webhook::<Billing>()` 时，缺了或解不开会让 `config check` 与启动失败；没登记时要到请求才返回 500 `webhook_secret_invalid`。
+对方是 Stripe 时，在 `impl WebhookSource for Billing` 里加一行 `const SCHEME: WebhookScheme = WebhookScheme::Stripe;`，`WebhookScheme` 也在 prelude 里。格式只在这里声明，配置只给密钥。`kxed` 以外的格式必须配置 `secret`：登记过 `.webhook::<Billing>()` 时，缺了或解不开会让 `config check` 与启动失败；没登记时要到请求才返回 500 `webhook_secret_invalid`，首次用到时写一条 warn 提示登记。
 
 对方轮换密钥时，新值写进 `secret`，旧值放进 `webhooks.<name>.previous_secrets`，过渡期内两把签的回调都能验过。签名按原始 body 计算，验过之后 `json()` 才解码。签名不符、缺头或时间戳与本机相差超过 5 分钟都返回 403 `invalid_signature`。GitHub 的签名不带时间戳，没有时间窗。
 

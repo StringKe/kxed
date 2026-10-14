@@ -2,7 +2,7 @@
 
 kxed 文档里反复出现的术语在这里各给一句定义和主文档位置。定义只说明是什么，行为细节以主文档为准。
 
-`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme` 与 `tenant` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
+`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个含义，文末的[多义词](#多义词)逐条分开，并说明 `push`、`broadcast` 与 `notify` 怎么选。术语按读者分三节：写业务代码的人读第一节；部署和值班的人再读第二节；第三节是框架内部机制，排查 Fabric 与放置问题或改框架时才需要。第一节又分两部分：只写 HTTP、WebSocket、Task、Event 与 Resident 的后端读「后端能力」，用 Livecell、SDUI 或 Fly 写页面时再读「Livecell、SDUI 与 Fly」。每张表里英文术语按字母序在前，中文术语按拼音序在后。
 
 第一次用 kxed、跟着 [上手教程](guide/README.md) 写单进程应用时，先读这 9 条就够：facade、Reject、CallFailure、[失败分类](#失败分类)（NotExecuted、Indeterminate、Settled）、Resident、topic、Uid、name（跨进程名字）、持久模式。其余条目在用到对应能力或排查时再查；跑多进程前再读第二节的 seeds、expected_nodes、quorum、degraded、readiness、takeover settled 与进程内承认。
 
@@ -39,7 +39,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | failed（失败钩子）、then、catch | `impl NormalTask` 里的 `async fn failed(self, ctx, failure)`：Task 结算为 `Failed` 或进入死信后至少运行一次，对应 Laravel Job 的 `failed()`；提交处 `.then(next)` 在成功后提交下一条，`.catch(fallback)` 接住链上任一条的失败，对应 `Bus::chain(..)->catch(..)`。后继与前一条的终态同一次写入落库，都需要持久 Task 存储 | [后台任务的失败钩子与任务链](guide/04-tasks.md#失败钩子与任务链) |
 | fence | Resident 每次激活发放的 64 位单调 token，业务用它对外部存储做条件写，挡住前任 owner 的迟到写入 | [RESIDENT 第 3.2 节](RESIDENT.md#32-fence-的单调性) |
 | FormPart、FilePart | `Multipart` extractor（`multipart` feature）逐个读出的表单 part：带 `filename` 的是 `FormPart::File(FilePart)`，按块读或经 `FilePartStore::store` 写进对象存储；其余是 `FormPart::Text`。大小、个数与类型由 `FileRule` 约束 | [multipart README](../crates/core/src/handler/multipart/README.md) |
-| Found、FoundWithTrashed、RouteBinding | 路由模型绑定，对应 Laravel 的隐式路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行，查不到 404 `not_found`。实体实现 `RouteBinding` 才能绑定：普通实体写 `impl RouteBinding for Entity {}`，`#[kxed::tenant]` 实体只取当前租户的行，`#[kxed::audit]` 实体排除软删除行，这两种由宏实现；要取软删除行写 `FoundWithTrashed<E>`。多参数路由用 `RouteBinding::PARAM` 或宏参数 `param = ".."` 指明取哪个参数，没指明时 500 `invalid_path`。绑定不做授权，也不按父资源约束 | [关系数据库教程](guide/16-database.md#实体与迁移)，规则见 [SeaORM plugin 的路由模型绑定](../plugins/seaorm/README.md#路由模型绑定) |
+| Found、FoundWithTrashed、RouteBinding | 路由模型绑定，对应 Laravel 的隐式路由模型绑定：handler 参数写 `Found(note): Found<note::Entity>`，按路径参数作主键取一行，查不到 404 `not_found`。实体实现 `RouteBinding` 才能绑定：普通实体写 `impl RouteBinding for Entity {}`，`#[kxed::tenant]` 实体只取当前租户的行，`#[kxed::audit]` 实体排除软删除行，这两种由宏实现；要取软删除行写 `FoundWithTrashed<E>`。多参数路由用 `RouteBinding::PARAM` 或宏参数 `param = ".."` 指明取哪个参数，没指明或不在其中时 500 `invalid_path`，单参数路由取唯一参数。绑定不做授权，也不按父资源约束 | [关系数据库教程](guide/16-database.md#实体与迁移)，规则见 [SeaORM plugin 的路由模型绑定](../plugins/seaorm/README.md#路由模型绑定) |
 | global_concurrency、rate、TaskRate | `#[task(rate = "60/1m", global_concurrency = 2)]`：共用 Task 存储的全部进程合计每个窗口至多开始 60 条、同时至多 2 条在执行，超限的留在队列里、不计重试；`rate` 的取值类型是 `TaskRate`。与本进程的 `tasks.concurrency`、队列并发同时生效，取最紧的一个，需要持久 Task 存储。对应 Laravel 的 `RateLimited` 与 `Redis::funnel` | [后台任务的去重与并发限制](guide/04-tasks.md#去重与并发限制)，合同见 [SPEC 第 7.11 节](SPEC.md#711-死信优先级与队列分组) |
 | Grants | 一个身份的角色与权限列表，由 `GuardAccess` 按身份返回，`ctx.grants()` 取 primary guard 的一份，再用 `require_role`、`require_permission`、`has_role`、`has_permission` 判定 | [AUTH 角色与权限](AUTH.md#角色与权限) |
 | guard | 一套独立的用户体系，例如前台 `user` 与后台 `admin`，对应 Laravel 的 guard：各有自己的 AuthStore、validator、认证配置与角色来源，`Identity` 的唯一性由 `(guard, subject)` 决定；`AuthGuard::new(name)` 声明，`auth.default_guard` 命名默认 guard，`auth.guard_paths` 按路径选 primary guard | [AUTH 多用户体系](AUTH.md#多用户体系) |
@@ -138,6 +138,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | config check | 发布前预检的离线命令 `./app config check`：只加载并校验 serve 会用的配置、打印报告后退出，不启动监听；报告与退出码只在主文档维护 | [CONFIGURATION](CONFIGURATION.md#配置预检) |
 | degraded | 放置面暂时不能决定 owner 的状态，原因取 `empty`、`over_limit`、`quorum`、`quorum_undersized`。degraded 期间不发放新归属 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | expected_nodes | `fabric.placement.expected_nodes`，部署声明的集群规模。没有显式 quorum 时 quorum 取 `expected_nodes / 2 + 1`；seeds 非空而两项都没给时启动失败 | [RESIDENT 第 5.2 节](RESIDENT.md#52-视图一致性-quorum) |
+| Hello version | Fabric 连接最先交换的 wire 版本号（`kxed_fabric::HELLO_VERSION`）。版本不同的进程互相丢弃 gossip、建不成 session，组不成集群；跨越它的升级与回退都整批替换，不能滚动 | [deploy 的回退到上一版 binary](../deploy/README.md#回退到上一版-binary)，握手见 [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md) |
 | lease | 租约。Resident 放置的进程租约按 `residents.placement.lease_ttl` 过期，冻结的进程据此自然失去资格；持久 Task 的领取也由存储租约保护 | [RESIDENT 第 5.3 节](RESIDENT.md#53-租约与-degraded) |
 | primed | 进程已经算出过第一份放置视图。未 primed 的进程处于 bootstrapping | [RESIDENT 第 9 节](RESIDENT.md#9-指标) |
 | PSK | `fabric.psk`，全集群共享的预共享密钥，至少 32 字节；Fabric TCP 的 Noise 握手与 record 层、gossip 的 AEAD 封装都由它派生密钥，端点不全在回环时必须配置。集群只有组 PSK，没有单节点身份 | [FABRIC-TRANSPORT](FABRIC-TRANSPORT.md#fabricpsk-提供什么) |
@@ -156,6 +157,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 | 接管门控 | 新 owner 冷激活 Resident 前的等待：完成与前任的 release 握手，或等满接管跨度（见第三节 takeover window、接管跨度）。门控第一次放行即 takeover settled | [RESIDENT 第 6 节](RESIDENT.md#6-接管门控) |
 | 进程内承认 | `fabric.allow_process_local` 列出的数据（`session`、`cache`、`rate_limit`、`task_storage`、`search`、`auth`、`object_store`）：承认集群里它们按进程各存一份。未列出而落到进程内实现时，带 seeds 启动的进程拒绝启动 | [SCALING](SCALING.md#进程内数据的判定) |
 | 运维端口 | `server.management.bind`：`/healthz`、`/readyz`、`/metrics` 只在这里应答，`stat --remote` 读的 `/stat` 只挂在这里；业务端口离开回环时必须配置 | [deploy](../deploy/README.md#运维端口) |
+| 执行信封格式（ENVELOPE_FORMAT） | Task 记录里执行信封首字节的格式号（`kxed_task::storage::ENVELOPE_FORMAT`）。binary 读得懂本格式与前一个格式；读不懂的记录不执行、不结算，计入 `kxed_task_unexplained_total{outcome="foreign_format"}`，用 `task list --foreign-format` 列出、`task cancel --foreign-format` 结束。格式变化的发布整批替换。与 Event 的 WebSocket JSON 信封无关 | [deploy 的回退到上一版 binary](../deploy/README.md#回退到上一版-binary)，记录格式见 [Task 存储合同](../capabilities/task/STORAGE.md) |
 
 ## 框架内部机制
 
@@ -190,7 +192,7 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 
 ## 多义词
 
-`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme` 与 `tenant` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
+`generation`、`kind`、`key`、`notify`、`Notification`、`policy`、`routes`、`scheme`、`tenant` 与 `webhook` 各有几个互不相关的含义。下面每个词一小节，每个含义一条，写明它出现在哪里；遇到时先按出处认出是哪一个，再查上面表里的对应条目。
 
 ### generation 与代次
 
@@ -263,6 +265,14 @@ kxed 文档里反复出现的术语在这里各给一句定义和主文档位置
 - 身份的租户：`Identity::tenant()`，认证方写进身份，JWT 由 `auth.jwt.tenant_claim` 指定从哪个 claim 取。条目是「Identity（认证身份）」。
 - `CurrentTenant` 与 `tenant_route`：从身份取出租户并核对路径参数。条目是「CurrentTenant、tenant_route」。
 - `#[tenant]`：SeaORM 实体上的租户列声明，列名缺省 `tenant_id`，此后 `Entity::find(&ctx)?`、`model.insert(&ctx, &*db)` 这类读写都先传租户，自动加当前租户的条件，不带租户的 `Entity::find()` 编译失败。它是查询构造时加的条件，不是数据库的行级安全。见 [SeaORM plugin 的多租户作用域](../plugins/seaorm/README.md#多租户作用域)。
+
+### webhook
+
+三者都以来源类型 `S: WebhookSource` 为参数，按写在哪里区分：组装 App 时、handler 里调用时、handler 参数里。
+
+- `App::webhook::<S>()`：把来源登记进预检，`config check` 与启动按 `S::SCHEME` 检查 `webhooks.<name>` 的密钥。登记不是使用的前提，漏写时下面两种照常工作，只是缺密钥要到请求时才 500，首次用到时写一条 warn。见 [签名与 webhook 教程的接收 webhook](guide/18-signing-webhooks.md#接收-webhook)。
+- `ctx.webhook::<S>()?`：取来源的 `Webhook` 句柄，`sign(body)` 为出站请求生成签名头，`verify(headers, body)` 手动验签。
+- `VerifiedWebhook<S>`：handler 参数位置的 extractor，按原始 body 验签，验过才进 handler，失败 403 `invalid_signature`。条目是「VerifiedWebhook、WebhookSource、WebhookScheme」。
 
 ### push、broadcast 与 notify
 

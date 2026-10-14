@@ -180,6 +180,7 @@ impl App {
             report.errors.push(error.to_string());
         }
         report.push_unique(self.configured_errors(repository));
+        self.warn_unregistered_webhooks(repository);
         let unregistered =
             super::config_report::check_unregistered_owners(repository, &readers, strict);
         if let Err(error) = unregistered {

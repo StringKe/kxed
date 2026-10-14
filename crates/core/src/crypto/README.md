@@ -75,7 +75,7 @@ MAC 输入的每个字段带 8 字节长度前缀，并以用途域名开头（`
 
 `VerifiedWebhook<S>` 是 handler 参数，`S: WebhookSource` 的 `NAME` 选配置 `webhooks.<name>`。它读完原始 body（受 `server.http.max_body_bytes` 约束）后验签，验过才交给 handler；`json::<T>()` 在验签之后才解码，不信任的字节不会先进 serde。
 
-`S::SCHEME`（`WebhookScheme`，缺省 `kxed`）选格式，配置只给密钥。`App::webhook::<S>()` 把 `S` 登记进预检：`config check` 与启动按 `S::SCHEME` 检查第三方格式缺 `secret` 或解不开，没登记的来源到请求时才返回 500 `webhook_secret_invalid`。MAC 都是 HMAC-SHA256，时间戳都是十进制 Unix 秒，只收数字，最多 20 位：
+`S::SCHEME`（`WebhookScheme`，缺省 `kxed`）选格式，配置只给密钥。`App::webhook::<S>()` 把 `S` 登记进预检：`config check` 与启动按 `S::SCHEME` 检查第三方格式缺 `secret` 或解不开，没登记的来源到请求时才返回 500 `webhook_secret_invalid`，第一次用到时每进程写一条 warn 提示登记。MAC 都是 HMAC-SHA256，时间戳都是十进制 Unix 秒，只收数字，最多 20 位：
 
 | `scheme` | 签名头 | MAC 输入 | 密钥 |
 | --- | --- | --- | --- |

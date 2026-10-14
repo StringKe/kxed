@@ -31,6 +31,11 @@ impl ConfigSection for WebhooksConfig {
 }
 
 impl WebhooksConfig {
+    /// 配置里写了的来源名，按字典序。
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.sources.keys().map(String::as_str)
+    }
+
     pub(super) fn source(&self, name: &str) -> Option<&WebhookConfig> {
         self.sources.get(name)
     }

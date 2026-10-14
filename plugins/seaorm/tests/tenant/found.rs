@@ -65,6 +65,10 @@ async fn show_note(Found(team): Found<team::Entity>, Found(note): Found<note::En
     format!("{} / {}", team.title, note.title)
 }
 
+async fn show_single_note(Found(note): Found<note::Entity>) -> String {
+    note.title
+}
+
 async fn show_ledger(Found(ledger): Found<ledger::Entity>) -> String {
     ledger.id.to_string()
 }
@@ -87,6 +91,8 @@ async fn get_as(db: &DatabaseConnection, tenant: Option<&str>, uri: &str) -> (St
         .route("/orders/{order}", get(show_order))
         .route("/teams/{team}/orders/{order}", get(show_order))
         .route("/teams/{team}/notes/{note}", get(show_note))
+        .route("/notes/{id}", get(show_single_note))
+        .route("/teams/{team}/memos/{id}", get(show_single_note))
         .route("/teams/{team}/ledgers/{ledger}", get(show_ledger))
         .route("/teams/{team}/ledgers/{ledger}/trashed", get(show_trashed));
     let request = Request::builder()
@@ -139,6 +145,7 @@ pub async fn found_refuses_to_guess_among_several_path_parameters(db: &DatabaseC
 }
 
 /// 同一 handler 的两个 `Found` 各取自己的参数：`team` 若也取 `{note}`，`/teams/3/notes/5` 会找 5 号团队而 404。
+/// 声明了 `PARAM` 的实体在参数名不同的单参数路由上取唯一参数，在不含该名字的多参数路由上 500。
 pub async fn found_binds_each_entity_by_its_declared_parameter(db: &DatabaseConnection) {
     let tables = ["kxed_found_teams", "kxed_found_notes"];
     for table in tables {
@@ -168,6 +175,13 @@ pub async fn found_binds_each_entity_by_its_declared_parameter(db: &DatabaseConn
     );
     let (status, body) = get_as(db, None, "/teams/5/notes/3").await;
     assert_eq!(status, NOT_FOUND.0, "{body}");
+    assert_eq!(
+        get_as(db, None, "/notes/5").await,
+        (StatusCode::OK, "five".to_owned())
+    );
+    let (status, body) = get_as(db, None, "/teams/3/memos/5").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    assert!(body.contains("\"invalid_path\""), "{body}");
     for table in tables {
         let drop = Table::drop().table(table).if_exists().to_owned();
         db.execute(&drop).await.unwrap();

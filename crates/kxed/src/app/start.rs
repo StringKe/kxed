@@ -8,6 +8,7 @@ use crate::runtime::{
     Runtime, RuntimeConfigParts, RuntimeOwner, TransportLimits, APP_SLOT,
 };
 use crate::Result;
+use kxed_core::crypto::WebhookSources;
 use kxed_fabric::FabricHandle;
 use kxed_task::{TaskService, TaskSettings};
 use std::future::Future;
@@ -103,6 +104,8 @@ impl App {
         plugins.provide_framework_state(kxed_core::WsRoutes::default())?;
         plugins.provide_framework_state(kxed_core::command::StatSections::default())?;
         plugins.provide_framework_state(kxed_core::HttpDrainSignal::default())?;
+        let webhook_sources = self.webhook_sources.iter().copied();
+        plugins.provide_framework_state(WebhookSources::new(webhook_sources))?;
         plugins.provide_framework_state(kxed_core::HttpBodyLimit::new(
             transport.http_max_body_bytes,
         ))?;

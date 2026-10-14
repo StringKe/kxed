@@ -332,12 +332,12 @@ async fn show(Found(note): Found<Entity>) -> Json<Model> {
 | 行存在（租户实体还要属于当前租户） | handler 拿到 `Model` |
 | 行不存在、属于别的租户，或是审计实体的软删除行 | 404 `not_found`，响应相同 |
 | 路径参数不能解析成主键类型 | 400 `invalid_path` |
-| 路由有多个参数而实体没有指明取哪一个，或指明的参数不在路由里 | 500 `invalid_path`，原因写进 `error` 日志 |
+| 路由有多个参数，而实体没有指明取哪一个，或指明的参数不在其中 | 500 `invalid_path`，原因写进 `error` 日志 |
 | 租户实体而身份不属于任何租户 | 403 `tenant_required` |
 | 没有安装 `SeaOrmPlugin` | 500 `state_missing` |
 | 数据库不可用 | 按 `DbErr` 分类，连接失败与超时是 503 |
 
-- 路由只有一个参数时取它。多参数路由要指明主键所在的参数，否则 500，不猜：普通实体在 impl 里写 `const PARAM: Option<&'static str> = Some("note");`，宏实体写 `#[tenant(param = "note")]` 或 `#[audit(param = "note")]`，两个宏叠加时只写在其中一个上。同一 handler 可以有多个 `Found`，各取自己的参数。
+- 查找规则：路由里有 `PARAM` 指明的参数就取它；否则路由只有一个参数时取这个唯一参数，`/notes/{id}` 与 `/teams/{team}/notes/{note}` 因此可以共用一个声明了 `PARAM = Some("note")` 的实体。多参数路由里找不到指明的参数时 500，不猜。普通实体在 impl 里写 `const PARAM: Option<&'static str> = Some("note");`，宏实体写 `#[tenant(param = "note")]` 或 `#[audit(param = "note")]`，两个宏叠加时只写在其中一个上。同一 handler 可以有多个 `Found`，各取自己的参数。
 - 主键类型要实现 `FromStr`（`i64`、`i32`、`Uuid`、`String` 都可以），复合主键不支持。
 - `#[audit]` 实体的 `Found` 排除软删除行，与 `audit::find_visible` 一致。恢复或查看已删除记录的 handler 写 `FoundWithTrashed(post): FoundWithTrashed<Entity>`，它只接受审计实体，租户实体照样只取当前租户的行。
 - `Found` 只按主键（与租户）取行，不做授权，也不按父资源约束：`/teams/{team}/notes/{note}` 取到的 note 不一定属于 team。嵌套路由在 handler 里核对父键，不符时返回 `AppErr::not_found()`，或取到后调用 `ctx.authorize("view", &note)`。普通实体可以覆写 `RouteBinding::binding_query`，用 `ctx` 里的条件（例如只取当前用户的行）收窄查询；它拿不到其他路径参数。

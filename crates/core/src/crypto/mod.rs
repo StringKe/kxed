@@ -32,7 +32,7 @@ pub use layer::{require_signature, RequireSignature, RequireSignatureLayer};
 pub use signer::{SignatureError, Signer};
 pub use webhook::{
     InvalidWebhookSecret, VerifiedWebhook, Webhook, WebhookConfigError, WebhookScheme,
-    WebhookSource, WebhooksConfig, UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE,
+    WebhookSource, WebhookSources, WebhooksConfig, UNTIMED_REPLAY_RETENTION, WEBHOOK_TOLERANCE,
 };
 
 use crate::{AppCtx, AppErr};
