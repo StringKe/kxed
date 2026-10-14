@@ -187,7 +187,8 @@ fn tasks_succeeded(client: &Client, ports: &[u16], ids: &[String]) -> Result<()>
     Ok(())
 }
 
-pub fn schedule_cron(client: &Client, cluster: &Cluster) -> Result<()> {
+/// 返回由计划内容派生的 schedule id，任意进程创建都是同一个。
+pub fn schedule_cron(client: &Client, cluster: &Cluster) -> Result<String> {
     let port = http_ports(cluster)[0];
     crate::protocol::retry("Cron schedule", SETTLE_WITHIN, || {
         let response = client.request(port, "POST", "/cron/tick", None)?;
@@ -196,11 +197,15 @@ pub fn schedule_cron(client: &Client, cluster: &Cluster) -> Result<()> {
             "cron schedule returned {}",
             response.status
         );
-        Ok(())
+        let body: serde_json::Value = serde_json::from_slice(&response.body)?;
+        body["id"]
+            .as_str()
+            .map(str::to_owned)
+            .context("cron schedule reply has no id")
     })
 }
 
-/// 每秒一次的 Cron 在全集群只由一个进程触发：6s 内至少 3 次，至多 8 次。
+/// 速率只作辅助：每秒一次的 Cron 6s 内至少 3 次、至多 8 次；每个 occurrence 只有一个 Task 由业务账本按 occurrence 判定。
 pub fn cron_ticks(client: &Client, cluster: &Cluster) -> Result<u64> {
     let total = || -> Result<f64> {
         let mut sum = 0.0;

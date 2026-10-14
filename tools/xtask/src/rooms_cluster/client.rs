@@ -68,6 +68,30 @@ impl Client {
         })
     }
 
+    pub fn post_json_keyed(
+        &self,
+        port: u16,
+        path: &str,
+        key: &str,
+        body: &[u8],
+    ) -> Result<http::Response> {
+        let headers = [
+            ("Authorization", self.authorization.as_str()),
+            ("Idempotency-Key", key),
+        ];
+        retry_rate_limited(|| {
+            http::request_with_headers_to(
+                "127.0.0.1",
+                port,
+                "127.0.0.1",
+                "POST",
+                path,
+                &headers,
+                Some(body),
+            )
+        })
+    }
+
     /// 供 `idempotent::resubmit` 使用：没有拿到应答时状态为 `None`。
     pub fn post_keyed(&self, port: u16, path: &str, key: &str) -> (Option<u16>, Value) {
         match self.request_keyed(port, "POST", path, key) {

@@ -92,6 +92,15 @@ pub fn labelled(revision: &str) -> bool {
         })
 }
 
+/// 该 revision 的树里有没有这个文件；用来判断基线是否已有某个示例路由。
+pub fn has_path(revision: &str, path: &str) -> bool {
+    git()
+        .args(["cat-file", "-e", &format!("{revision}:{path}")])
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
 pub fn hello_version(revision: &str) -> Result<u8> {
     let object = format!("{revision}:{HELLO_SOURCE}");
     let output = support::output(git().args(["show", &object]))?;

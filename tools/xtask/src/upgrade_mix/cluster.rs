@@ -26,6 +26,8 @@ pub struct Node {
     pub index: usize,
     pub http: u16,
     pub management: u16,
+    /// 最近一次 `launch` 用的 image tag。
+    pub image: String,
     running: bool,
     /// 被 Hello 拒绝的新进程：容器在跑，但不承接请求，探测与提交都绕开它。
     excluded: bool,
@@ -63,6 +65,11 @@ fn env(index: usize) -> Vec<(&'static str, String)> {
         (
             "KXED__TASKS__STORAGE__URL",
             format!("sqlite://{DATA}/tasks.sqlite?mode=rwc"),
+        ),
+        // 业务账本（durable 订阅者与 Cron tick 各写的行）放在同一个 volume 里，新旧进程读写同一份。
+        (
+            "KXED__DATABASE__URL",
+            format!("sqlite://{DATA}/business.sqlite?mode=rwc"),
         ),
         ("KXED__TASKS__STORAGE__LEASE_DURATION", "3s".to_owned()),
         ("KXED__TASKS__STORAGE__POLL_INTERVAL", "50ms".to_owned()),
@@ -150,6 +157,7 @@ impl Cluster {
                     index,
                     http: ports.tcp()?,
                     management: ports.tcp()?,
+                    image: String::new(),
                     running: false,
                     excluded: false,
                 })
@@ -180,6 +188,7 @@ impl Cluster {
         }
         support::output(&mut command)?;
         self.nodes[index].running = true;
+        image.clone_into(&mut self.nodes[index].image);
         Ok(())
     }
 
@@ -275,6 +284,7 @@ mod tests {
             "--publish 127.0.0.1:20002:9090",
             "--volume kxed-upgrade-mix-data:/var/lib/kxed",
             "--env KXED__TASKS__STORAGE__URL=sqlite:///var/lib/kxed/tasks.sqlite?mode=rwc",
+            "--env KXED__DATABASE__URL=sqlite:///var/lib/kxed/business.sqlite?mode=rwc",
             "--env KXED__FABRIC__CLUSTER__BIND=172.31.97.11:7900",
             "--env KXED__FABRIC__SEEDS=172.31.97.10:7901,172.31.97.12:7901",
             "--env KXED__FABRIC__PLACEMENT__QUORUM=2",

@@ -1,9 +1,10 @@
-//! 新旧版本混跑：基线 revision 与 HEAD 各一个 full-backend image，三个容器共用一份 SQLite Task 库与一个 Fabric 集群。
-//! `HELLO_VERSION` 相同时逐台替换，不同时新进程必须被 Hello 拒绝、`/readyz` 503，再整批替换；
-//! 每个稳定状态都核对 Task 全部成功、504 按原键重提只落一个、Cron 每期一次、房间可达，停机的容器以 0 退出。
+//! 新旧版本混跑：基线 revision 与 HEAD 各一个 full-backend image，三个容器共用一份 SQLite Task 库、业务库与一个 Fabric 集群。
+//! `HELLO_VERSION` 相同时逐台替换，不同时新进程必须被 Hello 拒绝、`/readyz` 503，再整批替换；每个稳定状态都核对 Task 全部成功、
+//! 504 按原键重提只落一个、Cron 每个 occurrence 一个 Task、durable 投递每个订阅者一行、房间可达，停机的容器以 0 退出。
 
 mod cluster;
 mod image;
+mod ledger;
 mod probes;
 mod verdict;
 
@@ -14,6 +15,7 @@ use crate::support::evidence::Evidence;
 use crate::support::{self, idempotent::Keys, jwt::Signer};
 use anyhow::{bail, ensure, Result};
 use cluster::{Cluster, NODES};
+use ledger::Ledger;
 use probes::Batch;
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
@@ -106,12 +108,18 @@ pub fn evidence(base: &str) -> Result<Evidence> {
         )));
     }
     let plan = verdict::expect(image::hello_version(&base)?, image::hello_version(&head)?);
+    let base_has_ledger = image::has_path(&base, ledger::SOURCE);
     println!(
-        "upgrade-mix base {} -> HEAD {}: {plan:?}",
+        "upgrade-mix base {} -> HEAD {}: {plan:?}, base ledger routes: {base_has_ledger}",
         image::short(&base),
         image::short(&head)
     );
-    scenario(&image::tag(&base), &image::tag(&head), plan)?;
+    scenario(
+        &image::tag(&base),
+        &image::tag(&head),
+        plan,
+        base_has_ledger,
+    )?;
     Ok(Evidence::Pass)
 }
 
@@ -122,9 +130,10 @@ struct Run {
     /// 替换前提交、可能正在被停机进程执行的 Task，在下一个稳定状态里核对。
     pending: Batch,
     fences: BTreeMap<String, u64>,
+    ledger: Ledger,
 }
 
-fn scenario(base: &str, head: &str, plan: Plan) -> Result<()> {
+fn scenario(base: &str, head: &str, plan: Plan, base_has_ledger: bool) -> Result<()> {
     let (signer, jwt) = Signer::random()?;
     let mut cluster = Cluster::create([jwt, session_key()?, support::random_hex(32)?])?;
     let mut run = Run {
@@ -133,6 +142,7 @@ fn scenario(base: &str, head: &str, plan: Plan) -> Result<()> {
         plan,
         pending: Batch::default(),
         fences: BTreeMap::new(),
+        ledger: Ledger::new(head, base_has_ledger),
     };
     let result = run.drive(&mut cluster, base, head);
     if result.is_err() {
@@ -148,7 +158,8 @@ impl Run {
             cluster.launch(index, base)?;
         }
         probes::converged(&self.client, cluster)?;
-        probes::schedule_cron(&self.client, cluster)?;
+        self.ledger
+            .track(probes::schedule_cron(&self.client, cluster)?);
         self.check(cluster, "base")?;
         self.replace(cluster, 0, head)?;
         let observed = self.observe(cluster)?;
@@ -165,6 +176,7 @@ impl Run {
                 let batch =
                     probes::submit(&self.client, cluster, &self.keys, NODES, IN_FLIGHT_MILLIS)?;
                 self.pending.extend(batch);
+                self.ledger.emit(&self.client, cluster, &self.keys)?;
                 for index in 1..NODES {
                     cluster.stop(index)?;
                 }
@@ -190,6 +202,7 @@ impl Run {
             IN_FLIGHT_MILLIS,
         )?;
         self.pending.extend(batch);
+        self.ledger.emit(&self.client, cluster, &self.keys)?;
         cluster.stop(index)?;
         cluster.launch(index, image)
     }
@@ -229,12 +242,15 @@ impl Run {
         )?);
         let (succeeded, tally) = probes::settle(&self.client, cluster, batch)?;
         let ticks = probes::cron_ticks(&self.client, cluster)?;
+        let occurrences = self.ledger.cron(&self.client, cluster)?;
+        self.ledger.emit(&self.client, cluster, &self.keys)?;
+        let audit = self.ledger.settle(&self.client, cluster)?;
         probes::rooms(&self.client, cluster, &mut self.fences)?;
         if self.plan == Plan::Rolling {
             probes::no_mismatch(&self.client, cluster)?;
         }
         println!(
-            "upgrade-mix {phase}: tasks succeeded={succeeded} {tally}; cron 6s={ticks}; rooms fences={:?}",
+            "upgrade-mix {phase}: tasks succeeded={succeeded} {tally}; cron 6s={ticks} {occurrences}; {audit}; rooms fences={:?}",
             self.fences
         );
         Ok(())
