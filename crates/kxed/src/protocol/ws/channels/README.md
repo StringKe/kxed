@@ -10,7 +10,17 @@
 
 ## 身份复查
 
-带身份的连接按 subject 登记，`revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `validate_identity`，不延长闲置期限。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用；认证存储不可用时直接关闭，客户端按退避重连。匿名连接不复查。复查逻辑与 `Sse::new`、`Sse::from_topic` 共用 `crates/kxed/src/protocol/http/revalidation.rs`。
+带身份的连接按 subject 登记，`revoke(subject, RevokeScope::All)` 与 `disconnect_user` 立即以 close code 4001 关闭它。登出、按会话、设备或 `Except` 撤销与闲置到期分不出是哪条连接，由 handler 每秒复查一次发现：经 `IdentityRevalidation` 以 `Initiator::Server` 调用 `validate_identity`，不延长闲置期限。身份失效时先退出全部 topic（presence 成员随之离开）、解除登记，再发 `{"type":"unauthorized"}` 并关闭连接，`KxedChannels` 收到后不重连，按 `onClosed(4001, "unauthorized")` 交给应用。匿名连接不复查。
+
+认证存储不可用（复查超时或报错）与身份失效分开处理：
+
+| 复查结果 | 连接 |
+|---|---|
+| 身份已登出、被撤销、闲置到期或本地过期 | 立即按上面的方式告别，不看之前有没有不可用 |
+| 存储不可用，连续不到 3 次（`UNAVAILABLE_GRACE_CHECKS`，约 3 秒） | 保持连接，照常收广播；下一次复查成功即清零 |
+| 存储连续 3 次不可用 | 退出全部 topic、解除登记后关闭，不发 `unauthorized`，客户端按退避重连，由升级准入重新认证 |
+
+宽限让秒级的存储抖动不同时断开全部连接，也不让重连集中去读刚恢复的存储；代价是存储持续故障期间，按会话撤销最迟晚约 3 秒生效（按 subject 的撤销与 `disconnect_user` 不经复查，仍然立即生效）。复查逻辑与 `Sse::new`、`Sse::from_topic` 共用 `crates/kxed/src/protocol/http/revalidation.rs`。
 
 成本：每条带认证记录的连接每秒读一次认证存储并调用一次账户 validator，与推送是否发生无关；只带 JWT、没有认证记录的身份只检查本地到期时刻，不读存储。N>1 时复查在连接所在进程执行，读的是全集群共享的认证存储，结论与进程数无关。
 

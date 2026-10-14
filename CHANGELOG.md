@@ -522,6 +522,7 @@
 - `#[derive(ConfigSection)]` 把 secret 字段的 `#[serde(alias)]` 一并登记，`config show` 对按别名写的值显示 `<redacted>`；`#[arg]` 的 `conflicts_with`、`requires` 写错目标字段时，报错点出所写的属性。
 - fly-tenant 示例与 Fly 教程的 `plugins_with` 闭包只连库与构造，迁移由 `SeaOrmPlugin::from_connection(db).migrate::<Migrator>(lock)` 执行，命令进程不再顺带迁移与写种子；fly-tenant 的种子账户改由 `DemoSeeder` 经 `kxed-fly-tenant db seed` 写入（新库先 `migrate up`），服务进程启动不再写账户。
 - `fly user create`、`fly totp import` 与 `fly user password` 读入的密码和密钥用 `SecretString` 持有，帮助文字改为从文件或密码管理器重定向。
+- `kxed::net::channels()` 连接与带身份的 `Sse` 流在认证存储连续 3 次复查不可用时才关闭，一次存储抖动不再断开全部长连接；身份明确失效仍立即发 `unauthorized` 后关闭。
 - `CachePlugin` 的后端选择与 Redis 无界 TTL 判定移进 `check_type_config`，经 `plugins_with` 或 `declare_plugin` 声明时 `config check` 预检与启动给出同一结论。
 - `auth prune` 按 guard 的 `auth.stateful.cleanup_batch_size` 分块删除，每块一个事务、各自计一次 `operation_timeout`，每次运行仍至多 10000 条。
 - `require_role`、`require_permission` 与 `RequireAccess` 标 `#[must_use]`，handler 里漏写 `ctx.` 时编译给出警告并写明 handler 里的写法。

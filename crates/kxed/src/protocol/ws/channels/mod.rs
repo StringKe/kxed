@@ -80,7 +80,7 @@ async fn serve(mut ws: Ws) -> Result<(), AppErr> {
 }
 
 /// 先退出全部 topic 并解除登记，告别帧之后不会再有广播；身份失效时发 `unauthorized` 帧，客户端据此转去登录而不重连，
-/// 认证存储不可用时直接关闭，客户端按退避重连后由准入重新认证。
+/// 认证存储连续 `UNAVAILABLE_GRACE_CHECKS` 次不可用时直接关闭，客户端按退避重连后由准入重新认证。
 async fn farewell(ws: &Ws, topics: &HashSet<String>, error: &AppErr) -> Result<(), AppErr> {
     for topic in topics {
         let _ = ws.leave(topic);

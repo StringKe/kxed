@@ -11,11 +11,15 @@ use tokio::time::{Interval, MissedTickBehavior};
 /// 与 Livecell 服务端推送同一节流：高频推送不把认证存储压成热点，登出与撤销最迟在下一个间隔生效。
 pub(crate) const REVALIDATE_INTERVAL: Duration = Duration::from_secs(1);
 
-/// 建立时 primary guard 的身份、认证 plugin 发布的复查入口与上一次读存储的时刻。
+/// 认证存储连续这么多次复查不可用才结束连接：秒级抖动不把全部长连接同时断开，再让重连集中读存储。
+pub(crate) const UNAVAILABLE_GRACE_CHECKS: u32 = 3;
+
+/// 建立时 primary guard 的身份、认证 plugin 发布的复查入口、上一次读存储的时刻与连续不可用次数。
 pub(crate) struct Credential {
     identity: Arc<Identity>,
     revalidation: Option<Arc<IdentityRevalidation>>,
     last: Option<Instant>,
+    unavailable: u32,
 }
 
 impl Credential {
@@ -25,6 +29,7 @@ impl Credential {
             identity,
             revalidation: ctx.state::<IdentityRevalidation>(),
             last: None,
+            unavailable: 0,
         })
     }
 
@@ -40,6 +45,7 @@ impl Credential {
     }
 
     /// 空闲计时到点时调用：不看节流直接复查，没有推送的连接也在一个间隔内发现登出、撤销与闲置到期。
+    /// 明确失效立即返回 401；存储不可用在连续 `UNAVAILABLE_GRACE_CHECKS` 次之前放行，之后返回 503。
     pub(crate) async fn refresh(&mut self) -> Result<(), AppErr> {
         self.unexpired()?;
         if self.identity.auth_session().is_none() {
@@ -53,9 +59,18 @@ impl Credential {
             .still_valid(self.identity.clone(), Initiator::Server)
             .await
         {
-            Some(true) => Ok(()),
+            Some(true) => {
+                self.unavailable = 0;
+                Ok(())
+            }
             Some(false) => Err(AppErr::unauthorized()),
-            None => Err(AppErr::authentication_unavailable()),
+            None => {
+                self.unavailable += 1;
+                if self.unavailable < UNAVAILABLE_GRACE_CHECKS {
+                    return Ok(());
+                }
+                Err(AppErr::authentication_unavailable())
+            }
         }
     }
 

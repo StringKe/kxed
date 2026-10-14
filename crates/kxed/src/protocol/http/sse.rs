@@ -206,7 +206,7 @@ struct Revalidating {
 
 /// 发出事件前与空闲期间每个间隔各复查一次：没有事件的流也在登出、撤销或闲置到期后结束，不再占着 topic。
 /// 认证失效先发一帧 `kxed.unauthorized` 再结束流，客户端据此转去登录而不是重连；
-/// 认证存储不可用（503）直接结束流，`EventSource` 重连时由 HTTP 准入重新认证。
+/// 认证存储连续 `UNAVAILABLE_GRACE_CHECKS` 次复查不可用（503）才结束流，`EventSource` 重连时由 HTTP 准入重新认证。
 fn revalidated(
     credential: Credential,
     events: impl Stream<Item = Sent> + Send + 'static,
