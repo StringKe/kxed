@@ -1,0 +1,25 @@
+error: task rate must be a count of at least 1 per window of 1ms..=24h in whole milliseconds; write rate = "60/1m", "10/s" or "500/30s"
+ --> tests/ui/fail/task_limits.rs:7:15
+  |
+7 | #[task(rate = "60 per minute")]
+  |               ^^^^^^^^^^^^^^^
+
+error: task global_concurrency must be 1..=1024; write global_concurrency = 2
+  --> tests/ui/fail/task_limits.rs:17:29
+   |
+17 | #[task(global_concurrency = 0)]
+   |                             ^
+
+error: task unique must be a key of visible ASCII without whitespace, where `{field}` names a field of the task and `{{`, `}}` are literal braces; write unique = "order:{order_id}" and build other keys at the submit site with .unique(..)
+  --> tests/ui/fail/task_limits.rs:29:17
+   |
+29 | #[task(unique = "order: {order_id}")]
+   |                 ^^^^^^^^^^^^^^^^^^^
+
+error: #[task] rate and global_concurrency apply to NormalTask only; the graph root runs once, so put them on the child task or remove them
+  --> tests/ui/fail/task_limits.rs:49:1
+   |
+49 | #[task(rate = "10/s")]
+   | ^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this error originates in the attribute macro `task` (in Nightly builds, run with -Z macro-backtrace for more info)
