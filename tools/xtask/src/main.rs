@@ -32,6 +32,7 @@ mod slow_disk;
 mod support;
 mod task_cluster_smoke;
 mod upgrade_mix;
+mod upgrading;
 mod verify_all;
 
 use anyhow::{bail, Result};
@@ -52,6 +53,7 @@ fn dispatch(mut args: Vec<String>) -> Result<()> {
     match command.as_str() {
         "code-shape" => code_shape::run(args),
         "docs-check" => no_arguments(&command, args, docs_check::run),
+        "upgrading" => upgrading::run(args),
         "manifest-check" => no_arguments(&command, args, manifest_check::run),
         "perf-smoke" => perf_smoke::run_cli(args),
         "verify-all" => verify_all::run(args),
@@ -120,6 +122,7 @@ fn print_help() {
          commands:\n\
            code-shape\n\
            docs-check\n\
+           {upgrading}\n\
            manifest-check\n\
            {perf_smoke}\n\
            {verify_all}\n\
@@ -164,6 +167,7 @@ fn print_help() {
         guide_check = guide_check::USAGE,
         readme_consumer = readme_consumer::USAGE,
         upgrade_mix = upgrade_mix::USAGE,
+        upgrading = upgrading::USAGE,
         fly_cluster = fly_cluster::USAGE
     );
 }

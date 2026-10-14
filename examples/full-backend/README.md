@@ -18,7 +18,7 @@
 - 应用指标追加到核心 `/metrics`
 - `TestApp` 加 `TestResponse` 断言的测试写法（`src/tests/`）
 
-不在这个 binary 里的能力各有可运行的出处：自定义运维命令见 [运维命令教程](../../docs/guide/09-commands.md) 与 [mailer 示例](../mailer/README.md)，Result dispatch 见 [result-dispatch 示例](../result-dispatch/README.md)，站内信与在线通知见 [通知教程](../../docs/guide/17-notifications.md)，全文检索见 [Search 教程](../../docs/guide/12-search.md) 与 [search 示例](../search/README.md)，SSE、上传、静态文件、多语言文案与模板见 [http-features 示例](../http-features/README.md)，加密签名、对象存储与按账户限流见 [认证教程](../../docs/guide/13-auth.md#加密与签名)、[HTTP 扩展教程](../../docs/guide/14-http-extras.md) 与 [plugin-stack 示例](../plugin-stack/README.md)，带租户的 CRUD 见 [关系数据库教程](../../docs/guide/16-database.md) 与 [fly-tenant 示例](../fly-tenant/README.md)。
+不在这个 binary 里的能力各有可运行的出处：自定义运维命令见 [运维命令教程](../../docs/guide/09-commands.md) 与 [mailer 示例](../mailer/README.md)，Result dispatch 见 [result-dispatch 示例](../result-dispatch/README.md)，站内信与在线通知见 [通知教程](../../docs/guide/17-notifications.md)，全文检索见 [Search 教程](../../docs/guide/12-search.md) 与 [search 示例](../search/README.md)，SSE、上传、静态文件、多语言文案与模板见 [http-features 示例](../http-features/README.md)，加密签名、对象存储与按账户限流见 [签名与 webhook 教程](../../docs/guide/18-signing-webhooks.md)、[HTTP 扩展教程](../../docs/guide/14-http-extras.md) 与 [plugin-stack 示例](../plugin-stack/README.md)，带租户的 CRUD 见 [关系数据库教程](../../docs/guide/16-database.md) 与 [fly-tenant 示例](../fly-tenant/README.md)。
 
 这个普通示例只依赖便利 facade crate `kxed`；tokio、axum、serde、tracing、metrics、utoipa 与 `kxed::task::{TaskAffinity, RetryPolicy}` 等 Task 类型均通过 facade 使用。仓库不限制应用只能走 facade，也可以直接依赖 capability crate。
 

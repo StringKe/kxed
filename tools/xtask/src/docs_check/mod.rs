@@ -67,6 +67,7 @@ mod process_local;
 mod process_local_tests;
 #[cfg(test)]
 mod references_tests;
+mod registry;
 mod releasing;
 #[cfg(test)]
 mod releasing_tests;
@@ -89,6 +90,9 @@ mod snippets_tests;
 mod sources;
 #[cfg(test)]
 mod sources_tests;
+mod spec_modules;
+#[cfg(test)]
+mod spec_modules_tests;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -109,46 +113,12 @@ mod verification_unknowns_tests;
 use crate::guide_check::catalog;
 use crate::support;
 use anyhow::{bail, Context, Result};
+use registry::RULES;
 use std::collections::BTreeSet;
 use std::path::Path;
 pub use tracked::{join, Tracked};
 
 const LAYOUT: &str = "docs/LAYOUT.md";
-
-const RULES: &[&str] = &[
-    "docs/LAYOUT.md matches the tree",
-    "Markdown links, anchors, repository paths and feature names resolve, and a cited line number falls on a non-blank line of the file",
-    "the README patch table covers the root manifest",
-    "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
-    "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
-    "an UPGRADING section whose prose mentions a removed API name links the section with its current form",
-    "third_party/README.md lists exactly the crates that reference the patch marker",
-    "every third_party copy carries a license text",
-    "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
-    "the English README, MODEL and guide pages match their originals, with no orphan translation",
-    "full-backend curl examples carry authorization",
-    "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
-    "cited commit hashes are in HEAD's history",
-    "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
-    "config keys quoted in prose are listed in a key table or are a ConfigSection namespace",
-    "a config key states the same default in every key table that lists it",
-    "the docs/SCALING.md process-local table matches ProcessLocalSurface",
-    "the docs/SPEC.md prelude table matches crates/kxed/src/prelude.rs",
-    "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",
-    "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
-    "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
-    "the package tables in plugins/README.md link exactly the packages under plugins",
-    "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types",
-    "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
-    "no two prose paragraphs share 50 or more consecutive characters",
-    "details registered in docs/README.md appear only in their owner document",
-    "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under capabilities and plugins and the READMEs under deploy, examples, crates and fuzz stay within 600 characters, table cells within 350 characters of prose",
-    "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
-    "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
-    "the rule tables in docs/README.md and CONTRIBUTING.md each list exactly the rule modules under tools/xtask/src/docs_check",
-    "docs/FAULT-MATRIX.md cells are a PASS linking a docs/verification record, an UNKNOWN linking a docs/KNOWN-ISSUES.md row anchor, or 不适用",
-    "UNKNOWN rows in the 未运行 table of verification records since round 50 link a docs/KNOWN-ISSUES.md row anchor",
-];
 
 pub fn run() -> Result<()> {
     let root = support::workspace_root();
@@ -158,7 +128,7 @@ pub fn run() -> Result<()> {
     if failures.is_empty() {
         println!("PASS: docs check ({} rules)", RULES.len());
         for rule in RULES {
-            println!("  - {rule}");
+            println!("  - {} ({})", rule.text, rule.modules.join(", "));
         }
         return Ok(());
     }
@@ -228,6 +198,12 @@ fn check(root: &Path, tracked: &Tracked, known: &BTreeSet<String>) -> Result<Vec
         failures.extend(prelude::check(
             &read(root, prelude::SPEC)?,
             &read(root, prelude::PRELUDE)?,
+        ));
+    }
+    if tracked.is_file(spec_modules::SPEC) && tracked.is_file(spec_modules::LIB) {
+        failures.extend(spec_modules::check(
+            &read(root, spec_modules::SPEC)?,
+            &read(root, spec_modules::LIB)?,
         ));
     }
     failures.extend(config_keys::run(root, tracked)?);

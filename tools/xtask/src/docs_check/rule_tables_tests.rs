@@ -1,4 +1,5 @@
-use super::rule_tables::{check, modules};
+use super::registry::{Rule, RULES};
+use super::rule_tables::{check, modules, registered};
 use std::collections::BTreeSet;
 
 fn names(list: &[&str]) -> Vec<String> {
@@ -61,4 +62,32 @@ fn a_document_without_the_table_fails() {
     let failures = check("CONTRIBUTING.md", "规则模块", "# 贡献\n\n正文\n", &modules);
     assert_eq!(failures.len(), 1, "{failures:#?}");
     assert!(failures[0].contains("has no table"), "{failures:#?}");
+}
+
+#[test]
+fn the_printed_rule_list_must_cover_exactly_the_rule_modules() {
+    let rules = [
+        Rule {
+            modules: &["links.rs", "slug.rs"],
+            text: "links resolve",
+        },
+        Rule {
+            modules: &["retired.rs"],
+            text: "a rule whose module is gone",
+        },
+    ];
+    let failures = registered(&rules, &set(&["links.rs", "slug.rs", "layout.rs"]));
+    assert_eq!(failures.len(), 2, "{failures:#?}");
+    assert!(
+        failures[0].contains("layout.rs has no entry in RULES"),
+        "{failures:#?}"
+    );
+    assert!(failures[1].contains("names `retired.rs`"), "{failures:#?}");
+}
+
+#[test]
+fn every_printed_rule_names_a_module_and_a_judgement() {
+    assert!(RULES
+        .iter()
+        .all(|rule| !rule.modules.is_empty() && !rule.text.is_empty()));
 }

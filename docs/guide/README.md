@@ -16,12 +16,14 @@
 10. [跑多进程](10-cluster.md)：两个进程组成集群，放置与 quorum
 11. [Result dispatch](11-dispatch.md)：等一次函数结果，错误分类与重发
 12. [Search](12-search.md)：用 `SeaOrmPlugin` 连库、`SeaOrmPlugin::migrate` 建业务表，再做归档与全文检索
-13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权、加密签名与 webhook 验签
-14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存、对象存储与调用第三方 HTTP API
+13. [认证](13-auth.md)：登录、受保护路由、撤销、角色与权限、按 URL 授权、对象级授权与代发起人授权的 `TaskIdentity`
+14. [HTTP 扩展](14-http-extras.md)：SSE、上传、静态文件、多语言文案、模板、按账户限流、缓存与对象存储
 15. [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC
 16. [关系数据库](16-database.md)：迁移建表、分页列表、增删改查、请求体校验、按角色保护写操作、按租户隔离、冲突重放事务、第二个数据库、乐观锁、演示数据与测试数据
 17. [通知](17-notifications.md)：站内信随业务事务落库、在线推送、已读与死信重放
-18. [排查](troubleshooting.md)：按现象查原因
+18. [签名 URL、加密与 webhook](18-signing-webhooks.md)：`app.key`、签名链接、加密 cookie、入站 webhook 验签与重放去重
+19. [JSON API](19-api.md)：分页列表、`router.api` 生成 OpenAPI 文档与调用第三方 HTTP API
+20. [排查](troubleshooting.md)：按现象查原因
 
 ## 怎么读
 
@@ -44,9 +46,9 @@
 | 把房间、账号这类实体放到真实存储上，理解接管门控、fence 与容错边界 | [`RESIDENT.md`](../RESIDENT.md) |
 | 浏览器 cookie 登录、JWT、可撤销 token 与 session 的边界，多进程共享认证存储 | [`AUTH.md`](../AUTH.md) |
 | 按具体对象授权，例如只有作者能改文章 | [认证的对象级授权](13-auth.md#对象级授权)，结论与状态码见 [认证合同的对象级授权](../AUTH.md#对象级授权)；可运行的版本是 full-backend 的 `GET /reports/{id}` |
-| 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [HTTP 扩展的调用第三方 HTTP API](14-http-extras.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
-| 给 HTTP 接口生成 OpenAPI 文档与 API 参考页，路由与文档只维护一份 | [HTTP 路由的列表分页](02-http.md#列表分页) 末段与 [openapi README](../../plugins/openapi/README.md)；可运行的版本是 full-backend 的 `/openapi.json` |
-| 接收 Stripe、GitHub、Standard Webhooks 等第三方的 webhook 回调并验签 | [认证的接收 webhook](13-auth.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
+| 调用第三方 HTTP API，按上游结局重试，测试里替换上游 | [JSON API 的调用第三方 HTTP API](19-api.md#调用第三方-http-api)，失败分类与 `HttpFake` 见 [http-client README](../../plugins/http-client/README.md)；可运行的版本是 full-backend 的 `GET /rates/usd` |
+| 给 JSON 接口生成 OpenAPI 文档与 API 参考页（Laravel 的 Scramble、L5-Swagger） | [JSON API 的 OpenAPI 文档](19-api.md#openapi-文档)：handler 上写 `#[utoipa::path]`，路由表写 `router.api(routes!(..))`；配置键与安全方案见 [openapi README](../../plugins/openapi/README.md)；可运行的版本是 full-backend 的 `/openapi.json` |
+| 接收 Stripe、GitHub、Standard Webhooks 等第三方的 webhook 回调并验签 | [签名与 webhook 的接收 webhook](18-signing-webhooks.md#接收-webhook)，签名格式与时间窗见 [SPEC 的加密与签名](../SPEC.md#加密与签名) |
 | 多个租户共用一张表，按登录身份的租户隔离读写 | [关系数据库的按租户隔离数据](16-database.md#按租户隔离数据) 与 [SeaORM plugin 的多租户作用域](../../plugins/seaorm/README.md#多租户作用域) |
 | 两个人同时编辑同一条记录时后提交的不覆盖先提交的，连第二个数据库，死锁与序列化冲突时自动重放整个事务 | [关系数据库的事务、第二个数据库与乐观锁](16-database.md#事务第二个数据库与乐观锁) |
 | 浏览器按 topic 自己订阅，服务端按规则放行 | [WebSocket 的频道与浏览器客户端](03-websocket.md#频道与浏览器客户端) |

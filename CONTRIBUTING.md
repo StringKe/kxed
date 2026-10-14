@@ -43,6 +43,15 @@
 
 移动或拆分文档时同步目录入口、相对链接、标题锚点、PR 模板和 `.stdai/standards/` reference。带 stdagent marker 的文件只通过源生成。仓库只启用 `claude-code` 与 `codex`；改源后执行 `stdagent sync --strict`、`stdagent status` 和 `stdagent budget --rendered`。`stdagent` 由 mise 从 GitHub 仓库 [StringKe/std-agent](https://github.com/StringKe/std-agent) 的 release 安装：`mise use -g github:StringKe/std-agent`，只在修改 `.stdai/standards/` 时需要，不影响 gate。
 
+规则速查，按改动类型对照，细则在本节各段与下面的规则表：
+
+- 改了行为：受影响的合同、教程（含 `docs/en/` 对应篇）、CHANGELOG 与 UPGRADING 小节和代码进同一个提交，引入提交行先写 `Unreleased`。
+- 增删公开名字：同步 `docs/SPEC.md` 的 prelude 表或模块表；新概念在 [术语表](docs/GLOSSARY.md) 加一行，写出 Laravel 里的对应名。
+- 能力明确不做：在 SPEC 第 1.1 节能力边界表或该 plugin 的 README 写一行结论与替代写法。
+- 教程一篇接近 400 行：按主题拆出新的编号篇，同步 `docs/guide/README.md` 的分篇列表、英文版与指向旧锚点的链接，不靠压缩段落腾行数。
+- 新增 docs-check 规则：在 `tools/xtask/src/docs_check/registry.rs`、下面的规则表与 `docs/README.md` 的定位表各登记一次。
+- 应用从旧 rev 升级：在本仓库的克隆里运行 `cargo xtask upgrading --since <应用固定的 rev>`，按文件顺序列出引入提交不全在该 rev 里的 UPGRADING 小节（含还写着 `Unreleased` 的），只读，不改文件。
+
 `cargo xtask docs-check` 把下列文档约定变成门禁，改文档后在本机运行。它扫描 git 跟踪的 Markdown，含 `.stdai/standards/`；`third_party/` 下各副本目录、`.stdai/help/` 与生成物 `.claude/`、`.codex/`、`.agents/` 跳过，`third_party/README.md` 照常检查。入口是 `tools/xtask/src/docs_check/mod.rs`，「规则模块」列是同目录下实现该约定的文件，同名加 `_tests` 的文件或 `tests.rs`、`references_tests.rs` 是它的用例；失败信息以 `FAIL: <文件>:<行>:` 开头，按模块名找规则：
 
 | 约定 | 规则模块 | 判定 |
@@ -67,6 +76,7 @@
 | non_exhaustive 清单 | `non_exhaustive.rs` | `docs/DESIGN.md` 以「公开错误类型统一是 `#[non_exhaustive]`」开头的一行与紧随其后的列表，列出的类型与生产代码里带 `#[non_exhaustive]` 的 `pub enum` 和名字以 `Error` 或 `Err` 结尾的 `pub struct` 逐项相同；列表之后的下一段与它的列表列为不加属性的类型，不能带这个属性，名字以 `Error` 或 `Err` 结尾、没带属性的 `pub enum` 与 `pub struct` 必须列在这一段；带属性但不是错误的公开枚举登记在该模块的 `EXEMPT`，豁免的名字必须真实存在且不在清单里 |
 | 枚举复述 | `enum_tables.rs` | `docs/SPEC.md` 表头为 `错误 \| 变体 \| HTTP 状态 \| code` 的表里，每个错误类型各行变体列合起来（第一个全角冒号之后的说明与全角括号里的限定语不算）与生产代码里同名 `pub enum` 的变体逐个相同；`docs/DESIGN.md` 插件表 `SessionPlugin` 行在「`session.backend` 的」之后用「、」连接的取值与 `SessionBackendKind` 变体的 snake_case 形式逐个相同 |
 | prelude 表 | `prelude.rs` | `docs/SPEC.md` 以「prelude 只放」开头的段落后的表与 `crates/kxed/src/prelude.rs` 的导出逐名相同：`kxed_macros` 的导出在「宏」行，`as _` 的导出在「匿名引入的 trait」行，带 `#[cfg(feature ..)]` 的匿名导出在该行「打开 … feature 时另有」之后，其余导出的末段名在「类型」或「其他」行，与宏同名的 serde trait 随宏列出；全角括号里的说明不算列出的名字，缺少或多出都失败 |
+| 根路径表与模块表 | `spec_modules.rs` | `docs/SPEC.md`「公开名字与 prelude」一节首列为「类别」的根路径表与首列为「模块」的模块表，与 `crates/kxed/src/lib.rs` 的公开导出逐名核对：根路径上 `pub use` 与 `pub mod` 的名字（`prelude` 除外）要在两张表的某个行内代码里出现；每个内联 `pub mod` 都要有标签格为 `kxed::<模块>` 的行，这一行其余单元格的行内代码要列出该模块（含嵌套子模块）`pub use` 的每个名字，带路径的写法取末段，`#[doc(hidden)]` 的项不算；整体再导出外部 crate 的 `kxed::tokio` 只在「其他」行写模块名；标签指向 lib.rs 不导出的模块也失败 |
 | 进程内数据面 | `process_local.rs` | `docs/SCALING.md`「进程内数据的判定」表第一列与 `crates/core/src/topology.rs` 中 `ProcessLocalSurface::name` 的取值逐项相同 |
 | 发布包 fixture | `fixtures.rs` | `tests/repo/README.md` 列出的 fixture consumer 链接与 `tests/repo/fixtures/` 下的子目录双向一致：README 漏列或多列一个 consumer 都失败 |
 | 官方 plugin 索引 | `plugin_index.rs` | `plugins/README.md`「Integration Plugin」与「Livecell 分层」两节表格行里 `](<目录>/README.md)` 链接的目录，与 `plugins/` 下带 `Cargo.toml` 的 package 目录双向一致：新增 package 没登记、或链接指向已不是 package 的目录都失败 |
@@ -81,9 +91,9 @@
 | 故障矩阵 | `fault_matrix.rs` | `docs/FAULT-MATRIX.md` 每张证据表里，表头不以「能力」「故障」「放置」开头的列是证据格（表头含「做法」的表不算证据表）。证据格只能是三种写法：以 PASS 为链接文字、链到 `docs/verification/` 下一份存在的记录；以 UNKNOWN 为链接文字、链到 `docs/KNOWN-ISSUES.md` 的行锚点；或「不适用」。行锚点是 KNOWN-ISSUES 表格单元开头的 `<a id="..."></a>`，节标题锚点不算 |
 | 验收记录的 UNKNOWN 登记 | `verification_unknowns.rs` | `docs/verification/` 下第 50 轮起的记录（日期早于 2026-10-14 的与该模块 `EXEMPT` 列出的同日旧记录豁免），节名含「未运行」的表格要有「状态」列。任何表格里，有单元以 `UNKNOWN` 开头、含 `LEAK` 或「来源未定」的行要链到 `docs/KNOWN-ISSUES.md` 的行锚点；有单元以 `FAIL` 开头且不含 `-> PASS` 的行链到行锚点或修好它的后续记录。之后补跑通过的项写成 `UNKNOWN -> PASS`，并链到补跑的那份记录 |
 | 已知问题行锚点 | `known_issues.rs` | `docs/KNOWN-ISSUES.md` 的每个表格行都要有 `<a id="..."></a>` 行锚点，同一个 id 不能出现在两行，也不能与标题锚点重名；故障矩阵与验收记录只认行锚点 |
-| 规则表 | `rule_tables.rs` | 本表的「规则模块」列与 `docs/README.md` 规则定位表的「源文件」列，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
+| 规则表 | `rule_tables.rs` | 本表的「规则模块」列、`docs/README.md` 规则定位表的「源文件」列与 `registry.rs` 的 `RULES` 清单，各自列出的文件名合起来必须等于 `tools/xtask/src/docs_check/` 下的规则模块，缺一个或多一个都失败；`mod.rs`、`tests.rs`、以 `_tests.rs` 结尾的用例与下一段的共用工具不算规则模块 |
 
-`markdown.rs`（标题、代码块、行内代码与表格的解析）与 `tracked.rs`（git 跟踪的文件集合与相对路径规范化）是各规则共用的工具，不对应单独的约定。
+`markdown.rs`（标题、代码块、行内代码与表格的解析）、`tracked.rs`（git 跟踪的文件集合与相对路径规范化）与 `registry.rs`（`docs-check` 通过时打印的规则清单，每条注明判定与规则模块）是共用部分，不对应单独的约定。新增规则时在 `registry.rs` 加一条、在本表与 `docs/README.md` 定位表各登记一次，漏掉任何一处 `rule_tables.rs` 都会失败。
 
 散文重复的阈值取 50 个字符，按去掉空白与标点后的字母、数字和汉字计数。50 个字符大约是一句完整的中文规则句，照抄一句规则就会命中。行内代码不计入：键名、指标名与状态枚举是对名字的引用，一串 plugin 名或指标名去掉标点就超过 50 个字符，计入时多处正常引用也会命中。阈值再低会把短引导语也判成重复，再高则放过整句照抄。改阈值只改 `repetition.rs` 的 `THRESHOLD`，并在这里写明新的依据。
 

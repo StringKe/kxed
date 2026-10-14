@@ -261,9 +261,9 @@ App::new().routes(|router| {
 | `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | 当前身份的角色与权限，失败时与 `require_identity` 同一判定 |
 | `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 缺少角色或权限 403 `forbidden`，没有身份 401 |
 | `authorize(action, &resource).await` / `can(action, &resource).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | 按 `App::policy` 登记的 Policy 判定这个对象，见 [对象级授权](13-auth.md#对象级授权) |
-| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 用 `app.key` 加解密、签发签名 URL 与 token，见 [加密与签名](13-auth.md#加密与签名) |
+| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | 用 `app.key` 加解密、签发签名 URL 与 token，见 [加密与签名](18-signing-webhooks.md#加密与签名) |
 | `push(uid, event).await` / `broadcast(topic, event).await` / `disconnect_user(uid, reason)` | 见 [WebSocket](03-websocket.md#推送与广播) | 推送给用户、广播给 topic、关闭用户在全集群的连接；`submit`、`emit`、`resident` 见第 4、6、7 篇 |
-| plugin 提供的方法 | 各 plugin 的句柄 | 开对应 feature 并注册 plugin 后可用，没注册时 500 `state_missing`：`db()`（[关系数据库](16-database.md)）、`cache()`、`object_stores()`、`rate_limiter()`、`render_template(..)`、`i18n()`、`http()`（见 [HTTP 扩展](14-http-extras.md) 各节）、`search()`（[Search](12-search.md)）、`notify(&to, n)` 与 `notifications(&to)`（[通知](17-notifications.md)） |
+| plugin 提供的方法 | 各 plugin 的句柄 | 开对应 feature 并注册 plugin 后可用，没注册时 500 `state_missing`：`db()`（[关系数据库](16-database.md)）、`cache()`、`object_stores()`、`rate_limiter()`、`render_template(..)`、`i18n()`（见 [HTTP 扩展](14-http-extras.md) 各节）、`http()`（[JSON API](19-api.md)）、`search()`（[Search](12-search.md)）、`notify(&to, n)` 与 `notifications(&to)`（[通知](17-notifications.md)） |
 
 `identity()`、`identity_for(guard)` 与 `request_context()` 只在带请求的上下文上有意义，即 `AppCtx` 与 `Ws`。Task 与 Resident 不继承 HTTP 身份，上面的身份与权限方法在这些上下文上返回 401，全部上下文的对照见 [SPEC 第 5.1 节](../SPEC.md#51-http)。
 
@@ -304,14 +304,6 @@ async fn place_order(
 它读 `Idempotency-Key` 请求头：没有这个头时是 `None`，等于不设键；值为空或不是可见 ASCII 时返回 400，加上作用域后超过 `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` 的在 `.await` 时返回 400，两处的 code 都是 `task_invalid_idempotency_key`。必须带键的接口把参数写成 `IdempotencyKeyHeader`，缺这个头时同样返回这个 400。
 
 `IdempotencyKeyHeader` 给客户端键加上调用方作用域：已登录用户之间按用户隔离，全部匿名请求共享一个作用域，所以匿名接口的客户端键要用随机 UUID 这类猜不到的值，作用域格式与错误见 [SPEC 第 7.4 节](../SPEC.md#74-deadlineretry-和幂等)。自己在 handler 里拼键交给 `.key(..)` 时，用同一个作用域：`.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`。可运行的版本是 [full-backend 示例](../../examples/full-backend/README.md) 的 `POST /tasks/sleep`。
-
-## 列表分页
-
-列表接口的参数写 `PageQuery`（`?page=2&per_page=20`），返回 `Collection::paged(rows, total, &page)`，查询的偏移取 `page.offset()`。`per_page` 缺省 15、上限 100，越界或不是整数是 400 `invalid_page`，响应的 `parameter` 指出哪个参数；超过最后一页返回空 `data`。
-
-响应是 `{data, meta, links}`，翻页链接保留请求里的其余查询参数。大表或无限滚动用 `CursorQuery`（`?after=<游标>&limit=20`）与 `Collection::cursored`。字段与游标格式见 [SPEC 能力边界的 JSON 列表分页](../SPEC.md#11-能力边界)；查库取一页见 [关系数据库](16-database.md#增删改查与分页) 的 `index`，以 `.paginate_json(&*db, &page)` 收尾，先数总数再取本页；数据不在 SQL 里时手写 `Collection::paged`，见 [full-backend](../../examples/full-backend/README.md#分页列表对象级授权与出站-http) 的 `GET /reports`。
-
-要给接口生成 OpenAPI 文档时，打开 `openapi` feature，在 handler 上写 `#[utoipa::path]`，路由改用 `router.api(routes!(..))` 登记：路径与方法只写在注解里，一条登记同时挂路由、进文档。`PageQuery`、`Collection<T>` 与 `AppErr` 自带 schema，注册 `OpenApiPlugin` 后文档在 `/openapi.json`。写法见 [openapi README](../../plugins/openapi/README.md)，可运行的版本是 full-backend 的全部 HTTP 路由。
 
 ## 自动化测试
 
@@ -395,3 +387,4 @@ Task 与 Event 在测试里真实执行，断言它们不需要替身：handler 
 - [SPEC 第 12 节](../SPEC.md#12-有界接纳和错误语义)：框架错误的状态码
 - [`PLUGIN.md`](../PLUGIN.md)：Plugin 提供的 state 与资源
 - [examples/http-features](../../examples/http-features/README.md)：请求体校验与多语言文案
+- [JSON API](19-api.md)：列表分页 `PageQuery` 与 `Collection`、OpenAPI 文档

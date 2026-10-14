@@ -57,6 +57,7 @@ Redis 失败的原因按进程每 10 秒至多写一条 `warn`，错误文本不
 - `get_or_compute` 不做跨调用方的单飞：同一时刻未命中的调用方（同进程或不同进程）各自执行一次 `compute`，条件写落败的调用方读回并返回先写入的值；先写入的值在读回前已过期或被失效时，落败者返回自己算出的值，所以并发调用方不保证拿到同一个值。`compute` 出错时不写入，下次调用重新计算。计算昂贵且必须只算一次时，先用 `insert_if_absent` 取一个短租约，取到的调用方计算并写入，其余调用方退避后重读。
 - `get_or_compute` 不让缓存故障变成读路径故障：读、条件写或读回返回 `Unavailable` 或 `Indeterminate` 时，照常调用 `compute` 并返回算出的值，原因已由后端写进限频 `warn`。`KeyTooLarge` 与 `ValueTooLarge` 是确定结论，照常返回错误。`get_or_compute_json` 读到解不开的值（类型结构改过）时按未命中计算并用 `insert_with_ttl` 覆盖；值无法编码成 JSON 时返回它但不写入。
 - 跨进程互斥：`insert_if_absent(key, owner, ttl)` 可以作带期限的租约，适合防重复提交这类偶发重复可以接受的场合。租约只靠期限结束；`invalidate` 不核对持有者，租约过期后已被别人取得时会删掉别人的租约；Redis 主节点故障切换可能丢失租约（见「Redis 后端」）。正确性依赖互斥的场合（扣库存、单 owner 状态）用 Resident 单 owner 串行，或数据库的唯一约束与行锁。
+- 没有按标签批量失效（对应 Laravel 的 `Cache::tags(..)->flush()`），一组 key 要一起失效时把组的代次写进 key 前缀：读写前用 `increment("gen:account:7", 0, ttl)` 读出代次 `n`，组内 key 写成 `account:7:v{n}:plan`；整组失效时 `increment("gen:account:7", 1, ttl)`，旧代的 key 不再被读到，按各自的期限过期。代次计数的 `ttl` 不短于组内 key 的 `ttl`，否则计数过期后回到 0，旧代的值重新可见。清空整个 cache 用 `invalidate_all`。
 
 `CacheKey` 是 `Arc<str>`，`CacheValue` 是 `Arc<[u8]>`；进程内后端读取只增加引用计数，不复制 payload。
 

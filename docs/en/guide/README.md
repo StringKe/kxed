@@ -16,12 +16,14 @@ The guide is split into pages by topic; each page is a standalone project that g
 10. [Running several processes](10-cluster.md): two processes as one cluster, placement and quorum
 11. [Result dispatch](11-dispatch.md): waiting for one function result, error classes and resending
 12. [Search](12-search.md): connecting a database with `SeaOrmPlugin`, creating business tables with `SeaOrmPlugin::migrate`, then archiving and full-text search
-13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization, encryption and signing, webhook verification
-14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache, object storage and calling third-party HTTP APIs
+13. [Authentication](13-auth.md): login, protected routes, revocation, roles and permissions, URL-based authorization, object-level authorization and `TaskIdentity` for authorizing on the initiator's behalf
+14. [HTTP extras](14-http-extras.md): SSE, uploads, static files, localized messages, templates, per-account rate limits, cache and object storage
 15. [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS, the client IP behind reverse proxies and gRPC
 16. [Relational database](16-database.md): table migrations, a paginated list, CRUD, request body validation, role-protected writes, tenant isolation, transactions replayed on conflict, a second database, optimistic locking, demo data and test data
 17. [Notifications](17-notifications.md): an inbox written in the business transaction, online push, read state and dead-letter replay
-18. [Troubleshooting](troubleshooting.md): from symptom to cause
+18. [Signed URLs, encryption and webhooks](18-signing-webhooks.md): `app.key`, signed links, encrypted cookies, inbound webhook verification and replay deduplication
+19. [JSON API](19-api.md): paginated lists, OpenAPI documents from `router.api` and calling third-party HTTP APIs
+20. [Troubleshooting](troubleshooting.md): from symptom to cause
 
 ## How to read
 
@@ -44,9 +46,9 @@ The guide answers "how". Capability boundaries, state machines and capacity cont
 | Put entities such as rooms and accounts on real storage and understand the takeover gate, fences and fault-tolerance boundaries | [`RESIDENT.md`](../../RESIDENT.md) |
 | Browser cookie login, the boundary between JWT, revocable tokens and sessions, and shared authentication storage across processes | [`AUTH.md`](../../AUTH.md) |
 | Authorize against a specific object, for example only the author may edit a post | [Object-level authorization in Authentication](13-auth.md#object-level-authorization); decisions and status codes are in [对象级授权 in the authentication contract](../../AUTH.md#对象级授权); the runnable version is `GET /reports/{id}` in full-backend |
-| Call a third-party HTTP API, retry by the upstream outcome and replace the upstream in tests | [Calling third-party HTTP APIs in HTTP extras](14-http-extras.md#calling-third-party-http-apis); failure classes and `HttpFake` are in the [http-client README](../../../plugins/http-client/README.md); the runnable version is `GET /rates/usd` in full-backend |
-| Generate an OpenAPI document and API reference page for HTTP endpoints, keeping routes and docs in one place | The last paragraph of [List pagination in HTTP routes](02-http.md#list-pagination) and the [openapi README](../../../plugins/openapi/README.md); the runnable version is `/openapi.json` in full-backend |
-| Receive and verify webhook callbacks from third parties such as Stripe, GitHub or Standard Webhooks senders | [Receiving webhooks in Authentication](13-auth.md#receiving-webhooks); the signature format and time window are in [加密与签名 in SPEC](../../SPEC.md#加密与签名) |
+| Call a third-party HTTP API, retry by the upstream outcome and replace the upstream in tests | [Calling third-party HTTP APIs in JSON API](19-api.md#calling-third-party-http-apis); failure classes and `HttpFake` are in the [http-client README](../../../plugins/http-client/README.md); the runnable version is `GET /rates/usd` in full-backend |
+| Generate an OpenAPI document and an API reference page for JSON endpoints (Laravel's Scramble or L5-Swagger) | [OpenAPI documents in JSON API](19-api.md#openapi-documents): write `#[utoipa::path]` on the handler and `router.api(routes!(..))` in the route table; config keys and security schemes are in the [openapi README](../../../plugins/openapi/README.md); the runnable version is `/openapi.json` in full-backend |
+| Receive and verify webhook callbacks from third parties such as Stripe, GitHub or Standard Webhooks senders | [Receiving webhooks in Signed URLs, encryption and webhooks](18-signing-webhooks.md#receiving-webhooks); the signature format and time window are in [加密与签名 in SPEC](../../SPEC.md#加密与签名) |
 | Several tenants share one table and reads and writes are isolated by the tenant of the logged-in identity | [Isolating data by tenant in Relational database](16-database.md#isolating-data-by-tenant) and [多租户作用域 in the SeaORM plugin](../../../plugins/seaorm/README.md#多租户作用域) |
 | Keep a later submit from overwriting an earlier edit of the same record, connect a second database, or replay a whole transaction automatically on deadlocks and serialization conflicts | [Transactions, a second database and optimistic locking in Relational database](16-database.md#transactions-a-second-database-and-optimistic-locking) |
 | Browsers subscribe to topics themselves and the server admits them by rule | [Channels and the browser client in WebSocket](03-websocket.md#channels-and-the-browser-client) |

@@ -362,38 +362,9 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 连接按 `object_store.s3.*` 配置，`bucket` 必填；本机开发只写 `object_store.local.root = "storage/app"`，对象存到这个目录，handler 不变，测试换成 `ObjectStorePlugin::memory()`。`get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写；`exists`、`list` 与附件下载 `download` 见 [object-store README](../../plugins/object-store/README.md)。
 
-## 调用第三方 HTTP API
-
-开 facade feature `http-client`，注册 `HttpClientPlugin::new()`。prelude 匿名引入 `AppCtxHttp`，handler、Task 与 durable 订阅直接用 `ctx.http()?` 调第三方 API：
-
-<!-- 不编译：需要 http-client feature，完整写法见 http-client README -->
-```rust,ignore
-use kxed::plugins::http_client::HttpClientPlugin;
-
-#[derive(Deserialize, Serialize)]
-struct Rate {
-    usd: f64,
-}
-
-async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
-    let rate: Rate = ctx
-        .http()?
-        .get("https://api.example.com/rate")
-        .retry(3, std::time::Duration::from_millis(200))
-        .receive_json()
-        .await?;
-    Ok(Json(rate))
-}
-
-let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
-    router.route("/rate", get(rate));
-});
-```
-
-每次尝试的期限不超过 handler 剩余的 `server.http.handler_timeout`，Task 里不超过 Task 的期限。失败经 `?` 转成 `AppErr`，连接失败与上游 503、429 转 503，超时转 504，上游其余 5xx、4xx 转 502；`retry` 按 [重试与错误分类](04-tasks.md#重试与错误分类) 只重发可重发的结局。测试把 `HttpFake::new().route(..)` 经 `App::provide` 交给应用，分类表、`Retry-After`、配置键与断言见 [http-client README](../../plugins/http-client/README.md)。重定向只在同一 origin 内跟随，URL 来自用户输入时的防护见 http-client README「重定向与 SSRF」。
-
 ## 参考
 
 - [SPEC 第 5.1 节](../SPEC.md#51-http)：SSE、上传与静态文件的合同
+- [JSON API](19-api.md)：分页列表、OpenAPI 文档与调用第三方 HTTP API
 - [http-features 示例](../../examples/http-features/README.md)：独立可运行的版本与测试
 - [TLS 与 gRPC](15-tls-grpc.md)：HTTP/2、进程内 TLS、反向代理之后的客户端 IP 与 gRPC

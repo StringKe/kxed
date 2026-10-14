@@ -314,7 +314,7 @@ The same outcomes can be written as a Normal Task: declare `#[task(dead_letter, 
 
 ## Calling third-party HTTP APIs
 
-Tasks and durable subscribers call third-party APIs with `ctx.http()?` too; each attempt is bounded by the time left before the Task deadline (`.deadline(..)` or `.timeout(..)` at submission), and failures are classified as in [retries and error classes](#retries-and-error-classes). The usage is in [HTTP extras: outbound calls](14-http-extras.md#calling-third-party-http-apis).
+Tasks and durable subscribers call third-party APIs with `ctx.http()?` too; each attempt is bounded by the time left before the Task deadline (`.deadline(..)` or `.timeout(..)` at submission), and failures are classified as in [retries and error classes](#retries-and-error-classes). The usage is in [JSON API: calling third-party HTTP APIs](19-api.md#calling-third-party-http-apis).
 
 ## Testing
 

@@ -65,7 +65,7 @@ pub fn exports(source: &str) -> Exports {
 }
 
 /// 展开 `a::{b, c::{d as _}}` 为完整路径与是否 `as _`。
-fn leaves(prefix: &str, tree: &str) -> Vec<(String, bool)> {
+pub(super) fn leaves(prefix: &str, tree: &str) -> Vec<(String, bool)> {
     let tree = tree.trim().trim_start_matches("::");
     if let Some(open) = tree.find('{') {
         let base = format!("{prefix}{}", &tree[..open]);

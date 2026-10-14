@@ -259,9 +259,9 @@ Every context is written the same way: `AppCtx`, `Ws`, `Tcp`, `Udp`, `TaskCtx`, 
 | `grants().await` / `grants_for(guard).await` | `Result<Grants, AppErr>` | Roles and permissions of the current identity; failures are decided like `require_identity` |
 | `require_role(role).await` / `require_permission(permission).await` | `Result<(), AppErr>` | 403 `forbidden` when the role or permission is missing, 401 without an identity |
 | `authorize(action, &resource).await` / `can(action, &resource).await` | `Result<(), AppErr>` / `Result<bool, AppErr>` | Decides on this object with the Policy registered by `App::policy`, see [Object-level authorization](13-auth.md#object-level-authorization) |
-| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | Encrypts and decrypts, and issues signed URLs and tokens with `app.key`, see [Encryption and signing](13-auth.md#encryption-and-signing) |
+| `crypto()` / `signer()` | `Result<Crypto, AppErr>` / `Result<Signer, AppErr>` | Encrypts and decrypts, and issues signed URLs and tokens with `app.key`, see [Encryption and signing](18-signing-webhooks.md#encryption-and-signing) |
 | `push(uid, event).await` / `broadcast(topic, event).await` / `disconnect_user(uid, reason)` | See [WebSocket](03-websocket.md#push-and-broadcast) | Pushes to a user, broadcasts to a topic, closes a user's connections across the cluster; `submit`, `emit` and `resident` are on pages 4, 6 and 7 |
-| Plugin-provided methods | The plugin's handle | Available once the matching feature is enabled and the plugin registered, 500 `state_missing` otherwise: `db()` ([Relational database](16-database.md)), `cache()`, `object_stores()`, `rate_limiter()`, `render_template(..)`, `i18n()`, `http()` (sections of [HTTP extras](14-http-extras.md)), `search()` ([Search](12-search.md)), `notify(&to, n)` and `notifications(&to)` ([Notifications](17-notifications.md)) |
+| Plugin-provided methods | The plugin's handle | Available once the matching feature is enabled and the plugin registered, 500 `state_missing` otherwise: `db()` ([Relational database](16-database.md)), `cache()`, `object_stores()`, `rate_limiter()`, `render_template(..)`, `i18n()` (sections of [HTTP extras](14-http-extras.md)), `http()` ([JSON API](19-api.md)), `search()` ([Search](12-search.md)), `notify(&to, n)` and `notifications(&to)` ([Notifications](17-notifications.md)) |
 
 `identity()`, `identity_for(guard)` and `request_context()` are meaningful only on contexts that carry a request, that is `AppCtx` and `Ws`. Task and Resident do not inherit the HTTP identity, and the identity and permission methods above return 401 on them; the comparison of every context is in [SPEC section 5.1](../../SPEC.md#51-http).
 
@@ -302,14 +302,6 @@ async fn place_order(
 It reads the `Idempotency-Key` request header: without the header it is `None`, which sets no key; an empty value or one that is not visible ASCII returns 400, a key longer than `kxed::limits::MAX_IDEMPOTENCY_KEY_BYTES` after scoping returns 400 at `.await`, and both carry the code `task_invalid_idempotency_key`. An endpoint that requires a key declares the parameter as `IdempotencyKeyHeader`, and a missing header returns the same 400.
 
 `IdempotencyKeyHeader` puts the client key into a caller scope: signed-in users are isolated per user and every anonymous request shares one scope, so clients of an anonymous endpoint should send a value nobody can guess, such as a random UUID; the scope format and errors are in [SPEC section 7.4](../../SPEC.md#74-deadlineretry-和幂等). When a handler builds its own key for `.key(..)`, use the same scope: `.key(IdempotencyKeyHeader::scope(ctx.request_context(), &key)?)`. The runnable version is `POST /tasks/sleep` in the [full-backend example](../../../examples/full-backend/README.md).
-
-## List pagination
-
-A list endpoint takes `PageQuery` (`?page=2&per_page=20`) and returns `Collection::paged(rows, total, &page)`; the query offset is `page.offset()`. `per_page` defaults to 15 with a maximum of 100; out-of-range or non-integer values are 400 `invalid_page`, with the response field `parameter` naming the parameter. A page past the last one returns empty `data`.
-
-The response is `{data, meta, links}`, and the page links keep the other query parameters of the request. For large tables or infinite scroll use `CursorQuery` (`?after=<cursor>&limit=20`) with `Collection::cursored`. Fields and the cursor format are in [JSON list pagination in the SPEC scope](../../SPEC.md#11-能力边界); querying one page from a database is `index` in [Relational database](16-database.md#crud-and-pagination), which ends with `.paginate_json(&*db, &page)` to count the total and then fetch the page; when the data is not in SQL, write `Collection::paged` by hand, as `GET /reports` in [full-backend](../../../examples/full-backend/README.md#分页列表对象级授权与出站-http) does.
-
-To generate an OpenAPI document for the endpoints, enable the `openapi` feature, write `#[utoipa::path]` on each handler and register the route with `router.api(routes!(..))`: the path and method live only in the annotation, and one registration both mounts the route and adds it to the document. `PageQuery`, `Collection<T>` and `AppErr` carry their own schemas, and once `OpenApiPlugin` is registered the document is served at `/openapi.json`. Usage is in the [openapi README](../../../plugins/openapi/README.md); every HTTP route of full-backend is a runnable version.
 
 ## Automated tests
 
@@ -393,3 +385,4 @@ Multi-process behaviour uses `kxed::testing::TestCluster` (Unix only): `TestClus
 - [SPEC section 12](../../SPEC.md#12-有界接纳和错误语义): status codes of framework errors
 - [`PLUGIN.md`](../../PLUGIN.md): state and resources provided by Plugins
 - [examples/http-features](../../../examples/http-features/README.md): request body validation and localized messages
+- [JSON API](19-api.md): list pagination with `PageQuery` and `Collection`, and OpenAPI documents

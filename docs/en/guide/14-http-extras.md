@@ -362,38 +362,9 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 
 The connection is configured under `object_store.s3.*`, and `bucket` is required; for local development set only `object_store.local.root = "storage/app"` and objects go to that directory with the handlers unchanged, while tests swap in `ObjectStorePlugin::memory()`. `get` and `put` hold the whole object in memory; large objects use signed URLs or ranged reads and writes. `exists`, `list` and the attachment download `download` are in the [object-store README](../../../plugins/object-store/README.md).
 
-## Calling third-party HTTP APIs
-
-Turn on the facade feature `http-client` and register `HttpClientPlugin::new()`. The prelude imports `AppCtxHttp` anonymously, so handlers, Tasks and durable subscribers call third-party APIs through `ctx.http()?`:
-
-<!-- not compiled: needs the http-client feature; the complete usage is in the http-client README -->
-```rust,ignore
-use kxed::plugins::http_client::HttpClientPlugin;
-
-#[derive(Deserialize, Serialize)]
-struct Rate {
-    usd: f64,
-}
-
-async fn rate(ctx: AppCtx) -> Result<Json<Rate>, AppErr> {
-    let rate: Rate = ctx
-        .http()?
-        .get("https://api.example.com/rate")
-        .retry(3, std::time::Duration::from_millis(200))
-        .receive_json()
-        .await?;
-    Ok(Json(rate))
-}
-
-let app = App::new().plugin(HttpClientPlugin::new()).routes(|router| {
-    router.route("/rate", get(rate));
-});
-```
-
-Each attempt is bounded by the time the handler has left under `server.http.handler_timeout`, and inside a Task by the Task deadline. A failure converts into `AppErr` through `?`: a failed connection or an upstream 503 or 429 becomes 503, a timeout becomes 504, other upstream 5xx and 4xx become 502; `retry` resends only what [retries and error classes](04-tasks.md#retries-and-error-classes) allows. Tests hand `HttpFake::new().route(..)` to the app through `App::provide`; the classes, `Retry-After`, config keys and assertions are in the [http-client README](../../../plugins/http-client/README.md). Redirects are followed only within the same origin; for URLs that come from user input see "重定向与 SSRF" in the http-client README.
-
 ## Reference
 
 - [SPEC section 5.1](../../SPEC.md#51-http): the contract of SSE, uploads and static files
+- [JSON API](19-api.md): paginated lists, OpenAPI documents and calling third-party HTTP APIs
 - [http-features example](../../../examples/http-features/README.md): a standalone runnable version with tests
 - [TLS and gRPC](15-tls-grpc.md): HTTP/2, in-process TLS, the client IP behind reverse proxies and gRPC

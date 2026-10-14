@@ -1,20 +1,22 @@
-//! `docs-check` 失败时贡献者按规则表找实现：`docs/README.md` 的定位表与 CONTRIBUTING 的规则模块表
-//! 各自都要列全本目录的规则模块，新增规则时漏登记一张表，按那张表就查不到对应行。
+//! `docs-check` 失败时贡献者按规则表找实现：`docs/README.md` 的定位表、CONTRIBUTING 的规则模块表
+//! 与通过时打印的 `registry::RULES` 各自都要列全本目录的规则模块，漏登记一处，按那一处就查不到对应规则。
 
 use super::markdown::outline;
+use super::registry::{Rule, RULES};
 use super::{read, Tracked};
 use anyhow::Result;
 use std::collections::BTreeSet;
 use std::path::Path;
 
 const DIRECTORY: &str = "tools/xtask/src/docs_check";
+const REGISTRY: &str = "tools/xtask/src/docs_check/registry.rs";
 /// （文档, 表头里列出规则模块的那一列的开头）。
 const TABLES: &[(&str, &str)] = &[
     ("docs/README.md", "源文件"),
     ("CONTRIBUTING.md", "规则模块"),
 ];
-/// 各规则共用的解析与文件集合工具，不对应单独的约定。
-const SHARED: &[&str] = &["markdown.rs", "tracked.rs"];
+/// 各规则共用的解析、文件集合与规则清单，不对应单独的约定。
+const SHARED: &[&str] = &["markdown.rs", "tracked.rs", "registry.rs"];
 
 /// 目录下除入口、共用工具与用例之外的 `.rs` 文件。
 pub fn modules(files: &[String]) -> BTreeSet<String> {
@@ -58,6 +60,19 @@ pub fn check(
     missing.chain(stale).collect()
 }
 
+/// 打印清单里每个规则模块至少有一条规则，清单写到的模块都真实存在。
+pub fn registered(rules: &[Rule], modules: &BTreeSet<String>) -> Vec<String> {
+    let listed: BTreeSet<String> = rules
+        .iter()
+        .flat_map(|rule| rule.modules.iter().map(|name| (*name).to_owned()))
+        .collect();
+    let missing = modules.difference(&listed).map(|name| format!("{REGISTRY}: the rule module {DIRECTORY}/{name} has no entry in RULES; add the rule it checks to the printed list"));
+    let stale = listed.difference(modules).map(|name| {
+        format!("{REGISTRY}: RULES names `{name}`, which is not a rule module under {DIRECTORY}")
+    });
+    missing.chain(stale).collect()
+}
+
 /// 不含规则模块目录的仓库（用例里的临时仓库）没有可对照的集合，不检查。
 pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     let modules = modules(&tracked.rust_files(DIRECTORY));
@@ -65,6 +80,7 @@ pub fn run(root: &Path, tracked: &Tracked) -> Result<Vec<String>> {
     if modules.is_empty() {
         return Ok(failures);
     }
+    failures.extend(registered(RULES, &modules));
     for (document, column) in TABLES {
         if tracked.is_file(document) {
             let source = read(root, document)?;

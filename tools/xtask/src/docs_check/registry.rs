@@ -1,0 +1,146 @@
+//! `docs-check` 通过时打印的规则清单。每条写明判定与实现它的规则模块，`rule_tables` 核对这里登记的模块
+//! 与目录下的规则模块一一对应，打印出的清单因此不会漏掉或多出规则。
+
+pub struct Rule {
+    pub modules: &'static [&'static str],
+    pub text: &'static str,
+}
+
+pub const RULES: &[Rule] = &[
+    Rule {
+        modules: &["layout.rs"],
+        text: "docs/LAYOUT.md matches the tree",
+    },
+    Rule {
+        modules: &["links.rs", "slug.rs", "code_paths.rs", "features.rs"],
+        text: "Markdown links, anchors, repository paths and feature names resolve, and a cited line number falls on a non-blank line of the file",
+    },
+    Rule {
+        modules: &["patches.rs"],
+        text: "the README patch table covers the root manifest",
+    },
+    Rule {
+        modules: &["patch_retirement.rs"],
+        text: "no document outside the history files mentions a retired patch table, patch marker or removed renamed copy",
+    },
+    Rule {
+        modules: &["removed_names.rs"],
+        text: "outside the history files, no document, alert rule or production rustdoc line mentions a removed API name",
+    },
+    Rule {
+        modules: &["upgrading_links.rs"],
+        text: "an UPGRADING section whose prose mentions a removed API name links the section with its current form",
+    },
+    Rule {
+        modules: &["patch_markers.rs"],
+        text: "third_party/README.md lists exactly the crates that reference the patch marker",
+    },
+    Rule {
+        modules: &["licenses.rs"],
+        text: "every third_party copy carries a license text",
+    },
+    Rule {
+        modules: &["snippets.rs"],
+        text: "Rust blocks in docs/*.md (except FLY-GUIDE and UPGRADING) and in crate-directory Markdown are doctest-wired or ignored with a reason",
+    },
+    Rule {
+        modules: &["translations.rs"],
+        text: "the English README, MODEL and guide pages match their originals, with no orphan translation",
+    },
+    Rule {
+        modules: &["curl.rs"],
+        text: "full-backend curl examples carry authorization",
+    },
+    Rule {
+        modules: &["alerts.rs", "changelog.rs", "upgrading.rs", "releasing.rs", "tools.rs", "metrics.rs", "codes.rs", "sources.rs"],
+        text: "alert counts and tests, breaking-change upgrade links, upgrade-section commits, the publish order table, the prerequisite table, metric names, DESIGN metric labels and error codes match the code",
+    },
+    Rule {
+        modules: &["commits.rs"],
+        text: "cited commit hashes are in HEAD's history",
+    },
+    Rule {
+        modules: &["cluster_keys.rs"],
+        text: "the cluster_consistent keys in docs/CONFIGURATION.md match the config_section! and #[derive(ConfigSection)] registrations",
+    },
+    Rule {
+        modules: &["config_keys.rs"],
+        text: "config keys quoted in prose are listed in a key table or are a ConfigSection namespace",
+    },
+    Rule {
+        modules: &["config_defaults.rs"],
+        text: "a config key states the same default in every key table that lists it",
+    },
+    Rule {
+        modules: &["process_local.rs"],
+        text: "the docs/SCALING.md process-local table matches ProcessLocalSurface",
+    },
+    Rule {
+        modules: &["prelude.rs"],
+        text: "the docs/SPEC.md prelude table matches crates/kxed/src/prelude.rs",
+    },
+    Rule {
+        modules: &["spec_modules.rs"],
+        text: "the docs/SPEC.md root-path and module tables list every public name crates/kxed/src/lib.rs exports",
+    },
+    Rule {
+        modules: &["round_commands.rs"],
+        text: "copies of the task-sql and task-kv round commands match tools/xtask/src/services/commands.rs",
+    },
+    Rule {
+        modules: &["diagnostics.rs"],
+        text: "quoted error texts are produced by a tests/ui snapshot or a Rust source line",
+    },
+    Rule {
+        modules: &["fixtures.rs"],
+        text: "tests/repo/README.md lists exactly the fixture consumers under tests/repo/fixtures",
+    },
+    Rule {
+        modules: &["plugin_index.rs"],
+        text: "the package tables in plugins/README.md link exactly the packages under plugins",
+    },
+    Rule {
+        modules: &["non_exhaustive.rs"],
+        text: "the non_exhaustive list in docs/DESIGN.md matches the public #[non_exhaustive] types",
+    },
+    Rule {
+        modules: &["enum_tables.rs"],
+        text: "the docs/SPEC.md error table and the DESIGN session backend values match the enum variants",
+    },
+    Rule {
+        modules: &["repetition.rs"],
+        text: "no two prose paragraphs share 50 or more consecutive characters",
+    },
+    Rule {
+        modules: &["ownership.rs"],
+        text: "details registered in docs/README.md appear only in their owner document",
+    },
+    Rule {
+        modules: &["paragraph_length.rs"],
+        text: "paragraphs in docs/*.md, SECURITY.md, CONTRIBUTING.md, third_party/README.md, every Markdown file under capabilities and plugins and the READMEs under deploy, examples, crates and fuzz stay within 600 characters, table cells within 350 characters of prose",
+    },
+    Rule {
+        modules: &["guide_pages.rs"],
+        text: "docs/guide pages are numbered without gaps, listed in order by the index and follow the page structure",
+    },
+    Rule {
+        modules: &["command_names.rs"],
+        text: "command paths after ./app and cargo run --, the guide command tables and the SPEC destructive list match the command declarations",
+    },
+    Rule {
+        modules: &["rule_tables.rs"],
+        text: "this rule list and the rule tables in docs/README.md and CONTRIBUTING.md each cover exactly the rule modules under tools/xtask/src/docs_check",
+    },
+    Rule {
+        modules: &["fault_matrix.rs"],
+        text: "docs/FAULT-MATRIX.md cells are a PASS linking a docs/verification record, an UNKNOWN linking a docs/KNOWN-ISSUES.md row anchor, or 不适用",
+    },
+    Rule {
+        modules: &["verification_unknowns.rs"],
+        text: "in verification records since round 50 the 未运行 table has a 状态 column, and every table row with an UNKNOWN, LEAK or 来源未定 cell links a docs/KNOWN-ISSUES.md row anchor, an unfixed FAIL row a row anchor or the record that fixed it",
+    },
+    Rule {
+        modules: &["known_issues.rs"],
+        text: "every docs/KNOWN-ISSUES.md table row carries a unique <a id> row anchor that no heading anchor shares",
+    },
+];

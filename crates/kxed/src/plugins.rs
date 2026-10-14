@@ -152,9 +152,7 @@ pub mod object_store {
 #[cfg(feature = "openapi")]
 #[cfg_attr(docsrs, doc(cfg(feature = "openapi")))]
 pub mod openapi {
-    pub use kxed_plugin_openapi::{
-        routes, utoipa, OpenApiConfig, OpenApiPlugin, RouteDocs, Routes,
-    };
+    pub use kxed_plugin_openapi::{routes, utoipa, OpenApiConfig, OpenApiPlugin, Routes};
 }
 
 #[cfg(feature = "redis")]

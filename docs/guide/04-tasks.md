@@ -314,7 +314,7 @@ async fn mail_receipt(ctx: &TaskCtx, event: OrderPaid) -> Result<(), AppErr> {
 
 ## 调用第三方 HTTP API
 
-Task 与 durable 订阅里同样用 `ctx.http()?` 调第三方 API，每次尝试受 Task 期限（提交时的 `.deadline(..)` 或 `.timeout(..)`）的剩余时间约束，失败分类与本篇 [重试与错误分类](#重试与错误分类) 一致。写法见 [HTTP 扩展的出站调用](14-http-extras.md#调用第三方-http-api)。
+Task 与 durable 订阅里同样用 `ctx.http()?` 调第三方 API，每次尝试受 Task 期限（提交时的 `.deadline(..)` 或 `.timeout(..)`）的剩余时间约束，失败分类与本篇 [重试与错误分类](#重试与错误分类) 一致。写法见 [JSON API 的调用第三方 HTTP API](19-api.md#调用第三方-http-api)。
 
 ## 测试
 
