@@ -1,6 +1,6 @@
 # kxed-plugin-object-store
 
-`kxed-plugin-object-store` 是官方 S3 兼容对象存储 plugin：按 `object_store.s3.*` 连接 AWS S3、MinIO、R2、RustFS 等存储，start 时把 `ObjectStores` 放进 AppState，每个请求都有超时上限。本机开发与测试可以换成进程内存存储，见[本机开发与测试](#本机开发与测试)。
+`kxed-plugin-object-store` 是官方对象存储 plugin：按 `object_store.s3.*` 连接 AWS S3、MinIO、R2、RustFS 等存储，或按 `object_store.local.root` 把对象存到本机目录，start 时把 `ObjectStores` 放进 AppState，每个请求都有超时上限。本机开发与测试的写法见[本机目录与内存存储](#本机目录与内存存储)。
 
 ```toml
 [dependencies]
@@ -14,7 +14,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 
 ## 用法
 
-handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节；未注册 plugin 时返回 500，code `state_missing`。
+handler 引入 `AppCtxObjectStore` 后调用 `ctx.object_stores()` 取 `ObjectStores`，再用 `get`、`put`、`delete` 读写，`head` 取元数据，`get_range` 读一段字节，`exists` 判断对象是否存在，`list` 列出前缀下的对象；未注册 plugin 时返回 500，code `state_missing`。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -27,7 +27,26 @@ async fn avatar(ctx: AppCtx) -> Result<Vec<u8>, AppErr> {
 }
 ```
 
-`get` 与 `put` 把整个对象放在内存里，一次请求要在 `object_store.s3.timeout` 内传完，适合头像、附件这类小对象。S3 客户端的超时覆盖一次请求从连接到读完 body，所以大对象按下面两种方式处理。
+`get` 与 `put` 把整个对象放在内存里，一次请求要在 `object_store.s3.timeout` 内传完，适合头像、附件这类小对象。S3 客户端的超时覆盖一次请求从连接到读完 body，所以大对象按下面的方式处理。
+
+`exists(path)` 对不存在的对象返回 `Ok(false)`，超时与存储错误仍返回 `Err`，不当作不存在。`list(prefix, limit)` 递归列出 `prefix` 下的对象元数据，至多 `limit` 个，前缀按路径段匹配（`reports` 不匹配 `reportsx/a.csv`），整次列举受一次 `timeout` 约束；S3 按 key 字典序返回，本机目录不保证顺序。
+
+### 下载
+
+`download(path, filename)` 返回可以直接作为 handler 返回值的响应：`Content-Type: application/octet-stream`、`X-Content-Type-Options: nosniff`、`Content-Length`，以及带 ASCII `filename` 与 UTF-8 `filename*` 的 `Content-Disposition: attachment`。内容按 `reader` 分段读出，每段单独受 `timeout` 约束，内存以一段为上限。对象不存在时 `?` 转成 404 `object_store_not_found`。响应头发出之后某一段读取失败时连接中断，客户端拿到的长度不足 `Content-Length`。
+
+```rust
+use kxed_core::{AppCtx, AppErr};
+use kxed_plugin_object_store::object_store::path::Path;
+use kxed_plugin_object_store::AppCtxObjectStore;
+
+async fn invoice(ctx: AppCtx) -> Result<axum::response::Response, AppErr> {
+    let stores = ctx.object_stores()?;
+    Ok(stores.download(&Path::from("invoices/2026-10.pdf"), "发票 2026-10.pdf").await?)
+}
+```
+
+文件名只用于展示，对象 key 由服务端生成。需要浏览器内联预览时用下面的签名 URL，从独立的存储域名读取。
 
 ### 签名 URL
 
@@ -77,7 +96,7 @@ async fn archive(stores: &ObjectStores, from: &Path, to: &Path) -> Result<(), Ob
 }
 ```
 
-其他操作（列举、复制、条件写）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
+其他操作（复制、改名、条件写、分页列举）经 `store()` 取底层 `ObjectStore`，并用 `bounded` 套上同一个超时。
 
 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。`ObjectStorePlugin::stores(stores)` 使用调用方构造的存储，不读 `object_store.s3.*`。
 
@@ -123,28 +142,21 @@ async fn avatar(ctx: AppCtx, mut form: Multipart) -> Result<String, AppErr> {
 
 abort 自身失败只写一条 warn，不改变返回给客户端的错误。一个请求带多个文件时逐个 `store`，前面已写好的对象不会因后面的文件失败而撤销，需要整体成败的业务自己删除已写的 key。
 
-### 本机开发与测试
+### 本机目录与内存存储
 
-`ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读 `object_store.s3.*`，本机开发和集成测试不必起 MinIO 或 RustFS 容器。handler 代码不变，按配置或命令行参数在 main 里二选一注册：
-
-```rust
-use kxed_plugin_object_store::ObjectStorePlugin;
-
-fn object_store_plugin(local_dev: bool) -> ObjectStorePlugin {
-    if local_dev {
-        ObjectStorePlugin::memory()
-    } else {
-        ObjectStorePlugin::new()
-    }
-}
-```
-
-内存存储的对象随进程退出消失，多进程之间不共享，`signed_url` 返回 `ObjectStoreError::Unsigned`；只用于单进程开发与测试，部署用 `ObjectStorePlugin::new()`。它是进程内数据面 `object_store`：带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`；运行期才加入集群时写一次 warn。要把对象写到本机目录时，应用直接依赖与本 plugin 同版本的 `object_store`（当前 0.14，见仓库根 `Cargo.toml`）并打开它的 `fs` feature，用 `LocalFileSystem::new_with_prefix(dir)?` 构造后经 `ObjectStores::new(Arc::new(..))` 传给 `stores`；本 plugin 只编入 `aws` feature，不自带本地目录后端。版本不同时 Cargo 解析出两份 crate，`Arc<dyn ObjectStore>` 类型对不上，编译失败。本地目录后端没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`。
+`ObjectStorePlugin::new()` 按配置选后端：写了 `object_store.local.root` 就把对象存到这个目录，不读 `object_store.s3.*`；否则连接 S3。handler 代码不变，开发环境的配置文件或 `.env` 写一行 `KXED__OBJECT_STORE__LOCAL__ROOT=storage/app`，部署环境改写 `object_store.s3.*`。两段同时配置时预检与启动都以配置错误失败，报错要求只留一种。
 
 ```toml
-[dependencies]
-object_store = { version = "0.14", default-features = false, features = ["fs"] }
+# config/object_store.toml
+[local]
+root = "storage/app"
 ```
+
+`root` 的相对路径按进程工作目录解析，start 时不存在就创建；创建失败（例如同名普通文件已存在）时 start 失败并回滚，`config check` 预检不碰文件系统，看不出这一项。对象 key 映射到 `root` 下的文件，`..` 与 `.` 段被编码成普通文件名，写不到 `root` 之外。每次写入 fsync 后才返回。本机目录没有签名器，`signed_url` 返回 `ObjectStoreError::Unsigned`，浏览器下载用 `download`。
+
+`ObjectStorePlugin::memory()` 把对象放在进程内存里（`object_store` 的 `InMemory`），不读任何配置，集成测试不必起 MinIO 或 RustFS 容器，也不留下文件。对象随进程退出消失，`signed_url` 同样返回 `Unsigned`。
+
+本机目录与内存存储都是进程内数据面 `object_store`：别的进程读不到本进程写的对象。带 `fabric.seeds` 启动的进程里 build 与 `config check` 预检都失败，除非 `fabric.allow_process_local` 列出 `object_store`（例如 `root` 是全部进程挂载的同一个共享目录）；运行期才加入集群时写一次 warn。其他后端（GCS、Azure、自建存储）构造 `Arc<dyn ObjectStore>` 后经 `ObjectStores::new` 交给 `ObjectStorePlugin::stores`。
 
 存储超时返回 `ObjectStoreError::TimedOut`，`is_unavailable()` 把超时与存储 5xx 归为暂不可用，`is_not_found()` 判定对象不存在。`ObjectStoreError` 实现 `CallFailure` 与到 `AppErr` 的转换：暂不可用 503 `object_store_unavailable`，对象不存在 404 `object_store_not_found`，其余 500 `object_store_error`，响应文本固定，存储原文只进日志。ready 时 plugin 对存储做一次有界的根目录列举，失败则启动回滚。
 
@@ -159,12 +171,13 @@ object_store = { version = "0.14", default-features = false, features = ["fs"] }
 | `object_store.s3.allow_http` | `false` | 允许 `http://` 端点，只用于本地测试存储；`endpoint` 以 `http://` 开头时必须设为 `true`，否则 section 校验报 `endpoint uses http:// but allow_http is false`，预检与 build 同样失败 |
 | `object_store.s3.virtual_hosted_style` | `false` | 使用 virtual-hosted 风格寻址 |
 | `object_store.s3.timeout` | `10s` | `1s..=300s`；单次存储请求上限，含客户端重试与读完 body；`get`、`put` 的整个对象与分段读写的每一段都要在这个上限内传完 |
+| `object_store.local.root` | 空 | 写了这一段就改用本机目录、不读 `object_store.s3`；写了但为空时预检与 build 报 `root is required`；与 `object_store.s3` 同时配置时预检与 build 都失败；本机目录请求的上限固定 10s |
 
 环境变量按 `KXED__OBJECT_STORE__S3__BUCKET` 这样的双下划线分层。
 
 ## 多进程
 
-每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region` 与 `endpoint` 必须一致，由配置的集群一致性校验保证。需要全集群可读的上传、导出文件放在这里，不要写本机目录。
+S3 后端下每个进程各自连接同一个存储，对象存在存储里，不在进程内。多进程部署里 `bucket`、`region` 与 `endpoint` 必须一致，由配置的集群一致性校验保证。需要全集群可读的上传、导出文件放在这里；`object_store.local.root` 只有在它是全部进程共享的挂载目录时才能用于多进程，并要在 `fabric.allow_process_local` 里承认。
 
 `FilePart::store` 不在进程里留状态：进行中的上传只存在于接收该请求的进程，读到的内容直接进存储，写好的对象任何进程都能读。同一个 key 被两个进程同时写时后完成的一方生效，要避免覆盖就让 key 带上请求独有的部分。进程在上传途中被杀时没有其他进程接手，客户端重传；留下的分片由 bucket 生命周期规则回收。
 

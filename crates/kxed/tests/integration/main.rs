@@ -50,6 +50,7 @@ mod grpc_codec;
 #[cfg(feature = "http2")]
 mod grpc_streaming;
 mod handler_setup_panic;
+mod health_check;
 #[cfg(all(feature = "http2", feature = "tls"))]
 mod http2_protocol;
 mod http_body_budget;

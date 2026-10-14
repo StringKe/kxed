@@ -3355,6 +3355,7 @@ dependencies = [
  "humantime-serde",
  "kxed-core",
  "object_store",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tempfile",
@@ -3398,6 +3399,7 @@ dependencies = [
 name = "kxed-plugin-seaorm"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "humantime-serde",
  "inventory",
  "kxed-core",
@@ -3411,6 +3413,7 @@ dependencies = [
  "sqlx-core",
  "tempfile",
  "tokio",
+ "tower",
  "tracing",
  "trybuild",
 ]

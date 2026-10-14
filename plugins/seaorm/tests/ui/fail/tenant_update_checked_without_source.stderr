@@ -17,9 +17,6 @@ help: the following other types implement trait `TenantSource`
 ...
    | impl TenantSource for RequestContext {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `kxed_core::request::context::RequestContext`
-...
-   | impl TenantSource for AppCtx {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `kxed_core::handler::context::AppCtx`
 note: required by a bound in `ActiveModel::update_checked`
   --> tests/ui/fail/tenant_update_checked_without_source.rs:3:1
    |

@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-description = "S3-compatible object storage lifecycle plugin for kxed"
+description = "S3-compatible and local-directory object storage lifecycle plugin for kxed"
 documentation = "https://github.com/StringKE/kxed/blob/main/docs/README.md"
 readme = "README.md"
 
@@ -15,9 +15,11 @@ multipart = ["kxed-core/multipart"]
 [dependencies]
 axum.workspace = true
 bytes = { workspace = true, default-features = true }
+futures-util = { workspace = true, default-features = true }
 humantime-serde = { workspace = true, default-features = true }
 kxed-core.workspace = true
-object_store = { workspace = true, features = ["aws"] }
+object_store = { workspace = true, features = ["aws", "fs"] }
+percent-encoding = { workspace = true, default-features = true }
 serde = { workspace = true, default-features = true, features = ["derive"] }
 serde_json = { workspace = true, default-features = true }
 thiserror = { workspace = true, default-features = true }
@@ -27,10 +29,8 @@ tracing = { workspace = true, default-features = true }
 [dev-dependencies]
 async-trait = { workspace = true, default-features = true }
 axum = { workspace = true, default-features = true }
-futures-util = { workspace = true, default-features = true }
 http-body-util = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["multipart", "testing"] }
-object_store = { workspace = true, features = ["fs"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }
 tower = { workspace = true, default-features = true, features = ["util"] }

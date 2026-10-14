@@ -1,4 +1,4 @@
-//! 真实 S3 兼容存储上的 `ObjectStorePlugin`：readiness 探测、读写删除、分段读写与签名 URL。
+//! 真实 S3 兼容存储上的 `ObjectStorePlugin`：readiness 探测、读写删除、存在判断、列举、附件下载、分段读写与签名 URL。
 //! 需要 `KXED_TEST_S3_ENDPOINT`、`KXED_TEST_S3_BUCKET`、`KXED_TEST_S3_ACCESS_KEY_ID` 与
 //! `KXED_TEST_S3_SECRET_ACCESS_KEY`，bucket 须已存在；缺任何一个直接失败。
 
@@ -78,8 +78,23 @@ async fn the_plugin_probes_the_bucket_and_round_trips_objects() {
     let path = Path::from("kxed-test/object-store/round-trip.txt");
     stores.put(&path, "kxed").await.unwrap();
     assert_eq!(stores.get(&path).await.unwrap().as_ref(), b"kxed");
+    assert!(stores.exists(&path).await.unwrap());
+    let prefix = Path::from("kxed-test/object-store");
+    let listed = stores.list(Some(&prefix), 1000).await.unwrap();
+    assert!(
+        listed.iter().any(|meta| meta.location == path),
+        "{listed:?}"
+    );
+    let response = stores.download(&path, "round-trip.txt").await.unwrap();
+    assert_eq!(response.headers()["content-length"], "4");
+    let body = http_body_util::BodyExt::collect(response.into_body())
+        .await
+        .unwrap()
+        .to_bytes();
+    assert_eq!(body.as_ref(), b"kxed");
     stores.delete(&path).await.unwrap();
     assert!(stores.get(&path).await.unwrap_err().is_not_found());
+    assert!(!stores.exists(&path).await.unwrap());
     running.shutdown().await.unwrap();
 
     let wrong = harness("kxed-test-bucket-that-does-not-exist".to_owned())

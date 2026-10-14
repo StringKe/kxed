@@ -17,7 +17,7 @@
 | Session、Cache、限流 | 进程内实现 | 编入 facade feature `cluster-backends`（或逐项的 `session-redis`、`cache-redis`、`security-redis`，只开 `redis` 不够），注册 `RedisPlugin` 并设 `redis.url`，再把三者的 `backend` 写成 `redis`（缺省 `memory` 不随注册的 plugin 改变）；session 也可以存进共享数据库：编入 facade feature `session` 加任一 `seaorm-*`，注册 `SeaOrmPlugin` 与 `SessionPlugin::new()`，并设 `session.backend = "database"` |
 | 认证记录 | 任意 `AuthStore` | 注册连共享数据库的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`，start 时建表；自管连接时把 `SqlAuthStore` 交给 `with_store`；`MemoryAuthStore` 与内存 SQLite 按下节判定 |
 | Search | 任意引擎 | `search.engine = "memory"` 只适合单进程；多进程用 `database` 或外部引擎 |
-| 对象存储 | `ObjectStorePlugin::memory()` 可用 | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储 |
+| 对象存储 | `ObjectStorePlugin::memory()` 或 `object_store.local.root` 可用 | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储 |
 | Livecell 上传与资产 | 本地目录 | `UploadHandler` 写全集群可读的共享存储；`livecell.assets.local_dir` 内容全集群一致 |
 | `SecurityPlugin` | 回环上可省 | 业务端口离开回环时必须注册，这是代码改动 |
 | 运维端口 | 回环上可省 | 业务端口离开回环时必须配置 `server.management.bind` |
@@ -86,7 +86,7 @@ dispatch 与 Resident 的 `ReplyUndeliverable`（`dispatch_reply_undeliverable`�
 | `task_storage` | 内存或相对路径 SQLite | 任务、结果与 Cron 状态对其他进程不可见，并随本进程丢失 | `tasks.storage.url` 指向共享数据库，或不写它而让 `database.url` 指向共享的 SQL 业务库 |
 | `search` | `MemoryEngine` | 每个进程一份索引，写入只在本进程可见 | `search.engine = "database"` 或外部引擎 |
 | `auth` | `MemoryAuthStore`，或连到内存 SQLite 的 `SqlAuthStore` | 一个进程签发的 token 到其他进程认不出来，撤销只在本进程生效 | 编入 `auth` 加 `seaorm-postgres`（它同时打开 PostgreSQL 认证存储，MySQL 与 TiDB 换成 `seaorm-mysql`），注册连共享 PostgreSQL、MySQL 或 TiDB 的 `SeaOrmPlugin`，用 `AuthPlugin::new().with_database(accounts)`（Fly 应用用 `FlyAccountPlugin::seaorm(base, home)` 同时覆盖账户、认证记录与 session）；自管连接时把 `SqlAuthStore` 交给 `with_store` |
-| `object_store` | `ObjectStorePlugin::memory()` 的进程内存存储 | 对象只在写入它的进程可读，随进程退出消失，`signed_url` 返回 `ObjectStoreError::Unsigned` | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储，见 [对象存储](../plugins/object-store/README.md) |
+| `object_store` | `ObjectStorePlugin::memory()` 的进程内存存储，或 `object_store.local.root` 的本机目录 | 对象只在写入它的进程（本机目录是这台机器）可读，内存存储随进程退出消失，`signed_url` 返回 `ObjectStoreError::Unsigned` | `ObjectStorePlugin::new()` 加 `object_store.s3.*` 指向 S3 兼容存储，见 [对象存储](../plugins/object-store/README.md) |
 
 判定时机：
 

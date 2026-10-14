@@ -13,6 +13,7 @@ mod cron;
 mod deferred;
 #[cfg(test)]
 mod graph_check_tests;
+pub(crate) mod health_check;
 mod listeners;
 mod log_setup;
 #[cfg(test)]

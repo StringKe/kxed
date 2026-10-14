@@ -297,6 +297,48 @@ async fn migrate(db: &DatabaseConnection) -> Result<(), DbErr> {
 }
 ```
 
+## 路由模型绑定
+
+handler 参数写 `Found(note): Found<Entity>`，按路径参数取一行，与 Laravel 的隐式路由模型绑定对应。实体要先写一行 `impl RouteBinding for Entity {}` 允许绑定；`#[tenant]` 实体不写，宏生成的实现只取当前租户的行，手写会与它冲突、编译不过。
+
+```rust
+use kxed_core::Json;
+use kxed_plugin_seaorm::sea_orm::{self, entity::prelude::*};
+use kxed_plugin_seaorm::{Found, RouteBinding};
+
+#[derive(Clone, Debug, PartialEq, DeriveEntityModel, serde::Serialize)]
+#[sea_orm(table_name = "notes")]
+pub struct Model {
+    #[sea_orm(primary_key)]
+    pub id: i64,
+    pub title: String,
+}
+
+#[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]
+pub enum Relation {}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+impl RouteBinding for Entity {}
+
+async fn show(Found(note): Found<Entity>) -> Json<Model> {
+    Json(note)
+}
+# fn main() {}
+```
+
+| 情况 | 结果 |
+|---|---|
+| 行存在（租户实体还要属于当前租户） | handler 拿到 `Model` |
+| 行不存在，或属于别的租户 | 404 `not_found`，两者响应相同 |
+| 路径参数不能解析成主键类型 | 400 `invalid_path` |
+| 租户实体而身份不属于任何租户 | 403 `tenant_required` |
+| 没有安装 `SeaOrmPlugin` | 500 `state_missing` |
+| 数据库不可用 | 按 `DbErr` 分类，连接失败与超时是 503 |
+
+- 主键取路由里最后一个参数，`/teams/{team}/notes/{note}` 取 `note`；主键类型要实现 `FromStr`（`i64`、`i32`、`Uuid`、`String` 都可以），复合主键不支持。
+- 软删除的行照样取到，与 `find_by_id` 相同。审计实体要把软删除当 404 时覆写 `RouteBinding::binding_query`，在 `find_by_id` 上加 `deleted_at` 为空的条件；`#[tenant]` 与 `#[audit]` 叠加的实体不能覆写，handler 取到后自己判断 `deleted_at`。
+
 ## 分页
 
 `PaginateJson` 给 `Entity::find()` 链加三个收尾方法，把查询结果换成一页 `kxed_core::Collection<Model>`。参数 `PageQuery`、`CursorQuery` 与响应 `{data, meta, links}` 的合同见 [pagination](../../crates/core/src/handler/pagination/README.md)。筛选、权限与租户条件照常写在 `find()` 链上，分页只是最后一步。

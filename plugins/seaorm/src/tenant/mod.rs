@@ -12,7 +12,8 @@ pub use write::{delete_in, insert_in, save_in, update_checked_in, update_in, upd
 #[doc(hidden)]
 pub mod __private {
     pub use super::builders::*;
-    pub use kxed_core::AppErr;
+    pub use crate::found::RouteBinding;
+    pub use kxed_core::{AppCtx, AppErr};
     pub use sea_orm;
 }
 

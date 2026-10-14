@@ -95,6 +95,7 @@ impl App {
         self.check_declared()?;
         kxed_core::set_slow_poll_threshold(transport.slow_poll_threshold);
         self.install_error_reporting()?;
+        self.register_health_checks();
         let custom_plugins = std::mem::take(&mut self.plugins);
         let mut plugins = PluginManager::new();
         plugins.hold_app_guard(app_guard)?;

@@ -2487,6 +2487,7 @@ dependencies = [
 name = "kxed-plugin-seaorm"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "humantime-serde",
  "inventory",
  "kxed-core",

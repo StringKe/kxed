@@ -3,6 +3,7 @@
 #![cfg(any(feature = "sqlite", feature = "postgres", feature = "mysql"))]
 
 mod entities;
+mod found;
 mod scope;
 mod shadows;
 mod writes;
@@ -56,4 +57,6 @@ scenarios!(
     shadows::active_model_writes_take_the_tenant,
     shadows::entity_builders_take_the_tenant,
     shadows::stale_lock_versions_are_refused,
+    found::found_binds_only_rows_of_the_current_tenant,
+    found::found_binds_plain_entities_by_the_last_path_parameter,
 );

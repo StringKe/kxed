@@ -1,6 +1,7 @@
 //! [`ObjectStores`]：进程共享的对象存储句柄。所有请求都经 [`ObjectStores::bounded`] 套上
 //! `timeout`，存储挂起时调用方得到 [`ObjectStoreError::TimedOut`]，不会无限等待。
 
+mod download;
 mod error;
 mod transfer;
 
@@ -9,7 +10,9 @@ pub use transfer::{ObjectReader, ObjectWriter};
 
 use crate::S3Settings;
 use bytes::Bytes;
+use futures_util::{StreamExt, TryStreamExt};
 use kxed_core::ExposeSecret;
+use object_store::local::LocalFileSystem;
 use object_store::path::Path;
 use object_store::signer::{Method, Signer, Url};
 use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt, PutPayload, PutResult};
@@ -57,6 +60,24 @@ impl ObjectStores {
             process_local: true,
             ..Self::new(Arc::new(object_store::memory::InMemory::new()))
         }
+    }
+
+    /// 本机目录 `root` 下的存储，`object_store.local.root` 走这里：目录不存在时创建，每次写入 fsync 后才返回。
+    /// 对象只在这台机器上，不能签名 URL；集群里要经 `fabric.allow_process_local = ["object_store"]` 承认才能启动。
+    pub fn local(root: impl AsRef<std::path::Path>) -> Result<Self, String> {
+        let root = root.as_ref();
+        let opened = std::fs::create_dir_all(root)
+            .and_then(|()| LocalFileSystem::new_with_prefix(root).map_err(std::io::Error::other));
+        let local = opened.map_err(|error| {
+            format!(
+                "object_store.local.root {} cannot be used as the object directory: {error}",
+                root.display()
+            )
+        })?;
+        Ok(Self {
+            process_local: true,
+            ..Self::new(Arc::new(local.with_fsync(true)))
+        })
     }
 
     /// 按 `object_store.s3.*` 建 S3 客户端，同一个客户端兼作 URL 签名器。
@@ -118,7 +139,7 @@ impl ObjectStores {
         self.timeout
     }
 
-    /// 只有 [`Self::memory`] 为真；`new` 传入的存储由调用方负责是否全集群共享。
+    /// [`Self::memory`] 与 [`Self::local`] 为真；`new` 传入的存储由调用方负责是否全集群共享。
     pub fn is_process_local(&self) -> bool {
         self.process_local
     }
@@ -151,6 +172,26 @@ impl ObjectStores {
 
     pub async fn delete(&self, path: &Path) -> Result<(), ObjectStoreError> {
         self.bounded(self.store.delete(path)).await
+    }
+
+    /// 对象不存在返回 `Ok(false)`；超时与存储错误照常返回 `Err`，不当作不存在。
+    pub async fn exists(&self, path: &Path) -> Result<bool, ObjectStoreError> {
+        match self.head(path).await {
+            Ok(_) => Ok(true),
+            Err(error) if error.is_not_found() => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// 递归列出 `prefix`（按路径段匹配，`None` 为全部）下的对象，至多 `limit` 个，整次列举受一次 `timeout` 约束。
+    /// 顺序由后端决定：S3 按 key 字典序，本机目录不保证顺序。
+    pub async fn list(
+        &self,
+        prefix: Option<&Path>,
+        limit: usize,
+    ) -> Result<Vec<ObjectMeta>, ObjectStoreError> {
+        self.bounded(self.store.list(prefix).take(limit).try_collect())
+            .await
     }
 
     /// 分段读取：每段是一次带 `If-Match` 的 range 请求，单独受 `timeout` 约束，内存以段为上限。

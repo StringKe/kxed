@@ -21,6 +21,7 @@ testing = ["tokio/rt"]
 fuzz = []
 
 [dependencies]
+axum.workspace = true
 humantime-serde = { workspace = true, default-features = true }
 inventory = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["sea-orm"] }
@@ -40,6 +41,7 @@ tracing = { workspace = true, default-features = true }
 kxed-core = { workspace = true, features = ["testing"] }
 tempfile = { workspace = true, default-features = true }
 tokio = { workspace = true, default-features = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
+tower = { workspace = true, default-features = true, features = ["util"] }
 trybuild = { workspace = true, default-features = true }
 
 [package.metadata.docs.rs]

@@ -53,6 +53,8 @@ pub enum Relation {}
 
 impl ActiveModelBehavior for ActiveModel {}
 
+impl kxed::plugins::seaorm::RouteBinding for Entity {}
+
 pub(crate) struct Migrator;
 
 #[async_trait]
@@ -91,6 +93,7 @@ Create `src/notes.rs` with five handlers:
 use crate::note;
 use kxed::http::extract::Valid;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, QueryOrder};
+use kxed::plugins::seaorm::Found;
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -120,8 +123,8 @@ pub(crate) async fn index(ctx: AppCtx, page: PageQuery) -> Result<Collection<Not
     Ok(notes.paginate_json(&*db, &page).await?.map(NoteView::from))
 }
 
-pub(crate) async fn show(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<NoteView>, AppErr> {
-    Ok(Json(find(&ctx, id).await?.into()))
+pub(crate) async fn show(Found(current): Found<note::Entity>) -> Json<NoteView> {
+    Json(current.into())
 }
 
 pub(crate) async fn store(ctx: AppCtx, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<(StatusCode, Json<NoteView>), AppErr> {
@@ -136,8 +139,8 @@ pub(crate) async fn store(ctx: AppCtx, Valid(Json(input)): Valid<Json<NoteInput>
     Ok((StatusCode::CREATED, Json(created.into())))
 }
 
-pub(crate) async fn update(ctx: AppCtx, Path(id): Path<i64>, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<Json<NoteView>, AppErr> {
-    let mut changes = note::ActiveModel::from(find(&ctx, id).await?);
+pub(crate) async fn update(ctx: AppCtx, Found(current): Found<note::Entity>, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<Json<NoteView>, AppErr> {
+    let mut changes = note::ActiveModel::from(current);
     changes.title = Set(input.title);
     changes.body = Set(input.body);
     let db = ctx.db()?;
@@ -151,11 +154,6 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
         return Err(AppErr::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-async fn find(ctx: &AppCtx, id: i64) -> Result<note::Model, AppErr> {
-    let db = ctx.db()?;
-    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(AppErr::not_found)
 }
 ```
 
@@ -328,6 +326,7 @@ Expected output:
 | Seeders and `php artisan db:seed` | implement `Seeder`, register it with `SeaOrmPlugin::new().seed::<DemoSeeder>()`, run `cargo run -- db seed` |
 | Model factories | `Factory` and `factory::<UserFactory>().count(50).create(&db)` behind the `testing` feature |
 | `RefreshDatabase` | an in-memory SQLite database is new for every test; on PostgreSQL and MySQL `TestDatabase::create(&admin_url)` creates one database per test |
+| Route model binding `fn show(Note $note)` | write the handler parameter `Found(note): Found<note::Entity>` and `impl RouteBinding for Entity {}` on the entity |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` gives an `Option`; return `AppErr::not_found()` on `None` (404 `not_found`, the same response as an object a Policy hides) |
 | `$request->validate([...])` | `#[garde(..)]` rules on the request body type, with the parameter written as `Valid<Json<T>>` |
 | API Resource | a `#[derive(Serialize)]` struct such as `NoteView` that outputs only the fields meant to be public |
@@ -349,7 +348,7 @@ To switch to PostgreSQL or MySQL, replace the feature `seaorm-sqlite` with `seao
 
 A handler takes the connection with `ctx.db()?`, and SeaORM's `DbErr` converts to `AppErr` with `?`: a missing connection is a 503, and the raw database error only goes to the log.
 
-- `find` is the shared "fetch one row by id, or 404" for show and update; update turns the fetched row into an `ActiveModel` and only writes the columns that were `Set`.
+- The `Found<note::Entity>` parameter of show and update fetches the row named by `{id}` in the path, or answers 404 `not_found`, and 400 `invalid_path` when `id` is not an integer; `impl RouteBinding for Entity {}` on the entity allows this binding, while a `#[kxed::tenant]` entity does not write that line because the macro brings a version that only fetches rows of the current tenant. With several path parameters the last one is used, and soft-deleted rows are still fetched. update turns the fetched row into an `ActiveModel` and only writes the columns that were `Set`.
 - `destroy` uses the affected row count to tell whether the row existed, so a second delete gets 404.
 - The `PageQuery` parameter of `index` reads `?page=&per_page=`; `per_page` defaults to 15 with a ceiling of 100, and out-of-range values are 400 `invalid_page`. `paginate_json` counts the rows under the same conditions, fetches the page and returns a `Collection` of `{data, meta, links}`, and `map` turns entities into `NoteView`. The query must carry its own `order_by`.
 

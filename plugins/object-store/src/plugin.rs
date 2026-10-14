@@ -1,9 +1,9 @@
-use crate::{ObjectStores, S3Settings};
+use crate::{LocalSettings, ObjectStores, S3Settings};
 use kxed_core::plugin::{
-    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginResult, PluginRun,
+    Plugin, PluginBuild, PluginCapability, PluginDeclaration, PluginError, PluginResult, PluginRun,
     ProcessLocalProbe,
 };
-use kxed_core::{ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
+use kxed_core::{ConfigSection, ProcessLocalSurface, ProcessLocalUse, ProcessTopology};
 
 /// 依赖对象存储的 plugin 用 `require_capability::<ObjectStoreCapability>()` 排在本 plugin 之后。
 pub struct ObjectStoreCapability;
@@ -16,13 +16,23 @@ pub struct ObjectStorePlugin {
     stores: Option<ObjectStores>,
 }
 
+/// 本 plugin 实际选用的后端；预检、build、进程内数据面判定与 start 都经 [`ObjectStorePlugin::backend`] 得出同一个结论。
+enum Backend {
+    Supplied { process_local: bool },
+    S3,
+    Local,
+}
+
+const MEMORY_IN_CLUSTER: &str = "ObjectStorePlugin::memory keeps objects in process memory, so other processes cannot read what this one stores; register ObjectStorePlugin::new() with object_store.s3.* or another shared store, or set fabric.allow_process_local = [\"object_store\"] if per-process objects are intended";
+const LOCAL_IN_CLUSTER: &str = "object_store.local keeps objects in a directory of this machine, so other processes cannot read what this one stores; configure object_store.s3.* instead, or set fabric.allow_process_local = [\"object_store\"] if object_store.local.root is a mount every process shares or per-process objects are intended";
+
 impl ObjectStorePlugin {
-    /// 按 `object_store.s3.*` 连接 S3 兼容存储。
+    /// 写了 `object_store.local.*` 时用本机目录，否则按 `object_store.s3.*` 连接 S3 兼容存储。
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// 使用调用方构造的存储，不读 `object_store.s3`。
+    /// 使用调用方构造的存储，不读 `object_store.s3` 与 `object_store.local`。
     pub fn stores(stores: ObjectStores) -> Self {
         Self {
             stores: Some(stores),
@@ -34,10 +44,34 @@ impl ObjectStorePlugin {
         Self::stores(ObjectStores::memory())
     }
 
-    fn is_process_local(&self) -> bool {
-        self.stores
-            .as_ref()
-            .is_some_and(ObjectStores::is_process_local)
+    fn backend(&self, probe: &ProcessLocalProbe) -> PluginResult<Backend> {
+        if let Some(stores) = &self.stores {
+            return Ok(Backend::Supplied {
+                process_local: stores.is_process_local(),
+            });
+        }
+        if !probe.configured(LocalSettings::NAMESPACE)? {
+            return Ok(Backend::S3);
+        }
+        if probe.configured(S3Settings::NAMESPACE)? {
+            return Err(PluginError::config(
+                "object_store.s3 and object_store.local are both configured: keep the one this deployment uses",
+            ));
+        }
+        Ok(Backend::Local)
+    }
+
+    fn process_local_reason(
+        &self,
+        probe: &ProcessLocalProbe,
+    ) -> PluginResult<Option<&'static str>> {
+        Ok(match self.backend(probe)? {
+            Backend::Supplied {
+                process_local: true,
+            } => Some(MEMORY_IN_CLUSTER),
+            Backend::Local => Some(LOCAL_IN_CLUSTER),
+            Backend::Supplied { .. } | Backend::S3 => None,
+        })
     }
 }
 
@@ -47,10 +81,10 @@ impl Plugin for ObjectStorePlugin {
     }
 
     fn build(&mut self, ctx: &mut PluginBuild) -> PluginResult {
-        if self.is_process_local() {
+        if let Some(reason) = self.process_local_reason(&ctx.process_local_probe()?)? {
             let topology = ctx.require_state::<ProcessTopology>()?;
             if !topology.acknowledges_process_local(ProcessLocalSurface::ObjectStore) {
-                topology.when_clustered(warn_memory_in_cluster);
+                topology.when_clustered(move || warn_process_local_in_cluster(reason));
             }
         }
         Ok(())
@@ -59,30 +93,29 @@ impl Plugin for ObjectStorePlugin {
     /// 预检对没有任何取值的 section 不做校验，整段漏配 `object_store.s3` 要在这里读一次才与 build 同结论。
     fn check_config(&self, probe: &ProcessLocalProbe) -> PluginResult {
         Self::check_type_config(probe)?;
-        if self.stores.is_none() {
-            probe.config::<S3Settings>()?;
+        match self.backend(probe)? {
+            Backend::S3 => probe.config::<S3Settings>().map(drop),
+            Backend::Local => probe.config::<LocalSettings>().map(drop),
+            Backend::Supplied { .. } => Ok(()),
         }
-        Ok(())
     }
 
     fn process_local_surfaces(
         &self,
-        _probe: &ProcessLocalProbe,
+        probe: &ProcessLocalProbe,
     ) -> PluginResult<Vec<ProcessLocalUse>> {
-        Ok(if self.is_process_local() {
-            vec![ProcessLocalUse::new(
-                ProcessLocalSurface::ObjectStore,
-                "ObjectStorePlugin::memory keeps objects in process memory, so other processes cannot read what this one stores; register ObjectStorePlugin::new() with object_store.s3.* or another shared store, or set fabric.allow_process_local = [\"object_store\"] if per-process objects are intended",
-            )]
-        } else {
-            Vec::new()
-        })
+        Ok(self
+            .process_local_reason(probe)?
+            .map(|reason| ProcessLocalUse::new(ProcessLocalSurface::ObjectStore, reason))
+            .into_iter()
+            .collect())
     }
 
     async fn start(&mut self, ctx: PluginRun) -> PluginResult {
-        let stores = match &self.stores {
-            Some(stores) => stores.clone(),
-            None => ObjectStores::s3(&*ctx.config::<S3Settings>()?)?,
+        let stores = match (&self.stores, self.backend(&ctx.process_local_probe()?)?) {
+            (Some(stores), _) => stores.clone(),
+            (None, Backend::Local) => ObjectStores::local(&ctx.config::<LocalSettings>()?.root)?,
+            (None, _) => ObjectStores::s3(&*ctx.config::<S3Settings>()?)?,
         };
         ctx.provide(stores)?;
         Ok(())
@@ -97,11 +130,9 @@ impl Plugin for ObjectStorePlugin {
     }
 }
 
-fn warn_memory_in_cluster() {
+fn warn_process_local_in_cluster(reason: &'static str) {
     tracing::warn!(
-        "object_store: this process joined a cluster but ObjectStorePlugin::memory keeps objects \
-         in process memory; other processes cannot read them. Switch to a shared store, or set \
-         `fabric.allow_process_local = [\"object_store\"]` to record that per-process objects \
-         are intended."
+        reason,
+        "object_store: this process joined a cluster while its object store is process-local"
     );
 }

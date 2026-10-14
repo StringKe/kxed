@@ -1,5 +1,6 @@
 use super::metrics::metric_label;
 use super::types::Runtime;
+use crate::app::health_check::HealthCheckReport;
 use crate::plugin::PluginReadiness;
 use std::sync::atomic::Ordering;
 
@@ -54,6 +55,12 @@ impl Runtime {
                 }
             }
             if !blocked && !readiness.is_ready() && reasons.full("plugin admission closed") {
+                return reasons.list;
+            }
+        }
+        let checks = self.plugin_state.get::<HealthCheckReport>();
+        for name in checks.iter().flat_map(|report| report.failing()) {
+            if reasons.full(format!("health check {}", metric_label(&name))) {
                 return reasons.list;
             }
         }

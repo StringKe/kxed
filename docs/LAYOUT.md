@@ -351,7 +351,7 @@ facade 无条件开启 `kxed-task` 的 `storage-sqlite`，不提供关闭它的 
 
 ```text layout
 crates/kxed/src/
-  app/                     App builder、配置与 provide_with、Policy 登记、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
+  app/                     App builder、配置与 provide_with、Policy 登记、`App::health_check` 就绪检查、Running、startup、shutdown、Cron 登记与 `#[kxed::main]` 的 run_main；`cli/` 是运维命令的 argv 分发、clap 命令树、渲染、退出码与内建命令（`builtin/`、`stat/`）
   assembly/                默认 assembly：config -> Fabric -> lifecycle graph -> transport，并把 Fabric 实现反向注入 Task 与 Livecell 的 SPI
   connection/              connection 创建、wire 校验、内部 ConnCtx 与 ConnectionSink 实现
   context/                 HTTP request guard 与 kxed-core AppCtx re-export（mod.rs），AppCtxPush、在线查询与命令进程里的投递拒绝（delivery.rs）
@@ -403,10 +403,10 @@ HTTP、WebSocket、TCP 和 UDP 不各自成为独立 package。`protocol/http/`�
 | `plugins/http-client` | `http-client` | `kxed::plugins::http_client` | `kxed-plugin-http-client`：`HttpClientPlugin` 共享连接池、`AppCtxHttp`、`OutboundErr` 失败分类与幂等重试；`testing` feature 提供 `HttpFake` |
 | `plugins/i18n` | `i18n` | `kxed::plugins::i18n` | `kxed-plugin-i18n`：`I18nPlugin`、`i18n` typed config、handler 参数 `RequestLocale`；依赖 `kxed-i18n`（`plugins/i18n/catalog`，Fluent 目录与语言协商，不依赖 `kxed-core`） |
 | `plugins/notify` | `notify`，驱动由 `seaorm-*` 选择 | `kxed::plugins::notify` | `kxed-plugin-notify`：`Notification`、`Channels`、`Recipient`，站内信表、outbox relay 与死信，`AppCtxNotify`；在线推送经 kxed-core `push_spi`，由 facade `assembly/notify_push/` 注入 |
-| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接、`AppCtxObjectStore`、签名 URL、分段读写与上传文件写入（`FilePartStore`，feature `multipart`） |
+| `plugins/object-store` | `object-store` | `kxed::plugins::object_store` | `kxed-plugin-object-store`：S3 兼容对象存储连接与本机目录后端、`AppCtxObjectStore`、签名 URL、分段读写、附件下载与上传文件写入（`FilePartStore`，feature `multipart`） |
 | `plugins/openapi` | `openapi` | `kxed::plugins::openapi` | `kxed-plugin-openapi`：utoipa 6 与 utoipa-axum，`OpenApiPlugin`、`routes!`、`RouteDocs`；facade `Router::api` 把登记的路由文档交给它，`kxed-core` 的 `openapi` feature 给分页类型与 `AppErr` 提供 schema |
 | `plugins/redis` | `redis` 及 transport feature | `kxed::plugins::redis` | Fred |
-| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant`、`kxed::lock_version` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]`、`#[tenant]` 与 `#[lock_version]` |
+| `plugins/seaorm` | `seaorm-postgres`、`seaorm-mysql`、`seaorm-sqlite`，类型 feature `seaorm-rust_decimal`、`seaorm-time`、`seaorm-migration`，`testing`（随 facade 的 `testing`） | `kxed::plugins::seaorm`、`kxed::audit`、`kxed::tenant`、`kxed::lock_version` | SeaORM，可选 sea-orm-migration；`kxed-plugin-seaorm-macros` 提供 `#[audit]`、`#[tenant]` 与 `#[lock_version]`；路由模型绑定 `Found<E>` 实现 axum 的 `FromRequestParts` |
 | `plugins/search` | `search`，驱动由 `seaorm-*` 选择；外部引擎 `search-elasticsearch`、`search-opensearch`、`search-clickhouse`、`search-meilisearch`、`search-typesense`、`search-lake` | `kxed::plugins::search` | `kxed-plugin-search`：`SearchEngine`、`AnalyticsEngine`、`IndexWriter` 能力 trait，各引擎实现与 outbox 同步 |
 | `plugins/templates` | `templates`、`templates-autoreload` | `kxed::plugins::templates` | MiniJinja 服务端模板 |
 | `plugins/livecell/plugin` | `livecell`、`livecell-sdui`、`livecell-fly`、`livecell-object-store` | `kxed::plugins::livecell` | `kxed-plugin-livecell`：`LivecellPlugin` lifecycle、`/_livecell` HTTP 与 WebSocket 挂载、`LivecellSection` typed config、资产路由、语言协商、`mesh` 跨进程 SPI 与重挂；`fly` feature 提供 `FlyAccountPlugin` 账户路由，`fly-database` feature（facade `livecell-fly-seaorm` 选入）提供 `FlyAccountPlugin::seaorm` 与 `FlyAccountPlugin::database`（都返回组合 plugin `FlyDatabaseAccountPlugin`）；可选 `ObjectStoreUploads` |

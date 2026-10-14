@@ -256,9 +256,9 @@ handler 参数写 `kxed::http::extract::Multipart`，用 `form.next_part(&rule)`
 
 part 头带 `filename` 的是 `FormPart::File`，其余是 `FormPart::Text { name, value }`，按 UTF-8 整读。客户端去掉 `filename` 的上传只会以文本出现，handler 只把 `FormPart::File` 存成文件就不会被绕过。`FilePart` 用 `chunk()` 流式读取，`mime()` 是按内容判定的类型，客户端自报的 `Content-Type` 不作数，SVG 判不出 `image/*`。超限与类型拒绝的状态码与 code 见 [multipart 规则表](../../crates/core/src/handler/multipart/README.md)，类型拒绝的 422 与 `Valid` 同一形状，`violations` 的规则 code 是 `file_type`。
 
-要保存文件时不要整段读进内存再写。同时开 `object-store` 与 `multipart` feature 后，`file.store(&ctx.object_stores()?, &ObjectPath::from(format!("avatars/{user}"))).await?` 边读边写进对象存储，返回 `StoredFile`；出错或客户端断开时对象不会出现，见 [object-store README](../../plugins/object-store/README.md#保存上传的文件)。写本地目录时自己逐块写 `chunk()`。多进程时上传的文件写到全部进程都能读到的存储。
+要保存文件时不要整段读进内存再写。同时开 `object-store` 与 `multipart` feature 后，`file.store(&ctx.object_stores()?, &ObjectPath::from(format!("avatars/{user}"))).await?` 边读边写进对象存储，返回 `StoredFile`；出错或客户端断开时对象不会出现，见 [object-store README](../../plugins/object-store/README.md#保存上传的文件)。本机开发写 `object_store.local.root`，同一行代码存到本机目录。多进程时上传的文件写到全部进程都能读到的存储。
 
-`file_name()` 与 `declared_content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。
+`file_name()` 与 `declared_content_type()` 由客户端填写，文件名可能含 `../` 或绝对路径：保存时用服务端生成的 key，原文件名只作展示用的元数据。在应用自己的源下把上传文件下发给浏览器时，带 `Content-Disposition: attachment` 与 `X-Content-Type-Options: nosniff`，`Content-Type` 用服务端判定的类型，不原样回放上传时的 `content_type`，否则上传的 HTML 或 SVG 会在应用的源下执行，规则见 [`SECURITY.md`](../../SECURITY.md)。存在对象存储里的文件用 `ctx.object_stores()?.download(&key, &file_name).await?` 下发，这几个响应头已经带上。
 
 ## 静态文件
 
@@ -360,7 +360,7 @@ let app = App::new().plugin(ObjectStorePlugin::new()).routes(|router| {
 });
 ```
 
-连接按 `object_store.s3.*` 配置，`bucket` 必填。`get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写；本机开发换成 `ObjectStorePlugin::memory()`。这些写法见 [object-store README](../../plugins/object-store/README.md)。
+连接按 `object_store.s3.*` 配置，`bucket` 必填；本机开发只写 `object_store.local.root = "storage/app"`，对象存到这个目录，handler 不变，测试换成 `ObjectStorePlugin::memory()`。`get` 与 `put` 把整个对象放进内存，大对象用签名 URL 或分段读写；`exists`、`list` 与附件下载 `download` 见 [object-store README](../../plugins/object-store/README.md)。
 
 ## 调用第三方 HTTP API
 

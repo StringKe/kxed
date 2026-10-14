@@ -43,10 +43,21 @@ pub(crate) fn impls(attr: TokenStream, model: &ItemStruct) -> syn::Result<TokenS
     };
     let variant = column::variant(&column);
     let shadows = shadows(&tenant);
+    let p = quote!(#tenant::__private);
     Ok(quote! {
         impl #tenant::TenantScoped for Entity {
             const TENANT: Column = Column::#variant;
             const KEY: #tenant::TenantKey = #key;
+        }
+
+        /// `Found<Entity>` 只取当前租户的行；手写这个 impl 与本实现冲突，编译不过。
+        impl #p::RouteBinding for Entity {
+            fn binding_query(
+                ctx: &#p::AppCtx,
+                id: <PrimaryKey as #p::sea_orm::PrimaryKeyTrait>::ValueType,
+            ) -> ::core::result::Result<#p::sea_orm::Select<Entity>, #p::AppErr> {
+                #p::find_by_id::<Entity>(ctx, id)
+            }
         }
 
         #shadows

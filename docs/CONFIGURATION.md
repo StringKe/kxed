@@ -99,6 +99,7 @@ namespace 缺省取类型名去掉 `Config` 后缀的 snake_case（上例是 `ch
 - 存在只按类型声明的 plugin 时，依赖图里的缺依赖与缺 capability：没有实例就拿不到它的 `declare`，看不到它提供的 capability 与依赖，预检不据此下结论，只报重复注册、重复 capability 与环，其余由 start 判定。
 - 没有任何取值的 plugin section 框架不校验，由读取它的 plugin 判定；应用自己的 section 不在此列，总是校验。官方 plugin 的必填 section 在 `check_config` 或 `check_type_config` 里读取：`database`（`SeaOrmPlugin`，按类型声明也判定）与 `object_store.s3`（`ObjectStorePlugin::new()` 实例）整段漏配时预检与启动同样失败；开了 `object_store_uploads()` 的 `LivecellPlugin` 实例同样读取 `livecell.uploads` 与 `app`，`app.key` 与 `token_key_base64` 都没配时预检与启动同样失败；只按类型声明的 `ObjectStorePlugin` 与 `LivecellPlugin` 由启动判定。
 - 证书只在运行时挂载时，构建期的预检读不到证书；这时去掉构建期预检，改在启动前用部署注入后的同一份环境预检。`livecell.assets.local_dir` 与 `publish_dir` 同理，预检只能看到构建期能看到的目录。
+- `object_store.local.root` 能否创建为目录只在 start 判定：预检不碰文件系统，同名普通文件或没有写权限时 start 失败并回滚。
 - `livecell.assets.local_dir` 里覆盖文件的内容（非 UTF-8 等）与 `publish_dir` 的写入权限，要真正读写才知道，由 `LivecellPlugin` 的 build 判定；预检只判定两个目录存在且是目录。
 - seeds 为空、运行期才被别的进程加入的节点的进程内数据面判定。
 - `App::cron` 与 `App::cron_named` 中只能在运行期判定的项：Task 存储不可用、payload 超出 Cron 的存储上限，以及用 `register_normal` 手工注册、没有 executor 的 Task 返回的 `NoExecutor`。Cron 表达式解析、计划名长度与同一 Task 类型下的重名在登记时判定，属于预检范围。
@@ -131,7 +132,7 @@ plugin 配置错误按能否脱离实例判定分三处：
 - `AuthPlugin::with_sessions` 要求 session cookie 为 HTTP-only 且 `path=/`，并要求开 session 的 guard 有 `AuthStore`。
 - `CachePlugin` 选中 Redis 时要求设 `cache.time_to_live` 或 `cache.time_to_idle`。
 - `search.sync.enabled = true` 要求 `SearchPlugin::with_sync`。
-- `ObjectStorePlugin::new()` 读取 `object_store.s3`，`bucket` 整段没配也失败；`stores` 不读这个 section。
+- `ObjectStorePlugin::new()` 写了 `object_store.local` 时读取它，`root` 为空或与 `object_store.s3` 同时配置时失败；否则读取 `object_store.s3`，`bucket` 整段没配也失败；`stores` 不读这两个 section。
 - `LivecellPlugin::object_store_uploads()` 读取 `livecell.uploads` 与 `app`：`token_key_base64` 与 `app.key` 都没配，或显式密钥不合格时失败。
 - `FlyAccountPlugin` 挂载的账户路由由它在 build 期按精确路径逐条登记为匿名路径（前缀下与账户路由之下应用自己的路由不在其中）；`auth.required_paths` 含某个账户路由，或注册了 `AuthorizationPlugin` 却没把全部账户路由写进 `authorization.public_paths` 时报错，报错列出缺的路径。
 - `LivecellPlugin` 先执行上面的类型级判定，再校验 endpoint、CSP、i18n 标签写法与 `default_locale` 归属、`livecell.i18n.supported` 的每种语言都在 `LivecellPlugin::catalog` 交入的目录里（与 build 装目录共用 `kxed_livecell::i18n::check_setup`）、转发限额，并要求 `server.http.max_body_bytes` 与已注册 SecurityPlugin 的 `security.body_limit_bytes` 不小于实例的 `max_upload_bytes`。核心上限由 host 经 `ProcessLocalProbe::http_body_limit` 交给 plugin，预检与 build 读到同一个值。
@@ -346,6 +347,9 @@ ConfigLoader::with_default
 | `server.connections.exempt_sources` | `KXED__SERVER__CONNECTIONS__EXEMPT_SOURCES` | `["127.0.0.0/8", "::1/128"]`；IP 或 CIDR 列表，来自这些网段的连接不受按来源配额约束。WebSocket 按握手请求的 `ClientIp` 判定，TCP、SSE 与流式 gRPC 按连接对端判定；经反向代理或 L4 负载均衡接入时这三类连接都来自代理地址，必须把代理网段写进来；错误只报键名与下标，不回显取值 |
 | `server.management.bind` | `KXED__SERVER__MANAGEMENT__BIND` | 空，配置时独立绑定运维端口，`/healthz`、`/readyz`、`/metrics` 只在这里应答，业务端口对它们返回 404，`stat --remote` 读的 `GET /stat` 也只挂在这里；公开连接进程的 HTTP 或 WebSocket 绑定不是回环地址时必填，缺失时启动失败，没有承认键。运维端口不带认证，绑到明确的公网地址时启动写一条 `category=security` 的 warn，通配与私网地址不写。参考部署的取值见 [运维端口](../deploy/README.md#运维端口) |
 | `dispatch.timeout` | `KXED__DISPATCH__TIMEOUT` | `5s`，范围 `100ms`..=`10m`；`#[dispatch]` 调用方的期限，执行侧按本机同一配置截断，所以集群内各进程必须一致；收到解不开或名字、version 与本机不符的调用时按 schema mismatch 返回 503（确定未执行），计入 `kxed_dispatch_schema_mismatch_total{reason="decode"\|"name"\|"version"}` |
+| `health_checks.interval` | `KXED__HEALTH_CHECKS__INTERVAL` | `10s`，范围 `100ms`..=`1h`；`App::health_check` 登记的每项检查的调用间隔，没有登记检查时不使用 |
+| `health_checks.timeout` | `KXED__HEALTH_CHECKS__TIMEOUT` | `5s`，范围 `10ms` 到 `interval`；单次检查的上限，超时按失败计 |
+| `health_checks.failure_threshold` | `KXED__HEALTH_CHECKS__FAILURE_THRESHOLD` | `3`，范围 1..=100；连续失败这么多次后 `/readyz` 返回 503 并列出 `health check <name>`，一次成功即恢复 |
 | `config.strict` | `KXED__CONFIG__STRICT` | `true`；未认领的 namespace 让启动失败、让 `config check` 预检以 78 退出，`false` 时只写 warn、预检只列 `unclaimed:` 行，见[来源与优先级](#来源与优先级) |
 | `presence.single_connection` | `KXED__PRESENCE__SINGLE_CONNECTION` | `false`；`true` 时每个进程的 `PresencePlugin` 在 `start` 打开单登录，同一 uid 的新 bind 关闭其余连接（WebSocket close code 1008，客户端不应自动重连），同一份配置保证全部进程一致；带身份的 `channels()` 与 `Sse::from_topic` 连接也按 subject 绑定，同一用户的第二个标签页会顶掉第一个；`presence` 段的未知键让启动失败 |
 | `presence.max_owner_routes` | `KXED__PRESENCE__MAX_OWNER_ROUTES` | `8192`，范围 1..=262144；单进程持有的 canonical route（不同 uid）上限，超过时新 uid 的 `bind` 返回 `Busy`。接收端用同一个值校验对端快照的 count，超过时拒收整份快照，所以集群内全部进程必须配置相同的值 |
@@ -482,6 +486,7 @@ ConfigLoader::with_default
 | `object_store.s3.access_key_id`、`secret_access_key` | `KXED__OBJECT_STORE__S3__ACCESS_KEY_ID`、`..__SECRET_ACCESS_KEY` | `SecretString`，Debug 与报错脱敏 |
 | `object_store.s3.allow_http`、`virtual_hosted_style` | `KXED__OBJECT_STORE__S3__ALLOW_HTTP`、`..__VIRTUAL_HOSTED_STYLE` | 都是 `false` |
 | `object_store.s3.timeout` | `KXED__OBJECT_STORE__S3__TIMEOUT` | `10s`，范围 `1s`..=`300s`；单次存储请求上限，含客户端重试 |
+| `object_store.local.root` | `KXED__OBJECT_STORE__LOCAL__ROOT` | 空；写了这一段，`ObjectStorePlugin::new()` 改用这个本机目录、不读 `object_store.s3`，目录不存在时 start 创建；为空或与 `object_store.s3` 同时配置时预检与启动都失败；进程内数据面 `object_store`，集群里要列进 `fabric.allow_process_local` |
 | `http_client.timeout` | `KXED__HTTP_CLIENT__TIMEOUT` | `10s`，范围 `10ms`..=`300s`；一次尝试从建连到读完回包的上限，`.timeout(..)` 按调用覆盖；再与 `AppCtx::deadline()`（HTTP 请求的 `server.http.handler_timeout`、Task 的期限）的剩余时间取较短者；需要 facade feature `http-client` |
 | `http_client.connect_timeout` | `KXED__HTTP_CLIENT__CONNECT_TIMEOUT` | `3s`，范围 `10ms` 到 `timeout`；建连（含 DNS 与 TLS 握手）的上限 |
 | `http_client.user_agent` | `KXED__HTTP_CLIENT__USER_AGENT` | 缺省为 `kxed/` 后接 crate 版本；必须是非空的合法 header 文本，否则预检与启动都失败 |
@@ -494,7 +499,7 @@ ConfigLoader::with_default
 | `notify.max_attempts` | `KXED__NOTIFY__MAX_ATTEMPTS` | `10`，范围 `1..=1000`，超过后进死信 |
 | `notify.dead_letter_retention` | `KXED__NOTIFY__DEAD_LETTER_RETENTION` | `7d`，范围 `1m..=365d`，死信从移入时刻起保留的时长，到期后由服务进程的 relay 分批删除 |
 
-表中 `cache`、`session`、`security`、`redis`、`auth`、`http_client`、`notify` 与 `object_store` 的行是索引，完整取值与校验以 [官方插件](#官方插件) 一节所说的 plugin README 键表为准，`auth.stateful.*` 以 [认证配置](AUTH.md#配置) 为准。`object_store.s3.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。`http_client.*` 由 [http-client plugin](../plugins/http-client/README.md) 拥有，`notify.*` 由 [Notify plugin](../plugins/notify/README.md) 拥有。
+表中 `cache`、`session`、`security`、`redis`、`auth`、`http_client`、`notify` 与 `object_store` 的行是索引，完整取值与校验以 [官方插件](#官方插件) 一节所说的 plugin README 键表为准，`auth.stateful.*` 以 [认证配置](AUTH.md#配置) 为准。`object_store.s3.*` 与 `object_store.local.*` 由 [ObjectStore plugin](../plugins/object-store/README.md) 拥有，Livecell 上传与应用 handler 共用同一个连接。`http_client.*` 由 [http-client plugin](../plugins/http-client/README.md) 拥有，`notify.*` 由 [Notify plugin](../plugins/notify/README.md) 拥有。
 
 ## 可选 feature 的配置
 

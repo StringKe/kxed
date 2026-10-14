@@ -1,5 +1,6 @@
 //! `object_store.s3.*`：S3 兼容存储的连接参数。凭据字段是 `SecretString`，
 //! Debug 与报错都不回显；注册 [`ObjectStorePlugin`](crate::ObjectStorePlugin) 后缺 bucket 让预检与 build 同样失败。
+//! `object_store.local.*`：本机目录后端，见 [`LocalSettings`]。
 
 use kxed_core::{ConfigError, ConfigSection, SecretString};
 use serde::Deserialize;
@@ -75,5 +76,34 @@ fn invalid(message: &str) -> ConfigError {
     ConfigError::Section {
         namespace: S3Settings::NAMESPACE,
         message: message.to_string(),
+    }
+}
+
+/// `object_store.local.*`：本机目录后端。写了这一段，[`ObjectStorePlugin::new`](crate::ObjectStorePlugin::new) 就把对象存到 `root` 下，
+/// 不再读 `object_store.s3`；两段同时配置时预检与 build 同样失败。
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalSettings {
+    /// 对象根目录，相对路径按进程工作目录解析，start 时不存在就创建。
+    pub root: String,
+}
+
+kxed_core::config_section!(LocalSettings, plugins = [crate::ObjectStorePlugin]);
+
+impl ConfigSection for LocalSettings {
+    const NAMESPACE: &'static str = "object_store.local";
+
+    fn defaults() -> Value {
+        json!({ "root": "" })
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        if self.root.trim().is_empty() {
+            return Err(ConfigError::Section {
+                namespace: Self::NAMESPACE,
+                message: "root is required".to_string(),
+            });
+        }
+        Ok(())
     }
 }

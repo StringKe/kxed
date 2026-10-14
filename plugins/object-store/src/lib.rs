@@ -1,5 +1,5 @@
-//! 为 kxed 提供 S3 兼容对象存储：`object_store.s3.*` 配置连接，start 时把 [`ObjectStores`] 放进 AppState，
-//! 每个请求都有超时上限。
+//! 为 kxed 提供对象存储：`object_store.s3.*` 连接 S3 兼容存储，`object_store.local.root` 改用本机目录，
+//! start 时把 [`ObjectStores`] 放进 AppState，每个请求都有超时上限。
 //!
 //! ```
 //! use kxed_core::{AppCtx, AppErr};
@@ -21,7 +21,7 @@ mod store;
 #[cfg(feature = "multipart")]
 mod upload;
 
-pub use config::S3Settings;
+pub use config::{LocalSettings, S3Settings};
 pub use ctx::AppCtxObjectStore;
 pub use object_store;
 pub use plugin::{ObjectStoreCapability, ObjectStorePlugin};

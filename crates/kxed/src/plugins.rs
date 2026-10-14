@@ -141,8 +141,8 @@ pub mod notify {
 #[cfg_attr(docsrs, doc(cfg(feature = "object-store")))]
 pub mod object_store {
     pub use kxed_plugin_object_store::{
-        object_store, AppCtxObjectStore, ObjectReader, ObjectStoreCapability, ObjectStoreError,
-        ObjectStorePlugin, ObjectStores, ObjectWriter, S3Settings,
+        object_store, AppCtxObjectStore, LocalSettings, ObjectReader, ObjectStoreCapability,
+        ObjectStoreError, ObjectStorePlugin, ObjectStores, ObjectWriter, S3Settings,
     };
     #[cfg(feature = "multipart")]
     #[cfg_attr(docsrs, doc(cfg(feature = "multipart")))]
@@ -291,9 +291,9 @@ pub mod seaorm {
     pub use kxed_plugin_seaorm::testing;
     pub use kxed_plugin_seaorm::{
         audit, bound_release, close_budget, dialect, fence, sea_orm, tenant, AppCtxDatabase,
-        DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause,
-        PaginateJson, SeaOrmPlugin, Seed, Seeder, Seeders, SlowStatementLevel, SqlDialect,
-        SqliteJournalMode,
+        DatabaseCapability, DatabaseConfig, DatabaseConnection, DatabasePool, ErrorCause, Found,
+        PaginateJson, RouteBinding, SeaOrmPlugin, Seed, Seeder, Seeders, SlowStatementLevel,
+        SqlDialect, SqliteJournalMode,
     };
     #[cfg(feature = "seaorm-migration")]
     #[cfg_attr(docsrs, doc(cfg(feature = "seaorm-migration")))]

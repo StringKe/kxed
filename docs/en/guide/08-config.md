@@ -189,6 +189,21 @@ Or set the environment variable, which takes precedence over the file:
 KXED__SERVER__HTTP__BIND=127.0.0.1:9000 cargo run
 ```
 
+## Readiness checks
+
+When a dependency of the application itself (a payment gateway, an internal service) is unavailable, the load balancer should also take this process out. Register a check with `App::health_check`; no Plugin is needed:
+
+<!-- not compiled: this tutorial project does not enable a seaorm feature; App::health_check usage is compiled and run by crates/kxed/tests/integration/health_check.rs -->
+```rust,ignore
+App::new()
+    .plugin(SeaOrmPlugin::new())
+    .health_check("database", |ctx| async move {
+        ctx.db()?.ping().await.map_err(AppErr::internal)
+    })
+```
+
+After every plugin has started, the check runs every `health_checks.interval` (default `10s`); taking longer than `health_checks.timeout` (default `5s`), returning `Err` or panicking counts as a failure. After `health_checks.failure_threshold` (default 3) failures in a row `/readyz` returns 503 with `reason: health check database` in the body, and one success restores it. It only takes traffic away: established connections, Tasks and Residents keep running, and the error text goes only to the log.
+
 ## Reference
 
 - [Configuration reference](../../CONFIGURATION.md): every configuration key, default and constraint between keys

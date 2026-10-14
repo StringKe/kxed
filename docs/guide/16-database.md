@@ -53,6 +53,8 @@ pub enum Relation {}
 
 impl ActiveModelBehavior for ActiveModel {}
 
+impl kxed::plugins::seaorm::RouteBinding for Entity {}
+
 pub(crate) struct Migrator;
 
 #[async_trait]
@@ -91,6 +93,7 @@ impl MigrationTrait for CreateNotes {
 use crate::note;
 use kxed::http::extract::Valid;
 use kxed::plugins::seaorm::sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait, QueryOrder};
+use kxed::plugins::seaorm::Found;
 use kxed::prelude::*;
 
 #[derive(Serialize)]
@@ -120,8 +123,8 @@ pub(crate) async fn index(ctx: AppCtx, page: PageQuery) -> Result<Collection<Not
     Ok(notes.paginate_json(&*db, &page).await?.map(NoteView::from))
 }
 
-pub(crate) async fn show(ctx: AppCtx, Path(id): Path<i64>) -> Result<Json<NoteView>, AppErr> {
-    Ok(Json(find(&ctx, id).await?.into()))
+pub(crate) async fn show(Found(current): Found<note::Entity>) -> Json<NoteView> {
+    Json(current.into())
 }
 
 pub(crate) async fn store(ctx: AppCtx, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<(StatusCode, Json<NoteView>), AppErr> {
@@ -136,8 +139,8 @@ pub(crate) async fn store(ctx: AppCtx, Valid(Json(input)): Valid<Json<NoteInput>
     Ok((StatusCode::CREATED, Json(created.into())))
 }
 
-pub(crate) async fn update(ctx: AppCtx, Path(id): Path<i64>, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<Json<NoteView>, AppErr> {
-    let mut changes = note::ActiveModel::from(find(&ctx, id).await?);
+pub(crate) async fn update(ctx: AppCtx, Found(current): Found<note::Entity>, Valid(Json(input)): Valid<Json<NoteInput>>) -> Result<Json<NoteView>, AppErr> {
+    let mut changes = note::ActiveModel::from(current);
     changes.title = Set(input.title);
     changes.body = Set(input.body);
     let db = ctx.db()?;
@@ -151,11 +154,6 @@ pub(crate) async fn destroy(ctx: AppCtx, Path(id): Path<i64>) -> Result<StatusCo
         return Err(AppErr::not_found());
     }
     Ok(StatusCode::NO_CONTENT)
-}
-
-async fn find(ctx: &AppCtx, id: i64) -> Result<note::Model, AppErr> {
-    let db = ctx.db()?;
-    note::Entity::find_by_id(id).one(&*db).await?.ok_or_else(AppErr::not_found)
 }
 ```
 
@@ -328,6 +326,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 | Seeder 与 `php artisan db:seed` | 实现 `Seeder`，注册时 `SeaOrmPlugin::new().seed::<DemoSeeder>()`，运行 `cargo run -- db seed` |
 | Model Factory | `testing` feature 下的 `Factory` 与 `factory::<UserFactory>().count(50).create(&db)` |
 | `RefreshDatabase` | SQLite 内存库每个测试一个新库；PostgreSQL 与 MySQL 用 `TestDatabase::create(&admin_url)` 每个测试建一个库 |
+| 路由模型绑定 `fn show(Note $note)` | handler 参数写 `Found(note): Found<note::Entity>`，实体上写 `impl RouteBinding for Entity {}` |
 | `Note::findOrFail($id)` | `find_by_id(id).one(..)` 得到 `Option`，`None` 时返回 `AppErr::not_found()`（404 `not_found`，与 Policy 隐藏对象的响应相同） |
 | `$request->validate([...])` | 请求体类型上写 `#[garde(..)]` 规则，参数写 `Valid<Json<T>>` |
 | API Resource | `NoteView` 这类 `#[derive(Serialize)]` struct，只输出想公开的字段 |
@@ -349,7 +348,7 @@ curl --silent --output /dev/null --write-out '%{http_code}\n' -X DELETE -H "auth
 
 handler 用 `ctx.db()?` 取连接，SeaORM 返回的 `DbErr` 直接用 `?` 转成 `AppErr`：拿不到连接时是 503，库错误原文只进日志。
 
-- `find` 是 show、update 共用的「按 id 取一行，没有就 404」；update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
+- show 与 update 的参数 `Found<note::Entity>` 按路径里的 `{id}` 取一行，没有就 404 `not_found`，`id` 不是整数时 400 `invalid_path`；实体上的 `impl RouteBinding for Entity {}` 允许这样绑定，`#[kxed::tenant]` 实体不写这一行，宏自带只取当前租户的版本。路由有多个参数时取最后一个，软删除的行照样取到。update 把取到的行转成 `ActiveModel`，只改 `Set` 过的列。
 - `destroy` 按受影响的行数判断这一行是否存在，删第二次得到 404。
 - `index` 的参数 `PageQuery` 读 `?page=&per_page=`，`per_page` 缺省 15、上限 100，越界是 400 `invalid_page`；`paginate_json` 先数同一条件下的总数，再取本页，返回 `{data, meta, links}` 的 `Collection`，`map` 把实体转成 `NoteView`。查询要自带 `order_by`。
 
