@@ -5525,7 +5525,7 @@ rg -n 'DeactivateReason::|unsettled|write_interrupted' -g '*.rs'
 
 ## outbound-receive-redirect
 
-引入提交：Unreleased
+引入提交：`9d92b960`（2026-10-14）
 
 `kxed-plugin-http-client` 的收尾方法按「body_* 发送、receive_* 接收」重命名：`HttpRequest::json::<T>()` 改名 `receive_json::<T>()`，`text()` 改名 `receive_text()`。两者要求 2xx，没有跟随的 3xx 也返回 `OutboundErr::Status`（502 `outbound_rejected`）。`HttpResponse::json::<T>()` 不变。
 
@@ -5541,7 +5541,7 @@ rg -n '\.(json|text)(::<[^>]*>)?\(\)\s*\.await|OutboundErr::' -g '*.rs'
 
 ## app-cookie-expiry
 
-引入提交：Unreleased
+引入提交：`9d92b960`（2026-10-14）
 
 `Cookies::add`、`add_signed`、`add_private` 在未设置 `Secure` 时缺省加上它，`app.url` 写明 `http://` 时不加；显式 `.secure(false)` 照写。signed cookie 的值由 `MAC.原值` 改为 `MAC.到期 unix 秒.原值`，private cookie 的明文前加 8 字节到期时刻，两者的用途域名升到 v2。到期时刻取 `Max-Age`（优先）或 `Expires`，会话 cookie 写 0；过期的值 `get_signed`、`get_private` 返回 `None`。
 
@@ -5555,7 +5555,7 @@ rg -n 'add_signed|add_private|get_signed|get_private' -g '*.rs'
 
 ## channels-revalidation
 
-引入提交：Unreleased
+引入提交：`9d92b960`（2026-10-14）
 
 `kxed::net::channels()` 的连接每秒以 `Initiator::Server` 复查一次建立时的身份，不延长闲置期限。登出、按会话、设备或 `Except` 撤销与闲置到期后，连接退出全部 topic、解除 uid 登记，发出新控制帧 `{"type":"unauthorized"}` 后关闭。认证存储不可用时直接关闭。
 
@@ -5571,7 +5571,7 @@ rg -n 'KxedChannels|"type"|from_topic' -g '*.js' -g '*.ts' -g '*.rs'
 
 ## authz-path-methods
 
-引入提交：Unreleased
+引入提交：`b087eb77`（2026-10-14）
 
 `AuthorizationService::authorize(identity, object, action)` 与 `allows(identity, object, action)` 改名为 `authorize_path(identity, path, method)` 与 `allows_path(identity, path, method)`，参数顺序与裁决不变。原名与对象级授权的 `ctx.authorize(action, &resource)` 同名、实参顺序相反，传错时运行期才报 403 或 500 `policy_missing`。
 
@@ -5583,7 +5583,7 @@ rg -n '\.(authorize|allows)\(&' -g '*.rs'
 
 ## app-err-not-found
 
-引入提交：Unreleased
+引入提交：`b087eb77`（2026-10-14）
 
 `AppErr::not_found(message)` 改为零参 `AppErr::not_found()`，响应固定为 404、JSON `{"error":"not_found","message":"not found"}`。`DbErr::RecordNotFound` 与 `RecordNotUpdated` 经 `?` 得到的响应由 404 `database_not_found`、message `record not found` 改为同一响应。Policy 返回 `Decision::NotFound` 时的响应与它逐字节相同，handler 的找不到分支用它，调用方才无法凭响应区分「对象不存在」与「对象被隐藏」。
 
@@ -5595,7 +5595,7 @@ rg -n 'AppErr::not_found\(|database_not_found' -g '*.rs' -g '*.ts' -g '*.md'
 
 ## maintenance-error
 
-引入提交：Unreleased
+引入提交：`fa25d505`（2026-10-14）
 
 维护模式是 HTTP 层的概念，类型从 `kxed::task` 移到 `kxed::maintenance`，错误改为专用的 `MaintenanceError`。`Maintenance::with_bypass_secret` 与 `TaskService::{maintenance, set_maintenance}` 返回 `MaintenanceError`：口令不合规是 `InvalidBypassSecret`，文案编码后放不进控制行是 `MessageTooLarge`（原 `QueueControlError::MaintenanceTooLarge`），两者转成 HTTP 400、code `maintenance_invalid`（原 `task_invalid_queue_control`）；`Timeout` 与 `Storage` 的映射不变。`QueueControlError` 删除 `MaintenanceTooLarge` 与 `InvalidBypassSecret`。HTTP 维护 stage 不再每秒读一次控制行，改为订阅 `TaskService::maintenance_updates()`：队列控制的刷新循环每个 `tasks.storage.poll_interval`（缺省 100ms）读一次控制行，同时发布维护状态，`down`、`up` 的传播时间随这个间隔变化，把它调大到秒级的部署，维护生效也相应变慢。
 
@@ -5627,7 +5627,7 @@ match ctx.tasks()?.set_maintenance(Some(down)).await {
 
 ## task-followers
 
-引入提交：Unreleased
+引入提交：`7563a887`（2026-10-14）
 
 Task 新增失败钩子与任务链，持久执行信封与存储协议随之变化。持久数据不自动迁移：开发库删除重建，已有生产数据的部署先让待执行任务跑完再整批替换。
 
@@ -5661,7 +5661,7 @@ ctx.submit(ImportOrders { batch }).then(RebuildReport { batch }).catch(NotifyOpe
 
 ## presence-tracking
 
-引入提交：Unreleased
+引入提交：`43430563`（2026-10-14）
 
 Presence 新增成员跟踪，同步帧 `SyncFrame` 追加变体 `Topic`，经 `KIND_PRESENCE_SYNC` 传输，Fabric `HELLO_VERSION` 由 14 升到 15。版本 14 与 15 的进程在握手处互相拒绝，N>1 升级必须整批替换 binary。
 
@@ -5673,7 +5673,7 @@ rg -n 'presence\.' -g '*.rs' -g '*.js'
 
 ## seaorm-tenant-defaults
 
-引入提交：Unreleased
+引入提交：`532a7500`（2026-10-14）
 
 `#[tenant]` 现在为实体生成一组与 SeaORM 同名的固有方法，第一个参数是租户来源（`&ctx`、`CurrentTenant` 或 `TenantId`），原来不带租户的调用编译失败（E0061）。
 
@@ -5701,7 +5701,7 @@ let raw = order::Entity::find_by_id(&ctx, id)?.one(&*db).await?;
 
 ## seaorm-cursor-columns
 
-引入提交：Unreleased
+引入提交：`532a7500`（2026-10-14）
 
 `cursor_json` 与 `cursor_json_desc` 的第三个参数从任意迭代器改为 1 到 8 列的数组。空数组原来在运行期返回 500，现在编译时就失败。
 
@@ -5713,7 +5713,7 @@ rg -n 'cursor_json(_desc)?\(' -g '*.rs'
 
 ## session-cookie-app-key
 
-引入提交：Unreleased
+引入提交：`80a97f6c`（2026-10-14）
 
 `session.cookie.protection.mode` 为 `signed` 或 `private` 时，`key_base64` 不再必填：不写时从 `app.key` 按用途 `session cookie` 派生，随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进新键 `previous_keys_base64`（只用于验证，至多 8 把）。请求带来的 cookie 当前 key 验不过、旧 key 验得过时，plugin 在 session 层读取之前换成当前 key 重签，并在同一响应下发新 cookie。`CookieProtection::Signed`、`Private` 的 `key_base64` 字段类型改为 `Option<SecretString>`，并新增 `previous_keys_base64: Vec<SecretString>`。`key_base64` 与 `app.key` 都没配时预检与启动给出同一条错误。
 
@@ -5725,7 +5725,7 @@ rg -n 'CookieProtection::(Signed|Private)|protection\.key_base64|PROTECTION__KEY
 
 ## auth-remember-hash
 
-引入提交：Unreleased
+引入提交：`80a97f6c`（2026-10-14）
 
 `LoginOptions` 新增 `remember: bool`（缺省 false）：cookie 登录为 true 时记录期限上限取新配置 `auth.stateful.remember_lifetime`（缺省 30d，范围 `session_lifetime..=365d`）、不闲置过期，session cookie 带持久 `Max-Age`；token 签发为 true 时返回 `AuthError::Invalid`。`PasswordVerifier::hash` 按新配置 `auth.password.hash_memory_kib`、`hash_iterations`、`hash_parallelism`（缺省 19456、2、1，须不超过对应 `max_*`）生成哈希。
 
@@ -5737,7 +5737,7 @@ rg -n 'StatefulAuthConfig \{|PasswordConfig \{|LoginOptions \{|max_memory_kib|ma
 
 ## fly-totp-app-key
 
-引入提交：Unreleased
+引入提交：`80a97f6c`（2026-10-14）
 
 `fly.accounts.totp_key` 改为可选：不写时从 `app.key` 按用途 `fly totp` 派生 32 字节，随 `app.previous_keys` 轮换；写了就只用它，轮换前的旧值写进新键 `fly.accounts.totp_previous_keys`。旧 key 加密的 TOTP 密钥在本人下一次通过第二因素时按当前 key 重新加密写回。`TotpKey` 新增 `with_previous([u8; 32])`。Fly 登录页新增「Remember me」勾选项，表单字段 `remember`。
 
@@ -5749,7 +5749,7 @@ rg -n 'totp_key|TOTP_KEY|TotpKey' -g '*.rs' -g '*.toml' -g '*.yaml' -g '*.env'
 
 ## testing-requests
 
-引入提交：Unreleased
+引入提交：`c56ef131`（2026-10-14）
 
 `kxed::testing::TestApp` 的 `get`、`post`、`request` 原来返回 `reqwest::RequestBuilder`，现在与 `TestClient` 的同名方法一样返回 `TestRequest`，并新增 `put`、`patch`、`delete`。`.await` 后得到读完响应体的 `TestResponse`，可以直接调用 `assert_status` 等断言。`acting_as` 与 `acting_as_on` 原来返回 `Result<TestClient, AuthError>`，现在直接返回 `TestClient`；账户 validator 拒绝签发时 panic，消息里带 guard 与 subject。
 
