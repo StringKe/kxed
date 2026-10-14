@@ -9,8 +9,6 @@ use kxed::plugins::seaorm::sea_orm::{ConnectionTrait, Statement};
 use kxed::plugins::seaorm::SeaOrmPlugin;
 use kxed::prelude::*;
 use kxed::serde_json::{self, json, Value};
-use kxed::testing::EVENT_LIMIT;
-use std::time::Duration;
 
 #[event]
 pub struct Noted {
@@ -112,43 +110,33 @@ async fn maintenance(url: &str, argv: &[&str]) -> Value {
     serde_json::from_str(&outcome.stdout).expect("one JSON document")
 }
 
-/// 服务进程每个 `tasks.storage.poll_interval` 读一次控制行，写入之后在 `EVENT_LIMIT` 内跟上。
-async fn until_status(running: &kxed::app::Running, expected: u16) {
+/// 服务进程在第一次读到控制行之前不放行业务路由，所以启动后的第一个请求就反映命令写下的状态。
+async fn hello(running: &kxed::app::Running) -> u16 {
     let client = kxed::testing::reqwest::Client::builder()
         .no_proxy()
         .build()
         .expect("client");
     let url = format!("http://{}/hello", running.http_addr());
-    let settled = tokio::time::timeout(EVENT_LIMIT, async {
-        while client
-            .get(&url)
-            .send()
-            .await
-            .ok()
-            .map(|r| r.status().as_u16())
-            != Some(expected)
-        {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    });
-    settled
-        .await
-        .unwrap_or_else(|_| panic!("/hello did not answer {expected} within EVENT_LIMIT"));
+    let response = client.get(&url).send().await.expect("GET /hello");
+    response.status().as_u16()
 }
 
 /// 多进程配置的命令进程只靠 `database.url` 就把维护状态写进业务库的共享控制表，服务进程据此回 503，业务库里仍没有 Task 表。
+/// 同一进程同时只运行一个 App，命令与服务按顺序启动。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn database_url_alone_shares_the_maintenance_state() {
     let directory = tempfile::tempdir().expect("tempdir");
     let url = file_url(&directory);
-    let running = start(&url).await;
     let down = maintenance(&url, &["down", "--force", "--json"]).await;
     assert_eq!(down["scope"], "shared", "{down}");
     assert_eq!(down["file"], Value::Null, "{down}");
-    until_status(&running, 503).await;
+    let running = start(&url).await;
+    assert_eq!(hello(&running).await, 503);
+    running.shutdown().await.expect("shutdown");
     let up = maintenance(&url, &["up", "--json"]).await;
     assert_eq!(up["scope"], "shared", "{up}");
-    until_status(&running, 200).await;
+    let running = start(&url).await;
+    assert_eq!(hello(&running).await, 200);
     assert_eq!(task_tables(running.app()).await, 0);
     running.shutdown().await.expect("shutdown");
 }
