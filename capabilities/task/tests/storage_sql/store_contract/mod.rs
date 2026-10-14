@@ -92,6 +92,7 @@ macro_rules! contract_cases {
             limits::a_global_slot_follows_the_lease_of_its_holder,
             limits::a_rate_window_caps_starts_across_connections,
             limits::a_rate_window_moves_on_with_the_store_clock,
+            limits::a_limited_claim_without_due_work_takes_no_slot,
             batch::batch_progress_counts_children_by_outcome,
         );
     };

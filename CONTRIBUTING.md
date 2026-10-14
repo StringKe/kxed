@@ -151,6 +151,7 @@ cargo xtask docs-check
 cargo audit --deny warnings --file Cargo.lock && cargo audit --deny warnings --file fuzz/Cargo.lock && cargo audit --deny warnings --file <target>/advisory/third-party.lock
 cargo xtask fuzz check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo nextest run --no-run --locked --workspace --exclude xtask --all-targets --all-features
 cargo nextest run --locked --no-fail-fast --workspace --exclude xtask --all-targets --all-features
 cargo test --locked --all-features --doc -p <rustdoc 含代码块的 package>...
@@ -207,6 +208,8 @@ cargo xtask perf-smoke
 
 all-features 与 default features 共用默认 `target/`：feature 组合、profile 与 rustc 版本都进入产物文件名的哈希，两组中间产物并存，交替构建不重编依赖。只有不带哈希的最终二进制（`target/debug/<bin>` 与 `target/debug/examples/<name>`）会被另一组重新链接，所以 `smoke-build` 与三个 smoke 之间不插入 all-features 构建。
 
+`clippy-default` 紧跟 all-features 的 `clippy`，以 default features 对全部 target 再跑一次 clippy：只在某个 feature 下使用的代码，在 default features 下会变成未用告警或缺少符号的编译错误，all-features 的构建看不到这类问题。clippy 不链接最终二进制，插在两个 all-features 步骤之间不影响后面的 smoke。
+
 测试分两步：`test-build` 用 `--no-run` 只构建全部测试 binary，`test` 用同一组参数运行，cargo 判定产物已是最新后直接进入执行，两段分别计时。`kxed-smoke` 以 all-features 构建时编入 `task-postgres`、`task-mysql`、`task-redis` 三个驱动，`crates/smoke/tests/cli/storage_outage.rs` 随之运行，它只用回环端口，不需要真实库；单独运行的命令见 [kxed-smoke README](crates/smoke/README.md)。
 
 example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default features，中间不插入 all-features 命令。`smoke-build` 在 `browser-assets-clean` 之后一次构建三个 smoke 用的 example（livecell 引擎经 `include_str!` 内嵌 `assets/`，所以排在 bundle 之后）；`cluster-smokes` 步随后并发运行 `default-process-smoke`、`livecell-cluster-smoke` 与 `task-cluster-smoke`，三者端口、进程与临时目录互不重叠，全部结束后汇总失败。`default-process-smoke` 在两个进程 smoke 之后对 fly-tenant 运行一次 `config check` 预检，要求按 [Fly 教程的接线](docs/FLY-GUIDE.md#接线) 写的应用预检以 0 退出。三个原步名仍可用 `--only` 单独运行。
@@ -251,7 +254,7 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 
 门禁里最贵的是 `--all-features` 的 clippy、test-build 与 test，以及 default features 的 example check 与 `guide-check`。同一轮工作里它们只跑一次：接线阶段只跑 `cargo check`，完整门禁放在最后一次性执行，中间不要提前跑一遍再被后续改动作废。失败后用 `cargo xtask gate --from <step>` 续跑，不要重新执行整条。
 
-下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的锁核对约 0.5 秒，之后的 nightly `cargo check` 首次要编译整个 fuzz 依赖图，增量耗时未计时；`manifest-check` 只读一次 `cargo metadata`，与锁核对同一量级。
+下表是各步的典型耗时，取自 2026-10-03 在 Apple M5 Max（18 核）上三次 gate 的 `--- gate summary ---` 行。三次都是增量构建：`target/` 里已有上一轮的产物，只重编改动过的 crate。新克隆或依赖升级后的首次构建要慢得多，不适用这张表。`fuzz-check` 与 `manifest-check` 在这三次运行之后才加入 gate，没有 summary 计时：`fuzz-check` 的锁核对约 0.5 秒，之后的 nightly `cargo check` 首次要编译整个 fuzz 依赖图，增量耗时未计时；`manifest-check` 只读一次 `cargo metadata`，与锁核对同一量级；`clippy-default` 也是之后加入的，尚无计时。
 
 | 步骤 | 耗时 | 步骤 | 耗时 |
 |---|---:|---|---:|
@@ -264,7 +267,8 @@ example check、`guide-check`、`smoke-build` 与三个 smoke 都用 default fea
 | `advisory` | 5s | `smoke-build` | 62s |
 | `fuzz-check` | 未计时 | `cluster-smokes` | 18-19s（`task-cluster-smoke` 最长） |
 | `clippy` | 20s | `browser-regression` | 14s |
-| `test-build` | 44s | 合计 | 约 8 分半 |
+| `clippy-default` | 未计时 | 合计 | 约 8 分半（不含 `clippy-default`） |
+| `test-build` | 44s | | |
 | `test` | 56-64s | | |
 
 `target/` 是可重建缓存。仓库只用一个 `target/`，另有 `target/guide-check/cargo-target`、`target/package-consumers/target` 两个独立 workspace 的构建目录与 nightly 的 `fuzz/target`；guide-check、package-consumers 与 `readme-consumer` 以 `CARGO_INCREMENTAL=0` 构建，不积累 incremental 缓存。cargo 不回收旧产物，升级 `rust-toolchain.toml` 后或占用过大时直接 `cargo clean`（或只删 `target/debug/incremental`），接受一次全量重编。临时实验与 worktree 不新建 `CARGO_TARGET_DIR`：每个 worktree 用自己的默认 `target/`，删除 worktree 时一并删除。

@@ -108,6 +108,22 @@ fn the_test_build_step_compiles_right_before_the_test_run() {
 }
 
 #[test]
+fn default_features_clippy_runs_right_after_the_all_features_clippy() {
+    let selected = names(&[]);
+    let index = |name: &str| selected.iter().position(|step| step == name).unwrap();
+    assert_eq!(index("clippy") + 1, index("clippy-default"));
+    let step = steps::all()
+        .into_iter()
+        .find(|step| step.name == "clippy-default")
+        .unwrap();
+    let Action::Spawn { args, .. } = step.action else {
+        panic!("clippy-default must spawn cargo clippy");
+    };
+    assert_eq!(args.first().copied(), Some("clippy"));
+    assert!(args.contains(&"--all-targets") && !args.contains(&"--all-features"));
+}
+
+#[test]
 fn fuzz_check_runs_right_after_advisory() {
     let selected = names(&[]);
     let index = |name: &str| selected.iter().position(|step| step == name).unwrap();

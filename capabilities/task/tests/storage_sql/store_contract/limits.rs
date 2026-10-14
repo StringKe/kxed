@@ -1,6 +1,8 @@
 use super::{admission, claim, declaration, Store, RETENTION};
 use crate::service_support::{until_async, UNTESTED_LEASE};
-use kxed_task::storage::{ClaimLimit, StoredTask, TaskClaim, TaskRate};
+use kxed_task::storage::{
+    ClaimLimit, StoredTask, StoredTaskType, TaskAdmission, TaskClaim, TaskRate,
+};
 use kxed_task::{TaskId, TaskStatus};
 use std::time::Duration;
 
@@ -138,6 +140,46 @@ pub async fn a_rate_window_caps_starts_across_connections(store: Store, other: S
         .unwrap()
         .is_empty());
     assert_eq!(other.claim(claim(2)).await.unwrap().len(), 2);
+}
+
+/// 带限额的声明没有到期记录时领取为空且不占名额；到期后与同一次领取里不带限额的声明一起领出。
+pub async fn a_limited_claim_without_due_work_takes_no_slot(store: Store, other: Store) {
+    let hourly = Some(TaskRate::new(1, UNTESTED_LEASE));
+    let free = StoredTaskType {
+        kind: 430,
+        name: "store_contract_unlimited".into(),
+        version: 1,
+    };
+    let both = |owner| TaskClaim {
+        declarations: vec![declaration(), free.clone()],
+        ..limited(owner, hourly, None)
+    };
+    assert!(store.claim(both(1)).await.unwrap().is_empty());
+    let now = store.clock().await.unwrap();
+    let later = TaskAdmission {
+        due_unix_millis: now + 3_600_000,
+        scheduled: true,
+        ..admission()
+    };
+    store.admit(later).await.unwrap();
+    assert!(other.claim(both(2)).await.unwrap().is_empty());
+    let unlimited = TaskAdmission {
+        task_type: free.clone(),
+        ..admission()
+    };
+    store.admit(unlimited.clone()).await.unwrap();
+    let due = admit(&store, 1).await[0];
+    let mut claimed: Vec<TaskId> = other
+        .claim(both(2))
+        .await
+        .unwrap()
+        .iter()
+        .map(|task| task.admission.id)
+        .collect();
+    claimed.sort_by_key(ToString::to_string);
+    let mut expected = vec![unlimited.id, due];
+    expected.sort_by_key(ToString::to_string);
+    assert_eq!(claimed, expected);
 }
 
 /// 1ms 窗口每窗 1 条：同一次领取只领出 1 条；窗口按存储时钟推进后，另一条连接领到下一条，记录从未被交还计数。

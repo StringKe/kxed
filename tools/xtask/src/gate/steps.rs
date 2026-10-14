@@ -110,6 +110,22 @@ pub fn all() -> Vec<Step> {
             None,
             NO_ENV,
         ),
+        // feature 门控的代码在 default features 下会变成未用或缺符号，只有 all-features 编译时拦不住。
+        spawn(
+            "clippy-default",
+            "cargo",
+            &[
+                "clippy",
+                "--locked",
+                "--workspace",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings",
+            ],
+            None,
+            NO_ENV,
+        ),
         // 构建与运行分两步计时，`test` 复用 `test-build` 的产物。
         spawn(
             "test-build",

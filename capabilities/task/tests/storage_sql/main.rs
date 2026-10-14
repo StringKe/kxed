@@ -61,4 +61,5 @@ mod storage_scope;
 mod store_contract;
 mod support;
 mod unexplained;
+mod unique_prune;
 mod within_statements;
