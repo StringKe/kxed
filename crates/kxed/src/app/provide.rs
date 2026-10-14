@@ -124,7 +124,7 @@ impl App {
             return;
         };
         for name in webhooks.names() {
-            if !self.webhook_sources.iter().any(|source| *source == name) {
+            if !self.webhook_sources.contains(&name) {
                 tracing::warn!(
                     target: "kxed::config",
                     source = name,
