@@ -1,11 +1,11 @@
-//! 控制行的读写入口：有持久存储时经 `TaskStore` 共享，显式内存模式落在本进程。
+//! 控制行的读写入口：有持久存储或只存控制行的共享库时经 `TaskStore` 共享，显式内存模式落在本进程。
 
 use super::super::TaskService;
 use super::maintenance::MaintenanceSnapshot;
-use crate::storage::{ControlKind, ControlRow, TaskStoreError};
+use crate::storage::{ControlKind, ControlRow, TaskStore, TaskStoreError};
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -17,11 +17,13 @@ pub(in crate::service) enum ControlFault {
     Storage(TaskStoreError),
 }
 
-/// 控制面在本进程的部分：显式内存模式的控制行、刷新循环发布的维护快照，与没有持久存储时的本地维护文件。
+/// 控制面在本进程的部分：显式内存模式的控制行、刷新循环发布的维护快照，没有持久存储时的本地维护文件，
+/// 以及没有持久存储时只用来存控制行的共享库。
 pub(in crate::service) struct ControlState {
     local: LocalRows,
     pub(super) maintenance: watch::Sender<MaintenanceSnapshot>,
     pub(super) maintenance_file: OnceLock<PathBuf>,
+    pub(super) shared: OnceLock<Arc<dyn TaskStore>>,
 }
 
 impl Default for ControlState {
@@ -30,6 +32,7 @@ impl Default for ControlState {
             local: LocalRows::default(),
             maintenance: watch::Sender::new(MaintenanceSnapshot::Unloaded),
             maintenance_file: OnceLock::new(),
+            shared: OnceLock::new(),
         }
     }
 }
@@ -66,9 +69,17 @@ impl LocalRows {
 }
 
 impl TaskService {
-    pub(super) async fn control_rows(&self) -> Result<Vec<ControlRow>, ControlFault> {
+    /// 有持久存储时是它，否则是只存控制行的共享库；两者都没有时为 `None`，控制行落在本进程。
+    fn control_store(&self) -> Option<&Arc<dyn TaskStore>> {
         match self.inner.durable.get() {
-            Some(durable) => self.bounded(durable.store.control_rows()).await,
+            Some(durable) => Some(&durable.store),
+            None => self.inner.queue_control.shared.get(),
+        }
+    }
+
+    pub(super) async fn control_rows(&self) -> Result<Vec<ControlRow>, ControlFault> {
+        match self.control_store() {
+            Some(store) => self.bounded(store.control_rows()).await,
             None => Ok(self.inner.queue_control.local.rows()),
         }
     }
@@ -80,11 +91,8 @@ impl TaskService {
         expires_in: Option<Duration>,
     ) -> Result<(), ControlFault> {
         row.validate().map_err(ControlFault::Storage)?;
-        match self.inner.durable.get() {
-            Some(durable) => {
-                self.bounded(durable.store.put_control(row, expires_in))
-                    .await?
-            }
+        match self.control_store() {
+            Some(store) => self.bounded(store.put_control(row, expires_in)).await?,
             None => self.inner.queue_control.local.put(row, expires_in),
         }
         self.refresh_queue_control().await.map(drop)
@@ -95,9 +103,9 @@ impl TaskService {
         kind: ControlKind,
         name: &str,
     ) -> Result<(), ControlFault> {
-        match self.inner.durable.get() {
-            Some(durable) => {
-                self.bounded(durable.store.delete_control(kind, name.to_owned()))
+        match self.control_store() {
+            Some(store) => {
+                self.bounded(store.delete_control(kind, name.to_owned()))
                     .await?
             }
             None => self.inner.queue_control.local.delete(kind, name),

@@ -229,6 +229,39 @@ async fn unique_keys_and_limits_need_task_storage() {
     service.shutdown().await.unwrap();
 }
 
+/// 声明里的唯一键与互斥键同死信、限额一样在注册时拒绝，而不是等到第一次提交才返回 500。
+#[tokio::test]
+async fn declared_unique_and_exclusive_keys_are_refused_at_registration() {
+    use crate::{TaskRegistrationError, TaskService, TaskSettings};
+
+    #[derive(Serialize, Deserialize)]
+    struct Declared;
+
+    impl TaskSpec for Declared {
+        type Output = ();
+        type Error = ();
+        const KEY: u64 = 60_104;
+        const NAME: &'static str = "test.submit.declared";
+        const MODE: TaskMode = TaskMode::Normal;
+        const MAX_ENCODED_INPUT_BYTES: usize = 64;
+        const MAX_ENCODED_RESULT_BYTES: usize = 64;
+        const UNIQUE: bool = true;
+        const EXCLUSIVE: bool = true;
+    }
+
+    impl NormalTask for Declared {
+        async fn run(self, _context: &TaskCtx) -> Result<(), ()> {
+            Ok(())
+        }
+    }
+
+    let service = TaskService::new(TaskSettings::default()).unwrap();
+    let refused = TaskRegistrationError::UniqueRequiresDurable { key: Declared::KEY };
+    assert_eq!(service.register_normal::<Declared>(), Err(refused));
+    assert_eq!(Declared::storage_refusal(), Some(refused));
+    service.shutdown().await.unwrap();
+}
+
 /// 记录器拿到的是提交时生效的选项：优先级、定时时刻与幂等键如实记录，没写的选项取声明的缺省。
 #[cfg(feature = "testing")]
 #[tokio::test]

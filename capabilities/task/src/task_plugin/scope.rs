@@ -4,6 +4,18 @@ use kxed_core::plugin::AppState;
 use kxed_core::{ProcessLocalUse, ProcessTopology};
 
 impl TaskPlugin {
+    pub(super) fn durable(&self) -> bool {
+        #[cfg(feature = "storage-sql")]
+        if self.sql.is_some() {
+            return true;
+        }
+        #[cfg(feature = "storage-redis")]
+        if self.redis.is_some() {
+            return true;
+        }
+        self.store.is_some()
+    }
+
     fn locality(&self) -> TaskStoreLocality {
         #[cfg(feature = "storage-sql")]
         if let Some(config) = &self.sql {

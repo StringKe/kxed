@@ -14,6 +14,10 @@ fn no_op(_: &TaskService) -> Result<(), TaskRegistrationError> {
     Ok(())
 }
 
+fn storable() -> Option<TaskRegistrationError> {
+    None
+}
+
 static CHARGE: TaskDeclaration = TaskDeclaration {
     key: 1001,
     identity: "Charge",
@@ -26,6 +30,7 @@ static CHARGE: TaskDeclaration = TaskDeclaration {
     retry: crate::RetryPolicy::none(),
     dead_letter: false,
     register: no_op,
+    storage_refusal: storable,
 };
 
 static REPORT: TaskDeclaration = TaskDeclaration {
@@ -40,6 +45,7 @@ static REPORT: TaskDeclaration = TaskDeclaration {
     retry: crate::RetryPolicy::none(),
     dead_letter: false,
     register: no_op,
+    storage_refusal: storable,
 };
 
 fn backlog(name: &str, queued: u64, mapping: u64) -> TaskBacklog {

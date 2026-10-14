@@ -25,7 +25,7 @@ kxed 还没有发布到 crates.io，依赖写成 git 依赖，写法见[仓库 R
 | `.receive_text()` | 要求 2xx，返回文本回包 |
 | `.send()` | 任何状态码都返回 `HttpResponse`，只有请求没能完成时返回错误；之后可调用 `error_for_status()` 或 `json::<T>()` |
 
-请求体用 `body_*` 设置，回包用 `receive_*` 或 `send()` 取得：`body_json(&value)` 发送 JSON，`receive_json::<T>()` 接收 JSON。`HttpResponse::json::<T>()` 只解析已经收到的回包，不检查状态码。
+请求体用 `json(&value)`、`form(&value)` 或 `body(bytes)` 设置，认证用 `with_token(token)` 或 `with_basic_auth(user, password)`，与测试请求 `TestRequest` 同名；回包用 `receive_*` 或 `send()` 取得，`receive_json::<T>()` 接收 JSON。`HttpResponse::json::<T>()` 只解析已经收到的回包，不检查状态码。
 
 ```rust
 use kxed_core::{AppCtx, AppErr};
@@ -48,10 +48,10 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
     let receipt: Receipt = ctx
         .http()?
         .post("https://pay.example.com/v1/charges")
-        .bearer("sk_live_example")
+        .with_token("sk_live_example")
         .header("idempotency-key", order_id)
         .idempotent()
-        .body_json(&Charge { order_id, amount: 4200 })
+        .json(&Charge { order_id, amount: 4200 })
         .timeout(Duration::from_secs(5))
         .retry(3, Duration::from_millis(200))
         .receive_json()
@@ -60,7 +60,7 @@ async fn charge(ctx: AppCtx, order_id: &str) -> Result<String, AppErr> {
 }
 ```
 
-请求体用 `body_json`（JSON）、`body_form`（表单）或 `body`（字节）。回包整读进内存，上限是 `MAX_RESPONSE_BYTES`（16 MiB），超过时返回 `OutboundErr::TooLarge`；更大的文件让对方写进对象存储，或用签名 URL 直传，不经过本进程。
+回包整读进内存，上限是 `MAX_RESPONSE_BYTES`（16 MiB），超过时返回 `OutboundErr::TooLarge`；更大的文件让对方写进对象存储，或用签名 URL 直传，不经过本进程。
 
 本进程同时在途的出站请求不超过 `http_client.max_in_flight`（缺省 128），回包缓冲因此至多 `max_in_flight × 16 MiB`（缺省 2 GiB）。名额占满时后来的请求在本次尝试的期限内排队，等不到返回 `OutboundErr::Busy`，请求没有发出，按 `NotExecuted` 重试或转 503。名额在回包读完后归还，重试之间的退避不占名额。上限按进程计，N>1 时每个进程各有一份，集群总在途数是进程数乘以它。
 

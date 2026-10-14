@@ -51,6 +51,10 @@ pub enum TaskRegistrationError {
     FailedHookRequiresDurable { key: u64 },
     #[error("Task key {key} declares rate or global_concurrency, which requires durable Task storage; configure tasks.storage.url or remove them")]
     LimitRequiresDurable { key: u64 },
+    #[error("Task key {key} declares unique, which requires durable Task storage; configure tasks.storage.url or remove unique")]
+    UniqueRequiresDurable { key: u64 },
+    #[error("Task key {key} declares exclusive, which requires durable Task storage; configure tasks.storage.url or remove exclusive")]
+    ExclusiveRequiresDurable { key: u64 },
     #[error("Task key {key} declares an invalid limit: rate needs a count of at least 1 per whole-millisecond window of 1ms..=24h, global_concurrency must be 1..=1024, and both apply to normal Tasks only")]
     InvalidLimit { key: u64 },
 }

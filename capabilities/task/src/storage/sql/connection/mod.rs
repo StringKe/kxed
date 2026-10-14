@@ -142,6 +142,12 @@ impl SqlTaskStore {
         Self::connect_tuned(config, |_| {}).await
     }
 
+    /// 只建共享控制表 `kxed_task_control`、不建 Task 表的连接：没有 Task 声明的应用借业务库存维护状态。
+    /// 只有控制行的读写可用，不能交给 `TaskService` 作 Task 存储。
+    pub async fn connect_control(config: &SqlTaskStoreConfig) -> Result<Self, TaskStoreError> {
+        Self::open(config, |_| {}, false).await
+    }
+
     /// 按 `connect` 自建池的选项打开连接池，不建表、不建 store；回池清理的回归用例用它直接驱动池连接。
     #[doc(hidden)]
     pub async fn __connect_pool(
@@ -156,6 +162,14 @@ impl SqlTaskStore {
     async fn connect_tuned(
         config: &SqlTaskStoreConfig,
         tune: impl FnOnce(&mut ConnectOptions),
+    ) -> Result<Self, TaskStoreError> {
+        Self::open(config, tune, true).await
+    }
+
+    async fn open(
+        config: &SqlTaskStoreConfig,
+        tune: impl FnOnce(&mut ConnectOptions),
+        tasks: bool,
     ) -> Result<Self, TaskStoreError> {
         config.validate()?;
         let deadline = Instant::now() + config.startup_timeout;
@@ -184,6 +198,10 @@ impl SqlTaskStore {
             if super::driver::sqlite::is_memory(config.url.expose_secret()) {
                 let keepalive = super::driver::sqlite::hold(&store.database).await?;
                 store.keepalive = Some(std::sync::Arc::new(std::sync::Mutex::new(Some(keepalive))));
+            }
+            if !tasks {
+                return super::control::schema::ensure(&store.database, store.driver.as_ref())
+                    .await;
             }
             Self::migrate(&store.database, config.actor_id).await?;
             store.check_health().await

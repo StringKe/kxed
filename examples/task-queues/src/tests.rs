@@ -224,7 +224,7 @@ async fn an_urgent_report_runs_in_its_queue() {
 async fn a_report_backlog_over_its_limit_publishes_an_event() {
     let storage = Storage::new("backlog");
     let app = start_on(&storage.url()).await;
-    let tasks = app.tasks();
+    let tasks = app.tasks().unwrap();
     tasks.pause_queue("reports").await.unwrap();
     for name in ["weekly", "quarterly"] {
         submitted(&app, &format!("/reports/{name}")).await;

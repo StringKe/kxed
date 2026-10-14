@@ -5,10 +5,11 @@ use super::super::TaskService;
 use super::maintenance_file;
 use super::rows::ControlFault;
 use crate::storage::{
-    ControlKind, ControlRow, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
+    ControlKind, ControlRow, TaskStore, TaskStoreError, MAINTENANCE_ROW, MAX_CONTROL_PAYLOAD_BYTES,
 };
 use kxed_core::{AppErr, CallFailure, FailureClass, StatusCode};
 use std::path::PathBuf;
+use std::sync::Arc;
 use tokio::sync::watch;
 
 /// 放行口令的长度范围；放行入口在 Security 限流之外，口令要长到无法枚举。
@@ -158,8 +159,8 @@ impl TaskService {
         }
     }
 
-    /// 进入或结束维护：`Some` 写入维护状态，`None` 清除。共用 Task 存储的进程都读到同一份；
-    /// 没有打开 Task 存储而宿主给了本地维护文件时，同一工作目录的进程读到同一份。
+    /// 进入或结束维护：`Some` 写入维护状态，`None` 清除。共用 Task 存储或共享控制库的进程都读到同一份；
+    /// 两者都没有而宿主给了本地维护文件时，同一工作目录的进程读到同一份。
     pub async fn set_maintenance(
         &self,
         maintenance: Option<Maintenance>,
@@ -186,16 +187,25 @@ impl TaskService {
         let _ = self.inner.queue_control.maintenance_file.set(path);
     }
 
-    /// 命令进程写下的维护状态能到达服务进程：持久存储，或没有持久存储时的本地文件。
-    pub(crate) fn maintenance_shared(&self) -> bool {
-        self.inner.durable.get().is_some() || self.local_maintenance_file().is_some()
+    /// 没有持久存储时维护状态改存这个库的共享控制行，优先于本地文件；库只用来存控制行，不当 Task 存储。
+    pub(crate) fn attach_maintenance_store(&self, store: Arc<dyn TaskStore>) {
+        let _ = self.inner.queue_control.shared.set(store);
     }
 
-    /// 维护状态所在的本地文件：没有打开持久存储、宿主给了维护文件时为 `Some`，此时只有读同一文件的进程跟随；
+    /// 命令进程写下的维护状态能到达服务进程：持久存储、只存控制行的共享库，或本地文件。
+    pub(crate) fn maintenance_shared(&self) -> bool {
+        self.inner.durable.get().is_some()
+            || self.inner.queue_control.shared.get().is_some()
+            || self.local_maintenance_file().is_some()
+    }
+
+    /// 维护状态所在的本地文件：没有持久存储与共享控制库、宿主给了维护文件时为 `Some`，此时只有读同一文件的进程跟随；
     /// `None` 表示维护状态在共享控制行里。
     pub fn local_maintenance_file(&self) -> Option<PathBuf> {
         let file = self.inner.queue_control.maintenance_file.get();
-        file.filter(|_| self.inner.durable.get().is_none()).cloned()
+        let shared =
+            self.inner.durable.get().is_some() || self.inner.queue_control.shared.get().is_some();
+        file.filter(|_| !shared).cloned()
     }
 
     /// 本进程的维护快照。刷新循环每个 `tasks.storage.poll_interval` 读一次控制行，内容变化时才通知；

@@ -21,7 +21,7 @@ pub struct TaskPlugin {
     service: Option<TaskService>,
     supervisor_draining: tokio_util::sync::CancellationToken,
     store: Option<Arc<dyn crate::storage::TaskStore>>,
-    local_maintenance: bool,
+    maintenance: maintenance::Fallback,
     #[cfg(feature = "storage-sql")]
     sql: Option<crate::storage::SqlTaskStoreConfig>,
     #[cfg(feature = "storage-sql")]
@@ -42,7 +42,7 @@ impl TaskPlugin {
             service: None,
             supervisor_draining: tokio_util::sync::CancellationToken::new(),
             store: None,
-            local_maintenance: false,
+            maintenance: maintenance::Fallback::None,
             #[cfg(feature = "storage-sql")]
             sql: None,
             #[cfg(feature = "storage-sql")]
@@ -138,6 +138,11 @@ impl TaskPlugin {
             config.validate().map_err(|error| error.to_string())?;
         }
         let tasks = crate::validate_registry().map_err(|error| error.to_string())?;
+        if !self.durable() {
+            tasks
+                .refuse_without_storage()
+                .map_err(|error| error.to_string())?;
+        }
         tasks.warn_retention(self.durable());
         if let Some(queue) = self.settings.undeclared_queue(&tasks.queues()) {
             return Err(crate::TaskServiceError::UndeclaredQueue(queue.to_owned())
@@ -145,18 +150,6 @@ impl TaskPlugin {
                 .into());
         }
         Ok(())
-    }
-
-    fn durable(&self) -> bool {
-        #[cfg(feature = "storage-sql")]
-        if self.sql.is_some() {
-            return true;
-        }
-        #[cfg(feature = "storage-redis")]
-        if self.redis.is_some() {
-            return true;
-        }
-        self.store.is_some()
     }
 }
 
@@ -226,6 +219,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 .await
                 .map_err(|error| error.to_string())?;
         }
+        self.open_maintenance(&ctx).await?;
         let service = TaskService::with_host(
             self.settings.clone(),
             self.adapter.clone(),
@@ -236,12 +230,12 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
             Some(ctx.activation()),
         )
         .map_err(|error| error.to_string())?;
+        self.attach_maintenance(&service);
         service
             .census_names(self.settings.storage_startup_deadline)
             .await;
         let scope = self.store_scope(&ctx.app_state());
         service.attach_store_scope(scope.clone());
-        self.attach_local_maintenance(&service);
         let provided = ctx
             .provide(scope)
             .and_then(|_| ctx.provide(service.clone()));
@@ -340,6 +334,7 @@ impl kxed_core::plugin::Plugin for TaskPlugin {
                 (Err(task), Err(storage)) => Err(format!("{task}; {storage}").into()),
             };
         }
-        result.map_err(Into::into)
+        let closed = self.close_maintenance().await;
+        result.and(closed).map_err(Into::into)
     }
 }

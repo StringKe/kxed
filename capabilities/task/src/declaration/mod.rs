@@ -24,6 +24,8 @@ pub struct TaskDeclaration {
     pub retry: crate::RetryPolicy,
     pub dead_letter: bool,
     pub register: TaskRegister,
+    /// `TaskSpec::storage_refusal`；没有持久存储时预检与注册据此给出同一个错误。
+    pub storage_refusal: fn() -> Option<TaskRegistrationError>,
 }
 
 inventory::collect!(TaskDeclaration);
@@ -143,6 +145,17 @@ impl Tasks {
 
     pub fn len(&self) -> usize {
         self.ordered.len()
+    }
+
+    /// 没有持久存储时第一条需要它的声明；`TaskPlugin` 的 build 与 `config check` 预检都调它，两处结论相同。
+    pub fn refuse_without_storage(&self) -> Result<(), TaskRegistryError> {
+        for declaration in &self.ordered {
+            if let Some(source) = (declaration.storage_refusal)() {
+                let name = declaration.identity;
+                return Err(TaskRegistryError::Registration { name, source });
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn install(&self, service: &TaskService) -> Result<(), TaskRegistryError> {

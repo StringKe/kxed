@@ -1,4 +1,4 @@
-use reqwest::header::HeaderMap;
+use reqwest::header::{HeaderMap, LOCATION};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::Value;
@@ -126,6 +126,37 @@ impl TestResponse {
             .map(|found| found.to_str().unwrap_or("<non-ASCII>"));
         if found != Some(value) {
             self.fail(&format!("expected header {name}: {value}, found {found:?}"));
+        }
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_see(&self, text: &str) -> &Self {
+        if !self.text().contains(text) {
+            self.fail(&format!("expected the body to contain {text:?}"));
+        }
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_dont_see(&self, text: &str) -> &Self {
+        if self.text().contains(text) {
+            self.fail(&format!("expected the body not to contain {text:?}"));
+        }
+        self
+    }
+
+    /// 测试客户端不跟随重定向，这里看到的是 handler 返回的 3xx 本身；`location` 与 `Location` 头逐字比较。
+    #[track_caller]
+    pub fn assert_redirect(&self, location: &str) -> &Self {
+        let found = self
+            .headers
+            .get(LOCATION)
+            .map(|found| found.to_str().unwrap_or("<non-ASCII>"));
+        if !(300..400).contains(&self.status) || found != Some(location) {
+            self.fail(&format!(
+                "expected a redirect to {location}, found Location {found:?}"
+            ));
         }
         self
     }

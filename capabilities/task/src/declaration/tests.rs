@@ -19,6 +19,7 @@ fn declaration(key: u64, identity: &'static str, mode: TaskMode) -> TaskDeclarat
         retry: RetryPolicy::none(),
         dead_letter: false,
         register: no_op,
+        storage_refusal: || None,
     }
 }
 
@@ -216,6 +217,32 @@ fn retried_tasks_that_lose_or_never_retry_their_failures_are_listed() {
     assert!(memory.unretained.is_empty());
     assert_eq!(memory.settled_only, ["tests::Fixed"]);
     tasks.warn_retention(true);
+}
+
+/// 没有持久存储时第一条需要它的声明连同名字一起报出，预检与 build 共用这一个结论。
+#[test]
+fn a_declaration_that_needs_storage_is_refused_with_its_name() {
+    let plain = leak(declaration(5001, "tests::Plain", TaskMode::Normal));
+    let unique = leak(TaskDeclaration {
+        storage_refusal: || Some(TaskRegistrationError::UniqueRequiresDurable { key: 5002 }),
+        ..declaration(5002, "tests::Unique", TaskMode::Normal)
+    });
+    assert_eq!(
+        Tasks::build([plain]).unwrap().refuse_without_storage(),
+        Ok(())
+    );
+    let error = Tasks::build([plain, unique])
+        .unwrap()
+        .refuse_without_storage()
+        .expect_err("unique needs storage");
+    assert_eq!(
+        error,
+        TaskRegistryError::Registration {
+            name: "tests::Unique",
+            source: TaskRegistrationError::UniqueRequiresDurable { key: 5002 },
+        }
+    );
+    assert!(error.to_string().contains("tasks.storage.url"), "{error}");
 }
 
 #[test]

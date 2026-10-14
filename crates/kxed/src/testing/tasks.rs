@@ -76,8 +76,7 @@ impl TestApp {
         }
     }
 
-    /// 本进程的 `TaskService`：测试里直接 `trigger_cron`、`backlog`、暂停队列，再用 `lookup_task` 等结果。
-    pub fn tasks(&self) -> Arc<TaskService> {
+    fn task_service(&self) -> Arc<TaskService> {
         AsRef::<AppCtx>::as_ref(&self.running)
             .state::<TaskService>()
             .expect("the default assembly installs TaskService")
@@ -86,7 +85,7 @@ impl TestApp {
     /// 等到本进程看到的积压里没有排队与执行中的记录，即已提交的 Task 与它们派生的 Task 都执行完，上限 `EVENT_LIMIT`。
     /// 未到期的延迟提交与 Cron 排期不等；关掉 `tasks.execution.enabled` 时积压不会消化，超时 panic。
     pub async fn drain_tasks(&self) {
-        let tasks = self.tasks();
+        let tasks = self.task_service();
         let drained = tokio::time::timeout(EVENT_LIMIT, async {
             loop {
                 let backlog = tasks
@@ -110,7 +109,7 @@ impl TestApp {
     /// 提交 `task` 并等到它的结局，等同 handler 里 `submit` 加 `outcome`；提交被拒、读结果失败或 `EVENT_LIMIT` 内没有结局时 panic。
     pub async fn perform<T: TaskSpec>(&self, task: T) -> Arc<TaskOutcome<T::Output, T::Error>> {
         let handle = self
-            .tasks()
+            .task_service()
             .submit(task)
             .await
             .unwrap_or_else(|error| panic!("submitting {} failed: {error}", T::NAME));

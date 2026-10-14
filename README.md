@@ -61,7 +61,7 @@ cargo run --locked -p kxed-example-hello
 - 入口：`main` 只写 `#[kxed::main] async fn main() -> kxed::Result<()>`，返回类型不能省。它自建 Tokio runtime，停机后最多再等 2 秒卡住的阻塞任务（`spawn_blocking`、`tokio::fs`、静态文件与证书读取）就退出。
 - panic 隔离：应用 profile 不能设 `panic = "abort"`，handler panic 的隔离依赖 unwind。
 
-运维命令：同一个 binary 带子命令时执行一条命令后退出。`cargo run -- --help` 列出全部命令，`cargo run -- routes` 列出路由，`cargo run -- about` 显示版本、已注册的 plugin 与监听地址，`./app down` 让全部进程进入维护模式、`./app up` 结束（应用打开了 Task 存储时经共享控制行；没打开时写工作目录下的 `kxed-maintenance` 文件，只作用于本机，配置按多进程写时拒绝执行，要把 `tasks.storage.url` 指向共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey）；应用自己的命令用 `#[derive(Command)]` 声明，见 [运维命令教程](docs/guide/09-commands.md)。
+运维命令：同一个 binary 带子命令时执行一条命令后退出。`cargo run -- --help` 列出全部命令，`cargo run -- routes` 列出路由，`cargo run -- about` 显示版本、已注册的 plugin 与监听地址，`./app down` 让全部进程进入维护模式、`./app up` 结束（经 Task 存储或 SQL 业务库 `database.url` 的共享控制行；两者都没有时写工作目录下的 `kxed-maintenance` 文件，只作用于本机，配置按多进程写时拒绝执行）；应用自己的命令用 `#[derive(Command)]` 声明，见 [运维命令教程](docs/guide/09-commands.md)。
 
 ## 功能
 

@@ -58,6 +58,38 @@ async fn processes_without_task_storage_share_maintenance_through_the_local_file
     serving.shutdown().await.unwrap();
 }
 
+/// 只存控制行的共享库优先于本地文件：命令进程写下的维护状态经库到达服务进程，工作目录里不出现文件。
+#[cfg(feature = "storage-sqlite")]
+#[tokio::test]
+async fn processes_without_task_storage_share_maintenance_through_a_control_only_database() {
+    use crate::storage::{SqlTaskStore, SqlTaskStoreConfig};
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("app.sqlite");
+    let config = SqlTaskStoreConfig {
+        url: format!("sqlite://{}?mode=rwc", database.display()).into(),
+        max_connections: 1,
+        ..Default::default()
+    };
+    let file = directory.path().join("kxed-maintenance");
+    let command = TaskService::new(TaskSettings::default()).unwrap();
+    let serving = TaskService::new(TaskSettings::default()).unwrap();
+    for service in [&command, &serving] {
+        service.attach_maintenance_file(file.clone());
+        let store = SqlTaskStore::connect_control(&config).await.unwrap();
+        service.attach_maintenance_store(std::sync::Arc::new(store));
+    }
+    assert!(command.maintenance_shared());
+    assert_eq!(command.local_maintenance_file(), None);
+    let down = Maintenance::new().with_message("upgrading");
+    command.set_maintenance(Some(down.clone())).await.unwrap();
+    assert!(!file.exists());
+    assert_eq!(serving.maintenance().await, Ok(Some(down)));
+    command.set_maintenance(None).await.unwrap();
+    assert_eq!(serving.maintenance().await, Ok(None));
+    command.shutdown().await.unwrap();
+    serving.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn an_unwritable_maintenance_file_is_a_bounded_unavailable_error() {
     let directory = tempfile::tempdir().unwrap();

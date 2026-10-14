@@ -34,7 +34,7 @@ impl DefaultAssembly {
         ids
     }
 
-    /// 没有 Task 声明与 durable 订阅者时只有 `.within` 与维护状态用得到存储：缺省 SQLite 文件和沿用的业务库都不打开，
+    /// 没有 Task 声明与 durable 订阅者时只有 `.within` 与维护状态用得到存储：缺省 SQLite 文件和沿用的业务库都不作 Task 存储打开，
     /// 显式 `tasks.storage.url` 指向别的 SQL 库或 Redis、Valkey 时打开。`about` 用同一判定显示存储，与命令实际看到的一致。
     pub(crate) fn opens_task_storage(task_storage: &crate::runtime::TaskStorageBackend) -> bool {
         let declared =
@@ -48,7 +48,8 @@ impl DefaultAssembly {
         declared || joinable
     }
 
-    /// `install` 与预检用同一份构造，Task 存储的进程内判定才一致。
+    /// `install` 与预检用同一份构造，Task 存储的进程内判定才一致。没有打开 Task 存储时，沿用的业务库只承载维护状态的共享控制表，
+    /// 有 Task 声明与否都用 `database.url` 这一份配置；没有业务库时维护状态写本机文件。
     pub(crate) fn task_plugin(
         task: kxed_task::TaskSettings,
         task_storage: crate::runtime::TaskStorageBackend,
@@ -61,6 +62,8 @@ impl DefaultAssembly {
             task_storage.configure(plugin)
         } else if task_storage.is_memory() {
             plugin
+        } else if let crate::runtime::TaskStorageBackend::Business(config) = task_storage {
+            plugin.with_maintenance_storage(config)
         } else {
             plugin.with_local_maintenance()
         }
@@ -132,7 +135,7 @@ impl DefaultAssembly {
             )
             && !Self::opens_task_storage(&task_storage)
         {
-            tracing::info!("tasks: database.url is not opened as Task storage because this binary has no #[task] and no #[on(E, durable)] subscriber; emit(..).within(..) returns event_transaction_unsupported until one exists or tasks.storage.url is set to that database");
+            tracing::info!("tasks: database.url holds only the shared maintenance table kxed_task_control and is not opened as Task storage because this binary has no #[task] and no #[on(E, durable)] subscriber; emit(..).within(..) returns event_transaction_unsupported until one exists or tasks.storage.url is set to that database");
         }
         let task = Self::task_plugin(task, task_storage, app.task_store.take())
             .with_adapter(adapter)

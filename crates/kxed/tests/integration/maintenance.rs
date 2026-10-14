@@ -180,12 +180,8 @@ async fn a_running_app_follows_the_state_and_keeps_established_sockets() {
         .get(running.url("/_kxed/maintenance/not-the-secret-0123"))
         .send();
     assert_eq!(wrong.await.unwrap().status(), 503);
-    let granted = browser
-        .get(running.url(&format!("/_kxed/maintenance/{SECRET}")))
-        .send();
-    let granted = granted.await.unwrap();
-    assert_eq!(granted.status(), 302);
-    assert_eq!(granted.headers()["location"], "/");
+    let granted = running.get(&format!("/_kxed/maintenance/{SECRET}")).await;
+    granted.assert_status(302).assert_redirect("/");
     let set_cookie = granted.headers()["set-cookie"].to_str().unwrap();
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
     let admitted = browser

@@ -232,16 +232,15 @@ impl TaskService {
         error
     }
 
+    fn check_storage<T: TaskSpec>(&self) -> Result<(), TaskRegistrationError> {
+        match T::storage_refusal() {
+            Some(refused) if !self.inner.durable_storage => Err(refused),
+            _ => Ok(()),
+        }
+    }
+
     pub fn register_normal<T: NormalTask>(&self) -> Result<(), TaskRegistrationError> {
-        if T::DEAD_LETTER && !self.inner.durable_storage {
-            return Err(TaskRegistrationError::DeadLetterRequiresDurable { key: T::KEY });
-        }
-        if T::FAILED_HOOK && !self.inner.durable_storage {
-            return Err(TaskRegistrationError::FailedHookRequiresDurable { key: T::KEY });
-        }
-        if (T::RATE.is_some() || T::GLOBAL_CONCURRENCY.is_some()) && !self.inner.durable_storage {
-            return Err(TaskRegistrationError::LimitRequiresDurable { key: T::KEY });
-        }
+        self.check_storage::<T>()?;
         self.inner.registry.register_normal::<T>()?;
         if T::QUEUE != crate::DEFAULT_TASK_QUEUE {
             let concurrency = self.inner.settings.queue_concurrency(T::QUEUE);
@@ -254,10 +253,12 @@ impl TaskService {
     }
 
     pub fn register_map<T: MapTask>(&self) -> Result<(), TaskRegistrationError> {
+        self.check_storage::<T>()?;
         self.inner.registry.register_map::<T>()
     }
 
     pub fn register_map_reduce<T: MapReduceTask>(&self) -> Result<(), TaskRegistrationError> {
+        self.check_storage::<T>()?;
         self.inner.registry.register_map_reduce::<T>()
     }
 

@@ -147,7 +147,7 @@ sudo /opt/kxed/bin/kxed-command.sh task dead list
 docker run --rm --env-file my-app.env my-app:local task list
 ```
 
-发布前执行 `down` 让全部进程进入维护模式，完成后执行 `up`。维护状态写在共享 Task 存储里，只需在任一容器、Pod 或 EC2 主机执行一次，输出的 `scope` 为 `shared`；应用没有 Task 声明时沿用的业务库不打开，多进程配置下 `down` 拒绝执行，先在每个进程显式写 `tasks.storage.url`（可以与 `database.url` 相同），见 [运维命令](../docs/guide/09-commands.md#内建命令)；`/readyz` 维护期间保持 200，负载均衡与 Kubernetes 不会摘除实例。
+发布前执行 `down` 让全部进程进入维护模式，完成后执行 `up`。维护状态写在共享 Task 存储里，应用没有 Task 声明时写在业务库 `database.url` 的共享控制表里，只需在任一容器、Pod 或 EC2 主机执行一次，输出的 `scope` 为 `shared`；两者都没有时多进程配置下 `down` 拒绝执行，见 [运维命令](../docs/guide/09-commands.md#内建命令)；`/readyz` 维护期间保持 200，负载均衡与 Kubernetes 不会摘除实例。
 
 ```bash
 docker compose -f deploy/compose/n1/compose.yaml exec app /usr/local/bin/kxed-full-backend down --force --retry 60 --secret "$MAINTENANCE_SECRET"

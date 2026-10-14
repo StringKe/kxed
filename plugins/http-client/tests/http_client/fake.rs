@@ -17,7 +17,7 @@ async fn a_route_answers_and_the_request_is_recorded_with_query_and_body() {
     let reply: Value = http
         .post("https://pay.example.com/charges")
         .query(&[("currency", "usd")])
-        .body_json(&json!({ "amount": 42 }))
+        .json(&json!({ "amount": 42 }))
         .receive_json()
         .await
         .unwrap();
@@ -37,7 +37,7 @@ async fn form_bodies_are_recorded_as_sent() {
     });
     let body = HttpClient::fake(&fake)
         .post("https://sms.example.com/send")
-        .body_form(&[("to", "+15550100"), ("text", "hi there")])
+        .form(&[("to", "+15550100"), ("text", "hi there")])
         .receive_text()
         .await
         .unwrap();

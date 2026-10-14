@@ -222,7 +222,7 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 
 `TaskService::pause_queue(name)`、`pause_queue_for(name, duration)`、`resume_queue(name)` 与 `set_queue_concurrency(name, Some(n) | None)` 在运行中暂停、恢复队列或覆盖它的并发，`queue_states()` 列出每个队列的状态；运维命令是 `task queue pause <name> [--for 10m]`、`task queue resume <name>` 与 `task queue list`。暂停的队列不再领取、不再开始执行，在执行的照常完成。`maintenance()` 与 `set_maintenance(..)` 读写应用的维护状态，供 HTTP 维护 stage 使用，不影响 Task 与 Cron。
 
-`ctx.submit(task).exclusive("account:42", ExclusiveMode::Queue)` 让同键的 Task 同一时刻至多执行一条，后到的等前一条结束；`ExclusiveMode::Skip` 让后到的那一条在轮到执行时直接以 `Cancelled` 结束，handler 不运行。声明处 `#[task(exclusive = "account:{account_id}")]` 用 Task 自己的字段拼出键，提交处的 `.exclusive(..)` 覆盖它；Cron occurrence 不带互斥键。互斥要靠持久存储看到其他进程在执行什么，显式内存模式的提交带互斥键时返回 `TaskOptionsError::ExclusiveNeedsStorage`。
+`ctx.submit(task).exclusive("account:42", ExclusiveMode::Queue)` 让同键的 Task 同一时刻至多执行一条，后到的等前一条结束；`ExclusiveMode::Skip` 让后到的那一条在轮到执行时直接以 `Cancelled` 结束，handler 不运行。声明处 `#[task(exclusive = "account:{account_id}")]` 用 Task 自己的字段拼出键，提交处的 `.exclusive(..)` 覆盖它；Cron occurrence 不带互斥键。互斥要靠持久存储看到其他进程在执行什么：显式内存模式注册声明了 `exclusive` 的 Task 时返回 `TaskRegistrationError::ExclusiveRequiresDurable`（`config check` 预检同一结论），提交处带互斥键时返回 `TaskOptionsError::ExclusiveNeedsStorage`；声明的 `unique` 同理返回 `UniqueRequiresDurable`。
 
 `#[task(rate = "60/1m", global_concurrency = 2)]` 是全集群的限额：每个窗口合计至多开始 60 条，同时至多 2 条在执行。dispatcher 把声明的 `ClaimLimit` 放进 `TaskClaim::limits`，存储在领取时判定，超限的记录留在队列里，不计 attempt；显式内存模式注册时返回 `TaskRegistrationError::LimitRequiresDurable`。合同见 [SPEC 第 7.11 节](../../docs/SPEC.md#711-死信优先级与队列分组)。
 
@@ -235,7 +235,7 @@ async fn import(ctx: &AppCtx, batch: u64) -> Result<(), AppErr> {
 | 唯一键 | SQL 控制表的唯一键行、Redis `:unique` | 全集群同键至多一条处在挡住新提交的阶段；判定看持有者记录此刻的状态 |
 | `consume`、`running`、`configured` | 进程内 | `queue_states` 与 `task queue list` 描述执行这条命令的进程 |
 | 显式内存模式的控制行 | 进程内 | 只对本进程生效；互斥键、唯一键与限额不可用 |
-| 没有打开 Task 存储时的维护状态 | 工作目录下的 `kxed-maintenance` 文件（`TaskPlugin::with_local_maintenance`，默认 assembly 打开） | 同一台机器、同一工作目录的进程每个 `tasks.storage.poll_interval`（缺省 100ms）读一次；别处的进程读不到这个文件，facade 的 `down` 与 `up` 在多进程配置下据 `TaskService::local_maintenance_file()` 拒绝执行；要让 `down` 覆盖全部进程，把 `tasks.storage.url` 显式指向共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey；没有 Task 声明与 durable 订阅时，沿用的业务库与缺省 SQLite 文件都不打开存储 |
+| 没有打开 Task 存储时的维护状态 | `TaskPlugin::with_maintenance_storage(config)` 给出的 SQL 库的共享控制表 `kxed_task_control`（默认 assembly 对沿用的业务库打开，只建这张表），没有时是工作目录下的 `kxed-maintenance` 文件（`TaskPlugin::with_local_maintenance`） | 共享控制表与 Task 存储的控制行一样对共用这个库的全部进程生效；文件只有同一台机器、同一工作目录的进程每个 `tasks.storage.poll_interval`（缺省 100ms）读一次，facade 的 `down` 与 `up` 在多进程配置下据 `TaskService::local_maintenance_file()` 拒绝执行；没有 Task 声明与 durable 订阅时，沿用的业务库与缺省 SQLite 文件都不作 Task 存储打开 |
 
 存储协议见 [STORAGE.md](STORAGE.md) 的「队列控制与互斥键」，Redis 的键布局见 [REDIS.md](REDIS.md)。
 

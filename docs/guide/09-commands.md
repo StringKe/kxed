@@ -141,11 +141,11 @@ order  7
 | `stat --remote <host:port> --cluster` | 由这一个节点经集群收集全部成员的快照；`--cluster` 必须与 `--remote` 一起用，且 `--remote` 只能解析出一个地址 |
 | `help [<command>]` | 帮助 |
 
-`down` 与 `up` 的输出带 `scope`：`shared` 表示写进了共享 Task 存储，共用它的全部进程跟随；`local` 表示写进了 `file` 字段给出的本机文件，文本模式另在 stderr 写一行 `note:` 说明只作用于本机。
+`down` 与 `up` 的输出带 `scope`：`shared` 表示写进了共享 Task 存储或业务库，共用它的全部进程跟随；`local` 表示写进了 `file` 字段给出的本机文件，文本模式另在 stderr 写一行 `note:` 说明只作用于本机。
 
-没有 Task 声明与 durable 订阅的应用不打开沿用的业务库与缺省 SQLite 文件。这时 `down` 把维护状态写进工作目录下的 `kxed-maintenance` 文件，删掉这个文件等同 `up`，只有同一台机器、同一工作目录的进程读到它。
+没有 Task 声明与 durable 订阅的应用不把业务库当 Task 存储打开。`database.url` 是 SQL 业务库时，维护状态写进它的共享控制表 `kxed_task_control`，不建 Task 表。两者都没有时，`down` 写工作目录下的 `kxed-maintenance` 文件，删掉它等同 `up`，只有同一台机器、同一工作目录的进程读到它。
 
-配置按多进程写时（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1），`down` 与 `up` 以 69 拒绝执行、不写文件，stderr 给出改法：每个进程把 `tasks.storage.url` 显式写成共享的 PostgreSQL、MySQL、TiDB、Redis 或 Valkey（可以与 `database.url` 相同），维护状态就写进共享控制行。`tasks.storage.url` 显式写成内存 SQLite 时维护状态只在本进程，`down` 与 `up` 同样拒绝执行。
+配置按多进程写时（`fabric.seeds` 非空，或 `fabric.placement.expected_nodes`、`quorum` 大于 1）而只有本机文件可写，`down` 与 `up` 以 69 拒绝执行、不写文件，stderr 给出改法：每个进程写同一个共享的 `database.url`（PostgreSQL、MySQL、TiDB），或 `tasks.storage.url`（另可用 Redis、Valkey）。`tasks.storage.url` 显式写成内存 SQLite 时维护状态只在本进程，`down` 与 `up` 同样拒绝执行。
 
 选入的 plugin 各自带命令，只在对应 plugin 注册时出现；执行一条 plugin 没注册的命令时，错误会指出它属于哪个 plugin。参数与选项看 `./app help <command>`：
 

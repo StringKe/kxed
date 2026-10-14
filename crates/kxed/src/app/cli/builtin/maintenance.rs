@@ -1,5 +1,5 @@
-//! `down` 与 `up`：写共享 Task 存储里的维护状态行，共用存储的服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上；
-//! 没有打开 Task 存储时写工作目录下的 `kxed-maintenance` 文件，只有本机同一工作目录的进程读得到，
+//! `down` 与 `up`：写共享 Task 存储或业务库里的维护状态行，共用它的服务进程在一个 `tasks.storage.poll_interval`（缺省 100ms）内跟上；
+//! 两者都没有时写工作目录下的 `kxed-maintenance` 文件，只有本机同一工作目录的进程读得到，
 //! 所以部署配置按多进程写时拒绝执行。
 
 use crate::app::command::ClusteredDeployment;
@@ -10,15 +10,15 @@ use kxed_task::{maintenance_service, Maintenance, MaintenanceError, TaskPlugin, 
 use std::path::PathBuf;
 use std::sync::Arc;
 
-const CLUSTERED_LOCAL_FILE: &str = "the configuration runs several processes (fabric.seeds, or fabric.placement.expected_nodes or quorum above 1), but no Task storage is open, so maintenance would only be written to the kxed-maintenance file in this working directory, which the other processes never read; the command is refused. Set tasks.storage.url to the shared PostgreSQL, MySQL, TiDB, Redis or Valkey server (it may be the same URL as database.url) on every process, then run the command again";
+const CLUSTERED_LOCAL_FILE: &str = "the configuration runs several processes (fabric.seeds, or fabric.placement.expected_nodes or quorum above 1), but neither Task storage nor a business database is configured, so maintenance would only be written to the kxed-maintenance file in this working directory, which the other processes never read; the command is refused. Set database.url to the shared PostgreSQL, MySQL or TiDB business database, or tasks.storage.url to a shared Task storage server including Redis or Valkey, on every process, then run the command again";
 
 #[derive(Command)]
 #[command(
     name = "down",
     plugin = TaskPlugin,
     destructive,
-    about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage; without Task storage only processes on this machine in the same working directory follow, and a multi-process configuration is refused",
-    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default). /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage) or local (the file named in the file field)."
+    about = "Put the app into maintenance: business HTTP routes and WebSocket upgrades answer 503 in every process that shares the Task storage or the business database; without either only processes on this machine in the same working directory follow, and a multi-process configuration is refused",
+    long_about = "Processes pick the change up within one tasks.storage.poll_interval (100ms by default). /healthz, /readyz, /metrics and the management port keep answering, /readyz stays 200, established WebSocket connections stay open, and Tasks and Cron keep running. With --secret, opening /_kxed/maintenance/<secret> in a browser sets a cookie that lets that browser through. Running down again replaces the previous settings; `up` ends maintenance. The scope field says where the state was written: shared (the Task storage, or the business database when no Task storage is open) or local (the file named in the file field)."
 )]
 pub(crate) struct Down {
     #[arg(
@@ -76,7 +76,7 @@ impl Command for Down {
 #[command(
     name = "up",
     plugin = TaskPlugin,
-    about = "End maintenance in every process that shares the Task storage; without Task storage only processes on this machine in the same working directory follow, and a multi-process configuration is refused; an app that is not in maintenance stays as it is"
+    about = "End maintenance in every process that shares the Task storage or the business database; without either only processes on this machine in the same working directory follow, and a multi-process configuration is refused; an app that is not in maintenance stays as it is"
 )]
 pub(crate) struct Up {}
 

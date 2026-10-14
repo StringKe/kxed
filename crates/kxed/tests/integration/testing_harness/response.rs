@@ -1,6 +1,7 @@
 //! `TestResponse` 的断言：通过时可链式继续，失败时消息带状态码与响应体。
 
 use super::panic_message;
+use kxed::axum::response::Redirect;
 use kxed::prelude::*;
 use kxed::serde_json::{json, Value};
 use kxed::testing::TestApp;
@@ -17,6 +18,7 @@ async fn started() -> TestApp {
     let app = App::new().routes(|router| {
         router.post("/orders", create);
         router.get("/plain", || async { "plain text" });
+        router.get("/old", || async { Redirect::to("/plain") });
     });
     TestApp::start(app).await.unwrap()
 }
@@ -45,6 +47,7 @@ async fn passing_assertions_chain_and_read_the_cached_body() {
     let redacted = created.json_redacted(&["/data/id"]);
     let conflict = app.post_json("/orders", &json!({ "name": "taken" })).await;
     let plain = app.get("/plain").await;
+    let moved = app.get("/old").await;
     app.shutdown().await.unwrap();
     let order = Order {
         id: 1,
@@ -54,8 +57,44 @@ async fn passing_assertions_chain_and_read_the_cached_body() {
     assert_eq!(redacted["data"]["id"], "[redacted]");
     assert_eq!(redacted["data"]["name"], "lamp");
     conflict.assert_status(409).assert_error_code("order_taken");
-    plain.assert_status(200);
+    plain
+        .assert_status(200)
+        .assert_see("plain")
+        .assert_dont_see("json");
     assert_eq!(plain.text(), "plain text");
+    moved.assert_status(303).assert_redirect("/plain");
+}
+
+/// 看不到的文本、看得到的禁止文本与非重定向响应都 panic，消息带期望与状态码。
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn text_and_redirect_assertions_fail_with_the_expectation() {
+    let app = started().await;
+    let plain = app.get("/plain").await;
+    let moved = app.get("/old").await;
+    app.shutdown().await.unwrap();
+    let unseen = panic_message(|| {
+        plain.assert_see("missing words");
+    });
+    assert!(unseen.contains(r#"contain "missing words""#), "{unseen}");
+    let seen = panic_message(|| {
+        plain.assert_dont_see("plain");
+    });
+    assert!(seen.contains(r#"not to contain "plain""#), "{seen}");
+    let not_redirect = panic_message(|| {
+        plain.assert_redirect("/plain");
+    });
+    assert!(
+        not_redirect.contains("found Location None"),
+        "{not_redirect}"
+    );
+    assert!(not_redirect.contains("200"), "{not_redirect}");
+    let elsewhere = panic_message(|| {
+        moved.assert_redirect("/elsewhere");
+    });
+    assert!(
+        elsewhere.contains(r#"found Location Some("/plain")"#),
+        "{elsewhere}"
+    );
 }
 
 /// 子集不符、pointer 不存在、错误码不符都 panic，消息里有状态码、出错位置与响应体。

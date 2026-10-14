@@ -269,6 +269,11 @@ fn register(service: &TaskService) -> Result<(), TaskRegistrationError> {
     }
 }
 
+/// 与 `register` 同一规则：显式内存模式不拒绝，`emit` 在那里返回 `DurableStorageRequired`。
+fn storage_refusal() -> Option<TaskRegistrationError> {
+    None
+}
+
 kxed_task::__inventory::submit! {
     kxed_task::TaskDeclaration {
         key: <DurableEventDelivery as TaskSpec>::KEY,
@@ -282,6 +287,7 @@ kxed_task::__inventory::submit! {
         retry: <DurableEventDelivery as TaskSpec>::RETRY,
         dead_letter: <DurableEventDelivery as TaskSpec>::DEAD_LETTER,
         register,
+        storage_refusal,
     }
 }
 

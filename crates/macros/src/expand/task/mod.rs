@@ -115,14 +115,14 @@ fn render(
         let constructor = syn::Ident::new(retry.constructor(), proc_macro2::Span::call_site());
         quote!(const RETRY: #private::RetryPolicy = #private::RetryPolicy::#constructor();)
     });
-    let exclusive = arguments
-        .exclusive
-        .as_ref()
-        .map(|template| key_method(template, quote!(exclusive_key)));
-    let unique = arguments
-        .unique
-        .as_ref()
-        .map(|template| key_method(template, quote!(unique_key)));
+    let exclusive = arguments.exclusive.as_ref().map(|template| {
+        let method = key_method(template, quote!(exclusive_key));
+        quote!(const EXCLUSIVE: bool = true; #method)
+    });
+    let unique = arguments.unique.as_ref().map(|template| {
+        let method = key_method(template, quote!(unique_key));
+        quote!(const UNIQUE: bool = true; #method)
+    });
     let rate = arguments.rate.as_ref().map(|args::Rate { limit, window_millis }| {
         quote!(const RATE: ::core::option::Option<#private::TaskRate> = ::core::option::Option::Some(#private::TaskRate::new(#limit, ::core::time::Duration::from_millis(#window_millis)));)
     });
@@ -208,6 +208,7 @@ fn render(
                 retry: <#self_ty as #private::TaskSpec>::RETRY,
                 dead_letter: <#self_ty as #private::TaskSpec>::DEAD_LETTER,
                 register: |service| #register,
+                storage_refusal: <#self_ty as #private::TaskSpec>::storage_refusal,
             }
         }
 

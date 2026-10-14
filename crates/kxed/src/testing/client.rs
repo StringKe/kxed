@@ -85,7 +85,8 @@ impl TestRequest {
         self.with(|builder| builder.header(name.as_ref(), value.as_ref()))
     }
 
-    pub fn bearer_auth(self, token: impl std::fmt::Display) -> Self {
+    /// `Authorization: Bearer <token>`；出站请求 `HttpRequest::with_token` 同名。
+    pub fn with_token(self, token: impl std::fmt::Display) -> Self {
         self.with(|builder| builder.bearer_auth(token))
     }
 

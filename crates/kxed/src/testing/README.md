@@ -23,12 +23,14 @@ app.post_json("/orders", &json!({ "name": "lamp" }))
 | `assert_json_path(pointer, value)` | RFC 6901 JSON Pointer 处的值相等，不存在也失败 |
 | `assert_error_code(code)` | `AppErr::with_code` 写进响应体 `error` 字段的错误码相等 |
 | `assert_header(name, value)` | 响应头相等 |
+| `assert_see(text)`、`assert_dont_see(text)` | 响应体包含或不包含 `text`，与 Livecell `LiveTest` 同名同义 |
+| `assert_redirect(location)` | 状态码是 3xx 且 `Location` 头等于 `location` |
 | `json::<T>()`、`text()`、`bytes()` | 读响应体 |
 | `json_redacted(&[pointer])` | 把指定位置换成 `"[redacted]"`，给快照用 |
 
-断言方法返回 `&Self`，可以连续写。断言失败时 panic，消息里有期望值、状态码和截断到 2048 字节的响应体，位置指向测试里的调用行。
+断言方法返回 `&Self`，可以连续写。断言失败时 panic，消息里有期望值、状态码和截断到 2048 字节的响应体，位置指向测试里的调用行。测试客户端不跟随重定向，3xx 原样交给断言；要看跳转后的页面，再按 `Location` 发一次请求。
 
-`TestRequest` 上有 `header`、`bearer_auth`、`json`、`body`；其他 reqwest 选项（单请求超时、basic auth）用 `with(|builder| ..)` 改底层 builder。查询串直接写进 path。SSE 这类流式响应用 `send().await` 拿到未读响应体的 `reqwest::Response` 逐块读，读完后可交给 `TestResponse::read(response).await` 走同一组断言。
+`TestRequest` 上有 `header`、`with_token`、`json`、`body`，与出站请求 `HttpRequest` 同名；其他 reqwest 选项（单请求超时、basic auth）用 `with(|builder| ..)` 改底层 builder。查询串直接写进 path。SSE 这类流式响应用 `send().await` 拿到未读响应体的 `reqwest::Response` 逐块读，读完后可交给 `TestResponse::read(response).await` 走同一组断言。
 
 ## 以用户身份发请求
 
@@ -65,7 +67,7 @@ app.clock().travel(Duration::from_secs(8 * 86_400));
 user.get("/me").await.assert_status(401);
 ```
 
-按应用时间判断的有：签名 token 与签名 URL 的过期，认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接），进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at(..)` 与 `.deadline(..)` 换算，以及 `Submission::run_at`。下列仍按各自的时钟：Task 存储判断到期与 Cron 产生 occurrence（存储服务端时钟，延迟提交不会因前移而提前执行，Cron 用 `tasks().trigger_cron(..)` 立即触发）、Redis 限流（Redis 服务器时间）、全局限流（tower_governor）、JWT 的 `exp`（jsonwebtoken）、`SessionPlugin` 的会话过期与 tokio 定时器。
+按应用时间判断的有：签名 token 与签名 URL 的过期，认证记录与身份的过期（HTTP、长连接、SSE、Livecell 连接），进程内限流（handler 的 `RateLimiter` 与分档限流），Task 提交的 `.at(..)` 与 `.deadline(..)` 换算，以及 `Submission::run_at`。下列仍按各自的时钟：Task 存储判断到期与 Cron 产生 occurrence（存储服务端时钟，延迟提交不会因前移而提前执行，Cron 用 `tasks()?.trigger_cron(..)` 立即触发）、Redis 限流（Redis 服务器时间）、全局限流（tower_governor）、JWT 的 `exp`（jsonwebtoken）、`SessionPlugin` 的会话过期与 tokio 定时器。
 
 时钟是进程级的。`TestApp` 停机时回到系统时钟；`PluginHarness` 测试用 `TestClock::new()` 自己持有一个，丢弃时回到系统时钟。同一进程同一时刻只用一个 `TestClock`。
 
@@ -89,14 +91,14 @@ Task 在 `TestApp` 里真实执行。
 | --- | --- |
 | `drain_tasks().await` | 等到积压里没有排队与执行中的记录，即已提交的 Task 与它们派生的 Task 都执行完；未到期的延迟提交与 Cron 排期不等，上限 `EVENT_LIMIT` |
 | `perform(task).await` | 提交并等到结局，返回 `Arc<TaskOutcome<..>>`；提交被拒或 `EVENT_LIMIT` 内没有结局时 panic |
-| `tasks()` | 本进程的 `TaskService`：立即触发计划、读积压、暂停队列 |
+| `tasks()?` | 本进程的 `TaskService`，与 handler 里的 `ctx.tasks()?` 是同一个方法：立即触发计划、读积压、暂停队列 |
 
 关掉 `tasks.execution.enabled` 时积压不会消化，`drain_tasks` 与 `perform` 超时 panic。立即触发一个计划再等它的结果：
 
 <!-- 不编译：片段依赖测试里启动的 app 与 Report 声明 -->
 ```rust,ignore
 let schedule = app.app().schedule_cron("0 0 0 1 1 * 2099", Report).await?;
-let id = app.tasks().trigger_cron(schedule.id()).await?;
+let id = app.tasks()?.trigger_cron(schedule.id()).await?;
 let outcome = app.app().lookup_task::<Report>(id).await?.outcome().await?;
 ```
 

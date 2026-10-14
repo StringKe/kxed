@@ -45,6 +45,31 @@ pub trait TaskSpec: Serialize + DeserializeOwned + Send + Sync + 'static {
     const RATE: Option<crate::TaskRate> = None;
     /// 只对持久存储下的 Normal Task 生效：共用存储的全部进程合计至多同时执行这么多条，`#[task(global_concurrency = 2)]` 设置它。
     const GLOBAL_CONCURRENCY: Option<u32> = None;
+    /// `#[task(unique = ..)]` 与 `#[task(exclusive = ..)]` 置为 true，显式内存模式据此在注册时拒绝；手写 `TaskSpec` 时自己设置。
+    #[doc(hidden)]
+    const UNIQUE: bool = false;
+    #[doc(hidden)]
+    const EXCLUSIVE: bool = false;
+
+    /// 需要持久 Task 存储的声明：显式内存模式的注册与 `config check` 预检按它给出同一个错误。
+    #[doc(hidden)]
+    fn storage_refusal() -> Option<crate::TaskRegistrationError> {
+        use crate::TaskRegistrationError as Refused;
+        let key = Self::KEY;
+        if Self::DEAD_LETTER {
+            Some(Refused::DeadLetterRequiresDurable { key })
+        } else if Self::FAILED_HOOK {
+            Some(Refused::FailedHookRequiresDurable { key })
+        } else if Self::RATE.is_some() || Self::GLOBAL_CONCURRENCY.is_some() {
+            Some(Refused::LimitRequiresDurable { key })
+        } else if Self::UNIQUE {
+            Some(Refused::UniqueRequiresDurable { key })
+        } else if Self::EXCLUSIVE {
+            Some(Refused::ExclusiveRequiresDurable { key })
+        } else {
+            None
+        }
+    }
 
     /// 这个实例的唯一键：同名 Task 同键的记录还没结束时再次提交不入队，`.await` 返回那一条的 handle。
     /// `#[task(unique = "order:{order_id}")]` 生成它，提交处的 `.unique(..)` 覆盖它并可改为 `UniquePolicy::UntilStarted`；需要持久 Task 存储。

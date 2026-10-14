@@ -12,7 +12,7 @@ use std::time::Duration;
 const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const TRACEPARENT: HeaderName = HeaderName::from_static("traceparent");
 
-/// 一次出站请求的写法：`ctx.http()?.post(url).body_json(&order).retry(3, backoff).receive_json::<Reply>().await?`。
+/// 一次出站请求的写法：`ctx.http()?.post(url).json(&order).retry(3, backoff).receive_json::<Reply>().await?`。
 #[must_use = "an outbound request does nothing until it is sent"]
 pub struct HttpRequest {
     client: HttpClient,
@@ -56,11 +56,12 @@ impl HttpRequest {
         self.map(|builder| builder.header(name, value))
     }
 
-    pub fn bearer(self, token: impl std::fmt::Display) -> Self {
+    /// `Authorization: Bearer <token>`；测试请求 `TestRequest::with_token` 同名。
+    pub fn with_token(self, token: impl std::fmt::Display) -> Self {
         self.map(|builder| builder.bearer_auth(token))
     }
 
-    pub fn basic_auth(self, username: &str, password: &str) -> Self {
+    pub fn with_basic_auth(self, username: &str, password: &str) -> Self {
         self.map(|builder| builder.basic_auth(username, Some(password)))
     }
 
@@ -68,13 +69,13 @@ impl HttpRequest {
         self.map(|builder| builder.query(query))
     }
 
-    /// JSON 请求体，`Content-Type: application/json`。
-    pub fn body_json<T: Serialize + ?Sized>(self, body: &T) -> Self {
+    /// JSON 请求体，`Content-Type: application/json`；测试请求 `TestRequest::json` 同名。
+    pub fn json<T: Serialize + ?Sized>(self, body: &T) -> Self {
         self.map(|builder| builder.json(body))
     }
 
     /// 表单请求体，`Content-Type: application/x-www-form-urlencoded`。
-    pub fn body_form<T: Serialize + ?Sized>(self, body: &T) -> Self {
+    pub fn form<T: Serialize + ?Sized>(self, body: &T) -> Self {
         self.map(|builder| builder.form(body))
     }
 
@@ -155,7 +156,7 @@ impl HttpRequest {
         }
     }
 
-    /// 发出、要求 2xx 并按 JSON 解析回包；与设置请求体的 [`HttpRequest::body_json`] 成对。
+    /// 发出、要求 2xx 并按 JSON 解析回包；请求体用 [`HttpRequest::json`] 设置。
     pub async fn receive_json<T: DeserializeOwned>(self) -> Result<T, OutboundErr> {
         self.send().await?.require_success()?.json()
     }

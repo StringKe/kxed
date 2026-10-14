@@ -109,7 +109,7 @@ async fn submission_assertions_list_what_was_recorded_when_they_fail() {
     assert!(counted.contains("expected 1"), "{counted}");
 }
 
-/// `tasks()` 拿到运行中应用的 `TaskService`：立即触发一个计划，按返回的 id 等到它执行完。
+/// `app.tasks()` 与 handler 里的 `ctx.tasks()` 是同一个方法：立即触发一个计划，按返回的 id 等到它执行完。
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn tasks_triggers_a_cron_schedule_and_its_outcome_settles() {
     let app = TestApp::start(App::new()).await.unwrap();
@@ -118,7 +118,8 @@ async fn tasks_triggers_a_cron_schedule_and_its_outcome_settles() {
         .schedule_cron("0 0 0 1 1 * 2099", Heartbeat)
         .await
         .unwrap();
-    let id = app.tasks().trigger_cron(schedule.id()).await.unwrap();
+    let tasks = app.tasks().unwrap();
+    let id = tasks.trigger_cron(schedule.id()).await.unwrap();
     let handle = app.app().lookup_task::<Heartbeat>(id).await.unwrap();
     let outcome = tokio::time::timeout(EVENT_LIMIT, handle.outcome()).await;
     app.shutdown().await.unwrap();

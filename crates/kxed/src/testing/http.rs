@@ -4,8 +4,11 @@ use reqwest::Method;
 use serde::Serialize;
 
 /// 只连 loopback：不读代理环境变量，否则开发机上的 `HTTP_PROXY` 会把测试请求送出本机。
+/// 不跟随重定向，`assert_redirect` 才看得到 handler 返回的 3xx。
 pub(super) fn builder() -> reqwest::ClientBuilder {
-    reqwest::Client::builder().no_proxy()
+    reqwest::Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
 }
 
 pub(super) fn client() -> Result<reqwest::Client> {
